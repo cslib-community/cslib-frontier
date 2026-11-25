@@ -6141,6 +6141,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString.Blocks
 public import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 public import CslibFrontier.Crypto.Primitives.CorrelationRobust
 public import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
+public import CslibFrontier.Crypto.Primitives.Garbling.AdaptiveAsymptotic
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.AffineLabel
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.BitComposition
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.CRT
