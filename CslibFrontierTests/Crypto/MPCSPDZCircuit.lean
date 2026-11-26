@@ -18,7 +18,7 @@ circuits `(x * y + c) * (x + z)` over `ZMod 7` (`m = 3`) and `ZMod 17` (`m = 2`)
    of `C.eval`, and honest batch `MACCheck` completeness `= 1`.
 2. **Tampered intermediate mask opening (`≤ 2 / q` soundness):** shifting only the first
    multiplication gate's mask opening `d_0` alters the final output opening via downstream gates
-   (`6 ≠ 5` in `ZMod 7`), yielding nonzero `circuitBatchError` and `≤ 2 / 7` (and `≤ 2 / 17`)
+   (`3 ≠ 5` in `ZMod 7`), yielding nonzero `circuitBatchError` and `≤ 2 / 7` (and `≤ 2 / 17`)
    soundness in `macCheckSoundnessGame` and `macCheckSoundnessAdvGame`.
 3. **Online-phase transcript privacy:** exact proper-coalition simulation for `I = {0, 1} ⊂ Fin 3`
    via `eval_spdzOnlineReal_eq_sim` and uniform opened-mask distribution via

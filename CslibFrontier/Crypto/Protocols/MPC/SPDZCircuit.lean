@@ -24,7 +24,8 @@ import CslibFrontier.Tactic.ENNRealToReal
 
 This module formalizes $m$-party SPDZ online evaluation of arbitrary arithmetic circuits over
 `ZMod q` ([DamgardPastroSmartZakarias2012], online phase Fig. 1), directly reusing
-`Cslib.Circuits.Circuit (arithSignature (ZMod q))` and `VOLE.CircuitMulGate` together with
+`Cslib.Circuits.Circuit (arithSignature (ZMod q))` and generalizing `VOLE.CircuitMulGate` to
+arbitrary `Program` input counts via `ProgramMulGate`, together with
 `Cslib.Crypto.Protocols.MPC.SPDZ.AuthShare` and `SPDZ.macCheckProtocol` /
 `SPDZ.macCheckSoundnessGame` ([DamgardKellerLarraiaPastroSchollSmart2013]).
 
@@ -180,8 +181,9 @@ theorem toTripleShares_mem_support_iff {q m : ℕ} [NeZero q] [NeZero m]
 
 end AuthTriple
 
-/-- Multiplication-gate indices of a straight-line arithmetic program. For `C.program` with
-`p + k` inputs, this agrees definitionally with `ProgramMulGate C.program`. -/
+/-- Multiplication-gate indices of a straight-line arithmetic program, generalizing
+`VOLE.CircuitMulGate C` to arbitrary `Program` input counts (and agreeing definitionally with
+`VOLE.CircuitMulGate C` when `C` has `p + k` inputs). -/
 abbrev ProgramMulGate {q inCount size : ℕ}
     (p : Program (arithSignature (ZMod q)) inCount size) :=
   {k : Fin size // (p.lines k).op = .mul}
@@ -808,13 +810,6 @@ namespace CorruptAuthShare
   delta := s₁.delta + s₂.delta
   valShares i := s₁.valShares i + s₂.valShares i
   macShares i := s₁.macShares i + s₂.macShares i
-
-/-- Coordinatewise subtraction on coalition `I`'s share slices. -/
-@[expose] def sub {q m : ℕ} {I : Finset (Fin m)}
-    (s₁ s₂ : CorruptAuthShare I q) : CorruptAuthShare I q where
-  delta := s₁.delta - s₂.delta
-  valShares i := s₁.valShares i - s₂.valShares i
-  macShares i := s₁.macShares i - s₂.macShares i
 
 /-- Public scalar multiplication on coalition `I`'s share slices. -/
 @[expose] def smul {q m : ℕ} {I : Finset (Fin m)} (c : ZMod q)
