@@ -105,7 +105,7 @@ import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Sound
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
-import CslibFrontier.Computability.Complexity.ProofSystem.Exhaustive
+import CslibFrontier.Computability.Complexity.ProofSystem
 import CslibFrontier.Computability.Circuit.Arithmetic.BitBlast
 import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
@@ -398,7 +398,6 @@ import CslibFrontier.Foundations.Computability.KleenePostJump
 import CslibFrontier.Foundations.Data.BranchingVector
 import CslibFrontier.GameTheory.Bimatrix.Existence
 import CslibFrontier.GameTheory.Bimatrix.PPAD
-import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Cycle
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Dictatorship
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Median
@@ -3629,26 +3628,6 @@ register_result "facility-location-schummer-vohra-trees" where
     non-dictatorial rules exist. TreeEMVS represents the source's extended median voter schemes \
     by branch-winning coalitions instead of consistent path schemes. Strong group \
     strategyproofness is proved here and is not part of the source's Theorem 1."
-
-register_result "facility-location-schummer-vohra-cycles" where
-  title := "Schummer–Vohra cycle dictatorship on graphs with cycles"
-  topic := "game theory"
-  sources := [
-    { paper := SchummerVohra2002, theorem := "Theorem 2",
-      locator := "Section 4, p. 21 of the January 2001 author preprint" }
-  ]
-  theorems := [
-    Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_isShortestCycle,
-    Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_not_isAcyclic,
-    Cslib.GameTheory.FacilityLocation.exists_dictatorship_of_cycleGraph
-  ]
-  scope := "Any finite nonempty agent set ι and finite connected positive-weighted MetricGraph W \
-    with Borel measurable space. Every deterministic onto strategyproof rule acts as a dictator \
-    on profiles supported on any shortest cycle (assuming ¬ W.graph.IsAcyclic) and is globally \
-    dictatorial on graphs isomorphic to cycleGraph (n + 3). Triangle + Tail in \
-    CslibFrontierTests.SchummerVohra shows cycle dictatorship need not extend globally. Bounded \
-    milestone of Issue #4327 (arbitrary cycles and full cyclic-network characterization remain \
-    open). The source's Theorem 2 covers every cycle; only shortest cycles are formalized."
 
 /-!
 ## Descriptive complexity and finite model theory
@@ -9863,8 +9842,8 @@ register_result "arora-barak-exact-indset-dp-hard" where
     Completeness combines the hardness proof with the membership theorem from §8(a). \
     Outside-fleet source check: review 5958802809 on PR #6462."
 
-register_result "goldreich-fixed-proof-system-np-conp" where
-  title := "A fixed refutation system for unsatisfiable CNF formulas is polynomially bounded iff \
+register_result "goldreich-proof-system-np-conp" where
+  title := "A polynomially bounded refutation system for unsatisfiable CNF formulas exists iff \
     NP = coNP"
   topic := "proof complexity"
   sources := [
@@ -9872,21 +9851,18 @@ register_result "goldreich-fixed-proof-system-np-conp" where
       locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" }
   ]
   theorems := [
-    Cslib.Complexity.ProofSystem.exists_polynomiallyBounded_iff_NP_eq_coNP
+    Cslib.Complexity.ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded
   ]
-  scope := "CNF refutation form: proof systems for the unsatisfiable CNF formulas (encCNF) \
-    instead of tautologies, which the draft discusses as refutations later in Appendix B.4. \
-    Proof systems are Cook–Reckhow polynomial-time functions from proof words onto the set, not \
-    Definition B.12 verifiers on a proof and a formula measured in their combined length. A \
-    verifier becomes such a function by encoding both the formula and its certificate in the \
-    proof word, and a function gives a verifier by evaluating it and comparing; polynomial \
-    boundedness transfers between the two, but the proofs and their exact lengths need not \
-    agree. PolynomiallyBounded bounds a shortest proof of each member by a polynomial in its \
-    encoded length, the per-instance form of the bound on L_M(n). NP = coNP is stated for every \
-    instance type and encoding. The Lean proof chooses M by cases on NP = coNP (the draft \
-    invokes coNP-completeness): a polynomially bounded system if they are equal, otherwise the \
-    exhaustive system ProofSystem.exhaustive. Outside-fleet six-point source check: review \
-    5947873862 on PR #6300."
+  scope := "CNF refutation form of the Cook–Reckhow equivalence: NP = coNP (quantified over \
+    every instance type and encoding) iff there exists a polynomially bounded proof system for \
+    the unsatisfiable CNF formulas (encCNF), instead of tautologies, matching the refutation \
+    view adopted later in Appendix B.4. Proof systems are Cook–Reckhow polynomial-time \
+    surjections from proof words onto the set, rather than Definition B.12 verifiers on a \
+    proof and formula measured in their combined length; polynomial boundedness transfers in \
+    both directions, though proofs and exact lengths need not agree. PolynomiallyBounded \
+    bounds a shortest proof of each member by a polynomial in its encoded length, the \
+    per-instance form of the bound on L_M(n). The proof uses Cook–Levin coNP-completeness of \
+    UNSAT (coNP_subset_NP_iff_exists_polynomiallyBounded)."
 
 register_result "bounded-termination-exponential-completeness" where
   title := "Any-output bounded termination is in E but outside P and is EXP-complete"
