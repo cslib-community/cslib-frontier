@@ -288,11 +288,11 @@ multiplicative update, since each such point has weight at least `1`. -/
 theorem empiricalMiscount_le_potential (T : ℕ) :
     (empiricalMiscount (fun x => decide (0 < score S A T x)) S : ℝ) ≤
       potential exp (lossSeq S A) T := by
-  rw [empiricalMiscount, card_filter, Nat.cast_sum, potential]
+  rw [empiricalMiscount, ← sum_boole, potential]
   refine sum_le_sum fun i _ => ?_
   split_ifs with hi
-  · simpa only [Nat.cast_one, weight, ← exp_sum] using one_le_exp (sum_lossSeq_nonneg S A hi)
-  · simpa only [Nat.cast_zero] using (weight_pos (fun _ _ _ => exp_pos _) i).le
+  · simpa only [weight, ← exp_sum] using one_le_exp (sum_lossSeq_nonneg S A hi)
+  · exact (weight_pos (fun _ _ _ => exp_pos _) i).le
 
 /-- The weighted error of every round is nonnegative. -/
 theorem rounds_error_nonneg (t : ℕ) : 0 ≤ (rounds S A t).error S := by
@@ -343,7 +343,7 @@ theorem empiricalMiscount_adaBoost_le_prod {T : ℕ} (hlt : ∀ t < T, (rounds S
 `4 ε (1 - ε) = 1 - 4 (1/2 - ε)²`. -/
 theorem two_mul_sqrt_le_exp (ε : ℝ) : 2 * √(ε * (1 - ε)) ≤ exp (-(2 * (1 / 2 - ε) ^ 2)) := by
   have hsq : exp (-(2 * (1 / 2 - ε) ^ 2)) ^ 2 = exp (-(4 * (1 / 2 - ε) ^ 2)) := by
-    rw [← exp_nat_mul]
+    rw [← exp_natCast_mul]
     exact congrArg exp (by push_cast; ring)
   have hsqrt : √(ε * (1 - ε)) ≤ exp (-(2 * (1 / 2 - ε) ^ 2)) / 2 := by
     rw [sqrt_le_left (by positivity), div_pow, hsq]

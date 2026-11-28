@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -175,12 +176,10 @@ theorem map_snd_bind_prodMk (μ : PMF V) (P : V → PMF X) :
 `(x, v)`. -/
 theorem toReal_bind_map_prodMk_apply (μ : PMF V) (P : V → PMF X) (x : X) (v : V) :
     ((μ.bind fun v => (P v).map (·, v)) (x, v)).toReal = (μ v).toReal * (P v x).toReal := by
-  classical
-  simp only [_root_.PMF.bind_apply, _root_.PMF.map_apply, Prod.mk.injEq]
-  have hsingle (w : V) : (μ w * ∑' x' : X, if x = x' ∧ v = w then P w x' else 0) =
-      if w = v then μ v * P v x else 0 := by
-    by_cases hwv : w = v <;> simp [hwv, Ne.symm]
-  rw [tsum_congr hsingle, tsum_ite_eq, ENNReal.toReal_mul]
+  have h := congrArg ENNReal.toReal
+    (map_equiv_apply (μ.bind fun w => (P w).map (w, ·)) (Equiv.prodComm V X) (x, v))
+  simpa only [_root_.PMF.map_bind, _root_.PMF.map_comp, Function.comp_def, Equiv.prodComm_apply,
+    Equiv.prodComm_symm, Prod.swap_prod_mk, bind_map_prodMk_apply, ENNReal.toReal_mul] using h
 
 private theorem support_bind_subset_of_forall {μ : PMF V} {P : V → PMF X} {Q : PMF X}
     (hQ : ∀ v ∈ μ.support, (P v).support ⊆ Q.support) :
@@ -250,10 +249,8 @@ theorem mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub [Fintype V] [Finite X]
   simp only [hsplit, Finset.sum_sub_distrib]
   congr 1
   · rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    by_cases hv : v ∈ μ.support
-    · rw [← Finset.mul_sum, toReal_klDiv_toMeasure (hQ v hv)]
-    · simp [(_root_.PMF.apply_eq_zero_iff μ v).mpr hv]
+    simp only [← Finset.mul_sum]
+    exact sum_toReal_mul_congr_support μ fun v hv => (toReal_klDiv_toMeasure (hQ v hv)).symm
   · exact Finset.sum_congr rfl fun x _ => by rw [← Finset.sum_mul, hbar_apply x]
 
 /-- **KL-center upper bound on mutual information** (Yang–Barron / [Tsybakov2009], Section 2.6):
@@ -279,11 +276,7 @@ theorem mutualInfo_bind_mul_log_two_le_of_klDiv_le [Finite V] [Finite X]
   let _ := Fintype.ofFinite V
   refine (mutualInfo_bind_mul_log_two_le_sum_klDiv μ P hQ).trans ?_
   calc ∑ v, (μ v).toReal * (klDiv (P v).toMeasure Q.toMeasure).toReal
-      ≤ ∑ v, (μ v).toReal * β := by
-        refine Finset.sum_le_sum fun v _ => ?_
-        by_cases hv : v ∈ μ.support
-        · exact mul_le_mul_of_nonneg_left (hβ v hv) ENNReal.toReal_nonneg
-        · simp [(_root_.PMF.apply_eq_zero_iff μ v).mpr hv]
+      ≤ ∑ v, (μ v).toReal * β := sum_toReal_mul_mono_support μ hβ
     _ = β := by rw [← Finset.sum_mul, sum_toReal, one_mul]
 
 /-- **Pairwise-KL upper bound on mutual information**: when `P v` and `P w` have matching supports
