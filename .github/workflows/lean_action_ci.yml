@@ -178,7 +178,7 @@ jobs:
       - name: Wait while main builds the first snapshot for these pins
         env:
           GH_TOKEN: ${{ github.token }}
-          LAKE_KEY_PREFIX: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          LAKE_KEY_PREFIX: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-TEMPORARY-cold-path-rehearsal
         run: python3 -B scripts/ci/cold_cache_gate.py
 
   lean-checks:
