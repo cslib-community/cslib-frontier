@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Languages.Probabilistic.LinearHash
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -32,7 +33,8 @@ via the Leftover Hash Lemma, without any computational assumptions on the hash f
 * **Paraphrase of [BonehShoup2023], Section 8.10.4, Theorem 8.11 (p. 334, Leftover Hash Lemma):**
   for a $(1 + \alpha)/N$-universal keyed hash function $H$ over $(\mathcal{K}, \mathcal{S},
   \mathcal{T})$ with $N = |\mathcal{T}|$, if $k$ is uniform on $\mathcal{K}$ and $s_1, \dots, s_m$
-  are independent of $k$ and of each other with guessing/collision probability at most $\gamma$,
+  are independent of $k$ and of each other, each with guessing probability (maximum point
+  probability $\max_x \Pr[s_i = x]$) at most $\gamma$,
   the statistical distance $\delta$ between $(k, H(k, s_1), \dots, H(k, s_m))$ and the uniform
   distribution on $\mathcal{K} \times \mathcal{T}^m$ satisfies
   $\delta \le \frac{1}{2} m \sqrt{N \gamma + \alpha}$.
@@ -59,16 +61,18 @@ To formalize this over an arbitrary `PrimeOrderGroupFamily`:
    Because `padWord` is injective on words of length at most `bound d`
    (`Cslib.BitString.word_eq_of_paddedBits_eq`) and `F.encode d` is injective on `F.Carrier d`, a
    uniform group element `γ • g` maps injectively into `BitString (2 * bound d + 1)` with collision
-   probability `(F.order d)⁻¹`.
+   probability `(F.order d)⁻¹`, which for this uniform element equals its maximum point
+   probability, Theorem 8.11's `γ`.
 3. Applying the Leftover Hash Lemma for two-universal binary matrix hashing
    (`Cslib.BitString.LinearHash.isTwoUniversal_flat` and `IsTwoUniversal.leftover_hash`),
    `advantage_kdfGame_linearHashKDF_le` bounds the distinguishing advantage between `kdfRealGame`
    and `kdfIdealGame` for *every* (even computationally unbounded) distinguisher by
    `NNReal.sqrt ((2 : ℝ≥0) ^ (msgLen n) / (qMin : ℝ≥0)) / 2`. Consequently,
-   `secureKDF_linearHashKDF`, `secureKDF_linearHashKDF_const`, `exists_secureKDF_withSeed`, and
-   `DDH.negligible_hashedElGamalCPAGame_linearHashKDF` yield non-degenerate `SecureKDF` and Hashed
-   ElGamal instantiations for arbitrary positive key lengths `msgLen n > 0` whenever
-   `2 ^ (msgLen n) / q` is negligible.
+   `secureKDF_linearHashKDF`, `secureKDF_linearHashKDF_const` and `exists_secureKDF_withSeed`
+   yield non-degenerate `SecureKDF` instantiations for arbitrary positive key lengths
+   `msgLen n > 0` whenever `2 ^ (msgLen n) / q` is negligible, and
+   `DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF` applies them to the ideal-sampling
+   Hashed ElGamal game.
 
 ## Main definitions
 
@@ -96,9 +100,15 @@ To formalize this over an arbitrary `PrimeOrderGroupFamily`:
   ([BonehShoup2023], Section 8.10.4, Theorem 8.11, p. 334, and Section 11.5.2, p. 449).
 * `Cslib.Crypto.PrimeOrderGroupFamily.secureKDF_linearHashKDF`,
   `Cslib.Crypto.PrimeOrderGroupFamily.secureKDF_linearHashKDF_const`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.exists_secureKDF_withSeed`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_hashedElGamalCPAGame_linearHashKDF`:
-  non-degenerate `SecureKDF` and Hashed ElGamal IND-CPA instantiations via `linearHashKDF`.
+  `Cslib.Crypto.PrimeOrderGroupFamily.exists_secureKDF_withSeed`: non-degenerate `SecureKDF`
+  instantiations via `linearHashKDF`.
+
+## Ideal-sampling step
+
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF`:
+  `DDH.negligible_hashedElGamalCPAGame_ideal` with `linearHashKDF`, so that `F.DDH setup` is the
+  only assumption. Its game `hashedElGamalCPAGame` draws exponents exactly uniformly at the `PMF`
+  level, so it is a step and not the cited result.
 
 ## References
 
@@ -236,8 +246,7 @@ theorem DDH.withSeed {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     {seedLen : ℕ → F.Desc → ℕ} (hDDH : F.DDH setup)
     (hseed : ComputableInPolyTime (fun p : ℕ × F.Desc => seedLen p.1 p.2)
       (encPair encUnary F.encDesc) encUnary) :
-    F.withSeed.DDH (F.seededSetup setup seedLen) := by
-  intro distinguisher hD
+    F.withSeed.DDH (F.seededSetup setup seedLen) := fun distinguisher hD => by
   simpa only [F.ddhRealGame_seededDDHDistinguisher, F.ddhRandomGame_seededDDHDistinguisher] using
     hDDH (F.seededDDHDistinguisher seedLen distinguisher)
       (F.isPPT_seededDDHDistinguisher hseed hD)
@@ -268,21 +277,7 @@ theorem computableInPolyTime_linearHashKDF {keyLen bound : F.Desc → ℕ}
     (hbound : ComputableInPolyTime bound F.encDesc encUnary) :
     ComputableInPolyTime (F.linearHashKDF keyLen bound)
       (encPair F.withSeed.encDesc encBits) encBits := by
-  let EIn := encPair (encPair F.encDesc encBits) encBits
-  have hd : ComputableInPolyTime
-      (fun input : (F.Desc × List Bool) × List Bool => input.1.1) EIn F.encDesc := by fun_prop
-  have hkeyIn : ComputableInPolyTime
-      (fun input : (F.Desc × List Bool) × List Bool => keyLen input.1.1) EIn encUnary :=
-    hkey.comp hd
-  have hboundIn : ComputableInPolyTime
-      (fun input : (F.Desc × List Bool) × List Bool => bound input.1.1) EIn encUnary :=
-    hbound.comp hd
-  change ComputableInPolyTime
-    (fun input : (F.Desc × List Bool) × List Bool =>
-      Cslib.BitString.LinearHash.wordHash (keyLen input.1.1) input.1.2
-        (Cslib.BitString.padWord (bound input.1.1) input.2))
-    EIn encBits
-  fun_prop
+  fun_prop [PrimeOrderGroupFamily.linearHashKDF]
 
 /-- The matrix seed length required by `linearHashKDF` for output length `msgLen n` and encoding
 length bound `bound d`: `msgLen n * (2 * bound d + 1)` bits. -/
@@ -296,12 +291,7 @@ theorem computableInPolyTime_linearHashSeedLen {msgLen : ℕ → ℕ} {bound : F
     (hbound : ComputableInPolyTime bound F.encDesc encUnary) :
     ComputableInPolyTime (fun p : ℕ × F.Desc => F.linearHashSeedLen msgLen bound p.1 p.2)
       (encPair encUnary F.encDesc) encUnary := by
-  have hmsgIn : ComputableInPolyTime (fun p : ℕ × F.Desc => msgLen p.1)
-      (encPair encUnary F.encDesc) encUnary := hmsg.comp (by fun_prop)
-  have hboundIn : ComputableInPolyTime (fun p : ℕ × F.Desc => bound p.2)
-      (encPair encUnary F.encDesc) encUnary := hbound.comp (by fun_prop)
-  unfold linearHashSeedLen
-  fun_prop
+  fun_prop [linearHashSeedLen]
 
 /-- Self-delimiting padded bit-string encoding of `γ • g` in `BitString (2 * bound d + 1)`. -/
 def paddedGeneratorMultiple (bound : F.Desc → ℕ) (d : F.Desc)
@@ -324,13 +314,9 @@ theorem ofFn_paddedGeneratorMultiple {bound : F.Desc → ℕ} {d : F.Desc}
 `paddedGeneratorMultiple bound d` is injective on `ZMod (F.order d)`. -/
 theorem paddedGeneratorMultiple_injective {bound : F.Desc → ℕ} {d : F.Desc}
     (hbound : ∀ x : F.Carrier d, (F.encode d x).length ≤ bound d) :
-    Function.Injective (F.paddedGeneratorMultiple bound d) := by
-  intro γ₁ γ₂ h
-  unfold paddedGeneratorMultiple at h
-  have hpad : F.encode d (γ₁ • F.generator d) = F.encode d (γ₂ • F.generator d) :=
-    Cslib.BitString.word_eq_of_paddedBits_eq
-      (hbound (γ₁ • F.generator d)) (hbound (γ₂ • F.generator d)) h
-  exact F.smul_generator_injective d (F.encode_injective d hpad)
+    Function.Injective (F.paddedGeneratorMultiple bound d) := fun _ _ h =>
+  F.smul_generator_injective d (F.encode_injective d
+    (Cslib.BitString.word_eq_of_paddedBits_eq (hbound _) (hbound _) h))
 
 /-- **Unconditional Leftover Hash Lemma bound for `linearHashKDF`** ([BonehShoup2023],
 Section 8.10.4, Theorem 8.11, p. 334, and Section 11.5.2, p. 449): for every (even computationally
@@ -393,16 +379,10 @@ theorem advantage_kdfGame_linearHashKDF_le (setup : ℕ → PMF F.Desc)
     conv_rhs => rw [PMF.bind_comm]
     congr 1 with seed : 1
     congr 1 with γ : 1
-    have hpad := F.ofFn_paddedGeneratorMultiple (hbound d hd) γ
-    have hhash :
-        F.linearHashKDF keyLen bound ((d, List.ofFn seed), F.encode d (γ • F.generator d)) =
-          List.ofFn (Cslib.BitString.LinearHash.hash
-            (Cslib.BitString.blocksEquiv (m := m) (k := W) seed)
-            (F.paddedGeneratorMultiple bound d γ)) := by
-      simp only [linearHashKDF, SeededDesc.seed, hkey d hd, ← hpad,
-        Cslib.BitString.LinearHash.wordHash_eq_ofFn,
-        Cslib.BitString.ofList_ofFn, Cslib.BitString.blocksEquiv_apply]
-    rw [hhash]
+    simp only [linearHashKDF, SeededDesc.seed, hkey d hd,
+      ← F.ofFn_paddedGeneratorMultiple (hbound d hd) γ,
+      Cslib.BitString.LinearHash.wordHash_eq_ofFn,
+      Cslib.BitString.ofList_ofFn, Cslib.BitString.blocksEquiv_apply]
   have hideal :
       (Cslib.BitString.uniformList (F.linearHashSeedLen msgLen bound n d)).bind (fun s =>
         (Cslib.BitString.uniformList m).bind fun pad =>
@@ -418,28 +398,13 @@ theorem advantage_kdfGame_linearHashKDF_le (setup : ℕ → PMF F.Desc)
     simp only [source,
       collisionProbability_map_of_injective _ _ (F.paddedGeneratorMultiple_injective (hbound d hd)),
       collisionProbability_uniform, ZMod.card]
-  have hcard : (Fintype.card (BitString m) : ℝ) = (2 : ℝ) ^ m := by
-    simp [BitString]
-  have hord_le : (F.order d : ℝ)⁻¹ ≤ (qMin : ℝ)⁻¹ :=
-    inv_anti₀ (by exact_mod_cast hq0) (by exact_mod_cast hq d hd)
-  calc dist
-        ((seededHash (PMF.uniformOfFintype (BitString (m * W))) source
-          (fun seed =>
-            Cslib.BitString.LinearHash.hash
-              (Cslib.BitString.blocksEquiv (m := m) (k := W) seed))).bind test)
-        (((PMF.uniformOfFintype (BitString (m * W))).bind fun seed =>
-          (PMF.uniformOfFintype (BitString m)).map (seed, ·)).bind test)
-      ≤ dist
-          (seededHash (PMF.uniformOfFintype (BitString (m * W))) source
-            (fun seed =>
-              Cslib.BitString.LinearHash.hash
-                (Cslib.BitString.blocksEquiv (m := m) (k := W) seed)))
-          ((PMF.uniformOfFintype (BitString (m * W))).bind fun seed =>
-            (PMF.uniformOfFintype (BitString m)).map (seed, ·)) :=
-        dist_bind_le _ _ _
-    _ ≤ Real.sqrt (Fintype.card (BitString m) * collisionProbability source) / 2 := hlhl
-    _ = Real.sqrt ((2 : ℝ) ^ m * (F.order d : ℝ)⁻¹) / 2 := by rw [hcard, hcoll]
-    _ ≤ Real.sqrt ((2 : ℝ) ^ m * (qMin : ℝ)⁻¹) / 2 := by
+  refine (dist_bind_le _ _ _).trans (hlhl.trans ?_)
+  have hcard : (Fintype.card (BitString m) : ℝ) = (2 : ℝ) ^ m := by simp [BitString]
+  rw [hcard, hcoll]
+  calc Real.sqrt ((2 : ℝ) ^ m * (F.order d : ℝ)⁻¹) / 2
+      ≤ Real.sqrt ((2 : ℝ) ^ m * (qMin : ℝ)⁻¹) / 2 := by
+        have := inv_anti₀ (by exact_mod_cast hq0 : (0 : ℝ) < qMin)
+          (by exact_mod_cast hq d hd : (qMin : ℝ) ≤ F.order d)
         gcongr
     _ = ↑(NNReal.sqrt ((2 : ℝ≥0) ^ m / (qMin : ℝ≥0)) / 2) := by
         push_cast
@@ -473,12 +438,8 @@ theorem secureKDF_linearHashKDF {setup : ℕ → PMF F.Desc} {keyLen bound : F.D
     F.withSeed.SecureKDF (F.seededSetup setup (F.linearHashSeedLen msgLen bound))
       (F.linearHashKDF keyLen bound) msgLen := by
   intro distinguisher _
-  have hsqrt : Negligible fun n => NNReal.sqrt ((2 : ℝ≥0) ^ (msgLen n) / (qMin n : ℝ≥0)) / 2 := by
-    have h1 : Negligible fun n =>
-        (2⁻¹ : ℝ≥0) * NNReal.sqrt ((2 : ℝ≥0) ^ (msgLen n) / (qMin n : ℝ≥0)) :=
-      (Negligible.sqrt h.negligible).const_mul (2⁻¹ : ℝ≥0)
-    simpa only [div_eq_inv_mul] using h1
-  exact negligible_of_le hsqrt fun n =>
+  refine negligible_of_le (by simpa only [Negligible, div_eq_inv_mul] using
+    (Negligible.sqrt h.negligible).const_mul (2⁻¹ : ℝ≥0)) fun n =>
     F.advantage_kdfGame_linearHashKDF_le setup keyLen bound msgLen distinguisher n (qMin n)
       (h.qMin_pos n) (h.keyLen_eq n) (h.length_encode_le n) (h.qMin_le_order n)
 
@@ -495,9 +456,7 @@ theorem secureKDF_linearHashKDF_const (setup : ℕ → PMF F.Desc)
     F.withSeed.SecureKDF (F.seededSetup setup (F.linearHashSeedLen (fun _ => k) bound))
       (F.linearHashKDF (fun _ => k) bound) (fun _ => k) := by
   refine F.secureKDF_linearHashKDF ⟨hq0, fun _ _ _ => rfl, hbound, hq, ?_⟩
-  have hk : Negligible fun n => (2 : ℝ≥0) ^ k * (1 / qMin n : ℝ≥0) :=
-    hneg.const_mul ((2 : ℝ≥0) ^ k)
-  simpa only [div_eq_mul_inv, one_mul] using hk
+  simpa only [Negligible, div_eq_mul_inv, one_mul] using hneg.const_mul ((2 : ℝ≥0) ^ k)
 
 /-- **Existence of a polynomial-time non-degenerate `SecureKDF` for any `PrimeOrderGroupFamily`**
 with super-polynomial group order: using the canonical polynomial encoding-length bound from
@@ -517,23 +476,22 @@ theorem exists_secureKDF_withSeed (setup : ℕ → PMF F.Desc) (k : ℕ) {qMin :
       F.withSeed.SecureKDF (F.seededSetup setup seedLen) H (fun _ => k) := by
   obtain ⟨c, e, hce⟩ := F.exists_length_encode_le
   let bound : F.Desc → ℕ := fun d => c * ((F.encDesc d).length + 1) ^ e
-  have hbound_poly : ComputableInPolyTime bound F.encDesc encUnary := by
-    dsimp [bound]
-    fun_prop
-  have hkey_poly : ComputableInPolyTime (fun _ : F.Desc => k) F.encDesc encUnary := by fun_prop
-  have hmsg_poly : ComputableInPolyTime (fun _ : ℕ => k) encUnary encUnary := by fun_prop
-  refine ⟨F.linearHashSeedLen (fun _ => k) bound, F.linearHashKDF (fun _ => k) bound,
-    F.computableInPolyTime_linearHashSeedLen hmsg_poly hbound_poly,
-    F.computableInPolyTime_linearHashKDF hkey_poly hbound_poly,
+  have hbound_poly : ComputableInPolyTime (fun d => c * ((F.encDesc d).length + 1) ^ e)
+      F.encDesc encUnary := by fun_prop
+  exact ⟨F.linearHashSeedLen (fun _ => k) bound, F.linearHashKDF (fun _ => k) bound,
+    F.computableInPolyTime_linearHashSeedLen (by fun_prop) hbound_poly,
+    F.computableInPolyTime_linearHashKDF (by fun_prop) hbound_poly,
     fun ds w => F.length_linearHashKDF (fun _ => k) bound (ds, w),
     F.secureKDF_linearHashKDF_const setup bound k hq0 (fun _ d _ x => hce d x) hq hneg⟩
 
-/-- **Hashed ElGamal with `linearHashKDF` is IND-CPA secure under `F.DDH setup` alone**
-([BonehShoup2023], Section 8.10.4, Theorem 8.11, p. 334, and Section 11.5.2, Theorem 11.5,
-pp. 449–451): combining `DDH.withSeed`, `secureKDF_linearHashKDF`, and
-`DDH.negligible_hashedElGamalCPAGame`, no computational hypothesis on the key-derivation hash is
-needed under `LinearHashKDFConditions`. -/
-theorem DDH.negligible_hashedElGamalCPAGame_linearHashKDF {F : PrimeOrderGroupFamily}
+/-- Ideal-sampling step, not the cited result: under `F.DDH setup` alone, every uniform strict PPT
+`Encryption.WordAdversary` has negligible advantage in the one-time-pad Hashed ElGamal game
+`hashedElGamalCPAGame` with `linearHashKDF`, whose exponents are drawn exactly uniformly at the
+`PMF` level (after [BonehShoup2023], Section 8.10.4, Theorem 8.11, p. 334, and Section 11.5.2,
+Theorem 11.5, pp. 449–451). Combining `DDH.withSeed`, `secureKDF_linearHashKDF`, and
+`DDH.negligible_hashedElGamalCPAGame_ideal`, no computational hypothesis on the key-derivation hash
+is needed under `LinearHashKDFConditions`. -/
+theorem DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {keyLen bound : F.Desc → ℕ} {msgLen qMin : ℕ → ℕ}
     (hDDH : F.DDH setup) (hKDF : F.LinearHashKDFConditions setup keyLen bound msgLen qMin)
     (hkey_poly : ComputableInPolyTime keyLen F.encDesc encUnary)
@@ -549,7 +507,31 @@ theorem DDH.negligible_hashedElGamalCPAGame_linearHashKDF {F : PrimeOrderGroupFa
           (F.seededSetup setup (F.linearHashSeedLen msgLen bound))
           (F.linearHashKDF keyLen bound) adversary true n) :=
   (hDDH.withSeed (F.computableInPolyTime_linearHashSeedLen hmsg_poly hbound_poly))
-    |>.negligible_hashedElGamalCPAGame (F.secureKDF_linearHashKDF hKDF)
+    |>.negligible_hashedElGamalCPAGame_ideal (F.secureKDF_linearHashKDF hKDF)
       (F.computableInPolyTime_linearHashKDF hkey_poly hbound_poly) hA
 
 end Cslib.Crypto.PrimeOrderGroupFamily
+
+namespace Cslib.Crypto.DecodablePrimeOrderGroupFamily
+
+open Turing.MultiTapeTM
+
+/-- Augment a `DecodablePrimeOrderGroupFamily` with a public bit-string seed in its description
+(`Desc := F.Desc × List Bool`), mirroring `PrimeOrderGroupFamily.withSeed`. Decoding and
+membership testing delegate to the underlying family description `d.1 : F.Desc`. -/
+abbrev withSeed (F : DecodablePrimeOrderGroupFamily) : DecodablePrimeOrderGroupFamily where
+  toPrimeOrderGroupFamily := F.toPrimeOrderGroupFamily.withSeed
+  decode d w := F.decode d.1 w
+  decode_encode d x := F.decode_encode d.1 x
+  encode_eq_of_decode_eq_some h := F.encode_eq_of_decode_eq_some h
+  computableInPolyTime_isElem :=
+    (F.computableInPolyTime_isElem.comp
+      (((ComputableInPolyTime.fst F.encDesc encBits).comp
+        (ComputableInPolyTime.fst (encPair F.encDesc encBits) encBits)).prod
+        (ComputableInPolyTime.snd (encPair F.encDesc encBits) encBits))).of_enc_eq
+      fun _ => rfl
+
+@[simp] theorem isElem_withSeed (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (s w : List Bool) : F.withSeed.isElem ((d, s), w) = F.isElem (d, w) := rfl
+
+end Cslib.Crypto.DecodablePrimeOrderGroupFamily

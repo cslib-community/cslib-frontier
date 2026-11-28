@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
+import CslibFrontier.Crypto.Game.Forgery
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -29,11 +31,12 @@ use the supplied injective encoding. Signing randomness remains in the shared wo
 the forger's private coins. The existing total pair decoder handles arbitrary native output,
 including words that are not canonical pair encodings.
 
-`wordEufCmaGame` is the EUF-CMA game of such a forger against a scheme whose keys, messages,
-signatures and hash points are words: the forger gets the public key, signs and hashes adaptively,
-and wins when its final signature verifies on a message it never asked to have signed. Signing,
-hashing and the final verification share one lazily sampled random oracle. `EUFCMA` is the
-asymptotic notion: every uniform oracle-PPT forger wins with negligible probability.
+`wordEufCmaGame` and `wordSufCmaGame` are the EUF-CMA and SUF-CMA games of such a forger against a
+scheme whose keys, messages, signatures and hash points are words. The forger gets the public key
+and signs and hashes adaptively. EUF-CMA requires a verified final message that was never signed;
+SUF-CMA requires a verified final message-signature pair that was never returned by signing.
+Signing, hashing and the final verification share one lazily sampled random oracle. `EUFCMA` and
+`SUFCMA` are the corresponding asymptotic notions against uniform oracle-PPT forgers.
 
 The saved-coin adapter returns the empty pair without calls on oversized public keys, and truncates
 every supplied tape at the original input-dependent machine clock. Its sampling budget depends only
@@ -47,7 +50,10 @@ certify their native realization or the complete forking reduction.
 * `Cslib.Crypto.Protocols.ROMSignature.wordQuery`: exact Boolean channel routing.
 * `Cslib.Crypto.Protocols.ROMSignature.routeWordProgram`: retain private sampling while routing.
 * `Cslib.Crypto.Protocols.ROMSignature.wordEufCmaGame`: the EUF-CMA game of a native word forger.
+* `Cslib.Crypto.Protocols.ROMSignature.wordSufCmaGame`: the SUF-CMA game of a native word forger.
 * `Cslib.Crypto.Protocols.ROMSignature.EUFCMA`: EUF-CMA security in the random-oracle model
+  against uniform oracle-PPT word forgers.
+* `Cslib.Crypto.Protocols.ROMSignature.SUFCMA`: SUF-CMA security in the random-oracle model
   against uniform oracle-PPT word forgers.
 * `Cslib.Crypto.Protocols.ROMSignature.savedCoinForger`: the existing explicit-coin forger model.
 * `Cslib.Crypto.Protocols.ROMSignature.encReplayInput`: the encoding of a saved-coin replay's
@@ -65,8 +71,9 @@ certify their native realization or the complete forking reduction.
   parameter-only call budget, and the signing and hash budgets.
 * `Cslib.Crypto.Protocols.ROMSignature.exists_savedCoinForger`: a polynomial length bound on the
   supported public keys and an actual oracle-PPT forger give a joint-state-preserving adapter.
-* `Cslib.Crypto.Protocols.ROMSignature.exists_eufCmaGame_savedCoinForger`: equality of the word
-  forger's game `wordEufCmaGame` and the explicit-coin EUF-CMA game.
+* `Cslib.Crypto.Protocols.ROMSignature.exists_eufCmaGame_savedCoinForger`,
+  `Cslib.Crypto.Protocols.ROMSignature.exists_sufCmaGame_savedCoinForger`: equality of each native
+  word game and its explicit-coin typed game.
 
 ## References
 
@@ -110,9 +117,12 @@ theorem run_interpret_routeWordProgram (digestEncoding : Digest ↪ List Bool)
         program s := by
   have hlift
       (p : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) Digest) (List Bool)) :
-      liftOracleForger p = OracleComp.liftRight p := rfl
+      liftOracleForger p = OracleComp.liftRight p :=
+    (OracleComp.substitute_eq_interpret _ p).symm
   simp only [routeWordProgram, hlift, runWith_norm]
-  rfl
+  refine congrArg (ProbOracleComp.runWith · program s) ?_
+  funext _ state
+  exact OracleComp.runWith_eq_run_interpret handler _ state
 
 /-- Native replay and typed routing commute as programs, before choosing any oracle world. -/
 theorem routeWordProgram_runCoins {k : ℕ} {Control : Type}
@@ -124,7 +134,7 @@ theorem routeWordProgram_runCoins {k : ℕ} {Control : Type}
   simp only [routeWordProgram, liftOracleForger, interpret_runCoins,
     ProbOracleComp.query, interpret_query, sumHandler]
 
-/-! ### The EUF-CMA game of a native word forger -/
+/-! ### EUF-CMA and SUF-CMA games of native word forgers -/
 
 /-- **The EUF-CMA game of a native word forger** in the random-oracle model, for a scheme whose
 public keys, messages, signatures and hash points are words. The forger receives the public key,
@@ -140,6 +150,18 @@ noncomputable def wordEufCmaGame {SK : Type} [Fintype Digest] [Nonempty Digest]
     (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) : Game :=
   worldGame scheme (fun pk => routeWordProgram digestEncoding (forger pk))
     (fun verified ⟨msg, _⟩ pairs => verified && !(pairs.map Prod.fst).contains msg)
+
+/-- **The SUF-CMA game of a native word forger** in the random-oracle model. It has the same
+execution and shared random oracle as `wordEufCmaGame`, but the candidate wins exactly when it
+verifies and its complete `(message, signature)` pair was never returned by the signing oracle.
+Thus a different valid signature on a previously signed message can win, while exact replay
+cannot. This is the native-program form of the existing typed `sufCmaGame`. -/
+noncomputable def wordSufCmaGame {SK : Type} [Fintype Digest] [Nonempty Digest]
+    (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
+    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) : Game :=
+  worldGame scheme (fun pk => routeWordProgram digestEncoding (forger pk))
+    (fun verified msig pairs => verified && !pairs.contains msig)
 
 /-- **Existential unforgeability under adaptive chosen-message attack in the random-oracle
 model** (EUF-CMA) of a family of word-interface schemes: every uniform oracle-PPT word forger, run
@@ -157,6 +179,30 @@ def EUFCMA {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty 
     Prop :=
   Game.Indistinguishable
     (fun forger n => wordEufCmaGame (digestEncoding n) (scheme n) (forger n))
+    (fun _ _ => PMF.pure false)
+    (IsOraclePPT (encPair encBits encBits))
+
+/-- **Strong existential unforgeability under adaptive chosen-message attack in the random-oracle
+model** (SUF-CMA) of a family of word-interface schemes. The fresh-pair condition and negligible
+success requirement are [BonehShoup2023, Attack Game 13.2 and Definition 13.3, p. 530]; this
+definition specializes them to the shared classical random function described in
+[BonehShoup2023, Section 8.10.2, pp. 327–329], implemented here by one lazy oracle state. Every
+uniform oracle-PPT word forger wins
+`wordSufCmaGame` with negligible probability. The digest type, its encoding and the scheme may
+depend on the security parameter. Only the forger carries an efficiency requirement:
+neither `ROMSignature.Scheme` nor `digestEncoding` certifies efficient key generation, signing,
+verification or digest encoding, so this is an unforgeability property of a supplied scheme family
+rather than a complete efficient-scheme package. Unlike [BonehShoup2023, Definition 13.1,
+pp. 528–529], it also does not bundle correctness or finite message and signature spaces: public
+keys, messages, signatures and query points are arbitrary-length words. Callers must establish
+correctness and nonvacuity separately. In particular, an always-rejecting scheme can satisfy this
+predicate vacuously. This is not a QROM notion. -/
+def SUFCMA {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (Digest n)] {SK : Type}
+    (digestEncoding : (n : ℕ) → Digest n ↪ List Bool)
+    (scheme : (n : ℕ) → Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) (Digest n)) :
+    Prop :=
+  Game.Indistinguishable
+    (fun forger n => wordSufCmaGame (digestEncoding n) (scheme n) (forger n))
     (fun _ _ => PMF.pure false)
     (IsOraclePPT (encPair encBits encBits))
 
@@ -184,6 +230,62 @@ theorem EUFCMA.of_negligible
   Game.Indistinguishable.of_negligible_succProbability h
 
 end EUFCMA
+
+section SUFCMA
+
+variable {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (Digest n)] {SK : Type}
+  {digestEncoding : (n : ℕ) → Digest n ↪ List Bool}
+  {scheme : (n : ℕ) → Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) (Digest n)}
+
+/-- SUF-CMA security gives negligible fresh-pair forgery probability for every oracle-PPT word
+forger. -/
+theorem SUFCMA.negligible (h : SUFCMA digestEncoding scheme)
+    (forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (hforger : IsOraclePPT (encPair encBits encBits) forger) :
+    Negligible fun n =>
+      Game.succProbability (wordSufCmaGame (digestEncoding n) (scheme n) (forger n)) :=
+  Game.Indistinguishable.negligible_succProbability h forger hforger
+
+/-- Establish SUF-CMA security by bounding every oracle-PPT word forger's success probability. -/
+theorem SUFCMA.of_negligible
+    (h : ∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
+      IsOraclePPT (encPair encBits encBits) forger →
+      Negligible fun n =>
+        Game.succProbability (wordSufCmaGame (digestEncoding n) (scheme n) (forger n))) :
+    SUFCMA digestEncoding scheme :=
+  Game.Indistinguishable.of_negligible_succProbability h
+
+end SUFCMA
+
+/-- A native word forger wins EUF-CMA with probability at most its SUF-CMA probability. Both
+games use the identical key law, forger execution, signing transcript, and shared random-oracle
+cache; only the final freshness test changes. -/
+theorem succProbability_wordEufCmaGame_le_wordSufCmaGame {SK : Type}
+    [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
+    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
+    Game.succProbability (wordEufCmaGame digestEncoding scheme forger) ≤
+      Game.succProbability (wordSufCmaGame digestEncoding scheme forger) := by
+  apply Game.succProbability_mono
+  simp only [wordEufCmaGame, wordSufCmaGame, worldGame, PMF.monad_bind_eq_bind]
+  refine PMF.bind_apply_mono_on_support _ true fun keys _ => ?_
+  simp only [eval_world_worldRealize, PMF.monad_bind_eq_bind]
+  refine PMF.bind_apply_mono_on_support _ true fun ⟨⟨msig, pairs⟩, _⟩ _ =>
+    PMF.bind_apply_mono_on_support _ true fun verified _ => ?_
+  by_cases hmem : msig.1 ∈ pairs.map Prod.fst
+  · simp [hmem]
+  · have hnotPair : msig ∉ pairs := fun h => hmem (List.mem_map_of_mem h)
+    simp [hmem, hnotPair]
+
+/-- Native ROM SUF-CMA security implies native ROM EUF-CMA security for the same scheme family. -/
+theorem SUFCMA.eufCma {Digest : ℕ → Type} [∀ n, Fintype (Digest n)]
+    [∀ n, Nonempty (Digest n)] {SK : Type}
+    {digestEncoding : (n : ℕ) → Digest n ↪ List Bool}
+    {scheme : (n : ℕ) → Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) (Digest n)}
+    (h : SUFCMA digestEncoding scheme) : EUFCMA digestEncoding scheme :=
+  h.of_succProbability_le fun forger _ n =>
+    succProbability_wordEufCmaGame_le_wordSufCmaGame
+      (digestEncoding n) (scheme n) (forger n)
 
 /-! ### Saved-coin replay -/
 
@@ -217,24 +319,14 @@ including the security parameter, public key, and arbitrary saved tape. -/
     savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD
       (p.1, p.2.1, p.2.2)
   simp only [savedWordReplay]
-  apply IsOraclePPTOn.ite'
-  · fun_prop
-  · apply IsOraclePPTOn.map' _ (Decoder.bits.pair Decoder.bits).computableInPolyTime
-    apply machine.isOraclePPTOn_runCoins.preprocess'
-      (prepare := fun p : ℕ × List Bool × List Bool =>
+  refine IsOraclePPTOn.ite (by fun_prop)
+    (IsOraclePPTOn.map ?_ (Decoder.bits.pair Decoder.bits).computableInPolyTime) (by fun_prop)
+  refine machine.isOraclePPTOn_runCoins.preprocess
+    (prepare := fun p : ℕ × List Bool × List Bool =>
       (p.2.2.take (c * ((encPair encUnary encBits (p.1, p.2.1)).length + 1) ^ d),
-        encPair encUnary encBits (p.1, p.2.1)))
-    have hin : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => encPair encUnary encBits (p.1, p.2.1))
-        (encPair encUnary (encPair encBits encBits)) encBits := by
-      apply ComputableInPolyTime.encoding_comp
-      fun_prop
-    have hcut : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          c * ((encPair encUnary encBits (p.1, p.2.1)).length + 1) ^ d)
-        (encPair encUnary (encPair encBits encBits)) encUnary := by fun_prop
-    exact (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) hcut).prod hin
-  · fun_prop
+        encPair encUnary encBits (p.1, p.2.1))) ?_
+  exact (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)).prod
+    (ComputableInPolyTime.encoding_comp (by fun_prop))
 
 /-- The raw calls of a native word forger: a channel bit and a request word, answered by a word. -/
 abbrev RawWordSpec : OracleSpec (Bool × List Bool) := fun _ => List Bool
@@ -248,12 +340,9 @@ theorem savedWordReplay_eq_interpret {k : ℕ} {Control Query : Type} {spec : Or
       interpret (fun request => query request.1 request.2)
         (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
           c d keyC keyD input) := by
-  obtain ⟨n, pk, tape⟩ := input
+  rcases input with ⟨n, pk, tape⟩
   simp only [savedWordReplay]
-  split
-  · rw [interpret_map, interpret_runCoins]
-    simp only [interpret_query]
-  · rfl
+  split <;> simp [interpret_map, interpret_runCoins]
 
 /-- A guarded replay whose channel calls each make at most one call makes at most
 `savedCoinBudget` calls, for every public key and every saved tape. -/
@@ -265,15 +354,11 @@ theorem isQueryBounded_savedWordReplay {k : ℕ} {Control Query : Type} {spec : 
     IsQueryBounded (savedWordReplay machine query c d keyC keyD (n, pk, coins))
       (savedCoinBudget c d keyC keyD n) := by
   dsimp only [savedWordReplay]
-  split
-  · rename_i hpk
-    apply (isCostBounded_map_iff _ _ _).mpr
-    have h := machine.isCostBounded_runCoins query 1 hquery
-      (coins.take (c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d))
-      (encPair encUnary encBits (n, pk))
-    apply h.mono
-    simp only [List.length_take, Nat.mul_one]
-    exact (Nat.min_le_left _ _).trans (clock_le_savedCoinBudget c d keyC keyD n hpk)
+  split_ifs with hpk
+  · refine (isCostBounded_map_iff _ _ _).mpr
+      ((machine.isCostBounded_runCoins query 1 hquery _ _).mono ?_)
+    simpa only [List.length_take, Nat.mul_one] using
+      (Nat.min_le_left _ _).trans (clock_le_savedCoinBudget c d keyC keyD n hpk)
   · exact .pure _ _
 
 /-- Use the existing total pair decoder after native replay. Oversized keys make no calls; all
@@ -295,14 +380,9 @@ theorem routeWordProgram_savedWordReplay {k : ℕ} {Control : Type}
       (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
         c d keyC keyD (n, pk, coins)) =
     liftOracleForger ((savedCoinForger machine digestEncoding c d keyC keyD n).forge pk coins) := by
-  unfold savedCoinForger
-  simp only [savedWordReplay]
+  simp only [savedCoinForger, savedWordReplay]
   split
-  · change interpret _ ((Decoder.bits.pair Decoder.bits).decode <$> _) = _
-    rw [interpret_map]
-    change (Decoder.bits.pair Decoder.bits).decode <$>
-      routeWordProgram digestEncoding (machine.runCoins _ _ _) = _
-    rw [routeWordProgram_runCoins]
+  · rw [routeWordProgram, interpret_map, ← routeWordProgram, routeWordProgram_runCoins]
     simp only [liftOracleForger, interpret_map]
   · simp only [routeWordProgram, liftOracleForger, interpret_pure]
 
@@ -343,11 +423,7 @@ private theorem run_interpret_decode_mixture (digestEncoding : Digest ↪ List B
     (h Store (fun request => interpret handler (wordQuery digestEncoding request.1 request.2)) s)
   simp only [PMF.map_bind, ← ProbOracleComp.runWith_map, Functor.map_map, Decoder.decode_enc,
     id_map'] at heq
-  have hmap (p : WordOracleComp Bool (List Bool)) :
-      (Decoder.bits.pair Decoder.bits).decode <$> routeWordProgram digestEncoding p =
-        routeWordProgram digestEncoding ((Decoder.bits.pair Decoder.bits).decode <$> p) :=
-    (interpret_map _ _ _).symm
-  simpa only [hmap, run_interpret_routeWordProgram] using heq
+  simpa only [ProbOracleComp.runWith_map, run_interpret_routeWordProgram] using heq
 
 /-- An actual uniform native forger has a key-independent saved-coin adapter. The key-size guard
 is a polynomial bound `keyC * (n + 1) ^ keyD` on the supported public keys, which a strict-PPT key
@@ -375,16 +451,14 @@ theorem exists_savedCoinForger
                 keys.1 coins)) s) := by
   obtain ⟨k, Control, hfinite, machine, c, d, _, _, hrun⟩ :=
     hprogram.exists_savedCoins_of_length_le keyC keyD
-  let := hfinite
   refine ⟨k, Control, hfinite, machine, c, d,
-    isOraclePPTOn_savedWordReplay machine c d keyC keyD, ?_⟩
-  intro n keys hkeys Digest digestEncoding Store handler s
+    isOraclePPTOn_savedWordReplay machine c d keyC keyD,
+    fun n keys hkeys Digest digestEncoding Store handler s => ?_⟩
   have hpk := hgen n keys hkeys
-  have h := run_interpret_decode_mixture digestEncoding (program n keys.1) _ _
-    (hrun n keys.1 hpk) Store handler s
   simpa only [savedCoinForger, savedWordReplay, savedCoinBudget, ite_eq_left hpk,
-    routeWordProgram_runCoins,
-    liftOracleForger, interpret_map] using h
+    routeWordProgram_runCoins, liftOracleForger, interpret_map] using
+    run_interpret_decode_mixture digestEncoding (program n keys.1) _ _
+      (hrun n keys.1 hpk) Store handler s
 
 /-- The native private-random word forger and its explicit-coin adapter give exactly the same
 EUF-CMA game: `wordEufCmaGame` of the forger is `eufCmaGame` of the adapter. Signing, hash queries,
@@ -413,22 +487,64 @@ theorem exists_eufCmaGame_savedCoinForger
           eufCmaGame scheme (savedCoinForger machine digestEncoding c d keyC keyD n) := by
   obtain ⟨k, Control, hfinite, machine, c, d, hefficient, hrun⟩ :=
     exists_savedCoinForger hgen hprogram
-  refine ⟨k, Control, hfinite, machine, c, d, hefficient, ?_⟩
-  intro n Digest _ _ digestEncoding scheme hgen'
-  refine ⟨callBounded_savedCoinForger machine digestEncoding c d keyC keyD n, ?_⟩
+  refine ⟨k, Control, hfinite, machine, c, d, hefficient,
+    fun n Digest _ _ digestEncoding scheme hgen' =>
+      ⟨callBounded_savedCoinForger machine digestEncoding c d keyC keyD n, ?_⟩⟩
   rw [eufCmaGame_eq_worldGame]
   unfold wordEufCmaGame worldGame
-  apply PMF.bind_congr_on_support
-  intro keys hkeys
+  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   rw [hgen'] at hkeys
   have hcontains (pairs : List (List Bool × List Bool)) (msg : List Bool) :
       @List.contains (List Bool) instBEqOfDecidableEq (pairs.map Prod.fst) msg =
-        (pairs.map Prod.fst).contains msg := by
-    apply Bool.eq_iff_iff.mpr
-    simp
+        (pairs.map Prod.fst).contains msg :=
+    Bool.eq_iff_iff.mpr (by simp)
   simpa only [PMF.monad_bind_eq_bind, hcontains] using
     eval_worldRealize_eq_bind scheme keys.1 keys.2 _ _ _
       (hrun n keys hkeys Digest digestEncoding)
       (fun verified ⟨msg, _⟩ pairs => verified && !(pairs.map Prod.fst).contains msg)
+
+/-- The native private-random word forger and its explicit-coin adapter give exactly the same
+SUF-CMA game: `wordSufCmaGame` of the forger is `sufCmaGame` of the adapter. Signing, hash queries,
+and final verification share one memoized world; freshness excludes the complete returned
+message-signature pairs, so a different valid signature on a signed message may win while exact
+replay cannot. The signing and hash call bounds remain separate components of `CallBounded`.
+One replay machine and clock work for every digest type and encoding, which may vary with the
+security parameter. This bridge asserts neither SUF-CMA security nor a reduction to an ML-DSA
+assumption. -/
+theorem exists_sufCmaGame_savedCoinForger
+    {gen : ℕ → ProbComp (List Bool × List Bool)} {keyC keyD : ℕ}
+    (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
+      keys.1.length ≤ keyC * (n + 1) ^ keyD)
+    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    (hprogram : IsOraclePPT (encPair encBits encBits) program) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
+      IsOraclePPTOn encReplayInput (encPair encBits encBits)
+        (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) ∧
+      ∀ n (Digest : Type) [Fintype Digest] [Nonempty Digest]
+        (digestEncoding : Digest ↪ List Bool)
+        (scheme : Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) Digest),
+        scheme.keyGen = ProbComp.eval (gen n) →
+        (savedCoinForger machine digestEncoding c d keyC keyD n).CallBounded
+          (savedCoinBudget c d keyC keyD n) (savedCoinBudget c d keyC keyD n) ∧
+        wordSufCmaGame digestEncoding scheme (program n) =
+          sufCmaGame scheme (savedCoinForger machine digestEncoding c d keyC keyD n) := by
+  obtain ⟨k, Control, hfinite, machine, c, d, hefficient, hrun⟩ :=
+    exists_savedCoinForger hgen hprogram
+  refine ⟨k, Control, hfinite, machine, c, d, hefficient,
+    fun n Digest _ _ digestEncoding scheme hgen' =>
+      ⟨callBounded_savedCoinForger machine digestEncoding c d keyC keyD n, ?_⟩⟩
+  unfold wordSufCmaGame sufCmaGame worldGame
+  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+  rw [hgen'] at hkeys
+  have hcontains (pairs : List (List Bool × List Bool)) (msig : List Bool × List Bool) :
+      @List.contains (List Bool × List Bool)
+        (@instBEqProd (List Bool) (List Bool) instBEqOfDecidableEq instBEqOfDecidableEq)
+        pairs msig = pairs.contains msig :=
+    Bool.eq_iff_iff.mpr (by simp)
+  simpa only [PMF.monad_bind_eq_bind, hcontains] using
+    eval_worldRealize_eq_bind scheme keys.1 keys.2 _ _ _
+      (hrun n keys hkeys Digest digestEncoding)
+      (fun verified msig pairs => verified && !pairs.contains msig)
 
 end Cslib.Crypto.Protocols.ROMSignature

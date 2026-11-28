@@ -304,15 +304,11 @@ theorem clause_bounds : ∀ p ∈ clausePositions,
 theorem core_support_interior {e : ℕ × Variable × Route} (he : e ∈ incidenceRoutes)
     {p : ℝ × ℝ} (hp : p ∈ support e.2.2) :
     0 < p.1 ∧ p.1 < 240 ∧ 0 < p.2 ∧ p.2 < 240 := by
-  have hsub : support e.2.2 ⊆ openCell 120 (0, 0) := by
-    apply support_subset_openCell
-    intro q hq
-    have hb := core_bounds e he q hq
-    have hq' : 0 < q.1 ∧ q.1 < 240 ∧ 0 < q.2 ∧ q.2 < 240 := by omega
-    have hreal : (0 : ℝ) < q.1 ∧ (q.1 : ℝ) < 240 ∧
-        (0 : ℝ) < q.2 ∧ (q.2 : ℝ) < 240 := by exact_mod_cast hq'
-    simpa [openCell, realPoint] using hreal
-  simpa [openCell] using hsub hp
+  suffices p ∈ openCell 120 (0, 0) by simpa [openCell] using this
+  refine support_subset_openCell (fun q hq => ?_) hp
+  have := core_bounds e he q hq
+  norm_num [openCell, realPoint]
+  norm_cast; omega
 
 /-- Finite certificate of all permitted contacts between distinct incidences. -/
 theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRoutes, e ≠ f →

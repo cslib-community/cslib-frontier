@@ -76,9 +76,11 @@ example : ∃ ρ > 0, (drawing.outsideRoute big ρ 0).IsSimple ∧
     (drawing.outsideRoute big ρ 0).start ≠ (drawing.outsideRoute big ρ 0).finish := by
   obtain ⟨ρ, hρ, _, hs, _⟩ := embedded.exists_restriction big (by simp)
   refine ⟨ρ, hρ, hs 0, ?_⟩
-  change (drawing.outsideRoute big ρ 0).endpoint false ≠
-    (drawing.outsideRoute big ρ 0).endpoint true
-  rw [PolygonalDrawing.endpoint_outsideRoute, PolygonalDrawing.endpoint_outsideRoute]
+  -- stated for a variable route, so that the kernel does not evaluate `drawing`
+  have hstart (p : Route) : p.start = p.endpoint false := rfl
+  have hfinish (p : Route) : p.finish = p.endpoint true := rfl
+  rw [hstart, hfinish, PolygonalDrawing.endpoint_outsideRoute,
+    PolygonalDrawing.endpoint_outsideRoute]
   have hv0 : Dart.vertex (G := listed) (0, false) = big := rfl
   have hv1 : Dart.vertex (G := listed) (0, true) = big := rfl
   rw [ite_eq_left hv0, ite_eq_left hv1]
@@ -111,7 +113,7 @@ example : ∃ ρ > 0,
     rw [Metric.mem_ball, dist_eq_norm, add_sub_cancel_left, Complex.norm_real,
       Real.norm_of_nonneg (by positivity)]
     linarith
-  apply (realized.cutPort_clockwise embedded big hρ hx (0, false) (0, true) (1, false)
+  apply (realized.cutPort_clockwise big hρ hx (0, false) (0, true) (1, false)
     rfl rfl rfl (by decide) (by decide) (by decide)).mpr
   have hd : rotation.rotationDistance (0, false) (1, false) = 2 := by
     apply rotation.rotationDistance_eq _ _ (by decide +kernel) 2 (by decide +kernel)

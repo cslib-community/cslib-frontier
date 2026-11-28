@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Encoding
 public import CslibFrontier.Foundations.Data.StackTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
@@ -271,8 +270,7 @@ namespace ComputableInPolyTime
 /-- Emitting the bits of the framed cells is linear-time. -/
 private theorem cellsTransducer_run : ComputableInPolyTime
     (cellsTransducer.run cellsTransducer.q₀) encBits encBits :=
-  (ComputableTidilyInPolyTime.of_linear
-    (cellsTransducer.computableTidilyInLinearTimeAndSpace fun _ => rfl)).computableInPolyTime
+  (ComputableInDegree.of_transducer cellsTransducer fun _ => rfl).computableInPolyTime
 
 private theorem stackStep_eq (state : Option Bool × StackTape Bool) (bit : Bool) :
     stackStep state bit = (match state.1, bit with

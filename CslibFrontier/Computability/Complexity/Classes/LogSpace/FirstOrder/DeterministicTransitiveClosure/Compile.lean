@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure.Loop
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Positive
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -107,12 +108,9 @@ theorem length_compile : ∀ {Γ : List ℕ} {α : Type w} (fv : α → ℕ) (ba
   | _, _, fv, base, .conj φ ψ, b, T, F => by
     simp only [compile, len, List.length_append, length_compile]
   | _, _, fv, base, .ex φ, b, T, F => by
-    simp only [compile, len, List.length_append, length_compile, List.length_cons,
-      List.length_nil]
-    omega
+    simp [compile, len, length_compile]
   | _, _, fv, base, .op k body args, b, T, F => by
-    simp only [compile, len, length_dtcCode]
-    rw [length_compile]
+    simp only [compile, len, length_dtcCode, length_compile]
 
 variable {v}
 
@@ -158,11 +156,9 @@ theorem correct_neg {Γ : List ℕ} {α : Type} {φ : Formula (language L) TC.sh
   intro hΓ hW fv base val ρ b T F regs hP hbase hfv hd h0 hv hregs
   obtain ⟨res, regs', hres, hreach, hk⟩ :=
     ih hΓ hW fv base val ρ b F T regs hP hbase hfv hd h0 hv hregs
-  refine ⟨!res, regs', ?_, ?_, hk⟩
-  · cases res
-    · exact iff_of_true rfl fun h => Bool.false_ne_true (hres.mpr h)
-    · exact iff_of_false Bool.false_ne_true fun h => h (hres.mp rfl)
-  · cases res <;> exact hreach
+  cases res with
+  | false => exact ⟨true, regs', iff_of_true rfl (mt hres.mpr Bool.false_ne_true), hreach, hk⟩
+  | true => exact ⟨false, regs', iff_of_false Bool.false_ne_true (· (hres.mp rfl)), hreach, hk⟩
 
 theorem correct_conj {Γ : List ℕ} {α : Type} {φ ψ : Formula (language L) TC.shape Γ α}
     (ihφ : Correct v a P B φ) (ihψ : Correct v a P B ψ) : Correct v a P B (φ.conj ψ) := by
@@ -173,10 +169,8 @@ theorem correct_conj {Γ : List ℕ} {α : Type} {φ ψ : Formula (language L) T
   have hdφ : base + scratch φ ≤ regs.length := (Nat.add_le_add_left (le_max_left _ _) _).trans hd
   have hdψ : base + scratch ψ ≤ regs.length :=
     (Nat.add_le_add_left (le_max_right _ _) _).trans hd
-  have hP' : P.CodeAt b (compile v fv base φ b (b + len φ) F ++
-      compile v fv base ψ (b + len φ) T F) := hP
-  rw [codeAt_append, length_compile] at hP'
-  obtain ⟨hPφ, hPψ⟩ := hP'
+  obtain ⟨hPφ, hPψ⟩ : P.CodeAt b _ ∧ P.CodeAt (b + len φ) _ := by
+    simpa only [compile, codeAt_append, length_compile] using hP
   obtain ⟨r₁, regs₁, hr₁, hreach₁, hk₁⟩ :=
     ihφ hΓ hWφ fv base val ρ b (b + len φ) F regs hPφ hbase hfv hdφ h0 hv hregs
   cases r₁ with
@@ -188,9 +182,8 @@ theorem correct_conj {Γ : List ℕ} {α : Type} {φ ψ : Formula (language L) T
     obtain ⟨r₂, regs₂, hr₂, hreach₂, hk₂⟩ :=
       ihψ hΓ hWψ fv base val ρ (b + len φ) T F regs₁ hPψ hbase hfv hd₁ h0₁ hv₁ hk₁.bounded
     rw [ite_eq_left rfl] at hreach₁
-    refine ⟨r₂, regs₂, ?_, hreach₁.trans hreach₂, hk₁.trans hk₂⟩
-    rw [hr₂]
-    exact ⟨fun h => ⟨hr₁.mp rfl, h⟩, fun h => h.2⟩
+    exact ⟨r₂, regs₂, hr₂.trans ⟨fun h => ⟨hr₁.mp rfl, h⟩, And.right⟩, hreach₁.trans hreach₂,
+      hk₁.trans hk₂⟩
 
 theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
     {φ : Formula (language L) TC.shape Γ (Option α)}
@@ -198,25 +191,14 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
   intro hΓ hW fv base val ρ b T F regs hP hbase hfv hd h0 hv hregs
   have hdepth : base + 1 + scratch φ ≤ regs.length := by simp only [scratch] at hd; omega
   have hlen : base < regs.length := by omega
-  have hfv' : ∀ y : Option α, y.elim base fv < base + 1 := fun y => by
-    cases y with
-    | none => simp
-    | some y => have := hfv y; simp only [Option.elim_some]; omega
-  have hP' : P.CodeAt b ([.assign base (const 0) (b + 1), .lt (reg base) (reg 0) (b + 2) F] ++
-      compile v (fun x => x.elim base fv) (base + 1) φ (b + 2) T (b + 2 + len φ) ++
-      [.assign base (add (reg base) (const 1)) (b + 1)]) := hP
-  simp only [codeAt_append, codeAt_cons, List.length_append, List.length_cons, List.length_nil,
-    length_compile] at hP'
-  obtain ⟨⟨⟨h₀, h₁, -⟩, hPφ⟩, h₂, -⟩ := hP'
+  have hfv' : ∀ y : Option α, y.elim base fv < base + 1 :=
+    fun | none => Nat.lt_succ_self base | some y => Nat.lt_succ_of_lt (hfv y)
+  obtain ⟨⟨⟨h₀, h₁, -⟩, hPφ⟩, h₂, -⟩ := by
+    simpa only [compile, codeAt_append, codeAt_cons, List.length_append, List.length_cons,
+      List.length_nil, length_compile] using hP
   replace hPφ := codeAt_of_eq (l' := b + 2) hPφ (by omega)
   replace h₂ := instr_of_eq (l' := b + 2 + len φ) h₂ (by omega)
-  -- the loop test, with `m` values of the quantified variable checked
-  have hstep : ∀ regs₁ : List ℕ, Kept B base regs regs₁ → ∀ m, regs₁.getD base 0 = m →
-      P.Reaches (encStructure a) (P.Running B) (b + 1, regs₁)
-        (if m < a.1 then b + 2 else F, regs₁) := fun regs₁ hk m hm =>
-    Reaches.lt h₁ hk.bounded (by
-      simp only [eval_reg, hm, (hk.getD_eq 0 hbase).trans h0]
-      exact Reaches.refl _)
+  -- the loop over values of the quantified variable, with `m` values checked
   have key : ∀ e m (regs₁ : List ℕ), a.1 - m = e → m ≤ a.1 → Kept B base regs regs₁ →
       regs₁.getD base 0 = m →
       (∀ x : Fin a.1, (x : ℕ) < m → ¬ φ.Realize DTC.interpretation ρ (Option.elim · x val)) →
@@ -229,13 +211,15 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
       intro m regs₁ he hm hk hx hall
       refine ⟨false, regs₁, iff_of_false Bool.false_ne_true fun ⟨x, hx'⟩ => hall x (by omega) hx',
         ?_, hk⟩
-      have hr := hstep regs₁ hk m hx
-      rwa [ite_eq_right (show ¬ m < a.1 by omega)] at hr
+      rw [ite_eq_right Bool.false_ne_true]
+      have := hk.bounded
+      cp_step [hx, (hk.getD_eq 0 hbase).trans h0]
     | succ e ih' =>
       intro m regs₁ he hm hk hx hall
       have hmn : m < a.1 := by omega
-      have hr₁ := hstep regs₁ hk m hx
-      rw [ite_eq_left hmn] at hr₁
+      have hr₁ : P.Reaches (encStructure a) (P.Running B) (b + 1, regs₁) (b + 2, regs₁) := by
+        have := hk.bounded
+        cp_step [hx, (hk.getD_eq 0 hbase).trans h0]
       obtain ⟨r, regs₂, hr, hreach, hk₂⟩ :=
         ih hΓ hW (fun x => x.elim base fv) (base + 1) (Option.elim · ⟨m, hmn⟩ val) ρ (b + 2) T
           (b + 2 + len φ) regs₁ hPφ (by omega) hfv' (by rw [hk.length_eq]; omega)
@@ -254,21 +238,17 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
           (hk.trans (hk₂.mono (by omega))).set_right le_rfl (by have := hE.card_le; omega)
         have hinc : P.Reaches (encStructure a) (P.Running B) (b + 2 + len φ, regs₂)
             (b + 1, regs₂.set base (m + 1)) := by
-          refine Reaches.assign h₂ hk₂.bounded ?_
-          simp only [eval_add, eval_reg, eval_const, hx₂]
-          exact Reaches.refl _
+          have := hk₂.bounded
+          cp_step [hx₂]
         obtain ⟨res, regs', hres, hreach', hk'⟩ := ih' (m + 1) _ (by omega) hmn hk₃
-          (List.getD_set_self (by rw [hk₂.length_eq, hk.length_eq]; exact hlen)) fun x hxm => by
-            rcases Nat.lt_succ_iff_lt_or_eq.mp hxm with hxm | hxm
-            · exact hall x hxm
-            · obtain rfl : x = ⟨m, hmn⟩ := Fin.ext hxm
-              exact fun h => Bool.false_ne_true (hr.mpr h)
+          (List.getD_set_self (by simpa only [hk₂.length_eq, hk.length_eq] using hlen))
+          fun x hxm => (Nat.lt_succ_iff_lt_or_eq.mp hxm).elim (hall x) fun h =>
+            (Fin.ext h : x = ⟨m, hmn⟩) ▸ mt hr.mpr Bool.false_ne_true
         exact ⟨res, regs', hres, (hr₁.trans hreach).trans (hinc.trans hreach'), hk'⟩
-  have hk₀ : Kept B base regs (regs.set base 0) :=
-    (Kept.refl hregs).set_right le_rfl (Nat.zero_le _)
-  obtain ⟨res, regs', hres, hreach, hk'⟩ := key _ 0 _ rfl (Nat.zero_le _) hk₀
+  obtain ⟨res, regs', hres, hreach, hk'⟩ := key _ 0 _ rfl (Nat.zero_le _)
+    ((Kept.refl hregs).set_right le_rfl (Nat.zero_le _))
     (List.getD_set_self hlen) fun x hx => absurd hx (Nat.not_lt_zero _)
-  exact ⟨res, regs', hres, Reaches.assign h₀ hregs hreach, hk'⟩
+  exact ⟨res, regs', hres, by cp_step, hk'⟩
 
 theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)
     (body : (i : Fin (TC.shape k).slots) → Formula (language L) TC.shape
@@ -281,31 +261,23 @@ theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)
   have hNB : a.1 ^ k ≤ B := (Nat.pow_le_pow_right hn (le_max_left _ _)).trans hW
   have hWb : a.1 ^ TC.width (body ⟨0, Nat.one_pos⟩) ≤ B :=
     (Nat.pow_le_pow_right hn (le_max_right _ _)).trans hW
-  have hscratch : scratch (Formula.op (L := language L) (shape := TC.shape) (Γ := Γ) k body args) =
-      2 * k + 4 + scratch (body ⟨0, Nat.one_pos⟩) := rfl
-  -- the endpoint tuples and the edge relation
-  let s₀ : Fin k → Fin a.1 := fun i => (TC.left args i).realize val
-  let z₀ : Fin k → Fin a.1 := fun i => (TC.right args i).realize val
+  simp only [scratch] at hd
+  -- the edge relation and endpoint evaluation
   let E : (Fin k → Fin a.1) → (Fin k → Fin a.1) → Prop := fun us ys =>
     (body ⟨0, Nat.one_pos⟩).Realize DTC.interpretation (RelEnv.empty.append ρ)
       (Sum.elim val (TC.pair us ys))
-  have hsrc : ∀ regs' : List ℕ, (∀ j < base, regs'.getD j 0 = regs.getD j 0) →
-      ∀ i, (termE fv (TC.left args i)).eval regs' = s₀ i := fun regs' h i =>
+  have hterm : ∀ (t : (language L).Term α) (regs' : List ℕ),
+      (∀ j < base, regs'.getD j 0 = regs.getD j 0) →
+      (termE fv t).eval regs' = t.realize val := fun t regs' h =>
     eval_termE_of_atomic (hE.atomic fv 0 val) ((h 0 hbase).trans h0)
-      (fun x => (h _ (hfv x)).trans (hv x)) _
-  have hdst : ∀ regs' : List ℕ, (∀ j < base, regs'.getD j 0 = regs.getD j 0) →
-      ∀ i, (termE fv (TC.right args i)).eval regs' = z₀ i := fun regs' h i =>
-    eval_termE_of_atomic (hE.atomic fv 0 val) ((h 0 hbase).trans h0)
-      (fun x => (h _ (hfv x)).trans (hv x)) _
+      (fun x => (h _ (hfv x)).trans (hv x)) t
   -- the body block
   let code := compile v (α := α ⊕ Fin ((TC.shape k).binder ⟨0, Nat.one_pos⟩).vars)
     (Sum.elim fv fun i => base + i.val) (base + 2 * k + 4) (body ⟨0, Nat.one_pos⟩)
     (b + 2 * k + 6) (b + 2 * k + 6 + len (body ⟨0, Nat.one_pos⟩))
     (b + 2 * k + 9 + len (body ⟨0, Nat.one_pos⟩))
-  have hP' : P.CodeAt b (dtcCode b base k (fun i => termE fv (TC.left args i))
-      (fun i => termE fv (TC.right args i)) code T F) := hP
   have hcl : code.length = len (body ⟨0, Nat.one_pos⟩) := length_compile ..
-  obtain ⟨-, -, -, -, -, -, -, -, hbodyP, -⟩ := dtcCode_parts hP'
+  obtain ⟨-, -, -, -, -, -, -, -, hbodyP, -⟩ := dtcCode_parts hP
   have hbody : ∀ regs₁ (us ys : Fin k → Fin a.1), Kept B base regs regs₁ →
       (∀ i : Fin k, regs₁.getD (base + i) 0 = us i) →
       (∀ i : Fin k, regs₁.getD (base + k + i) 0 = ys i) →
@@ -317,19 +289,15 @@ theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)
     rw [hcl]
     exact ih (by rw [hΓ]; rfl) hWb _ (base + 2 * k + 4) (Sum.elim val (TC.pair us ys))
       (RelEnv.empty.append ρ) (b + 2 * k + 6) _ _ regs₁ hbodyP (by omega)
-      (fun x => by
-        cases x with
-        | inl x => have := hfv x; simp only [Sum.elim_inl]; omega
-        | inr i => have : (i : ℕ) < 2 * k := i.isLt; simp only [Sum.elim_inr]; omega)
+      (fun
+        | .inl x => (hfv x).trans (by omega)
+        | .inr i => (Nat.add_lt_add_left (m := 2 * k) i.isLt base).trans (by omega))
       (by rw [hk.length_eq]; omega) ((hk.getD_eq 0 hbase).trans h0)
-      (fun x => by
-        cases x with
-        | inl x => simp only [Sum.elim_inl]; exact (hk.getD_eq _ (hfv x)).trans (hv x)
-        | inr i => exact getD_pair hu hy i)
+      (fun | .inl x => (hk.getD_eq _ (hfv x)).trans (hv x) | .inr i => getD_pair hu hy i)
       hk.bounded
-  obtain ⟨res, regs', hres, hreach, hk'⟩ := reaches_dtcCode (E := E) hP' hbase (by omega) h0
-    hNB hE.card_le hE.one_le hregs hsrc hdst hbody
-  exact ⟨res, regs', hres, hreach, hk'⟩
+  exact reaches_dtcCode (E := E) hP hbase (by omega) h0 hNB hE.card_le hE.one_le hregs
+    (fun regs' h i => hterm (TC.left args i) regs' h)
+    (fun regs' h i => hterm (TC.right args i) regs' h) hbody
 
 /-- **Compiler correctness** for every formula without free relation variables. -/
 theorem correct (hE : Env v a B) :

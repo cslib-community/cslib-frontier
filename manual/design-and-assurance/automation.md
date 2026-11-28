@@ -39,6 +39,7 @@ obligations they cannot prove as goals; their references say which.
 | `enc_inductive eT : T where …` (command) | `Computability.Machines.Turing.MultiTape.Encodings.Inductive` | declares the encoding of an inductive type and its rules | [Choose a model](../workflows/choosing-models.md#write-the-contract-before-the-proof) |
 | `enc_len`, `enc_len [l] at h ⊢` | `Tactic.EncLen` | a linear bound on encoded lengths | [Close encoded-length arithmetic](#close-encoded-length-arithmetic) |
 | `fits`, `fits [h]` | `Tactic.Fits` | `Fits w v` or `v < 2 ^ w` | [Close word-size bounds](#close-word-size-bounds) |
+| `cast_linarith`, `cast_nlinarith`, with the arguments of `linarith` | `Tactic.LinarithCast` | a linear (or, for `cast_nlinarith`, polynomial) bound in an ordered field that uses facts about natural numbers or integers | [Use counting facts in a real bound](#use-counting-facts-in-a-real-bound) |
 
 **Word-RAM and counter programs**
 
@@ -524,6 +525,40 @@ inspect its bounds, supply missing arithmetic facts or name a local encoding lem
 lemma reports the underlying name-resolution error; check its spelling, namespace and import.
 The tactic neither invents a growth bound nor searches for an encoding definition to unfold.
 
+## Use counting facts in a real bound
+
+A bound in `ℝ` often rests on facts proved in `ℕ`, such as `hk : k < n` or a cardinality estimate.
+`linarith` casts those facts to `ℤ` only, so before it can use them in `ℝ` each is restated by
+hand, as in `have hk' : (k : ℝ) + 1 ≤ n := by exact_mod_cast hk`. Import
+`CslibFrontier.Tactic.LinarithCast` and call `cast_linarith` instead: it is `linarith` with a
+preprocessing step that also casts each comparison of natural numbers or integers among the
+hypotheses and supplied terms into the ordered field of the problem, and pushes the casts to the
+leaves with `push_cast`. It strengthens a strict comparison `a < b` to `(a : ℝ) + 1 ≤ b` first, a
+fact the field does not know, and `linarith` adds `0 ≤ (x : ℝ)` for each cast natural number `x`.
+`cast_nlinarith` puts the same step in front of `nlinarith`.
+
+```lean
+-- before:
+--   have hs' : (out.size : ℝ) ≤ 100000 * (batchBudget n c.size S.card r L : ℝ) := by
+--     exact_mod_cast hs
+--   linarith only [hopt, hs']
+cast_linarith only [hopt, hs]
+```
+
+Here `hs` bounds a circuit size in `ℕ` and `hopt` is a real bound, as in the
+[batched fixed powers](../../CslibFrontier/Computability/Circuit/Boolean/Iteration/Batch.lean).
+
+Both take the arguments of `linarith`, including `only [...]`, which also limits the cast facts
+to those listed. Name the natural-number facts the call relies on, as above, even when they are in
+context: the call then shows what it uses, and the unused-variable linter sees the hypothesis used.
+A local definition made with `set`, such as `x := (n : ℝ)`, is the same atom as the cast it
+names. Each cast fact costs a `push_cast` call, so a call with many natural-number hypotheses in
+context costs more than `linarith`; use `cast_linarith only [...]` there, or `linarith` where no
+cast is needed. The tactic derives no new facts about the naturals: products, truncated
+subtraction `a - b` and division stay atoms, so a fact such as `((a - b : ℕ) : ℝ) = (a : ℝ) - b`,
+which needs `b ≤ a`, still has to be supplied. The
+[checked clients](../../CslibFrontierTests/LinarithCast.lean) cover each case.
+
 ## Close negligibility bounds
 
 Asymptotic security theorems finish by showing that a concrete advantage or failure bound is
@@ -563,6 +598,26 @@ displays the normalized residual `Negligible` goal; supply the missing `Negligib
 `PolynomiallyBounded` fact in context, or bound an indexed sum first with
 `Negligible.sum_range_of_le`. The tactic discharges asymptotic decay from a proved quantitative
 bound; it does not perform game hops or probability rewrites itself.
+
+For inverse-polynomial characterizations, subexponential and logarithmic decay, and
+non-negligibility proofs ([bs23][bs23], §2.3.1, pp. 28–29), import
+`CslibFrontier.Crypto.Negligible.InversePolynomial` (the
+[module source](../../CslibFrontier/Crypto/Negligible/InversePolynomial.lean)). It registers `fun_prop`
+closure for `((2 : ℝ≥0) ^ g n)⁻¹` when `g` is a `Nat.sqrt`-composed `PolynomiallyLowerBounded`
+schedule (`PolynomiallyLowerBounded.sqrt`), `((2 : ℝ≥0) ^ Real.sqrt (n : ℝ))⁻¹`,
+`(2 : ℝ≥0) ^ (-Real.sqrt (n : ℝ))`, `((n : ℝ≥0) ^ Nat.log b n)⁻¹` for `1 < b`,
+`((n : ℝ≥0) ^ Real.log (n : ℝ))⁻¹`, `(n : ℝ≥0) ^ (-Real.log (n : ℝ))`, and
+`PolynomiallyBoundedNNReal` bounds on `Real.toNNReal (Real.log (p n : ℝ))` for natural-valued
+`PolynomiallyBounded p` (`PolynomiallyBoundedNNReal.toNNReal_log`). The main entry points are
+`negligible_iff_eventually_lt_inv_rpow`, `negligible_iff_tendsto_mul_rpow`, and
+`eventually_abs_lt_inv_rpow_iff_tendsto_mul_rpow` for real-exponent characterizations;
+`negligible_inv_rpow_of_tendsto_atTop` for `((n : ℝ≥0) ^ f n)⁻¹` with `f → atTop`;
+`PolynomiallyBounded.not_negligible_inv` and `PolynomiallyBoundedNNReal.not_negligible_inv` for
+reciprocals of frequently positive polynomially bounded functions (`negligible_inv_iff` under
+`(0 : ℝ≥0)⁻¹ = 0`); and `not_negligible_of_frequently_ge` (`c ≠ 0`) for constant lower bounds. The
+[checked clients](../../CslibFrontierTests/Crypto/NegligibleInversePolynomial.lean) cover these
+equivalences, `2 ^ (-√n)`, `n ^ (-log n)`, `1 / (1000 n ^ 4 + n ^ 2 log n)`, `1 / n ^ 100`, and
+Example 2.11; run `scripts/build.sh CslibFrontierTests.Crypto.NegligibleInversePolynomial`.
 
 ## Close word-size bounds
 
@@ -754,4 +809,5 @@ The project asks for nonterminal `simp only` where later steps depend on the res
 
 Readable `do` notation, named intermediate circuit values and named state fields are recurring client-facing priorities. Inspect representative source clients and before/after PRs to assess these benefits; a raw tactic count does not demonstrate usability. The historical study does not measure an automation success rate: such a rate would need a denominator of attempted goals, failures, manual repairs and timeouts.
 
+[bs23]: ../sources.md#bs23
 [complexitylib]: ../sources.md#complexitylib

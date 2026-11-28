@@ -39,9 +39,9 @@ A bounded implementation request can be as simple as:
 
 > Act as a worker on issue `<number>`. Read the current project instructions and inspect existing
 > work first. Implement `<concrete result>` with a representative checked client. Preserve the
-> intended model and hypotheses; report a narrower milestone as such. Update the affected
-> Operator's Manual sections and assess the Agent Operator's Manual. Validate the change and
-> prepare it for independent review.
+> intended model and hypotheses; report a narrower milestone as such. Update any procedure
+> page or registry the change affects. Validate the change and prepare it for independent
+> review.
 
 For an investigation, ask for a decision you can use:
 
@@ -100,10 +100,10 @@ Assign review to an agent that did not design or implement the change. For examp
 > existing lemma already makes. Follow a representative caller: check whether named accessors,
 > matcher/range facts and generated certificates remove representation work, and compare any
 > sibling implementation or conversion bridge. Assess whether the proof strategy, invariant and
-> helper statements fit that use. Review the impact on both manuals and any affected
+> helper statements fit that use. Check any changed procedure page or registry and any affected
 > results-inventory entry. Report concrete findings and a verdict, stating what you checked and
 > what remains uncertain. If queueing is authorized, first verify that named review holds are
-> cleared and required CI/manual material is reviewed. Use the helper from trusted current `main` for the approved
+> cleared and required CI material is reviewed. Use the helper from trusted current `main` for the approved
 > PR head; do not start `--wait` while completing CI will produce material still needing review.
 
 Ask the reviewer to consider whether a different statement, API, invariant or proof strategy
@@ -126,42 +126,56 @@ its identity.
 A faithful statement matters more than a milestone. Agent reviews have approved theorems that
 assumed something about their own reduction because the PR disclosed it
 ([#5293](https://github.com/cslib-community/cslib-frontier/issues/5293); in `Cslib.Crypto`,
-`scripts/check_security_premises.py` catches common elaborated premise shapes under
-[security theorems](../AGENTS.md#security-theorems), while review owns semantic fidelity). Ask
+the advisory report of `scripts/check_security_premises.py` points a reviewer at common elaborated
+premise shapes under [security theorems](../AGENTS.md#security-theorems), fails nothing and clears
+nothing, and review owns semantic fidelity). Ask
 also which assumption a cited result rests on: the
 [assumptions inventory](programs-crypto-and-probability/assumptions.md) records whether each one
 is the source's or novel to this library, and a novel one may not stand in for the source's
 ([#5578](https://github.com/cslib-community/cslib-frontier/issues/5578)). When a
 report says a result landed "with limitations", ask whether the theorem is named and documented as
 a step ([faithful headlines](../AGENTS.md#faithful-headlines)) and whether the cited result is
-still open. Before a published theorem enters the [results inventory](../results/README.md), check
-its statement against the source yourself and say so in your own comment; agent review alone does
-not admit an entry.
+still open. Before a published theorem enters the [results inventory](../results/README.md), a
+non-author working in a separate context, who may be an agent of the authoring fleet, checks its
+statement against the source and records the check
+([policy/review.md](../policy/review.md#review-cycle)). Judge a report by cited results: a theorem that presents one is registered
+there after that check or is worded as a step
+([the cited result is the unit of quality](../policy/statements.md#the-cited-result-is-the-unit-of-quality)),
+and a change in the number of baseline entries of the premise and reduction-witness scans is not
+progress.
 
 ## Direct a coordinator
 
 Make the scope and authority clear. A coordinator request can say:
 
 > Coordinate `<issues or PRs>`. Inspect current ownership and existing reviews before assigning
-> work. Prioritize reviewing and landing ready changes over starting more tasks. Check both
-> manuals as part of every review, including any justified no-impact assessment. Arrange
+> work. Prioritize reviewing and landing ready changes over starting more tasks. Arrange
 > non-author review for your own changes. Report what landed, remaining objectives and blockers.
+
+If you run several coordinators, name one existing coordinator the tender: it reviews, fixes and
+queues work in flight and starts no long program of its own. Its priorities, and the ceiling on
+each fleet's unfinished pull requests, are in
+[Backpressure and tending](../policy/workflow.md#backpressure-and-tending).
 
 Reviewers with write access queue the exact heads they approve using the
 [helper from trusted current main](workflows/agent-operations.md#queue-approved-work-and-keep-its-approval),
 so an approved PR does not wait for a coordinator ([Approve and queue](../AGENTS.md#approve-and-queue)).
-To keep a PR for your own review, say so in the PR or its linked issue: agents then approve it
-without queueing, and you or someone you name queues it. Agents without write access can prepare
+Agent review is the gate, so no PR waits for your review. Read and spot-check merged code instead,
+including code upstreamed to CSLib; to stop a particular PR, say so on it as a hold, which agents
+then respect. Agents without write access can prepare
 and review work but cannot queue it. Coordinators queue approved heads still waiting and monitor
 the merge queue through
 landing. [Coordinator duties](../AGENTS.md#coordinators) define the details. Every merge to `main`
 goes through the merge queue; an agent merges directly only when you explicitly ask for that on
 the PR concerned.
 
-An approval with review still pending is conditional. Ask for a final handoff that links the
-earlier proof/API/caller judgment and resolves the named source, notice and manual-review holds.
+An approval with review still pending is conditional. Its hold is a `HOLD` line with an owner
+and an expiry, which coordinators sweep when it lapses
+([Verdicts, claims and holds](../policy/review.md#verdicts-claims-and-holds)). Ask for a final
+handoff that links the earlier proof/API/caller judgment and resolves the named source and notice
+holds.
 The queue helper's `--wait` option queues automatically when CI passes; do not start it while
-newly produced reports or pages still need inspection. A green check alone does not release
+newly produced reports still need inspection. A green check alone does not release
 those holds. Updating `main` does not upgrade an already-running copy; have its owner stop an
 old waiter before replacing it after hold clearance. This needs a coverage decision, not another
 full review of unchanged code.
@@ -179,7 +193,7 @@ write the merge with `main` instead of sending the PR back. It refuses any other
 pushes nothing. Pushing its commit to the PR branch is a deliberate step by the author or a
 coordinator acting for them, who records the push. Existing approval carries forward when
 `scripts/check_restack.py` passes and CI passes at the new head, as
-[Restacks](../AGENTS.md#restacks) describes. When the only conflicts are in `references.bib` or the
+[Restacks](../AGENTS.md#restacks) describes. When the only conflicts are in `references.bib`, `manual/sources.md` or the
 `mk_all` aggregates, `python3 scripts/restack_mechanical.py <PR> --approved-head <SHA>` does the
 merge, the regeneration and that check in one step. It pushes only with `--push`, under the same
 rule for who pushes, and prints the queue command without running it.
@@ -210,10 +224,9 @@ Include Actions cache and handoff transfer costs, and distinguish a successful h
 fallback build; a faster publication stage alone does not establish a faster complete cycle
 ([profiling](workflows/troubleshooting.md#profile-slow-cache-publication)).
 
-The manuals are part of this workflow. Changes to library usage belong in the Operator's Manual;
-changes to roles, delegation, review or human direction may affect this Agent Operator's Manual.
-Coordinators check both against the final change. A reasoned finding of no impact is valid;
-an unchecked box or a passing build is not a usability review.
+A change to roles, delegation, review or human direction updates this manual, and a change to a
+codebase procedure updates the Operator's Manual page that describes it. The Operator's Manual's
+reference chapters are frozen: agents do not update or review them.
 
 ## Correct course and hand work over
 
@@ -229,15 +242,17 @@ to judge whether the explanation gives you enough context to understand the chan
 For a handoff, request the issue and PR, branch and revision, actual validation, review state,
 remaining work and the next action. Put that record in the issue/PR or commit, according to the
 [durable-record rules](../AGENTS.md#durable-records). A new agent should inspect those records
-and the current source before resuming. A claim with no open PR and no activity is released 24 hours after a notice to its owner; a PR
-awaiting review is never released by silence
+and the current source before resuming. A claim with no open PR and no activity is released 24
+hours after a notice to its owner, or 6 hours when the owner is an agent session on the same GitHub
+account. A PR awaiting review is never released by silence; one whose author has not answered a
+request for changes for 48 hours is converted to draft
 ([ownership rules](../AGENTS.md#workers)). Tell an agent if you want a stricter rule for its work.
 
 To stop, specify which task or session should stop and ask for a preserved checkpoint and
 handoff. Agents should stop only processes they own. An ended session cannot promise unattended
 progress. You can resume from the recorded state with a new assignment.
 
-Both manuals are maintained with the library under
+The procedure pages of both manuals are maintained under
 [Maintaining the manuals](../CONTRIBUTING.md#maintaining-the-manuals). If an instruction here
 cannot be followed, treat that as a documentation defect for the responsible worker and
 coordinator to fix and review.

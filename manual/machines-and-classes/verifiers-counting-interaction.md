@@ -150,9 +150,9 @@ the width of every `k ≤ Y * Y.size + 1` by `8 * Z.size + 8`, and the precision
 [ordinary-import client](../../CslibFrontierTests/PrimeWindowBounds.lean) combines the bounds
 at `Z = max 16 (max m L)` and checks open/closed and empty-window endpoints.
 
-The [development issue](https://github.com/cslib-community/cslib-frontier/issues/5619) retains
-the remaining CRT sign-recovery objectives. The product step is certified below;
-the downstream real-feasibility theorem is outside these components.
+The [development issue](https://github.com/cslib-community/cslib-frontier/issues/5619) tracks
+these arithmetic layers and their integration. The downstream real-feasibility theorem is
+outside these components.
 
 For binary interval endpoints, import `CountingHierarchy.Range`: `CountingFunction.sum_range`
 and `sum_range_int` sum over `0 ≤ i < r(w)` in one level. The endpoint is computed in binary;
@@ -241,6 +241,23 @@ hold; its name alone implies no integer-sign correctness. The
 [ordinary-module client](../../CslibFrontierTests/DyadicFirstEvent.lean) checks these defaults,
 masking, precision zero, empty ranges, ordering and priority.
 
+`CountingHierarchy.DyadicFirstFlag` specializes those tests to dyadic flag windows, with a
+binary margin denominator `d`, unary precision and binary exclusive endpoint. The first flagged
+value below one half gives `1`, above one half gives `-1`, and an exact half gives `0`.
+Its F_(a+2) certificate is uniform in all parameters; the semantic bridge to `FirstCircleFlag`
+requires `0 < d`. The [checked client](../../CslibFrontierTests/DyadicFirstFlag.lean) covers both
+sides, later flags, zero margin denominator, zero precision, exact half and empty ranges.
+
+`CountingHierarchy.PrimeCofactor` supplies the weighted coefficients. Its shared
+`primeWindowTest` is in F_1. `primeCofactor Y L p` takes the product of the other primes
+`L < q ≤ Y` modulo `p` in F_5; on every prime modulus that residue is nonzero. The
+coefficient operation combines its modular inverse, a binary modular power and an F_a supplied
+residue in F_max(a,5). Both operations return zero for nonprime moduli, including zero and one.
+`primeWindowCoefficient_modEq_subtype` consumes `IntegerResidueAccess.residue_modEq` directly
+and proves the congruence required by CRT correctness. Its full cofactor and represented integer
+occur only in the specification. The [checked client](../../CslibFrontierTests/PrimeCofactor.lean)
+covers negative residues, p=2, omitted/empty/reversed windows, defaults and uniform composition.
+
 ## Mathematical sign recovery from residues
 
 Import [`Foundations.NumberTheory.CRTSign`](../../CslibFrontier/Foundations/NumberTheory/CRTSign.lean)
@@ -280,8 +297,40 @@ precision and doubling-limit conditions for primes `L < p ≤ Y`, where
 `not_flag_zero_of_coefficients` handles zero. The
 [checked client](../../CslibFrontierTests/PrimeWindowSign.lean) uses supplied coefficient
 congruences for both signs of one, an unconditional zero instance and excluded-prime endpoints.
-Computing those
-coefficients and certifying a counting-level sign procedure remain separate obligations.
+The computational layer below constructs those coefficients and certifies sign recovery.
+
+## Computing signs from residue access
+
+Import `CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueSign`.
+`residueWindowNumerator` computes a dyadic numerator from the shared prime-window selector
+and weighted coefficients; `residueWindowSign` classifies its first flag. These operations
+accept general window, precision and doubling-limit parameters. Their certificate gives
+F_(max(a,5)+3) from an F_a residue evaluator, polynomial-time binary cutoffs/limit and unary
+precision, independently of the mathematical correctness conditions.
+
+For `R : IntegerResidueAccess X` and a polynomial-time **binary** excluded-prime bound `L`,
+`R.primeWindowSign L` chooses the manuscript parameters. `primeWindowSign_eq_sign` proves
+that its result is `Int.sign (X w)` whenever every prime in the chosen window is admissible.
+`IntegerResidueAccess.sign_mem_CountingFunction` therefore recovers Proposition 2.6:
+the sign belongs to F_(max(a,5)+3). The magnitude exponent and `L` have polynomial binary
+length but may have exponential values. `SignParameters` certifies cutoff, precision and
+doubling-limit preparation explicitly; `PrimeWindowBounds` gives their numerical width bounds.
+The algorithm constructs neither `X`, `2^m`, the full prime product nor an unreduced doubling
+power. Nonprime arithmetic inputs use the component defaults, while the selector excludes
+small and out-of-window primes. Zero and both signs use the same total uniform program.
+
+The [ordinary-module client](../../CslibFrontierTests/ResidueSign.lean) covers zero, negative
+integers, an exponentially large excluded bound, and the implicit family `2^(2^n)` on unary
+input. That family's residues are polynomial-time even though its binary expansion is
+exponentially long. Checked compositions illustrate conservative levels 8 → 13 → 21 and
+derive signs at 24, existential choice at 25 and language membership at 26 from an F_21
+residue component. They assert no characteristic-coefficient computation or ETR theorem.
+Run `LEAN_NUM_THREADS=2 scripts/build.sh CslibFrontierTests.ResidueSign --wfail --iofail`.
+
+Parameter preparation reuses the binary minimum/maximum certificates in
+`PolyTime.Nat.BinaryOrder`, shared by the existing IP/PSPACE and PacketPacking callers. The
+IP/PSPACE caller retains its local automation registration; PacketPacking invokes the rules
+explicitly without repeating the binary case and encoding-conversion proofs.
 
 ## Efficient oracle programs
 
@@ -331,14 +380,19 @@ uncertified `true` reply for the empty oracle, and places an `NP` problem and it
 `Σ₂ ∩ Π₂`.
 
 For integer threshold optimization and witness recovery via adaptive oracle queries, import
-[`Classes.Oracle.ThresholdSearch`](../../CslibFrontier/Computability/Complexity/Classes/Oracle/ThresholdSearch.lean).
+[`Classes.Oracle.ThresholdSearch`](../../CslibFrontier/Computability/Complexity/Classes/Oracle/ThresholdSearch.lean)
+and [`Algorithms.Lean.Query.BinarySearch`](../../CslibFrontier/Algorithms/Lean/Query/BinarySearch.lean).
 `MaxThresholdSpec` and `MinThresholdSpec` bisect over `[0, bound x]` via
-`Cslib.Algorithms.Lean.lowerBoundM` in `TimeM` (`maxOptWitnessM_spec`, `minOptWitnessM_spec`),
-returning `none` when no valid witness exists and otherwise an optimal value and witness in at most
-`Nat.log 2 (bound x + 1) + 1` threshold probes plus one witness-finder call. In the native oracle
-model, `bisectProgram` iterates `bisectStepProgram` for `(hi x - lo x).size` rounds (`IsOraclePPTOn`
-via `ComputableInPolyTime.binary_size`, so exponentially large binary bounds `hi x` are supported),
-agrees with `lowerBoundM` (`iterate_bisectStep_eq_lowerBoundM`), makes at most
+`Cslib.Algorithms.Lean.lowerBound` (`maxOptWitness_spec`, `minOptWitness_spec`) and in the `FreeM`
+threshold-probe query model (`maxOptWitnessQ`, `minOptWitnessQ` over `ThresholdWitnessQuery`,
+`maxOptWitnessQ_query_bounds`, `minOptWitnessQ_query_bounds`), returning `none` when no valid
+witness exists and otherwise an optimal value and witness using at most
+`Nat.log 2 (bound x + 1) + 1` threshold decision queries (`SumQuery.countInl`) and at most `1`
+witness query (`SumQuery.countInr`, `0` when infeasible; pure index arithmetic is uncharged in the
+query model). In the native oracle model, `bisectProgram` iterates `bisectStepProgram` for
+`(hi x - lo x).size` rounds (`IsOraclePPTOn` via `ComputableInPolyTime.binary_size`, so
+exponentially large binary bounds `hi x` are supported), agrees with `lowerBound`
+(`iterate_bisectStep_eq_lowerBound`), makes at most
 `(hi x - lo x).size ≤ Nat.log 2 (hi x - lo x) + 1` requests all in `[lo x, hi x)`
 (`computableInPolyTimeWithOracleQueries_bisect`), and sequences with a witness-recovery stage via
 `ComputableInPolyTimeWithOracleQueries.bind_with`.
@@ -359,7 +413,7 @@ a supplied fixed-width `k`-SAT solver. The optima agree: `MaxSAT.maxClauseScore_
 Unweighted `MaxSAT` clauses have unit weight; general integer-weighted objectives instantiate
 `MaxThresholdSpec` / `MinThresholdSpec` and `computableInPolyTimeWithOracleQueries_bisect` directly.
 The [checked examples](../../CslibFrontierTests/ThresholdSearchAndExactSampler.lean) exercise
-feasible, zero-cost, and infeasible `TimeM` specs, exponential-range `[0, 2 ^ n)` oracle bisection,
+feasible, zero-cost, and infeasible query-model specs, exponential-range `[0, 2 ^ n)` oracle bisection,
 and `solveMaxSAT` on an unsatisfiable 4-clause 2-CNF, the empty formula, and gapped variable labels.
 [Bridge examples](../../CslibFrontierTests/MaxSATThresholdBridge.lean) check
 `maxClauseScore_eq_optimum` and show the declared-range hypothesis cannot be dropped.

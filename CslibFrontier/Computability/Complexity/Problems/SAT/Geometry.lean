@@ -43,6 +43,26 @@ def SimpleCheck (r : Route) : Prop :=
 instance (r : Route) : Decidable (SimpleCheck r) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
+/-- A route that passes the consecutive-bend check also passes the shared endpoint check. -/
+theorem simpleCheck_of_consecutiveContact {r : Route} (hnodup : r.Nodup)
+    (h : ∀ a ∈ r.consecutivePairs, ∀ b ∈ r.consecutivePairs, a ≠ b →
+      segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true) : SimpleCheck r := by
+  refine ⟨hnodup, fun a ha b hb hne => ?_⟩
+  have hcheck := h a ha b hb hne
+  unfold segmentContactCheck at hcheck ⊢
+  simp only [decide_eq_true_eq] at hcheck ⊢
+  rcases hcheck with hd | hd | ⟨hx, hy, hp⟩
+  · exact Or.inl hd
+  · exact Or.inr (Or.inl hd)
+  · refine Or.inr (Or.inr ⟨hx, hy, ?_⟩)
+    unfold consecutiveContact at hp
+    split_ifs at hp with hab hba
+    · rw [List.mem_singleton] at hp
+      simp [segmentEndpoints, hp, hab]
+    · rw [List.mem_singleton] at hp
+      simp [segmentEndpoints, hp, hba]
+    · simp at hp
+
 /-- The finite certificate refers to graph endpoints, complete routes, and all exterior
 accesses. The core lies strictly inside the square cell of side `g.size`. -/
 def Check (g : LocalGeometry) : Prop :=

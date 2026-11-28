@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
 import CslibFrontier.Tactic.PMFSwap
@@ -134,24 +135,20 @@ theorem eval_coupledLazyOracle_map_coupledCache (S : Scheme PK SK M R CT K)
   · rw [SimState.coupledCache, RandomOracle.answer_sum_inl, RandomOracle.answer_sum_inl,
       PMF.map_comp]
     exact RandomOracle.eval_zoom_memoize_map (fun st : SimState M R CT K => st.gCache)
-      (fun st g => { st with gCache := g }) S.pke.sampleCoins m st (fun r => r)
-      SimState.coupledCache
-      (fun g => RandomOracle.Cache.sum
-        (RandomOracle.Cache.sum g (RandomOracle.ofList st.hCache))
-        (RandomOracle.ofList st.hqCache)) (fun _ => rfl)
+      (fun st g => { st with gCache := g }) S.pke.sampleCoins m st id SimState.coupledCache
+      (fun g => .sum (.sum g (RandomOracle.ofList st.hCache)) (RandomOracle.ofList st.hqCache))
+      fun _ => rfl
   · rw [SimState.coupledCache, RandomOracle.answer_sum_inl, RandomOracle.answer_sum_inr,
       PMF.map_comp]
     exact RandomOracle.eval_zoom_memoize_map (fun st : SimState M R CT K => st.hCache)
-      (fun st h => { st with hCache := h }) S.sampleKey x st (fun k => k) SimState.coupledCache
-      (fun h => RandomOracle.Cache.sum
-        (RandomOracle.Cache.sum (RandomOracle.ofList st.gCache) h)
-        (RandomOracle.ofList st.hqCache)) (fun _ => rfl)
+      (fun st h => { st with hCache := h }) S.sampleKey x st id SimState.coupledCache
+      (fun h => .sum (.sum (RandomOracle.ofList st.gCache) h) (RandomOracle.ofList st.hqCache))
+      fun _ => rfl
   · rw [SimState.coupledCache, RandomOracle.answer_sum_inr]
     exact RandomOracle.eval_zoom_memoize_map SimState.hqCache
-      (fun st q => { st with hqCache := q }) S.sampleKey c st (fun k => k) SimState.coupledCache
-      (fun q => RandomOracle.Cache.sum
-        (RandomOracle.Cache.sum (RandomOracle.ofList st.gCache) (RandomOracle.ofList st.hCache))
-        q) (fun _ => rfl)
+      (fun st q => { st with hqCache := q }) S.sampleKey c st id SimState.coupledCache
+      (fun q => .sum (.sum (RandomOracle.ofList st.gCache) (RandomOracle.ofList st.hCache)) q)
+      fun _ => rfl
 
 /-- `coupledFilterHandler d` interprets `coupledProgram`, with the decapsulation filter read on
 the current `G` cache, against the lazy oracles on `SimState`. -/
@@ -164,12 +161,10 @@ theorem coupledFilterHandler_eq_interpret (S : Scheme PK SK M R CT K)
   cases q with
   | G m => exact congrFun (OracleComp.interpret_query S.coupledLazyOracle (.inl (.inl m))).symm st
   | H x =>
-    suffices h : S.coupledFilterHandler d pk sk cStar (.H x) =
-        OracleComp.interpret S.coupledLazyOracle (S.coupledProgram pk sk cStar (d st.gCache) (.H x))
-      from congrFun h st
+    refine congrFun ?_ st
     rcases x with ⟨_ | _, m, c⟩
     · simp only [coupledFilterHandler, simFilterDispatch, coupledHashH, coupledProgram,
-        ROQuery.dispatch, OracleComp.interpret_bind, OracleComp.interpret_query]
+        ROQuery.dispatch, interp_norm]
       refine congrArg (simHashG S.pke.sampleCoins m >>= ·) (funext fun r => ?_)
       split_ifs <;> exact (OracleComp.interpret_query _ _).symm
     · exact (OracleComp.interpret_query S.coupledLazyOracle (.inl (.inr (true, m, c)))).symm
@@ -181,8 +176,7 @@ theorem coupledFilterHandler_eq_interpret (S : Scheme PK SK M R CT K)
     · simp only [coupledFilterHandler, simFilterDispatch, coupledProgram, ROQuery.dispatch, hc,
         ↓reduceIte, filterDecaps]
       cases d st.gCache c <;>
-        simp only [Bool.cond_true, Bool.cond_false, OracleComp.interpret_bind,
-          OracleComp.interpret_query, OracleComp.interpret_pure] <;> rfl
+        simp only [Bool.cond_true, Bool.cond_false, interp_norm] <;> rfl
 
 /-- Answering the coupled oracles from a complete table `T` turns `coupledProgram` into the
 stateless dispatcher that reads `G`, `coupledH` and, for accepted ciphertexts, `Hq` from `T`. -/
@@ -198,8 +192,7 @@ theorem interpret_coupledProgram (S : Scheme PK SK M R CT K) (pk : PK) (sk : SK)
   | G m => exact OracleComp.interpret_query (fun q => PMF.pure (T q)) (.inl (.inl m))
   | H x =>
     rcases x with ⟨_ | _, m, c⟩
-    · simp only [coupledH, coupledProgram, ROQuery.dispatch, OracleComp.interpret_bind,
-        OracleComp.interpret_query, PMF.monad_bind_eq_bind, PMF.pure_bind]
+    · simp only [coupledH, coupledProgram, ROQuery.dispatch, interp_norm, pmf_norm]
       split_ifs <;> exact OracleComp.interpret_query _ _
     · exact OracleComp.interpret_query (fun q => PMF.pure (T q)) (.inl (.inr (true, m, c)))
   | decaps c =>
@@ -207,9 +200,7 @@ theorem interpret_coupledProgram (S : Scheme PK SK M R CT K) (pk : PK) (sk : SK)
     · simp [coupledProgram, hc]
     · simp only [coupledProgram, ROQuery.dispatch, hc, ↓reduceIte]
       cases accept c <;>
-        simp only [Bool.cond_true, Bool.cond_false, OracleComp.interpret_bind,
-          OracleComp.interpret_query, OracleComp.interpret_pure, PMF.monad_bind_eq_bind,
-          PMF.monad_pure_eq_pure, PMF.pure_bind]
+        simp only [Bool.cond_true, Bool.cond_false, interp_norm, pmf_norm]
 
 /-- Running a program under `coupledHandler` has the law of completing the three caches into
 tables `G`, `Hraw` and `Hq` and running it under `eagerCoupledHandler`. -/
@@ -235,8 +226,8 @@ private theorem eval_run_coupledHandler_eq_eager [Fintype M] [Finite R] [Fintype
     ← RandomOracle.bind_complete_sum, ← RandomOracle.bind_complete_sum]
   congr 1 with T : 1
   rw [OracleComp.interpret_interpret]
-  congr 1 with q : 1
-  exact S.interpret_coupledProgram pk sk cStar (fun _ => true) T q
+  exact congrArg (OracleComp.interpret · prog)
+    (funext (S.interpret_coupledProgram pk sk cStar (fun _ => true) T))
 
 /-- **Lazy/eager equivalence of the coupled game**: the lazy coupled game `S.coupledGame A b`
 has the output distribution of the eager coupled game `S.eagerCoupledGame A b`. -/
@@ -265,24 +256,21 @@ theorem eval_coupledGame_eq_eagerCoupledGame [Fintype M] [Finite R] [Fintype CT]
               S.coupledH G Q H pk sk (false, mStar, S.pke.encDet pk mStar rStar)⟩) := by
     set cStar := S.pke.encDet pk mStar rStar
     have hP (kRand : K) :
+        (ProbComp.eval ((S.coupledHashH pk sk (false, mStar, cStar)).run
+          { gCache := [(mStar, rStar)] })).bind (fun z =>
+          (ProbComp.eval ((OracleComp.interpret (S.coupledHandler pk sk cStar)
+            (A ⟨pk, cStar, if b then kRand else z.1⟩)).run z.2)).bind fun a => PMF.pure a.1) =
         (ProbComp.eval ((OracleComp.interpret (S.coupledHandler pk sk cStar)
           (OracleComp.query (spec := ROResp (M := M) (CT := CT) R K)
             (ROQuery.H (false, mStar, cStar)) >>= fun k =>
               A ⟨pk, cStar, if b then kRand else k⟩)).run
-          { gCache := [(mStar, rStar)] })).map Prod.fst =
-        (ProbComp.eval ((S.coupledHashH pk sk (false, mStar, cStar)).run
-          { gCache := [(mStar, rStar)] })).bind (fun z =>
-          (ProbComp.eval ((OracleComp.interpret (S.coupledHandler pk sk cStar)
-            (A ⟨pk, cStar, if b then kRand else z.1⟩)).run z.2)).bind fun a => PMF.pure a.1) := by
+          { gCache := [(mStar, rStar)] })).map Prod.fst := by
       rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-      simp only [pmf_norm]
-      rfl
+      simp only [pmf_norm]; rfl
     rw [PMF.bind_comm]
-    simp only [← hP]
-    simp only [eval_run_coupledHandler_eq_eager]
+    simp only [hP, eval_run_coupledHandler_eq_eager]
     simp only [RandomOracle.complete_ofList_singleton, RandomOracle.ofList_nil,
-      RandomOracle.complete_empty, OracleComp.interpret_bind, OracleComp.interpret_query,
-      eagerCoupledHandler, pmf_norm, ROQuery.dispatch]
+      RandomOracle.complete_empty, eagerCoupledHandler, interp_norm, pmf_norm, ROQuery.dispatch]
     pmf_swap
   simp only [hstep]
   pmf_hoist (ProbComp.eval S.sampleMsg)

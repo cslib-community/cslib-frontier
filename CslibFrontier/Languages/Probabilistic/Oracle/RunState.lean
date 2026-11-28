@@ -49,12 +49,13 @@ the oracle state by at most its cost, a run raises it by at most the program's c
   the cost budget, when each query raises it by at most its cost
   (`OracleComp.IsCostBounded.measure_le` for this handler).
 * `Cslib.ProbOracleComp.logOracle_run`: one call of the logging oracle.
+* `Cslib.ProbOracleComp.runLog_sample`: a private sample leaves the log empty.
 * `Cslib.ProbOracleComp.runLogWith_map`: mapping the program's result keeps the log.
 * `Cslib.ProbOracleComp.IsQueryBounded.length_runLogWith_le`,
   `Cslib.ProbOracleComp.IsQueryBounded.length_runLog_le`: a program with at most `n` queries
   leaves a log of length at most `n`.
-* `Cslib.ProbOracleComp.forall_mem_runLogWith`: every logged pair is a reply that the oracle's
-  answering program can produce.
+* `Cslib.ProbOracleComp.forall_mem_runLogWith`, `Cslib.ProbOracleComp.forall_mem_runLog`: every
+  logged pair is a reply that the oracle's answering program can produce.
 -/
 
 public section
@@ -133,6 +134,7 @@ theorem measure_runState_le {cost : Query → ℕ} {A : ProbOracleComp spec α} 
     ∀ z ∈ (ProbComp.eval ((A.runState O).run s)).support, μ z.2 ≤ μ s + n := by
   rintro ⟨result, s'⟩ hz
   rw [eval_runState] at hz
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hz
   change (result, s') ∈ ((OracleComp.interpret (sumHandler
     (fun n => StateT.lift (ProbComp.unifOracle n)) fun q t => ProbComp.eval (O q t)) A).run
       s).support at hz
@@ -179,6 +181,11 @@ replies, oldest first. -/
     ProbComp (α × List (Q × R)) :=
   (A.runState fun q log => (fun r => (r, log ++ [(q, r)])) <$> O q).run []
 
+/-- A program that only samples asks nothing: its log is empty. -/
+@[simp] theorem runLog_sample (p : ProbComp α) (O : Q → ProbComp R) :
+    (sample p : ProbOracleComp (fun _ : Q => R) α).runLog O = (fun a => (a, [])) <$> p := by
+  simp [runLog, bind_pure_comp]
+
 /-- An oracle that never refuses and ignores the log is `runLog`. -/
 theorem runLogWith_some [Inhabited R] (A : ProbOracleComp (fun _ : Q => R) α)
     (O : Q → ProbComp R) : A.runLogWith (fun _ q => some (O q)) = A.runLog O := rfl
@@ -212,15 +219,12 @@ theorem IsQueryBounded.length_runLogWith_le [Inhabited R] {A : ProbOracleComp (f
 `n`. -/
 theorem IsQueryBounded.length_runLog_le {A : ProbOracleComp (fun _ : Q => R) α} {n : ℕ}
     (h : A.IsQueryBounded n) (O : Q → ProbComp R) :
-    ∀ z ∈ (ProbComp.eval (A.runLog O)).support, z.2.length ≤ n := by
-  intro z hz
-  have hbound := measure_runState_le (cost := fun _ => 1) h
-    (fun q log => (fun r => (r, log ++ [(q, r)])) <$> O q) List.length
-    (fun q log z hz => ?_) [] z hz
-  · simpa using hbound
-  · simp only [StateT.run, ProbComp.eval_map, PMF.support_map, Set.mem_image] at hz
-    obtain ⟨r, -, rfl⟩ := hz
-    simp
+    ∀ z ∈ (ProbComp.eval (A.runLog O)).support, z.2.length ≤ n := fun z hz => by
+  rcases hlog : z.2 with _ | ⟨p, _⟩
+  · simp
+  · have : Inhabited R := ⟨p.2⟩
+    rw [← runLogWith_some] at hz
+    exact hlog ▸ h.length_runLogWith_le (fun _ q => some (O q)) z hz
 
 /-- **Every logged pair is a possible reply**: a property of query-reply pairs that holds for
 every reply of every program the oracle runs holds for every pair in the log of `runLogWith`. -/
@@ -245,5 +249,15 @@ theorem forall_mem_runLogWith [Inhabited R] {O : List (Q × R) → Q → Option 
     rcases List.mem_append.mp hp with hp | hp
     · exact hlog p hp
     · exact List.mem_singleton.mp hp ▸ hO log q program hprog r' hr'
+
+/-- **Every logged pair is a possible reply**: a property of query-reply pairs that holds for
+every reply of a memoryless oracle `O` holds for every pair in the log of `runLog`. -/
+theorem forall_mem_runLog {Q R α : Type} {O : Q → ProbComp R} {P : Q × R → Prop}
+    (hO : ∀ q, ∀ r ∈ (ProbComp.eval (O q)).support, P (q, r))
+    (A : ProbOracleComp (fun _ : Q => R) α) {z : α × List (Q × R)}
+    (hz : z ∈ (ProbComp.eval (A.runLog O)).support) : ∀ p ∈ z.2, P p := fun p hp => by
+  have : Inhabited R := ⟨p.2⟩
+  rw [← runLogWith_some] at hz
+  exact forall_mem_runLogWith (fun _ q _ h => Option.some.inj h ▸ hO q) A hz p hp
 
 end Cslib.ProbOracleComp

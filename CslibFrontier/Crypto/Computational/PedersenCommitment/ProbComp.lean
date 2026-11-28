@@ -43,10 +43,12 @@ continuation by at most `1 / 2 ^ n`. Combining this with the exact hiding and bi
   `pedersenHidingProbExperiment` (where both key generation `pedersenKeyDistProb` and challenge
   commitment sampling `pedersenCommitProb` use `sampleExp`, with advantage at most
   `1 / m + 4 / 2 ^ n` and uniform strict-PPT certificate `isPPTOn_pedersenHidingProbExperiment`),
-  and
-* `pedersenScheme.hidingGame (F.pedersenKeyDistProb setup)` and
-  `pedersenScheme.bindingGame (F.pedersenKeyDistProb setup)` (`StatisticalHiding`,
-  `ComputationalHiding`, and `Binding` under `F.DiscreteLog setup`).
+* `pedersenScheme.bindingGame (F.pedersenKeyDistProb setup)` (`Binding` under
+  `F.DiscreteLog setup`), which never invokes `commitDist`, and
+* as an ideal-sampling step, `pedersenScheme.hidingGame (F.pedersenKeyDistProb setup)`, which
+  samples the key with `sampleExp` but still draws the commitment randomness exactly uniformly at
+  the `PMF` level through `pedersenScheme.commitDist`, because `CommitmentScheme.commitDist` takes
+  no security parameter (#6133).
 
 ## Main definitions
 
@@ -78,10 +80,19 @@ continuation by at most `1 / 2 ^ n`. Combining this with the exact hiding and bi
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pedersenHidingProbGame_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.negligible_advantage_pedersenHidingProbGame`: concrete and
   asymptotic hiding for `pedersenHidingProbForKey` and `pedersenHidingProbGame`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pedersenHidingGame_pedersenKeyDistProb_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_statisticalHiding_pedersenKeyDistProb`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb`:
-  `StatisticalHiding` and computational `Binding` of `pedersenScheme` under `pedersenKeyDistProb`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb`:
+  computational `Binding` of `pedersenScheme` under `pedersenKeyDistProb`.
+
+## Ideal-sampling step
+
+`pedersenScheme.hidingGame (F.pedersenKeyDistProb setup)` draws the commitment randomness exactly
+uniformly at the `PMF` level, so the results about it are steps toward
+`negligible_advantage_pedersenHidingProbGame`, not the cited result.
+
+* `PrimeOrderGroupFamily.advantage_pedersenHidingGame_pedersenKeyDistProb_le`,
+  `PrimeOrderGroupFamily.negligible_advantage_pedersenHidingGame_ideal_pedersenKeyDistProb`,
+  `PrimeOrderGroupFamily.pedersenScheme_statisticalHiding_ideal_pedersenKeyDistProb`:
+  `StatisticalHiding` of `pedersenScheme` under `pedersenKeyDistProb`, with ideal commitments.
 -/
 
 public section
@@ -108,24 +119,17 @@ theorem isPPTOn_pedersenCommitProb :
       (encPair encBits encBits)
       (fun ((n, key, msg) : ℕ × F.PedersenKey × List Bool) => F.pedersenCommitProb n key msg) := by
   let E := encPair encUnary (encPair F.pedersenScheme.encodeKey encBits)
-  have hn := ComputableInPolyTime.fst encUnary (encPair F.pedersenScheme.encodeKey encBits)
-  have hrest := ComputableInPolyTime.snd encUnary (encPair F.pedersenScheme.encodeKey encBits)
-  have hk := (ComputableInPolyTime.fst F.pedersenScheme.encodeKey encBits).comp hrest
-  have hm := (ComputableInPolyTime.snd F.pedersenScheme.encodeKey encBits).comp hrest
   have hkey : ComputableInPolyTime
       (fun k : F.PedersenKey => (k.1, F.encode k.1 k.2))
       F.pedersenScheme.encodeKey (encPair F.encDesc encBits) := .of_eq fun _ => rfl
-  have hd := (hkey.comp hk).fst'
-  have hs := F.isPPTOn_sampleExp hn hd
-  have hinput := ComputableInPolyTime.fst E encNat
-  have hr : ComputableInPolyTime
-      (fun p : (ℕ × F.PedersenKey × List Bool) × ℕ => p.2.bits)
-      (encPair E encNat) encBits :=
-    (ComputableInPolyTime.of_eq fun _ => rfl).comp (ComputableInPolyTime.snd E encNat)
+  have hd : ComputableInPolyTime (fun x : ℕ × F.PedersenKey × List Bool => x.2.1.1) E F.encDesc :=
+    (hkey.comp (by fun_prop)).fst'
+  have hr := (ComputableInPolyTime.snd E encNat).encoding_comp
   have heval := F.pedersenPublicOperations.computableInPolyTime_commit
-    (hk.comp hinput) (hm.comp hinput) hr
+    (key := fun p : (ℕ × F.PedersenKey × List Bool) × ℕ => p.1.2.1)
+    (message := fun p => p.1.2.2) (by fun_prop) (by fun_prop) hr
   unfold pedersenCommitProb
-  exact hs.bind_with heval.isPPTOn
+  exact (F.isPPTOn_sampleExp (by fun_prop) hd).bind_with heval.isPPTOn
 
 /-- The sampled output is the existing Pedersen commitment-and-opening map applied to the
 approximately uniform residue law. -/
@@ -193,11 +197,6 @@ Pedersen commitment key `⟨d, (α : ZMod (F.order d)) • F.generator d⟩`. -/
 theorem isPPTOn_pedersenKeyGenProb :
     IsPPTOn (encPair encUnary F.encDesc) F.pedersenScheme.encodeKey
       (fun p : ℕ × F.Desc => F.pedersenKeyGenProb p.1 p.2) := by
-  have hn := ComputableInPolyTime.fst encUnary F.encDesc
-  have hd := ComputableInPolyTime.snd encUnary F.encDesc
-  have hs := F.isPPTOn_sampleExp hn hd
-  have hg := F.computableInPolyTime_generator.tidy
-  have hsmul := F.computableInPolyTime_smul.tidy
   have hpair : ComputableInPolyTime
       (fun q : (ℕ × F.Desc) × ℕ =>
         (q.1.2, F.smul (q.1.2, q.2, F.encode q.1.2 (F.generator q.1.2))))
@@ -210,7 +209,7 @@ theorem isPPTOn_pedersenKeyGenProb :
     ComputableInPolyTime.of_enc_eq hpair fun q => by
       simp only [pedersenScheme_encodeKey, F.smul_encode]
   unfold pedersenKeyGenProb
-  exact hs.bind_with hmk.isPPTOn
+  exact (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with hmk.isPPTOn
 
 /-- The output law of `pedersenKeyGenProb n d` is the key map `α ↦ ⟨d, α • g⟩` applied to the
 approximately uniform residue law `(ProbComp.eval (F.sampleExp n d)).map Nat.cast`. -/
@@ -370,11 +369,8 @@ theorem negligible_advantage_pedersenHidingProbGame (setup : ℕ → PMF F.Desc)
     Negligible fun n =>
       Game.advantage (F.pedersenHidingProbGame setup adversary false n)
         (F.pedersenHidingProbGame setup adversary true n) := by
-  have h4 : Negligible fun n => (4 : ℝ≥0) / 2 ^ n := by
-    simpa only [mul_one_div] using
-      (negligible_one_div_two_pow.const_mul (4 : ℝ≥0))
-  refine negligible_of_le (hinv.add h4) fun n => ?_
-  exact F.advantage_pedersenHidingProbGame_le setup adversary n (m n) (hm0 n) (hm n)
+  negligible using fun n =>
+    F.advantage_pedersenHidingProbGame_le setup adversary n (m n) (hm0 n) (hm n)
 
 /-- Executable `ProbComp Bool` hiding experiment at group description `d`: sample a key with
 `pedersenKeyGenProb n d`, run `adversary.choose` on the encoded key, check message validity with
@@ -424,53 +420,40 @@ theorem isPPTOn_pedersenHidingProbExperiment {adversary : Encryption.WordAdversa
   have hkey_pair : ComputableInPolyTime
       (fun k : F.PedersenKey => (k.1, F.encode k.1 k.2))
       F.pedersenScheme.encodeKey (encPair F.encDesc encBits) := .of_eq fun _ => rfl
+  have henc : ComputableInPolyTime
+      (fun k : F.PedersenKey => F.pedersenScheme.encodeKey k)
+      F.pedersenScheme.encodeKey encBits := .of_eq fun _ => rfl
   have hchoose : IsPPTOn E1 (Encryption.encChoiceOut encBits)
       (fun p : (ℕ × F.Desc) × F.PedersenKey =>
-        adversary.choose p.1.1 (F.pedersenScheme.encodeKey p.2)) := by
-    have hn : ComputableInPolyTime (fun p : (ℕ × F.Desc) × F.PedersenKey => p.1.1) E1 encUnary := by
-      fun_prop
-    have hk : ComputableInPolyTime (fun p : (ℕ × F.Desc) × F.PedersenKey => p.2) E1
-        F.pedersenScheme.encodeKey := by
-      fun_prop
-    have henc : ComputableInPolyTime
-        (fun k : F.PedersenKey => F.pedersenScheme.encodeKey k)
-        F.pedersenScheme.encodeKey encBits := .of_eq fun _ => rfl
-    exact hA.choose.preprocess
+        adversary.choose p.1.1 (F.pedersenScheme.encodeKey p.2)) :=
+    hA.choose.preprocess
       (parameter := fun p : (ℕ × F.Desc) × F.PedersenKey => p.1.1)
       (auxiliary := fun p : (ℕ × F.Desc) × F.PedersenKey => F.pedersenScheme.encodeKey p.2)
-      hn.tidy (henc.comp hk).tidy
+      (by fun_prop) (henc.comp (by fun_prop))
   have hmsg : ComputableInPolyTime
       (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
         if bit && F.validPedersenMessageBool q.1.2.1 q.2.1.1 &&
             F.validPedersenMessageBool q.1.2.1 q.2.1.2 then q.2.1.2
         else q.2.1.1)
       E2 encBits := by
-    have hk : ComputableInPolyTime
-        (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) => q.1.2)
-        E2 F.pedersenScheme.encodeKey := by fun_prop
     have hd : ComputableInPolyTime
         (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) => q.1.2.1)
-        E2 F.encDesc := (hkey_pair.comp hk).fst'
+        E2 F.encDesc := (hkey_pair.comp (by fun_prop)).fst'
     fun_prop
   have hcommit : IsPPTOn E2 (encPair encBits encBits)
       (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
         F.pedersenCommitProb q.1.1.1 q.1.2
           (if bit && F.validPedersenMessageBool q.1.2.1 q.2.1.1 &&
               F.validPedersenMessageBool q.1.2.1 q.2.1.2 then q.2.1.2
-          else q.2.1.1)) := by
-    refine F.isPPTOn_pedersenCommitProb.preprocess
+          else q.2.1.1)) :=
+    F.isPPTOn_pedersenCommitProb.preprocess
       (prepare := fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
         (q.1.1.1, q.1.2,
           if bit && F.validPedersenMessageBool q.1.2.1 q.2.1.1 &&
               F.validPedersenMessageBool q.1.2.1 q.2.1.2 then q.2.1.2
-          else q.2.1.1)) ?_
-    have hn : ComputableInPolyTime
-        (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) => q.1.1.1)
-        E2 encUnary := by fun_prop
-    have hk : ComputableInPolyTime
-        (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) => q.1.2)
-        E2 F.pedersenScheme.encodeKey := by fun_prop
-    exact hn.prod (hk.prod hmsg)
+          else q.2.1.1))
+      ((by fun_prop : ComputableInPolyTime _ E2 encUnary).prod
+        ((by fun_prop : ComputableInPolyTime _ E2 F.pedersenScheme.encodeKey).prod hmsg))
   have hguess : IsPPTOn E3 encBool
       (fun r : (((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool)) ×
           (List Bool × List Bool) =>
@@ -515,8 +498,14 @@ theorem advantage_pedersenHidingGame_pedersenKeyDistProb_le (setup : ℕ → PMF
         add_le_add_left (add_le_add_right hmid _) _
     _ = 1 / m + 2 / 2 ^ n := by ring
 
-/-- **Asymptotic unconditional hiding of `pedersenScheme` under `pedersenKeyDistProb`**. -/
-theorem negligible_advantage_pedersenHidingGame_pedersenKeyDistProb (setup : ℕ → PMF F.Desc)
+/-- Ideal-sampling step toward `negligible_advantage_pedersenHidingProbGame`, not the cited result:
+when every supported group at parameter `n` has order at least `m n > 0` and `1 / m n` is
+negligible, every (even computationally unbounded) `Encryption.WordAdversary` has negligible
+advantage in `F.pedersenScheme.hidingGame (F.pedersenKeyDistProb setup)`, which samples the key
+with `sampleExp` but draws the commitment randomness exactly uniformly at the `PMF` level. The
+native `CommitmentScheme` form is blocked on #6133. -/
+theorem negligible_advantage_pedersenHidingGame_ideal_pedersenKeyDistProb
+    (setup : ℕ → PMF F.Desc)
     (adversary : Encryption.WordAdversary)
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
@@ -526,22 +515,18 @@ theorem negligible_advantage_pedersenHidingGame_pedersenKeyDistProb (setup : ℕ
   negligible using fun n =>
     F.advantage_pedersenHidingGame_pedersenKeyDistProb_le setup adversary n (m n) (hm0 n) (hm n)
 
-/-- **Statistical hiding (`CommitmentScheme.StatisticalHiding`) of `pedersenScheme` under
-`pedersenKeyDistProb`**. -/
-theorem pedersenScheme_statisticalHiding_pedersenKeyDistProb (setup : ℕ → PMF F.Desc)
+/-- Ideal-sampling step toward `negligible_advantage_pedersenHidingProbGame`, not the cited result:
+`pedersenScheme` is statistically hiding (`CommitmentScheme.StatisticalHiding`) under the key law
+`pedersenKeyDistProb setup`, which samples the key with `sampleExp`, while
+`pedersenScheme.commitDist` still draws the commitment randomness exactly uniformly at the `PMF`
+level, because `CommitmentScheme.commitDist` takes no security parameter (#6133). -/
+theorem pedersenScheme_statisticalHiding_ideal_pedersenKeyDistProb (setup : ℕ → PMF F.Desc)
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
     F.pedersenScheme.StatisticalHiding (F.pedersenKeyDistProb setup) :=
   fun adversary _ =>
-    F.negligible_advantage_pedersenHidingGame_pedersenKeyDistProb setup adversary hm0 hm hinv
-
-/-- **Computational hiding (`CommitmentScheme.ComputationalHiding`) of `pedersenScheme` under
-`pedersenKeyDistProb`**. -/
-theorem pedersenScheme_computationalHiding_pedersenKeyDistProb (setup : ℕ → PMF F.Desc)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
-    (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
-    F.pedersenScheme.ComputationalHiding (F.pedersenKeyDistProb setup) :=
-  (F.pedersenScheme_statisticalHiding_pedersenKeyDistProb setup hm0 hm hinv).computationalHiding
+    F.negligible_advantage_pedersenHidingGame_ideal_pedersenKeyDistProb setup adversary hm0 hm
+      hinv
 
 private theorem advantage_pedersenBindingGame_pedersenKeyDistProb_bindingGame_le
     (setup : ℕ → PMF F.Desc)
@@ -569,27 +554,14 @@ theorem succProbability_pedersenBindingGame_pedersenKeyDistProb_le (setup : ℕ 
     (F.advantage_pedersenBindingGame_pedersenKeyDistProb_bindingGame_le setup adversary n)).trans
     (add_le_add (F.succProbability_pedersenBindingGame_le_discreteLogGame setup adversary n) le_rfl)
 
-/-- **Computational binding of Pedersen commitments under `pedersenKeyDistProb` and the
-discrete-logarithm assumption**. -/
-theorem DiscreteLog.pedersenBinding_pedersenKeyDistProb {F : PrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
-    (adversary : ℕ → List Bool →
-      ProbComp (List Bool × (List Bool × List Bool) × (List Bool × List Bool)))
-    (hA : IsPPTOn (encPair encUnary encBits)
-      (encPair encBits (encPair (encPair encBits encBits) (encPair encBits encBits)))
-      (fun input => adversary input.1 input.2)) :
-    Negligible fun n =>
-      Game.succProbability
-        (F.pedersenScheme.bindingGame (F.pedersenKeyDistProb setup) adversary n) := by
-  have hdl := hDL (F.pedersenToDLAdversary adversary) (F.isPPTOn_pedersenToDLAdversary hA)
-  negligible using fun n =>
-    F.succProbability_pedersenBindingGame_pedersenKeyDistProb_le setup adversary n
-
 /-- **Computational binding (`CommitmentScheme.Binding`) of `pedersenScheme` under
 `pedersenKeyDistProb` and the discrete-logarithm assumption**. -/
 theorem DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup) :
-    F.pedersenScheme.Binding (F.pedersenKeyDistProb setup) :=
-  fun adversary hA => hDL.pedersenBinding_pedersenKeyDistProb adversary hA
+    F.pedersenScheme.Binding (F.pedersenKeyDistProb setup) := by
+  intro adversary hA
+  have hdl := hDL (F.pedersenToDLAdversary adversary) (F.isPPTOn_pedersenToDLAdversary hA)
+  negligible using fun n =>
+    F.succProbability_pedersenBindingGame_pedersenKeyDistProb_le setup adversary n
 
 end Cslib.Crypto.PrimeOrderGroupFamily

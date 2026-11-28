@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.Conventional
 public import CslibFrontier.Crypto.Primitives.Garbling.Basic
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
+public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
+public import CslibFrontier.Crypto.Primitives.Garbling.Projective
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Nat.Size
@@ -27,8 +29,9 @@ over valid conventional circuits (`ValidCircuit`): `PointPermute.scheme family`,
 keyed by a word family `family`. This module gives the definitions and their correctness only.
 Polynomial running times are proved in
 `CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient`. Privacy (`prv.sim` with the
-topology as side information) is open under
-[#5293](https://github.com/cslib-community/cslib-frontier/issues/5293).
+topology as side information) for every pseudorandom family is
+`PseudorandomFunction.prvSim_pointPermute` in
+`CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Privacy`.
 
 The scheme is a variant of `Garble1` of [BellareHoangRogaway2012] (§5.1, Fig. 7) with the
 PRF-based dual-key cipher of §5.5, not `Garble1` itself. In `Garble1` the type of an output wire's
@@ -158,12 +161,6 @@ wires as `w`-bit numbers and its four rows. -/
 @[expose] def decInfoWord (f : ConventionalCircuit) (coins : List Bool) : List Bool :=
   List.ofFn fun o : Fin f.m => permOf coins (f.n + f.q - f.m + o)
 
-/-- `En(e, x)`: the label of each bit of `x`, read from `e` as two labels per input of
-`|e| / (2 |x|)` bits each. -/
-@[expose] def encodeWord (e x : List Bool) : List Bool :=
-  ((List.range x.length).map fun i => BitString.listRow (e.length / (2 * x.length))
-    (if x.getD i false then 2 * i + 1 else 2 * i) e).flatten
-
 /-- One gate of `Ev`: read the gate's argument wires and their labels, select the row named by
 their colours, and remove the masks with their keys. -/
 @[expose] def evalGate (k w : ℕ) (body : List Bool) (labels : List (List Bool)) (g : ℕ) :
@@ -202,7 +199,7 @@ masks keyed by `family`. -/
   ev f x := f.1.evalCirc x
   coinLen k n _ q := (n + q) * (2 * (k + 1) + 1)
   gb k f coins := ⟨fnWord family k f.1 coins, encInfoWord k f.1 coins, decInfoWord f.1 coins⟩
-  encode := encodeWord
+  encode := projectiveEncode
   evalGarbled := evalWord family
   decode := decodeWord
 
@@ -211,29 +208,6 @@ theorem scheme_isCircuitScheme : (scheme family).IsCircuitScheme :=
   ⟨fun _ => ⟨rfl, rfl, rfl⟩, fun _ _ => rfl⟩
 
 /-! ### The typed garbling -/
-
-/-- The word of a label: the bits of its key, then its colour. It is the reply of `labelCodec k`,
-through which a label oracle answers on words; that reply does not depend on the tweak, so
-`labelBits label = (labelCodec k).encodeReply t label` by `rfl` for every tweak `t`. -/
-@[expose] def labelBits {k : ℕ} (label : BitString (k + 1) × Bool) : List Bool :=
-  (labelCodec k).encodeReply 0 label
-
-/-- A label word is the bits of its key followed by its colour. -/
-theorem labelBits_apply {k : ℕ} (label : BitString (k + 1) × Bool) :
-    labelBits label = List.ofFn label.1 ++ [label.2] :=
-  rfl
-
-/-- A label word has `k + 2` bits. -/
-@[simp] theorem length_labelBits {k : ℕ} (label : BitString (k + 1) × Bool) :
-    (labelBits label).length = k + 2 := by
-  simp [labelBits_apply]
-
-/-- The word of a sum of labels is the XOR of their words. -/
-theorem labelBits_add {k : ℕ} (x y : BitString (k + 1) × Bool) :
-    labelBits (x + y) = List.zipWith xor (labelBits x) (labelBits y) := by
-  simp only [labelBits_apply, Prod.fst_add, Prod.snd_add, BitString.ofFn_add]
-  rw [List.zipWith_append (by simp)]
-  simp [Bool.add_eq_xor]
 
 /-- On a `(k + 1)`-bit key and a `k`-bit tweak, `labelWord` is the label of
 `PRF.label (PRF.atLevel family (k + 1))`. -/
@@ -308,7 +282,7 @@ theorem labelBits_keyFn (k : ℕ) (coins : List Bool) (w : Wire n s) (c : Bool) 
   BitString.ofFn_ofList (by simp [tweak])
 
 /-- The colours of row `i < 4` of a binary gate read back as `i`. -/
-private theorem rowIndex_testBit {i : ℕ} (hi : i < 4) :
+theorem rowIndex_testBit {i : ℕ} (hi : i < 4) :
     rowIndex (fun a : Fin 2 => i.testBit (2 - 1 - a)) = i := by
   interval_cases i <;> rfl
 
@@ -332,30 +306,30 @@ private theorem labelBits_garbleTable (k : ℕ) (f : ValidCircuit) (coins : List
     Wire.toNat_ofNat, permFn, rowIndex_testBit hi, hq, Bool.add_eq_xor, rowWord, Fin.val_cast]
 
 open ConventionalCircuit in
-/-- Gate `g` of the typed garbled function, as a word: its argument wires and its four rows. -/
-private theorem gateWord_garbleTable (k : ℕ) (f : ValidCircuit) (coins : List Bool)
-    (g : Fin (toCircuit f).size) :
+/-- Gate `g` of the garbled function of a table `T` over `toCircuit f`, as a word: the numbers of
+its argument wires `A g` and `B g` and its four rows. -/
+theorem gateWord_toCircuit (k : ℕ) (f : ValidCircuit)
+    (T : Row (toCircuit f).topology → BitString (k + 1) × Bool) (g : Fin (toCircuit f).size) :
     ((List.ofFn fun a => BitString.lowBits (wireWidth f.1.n (toCircuit f).size)
         (((toCircuit f).topology.wires g a).toNat + 1)).flatten ++
       (List.ofFn fun i : Fin (2 ^ (toCircuit f).topology.arity g) =>
-        labelBits (garbleTable (toCircuit f) fullInterpretation
-          (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) (keyFn k coins) (permFn coins)
-          (rowOf _ g i))).flatten) =
+        labelBits (T (rowOf _ g i))).flatten) =
       BitString.lowBits (wireWidth f.1.n f.1.q) (f.1.A (g.cast (size_toCircuit f))) ++
         BitString.lowBits (wireWidth f.1.n f.1.q) (f.1.B (g.cast (size_toCircuit f))) ++
-        (List.ofFn fun i : Fin 4 =>
-          rowWord family k f.1 coins (g.cast (size_toCircuit f)) i).flatten := by
-  have hrow (i : Fin (2 ^ (toCircuit f).topology.arity g)) := labelBits_garbleTable family k f coins
-    g (i := i) (by simpa only [arity_topology_toCircuit f g, Nat.reducePow] using i.isLt)
-  simp only [hrow]
+        (List.ofFn fun i : Fin 4 => labelBits (T (rowOf _ g i))).flatten := by
   have hA := f.2.one_le_A (g.cast (size_toCircuit f))
   have hB := f.2.A_lt_B (g.cast (size_toCircuit f))
   simp only [topo] at hA hB
-  simp only [Circuit.topology, size_toCircuit]
-  rw [lines_toCircuit f g]
-  simp only [fullSignature, List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil,
-    List.append_nil, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.succ_zero_eq_one,
-    Wire.toNat_ofNat, Nat.sub_add_cancel hA, Nat.sub_add_cancel (hA.trans hB.le), List.append_assoc]
+  have hw : wireWidth f.1.n (toCircuit f).size = wireWidth f.1.n f.1.q := by rw [size_toCircuit]
+  have hwires : (List.ofFn fun a => BitString.lowBits (wireWidth f.1.n f.1.q)
+      (((toCircuit f).topology.wires g a).toNat + 1)) =
+      (List.ofFn fun a => ((toCircuit f).topology.wires g a).toNat).map
+        (fun v => BitString.lowBits (wireWidth f.1.n f.1.q) (v + 1)) := by
+    rw [List.map_ofFn]; rfl
+  have hrows := List.ofFn_congr (show 2 ^ (toCircuit f).topology.arity g = 4 by
+    rw [arity_topology_toCircuit]; rfl) (fun i => labelBits (T (rowOf _ g i)))
+  rw [hw, hwires, ofFn_toNat_wires_toCircuit, hrows]
+  simp [Nat.sub_add_cancel hA, Nat.sub_add_cancel (hA.trans hB.le)]
 
 open ConventionalCircuit in
 /-- **The garbler computes the typed garbling.** At parameter `k`, `Gb` on any coins writes the
@@ -367,9 +341,14 @@ theorem gb_eq_encodeGarbled (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
       (garbleWith (toCircuit f) fullInterpretation (PRF.label (PRF.atLevel family (k + 1)))
         (slotTweak _ k) (keyFn k coins) (permFn coins)) := by
   have hq : f.1.n + (toCircuit f).size = f.1.n + f.1.q := by rw [size_toCircuit]
+  have hrow : ∀ (g : Fin (toCircuit f).size) (i : Fin 4),
+      labelBits (garbleTable (toCircuit f) fullInterpretation
+        (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) (keyFn k coins) (permFn coins)
+        (rowOf _ g i)) = rowWord family k f.1 coins (g.cast (size_toCircuit f)) i :=
+    fun g i => labelBits_garbleTable family k f coins g i.isLt
   simp only [scheme, encodeGarbled, garbleWith, Scheme.Garbled.mk.injEq]
   refine ⟨?_, ?_, ?_⟩
-  · simp only [fnWord, encodeFn, encodeBody, gateWord_garbleTable]
+  · simp only [fnWord, encodeFn, encodeBody, gateWord_toCircuit, hrow]
     congr 2
     · rw [size_toCircuit]
     · rw [List.ofFn_congr (size_toCircuit f)]
@@ -388,32 +367,22 @@ private theorem length_flatten_ofFn {c L : ℕ} (word : Fin c → List Bool)
     (hword : ∀ j, (word j).length = L) : (List.ofFn word).flatten.length = c * L := by
   simp [List.length_flatten, List.sum_ofFn, hword]
 
-/-- The colour of a label word is its last bit. -/
-theorem getD_labelBits {k : ℕ} (label : BitString (k + 1) × Bool) :
-    (labelBits label).getD (k + 1) false = label.2 := by
-  simp [labelBits_apply, List.getD_eq_getElem?_getD]
-
-/-- The key of a label word is its first `k + 1` bits. -/
-@[simp] theorem take_labelBits {k : ℕ} (label : BitString (k + 1) × Bool) :
-    (labelBits label).take (k + 1) = List.ofFn label.1 := by
-  simp [labelBits_apply]
-
 /-- `En` on the words of a typed input encoding writes the label of each bit. -/
-theorem encodeWord_encInfo {k : ℕ} (e : Fin n → Bool → BitString (k + 1) × Bool)
+theorem projectiveEncode_labelBits {k : ℕ} (e : Fin n → Bool → BitString (k + 1) × Bool)
     {x : List Bool} (hx : x.length = n) :
-    encodeWord (List.ofFn fun j : Fin (2 * n) =>
+    projectiveEncode (List.ofFn fun j : Fin (2 * n) =>
         labelBits (e ⟨j / 2, by omega⟩ (j.val.testBit 0))).flatten x =
       (List.ofFn fun i => labelBits (e i (BitString.ofList n x i))).flatten := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · rw [List.length_eq_zero_iff.mp hx]
-    simp [encodeWord]
+    simp [projectiveEncode]
   subst hx
   have hL : (List.ofFn fun j : Fin (2 * x.length) =>
       labelBits (e ⟨j / 2, by omega⟩ (j.val.testBit 0))).flatten.length / (2 * x.length) =
         k + 2 := by
     rw [length_flatten_ofFn _ fun _ => length_labelBits _]
     exact Nat.mul_div_cancel_left _ (by omega)
-  simp only [encodeWord, hL]
+  simp only [projectiveEncode, projectiveToken, hL]
   congr 1
   apply List.ext_getElem (by simp)
   intro i h₁ h₂
@@ -462,7 +431,7 @@ private theorem sum_fin_of_eq_two {M : Type*} [AddCommMonoid M] {r : ℕ} (hr : 
   exact Fin.sum_univ_two h
 
 /-- The number of a row of a binary gate. -/
-private theorem rowIndex_of_eq_two {r : ℕ} (hr : r = 2) (colours : Fin r → Bool) :
+theorem rowIndex_of_eq_two {r : ℕ} (hr : r = 2) (colours : Fin r → Bool) :
     rowIndex colours =
       (if colours ⟨0, by omega⟩ then 2 else 0) + (if colours ⟨1, by omega⟩ then 1 else 0) := by
   subst hr
@@ -474,7 +443,7 @@ private theorem rowIndex_of_eq_two {r : ℕ} (hr : r = 2) (colours : Fin r → B
   exact h _ _
 
 /-- The row of a binary gate named by the number of its colours is the row of those colours. -/
-private theorem testBit_rowIndex_of_eq_two {r : ℕ} (hr : r = 2) (colours : Fin r → Bool) :
+theorem testBit_rowIndex_of_eq_two {r : ℕ} (hr : r = 2) (colours : Fin r → Bool) :
     (fun a : Fin r => (rowIndex colours).testBit (r - 1 - a)) = colours := by
   subst hr
   have h₁ (b₀ b₁ : Bool) : ((if b₀ then 2 else 0) + (if b₁ then 1 else 0)).testBit 1 = b₀ := by
@@ -488,7 +457,8 @@ private theorem testBit_rowIndex_of_eq_two {r : ℕ} (hr : r = 2) (colours : Fin
   | ⟨1, _⟩ => exact h₀ _ _
 
 open ConventionalCircuit in
-private theorem toNat_wires_toCircuit (f : ValidCircuit) (g : Fin (toCircuit f).size)
+/-- The argument wires of gate `g` of `toCircuit f`, one at a time: `A g - 1`, then `B g - 1`. -/
+theorem toNat_wires_toCircuit (f : ValidCircuit) (g : Fin (toCircuit f).size)
     (a : Fin ((toCircuit f).topology.arity g)) :
     ((toCircuit f).topology.wires g a).toNat =
       [f.1.A (g.cast (size_toCircuit f)) - 1, f.1.B (g.cast (size_toCircuit f)) - 1].getD a 0 := by
@@ -529,10 +499,12 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
       (List.ofFn fun v : Fin (f.1.n + (toCircuit f).size) =>
           labelBits (A (Wire.ofNat v v.isLt))).take (f.1.n + g + 1) := by
   have harity := arity_topology_toCircuit f g
-  have hA₁ := f.2.one_le_A (g.cast (size_toCircuit f))
-  have hAB := f.2.A_lt_B (g.cast (size_toCircuit f))
-  have hBg := f.2.B_lt_gate (g.cast (size_toCircuit f))
-  simp only [topo, Fin.val_cast] at hA₁ hAB hBg
+  let g' := g.cast (size_toCircuit f)
+  have hg' : (g' : ℕ) = g := rfl
+  have hA₁ := f.2.one_le_A g'
+  have hAB := f.2.A_lt_B g'
+  have hBg := f.2.B_lt_gate g'
+  simp only [topo] at hA₁ hAB hBg
   have hblock (g₀ : Fin (toCircuit f).size) :
       ((List.ofFn fun a => BitString.lowBits (wireWidth f.1.n (toCircuit f).size)
           (((toCircuit f).topology.wires g₀ a).toNat + 1)).flatten ++
@@ -545,22 +517,20 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
   have hgate := BitString.listRow_flatten_ofFn _ hblock g
   have hwires : (List.ofFn fun a => BitString.lowBits (wireWidth f.1.n (toCircuit f).size)
       (((toCircuit f).topology.wires g a).toNat + 1)).flatten =
-      BitString.lowBits (wireWidth f.1.n (toCircuit f).size) (f.1.A (g.cast (size_toCircuit f))) ++
-        BitString.lowBits (wireWidth f.1.n (toCircuit f).size)
-          (f.1.B (g.cast (size_toCircuit f))) := by
+      BitString.lowBits (wireWidth f.1.n (toCircuit f).size) (f.1.A g') ++
+        BitString.lowBits (wireWidth f.1.n (toCircuit f).size) (f.1.B g') := by
     rw [show (List.ofFn fun a => BitString.lowBits (wireWidth f.1.n (toCircuit f).size)
         (((toCircuit f).topology.wires g a).toNat + 1)) =
       (List.ofFn fun a => ((toCircuit f).topology.wires g a).toNat).map
         (fun v => BitString.lowBits (wireWidth f.1.n (toCircuit f).size) (v + 1)) by
         rw [List.map_ofFn]; rfl, ofFn_toNat_wires_toCircuit]
-    simp [Nat.sub_add_cancel hA₁, Nat.sub_add_cancel (hA₁.trans hAB.le)]
+    simp [g', Nat.sub_add_cancel hA₁, Nat.sub_add_cancel (hA₁.trans hAB.le)]
   rw [hwires] at hgate
   rw [evalGate, encodeBody, hgate]
   obtain ⟨hp₁, hp₂, hp₃⟩ := gate_parts
     (rows := (List.ofFn fun i : Fin (2 ^ (toCircuit f).topology.arity g) =>
       labelBits (table (rowOf _ g i))).flatten)
-    (BitString.length_lowBits _ (f.1.A (g.cast (size_toCircuit f))))
-    (BitString.length_lowBits _ (f.1.B (g.cast (size_toCircuit f))))
+    (BitString.length_lowBits _ (f.1.A g')) (BitString.length_lowBits _ (f.1.B g'))
   have hsize : (f.1.n + (toCircuit f).size) < 2 ^ wireWidth f.1.n (toCircuit f).size :=
     Nat.lt_size_self _
   have hgs := g.isLt
@@ -575,16 +545,14 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
   rw [hp₁, hp₂, hp₃, hval _ (by omega) (by omega), hval _ (by omega) (by omega),
     getD_take_labels A (by omega) (by omega), getD_take_labels A (by omega) (by omega)]
   simp only [getD_labelBits, take_labelBits]
-  have hwa : (toCircuit f).topology.wires g ⟨0, by omega⟩ =
-      Wire.ofNat (f.1.A (g.cast (size_toCircuit f)) - 1) (by omega) :=
+  set wa : Wire f.1.n (toCircuit f).size := Wire.ofNat (f.1.A g' - 1) (by omega)
+  set wb : Wire f.1.n (toCircuit f).size := Wire.ofNat (f.1.B g' - 1) (by omega)
+  have hwa : (toCircuit f).topology.wires g ⟨0, by omega⟩ = wa :=
     Wire.toNat_injective (by rw [toNat_wires_toCircuit, Wire.toNat_ofNat]; rfl)
-  have hwb : (toCircuit f).topology.wires g ⟨1, by omega⟩ =
-      Wire.ofNat (f.1.B (g.cast (size_toCircuit f)) - 1) (by omega) :=
+  have hwb : (toCircuit f).topology.wires g ⟨1, by omega⟩ = wb :=
     Wire.toNat_injective (by rw [toNat_wires_toCircuit, Wire.toNat_ofNat]; rfl)
-  have hindex : rowIndex (fun a => (A ((toCircuit f).topology.wires g a)).2) =
-      (if (A (Wire.ofNat (f.1.A (g.cast (size_toCircuit f)) - 1) (by omega))).2 then 2 else 0) +
-        (if (A (Wire.ofNat (f.1.B (g.cast (size_toCircuit f)) - 1)
-            (by omega))).2 then 1 else 0) := by
+  set idx := (if (A wa).2 then 2 else 0) + (if (A wb).2 then 1 else 0)
+  have hindex : rowIndex (fun a => (A ((toCircuit f).topology.wires g a)).2) = idx := by
     rw [rowIndex_of_eq_two harity, hwa, hwb]
   have hrowOf : rowOf (toCircuit f).topology g
       (rowIndex (fun a => (A ((toCircuit f).topology.wires g a)).2)) =
@@ -595,17 +563,11 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
   rw [sum_fin_of_eq_two harity, show ∀ x y : BitString (k + 1) × Bool, x - y = x + y from
     fun x y => Prod.ext (BitString.sub_eq_add _ _) (BooleanRing.sub_eq_add _ _)] at hgateA
   simp only [slotTweak, hwa, hwb, hindex] at hgateA
-  have hi : (if (A (Wire.ofNat (f.1.A (g.cast (size_toCircuit f)) - 1)
-      (by omega))).2 then 2 else 0) +
-      (if (A (Wire.ofNat (f.1.B (g.cast (size_toCircuit f)) - 1) (by omega))).2 then 1 else 0) <
-        2 ^ (toCircuit f).topology.arity g := by
+  have hi : idx < 2 ^ (toCircuit f).topology.arity g := by
     rw [harity]
-    cases (A (Wire.ofNat (f.1.A (g.cast (size_toCircuit f)) - 1) (by omega))).2 <;>
-      cases (A (Wire.ofNat (f.1.B (g.cast (size_toCircuit f)) - 1) (by omega))).2 <;> simp
-  rw [show (if (A (Wire.ofNat (f.1.A (g.cast (size_toCircuit f)) - 1)
-      (by omega))).2 then 2 else 0) +
-      (if (A (Wire.ofNat (f.1.B (g.cast (size_toCircuit f)) - 1) (by omega))).2 then 1 else 0) =
-        (⟨_, hi⟩ : Fin (2 ^ (toCircuit f).topology.arity g)).val from rfl,
+    dsimp only [idx]
+    cases (A wa).2 <;> cases (A wb).2 <;> decide
+  rw [show idx = (⟨idx, hi⟩ : Fin (2 ^ (toCircuit f).topology.arity g)).val from rfl,
     BitString.listRow_flatten_ofFn _ fun _ => length_labelBits _]
   simp only
   rw [← hindex, hrowOf, ← ofFn_ofList_tweak k g _ 0, ← ofFn_ofList_tweak k g _ 1,
@@ -692,7 +654,7 @@ private theorem scheme_correct : (scheme family).Correct := by
   simp only [Garbled.run, garbleWith, hev] at hrun
   rw [gb_eq_encodeGarbled]
   simp only [scheme, encodeGarbled, garbleWith]
-  rw [encodeWord_encInfo (n := f.1.n) _ hx, evalWord_encodeFn family k f _
+  rw [projectiveEncode_labelBits (n := f.1.n) _ hx, evalWord_encodeFn family k f _
     (fun i => inputEncoding (keyFn k coins) (permFn coins) i (BitString.ofList f.1.n x i)) _
     (evalStep_activeLabel (toCircuit f) fullInterpretation (PRF.label (PRF.atLevel family (k + 1)))
       (slotTweak _ k) (keyFn k coins) (permFn coins) (BitString.ofList f.1.n x)), decodeWord_ofFn]
