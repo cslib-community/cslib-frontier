@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
@@ -160,10 +161,9 @@ private def IsClearedAndExhausted (m : ℝ) (v B : ι → ℝ) (o : Outcome ι) 
 
 private theorem sum_update_eq [DecidableEq ι] (f : ι → ℝ) (i : ι) (a : ℝ) :
     ∑ k, Function.update f i a k = ∑ k, f k + (a - f i) := by
-  rw [← Finset.add_sum_erase Finset.univ (Function.update f i a) (Finset.mem_univ i),
-    Function.update_self, Finset.sum_congr rfl fun k hk =>
-      Function.update_of_ne (Finset.ne_of_mem_erase hk) a f]
-  linarith [Finset.add_sum_erase Finset.univ f (Finset.mem_univ i)]
+  rw [Finset.sum_update_of_mem (Finset.mem_univ i), Finset.sdiff_singleton_eq_erase,
+    Finset.sum_erase_eq_sub (Finset.mem_univ i)]
+  rw [← add_sub_assoc, add_comm a, add_sub_assoc]
 
 private theorem sum_update_transfer [DecidableEq ι] (f : ι → ℝ) {i j : ι} (hij : i ≠ j) (δ : ℝ) :
     ∑ k, Function.update (Function.update f i (f i - δ)) j (f j + δ) k = ∑ k, f k := by
