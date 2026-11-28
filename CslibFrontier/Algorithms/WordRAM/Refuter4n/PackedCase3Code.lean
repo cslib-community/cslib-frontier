@@ -232,15 +232,14 @@ private theorem exec_c3Tail {w b N E n xv la ln G c : ℕ} {P : PackedState} (z 
       x₂.regs i = z.regs i := fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ =>
     (r₂ i h₃ h₆ h₇).trans (r₁ i hi h₁ h₂ h₄ h₅ h₆ h₈)
   have haddrL : Fits w (b + 5 + 3 * N + E) := haddr.of_le (by omega)
-  obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₂
+  obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₂
     ((k₂ Reg.base (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide)).trans hb)
     ((k₂ Reg.argN (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide)).trans hN)
     ((k₂ Reg.numE (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide)).trans hE) v₂ b₂ c₂ hGN (by omega) (by omega) h4 hw
-    haddrL (by rw [m₂]; exact I₁) hP₁.gateRows_length hP₁.eqnRows_length
-    (hP₁.fits_tt h4) hP₁.eqnRow_lt (hP₁.fits_out hw) (Fits.mono hP₁.gates_lt (by omega))
+    haddrL (by rw [m₂]; exact I₁) hP₁
   dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
   refine ⟨y, (e₁.seq (e₂.seq ey)).mono (by omega), Iy, fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ => ?_,
     fun c' hc' => ?_⟩
@@ -377,11 +376,9 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
       Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.partnersShareChild p)) y.mem ∧
       y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n ∧
       ∀ c, (c < b ∨ b + 5 + 3 * N + E + n + 2 * P.pairs.length ≤ c) → y.mem c = x.mem c :=
-    fun y my ky hpd => ⟨by rw [hpd, my]; exact hI₃,
-      (ky Reg.base (by decide) (by decide)).trans hb,
-      (ky Reg.argN (by decide) (by decide)).trans hN,
-      (ky Reg.numE (by decide) (by decide)).trans hE,
-      (ky Reg.numIn (by decide) (by decide)).trans hn, fun c _ => by rw [my, m₃]⟩
+    fun y my ky hpd =>
+      have ⟨h₁, h₂, h₃, h₄⟩ := layoutRegs_of_frame ky hb hN hE hn
+      ⟨by rw [hpd, my]; exact hI₃, h₁, h₂, h₃, h₄, fun c _ => by rw [my, m₃]⟩
   by_cases hQ8 : Q < 8 * N
   swap
   · -- no pair
@@ -395,10 +392,8 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
   obtain ⟨-, pf, ps, hfound⟩ := hsome hQ8
   obtain ⟨hfN, hsN⟩ := pairCand_lt hpN hQ8
   -- the first child of `p`
-  obtain ⟨x₄, e₄, m₄, c₄, -, r₄⟩ := exec_childrenCode x₃
-    ((K₃ Reg.base (by decide) (by decide)).trans hb)
-    ((K₃ Reg.argN (by decide) (by decide)).trans hN)
-    ((K₃ Reg.numE (by decide) (by decide)).trans hE)
+  obtain ⟨hb₃, hN₃, hE₃, -⟩ := layoutRegs_of_frame K₃ hb hN hE hn
+  obtain ⟨x₄, e₄, m₄, c₄, -, r₄⟩ := exec_childrenCode x₃ hb₃ hN₃ hE₃
     b₃ hpN hw (haddr.of_le (by omega)) hI₃
     hP.gateRows_length hP.eqnRows_length hgates heq
   have K₄ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₄.regs i = x.regs i :=
@@ -504,11 +499,9 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
     have hln1 : (!((pairCand p Q).fstBias ^^ (pairCand p Q).sndBias)).toNat ≤ 1 :=
       Bool.toNat_le _
     have haddrL : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := haddr.of_le (by omega)
+    obtain ⟨hb₆, hN₆, hE₆, hn₆⟩ := layoutRegs_of_frame K₆ hb hN hE hn
     obtain ⟨x₇, e₇, I₇, r₇, f₇⟩ := exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩) x₆
-      ((K₆ Reg.base (by decide) (by decide)).trans hb)
-      ((K₆ Reg.argN (by decide) (by decide)).trans hN)
-      ((K₆ Reg.numE (by decide) (by decide)).trans hE)
-      ((K₆ Reg.numIn (by decide) (by decide)).trans hn) v₆ b₆ c₆ hfN hla hln1 h4 hw
+      hb₆ hN₆ hE₆ hn₆ v₆ b₆ c₆ hfN hla hln1 h4 hw
       haddrL (by rw [m₆]; exact hI₅) hP
     dsimp only [Layout.pairAddr, Nat.add_zero] at e₇ I₇ f₇
     have K₇ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₇.regs i = x.regs i :=
@@ -516,10 +509,9 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
     have ht₇ : x₇.regs Reg.tmp₁ = N + e :=
       (r₇ Reg.tmp₁ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans t₆
+    obtain ⟨hb₇, hN₇, hE₇, -⟩ := layoutRegs_of_frame K₇ hb hN hE hn
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) x₇
-      ((K₇ Reg.base (by decide) (by decide)).trans hb)
-      ((K₇ Reg.argN (by decide) (by decide)).trans hN)
-      ((K₇ Reg.numE (by decide) (by decide)).trans hE) ht₇ (by dsimp only; omega) h4 hw
+      hb₇ hN₇ hE₇ ht₇ (by dsimp only; omega) h4 hw
       (haddr.of_le (by dsimp only [Layout.phiAddr]; omega)) I₇ (hP.restrictAvoid hfN hla hln1)
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     have hK : childOfCode N (N + e) = .inr e := childOfCode_childCode hmH
@@ -530,12 +522,9 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
       simp only [pApplyStep, pPartnersShareChild, hpf, hLp, pPartnersShareChildStep]
     have Ky : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y.regs i = x.regs i :=
       fun i hi hL => (deleteConstraintCode_frame (by decide) ry i hi hL).trans (K₇ i hi hL)
+    obtain ⟨hby, hNy, hEy, hny⟩ := layoutRegs_of_frame Ky hb hN hE hn
     refine ⟨y, (hpre (ExecWithin.branch_neg hc₁ (ExecWithin.branch_neg hc₂ (e₆.seq
-      (e₇.seq ey))))).mono ?_, by rw [hpd]; exact Iy,
-      (Ky Reg.base (by decide) (by decide)).trans hb,
-      (Ky Reg.argN (by decide) (by decide)).trans hN,
-      (Ky Reg.numE (by decide) (by decide)).trans hE,
-      (Ky Reg.numIn (by decide) (by decide)).trans hn, fun c hc => ?_⟩
+      (e₇.seq ey))))).mono ?_, by rw [hpd]; exact Iy, hby, hNy, hEy, hny, fun c hc => ?_⟩
     · unfold partnersShareChildTime deleteConstraintTime pDeleteEqnTime; omega
     · rw [my c (by omega), f₇ c hc, m₆, m₅, m₄, m₃]
   | inl G =>
@@ -630,26 +619,20 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
       have hm := hz.mem
       have hQ' := hz.gate
       have hk := hz.frame
+      obtain ⟨hbk, hNk, hEk, hnk⟩ := layoutRegs_of_frame hk hb hN hE hn
       obtain ⟨y, ey, Iy, ry, my⟩ := exec_c3Tail z
-        ((hk Reg.base (by decide) (by decide)).trans hb)
-        ((hk Reg.argN (by decide) (by decide)).trans hN)
-        ((hk Reg.numE (by decide) (by decide)).trans hE)
-        ((hk Reg.numIn (by decide) (by decide)).trans hn) hx hla hln hQ' hc hxN haN hln1 hGN hc1
+        hbk hNk hEk hnk hx hla hln hQ' hc hxN haN hln1 hGN hc1
         h4 hw (haddr.of_le (by omega)) (by rw [hm, m₈, m₇, m₆]; exact hI₅) hP
       refine ⟨y, ey, Iy, ?_, ?_, ?_, ?_, fun c' hc' => by
         rw [my c' hc', hm, m₈, m₇, m₆, m₅, m₄, m₃]⟩
       · exact (ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide)).trans
-          ((hk Reg.base (by decide) (by decide)).trans hb)
+          (by decide) (by decide) (by decide)).trans hbk
       · exact (ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide)).trans
-          ((hk Reg.argN (by decide) (by decide)).trans hN)
+          (by decide) (by decide) (by decide)).trans hNk
       · exact (ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide)).trans
-          ((hk Reg.numE (by decide) (by decide)).trans hE)
+          (by decide) (by decide) (by decide)).trans hEk
       · exact (ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide)).trans
-          ((hk Reg.numIn (by decide) (by decide)).trans hn)
+          (by decide) (by decide) (by decide)).trans hnk
     have hpre₁ : ∀ {y : Data 32} {T : ℕ}, ExecWithin w (.seq c3Prep
         (.seq (phiCode kFB kZ kV1) (.seq (phiCode kFB kO kV2) (.branch (.eq kV1 kV2) c3Br1
           (.seq (phiCode kZ kSB kV1) (.seq (phiCode kO kSB kV2)

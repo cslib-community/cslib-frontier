@@ -502,13 +502,12 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
     obtain ⟨hl₁, hl₂⟩ := rowLit_lt hrow
     have k₂ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passVar → i ≠ Reg.argB → i ≠ Reg.argC →
         x₂.regs i = x.regs i := fun i hi h₁ h₂ h₃ => (r₂ i hi h₂ h₃).trans (r₁ i h₁)
-    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₂
+    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₂
       ((k₂ _ (by decide) (by decide) (by decide) (by decide)).trans hb)
       ((k₂ _ (by decide) (by decide) (by decide) (by decide)).trans hN)
       ((k₂ _ (by decide) (by decide) (by decide) (by decide)).trans hE)
       ((r₂ _ (by decide) (by decide) (by decide)).trans v₁) b₂ c₂ hKN hl₁ hl₂ h4 hw haddr
-      (by rw [m₂]; exact hI₁) hP.gateRows_length hP.eqnRows_length (hP.fits_tt h4)
-      hP.eqnRow_lt (hP.fits_out hw) (Fits.mono hP.gates_lt (by omega))
+      (by rw [m₂]; exact hI₁) hP
     dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
     have hpd : pDeleteConstraint N P (childOfCode N K) = P.deleteGate N K
         (rowLit (P.gateRows.getD K ⟨0, 0, 0⟩)).1 (rowLit (P.gateRows.getD K ⟨0, 0, 0⟩)).2 := by
@@ -602,11 +601,11 @@ theorem exec_deleteDeadGateCode {w J : ℕ} {L : Layout} {P : PackedState} (x : 
     exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
       fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
   obtain ⟨y, ey, Iy, ry, my⟩ :=
-    exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₁ ((r₁ _ (by decide) (by decide)).trans hb)
+    exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₁
+      ((r₁ _ (by decide) (by decide)).trans hb)
       ((r₁ _ (by decide) (by decide)).trans hN) ((r₁ _ (by decide) (by decide)).trans hE)
       ((r₁ _ (by decide) (by decide)).trans hv) b₁ c₁ hJN (by omega) (by omega) h4 hw haddr
-      (by rw [m₁]; exact hI) hP.gateRows_length hP.eqnRows_length (hP.fits_tt h4) hP.eqnRow_lt
-      (hP.fits_out hw) (Fits.mono hP.gates_lt (by omega))
+      (by rw [m₁]; exact hI) hP
   dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
   refine ⟨y, (e₁.seq ey).mono (by omega), Iy, fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ => ?_,
     fun c hc => ?_⟩

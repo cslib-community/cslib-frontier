@@ -69,8 +69,9 @@ candidate), `lt_of_child_inl`, and `exec_gateRowLoadCode`,
 `pairCandArgsCode_frame`, `pairCandSel_frame` and `restrictCode_frame` (the frames of
 `exec_pairLookupCode`, `exec_pairCandArgsCode`, `exec_pairCandSelCode` and
 `exec_restrictCode_of_codeOK` against a list of changed registers
-that contains the ones the program changes), and `exec_restrictCode_of_codeOK`
-(`exec_restrictCode` with the bounds of the packed state from `CodeOK`).
+that contains the ones the program changes), `exec_restrictCode_of_codeOK`
+(`exec_restrictCode` with the bounds of the packed state from `CodeOK`), and
+`layoutRegs_of_frame` (the four layout registers through a frame against `pairInSystemChanged`).
 
 The dispatch on the step choice is not in this file.
 -/
@@ -402,7 +403,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
     have hbit : (r.tt.testBit (idx α β)).toNat < N + 2 :=
       (Bool.toNat_le _).trans_lt (by omega)
     have haddrL : Fits w (b + 5 + 3 * N + E) := haddr.of_le (by omega)
-    obtain ⟨x₆, e₆, I₆, r₆, f₆⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₅
+    obtain ⟨x₆, e₆, I₆, r₆, f₆⟩ := exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₅
       ((r₅ _ (by decide)).trans ((k₄ _ (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans hb))
@@ -416,8 +417,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
         (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans hv))
       ((r₅ _ (by decide)).trans B₄') ((r₅ _ (by decide)).trans C₄) hGN hbit (by omega) h4 hw
-      haddrL I₅ hP₅.gateRows_length hP₅.eqnRows_length (hP₅.fits_tt h4)
-      hP₅.eqnRow_lt (hP₅.fits_out hw) (Fits.mono hP₅.gates_lt (by omega))
+      haddrL I₅ hP₅
     dsimp only [Layout.phiAddr, Nat.add_zero] at e₆ I₆ f₆
     have hP₆ : CodeOK N E n ((P.addPair (2 * (r.left - 2) + α.toNat,
         2 * (r.right - 2) + β.toNat)).deleteGate N G (r.tt.testBit (idx α β)).toNat 0) :=
@@ -450,7 +450,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
       fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ =>
         (r₈ i hi h₈ h₉).trans (k₇ i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂)
     have haddrL : Fits w (b + 5 + 3 * N + E) := haddr.of_le (by omega)
-    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₈
+    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₈
       ((k₈ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hb)
       ((k₈ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -458,8 +458,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
       ((k₈ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hE)
       ((r₈ _ (by decide) (by decide) (by decide)).trans v₇) b₈ c₈ hKN hl₁ hl₂ h4 hw
-      haddrL (by rw [m₈, m₇]; exact I₆) hP₆.gateRows_length hP₆.eqnRows_length
-      (hP₆.fits_tt h4) hP₆.eqnRow_lt (hP₆.fits_out hw) (Fits.mono hP₆.gates_lt (by omega))
+      haddrL (by rw [m₈, m₇]; exact I₆) hP₆
     dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
     have hpd : pApplyStep N E P (.pairCreation G) = pDeleteConstraint N
         ((P.addPair (2 * (r.left - 2) + α.toNat, 2 * (r.right - 2) + β.toNat)).deleteGate N G
@@ -1061,6 +1060,16 @@ against which the frame steps of `exec_pairInSystemCode` and of the later step f
 abbrev pairInSystemChanged : List (Fin 32) := [Reg.passBase, Reg.passLen, Reg.passVar,
   Reg.passWord, Reg.eqnIdx, Reg.argQ, Reg.pairFst, Reg.pairSnd, Reg.argA, Reg.argB, Reg.argC,
   Reg.argD, Reg.tmp₁, Reg.tmp₂]
+
+/-- The four layout registers of a state whose registers from `14` on outside
+`pairInSystemChanged` are those of `x`. -/
+theorem layoutRegs_of_frame {x y : Data 32} {b N E n : ℕ}
+    (K : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y.regs i = x.regs i)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) :
+    y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n :=
+  ⟨(K _ (by decide) (by decide)).trans hb, (K _ (by decide) (by decide)).trans hN,
+    (K _ (by decide) (by decide)).trans hE, (K _ (by decide) (by decide)).trans hn⟩
 
 open Reg in
 /-- The first child codes of the partner `Reg.pairFst` (into `Reg.tmp₁`) and of

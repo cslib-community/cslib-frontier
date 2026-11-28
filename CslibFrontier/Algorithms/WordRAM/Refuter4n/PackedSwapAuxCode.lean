@@ -199,16 +199,6 @@ private theorem exec_pmLoop {w N R : ℕ} (l : List (ℕ × ℕ)) (z : Data 32)
   refine ⟨z₁, (e₀.seq e₁).mono (by rw [i₀]; omega), m₁, by rw [M₁, List.take_length],
     fun i hi => r₁ i hi⟩
 
-/-- The four layout registers of a state whose registers from `14` on outside
-`pairInSystemChanged` are those of `x`. -/
-private theorem layoutRegs_of_frame {x y : Data 32} {b N E n : ℕ}
-    (K : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y.regs i = x.regs i)
-    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
-    (hn : x.regs Reg.numIn = n) :
-    y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n :=
-  ⟨(K _ (by decide) (by decide)).trans hb, (K _ (by decide) (by decide)).trans hN,
-    (K _ (by decide) (by decide)).trans hE, (K _ (by decide) (by decide)).trans hn⟩
-
 open Reg in
 /-- The auxiliary bits of the arguments `Reg.tmp₁ - 2`, `Reg.tmp₂ - 2` of the row into `d7`, `d8`,
 the names into `d5`, `d6`, and `1` into `dC` (with `2` in `dB`). -/
@@ -490,13 +480,12 @@ private theorem exec_saMain {w b N E n G a bb : ℕ} {P : PackedState} (x : Data
     obtain ⟨hl₁, hl₂⟩ := rowLit_lt hrl'
     have haddrL : Fits w (b + 5 + 3 * N + E) := haddr.of_le (by omega)
     obtain ⟨hb₉, hN₉, hE₉, -⟩ := layoutRegs_of_frame K₉ hb hN hE hn
-    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₉ hb₉ hN₉ hE₉
+    obtain ⟨y, ey, Iy, ry, my⟩ :=
+      exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₉ hb₉ hN₉ hE₉
       ((r₉ Reg.passVar (by decide)).trans ((r₈ Reg.passVar (by decide) (by decide)
         (by decide)).trans v₇))
       ((r₉ Reg.argB (by decide)).trans b₈) ((r₉ Reg.argC (by decide)).trans c₈) hGN hl₁ hl₂ h4
-      hw haddrL (by rw [hmem₉]; exact hI₅) hP.gateRows_length
-      hP.eqnRows_length (hP.fits_tt h4) hP.eqnRow_lt (hP.fits_out hw)
-      (Fits.mono hP.gates_lt (by omega))
+      hw haddrL (by rw [hmem₉]; exact hI₅) hP
     dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
     refine ⟨y, (hpre (ExecWithin.branch_pos hc (e₄.seq (e₅.seq (e₆.seq (e₇.seq (e₈.seq
       (e₉.seq ey)))))))).mono (by omega), ?_, fun i hi hL => ?_, fun c hc' => ?_⟩
