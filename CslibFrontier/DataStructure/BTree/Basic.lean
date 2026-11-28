@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
 import Mathlib.Algebra.BigOperators.Group.List.Basic
+import Mathlib.Data.List.MinMax
+import Mathlib.Order.Nat
 
 /-!
 # Classic B-trees
@@ -298,11 +300,10 @@ one, or `0` for the empty list. -/
 /-- The children among a list of triples are all shorter than `n` exactly when the list's height
 contribution is at most `n`. -/
 theorem heightRest_le_iff {n : ℕ} : heightRest rest ≤ n ↔ ∀ e ∈ rest, e.child.height + 1 ≤ n := by
-  induction rest with
-  | nil => simp
-  | cons e _ ih =>
-    obtain ⟨_, _, _⟩ := e
-    simp only [heightRest_cons, max_le_iff, ih, List.forall_mem_cons]
+  rw [heightRest_eq_foldr]
+  refine ⟨fun h e he => ?_, fun h => List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr h)⟩
+  exact (List.le_max_of_le' 0
+    (List.mem_map_of_mem (f := fun e : Triple α β => e.child.height + 1) he) le_rfl).trans h
 
 /-- Mapping keys and values of the empty tree gives the empty tree. -/
 @[simp] theorem bimap_leaf (g : α → α') (f : β → γ) : (leaf : BTree α β).bimap g f = leaf := rfl

@@ -974,14 +974,6 @@ theorem sturmVariationsList_computableInPolyTime :
 
 /-! ### Polynomial-time Cauchy root bound and Mignotte bisection depth -/
 
-private theorem maxAbsList_eq_foldl (l : List ℚ) :
-    maxAbsList l = l.foldl (fun acc a => max acc |a|) 0 := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [maxAbsList, ih, ← List.foldl_map (f := fun a : ℚ => |a|) (g := max),
-      List.map_cons, List.foldl_cons, max_comm 0 |a|, List.foldl_assoc]
-
 private theorem maxAbsList_foldl_mem_or_zero (xs : List ℚ) (acc : ℚ) :
     xs.foldl (fun s a => max s |a|) acc = acc ∨
       ∃ a ∈ xs, xs.foldl (fun s b => max s |b|) acc = |a| := by
@@ -1022,7 +1014,7 @@ private theorem maxAbsList_polyTime :
         omega
   exact hfold.of_enc_eq fun l => by
     dsimp only [id_eq]
-    exact congrArg encRat (maxAbsList_eq_foldl l)
+    simpa only [List.foldl_map] using congrArg encRat (maxAbsList_eq_foldl l)
 
 /-- `Cslib.RealRoot.cauchyBoundNat` is computable in polynomial time from `encRatPoly` to
 `encNat`. -/
