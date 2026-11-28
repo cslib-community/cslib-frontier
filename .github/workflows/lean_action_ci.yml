@@ -150,15 +150,10 @@ jobs:
       - name: "Documentation pins"
         run: python3 -B scripts/check_docs.py --config-only
 
-  # After a change of `lean-toolchain` or `lake-manifest.json` lands, no `.lake` snapshot matches
-  # until the first `main` build on the new pins has saved one, and every Lean build that starts
-  # before then compiles the library from scratch beside it. This job holds pull-request and
-  # merge-group builds on a standard runner, which is not billed, until that snapshot exists
-  # (scripts/ci/cold_cache_gate.py). It does not hold the commit that changes the pins, and it
-  # stops waiting when no `main` build is running or after COLD_CACHE_GATE_MAX_MINUTES (default
-  # 240). Time spent here counts toward the merge queue's check timeout. `lean-checks` starts
-  # whatever this job's result, so a failure here cannot block a build. Set
-  # DISABLE_COLD_CACHE_GATE to `1` or `true` to skip it without a commit.
+  # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
+  # `main` has saved a `.lake` snapshot for the current pins (scripts/ci/cold_cache_gate.py).
+  # `lean-checks` starts whatever this job's result. Set DISABLE_COLD_CACHE_GATE to `1` or `true`
+  # to skip it.
   cold-cache-gate:
     needs: select-checks
     if: >-
@@ -168,7 +163,7 @@ jobs:
       vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
     name: Wait for the first main cache
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 170
     permissions:
       contents: read
       actions: read
@@ -182,7 +177,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           LAKE_KEY_PREFIX: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-          COLD_CACHE_GATE_MAX_MINUTES: ${{ vars.COLD_CACHE_GATE_MAX_MINUTES }}
         run: python3 -B scripts/ci/cold_cache_gate.py
 
   lean-checks:

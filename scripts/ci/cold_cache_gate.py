@@ -1,132 +1,80 @@
 #!/usr/bin/env python3
-"""Hold a pull-request or merge-group Lean build while `main` is still building its first cache.
+"""Hold a pull-request or merge-group Lean build while `main` builds its first `.lake` snapshot.
 
-Every Lean build starts from the `.lake` snapshot that a push to `main` saves in the Actions cache.
-Its key begins with the hashes of `lean-toolchain` and `lake-manifest.json`, so a change of either
-(a Lean, cslib or Mathlib bump) leaves no snapshot to restore until the first `main` build on the
-new pins has finished. A build that starts in that interval compiles the whole library and its
-dependents from scratch, for hours, and so does every other build that starts beside it.
-
-This gate runs on a standard runner before `lean-checks`. It lets the build start at once when
-
-- a `main` snapshot whose key has this checkout's prefix exists (the usual case: one API call);
-- the checked-out commit itself changes `lean-toolchain` or `lake-manifest.json` relative to its
-  first parent, because that build is the one that has to compile the new pins;
-- no push run of the Lean workflow on `main` is queued or in progress, because then nothing is
-  going to save a snapshot and waiting would not end;
-- the wait has reached `--max-minutes`.
-
-Otherwise it sleeps and asks again. The gate only saves work: every error (API, Git, bad input)
-lets the build start, and the script always exits 0. Needs `gh` with `actions: read`.
+After a change of `lean-toolchain` or `lake-manifest.json`, no snapshot matches until the first
+`main` build on the new pins has saved one, and a build that starts before then compiles
+everything from scratch. The build starts at once when the snapshot exists, when this commit
+itself changes the pins, when no `main` build is running, or after MAX_WAIT. Repeated errors also
+let it start, and the script always exits 0. Needs `gh` with `actions: read`.
 """
-from __future__ import annotations
-
-import argparse
-import json
 import os
 import subprocess
 import time
-from collections.abc import Callable
-from urllib.parse import quote
 
-WORKFLOW = "lean_action_ci.yml"
-ACTIVE = ("queued", "in_progress", "waiting", "pending", "requested")
-GATED_EVENTS = ("pull_request", "merge_group")
-PINS = ("lean-toolchain", "lake-manifest.json")
+try:
+    from scripts.ci.cancel_stale_merge_groups import ACTIVE, WORKFLOW, Error, gh, reason
+except ModuleNotFoundError:
+    from cancel_stale_merge_groups import ACTIVE, WORKFLOW, Error, gh, reason
 
-Error = (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError)
-
-
-def gh(endpoint: str, jq: str):
-    result = subprocess.run(
-        ["gh", "api", "-H", "Accept: application/vnd.github+json", endpoint, "--jq", jq],
-        check=True, capture_output=True, text=True, timeout=60)
-    return json.loads(result.stdout)
+# Leaves room for one build inside the merge queue's 180-minute check timeout.
+MAX_WAIT = 150 * 60
+POLL = 5 * 60
+RETRY = 60
+MAX_ERRORS = 3
 
 
 def snapshot_exists(repository: str, prefix: str) -> bool:
     """Whether `main` has an Actions cache entry whose key starts with `prefix`."""
-    keys = gh(f"repos/{repository}/actions/caches?ref=refs/heads/main&per_page=100"
-              f"&key={quote(prefix, safe='')}", "[.actions_caches[].key]")
-    return any(key.startswith(prefix) for key in keys)
+    return gh(f"repos/{repository}/actions/caches?ref=refs/heads/main&per_page=1"
+              f"&key={prefix}")["total_count"] > 0
 
 
 def main_is_building(repository: str) -> bool:
     """Whether a push run of the Lean workflow on `main` is queued or in progress."""
-    statuses = gh(f"repos/{repository}/actions/workflows/{WORKFLOW}/runs"
-                  "?branch=main&event=push&per_page=30", "[.workflow_runs[].status]")
-    return any(status in ACTIVE for status in statuses)
+    runs = gh(f"repos/{repository}/actions/workflows/{WORKFLOW}/runs"
+              "?branch=main&event=push&per_page=10")["workflow_runs"]
+    return any(run["status"] in ACTIVE for run in runs)
 
 
 def changes_pins() -> bool:
     """Whether HEAD differs from its first parent in the toolchain or the manifest."""
-    status = subprocess.run(["git", "diff", "--quiet", "HEAD^1", "HEAD", "--", *PINS],
-                            capture_output=True, timeout=60).returncode
+    status = subprocess.run(
+        ["git", "diff", "--quiet", "HEAD^1", "HEAD", "--", "lean-toolchain", "lake-manifest.json"],
+        capture_output=True, timeout=60).returncode
     if status not in (0, 1):
         raise ValueError(f"git diff exited {status}")
     return status == 1
 
 
-def reason(error: Exception) -> str:
-    stderr = getattr(error, "stderr", None)
-    return stderr.strip() if isinstance(stderr, str) and stderr.strip() else str(error)
-
-
-def gate(event: str, prefix: str, *, max_seconds: float, poll_seconds: float,
-         snapshot: Callable[[], bool], building: Callable[[], bool],
-         own_pins: Callable[[], bool], sleep: Callable[[float], None] = time.sleep,
-         log: Callable[[str], None] = print) -> tuple[str, float]:
+def gate(repository: str, prefix: str) -> tuple[str, int]:
     """Wait as the module docstring describes; return why the build may start and the wait."""
-    if event not in GATED_EVENTS:
-        return "event is not gated", 0.0
-    if not prefix:
-        return "no cache key prefix", 0.0
-    waited = 0.0
-    try:
-        while True:
-            if snapshot():
+    waited = errors = 0
+    while True:
+        try:
+            if snapshot_exists(repository, prefix):
                 return "snapshot exists", waited
-            if waited == 0.0 and own_pins():
+            if changes_pins():
                 return "this commit changes the pins", waited
-            if not building():
+            if not main_is_building(repository):
                 return "no main build is running", waited
-            if waited >= max_seconds:
-                return "maximum wait reached", waited
-            step = min(poll_seconds, max_seconds - waited)
-            log(f"No main snapshot for {prefix} yet and main is building; "
-                f"waited {waited / 60:.0f} min, asking again in {step / 60:.0f} min.")
-            sleep(step)
-            waited += step
-    except Error as error:
-        log(f"::warning title=Cold-cache gate skipped::{reason(error)}")
-        return "error", waited
+            errors, step = 0, POLL
+        except Error as error:
+            errors += 1
+            print(f"Probe failed ({errors} of {MAX_ERRORS}): {reason(error)}")
+            if errors == MAX_ERRORS:
+                return "repeated errors", waited
+            step = RETRY
+        if waited >= MAX_WAIT:
+            return "maximum wait reached", waited
+        print(f"No main snapshot for {prefix} yet; waited {waited // 60} min.")
+        time.sleep(step)
+        waited += step
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--prefix", default=os.environ.get("LAKE_KEY_PREFIX", ""))
-    parser.add_argument("--event", default=os.environ.get("GITHUB_EVENT_NAME", ""))
-    parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", ""))
-    parser.add_argument("--max-minutes", default=os.environ.get("COLD_CACHE_GATE_MAX_MINUTES"))
-    parser.add_argument("--poll-minutes", type=float, default=5.0)
-    args = parser.parse_args()
-    try:
-        max_minutes = float(args.max_minutes) if args.max_minutes else 240.0
-    except ValueError:
-        max_minutes = 240.0
-    why, waited = gate(
-        args.event, args.prefix, max_seconds=max_minutes * 60,
-        poll_seconds=args.poll_minutes * 60,
-        snapshot=lambda: snapshot_exists(args.repository, args.prefix),
-        building=lambda: main_is_building(args.repository), own_pins=changes_pins)
-    minutes = round(waited / 60)
-    print(f"Lean build may start: {why} (waited {minutes} min).")
-    if waited:
-        print(f"::notice title=Cold-cache gate::Waited {minutes} min for the first main build on "
-              f"new dependency pins; started because {why}.")
-    if output := os.environ.get("GITHUB_OUTPUT"):
-        with open(output, "a", encoding="utf-8") as stream:
-            stream.write(f"waited-minutes={minutes}\nreason={why}\n")
+    why, waited = gate(os.environ["GITHUB_REPOSITORY"], os.environ["LAKE_KEY_PREFIX"])
+    notice = "::notice title=Cold-cache gate::" if waited else ""
+    print(f"{notice}Lean build may start: {why} (waited {waited // 60} min).")
     return 0
 
 
