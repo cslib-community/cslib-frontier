@@ -44,8 +44,10 @@ register_result "boneh-shoup-pke-lor-cpa-from-single" where
     msg_length_le in (n, state.length)). Key-generation efficiency and decryption correctness \
     remain separate properties, and no global ciphertext-length cap is assumed. All randomness in \
     both games is drawn by keyGen and encrypt themselves; both games use the two-world advantage \
-    |Pr[b = false] - Pr[b = true]| (twice the textbook's hidden-bit bias) and answer inadmissible \
-    queries without calling encrypt (returning false in gameOn and [] in lorStepOn). Quantitative \
+    |Pr[W_0] - Pr[W_1]| (|Pr[game false = true] - Pr[game true = true]|, matching Boneh–Shoup's \
+    SSadv and CPAadv directly); lorGameOn runs exactly Q n adaptive queries per execution (rather \
+    than stopping early after at most Q n queries), and inadmissible queries are answered without \
+    calling encrypt (returning false in gameOn and [] in lorStepOn). Quantitative \
     identities: lorToSingle samples its hybrid cut from Fin (dyadicSize (Q n)) via strict \
     fair-coin ProbComp.sampleDyadicIndex (Q n) (Q n < dyadicSize (Q n) ≤ 2 * (Q n + 1)), is \
     certified uniform strict PPT (isPPT_lorToSingle), and satisfies advantage_lorGameOn_eq with \
