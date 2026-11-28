@@ -495,11 +495,12 @@ theorem IsSubtreeVertexSet.removeBranch (hT : W.graph.IsTree) {S : Finset V}
   rw [mem_removeBranch_iff hT hadj] at hu hv ⊢
   refine ⟨hS.mem_of_mem_support hu.1 hv.1 hp hx, ?_⟩
   obtain ⟨q, hq⟩ := (hu.2.trans hv.2.symm).exists_isPath
-  have hpq : p = q.map (SimpleGraph.Hom.ofLE (W.graph.deleteEdges_le {s(c, w)})) :=
+  have hle := W.graph.deleteEdges_le {s(c, w)}
+  have hpq : p = q.mapLe hle :=
     congrArg Subtype.val ((hT.isAcyclic.subsingleton_path u v).elim ⟨p, hp⟩
-      ⟨_, hq.map fun _ _ h => h⟩)
-  have hx' : x ∈ q.support := by simpa [hpq, Walk.support_map] using hx
-  exact Reachable.trans ⟨(q.takeUntil x hx').reverse⟩ hu.2
+      ⟨_, hq.mapLe hle⟩)
+  have hx' : x ∈ q.support := by simpa only [hpq, Walk.support_mapLe_eq_support] using hx
+  exact (q.reachable_of_mem_support hx' q.start_mem_support).trans hu.2
 
 theorem card_removeBranch_lt (hT : W.graph.IsTree) {S : Finset V}
     {c w : V} (hw : w ∈ S) (hadj : W.graph.Adj c w) :

@@ -1111,8 +1111,8 @@ theorem isVertexConnected_iff_forall_exists_injective_internallyDisjoint [Finite
             simp only [W, Fin.lastCases_last, Fin.lastCases_castSucc] at hij ⊢
           · exact (hlen _ hij).elim
           · exact (hlen _ hij.symm).elim
-          · exact congrArg _ (hinj₀ (Walk.ext_support
-              (by simpa [Walk.support_mapLe_eq_support] using congrArg Walk.support hij)))
+          · exact congrArg _ (hinj₀ (Walk.map_injective_of_injective
+              (f := Hom.ofLE (G.deleteEdges_le {s(u, v)})) Function.injective_id u v hij))
         · induction i using Fin.lastCases <;>
             simp only [W, Fin.lastCases_last, Fin.lastCases_castSucc]
           · exact hadj.isPath_toWalk
