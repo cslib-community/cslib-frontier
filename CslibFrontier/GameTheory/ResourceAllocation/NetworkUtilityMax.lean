@@ -323,6 +323,18 @@ private theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAn
       rw [abs_sub_comm] at hlt
       linarith [hordered b hb a ha hba hge]
 
+private theorem continuousOn_Ici_of_uc {φ : ℝ → ℝ}
+    (huc : ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
+      |s - t| ≤ δ → |φ s - φ t| ≤ ε) :
+    ContinuousOn φ (Ici 0) := by
+  intro t ht
+  rw [Metric.continuousWithinAt_iff]
+  intro ε hε
+  obtain ⟨δ, hδ, hδ_uc⟩ := huc (ε / 2) (half_pos hε)
+  refine ⟨δ, hδ, fun s hs hdist => ?_⟩
+  rw [Real.dist_eq] at hdist ⊢
+  exact (hδ_uc s hs t ht hdist.le).trans_lt (half_lt_self hε)
+
 /-- Integral Barbalat lemma: if `V ≥ 0` on `[0, ∞)` satisfies `V b - V a ≤ ∫ s in a..b, -φ s`
 for all `0 ≤ a ≤ b` with `φ ≥ 0` uniformly continuous on `[0, ∞)`, then `φ t → 0` as `t → ∞`. -/
 private theorem tendsto_zero_of_integral_le_neg {V φ : ℝ → ℝ}
@@ -333,14 +345,7 @@ private theorem tendsto_zero_of_integral_le_neg {V φ : ℝ → ℝ}
     (huc : ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
       |s - t| ≤ δ → |φ s - φ t| ≤ ε) :
     Tendsto φ atTop (𝓝 0) := by
-  have hφ_cont : ContinuousOn φ (Ici 0) := by
-    intro t ht
-    rw [Metric.continuousWithinAt_iff]
-    intro ε hε
-    obtain ⟨δ, hδ, hδ_uc⟩ := huc (ε / 2) (half_pos hε)
-    refine ⟨δ, hδ, fun s hs hdist => ?_⟩
-    rw [Real.dist_eq] at hdist ⊢
-    exact (hδ_uc s hs t ht hdist.le).trans_lt (half_lt_self hε)
+  have hφ_cont : ContinuousOn φ (Ici 0) := continuousOn_Ici_of_uc huc
   have hanti : AntitoneOn V (Ici 0) := by
     intro a ha b hb hab
     have hneg_cont : ContinuousOn (fun s => -φ s) (uIcc a b) :=
@@ -607,6 +612,25 @@ private theorem antitoneOn_lyapunov_of_pointwise_nonpos {L : Type*} [Fintype L]
       hnonpos s (ha.trans hs.1)
   rw [intervalIntegral.integral_zero] at hle
   linarith
+
+private theorem tendsto_zero_of_lyapunov_pointwise_le_neg {L : Type*} [Fintype L]
+    {p d : ℝ → L → ℝ} {pStar : L → ℝ} {φ : ℝ → ℝ}
+    (hp : ∀ l, ∀ t ∈ Ici (0 : ℝ),
+      IntervalIntegrable (fun s => d s l) volume 0 t ∧
+        p t l = p 0 l + ∫ s in (0 : ℝ)..t, d s l)
+    (hφ0 : ∀ t ∈ Ici (0 : ℝ), 0 ≤ φ t)
+    (hdecay : ∀ s ∈ Ici (0 : ℝ), ∑ l, (p s l - pStar l) * d s l ≤ -φ s)
+    (huc : ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
+      |s - t| ≤ δ → |φ s - φ t| ≤ ε) :
+    Tendsto φ atTop (𝓝 0) := by
+  have hφ_cont : ContinuousOn φ (Ici 0) := continuousOn_Ici_of_uc huc
+  refine tendsto_zero_of_integral_le_neg (fun t _ => lyapunov_nonneg pStar (p t)) hφ0 ?_ huc
+  intro a ha b hb hab
+  obtain ⟨hint, heq⟩ := lyapunov_sub_eq_integral (pStar := pStar) hp ha hb
+  rw [heq]
+  have hneg_int : IntervalIntegrable (fun s => -φ s) volume a b :=
+    (hφ_cont.mono fun s (hs : s ∈ uIcc a b) => (le_min ha hb).trans hs.1).neg.intervalIntegrable
+  exact intervalIntegral.integral_mono_on hab hint hneg_int fun s hs => hdecay s (ha.trans hs.1)
 
 /-! ### Part 1: Multi-link Network Utility Maximization (`NUM`, Eqs. (22.1)–(22.7)) -/
 
@@ -1701,23 +1725,8 @@ private theorem tendsto_of_myopic_drift [Fintype R] [Fintype L] [DecidableEq L]
     · have : IsEmpty R := not_nonempty_iff.mp hR
       refine ⟨1, zero_lt_one, fun _ _ _ _ _ => ?_⟩
       simp [φ, hε.le]
-  have hφ_cont : ContinuousOn φ (Ici 0) := by
-    intro t ht
-    rw [Metric.continuousWithinAt_iff]
-    intro ε hε
-    obtain ⟨δ, hδ, hδ_uc⟩ := hφ_uc (ε / 2) (half_pos hε)
-    refine ⟨δ, hδ, fun s hs hdist => ?_⟩
-    rw [Real.dist_eq] at hdist ⊢
-    exact (hδ_uc s hs t ht hdist.le).trans_lt (half_lt_self hε)
-  have hVdecay : ∀ a ∈ Ici (0 : ℝ), ∀ b ∈ Ici (0 : ℝ), a ≤ b →
-      lyapunov pStar (p b) - lyapunov pStar (p a) ≤ ∫ s in a..b, -φ s := by
-    intro a ha b hb hab
-    obtain ⟨hint, heq⟩ := lyapunov_sub_eq_integral (pStar := pStar) hp ha hb
-    rw [heq]
-    have hneg_int : IntervalIntegrable (fun s => -φ s) volume a b :=
-      (hφ_cont.mono fun s (hs : s ∈ uIcc a b) => (le_min ha hb).trans hs.1).neg.intervalIntegrable
-    refine intervalIntegral.integral_mono_on hab hint hneg_int fun s hs => ?_
-    have hs0 : s ∈ Ici (0 : ℝ) := ha.trans hs.1
+  have hφ_lim : Tendsto φ atTop (𝓝 0) := by
+    refine tendsto_zero_of_lyapunov_pointwise_le_neg (pStar := pStar) hp hφ0 (fun s hs0 => ?_) hφ_uc
     have hsum_le : ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r) ≤
         -φ s := by
       have hneg : -φ s = ∑ r, (derivWithin (M.utility r) (Ici 0) (x s r) -
@@ -1729,9 +1738,6 @@ private theorem tendsto_of_myopic_drift [Fintype R] [Fintype L] [DecidableEq L]
         (myopic_rate_term_le (hU r) (hx0 s hs0 r) (hxStar0 r) (hctrl_le s hs0 r)
           (hctrl_eq s hs0 r) (hxStar_le r) (hxStar_eq r)).1
     exact (hdrift s hs0).trans hsum_le
-  have hφ_lim : Tendsto φ atTop (𝓝 0) :=
-    tendsto_zero_of_integral_le_neg (fun t _ => lyapunov_nonneg pStar (p t))
-      hφ0 hVdecay hφ_uc
   -- Step 4: deduce `x t → xStar`, `routePrice (p t) r → routePrice pStar r` for `0 < xStar r`,
   -- and `p t → pStar` when `0 < xStar` and `M.routePrice` is injective.
   have hx_lim : Tendsto x atTop (𝓝 xStar) := by
@@ -1845,6 +1851,35 @@ private theorem dual_lyapunov_integrand_le [Fintype R] [Fintype L] [DecidableEq 
           (M.sum_routePrice_mul_eq_sum_price_mul_linkLoad
             (fun l => p l - pStar l) (fun r => x r - xStar r)).symm
 
+private theorem lyapunov_sub_le_integral_of_pointwise [Fintype R] [Fintype L]
+    {x : ℝ → R → ℝ} {p d : ℝ → L → ℝ} {xStar : R → ℝ} {pStar : L → ℝ}
+    {a b : ℝ} (ha : a ∈ Ici (0 : ℝ)) (hab : a ≤ b)
+    (hp : ∀ l, ∀ t ∈ Ici (0 : ℝ),
+      IntervalIntegrable (fun s => d s l) volume 0 t ∧
+        p t l = p 0 l + ∫ s in (0 : ℝ)..t, d s l)
+    (hx_int : ∀ r, IntervalIntegrable (fun s => x s r) volume a b)
+    (hpoint : ∀ s ∈ Icc a b,
+      ∑ l, (p s l - pStar l) * d s l ≤
+        ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r)) :
+    lyapunov pStar (p b) - lyapunov pStar (p a) ≤
+      ∫ s in a..b, ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r) := by
+  have hb : b ∈ Ici (0 : ℝ) := ha.trans hab
+  obtain ⟨hint, heq⟩ := lyapunov_sub_eq_integral (pStar := pStar) hp ha hb
+  rw [heq]
+  have hrhs_int : IntervalIntegrable
+      (fun s => ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r))
+      volume a b := by
+    have hfun : (fun s => ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r)) =
+        ∑ r : R, fun s => (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r) := by
+      ext s; simp only [Finset.sum_apply]
+    rw [hfun]
+    refine IntervalIntegrable.sum Finset.univ fun r _ => ?_
+    have hq_cont : ContinuousOn (fun s => M.routePrice (p s) r - M.routePrice pStar r) (uIcc a b) :=
+      (continuousOn_finsetSum _ fun l _ => continuousOn_of_integral_traj (hp l) ha hb).sub
+        continuousOn_const
+    exact ((hx_int r).sub (intervalIntegrable_const (c := xStar r))).continuousOn_mul hq_cont
+  exact intervalIntegral.integral_mono_on hab hint hrhs_int hpoint
+
 /-- **Dual congestion-control integral Lyapunov drift inequality** ([OzdaglarSrikant2007], §22.1,
 pp. 575–576, steps (a)–(b)): along any Carathéodory dual price trajectory `p` with locally
 integrable rates `x`, for all `0 ≤ a ≤ b`,
@@ -1858,23 +1893,8 @@ theorem IsDualPriceTrajectory.lyapunov_sub_le_integral [Fintype R] [Fintype L] [
     {a b : ℝ} (ha : a ∈ Ici (0 : ℝ)) (hab : a ≤ b)
     (hx_int : ∀ r, IntervalIntegrable (fun s => x s r) volume a b) :
     lyapunov pStar (p b) - lyapunov pStar (p a) ≤
-      ∫ s in a..b, ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r) := by
-  have hb : b ∈ Ici (0 : ℝ) := ha.trans hab
-  obtain ⟨hint, heq⟩ := lyapunov_sub_eq_integral (pStar := pStar) htraj.2 ha hb
-  rw [heq]
-  have hrhs_int : IntervalIntegrable
-      (fun s => ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r))
-      volume a b := by
-    have hfun : (fun s => ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r)) =
-        ∑ r : R, fun s => (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r) := by
-      ext s; simp only [Finset.sum_apply]
-    rw [hfun]
-    refine IntervalIntegrable.sum Finset.univ fun r _ => ?_
-    have hq_cont : ContinuousOn (fun s => M.routePrice (p s) r - M.routePrice pStar r) (uIcc a b) :=
-      (continuousOn_finsetSum _ fun l _ => continuousOn_of_integral_traj (htraj.2 l) ha hb).sub
-        continuousOn_const
-    exact ((hx_int r).sub (intervalIntegrable_const (c := xStar r))).continuousOn_mul hq_cont
-  exact intervalIntegral.integral_mono_on hab hint hrhs_int fun s hs =>
+      ∫ s in a..b, ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r) :=
+  M.lyapunov_sub_le_integral_of_pointwise ha hab htraj.2 hx_int fun s hs =>
     M.dual_lyapunov_integrand_le hxStar (htraj.1 s (ha.trans hs.1)) hpStar hcs
 
 /-- **Lyapunov stability for fixed-bid dual congestion control** ([OzdaglarSrikant2007], §22.1,
@@ -2016,23 +2036,9 @@ theorem IsDualPriceTrajectory.tendsto_of_fixedBids [Fintype R] [Finite L] [Decid
       have hcancel : (Lφ + 1) * (ε / (Lφ + 1)) = ε := mul_div_cancel₀ _ (by linarith)
       linarith
     exact hlip.trans hbound
-  have hφ_cont : ContinuousOn φ (Ici 0) := by
-    intro t ht
-    rw [Metric.continuousWithinAt_iff]
-    intro ε hε
-    obtain ⟨δ, hδ, hδ_uc⟩ := hφ_uc (ε / 2) (half_pos hε)
-    refine ⟨δ, hδ, fun s hs hdist => ?_⟩
-    rw [Real.dist_eq] at hdist ⊢
-    exact (hδ_uc s hs t ht hdist.le).trans_lt (half_lt_self hε)
-  have hVdecay : ∀ a ∈ Ici (0 : ℝ), ∀ b ∈ Ici (0 : ℝ), a ≤ b →
-      lyapunov pStar (p b) - lyapunov pStar (p a) ≤ ∫ s in a..b, -φ s := by
-    intro a ha b hb hab
-    obtain ⟨hint, heq⟩ := lyapunov_sub_eq_integral (pStar := pStar) htraj.2 ha hb
-    rw [heq]
-    have hneg_int : IntervalIntegrable (fun s => -φ s) volume a b :=
-      (hφ_cont.mono fun s (hs : s ∈ uIcc a b) => (le_min ha hb).trans hs.1).neg.intervalIntegrable
-    refine intervalIntegral.integral_mono_on hab hint hneg_int fun s hs => ?_
-    have hs0 : s ∈ Ici (0 : ℝ) := ha.trans hs.1
+  have hφ_lim : Tendsto φ atTop (𝓝 0) := by
+    refine tendsto_zero_of_lyapunov_pointwise_le_neg (pStar := pStar) htraj.2 hφ0
+      (fun s hs0 => ?_) hφ_uc
     refine (M.dual_lyapunov_integrand_le hkkt.feasible (htraj.1 s hs0) hkkt.price_nonneg
       hkkt.comp_slack).trans ?_
     rw [show -φ s = ∑ r, -(c r * (M.routePrice (p s) r - M.routePrice pStar r) ^ 2) by
@@ -2052,9 +2058,6 @@ theorem IsDualPriceTrajectory.tendsto_of_fixedBids [Fintype R] [Finite L] [Decid
       div_le_div_of_nonneg_left (hw r).le (mul_pos (hqpos s hs0 r) (hqStar_pos r))
         (mul_le_mul_of_nonneg_right (hq_le s hs0 r) (hqStar_pos r).le)
     nlinarith [sq_nonneg (M.routePrice (p s) r - M.routePrice pStar r)]
-  have hφ_lim : Tendsto φ atTop (𝓝 0) :=
-    tendsto_zero_of_integral_le_neg (fun t _ => lyapunov_nonneg pStar (p t))
-      hφ0 hVdecay hφ_uc
   have hq_lim : Tendsto (fun t => M.routePrice (p t)) atTop (𝓝 (M.routePrice pStar)) := by
     rw [tendsto_pi_nhds]
     intro r
@@ -2718,23 +2721,8 @@ theorem IsWirelessDualTrajectory.lyapunov_sub_le_integral [Fintype R] [Fintype L
       ∑ l, p s l * W.scheduledCapacity f' l ≤ ∑ l, p s l * W.scheduledCapacity (f s) l)
     (hx_int : ∀ r, IntervalIntegrable (fun s => x s r) volume a b) :
     lyapunov pStar (p b) - lyapunov pStar (p a) ≤
-      ∫ s in a..b, ∑ r, (W.routePrice (p s) r - W.routePrice pStar r) * (x s r - xStar r) := by
-  have hb : b ∈ Ici (0 : ℝ) := ha.trans hab
-  obtain ⟨hint, heq⟩ := lyapunov_sub_eq_integral (pStar := pStar) htraj.2 ha hb
-  rw [heq]
-  have hrhs_int : IntervalIntegrable
-      (fun s => ∑ r, (W.routePrice (p s) r - W.routePrice pStar r) * (x s r - xStar r))
-      volume a b := by
-    have hfun : (fun s => ∑ r, (W.routePrice (p s) r - W.routePrice pStar r) * (x s r - xStar r)) =
-        ∑ r : R, fun s => (W.routePrice (p s) r - W.routePrice pStar r) * (x s r - xStar r) := by
-      ext s; simp only [Finset.sum_apply]
-    rw [hfun]
-    refine IntervalIntegrable.sum Finset.univ fun r _ => ?_
-    have hq_cont : ContinuousOn (fun s => W.routePrice (p s) r - W.routePrice pStar r) (uIcc a b) :=
-      (continuousOn_finsetSum _ fun l _ => continuousOn_of_integral_traj (htraj.2 l) ha hb).sub
-        continuousOn_const
-    exact ((hx_int r).sub (intervalIntegrable_const (c := xStar r))).continuousOn_mul hq_cont
-  exact intervalIntegral.integral_mono_on hab hint hrhs_int fun s hs =>
+      ∫ s in a..b, ∑ r, (W.routePrice (p s) r - W.routePrice pStar r) * (x s r - xStar r) :=
+  W.toNetworkUtilityModel.lyapunov_sub_le_integral_of_pointwise ha hab htraj.2 hx_int fun s hs =>
     W.wireless_lyapunov_integrand_le hkkt (htraj.1 s (ha.trans hs.1)) (hf_dist s hs) (hf_max s hs)
 
 /-- **Lyapunov stability of wireless Max-Weight dual congestion control** ([OzdaglarSrikant2007],
