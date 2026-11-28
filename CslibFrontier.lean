@@ -3409,6 +3409,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledBou
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
+public import CslibFrontier.Probability.PairwiseIndependentHash.SupportSize
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedAlgorithm
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLSynthesis
@@ -4100,6 +4101,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
 public import CslibFrontier.Algorithms.Lean.MaxFlow.VertexSeparator
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Encoding
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Layer
+public import CslibFrontier.Probability.PairwiseIndependentHash.Discrepancy
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeCore
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Layout
 public import CslibFrontier.Crypto.Protocols.Cipher.LinearCryptanalysis
@@ -5902,6 +5904,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Rows
 public import CslibFrontier.Probability.StochasticDomination.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Eventual
 public import CslibFrontier.Foundations.Data.Code.PuncturedBallFourier
+public import CslibFrontier.Probability.PairwiseIndependentHash.SetHitting
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.Pieces
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Computability.PCP.Encoded.Constraints
