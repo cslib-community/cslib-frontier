@@ -118,18 +118,6 @@ private theorem index_injective :
   apply variablePosition_injective
   rw [← position_indexed v, ← position_indexed w, h]
 
-private theorem indexed_injective : Function.Injective indexed := by
-  rintro ⟨i, v, r⟩ ⟨j, w, t⟩ h
-  have hi : i = j := congrArg (fun e : LocalIncidence => e.clauseIndex) h
-  have hv : v = w := index_injective (congrArg (fun e : LocalIncidence => e.variableIndex) h)
-  have hr : r = t := congrArg (fun e : LocalIncidence => e.route) h
-  cases hi; cases hv; cases hr
-  rfl
-
-private theorem indexed_mem (e : ℕ × Variable × Route) (he : e ∈ incidenceRoutes) :
-    indexed e ∈ geometry.incidenceRoutes :=
-  List.mem_map_of_mem (f := indexed) he
-
 private theorem commonEndpoints_indexed (e f : ℕ × Variable × Route) :
     geometry.commonEndpoints (indexed e) (indexed f) = commonEndpoints e f := by
   simp only [LocalGeometry.commonEndpoints, LocalIncidence.clauseIndex,
@@ -162,28 +150,22 @@ private def rowCheck (e : ℕ × Variable × Route) : Bool :=
     (List.finRange 78).all (fun i =>
       i.val == e.1 || routeContactCheck [] e.2.2 [clausePosition i])))
 
-private def rowSpec (e : ℕ × Variable × Route) : Prop :=
-  LocalGeometry.RowCheck geometry (indexed e) ∧
-  ∀ a ∈ e.2.2.consecutivePairs, ∀ b ∈ e.2.2.consecutivePairs, a ≠ b →
-    segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true
-
-private theorem rowSpec_of_check (e : ℕ × Variable × Route)
-    (h : rowCheck e = true) : rowSpec e := by
+private theorem indexed_row_of_check (e : ℕ × Variable × Route)
+    (h : rowCheck e = true) : LocalGeometry.RowCheck geometry (indexed e) := by
   simp only [rowCheck, Bool.and_eq_true, List.all_eq_true] at h
   obtain ⟨hl, hr, hv, hc⟩ := h
   have hl : LocalSpec e := of_decide_eq_true hl
-  refine ⟨LocalGeometry.rowCheck_of_labelled (labels := variableList)
+  refine LocalGeometry.rowCheck_of_labelled (labels := variableList)
     rfl position_indexed (index_lt _) ?_ (commonEndpoints_indexed e)
     hl.1.1 hl.1.2.1 hl.1.2.2 hl.2.1
     (LocalGeometry.simpleCheck_of_consecutiveContact hl.2.2.2.1 hl.2.2.2.2) hl.2.2.1
-    hr hv (fun i => hc ⟨i.val, i.isLt⟩ (List.mem_finRange _)), hl.2.2.2.2⟩
+    hr hv (fun i => hc ⟨i.val, i.isLt⟩ (List.mem_finRange _))
   intro i
   obtain ⟨v, hv⟩ := index_surjective i
   exact ⟨v, mem_variableList v, hv⟩
 
 private theorem row_checked (e : ℕ × Variable × Route) (he : e ∈ incidenceRoutes) :
-    rowSpec e := by
-  apply rowSpec_of_check
+    rowCheck e = true := by
   suffices checked : incidenceRoutes.all rowCheck = true from List.all_eq_true.mp checked e he
   -- Six rows per kernel reduction bound the peak memory of each certificate.
   iterate 26 (refine List.all_eq_true_of_take_drop 6 (by decide +kernel) ?_)
@@ -199,28 +181,30 @@ theorem geometry_check : LocalGeometry.Check geometry := by
   · intro e he
     change e ∈ incidenceRoutes.map indexed at he
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp he
-    exact (row_checked a ha).1
+    exact indexed_row_of_check a (row_checked a ha)
   · decide +kernel
+
+private theorem local_checked (e : ℕ × Variable × Route) (he : e ∈ incidenceRoutes) :
+    LocalSpec e := by
+  have h := row_checked e he
+  simp only [rowCheck, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.1
 
 /-- Every route starts at its clause and ends at its variable, with a valid clause index. -/
 theorem incidence_endpoints : ∀ e ∈ incidenceRoutes,
     e.1 < 78 ∧ e.2.2.head? = some (clausePosition e.1) ∧
-      e.2.2.getLast? = some (variablePosition e.2.1) := by
-  intro e he
-  have h := LocalGeometry.incidence_endpoints geometry_check (indexed_mem e he)
-  exact ⟨h.1, h.2.2.1, by
-    simpa only [indexed, LocalIncidence.route, LocalIncidence.variableIndex, position_indexed]
-      using h.2.2.2⟩
+      e.2.2.getLast? = some (variablePosition e.2.1) :=
+  fun e he => (local_checked e he).1
 
 /-- All incidence routes have proper axis-aligned segments. -/
 theorem incidence_orthogonal :
     ∀ e ∈ incidenceRoutes, IsOrthogonal e.2.2 :=
-  fun e he => LocalGeometry.incidence_orthogonal geometry_check (indexed_mem e he)
+  fun e he => (local_checked e he).2.1
 
 /-- All listed core points are inside the smaller rectangle `[20,220]²`. -/
 theorem core_bounds : ∀ e ∈ incidenceRoutes, ∀ p ∈ e.2.2,
     20 ≤ p.1 ∧ p.1 ≤ 220 ∧ 20 ≤ p.2 ∧ p.2 ≤ 220 :=
-  fun e he => (row_checked e he).1.1.2.2.2.2.2.2
+  fun e he => (local_checked e he).2.2.1
 
 /-- Exactly 407 proper segments and 2192 units of total Manhattan wire length. -/
 theorem route_sizes :
@@ -229,38 +213,40 @@ theorem route_sizes :
 
 /-- Every incidence route lists each bend only once. -/
 theorem incidence_points_nodup : ∀ e ∈ incidenceRoutes, e.2.2.Nodup :=
-  fun e he => (row_checked e he).1.1.2.2.2.2.2.1.1
+  fun e he => (local_checked e he).2.2.2.1
 
 /-- Finite simplicity certificate: distinct segments are disjoint except at a shared next bend. -/
 theorem incidence_simple_check : ∀ e ∈ incidenceRoutes,
     ∀ a ∈ e.2.2.consecutivePairs, ∀ b ∈ e.2.2.consecutivePairs, a ≠ b →
       segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true :=
-  fun e he => (row_checked e he).2
+  fun e he => (local_checked e he).2.2.2.2
 
 /-- Exhaustive finite contact certificate for the fixed route table. -/
 theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRoutes,
     e ≠ f → routeContactCheck (commonEndpoints e f) e.2.2 f.2.2 = true := by
   intro e he f hf hne
-  have h := (row_checked e he).1.2.1 (indexed f) (indexed_mem f hf)
-    (fun h => hne (indexed_injective h))
-  change routeContactCheck (geometry.commonEndpoints (indexed e) (indexed f))
-    e.2.2 f.2.2 = true at h
-  rwa [commonEndpoints_indexed] at h
+  have h := row_checked e he
+  simp only [rowCheck, Bool.and_eq_true] at h
+  have hf' := List.all_eq_true.mp h.2.1 f hf
+  simpa only [Bool.or_eq_true, beq_iff_eq, hne, false_or] using hf'
 
 /-- No route visits a nonincident variable vertex. -/
 theorem variable_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ v,
     v ≠ e.2.1 → routeContactCheck [] e.2.2 [variablePosition v] = true := by
   intro e he v hv
-  have hi := index_lt v
-  have h := (row_checked e he).1.2.2.1 ⟨variableList.idxOf v, hi⟩
-    (fun h => hv (index_injective h))
-  simpa only [indexed, LocalIncidence.route, position_indexed] using h
+  have h := row_checked e he
+  simp only [rowCheck, Bool.and_eq_true] at h
+  have hv' := List.all_eq_true.mp h.2.2.1 v (mem_variableList v)
+  simpa only [Bool.or_eq_true, beq_iff_eq, hv, false_or] using hv'
 
 /-- No route visits a nonincident clause vertex. -/
 theorem clause_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ i : Fin 78,
     i.val ≠ e.1 → routeContactCheck [] e.2.2 [clausePosition i] = true := by
   intro e he i hi
-  exact (row_checked e he).1.2.2.2 i hi
+  have h := row_checked e he
+  simp only [rowCheck, Bool.and_eq_true] at h
+  have hi' := List.all_eq_true.mp h.2.2.2 i (List.mem_finRange i)
+  simpa only [Bool.or_eq_true, beq_iff_eq, hi, false_or] using hi'
 
 /-- All eight access routes have their prescribed endpoints and proper orthogonal segments. -/
 theorem access_endpoints : ∀ s l, IsOrthogonal (accessRoute s l) ∧
