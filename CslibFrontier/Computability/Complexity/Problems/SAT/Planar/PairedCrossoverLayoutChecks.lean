@@ -121,7 +121,7 @@ private theorem position_indexed (v : Variable) :
 
 private theorem index_injective :
     Function.Injective (fun v : Variable => variableList.idxOf v) :=
-  fun h => (List.idxOf_inj (mem_variableList _)).mp h
+  fun _ _ h => (List.idxOf_inj (mem_variableList _)).mp h
 
 private theorem commonEndpoints_indexed (e f : ℕ × Variable × Route) :
     geometry.commonEndpoints (indexed e) (indexed f) = commonEndpoints e f := by

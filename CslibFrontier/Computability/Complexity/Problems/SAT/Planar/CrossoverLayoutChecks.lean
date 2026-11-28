@@ -121,7 +121,7 @@ private theorem position_indexed (v : SplitVariable) :
 
 private theorem index_injective :
     Function.Injective (fun v : SplitVariable => splitVariables.idxOf v) :=
-  fun h => (List.idxOf_inj (mem_splitVariables _)).mp h
+  fun _ _ h => (List.idxOf_inj (mem_splitVariables _)).mp h
 
 private theorem commonEndpoints_indexed (e f : ℕ × SplitVariable × Route) :
     geometry.commonEndpoints (indexed e) (indexed f) = commonEndpoints e f := by
