@@ -58,9 +58,11 @@ theorem simpleCheck_of_consecutiveContact {r : Route} (hnodup : r.Nodup)
     unfold consecutiveContact at hp
     split_ifs at hp with hab hba
     · rw [List.mem_singleton] at hp
-      simp [segmentEndpoints, hp, hab]
+      rw [hp]
+      simp [segmentEndpoints, hab]
     · rw [List.mem_singleton] at hp
-      simp [segmentEndpoints, hp, hba]
+      rw [hp]
+      simp [segmentEndpoints, hba]
     · simp at hp
 
 /-- The finite certificate refers to graph endpoints, complete routes, and all exterior

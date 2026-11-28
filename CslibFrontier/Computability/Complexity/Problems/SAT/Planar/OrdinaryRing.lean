@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedPorts
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Geometry
 public import CslibFrontier.Logics.Propositional.CNF.ImplicationCycle
+import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.SplitIfs
@@ -154,55 +154,6 @@ def geometry : LocalGeometry where
 private theorem position_indexed : ∀ v : Variable,
     geometry.variablePosition (cyclicOrder.idxOf v) = variablePosition v := by decide +kernel
 
--- Keep the ring's rows independent too.
-private theorem row_0 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 0 (0, 0, [])) := by decide +kernel
-
-private theorem row_1 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 1 (0, 0, [])) := by decide +kernel
-
-private theorem row_2 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 2 (0, 0, [])) := by decide +kernel
-
-private theorem row_3 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 3 (0, 0, [])) := by decide +kernel
-
-private theorem row_4 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 4 (0, 0, [])) := by decide +kernel
-
-private theorem row_5 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 5 (0, 0, [])) := by decide +kernel
-
-private theorem row_6 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 6 (0, 0, [])) := by decide +kernel
-
-private theorem row_7 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 7 (0, 0, [])) := by decide +kernel
-
-private theorem row_8 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 8 (0, 0, [])) := by decide +kernel
-
-private theorem row_9 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 9 (0, 0, [])) := by decide +kernel
-
-private theorem row_10 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 10 (0, 0, [])) := by decide +kernel
-
-private theorem row_11 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 11 (0, 0, [])) := by decide +kernel
-
-private theorem row_12 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 12 (0, 0, [])) := by decide +kernel
-
-private theorem row_13 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 13 (0, 0, [])) := by decide +kernel
-
-private theorem row_14 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 14 (0, 0, [])) := by decide +kernel
-
-private theorem row_15 : LocalGeometry.RowCheck geometry
-    (geometry.incidenceRoutes.getD 15 (0, 0, [])) := by decide +kernel
-
 /-- Complete finite certificate for the ordinary ring and all eight accesses. -/
 theorem geometry_check : LocalGeometry.Check geometry := by
   apply LocalGeometry.check_of_rows
@@ -211,30 +162,11 @@ theorem geometry_check : LocalGeometry.Check geometry := by
   · rfl
   · rfl
   · intro e he
-    obtain ⟨i, rfl⟩ := List.mem_iff_get.mp he
-    have hi : i.val < 16 := i.isLt
-    have h : ∀ i : Fin 16, LocalGeometry.RowCheck geometry
-        (geometry.incidenceRoutes.getD i (0, 0, [])) := by
-      intro i
-      fin_cases i
-      · exact row_0
-      · exact row_1
-      · exact row_2
-      · exact row_3
-      · exact row_4
-      · exact row_5
-      · exact row_6
-      · exact row_7
-      · exact row_8
-      · exact row_9
-      · exact row_10
-      · exact row_11
-      · exact row_12
-      · exact row_13
-      · exact row_14
-      · exact row_15
-    have h' := h ⟨i.val, hi⟩
-    simpa only [List.getD_eq_getElem _ _ i.isLt, List.get_eq_getElem] using h'
+    suffices h :
+        geometry.incidenceRoutes.all (fun e => decide (LocalGeometry.RowCheck geometry e)) = true from
+      of_decide_eq_true (List.all_eq_true.mp h e he)
+    iterate 2 (refine List.all_eq_true_of_take_drop 6 (by decide +kernel) ?_)
+    decide +kernel
   · decide +kernel
 
 private theorem indexed_mem (e : ℕ × Variable × Route) (he : e ∈ incidenceRoutes) :
