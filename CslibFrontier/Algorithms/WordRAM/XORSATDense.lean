@@ -443,14 +443,21 @@ private theorem exec_elimBody {w : ℕ} (y : Data 14) (v : ℕ)
 column `c` and the word `pv` from registers `1`, `2`, `3`, `5` and `10` (`exec_elimPass`). -/
 def elimPass : Code .standard 14 := .seq (ram[ rK ← #0 ]) (.loop (.lt rK rM) elimBody)
 
-private theorem exec_elim {w n b : ℕ} (W : List ℕ) (y : Data 14)
-    (hm : y.regs rM = W.length) (hbase : y.regs rBase = b) (hone : y.regs rOne = 1)
+/-- **One elimination pass in a caller-given memory window.** Let the caller's state `y` hold `m`
+in register `1`, a base address `b` in register `2`, `1` in register `3`, a column `c` in
+register `5` and a word `pv < 2 ^ (n + 1)` in register `10`, with the word `W[j] < 2 ^ (n + 1)` at
+address `b + j` for `j < m`. Memory outside this window and the other registers are arbitrary. At
+every width `w` at which `b + m` and `2 ^ (n + 1) - 1` fit, `elimPass` replaces cell `b + j` by
+`elimWord c pv W[j]` within `14 m + 3` instructions, preserves registers `0` to `5`, and preserves
+every memory cell outside `[b, b + m)`. -/
+theorem exec_elimPass {w n b : ℕ} (W : List ℕ) (y : Data 14)
+    (hm : y.regs 1 = W.length) (hbase : y.regs 2 = b) (hone : y.regs 3 = 1)
     (hmfit : Fits w (b + W.length)) (hn : Fits w (2 ^ (n + 1) - 1))
     (hmem : ∀ j < W.length, y.mem (b + j) = W.getD j 0)
-    (hWlt : ∀ x ∈ W, x < 2 ^ (n + 1)) (hpv : y.regs rPiv < 2 ^ (n + 1)) :
+    (hWlt : ∀ x ∈ W, x < 2 ^ (n + 1)) (hpv : y.regs 10 < 2 ^ (n + 1)) :
     ∃ z, ExecWithin w elimPass y z (14 * W.length + 3) ∧
       (∀ i : Fin 14, i.val < 6 → z.regs i = y.regs i) ∧
-      (∀ j < W.length, z.mem (b + j) = elimWord (y.regs rC) (y.regs rPiv) (W.getD j 0)) ∧
+      (∀ j < W.length, z.mem (b + j) = elimWord (y.regs 5) (y.regs 10) (W.getD j 0)) ∧
       ∀ a, (a < b ∨ b + W.length ≤ a) → z.mem a = y.mem a := by
   have hWfit : ∀ x ∈ W, Fits w x := fun x hx => hn.of_le (by have := hWlt x hx; omega)
   set c := y.regs rC with hc
@@ -504,24 +511,6 @@ private theorem exec_elim {w n b : ℕ} (W : List ℕ) (y : Data 14)
   · rw [hzm]
     simp only [mem, show ¬(b ≤ a ∧ a < b + W.length) by omega, ↓reduceIte]
 
-/-- **One elimination pass in a caller-given memory window.** Let the caller's state `y` hold `m`
-in register `1`, a base address `b` in register `2`, `1` in register `3`, a column `c` in
-register `5` and a word `pv < 2 ^ (n + 1)` in register `10`, with the word `W[j] < 2 ^ (n + 1)` at
-address `b + j` for `j < m`. Memory outside this window and the other registers are arbitrary. At
-every width `w` at which `b + m` and `2 ^ (n + 1) - 1` fit, `elimPass` replaces cell `b + j` by
-`elimWord c pv W[j]` within `14 m + 3` instructions, preserves registers `0` to `5`, and preserves
-every memory cell outside `[b, b + m)`. -/
-theorem exec_elimPass {w n b : ℕ} (W : List ℕ) (y : Data 14)
-    (hm : y.regs 1 = W.length) (hbase : y.regs 2 = b) (hone : y.regs 3 = 1)
-    (hmfit : Fits w (b + W.length)) (hn : Fits w (2 ^ (n + 1) - 1))
-    (hmem : ∀ j < W.length, y.mem (b + j) = W.getD j 0)
-    (hWlt : ∀ x ∈ W, x < 2 ^ (n + 1)) (hpv : y.regs 10 < 2 ^ (n + 1)) :
-    ∃ z, ExecWithin w elimPass y z (14 * W.length + 3) ∧
-      (∀ i : Fin 14, i.val < 6 → z.regs i = y.regs i) ∧
-      (∀ j < W.length, z.mem (b + j) = elimWord (y.regs 5) (y.regs 10) (W.getD j 0)) ∧
-      ∀ a, (a < b ∨ b + W.length ≤ a) → z.mem a = y.mem a :=
-  exec_elim W y hm hbase hone hmfit hn hmem hWlt hpv
-
 /-- One elimination column: pivot search, elimination pass, next column. -/
 private def colBody : Code .standard 14 := .seq search (.seq elimPass (ram[ rC ← rC + rOne ]))
 
@@ -539,7 +528,7 @@ private theorem exec_colBody {w n b : ℕ} (W : List ℕ) (y : Data 14)
   obtain ⟨y₁, he₁, hm₁, hr₁, hp₁⟩ := exec_search W y hm hbase hone hzero hmfit hmem hWfit
   have hpv : y₁.regs rPiv < 2 ^ (n + 1) := by
     rw [hp₁]; exact pivotWord_lt (Nat.two_pow_pos _) hWlt
-  obtain ⟨y₂, he₂, hr₂, hm₂, hf₂⟩ := exec_elim (n := n) W y₁
+  obtain ⟨y₂, he₂, hr₂, hm₂, hf₂⟩ := exec_elimPass (n := n) W y₁
     ((hr₁ rM (by decide)).trans hm) ((hr₁ rBase (by decide)).trans hbase)
     ((hr₁ rOne (by decide)).trans hone) hmfit hn (fun j hj => by rw [hm₁]; exact hmem j hj)
     hWlt hpv
