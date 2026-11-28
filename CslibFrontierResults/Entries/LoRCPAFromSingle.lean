@@ -42,8 +42,10 @@ register_result "boneh-shoup-pke-lor-cpa-from-single" where
     (LoRAdversaryOf.IsPPT encMsg: uniform strict-PPT start, query, and guess stages with \
     polynomially bounded per-step state_growth in n and transcript-independent polynomial \
     msg_length_le in (n, state.length)). Key-generation efficiency and decryption correctness \
-    remain separate properties, and no global ciphertext-length cap is assumed. All randomness in \
-    both games is drawn by keyGen and encrypt themselves; both games use the two-world advantage \
+    remain separate properties, and no global ciphertext-length cap is assumed. In both games, \
+    the challenger draws its randomness from keyGen and encrypt themselves while the adversary \
+    uses its program's own coins (choose and guess in gameOn; start, query, and guess in \
+    lorGameOn); both games use the two-world advantage \
     |Pr[W_0] - Pr[W_1]| (|Pr[game false = true] - Pr[game true = true]|, matching Boneh–Shoup's \
     SSadv and CPAadv directly); lorGameOn runs exactly Q n adaptive queries per execution (rather \
     than stopping early after at most Q n queries), and inadmissible queries are answered without \
