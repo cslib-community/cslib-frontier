@@ -204,8 +204,10 @@ theorem pointerPermutation_encode {n : ℕ} (x : Data model (3 * n) 8 11) (pc : 
   | none => rfl
   | some base =>
     simp only [Option.map_some, Option.elim_some]
-    apply List.filterMap_congr
+    simp only [List.filterMap_eq_flatMap_toList]
+    apply List.flatMap_congr
     intro i _
+    apply congrArg Option.toList
     by_cases hi : base.val + i < 3 * n
     · have hh : base.val + i < (encode x).heap.length := by simpa using hi
       rw [dite_eq_left hi, List.getElem?_eq_getElem hh, Option.map_some]
@@ -2044,8 +2046,10 @@ private theorem localEntries_permutation {n : ℕ} (hn : 0 < n)
     simp only [Option.elim_some, hrange]
     calc
       _ = (List.range indices.length).filterMap (indices[·]?) := by
-        apply List.filterMap_congr
+        simp only [List.filterMap_eq_flatMap_toList]
+        apply List.flatMap_congr
         intro i hi
+        apply congrArg Option.toList
         have hi' := List.mem_range.mp hi
         obtain ⟨a, k, ha, hk, hv, _⟩ := h i hi'
         rw [hs] at ha
