@@ -18,8 +18,9 @@ Two concrete checked clients for the intermediate `P/poly`-natural step in
   languages whose slices are eventually constant `false`.
 * `projLearner`: queries the `n` standard basis vectors and outputs `⋁ i, f e_i ∧ x i`. By
   `one_le_complexity_single`, every function of De Morgan circuit complexity `≤ 0` is a coordinate
-  projection, so `projLearner` learns `SIZE (fun _ => 0)` exactly with one seed, `n` queries and
-  `2 n + 1` gates, witnessing non-vacuity of
+  projection, so at every `n ≥ 1` `projLearner` learns the `n`-bit slices of the nonempty class
+  `SIZE projSize` (`projSize 0 = 1`, `projSize (n + 1) = 0`) exactly with one seed, `n` queries
+  and `2 n + 1` gates, witnessing non-vacuity of
   `isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap`.
 -/
 
@@ -154,17 +155,33 @@ private theorem learns_projLearner_zero :
       exact ⟨i, by simp [basisVec, hx]⟩
   simp [heval]
 
+/-- Size schedule `1` at `n = 0` and `0` at `n ≥ 1`, so `SIZE projSize` is nonempty (at `n = 0`
+every function needs at least one gate by `one_le_complexity_single`, while at `n ≥ 1` the
+coordinate projections cost `0` gates). -/
+private def projSize : ℕ → ℕ
+  | 0 => 1
+  | _ + 1 => 0
+
+/-- Checked witness that `SIZE projSize` is nonempty: the language whose slice is constant `false`
+at `n = 0` and the first-bit dictator `x ↦ x 0` at `n ≥ 1` lies in `SIZE projSize`. -/
+example :
+    Language.ofSlices (fun | 0 => fun _ => false | _ + 1 => fun x => x 0) ∈ SIZE projSize := by
+  rintro (_ | n)
+  · simp only [Language.slice_ofSlices, projSize]
+    exact (Synthesis.const false).complexity_le
+  · simp only [Language.slice_ofSlices, projSize, complexity_single_proj, le_rfl]
+
 /-- **Checked non-vacuous instance of `isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap`** for
-`SIZE (fun _ => 0)`: `projLearner` learns all `n` coordinate projections with `n` queries,
-`2 * n + 1` gates and one seed, yielding a `P/poly`-natural property useful against `SIZE 0`. -/
+the nonempty class `SIZE projSize`: for all `n ≥ 1`, `projLearner` learns all `n` coordinate
+projections (`complexity ≤ 0`) with `n` queries, `2 * n + 1` gates and one seed, yielding a
+`P/poly`-natural property useful against `SIZE projSize`. -/
 example :
     IsNatural PPoly (fun n => (projLearner (n := n)).lowAgreement ((1 - 0) * (1 - 0))) ∧
-      IsUseful (SIZE fun _ => 0)
+      IsUseful (SIZE projSize)
         fun n => (projLearner (n := n)).lowAgreement ((1 - 0) * (1 - 0)) := by
   refine isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap
     (q := fun n => n) (t := fun n => 2 * n + 1 + 7) (c := 3)
-    (fun n => ?_) (fun n => ?_) (fun n => hasCircuit_projLearner.hasCircuitTests)
-    (Eventually.of_forall fun n => learns_projLearner_zero)
+    (fun n => ?_) (fun n => ?_) (fun n => hasCircuit_projLearner.hasCircuitTests) ?_
     (fun _ => ⟨le_rfl, zero_le_one⟩) (fun _ => le_rfl) ?_
   · simp only [Fintype.card_unit]
     exact Nat.one_le_two_pow
@@ -173,6 +190,10 @@ example :
       rw [show 8 = 2 ^ 3 by norm_num, ← pow_add]
       exact Nat.pow_le_pow_right two_pos (by omega)
     omega
+  · filter_upwards [eventually_ge_atTop 1] with n hn
+    cases n with
+    | zero => omega
+    | succ k => exact learns_projLearner_zero
   · filter_upwards [eventually_ge_atTop 2] with n hn
     have h4n : (4 * n : ℝ) ≤ 2 ^ (n + 1) := by
       have hnat : 4 * n ≤ 2 ^ (n + 1) := by
