@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.ProofSystem
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Paddable
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -389,18 +388,13 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
   have hX_sub : X ⊆ L := by
     rintro _ ⟨w, rfl⟩
     exact (hmem _ _).2 (Q.mem w)
-  obtain ⟨cu, du, hcu⟩ := hunpad.polyBounded_length.exists_le
-  have hcheck : ComputableInPolyTime (fun x : α × List Bool => decide (embed x.2 = x.1))
-      (encPair enc encBits) encBool :=
-    decide_eq' (hembed.comp (snd enc encBits)) (fst enc encBits)
-  have hX_NP : X ∈ NP enc :=
-    mem_NP_of_witness (p := .C cu * (.X + 1) ^ du) Decoder.bits hcheck
-      (fun _ _ => decide_eq_true_iff) (by
-        rintro b w rfl
-        refine ⟨w, rfl, ?_⟩
-        have hw : w.length ≤ (unpad (embed w)).length := by
-          simp [embed, hdec]
-        exact hw.trans (by simpa using hcu (embed w)))
+  have hX_NP : X ∈ NP enc := P_subset_NP ⟨
+    fun b => decide (embed (dropFrame (unpad b)) = b),
+    decide_eq' (hembed.comp (dropFrame.comp hunpad)) id',
+    fun b => by
+      simp only [decide_eq_true_eq]
+      exact ⟨fun ⟨w, hw⟩ => by rw [← hw]; simp [embed, hdec, dropFrame_frame_append],
+        fun h => ⟨dropFrame (unpad b), h⟩⟩⟩
   obtain ⟨p, hp⟩ := hP X hX_sub hX_NP
   obtain ⟨ce, de, hce⟩ := hembed.polyBounded_length.exists_le
   refine ⟨p.comp (.C ce * (.X + 1) ^ de), fun w => ?_⟩
