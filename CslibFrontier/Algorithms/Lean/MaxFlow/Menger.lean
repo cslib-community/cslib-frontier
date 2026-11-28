@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.Connectivity
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1044,9 +1045,9 @@ private theorem isVertexSeparator_insert_of_not_reachable [DecidableEq V] {G : S
     G.IsVertexSeparator a w (insert b T) := by
   rw [isVertexSeparator_iff_not_reachable_induce]
   refine ⟨by simp [hab, haT], by simp [hbw.symm, hwT], fun ⟨p⟩ => hnr ?_⟩
-  let q : G.Walk a w := p.map ⟨Subtype.val, id⟩
-  have hqsupp : ∀ x ∈ q.support, x ∉ (insert b T : Finset V) := fun x hx => by
-    obtain ⟨⟨y, hy⟩, _, rfl⟩ := List.mem_map.mp (Walk.support_map _ _ ▸ hx); exact hy
+  let q : G.Walk a w := p.map (Embedding.induce (↑(insert b T) : Set V)ᶜ).toHom
+  have hqsupp : ∀ x ∈ q.support, x ∉ (insert b T : Finset V) :=
+    fun _ hx => p.mem_of_mem_support_map_induce hx
   exact ⟨(q.toDeleteEdge s(a, b) fun he =>
     hqsupp b (Walk.snd_mem_support_of_mem_edges q he) (Finset.mem_insert_self b T)).induce
       (T : Set V)ᶜ fun x hx => fun h => hqsupp x (by simpa using hx)
