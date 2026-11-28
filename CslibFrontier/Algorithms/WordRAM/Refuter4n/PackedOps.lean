@@ -7,7 +7,7 @@ Authors: Ryan Anderson
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedState
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.TruthTable
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.IntervalCases
 
@@ -27,8 +27,8 @@ packed rows. A literal `ℓ` enters as its argument code `argCode ℓ.arg` and n
 `ℓ.neg.toNat`.
 
 * **Gate rows.** Rerouting `v` rewrites every row by `substRow`: argument codes `v + 2` become the
-  code of the literal, and its negation is absorbed into the truth table by `permTT`, which
-  permutes the four bits (`substRow_rowOf`).
+  code of the literal, and its negation is absorbed into the truth table by `absorbNeg` of
+  `TruthTable`, the operation of the input decoder (`substRow_rowOf`).
 * **Equation words.** Rerouting `v` in an equation is the row substitution `substWord` of the
   parameter map applied to the equation word, with the literal as the row `litWordOf`
   (`substWord_eqnWord`, `litWordOf_eq`). A deleted equation gets the word `0`.
@@ -40,8 +40,8 @@ packed rows. A literal `ℓ` enters as its argument code `argCode ℓ.arg` and n
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.Refuter4n.clearBit`, `setBit`: mask updates.
-* `Cslib.Algorithms.WordRAM.Refuter4n.permTT`, `negBit`, `substCode`, `substRow`, `substOut`:
-  rerouting in gate rows and in the output.
+* `Cslib.Algorithms.WordRAM.Refuter4n.negBit`, `substCode`, `substRow`, `substOut`: rerouting in
+  gate rows and in the output.
 * `Cslib.Algorithms.WordRAM.Refuter4n.argWord`, `litWordOf`, `affWord`: rows of literals and of
   moved gates.
 * `Cslib.Algorithms.WordRAM.Refuter4n.pairAvoids`: the pair records avoiding a name.
@@ -55,12 +55,11 @@ packed rows. A literal `ℓ` enters as its argument code `argCode ℓ.arg` and n
 
 * `Cslib.Algorithms.WordRAM.Refuter4n.testBit_eqnWord`, `argCode_eq_node`: the bits of an
   equation word, and the codes of nodes.
-* `Cslib.Algorithms.WordRAM.Refuter4n.maskOf_erase`, `maskOf_insert`, `permTT_ttOf`,
-  `substRow_rowOf`, `substOut_litCode`, `litWordOf_eq`, `substWord_eqnWord`, `affWord_rowOf`: the
-  word operations are the operations on gates, literals and equations.
-* `Cslib.Algorithms.WordRAM.Refuter4n.permTT_lt`, `rowLt_substRow`: rerouted rows stay within
-  range; `argWord_lt`, `litWordOf_lt`: the rows of argument codes and literals fit in `N + 1`
-  bits.
+* `Cslib.Algorithms.WordRAM.Refuter4n.maskOf_erase`, `maskOf_insert`, `substRow_rowOf`,
+  `substOut_litCode`, `litWordOf_eq`, `substWord_eqnWord`, `affWord_rowOf`: the word operations
+  are the operations on gates, literals and equations.
+* `Cslib.Algorithms.WordRAM.Refuter4n.rowLt_substRow`: rerouted rows stay within range;
+  `argWord_lt`, `litWordOf_lt`: the rows of argument codes and literals fit in `N + 1` bits.
 * `Cslib.Algorithms.WordRAM.Refuter4n.PackedState.getD_gateRows_subst`,
   `PackedState.getD_eqnRows_subst`: the gate rows and equation words of `PackedState.subst`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.deleteGate`, `Rep.restrictAvoid`, `Rep.fixConst`,
@@ -119,33 +118,6 @@ theorem maskOf_insert (s : Finset ℕ) (i : ℕ) : maskOf (insert i s) = setBit 
 
 /-! ### Rerouting in gate rows and in the output -/
 
-/-- The truth table of `fun a b => op (a ^^ n₁) (b ^^ n₂)` from the table `t` of `op`, where
-`m = idx n₁ n₂`: bit `idx a b` of the result is bit `idx a b ^^^ m` of `t`. -/
-@[expose] def permTT (t m : ℕ) : ℕ :=
-  (t.testBit (idx false false ^^^ m)).toNat + 2 * (t.testBit (idx false true ^^^ m)).toNat +
-    4 * (t.testBit (idx true false ^^^ m)).toNat + 8 * (t.testBit (idx true true ^^^ m)).toNat
-
-private theorem idx_xor_idx (a b n₁ n₂ : Bool) :
-    idx a b ^^^ idx n₁ n₂ = idx (a ^^ n₁) (b ^^ n₂) := by
-  cases a <;> cases b <;> cases n₁ <;> cases n₂ <;> decide
-
-/-- Permuting the table of `op` absorbs negations of the inputs. -/
-theorem permTT_ttOf (op : Bool → Bool → Bool) (n₁ n₂ : Bool) :
-    permTT (ttOf op) (idx n₁ n₂) = ttOf fun a b => op (a ^^ n₁) (b ^^ n₂) := by
-  have key : ∀ a b, (ttOf op).testBit (idx a b ^^^ idx n₁ n₂) = op (a ^^ n₁) (b ^^ n₂) :=
-    fun a b => by rw [idx_xor_idx, testBit_ttOf]
-  rw [permTT, key, key, key, key]
-  rfl
-
-/-- A permuted table has four bits. -/
-theorem permTT_lt (t m : ℕ) : permTT t m < 16 := by
-  unfold permTT
-  have := Bool.toNat_le (t.testBit (idx false false ^^^ m))
-  have := Bool.toNat_le (t.testBit (idx false true ^^^ m))
-  have := Bool.toNat_le (t.testBit (idx true false ^^^ m))
-  have := Bool.toNat_le (t.testBit (idx true true ^^^ m))
-  omega
-
 /-- The negation bit `ln` absorbed for the argument code `c` when `v` is rerouted. -/
 @[expose] def negBit (v ln c : ℕ) : ℕ :=
   if c = v + 2 then ln else 0
@@ -156,7 +128,7 @@ theorem permTT_lt (t m : ℕ) : permTT t m < 16 := by
 
 /-- Reroute `v` to the literal with argument code `la` and negation bit `ln` in a gate row. -/
 @[expose] def substRow (v la ln : ℕ) (r : GateRow) : GateRow :=
-  ⟨permTT r.tt (2 * negBit v ln r.left + negBit v ln r.right), substCode v la r.left,
+  ⟨absorbNeg r.tt (negBit v ln r.left) (negBit v ln r.right), substCode v la r.left,
     substCode v la r.right⟩
 
 /-- The code `v + 2` is the argument `node v`. -/
@@ -172,6 +144,9 @@ private theorem negBit_argCode (v : ℕ) (ℓ : Lit) (a : Arg) :
   · simp [h, argCode]
   · rw [ite_eq_right (argCode_eq_node.not.mpr h), ite_eq_right h, Bool.toNat_false]
 
+private theorem testBit_zero_toNat (b : Bool) : b.toNat.testBit 0 = b := by
+  cases b <;> decide
+
 private theorem substCode_argCode (v : ℕ) (t a : Arg) :
     substCode v (argCode t) (argCode a) = argCode (a.substArg v t) := by
   unfold substCode Arg.substArg
@@ -183,15 +158,15 @@ private theorem substCode_argCode (v : ℕ) (t a : Arg) :
 theorem substRow_rowOf (g : Gate) (v : ℕ) (ℓ : Lit) :
     substRow v (argCode ℓ.arg) ℓ.neg.toNat (rowOf g) = rowOf (g.subst v ℓ) := by
   simp only [substRow, rowOf, negBit_argCode, substCode_argCode]
-  rw [show 2 * (Gate.substNeg g.left v ℓ).toNat + (Gate.substNeg g.right v ℓ).toNat =
-    idx (Gate.substNeg g.left v ℓ) (Gate.substNeg g.right v ℓ) from rfl, permTT_ttOf]
+  rw [absorbNeg_ttOf, testBit_zero_toNat, testBit_zero_toNat]
   rfl
 
 /-- Rerouting keeps a row within range. -/
 theorem rowLt_substRow {N v la ln : ℕ} {r : GateRow} (hr : RowLt N r) (hla : la < N + 2) :
     RowLt N (substRow v la ln r) := by
-  obtain ⟨-, h2, h3⟩ := hr
-  refine ⟨permTT_lt _ _, ?_, ?_⟩ <;> simp only [substRow, substCode] <;> split_ifs <;> assumption
+  obtain ⟨h1, h2, h3⟩ := hr
+  refine ⟨absorbNeg_lt h1 _ _, ?_, ?_⟩ <;> simp only [substRow, substCode] <;> split_ifs <;>
+    assumption
 
 /-- Reroute `v` to the literal with argument code `la` and negation bit `ln` in the output code
 `o = 2 · argCode + neg`. -/
@@ -425,7 +400,7 @@ theorem PackedState.getD_gateRows_subst (N v la ln J : ℕ) (P : PackedState) :
   have := List.getD_map (l := P.gateRows) (d := (⟨0, 0, 0⟩ : GateRow)) (n := J)
     (substRow v la ln)
   rwa [show substRow v la ln ⟨0, 0, 0⟩ = ⟨0, 0, 0⟩ by
-    simp [substRow, substCode, permTT]] at this
+    simp [substRow, substCode, absorbNeg_zero]] at this
 
 /-- An equation word after substitution (the zero word is fixed). -/
 theorem PackedState.getD_eqnRows_subst (N v la ln e : ℕ) (P : PackedState) :

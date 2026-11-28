@@ -47,13 +47,22 @@ def degCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
   ⟨p2, fun _ => Wire.gate ⟨1, by decide⟩⟩
 
 /-! Masks and truth tables: clearing bit `2` of `0b101`, setting bit `1`, and absorbing a negated
-left input into `∧` (`(¬a) ∧ b` has table `0010₂ = 2`). -/
+left input into `∧` (`(¬a) ∧ b` has table `0010₂ = 2`). `absorbNeg` reads the negations from the
+low bits of its operand words, so literal codes work as operands (`4` is not negated, `7` is). On
+every four-bit table and every pair of negation bits it is the permutation that reads bit
+`k ^^^ m` of the table for bit `k`, where `m = 2 n₀ + n₁`. -/
 
 #guard clearBit 5 2 == 1
 #guard clearBit 5 1 == 5
 #guard setBit 5 1 == 7
-#guard permTT (ttOf (· && ·)) (idx true false) == 2
-#guard permTT (ttOf (· && ·)) (idx true false) == ttOf fun a b => (a ^^ true) && b
+#guard swapLo (ttOf (· && ·)) == 4
+#guard swapHi (ttOf (· && ·)) == 2
+#guard absorbNeg (ttOf (· && ·)) 1 0 == 2
+#guard absorbNeg (ttOf (· && ·)) 1 0 == ttOf fun a b => (a ^^ true) && b
+#guard absorbNeg (ttOf (· && ·)) 4 7 == ttOf fun a b => a && !b
+#guard (List.range 16).all fun t => (List.range 4).all fun m =>
+  absorbNeg t (m / 2) (m % 2) ==
+    (List.range 4).foldl (fun acc k => acc + ((t.testBit (k ^^^ m)).toNat <<< k)) 0
 
 /-! `(D1)` on `degCircuit`: the refuter deletes the degenerate gate `3 = g₀ ∨ g₀`, rerouting it to
 its literal `g₀`. The packed `deleteGate` leaves the gate mask, the row of the remaining gate `2`
@@ -233,16 +242,18 @@ example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) (hB : Bo
   h.deleteEqn hB e hv hℓ
 
 /-- Encodings of the primitive operations (module clients of `maskOf_erase`, `maskOf_insert`,
-`permTT_ttOf`, `permTT_lt`, `argCode_eq_node`, `substRow_rowOf`, `rowLt_substRow`,
-`substOut_litCode`, `litWordOf_eq`, `affWord_rowOf`, `testBit_eqnWord` and
-`substWord_eqnWord`). -/
-example (s : Finset ℕ) (i N v J : ℕ) (op : Bool → Bool → Bool) (n₁ n₂ : Bool) (g : Gate)
+`absorbNeg_ttOf`, `absorbNeg_zero`, `absorbNeg_lt`, `swapLo_lt`, `swapHi_lt`, `argCode_eq_node`,
+`substRow_rowOf`, `rowLt_substRow`, `substOut_litCode`, `litWordOf_eq`, `affWord_rowOf`,
+`testBit_eqnWord` and `substWord_eqnWord`). -/
+example (s : Finset ℕ) (i N v J : ℕ) (op : Bool → Bool → Bool) (g : Gate)
     (ℓ o : Lit) (hℓ : ∀ y, ℓ.Reads y → y < N) (hv : v < N) (hJ : J < N)
     (hl : argCode g.left < N + 2) (hr : argCode g.right < N + 2) {r : GateRow} (hrN : RowLt N r)
     (hla : argCode ℓ.arg < N + 2) (e : Equation) (he : ∀ j ∈ e.terms, j < N) (alive : Bool) :
     maskOf (s.erase i) = clearBit (maskOf s) i ∧ maskOf (insert i s) = setBit (maskOf s) i ∧
-      permTT (ttOf op) (idx n₁ n₂) = ttOf (fun a b => op (a ^^ n₁) (b ^^ n₂)) ∧
-      permTT (ttOf op) i < 16 ∧ (argCode (.node v) = v + 2 ↔ Arg.node v = .node v) ∧
+      absorbNeg (ttOf op) i J = ttOf (fun a b => op (a ^^ i.testBit 0) (b ^^ J.testBit 0)) ∧
+      absorbNeg 0 i J = 0 ∧
+      absorbNeg (ttOf op) i J < 16 ∧ swapLo (ttOf op) < 16 ∧ swapHi (ttOf op) < 16 ∧
+      (argCode (.node v) = v + 2 ↔ Arg.node v = .node v) ∧
       substRow v (argCode ℓ.arg) ℓ.neg.toNat (rowOf g) = rowOf (g.subst v ℓ) ∧
       RowLt N (substRow v (argCode ℓ.arg) ℓ.neg.toNat r) ∧
       substOut v (argCode ℓ.arg) ℓ.neg.toNat (litCode o) = litCode (o.subst v ℓ) ∧
@@ -250,9 +261,11 @@ example (s : Finset ℕ) (i N v J : ℕ) (op : Bool → Bool → Bool) (n₁ n�
       affWord N (rowOf g) J = eqnWord N (affEqn g J) true ∧
       (eqnWord N e alive).testBit N = e.rhs ∧
       substWord v (litWord N ℓ) (eqnWord N e alive) = eqnWord N (e.subst v ℓ) alive :=
-  ⟨maskOf_erase s i, maskOf_insert s i, permTT_ttOf op n₁ n₂, permTT_lt _ _, argCode_eq_node,
-    substRow_rowOf g v ℓ, rowLt_substRow hrN hla, substOut_litCode v ℓ o, litWordOf_eq hℓ,
-    affWord_rowOf hJ hl hr, by rw [testBit_eqnWord]; simp, substWord_eqnWord hv hℓ he alive⟩
+  ⟨maskOf_erase s i, maskOf_insert s i, absorbNeg_ttOf op i J, absorbNeg_zero i J,
+    absorbNeg_lt (ttOf_lt op) i J, swapLo_lt _ (ttOf_lt op), swapHi_lt _ (ttOf_lt op),
+    argCode_eq_node, substRow_rowOf g v ℓ, rowLt_substRow hrN hla, substOut_litCode v ℓ o,
+    litWordOf_eq hℓ, affWord_rowOf hJ hl hr, by rw [testBit_eqnWord]; simp,
+    substWord_eqnWord hv hℓ he alive⟩
 
 /-- Ranges of the literal rows and the rows of a substituted packed state (module clients of
 `argWord_lt`, `litWordOf_lt`, `PackedState.getD_gateRows_subst` and
