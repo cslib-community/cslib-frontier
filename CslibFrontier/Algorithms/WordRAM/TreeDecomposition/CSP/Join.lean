@@ -107,7 +107,7 @@ private theorem joinFillProg_spec {w : ℕ} (counting : Bool) (a : JoinFillArgs)
     (hrTbl_hi : a.rTblPtr + a.q ^ a.rBagLen ≤ a.tblPtr)
     (htblLen : a.tblLen = a.q ^ a.lBagLen)
     (htbl_hi : a.tblPtr + a.tblLen ≤ s.frontier)
-    (hfit_cap : Fits w (if counting then a.q ^ (NiceTree.join left right).size else 1)) :
+    (hfit_cap : Fits w (if counting then a.q ^ activeForgetCount vars (.join left right) else 1)) :
     let targetTbl := dpInstTree counting a.q cs vars (.join left right)
     let s₁ := (Memory.spec 0).clientState s (joinFillProg a)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (joinFillProg a)) ∧
@@ -151,7 +151,7 @@ private theorem joinFillProg_spec {w : ℕ} (counting : Bool) (a : JoinFillArgs)
     rw [hm_lv, hm_rv]
     simp only [entryVal, targetTbl, dpInstTree, mr, List.getElem_ofFn]
   have hentry_fit : Fits w entryVal :=
-    hfit_cap.of_le (mem_dpInstTree_le counting hq cs vars (.join left right) _ (List.getElem_mem _))
+    hfit_cap.of_le (mem_dpInstTree_le counting cs vars (.join left right) _ (List.getElem_mem _))
   obtain ⟨hst_ev, hres_ev⟩ := joinFillStep_eval a m t
   dsimp only [mr] at hprod_eq
   have hv_step : (Memory.spec w).ValidHistory t
@@ -270,7 +270,7 @@ theorem joinNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : JoinNodeArgs)
     (hdCur : a.dCur + 4 ≤ F_lo)
     (hFlo : F_lo ≤ s.frontier)
     (hfit_peak : Fits w (s.frontier + a.q ^ (bagList left).length))
-    (hfit_cap : Fits w (if counting then a.q ^ (NiceTree.join left right).size else 1)) :
+    (hfit_cap : Fits w (if counting then a.q ^ activeForgetCount vars (.join left right) else 1)) :
     let sEnd := (Memory.spec 0).clientState s (joinNodeProg a)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (joinNodeProg a)) ∧
     sEnd.frontier ≤ s.frontier + a.q ^ (bagList left).length ∧
@@ -361,7 +361,7 @@ theorem joinNodeProg_realizes :
           NodeDescAt F_lo counting a.q cs vars right a.dRight s ∧
           Fits w (a.q ^ (bagList right).length) ∧
           Fits w (s.frontier + a.q ^ (bagList left).length) ∧
-          Fits w (if counting then a.q ^ (NiceTree.join left right).size else 1))
+          Fits w (if counting then a.q ^ activeForgetCount vars (.join left right) else 1))
       (fun _ _ => 0) := by
   unfold joinNodeProg
   realize [joinFillProg_realizes, writeDescProg_realizes]
@@ -378,13 +378,12 @@ theorem joinNodeProg_realizes :
     have hl_tbl := length_dpInstTree counting d.q cs vars left ▸ hl.tbl_holds.1
     have hr_bag := hr.bag_holds.1
     have hr_tbl := length_dpInstTree counting d.q cs vars right ▸ hr.tbl_holds.1
-    let lCap := if counting then d.q ^ left.size else 1
-    let rCap := if counting then d.q ^ right.size else 1
+    let lCap := if counting then d.q ^ activeForgetCount vars left else 1
+    let rCap := if counting then d.q ^ activeForgetCount vars right else 1
     have hprod_cap : Fits w (lCap * rCap) := by
       cases counting
       · simpa [lCap, rCap] using hfit_cap
-      · simp only [lCap, rCap, ↓reduceIte, ← Nat.pow_add] at hfit_cap ⊢
-        exact hfit_cap.of_le (Nat.pow_le_pow_right hq (by simp [NiceTree.size_join]))
+      · simpa only [lCap, rCap, ↓reduceIte, ← Nat.pow_add, activeForgetCount] using hfit_cap
     first
     | exact hdL.of_le (by omega)
     | exact hdR.of_le (by omega)
@@ -396,9 +395,9 @@ theorem joinNodeProg_realizes :
     | exact ⟨dpInstTree counting d.q cs vars left, dpInstTree counting d.q cs vars right,
         lCap, rCap, hl_tbl, hr_tbl,
         hl.tbl_holds.mono_frontier hp₁, length_dpInstTree _ _ _ _ _,
-        mem_dpInstTree_le counting hq cs vars left,
+        mem_dpInstTree_le counting cs vars left,
         hr.tbl_holds.mono_frontier hp₁, length_dpInstTree _ _ _ _ _,
-        mem_dpInstTree_le counting hq cs vars right,
+        mem_dpInstTree_le counting cs vars right,
         hprod_cap⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition
