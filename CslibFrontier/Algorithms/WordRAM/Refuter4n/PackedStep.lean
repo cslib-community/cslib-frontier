@@ -71,6 +71,10 @@ The searches of a step read only words. A least name with a property is the asce
   reader search and pair creation.
 * `Cslib.Algorithms.WordRAM.Refuter4n.elim_mem_deleteConstraint`, `Bounded.deleteConstraint`:
   deleting a constraint keeps the others and boundedness.
+* `Cslib.Algorithms.WordRAM.Refuter4n.forall_reads_const`, `forall_reads_node`: the names read by
+  a constant literal (none) and by a node literal (its node).
+* `Cslib.Algorithms.WordRAM.Refuter4n.Bounded.fixConst`, `Rep.deleteGate_const`: fixing a
+  parameter keeps boundedness, and deleting a gate as a constant.
 * `Cslib.Algorithms.WordRAM.Refuter4n.elim_mem_of_mem_children`, `Rep.partner_lt`: children are
   constraints, and partners in a valid represented state are below `N`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.applyStep_degeneratePair`: Case 2.
@@ -231,14 +235,25 @@ private theorem pairCode_injective : Function.Injective pairCode := by
 /-! ### Constraints after a deletion -/
 
 /-- A constant literal reads nothing. -/
-private theorem forall_reads_const {p : ℕ → Prop} (c : Bool) : ∀ y, (Lit.const c).Reads y → p y :=
+theorem forall_reads_const {p : ℕ → Prop} (c : Bool) : ∀ y, (Lit.const c).Reads y → p y :=
   fun _ hy => absurd hy (by simp [Lit.Reads, Lit.const])
 
 /-- The literal of a node reads only that node. -/
-private theorem forall_reads_node {p : ℕ → Prop} {t : ℕ} (ht : p t) (c : Bool) :
+theorem forall_reads_node {p : ℕ → Prop} {t : ℕ} (ht : p t) (c : Bool) :
     ∀ y, (⟨.node t, c⟩ : Lit).Reads y → p y := fun y hy => by
   have hy' : y = t := by simpa [Lit.Reads] using hy.symm
   exact hy' ▸ ht
+
+/-- Fixing a parameter preserves boundedness. -/
+theorem Bounded.fixConst {N : ℕ} {S : State n} (hB : Bounded N S) (w : ℕ) (b : Bool) :
+    Bounded N (S.fixConst w b) :=
+  hB.restrict w (ℓ := Lit.const b) (forall_reads_const b) _
+
+/-- Deleting a gate below `N` as the constant `c`. -/
+theorem Rep.deleteGate_const {N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S)
+    (hB : Bounded N S) {G : ℕ} (hG : G < N) (c : Bool) :
+    Rep N E (P.deleteGate N G c.toNat 0) (S.deleteGate G (Lit.const c)) :=
+  h.deleteGate hB hG (ℓ := Lit.const c) (forall_reads_const c)
 
 /-- Deleting an equation reroutes it through a literal that reads only terms of the equation, or
 drops it. -/
@@ -464,7 +479,7 @@ theorem applyStep_deleteConstantGate (h : Rep N E P S) (hB : Bounded N S) {J : �
 theorem applyStep_deleteDeadGate (h : Rep N E P S) (hB : Bounded N S) {J : ℕ}
     (hJ : J ∈ S.gates) :
     Rep N E (P.deleteGate N J 0 0) (applyStep S (.deleteDeadGate J)) :=
-  h.deleteGate hB (ℓ := Lit.const false) (h.lt_of_mem_gates hJ) (forall_reads_const _)
+  h.deleteGate_const hB (h.lt_of_mem_gates hJ) false
 
 /-- **Moving an affine gate.** Moving the gate `J` of a represented state into the affine system
 under the fresh equation name, when that name is below `E`. -/
@@ -547,8 +562,7 @@ theorem applyStep_degeneratePair (h : Rep N E P S) (hS : S.Valid f) {p : ℕ} (h
       · exact h
       · exact h
       · rw [hc] at hnd
-        have hB₁ : Bounded N (S.fixConst p (pr.bias p)) :=
-          hB.restrict p (ℓ := Lit.const (pr.bias p)) (forall_reads_const _) _
+        have hB₁ := hB.fixConst p (pr.bias p)
         -- fixing a parameter keeps the gates and the equations
         have hm : ∀ c ∈ getChildren S p, c.elim (· ∈ (S.fixConst p (pr.bias p)).gates)
             (· ∈ (S.fixConst p (pr.bias p)).eqns) := fun c hc' =>
@@ -598,8 +612,7 @@ theorem applyStep_pairCreation (h : Rep N E P S) (hB : Bounded N S) {G : ℕ}
         have hpr : (⟨t₁, α, t₂, β⟩ : ZeroPair) ∉ S.pairs := fun hm =>
           hfresh t₁ rfl _ hm rfl
         have h₁ := h.addPair hpr
-        have h₂ := h₁.deleteGate (hB.addPair _) hGN (ℓ := Lit.const (op α β))
-          (forall_reads_const _)
+        have h₂ := h₁.deleteGate_const (hB.addPair _) hGN (op α β)
         have hB₂ := (hB.addPair (⟨t₁, α, t₂, β⟩ : ZeroPair)).deleteGate G
           (ℓ := Lit.const (op α β)) (forall_reads_const _)
         exact h₂.pDeleteConstraint hB₂ (c := .inl K) (Finset.mem_erase.2 ⟨hKp, hKmem⟩)
