@@ -85,8 +85,8 @@ into `Model` (pure DP specification, encoding, and bounds; publicly re-exported 
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_cspCount_nice_singleWord`: single-word
   wide-word (`w > F.numVars · log₂ q`, unit-cost `Basis.exact` arithmetic) FPT Word-RAM exact model
   counting over a pre-serialized `NiceTreeDecomposition` and pre-materialized constraint tables.
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_cspDecide_of_toNiceTreePruned`,
-  `Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_cspCount_of_toNiceTreePruned_singleWord`:
+* `TreeDecomposition.exists_program_cspDecide_of_toNiceTreePruned`,
+  `TreeDecomposition.exists_program_cspCount_of_toNiceTreePruned_singleWord`:
   demoted intermediate corollaries where rooted-to-nice pruning
   (`RootedTreeDecomposition.toNiceTreePruned`) is computed externally outside the Word-RAM and
   uncharged (#9170; single-word wide-word counting for the second).
