@@ -136,16 +136,20 @@ register_result "nrtv-wireless-max-weight-dual-decomposition-lyapunov" where
   scope := "Finite wireless network WirelessNetworkModel R L S extending NetworkUtilityModel with \
     interference-free link schedules schedule : S → Finset L. Proves the exact Max-Weight linear \
     program corner-point identity (Eq. (22.20)), wireless KKT sufficiency and Farkas-based \
-    necessity and existence (Eqs. (22.16)–(22.20)), and for any Carathéodory/Filippov wireless \
-    dual trajectory \
+    necessity and existence (Eqs. (22.16)–(22.20)), and—for the Carathéodory integral model with \
+    relaxed Max-Weight scheduling \
     p_l(t) = p_l(0) + ∫_0^t (y_l(s) - ∑_{s' : l ∈ M_{s'}} f_{s'}(s) c_l)^+_{p_l(s)} ds \
-    (Eq. (22.21)) using a Max-Weight schedule distribution at every instant (accommodating both \
-    p_l = 0 boundary hits and discontinuous schedule switches or sliding-mode time-sharing), the \
-    integral quadratic Lyapunov drift bound (for locally integrable rates), Lyapunov monotonicity, \
-    and global convergence under myopic price-taking rate control (U'_r(x_r) ≤ q_r with equality \
-    at 0 < x_r, generalizing Eq. (22.15) to [0, ∞)) for strictly concave admissible utilities: \
-    x(t) → x* globally, q_r(t) → q*_r for every route with 0 < x*_r, and under 0 < x* and full \
-    row rank p(t) → p*. Convergence assumes a Carathéodory/Filippov trajectory exists on [0, ∞) \
-    (Filippov ODE well-posedness is not proved here)."
+    (Eq. (22.21))—the integral quadratic Lyapunov drift bound (for locally integrable rates), \
+    Lyapunov monotonicity, and global convergence under myopic price-taking rate control \
+    (U'_r(x_r) ≤ q_r with equality at 0 < x_r, generalizing Eq. (22.15) to [0, ∞)) for strictly \
+    concave admissible utilities: x(t) → x* globally, q_r(t) → q*_r for every route with \
+    0 < x*_r, and under 0 < x* and full row rank p(t) → p*. Unlike p. 578, which selects a \
+    single maximizing schedule at each instant and interprets fractional allocations as long-run \
+    time fractions, Lean takes a supplied maximizing fractional schedule allocation f(t) \
+    (IsScheduleDist) at each instant; this accommodates p_l = 0 boundary hits and schedule \
+    switches or fractional time-sharing (a Filippov sliding-mode interpretation), but the \
+    statement does not identify its solutions with the Filippov regularization of a \
+    single-schedule controller, does not establish trajectory existence on [0, ∞), and does not \
+    provide the source's approximate distributed scheduler."
 
 end

@@ -92,12 +92,16 @@ multi-link communication networks, together with the wireless Max-Weight schedul
    (`sum_price_mul_scheduledCapacity_le_maxWeight`, `exists_maxWeight_corner`). The wireless KKT
    conditions (`IsWirelessKKT`) are necessary and sufficient for joint rate-and-schedule optimality
    (`IsWirelessKKT.isWirelessOptimum`, `IsWirelessOptimum.exists_isWirelessKKT`). Under the
-   Carathéodory/Filippov wireless projected price update
-   `p_l(t) = p_l(0) + ∫_0^t (y_l(s) - ∑_{s' : l ∈ M_{s'}} f_{s'}(s) c_l)^+_{p_l(s)} ds` with a
-   Max-Weight schedule distribution at every instant (Eq. (22.21)), `lyapunov pStar ∘ p` obeys the
-   same integral drift bound (`IsWirelessDualTrajectory.lyapunov_sub_le_integral`), is
-   nonincreasing, and converges globally under myopic rate control
-   (`IsWirelessDualTrajectory.tendsto_of_myopic`).
+   Carathéodory integral model with relaxed Max-Weight scheduling (`IsWirelessDualTrajectory`,
+   `p_l(t) = p_l(0) + ∫_0^t (y_l(s) - ∑_{s' : l ∈ M_{s'}} f_{s'}(s) c_l)^+_{p_l(s)} ds`,
+   Eq. (22.21)), Lean takes a supplied maximizing fractional schedule allocation `f(t)`
+   (`IsScheduleDist`) at each instant rather than choosing a single maximizing schedule at each
+   instant as on p. 578; this admits a Filippov sliding-mode interpretation, though the results
+   do not identify solutions with the Filippov regularization of a single-schedule controller,
+   establish trajectory existence, or provide the source's approximate distributed scheduler.
+   Along any such trajectory, `lyapunov pStar ∘ p` obeys the same integral drift bound
+   (`IsWirelessDualTrajectory.lyapunov_sub_le_integral`), is nonincreasing, and converges
+   globally under myopic rate control (`IsWirelessDualTrajectory.tendsto_of_myopic`).
 
 ## Main definitions
 
@@ -135,8 +139,8 @@ multi-link communication networks, together with the wireless Max-Weight schedul
   `IsWirelessDualTrajectory.lyapunov_sub_le_integral`,
   `IsWirelessDualTrajectory.antitoneOn_lyapunov_of_myopic`,
   `IsWirelessDualTrajectory.tendsto_of_myopic`: wireless Max-Weight dual decomposition, KKT
-  optimality, Lyapunov stability, and global convergence ([OzdaglarSrikant2007], §22.1,
-  Eqs. (22.16)–(22.21)).
+  optimality, and Lyapunov stability and global convergence in the Carathéodory integral model
+  with relaxed Max-Weight scheduling ([OzdaglarSrikant2007], §22.1, Eqs. (22.16)–(22.21)).
 
 ## References
 
@@ -1489,7 +1493,7 @@ private theorem myopic_rate_term_le {u : ℝ → ℝ} (hu : IsAdmissibleUtility 
 /-- Shared global convergence engine for myopic price-taking rate control (`U'_r(x_r(t)) ≤ q_r(t)`
 with equality whenever `0 < x_r(t)`) under any Carathéodory projected price trajectory satisfying
 the pointwise Lyapunov drift bound (used for both wireline Eqs. (22.13)+(22.15) and wireless
-Max-Weight Eqs. (22.15)+(22.21)). -/
+relaxed Max-Weight Eqs. (22.15)+(22.21)). -/
 private theorem tendsto_of_myopic_drift [Fintype R] [Fintype L] [DecidableEq L]
     {x : ℝ → R → ℝ} {svc : ℝ → L → ℝ} {p : ℝ → L → ℝ} {xStar : R → ℝ} {pStar : L → ℝ}
     (hcap : ∀ l, 0 ≤ M.capacity l)
@@ -2206,12 +2210,17 @@ structure IsWirelessKKT [Fintype R] [Fintype L] [Fintype S] [DecidableEq L]
   schedule_opt : ∀ f', IsScheduleDist f' →
     ∑ l, p l * W.scheduledCapacity f' l ≤ ∑ l, p l * W.scheduledCapacity f l
 
-/-- Wireless dual-congestion-control and scheduling price trajectory on `[0, ∞)`: prices stay
-nonnegative and satisfy the Carathéodory/Filippov integral form of the projected price update
-`ṗ_l(t) = (y_l(t) - ∑_{s : l ∈ M_s} f_s(t) c_l)^+_{p_l(t)}`
-([OzdaglarSrikant2007], §22.1, Eq. (22.21), p. 578). Using the integral (absolutely continuous)
-formulation accommodates corners both at the projection boundary `p_l = 0` and at discontinuous
-Max-Weight schedule switches or transitions into sliding-mode time-sharing. -/
+/-- Wireless dual-congestion-control and scheduling price trajectory on `[0, ∞)` in the
+Carathéodory integral model with relaxed scheduling: prices stay nonnegative and satisfy
+`p_l(t) = p_l(0) + ∫_0^t (y_l(s) - ∑_{s' : l ∈ M_{s'}} f_{s'}(s) c_l)^+_{p_l(s)} ds`
+([OzdaglarSrikant2007], §22.1, Eq. (22.21), p. 578). Unlike p. 578, which selects a single
+maximizing schedule at each instant and interprets fractional allocations as long-run time
+fractions, this formulation takes a supplied fractional schedule allocation `f(t)`
+(`IsScheduleDist`) at each instant. The integral (absolutely continuous) equation accommodates
+corners at the projection boundary `p_l = 0` and at schedule switches or fractional time-sharing
+(a Filippov sliding-mode interpretation), without identifying solutions with the Filippov
+regularization of a single-schedule controller, establishing trajectory existence, or providing
+the source's approximate distributed scheduler. -/
 @[expose] def IsWirelessDualTrajectory [Fintype R] [Fintype S] [DecidableEq L]
     (x : ℝ → R → ℝ) (f : ℝ → S → ℝ) (p : ℝ → L → ℝ) : Prop :=
   (∀ t ∈ Ici (0 : ℝ), ∀ l, 0 ≤ p t l) ∧
@@ -2704,11 +2713,16 @@ private theorem wireless_lyapunov_integrand_le [Fintype R] [Fintype L] [Fintype 
           (W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad
             (fun l => p l - pStar l) (fun r => x r - xStar r)).symm
 
-/-- **Wireless Max-Weight integral Lyapunov drift inequality** ([OzdaglarSrikant2007], §22.1,
-Eq. (22.21), p. 578): along any Carathéodory/Filippov wireless dual trajectory with locally
-integrable rates `x` where `f s` is a maximum-weighted-price schedule distribution on `[a, b]`,
+/-- **Wireless integral Lyapunov drift inequality under relaxed Max-Weight scheduling**
+([OzdaglarSrikant2007], §22.1, Eq. (22.21), p. 578): along any trajectory of the Carathéodory
+integral model with relaxed Max-Weight scheduling (`IsWirelessDualTrajectory`) with locally
+integrable rates `x`, where `f s` is a supplied maximizing fractional schedule allocation
+(`IsScheduleDist`) at each `s ∈ [a, b]` (rather than choosing a single maximizing schedule at
+each instant as on p. 578; admitting a Filippov sliding-mode interpretation),
 `lyapunov pStar (p b) - lyapunov pStar (p a)` is bounded above by
-`∫ s in a..b, ∑ r, (q_r(s) - q*_r) (x_r(s) - x*_r)`. -/
+`∫ s in a..b, ∑ r, (q_r(s) - q*_r) (x_r(s) - x*_r)`. This statement does not identify its
+solutions with the Filippov regularization of a single-schedule controller, establish trajectory
+existence, or provide the source's approximate distributed scheduler. -/
 theorem IsWirelessDualTrajectory.lyapunov_sub_le_integral [Fintype R] [Fintype L] [Fintype S]
     [DecidableEq L] {W : WirelessNetworkModel R L S}
     {x : ℝ → R → ℝ} {f : ℝ → S → ℝ} {p : ℝ → L → ℝ}
@@ -2725,9 +2739,15 @@ theorem IsWirelessDualTrajectory.lyapunov_sub_le_integral [Fintype R] [Fintype L
   W.toNetworkUtilityModel.lyapunov_sub_le_integral_of_pointwise ha hab htraj.2 hx_int fun s hs =>
     W.wireless_lyapunov_integrand_le hkkt (htraj.1 s (ha.trans hs.1)) (hf_dist s hs) (hf_max s hs)
 
-/-- **Lyapunov stability of wireless Max-Weight dual congestion control** ([OzdaglarSrikant2007],
-§22.1, Eqs. (22.15), (22.21), p. 578): `lyapunov pStar ∘ p` is nonincreasing on `[0, ∞)` along any
-Carathéodory/Filippov wireless Max-Weight trajectory under myopic price-taking rate control. -/
+/-- **Lyapunov stability of wireless dual congestion control with relaxed Max-Weight scheduling**
+([OzdaglarSrikant2007], §22.1, Eqs. (22.15), (22.21), p. 578): `lyapunov pStar ∘ p` is
+nonincreasing on `[0, ∞)` along any trajectory of the Carathéodory integral model with relaxed
+Max-Weight scheduling (`IsWirelessDualTrajectory`, taking a supplied maximizing fractional
+schedule allocation `IsScheduleDist` at each instant rather than choosing a single maximizing
+schedule as on p. 578; admitting a Filippov sliding-mode interpretation) under myopic
+price-taking rate control. This statement does not identify its solutions with the Filippov
+regularization of a single-schedule controller, establish trajectory existence, or provide the
+source's approximate distributed scheduler. -/
 theorem IsWirelessDualTrajectory.antitoneOn_lyapunov_of_myopic [Fintype R] [Fintype L] [Fintype S]
     [DecidableEq L] {W : WirelessNetworkModel R L S}
     {x : ℝ → R → ℝ} {f : ℝ → S → ℝ} {p : ℝ → L → ℝ}
@@ -2751,13 +2771,18 @@ theorem IsWirelessDualTrajectory.antitoneOn_lyapunov_of_myopic [Fintype R] [Fint
           (hctrl_le t ht r) (hctrl_eq t ht r) (hkkt.deriv_le r) (hkkt.deriv_eq_of_pos r)
         h.1.trans h.2
 
-/-- **Global asymptotic convergence of wireless Max-Weight dual congestion control**
-([OzdaglarSrikant2007], §22.1, Eqs. (22.15), (22.21), p. 578): for strictly concave admissible
-utilities, any Carathéodory/Filippov wireless Max-Weight trajectory under myopic price-taking rate
+/-- **Global asymptotic convergence of wireless dual congestion control with relaxed Max-Weight
+scheduling** ([OzdaglarSrikant2007], §22.1, Eqs. (22.15), (22.21), p. 578): for strictly concave
+admissible utilities, any trajectory of the Carathéodory integral model with relaxed Max-Weight
+scheduling (`IsWirelessDualTrajectory`, taking a supplied maximizing fractional schedule
+allocation `IsScheduleDist` at each instant rather than choosing a single maximizing schedule as
+on p. 578; admitting a Filippov sliding-mode interpretation) under myopic price-taking rate
 control (`U'_r(x_r) ≤ q_r` with equality at `0 < x_r`) satisfies global rate convergence
 `x(t) → x*`, route-price convergence `q_r(t) → q*_r` for every route with `0 < x*_r`, and under
 `0 < x*` and full row rank (`Function.Injective W.routePrice`) link-price convergence
-`p(t) → p*`. -/
+`p(t) → p*`. This statement does not identify its solutions with the Filippov regularization of
+a single-schedule controller, establish trajectory existence, or provide the source's approximate
+distributed scheduler. -/
 theorem IsWirelessDualTrajectory.tendsto_of_myopic [Fintype R] [Fintype L] [Fintype S]
     [DecidableEq L] {W : WirelessNetworkModel R L S}
     {x : ℝ → R → ℝ} {f : ℝ → S → ℝ} {p : ℝ → L → ℝ}
