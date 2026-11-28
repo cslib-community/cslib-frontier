@@ -81,8 +81,9 @@ private theorem variablePositions_nodup : (splitVariables.map variablePosition).
   by decide +kernel
 
 /-- Variable vertices have distinct positions. -/
-theorem variablePosition_injective : Function.Injective variablePosition := by
-  exact fun v w => List.inj_on_of_nodup_map variablePositions_nodup (mem_splitVariables v) (mem_splitVariables w)
+theorem variablePosition_injective : Function.Injective variablePosition :=
+  fun _ _ => List.inj_on_of_nodup_map variablePositions_nodup
+    (mem_splitVariables _) (mem_splitVariables _)
 
 /-- Clause vertices are pairwise distinct. -/
 theorem clausePositions_nodup : clausePositions.Nodup := by decide +kernel
@@ -111,18 +112,16 @@ def geometry : LocalGeometry where
 private def indexed (e : ℕ × SplitVariable × Route) : LocalIncidence :=
   (e.1, splitVariables.idxOf e.2.1, e.2.2)
 
-private theorem position_indexed : ∀ v : SplitVariable,
-    geometry.variablePosition (splitVariables.idxOf v) = variablePosition v := by decide +kernel
-
-private theorem index_lt : ∀ v : SplitVariable,
-    splitVariables.idxOf v < geometry.variablePositions.length := by decide +kernel
+private theorem position_indexed (v : SplitVariable) :
+    geometry.variablePosition (splitVariables.idxOf v) = variablePosition v := by
+  have hi := List.idxOf_lt_length_of_mem (mem_splitVariables v)
+  change (splitVariables.map variablePosition).getD (splitVariables.idxOf v) (0, 0) = _
+  rw [List.getD_eq_getElem _ _ (List.length_map variablePosition ▸ hi), List.getElem_map,
+    List.getElem_idxOf]
 
 private theorem index_injective :
-    Function.Injective (fun v : SplitVariable => splitVariables.idxOf v) := by
-  intro v w h
-  change splitVariables.idxOf v = _ at h
-  apply variablePosition_injective
-  rw [← position_indexed v, ← position_indexed w, h]
+    Function.Injective (fun v : SplitVariable => splitVariables.idxOf v) :=
+  fun h => (List.idxOf_inj (mem_splitVariables _)).mp h
 
 private theorem commonEndpoints_indexed (e f : ℕ × SplitVariable × Route) :
     geometry.commonEndpoints (indexed e) (indexed f) = commonEndpoints e f := by
@@ -130,9 +129,6 @@ private theorem commonEndpoints_indexed (e f : ℕ × SplitVariable × Route) :
     LocalIncidence.variableIndex, indexed, commonEndpoints,
     index_injective.eq_iff, position_indexed]
   rfl
-
-private theorem index_surjective : ∀ i : Fin geometry.variablePositions.length,
-    ∃ v : SplitVariable, splitVariables.idxOf v = i.val := by decide +kernel
 
 -- Reduce arithmetic on native labels; transport the decoded facts only once.
 private def LocalSpec (e : ℕ × SplitVariable × Route) : Prop :=
@@ -162,13 +158,11 @@ private theorem indexed_row_of_check (e : ℕ × SplitVariable × Route)
   obtain ⟨hl, hr, hv, hc⟩ := h
   have hl : LocalSpec e := of_decide_eq_true hl
   refine LocalGeometry.rowCheck_of_labelled (labels := splitVariables)
-    rfl position_indexed (index_lt _) ?_ (commonEndpoints_indexed e)
+    rfl rfl mem_splitVariables (List.Nodup.of_map _ variablePositions_nodup)
+    position_indexed (commonEndpoints_indexed e)
     hl.1.1 hl.1.2.1 hl.1.2.2 hl.2.1
     (LocalGeometry.simpleCheck_of_consecutiveContact hl.2.2.2.1 hl.2.2.2.2) hl.2.2.1
     hr hv (fun i => hc ⟨i.val, i.isLt⟩ (List.mem_finRange _))
-  intro i
-  obtain ⟨v, hv⟩ := index_surjective i
-  exact ⟨v, mem_splitVariables v, hv⟩
 
 private theorem row_checked (e : ℕ × SplitVariable × Route) (he : e ∈ incidenceRoutes) :
     rowCheck e = true := by

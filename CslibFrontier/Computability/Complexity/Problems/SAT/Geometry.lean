@@ -129,9 +129,8 @@ theorem rowCheck_of_labelled {α : Type*} [BEq α] [LawfulBEq α] {g : LocalGeom
     {labels : List α} {position : α → Point} {routes : List (ℕ × α × Route)}
     {ends : (ℕ × α × Route) → (ℕ × α × Route) → List Point} {e : ℕ × α × Route}
     (hmap : g.incidenceRoutes = routes.map fun f => (f.1, labels.idxOf f.2.1, f.2.2))
-    (hpos : ∀ v, g.variablePosition (labels.idxOf v) = position v)
-    (hindex : labels.idxOf e.2.1 < g.variablePositions.length)
-    (hcover : ∀ i : Fin g.variablePositions.length, ∃ v ∈ labels, labels.idxOf v = i.val)
+    (hlabels : g.variablePositions = labels.map position) (hcomplete : ∀ v, v ∈ labels)
+    (hnodup : labels.Nodup) (hpos : ∀ v, g.variablePosition (labels.idxOf v) = position v)
     (hends : ∀ f, g.commonEndpoints (e.1, labels.idxOf e.2.1, e.2.2)
       (f.1, labels.idxOf f.2.1, f.2.2) = ends e f)
     (hclause : e.1 < g.clausePositions.length)
@@ -145,6 +144,9 @@ theorem rowCheck_of_labelled {α : Type*} [BEq α] [LawfulBEq α] {g : LocalGeom
     (havoidClauses : ∀ i : Fin g.clausePositions.length, (i.val == e.1 ||
       routeContactCheck [] e.2.2 [g.clausePosition i]) = true) :
     RowCheck g (e.1, labels.idxOf e.2.1, e.2.2) := by
+  have hlen : g.variablePositions.length = labels.length := by rw [hlabels, List.length_map]
+  have hindex : labels.idxOf e.2.1 < g.variablePositions.length :=
+    hlen.symm ▸ List.idxOf_lt_length_of_mem (hcomplete _)
   refine ⟨⟨hclause, hindex, hhead, ?_, horthogonal, hsimple, hbounds⟩, ?_, ?_, ?_⟩
   · exact (hpos e.2.1).symm ▸ hlast
   · intro f hf hne
@@ -157,9 +159,11 @@ theorem rowCheck_of_labelled {α : Type*} [BEq α] [LawfulBEq α] {g : LocalGeom
     rw [hends]
     exact h.resolve_left hne'
   · intro i hi
-    obtain ⟨v, hv, hvi⟩ := hcover i
+    have hil : i.val < labels.length := hlen ▸ i.isLt
+    let v := labels[i.val]'hil
+    have hvi : labels.idxOf v = i.val := hnodup.idxOf_getElem i.val hil
     have hne : v ≠ e.2.1 := fun h => hi (h ▸ hvi.symm)
-    have h := havoidVars v hv
+    have h := havoidVars v (List.getElem_mem hil)
     simp only [Bool.or_eq_true, beq_iff_eq] at h
     rw [← hvi, hpos]
     exact h.resolve_left hne
