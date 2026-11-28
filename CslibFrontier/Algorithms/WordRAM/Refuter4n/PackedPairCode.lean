@@ -102,10 +102,6 @@ end Reg
 
 open Reg (d4 d5 d6 d7 d8 d9)
 
-private theorem xor_toNat_one (a b : Bool) :
-    (a.toNat ^^^ b.toNat) ^^^ 1 = (decide (a = b)).toNat := by
-  cases a <;> cases b <;> decide
-
 open Reg in
 /-- The gate row `Reg.passVar`: truth table into `Reg.argD`, arguments into `Reg.tmp₁` and
 `Reg.tmp₂`, and `2` into `dB`. -/
@@ -185,8 +181,10 @@ private theorem exec_pcArgs {w N t l r K : ℕ} (z : Data 32) (ht : z.regs Reg.a
     Nat.xor_lt_two_pow (h1.of_le (Bool.toNat_le _)) (h1.of_le (Bool.toNat_le _))
   have hx₂ : Fits w ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) :=
     Nat.xor_lt_two_pow (h1.of_le (Bool.toNat_le _)) (h1.of_le (Bool.toNat_le _))
-  have hα' : ((t.testBit 2).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = α.toNat := xor_toNat_one _ _
-  have hβ' : ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = β.toNat := xor_toNat_one _ _
+  have hα' : ((t.testBit 2).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = α.toNat :=
+    Bool.toNat_xor_toNat_xor_one _ _
+  have hβ' : ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = β.toNat :=
+    Bool.toNat_xor_toNat_xor_one _ _
   have hfα : Fits w α.toNat := h1.of_le (Bool.toNat_le _)
   have hfβ : Fits w β.toNat := h1.of_le (Bool.toNat_le _)
   have hfαα : Fits w (α.toNat + α.toNat) := h2.of_le (by have := Bool.toNat_le α; omega)
