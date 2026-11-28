@@ -189,11 +189,6 @@ private theorem row_checked (e : ℕ × SplitVariable × Route) (he : e ∈ inci
   iterate 25 (refine List.all_eq_true_of_take_drop 6 (by decide +kernel) ?_)
   decide +kernel
 
-/-- Access to a terminal can meet an incidence route only at that terminal. -/
-theorem access_contact_check : ∀ i, ∀ e ∈ incidenceRoutes,
-    routeContactCheck (if e.2.1 = splitTerminal i then [variablePosition (splitTerminal i)] else [])
-      (accessRoute i) e.2.2 = true := by decide +kernel
-
 /-- Complete local certificate, assembled without a whole-table kernel computation. -/
 theorem geometry_check : LocalGeometry.Check geometry := by
   apply LocalGeometry.check_of_rows
@@ -205,23 +200,7 @@ theorem geometry_check : LocalGeometry.Check geometry := by
     change e ∈ incidenceRoutes.map indexed at he
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp he
     exact (row_checked a ha).1
-  · have hdata : ∀ i : Fin geometry.accessRoutes.length,
-        geometry.accessRoutes.getD i [] = accessRoute ⟨i, i.isLt⟩ ∧
-        geometry.terminalVariables.getD i 0 = splitVariables.idxOf (splitTerminal ⟨i, i.isLt⟩) := by
-      decide +kernel
-    have hcontact (i : Fin geometry.accessRoutes.length) : ∀ e ∈ geometry.incidenceRoutes,
-        routeContactCheck (if e.variableIndex = geometry.terminalVariables.getD i 0 then
-          [geometry.variablePosition (geometry.terminalVariables.getD i 0)] else [])
-            (geometry.accessRoutes.getD i []) e.route = true := by
-      intro f hf
-      change f ∈ incidenceRoutes.map indexed at hf
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hf
-      rw [(hdata i).1, (hdata i).2]
-      simpa only [indexed, LocalIncidence.variableIndex, LocalIncidence.route,
-        index_injective.eq_iff, position_indexed] using access_contact_check ⟨i, i.isLt⟩ e he
-    have hcontact_eq := fun i => eq_true (hcontact i)
-    simp only [hcontact_eq, true_and]
-    decide +kernel
+  · decide +kernel
 
 /-- Every route starts at its clause and ends at its variable, with a valid clause index. -/
 theorem incidence_endpoints : ∀ e ∈ incidenceRoutes,
@@ -292,5 +271,9 @@ theorem access_endpoints : ∀ i, IsOrthogonal (accessRoute i) ∧
 theorem access_disjoint_check : ∀ i j, i ≠ j →
     routeContactCheck [] (accessRoute i) (accessRoute j) = true := by decide +kernel
 
+/-- Access to a terminal can meet an incidence route only at that terminal. -/
+theorem access_contact_check : ∀ i, ∀ e ∈ incidenceRoutes,
+    routeContactCheck (if e.2.1 = splitTerminal i then [variablePosition (splitTerminal i)] else [])
+      (accessRoute i) e.2.2 = true := by decide +kernel
 
 end Cslib.Logic.PL.CNF.Crossover
