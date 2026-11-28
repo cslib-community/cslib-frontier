@@ -128,11 +128,11 @@ theorem Reachable.mem_iff_of_forall_adj {u v x y : V} {S : Finset V}
     (hS : ∀ ⦃a b : V⦄, T.Adj a b → s(a, b) ≠ s(u, v) → (a ∈ S ↔ b ∈ S)) :
     x ∈ S ↔ y ∈ S := by
   rw [reachable_iff_reflTransGen] at h
-  induction h with
-  | refl => exact Iff.rfl
-  | tail _ hbc ih =>
-    rw [deleteEdges_adj, Set.mem_singleton_iff] at hbc
-    exact ih.trans (hS hbc.1 hbc.2)
+  refine Relation.reflTransGen_le_of_equivalence_of_le
+    ((Equivalence.of_isEquiv Iff).comap (fun a : V => a ∈ S)) ?_ x y h
+  intro a b hab
+  rw [deleteEdges_adj, Set.mem_singleton_iff] at hab
+  exact hS hab.1 hab.2
 
 /-- A criterion for the side of a tree edge: if `S` contains `u`, misses `v`, and no other edge of
 the tree `T` crosses `S`, then `S` is the side of `uv` containing `u`. -/

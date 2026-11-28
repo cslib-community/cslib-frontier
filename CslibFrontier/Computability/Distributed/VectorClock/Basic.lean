@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Union
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Order.Defs.PartialOrder
 public import Mathlib.Order.RelClasses
+import CslibFrontier.Foundations.Relation.Transport
 import Mathlib.Data.List.TakeDrop
 
 /-!
@@ -745,11 +746,10 @@ private theorem map_causalStep_iff {Q : Type*} {f : P → Q} (hf : Function.Inje
 theorem map_happensBeforeLe_iff {Q : Type*} {f : P → Q} (hf : Function.Injective f)
     {E : Execution P} {e₁ e₂ : E.Event} :
     (E.map f).HappensBeforeLe (E.mapEvent f e₁) (E.mapEvent f e₂) ↔
-      E.HappensBeforeLe e₁ e₂ :=
-  ⟨fun h => Relation.ReflTransGen.lift (r := (E.map f).CausalStep) (E.unmapEvent f)
-      (fun _ _ h => (map_causalStep_iff hf).mp h) _ _ h,
-    fun h => Relation.ReflTransGen.lift (E.mapEvent f)
-      (fun _ _ h => (map_causalStep_iff hf).mpr h) _ _ h⟩
+      E.HappensBeforeLe e₁ e₂ := by
+  let e : E.Event ≃ (E.map f).Event :=
+    ⟨E.mapEvent f, E.unmapEvent f, fun _ => rfl, fun _ => rfl⟩
+  exact (Relation.reflTransGen_equiv_iff e (fun _ _ => (map_causalStep_iff hf).symm) e₁ e₂).symm
 
 end Execution
 
