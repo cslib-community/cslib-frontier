@@ -288,7 +288,7 @@ theorem exists_norm_le_exp_of_inner_le [FiniteDimensional ℝ E]
       _ = m * (M / m * Real.exp (-(2 * α) * t) * ‖x 0‖ ^ 2) := by field_simp
   have h := le_of_mul_le_mul_left h hm
   refine pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero |>.1 ?_
-  rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), ← Real.exp_nat_mul]
+  rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), ← Real.exp_natCast_mul]
   convert h using 3
   push_cast
   ring_nf
@@ -425,7 +425,7 @@ theorem IsTrajectoryOn.sqrt_mul_exp_le_norm (hx : A.IsTrajectoryOn x (Ici 0)) {�
   have hP := norm_pos_of_inner_neg h0
   have h := hx.exp_mul_neg_inner_le hK ht
   refine (pow_le_pow_iff_left₀ (by positivity) (norm_nonneg _) two_ne_zero).1 ?_
-  rw [mul_pow, Real.sq_sqrt (div_nonneg (by linarith) hP.le), ← Real.exp_nat_mul,
+  rw [mul_pow, Real.sq_sqrt (div_nonneg (by linarith) hP.le), ← Real.exp_natCast_mul,
     div_mul_eq_mul_div, div_le_iff₀ hP]
   convert h using 1 <;> push_cast <;> ring_nf
 
