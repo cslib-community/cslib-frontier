@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -242,10 +243,9 @@ private theorem hybridGame_welfare_eq (M : SSVCGMechanism ι) (U : ι → ℝ �
     (x : ι → ℝ) :
     (M.hybridGame U θ i).welfare x =
       U i (x i) + ∑ j ∈ Finset.univ.erase i, M.surrogate (θ j) (x j) := by
-  simp only [KellyGame.welfare, hybridGame, ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-    Function.update_self]
-  exact congrArg (U i (x i) + ·) (Finset.sum_congr rfl fun j hj => by
-    rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)])
+  simpa only [KellyGame.welfare, hybridGame] using
+    Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j (u : ℝ → ℝ) => u (x j))
+      (fun j => M.surrogate (θ j)) (U i)
 
 private theorem payoff_eq_hybridWelfare_sub_pivot (M : SSVCGMechanism ι) (U : ι → ℝ → ℝ)
     (θ : ι → ℝ) (i : ι) :
