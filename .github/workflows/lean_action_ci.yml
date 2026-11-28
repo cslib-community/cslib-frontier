@@ -152,8 +152,9 @@ jobs:
 
   # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
   # `main` has saved a `.lake` snapshot for the current pins (scripts/ci/cold_cache_gate.py).
-  # `lean-checks` starts whatever this job's result. Set DISABLE_COLD_CACHE_GATE to `1` or `true`
-  # to skip it.
+  # `lean-checks` starts whatever this job's result. A pull request waits up to 300 minutes. A merge
+  # group waits as long as the merge queue's check timeout allows, which the script reads from the
+  # rules of `main`. Set DISABLE_COLD_CACHE_GATE to `1` or `true` to skip the job.
   cold-cache-gate:
     needs: select-checks
     if: >-
@@ -163,8 +164,8 @@ jobs:
       vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
     name: Wait for the first main cache
     runs-on: ubuntu-latest
-    # The script stops within a few minutes of its 150-minute cap; this only backstops a hang.
-    timeout-minutes: 160
+    # The script stops within a few minutes of its longest wait; this only backstops a hang.
+    timeout-minutes: 310
     permissions:
       contents: read
       actions: read

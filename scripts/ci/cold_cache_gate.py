@@ -4,8 +4,15 @@
 After a change of `lean-toolchain` or `lake-manifest.json`, no snapshot matches until the first
 `main` build on the new pins has saved one, and a build that starts before then compiles
 everything from scratch. The build starts at once when the snapshot exists, when this commit
-itself changes the pins, when no `main` build is running, or after MAX_WAIT. Repeated errors also
-let it start, and the script always exits 0. Needs `gh` with `actions: read`.
+itself changes the pins, when no `main` build is running, or after the longest wait for its event
+(`max_wait`). Repeated errors also let it start, and the script always exits 0. Needs `gh` with
+`actions: read`.
+
+A build released by the longest wait has no snapshot and compiles from scratch. A merge group must
+still finish that build before the merge queue's check timeout fails it, so its wait is that
+timeout less COLD_BUILD and MARGIN. The timeout is read from the rules of `main`: at 180 minutes a
+group waits 20 minutes, and at GitHub's maximum of 360 it waits 200, which is longer than the 183
+minutes `main` took to save the first snapshot after #7736.
 """
 import os
 import subprocess
@@ -16,8 +23,11 @@ try:
 except ModuleNotFoundError:
     from cancel_stale_merge_groups import ACTIVE, WORKFLOW, Error, gh, reason
 
-# Leaves room for one build inside the merge queue's 180-minute check timeout.
-MAX_WAIT = 150 * 60
+# The slowest from-scratch merge-group run after the toolchain bump in #7736, queueing included.
+COLD_BUILD = 140 * 60
+MARGIN = 20 * 60
+# Pull requests have no check timeout. This is under the six-hour limit on a hosted job.
+PULL_REQUEST_WAIT = 300 * 60
 POLL = 5 * 60
 RETRY = 60
 MAX_ERRORS = 3
@@ -46,10 +56,29 @@ def changes_pins() -> bool:
     return status == 1
 
 
-def gate(repository: str, prefix: str) -> tuple[str, int]:
+def queue_timeout(repository: str) -> int:
+    """The merge queue's check timeout for `main`, in seconds."""
+    for rule in gh(f"repos/{repository}/rules/branches/main"):
+        if rule["type"] == "merge_queue":
+            return rule["parameters"]["check_response_timeout_minutes"] * 60
+    raise ValueError("main has no merge queue rule")
+
+
+def max_wait(repository: str, event: str) -> int:
+    """The longest a build for `event` may be held, in seconds; see the module docstring."""
+    if event != "merge_group":
+        return PULL_REQUEST_WAIT
+    try:
+        return max(0, queue_timeout(repository) - COLD_BUILD - MARGIN)
+    except Error as error:
+        print(f"Could not read the merge queue's check timeout: {reason(error)}")
+        return 0
+
+
+def gate(repository: str, prefix: str, max_wait: int) -> tuple[str, int]:
     """Wait as the module docstring describes; return why the build may start and the wait.
 
-    The wait is elapsed time, so slow probes count against MAX_WAIT as sleeps do. Only the last
+    The wait is elapsed time, so slow probes count against `max_wait` as sleeps do. Only the last
     round of probes can run past it.
     """
     start = time.monotonic()
@@ -70,14 +99,16 @@ def gate(repository: str, prefix: str) -> tuple[str, int]:
                 return "repeated errors", int(time.monotonic() - start)
             step = RETRY
         waited = int(time.monotonic() - start)
-        if waited >= MAX_WAIT:
-            return "maximum wait reached", waited
+        if waited >= max_wait:
+            return f"waited the longest allowed, {max_wait // 60} min", waited
         print(f"No main snapshot for {prefix} yet; waited {waited // 60} min.")
-        time.sleep(min(step, MAX_WAIT - waited))
+        time.sleep(min(step, max_wait - waited))
 
 
 def main() -> int:
-    why, waited = gate(os.environ["GITHUB_REPOSITORY"], os.environ["LAKE_KEY_PREFIX"])
+    repository = os.environ["GITHUB_REPOSITORY"]
+    why, waited = gate(repository, os.environ["LAKE_KEY_PREFIX"],
+                       max_wait(repository, os.environ["GITHUB_EVENT_NAME"]))
     notice = "::notice title=Cold-cache gate::" if waited >= RETRY else ""
     print(f"{notice}Lean build may start: {why} (waited {waited // 60} min).")
     return 0
