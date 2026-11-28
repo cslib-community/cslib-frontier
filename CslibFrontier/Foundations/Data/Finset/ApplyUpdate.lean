@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.Fintype.Defs
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
@@ -26,6 +27,8 @@ untouched factors are collected over `s.erase i`, the form produced by `Finset.m
   `∏ j ∈ s, g j (Function.update f i b j) = g i b * ∏ j ∈ s.erase i, g j (f j)`.
 * `Finset.prod_apply_update_of_notMem`, `Finset.sum_apply_update_of_notMem`: for `i ∉ s`,
   the product or sum is unchanged.
+* `Fintype.sum_update_sub_add_eq`: subtracting and adding the same amount at distinct
+  coordinates preserves the total sum.
 -/
 
 public section
@@ -53,3 +56,18 @@ theorem prod_apply_update_of_notMem {ι M : Type*} {α : ι → Type*} [CommMono
   rw [Pi.map_update, prod_update_of_notMem hi]
 
 end Finset
+
+namespace Fintype
+
+/-- Transferring `a` from coordinate `i` to a distinct coordinate `j` preserves the total sum. -/
+theorem sum_update_sub_add_eq {ι M : Type*} [Fintype ι] [DecidableEq ι] [AddCommGroup M]
+    (f : ι → M) {i j : ι} (hij : i ≠ j) (a : M) :
+    ∑ k, Function.update (Function.update f i (f i - a)) j (f j + a) k = ∑ k, f k := by
+  have hi : i ∈ Finset.univ.erase j := Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩
+  rw [Finset.sum_update_of_mem (Finset.mem_univ j), Finset.sdiff_singleton_eq_erase,
+    Finset.sum_update_of_mem hi, Finset.sdiff_singleton_eq_erase,
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ j), ← Finset.add_sum_erase _ _ hi,
+    ← add_assoc (f j + a), add_assoc (f j) a, add_comm a (f i - a),
+    sub_add_cancel, add_assoc]
+
+end Fintype

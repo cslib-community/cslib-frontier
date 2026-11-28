@@ -254,17 +254,6 @@ theorem nonneg_flowShift {ι : Type*} [DecidableEq ι] {i : ι} {S : Finset ι} 
   · exact hS k hkS
   · exact hx k
 
-/-- Shifting `t` units of flow from link `i` to a distinct link `j` preserves total flow. -/
-theorem sum_update_sub_add_eq [DecidableEq Link] (x : Link → ℝ) {i j : Link} (hij : i ≠ j)
-    (t : ℝ) :
-    ∑ k, Function.update (Function.update x i (x i - t)) j (x j + t) k = ∑ k, x k := by
-  have hi : i ∈ Finset.univ.erase j := Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩
-  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ j) (fun _ u => u),
-    Finset.sum_apply_update_of_mem hi (fun _ u => u) x,
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ j),
-    ← Finset.add_sum_erase _ _ hi]
-  ring
-
 /-- Shifting `t ∈ [0, x i]` units of flow from link `i` to `j` preserves coordinatewise
 nonnegativity. -/
 theorem nonneg_update_sub_add {ι : Type*} [DecidableEq ι] {x : ι → ℝ} (hx : ∀ k, 0 ≤ x k)
@@ -501,7 +490,7 @@ theorem exists_isPricedWardrop {d R : ℝ} {latency : Link → ℝ → ℝ}
     have hnonneg := nonneg_of_hasDerivAt_of_forall_pos hi hcurve fun t ht0 hti => by
       simp only [sub_zero, add_zero, Function.update_eq_self]
       exact hxMin ⟨fun k => nonneg_update_sub_add hxFeas.1 ht0.le hti.le k,
-        (sum_update_sub_add_eq x hij t).trans_le hxFeas.2⟩
+        (Fintype.sum_update_sub_add_eq x hij t).trans_le hxFeas.2⟩
     linarith
   · intro i hi
     have hcurve : HasDerivAt (fun t => pot (Function.update x i (x i - t)))
@@ -604,7 +593,7 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
       have h0 := nonneg_of_hasDerivAt_of_forall_pos hi hg_deriv fun t ht0 hti => by
         simp only [g, sub_zero, add_zero, Function.update_eq_self, neg_le_neg_iff]
         exact hopt.2 _ ⟨fun k => nonneg_update_sub_add hopt.1.1 ht0.le hti.le k,
-          (sum_update_sub_add_eq xS hij t).trans_le hopt.1.2⟩
+          (Fintype.sum_update_sub_add_eq xS hij t).trans_le hopt.1.2⟩
       linarith
     have hdec : ∀ i, 0 < xS i → 0 ≤ R - latency i (xS i) - xS i * latencyDeriv i (xS i) := by
       intro i hi
@@ -1096,7 +1085,7 @@ theorem markup_ge_mul_deriv_of_wardrop_bestResponse {Link : Type*} [Fintype Link
         hmono_i (Set.mem_Ici.mpr (by linarith)) (Set.mem_Ici.mpr hxi.le) (by linarith)
       have hp'0 : ∀ k, 0 ≤ p' k := fun k => by
         simp only [p', cStar, Function.update_apply]; split_ifs <;> linarith [hp k, hp i]
-      have hx'sum : ∑ k, x' k = d := (sum_update_sub_add_eq x hqi δ).trans hsum_d
+      have hx'sum : ∑ k, x' k = d := (Fintype.sum_update_sub_add_eq x hqi δ).trans hsum_d
       have hcost : ∀ k, cStar ≤ latency k (x' k) + p' k ∧
           (0 < x' k → latency k (x' k) + p' k = cStar) := fun k => by
         by_cases hkq : k = q
