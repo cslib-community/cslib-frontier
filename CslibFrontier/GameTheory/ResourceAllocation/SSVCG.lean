@@ -207,8 +207,9 @@ theorem allocation_eq_of_isSocialOptimum {M : SSVCGMechanism ι} (hC : 0 ≤ M.c
 
 theorem clarkePivot_update_self [DecidableEq ι] (θ : ι → ℝ) (i : ι) (t : ℝ) :
     M.clarkePivot (Function.update θ i t) i = M.clarkePivot θ i :=
-  congrArg sSup (image_congr fun _ _ => Finset.sum_congr rfl fun j hj => by
-    rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)])
+  congrArg sSup (image_congr fun x _ =>
+    Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+      (fun j r => M.surrogate r (x j)) θ t)
 
 /-- Clarke-pivot SSVCG payments are always nonnegative for admissible surrogate families. -/
 theorem payment_nonneg [DecidableEq ι] {M : SSVCGMechanism ι} (hC : 0 ≤ M.capacity)

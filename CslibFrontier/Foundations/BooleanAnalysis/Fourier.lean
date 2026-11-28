@@ -203,7 +203,7 @@ variable {i : ι} {S : Finset ι}
 /-- Changing a bit outside `S` leaves the character of `S` unchanged. -/
 theorem chi_update_of_notMem (hi : i ∉ S) (x : ι → Bool) (b : Bool) :
     chi R S (Function.update x i b) = chi R S x :=
-  prod_congr rfl fun _ hj => by rw [Function.update_of_ne (ne_of_mem_of_not_mem hj hi)]
+  prod_apply_update_of_notMem hi (fun _ (a : Bool) => (-1 : R) ^ a.toNat) x b
 
 /-- Setting a bit in `S` to `b` splits off the sign `(-1) ^ b` from the character of `S`. -/
 theorem chi_update_of_mem (hi : i ∈ S) (x : ι → Bool) (b : Bool) :
