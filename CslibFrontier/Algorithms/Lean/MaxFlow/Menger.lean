@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -133,7 +134,7 @@ private theorem exists_cap_flowPaths (N : Network V) (hst : N.s ≠ N.t) :
   refine ⟨S, hScut.1, fun i => P (Fin.cast hk.symm i), fun i => ?_, fun u v => ?_, fun i j a b =>
       ?_⟩
   · obtain ⟨hnd, hs, ht, hpos⟩ := hP (Fin.cast hk.symm i)
-    exact ⟨hnd, hs, ht, Digraph.isChain_iff_forall_mem_zip_tail.mpr fun e he =>
+    exact ⟨hnd, hs, ht, List.isChain_iff_forall_mem_consecutivePairs.mpr fun e he =>
       lt_of_lt_of_le (hpos e (pathArcs_eq_zip_tail _ ▸ he)) (hcap e.1 e.2)⟩
   · refine (Finset.card_le_card_of_injOn (Fin.cast hk.symm)
       (fun _ hi => by simpa [pathArcs_eq_zip_tail] using hi)
@@ -335,11 +336,11 @@ private theorem exists_unit_flowPaths (G : Digraph V) [DecidableRel G.Adj] {s t 
   have hk := cutCapacity_unitNetwork G s t S
   have hadj : ∀ i, ∀ e ∈ (P i).zip (P i).tail, G.Adj e.1 e.2 := fun i e he => by
     have hpos : 0 < (unitNetwork G s t).cap e.1 e.2 :=
-      (Digraph.isChain_iff_forall_mem_zip_tail.mp (hP i).2.2.2) e he
+      (List.isChain_iff_forall_mem_consecutivePairs.mp (hP i).2.2.2) e he
     simp only [unitNetwork] at hpos; split_ifs at hpos with h <;> [exact h; omega]
   refine ⟨S, hScut.1, hScut.2, fun i => P (Fin.cast hk.symm i),
     fun i => ⟨(hP _).1, (hP _).2.1, (hP _).2.2.1,
-      Digraph.isChain_iff_forall_mem_zip_tail.mpr (hadj _)⟩,
+      List.isChain_iff_forall_mem_consecutivePairs.mpr (hadj _)⟩,
     fun i j hij e hei hej => ?_, fun i j a b => hanti _ _ a b⟩
   have h2 : 1 < (Finset.univ.filter fun l => (e.1, e.2) ∈ (P l).zip (P l).tail).card :=
     Finset.one_lt_card.mpr ⟨_, by simpa using hei, _, by simpa using hej,
@@ -400,7 +401,7 @@ theorem exists_arcDisjoint_iff_forall_isArcCut [Finite V] (G : Digraph V) (s t :
             obtain ⟨hq, -, hzip⟩ := Multidigraph.isDipath_pmap_zip_tail
               (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) (fun e he => ⟨e, he⟩)
               (fun _ _ => ⟨rfl, rfl⟩) hp.1 hp.2.1 hp.2.2.1
-              (Digraph.isChain_iff_forall_mem_zip_tail.mp hp.2.2.2)
+              (List.isChain_iff_forall_mem_consecutivePairs.mp hp.2.2.2)
             obtain ⟨a, ha, haC'⟩ := hC' _ hq
             exact ⟨a.val, hzip ▸ List.mem_map_of_mem ha, Finset.mem_map_of_mem _ haC'⟩
           simpa using h _ hCut
@@ -542,7 +543,8 @@ theorem exists_internallyDisjoint_eq_isVertexCut [Finite V] (G : Digraph V) {s t
   have htT : t ∉ T := fun h => htR ((hT t).mp h).1
   have hTcut : G.IsVertexCut s t T := by
     refine ⟨hsT, htT, fun p ⟨_, hps, hpt, hchain⟩ => ?_⟩
-    rw [Digraph.isChain_iff_forall_mem_zip_tail, ← pathArcs_eq_zip_tail] at hchain
+    rw [List.isChain_iff_forall_mem_consecutivePairs, List.consecutivePairs,
+      ← pathArcs_eq_zip_tail] at hchain
     obtain ⟨e, he, hSe, hSe'⟩ := exists_mem_pathArcs_boundary
       (fun v => (v, false) ∈ f.reachableCut ∨ v = s) hps hpt (Or.inr rfl)
       (by rintro (h | h); exacts [htR h, hst h.symm])
@@ -579,7 +581,8 @@ theorem exists_internallyDisjoint_eq_isVertexCut [Finite V] (G : Digraph V) {s t
     simp [split_flow_same, split_flow_ft_ne f (fun h => h.2.1 h.1), ← Nat.cast_sum, hin]
   obtain ⟨P, hP, hcount⟩ := g.exists_flowPaths
   have hPdi : ∀ i, G.IsDipath s t (P i) := fun i =>
-    ⟨(hP i).1, (hP i).2.1, (hP i).2.2.1, Digraph.isChain_iff_forall_mem_zip_tail.mpr fun e he =>
+    ⟨(hP i).1, (hP i).2.1, (hP i).2.2.1,
+      List.isChain_iff_forall_mem_consecutivePairs.mpr fun e he =>
       by_contra fun hne => ((hP i).2.2.2 e (pathArcs_eq_zip_tail _ ▸ he)).ne'
         (split_flow_tf_zero f hne)⟩
   have hPdisj : Digraph.InternallyDisjoint s t P := by

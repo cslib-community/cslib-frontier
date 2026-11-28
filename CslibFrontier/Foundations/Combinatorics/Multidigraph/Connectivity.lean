@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.List.Chain
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Data.Fintype.Card
 
 /-!
@@ -112,38 +113,21 @@ theorem IsDipath.zip_tail_vertices {s t : V} {q : List E} (hq : IsDipath src tgt
 `toDigraph src tgt`. -/
 theorem IsDipath.isChain_toDigraph {s t : V} {q : List E} (hq : IsDipath src tgt s t q) :
     (s :: q.map tgt).IsChain (toDigraph src tgt).Adj := by
-  have hall (p) (hp : p ∈ (s :: q.map tgt).zip (s :: q.map tgt).tail) :
-      (toDigraph src tgt).Adj p.1 p.2 :=
-    let ⟨e, _, he⟩ := List.mem_map.mp (hq.zip_tail_vertices ▸ hp)
-    he ▸ ⟨e, rfl, rfl⟩
-  generalize s :: q.map tgt = vs at hall
-  induction vs with
-  | nil => exact List.isChain_nil
-  | cons x xs ih =>
-    rcases xs with _ | ⟨y, ys⟩
-    · exact List.isChain_singleton x
-    · exact List.isChain_cons_cons.mpr ⟨hall (x, y) List.mem_cons_self,
-        ih fun p hp => hall p (List.mem_cons_of_mem (x, y) hp)⟩
+  rw [List.isChain_iff_forall_mem_consecutivePairs, List.consecutivePairs, hq.zip_tail_vertices]
+  intro p hp
+  obtain ⟨e, _, rfl⟩ := List.mem_map.mp hp
+  exact ⟨e, rfl, rfl⟩
 
 /-- Every simple directed path `IsDipath src tgt s t q` uses each arc at most once (`q.Nodup`),
 because its visited target vertices `q.map tgt` are duplicate-free. -/
 theorem IsDipath.nodup {s t : V} {q : List E} (hq : IsDipath src tgt s t q) : q.Nodup :=
   (List.nodup_cons.mp hq.2.1).2.of_map tgt
 
-private theorem reflTransGen_of_isChain_adj {R : V → V → Prop} :
-    ∀ {l : List V} {u v : V}, l.IsChain R → l.head? = some u → l.getLast? = some v →
-      Relation.ReflTransGen R u v
-  | [], _, _, _, hu, _ => by simp at hu
-  | [_], _, _, _, hu, hv => Option.some.inj hu ▸ Option.some.inj hv ▸ .refl
-  | x :: y :: rest, u, v, hc, hu, hv => by
-    obtain rfl : x = u := Option.some.inj hu
-    rw [List.isChain_cons_cons] at hc
-    exact .head hc.1 (reflTransGen_of_isChain_adj hc.2 rfl (by simpa using hv))
-
 /-- Every multidigraph dipath from `s` to `t` witnesses reachability in `toDigraph src tgt`. -/
 theorem IsDipath.reflTransGen_toDigraph {s t : V} {q : List E} (hq : IsDipath src tgt s t q) :
     Relation.ReflTransGen (toDigraph src tgt).Adj s t :=
-  reflTransGen_of_isChain_adj hq.isChain_toDigraph rfl hq.getLast?_vertices
+  List.relationReflTransGen_of_exists_isChain_cons _ hq.isChain_toDigraph
+    ((List.getLast_eq_iff_getLast?_eq_some _).mpr hq.getLast?_vertices)
 
 private theorem isDipath_tail_of_mem_map_tgt {b v a : V} :
     ∀ {q : List E}, IsDipath src tgt b v q → a ∈ q.map tgt → ∃ q', IsDipath src tgt a v q'

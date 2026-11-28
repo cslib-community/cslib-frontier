@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.List.Defs
 import Mathlib.Data.Fin.Basic
+import Mathlib.Data.List.Chain
 
 /-!
 # Consecutive pairs in lists
 
-This module provides lemmas about `List.consecutivePairs` and its interaction with `flatMap`.
+This module relates `List.consecutivePairs` to `List.IsChain` and describes its interaction with
+`flatMap`.
 -/
 
 public section
@@ -29,6 +31,15 @@ namespace List
 
 @[simp] theorem consecutivePairs_singleton {α : Type*} (a : α) :
     List.consecutivePairs [a] = [] := rfl
+
+/-- A list is an `r`-chain exactly when each consecutive pair satisfies `r`. -/
+theorem isChain_iff_forall_mem_consecutivePairs {α : Type*} {r : α → α → Prop} :
+    ∀ {l : List α}, l.IsChain r ↔ ∀ e ∈ l.consecutivePairs, r e.1 e.2
+  | [] => by simp
+  | [_] => by simp
+  | a :: b :: rest => by
+    rw [isChain_cons_cons, consecutivePairs_cons_cons, forall_mem_cons,
+      isChain_iff_forall_mem_consecutivePairs]
 
 theorem consecutivePairs_append {α : Type*} {l₁ l₂ : List α}
     (h₁ : l₁ ≠ []) (h₂ : l₂ ≠ []) :
