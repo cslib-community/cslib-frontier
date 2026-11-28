@@ -208,4 +208,16 @@ theorem proofTree_of_replay [DecidableRel C.orChild] (w : G → ℕ)
           exact ⟨p, by simpa only [ProofForest.choices, List.append_nil] using hc,
             by simpa only [ProofForest.weight, Nat.add_zero] using hw⟩
 
+/-- If the gate has a unique minimum proof tree, exactly one choice list replays to
+its weight with the root-layer fuel bound. -/
+theorem ProofTree.existsUnique_replay_min [DecidableRel C.orChild] (w : G → ℕ) {g : G}
+    (p : ProofTree C g) (hp : IsMinOn (ProofTree.weight w) Set.univ p)
+    (huniq : ∀ q : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ q → q = p) :
+    ∃! choices, C.replayProofTree w (2 ^ (C.layer g + 1) - 1) [g] choices = some (p.weight w) := by
+  refine ⟨p.choices, p.replay_choices_of_layer w, fun choices h => ?_⟩
+  obtain ⟨q, hchoices, hweight⟩ := proofTree_of_replay w h
+  have hq : IsMinOn (ProofTree.weight w) Set.univ q :=
+    isMinOn_univ_iff.mpr fun r => hweight.symm ▸ isMinOn_univ_iff.mp hp r
+  rw [← hchoices, huniq q hq]
+
 end Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
