@@ -15,12 +15,11 @@ it once and outputs the reply, so it tells `bitPkg true` from `bitPkg false` wit
 reaches the session `j` and again sees `b` (`eval_run_askSession`), so the hybrid bound
 `advantage_parFin_le_sum` splits the multi-session advantage `1` into single-session advantages
 whose sum is at least `1`. With a global package, two forwarding sessions `Machine.id` reach the
-global package, two forwarding sessions `Machine.id` reach the global package `bitPkg true`, while
-two sessions of `falsePkg` answer `false` without consulting it; the global hybrid bound
-`advantage_globalWorld_le_sum` then splits the advantage `1` of `askGlobal` into single-session
-advantages in the presence of the global package. A mutable global counter `counterPkg` further
-verifies that session `0`, session `1`, and direct global queries share a single state
-(`advantage_askSharedCounter`).
+global package `bitPkg true`, while two sessions of `falsePkg` answer `false` without consulting
+it; the global hybrid bound `advantage_globalWorld_le_sum` then splits the advantage `1` of
+`askGlobal` into single-session advantages in the presence of the global package. A mutable global
+counter `counterPkg` further verifies that session `0`, session `1`, and direct global queries
+share a single state (`advantage_askSharedCounter`).
 -/
 
 namespace CslibFrontierTests.Crypto.SSP
@@ -122,7 +121,8 @@ theorem advantage_askGlobal :
   simp [Game.succProbability, PMF.pure_apply]
 
 /-- The global hybrid bound splits the advantage `1` of `askGlobal` between the single-session
-distinguishers of its two hops, each of which also queries the global package directly. -/
+distinguishers of its two hops, to each of which the global package port is available (exercised
+directly below by `askSharedCounter`). -/
 example : (1 : ℝ≥0) ≤ ∑ j : Fin 2, advantage
     (globalDistinguisher (fun _ => Machine.id bitSpec) (fun _ => falsePkg) askGlobal j)
     (eucWorld (Machine.id bitSpec) (bitPkg true)) (eucWorld falsePkg (bitPkg true)) :=

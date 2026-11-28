@@ -53,7 +53,7 @@ simulation, timing, and general computational polynomial-time UC execution remai
 ## Main results
 
 * `TokenState.halted_subset_next`, `TokenState.log_prefix_next`: monotonicity of halted nodes
-  and append-only growth of the delivered log under `TokenState.next`.
+  and append-only growth of the allowed-write log under `TokenState.next`.
 
 ## References
 
@@ -127,7 +127,7 @@ abbrev ReactiveNode (m : ℕ) (Msg : Type) : Type 1 :=
   Machine OracleSpec.empty (netSpec (Delivery m Msg) (Outcome m Msg))
 
 /-- Library construction (no cited definition): a control function over the log of previously
-delivered envelopes, returning `true` to allow a proposed write or `false` to disallow it
+allowed write envelopes, returning `true` to allow a proposed write or `false` to disallow it
 (narrower than §3.1.2 of [Canetti2020], JACM p. 28:23, where the control function reads the entire
 execution prefix and may be extended to redirect writes). -/
 abbrev ControlFunction (m : ℕ) (Msg : Type) : Type :=

@@ -32,8 +32,9 @@ Efficient corruption routing in `isPPT_exec`, `Environment.IsPPT.absorbHybrid`, 
 extraction hypothesis `ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1) encBits
 (encFinite (Fin n))`: on an arbitrary `party` port, an efficient decode-then-reencode round-trip
 does not by itself imply efficient projection of the `Fin n` party index. See
-`CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers` for this modelling note and the standard-port
-discharge via `WordPort.computable_partyIndex` when `party = WordPort.party input`.
+`CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers` for this modelling note, and
+`WordPort.computable_partyIndex` in `CslibFrontier.Crypto.Protocols.UC.WordInterface` for the
+standard-port discharge when `party = WordPort.party input`.
 
 ## Main results
 
@@ -100,8 +101,9 @@ the UC execution of a strict-PPT protocol, adversary and environment, whose prot
 replies are polynomially bounded in the activation parameter, is PPT in `(1^κ, z)`. Efficient
 corruption routing requires `hparty` (polynomial-time party-index extraction from encoded party
 requests, not implied by decode-then-reencode alone); see
-`CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers` for the standard-port discharge
-`WordPort.computable_partyIndex`. -/
+`CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers` for the modelling note and
+`WordPort.computable_partyIndex` in `CslibFrontier.Crypto.Protocols.UC.WordInterface` for the
+standard-port discharge. -/
 theorem isPPT_exec
     {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
@@ -124,8 +126,9 @@ theorem isPPT_exec
 `absorbHybrid C ρ Z` is strict PPT for a reply-bounded strict-PPT hybrid protocol and a strict-PPT
 environment of `ρ^σ`. Efficient corruption routing requires `hparty` (polynomial-time party-index
 extraction from encoded party requests, not implied by decode-then-reencode alone); see
-`CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers` for the standard-port discharge
-`WordPort.computable_partyIndex`. -/
+`CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers` for the modelling note and
+`WordPort.computable_partyIndex` in `CslibFrontier.Crypto.Protocols.UC.WordInterface` for the
+standard-port discharge. -/
 theorem Environment.IsPPT.absorbHybrid
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut}
@@ -148,7 +151,7 @@ outer caller has a polynomial-time computable cap on the wrapped parent's replie
 supported executions, for every stateful imported word oracle. As in `absorbHybrid`, efficient
 corruption routing requires `hparty` (polynomial-time party-index extraction from encoded party
 requests, discharged for `WordPort.party input` by `WordPort.computable_partyIndex` in
-`CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers`). -/
+`CslibFrontier.Crypto.Protocols.UC.WordInterface`). -/
 theorem Environment.IsPPT.absorbHybrid_of_reachable
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut}

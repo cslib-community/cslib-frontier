@@ -28,10 +28,11 @@ conventions:
 - `pushRun` returns `Option Bool`, yielding `none` if the initial node has not halted within
   `fuel` steps; `pushExec` reads `none` as `false`.
 
-Relating this push execution to the pull-style execution of
-`CslibFrontier.Crypto.Protocols.UC.Execution`, as well as bounding running time rather than
-scheduler steps and oracle call counts (computational polynomial-time UC execution), remain open
-under `#6043`.
+A three-node, query-bounded, sufficient-fuel pull-to-push bridge proving output-distribution
+equality with `CslibFrontier.Crypto.Protocols.UC.Execution` lives in
+`CslibFrontier.Crypto.Protocols.UC.PushProperties` (`Push.eval_pushExec_ucPushSystem`); arbitrary
+push systems, converse simulation, timing, and computational running-time bounds (rather than
+scheduler steps and oracle call counts) remain open under `#6043`.
 
 ## Main definitions
 
@@ -115,10 +116,10 @@ index, every write forced and sender-revealing, a control function over the allo
 an activation that ends without a write returning control to the initial node (a library
 convention). The result is the initial node's output bit, or `none` if it has not halted within
 `fuel` steps (a library convention, where `fuel` counts scheduler steps rather than running time).
-A three-node, sufficient-fuel, output-law embedding from
-`CslibFrontier.Crypto.Protocols.UC.Execution` into `pushExec` is proved in
-`CslibFrontier.Crypto.Protocols.UC.PushProperties` (`pushExec_pullToPush_eq_exec`); arbitrary push
-systems, converse simulation, timing, and computational running-time bounds remain open under
+A three-node, query-bounded, sufficient-fuel pull-to-push bridge proving Boolean
+output-distribution equality with `CslibFrontier.Crypto.Protocols.UC.Execution` is proved in
+`CslibFrontier.Crypto.Protocols.UC.PushProperties` (`Push.eval_pushExec_ucPushSystem`); arbitrary
+push systems, converse simulation, timing, and computational running-time bounds remain open under
 `#6043`. -/
 @[expose] def pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
     ProbComp (Option Bool) :=
