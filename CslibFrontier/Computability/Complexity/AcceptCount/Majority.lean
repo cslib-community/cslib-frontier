@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.List.Vote
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.MajorityVote
 import Mathlib.Tactic.Linarith
@@ -104,9 +105,7 @@ theorem acceptCount_plurality_ne_le {α β : Type} [DecidableEq β] (V : α × L
   have hcorrect : listStrictMajority (votes.map (· == truth)) = true →
       Cslib.ProbComp.plurality fallback votes = truth := by
     rw [listStrictMajority_eq_decide_count, decide_eq_true_eq, List.length_map]
-    have hcount : (votes.map (· == truth)).count true = votes.count truth := by
-      simp only [List.count_eq_countP, List.countP_map, Function.comp_def, beq_true]
-    rw [hcount]
+    rw [List.count_true_map_beq]
     exact Cslib.ProbComp.plurality_eq_of_length_lt_two_mul_count fallback
   simpa only [votes, List.map_map, Function.comp_def] using mt hcorrect hw
 
