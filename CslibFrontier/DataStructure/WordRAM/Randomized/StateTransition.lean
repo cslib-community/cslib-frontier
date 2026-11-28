@@ -1524,15 +1524,12 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
     let T_det : C.Seed × Data r_ds → ℝ≥0∞ := fun p => T_step (lift p)
     have hbind_eq : (ν_rel.map proj).bind μ_det = (ν_rel.bind μ_step).map proj := by
       rw [PMF.bind_map, PMF.map_bind]
-      ext q
-      simp only [PMF.bind_apply, Function.comp_apply, μ_det]
-      refine Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht => ?_
-      rw [hlift_proj t ht]
+      exact Cslib.Probability.PMF.bind_congr_on_support ν_rel _ _
+        fun t ht => congrArg (fun q => (μ_step q).map proj) (hlift_proj t ht)
     have hT_eq : (∑' p, (ν_rel.map proj) p * T_det p) = ∑' t, ν_rel t * T_step t := by
       rw [Cslib.Probability.PMF.tsum_map_mul]
-      refine Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht => ?_
-      dsimp only [T_det]
-      rw [hlift_proj t ht]
+      exact Cslib.Probability.PMF.tsum_mul_congr_support ν_rel
+        fun t ht => congrArg T_step (hlift_proj t ht)
     have hC_eq : (∑' t, ν_rel t * (C.charge t.state o : ℝ≥0∞)) = (C.charge s o : ℝ≥0∞) := by
       rw [Cslib.Probability.PMF.tsum_mul_congr_support ν_rel (g := fun _ => (C.charge s o : ℝ≥0∞))
         fun t ht => by rw [hs t ht], ENNReal.tsum_mul_right, ν_rel.tsum_coe, one_mul]

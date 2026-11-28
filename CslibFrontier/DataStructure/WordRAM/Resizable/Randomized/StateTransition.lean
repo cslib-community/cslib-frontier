@@ -390,14 +390,8 @@ noncomputable abbrev ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × 
       have rhs_eq :
           (∑' t, ν t * ((charge t.state o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞))) =
             (charge s o : ℝ≥0∞) + ∑' p, ν_det p * (potential p.1 p.2 : ℝ≥0∞) := by
-        calc
-          (∑' t, ν t * ((charge t.state o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞)))
-            = ∑' t, ν t * ((charge s o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞)) :=
-                Cslib.Probability.PMF.tsum_mul_congr_support ν fun t ht => by rw [hs t ht]
-          _ = (charge s o : ℝ≥0∞) + ∑' t, ν t * (potential t.seed t.data : ℝ≥0∞) := by
-                simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
-          _ = (charge s o : ℝ≥0∞) + ∑' p, ν_det p * (potential p.1 p.2 : ℝ≥0∞) := by
-                rw [Cslib.Probability.PMF.tsum_map_mul]
+        rw [Cslib.Probability.PMF.tsum_map_mul]
+        exact Cslib.Probability.PMF.tsum_mul_add_of_support ν fun t ht => by rw [hs t ht]
       rw [lhs_eq, rhs_eq]; exact hamort_det
 
 /-- Lift a `Randomized.StateTransitionImpl` certificate along any defined-evaluation basis
@@ -701,9 +695,9 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
       fun p => (μ_step (lift p)).map proj
     let T_det : C.Seed × RData r_ds → ℝ≥0∞ := fun p => T_step (lift p)
     have hbind_eq : (ν_rel.map proj).bind μ_det = (ν_rel.bind μ_step).map proj := by
-      rw [PMF.bind_map, PMF.map_bind]; ext q
-      simp only [PMF.bind_apply, Function.comp_apply, μ_det]
-      exact Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht => by rw [hlift_proj t ht]
+      rw [PMF.bind_map, PMF.map_bind]
+      exact Cslib.Probability.PMF.bind_congr_on_support ν_rel _ _
+        fun t ht => congrArg (fun q => (μ_step q).map proj) (hlift_proj t ht)
     have hT_eq : (∑' p, (ν_rel.map proj) p * T_det p) = ∑' t, ν_rel t * T_step t :=
       (Cslib.Probability.PMF.tsum_map_mul ..).trans
         (Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht =>
