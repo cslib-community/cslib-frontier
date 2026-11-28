@@ -778,6 +778,17 @@ It outputs `tM/v`, where `v` is the `t`-th smallest value.
 Each tail is bounded by `1/6` via Chebyshev, plus `1/m` for collisions, and the median of `O(log(1/δ))` copies gives `O(1/ε² · log m · log(1/δ))` bits.
 The LNCS page numbers come from the DOI record and were not checked against the typeset volume.
 
+<a id="bks13-prefix"></a>
+## bks13-prefix
+
+Widmer Bland, Gregory Kucherov and W. F. Smyth.
+“Prefix Table Construction and Conversion.”
+*Combinatorial Algorithms*, IWOCA 2013, LNCS 8288, pp. 41–53.
+The publisher’s abstract describes conversion in both directions for ordinary strings.
+Its prefix table records the longest match starting at each position (the Z-table), and its border array is the KMP prefix table.
+The Lean development uses zero-based indices.
+[Published abstract](https://doi.org/10.1007/978-3-642-45278-9_5)
+
 <a id="bland77"></a>
 ## bland77
 
@@ -3255,6 +3266,16 @@ As printed, Theorem 1.5 fails at degree `0`: for `f ≡ 1` and `i = 0` the `≥`
 The library's hypotheses therefore use a strict event and require `0 < w`.
 [Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) states Corollary 1.4 (third moment) and Theorem 1.5 (tail) as hypotheses (`KSThirdMomentBound`, `KSTailBound`), in the specialization quoted in [Saglam](#saglam27), Appendix A. They are not proved.
 
+<a id="kislitsyn64"></a>
+## kislitsyn64
+
+S. S. Kislitsyn.
+“On the selection of the kth element of an ordered set by pairwise comparisons.”
+*Sibirskii Matematicheskii Zhurnal* 5(3), 557–564, 1964.
+Section 1, p. 557, defines the worst-case comparison count on distinct keys and observes that reversing the order exchanges the largest and smallest ranks.
+The corollary concluding §2, p. 562, gives the exact count for rank two as `n − 1 + ⌊log₂(n − 1)⌋`, equal to `n + ⌈log₂ n⌉ − 2` for `n ≥ 2`.
+[Original article](https://www.mathnet.ru/eng/smj5024)
+
 <a id="kleeminty72"></a>
 ## kleeminty72
 
@@ -3500,7 +3521,7 @@ Ron Lavi.
 Chapter 12 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 301–329 (blank verso p. 330; ISBN `978-0-521-87282-9`).
 The library's key is `Lavi2007`.
 A university-hosted PDF of the book (non-printable publisher edition, viewed as rendered page images) was consulted on 2026-11-24 for TOC p. viii, chapter opener p. 301, §12.4 (pp. 317–320), the bibliography on p. 328, and the exercises on p. 329: Definition 12.23 (affine maximizer, p. 317; note that the printed text omits the constraints `kᵢ ≥ 0` and `∃ i, kᵢ > 0` needed for Theorem 12.24), Theorem 12.24 (Roberts' theorem, p. 318), Definition 12.25 (neutrality, p. 318), Theorem 12.26 (neutral Roberts' theorem, p. 318), Definition 12.27 and Claim 12.28 (positive association of differences / PAD, p. 318), Definition 12.29 and Claim 12.30 (Generalized-WMON, pp. 318–319), equation (12.13) (`P(x, y)`, p. 319), Claims 12.31–12.32 (p. 319), Claims 12.33–12.34 (p. 320), Exercise 12.6 (implementable rule failing Generalized-WMON on a restricted domain, p. 329), and Exercise 12.8 (`γ(x, y)` shift proof completing Roberts' theorem without neutrality, p. 329).
-The same 2007 book PDF (text extraction plus rendered page images of PDF pp. 342–348 and p. 350) was consulted on 2026-11-27 for §12.5 (pp. 321–327) and Exercise 12.4 (p. 329): Definition 12.35 (implementation in undominated strategies, p. 321), single-value players and Definitions 12.36–12.37 (iterative wrapper and proper procedures, p. 322), Lemma 12.38 (`2 ⌊log₂ v_max⌋ + 1` iteration bound, p. 323), Definitions 12.39–12.40 and Proposition 12.41 (improvement, `KSM-PROC`, and KSM dominant strategy, p. 323), Definition 12.42 and Claims 12.43–12.44 (local approximation and `OPT(R̄)` bound, p. 324; note that Definition 12.42 prints `W_j` where `W_{j+1}` is used in Lemma 12.47, and Claim 12.44's `5 log(v_max) c` vanishes at `v_max = 1`), Theorem 12.45 (KSM wrapper `O(log(v_max) c)` dominant-strategy approximation, p. 324), Definition 12.46 and Lemma 12.47 (`1-CA-PROC`, weak dominance of `D`, and `(3 + 2 √m)`-local approximation, pp. 325–326), Definition 12.48, Lemma 12.49, and Claim 12.50 (first-time shrink and `O(log²(v_max) c)` reduction, pp. 326–327), and Theorem 12.51 (`O(log²(v_max) √m)` undominated-strategy implementation for single-value players, p. 327; note the printed text writes `c` where `√m` is intended).
+The same 2007 book PDF (text extraction plus rendered page images of PDF pp. 342–348 and p. 350) was consulted on 2026-11-27 for §12.5 (pp. 321–327) and Exercise 12.4 (p. 329): Definition 12.35 (implementation in undominated strategies, p. 321), single-value players and Definitions 12.36–12.37 (iterative wrapper and proper procedures, p. 322), Lemma 12.38 (`2 ⌊log₂ v_max⌋ + 1` iteration bound, p. 323), Definitions 12.39–12.40 and Proposition 12.41 (improvement, `KSM-PROC`, and KSM dominant strategy, p. 323), Definition 12.42 and Claims 12.43–12.44 (local approximation and `OPT(R̄)` bound, p. 324; note that Definition 12.42 prints `W_j` where `W_{j+1}` is used in Lemma 12.47, and Claim 12.44's `5 log(v_max) c` vanishes at `v_max = 1`), Theorem 12.45 (KSM wrapper `O(log(v_max) c)` dominant-strategy approximation, p. 324; formalized as intermediate game-theoretic step `ksmProc_isDominantStrategyImpl_of_alg` without machine-model polynomial time), Definition 12.46 and Lemma 12.47 (`1-CA-PROC`, dominance of `D`, and `(3 + 2 √m)`-local approximation, pp. 325–326), Definition 12.48, Lemma 12.49, and Claim 12.50 (first-time shrink and `O(log²(v_max) c)` reduction, pp. 326–327), and Theorem 12.51 (`O(log²(v_max) √m)` undominated-strategy implementation for single-value players, p. 327; note the printed text writes `c` where `√m` is intended, and with initial bid `vᵢ⁰ = 1` unit-value players admit the silent strategy as a dominant strategy collapsing welfare by `Ω(m)` under strict weak dominance, so the current formalization records the reflexive intermediate step `oneCaProc_isVeryWeaklyDominatedClassImpl` and the unit-value impossibility `oneCaProc_not_isUndominatedImpl_unit`).
 Original article citations in this chapter (including Roberts 1979 and Babaioff–Lavi–Pavlov 2006) were not inspected.
 
 <a id="lean-validation"></a>
@@ -4626,7 +4647,7 @@ Also inspected on 2026-11-26 UTC from the typeset JACM article PDF for Section 2
 Toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), the minimum spanning forest decision-tree framework is formalized as intermediate steps in [DecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/DecisionTree.lean) ([Basic.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/DecisionTree/Basic.lean), [Canonical.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/DecisionTree/Canonical.lean), [Decomp.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/DecisionTree/Decomp.lean)) toward Theorem 5.8, proving exact-`m` equivalence for `optDepthMN` (`optDepthMN_eq_exact`), `MSFDecomposes` (Property 5.3), and the Corollary 5.6 component depth sum (`sum_optDepth_le_optDepthMN`).
 Also toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), the threshold-partition and contraction steps are formalized in [Contraction.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction.lean) ([Threshold.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction/Threshold.lean), [Robust.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction/Robust.lean)), where `WeaklySupported` adapts `Cslib.Multigraph.Supported` (`KhannaPuttermanSong2026`, Section 1.2 and Section 3.1) to `WeightedEdge` lists allowing duplicate weights, `DynamicDJPTree` and `weaklySupported_of_dynamicDJPTree` adapt Lemma 2.1, Definition 3.1, and Lemma 3.2 to dynamic Soft-Heap contractions with duplicate `ℕ` weights, and `maxsize_le_card_biUnion_of_stop` abstracts the stopping-rule step toward Lemma 3.3(c) without formalizing `Partition` and generalizing to disconnected graphs via an isolated-singleton disjunct.
 The independent source check inspected the typeset JACM article [§2, p. 18](https://www.cs.utexas.edu/~vlr/papers/jacm02.pdf#page=3) and [§5.1, pp. 25–27](https://www.cs.utexas.edu/~vlr/papers/jacm02.pdf#page=12), including Proposition 5.1 and Theorem 5.8, where the paper treats connected undirected graphs with distinct real weights and counts deterministic time against the worst-case decision-tree depth at exact `m, n`.
-In [Driver.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/OptimalMSF/Driver.lean), `optimalMSF_simpleGraph_isMST_spec` (registered as `pettie-ramachandran-optimal-mst-wordram`) realizes Theorem 5.8 via one deterministic, width-blind, random-free standard-basis Word-RAM program independent of word width on connected simple graphs `G : SimpleGraph (Fin n)` with word-representable natural weights that may tie, returning an encoded minimum spanning tree (`Kruskal.encode` / `Kruskal.encodeEdges`, `ExecutesList`, `SimpleGraph.IsMST`) in `C * (optDepthMN m n + 1)` instructions whenever logarithmic sufficient width fits `optimalMSFWordBound n m` and edge weights (with `optDepthMN_eq_exact` matching exact `(m, n)` decision-tree depth and any larger word width allowed).
+In [Driver.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/OptimalMSF/Driver.lean), `optimalMSF_simpleGraph_isMST_spec` (registered as `pettie-ramachandran-optimal-mst-wordram`) realizes Theorem 5.8 via one deterministic, width-blind, random-free standard-basis Word-RAM program independent of word width on connected simple graphs `G : SimpleGraph (Fin n)` with word-representable natural weights that may tie, returning an encoded minimum spanning tree (`Kruskal.encode` / `Kruskal.encodeEdges`, `ExecutesList`) certifying both `IsMinSpanningForest (graphEdges G wt) msfEs` and `SimpleGraph.IsMST` in `C * (optDepthMN m n + 1)` instructions whenever logarithmic sufficient width fits `optimalMSFWordBound n m` and edge weights (with `optDepthMN_eq_exact` matching exact `(m, n)` decision-tree depth and any larger word width allowed).
 The underlying raw-multigraph driver result `optimalMSF_wordRAM_spec` computes a minimum spanning forest in `C * (optDepthMN m n + m + n + 1)` instructions (accounting for `m > n.choose 2` saturation and isolated vertices), while Section 6's pointer-machine realization and the downstream linear-time DLMST objective remain separate and open under [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
 [Independent optimal MSF Word-RAM source check](https://github.com/cslib-community/cslib-frontier/pull/8967#pullrequestreview-6088523312).
 
@@ -4974,6 +4995,16 @@ Uwe Schöning.
 *A Probabilistic Algorithm for k-SAT and Constraint Satisfaction Problems*. 40th Annual Symposium on Foundations of Computer Science (FOCS 1999), 410–414. https://doi.org/10.1109/SFFCS.1999.814612 . Bibliographic metadata taken from `references.bib` (`Schoening1999`); the paywalled conference proceedings were not directly inspected, and no internal theorem or page locators are claimed.
 Cited at paper level for the `3n`-step randomized local-search trial on width-`k` CNFs and its `(2 (k - 1) / k) ^ n` amplified decision algorithm (`(4 / 3) ^ n` for `3`-SAT).
 
+<a id="schreier32"></a>
+## schreier32
+
+Józef Schreier.
+“O systemach eliminacji w turniejach.”
+*Mathesis Polska* 7(9–10), 154–160, 1932.
+Page 156, preliminary remark 2, equation (1), counts the knockout games and the second tournament among the champion’s direct opponents.
+Page 157, remark 3, applies the construction to the heaviest two of a set of distinct weights.
+[Original article](https://mbc.cyfrowemazowsze.pl/Content/15767/PDF/15767.pdf#page=16)
+
 <a id="schrijver03"></a>
 ## schrijver03
 
@@ -5027,7 +5058,7 @@ Section 3 (pp. 9–16) defines generalized median voter schemes on paths, their 
 Section 4 proves Theorem 2 (p. 21): every strategy-proof onto rule has a dictator on each cycle.
 `TreeEMVS` represents extended median voter schemes by branch-winning coalitions rather than by consistent path schemes; see its docstring for the correspondence.
 Strong group strategyproofness of these rules is proved in the library and is not stated in the paper.
-The cycle results cover shortest cycles only.
+[FacilityLocation/Cycle.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Cycle.lean) formalizes only the shortest-cycle and pure-cycle-graph step after Theorem 2; arbitrary-cycle dictatorship remains open ([#4327](https://github.com/cslib-community/cslib-frontier/issues/4327)).
 
 <a id="schummervohra07"></a>
 ## schummervohra07
@@ -5663,9 +5694,11 @@ Joachim von zur Gathen and Jürgen Gerhard.
 
 Robert A. Wagner and Michael J. Fischer.
 "The String-to-String Correction Problem."
-*Journal of the ACM* 21(1), 168–173, 1974. https://doi.org/10.1145/321796.321811 . The bibliographic data come from search summaries of the publisher record (2026-11-08).
-The full text is paywalled and was not inspected, so the paper's internal theorem and algorithm numbering is unverified and is not cited.
-The manual credits it with the edit-distance dynamic program under general letter costs, with traces (alignments) as the objects of minimum cost and with the `O(|x| |y|)` table, as these are standardly described.
+*Journal of the ACM* 21(1), 168–173, 1974. https://doi.org/10.1145/321796.321811 . Checked the [published paper](https://computingbiology.github.io/docs/wagner1974.pdf) on 2026-11-28.
+Section 2, p. 169, defines single-letter edits at arbitrary positions in successive words and gives the metric criterion.
+Section 3, properties (P1) and (P2), pp. 169–170, and Theorem 1, p. 171, identify the minimum sequence cost with the minimum trace cost under the paper’s letter-cost conditions.
+The Lean theorem `isLeast_editDist_unit` specializes this equality to one per insertion, deletion or change of letter, with free matches.
+Section 4, Theorem 2, p. 171, gives the dynamic programming recurrence.
 
 <a id="wang81"></a>
 ## wang81
