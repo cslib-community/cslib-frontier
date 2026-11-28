@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -185,10 +186,9 @@ theorem ExecSteps.bounded {B : Basis} {r_ds k_init : ℕ}
   induction h with
   | nil _ => exact hbdd
   | cons hstep _ ih =>
-    refine ih fun q_seq hq_seq => ?_
-    obtain ⟨t, ht, hq_map⟩ := (PMF.mem_support_bind_iff ..).mp hq_seq
-    obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq_map
-    exact ((hstep t ht).2.2.2.2 q hq).1
+    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => ?_)
+    rw [PMF.support_map, Set.forall_mem_image]
+    exact fun q hq => ((hstep t ht).2.2.2.2 q hq).1
 
 /-- Every operation `o ∈ ops` in an `ExecSteps` derivation has word-bounded encoded arguments on
 all input registers of `P`. -/

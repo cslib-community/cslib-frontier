@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
@@ -1513,8 +1514,7 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
       obtain rfl : s_t = s := hs _ ht
       rfl
     have hs₁ : ∀ q ∈ (ν_rel.bind μ_step).support, q.state = (D.stepFn s o).1 := by
-      intro q hq
-      supp_cases hq with ⟨t, ht, hq_step⟩
+      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_step => ?_
       obtain ⟨a, hstep_a, _, _, _⟩ := (hstep t ht).2 q hq_step
       rw [hs t ht] at hstep_a
       exact congrArg Prod.fst ((D.step_iff_stepFn s o q.state a).mp hstep_a)

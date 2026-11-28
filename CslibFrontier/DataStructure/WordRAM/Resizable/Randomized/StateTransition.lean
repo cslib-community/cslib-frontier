@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -487,8 +488,7 @@ theorem ExecSteps.caller_mem {C : StateTransitionImpl P D w base params s₀}
   induction h with
   | nil _ => exact h₀
   | cons hstep _ ih =>
-    refine ih fun q hq addr hlt => ?_
-    rw [PMF.mem_support_bind_iff] at hq; obtain ⟨t, ht, hq_t⟩ := hq
+    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_t addr hlt => ?_)
     exact (((hstep t ht).2 q hq_t).choose_spec.2.2.2 addr hlt).trans (h₀ t ht addr hlt)
 
 /-- **Trajectory-relative multi-operation expected-amortized telescope
@@ -687,7 +687,7 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
     have hlift_proj : ∀ t ∈ ν_rel.support, lift (proj t) = t :=
       fun ⟨θ, _, x⟩ ht => congrArg (CoupledRState.mk θ · x) (hs _ ht).symm
     have hs₁ : ∀ q ∈ (ν_rel.bind μ_step).support, q.state = (D.stepFn s o).1 := by
-      intro q hq; rw [PMF.mem_support_bind_iff] at hq; obtain ⟨t, ht, hq_s⟩ := hq
+      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_s => ?_
       obtain ⟨a, hstep_a, _, _, _⟩ := (hstep t ht).2 q hq_s; rw [hs t ht] at hstep_a
       exact congrArg Prod.fst ((D.step_iff_stepFn s o q.state a).mp hstep_a)
     obtain ⟨hex_rest_det, hC_rest, hs_final⟩ := ih hs₁
