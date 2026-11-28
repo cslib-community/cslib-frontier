@@ -650,7 +650,8 @@ private theorem pr02LoopAfterBoruvka_spec {w n_orig n₀ r0 tableFrontier n_prev
     rw [← hF_flat, ← hHl_len, ← hMC_len] at hs6_fr
     omega
   rw [hF_flat, hHl_len, hMC_len] at hsum_le_es
-  apply Memory.FramedTriple.post_modifies
+  refine Memory.FramedTriple.weaken (Q₁ := fun r t => Memory.Modifies _ _ t → _) ?_ subset_rfl
+    fun _ _ hq hm => hq hm
   apply Memory.FramedTriple.drop_fresh
   eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
   · eapply Memory.FramedTriple.call_eq hp_ft (Set.empty_subset _)

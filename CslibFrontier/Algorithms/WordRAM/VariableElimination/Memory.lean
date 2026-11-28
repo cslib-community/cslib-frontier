@@ -231,11 +231,9 @@ theorem memScan_framed {w : ℕ} (args : MemScanArgs) {xs : List ℕ} {s : Memor
     (hxs : Block.HoldsList args.base xs s.mem) (hlen : xs.length = args.len)
     (hb : args.base + args.len ≤ s.frontier) :
     Memory.FramedTriple w s (memScan args) args.len ∅ fun r t =>
-      r = (if args.target ∈ xs then 1 else 0) ∧ t = s := by
-  have h := Memory.FramedTriple.of_realization (S := ∅) (memScan_valid (w := w) args hb)
-    (by rw [memScan_state]) fun _ h => (h (by rw [memScan_state])).elim
-  rw [memScan_state, memScan_result hxs hlen] at h
-  exact h.mono (memScan_cost args s) fun _ _ => id
+      r = (if args.target ∈ xs then 1 else 0) ∧ t = s :=
+  Memory.FramedTriple.of_readOnly (memScan_valid (w := w) args hb) (memScan_state args s)
+    (memScan_result hxs hlen) (memScan_cost args s)
 
 /-! ### Descriptor writer (`writeDesc`), live partitioning (`partitionLive`), and `buildOutScope` -/
 

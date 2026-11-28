@@ -112,16 +112,6 @@ private theorem step_pow_sum_le {P t : ℕ} (ht : t ≤ P) (M : ℕ) :
     P * (4 * M ^ 2 + 4 * M + 3) + P * (M ^ 2 + M + 3) + t ≤ P * (5 * M ^ 2 + 5 * M + 7) := by
   nlinarith
 
-/-- A program with an admissible history and a cost bound meets a framed triple over `Set.univ`
-that fixes its result and final state: no program lowers the frontier. -/
-private theorem framed_univ_of_realization {α : Type} {w c : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
-    (hc : memoryCost p s ≤ c) :
-    Memory.FramedTriple w s p c Set.univ fun r t =>
-      r = (Memory.spec 0).clientResult s p ∧ t = (Memory.spec 0).clientState s p :=
-  framedTriple_iff_realization.mpr
-    ⟨hv, hc, ⟨Memory.frontier_le_clientState (w := 0) s p, fun _ _ h => (h trivial).elim⟩, rfl, rfl⟩
-
 private abbrev ChildPassPre (w : ℕ) (args : ChildPassArgs) (s : Memory.State) : Prop :=
   Fits w 2 ∧
   ∃ m adjL wtL LB LP tblB initL cap,
@@ -353,8 +343,8 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
   have hcp : Memory.FramedTriple w ⟨clear t.mem t.frontier tblPLen, t.frontier + tblPLen⟩
       (childPassProg cpArgs) (memoryCost (childPassProg cpArgs) t_a) Set.univ fun r t' =>
         r = (Memory.spec 0).clientResult t_a (childPassProg cpArgs) ∧ t' = t_c :=
-    framed_univ_of_realization hv_cp le_rfl
-  have hpp := framed_univ_of_realization hv_pp le_rfl
+    Memory.FramedTriple.univ_of_realization hv_cp le_rfl rfl rfl
+  have hpp := Memory.FramedTriple.univ_of_realization hv_pp le_rfl rfl rfl
   have hfit_alloc : Fits w (t.frontier + 2 ^ (inst.bagAt pFin).length) :=
     hfit_fr.of_le (by dsimp only [M] at hp_pow_le ⊢; omega)
   have hc_cp_M : memoryCost (childPassProg cpArgs) t_a ≤ 2 ^ M * (4 * M ^ 2 + 4 * M + 3) :=
@@ -524,7 +514,8 @@ theorem processNodesProg_spec {w : ℕ} (inst : MWISInstance) (descBase : ℕ)
         · rw [Function.update_of_ne hip, Fin.getElem_fin,
             Vector.getElem_set_ne _ _ fun h => hip (Fin.ext h).symm]
           exact hagree i s hs
-      refine (framed_univ_of_realization hv_step hc_step).mono le_rfl fun r t' ⟨hr, ht⟩ => ?_
+      refine (Memory.FramedTriple.univ_of_realization hv_step hc_step rfl rfl).mono le_rfl
+        fun r t' ⟨hr, ht⟩ => ?_
       subst hr ht
       refine ⟨by rw [hres_step]; omega, hfr_step.trans hfr_sub, tblList', hlay_next, ?_,
         hagree_next⟩

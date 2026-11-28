@@ -91,7 +91,6 @@ cost, and leaves the postcondition of the step.
   `Cslib.DataStructure.Memory.FramedTriple.dite_max`: conditionals with branch costs combined by
   `max`.
 * `Cslib.DataStructure.Memory.FramedTriple.drop_fresh`,
-  `Cslib.DataStructure.Memory.FramedTriple.post_modifies`,
   `Cslib.DataStructure.Memory.FramedTriple.weaken`: dropping the cells above the initial frontier
   from a frame, and postconditions that use the frame.
 * `Cslib.DataStructure.Memory.FramedTriple.of_readOnly`: a read-only program specified in the
@@ -174,12 +173,6 @@ theorem drop_fresh {p : Prog α} (h : FramedTriple w s p c (S ∪ Set.Ici s.fron
     FramedTriple w s p c S Q :=
   Triple.mono h le_rfl fun _ _ ⟨hm, hq⟩ =>
     ⟨⟨hm.1, fun a ha haS => hm.2 a ha fun h => h.elim haS fun h' => absurd h' (not_le.2 ha)⟩, hq⟩
-
-/-- A postcondition may assume the frame of the whole program. -/
-theorem post_modifies {p : Prog α}
-    (h : FramedTriple w s p c S fun r t => Memory.Modifies S s t → Q r t) :
-    FramedTriple w s p c S Q :=
-  Triple.mono h le_rfl fun _ _ ⟨hm, hq⟩ => ⟨hm, hq hm⟩
 
 /-- Weaken a postcondition with the help of the triple's own frame, and enlarge the frame. -/
 theorem weaken {p : Prog α} {Q₁ : α → State → Prop} (h : FramedTriple w s p c S₁ Q₁)

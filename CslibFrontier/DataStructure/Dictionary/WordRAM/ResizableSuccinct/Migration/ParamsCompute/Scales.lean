@@ -126,26 +126,23 @@ theorem writeRootHdrSubProg_spec
 
 /-! ## Logarithmic Scales (`computeLogScalesProg`) -/
 
--- FramedLoop candidate (`Primitives`): `subSatProg` as a framed triple fixing its result, so that
--- `framed_triple` calls it.
+-- The arithmetic primitives below as framed triples fixing their results, so that
+-- `framed_triple` calls them.
 private theorem subSat_ft {w r : ℕ} {s : Memory.State} (a b : ℕ) (h : a - b = r) :
     FramedTriple w s (subSatProg (a, b)) 0 ∅ fun r' t => r' = r ∧ t = s :=
   .of_readOnly (validHistory_subSatProg _ _) (clientState_subSatProg _ _)
     (by rw [clientResult_subSatProg, h]) (memoryCost_subSatProg _ _).le
 
--- FramedLoop candidate (`Primitives`)
 private theorem maxNat_ft {w : ℕ} {s : Memory.State} (a b : ℕ) :
     FramedTriple w s (maxNatProg (a, b)) 0 ∅ fun r' t => r' = max a b ∧ t = s :=
   .of_readOnly (validHistory_maxNatProg _ _) (clientState_maxNatProg _ _)
     (clientResult_maxNatProg _ _ _) (memoryCost_maxNatProg _ _).le
 
--- FramedLoop candidate (`Primitives`)
 private theorem minNat_ft {w r : ℕ} {s : Memory.State} (a b : ℕ) (h : min a b = r) :
     FramedTriple w s (minNatProg (a, b)) 0 ∅ fun r' t => r' = r ∧ t = s :=
   .of_readOnly (validHistory_minNatProg _ _) (clientState_minNatProg _ _)
     (by rw [clientResult_minNatProg, h]) (memoryCost_minNatProg _ _).le
 
--- FramedLoop candidate (`Primitives`)
 private theorem ifEqZero_ft {w r : ℕ} {s : Memory.State} (x t f : ℕ)
     (h : (if x = 0 then t else f) = r) :
     FramedTriple w s (ifEqZeroProg (x, (t, f))) 0 ∅ fun r' t => r' = r ∧ t = s :=
