@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Data.List.MinMax
 import Mathlib.Order.Nat
 
 /-!
@@ -331,9 +331,7 @@ private theorem heightRest_eq_foldr :
 /-- A bound on the height contribution of a list of branches is a bound for every child. -/
 theorem heightRest_le_iff {n : ℕ} : heightRest rest ≤ n ↔ ∀ e ∈ rest, e.child.height + 1 ≤ n := by
   rw [heightRest_eq_foldr]
-  refine ⟨fun h e he => ?_, fun h => List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr h)⟩
-  exact (List.le_max_of_le' 0
-    (List.mem_map_of_mem (f := fun e : Branch α β => e.child.height + 1) he) le_rfl).trans h
+  exact List.foldr_map_max_le_iff fun e : Branch α β => e.child.height + 1
 
 /-- Mapping a leaf maps the values of its entries. -/
 @[simp] theorem map_leaf (f : β → γ) :
