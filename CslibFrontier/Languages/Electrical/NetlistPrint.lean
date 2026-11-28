@@ -875,7 +875,10 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
     obtain ⟨c, rest, h1, h2⟩ := hzip nb hnb
     rw [h1, List.headD_cons, h2]
   rw [print, parse_printCards hprint, resolve, nodeRefs_toCards h0 hl, hfo,
-    elementNames_toCards hl, probesOf, hfilter, mapM_toProbe hnd h0 hbnd hn hl P.probes hpr]
+    elementNames_toCards hl]
+  -- `rw [resolve]` keeps the `let`s of `resolve` as `have`s; zeta-reduce them to rewrite below.
+  dsimp only
+  rw [probesOf, hfilter, mapM_toProbe hnd h0 hbnd hn hl P.probes hpr]
   simp only [hlow, hblow, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   rw [inputCount_toCards hl, hin, List.length_range, toCards,
     branchesOf_zipWith hnd h0 _ (fun k => branchesOf_probeCards P _ k _) _ _ 0
