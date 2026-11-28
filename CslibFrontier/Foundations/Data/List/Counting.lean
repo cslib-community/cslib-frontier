@@ -28,7 +28,7 @@ import Mathlib.Data.List.Nodup
   predicate with `countP` equal to `1` holds at a unique list index and at a unique member.
 -/
 
-@[expose] public section
+public section
 
 /-- Blocks of at most `k` elements each, one for each element of `l`, have at most `|l| k`
 elements in total. -/
