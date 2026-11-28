@@ -73,10 +73,16 @@ theorem incidenceRoutes_cover :
 theorem drawing_sizes : clausePositions.length = 74 ∧ incidenceRoutes.length = 154 := by
   decide +kernel
 
+/-- Every literal incidence appears exactly once in the route list. -/
+theorem incidenceEndpoints_nodup :
+    (incidenceRoutes.map fun e => (e.1, e.2.1)).Nodup := by decide +kernel
+
+private theorem variablePositions_nodup : (splitVariables.map variablePosition).Nodup :=
+  by decide +kernel
+
 /-- Variable vertices have distinct positions. -/
 theorem variablePosition_injective : Function.Injective variablePosition := by
-  have h : (splitVariables.map variablePosition).Nodup := by decide +kernel
-  exact fun v w => List.inj_on_of_nodup_map h (mem_splitVariables v) (mem_splitVariables w)
+  exact fun v w => List.inj_on_of_nodup_map variablePositions_nodup (mem_splitVariables v) (mem_splitVariables w)
 
 /-- Clause vertices are pairwise distinct. -/
 theorem clausePositions_nodup : clausePositions.Nodup := by decide +kernel
@@ -174,8 +180,13 @@ private theorem row_checked (e : ℕ × SplitVariable × Route) (he : e ∈ inci
 /-- Complete local certificate, assembled without a whole-table kernel computation. -/
 theorem geometry_check : LocalGeometry.Check geometry := by
   apply LocalGeometry.check_of_rows
-  · decide +kernel
-  · decide +kernel
+  · refine variablePositions_nodup.append clausePositions_nodup (List.disjoint_left.mpr ?_)
+    intro p hp
+    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hp
+    exact variablePosition_not_mem_clauses v
+  · simpa only [geometry, List.map_map, Function.comp_def, Prod.map, id_eq,
+      LocalIncidence.clauseIndex, LocalIncidence.variableIndex] using
+      List.Nodup.map (Function.injective_id.prodMap index_injective) incidenceEndpoints_nodup
   · rfl
   · rfl
   · intro e he

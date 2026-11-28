@@ -92,10 +92,6 @@ theorem clause_not_mem_support {e : ℕ × SplitVariable × Route}
     realPoint (clausePosition i) ∉ support e.2.2 :=
   not_mem_support_of_routeContactCheck (clause_avoidance_check e he i hi)
 
-/-- Every literal incidence appears exactly once in the route list. -/
-theorem incidenceEndpoints_nodup :
-    (incidenceRoutes.map fun e => (e.1, e.2.1)).Nodup := by decide +kernel
-
 /-- Every variable vertex lies in the core rectangle. -/
 theorem variable_bounds : ∀ v, 20 ≤ (variablePosition v).1 ∧ (variablePosition v).1 ≤ 220 ∧
     20 ≤ (variablePosition v).2 ∧ (variablePosition v).2 ≤ 220 := by decide +kernel
