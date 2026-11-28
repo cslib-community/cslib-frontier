@@ -47,33 +47,38 @@ def changes_pins() -> bool:
 
 
 def gate(repository: str, prefix: str) -> tuple[str, int]:
-    """Wait as the module docstring describes; return why the build may start and the wait."""
-    waited = errors = 0
+    """Wait as the module docstring describes; return why the build may start and the wait.
+
+    The wait is elapsed time, so slow probes count against MAX_WAIT as sleeps do. Only the last
+    round of probes can run past it.
+    """
+    start = time.monotonic()
+    errors = 0
     while True:
         try:
             if snapshot_exists(repository, prefix):
-                return "snapshot exists", waited
+                return "snapshot exists", int(time.monotonic() - start)
             if changes_pins():
-                return "this commit changes the pins", waited
+                return "this commit changes the pins", int(time.monotonic() - start)
             if not main_is_building(repository):
-                return "no main build is running", waited
+                return "no main build is running", int(time.monotonic() - start)
             errors, step = 0, POLL
         except Error as error:
             errors += 1
             print(f"Probe failed ({errors} of {MAX_ERRORS}): {reason(error)}")
             if errors == MAX_ERRORS:
-                return "repeated errors", waited
+                return "repeated errors", int(time.monotonic() - start)
             step = RETRY
+        waited = int(time.monotonic() - start)
         if waited >= MAX_WAIT:
             return "maximum wait reached", waited
         print(f"No main snapshot for {prefix} yet; waited {waited // 60} min.")
-        time.sleep(step)
-        waited += step
+        time.sleep(min(step, MAX_WAIT - waited))
 
 
 def main() -> int:
     why, waited = gate(os.environ["GITHUB_REPOSITORY"], os.environ["LAKE_KEY_PREFIX"])
-    notice = "::notice title=Cold-cache gate::" if waited else ""
+    notice = "::notice title=Cold-cache gate::" if waited >= RETRY else ""
     print(f"{notice}Lean build may start: {why} (waited {waited // 60} min).")
     return 0
 

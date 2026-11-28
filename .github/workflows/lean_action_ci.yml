@@ -163,7 +163,8 @@ jobs:
       vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
     name: Wait for the first main cache
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    # The script stops within a few minutes of its 150-minute cap; this only backstops a hang.
+    timeout-minutes: 160
     permissions:
       contents: read
       actions: read
