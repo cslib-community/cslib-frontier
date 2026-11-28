@@ -316,17 +316,18 @@ example :
   formulaWordGateValuesWithSignature_polySpace (ComputableInPolyTime.fst _ _)
     (ComputableInPolyTime.snd _ _)
 
+private theorem empty_formula_word_invalid : validFormulaWord [] ≠ true := by
+  intro hvalid
+  obtain ⟨p, hp⟩ := validFormulaWord_eq_true_iff.mp hvalid
+  cases p <;> simp [encFormula_apply, encFormula_tokens] at hp
+
 -- A malformed word has no comparison terms, so its sign reader can be arbitrary.
 example (termSign : List Bool → SignType) (x : Fin 0 → ℝ) :
     (formulaWordGateValues [] termSign).getD 0 false = true ↔
       x ∈ (Formula.ofWord []).solutionSet := by
   refine formulaWordGateValues_getD_zero_eq_true_iff [] termSign x ?_
   intro _ h
-  have hinvalid : validFormulaWord [] ≠ true := by
-    intro hvalid
-    obtain ⟨p, hp⟩ := validFormulaWord_eq_true_iff.mp hvalid
-    cases p <;> simp [encFormula_apply, encFormula_tokens] at hp
-  rw [formulaWordTokens_eq, Formula.ofWord_of_not_valid hinvalid] at h
+  rw [formulaWordTokens_eq, Formula.ofWord_of_not_valid empty_formula_word_invalid] at h
   simp [encFormula_tokens, FormulaToken.encodeTerms] at h
 
 -- The total view preserves the existential semantics of a satisfiable formula.
@@ -363,6 +364,32 @@ example : encPair encUnary encBits (0, encFormula 1
   rintro ⟨x, hx⟩
   have h := hx (fun _ => 1)
   simp [Formula.solutionSet, Term.eval, Fin.addCases] at h
+
+-- The empty word has no unary frame, even though the total scalar decoder has a fallback.
+example : ([] : List Bool) ∉ ExistsForallTheory := by
+  have h : existsForallWordDecoder.decode [] = none := by
+    rw [PartialDecoder.decode_eq_none_iff]
+    rintro ⟨⟨r, matrix⟩, h⟩
+    simp [encPair, frame] at h
+  rw [mem_ExistsForallTheory_iff_decode, h]
+  exact id
+
+-- A canonical frame containing an empty matrix still rejects.
+example : encPair encUnary encBits (0, []) ∉ ExistsForallTheory := by
+  rw [mem_ExistsForallTheory_iff_decode, existsForallWordDecoder.decode_enc]
+  simp [existsForallWordMatrix_of_not_valid 0 empty_formula_word_invalid,
+    Formula.existsForallSolutionSet, Formula.solutionSet]
+
+-- The matrix can use just the first existential coordinate even when it is shorter
+-- than the existential block.
+example : (existsForallWordMatrix 128 (encFormula 128
+    (Formula.eqZero (.var 0)))).existsForallSolutionSet.Nonempty := by
+  have h := (mem_ExistsForallTheory_iff_decode
+    (encPair encUnary encBits (128, encFormula 128 (Formula.eqZero (.var 0))))).mp
+    ((encFormula_mem_ExistsForallTheory (r := 128) (s := 0) _).mpr
+      ⟨fun _ => 0, by simp [Formula.existsForallSolutionSet, Formula.solutionSet, Term.eval,
+        Fin.addCases]⟩)
+  rwa [existsForallWordDecoder.decode_enc] at h
 
 -- Empty universal and existential blocks have their ordinary logical meanings.
 example : (Formula.eqZero (n := 0) (.const 0)).existsForallSolutionSet
