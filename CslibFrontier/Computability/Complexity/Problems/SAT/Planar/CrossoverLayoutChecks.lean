@@ -172,40 +172,14 @@ private theorem rowSpec_of_check (e : ℕ × SplitVariable × Route)
   simp only [rowCheck, Bool.and_eq_true, List.all_eq_true] at h
   obtain ⟨hl, hr, hv, hc⟩ := h
   have hl : LocalSpec e := of_decide_eq_true hl
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, hl.2.2.2.2⟩
-  · refine ⟨hl.1.1, index_lt e.2.1, hl.1.2.1, ?_, hl.2.1,
-      LocalGeometry.simpleCheck_of_consecutiveContact hl.2.2.2.1 hl.2.2.2.2, hl.2.2.1⟩
-    change e.2.2.getLast? = some (geometry.variablePosition (splitVariables.idxOf e.2.1))
-    rw [position_indexed]
-    exact hl.1.2.2
-  · intro f hf hne
-    change f ∈ incidenceRoutes.map indexed at hf
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hf
-    have hne' : e ≠ a := fun h => hne (congrArg indexed h)
-    have hcontact := hr a ha
-    simp only [Bool.or_eq_true, beq_iff_eq] at hcontact
-    change routeContactCheck (geometry.commonEndpoints (indexed e) (indexed a))
-      e.2.2 a.2.2 = true
-    rw [commonEndpoints_indexed]
-    exact hcontact.resolve_left hne'
-  · intro v hne
-    obtain ⟨w, hw⟩ := index_surjective v
-    have hwne : w ≠ e.2.1 := by
-      intro heq
-      subst w
-      exact hne hw.symm
-    have hav := hv w (mem_splitVariables w)
-    simp only [Bool.or_eq_true, beq_iff_eq] at hav
-    change routeContactCheck [] e.2.2 [geometry.variablePosition v] = true
-    have hp := position_indexed w
-    rw [hw] at hp
-    rw [hp]
-    exact hav.resolve_left hwne
-  · intro i hne
-    have hav := hc ⟨i.val, by simpa only [geometry, drawing_sizes.1] using i.isLt⟩
-      (List.mem_finRange _)
-    simp only [Bool.or_eq_true, beq_iff_eq] at hav
-    exact hav.resolve_left hne
+  refine ⟨LocalGeometry.rowCheck_of_labelled (labels := splitVariables)
+    rfl position_indexed (index_lt _) ?_ (commonEndpoints_indexed e)
+    hl.1.1 hl.1.2.1 hl.1.2.2 hl.2.1
+    (LocalGeometry.simpleCheck_of_consecutiveContact hl.2.2.2.1 hl.2.2.2.2) hl.2.2.1
+    hr hv (fun i => hc ⟨i.val, i.isLt⟩ (List.mem_finRange _)), hl.2.2.2.2⟩
+  intro i
+  obtain ⟨v, hv⟩ := index_surjective i
+  exact ⟨v, mem_splitVariables v, hv⟩
 
 private theorem row_checked (e : ℕ × SplitVariable × Route) (he : e ∈ incidenceRoutes) :
     rowSpec e := by

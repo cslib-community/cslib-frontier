@@ -124,6 +124,50 @@ instance (g : LocalGeometry) (e : LocalIncidence) : Decidable (RowCheck g e) := 
   repeat' refine @instDecidableAnd _ _ ?_ ?_
   all_goals infer_instance
 
+/-- Convert a row checked on its original variable labels to the indexed drawing. -/
+theorem rowCheck_of_labelled {α : Type*} [BEq α] [LawfulBEq α] {g : LocalGeometry}
+    {labels : List α} {position : α → Point} {routes : List (ℕ × α × Route)}
+    {ends : (ℕ × α × Route) → (ℕ × α × Route) → List Point} {e : ℕ × α × Route}
+    (hmap : g.incidenceRoutes = routes.map fun f => (f.1, labels.idxOf f.2.1, f.2.2))
+    (hpos : ∀ v, g.variablePosition (labels.idxOf v) = position v)
+    (hindex : labels.idxOf e.2.1 < g.variablePositions.length)
+    (hcover : ∀ i : Fin g.variablePositions.length, ∃ v ∈ labels, labels.idxOf v = i.val)
+    (hends : ∀ f, g.commonEndpoints (e.1, labels.idxOf e.2.1, e.2.2)
+      (f.1, labels.idxOf f.2.1, f.2.2) = ends e f)
+    (hclause : e.1 < g.clausePositions.length)
+    (hhead : e.2.2.head? = some (g.clausePosition e.1))
+    (hlast : e.2.2.getLast? = some (position e.2.1))
+    (horthogonal : IsOrthogonal e.2.2) (hsimple : SimpleCheck e.2.2)
+    (hbounds : ∀ p ∈ e.2.2, 20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧
+      20 ≤ p.2 ∧ p.2 ≤ (g.size : ℤ) - 20)
+    (hcontact : ∀ f ∈ routes, (e == f || routeContactCheck (ends e f) e.2.2 f.2.2) = true)
+    (havoidVars : ∀ v ∈ labels, (v == e.2.1 || routeContactCheck [] e.2.2 [position v]) = true)
+    (havoidClauses : ∀ i : Fin g.clausePositions.length, (i.val == e.1 ||
+      routeContactCheck [] e.2.2 [g.clausePosition i]) = true) :
+    RowCheck g (e.1, labels.idxOf e.2.1, e.2.2) := by
+  refine ⟨⟨hclause, hindex, hhead, ?_, horthogonal, hsimple, hbounds⟩, ?_, ?_, ?_⟩
+  · exact (hpos e.2.1).symm ▸ hlast
+  · intro f hf hne
+    rw [hmap] at hf
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hf
+    have hne' : e ≠ r := fun h => hne (congrArg (fun a : ℕ × α × Route =>
+      (a.1, labels.idxOf a.2.1, a.2.2)) h)
+    have h := hcontact r hr
+    simp only [Bool.or_eq_true, beq_iff_eq] at h
+    rw [hends]
+    exact h.resolve_left hne'
+  · intro i hi
+    obtain ⟨v, hv, hvi⟩ := hcover i
+    have hne : v ≠ e.2.1 := fun h => hi (h ▸ hvi.symm)
+    have h := havoidVars v hv
+    simp only [Bool.or_eq_true, beq_iff_eq] at h
+    rw [← hvi, hpos]
+    exact h.resolve_left hne
+  · intro i hi
+    have h := havoidClauses i
+    simp only [Bool.or_eq_true, beq_iff_eq] at h
+    exact h.resolve_left hi
+
 /-- Assemble the unchanged complete check from independently certified incidence rows.
 Access isolation remains a separate obligation, including every nonincident vertex. -/
 theorem check_of_rows {g : LocalGeometry}
