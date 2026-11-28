@@ -111,12 +111,15 @@ network once and applies `TokenState.next`. -/
 /-- Library construction (no cited definition): the single-token execution of a push system, in
 this library's push reading of [Canetti2020], §3.1.2 (JACM pp. 28:23–28:24) and §3.3.2, "Deleting
 ITIs" (JACM p. 28:33), narrower in having a fixed node set initialized eagerly, nodes addressed by
-index, every write forced and sender-revealing, a control function over the delivered log, and an
-activation that ends without a write returning control to the initial node (a library convention).
-The result is the initial node's output bit, or `none` if it has not halted within `fuel` steps
-(a library convention, where `fuel` counts scheduler steps rather than running time). Relating this
-push execution to `CslibFrontier.Crypto.Protocols.UC.Execution` and bounding computational running
-time remain open under `#6043`. -/
+index, every write forced and sender-revealing, a control function over the allowed-write log, and
+an activation that ends without a write returning control to the initial node (a library
+convention). The result is the initial node's output bit, or `none` if it has not halted within
+`fuel` steps (a library convention, where `fuel` counts scheduler steps rather than running time).
+A three-node, sufficient-fuel, output-law embedding from
+`CslibFrontier.Crypto.Protocols.UC.Execution` into `pushExec` is proved in
+`CslibFrontier.Crypto.Protocols.UC.PushProperties` (`pushExec_pullToPush_eq_exec`); arbitrary push
+systems, converse simulation, timing, and computational running-time bounds remain open under
+`#6043`. -/
 @[expose] def pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
     ProbComp (Option Bool) :=
   TokenState.output <$>
