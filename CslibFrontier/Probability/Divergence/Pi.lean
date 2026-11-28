@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
@@ -183,12 +184,6 @@ theorem toReal_bind_map_prodMk_apply (μ : PMF V) (P : V → PMF X) (x : X) (v :
     by_cases hwv : w = v <;> simp [hwv, Ne.symm]
   rw [tsum_congr hsingle, tsum_ite_eq, ENNReal.toReal_mul]
 
-private theorem support_bind_subset_of_forall {μ : PMF V} {P : V → PMF X} {Q : PMF X}
-    (hQ : ∀ v ∈ μ.support, (P v).support ⊆ Q.support) :
-    (μ.bind P).support ⊆ Q.support := fun x hx =>
-  let ⟨v, hv, hxv⟩ := (_root_.PMF.mem_support_bind_iff μ P x).1 hx
-  hQ v hv hxv
-
 /-- **Golden mixture identity for mutual information**: for a prior `μ : PMF V`, channel
 `P : V → PMF X`, and any reference distribution `Q : PMF X` dominating `P v` on `μ.support`,
 `I(X; V) · log 2 = (∑ v, μ v · D(P v ‖ Q)) - D(μ.bind P ‖ Q)` on the observation-first joint law
@@ -222,7 +217,7 @@ theorem mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub [Fintype V] [Finite X]
     · simp [hp]
     · rw [bind_map_prodMk_apply, ENNReal.toReal_mul]
   rw [hmi, map_fst_bind_prodMk, map_snd_bind_prodMk,
-    toReal_klDiv_toMeasure (support_bind_subset_of_forall hQ)]
+    toReal_klDiv_toMeasure (forall_mem_support_bind.mpr hQ)]
   have hbar_apply (x : X) : ((μ.bind P) x).toReal = ∑ v, (μ v).toReal * (P v x).toReal := by
     rw [_root_.PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum fun v _ =>
       ENNReal.mul_ne_top (μ.apply_ne_top v) ((P v).apply_ne_top x)]
