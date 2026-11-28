@@ -300,9 +300,8 @@ private lemma exists_cut_dart_of_notMem (hT : W.graph.IsTree) {S : Finset V}
     rw [edgeProj_vertex_eq_zero_iff]
     by_contra hnot
     obtain ⟨p, hp⟩ := (W.connected d.fst u).exists_isPath
-    refine hd_snd (hS.mem_of_mem_support hd_fst hu hp (by_contra fun hsnd => hnot ?_))
-    exact ⟨(p.toDeleteEdges {d.edge} fun e he hmem =>
-      hsnd (p.snd_mem_support_of_mem_edges (Set.mem_singleton_iff.mp hmem ▸ he))).reverse⟩
+    have he := p.mem_edges_of_not_reachable_deleteEdges (fun hr => hnot hr.symm)
+    exact hd_snd (hS.mem_of_mem_support hd_fst hu hp (p.snd_mem_support_of_mem_edges he))
 
 theorem vertex_mem_subtree_iff (hT : W.graph.IsTree) {S : Finset V}
     (hS : IsSubtreeVertexSet W S) (v : V) :
