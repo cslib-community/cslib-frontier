@@ -583,10 +583,9 @@ private theorem steps_toObliviousSequenceImpl (C : StateTransitionImpl P D w bas
         D.ValidTranscript s₀ u.latent.trace u.latent.state ∧
         D.ValidOpSeq u.latent.state os ∧
         C.rep u.latent.seed u.latent.state u.data := by
-      intro u hu
-      obtain ⟨t, ht, hu⟩ := (PMF.mem_support_bind_iff ..).mp hu
-      obtain ⟨_, hu', rfl⟩ := (PMF.mem_support_map_iff ..).mp hu
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hu'
+      simp only [ν₁, μ_step, Cslib.Probability.PMF.forall_mem_support_bind, PMF.support_map,
+        Set.forall_mem_image]
+      intro t ht q hq
       obtain ⟨hops_t, hlbl_t, htr_t, hv_t, _⟩ := hsupp t ht
       obtain ⟨a, hstep_a, hdec_a, hrep_q, _⟩ := (hstep _ (hmem t ht)).2 q hq
       have hout_eq : outOf q = a := by simp [outOf, hdec_a]

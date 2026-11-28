@@ -362,8 +362,8 @@ noncomputable abbrev ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × 
       fun t => (μ_det (proj t)).map fun q => ⟨q.1, (D.stepFn s o).1, q.2⟩
     let T_step : CoupledRState Seed D.State r_ds → ℝ≥0∞ := fun t => T_det (proj t)
     have hstate_post : ∀ q' ∈ (ν.bind μ_step).support, q'.state = (D.stepFn s o).1 := by
-      intro q' hq'; rw [PMF.mem_support_bind_iff] at hq'; obtain ⟨_, _, hq_map⟩ := hq'
-      rw [PMF.mem_support_map_iff] at hq_map; obtain ⟨_, _, rfl⟩ := hq_map; rfl
+      simp only [μ_step, Cslib.Probability.PMF.forall_mem_support_bind, PMF.support_map,
+        Set.forall_mem_image, implies_true]
     refine ⟨μ_step, T_step, ?_, ?_, fun _ => ⟨(D.stepFn s o).1, hstate_post⟩, ?_⟩
     · intro t ht
       obtain ⟨he_det, hq_det⟩ :=
@@ -557,8 +557,7 @@ theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀
     have hν₁_eq : ν₁ = ν_prep.bind μ_step := by simp [ν₁, ν_prep, μ_op, PMF.bind_map]; rfl
     have hnext₁ : ∀ q ∈ ν₁.support, D.ValidOpSeq q.state os ∧
         PeakFitsOpSeq w base C.peakSpaceBound q.state os ∧ C.rep q.seed q.state q.data := by
-      intro q hq
-      rcases (PMF.mem_support_bind_iff _ _ _).mp hq with ⟨t, ht, hq_op⟩
+      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_op => ?_
       obtain ⟨a, hstep_a, _, hr_q, _⟩ :=
         (hstep (prepMap t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)).2 q hq_op
       exact ⟨(hv t ht).2 q.state a hstep_a, (hfit t ht).2 q.state a hstep_a, hr_q⟩
@@ -755,8 +754,7 @@ theorem ExecStepsOfFn.caller_mem {C : StateTransitionImpl P D w base params s₀
   induction h with
   | nil _ _ => exact h₀
   | cons hstep _ ih =>
-    refine ih fun q hq addr hlt => ?_
-    rw [PMF.mem_support_bind_iff] at hq; obtain ⟨p, hp, hq_p⟩ := hq
+    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun p hp q hq_p addr hlt => ?_)
     exact ((hstep p hp).2 q hq_p).2.2 addr hlt |>.trans (h₀ p hp addr hlt)
 
 /-- **End-to-end expected-amortized sequence theorem for functional specifications

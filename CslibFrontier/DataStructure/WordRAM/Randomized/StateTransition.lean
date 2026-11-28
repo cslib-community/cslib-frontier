@@ -1392,8 +1392,7 @@ theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀
     have hmem_prep {t} (ht : t ∈ ν.support) : prepMap t ∈ ν_prep.support :=
       (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
     have hv₁ : ∀ q ∈ ν₁.support, D.ValidOpSeq q.state os ∧ C.rep q.seed q.state q.data := by
-      intro q hq
-      supp_cases hq [ν₁] with ⟨t, ht, hq_op⟩
+      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_op => ?_
       obtain ⟨a, hstep_a, _, hrep_q, _⟩ := (hstep (prepMap t) (hmem_prep ht)).2 q hq_op
       exact ⟨(hv t ht).2 q.state a hstep_a, hrep_q⟩
     let T₁ : ℝ≥0∞ := ∑' t, ν t * T_op t
