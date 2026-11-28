@@ -65,15 +65,9 @@ open scoped List
 /-- The running maximum is its start or the value of an item. -/
 theorem foldl_max_eq (l : List (ℕ × ℕ)) (m : ℕ) :
     l.foldl (fun m a => max m a.2) m = m ∨ ∃ a ∈ l, a.2 = l.foldl (fun m a => max m a.2) m := by
-  induction l generalizing m with
-  | nil => exact .inl rfl
-  | cons b l ih =>
-    simp only [List.foldl_cons, List.mem_cons, exists_eq_or_imp]
-    rcases ih (max m b.2) with h | h
-    · rw [h]
-      exact (le_total m b.2).elim
-        (fun hm => .inr (.inl (max_eq_right hm).symm)) (.inl ∘ max_eq_left)
-    · exact .inr (.inr h)
+  have hm : (l.map Prod.snd).foldl max m ∈ m :: l.map Prod.snd :=
+    List.max_mem (List.cons_ne_nil _ _)
+  simpa only [List.mem_cons, List.mem_map, List.foldl_map] using hm
 
 /-- Every value is at most the largest value. -/
 theorem le_maxValue {l : List (ℕ × ℕ)} {a : ℕ × ℕ} (ha : a ∈ l) : a.2 ≤ maxValue l := by

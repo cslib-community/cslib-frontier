@@ -29,27 +29,17 @@ section LinearOrder
 variable {α : Type*} [LinearOrder α]
 
 /-- Folding `max` across `l` never decreases the initial accumulator `a`. -/
-theorem le_foldl_max_self : ∀ (l : List α) (a : α), a ≤ l.foldl max a
-  | [], _ => le_rfl
-  | x :: xs, a => (le_max_left a x).trans (le_foldl_max_self xs (max a x))
+theorem le_foldl_max_self (l : List α) (a : α) : a ≤ l.foldl max a :=
+  List.le_max_of_mem (l := a :: l) List.mem_cons_self
 
 /-- Every element of `l` is bounded above by `l.foldl max a`. -/
-theorem mem_le_foldl_max {l : List α} {a x : α} (hx : x ∈ l) : x ≤ l.foldl max a := by
-  induction l generalizing a with
-  | nil => nomatch hx
-  | cons y ys ih =>
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact (le_max_right a x).trans (le_foldl_max_self ys _)
-    · exact ih hx
+theorem mem_le_foldl_max {l : List α} {a x : α} (hx : x ∈ l) : x ≤ l.foldl max a :=
+  List.le_max_of_mem (List.mem_cons_of_mem a hx)
 
 /-- `l.foldl max a ≤ b` whenever `a ≤ b` and every element of `l` is at most `b`. -/
 theorem foldl_max_le {l : List α} {a b : α} (ha : a ≤ b) (hl : ∀ x ∈ l, x ≤ b) :
-    l.foldl max a ≤ b := by
-  induction l generalizing a with
-  | nil => exact ha
-  | cons y ys ih =>
-    exact ih (max_le ha (hl y List.mem_cons_self)) fun x hx =>
-      hl x (List.mem_cons_of_mem y hx)
+    l.foldl max a ≤ b :=
+  (List.max_le_iff (List.cons_ne_nil a l)).mpr (List.forall_mem_cons.mpr ⟨ha, hl⟩)
 
 end LinearOrder
 
