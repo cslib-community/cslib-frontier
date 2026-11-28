@@ -162,8 +162,8 @@ theorem geometry_check : LocalGeometry.Check geometry := by
   · rfl
   · rfl
   · intro e he
-    suffices h :
-        geometry.incidenceRoutes.all (fun e => decide (LocalGeometry.RowCheck geometry e)) = true from
+    suffices h : geometry.incidenceRoutes.all
+        (fun e => decide (LocalGeometry.RowCheck geometry e)) = true from
       of_decide_eq_true (List.all_eq_true.mp h e he)
     iterate 2 (refine List.all_eq_true_of_take_drop 6 (by decide +kernel) ?_)
     decide +kernel
