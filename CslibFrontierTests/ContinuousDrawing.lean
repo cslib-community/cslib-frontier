@@ -252,13 +252,13 @@ example :
     fun he => hne (cuts.contact_injective loopDrawing_embedding he),
     cuts.trimmedPath_injective loopDrawing_embedding e⟩
 
--- The loop lifts back with the same edge support and a cut on each original outgoing segment.
+-- Cutting the lifted loop along its original outgoing segments preserves the support.
 example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧ P.toContinuousDrawing.IsEmbedding ∧
     (∀ e, (P.route e).start = (P.route e).finish ∧
       (P.toContinuousDrawing.route e).extend '' Icc 0 1 = (P.route e).support) ∧
     ∃ cuts : P.toContinuousDrawing.DiskCuts,
-      ∀ d : oneLoop.Dart, ∃ u ∈ Ioo (0 : ℝ) 1,
-        cuts.contact d = P.vertex d.vertex + u • P.germ d := by
+      (∀ d : oneLoop.Dart, ∃ u ∈ Ioo (0 : ℝ) 1,
+        cuts.contact d = P.vertex d.vertex + u • P.germ d) ∧ cuts.support = P.support := by
   have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
   obtain ⟨cuts⟩ := loopDrawing_embedding.exists_diskCuts hdecl
   obtain ⟨P, hP, _, _⟩ := cuts.exists_polygonal_embedding loopDrawing_embedding hdecl
