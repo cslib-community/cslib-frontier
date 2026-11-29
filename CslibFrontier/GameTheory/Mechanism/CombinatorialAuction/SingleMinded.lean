@@ -142,8 +142,7 @@ theorem eval_mono [DecidableEq M] {bid : SingleMindedBid M} (hv : 0 ≤ bid.valu
 single-minded bid with a nonempty desired bundle. -/
 theorem eval_empty_of_nonempty [DecidableEq M] {bid : SingleMindedBid M}
     (h : bid.bundle.Nonempty) : bid.eval ∅ = 0 := by
-  have hnot : ¬ bid.bundle ⊆ ∅ := fun hsub => h.ne_empty (Finset.subset_empty.mp hsub)
-  simp [eval, hnot]
+  exact ite_eq_right_iff.mpr fun hsub => absurd (Finset.subset_empty.mp hsub) h.ne_empty
 
 end SingleMindedBid
 
@@ -576,27 +575,21 @@ p. 274). -/
 private theorem subset_foldl_greedyStep {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) :
     W ⊆ l.foldl (greedyStep b) W := by
-  induction l generalizing W with
-  | nil => exact Finset.Subset.rfl
-  | cons a t ih =>
-    simp only [List.foldl_cons]
-    refine Finset.Subset.trans ?_ (ih _)
-    unfold greedyStep
-    split_ifs
-    exacts [Finset.subset_insert _ _, Finset.Subset.rfl]
+  refine l.foldlRecOn (motive := (W ⊆ ·)) _ Finset.Subset.rfl fun _ hT _ _ => ?_
+  unfold greedyStep
+  split_ifs
+  · exact hT.trans (Finset.subset_insert _ _)
+  · exact hT
 
 private theorem foldl_greedyStep_subset_union {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) {x : N}
     (hx : x ∈ l.foldl (greedyStep b) W) : x ∈ W ∨ x ∈ l := by
-  induction l generalizing W with
-  | nil => exact Or.inl hx
-  | cons a t ih =>
-    rcases ih _ hx with h | h
-    · unfold greedyStep at h
-      split_ifs at h
-      · exact (Finset.mem_insert.mp h).elim (fun h => .inr (h ▸ List.mem_cons_self ..)) .inl
-      · exact .inl h
-    · exact .inr (List.mem_cons_of_mem a h)
+  refine l.foldlRecOn (motive := fun T => x ∈ T → x ∈ W ∨ x ∈ l) _ Or.inl ?_ hx
+  intro T hT a ha hmem
+  unfold greedyStep at hmem
+  split_ifs at hmem
+  · exact (Finset.mem_insert.mp hmem).elim (fun h => .inr (h ▸ ha)) hT
+  · exact hT hmem
 
 private theorem mem_foldl_greedyStep_of_not_mem {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) {x : N} (hxl : x ∉ l) :
@@ -611,18 +604,14 @@ private theorem mem_of_mem_greedySelect {N M : Type*} [DecidableEq N] [Decidable
 private theorem isCompatible_foldl_greedyStep {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) {W : Finset N} (hW : IsCompatible b W) :
     IsCompatible b (l.foldl (greedyStep b) W) := by
-  induction l generalizing W with
-  | nil => exact hW
-  | cons a t ih =>
-    simp only [List.foldl_cons]
-    refine ih ?_
-    unfold greedyStep
-    split_ifs with hdisj
-    · intro x hx y hy hxy
-      rcases Finset.mem_insert.mp hx with rfl | hxW <;>
-        rcases Finset.mem_insert.mp hy with rfl | hyW
-      exacts [(hxy rfl).elim, hdisj y hyW, (hdisj x hxW).symm, hW hxW hyW hxy]
-    · exact hW
+  refine l.foldlRecOn (motive := IsCompatible b) _ hW fun _ ht _ _ => ?_
+  unfold greedyStep
+  split_ifs with hdisj
+  · intro x hx y hy hxy
+    rcases Finset.mem_insert.mp hx with rfl | hxT <;>
+      rcases Finset.mem_insert.mp hy with rfl | hyT
+    exacts [(hxy rfl).elim, hdisj y hyT, (hdisj x hxT).symm, ht hxT hyT hxy]
+  · exact ht
 
 private theorem greedySelect_congr {N M : Type*} [DecidableEq N] [DecidableEq M]
     {b b' : N → SingleMindedBid M} {l : List N} (h : ∀ k ∈ l, b k = b' k) :
@@ -843,10 +832,9 @@ theorem mem_losWinners_of_bundle_empty {N M : Type*} [Fintype N] [LinearOrder N]
 private theorem losScore_mono {M : Type*} {S S' : Finset M} {v v' : ℝ}
     (hv : 0 ≤ v) (hvv' : v ≤ v') (hSS' : S' ⊆ S) (hne : S'.Nonempty) :
     losScore ⟨S, v⟩ ≤ losScore ⟨S', v'⟩ := by
-  have hc_pos : (0 : ℝ) < S'.card := Nat.cast_pos.2 hne.card_pos
-  have hc_le : (S'.card : ℝ) ≤ S.card := Nat.cast_le.2 (Finset.card_le_card hSS')
-  have hsq_pos : 0 < Real.sqrt S'.card := Real.sqrt_pos.2 hc_pos
-  have hsq_le : Real.sqrt S'.card ≤ Real.sqrt S.card := Real.sqrt_le_sqrt hc_le
+  have hsq_pos : 0 < Real.sqrt S'.card := Real.sqrt_pos.2 (Nat.cast_pos.2 hne.card_pos)
+  have hsq_le : Real.sqrt S'.card ≤ Real.sqrt S.card :=
+    Real.sqrt_le_sqrt (Nat.cast_le.2 (Finset.card_le_card hSS'))
   unfold losScore
   calc v / Real.sqrt S.card ≤ v' / Real.sqrt S.card :=
         div_le_div_of_nonneg_right hvv' (Real.sqrt_nonneg _)
@@ -860,7 +848,7 @@ theorem losWinners_isMonotone {N M : Type*} [Fintype N] [LinearOrder N] [Decidab
   intro i b S' v' hb hwin hsub hle
   by_cases hS' : S' = ∅
   · exact mem_losWinners_of_bundle_empty _ (by simp [Function.update_self, hS'])
-  · have hne : S'.Nonempty := Finset.nonempty_iff_ne_empty.2 hS'
+  · have hne : S'.Nonempty := Finset.ne_empty_iff_nonempty.1 hS'
     have hscore : losScore (b i) ≤ losScore ⟨S', v'⟩ :=
       losScore_mono (hb i) hle hsub hne
     rw [mem_losWinners_iff, losWinnersWithout_update]
@@ -1002,9 +990,8 @@ private theorem winners_agree_before_blocker {N M : Type*} [Fintype N] [LinearOr
       have heq := ih r hlt hri hno_r
       constructor
       · intro hrw
-        have hdisj_i : Disjoint (b i).bundle (b r).bundle := by
-          by_contra hnd
-          exact hno r (Finset.mem_filter.2 ⟨hrw, hnd⟩) hlt
+        have hdisj_i : Disjoint (b i).bundle (b r).bundle :=
+          by_contra fun hnd => hno r (Finset.mem_filter.2 ⟨hrw, hnd⟩) hlt
         refine (mem_losWinners_iff_earlier_winners b r).2 fun t ht htr => ?_
         by_cases hti : t = i
         · subst hti; exact hdisj_i.symm
@@ -1060,13 +1047,10 @@ theorem losPayment_eq_first_blocked {N M : Type*} [Fintype N] [LinearOrder N] [D
       ((winners_agree_before_blocker b j hji (fun x hx => hj_min x hx)).1 hj_w k hk hki hlt).symm
     have hmin_j : ∀ j', j' ≠ i → ¬ Disjoint (b i).bundle (b j').bundle →
         (∀ k ∈ losWinners b, k ≠ i → losLt b k j' → Disjoint (b k).bundle (b j').bundle) →
-        j = j' ∨ losLt b j j' := by
-      intro j' hj'i hnd' hcond'
-      rcases eq_or_ne j j' with rfl | heq
-      · exact Or.inl rfl
-      · exact Or.inr <| (losLt_total b heq).resolve_right fun h =>
-          hj_min j' (hmem_block j' hj'i hnd'
-            (fun x hx hxj' => hj_min x hx (losLt_trans b hxj' h)) hcond') h
+        j = j' ∨ losLt b j j' := fun j' hj'i hnd' hcond' =>
+      (eq_or_ne j j').imp_right fun heq => (losLt_total b heq).resolve_right fun h =>
+        hj_min j' (hmem_block j' hj'i hnd'
+          (fun x hx hxj' => hj_min x hx (losLt_trans b hxj' h)) hcond') h
     have hij_lt : losLt b i j :=
       (losLt_total b hji.symm).resolve_right fun h =>
         hnd_ij ((mem_losWinners_iff b i).1 hwin j hj_w h)
@@ -1155,9 +1139,8 @@ private theorem sum_optBlocked_le {N M : Type*} [LinearOrder N] [Fintype M]
       Finset.sum_mul_sq_le_sq_mul_sq optI (fun _ => (1 : ℝ)) fun j => Real.sqrt (b j).bundle.card
   have hcard_optI : (optI.card : ℝ) ≤ (b i).bundle.card := by
     exact_mod_cast card_optBlocked_le hopt i hsub fun j hj => (hspec j hj).2
-  have hcompatI : IsCompatible b optI := hopt.subset (Finset.coe_subset.2 hsub)
   have hsum_card : ∑ j ∈ optI, ((b j).bundle.card : ℝ) ≤ Fintype.card M := by
-    exact_mod_cast hcompatI.sum_card_le
+    exact_mod_cast IsCompatible.sum_card_le (hopt.subset (Finset.coe_subset.2 hsub))
   have hcs_bound : ∑ j ∈ optI, Real.sqrt (b j).bundle.card ≤
       Real.sqrt (b i).bundle.card * Real.sqrt (Fintype.card M) := by
     rw [← Real.sqrt_mul (Nat.cast_nonneg _)]
@@ -1194,7 +1177,7 @@ theorem losWinners_approx {N M : Type*} [Fintype N] [LinearOrder N] [Fintype M] 
       ∑ j ∈ s.filter (fun j => (b j).bundle = ∅), (b j).value +
       ∑ j ∈ s.filter (fun j => (b j).bundle.Nonempty), (b j).value := fun s => by
     rw [← Finset.sum_filter_add_sum_filter_not s (fun j => (b j).bundle = ∅)]
-    simp only [← Finset.nonempty_iff_ne_empty]
+    simp only [Finset.ne_empty_iff_nonempty]
   have hsubEmpty : optEmpty ⊆ wEmpty := fun j hj => by
     rcases Finset.mem_filter.1 hj with ⟨_, he⟩
     exact Finset.mem_filter.2 ⟨mem_losWinners_of_bundle_empty b he, he⟩

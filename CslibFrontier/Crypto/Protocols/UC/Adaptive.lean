@@ -298,9 +298,14 @@ functionalities `.erasing` models that `F`'s internal state belongs to no party 
 subroutine outputs holds when `F`'s state records them and `reveal` exposes them. When `onCorrupt`
 is supplied, `F` learns of both initial corruptions (via `applyInitialCorruptions`) and mid-run
 corruptions (via `adaptiveRouter`), so `(F.toAdaptive reveal onCorrupt).toStatic = F.toProtocol`
-whenever `F.init κ C` factors as `applyInitialCorruptions κ C <$> F.init κ ∅` (e.g., `C`-independent
-or deterministically tracked initial corruptions; arbitrary `C`-dependent probabilistic sampling
-inside `F.init κ C` cannot be reconstructed after `init` and remains outside `AdaptiveProtocol`). -/
+whenever `F.init κ C` factors as `applyInitialCorruptions κ C <$> F.init κ ∅`
+(`IdealFunctionality.toStatic_toAdaptive`). In particular, corruption-independent initialization
+alone does not yield the static round-trip for an arbitrary `onCorrupt` hook; it suffices when
+paired with the default identity hook `fun _ _ s => s`
+(`IdealFunctionality.toStatic_toAdaptive_of_initIndep`), whereas deterministically tracked initial
+corruptions require the explicit factorization above (and arbitrary `C`-dependent probabilistic
+sampling inside `F.init κ C` cannot be reconstructed after `init` and remains outside
+`AdaptiveProtocol`). -/
 @[expose] def IdealFunctionality.toAdaptive {BackQ BackR : Type}
     (F : IdealFunctionality n In Out BackQ BackR)
     (reveal : (κ : ℕ) → F.State → Fin n → View)
@@ -865,26 +870,8 @@ private theorem runFrom_adaptiveRouter_liftStaticNetProgram {α β : Type}
   dsimp only [liftAdaptiveNet, liftNet]
   rw [Machine.liftRightProgram, liftStaticNetProgram,
     OracleComp.interpret_interpret, OracleComp.interpret_sumHandler]
-  let qLift : (q : RoutedNetQ n In NetQ) →
-      ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR View)
-        (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) q) := fun q => match q with
-    | .inl (i, x) => AdaptiveNetR.toRoutedNetR <$>
-        ProbOracleComp.query (spec := adaptiveProtocolSpec n In Out NetQ NetR View)
-          (.inr (.party i x))
-    | .inr nq => AdaptiveNetR.toRoutedNetR <$>
-        ProbOracleComp.query (spec := adaptiveProtocolSpec n In Out NetQ NetR View)
-          (.inr (.net nq))
-  have hcomp :
-      (fun q : RoutedNetQ n In NetQ => OracleComp.interpret
-        (sumHandler (fun k => OracleComp.query (.inl k)) fun q => ProbOracleComp.query (.inr q))
-        (match q with
-          | .inl (i, x) => AdaptiveNetR.toRoutedNetR <$> ProbOracleComp.query (.party i x)
-          | .inr nq => AdaptiveNetR.toRoutedNetR <$> ProbOracleComp.query (.net nq))) = qLift :=
-    funext fun q => by rcases q with ⟨i, x⟩ | nq <;>
-      exact (OracleComp.interpret_map _ _ _).trans (congrArg _ (OracleComp.interpret_query _ _))
-  rw [hcomp]
   refine Machine.runFrom_interpret_intertwine (adaptiveRouter .static P κ C₀)
-    (corruptRouter C₀ (P.toStatic κ C₀)) qLift
+    (corruptRouter C₀ (P.toStatic κ C₀)) _
     (fun (q : RoutedNetQ n In NetQ) => ProbOracleComp.query
       (spec := protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) (.inr q))
     (fun _ => True) (fun rs' sP => rs'.corrupted = C₀ ∧ rs'.inner = sP)
@@ -894,8 +881,9 @@ private theorem runFrom_adaptiveRouter_liftStaticNetProgram {α β : Type}
     fun q rs' sP k₁ k₂ _ ⟨hrs', hsP⟩ hcont => by
       rcases hsP with rfl; erw [Machine.runFrom_query]
       rcases q with ⟨i, x⟩ | nq <;>
+        simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query] <;>
         erw [Machine.runFrom_map, Machine.runFrom_query, bind_map_left] <;>
-        dsimp only [adaptiveRouter, corruptRouter, AdaptiveProtocol.toStatic] <;>
+        dsimp only [adaptiveRouter, corruptRouter, routeNet, AdaptiveProtocol.toStatic] <;>
         (conv_lhs => dsimp only [StateT.run])
       · by_cases hi : i ∈ C₀
         · simp only [hi, hrs' ▸ hi, ↓reduceIte]

@@ -499,9 +499,7 @@ theorem snapMTr_iff_validSnapTrace [DecidableEq P] [DecidableRel sys.graph.Adj]
     sys.snapLts.MTr S₁ xl S₂ ↔ sys.validSnapTrace S₁ xl ∧ S₂ = sys.runSnapEvents S₁ xl := by
   induction xl generalizing S₁ with
   | nil =>
-    refine ⟨?_, fun ⟨_, h⟩ => h ▸ .refl⟩
-    rintro ⟨⟩
-    exact ⟨trivial, rfl⟩
+    exact ⟨fun | .refl => ⟨trivial, rfl⟩, fun ⟨_, h⟩ => h ▸ .refl⟩
   | cons a xl ih =>
     refine ⟨?_, fun ⟨⟨hen, hv⟩, h⟩ => .stepL ⟨hen, rfl⟩ (ih.mpr ⟨hv, h⟩)⟩
     rintro (_ | ⟨⟨hen, rfl⟩, hrest⟩)
@@ -548,9 +546,6 @@ theorem mem_snapStates_iff_split [DecidableEq P] [DecidableRel sys.graph.Adj]
 
 /-! ### Projection to the underlying system & non-blocking simulation -/
 
-private lemma unmarker_singleton_marker {M : Type*} :
-    unmarker ([.marker] : List (WireMsg M)) = [] := rfl
-
 theorem snapTr_project [DecidableEq P] [DecidableRel sys.graph.Adj]
     {S₁ S₂ : SnapGlobalState P S M} {a : SnapEvent P S M}
     (htr : sys.snapLts.Tr S₁ a S₂) :
@@ -593,13 +588,11 @@ theorem snapTr_project [DecidableEq P] [DecidableRel sys.graph.Adj]
         simp [project, stepSnap, applyRecvMarker, hsnap, hr]
     · have hpop : (if u = src ∧ v = dest then unmarker (S₁.chan u v).tail
           else unmarker (S₁.chan u v)) = unmarker (S₁.chan u v) := by
-        split_ifs with h₂
-        · simp [h₂.1, h₂.2, ht]
-        · rfl
+        by_cases h₂ : u = src ∧ v = dest <;> simp [h₂, ht]
       simp only [project, stepSnap, applyRecvMarker]
       cases (S₁.proc dest).snapState <;>
-        simp only [apply_ite unmarker, unmarker_append, unmarker_singleton_marker, List.append_nil,
-          hpop, ite_self]
+        simp only [apply_ite unmarker, unmarker_append, unmarker_cons_marker, unmarker_nil,
+          List.append_nil, hpop, ite_self]
   | stutter => rfl
 
 /-- Erasing marker-control and stuttering steps maps any valid finite execution of `sys.snapLts`

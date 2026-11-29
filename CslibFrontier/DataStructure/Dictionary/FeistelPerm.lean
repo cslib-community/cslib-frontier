@@ -752,11 +752,11 @@ theorem dens_childRouter_bucketLoad_outside_le {c q b s T : ℕ}
     have h2m_nat : 8 * #S ^ 2 * 2 ^ (s + 1) ≤ 2 ^ m := by
       set Ln := Nat.clog 2 (max #S 2)
       have hSn : #S ≤ 2 ^ Ln := (le_max_left #S 2).trans (Nat.le_pow_clog (by decide) _)
-      have hsS : 2 ^ s ≤ #S := (Nat.le_mul_of_pos_right _ (by positivity)).trans hconc
+      have hsLn : 2 ^ s ≤ 2 ^ Ln :=
+        (Nat.le_mul_of_pos_right _ (by positivity)).trans (hconc.trans hSn)
       calc 8 * #S ^ 2 * 2 ^ (s + 1)
           = 16 * #S ^ 2 * 2 ^ s := by rw [pow_succ]; ring
-        _ ≤ 16 * (2 ^ Ln) ^ 2 * 2 ^ Ln :=
-            Nat.mul_le_mul (Nat.mul_le_mul_left 16 (Nat.pow_le_pow_left hSn 2)) (hsS.trans hSn)
+        _ ≤ 16 * (2 ^ Ln) ^ 2 * 2 ^ Ln := by gcongr
         _ = 2 ^ (3 * Ln + 4) := by ring
         _ = 2 ^ m := rfl
     calc (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * μ / a ^ 2) ^ m
@@ -942,8 +942,7 @@ theorem childRouterSeedBits_pow_le (ε_inv α_inv s : ℕ) {T : ℕ} (hT : 1 ≤
         = ((2 ^ b) ^ E) ^ 2 * ((c * b + s) ^ E) ^ 2 := by rw [Nat.mul_pow, Nat.mul_pow]
       _ ≤ (2 ^ (c + 1) * (2 ^ s * T)) * (2 ^ (4 * c ^ 2 + 2) * (2 ^ s * T)) := by gcongr
       _ = 2 ^ (4 * c ^ 2 + c + 3) * (2 ^ s * T) ^ 2 := by ring
-      _ ≤ 2 ^ (2 * (2 * c ^ 2 + c + 2)) * (2 ^ s * T) ^ 2 :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) (by omega))
+      _ ≤ 2 ^ (2 * (2 * c ^ 2 + c + 2)) * (2 ^ s * T) ^ 2 := by gcongr; omega
       _ = (2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T)) ^ 2 := by ring
   have hprod_le : (2 ^ b * (c * b + s)) ^ E ≤ 2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T) :=
     (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp hsq
@@ -1355,18 +1354,9 @@ theorem dens_not_injOn_idCompressorBit_le {s L : ℕ} (hsL : s ≤ L) (S : Finse
       ¬ Set.InjOn (fun u => idCompressorHead s (2 ^ (L - s)) θ (bitDomainEquiv hsL u))
         (S : Set (Fin (2 ^ L)))} : ℝ) ≤
       (#S : ℝ) ^ 2 / (2 * (2 ^ s : ℝ)) := by
-  let S' := S.map (bitDomainEquiv hsL).toEmbedding
-  have hinj_iff (θ : IdCompressorSeed s (2 ^ (L - s))) :
-      Set.InjOn (fun u => idCompressorHead s (2 ^ (L - s)) θ (bitDomainEquiv hsL u)) ↑S ↔
-        Set.InjOn (idCompressorHead s (2 ^ (L - s)) θ) ↑S' :=
-    ⟨fun h _ hx _ hy heq => by
-      obtain ⟨u, hu, rfl⟩ := mem_map.mp hx
-      obtain ⟨v, hv, rfl⟩ := mem_map.mp hy
-      exact congrArg _ (h hu hv heq),
-     fun h _ hu _ hv heq =>
-      (bitDomainEquiv hsL).injective (h (mem_map_of_mem _ hu) (mem_map_of_mem _ hv) heq)⟩
-  have hcard : #S' = #S := card_map _
-  simpa only [hinj_iff, hcard] using dens_not_injOn_idCompressorHead_le s (2 ^ (L - s)) S'
+  have hinj := (bitDomainEquiv hsL).injective.injOn (s := ↑S)
+  simpa only [coe_map, Equiv.coe_toEmbedding, ← hinj.comp_iff, Function.comp_def, card_map] using
+    dens_not_injOn_idCompressorHead_le s (2 ^ (L - s)) (S.map (bitDomainEquiv hsL).toEmbedding)
 
 end IdCompressor
 

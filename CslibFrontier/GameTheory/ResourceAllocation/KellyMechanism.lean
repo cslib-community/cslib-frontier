@@ -17,6 +17,7 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -325,10 +326,8 @@ private theorem exists_simplex_maximizer {G : KellyGame ι} (hC : 0 ≤ G.capaci
 private theorem sum_comp_update_eq [DecidableEq ι] (g : ι → ℝ → ℝ) (d : ι → ℝ)
     (i₀ : ι) (v : ℝ) :
     ∑ i, g i (Function.update d i₀ v i) = ∑ i, g i (d i) - g i₀ (d i₀) + g i₀ v := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀),
-    ← Finset.add_sum_erase _ (fun i => g i (d i)) (Finset.mem_univ i₀), Function.update_self,
-    Finset.sum_congr rfl fun i hi => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)]]
-  ring
+  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i₀) g,
+    Finset.sum_erase_eq_sub (Finset.mem_univ i₀), add_comm]
 
 private theorem exists_pos_of_sum_pos {d : ι → ℝ} (h : 0 < ∑ i, d i) :
     ∃ i, 0 < d i := by
@@ -669,12 +668,9 @@ theorem hasDerivWithinAt_modifiedUtility {G : KellyGame ι} {i : ι}
   have h1 : HasDerivWithinAt (fun t : ℝ => 1 - t / G.capacity) (-(1 / G.capacity))
       (Icc 0 G.capacity) x :=
     (((hasDerivAt_id' x).div_const G.capacity).const_sub (1 : ℝ)).hasDerivWithinAt
-  have hsum : HasDerivWithinAt (G.modifiedUtility i) _ (Icc 0 G.capacity) x :=
-    ((h1.mul ((hu.hasDerivWithinAt hx.1).mono fun _ hz => hz.1)).add
-      ((hasDerivWithinAt_integral_of_continuousOn hu.continuousOn hx).const_mul
-        (1 / G.capacity))).congr (fun _ _ => rfl) rfl
-  convert hsum using 1
-  ring
+  exact (((h1.mul ((hu.hasDerivWithinAt hx.1).mono fun _ hz => hz.1)).add
+    ((hasDerivWithinAt_integral_of_continuousOn hu.continuousOn hx).const_mul
+      (1 / G.capacity))).congr (fun _ _ => rfl) rfl).congr_deriv (by ring)
 
 /-- Each modified utility `Û_i` is strictly concave on `[0, C]` whenever `U_i` is concave and
 strictly increasing (even when `U_i` is linear). -/
@@ -792,13 +788,11 @@ private theorem concaveOn_propAlloc {C s : ℝ} (hC : 0 < C) (hs : 0 < s) :
       C * (a * x + b * y) / (a * x + b * y + s) -
         (a * (C * x / (x + s)) + b * (C * y / (y + s))) =
       C * s * a * b * (x - y) ^ 2 / ((a * x + b * y + s) * (x + s) * (y + s)) := by
-    have ha_eq : a = 1 - b := by linarith
     field_simp
-    rw [ha_eq]
+    rw [eq_sub_of_add_eq hab]
     ring
-  have : 0 ≤ C * s * a * b * (x - y) ^ 2 / ((a * x + b * y + s) * (x + s) * (y + s)) := by
-    positivity
-  linarith
+  rw [← sub_nonneg, hdiff]
+  positivity
 
 private theorem concaveOn_userPayoff {C s : ℝ} {u : ℝ → ℝ} (hC : 0 < C) (hs : 0 < s)
     (hu : IsAdmissibleUtility u) :
@@ -822,10 +816,9 @@ private theorem hasDerivWithinAt_userPayoff {C s t : ℝ} {u : ℝ → ℝ} (hC 
     HasDerivWithinAt (fun x => u (C * x / (x + s)) - x)
       (derivWithin u (Ici 0) (C * t / (t + s)) * (C * s / (t + s) ^ 2) - 1) (Ici 0) t := by
   have hfrac : HasDerivWithinAt (fun x : ℝ => C * x / (x + s)) (C * s / (t + s) ^ 2) (Ici 0) t := by
-    have hq := ((((hasDerivAt_id' t).const_mul C).div ((hasDerivAt_id' t).add_const s)
-      (by linarith)).hasDerivWithinAt (s := Ici 0))
-    have hsimp : (C * 1 * (t + s) - C * t * 1) / (t + s) ^ 2 = C * s / (t + s) ^ 2 := by ring
-    rwa [hsimp] at hq
+    convert (((hasDerivAt_id' t).const_mul C).div ((hasDerivAt_id' t).add_const s)
+      (by linarith)).hasDerivWithinAt (s := Ici 0) using 1
+    ring
   have hmaps : MapsTo (fun x : ℝ => C * x / (x + s)) (Ici 0) (Ici 0) := fun x hx =>
     div_nonneg (mul_nonneg hC.le hx) (by linarith [mem_Ici.mp hx])
   exact ((hu.hasDerivWithinAt (hmaps ht)).comp t hfrac hmaps).sub
@@ -923,8 +916,7 @@ theorem isNashEquilibrium_iff_kkt {G : KellyGame ι} (hC : 0 < G.capacity)
       rcases eq_or_lt_of_le (hw i) with hwi0 | hwi_pos
       · rw [← hwi0, sub_zero]
         refine mul_nonpos_of_nonpos_of_nonneg ?_ ht
-        rw [sub_nonpos, ← mul_div_assoc, div_le_one hμpos]
-        exact hle i
+        simpa only [sub_nonpos, ← mul_div_assoc, div_le_one hμpos] using hle i
       · have hWpos : 0 < ∑ j, w j := by
           rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]; linarith [herase i]
         have hdi : 0 < G.allocation w i := div_pos (mul_pos hC hwi_pos) hWpos
@@ -1049,12 +1041,12 @@ private theorem linear_three_fourths_bound [Nonempty ι] {C μ : ℝ} (hC : 0 < 
     (hx0 : ∀ i, 0 ≤ x i) (hsum_x : ∑ i, x i ≤ C) :
     3 / 4 * ∑ i, α i * x i ≤ ∑ i, α i * d i := by
   classical
-  obtain ⟨k, -, hkmax⟩ := Finset.exists_max_image Finset.univ α Finset.univ_nonempty
+  obtain ⟨k, hkmax⟩ := Finite.exists_max α
   have hopt_ub : ∑ i, α i * x i ≤ α k * C :=
     calc ∑ i, α i * x i
         ≤ ∑ i, α k * x i :=
           Finset.sum_le_sum fun i _ =>
-            mul_le_mul_of_nonneg_right (hkmax i (Finset.mem_univ i)) (hx0 i)
+            mul_le_mul_of_nonneg_right (hkmax i) (hx0 i)
       _ = α k * ∑ i, x i := (Finset.mul_sum ..).symm
       _ ≤ α k * C := mul_le_mul_of_nonneg_left hsum_x (hα k)
   have hterm_ge : ∀ i, μ * d i ≤ α i * d i := fun i => by
@@ -1169,8 +1161,7 @@ theorem kellyTightGame_spec {n : ℕ} (hn : 2 ≤ n) :
       split_ifs <;> ring
   have hU : ∀ i, IsAdmissibleUtility ((kellyTightGame n).utility i) := fun i =>
     hu_eq i ▸ isAdmissibleUtility_linear (by split_ifs <;> positivity)
-  have hU0 : ∀ i, (kellyTightGame n).utility i 0 = 0 := fun i => by
-    unfold kellyTightGame; dsimp only; split_ifs <;> simp
+  have hU0 : ∀ i, (kellyTightGame n).utility i 0 = 0 := fun i => by simp [hu_eq i]
   have hcard_erase : (Finset.univ.erase (0 : Fin (n + 1))).card = n := by
     rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin]; omega
   have hsum_bid : ∑ j : Fin (n + 1), kellyTightBid n j = 1 / 2 := by
@@ -1212,7 +1203,7 @@ theorem kellyTightGame_spec {n : ℕ} (hn : 2 ≤ n) :
         rw [div_mul_eq_mul_div, div_eq_iff h2n1_pos.ne']
         field_simp [hn0]
     have hw_nn : ∀ i, 0 ≤ kellyTightBid n i := fun i => by
-      unfold kellyTightBid
+      dsimp only [kellyTightBid]
       split_ifs <;> positivity
     exact ⟨hw_nn, herase, fun i => (hfoc i).le, fun i _ => hfoc i⟩
   set opt : Fin (n + 1) → ℝ := Pi.single (0 : Fin (n + 1)) 1

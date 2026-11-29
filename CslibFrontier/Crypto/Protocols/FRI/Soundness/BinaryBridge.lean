@@ -39,10 +39,10 @@ private theorem sum_filter_equiv {α β : Type*} [Fintype α] [Fintype β]
     (e : α ≃ β) (P : α → Prop) [DecidablePred P] (Q : β → Prop) [DecidablePred Q]
     (w₁ : α → ℕ) (w₂ : β → ℕ)
     (hP : ∀ a, P a ↔ Q (e a)) (hw : ∀ a, w₁ a = w₂ (e a)) :
-    (∑ a ∈ Finset.univ.filter P, w₁ a) = ∑ b ∈ Finset.univ.filter Q, w₂ b := by
-  simp only [Finset.sum_filter]
-  exact (Finset.sum_congr rfl fun a _ => by simp only [hP a, hw a]).trans
-    (Equiv.sum_comp e fun b => if Q b then w₂ b else 0)
+    (∑ a ∈ Finset.univ.filter P, w₁ a) = ∑ b ∈ Finset.univ.filter Q, w₂ b :=
+  Finset.sum_equiv e
+    (fun a => by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hP a)
+    (fun a _ => hw a)
 
 /-- Equivalence between `Fin (params.arity i * params.domainSize (i.val + 1))` and
 `Fin (params.domainSize i.val)` for a smooth folding round `i : Fin params.m`. -/
@@ -75,8 +75,7 @@ private theorem mem_rsCode_iff_toSmooth (params : FRIParams F) {i : ℕ} (hi : i
 private theorem mem_rsCode_comp_toSmooth (params : FRIParams F) {i : ℕ} (hi : i ≤ params.m)
     (v : Fin (params.toSmooth.domainSize i) → F) :
     (v ∘ toSmoothDomEquiv params hi) ∈ params.rsCode i ↔ v ∈ params.toSmooth.rsCode i := by
-  rw [mem_rsCode_iff_toSmooth params hi]
-  simp [Function.comp_assoc]
+  simp [mem_rsCode_iff_toSmooth params hi, Function.comp_assoc]
 
 private theorem friTargetWord_apply_eq_smooth (params : FRIParams F)
     (stmt : OracleTable params.d F)
@@ -260,8 +259,7 @@ theorem friGoodStep_iff_friSmoothGoodStep [DecidableEq F] (params : FRIParams F)
     (pref : List (OracleTable params.d F × FRIChal F params.d params.q))
     (π : OracleTable params.d F) (c : FRIChal F params.d params.q) :
     friGoodStep params B stmt pref π c ↔ friSmoothGoodStep params.toSmooth B stmt pref π c := by
-  unfold friGoodStep friSmoothGoodStep
-  split_ifs <;> simp [friDoomed_iff_friSmoothDoomed]
+  simp only [friGoodStep, friSmoothGoodStep, friDoomed_iff_friSmoothDoomed]
 
 
 /-- Exact equality between binary `friCommitGame` and smooth `friSmoothCommitGame` at
@@ -428,16 +426,16 @@ private theorem uniqueLineGapHypothesis_to_smooth [DecidableEq F] (params : FRIP
     obtain ⟨v, hv, hd⟩ := hclose z hz
     rw [curveSum_toSmooth_eq_line, hcum] at hd
     refine ⟨v ∘ eqv, (mem_rsCode_comp_toSmooth params i.isLt v).mpr hv, Eq.trans_le ?_ hd⟩
-    simpa only [hammingDist, Finset.card_eq_sum_ones] using
-      sum_filter_equiv eqv _ _ (fun _ => 1) (fun _ => 1)
-        (fun j => by simp [u₀, u₁]) (fun _ => rfl)
+    unfold hammingDist
+    exact Finset.card_equiv eqv fun _ => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      simp [u₀, u₁]
   obtain ⟨D', v₀, hv₀, v₁, hv₁, hD'_card, hD'_agree⟩ := hgap i u₀ u₁ Z hZ' hclose'
   refine ⟨D'.image eqv, toSmoothPair params i v₀ v₁, toSmoothPair_mem_rsCode params i hv₀ hv₁,
     by rwa [Finset.card_image_of_injective D' eqv.injective, hdom, hcum], fun y hy => ?_⟩
-  obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hy
-  exact (forall_fin_toSmooth_arity_iff params i _).mpr (by
-    simpa only [toSmoothPair, eqv, u₀, u₁, Function.comp_apply, Equiv.symm_apply_apply,
-      Nat.one_ne_zero, ↓reduceIte] using hD'_agree j hj)
+  rcases Finset.mem_image.mp hy with ⟨j, hj, rfl⟩
+  simpa only [forall_fin_toSmooth_arity_iff, toSmoothPair, eqv, u₀, u₁, Function.comp_apply,
+    Equiv.symm_apply_apply, Nat.one_ne_zero, ↓reduceIte] using hD'_agree j hj
 
 end BinaryTranscriptAndBridges
 
@@ -516,8 +514,7 @@ theorem friPreWeight_le [DecidableEq F] (params : FRIParams F) (stmt : OracleTab
     (pref : List (OracleTable params.d F × FRIChal F params.d params.q))
     (i : ℕ) (hi : i ≤ params.m) (j : Fin (2 ^ (params.d - i))) :
     friPreWeight params stmt pref i hi j ≤ 2 ^ i := by
-  rw [friPreWeight_apply_eq_smooth]
-  simpa only [params.toSmooth_cumLog hi] using
+  simpa only [friPreWeight_apply_eq_smooth, params.toSmooth_cumLog hi] using
     friSmoothPreWeight_le params.toSmooth stmt pref i hi (toSmoothDomEquiv params hi j)
 
 /-- Pointwise bound on pushed weights `friNextWeight ... i π j ≤ 2 ^ (i + 1)`. -/
@@ -526,8 +523,7 @@ theorem friNextWeight_le [DecidableEq F] (params : FRIParams F) (stmt : OracleTa
     (i : ℕ) (hi : i < params.m) (π : OracleTable params.d F)
     (j : Fin (2 ^ (params.d - (i + 1)))) :
     friNextWeight params stmt pref i hi π j ≤ 2 ^ (i + 1) := by
-  rw [friNextWeight_apply_eq_smooth]
-  simpa only [params.toSmooth_cumLog hi] using
+  simpa only [friNextWeight_apply_eq_smooth, params.toSmooth_cumLog hi] using
     friSmoothNextWeight_le params.toSmooth stmt pref i hi π (toSmoothDomEquiv params hi j)
 
 
@@ -631,9 +627,8 @@ theorem card_filter_friPrefixPasses_eq [DecidableEq F] (params : FRIParams F)
       s.val % 2 ^ (params.d - i) = j.val ∧ friPrefixPasses params stmt pref i s).card =
     friOracleFilterWeight params stmt pref i hi (prefOracle pref i) j := by
   rw [friOracleFilterWeight_apply_eq_smooth, ← card_filter_friSmoothPrefixPasses_eq]
-  refine congrArg Finset.card (Finset.ext fun s => ?_)
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, params.toSmooth_domainSize hi,
-    toSmoothDomEquiv_val, friPrefixPasses_iff_smooth]
+  exact congrArg Finset.card (Finset.ext fun s => by
+    simp [params.toSmooth_domainSize hi, toSmoothDomEquiv_val, friPrefixPasses_iff_smooth])
 
 /-- **Binary final query-acceptance counting bound** (corollary of
 `card_filter_friSmoothFinalPasses_le`). -/

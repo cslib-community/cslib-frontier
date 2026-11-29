@@ -14,8 +14,10 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.DivMod
 public import Mathlib.Data.List.SignVariations
 public import Mathlib.Data.Nat.Log
 
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Rat.Cast.Order
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Computable Rational Sturm Evaluation, Cauchy Bounds, and Mignotte Depth
@@ -171,8 +173,7 @@ theorem sturmVariationsList_eq_sturmVariations (cs : List ℚ) (x : ℚ) :
     ← List.signVariations_map (f := algebraMap ℚ ℝ) fun q => by
       rcases lt_trichotomy q 0 with h | rfl | h <;> simp [eq_ratCast, sign_neg, sign_pos, *]]
   simp only [List.map_map]
-  congr 1
-  refine List.map_congr_left fun g _ => ?_
+  refine congrArg List.signVariations (List.map_congr_left fun g _ => ?_)
   simpa only [Function.comp_apply, Polynomial.eval_map, eval_ofCoeffList, eq_ratCast] using
     (Polynomial.eval₂_hom (p := ofCoeffList g) (algebraMap ℚ ℝ) x).symm
 
@@ -181,20 +182,25 @@ theorem sturmVariationsList_eq_sturmVariations (cs : List ℚ) (x : ℚ) :
   | [] => 0
   | a :: as => max |a| (maxAbsList as)
 
+/-- The recursive absolute maximum is the maximum fold over the mapped entries. -/
+theorem maxAbsList_eq_foldl (l : List ℚ) :
+    maxAbsList l = (l.map fun a => |a|).foldl max 0 := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [maxAbsList, ih, List.map_cons, List.foldl_cons, max_comm 0 |a|, List.foldl_assoc]
+
 /-- Nonnegativity of `maxAbsList l`. -/
 theorem maxAbsList_nonneg (l : List ℚ) : 0 ≤ maxAbsList l := by
-  induction l with
-  | nil => exact le_rfl
-  | cons a l ih => exact le_trans (abs_nonneg a) (le_max_left _ _)
+  rw [maxAbsList_eq_foldl]
+  exact List.le_foldl_max_self _ _
 
 /-- Every indexed entry `l.getD i 0` has absolute value at most `maxAbsList l`. -/
 theorem abs_getD_le_maxAbsList (l : List ℚ) (i : ℕ) : |l.getD i 0| ≤ maxAbsList l := by
-  induction l generalizing i with
-  | nil => simp only [List.getD_nil, abs_zero, maxAbsList, le_refl]
-  | cons a l ih =>
-    cases i with
-    | zero => simp only [List.getD_cons_zero, maxAbsList, le_max_left]
-    | succ i => simp only [List.getD_cons_succ, maxAbsList]; exact (ih i).trans (le_max_right _ _)
+  by_cases hi : i < l.length
+  · rw [List.getD_eq_getElem _ _ hi, maxAbsList_eq_foldl]
+    exact List.mem_le_foldl_max (List.mem_map_of_mem (f := fun a => |a|) (List.getElem_mem hi))
+  · simpa only [List.getD_eq_default _ _ (Nat.le_of_not_lt hi), abs_zero] using maxAbsList_nonneg l
 
 /-- Computable positive integer upper bound strictly greater than the absolute value of every
 real root of `ofCoeffList cs`. -/
@@ -246,16 +252,13 @@ theorem abs_lt_cauchyBoundNat_of_isRoot {cs : List ℚ} (hcs : ofCoeffList cs �
         exact abs_getD_le_maxAbsList t.dropLast i) hr'
     rw [hlead] at hcb
     let b := maxAbsList t.dropLast / |lc| + 1
-    have hb_nonneg : 0 ≤ b :=
-      add_nonneg (div_nonneg (maxAbsList_nonneg _) (abs_nonneg _)) zero_le_one
     have hrat_lt : b < ((Int.natAbs b.num / b.den + 1 : ℕ) : ℚ) := by
-      have hnum_eq : (Int.natAbs b.num : ℚ) / (b.den : ℚ) = |b| := by
-        rw [← Int.cast_natCast, ← Int.abs_eq_natAbs, Int.cast_abs,
-          ← abs_of_pos (by positivity : (0 : ℚ) < b.den), ← abs_div, Rat.num_div_den]
-      conv_lhs => rw [← abs_of_nonneg hb_nonneg, ← hnum_eq]
-      rw [div_lt_iff₀ (by exact_mod_cast b.den_pos)]
-      exact_mod_cast
-        (Nat.lt_div_mul_add (a := b.num.natAbs) b.den_pos).trans_eq (Nat.add_one_mul ..).symm
+      have hlt : b.num < ((b.num.natAbs / b.den + 1) * b.den : ℕ) :=
+        Int.le_natAbs.trans_lt (Int.ofNat_lt.mpr
+          ((Nat.lt_div_mul_add b.den_pos).trans_eq (Nat.add_one_mul ..).symm))
+      conv_lhs => rw [← Rat.num_div_den b]
+      rw [div_lt_iff₀ (Nat.cast_pos.mpr b.den_pos), ← Nat.cast_mul, ← Int.cast_natCast]
+      exact Int.cast_lt.mpr hlt
     rw [hlc, Option.getD_some]
     exact lt_trans hcb (by exact_mod_cast hrat_lt)
 
@@ -321,21 +324,11 @@ theorem one_le_clearDenomsList_fst (cs : List ℚ) : 1 ≤ (clearDenomsList cs).
 @[expose] def sqNormList (ns : List ℤ) : ℕ :=
   ns.foldl (fun acc a => acc + Int.natAbs a ^ 2) 0
 
-private theorem foldl_sqNorm (acc : ℕ) (ns : List ℤ) :
-    ns.foldl (fun s a => s + Int.natAbs a ^ 2) acc =
-      acc + ∑ i ∈ Finset.range ns.length, (Int.natAbs (ns.getD i 0)) ^ 2 := by
-  induction ns generalizing acc with
-  | nil => simp only [List.foldl_nil, List.length_nil, Finset.range_zero, Finset.sum_empty,
-      add_zero]
-  | cons a ns ih =>
-    simp only [List.foldl_cons, List.length_cons, ih (acc + Int.natAbs a ^ 2),
-      Finset.sum_range_succ', List.getD_cons_zero, List.getD_cons_succ]
-    omega
-
 /-- `coeffSqNorm (ofCoeffList ns)` is bounded above by `sqNormList ns`. -/
 theorem coeffSqNorm_ofCoeffList_le (ns : List ℤ) :
     coeffSqNorm (ofCoeffList ns) ≤ sqNormList ns := by
-  rw [sqNormList, foldl_sqNorm, zero_add, coeffSqNorm_eq_sum_range]
+  rw [sqNormList, ← List.foldl_map, ← List.sum_eq_foldl,
+    ← List.sum_range_getD_eq_sum_map ns 0, coeffSqNorm_eq_sum_range]
   by_cases h0 : ofCoeffList ns = 0
   · simp only [h0, natDegree_zero, zero_add, Finset.range_one, Finset.sum_singleton, coeff_zero,
       Int.natAbs_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, Nat.zero_le]

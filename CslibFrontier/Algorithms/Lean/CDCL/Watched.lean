@@ -154,7 +154,7 @@ one variable allocates `10⁹ + 1` slots, and a formula with no variables alloca
 `Cslib.Algorithms.Lean.CDCL.solveCompact` first renames the `k` distinct variables to
 `0, …, k - 1` (`Cslib.Logic.PL.CNF.denseRenaming`), solves the renamed formula, and translates the
 answer back: the model through the renaming, and the certificate through the injective map back
-(`Cslib.Logic.PL.CNF.checkLRAT_relabel`). The renaming uses a hash map, which the kernel does not
+(`Cslib.Logic.PL.CNF.checkLRUP_relabel`). The renaming uses a hash map, which the kernel does not
 evaluate, so `decide +kernel` clients call `solve`.
 -/
 
@@ -1537,7 +1537,7 @@ analysis returned once its level is cleared. -/
 @[expose] def jumpMarks {log : LRATLog φ} (sp : Split)
     (L : Learned log (XTrail.trail sp.above ++ [⟨sp.decision, true⟩]) (XTrail.trail sp.below)) :
     Assign :=
-  (clearedMarks sp L).1.markLits L.clause
+  (clearedMarks sp L).val.markLits L.clause
 
 /-- Whether a variable is marked for the backjump. It reads one array, built once: the function is
 `Assign.assigned` applied to `jumpMarks sp L`. -/
@@ -1556,7 +1556,7 @@ theorem jumpMarked_iff {log : LRATLog φ} (sp : Split)
       hv]
   · simp only [jumpMarked, jumpMarks, Assign.markLits_eq, Assign.assigned_eq_isSome,
       Assign.value_mark, hv, ite_false,
-      (clearedMarks sp L).2 v, Option.isSome_none, Bool.false_eq_true]
+      (clearedMarks sp L).property v, Option.isSome_none, Bool.false_eq_true]
 
 theorem jumpMarked_of_mem {log : LRATLog φ} (sp : Split)
     (L : Learned log (XTrail.trail sp.above ++ [⟨sp.decision, true⟩]) (XTrail.trail sp.below)) :
@@ -1583,7 +1583,7 @@ cleared again, which leaves no value. -/
     Assign.value_unassign_eq_none fun v hv => by
     rw [hA, jumpMarks, Assign.markLits_eq, Assign.value_mark,
       ite_eq_right_iff.2 fun h => absurd h hv]
-    exact (clearedMarks sp L).2 v⟩
+    exact (clearedMarks sp L).property v⟩
 
 /-- The state with its marks taken out, replaced by an empty array, so that the marks can be
 updated in place. -/
@@ -2658,13 +2658,13 @@ theorem WExec.Inv.measure_lt_restartBound {S : WExec φ} (hS : S.Inv) :
   simp only [WExec.measure, restartBound]
   omega
 
-/-- The answer of the solver, with its correctness: a model, or an LRAT certificate accepted by
-the checker. -/
+/-- The answer of the solver, with its correctness: a model, or an LRUP (RUP-only LRAT)
+certificate accepted by `CNF.checkLRUP`. -/
 inductive Answer (φ : CNF ℕ) : Type
   /-- A model. -/
   | sat (σ : ℕ → Bool) (h : φ.eval σ = true)
-  /-- An accepted certificate. -/
-  | unsat (cert : Array Std.Tactic.BVDecide.LRAT.IntAction) (h : φ.checkLRAT cert = true)
+  /-- An accepted LRUP certificate. -/
+  | unsat (cert : Array Std.Tactic.BVDecide.LRAT.IntAction) (h : φ.checkLRUP cert = true)
 
 /-- **A run of the loop for up to `2 ^ d` moves** from the state `S`, started with `c₀` conflicts:
 the answer with the statistics; a restarted state, whose conflicts have reached the limit and are
@@ -2705,7 +2705,7 @@ a restarted state has fewer conflicts than that. -/
     | none =>
       let r := refute T.exec.trail T.exec.log e.1 e.2 (hT.exec.db_log e he) hT.exec.reasons
         (XTrail.split_eq_none (ATrail.split_toX_none hpn)) hconf
-      .done (.unsat r.cert (LRATLog.checkLRAT_finish r.rup), T.stats.conflict)
+      .done (.unsat r.cert (LRATLog.checkLRUP_finish r.rup), T.stats.conflict)
     | some p =>
       have hp : T.exec.tr.IsNewest p := ATrail.isNewest_of_newestDecision hpn
       have hsp : XTrail.split T.exec.toL.trail = some (T.exec.tr.splitAt p) := hp.split
@@ -2716,10 +2716,11 @@ a restarted state has fewer conflicts than that. -/
       -- the slots of the assignment array: past every variable of the trail, so that the arrays
       -- of the analysis and of minimization do not grow and no reason is missed
       let n := T₁.assign.vals.size
-      let L₀ := analyze T₁.exec.log T₁.exec.tr p (T₁.exec.tr.assignLevelAt p marks.1)
+      let L₀ := analyze T₁.exec.log T₁.exec.tr p (T₁.exec.tr.assignLevelAt p marks.val)
         (by
           rw [ATrail.assignLevelAt_eq T₁.exec.tr _ hp.lt]
-          exact Assign.agrees_assignTrail marks.2 _ (hT.exec.split_level_nodup hsp)) n e.1 e.2
+          exact Assign.agrees_assignTrail marks.property _ (hT.exec.split_level_nodup hsp))
+        n e.1 e.2
         (hT.exec.db_log e he) (hT.exec.split_reasons hsp)
         (XTrail.split_eq_some hsp).2 (XTrail.falsifies_of_split hsp hconf)
         (hT.exec.split_cur hsp he hconf) (hT.exec.split_nodup hsp)
@@ -2899,11 +2900,11 @@ theorem solveWith_sat {o : Options} {φ : CNF ℕ} {σ : ℕ → Bool} (h : (sol
     exact hσ
   · cases h
 
-/-- **The certificates returned by the solver are accepted by the LRAT checker**, whatever the
-options. -/
+/-- **The certificates returned by the solver are accepted by the LRUP (RUP-only LRAT) checker**,
+whatever the options. -/
 theorem solveWith_unsat {o : Options} {φ : CNF ℕ}
     {cert : Array Std.Tactic.BVDecide.LRAT.IntAction} (h : (solveWith o φ).1 = .unsat cert) :
-    φ.checkLRAT cert = true := by
+    φ.checkLRUP cert = true := by
   unfold solveWith at h
   split at h
   · cases h
@@ -2920,9 +2921,9 @@ theorem isSat_solveWith_iff (o : Options) (φ : CNF ℕ) :
 theorem solve_sat {φ : CNF ℕ} {σ : ℕ → Bool} (h : solve φ = .sat σ) : φ.eval σ = true :=
   solveWith_sat h
 
-/-- **The certificates returned by the solver are accepted by the LRAT checker.** -/
+/-- **The certificates returned by the solver are accepted by the LRUP (RUP-only LRAT) checker.** -/
 theorem solve_unsat {φ : CNF ℕ} {cert : Array Std.Tactic.BVDecide.LRAT.IntAction}
-    (h : solve φ = .unsat cert) : φ.checkLRAT cert = true :=
+    (h : solve φ = .unsat cert) : φ.checkLRUP cert = true :=
   solveWith_unsat h
 
 /-- **The solver decides satisfiability.** -/
@@ -2952,17 +2953,18 @@ theorem solveCompactWith_sat {o : Options} {φ : CNF ℕ} {σ : ℕ → Bool}
     simpa using solveWith_sat (congrArg Prod.fst hs)
   · cases h
 
-/-- **The certificates returned on renamed variables are accepted by the LRAT checker.** -/
+/-- **The certificates returned on renamed variables are accepted by the LRUP (RUP-only LRAT)
+checker.** -/
 theorem solveCompactWith_unsat {o : Options} {φ : CNF ℕ}
     {cert : Array Std.Tactic.BVDecide.LRAT.IntAction} (h : (solveCompactWith o φ).1 = .unsat cert) :
-    φ.checkLRAT cert = true := by
+    φ.checkLRUP cert = true := by
   unfold solveCompactWith at h
   split at h
   · cases h
   · rename_i c st hs
     cases h
     have := solveWith_unsat (congrArg Prod.fst hs)
-    rw [← CNF.checkLRAT_relabel (DenseRenaming.fromDense_injective φ),
+    rw [← CNF.checkLRUP_relabel (DenseRenaming.fromDense_injective φ),
       DenseRenaming.relabel_relabel] at this
     exact this
 
@@ -2976,7 +2978,7 @@ theorem solveCompact_sat {φ : CNF ℕ} {σ : ℕ → Bool} (h : solveCompact φ
   solveCompactWith_sat h
 
 theorem solveCompact_unsat {φ : CNF ℕ} {cert : Array Std.Tactic.BVDecide.LRAT.IntAction}
-    (h : solveCompact φ = .unsat cert) : φ.checkLRAT cert = true :=
+    (h : solveCompact φ = .unsat cert) : φ.checkLRUP cert = true :=
   solveCompactWith_unsat h
 
 theorem isSat_solveCompact_iff (φ : CNF ℕ) : (solveCompact φ).isSat = true ↔ φ.Satisfiable :=

@@ -77,8 +77,8 @@ private def sourceAssignment {φ : CNF ℕ} (σ : Var φ → Bool) : φ.vars.toF
   fun v => σ (.inl v)
 
 private def sourceLiteral {φ : CNF ℕ} (i : Fin φ.length) (l : {l // l ∈ φ[i]}) : Literal (Var φ) :=
-  (.inl ⟨l.1.1, List.mem_toFinset.mpr (CNF.mem_vars.mpr
-    ⟨φ[i], List.getElem_mem _, l.1.2, l.2⟩)⟩, !l.1.2)
+  (.inl ⟨l.val.1, List.mem_toFinset.mpr (CNF.mem_vars.mpr
+    ⟨φ[i], List.getElem_mem _, l.val.2, l.property⟩)⟩, !l.val.2)
 
 private def stepClauses (φ : CNF ℕ) (i : Fin φ.length) (ab : Choice) : CNF (Var φ) :=
   let s := selector i ab
@@ -120,9 +120,9 @@ private theorem eval_stepClauses_iff {φ : CNF ℕ} (σ : Var φ → Bool) (i : 
         (ab.1 = ab.2 ∨ φ[i].eval (φ.extendAssignment (sourceAssignment σ)) = false) := by
   have h (l : {l // l ∈ φ[i]}) :
       σ (sourceLiteral i l).1 = (sourceLiteral i l).2 ↔
-        φ.extendAssignment (sourceAssignment σ) l.1.1 = !l.1.2 := by
+        φ.extendAssignment (sourceAssignment σ) l.val.1 = !l.val.2 := by
     rw [CNF.extendAssignment_of_mem _ (CNF.mem_vars.mpr
-      ⟨φ[i], List.getElem_mem _, l.1.2, l.2⟩)]
+      ⟨φ[i], List.getElem_mem _, l.val.2, l.property⟩)]
     rfl
   simp only [stepClauses, CNF.eval_cons, Bool.and_eq_true, eval_gate_iff]
   split_ifs with ha
@@ -298,34 +298,23 @@ private theorem label_injective (φ : CNF ℕ) : Function.Injective (label (φ :
     simp only [label, blockLabel] at h
   · exact congrArg Sum.inl (Subtype.ext (by omega))
   · omega
-  · have := hoff cd
-    omega
+  · exact absurd h (by have := hoff cd; omega)
   · omega
   · exact congrArg (Sum.inr ∘ Sum.inl) (Fin.ext (by omega))
-  · have := hoff cd
-    omega
-  · have := hoff ab
-    omega
-  · have := hoff ab
-    omega
-  · have := hoff ab
-    have := hoff cd
-    have hij : i = j := Fin.ext (by omega)
-    have hab : ab = cd := hoff_inj (by omega)
-    subst hij hab
-    rfl
+  · exact absurd h (by have := hoff cd; omega)
+  · exact absurd h (by have := hoff ab; omega)
+  · exact absurd h (by have := hoff ab; omega)
+  · have h1 := hoff ab
+    have h2 := hoff cd
+    refine congrArg (Sum.inr ∘ Sum.inr) (congrArg₂ Prod.mk (Fin.ext ?_) (hoff_inj ?_)) <;> omega
 
 private theorem length_clause_typedQuery (φ : CNF ℕ) (odd : Bool) {c : Clause (Var φ)}
     (hc : c ∈ typedQuery φ odd) : c.length ≤ 2 := by
   have hstep (i : Fin φ.length) (ab : Choice) : ∀ c ∈ stepClauses φ i ab, c.length ≤ 2 := by
-    simp only [stepClauses, List.mem_cons]
-    rintro _ (rfl | rfl | hm)
-    · exact le_rfl
-    · exact le_rfl
-    · split_ifs at hm with h
-      · cases hm
-      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hm
-        exact le_rfl
+    by_cases h : ab.1 = ab.2
+    · simp [stepClauses, h, gate]
+    · simp only [stepClauses, h, ↓reduceIte, List.forall_mem_cons, List.forall_mem_map]
+      exact ⟨le_rfl, le_rfl, fun _ _ => le_rfl⟩
   simp only [typedQuery, List.mem_cons, List.mem_flatMap] at hc
   rcases hc with rfl | rfl | ⟨i, _, ab, _, hc⟩
   exacts [Nat.le_succ 1, Nat.le_succ 1, hstep i ab _ hc]

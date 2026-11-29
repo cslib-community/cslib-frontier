@@ -17,6 +17,7 @@ import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
+import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -119,60 +120,23 @@ private theorem TreeMemRep.nodeEntries_rep {rt itemBase nodeBase : ℕ} {mem : �
     simp only [SHTree.nodeEntries_node, List.cons_append, List.mem_cons, List.mem_append] at he
     rcases he with rfl | hL | hR
     · exact ⟨hid, h0, hil⟩
-    · cases hl_eq : l with
-      | none => rw [hl_eq] at hL; simp at hL
-      | some c => rw [hl_eq] at hL; exact ihL c hl_eq (hl c hl_eq) e hL
-    · cases hr_eq : r' with
-      | none => rw [hr_eq] at hR; simp at hR
-      | some c => rw [hr_eq] at hR; exact ihR c hr_eq (hr c hr_eq) e hR
+    · cases l with
+      | none => simp at hL
+      | some c => exact ihL c rfl (hl c rfl) e hL
+    · cases r' with
+      | none => simp at hR
+      | some c => exact ihR c rfl (hr c rfl) e hR
 
 private theorem list_filter_fst_eq_singleton {α : Type} {xs : List (ℕ × α)}
     (hnd : (xs.map Prod.fst).Nodup) {e : ℕ × α} (he : e ∈ xs) :
     xs.filter (fun x => decide (x.1 = e.1)) = [e] := by
-  induction xs with
-  | nil => cases he
-  | cons a rest ih =>
-    rw [List.map_cons, List.nodup_cons] at hnd
-    rw [List.filter_cons]
-    rcases List.mem_cons.mp he with rfl | hrest
-    · have hnil : rest.filter (fun x => decide (x.1 = e.1)) = [] := by
-        rw [List.filter_eq_nil_iff]
-        intro x hx hdec
-        rw [decide_eq_true_eq] at hdec
-        exact hnd.1 (hdec ▸ List.mem_map_of_mem hx)
-      simp [hnil]
-    · have hne : a.1 ≠ e.1 := fun heq => hnd.1 (heq ▸ List.mem_map_of_mem hrest)
-      simp [hne, ih hnd.2 hrest]
-
-private theorem list_flatMap_filter_eq_perm {α : Type} {keys : List ℕ} {xs : List (ℕ × α)}
-    (hnd_keys : keys.Nodup) (hsub : ∀ e ∈ xs, e.1 ∈ keys) :
-    (keys.flatMap (fun k => xs.filter (fun e => decide (e.1 = k)))).Perm xs := by
-  induction keys generalizing xs with
-  | nil =>
-    cases xs with
-    | nil => simp
-    | cons e _ => exact absurd (hsub e List.mem_cons_self) List.not_mem_nil
-  | cons k rest ih =>
-    rw [List.nodup_cons] at hnd_keys
-    rw [List.flatMap_cons]
-    have hrest_sub : ∀ e ∈ xs.filter (fun e => !decide (e.1 = k)), e.1 ∈ rest := by
-      intro e he
-      rw [List.mem_filter] at he
-      have hne : e.1 ≠ k := by simpa using he.2
-      rcases List.mem_cons.mp (hsub e he.1) with heq | hmem
-      · exact absurd heq hne
-      · exact hmem
-    have hih := ih hnd_keys.2 hrest_sub
-    have hcongr : rest.flatMap (fun r => (xs.filter (fun e => !decide (e.1 = k))).filter
-        (fun e => decide (e.1 = r))) =
-        rest.flatMap (fun r => xs.filter (fun e => decide (e.1 = r))) := by
-      refine List.flatMap_congr fun r hr => ?_
-      rw [List.filter_filter]
-      refine List.filter_congr fun e _ => ?_
-      have hrk : r ≠ k := fun h => hnd_keys.1 (h ▸ hr)
-      cases heq : decide (e.1 = r) <;> cases hkeq : decide (e.1 = k) <;> simp_all
-    rw [hcongr] at hih
-    exact (List.Perm.append_left _ hih).trans (List.filter_append_perm _ xs)
+  classical
+  have hfilter : xs.filter (fun x => decide (x.1 = e.1)) = xs.filter (· = e) :=
+    List.filter_congr fun x hx => Bool.eq_iff_iff.mpr (by
+      simp only [decide_eq_true_eq]
+      exact ⟨List.inj_on_of_nodup_map hnd hx he, congrArg Prod.fst⟩)
+  rw [hfilter, List.filter_eq, List.count_eq_one_of_mem (List.Nodup.of_map Prod.fst hnd) he,
+    List.replicate_one]
 
 private def corrVals (ck : ℕ) (items : List SHItem) : List ℕ :=
   (items.filter (fun it => decide (it.origKey < ck))).map SHItem.val
@@ -263,7 +227,7 @@ private theorem collectItemsStep_spec {w itemBase ck outBase hd tail curOut : �
   · repeat (rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read])
     rw [hkey]
     split_ifs
-    · simp only [memoryCost_bind', memoryCost_write, memoryCost_pure]; decide
+    · simp only [client_simps]; decide
     · simp only [memoryCost_pure]; decide
   · repeat rw [clientResult_bind_read]
     rw [hkey]
@@ -468,36 +432,26 @@ private theorem collectNodeStep_head_zero_spec
     ∀ i, ∀ hi : i < (nodeCorruptedAt roots idx).length,
       ((Memory.spec 0).clientState s prog).mem (outBase + curOut + i) =
         (nodeCorruptedAt roots idx)[i] := by
+  intro prog
   have hn_lt : h.nodeBase + 12 * idx + 11 < s.frontier := by
     have := hinv.nc_max; have := hinv.node_pool_lt; omega
-  have hs_eq : (Memory.spec 0).clientState s (collectNodeStep
-      ((h.itemBase, h.nodeBase, outBase, fuel), (idx, curOut))) = s := by
-    dsimp only [collectNodeStep, collectNodeItemBase, collectNodeBase,
+  have hs_eq : (Memory.spec 0).clientState s prog = s := by
+    dsimp only [prog, collectNodeStep, collectNodeItemBase, collectNodeBase,
       collectNodeOutBase, collectNodeFuel, collectNodeIdx, collectNodeOutCount]
     repeat rw [clientState_bind_read]
-    rw [hhd0]; simp only [↓reduceIte]
-    rfl
+    rw [hhd0]; rfl
   rw [hcor0, hcnt0]
-  refine ⟨?_, ?_, ?_, ?_, by rw [hs_eq], ?_, by rw [hs_eq]; exact hinv, ?_⟩
-  · dsimp only [collectNodeStep, collectNodeItemBase, collectNodeBase,
-      collectNodeOutBase, collectNodeFuel, collectNodeIdx, collectNodeOutCount]
-    refine validHistory_read_bind (by omega) (validHistory_read_bind (by omega) ?_)
-    rw [hhd0]; simp only [↓reduceIte]; exact validHistory_pure w _ _
-  · refine ⟨h16, hidx_fit, fun hz => absurd hhd0 hz⟩
-  · dsimp only [collectNodeStep, collectNodeItemBase, collectNodeBase,
-      collectNodeOutBase, collectNodeFuel, collectNodeIdx, collectNodeOutCount]
-    repeat (rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read])
-    rw [hhd0]; simp only [↓reduceIte]
-    rw [memoryCost_bind', memoryCost_pure, memoryCost_pure]
-  · dsimp only [collectNodeStep, collectNodeItemBase, collectNodeBase,
-      collectNodeOutBase, collectNodeFuel, collectNodeIdx, collectNodeOutCount]
-    repeat rw [clientResult_bind_read]
-    rw [hhd0]; simp only [↓reduceIte, List.length_nil]
-    rfl
-  · intro a ha
-    rw [hs_eq] at ha
-    exact absurd rfl ha
-  · intro i hi; simp only [List.length_nil] at hi; omega
+  refine ⟨?_, ⟨h16, hidx_fit, fun hz => absurd hhd0 hz⟩, ?_, ?_, by rw [hs_eq],
+    fun a ha => absurd rfl (hs_eq ▸ ha), by rwa [hs_eq], fun _ hi => nomatch hi⟩
+  all_goals dsimp only [prog, collectNodeStep, collectNodeItemBase, collectNodeBase,
+    collectNodeOutBase, collectNodeFuel, collectNodeIdx, collectNodeOutCount]
+  · refine validHistory_read_bind (by omega) (validHistory_read_bind (by omega) ?_)
+    rw [hhd0]
+    exact validHistory_pure w _ _
+  · repeat (rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read])
+    simp [hhd0, memoryCost_pure]
+  · repeat rw [clientResult_bind_read]
+    rw [hhd0]; rfl
 
 private theorem collectNodeStep_spec
     {w ic₀ nc₀ maxItems maxNodes outBase outCount outCap fuel : ℕ}
@@ -605,7 +559,7 @@ private theorem collectNodeStep_spec
         dsimp only [collectNodeStep, collectNodeItemBase, collectNodeBase,
       collectNodeOutBase, collectNodeFuel, collectNodeIdx, collectNodeOutCount]
         repeat (rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read])
-        simp only [hhd_ne, ↓reduceIte, memoryCost_bind', memoryCost_pure, add_zero]
+        simp only [hhd_ne, ↓reduceIte, client_simps, add_zero]
         rw [hck_eq]
         omega
       have hres_step : (Memory.spec 0).clientResult s
@@ -813,7 +767,7 @@ theorem shCollectCorrupted_spec {w ic₀ nc₀ maxItems maxNodes outBase outCoun
   have hperm_fne :
       (keys.flatMap (fun k => (forestNodeEntries roots).filter (fun e => decide (e.1 = k)))).Perm
         (forestNodeEntries roots) :=
-    list_flatMap_filter_eq_perm hkeys_nd hkeys_sub
+    List.flatMap_filter_key_perm Prod.fst hkeys_nd hkeys_sub
   have hwritten_eq : written =
       (keys.flatMap (fun k => (forestNodeEntries roots).filter (fun e => decide (e.1 = k)))).flatMap
         (fun e => corrVals e.2.1 e.2.2) :=
@@ -831,8 +785,7 @@ theorem shCollectCorrupted_spec {w ic₀ nc₀ maxItems maxNodes outBase outCoun
     exact List.Perm.flatMap_right (fun e => corrVals e.2.1 e.2.2) hperm_fne
   have hwritten_len : written.length =
       ((forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))).length := by
-    have h := hwritten_perm.length_eq
-    simpa [List.length_map] using h
+    simpa [List.length_map] using hwritten_perm.length_eq
   have hcap_it : outCount + written.length ≤ outCap := by
     rw [hwritten_len]; exact hout_le
   have hit := collectNode_iterate_spec (h.nodeCount - nc₀) (nc₀ + 1) outCount hinv
@@ -856,15 +809,13 @@ theorem shCollectCorrupted_spec {w ic₀ nc₀ maxItems maxNodes outBase outCoun
         (h.nodeCount - nc₀) (nc₀ + 1, outCount) >>= fun st => pure st.2) := rfl
   have hres_raw : (Memory.spec 0).clientResult s
       (shCollectCorrupted (h, nc₀, outBase, outCount, fuel)) = outCount + written.length := by
-    rw [hprog_eq, StateTransitionSpec.clientResult_bind, hres_it]
-    rfl
+    rw [hprog_eq, StateTransitionSpec.clientResult_bind, hres_it]; rfl
   have hs_raw : (Memory.spec 0).clientState s
       (shCollectCorrupted (h, nc₀, outBase, outCount, fuel)) =
       (Memory.spec 0).clientState s
         (iterate collectNodeStep (h.itemBase, h.nodeBase, outBase, fuel)
           (h.nodeCount - nc₀) (nc₀ + 1, outCount)) := by
-    rw [hprog_eq, StateTransitionSpec.clientState_bind]
-    rfl
+    rw [hprog_eq, StateTransitionSpec.clientState_bind]; rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hprog_eq]
     exact validHistory_bind_step hv_it (validHistory_pure w _ _)

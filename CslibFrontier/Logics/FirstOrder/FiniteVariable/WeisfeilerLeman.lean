@@ -141,7 +141,8 @@ private theorem update_snoc_castSucc_comp_swap {α : Type*} {k : ℕ} (u : Fin k
     (i : Fin k) :
     Function.update (Fin.snoc u v) i.castSucc c ∘ Equiv.swap i.castSucc (Fin.last k) =
       Fin.snoc (Function.update u i v) c := by
-  rw [← Fin.snoc_update, snoc_comp_swap_castSucc_last, Function.update_idem, Function.update_self]
+  rw [Function.update_comp_equiv, Equiv.symm_swap, Equiv.swap_apply_left,
+    snoc_comp_swap_castSucc_last, Fin.update_snoc_last]
 
 end TupleHelpers
 
@@ -214,11 +215,10 @@ theorem bijPebbleWins_graph_range_castSucc_iff (n : ℕ) (u : Fin k → V) (w : 
     simp only [insert_last_range_castSucc, Fin.update_snoc_last, bijPebbleWins_graph_univ_snoc_iff,
       exists_equiv_stepProfile_iff v₀ n u w, insert_castSucc_range_castSucc, ← Fin.snoc_update, ih]
     refine ⟨fun ⟨_, hlast, _⟩ => hlast, fun hcol => ?_⟩
-    obtain ⟨_, hmset⟩ := wlColoring_succ_eq_iff.1 hcol
-    obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2 hmset
+    obtain ⟨f, hf⟩ := (exists_equiv_stepProfile_iff v₀ n u w).2 hcol
     exact ⟨(congrFun wlColoring_zero u).symm.trans
       ((wlColoring_eq_of_le (Nat.zero_le _) hcol).trans (congrFun wlColoring_zero w)), hcol,
-      fun i => ⟨f, fun c => (wlStepProfile_eq_iff.1 (hf c).symm).2 i⟩⟩
+      fun i => ⟨f, fun c => (wlStepProfile_eq_iff.1 (hf c).2).2 i⟩⟩
 
 /-- Duplicator wins the infinite bijective `(k + 1)`-pebble game from `(Set.range Fin.castSucc,
 Fin.snoc u v₀, Fin.snoc w w₀)` if and only if `u` and `w` receive the same `k`-WL color in every
@@ -243,26 +243,18 @@ private def extendPrefix {α : Type*} (k : ℕ) {m : ℕ} (t : Fin m → α) (a�
   fun j => if hj : j.val < m then t ⟨j.val, hj⟩ else a₀
 
 private def snocCongrEquiv {α β : Type*} {m : ℕ} (F : (Fin m → α) ≃ (Fin m → β))
-    (g : (Fin m → α) → (α ≃ β)) : (Fin (m + 1) → α) ≃ (Fin (m + 1) → β) where
-  toFun t := Fin.snoc (F (Fin.init t)) (g (Fin.init t) (t (Fin.last m)))
-  invFun s := Fin.snoc (F.symm (Fin.init s)) ((g (F.symm (Fin.init s))).symm (s (Fin.last m)))
-  left_inv t := by
-    simp only [Fin.init_snoc, Fin.snoc_last, F.symm_apply_apply, Equiv.symm_apply_apply,
-      Fin.snoc_init_self]
-  right_inv s := by
-    simp only [Fin.init_snoc, Fin.snoc_last, F.apply_symm_apply, Equiv.apply_symm_apply,
-      Fin.snoc_init_self]
+    (g : (Fin m → α) → (α ≃ β)) : (Fin (m + 1) → α) ≃ (Fin (m + 1) → β) :=
+  (Fin.snocEquiv (fun _ => α)).symm.trans <|
+    (Equiv.prodCongrLeft g).trans <|
+      (Equiv.prodCongr (Equiv.refl β) F).trans (Fin.snocEquiv fun _ => β)
 
 private theorem prefixPebbles_zero (k : ℕ) : prefixPebbles k 0 = ∅ := by
   ext j
   simp only [prefixPebbles, Set.mem_ofPred_eq, Nat.not_lt_zero, Set.mem_empty_iff_false]
 
 private theorem prefixPebbles_self (k : ℕ) :
-    prefixPebbles k k = Set.range (Fin.castSucc : Fin k → Fin (k + 1)) := by
-  ext j
-  simp only [prefixPebbles, Set.mem_ofPred_eq, Set.mem_range]
-  refine Fin.lastCases ?_ (fun i => iff_of_true i.isLt ⟨i, rfl⟩) j
-  simp [Fin.castSucc_ne_last]
+    prefixPebbles k k = Set.range (Fin.castSucc : Fin k → Fin (k + 1)) :=
+  Fin.range_castSucc.symm
 
 private theorem insert_prefixPebbles {k m : ℕ} (hm : m < k) :
     insert (⟨m, by omega⟩ : Fin (k + 1)) (prefixPebbles k m) = prefixPebbles k (m + 1) := by
@@ -331,7 +323,9 @@ theorem wlHistogram_eq_of_bijPebbleWins_graph_empty {n : ℕ} {a : Fin (k + 1) �
           (eqOn_update_extendPrefix hm (F t) (b 0) (f c)) (insert_prefixPebbles hm ▸ hf c)⟩
       choose g hg using hmove
       exact ⟨snocCongrEquiv F g, fun t' => by
-        simpa only [Fin.snoc_init_self, snocCongrEquiv, Equiv.coe_fn_mk] using
+        simpa only [snocCongrEquiv, Equiv.trans_apply, Fin.snocEquiv_apply,
+          Fin.snocEquiv_symm_apply, Equiv.prodCongrLeft_apply, Equiv.prodCongr_apply,
+          Equiv.refl_apply, Prod.map_fst, Prod.map_snd, Fin.snoc_init_self] using
           hg (Fin.init t') (t' (Fin.last m))⟩
   obtain ⟨F, hF⟩ := hprefix k le_rfl
   rw [wlHistogram_eq, wlHistogram_eq]

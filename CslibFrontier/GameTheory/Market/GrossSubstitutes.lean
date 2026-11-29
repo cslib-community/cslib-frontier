@@ -210,12 +210,12 @@ theorem IsGrossSubstitutes.eq_smul_of_isWalrasianEquilibrium [Fintype G] [Nonemp
     (hGS : IsGrossSubstitutes Z) {p p' : G → ℝ}
     (hp : IsWalrasianEquilibrium Z p) (hp' : IsWalrasianEquilibrium Z p') :
     ∃ c : ℝ, 0 < c ∧ p' = c • p := by
-  obtain ⟨g₀, -, hg₀_max⟩ := exists_max_image univ (fun g => p' g / p g) univ_nonempty
+  obtain ⟨g₀, hg₀_max⟩ := Finite.exists_max (fun g => p' g / p g)
   set c : ℝ := p' g₀ / p g₀
   have hc : 0 < c := div_pos (hp'.1 g₀) (hp.1 g₀)
   refine ⟨c, hc, ?_⟩
   have hle : ∀ g, p' g ≤ (c • p) g := fun g =>
-    (div_le_iff₀ (hp.1 g)).1 (hg₀_max g (mem_univ g))
+    (div_le_iff₀ (hp.1 g)).1 (hg₀_max g)
   have hfix : (c • p) g₀ = p' g₀ := div_mul_cancel₀ (p' g₀) (hp.1 g₀).ne'
   by_contra hne
   obtain ⟨j, hj⟩ := Function.ne_iff.1 hne
@@ -469,13 +469,6 @@ theorem expenditure_hybridPrice_step_nonneg {Z : (G → ℝ) → G → ℝ}
       (sub_nonneg.2 (excessDemand_hybridPrice_le_succ_of_le hWGS heq.1 hp hss' (mem_filter.1 ht).2))
   exact le_trans (mul_nonneg h1 h2) (expenditure_hybridPrice_step_ge hH hW hWGS heq hp hsucc)
 
-private theorem telescope_nat_diff (f : ℕ → ℝ) :
-    ∀ m : ℕ, (∑ k ∈ range m, (f (k + 1) - f k)) = f m - f 0
-  | 0 => by simp
-  | m + 1 => by
-    rw [sum_range_succ, telescope_nat_diff f m]
-    ring
-
 /-- Telescoping decomposition of `expenditure pHat (Z p)` along the sorted hybrid chain `q^0, …,
 q^{n-1}` ([CodenottiVaradarajan2007], Lemma 6.7 proof, p. 146). -/
 theorem expenditure_eq_sum_hybridPrice_steps {Z : (G → ℝ) → G → ℝ}
@@ -500,7 +493,7 @@ theorem expenditure_eq_sum_hybridPrice_steps {Z : (G → ℝ) → G → ℝ}
     refine sum_congr rfl fun k _ => ?_
     have hk1 : k.val + 1 < Fintype.card G := by omega
     simp [F, hk1, Nat.lt_of_succ_lt hk1]
-  rw [hsum, telescope_nat_diff F (Fintype.card G - 1)]
+  rw [hsum, sum_range_sub F (Fintype.card G - 1)]
   have hF0 : F 0 = 0 := by
     simp only [F, q, α, σ, h0, ↓reduceDIte, hybridPrice_zero_eq_smul heq.1 h0]
     rw [hH (div_pos (hp _) (heq.1 _)) heq.1, hW.eq_zero_of_isWalrasianEquilibrium heq,
@@ -891,12 +884,9 @@ theorem satisfiesWalrasLaw_excessDemandFn : SatisfiesWalrasLaw E.excessDemandFn 
   linarith
 
 theorem isWeakGrossSubstitutes_excessDemandFn : IsWeakGrossSubstitutes E.excessDemandFn := by
-  refine IsWeakGrossSubstitutes.sub_const ?_ E.toExchangeMarket.totalSupply
-  intro p p' hp hle g hfg
-  refine sum_le_sum fun i _ => ?_
-  have hw := isWeakGrossSubstitutes_cobbDouglasExcessDemand (E.weight_nonneg i)
-    (E.endowment_nonneg i) hp hle g hfg
-  linarith
+  refine IsWeakGrossSubstitutes.sub_const (fun p p' hp hle g hfg => sum_le_sum fun i _ => ?_) _
+  linarith [isWeakGrossSubstitutes_cobbDouglasExcessDemand (E.weight_nonneg i)
+    (E.endowment_nonneg i) hp hle g hfg]
 
 /-- If for every pair of distinct goods `j ≠ g` some trader holds a positive endowment of `j` and
 puts positive Cobb–Douglas weight on `g`, then `E.excessDemandFn` satisfies **strict** gross
@@ -909,9 +899,8 @@ theorem isGrossSubstitutes_excessDemandFn
   have hj_ne_g : j ≠ g := fun heq => (ne_of_lt hj_lt) (heq ▸ hfg).symm
   obtain ⟨i₀, hwi₀, hei₀⟩ := hconn g j hj_ne_g
   refine sum_lt_sum (fun i _ => ?_) ⟨i₀, mem_univ i₀, ?_⟩
-  · have hw := isWeakGrossSubstitutes_cobbDouglasExcessDemand (E.weight_nonneg i)
-      (E.endowment_nonneg i) hp hle g hfg
-    linarith
+  · linarith [isWeakGrossSubstitutes_cobbDouglasExcessDemand (E.weight_nonneg i)
+      (E.endowment_nonneg i) hp hle g hfg]
   · simp only [cobbDouglasDemand_apply, hfg]
     have hexp_lt : expenditure p (E.endowment i₀) < expenditure p' (E.endowment i₀) := by
       simp only [expenditure_eq_sum]
@@ -955,13 +944,12 @@ theorem isCompetitiveEquilibrium_of_isWalrasianEquilibrium {p : G → ℝ}
         (fun i => cobbDouglasDemand (E.weight i) p (E.toExchangeMarket.income p i)) g =
         E.excessDemandFn p g := fun g => by
     simp [ExchangeMarket.excessDemand_eq, excessDemandFn, ExchangeMarket.income_eq]
-  refine ⟨fun g => (heq.1 g).le, fun i => ?_, fun g => ?_, fun g => ?_⟩
-  · rw [ExchangeMarket.mem_demandSet, toExchangeMarket_utility]
-    exact cobbDouglasDemand_mem_demandSet (E.weight_nonneg i) (E.sum_weight i) heq.1
-      (E.toExchangeMarket.income_nonneg (fun g => (heq.1 g).le) i)
-  · rw [hex_eq, hz0]
-    exact le_rfl
-  · rw [hex_eq, hz0, Pi.zero_apply, mul_zero]
+  refine ⟨fun g => (heq.1 g).le, fun i => ?_,
+    fun g => le_of_eq ((hex_eq g).trans (congrFun hz0 g)),
+    fun g => by rw [hex_eq, hz0, Pi.zero_apply, mul_zero]⟩
+  rw [ExchangeMarket.mem_demandSet, toExchangeMarket_utility]
+  exact cobbDouglasDemand_mem_demandSet (E.weight_nonneg i) (E.sum_weight i) heq.1
+    (E.toExchangeMarket.income_nonneg (fun g => (heq.1 g).le) i)
 
 end CobbDouglasExchangeMarket
 
@@ -1123,13 +1111,11 @@ theorem cesDemand_mem_demandSet [Nonempty G] {α p : G → ℝ} {ρ m : ℝ}
       mul_nonneg (Real.rpow_nonneg (hα g).le _) (hb.1 g)
     have hk_pos : ∀ g, 0 < k g := fun g =>
       mul_pos (hp g) (Real.rpow_pos_of_pos (hα g) _)
-    have hfk : ∀ g, f g * k g = p g * b g := by
-      intro g
+    have hfk : ∀ g, f g * k g = p g * b g := fun g => by
       dsimp only [f, k]
       rw [Real.rpow_neg (hα g).le, mul_comm (p g), ← mul_assoc, mul_right_comm _ (b g),
         mul_inv_cancel₀ (Real.rpow_pos_of_pos (hα g) _).ne', one_mul, mul_comm]
-    have hf_pow : ∀ g, (f g) ^ ρ = α g * (b g) ^ ρ := by
-      intro g
+    have hf_pow : ∀ g, (f g) ^ ρ = α g * (b g) ^ ρ := fun g => by
       dsimp only [f]
       rw [Real.mul_rpow (Real.rpow_nonneg (hα g).le _) (hb.1 g),
         ← Real.rpow_mul (hα g).le, one_div_mul_cancel hρ_ne, Real.rpow_one]

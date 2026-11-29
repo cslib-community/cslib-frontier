@@ -151,13 +151,16 @@ theorem inputFits_encode {w n : ℕ} (es : List (WeightedEdge n ℕ))
 
 /-! ## Stride-3 Edge Memory -/
 
-private def HoldsEdges {n : ℕ} (base : ℕ) (es : List (WeightedEdge n ℕ)) (mem : ℕ → ℕ) : Prop :=
+/-- Memory `mem` stores `es` in stride-3 `(u, v, weight)` layout starting at `base`. -/
+@[expose] def HoldsEdges {n : ℕ} (base : ℕ) (es : List (WeightedEdge n ℕ)) (mem : ℕ → ℕ) : Prop :=
   ∀ i : ℕ, (hi : i < es.length) →
     mem (base + 3 * i) = es[i].u.val ∧
     mem (base + 3 * i + 1) = es[i].v.val ∧
     mem (base + 3 * i + 2) = es[i].weight
 
-private theorem holdsEdges_of_holdsList {n : ℕ} {base : ℕ} {es : List (WeightedEdge n ℕ)}
+/-- Decode a stride-3 `HoldsEdges` layout from a flat `Block.HoldsList (encodeEdges es)`
+layout. -/
+theorem holdsEdges_of_holdsList {n : ℕ} {base : ℕ} {es : List (WeightedEdge n ℕ)}
     {mem : ℕ → ℕ} (h : Block.HoldsList base (encodeEdges es) mem) :
     HoldsEdges base es mem := by
   induction es generalizing base with
@@ -182,7 +185,9 @@ private theorem holdsEdges_of_holdsList {n : ℕ} {base : ℕ} {es : List (Weigh
         by rwa [show base + 3 * (k + 1) + 1 = base + 3 + 3 * k + 1 by omega],
         by rwa [show base + 3 * (k + 1) + 2 = base + 3 + 3 * k + 2 by omega]⟩
 
-private theorem holdsList_of_holdsEdges {n : ℕ} {base : ℕ} {es : List (WeightedEdge n ℕ)}
+/-- Convert a stride-3 `HoldsEdges` layout into a flat `Block.HoldsList (encodeEdges es)`
+layout. -/
+theorem holdsList_of_holdsEdges {n : ℕ} {base : ℕ} {es : List (WeightedEdge n ℕ)}
     {mem : ℕ → ℕ} (h : HoldsEdges base es mem) :
     Block.HoldsList base (encodeEdges es) mem := by
   induction es generalizing base with
@@ -207,7 +212,8 @@ private theorem holdsList_of_holdsEdges {n : ℕ} {base : ℕ} {es : List (Weigh
       rw [show base + (k + 3) = base + 3 + k by omega]
       simpa [encodeEdges_cons] using hget
 
-private theorem holdsEdges_frame {n : ℕ} {base : ℕ} {es : List (WeightedEdge n ℕ)}
+/-- Framing lemma for `HoldsEdges` over `[base, base + 3 * es.length)`. -/
+theorem holdsEdges_frame {n : ℕ} {base : ℕ} {es : List (WeightedEdge n ℕ)}
     {m₀ m₁ : ℕ → ℕ} (h : HoldsEdges base es m₀)
     (heq : ∀ a, base ≤ a → a < base + 3 * es.length → m₁ a = m₀ a) :
     HoldsEdges base es m₁ := fun i hi => by
@@ -216,16 +222,18 @@ private theorem holdsEdges_frame {n : ℕ} {base : ℕ} {es : List (WeightedEdge
     (heq _ (by omega) (by omega)).trans hv,
     (heq _ (by omega) (by omega)).trans hw⟩
 
-private theorem holdsEdges_init {n : ℕ} (es : List (WeightedEdge n ℕ)) :
-    HoldsEdges 3 es (Data.init (encode es) : Data 26).mem := by
-  have hall : Block.HoldsList 1 (encode es) (Data.init (encode es) : Data 26).mem :=
+/-- `Data.init (encode es)` stores `es` in stride-3 `HoldsEdges` layout starting at address
+`3`. -/
+theorem holdsEdges_init {r n : ℕ} (es : List (WeightedEdge n ℕ)) :
+    HoldsEdges 3 es (Data.init (r := r) (encode es)).mem := by
+  have hall : Block.HoldsList 1 (encode es) (Data.init (r := r) (encode es)).mem :=
     (outputList_eq_iff.mp (outputList_init (encode es))).2
   refine holdsEdges_of_holdsList fun j => ?_
   have hj := hall.get (j.val + 1 + 1) (by
     have := j.isLt
     simp only [length_encode, length_encodeEdges] at this ⊢
     omega)
-  change (Data.init (encode es) : Data 26).mem (3 + j.val) = (encodeEdges es)[j.val]
+  change (Data.init (r := r) (encode es)).mem (3 + j.val) = (encodeEdges es)[j.val]
   have hidx : 3 + j.val = 1 + (j.val + 1 + 1) := by omega
   exact hidx ▸ hj
 
@@ -566,8 +574,7 @@ private theorem kruskalSetup_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
   have hm2 : (Data.init (encode es) : Data 26).mem 2 = es.length := by
     simp [encode]
   refine WP.exists_execWithin ?_
-  unfold kruskalSetup
-  wram_exec [Data.init_regs, hm1, hm2]
+  wram_exec [kruskalSetup, Data.init_regs, hm1, hm2]
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp, by wram_simp; omega, by wram_simp; omega, by wram_simp; omega,
     by wram_simp; omega, by wram_simp; omega, by wram_simp; omega⟩
@@ -604,14 +611,13 @@ private theorem keys_exec {w n kb : ℕ} (es : List (WeightedEdge n ℕ)) (x : D
         omega]
       exact (hv_es _ hlt).2.2
     refine WP.exists_execWithin ?_
-    unfold keyBody
-    wram_exec [hvo, hveb, hvkb, hread]
+    wram_exec [keyBody, hvo, hveb, hvkb, hread]
     refine ⟨⟨fun r h1 h2 h3 h4 => ?_, ?_, ?_⟩, by wram_simp⟩
     · simp only [Data.write_regs, Data.set_regs, Function.update_of_ne h1,
         Function.update_of_ne h2, Function.update_of_ne h3, Function.update_of_ne h4]
       exact hfr r h1 h2 h3 h4
     · wram_simp [Data.write_mem]
-      simpa only [Finset.union_idempotent] using
+      simpa only [Finset.union_self] using
         hmodK.trans (Modifies.write_of_owns (base := kb) (n := es.length) ⟨by omega, by omega⟩ _)
     · intro j hj hj'
       wram_simp [Data.write_mem]
@@ -619,8 +625,7 @@ private theorem keys_exec {w n kb : ℕ} (es : List (WeightedEdge n ℕ)) (x : D
       · subst hjeq; exact Function.update_self _ _ _
       · rw [Function.update_of_ne (by omega)]; exact hkeysK j (by omega) hj'
   refine WP.exists_execWithin ?_
-  unfold keysCode
-  wram_exec
+  wram_exec [keysCode]
   refine WP.of_spec
     (ExecWithin.loop_count (index := ctr) (limit := mEdges) (N := es.length) (T := 9)
       (KeyInv es kb x)
@@ -733,14 +738,13 @@ private theorem ufInit_exec {w n pb rb : ℕ} (x : Data 26)
     have hvpb : v.regs parBase = pb := (hfr parBase (by decide) (by decide)).trans hpb
     have hvrb : v.regs rnkBase = rb := (hfr rnkBase (by decide) (by decide)).trans hrb
     refine WP.exists_execWithin ?_
-    unfold ufInitBody
-    wram_exec [hvz, hvo, hvpb, hvrb]
+    wram_exec [ufInitBody, hvz, hvo, hvpb, hvrb]
     refine ⟨⟨fun r h1 h2 => ?_, ?_, ?_, ?_⟩, by wram_simp⟩
     · simp only [Data.write_regs, Data.set_regs, Function.update_of_ne h1,
         Function.update_of_ne h2]
       exact hfr r h1 h2
     · wram_simp [Data.write_mem]
-      simpa only [Finset.union_idempotent] using
+      simpa only [Finset.union_self] using
         (hmodU.trans
           (Modifies.write_of_owns (base := pb) (n := 2 * n) ⟨by omega, by omega⟩ _)).trans
           (Modifies.write_of_owns (base := pb) (n := 2 * n) ⟨by omega, by omega⟩ _)
@@ -757,8 +761,7 @@ private theorem ufInit_exec {w n pb rb : ℕ} (x : Data 26)
       · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
         exact hrnkU i (by omega)
   refine WP.exists_execWithin ?_
-  unfold ufInitCode
-  wram_exec
+  wram_exec [ufInitCode]
   refine WP.of_spec
     (ExecWithin.loop_count (index := ctr) (limit := nVerts) (N := n) (T := 5)
       (UFInitInv pb rb x n)
@@ -952,8 +955,7 @@ private theorem emitAndUnion_exec {w n m eb sb pb rb op s : ℕ}
   · have hru_eq : ru = rv := Fin.ext hsame
     have hrel_t : p.rel e.u e.v = true := by rw [huf.rel_eq]; simp [ru, rv, hru_eq]
     refine WP.exists_execWithin ?_
-    unfold emitAndUnionCode
-    wram_exec [hyru, hyrv, hsame]
+    wram_exec [emitAndUnionCode, hyru, hyrv, hsame]
     refine ⟨by wram_simp [hyz], by wram_simp [hyo], by wram_simp [hy3],
       by wram_simp [hyn], by wram_simp [hym], by wram_simp [hyeb], by wram_simp [hysb],
       by wram_simp [hypb], by wram_simp [hyrb], by wram_simp [hyop], by wram_simp [hys],
@@ -1008,7 +1010,7 @@ private theorem emitAndUnion_exec {w n m eb sb pb rb op s : ℕ}
       refine ⟨?_, fun z => ?_, fun z => ?_, hacc_snoc _ fun c hc1 hc2 => ?_⟩
       · have hown {m₀ : ℕ → ℕ} {c : ℕ} (hc : pb ≤ c ∧ c < pb + (2 * n + 1 + 3 * m)) (v : ℕ) :=
           Modifies.write_of_owns (m := m₀) (base := pb) (n := 2 * n + 1 + 3 * m) (a := c) hc v
-        simpa only [Finset.union_idempotent] using
+        simpa only [Finset.union_self] using
           (((hmod.trans (hown ⟨by omega, by omega⟩ e.u.val)).trans
             (hown ⟨by omega, by omega⟩ e.v.val)).trans
             (hown ⟨by omega, by omega⟩ e.weight)).trans
@@ -1058,7 +1060,7 @@ private theorem emitAndUnion_exec {w n m eb sb pb rb op s : ℕ}
           by wram_simp [hyow]; simp only [List.length_append, List.length_singleton]; omega,
           ?_, by simp [hrel_f]⟩
         · wram_simp [Data.write_mem]
-          simpa only [Finset.union_idempotent] using
+          simpa only [Finset.union_self] using
             hL1.trans
               (Modifies.write_of_owns (base := pb) (n := 2 * n + 1 + 3 * m) ⟨by omega, by omega⟩ _)
         · intro x_v
@@ -1137,8 +1139,7 @@ private theorem kruskalScanBody_exec {w n eb sb pb rb op : ℕ}
     have he2 : y.mem (eb + (perm[s] + perm[s] + perm[s]) + 1 + 1) = e.weight := by
       rwa [hmul3, Nat.add_assoc]
     refine WP.exists_execWithin ?_
-    unfold loadScanEdge
-    wram_exec [hyo, hysb, hyeb, hs_def, hread_i, he0, he1, he2]
+    wram_exec [loadScanEdge, hyo, hysb, hyeb, hs_def, hread_i, he0, he1, he2]
     refine ⟨rfl, fun r h1 h2 h3 h4 h5 h6 => ?_, by wram_simp, by wram_simp, by wram_simp⟩
     simp only [Data.set_regs, Function.update_of_ne h1, Function.update_of_ne h2,
       Function.update_of_ne h3, Function.update_of_ne h4, Function.update_of_ne h5,
@@ -1242,8 +1243,7 @@ private theorem kruskalScan_exec {w n eb sb pb rb op : ℕ}
       outputList yF.mem (yF.regs out) =
         encodeEdges (kruskalScan (Partition.discrete n) sorted) := by
   refine WP.exists_execWithin ?_
-  unfold kruskalScanCode
-  wram_exec
+  wram_exec [kruskalScanCode]
   refine WP.of_spec
     (ExecWithin.loop_count (index := ctr) (limit := mEdges) (N := sorted.length)
       (T := 16 * Nat.log 2 n + 51)
@@ -1271,7 +1271,7 @@ private theorem kruskalScan_exec {w n eb sb pb rb op : ℕ}
           16 * sorted.length * Nat.log 2 n + 53 * sorted.length := by ring
       omega
     · wram_simp [Data.write_mem]
-      simpa only [Finset.union_idempotent] using
+      simpa only [Finset.union_self] using
         hmodS.trans
           (Modifies.write_of_owns (base := pb) (n := 2 * n + 1 + 3 * sorted.length)
             ⟨by omega, by omega⟩ _)
