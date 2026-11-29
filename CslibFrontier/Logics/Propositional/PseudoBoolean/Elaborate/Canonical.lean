@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
 import CslibFrontier.Foundations.Data.Array.QSort
+import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Tactic.Ring
 -- The proofs read the elaborator's private canonical forms and operations (`keyOf`, `fadd`, …).
@@ -90,8 +91,6 @@ private theorem sc_cons (t : ℕ × Literal ℕ) (ts : List (ℕ × Literal ℕ)
 private theorem sc_append (ts us : List (ℕ × Literal ℕ)) (v : ℕ) :
     sc (ts ++ us) v = sc ts v + sc us v := by
   simp [sc]
-
-private theorem negSum_nil : negSum [] = 0 := rfl
 
 private theorem _root_.List.Perm.sc_eq {ts us : List (ℕ × Literal ℕ)} (h : ts.Perm us) (v : ℕ) :
     sc ts v = sc us v :=
@@ -270,33 +269,13 @@ private theorem Key.Rep.normal {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c
     Normal c.terms :=
   hk.normal.perm h.1
 
-/-- Two lists sorted by an asymmetric relation that are permutations of each other are equal. -/
-private theorem eq_of_perm_of_pairwise {α : Type} {r : α → α → Prop}
-    (hr : ∀ a b, r a b → ¬ r b a) :
-    ∀ {l₁ l₂ : List α}, l₁.Perm l₂ → l₁.Pairwise r → l₂.Pairwise r → l₁ = l₂
-  | [], _, h, _, _ => h.nil_eq
-  | a :: l₁, [], h, _, _ => absurd h.symm.nil_eq (by simp)
-  | a :: l₁, b :: l₂, h, h₁, h₂ => by
-    rw [List.pairwise_cons] at h₁ h₂
-    have hab : a = b := by
-      by_contra hne
-      have ha : a ∈ l₂ := by
-        have := h.mem_iff.1 List.mem_cons_self
-        exact (List.mem_cons.1 this).resolve_left hne
-      have hb : b ∈ l₁ := by
-        have := h.mem_iff.2 List.mem_cons_self
-        exact (List.mem_cons.1 this).resolve_left (Ne.symm hne)
-      exact hr _ _ (h₁.1 b hb) (h₂.1 a ha)
-    subst hab
-    rw [eq_of_perm_of_pairwise hr ((List.perm_cons a).1 h) h₁.2 h₂.2]
-
 /-- A constraint has one well-formed canonical form. -/
 private theorem Key.ext_of_rep {k k' : Key} {c : PBConstr} (hk : k.WF) (hk' : k'.WF)
     (h : k.Rep c) (h' : k'.Rep c) : k = k' := by
   have hp : k.1.toList.Perm k'.1.toList := by
     simpa [List.map_map, Function.comp_def] using (h.1.trans h'.1.symm).map kt
-  have := eq_of_perm_of_pairwise (r := fun a b : KTerm => a.var < b.var)
-    (fun a b h1 h2 => by omega) hp hk.1 hk'.1
+  have := hp.eq_of_pairwise (le := fun a b : KTerm => a.var < b.var)
+    (fun _ _ _ _ h1 h2 => (Nat.lt_asymm h1 h2).elim) hk.1 hk'.1
   exact Prod.ext (Array.ext' this) (h.2.trans h'.2.symm)
 
 private theorem Key.Rep.perm {k : Key} {c d : PBConstr} (h : k.Rep c) (hp : c.terms.Perm d.terms)
@@ -376,18 +355,48 @@ private theorem negSum_tk_append (l : List KTerm) (t : KTerm) :
     negSum ((l ++ [t]).map tk) = negSum (l.map tk) + negSum ([t].map tk) := by
   simp [negSum]
 
+/-- The result `r` of `Cslib.Logic.PL.VeriPB.Elab.mergeTerms` from the merged terms `out`, the
+remaining lists `X` and `Y` and the degree decrement `dec`: sorted terms with positive coefficients,
+whose signed coefficients are the sums of those of `out`, `X` and `Y`, and, in the degree
+decrement, the constants of the negative literals that cancel. -/
+private abbrev MergeOut (r : Array KTerm × ℕ) (out X Y : List KTerm) (dec : ℕ) : Prop :=
+  r.1.toList.Pairwise (·.var < ·.var) ∧ (∀ t ∈ r.1.toList, 0 < t.coeff) ∧
+    (∀ v, sc (r.1.toList.map tk) v = sc (out.map tk) v + sc (X.map tk) v + sc (Y.map tk) v) ∧
+    negSum (r.1.toList.map tk) + r.2 =
+      negSum (out.map tk) + dec + negSum (X.map tk) + negSum (Y.map tk)
+
+/-- The step of `Cslib.Logic.PL.VeriPB.Elab.mergeTerms` on heads `p` and `q` of one variable with
+opposite signs and different coefficients: the term `w` of the larger coefficient survives with
+the difference of the coefficients, and the coefficient of the other term `u` goes into the degree
+decrement. -/
+private theorem MergeOut.cancel {r : Array KTerm × ℕ} {out X Y : List KTerm} {p q w u : KTerm}
+    {dec : ℕ} (h : MergeInv out (p :: X) (q :: Y)) (hv : p.var = q.var) (hs : p.pos = !q.pos)
+    (hw : w = p ∧ u = q ∨ w = q ∧ u = p) (hlt : u.coeff < w.coeff)
+    (ih : MergeInv (out ++ [⟨w.var, w.pos, w.coeff - u.coeff⟩]) X Y →
+      MergeOut r (out ++ [⟨w.var, w.pos, w.coeff - u.coeff⟩]) X Y (dec + u.coeff)) :
+    MergeOut r out (p :: X) (q :: Y) dec := by
+  have hX := List.pairwise_cons.1 h.2.1
+  have hY := List.pairwise_cons.1 h.2.2.1
+  have hwv : w.var = p.var := by rcases hw with ⟨e, -⟩ | ⟨e, -⟩ <;> simp [e, hv]
+  obtain ⟨r1, r2, r3, r4⟩ := ih (by
+    refine h.push (List.subset_cons_self _ _) (List.subset_cons_self _ _) hX.2 hY.2
+      (by dsimp only; omega) (fun a ha => ?_) fun b hb => ?_
+    · rw [hwv]; exact h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self)
+    · rcases List.mem_append.1 hb with hb | hb
+      · rw [hwv]; exact hX.1 b hb
+      · rw [hwv, hv]; exact hY.1 b hb)
+  rcases hw with ⟨hw, hu⟩ | ⟨hw, hu⟩ <;> subst w u <;> refine ⟨r1, r2, fun v => ?_, ?_⟩
+  all_goals first
+    | rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil, hv, hs]
+      cases q.pos <;> split_ifs <;> simp only [add_zero] <;> (try contradiction) <;> omega
+    | rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil, hs]
+      cases q.pos <;> simp <;> omega
+
 /-- What `Cslib.Logic.PL.VeriPB.Elab.mergeTerms` computes from sorted terms with positive
-coefficients: sorted terms with positive coefficients, whose signed coefficients are the sums of
-those merged, and, in the degree decrement, the constants of the negative literals that cancel. -/
+coefficients. -/
 private theorem mergeTerms_spec (x y : Array KTerm) (i j : ℕ) (out : Array KTerm) (dec : ℕ)
     (h : MergeInv out.toList (x.toList.drop i) (y.toList.drop j)) :
-    (mergeTerms x y i j out dec).1.toList.Pairwise (·.var < ·.var) ∧
-    (∀ t ∈ (mergeTerms x y i j out dec).1.toList, 0 < t.coeff) ∧
-    (∀ v, sc ((mergeTerms x y i j out dec).1.toList.map tk) v = sc (out.toList.map tk) v +
-      sc ((x.toList.drop i).map tk) v + sc ((y.toList.drop j).map tk) v) ∧
-    negSum ((mergeTerms x y i j out dec).1.toList.map tk) + (mergeTerms x y i j out dec).2 =
-      negSum (out.toList.map tk) + dec + negSum ((x.toList.drop i).map tk) +
-        negSum ((y.toList.drop j).map tk) := by
+    MergeOut (mergeTerms x y i j out dec) out.toList (x.toList.drop i) (y.toList.drop j) dec := by
   have sub : ∀ {a : KTerm} {l : List KTerm}, l ⊆ a :: l := @fun a l => List.subset_cons_self a l
   fun_induction mergeTerms x y i j out dec with
   | case1 i j out dec hi hj p q hpq ih =>
@@ -459,55 +468,17 @@ private theorem mergeTerms_spec (x y : Array KTerm) (i j : ℕ) (out : Array KTe
     have eq : y[j] = q := rfl
     clear_value p q
     rw [toList_drop_of_lt hi, toList_drop_of_lt hj, ep, eq] at h ⊢
-    have hX := (List.pairwise_cons.1 h.2.1)
-    have hY := (List.pairwise_cons.1 h.2.2.1)
-    have pp := h.2.2.2.1 p (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self))
-    have pq := h.2.2.2.1 q (List.mem_append_right _ List.mem_cons_self)
-    have lo : ∀ a ∈ out.toList, a.var < p.var :=
-      fun a ha => h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self)
-    have hv : p.var = q.var := by omega
-    have hs : p.pos = !q.pos := by cases hp : p.pos <;> cases hq : q.pos <;> simp_all
-    obtain ⟨r1, r2, r3, r4⟩ := ih (by
-      rw [Array.toList_push]
-      refine h.push sub sub hX.2 hY.2 (by dsimp only; omega) lo ?_
-      intro b hb
-      rcases List.mem_append.1 hb with hb | hb
-      · exact hX.1 b hb
-      · rw [hv]; exact hY.1 b hb)
-    rw [Array.toList_push] at r3 r4
-    refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil, hv, hs]
-      cases q.pos <;> split_ifs <;> simp only [add_zero, List.map_drop] <;>
-        (try contradiction) <;> omega
-    · rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil, hs]
-      cases q.pos <;> simp <;> omega
+    rw [Array.toList_push] at ih
+    exact MergeOut.cancel h (by omega) (by cases hp : p.pos <;> cases hq : q.pos <;> simp_all)
+      (Or.inl ⟨rfl, rfl⟩) hc ih
   | case5 i j out dec hi hj p q hpq hqp hpos hc hc' ih =>
     have ep : x[i] = p := rfl
     have eq : y[j] = q := rfl
     clear_value p q
     rw [toList_drop_of_lt hi, toList_drop_of_lt hj, ep, eq] at h ⊢
-    have hX := (List.pairwise_cons.1 h.2.1)
-    have hY := (List.pairwise_cons.1 h.2.2.1)
-    have pp := h.2.2.2.1 p (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self))
-    have pq := h.2.2.2.1 q (List.mem_append_right _ List.mem_cons_self)
-    have lo : ∀ a ∈ out.toList, a.var < p.var :=
-      fun a ha => h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self)
-    have hv : p.var = q.var := by omega
-    have hs : p.pos = !q.pos := by cases hp : p.pos <;> cases hq : q.pos <;> simp_all
-    obtain ⟨r1, r2, r3, r4⟩ := ih (by
-      rw [Array.toList_push]
-      refine h.push sub sub hX.2 hY.2 (by dsimp only; omega) (fun a ha => hv ▸ lo a ha) ?_
-      intro b hb
-      rcases List.mem_append.1 hb with hb | hb
-      · rw [← hv]; exact hX.1 b hb
-      · exact hY.1 b hb)
-    rw [Array.toList_push] at r3 r4
-    refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil, hv, hs]
-      cases q.pos <;> split_ifs <;> simp only [add_zero, List.map_drop] <;>
-        (try contradiction) <;> omega
-    · rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil, hs]
-      cases q.pos <;> simp <;> omega
+    rw [Array.toList_push] at ih
+    exact MergeOut.cancel h (by omega) (by cases hp : p.pos <;> cases hq : q.pos <;> simp_all)
+      (Or.inr ⟨rfl, rfl⟩) hc' ih
   | case6 i j out dec hi hj p q hpq hqp hpos hc hc' ih =>
     have ep : x[i] = p := rfl
     have eq : y[j] = q := rfl
@@ -608,7 +579,7 @@ private theorem rep_zero {E : List (ℕ × Literal ℕ)} (h : ∀ t ∈ E, t.1 =
     Key.Rep (#[], 0) (normalize ⟨E, 0⟩) := by
   refine rep_normalize ⟨List.Pairwise.nil, by simp⟩ (fun v => ?_) ?_
   · exact ((sc_eq_zero_of_coeff h v).1).symm
-  · simp [negSum]
+  · simp [(sc_eq_zero_of_coeff h 0).2]
 
 private theorem sum_coeff_foldl (l : List KTerm) (a : ℕ) :
     l.foldl (· + ·.coeff) a = a + coeffSum (l.map tk) := by
@@ -623,7 +594,7 @@ private theorem fadd_spec {k k' : Key} {c d : PBConstr} (hk : k.WF) (hk' : k'.WF
     ⟨List.Pairwise.nil, by simpa using hk.1, by simpa using hk'.1, fun t ht => by
       simp only [he, List.drop_zero, List.nil_append, List.mem_append] at ht
       exact ht.elim (hk.2 t) (hk'.2 t), by simp⟩
-  simp only [List.drop_zero, he, List.map_nil, sc_nil, zero_add] at hm
+  simp only [MergeOut, List.drop_zero, he, List.map_nil, sc_nil, zero_add] at hm
   obtain ⟨h1, h2, h3, h4⟩ := hm
   unfold fadd
   refine ⟨⟨h1, h2⟩, rep_normalize ⟨h1, h2⟩ (fun v => ?_) ?_⟩
