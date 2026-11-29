@@ -150,6 +150,15 @@ Benny Applebaum, Yuval Ishai, Eyal Kushilevitz.
 *52nd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2011)*, 120–129, 2011. https://doi.org/10.1109/FOCS.2011.40 . Checked on 2026-11-10 against the author-hosted copy of the FOCS version, https://bennyapplebaum.sites.tau.ac.il/_files/ugd/f706bf_ccb157901f504e32a79d89a666f56de3.pdf , which has no printed page numbers: Definition 4.2 (affinization gadget), Definition 4.5 (perfect privacy of a gadget) and Section 5, Fact 5.1.
 Cited for the framework of affine key encodings over a ring (with per-wire keys) and for the notion of an affinization gadget; the four-value multiplication gadget formalized here is an explicit instance derived in the Lean source, not the general compiler of the paper.
 
+<a id="albers1998"></a>
+## albers1998
+
+Susanne Albers.
+"Improved Randomized On-Line Algorithms for the List Update Problem."
+*SIAM Journal on Computing* 27(3), 682–693, 1998. https://doi.org/10.1137/S0097539794277858 (bibliography key `Albers1998`).
+Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
+Cited by [ListUpdate/Timestamp.lean](../CslibFrontier/DataStructure/ListUpdate/Timestamp.lean) for the deterministic `Timestamp(0)` algorithm and its `2`-competitiveness.
+
 <a id="alberseiltsevendarmansourroditty06"></a>
 ## alberseiltsevendarmansourroditty06
 
@@ -158,6 +167,15 @@ Susanne Albers, Stefan Eilts, Eyal Even-Dar, Yishay Mansour and Liam Roditty.
 *Proceedings of the Seventeenth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2006)*, 89–98, SIAM, 2006. https://doi.org/10.1145/1109557.1109568 (bibliography key `AlbersEiltsEvenDarMansourRoditty2006`).
 Bibliographic provenance from [tardoswexler07](#tardoswexler07), §19.2.3, §19.5.1 and p. 511 bibliography (replacing the chapter's initial `A. Albers` with `Susanne Albers` as in `references.bib`); the paper's full text was not inspected firsthand, so internal theorem and page locators are recorded as `unverified` in [Entries/LocalConnection.lean](../CslibFrontierResults/Entries/LocalConnection.lean).
 The `4α / √n + 9` equilibrium-diameter bound and `O(1 + α / √n)` price-of-anarchy bound in [NetworkFormation/LocalConnection.lean](../CslibFrontier/GameTheory/NetworkFormation/LocalConnection.lean) are attributed to it following [tardoswexler07](#tardoswexler07), Theorem 19.6 (pp. 493–494).
+
+<a id="albersvonstengelwerchner1995"></a>
+## albersvonstengelwerchner1995
+
+Susanne Albers, Bernhard von Stengel and Ralph Werchner.
+"A Combined BIT and TIMESTAMP Algorithm for the List Update Problem."
+*Information Processing Letters* 56(3), 135–139, 1995. https://doi.org/10.1016/0020-0190(95)00142-Y (bibliography key `AlbersVonStengelWerchner1995`).
+Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
+Cited by [ListUpdate/Comb.lean](../CslibFrontier/DataStructure/ListUpdate/Comb.lean) for the `COMB` (`4/5 * BIT + 1/5 * Timestamp(0)`) strategy and its `8/5`-competitiveness against oblivious adversaries.
 
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
@@ -608,6 +626,15 @@ Michael Ben-Or.
 Eli Ben-Sasson and Swastik Kopparty.
 *Affine Dispersers from Subspace Polynomials*.
 SIAM Journal on Computing 41(4), 880–914, 2012. https://doi.org/10.1137/110826254 . Bibliographic metadata as in the library bibliography; the primary PDF was not directly inspected, so ECCC report theorem locators recorded in the source remain unverified against the primary text.
+
+<a id="bentjohn1985"></a>
+## bentjohn1985
+
+Samuel W. Bent and John W. John.
+"Finding the Median Requires 2n Comparisons."
+*Proceedings of the Seventeenth Annual ACM Symposium on Theory of Computing (STOC '85)*, 213–216, ACM, 1985. https://doi.org/10.1145/22145.22168 . Bibliographic metadata from secondary records, checked on 2026-11-29.
+The primary text was not inspected.
+Cited in [Algorithms/Lean/Query/Select/LowerBound.lean](../CslibFrontier/Algorithms/Lean/Query/Select/LowerBound.lean) solely as the open `2n - o(n)` median-selection lower bound remaining under `#3279`.
 
 <a id="berge57"></a>
 ## berge57
@@ -1387,6 +1414,22 @@ Bibliographic data from library and search summaries; the book was not inspected
 The chapter locators used in the manual and docstrings (Chapter 2 for dictionaries, pivoting and the optimality test; Chapters 2–3 for the unboundedness test, which search summaries of the table of contents place in Chapter 3; Chapter 3 for cycling, the cycling example, the smallest-subscript rule and the two-phase initialization method; Chapter 4 for the Klee–Minty programs and the `2^n - 1` pivots of the largest-coefficient rule on them; Chapter 5 for duality and the dual solution read off the final dictionary) come from secondary summaries and memory of the book, not from a copy, and are unverified.
 The coefficients of the cycling example in `CslibFrontierTests/Algorithms/Lean/Simplex.lean` were taken from those summaries and checked by running Dantzig's rule on them, which returns to the initial basis after six degenerate pivots.
 
+<a id="cfkkm11"></a>
+## cfkkm11
+
+Ioannis Caragiannis, Michele Flammini, Christos Kaklamanis, Panagiotis Kanellopoulos and Luca Moscardelli.
+*Tight Bounds for Selfish and Greedy Load Balancing*.
+Algorithmica 61(3), 606–637, 2011; preliminary version in ICALP 2006. https://doi.org/10.1007/s00453-010-9427-8 . Bibliographic metadata only (library key `CaragiannisFlamminiKaklamanisKanellopoulosMoscardelli2011`); the paper's text was not inspected on disk, so no internal theorem or page locator is cited.
+Cited in [Stability.lean](../CslibFrontier/GameTheory/Congestion/Stability.lean) for the `1 + 1 / √3` price-of-stability upper bound of unweighted affine congestion games.
+
+<a id="ck05esa"></a>
+## ck05esa
+
+George Christodoulou and Elias Koutsoupias.
+"On the Price of Anarchy and Stability of Correlated Equilibria of Linear Congestion Games."
+*Algorithms — ESA 2005*, Lecture Notes in Computer Science 3669, Springer, 59–70, 2005. https://doi.org/10.1007/11561071_8 . Bibliographic metadata only (library key `ChristodoulouKoutsoupias2005ESA`); the paper's text was not inspected on disk, so no internal theorem or page locator is cited.
+Cited in [Stability.lean](../CslibFrontier/GameTheory/Congestion/Stability.lean) for the `1 + 1 / √3` price-of-stability lower bound and `8 / 5` upper bound for unweighted linear congestion games.
+
 <a id="ckkz12"></a>
 ## ckkz12
 
@@ -1841,6 +1884,7 @@ The paper's text was not inspected, so no locator in it is cited, and which noti
 The `H_k` bound on the cost of strong Nash equilibria of fair cost-sharing games is attributed to it as in [roughgarden13cs364a](#roughgarden13cs364a), Lecture #15, Theorem 3.2, and proved following that lecture.
 The lecture states it for its weak-deviation notion (Definition 3.1, `IsStrongNash`), but its proof only uses that no coalition can make every member strictly better off (footnote 2 notes that the stronger inequality is not needed).
 So the library proves the bound for the all-strict notion `IsStrongEquilibrium` of [babaioffchuangfeldman07](#babaioffchuangfeldman07), Exercise 23.6, which contains every strong Nash equilibrium.
+Existence of `IsStrongEquilibrium` on asymmetric parallel-link (singleton) fair cost-sharing games (`exists_isStrongEquilibrium_fairCostSharing_singleton`) is likewise proved for `IsStrongEquilibrium` in [StrongNash.lean](../CslibFrontier/GameTheory/Congestion/StrongNash.lean), alongside `parallelNoStrongNashGame` showing that `IsStrongNash` need not exist on asymmetric parallel links.
 
 <a id="erdos1947"></a>
 ## erdos1947
@@ -2192,6 +2236,15 @@ D. R. Fulkerson.
 *Proceedings of the American Mathematical Society* 7(4), 701–702, 1956. https://doi.org/10.1090/S0002-9939-1956-0078334-6 . Bibliographic metadata from search summaries, checked on 2026-11-08.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
+
+<a id="fusseneggergabow1979"></a>
+## fusseneggergabow1979
+
+Frank Fussenegger and Harold N. Gabow.
+"A Counting Approach to Lower Bounds for Selection Problems."
+*Journal of the ACM* 26(2), 227–238, 1979. https://doi.org/10.1145/322123.322126 . Bibliographic metadata from secondary records, checked on 2026-11-29.
+The primary text was not inspected.
+[Algorithms/Lean/Query/Select/LowerBound.lean](../CslibFrontier/Algorithms/Lean/Query/Select/LowerBound.lean) formalizes the counting and crucial-comparison selection lower bound `max (k + ⌈log₂ C(n, k + 1)⌉) (n - 1 - k + ⌈log₂ C(n, k)⌉)` (`SelectsRankOn.exists_fusseneggerGabow_le_countQueries`), following the customary attribution; exact theorem numbering in the paper is unverified.
 
 <a id="gallagerhumbletspira1983"></a>
 ## gallagerhumbletspira1983
@@ -4151,7 +4204,9 @@ The independent Weak #ETH review checked the definition in §2 (p. 5) and the co
 The standalone decision source check verified the definitions of Weak ETH and Weak k-ETH in §1 (p. 2) and §2.2 (p. 7), and the decision equivalences in §2.3, Theorem 2.4 and Corollary 2.5 (p. 7), including the occurring-variable convention and encoded-length overhead.
 The standalone Schaefer source check verified Corollary 4.1 (§4, p. 9) and the Boolean constraint language conventions (§4, p. 8), including the hard-side criterion and the adaptation to binary labels, duplicate constraints and polynomial overhead in the encoded input length.
 The standalone randomized source check verified the fixed-width size step of Theorem 7.1(a) and the exponent-transfer part of Theorem 7.1(b) (§7, p. 11), including the worst-case seeded time bound, the two-sided error guarantee, and the promise-problem target.
+The standalone randomized counting source check verified Theorem 7.1(a) (§7, pp. 10–11) and its fixed-width size step using Lemma 2.1 (§2.1, pp. 5–6), including exact binary counts with error at most one third, worst-case seeded time, and the occurring-variable convention.
 The remaining applications are tracked in [#8457](https://github.com/cslib-community/cslib-frontier/issues/8457).
+[Standalone randomized counting source check](https://github.com/cslib-community/cslib-frontier/pull/9302#issuecomment-7253029514).
 [Standalone randomized SH source check](https://github.com/cslib-community/cslib-frontier/pull/8877#issuecomment-7209361971).
 [Standalone Schaefer source check](https://github.com/cslib-community/cslib-frontier/pull/8868#issuecomment-7207131719).
 [Standalone Weak ETH and Weak k-ETH source check](https://github.com/cslib-community/cslib-frontier/pull/8859#issuecomment-7206193420).
@@ -4895,6 +4950,15 @@ Omer Reingold.
 DOI: https://doi.org/10.1145/1391289.1391291.
 Author copy dated 2008-05-03 inspected: https://omereingold.wordpress.com/wp-content/uploads/2014/10/sl.pdf.
 
+<a id="reingoldwestbrooksleator1994"></a>
+## reingoldwestbrooksleator1994
+
+Nick Reingold, Jeffery Westbrook and Daniel D. Sleator.
+"Randomized Competitive Algorithms for the List Update Problem."
+*Algorithmica* 11(1), 15–32, 1994. https://doi.org/10.1007/BF01294261 (bibliography key `ReingoldWestbrookSleator1994`).
+Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
+Cited by [ListUpdate/Bit.lean](../CslibFrontier/DataStructure/ListUpdate/Bit.lean) for the `BIT` algorithm and its `7/4`-competitiveness against oblivious adversaries.
+
 <a id="renyi61"></a>
 ## renyi61
 
@@ -4973,9 +5037,10 @@ The incomplete-list stable-matching modules cite these theorems.
 
 Tim Roughgarden.
 *The Price of Anarchy is Independent of the Network Topology*.
-Journal of Computer and System Sciences 67(2), 341–364, 2003. https://doi.org/10.1016/S0022-0000(03)00044-8 . The author's version of 23 December 2002 (https://theory.stanford.edu/~tim/papers/indep.pdf) was consulted on 2026-11-08 for Section 2.4, Definitions 2.5 and 3.1–3.3, Theorem 3.8, Lemma 4.1, Theorem 4.2, Proposition 5.1 and Remark 5.2; locators follow that version.
+Journal of Computer and System Sciences 67(2), 341–364, 2003. https://doi.org/10.1016/S0022-0000(03)00044-8 . The author's version of 23 December 2002 (https://theory.stanford.edu/~tim/papers/indep.pdf, SHA-256 `b6b0292fb2d548cf41aa1cd5fa0e8ff479b0733db6a09e26c3c18898820d3f69`) was consulted on 2026-11-08 for Section 2.4, Definitions 2.5 and 3.1–3.3, Theorem 3.8, Lemma 4.1, Theorem 4.2, Proposition 5.1 and Remark 5.2, and on 2026-11-29 for Section 4.3 (Lemma 4.8 and Theorem 4.9, pp. 16–17), Section 5.2 (Proposition 5.3 and Remark 5.4, pp. 19–20), and Section 5.3 (Proposition 5.5, pp. 20–21); locators follow that version.
 Its anarchy value is defined through marginal costs for latencies with `x c(x)` convex, and Proposition 5.1 takes the degree `p ≥ 1`.
 The library uses the Pigou-ratio definition of [roughgarden13cs364a](#roughgarden13cs364a), Lecture #11, (2), which agrees with it on standard classes (Definition 3.1; up to the degenerate convention when `c(r) = 0`), needs no convexity, and includes `d = 0`.
+In [Queueing.lean](../CslibFrontier/GameTheory/Congestion/Queueing.lean), Propositions 5.3 and 5.5 are formalized with exact upper bounds and matching single-commodity union-of-paths lower bounds (`unionOfPaths`, `mm1Bound_le_iff`, `mg1Bound_le_iff`) using only latencies in the queueing class without constant functions.
 
 <a id="roughgarden07routing"></a>
 ## roughgarden07routing
@@ -5762,6 +5827,9 @@ That module defines the concrete `clawExperiment` and `gCollisionExperiment` gam
 Re-read on 2026-11-25: Protocol Specification / Initial Issuance (`IssueRequest`, `IssueResponse`, witness `(nf, r)`, `T_init > 0`), Spending (`SpendRequest`, `SpendResponse`, witness `(t, r, x, s, nf', t', r')`, checks V1–V4 and `2^(8L)` range checks), and Proof status (explicitly leaving the unlinkability reduction to VOLEitH zero-knowledge and commitment hiding open), for `AnonymousToken.Unlinkability`, `AnonymousToken.CRTDecoupling`, and `AnonymousToken.CRTHazard` (with generic `[Field K]` left-kernel lemmas in `CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel`).
 Those modules formalize original finite query-bounded adaptive malicious-issuer unlinkability bounds, concrete unguarded-vs-guarded balance-partitioning counterexamples, non-black-box CRT decoupling, finite-field/`ZMod 2` left-kernel parity leakage, Issue-to-Spend / Spend balance-prefix distinguishers, and witness-order repair.
 Re-checked on 2026-11-28 against the pinned *VOLE-ACT* draft, Initial Issuance, Spending, and Proof Status for [`CRTDecoupling.lean`](../CslibFrontier/Crypto/Protocols/AnonymousToken/CRTDecoupling.lean): the draft specifies the Issue and Spend relations and identifies commitment hiding and VOLEitH zero knowledge as relevant, but does not give an unlinkability reduction.
+Re-read on 2026-11-29: Instantiations / KP800 (`#kp800-commitment` and `#kp800-tag`) for [IdealPerm.lean](../CslibFrontier/Crypto/Protocols/Commitment/IdealPerm.lean) and [KP800Layout.lean](../CslibFrontier/Crypto/Protocols/AnonymousToken/KP800Layout.lean).
+The draft defines the `100`-byte single-permutation, truncated-output commitment layout `"rata" || ver || "c0" || r || 0^(25 - rLen) || ctx || t || nf || 0^(68 - nfLen - ctxLen - L)` over a `32`-byte digest and `68`-byte tail, and the `100`-byte tag input layout `"rata" || ver || "t0" || 0^25 || c || <x>_L || 0^(36 - L)` (truncated to `m_uov` output bytes), without a security proof in the ideal-permutation model.
+Those modules formalize original bidirectional ideal-permutation static hiding and fixed-target preimage bounds for `comSlotState` (draft fixed-slot encoding), `comBudgetState` (contiguous-packed parameter family), `tagState` injectivity and domain separation from commitment blocks (with no `Tag` security bound), and purely combinatorial `800`-bit byte-budget accounting (`kp800_rLen_lt_or_padLen_lt`: `rLen < 32` or `padLen < 16` under `nfLen = 24`, `ctxLen = 16`, `lLen = 8`), without addressing adaptive hiding, collision binding, or concrete `Keccak-p[800]` permutations.
 Full adaptive extraction, random-oracle realization, privacy, and machine resource certificates remain [#7068](https://github.com/cslib-community/cslib-frontier/issues/7068).
 
 <a id="voleihat26"></a>
