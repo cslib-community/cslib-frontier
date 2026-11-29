@@ -165,10 +165,9 @@ theorem makespan_le_of_improves [Nonempty M] {A' A : ι → M} (h : U.toCostGame
 /-- Makespan never increases along any sequence of improvement steps. -/
 theorem makespan_le_of_reflTransGen [Nonempty M] {A B : ι → M}
     (h : Relation.ReflTransGen (flip U.toCostGame.Improves) A B) :
-    U.makespan B ≤ U.makespan A := by
-  induction h with
-  | refl => exact le_rfl
-  | tail _ hstep ih => exact (U.makespan_le_of_improves hstep).trans ih
+    U.makespan B ≤ U.makespan A :=
+  Relation.reflTransGen_le_of_le (r := fun x y => U.makespan y ≤ U.makespan x)
+    (fun _ _ hstep => U.makespan_le_of_improves hstep) A B h
 
 /-- Every unrelated load-balancing game with strictly positive processing times has the finite
 improvement property: every improving move strictly lowers the descending sorted load vector. -/
@@ -541,9 +540,8 @@ private theorem isPureNash_comp_symm (G : LoadBalancingGame (Fin n) M)
       weight_nonneg := fun i => G.weight_nonneg (e i)
       speed_pos := G.speed_pos }
   have hload_eq (j : M) : G.load (As ∘ e.symm) j = Gs.load As j := by
-    rw [G.load_eq_sum_div, Gs.load_eq_sum_div, sum_filter, sum_filter,
-      ← Equiv.sum_comp e (fun i => if (As ∘ e.symm) i = j then G.weight i else 0)]
-    exact congrArg (· / G.speed j) (sum_congr rfl fun i _ => by simp [Gs])
+    rw [G.load_eq_sum_div, Gs.load_eq_sum_div]
+    exact congrArg (· / G.speed j) (sum_equiv e.symm (fun _ => by simp) (fun _ _ => by simp [Gs]))
   exact (G.isPureNash_iff _).mpr fun i k _ => by
     simpa only [hload_eq, Gs, Function.comp_apply, Equiv.apply_symm_apply] using
       Gs.isPureNash_load_le hNE (e.symm i) k
