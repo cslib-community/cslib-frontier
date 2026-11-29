@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Distributional refinements of randomized specifications
@@ -185,8 +186,7 @@ theorem exists_clientRun_of_mem_support {p : D.toSpec.Client α} {s s' : D.toSpe
     obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp ((PMF.mem_support_pure_iff _ _).mp h)
     exact ⟨[], .pure _ _⟩
   | liftBind o k hv_o _ ih =>
-    rw [run_liftBind, PMF.mem_support_bind_iff] at h
-    obtain ⟨⟨r, s₁⟩, hstep, hrest⟩ := h
+    obtain ⟨⟨r, s₁⟩, hstep, hrest⟩ := (PMF.mem_support_bind_iff _ _ _).mp h
     obtain ⟨tr, htr⟩ := ih s₁ r hstep hrest
     exact ⟨_, .liftBind o k r hv_o hstep htr⟩
 
@@ -221,8 +221,7 @@ theorem expectedCost_bind (charge : D.State → D.Op → ℕ) (p : OracleComp D.
   induction p generalizing s with
   | pure a =>
     change D.expectedCost charge (k a) s = 0 + ∑' x, PMF.pure (a, s) x * _
-    rw [zero_add, tsum_eq_single (a, s) fun x hx => by simp [PMF.pure_apply, hx]]
-    simp
+    rw [zero_add, Probability.PMF.tsum_pure_mul]
   | liftBind o cont ih =>
     change D.expectedCost charge (.liftBind o fun r => cont r >>= k) s = _
     rw [expectedCost_liftBind, expectedCost_liftBind, run_liftBind,
@@ -238,10 +237,8 @@ theorem expectedCost_le_of_isCostBounded {cost : D.Op → ℕ} {p : OracleComp D
   | liftBind q cont n _ ih =>
     change D.expectedCost _ (.liftBind q cont) s ≤ _
     rw [expectedCost_liftBind, Nat.cast_add, add_comm (n : ℝ≥0∞)]
-    gcongr
-    calc ∑' x, D.law q s x * D.expectedCost (fun _ o => cost o) (cont x.1) x.2
-        ≤ ∑' x, D.law q s x * n := tsum_le_tsum fun x => by gcongr; exact ih _ _
-      _ = n := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    exact add_le_add le_rfl (Probability.PMF.tsum_mul_le_of_forall_le (D.law q s)
+      fun x => ih x.1 x.2)
 
 /-- Issue a fixed list of operations and return the transcript of operations and answers. -/
 def obliviousClient : List D.Op → OracleComp D.Result (List (Sigma D.Result))
@@ -373,11 +370,9 @@ theorem expectedCost_liftRight (coin : ℕ → ℕ) (charge : D.State → D.Op �
   induction p generalizing s with
   | pure a => rfl
   | liftBind o k ih =>
-    change D.withCoins.expectedCost _
-      (.liftBind (Sum.inr o) fun a => OracleComp.liftRight (k a)) s = _
-    rw [expectedCost_liftBind, expectedCost_liftBind]
     change (charge s o : ℝ≥0∞) + ∑' x : D.Result o × D.State, D.law o s x *
-      D.withCoins.expectedCost _ (OracleComp.liftRight (k x.1)) x.2 = _
+      D.withCoins.expectedCost _ (OracleComp.liftRight (k x.1)) x.2 =
+      (charge s o : ℝ≥0∞) + ∑' x, D.law o s x * D.expectedCost charge (k x.1) x.2
     simp only [ih]
 
 end RandomizedSpec
@@ -469,8 +464,7 @@ theorem expectedCost_toRandomized (charge : D.State → D.Op → ℕ) (p : D.Cli
     change _ + ∑' x, PMF.pure ((D.stepFn s o).2, (D.stepFn s o).1) x * _ =
       ((charge s o + D.totalCost charge (D.stepFn s o).1
         (D.clientHistory (D.stepFn s o).1 (k (D.stepFn s o).2)) : ℕ) : ℝ≥0∞)
-    rw [tsum_eq_single ((D.stepFn s o).2, (D.stepFn s o).1) fun x hx => by
-      simp [PMF.pure_apply, hx], PMF.pure_apply_self, one_mul, ih, Nat.cast_add]
+    rw [Probability.PMF.tsum_pure_mul, ih, Nat.cast_add]
 
 end StateTransitionSpec
 
@@ -633,8 +627,7 @@ theorem ExpectedAmortized.client (A : M.ExpectedAmortized lower upper potential)
   induction p generalizing e with
   | pure a =>
     change 0 + ∑' x, PMF.pure (a, e) x * potential x.2 ≤ 0 + potential e
-    rw [tsum_eq_single (a, e) fun x hx => by simp [PMF.pure_apply, hx]]
-    simp
+    simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq, le_refl]
   | liftBind o k ih =>
     obtain ⟨hv_o, hv_k⟩ := (D.toSpec.demonicValid_liftBind_iff _ o k).mp hv
     change F.expectedCost lower (M.methods o >>= fun r => link M.methods (k r)) e +
@@ -644,11 +637,9 @@ theorem ExpectedAmortized.client (A : M.ExpectedAmortized lower upper potential)
     simp only [← mul_add]
     calc _ ≤ F.expectedCost lower (M.methods o) e + ∑' x, F.run (M.methods o) e x *
           (D.expectedCost upper (k x.1) (M.abs x.2) + potential x.2) :=
-          add_le_add le_rfl <| tsum_le_tsum fun x => by
-            by_cases hx : x ∈ (F.run (M.methods o) e).support
-            · exact mul_le_mul_of_nonneg_left (ih x.1 (M.inv_of_mem_support o he hv_o hx)
-                (hv_k _ _ (M.step_of_mem_support o he hv_o hx))) zero_le
-            · rw [(PMF.apply_eq_zero_iff _ _).mpr hx, zero_mul, zero_mul]
+          add_le_add le_rfl <| Probability.PMF.tsum_mul_mono_support _ fun x hx =>
+            ih x.1 (M.inv_of_mem_support o he hv_o hx)
+              (hv_k _ _ (M.step_of_mem_support o he hv_o hx))
       _ = (F.expectedCost lower (M.methods o) e +
             ∑' x, F.run (M.methods o) e x * potential x.2) +
           ∑' x, D.law o (M.abs e) x * D.expectedCost upper (k x.1) x.2 := by
@@ -793,17 +784,13 @@ theorem ExpectedAmortized.withCoins (A : M.ExpectedAmortized lower upper potenti
   step {e} o hi hv := by
     cases o with
     | inl n =>
-      change F.withCoins.expectedCost _ (OracleComp.query (.inl n)) e +
-        ∑' x, F.withCoins.run (OracleComp.query (.inl n)) e x * potential x.2 ≤ coin n + potential e
-      rw [RandomizedSpec.expectedCost_query, RandomizedSpec.run_query,
+      rw [withCoins_methods_inl, RandomizedSpec.expectedCost_query, RandomizedSpec.run_query,
         RandomizedSpec.withCoins_law_inl, Probability.PMF.tsum_map_mul]
       simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
       exact le_rfl
     | inr o =>
-      change F.withCoins.expectedCost _ (OracleComp.liftRight (M.methods o)) e +
-        ∑' x, F.withCoins.run (OracleComp.liftRight (M.methods o)) e x * potential x.2 ≤
-          upper (M.abs e) o + potential e
-      rw [RandomizedSpec.expectedCost_liftRight, RandomizedSpec.withCoins_run_liftRight]
+      rw [withCoins_methods_inr, RandomizedSpec.expectedCost_liftRight,
+        RandomizedSpec.withCoins_run_liftRight]
       exact A.step o hi hv
 
 /-- Merging coin streams costs one call per call, with zero potential. -/
@@ -879,12 +866,9 @@ theorem Amortized.toRandomized {M : Refinement D E} {lower : E.State → E.Op �
     have h := A.step o hi hv (E.clientRun_canonical e (M.methods o)
       ((E.demonicValid_iff_validHistory_runClient e _).mp (M.valid o hi hv)))
     rw [E.totalCostTranscript_canonicalTranscript] at h
-    change E.toRandomized.expectedCost lower (M.methods o) e +
-      ∑' x, E.toRandomized.run (M.methods o) e x * (potential x.2 : ℝ≥0∞) ≤
-        upper (M.abs e) o + potential e
-    rw [StateTransitionSpec.expectedCost_toRandomized, StateTransitionSpec.run_toRandomized,
-      tsum_eq_single (DataStructure.eval E (M.methods o) e) fun x hx => by
-        simp [PMF.pure_apply, hx], PMF.pure_apply_self, one_mul]
+    rw [toRandomized_methods, StateTransitionSpec.expectedCost_toRandomized,
+      StateTransitionSpec.run_toRandomized]
+    simp only [Probability.PMF.tsum_pure_mul]
     exact_mod_cast h
 
 end Refinement

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
 public import CslibFrontier.GameTheory.Cooperative.ShapleyValue
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
@@ -488,7 +489,7 @@ theorem toCostSharingGame_eq_sum_orGame [Fintype A] :
 
 theorem restrict_toCostSharingGame_eq_sum_orGame (R : Finset A) :
     M.toCostSharingGame.restrict R =
-      ∑ v : V, orGame (Finset.univ.filter fun x : R => M.tree.IsAncestor v (M.loc x.1))
+      ∑ v : V, orGame (Finset.univ.filter fun x : R => M.tree.IsAncestor v (M.loc x.val))
         (M.edgeCost v) := by
   classical
   ext S
@@ -579,14 +580,10 @@ theorem shapleyScheme_share_eq_shShare (R : Finset A) (i : A) :
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     split_ifs with hanc
     · congr 2
-      have hcard : (Finset.univ.filter fun x : R => M.tree.IsAncestor v (M.loc x.1)).card =
-          (R.filter fun j => M.tree.IsAncestor v (M.loc j)).card := by
-        refine Finset.card_nbij (fun x : R => x.1)
-          (fun x hx => Finset.mem_filter.mpr ⟨x.2, (Finset.mem_filter.mp hx).2⟩)
-          (fun _ _ _ _ h => Subtype.ext h)
-          fun j hj => ⟨⟨j, (Finset.mem_filter.mp hj).1⟩,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hj).2⟩, rfl⟩
-      exact_mod_cast hcard
+      rw [Finset.univ_eq_attach, ← Finset.card_map ⟨Subtype.val, Subtype.val_injective⟩]
+      congr 1
+      ext a
+      simp [and_comm]
     · rfl
   · simp [shShare, hi]
 
@@ -701,10 +698,7 @@ theorem IsWelfareMaximizingSet.union [DecidableEq A] {M : MulticastInstance V A}
     (hR : M.IsWelfareMaximizingSet b R) (hS : M.IsWelfareMaximizingSet b S) :
     M.IsWelfareMaximizingSet b (R ∪ S) := by
   intro T
-  have hsup := M.netWelfare_supermodular b R S
-  have hint : M.netWelfare b (R ∩ S) ≤ M.netWelfare b S := hS (R ∩ S)
-  have hle : M.netWelfare b R ≤ M.netWelfare b (R ∪ S) := by linarith
-  exact (hR T).trans hle
+  exact (hR T).trans (by linarith [M.netWelfare_supermodular b R S, hS (R ∩ S)])
 
 /-- Local subtree net welfare of `R` inside `M.tree.subtreeNodes u` (charging `M.edgeCost u` when
 at least one receiver of `R` resides in `M.tree.subtreeNodes u`). -/
@@ -821,11 +815,11 @@ plus incoming nonnegative child surplus messages `max 0 (nodeWelfare b c - edgeC
 ([FeigenbaumPapadimitriouShenker2001]; [FeigenbaumSchapiraShenker2007]). -/
 noncomputable def nodeWelfare (b : A → ℝ) (u : V) : ℝ :=
   (∑ i : A with M.loc i = u, max (b i) 0) +
-    ∑ c ∈ (M.tree.children u).attach, max 0 (nodeWelfare b c.1 - M.edgeCost c.1)
+    ∑ c ∈ (M.tree.children u).attach, max 0 (nodeWelfare b c.val - M.edgeCost c.val)
 termination_by M.tree.maxDepth + 1 - M.tree.depth u
 decreasing_by
-  have hdc := M.tree.depth_of_mem_children c.2
-  have hle := M.tree.depth_le_maxDepth c.1
+  have hdc := M.tree.depth_of_mem_children c.property
+  have hle := M.tree.depth_le_maxDepth c.val
   omega
 
 /-- Net surplus `nodeWelfare b u - edgeCost u` of the subtree rooted at `u` (including link `u`). -/
@@ -1071,14 +1065,13 @@ theorem nodeWelfare_root_eq_maxNetWelfare {b : A → ℝ} (hb : ∀ i, 0 ≤ b i
     M.nodeWelfare b M.tree.root = M.maxNetWelfare b := by
   classical
   refine le_antisymm ?_ ?_
-  · have heq := M.localNetWelfare_twoPassReceivers_eq_subtreeSurplus hb
-      M.tree.root (M.topDownActive_root b)
-    rw [M.localNetWelfare_root, M.subtreeSurplus_root] at heq
-    exact heq ▸ M.netWelfare_le_maxNetWelfare b (M.twoPassReceivers b)
+  · rw [← M.subtreeSurplus_root, ← M.localNetWelfare_twoPassReceivers_eq_subtreeSurplus hb
+      M.tree.root (M.topDownActive_root b), M.localNetWelfare_root]
+    exact M.netWelfare_le_maxNetWelfare b _
   · unfold maxNetWelfare
     refine Finset.sup'_le _ _ fun R _ => ?_
-    have hle := (M.localNetWelfare_le_subtreeSurplus_and_upMsg hb M.tree.root R).2
-    rwa [M.localNetWelfare_root, M.upMsg_root] at hle
+    simpa only [M.localNetWelfare_root, M.upMsg_root] using
+      (M.localNetWelfare_le_subtreeSurplus_and_upMsg hb M.tree.root R).2
 
 end FintypeAgentsOnly
 
@@ -1104,21 +1097,19 @@ theorem isGreatest_isWelfareMaximizingSet_mcReceivers (b : A → ℝ) :
     (Finset.univ : Finset (Finset A)) (M.netWelfare b) Finset.univ_nonempty
   have hW_ne : W.Nonempty :=
     ⟨R₀, Finset.mem_filter.mpr ⟨Finset.mem_univ R₀, fun S => hR₀ S (Finset.mem_univ S)⟩⟩
-  have hbi_max : ∀ U : Finset (Finset A), U.Nonempty →
+  have hbi_max : ∀ {U : Finset (Finset A)}, U.Nonempty →
       (∀ R ∈ U, M.IsWelfareMaximizingSet b R) →
       M.IsWelfareMaximizingSet b (U.biUnion id) := by
-    intro U
-    induction U using Finset.induction_on with
-    | empty => exact fun h => absurd rfl h.ne_empty
-    | insert R U _ ih =>
-      intro _ hall
-      rcases U.eq_empty_or_nonempty with rfl | hUne
-      · simpa using hall R (Finset.mem_singleton_self R)
-      · rw [Finset.biUnion_insert]
-        exact (hall R (Finset.mem_insert_self R U)).union
-          (ih hUne fun S hS => hall S (Finset.mem_insert_of_mem hS))
+    intro U hU
+    induction hU using Finset.Nonempty.cons_induction with
+    | singleton R => simp
+    | cons R U hRU _ ih =>
+      intro hall
+      rw [Finset.cons_eq_insert, Finset.biUnion_insert]
+      exact (hall R (Finset.mem_cons_self R U)).union
+        (ih fun S hS => hall S (Finset.mem_cons.mpr (Or.inr hS)))
   change IsGreatest _ (W.biUnion id)
-  exact ⟨hbi_max W hW_ne fun R hR => (Finset.mem_filter.mp hR).2,
+  exact ⟨hbi_max hW_ne fun R hR => (Finset.mem_filter.mp hR).2,
     fun R hR => Finset.subset_biUnion_of_mem id (Finset.mem_filter.mpr ⟨Finset.mem_univ R, hR⟩)⟩
 
 theorem netWelfare_mcReceivers (b : A → ℝ) :
@@ -1143,13 +1134,8 @@ theorem maxNetWelfareWithout_le_maxNetWelfare (b : A → ℝ) (i : A) :
 theorem maxNetWelfareWithout_update (b : A → ℝ) (i : A) (x : ℝ) :
     M.maxNetWelfareWithout (Function.update b i x) i = M.maxNetWelfareWithout b i := by
   unfold maxNetWelfareWithout
-  refine Finset.sup'_congr _ rfl fun R hR => ?_
-  have hiR : i ∉ R := (Finset.mem_filter.mp hR).2
-  simp only [netWelfare]
-  congr 1
-  refine Finset.sum_congr rfl fun j hj => Function.update_of_ne ?_ x b
-  rintro rfl
-  exact hiR hj
+  refine Finset.sup'_congr _ rfl fun R hR => congrArg (· - _) <| Finset.sum_congr rfl fun j hj =>
+    Function.update_of_ne (fun h : j = i => (Finset.mem_filter.mp hR).2 (h ▸ hj)) x b
 
 /-- The **Marginal Cost (`MC` / Clarke VCG) multicast mechanism**
 ([FeigenbaumPapadimitriouShenker2001]; [FeigenbaumSchapiraShenker2007]):
@@ -1229,20 +1215,16 @@ theorem cost_sub_erase_le_mcMechanism_payment {b : A → ℝ} {i : A} (hi : i �
         M.toCostSharingGame.cost ((M.mcReceivers b).erase i) ≤
       M.mcMechanism.payment b i := by
   rw [M.mcMechanism_payment_of_mem hi]
-  have her : M.netWelfare b ((M.mcReceivers b).erase i) ≤ M.maxNetWelfareWithout b i :=
-    M.netWelfare_le_maxNetWelfareWithout (Finset.notMem_erase i _)
-  have hsum : ∑ j ∈ M.mcReceivers b, b j =
-      (∑ j ∈ (M.mcReceivers b).erase i, b j) + b i :=
-    (Finset.sum_erase_add _ _ hi).symm
-  simp only [netWelfare] at her ⊢
+  have her :=
+    M.netWelfare_le_maxNetWelfareWithout (b := b) (Finset.notMem_erase i (M.mcReceivers b))
+  simp only [netWelfare, ← Finset.sum_erase_add _ b hi] at her ⊢
   linarith
 
 theorem mcMechanism_noPositiveTransfers : M.mcMechanism.NoPositiveTransfers := by
   intro b i
   by_cases hi : i ∈ M.mcReceivers b
-  · have hmono := M.toCostSharingGame_mono (Finset.erase_subset i (M.mcReceivers b))
-    have h := M.cost_sub_erase_le_mcMechanism_payment hi
-    linarith
+  · linarith [M.toCostSharingGame_mono (Finset.erase_subset i (M.mcReceivers b)),
+      M.cost_sub_erase_le_mcMechanism_payment hi]
   · rw [M.mcMechanism_payment_of_notMem hi]
 
 /-- **`mcMechanism` never runs a budget surplus** ([MoulinShenker2001];
@@ -1513,17 +1495,10 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
         have hu_ne : u ≠ M.tree.root := fun hr => by rw [hr, M.tree.depth_root] at hd; omega
         rw [M.topDownThreshold_of_ne_root b hu_ne]
         have ihp := ih (M.tree.parent u) (by have := M.tree.depth_parent u; omega)
-        cases hth : M.topDownThreshold b (M.tree.parent u) with
-        | none =>
-          rw [hth] at ihp
-          dsimp only at ihp ⊢
-          conv_lhs => rw [ihp]
-          exact hshift d u (b i)
-        | some mp =>
-          rw [hth] at ihp
-          dsimp only at ihp ⊢
-          conv_lhs => rw [← min_assoc, ihp]
-          exact hshift d u (b i)
+        rw [← hshift d u (b i), ← ihp]
+        cases M.topDownThreshold b (M.tree.parent u)
+        · rfl
+        · exact (min_assoc _ _ _).symm
     have hroot_nw := hup_nw (M.tree.depth (M.loc i)) le_rfl
     rw [M.tree.parent_iter_depth] at hroot_nw
     have hdrop_match := hthresh_eq (M.tree.depth (M.loc i)) (M.loc i) rfl
@@ -1531,19 +1506,16 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
       ← M.nodeWelfare_root_eq_maxNetWelfare hb', M.netWelfare_mcReceivers,
       ← M.nodeWelfare_root_eq_maxNetWelfare hb, hroot_nw]
     simp only [twoPassPayment, hact, ↓reduceIte]
-    cases hth : M.topDownThreshold b (M.loc i) with
-    | none =>
-      rw [hth] at hdrop_match
-      dsimp only [upDrop] at hdrop_match ⊢; linarith
+    dsimp only [upDrop] at hdrop_match ⊢
+    rw [← hdrop_match]
+    cases M.topDownThreshold b (M.loc i) with
+    | none => ring
     | some m =>
-      rw [hth] at hdrop_match
-      dsimp only [upDrop] at hdrop_match ⊢
-      rw [← hdrop_match, hclamp (b i) m (hb i), min_comm]; ring
-  · have hfalse : M.topDownActive b (M.loc i) = false := Bool.eq_false_iff.mpr hact
-    have hi_not : i ∉ M.mcReceivers b := by
-      rw [← hserv]
-      simp [twoPassReceivers, hfalse]
-    simp [twoPassPayment, hfalse, M.mcMechanism_payment_of_notMem hi_not]
+      dsimp only
+      rw [hclamp (b i) m (hb i), min_comm]
+      ring
+  · have hi_not : i ∉ M.mcReceivers b := by simpa [← hserv] using hact
+    simp [twoPassPayment, hact, M.mcMechanism_payment_of_notMem hi_not]
 
 end FiniteAgents
 
@@ -1587,17 +1559,11 @@ theorem singleLinkMulticast_shShare {A : Type*} [DecidableEq A] (C : ℝ) (hC : 
     (singleLinkMulticast A C hC).shShare R i = if i ∈ R then C / (R.card : ℝ) else 0 := by
   rw [MulticastInstance.shShare_apply]
   by_cases hi : i ∈ R
-  · simp only [hi, ↓reduceIte]
-    rw [Finset.sum_filter, Fintype.sum_bool]
-    have hanc_true : (singleLinkMulticast A C hC).tree.IsAncestor true true := ⟨0, rfl⟩
-    have hall : (R.filter fun j : A =>
-        (singleLinkMulticast A C hC).tree.IsAncestor true
-          ((singleLinkMulticast A C hC).loc j)) = R :=
-      Finset.filter_true_of_mem fun _ _ => hanc_true
-    have he_true : (singleLinkMulticast A C hC).edgeCost true = C := rfl
-    have he_false : (singleLinkMulticast A C hC).edgeCost false = 0 := rfl
-    have hloc : (singleLinkMulticast A C hC).loc i = true := rfl
-    simp [hloc, hanc_true, hall, he_true, he_false]
+  · have hanc (j : A) : (singleLinkMulticast A C hC).tree.IsAncestor true
+        ((singleLinkMulticast A C hC).loc j) := ⟨0, rfl⟩
+    simp only [hi, ↓reduceIte, Finset.sum_filter, Fintype.sum_bool]
+    rw [ite_eq_left (hanc i), Finset.filter_true_of_mem fun j _ => hanc j]
+    simp [singleLinkMulticast]
   · simp [hi]
 
 private theorem sum_le_of_eq_zero_outside {α : Type*} {S T : Finset α}
@@ -1946,7 +1912,7 @@ theorem exists_welfareLoss_gt_harmonic_sub_one
         Function.Injective seq ∧
         (∀ t : Fin r, seq t ∉ W) ∧
         (∀ t : Fin r,
-          C / ((n - t.1 : ℕ) : ℝ) ≤
+          C / ((n - t.val : ℕ) : ℝ) ≤
             ξ.share (W ∪ (Finset.univ.filter fun s : Fin r => t ≤ s).image seq) (seq t)) := by
     intro r
     induction r with
@@ -2005,14 +1971,11 @@ theorem exists_welfareLoss_gt_harmonic_sub_one
           exact hshare₀ t'
         · simp only [seq₁, Fin.snoc_last, Fin.val_last]
           have hflt : (Finset.univ.filter fun s : Fin (r + 1) => Fin.last r ≤ s) =
-              {Fin.last r} := by
-            ext s
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-            exact ⟨fun h => le_antisymm (Fin.le_last s) h, fun h => h ▸ le_rfl⟩
+              {Fin.last r} :=
+            Finset.eq_singleton_iff_unique_mem.mpr
+              ⟨by simp, fun s hs => le_antisymm (Fin.le_last s) (Finset.mem_filter.mp hs).2⟩
           have hset_W₀ : W₁ ∪ ({Fin.last r} : Finset (Fin (r + 1))).image seq₁ = W₀ := by
-            rw [Finset.image_singleton]
-            simp only [seq₁, Fin.snoc_last, W₁]
-            rw [Finset.union_comm, Finset.singleton_union, Finset.insert_erase haW₀]
+            simp [Finset.image_singleton, seq₁, W₁, Finset.insert_erase haW₀]
           rw [hflt, hset_W₀, ← hW₀_card]
           exact ha_ge
   obtain ⟨W, seq, hW_card, hinj, _, hshare⟩ := hchain n le_rfl
@@ -2027,13 +1990,13 @@ theorem exists_welfareLoss_gt_harmonic_sub_one
     have hmul := mul_le_mul_of_nonneg_left (min_le_right _ _ : δ ≤ ε / (2 * (n : ℝ))) hn_rpos.le
     have : (n : ℝ) * (ε / (2 * (n : ℝ))) = ε / 2 := by field_simp
     linarith
-  let b : A → ℝ := fun x => C / ((n - (eqv.symm x).1 : ℕ) : ℝ) - δ
+  let b : A → ℝ := fun x => C / ((n - (eqv.symm x).val : ℕ) : ℝ) - δ
   have hb_nn : ∀ x : A, 0 ≤ b x := fun x => by
-    have hk_le : ((n - (eqv.symm x).1 : ℕ) : ℝ) ≤ (n : ℝ) := by exact_mod_cast Nat.sub_le n _
-    have hk_pos : (0 : ℝ) < ((n - (eqv.symm x).1 : ℕ) : ℝ) :=
+    have hk_le : ((n - (eqv.symm x).val : ℕ) : ℝ) ≤ (n : ℝ) := by exact_mod_cast Nat.sub_le n _
+    have hk_pos : (0 : ℝ) < ((n - (eqv.symm x).val : ℕ) : ℝ) :=
       Nat.cast_pos.mpr (by omega)
     have := div_le_div_of_nonneg_left hC.le hk_pos
-      (by linarith : ((n - (eqv.symm x).1 : ℕ) : ℝ) ≤ 2 * n)
+      (by linarith : ((n - (eqv.symm x).val : ℕ) : ℝ) ≤ 2 * n)
     dsimp only [b]; linarith
   have hserv_emp : ξ.moulinServiced b = ∅ := by
     rcases (ξ.moulinServiced b).eq_empty_or_nonempty with hemp | hSne
@@ -2054,7 +2017,7 @@ theorem exists_welfareLoss_gt_harmonic_sub_one
       have hcm_le := hcm hS_sub ha_in_S
       have hpeel_ge := hshare t₀
       have hwill_t₀ := (ξ.isGreatest_isWilling_moulinServiced hcm b).1 (seq t₀) ha_in_S
-      have hb_t₀ : b (seq t₀) = C / ((n - t₀.1 : ℕ) : ℝ) - δ := by
+      have hb_t₀ : b (seq t₀) = C / ((n - t₀.val : ℕ) : ℝ) - δ := by
         have hsymm : eqv.symm (seq t₀) = t₀ := eqv.symm_apply_apply t₀
         simp [b, hsymm]
       linarith
@@ -2082,12 +2045,12 @@ section PathLowerBound
 /-- Rooted path tree `0 — 1 — 2 — … — k — (k + 1)` on `Fin (k + 2)` with root `0`. -/
 def pathRootedTree (k : ℕ) : RootedTree (Fin (k + 2)) where
   root := ⟨0, by omega⟩
-  parent v := ⟨v.1 - 1, by omega⟩
+  parent v := ⟨v.val - 1, by omega⟩
   parent_root := rfl
-  reaches_root v := ⟨v.1, by
+  reaches_root v := ⟨v.val, by
     have hiter : ∀ m : ℕ, ∀ w : Fin (k + 2),
-        ((fun u : Fin (k + 2) => (⟨u.1 - 1, by omega⟩ : Fin (k + 2)))^[m] w) =
-          ⟨w.1 - m, by omega⟩ := by
+        ((fun u : Fin (k + 2) => (⟨u.val - 1, by omega⟩ : Fin (k + 2)))^[m] w) =
+          ⟨w.val - m, by omega⟩ := by
       intro m
       induction m with
       | zero => intro w; rfl
@@ -2099,7 +2062,7 @@ def pathRootedTree (k : ℕ) : RootedTree (Fin (k + 2)) where
     ext; simp⟩
 
 private theorem pathRootedTree_iterate_parent (k m : ℕ) (w : Fin (k + 2)) :
-    (pathRootedTree k).parent^[m] w = ⟨w.1 - m, by omega⟩ := by
+    (pathRootedTree k).parent^[m] w = ⟨w.val - m, by omega⟩ := by
   induction m with
   | zero => rfl
   | succ m ih =>
@@ -2107,15 +2070,11 @@ private theorem pathRootedTree_iterate_parent (k m : ℕ) (w : Fin (k + 2)) :
     ext; simp [pathRootedTree]; omega
 
 private theorem pathRootedTree_isAncestor_iff (k : ℕ) (u w : Fin (k + 2)) :
-    (pathRootedTree k).IsAncestor u w ↔ u.1 ≤ w.1 := by
-  constructor
-  · rintro ⟨m, rfl⟩
-    rw [pathRootedTree_iterate_parent]
-    exact Nat.sub_le w.1 m
-  · intro hle
-    refine ⟨w.1 - u.1, ?_⟩
-    rw [pathRootedTree_iterate_parent]
-    ext; dsimp; omega
+    (pathRootedTree k).IsAncestor u w ↔ u.val ≤ w.val := by
+  refine ⟨?_, fun hle => ⟨w.val - u.val,
+    (pathRootedTree_iterate_parent k _ w).trans (Fin.ext (Nat.sub_sub_self hle))⟩⟩
+  rintro ⟨m, rfl⟩
+  simp [pathRootedTree_iterate_parent]
 
 /-- Fixed `(k + 2)`-node **path multicast instance** `pathMulticast k`:
 - `k` spine nodes `1 .. k` on Alice's side, with link cost `((k + 1)!) * ((k + 1)! + 1) ^ (v - 1)`
@@ -2124,15 +2083,15 @@ private theorem pathRootedTree_isAncestor_iff (k : ℕ) (u w : Fin (k + 2)) :
 def pathMulticast (k : ℕ) : MulticastInstance (Fin (k + 2)) (Fin k ⊕ Unit) where
   tree := pathRootedTree k
   edgeCost v :=
-    if v.1 = 0 ∨ v.1 = k + 1 then 0
-    else (((k + 1).factorial : ℕ) : ℝ) * ((((k + 1).factorial + 1 : ℕ) : ℝ) ^ (v.1 - 1))
+    if v.val = 0 ∨ v.val = k + 1 then 0
+    else (((k + 1).factorial : ℕ) : ℝ) * ((((k + 1).factorial + 1 : ℕ) : ℝ) ^ (v.val - 1))
   edgeCost_root := by simp [pathRootedTree]
   edgeCost_nonneg v := by
     split_ifs
     · exact le_rfl
     · positivity
   loc
-    | Sum.inl t => ⟨t.1 + 1, by omega⟩
+    | Sum.inl t => ⟨t.val + 1, by omega⟩
     | Sum.inr () => ⟨k + 1, by omega⟩
 
 /-- Exact `shShare` of Bob's bottom receiver `Sum.inr ()` when Alice's active spine receivers are
@@ -2150,59 +2109,6 @@ noncomputable def pathBidProfile (k : ℕ) (x y : Cslib.BitString k) : Fin k ⊕
   | Sum.inl t =>
     if x t = true then 1 + ∑ v : Fin (k + 2), (pathMulticast k).edgeCost v else 0
   | Sum.inr () => pathBottomShare k y
-
-private theorem sum_digits_lt_pow {B : ℕ} (hB : 1 ≤ B) (f : ℕ → ℕ) :
-    ∀ m : ℕ, (∀ i < m, f i < B) → ∑ i ∈ Finset.range m, f i * B ^ i < B ^ m := by
-  intro m
-  induction m with
-  | zero => intro _; simp
-  | succ m ih =>
-    intro hf
-    rw [Finset.sum_range_succ, pow_succ']
-    have ihm := ih fun i hi => hf i (by omega)
-    have hmul : f m * B ^ m ≤ (B - 1) * B ^ m :=
-      Nat.mul_le_mul_right _ (Nat.le_sub_one_of_lt (hf m (by omega)))
-    have hsub : (B - 1) * B ^ m + B ^ m = B * B ^ m := by
-      cases B with
-      | zero => omega
-      | succ b => simp [Nat.succ_mul]
-    omega
-
-private theorem digits_eq_of_sum_eq {B : ℕ} (hB : 1 ≤ B) (f g : ℕ → ℕ) :
-    ∀ m : ℕ, (∀ i < m, f i < B) → (∀ i < m, g i < B) →
-      ∑ i ∈ Finset.range m, f i * B ^ i = ∑ i ∈ Finset.range m, g i * B ^ i →
-      ∀ i < m, f i = g i := by
-  intro m
-  induction m with
-  | zero => intro _ _ _ i hi; omega
-  | succ m ih =>
-    intro hf hg hsum
-    rw [Finset.sum_range_succ, Finset.sum_range_succ] at hsum
-    have htop : f m = g m := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · refine (?_ : ∑ i ∈ Finset.range m, f i * B ^ i + f m * B ^ m <
-            ∑ i ∈ Finset.range m, g i * B ^ i + g m * B ^ m).ne hsum
-        calc ∑ i ∈ Finset.range m, f i * B ^ i + f m * B ^ m
-            < B ^ m + f m * B ^ m :=
-              Nat.add_lt_add_right (sum_digits_lt_pow hB f m fun i hi => hf i (by omega)) _
-          _ = f m * B ^ m + B ^ m := Nat.add_comm _ _
-          _ ≤ g m * B ^ m := by simpa [add_mul, one_mul] using Nat.mul_le_mul_right (B ^ m) hlt
-          _ ≤ ∑ i ∈ Finset.range m, g i * B ^ i + g m * B ^ m := Nat.le_add_left _ _
-      · refine (?_ : ∑ i ∈ Finset.range m, g i * B ^ i + g m * B ^ m <
-            ∑ i ∈ Finset.range m, f i * B ^ i + f m * B ^ m).ne' hsum
-        calc ∑ i ∈ Finset.range m, g i * B ^ i + g m * B ^ m
-            < B ^ m + g m * B ^ m :=
-              Nat.add_lt_add_right (sum_digits_lt_pow hB g m fun i hi => hg i (by omega)) _
-          _ = g m * B ^ m + B ^ m := Nat.add_comm _ _
-          _ ≤ f m * B ^ m := by simpa [add_mul, one_mul] using Nat.mul_le_mul_right (B ^ m) hgt
-          _ ≤ ∑ i ∈ Finset.range m, f i * B ^ i + f m * B ^ m := Nat.le_add_left _ _
-    have hrest : ∑ i ∈ Finset.range m, f i * B ^ i = ∑ i ∈ Finset.range m, g i * B ^ i := by
-      rw [htop] at hsum; omega
-    intro i hi
-    rcases eq_or_lt_of_le (Nat.le_sub_one_of_lt hi) with rfl | hlt
-    · exact htop
-    · exact ih (fun j hj => hf j (by omega)) (fun j hj => hg j (by omega)) hrest i hlt
 
 /-- `pathBottomShare k` is injective on `BitString k`: distinct active receiver subsets along the
 spine induce distinct Shapley shares at the bottom node. -/
@@ -2247,7 +2153,7 @@ theorem pathBottomShare_injective (k : ℕ) : Function.Injective (pathBottomShar
               (pathMulticast k).tree.IsAncestor v ((pathMulticast k).loc j)).card : ℝ)
         else 0) = ∑ v ∈ Finset.range (k + 2), termNat v := by
       rw [← Fin.sum_univ_eq_sum_range termNat]
-      exact Finset.sum_congr rfl fun v _ => by simp only [termNat, v.2, ↓reduceDIte]
+      exact Finset.sum_congr rfl fun v _ => by simp only [termNat, v.isLt, ↓reduceDIte]
     rw [hsum_fin, Finset.sum_range_succ,
       show termNat (k + 1) = 0 by simp [termNat, pathMulticast], add_zero, Finset.sum_range_succ',
       show termNat 0 = 0 by simp [termNat, pathMulticast], add_zero]
@@ -2281,7 +2187,7 @@ theorem pathBottomShare_injective (k : ℕ) : Function.Injective (pathBottomShar
             true_and, Finset.mem_singleton, reduceCtorEq, or_false, Finset.mem_insert,
             false_or, A_n]
           change (z r = true ∧
-              (pathRootedTree k).IsAncestor ⟨n + 1, hn_lt⟩ ⟨r.1 + 1, by omega⟩) ↔
+              (pathRootedTree k).IsAncestor ⟨n + 1, hn_lt⟩ ⟨r.val + 1, by omega⟩) ↔
             (⟨n, hnk⟩ : Fin k) ≤ r ∧ z r = true
           rw [pathRootedTree_isAncestor_iff, Fin.le_def]
           dsimp
@@ -2299,22 +2205,24 @@ theorem pathBottomShare_injective (k : ℕ) : Function.Injective (pathBottomShar
       exact_mod_cast Nat.div_mul_cancel (hcnt_dvd z ⟨n, hnk⟩)
     rw [← hcast]; ring
   rw [heval x, heval x'] at heq
-  have hdig_eq := digits_eq_of_sum_eq (Nat.le_add_left 1 L) (dig x) (dig x') k
-    (hdig_lt x) (hdig_lt x') (Nat.cast_injective heq)
+  have hdig_eq : ∀ i ∈ Finset.range k, dig x i = dig x' i :=
+    Nat.eq_of_sum_mul_pow_eq (e := id) Function.injective_id.injOn
+      (fun i hi => hdig_lt x i (Finset.mem_range.mp hi))
+      (fun i hi => hdig_lt x' i (Finset.mem_range.mp hi)) (Nat.cast_injective heq)
   have hcnt_eq : ∀ t : Fin k, cnt x t = cnt x' t := fun t => by
-    have hd := hdig_eq t.1 t.2
-    simp only [dig, t.2, ↓reduceDIte] at hd
+    have hd := hdig_eq t.val (Finset.mem_range.mpr t.isLt)
+    simp only [dig, t.isLt, ↓reduceDIte] at hd
     have h1 := Nat.div_mul_cancel (hcnt_dvd x t)
     rw [hd] at h1
     have hdiv_pos : 0 < L / cnt x' t :=
       Nat.div_pos ((hcnt_bounds x' t).2.trans (Nat.self_le_factorial (k + 1))) (hcnt_bounds x' t).1
     exact Nat.eq_of_mul_eq_mul_left hdiv_pos (h1.trans (Nat.div_mul_cancel (hcnt_dvd x' t)).symm)
-  suffices htail : ∀ m (t : Fin k), k - t.1 ≤ m → x t = x' t from funext fun t => htail _ t le_rfl
+  suffices htail : ∀ m (t : Fin k), k - t.val ≤ m → x t = x' t from funext fun t => htail _ t le_rfl
   intro m
   induction m with
   | zero =>
     intro t hm
-    have := t.2
+    have := t.isLt
     omega
   | succ m ih =>
     intro t hm
@@ -2323,8 +2231,8 @@ theorem pathBottomShare_injective (k : ℕ) : Function.Injective (pathBottomShar
       ext r
       simp only [Finset.mem_filter, Finset.mem_univ, true_and]
       exact and_congr_right fun htr => by
-        have : t.1 < r.1 := htr
-        have := r.2
+        have : t.val < r.val := htr
+        have := r.isLt
         rw [ih r (by omega)]
     have hflt_z (z : Cslib.BitString k) :
         (Finset.univ.filter fun r : Fin k => t ≤ r ∧ z r = true) =
@@ -2374,9 +2282,10 @@ theorem mem_pathMulticast_shMechanism_serviced_iff (k : ℕ) (x y : Cslib.BitStr
     have hw_t := hw (Sum.inl t) hmem
     simp only [MulticastInstance.shScheme_share, MulticastInstance.shShare_apply, hmem, ↓reduceIte,
       b, pathBidProfile, hxt, Bool.false_eq_true] at hw_t
-    let vt : Fin (k + 2) := ⟨t.1 + 1, by omega⟩
+    let vt : Fin (k + 2) := ⟨t.val + 1, by omega⟩
     have hvt_cost_pos : 0 < I.edgeCost vt := by
-      simp only [I, pathMulticast, vt, show ¬ (t.1 + 1 = 0 ∨ t.1 + 1 = k + 1) by omega, ↓reduceIte]
+      simp only [I, pathMulticast, vt,
+        show ¬ (t.val + 1 = 0 ∨ t.val + 1 = k + 1) by omega, ↓reduceIte]
       have := Nat.factorial_pos (k + 1)
       positivity
     have hcard_pos : (0 : ℝ) < ((S.filter fun j => I.tree.IsAncestor vt (I.loc j)).card : ℝ) := by

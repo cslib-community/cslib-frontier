@@ -32,7 +32,8 @@ This file defines two abstract state-transition specifications
 ## Main definitions
 
 * `Cslib.DataStructure.PriorityQueue.IndexedMinPQ.Op`, `State`, `empty`, `dom`, `PrioLE`, `PrioLT`,
-  `findMin`: operations, state, priority orders, and minimum selector for indexed min-priority
+  `findMin`, `numQueries`, `numInserts`, `numDecreaseKeys`, `numExtractMins`: operations, state,
+  priority orders, minimum selector, and operation-sequence counters for indexed min-priority
   queues.
 * `Cslib.DataStructure.PriorityQueue.indexedMinPQSpec`: deterministic `StateTransitionSpec` for
   indexed min-priority queues with key bound `K_max`.
@@ -51,8 +52,8 @@ This file defines two abstract state-transition specifications
 * `Cslib.DataStructure.PriorityQueue.IndexedMinPQ.dom_empty`, `dom_insert`, `dom_decreaseKey`,
   `dom_extractMin`: domain evolution under each indexed priority-queue operation.
 * `Cslib.DataStructure.PriorityQueue.IndexedMinPQ.findMin_eq_none_iff`, `findMin_eq_some_iff`,
-  `findMin_mem_dom`, `findMin_le`, `findMin_key_le`: characterization and optimality of
-  `IndexedMinPQ.findMin`.
+  `findMin_mem_dom`, `findMin_le`, `findMin_key_le`, `totalCost_le`: characterization and
+  optimality of `IndexedMinPQ.findMin`, and per-kind history cost bounds.
 * `Cslib.DataStructure.PriorityQueue.MinPQ.instTotalSpec`: `minPQSpec n_max U V` is total
   (`StateTransitionSpec.Total`).
 * `Cslib.DataStructure.PriorityQueue.MinPQ.stepAlloc_refines_spec`: every valid `stepAlloc`
@@ -319,9 +320,7 @@ theorem dom_empty (n : ℕ) : dom (empty n) = ∅ := by
 theorem dom_insert {n : ℕ} (s : State n) (v : Fin n) (k : ℕ) :
     dom (Function.update s v (some k)) = insert v (dom s) := by
   ext u
-  by_cases huv : u = v
-  · subst huv; simp [dom]
-  · simp [dom, huv]
+  by_cases huv : u = v <;> simp [dom, huv]
 
 /-- Lowering the key of a handle already in `dom s` preserves `dom s`. -/
 theorem dom_decreaseKey {n : ℕ} {s : State n} {v : Fin n} (hv : v ∈ dom s) (k : ℕ) :
@@ -333,9 +332,7 @@ theorem dom_decreaseKey {n : ℕ} {s : State n} {v : Fin n} (hv : v ∈ dom s) (
 theorem dom_erase_update {n : ℕ} (s : State n) (u : Fin n) :
     dom (Function.update s u none) = (dom s).erase u := by
   ext v
-  by_cases hvu : v = u
-  · subst hvu; simp [dom]
-  · simp [dom, hvu]
+  by_cases hvu : v = u <;> simp [dom, hvu]
 
 private theorem mem_entries_iff {n : ℕ} {s : State n} {uk : Fin n × ℕ} :
     uk ∈ ((List.finRange n).filterMap fun v => (s v).map (v, ·)) ↔ s uk.1 = some uk.2 := by
@@ -380,17 +377,72 @@ theorem findMin_eq_some_iff {n : ℕ} {s : State n} {u : Fin n} {k : ℕ} :
       s u = some k ∧ ∀ v k', s v = some k' → k < k' ∨ (k = k' ∧ u.val ≤ v.val) := by
   refine ⟨fun h => ⟨findMin_eq_some_state h, findMin_le h⟩, fun ⟨hsu, hle⟩ => ?_⟩
   rcases hm : findMin s with _ | ⟨u', k'⟩
-  · have hmem : u ∈ dom s := mem_dom_iff.mpr ⟨k, hsu⟩
-    rw [findMin_eq_none_iff.mp hm] at hmem
-    exact absurd hmem (Finset.notMem_empty u)
-  · have h2 : PrioLE (u, k) (u', k') := hle u' k' (findMin_eq_some_state hm)
-    rw [PrioLE.antisymm h2 (findMin_le hm u k hsu)]
+  · exact absurd (mem_dom_iff.mpr ⟨k, hsu⟩) (findMin_eq_none_iff.mp hm ▸ Finset.notMem_empty u)
+  · rw [PrioLE.antisymm (a := (u, k)) (b := (u', k'))
+      (hle u' k' (findMin_eq_some_state hm)) (findMin_le hm u k hsu)]
 
 /-- Domain evolution of `extractMin` when `findMin s = some (u, k)`. -/
 theorem dom_extractMin {n K_max : ℕ} {s : State n} {u : Fin n} {k : ℕ}
     (h : findMin s = some (u, k)) :
     dom ((indexedMinPQSpec n K_max).stepFn s .extractMin).1 = (dom s).erase u := by
   simp [indexedMinPQSpec, step, h]
+
+/-! ### Operation counts and per-kind cost bounds -/
+
+/-- Count `isEmpty` and `getKey` queries in an operation sequence. -/
+def numQueries {n : ℕ} : List (Op n) → ℕ
+  | [] => 0
+  | .isEmpty :: ops | .getKey _ :: ops => 1 + numQueries ops
+  | _ :: ops => numQueries ops
+
+/-- Count `insert` operations in an operation sequence. -/
+def numInserts {n : ℕ} : List (Op n) → ℕ
+  | [] => 0
+  | .insert _ _ :: ops => 1 + numInserts ops
+  | _ :: ops => numInserts ops
+
+/-- Count `decreaseKey` operations in an operation sequence. -/
+def numDecreaseKeys {n : ℕ} : List (Op n) → ℕ
+  | [] => 0
+  | .decreaseKey _ _ :: ops => 1 + numDecreaseKeys ops
+  | _ :: ops => numDecreaseKeys ops
+
+/-- Count `extractMin` operations in an operation sequence. -/
+def numExtractMins {n : ℕ} : List (Op n) → ℕ
+  | [] => 0
+  | .extractMin :: ops => 1 + numExtractMins ops
+  | _ :: ops => numExtractMins ops
+
+/-- Bound `totalCost` of an indexed priority-queue history by per-kind charge upper bounds. -/
+theorem totalCost_le {n K_max : ℕ} (cost : State n → Op n → ℕ) {cQ cI cD cE : ℕ}
+    (hEmpty : ∀ s, cost s .isEmpty ≤ cQ)
+    (hGet : ∀ s v, cost s (.getKey v) ≤ cQ)
+    (hIns : ∀ s v k, cost s (.insert v k) ≤ cI)
+    (hDec : ∀ s v k, cost s (.decreaseKey v k) ≤ cD)
+    (hExt : ∀ s, cost s .extractMin ≤ cE)
+    (s : State n) (ops : List (Op n)) :
+    (indexedMinPQSpec n K_max).totalCost cost s ops ≤
+      cQ * numQueries ops + cI * numInserts ops +
+        cD * numDecreaseKeys ops + cE * numExtractMins ops := by
+  induction ops generalizing s with
+  | nil => simp [numQueries, numInserts, numDecreaseKeys, numExtractMins]
+  | cons o ops ih =>
+    have hrest := ih ((indexedMinPQSpec n K_max).stepFn s o).1
+    have ho : cost s o ≤ match o with
+        | .isEmpty | .getKey _ => cQ
+        | .insert _ _ => cI
+        | .decreaseKey _ _ => cD
+        | .extractMin => cE := by
+      cases o with
+      | isEmpty => exact hEmpty s
+      | getKey v => exact hGet s v
+      | insert v k => exact hIns s v k
+      | decreaseKey v k => exact hDec s v k
+      | extractMin => exact hExt s
+    cases o <;>
+      simp only [StateTransitionSpec.totalCost_cons, numQueries, numInserts,
+        numDecreaseKeys, numExtractMins, Nat.mul_add, Nat.mul_one] at ho ⊢ <;>
+      omega
 
 end IndexedMinPQ
 
@@ -445,8 +497,7 @@ theorem mem_dom {n_max : ℕ} {s : State n_max} {h : Fin n_max} :
 
 theorem mem_dom_iff {n_max : ℕ} {s : State n_max} {h : Fin n_max} :
     h ∈ dom s ↔ ∃ u v, s h = some (u, v) := by
-  rw [mem_dom, Option.isSome_iff_exists]
-  exact ⟨fun ⟨⟨u, v⟩, H⟩ => ⟨u, v, H⟩, fun ⟨u, v, H⟩ => ⟨(u, v), H⟩⟩
+  simp [Option.isSome_iff_exists, Prod.exists]
 
 theorem notMem_dom_iff {n_max : ℕ} {s : State n_max} {h : Fin n_max} :
     h ∉ dom s ↔ s h = none := by
@@ -455,8 +506,7 @@ theorem notMem_dom_iff {n_max : ℕ} {s : State n_max} {h : Fin n_max} :
 @[simp]
 theorem dom_empty (n_max : ℕ) : dom (empty n_max) = ∅ := by
   ext h
-  simp only [mem_dom, empty_apply, Option.isSome_none, Bool.false_eq_true,
-    Finset.notMem_empty]
+  simp
 
 @[simp]
 theorem size_empty (n_max : ℕ) : size (empty n_max) = 0 := by
@@ -564,29 +614,19 @@ theorem findMin_eq_none_iff {n_max : ℕ} {s : State n_max} :
     findMin s = none ↔ dom s = ∅ := by
   unfold findMin
   rcases hfm : IndexedMinPQ.findMin (toIndexed s) with _ | ⟨h, u⟩
-  · simp only [true_iff]
-    rw [← dom_toIndexed, ← IndexedMinPQ.findMin_eq_none_iff]
-    exact hfm
-  · have hmem : toIndexed s h = some u := (IndexedMinPQ.findMin_eq_some_iff.mp hfm).1
-    simp only [toIndexed_apply, Option.map_eq_some_iff] at hmem
-    obtain ⟨⟨_, v⟩, hsh, rfl⟩ := hmem
-    dsimp only
-    rw [hsh]
-    simp only [reduceCtorEq, false_iff]
-    intro hemp
-    have : h ∉ dom s := hemp ▸ Finset.notMem_empty h
-    exact this (mem_dom_iff.mpr ⟨_, v, hsh⟩)
+  · simpa [← dom_toIndexed, ← IndexedMinPQ.findMin_eq_none_iff] using hfm
+  · obtain ⟨⟨_, v⟩, hsh, rfl⟩ :=
+      Option.map_eq_some_iff.mp (IndexedMinPQ.findMin_eq_some_state hfm)
+    simp only [hsh, reduceCtorEq, false_iff]
+    exact fun hemp => Finset.notMem_empty h (hemp ▸ mem_dom_iff.mpr ⟨_, v, hsh⟩)
 
 theorem findMin_eq_some_of_indexed {n_max : ℕ} {s : State n_max} {h : Fin n_max} {u : ℕ}
     (hfm : IndexedMinPQ.findMin (toIndexed s) = some (h, u)) :
     ∃ v, s h = some (u, v) ∧ findMin s = some (u, v, h) ∧ isMinEntry s h u v := by
   obtain ⟨hmem, hle⟩ := IndexedMinPQ.findMin_eq_some_iff.mp hfm
-  simp only [toIndexed_apply, Option.map_eq_some_iff] at hmem
-  obtain ⟨⟨u₀, v⟩, hsh, rfl⟩ := hmem
-  refine ⟨v, hsh, ?_, hsh, ?_⟩
-  · simp only [findMin, hfm, hsh]
-  · intro h' u' v' hsh'
-    rcases hle h' u' (by simp [hsh']) with hlt | ⟨rfl, _⟩ <;> omega
+  obtain ⟨⟨_, v⟩, hsh, rfl⟩ := Option.map_eq_some_iff.mp hmem
+  refine ⟨v, hsh, by simp [findMin, hfm, hsh], hsh, fun h' u' v' hsh' => ?_⟩
+  rcases hle h' u' (by simp [hsh']) with hlt | ⟨rfl, _⟩ <;> omega
 
 theorem exists_isMinEntry_of_dom_ne_empty {n_max : ℕ} {s : State n_max} (hne : dom s ≠ ∅) :
     ∃ h u v, isMinEntry s h u v := by
@@ -716,6 +756,20 @@ def stepAlloc {n_max : ℕ} (s : AllocState n_max) (o : Op n_max) :
     | some (u, v, h) =>
       (⟨Function.update s.entries h none, h :: s.freeList, s.fresh⟩, some (u, v, h))
 
+private theorem free_update_of_notMem {n_max : ℕ} {entries : State n_max}
+    {l : List (Fin n_max)} {fresh : ℕ} {h : Fin n_max} (v_opt : Option (ℕ × ℕ))
+    (hn : h ∉ l) (hfree : ∀ x ∈ l, x.val < fresh ∧ entries x = none) :
+    ∀ x ∈ l, x.val < fresh ∧ Function.update entries h v_opt x = none := fun x hx =>
+  ⟨(hfree x hx).1,
+    (Function.update_of_ne (fun (e : x = h) => hn (e ▸ hx)) _ _).trans (hfree x hx).2⟩
+
+private theorem bump_update_of_lt {n_max : ℕ} {entries : State n_max} {fresh : ℕ}
+    {h : Fin n_max} (v_opt : Option (ℕ × ℕ)) (hh : h.val < fresh)
+    (hbump : ∀ x : Fin n_max, fresh ≤ x.val → entries x = none) :
+    ∀ x : Fin n_max, fresh ≤ x.val → Function.update entries h v_opt x = none := fun x hx =>
+  (Function.update_of_ne (fun (e : x = h) => Nat.not_le_of_gt hh (e ▸ hx)) _ _).trans
+    (hbump x hx)
+
 /-- On any well-formed `AllocState` with `size s.entries < n_max`, `allocHandle s` succeeds,
 returns an unused handle `h` (`s.entries h = none`), and preserves `AllocState.WellFormed` after
 storing `some (u, v)` at `h`. -/
@@ -725,40 +779,22 @@ theorem allocHandle_spec {n_max : ℕ} {s : AllocState n_max}
       allocHandle s = some (h, freeList', fresh') ∧
       s.entries h = none ∧
       (AllocState.mk (Function.update s.entries h (some (u, v))) freeList' fresh').WellFormed := by
-  obtain ⟨hfr_le, hnd, hfree, hbump, hsum⟩ := hwf
+  obtain ⟨hfr_le, hnd, hfree, hbump, hsum⟩ := id hwf
   rcases hfl : s.freeList with _ | ⟨h, tl⟩
   · have hfr_lt : s.fresh < n_max := by grind
     let hfin : Fin n_max := ⟨s.fresh, hfr_lt⟩
     have hh_none : s.entries hfin = none := hbump hfin le_rfl
-    refine ⟨hfin, [], s.fresh + 1, ?_, hh_none, ?_⟩
-    · simp only [allocHandle, hfl, hfr_lt, ↓reduceDIte, hfin]
-    · dsimp only [AllocState.WellFormed]
-      refine ⟨by omega, List.nodup_nil, fun _ hm => absurd hm List.not_mem_nil, ?_, ?_⟩
-      · intro x hx
-        have hxh : x ≠ hfin := fun e => by subst e; change s.fresh + 1 ≤ s.fresh at hx; omega
-        rw [Function.update_of_ne hxh]
-        exact hbump x (by omega)
-      · rw [size_update_some_of_none hh_none, List.length_nil, Nat.add_zero]
-        rw [hfl, List.length_nil, Nat.add_zero] at hsum
-        omega
-  · have hh_mem : h ∈ s.freeList := hfl ▸ List.mem_cons_self
-    obtain ⟨hh_lt, hh_none⟩ := hfree h hh_mem
+    refine ⟨hfin, [], s.fresh + 1, by simp only [allocHandle, hfl, hfr_lt, ↓reduceDIte, hfin],
+      hh_none, Nat.succ_le_of_lt hfr_lt, List.nodup_nil, fun _ hm => absurd hm List.not_mem_nil,
+      bump_update_of_lt _ (Nat.lt_succ_self _) (fun x hx => hbump x (Nat.le_of_succ_le hx)), ?_⟩
+    simpa [hfl, size_update_some_of_none hh_none] using hsum
+  · obtain ⟨hh_lt, hh_none⟩ := hfree h (hfl ▸ List.mem_cons_self)
     obtain ⟨hh_not_tl, htl_nd⟩ := List.nodup_cons.mp (hfl ▸ hnd)
-    refine ⟨h, tl, s.fresh, ?_, hh_none, ?_⟩
-    · simp only [allocHandle, hfl]
-    · dsimp only [AllocState.WellFormed]
-      refine ⟨hfr_le, htl_nd, ?_, ?_, ?_⟩
-      · intro x hx
-        have hxh : x ≠ h := fun e => hh_not_tl (e ▸ hx)
-        have hx_mem : x ∈ s.freeList := hfl ▸ List.mem_cons_of_mem h hx
-        exact ⟨(hfree x hx_mem).1, by rw [Function.update_of_ne hxh]; exact (hfree x hx_mem).2⟩
-      · intro x hx
-        have hxh : x ≠ h := fun e => by subst e; omega
-        rw [Function.update_of_ne hxh]
-        exact hbump x hx
-      · rw [size_update_some_of_none hh_none]
-        rw [hfl, List.length_cons] at hsum
-        omega
+    refine ⟨h, tl, s.fresh, by simp only [allocHandle, hfl], hh_none, hfr_le, htl_nd,
+      free_update_of_notMem _ hh_not_tl (fun x hx => hfree x (hfl ▸ List.mem_cons_of_mem h hx)),
+      bump_update_of_lt _ hh_lt hbump, ?_⟩
+    simp only [size_update_some_of_none hh_none]
+    rw [hfl, List.length_cons] at hsum; omega
 
 /-- Every valid operation on a well-formed `AllocState` stepped by `stepAlloc`:
 1. satisfies the relational transition
@@ -768,57 +804,38 @@ theorem stepAlloc_refines_spec {n_max U V : ℕ} {s : AllocState n_max} (hwf : s
     (o : Op n_max) (hv : (minPQSpec n_max U V).valid s.entries o) :
     (minPQSpec n_max U V).step s.entries o (stepAlloc s o).1.entries (stepAlloc s o).2 ∧
       (stepAlloc s o).1.WellFormed := by
+  obtain ⟨hfr_le, hnd, hfree, hbump, hsum⟩ := id hwf
+  have hact {h u v} (hsh : s.entries h = some (u, v)) : h ∉ s.freeList ∧ h.val < s.fresh :=
+    ⟨(fun hm => nomatch hsh.symm.trans (hfree h hm).2),
+      Nat.lt_of_not_ge fun hge => nomatch hsh.symm.trans (hbump h hge)⟩
   cases o with
-  | isEmpty =>
-    exact ⟨⟨rfl, rfl⟩, hwf⟩
-  | get h =>
-    exact ⟨⟨rfl, rfl⟩, hwf⟩
+  | isEmpty | get _ => exact ⟨⟨rfl, rfl⟩, hwf⟩
   | insert u v =>
     obtain ⟨h, freeList', fresh', halloc, hh_none, hwf'⟩ := allocHandle_spec hwf hv.1 u v
     simp only [stepAlloc, halloc]
     exact ⟨⟨h, hh_none, rfl, rfl⟩, hwf'⟩
   | decreaseKey h u' =>
     obtain ⟨u, v, hsh, _⟩ := hv
-    obtain ⟨hfr_le, hnd, hfree, hbump, hsum⟩ := hwf
+    obtain ⟨hh_not_free, hh_lt⟩ := hact hsh
     simp only [stepAlloc, hsh]
-    dsimp only [AllocState.WellFormed]
-    refine ⟨⟨u, v, hsh, rfl, rfl⟩, hfr_le, hnd, ?_, ?_, ?_⟩
-    · intro x hx
-      have hxh : x ≠ h := by rintro rfl; simp [(hfree x hx).2] at hsh
-      exact ⟨(hfree x hx).1, by rw [Function.update_of_ne hxh]; exact (hfree x hx).2⟩
-    · intro x hx
-      have hxh : x ≠ h := by rintro rfl; simp [hbump x hx] at hsh
-      rw [Function.update_of_ne hxh]
-      exact hbump x hx
-    · rw [size_update_some_of_some hsh]
-      exact hsum
+    exact ⟨⟨u, v, hsh, rfl, rfl⟩, hfr_le, hnd, free_update_of_notMem _ hh_not_free hfree,
+      bump_update_of_lt _ hh_lt hbump, by simpa only [size_update_some_of_some hsh] using hsum⟩
   | extractMin =>
-    obtain ⟨hfr_le, hnd, hfree, hbump, hsum⟩ := hwf
     rcases hfm : IndexedMinPQ.findMin (toIndexed s.entries) with _ | ⟨h, u⟩
     · have hemp : dom s.entries = ∅ := by simpa using hfm
-      have hfm' : findMin s.entries = none := findMin_eq_none_iff.mpr hemp
-      simp only [stepAlloc, hfm']
-      exact ⟨Or.inl ⟨hemp, rfl, rfl⟩, hfr_le, hnd, hfree, hbump, hsum⟩
+      simp only [stepAlloc, findMin_eq_none_iff.mpr hemp]
+      exact ⟨Or.inl ⟨hemp, rfl, rfl⟩, hwf⟩
     · obtain ⟨v, hsh, hfm', hmin⟩ := findMin_eq_some_of_indexed hfm
-      simp only [stepAlloc, hfm']
-      have hh_not_free : h ∉ s.freeList := fun hm => by simp [(hfree h hm).2] at hsh
-      have hh_lt : h.val < s.fresh := by grind
+      obtain ⟨hh_not_free, hh_lt⟩ := hact hsh
       have hsz_pos : 1 ≤ size s.entries :=
         Finset.card_pos.mpr ⟨h, mem_dom_iff.mpr ⟨u, v, hsh⟩⟩
-      dsimp only [AllocState.WellFormed]
+      simp only [stepAlloc, hfm']
       refine ⟨Or.inr ⟨h, u, v, hmin, rfl, rfl⟩,
-        hfr_le, List.nodup_cons.mpr ⟨hh_not_free, hnd⟩, ?_, ?_, ?_⟩
-      · intro x hx
-        rcases List.mem_cons.mp hx with rfl | hx_tl
-        · exact ⟨hh_lt, Function.update_self _ _ _⟩
-        · have hxh : x ≠ h := fun e => hh_not_free (e ▸ hx_tl)
-          exact ⟨(hfree x hx_tl).1, by rw [Function.update_of_ne hxh]; exact (hfree x hx_tl).2⟩
-      · intro x hx
-        have hxh : x ≠ h := fun e => by subst e; omega
-        rw [Function.update_of_ne hxh]
-        exact hbump x hx
-      · rw [size_update_none_of_some hsh, List.length_cons]
-        omega
+        hfr_le, List.nodup_cons.mpr ⟨hh_not_free, hnd⟩,
+        List.forall_mem_cons.mpr ⟨⟨hh_lt, Function.update_self _ _ _⟩,
+          free_update_of_notMem _ hh_not_free hfree⟩,
+        bump_update_of_lt _ hh_lt hbump, ?_⟩
+      simp only [size_update_none_of_some hsh, List.length_cons]; omega
 
 end MinPQ
 
