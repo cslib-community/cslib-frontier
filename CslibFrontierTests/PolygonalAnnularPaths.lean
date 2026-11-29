@@ -157,4 +157,28 @@ example : ∃ T : Fin 3 → Route,
     (by simpa only [threePorts_angle zero_lt_one] using threeAngles_order false)
     (by simpa only [threePorts_angle htwo] using threeAngles_order true)
 
+-- Reversing three annular ports forces two of the paths to meet.
+example (p : ∀ i : Fin 3, Path (threePorts 1 false i.rev) (threePorts 2 false i))
+    (hp : ∀ i (t : unitInterval), t ≠ 0 → t ≠ 1 → ‖p i t‖ ∈ Set.Ioo (1 : ℝ) 2) :
+    ∃ i j : Fin 3, i ≠ j ∧ ∃ s t : unitInterval, p i s = p j t := by
+  by_contra! hdisj
+  have hangle {r : ℝ} (hr : 0 < r) (i : Fin 3) :
+      ((threePorts r false i).arg : Real.Angle) = threeAngles false i := by
+    simpa only [sub_zero] using threePorts_angle hr false i
+  have hbase : sbtw (threeAngles false 2 : Real.Angle) (threeAngles false 1 : Real.Angle)
+      (threeAngles false 0 : Real.Angle) :=
+    (threeAngles_order false 1 0 (by decide) (by decide) (by decide)).mpr (by decide)
+  have hstart : sbtw ((threePorts 1 false (0 : Fin 3).rev).arg : Real.Angle)
+      ((threePorts 1 false (1 : Fin 3).rev).arg : Real.Angle)
+      ((threePorts 1 false (2 : Fin 3).rev).arg : Real.Angle) := by
+    change sbtw ((threePorts 1 false 2).arg : Real.Angle)
+      ((threePorts 1 false 1).arg : Real.Angle) ((threePorts 1 false 0).arg : Real.Angle)
+    simpa only [hangle zero_lt_one] using hbase
+  have htwo : (0 : ℝ) < 2 := by norm_num
+  have he := (sbtw_arg_ends_iff_of_disjoint_annular_paths p zero_lt_one (by norm_num)
+    (fun i => by simpa only [sub_zero] using threePorts_norm zero_lt_one false i.rev)
+    (fun i => by simpa only [sub_zero] using threePorts_norm htwo false i)
+    hp hdisj).mp hstart
+  exact hbase.not_sbtw (by simpa only [hangle htwo] using he)
+
 end CslibFrontierTests.PolygonalAnnularPaths
