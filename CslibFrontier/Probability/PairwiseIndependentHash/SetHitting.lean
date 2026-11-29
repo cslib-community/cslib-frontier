@@ -7,19 +7,22 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.PairwiseIndependentHash
+public import CslibFrontier.Probability.PairwiseIndependentHash.Retention
 public import Mathlib.Basic.Real.Basic
 import Mathlib.Data.Rat.Cast.Order
+import Mathlib.Tactic.FieldSimp
 
 /-!
 # Pairwise-Independent Hitting Bounds for Arbitrary Target Sets
 
-Convenience wrappers around `IsPairwiseIndependentHash.dens_filter_disjoint_image_le` for hitting
-an arbitrary nonempty target set `G ⊆ Y` over the full domain `S = Finset.univ` and indexed
-domains `Fin K`.
+Miss-probability bounds for hitting an arbitrary nonempty target set `G ⊆ Y` under a
+pairwise-independent hash family, derived directly from the arbitrary-target moments and Chebyshev
+bound in `CslibFrontier.Probability.PairwiseIndependentHash.Retention`.
 
 ## Main results
 
+* `Cslib.Probability.IsPairwiseIndependentHash.dens_filter_disjoint_image_le`: for nonempty
+  `S : Finset X` and `G : Finset Y`, `dens {i | Disjoint (S.image (h i)) G} ≤ |Y| / (#S * #G)`.
 * `Cslib.Probability.IsPairwiseIndependentHash.dens_filter_forall_notMem_le`: over a nonempty
   finite domain `X`, a pairwise independent family misses `G` with probability at most
   `|Y| / (|X| * #G)`.
@@ -34,6 +37,43 @@ namespace Cslib.Probability.IsPairwiseIndependentHash
 open Finset
 
 variable {ι X Y : Type*} [Fintype ι] [Fintype Y] [DecidableEq Y]
+
+/-- **Chebyshev miss bound for arbitrary target sets**: for nonempty `S : Finset X` and
+`G : Finset Y`, a pairwise-independent family misses `G` on `S` with density at most
+`|Y| / (#S * #G)`. -/
+theorem dens_filter_disjoint_image_le {h : ι → X → Y}
+    (hh : IsPairwiseIndependentHash h) {S : Finset X} (hS : S.Nonempty)
+    {G : Finset Y} (hG : G.Nonempty) :
+    dens {i | Disjoint (S.image (h i)) G} ≤ Fintype.card Y / (#S * #G) := by
+  classical
+  have hY : (0 : ℚ) < Fintype.card Y := by
+    have : Nonempty Y := ⟨hG.choose⟩
+    exact Nat.cast_pos.mpr Fintype.card_pos
+  have hSp : (0 : ℚ) < #S := Nat.cast_pos.mpr hS.card_pos
+  have hGp : (0 : ℚ) < #G := Nat.cast_pos.mpr hG.card_pos
+  set μ : ℚ := #S * (#G / Fintype.card Y)
+  have hμ : 0 < μ := by positivity
+  have hsub : ({i : ι | Disjoint (S.image (h i)) G} : Finset ι) ⊆
+      ({i : ι | μ ≤ |(#{x ∈ S | h i x ∈ G} : ℚ) - μ|} : Finset ι) := by
+    intro i hi
+    simp only [mem_filter, mem_univ, true_and] at hi ⊢
+    have hzero : #{x ∈ S | h i x ∈ G} = 0 :=
+      Finset.card_eq_zero.mpr <| Finset.filter_eq_empty_iff.mpr fun x hx ↦
+        Finset.disjoint_left.mp hi (Finset.mem_image_of_mem _ hx)
+    simp only [hzero, Nat.cast_zero, zero_sub, abs_neg, abs_of_pos hμ, le_refl]
+  have hcheb := hh.dens_le_abs_card_filter_apply_mem_sub_le (𝕜 := ℚ) S G hμ
+  have hmono : dens ({i : ι | Disjoint (S.image (h i)) G} : Finset ι) ≤
+      dens ({i : ι | μ ≤ |(#{x ∈ S | h i x ∈ G} : ℚ) - μ|} : Finset ι) := by
+    simp only [Finset.dens]
+    gcongr
+  have hle : (dens {i | Disjoint (S.image (h i)) G} : ℚ) ≤
+      #S * (#G / Fintype.card Y) / μ ^ 2 :=
+    ((NNRat.cast_le (K := ℚ)).mpr hmono).trans hcheb
+  have hrhs : #S * (#G / Fintype.card Y) / μ ^ 2 = (Fintype.card Y : ℚ) / (#S * #G) := by
+    simp only [μ]
+    field_simp [hY.ne', hSp.ne', hGp.ne']
+  rw [hrhs] at hle
+  exact_mod_cast hle
 
 /-- Over a nonempty finite domain `X`, a pairwise independent family misses a nonempty target set
 `G` everywhere with probability at most `|Y| / (|X| * #G)`. -/
