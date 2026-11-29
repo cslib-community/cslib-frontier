@@ -605,11 +605,6 @@ private theorem univ_sound {c : Code} {n x : ℕ} (hx : x ∈ univ g c n) : x �
   | inl q => simp at hr
   | inr v => exact evalAsk_sound (lookup_sound (iterT_sound hT)) c hs
 
-private theorem length_le_of_nodup {l : List ℕ} {N : ℕ} (hl : l.Nodup) (hN : ∀ k ∈ l, k < N) :
-    l.length ≤ N := by
-  rw [← List.toFinset_card_of_nodup hl, ← Finset.card_range N]
-  exact Finset.card_le_card fun k hk => Finset.mem_range.2 (hN k (List.mem_toFinset.1 hk))
-
 private theorem univ_dom {c : Code} {n x : ℕ} (hx : x ∈ eval g c n) : (univ g c n).Dom := by
   obtain ⟨N, hN⟩ := evalAsk_complete hx
   -- Every round is defined; its table is consistent, with distinct keys below `N`, and it has
@@ -651,7 +646,8 @@ private theorem univ_dom {c : Code} {n x : ℕ} (hx : x ∈ eval g c n) : (univ 
   obtain ⟨T, hT, -, hnd, hlt, hlen⟩ := inv (N + 1)
   have hfin : ∃ v, Sum.inr v ∈ evalAsk (lookup T) c n := by
     rcases hlen with hlen | hfin
-    · have := length_le_of_nodup hnd hlt
+    · have := (hnd.subperm fun k hk => List.mem_range.2 (hlt k hk)).length_le.trans_eq
+        List.length_range
       simp only [List.length_map, hlen] at this
       omega
     · exact hfin
