@@ -330,14 +330,17 @@ theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
 theorem realOfList_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
     realOfList m (rowsMulVec m n A v) = realOfRows m n A *ᵥ realOfList n v := by
   funext i
-  simp only [realOfList, ofList_rowsMulVec, realOfRows, mulVec, dotProduct, map_apply,
-    Rat.cast_sum, Rat.cast_mul]
+  rw [realOfList, ofList_rowsMulVec]
+  exact (Rat.castHom ℝ).map_mulVec _ _ i
 
 /-- `quadForm` computes the real quadratic form `xᵀ P x`. -/
 theorem cast_quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
     (quadForm n P x : ℝ) = realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x := by
-  simp only [quadForm_eq, realOfList, realOfRows, mulVec, dotProduct, map_apply, Rat.cast_sum,
-    Rat.cast_mul]
+  have h : (Rat.castHom ℝ) ∘ (ofLists n n P *ᵥ ofList n x) =
+      realOfRows n n P *ᵥ realOfList n x :=
+    funext fun i => (Rat.castHom ℝ).map_mulVec _ _ i
+  rw [quadForm_eq]
+  exact ((Rat.castHom ℝ).map_dotProduct _ _).trans (by rw [h]; rfl)
 
 /-- The Taylor recurrence from index `j`: with `term = (h ^ j / j!) A ^ j c` and
 `sum = ∑_{i < j} (h ^ i / i!) A ^ i c`, `K` more steps give the sum up to `j + K` and the term of
@@ -853,9 +856,7 @@ theorem encloses {band : StepBand} (h : c.check G v o band = true) :
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨hd, hX⟩, hg⟩, hγ⟩, hhead⟩, hrows⟩ := h
   have hI := DecayCert.decayInequalities hd
-  have hG : G.check = true := by
-    simp only [DecayCert.check, Bool.and_eq_true] at hd
-    exact hd.1.1.1.1.1.1.1.1.1.1.1
+  have hG := DecayCert.check_model_of_check hd
   have hX := equilibrium_of_sumIsZero hX
   obtain ⟨F, hF⟩ := (posSemidef_P hI).exists_dotProduct_mulVec_eq_norm_sq
   cases hb : band.rows with
@@ -891,9 +892,7 @@ theorem tendsto_stepResponse {band : StepBand} (h : c.check G v o band = true) :
       (𝓝 (c.yinf G o : ℝ)) := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨hd, hX⟩, -⟩, -⟩, -⟩, -⟩ := h
-  have hG : G.check = true := by
-    simp only [DecayCert.check, Bool.and_eq_true] at hd
-    exact hd.1.1.1.1.1.1.1.1.1.1.1
+  have hG := DecayCert.check_model_of_check hd
   have hX := equilibrium_of_sumIsZero hX
   have := ((continuous_apply o).tendsto _).comp (LTISystem.tendsto_stepResponse
     (DecayCert.decayInequalities hd).isExponentiallyStable hX)
