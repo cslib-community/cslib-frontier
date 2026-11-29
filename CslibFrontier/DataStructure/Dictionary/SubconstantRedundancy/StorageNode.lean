@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSeeds
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -110,28 +112,11 @@ def lookup (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
 theorem lookup_empty (k : Fin (2 ^ I_cur)) :
     (empty I_cur I_prev cap).lookup k = none := by rfl
 
-private theorem lookup_list_of_nodup :
-    ∀ {l : List (Fin (2 ^ I_cur) × Fin (2 ^ I_prev))},
-      (l.map Prod.fst).Nodup →
-      ∀ {p : Fin (2 ^ I_cur) × Fin (2 ^ I_prev)}, p ∈ l →
-        ((l.find? fun q => q.1 == p.1).map Prod.snd) = some p.2
-  | [], _, _, hp => nomatch hp
-  | q :: qs, hnd, p, hp => by
-    rw [List.map_cons, List.nodup_cons] at hnd
-    rcases List.mem_cons.mp hp with rfl | hmem
-    · simp [List.find?]
-    · have hne : (q.1 == p.1) = false :=
-        beq_eq_false_iff_ne.mpr fun h => hnd.1 (h ▸ List.mem_map_of_mem hmem)
-      simp only [List.find?, hne, Option.map]
-      exact lookup_list_of_nodup hnd.2 hmem
-
 theorem lookup_eq_some_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     (v : Fin (2 ^ I_prev)) :
     w.lookup k = some v ↔ (k, v) ∈ w.entries := by
-  refine ⟨fun h => ?_, lookup_list_of_nodup w.nodup_fst⟩
-  dsimp only [lookup] at h
-  obtain ⟨⟨k', v⟩, hfind, rfl⟩ := Option.map_eq_some_iff.mp h
-  exact eq_of_beq (List.find?_eq_some_iff_append.mp hfind).1 ▸ List.mem_of_find?_eq_some hfind
+  simp only [lookup, BEq.comm (b := k), ← List.lookup_eq_map_find?]
+  exact List.lookup_eq_some_iff_mem w.nodup_fst
 
 theorem isSome_lookup_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     (w.lookup k).isSome ↔ k ∈ w.dom := by
@@ -654,7 +639,7 @@ noncomputable def ofFinset (S : Finset (Fin (2 ^ I)))
     (hQ : 1 ≤ Q) (hV : 1 ≤ V) (f : Fin (2 ^ I) → Fin Q × Fin V) : StorageTable I m Q V :=
   let iso := S.orderIsoOfFin rfl
   { tableMeta :=
-      { slots := fun i => if hi : i.val < S.card then some (iso ⟨i.val, hi⟩).1 else none
+      { slots := fun i => if hi : i.val < S.card then some (iso ⟨i.val, hi⟩).val else none
         inj_slots := fun i j k hi hj => by
           split_ifs at hi with hlt_i
           split_ifs at hj with hlt_j
@@ -662,7 +647,7 @@ noncomputable def ofFinset (S : Finset (Fin (2 ^ I)))
           have heq := iso.injective (Subtype.ext hk_eq)
           exact Fin.ext (congrArg (fun x : Fin S.card => x.val) heq) }
     payload := fun i =>
-      if hi : i.val < S.card then f (iso ⟨i.val, hi⟩).1 else (⟨0, hQ⟩, ⟨0, hV⟩) }
+      if hi : i.val < S.card then f (iso ⟨i.val, hi⟩).val else (⟨0, hQ⟩, ⟨0, hV⟩) }
 
 @[simp]
 theorem dom_ofFinset (S : Finset (Fin (2 ^ I))) (hS : S.card ≤ m)
@@ -674,7 +659,7 @@ theorem dom_ofFinset (S : Finset (Fin (2 ^ I))) (hS : S.card ≤ m)
   constructor
   · rintro ⟨i, hi⟩
     split_ifs at hi with hlt
-    exact (Option.some.inj hi) ▸ ((S.orderIsoOfFin rfl) ⟨i.val, hlt⟩).2
+    exact (Option.some.inj hi) ▸ ((S.orderIsoOfFin rfl) ⟨i.val, hlt⟩).property
   · intro hk
     let idx := (S.orderIsoOfFin rfl).symm ⟨k, hk⟩
     refine ⟨⟨idx.val, idx.isLt.trans_le hS⟩, ?_⟩
