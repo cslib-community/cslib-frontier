@@ -7,11 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import Cslib.Probability.PMF
-public import CslibFrontier.DataStructure.ListUpdate.LowerBound
 public import CslibFrontier.DataStructure.ListUpdate.MoveToFront
 public import CslibFrontier.DataStructure.Online.Randomized
 public import Mathlib.Data.Fintype.Pi
+import Cslib.Probability.PMF
+import CslibFrontier.DataStructure.ListUpdate.LowerBound
+import CslibFrontier.Foundations.Data.BitString.Flip
 
 /-!
 # The `BIT` algorithm is `7/4`-competitive for list update
@@ -66,8 +67,8 @@ theorem or section numbers are claimed.
 ## Main definitions
 
 * `Cslib.DataStructure.ListUpdate.BitMem`: controller memory `(list, bits)` of `BIT`.
-* `Cslib.DataStructure.ListUpdate.flipBit`, `Cslib.DataStructure.ListUpdate.bitStep`: single-step
-  bit flip and conditional move-to-front transition.
+* `Cslib.DataStructure.ListUpdate.bitStep`: single-step bit flip and conditional move-to-front
+  transition.
 * `Cslib.DataStructure.ListUpdate.bitDet`: deterministic `BIT` strategy for a fixed initial bit
   vector.
 * `Cslib.DataStructure.ListUpdate.bit`: the randomized `BIT` strategy as a `RandStrategy`.
@@ -76,8 +77,8 @@ theorem or section numbers are claimed.
 
 * `stepCost_bitStep`: `BIT` pays exactly the 1-based position of the requested item.
 * `expectedCost_bit_eq_sum`: expected cost of `BIT` as the uniform average over `α → Bool`.
-* `four_mul_sum_bitDet_cost_add_length_le`, `expectedCost_bit_add_le`: the Reingold–Westbrook–
-  Sleator amortized bound split into `accessCost`, `exchangeCost`, and initial inversions.
+* `expectedCost_bit_add_le`: the Reingold–Westbrook–Sleator amortized bound split into
+  `accessCost`, `exchangeCost`, and initial inversions.
 * `bit_isCompetitive`, `bit_isCompetitiveAnyInit`: `BIT` is `(7 / 4, 0)`-competitive from a common
   initial arrangement and `(7 / 4, 3/4 * n * (n - 1))`-competitive from arbitrary arrangements.
 * `not_det_isCompetitive_of_lt_rat`, `not_det_isCompetitive_seven_fourths`: strict separation from
@@ -110,39 +111,11 @@ structure BitMem (α : Type) where
 
 variable [DecidableEq α]
 
-/-- Complement the bit at item `r` and leave all other bits unchanged. -/
-@[expose]
-def flipBit (r : α) (b : α → Bool) : α → Bool :=
-  Function.update b r (!b r)
-
-@[simp]
-theorem flipBit_self (r : α) (b : α → Bool) : flipBit r b r = !b r := by
-  simp [flipBit]
-
-theorem flipBit_of_ne {r x : α} (h : x ≠ r) (b : α → Bool) : flipBit r b x = b x := by
-  simp [flipBit, h]
-
-@[simp]
-theorem flipBit_flipBit (r : α) (b : α → Bool) : flipBit r (flipBit r b) = b := by
-  ext x
-  by_cases hx : x = r
-  · subst hx
-    simp only [flipBit_self, Bool.not_not]
-  · simp only [flipBit_of_ne hx]
-
-/-- `flipBit r` as an involution equivalence on `α → Bool`. -/
-@[expose]
-def flipBitEquiv (r : α) : (α → Bool) ≃ (α → Bool) where
-  toFun := flipBit r
-  invFun := flipBit r
-  left_inv := flipBit_flipBit r
-  right_inv := flipBit_flipBit r
-
 /-- Single step of `BIT` on request `r`: flip `m.bits r`, and move `r` to the front iff the new bit
 is `true` (i.e. `m.bits r = false`). -/
 @[expose]
 def bitStep (m : BitMem α) (r : α) : BitMem α :=
-  ⟨if m.bits r then m.list else moveToFront r m.list, flipBit r m.bits⟩
+  ⟨if m.bits r then m.list else moveToFront r m.list, Function.update m.bits r (!m.bits r)⟩
 
 /-- `bitStep` preserves `IsArrangement`. -/
 theorem isArrangement_bitStep {m : BitMem α} (hm : IsArrangement m.list) (r : α) :
@@ -204,7 +177,7 @@ private def newInvWeight (L : List α) (r : α) (b : α → Bool) : Nat :=
   if b r then 0 else ∑ y ∈ Finset.univ.filter fun y => L.idxOf y < L.idxOf r, bitWeight (b y)
 
 /-- `bitDet`'s `runMem` depends only on the starting memory, not on the `initBits` parameter. -/
-theorem bitDet_runMem_eq (b₁ b₂ : α → Bool) (m : BitMem α) (reqs : List α) :
+private theorem bitDet_runMem_eq (b₁ b₂ : α → Bool) (m : BitMem α) (reqs : List α) :
     (bitDet α b₁).runMem m reqs = (bitDet α b₂).runMem m reqs := by
   induction reqs generalizing m with
   | nil => rfl
@@ -221,52 +194,29 @@ theorem bitDet_costFrom_eq (b₁ b₂ : α → Bool) (m : BitMem α) (reqs : Lis
 `2 * ∑ b, g (b x) = (g false + g true) * N`. -/
 private theorem two_mul_sum_bit_single (x : α) (g : Bool → Nat) :
     2 * ∑ b : α → Bool, g (b x) = (g false + g true) * Fintype.card (α → Bool) := by
-  have hflip : ∑ b : α → Bool, g (flipBit x b x) = ∑ b : α → Bool, g (b x) :=
-    Equiv.sum_comp (flipBitEquiv x) (fun b => g (b x))
-  have hcomb : 2 * ∑ b : α → Bool, g (b x) =
-      ∑ b : α → Bool, (g (b x) + g (flipBit x b x)) := by
-    rw [Finset.sum_add_distrib, hflip, Nat.two_mul]
-  rw [hcomb]
-  calc
-    ∑ b : α → Bool, (g (b x) + g (flipBit x b x))
-      = ∑ _b : α → Bool, (g false + g true) := by
-          refine Finset.sum_congr rfl fun b _ => ?_
-          rw [flipBit_self]
-          cases b x
-          · rfl
-          · exact Nat.add_comm _ _
-    _ = (g false + g true) * Fintype.card (α → Bool) := by
-          rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, Nat.mul_comm]
+  have h := Cslib.BitString.sum_update_false_add_update_true x (fun b : α → Bool => g (b x))
+  simp only [Function.update_self, Finset.sum_const, Finset.card_univ, smul_eq_mul] at h
+  rw [Nat.two_mul, Nat.mul_comm]
+  exact h.symm
 
-/-- Summing any function of two distinct bits over `α → Bool` via commuting bit-flips. -/
+/-- Summing any function of two distinct bits over `α → Bool` via coordinate pairing. -/
 theorem four_mul_sum_bit_pair {x y : α} (hxy : x ≠ y) (g : Bool → Bool → Nat) :
     4 * ∑ b : α → Bool, g (b x) (b y) =
       (g false false + g false true + g true false + g true true) * Fintype.card (α → Bool) := by
-  have h1 : ∑ b : α → Bool, g (flipBit x b x) (flipBit x b y) =
-      ∑ b : α → Bool, g (b x) (b y) :=
-    Equiv.sum_comp (flipBitEquiv x) (fun b => g (b x) (b y))
-  have h2 : ∑ b : α → Bool, g (flipBit y b x) (flipBit y b y) =
-      ∑ b : α → Bool, g (b x) (b y) :=
-    Equiv.sum_comp (flipBitEquiv y) (fun b => g (b x) (b y))
-  have h3 : ∑ b : α → Bool,
-      g (flipBit x (flipBit y b) x) (flipBit x (flipBit y b) y) =
-      ∑ b : α → Bool, g (b x) (b y) :=
-    Equiv.sum_comp ((flipBitEquiv y).trans (flipBitEquiv x)) (fun b => g (b x) (b y))
-  have hcomb : 4 * ∑ b : α → Bool, g (b x) (b y) =
-      ∑ b : α → Bool,
-        (g (b x) (b y) + g (!b x) (b y) + g (b x) (!b y) + g (!b x) (!b y)) := by
-    simp only [flipBit_self, flipBit_of_ne hxy, flipBit_of_ne hxy.symm] at h1 h2 h3
-    simp only [Finset.sum_add_distrib, h1, h2, h3]
-    omega
-  rw [hcomb]
-  calc
-    ∑ b : α → Bool, (g (b x) (b y) + g (!b x) (b y) + g (b x) (!b y) + g (!b x) (!b y))
-      = ∑ _b : α → Bool, (g false false + g false true + g true false + g true true) := by
-          refine Finset.sum_congr rfl fun b _ => ?_
-          cases b x <;> cases b y <;> simp only [Bool.not_false, Bool.not_true] <;> omega
-    _ = (g false false + g false true + g true false + g true true) *
-          Fintype.card (α → Bool) := by
-          rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, Nat.mul_comm]
+  have hx := Cslib.BitString.sum_update_false_add_update_true x
+    (fun b : α → Bool => g (b x) (b y))
+  have hy (vx : Bool) := Cslib.BitString.sum_update_false_add_update_true y
+    (fun b : α → Bool => g vx (b y))
+  simp only [Function.update_self, Function.update_of_ne hxy.symm, Finset.sum_add_distrib,
+    Finset.sum_const, Finset.card_univ, smul_eq_mul] at hx hy
+  have h0 := hy false
+  have h1 := hy true
+  have hcomm :
+      (g false false + g false true + g true false + g true true) * Fintype.card (α → Bool) =
+        Fintype.card (α → Bool) * g false false + Fintype.card (α → Bool) * g false true +
+          Fintype.card (α → Bool) * g true false + Fintype.card (α → Bool) * g true true := by
+    ring
+  omega
 
 private theorem four_mul_sum_newInvWeight {L : List α} (hL : IsArrangement L) (r : α) :
     4 * ∑ b : α → Bool, newInvWeight L r b = 3 * L.idxOf r * Fintype.card (α → Bool) := by
@@ -362,7 +312,7 @@ private theorem stepCost_add_bitPotential_le {m L : List α} (hm : IsArrangement
   cases hbr : b r with
   | false =>
     -- `r` moves to front; inversions `(x, r)` (weight 1) are destroyed and new `(r, y)` created.
-    have hstep : bitStep ⟨m, b⟩ r = ⟨moveToFront r m, flipBit r b⟩ := by
+    have hstep : bitStep ⟨m, b⟩ r = ⟨moveToFront r m, Function.update b r (!b r)⟩ := by
       simp only [bitStep, hbr, Bool.false_eq_true, ↓reduceIte]
     rw [hstep]
     simp only [newInvWeight, hbr, Bool.false_eq_true, ↓reduceIte]
@@ -382,10 +332,11 @@ private theorem stepCost_add_bitPotential_le {m L : List α} (hm : IsArrangement
           rw [idxOf_moveToFront_self] at h
           omega
         · exact Or.inr ⟨⟨(idxOf_moveToFront_lt_iff hxr hyr m).1 h.1, h.2⟩, hxr, hyr⟩
-    have hpot : bitPotential (moveToFront r m) (flipBit r b) L ≤
-        (∑ p ∈ S, bitWeight (flipBit r b p.2)) + ∑ p ∈ T, bitWeight (flipBit r b p.2) :=
+    have hpot : bitPotential (moveToFront r m) (Function.update b r (!b r)) L ≤
+        (∑ p ∈ S, bitWeight (Function.update b r (!b r) p.2)) +
+          ∑ p ∈ T, bitWeight (Function.update b r (!b r) p.2) :=
       (Finset.sum_le_sum_of_subset hsub).trans (sum_union_le_add _ _ _)
-    have hS : ∑ p ∈ S, bitWeight (flipBit r b p.2) =
+    have hS : ∑ p ∈ S, bitWeight (Function.update b r (!b r) p.2) =
         ∑ y ∈ Finset.univ.filter fun y => L.idxOf y < L.idxOf r, bitWeight (b y) := by
       rw [Finset.sum_map]
       refine Finset.sum_congr rfl fun y hy => ?_
@@ -394,23 +345,23 @@ private theorem stepCost_add_bitPotential_le {m L : List α} (hm : IsArrangement
         have hlt := (Finset.mem_filter.1 hy).2
         rw [h] at hlt
         omega
-      simp only [Function.Embedding.sectR_apply, flipBit_of_ne hyr]
-    have hT : ∑ p ∈ T, bitWeight (flipBit r b p.2) = ∑ p ∈ T, bitWeight (b p.2) :=
+      simp only [Function.Embedding.sectR_apply, Function.update_of_ne hyr]
+    have hT : ∑ p ∈ T, bitWeight (Function.update b r (!b r) p.2) = ∑ p ∈ T, bitWeight (b p.2) :=
       Finset.sum_congr rfl fun p hp => by
-        rw [flipBit_of_ne (Finset.mem_filter.1 hp).2.2]
+        rw [Function.update_of_ne (Finset.mem_filter.1 hp).2.2]
     have hsplit : (∑ p ∈ T, bitWeight (b p.2)) + (crossBefore m L r).card ≤ bitPotential m b L := by
       have h := sum_filter_ne_add_crossBefore_le m b L r
       rw [hbr] at h
       simpa only [show bitWeight false = 1 from rfl, Nat.mul_one] using h
-    rw [hS, hT] at hpot
+    rw [hS, hT, hbr] at hpot
     omega
   | true =>
     -- `r` stays; `inversionSet m L` is unchanged and each `(x, r)` drops in weight from 2 to 1.
-    have hstep : bitStep ⟨m, b⟩ r = ⟨m, flipBit r b⟩ := by
+    have hstep : bitStep ⟨m, b⟩ r = ⟨m, Function.update b r (!b r)⟩ := by
       simp only [bitStep, hbr, ↓reduceIte]
     rw [hstep]
     simp only [newInvWeight, hbr, ↓reduceIte, Nat.add_zero]
-    have hdrop : bitPotential m (flipBit r b) L + (crossBefore m L r).card =
+    have hdrop : bitPotential m (Function.update b r (!b r)) L + (crossBefore m L r).card =
         bitPotential m b L := by
       have hcard : ((inversionSet m L).filter fun p => p.2 = r).card =
           (crossBefore m L r).card := by
@@ -426,18 +377,19 @@ private theorem stepCost_add_bitPotential_le {m L : List α} (hm : IsArrangement
           exact ⟨⟨h1, h2⟩, rfl⟩
       rw [← hcard, bitPotential, bitPotential]
       calc
-        (∑ p ∈ inversionSet m L, bitWeight (flipBit r b p.2)) +
+        (∑ p ∈ inversionSet m L, bitWeight (Function.update b r (!b r) p.2)) +
             ((inversionSet m L).filter fun p => p.2 = r).card
           = ∑ p ∈ inversionSet m L,
-              (bitWeight (flipBit r b p.2) + if p.2 = r then 1 else 0) := by
+              (bitWeight (Function.update b r (!b r) p.2) + if p.2 = r then 1 else 0) := by
               rw [Finset.sum_add_distrib, Finset.sum_boole, Finset.card_filter]
               rfl
         _ = ∑ p ∈ inversionSet m L, bitWeight (b p.2) := by
               refine Finset.sum_congr rfl fun p _ => ?_
               by_cases hp : p.2 = r
-              · rw [hp, flipBit_self, hbr]
+              · rw [hp, Function.update_self, hbr]
                 simp [bitWeight]
-              · simp [hp, flipBit_of_ne hp]
+              · simp [hp]
+    rw [hbr] at hdrop
     omega
 
 /-! ### Telescoping bound and competitiveness -/
@@ -461,13 +413,13 @@ private theorem four_mul_sum_bit_family_le {s₀ : List α} (hs₀ : IsArrangeme
       Nat.zero_add]
     exact le_of_eq (congrArg (4 * ·) (Finset.sum_congr rfl fun _ _ => Nat.zero_add _))
   | cons s₀ r rs s' ss hvalid _ ih =>
-    -- Reindex the next-step arrangement family by the new bit vector `b' = flipBit r b`.
+    -- Reindex the next-step arrangement family by the new bit vector `b' = update b r (!b r)`.
     let m₁ : (α → Bool) → List α :=
-      fun b' => (bitStep ⟨m₀ (flipBit r b'), flipBit r b'⟩ r).list
+      fun b' => (bitStep ⟨m₀ (Function.update b' r (!b' r)), Function.update b' r (!b' r)⟩ r).list
     have hm₁ : ∀ b', IsArrangement (m₁ b') :=
-      fun b' => isArrangement_bitStep (hm₀ (flipBit r b')) r
+      fun b' => isArrangement_bitStep (hm₀ (Function.update b' r (!b' r))) r
     have hih := ih hvalid.2 m₁ hm₁
-    -- Pull `hih`'s sums back along the involution `flipBit r`.
+    -- Pull `hih`'s sums back along the single-coordinate flip involution.
     have hpull_tail :
         ∑ b' : α → Bool,
           ((bitDet α b').costFrom ⟨m₁ b', b'⟩ rs +
@@ -479,22 +431,21 @@ private theorem four_mul_sum_bit_family_le {s₀ : List α} (hs₀ : IsArrangeme
             bitPotential ((bitDet α b).runMem (bitStep ⟨m₀ b, b⟩ r) rs).list
               ((bitDet α b).runMem (bitStep ⟨m₀ b, b⟩ r) rs).bits
               ((problem α).finalState s' ss)) := by
-      rw [← Equiv.sum_comp (flipBitEquiv r)]
+      rw [← Cslib.BitString.sum_update_not r]
       refine Finset.sum_congr rfl fun b _ => ?_
-      have hmem : (⟨m₁ (flipBit r b), flipBit r b⟩ : BitMem α) = bitStep ⟨m₀ b, b⟩ r := by
-        simp only [m₁, flipBit_flipBit, bitStep]
-      change (bitDet α (flipBit r b)).costFrom ⟨m₁ (flipBit r b), flipBit r b⟩ rs +
-          bitPotential ((bitDet α (flipBit r b)).runMem ⟨m₁ (flipBit r b), flipBit r b⟩ rs).list
-            ((bitDet α (flipBit r b)).runMem ⟨m₁ (flipBit r b), flipBit r b⟩ rs).bits
-            ((problem α).finalState s' ss) = _
-      rw [hmem, bitDet_costFrom_eq (flipBit r b) b, bitDet_runMem_eq (flipBit r b) b]
+      have hmem : (⟨m₁ (Function.update b r (!b r)), Function.update b r (!b r)⟩ : BitMem α) =
+          bitStep ⟨m₀ b, b⟩ r := by
+        simp only [m₁, Function.update_self, Bool.not_not, Function.update_idem,
+          Function.update_eq_self, bitStep]
+      rw [hmem, bitDet_costFrom_eq (Function.update b r (!b r)) b,
+        bitDet_runMem_eq (Function.update b r (!b r)) b]
     have hpull_pot :
         ∑ b' : α → Bool, bitPotential (m₁ b') b' s' =
         ∑ b : α → Bool, bitPotential (bitStep ⟨m₀ b, b⟩ r).list (bitStep ⟨m₀ b, b⟩ r).bits s' := by
-      rw [← Equiv.sum_comp (flipBitEquiv r)]
+      rw [← Cslib.BitString.sum_update_not r]
       refine Finset.sum_congr rfl fun b _ => ?_
-      change bitPotential (m₁ (flipBit r b)) (flipBit r b) s' = _
-      simp only [m₁, flipBit_flipBit, bitStep]
+      simp only [m₁, Function.update_self, Bool.not_not, Function.update_idem,
+        Function.update_eq_self, bitStep]
     rw [hpull_tail, hpull_pot] at hih
     -- Sum the pointwise step + offline-triangle inequality over all `b : α → Bool`.
     have hpt : ∀ b : α → Bool,
@@ -556,12 +507,7 @@ private theorem four_mul_sum_bit_family_le {s₀ : List α} (hs₀ : IsArrangeme
       ring
     omega
 
-/-- **Natural-number `BIT` bound** ([ReingoldWestbrookSleator1994]): summed over all
-`2 ^ Fintype.card α` initial bit vectors, `BIT` started from `m₀` against any valid offline
-schedule from `s₀` satisfies
-`4 * ∑ b, cost(BIT_b) + 3 * |reqs| * N ≤`
-`(7 * accessCost + 6 * exchangeCost + 6 * inversions m₀ s₀) * N`. -/
-theorem four_mul_sum_bitDet_cost_add_length_le {m₀ s₀ : List α} (hm₀ : IsArrangement m₀)
+private theorem four_mul_sum_bitDet_cost_add_length_le {m₀ s₀ : List α} (hm₀ : IsArrangement m₀)
     (hs₀ : IsArrangement s₀) {reqs : List α} {states : List (List α)}
     (hv : (problem α).ValidSchedule s₀ reqs states) :
     4 * (∑ b : α → Bool, (bitDet α b).cost m₀ reqs) +
@@ -588,13 +534,15 @@ theorem four_mul_sum_bitDet_cost_add_length_le {m₀ s₀ : List α} (hm₀ : Is
     ring
   omega
 
-private theorem card_bits_ne_zero : (Fintype.card (α → Bool) : ℝ≥0∞) ≠ 0 := by
-  exact_mod_cast (Fintype.card_pos (α := α → Bool)).ne'
-
-private theorem nat_mul_div_four_mul (k x N : ℕ) (hN : (N : ℝ≥0∞) ≠ 0) :
-    ((k * x * N : ℕ) : ℝ≥0∞) / (4 * (N : ℝ≥0∞)) = ((k : ℝ≥0∞) / 4) * (x : ℝ≥0∞) := by
-  have hNt : (N : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top N
-  rw [Nat.cast_mul, Nat.cast_mul, ENNReal.mul_div_mul_right _ _ hN hNt, ENNReal.mul_div_right_comm]
+/-- Scaling identity dividing `k * x * |α → Bool|` by `d * |α → Bool|` in `ℝ≥0∞`. -/
+theorem nat_mul_card_bits_div (k x : ℕ) (d : ℝ≥0∞) :
+    ((k * x * Fintype.card (α → Bool) : ℕ) : ℝ≥0∞) /
+        (d * (Fintype.card (α → Bool) : ℝ≥0∞)) =
+      ((k : ℝ≥0∞) / d) * (x : ℝ≥0∞) := by
+  have hN0 : (Fintype.card (α → Bool) : ℝ≥0∞) ≠ 0 := by
+    exact_mod_cast (Fintype.card_pos (α := α → Bool)).ne'
+  have hNt : (Fintype.card (α → Bool) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  rw [Nat.cast_mul, Nat.cast_mul, ENNReal.mul_div_mul_right _ _ hN0 hNt, ENNReal.mul_div_right_comm]
 
 private theorem six_div_four_ennreal : (6 : ℝ≥0∞) / 4 = 3 / 2 := by
   rw [show (6 : ℝ≥0∞) = 3 * 2 by norm_num, show (4 : ℝ≥0∞) = 2 * 2 by norm_num]
@@ -610,7 +558,6 @@ theorem expectedCost_bit_add_le {m₀ s₀ : List α} (hm₀ : IsArrangement m�
     RandStrategy.expectedCost (bit α) m₀ reqs + (3 : ℝ≥0∞) / 4 * reqs.length ≤
       (7 : ℝ≥0∞) / 4 * accessCost reqs states + (3 : ℝ≥0∞) / 2 * exchangeCost s₀ reqs states +
         (3 : ℝ≥0∞) / 2 * inversions m₀ s₀ := by
-  have hN0 : (Fintype.card (α → Bool) : ℝ≥0∞) ≠ 0 := card_bits_ne_zero
   have h40 : (4 : ℝ≥0∞) ≠ 0 := by norm_num
   have h4t : (4 : ℝ≥0∞) ≠ ⊤ := by norm_num
   have hnat := four_mul_sum_bitDet_cost_add_length_le hm₀ hs₀ hv
@@ -623,7 +570,7 @@ theorem expectedCost_bit_add_le {m₀ s₀ : List α} (hm₀ : IsArrangement m�
   have hdiv := ENNReal.div_le_div_right hcast (4 * (Fintype.card (α → Bool) : ℝ≥0∞))
   rw [Nat.cast_add, ENNReal.add_div, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum,
     ENNReal.mul_div_mul_left _ _ h40 h4t, ← expectedCost_bit_eq_sum,
-    nat_mul_div_four_mul 3 reqs.length _ hN0] at hdiv
+    nat_mul_card_bits_div (α := α) 3 reqs.length 4] at hdiv
   simp only [Nat.cast_ofNat] at hdiv
   have hrhs :
       (((7 * accessCost reqs states + 6 * exchangeCost s₀ reqs states +
@@ -632,8 +579,8 @@ theorem expectedCost_bit_add_le {m₀ s₀ : List α} (hm₀ : IsArrangement m�
         (7 : ℝ≥0∞) / 4 * accessCost reqs states + (3 : ℝ≥0∞) / 2 * exchangeCost s₀ reqs states +
           (3 : ℝ≥0∞) / 2 * inversions m₀ s₀ := by
     rw [Nat.add_mul, Nat.add_mul, Nat.cast_add, Nat.cast_add, ENNReal.add_div, ENNReal.add_div,
-      nat_mul_div_four_mul 7 _ _ hN0, nat_mul_div_four_mul 6 _ _ hN0,
-      nat_mul_div_four_mul 6 _ _ hN0]
+      nat_mul_card_bits_div (α := α) 7 _ 4, nat_mul_card_bits_div (α := α) 6 _ 4,
+      nat_mul_card_bits_div (α := α) 6 _ 4]
     simp only [Nat.cast_ofNat, six_div_four_ennreal]
   rwa [hrhs] at hdiv
 

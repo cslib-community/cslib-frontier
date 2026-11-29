@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.ListUpdate.MoveToFront
+public import CslibFrontier.DataStructure.ListUpdate.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import CslibFrontier.DataStructure.ListUpdate.MoveToFront
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -457,6 +458,13 @@ unordered pair of distinct items appears in `orderedPairs m₀` with a unique or
 def orderedPairs [Fintype α] (m₀ : List α) : Finset (α × α) :=
   Finset.univ.filter fun p => m₀.idxOf p.1 < m₀.idxOf p.2
 
+/-- Every pair in `orderedPairs m₀` has distinct components. -/
+theorem ne_of_mem_orderedPairs [Fintype α] {m₀ : List α} {p : α × α}
+    (hp : p ∈ orderedPairs m₀) : p.1 ≠ p.2 := fun h => by
+  have hlt := (Finset.mem_filter.1 hp).2
+  rw [h] at hlt
+  omega
+
 /-- Partial-cost contribution of an offline transition `s ↦ s'` serving `r` on the unordered pair
 `{x, y}`: `1` if `s` and `s'` disagree on `{x, y}`, plus `1` if `r ∈ {x, y}` and the other item
 precedes `r` in `s'`. -/
@@ -526,8 +534,8 @@ theorem sum_orderedPairs_inversions [Fintype α] {m₀ s s' : List α} (hm₀ : 
   refine Finset.card_bij
     (fun p _ => if s.idxOf p.1 < s.idxOf p.2 then p else (p.2, p.1))
     (fun p hp => ?_) (fun p₁ hp₁ p₂ hp₂ heq => ?_) (fun q hq => ?_)
-  · simp only [Finset.mem_filter, orderedPairs, Finset.mem_univ, true_and] at hp
-    have hne : p.1 ≠ p.2 := fun h => by rw [h] at hp; omega
+  · have hne : p.1 ≠ p.2 := ne_of_mem_orderedPairs (Finset.mem_filter.1 hp).1
+    simp only [Finset.mem_filter, orderedPairs, Finset.mem_univ, true_and] at hp
     have hns : s.idxOf p.1 ≠ s.idxOf p.2 := fun h => hne (hs.idxOf_inj.1 h)
     have hns' : s'.idxOf p.1 ≠ s'.idxOf p.2 := fun h => hne (hs'.idxOf_inj.1 h)
     split_ifs with hlt
@@ -797,6 +805,34 @@ private theorem timestampPairRel_swap_iff {x y : α} {m : TimestampMem α} {ph :
     TimestampPairRel y x m ph.swap ↔ TimestampPairRel x y m ph := by
   cases ph <;> rfl
 
+private theorem timestampPairRel_step_other_lt {x y r : α} (hrx : r ≠ x) (hry : r ≠ y)
+    {m : TimestampMem α} (hm : IsArrangement m.list) {ph : PairPhase} (hph : ph.tsOrder = false)
+    (hrel : TimestampPairRel x y m ph) : TimestampPairRel x y (timestampStep m r) ph := by
+  have hord_iff :
+      (timestampStep m r).list.idxOf x < (timestampStep m r).list.idxOf y ↔
+        m.list.idxOf x < m.list.idxOf y :=
+    idxOf_timestampStep_lt_iff_of_ne hm (Ne.symm hrx) (Ne.symm hry)
+  have hcx : ((r :: m.history).take ((r :: m.history).idxOf y)).count x =
+      (m.history.take (m.history.idxOf y)).count x := by
+    rw [count_take_cons_of_ne (Ne.symm hry)]
+    simp [Ne.symm hrx]
+  cases ph with
+  | xx =>
+    refine ⟨hord_iff.2 hrel.1, fun hy => ?_⟩
+    have hy' : y ∈ m.history := (List.mem_cons.1 hy).resolve_left (Ne.symm hry)
+    change 2 ≤ ((r :: m.history).take ((r :: m.history).idxOf y)).count x
+    rw [hcx]
+    exact hrel.2 hy'
+  | yx =>
+    exact ⟨hord_iff.2 hrel.1, List.mem_cons_of_mem r hrel.2.1, by
+      change ((r :: m.history).take ((r :: m.history).idxOf y)).count x = 1
+      rw [hcx]; exact hrel.2.2⟩
+  | xxy =>
+    exact ⟨hord_iff.2 hrel.1, List.mem_cons_of_mem r hrel.2.1, by
+      change ((r :: m.history).take ((r :: m.history).idxOf y)).count x = 0
+      rw [hcx]; exact hrel.2.2⟩
+  | yyx | xy | yy => cases hph
+
 /-- `PairPhase.step` tracks `timestampStep` on every pair of distinct items. -/
 theorem TimestampPairRel.step {x y : α} (hxy : x ≠ y) {m : TimestampMem α}
     (hm : IsArrangement m.list) (hinv : TimestampInv m) {ph : PairPhase}
@@ -811,51 +847,12 @@ theorem TimestampPairRel.step {x y : α} (hxy : x ≠ y) {m : TimestampMem α}
     have hstep_swap : ph.swap.stepFst = ph.stepSnd.swap := by cases ph <;> rfl
     rw [hstep_swap] at hsw
     exact timestampPairRel_swap_iff.1 hsw
-  · have hord_iff :
-        (timestampStep m r).list.idxOf x < (timestampStep m r).list.idxOf y ↔
-          m.list.idxOf x < m.list.idxOf y :=
-      idxOf_timestampStep_lt_iff_of_ne hm (Ne.symm hrx) (Ne.symm hry)
-    have hord_iff' :
-        (timestampStep m r).list.idxOf y < (timestampStep m r).list.idxOf x ↔
-          m.list.idxOf y < m.list.idxOf x :=
-      idxOf_timestampStep_lt_iff_of_ne hm (Ne.symm hry) (Ne.symm hrx)
-    have hcx : ((r :: m.history).take ((r :: m.history).idxOf y)).count x =
-        (m.history.take (m.history.idxOf y)).count x := by
-      rw [count_take_cons_of_ne (Ne.symm hry)]
-      simp [Ne.symm hrx]
-    have hcy : ((r :: m.history).take ((r :: m.history).idxOf x)).count y =
-        (m.history.take (m.history.idxOf x)).count y := by
-      rw [count_take_cons_of_ne (Ne.symm hrx)]
-      simp [Ne.symm hry]
-    cases ph with
-    | xx =>
-      refine ⟨hord_iff.2 hrel.1, fun hy => ?_⟩
-      have hy' : y ∈ m.history := (List.mem_cons.1 hy).resolve_left (Ne.symm hry)
-      change 2 ≤ ((r :: m.history).take ((r :: m.history).idxOf y)).count x
-      rw [hcx]
-      exact hrel.2 hy'
-    | yx =>
-      exact ⟨hord_iff.2 hrel.1, List.mem_cons_of_mem r hrel.2.1, by
-        change ((r :: m.history).take ((r :: m.history).idxOf y)).count x = 1
-        rw [hcx]; exact hrel.2.2⟩
-    | xxy =>
-      exact ⟨hord_iff.2 hrel.1, List.mem_cons_of_mem r hrel.2.1, by
-        change ((r :: m.history).take ((r :: m.history).idxOf y)).count x = 0
-        rw [hcx]; exact hrel.2.2⟩
-    | yyx =>
-      exact ⟨hord_iff'.2 hrel.1, List.mem_cons_of_mem r hrel.2.1, by
-        change ((r :: m.history).take ((r :: m.history).idxOf x)).count y = 0
-        rw [hcy]; exact hrel.2.2⟩
-    | xy =>
-      exact ⟨hord_iff'.2 hrel.1, List.mem_cons_of_mem r hrel.2.1, by
-        change ((r :: m.history).take ((r :: m.history).idxOf x)).count y = 1
-        rw [hcy]; exact hrel.2.2⟩
-    | yy =>
-      refine ⟨hord_iff'.2 hrel.1, fun hx => ?_⟩
-      have hx' : x ∈ m.history := (List.mem_cons.1 hx).resolve_left (Ne.symm hrx)
-      change 2 ≤ ((r :: m.history).take ((r :: m.history).idxOf x)).count y
-      rw [hcy]
-      exact hrel.2 hx'
+  · cases hts : ph.tsOrder with
+    | false => exact timestampPairRel_step_other_lt hrx hry hm hts hrel
+    | true =>
+      have hsw_ts : ph.swap.tsOrder = false := by cases ph <;> cases hts <;> rfl
+      exact timestampPairRel_swap_iff.1
+        (timestampPairRel_step_other_lt hry hrx hm hsw_ts (timestampPairRel_swap_iff.2 hrel))
 
 /-! ### `2`-competitiveness of `Timestamp(0)` -/
 
@@ -939,7 +936,7 @@ def PairPhase.run (x y : α) : PairPhase → List α → PairPhase
   | ph, r :: rs => PairPhase.run x y (ph.step x y r) rs
 
 /-- Initial inversion count equals the number of pairs in `orderedPairs m₀` inverted in `s₀`. -/
-theorem card_filter_orderedPairs_inv [Fintype α] (m₀ s₀ : List α) :
+private theorem card_filter_orderedPairs_inv [Fintype α] (m₀ s₀ : List α) :
     ((orderedPairs m₀).filter fun p => s₀.idxOf p.2 < s₀.idxOf p.1).card = inversions m₀ s₀ := by
   rw [inversions]
   congr 1
@@ -964,10 +961,7 @@ theorem sum_orderedPairs_tsCost [Fintype α] {m₀ : List α} (hm₀ : IsArrange
     ∑ p ∈ orderedPairs m₀, (ph p).tsCost p.1 p.2 r = m.list.idxOf r := by
   rw [← sum_orderedPairs_idxOf hm₀ hm r]
   refine Finset.sum_congr rfl fun p hp => ?_
-  have hne : p.1 ≠ p.2 := fun h => by
-    have hlt := (Finset.mem_filter.1 hp).2
-    rw [h] at hlt
-    omega
+  have hne : p.1 ≠ p.2 := ne_of_mem_orderedPairs hp
   have hord := (hrel p hp).order_iff
   have hrev : m.list.idxOf p.1 < m.list.idxOf p.2 ↔ (ph p).tsOrder = false := by
     have hneq : m.list.idxOf p.1 ≠ m.list.idxOf p.2 := fun h => hne (hm.idxOf_inj.1 h)
@@ -979,6 +973,26 @@ theorem sum_orderedPairs_tsCost [Fintype α] {m₀ : List α} (hm₀ : IsArrange
       simp only [Bool.true_eq_false, iff_false]
       omega
   simp only [PairPhase.tsCost, hord, hrev]
+
+/-- Sum a pairwise step potential inequality over `orderedPairs m₀` and substitute the pairwise
+offline cost decomposition `sum_orderedPairs_pairOffCost`. -/
+theorem sum_orderedPairs_pairStep_le [Fintype α] {m₀ s₀ s' : List α}
+    (hm₀ : IsArrangement m₀) (hs₀ : IsArrangement s₀) (hs' : IsArrangement s')
+    (ph : α × α → PairPhase) (r : α)
+    (stepCostF : α × α → Nat) (pot : PairPhase → Bool → Nat) (c : Nat)
+    (hstep : ∀ p ∈ orderedPairs m₀,
+      stepCostF p +
+        pot ((ph p).step p.1 p.2 r) (decide (s'.idxOf p.2 < s'.idxOf p.1)) ≤
+        c * pairOffCost p.1 p.2 s₀ r s' +
+          pot (ph p) (decide (s₀.idxOf p.2 < s₀.idxOf p.1))) :
+    (∑ p ∈ orderedPairs m₀, stepCostF p) +
+        (∑ p ∈ orderedPairs m₀,
+          pot ((ph p).step p.1 p.2 r) (decide (s'.idxOf p.2 < s'.idxOf p.1))) ≤
+      c * (inversions s₀ s' + s'.idxOf r) +
+        ∑ p ∈ orderedPairs m₀, pot (ph p) (decide (s₀.idxOf p.2 < s₀.idxOf p.1)) := by
+  rw [← sum_orderedPairs_pairOffCost hm₀ hs₀ hs' r, ← Finset.sum_add_distrib, Finset.mul_sum,
+    ← Finset.sum_add_distrib]
+  exact Finset.sum_le_sum hstep
 
 private theorem timestamp0_costFrom_add_pot_le [Fintype α] {m₀ s₀ : List α}
     (hm₀ : IsArrangement m₀) (hs₀ : IsArrangement s₀) {reqs : List α} {states : List (List α)}
@@ -1005,30 +1019,13 @@ private theorem timestamp0_costFrom_add_pot_le [Fintype α] {m₀ s₀ : List α
   | cons s₀ r rs s' ss hvalid _ ih =>
     let ph' : α × α → PairPhase := fun p => (ph p).step p.1 p.2 r
     have hrel' : ∀ p ∈ orderedPairs m₀, TimestampPairRel p.1 p.2 (timestampStep m r) (ph' p) :=
-      fun p hp => by
-        have hne : p.1 ≠ p.2 := fun h => by
-          have hlt := (Finset.mem_filter.1 hp).2
-          rw [h] at hlt
-          omega
-        exact (hrel p hp).step hne hm hinv r
+      fun p hp => (hrel p hp).step (ne_of_mem_orderedPairs hp) hm hinv r
     have hih := ih hvalid.2 (timestampStep m r) (isArrangement_timestampStep hm r)
       (hinv.step hm r) ph' hrel'
-    have hstep_sum :
-        (∑ p ∈ orderedPairs m₀, (ph p).tsCost p.1 p.2 r) +
-          (∑ p ∈ orderedPairs m₀,
-            tsPairPotential (ph' p) (decide (s'.idxOf p.2 < s'.idxOf p.1))) ≤
-        2 * (∑ p ∈ orderedPairs m₀, pairOffCost p.1 p.2 s₀ r s') +
-          ∑ p ∈ orderedPairs m₀,
-            tsPairPotential (ph p) (decide (s₀.idxOf p.2 < s₀.idxOf p.1)) := by
-      rw [← Finset.sum_add_distrib, Finset.mul_sum, ← Finset.sum_add_distrib]
-      refine Finset.sum_le_sum fun p hp => ?_
-      have hne : p.1 ≠ p.2 := fun h => by
-        have hlt := (Finset.mem_filter.1 hp).2
-        rw [h] at hlt
-        omega
-      exact tsPairPotential_step_le hne hs₀ hvalid.2 (ph p) r
-    rw [sum_orderedPairs_tsCost hm₀ hm ph hrel r,
-      sum_orderedPairs_pairOffCost hm₀ hs₀ hvalid.2 r] at hstep_sum
+    have hstep_sum := sum_orderedPairs_pairStep_le hm₀ hs₀ hvalid.2 ph r
+      (fun p => (ph p).tsCost p.1 p.2 r) tsPairPotential 2 fun p hp =>
+        tsPairPotential_step_le (ne_of_mem_orderedPairs hp) hs₀ hvalid.2 (ph p) r
+    rw [sum_orderedPairs_tsCost hm₀ hm ph hrel r] at hstep_sum
     have hcost_ts := stepCost_timestampStep hm r
     change stepCost m.list r (timestampStep m r).list +
         (timestamp0 α).costFrom (timestampStep m r) rs +
@@ -1040,6 +1037,7 @@ private theorem timestamp0_costFrom_add_pot_le [Fintype α] {m₀ s₀ : List α
       2 * (stepCost s₀ r s' + (problem α).scheduleCost s' rs ss) +
         ∑ p ∈ orderedPairs m₀,
           tsPairPotential (ph p) (decide (s₀.idxOf p.2 < s₀.idxOf p.1))
+    dsimp only [ph'] at hih ⊢
     simp only [stepCost] at hcost_ts ⊢
     omega
 

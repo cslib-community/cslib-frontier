@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.ListUpdate.Bit
 public import CslibFrontier.DataStructure.ListUpdate.Timestamp
+import Cslib.Probability.PMF
+import CslibFrontier.Foundations.Data.BitString.Flip
 
 /-!
 # The `COMB` algorithm is `8/5`-competitive for list update
@@ -59,8 +61,8 @@ theorem or section numbers are claimed.
 ## Main results
 
 * `expectedCost_comb_eq`: `E[COMB] = (4 / 5) * E[BIT] + (1 / 5) * cost(TS(0))`.
-* `five_mul_comb_cost_add_length_le`, `expectedCost_comb_add_le`: exact amortized cost inequalities
-  for `COMB` from arbitrary initial arrangements.
+* `expectedCost_comb_add_le`: exact amortized cost inequality for `COMB` from arbitrary initial
+  arrangements.
 * `comb_isCompetitive`, `comb_isCompetitiveAnyInit`: `COMB` is `(8 / 5, 0)`-competitive from a
   common initial arrangement and `(8 / 5, (4 / 5) * n * (n - 1))`-competitive from arbitrary
   arrangements.
@@ -158,7 +160,7 @@ private theorem BitPairRel.step {x y : α} (hxy : x ≠ y) {m : BitMem α}
   simp only [BitPairRel, bitStep, PairPhase.step]
   by_cases hrx : r = x
   · subst hrx
-    simp only [↓reduceIte, flipBit_self, flipBit_of_ne hxy.symm]
+    simp only [↓reduceIte, Function.update_self, Function.update_of_ne hxy.symm]
     cases hbx : m.bits r with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, idxOf_moveToFront_self,
@@ -168,7 +170,7 @@ private theorem BitPairRel.step {x y : α} (hxy : x ≠ y) {m : BitMem α}
       simpa only [BitPairRel, hbx] using hrel
   · by_cases hry : r = y
     · subst hry
-      simp only [hrx, ↓reduceIte, flipBit_of_ne hxy, flipBit_self]
+      simp only [hrx, ↓reduceIte, Function.update_of_ne hxy, Function.update_self]
       cases hby : m.bits r with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, idxOf_moveToFront_self,
@@ -180,7 +182,8 @@ private theorem BitPairRel.step {x y : α} (hxy : x ≠ y) {m : BitMem α}
       | true =>
         simp only [↓reduceIte, Bool.not_true, bitInv_stepSnd_false]
         simpa only [BitPairRel, hby] using hrel
-    · simp only [hrx, hry, ↓reduceIte, flipBit_of_ne (Ne.symm hrx), flipBit_of_ne (Ne.symm hry)]
+    · simp only [hrx, hry, ↓reduceIte, Function.update_of_ne (Ne.symm hrx),
+        Function.update_of_ne (Ne.symm hry)]
       split_ifs
       · exact hrel
       · rw [idxOf_moveToFront_lt_iff (Ne.symm hry) (Ne.symm hrx)]
@@ -199,10 +202,7 @@ private theorem four_mul_sum_bit_idxOf [Fintype α] {m₀ : List α} (hm₀ : Is
     exact Finset.sum_congr rfl fun b _ => (sum_orderedPairs_idxOf hm₀ (hl b) r).symm
   rw [hrew, Finset.mul_sum, Finset.sum_mul]
   refine Finset.sum_congr rfl fun p hp => ?_
-  have hne : p.1 ≠ p.2 := fun h => by
-    have hlt := (Finset.mem_filter.1 hp).2
-    rw [h] at hlt
-    omega
+  have hne : p.1 ≠ p.2 := ne_of_mem_orderedPairs hp
   have hcongr :
       ∑ b : α → Bool,
         ((if r = p.1 ∧ (l b).idxOf p.2 < (l b).idxOf p.1 then 1 else 0) +
@@ -314,59 +314,41 @@ private theorem five_mul_comb_family_le {m₀ s₀ : List α} (hm₀ : IsArrange
           Fintype.card (α → Bool)
       simp only [Finset.sum_const_zero, Nat.mul_zero, Nat.zero_mul, Nat.zero_add, Nat.add_zero])
   | cons s₀ r rs s' ss hvalid _ ih =>
-    let l₁ : (α → Bool) → List α := fun b' => (bitStep ⟨l (flipBit r b'), flipBit r b'⟩ r).list
+    let l₁ : (α → Bool) → List α :=
+      fun b' => (bitStep ⟨l (Function.update b' r (!b' r)), Function.update b' r (!b' r)⟩ r).list
     let ph' : α × α → PairPhase := fun p => (ph p).step p.1 p.2 r
     have hl₁ : ∀ b', IsArrangement (l₁ b') :=
-      fun b' => isArrangement_bitStep (hl (flipBit r b')) r
+      fun b' => isArrangement_bitStep (hl (Function.update b' r (!b' r))) r
     have hbit' : ∀ b', ∀ p ∈ orderedPairs m₀, BitPairRel p.1 p.2 ⟨l₁ b', b'⟩ (ph' p) := by
       intro b' p hp
-      have hne : p.1 ≠ p.2 := fun h => by
-        have hlt := (Finset.mem_filter.1 hp).2
-        rw [h] at hlt
-        omega
-      have hmem : (⟨l₁ b', b'⟩ : BitMem α) = bitStep ⟨l (flipBit r b'), flipBit r b'⟩ r := by
-        simp only [l₁, bitStep, flipBit_flipBit]
+      have hmem : (⟨l₁ b', b'⟩ : BitMem α) =
+          bitStep ⟨l (Function.update b' r (!b' r)), Function.update b' r (!b' r)⟩ r := by
+        simp only [l₁, bitStep, Function.update_self, Bool.not_not, Function.update_idem,
+          Function.update_eq_self]
       rw [hmem]
-      exact (hbit (flipBit r b') p hp).step hne (hl (flipBit r b')) r
+      exact (hbit (Function.update b' r (!b' r)) p hp).step (ne_of_mem_orderedPairs hp)
+        (hl (Function.update b' r (!b' r))) r
     have hts' : ∀ p ∈ orderedPairs m₀, TimestampPairRel p.1 p.2 (timestampStep tm r) (ph' p) :=
-      fun p hp => by
-        have hne : p.1 ≠ p.2 := fun h => by
-          have hlt := (Finset.mem_filter.1 hp).2
-          rw [h] at hlt
-          omega
-        exact (hts p hp).step hne htm hinv r
+      fun p hp => (hts p hp).step (ne_of_mem_orderedPairs hp) htm hinv r
     have hih := ih hvalid.2 l₁ hl₁ (timestampStep tm r) (isArrangement_timestampStep htm r)
       (hinv.step htm r) ph' hbit' hts'
-    -- Reindex the `BIT` tail cost sum back along `flipBitEquiv r`.
+    -- Reindex the `BIT` tail cost sum back along the single-coordinate flip involution.
     have hpull :
         ∑ b' : α → Bool, (bitDet α b').costFrom ⟨l₁ b', b'⟩ rs =
         ∑ b : α → Bool, (bitDet α b).costFrom (bitStep ⟨l b, b⟩ r) rs := by
-      rw [← Equiv.sum_comp (flipBitEquiv r)]
+      rw [← Cslib.BitString.sum_update_not r]
       refine Finset.sum_congr rfl fun b _ => ?_
-      have hmem : (⟨l₁ (flipBit r b), flipBit r b⟩ : BitMem α) = bitStep ⟨l b, b⟩ r := by
-        simp only [l₁, flipBit_flipBit, bitStep]
-      change (bitDet α (flipBit r b)).costFrom ⟨l₁ (flipBit r b), flipBit r b⟩ rs = _
-      rw [hmem, bitDet_costFrom_eq (flipBit r b) b]
+      have hmem : (⟨l₁ (Function.update b r (!b r)), Function.update b r (!b r)⟩ : BitMem α) =
+          bitStep ⟨l b, b⟩ r := by
+        simp only [l₁, Function.update_self, Bool.not_not, Function.update_idem,
+          Function.update_eq_self, bitStep]
+      rw [hmem, bitDet_costFrom_eq (Function.update b r (!b r)) b]
     rw [hpull] at hih
     -- Sum the 12-state pairwise step inequality over all `p ∈ orderedPairs m₀`.
-    have hpair :
-        (∑ p ∈ orderedPairs m₀, (ph p).bitCost p.1 p.2 r) +
-          (∑ p ∈ orderedPairs m₀, (ph p).tsCost p.1 p.2 r) +
-          (∑ p ∈ orderedPairs m₀,
-            combPairPotential (ph' p) (decide (s'.idxOf p.2 < s'.idxOf p.1))) ≤
-        8 * (∑ p ∈ orderedPairs m₀, pairOffCost p.1 p.2 s₀ r s') +
-          ∑ p ∈ orderedPairs m₀,
-            combPairPotential (ph p) (decide (s₀.idxOf p.2 < s₀.idxOf p.1)) := by
-      rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib, Finset.mul_sum,
-        ← Finset.sum_add_distrib]
-      refine Finset.sum_le_sum fun p hp => ?_
-      have hne : p.1 ≠ p.2 := fun h => by
-        have hlt := (Finset.mem_filter.1 hp).2
-        rw [h] at hlt
-        omega
-      exact combPairPotential_step_le hne hs₀ hvalid.2 (ph p) r
-    rw [sum_orderedPairs_tsCost hm₀ htm ph hts r,
-      sum_orderedPairs_pairOffCost hm₀ hs₀ hvalid.2 r] at hpair
+    have hpair := sum_orderedPairs_pairStep_le hm₀ hs₀ hvalid.2 ph r
+      (fun p => (ph p).bitCost p.1 p.2 r + (ph p).tsCost p.1 p.2 r) combPairPotential 8 fun p hp =>
+        combPairPotential_step_le (ne_of_mem_orderedPairs hp) hs₀ hvalid.2 (ph p) r
+    rw [Finset.sum_add_distrib, sum_orderedPairs_tsCost hm₀ htm ph hts r] at hpair
     have hpairN := Nat.mul_le_mul_right (Fintype.card (α → Bool)) hpair
     have hbit4 := four_mul_sum_bit_idxOf hm₀ l hl ph hbit r
     have hbit_step :
@@ -443,10 +425,7 @@ private theorem five_mul_comb_family_le {m₀ s₀ : List α} (hm₀ : IsArrange
       ring
     omega
 
-/-- **Natural-number `COMB` bound** ([AlbersVonStengelWerchner1995]):
-`4 * ∑ b, cost(BIT_b) + cost(TS0) * N + 3 * |reqs| * N ≤`
-`(8 * scheduleCost + 8 * inversions m₀ s₀) * N`. -/
-theorem five_mul_comb_cost_add_length_le {m₀ s₀ : List α} (hm₀ : IsArrangement m₀)
+private theorem five_mul_comb_cost_add_length_le {m₀ s₀ : List α} (hm₀ : IsArrangement m₀)
     (hs₀ : IsArrangement s₀) {reqs : List α} {states : List (List α)}
     (hv : (problem α).ValidSchedule s₀ reqs states) :
     4 * (∑ b : α → Bool, (bitDet α b).cost m₀ reqs) +
@@ -474,11 +453,6 @@ theorem five_mul_comb_cost_add_length_le {m₀ s₀ : List α} (hm₀ : IsArrang
   rw [hinit] at h
   omega
 
-private theorem nat_mul_div_five_mul (k x N : ℕ) (hN : (N : ℝ≥0∞) ≠ 0) :
-    ((k * x * N : ℕ) : ℝ≥0∞) / (5 * (N : ℝ≥0∞)) = ((k : ℝ≥0∞) / 5) * (x : ℝ≥0∞) := by
-  have hNt : (N : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top N
-  rw [Nat.cast_mul, Nat.cast_mul, ENNReal.mul_div_mul_right _ _ hN hNt, ENNReal.mul_div_right_comm]
-
 /-- **Expected-cost `COMB` bound** ([AlbersVonStengelWerchner1995]): for every valid offline
 schedule `states` serving `reqs` from `s₀`, `COMB` started from `m₀` satisfies
 `E[COMB] + (3 / 5) * |reqs| ≤ (8 / 5) * scheduleCost + (8 / 5) * inversions m₀ s₀`. -/
@@ -488,9 +462,6 @@ theorem expectedCost_comb_add_le {m₀ s₀ : List α} (hm₀ : IsArrangement m�
     RandStrategy.expectedCost (comb α) m₀ reqs + (3 : ℝ≥0∞) / 5 * reqs.length ≤
       (8 : ℝ≥0∞) / 5 * (problem α).scheduleCost s₀ reqs states +
         (8 : ℝ≥0∞) / 5 * inversions m₀ s₀ := by
-  have hN0 : (Fintype.card (α → Bool) : ℝ≥0∞) ≠ 0 := by
-    exact_mod_cast (Fintype.card_pos (α := α → Bool)).ne'
-  have hNt : (Fintype.card (α → Bool) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
   have hnat := five_mul_comb_cost_add_length_le hm₀ hs₀ hv
   have hcast :
       ((4 * (∑ b : α → Bool, (bitDet α b).cost m₀ reqs) +
@@ -521,8 +492,9 @@ theorem expectedCost_comb_add_le {m₀ s₀ : List α} (hm₀ : IsArrangement m�
         (((timestamp0 α).cost m₀ reqs * Fintype.card (α → Bool) : ℕ) : ℝ≥0∞) /
             (5 * (Fintype.card (α → Bool) : ℝ≥0∞)) =
           (1 : ℝ≥0∞) / 5 * ((timestamp0 α).cost m₀ reqs : ℝ≥0∞) := by
-      rw [Nat.cast_mul, ENNReal.mul_div_mul_right _ _ hN0 hNt, one_div, div_eq_mul_inv, mul_comm]
-    rw [hterm1, hterm2, nat_mul_div_five_mul 3 reqs.length _ hN0, Nat.cast_ofNat]
+      simpa only [Nat.one_mul, Nat.cast_one] using
+        nat_mul_card_bits_div (α := α) 1 ((timestamp0 α).cost m₀ reqs) 5
+    rw [hterm1, hterm2, nat_mul_card_bits_div (α := α) 3 reqs.length 5, Nat.cast_ofNat]
   have hrhs :
       (((8 * (problem α).scheduleCost s₀ reqs states + 8 * inversions m₀ s₀) *
           Fintype.card (α → Bool) : ℕ) : ℝ≥0∞) /
@@ -530,7 +502,7 @@ theorem expectedCost_comb_add_le {m₀ s₀ : List α} (hm₀ : IsArrangement m�
         (8 : ℝ≥0∞) / 5 * (problem α).scheduleCost s₀ reqs states +
           (8 : ℝ≥0∞) / 5 * inversions m₀ s₀ := by
     rw [Nat.add_mul, Nat.cast_add, ENNReal.add_div,
-      nat_mul_div_five_mul 8 _ _ hN0, nat_mul_div_five_mul 8 _ _ hN0]
+      nat_mul_card_bits_div (α := α) 8 _ 5, nat_mul_card_bits_div (α := α) 8 _ 5]
     simp only [Nat.cast_ofNat]
   rwa [hlhs, hrhs] at hdiv
 
