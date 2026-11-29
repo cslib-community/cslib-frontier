@@ -13,7 +13,9 @@ public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Probability.ChiSquare
 import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.Divergence.Pi
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.Entropy
+import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
@@ -84,15 +86,8 @@ theorem half_hellingerSq_le_jensenShannon {α : Type*} [Finite α] (p q : PMF α
   let μ : PMF Bool := PMF.uniformOfFintype Bool
   let P : Bool → PMF α := fun b ↦ cond b q p
   let m : PMF α := μ.bind P
-  have hsupp : ∀ b ∈ μ.support, (P b).support ⊆ m.support := by
-    intro b hb a ha
-    rw [PMF.mem_support_iff] at hb ha ⊢
-    intro hzero
-    have hle : μ b * P b a ≤ m a := by
-      simpa only [m, PMF.bind_apply] using
-        le_tsum (fun b' ↦ μ b' * P b' a) b
-    rw [hzero, nonpos_iff_eq_zero, mul_eq_zero] at hle
-    exact hle.elim hb ha
+  have hsupp : ∀ b ∈ μ.support, (P b).support ⊆ m.support :=
+    fun b hb a ha ↦ (PMF.mem_support_bind_iff _ _ _).2 ⟨b, hb, ha⟩
   have hswap : jensenShannon p q = mutualInfo (μ.bind fun b ↦ (P b).map (·, b)) := by
     let j₁ : PMF (Bool × α) := μ.bind fun b ↦ (P b).map (b, ·)
     have hmap : j₁.map Prod.swap = μ.bind fun b ↦ (P b).map (·, b) := by
@@ -100,19 +95,7 @@ theorem half_hellingerSq_le_jensenShannon {α : Type*} [Finite α] (p q : PMF α
       refine congrArg _ (funext fun b ↦ ?_)
       rw [PMF.map_comp]
       rfl
-    have h1 := mutualInfo_map j₁ Prod.fst Prod.snd
-    have h2 := mutualInfo_map j₁ Prod.snd Prod.fst
-    have hid : j₁.map (fun ω ↦ (ω.1, ω.2)) = j₁ := PMF.map_id j₁
-    have hsw : j₁.map (fun ω ↦ (ω.2, ω.1)) = j₁.map Prod.swap := rfl
-    have he : entropy (j₁.map Prod.swap) = entropy j₁ := by
-      have hr := entropy_map_eq_of_comp j₁ (F := id) (G := Prod.swap) (e := Prod.swap)
-        Prod.swap_injective (fun _ _ ↦ rfl)
-      rwa [PMF.map_id] at hr
-    rw [hid] at h1
-    rw [hsw, he] at h2
-    rw [jensenShannon, ← hmap]
-    change mutualInfo j₁ = mutualInfo (j₁.map Prod.swap)
-    linarith
+    rw [jensenShannon, ← hmap, mutualInfo_map_swap]
   have hkl := mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub μ P (Q := m) hsupp
   rw [← hswap, InformationTheory.klDiv_self, ENNReal.toReal_zero, sub_zero, Fintype.sum_bool] at hkl
   simp only [μ, P, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
@@ -135,13 +118,8 @@ theorem half_hellingerSq_le_jensenShannon {α : Type*} [Finite α] (p q : PMF α
     exact hle
   have hjs_log : hellingerSq p q / 2 ≤ jensenShannon p q * Real.log 2 := by
     linarith
-  have hlog_le : Real.log 2 ≤ 1 := by
-    have := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 by norm_num)
-    linarith
-  have hjs_nn : 0 ≤ jensenShannon p q := by
-    have hpos : 0 < Real.log 2 := Real.log_pos one_lt_two
-    have hnn : 0 ≤ hellingerSq p q / 2 := div_nonneg (hellingerSq_nonneg p q) (by norm_num)
-    nlinarith
+  have hlog_le : Real.log 2 ≤ 1 := Real.log_two_lt_one.le
+  have hjs_nn : 0 ≤ jensenShannon p q := mutualInfo_nonneg _
   nlinarith
 
 end Cslib.Probability.PMF
