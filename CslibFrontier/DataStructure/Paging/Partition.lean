@@ -71,7 +71,7 @@ Because the algorithm tosses fresh coins at unboundedly many steps, it is packag
    `(k_i + 1)`-element eligible set `S_i ∪ M_{i-1}`. Applying
    `uniformOfFinset_powersetCard_hitOrErase` level-by-level proves that `partitionStep` preserves
    `partLaw`, giving a computable rational recursion `partExpectedCost` for `expectedCost`.
-2. **Harmonic potential (`partPotential`, `partExpectedCost_le_harmonic_mul_outsideCount`):**
+2. **Harmonic potential (`partExpectedCost_le_harmonic_mul_outsideCount`):**
    With `Φ = ∑_i (H_{k_i + 1} - 1)`, each outside request increases `cost + Φ` by `1 + (H_k - 1) =
    H_k` (or `1 ≤ H_k` during warmup), while each intermediate request in `S_j` faults with
    probability `1 - ∏_{i ≥ j} k_i / (k_i + 1) ≤ ∑_{i ≥ j} 1 / (k_i + 1)` and drops `Φ` by at least
@@ -202,14 +202,12 @@ def lastQuota {α : Type} (bs : List (PartBlock α)) : ℕ :=
   lastQuotaFrom 0 bs
 
 /-- Harmonic potential of a block list: `∑_i (H_{k_i + 1} - 1)`. -/
-@[expose]
-def blocksPotential {α : Type} : List (PartBlock α) → ℚ
+private def blocksPotential {α : Type} : List (PartBlock α) → ℚ
   | [] => 0
   | b :: bs => (harmonic (b.quota + 1) - 1) + blocksPotential bs
 
 /-- Harmonic potential of a Partition tracker `tr`. -/
-@[expose]
-def partPotential {α : Type} (tr : PartTracker α) : ℚ :=
+private def partPotential {α : Type} (tr : PartTracker α) : ℚ :=
   blocksPotential tr.blocks
 
 /-- Product of level hit probabilities `∏_i k_i / (k_i + 1)` across a suffix of blocks. -/
@@ -218,9 +216,6 @@ def tailHitProb {α : Type} : List (PartBlock α) → ℚ
   | [] => 1
   | b :: bs => (b.quota : ℚ) / ((b.quota : ℚ) + 1) * tailHitProb bs
 
-theorem partPotential_init {α : Type} (s₀ : Finset α) :
-    partPotential (initPartTracker s₀) = 0 := rfl
-
 private theorem blocksPotential_nonneg {α : Type} (bs : List (PartBlock α)) :
     0 ≤ blocksPotential bs := by
   induction bs with
@@ -228,11 +223,18 @@ private theorem blocksPotential_nonneg {α : Type} (bs : List (PartBlock α)) :
   | cons b bs ih =>
     exact add_nonneg (sub_nonneg.mpr (one_le_harmonic (Nat.succ_ne_zero b.quota))) ih
 
-theorem partPotential_nonneg {α : Type} (tr : PartTracker α) :
-    0 ≤ partPotential tr :=
-  blocksPotential_nonneg tr.blocks
-
 /-! ### Generic `dropZeroQuota` helpers -/
+
+private theorem forall_pos_of_any_zero_eq_false {β : Type*} {q : β → ℕ} {xs : List β}
+    (h : xs.any (fun x => decide (q x = 0)) = false) :
+    ∀ x ∈ xs, 0 < q x := fun x hx =>
+  Nat.pos_of_ne_zero (by simpa using List.any_eq_false.mp h x hx)
+
+private theorem dropZeroQuota_head_zero {β : Type*} {q : β → ℕ} {x : β} {xs : List β}
+    (hzero : (x :: xs).any (fun y => decide (q y = 0)) = true)
+    (hr : xs.any (fun y => decide (q y = 0)) = false) :
+    q x = 0 := by
+  simpa only [List.any_cons, hr, Bool.or_false, decide_eq_true_eq] using hzero
 
 private theorem dropZeroQuota_eq_self {β : Type*} {q : β → ℕ} :
     ∀ {xs : List β}, (∀ x ∈ xs, 0 < q x) → dropZeroQuota q xs = xs
@@ -245,6 +247,30 @@ private theorem dropZeroQuota_eq_self {β : Type*} {q : β → ℕ} :
       simp [(h y (List.mem_cons_of_mem x hy)).ne']
     simp only [dropZeroQuota, hno, hx, Bool.false_eq_true, ↓reduceIte]
 
+private theorem dropZeroQuota_cases_of_any {β : Type*} (q : β → ℕ) :
+    ∀ (xs : List β), xs.any (fun x => decide (q x = 0)) = true →
+      ∃ pref z suf, xs = pref ++ z :: suf ∧ q z = 0 ∧ (∀ x ∈ suf, 0 < q x) ∧
+        dropZeroQuota q xs = suf
+  | [], hzero => by simp at hzero
+  | x :: xs, hzero => by
+    simp only [dropZeroQuota]
+    by_cases hr : xs.any (fun y => decide (q y = 0)) = true
+    · simp only [hr, ↓reduceIte]
+      obtain ⟨pref, z, suf, hxs, hz0, hpos, hdrop⟩ := dropZeroQuota_cases_of_any q xs hr
+      exact ⟨x :: pref, z, suf, by simp [hxs], hz0, hpos, hdrop⟩
+    · have hr' : xs.any (fun y => decide (q y = 0)) = false := Bool.eq_false_iff.mpr hr
+      have hx0 : q x = 0 := dropZeroQuota_head_zero hzero hr'
+      exact ⟨[], x, xs, rfl, hx0, forall_pos_of_any_zero_eq_false hr', by simp [hr', hx0]⟩
+
+private theorem dropZeroQuota_cases {β : Type*} (q : β → ℕ) (xs : List β) :
+    ((∀ x ∈ xs, 0 < q x) ∧ dropZeroQuota q xs = xs) ∨
+    ∃ pref z suf, xs = pref ++ z :: suf ∧ q z = 0 ∧ (∀ x ∈ suf, 0 < q x) ∧
+      dropZeroQuota q xs = suf := by
+  by_cases hzero : xs.any (fun x => decide (q x = 0)) = true
+  · exact Or.inr (dropZeroQuota_cases_of_any q xs hzero)
+  · have hpos := forall_pos_of_any_zero_eq_false (Bool.eq_false_iff.mpr hzero)
+    exact Or.inl ⟨hpos, dropZeroQuota_eq_self hpos⟩
+
 private theorem dropZeroQuota_any_eq {β γ : Type*} {q₁ : β → ℕ} {q₂ : γ → ℕ}
     {xs : List β} {ys : List γ} (h : xs.map q₁ = ys.map q₂) :
     xs.any (fun x => decide (q₁ x = 0)) = ys.any (fun y => decide (q₂ y = 0)) := by
@@ -253,63 +279,6 @@ private theorem dropZeroQuota_any_eq {β γ : Type*} {q₁ : β → ℕ} {q₂ :
   have h2 : ys.any (fun y => decide (q₂ y = 0)) = (ys.map q₂).any (fun n => decide (n = 0)) := by
     simp [List.any_map, Function.comp_def]
   rw [h1, h2, h]
-
-private theorem lastMarksFrom_dropZeroQuota {α : Type} :
-    ∀ (prev : Finset α) (lvs : List (PartLevel α)),
-      (∀ lv ∈ lvs, lv.marks.card = lv.quota) →
-      lvs.any (fun lv => decide (lv.quota = 0)) = true →
-      lastMarksFrom ∅ (dropZeroQuota PartLevel.quota lvs) = lastMarksFrom prev lvs
-  | _, [], _, hzero => by simp at hzero
-  | prev, lv :: rest, hcard, hzero => by
-    simp only [dropZeroQuota]
-    by_cases hr : rest.any (fun x => decide (x.quota = 0)) = true
-    · simp only [hr, ↓reduceIte]
-      exact lastMarksFrom_dropZeroQuota lv.marks rest
-        (fun x hx => hcard x (List.mem_cons_of_mem lv hx)) hr
-    · have hr' : rest.any (fun x => decide (x.quota = 0)) = false := Bool.eq_false_iff.mpr hr
-      have hlv0 : lv.quota = 0 := by
-        simp only [List.any_cons, hr', Bool.or_false, decide_eq_true_eq] at hzero
-        exact hzero
-      have hmarks0 : lv.marks = ∅ :=
-        Finset.card_eq_zero.mp ((hcard lv List.mem_cons_self).trans hlv0)
-      simp only [hr', Bool.false_eq_true, hlv0, ↓reduceIte, lastMarksFrom, hmarks0]
-
-private theorem lastMarks_dropZeroQuota {α : Type} (lvs : List (PartLevel α))
-    (hcard : ∀ lv ∈ lvs, lv.marks.card = lv.quota) :
-    lastMarks (dropZeroQuota PartLevel.quota lvs) = lastMarks lvs := by
-  by_cases hzero : lvs.any (fun lv => decide (lv.quota = 0)) = true
-  · exact lastMarksFrom_dropZeroQuota ∅ lvs hcard hzero
-  · have hpos : ∀ lv ∈ lvs, 0 < lv.quota := by
-      intro lv hlv
-      have := List.any_eq_false.mp (Bool.eq_false_iff.mpr hzero) lv hlv
-      exact Nat.pos_of_ne_zero (by simpa using this)
-    rw [dropZeroQuota_eq_self hpos]
-
-private theorem lastQuotaFrom_dropZeroQuota {α : Type} :
-    ∀ (prevQ : ℕ) (bs : List (PartBlock α)),
-      bs.any (fun b => decide (b.quota = 0)) = true →
-      lastQuotaFrom 0 (dropZeroQuota PartBlock.quota bs) = lastQuotaFrom prevQ bs
-  | _, [], hzero => by simp at hzero
-  | prevQ, b :: bs, hzero => by
-    simp only [dropZeroQuota]
-    by_cases hr : bs.any (fun x => decide (x.quota = 0)) = true
-    · simp only [hr, ↓reduceIte]
-      exact lastQuotaFrom_dropZeroQuota b.quota bs hr
-    · have hr' : bs.any (fun x => decide (x.quota = 0)) = false := Bool.eq_false_iff.mpr hr
-      have hb0 : b.quota = 0 := by
-        simp only [List.any_cons, hr', Bool.or_false, decide_eq_true_eq] at hzero
-        exact hzero
-      simp only [hr', Bool.false_eq_true, hb0, ↓reduceIte, lastQuotaFrom]
-
-private theorem lastQuota_dropZeroQuota {α : Type} (bs : List (PartBlock α)) :
-    lastQuota (dropZeroQuota PartBlock.quota bs) = lastQuota bs := by
-  by_cases hzero : bs.any (fun b => decide (b.quota = 0)) = true
-  · exact lastQuotaFrom_dropZeroQuota 0 bs hzero
-  · have hpos : ∀ b ∈ bs, 0 < b.quota := by
-      intro b hb
-      have := List.any_eq_false.mp (Bool.eq_false_iff.mpr hzero) b hb
-      exact Nat.pos_of_ne_zero (by simpa using this)
-    rw [dropZeroQuota_eq_self hpos]
 
 private theorem lastQuotaFrom_append {α : Type} (q : ℕ) (bs₁ bs₂ : List (PartBlock α)) :
     lastQuotaFrom q (bs₁ ++ bs₂) = lastQuotaFrom (lastQuotaFrom q bs₁) bs₂ := by
@@ -323,6 +292,22 @@ private theorem lastMarksFrom_append {α : Type} (prev : Finset α)
   induction lvs₁ generalizing prev with
   | nil => rfl
   | cons lv rest ih => exact ih lv.marks
+
+private theorem lastMarks_dropZeroQuota {α : Type} (lvs : List (PartLevel α))
+    (hcard : ∀ lv ∈ lvs, lv.marks.card = lv.quota) :
+    lastMarks (dropZeroQuota PartLevel.quota lvs) = lastMarks lvs := by
+  rcases dropZeroQuota_cases PartLevel.quota lvs with
+    ⟨_, hdrop⟩ | ⟨pref, z, suf, rfl, hz0, _, hdrop⟩
+  · rw [hdrop]
+  · have hzm : z.marks = ∅ := Finset.card_eq_zero.mp ((hcard z (by simp)).trans hz0)
+    simp [hdrop, lastMarks, lastMarksFrom_append, lastMarksFrom, hzm]
+
+private theorem lastQuota_dropZeroQuota {α : Type} (bs : List (PartBlock α)) :
+    lastQuota (dropZeroQuota PartBlock.quota bs) = lastQuota bs := by
+  rcases dropZeroQuota_cases PartBlock.quota bs with
+    ⟨_, hdrop⟩ | ⟨pref, z, suf, rfl, hz0, _, hdrop⟩
+  · rw [hdrop]
+  · simp [hdrop, lastQuota, lastQuotaFrom_append, lastQuotaFrom, hz0]
 
 section Decidable
 
@@ -483,41 +468,24 @@ private theorem validLevelsRaw_marks_card {k : ℕ} {seen prevMarks : Finset α}
     · exact hcard
     · exact ih hrest x hx'
 
-private theorem validLevelsRaw_dropZeroQuota_of_any {k : ℕ} {seen prevMarks : Finset α}
-    {lvs : List (PartLevel α)} (h : ValidLevelsRaw k seen prevMarks lvs)
-    (hzero : lvs.any (fun lv => decide (lv.quota = 0)) = true) :
-    ValidLevelsFrom k ∅ ∅ (dropZeroQuota PartLevel.quota lvs) := by
-  induction lvs generalizing seen prevMarks with
-  | nil => simp at hzero
-  | cons lv rest ih =>
-    obtain ⟨_, _, _, _, hcard, hrest⟩ := h
-    simp only [dropZeroQuota]
-    by_cases hr : rest.any (fun x => decide (x.quota = 0)) = true
-    · simp only [hr, ↓reduceIte]
-      exact ih hrest hr
-    · have hr' : rest.any (fun x => decide (x.quota = 0)) = false := Bool.eq_false_iff.mpr hr
-      have hlv0 : lv.quota = 0 := by
-        simp only [List.any_cons, hr', Bool.or_false, decide_eq_true_eq] at hzero
-        exact hzero
-      have hmarks0 : lv.marks = ∅ := Finset.card_eq_zero.mp (hcard.trans hlv0)
-      simp only [hr, hlv0, ↓reduceIte]
-      rw [hmarks0] at hrest
-      refine validLevelsRaw_toFrom (validLevelsRaw_mono_seen (Finset.empty_subset _) hrest) ?_
-      intro x hx
-      have hne := List.any_eq_false.mp hr' x hx
-      exact Nat.pos_of_ne_zero (by simpa using hne)
+private theorem validLevelsRaw_of_append {k : ℕ} {seen prevMarks : Finset α}
+    {pref suf : List (PartLevel α)} (h : ValidLevelsRaw k seen prevMarks (pref ++ suf)) :
+    ∃ seen', ValidLevelsRaw k seen' (lastMarksFrom prevMarks pref) suf := by
+  induction pref generalizing seen prevMarks with
+  | nil => exact ⟨seen, h⟩
+  | cons lv rest ih => exact ih h.2.2.2.2.2
 
 private theorem validLevelsRaw_dropZeroQuota {k : ℕ} {lvs : List (PartLevel α)}
     (h : ValidLevelsRaw k ∅ ∅ lvs) :
     ValidLevelsFrom k ∅ ∅ (dropZeroQuota PartLevel.quota lvs) := by
-  by_cases hzero : lvs.any (fun lv => decide (lv.quota = 0)) = true
-  · exact validLevelsRaw_dropZeroQuota_of_any h hzero
-  · have hpos : ∀ lv ∈ lvs, 0 < lv.quota := by
-      intro lv hlv
-      have hne := List.any_eq_false.mp (Bool.eq_false_iff.mpr hzero) lv hlv
-      exact Nat.pos_of_ne_zero (by simpa using hne)
-    rw [dropZeroQuota_eq_self hpos]
-    exact validLevelsRaw_toFrom h hpos
+  rcases dropZeroQuota_cases PartLevel.quota lvs with
+    ⟨hpos, hdrop⟩ | ⟨pref, z, suf, rfl, hz0, hpos, hdrop⟩
+  · exact hdrop.symm ▸ validLevelsRaw_toFrom h hpos
+  · obtain ⟨seen', hz⟩ := validLevelsRaw_of_append h
+    have hzm : z.marks = ∅ := Finset.card_eq_zero.mp (hz.2.2.2.2.1.trans hz0)
+    rw [hdrop]
+    exact validLevelsRaw_toFrom
+      (validLevelsRaw_mono_seen (Finset.empty_subset _) (hzm ▸ hz.2.2.2.2.2)) hpos
 
 private theorem validLevelsFrom_lastMarks_subset {k : ℕ} {seen prevMarks : Finset α}
     {lvs : List (PartLevel α)} (h : ValidLevelsFrom k seen prevMarks lvs) :
@@ -580,40 +548,23 @@ private theorem validBlocksRaw_toFrom {k : ℕ} {seen : Finset α} {prevQ : ℕ}
     exact ⟨hd, hpos b List.mem_cons_self, hlt, hq,
       ih hrest (fun x hx => hpos x (List.mem_cons_of_mem b hx))⟩
 
-private theorem validBlocksRaw_dropZeroQuota_of_any {k : ℕ} {seen : Finset α} {prevQ : ℕ}
-    {bs : List (PartBlock α)} (h : ValidBlocksRaw k seen prevQ bs)
-    (hzero : bs.any (fun b => decide (b.quota = 0)) = true) :
-    ValidBlocksFrom k ∅ 0 (dropZeroQuota PartBlock.quota bs) := by
-  induction bs generalizing seen prevQ with
-  | nil => simp at hzero
-  | cons b bs ih =>
-    obtain ⟨_, _, _, hrest⟩ := h
-    simp only [dropZeroQuota]
-    by_cases hr : bs.any (fun x => decide (x.quota = 0)) = true
-    · simp only [hr, ↓reduceIte]
-      exact ih hrest hr
-    · have hr' : bs.any (fun x => decide (x.quota = 0)) = false := Bool.eq_false_iff.mpr hr
-      have hb0 : b.quota = 0 := by
-        simp only [List.any_cons, hr', Bool.or_false, decide_eq_true_eq] at hzero
-        exact hzero
-      simp only [hr, hb0, ↓reduceIte]
-      rw [hb0] at hrest
-      refine validBlocksRaw_toFrom (validBlocksRaw_mono_seen (Finset.empty_subset _) hrest) ?_
-      intro x hx
-      have hne := List.any_eq_false.mp hr' x hx
-      exact Nat.pos_of_ne_zero (by simpa using hne)
+private theorem validBlocksRaw_of_append {k : ℕ} {seen : Finset α} {prevQ : ℕ}
+    {pref suf : List (PartBlock α)} (h : ValidBlocksRaw k seen prevQ (pref ++ suf)) :
+    ∃ seen', ValidBlocksRaw k seen' (lastQuotaFrom prevQ pref) suf := by
+  induction pref generalizing seen prevQ with
+  | nil => exact ⟨seen, h⟩
+  | cons b rest ih => exact ih h.2.2.2
 
 private theorem validBlocksRaw_dropZeroQuota {k : ℕ} {bs : List (PartBlock α)}
     (h : ValidBlocksRaw k ∅ 0 bs) :
     ValidBlocksFrom k ∅ 0 (dropZeroQuota PartBlock.quota bs) := by
-  by_cases hzero : bs.any (fun b => decide (b.quota = 0)) = true
-  · exact validBlocksRaw_dropZeroQuota_of_any h hzero
-  · have hpos : ∀ b ∈ bs, 0 < b.quota := by
-      intro b hb
-      have hne := List.any_eq_false.mp (Bool.eq_false_iff.mpr hzero) b hb
-      exact Nat.pos_of_ne_zero (by simpa using hne)
-    rw [dropZeroQuota_eq_self hpos]
-    exact validBlocksRaw_toFrom h hpos
+  rcases dropZeroQuota_cases PartBlock.quota bs with
+    ⟨hpos, hdrop⟩ | ⟨pref, z, suf, rfl, hz0, hpos, hdrop⟩
+  · exact hdrop.symm ▸ validBlocksRaw_toFrom h hpos
+  · obtain ⟨seen', hz⟩ := validBlocksRaw_of_append h
+    rw [hdrop]
+    exact validBlocksRaw_toFrom
+      (validBlocksRaw_mono_seen (Finset.empty_subset _) (hz0 ▸ hz.2.2.2)) hpos
 
 private theorem validBlocksFrom_disjoint_seen {k : ℕ} {seen : Finset α} {prevQ : ℕ}
     {bs : List (PartBlock α)} (h : ValidBlocksFrom k seen prevQ bs) :
@@ -853,7 +804,7 @@ private theorem promoteLevels_spec {k : ℕ} {seen prevMarks : Finset α}
       exact ⟨⟨hd, hqlt, hqeq, hmsub, hmcard, hraw⟩, hpages_eq, hout_mem, hlast, hout_iff⟩
 
 /-- Initial controller memory `⟨[], s₀⟩` satisfies `ValidPartMem k` and projects to `s₀`. -/
-theorem validPartMem_init {k : ℕ} {s₀ : Finset α} (hs₀ : ValidCache k s₀) :
+private theorem validPartMem_init {k : ℕ} {s₀ : Finset α} (hs₀ : ValidCache k s₀) :
     ValidPartMem k ⟨[], s₀⟩ ∧ (⟨[], s₀⟩ : PartMem α).cache = s₀ :=
   ⟨⟨trivial, Finset.disjoint_empty_right _,
     by simpa [ValidCache, lastMarks, lastMarksFrom] using hs₀,
@@ -861,7 +812,7 @@ theorem validPartMem_init {k : ℕ} {s₀ : Finset α} (hs₀ : ValidCache k s�
 
 /-- Every supported outcome of `partitionStep` preserves `ValidPartMem k` and projects to a
 `ValidStep` of `Paging.problem α k`. -/
-theorem validPartMem_step {k : ℕ} (hk : 0 < k) {m : PartMem α} (p : α)
+private theorem validPartMem_step {k : ℕ} (hk : 0 < k) {m : PartMem α} (p : α)
     (hm : ValidPartMem k m) {m' : PartMem α} (hm' : m' ∈ (partitionStep k m p).support) :
     ValidPartMem k m' ∧ ValidStep k m.cache p m'.cache := by
   dsimp only [partitionStep] at hm'
@@ -993,8 +944,8 @@ noncomputable abbrev partitionStrategy (k : ℕ) (hk : 0 < k) :
   project m := m.cache
   init s₀ := ⟨[], s₀⟩
   step m p := partitionStep k m p
-  valid_init hs₀ := validPartMem_init hs₀
-  valid_step p hm _ hm' := validPartMem_step hk p hm hm'
+  valid_init hs₀ := by exact validPartMem_init hs₀
+  valid_step p hm _ hm' := by exact validPartMem_step hk p hm hm'
 
 /-- Single-step expected cost of `partitionStrategy` depends only on whether `p` is cached. -/
 theorem stepExpectedCost_partitionStrategy {k : ℕ} (hk : 0 < k) (m : PartMem α) (p : α) :
@@ -1333,6 +1284,70 @@ private theorem hitOrPick_map_erase {M : Finset α} {x : α} :
     · have hMe : M = ∅ := Finset.not_nonempty_iff_eq_empty.mp hM
       simp [hMe]
 
+private theorem uniformOfFinset_bind_hitOrPick_propagate {seen prev pages' elig' : Finset α}
+    {b : PartBlock α} {bs : List (PartBlock α)} {x : α}
+    (hqpos : 0 < b.quota) (helig_card : (b.pages ∪ prev).card = b.quota + 1)
+    (hprev : prev ⊆ seen) (hx_elig : x ∈ b.pages ∪ prev)
+    (herase_elig : (b.pages ∪ prev).erase x = elig')
+    (hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty)
+    (hne' : (elig'.powersetCard (b.quota - 1)).Nonempty)
+    (hprop : ∀ M, M ⊆ b.pages ∪ seen → M.card = b.quota → ∀ e ∈ M,
+      (levelsLaw bs M).bind (fun rest => (propagateLevels rest e).map Prod.fst) =
+        levelsLaw (decQuotas bs) (M.erase e)) :
+    (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
+      (levelsLaw bs M).bind fun rest =>
+        ((hitOrPick M x).bind fun e =>
+          (propagateLevels rest e).map fun res =>
+            (⟨pages', b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
+    (uniformOfFinset (elig'.powersetCard (b.quota - 1)) hne').bind fun M' =>
+      (levelsLaw (decQuotas bs) M').map fun rest' => ⟨pages', b.quota - 1, M'⟩ :: rest' := by
+  have hstep :
+      (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
+        (levelsLaw bs M).bind fun rest =>
+          ((hitOrPick M x).bind fun e =>
+            (propagateLevels rest e).map fun res =>
+              (⟨pages', b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
+      (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
+        (hitOrPick M x).bind fun e =>
+          (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
+            ⟨pages', b.quota - 1, M.erase e⟩ :: rest') := by
+    refine bind_congr_on_support _ _ _ fun M hM => ?_
+    rw [mem_support_uniformOfFinset_iff] at hM
+    obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
+    have hMne : M.Nonempty := Finset.card_pos.mp (hMcard ▸ hqpos)
+    have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
+    have hcomm :
+        ((levelsLaw bs M).bind fun rest =>
+          ((hitOrPick M x).bind fun e =>
+            (propagateLevels rest e).map fun res =>
+              (⟨pages', b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
+        ((hitOrPick M x).bind fun e =>
+          ((levelsLaw bs M).bind fun rest =>
+            (propagateLevels rest e).map Prod.fst).map fun rest' =>
+              ⟨pages', b.quota - 1, M.erase e⟩ :: rest') := by
+      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+      rw [PMF.bind_comm]
+    rw [hcomm]
+    refine bind_congr_on_support _ _ _ fun e he => ?_
+    rw [hprop M hMseen hMcard e (mem_support_hitOrPick hMne he).1]
+  rw [hstep]
+  have hcollapse :
+      ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
+        (hitOrPick M x).bind fun e =>
+          (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
+            ⟨pages', b.quota - 1, M.erase e⟩ :: rest') =
+      ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
+        if x ∈ M then PMF.pure (M.erase x) else uniformErase M).bind fun M' =>
+          (levelsLaw (decQuotas bs) M').map fun rest' =>
+            ⟨pages', b.quota - 1, M'⟩ :: rest' := by
+    rw [PMF.bind_bind]
+    refine bind_congr_on_support _ _ _ fun M _ => ?_
+    rw [← hitOrPick_map_erase, PMF.bind_map]
+    rfl
+  rw [hcollapse, uniformOfFinset_powersetCard_hitOrErase hx_elig hqpos (by omega : b.quota ≤ _)]
+  congr 1
+  simp only [herase_elig]
+
 private theorem levelsLaw_bind_propagate {k : ℕ} {seen prev : Finset α}
     {bs : List (PartBlock α)} {x : α}
     (hbs : ValidBlocksFrom k seen prev.card bs) (hprev : prev ⊆ seen) (hx : x ∈ prev) :
@@ -1357,55 +1372,8 @@ private theorem levelsLaw_bind_propagate {k : ℕ} {seen prev : Finset α}
         rw [← herase_elig, Finset.card_erase_of_mem hx_elig]; omega)
     simp only [levelsLaw, decQuotas, dite_eq_left hne, dite_eq_left hne', PMF.bind_bind,
       PMF.bind_map, Function.comp_def, propagateLevels]
-    have hstep :
-        (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
-          (levelsLaw bs M).bind fun rest =>
-            ((hitOrPick M x).bind fun e =>
-              (propagateLevels rest e).map fun res =>
-                (⟨b.pages, b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
-        (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
-          (hitOrPick M x).bind fun e =>
-            (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
-              ⟨b.pages, b.quota - 1, M.erase e⟩ :: rest') := by
-      refine bind_congr_on_support _ _ _ fun M hM => ?_
-      rw [mem_support_uniformOfFinset_iff] at hM
-      obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
-      have hMne : M.Nonempty := Finset.card_pos.mp (hMcard ▸ hqpos)
-      have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
-      have hcomm :
-          ((levelsLaw bs M).bind fun rest =>
-            ((hitOrPick M x).bind fun e =>
-              (propagateLevels rest e).map fun res =>
-                (⟨b.pages, b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
-          ((hitOrPick M x).bind fun e =>
-            ((levelsLaw bs M).bind fun rest =>
-              (propagateLevels rest e).map Prod.fst).map fun rest' =>
-                ⟨b.pages, b.quota - 1, M.erase e⟩ :: rest') := by
-        simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-        rw [PMF.bind_comm]
-      rw [hcomm]
-      refine bind_congr_on_support _ _ _ fun e he => ?_
-      have heM : e ∈ M := (mem_support_hitOrPick hMne he).1
-      rw [ih (hMcard.symm ▸ hrest) hMseen heM]
-    rw [hstep]
-    have hcollapse :
-        ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
-          (hitOrPick M x).bind fun e =>
-            (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
-              ⟨b.pages, b.quota - 1, M.erase e⟩ :: rest') =
-        ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
-          if x ∈ M then PMF.pure (M.erase x) else uniformErase M).bind fun M' =>
-            (levelsLaw (decQuotas bs) M').map fun rest' =>
-              ⟨b.pages, b.quota - 1, M'⟩ :: rest' := by
-      rw [PMF.bind_bind]
-      refine bind_congr_on_support _ _ _ fun M _ => ?_
-      rw [← hitOrPick_map_erase, PMF.bind_map]
-      rfl
-    rw [hcollapse]
-    have hhit := uniformOfFinset_powersetCard_hitOrErase hx_elig hqpos (by omega : b.quota ≤ _)
-    rw [hhit]
-    congr 1
-    simp only [herase_elig]
+    exact uniformOfFinset_bind_hitOrPick_propagate hqpos helig_card hprev hx_elig herase_elig
+      hne hne' fun M hMseen hMcard e heM => ih (hMcard.symm ▸ hrest) hMseen heM
 
 private theorem levelsLaw_bind_promote {k : ℕ} {seen prev : Finset α}
     {bs : List (PartBlock α)} {p : α}
@@ -1433,55 +1401,9 @@ private theorem levelsLaw_bind_promote {k : ℕ} {seen prev : Finset α}
           rw [← herase_elig, Finset.card_erase_of_mem hp_elig]; omega)
       simp only [promoteBlocks, hp_b, ↓reduceIte, levelsLaw, dite_eq_left hne, dite_eq_left hne',
         PMF.bind_bind, PMF.bind_map, Function.comp_def, promoteLevels]
-      have hstep :
-          (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
-            (levelsLaw bs M).bind fun rest =>
-              ((hitOrPick M p).bind fun e =>
-                (propagateLevels rest e).map fun res =>
-                  (⟨b.pages.erase p, b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
-          (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
-            (hitOrPick M p).bind fun e =>
-              (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
-                ⟨b.pages.erase p, b.quota - 1, M.erase e⟩ :: rest') := by
-        refine bind_congr_on_support _ _ _ fun M hM => ?_
-        rw [mem_support_uniformOfFinset_iff] at hM
-        obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
-        have hMne : M.Nonempty := Finset.card_pos.mp (hMcard ▸ hqpos)
-        have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
-        have hcomm :
-            ((levelsLaw bs M).bind fun rest =>
-              ((hitOrPick M p).bind fun e =>
-                (propagateLevels rest e).map fun res =>
-                  (⟨b.pages.erase p, b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
-            ((hitOrPick M p).bind fun e =>
-              ((levelsLaw bs M).bind fun rest =>
-                (propagateLevels rest e).map Prod.fst).map fun rest' =>
-                  ⟨b.pages.erase p, b.quota - 1, M.erase e⟩ :: rest') := by
-          simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-          rw [PMF.bind_comm]
-        rw [hcomm]
-        refine bind_congr_on_support _ _ _ fun e he => ?_
-        have heM : e ∈ M := (mem_support_hitOrPick hMne he).1
-        rw [levelsLaw_bind_propagate (hMcard.symm ▸ hrest) hMseen heM]
-      rw [hstep]
-      have hcollapse :
-          ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
-            (hitOrPick M p).bind fun e =>
-              (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
-                ⟨b.pages.erase p, b.quota - 1, M.erase e⟩ :: rest') =
-          ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
-            if p ∈ M then PMF.pure (M.erase p) else uniformErase M).bind fun M' =>
-              (levelsLaw (decQuotas bs) M').map fun rest' =>
-                ⟨b.pages.erase p, b.quota - 1, M'⟩ :: rest' := by
-        rw [PMF.bind_bind]
-        refine bind_congr_on_support _ _ _ fun M _ => ?_
-        rw [← hitOrPick_map_erase, PMF.bind_map]
-        rfl
-      rw [hcollapse]
-      have hhit := uniformOfFinset_powersetCard_hitOrErase hp_elig hqpos (by omega : b.quota ≤ _)
-      rw [hhit]
-      congr 1
-      simp only [herase_elig]
+      exact uniformOfFinset_bind_hitOrPick_propagate hqpos helig_card hprev hp_elig herase_elig
+        hne hne' fun M hMseen hMcard e heM =>
+          levelsLaw_bind_propagate (hMcard.symm ▸ hrest) hMseen heM
     · have hp_rest : p ∈ blocksPages bs := (Finset.mem_union.mp hp_bs).resolve_left hp_b
       have hp_seen' : p ∉ b.pages ∪ seen := by simp [hp_b, hp_seen]
       simp only [promoteBlocks, hp_b, ↓reduceIte, levelsLaw, dite_eq_left hne, PMF.bind_bind,
@@ -1542,9 +1464,7 @@ private theorem levelsLaw_map_dropZeroQuota_of_any {k : ℕ} {seen prev : Finset
         (fun _ => levelsLaw (dropZeroQuota PartBlock.quota bs) ∅) hconst]
       simp [PMF.bind_const]
     · have hr' : bs.any (fun x => decide (x.quota = 0)) = false := Bool.eq_false_iff.mpr hr
-      have hb0 : b.quota = 0 := by
-        simp only [List.any_cons, hr', Bool.or_false, decide_eq_true_eq] at hzero
-        exact hzero
+      have hb0 : b.quota = 0 := dropZeroQuota_head_zero hzero hr'
       simp only [hr', Bool.false_eq_true, hb0, ↓reduceIte]
       have hpure : uniformOfFinset ((b.pages ∪ prev).powersetCard 0)
           (by simp) = PMF.pure ∅ := by
@@ -1566,10 +1486,7 @@ private theorem levelsLaw_map_dropZeroQuota {k : ℕ} {bs : List (PartBlock α)}
       levelsLaw (dropZeroQuota PartBlock.quota bs) ∅ := by
   by_cases hzero : bs.any (fun b => decide (b.quota = 0)) = true
   · exact levelsLaw_map_dropZeroQuota_of_any hbs (Finset.empty_subset _) hzero
-  · have hpos : ∀ b ∈ bs, 0 < b.quota := by
-      intro b hb
-      have hne := List.any_eq_false.mp (Bool.eq_false_iff.mpr hzero) b hb
-      exact Nat.pos_of_ne_zero (by simpa using hne)
+  · have hpos := forall_pos_of_any_zero_eq_false (Bool.eq_false_iff.mpr hzero)
     rw [dropZeroQuota_eq_self hpos, ← PMF.bind_pure_comp]
     conv_rhs => rw [← PMF.bind_pure (levelsLaw bs ∅)]
     refine bind_congr_on_support _ _ _ fun lvs hlvs => ?_
@@ -1577,11 +1494,7 @@ private theorem levelsLaw_map_dropZeroQuota {k : ℕ} {bs : List (PartBlock α)}
     have hno : lvs.any (fun lv => decide (lv.quota = 0)) = false := by
       rw [dropZeroQuota_any_eq hqmap]
       exact Bool.eq_false_iff.mpr hzero
-    have hpos_lvs : ∀ lv ∈ lvs, 0 < lv.quota := by
-      intro lv hlv
-      have hne := List.any_eq_false.mp hno lv hlv
-      exact Nat.pos_of_ne_zero (by simpa using hne)
-    simp [Function.comp_apply, dropZeroQuota_eq_self hpos_lvs]
+    simp [Function.comp_apply, dropZeroQuota_eq_self (forall_pos_of_any_zero_eq_false hno)]
 
 private theorem levelsLaw_append_singleton (bs : List (PartBlock α)) (bnew : PartBlock α)
     (prev : Finset α) :
@@ -1606,20 +1519,6 @@ private theorem levelsLaw_append_singleton (bs : List (PartBlock α)) (bnew : Pa
     refine congrArg (PMF.bind _) (funext fun lvs => ?_)
     simp only [PMF.map_comp, Function.comp_def]
     rfl
-
-private theorem uniformOfFinset_powersetCard_sub_one {S : Finset α} {k : ℕ}
-    (hk : 0 < k) (hS : S.card = k) :
-    (uniformOfFinset S (Finset.card_pos.mp (hS ▸ hk))).map (fun e => S.erase e) =
-      uniformOfFinset (S.powersetCard (k - 1)) (Finset.powersetCard_nonempty.mpr (by omega)) := by
-  have hpure :
-      uniformOfFinset (S.powersetCard k) (Finset.powersetCard_nonempty.mpr (by omega)) =
-        PMF.pure S := by
-    ext U
-    have hself : S.powersetCard k = {S} := hS ▸ Finset.powersetCard_self S
-    by_cases hUS : U = S <;> simp [hself, uniformOfFinset_apply, hUS, PMF.pure_apply]
-  have herase := uniformOfFinset_powersetCard_erase (S := S) (t := k) hk (by omega)
-  rw [hpure, PMF.pure_bind, uniformErase, dite_eq_left (Finset.card_pos.mp (hS ▸ hk))] at herase
-  exact herase
 
 /-- **Exact distribution invariant of McGeoch–Sleator Partition.** Stepping `partLaw tr` by
 `partitionStep` on any request `p` yields `partLaw (stepPartTracker k tr p)`. -/
@@ -2057,7 +1956,7 @@ private theorem blocksMissProb_of_notMem_blocksPages {bs : List (PartBlock α)} 
 
 /-- Single-step harmonic potential inequality: each intermediate request in `blocks` is paid out of
 `partPotential`, and each outside request increases `cost + potential` by at most `harmonic k`. -/
-theorem stepPartCost_add_potential_le {k : ℕ} (hk : 0 < k) {tr : PartTracker α}
+private theorem stepPartCost_add_potential_le {k : ℕ} (hk : 0 < k) {tr : PartTracker α}
     (htr : ValidPartTracker k tr) (p : α) :
     stepPartCost tr p + partPotential (stepPartTracker k tr p) ≤
       (if isOutsideReq tr p then harmonic k else 0) + partPotential tr := by
@@ -2083,7 +1982,7 @@ theorem stepPartCost_add_potential_le {k : ℕ} (hk : 0 < k) {tr : PartTracker �
         linarith
 
 /-- Telescoped harmonic potential inequality over any request sequence `reqs`. -/
-theorem partExpectedCost_add_potential_le {k : ℕ} (hk : 0 < k) {tr : PartTracker α}
+private theorem partExpectedCost_add_potential_le {k : ℕ} (hk : 0 < k) {tr : PartTracker α}
     (htr : ValidPartTracker k tr) (reqs : List α) :
     partExpectedCost k tr reqs + partPotential (runPartTracker k tr reqs) ≤
       harmonic k * (outsideCount k tr reqs : ℚ) + partPotential tr := by
@@ -2106,8 +2005,10 @@ theorem partExpectedCost_le_harmonic_mul_outsideCount {k : ℕ} (hk : 0 < k) {s�
     partExpectedCost k (initPartTracker s₀) reqs ≤
       harmonic k * (outsideCount k (initPartTracker s₀) reqs : ℚ) := by
   have h := partExpectedCost_add_potential_le hk (validPartTracker_init hs₀) reqs
-  rw [partPotential_init, add_zero] at h
-  linarith [partPotential_nonneg (runPartTracker k (initPartTracker s₀) reqs)]
+  have hinit : partPotential (initPartTracker s₀) = 0 := rfl
+  have hnn : 0 ≤ partPotential (runPartTracker k (initPartTracker s₀) reqs) :=
+    blocksPotential_nonneg _
+  linarith
 
 /-! ### Offline deficit lower bound (`#outside ≤ OPT`) -/
 
@@ -2144,32 +2045,22 @@ private theorem blocksDeficit_le_of_step_mem_top {k : ℕ} {top C C' : Finset α
       (card_sdiff_le_of_step hstep (Finset.mem_union_right _ hp_top)) prevQ)
       (blocksDeficit_le_of_step_mem_top hstep hp_top b.quota bs)
 
-private theorem blocksDeficit_dropZeroQuota_of_any (top C : Finset α) :
-    ∀ (prevQ : ℕ) (bs : List (PartBlock α)),
-      bs.any (fun b => decide (b.quota = 0)) = true →
-      blocksDeficit top C 0 (dropZeroQuota PartBlock.quota bs) ≤ blocksDeficit top C prevQ bs
-  | _, [], hzero => by simp at hzero
-  | prevQ, b :: bs, hzero => by
-    simp only [dropZeroQuota, blocksDeficit]
-    by_cases hr : bs.any (fun x => decide (x.quota = 0)) = true
-    · simp only [hr, ↓reduceIte]
-      exact (blocksDeficit_dropZeroQuota_of_any top C b.quota bs hr).trans (le_max_right _ _)
-    · have hr' : bs.any (fun x => decide (x.quota = 0)) = false := Bool.eq_false_iff.mpr hr
-      have hb0 : b.quota = 0 := by
-        simp only [List.any_cons, hr', Bool.or_false, decide_eq_true_eq] at hzero
-        exact hzero
-      simp only [hr, hb0, ↓reduceIte]
-      exact le_max_right _ _
+private theorem blocksDeficit_le_append (top C : Finset α) :
+    ∀ (prevQ : ℕ) (pref suf : List (PartBlock α)),
+      blocksDeficit top C (lastQuotaFrom prevQ pref) suf ≤ blocksDeficit top C prevQ (pref ++ suf)
+  | _, [], _ => le_rfl
+  | _, b :: pref, suf =>
+    (blocksDeficit_le_append top C b.quota pref suf).trans (le_max_right _ _)
 
 private theorem blocksDeficit_dropZeroQuota_le (top C : Finset α) (bs : List (PartBlock α)) :
     blocksDeficit top C 0 (dropZeroQuota PartBlock.quota bs) ≤ blocksDeficit top C 0 bs := by
-  by_cases hzero : bs.any (fun b => decide (b.quota = 0)) = true
-  · exact blocksDeficit_dropZeroQuota_of_any top C 0 bs hzero
-  · have hpos : ∀ b ∈ bs, 0 < b.quota := by
-      intro b hb
-      have hne := List.any_eq_false.mp (Bool.eq_false_iff.mpr hzero) b hb
-      exact Nat.pos_of_ne_zero (by simpa using hne)
-    rw [dropZeroQuota_eq_self hpos]
+  rcases dropZeroQuota_cases PartBlock.quota bs with
+    ⟨_, hdrop⟩ | ⟨pref, z, suf, rfl, hz0, _, hdrop⟩
+  · rw [hdrop]
+  · have hle := blocksDeficit_le_append top C 0 (pref ++ [z]) suf
+    simp only [List.append_assoc, List.singleton_append, lastQuotaFrom_append,
+      lastQuotaFrom, hz0] at hle
+    rwa [hdrop]
 
 private theorem card_sdiff_insert_of_mem {C U : Finset α} {p : α} (hpC : p ∈ C) (hpU : p ∉ U) :
     (C \ insert p U).card = (C \ U).card - 1 := by
@@ -2325,8 +2216,9 @@ private theorem le_offlineDeficit_of_mem_sdiff {tr : PartTracker α} {C : Finset
   | cons b bs =>
     simp only [blocksDeficit, Nat.sub_zero]
     have hpU : p ∉ b.pages ∪ blocksPages bs ∪ tr.top := by
-      simp [h, blocksPages] at hp_bs
-      simp [hp_bs.1, hp_bs.2, hp_top]
+      simp only [h, blocksPages, Finset.mem_union, not_or] at hp_bs
+      simp only [Finset.mem_union, not_or]
+      exact ⟨hp_bs, hp_top⟩
     exact (Nat.succ_le_of_lt
       (Finset.card_pos.mpr ⟨p, Finset.mem_sdiff.mpr ⟨hpC, hpU⟩⟩)).trans (le_max_left _ _)
 
