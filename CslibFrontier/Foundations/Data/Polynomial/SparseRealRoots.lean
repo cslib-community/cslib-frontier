@@ -230,23 +230,7 @@ private theorem card_support_prod_le {m t : ℕ} (g : Fin m → Polynomial ℝ)
     rw [Fin.prod_univ_castSucc, pow_succ]
     have h1 := ih (fun j ↦ g j.castSucc) (fun j ↦ hg j.castSucc)
     have h2 := hg (Fin.last m)
-    have hmul : ∀ P Q : Polynomial ℝ, (P * Q).support.card ≤ P.support.card * Q.support.card := by
-      intro P Q
-      have hsub : (P * Q).support ⊆ (P.support ×ˢ Q.support).image (fun p ↦ p.1 + p.2) := by
-        intro d hd
-        rw [Polynomial.mem_support_iff, Polynomial.coeff_mul] at hd
-        by_contra hnot
-        apply hd
-        refine Finset.sum_eq_zero fun pq hpq ↦ ?_
-        by_cases h1' : pq.1 ∈ P.support
-        · by_cases h2' : pq.2 ∈ Q.support
-          · exfalso; apply hnot
-            exact Finset.mem_image.mpr ⟨pq, Finset.mem_product.mpr ⟨h1', h2'⟩,
-              Finset.mem_antidiagonal.mp hpq⟩
-          · rw [Polynomial.notMem_support_iff.mp h2']; simp
-        · rw [Polynomial.notMem_support_iff.mp h1']; simp
-      exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (by simp))
-    exact (hmul _ _).trans (Nat.mul_le_mul h1 h2)
+    exact Polynomial.card_support_mul_le.trans (Nat.mul_le_mul h1 h2)
 
 /-- Every nonzero sum of `k` products of `m` real polynomials, each with at most `t` monomials
 (`k, t ≥ 1`), has at most `2 * k * t ^ m - 1` distinct real roots. -/

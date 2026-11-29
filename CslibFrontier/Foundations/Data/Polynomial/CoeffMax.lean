@@ -65,24 +65,19 @@ variable {R : Type*} [Semiring R] [SemilatticeSup R]
 
 /-- Coefficientwise supremum of two univariate polynomials `p, q : Polynomial R`, characterized by
 `(coeffMax p q).coeff n = p.coeff n ⊔ q.coeff n` for all `n : ℕ`. -/
-noncomputable def coeffMax (p q : _root_.Polynomial R) : _root_.Polynomial R := by
-  classical
-  exact ∑ i ∈ p.support ∪ q.support, _root_.Polynomial.monomial i (p.coeff i ⊔ q.coeff i)
+noncomputable def coeffMax (p q : _root_.Polynomial R) : _root_.Polynomial R :=
+  AddMonoidAlgebra.coeffEquiv.symm
+    (Finsupp.zipWith (· ⊔ ·) (sup_idem 0)
+      (AddMonoidAlgebra.coeffEquiv p) (AddMonoidAlgebra.coeffEquiv q))
 
 /-- Every coefficient of `coeffMax p q` equals the supremum of the corresponding coefficients of
 `p` and `q`. -/
 @[simp]
 theorem coeff_coeffMax (p q : _root_.Polynomial R) (n : ℕ) :
     (coeffMax p q).coeff n = p.coeff n ⊔ q.coeff n := by
-  classical
-  unfold coeffMax
-  rw [_root_.Polynomial.finsetSum_coeff]
-  simp only [_root_.Polynomial.coeff_monomial, Finsupp.single_apply]
-  rw [Finset.sum_ite_eq']
-  split_ifs with hn
-  · rfl
-  · simp only [Finset.mem_union, not_or, _root_.Polynomial.mem_support_iff, not_not] at hn
-    rw [hn.1, hn.2, sup_idem]
+  change (AddMonoidAlgebra.coeffEquiv (coeffMax p q)) n = _
+  simp only [coeffMax, Equiv.apply_symm_apply, Finsupp.zipWith_apply]
+  rfl
 
 /-- Commutativity of `coeffMax`. -/
 theorem coeffMax_comm (p q : _root_.Polynomial R) : coeffMax p q = coeffMax q p := by
@@ -195,24 +190,19 @@ variable {R : Type*} [Semiring R] [SemilatticeInf R]
 
 /-- Coefficientwise infimum of two univariate polynomials `p, q : Polynomial R`, characterized by
 `(coeffMin p q).coeff n = p.coeff n ⊓ q.coeff n` for all `n : ℕ`. -/
-noncomputable def coeffMin (p q : _root_.Polynomial R) : _root_.Polynomial R := by
-  classical
-  exact ∑ i ∈ p.support ∪ q.support, _root_.Polynomial.monomial i (p.coeff i ⊓ q.coeff i)
+noncomputable def coeffMin (p q : _root_.Polynomial R) : _root_.Polynomial R :=
+  AddMonoidAlgebra.coeffEquiv.symm
+    (Finsupp.zipWith (· ⊓ ·) (inf_idem 0)
+      (AddMonoidAlgebra.coeffEquiv p) (AddMonoidAlgebra.coeffEquiv q))
 
 /-- Every coefficient of `coeffMin p q` equals the infimum of the corresponding coefficients of
 `p` and `q`. -/
 @[simp]
 theorem coeff_coeffMin (p q : _root_.Polynomial R) (n : ℕ) :
     (coeffMin p q).coeff n = p.coeff n ⊓ q.coeff n := by
-  classical
-  unfold coeffMin
-  rw [_root_.Polynomial.finsetSum_coeff]
-  simp only [_root_.Polynomial.coeff_monomial, Finsupp.single_apply]
-  rw [Finset.sum_ite_eq']
-  split_ifs with hn
-  · rfl
-  · simp only [Finset.mem_union, not_or, _root_.Polynomial.mem_support_iff, not_not] at hn
-    rw [hn.1, hn.2, inf_idem]
+  change (AddMonoidAlgebra.coeffEquiv (coeffMin p q)) n = _
+  simp only [coeffMin, Equiv.apply_symm_apply, Finsupp.zipWith_apply]
+  rfl
 
 /-- Commutativity of `coeffMin`. -/
 theorem coeffMin_comm (p q : _root_.Polynomial R) : coeffMin p q = coeffMin q p := by
