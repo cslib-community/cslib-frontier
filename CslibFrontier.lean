@@ -924,6 +924,7 @@ public import CslibFrontier.Logics.FirstOrder.Reduction
 public import CslibFrontier.Foundations.Data.Polynomial.TruncatedJetBridge
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchTransfer
 public import CslibFrontier.Foundations.Combinatorics.Expander.MatchingPaths
+public import CslibFrontier.Computability.Probabilistic.Sampling.SubsetUnranking
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.MatrixInput
 public import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.Membership
@@ -2985,6 +2986,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Select.Cost
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 public import CslibFrontier.Crypto.Computational.MLDSA.Signing
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
+public import CslibFrontier.Computability.Probabilistic.Sampling.FisherYates
 public import CslibFrontier.Foundations.Data.List.Sort
 public import CslibFrontier.Computability.PCP.TwoProverGame.RotationStrategy
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Overlap
