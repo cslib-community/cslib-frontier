@@ -258,26 +258,12 @@ theorem residueAggMatrix_eq_U_mul_V (ps : List ℕ) (hps : ∀ p ∈ ps, 0 < p) 
     · rfl
 
 private theorem omegaRoot_pow_ne_one {N j : ℕ} (hj1 : 1 ≤ j) (hj2 : j < N) :
-    omegaRoot N ^ j ≠ 1 := by
-  intro h
-  have hN : 0 < N := by omega
-  rw [← zpow_natCast, omegaRoot_zpow_eq_one_iff hN] at h
-  have hle : N ≤ j := Nat.le_of_dvd (by omega) (Int.natCast_dvd_natCast.mp h)
-  omega
+    omegaRoot N ^ j ≠ 1 :=
+  (Complex.isPrimitiveRoot_exp N (by omega)).pow_ne_one_of_pos_of_lt (by omega) hj2
 
-private theorem omegaRoot_pow_injOn {N : ℕ} :
-    ∀ {j₁ j₂ : ℕ}, 1 ≤ j₁ → j₁ < N → 1 ≤ j₂ → j₂ < N →
-      omegaRoot N ^ j₁ = omegaRoot N ^ j₂ → j₁ = j₂ := by
-  intro j₁ j₂ hj₁l hj₁u hj₂l hj₂u h
-  have hN : 0 < N := by omega
-  wlog hle : j₂ ≤ j₁ generalizing j₁ j₂
-  · exact (this hj₂l hj₂u hj₁l hj₁u h.symm (Nat.le_of_not_ge hle)).symm
-  have hmul : omegaRoot N ^ (j₁ - j₂) * omegaRoot N ^ j₂ = 1 * omegaRoot N ^ j₂ := by
-    rw [← pow_add, Nat.sub_add_cancel hle, h, one_mul]
-  have hsub : omegaRoot N ^ (j₁ - j₂) = 1 :=
-    mul_right_cancel₀ (pow_ne_zero _ (Complex.exp_ne_zero _)) hmul
-  by_contra hne
-  exact omegaRoot_pow_ne_one (by omega) (by omega) hsub
+private theorem omegaRoot_pow_injOn {N : ℕ} {j₁ j₂ : ℕ} (_ : 1 ≤ j₁) (hj₁u : j₁ < N)
+    (_ : 1 ≤ j₂) (hj₂u : j₂ < N) (h : omegaRoot N ^ j₁ = omegaRoot N ^ j₂) : j₁ = j₂ :=
+  (Complex.isPrimitiveRoot_exp N (by omega)).pow_inj hj₁u hj₂u h
 
 private theorem omegaRoot_pow_ne_of_coprime {p q j k : ℕ}
     (hcop : Nat.Coprime p q) (hj1 : 1 ≤ j) (hj2 : j < p) (hk1 : 1 ≤ k) (hk2 : k < q) :

@@ -12,6 +12,7 @@ public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.GroupTheory.Perm.Sign
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+public import Mathlib.LinearAlgebra.Matrix.MvPolynomial
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 
 import Mathlib.Algebra.BigOperators.Fin
@@ -37,7 +38,6 @@ arbitrary row partitions.
 * `Cslib.Matrix.immanant`: the immanant `∑ σ, χ σ * ∏ i, M i (σ i)`.
 * `Cslib.Matrix.immanantMinor`: the `(i₀, j₀)`-th immanant minor
   `∑ σ with σ i₀ = j₀, χ σ * ∏ k ≠ i₀, M k (σ k)`.
-* `Cslib.Matrix.genericMatrix`: the symbolic `n × n` matrix of indeterminates `X (i, j)`.
 * `Cslib.Matrix.principalMinor`: the principal minor obtained by deleting rows and columns
   in a finite index set `B`.
 * `Cslib.Matrix.laplaceBasePerm`: canonical permutation sending the first `s` indices in
@@ -243,34 +243,29 @@ theorem exists_perm_corrupted_above_diag :
         left_inv := fun x ↦ by cases x using Fin.cases <;> simp
         right_inv := fun x ↦ by cases x using Fin.cases <;> simp
       }
+      have hlift_pred : ∀ (k₀ x : Fin (n + 1)) (τ : Equiv.Perm (Fin n)), x ≠ k₀ →
+          ∃ a : Fin n, a.succ = (Equiv.swap 0 k₀).symm x ∧
+            ((Equiv.swap 0 k₀ * lift τ).symm x : ℕ) = (τ.symm a : ℕ) + 1 := by
+        intro k₀ x τ hxk
+        have hne0 : (Equiv.swap 0 k₀).symm x ≠ 0 := fun h0 ↦
+          hxk (by simpa using (Equiv.symm_apply_eq (Equiv.swap 0 k₀)).mp h0)
+        obtain ⟨a, ha⟩ := Fin.exists_succ_eq_of_ne_zero hne0
+        refine ⟨a, ha, ?_⟩
+        change ((lift τ).symm ((Equiv.swap 0 k₀).symm x) : ℕ) = (τ.symm a : ℕ) + 1
+        rw [← ha]
+        simp [lift]
       refine ⟨sr * lift τr, sc * lift τc, fun p hp ↦ ?_⟩
       have hp2_ne : p.2 ≠ j₀ := fun h ↦ hj₀_free p.1 (h ▸ hp)
-      have hsc_ne : sc.symm p.2 ≠ 0 := by
-        intro h0
-        apply hp2_ne
-        have : p.2 = sc 0 := (Equiv.symm_apply_eq sc).mp h0
-        simpa [sc] using this
-      obtain ⟨b, hb⟩ := Fin.exists_succ_eq_of_ne_zero hsc_ne
-      have hcol_val : ((sc * lift τc).symm p.2 : ℕ) = (τc.symm b : ℕ) + 1 := by
-        change ((lift τc).symm (sc.symm p.2) : ℕ) = (τc.symm b : ℕ) + 1
-        rw [← hb]
-        simp [lift]
+      obtain ⟨b, hb, hcol_val⟩ := hlift_pred j₀ p.2 τc hp2_ne
       by_cases hp1 : p.1 = i₀
       · have hsr0 : sr.symm p.1 = 0 := by simp [sr, hp1]
         have hrow_val : ((sr * lift τr).symm p.1 : ℕ) = 0 := by
           change ((lift τr).symm (sr.symm p.1) : ℕ) = 0
           rw [hsr0]; simp [lift]
+        dsimp only [sr, sc] at hrow_val
+        rw [hrow_val, hcol_val]
         omega
-      · have hsr_ne : sr.symm p.1 ≠ 0 := by
-          intro h0
-          apply hp1
-          have : p.1 = sr 0 := (Equiv.symm_apply_eq sr).mp h0
-          simpa [sr] using this
-        obtain ⟨a, ha⟩ := Fin.exists_succ_eq_of_ne_zero hsr_ne
-        have hrow_val : ((sr * lift τr).symm p.1 : ℕ) = (τr.symm a : ℕ) + 1 := by
-          change ((lift τr).symm (sr.symm p.1) : ℕ) = (τr.symm a : ℕ) + 1
-          rw [← ha]
-          simp [lift]
+      · obtain ⟨a, ha, hrow_val⟩ := hlift_pred i₀ p.1 τr hp1
         have hab : (a, b) ∈ S' := by
           refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
           have h1 : sr a.succ = p.1 := by rw [ha, Equiv.apply_symm_apply]
@@ -346,18 +341,19 @@ theorem immanant_ne_zero_of_corrupted_lt {F σ : Type*} [CommRing F] [IsDomain F
       (Finset.prod_ne_zero_iff.mpr fun i _ ↦ X_ne_zero _)
   exact hne hφ0
 
-/-- The symbolic immanant of `genericMatrix F n` is nonzero over any integral domain for every
-nowhere-zero character `χ`. -/
+/-- The symbolic immanant of `Matrix.mvPolynomialX (Fin n) (Fin n) F` is nonzero over any
+integral domain for every nowhere-zero character `χ`. -/
 theorem immanant_genericMatrix_ne_zero {F : Type*} [CommRing F] [IsDomain F] {n : ℕ}
     (χ : Equiv.Perm (Fin n) → F) (hχ : ∀ τ, χ τ ≠ 0) :
-    immanant (C ∘ χ) (genericMatrix F n) ≠ 0 := by
+    immanant (C ∘ χ) (Matrix.mvPolynomialX (Fin n) (Fin n) F) ≠ 0 := by
   cases n with
   | zero =>
     rw [immanant_upperTriangular _ _ (fun i ↦ Fin.elim0 i)]
     simp [hχ]
   | succ m =>
     exact immanant_ne_zero_of_corrupted_lt χ hχ (Function.Embedding.refl _) ∅
-      (by simp) (genericMatrix F (m + 1)) (fun _ _ _ ↦ rfl)
+      (by simp) (Matrix.mvPolynomialX (Fin (m + 1)) (Fin (m + 1)) F)
+      (fun _ _ _ ↦ rfl)
 
 /-- Lift `τ : Equiv.Perm (Fin n)` to `Equiv.Perm (Fin (n + 1))` fixing `0`. -/
 private def liftPermZero {n : ℕ} (τ : Equiv.Perm (Fin n)) : Equiv.Perm (Fin (n + 1)) where
@@ -672,9 +668,9 @@ private theorem natDegree_colScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n : 
 
 theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     (χ : Equiv.Perm (Fin n) → F) (hχ : ∀ τ, χ τ ≠ 0) :
-    Irreducible (immanant (C ∘ χ) (genericMatrix F n)) := by
+    Irreducible (immanant (C ∘ χ) (Matrix.mvPolynomialX (Fin n) (Fin n) F)) := by
   classical
-  set P := immanant (C ∘ χ) (genericMatrix F n)
+  set P := immanant (C ∘ χ) (Matrix.mvPolynomialX (Fin n) (Fin n) F)
   have hP_ne : P ≠ 0 := immanant_genericMatrix_ne_zero χ hχ
   have hsum_eval : ∀ (f : Fin n → Fin n × Fin n →₀ ℕ) (p : Fin n × Fin n),
       (∑ a : Fin n, f a) p = ∑ a : Fin n, f a p := fun f p ↦
@@ -684,7 +680,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     intro σ
     rw [show P = ∑ τ : Equiv.Perm (Fin n),
         monomial (∑ i : Fin n, Finsupp.single (i, τ i) 1) (χ τ) by
-      simp only [P, immanant, comp_apply, genericMatrix, Matrix.of_apply]
+      simp only [P, immanant, comp_apply, Matrix.mvPolynomialX_apply]
       refine Finset.sum_congr rfl fun τ _ ↦ ?_
       have hprod : ∏ i : Fin n, (X (i, τ i) : MvPolynomial (Fin n × Fin n) F) =
           monomial (∑ i : Fin n, Finsupp.single (i, τ i) 1) 1 := by
@@ -729,7 +725,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     · intro h; exact absurd (Finset.mem_univ σ) h
   have hrow_P : ∀ i₀ : Fin n, rowScaleHom F i₀ P = Polynomial.C P * Polynomial.X := by
     intro i₀
-    simp only [P, immanant, map_sum, map_mul, map_prod, comp_apply, genericMatrix, Matrix.of_apply]
+    simp only [P, immanant, map_sum, map_mul, map_prod, comp_apply, Matrix.mvPolynomialX_apply]
     rw [Finset.sum_mul]
     refine Finset.sum_congr rfl fun σ _ ↦ ?_
     have hC : rowScaleHom F i₀ (C (χ σ)) = Polynomial.C (C (χ σ)) := by
@@ -754,7 +750,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     ring
   have hcol_P : ∀ j₀ : Fin n, colScaleHom F j₀ P = Polynomial.C P * Polynomial.X := by
     intro j₀
-    simp only [P, immanant, map_sum, map_mul, map_prod, comp_apply, genericMatrix, Matrix.of_apply]
+    simp only [P, immanant, map_sum, map_mul, map_prod, comp_apply, Matrix.mvPolynomialX_apply]
     rw [Finset.sum_mul]
     refine Finset.sum_congr rfl fun σ _ ↦ ?_
     have hC : colScaleHom F j₀ (C (χ σ)) = Polynomial.C (C (χ σ)) := by
@@ -800,42 +796,16 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
   rcases hneither with ⟨hAnu, hBnu⟩
   have hAne : A ≠ 0 := fun h0 ↦ hP_ne (by rw [hAB, h0, zero_mul])
   have hBne : B ≠ 0 := fun h0 ↦ hP_ne (by rw [hAB, h0, mul_zero])
-  have hA_var : A.vars.Nonempty := by
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty] at hemp
-    have hdeg0 : A.totalDegree = 0 := by
-      refine Nat.eq_zero_of_le_zero ?_
-      rw [totalDegree]
-      refine Finset.sup_le fun m hm ↦ ?_
-      by_contra hpos
-      have hne0 : m ≠ 0 := fun h0 ↦ by simp [h0] at hpos
-      obtain ⟨p, hp⟩ := DFunLike.ne_iff.mp hne0
-      have hpv : p ∈ A.vars :=
-        (vars_def A).symm ▸ Multiset.mem_toFinset.mpr
-          (mem_degrees.mpr ⟨m, mem_support_iff.mp hm, Finsupp.mem_support_iff.mpr hp⟩)
-      rw [hemp] at hpv; exact Finset.notMem_empty _ hpv
-    have hAC := totalDegree_eq_zero_iff_eq_C.mp hdeg0
-    have hc0 : A.coeff 0 ≠ 0 := fun h ↦ hAne (by rw [hAC, h, map_zero])
-    exact hAnu (hAC ▸ (IsUnit.mk0 (A.coeff 0) hc0).map C)
-  have hB_var : B.vars.Nonempty := by
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty] at hemp
-    have hdeg0 : B.totalDegree = 0 := by
-      refine Nat.eq_zero_of_le_zero ?_
-      rw [totalDegree]
-      refine Finset.sup_le fun m hm ↦ ?_
-      by_contra hpos
-      have hne0 : m ≠ 0 := fun h0 ↦ by simp [h0] at hpos
-      obtain ⟨p, hp⟩ := DFunLike.ne_iff.mp hne0
-      have hpv : p ∈ B.vars :=
-        (vars_def B).symm ▸ Multiset.mem_toFinset.mpr
-          (mem_degrees.mpr ⟨m, mem_support_iff.mp hm, Finsupp.mem_support_iff.mpr hp⟩)
-      rw [hemp] at hpv; exact Finset.notMem_empty _ hpv
-    have hBC := totalDegree_eq_zero_iff_eq_C.mp hdeg0
-    have hc0 : B.coeff 0 ≠ 0 := fun h ↦ hBne (by rw [hBC, h, map_zero])
-    exact hBnu (hBC ▸ (IsUnit.mk0 (B.coeff 0) hc0).map C)
-  obtain ⟨⟨i₁, j₁⟩, hAij⟩ := hA_var
-  obtain ⟨⟨i₂, j₂⟩, hBij⟩ := hB_var
+  have hnonunit_has_var : ∀ {Q : MvPolynomial (Fin n × Fin n) F},
+      Q ≠ 0 → ¬IsUnit Q → ∃ p : Fin n × Fin n, p ∈ Q.vars := by
+    intro Q hQne hQnu
+    by_contra hnone
+    have hve : Q.vars = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun p hp ↦ hnone ⟨p, hp⟩
+    have hQC := MvPolynomial.vars_eq_empty_iff_eq_C.mp hve
+    have hc0 : Q.coeff 0 ≠ 0 := fun hc ↦ hQne (by rw [hQC, hc, map_zero])
+    exact hQnu (hQC ▸ (IsUnit.mk0 (Q.coeff 0) hc0).map C)
+  obtain ⟨⟨i₁, j₁⟩, hAij⟩ := hnonunit_has_var hAne hAnu
+  obtain ⟨⟨i₂, j₂⟩, hBij⟩ := hnonunit_has_var hBne hBnu
   have hrow_disj : ∀ i : Fin n, (∃ j, (i, j) ∈ A.vars) → ∀ j, (i, j) ∉ B.vars := by
     intro i ⟨j, hjA⟩
     have hAr_ne : rowScaleHom F i A ≠ 0 := fun h0 ↦ hAne (by
