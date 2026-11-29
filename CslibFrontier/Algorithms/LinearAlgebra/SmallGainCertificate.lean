@@ -104,14 +104,9 @@ private theorem exists_lt_one_forall_le {β : Type*} (f : β → ℝ) :
     · exact le_max_left _ _
     · exact (hl c hc).trans (le_max_right _ _)
 
-/-- A bound `‖z‖² ≤ r` with `r < 1` gives `‖z‖ ≤ √r` with `√r < 1`. -/
-private theorem norm_le_sqrt {z : ℂ} {r : ℝ} (h : ‖z‖ ^ 2 ≤ r) : ‖z‖ ≤ Real.sqrt r :=
-  Real.le_sqrt_of_sq_le h
-
-private theorem sqrt_lt_one {r : ℝ} (h : r < 1) : Real.sqrt r < 1 := by
-  rcases le_or_gt r 0 with h0 | h0
-  · rw [Real.sqrt_eq_zero'.2 h0]; exact one_pos
-  · exact (Real.sqrt_lt' one_pos).2 (by simpa using h)
+/-- `√r < 1` for every real `r < 1`. -/
+private theorem sqrt_lt_one {r : ℝ} (h : r < 1) : Real.sqrt r < 1 :=
+  (Real.sqrt_lt' one_pos).2 (by simpa using h)
 
 /-! ### Banded certificates -/
 
@@ -168,7 +163,7 @@ theorem norm_loop_le_of_loopGainCheck {G₁ : RatLTI n₁ 1 1} {G₂ : RatLTI n�
     (coverBands LoopBand.lo bands) fun x hx => by
       have := (hb x hx).2
       exact_mod_cast this
-  refine ⟨Real.sqrt r, sqrt_lt_one hr, fun ω => norm_le_sqrt ?_⟩
+  refine ⟨Real.sqrt r, sqrt_lt_one hr, fun ω => Real.le_sqrt_of_sq_le ?_⟩
   obtain ⟨⟨B, b⟩, hx, hω⟩ := exists_mem_coverBands h0 ω
   obtain ⟨⟨h₁, h₂⟩, -⟩ := hb _ hx
   have e₁ := G₁.sq_norm_le_of_gainLe h₁ hω
@@ -192,7 +187,7 @@ theorem norm_le_of_gainBelowOneCheck {G : RatLTI n 1 1} {bands : List GainBand}
   obtain ⟨r, hr, hle⟩ := exists_lt_one_forall_le
     (fun x : FreqBand × GainBand => ((x.2.gainSq : ℚ) : ℝ))
     (coverBands GainBand.lo bands) fun x hx => by exact_mod_cast (hb x hx).2
-  refine ⟨Real.sqrt r, sqrt_lt_one hr, fun ω => norm_le_sqrt ?_⟩
+  refine ⟨Real.sqrt r, sqrt_lt_one hr, fun ω => Real.le_sqrt_of_sq_le ?_⟩
   obtain ⟨⟨B, b⟩, hx, hω⟩ := exists_mem_coverBands h0 ω
   exact (G.sq_norm_le_of_gainLe (hb _ hx).1 hω).trans (hle _ hx)
 
@@ -210,8 +205,10 @@ theorem feedback_isHurwitz_of_loopGainCheck {G₁ : RatLTI n₁ 1 1} {G₂ : Rat
 /-- **Banded small gain against a unit-bounded block.** If the state matrix of the SISO model
 `G` is Hurwitz and the check `|H| < 1` accepts, then for every SISO system `Δ` with a Hurwitz
 state matrix and `|Δ(iω)| ≤ 1` for all `ω`, every well-posed feedback loop of `G` and `Δ` with
-`|σ| ≤ 1` is internally stable. With `G` a model of `-W₂ T` this is the robust-stability test
-for multiplicative uncertainty; see `LTISystem.feedback_isHurwitz_of_norm_le`. -/
+`|σ| ≤ 1` is internally stable: the supplied realization has a Hurwitz state matrix. With `G` a
+model of `-W₂ T` this is the small-gain step of the sufficiency proof of the robust-stability
+test for multiplicative uncertainty; relating the realization to the perturbed plant–controller
+loop is client work (see `LTISystem.feedback_isHurwitz_of_norm_le`). -/
 theorem feedback_isHurwitz_of_gainBelowOneCheck {G : RatLTI n 1 1} {bands : List GainBand}
     {k : Type*} [Fintype k] [DecidableEq k] {Δ : LTISystem k (Fin 1) (Fin 1)} {σ : ℝ}
     (hw : G.toSystem.WellPosed Δ σ) (hG : G.toSystem.A.IsHurwitz) (hΔ : Δ.A.IsHurwitz)
