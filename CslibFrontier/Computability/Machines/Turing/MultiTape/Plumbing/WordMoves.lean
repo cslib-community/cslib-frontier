@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
+import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ForwardWork
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -240,6 +242,54 @@ theorem runsBetween_copyBack (w v : List Symbol) (oA oB : ℤ) (out : List Symbo
       (by simp only [copyBack, tr_ofTr, q₀_ofTr]) rfl rfl (fun i => by fin_cases i <;> rfl)
       (fun i => by fin_cases i <;> simp <;> omega)]
   exact runFrom_copyBack_loop w v _ oA oB _ rfl rfl out
+
+/-- Move the word on tape zero in front of the word on tape one. Both heads start
+at the beginnings of their respective words, and the input head is stationary. -/
+noncomputable def prependWorkWord (Symbol : Type*) :
+    MultiTapeTM 2 Symbol (Unit ⊕ CopyBackState) :=
+  (((forwardWork Symbol).extendTapes (tapeEmb 0)).seq (copyBack Symbol)).freezeInput
+
+/-- The first tape is cleared, and the second head ends at the first cell of the joined word.
+The move takes linear time in the first word's length, independent of the second. -/
+theorem runsBetween_prependWorkWord (w v : List Symbol) (oA oB : ℤ)
+    (pos : Fin (input.length + 2)) (out : List Symbol) :
+    RunsBetween (prependWorkWord Symbol)
+      (FreezeInput.atPos pos (tapesCfg [] ![w, v] ![oA, oB] ![oA, oB] out))
+      (FreezeInput.atPos pos (tapesCfg [] ![[], w ++ v] ![oA, oB - w.length]
+        ![oA, oB - w.length] out))
+      (w.length + 1 + (w.length + 2)) (2 * (w.length + 1 + (w.length + 2) + 1)) := by
+  let start := tapesCfg [] ![w, v] ![oA, oB] ![oA, oB] out
+  let middle := tapesCfg [] ![w, v] ![oA, oB] ![oA + w.length, oB] out
+  have hscan : RunsBetween (forwardWork Symbol)
+      (tapesCfg [] (fun _ => w) (fun _ => oA) (fun _ => oA) out)
+      (tapesCfg [] (fun _ => w) (fun _ => oA) (fun _ => oA + w.length) out)
+      (w.length + 1) (1 * (w.length + 1 + 1)) := by
+    apply RunsBetween.of_runFrom
+    have h := congrArg (Cfg.shift (fun _ => oA))
+      (runFrom_forwardWork (input := ([] : List Symbol)) 1 w out (Nat.zero_add w.length))
+    rw [← runFrom_shift] at h
+    simpa [tapesCfg, Cfg.shift, Cfg.withState, add_comm] using h
+  have hview : viewCfg (tapeEmb 0) start =
+      tapesCfg [] (fun _ => w) (fun _ => oA) (fun _ => oA) out := by
+    simp [start, tapeEmb_apply]
+  rw [← hview] at hscan
+  have hmid : embed (tapeEmb 0)
+      (tapesCfg [] (fun _ => w) (fun _ => oA) (fun _ => oA + w.length) out)
+      start.workTapes start.workTapePos = middle := by
+    apply embed_tapesCfg (ws := ![w, v]) (o := ![oA, oB]) (h := ![oA, oB])
+    · simp [tapeEmb_apply]
+    · intro i hi
+      fin_cases i
+      · exact (hi ⟨0, rfl⟩).elim
+      · simp
+  have hfirst := hscan.extendTapes (tapeEmb 0)
+  rw [hmid] at hfirst
+  have hfull := hfirst.seq (runsBetween_copyBack (input := []) w v oA oB out)
+  apply RunsBetween.of_runFrom
+  change (((forwardWork Symbol).extendTapes (tapeEmb 0)).seq (copyBack Symbol)).freezeInput.runFrom
+    (FreezeInput.atPos pos (start.withState (some _))) _ = _
+  rw [FreezeInput.runFrom_atPos]
+  exact congrArg (FreezeInput.atPos pos) hfull.1
 
 /-! ### Erasing a framed word -/
 
