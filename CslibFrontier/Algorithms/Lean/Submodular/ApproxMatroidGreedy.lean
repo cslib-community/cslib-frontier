@@ -58,11 +58,10 @@ marginal-gain oracle instead of an exact maximizer ([CalinescuChekuriPalVondrak2
   `indep`, an `α`-approximate feasible selector (`0 ≤ α`), and any independent `O ⊆ xs.toFinset`,
   `α * f O + (p : β) * f ∅ ≤ ((p : β) + α) * f G`.
 * `div_add_mul_le_approxMatroidGreedy`: ordered-field form
-  `(α / ((p : β) + α)) * f O ≤ f G` when `0 < α` and `0 ≤ f ∅`, together with its `α = 1`
-  specialization (`div_succ_le_approxMatroidGreedy_one`), matroid specialization
-  (`div_add_mul_le_approxMatroidGreedy_of_matroid`), `k`-matroid intersection specialization
-  (`div_add_mul_le_approxMatroidGreedy_of_iInter_matroid`), and modular-objective bound
-  (`mul_sum_le_natCast_mul_sum_approxMatroidGreedy`).
+  `(α / ((p : β) + α)) * f O ≤ f G` when `0 < α` and `0 ≤ f ∅`, together with its matroid
+  specialization (`div_add_mul_le_approxMatroidGreedy_of_matroid`), `k`-matroid intersection
+  specialization (`div_add_mul_le_approxMatroidGreedy_of_iInter_matroid`), and modular-objective
+  bound (`mul_sum_le_natCast_mul_sum_approxMatroidGreedy`).
 * `mul_add_natCast_mul_le_marginalGainMatroidGreedy`,
   `div_add_mul_le_marginalGainMatroidGreedy`: `α / (p + α)` guarantee for a pointwise
   `α`-approximate marginal-gain oracle `α * marginalGain f S c ≤ gain S c ≤ marginalGain f S c`.
@@ -852,20 +851,6 @@ theorem div_add_mul_le_approxMatroidGreedy
   have hpf0 : (0 : β) ≤ (p : β) * f ∅ := mul_nonneg (Nat.cast_nonneg p) hf0
   linarith
 
-/-- Recovering the exact `1 / (p + 1)` Fisher–Nemhauser–Wolsey bound at `r = 1`. -/
-theorem div_succ_le_approxMatroidGreedy_one
-    [Field β] [LinearOrder β] [IsStrictOrderedRing β]
-    {f : Finset α → β} (hf : IsSubmodular f) (hmono : Monotone f) (hf0 : 0 ≤ f ∅)
-    {indep : Finset α → Bool} {p : ℕ} (hsys : IsPSystem (fun S => indep S = true) p)
-    {choose : Finset α → α → List α → α} (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs)
-    (hexact : ∀ S c₀ cs, indep S = true →
-      (∀ x ∈ c₀ :: cs, x ∉ S ∧ indep (insert x S) = true) →
-      ∀ x ∈ c₀ :: cs, marginalGain f S x ≤ marginalGain f S (choose S c₀ cs))
-    {xs : List α} {O : Finset α} (hO : indep O = true) (hOxs : O ⊆ xs.toFinset) :
-    f O / ((p : β) + 1) ≤ f (approxMatroidGreedy choose indep xs) := by
-  simpa only [one_div_mul_eq_div] using div_add_mul_le_approxMatroidGreedy hf hmono hf0 hsys hmem
-    zero_lt_one (fun S c₀ cs hS hc x hx => by simpa using hexact S c₀ cs hS hc x hx) hO hOxs
-
 /-- **`α / (1 + α)` bound over a matroid** (the `p = 1` case). -/
 theorem div_add_mul_le_approxMatroidGreedy_of_matroid
     [Field β] [LinearOrder β] [IsStrictOrderedRing β]
@@ -936,6 +921,23 @@ theorem mul_sum_le_natCast_mul_sum_approxMatroidGreedy
               have hxf := mem_feasibleCandidates.mp (hc ▸ hx)
               exact ⟨hxf.2.1, hxf.2.2⟩) o hfeas
 
+private theorem chooseByMarginalGain_approx [CommRing β] [LinearOrder β]
+    {f : Finset α → β} {indep : Finset α → Bool} {gain : Finset α → α → β} {r : β}
+    (hlo : ∀ S c, indep S = true → c ∉ S → indep (insert c S) = true →
+      r * marginalGain f S c ≤ gain S c)
+    (hhi : ∀ S c, indep S = true → c ∉ S → indep (insert c S) = true →
+      gain S c ≤ marginalGain f S c)
+    (S : Finset α) (c₀ : α) (cs : List α) (hS : indep S = true)
+    (hfeas : ∀ x ∈ c₀ :: cs, x ∉ S ∧ indep (insert x S) = true) :
+    ∀ x ∈ c₀ :: cs, r * marginalGain f S x ≤
+      marginalGain f S (chooseByMarginalGain gain S c₀ cs) := by
+  intro x hx
+  have hcmem := chooseByMarginalGain_mem gain S c₀ cs
+  have hx_f := hfeas x hx
+  have hc_f := hfeas _ hcmem
+  exact (hlo S x hS hx_f.1 hx_f.2).trans
+    ((le_gain_chooseByMarginalGain gain S c₀ cs hx).trans (hhi S _ hS hc_f.1 hc_f.2))
+
 /-- **`α / (p + α)` Bound for a Pointwise Approximate Marginal-Gain Oracle** (ring form):
 if `r * marginalGain f S c ≤ gain S c ≤ marginalGain f S c` for every feasible `c ∉ S` at
 independent `S`, then `marginalGainMatroidGreedy gain indep xs` achieves
@@ -950,15 +952,9 @@ theorem mul_add_natCast_mul_le_marginalGainMatroidGreedy
     (hhi : ∀ S c, indep S = true → c ∉ S → indep (insert c S) = true →
       gain S c ≤ marginalGain f S c)
     {xs : List α} {O : Finset α} (hO : indep O = true) (hOxs : O ⊆ xs.toFinset) :
-    r * f O + (p : β) * f ∅ ≤ ((p : β) + r) * f (marginalGainMatroidGreedy gain indep xs) := by
-  refine mul_add_natCast_mul_le_approxMatroidGreedy hf hmono hsys
-    (chooseByMarginalGain_mem gain) hr ?_ hO hOxs
-  intro S c₀ cs hS hfeas x hx
-  have hcmem := chooseByMarginalGain_mem gain S c₀ cs
-  have hx_f := hfeas x hx
-  have hc_f := hfeas _ hcmem
-  exact (hlo S x hS hx_f.1 hx_f.2).trans
-    ((le_gain_chooseByMarginalGain gain S c₀ cs hx).trans (hhi S _ hS hc_f.1 hc_f.2))
+    r * f O + (p : β) * f ∅ ≤ ((p : β) + r) * f (marginalGainMatroidGreedy gain indep xs) :=
+  mul_add_natCast_mul_le_approxMatroidGreedy hf hmono hsys (chooseByMarginalGain_mem gain) hr
+    (chooseByMarginalGain_approx hlo hhi) hO hOxs
 
 /-- **`α / (p + α)` Bound for a Pointwise Approximate Marginal-Gain Oracle**, ordered-field form:
 `(r / ((p : β) + r)) * f O ≤ f (marginalGainMatroidGreedy gain indep xs)` when `0 < r` and
@@ -973,15 +969,9 @@ theorem div_add_mul_le_marginalGainMatroidGreedy
     (hhi : ∀ S c, indep S = true → c ∉ S → indep (insert c S) = true →
       gain S c ≤ marginalGain f S c)
     {xs : List α} {O : Finset α} (hO : indep O = true) (hOxs : O ⊆ xs.toFinset) :
-    (r / ((p : β) + r)) * f O ≤ f (marginalGainMatroidGreedy gain indep xs) := by
-  refine div_add_mul_le_approxMatroidGreedy hf hmono hf0 hsys
-    (chooseByMarginalGain_mem gain) hr ?_ hO hOxs
-  intro S c₀ cs hS hfeas x hx
-  have hcmem := chooseByMarginalGain_mem gain S c₀ cs
-  have hx_f := hfeas x hx
-  have hc_f := hfeas _ hcmem
-  exact (hlo S x hS hx_f.1 hx_f.2).trans
-    ((le_gain_chooseByMarginalGain gain S c₀ cs hx).trans (hhi S _ hS hc_f.1 hc_f.2))
+    (r / ((p : β) + r)) * f O ≤ f (marginalGainMatroidGreedy gain indep xs) :=
+  div_add_mul_le_approxMatroidGreedy hf hmono hf0 hsys (chooseByMarginalGain_mem gain) hr
+    (chooseByMarginalGain_approx hlo hhi) hO hOxs
 
 end Approximation
 

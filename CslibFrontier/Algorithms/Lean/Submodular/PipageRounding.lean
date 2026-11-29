@@ -29,6 +29,11 @@ This module develops the multilinear extension `F(x)` of a set function `f : Fin
 the matroid independence polytope `P(M)`, and deterministic pipage rounding
 ([CalinescuChekuriPalVondrak2011], Section 3.2).
 
+`multilinearExt` is defined directly on set functions `Finset ι → β` as a computable finite sum
+over `Finset ι` (enabling direct ordered-field evaluation in `continuousGreedy`), distinct from
+the noncomputable `MvPolynomial`-valued `Cslib.BitString.multilinearExtension` on Boolean cube
+functions `(ι → Bool) → R` in `CslibFrontier/Foundations/BooleanAnalysis/MultilinearExtension.lean`.
+
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.Submodular.subsetWeight`: product-distribution weight

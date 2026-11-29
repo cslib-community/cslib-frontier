@@ -4,31 +4,40 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (test driver)
+
 import CslibFrontier.Algorithms.Lean.Query.Submodular.ApproxMatroidGreedy
 import CslibFrontier.Algorithms.Lean.Submodular.ContinuousGreedy
 import CslibFrontier.Algorithms.Lean.Submodular.MatroidGreedy
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.NormNum
+meta import CslibFrontier.Algorithms.Lean.Query.Submodular.ApproxMatroidGreedy
+meta import CslibFrontier.Algorithms.Lean.Submodular.ContinuousGreedy
+meta import CslibFrontier.Algorithms.Lean.Submodular.MatroidGreedy
 
 /-!
 # Tests for `α/(p+α)` Greedy, Multilinear Extension, Pipage Rounding, and Continuous Greedy
 
-Checks covering:
+This file is itself a `module` client, verifying module-system usability alongside concrete checks:
 1. `α/(p+α)` greedy over `p`-systems with an `α`-approximate marginal-gain oracle (`α = 1/2` and
    `α = 1`), including executable `#guard` checks on `marginalGainMatroidGreedyQuery` verifying
    separate marginal-gain (`SumQuery.countInl`) and independence (`SumQuery.countInr`) query counts.
 2. `multilinearExt`, `multilinearPartial`, and `multilinearSecondPartial` on the tight 3-element
    partition-matroid coverage objective (`matroidTightCover`), including indicator agreement,
-   nonpositivity of mixed second partials, and swap-direction convexity.
-3. `matroidPolytope` membership (`0`, indicators, convex combination `![1/2, 1/2, 1]`) and
-   non-membership witness (`![1, 1, 0] ∉ matroidPolytope matroidTightMatroid`), together with
-   deterministic `pipageRound` recovering the exact optimum `{1, 2}` from `![1/2, 1/2, 1]`.
-4. Discretized `continuousGreedy` at `N = 2` on the `1/2`-tight greedy instance: executable
-   evaluation over `ℚ` gives `![1/2, 1/2, 1]` with `multilinearExt = 3/2`, strictly beating the
-   worst-case greedy value `1` (`exists_tight_submodularMatroidGreedy`), and non-vacuous
-   instantiation of the `(1 - Real.exp (-1) - C/N)` and `ε > 0` theorems over `ℝ`.
+   nonpositivity of mixed second partials, `matroidPolytope` membership and non-membership
+   witnesses, and boundary witnesses for `pipageRound` on a **non-monotone** submodular cut
+   objective and on a **matroid with a loop**.
+3. Discretized `continuousGreedy` and `continuousGreedyRounded` at `N = 2` on the `1/2`-tight
+   greedy instance over `ℚ`: executable evaluation gives `![1/2, 1/2, 1]` with
+   `multilinearExt = 3/2`, `continuousGreedyRounded_indep` and
+   `multilinearExt_le_continuousGreedyRounded` yield an independent set strictly beating the
+   worst-case greedy value `1` (`exists_tight_submodularMatroidGreedy`), and a non-vacuous
+   instantiation of the `(1 - Real.exp (-1) - ε)` theorem over `ℝ`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SubmodularContinuousGreedy
 
@@ -90,15 +99,14 @@ example : ((1 / 2 : ℚ) / ((1 : ℕ) + (1 / 2 : ℚ))) * tightObjQ {1, 2} ≤
     (by norm_num) (fun S c _ _ _ => (halfGain_bounds S c).1)
     (fun S c _ _ _ => (halfGain_bounds S c).2) (by decide) (by decide)
 
-/-- Recovering `1 / (p + 1)` at `α = 1` with the exact marginal-gain oracle. -/
-example : tightObjQ {1, 2} / ((1 : ℕ) + 1 : ℚ) ≤
+/-- Recovering `1 / (p + 1)` directly from `div_add_mul_le_marginalGainMatroidGreedy` at `α = 1`. -/
+example : ((1 : ℚ) / ((1 : ℕ) + 1 : ℚ)) * tightObjQ {1, 2} ≤
     tightObjQ (marginalGainMatroidGreedy (marginalGain tightObjQ) matroidTightIndep [0, 1, 2]) :=
-  div_succ_le_approxMatroidGreedy_one isSubmodular_tightObjQ monotone_tightObjQ (by decide)
-    ((isPSystem_matroid matroidTightMatroid).of_iff matroidTightIndep_iff)
-    (chooseByMarginalGain_mem _) (fun S c₀ cs _ _ x hx =>
-      le_gain_chooseByMarginalGain (marginalGain tightObjQ) S c₀ cs hx) (by decide) (by decide)
+  div_add_mul_le_marginalGainMatroidGreedy isSubmodular_tightObjQ monotone_tightObjQ (by decide)
+    ((isPSystem_matroid matroidTightMatroid).of_iff matroidTightIndep_iff) zero_lt_one
+    (fun _ _ _ _ _ => by simp) (fun _ _ _ _ _ => le_rfl) (by decide) (by decide)
 
-/-! ## 2. Multilinear extension, polytope membership, and non-membership boundary -/
+/-! ## 2. Multilinear extension, polytope membership, and pipage-rounding boundary witnesses -/
 
 /-- The fractional vector `![1/2, 1/2, 1]` produced by 2-step continuous greedy. -/
 private def fracVec : Fin 3 → ℚ := ![1 / 2, 1 / 2, 1]
@@ -165,8 +173,7 @@ example : multilinearSecondPartial tightObjQ fracVec 0 2 ≤ 0 :=
 
 /-- `fracVec = ![1/2, 1/2, 1]` lies in `matroidPolytope matroidTightMatroid` as the midpoint of the
 indicators of independent sets `{0, 2}` and `{1, 2}`. -/
-private theorem fracVec_mem_polytope :
-    fracVec ∈ matroidPolytope (β := ℚ) matroidTightMatroid := by
+example : fracVec ∈ matroidPolytope (β := ℚ) matroidTightMatroid := by
   have h02 : Set.indicator (({0, 2} : Finset (Fin 3)) : Set (Fin 3)) (1 : Fin 3 → ℚ) ∈
       matroidPolytope (β := ℚ) matroidTightMatroid :=
     indicator_mem_matroidPolytope ((matroidTightIndep_iff _).mp (by decide))
@@ -213,6 +220,118 @@ example : (![1, 1, 0] : Fin 3 → ℚ) ∉ matroidPolytope (β := ℚ) matroidTi
   have hrkQ : (matroidRk matroidTightMatroid {0, 1} : ℚ) ≤ 1 := by exact_mod_cast hrk
   linarith
 
+/-- Non-monotone submodular cut function on a single edge `{0, 1}`: `1` on singletons, `0` on
+`∅` and `{0, 1}`. -/
+private def cutObj (S : Finset (Fin 2)) : ℚ :=
+  if S.card = 1 then 1 else 0
+
+private theorem isSubmodular_cutObj : IsSubmodular cutObj := by
+  intro A B
+  have hcard : (A ∪ B).card + (A ∩ B).card = A.card + B.card := Finset.card_union_add_card_inter A B
+  have hA : A.card ≤ 2 := (Finset.card_le_univ A).trans_eq (Fintype.card_fin 2)
+  have hB : B.card ≤ 2 := (Finset.card_le_univ B).trans_eq (Fintype.card_fin 2)
+  have hU : (A ∪ B).card ≤ 2 := (Finset.card_le_univ _).trans_eq (Fintype.card_fin 2)
+  have hI : (A ∩ B).card ≤ 2 := (Finset.card_le_univ _).trans_eq (Fintype.card_fin 2)
+  have hIA : (A ∩ B).card ≤ A.card := Finset.card_le_card Finset.inter_subset_left
+  have hIB : (A ∩ B).card ≤ B.card := Finset.card_le_card Finset.inter_subset_right
+  simp only [cutObj]
+  split_ifs <;> norm_num <;> omega
+
+private theorem not_monotone_cutObj : ¬ Monotone cutObj := by
+  intro hmono
+  have hle : cutObj {0} ≤ cutObj {0, 1} := hmono (by decide)
+  norm_num [cutObj] at hle
+
+private theorem multilinearExt_cutObj_formula (x : Fin 2 → ℚ) :
+    multilinearExt cutObj x = x 0 * (1 - x 1) + x 1 * (1 - x 0) := by
+  have huniv : (Finset.univ : Finset (Finset (Fin 2))) = {∅, {0}, {1}, {0, 1}} := by decide
+  unfold multilinearExt subsetWeight
+  rw [huniv, Finset.sum_insert (by decide), Finset.sum_insert (by decide),
+    Finset.sum_insert (by decide), Finset.sum_singleton]
+  simp only [
+    show (∅ : Finset (Fin 2))ᶜ = {0, 1} by decide,
+    show ({0} : Finset (Fin 2))ᶜ = {1} by decide,
+    show ({1} : Finset (Fin 2))ᶜ = {0} by decide,
+    show ({0, 1} : Finset (Fin 2))ᶜ = ∅ by decide,
+    show cutObj ∅ = 0 by decide,
+    show cutObj {0} = 1 by decide,
+    show cutObj {1} = 1 by decide,
+    show cutObj {0, 1} = 0 by decide,
+    Finset.prod_empty, Finset.prod_singleton]
+  ring
+
+/-- Boundary witness: `pipageRound` succeeds on the **non-monotone** submodular cut function
+`cutObj` at `![1/2, 1/2]` over the free matroid on `Fin 2` (getting a singleton of value `1`). -/
+example :
+    let M : Matroid (Fin 2) := Matroid.freeOn Set.univ
+    let I := pipageRound cutObj M ![1 / 2, 1 / 2]
+    ¬ Monotone cutObj ∧ M.Indep (I : Set (Fin 2)) ∧ (1 / 2 : ℚ) ≤ cutObj I := by
+  dsimp only
+  set M : Matroid (Fin 2) := Matroid.freeOn Set.univ
+  have h01 : Set.indicator (({0, 1} : Finset (Fin 2)) : Set (Fin 2)) (1 : Fin 2 → ℚ) ∈
+      matroidPolytope (β := ℚ) M :=
+    indicator_mem_matroidPolytope (Matroid.freeOn_indep_iff.mpr (Set.subset_univ _))
+  have hmid := convex_matroidPolytope (β := ℚ) M (zero_mem_matroidPolytope M) h01
+    (a := (1 / 2 : ℚ)) (b := (1 / 2 : ℚ)) (by norm_num) (by norm_num) (by norm_num)
+  have heq : ((1 / 2 : ℚ) • (0 : Fin 2 → ℚ) +
+      (1 / 2 : ℚ) • Set.indicator (({0, 1} : Finset (Fin 2)) : Set (Fin 2)) 1) =
+      ![1 / 2, 1 / 2] := by
+    ext i
+    fin_cases i <;> norm_num [Set.indicator_apply]
+  rw [heq] at hmid
+  refine ⟨not_monotone_cutObj, pipageRound_indep cutObj hmid, ?_⟩
+  have hval : multilinearExt cutObj ![1 / 2, 1 / 2] = 1 / 2 := by
+    rw [multilinearExt_cutObj_formula]
+    norm_num
+  exact le_of_eq_of_le hval.symm (multilinearExt_le_pipageRound isSubmodular_cutObj hmid)
+
+/-- Boundary witness on a **matroid with a loop** (`0` is a loop, `1` is a nonloop):
+`![1/2, 0]` is excluded from `matroidPolytope`, while `pipageRound` on `![0, 1/2]` returns an
+independent set avoiding the loop `0` with value at least `1/2`. -/
+example :
+    let M : Matroid (Fin 2) := Matroid.freeOn {1}
+    let I := pipageRound cutObj M ![0, 1 / 2]
+    (![1 / 2, 0] : Fin 2 → ℚ) ∉ matroidPolytope (β := ℚ) M ∧
+      M.Indep (I : Set (Fin 2)) ∧ (0 : Fin 2) ∉ I ∧ (1 / 2 : ℚ) ≤ cutObj I := by
+  dsimp only
+  set M : Matroid (Fin 2) := Matroid.freeOn {1}
+  have hnotmem : (![1 / 2, 0] : Fin 2 → ℚ) ∉ matroidPolytope (β := ℚ) M := by
+    intro hmem
+    have hsum := hmem.2 {0}
+    have hbasis : M.IsBasis' (∅ : Set (Fin 2)) (({0} : Finset (Fin 2)) : Set (Fin 2)) := by
+      refine ⟨⟨M.empty_indep, Set.empty_subset _⟩, fun J ⟨hJ_ind, hJ_sub⟩ _ e heJ => ?_⟩
+      have he0 : e = 0 := by simpa using hJ_sub heJ
+      have he1 : e = 1 := by simpa [M] using Matroid.freeOn_indep_iff.mp hJ_ind heJ
+      exact absurd (he0.symm.trans he1) (by decide)
+    have hrk : matroidRk M ({0} : Finset (Fin 2)) = 0 := by
+      have hcast : ((matroidRk M ({0} : Finset (Fin 2)) : ℕ) : ℕ∞) = 0 := by
+        rw [matroidRk_cast, ← hbasis.encard_eq_eRk]
+        simp
+      exact Nat.cast_injective hcast
+    simp [hrk] at hsum
+    norm_num at hsum
+  have h1 : Set.indicator (({1} : Finset (Fin 2)) : Set (Fin 2)) (1 : Fin 2 → ℚ) ∈
+      matroidPolytope (β := ℚ) M :=
+    indicator_mem_matroidPolytope (Matroid.freeOn_indep_iff.mpr (by simp))
+  have hmid := convex_matroidPolytope (β := ℚ) M (zero_mem_matroidPolytope M) h1
+    (a := (1 / 2 : ℚ)) (b := (1 / 2 : ℚ)) (by norm_num) (by norm_num) (by norm_num)
+  have heq : ((1 / 2 : ℚ) • (0 : Fin 2 → ℚ) +
+      (1 / 2 : ℚ) • Set.indicator (({1} : Finset (Fin 2)) : Set (Fin 2)) 1) = ![0, 1 / 2] := by
+    ext i
+    fin_cases i <;> norm_num [Set.indicator_apply]
+  rw [heq] at hmid
+  have hind : M.Indep ((pipageRound cutObj M ![0, 1 / 2] : Finset (Fin 2)) : Set (Fin 2)) :=
+    pipageRound_indep cutObj hmid
+  have h0not : (0 : Fin 2) ∉ pipageRound cutObj M ![0, 1 / 2] := by
+    intro h0
+    have h01 : (0 : Fin 2) = 1 := by simpa [M] using Matroid.freeOn_indep_iff.mp hind h0
+    exact absurd h01 (by decide)
+  have hval : multilinearExt cutObj ![0, 1 / 2] = 1 / 2 := by
+    rw [multilinearExt_cutObj_formula]
+    norm_num
+  refine ⟨hnotmem, hind, h0not,
+    le_of_eq_of_le hval.symm (multilinearExt_le_pipageRound isSubmodular_cutObj hmid)⟩
+
 /-! ## 3. Continuous greedy beating the `1/2` tight greedy instance + pipage rounding -/
 
 section ContinuousGreedyChecks
@@ -227,12 +346,13 @@ set_option linter.hashCommand false
 
 end ContinuousGreedyChecks
 
-/-- On the tight greedy instance, 2-step `continuousGreedy` followed by `pipageRound` returns an
-independent set with value at least `3/2`, strictly exceeding the `1/2`-tight greedy value `1`
-(and hence attaining the exact optimum `2`). -/
+/-- On the tight greedy instance over `ℚ`, 2-step `continuousGreedyRounded` returns an independent
+set (verified via `continuousGreedyRounded_indep` in this `module` client) with value at least
+`3/2`, strictly exceeding the `1/2`-tight greedy value `1` (and hence attaining the optimum `2`). -/
 example :
     let I := continuousGreedyRounded tightObjQ matroidTightMatroid matroidTightIndep [0, 1, 2] 2
-    matroidTightMatroid.Indep (I : Set (Fin 3)) ∧ (3 / 2 : ℚ) ≤ tightObjQ I := by
+    I = pipageRound tightObjQ matroidTightMatroid fracVec ∧
+      matroidTightMatroid.Indep (I : Set (Fin 3)) ∧ (3 / 2 : ℚ) ≤ tightObjQ I := by
   dsimp only
   have hpart : ∀ x : Fin 3 → ℚ,
       multilinearPartial tightObjQ x 0 = 1 - x 2 ∧
@@ -250,6 +370,11 @@ example :
     have hbas0 : greedyMaxBasis matroidTightIndep (multilinearPartial tightObjQ 0) [0, 1, 2] =
         {0, 2} := by
       rw [hgrad0, greedyMaxBasis_eq_insertionSort]
+      have hsort : List.insertionSort (fun (_ _ : Fin 3) => (1 : ℚ) ≤ 1) [0, 1, 2] = [0, 1, 2] := by
+        simp only [List.insertionSort_cons, List.insertionSort_nil, List.orderedInsert_cons,
+          List.orderedInsert_nil]
+        norm_num
+      rw [hsort]
       decide
     ext i
     simp only [continuousGreedyIter, continuousGreedyStep, hbas0, addOn]
@@ -265,7 +390,8 @@ example :
       have hsort : List.insertionSort (fun a b : Fin 3 =>
           (![1 / 2, 1, 1 / 2] : Fin 3 → ℚ) b ≤ (![1 / 2, 1, 1 / 2] : Fin 3 → ℚ) a) [0, 1, 2] =
           [1, 0, 2] := by
-        simp only [List.insertionSort]
+        simp only [List.insertionSort_cons, List.insertionSort_nil, List.orderedInsert_cons,
+          List.orderedInsert_nil]
         norm_num
       rw [hsort]
       decide
@@ -273,25 +399,13 @@ example :
     rw [continuousGreedy, h2, continuousGreedyIter, hstep1, continuousGreedyStep, hbas1]
     ext i
     fin_cases i <;> norm_num [addOn, fracVec]
-  refine ⟨pipageRound_indep tightObjQ
-      (continuousGreedy_mem_matroidPolytope tightObjQ matroidTightIndep_iff [0, 1, 2] (by decide)),
-    ?_⟩
-  rw [continuousGreedyRounded, hcg, ← multilinearExt_fracVec]
-  exact multilinearExt_le_pipageRound isSubmodular_tightObjQ fracVec_mem_polytope
+  refine ⟨by rw [continuousGreedyRounded, hcg],
+    continuousGreedyRounded_indep tightObjQ matroidTightIndep_iff [0, 1, 2] (by decide), ?_⟩
+  have hle := multilinearExt_le_continuousGreedyRounded isSubmodular_tightObjQ
+    matroidTightIndep_iff [0, 1, 2] (by decide : 0 < 2)
+  rwa [hcg, multilinearExt_fracVec] at hle
 
-/-! ## 4. Non-vacuous real `(1 - 1/e)` bounds -/
-
-/-- General `(1 - 1/e - r.choose 2 / N)` guarantee for `continuousGreedyRounded` over `ℝ`. -/
-example {ι : Type*} [Fintype ι] [DecidableEq ι] {f : Finset ι → ℝ} (hf : IsSubmodular f)
-    (hmono : Monotone f) (hf0 : 0 ≤ f ∅) {M : Matroid ι} {indep : Finset ι → Bool}
-    (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι)) {xs : List ι} {N : ℕ} (hN : 0 < N)
-    {O : Finset ι} (hO : M.Indep (O : Set ι)) (hOxs : (O : Set ι) ⊆ {i | i ∈ xs})
-    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → f J ≤ f O) :
-    M.Indep ((continuousGreedyRounded f M indep xs N : Finset ι) : Set ι) ∧
-      (1 - Real.exp (-1) - (((matroidRk M Finset.univ).choose 2 : ℕ) : ℝ) / (N : ℝ)) * f O ≤
-        f (continuousGreedyRounded f M indep xs N) :=
-  ⟨continuousGreedyRounded_indep f hM xs hN,
-    one_sub_exp_neg_one_sub_mul_le_continuousGreedyRounded hf hmono hf0 hM hN hO hOxs hOmax⟩
+/-! ## 4. Non-vacuous real `(1 - 1/e - ε)` bound -/
 
 /-- Non-vacuous `ε > 0` instantiation on `matroidTightMatroid` over `ℝ`. -/
 example : ∃ N : ℕ, 0 < N ∧
@@ -308,7 +422,7 @@ example : ∃ N : ℕ, 0 < N ∧
     (monotone_weightedCoverage _ fun _ => zero_le_one) (by simp)
     matroidTightIndep_iff ((matroidTightIndep_iff _).mp (by decide))
     (fun x _ => by fin_cases x <;> simp)
-    (fun J _ => by
+    (fun J _ _ => by
       have hcard : (J.biUnion matroidTightCover).card ≤ 2 :=
         (Finset.card_le_univ _).trans_eq (Fintype.card_fin 2)
       have hval : weightedCoverage matroidTightCover (fun _ => (1 : ℝ)) {1, 2} = 2 := by

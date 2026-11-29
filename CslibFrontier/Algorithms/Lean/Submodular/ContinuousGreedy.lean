@@ -22,14 +22,19 @@ This module formalizes the discretized continuous greedy algorithm and its combi
 deterministic pipage rounding for maximizing a monotone submodular function `f : Finset ι → β`
 subject to a matroid constraint ([CalinescuChekuriPalVondrak2011], Section 3).
 
-## Algorithm
+## Algorithm and scope
 
 Starting from `x₀ = 0`, for `N ≥ 1` steps of size `δ = 1 / N`:
-1. At step `k < N`, compute the marginal gradient `w_k i = multilinearPartial f x_k i` and select a
-   maximum-weight independent set `I_k` of `M` via `Cslib.Algorithms.Lean.Matroid.greedyMaxBasis`.
+1. At step `k < N`, compute the exact multilinear gradient `w_k i = multilinearPartial f x_k i` and
+   select a maximum-weight independent set `I_k` of `M` over `xs` via
+   `Cslib.Algorithms.Lean.Matroid.greedyMaxBasis`.
 2. Advance `x_{k+1} = addOn x_k I_k (1 / N)`.
 3. After `N` steps, `x_N ∈ matroidPolytope M` is rounded deterministically by `pipageRound f M x_N`
    to an independent set `I` with `multilinearExt f x_N ≤ f I`.
+
+**Scope note:** `continuousGreedy` evaluates the exact multilinear partial derivatives
+`multilinearPartial f x_k` directly rather than the Monte Carlo random-sampling estimates of
+[CalinescuChekuriPalVondrak2011], and this module makes no query-complexity or running-time claim.
 
 ## Main definitions
 
@@ -47,14 +52,15 @@ Starting from `x₀ = 0`, for `N ≥ 1` steps of size `δ = 1 / N`:
 * `continuousGreedy_approx_additive`, `continuousGreedy_approx`: over any ordered field `β` (`ℚ`,
   `ℝ`, …), `continuousGreedy` satisfies
   `(1 - (1 - 1/N)^N) * f O - r.choose 2 * B / N ≤ multilinearExt f x_N`, and for any optimal
-  independent `O`, `(1 - (1 - 1/N)^N - r.choose 2 / N) * f O ≤ multilinearExt f x_N` where
-  `r = matroidRk M Finset.univ`.
-* `one_sub_exp_neg_one_sub_mul_le_continuousGreedy`: over `ℝ`,
-  `(1 - Real.exp (-1) - r.choose 2 / N) * f O ≤ multilinearExt f (continuousGreedy f indep xs N)`.
-* `continuousGreedyRounded_indep`, `one_sub_exp_neg_one_sub_mul_le_continuousGreedyRounded`,
-  `exists_continuousGreedyRounded_eps`: for every `ε > 0`, choosing `N` sufficiently large makes
-  `continuousGreedyRounded f M indep xs N` an independent set achieving at least
-  `(1 - Real.exp (-1) - ε) * f O`.
+  independent `O` within `xs`, `(1 - (1 - 1/N)^N - r.choose 2 / N) * f O ≤ multilinearExt f x_N`
+  where `r = matroidRk M Finset.univ`.
+* `continuousGreedyRounded_indep`, `multilinearExt_le_continuousGreedyRounded`,
+  `continuousGreedyRounded_approx`: ordered-field feasibility and approximation guarantees for
+  `continuousGreedyRounded`.
+* `one_sub_exp_neg_one_sub_mul_le_continuousGreedy`,
+  `one_sub_exp_neg_one_sub_mul_le_continuousGreedyRounded`, `exists_continuousGreedyRounded_eps`:
+  over `ℝ`, `(1 - Real.exp (-1) - r.choose 2 / N) * f O` and `(1 - Real.exp (-1) - ε) * f O`
+  guarantees for `continuousGreedy` and `continuousGreedyRounded`.
 
 ## References
 
@@ -67,7 +73,7 @@ Starting from `x₀ = 0`, for `N ≥ 1` steps of size `δ = 1 / N`:
 public section
 
 open Cslib.Algorithms.Lean.Matroid (greedyMaxBasis greedyMaxBasis_isBasis'
-  sum_le_greedyMaxBasis_of_indep)
+  mem_of_mem_greedyMaxBasis sum_le_greedyMaxBasis_of_indep)
 
 namespace Cslib.Algorithms.Lean.Submodular
 
@@ -76,7 +82,7 @@ namespace Cslib.Algorithms.Lean.Submodular
 section Algorithm
 
 /-- One step of discretized continuous greedy with step size `δ`: select a maximum-weight
-independent set `I` under the multilinear gradient `multilinearPartial f x` via
+independent set `I` under the exact multilinear gradient `multilinearPartial f x` via
 `Matroid.greedyMaxBasis`, and advance `x` along `δ • 1_I`. -/
 @[expose] def continuousGreedyStep {ι β : Type*} [Fintype ι] [DecidableEq ι]
     [CommRing β] [LinearOrder β]
@@ -91,7 +97,8 @@ independent set `I` under the multilinear gradient `multilinearPartial f x` via
   | k + 1 => continuousGreedyStep f indep xs δ (continuousGreedyIter f indep xs δ k)
 
 /-- Discretized `N`-step **continuous greedy** algorithm ([CalinescuChekuriPalVondrak2011],
-Section 3.1) with step size `1 / N`. -/
+Section 3.1) with step size `1 / N`, evaluating exact `multilinearPartial` gradients (no
+Monte Carlo sampling or running-time/query bound is claimed). -/
 @[expose] def continuousGreedy {ι β : Type*} [Fintype ι] [DecidableEq ι]
     [Field β] [LinearOrder β]
     (f : Finset ι → β) (indep : Finset ι → Bool) (xs : List ι) (N : ℕ) : ι → β :=
@@ -99,7 +106,7 @@ Section 3.1) with step size `1 / N`. -/
 
 /-- Continuous greedy followed by deterministic pipage rounding, returning an independent set of
 `M`. -/
-noncomputable def continuousGreedyRounded {ι β : Type*} [Fintype ι] [DecidableEq ι]
+@[expose] noncomputable def continuousGreedyRounded {ι β : Type*} [Fintype ι] [DecidableEq ι]
     [Field β] [LinearOrder β] [IsStrictOrderedRing β]
     (f : Finset ι → β) (M : Matroid ι) (indep : Finset ι → Bool) (xs : List ι) (N : ℕ) :
     Finset ι :=
@@ -169,16 +176,35 @@ theorem continuousGreedy_mem_matroidPolytope (f : Finset ι → β) {M : Matroid
     continuousGreedy f indep xs N ∈ matroidPolytope M :=
   continuousGreedyIter_mem_matroidPolytope f hM xs hN le_rfl
 
+/-- `continuousGreedyRounded` always outputs an independent set of `M` when `N ≥ 1`, over any
+ordered field `β`. -/
+theorem continuousGreedyRounded_indep (f : Finset ι → β) {M : Matroid ι}
+    {indep : Finset ι → Bool} (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
+    (xs : List ι) {N : ℕ} (hN : 0 < N) :
+    M.Indep ((continuousGreedyRounded f M indep xs N : Finset ι) : Set ι) :=
+  pipageRound_indep f (continuousGreedy_mem_matroidPolytope f hM xs hN)
+
+/-- Pipage rounding does not decrease the multilinear objective at the `continuousGreedy` output,
+over any ordered field `β`. -/
+theorem multilinearExt_le_continuousGreedyRounded {f : Finset ι → β} (hf : IsSubmodular f)
+    {M : Matroid ι} {indep : Finset ι → Bool}
+    (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
+    (xs : List ι) {N : ℕ} (hN : 0 < N) :
+    multilinearExt f (continuousGreedy f indep xs N) ≤
+      f (continuousGreedyRounded f M indep xs N) :=
+  multilinearExt_le_pipageRound hf (continuousGreedy_mem_matroidPolytope f hM xs hN)
+
 /-- **Additive-error algebraic continuous greedy bound** over any ordered field `β`:
 for monotone submodular `f` (`0 ≤ f ∅`), any `B ≥ 0` bounding independent singleton gains
-`f {i} - f ∅ ≤ B`, any `N ≥ 1`, and any independent `O` covered by `xs`,
+`f {i} - f ∅ ≤ B` on elements `i ∈ xs`, any `N ≥ 1`, and any independent `O` covered by `xs`,
 `(1 - (1 - 1/N)^N) * f O - r.choose 2 * B / N ≤ multilinearExt f (continuousGreedy f indep xs N)`,
-where `r = matroidRk M Finset.univ`. -/
+where `r = matroidRk M Finset.univ`. Evaluates exact `multilinearPartial` gradients (no
+sampling or running-time/query claim). -/
 theorem continuousGreedy_approx_additive {f : Finset ι → β} (hf : IsSubmodular f)
     (hmono : Monotone f) (hf0 : 0 ≤ f ∅) {M : Matroid ι} {indep : Finset ι → Bool}
     (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
     {xs : List ι} {N : ℕ} (hN : 0 < N) {B : β} (hB0 : 0 ≤ B)
-    (hB : ∀ i : ι, M.Indep ({i} : Set ι) → f {i} - f ∅ ≤ B)
+    (hB : ∀ i ∈ xs, M.Indep ({i} : Set ι) → f {i} - f ∅ ≤ B)
     {O : Finset ι} (hO : M.Indep (O : Set ι)) (hOxs : (O : Set ι) ⊆ {i | i ∈ xs}) :
     (1 - (1 - 1 / (N : β)) ^ N) * f O -
         (((matroidRk M Finset.univ).choose 2 : ℕ) : β) * B / (N : β) ≤
@@ -227,7 +253,7 @@ theorem continuousGreedy_approx_additive {f : Finset ι → β} (hf : IsSubmodul
           simpa [Nat.cast_add, Nat.cast_one] using hkn
         linarith
       have hIk_B : ∀ i ∈ Ik, f {i} - f ∅ ≤ B := fun i hi =>
-        hB i (hIk.subset (Set.singleton_subset_iff.mpr hi))
+        hB i (mem_of_mem_greedyMaxBasis hi) (hIk.subset (Set.singleton_subset_iff.mpr hi))
       have hIk_card : Ik.card ≤ matroidRk M Finset.univ := by
         rw [← (indep_iff_matroidRk_eq_card M Ik).mp hIk]
         exact matroidRk_mono M (Finset.subset_univ Ik)
@@ -264,23 +290,40 @@ theorem continuousGreedy_approx_additive {f : Finset ι → β} (hf : IsSubmodul
   linarith
 
 /-- **Multiplicative algebraic continuous greedy bound** over any ordered field `β`:
-against an optimal independent set `O` (`∀ J, M.Indep J → f J ≤ f O`),
-`(1 - (1 - 1/N)^N - r.choose 2 / N) * f O ≤ multilinearExt f (continuousGreedy f indep xs N)`. -/
+against an independent set `O` optimal among independent subsets of `{i | i ∈ xs}`,
+`(1 - (1 - 1/N)^N - r.choose 2 / N) * f O ≤ multilinearExt f (continuousGreedy f indep xs N)`.
+Uses exact `multilinearPartial` gradients (no sampling or running-time/query claim). -/
 theorem continuousGreedy_approx {f : Finset ι → β} (hf : IsSubmodular f)
     (hmono : Monotone f) (hf0 : 0 ≤ f ∅) {M : Matroid ι} {indep : Finset ι → Bool}
     (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
     {xs : List ι} {N : ℕ} (hN : 0 < N)
     {O : Finset ι} (hO : M.Indep (O : Set ι)) (hOxs : (O : Set ι) ⊆ {i | i ∈ xs})
-    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → f J ≤ f O) :
+    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → (J : Set ι) ⊆ {i | i ∈ xs} → f J ≤ f O) :
     (1 - (1 - 1 / (N : β)) ^ N - (((matroidRk M Finset.univ).choose 2 : ℕ) : β) / (N : β)) * f O ≤
       multilinearExt f (continuousGreedy f indep xs N) := by
   have hO0 : 0 ≤ f O := nonneg_of_empty_nonneg_of_monotone hf0 hmono O
   have h := continuousGreedy_approx_additive hf hmono hf0 hM hN hO0
-    (fun i hi => by linarith [hOmax {i} (by simpa using hi)]) hO hOxs
+    (fun i hixs hi => by
+      have hsub : (({i} : Finset ι) : Set ι) ⊆ {k | k ∈ xs} := by simpa using hixs
+      linarith [hOmax {i} (by simpa using hi) hsub]) hO hOxs
   have heq : (((matroidRk M Finset.univ).choose 2 : ℕ) : β) * f O / (N : β) =
       (((matroidRk M Finset.univ).choose 2 : ℕ) : β) / (N : β) * f O := by
     rw [div_mul_eq_mul_div]
   linarith
+
+/-- **Ordered-field continuous greedy + pipage rounding bound**: against an independent set `O`
+optimal among independent subsets of `{i | i ∈ xs}`,
+`(1 - (1 - 1/N)^N - r.choose 2 / N) * f O ≤ f (continuousGreedyRounded f M indep xs N)`. -/
+theorem continuousGreedyRounded_approx {f : Finset ι → β} (hf : IsSubmodular f)
+    (hmono : Monotone f) (hf0 : 0 ≤ f ∅) {M : Matroid ι} {indep : Finset ι → Bool}
+    (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
+    {xs : List ι} {N : ℕ} (hN : 0 < N)
+    {O : Finset ι} (hO : M.Indep (O : Set ι)) (hOxs : (O : Set ι) ⊆ {i | i ∈ xs})
+    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → (J : Set ι) ⊆ {i | i ∈ xs} → f J ≤ f O) :
+    (1 - (1 - 1 / (N : β)) ^ N - (((matroidRk M Finset.univ).choose 2 : ℕ) : β) / (N : β)) * f O ≤
+      f (continuousGreedyRounded f M indep xs N) :=
+  (continuousGreedy_approx hf hmono hf0 hM hN hO hOxs hOmax).trans
+    (multilinearExt_le_continuousGreedyRounded hf hM xs hN)
 
 end OrderedField
 
@@ -292,14 +335,16 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- **Continuous Greedy `(1 - 1/e - C/N)` Fractional Guarantee**
 ([CalinescuChekuriPalVondrak2011], Section 3.1): for every monotone submodular `f : Finset ι → ℝ`
-(`0 ≤ f ∅`), finite matroid `M`, `N ≥ 1`, and optimal independent set `O` covered by `xs`,
-`(1 - Real.exp (-1) - r.choose 2 / N) * f O ≤ multilinearExt f (continuousGreedy f indep xs N)`. -/
+(`0 ≤ f ∅`), finite matroid `M`, `N ≥ 1`, and independent set `O` optimal within `xs`,
+`(1 - Real.exp (-1) - r.choose 2 / N) * f O ≤ multilinearExt f (continuousGreedy f indep xs N)`.
+Evaluates exact `multilinearPartial` gradients rather than Monte Carlo sampling estimates, and
+makes no query-complexity or running-time claim. -/
 theorem one_sub_exp_neg_one_sub_mul_le_continuousGreedy {f : Finset ι → ℝ} (hf : IsSubmodular f)
     (hmono : Monotone f) (hf0 : 0 ≤ f ∅) {M : Matroid ι} {indep : Finset ι → Bool}
     (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
     {xs : List ι} {N : ℕ} (hN : 0 < N)
     {O : Finset ι} (hO : M.Indep (O : Set ι)) (hOxs : (O : Set ι) ⊆ {i | i ∈ xs})
-    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → f J ≤ f O) :
+    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → (J : Set ι) ⊆ {i | i ∈ xs} → f J ≤ f O) :
     (1 - Real.exp (-1) - (((matroidRk M Finset.univ).choose 2 : ℕ) : ℝ) / (N : ℝ)) * f O ≤
       multilinearExt f (continuousGreedy f indep xs N) := by
   have hNne : (N : ℝ) ≠ 0 := (Nat.cast_pos.mpr hN).ne'
@@ -317,38 +362,35 @@ theorem one_sub_exp_neg_one_sub_mul_le_continuousGreedy {f : Finset ι → ℝ} 
   exact (mul_le_mul_of_nonneg_right hcoef hO0).trans
     (continuousGreedy_approx hf hmono hf0 hM hN hO hOxs hOmax)
 
-/-- `continuousGreedyRounded` always outputs an independent set of `M` when `N ≥ 1`. -/
-theorem continuousGreedyRounded_indep (f : Finset ι → ℝ) {M : Matroid ι}
-    {indep : Finset ι → Bool} (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
-    (xs : List ι) {N : ℕ} (hN : 0 < N) :
-    M.Indep ((continuousGreedyRounded f M indep xs N : Finset ι) : Set ι) :=
-  pipageRound_indep f (continuousGreedy_mem_matroidPolytope f hM xs hN)
-
 /-- **Calinescu–Chekuri–Pál–Vondrák Continuous Greedy + Pipage Rounding Guarantee**
 ([CalinescuChekuriPalVondrak2011], Section 3): for every monotone submodular `f : Finset ι → ℝ`
-(`0 ≤ f ∅`), finite matroid `M`, `N ≥ 1`, and optimal independent set `O` covered by `xs`,
+(`0 ≤ f ∅`), finite matroid `M`, `N ≥ 1`, and independent set `O` optimal within `xs`,
 `continuousGreedyRounded f M indep xs N` is independent in `M` and achieves
-`(1 - Real.exp (-1) - r.choose 2 / N) * f O ≤ f (continuousGreedyRounded f M indep xs N)`. -/
+`(1 - Real.exp (-1) - r.choose 2 / N) * f O ≤ f (continuousGreedyRounded f M indep xs N)`.
+Evaluates exact `multilinearPartial` gradients rather than Monte Carlo sampling estimates, and
+makes no query-complexity or running-time claim. -/
 theorem one_sub_exp_neg_one_sub_mul_le_continuousGreedyRounded {f : Finset ι → ℝ}
     (hf : IsSubmodular f) (hmono : Monotone f) (hf0 : 0 ≤ f ∅)
     {M : Matroid ι} {indep : Finset ι → Bool}
     (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
     {xs : List ι} {N : ℕ} (hN : 0 < N)
     {O : Finset ι} (hO : M.Indep (O : Set ι)) (hOxs : (O : Set ι) ⊆ {i | i ∈ xs})
-    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → f J ≤ f O) :
+    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → (J : Set ι) ⊆ {i | i ∈ xs} → f J ≤ f O) :
     (1 - Real.exp (-1) - (((matroidRk M Finset.univ).choose 2 : ℕ) : ℝ) / (N : ℝ)) * f O ≤
       f (continuousGreedyRounded f M indep xs N) :=
   (one_sub_exp_neg_one_sub_mul_le_continuousGreedy hf hmono hf0 hM hN hO hOxs hOmax).trans
-    (multilinearExt_le_pipageRound hf (continuousGreedy_mem_matroidPolytope f hM xs hN))
+    (multilinearExt_le_continuousGreedyRounded hf hM xs hN)
 
 /-- **`(1 - 1/e - ε)` corollary**: for every `ε > 0`, there exists a step count `N ≥ 1` such that
 `continuousGreedyRounded f M indep xs N` is independent in `M` and achieves at least
-`(1 - Real.exp (-1) - ε) * f O`. -/
+`(1 - Real.exp (-1) - ε) * f O` (using exact `multilinearPartial` gradients; no sampling or
+running-time/query claim). -/
 theorem exists_continuousGreedyRounded_eps {f : Finset ι → ℝ} (hf : IsSubmodular f)
     (hmono : Monotone f) (hf0 : 0 ≤ f ∅) {M : Matroid ι} {indep : Finset ι → Bool}
     (hM : ∀ S : Finset ι, indep S = true ↔ M.Indep (S : Set ι))
     {xs : List ι} {O : Finset ι} (hO : M.Indep (O : Set ι)) (hOxs : (O : Set ι) ⊆ {i | i ∈ xs})
-    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → f J ≤ f O) {ε : ℝ} (hε : 0 < ε) :
+    (hOmax : ∀ J : Finset ι, M.Indep (J : Set ι) → (J : Set ι) ⊆ {i | i ∈ xs} → f J ≤ f O)
+    {ε : ℝ} (hε : 0 < ε) :
     ∃ N : ℕ, 0 < N ∧
       M.Indep ((continuousGreedyRounded f M indep xs N : Finset ι) : Set ι) ∧
       (1 - Real.exp (-1) - ε) * f O ≤ f (continuousGreedyRounded f M indep xs N) := by
