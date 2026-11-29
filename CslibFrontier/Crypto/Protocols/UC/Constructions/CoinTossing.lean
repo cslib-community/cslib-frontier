@@ -44,8 +44,13 @@ inductive CoinCommitterState : Type
   deriving DecidableEq, Repr
 /-- Local state of honest receiver `1` (omits output cache; `fcom` opening is monotone). -/
 structure CoinReceiverState : Type where
+  /-- Whether party `1` has submitted `toss` (set irreversibly on party `1`'s first `toss`). -/
   started : Bool := false
+  /-- Receiver `1`'s lazily sampled bit `b₁`, set once on `readBit`, `deliverBit`, or opened
+  `query`. -/
   sentBit : Option Bool := none
+  /-- Whether party `1` was aborted via `abort1` (set only when `0` is corrupted, `1` is honest,
+  and `fcom` has not yet delivered an opening). -/
   aborted : Bool := false
   deriving DecidableEq, Repr
 /-- Full network query type of `compose coinTossHybrid fcom.toProtocol`. -/
@@ -201,10 +206,20 @@ abbrev CoinTossSim : Type 1 :=
     (RoutedNetR CoinTossOutput CoinTossFullNetR)
 /-- Internal state of `coinTossSim`. -/
 structure CoinTossSimState : Type where
+  /-- Internally simulated `fcom` state (with placeholder bit before equivocation when `0` is
+  honest). -/
   fcom : CommitmentState := .idle
+  /-- Receiver `1`'s simulated bit `b₁` (sampled uniformly for `C = ∅` or programmed to `b₀ ^^ c`
+  for `C = {0}`). -/
   simBit : Option Bool := none
+  /-- Whether honest committer `0` has finished and opened its commitment (set on `deliverBit`
+  when `0 ∉ C` and `deliver0` fires). -/
   commDone : Bool := false
+  /-- Whether honest committer `0` was aborted via `abort0` (set only when `0 ∉ C`, `1 ∈ C`, and
+  `commDone` is still `false`). -/
   aborted0 : Bool := false
+  /-- Whether honest receiver `1` was aborted via `abort1` (set only when `0 ∈ C`, `1 ∉ C`, and
+  `fcom` has not yet delivered an opening). -/
   aborted1 : Bool := false
   deriving DecidableEq, Repr
 /-- Network port specification of `fcoin` behind static-corruption routing. -/

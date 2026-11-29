@@ -32,8 +32,6 @@ def unifBool : ProbComp Bool := do
   let x ← ProbComp.unifFin 1
   return decide (x.val = 1)
 
-private def fin2EquivBool : Fin 2 ≃ Bool :=
-  ⟨fun x => decide (x.val = 1), fun b => if b then 1 else 0, by decide, by decide⟩
 private def xorEquiv (k : Bool) : Bool ≃ Bool :=
   ⟨(· ^^ k), (· ^^ k), fun b => by cases b <;> cases k <;> rfl,
     fun b => by cases b <;> cases k <;> rfl⟩
@@ -45,9 +43,12 @@ theorem unifBool_isQueryBounded : unifBool.IsQueryBounded 1 :=
 
 /-- `unifBool` evaluates to the uniform distribution on `Bool`. -/
 @[simp] theorem eval_unifBool : unifBool.eval = PMF.uniformOfFintype Bool := by
-  have h : unifBool.eval = (PMF.uniformOfFintype (Fin 2)).map fin2EquivBool := by
-    simp only [unifBool, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure]; rfl
-  exact h.trans (PMF.uniformOfFintype_map_equiv fin2EquivBool)
+  have h : unifBool.eval = (PMF.uniformOfFintype (Fin 2)).map finTwoEquiv := by
+    simp only [unifBool, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure]
+    change (PMF.uniformOfFintype (Fin 2)).bind (fun x => PMF.pure (decide (x.val = 1))) =
+      (PMF.uniformOfFintype (Fin 2)).bind (fun x => PMF.pure (finTwoEquiv x))
+    congr 1
+  exact h.trans (PMF.uniformOfFintype_map_equiv finTwoEquiv)
 
 /-- Each Boolean outcome has probability `2⁻¹` under `unifBool`. -/
 theorem eval_unifBool_apply (b : Bool) : unifBool.eval b = (2 : ℝ≥0∞)⁻¹ := by
@@ -76,21 +77,37 @@ inductive CoinTossBackdoor : Type | query | deliver0 | deliver1 | abort0 | abort
 /-- Status snapshot returned on `CoinTossBackdoor.query` (`coin` leaks only on `corrupt0` or
 `deliv0`). -/
 structure CoinTossStatus : Type where
+  /-- Whether party `0` has submitted `toss`. -/
   started0 : Bool
+  /-- Whether party `1` has submitted `toss`. -/
   started1 : Bool
+  /-- Sampled coin bit when visible to the adversary (`corrupt0` or `deliv0`), else `none`. -/
   coin : Option Bool
   deriving DecidableEq, Repr
 
 /-- Internal state of `fcoin`. -/
 structure CoinTossState : Type where
+  /-- Whether party `0` is statically corrupted (set once at `init`). -/
   corrupt0 : Bool := false
+  /-- Whether party `1` is statically corrupted (set once at `init`). -/
   corrupt1 : Bool := false
+  /-- Whether party `0` has submitted `toss` (set irreversibly on party `0`'s first `toss`). -/
   started0 : Bool := false
+  /-- Whether party `1` has submitted `toss` (set irreversibly on party `1`'s first `toss`). -/
   started1 : Bool := false
+  /-- Shared fair coin bit, sampled once when the second party submits `toss`. -/
   coin : Option Bool := none
+  /-- Whether output has been released to party `0` (set by `deliver0` when both parties have
+  tossed and party `0` is not aborted). -/
   deliv0 : Bool := false
+  /-- Whether output has been released to party `1` (set by `deliver1` when party `1` is not
+  aborted and either `0` is corrupted and has tossed, or `0` is honest and `deliv0` holds). -/
   deliv1 : Bool := false
+  /-- Whether party `0` has been aborted (set by `abort0` only when party `1` is corrupted and
+  `deliv0` is still `false`). -/
   aborted0 : Bool := false
+  /-- Whether party `1` has been aborted (set by `abort1` only when party `0` is corrupted and
+  `deliv1` is still `false`). -/
   aborted1 : Bool := false
   deriving DecidableEq, Repr
 
