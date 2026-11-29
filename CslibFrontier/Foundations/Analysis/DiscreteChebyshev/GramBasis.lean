@@ -29,13 +29,13 @@ product and two-sided quantitative formulas for the leading Gram coefficient of 
 
 ## Main definitions
 
-* `CslibFrontier.Foundations.Analysis.DiscreteChebyshev.gramInner`:
+* `Cslib.DiscreteChebyshev.gramInner`:
   normalized discrete inner product `(1 / n) ∑_{x ∈ dinSet n} p(x) q(x)`.
-* `CslibFrontier.Foundations.Analysis.DiscreteChebyshev.gramPoly`:
+* `Cslib.DiscreteChebyshev.gramPoly`:
   the `d`-th orthonormal discrete Chebyshev polynomial (`d < n`).
-* `CslibFrontier.Foundations.Analysis.DiscreteChebyshev.gramAlpha`:
+* `Cslib.DiscreteChebyshev.gramAlpha`:
   recurrence coefficient `α_i` for the three-term relation.
-* `CslibFrontier.Foundations.Analysis.DiscreteChebyshev.gramCoeff`:
+* `Cslib.DiscreteChebyshev.gramCoeff`:
   the `d`-th discrete Chebyshev expansion coefficient `gramInner n p (gramPoly n d)`.
 
 ## Main results
@@ -49,7 +49,7 @@ product and two-sided quantitative formulas for the leading Gram coefficient of 
 
 public section
 
-namespace CslibFrontier.Foundations.Analysis.DiscreteChebyshev
+namespace Cslib.DiscreteChebyshev
 
 open Polynomial Finset
 open scoped BigOperators
@@ -1082,4 +1082,4 @@ theorem gramCoeff_X_pow_bounds {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) :
       _ = 2 * (2 * (n : ℝ))⁻¹ ^ k *
             Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) := by ring
 
-end CslibFrontier.Foundations.Analysis.DiscreteChebyshev
+end Cslib.DiscreteChebyshev

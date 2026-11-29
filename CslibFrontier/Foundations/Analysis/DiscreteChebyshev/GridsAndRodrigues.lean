@@ -32,13 +32,13 @@ and the discrete Rodrigues orthogonal polynomials on `{0, ..., n - 1}`.
 
 ## Main definitions
 
-* `CslibFrontier.Foundations.Analysis.DiscreteChebyshev.doutPoint`, `doutSet`:
+* `Cslib.DiscreteChebyshev.doutPoint`, `doutSet`:
   the `(n + 1)`-point grid `{-1, -1 + 2/n, ..., 1}`.
-* `CslibFrontier.Foundations.Analysis.DiscreteChebyshev.dinPoint`, `dinSet`:
+* `Cslib.DiscreteChebyshev.dinPoint`, `dinSet`:
   the `n`-point interior grid `{-1 + 1/n, -1 + 3/n, ..., 1 - 1/n}`.
-* `CslibFrontier.Foundations.Analysis.DiscreteChebyshev.fwdDiff`, `bwdDiff`:
+* `Cslib.DiscreteChebyshev.fwdDiff`, `bwdDiff`:
   forward and backward polynomial difference operators.
-* `CslibFrontier.Foundations.Analysis.DiscreteChebyshev.rodriguesJ`:
+* `Cslib.DiscreteChebyshev.rodriguesJ`:
   the discrete Rodrigues polynomial of degree `d` on `{0, ..., n - 1}`.
 
 ## Main results
@@ -52,7 +52,7 @@ and the discrete Rodrigues orthogonal polynomials on `{0, ..., n - 1}`.
 
 public section
 
-namespace CslibFrontier.Foundations.Analysis.DiscreteChebyshev
+namespace Cslib.DiscreteChebyshev
 
 open Polynomial Finset
 open scoped BigOperators
@@ -741,4 +741,4 @@ theorem sum_rodriguesJ_sq {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) :
         field_simp
         linarith
 
-end CslibFrontier.Foundations.Analysis.DiscreteChebyshev
+end Cslib.DiscreteChebyshev

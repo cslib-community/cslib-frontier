@@ -45,7 +45,7 @@ discrete grids `doutSet n` and `dinSet n` on `[-1, 1]`.
 
 public section
 
-namespace CslibFrontier.Foundations.Analysis.DiscreteChebyshev
+namespace Cslib.DiscreteChebyshev
 
 open Polynomial Finset
 open scoped BigOperators
@@ -605,4 +605,4 @@ theorem exists_mem_doutSet_le_sub_X_pow {n k : ℕ} (hn : 1 ≤ n) (hkn : k < n)
   simp only [coeff_X_pow_self, abs_one, one_mul, eval_pow, eval_X] at h
   rwa [abs_sub_comm]
 
-end CslibFrontier.Foundations.Analysis.DiscreteChebyshev
+end Cslib.DiscreteChebyshev
