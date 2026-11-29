@@ -350,57 +350,6 @@ lemma UnitPropDerives.sat_of_sat {Γ : ClauseSet V} {L : Finset (Literal V)}
     simp only [Std.Sat.Literal.negate] at hne ⊢
     cases hσv : σ v <;> cases b <;> simp_all
 
-/-- Soundness of adding a blocked clause. -/
-lemma IsBC.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : Literal V}
-    (hΓ : IsNontautFormula Γ) (hBC : IsBC C p Γ) (hsat : FormulaSat Γ) :
-    FormulaSat (insert C Γ) := by
-  obtain ⟨hCnt, hpC, hblock⟩ := isBC_iff.mp hBC
-  obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hsat
-  by_cases hσC : ∃ l ∈ C, σ l.1 = l.2
-  · exact formulaSat_iff.mpr ⟨σ, fun D hD => (mem_insert.mp hD).elim (fun h => h ▸ hσC) (hσ D)⟩
-  · push Not at hσC
-    let σ' : V → Bool := Function.update σ p.1 p.2
-    refine formulaSat_iff.mpr ⟨σ', fun D hD => ?_⟩
-    rcases mem_insert.mp hD with rfl | hDΓ
-    · exact ⟨p, hpC, by simp [σ']⟩
-    · by_cases hnp : p.negate ∈ D
-      · have htaut := hblock D hDΓ hnp
-        rw [isTautology_union_iff (hCnt.subset (erase_subset _ _))
-          ((isNontautFormula_iff.mp hΓ D hDΓ).subset (erase_subset _ _))] at htaut
-        obtain ⟨l, hlC', hlnD'⟩ := htaut
-        have hlC : l ∈ C := mem_of_mem_erase hlC'
-        have hlnD : l.negate ∈ D := mem_of_mem_erase hlnD'
-        have hne_var : l.1 ≠ p.1 := by
-          intro hvar
-          rcases l with ⟨v, b⟩
-          rcases p with ⟨v', b'⟩
-          dsimp at hvar
-          subst hvar
-          by_cases hb : b = b'
-          · subst hb; exact (mem_erase.mp hlC').1 rfl
-          · have hneg : (v, b) = Std.Sat.Literal.negate (v, b') := by
-              cases b <;> cases b' <;> simp_all [Std.Sat.Literal.negate]
-            exact (isNontaut_iff.mp hCnt) (v, b') hpC (hneg ▸ hlC)
-        refine ⟨l.negate, hlnD, ?_⟩
-        have hσl := hσC l hlC
-        have hσ' : σ' l.negate.1 = σ l.1 := by
-          simpa [σ', Std.Sat.Literal.negate] using Function.update_of_ne hne_var p.2 σ
-        rw [hσ']
-        cases hσv : σ l.1 <;> cases hb : l.2 <;> simp_all [Std.Sat.Literal.negate]
-      · obtain ⟨l, hlD, hsatl⟩ := hσ D hDΓ
-        have hne_var : l.1 ≠ p.1 := by
-          intro hvar
-          rcases l with ⟨v, b⟩
-          rcases p with ⟨v', b'⟩
-          dsimp at hvar
-          subst hvar
-          by_cases hb : b = b'
-          · subst hb; exact hσC (v, b) hpC hsatl
-          · have hneg : (v, b) = Std.Sat.Literal.negate (v, b') := by
-              cases b <;> cases b' <;> simp_all [Std.Sat.Literal.negate]
-            exact hnp (hneg ▸ hlD)
-        exact ⟨l, hlD, by simpa [σ', Function.update_of_ne hne_var] using hsatl⟩
-
 /-- Soundness of adding a RAT clause. -/
 lemma IsRAT.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : Literal V}
     (hΓ : IsNontautFormula Γ) (hRAT : IsRAT C p Γ) (hsat : FormulaSat Γ) :
@@ -541,6 +490,12 @@ private lemma isClauseProof_not_formulaSat_nontaut
   obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hfinal
   obtain ⟨l, hl, -⟩ := hσ ∅ hbot
   simp at hl
+
+/-- Soundness of adding a blocked clause, derived from SBC soundness for `{p}`. -/
+lemma IsBC.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : Literal V}
+    (hΓ : IsNontautFormula Γ) (hBC : IsBC C p Γ) (hsat : FormulaSat Γ) :
+    FormulaSat (insert C Γ) :=
+  hBC.isSBC.formulaSat_insert hΓ hsat
 
 /-- Soundness of `BC` proofs on nontautological formulas. -/
 theorem IsBCProof.not_formulaSat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)

@@ -486,6 +486,22 @@ def IsSBC (C L : Finset (Literal V)) (Γ : ClauseSet V) : Prop :=
     ∀ D ∈ Γ, (D ∩ negLitSet L).Nonempty → Disjoint D L →
       IsTautology ((C \ L) ∪ (D \ negLitSet L))
 
+/-- Every blocked clause for literal `p` is set-blocked for the singleton `{p}`. -/
+lemma IsBC.isSBC {C : Finset (Literal V)} {p : Literal V} {Γ : ClauseSet V}
+    (hBC : IsBC C p Γ) : IsSBC C {p} Γ := by
+  obtain ⟨hCnt, hpC, hblock⟩ := hBC
+  refine ⟨hCnt, Finset.singleton_nonempty p, Finset.singleton_subset_iff.mpr hpC,
+    fun D hDΓ hne _ => ?_⟩
+  obtain ⟨l, hl⟩ := hne
+  rcases Finset.mem_inter.mp hl with ⟨hlD, hlN⟩
+  have hlp : l = p.negate := by
+    simpa [negLitSet, Finset.mem_image] using hlN
+  subst hlp
+  have hneg_eq : negLitSet ({p} : Finset (Literal V)) = {p.negate} := by
+    simp [negLitSet]
+  rw [hneg_eq, Finset.sdiff_singleton_eq_erase, Finset.sdiff_singleton_eq_erase]
+  exact hblock D hDΓ hlD
+
 /-- `C` is a set-blocked clause with respect to `Γ`. -/
 def IsSBCClause (C : Finset (Literal V)) (Γ : ClauseSet V) : Prop :=
   ∃ L, IsSBC C L Γ
