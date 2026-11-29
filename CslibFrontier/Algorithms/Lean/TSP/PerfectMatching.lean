@@ -200,10 +200,10 @@ private theorem exists_perm_cons_cons {δ : α → α → ℕ} (hsymm : ∀ x y,
       (M.map fun e => δ e.1 e.2).sum = δ a b + (N.map fun e => δ e.1 e.2).sum := by
   obtain ⟨e, he, hae⟩ := mem_endpoints.1 ha
   obtain ⟨M₁, M₂, rfl⟩ := List.append_of_mem he
-  have hperm : (endpoints (M₁ ++ e :: M₂)).Perm (e.1 :: e.2 :: endpoints (M₁ ++ M₂)) := by
-    rw [endpoints_append, endpoints_append, endpoints]
-    exact List.perm_middle.trans (List.perm_middle.cons _)
   have heN : (M₁ ++ e :: M₂).Perm (e :: (M₁ ++ M₂)) := List.perm_middle
+  have hperm : (endpoints (M₁ ++ e :: M₂)).Perm (e.1 :: e.2 :: endpoints (M₁ ++ M₂)) := by
+    simpa only [endpoints_eq_flatMap, List.flatMap_cons, List.cons_append, List.nil_append] using
+      heN.flatMap_right (fun e => [e.1, e.2])
   have hw := (heN.map fun e => δ e.1 e.2).sum_eq
   simp only [List.map_cons, List.sum_cons] at hw
   rcases hae with rfl | rfl
