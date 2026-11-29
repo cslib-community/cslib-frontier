@@ -23,6 +23,7 @@ import Mathlib.Data.Int.Interval
 import Mathlib.Data.ZMod.Basic
 import Mathlib.GroupTheory.Index
 import Mathlib.GroupTheory.OrderOfElement
+import Mathlib.LinearAlgebra.Pi
 
 /-!
 # Piecewise Quasi-Polynomials, Faulhaber Summation, and Polynomial-Time Evaluation
@@ -234,16 +235,21 @@ theorem eval_smul {d : ℕ} (c : ℚ) (q : QuasiPolynomial d) (y : Fin d → ℤ
     (q.smul c).eval y = c * q.eval y := by
   simp [smul, eval]
 
+/-- Basis expansion of a scalar-valued integer linear functional `φ : (Fin d → ℤ) →+ ℤ`. -/
+theorem addMonoidHom_fin_to_int_apply {d : ℕ} (φ : (Fin d → ℤ) →+ ℤ) (y : Fin d → ℤ) :
+    φ y = ∑ i : Fin d, φ (Pi.single i 1) * y i := by
+  conv_lhs => rw [← LinearMap.sum_single_apply (φ := fun _ : Fin d ↦ ℤ) y]
+  rw [map_sum]
+  refine Finset.sum_congr rfl fun i _ ↦ ?_
+  have hsingle : (Pi.single i (y i) : Fin d → ℤ) = y i • Pi.single i (1 : ℤ) := by
+    ext m; simp [Pi.single_apply]
+  rw [hsingle, map_zsmul, zsmul_eq_mul, Int.cast_id, mul_comm]
+
 /-- Expansion of an integer linear map `B : (Fin d → ℤ) →+ (Fin k → ℤ)` in coordinates. -/
 theorem addMonoidHom_fin_apply {d k : ℕ} (B : (Fin d → ℤ) →+ (Fin k → ℤ))
     (y : Fin d → ℤ) (j : Fin k) :
-    B y j = ∑ i : Fin d, B (Pi.single i 1) j * y i := by
-  have hy : y = ∑ i : Fin d, y i • Pi.single i (1 : ℤ) := by
-    ext m; simp [Finset.sum_apply, Pi.single_apply]
-  conv_lhs => rw [hy]
-  rw [map_sum, Finset.sum_apply]
-  refine Finset.sum_congr rfl fun i _ ↦ ?_
-  rw [map_zsmul, Pi.smul_apply, zsmul_eq_mul, Int.cast_id, mul_comm]
+    B y j = ∑ i : Fin d, B (Pi.single i 1) j * y i :=
+  addMonoidHom_fin_to_int_apply ((Pi.evalAddMonoidHom (fun _ ↦ ℤ) j).comp B) y
 
 /-- Pull back a quasi-polynomial along an affine map `y ↦ B y + c`. -/
 noncomputable def compAffine {d k : ℕ} (q : QuasiPolynomial k)
