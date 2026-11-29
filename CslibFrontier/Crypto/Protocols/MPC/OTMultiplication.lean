@@ -45,8 +45,8 @@ multiplication and preprocessing of additive Beaver multiplication triples (`Bea
    satisfying `c₀ + c₁ = (a₀ + a₁) * (b₀ + b₁)` and realize `sharedMulFunctionality 2` in
    `batchOTWorld (otBitWidth q) (ZMod q)` with `PerfectSemiHonestPrivate` against every static
    coalition `I : Finset (Fin 2)`.
-4. **Beaver Multiplication Triple Generation (`tripleSharesOfOTMul`, `TripleFromOTMulCoins`,
-   `tripleFromOTMulProtocol`, `perfectSemiHonestPrivate_tripleFromOTMul`):**
+4. **Beaver Multiplication Triple Generation (`TripleFromOTMulCoins`, `tripleFromOTMulProtocol`,
+   `perfectSemiHonestPrivate_tripleFromOTMul`):**
    sampling uniform local mask pairs `(a₀, b₀)` and `(a₁, b₁)` and running
    `shareMulFromOTProtocol q` yields valid `Beaver.TripleShare (ZMod q)` shares realizing
    `Beaver.beaverTripleFunctionality q 2` in `batchOTWorld (otBitWidth q) (ZMod q)` with
@@ -76,13 +76,11 @@ differences:
   `Cslib.Crypto.Protocols.MPC.otMul2Functionality`, `Cslib.Crypto.Protocols.MPC.otMul2Protocol`,
   `Cslib.Crypto.Protocols.MPC.otMul2Sim`: functionalities, protocols, and coalition simulators
   for 2-party multiplication from batched 1-out-of-2 OT.
-* `Cslib.Crypto.Protocols.MPC.shareMulFromOTOut0`,
-  `Cslib.Crypto.Protocols.MPC.shareMulFromOTOut1`,
+* `Cslib.Crypto.Protocols.MPC.shareMulFromOTOut`,
   `Cslib.Crypto.Protocols.MPC.shareMulFromOTProtocol`,
   `Cslib.Crypto.Protocols.MPC.shareMulFromOTSim`: symmetric 2-party shared multiplication in
   `batchOTWorld (otBitWidth q) (ZMod q)`.
-* `Cslib.Crypto.Protocols.MPC.tripleSharesOfOTMul`,
-  `Cslib.Crypto.Protocols.MPC.TripleFromOTMulCoins`,
+* `Cslib.Crypto.Protocols.MPC.TripleFromOTMulCoins`,
   `Cslib.Crypto.Protocols.MPC.tripleFromOTMulProtocol`,
   `Cslib.Crypto.Protocols.MPC.tripleFromOTMulSim`: 2-party Beaver multiplication triple
   generation in `batchOTWorld (otBitWidth q) (ZMod q)`.
@@ -100,13 +98,11 @@ differences:
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_shareMulFromOT`: algebraic correctness and
   full-coalition perfect semi-honest privacy of `shareMulFromOTProtocol` for
   `sharedMulFunctionality 2`.
-* `Cslib.Crypto.Protocols.MPC.tripleSharesOfOTMul_correct`,
-  `Cslib.Crypto.Protocols.MPC.mem_support_tripleFromOTMulProtocol`,
+* `Cslib.Crypto.Protocols.MPC.mem_support_tripleFromOTMulProtocol`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_tripleFromOTMul`,
-  `Cslib.Crypto.Protocols.MPC.eval_restrict_output_tripleFromOTMul`: algebraic correctness,
-  support membership, full-coalition perfect semi-honest privacy against
-  `Beaver.beaverTripleFunctionality q 2`, and proper-coalition output uniformity of
-  `tripleFromOTMulProtocol`.
+  `Cslib.Crypto.Protocols.MPC.eval_restrict_output_tripleFromOTMul`: support membership,
+  full-coalition perfect semi-honest privacy against `Beaver.beaverTripleFunctionality q 2`, and
+  proper-coalition output uniformity of `tripleFromOTMulProtocol`.
 
 ## References
 
@@ -512,24 +508,20 @@ theorem perfectSemiHonestPrivate_otMul2Bits (k q : ℕ) [NeZero q] [NeZero k] :
 
 /-! #### Specialization to `ZMod q × ZMod q` via `Protocol.mapInput` -/
 
-/-- Input tuple type for `otMul2Protocol`: both parties hold values in `ZMod q`. -/
-@[expose, reducible] def OTMultIn (q : ℕ) (_ : Fin 2) : Type :=
-  ZMod q
-
 /-- Ideal 2-party multiplication functionality over `ZMod q`: given `(a, b) : ZMod q × ZMod q`,
 samples uniform additive shares of `a * b`. -/
 noncomputable def otMul2Functionality (q : ℕ) [NeZero q] :
-    Functionality 2 (OTMultIn q) (fun _ => ZMod q) :=
+    Functionality 2 (fun _ => ZMod q) (fun _ => ZMod q) :=
   fun x => ProbComp.sampleAdditiveShares 2 (x 0 * x 1)
 
-/-- Embed `OTMultIn q` into `OTMultBitsIn (otBitWidth q) q` by decomposing Party `1`'s input
+/-- Embed `fun _ => ZMod q` into `OTMultBitsIn (otBitWidth q) q` by decomposing Party `1`'s input
 with `zmodToBits`. -/
-private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : OTMultIn q i) :
+private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
     OTMultBitsIn (otBitWidth q) q i :=
-  Fin.cases (motive := fun i => OTMultIn q i → OTMultBitsIn (otBitWidth q) q i)
+  Fin.cases (motive := fun i => ZMod q → OTMultBitsIn (otBitWidth q) q i)
     (fun a => a)
     (fun j => Fin.cases
-      (motive := fun j => OTMultIn q j.succ → OTMultBitsIn (otBitWidth q) q j.succ)
+      (motive := fun j => ZMod q → OTMultBitsIn (otBitWidth q) q j.succ)
       zmodToBits (fun l => l.elim0) j)
     i xi
 
@@ -538,13 +530,13 @@ private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : OTMultIn q i) :
 `zmodToBits b` and executes `otMul2BitsProtocol`. -/
 noncomputable def otMul2Protocol (q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec (otBitWidth q) (ZMod q)) (otMul2Schedule (otBitWidth q) q)
-      (OTMultIn q) (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) :=
+      (fun _ => ZMod q) (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) :=
   (otMul2BitsProtocol (otBitWidth q) q).mapInput otMul2EmbedIn
 
 /-- Coalition simulator for `otMul2Protocol`. -/
 noncomputable def otMul2Sim (q : ℕ) [NeZero q] :
     (I : Finset (Fin 2)) →
-      CoalitionSimulator (otMul2Schedule (otBitWidth q) q) (OTMultIn q)
+      CoalitionSimulator (otMul2Schedule (otBitWidth q) q) (fun _ => ZMod q)
         (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) I :=
   mapInputSim otMul2EmbedIn (otMul2BitsSim (otBitWidth q) q)
 
@@ -565,21 +557,11 @@ theorem perfectSemiHonestPrivate_otMul2 (q : ℕ) [NeZero q] (hq : 1 < q) :
 
 /-! ### 3. Symmetric additive-share multiplication (`shareMulFromOT`) -/
 
-/-- Role-reversal embedding `Fin 2 ↪ Fin 2` swapping Party `0` and Party `1`. -/
-@[expose, reducible] def otRoleReversal : Fin 2 ↪ Fin 2 :=
-  ⟨Fin.rev, Fin.rev_injective⟩
-
-/-- Party `0`'s output share in symmetric 2-party additive-share multiplication from two
-instances of `otMul2`: `a₀ * b₀ + ∑ i, r₀ i + ∑ i, t₀ i`. -/
-@[expose] def shareMulFromOTOut0 {q : ℕ} (xy₀ : ZMod q × ZMod q)
-    (r₀ t₀ : Fin (otBitWidth q) → ZMod q) : ZMod q :=
-  xy₀.1 * xy₀.2 + (∑ i : Fin (otBitWidth q), r₀ i) + ∑ i : Fin (otBitWidth q), t₀ i
-
-/-- Party `1`'s output share in symmetric 2-party additive-share multiplication from two
-instances of `otMul2`: `a₁ * b₁ + ∑ i, r₁ i + ∑ i, t₁ i`. -/
-@[expose] def shareMulFromOTOut1 {q : ℕ} (xy₁ : ZMod q × ZMod q)
-    (r₁ t₁ : Fin (otBitWidth q) → ZMod q) : ZMod q :=
-  xy₁.1 * xy₁.2 + (∑ i : Fin (otBitWidth q), r₁ i) + ∑ i : Fin (otBitWidth q), t₁ i
+/-- Local output share in symmetric 2-party additive-share multiplication from two instances of
+`otMul2`: `a_i * b_i + ∑ j, r_i j + ∑ j, t_i j`. -/
+@[expose] def shareMulFromOTOut {q : ℕ} (xy : ZMod q × ZMod q)
+    (r t : Fin (otBitWidth q) → ZMod q) : ZMod q :=
+  xy.1 * xy.2 + (∑ i : Fin (otBitWidth q), r i) + ∑ i : Fin (otBitWidth q), t i
 
 /-- **Algebraic correctness of `shareMulFromOT`:** for all input shares `(a₀, b₀)`, `(a₁, b₁)`
 and all mask vectors `r₀, r₁ : Fin (otBitWidth q) → ZMod q`, the output shares `c₀, c₁` sum
@@ -588,38 +570,43 @@ theorem shareMulFromOT_correct {q : ℕ} [NeZero q] (xy₀ xy₁ : ZMod q × ZMo
     (r₀ r₁ : Fin (otBitWidth q) → ZMod q) :
     let t₁ := fun i => otMul2SenderPairs xy₀.1 r₀ i (zmodToBits xy₁.2 i)
     let t₀ := fun i => otMul2SenderPairs xy₁.1 r₁ i (zmodToBits xy₀.2 i)
-    shareMulFromOTOut0 xy₀ r₀ t₀ + shareMulFromOTOut1 xy₁ r₁ t₁ =
+    shareMulFromOTOut xy₀ r₀ t₀ + shareMulFromOTOut xy₁ r₁ t₁ =
       (xy₀.1 + xy₁.1) * (xy₀.2 + xy₁.2) := by
   intro t₁ t₀
-  dsimp only [shareMulFromOTOut0, shareMulFromOTOut1]
+  dsimp only [shareMulFromOTOut]
   have h01 := otMul2ZMod_correct xy₀.1 xy₁.2 r₀
   have h10 := otMul2ZMod_correct xy₁.1 xy₀.2 r₁
   linear_combination h01 + h10
+
+private theorem shareMulFromOTOut_maskEquiv {q : ℕ} [NeZero q] (xy₀ xy₁ : ZMod q × ZMod q)
+    (r₀ t₀ : Fin (otBitWidth q) → ZMod q) :
+    (xy₀.1 + xy₁.1) * (xy₀.2 + xy₁.2) - shareMulFromOTOut xy₀ r₀ t₀ =
+      shareMulFromOTOut xy₁ (otMul2MaskEquiv xy₁.1 (zmodToBits xy₀.2) t₀)
+        (fun i => otMul2SenderPairs xy₀.1 r₀ i (zmodToBits xy₁.2 i)) := by
+  have h := shareMulFromOT_correct xy₀ xy₁ r₀ (otMul2MaskEquiv xy₁.1 (zmodToBits xy₀.2) t₀)
+  dsimp only at h
+  rw [otMul2SenderPairs_maskEquiv] at h
+  exact (eq_sub_of_add_eq' h).symm
 
 /-- Schedule for `shareMulFromOTProtocol`: two sequential invocations of `batchOTSpec` with
 roles `(0, 1)` and `(1, 0)`. -/
 @[expose, reducible] def shareMulFromOTSchedule (q : ℕ) :
     Schedule 2 (batchOTSpec (otBitWidth q) (ZMod q)) :=
-  [.oracle () (Function.Embedding.refl (Fin 2)), .oracle () otRoleReversal]
-
-/-- Local coins for `shareMulFromOTProtocol`: each party holds a mask vector in
-`Fin (otBitWidth q) → ZMod q`. -/
-@[expose, reducible] def ShareMulFromOTCoins (q : ℕ) (_ : Fin 2) : Type :=
-  Fin (otBitWidth q) → ZMod q
+  [.oracle () (Function.Embedding.refl (Fin 2)), .oracle () ⟨Fin.rev, Fin.rev_injective⟩]
 
 /-- Round-0 oracle query for `shareMulFromOTProtocol` (`a₀ * b₁`). -/
 private def shareMulFromOTQuery0 {q : ℕ}
     (s : Fin ((batchOTSpec (otBitWidth q) (ZMod q)).arity ()))
-    (st : (ZMod q × ZMod q) × ShareMulFromOTCoins q (Function.Embedding.refl (Fin 2) s)) :
+    (st : (ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) :
     (batchOTSpec (otBitWidth q) (ZMod q)).Query () s :=
   Fin.cases
     (motive := fun s =>
-      (ZMod q × ZMod q) × ShareMulFromOTCoins q (Function.Embedding.refl (Fin 2) s) →
+      (ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q) →
         (batchOTSpec (otBitWidth q) (ZMod q)).Query () s)
     (fun ((a, _), r) => otMul2SenderPairs a r)
     (fun j => Fin.cases
       (motive := fun j =>
-        (ZMod q × ZMod q) × ShareMulFromOTCoins q (Function.Embedding.refl (Fin 2) j.succ) →
+        (ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q) →
           (batchOTSpec (otBitWidth q) (ZMod q)).Query () j.succ)
       (fun ((_, b), _) => zmodToBits b) (fun l => l.elim0) j)
     s st
@@ -627,49 +614,52 @@ private def shareMulFromOTQuery0 {q : ℕ}
 /-- Round-1 oracle query for `shareMulFromOTProtocol` (`a₁ * b₀`). -/
 private def shareMulFromOTQuery1 {q : ℕ}
     (s : Fin ((batchOTSpec (otBitWidth q) (ZMod q)).arity ()))
-    (st : ((ZMod q × ZMod q) × ShareMulFromOTCoins q (otRoleReversal s)) ×
+    (st : ((ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) ×
       (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
-        (Function.Embedding.refl (Fin 2))).Received (otRoleReversal s)) :
+        (Function.Embedding.refl (Fin 2))).Received
+          ((⟨Fin.rev, Fin.rev_injective⟩ : Fin 2 ↪ Fin 2) s)) :
     (batchOTSpec (otBitWidth q) (ZMod q)).Query () s :=
   Fin.cases
     (motive := fun s =>
-      ((ZMod q × ZMod q) × ShareMulFromOTCoins q (otRoleReversal s)) ×
+      ((ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) ×
         (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
-          (Function.Embedding.refl (Fin 2))).Received (otRoleReversal s) →
+          (Function.Embedding.refl (Fin 2))).Received
+            ((⟨Fin.rev, Fin.rev_injective⟩ : Fin 2 ↪ Fin 2) s) →
         (batchOTSpec (otBitWidth q) (ZMod q)).Query () s)
     (fun (((a, _), r), _) => otMul2SenderPairs a r)
     (fun j => Fin.cases
       (motive := fun j =>
-        ((ZMod q × ZMod q) × ShareMulFromOTCoins q (otRoleReversal j.succ)) ×
+        ((ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) ×
           (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
-            (Function.Embedding.refl (Fin 2))).Received (otRoleReversal j.succ) →
+            (Function.Embedding.refl (Fin 2))).Received
+              ((⟨Fin.rev, Fin.rev_injective⟩ : Fin 2 ↪ Fin 2) j.succ) →
           (batchOTSpec (otBitWidth q) (ZMod q)).Query () j.succ)
       (fun (((_, b), _), _) => zmodToBits b) (fun l => l.elim0) j)
     s st
 
 /-- Output extraction for `shareMulFromOTProtocol`. -/
 private def shareMulFromOTOutput {q : ℕ} (i : Fin 2)
-    (st : (((ZMod q × ZMod q) × ShareMulFromOTCoins q i) ×
+    (st : (((ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) ×
       (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
         (Function.Embedding.refl (Fin 2))).Received i) ×
       (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
-        otRoleReversal).Received i) : ZMod q :=
+        ⟨Fin.rev, Fin.rev_injective⟩).Received i) : ZMod q :=
   Fin.cases
     (motive := fun i =>
-      (((ZMod q × ZMod q) × ShareMulFromOTCoins q i) ×
+      (((ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) ×
         (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
           (Function.Embedding.refl (Fin 2))).Received i) ×
         (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
-          otRoleReversal).Received i → ZMod q)
-    (fun (((xy, r), _), rec1) => shareMulFromOTOut0 xy r (rec1 1 rfl))
+          ⟨Fin.rev, Fin.rev_injective⟩).Received i → ZMod q)
+    (fun (((xy, r), _), rec1) => shareMulFromOTOut xy r (rec1 1 rfl))
     (fun j => Fin.cases
       (motive := fun j =>
-        (((ZMod q × ZMod q) × ShareMulFromOTCoins q j.succ) ×
+        (((ZMod q × ZMod q) × (Fin (otBitWidth q) → ZMod q)) ×
           (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
             (Function.Embedding.refl (Fin 2))).Received j.succ) ×
           (Round.oracle (spec := batchOTSpec (otBitWidth q) (ZMod q)) ()
-            otRoleReversal).Received j.succ → ZMod q)
-      (fun (((xy, r), rec0), _) => shareMulFromOTOut1 xy r (rec0 1 rfl))
+            ⟨Fin.rev, Fin.rev_injective⟩).Received j.succ → ZMod q)
+      (fun (((xy, r), rec0), _) => shareMulFromOTOut xy r (rec0 1 rfl))
       (fun l => l.elim0) j)
     i st
 
@@ -677,7 +667,7 @@ private def shareMulFromOTOutput {q : ℕ} (i : Fin 2)
 `batchOTWorld (otBitWidth q) (ZMod q)`, realizing `sharedMulFunctionality 2`. -/
 noncomputable def shareMulFromOTProtocol (q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec (otBitWidth q) (ZMod q)) (shareMulFromOTSchedule q)
-      (fun _ => ZMod q × ZMod q) (ShareMulFromOTCoins q) (fun _ => ZMod q) where
+      (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q) (fun _ => ZMod q) where
   sampleCoins _ := ProbComp.uniform (Fin (otBitWidth q) → ZMod q)
   steps := .oracle shareMulFromOTQuery0 (.oracle shareMulFromOTQuery1 (.done shareMulFromOTOutput))
 
@@ -685,7 +675,8 @@ noncomputable def shareMulFromOTProtocol (q : ℕ) [NeZero q] :
 coins `ri`, and its received OT answer vector `ti`. -/
 private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
     (ri ti : Fin (otBitWidth q) → ZMod q) :
-    PartyView (fun _ => ZMod q × ZMod q) (ShareMulFromOTCoins q) (shareMulFromOTSchedule q) i where
+    PartyView (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q)
+      (shareMulFromOTSchedule q) i where
   input := xyi
   coins := ri
   received :=
@@ -697,11 +688,11 @@ private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
           (fun _ => ti) (fun l => l.elim0) j)
         s hs,
      (fun s hs =>
-      Fin.cases (motive := fun s => otRoleReversal s = i →
+      Fin.cases (motive := fun s => Fin.rev s = i →
           (batchOTSpec (otBitWidth q) (ZMod q)).Answer () s)
         (fun _ => ())
         (fun j => Fin.cases
-          (motive := fun j => otRoleReversal j.succ = i →
+          (motive := fun j => Fin.rev j.succ = i →
             (batchOTSpec (otBitWidth q) (ZMod q)).Answer () j.succ)
           (fun _ => ti) (fun l => l.elim0) j)
         s hs, ()))
@@ -710,7 +701,7 @@ private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
 `I : Finset (Fin 2)`. -/
 noncomputable def shareMulFromOTSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (shareMulFromOTSchedule q) (fun _ => ZMod q × ZMod q)
-      (ShareMulFromOTCoins q) (fun _ => ZMod q) I :=
+      (fun _ => Fin (otBitWidth q) → ZMod q) (fun _ => ZMod q) I :=
   fun xI yI =>
     if h0 : (0 : Fin 2) ∈ I then
       if h1 : (1 : Fin 2) ∈ I then do
@@ -724,12 +715,12 @@ noncomputable def shareMulFromOTSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
         return fun i =>
           Fin.cases
             (motive := fun j => (hj : j ∈ I) →
-              PartyView (fun _ => ZMod q × ZMod q) (ShareMulFromOTCoins q)
+              PartyView (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q)
                 (shareMulFromOTSchedule q) j)
             (fun _ => shareMulFromOTView 0 (xI ⟨0, h0⟩) r₀ t₀)
             (fun j => Fin.cases
               (motive := fun j => (hj : j.succ ∈ I) →
-                PartyView (fun _ => ZMod q × ZMod q) (ShareMulFromOTCoins q)
+                PartyView (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q)
                   (shareMulFromOTSchedule q) j.succ)
               (fun _ => shareMulFromOTView 1 (xI ⟨1, h1⟩) r₁ t₁)
               (fun l => l.elim0) j)
@@ -754,13 +745,13 @@ private theorem eval_pi_shareMulFromOTCoins (q : ℕ) [NeZero q] :
         (fun p i => Fin.cases p.1 (fun _ => p.2) i) := by
   let e :
       ((Fin (otBitWidth q) → ZMod q) × (Fin (otBitWidth q) → ZMod q)) ≃
-        ((i : Fin 2) → ShareMulFromOTCoins q i) :=
+        (Fin 2 → Fin (otBitWidth q) → ZMod q) :=
     { toFun := fun p i => Fin.cases p.1 (fun _ => p.2) i
       invFun := fun c => (c 0, c 1)
       left_inv := fun _ => rfl
       right_inv := fun c => funext fun i => by fin_cases i <;> rfl }
   simp only [shareMulFromOTProtocol, ProbComp.eval_pi, ProbComp.eval_uniform]
-  rw [PMF.pi_uniformOfFintype (α := ShareMulFromOTCoins q)]
+  rw [PMF.pi_uniformOfFintype (α := fun _ : Fin 2 => Fin (otBitWidth q) → ZMod q)]
   exact (PMF.uniformOfFintype_map_equiv e).symm
 
 private theorem evalWith_shareMulFromOTProtocol (q : ℕ) [NeZero q]
@@ -773,13 +764,13 @@ private theorem evalWith_shareMulFromOTProtocol (q : ℕ) [NeZero q]
         let t₀ : Fin (otBitWidth q) → ZMod q :=
           fun i => otMul2SenderPairs (x 1).1 p.2 i (zmodToBits (x 0).2 i)
         let views : (i : Fin 2) → PartyView (fun _ => ZMod q × ZMod q)
-            (ShareMulFromOTCoins q) (shareMulFromOTSchedule q) i :=
+            (fun _ => Fin (otBitWidth q) → ZMod q) (shareMulFromOTSchedule q) i :=
           fun i => shareMulFromOTView i (x i)
             (Fin.cases p.1 (fun _ => p.2) i)
             (Fin.cases t₀ (fun _ => t₁) i)
         let y : Fin 2 → ZMod q :=
-          Fin.cases (shareMulFromOTOut0 (x 0) p.1 t₀)
-            (fun _ => shareMulFromOTOut1 (x 1) p.2 t₁)
+          Fin.cases (shareMulFromOTOut (x 0) p.1 t₀)
+            (fun _ => shareMulFromOTOut (x 1) p.2 t₁)
         (views, y) := by
   rw [Protocol.evalWith_eq, eval_pi_shareMulFromOTCoins]
   simp only [pmf_norm, Protocol.outputOfView, shareMulFromOTProtocol, batchOTWorld,
@@ -821,8 +812,8 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
   have htarget : target = ((x 0).1 + (x 1).1) * ((x 0).2 + (x 1).2) := by
     simp [target, Fin.sum_univ_two]
   have hcorr : ∀ r₀ r₁ : Fin (otBitWidth q) → ZMod q,
-      shareMulFromOTOut0 (x 0) r₀ (fun i => otMul2SenderPairs (x 1).1 r₁ i (zmodToBits (x 0).2 i)) +
-        shareMulFromOTOut1 (x 1) r₁
+      shareMulFromOTOut (x 0) r₀ (fun i => otMul2SenderPairs (x 1).1 r₁ i (zmodToBits (x 0).2 i)) +
+        shareMulFromOTOut (x 1) r₁
           (fun i => otMul2SenderPairs (x 0).1 r₀ i (zmodToBits (x 1).2 i)) = target := by
     intro r₀ r₁
     rw [htarget]
@@ -832,9 +823,9 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
   let shift₀Of (r₁ : Fin (otBitWidth q) → ZMod q) : ZMod q :=
     (x 0).1 * (x 0).2 + ∑ k : Fin (otBitWidth q), t₀Of r₁ k
   have hc₀_eq : ∀ r₀ r₁ : Fin (otBitWidth q) → ZMod q,
-      shift₀Of r₁ + ∑ k : Fin (otBitWidth q), r₀ k = shareMulFromOTOut0 (x 0) r₀ (t₀Of r₁) := by
+      shift₀Of r₁ + ∑ k : Fin (otBitWidth q), r₀ k = shareMulFromOTOut (x 0) r₀ (t₀Of r₁) := by
     intro r₀ r₁
-    dsimp only [shift₀Of, shareMulFromOTOut0]
+    dsimp only [shift₀Of, shareMulFromOTOut]
     ring
   rw [eval_idealJoint, sharedMulFunctionality, ProbComp.eval_sampleAdditiveShares_two,
     Protocol.realJoint, evalWith_shareMulFromOTProtocol, PMF.bind_map, PMF.map_comp]
@@ -876,13 +867,10 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
         · simp [otMul2SenderPairs_maskEquiv]
         · exact (h1 hi).elim
       · fin_cases i
-        · simp [shareMulFromOTOut0, otMul2SenderPairs_maskEquiv]
-        · change target - ((x 0).1 * (x 0).2 + ∑ i : Fin (otBitWidth q), r₀ i +
-              ∑ i : Fin (otBitWidth q), t₀ i) =
-            shareMulFromOTOut1 (x 1) (otMul2MaskEquiv (x 1).1 (zmodToBits (x 0).2) t₀)
-              (fun i => otMul2SenderPairs (x 0).1 r₀ i (zmodToBits (x 1).2 i))
-          simpa only [shareMulFromOTOut0, otMul2SenderPairs_maskEquiv] using
-            (eq_sub_of_add_eq' (hcorr r₀ (otMul2MaskEquiv (x 1).1 (zmodToBits (x 0).2) t₀))).symm
+        · simp [shareMulFromOTOut, otMul2SenderPairs_maskEquiv]
+        · change target - shareMulFromOTOut (x 0) r₀ t₀ = _
+          rw [htarget]
+          exact shareMulFromOTOut_maskEquiv (x 0) (x 1) r₀ t₀
   · by_cases h1 : (1 : Fin 2) ∈ I
     · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, bind_pure_comp, ProbComp.eval_bind,
         ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_bind, PMF.map_comp, Function.comp_def,
@@ -902,19 +890,14 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
                 (otMul2MaskEquiv (x 0).1 (zmodToBits (x 1).2) t₁) i (zmodToBits (x 1).2 i))
           rw [otMul2SenderPairs_maskEquiv]
       · fin_cases i
-        · change target - ((x 1).1 * (x 1).2 + ∑ i : Fin (otBitWidth q), r₁ i +
-              ∑ i : Fin (otBitWidth q), t₁ i) =
-            shareMulFromOTOut0 (x 0) (otMul2MaskEquiv (x 0).1 (zmodToBits (x 1).2) t₁)
-              (fun i => otMul2SenderPairs (x 1).1 r₁ i (zmodToBits (x 0).2 i))
-          simpa only [shareMulFromOTOut1, otMul2SenderPairs_maskEquiv] using
-            (eq_sub_of_add_eq (hcorr (otMul2MaskEquiv (x 0).1 (zmodToBits (x 1).2) t₁) r₁)).symm
-        · change target - (target - ((x 1).1 * (x 1).2 + ∑ i : Fin (otBitWidth q), r₁ i +
-              ∑ i : Fin (otBitWidth q), t₁ i)) =
-            shareMulFromOTOut1 (x 1) r₁
+        · change target - shareMulFromOTOut (x 1) r₁ t₁ = _
+          rw [htarget, add_comm (x 0).1, add_comm (x 0).2]
+          exact shareMulFromOTOut_maskEquiv (x 1) (x 0) r₁ t₁
+        · change target - (target - shareMulFromOTOut (x 1) r₁ t₁) =
+            shareMulFromOTOut (x 1) r₁
               (fun i => otMul2SenderPairs (x 0).1
                 (otMul2MaskEquiv (x 0).1 (zmodToBits (x 1).2) t₁) i (zmodToBits (x 1).2 i))
           rw [sub_sub_cancel, otMul2SenderPairs_maskEquiv]
-          rfl
     · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_map,
         Function.comp_def, Finset.restrict_def, Prod.map_apply, id_eq]
       refine (PMF.bind_const (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)) _).symm.trans ?_
@@ -939,25 +922,6 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
           exact (eq_sub_of_add_eq' (hcorr r₀ r₁)).symm
 
 /-! ### 4. Beaver multiplication triple generation (`tripleFromOTMul`) -/
-
-/-- Construct a pair of `Beaver.TripleShare (ZMod q)` shares from local random mask pairs
-`ab₀, ab₁ : ZMod q × ZMod q` and OT mask vectors `r₀, r₁ : Fin (otBitWidth q) → ZMod q`. -/
-@[expose] def tripleSharesOfOTMul {q : ℕ} (ab₀ ab₁ : ZMod q × ZMod q)
-    (r₀ r₁ : Fin (otBitWidth q) → ZMod q) : Fin 2 → Beaver.TripleShare (ZMod q) :=
-  let t₁ := fun i => otMul2SenderPairs ab₀.1 r₀ i (zmodToBits ab₁.2 i)
-  let t₀ := fun i => otMul2SenderPairs ab₁.1 r₁ i (zmodToBits ab₀.2 i)
-  Fin.cases
-    ⟨ab₀.1, ab₀.2, shareMulFromOTOut0 ab₀ r₀ t₀⟩
-    (fun _ => ⟨ab₁.1, ab₁.2, shareMulFromOTOut1 ab₁ r₁ t₁⟩)
-
-/-- **Beaver triple correctness:** for all mask shares `ab₀, ab₁` and OT mask vectors `r₀, r₁`,
-`tripleSharesOfOTMul ab₀ ab₁ r₀ r₁` satisfies
-`(t 0).c + (t 1).c = ((t 0).a + (t 1).a) * ((t 0).b + (t 1).b)`. -/
-theorem tripleSharesOfOTMul_correct {q : ℕ} [NeZero q] (ab₀ ab₁ : ZMod q × ZMod q)
-    (r₀ r₁ : Fin (otBitWidth q) → ZMod q) :
-    let t := tripleSharesOfOTMul ab₀ ab₁ r₀ r₁
-    (t 0).c + (t 1).c = ((t 0).a + (t 1).a) * ((t 0).b + (t 1).b) :=
-  shareMulFromOT_correct ab₀ ab₁ r₀ r₁
 
 /-- Local private coins for a party in `tripleFromOTMulProtocol q`: its additive triple mask
 shares `a, b : ZMod q` and its batched-OT mask vector `otMask : Fin (otBitWidth q) → ZMod q`. -/
@@ -1012,7 +976,7 @@ private theorem evalWith_tripleFromOTMulProtocol (q : ℕ) [NeZero q] :
              fun i => ⟨(ab i).1, (ab i).2, res.2 i⟩) := by
   let eCoins :
       (Fin 2 → TripleFromOTMulCoins q) ≃
-        ((Fin 2 → ZMod q × ZMod q) × ((i : Fin 2) → ShareMulFromOTCoins q i)) :=
+        ((Fin 2 → ZMod q × ZMod q) × (Fin 2 → Fin (otBitWidth q) → ZMod q)) :=
     { toFun := fun c => (fun i => ((c i).a, (c i).b), fun i => (c i).otMask)
       invFun := fun (ab, r) i => ⟨(ab i).1, (ab i).2, r i⟩
       left_inv := fun c => rfl
@@ -1027,9 +991,9 @@ private theorem evalWith_tripleFromOTMulProtocol (q : ℕ) [NeZero q] :
       simp only [tripleFromOTMulProtocol, ProbComp.eval_pi, ProbComp.eval_uniform,
         PMF.pi_uniformOfFintype]
     have h2 : ProbComp.eval (OracleComp.pi (shareMulFromOTProtocol q).sampleCoins) =
-        PMF.uniformOfFintype ((i : Fin 2) → ShareMulFromOTCoins q i) := by
+        PMF.uniformOfFintype (Fin 2 → Fin (otBitWidth q) → ZMod q) := by
       simp only [shareMulFromOTProtocol, ProbComp.eval_pi, ProbComp.eval_uniform]
-      exact PMF.pi_uniformOfFintype (α := ShareMulFromOTCoins q)
+      exact PMF.pi_uniformOfFintype (α := fun _ : Fin 2 => Fin (otBitWidth q) → ZMod q)
     rw [h1, h2, ← PMF.uniformOfFintype_map_equiv eCoins.symm, ← PMF.uniformOfFintype_prod,
       PMF.map_bind]
     simp only [PMF.map_comp]
@@ -1072,7 +1036,7 @@ theorem perfectSemiHonestPrivate_tripleFromOTMul (q : ℕ) [NeZero q] (hq : 1 < 
   have hpriv := perfectSemiHonestPrivate_shareMulFromOT q hq I ab
   rw [eval_idealJoint, Protocol.realJoint] at hpriv
   have hmap := congrArg (PMF.map fun p :
-      ((i : I) → PartyView (fun _ => ZMod q × ZMod q) (ShareMulFromOTCoins q)
+      ((i : I) → PartyView (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q)
         (shareMulFromOTSchedule q) i.val) × (Fin 2 → ZMod q) =>
       ((fun i : I => (⟨(), ⟨(ab i.val).1, (ab i.val).2, (p.1 i).coins⟩, (p.1 i).received⟩ :
           PartyView (fun _ => Unit) (fun _ => TripleFromOTMulCoins q)

@@ -24,7 +24,7 @@ composition checks for `CslibFrontier.Crypto.Protocols.MPC.OTMultiplication`:
    (against `Beaver.beaverTripleFunctionality q 2`) across coalitions `∅`, `{0}`, `{1}`, and
    `Finset.univ`.
 3. **Generated `Beaver.TripleShare` feeding into `Beaver.beaverMulShare`:** concrete
-   `TripleFromOTMulCoins` witnesses and `tripleSharesOfOTMul` triples over `ZMod 7`, `ZMod 17`, and
+   `TripleFromOTMulCoins` witnesses and OT-generated triples over `ZMod 7`, `ZMod 17`, and
    `ZMod 8` verified in the support of `Beaver.beaverTripleFunctionality`, used directly in
    `Beaver.beaverMulShare`, and an end-to-end theorem showing every supported execution of
    `tripleFromOTMulProtocol` yields valid `Beaver.TripleShare` shares for `Beaver.beaverMulShare`
@@ -93,7 +93,7 @@ example (I : Finset (Fin 2)) (x : (i : Fin 2) → OTMultBitsIn 3 7 i) :
       (otMul2BitsProtocol 3 7).realJoint (batchOTWorld 3 (ZMod 7)) I x :=
   perfectSemiHonestPrivate_otMul2Bits 3 7 I x
 
-example (I : Finset (Fin 2)) (x : (i : Fin 2) → OTMultIn 8 i) :
+example (I : Finset (Fin 2)) (x : Fin 2 → ZMod 8) :
     ProbComp.eval (idealJoint (otMul2Functionality 8) I (otMul2Sim 8 I) x) =
       (otMul2Protocol 8).realJoint (batchOTWorld 3 (ZMod 8)) I x :=
   perfectSemiHonestPrivate_otMul2 8 (by decide) I x
@@ -131,14 +131,22 @@ example :
     c.a = 2 ∧ c.b = 5 ∧ c.otMask = mask7 :=
   ⟨rfl, rfl, rfl⟩
 
+private def otTripleShares {q : ℕ} (c₀ c₁ : TripleFromOTMulCoins q) :
+    Fin 2 → Beaver.TripleShare (ZMod q) :=
+  let t₁ := fun i => otMul2SenderPairs c₀.a c₀.otMask i (zmodToBits c₁.b i)
+  let t₀ := fun i => otMul2SenderPairs c₁.a c₁.otMask i (zmodToBits c₀.b i)
+  Fin.cases
+    ⟨c₀.a, c₀.b, shareMulFromOTOut (c₀.a, c₀.b) c₀.otMask t₀⟩
+    (fun _ => ⟨c₁.a, c₁.b, shareMulFromOTOut (c₁.a, c₁.b) c₁.otMask t₁⟩)
+
 def otTriple7 : Fin 2 → Beaver.TripleShare (ZMod 7) :=
-  tripleSharesOfOTMul (2, 5) (3, 4) mask7 mask7'
+  otTripleShares ⟨2, 5, mask7⟩ ⟨3, 4, mask7'⟩
 
 def otTriple17 : Fin 2 → Beaver.TripleShare (ZMod 17) :=
-  tripleSharesOfOTMul (9, 12) (5, 7) mask17 mask17'
+  otTripleShares ⟨9, 12, mask17⟩ ⟨5, 7, mask17'⟩
 
 def otTriple8 : Fin 2 → Beaver.TripleShare (ZMod 8) :=
-  tripleSharesOfOTMul (2, 3) (4, 5) mask8 mask8'
+  otTripleShares ⟨2, 3, mask8⟩ ⟨4, 5, mask8'⟩
 
 example :
     otTriple7 ∈ (ProbComp.eval (Beaver.beaverTripleFunctionality 7 2 (fun _ => ()))).support ∧
@@ -147,13 +155,13 @@ example :
   refine ⟨?_, ?_, ?_⟩
   · rw [Beaver.mem_support_beaverTripleFunctionality_iff, Fin.sum_univ_two, Fin.sum_univ_two,
       Fin.sum_univ_two]
-    exact tripleSharesOfOTMul_correct (q := 7) (2, 5) (3, 4) mask7 mask7'
+    exact shareMulFromOT_correct (q := 7) (2, 5) (3, 4) mask7 mask7'
   · rw [Beaver.mem_support_beaverTripleFunctionality_iff, Fin.sum_univ_two, Fin.sum_univ_two,
       Fin.sum_univ_two]
-    exact tripleSharesOfOTMul_correct (q := 17) (9, 12) (5, 7) mask17 mask17'
+    exact shareMulFromOT_correct (q := 17) (9, 12) (5, 7) mask17 mask17'
   · rw [Beaver.mem_support_beaverTripleFunctionality_iff, Fin.sum_univ_two, Fin.sum_univ_two,
       Fin.sum_univ_two]
-    exact tripleSharesOfOTMul_correct (q := 8) (2, 3) (4, 5) mask8 mask8'
+    exact shareMulFromOT_correct (q := 8) (2, 3) (4, 5) mask8 mask8'
 
 /-- Feeding concrete OT-generated Beaver triples into `Beaver.beaverMulShare` over `ZMod 7`,
 `ZMod 17`, and `ZMod 8`. -/
