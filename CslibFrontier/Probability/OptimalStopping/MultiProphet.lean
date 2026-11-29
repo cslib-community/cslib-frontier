@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.OptimalStopping.MatroidProphet
-public import CslibFrontier.Probability.OptimalStopping.ProphetIID
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Probability.OptimalStopping.ProphetIID
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -61,10 +62,9 @@ The proof follows Alaei's `γ`-conservative magician framework ([Alaei2014]):
 
 * `Cslib.Probability.OptimalStopping.MultiProphet.magicianGamma`: Alaei's competitive ratio
   `1 - 1 / √(k + 3)`.
-* `Cslib.Probability.OptimalStopping.MultiProphet.magicianStep`,
-  `Cslib.Probability.OptimalStopping.MultiProphet.magicianDist`,
+* `Cslib.Probability.OptimalStopping.MultiProphet.magicianDist`,
   `Cslib.Probability.OptimalStopping.MultiProphet.magicianOpenProb`: the `γ`-conservative magician's
-  wand-count transition, distribution sequence, and state-dependent opening probabilities.
+  wand-count distribution sequence and state-dependent opening probabilities.
 * `Cslib.Probability.OptimalStopping.MultiProphet.DetKPolicy`,
   `Cslib.Probability.OptimalStopping.MultiProphet.detKRun`,
   `Cslib.Probability.OptimalStopping.MultiProphet.expectedDetKWeight`: deterministic online
@@ -76,6 +76,10 @@ The proof follows Alaei's `γ`-conservative magician framework ([Alaei2014]):
   `Cslib.Probability.OptimalStopping.MultiProphet.one_half_lt_magicianGamma`,
   `Cslib.Probability.OptimalStopping.MultiProphet.tendsto_magicianGamma`: `magicianGamma 1 = 1/2`,
   `1/2 < magicianGamma k` for `k ≥ 2`, and `magicianGamma k → 1`.
+* `Cslib.Probability.OptimalStopping.MultiProphet.magicianOpenProb_mem_Icc`,
+  `Cslib.Probability.OptimalStopping.MultiProphet.magicianOpenProb_last`,
+  `Cslib.Probability.OptimalStopping.MultiProphet.magicianDist_valid`: basic validity of the
+  magician's opening probabilities (in `[0, 1]`, vanishing at `k`) and wand-count distributions.
 * `Cslib.Probability.OptimalStopping.MultiProphet.magicianDist_last_le`,
   `Cslib.Probability.OptimalStopping.MultiProphet.magician_openProb_eq`: Alaei's `γ`-conservative
   magician opens every box with exact probability `1 - 1 / √(k + 3)`.
@@ -378,7 +382,7 @@ noncomputable def magicianOpenProb (k : ℕ) (γ : ℝ) (p : Fin (k + 1) → ℝ
 
 /-- One step of the `γ`-conservative magician's wand-count distribution transition on a box with
 break probability `x`. -/
-noncomputable def magicianStep (k : ℕ) (γ x : ℝ) (p : Fin (k + 1) → ℝ)
+private noncomputable def magicianStep (k : ℕ) (γ x : ℝ) (p : Fin (k + 1) → ℝ)
     (s : Fin (k + 1)) : ℝ :=
   let flow : ℕ → ℝ := fun j =>
     if j < k then x * (min (magicianCdf p (j + 1)) γ - min (magicianCdf p j) γ) else 0
@@ -461,7 +465,9 @@ private theorem mul_magicianOpenProb {k : ℕ} (γ : ℝ) (p : Fin (k + 1) → �
   · simp only [hs, hp0, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
     exact mul_div_cancel₀ _ hp0
 
-private theorem magicianOpenProb_mem_Icc {k : ℕ} (γ : ℝ) {p : Fin (k + 1) → ℝ}
+/-- The state-dependent opening probability `magicianOpenProb k γ p s` lies in `[0, 1]` whenever
+`p` is nonnegative. -/
+theorem magicianOpenProb_mem_Icc {k : ℕ} (γ : ℝ) {p : Fin (k + 1) → ℝ}
     (hp : ∀ j, 0 ≤ p j) (s : Fin (k + 1)) :
     0 ≤ magicianOpenProb k γ p s ∧ magicianOpenProb k γ p s ≤ 1 := by
   unfold magicianOpenProb
@@ -473,6 +479,11 @@ private theorem magicianOpenProb_mem_Icc {k : ℕ} (γ : ℝ) {p : Fin (k + 1) �
     rw [div_le_one hpos, ← magicianCdf_diff p s]
     exact min_sub_min_le hle
   · exact ⟨le_rfl, zero_le_one⟩
+
+/-- When all `k` wands have broken (`s = Fin.last k`), the magician never opens a box. -/
+theorem magicianOpenProb_last (k : ℕ) (γ : ℝ) (p : Fin (k + 1) → ℝ) :
+    magicianOpenProb k γ p (Fin.last k) = 0 := by
+  simp [magicianOpenProb]
 
 private theorem magicianStep_nonneg {k : ℕ} {γ x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1)
     {p : Fin (k + 1) → ℝ} (hp : ∀ j, 0 ≤ p j) (s : Fin (k + 1)) :
@@ -514,7 +525,9 @@ private theorem sum_magicianStep {k : ℕ} (γ x : ℝ) (p : Fin (k + 1) → ℝ
       Nat.zero_lt_succ, Nat.add_sub_cancel, Fin.val_castSucc]
   linarith
 
-private theorem magicianDist_valid {n : ℕ} (k : ℕ) (γ : ℝ) {x : Fin n → ℝ}
+/-- For break probabilities `x i ∈ [0, 1]`, every step `magicianDist k γ x i` is a valid
+probability distribution on `Fin (k + 1)`. -/
+theorem magicianDist_valid {n : ℕ} (k : ℕ) (γ : ℝ) {x : Fin n → ℝ}
     (hx0 : ∀ i, 0 ≤ x i) (hx1 : ∀ i, x i ≤ 1) :
     ∀ i : ℕ, (∀ s, 0 ≤ magicianDist k γ x i s) ∧ ∑ s, magicianDist k γ x i s = 1
   | 0 => by
@@ -851,10 +864,7 @@ theorem magician_openProb_eq {n k : ℕ} (hk : 1 ≤ k) {x : Fin n → ℝ}
     have htop := magicianCdf_succ p (s := k) (Nat.lt_succ_self k)
     rw [magicianCdf_top, hsum1] at htop
     linarith
-  rw [Fin.sum_univ_castSucc]
-  have hlast0 : magicianOpenProb k γ p (Fin.last k) = 0 := by
-    simp [magicianOpenProb]
-  rw [hlast0, mul_zero, add_zero]
+  rw [Fin.sum_univ_castSucc, magicianOpenProb_last, mul_zero, add_zero]
   have hterms : ∑ s : Fin k, p s.castSucc * magicianOpenProb k γ p s.castSucc =
       ∑ s : Fin k, (min (magicianCdf p (s.val + 1)) γ - min (magicianCdf p s.val) γ) := by
     refine Finset.sum_congr rfl fun s _ => ?_
@@ -882,8 +892,30 @@ private def detKRunAux {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n �
 
 /-- The subset of `Fin n` accepted by running the deterministic online `k`-selection policy
 `policy` on weights `w : Fin n → ℝ≥0`, enforcing the capacity bound `k`. -/
-def detKRun {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n → ℝ≥0) : Finset (Fin n) :=
-  detKRunAux k policy w n le_rfl
+@[expose] def detKRun {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n → ℝ≥0) : Finset (Fin n) :=
+  (List.finRange n).foldl
+    (fun A i => if A.card < k ∧ policy i A (w i) = true then insert i A else A) ∅
+
+private theorem foldl_take_finRange_eq_detKRunAux {n : ℕ} (k : ℕ) (policy : DetKPolicy n)
+    (w : Fin n → ℝ≥0) :
+    ∀ (m : ℕ) (hm : m ≤ n),
+      ((List.finRange n).take m).foldl
+          (fun A i => if A.card < k ∧ policy i A (w i) = true then insert i A else A) ∅ =
+        detKRunAux k policy w m hm
+  | 0, _ => by simp [detKRunAux]
+  | m + 1, hm => by
+      have htake : (List.finRange n).take (m + 1) =
+          (List.finRange n).take m ++ [⟨m, hm⟩] := by
+        rw [List.take_add_one, List.getElem?_eq_getElem (by simp; omega)]
+        simp
+      rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil,
+        foldl_take_finRange_eq_detKRunAux k policy w m (Nat.le_of_succ_le hm)]
+      rfl
+
+private theorem detKRun_eq_detKRunAux {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n → ℝ≥0) :
+    detKRun k policy w = detKRunAux k policy w n le_rfl := by
+  rw [detKRun, ← List.take_of_length_le (l := List.finRange n) (i := n) (by simp)]
+  exact foldl_take_finRange_eq_detKRunAux k policy w n le_rfl
 
 private theorem detKRunAux_card_le {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n → ℝ≥0) :
     ∀ (m : ℕ) (hm : m ≤ n), (detKRunAux k policy w m hm).card ≤ k
@@ -908,12 +940,13 @@ private theorem detKRunAux_subset_lt {n : ℕ} (k : ℕ) (policy : DetKPolicy n)
 
 /-- Every deterministic online `k`-selection policy outputs a subset of size at most `k`. -/
 theorem detKRun_card_le {n : ℕ} (k : ℕ) (policy : DetKPolicy n) (w : Fin n → ℝ≥0) :
-    (detKRun k policy w).card ≤ k :=
-  detKRunAux_card_le k policy w n le_rfl
+    (detKRun k policy w).card ≤ k := by
+  rw [detKRun_eq_detKRunAux]
+  exact detKRunAux_card_le k policy w n le_rfl
 
 /-- Expected total weight collected by a deterministic online `k`-selection policy `policy` under
 independent nonnegative weight laws `μ : Fin n → PMF ℝ≥0`. -/
-noncomputable def expectedDetKWeight {n : ℕ} (k : ℕ) (policy : DetKPolicy n)
+@[expose] noncomputable def expectedDetKWeight {n : ℕ} (k : ℕ) (policy : DetKPolicy n)
     (μ : Fin n → PMF ℝ≥0) : ℝ≥0∞ :=
   ∑' w, piFin μ w * ∑ i ∈ detKRun k policy w, (w i : ℝ≥0∞)
 
@@ -937,13 +970,6 @@ private theorem optSubset_spec {n : ℕ} (k : ℕ) (w : Fin n → ℝ≥0) :
   refine ⟨(Finset.mem_filter.mp hspec.1).2, ?_⟩
   rw [← hspec.2]
   simp only [optWeight, uniformMatroid_indep_finset_iff, S]
-
-/-- Bernoulli `PMF Bool` with `true`-mass `ENNReal.ofReal p` (for `0 ≤ p ≤ 1`). -/
-private noncomputable def bernoulliPMF {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : PMF Bool :=
-  PMF.ofFintype (fun b => cond b (ENNReal.ofReal p) (ENNReal.ofReal (1 - p))) (by
-    rw [Fintype.sum_bool]
-    simp only [Bool.cond_true, Bool.cond_false]
-    rw [← ENNReal.ofReal_add hp0 (by linarith), add_sub_cancel, ENNReal.ofReal_one])
 
 /-- Ex-ante threshold optimality: for any event `E : (Fin n → ℝ≥0) → Prop` whose probability equals
 the acceptance probability of `(τ, coin)` on coordinate `i`, the expected accepted value under
@@ -1294,14 +1320,7 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
           refine tsum_congr fun w => ?_
           by_cases h : i ∈ optSubset k w <;> simp [Set.indicator, h]
         simp_rw [h1]
-        have hcomm : ∀ s : Finset (Fin n),
-            ∑ i ∈ s, ∑' w, piFin μ w * (if i ∈ optSubset k w then (1 : ℝ≥0∞) else 0) =
-              ∑' w, ∑ i ∈ s, piFin μ w * (if i ∈ optSubset k w then (1 : ℝ≥0∞) else 0) := by
-          intro s
-          induction s using Finset.induction with
-          | empty => simp
-          | insert a s ha ih => simp only [Finset.sum_insert ha, tsum_add, ih]
-        rw [hcomm Finset.univ]
+        rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
         refine tsum_congr fun w => ?_
         rw [← Finset.mul_sum]
         congr 1
@@ -1358,7 +1377,7 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
   let magCoin : Fin n → Fin (k + 1) → PMF Bool := fun i s =>
     let q := magicianOpenProb k γ (p i.val) s
     have hq := magicianOpenProb_mem_Icc γ (hp_valid i.val).1 s
-    bernoulliPMF hq.1 hq.2
+    Cslib.Probability.PMF.coin ⟨q, hq.1, hq.2⟩
   let cfg : ItemConfig n k := ⟨acc, tieCoin, magCoin⟩
   -- Key induction: after m items, the card of detKRunAux has exact law p m!
   have hcard_dist : ∀ (m : ℕ) (hm : m ≤ n) (s : Fin (k + 1)),
@@ -1498,7 +1517,8 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
           rw [hacc_prob i₀, ENNReal.ofReal_toReal (hxE_ne_top i₀)]
         rw [hacc_eq]
         have hq := magicianOpenProb_mem_Icc γ (hp_valid m).1 u
-        have hmc : cfg.magCoin i₀ u true = ENNReal.ofReal (magicianOpenProb k γ (p m) u) := rfl
+        have hmc : cfg.magCoin i₀ u true = ENNReal.ofReal (magicianOpenProb k γ (p m) u) := by
+          simp [cfg, magCoin, coin_apply, i₀]
         rw [hmc, mul_comm, ← ENNReal.ofReal_mul hq.1]
       -- Evaluate first term via decoupling.
       have hT1 :
@@ -1667,18 +1687,9 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
             ∑ i : Fin n, if i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w then (w i : ℝ≥0∞)
               else 0 := by
         rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-      simp_rw [hrew]
-      have hcomm : ∀ s : Finset (Fin n),
-          (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-            ∑ i ∈ s, if i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w then (w i : ℝ≥0∞) else 0) =
-          ∑ i ∈ s, ∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-            if i ∈ detKRun k (magicianPolicy cfg bc.1 bc.2) w then (w i : ℝ≥0∞) else 0 := by
-        intro s
-        induction s using Finset.induction with
-        | empty => simp
-        | insert a s ha ih =>
-          simp only [Finset.sum_insert ha, mul_add, tsum_add, ih]
-      exact hcomm Finset.univ
+      simp_rw [hrew, Finset.mul_sum,
+        Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), Finset.mul_sum,
+        Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
     -- For each item i, i ∈ detKRun iff step i accepted it!
     have hitem_mem (i : Fin n) (w : Fin n → ℝ≥0) (b : Fin n → Bool)
         (c : Fin n → Fin (k + 1) → Bool) :
@@ -1709,7 +1720,7 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
                 have hv : i.val = m := congrArg Fin.val hEq; omega)]
               exact ihm hm' hlt'
             · exact ihm hm' hlt'
-      rw [detKRun, hpersist n le_rfl i.isLt]
+      rw [detKRun_eq_detKRunAux, hpersist n le_rfl i.isLt]
       set A := detKRunAux k (magicianPolicy cfg b c) w i.val i.isLt.le
       have hnotMem : i ∉ A := fun hm => lt_irrefl i.val (detKRunAux_subset_lt k _ w i.val _ i hm)
       have hstep : detKRunAux k (magicianPolicy cfg b c) w (i.val + 1) i.isLt =
@@ -1765,24 +1776,9 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
             refine Finset.sum_eq_zero fun s _ => ?_
             have hne : A.card ≠ s.val := by have := s.isLt; omega
             simp [hne]
-        simp_rw [hdecomp]
-        have hcomm : ∀ S : Finset (Fin k),
-            (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-              ∑ s ∈ S,
-                (if (detKRunAux k (magicianPolicy cfg bc.1 bc.2) w i.val i.isLt.le).card = s.val
-                  then (1 : ℝ≥0∞) else 0) *
-                (if bc.2 i s.castSucc = true ∧ cfg.acc i (w i) (bc.1 i) = true then (w i : ℝ≥0∞)
-                  else 0)) =
-            ∑ s ∈ S, ∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
-              ((if (detKRunAux k (magicianPolicy cfg bc.1 bc.2) w i.val i.isLt.le).card = s.val
-                  then (1 : ℝ≥0∞) else 0) *
-                (if bc.2 i s.castSucc = true ∧ cfg.acc i (w i) (bc.1 i) = true then (w i : ℝ≥0∞)
-                  else 0)) := by
-          intro S
-          induction S using Finset.induction with
-          | empty => simp
-          | insert a S ha ih => simp only [Finset.sum_insert ha, mul_add, tsum_add, ih]
-        rw [hcomm Finset.univ]
+        simp_rw [hdecomp, Finset.mul_sum,
+          Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), Finset.mul_sum,
+          Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
         have hterm (s : Fin k) :
             (∑' w, piFin μ w * ∑' bc, coinTablePMF cfg bc *
               ((if (detKRunAux k (magicianPolicy cfg bc.1 bc.2) w i.val i.isLt.le).card = s.val
@@ -1830,7 +1826,8 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
           rw [hpull, ← mul_assoc]
           congr 1
           have hmc : cfg.magCoin i s.castSucc true =
-              ENNReal.ofReal (magicianOpenProb k γ (p i.val) s.castSucc) := rfl
+              ENNReal.ofReal (magicianOpenProb k γ (p i.val) s.castSucc) := by
+            simp [cfg, magCoin, coin_apply]
           rw [hmc, ← ENNReal.ofReal_mul ((hp_valid i.val).1 s.castSucc)]
         simp_rw [hterm, ← Finset.sum_mul]
         congr 1
@@ -1839,10 +1836,7 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
             (magicianOpenProb_mem_Icc γ (hp_valid i.val).1 s.castSucc).1]
         congr 1
         have hopen := magician_openProb_eq hk hx0 hx1 hx_sum i.val
-        rw [Fin.sum_univ_castSucc] at hopen
-        have hlast0 : magicianOpenProb k γ (p i.val) (Fin.last k) = 0 := by
-          simp [magicianOpenProb]
-        rw [hlast0, mul_zero, add_zero] at hopen
+        rw [Fin.sum_univ_castSucc, magicianOpenProb_last, mul_zero, add_zero] at hopen
         exact hopen
     rw [havg]
     simp_rw [hitem_eq, ← Finset.mul_sum]
@@ -1850,14 +1844,7 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
         ∑ i : Fin n, ∑' w, piFin μ w * (if i ∈ optSubset k w then (w i : ℝ≥0∞) else 0) := by
       rw [expectedOpt, piFintype_eq_map_piFin μ (Equiv.refl (Fin n)), tsum_map_mul]
       simp only [Equiv.refl_symm, Equiv.refl_apply]
-      have hcomm : ∀ S : Finset (Fin n),
-          ∑ i ∈ S, ∑' w, piFin μ w * (if i ∈ optSubset k w then (w i : ℝ≥0∞) else 0) =
-            ∑' w, ∑ i ∈ S, piFin μ w * (if i ∈ optSubset k w then (w i : ℝ≥0∞) else 0) := by
-        intro S
-        induction S using Finset.induction with
-        | empty => simp
-        | insert a S ha ih => simp only [Finset.sum_insert ha, tsum_add, ih]
-      rw [hcomm Finset.univ]
+      rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
       refine tsum_congr fun w => ?_
       rw [← Finset.mul_sum]
       congr 1

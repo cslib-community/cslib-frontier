@@ -523,6 +523,54 @@ private theorem measurableRuleFrom_cons {stop : List ℝ → Bool} {past : List 
   rw [heq]
   exact hk.comp hmap
 
+private theorem measurableRuleFrom_of_measurableRule {stop : List ℝ → Bool} {n : ℕ}
+    (h : MeasurableRule stop n) :
+    ∀ (past : List ℝ) (r : ℕ), past.length + r = n → MeasurableRuleFrom stop past r
+  | [], r, hlen => by
+      have hr : r = n := by simpa using hlen
+      subst hr
+      exact measurableRuleFrom_nil h
+  | y :: past, r, hlen =>
+      measurableRuleFrom_cons
+        (measurableRuleFrom_of_measurableRule h past (r + 1) (by simp at hlen; omega)) y
+
+private theorem stopIndex_eq_some_iff {α : Type*} (stop : List α → Bool) :
+    ∀ (m : ℕ) (p xs : List α), m < xs.length →
+      (stopIndex stop p xs = some m ↔
+        (∀ j < m, stop ((xs.take (j + 1)).reverse ++ p) = false) ∧
+        stop ((xs.take (m + 1)).reverse ++ p) = true)
+  | 0, p, [], h => by simp at h
+  | 0, p, a :: tl, _ => by
+      simp only [stopIndex, List.take_succ_cons, List.take_zero, List.reverse_cons,
+        List.reverse_nil, List.nil_append, List.singleton_append]
+      cases hst : stop (a :: p)
+      · simp [Option.map_eq_some_iff]
+      · simp
+  | m + 1, p, [], h => by simp at h
+  | m + 1, p, a :: tl, h => by
+      simp only [List.length_cons, Nat.succ_lt_succ_iff] at h
+      simp only [stopIndex]
+      cases hst : stop (a :: p)
+      · simp only [Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff,
+          Nat.add_right_cancel_iff, exists_eq_right, stopIndex_eq_some_iff stop m (a :: p) tl h]
+        constructor
+        · rintro ⟨hall, htrue⟩
+          refine ⟨fun j hj => ?_, ?_⟩
+          · cases j with
+            | zero => simpa using hst
+            | succ j =>
+              simpa [List.take_succ_cons, List.reverse_cons] using
+                hall j (Nat.lt_of_succ_lt_succ hj)
+          · simpa [List.take_succ_cons, List.reverse_cons] using htrue
+        · rintro ⟨hall, htrue⟩
+          refine ⟨fun j hj => ?_, ?_⟩
+          · simpa [List.take_succ_cons, List.reverse_cons] using hall (j + 1) (Nat.succ_lt_succ hj)
+          · simpa [List.take_succ_cons, List.reverse_cons] using htrue
+      · simp only [↓reduceIte, Option.some.injEq, Nat.zero_ne_add_one, false_iff, not_and]
+        intro hall
+        have h0 := hall 0 (Nat.succ_pos m)
+        simp [hst] at h0
+
 private theorem measurable_stop_step {stop : List ℝ → Bool} {past : List ℝ} {r : ℕ}
     (h : MeasurableRuleFrom stop past r) (k : Fin r) :
     Measurable fun x : Fin r → ℝ =>
@@ -553,51 +601,7 @@ private theorem measurableSet_winsFrom {stop : List ℝ → Bool} {past : List �
         (∀ j : Fin r, j.val < i.val →
           stop (((List.ofFn x).take (j.val + 1)).reverse ++ past) = false) ∧
         stop (((List.ofFn x).take (i.val + 1)).reverse ++ past) = true := by
-    have hgen : ∀ (m : ℕ) (p : List ℝ) (xs : List ℝ), m < xs.length →
-        (stopIndex stop p xs = some m ↔
-          (∀ j < m, stop ((xs.take (j + 1)).reverse ++ p) = false) ∧
-          stop ((xs.take (m + 1)).reverse ++ p) = true) := by
-      intro m
-      induction m with
-      | zero =>
-        intro p xs hxs
-        cases xs with
-        | nil => simp at hxs
-        | cons a tl =>
-          simp only [stopIndex, List.take_succ_cons, List.take_zero, List.reverse_cons,
-            List.reverse_nil, List.nil_append, List.singleton_append]
-          cases hst : stop (a :: p)
-          · simp [Option.map_eq_some_iff]
-          · simp
-      | succ m ih =>
-        intro p xs hxs
-        cases xs with
-        | nil => simp at hxs
-        | cons a tl =>
-          simp only [List.length_cons, Nat.succ_lt_succ_iff] at hxs
-          simp only [stopIndex]
-          cases hst : stop (a :: p)
-          · simp only [Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff,
-              Nat.add_right_cancel_iff, exists_eq_right, ih (a :: p) tl hxs]
-            constructor
-            · rintro ⟨hall, htrue⟩
-              refine ⟨fun j hj => ?_, ?_⟩
-              · cases j with
-                | zero => simpa using hst
-                | succ j =>
-                  simpa [List.take_succ_cons, List.reverse_cons] using
-                    hall j (Nat.lt_of_succ_lt_succ hj)
-              · simpa [List.take_succ_cons, List.reverse_cons] using htrue
-            · rintro ⟨hall, htrue⟩
-              refine ⟨fun j hj => ?_, ?_⟩
-              · simpa [List.take_succ_cons, List.reverse_cons] using
-                  hall (j + 1) (Nat.succ_lt_succ hj)
-              · simpa [List.take_succ_cons, List.reverse_cons] using htrue
-          · simp only [↓reduceIte, Option.some.injEq, Nat.zero_ne_add_one, false_iff, not_and]
-            intro hall
-            have h0 := hall 0 (Nat.succ_pos m)
-            simp [hst] at h0
-    rw [hgen i.val past (List.ofFn x) (by simp)]
+    rw [stopIndex_eq_some_iff stop i.val past (List.ofFn x) (by simp)]
     constructor
     · rintro ⟨hall, htrue⟩
       exact ⟨fun j hj => hall j.val hj, htrue⟩
@@ -924,41 +928,8 @@ private theorem iidUniform_winsFrom_gmThresholdRule (n : ℕ) :
   | r + 1, past, hlen, hpast => by
       set m := past.foldl max 0
       obtain ⟨hmIcc, hm_iff⟩ := list_max_mem_Icc past hpast
-      have hmeas : MeasurableRuleFrom (gmThresholdRule n) past (r + 1) := by
-        intro k
-        have hrew : (fun v : Fin (k.val + 1) → ℝ =>
-              gmThresholdRule n ((List.ofFn v).reverse ++ past)) =
-            fun v => decide ((∀ j : Fin k.val, v j.castSucc ≤ v (Fin.last k.val)) ∧
-              (∀ y ∈ past, y ≤ v (Fin.last k.val)) ∧
-              gmThreshold (n - 1 - (k.val + past.length)) ≤ v (Fin.last k.val)) := by
-          funext v
-          have hrev : (List.ofFn v).reverse ++ past =
-              v (Fin.last k.val) ::
-                ((List.ofFn (fun j : Fin k.val => v j.castSucc)).reverse ++ past) := by
-            rw [List.ofFn_succ', List.concat_eq_append, List.reverse_append]
-            rfl
-          rw [hrev, gmThresholdRule]
-          have hlt : k.val + past.length < n := by omega
-          simp only [List.length_append, List.length_reverse, List.length_ofFn, hlt, true_and,
-            List.mem_append, List.mem_reverse, List.mem_ofFn, or_imp,
-            forall_and, forall_exists_index, forall_apply_eq_imp_iff, and_assoc]
-        rw [hrew]
-        refine measurable_decide_of_measurableSet ?_
-        have hset : {v : Fin (k.val + 1) → ℝ |
-            (∀ j : Fin k.val, v j.castSucc ≤ v (Fin.last k.val)) ∧
-              (∀ y ∈ past, y ≤ v (Fin.last k.val)) ∧
-              gmThreshold (n - 1 - (k.val + past.length)) ≤ v (Fin.last k.val)} =
-            (⋂ j : Fin k.val, {v | v j.castSucc ≤ v (Fin.last k.val)}) ∩
-              ((⋂ y : {y : ℝ // y ∈ past}, {v | y.val ≤ v (Fin.last k.val)}) ∩
-                {v | gmThreshold (n - 1 - (k.val + past.length)) ≤ v (Fin.last k.val)}) := by
-          ext v; simp [Subtype.forall]
-        rw [hset]
-        exact (MeasurableSet.iInter fun j =>
-          measurableSet_le (measurable_pi_apply j.castSucc)
-            (measurable_pi_apply (Fin.last k.val))).inter
-          ((MeasurableSet.iInter fun _ =>
-            measurableSet_le measurable_const (measurable_pi_apply (Fin.last k.val))).inter
-            (measurableSet_le measurable_const (measurable_pi_apply (Fin.last k.val))))
+      have hmeas : MeasurableRuleFrom (gmThresholdRule n) past (r + 1) :=
+        measurableRuleFrom_of_measurableRule (measurableRule_gmThresholdRule n) past (r + 1) hlen
       have hW_meas : MeasurableSet {x : Fin (r + 1) → ℝ | WinsFrom (gmThresholdRule n) past x} :=
         measurableSet_winsFrom hmeas
       let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (r + 1) => ℝ) 0
@@ -1549,43 +1520,6 @@ private theorem measurableRule_injectRule {n : ℕ} {stop : List ℝ → Bool}
         not_le.mpr hjk, ↓reduceIte]
     rw [hrew]
     exact (Measurable.of_discrete (f := fun p : Bool × Bool => !p.1 && p.2)).comp (hf1.prodMk hf2)
-
-private theorem stopIndex_eq_some_iff {α : Type*} (stop : List α → Bool) :
-    ∀ (m : ℕ) (p xs : List α), m < xs.length →
-      (stopIndex stop p xs = some m ↔
-        (∀ j < m, stop ((xs.take (j + 1)).reverse ++ p) = false) ∧
-        stop ((xs.take (m + 1)).reverse ++ p) = true)
-  | 0, p, [], h => by simp at h
-  | 0, p, a :: tl, _ => by
-      simp only [stopIndex, List.take_succ_cons, List.take_zero, List.reverse_cons,
-        List.reverse_nil, List.nil_append, List.singleton_append]
-      cases hst : stop (a :: p)
-      · simp [Option.map_eq_some_iff]
-      · simp
-  | m + 1, p, [], h => by simp at h
-  | m + 1, p, a :: tl, h => by
-      simp only [List.length_cons, Nat.succ_lt_succ_iff] at h
-      simp only [stopIndex]
-      cases hst : stop (a :: p)
-      · simp only [Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff,
-          Nat.add_right_cancel_iff, exists_eq_right, stopIndex_eq_some_iff stop m (a :: p) tl h]
-        constructor
-        · rintro ⟨hall, htrue⟩
-          refine ⟨fun j hj => ?_, ?_⟩
-          · cases j with
-            | zero => simpa using hst
-            | succ j =>
-              simpa [List.take_succ_cons, List.reverse_cons] using
-                hall j (Nat.lt_of_succ_lt_succ hj)
-          · simpa [List.take_succ_cons, List.reverse_cons] using htrue
-        · rintro ⟨hall, htrue⟩
-          refine ⟨fun j hj => ?_, ?_⟩
-          · simpa [List.take_succ_cons, List.reverse_cons] using hall (j + 1) (Nat.succ_lt_succ hj)
-          · simpa [List.take_succ_cons, List.reverse_cons] using htrue
-      · simp only [↓reduceIte, Option.some.injEq, Nat.zero_ne_add_one, false_iff, not_and]
-        intro hall
-        have h0 := hall 0 (Nat.succ_pos m)
-        simp [hst] at h0
 
 private theorem wins_injectRule_of_wins {n : ℕ} (hn : 1 ≤ n) (stop : List ℝ → Bool)
     (k : Fin (n + 1)) {m : ℝ} (hm : m < 1) {y : Fin n → ℝ} (hy_pos : ∀ j : Fin n, 0 < y j)
@@ -2355,7 +2289,7 @@ theorem gmC_mem_Ioo : gmC ∈ Set.Ioo (8043 / 10000 : ℝ) (8044 / 10000) := by
   · have hlo := gmSeries_lo_lt_one; rw [h, gmSeries_gmC] at hlo; exact lt_irrefl _ hlo
   · have hhi := one_lt_gmSeries_hi; rw [← h, gmSeries_gmC] at hhi; exact lt_irrefl _ hhi
 
-theorem gmC_pos : 0 < gmC := lt_trans (by norm_num) gmC_mem_Ioo.1
+private theorem gmC_pos : 0 < gmC := lt_trans (by norm_num) gmC_mem_Ioo.1
 
 /-- The limiting win-probability integral `I(c) = ∫_0^1 ∫_0^1 exp(-c v / (1 - v t)) dt dv`. -/
 @[expose] noncomputable def gmLimIntegral (c : ℝ) : ℝ :=

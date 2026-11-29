@@ -149,6 +149,34 @@ example (σ : Fin 3 ≃ Fin 3) :
         expectedDetKWeight 2 policy (triLaws ∘ σ) :=
   exists_multiProphet_bound_perm (k := 2) (by omega) triLaws σ
 
+/-- Downstream `module` client usability: concrete evaluation of exposed `detKRun`, upper bound
+of exposed `expectedDetKWeight` by `expectedOpt`, and public magician validity lemmas. -/
+example : detKRun 2 (fun _ _ x => decide (1 ≤ x)) ![2, 0, 1] = {0, 2} := by
+  ext i
+  fin_cases i <;> simp [detKRun, List.finRange]
+
+example {n k : ℕ} (policy : DetKPolicy n) (μ : Fin n → PMF ℝ≥0) :
+    expectedDetKWeight k policy μ ≤ expectedOpt (uniformMatroid (Fin n) k) μ := by
+  rw [expectedDetKWeight, expectedOpt, piFintype_eq_map_piFin μ (Equiv.refl (Fin n)),
+    Cslib.Probability.PMF.tsum_map_mul]
+  simp only [Equiv.refl_symm, Equiv.refl_apply]
+  refine tsum_le_tsum fun w => mul_le_mul_right ?_ _
+  have hle : ∑ i ∈ detKRun k policy w, w i ≤ optWeight (uniformMatroid (Fin n) k) w :=
+    sum_le_optWeight (uniformMatroid_indep_finset_iff.mpr (detKRun_card_le k policy w))
+  have hle' := ENNReal.coe_le_coe.mpr hle
+  push_cast at hle'
+  exact hle'
+
+example {n k : ℕ} (γ : ℝ) {x : Fin n → ℝ} (hx0 : ∀ i, 0 ≤ x i) (hx1 : ∀ i, x i ≤ 1)
+    (i : ℕ) (s : Fin (k + 1)) :
+    0 ≤ magicianOpenProb k γ (magicianDist k γ x i) s ∧
+    magicianOpenProb k γ (magicianDist k γ x i) s ≤ 1 ∧
+    magicianOpenProb k γ (magicianDist k γ x i) (Fin.last k) = 0 ∧
+    ∑ t, magicianDist k γ x i t = 1 :=
+  let h := magicianDist_valid k γ hx0 hx1 i
+  let ho := magicianOpenProb_mem_Icc γ h.1 s
+  ⟨ho.1, ho.2, magicianOpenProb_last k γ _, h.2⟩
+
 end MultiProphet
 
 /-! ### 3. Full-information secretary problem (`FullInfoSecretary.lean`) -/
