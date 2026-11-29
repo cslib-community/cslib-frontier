@@ -15,6 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -149,12 +151,7 @@ theorem P_encUnary_eq_NP_encUnary_iff_tally :
 private theorem two_pow_size_le_two_mul_add_one (n : ℕ) : 2 ^ n.size ≤ 2 * n + 1 := by
   by_cases hn : n = 0
   · subst hn; simp
-  · have hpos : 1 ≤ n.size := Nat.size_pos.mpr (Nat.pos_of_ne_zero hn)
-    have hle : 2 ^ (n.size - 1) ≤ n :=
-      not_lt.mp (Nat.size_le.not.mp (not_le.mpr (Nat.sub_lt hpos zero_lt_one)))
-    have hpow : 2 ^ n.size = 2 * 2 ^ (n.size - 1) := by
-      conv_lhs => rw [← Nat.sub_add_cancel hpos, pow_succ']
-    omega
+  · exact (two_pow_size_le_two_mul (Nat.pos_of_ne_zero hn)).trans (Nat.le_succ _)
 
 /-- Converse of Hartmanis--Immerman--Sewelson: `E encBits = NE encBits` implies
 `P encUnary = NP encUnary`. -/
@@ -214,15 +211,7 @@ theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBits) :
       simp only [encNat_apply]; omega
   have hpreA : A = (fun n : ℕ => n.bits) ⁻¹' (expand ⁻¹' (encUnary '' A)) := by
     ext n
-    have hof : ∀ m : ℕ, ofBits m.bits = m := fun m => by
-      induction m using Nat.binaryRec with
-      | zero => simp [ofBits]
-      | bit b k ih =>
-        rcases eq_or_ne k 0 with rfl | hk
-        · cases b <;> simp [ofBits, Nat.bit]
-        · rw [Nat.bits_append_bit k b (fun h => absurd h hk)]
-          cases b <;> simp [ofBits, Nat.bit]
-    simp [expand, hof n]
+    simp [expand, ofBits_bits]
   let M : ℕ := max 1 k
   refine mem_P_iff_exists_mem_DTIME.mpr ⟨M + 1, ?_⟩
   rw [hpreA]
