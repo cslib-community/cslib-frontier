@@ -78,47 +78,42 @@ namespace Cslib.DataStructure.FenwickTree
 
 /-- Clearing the lowest set bit via `m &&& (m - 1)` equals `m - lowbit m` for every `m : ℕ`. -/
 theorem and_pred_eq_sub_lowbit (m : ℕ) : m &&& (m - 1) = m - lowbit m := by
-  induction m using Nat.strongRecOn with
-  | ind m ih =>
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · simp only [Nat.zero_sub, lowbit_zero, Nat.and_zero]
-    · rw [lowbit]
-      have hne : m ≠ 0 := Nat.ne_of_gt hm
-      simp only [hne, ↓reduceIte]
-      split_ifs with hodd
-      · apply Nat.eq_of_testBit_eq
-        intro i
-        rw [Nat.testBit_and]
-        cases i with
-        | zero =>
-          simp only [Nat.testBit_zero]
-          have h0 : (m - 1) % 2 = 0 := by omega
-          simp only [hodd, h0]
-          decide
-        | succ i =>
-          rw [Nat.testBit_succ, Nat.testBit_succ]
-          have hdiv : (m - 1) / 2 = m / 2 := by omega
-          rw [hdiv, Bool.and_self]
-      · have hsub := ih (m / 2) (by omega)
-        apply Nat.eq_of_testBit_eq
-        intro i
-        rw [Nat.testBit_and]
-        cases i with
-        | zero =>
-          simp only [Nat.testBit_zero]
-          have hm0 : m % 2 = 0 := by omega
-          have hlb_even : (m - 2 * lowbit (m / 2)) % 2 = 0 := by
-            have hle := lowbit_le (m / 2)
-            omega
-          simp only [hm0, hlb_even]
-          exact Bool.false_and _
-        | succ i =>
-          rw [Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
-          have hpred_div : (m - 1) / 2 = m / 2 - 1 := by omega
-          have hsub_div : (m - 2 * lowbit (m / 2)) / 2 = m / 2 - lowbit (m / 2) := by
-            have hle := lowbit_le (m / 2)
-            omega
-          rw [hpred_div, hsub_div, ← Nat.testBit_and, hsub]
+  fun_induction lowbit m with
+  | case1 => simp only [Nat.zero_sub, Nat.and_zero]
+  | case2 m _ hodd =>
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [Nat.testBit_and]
+    cases i with
+    | zero =>
+      simp only [Nat.testBit_zero]
+      have h0 : (m - 1) % 2 = 0 := by omega
+      simp only [hodd, h0]
+      decide
+    | succ i =>
+      rw [Nat.testBit_succ, Nat.testBit_succ]
+      have hdiv : (m - 1) / 2 = m / 2 := by omega
+      rw [hdiv, Bool.and_self]
+  | case3 m _ hodd ih =>
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [Nat.testBit_and]
+    cases i with
+    | zero =>
+      simp only [Nat.testBit_zero]
+      have hm0 : m % 2 = 0 := by omega
+      have hlb_even : (m - 2 * lowbit (m / 2)) % 2 = 0 := by
+        have hle := lowbit_le (m / 2)
+        omega
+      simp only [hm0, hlb_even]
+      exact Bool.false_and _
+    | succ i =>
+      rw [Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
+      have hpred_div : (m - 1) / 2 = m / 2 - 1 := by omega
+      have hsub_div : (m - 2 * lowbit (m / 2)) / 2 = m / 2 - lowbit (m / 2) := by
+        have hle := lowbit_le (m / 2)
+        omega
+      rw [hpred_div, hsub_div, ← Nat.testBit_and, ih]
 
 /-- Isolating the lowest set bit via `m - (m &&& (m - 1))` equals `lowbit m` for every `m : ℕ`. -/
 theorem sub_and_pred_eq_lowbit (m : ℕ) : m - (m &&& (m - 1)) = lowbit m := by
