@@ -11,115 +11,49 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.Algebra.Polynomial.FieldDivision
 
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Knuth–Schönhage Half-GCD and Fast Modular Polynomial Inversion over `ZMod p`
+# Knuth–Schönhage Half-GCD and Modular Polynomial Inversion over `ZMod p`
 
-Implements the divide-and-conquer Half-GCD algorithm (`hgcd`), fast extended Euclidean algorithm
-(`fastExtGCDCore`), and fast modular inverse (`fastInvMod`) for univariate polynomials over prime
-fields `ZMod p`, together with explicit Kronecker-substitution bit-complexity bounds
-`Õ(d * log p)`.
+Implements the divide-and-conquer Half-GCD recursion (`hgcd`), extended Euclidean algorithm
+(`fastExtGCDCore`), and modular polynomial inversion (`fastInvMod`) for univariate polynomials
+over prime fields `ZMod p`, proving exact algebraic correctness, unimodularity, degree reduction
+below `d / 2`, and matrix entry-degree invariants.
+
+## Scope and Provenance
+
+This module is an **algebraic correctness milestone** for the Half-GCD recursion following Knuth
+(1970), Schönhage (1971), and von zur Gathen and Gerhard, *Modern Computer Algebra* (3rd ed.),
+Chapter 11 (Algorithms 11.4 and 11.6, Lemma 11.1). Polynomial division, remainder, and
+multiplication use Mathlib's abstract `(ZMod p)[X]` operations without a machine-level
+Word-RAM or multi-tape running-time certificate; certifying the `Õ(d * log p)` bit complexity in
+a concrete machine model is left as future work.
 
 ## Main definitions
 
-- `Cslib.Algorithms.PolynomialArithmetic.intOpBitCost`: Schönhage–Strassen /
-  Harvey–van der Hoeven bit-cost model `b * (⌊log₂(b + 2)⌋ + 1)` for `b`-bit integer arithmetic.
-- `Cslib.Algorithms.PolynomialArithmetic.polyMulBitCost`, `polyDivBitCost`,
-  `polyUnitBitCost`: Kronecker-substitution bit-cost bounds for dense univariate polynomial
-  multiplication and division over `ZMod p`.
 - `Cslib.Algorithms.PolynomialArithmetic.PolyMat2`: `2 × 2` polynomial transition matrix
   over a field with determinant and entry-degree invariants.
 - `Cslib.Algorithms.PolynomialArithmetic.hgcd`, `fastExtGCDCore`, `fastInvMod`:
-  Half-GCD, extended GCD, and modular polynomial inversion with bit-cost traces.
+  divide-and-conquer Half-GCD, extended GCD, and modular polynomial inversion.
 
 ## Main results
 
 - `Cslib.Algorithms.PolynomialArithmetic.hgcd_spec`: unimodularity, degree reduction
-  below `d / 2`, matrix degree bounds, and `O(d * log d * polyUnitBitCost)` bit-cost bound.
-- `Cslib.Algorithms.PolynomialArithmetic.fastExtGCDCore_spec`: Bézout correctness, GCD
-  universality, and `Õ(d * log p)` bit-cost bound.
+  below `d / 2`, and matrix entry-degree bounds.
+- `Cslib.Algorithms.PolynomialArithmetic.fastExtGCDCore_spec`: Bézout correctness and GCD
+  universality.
 - `Cslib.Algorithms.PolynomialArithmetic.fastInvMod_spec`: modular inversion correctness
-  and `Õ(deg M * log p)` bit-cost bound for coprime polynomials in `(ZMod p)[X]`.
+  for coprime polynomials in `(ZMod p)[X]`.
 -/
-
 public section
 
 namespace Cslib.Algorithms.PolynomialArithmetic
 
 open Polynomial
-
-/-! ### Bit-Cost Model for Dense Univariate Arithmetic over `ZMod p` -/
-
-/-- Bit-operation cost `b * (⌊log₂(b + 2)⌋ + 1)` of multiplying or dividing `b`-bit integers. -/
-@[expose] def intOpBitCost (b : ℕ) : ℕ :=
-  b * (Nat.log 2 (b + 2) + 1)
-
-/-- Kronecker-substitution bit-cost for multiplying two polynomials of degree at most `d` over
-`ZMod p`: packing coefficients into `(2 * bitLen p + bitLen d)`-bit chunks reduces multiplication
-to a single integer multiplication of bit-length `(d + 1) * (2 * log₂(p + 2) + log₂(d + 2) + 4)`. -/
-@[expose] def polyMulBitCost (d p : ℕ) : ℕ :=
-  intOpBitCost ((d + 1) * (2 * (Nat.log 2 (p + 2) + 1) + Nat.log 2 (d + 2) + 2))
-
-/-- Bit-cost for fast (Newton-inversion) polynomial division with remainder of degree at most `d`
-over `ZMod p`. -/
-@[expose] def polyDivBitCost (d p : ℕ) : ℕ :=
-  (Nat.log 2 (d + 2) + 2) * polyMulBitCost d p
-
-theorem polyMulBitCost_mono {d₁ d₂ p : ℕ} (h : d₁ ≤ d₂) :
-    polyMulBitCost d₁ p ≤ polyMulBitCost d₂ p := by
-  unfold polyMulBitCost intOpBitCost
-  set b₁ := (d₁ + 1) * (2 * (Nat.log 2 (p + 2) + 1) + Nat.log 2 (d₁ + 2) + 2)
-  set b₂ := (d₂ + 1) * (2 * (Nat.log 2 (p + 2) + 1) + Nat.log 2 (d₂ + 2) + 2)
-  have hb : b₁ ≤ b₂ := by
-    refine Nat.mul_le_mul (Nat.add_le_add_right h 1) ?_
-    have hl := Nat.log_mono_right (b := 2) (Nat.add_le_add_right h 2)
-    omega
-  exact Nat.mul_le_mul hb (Nat.add_le_add_right (Nat.log_mono_right (Nat.add_le_add_right hb 2)) 1)
-
-theorem polyDivBitCost_mono {d₁ d₂ p : ℕ} (h : d₁ ≤ d₂) :
-    polyDivBitCost d₁ p ≤ polyDivBitCost d₂ p := by
-  unfold polyDivBitCost
-  exact Nat.mul_le_mul (Nat.add_le_add_right (Nat.log_mono_right (Nat.add_le_add_right h 2)) 2)
-    (polyMulBitCost_mono h)
-
-/-- Unit bit-cost factor depending only on the top-level degree `D`, so that
-`polyMulBitCost k p ≤ (k + 1) * polyUnitBitCost D p` for all `k ≤ D`. -/
-@[expose] def polyUnitBitCost (D p : ℕ) : ℕ :=
-  let w := 2 * (Nat.log 2 (p + 2) + 1) + Nat.log 2 (D + 2) + 2
-  w * (Nat.log 2 ((D + 1) * w + 2) + 1)
-
-theorem polyMulBitCost_le_linear {d D p : ℕ} (hd : d ≤ D) :
-    polyMulBitCost d p ≤ (d + 1) * polyUnitBitCost D p := by
-  unfold polyMulBitCost polyUnitBitCost intOpBitCost
-  set w₁ := 2 * (Nat.log 2 (p + 2) + 1) + Nat.log 2 (d + 2) + 2
-  set w₂ := 2 * (Nat.log 2 (p + 2) + 1) + Nat.log 2 (D + 2) + 2
-  have hw : w₁ ≤ w₂ := by
-    have := Nat.log_mono_right (b := 2) (Nat.add_le_add_right hd 2)
-    omega
-  have hb : (d + 1) * w₁ ≤ (D + 1) * w₂ := Nat.mul_le_mul (Nat.add_le_add_right hd 1) hw
-  have hlog : Nat.log 2 ((d + 1) * w₁ + 2) + 1 ≤ Nat.log 2 ((D + 1) * w₂ + 2) + 1 :=
-    Nat.add_le_add_right (Nat.log_mono_right (Nat.add_le_add_right hb 2)) 1
-  calc
-    (d + 1) * w₁ * (Nat.log 2 ((d + 1) * w₁ + 2) + 1)
-        ≤ (d + 1) * w₂ * (Nat.log 2 ((D + 1) * w₂ + 2) + 1) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left (d + 1) hw) hlog
-    _ = (d + 1) * (w₂ * (Nat.log 2 ((D + 1) * w₂ + 2) + 1)) := by ring
-
-theorem polyDivBitCost_le_linear {d D p : ℕ} (hd : d ≤ D) :
-    polyDivBitCost d p ≤ (d + 1) * ((Nat.log 2 (D + 2) + 2) * polyUnitBitCost D p) := by
-  unfold polyDivBitCost
-  have h1 := polyMulBitCost_le_linear (p := p) hd
-  have h2 : Nat.log 2 (d + 2) + 2 ≤ Nat.log 2 (D + 2) + 2 :=
-    Nat.add_le_add_right (Nat.log_mono_right (Nat.add_le_add_right hd 2)) 2
-  calc
-    (Nat.log 2 (d + 2) + 2) * polyMulBitCost d p
-        ≤ (Nat.log 2 (D + 2) + 2) * ((d + 1) * polyUnitBitCost D p) := Nat.mul_le_mul h2 h1
-    _ = (d + 1) * ((Nat.log 2 (D + 2) + 2) * polyUnitBitCost D p) := by ring
 
 /-! ### `2 × 2` Polynomial Matrices and Shift-Quotient Helpers -/
 
@@ -406,12 +340,12 @@ private theorem apply_shift_deg {F : Type*} [Field F] {M : PolyMat2 F} {r₀ r�
 /-- Recursive Knuth–Schönhage Half-GCD over `ZMod p` (with prime `p`). Given `r₀, r₁` with
 `r₁.natDegree < r₀.natDegree` (and `r₀ ≠ 0`), computes a unimodular transition matrix `R` reducing
 `(r₀, r₁)` to `(b₀, b₁)` with `b₀.natDegree ≥ (r₀.natDegree + 1) / 2` and
-`b₁ = 0 ∨ b₁.natDegree < (r₀.natDegree + 1) / 2`, along with its Kronecker bit-cost. -/
-noncomputable def hgcd {p : ℕ} [Fact p.Prime] (r₀ r₁ : (ZMod p)[X]) : PolyMat2 (ZMod p) × ℕ :=
+`b₁ = 0 ∨ b₁.natDegree < (r₀.natDegree + 1) / 2`. -/
+noncomputable def hgcd {p : ℕ} [Fact p.Prime] (r₀ r₁ : (ZMod p)[X]) : PolyMat2 (ZMod p) :=
   let d := r₀.natDegree
   let m := (d + 1) / 2
   if hbase : d ≤ 1 ∨ r₁ = 0 ∨ r₁.natDegree < m then
-    (PolyMat2.one, 0)
+    PolyMat2.one
   else
     let a₀ : (ZMod p)[X] := r₀ / X ^ m
     let a₁ : (ZMod p)[X] := r₁ / X ^ m
@@ -419,18 +353,16 @@ noncomputable def hgcd {p : ℕ} [Fact p.Prime] (r₀ r₁ : (ZMod p)[X]) : Poly
       have hm_pos : 0 < m := by omega
       have ha₀_le : a₀.natDegree ≤ d - m := natDegree_div_X_pow_le r₀ m
       omega
-    let (R, c₁) := hgcd a₀ a₁
+    let R := hgcd a₀ a₁
     let (b₀, b₁) := R.apply r₀ r₁
-    let costApply := 4 * polyMulBitCost d p
     if b₁ = 0 ∨ b₁.natDegree < m then
-      (R, c₁ + costApply)
+      R
     else
       let q := b₀ / b₁
       let b₂ := b₀ % b₁
       let R₁ := (PolyMat2.euclidStep q).mul R
-      let costStep := polyDivBitCost d p + 2 * polyMulBitCost d p
       if b₂ = 0 ∨ b₂.natDegree < m then
-        (R₁, c₁ + costApply + costStep)
+        R₁
       else if hguard : b₁.natDegree < m + (d - m + 1) / 2 then
         let l := 2 * m - b₁.natDegree
         let c₀ : (ZMod p)[X] := b₁ / X ^ l
@@ -438,18 +370,17 @@ noncomputable def hgcd {p : ℕ} [Fact p.Prime] (r₀ r₁ : (ZMod p)[X]) : Poly
         have hwf2 : c₀.natDegree < d := by
           have hc₀_le : c₀.natDegree ≤ b₁.natDegree - l := natDegree_div_X_pow_le b₁ l
           omega
-        let (S, c₂) := hgcd c₀ c₁'
-        let costFinal := 8 * polyMulBitCost d p
-        (S.mul R₁, c₁ + costApply + costStep + c₂ + costFinal)
+        let S := hgcd c₀ c₁'
+        S.mul R₁
       else
-        (R₁, c₁ + costApply + costStep)
+        R₁
 termination_by r₀.natDegree
 
-/-- Correctness, entry-degree bound, and `O(d * log d)` bit-cost bound for `hgcd`. -/
+/-- Algebraic correctness and entry-degree bound for `hgcd`. -/
 theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
-    ∀ (D : ℕ) (r₀ r₁ : (ZMod p)[X]),
-      r₀ ≠ 0 → (r₁ = 0 ∨ r₁.natDegree < r₀.natDegree) → r₀.natDegree ≤ D →
-      let (R, cost) := hgcd r₀ r₁
+    ∀ (r₀ r₁ : (ZMod p)[X]),
+      r₀ ≠ 0 → (r₁ = 0 ∨ r₁.natDegree < r₀.natDegree) →
+      let R := hgcd r₀ r₁
       let (b₀, b₁) := R.apply r₀ r₁
       let m := (r₀.natDegree + 1) / 2
       (R.det = 1 ∨ R.det = -1) ∧
@@ -457,22 +388,19 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
       m ≤ b₀.natDegree ∧
       b₀.natDegree ≤ r₀.natDegree ∧
       (b₁ = 0 ∨ b₁.natDegree < m) ∧
-      R.EntryDegLe (r₀.natDegree - b₀.natDegree) ∧
-      cost ≤ 40 * r₀.natDegree * (Nat.log 2 r₀.natDegree + 1) *
-        ((Nat.log 2 (D + 2) + 2) * polyUnitBitCost D p) := by
-  intro D r₀
+      R.EntryDegLe (r₀.natDegree - b₀.natDegree) := by
+  intro r₀
   induction hdeg : r₀.natDegree using Nat.strong_induction_on generalizing r₀ with
   | ind d ih =>
-    intro r₁ hr₀ hr₁ hdD
+    intro r₁ hr₀ hr₁
     subst hdeg
     rw [hgcd]
     dsimp only
     set m := (r₀.natDegree + 1) / 2
-    set U := (Nat.log 2 (D + 2) + 2) * polyUnitBitCost D p
     by_cases hbase : r₀.natDegree ≤ 1 ∨ r₁ = 0 ∨ r₁.natDegree < m
     · simp only [hbase, ↓reduceDIte, PolyMat2.apply_one]
       refine ⟨Or.inl PolyMat2.det_one, hr₀, by omega, le_rfl, ?_,
-        PolyMat2.entryDegLe_one _, Nat.zero_le _⟩
+        PolyMat2.entryDegLe_one _⟩
       rcases hbase with hd1 | rfl | hlt
       · rcases hr₁ with rfl | hlt1
         · exact Or.inl rfl
@@ -492,11 +420,10 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
       have ha₁_deg : a₁.natDegree = r₁.natDegree - m := natDegree_div_X_pow hr₁0 hr₁_ge
       have ha₀_half : a₀.natDegree = r₀.natDegree / 2 := by omega
       have ha₀_lt : a₀.natDegree < r₀.natDegree := by omega
-      have hih1 := ih a₀.natDegree ha₀_lt a₀ rfl a₁ ha₀_ne (Or.inr (by omega)) (by omega)
-      rcases h1_eq : hgcd a₀ a₁ with ⟨R, c₁⟩
-      rw [h1_eq] at hih1
+      have hih1 := ih a₀.natDegree ha₀_lt a₀ rfl a₁ ha₀_ne (Or.inr (by omega))
+      set R := hgcd a₀ a₁
       dsimp only at hih1 ⊢
-      obtain ⟨hRdet, ha'ne, ha'ge, ha'le, ha''lt, hRdeg, hc₁_le⟩ := hih1
+      obtain ⟨hRdet, ha'ne, ha'ge, ha'le, ha''lt, hRdeg⟩ := hih1
       set m₁ := (a₀.natDegree + 1) / 2
       have hk_le : a₀.natDegree - (R.apply a₀ a₁).1.natDegree ≤ (R.apply a₀ a₁).1.natDegree := by
         omega
@@ -526,41 +453,12 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
       have hRdeg_r₀ : R.EntryDegLe (r₀.natDegree - b₀.natDegree) := by
         have : a₀.natDegree - (R.apply a₀ a₁).1.natDegree = r₀.natDegree - b₀.natDegree := by omega
         rwa [← this]
-      have hmul_le : polyMulBitCost r₀.natDegree p ≤ (r₀.natDegree + 1) * U := by
-        have h1 := polyMulBitCost_le_linear (p := p) hdD
-        have h2 : polyUnitBitCost D p ≤ U := Nat.le_mul_of_pos_left _ (by omega)
-        exact h1.trans (Nat.mul_le_mul_left _ h2)
-      have hdiv_le : polyDivBitCost r₀.natDegree p ≤ (r₀.natDegree + 1) * U :=
-        polyDivBitCost_le_linear hdD
-      have hlog_half : Nat.log 2 (r₀.natDegree / 2) + 1 = Nat.log 2 r₀.natDegree := by
-        rw [Nat.log_div_base, Nat.sub_add_cancel]
-        exact Nat.log_pos (by norm_num) (by omega)
-      have hc₁_bound : c₁ ≤ 40 * a₀.natDegree * Nat.log 2 r₀.natDegree * U := by
-        rw [← hlog_half, ← ha₀_half]
-        exact hc₁_le
-      have h15_le : 15 * (r₀.natDegree + 1) ≤ 40 * r₀.natDegree := by omega
       by_cases hb1 : b₁ = 0 ∨ b₁.natDegree < m
       · have hb1_cond : (b₁ = 0 ∨ b₁.natDegree < m) = True := eq_true hb1
         simp only [hb1_cond, ↓reduceIte]
         have hb₀_ge_m : m ≤ b₀.natDegree := by omega
         have hb₀_le_d : b₀.natDegree ≤ r₀.natDegree := by omega
-        refine ⟨hRdet, hb₀_ne, hb₀_ge_m, hb₀_le_d, hb1, hRdeg_r₀, ?_⟩
-        have hcost : c₁ + 4 * polyMulBitCost r₀.natDegree p ≤
-            40 * a₀.natDegree * Nat.log 2 r₀.natDegree * U + 4 * ((r₀.natDegree + 1) * U) :=
-          Nat.add_le_add hc₁_bound (Nat.mul_le_mul_left 4 hmul_le)
-        have h1 : 40 * a₀.natDegree * Nat.log 2 r₀.natDegree * U ≤
-            40 * r₀.natDegree * Nat.log 2 r₀.natDegree * U := by
-          have hle : a₀.natDegree ≤ r₀.natDegree := by omega
-          gcongr
-        have h2 : 4 * ((r₀.natDegree + 1) * U) ≤ 40 * r₀.natDegree * U := by
-          have : 4 * (r₀.natDegree + 1) ≤ 40 * r₀.natDegree := by omega
-          calc
-            4 * ((r₀.natDegree + 1) * U) = (4 * (r₀.natDegree + 1)) * U := by ring
-            _ ≤ (40 * r₀.natDegree) * U := Nat.mul_le_mul_right U this
-        calc
-          c₁ + 4 * polyMulBitCost r₀.natDegree p
-              ≤ 40 * r₀.natDegree * Nat.log 2 r₀.natDegree * U + 40 * r₀.natDegree * U := by omega
-          _ = 40 * r₀.natDegree * (Nat.log 2 r₀.natDegree + 1) * U := by ring
+        exact ⟨hRdet, hb₀_ne, hb₀_ge_m, hb₀_le_d, hb1, hRdeg_r₀⟩
       · simp only [hb1, ↓reduceIte]
         push Not at hb1
         obtain ⟨hb₁_ne, hb₁_ge⟩ := hb1
@@ -600,26 +498,7 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
         by_cases hb2 : b₂ = 0 ∨ b₂.natDegree < m
         · have hb2_cond : (b₂ = 0 ∨ b₂.natDegree < m) = True := eq_true hb2
           simp only [hb2_cond, ↓reduceIte, hR₁_apply]
-          refine ⟨hR₁_det, hb₁_ne, hb₁_ge, by omega, trivial, hR₁_deg, ?_⟩
-          have hloc : 4 * polyMulBitCost r₀.natDegree p +
-              (polyDivBitCost r₀.natDegree p + 2 * polyMulBitCost r₀.natDegree p) ≤
-              40 * r₀.natDegree * U := by
-            have h1 : 4 * polyMulBitCost r₀.natDegree p +
-                (polyDivBitCost r₀.natDegree p + 2 * polyMulBitCost r₀.natDegree p) ≤
-                7 * ((r₀.natDegree + 1) * U) := by omega
-            have h2 : 7 * (r₀.natDegree + 1) ≤ 40 * r₀.natDegree := by omega
-            calc
-              _ ≤ 7 * ((r₀.natDegree + 1) * U) := h1
-              _ = (7 * (r₀.natDegree + 1)) * U := by ring
-              _ ≤ (40 * r₀.natDegree) * U := Nat.mul_le_mul_right U h2
-          have h1 : c₁ ≤ 40 * r₀.natDegree * Nat.log 2 r₀.natDegree * U := by
-            have hle : a₀.natDegree ≤ r₀.natDegree := by omega
-            exact hc₁_bound.trans (by gcongr)
-          calc
-            c₁ + 4 * polyMulBitCost r₀.natDegree p +
-                (polyDivBitCost r₀.natDegree p + 2 * polyMulBitCost r₀.natDegree p)
-                ≤ 40 * r₀.natDegree * Nat.log 2 r₀.natDegree * U + 40 * r₀.natDegree * U := by omega
-            _ = 40 * r₀.natDegree * (Nat.log 2 r₀.natDegree + 1) * U := by ring
+          exact ⟨hR₁_det, hb₁_ne, hb₁_ge, by omega, trivial, hR₁_deg⟩
         · simp only [hb2, ↓reduceIte]
           push Not at hb2
           obtain ⟨hb₂_ne, hb₂_ge⟩ := hb2
@@ -638,11 +517,10 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
           have hb₂_lt_b₁ : b₂.natDegree < b₁.natDegree := hb₂_lt.resolve_left hb₂_ne
           have hc₀_le_half : c₀.natDegree ≤ r₀.natDegree / 2 := by omega
           have hc₀_lt : c₀.natDegree < r₀.natDegree := by omega
-          have hih2 := ih c₀.natDegree hc₀_lt c₀ rfl c₁' hc₀_ne (Or.inr (by omega)) (by omega)
-          rcases h2_eq : hgcd c₀ c₁' with ⟨S, c₂⟩
-          rw [h2_eq] at hih2
+          have hih2 := ih c₀.natDegree hc₀_lt c₀ rfl c₁' hc₀_ne (Or.inr (by omega))
+          set S := hgcd c₀ c₁'
           dsimp only at hih2 ⊢
-          obtain ⟨hSdet, hc'ne, hc'ge, hc'le, hc''lt, hSdeg, hc₂_le⟩ := hih2
+          obtain ⟨hSdet, hc'ne, hc'ge, hc'le, hc''lt, hSdeg⟩ := hih2
           have hm2 : (c₀.natDegree + 1) / 2 = b₁.natDegree - m := by omega
           have hk2 : c₀.natDegree - (S.apply c₀ c₁').1.natDegree ≤
             (S.apply c₀ c₁').1.natDegree := by
@@ -682,103 +560,55 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
           have hfinal_deg : (S.mul R₁).EntryDegLe (r₀.natDegree - (S.apply b₁ b₂).1.natDegree) := by
             have hcomp := PolyMat2.entryDegLe_mul hSdeg_b₁ hR₁_deg
             exact PolyMat2.entryDegLe_mono hcomp (by omega)
-          have hlog_c₀ : Nat.log 2 c₀.natDegree + 1 ≤ Nat.log 2 r₀.natDegree := by
-            rw [← hlog_half]
-            exact Nat.add_le_add_right (Nat.log_mono_right hc₀_le_half) 1
-          have hc₂_bound : c₂ ≤ 40 * c₀.natDegree * Nat.log 2 r₀.natDegree * U := by
-            calc
-              c₂ ≤ 40 * c₀.natDegree * (Nat.log 2 c₀.natDegree + 1) * U := hc₂_le
-              _ ≤ 40 * c₀.natDegree * Nat.log 2 r₀.natDegree * U := by gcongr
-          have hrec_sum : c₁ + c₂ ≤ 40 * r₀.natDegree * Nat.log 2 r₀.natDegree * U := by
-            have hdeg_sum : a₀.natDegree + c₀.natDegree ≤ r₀.natDegree := by omega
-            calc
-              c₁ + c₂ ≤ 40 * a₀.natDegree * Nat.log 2 r₀.natDegree * U +
-                  40 * c₀.natDegree * Nat.log 2 r₀.natDegree * U :=
-                    Nat.add_le_add hc₁_bound hc₂_bound
-              _ = 40 * (a₀.natDegree + c₀.natDegree) * Nat.log 2 r₀.natDegree * U := by ring
-              _ ≤ 40 * r₀.natDegree * Nat.log 2 r₀.natDegree * U := by gcongr
-          have hloc_all : 4 * polyMulBitCost r₀.natDegree p +
-              (polyDivBitCost r₀.natDegree p + 2 * polyMulBitCost r₀.natDegree p) +
-              8 * polyMulBitCost r₀.natDegree p ≤ 40 * r₀.natDegree * U := by
-            have h1 : 4 * polyMulBitCost r₀.natDegree p +
-                (polyDivBitCost r₀.natDegree p + 2 * polyMulBitCost r₀.natDegree p) +
-                8 * polyMulBitCost r₀.natDegree p ≤ 15 * ((r₀.natDegree + 1) * U) := by omega
-            calc
-              _ ≤ 15 * ((r₀.natDegree + 1) * U) := h1
-              _ = (15 * (r₀.natDegree + 1)) * U := by ring
-              _ ≤ (40 * r₀.natDegree) * U := Nat.mul_le_mul_right U h15_le
-          refine ⟨hfinal_det, hd₀_ne, by omega, by omega, hd₁_lt_m, hfinal_deg, ?_⟩
-          calc
-            c₁ + 4 * polyMulBitCost r₀.natDegree p +
-                (polyDivBitCost r₀.natDegree p + 2 * polyMulBitCost r₀.natDegree p) + c₂ +
-                8 * polyMulBitCost r₀.natDegree p
-                = (c₁ + c₂) + (4 * polyMulBitCost r₀.natDegree p +
-                  (polyDivBitCost r₀.natDegree p + 2 * polyMulBitCost r₀.natDegree p) +
-                  8 * polyMulBitCost r₀.natDegree p) := by ring
-            _ ≤ 40 * r₀.natDegree * Nat.log 2 r₀.natDegree * U + 40 * r₀.natDegree * U :=
-                  Nat.add_le_add hrec_sum hloc_all
-            _ = 40 * r₀.natDegree * (Nat.log 2 r₀.natDegree + 1) * U := by ring
+          exact ⟨hfinal_det, hd₀_ne, by omega, by omega, hd₁_lt_m, hfinal_deg⟩
 
-/-- Fast extended Euclidean algorithm using `hgcd`, returning `(g, u, v, cost)` with
-`u * r₀ + v * r₁ = g`, `g ∣ r₀`, `g ∣ r₁`, and bit-cost `O(d * log d * (log d * unitCost))`. -/
+/-- Extended Euclidean algorithm using `hgcd`, returning `(g, u, v)` with
+`u * r₀ + v * r₁ = g`, `g ∣ r₀`, and `g ∣ r₁`. -/
 noncomputable def fastExtGCDCore {p : ℕ} [Fact p.Prime] (r₀ r₁ : (ZMod p)[X]) :
-    (ZMod p)[X] × (ZMod p)[X] × (ZMod p)[X] × ℕ :=
+    (ZMod p)[X] × (ZMod p)[X] × (ZMod p)[X] :=
   if r₁ = 0 then
-    (r₀, 1, 0, 0)
+    (r₀, 1, 0)
   else if r₀.natDegree ≤ r₁.natDegree then
-    (r₀, 1, 0, 0)
+    (r₀, 1, 0)
   else if r₀.natDegree ≤ 1 then
-    let stepCost := polyDivBitCost r₀.natDegree p + 4 * polyMulBitCost r₀.natDegree p
-    (r₁, 0, 1, stepCost)
+    (r₁, 0, 1)
   else
-    let d := r₀.natDegree
-    let (R, c₁) := hgcd r₀ r₁
+    let R := hgcd r₀ r₁
     let (b₀, b₁) := R.apply r₀ r₁
-    let costApply := 4 * polyMulBitCost d p
     if b₁ = 0 then
-      (b₀, R.a, R.b, c₁ + costApply)
+      (b₀, R.a, R.b)
     else
       let q := b₀ / b₁
       let b₂ := b₀ % b₁
       let R₁ := (PolyMat2.euclidStep q).mul R
-      let costStep := polyDivBitCost d p + 6 * polyMulBitCost d p
       if b₂ = 0 then
-        (b₁, R₁.a, R₁.b, c₁ + costApply + costStep)
+        (b₁, R₁.a, R₁.b)
       else if b₁.natDegree < r₀.natDegree then
-        let (g, u', v', c₂) := fastExtGCDCore b₁ b₂
-        (g, u' * R₁.a + v' * R₁.c, u' * R₁.b + v' * R₁.d, c₁ + costApply + costStep + c₂)
+        let (g, u', v') := fastExtGCDCore b₁ b₂
+        (g, u' * R₁.a + v' * R₁.c, u' * R₁.b + v' * R₁.d)
       else
-        (b₁, R₁.a, R₁.b, c₁ + costApply + costStep)
+        (b₁, R₁.a, R₁.b)
 termination_by r₀.natDegree
 
-/-- Correctness and `Õ(d * log p)` bit-cost specification of `fastExtGCDCore` for
-`r₁.natDegree < r₀.natDegree`. -/
+/-- Correctness specification of `fastExtGCDCore` for `r₁.natDegree < r₀.natDegree`. -/
 theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
-    ∀ (D : ℕ) (r₀ r₁ : (ZMod p)[X]),
-      r₀ ≠ 0 → (r₁ = 0 ∨ r₁.natDegree < r₀.natDegree) → r₀.natDegree ≤ D →
-      let (g, u, v, cost) := fastExtGCDCore r₀ r₁
+    ∀ (r₀ r₁ : (ZMod p)[X]),
+      r₀ ≠ 0 → (r₁ = 0 ∨ r₁.natDegree < r₀.natDegree) →
+      let (g, u, v) := fastExtGCDCore r₀ r₁
       u * r₀ + v * r₁ = g ∧
       g ≠ 0 ∧
       g ∣ r₀ ∧
       g ∣ r₁ ∧
-      (∀ d : (ZMod p)[X], d ∣ r₀ → d ∣ r₁ → d ∣ g) ∧
-      cost ≤ 160 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) *
-        ((Nat.log 2 (D + 2) + 2) * polyUnitBitCost D p) := by
-  intro D r₀
+      (∀ d : (ZMod p)[X], d ∣ r₀ → d ∣ r₁ → d ∣ g) := by
+  intro r₀
   induction hdeg : r₀.natDegree using Nat.strong_induction_on generalizing r₀ with
   | ind d ih =>
-    intro r₁ hr₀ hr₁ hdD
+    intro r₁ hr₀ hr₁
     subst hdeg
-    set U := (Nat.log 2 (D + 2) + 2) * polyUnitBitCost D p
-    have hmul_le : polyMulBitCost r₀.natDegree p ≤ (r₀.natDegree + 1) * U :=
-      (polyMulBitCost_le_linear (p := p) hdD).trans
-        (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (by omega)))
-    have hdiv_le : polyDivBitCost r₀.natDegree p ≤ (r₀.natDegree + 1) * U :=
-      polyDivBitCost_le_linear hdD
     rw [fastExtGCDCore]
     by_cases h1 : r₁ = 0
     · simp only [h1, ↓reduceIte]
-      exact ⟨by ring, hr₀, dvd_refl r₀, dvd_zero r₀, fun _ h _ ↦ h, Nat.zero_le _⟩
+      exact ⟨by ring, hr₀, dvd_refl r₀, dvd_zero r₀, fun _ h _ ↦ h⟩
     · simp only [h1, ↓reduceIte]
       have hr₁_lt : r₁.natDegree < r₀.natDegree := hr₁.resolve_left h1
       have hnot_ge : ¬(r₀.natDegree ≤ r₁.natDegree) := by omega
@@ -796,67 +626,23 @@ theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
           have hdiv := EuclideanDomain.div_add_mod r₀ r₁
           rw [hr₂_zero, add_zero] at hdiv
           exact ⟨r₀ / r₁, hdiv.symm⟩
-        refine ⟨by ring, h1, hdvd, dvd_refl r₁, fun _ _ h ↦ h, ?_⟩
-        have h5 : polyDivBitCost r₀.natDegree p + 4 * polyMulBitCost r₀.natDegree p ≤
-            5 * ((r₀.natDegree + 1) * U) := by omega
-        have hlog1 : 1 ≤ Nat.log 2 (r₀.natDegree + 2) + 1 := by omega
-        have h5_160 : 5 * ((r₀.natDegree + 1) * U) ≤
-            160 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by
-          have hmul1 : 5 * (r₀.natDegree + 1) ≤
-              160 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) := by
-            calc
-              5 * (r₀.natDegree + 1) ≤ (160 * (r₀.natDegree + 1)) * 1 := by omega
-              _ ≤ (160 * (r₀.natDegree + 1)) * (Nat.log 2 (r₀.natDegree + 2) + 1) :=
-                Nat.mul_le_mul_left _ hlog1
-          calc
-            5 * ((r₀.natDegree + 1) * U) = (5 * (r₀.natDegree + 1)) * U := by ring
-            _ ≤ (160 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1)) * U :=
-                  Nat.mul_le_mul_right U hmul1
-        exact h5.trans h5_160
+        exact ⟨by ring, h1, hdvd, dvd_refl r₁, fun _ _ h ↦ h⟩
       · simp only [hdeg1, ↓reduceIte]
         have hd2 : 2 ≤ r₀.natDegree := by omega
-        have hhgcd := hgcd_spec D r₀ r₁ hr₀ (Or.inr hr₁_lt) hdD
-        rcases hh_eq : hgcd r₀ r₁ with ⟨R, c₁⟩
-        rw [hh_eq] at hhgcd
+        have hhgcd := hgcd_spec r₀ r₁ hr₀ (Or.inr hr₁_lt)
+        set R := hgcd r₀ r₁
         dsimp only at hhgcd ⊢
-        obtain ⟨hRdet, hb₀_ne, hb₀_ge, hb₀_le, hb₁_lt_m, _, hc₁_le⟩ := hhgcd
+        obtain ⟨hRdet, hb₀_ne, hb₀_ge, hb₀_le, hb₁_lt_m, _⟩ := hhgcd
         set b₀ := (R.apply r₀ r₁).1
         set b₁ := (R.apply r₀ r₁).2
-        have hc₁_log : c₁ ≤ 40 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by
-          have h1 : r₀.natDegree ≤ r₀.natDegree + 1 := Nat.le_succ _
-          have h2 : Nat.log 2 r₀.natDegree + 1 ≤ Nat.log 2 (r₀.natDegree + 2) + 1 :=
-            Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1
-          calc
-            c₁ ≤ 40 * r₀.natDegree * (Nat.log 2 r₀.natDegree + 1) * U := hc₁_le
-            _ ≤ 40 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by gcongr
         by_cases hb1 : b₁ = 0
         · simp only [hb1, ↓reduceIte]
           have hdvd_both : b₀ ∣ r₀ ∧ b₀ ∣ r₁ :=
             (PolyMat2.dvd_iff_of_det_eq_pm_one hRdet r₀ r₁ b₀).mpr
               ⟨dvd_refl b₀, by rw [show (R.apply r₀ r₁).2 = b₁ from rfl, hb1]; exact dvd_zero b₀⟩
-          refine ⟨rfl, hb₀_ne, hdvd_both.1, hdvd_both.2, ?_, ?_⟩
-          · intro g hg0 hg1
-            exact ((PolyMat2.dvd_iff_of_det_eq_pm_one hRdet r₀ r₁ g).mp ⟨hg0, hg1⟩).1
-          · have h4 : 4 * polyMulBitCost r₀.natDegree p ≤ 4 * ((r₀.natDegree + 1) * U) :=
-              Nat.mul_le_mul_left 4 hmul_le
-            have h1 : 4 * ((r₀.natDegree + 1) * U) ≤
-                120 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by
-              have hlog1 : 1 ≤ Nat.log 2 (r₀.natDegree + 2) + 1 := by omega
-              have hmul1 : 4 * (r₀.natDegree + 1) ≤
-                  120 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) := by
-                calc
-                  4 * (r₀.natDegree + 1) ≤ (120 * (r₀.natDegree + 1)) * 1 := by omega
-                  _ ≤ (120 * (r₀.natDegree + 1)) * (Nat.log 2 (r₀.natDegree + 2) + 1) :=
-                    Nat.mul_le_mul_left _ hlog1
-              calc
-                4 * ((r₀.natDegree + 1) * U) = (4 * (r₀.natDegree + 1)) * U := by ring
-                _ ≤ _ := Nat.mul_le_mul_right U hmul1
-            calc
-              c₁ + 4 * polyMulBitCost r₀.natDegree p
-                  ≤ 40 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U +
-                    120 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U :=
-                      Nat.add_le_add hc₁_log (h4.trans h1)
-              _ = 160 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by ring
+          refine ⟨rfl, hb₀_ne, hdvd_both.1, hdvd_both.2, ?_⟩
+          intro g hg0 hg1
+          exact ((PolyMat2.dvd_iff_of_det_eq_pm_one hRdet r₀ r₁ g).mp ⟨hg0, hg1⟩).1
         · simp only [hb1, ↓reduceIte]
           have hb₁_deg_lt : b₁.natDegree < (r₀.natDegree + 1) / 2 := hb₁_lt_m.resolve_left hb1
           set q := b₀ / b₁
@@ -867,41 +653,16 @@ theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
           have hR₁_det : R₁.det = 1 ∨ R₁.det = -1 := by
             rw [PolyMat2.det_mul, PolyMat2.det_euclidStep]
             rcases hRdet with h | h <;> simp [h]
-          have hloc_le : 4 * polyMulBitCost r₀.natDegree p +
-              (polyDivBitCost r₀.natDegree p + 6 * polyMulBitCost r₀.natDegree p) ≤
-              11 * ((r₀.natDegree + 1) * U) := by omega
           by_cases hb2 : b₂ = 0
           · simp only [hb2, ↓reduceIte]
             have hbez : R₁.a * r₀ + R₁.b * r₁ = b₁ := congrArg Prod.fst hR₁_apply
             have hdvd_both : b₁ ∣ r₀ ∧ b₁ ∣ r₁ :=
               (PolyMat2.dvd_iff_of_det_eq_pm_one hR₁_det r₀ r₁ b₁).mpr
                 (by rw [hR₁_apply, hb2]; exact ⟨dvd_refl b₁, dvd_zero b₁⟩)
-            refine ⟨hbez, hb1, hdvd_both.1, hdvd_both.2, ?_, ?_⟩
-            · intro g hg0 hg1
-              have := ((PolyMat2.dvd_iff_of_det_eq_pm_one hR₁_det r₀ r₁ g).mp ⟨hg0, hg1⟩).1
-              rwa [hR₁_apply] at this
-            · have h11 : 11 * ((r₀.natDegree + 1) * U) ≤
-                  120 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by
-                have hlog1 : 1 ≤ Nat.log 2 (r₀.natDegree + 2) + 1 := by omega
-                have hmul1 : 11 * (r₀.natDegree + 1) ≤
-                    120 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) := by
-                  calc
-                    11 * (r₀.natDegree + 1) ≤ (120 * (r₀.natDegree + 1)) * 1 := by omega
-                    _ ≤ (120 * (r₀.natDegree + 1)) * (Nat.log 2 (r₀.natDegree + 2) + 1) :=
-                      Nat.mul_le_mul_left _ hlog1
-                calc
-                  11 * ((r₀.natDegree + 1) * U) = (11 * (r₀.natDegree + 1)) * U := by ring
-                  _ ≤ _ := Nat.mul_le_mul_right U hmul1
-              calc
-                c₁ + 4 * polyMulBitCost r₀.natDegree p +
-                    (polyDivBitCost r₀.natDegree p + 6 * polyMulBitCost r₀.natDegree p)
-                    = c₁ + (4 * polyMulBitCost r₀.natDegree p +
-                      (polyDivBitCost r₀.natDegree p + 6 * polyMulBitCost r₀.natDegree p)) := by
-                      ring
-                _ ≤ 40 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U +
-                    120 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U :=
-                      Nat.add_le_add hc₁_log (hloc_le.trans h11)
-                _ = 160 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by ring
+            refine ⟨hbez, hb1, hdvd_both.1, hdvd_both.2, ?_⟩
+            intro g hg0 hg1
+            have := ((PolyMat2.dvd_iff_of_det_eq_pm_one hR₁_det r₀ r₁ g).mp ⟨hg0, hg1⟩).1
+            rwa [hR₁_apply] at this
           · simp only [hb2, ↓reduceIte]
             have hdrop : b₁.natDegree < r₀.natDegree := by omega
             simp only [hdrop, ↓reduceIte]
@@ -909,11 +670,11 @@ theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
               have hlt := Polynomial.degree_mod_lt b₀ hb1
               rw [Polynomial.degree_eq_natDegree hb2, Polynomial.degree_eq_natDegree hb1] at hlt
               exact WithBot.coe_lt_coe.mp hlt
-            have hih := ih b₁.natDegree hdrop b₁ rfl b₂ hb1 (Or.inr hb₂_lt) (by omega)
-            rcases hrec : fastExtGCDCore b₁ b₂ with ⟨g, u', v', c₂⟩
+            have hih := ih b₁.natDegree hdrop b₁ rfl b₂ hb1 (Or.inr hb₂_lt)
+            rcases hrec : fastExtGCDCore b₁ b₂ with ⟨g, u', v'⟩
             rw [hrec] at hih
             dsimp only at hih ⊢
-            obtain ⟨hbez', hg_ne, hg_b1, hg_b2, hg_univ, hc₂_le⟩ := hih
+            obtain ⟨hbez', hg_ne, hg_b1, hg_b2, hg_univ⟩ := hih
             have hbez : (u' * R₁.a + v' * R₁.c) * r₀ + (u' * R₁.b + v' * R₁.d) * r₁ = g := by
               have ha : R₁.a * r₀ + R₁.b * r₁ = b₁ := congrArg Prod.fst hR₁_apply
               have hc : R₁.c * r₀ + R₁.d * r₁ = b₂ := congrArg Prod.snd hR₁_apply
@@ -925,76 +686,34 @@ theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
             have hdvd_both : g ∣ r₀ ∧ g ∣ r₁ :=
               (PolyMat2.dvd_iff_of_det_eq_pm_one hR₁_det r₀ r₁ g).mpr
                 (by rw [hR₁_apply]; exact ⟨hg_b1, hg_b2⟩)
-            refine ⟨hbez, hg_ne, hdvd_both.1, hdvd_both.2, ?_, ?_⟩
-            · intro k hk0 hk1
-              have hkb := (PolyMat2.dvd_iff_of_det_eq_pm_one hR₁_det r₀ r₁ k).mp ⟨hk0, hk1⟩
-              rw [hR₁_apply] at hkb
-              exact hg_univ k hkb.1 hkb.2
-            · -- Since `2 * (b₁.natDegree + 1) ≤ r₀.natDegree + 1`, the recursive cost halves.
-              have hb1_half : 2 * (b₁.natDegree + 1) ≤ r₀.natDegree + 1 := by omega
-              have hlog_le : Nat.log 2 (b₁.natDegree + 2) + 1 ≤ Nat.log 2 (r₀.natDegree + 2) + 1 :=
-                Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1
-              have hc₂_bound : c₂ ≤
-                80 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by
-                have h1 : 160 * (b₁.natDegree + 1) ≤ 80 * (r₀.natDegree + 1) := by omega
-                calc
-                  c₂ ≤ 160 * (b₁.natDegree + 1) * (Nat.log 2 (b₁.natDegree + 2) + 1) * U := hc₂_le
-                  _ ≤ 80 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by gcongr
-              have hloc_bound : 4 * polyMulBitCost r₀.natDegree p +
-                  (polyDivBitCost r₀.natDegree p + 6 * polyMulBitCost r₀.natDegree p) ≤
-                  40 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by
-                have hlog1 : 1 ≤ Nat.log 2 (r₀.natDegree + 2) + 1 := by omega
-                have h1 : 11 * (r₀.natDegree + 1) ≤
-                    40 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) := by
-                  calc
-                    11 * (r₀.natDegree + 1) ≤ (40 * (r₀.natDegree + 1)) * 1 := by omega
-                    _ ≤ (40 * (r₀.natDegree + 1)) * (Nat.log 2 (r₀.natDegree + 2) + 1) :=
-                      Nat.mul_le_mul_left _ hlog1
-                calc
-                  _ ≤ 11 * ((r₀.natDegree + 1) * U) := hloc_le
-                  _ = (11 * (r₀.natDegree + 1)) * U := by ring
-                  _ ≤ _ := Nat.mul_le_mul_right U h1
-              calc
-                c₁ + 4 * polyMulBitCost r₀.natDegree p +
-                    (polyDivBitCost r₀.natDegree p + 6 * polyMulBitCost r₀.natDegree p) + c₂
-                    = c₁ + (4 * polyMulBitCost r₀.natDegree p +
-                      (polyDivBitCost r₀.natDegree p + 6 * polyMulBitCost r₀.natDegree p)) +
-                        c₂ := by
-                      ring
-                _ ≤ 40 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U +
-                    40 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U +
-                    80 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by omega
-                _ = 160 * (r₀.natDegree + 1) * (Nat.log 2 (r₀.natDegree + 2) + 1) * U := by ring
+            refine ⟨hbez, hg_ne, hdvd_both.1, hdvd_both.2, ?_⟩
+            intro k hk0 hk1
+            have hkb := (PolyMat2.dvd_iff_of_det_eq_pm_one hR₁_det r₀ r₁ k).mp ⟨hk0, hk1⟩
+            rw [hR₁_apply] at hkb
+            exact hg_univ k hkb.1 hkb.2
 
-/-- Fast modular inversion in `(ZMod p)[X] / (M)` using `fastExtGCDCore`: reduces `G % M`,
-runs `fastExtGCDCore M (G % M)`, and scales the Bézout cofactor when `gcd(M, G)` is a unit. -/
-noncomputable def fastInvMod {p : ℕ} [Fact p.Prime] (G M : (ZMod p)[X]) :
-    Option (ZMod p)[X] × ℕ :=
+/-- Modular polynomial inverse in `(ZMod p)[X]` modulo `M` via `fastExtGCDCore`:
+returns `some U` with `(U * G) % M = 1 % M` when `gcd(G, M)` is a nonzero constant, and `none`
+otherwise. -/
+noncomputable def fastInvMod {p : ℕ} [Fact p.Prime] (G M : (ZMod p)[X]) : Option (ZMod p)[X] :=
   if M = 0 then
-    (none, 0)
+    none
   else
     let G' := G % M
-    let d := max G.natDegree M.natDegree
-    let costMod := polyDivBitCost d p
-    let (g, _, v, costGcd) := fastExtGCDCore M G'
-    let costFin := polyMulBitCost M.natDegree p + polyDivBitCost M.natDegree p
+    let (g, _, v) := fastExtGCDCore M G'
     if g.natDegree = 0 ∧ g ≠ 0 then
-      (some ((C g.leadingCoeff⁻¹ * v) % M), costMod + costGcd + costFin)
+      some ((C g.leadingCoeff⁻¹ * v) % M)
     else
-      (none, costMod + costGcd + costFin)
+      none
 
-/-- Specification of `fastInvMod`: whenever `M ≠ 0` and `IsCoprime G M` (with
-`G.natDegree ≤ M.natDegree`), `fastInvMod G M` returns `some U` satisfying
-`(U * G) % M = 1 % M`, with bit-cost at most
-`165 * (M.natDegree + 1) * (log₂(M.natDegree + 2) + 1) * (log₂(M.natDegree + 2) + 2) *`
-`polyUnitBitCost M.natDegree p`. -/
+/-- Specification of `fastInvMod`: whenever `M ≠ 0` and `IsCoprime G M`, `fastInvMod G M`
+returns `some U` satisfying `(U * G) % M = 1 % M`, and any returned `some U` satisfies
+`(U * G) % M = 1 % M`. -/
 theorem fastInvMod_spec {p : ℕ} [Fact p.Prime] {G M : (ZMod p)[X]}
-    (hM : M ≠ 0) (hGdeg : G.natDegree ≤ M.natDegree) :
-    let (res, cost) := fastInvMod G M
+    (hM : M ≠ 0) :
+    let res := fastInvMod G M
     (IsCoprime G M → ∃ U : (ZMod p)[X], res = some U ∧ (U * G) % M = 1 % M) ∧
-    (∀ U : (ZMod p)[X], res = some U → (U * G) % M = 1 % M) ∧
-    cost ≤ 165 * (M.natDegree + 1) * (Nat.log 2 (M.natDegree + 2) + 1) *
-      ((Nat.log 2 (M.natDegree + 2) + 2) * polyUnitBitCost M.natDegree p) := by
+    (∀ U : (ZMod p)[X], res = some U → (U * G) % M = 1 % M) := by
   dsimp only
   unfold fastInvMod
   simp only [hM, ↓reduceIte]
@@ -1006,48 +725,11 @@ theorem fastInvMod_spec {p : ℕ} [Fact p.Prime] {G M : (ZMod p)[X]}
       have hlt := Polynomial.degree_mod_lt G hM
       rw [Polynomial.degree_eq_natDegree h0, Polynomial.degree_eq_natDegree hM] at hlt
       exact WithBot.coe_lt_coe.mp hlt
-  have hspec := fastExtGCDCore_spec M.natDegree M G' hM hG'_lt le_rfl
-  rcases hgcd_eq : fastExtGCDCore M G' with ⟨g, u, v, costGcd⟩
+  have hspec := fastExtGCDCore_spec M G' hM hG'_lt
+  rcases hgcd_eq : fastExtGCDCore M G' with ⟨g, u, v⟩
   rw [hgcd_eq] at hspec
   dsimp only at hspec ⊢
-  obtain ⟨hbez, hg_ne, hg_M, hg_G', hg_univ, hcost_gcd⟩ := hspec
-  have hmax_eq : max G.natDegree M.natDegree = M.natDegree := max_eq_right hGdeg
-  set U_cost := (Nat.log 2 (M.natDegree + 2) + 2) * polyUnitBitCost M.natDegree p
-  have hcost_bound :
-      polyDivBitCost (max G.natDegree M.natDegree) p + costGcd +
-        (polyMulBitCost M.natDegree p + polyDivBitCost M.natDegree p) ≤
-      165 * (M.natDegree + 1) * (Nat.log 2 (M.natDegree + 2) + 1) * U_cost := by
-    rw [hmax_eq]
-    have hm_le : polyMulBitCost M.natDegree p ≤ (M.natDegree + 1) * U_cost :=
-      (polyMulBitCost_le_linear (p := p) le_rfl).trans
-        (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ (by omega)))
-    have hd_le : polyDivBitCost M.natDegree p ≤ (M.natDegree + 1) * U_cost :=
-      polyDivBitCost_le_linear le_rfl
-    have h3 : polyDivBitCost M.natDegree p +
-        (polyMulBitCost M.natDegree p + polyDivBitCost M.natDegree p) ≤
-        5 * (M.natDegree + 1) * (Nat.log 2 (M.natDegree + 2) + 1) * U_cost := by
-      have h1 : 3 * (M.natDegree + 1) ≤
-          5 * (M.natDegree + 1) * (Nat.log 2 (M.natDegree + 2) + 1) := by
-        have hlog1 : 1 ≤ Nat.log 2 (M.natDegree + 2) + 1 := by omega
-        calc
-          3 * (M.natDegree + 1) ≤ (5 * (M.natDegree + 1)) * 1 := by omega
-          _ ≤ (5 * (M.natDegree + 1)) * (Nat.log 2 (M.natDegree + 2) + 1) :=
-            Nat.mul_le_mul_left _ hlog1
-      calc
-        polyDivBitCost M.natDegree p +
-            (polyMulBitCost M.natDegree p + polyDivBitCost M.natDegree p)
-            ≤ 3 * ((M.natDegree + 1) * U_cost) := by omega
-        _ = (3 * (M.natDegree + 1)) * U_cost := by ring
-        _ ≤ _ := Nat.mul_le_mul_right U_cost h1
-    calc
-      polyDivBitCost M.natDegree p + costGcd +
-          (polyMulBitCost M.natDegree p + polyDivBitCost M.natDegree p)
-          = costGcd + (polyDivBitCost M.natDegree p +
-            (polyMulBitCost M.natDegree p + polyDivBitCost M.natDegree p)) := by ring
-      _ ≤ 160 * (M.natDegree + 1) * (Nat.log 2 (M.natDegree + 2) + 1) * U_cost +
-          5 * (M.natDegree + 1) * (Nat.log 2 (M.natDegree + 2) + 1) * U_cost :=
-            Nat.add_le_add hcost_gcd h3
-      _ = 165 * (M.natDegree + 1) * (Nat.log 2 (M.natDegree + 2) + 1) * U_cost := by ring
+  obtain ⟨hbez, hg_ne, hg_M, hg_G', hg_univ⟩ := hspec
   have hinv_eq : g.natDegree = 0 → g ≠ 0 →
       (((C g.leadingCoeff⁻¹ * v) % M) * G) % M = 1 % M := by
     intro hg0 hgn
@@ -1104,10 +786,10 @@ theorem fastInvMod_spec {p : ℕ} [Fact p.Prime] {G M : (ZMod p)[X]}
   · have hcond : (g.natDegree = 0 ∧ g ≠ 0) = True := eq_true hg
     simp only [hcond, ↓reduceIte]
     exact ⟨fun _ ↦ ⟨_, rfl, hinv_eq hg.1 hg.2⟩,
-      fun U hU ↦ by cases hU; exact hinv_eq hg.1 hg.2, hcost_bound⟩
+      fun U hU ↦ by cases hU; exact hinv_eq hg.1 hg.2⟩
   · have hcond : (g.natDegree = 0 ∧ g ≠ 0) = False := eq_false hg
     simp only [hcond, ↓reduceIte]
-    refine ⟨fun hcop ↦ ?_, fun _ h ↦ by simp at h, hcost_bound⟩
+    refine ⟨fun hcop ↦ ?_, fun _ h ↦ by simp at h⟩
     exfalso
     -- `IsCoprime G M` implies `g ∣ 1`, contradicting `¬(g.natDegree = 0 ∧ g ≠ 0)`.
     have hg_G : g ∣ G := by
