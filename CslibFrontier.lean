@@ -6390,7 +6390,6 @@ public import CslibFrontier.Foundations.Combinatorics.PessimisticEstimator
 public import CslibFrontier.DataStructure.StateTransition.StepFunction
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 public import CslibFrontier.Foundations.Data.BitString.WordsOfLength
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability.Bounds
 public import CslibFrontier.Foundations.Data.Nat.CeilQuarter
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Header
 public import CslibFrontier.Computability.PointerMachine.Structured
@@ -6821,6 +6820,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Counting
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.LowerBound
 public import CslibFrontier.Crypto.Protocols.OPRF.DiffieHellman
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 public import CslibFrontier.Computability.Machines.Turing.TM2.PolySpace
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
