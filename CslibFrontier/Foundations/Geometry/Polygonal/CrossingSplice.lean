@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.Polygonal.Reverse
+import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionCutEnds
 import CslibFrontier.Foundations.Geometry.Polygonal.Trisection
 import Mathlib.Analysis.Normed.Module.Convex
@@ -109,15 +110,6 @@ private theorem exists_parameter_at_point (p : Route) (a : Fin (p.segments + 1))
     · simp only [position, Fin.val_last, segments, Nat.cast_add, Nat.cast_one]
   · exact ⟨k, 0, ⟨le_rfl, zero_le_one⟩, fun h => lt_irrefl _ h.1,
       AffineMap.lineMap_apply_zero _ _, add_zero _⟩
-
-private theorem exists_point_at_end_parameter {p : Route} (k : Fin p.segments) {u : ℝ}
-    (hu : u ∈ Set.Icc 0 1) (hopen : u ∉ Set.Ioo 0 1) :
-    ∃ a : Fin (p.segments + 1), p.eval k u = p.point a ∧ p.position k u = (a.val : ℝ) := by
-  rcases Set.mem_insert_iff.mp
-      ((Set.ext_iff.mp (Set.Icc_sdiff_Ioo_same (zero_le_one' ℝ)) u).mp ⟨hu, hopen⟩) with rfl | he
-  · exact ⟨k.castSucc, AffineMap.lineMap_apply_zero _ _, add_zero _⟩
-  · obtain rfl := Set.mem_singleton_iff.mp he
-    exact ⟨k.succ, AffineMap.lineMap_apply_one _ _, by simp [position]⟩
 
 private theorem position_ne_nat_of_mem_Ioo {p : Route} (k : Fin p.segments) {u : ℝ}
     (hu : u ∈ Set.Ioo 0 1) (n : ℕ) : p.position k u ≠ (n : ℝ) := by
@@ -638,12 +630,10 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
           (fun t => (hval t).trans (hEval t))⟩
   have hcut_injective (k : Fin p.segments)
       (hz : z ∈ openSegment ℝ (p.point k.castSucc) (p.point k.succ)) :
-      Function.Injective (p.eval k) := by
-    apply AffineMap.lineMap_injective ℝ
-    intro he
-    have hz' := openSegment_subset_segment ℝ _ _ hz
-    rw [he, segment_same, Set.mem_singleton_iff] at hz'
-    exact hends k.succ (hz' ▸ Metric.mem_closedBall_self hρ.le)
+      Function.Injective (p.eval k) :=
+    AffineMap.lineMap_injective ℝ fun he => by
+      simp only [he, openSegment_same, Set.mem_singleton_iff] at hz
+      exact hends k.succ (hz ▸ Metric.mem_closedBall_self hρ.le)
   have hindexAt (k : Fin p.segments) {u v : ℝ} (he : p.eval k u = p.eval k v) :
       indexAt k u = indexAt k v := by
     rcases eq_or_ne k i with rfl | hi
@@ -676,13 +666,11 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     refine ⟨⟨f, ?_⟩, hline⟩
     intro k l hkl
     have hf := congrArg Subtype.val hkl
-    have he' : p.eval (f k).val (v k) = p.eval (f k).val (v l) := by
-      rw [he k, hf, he l]
     apply Subtype.ext
     apply Fin.ext
     calc
       _ = indexAt (f k).val (v k) := (hi k).symm
-      _ = indexAt (f k).val (v l) := hindexAt (f k).val he'
+      _ = indexAt (f k).val (v l) := hindexAt (f k).val (by rw [he k, hf, he l])
       _ = _ := by rw [hf, hi l]
   have hCross : openSegmentCrossings (fun k : Fin q.segments => q.point k.castSucc)
       (fun k => q.point k.succ) ⊆ openSegmentCrossings
@@ -827,8 +815,7 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
           refine Or.inl ⟨1, ⟨zero_le_one, le_rfl⟩, ?_, ?_⟩
           · rw [heval, hj, hcut, AffineMap.lineMap_apply_one]
           · rw [hpos, hfinish hj hcut]
-            have hL1 : L.segments = 1 := rfl
-            simp [Nat.cast_add, hL1]
+            simp [L, line, Nat.cast_add]
         · exact (hother _ _ hv₀ hi hj hw').elim
     · exact Or.inr ⟨u, hu, hp, by simp only [position, rOffset, hk]⟩
     · obtain ⟨v, hv, hv₀, he, hfirst, _, _⟩ := interval_closed_eval (Fin.le_last j) hSt l hu
@@ -839,8 +826,7 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
         refine Or.inr ⟨1, ⟨zero_le_one, le_rfl⟩, ?_, ?_⟩
         · rw [hp, he, hj, hcut, AffineMap.lineMap_apply_one]
         · rw [hshift S k l hk u, hfirst hj hcut]
-          have hR1 : R.segments = 1 := rfl
-          simp [rOffset, Nat.cast_add, hR1]
+          simp [R, line, rOffset, Nat.cast_add]
       · exact (hother _ _ hv₀ (hij.trans_le (eS l).property.1).ne' hj hw').elim
   have hpositions (k l : Fin q.segments) {s t : ℝ} (hs : s ∈ Set.Icc 0 1)
       (ht : t ∈ Set.Icc 0 1) (hw : q.eval k s ∈ B) (he : q.eval k s = q.eval l t) :

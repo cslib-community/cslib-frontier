@@ -643,19 +643,16 @@ theorem numNodes_mul_targetSize_bounds {n U r k ℓ : ℕ}
     numNodes n U r k ℓ * targetSize n U r k ℓ ≤ n ∧
       n < 2 * numNodes n U r k ℓ * targetSize n U r k ℓ := by
   rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ_pos
-  · dsimp only [numNodes, cumBranchBits, targetSize]
-    simp only [↓reduceIte, pow_zero, one_mul]
-    omega
-  · set T := targetSize n U r k ℓ
-    have hS : cumBranchBits n U r k ℓ = Nat.log 2 (n / T) := by
-      dsimp only [cumBranchBits]
-      rw [ite_eq_right hℓ_pos.ne', max_eq_left hpos]
+  · simp only [numNodes, cumBranchBits, targetSize, ↓reduceIte, pow_zero, one_mul]
+    exact ⟨hle, by omega⟩
+  · set T := targetSize n U r k ℓ with hT
     set q := n / T
-    have hlo : numNodes n U r k ℓ ≤ q := by
-      rw [numNodes, hS]
-      exact Nat.pow_log_le_self 2 (Nat.div_pos hle hpos).ne'
+    have hN : numNodes n U r k ℓ = 2 ^ Nat.log 2 q := by
+      simp only [numNodes, cumBranchBits, hℓ_pos.ne', ↓reduceIte, ← hT, max_eq_left hpos, q]
+    have hlo : numNodes n U r k ℓ ≤ q :=
+      hN ▸ Nat.pow_log_le_self 2 (Nat.div_pos hle hpos).ne'
     have hhi : q < 2 * numNodes n U r k ℓ := by
-      rw [numNodes, hS, mul_comm 2, ← pow_succ]
+      rw [hN, mul_comm 2, ← pow_succ]
       exact Nat.lt_pow_succ_log_self Nat.one_lt_two q
     refine ⟨(Nat.mul_le_mul_right T hlo).trans (Nat.div_mul_le_self n T), ?_⟩
     calc n < T * (q + 1) := Nat.lt_mul_div_succ n hpos
@@ -741,7 +738,7 @@ theorem ten_mul_delta_le_branchFactor_mul_delta_succ {n U r k ℓ : ℕ}
     have hB_num : 32000 ≤ B := le_trans (by norm_num) hB
     calc (10 * d_cur) ^ 3 = 1000 * d_cur ^ 3 := by ring
       _ ≤ 1000 * y ^ 2 := Nat.mul_le_mul_left 1000 hd_cur3
-      _ ≤ 1000 * (2 * B * x) ^ 2 := Nat.mul_le_mul_left 1000 (Nat.pow_le_pow_left hy_le 2)
+      _ ≤ 1000 * (2 * B * x) ^ 2 := by gcongr
       _ = 4000 * B ^ 2 * x ^ 2 := by ring
       _ ≤ 4000 * B ^ 2 * (8 * d_next ^ 3) := Nat.mul_le_mul_left _ hx2_le
       _ = 32000 * (B ^ 2 * d_next ^ 3) := by ring
@@ -756,10 +753,8 @@ theorem four_mul_branchBits_add_idBits_succ_le {n U r k ℓ : ℕ}
   set s := branchBits n U r k ℓ
   set x := nFloor n U r k (ℓ + 1)
   set y := nFloor n U r k ℓ
-  have hstep : 2 ^ s * x ≤ y := by
-    dsimp only [s, x, y, branchFactor]
-    rw [nFloor_succ_eq_div hle]
-    exact Nat.mul_div_le _ _
+  have hstep : 2 ^ s * x ≤ y :=
+    (Nat.mul_le_mul_left (2 ^ s) (nFloor_succ_eq_div hle).le).trans (Nat.mul_div_le y (2 ^ s))
   have hy1 : 1 ≤ y := hx1.trans ((Nat.le_mul_of_pos_left x (Nat.two_pow_pos s)).trans hstep)
   set a := Nat.clog 2 (2 * max x 1)
   set b := Nat.clog 2 (2 * max y 1)
@@ -792,7 +787,7 @@ theorem nHigh_sq_mul_nFloor_sq_le_four_mul_two_pow_idBits {n U r k ℓ : ℕ}
     rw [max_eq_left (by omega)]
     exact Nat.le_pow_clog Nat.one_lt_two (2 * y)
   calc (nHigh n U r k ℓ) ^ 2 * y ^ 2
-      ≤ (2 * y) ^ 2 * y ^ 2 := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hnh 2)
+      ≤ (2 * y) ^ 2 * y ^ 2 := by gcongr
     _ ≤ (2 * y) ^ 4 := by nlinarith [sq_nonneg y]
     _ ≤ (2 ^ Nat.clog 2 (2 * max y 1)) ^ 4 := Nat.pow_le_pow_left h2y_pow 4
     _ = 2 ^ idBits n U r k ℓ := by
@@ -817,7 +812,7 @@ theorem numNodes_mul_delta_mul_levelScale_cubed_le {n U r k ℓ : ℕ}
         = N ^ 3 * d ^ 3 * s ^ 9 := by ring
       _ ≤ N ^ 3 * (nFloor n U r k ℓ) ^ 2 * s ^ 9 := by gcongr
       _ = (N * nFloor n U r k ℓ) ^ 2 * (N * s ^ 9) := by ring
-      _ ≤ n ^ 2 * n := Nat.mul_le_mul (Nat.pow_le_pow_left hNy 2) hNT
+      _ ≤ n ^ 2 * n := by gcongr
       _ = n ^ 3 := (pow_succ n 2).symm
   exact (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp hcube
 
@@ -830,8 +825,7 @@ theorem idBits_pred_le_mul_levelScale {n U r ℓ : ℕ}
     idBits n U r k (ℓ - 1) ≤ 148 * levelScale U r k ℓ := by
   intro k
   obtain ⟨hlo, hhi⟩ := targetSize_le_nFloor_and_lt hpos_pred hle_pred
-  have hT_eq : targetSize n U r (treeDepth U r) (ℓ - 1) = (Nat.iterLog (ℓ - 1) U) ^ 9 := by
-    rw [targetSize_eq_levelScale_pow (by omega), levelScale, ite_eq_left (by omega)]
+  rw [targetSize_eq_levelScale_pow (by omega), levelScale, ite_eq_left (by omega)] at hhi
   have heq : Nat.iterLog ℓ U = Nat.log 2 (Nat.iterLog (ℓ - 1) U) := by
     rw [← Nat.iterLog_succ, Nat.sub_add_cancel (by omega : 1 ≤ ℓ)]
   set X := Nat.iterLog (ℓ - 1) U
@@ -849,10 +843,9 @@ theorem idBits_pred_le_mul_levelScale {n U r ℓ : ℕ}
       (Nat.pow_le_pow_right Nat.two_pos (by omega))
   have h2y_le : 2 * max (nFloor n U r k (ℓ - 1)) 1 ≤ 2 ^ (36 * s + 11) := by
     rw [max_eq_left (hpos_pred.trans hlo)]
-    rw [hT_eq] at hhi
     calc 2 * nFloor n U r k (ℓ - 1)
         ≤ 4 * X ^ 9 := by dsimp only [k]; omega
-      _ ≤ 4 * (2 ^ (4 * s + 1)) ^ 9 := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hX_lt.le 9)
+      _ ≤ 4 * (2 ^ (4 * s + 1)) ^ 9 := by gcongr
       _ = 2 ^ (36 * s + 11) := by ring
   have := Nat.clog_le_of_le_pow h2y_le
   wram_omega

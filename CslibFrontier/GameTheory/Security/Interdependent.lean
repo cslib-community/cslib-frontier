@@ -285,9 +285,8 @@ private theorem iterate_fixed_of_monotone_extensive {f : (ι → Bool) → (ι �
     (hf : Monotone f) {s₀ : ι → Bool} (h0 : s₀ ≤ f s₀) :
     f (f^[Fintype.card ι] s₀) = f^[Fintype.card ι] s₀ := by
   classical
-  have hchain : ∀ k, f^[k] s₀ ≤ f^[k + 1] s₀ := fun k => by
-    rw [Function.iterate_succ_apply]
-    exact hf.iterate k h0
+  have hchain : ∀ k, f^[k] s₀ ≤ f^[k + 1] s₀ := fun k =>
+    hf.monotone_iterate_of_le_map h0 (Nat.le_succ k)
   by_contra hne
   -- Strict growth at step `Fintype.card ι` implies strict growth at every earlier step `k < |ι|`.
   have hstrict : ∀ k ≤ Fintype.card ι + 1, k ≤ (univ.filter fun i => f^[k] s₀ i = true).card := by
@@ -443,16 +442,10 @@ theorem isCriticalCoalition_of_higher_contagion {qExt : ι → ℝ}
     (hCrit : G.IsCriticalCoalition M') : G.IsCriticalCoalition M := by
   -- Helper rewriting `noContagionProb i (seed S)` as `∏ u ∈ univ \ (insert i S), (1 - qExt u)`.
   have hprod_eq : ∀ (S : Finset ι) (i : ι),
-      G.noContagionProb i (fun u => decide (u ∈ S)) = ∏ u ∈ univ \ insert i S, (1 - qExt u) :=
-    fun S i => by
-      simp only [noContagionProb]
-      have hset : (univ.erase i).filter (fun j => !decide (j ∈ S)) = univ \ insert i S := by
-        ext u
-        simp only [mem_filter, mem_erase, mem_sdiff, mem_insert, mem_univ, Bool.not_eq_true',
-          decide_eq_false_iff_not, not_or, and_true, true_and]
-      rw [hset]
-      exact prod_congr rfl fun u hu => by
-        rw [hContagion u i fun h => (mem_sdiff.mp hu).2 (mem_insert.mpr (Or.inl h))]
+      G.noContagionProb i (fun u => decide (u ∈ S)) = ∏ u ∈ univ \ insert i S, (1 - qExt u) := by
+    refine fun S i => prod_congr (Finset.ext fun _ => ?_) fun u hu => ?_
+    · simp [not_or, and_comm]
+    · rw [hContagion u i fun h => (mem_sdiff.mp hu).2 (mem_insert.mpr (Or.inl h))]
   -- Equal-cardinality domination implies `∏ u ∈ A, (1 - qExt u) ≤ ∏ u ∈ B, (1 - qExt u)` whenever
   -- `B \ A` has smaller `1 - qExt` (larger `qExt`) than `A \ B`, so removing `M` leaves larger
   -- `(1 - qExt)` factors outside `M` than outside `M'`.
@@ -462,11 +455,11 @@ theorem isCriticalCoalition_of_higher_contagion {qExt : ι → ℝ}
     intro X Y hXY hOrd
     have hbij := Finset.equivOfCardEq hXY
     rw [← prod_coe_sort Y,
-      ← Fintype.prod_equiv hbij (fun x => 1 - qExt (hbij x).1) (fun y => 1 - qExt y.1)
+      ← Fintype.prod_equiv hbij (fun x => 1 - qExt (hbij x).val) (fun y => 1 - qExt y.val)
         (fun _ => rfl),
       ← prod_coe_sort X]
-    exact prod_le_prod₀ (fun x _ => sub_nonneg.mpr (hq1 x.1))
-      fun x _ => sub_le_sub_left (hOrd x.1 x.2 (hbij x).1 (hbij x).2) 1
+    exact prod_le_prod₀ (fun x _ => sub_nonneg.mpr (hq1 x.val))
+      fun x _ => sub_le_sub_left (hOrd x.val x.property (hbij x).val (hbij x).property) 1
   -- Multiply both sides by the common complement `univ \ (insert i M ∪ insert j M')`.
   have hcompl : ∀ A B : Finset ι, A.card = B.card → A \ B ⊆ M \ M' → B \ A ⊆ M' \ M →
       ∏ u ∈ univ \ B, (1 - qExt u) ≤ ∏ u ∈ univ \ A, (1 - qExt u) := by
@@ -955,9 +948,9 @@ theorem symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement
         Finsupp.sum_single_index (zero_mul _), Finsupp.sum_single_index (zero_mul _)]
   refine ⟨hθ0, hθ1, hMixed, ⟨σ, hCE, fun i => ?_, fun i => ?_⟩, by positivity⟩
   · rw [hσ_sum]
-    simp only [↓reduceIte, Bool.false_eq_true, mul_one, mul_zero, add_zero]
-  · rw [hexp_i i, hσ_sum, hcost_TT i, hcost_eval i (fun _ => false), hc_eq]
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    simp
+  · simp only [hexp_i i, hσ_sum, hcost_TT i, hcost_eval i (fun _ => false), hc_eq,
+      Bool.false_eq_true, ↓reduceIte]
     ring
 
 /-- **Exact tightness of the `1 / (1 - (n - 1) q)` smoothness Price-of-Anarchy bound** (original):
@@ -988,9 +981,7 @@ theorem symmetricIDSSpec_poa_eq_inv_one_sub {q L : ℝ} (hq0 : 0 < q) (hq1 : q <
       change _ ≤ L * (1 - q)
       linarith
   have hTrue : G.toCostGame.IsPureNash (fun _ => true) :=
-    G.isPureNash_allTrue_iff.mpr fun _ => by
-      simp only [G, symmetricIDSSpec, one_mul]
-      nlinarith
+    G.isPureNash_allTrue_iff.mpr fun _ => by simp only [G, symmetricIDSSpec, one_mul]; nlinarith
   have hsoc_T : G.toCostGame.socialCost (fun _ => true) = 2 * (L * (1 - q)) := by
     simp only [CostGame.socialCost, Fin.sum_univ_two, G, InterdependentSecuritySpec.toCostGame,
       ↓reduceIte, InterdependentSecuritySpec.contagionProb_allTrue, mul_zero, add_zero,

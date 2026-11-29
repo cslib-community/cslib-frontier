@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Correctness hop of the FO IND-CCA proofs
@@ -147,10 +148,8 @@ private theorem eval_testHashH (S : Scheme PK SK M R CT K) (m : M) (c : CT) (t :
     ProbComp.eval (S.testHashH m c t st) =
       (ProbComp.eval (simHashG S.pke.sampleCoins m st)).bind fun z =>
         ProbComp.eval ((if t z.1 then simHashHq S.sampleKey c
-          else simHashHRaw S.sampleKey (false, m, c)) z.2) := by
-  change ProbComp.eval (simHashG S.pke.sampleCoins m st >>= fun z =>
-    (if t z.1 then simHashHq S.sampleKey c else simHashHRaw S.sampleKey (false, m, c)) z.2) = _
-  rw [ProbComp.eval_bind]
+          else simHashHRaw S.sampleKey (false, m, c)) z.2) :=
+  ProbComp.eval_bind (simHashG S.pke.sampleCoins m st) _
 
 /-- The `H_q`/raw continuation of `testHashH` leaves `gCache` unchanged. -/
 private theorem testCont_gCache_eq (S : Scheme PK SK M R CT K) (m : M) (c : CT) (p : Prop)
@@ -176,16 +175,14 @@ private theorem eval_testHashH_apply_congr (S : Scheme PK SK M R CT K) (pk : PK)
     (st : SimState M R CT K) (y : K × SimState M R CT K) (hy : GoodCache S.pke pk sk y.2) :
     ProbComp.eval (S.testHashH m c t₁ st) y = ProbComp.eval (S.testHashH m c t₂ st) y := by
   rw [eval_testHashH, eval_testHashH, PMF.bind_apply, PMF.bind_apply]
-  refine tsum_congr fun z => ?_
-  by_cases hz : z ∈ (ProbComp.eval (simHashG S.pke.sampleCoins m st)).support
-  · by_cases hgz : GoodCache S.pke pk sk z.2
-    · simp only [ht z.1 (hgz _ (simHashG_mem_gCache hz))]
-    · have h0 (p : Prop) [Decidable p] : ProbComp.eval ((if p then simHashHq S.sampleKey c
-          else simHashHRaw S.sampleKey (false, m, c)) z.2) y = 0 :=
-        (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
-          hgz (hy.of_subset fun e he => testCont_gCache_eq S m c p z.2 y hmem ▸ he)
-      rw [h0, h0]
-  · rw [(PMF.apply_eq_zero_iff _ _).mpr hz, zero_mul, zero_mul]
+  refine Cslib.Probability.PMF.tsum_mul_congr_support _ fun z hz => ?_
+  by_cases hgz : GoodCache S.pke pk sk z.2
+  · simp only [ht z.1 (hgz _ (simHashG_mem_gCache hz))]
+  · have h0 (p : Prop) [Decidable p] : ProbComp.eval ((if p then simHashHq S.sampleKey c
+        else simHashHRaw S.sampleKey (false, m, c)) z.2) y = 0 :=
+      (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
+        hgz (hy.of_subset fun e he => testCont_gCache_eq S m c p z.2 y hmem ▸ he)
+    rw [h0, h0]
 
 omit [DecidableEq M] [DecidableEq CT] in
 private theorem toOuterMeasure_notGood_eq_zero {P : ExplicitCoinPKE PK SK M R CT} {pk : PK}
@@ -416,10 +413,7 @@ theorem advantage_coupledFilterGame_simFilterGame_le [Fintype M] [Nonempty M]
   simp only [gameAt, ProbComp.eval_bind, ProbComp.eval_pure,
     OracleComp.map_run_interpret ProbComp.isMonadHom_eval]
   set p := ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk) with hp
-  have hconst {α : Type} (μ : PMF α) (c : ℝ≥0∞) : ∑' a, μ a * c = c := by
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  refine (CloseTo.bind_right_tsum _ (err := fun _ => ((qG + qH + 1 : ℕ) : ℝ≥0∞) * p)
-    fun mStar _ => ?_).mono (le_of_eq (hconst _ _))
+  refine CloseTo.bind_right _ fun mStar _ => ?_
   refine (CloseTo.bind_right_tsum _ (err := fun r : R =>
     (if S.pke.dec sk (S.pke.encDet pk mStar r) = some mStar then 0 else 1) +
       ((qG + qH : ℕ) : ℝ≥0∞) * p) fun rStar _ => ?_).mono ?_
@@ -435,14 +429,12 @@ theorem advantage_coupledFilterGame_simFilterGame_le [Fintype M] [Nonempty M]
     · push_cast; ring
   by_cases hr : S.pke.dec sk (S.pke.encDet pk mStar rStar) = some mStar
   · rw [ite_eq_left hr, zero_add, eval_coupledHashH_init S pk sk mStar rStar hr, eval_simHashH_init]
-    refine (CloseTo.bind_right_tsum _ (err := fun _ => ((qG + qH : ℕ) : ℝ≥0∞) * p)
-      fun x hx => ?_).mono (le_of_eq (hconst _ _))
+    refine CloseTo.bind_right _ fun x hx => ?_
     have hgood : GoodCache S.pke pk sk x.2 := fun e he =>
       (List.mem_singleton.mp (simHashHq_gCache_eq _ _ _ _ hx ▸ he)) ▸ hr
-    refine (CloseTo.bind_right_tsum _ (err := fun _ => ((qG + qH : ℕ) : ℝ≥0∞) * p)
-      fun kRand _ => ?_).mono (le_of_eq (hconst _ _))
-    exact closeTo_run_coupledFilterHandler_simFilterHandler S pk sk _ (d₁ pk sk) (d₂ pk)
-      (hd pk sk) _ (hq.ghCost _) hgood _
+    exact CloseTo.bind_right _ fun _ _ =>
+      closeTo_run_coupledFilterHandler_simFilterHandler S pk sk _ (d₁ pk sk) (d₂ pk)
+        (hd pk sk) _ (hq.ghCost _) hgood _
   · rw [ite_eq_right hr]
     exact fun e => (Probability.PMF.toOuterMeasure_le_one _ e).trans
       (le_self_add.trans le_add_self)

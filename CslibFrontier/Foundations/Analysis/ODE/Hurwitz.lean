@@ -75,6 +75,9 @@ semigroup property gives the rate `log 2 / T`
 * `Matrix.exp_smul_mulVec_eq_of_pow_mulVec_eq_zero`
 * `Matrix.re_le_of_forall_norm_le`
 * `Matrix.isHurwitz_iff_isExponentiallyStable`
+* `Matrix.exists_mem_spectrum_le_re_of_posSemidef`: a shifted Lyapunov inequality with an
+  indefinite `P` puts an eigenvalue in `re μ ≥ ε`
+* `Matrix.IsHurwitz.re_lt_of_sub`: if `A - σ • 1` is Hurwitz, the spectrum lies in `re μ < σ`
 * `Matrix.IsHurwitz.existsUnique_lyapunov_eq`, `Matrix.IsHurwitz.posDef_of_lyapunov_eq`
 * `Matrix.IsHurwitz.existsUnique_isHermitian_lyapunov_eq`,
   `Matrix.IsHurwitz.existsUnique_posDef_lyapunov_eq`
@@ -149,7 +152,7 @@ theorem isExponentiallyStable_iff_tendsto_exp_smul :
     rw [hsplit]
     change ‖exp (s • A) ((exp (T • A) ^ q) (x 0))‖ ≤ _
     have h2 : ((1 : ℝ) / 2) ^ q ≤ 2 * Real.exp (-(Real.log 2 / T * t)) := by
-      rw [one_div, inv_pow, ← Real.exp_log (by norm_num : (0 : ℝ) < 2), ← Real.exp_nat_mul,
+      rw [one_div, inv_pow, ← Real.exp_log (by norm_num : (0 : ℝ) < 2), ← Real.exp_natCast_mul,
         ← Real.exp_neg, ← Real.exp_add, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
       refine Real.exp_le_exp.2 ?_
       have : Real.log 2 / T * t = Real.log 2 * (t / T) := by ring
@@ -253,15 +256,10 @@ theorem IsHurwitz.tendsto_exp_smul {A : Matrix n n ℝ} (hA : A.IsHurwitz) :
       refine tendsto_finsetSum _ fun j _ => ?_
       set w := (Ac - μ • 1) ^ j *ᵥ v
       have hp : Tendsto (fun t : ℝ => t ^ j * Real.exp (μ.re * t)) atTop (𝓝 0) := by
-        have h := (Real.tendsto_pow_mul_exp_neg_atTop_nhds_zero j).comp
-          (tendsto_id.const_mul_atTop hc)
-        have h' := h.const_mul ((-μ.re)⁻¹ ^ j)
-        rw [mul_zero] at h'
-        refine h'.congr fun t => ?_
-        simp only [Function.comp_apply, id, neg_mul, neg_neg]
-        have e : (-μ.re)⁻¹ * (-(μ.re * t)) = t := by
-          rw [neg_mul_eq_neg_mul, ← mul_assoc, inv_mul_cancel₀ hc.ne', one_mul]
-        rw [← mul_assoc, ← mul_pow, e]
+        simpa only [mul_zero] using (((Real.tendsto_pow_mul_exp_neg_atTop_nhds_zero j).comp
+          (tendsto_id.const_mul_atTop hc)).const_mul ((-μ.re)⁻¹ ^ j)).congr fun t => by
+          dsimp only [Function.comp_apply, id]
+          rw [← mul_assoc, ← mul_pow, inv_mul_cancel_left₀ hc.ne', neg_mul, neg_neg]
       refine squeeze_zero_norm' (eventually_atTop.2 ⟨0, fun t ht => le_of_eq ?_⟩)
         (by simpa using hp.mul_const (‖w‖ / j.factorial))
       rw [norm_smul, norm_smul, Complex.norm_exp, norm_div, norm_pow, Complex.norm_real,
@@ -311,12 +309,10 @@ theorem re_le_of_forall_norm_le {A : Matrix n n ℝ} {M α : ℝ}
       ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖)
     {μ : ℂ} (hμ : μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ))) : μ.re ≤ -α := by
   set Ac := A.map (algebraMap ℝ ℂ)
-  obtain ⟨v, hv0, hv⟩ : ∃ v ≠ 0, (Ac - μ • 1) *ᵥ v = 0 := by
-    rw [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one, isUnit_iff_isUnit_det, isUnit_iff_ne_zero,
-      not_not, ← exists_mulVec_eq_zero_iff] at hμ
-    obtain ⟨v, hv0, hv⟩ := hμ
-    refine ⟨v, hv0, ?_⟩
-    rw [← neg_sub, neg_mulVec, hv, neg_zero]
+  rw [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one, isUnit_iff_isUnit_det, isUnit_iff_ne_zero,
+    not_not, ← exists_mulVec_eq_zero_iff] at hμ
+  obtain ⟨v, hv0, hv⟩ := hμ
+  have hv' : (Ac - μ • 1) *ᵥ v = 0 := by rw [← neg_sub, neg_mulVec, hv, neg_zero]
   have hflow : ∀ t : ℝ, (exp (t • A)).map (algebraMap ℝ ℂ) *ᵥ v = Complex.exp (t * μ) • v := by
     intro t
     rw [map_algebraMap_exp_smul,
@@ -338,7 +334,7 @@ theorem re_le_of_forall_norm_le {A : Matrix n n ℝ} {M α : ℝ}
     calc _ ≤ (M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 y‖) ^ 2 :=
           pow_le_pow_left₀ (norm_nonneg _) h1 2
       _ = _ := by
-          rw [mul_pow, mul_pow, ← Real.exp_nat_mul]
+          rw [mul_pow, mul_pow, ← Real.exp_natCast_mul]
           ring_nf
   have hsum : a ⬝ᵥ a + b ⬝ᵥ b = ∑ i, Complex.normSq (v i) := by
     simp [a, b, dotProduct, Complex.normSq_apply, Finset.sum_add_distrib]
@@ -397,6 +393,47 @@ theorem isHurwitz_iff_isExponentiallyStable {A : Matrix n n ℝ} :
     A.IsHurwitz ↔ (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable :=
   ⟨IsHurwitz.isExponentiallyStable, isHurwitz_of_isExponentiallyStable⟩
 
+/-- **Eigenvalues to the left of a shift.** If `A - σ • 1` is Hurwitz, every complex eigenvalue
+of `A` has real part less than `σ`. -/
+theorem IsHurwitz.re_lt_of_sub {A : Matrix n n ℝ} {σ : ℝ} (h : (A - σ • 1).IsHurwitz) :
+    ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < σ := by
+  intro μ hμ
+  have hA : (A - σ • 1).map (algebraMap ℝ ℂ) =
+      A.map (algebraMap ℝ ℂ) + algebraMap ℂ _ (-(σ : ℂ)) := by
+    ext i j
+    rcases eq_or_ne i j with rfl | hij
+    · simp [algebraMap_eq_diagonal, sub_eq_add_neg]
+    · simp [algebraMap_eq_diagonal, one_apply_ne hij, hij]
+  have h' := h (μ + -(σ : ℂ)) <| by
+    rw [hA, ← spectrum.add_singleton_eq]
+    exact Set.add_mem_add hμ rfl
+  simp only [Complex.add_re, Complex.neg_re, Complex.ofReal_re] at h'
+  linarith
+
+/-- **An eigenvalue to the right of `ε`.** If `-((A - ε • 1)ᵀ * P + P * (A - ε • 1)) ⪰ 0` and
+`x₀ ⬝ᵥ P *ᵥ x₀ < 0`, then `A` has a complex eigenvalue `μ` with `ε ≤ re μ`: the shifted matrix
+`A - ε • 1` is not asymptotically stable
+(`Matrix.not_isAsymptoticallyStable_toEuclideanCLM_of_posSemidef` with rate `0`), hence not
+Hurwitz. `P` need not be definite and `ε` may have any sign. -/
+theorem exists_mem_spectrum_le_re_of_posSemidef {A P : Matrix n n ℝ} {ε : ℝ}
+    (hQ : (-((A - ε • 1)ᵀ * P + P * (A - ε • 1))).PosSemidef) {x₀ : n → ℝ}
+    (hx₀ : x₀ ⬝ᵥ P *ᵥ x₀ < 0) : ∃ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), ε ≤ μ.re := by
+  set B := A - ε • 1 with hBdef
+  have hB : ¬B.IsHurwitz := fun hB =>
+    not_isAsymptoticallyStable_toEuclideanCLM_of_posSemidef le_rfl
+      (by simpa only [zero_smul, sub_zero] using hQ) hx₀
+      hB.isExponentiallyStable.isAsymptoticallyStable
+  simp only [IsHurwitz, not_forall, not_lt] at hB
+  obtain ⟨μ, hμ, hre⟩ := hB
+  refine ⟨μ + ε, ?_, by simpa using hre⟩
+  have hA : A.map (algebraMap ℝ ℂ) = B.map (algebraMap ℝ ℂ) + algebraMap ℂ _ (ε : ℂ) := by
+    ext i j
+    rcases eq_or_ne i j with rfl | hij
+    · simp [hBdef, algebraMap_eq_diagonal]
+    · simp [hBdef, algebraMap_eq_diagonal, one_apply_ne hij, hij]
+  rw [hA, ← spectrum.add_singleton_eq]
+  exact Set.add_mem_add hμ rfl
+
 /-! ### The Lyapunov equation -/
 
 /-- **Uniqueness for the homogeneous Lyapunov equation.** If `A` is Hurwitz and
@@ -442,12 +479,10 @@ theorem IsHurwitz.existsUnique_lyapunov_eq {A : Matrix n n ℝ} (hA : A.IsHurwit
 solves the same equation. -/
 theorem IsHurwitz.isHermitian_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : A.IsHurwitz)
     (hQ : Q.IsHermitian) (hP : Aᵀ * P + P * A = -Q) : P.IsHermitian := by
-  have hQ' : Qᵀ = Q := by rw [← conjTranspose_eq_transpose_of_trivial]; exact hQ
+  have hQ' : Qᵀ = Q := (conjTranspose_eq_transpose_of_trivial (A := Q)).symm.trans hQ
   have hPt : Aᵀ * Pᵀ + Pᵀ * A = -Q := by
-    have h := congrArg transpose hP
-    rw [transpose_add, transpose_mul, transpose_mul, transpose_transpose, transpose_neg, hQ',
-      add_comm] at h
-    exact h
+    simpa only [transpose_add, transpose_mul, transpose_transpose, transpose_neg, hQ', add_comm]
+      using congrArg transpose hP
   rw [IsHermitian, conjTranspose_eq_transpose_of_trivial]
   exact (hA.existsUnique_lyapunov_eq Q).unique hPt hP
 
@@ -463,11 +498,8 @@ theorem IsHurwitz.posDef_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : A.IsHurwi
   have hnonneg : ∀ y : n → ℝ, 0 ≤ y ⬝ᵥ P *ᵥ y := fun y => by
     have hle : ∀ t : ℝ, t ≥ 0 → (exp (t • A) *ᵥ y) ⬝ᵥ P *ᵥ (exp (t • A) *ᵥ y) ≤ y ⬝ᵥ P *ᵥ y :=
       fun t ht => by
-        have h := dotProduct_mulVec_le_exp_mul (P := P) (hasDerivWithinAt_exp_smul_mulVec A y)
-          (K := 0) (fun z => by
-            rw [hP, zero_mul, neg_mulVec, dotProduct_neg, neg_nonpos]
-            exact hQy z) ht
-        simpa using h
+        simpa using dotProduct_mulVec_le_exp_mul (P := P) (hasDerivWithinAt_exp_smul_mulVec A y)
+          (K := 0) (fun z => by simpa [hP, neg_mulVec] using hQy z) ht
     have hlim : Tendsto (fun t : ℝ => (exp (t • A) *ᵥ y) ⬝ᵥ P *ᵥ (exp (t • A) *ᵥ y)) atTop
         (𝓝 0) := by
       have hc : Continuous fun z : n → ℝ => z ⬝ᵥ P *ᵥ z :=

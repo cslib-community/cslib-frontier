@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -499,17 +500,12 @@ theorem influence_eq_card_univ_of_forall_eq_one {S : Finset V}
   have hae : ∀ᵐ θ ∂thresholdMeasure V,
       ((M.thresholdFinal θ S).card : ℝ) = (Fintype.card V : ℝ) := by
     filter_upwards [ae_mem_Ioo_thresholdMeasure V] with θ hθ
-    have hstep_univ : M.thresholdStep θ S = Finset.univ := Finset.eq_univ_of_forall fun v =>
-      M.mem_thresholdStep.mpr <| (em (v ∈ S)).imp_right fun hv =>
-        (hθ v).2.le.trans (hone v hv).symm.le
-    cases hcard : Fintype.card V with
-    | zero =>
-      have := Fintype.card_eq_zero_iff.mp hcard
-      simp [Subsingleton.elim (M.thresholdFinal θ S) Finset.univ]
-    | succ k =>
-      rw [thresholdFinal, hcard, Function.iterate_succ_apply, hstep_univ,
-        Finset.eq_univ_of_forall fun v => M.subset_thresholdStep_iterate θ _ k (Finset.mem_univ v),
-        Finset.card_univ, hcard]
+    have huniv : M.thresholdFinal θ S = Finset.univ := Finset.eq_univ_of_forall fun v =>
+      by_contra fun hv => by
+        have hvS : v ∉ S := fun h => hv (M.subset_thresholdFinal θ S h)
+        linarith [hone v hvS, M.monotone v (M.subset_thresholdFinal θ S),
+          M.thresholdFn_lt_of_notMem_thresholdFinal hv, (hθ v).2]
+    simp [huniv]
   rw [influence, integral_congr_ae hae, integral_const, probReal_univ, one_smul]
 
 @[simp]
@@ -868,11 +864,10 @@ private theorem card_sq_sub_sum_card_update_lt {tried : V → Finset V} {v u : V
       Fintype.card V * Fintype.card V - ∑ w : V, (tried w).card := by
   have hcard_lt : ∑ w : V, (tried w).card <
       ∑ w : V, (Function.update tried v (insert u (tried v)) w).card := by
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ v),
-      ← Finset.add_sum_erase _ (fun w => (Function.update tried v _ w).card) (Finset.mem_univ v),
-      Function.update_self, Finset.card_insert_of_notMem hu]
-    exact Nat.add_lt_add_of_lt_of_le (Nat.lt_succ_self _) (Finset.sum_le_sum fun w hw => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hw)])
+    rw [Finset.sum_apply_update_of_mem (Finset.mem_univ v) (fun _ => Finset.card),
+      ← Finset.add_sum_erase _ (fun w => (tried w).card) (Finset.mem_univ v),
+      Finset.card_insert_of_notMem hu]
+    omega
   have hbound : ∑ w : V, (Function.update tried v (insert u (tried v)) w).card ≤
       Fintype.card V * Fintype.card V :=
     (Finset.sum_le_sum fun _ _ => Finset.card_le_univ _).trans (by simp)
@@ -965,21 +960,16 @@ private theorem survivalProd_mul_cascadeProbFrom_eq
     (∏ w ∈ activeᶜ, C.survivalProb w (tried w)) *
         C.cascadeProbFrom nextEdge active tried A =
       F active tried := by
-  suffices ∀ n, Fintype.card V * Fintype.card V - ∑ w : V, (tried w).card = n →
-      (∏ w ∈ activeᶜ, C.survivalProb w (tried w)) *
-          C.cascadeProbFrom nextEdge active tried A =
-        F active tried from this _ rfl
-  intro n
-  induction n using Nat.strong_induction_on generalizing active tried with
-  | _ n ih =>
-    intro hn
+  induction tried using
+    (measure fun tried : V → Finset V =>
+      Fintype.card V * Fintype.card V - ∑ w, (tried w).card).wf.induction generalizing active with
+  | h tried ih =>
     by_cases hne : (untriedEdges G active tried).Nonempty
     · obtain ⟨⟨u, v⟩, huv_mem, hnext⟩ := (hvalid active tried).1 hne
       rcases mem_untriedEdges.mp huv_mem with ⟨hu_act, hv_inact, hadj, hu_untried⟩
       dsimp only at hu_act hv_inact hadj hu_untried
       set tried' := Function.update tried v (insert u (tried v)) with htried'_def
-      have hm_lt : Fintype.card V * Fintype.card V - ∑ w : V, (tried' w).card < n :=
-        hn ▸ card_sq_sub_sum_card_update_lt hu_untried
+      have hm_lt := card_sq_sub_sum_card_update_lt hu_untried
       have hinv_succ : ∀ w ∉ insert v active, tried' w ⊆ insert v active ∩ inNeighbors G w :=
         fun w hw => by
           rw [Finset.mem_insert, not_or] at hw
@@ -991,21 +981,20 @@ private theorem survivalProd_mul_cascadeProbFrom_eq
             Finset.insert_subset (Finset.mem_inter.mpr ⟨hu_act, mem_inNeighbors.mpr hadj⟩)
               (hinv w hw)
         · simpa only [tried', Function.update_of_ne hwv] using hinv w hw
-      have ih_succ := ih _ hm_lt (insert v active) tried' hinv_succ rfl
-      have ih_fail := ih _ hm_lt active tried' hinv_fail rfl
+      have ih_succ := ih tried' hm_lt (insert v active) hinv_succ
+      have ih_fail := ih tried' hm_lt active hinv_fail
       have hv_compl : v ∈ activeᶜ := Finset.mem_compl.mpr hv_inact
       have hcompl_erase : activeᶜ.erase v = (insert v active)ᶜ := Finset.ext fun _ => by simp
       have hprod_split : ∏ w ∈ activeᶜ, C.survivalProb w (tried w) =
           C.survivalProb v (tried v) * ∏ w ∈ (insert v active)ᶜ, C.survivalProb w (tried' w) := by
-        rw [← Finset.mul_prod_erase _ _ hv_compl, hcompl_erase]
-        exact congrArg _ (Finset.prod_congr rfl fun w hw => by
-          simp only [tried', Function.update_of_ne
-            (fun h : w = v => Finset.mem_compl.mp (h ▸ hw) (Finset.mem_insert_self v active))])
+        rw [← Finset.mul_prod_erase _ _ hv_compl, ← hcompl_erase]
+        simp only [tried', Finset.prod_apply_update_of_notMem (Finset.notMem_erase v activeᶜ)
+          C.survivalProb]
       have hprod_fail : (∏ w ∈ activeᶜ, C.survivalProb w (tried w)) *
           (1 - C.prob v u (tried v)) = ∏ w ∈ activeᶜ, C.survivalProb w (tried' w) := by
-        rw [hprod_split, mul_right_comm, ← C.survivalProb_insert v hu_untried, ← hcompl_erase,
-          ← Finset.mul_prod_erase activeᶜ (fun w => C.survivalProb w (tried' w)) hv_compl]
-        simp only [tried', Function.update_self]
+        rw [hprod_split, mul_right_comm, ← C.survivalProb_insert v hu_untried, ← hcompl_erase]
+        simp only [tried', Finset.prod_apply_update_of_mem hv_compl C.survivalProb,
+          Finset.prod_apply_update_of_notMem (Finset.notMem_erase v activeᶜ) C.survivalProb]
       rw [cascadeProbFrom, hstep active tried hinv u v hu_act hv_inact hadj hu_untried]
       simp only [hnext, huv_mem, ↓reduceDIte, ← htried'_def, ← ih_succ, ← ih_fail, ← hprod_fail,
         hprod_split]

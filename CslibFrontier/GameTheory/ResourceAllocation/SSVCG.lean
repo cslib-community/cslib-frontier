@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -206,8 +207,9 @@ theorem allocation_eq_of_isSocialOptimum {M : SSVCGMechanism ι} (hC : 0 ≤ M.c
 
 theorem clarkePivot_update_self [DecidableEq ι] (θ : ι → ℝ) (i : ι) (t : ℝ) :
     M.clarkePivot (Function.update θ i t) i = M.clarkePivot θ i :=
-  congrArg sSup (image_congr fun _ _ => Finset.sum_congr rfl fun j hj => by
-    rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)])
+  congrArg sSup (image_congr fun x _ =>
+    Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+      (fun j r => M.surrogate r (x j)) θ t)
 
 /-- Clarke-pivot SSVCG payments are always nonnegative for admissible surrogate families. -/
 theorem payment_nonneg [DecidableEq ι] {M : SSVCGMechanism ι} (hC : 0 ≤ M.capacity)
@@ -242,10 +244,9 @@ private theorem hybridGame_welfare_eq (M : SSVCGMechanism ι) (U : ι → ℝ �
     (x : ι → ℝ) :
     (M.hybridGame U θ i).welfare x =
       U i (x i) + ∑ j ∈ Finset.univ.erase i, M.surrogate (θ j) (x j) := by
-  simp only [KellyGame.welfare, hybridGame, ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-    Function.update_self]
-  exact congrArg (U i (x i) + ·) (Finset.sum_congr rfl fun j hj => by
-    rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)])
+  simpa only [KellyGame.welfare, hybridGame] using
+    Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j (u : ℝ → ℝ) => u (x j))
+      (fun j => M.surrogate (θ j)) (U i)
 
 private theorem payoff_eq_hybridWelfare_sub_pivot (M : SSVCGMechanism ι) (U : ι → ℝ → ℝ)
     (θ : ι → ℝ) (i : ι) :
@@ -324,12 +325,9 @@ theorem isNashEquilibrium_iff {M : SSVCGMechanism ι} (hC : 0 < M.capacity)
     exact hybridGame_isSocialOptimum_of_reported_update hC.le hfam hθ hne ht_pos hθ' hxStar hrep_opt
   · intro hopt
     refine ⟨hθ, fun i t ht => ?_⟩
-    have hfeas' : (M.hybridGame U θ i).IsFeasibleAllocation
-        (M.allocation (Function.update θ i t)) :=
-      (allocation_isSocialOptimum hC.le hfam (update_pos hθ ht)).1
     rw [payoff_eq_hybridWelfare_sub_pivot, payoff_eq_hybridWelfare_sub_pivot,
       M.clarkePivot_update_self, M.hybridGame_update_self]
-    linarith [(hopt i).2 _ hfeas']
+    linarith [(hopt i).2 _ (allocation_isSocialOptimum hC.le hfam (update_pos (i := i) hθ ht)).1]
 
 /-- **Existence of a fully efficient SSVCG Nash equilibrium (`PoS = 1`)** ([Johari2007], §21.4,
 Corollary 21.12): for any admissible utilities and positive capacity, an SSVCG mechanism admits a
@@ -350,18 +348,14 @@ theorem exists_efficient_isNashEquilibrium [Nonempty ι] {M : SSVCGMechanism ι}
     (KellyGame.isSocialOptimum_iff_kkt hC fun i => hfam.admissible (θ i) (hθ i)).mpr
       ⟨hdS_feas, hdS_sum, μ, hμ, fun i => (hθ_deriv i).trans_le (hle i),
         fun i hi => (hθ_deriv i).trans (heq i hi)⟩
-  have halloc_eq : M.allocation θ = dS :=
-    allocation_eq_of_isSocialOptimum hC.le hfam hθ hrep_opt
-  have hne : M.IsNashEquilibrium U θ := by
-    rw [isNashEquilibrium_iff hC hfam hU hθ]
-    intro i
-    rw [halloc_eq, KellyGame.isSocialOptimum_iff_kkt hC (hybridGame_admissible hfam hθ (hU i))]
-    have hd_eq (j : ι) : derivWithin ((M.hybridGame U θ i).utility j) (Ici 0) (dS j) =
-        derivWithin (U j) (Ici 0) (dS j) := by
-      rcases eq_or_ne j i with rfl | hji <;> simp [hybridGame, *]
-    exact ⟨hdS_feas, hdS_sum, μ, hμ, fun j => (hd_eq j).trans_le (hle j),
-      fun j hj => (hd_eq j).trans (heq j hj)⟩
-  exact ⟨θ, hne, halloc_eq ▸ hdS⟩
+  have halloc_eq := allocation_eq_of_isSocialOptimum hC.le hfam hθ hrep_opt
+  refine ⟨θ, (isNashEquilibrium_iff hC hfam hU hθ).mpr fun i => ?_, halloc_eq ▸ hdS⟩
+  rw [halloc_eq, KellyGame.isSocialOptimum_iff_kkt hC (hybridGame_admissible hfam hθ (hU i))]
+  have hd_eq (j : ι) : derivWithin ((M.hybridGame U θ i).utility j) (Ici 0) (dS j) =
+      derivWithin (U j) (Ici 0) (dS j) := by
+    rcases eq_or_ne j i with rfl | hji <;> simp [hybridGame, *]
+  exact ⟨hdS_feas, hdS_sum, μ, hμ, fun j => (hd_eq j).trans_le (hle j),
+    fun j hj => (hd_eq j).trans (heq j hj)⟩
 
 private theorem hybrid_opt_pos_of_infiniteSlope {M : SSVCGMechanism ι} (hC : 0 < M.capacity)
     (hfam : IsSSVCGSurrogateFamily M.surrogate) {U : ι → ℝ → ℝ}
@@ -490,14 +484,12 @@ theorem isSocialOptimum_of_isNashEquilibrium_of_infiniteSlope {M : SSVCGMechanis
     obtain ⟨i₀⟩ := ‹Nonempty ι›
     have huniv : (Finset.univ : Finset ι) = {i₀} :=
       Finset.eq_singleton_iff_unique_mem.mpr ⟨Finset.mem_univ i₀, fun j _ => hsub.elim j i₀⟩
-    have hd_sum : d i₀ = M.capacity := by
-      simpa only [huniv, Finset.sum_singleton, reportedGame] using
-        hd_rep.sum_eq_capacity fun j =>
-          (hfam.admissible (θ j) (hθ j)).strictMonoOn.mono Icc_subset_Ici_self
     refine ⟨hd_rep.1, fun x hx => ?_⟩
-    have hx_le : x i₀ ≤ d i₀ := by simpa only [huniv, Finset.sum_singleton, hd_sum] using hx.2
-    simp only [KellyGame.welfare, huniv, Finset.sum_singleton]
-    exact (hU i₀).strictMonoOn.monotoneOn (hx.1 i₀) (hd_rep.1.1 i₀) hx_le
+    have hx_le : x i₀ ≤ d i₀ := by
+      simpa only [huniv, Finset.sum_singleton] using hx.2.trans_eq (hd_rep.sum_eq_capacity
+        fun j => (hfam.admissible (θ j) (hθ j)).strictMonoOn.mono Icc_subset_Ici_self).symm
+    simpa only [KellyGame.welfare, huniv, Finset.sum_singleton] using
+      (hU i₀).strictMonoOn.monotoneOn (hx.1 i₀) (hd_rep.1.1 i₀) hx_le
 
 end Characterization
 

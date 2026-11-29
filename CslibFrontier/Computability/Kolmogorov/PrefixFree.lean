@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Kolmogorov.Incompleteness
 import CslibFrontier.Computability.Kolmogorov.Incompressibility
 import CslibFrontier.Computability.Kolmogorov.Uncomputability
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Foundations.Data.List.Primrec
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Foundations.Data.List.UnaryCode
@@ -134,16 +135,6 @@ only if `selfDelimitingCode b ++ p = q`. -/
   else
     none
 
-private theorem take_idxOf_false_append (q : List Bool) (hk : q.idxOf false < q.length) :
-    q.take (q.idxOf false + 1) = List.replicate (q.idxOf false) true ++ [false] := by
-  induction q with
-  | nil => simp at hk
-  | cons b q' ih =>
-    cases b
-    · rfl
-    · rw [List.idxOf_cons_ne _ Bool.false_ne_true.symm, List.take_succ_cons,
-        ih (by simp [List.idxOf_cons_ne] at hk; omega), List.replicate_succ, List.cons_append]
-
 private theorem drop_take_foldr_eq {r : List Bool} {k : ℕ} (hk : k ≤ r.length)
     (hsize : ((r.take k).foldr Nat.bit 0).size = k) :
     r.take k = ((r.take k).foldr Nat.bit 0).bits :=
@@ -163,9 +154,8 @@ theorem decodeSelfDelimiting?_eq_some_iff {q b p : List Bool} :
     set n := (r.take k).foldr Nat.bit 0
     set b' := (r.drop k).take n
     set p' := (r.drop k).drop n
-    have hq_split : q = List.replicate k true ++ false :: r := by
-      have htd := List.take_append_drop (k + 1) q
-      rwa [take_idxOf_false_append q hk, List.append_assoc, List.singleton_append, eq_comm] at htd
+    have hq_split : q = List.replicate k true ++ false :: r :=
+      List.eq_replicate_idxOf_false (List.idxOf_lt_length_iff.mp hk)
     have hbits : r.take k = n.bits := drop_take_foldr_eq (by omega) hsize
     have hblen : b'.length = n := List.length_take_of_le (by simp; omega)
     have hr_split : r = n.bits ++ (b' ++ p') := by
@@ -305,15 +295,13 @@ theorem IsPrefixFree.map {α β : Type*} {M : DescriptionMethod α} (hM : M.IsPr
 theorem parseCodeHeader_eq_some_iff {q : List Bool} {c : Code} {p : List Bool} :
     parseCodeHeader q = some (c, p) ↔ codeHeader c ++ p = q := by
   constructor
-  · simp only [parseCodeHeader]
-    rcases hd : decodeSelfDelimiting? q with _ | ⟨b, p'⟩
-    · simp
-    · dsimp only
-      split_ifs with hsz <;>
-        simp only [Option.some.injEq, Prod.mk.injEq, false_imp_iff]
-      rintro ⟨rfl, rfl⟩
-      rw [codeHeader, encode_ofNat, ← eq_bits_foldr_of_length_eq_size hsz,
-        decodeSelfDelimiting?_eq_some_iff.mp hd]
+  · intro h
+    rcases hd : decodeSelfDelimiting? q with _ | ⟨b, p'⟩ <;>
+      simp only [parseCodeHeader, hd, reduceCtorEq] at h
+    split_ifs at h with hsz
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+    rw [codeHeader, encode_ofNat, ← eq_bits_foldr_of_length_eq_size hsz,
+      decodeSelfDelimiting?_eq_some_iff.mp hd]
   · rintro rfl
     simp [parseCodeHeader, codeHeader, Nat.foldr_bit_bits, Nat.size_eq_bits_len]
 
@@ -704,14 +692,10 @@ theorem universalPrefix_exists_incomparable_prefix :
   have hne : c ≠ cLoop := fun h => by
     have hev := ofCode_produces_iff.mp (ofCode_produces_of_ofPrefixCode_produces hprod)
     simp [h, hcLoop] at hev
-  rw [parseCodeHeader_eq_some_iff] at hcp
-  subst hcp
-  have hinj : ∀ {c₁ c₂ p₁ p₂}, codeHeader c₁ ++ p₁ <+: codeHeader c₂ ++ p₂ → c₁ = c₂ :=
-    fun hp => codeHeader_injective
-      (Cslib.BitString.prefix_append_of_isPrefixFree isPrefixFree_range_codeHeader
-        ⟨_, rfl⟩ ⟨_, rfl⟩ hp).1
-  exact ⟨fun hp => hne (hinj (p₁ := []) (by simpa using hp)).symm,
-    fun hp => hne (hinj (p₂ := []) (by simpa using hp))⟩
+  have hloop_hdr := parseCodeHeader_codeHeader_append cLoop []
+  rw [List.append_nil] at hloop_hdr
+  exact ⟨fun hp => hne (prefix_of_parseCodeHeader_eq_some hloop_hdr hcp hp).1.symm,
+    fun hp => hne (prefix_of_parseCodeHeader_eq_some hcp hloop_hdr hp).1⟩
 
 /-! ### Prefix-free minorization and binary strings -/
 

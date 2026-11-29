@@ -12,6 +12,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Ring
@@ -84,25 +85,17 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
     exact (card_filter_le _ _).trans (h2.trans (Nat.pow_le_pow_right two_pos hcap))
   | succ q hq ih_p =>
     simp only [Nat.add_sub_cancel]
-    suffices ∀ v (Γ : Finset (Finset α)),
-        (∀ ⦃I J : Finset α⦄, J ⊆ I → I ∈ Γ → J ∈ Γ) →
-        (q + 1).factorial * #{I ∈ Γ | #I = q + 1} ≤ d ^ (q + 1) →
-        #{I ∈ Γ | #I = 1} = v →
-        #{I ∈ Γ | q + 1 ≤ #I} ≤ v ^ q * 2 ^ d from
-      this _ Δ hdown hcap rfl
-    intro v
-    induction v using Nat.strong_induction_on with
-    | ind v ih_v =>
-      intro Γ hΓ hΓcap hv
+    induction Δ using
+      (measure fun Γ : Finset (Finset α) => #{I ∈ Γ | #I = 1}).wf.induction with
+    | h Γ ih_v =>
+      set v := #{I ∈ Γ | #I = 1}
       set U₁ : Finset α := Γ.biUnion id
-      have hU₁ : #U₁ = v := (card_biUnion_eq_card_singletons hΓ).trans hv
+      have hU₁ : #U₁ = v := card_biUnion_eq_card_singletons hdown
       have hsub {I : Finset α} (hI : I ∈ Γ) : I ⊆ U₁ :=
         mem_powerset.mp (subset_biUnion_powerset Γ hI)
-      rcases Nat.eq_zero_or_pos v with rfl | hvpos
-      · refine (card_eq_zero.mpr (filter_eq_empty_iff.mpr fun I hI hIq => ?_)).trans_le
-          (Nat.zero_le _)
-        have := card_le_card (hsub hI)
-        omega
+      rcases Nat.eq_zero_or_pos v with hvzero | hvpos
+      · refine (card_eq_zero.mpr (filter_eq_empty_iff.mpr fun I hI => ?_)).trans_le (Nat.zero_le _)
+        simp [subset_empty.mp (le_of_le_of_eq (hsub hI) (card_eq_zero.mp (hU₁.trans hvzero)))]
       by_cases hvd : v ≤ d
       · have h2 : #Γ ≤ #U₁.powerset := card_le_card (subset_biUnion_powerset Γ)
         rw [card_powerset, hU₁] at h2
@@ -113,10 +106,10 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
       let deg (i : α) : ℕ := #{E ∈ Γtop | i ∈ E}
       obtain ⟨i₀, hi₀U, hmin⟩ := exists_min_image U₁ deg (card_pos.mp (hU₁.symm ▸ hvpos))
       have hsum_deg : ∑ i ∈ U₁, deg i = #Γtop * (q + 1) := by
-        simp only [deg, card_filter]
-        rw [sum_comm]
+        change (∑ i ∈ U₁, #(Γtop.bipartiteBelow (fun E i => i ∈ E) i)) = _
+        rw [← sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow]
         refine sum_const_nat fun E hE => ?_
-        rw [← card_filter, filter_mem_eq_inter, inter_eq_right.mpr (hsub (mem_filter.mp hE).1),
+        rw [bipartiteAbove, filter_mem_eq_inter, inter_eq_right.mpr (hsub (mem_filter.mp hE).1),
           (mem_filter.mp hE).2]
       have hdeg_cap : q.factorial * deg i₀ ≤ d ^ q := by
         refine Nat.le_of_mul_le_mul_left ?_ hvpos
@@ -126,7 +119,7 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
         calc v * (q.factorial * deg i₀) = q.factorial * (v * deg i₀) := by ring
           _ ≤ q.factorial * (#Γtop * (q + 1)) := Nat.mul_le_mul_left _ hmul
           _ = (q + 1).factorial * #Γtop := by rw [Nat.factorial_succ]; ring
-          _ ≤ d ^ (q + 1) := hΓcap
+          _ ≤ d ^ (q + 1) := hcap
           _ ≤ v * d ^ q := by rw [pow_succ']; exact Nat.mul_le_mul_right _ hvd.le
       set Γdel : Finset (Finset α) := {I ∈ Γ | i₀ ∉ I}
       set Γlink : Finset (Finset α) := ({E ∈ Γ | i₀ ∈ E}).image (·.erase i₀)
@@ -135,10 +128,10 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
         exact ⟨fun ⟨E, ⟨hEΓ, hiE⟩, hJE⟩ => hJE ▸ ⟨notMem_erase i₀ E, (insert_erase hiE).symm ▸ hEΓ⟩,
           fun ⟨hni, hins⟩ => ⟨insert i₀ J, ⟨hins, mem_insert_self i₀ J⟩, erase_insert hni⟩⟩
       have hdel_down : ∀ ⦃I J : Finset α⦄, J ⊆ I → I ∈ Γdel → J ∈ Γdel := fun _ _ hJI hI =>
-        mem_filter.mpr ⟨hΓ hJI (mem_filter.mp hI).1, fun hj => (mem_filter.mp hI).2 (hJI hj)⟩
+        mem_filter.mpr ⟨hdown hJI (mem_filter.mp hI).1, fun hj => (mem_filter.mp hI).2 (hJI hj)⟩
       have hdel_cap : (q + 1).factorial * #{I ∈ Γdel | #I = q + 1} ≤ d ^ (q + 1) :=
         (Nat.mul_le_mul_left _ (card_le_card (filter_subset_filter _ (filter_subset _ _)))).trans
-          hΓcap
+          hcap
       have hdel_1 : #{I ∈ Γdel | #I = 1} = v - 1 := by
         obtain ⟨E₀, hE₀, hi₀E⟩ := mem_biUnion.mp hi₀U
         have heq : ({I ∈ Γdel | #I = 1} : Finset _) =
@@ -148,16 +141,16 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
           rintro ⟨hne, hI, hc⟩
           obtain ⟨j, rfl⟩ := card_eq_one.mp hc
           exact ⟨⟨hI, fun hj => hne (by rw [mem_singleton.mp hj])⟩, card_singleton j⟩
-        rw [heq, card_erase_of_mem (mem_filter.mpr ⟨hΓ (singleton_subset_iff.mpr hi₀E) hE₀,
-          card_singleton i₀⟩), hv]
+        rw [heq, card_erase_of_mem (mem_filter.mpr ⟨hdown (singleton_subset_iff.mpr hi₀E) hE₀,
+          card_singleton i₀⟩)]
       have hlink_down : ∀ ⦃I J : Finset α⦄, J ⊆ I → I ∈ Γlink → J ∈ Γlink := fun I J hJI hI =>
         let ⟨hni, hins⟩ := (hmem_link I).mp hI
-        (hmem_link J).mpr ⟨fun hj => hni (hJI hj), hΓ (insert_subset_insert i₀ hJI) hins⟩
+        (hmem_link J).mpr ⟨fun hj => hni (hJI hj), hdown (insert_subset_insert i₀ hJI) hins⟩
       have hlink_1 : #{J ∈ Γlink | #J = 1} ≤ v - 1 := by
         rw [← hdel_1]
         refine card_le_card (filter_subset_filter _ fun J hJ => ?_)
         obtain ⟨hni, hins⟩ := (hmem_link J).mp hJ
-        exact mem_filter.mpr ⟨hΓ (subset_insert i₀ J) hins, hni⟩
+        exact mem_filter.mpr ⟨hdown (subset_insert i₀ J) hins, hni⟩
       have hlink_card (P : ℕ → Prop) [DecidablePred P] :
           #{J ∈ Γlink | P (#J + 1)} = #{I ∈ Γ | P #I ∧ i₀ ∈ I} := by
         refine card_nbij' (insert i₀) (·.erase i₀) (fun J hJ => ?_) (fun I hI => ?_)
@@ -167,32 +160,34 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
           obtain ⟨hni, hins⟩ := (hmem_link J).mp hJl
           exact mem_filter.mpr ⟨hins, by rwa [card_insert_of_notMem hni], mem_insert_self i₀ J⟩
         · obtain ⟨hIΓ, hIP, hiI⟩ := mem_filter.mp hI
-          refine mem_filter.mpr ⟨(hmem_link _).mpr ⟨notMem_erase i₀ I, ?_⟩, ?_⟩
-          · rwa [insert_erase hiI]
-          · rwa [card_erase_add_one hiI]
+          exact mem_filter.mpr ⟨(hmem_link _).mpr ⟨notMem_erase i₀ I,
+            (insert_erase hiI).symm ▸ hIΓ⟩, (card_erase_add_one hiI).symm ▸ hIP⟩
       have hlink_bound : #{J ∈ Γlink | q ≤ #J} ≤ (v - 1) ^ (q - 1) * 2 ^ d := by
         refine (ih_p hlink_down ?_).trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hlink_1 _))
-        have h := hlink_card (· = q + 1)
-        simp only [Nat.add_right_cancel_iff] at h
-        simpa only [h, deg, Γtop, filter_filter] using hdeg_cap
-      have hwith_card := hlink_card (q + 1 ≤ ·)
-      simp only [Nat.add_le_add_iff_right] at hwith_card
+        simpa only [← hlink_card (· = q + 1), Nat.add_right_cancel_iff, deg, Γtop,
+          filter_filter] using hdeg_cap
       have hsplit : #{I ∈ Γ | q + 1 ≤ #I} =
           #{I ∈ Γdel | q + 1 ≤ #I} + #{I ∈ Γ | q + 1 ≤ #I ∧ i₀ ∈ I} := by
         rw [← card_filter_add_card_filter_not (s := ({I ∈ Γ | q + 1 ≤ #I} : Finset _))
           (fun I => i₀ ∉ I)]
         simp only [Γdel, filter_filter, not_not, and_comm]
       have hpow_step : (v - 1) ^ q + (v - 1) ^ (q - 1) ≤ v ^ q := by
-        obtain ⟨u, rfl⟩ : ∃ u, v = u + 1 := ⟨v - 1, by omega⟩
+        obtain ⟨u, hu⟩ : ∃ u, v = u + 1 := ⟨v - 1, by omega⟩
+        rw [hu]
         obtain ⟨r, rfl⟩ : ∃ r, q = r + 1 := ⟨q - 1, by omega⟩
         simp only [Nat.add_sub_cancel]
         calc u ^ (r + 1) + u ^ r = (u + 1) * u ^ r := by ring
-          _ ≤ (u + 1) * (u + 1) ^ r := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) r)
+          _ ≤ (u + 1) * (u + 1) ^ r := by gcongr <;> omega
           _ = (u + 1) ^ (r + 1) := (pow_succ' _ _).symm
+      have hdel_lt : #{I ∈ Γdel | #I = 1} < v :=
+        hdel_1.trans_lt (Nat.sub_one_lt hvpos.ne')
+      have hdel_bound := ih_v Γdel hdel_lt hdel_down hdel_cap
+      rw [hdel_1] at hdel_bound
       calc #{I ∈ Γ | q + 1 ≤ #I}
-          = #{I ∈ Γdel | q + 1 ≤ #I} + #{J ∈ Γlink | q ≤ #J} := by rw [hsplit, hwith_card]
+          = #{I ∈ Γdel | q + 1 ≤ #I} + #{J ∈ Γlink | q ≤ #J} := by
+            simp only [hsplit, ← hlink_card (q + 1 ≤ ·), Nat.add_le_add_iff_right]
         _ ≤ (v - 1) ^ q * 2 ^ d + (v - 1) ^ (q - 1) * 2 ^ d :=
-          add_le_add (ih_v (v - 1) (by omega) Γdel hdel_down hdel_cap hdel_1) hlink_bound
+          add_le_add hdel_bound hlink_bound
         _ ≤ v ^ q * 2 ^ d := by rw [← add_mul]; exact Nat.mul_le_mul_right _ hpow_step
 
 end Finset
