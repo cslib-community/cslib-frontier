@@ -41,8 +41,9 @@ first-order interpretation of the word structure in it, whose strict order is th
 order without equality. The at most three words of length below two are sent to fixed members or
 non-members of the target query.
 
-On bit strings, LH is contained in nonuniform AC⁰: the ordered first-order model checker compiles
-the defining sentence, at each length `n ≥ 2`, into a polynomial-size constant-depth formula over
+On bit strings, LH is contained in nonuniform AC⁰: following the FO-to-circuit formula-expansion
+direction of [Immerman1999, Theorem 5.22], the ordered first-order model checker compiles the
+defining sentence, at each length `n ≥ 2`, into a polynomial-size constant-depth formula over
 the atomic facts of the word structure, in which order atoms are constants and letter atoms are
 input bits or their negations. Lengths zero and one are decided by formulas of constant size.
 Barrington, Immerman and Straubing show that LH is exactly DLOGTIME-uniform AC⁰
@@ -58,6 +59,14 @@ Barrington, Immerman and Straubing show that LH is exactly DLOGTIME-uniform AC�
 * `Cslib.Complexity.compl_mem_LH`: LH is closed under complement.
 * `Cslib.Complexity.LH_subset_L`: LH is contained in logarithmic space.
 * `Cslib.Complexity.LH_subset_AC0`: LH on bit strings is contained in nonuniform AC⁰.
+
+## References
+
+* [N. Immerman, *Descriptive Complexity*][Immerman1999], Theorem 5.30 (descriptive characterization
+  of LH), the FO-to-circuit direction of Theorem 5.22 (formula expansion into constant-depth
+  circuits), and Theorem 3.1 (via `Cslib.Logic.FO.Ordered.queryLanguage_mem_L`).
+* [D. A. M. Barrington, N. Immerman, H. Straubing, *On uniformity within NC¹*]
+  [BarringtonImmermanStraubing1990]. Uniformity is not proved here.
 -/
 
 public section
@@ -236,10 +245,10 @@ private theorem mem_L_of_forall_two_le {α : Type} {enc : α ↪ List Bool} {A :
     · simp only [decide_eq_false hshort]
       exact hA a (by omega)
 
-/-- **LH is contained in `L`**, for every encoding. The defining ordered first-order sentence is
-pulled back to the structure of the encoded word with one unary relation, and checked there by
-the logarithmic-space model checker of ordered first-order logic
-(`Cslib.Logic.FO.Ordered.queryLanguage_mem_L`, after [Immerman1999]). -/
+/-- **LH is contained in `L`**, for every encoding. The defining ordered first-order sentence
+([Immerman1999, Theorem 5.30]) is pulled back to the structure of the encoded word with one unary
+relation, and checked there by the logarithmic-space model checker of ordered first-order logic
+(`Cslib.Logic.FO.Ordered.queryLanguage_mem_L`, after [Immerman1999, Theorem 3.1]). -/
 theorem LH_subset_L {α : Type} {enc : α ↪ List Bool} : LH enc ⊆ L enc := by
   rintro A ⟨φ, hφ⟩
   have hno (ψ) : ((0, []) : EncodedStructure) ∉ queryLanguage bitVocabulary ψ :=
@@ -269,30 +278,6 @@ open Turing.MultiTapeTM (encBits)
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.ModelChecking
   Cslib.Circuits.Boolean.ModelChecking.Ordered
 
-/-- The word structure of `y` on the canonical universe `Fin n`. -/
-@[instance_reducible]
-private def bitsStructure {n : ℕ} (y : Fin n → Bool) :
-    (wordLanguage Bool).Structure (Fin n) where
-  funMap := fun f => Empty.elim f
-  RelMap := fun {r} R xs => match r, R with
-    | _, .lt => xs 0 < xs 1
-    | _, .letter b => y (xs 0) = b
-
-private theorem ofWord_ofFn {n : ℕ} (hn : 2 ≤ n) (y : Fin n → Bool)
-    (h : 2 ≤ (List.ofFn y).length) :
-    ofWord (List.ofFn y) h = ⟨n, hn, bitsStructure y⟩ := by
-  refine Cslib.Logic.FO.Ordered.Structure.ext (List.length_ofFn) fun R xs => ?_
-  revert xs
-  dsimp only [ofWord]
-  intro xs
-  cases R with
-  | lt => exact (wordStructure.relMap_ltSymb (List.ofFn y) xs).trans Iff.rfl
-  | letter b =>
-    refine (wordStructure.relMap_letterSymb (List.ofFn y) b xs).trans ?_
-    change _ ↔ y (Fin.cast List.length_ofFn (xs 0)) = b
-    simp only [Fin.getElem_fin, List.getElem_ofFn]
-    rfl
-
 /-- The unbounded fan-in formula reading the truth of a word atom off the input bits: order atoms
 are constants, letter atoms are an input bit or its negation. -/
 private def atomFormula {n : ℕ} :
@@ -303,20 +288,21 @@ private def atomFormula {n : ℕ} :
 
 private theorem eval_atomFormula {n : ℕ} (y : Fin n → Bool) (a : Atom (wordLanguage Bool) n) :
     (atomFormula a).eval Unbounded.interpretation y =
-      letI := bitsStructure y; atomsOf (L := wordLanguage Bool) (Equiv.refl (Fin n)) a := by
+      letI := wordStructure (List.ofFn y)
+      atomsOf (L := wordLanguage Bool) (finCongr (List.length_ofFn (f := y))) a := by
   obtain ⟨⟨_, R⟩, t⟩ := a
+  classical
   rw [Bool.eq_iff_iff]
-  have key : (letI := bitsStructure y; atomsOf (L := wordLanguage Bool) (Equiv.refl (Fin n))
-      ⟨⟨_, R⟩, t⟩) = true ↔ @Structure.RelMap _ _ (bitsStructure y) _ R t := by
-    classical
-    exact decide_eq_true_iff
-  rw [key]
+  simp only [atomsOf, decide_eq_true_iff]
   cases R with
   | lt =>
-    simp only [atomFormula, eval_constUnbounded, decide_eq_true_iff]
-    exact Iff.rfl
+    refine Iff.trans ?_ (wordStructure.relMap_ltSymb (List.ofFn y) _).symm
+    simp only [atomFormula, eval_constUnbounded, decide_eq_true_iff, Function.comp_apply,
+      finCongr_symm, finCongr_apply, Fin.cast_lt_cast]
   | letter b =>
-    change _ ↔ y (t 0) = b
+    refine Iff.trans ?_ (wordStructure.relMap_letterSymb (List.ofFn y) b _).symm
+    simp only [Function.comp_apply, finCongr_symm, finCongr_apply, Fin.getElem_fin,
+      Fin.val_cast, List.getElem_ofFn, Fin.eta]
     cases b <;> simp [atomFormula]
 
 private theorem bounds_atomFormula {n : ℕ} (a : Atom (wordLanguage Bool) n) :
@@ -342,15 +328,24 @@ private theorem exists_formula_slice {A : Set (List Bool)}
   have hsubd : ∀ j, (sub j).depth ≤ 1 := fun j => (bounds_atomFormula (e.symm j)).1
   have hsubs : ∀ j, (sub j).size ≤ 1 := fun j => (bounds_atomFormula (e.symm j)).2
   refine ⟨G.bind sub, fun y => ?_, ?_, ?_⟩
-  · let := bitsStructure y
+  · let eLen : Fin (List.ofFn y).length ≃ Fin n := finCongr List.length_ofFn
+    let := @Equiv.inducedStructure _ _ _ (wordStructure (List.ofFn y)) eLen
     have hatoms : (fun j => (sub j).eval Unbounded.interpretation y) =
         atomsOf (L := wordLanguage Bool) (Equiv.refl _) ∘ e.symm :=
       funext fun j => eval_atomFormula y (e.symm j)
     rw [Circuits.Formula.eval_bind, hatoms, Bool.eq_iff_iff, eval_toUnbounded_atomsOf e φ Fin.elim0]
     have hlen : 2 ≤ (List.ofFn y).length := by simpa using hn
+    have hofWord : ofWord (List.ofFn y) hlen = ⟨n, hn, ‹_›⟩ :=
+      Cslib.Logic.FO.Ordered.Structure.ext List.length_ofFn fun R xs => by
+        change @Structure.RelMap _ _ (wordStructure (List.ofFn y)) _ R xs ↔
+          @Structure.RelMap _ _ (wordStructure (List.ofFn y)) _ R
+            (eLen.symm ∘ Fin.cast List.length_ofFn ∘ xs)
+        have hxs : eLen.symm ∘ Fin.cast List.length_ofFn ∘ xs = xs :=
+          funext fun i => Fin.ext rfl
+        rw [hxs]
     have hslice : Language.slice A n y = true ↔ φ.Realize (ofWord (List.ofFn y) hlen) :=
       Language.slice_eq_true_iff.trans (hφ _ hlen)
-    rw [hslice, ofWord_ofFn hn y]
+    rw [hslice, hofWord]
     rw [Sentence.Realize, Formula.Realize, Subsingleton.elim (Empty.elim : Empty → Fin n) default,
       Subsingleton.elim (Fin.elim0 : Fin 0 → Fin n) default]
   · have := depth_toUnbounded_le e φ Fin.elim0
@@ -361,10 +356,11 @@ private theorem exists_formula_slice {A : Set (List Bool)}
     circuit_bound
 
 /-- **LH is contained in nonuniform AC⁰.** Every language of bit strings in the logarithmic-time
-hierarchy is decided, at each input length, by unbounded fan-in circuits of constant depth and
-polynomial size: compile the defining ordered sentence with the formula-expansion argument of
-[Immerman1999, Chapter 5] and read the letter atoms off the input bits. The stronger
-DLOGTIME-uniform statement [BarringtonImmermanStraubing1990] is not proved here. -/
+hierarchy ([Immerman1999, Theorem 5.30]) is decided, at each input length, by unbounded fan-in
+circuits of constant depth and polynomial size: compile the defining ordered sentence via the
+FO-to-circuit direction of [Immerman1999, Theorem 5.22] and read the letter atoms off the input
+bits. The stronger DLOGTIME-uniform statement [BarringtonImmermanStraubing1990] is not proved
+here. -/
 theorem LH_subset_AC0 : LH encBits ⊆ AC0 := by
   rintro A ⟨φ, hφ⟩
   refine ConstDepth.mem_iff.2 ⟨foDepth φ + 1, fun n => (foSize φ + 2) * (n + 2) ^ foSize φ,
