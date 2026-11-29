@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -28,26 +28,40 @@ Beaver-triple checking to `m = 7` product relations via
 
 ## Protocol model and source correspondence
 
-* **Two-party pairwise-key authenticated sharing** (following [BonehShoup2023], Section 23.2.4.1;
-  exact page and equation numbers for §23.2.4.1 not verified from a rendered PDF): `P₁` holds a
-  secret MAC key `α : ZMod q` and `P₂` holds a secret MAC key `β : ZMod q`. A shared secret
-  `x = x₁ + x₂` is represented by per-party shares `s₁, s₂ : PartyAuthShare (ZMod q)` where `P₁`
-  holds `(x₁, t₁, u₁)` and `P₂` holds `(x₂, t₂, u₂)` satisfying `t₁ + t₂ = α * (x₁ + x₂)` and
-  `u₁ + u₂ = β * (x₁ + x₂)`. Each key's tag pair matches a `δ = 0` two-party
-  `SPDZ.AuthShare q 2` ([DamgardPastroSmartZakarias2012]) and rearranges into a length-1
-  `VOLECorrelation` for opening verification.
-* **7-relation authenticated Beaver-triple check** (following [BonehShoup2023], Section 23.2.4.8,
-  reducing to Protocol 23.5 of Sections 23.2.4.5–23.2.4.6, printed pp. 1014–1016, and Fact 23.2
-  of Section 23.2.4.7, printed pp. 1016–1017; exact page and equation numbers for §23.2.4.8 not
-  verified from a rendered PDF): an authenticated Beaver triple `(a, b, c)` is packed into
-  `Fin 7 → TripleShare (ZMod q)` encoding `a * b = c` together with the 6 MAC relations
-  `α * a = t_a`, `α * b = t_b`, `α * c = t_c`, `β * a = u_a`, `β * b = u_b`, `β * c = u_c`, with
-  `P₁` placing `α` and `P₂` placing `0` on indices `1, 2, 3`, and `P₁` placing `0` and `P₂` placing
-  `β` on indices `4, 5, 6`. Because `2 * 7 = 14`, the standing distinct-node bound `2 * m < q`
-  becomes `hq : 14 < q`, yielding corrupt-dealer soundness `14 / (q - 8)`.
-* **Authenticated online multiplication closure**: combining a valid authenticated triple with
-  public masked openings `(d, e)` yields a valid authenticated product share agreeing coordinatewise
+* **Two-party pairwise-key authenticated sharing** ([BonehShoup2023], §23.2.4.1, printed
+  pp. 1011–1012, eqs. `(23.1)`–`(23.2)` on p. 1012; §23.2.4.2, Protocol 23.3, printed p. 1012):
+  the two MAC keys `K^(1) = k1₁ + k1₂` and `K^(2) = k2₁ + k2₂` are additively shared between `P₁`
+  (holding `(k1₁, k2₁)`) and `P₂` (holding `(k1₂, k2₂)`); the unshared-key case `(α, 0)` and
+  `(0, β)` is an immediate specialization. A shared secret `x = x₁ + x₂` is represented by
+  per-party shares `s₁, s₂ : PartyAuthShare R` where `P₁` holds `(x₁, t₁, u₁)` and `P₂` holds
+  `(x₂, t₂, u₂)` satisfying `t₁ + t₂ = K^(1) * (x₁ + x₂)` and `u₁ + u₂ = K^(2) * (x₁ + x₂)`. Each
+  key's tag pair matches a `δ = 0` two-party `SPDZ.AuthShare q 2`
+  ([DamgardPastroSmartZakarias2012]) via `PartyAuthShare.valid_iff_spdz` and, once a party holds
+  its key `K^(i)`, rearranges into a length-1 `VOLECorrelation` for opening verification.
+* **Single-element opening soundness** ([BonehShoup2023], §23.2.4.1, eqs. `(23.1)`–`(23.2)`,
+  printed p. 1012): any tampered opening `(claimedVal, claimedMac) ≠ (trueVal, trueMac)` passes
+  `verifyOpening` over a uniform verifier key `key : ZMod q` with probability at most `1 / q`
+  (`0` for MAC-only tampering `claimedVal = trueVal`, `claimedMac ≠ trueMac`, and at most `1 / q`
+  via `VOLE.toOuterMeasure_voleVerifyOpening_le` when `claimedVal ≠ trueVal`).
+* **7-relation authenticated Beaver-triple check** ([BonehShoup2023], §23.2.4.8, printed
+  pp. 1017–1018, reducing to Protocol 23.5 and Lemma 23.1 of §§23.2.4.5–23.2.4.6, printed
+  pp. 1014–1016, and Fact 23.2 of §23.2.4.7, printed pp. 1016–1017): each party packs its own
+  additive key shares `(k1, k2)` and authenticated triple share `tr` via the single party-symmetric
+  map `toTripleShares k1 k2 tr : Fin 7 → TripleShare R` encoding `a * b = c` on index `0`, the
+  three `K^(1)` MAC equations on indices `1, 2, 3`, and the three `K^(2)` MAC equations on indices
+  `4, 5, 6`. Because `2 * 7 = 14`, the standing distinct-node bound `2 * m < q` becomes
+  `hq : 14 < q`, yielding corrupt-dealer soundness `14 / (q - 8)`.
+* **Authenticated online multiplication closure** ([BonehShoup2023], §23.2.4.1, printed p. 1012):
+  combining a valid authenticated triple with public masked openings `(d, e)` via party-indexed
+  `PartyAuthShare.mulOnline` yields a valid authenticated product share agreeing coordinatewise
   with `Beaver.beaverMulShare` and `SPDZ.AuthShare.mulOnline`.
+
+Scope note: this module is an intermediate building block toward Theorem 23.9 of [BonehShoup2023].
+Protocol 23.3 full dealer sampling, Protocol 23.4 reliable key opening, interactive authenticated
+openings of `d` and `e` inside multiplication gates, batching across an entire circuit,
+polynomial-time certificates for interpolation and simulation, and UC / `F_sfe` security
+(Theorem 23.9) remain open under
+[#5829](https://github.com/cslib-community/cslib-frontier/issues/5829).
 
 ## Main definitions
 
@@ -60,17 +74,14 @@ Beaver-triple checking to `m = 7` product relations via
   `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.toVOLEForP2`: explicit bridges to
   `SPDZ.AuthShare` and `VOLE.VOLECorrelation`.
 * `Cslib.Crypto.Protocols.MPC.ProductRelation.verifyOpening`: single-element share opening check.
-* `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.addConstP1`,
-  `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.addConstP2`,
-  `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.mulOnlineP1`,
-  `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.mulOnlineP2`: local constant addition
-  and authenticated Beaver online multiplication.
+* `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.addConst`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.mulOnline`: party-indexed local
+  constant addition and authenticated Beaver online multiplication using additive key shares.
 * `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthTriple`,
   `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthTriple.Valid`,
-  `Cslib.Crypto.Protocols.MPC.ProductRelation.toTripleShares₁`,
-  `Cslib.Crypto.Protocols.MPC.ProductRelation.toTripleShares₂`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.toTripleShares`,
   `Cslib.Crypto.Protocols.MPC.ProductRelation.extractTriple`: authenticated triple shares and
-  `m = 7` product-relation packing.
+  party-symmetric `m = 7` product-relation packing.
 * `Cslib.Crypto.Protocols.MPC.ProductRelation.honestAuthPartiesRun`,
   `Cslib.Crypto.Protocols.MPC.ProductRelation.checkAuthTriple`,
   `Cslib.Crypto.Protocols.MPC.ProductRelation.AuthTripleInstance`,
@@ -80,17 +91,19 @@ Beaver-triple checking to `m = 7` product relations via
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.valid_iff_spdz`: exact equivalence
-  with `SPDZ.AuthShare.Valid` under keys `(α, β)` with `delta = 0`.
 * `Cslib.Crypto.Protocols.MPC.ProductRelation.toOuterMeasure_verifyOpening_le`: `1 / q`
-  single-share MAC forgery bound over uniform `key : ZMod q`, proved via
+  single-share MAC forgery bound over uniform `key : ZMod q` for any
+  `(claimedVal, claimedMac) ≠ (trueVal, trueMac)`, proved via
   `VOLE.toOuterMeasure_voleVerifyOpening_le`.
 * `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.Valid.mulOnline`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthTriple.Valid.mulOnline`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.val_mulOnline_eq_beaverMulShare`,
   `Cslib.Crypto.Protocols.MPC.ProductRelation.PartyAuthShare.val_add_mulOnline_eq_mul`: MAC
-  preservation and product correctness of authenticated online Beaver multiplication.
+  preservation, agreement with `Beaver.beaverMulShare`, and product correctness of authenticated
+  online Beaver multiplication.
 * `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelations_toTripleShares_iff`: exact `iff`
-  between `ProductRelations (toTripleShares₁ α tr₁) (toTripleShares₂ β tr₂)` and
-  `PartyAuthTriple.Valid α β tr₁ tr₂`.
+  between `ProductRelations (toTripleShares k1₁ k2₁ tr₁) (toTripleShares k1₂ k2₂ tr₂)` and
+  `PartyAuthTriple.Valid (k1₁ + k1₂) (k2₁ + k2₂) tr₁ tr₂`.
 * `Cslib.Crypto.Protocols.MPC.ProductRelation.eval_checkAuthTriple_eq_pure`: completeness `= 1`.
 * `Cslib.Crypto.Protocols.MPC.ProductRelation.eval_honestAuthPartiesRun_accept_le`: corrupt-dealer
   soundness bound `14 / (q - 8)` for prime `q > 14`.
@@ -101,9 +114,9 @@ Beaver-triple checking to `m = 7` product relations via
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 23.2.4.1, 23.2.4.5–23.2.4.8 (pp. 1014–1017 verified for
-  §§23.2.4.5–23.2.4.7; exact locators for §§23.2.4.1 and 23.2.4.8 not verified from rendered
-  PDF).
+  Version 0.6][BonehShoup2023], Sections 23.2.4.1–23.2.4.2 (Protocol 23.3, eqs. `(23.1)`–`(23.2)`,
+  printed pp. 1011–1012), 23.2.4.5–23.2.4.7 (Protocol 23.5, Lemma 23.1, Fact 23.2, printed
+  pp. 1014–1017), and 23.2.4.8 (printed pp. 1017–1018).
 * [I. Damgård, V. Pastro, N. P. Smart, S. Zakarias, *Multiparty Computation from Somewhat
   Homomorphic Encryption*][DamgardPastroSmartZakarias2012].
 * [D. Beaver, *Efficient Multiparty Protocols Using Circuit Randomization*][Beaver1991].
@@ -121,21 +134,22 @@ open scoped ENNReal
 /-! ### Two-party pairwise-key authenticated secret sharing and bridges -/
 
 /-- One party's additive share of a two-party pairwise-key authenticated value `x = x₁ + x₂`
-over `R` ([BonehShoup2023], §23.2.4.1): holds additive share `val` of `x`, additive share `mac1`
-of `P₁`'s MAC `α * x`, and additive share `mac2` of `P₂`'s MAC `β * x`. -/
+over `R` ([BonehShoup2023], §23.2.4.1, printed pp. 1011–1012): holds additive share `val` of `x`,
+additive share `mac1` of `P₁`'s MAC `K^(1) * x`, and additive share `mac2` of `P₂`'s MAC
+`K^(2) * x`. -/
 @[ext] structure PartyAuthShare (R : Type) where
   /-- Party's additive share `x_i` of `x = x₁ + x₂`. -/
   val : R
-  /-- Party's additive share `t_i` of `P₁`'s MAC `α * x = t₁ + t₂`. -/
+  /-- Party's additive share `t_i` of `P₁`'s MAC `K^(1) * x = t₁ + t₂`. -/
   mac1 : R
-  /-- Party's additive share `u_i` of `P₂`'s MAC `β * x = u₁ + u₂`. -/
+  /-- Party's additive share `u_i` of `P₂`'s MAC `K^(2) * x = u₁ + u₂`. -/
   mac2 : R
   deriving DecidableEq, Fintype, Inhabited, Repr
 
 namespace PartyAuthShare
 
-/-- Pairwise-key MAC invariant for two-party authenticated shares `(s₁, s₂)` under `P₁`'s key `α`
-and `P₂`'s key `β`: `s₁.mac1 + s₂.mac1 = α * (s₁.val + s₂.val)` and
+/-- Pairwise-key MAC invariant for two-party authenticated shares `(s₁, s₂)` under MAC keys
+`(α, β)` (representing `K^(1)` and `K^(2)`): `s₁.mac1 + s₂.mac1 = α * (s₁.val + s₂.val)` and
 `s₁.mac2 + s₂.mac2 = β * (s₁.val + s₂.val)`. -/
 @[expose] def Valid {R : Type} [Mul R] [Add R] (α β : R) (s₁ s₂ : PartyAuthShare R) : Prop :=
   s₁.mac1 + s₂.mac1 = α * (s₁.val + s₂.val) ∧ s₁.mac2 + s₂.mac2 = β * (s₁.val + s₂.val)
@@ -237,168 +251,114 @@ instance {R : Type} [Sub R] : Sub (PartyAuthShare R) := ⟨sub⟩
 
 instance {R : Type} [Mul R] : SMul R (PartyAuthShare R) := ⟨smul⟩
 
-/-- Local update of `P₁`'s share when adding a public constant `c : R` (using `P₁`'s key `α`):
-`P₁` shifts `val` by `c` and `mac1` by `α * c`, leaving `mac2` unchanged. -/
-@[expose] def addConstP1 {R : Type} [Add R] [Mul R] (c α : R) (s₁ : PartyAuthShare R) :
-    PartyAuthShare R where
-  val := s₁.val + c
-  mac1 := s₁.mac1 + α * c
-  mac2 := s₁.mac2
+/-- Local update of party `i`'s share when adding a public constant `c : R`, using party `i`'s
+additive MAC key shares `(k1, k2)` ([BonehShoup2023], §23.2.4.1, printed p. 1012): party `0` adds
+`c` to `val`, and each party shifts `mac1` by `c * k1` and `mac2` by `c * k2`. -/
+@[expose] def addConst {R : Type} [Add R] [Mul R]
+    (i : Fin 2) (c k1 k2 : R) (s : PartyAuthShare R) : PartyAuthShare R where
+  val := if i.val = 0 then s.val + c else s.val
+  mac1 := s.mac1 + c * k1
+  mac2 := s.mac2 + c * k2
 
-/-- Local update of `P₂`'s share when adding a public constant `c : R` (using `P₂`'s key `β`):
-`P₂` keeps `val` and `mac1` unchanged and shifts `mac2` by `β * c`. -/
-@[expose] def addConstP2 {R : Type} [Add R] [Mul R] (c β : R) (s₂ : PartyAuthShare R) :
-    PartyAuthShare R where
-  val := s₂.val
-  mac1 := s₂.mac1
-  mac2 := s₂.mac2 + β * c
+/-- Local online Beaver multiplication step for party `i : Fin 2` given party `i`'s additive MAC
+key shares `(k1, k2)`, public masked openings `d, e`, and party `i`'s authenticated triple shares
+`(a, b, c)`: computes `addConst i (d * e) k1 k2 ((e • a + d • b) + c)`. -/
+@[expose] def mulOnline {R : Type} [Add R] [Mul R]
+    (i : Fin 2) (k1 k2 d e : R) (a b c : PartyAuthShare R) : PartyAuthShare R :=
+  addConst i (d * e) k1 k2 ((e • a + d • b) + c)
 
-/-- Local online Beaver multiplication step for `P₁` given `P₁`'s key `α`, public masked openings
-`d, e`, and `P₁`'s authenticated triple shares `(a₁, b₁, c₁)`: computes
-`addConstP1 (d * e) α ((e • a₁ + d • b₁) + c₁)`. -/
-@[expose] def mulOnlineP1 {R : Type} [Add R] [Mul R]
-    (α d e : R) (a₁ b₁ c₁ : PartyAuthShare R) : PartyAuthShare R :=
-  addConstP1 (d * e) α ((e • a₁ + d • b₁) + c₁)
-
-/-- Local online Beaver multiplication step for `P₂` given `P₂`'s key `β`, public masked openings
-`d, e`, and `P₂`'s authenticated triple shares `(a₂, b₂, c₂)`: computes
-`addConstP2 (d * e) β ((e • a₂ + d • b₂) + c₂)`. -/
-@[expose] def mulOnlineP2 {R : Type} [Add R] [Mul R]
-    (β d e : R) (a₂ b₂ c₂ : PartyAuthShare R) : PartyAuthShare R :=
-  addConstP2 (d * e) β ((e • a₂ + d • b₂) + c₂)
-
-private theorem toSPDZ₁_add {q : ℕ} (s₁ s₁' s₂ s₂' : PartyAuthShare (ZMod q)) :
-    toSPDZ₁ (s₁ + s₁') (s₂ + s₂') = toSPDZ₁ s₁ s₂ + toSPDZ₁ s₁' s₂' := by
-  ext i <;> [simp [toSPDZ₁]; fin_cases i <;> rfl; fin_cases i <;> rfl]
-
-private theorem toSPDZ₂_add {q : ℕ} (s₁ s₁' s₂ s₂' : PartyAuthShare (ZMod q)) :
-    toSPDZ₂ (s₁ + s₁') (s₂ + s₂') = toSPDZ₂ s₁ s₂ + toSPDZ₂ s₁' s₂' := by
-  ext i <;> [simp [toSPDZ₂]; fin_cases i <;> rfl; fin_cases i <;> rfl]
-
-private theorem toSPDZ₁_neg {q : ℕ} (s₁ s₂ : PartyAuthShare (ZMod q)) :
-    toSPDZ₁ (-s₁) (-s₂) = -(toSPDZ₁ s₁ s₂) := by
-  ext i <;> [simp [toSPDZ₁]; fin_cases i <;> rfl; fin_cases i <;> rfl]
-
-private theorem toSPDZ₂_neg {q : ℕ} (s₁ s₂ : PartyAuthShare (ZMod q)) :
-    toSPDZ₂ (-s₁) (-s₂) = -(toSPDZ₂ s₁ s₂) := by
-  ext i <;> [simp [toSPDZ₂]; fin_cases i <;> rfl; fin_cases i <;> rfl]
-
-private theorem toSPDZ₁_sub {q : ℕ} (s₁ s₁' s₂ s₂' : PartyAuthShare (ZMod q)) :
-    toSPDZ₁ (s₁ - s₁') (s₂ - s₂') = toSPDZ₁ s₁ s₂ - toSPDZ₁ s₁' s₂' := by
-  ext i <;> [simp [toSPDZ₁]; fin_cases i <;> rfl; fin_cases i <;> rfl]
-
-private theorem toSPDZ₂_sub {q : ℕ} (s₁ s₁' s₂ s₂' : PartyAuthShare (ZMod q)) :
-    toSPDZ₂ (s₁ - s₁') (s₂ - s₂') = toSPDZ₂ s₁ s₂ - toSPDZ₂ s₁' s₂' := by
-  ext i <;> [simp [toSPDZ₂]; fin_cases i <;> rfl; fin_cases i <;> rfl]
-
-private theorem toSPDZ₁_smul {q : ℕ} (c : ZMod q) (s₁ s₂ : PartyAuthShare (ZMod q)) :
-    toSPDZ₁ (c • s₁) (c • s₂) = c • toSPDZ₁ s₁ s₂ := by
-  ext i <;> [simp [toSPDZ₁]; fin_cases i <;> rfl; fin_cases i <;> rfl]
-
-private theorem toSPDZ₂_smul {q : ℕ} (c : ZMod q) (s₁ s₂ : PartyAuthShare (ZMod q)) :
-    toSPDZ₂ (c • s₁) (c • s₂) = c • toSPDZ₂ s₁ s₂ := by
-  ext i <;> [simp [toSPDZ₂]; fin_cases i <;> rfl; fin_cases i <;> rfl]
-
-/-- `Valid α β` is preserved under share addition, via `SPDZ.AuthShare.Valid.add`. -/
-theorem Valid.add {q : ℕ} {α β : ZMod q} {s₁ s₁' s₂ s₂' : PartyAuthShare (ZMod q)}
+/-- `Valid α β` is preserved under share addition. -/
+theorem Valid.add {R : Type} [CommRing R] {α β : R} {s₁ s₁' s₂ s₂' : PartyAuthShare R}
     (h : Valid α β s₁ s₂) (h' : Valid α β s₁' s₂') :
     Valid α β (s₁ + s₁') (s₂ + s₂') := by
-  rw [valid_iff_spdz] at h h' ⊢
-  rw [toSPDZ₁_add, toSPDZ₂_add]
-  exact ⟨h.1.add h'.1, h.2.add h'.2⟩
+  refine ⟨?_, ?_⟩
+  · change (s₁.mac1 + s₁'.mac1) + (s₂.mac1 + s₂'.mac1) =
+      α * ((s₁.val + s₁'.val) + (s₂.val + s₂'.val))
+    linear_combination h.left + h'.left
+  · change (s₁.mac2 + s₁'.mac2) + (s₂.mac2 + s₂'.mac2) =
+      β * ((s₁.val + s₁'.val) + (s₂.val + s₂'.val))
+    linear_combination h.right + h'.right
 
-/-- `Valid α β` is preserved under share negation, via `SPDZ.AuthShare.Valid.neg`. -/
-theorem Valid.neg {q : ℕ} {α β : ZMod q} {s₁ s₂ : PartyAuthShare (ZMod q)}
+/-- `Valid α β` is preserved under share negation. -/
+theorem Valid.neg {R : Type} [CommRing R] {α β : R} {s₁ s₂ : PartyAuthShare R}
     (h : Valid α β s₁ s₂) :
     Valid α β (-s₁) (-s₂) := by
-  rw [valid_iff_spdz] at h ⊢
-  rw [toSPDZ₁_neg, toSPDZ₂_neg]
-  exact ⟨h.1.neg, h.2.neg⟩
+  refine ⟨?_, ?_⟩
+  · change (-s₁.mac1) + (-s₂.mac1) = α * ((-s₁.val) + (-s₂.val))
+    linear_combination -h.left
+  · change (-s₁.mac2) + (-s₂.mac2) = β * ((-s₁.val) + (-s₂.val))
+    linear_combination -h.right
 
-/-- `Valid α β` is preserved under share subtraction, via `SPDZ.AuthShare.Valid.sub`. -/
-theorem Valid.sub {q : ℕ} {α β : ZMod q} {s₁ s₁' s₂ s₂' : PartyAuthShare (ZMod q)}
+/-- `Valid α β` is preserved under share subtraction. -/
+theorem Valid.sub {R : Type} [CommRing R] {α β : R} {s₁ s₁' s₂ s₂' : PartyAuthShare R}
     (h : Valid α β s₁ s₂) (h' : Valid α β s₁' s₂') :
     Valid α β (s₁ - s₁') (s₂ - s₂') := by
-  rw [valid_iff_spdz] at h h' ⊢
-  rw [toSPDZ₁_sub, toSPDZ₂_sub]
-  exact ⟨h.1.sub h'.1, h.2.sub h'.2⟩
+  refine ⟨?_, ?_⟩
+  · change (s₁.mac1 - s₁'.mac1) + (s₂.mac1 - s₂'.mac1) =
+      α * ((s₁.val - s₁'.val) + (s₂.val - s₂'.val))
+    linear_combination h.left - h'.left
+  · change (s₁.mac2 - s₁'.mac2) + (s₂.mac2 - s₂'.mac2) =
+      β * ((s₁.val - s₁'.val) + (s₂.val - s₂'.val))
+    linear_combination h.right - h'.right
 
-/-- `Valid α β` is preserved under public scalar multiplication, via `SPDZ.AuthShare.Valid.smul`.
--/
-theorem Valid.smul {q : ℕ} {α β : ZMod q} (c : ZMod q) {s₁ s₂ : PartyAuthShare (ZMod q)}
+/-- `Valid α β` is preserved under public scalar multiplication. -/
+theorem Valid.smul {R : Type} [CommRing R] {α β : R} (c : R) {s₁ s₂ : PartyAuthShare R}
     (h : Valid α β s₁ s₂) :
     Valid α β (c • s₁) (c • s₂) := by
-  rw [valid_iff_spdz] at h ⊢
-  rw [toSPDZ₁_smul, toSPDZ₂_smul]
-  exact ⟨h.1.smul c, h.2.smul c⟩
+  refine ⟨?_, ?_⟩
+  · change c * s₁.mac1 + c * s₂.mac1 = α * (c * s₁.val + c * s₂.val)
+    linear_combination c * h.left
+  · change c * s₁.mac2 + c * s₂.mac2 = β * (c * s₁.val + c * s₂.val)
+    linear_combination c * h.right
 
-/-- `Valid α β` is preserved under local public constant addition `(addConstP1, addConstP2)`. -/
-theorem Valid.addConst {R : Type} [CommRing R] {α β : R} (c : R) {s₁ s₂ : PartyAuthShare R}
-    (h : Valid α β s₁ s₂) :
-    Valid α β (addConstP1 c α s₁) (addConstP2 c β s₂) := by
-  refine ⟨?_, ?_⟩ <;> simp only [addConstP1, addConstP2]
-  · linear_combination h.1
-  · linear_combination h.2
+/-- `Valid (k1₁ + k1₂) (k2₁ + k2₂)` is preserved under local public constant addition
+`(addConst 0 c k1₁ k2₁, addConst 1 c k1₂ k2₂)` ([BonehShoup2023], §23.2.4.1, printed p. 1012). -/
+theorem Valid.addConst {R : Type} [CommRing R] {k1₁ k2₁ k1₂ k2₂ : R} (c : R)
+    {s₁ s₂ : PartyAuthShare R} (h : Valid (k1₁ + k1₂) (k2₁ + k2₂) s₁ s₂) :
+    Valid (k1₁ + k1₂) (k2₁ + k2₂) (addConst 0 c k1₁ k2₁ s₁) (addConst 1 c k1₂ k2₂ s₂) := by
+  refine ⟨?_, ?_⟩
+  · change (s₁.mac1 + c * k1₁) + (s₂.mac1 + c * k1₂) = (k1₁ + k1₂) * ((s₁.val + c) + s₂.val)
+    linear_combination h.left
+  · change (s₁.mac2 + c * k2₁) + (s₂.mac2 + c * k2₂) = (k2₁ + k2₂) * ((s₁.val + c) + s₂.val)
+    linear_combination h.right
 
-/-- `Valid α β` is preserved by authenticated online Beaver multiplication
-`(mulOnlineP1, mulOnlineP2)` for arbitrary candidate public openings `d, e`. -/
-theorem Valid.mulOnline {q : ℕ} {α β : ZMod q}
-    {a₁ a₂ b₁ b₂ c₁ c₂ : PartyAuthShare (ZMod q)} (d e : ZMod q)
-    (ha : Valid α β a₁ a₂) (hb : Valid α β b₁ b₂) (hc : Valid α β c₁ c₂) :
-    Valid α β (mulOnlineP1 α d e a₁ b₁ c₁) (mulOnlineP2 β d e a₂ b₂ c₂) :=
+/-- `Valid (k1₁ + k1₂) (k2₁ + k2₂)` is preserved by authenticated online Beaver multiplication
+`(mulOnline 0 k1₁ k2₁ d e, mulOnline 1 k1₂ k2₂ d e)` for arbitrary candidate public openings
+`d, e`. -/
+theorem Valid.mulOnline {R : Type} [CommRing R] {k1₁ k2₁ k1₂ k2₂ : R}
+    {a₁ a₂ b₁ b₂ c₁ c₂ : PartyAuthShare R} (d e : R)
+    (ha : Valid (k1₁ + k1₂) (k2₁ + k2₂) a₁ a₂)
+    (hb : Valid (k1₁ + k1₂) (k2₁ + k2₂) b₁ b₂)
+    (hc : Valid (k1₁ + k1₂) (k2₁ + k2₂) c₁ c₂) :
+    Valid (k1₁ + k1₂) (k2₁ + k2₂)
+      (mulOnline 0 k1₁ k2₁ d e a₁ b₁ c₁) (mulOnline 1 k1₂ k2₂ d e a₂ b₂ c₂) :=
   Valid.addConst (d * e) (((Valid.smul e ha).add (Valid.smul d hb)).add hc)
 
-/-- `P₁`'s value share from `mulOnlineP1` agrees with `Beaver.beaverMulShare 0`. -/
-theorem val_mulOnlineP1_eq_beaverMulShare {R : Type} [CommRing R]
-    (α d e : R) (a₁ b₁ c₁ : PartyAuthShare R) :
-    (mulOnlineP1 α d e a₁ b₁ c₁).val =
-      beaverMulShare (m := 2) 0 (d, e) ⟨a₁.val, b₁.val, c₁.val⟩ := by
-  change (e * a₁.val + d * b₁.val) + c₁.val + d * e =
-    (if (0 : Fin 2).val = 0 then d * e else 0) + d * b₁.val + e * a₁.val + c₁.val
-  simp only [Fin.val_zero, ↓reduceIte]
-  ring
+/-- Party `i`'s value share from `mulOnline i` agrees with `Beaver.beaverMulShare i`. -/
+theorem val_mulOnline_eq_beaverMulShare {R : Type} [CommRing R]
+    (i : Fin 2) (k1 k2 d e : R) (a b c : PartyAuthShare R) :
+    (mulOnline i k1 k2 d e a b c).val =
+      beaverMulShare (m := 2) i (d, e) ⟨a.val, b.val, c.val⟩ := by
+  change (if i.val = 0 then ((e * a.val + d * b.val) + c.val) + d * e
+      else (e * a.val + d * b.val) + c.val) =
+    (if i.val = 0 then d * e else 0) + d * b.val + e * a.val + c.val
+  split_ifs <;> ring
 
-/-- `P₂`'s value share from `mulOnlineP2` agrees with `Beaver.beaverMulShare 1`. -/
-theorem val_mulOnlineP2_eq_beaverMulShare {R : Type} [CommRing R]
-    (β d e : R) (a₂ b₂ c₂ : PartyAuthShare R) :
-    (mulOnlineP2 β d e a₂ b₂ c₂).val =
-      beaverMulShare (m := 2) 1 (d, e) ⟨a₂.val, b₂.val, c₂.val⟩ := by
-  change (e * a₂.val + d * b₂.val) + c₂.val =
-    (if (1 : Fin 2).val = 0 then d * e else 0) + d * b₂.val + e * a₂.val + c₂.val
-  simp only [Fin.val_one, one_ne_zero, ↓reduceIte, zero_add]
-  ring
-
-/-- Reconstructed product of `mulOnlineP1` and `mulOnlineP2` equals `(x₁ + x₂) * (y₁ + y₂)` when
-`d = (x₁ + x₂) - (a₁ + a₂)`, `e = (y₁ + y₂) - (b₁ + b₂)`, and
-`c₁ + c₂ = (a₁ + a₂) * (b₁ + b₂)`. -/
+/-- Reconstructed product of `mulOnline 0` and `mulOnline 1` equals `x * y` when
+`d = x - (a₁.val + a₂.val)`, `e = y - (b₁.val + b₂.val)`, and
+`c₁.val + c₂.val = (a₁.val + a₂.val) * (b₁.val + b₂.val)`. -/
 theorem val_add_mulOnline_eq_mul {R : Type} [CommRing R]
-    {α β d e : R} (x₁ x₂ y₁ y₂ a₁ a₂ b₁ b₂ c₁ c₂ : PartyAuthShare R)
-    (hd : d = (x₁.val + x₂.val) - (a₁.val + a₂.val))
-    (he : e = (y₁.val + y₂.val) - (b₁.val + b₂.val))
+    {k1₁ k2₁ k1₂ k2₂ d e : R} (x y : R) (a₁ a₂ b₁ b₂ c₁ c₂ : PartyAuthShare R)
+    (hd : d = x - (a₁.val + a₂.val))
+    (he : e = y - (b₁.val + b₂.val))
     (hc : c₁.val + c₂.val = (a₁.val + a₂.val) * (b₁.val + b₂.val)) :
-    (mulOnlineP1 α d e a₁ b₁ c₁).val + (mulOnlineP2 β d e a₂ b₂ c₂).val =
-      (x₁.val + x₂.val) * (y₁.val + y₂.val) := by
-  let xy : Fin 2 → R × R := ![(x₁.val, y₁.val), (x₂.val, y₂.val)]
-  let tr : Fin 2 → TripleShare R := ![⟨a₁.val, b₁.val, c₁.val⟩, ⟨a₂.val, b₂.val, c₂.val⟩]
-  have hop : (∑ j : Fin 2, localMaskedOpening (xy j) (tr j)) = (d, e) := by
-    ext
-    · simp only [Fin.sum_univ_two, localMaskedOpening, xy, tr,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Prod.fst_add]
-      rw [hd]
-      ring
-    · simp only [Fin.sum_univ_two, localMaskedOpening, xy, tr,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Prod.snd_add]
-      rw [he]
-      ring
-  have hsum :
-      (∑ i : Fin 2, beaverMulShare i (d, e) (tr i)) =
-        (x₁.val + x₂.val) * (y₁.val + y₂.val) := by
-    rw [← hop]
-    have hmul := sum_beaverMulShare_eq_mul xy tr (by
-      simpa [Fin.sum_univ_two, tr, Matrix.cons_val_zero, Matrix.cons_val_one] using hc)
-    simpa [Fin.sum_univ_two, xy, Matrix.cons_val_zero, Matrix.cons_val_one] using hmul
-  rw [val_mulOnlineP1_eq_beaverMulShare, val_mulOnlineP2_eq_beaverMulShare]
-  simpa [Fin.sum_univ_two, tr, Matrix.cons_val_zero, Matrix.cons_val_one] using hsum
+    (mulOnline 0 k1₁ k2₁ d e a₁ b₁ c₁).val + (mulOnline 1 k1₂ k2₂ d e a₂ b₂ c₂).val = x * y := by
+  rw [val_mulOnline_eq_beaverMulShare, val_mulOnline_eq_beaverMulShare]
+  have hsum := sum_beaverMulShare (m := 2) (d, e)
+    ![⟨a₁.val, b₁.val, c₁.val⟩, ⟨a₂.val, b₂.val, c₂.val⟩]
+  simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one] at hsum
+  rw [hsum, hd, he, hc]
+  ring
 
 end PartyAuthShare
 
@@ -407,7 +367,7 @@ end PartyAuthShare
 /-- Verification check for opening a two-party authenticated share: given verifier's MAC key `key`,
 verifier's share `(honestVal, honestMac)`, and prover's claimed opening `(claimedVal, claimedMac)`,
 accepts iff `claimedMac + honestMac = key * (claimedVal + honestVal)`
-([BonehShoup2023], §23.2.4.1). -/
+([BonehShoup2023], §23.2.4.1, printed pp. 1011–1012). -/
 @[expose] def verifyOpening {R : Type} [Mul R] [Add R]
     (key honestVal honestMac claimedVal claimedMac : R) : Prop :=
   claimedMac + honestMac = key * (claimedVal + honestVal)
@@ -427,14 +387,18 @@ theorem verifyOpening_iff_voleVerifyOpening {R : Type} [CommRing R]
   simp only [verifyOpening, voleVerifyOpening, Fin.forall_fin_one]
   constructor <;> intro h <;> linear_combination -h
 
-/-- **Single-element MAC forgery bound (`1 / q`)**: fixing the true share `(trueVal, trueMac)`,
-the verifier's value share `honestVal`, and any forged opening `claimedVal ≠ trueVal` with
-`claimedMac`, over a uniformly random verifier key `key : ZMod q` (for prime `q`) with consistent
-verifier tag `honestMac = key * (trueVal + honestVal) - trueMac`, `verifyOpening` accepts with
-probability at most `1 / q` (proved directly via `VOLE.toOuterMeasure_voleVerifyOpening_le`). -/
+/-- **Single-element MAC forgery bound (`1 / q`)** ([BonehShoup2023], §23.2.4.1,
+eqs. `(23.1)`–`(23.2)`, printed p. 1012): fixing the true share `(trueVal, trueMac)`, the verifier's
+value share `honestVal`, and any tampered opening `(claimedVal, claimedMac) ≠ (trueVal, trueMac)`
+(covering both value tampering `claimedVal ≠ trueVal` and MAC-only tampering `claimedVal = trueVal`
+with `claimedMac ≠ trueMac`), over a uniformly random verifier key `key : ZMod q` (for prime `q`)
+with consistent verifier tag `honestMac = key * (trueVal + honestVal) - trueMac`, `verifyOpening`
+accepts with probability at most `1 / q` (exactly `0` when `claimedVal = trueVal` and
+`claimedMac ≠ trueMac`, and at most `1 / q` via `VOLE.toOuterMeasure_voleVerifyOpening_le` when
+`claimedVal ≠ trueVal`). -/
 theorem toOuterMeasure_verifyOpening_le {q : ℕ} [Fact (Nat.Prime q)]
     {trueVal trueMac honestVal claimedVal claimedMac : ZMod q}
-    (hne : claimedVal ≠ trueVal) :
+    (hne : (claimedVal, claimedMac) ≠ (trueVal, trueMac)) :
     (PMF.uniformOfFintype (ZMod q)).toOuterMeasure
       { key : ZMod q |
         verifyOpening key honestVal (key * (trueVal + honestVal) - trueMac)
@@ -447,17 +411,28 @@ theorem toOuterMeasure_verifyOpening_le {q : ℕ} [Fact (Nat.Prime q)]
       (Equiv.neg (ZMod q)) ⁻¹'
         { d : ZMod q | ∀ _ : Fin 1, trueVal * d + trueMac = claimedVal * d + claimedMac } := by
     ext key
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Equiv.neg_apply, verifyOpening,
-      Fin.forall_fin_one]
-    constructor <;> intro h <;> linear_combination -h
+    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Equiv.neg_apply,
+      verifyOpening_iff_voleVerifyOpening, voleVerifyOpening]
+    have htag : key * honestVal - (key * (trueVal + honestVal) - trueMac) =
+        trueVal * (-key) + trueMac := by ring
+    simp only [htag]
   rw [hset, ← PMF.toOuterMeasure_map_apply,
     PMF.uniformOfFintype_map_equiv (Equiv.neg (ZMod q))]
-  have hneFun : (fun _ : Fin 1 => claimedVal) ≠ (fun _ : Fin 1 => trueVal) :=
-    fun h => hne (congrFun h 0)
-  simpa [ZMod.card] using
-    (toOuterMeasure_voleVerifyOpening_le (F := ZMod q)
-      (x := fun _ : Fin 1 => trueVal) (v := fun _ : Fin 1 => trueMac)
-      (x' := fun _ : Fin 1 => claimedVal) (v' := fun _ : Fin 1 => claimedMac) hneFun)
+  rcases eq_or_ne claimedVal trueVal with rfl | hval
+  · have hmac : trueMac ≠ claimedMac := fun h => hne (Prod.ext rfl h.symm)
+    have hempty :
+        { d : ZMod q | ∀ _ : Fin 1, claimedVal * d + trueMac = claimedVal * d + claimedMac } =
+          ∅ := by
+      ext d
+      simp [hmac]
+    rw [hempty]
+    simp
+  · have hneFun : (fun _ : Fin 1 => claimedVal) ≠ (fun _ : Fin 1 => trueVal) :=
+      fun h => hval (congrFun h 0)
+    simpa [ZMod.card] using
+      (toOuterMeasure_voleVerifyOpening_le (F := ZMod q)
+        (x := fun _ : Fin 1 => trueVal) (v := fun _ : Fin 1 => trueMac)
+        (x' := fun _ : Fin 1 => claimedVal) (v' := fun _ : Fin 1 => claimedMac) hneFun)
 
 /-! ### Authenticated Beaver triples and 7-relation reduction (`m = 7`) -/
 
@@ -473,9 +448,9 @@ theorem toOuterMeasure_verifyOpening_le {q : ℕ} [Fact (Nat.Prime q)]
 
 namespace PartyAuthTriple
 
-/-- Validity of a two-party authenticated Beaver triple `(tr₁, tr₂)` under `P₁`'s MAC key `α` and
-`P₂`'s MAC key `β`: `(a₁ + a₂) * (b₁ + b₂) = c₁ + c₂` and all three shares `a, b, c` satisfy
-`PartyAuthShare.Valid α β`. -/
+/-- Validity of a two-party authenticated Beaver triple `(tr₁, tr₂)` under MAC keys `(α, β)`
+(representing `K^(1)` and `K^(2)`): `(a₁ + a₂) * (b₁ + b₂) = c₁ + c₂` and all three shares
+`a, b, c` satisfy `PartyAuthShare.Valid α β`. -/
 @[expose] def Valid {R : Type} [CommRing R] (α β : R) (tr₁ tr₂ : PartyAuthTriple R) : Prop :=
   (tr₁.a.val + tr₂.a.val) * (tr₁.b.val + tr₂.b.val) = tr₁.c.val + tr₂.c.val ∧
     PartyAuthShare.Valid α β tr₁.a tr₂.a ∧
@@ -486,54 +461,34 @@ instance {R : Type} [CommRing R] [DecidableEq R] (α β : R) (tr₁ tr₂ : Part
     Decidable (Valid α β tr₁ tr₂) :=
   inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
 
-/-- Authenticated Beaver online multiplication closure on a valid `PartyAuthTriple`: given
-`(tr₁, tr₂)` valid under `(α, β)` and openings `d = (x₁ + x₂) - (a₁ + a₂)`,
-`e = (y₁ + y₂) - (b₁ + b₂)`, the local outputs `(z₁, z₂)` form a valid `PartyAuthShare` of
-`(x₁ + x₂) * (y₁ + y₂)`. -/
-theorem mulOnline_valid_and_eq_mul {q : ℕ} {α β d e : ZMod q}
-    {tr₁ tr₂ : PartyAuthTriple (ZMod q)} (htr : Valid α β tr₁ tr₂)
-    (x₁ x₂ y₁ y₂ : PartyAuthShare (ZMod q))
-    (hd : d = (x₁.val + x₂.val) - (tr₁.a.val + tr₂.a.val))
-    (he : e = (y₁.val + y₂.val) - (tr₁.b.val + tr₂.b.val)) :
-    let z₁ := PartyAuthShare.mulOnlineP1 α d e tr₁.a tr₁.b tr₁.c
-    let z₂ := PartyAuthShare.mulOnlineP2 β d e tr₂.a tr₂.b tr₂.c
-    PartyAuthShare.Valid α β z₁ z₂ ∧
-      z₁.val + z₂.val = (x₁.val + x₂.val) * (y₁.val + y₂.val) :=
-  ⟨PartyAuthShare.Valid.mulOnline d e htr.2.1 htr.2.2.1 htr.2.2.2,
-   PartyAuthShare.val_add_mulOnline_eq_mul x₁ x₂ y₁ y₂ tr₁.a tr₂.a tr₁.b tr₂.b tr₁.c tr₂.c
-     hd he htr.1.symm⟩
+/-- Authenticated Beaver online multiplication preserves `PartyAuthShare.Valid` when applied to a
+valid `PartyAuthTriple` under additive key shares `(k1₁, k2₁)` and `(k1₂, k2₂)` for arbitrary
+candidate public openings `d, e`. -/
+theorem Valid.mulOnline {R : Type} [CommRing R] {k1₁ k2₁ k1₂ k2₂ : R}
+    {tr₁ tr₂ : PartyAuthTriple R} (htr : Valid (k1₁ + k1₂) (k2₁ + k2₂) tr₁ tr₂) (d e : R) :
+    PartyAuthShare.Valid (k1₁ + k1₂) (k2₁ + k2₂)
+      (PartyAuthShare.mulOnline 0 k1₁ k2₁ d e tr₁.a tr₁.b tr₁.c)
+      (PartyAuthShare.mulOnline 1 k1₂ k2₂ d e tr₂.a tr₂.b tr₂.c) := by
+  rcases htr with ⟨_, ha, hb, hc⟩
+  exact PartyAuthShare.Valid.mulOnline d e ha hb hc
 
 end PartyAuthTriple
 
-/-- Pack `P₁`'s MAC key `α` and authenticated triple share `tr₁` into `Fin 7 → TripleShare R`
-([BonehShoup2023], §23.2.4.8):
-* index `0`: `(a₁, b₁, c₁)` for `a * b = c`
-* indices `1, 2, 3`: `(α, a₁, t_{a1})`, `(α, b₁, t_{b1})`, `(α, c₁, t_{c1})`
-* indices `4, 5, 6`: `(0, a₁, u_{a1})`, `(0, b₁, u_{b1})`, `(0, c₁, u_{c1})` -/
-@[expose] def toTripleShares₁ {R : Type} [Zero R] (α : R) (tr₁ : PartyAuthTriple R) :
+/-- Pack a party's additive MAC key shares `(k1, k2)` (for `K^(1) = k1₁ + k1₂` and
+`K^(2) = k2₁ + k2₂`) and authenticated triple share `tr` into `Fin 7 → TripleShare R`
+([BonehShoup2023], §23.2.4.8, printed pp. 1017–1018):
+* index `0`: `(a_i, b_i, c_i)` for `a * b = c`
+* indices `1, 2, 3`: `(k1, a_i, t_{ai})`, `(k1, b_i, t_{bi})`, `(k1, c_i, t_{ci})`
+* indices `4, 5, 6`: `(k2, a_i, u_{ai})`, `(k2, b_i, u_{bi})`, `(k2, c_i, u_{ci})` -/
+@[expose] def toTripleShares {R : Type} (k1 k2 : R) (tr : PartyAuthTriple R) :
     Fin 7 → TripleShare R
-  | ⟨0, _⟩ => ⟨tr₁.a.val, tr₁.b.val, tr₁.c.val⟩
-  | ⟨1, _⟩ => ⟨α, tr₁.a.val, tr₁.a.mac1⟩
-  | ⟨2, _⟩ => ⟨α, tr₁.b.val, tr₁.b.mac1⟩
-  | ⟨3, _⟩ => ⟨α, tr₁.c.val, tr₁.c.mac1⟩
-  | ⟨4, _⟩ => ⟨0, tr₁.a.val, tr₁.a.mac2⟩
-  | ⟨5, _⟩ => ⟨0, tr₁.b.val, tr₁.b.mac2⟩
-  | ⟨6, _⟩ => ⟨0, tr₁.c.val, tr₁.c.mac2⟩
-
-/-- Pack `P₂`'s MAC key `β` and authenticated triple share `tr₂` into `Fin 7 → TripleShare R`
-([BonehShoup2023], §23.2.4.8):
-* index `0`: `(a₂, b₂, c₂)` for `a * b = c`
-* indices `1, 2, 3`: `(0, a₂, t_{a2})`, `(0, b₂, t_{b2})`, `(0, c₂, t_{c2})`
-* indices `4, 5, 6`: `(β, a₂, u_{a2})`, `(β, b₂, u_{b2})`, `(β, c₂, u_{c2})` -/
-@[expose] def toTripleShares₂ {R : Type} [Zero R] (β : R) (tr₂ : PartyAuthTriple R) :
-    Fin 7 → TripleShare R
-  | ⟨0, _⟩ => ⟨tr₂.a.val, tr₂.b.val, tr₂.c.val⟩
-  | ⟨1, _⟩ => ⟨0, tr₂.a.val, tr₂.a.mac1⟩
-  | ⟨2, _⟩ => ⟨0, tr₂.b.val, tr₂.b.mac1⟩
-  | ⟨3, _⟩ => ⟨0, tr₂.c.val, tr₂.c.mac1⟩
-  | ⟨4, _⟩ => ⟨β, tr₂.a.val, tr₂.a.mac2⟩
-  | ⟨5, _⟩ => ⟨β, tr₂.b.val, tr₂.b.mac2⟩
-  | ⟨6, _⟩ => ⟨β, tr₂.c.val, tr₂.c.mac2⟩
+  | ⟨0, _⟩ => ⟨tr.a.val, tr.b.val, tr.c.val⟩
+  | ⟨1, _⟩ => ⟨k1, tr.a.val, tr.a.mac1⟩
+  | ⟨2, _⟩ => ⟨k1, tr.b.val, tr.b.mac1⟩
+  | ⟨3, _⟩ => ⟨k1, tr.c.val, tr.c.mac1⟩
+  | ⟨4, _⟩ => ⟨k2, tr.a.val, tr.a.mac2⟩
+  | ⟨5, _⟩ => ⟨k2, tr.b.val, tr.b.mac2⟩
+  | ⟨6, _⟩ => ⟨k2, tr.c.val, tr.c.mac2⟩
 
 /-- Extract a party's `PartyAuthTriple` from a `Fin 7 → TripleShare R` tuple by reading `(a, b, c)`
 from index `0`, `mac1` tags from `(1..3).c`, and `mac2` tags from `(4..6).c`. -/
@@ -542,35 +497,24 @@ from index `0`, `mac1` tags from `(1..3).c`, and `mac2` tags from `(4..6).c`. -/
   b := ⟨(t 0).b, (t 2).c, (t 5).c⟩
   c := ⟨(t 0).c, (t 3).c, (t 6).c⟩
 
-@[simp] theorem extractTriple_toTripleShares₁ {R : Type} [Zero R]
-    (α : R) (tr₁ : PartyAuthTriple R) :
-    extractTriple (toTripleShares₁ α tr₁) = tr₁ := by
+@[simp] theorem extractTriple_toTripleShares {R : Type}
+    (k1 k2 : R) (tr : PartyAuthTriple R) :
+    extractTriple (toTripleShares k1 k2 tr) = tr := by
   ext <;> rfl
 
-@[simp] theorem extractTriple_toTripleShares₂ {R : Type} [Zero R]
-    (β : R) (tr₂ : PartyAuthTriple R) :
-    extractTriple (toTripleShares₂ β tr₂) = tr₂ := by
-  ext <;> rfl
-
-/-- **Exact 7-relation reduction equivalence** ([BonehShoup2023], §23.2.4.8):
-`ProductRelations (toTripleShares₁ α tr₁) (toTripleShares₂ β tr₂)` holds over `ZMod q` if and
-only if `(tr₁, tr₂)` is a valid authenticated Beaver triple under `(α, β)`. -/
-theorem productRelations_toTripleShares_iff {q : ℕ} (α β : ZMod q)
+/-- **Exact 7-relation reduction equivalence** ([BonehShoup2023], §23.2.4.8, printed pp. 1017–1018):
+`ProductRelations (toTripleShares k1₁ k2₁ tr₁) (toTripleShares k1₂ k2₂ tr₂)` holds over `ZMod q` if
+and only if `(tr₁, tr₂)` is a valid authenticated Beaver triple under reconstructed keys
+`(k1₁ + k1₂, k2₁ + k2₂)`. -/
+theorem productRelations_toTripleShares_iff {q : ℕ} (k1₁ k2₁ k1₂ k2₂ : ZMod q)
     (tr₁ tr₂ : PartyAuthTriple (ZMod q)) :
-    ProductRelations (toTripleShares₁ α tr₁) (toTripleShares₂ β tr₂) ↔
-      PartyAuthTriple.Valid α β tr₁ tr₂ := by
+    ProductRelations (toTripleShares k1₁ k2₁ tr₁) (toTripleShares k1₂ k2₂ tr₂) ↔
+      PartyAuthTriple.Valid (k1₁ + k1₂) (k2₁ + k2₂) tr₁ tr₂ := by
   constructor
   · intro h
-    refine ⟨?_, ⟨?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
-    · simpa [toTripleShares₁, toTripleShares₂] using h 0
-    · simpa [toTripleShares₁, toTripleShares₂] using (h 1).symm
-    · simpa [toTripleShares₁, toTripleShares₂] using (h 4).symm
-    · simpa [toTripleShares₁, toTripleShares₂] using (h 2).symm
-    · simpa [toTripleShares₁, toTripleShares₂] using (h 5).symm
-    · simpa [toTripleShares₁, toTripleShares₂] using (h 3).symm
-    · simpa [toTripleShares₁, toTripleShares₂] using (h 6).symm
+    exact ⟨h 0, ⟨(h 1).symm, (h 4).symm⟩, ⟨(h 2).symm, (h 5).symm⟩, ⟨(h 3).symm, (h 6).symm⟩⟩
   · rintro ⟨h0, ⟨h1, h4⟩, ⟨h2, h5⟩, ⟨h3, h6⟩⟩ k
-    fin_cases k <;> simp only [toTripleShares₁, toTripleShares₂, add_zero, zero_add]
+    fin_cases k
     · exact h0
     · exact h1.symm
     · exact h2.symm
@@ -582,40 +526,43 @@ theorem productRelations_toTripleShares_iff {q : ℕ} (α β : ZMod q)
 /-! ### Completeness, corrupt-dealer soundness (`14 / (q - 8)`), and corrupt-party privacy -/
 
 /-- Honest party verification for authenticated Beaver-triple checking in Protocol 23.5 (`m = 7`)
-with MAC keys `(α, β)`: each party extracts its candidate triple from `d_i.triples`, checks that
-`d_i.triples` matches `toTripleShares₁ α` / `toTripleShares₂ β`, and otherwise aborts immediately;
-when both local consistency checks pass, the parties run `honestPartiesRun q 7 hq d₁ d₂`. -/
+with additive MAC key shares `(k1₁, k2₁)` for `P₁` and `(k1₂, k2₂)` for `P₂`
+([BonehShoup2023], §23.2.4.8, printed pp. 1017–1018): each party extracts its candidate triple from
+`d_i.triples`, checks that `d_i.triples` matches `toTripleShares k1_i k2_i`, and otherwise aborts
+immediately; when both local consistency checks pass, the parties run
+`honestPartiesRun q 7 hq d₁ d₂`. -/
 @[expose] noncomputable def honestAuthPartiesRun (q : ℕ) [Fact (Nat.Prime q)] (hq : 14 < q)
-    (α β : ZMod q) (d₁ d₂ : PartyDeal q 7) : ProbComp (Bool × Bool) :=
-  if d₁.triples = toTripleShares₁ α (extractTriple d₁.triples) ∧
-     d₂.triples = toTripleShares₂ β (extractTriple d₂.triples) then
+    (k1₁ k2₁ k1₂ k2₂ : ZMod q) (d₁ d₂ : PartyDeal q 7) : ProbComp (Bool × Bool) :=
+  if d₁.triples = toTripleShares k1₁ k2₁ (extractTriple d₁.triples) ∧
+     d₂.triples = toTripleShares k1₂ k2₂ (extractTriple d₂.triples) then
     honestPartiesRun q 7 hq d₁ d₂
   else
     return (false, false)
 
-/-- Full honest execution of the authenticated Beaver-triple check on `(α, β, tr₁, tr₂)`:
-honest dealer `deal` on `(toTripleShares₁ α tr₁, toTripleShares₂ β tr₂)` followed by
-`honestAuthPartiesRun`. -/
+/-- Full honest execution of the authenticated Beaver-triple check on additive key shares
+`(k1₁, k2₁)`, `(k1₂, k2₂)` and triple shares `(tr₁, tr₂)`: honest dealer `deal` on
+`(toTripleShares k1₁ k2₁ tr₁, toTripleShares k1₂ k2₂ tr₂)` followed by `honestAuthPartiesRun`. -/
 @[expose] noncomputable def checkAuthTriple (q : ℕ) [Fact (Nat.Prime q)] (hq : 14 < q)
-    (α β : ZMod q) (tr₁ tr₂ : PartyAuthTriple (ZMod q)) : ProbComp (Bool × Bool) := do
-  let dd ← deal (toTripleShares₁ α tr₁) (toTripleShares₂ β tr₂)
-  honestAuthPartiesRun q hq α β dd.1 dd.2
+    (k1₁ k2₁ k1₂ k2₂ : ZMod q) (tr₁ tr₂ : PartyAuthTriple (ZMod q)) : ProbComp (Bool × Bool) := do
+  let (d₁, d₂) ← deal (toTripleShares k1₁ k2₁ tr₁) (toTripleShares k1₂ k2₂ tr₂)
+  honestAuthPartiesRun q hq k1₁ k2₁ k1₂ k2₂ d₁ d₂
 
 /-- **Completeness (`= 1`)**: when `q > 14` is prime and `(tr₁, tr₂)` is a valid authenticated
-Beaver triple under `(α, β)`, `checkAuthTriple` accepts for both parties with probability `1`. -/
+Beaver triple under `(k1₁ + k1₂, k2₁ + k2₂)`, `checkAuthTriple` accepts for both parties with
+probability `1`. -/
 theorem eval_checkAuthTriple_eq_pure {q : ℕ} [Fact (Nat.Prime q)] (hq : 14 < q)
-    {α β : ZMod q} {tr₁ tr₂ : PartyAuthTriple (ZMod q)}
-    (hvalid : PartyAuthTriple.Valid α β tr₁ tr₂) :
-    ProbComp.eval (checkAuthTriple q hq α β tr₁ tr₂) = PMF.pure (true, true) := by
-  let t₁ := toTripleShares₁ α tr₁
-  let t₂ := toTripleShares₂ β tr₂
+    {k1₁ k2₁ k1₂ k2₂ : ZMod q} {tr₁ tr₂ : PartyAuthTriple (ZMod q)}
+    (hvalid : PartyAuthTriple.Valid (k1₁ + k1₂) (k2₁ + k2₂) tr₁ tr₂) :
+    ProbComp.eval (checkAuthTriple q hq k1₁ k2₁ k1₂ k2₂ tr₁ tr₂) = PMF.pure (true, true) := by
+  let t₁ := toTripleShares k1₁ k2₁ tr₁
+  let t₂ := toTripleShares k1₂ k2₂ tr₂
   have hrel : ProductRelations t₁ t₂ :=
-    (productRelations_toTripleShares_iff α β tr₁ tr₂).mpr hvalid
+    (productRelations_toTripleShares_iff k1₁ k2₁ k1₂ k2₂ tr₁ tr₂).mpr hvalid
   have hred :
-      ProbComp.eval (checkAuthTriple q hq α β tr₁ tr₂) =
+      ProbComp.eval (checkAuthTriple q hq k1₁ k2₁ k1₂ k2₂ tr₁ tr₂) =
         ProbComp.eval (do
           let dd ← deal t₁ t₂
-          honestPartiesRun q 7 hq dd.1 dd.2) := by
+          honestPartiesRun q 7 hq dd.fst dd.snd) := by
     simp only [checkAuthTriple, ProbComp.eval_bind]
     refine PMF.bind_congr_on_support _ _ _ fun dd hdd => ?_
     simp only [deal, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
@@ -623,9 +570,10 @@ theorem eval_checkAuthTriple_eq_pure {q : ℕ} [Fact (Nat.Prime q)] (hq : 14 < q
     rcases hdd with ⟨e₁, _, a02, _, b02, _, hdd'⟩
     rcases hdd'.symm with rfl
     have hcons :
-        (e₁.toDeal t₁).triples = toTripleShares₁ α (extractTriple (e₁.toDeal t₁).triples) ∧
+        (e₁.toDeal t₁).triples = toTripleShares k1₁ k2₁ (extractTriple (e₁.toDeal t₁).triples) ∧
         ((honestC2 t₁ t₂ e₁ a02 b02).toDeal t₂).triples =
-          toTripleShares₂ β (extractTriple ((honestC2 t₁ t₂ e₁ a02 b02).toDeal t₂).triples) := by
+          toTripleShares k1₂ k2₂
+            (extractTriple ((honestC2 t₁ t₂ e₁ a02 b02).toDeal t₂).triples) := by
       simp [t₁, t₂]
     dsimp only [t₁, t₂] at hcons
     dsimp only [honestAuthPartiesRun]
@@ -636,18 +584,20 @@ theorem eval_checkAuthTriple_eq_pure {q : ℕ} [Fact (Nat.Prime q)] (hq : 14 < q
 
 /-- **Corrupt-dealer soundness (`14 / (q - 8)`)**: for prime `q > 14` and arbitrary corrupt dealer
 messages `(d₁, d₂) : PartyDeal q 7 × PartyDeal q 7`, if the extracted triple fails
-`PartyAuthTriple.Valid α β`, then either `P₁` or `P₂` finishes without aborting with probability
-at most `14 / (q - 8)` (from `ProductRelation.eval_honestPartiesRun_accept_le` at `m = 7`). -/
+`PartyAuthTriple.Valid (k1₁ + k1₂) (k2₁ + k2₂)`, then either `P₁` or `P₂` finishes without aborting
+with probability at most `14 / (q - 8)` (from `ProductRelation.eval_honestPartiesRun_accept_le` at
+`m = 7`). -/
 theorem eval_honestAuthPartiesRun_accept_le {q : ℕ} [Fact (Nat.Prime q)] (hq : 14 < q)
-    {α β : ZMod q} {d₁ d₂ : PartyDeal q 7}
-    (hnot : ¬ PartyAuthTriple.Valid α β (extractTriple d₁.triples) (extractTriple d₂.triples)) :
-    (ProbComp.eval (honestAuthPartiesRun q hq α β d₁ d₂)).toOuterMeasure
-        { res : Bool × Bool | res.1 = true ∨ res.2 = true } ≤
+    {k1₁ k2₁ k1₂ k2₂ : ZMod q} {d₁ d₂ : PartyDeal q 7}
+    (hnot : ¬ PartyAuthTriple.Valid (k1₁ + k1₂) (k2₁ + k2₂)
+        (extractTriple d₁.triples) (extractTriple d₂.triples)) :
+    (ProbComp.eval (honestAuthPartiesRun q hq k1₁ k2₁ k1₂ k2₂ d₁ d₂)).toOuterMeasure
+        { res : Bool × Bool | res.fst = true ∨ res.snd = true } ≤
       (14 : ℝ≥0∞) / ((q - 8 : ℕ) : ℝ≥0∞) := by
   dsimp only [honestAuthPartiesRun]
   split_ifs with hcons
   · have hnotRel : ¬ ProductRelations d₁.triples d₂.triples := by
-      rw [hcons.1, hcons.2, productRelations_toTripleShares_iff]
+      rw [hcons.left, hcons.right, productRelations_toTripleShares_iff]
       exact hnot
     have hbound := eval_honestPartiesRun_accept_le (m := 7) hq hnotRel
     rw [show (2 * ((7 : ℕ) : ℝ≥0∞)) = 14 by norm_num, show q - 7 - 1 = q - 8 by omega] at hbound
@@ -657,26 +607,57 @@ theorem eval_honestAuthPartiesRun_accept_le {q : ℕ} [Fact (Nat.Prime q)] (hq :
     · exfalso; simp at hmem
     · exact zero_le
 
-/-- A two-party authenticated Beaver-triple instance `(α, β, tr₁, tr₂)`. -/
+/-- A two-party authenticated Beaver-triple instance carrying `P₁`'s additive key shares
+`(k1₁, k2₁)`, `P₂`'s additive key shares `(k1₂, k2₂)`, and triple shares `(triple1, triple2)`
+([BonehShoup2023], §23.2.4.2, Protocol 23.3, printed p. 1012; §23.2.4.8, printed pp. 1017–1018). -/
 @[ext] structure AuthTripleInstance (R : Type) where
-  /-- `P₁`'s secret MAC key `α`. -/
-  key1 : R
-  /-- `P₂`'s secret MAC key `β`. -/
-  key2 : R
+  /-- `P₁`'s additive share `k^(1)_1` of `P₁`'s MAC key `K^(1) = k^(1)_1 + k^(1)_2`. -/
+  k1₁ : R
+  /-- `P₁`'s additive share `k^(2)_1` of `P₂`'s MAC key `K^(2) = k^(2)_1 + k^(2)_2`. -/
+  k2₁ : R
+  /-- `P₂`'s additive share `k^(1)_2` of `P₁`'s MAC key `K^(1) = k^(1)_1 + k^(1)_2`. -/
+  k1₂ : R
+  /-- `P₂`'s additive share `k^(2)_2` of `P₂`'s MAC key `K^(2) = k^(2)_1 + k^(2)_2`. -/
+  k2₂ : R
   /-- `P₁`'s shares of the authenticated Beaver triple `(a, b, c)`. -/
   triple1 : PartyAuthTriple R
   /-- `P₂`'s shares of the authenticated Beaver triple `(a, b, c)`. -/
   triple2 : PartyAuthTriple R
   deriving DecidableEq, Inhabited, Repr
 
-/-- Validity of `inst : AuthTripleInstance R`. -/
+/-- Validity of `inst : AuthTripleInstance R` under reconstructed keys
+`(inst.k1₁ + inst.k1₂, inst.k2₁ + inst.k2₂)`. -/
 @[expose] def AuthTripleInstance.Valid {R : Type} [CommRing R] (inst : AuthTripleInstance R) :
     Prop :=
-  PartyAuthTriple.Valid inst.key1 inst.key2 inst.triple1 inst.triple2
+  PartyAuthTriple.Valid (inst.k1₁ + inst.k1₂) (inst.k2₁ + inst.k2₂) inst.triple1 inst.triple2
 
 instance {R : Type} [CommRing R] [DecidableEq R] (inst : AuthTripleInstance R) :
     Decidable inst.Valid :=
-  inferInstanceAs (Decidable (PartyAuthTriple.Valid inst.key1 inst.key2 inst.triple1 inst.triple2))
+  inferInstanceAs
+    (Decidable (PartyAuthTriple.Valid (inst.k1₁ + inst.k1₂) (inst.k2₁ + inst.k2₂)
+      inst.triple1 inst.triple2))
+
+/-- Pack an authenticated-triple sampler `chooseInputs` into `Fin 7 → TripleShare (ZMod q)` pairs
+via `toTripleShares`. -/
+@[expose] def AuthTripleInstance.packChooseInputs {q : ℕ} {σ : Type}
+    (chooseInputs : ProbComp (AuthTripleInstance (ZMod q) × σ)) :
+    ProbComp ((Fin 7 → TripleShare (ZMod q)) × (Fin 7 → TripleShare (ZMod q)) × σ) := do
+  let (inst, st) ← chooseInputs
+  return (toTripleShares inst.k1₁ inst.k2₁ inst.triple1,
+    toTripleShares inst.k1₂ inst.k2₂ inst.triple2, st)
+
+private theorem productRelations_of_mem_support_packChooseInputs {q : ℕ} {σ : Type}
+    {chooseInputs : ProbComp (AuthTripleInstance (ZMod q) × σ)}
+    (hvalid : ∀ inst st, (inst, st) ∈ (ProbComp.eval chooseInputs).support → inst.Valid)
+    {t₁ t₂ : Fin 7 → TripleShare (ZMod q)} {st : σ}
+    (hx : (t₁, t₂, st) ∈
+      (ProbComp.eval (AuthTripleInstance.packChooseInputs chooseInputs)).support) :
+    ProductRelations t₁ t₂ := by
+  simp only [AuthTripleInstance.packChooseInputs, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hx
+  rcases hx with ⟨⟨inst, st'⟩, hinst, rfl, rfl, rfl⟩
+  exact (productRelations_toTripleShares_iff
+    inst.k1₁ inst.k2₁ inst.k1₂ inst.k2₂ inst.triple1 inst.triple2).mpr (hvalid inst st hinst)
 
 /-- Interactive adversary corrupting `P₁` in the 7-relation authenticated-triple check. -/
 structure AuthCorruptP1Adversary (q : ℕ) (σ : Type) where
@@ -689,34 +670,29 @@ structure AuthCorruptP1Adversary (q : ℕ) (σ : Type) where
   /-- Outputs final Boolean bit after observing `P₂`'s abort/accept status. -/
   finish : σ → Option Bool → ProbComp Bool
 
-/-- Embed `AuthCorruptP1Adversary q σ` into `CorruptP1Adversary q 7 σ` via `toTripleShares₁` and
-`toTripleShares₂`. In the resulting simulated experiment `experiment1P1`, `S_D^(1)` sees only
-`toTripleShares₁ inst.key1 inst.triple1` and ignores `inst.key2` and `inst.triple2`. -/
+/-- Embed `AuthCorruptP1Adversary q σ` into `CorruptP1Adversary q 7 σ` via `toTripleShares`. In
+the resulting simulated experiment `experiment1P1`, `S_D^(1)` sees only
+`toTripleShares inst.k1₁ inst.k2₁ inst.triple1` and ignores `inst.k1₂`, `inst.k2₂`, and
+`inst.triple2`. -/
 @[expose] def AuthCorruptP1Adversary.toProductAdversary {q : ℕ} {σ : Type}
     (A : AuthCorruptP1Adversary q σ) : CorruptP1Adversary q 7 σ where
-  chooseInputs := do
-    let (inst, st) ← A.chooseInputs
-    return (toTripleShares₁ inst.key1 inst.triple1, toTripleShares₂ inst.key2 inst.triple2, st)
+  chooseInputs := AuthTripleInstance.packChooseInputs A.chooseInputs
   chooseChallenge := A.chooseChallenge
   sendOpening := A.sendOpening
   finish := A.finish
 
 /-- **Corrupt-`P₁` exact simulation privacy** (from Fact 23.2 in
-`ProductRelation.eval_experiment0P1_eq_experiment1P1`): when `q > 14` is prime and every instance in
-the support of `A.chooseInputs` satisfies `AuthTripleInstance.Valid`, the real and simulated
+`ProductRelation.eval_experiment0P1_eq_experiment1P1`, [BonehShoup2023], §23.2.4.7, printed
+pp. 1016–1017; §23.2.4.8, printed pp. 1017–1018): when `q > 14` is prime and every instance in the
+support of `A.chooseInputs` satisfies `AuthTripleInstance.Valid`, the real and simulated
 experiments induce identical output distributions on `Bool`. -/
 theorem eval_authExperiment0P1_eq_experiment1P1 {q : ℕ} [Fact (Nat.Prime q)] (hq : 14 < q)
     {σ : Type} (A : AuthCorruptP1Adversary q σ)
     (hvalid : ∀ inst st, (inst, st) ∈ (ProbComp.eval A.chooseInputs).support → inst.Valid) :
     ProbComp.eval (experiment0P1 q 7 A.toProductAdversary) =
-      ProbComp.eval (experiment1P1 q 7 A.toProductAdversary) := by
-  refine eval_experiment0P1_eq_experiment1P1 (m := 7) hq A.toProductAdversary ?_
-  intro t₁ t₂ st hx
-  simp only [AuthCorruptP1Adversary.toProductAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hx
-  rcases hx with ⟨⟨inst, st'⟩, hinst, rfl, rfl, rfl⟩
-  exact (productRelations_toTripleShares_iff inst.key1 inst.key2 inst.triple1 inst.triple2).mpr
-    (hvalid inst st hinst)
+      ProbComp.eval (experiment1P1 q 7 A.toProductAdversary) :=
+  eval_experiment0P1_eq_experiment1P1 (m := 7) hq A.toProductAdversary fun _ _ _ hx =>
+    productRelations_of_mem_support_packChooseInputs hvalid hx
 
 /-- Interactive adversary corrupting `P₂` in the 7-relation authenticated-triple check. -/
 structure AuthCorruptP2Adversary (q : ℕ) (σ : Type) where
@@ -730,32 +706,27 @@ structure AuthCorruptP2Adversary (q : ℕ) (σ : Type) where
   /-- Outputs final Boolean bit after observing `P₁`'s acceptance decision. -/
   finish : σ → Bool → ProbComp Bool
 
-/-- Embed `AuthCorruptP2Adversary q σ` into `CorruptP2Adversary q 7 σ` via `toTripleShares₁` and
-`toTripleShares₂`. In the resulting simulated experiment `experiment1P2`, `S_D^(2)` sees only
-`toTripleShares₂ inst.key2 inst.triple2` and ignores `inst.key1` and `inst.triple1`. -/
+/-- Embed `AuthCorruptP2Adversary q σ` into `CorruptP2Adversary q 7 σ` via `toTripleShares`. In
+the resulting simulated experiment `experiment1P2`, `S_D^(2)` sees only
+`toTripleShares inst.k1₂ inst.k2₂ inst.triple2` and ignores `inst.k1₁`, `inst.k2₁`, and
+`inst.triple1`. -/
 @[expose] def AuthCorruptP2Adversary.toProductAdversary {q : ℕ} {σ : Type}
     (A : AuthCorruptP2Adversary q σ) : CorruptP2Adversary q 7 σ where
-  chooseInputs := do
-    let (inst, st) ← A.chooseInputs
-    return (toTripleShares₁ inst.key1 inst.triple1, toTripleShares₂ inst.key2 inst.triple2, st)
+  chooseInputs := AuthTripleInstance.packChooseInputs A.chooseInputs
   sendOpening := A.sendOpening
   finish := A.finish
 
 /-- **Corrupt-`P₂` exact simulation privacy** (from Fact 23.2 in
-`ProductRelation.eval_experiment0P2_eq_experiment1P2`): when `q > 14` is prime and every instance in
-the support of `A.chooseInputs` satisfies `AuthTripleInstance.Valid`, the real and simulated
+`ProductRelation.eval_experiment0P2_eq_experiment1P2`, [BonehShoup2023], §23.2.4.7, printed
+pp. 1016–1017; §23.2.4.8, printed pp. 1017–1018): when `q > 14` is prime and every instance in the
+support of `A.chooseInputs` satisfies `AuthTripleInstance.Valid`, the real and simulated
 experiments induce identical output distributions on `Bool`. -/
 theorem eval_authExperiment0P2_eq_experiment1P2 {q : ℕ} [Fact (Nat.Prime q)] (hq : 14 < q)
     {σ : Type} (A : AuthCorruptP2Adversary q σ)
     (hvalid : ∀ inst st, (inst, st) ∈ (ProbComp.eval A.chooseInputs).support → inst.Valid) :
     ProbComp.eval (experiment0P2 q 7 hq A.toProductAdversary) =
-      ProbComp.eval (experiment1P2 q 7 hq A.toProductAdversary) := by
-  refine eval_experiment0P2_eq_experiment1P2 (m := 7) hq A.toProductAdversary ?_
-  intro t₁ t₂ st hx
-  simp only [AuthCorruptP2Adversary.toProductAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hx
-  rcases hx with ⟨⟨inst, st'⟩, hinst, rfl, rfl, rfl⟩
-  exact (productRelations_toTripleShares_iff inst.key1 inst.key2 inst.triple1 inst.triple2).mpr
-    (hvalid inst st hinst)
+      ProbComp.eval (experiment1P2 q 7 hq A.toProductAdversary) :=
+  eval_experiment0P2_eq_experiment1P2 (m := 7) hq A.toProductAdversary fun _ _ _ hx =>
+    productRelations_of_mem_support_packChooseInputs hvalid hx
 
 end Cslib.Crypto.Protocols.MPC.ProductRelation
