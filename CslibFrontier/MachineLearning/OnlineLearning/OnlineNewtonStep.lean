@@ -8,19 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
-public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
-public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Order.Filter.Extr
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
-import Mathlib.Analysis.Matrix.Spectrum
+import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -99,7 +99,7 @@ Exact section, lemma, and theorem numbers in the sources below are unverified ag
 public section
 
 open Finset Matrix Real Set
-open scoped RealInnerProductSpace MatrixOrder
+open scoped RealInnerProductSpace
 
 namespace Cslib.MachineLearning.OnlineLearning.OCO
 
@@ -231,7 +231,8 @@ theorem IsExpConcaveOn.quadratic_lower_bound {E : Type*} [NormedAddCommGroup E]
   nlinarith
 
 /-- **Quadratic lower bound under diameter and gradient bounds** [Hazan2022, HazanAgarwalKale2007]:
-for `0 < β ≤ (1 / 2) * min (1 / (4 * G * D)) α`, `‖g‖ ≤ G`, and `‖y - x‖ ≤ D`,
+for `0 < β` with `2 * β ≤ α` and `β * G * D ≤ 3 / 8` (covering the standard choice
+`β ≤ (1 / 2) * min (1 / (4 * G * D)) α`), `‖g‖ ≤ G`, and `‖y - x‖ ≤ D`,
 `f x + ⟪g, y - x⟫ + β / 2 * ⟪g, y - x⟫ ^ 2 ≤ f y`. -/
 theorem IsExpConcaveOn.quadratic_lower_bound_of_bounds {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] [CompleteSpace E] {K : Set E} {α β G D : ℝ} {f : E → ℝ}
@@ -372,12 +373,12 @@ theorem mahalanobisSq_vecMulVec (g v : EuclideanSpace ℝ (Fin d)) :
   simp only [mahalanobisSq, vecMulVec_mulVec, op_smul_eq_smul, dotProduct_smul, smul_eq_mul,
     EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm g.ofLp v.ofLp, sq]
 
+open scoped MatrixOrder in
 /-- The symmetric positive-definite square root `CFC.sqrt A` as a continuous linear equivalence on
 `EuclideanSpace ℝ (Fin d)`. -/
 private noncomputable def sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
     EuclideanSpace ℝ (Fin d) ≃L[ℝ] EuclideanSpace ℝ (Fin d) := by
   set S := CFC.sqrt A
-  have hSn : 0 ≤ S := CFC.sqrt_nonneg A
   have hSdet : S.det = √A.det := by simpa using hA.posSemidef.det_sqrt
   have hSdet0 : S.det ≠ 0 := by rw [hSdet]; exact (Real.sqrt_pos.mpr hA.det_pos).ne'
   have hSS : S * S⁻¹ = 1 := mul_nonsing_inv S (isUnit_iff_ne_zero.mpr hSdet0)
@@ -396,6 +397,7 @@ private noncomputable def sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.Pos
         change (S *ᵥ (S⁻¹ *ᵥ v.ofLp)) i = v.ofLp i
         rw [mulVec_mulVec, hSS, one_mulVec] }
 
+open scoped MatrixOrder in
 private theorem norm_sq_sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
     (v : EuclideanSpace ℝ (Fin d)) :
     ‖sqrtEquiv hA v‖ ^ 2 = mahalanobisSq A v := by
@@ -451,26 +453,19 @@ theorem mahalanobisProj_eq_iff_isMinOn {K : Set (EuclideanSpace ℝ (Fin d))}
   simp only [mahalanobisProj, hA, ↓reduceDIte]
   rw [ContinuousLinearEquiv.symm_apply_eq,
     Cslib.metricProjection_eq_iff_forall_norm_le hc' hK' (Set.mem_image_of_mem _ hx)]
+  have hneg (v : EuclideanSpace ℝ (Fin d)) :
+      mahalanobisSq A (y - v) = mahalanobisSq A (v - y) := by
+    simp only [mahalanobisSq]
+    have : (y - v).ofLp = -(v - y).ofLp := by ext i; simp
+    rw [this, mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
   constructor
   · intro h z hz
     have hle := h (sqrtEquiv hA z) (Set.mem_image_of_mem _ hz)
     have hsq := pow_le_pow_left₀ (norm_nonneg _) hle 2
-    rw [← map_sub, norm_sq_sqrtEquiv hA, ← map_sub, norm_sq_sqrtEquiv hA] at hsq
-    simpa only [mahalanobisSq, neg_sub, sub_neg_eq_add, mulVec_neg, dotProduct_neg, neg_neg] using
-      (by
-        have hneg (w : EuclideanSpace ℝ (Fin d)) :
-            mahalanobisSq A (y - w) = mahalanobisSq A (w - y) := by
-          simp only [mahalanobisSq]
-          have : (y - w).ofLp = -(w - y).ofLp := by ext i; simp
-          rw [this, mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
-        rwa [hneg x, hneg z] at hsq)
+    rw [← map_sub, norm_sq_sqrtEquiv hA, ← map_sub, norm_sq_sqrtEquiv hA, hneg x, hneg z] at hsq
+    exact hsq
   · rintro h w ⟨z, hz, rfl⟩
     have hmin : mahalanobisSq A (x - y) ≤ mahalanobisSq A (z - y) := h hz
-    have hneg (v : EuclideanSpace ℝ (Fin d)) :
-        mahalanobisSq A (y - v) = mahalanobisSq A (v - y) := by
-      simp only [mahalanobisSq]
-      have : (y - v).ofLp = -(v - y).ofLp := by ext i; simp
-      rw [this, mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
     have hsq : ‖sqrtEquiv hA y - sqrtEquiv hA x‖ ^ 2 ≤ ‖sqrtEquiv hA y - sqrtEquiv hA z‖ ^ 2 := by
       rw [← map_sub, norm_sq_sqrtEquiv hA, ← map_sub, norm_sq_sqrtEquiv hA, hneg x, hneg z]
       exact hmin
@@ -762,8 +757,6 @@ private theorem ons_step_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClos
   change mahalanobisSq M (x (t + 1) - u) ≤
     mahalanobisSq M (x t - (1 / β) • M⁻¹.toEuclideanLin g - u) at hpyth
   have hMM : M * M⁻¹ = 1 := mul_nonsing_inv M ((isUnit_iff_isUnit_det M).mp hM.isUnit)
-  have hMT : Mᵀ = M := hM.isHermitian.isSymm.eq
-  have hM_inv_T : (M⁻¹)ᵀ = M⁻¹ := hM.inv.isHermitian.isSymm.eq
   have hexpand : mahalanobisSq M (x t - (1 / β) • M⁻¹.toEuclideanLin g - u) =
       mahalanobisSq M (x t - u) - 2 / β * ⟪g, x t - u⟫ +
         1 / β ^ 2 * (g.ofLp ⬝ᵥ (M⁻¹ *ᵥ g.ofLp)) := by
@@ -945,10 +938,9 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
       have hGD_le : G * D ≤ (1 / α + G * D) * (d : ℝ) :=
         (by linarith [div_pos one_pos hα] : G * D ≤ 1 / α + G * D).trans
           (le_mul_of_one_le_right hpos.le hd1)
-      have hprod_nn : 0 ≤ (1 / α + G * D) * (d : ℝ) := by positivity
       calc f 0 x₀ - f 0 u ≤ G * D := h1
         _ ≤ (1 / α + G * D) * (d : ℝ) := hGD_le
-        _ ≤ 5 * ((1 / α + G * D) * (d : ℝ)) * (1 / 2) := by linarith
+        _ ≤ 5 * ((1 / α + G * D) * (d : ℝ)) * (1 / 2) := by nlinarith
         _ ≤ 5 * ((1 / α + G * D) * (d : ℝ)) * Real.log ((1 : ℝ) + 1) :=
           mul_le_mul_of_nonneg_left hlog2 (by positivity)
         _ = 5 * (1 / α + G * D) * (d : ℝ) * Real.log ((1 : ℝ) + 1) := by ring

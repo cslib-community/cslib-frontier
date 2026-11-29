@@ -244,6 +244,12 @@ noncomputable def entropicFTRLProb (η : ℕ → ℝ) (loss : ℕ → ι → ℝ
   Real.exp (-(η t * ∑ s ∈ range t, loss s i)) /
     ∑ j, Real.exp (-(η t * ∑ s ∈ range t, loss s j))
 
+theorem entropicFTRLProb_def (η : ℕ → ℝ) (loss : ℕ → ι → ℝ) (t : ℕ) (i : ι) :
+    entropicFTRLProb η loss t i =
+      Real.exp (-(η t * ∑ s ∈ range t, loss s i)) /
+        ∑ j, Real.exp (-(η t * ∑ s ∈ range t, loss s j)) := by
+  rw [entropicFTRLProb]
+
 theorem entropicFTRLProb_pos [Nonempty ι] (η : ℕ → ℝ) (loss : ℕ → ι → ℝ) (t : ℕ) (i : ι) :
     0 < entropicFTRLProb η loss t i :=
   div_pos (Real.exp_pos _) (Finset.sum_pos (fun _ _ => Real.exp_pos _) Finset.univ_nonempty)

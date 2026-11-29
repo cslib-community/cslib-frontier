@@ -10,6 +10,7 @@ module
 import CslibFrontier.MachineLearning.OnlineLearning.EntropicFTRL
 import CslibFrontier.MachineLearning.OnlineLearning.FTRL
 import CslibFrontier.MachineLearning.OnlineLearning.OnlineNewtonStep
+import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.InnerProductSpace.Calculus
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -134,7 +135,11 @@ example : (fun _ : Fin 2 => (1 : ℝ)) ∉ simplex (Fin 2) := fun h => by
   norm_num at hsum
 
 /-- Concrete round-0 check: entropic FTRL on `Fin 2` starts at the uniform distribution `(1/2, 1/2)`
-and agrees uniquely with Hedge. -/
+for any learning-rate schedule `η` and agrees uniquely with Hedge for constant `η`. -/
+example (η : ℕ → ℝ) (loss : ℕ → Fin 2 → ℝ) (i : Fin 2) :
+    entropicFTRLProb η loss 0 i = 1 / 2 := by
+  simp [entropicFTRLProb_def]
+
 example (loss : ℕ → Fin 2 → ℝ) (i : Fin 2) :
     prob (hedgeFactor 1) loss 0 i = 1 / 2 := by
   simp [prob, potential, weight]
