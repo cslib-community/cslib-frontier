@@ -43,7 +43,8 @@ every embedding `V ↪ W` (`Cslib.Circuits.IncidenceCNF.isAffineProjection_P`).
   endpoints marked.
 * `Cslib.Circuits.IncidenceCNF.eval_P`, `Cslib.Circuits.IncidenceCNF.aeval_P`: the value of `P` at
   every point.
-* `Cslib.Circuits.IncidenceCNF.isAffineProjection_P`,
+* `Cslib.Circuits.IncidenceCNF.aeval_restrict_P`,
+  `Cslib.Circuits.IncidenceCNF.isAffineProjection_P`,
   `Cslib.Circuits.IncidenceCNF.computedWithin_P_of_embedding`: restriction to a subset of the
   vertices.
 
@@ -225,30 +226,19 @@ private theorem sum_extend {R : Type*} [AddCommMonoid R] (f : V ↪ W) (G : (W �
     · rfl
 
 /-- **Restriction to a subset of the vertices.** For an embedding `f : V ↪ W`, setting the vertex
-and edge bits of `P_W` outside the image of `f` to one gives `P_V`, so `P_V` is an affine
-projection of `P_W`. -/
-theorem isAffineProjection_P {K : Type} [Field K] (f : V ↪ W) :
-    Arithmetic.IsAffineProjection (P V K) (P W K) := by
+and edge bits of `P_W` outside the image of `f` to one gives `P_V`. -/
+theorem aeval_restrict_P (R : Type*) [CommRing R] (f : V ↪ W) :
+    aeval (restrict R f) (P W R) = P V R := by
   classical
-  have hv (v : V) : restrict K f (.inl (f v)) = X (.inl v) := by
+  have hv (v : V) : restrict R f (.inl (f v)) = X (.inl v) := by
     simp only [restrict]; exact f.injective.extend_apply _ _ v
-  have hv' (w : W) (h : ¬∃ v, f v = w) : restrict K f (.inl w) = 1 := by
+  have hv' (w : W) (h : ¬∃ v, f v = w) : restrict R f (.inl w) = 1 := by
     simp only [restrict]; exact Function.extend_apply' _ _ _ h
-  have he (e : Edge V) : restrict K f (.inr (Edge.map f e)) = X (.inr e) := by
+  have he (e : Edge V) : restrict R f (.inr (Edge.map f e)) = X (.inr e) := by
     simp only [restrict]; exact (Edge.map_injective f).extend_apply _ _ e
-  have he' (e : Edge W) (h : ¬∃ e', Edge.map f e' = e) : restrict K f (.inr e) = 1 := by
+  have he' (e : Edge W) (h : ¬∃ e', Edge.map f e' = e) : restrict R f (.inr e) = 1 := by
     simp only [restrict]; exact Function.extend_apply' _ _ _ h
-  refine ⟨restrict K f, fun i => ?_, ?_⟩
-  · rcases i with w | e
-    · by_cases h : ∃ v, f v = w
-      · obtain ⟨v, rfl⟩ := h
-        exact .inr ⟨.inl v, 1, 0, by rw [hv]; simp⟩
-      · exact .inl ⟨1, by rw [hv' w h]; simp⟩
-    · by_cases h : ∃ e', Edge.map f e' = e
-      · obtain ⟨e', rfl⟩ := h
-        exact .inr ⟨.inr e', 1, 0, by rw [he]; simp⟩
-      · exact .inl ⟨1, by rw [he' e h]; simp⟩
-  have hP : P V K = aeval X (P V K) := (aeval_X_left_apply _).symm
+  have hP : P V R = aeval X (P V R) := (aeval_X_left_apply _).symm
   rw [hP, aeval_P, aeval_P]
   refine (sum_extend f _ fun x w hw hx => ?_).trans (Fintype.sum_congr _ _ fun x => ?_)
   · refine mul_eq_zero_of_left (prod_eq_zero (mem_univ w) ?_) _
@@ -265,6 +255,25 @@ theorem isAffineProjection_P {K : Type} [Field K] (f : V ↪ W) :
       · have h : ¬∃ e', Edge.map f e' = e := fun ⟨e', h⟩ => he₀ ⟨e', h⟩
         simp [he' e h]
       · simp only [he, inside_map_iff, hy]
+
+/-- `P_V` is an affine projection of `P_W` for every embedding `V ↪ W`. -/
+theorem isAffineProjection_P {K : Type} [Field K] (f : V ↪ W) :
+    Arithmetic.IsAffineProjection (P V K) (P W K) := by
+  classical
+  refine ⟨restrict K f, fun i => ?_, aeval_restrict_P K f⟩
+  rcases i with w | e
+  · by_cases h : ∃ v, f v = w
+    · obtain ⟨v, rfl⟩ := h
+      refine .inr ⟨.inl v, 1, 0, ?_⟩
+      simp only [restrict, f.injective.extend_apply]; simp
+    · refine .inl ⟨1, ?_⟩
+      simp only [restrict, Function.extend_apply' _ _ _ h]; simp
+  · by_cases h : ∃ e', Edge.map f e' = e
+    · obtain ⟨e', rfl⟩ := h
+      refine .inr ⟨.inr e', 1, 0, ?_⟩
+      simp only [restrict, (Edge.map_injective f).extend_apply]; simp
+    · refine .inl ⟨1, ?_⟩
+      simp only [restrict, Function.extend_apply' _ _ _ h]; simp
 
 /-- A circuit for `P_W` gives one for `P_V`, for every embedding `V ↪ W`, with at most five times
 as many nodes. -/
