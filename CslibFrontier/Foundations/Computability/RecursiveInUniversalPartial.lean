@@ -772,11 +772,9 @@ private theorem eval_round (o : ℕ →. ℕ) (e n : ℕ) (T : List ℕ) :
   rw [cRound, eval_comp', eval_prim, Part.bind_some, idx]
   simp only [Nat.unpair_pair, ofNat_encode, eval_cU0, eval_subst, eval_tableCode, eval_toAsk]
 
-private noncomputable def cStay : Code := prim (fun w => w.unpair.1) primrec_u1
 private noncomputable def cFlag : Code :=
   prim (fun w => Nat.pair w ((w.unpair.2 + 1) % 2))
     (primrec_pair _root_.Primrec.id (nat_mod.comp (_root_.Primrec.succ.comp primrec_u2) (const 2)))
-private noncomputable def cArg : Code := prim (fun x => x.unpair.1) primrec_u1
 private noncomputable def cHalf : Code :=
   prim (fun w => w.unpair.2 / 2) (nat_div.comp primrec_u2 (const 2))
 /-- On `⟨⟨⟨⟨e, n⟩, encode T⟩, 2q⟩, v⟩`, the state with the answer `v` at `q` recorded. -/
@@ -792,7 +790,7 @@ private noncomputable def cPush : Code :=
 /-- One round of the simulation: run against the table, and on a request ask the oracle and
 record its answer. The oracle is queried only on a request. -/
 private noncomputable def cStep : Code :=
-  comp (prec cStay (comp (comp cPush (pair cId (comp oracle cHalf))) cArg))
+  comp (prec left (comp (comp cPush (pair cId (comp oracle cHalf))) left))
     (comp cFlag (pair cId cRound))
 
 private theorem eval_step (g : ℕ →. ℕ) (e n : ℕ) (T : List ℕ) :
@@ -804,13 +802,13 @@ private theorem eval_step (g : ℕ →. ℕ) (e n : ℕ) (T : List ℕ) :
   | inl q =>
     have h1 : (2 * q + 1) % 2 = 1 := by omega
     have h2 : 2 * q / 2 = q := by omega
-    simp [cFlag, cStay, cArg, cHalf, cPush, eval_prim, eval_prec_pair, eval_comp', eval_oracle',
+    simp [cFlag, cHalf, cPush, eval_left', eval_prim, eval_prec_pair, eval_comp', eval_oracle',
       eval_pair_cId, h1, h2, Part.bind_some_eq_map, Part.map_map, Function.comp_def,
       Encodable.encode_list_cons]
     rfl
   | inr v =>
     have h1 : (2 * v + 1 + 1) % 2 = 0 := by omega
-    simp [cFlag, cStay, eval_prim, eval_prec_pair, eval_comp', h1]
+    simp [cFlag, eval_left', eval_prim, eval_prec_pair, eval_comp', h1]
 
 private noncomputable def cInit : Code :=
   prim (fun a => Nat.pair a 0) (primrec_pair _root_.Primrec.id (const 0))

@@ -44,6 +44,21 @@ example : ∃ u : Nat.RecursiveIn.Code, (∀ n, ¬(eval bottom u (Nat.pair (enco
   · exact Part.not_none_dom
   · rfl
 
+/-- A sparse partial oracle: `0 ↦ 2`, `2 ↦ 7`, undefined elsewhere (in particular at `1`). -/
+def sparse : ℕ →. ℕ := fun n =>
+  if n = 0 then Part.some 2 else if n = 2 then Part.some 7 else Part.none
+
+-- Two dependent queries through the universal code: `comp oracle oracle` at `0` asks `0`, gets
+-- `2`, then asks `2` and returns `7`, although the oracle is undefined at `1`.
+example : ∃ u : Nat.RecursiveIn.Code,
+    eval sparse u (Nat.pair (encode (comp oracle oracle)) 0) = Part.some 7 ∧
+      ¬(eval sparse u (Nat.pair (encode oracle) 1)).Dom := by
+  obtain ⟨u, hu⟩ := exists_universal_partial
+  refine ⟨u, ?_, ?_⟩ <;> rw [hu, ofNat_encode]
+  · simp only [eval]
+    exact (Part.bind_some 2 sparse).trans (by simp [sparse])
+  · simp [eval, sparse]
+
 /-- A code that outputs its own index relative to every oracle. -/
 theorem exists_self_index :
     ∃ c : Nat.RecursiveIn.Code, ∀ (g : ℕ →. ℕ) n, eval g c n = Part.some (encode c) := by
