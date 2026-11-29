@@ -340,20 +340,17 @@ private theorem bits_eq_computedBits (word : List Bool) (x : Fin word.length →
     (h : ∀ i, bits i = formulaWordGateValue word i (termSign word x)
       (fun child => childBit word i child bits)) (i : Fin (gateCount word)) :
     bits i = computedBits word x i := by
-  have agree (remaining : ℕ) : ∀ j : Fin (gateCount word), gateCount word - j = remaining →
-      bits j = computedBits word x j := by
-    induction remaining using Nat.strong_induction_on with
-    | ind remaining ih =>
-      intro j hj
-      rw [h j, computedBits_step word x j]
-      congr 1
-      funext child
-      unfold childBit
-      split
-      · next hc =>
-        exact ih (gateCount word - child) (by have := j.isLt; omega) ⟨child, hc.2⟩ rfl
-      · rfl
-  exact agree _ i rfl
+  rw [h i, computedBits_step word x i]
+  congr 1
+  funext child
+  unfold childBit
+  split
+  · next hc => exact bits_eq_computedBits word x bits h ⟨child, hc.2⟩
+  · rfl
+termination_by gateCount word - i
+decreasing_by
+  have := i.isLt
+  omega
 
 private theorem computedBits_root_eq_true_iff (word : List Bool) (x : Fin word.length → ℝ) :
     computedBits word x (root word) = true ↔ x ∈ (Formula.ofWord word).solutionSet :=
@@ -440,9 +437,9 @@ theorem formulaWordEquation_eval_zero_iff (value : Bool) (word : List Bool)
       · rw [hinput, hfirst, hsecond]
         exact hw i
 
-private def addTag : List Bool := frame (encTermToken (.inr (.inr (.inl ()))))
+private def addTag : List Bool := frame (encTermToken TermToken.add)
 
-private def mulTag : List Bool := frame (encTermToken (.inr (.inr (.inr ()))))
+private def mulTag : List Bool := frame (encTermToken TermToken.mul)
 
 private theorem encTerm_add {n : ℕ} (a b : Term n) :
     encTerm n (.add a b) = addTag ++ (encTerm n a ++ encTerm n b) := by
@@ -457,7 +454,7 @@ private theorem encTerm_const {n : ℕ} (z : ℤ) :
   encTerm_rename (Fin.elim0 : Fin 0 → Fin n) (fun i => i.elim0) (.const z)
 
 private def varWord (i : ℕ) : List Bool :=
-  frame (true :: false :: encUnary i)
+  frame (encTermToken (TermToken.var i))
 
 private theorem encTerm_var_word {n : ℕ} (i : Fin n) :
     encTerm n (.var i) = varWord i.val := by
@@ -523,6 +520,12 @@ private theorem gateCount_polyTime {α : Type} {input : α ↪ List Bool} {word 
     (hw : ComputableInPolyTime word input encBits) :
     ComputableInPolyTime (fun a => gateCount (word a)) input encUnary :=
   (length_list encFormulaToken).comp (formulaWordTokens_polyTime.comp hw)
+
+/-- Compute the compiler's total number of coordinates in unary. -/
+theorem formulaEquationArity_polyTime :
+    ComputableInPolyTime formulaEquationArity encBits encUnary :=
+  let hgate := gateCount_polyTime (input := encBits) id'
+  unary_add' length_bits (unary_add' hgate (unary_add' hgate hgate))
 
 private theorem childTerm_polyTime {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool} {index child : α → ℕ}
