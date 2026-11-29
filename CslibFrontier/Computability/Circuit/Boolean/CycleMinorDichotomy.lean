@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CycleMinorMeasures
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -26,7 +27,8 @@ admits ports. Each case bounds one measure of
 * `Cslib.Circuits.NoPortsCutBound`, adapted from the cut bound of
   [Anonymous, Appendix A][Anonymous2026MultilinearCircuits], the sharper form of its
   Proposition 12: a common list of `L` cuts of sizes between `d / 3` and `2 d / 3` writing every
-  minor table as a sum of products has `log (2 L) ≥ c √d / log (2 d) ^ (5 / 4)`.
+  Vandermonde minor table (`Cslib.Circuits.VandermondeCutRepresentable`) as a sum of products has
+  `log (2 L) ≥ c √d / log (2 d) ^ (5 / 4)`.
 
 Either bound suffices: `Cslib.Circuits.exists_rpow_le_size_of_measureBound` gives a fixed `δ > 0`
 such that every syntactically multilinear circuit computing the multilinear representative of the
@@ -44,6 +46,8 @@ library relates the ports of a field to the ports of its characteristic.
 
 ## Main definitions
 
+* `Cslib.Circuits.VandermondeCutRepresentable`: one list of cuts writing every Vandermonde minor
+  table as a sum of products.
 * `Cslib.Circuits.PortsComponentBound`, `Cslib.Circuits.NoPortsCutBound`: the two bounds.
 
 ## Main results
@@ -73,14 +77,33 @@ every large `d`. -/
   ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ d : ℕ in atTop, ∀ s : ℕ, hcComponentSize K d ≤ s →
     (2 : ℝ) ^ ((d : ℝ) ^ ε) < s
 
+/-- One list of `L` sets of between `a` and `b` of the `d` coordinates writes every Vandermonde
+minor table as a sum of `L` products of a table of the coordinates in a set and a table of the
+others. A Vandermonde minor table is the minor table of `(rectVandermonde v 1 (d / 2))ᵀ`, whose
+column `j` is `1, v j, …, v j ^ (d / 2 - 1)`, at distinct parameters `v`. -/
+@[expose]
+def VandermondeCutRepresentable (K : Type*) [Field K] (d a b L : ℕ) : Prop :=
+  ∃ cut : Fin L → Finset (Fin d), (∀ j, a ≤ (cut j).card ∧ (cut j).card ≤ b) ∧
+    ∀ v : Fin d → K, Function.Injective v → ∃ A B : Fin L → (Fin d → Bool) → K,
+      (∀ j, DependsOn (A j) (cut j)) ∧ (∀ j, DependsOn (B j) (↑(cut j))ᶜ) ∧
+      ∀ x, minorTable K (Matrix.rectVandermonde v 1 (d / 2)).transpose x = ∑ j, A j x * B j x
+
+/-- A list of cuts writing every minor table as a sum writes every Vandermonde minor table as
+one. -/
+theorem CutRepresentable.vandermonde {K : Type*} [Field K] {d a b L : ℕ}
+    (h : CutRepresentable K d a b L) : VandermondeCutRepresentable K d a b L := by
+  obtain ⟨cut, hcard, h⟩ := h
+  exact ⟨cut, hcard, fun _ _ => h _⟩
+
 /-- **The cut bound**, adapted from [Anonymous, Appendix A][Anonymous2026MultilinearCircuits],
 which proves it over an uncountable algebraically closed field of a characteristic without ports:
 for some `c > 0`, every list of `L` cuts with both sides of at least `d / 3` coordinates writing
-every minor table over `K` as a sum of products has `c √d ≤ log (2 d) ^ (5 / 4) log (2 L)`, for
-every large even `d`. -/
+every Vandermonde minor table over `K` as a sum of products has
+`c √d ≤ log (2 d) ^ (5 / 4) log (2 L)`, for every large even `d`. The manuscript states it for lists
+writing every minor table, and its proof uses only the Vandermonde ones. -/
 @[expose] def NoPortsCutBound (K : Type*) [Field K] : Prop :=
   ∃ c : ℝ, 0 < c ∧ ∀ᶠ d : ℕ in atTop, Even d → ∀ L : ℕ,
-    CutRepresentable K d (d ⌈/⌉ 3) (d - d ⌈/⌉ 3) L →
+    VandermondeCutRepresentable K d (d ⌈/⌉ 3) (d - d ⌈/⌉ 3) L →
       c * √(d : ℝ) ≤ log (2 * d) ^ (5 / 4 : ℝ) * log (2 * L)
 
 /-! ### Asymptotics -/
@@ -217,7 +240,7 @@ private theorem eventually_log_of_noPorts (h : NoPortsCutBound K) :
   have h3' := Nat.ceilDiv_mul_lt (a := d) (b := 3) (by norm_num)
   obtain ⟨L, hL, hrep⟩ := exists_cutRepresentable_of_syntacticallyMultilinear (K := K) A hA hf
     (a := d ⌈/⌉ 3) (b := d - d ⌈/⌉ 3) (by omega) (by omega) (by omega) (by omega)
-  have hcut := hd heven L hrep
+  have hcut := hd heven L hrep.vandermonde
   have hd1 : (1 : ℝ) < 2 * d := by
     have : (4 : ℝ) ≤ d := by exact_mod_cast hd4
     linarith
