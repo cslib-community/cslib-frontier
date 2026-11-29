@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.EdgeLabeling
 
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
 
@@ -43,10 +42,8 @@ Ramsey number `SimpleGraph.ramseyNumber n n` when `c = 2`.
   `TopEdgeLabeling V (Fin c)`.
 * `SimpleGraph.multicolorRamsey_two_eq_ramseyNumber`: agreement $R^2(n) = R(n, n)$
   with `SimpleGraph.ramseyNumber`.
-* `SimpleGraph.multicolorRamsey_le_pow_mul_pred`,
-  `SimpleGraph.multicolorRamsey_le_pow_mul_sub_one`: exponential upper bounds
-  $R^c(n) \le c^{c(n - 1)} \le c^{c n - 1}$ for $c \ge 2$.
-* `SimpleGraph.multicolorRamsey_two_three`: exact evaluation $R^2(3) = 6$.
+* `SimpleGraph.multicolorRamsey_le_pow_mul_pred`: exponential upper bound
+  $R^c(n) \le c^{c(n - 1)}$ for $c \ge 2$.
 -/
 
 public section
@@ -264,54 +261,38 @@ theorem card_lt_multicolorRamsey_iff {c n : ℕ} [Fintype V] :
 /-- Agreement of the two-color symmetric multicolor Ramsey number with
 `SimpleGraph.ramseyNumber n n`. -/
 theorem multicolorRamsey_two_eq_ramseyNumber (n : ℕ) :
-    multicolorRamsey 2 n = _root_.SimpleGraph.ramseyNumber n n := by
-  classical
+    multicolorRamsey 2 n = ramseyNumber n n := by
   refine le_antisymm ?_ ?_
-  · rw [← Fintype.card_fin (_root_.SimpleGraph.ramseyNumber n n), multicolorRamsey_le_card_iff]
+  · rw [← Fintype.card_fin (ramseyNumber n n), multicolorRamsey_le_card_iff]
     intro C
-    have h := (_root_.SimpleGraph.ramseyNumber_le_card_iff (V := Fin
-      (_root_.SimpleGraph.ramseyNumber n n))).mp (Fintype.card_fin _).symm.le (C.labelGraph 0)
-    rcases h with ⟨S, hcl⟩ | ⟨S, hind⟩
-    · exact ⟨0, S, hcl⟩
-    · refine ⟨1, S, ?_⟩
-      have hcompl : (C.labelGraph 0)ᶜ = C.labelGraph 1 := by
-        ext u v
-        simp only [compl_adj, TopEdgeLabeling.labelGraph_adj]
-        refine ⟨fun ⟨hne, h0⟩ ↦ ⟨hne, ?_⟩, fun ⟨hne, h1⟩ ↦ ⟨hne, fun ⟨_, h0⟩ ↦ ?_⟩⟩
-        · have hne0 : C.get u v hne ≠ 0 := fun h ↦ h0 ⟨hne, h⟩
-          have hlt := (C.get u v hne).isLt
-          exact Fin.ext (by have := Fin.val_ne_of_ne hne0; dsimp at this; omega)
-        · have : (1 : Fin 2) = 0 := h1.symm.trans h0
-          contradiction
-      rw [← hcompl]
-      exact (isNClique_compl (C.labelGraph 0)).mpr hind
-  · rw [← Fintype.card_fin (multicolorRamsey 2 n), _root_.SimpleGraph.ramseyNumber_le_card_iff]
+    rcases exists_isNClique_or_isNIndepSet (C.labelGraph 1) (Fintype.card_fin _).symm.le with
+      ⟨S, hcl⟩ | ⟨S, hind⟩
+    · exact ⟨1, S, hcl⟩
+    · refine ⟨0, S, ?_⟩
+      have h0 : C.labelGraph 0 = (C.labelGraph 1)ᶜ := by
+        simpa only [C.labelGraph_toTopEdgeLabeling] using
+          toTopEdgeLabeling_labelGraph_compl (C.labelGraph 1)
+      exact h0.symm ▸ (isNClique_compl (C.labelGraph 1)).mpr hind
+  · rw [← Fintype.card_fin (multicolorRamsey 2 n), ramseyNumber_le_card_iff]
     intro G
-    let C : TopEdgeLabeling (Fin (multicolorRamsey 2 n)) (Fin 2) :=
-      EdgeLabeling.mk (fun x y _ ↦ if G.Adj x y then 0 else 1)
-        (fun x y _ ↦ by simp [G.adj_comm])
-    obtain ⟨i, S, hcl⟩ := exists_monochromatic_isNClique (Fintype.card_fin _).symm.le C
+    classical
+    obtain ⟨i, S, hcl⟩ :=
+      exists_monochromatic_isNClique (Fintype.card_fin _).symm.le G.toTopEdgeLabeling
     fin_cases i
-    · refine Or.inl ⟨S, ?_⟩
-      have heq : C.labelGraph 0 = G := by
-        ext u v
-        simp only [TopEdgeLabeling.labelGraph_adj, C, EdgeLabeling.get_mk]
-        refine ⟨fun ⟨_, h⟩ ↦ ?_, fun h ↦ ⟨h.ne, by simp [h]⟩⟩
-        split_ifs at h with hadj
-        · exact hadj
-        · contradiction
-      dsimp only at hcl
-      exact heq ▸ hcl
-    · refine Or.inr ⟨S, ?_⟩
-      have heq : C.labelGraph 1 = Gᶜ := by
-        ext u v
-        simp only [TopEdgeLabeling.labelGraph_adj, compl_adj, C, EdgeLabeling.get_mk]
-        refine ⟨fun ⟨hne, h⟩ ↦ ⟨hne, ?_⟩, fun ⟨hne, hnadj⟩ ↦ ⟨hne, by simp [hnadj]⟩⟩
-        split_ifs at h with hadj
-        · contradiction
-        · exact hadj
-      dsimp only at hcl
-      exact (isNClique_compl G).mp (heq ▸ hcl)
+    · exact .inr ⟨S, (isNClique_compl G).mp (by simpa using hcl)⟩
+    · exact .inl ⟨S, by simpa using hcl⟩
+
+/-- Lower bound `n ≤ multicolorRamsey c n` whenever `1 ≤ c`. -/
+theorem le_multicolorRamsey {c n : ℕ} (hc : 1 ≤ c) : n ≤ multicolorRamsey c n := by
+  let defaultC : TopEdgeLabeling (Fin (multicolorRamsey c n)) (Fin c) := fun _ ↦ ⟨0, hc⟩
+  have hself : multicolorRamsey c n ≤ Fintype.card (Fin (multicolorRamsey c n)) :=
+    (Fintype.card_fin _).symm.le
+  obtain ⟨_, S, _, hcard⟩ :=
+    (multicolorRamsey_le_card_iff (c := c) (n := n)).mp hself defaultC
+  calc
+    n = #S := hcard.symm
+    _ ≤ #(univ : Finset (Fin (multicolorRamsey c n))) := card_le_univ S
+    _ = multicolorRamsey c n := Fintype.card_fin _
 
 /-- For `0` colors, `multicolorRamsey 0 n = 2`. -/
 @[simp]
@@ -329,19 +310,11 @@ theorem multicolorRamsey_zero_left (n : ℕ) : multicolorRamsey 0 n = 2 := by
 /-- For `1` color, `multicolorRamsey 1 n = n`. -/
 @[simp]
 theorem multicolorRamsey_one_left (n : ℕ) : multicolorRamsey 1 n = n := by
-  refine le_antisymm ?_ ?_
-  · rw [← Fintype.card_fin n, multicolorRamsey_le_card_iff]
-    refine fun C ↦ ⟨0, univ, ⟨fun x _ y _ hne ↦ ?_, by simp⟩⟩
-    rw [TopEdgeLabeling.labelGraph_adj]
-    exact ⟨hne, Subsingleton.elim _ _⟩
-  · by_contra hlt
-    push Not at hlt
-    have hself : multicolorRamsey 1 n ≤ Fintype.card (Fin (multicolorRamsey 1 n)) :=
-      (Fintype.card_fin _).symm.le
-    obtain ⟨_, S, _, hcard⟩ :=
-      (multicolorRamsey_le_card_iff (c := 1) (n := n)).mp hself default
-    have hle : #S ≤ multicolorRamsey 1 n := (card_le_univ S).trans_eq (Fintype.card_fin _)
-    omega
+  refine le_antisymm ?_ (le_multicolorRamsey le_rfl)
+  rw [← Fintype.card_fin n, multicolorRamsey_le_card_iff]
+  refine fun C ↦ ⟨0, univ, ⟨fun x _ y _ hne ↦ ?_, by simp⟩⟩
+  rw [TopEdgeLabeling.labelGraph_adj]
+  exact ⟨hne, Subsingleton.elim _ _⟩
 
 /-- For `1 ≤ c`, `multicolorRamsey c 0 = 0`. -/
 @[simp]
@@ -353,54 +326,29 @@ theorem multicolorRamsey_zero_right {c : ℕ} (hc : 1 ≤ c) : multicolorRamsey 
 /-- For `1 ≤ c`, `multicolorRamsey c 1 = 1`. -/
 @[simp]
 theorem multicolorRamsey_one_right {c : ℕ} (hc : 1 ≤ c) : multicolorRamsey c 1 = 1 := by
-  refine le_antisymm ?_ ?_
-  · rw [← Fintype.card_fin 1, multicolorRamsey_le_card_iff]
-    exact fun _ ↦ ⟨⟨0, hc⟩, {0}, by simp⟩
-  · by_contra hlt
-    have h0 : multicolorRamsey c 1 ≤ Fintype.card (Fin 0) := by omega
-    obtain ⟨_, S, _, hcard⟩ := multicolorRamsey_le_card_iff.mp h0 (fun _ ↦ ⟨0, hc⟩)
-    have := card_le_univ S
-    simp_all
+  refine le_antisymm ?_ (le_multicolorRamsey hc)
+  rw [← Fintype.card_fin 1, multicolorRamsey_le_card_iff]
+  exact fun _ ↦ ⟨⟨0, hc⟩, {0}, by simp⟩
 
 /-- For every `c`, `multicolorRamsey c 2 = 2`. -/
 @[simp]
 theorem multicolorRamsey_two_right (c : ℕ) : multicolorRamsey c 2 = 2 := by
   rcases Nat.eq_zero_or_pos c with rfl | hc
   · exact multicolorRamsey_zero_left 2
-  · refine le_antisymm ?_ ?_
-    · rw [← Fintype.card_fin 2, multicolorRamsey_le_card_iff]
-      intro C
-      have h01 : (0 : Fin 2) ≠ 1 := by decide
-      have hadj10 : (⊤ : SimpleGraph (Fin 2)).Adj 1 0 := by decide
-      refine ⟨C.get 0 1 h01, {0, 1}, ⟨?_, by decide⟩⟩
-      intro x hx y hy hne
-      rw [TopEdgeLabeling.labelGraph_adj]
-      refine ⟨hne, ?_⟩
-      fin_cases x <;> fin_cases y
-      · exact absurd rfl hne
-      · rfl
-      · exact EdgeLabeling.get_comm (0 : Fin 2) 1 hadj10
-      · exact absurd rfl hne
-    · by_contra hlt
-      have h1 : multicolorRamsey c 2 ≤ Fintype.card (Fin 1) := by
-        rw [Fintype.card_fin]
-        omega
-      obtain ⟨_, S, _, hcard⟩ :=
-        multicolorRamsey_le_card_iff.mp h1 (fun _ ↦ ⟨0, hc⟩)
-      have := (card_le_univ S).trans_eq (Fintype.card_fin 1)
-      omega
-
-/-- Lower bound `n ≤ multicolorRamsey c n` whenever `1 ≤ c`. -/
-theorem le_multicolorRamsey {c n : ℕ} (hc : 1 ≤ c) : n ≤ multicolorRamsey c n := by
-  let defaultC : TopEdgeLabeling (Fin (multicolorRamsey c n)) (Fin c) := fun _ ↦ ⟨0, hc⟩
-  have hself : multicolorRamsey c n ≤ Fintype.card (Fin (multicolorRamsey c n)) :=
-    (Fintype.card_fin _).symm.le
-  obtain ⟨_, S, _, hcard⟩ :=
-    (multicolorRamsey_le_card_iff (c := c) (n := n)).mp hself defaultC
-  calc
-    n = #S := hcard.symm
-    _ ≤ #(univ : Finset (Fin (multicolorRamsey c n))) := card_le_univ S
-    _ = multicolorRamsey c n := Fintype.card_fin _
+  · refine le_antisymm ?_ (le_multicolorRamsey hc)
+    rw [← Fintype.card_fin 2, multicolorRamsey_le_card_iff]
+    intro C
+    have h01 : (0 : Fin 2) ≠ 1 := by decide
+    have hadj10 : (⊤ : SimpleGraph (Fin 2)).Adj 1 0 := by decide
+    refine ⟨C.get 0 1 h01, {0, 1}, ⟨?_, by decide⟩⟩
+    intro x hx y hy hne
+    rw [TopEdgeLabeling.labelGraph_adj]
+    refine ⟨hne, ?_⟩
+    fin_cases x <;> fin_cases y
+    · exact absurd rfl hne
+    · rfl
+    · exact EdgeLabeling.get_comm (0 : Fin 2) 1 hadj10
+    · exact absurd rfl hne
 
 /-- Monotonicity of `multicolorRamsey c n` in the target clique size `n`. -/
 @[gcongr]
@@ -447,104 +395,10 @@ theorem multicolorRamsey_mono_left {c₁ c₂ n : ℕ} (hc₁ : 1 ≤ c₁) (hle
       rw [EdgeLabeling.compRight_get, hj_eq] at hg'
       exact ⟨huw, (Fin.castLE_injective hle) hg'⟩
 
-/-- Sharp exponential upper bound $R^c(n) \le c^{c(n - 1)}$ for `2 ≤ c`. -/
+/-- Exponential upper bound $R^c(n) \le c^{c(n - 1)}$ for `2 ≤ c`. -/
 theorem multicolorRamsey_le_pow_mul_pred {c : ℕ} (hc : 2 ≤ c) (n : ℕ) :
     multicolorRamsey c n ≤ c ^ (c * (n - 1)) := by
   simpa [multicolorRamsey] using offDiagRamsey_le_pow_sum_pred hc (fun _ : Fin c ↦ n)
-
-/-- Classical multicolor Ramsey upper bound $R^c(n) \le c^{c n - 1}$ for `2 ≤ c` and all `n : ℕ`. -/
-theorem multicolorRamsey_le_pow_mul_sub_one {c : ℕ} (hc : 2 ≤ c) (n : ℕ) :
-    multicolorRamsey c n ≤ c ^ (c * n - 1) := by
-  rcases n with _ | n
-  · simp [show 1 ≤ c by omega]
-  · refine (multicolorRamsey_le_pow_mul_pred hc (n + 1)).trans ?_
-    refine Nat.pow_le_pow_right (by omega) ?_
-    rw [Nat.add_sub_cancel, Nat.mul_succ]
-    omega
-
-private def pentagonColoring : TopEdgeLabeling (Fin 5) (Fin 2) :=
-  EdgeLabeling.mk
-    (fun x y _ ↦ if y = x + 1 ∨ x = y + 1 then 1 else 0)
-    (fun x y _ ↦ by
-      by_cases h : x = y + 1 ∨ y = x + 1
-      · have h' : y = x + 1 ∨ x = y + 1 := h.symm
-        simp [h, h']
-      · have h' : ¬ (y = x + 1 ∨ x = y + 1) := fun hc ↦ h hc.symm
-        simp [h, h'])
-
-private lemma pentagonColoring_cliqueFree (i : Fin 2) :
-    (pentagonColoring.labelGraph i).CliqueFree 3 := by
-  intro S ⟨hcl, hcard⟩
-  have hsub : ∀ x ∈ S, ∀ y ∈ S, x ≠ y →
-      (if y = x + 1 ∨ x = y + 1 then (1 : Fin 2) else 0) = i := by
-    intro x hx y hy hne
-    have hadj := hcl hx hy hne
-    rw [TopEdgeLabeling.labelGraph_adj] at hadj
-    obtain ⟨_, hget⟩ := hadj
-    simpa [pentagonColoring, EdgeLabeling.get_mk] using hget
-  revert S
-  decide +revert
-
-/-- Exact evaluation $R^2(3) = 6$, witnessing sharpness of the two-color case via the pentagon
-coloring on `Fin 5` together with the $K_6$ pigeonhole bound. -/
-theorem multicolorRamsey_two_three : multicolorRamsey 2 3 = 6 := by
-  refine le_antisymm ?_ ?_
-  · rw [← Fintype.card_fin 6, multicolorRamsey_le_card_iff]
-    intro C
-    let deg1 : Finset (Fin 6) :=
-      (univ.erase 0).filter fun w ↦ (C.labelGraph 1).Adj 0 w
-    let deg0 : Finset (Fin 6) :=
-      (univ.erase 0).filter fun w ↦ (C.labelGraph 0).Adj 0 w
-    have hsum : #deg0 + #deg1 = 5 := by
-      have h := sum_card_colorFilter_eq_card_erase C (mem_univ (0 : Fin 6))
-      rw [Fin.sum_univ_two] at h
-      exact h
-    have hex3 : 3 ≤ #deg0 ∨ 3 ≤ #deg1 := by omega
-    have step : ∀ (c0 c1 : Fin 2), c0 ≠ c1 →
-        3 ≤ #((univ.erase (0 : Fin 6)).filter fun w ↦ (C.labelGraph c0).Adj 0 w) →
-        ∃ (i : Fin 2) (S : Finset (Fin 6)), (C.labelGraph i).IsNClique 3 S := by
-      intro c0 c1 hne hcard3
-      set N := (univ.erase (0 : Fin 6)).filter fun w ↦ (C.labelGraph c0).Adj 0 w
-      by_cases hedge : ∃ x ∈ N, ∃ y ∈ N, x ≠ y ∧ (C.labelGraph c0).Adj x y
-      · obtain ⟨x, hx, y, hy, hxy, hadj⟩ := hedge
-        have h0x : (0 : Fin 6) ≠ x := (mem_erase.mp (mem_filter.mp hx).1).1.symm
-        have h0y : (0 : Fin 6) ≠ y := (mem_erase.mp (mem_filter.mp hy).1).1.symm
-        refine ⟨c0, {0, x, y}, ⟨?_, ?_⟩⟩
-        · intro u hu v hv huv
-          simp only [mem_coe, mem_insert, mem_singleton] at hu hv
-          rcases hu with rfl | rfl | rfl <;> rcases hv with rfl | rfl | rfl
-          · exact absurd rfl huv
-          · exact (mem_filter.mp hx).2
-          · exact (mem_filter.mp hy).2
-          · exact ((mem_filter.mp hx).2).symm
-          · exact absurd rfl huv
-          · exact hadj
-          · exact ((mem_filter.mp hy).2).symm
-          · exact hadj.symm
-          · exact absurd rfl huv
-        · rw [card_insert_of_notMem (by simp [h0x, h0y]),
-            card_insert_of_notMem (by simp [hxy]), card_singleton]
-      · push Not at hedge
-        obtain ⟨T, hTN, hTcard⟩ := exists_subset_card_eq hcard3
-        refine ⟨c1, T, ⟨?_, hTcard⟩⟩
-        intro x hx y hy hxy
-        have hnot0 := hedge x (hTN hx) y (hTN hy) hxy
-        rw [TopEdgeLabeling.labelGraph_adj] at hnot0 ⊢
-        refine ⟨hxy, ?_⟩
-        have hval : C.get x y hxy ≠ c0 := fun heq ↦ hnot0 ⟨hxy, heq⟩
-        have hlt2 := (C.get x y hxy).isLt
-        have hc0 := c0.isLt
-        have hc1 := c1.isLt
-        have hne_val : c0.val ≠ c1.val := Fin.val_ne_of_ne hne
-        have hget_ne : (C.get x y hxy).val ≠ c0.val := Fin.val_ne_of_ne hval
-        exact Fin.ext (by omega)
-    rcases hex3 with h0 | h1
-    · exact step 0 1 (by decide) h0
-    · exact step 1 0 (by decide) h1
-  · have hlt : Fintype.card (Fin 5) < multicolorRamsey 2 3 :=
-      card_lt_multicolorRamsey_iff.mpr ⟨pentagonColoring, pentagonColoring_cliqueFree⟩
-    rw [Fintype.card_fin] at hlt
-    exact Nat.succ_le_of_lt hlt
 
 end Symmetric
 

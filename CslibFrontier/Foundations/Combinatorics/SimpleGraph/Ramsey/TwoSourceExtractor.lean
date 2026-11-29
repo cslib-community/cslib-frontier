@@ -11,10 +11,8 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import CslibFrontier.Probability.Extractor.TwoSource
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.MinEntropy.Flat
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import Mathlib.Tactic.FieldSimp
@@ -40,7 +38,7 @@ undirected Ramsey graphs:
   at least `2 ^ k₁` by `2 ^ k₂`.
 * `SimpleGraph.ramseyGraph_of_symm_twoSourceExtractor`: a
   symmetric `(k, k, ε)` two-source extractor produces a `K`-Ramsey graph
-  (`CliqueFree K ∧ IndepSetFree K`) whenever `1 ≤ K`, `2 ^ k ≤ K`, and `ε + 1 / K < 1 / 2`.
+  (`CliqueFree K ∧ IndepSetFree K`) whenever `2 ^ k ≤ K` and `ε + 1 / K < 1 / 2`.
 * `SimpleGraph.card_lt_ramseyNumber_of_symm_twoSourceExtractor`:
   diagonal Ramsey number lower bound `Fintype.card V < SimpleGraph.ramseyNumber K K` induced by a
   symmetric two-source extractor.
@@ -102,20 +100,20 @@ distinct vertices `x ≠ y` are adjacent iff `ext x y = true`. -/
   loopless := ⟨fun _ h => h.1 rfl⟩
 
 /-- Any symmetric `(k, k, ε)` two-source extractor `ext : V → V → Bool` yields a `K`-Ramsey graph
-(`CliqueFree K ∧ IndepSetFree K`) on `V` whenever `1 ≤ K`, `2 ^ k ≤ K`, and
-`ε + 1 / K < 1 / 2`. -/
+(`CliqueFree K ∧ IndepSetFree K`) on `V` whenever `2 ^ k ≤ K` and `ε + 1 / K < 1 / 2`. -/
 theorem ramseyGraph_of_symm_twoSourceExtractor {V : Type*} [Finite V]
     {ext : V → V → Bool} (hsymm : ∀ x y, ext x y = ext y x)
-    {k ε : ℝ} {K : ℕ} (hK_pos : 1 ≤ K) (hK_ge : (2 : ℝ) ^ k ≤ (K : ℝ))
+    {k ε : ℝ} {K : ℕ} (hK_ge : (2 : ℝ) ^ k ≤ (K : ℝ))
     (hε : ε + 1 / (K : ℝ) < 1 / 2)
     (hext : IsTwoSourceExtractor ext k k ε) :
     (ramseyGraphOfExt ext hsymm).CliqueFree K ∧ (ramseyGraphOfExt ext hsymm).IndepSetFree K := by
   classical
   let _ : Fintype V := Fintype.ofFinite V
+  have hK_pos : 0 < K := Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hK_ge)
   have hmono_false : ∀ (s : Finset V) (b : Bool), s.card = K →
       (∀ x ∈ s, ∀ y ∈ s, x ≠ y → ext x y = b) → False := by
     intro s b hcard hpair
-    have hs_ne : s.Nonempty := Finset.card_pos.mp (by omega)
+    have hs_ne : s.Nonempty := Finset.card_pos.mp (hcard ▸ hK_pos)
     let pS : PMF V := PMF.uniformOfFinset s hs_ne
     have hpS_ent : k ≤ minEntropy pS := by
       rw [minEntropy_uniformOfFinset, hcard]
@@ -182,12 +180,12 @@ theorem ramseyGraph_of_symm_twoSourceExtractor {V : Type*} [Finite V]
 from a symmetric two-source extractor. -/
 theorem card_lt_ramseyNumber_of_symm_twoSourceExtractor {V : Type*} [Fintype V]
     {ext : V → V → Bool} (hsymm : ∀ x y, ext x y = ext y x)
-    {k ε : ℝ} {K : ℕ} (hK_pos : 1 ≤ K) (hK_ge : (2 : ℝ) ^ k ≤ (K : ℝ))
+    {k ε : ℝ} {K : ℕ} (hK_ge : (2 : ℝ) ^ k ≤ (K : ℝ))
     (hε : ε + 1 / (K : ℝ) < 1 / 2)
     (hext : IsTwoSourceExtractor ext k k ε) :
     Fintype.card V < SimpleGraph.ramseyNumber K K :=
   SimpleGraph.card_lt_ramseyNumber_iff.mpr
     ⟨ramseyGraphOfExt ext hsymm,
-      ramseyGraph_of_symm_twoSourceExtractor hsymm hK_pos hK_ge hε hext⟩
+      ramseyGraph_of_symm_twoSourceExtractor hsymm hK_ge hε hext⟩
 
 end SimpleGraph
