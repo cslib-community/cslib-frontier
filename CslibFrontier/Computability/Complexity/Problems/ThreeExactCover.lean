@@ -323,11 +323,10 @@ private theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ 
 
 private theorem countP_eq_one_of_unique {l : List ℕ} {p : ℕ → Bool} {a : ℕ} (hl : l.Nodup)
     (ha : a ∈ l) (hpa : p a = true) (huniq : ∀ b ∈ l, p b = true → b = a) : l.countP p = 1 := by
-  classical
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (hl.filter p)]
-  refine Finset.card_eq_one.mpr ⟨a, Finset.ext fun b => ?_⟩
-  simp only [List.mem_toFinset, List.mem_filter, Finset.mem_singleton]
-  exact ⟨fun ⟨hb, hpb⟩ => huniq b hb hpb, fun h => h ▸ ⟨ha, hpa⟩⟩
+  rw [← List.count_eq_one_of_mem hl ha, List.count_eq_countP]
+  refine List.countP_congr fun b hb => ?_
+  simp only [beq_iff_eq]
+  exact ⟨huniq b hb, fun h => h ▸ hpa⟩
 
 /-- If the sets of `L` have no common element, each element of a set of `L` lies in exactly one
 of them. -/
