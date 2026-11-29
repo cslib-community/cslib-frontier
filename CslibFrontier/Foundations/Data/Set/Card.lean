@@ -121,20 +121,17 @@ theorem mul_ncard_setOf_le_ncard_fiber_le {s : Set α} (hs : s.Finite) (f : α �
   · simp
   set B := {b | n ≤ {a ∈ s | f a = b}.ncard}
   have hB : B.Finite := finite_setOf_le_ncard_fiber hs f hn.ne'
-  have hsub : {a ∈ s | f a ∈ B}.Finite := hs.subset fun a ha => ha.1
-  calc n * B.ncard = ∑ _b ∈ hB.toFinset, n := by
-        rw [Finset.sum_const_nat fun _ _ => rfl, mul_comm, ncard_eq_toFinset_card _ hB]
-    _ ≤ ∑ b ∈ hB.toFinset, {a ∈ {a ∈ s | f a ∈ B} | f a = b}.ncard := by
-        refine Finset.sum_le_sum fun b hb => ?_
-        have hb' : n ≤ {a ∈ s | f a = b}.ncard := hB.mem_toFinset.mp hb
-        refine hb'.trans_eq (congrArg ncard (Set.ext fun a => ?_))
-        constructor
-        · rintro ⟨ha, rfl⟩
-          exact ⟨⟨ha, hB.mem_toFinset.mp hb⟩, rfl⟩
-        · rintro ⟨⟨ha, -⟩, h⟩
-          exact ⟨ha, h⟩
-    _ = {a ∈ s | f a ∈ B}.ncard :=
-        (ncard_eq_sum_ncard_fiberwise hsub fun a ha => hB.mem_toFinset.mpr ha.2).symm
-    _ ≤ s.ncard := ncard_le_ncard (fun a ha => ha.1) hs
+  classical
+  rw [ncard_eq_toFinset_card _ hB, ncard_eq_toFinset_card _ hs]
+  refine (Finset.mul_card_image_le_card_of_maps_to
+    (s := hs.toFinset.filter fun a => f a ∈ B) (f := f)
+    (fun _ ha => hB.mem_toFinset.mpr (Finset.mem_filter.mp ha).2) n
+    (fun b hb => ?_)).trans (Finset.card_filter_le _ _)
+  have hbB : b ∈ B := hB.mem_toFinset.mp hb
+  rw [← ncard_coe_finset]
+  refine (show n ≤ {a ∈ s | f a = b}.ncard from hbB).trans_eq (congrArg ncard ?_)
+  ext a
+  simp only [Finset.mem_coe, Finset.mem_filter, hs.mem_toFinset, mem_ofPred_eq]
+  exact ⟨fun ⟨ha, hab⟩ => ⟨⟨ha, hab.symm ▸ hbB⟩, hab⟩, fun ⟨⟨ha, _⟩, hab⟩ => ⟨ha, hab⟩⟩
 
 end Set
