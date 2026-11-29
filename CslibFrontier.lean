@@ -4015,6 +4015,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.Run
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.OrdinaryRing
 public import CslibFrontier.Computability.Complexity.Gradel.Tableau
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMerge
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RatSum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Map
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingZero
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
@@ -7463,6 +7464,7 @@ public import CslibFrontier.Algorithms.WordRAM.PrimeTrial
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Copy
 public import CslibFrontier.Computability.Complexity.Problems.UGraph
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Digraph
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveSets
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareInput
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
@@ -7773,6 +7775,7 @@ public import CslibFrontier.Foundations.Combinatorics.CornerCutting
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Universal
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
 public import CslibFrontier.Computability.PCP.TwoProverGame.NaimarkAgreement
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RatList
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Bounds
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
