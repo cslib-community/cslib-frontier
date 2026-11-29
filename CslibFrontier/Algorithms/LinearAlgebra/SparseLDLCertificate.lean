@@ -44,7 +44,7 @@ the transpose check `Cslib.LinearAlgebra.isTransposeOf` thus cost about the numb
 entries times their distance from the diagonal. A symmetry check needs one of the two passes of
 `isTransposeOf A A` (`Cslib.LinearAlgebra.isSymm`). The module
 `CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges` splits these checks by ranges of rows,
-so that the kernel can check a large certificate in pieces of bounded memory.
+so that the kernel can check a large certificate in several declarations.
 
 ## Envelope certificates with a remainder
 
@@ -1055,6 +1055,12 @@ their denominators. -/
   let σ := sparseLyapunovScale A At P
   (sparseScaledResidual A At P).map (sparseMap fun z : ℤ => (z : ℚ) / σ)
 
+/-- The sparse residual has a row for each row of `At` and of `P`, as many as the shorter of the
+two has. -/
+theorem length_sparseResidual (A At P : List (List (ℕ × ℚ))) :
+    (sparseResidual A At P).length = min At.length P.length := by
+  simp [sparseResidual, sparseScaledResidual, length_sparseMul]
+
 /-- The rational sparse residual reads as `-(Aᵀ * P + P * A)`. -/
 theorem ofSparse_sparseResidual {n : ℕ} {A At P : List (List (ℕ × ℚ))} (hAl : A.length = n)
     (hAtl : At.length = n) (hPl : P.length = n) (hT : isTransposeOf A At = true) :
@@ -1118,7 +1124,7 @@ private theorem sparseResidual_spec (hAl : A.length = n) (hAtl : At.length = n)
         -(((ofSparse n n A).map ((↑) : ℚ → ℝ))ᵀ * (ofSparse n n P).map ((↑) : ℚ → ℝ) +
           (ofSparse n n P).map ((↑) : ℚ → ℝ) * (ofSparse n n A).map ((↑) : ℚ → ℝ)) := by
   have hR := ofSparse_sparseResidual hAl hAtl hPl hT
-  refine ⟨by simp [sparseResidual, sparseScaledResidual, length_sparseMul, hAtl, hPl], ?_, ?_⟩
+  refine ⟨by rw [length_sparseResidual, hAtl, hPl, min_self], ?_, ?_⟩
   · rw [hR, transpose_neg, transpose_add, transpose_mul, transpose_mul, transpose_transpose,
       hPs, add_comm]
   · rw [hR, Matrix.map_neg _ Rat.cast_neg, Matrix.map_add _ Rat.cast_add,

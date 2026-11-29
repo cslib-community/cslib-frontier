@@ -14,16 +14,30 @@ public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLCertificate
 
 The kernel keeps every term it reduces while it checks one declaration, so the memory of a
 `decide +kernel` proof of `Cslib.LinearAlgebra.SparseLyapunovCert.check` grows with the size of
-the certificate: about 12–27 MiB per state, 14 GiB for 512 coupled states. Every walk over the
-rows in that check is local: row `i` of the envelope check reads the rows of its envelope, and the
-transpose and symmetry checks read rows through a zipper. This module splits the check into a
-cheap head, of shapes and lengths, and a check of `k` rows from row `a` on, so that each range is
-its own declaration and the kernel's cache is bounded by the size of one range.
+the certificate. This module splits the check into a cheap head, of shapes and lengths, and a
+check of the `k` rows from row `a` on, so that each declaration checks a limited range of output
+rows.
 
-A range check reaches its rows by `List.drop`, and the kernel reduces lazily: the rows before `a`
-of a recomputed matrix, such as the Lyapunov residual, are skipped without being computed. The
-data kept of the rows above row `a` in the envelope check are those of the rows themselves,
-`(List.zipWith rowData c.lower c.diag).take a`, of which row `a` reads only its window.
+This limits the rows that one declaration checks, not, in general, what it reads or computes. A
+range check reaches its rows by `List.drop`, and the kernel reduces lazily, so the rows before
+`a` of the recomputed Lyapunov residual are skipped without being multiplied out. But every range
+still depends on data outside it:
+
+* `sparseResidual` scales by the lcm of the denominators of all of `A`, `Aᵀ` and `P`
+  (`sparseLyapunovScale`), so each range computes these scales from the whole input;
+* the zippers of the transpose checks and of the products in the residual read the rows that the
+  stored entries of the range point to, which may lie outside the range, and walk the row lists
+  up to its start;
+* the envelope check of row `i` reads the data of the rows of its envelope, which may come
+  before `a` (`(List.zipWith rowData c.lower c.diag).take a`).
+
+So no memory bound in terms of the range size alone, or independent of `n`, is claimed. What was
+measured, on the benchmark families of #9452 (peak RSS of `lake env lean`, single-threaded, of
+which elaborating the certificate and checking the head take 1.6–2.0 GiB): ranges of 64 rows
+took 2.4 GiB against 5.8 GiB for one `check` (ladder, 512 states) and 3.7 GiB against 13.4 GiB
+(coupled ladders, 512 states), and ranges of 128 rows 4.1 GiB against 8.8 GiB (RC tree, 1023
+states). With the range size fixed, the peak still grew with `n`: ranges of 64 rows took 2.0 and
+2.4 GiB for ladders of 256 and 512 states, and 3.1 and 3.7 GiB for coupled ladders.
 
 A client checks the head and each range by `decide +kernel`, in separate theorems, and combines
 them with `SparseLyapunovCert.checkRows_add` and `SparseLyapunovCert.check_of_checkRows` into
@@ -69,12 +83,12 @@ section Ranges
 variable {α : Type*}
 
 /-- The rows before row `a` as a zipper keeps them: `rows.take a` reversed, after `[]` for the
-missing rows when `rows` has fewer than `a` rows. -/
-@[expose] def zpast (rows : List (List (ℕ × α))) (a : ℕ) : List (List (ℕ × α)) :=
+missing rows when `rows` has fewer than `a` rows. `transRows` starts its zipper here. -/
+private def zpast (rows : List (List (ℕ × α))) (a : ℕ) : List (List (ℕ × α)) :=
   List.replicate (a - rows.length) [] ++ (rows.take a).reverse
 
 /-- The zipper `zpast rows i`, `rows.drop i` at row `i` reads the rows of `rows`. -/
-theorem zget_zpast (rows : List (List (ℕ × α))) (i k : ℕ) :
+private theorem zget_zpast (rows : List (List (ℕ × α))) (i k : ℕ) :
     zget (zpast rows i) (rows.drop i) i k = rows.getD k [] := by
   rw [zget_eq, zpast]
   split_ifs with h
@@ -126,13 +140,19 @@ private theorem take_drop_add {β : Type*} (l : List β) (a k₁ k₂ : ℕ) :
   · exact Or.inl (by simp; omega)
 
 /-- Whether the stored entries of the rows `a, …, a + k - 1` of `A` agree with the transposed
-entries of `B`: the part of `transGo 0 [] B A` for those rows. -/
+entries of `B`: the part of `transGo 0 [] B A` for those rows. The zipper starts with the rows of
+`B` before row `a`, reversed. -/
 @[expose] def transRows [Add α] [Zero α] [BEq α] (A B : List (List (ℕ × α))) (a k : ℕ) : Bool :=
-  transGo a (zpast B a) (B.drop a) ((A.drop a).take k)
+  transGo a (List.replicate (a - B.length) [] ++ (B.take a).reverse) (B.drop a)
+    ((A.drop a).take k)
 
-theorem transRows_add_eq [Add α] [Zero α] [BEq α] (A B : List (List (ℕ × α))) (a k₁ k₂ : ℕ) :
+private theorem transRows_eq [Add α] [Zero α] [BEq α] (A B : List (List (ℕ × α))) (a k : ℕ) :
+    transRows A B a k = transGo a (zpast B a) (B.drop a) ((A.drop a).take k) := rfl
+
+private theorem transRows_add_eq [Add α] [Zero α] [BEq α] (A B : List (List (ℕ × α)))
+    (a k₁ k₂ : ℕ) :
     transRows A B a (k₁ + k₂) = (transRows A B a k₁ && transRows A B (a + k₁) k₂) := by
-  unfold transRows
+  simp only [transRows_eq]
   obtain ⟨hsplit, hlen⟩ := take_drop_add A a k₁ k₂
   rw [hsplit, transGo_append B _ _ a _ _ (zget_zpast B a)]
   rcases hlen with hlen | hnil
@@ -145,9 +165,9 @@ theorem transRows_add [Add α] [Zero α] [BEq α] {A B : List (List (ℕ × α))
   rw [transRows_add_eq, h₁, h₂]; rfl
 
 /-- A range from row `0` that covers all rows of `A` is `transGo 0 [] B A`. -/
-theorem transRows_zero_of_le [Add α] [Zero α] [BEq α] {A B : List (List (ℕ × α))} {N : ℕ}
+private theorem transRows_zero_of_le [Add α] [Zero α] [BEq α] {A B : List (List (ℕ × α))} {N : ℕ}
     (hA : A.length ≤ N) : transRows A B 0 N = transGo 0 [] B A := by
-  simp [transRows, zpast, List.take_of_length_le hA]
+  simp [transRows_eq, zpast, List.take_of_length_le hA]
 
 /-- An accepted `transGo 0 [] B A` accepts every range. -/
 theorem transRows_of_transGo [Add α] [Zero α] [BEq α] {A B : List (List (ℕ × α))}
@@ -169,7 +189,7 @@ private theorem ddGo_append :
     simp only [List.cons_append, ddGo, Bool.and_assoc, ddGo_append r₁ r₂ (i + 1),
       List.length_cons, show i + 1 + r₁.length = i + (r₁.length + 1) by omega]
 
-theorem ddRows_add_eq (rows : List (List (ℕ × ℚ))) (a k₁ k₂ : ℕ) :
+private theorem ddRows_add_eq (rows : List (List (ℕ × ℚ))) (a k₁ k₂ : ℕ) :
     ddRows rows a (k₁ + k₂) = (ddRows rows a k₁ && ddRows rows (a + k₁) k₂) := by
   unfold ddRows
   obtain ⟨hsplit, hlen⟩ := take_drop_add rows a k₁ k₂
@@ -182,7 +202,7 @@ theorem ddRows_add {rows : List (List (ℕ × ℚ))} {a k₁ k₂ : ℕ} (h₁ :
     (h₂ : ddRows rows (a + k₁) k₂ = true) : ddRows rows a (k₁ + k₂) = true := by
   rw [ddRows_add_eq, h₁, h₂]; rfl
 
-theorem ddRows_zero_of_le {rows : List (List (ℕ × ℚ))} {N : ℕ} (hr : rows.length ≤ N) :
+private theorem ddRows_zero_of_le {rows : List (List (ℕ × ℚ))} {N : ℕ} (hr : rows.length ≤ N) :
     ddRows rows 0 N = ddGo 0 rows := by
   simp [ddRows, List.take_of_length_le hr]
 
@@ -193,12 +213,12 @@ theorem ddRows_of_ddGo {rows : List (List (ℕ × ℚ))} (h : ddGo 0 rows = true
   exact h.1.2
 
 /-- `isSymm rows` is the range of the first `n` rows together with the rows from `n` on. -/
-theorem isSymm_eq_transRows [Add α] [Zero α] [BEq α] (rows : List (List (ℕ × α))) (n : ℕ) :
+private theorem isSymm_eq_transRows [Add α] [Zero α] [BEq α] (rows : List (List (ℕ × α))) (n : ℕ) :
     isSymm rows = (transRows rows rows 0 n && transRows rows rows n (rows.length - n)) := by
   rw [isSymm, ← transRows_zero_of_le (show rows.length ≤ n + (rows.length - n) by omega),
     transRows_add_eq, zero_add]
 
-theorem ddGo_eq_ddRows (rows : List (List (ℕ × ℚ))) (n : ℕ) :
+private theorem ddGo_eq_ddRows (rows : List (List (ℕ × ℚ))) (n : ℕ) :
     ddGo 0 rows = (ddRows rows 0 n && ddRows rows n (rows.length - n)) := by
   rw [← ddRows_zero_of_le (show rows.length ≤ n + (rows.length - n) by omega), ddRows_add_eq,
     zero_add]
@@ -267,7 +287,7 @@ theorem envRows_add {rows : List (List (ℕ × ℚ))} {a k₁ k₂ : ℕ}
   exact h₂
 
 /-- With lists of the same length, a range splits into adjacent ranges. -/
-theorem envRows_add_eq {rows : List (List (ℕ × ℚ))} (hd : c.diag.length = c.lower.length)
+private theorem envRows_add_eq {rows : List (List (ℕ × ℚ))} (hd : c.diag.length = c.lower.length)
     (hr : rows.length = c.lower.length) (a k₁ k₂ : ℕ) :
     c.envRows rows a (k₁ + k₂) = (c.envRows rows a k₁ && c.envRows rows (a + k₁) k₂) := by
   unfold envRows
@@ -275,7 +295,7 @@ theorem envRows_add_eq {rows : List (List (ℕ × ℚ))} (hd : c.diag.length = c
     (take_drop_add rows a k₁ k₂).1, checkGo_append _ _ _ _ _ _ _ (by simp [hd])
       (by simp [hr]), prev_add]
 
-theorem envRows_zero_of_le {rows : List (List (ℕ × ℚ))} {N : ℕ} (hl : c.lower.length ≤ N)
+private theorem envRows_zero_of_le {rows : List (List (ℕ × ℚ))} {N : ℕ} (hl : c.lower.length ≤ N)
     (hd : c.diag.length ≤ N) (hr : rows.length ≤ N) :
     c.envRows rows 0 N = checkGo [] c.lower c.diag rows := by
   simp [envRows, List.take_of_length_le hl, List.take_of_length_le hd,
@@ -416,11 +436,6 @@ theorem checkRows_add {a k₁ k₂ : ℕ} (h₁ : c.checkRows A P a k₁ = true)
   exact ⟨⟨⟨transRows_add h₁.1.1.1 h₂.1.1.1, transRows_add h₁.1.1.2 h₂.1.1.2⟩,
     EnvLDLCert.factorsRows_add h₁.1.2 h₂.1.2⟩, EnvLDLCert.factorsWithRows_add h₁.2 h₂.2⟩
 
-private theorem length_sparseResidual (hAt : isSparseShape n n c.At = true)
-    (hP : isSparseShape n n P = true) : (sparseResidual A c.At P).length = n := by
-  simp [sparseResidual, sparseScaledResidual, length_sparseMul, length_of_isSparseShape hAt,
-    length_of_isSparseShape hP]
-
 /-- **Checking by ranges.** The head and the range of all rows give `check`, so that
 `posDef_of_check` and its clients apply. Adjacent ranges combine by `checkRows_add`. -/
 theorem check_of_checkRows (hh : c.checkHead n A P = true) (h : c.checkRows A P 0 n = true) :
@@ -429,9 +444,12 @@ theorem check_of_checkRows (hh : c.checkHead n A P = true) (h : c.checkRows A P 
   obtain ⟨⟨⟨⟨⟨hA, hAt⟩, hP⟩, hPd⟩, hQ⟩, hQd⟩ := hh
   obtain ⟨⟨⟨hT₁, hT₂⟩, hPr⟩, hQr⟩ := h
   simp only [check, isTransposeOf, EnvLDLCert.checkPosDef, Bool.and_eq_true]
+  have hPs : isSparseShape n n P = true := by
+    simp only [EnvLDLCert.factorsHead, Bool.and_eq_true] at hP; exact hP.1
+  have hR : (sparseResidual A c.At P).length = n := by
+    rw [length_sparseResidual, length_of_isSparseShape hAt, length_of_isSparseShape hPs, min_self]
   refine ⟨⟨⟨⟨⟨hA, hAt⟩, ?_, ?_⟩, EnvLDLCert.factors_of_rows hP hPr, hPd⟩,
-    EnvLDLCert.factorsWith_of_rows (length_sparseResidual hAt (by
-      simp only [EnvLDLCert.factorsHead, Bool.and_eq_true] at hP; exact hP.1)) hQ hQr⟩, hQd⟩
+    EnvLDLCert.factorsWith_of_rows hR hQ hQr⟩, hQd⟩
   · rw [← transRows_zero_of_le (length_of_isSparseShape hA).le]; exact hT₁
   · rw [← transRows_zero_of_le (length_of_isSparseShape hAt).le]; exact hT₂
 
@@ -443,8 +461,11 @@ theorem check_iff_checkHead_and_checkRows :
   simp only [check, isTransposeOf, EnvLDLCert.checkPosDef, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨⟨hA, hAt⟩, hT₁, hT₂⟩, hP, hPd⟩, hQ⟩, hQd⟩ := h
   obtain ⟨hPh, hPr⟩ := EnvLDLCert.factors_iff_rows.1 hP
-  obtain ⟨hQh, hQr⟩ := (EnvLDLCert.factorsWith_iff_rows (length_sparseResidual hAt (by
-    simp only [EnvLDLCert.factorsHead, Bool.and_eq_true] at hPh; exact hPh.1))).1 hQ
+  have hPs : isSparseShape n n P = true := by
+    simp only [EnvLDLCert.factorsHead, Bool.and_eq_true] at hPh; exact hPh.1
+  have hR : (sparseResidual A c.At P).length = n := by
+    rw [length_sparseResidual, length_of_isSparseShape hAt, length_of_isSparseShape hPs, min_self]
+  obtain ⟨hQh, hQr⟩ := (EnvLDLCert.factorsWith_iff_rows hR).1 hQ
   simp only [checkHead, checkRows, Bool.and_eq_true]
   exact ⟨⟨⟨⟨⟨⟨hA, hAt⟩, hPh⟩, hPd⟩, hQh⟩, hQd⟩, fun a k =>
     ⟨⟨⟨transRows_of_transGo hT₁ a k, transRows_of_transGo hT₂ a k⟩, hPr a k⟩, hQr a k⟩⟩

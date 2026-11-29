@@ -790,7 +790,8 @@ theorem tree15_ok : tree15_c.check 15 tree15_A tree15_P = true := by decide +ker
 
 The 32-state ladder, checked as a head and four ranges of eight rows, each its own declaration,
 and assembled into `lad32_c.check` by `SparseLyapunovCert.check_of_checkRows`. A corrupted pivot
-in row 20 is rejected by the range that holds it and accepted by the others. -/
+in row 20 is rejected by the range of rows 16–23, and the head and the range of rows 0–15 still
+accept it. The rows 24–31 are not checked against it: their envelope rows may read pivot 20. -/
 
 theorem lad32_head : lad32_c.checkHead 32 lad32_A lad32_P = true := by decide +kernel
 
