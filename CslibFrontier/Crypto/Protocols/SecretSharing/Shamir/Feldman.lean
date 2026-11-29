@@ -90,9 +90,9 @@ variable [AddCommMonoid G] [Module F G]
 /-! ### Commitments and share verification -/
 
 /-- Evaluate a commitment vector `C : Fin (t + 1) → G` at point `x : F`:
-`∑ k : Fin (t + 1), (x ^ k.1) • C k`. -/
+`∑ k : Fin (t + 1), (x ^ k.val) • C k`. -/
 @[expose] def evalCommit {t : ℕ} (C : Fin (t + 1) → G) (x : F) : G :=
-  ∑ k : Fin (t + 1), (x ^ k.1) • C k
+  ∑ k : Fin (t + 1), (x ^ k.val) • C k
 
 @[simp] theorem evalCommit_zero {t : ℕ} (C : Fin (t + 1) → G) :
     evalCommit C (0 : F) = C 0 := by
@@ -103,10 +103,10 @@ theorem evalCommit_add {t : ℕ} (C₁ C₂ : Fin (t + 1) → G) (x : F) :
     evalCommit (C₁ + C₂) x = evalCommit C₁ x + evalCommit C₂ x := by
   simp only [evalCommit, Pi.add_apply, smul_add, sum_add_distrib]
 
-/-- Coefficient-wise commitment vector `k ↦ (f.coeff k.1) • g` of a polynomial `f` up to degree
+/-- Coefficient-wise commitment vector `k ↦ (f.coeff k.val) • g` of a polynomial `f` up to degree
 `t`. -/
 @[expose] def commitPoly (t : ℕ) (g : G) (f : _root_.Polynomial F) : Fin (t + 1) → G :=
-  fun k => (f.coeff k.1) • g
+  fun k => (f.coeff k.val) • g
 
 /-- Feldman commitment vector `C_0 = a₀ • g`, `C_{k+1} = r_k • g` for Shamir sharing randomness
 `r : Randomness params` and secret `a₀ : F`. -/
@@ -144,7 +144,7 @@ theorem evalCommit_commitPoly {t : ℕ} (g : G) {f : _root_.Polynomial F}
     · rw [h0]; simp
     · rw [_root_.Polynomial.degree_eq_natDegree h0] at hf
       exact_mod_cast hf
-  have hev : f.eval x = ∑ k : Fin (t + 1), (x ^ k.1) * f.coeff k.1 := by
+  have hev : f.eval x = ∑ k : Fin (t + 1), (x ^ k.val) * f.coeff k.val := by
     rw [_root_.Polynomial.eval_eq_sum_range' hnat, ← Fin.sum_univ_eq_sum_range]
     refine sum_congr rfl fun k _ => by ring
   simp only [evalCommit, commitPoly, hev, sum_smul, mul_smul]
@@ -187,20 +187,20 @@ theorem evalCommit_eq_sum_eval_basis_smul [DecidableEq Party]
       ∑ j ∈ J, (Lagrange.basis J params.point j).eval x • evalCommit C (params.point j) := by
   have hinj : Set.InjOn params.point (J : Set Party) := params.point_injective.injOn
   have hterm : ∀ k : Fin (params.threshold + 1),
-      (x ^ k.1) • C k =
-        ∑ j ∈ J, ((Lagrange.basis J params.point j).eval x * (params.point j) ^ k.1) • C k := by
+      (x ^ k.val) • C k =
+        ∑ j ∈ J, ((Lagrange.basis J params.point j).eval x * (params.point j) ^ k.val) • C k := by
     intro k
-    have hdeg : ((_root_.Polynomial.X : _root_.Polynomial F) ^ k.1).degree < J.card := by
-      rw [_root_.Polynomial.degree_X_pow]; exact_mod_cast k.2.trans_le hJ
+    have hdeg : ((_root_.Polynomial.X : _root_.Polynomial F) ^ k.val).degree < J.card := by
+      rw [_root_.Polynomial.degree_X_pow]; exact_mod_cast k.isLt.trans_le hJ
     have hxpow := Lagrange.eval_eq_sum_eval_basis_mul_eval hinj hdeg x
     simp only [_root_.Polynomial.eval_pow, _root_.Polynomial.eval_X] at hxpow
     rw [hxpow, sum_smul]
   calc evalCommit C x
       = ∑ k : Fin (params.threshold + 1),
-          ∑ j ∈ J, ((Lagrange.basis J params.point j).eval x * (params.point j) ^ k.1) • C k :=
+          ∑ j ∈ J, ((Lagrange.basis J params.point j).eval x * (params.point j) ^ k.val) • C k :=
         sum_congr rfl fun k _ => hterm k
     _ = ∑ j ∈ J, ∑ k : Fin (params.threshold + 1),
-          (Lagrange.basis J params.point j).eval x • ((params.point j) ^ k.1 • C k) := by
+          (Lagrange.basis J params.point j).eval x • ((params.point j) ^ k.val • C k) := by
         rw [sum_comm]
         refine sum_congr rfl fun j _ => sum_congr rfl fun k _ => by rw [mul_smul]
     _ = ∑ j ∈ J, (Lagrange.basis J params.point j).eval x • evalCommit C (params.point j) := by
@@ -213,7 +213,7 @@ theorem commit_zero_eq_sum_lagrangeWeightAtZero_smul_evalCommit
     {J : Finset Party} (hJ : authorized params J) :
     C 0 =
       ∑ j : J, Polynomial.lagrangeWeightAtZero (fun j : J => params.point j) j •
-        evalCommit C (params.point j.1) := by
+        evalCommit C (params.point j.val) := by
   classical
   have hev := evalCommit_eq_sum_eval_basis_smul params C hJ 0
   rw [evalCommit_zero] at hev
@@ -222,12 +222,12 @@ theorem commit_zero_eq_sum_lagrangeWeightAtZero_smul_evalCommit
   rw [Polynomial.lagrangeWeightAtZero_eq_eval_basis]
   congr 1
   have hbasis :
-      Lagrange.basis (Finset.univ : Finset J) (fun x : J => params.point x.1) j =
-        Lagrange.basis J params.point j.1 := by
+      Lagrange.basis (Finset.univ : Finset J) (fun x : J => params.point x.val) j =
+        Lagrange.basis J params.point j.val := by
     unfold Lagrange.basis
-    refine Finset.prod_bij (fun x _ => x.1)
+    refine Finset.prod_bij (fun x _ => x.val)
       (fun x hx => Finset.mem_erase.mpr
-        ⟨fun h => (Finset.mem_erase.mp hx).1 (Subtype.ext h), x.2⟩)
+        ⟨fun h => (Finset.mem_erase.mp hx).1 (Subtype.ext h), x.property⟩)
       (fun _ _ _ _ h => Subtype.ext h)
       (fun y hy => ⟨⟨y, (Finset.mem_erase.mp hy).2⟩,
         Finset.mem_erase.mpr ⟨fun h => (Finset.mem_erase.mp hy).1 (congrArg Subtype.val h),
@@ -240,7 +240,7 @@ shares `σ : J → F` against `C`, `(reconstruct params J σ) • g = C 0`. -/
 theorem reconstruct_smul_eq_commit_zero_of_verified
     (params : Params F Party) (g : G) (C : Fin (params.threshold + 1) → G)
     {J : Finset Party} (hJ : authorized params J) (σ : J → F)
-    (hver : ∀ j : J, verifyShare params g C j.1 (σ j)) :
+    (hver : ∀ j : J, verifyShare params g C j.val (σ j)) :
     (reconstruct params J σ) • g = C 0 := by
   rw [reconstruct, Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero, sum_smul,
     commit_zero_eq_sum_lagrangeWeightAtZero_smul_evalCommit params C hJ]
@@ -254,20 +254,21 @@ private theorem commit_entry_eq_sum_coeff_basis_smul [DecidableEq Party]
     {J₀ : Finset Party} (hJ₀ : J₀.card = params.threshold + 1)
     (m : Fin (params.threshold + 1)) :
     C m =
-      ∑ j ∈ J₀, (Lagrange.basis J₀ params.point j).coeff m.1 • evalCommit C (params.point j) := by
+      ∑ j ∈ J₀,
+        (Lagrange.basis J₀ params.point j).coeff m.val • evalCommit C (params.point j) := by
   have hinj : Set.InjOn params.point (J₀ : Set Party) := params.point_injective.injOn
   have hcoeff : ∀ k : Fin (params.threshold + 1),
-      ∑ j ∈ J₀, (params.point j) ^ k.1 * (Lagrange.basis J₀ params.point j).coeff m.1 =
+      ∑ j ∈ J₀, (params.point j) ^ k.val * (Lagrange.basis J₀ params.point j).coeff m.val =
         if k = m then 1 else 0 := by
     intro k
-    have hdeg : ((_root_.Polynomial.X : _root_.Polynomial F) ^ k.1).degree < J₀.card := by
-      rw [_root_.Polynomial.degree_X_pow, hJ₀]; exact_mod_cast k.2
+    have hdeg : ((_root_.Polynomial.X : _root_.Polynomial F) ^ k.val).degree < J₀.card := by
+      rw [_root_.Polynomial.degree_X_pow, hJ₀]; exact_mod_cast k.isLt
     have hpoly :
-        ((_root_.Polynomial.X : _root_.Polynomial F) ^ k.1) =
-          Lagrange.interpolate J₀ params.point (fun j => (params.point j) ^ k.1) := by
+        ((_root_.Polynomial.X : _root_.Polynomial F) ^ k.val) =
+          Lagrange.interpolate J₀ params.point (fun j => (params.point j) ^ k.val) := by
       simpa only [_root_.Polynomial.eval_pow, _root_.Polynomial.eval_X] using
         Lagrange.eq_interpolate hinj hdeg
-    have hc := congrArg (fun p : _root_.Polynomial F => p.coeff m.1) hpoly
+    have hc := congrArg (fun p : _root_.Polynomial F => p.coeff m.val) hpoly
     rw [Lagrange.interpolate_apply, _root_.Polynomial.finsetSum_coeff] at hc
     simp only [_root_.Polynomial.coeff_X_pow, _root_.Polynomial.coeff_C_mul] at hc
     rw [← hc]
@@ -276,16 +277,17 @@ private theorem commit_entry_eq_sum_coeff_basis_smul [DecidableEq Party]
       = ∑ k : Fin (params.threshold + 1), (if k = m then (1 : F) else 0) • C k := by
           simp
     _ = ∑ k : Fin (params.threshold + 1),
-          (∑ j ∈ J₀, (params.point j) ^ k.1 * (Lagrange.basis J₀ params.point j).coeff m.1) •
+          (∑ j ∈ J₀, (params.point j) ^ k.val * (Lagrange.basis J₀ params.point j).coeff m.val) •
             C k :=
         sum_congr rfl fun k _ => by rw [hcoeff k]
     _ = ∑ j ∈ J₀, ∑ k : Fin (params.threshold + 1),
-          (Lagrange.basis J₀ params.point j).coeff m.1 • ((params.point j) ^ k.1 • C k) := by
+          (Lagrange.basis J₀ params.point j).coeff m.val • ((params.point j) ^ k.val • C k) := by
         simp_rw [sum_smul]
         rw [sum_comm]
         refine sum_congr rfl fun j _ => sum_congr rfl fun k _ => by
           rw [mul_comm, mul_smul]
-    _ = ∑ j ∈ J₀, (Lagrange.basis J₀ params.point j).coeff m.1 • evalCommit C (params.point j) := by
+    _ = ∑ j ∈ J₀,
+          (Lagrange.basis J₀ params.point j).coeff m.val • evalCommit C (params.point j) := by
         refine sum_congr rfl fun j _ => by simp only [evalCommit, smul_sum]
 
 end AddCommMonoid
@@ -305,7 +307,7 @@ theorem existsUnique_poly_of_verified
     (params : Params F Party) {g : G} (hg : g ≠ 0)
     (C : Fin (params.threshold + 1) → G)
     {J : Finset Party} (hJ : authorized params J) (σ : J → F)
-    (hver : ∀ j : J, verifyShare params g C j.1 (σ j)) :
+    (hver : ∀ j : J, verifyShare params g C j.val (σ j)) :
     ∃! f : _root_.Polynomial F,
       f.degree < (params.threshold + 1 : WithBot ℕ) ∧
       C = commitPoly params.threshold g f ∧
@@ -321,8 +323,8 @@ theorem existsUnique_poly_of_verified
     ext m
     rw [commit_entry_eq_sum_coeff_basis_smul params C hJ₀card m, commitPoly]
     have hfcoeff :
-        f.coeff m.1 =
-          ∑ j ∈ J₀, vals j * (Lagrange.basis J₀ params.point j).coeff m.1 := by
+        f.coeff m.val =
+          ∑ j ∈ J₀, vals j * (Lagrange.basis J₀ params.point j).coeff m.val := by
       simp only [f, Lagrange.interpolate_apply, _root_.Polynomial.finsetSum_coeff,
         _root_.Polynomial.coeff_C_mul]
     rw [hfcoeff, sum_smul]
@@ -352,8 +354,8 @@ theorem reconstruct_eq_of_verified
     (C : Fin (params.threshold + 1) → G)
     {J₁ J₂ : Finset Party} (hJ₁ : authorized params J₁) (hJ₂ : authorized params J₂)
     (σ₁ : J₁ → F) (σ₂ : J₂ → F)
-    (hver₁ : ∀ j : J₁, verifyShare params g C j.1 (σ₁ j))
-    (hver₂ : ∀ j : J₂, verifyShare params g C j.1 (σ₂ j)) :
+    (hver₁ : ∀ j : J₁, verifyShare params g C j.val (σ₁ j))
+    (hver₂ : ∀ j : J₂, verifyShare params g C j.val (σ₂ j)) :
     reconstruct params J₁ σ₁ = reconstruct params J₂ σ₂ := by
   rw [← smul_left_inj hg, reconstruct_smul_eq_commit_zero_of_verified params g C hJ₁ σ₁ hver₁,
     reconstruct_smul_eq_commit_zero_of_verified params g C hJ₂ σ₂ hver₂]

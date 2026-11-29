@@ -77,19 +77,19 @@ example :
         Feldman.verifyShare params4 g7 feldC i s ↔ s = f.eval (params4.point i)) := by
   refine Feldman.existsUnique_poly_of_verified params4 (by decide : g7 ≠ 0) feldC
     (J := {0, 1, 2}) (by unfold authorized params4; decide)
-    (fun j => share params4 ra7 3 j.1)
-    (fun j => Feldman.verifyShare_commit params4 g7 ra7 3 j.1)
+    (fun j => share params4 ra7 3 j.val)
+    (fun j => Feldman.verifyShare_commit params4 g7 ra7 3 j.val)
 
 example :
     let J₁ : Finset (Fin 4) := {0, 1, 2}
     let J₂ : Finset (Fin 4) := {1, 2, 3}
-    reconstruct params4 J₁ (fun j : J₁ => share params4 ra7 3 j.1) =
-      reconstruct params4 J₂ (fun j : J₂ => share params4 ra7 3 j.1) :=
+    reconstruct params4 J₁ (fun j : J₁ => share params4 ra7 3 j.val) =
+      reconstruct params4 J₂ (fun j : J₂ => share params4 ra7 3 j.val) :=
   Feldman.reconstruct_eq_of_verified params4 (by decide : g7 ≠ 0) feldC
     (by unfold authorized params4; decide) (by unfold authorized params4; decide)
-    (fun j => share params4 ra7 3 j.1) (fun j => share params4 ra7 3 j.1)
-    (fun j => Feldman.verifyShare_commit params4 g7 ra7 3 j.1)
-    (fun j => Feldman.verifyShare_commit params4 g7 ra7 3 j.1)
+    (fun j => share params4 ra7 3 j.val) (fun j => share params4 ra7 3 j.val)
+    (fun j => Feldman.verifyShare_commit params4 g7 ra7 3 j.val)
+    (fun j => Feldman.verifyShare_commit params4 g7 ra7 3 j.val)
 
 /-! ### 2. Pedersen VSS checks: completeness, perfect hiding, and discrete-log extraction -/
 
@@ -108,8 +108,9 @@ private noncomputable def pedDealing :
 
 example (i : ({0, 2} : Finset (Fin 4))) :
     let d := pedDealing.restrict {0, 2}
-    Pedersen.verifyShare params4 g7 h7 d.commitments i.1 (d.shares i).value (d.shares i).blinding :=
-  Pedersen.verifyShare_commit params4 g7 h7 ra7 3 rb7 1 i.1
+    Pedersen.verifyShare params4 g7 h7 d.commitments i.val
+      (d.shares i).value (d.shares i).blinding :=
+  Pedersen.verifyShare_commit params4 g7 h7 ra7 3 rb7 1 i.val
 
 example :
     ¬ Pedersen.verifyShare params4 g7 h7 pedC 1
@@ -143,36 +144,37 @@ keeping all non-constant coefficients `ra7, rb7` unchanged, yields `a₂ = 5, b�
 example :
     let J₁ : Finset (Fin 4) := {0, 1, 2}
     let J₂ : Finset (Fin 4) := {1, 2, 3}
-    let σ₁ : J₁ → ZMod 7 := fun j => share params4 ra7 3 j.1
-    let τ₁ : J₁ → ZMod 7 := fun j => share params4 rb7 1 j.1
-    let σ₂ : J₂ → ZMod 7 := fun j => share params4 ra7 5 j.1
-    let τ₂ : J₂ → ZMod 7 := fun j => share params4 rb7 3 j.1
+    let σ₁ : J₁ → ZMod 7 := fun j => share params4 ra7 3 j.val
+    let τ₁ : J₁ → ZMod 7 := fun j => share params4 rb7 1 j.val
+    let σ₂ : J₂ → ZMod 7 := fun j => share params4 ra7 5 j.val
+    let τ₂ : J₂ → ZMod 7 := fun j => share params4 rb7 3 j.val
     reconstruct params4 J₁ σ₁ ≠ reconstruct params4 J₂ σ₂ ∧
       Pedersen.extractDLog (reconstruct params4 J₁ σ₁) (reconstruct params4 J₁ τ₁)
         (reconstruct params4 J₂ σ₂) (reconstruct params4 J₂ τ₂) = 6 ∧
       Pedersen.extractDLog (reconstruct params4 J₁ σ₁) (reconstruct params4 J₁ τ₁)
         (reconstruct params4 J₂ σ₂) (reconstruct params4 J₂ τ₂) • g7 = h7 := by
   intro J₁ J₂ σ₁ τ₁ σ₂ τ₂
-  have h1 : ∀ j : J₁, Pedersen.verifyShare params4 g7 h7 pedC j.1 (σ₁ j) (τ₁ j) := fun j =>
-    Pedersen.verifyShare_commit params4 g7 h7 ra7 3 rb7 1 j.1
-  have h2 : ∀ j : J₂, Pedersen.verifyShare params4 g7 h7 pedC j.1 (σ₂ j) (τ₂ j) := by
+  have h1 : ∀ j : J₁, Pedersen.verifyShare params4 g7 h7 pedC j.val (σ₁ j) (τ₁ j) := fun j =>
+    Pedersen.verifyShare_commit params4 g7 h7 ra7 3 rb7 1 j.val
+  have h2 : ∀ j : J₂, Pedersen.verifyShare params4 g7 h7 pedC j.val (σ₂ j) (τ₂ j) := by
     intro j
     unfold Pedersen.verifyShare
     dsimp only [pedC]
     rw [Pedersen.evalCommit_commit]
-    have hs : σ₂ j = share params4 ra7 3 j.1 + 2 := by
+    have hs : σ₂ j = share params4 ra7 3 j.val + 2 := by
       dsimp only [σ₂]
       rw [show (5 : ZMod 7) = 3 + 2 from rfl, share_add_const]
-    have ht : τ₂ j = share params4 rb7 1 j.1 + 2 := by
+    have ht : τ₂ j = share params4 rb7 1 j.val + 2 := by
       dsimp only [τ₂]
       rw [show (3 : ZMod 7) = 1 + 2 from rfl, share_add_const]
     rw [hs, ht, add_smul, add_smul]
     have hzero : (2 : ZMod 7) • g7 + (2 : ZMod 7) • h7 = 0 := by decide
-    calc share params4 ra7 3 j.1 • g7 + (2 : ZMod 7) • g7 +
-          (share params4 rb7 1 j.1 • h7 + (2 : ZMod 7) • h7)
-        = (share params4 ra7 3 j.1 • g7 + share params4 rb7 1 j.1 • h7) +
+    calc share params4 ra7 3 j.val • g7 + (2 : ZMod 7) • g7 +
+          (share params4 rb7 1 j.val • h7 + (2 : ZMod 7) • h7)
+        = (share params4 ra7 3 j.val • g7 + share params4 rb7 1 j.val • h7) +
             ((2 : ZMod 7) • g7 + (2 : ZMod 7) • h7) := by abel
-      _ = share params4 ra7 3 j.1 • g7 + share params4 rb7 1 j.1 • h7 := by rw [hzero, add_zero]
+      _ = share params4 ra7 3 j.val • g7 + share params4 rb7 1 j.val • h7 := by
+          rw [hzero, add_zero]
   have hr1 : reconstruct params4 J₁ σ₁ = 3 :=
     reconstruct_share_eq_secret params4 ra7 3 (by unfold authorized params4; decide)
   have hr2 : reconstruct params4 J₂ σ₂ = 5 :=

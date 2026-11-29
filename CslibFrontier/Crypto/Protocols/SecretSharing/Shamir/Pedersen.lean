@@ -110,7 +110,7 @@ coalition's view (`coalitionViewDist`). -/
 @[expose] def Dealing.restrict {F G ι : Type*} {t : ℕ} (d : Dealing F G ι t) (I : Finset ι) :
     Dealing F G I t where
   commitments := d.commitments
-  shares i := d.shares i.1
+  shares i := d.shares i.val
 
 variable {F Party G : Type*} [Field F] [Fintype Party]
 
@@ -173,7 +173,7 @@ theorem verifyShare_commit (params : Params F Party) (g h : G)
 theorem reconstruct_smul_add_reconstruct_smul_eq
     (params : Params F Party) (g h : G) (C : Fin (params.threshold + 1) → G)
     {J : Finset Party} (hJ : authorized params J) (σ τ : J → F)
-    (hver : ∀ j : J, verifyShare params g h C j.1 (σ j) (τ j)) :
+    (hver : ∀ j : J, verifyShare params g h C j.val (σ j) (τ j)) :
     (reconstruct params J σ) • g + (reconstruct params J τ) • h = C 0 := by
   classical
   rw [reconstruct, reconstruct, Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero,
@@ -218,7 +218,7 @@ theorem coalitionViewDist_eq [Fintype F]
   obtain ⟨β, hβ, rfl⟩ := hh
   let Δ : F := a₁ - a₀
   let δ : Randomness params := interpCoeffs params I hI (β⁻¹ * Δ) 0
-  have hδ : ∀ i : I, share params δ (β⁻¹ * Δ) i.1 = 0 := fun i =>
+  have hδ : ∀ i : I, share params δ (β⁻¹ * Δ) i.val = 0 := fun i =>
     share_interpCoeffs params I hI (β⁻¹ * Δ) 0 i
   let equiv :
       (F × Randomness params × Randomness params) ≃ (F × Randomness params × Randomness params) :=
@@ -231,7 +231,7 @@ theorem coalitionViewDist_eq [Fintype F]
         (PMF.uniformOfFintype (F × Randomness params × Randomness params)).map
           (fun (b₀, r_a, r_b) =>
             { commitments := commit params g (β • g) r_a a r_b b₀
-              shares i := ⟨share params r_a a i.1, share params r_b b₀ i.1⟩ }) := by
+              shares i := ⟨share params r_a a i.val, share params r_b b₀ i.val⟩ }) := by
     intro a
     simp only [coalitionViewDist, dealDist, PMF.map_comp]
     rfl
@@ -240,10 +240,10 @@ theorem coalitionViewDist_eq [Fintype F]
   congr 1
   funext ⟨b₀, r_a, r_b⟩
   change ({ commitments := commit params g (β • g) (r_a - β • δ) a₀ (r_b + δ) (b₀ + β⁻¹ * Δ)
-            shares i := ⟨share params (r_a - β • δ) a₀ i.1,
-              share params (r_b + δ) (b₀ + β⁻¹ * Δ) i.1⟩ } : Dealing F G I params.threshold) =
+            shares i := ⟨share params (r_a - β • δ) a₀ i.val,
+              share params (r_b + δ) (b₀ + β⁻¹ * Δ) i.val⟩ } : Dealing F G I params.threshold) =
     { commitments := commit params g (β • g) r_a a₁ r_b b₀
-      shares i := ⟨share params r_a a₁ i.1, share params r_b b₀ i.1⟩ }
+      shares i := ⟨share params r_a a₁ i.val, share params r_b b₀ i.val⟩ }
   have ha₀ : a₀ = a₁ + -(β * (β⁻¹ * Δ)) := by
     rw [← mul_assoc, mul_inv_cancel₀ hβ, one_mul]
     simp [Δ]
@@ -303,8 +303,8 @@ theorem extractDLog_smul_eq_of_reconstruct_ne
     (C : Fin (params.threshold + 1) → G)
     {J₁ J₂ : Finset Party} (hJ₁ : authorized params J₁) (hJ₂ : authorized params J₂)
     (σ₁ τ₁ : J₁ → F) (σ₂ τ₂ : J₂ → F)
-    (hver₁ : ∀ j : J₁, verifyShare params g h C j.1 (σ₁ j) (τ₁ j))
-    (hver₂ : ∀ j : J₂, verifyShare params g h C j.1 (σ₂ j) (τ₂ j))
+    (hver₁ : ∀ j : J₁, verifyShare params g h C j.val (σ₁ j) (τ₁ j))
+    (hver₂ : ∀ j : J₂, verifyShare params g h C j.val (σ₂ j) (τ₂ j))
     (hne : reconstruct params J₁ σ₁ ≠ reconstruct params J₂ σ₂) :
     reconstruct params J₂ τ₂ ≠ reconstruct params J₁ τ₁ ∧
       extractDLog (reconstruct params J₁ σ₁) (reconstruct params J₁ τ₁)
