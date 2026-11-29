@@ -35,10 +35,11 @@ schemes over finite probability mass functions (`PMF`):
 * The two-fold operation algebra `ComOp` (`rep` / `share`), its action `applyComOps` on finite-PMF
   instance-dependent commitment schemes, and the security preservation theorem
   `applyComOps_security`.
-* An explicit two-phase greedy doubling schedule (`greedyPhase1` followed by `phase2Ops`) that
-  amplifies any non-trivial `(p, q)`-secure commitment with gap `p + q ≤ 1 - g` (`0 < g ≤ 1`) to
-  arbitrary target error `(η, η)` in `O(log(1/g) + log log(1/η))` doubling steps
-  (`amplifyCommitment_exists`).
+* A scalar schedule existence lemma (`amplifyCommitment_exists`) constructing a two-phase greedy
+  doubling schedule (`greedyPhase1` followed by `phase2Ops`) that maps any pair of honest-sender
+  binding and hiding errors `(p, q)` with gap `p + q ≤ 1 - g` (`0 < g ≤ 1`) to `(η, η)` in
+  `O(log(1/g) + log log(1/η))` doubling steps (combining with `applyComOps_security` to amplify a
+  `PMFIDCommitment`).
 
 ## Main definitions
 

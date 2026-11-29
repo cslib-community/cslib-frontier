@@ -47,8 +47,35 @@ private theorem sum_abs_mul_le_sqrt_mul_sqrt {ι : Type*} (s : Finset ι) (a b :
     Real.le_sqrt_of_sq_le hsq
   simpa only [← abs_mul, Real.sqrt_mul (Finset.sum_nonneg fun _ _ => sq_nonneg _)] using hle
 
+/-- **Cauchy–Schwarz `L₁`-to-`L₂` bound against the uniform vector**: for any normalized real
+vector `v : α → ℝ` on a nonempty finite type `α` with `∑ i, v i = 1`,
+`(∑ i, |v i - 1 / |α||) ^ 2 ≤ |α| * ∑ i, v i ^ 2 - 1`. -/
+theorem sq_l1_sub_uniform_le {α : Type*} [Fintype α] [Nonempty α]
+    (v : α → ℝ) (hsum : ∑ i, v i = 1) :
+    (∑ i, |v i - 1 / (Fintype.card α : ℝ)|) ^ 2 ≤
+      (Fintype.card α : ℝ) * ∑ i, v i ^ 2 - 1 := by
+  let m : ℝ := Fintype.card α
+  have hm : 0 < m := Nat.cast_pos.mpr Fintype.card_pos
+  have hexp : ∑ i : α, (v i - 1 / m) ^ 2 = ∑ i : α, v i ^ 2 - 1 / m := by
+    simp_rw [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
+      Finset.card_univ, nsmul_eq_mul]
+    have hmid : ∑ x : α, 2 * v x * (1 / m) = 2 * (1 / m) * ∑ x : α, v x := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun _ _ => by ring
+    rw [hmid, hsum]
+    change ∑ i, v i ^ 2 - 2 * (1 / m) * 1 + m * (1 / m) ^ 2 = ∑ i, v i ^ 2 - 1 / m
+    field_simp
+    ring
+  have hcs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ (fun i => |v i - 1 / m|) (fun _ => (1 : ℝ))
+  simp only [mul_one, sq_abs, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hcs
+  calc (∑ i : α, |v i - 1 / m|) ^ 2
+      ≤ (∑ i : α, (v i - 1 / m) ^ 2) * m := hcs
+    _ = (∑ i : α, v i ^ 2 - 1 / m) * m := by rw [hexp]
+    _ = m * ∑ i : α, v i ^ 2 - 1 := by
+        rw [sub_mul, div_mul_cancel₀ _ hm.ne', mul_comm]
+
 /-- **L₂-to-L₁ near-uniformity criterion**:
-If a nonnegative/normalized vector `v : α → ℝ` on a nonempty finite type `α` satisfies
+If a normalized vector `v : α → ℝ` on a nonempty finite type `α` satisfies
 `∑ i, v i = 1` and `∑ i, v i ^ 2 ≤ (1 + β) ^ 2 / |α|` for `β ∈ [0, 1]`, then
 `∑ i, |v i - 1 / |α|| ≤ √(3β)`. -/
 theorem l1_sub_uniform_le_sqrt_three_mul {α : Type*} [Fintype α] [Nonempty α]
@@ -57,34 +84,12 @@ theorem l1_sub_uniform_le_sqrt_three_mul {α : Type*} [Fintype α] [Nonempty α]
     ∑ i, |v i - 1 / (Fintype.card α : ℝ)| ≤ Real.sqrt (3 * β) := by
   let m : ℝ := Fintype.card α
   have hm : 0 < m := Nat.cast_pos.mpr Fintype.card_pos
-  have hl2_diff : ∑ i : α, (v i - 1 / m) ^ 2 ≤ 3 * β / m := by
-    have hexp : ∑ i : α, (v i - 1 / m) ^ 2 = ∑ i : α, v i ^ 2 - 1 / m := by
-      simp_rw [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
-        Finset.card_univ, nsmul_eq_mul]
-      have hmid : ∑ x : α, 2 * v x * (1 / m) = 2 * (1 / m) * ∑ x : α, v x := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun _ _ => by ring
-      rw [hmid, hsum]
-      change ∑ i, v i ^ 2 - 2 * (1 / m) * 1 + m * (1 / m) ^ 2 = ∑ i, v i ^ 2 - 1 / m
-      field_simp
-      ring
-    rw [hexp]
-    calc
-      ∑ i, v i ^ 2 - 1 / m ≤ (1 + β) ^ 2 / m - 1 / m := sub_le_sub_right hl2 _
-      _ = (2 * β + β ^ 2) / m := by ring
-      _ ≤ 3 * β / m := by
-          gcongr
-          nlinarith
-  have hcs : ∑ i : α, |v i - 1 / m| ≤
-      Real.sqrt (∑ i : α, (v i - 1 / m) ^ 2) * Real.sqrt m := by
-    have h := sum_abs_mul_le_sqrt_mul_sqrt Finset.univ (fun i => v i - 1 / m) (fun _ => 1)
-    simp only [mul_one, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h
-    simpa only [mul_one] using h
-  calc
-    ∑ i, |v i - 1 / m|
-      ≤ Real.sqrt (∑ i, (v i - 1 / m) ^ 2) * Real.sqrt m := hcs
-    _ ≤ Real.sqrt (3 * β / m) * Real.sqrt m := by gcongr
-    _ = Real.sqrt (3 * β / m * m) := by rw [← Real.sqrt_mul (by positivity)]
-    _ = Real.sqrt (3 * β) := by rw [div_mul_cancel₀ _ hm.ne']
+  have hsq : (∑ i, |v i - 1 / m|) ^ 2 ≤ 3 * β := by
+    calc (∑ i, |v i - 1 / m|) ^ 2
+        ≤ m * ∑ i, v i ^ 2 - 1 := sq_l1_sub_uniform_le v hsum
+      _ ≤ m * ((1 + β) ^ 2 / m) - 1 := by gcongr
+      _ = 2 * β + β ^ 2 := by rw [mul_div_cancel₀ _ hm.ne']; ring
+      _ ≤ 3 * β := by nlinarith
+  exact Real.le_sqrt_of_sq_le hsq
 
 end Cslib.Probability
