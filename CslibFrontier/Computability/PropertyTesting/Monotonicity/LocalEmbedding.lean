@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PCP.LocalTest
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.EdgeTester
+public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.PMF.Uniform
@@ -316,28 +317,10 @@ def blockMap {m r n : ℕ} (φ : (Fin r → Bool) → Fin m) (x : Fin n → Fin 
     Fin n → Fin m :=
   fun i ↦ φ (x i)
 
-/-- Flattened blockwise map `{0, 1}^{n · r} → [m]^n` using `finProdFinEquiv`. -/
+/-- Flattened blockwise map `{0, 1}^{n · r} → [m]^n` using `BitString.block`. -/
 def flatBlockMap {m r n : ℕ} (φ : (Fin r → Bool) → Fin m) (x : Fin (n * r) → Bool) :
     Fin n → Fin m :=
-  fun i ↦ φ (fun j ↦ x (finProdFinEquiv (i, j)))
-
-/-- Equivalence between `Fin (n * r) → Bool` and `Fin n → Fin r → Bool`. -/
-def flatEquivBlocks (n r : ℕ) : (Fin (n * r) → Bool) ≃ (Fin n → Fin r → Bool) where
-  toFun x i j := x (finProdFinEquiv (i, j))
-  invFun y k := y (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2
-  left_inv x := by
-    funext k
-    exact congr_arg x (finProdFinEquiv.apply_symm_apply k)
-  right_inv y := by
-    funext i j
-    simp
-
-theorem flatEquivBlocks_apply (n r : ℕ) (x : Fin (n * r) → Bool) (i : Fin n) (j : Fin r) :
-    flatEquivBlocks n r x i j = x (finProdFinEquiv (i, j)) := by rfl
-
-theorem flatEquivBlocks_symm_apply (n r : ℕ) (y : Fin n → Fin r → Bool) (k : Fin (n * r)) :
-    (flatEquivBlocks n r).symm y k = y (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2 := by
-  rfl
+  fun i ↦ φ (BitString.block x i)
 
 /-- The lifted Boolean function `g(x(1), …, x(n)) = f(φ(x(1)), …, φ(x(n)))` on `({0, 1}^r)^n`. -/
 def liftedFunction {m r n : ℕ} (φ : (Fin r → Bool) → Fin m)
@@ -525,7 +508,7 @@ theorem distToMonotone_le_liftedFunctionFlat {m r n : ℕ} {μ₁ : PMF (Fin m)}
       (PMF.uniformOfFintype (Fin r → Bool)) n) =
       distToMonotone (liftedFunctionFlat E.φ f) (PMF.uniformOfFintype (Fin (n * r) → Bool)) := by
     classical
-    let e := flatEquivBlocks n r
+    let e : (Fin (n * r) → Bool) ≃ (Fin n → Fin r → Bool) := BitString.blocksEquiv
     have hprob : ∀ h : (Fin (n * r) → Bool) → Bool,
         probDist (liftedFunctionFlat E.φ f) h (PMF.uniformOfFintype (Fin (n * r) → Bool)) =
           probDist (liftedFunction E.φ f) (h ∘ e.symm) (PMF.iid
@@ -669,7 +652,7 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
     {μ₂ : PMF (Fin r → Bool)} (E : RelaxedLocalEmbedding m r μ₁ μ₂)
     (f : (Fin n → Fin m) → Bool) :
     ∑ x : Fin (n * r) → Bool,
-      ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
+      ((PMF.iid μ₂ n) (BitString.blocksEquiv x)).toReal *
         Real.sqrt (cubeNegSensitivity (liftedFunctionFlat E.φ f) x) ≤
     Real.sqrt r * ∑ y : Fin n → Fin m,
       (PMF.iid μ₁ n y).toReal * Real.sqrt (negSensitivity f y) := by
@@ -685,7 +668,7 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
   have hsum_push :
       ∑ y : Fin n → Fin m, (PMF.iid μ₁ n y).toReal * Real.sqrt (negSensitivity f y) =
       ∑ x : Fin (n * r) → Bool,
-        ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
+        ((PMF.iid μ₂ n) (BitString.blocksEquiv x)).toReal *
           Real.sqrt (negSensitivity f (flatBlockMap E.φ x)) := by
     have hpt : ∀ y : Fin n → Fin m,
         (PMF.iid μ₁ n y).toReal =
@@ -720,9 +703,9 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
             rw [Finset.sum_ite_eq Finset.univ (blockMap E.φ z)]
             simp
       _ = ∑ x : Fin (n * r) → Bool,
-            ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
+            ((PMF.iid μ₂ n) (BitString.blocksEquiv x)).toReal *
               Real.sqrt (negSensitivity f (flatBlockMap E.φ x)) := by
-            refine (Fintype.sum_equiv (flatEquivBlocks n r) _ _ fun x ↦ ?_).symm
+            refine (Fintype.sum_equiv (BitString.blocksEquiv) _ _ fun x ↦ ?_).symm
             rfl
   rw [hsum_push, Finset.mul_sum]
   refine Finset.sum_le_sum fun x _ ↦ ?_
@@ -734,12 +717,12 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
     rw [← Real.sqrt_mul (Nat.cast_nonneg r)]
     exact Real.sqrt_le_sqrt hsens
   calc
-    ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
+    ((PMF.iid μ₂ n) (BitString.blocksEquiv x)).toReal *
         Real.sqrt (cubeNegSensitivity (liftedFunctionFlat E.φ f) x)
-        ≤ ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
+        ≤ ((PMF.iid μ₂ n) (BitString.blocksEquiv x)).toReal *
           (Real.sqrt r * Real.sqrt (negSensitivity f (flatBlockMap E.φ x))) :=
           mul_le_mul_of_nonneg_left hsqrt ENNReal.toReal_nonneg
-    _ = Real.sqrt r * (((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
+    _ = Real.sqrt r * (((PMF.iid μ₂ n) (BitString.blocksEquiv x)).toReal *
           Real.sqrt (negSensitivity f (flatBlockMap E.φ x))) := by ring
 
 /-! ### Statistical-distance perturbation lemmas -/
@@ -798,21 +781,6 @@ theorem dist_coin {p p' : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     dist (PMF.coin ⟨p, hp0, hp1⟩) (PMF.coin ⟨p', hp'0, hp'1⟩) = |p - p'| := by
   rw [PMF.dist_bool, PMF.coin_apply_toReal, PMF.coin_apply_toReal]
   simp
-
-/-- Statistical distance between `n`-fold i.i.d. biased coins is at most `n · |p - p'|`. -/
-theorem dist_iid_coin_le (n : ℕ) {p p' : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (hp'0 : 0 ≤ p') (hp'1 : p' ≤ 1) :
-    dist (PMF.iid (PMF.coin ⟨p, hp0, hp1⟩) n)
-      (PMF.iid (PMF.coin ⟨p', hp'0, hp'1⟩) n) ≤ n * |p - p'| := by
-  rw [PMF.iid_eq_pi, PMF.iid_eq_pi]
-  calc
-    dist (PMF.pi (fun _ : Fin n ↦ PMF.coin ⟨p, hp0, hp1⟩))
-        (PMF.pi (fun _ : Fin n ↦ PMF.coin ⟨p', hp'0, hp'1⟩))
-        ≤ ∑ _ : Fin n, dist (PMF.coin ⟨p, hp0, hp1⟩) (PMF.coin ⟨p', hp'0, hp'1⟩) :=
-          PMF.dist_pi_le_sum _ _
-    _ = n * |p - p'| := by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-        dist_coin hp0 hp1 hp'0 hp'1]
 
 /-! ### Generic `LocalTest` pullback and concrete edge-tester instantiation -/
 
@@ -909,8 +877,8 @@ theorem repeatAll_pullbackLocalTest_sound_and_complete {m r n : ℕ} {R Q : Type
       linarith only [hk]
     linarith only [hpow, hbern, h13]
 
-private theorem iid_uniformCube_flatEquivBlocks (n r : ℕ) (x : Fin (n * r) → Bool) :
-    ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (flatEquivBlocks n r x)).toReal =
+private theorem iid_uniformCube_blocksEquiv (n r : ℕ) (x : Fin (n * r) → Bool) :
+    ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (BitString.blocksEquiv x)).toReal =
       ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal := by
   rw [PMF.uniformOfFintype_apply, PMF.iid_apply, ENNReal.toReal_prod]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_pi, Fintype.card_bool,
@@ -933,7 +901,7 @@ theorem localEmbedding_dist_and_sqrt_negSensitivity {m r n : ℕ} (hr : 0 < r)
       ∑ y : Fin n → Fin m, (PMF.iid μ₁ n y).toReal * Real.sqrt (negSensitivity f y) := by
   refine ⟨distToMonotone_le_liftedFunctionFlat E f, ?_⟩
   have hsens := expect_sqrt_cubeNegSensitivity_le (n := n) E f
-  simp_rw [iid_uniformCube_flatEquivBlocks n r] at hsens
+  simp_rw [iid_uniformCube_blocksEquiv n r] at hsens
   have hsr_pos : 0 < Real.sqrt r := Real.sqrt_pos.2 (Nat.cast_pos.2 hr)
   rw [inv_mul_le_iff₀ hsr_pos]
   exact hsens

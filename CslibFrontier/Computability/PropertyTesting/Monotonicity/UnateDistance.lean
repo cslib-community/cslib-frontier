@@ -249,94 +249,31 @@ theorem disjoint_violating_pairs_le_relDistMonotone {ι : Type*} [Fintype ι] [D
       · exact h22 heq
   exact_mod_cast hcard
 
-/-- Strictly monotone edges along direction `i`, indexed by their lower endpoints. -/
-def monotoneEdges {ι : Type*} [Fintype ι] [DecidableEq ι] (f : (ι → Bool) → Bool) (i : ι) :
-    Finset (ι → Bool) :=
-  Finset.univ.filter fun x => x i = false ∧ f x = false ∧ f (Function.update x i true) = true
-
-/-- Strictly anti-monotone edges along direction `i`, indexed by their lower endpoints. -/
-def antiMonotoneEdges {ι : Type*} [Fintype ι] [DecidableEq ι] (f : (ι → Bool) → Bool) (i : ι) :
-    Finset (ι → Bool) :=
-  Finset.univ.filter fun x => x i = false ∧ f x = true ∧ f (Function.update x i true) = false
-
-@[simp] theorem mem_monotoneEdges {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {f : (ι → Bool) → Bool} {i : ι} {x : ι → Bool} :
-    x ∈ monotoneEdges f i ↔ x i = false ∧ f x = false ∧ f (Function.update x i true) = true := by
-  simp [monotoneEdges]
-
-@[simp] theorem mem_antiMonotoneEdges {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {f : (ι → Bool) → Bool} {i : ι} {x : ι → Bool} :
-    x ∈ antiMonotoneEdges f i ↔
-      x i = false ∧ f x = true ∧ f (Function.update x i true) = false := by
-  simp [antiMonotoneEdges]
-
-/-- For any coordinate `i`, the minimum of the numbers of strictly monotone and strictly
-anti-monotone `i`-edges, divided by `|f⁻¹(1)|`, lower-bounds `sparseRelDistUnate f`. -/
+/-- For any coordinate `i`, the minimum of the numbers of strictly increasing
+(`violatedEdges (!f) i`) and strictly decreasing (`violatedEdges f i`) `i`-edges, divided by
+`|f⁻¹(1)|`, lower-bounds `sparseRelDistUnate f`. -/
 theorem min_directed_edges_le_sparseRelDistUnate {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f : (ι → Bool) → Bool) (i : ι) :
-    (min #(monotoneEdges f i) #(antiMonotoneEdges f i) : ℝ) / (#(supportFinset f) : ℝ) ≤
-      sparseRelDistUnate f := by
+    (min #(violatedEdges (fun x => !(f x)) i) #(violatedEdges f i) : ℝ) /
+      (#(supportFinset f) : ℝ) ≤ sparseRelDistUnate f := by
   rw [sparseRelDistUnate]
   gcongr
   obtain ⟨g, hg, hfg⟩ := exists_isUnate_hammingDist_eq_distUnate f
   rw [← hfg]
-  have hle : min #(monotoneEdges f i) #(antiMonotoneEdges f i) ≤ hammingDist f g := by
+  have hle : min #(violatedEdges (fun x => !(f x)) i) #(violatedEdges f i) ≤ hammingDist f g := by
     rcases hg i with hinc | hdec
-    · refine (Nat.min_le_right _ _).trans ?_
-      rw [hammingDist]
-      refine Finset.card_le_card_of_injOn
-        (fun x => if f x ≠ g x then x else Function.update x i true) ?_ ?_
-      · intro x hx
-        obtain ⟨hxi, h1, h2⟩ := mem_antiMonotoneEdges.1 (mem_coe.1 hx)
-        simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq]
-        split_ifs with h
-        · exact h
-        · intro heq
-          have hgx : g x = true := by rw [← not_ne_iff.1 h, h1]
-          have hgx' : g (Function.update x i true) = false := by rw [← heq, h2]
-          have hle' := hinc x
-          rw [Function.update_eq_self_iff.2 hxi.symm, hgx, hgx'] at hle'
-          exact absurd hle' (by decide)
-      · intro x hx y hy hxy
-        obtain ⟨hxi, _, _⟩ := mem_antiMonotoneEdges.1 (mem_coe.1 hx)
-        obtain ⟨hyi, _, _⟩ := mem_antiMonotoneEdges.1 (mem_coe.1 hy)
-        dsimp only at hxy
-        split_ifs at hxy
-        · exact hxy
-        · exact absurd (congrFun hxy i) (by simp [hxi])
-        · exact absurd (congrFun hxy i) (by simp [hyi])
-        · have h' := congrArg (fun z => Function.update z i false) hxy
-          simp only [Function.update_idem] at h'
-          rwa [Function.update_eq_self_iff.2 hxi.symm,
-            Function.update_eq_self_iff.2 hyi.symm] at h'
+    · exact (Nat.min_le_right _ _).trans
+        (card_violatedEdges_le_hammingDist_of_forall_update_le hinc)
     · refine (Nat.min_le_left _ _).trans ?_
-      rw [hammingDist]
-      refine Finset.card_le_card_of_injOn
-        (fun x => if f x ≠ g x then x else Function.update x i true) ?_ ?_
-      · intro x hx
-        obtain ⟨hxi, h1, h2⟩ := mem_monotoneEdges.1 (mem_coe.1 hx)
-        simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq]
-        split_ifs with h
-        · exact h
-        · intro heq
-          have hgx : g x = false := by rw [← not_ne_iff.1 h, h1]
-          have hgx' : g (Function.update x i true) = true := by rw [← heq, h2]
-          have hle' := hdec x
-          have hux : Function.update x i false = x := Function.update_eq_self_iff.2 hxi.symm
-          rw [hux, hgx, hgx'] at hle'
-          exact Bool.noConfusion (Bool.le_iff_imp.1 hle' rfl)
-      · intro x hx y hy hxy
-        obtain ⟨hxi, _, _⟩ := mem_monotoneEdges.1 (mem_coe.1 hx)
-        obtain ⟨hyi, _, _⟩ := mem_monotoneEdges.1 (mem_coe.1 hy)
-        dsimp only at hxy
-        split_ifs at hxy
-        · exact hxy
-        · exact absurd (congrFun hxy i) (by simp [hxi])
-        · exact absurd (congrFun hxy i) (by simp [hyi])
-        · have h' := congrArg (fun z => Function.update z i false) hxy
-          simp only [Function.update_idem] at h'
-          rwa [Function.update_eq_self_iff.2 hxi.symm,
-            Function.update_eq_self_iff.2 hyi.symm] at h'
+      have hcomp : hammingDist (fun x => !(f x)) (fun x => !(g x)) = hammingDist f g := by
+        simp only [hammingDist]
+        congr 1; ext x; simp only [mem_filter, mem_univ, true_and, ne_eq]
+        cases f x <;> cases g x <;> decide
+      rw [← hcomp]
+      exact card_violatedEdges_le_hammingDist_of_forall_update_le fun x => by
+        have h := hdec x
+        cases h1 : g (Function.update x i false) <;> cases h2 : g (Function.update x i true) <;>
+          simp_all
   exact_mod_cast hle
 
 end Cslib.BitString
