@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSeeds
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.WramOmega
 
@@ -114,7 +115,7 @@ theorem lookup_empty (k : Fin (2 ^ I_cur)) :
 theorem lookup_eq_some_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     (v : Fin (2 ^ I_prev)) :
     w.lookup k = some v ↔ (k, v) ∈ w.entries := by
-  rw [lookup, ← List.lookup_eq_map_find?_fst]
+  simp only [lookup, BEq.comm (b := k), ← List.lookup_eq_map_find?]
   exact List.lookup_eq_some_iff_mem w.nodup_fst
 
 theorem isSome_lookup_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :

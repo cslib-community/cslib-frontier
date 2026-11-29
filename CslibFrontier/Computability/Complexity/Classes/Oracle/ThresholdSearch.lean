@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Histogra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
@@ -1186,7 +1187,7 @@ private theorem lookupVar_eq_of_mem {answers : List (Literal ℕ)}
       ((answers.find? fun l => l.1 == v).map Prod.snd).getD false := by
     unfold lookupVar
     cases answers.find? (fun l => l.1 == v) <;> rfl
-  simp only [hlookup, ← List.lookup_eq_map_find?_fst,
+  simp only [hlookup, BEq.comm (b := v), ← List.lookup_eq_map_find?,
     (List.lookup_eq_some_iff_mem hnodup).mpr hmem, Option.getD_some]
 
 private theorem countP_eval_eq_satisfiedBy_add_applyPartial {answers : List (Literal ℕ)}

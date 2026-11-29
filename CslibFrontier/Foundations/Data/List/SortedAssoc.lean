@@ -83,15 +83,6 @@ variable [BEq α] [LawfulBEq α] {l : List (α × β)} {k a : α} {b : β}
 theorem lookup_cons_of_ne (h : k ≠ a) : List.lookup k ((a, b) :: l) = List.lookup k l := by
   simp only [List.lookup_cons, beq_eq_false_iff_ne.2 h]
 
-/-- Looking up a key is a first-match scan followed by projection to the value. -/
-theorem lookup_eq_map_find?_fst :
-    List.lookup k l = (l.find? fun p => p.1 == k).map Prod.snd := by
-  rw [List.find?_eq_findSome?_guard, List.map_findSome?, List.lookup_eq_findSome?]
-  congr 1
-  funext p
-  rw [Function.comp_apply, Option.guard, BEq.comm (a := k) (b := p.1)]
-  split <;> rfl
-
 /-- Lookup fails when no entry carries the key. -/
 theorem lookup_eq_none_of_forall_ne (h : ∀ p ∈ l, p.1 ≠ k) : List.lookup k l = none :=
   List.lookup_eq_none_iff.2 fun p hp => bne_iff_ne.2 (h p hp).symm
