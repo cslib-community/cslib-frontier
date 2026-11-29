@@ -28,13 +28,16 @@ comparison is a query and node visits are free. `eval_rangeQ` identifies its val
   its keys lie in the interval, and none when it is empty.
 * A separator is not an entry, so nothing returned pays for its two comparisons. A returned leaf
   of `n` entries costs `n + 1` and the separator before it two, and `n + 3 ≤ 4 * n`: four
-  comparisons per returned entry. A subtree with `k ≥ 1` entries, all in the interval, costs at
-  most `4 * k - 2`. That count is attained when every leaf holds one entry, which `t = 2`
-  allows, so no constant below four per entry holds; the test module
-  `CslibFrontierTests.BPlusTreeComparisons` has such a tree.
-* The rest is charged to two boundary paths. On the path towards `lo` the walk can pass all of
+  comparisons per returned entry. A subtree of a well-formed tree with `k ≥ 1` entries, all in
+  the interval, costs at most `4 * k - 2`. That count is attained when every leaf holds one
+  entry, which `t = 2` allows; the test module `CslibFrontierTests.BPlusTreeComparisons` has the
+  instance with `k = 2`. A tree of height `h` with singleton leaves and one separator per
+  interior node holds `2 ^ (h - 1)` entries, and a query that returns them all costs
+  `4 * k - 2`, which exceeds `4 * t * h + c * k` for large `h` whenever `c < 4`: no constant
+  below four per entry holds. That last step is argued here and is not a Lean statement.
+* The rest is charged to two boundary paths. On the path toward `lo` the walk can pass all of
   the at most `2 * t - 1` separators of a node, `2 * (2 * t - 1)` comparisons per level. On the
-  path towards `hi` one separator above `hi` stops the walk at each level, two comparisons per
+  path toward `hi` one separator above `hi` stops the walk at each level, two comparisons per
   level. A leaf has height `1`, so the scans of the two boundary leaves are inside the `height`
   term.
 
@@ -251,7 +254,7 @@ private theorem countQueries_rangeQ_add_two_le (h : SearchInvariant t tr)
     omega
 
 /-- A query on a tree whose keys are all at least `lo` costs at most two comparisons per level
-beyond four per entry returned: the separator above `hi` that stops the walk on the path towards
+beyond four per entry returned: the separator above `hi` that stops the walk on the path toward
 `hi`, and in the leaf the first key and the key that stops the scan. -/
 private theorem countQueries_rangeQ_le_of_forall_lo_le (h : SearchInvariant t tr)
     (hlo : ∀ p ∈ tr.toList, lo ≤ p.1) :
@@ -361,8 +364,8 @@ private theorem countQueries_rangeQ_le_width (h : SearchInvariant t tr) {m : ℕ
 /-- A closed-interval query on a well-formed tree makes at most `4 * t * height + 4 * k`
 comparisons under the order's oracle, where `k` is the number of entries it returns. A returned
 leaf of `n` entries costs `n + 1` comparisons and the separator before it two, which is at most
-four per entry; at each level the path towards `lo` costs at most `2 * (2 * t - 1)` more and the
-path towards `hi` at most two. -/
+four per entry; at each level the path toward `lo` costs at most `2 * (2 * t - 1)` more and the
+path toward `hi` at most two. -/
 theorem countQueries_rangeQ_le (h : IsWF t tr) (lo hi : α) :
     (rangeQ lo hi tr).countQueries BTree.orderOracle ≤
       4 * t * tr.height + 4 * (range lo hi tr).length := by

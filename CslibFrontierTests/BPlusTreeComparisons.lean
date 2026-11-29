@@ -227,6 +227,15 @@ example : (rangeQ 2 2 gap).eval BTree.orderOracle = [] := by
 example : (rangeQ 2 2 gap).countQueries BTree.orderOracle = 4 := by
   simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
 
+/-- The interval starts below that separator and ends at it: the first child is entered, the walk
+goes on into the last child, which is left with no separator, and that child returns nothing. No
+returned entry pays for the separator. -/
+example : (rangeQ 1 2 gap).eval BTree.orderOracle = [(1, "a")] := by
+  simp [gap, range_node_cons, range_leaf, SortedAssoc.rangeM, SortedAssoc.takeUpToM, leI]
+
+example : (rangeQ 1 2 gap).countQueries BTree.orderOracle = 6 := by
+  simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
 /-- A root that is a leaf. -/
 example :
     (rangeQ 2 2 (.leaf [(1, "a"), (2, "b")] : BPlusTree ℕ String)).countQueries
@@ -245,8 +254,8 @@ example : (rangeQ 2 4 twoLevels).countQueries BTree.orderOracle ≤
 example : (rangeQ 1 3 gap).countQueries BTree.orderOracle = 6 := by
   simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
 
-/-- Singleton leaves inside the interval cost `4 * k - 2`: no constant below `4` per entry
-holds. -/
+/-- Singleton leaves inside the interval cost `4 * k - 2`, here with `k = 2`: the count of four
+per returned entry, less two, is attained. -/
 example :
     (rangeQ 1 3 gap).countQueries BTree.orderOracle = 4 * (range 1 3 gap).length - 2 := by
   simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM, range_node_cons,
