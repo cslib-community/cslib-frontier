@@ -2835,6 +2835,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 public import CslibFrontier.Computability.Complexity.Parameterized.CrossComposition
 public import CslibFrontier.Computability.Complexity.Classes.Immune.Construction
 public import CslibFrontier.Crypto.Protocols.UC.Reactive
+public import CslibFrontier.Probability.SDPI.VectorChannel
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.MainTheorem
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.Reduction
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingDeletion
@@ -4120,6 +4121,7 @@ public import CslibFrontier.Algorithms.WordRAM.MergeSort
 public import CslibFrontier.Algorithms.Lean.Simplex.KleeMinty
 public import CslibFrontier.Foundations.Quantum.Algebra.CHSHRigidity
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Aggregation
+public import CslibFrontier.Probability.SDPI.BinaryChannel
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.Game
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Forget
 public import CslibFrontier.Foundations.Data.BitString.Affine
