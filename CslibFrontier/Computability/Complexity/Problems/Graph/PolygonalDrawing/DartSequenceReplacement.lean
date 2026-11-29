@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Erik Demaine, OpenAI. All rights reserved.
+Copyright (c) 2026 Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine, OpenAI
+Authors: Erik Demaine
 -/
 
 module
@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.IntersectionParity
 public import CslibFrontier.Foundations.Geometry.Polygonal.SimplifyCrossings
-import Mathlib.Topology.Algebra.Affine
 
 /-!
 # Simple routes following a graph path
@@ -106,13 +105,7 @@ theorem HasRegularContacts.exists_dartSequenceRoute_replacement {G : Graph}
   have hK : IsClosed K := by
     change IsClosed (D.vertex '' {v | v ∈ G.vertices} ∪ ⋃ e : keep, (D.route e.val).support)
     apply ((List.finite_toSet G.vertices).image D.vertex).isClosed.union
-    apply isClosed_iUnion_of_finite
-    intro a
-    unfold Route.support
-    apply isClosed_iUnion_of_finite
-    intro k
-    rw [segment_eq_image_lineMap]
-    exact (isCompact_Icc.image AffineMap.lineMap_continuous).isClosed
+    exact isClosed_iUnion_of_finite fun e => (D.route e.val).isClosed_support
   apply hreg.exists_simple_replacement hK
   apply Set.disjoint_left.mpr
   rintro z ⟨i, j, hij, hi, hj⟩ hz
