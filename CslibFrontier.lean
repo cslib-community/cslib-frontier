@@ -90,6 +90,7 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.AdviceE
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedConsistency
 public import CslibFrontier.Computability.Communication.DagProtocol
+public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Reduction
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Copy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpExpect
@@ -10348,6 +10349,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscript
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Sweep
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Space
 public import CslibFrontier.Crypto.Game.CloseTo
+public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 public import CslibFrontier.Algorithms.WordRAM.Manacher
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
