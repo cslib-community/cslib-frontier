@@ -1204,30 +1204,6 @@ private theorem wordExtractedReqTargetRefund_wordConsReqToExtracted
     wordExtractedReqTargetRefund (wordConsReqToExtracted q w) = wordConsTargetRefund q := by
   cases q <;> cases w <;> rfl
 
-private theorem credit_target_eq_of_acceptRequest
-    (com : List Bool → List Bool → ℕ → List Bool → List Bool)
-    (tag : List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (n : ℕ) (pk : List Bool)
-    (accepted :
-      List (Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)))
-    (req : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (hacc : Conservation.acceptRequest com Prod.mk (Conservation.pairScheme S tag n)
-      pk accepted req = true) :
-    Credit.target com Prod.mk req.outputPayload.message req.outputPayload.opening =
-      (wordExtractedReqTargetCom req, wordExtractedReqTargetRefund req) := by
-  cases req with
-  | issue r =>
-      simp only [Conservation.acceptRequest, Conservation.acceptLocal, decide_eq_true_eq] at hacc
-      simp only [Conservation.Request.outputPayload, Credit.target, wordExtractedReqTargetCom,
-        wordExtractedReqTargetRefund, hacc]
-  | spend r =>
-      simp only [Conservation.acceptRequest, Conservation.acceptLocal,
-        Bool.and_eq_true, decide_eq_true_eq] at hacc
-      rcases hacc with ⟨⟨⟨_, hcom⟩, _⟩, _⟩
-      simp only [Conservation.Request.outputPayload, Credit.target, wordExtractedReqTargetCom,
-        wordExtractedReqTargetRefund, hcom]
-
-
 private theorem eval_runROMUnextractedConservation_eq (d : ℕ)
     (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
@@ -1791,252 +1767,62 @@ private theorem eval_runWith_romConsToExtracted_eq {State : Type}
   simp only [PMF.map_comp, Function.comp_def]
   rfl
 
-private theorem eval_runWith_noteForger_romConsToExtracted_eq {State : Type}
+private theorem eval_extractedConservationExperiment_romConsToExtracted_eq
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
     (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
     (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
       List Bool → List Bool → List Bool → Bool)
     (sigBound : ℕ → ℕ → ℕ)
-    (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
-    (A : WordROMConservationAdversary) (n : ℕ) (ck pk : List Bool)
-    (hpkLen : pk.length ≤ pkBound n)
-    (oracle :
-      Payload (Credit.Note (List Bool) (List Bool)) (List Bool) →
-        State → PMF (List Bool × State))
-    (horacle :
-      ∀ payload st sig st',
-        (sig, st') ∈ (oracle payload st).support →
-        sig.length ≤ sigBound n
-          (Conservation.wordTag
-            (Conservation.wordNoteCom H n ck payload.message.nullifier payload.message.context
-              payload.message.credit payload.opening)
-            payload.message.refund).length)
-    (extSt : State) :
-    ProbOracleComp.runWith oracle
-      (Conservation.noteForger (Conservation.wordNoteCom H n ck) Prod.mk
-        (Conservation.pairScheme S Conservation.wordTag n)
+    (S : WordSignatureScheme)
+    (hsigBound : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support →
+      ∀ msg sig, sig ∈ (S.sign sk msg).eval.support →
+        sig.length ≤ sigBound n msg.length)
+    (H : List Bool → List Bool → List Bool)
+    (A : WordROMConservationAdversary) (n : ℕ) (ck : List Bool)
+    (hpk : ∀ pk sk, (pk, sk) ∈ (S.keyGen n).eval.support → pk.length ≤ pkBound n) :
+    ProbComp.eval (Conservation.extractedConservationExperiment
+        (Conservation.wordNoteCom H n ck) Prod.mk (Conservation.pairScheme S Conservation.wordTag n)
         ((extractedAdversaryWordOfROM d sdLen comLen rowLen chalLen expand decWit chalToIdx
-          checkRel sigBound A).toTyped n ck) pk) extSt =
-    ProbOracleComp.runWith oracle
-      (Conservation.noteForger (Conservation.wordNoteCom H n ck) Prod.mk
-        (Conservation.pairScheme S Conservation.wordTag n)
+          checkRel sigBound A).toTyped n ck)) =
+      ProbComp.eval (Conservation.extractedConservationExperiment
+        (Conservation.wordNoteCom H n ck) Prod.mk (Conservation.pairScheme S Conservation.wordTag n)
         (extractedAdversaryOfROM (wordExpandBit sdLen rowLen expand n)
           (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
           (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-          (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck)) pk)
-      extSt := by
-  dsimp only [Conservation.noteForger]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret]
-  let liftedOracle :
-      Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
-        List (Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) ×
-          State →
-        PMF (Option (List Bool) ×
-          (List (Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) ×
-            State)) :=
-    fun req s =>
-      PMF.map (fun x => (x.1.1, (x.1.2, x.2)))
-        (ProbOracleComp.runWith oracle
-          ((Conservation.noteForgerHandler (Conservation.wordNoteCom H n ck) Prod.mk
-            (Conservation.pairScheme S Conservation.wordTag n) pk req).run s.1)
-          s.2)
-  have horacle' :
-      ∀ req s sig s',
-        (some sig, s') ∈ (liftedOracle req s).support →
-        sig.length ≤ sigBound n
-          (Conservation.wordTag (wordExtractedReqTargetCom req)
-            (wordExtractedReqTargetRefund req)).length := by
-    intro req ⟨accepted, st⟩ sig s' hmem
-    simp only [liftedOracle, Conservation.noteForgerHandler, StateT.run,
-      PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨⟨⟨optSig, acc'⟩, st'⟩, hsupp0, heq0⟩
-    obtain ⟨hsome, _⟩ := Prod.mk.inj heq0
-    change optSig = some sig at hsome
-    subst hsome
-    split_ifs at hsupp0 with hacc
-    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsupp0
-      rcases hsupp0 with ⟨⟨sig', st1⟩, hsupp, heq⟩
-      obtain ⟨hsigEq, _⟩ := Prod.mk.inj (Prod.mk.inj heq).1
-      obtain rfl := Option.some.inj hsigEq
-      have hlen := horacle req.outputPayload st sig st1 hsupp
-      have hct := credit_target_eq_of_acceptRequest (Conservation.wordNoteCom H n ck)
-        Conservation.wordTag S n pk accepted req hacc
-      dsimp only [Credit.target] at hct
-      obtain ⟨hc, ht⟩ := Prod.mk.inj hct
-      rw [hc, ht] at hlen
-      exact hlen
-    · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hsupp0
-      have hnone := (Prod.mk.inj (Prod.mk.inj hsupp0).1).1
-      cases hnone
-  have hExt := eval_runWith_romConsToExtracted_eq d sdLen comLen rowLen chalLen pkBound
-    expand decWit chalToIdx checkRel sigBound A n ck pk hpkLen liftedOracle horacle' ([], extSt)
-  rw [hExt]
-
-private theorem eval_eufCmaExperiment_romConsToExtracted_eq
-    (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
-    (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (sigBound : ℕ → ℕ → ℕ) (S : WordSignatureScheme)
-    (hsigBound : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support →
-      ∀ msg sig, sig ∈ (S.sign sk msg).eval.support → sig.length ≤ sigBound n msg.length)
-    (hpk : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support → pk.length ≤ pkBound n)
-    (H : List Bool → List Bool → List Bool)
-    (A : WordROMConservationAdversary) (n : ℕ) (ck : List Bool) :
-    ((Conservation.pairScheme S Conservation.wordTag n).eufCmaExperiment
-      (targetForger (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk)
-        (Conservation.noteForger (Conservation.wordNoteCom H n ck) Prod.mk
-          (Conservation.pairScheme S Conservation.wordTag n)
-          ((extractedAdversaryWordOfROM d sdLen comLen rowLen chalLen expand decWit chalToIdx
-            checkRel sigBound A).toTyped n ck)))).eval =
-    ((Conservation.pairScheme S Conservation.wordTag n).eufCmaExperiment
-      (targetForger (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk)
-        (Conservation.noteForger (Conservation.wordNoteCom H n ck) Prod.mk
-          (Conservation.pairScheme S Conservation.wordTag n)
-          (extractedAdversaryOfROM (wordExpandBit sdLen rowLen expand n)
-            (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-            (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-            (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A
-              n ck))))).eval := by
-  dsimp only [Signature.Scheme.eufCmaExperiment, forgeExperiment]
-  simp only [ProbComp.eval_bind]
-  refine PMF.bind_congr_on_support (S.keyGen n).eval _ _ fun keys hmem => ?_
-  have hpkLen := hpk n keys.1 keys.2 hmem
-  refine congrArg (fun x : PMF _ => x.bind _) ?_
-  simp only [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState, targetForger,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.logOracle,
-    eval_runWith_simulate]
-  refine congrArg (PMF.map _) ?_
-  refine eval_runWith_noteForger_romConsToExtracted_eq d sdLen comLen rowLen chalLen pkBound
-    expand decWit chalToIdx checkRel sigBound S H A n ck keys.1 hpkLen
-    (fun payload log =>
-      (match Signer.ofSign (Conservation.pairScheme S Conservation.wordTag n).sign keys.2 log
-        (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk payload.message
-          payload.opening) with
-      | some m =>
-          (fun sig =>
-            (sig, log ++ [(Credit.target (Conservation.wordNoteCom H n ck) Prod.mk
-              payload.message payload.opening, sig)])) <$>
-            m
-      | none => pure (default, log)).eval)
-    (fun payload log sig log' hsupp => by
-      cases hopt : Signer.ofSign (Conservation.pairScheme S Conservation.wordTag n).sign keys.2 log
-          (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk payload.message
-            payload.opening) with
-      | none =>
-          simp only [hopt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsupp
-          obtain ⟨rfl, _⟩ := Prod.mk.inj hsupp
-          exact Nat.zero_le _
-      | some m =>
-          rw [hopt] at hsupp
-          dsimp only at hsupp
-          rw [ProbComp.eval_map] at hsupp
-          rcases (PMF.mem_support_map_iff _ _ _).mp hsupp with ⟨sig', hsig', heq⟩
-          obtain ⟨rfl, _⟩ := Prod.mk.inj heq
-          dsimp only [Signer.ofSign, Conservation.pairScheme, Credit.target] at hopt
-          have hmEq := Option.some.inj hopt
-          rw [← hmEq] at hsig'
-          exact hsigBound n keys.1 keys.2 hmem _ sig' hsig')
+          (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck))) := by
+  unfold Conservation.extractedConservationExperiment Conservation.runExtractedConservation
+  simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbOracleComp.runLogWith, ProbOracleComp.eval_runState]
+  refine congrArg (PMF.map Conservation.extractedConservationAccept) ?_
+  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+  have hpkLen : keys.1.length ≤ pkBound n := hpk keys.1 keys.2 hkeys
+  congr 1
+  exact eval_runWith_romConsToExtracted_eq d sdLen comLen rowLen chalLen pkBound
+    expand decWit chalToIdx checkRel sigBound A n ck keys.1 hpkLen
+    (fun req st => ProbComp.eval ((ProbOracleComp.logOracle
+      (Conservation.extractedIssuerOracle (Conservation.wordNoteCom H n ck) Prod.mk
+        (Conservation.pairScheme S Conservation.wordTag n) keys) req).run st))
+    (fun req st sig st' hsupp => by
+      rw [ProbOracleComp.logOracle_run] at hsupp
+      dsimp only [Conservation.extractedIssuerOracle] at hsupp
+      split_ifs at hsupp with hacc
+      · simp only [ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hsupp
+        rcases hsupp with ⟨r, hr, hEq1, _⟩
+        subst hEq1
+        simp only [Option.some.injEq, exists_eq_right] at hr
+        cases req with
+        | issue ir =>
+          simpa [Conservation.Request.signedMessage, Conservation.pairScheme,
+            wordExtractedReqTargetCom, wordExtractedReqTargetRefund] using
+            hsigBound n keys.1 keys.2 hkeys _ sig hr
+        | spend sr =>
+          simpa [Conservation.Request.signedMessage, Conservation.pairScheme,
+            wordExtractedReqTargetCom, wordExtractedReqTargetRefund] using
+            hsigBound n keys.1 keys.2 hkeys _ sig hr
+      · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
+        cases hsupp.1)
     []
 
-private theorem eval_bindingReduction_romConsToExtracted_eq {K : Type}
-    (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
-    (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (sigBound : ℕ → ℕ → ℕ) (S : WordSignatureScheme)
-    (hsigBound : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support →
-      ∀ msg sig, sig ∈ (S.sign sk msg).eval.support → sig.length ≤ sigBound n msg.length)
-    (hpk : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support → pk.length ≤ pkBound n)
-    (H : List Bool → List Bool → List Bool)
-    (A : WordROMConservationAdversary) (n : ℕ) (ck : List Bool) (k : K) :
-    (Conservation.commitmentBindingReduction (Conservation.wordNoteCom H n ck)
-      (Conservation.pairScheme S Conservation.wordTag n)
-      ((extractedAdversaryWordOfROM d sdLen comLen rowLen chalLen expand decWit chalToIdx
-        checkRel sigBound A).toTyped n ck) k).eval =
-    (Conservation.commitmentBindingReduction (Conservation.wordNoteCom H n ck)
-      (Conservation.pairScheme S Conservation.wordTag n)
-      (extractedAdversaryOfROM (wordExpandBit sdLen rowLen expand n)
-        (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-        (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-        (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck)) k).eval := by
-  rw [Conservation.commitmentBindingReduction_eq, Conservation.commitmentBindingReduction_eq]
-  simp only [bindingReduction, runExtracted, ProbComp.eval_map, ProbComp.eval_bind]
-  refine congrArg (PMF.map _) (congrArg (PMF.map _)
-    (PMF.bind_congr_on_support (S.keyGen n).eval _ _ fun keys hmem => ?_))
-  have hpkLen := hpk n keys.1 keys.2 hmem
-  refine congrArg (fun x : PMF _ => x.bind _) ?_
-  simp only [← ProbOracleComp.runLogWith_some, ProbOracleComp.runLogWith,
-    ProbOracleComp.eval_runState, ProbOracleComp.logOracle, ProbComp.eval_map]
-  exact eval_runWith_noteForger_romConsToExtracted_eq d sdLen comLen rowLen chalLen pkBound
-    expand decWit chalToIdx checkRel sigBound S H A n ck keys.1 hpkLen
-    (fun payload log =>
-      PMF.map (fun sig => (sig, log ++ [(payload, sig)]))
-        ((Conservation.pairScheme S Conservation.wordTag n).sign keys.2
-          (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk payload.message
-            payload.opening)).eval)
-    (fun payload log sig log' hsupp => by
-      dsimp only [Conservation.pairScheme, Credit.target] at hsupp
-      rcases (PMF.mem_support_map_iff _ _ _).mp hsupp with ⟨sig', hsig', heq⟩
-      obtain ⟨rfl, _⟩ := Prod.mk.inj heq
-      exact hsigBound n keys.1 keys.2 hmem _ sig' hsig')
-    []
-
-private theorem eval_eufCmaGame_sampledConservationForger_eq'
-    (S : WordSignatureScheme) (sigBound : ℕ → ℕ → ℕ)
-    (hsigBound : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support →
-      ∀ msg sig, sig ∈ (S.sign sk msg).eval.support → sig.length ≤ sigBound n msg.length)
-    (H : List Bool → List Bool → List Bool)
-    (A : Conservation.WordExtractedAdversary) (n : ℕ) :
-    (S.eufCmaGame (Conservation.sampledConservationForger sigBound H S A) n).eval =
-    (BitString.sampleList n).eval.bind fun ck =>
-      ((Conservation.pairScheme S Conservation.wordTag n).eufCmaExperiment
-        (targetForger (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk)
-          (Conservation.noteForger (Conservation.wordNoteCom H n ck) Prod.mk
-            (Conservation.pairScheme S Conservation.wordTag n) (A.toTyped n ck)))).eval := by
-  dsimp only [WordSignatureScheme.eufCmaGame, Conservation.sampledConservationForger]
-  simp only [ProbComp.eval_bind]
-  have hswap : ∀ a : List Bool × List Bool,
-      (((OracleComp.interpret (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbComp.unifFin k)) (S.signingOracle a.2))
-          (ProbOracleComp.sample (BitString.sampleList n) >>= fun ck =>
-            targetForgerWordOf Conservation.creditNoteDecoder sigBound
-              (Conservation.noteTarget (Conservation.wordNoteCom H) Conservation.wordTag)
-              (Conservation.noteForgerWord sigBound (Conservation.wordNoteCom H)
-                Conservation.wordTag S A) n (a.1, ck))).run []).eval.bind
-          fun a_1 =>
-            (pure (!a_1.2.contains a_1.1.1 && S.verify a.1 a_1.1.1 a_1.1.2) : ProbComp Bool).eval) =
-      (BitString.sampleList n).eval.bind fun ck =>
-        (((OracleComp.interpret (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbComp.unifFin k)) (S.signingOracle a.2))
-            (targetForgerWordOf Conservation.creditNoteDecoder sigBound
-              (Conservation.noteTarget (Conservation.wordNoteCom H) Conservation.wordTag)
-              (Conservation.noteForgerWord sigBound (Conservation.wordNoteCom H)
-                Conservation.wordTag S A) n (a.1, ck))).run []).eval.bind
-            fun a_1 =>
-              (pure (!a_1.2.contains a_1.1.1 &&
-                S.verify a.1 a_1.1.1 a_1.1.2) : ProbComp Bool).eval) := by
-    intro a
-    change (((ProbOracleComp.runState _ (S.signingOracle a.2)).run []).eval.bind _) = _
-    rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      PMF.bind_map, Function.comp_def, PMF.bind_bind]
-    refine congrArg (PMF.bind (BitString.sampleList n).eval) (funext fun ck => ?_)
-    change (ProbOracleComp.runWith _ _ [] |>.bind _) = _
-    rw [← ProbOracleComp.eval_runState]
-    rfl
-  simp_rw [hswap]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind (BitString.sampleList n).eval) (funext fun ck => ?_)
-  rw [← Conservation.eval_eufCmaGame_noteForgerWord_eq S sigBound hsigBound
-    (Conservation.wordNoteCom H) Conservation.wordTag Conservation.wordTag_injective A n ck]
-  dsimp only [WordSignatureScheme.eufCmaGame]
-  simp only [ProbComp.eval_bind]
-
-/-- Word-level ROM anonymous-token conservation theorem: if `S` is EUF-CMA, `H` is PPT and
-collision-resistant, and the VOLE-in-the-head protocol satisfies negligible commitment length and
-relational soundness error against `romConservationRel`, then any PPT ROM adversary has negligible
-advantage in `romUnextractedConservationWordGame`. -/
 theorem negligible_romUnextractedConservationWordGame
     (S : WordSignatureScheme) (hS : S.EUFCMA)
     (H : List Bool → List Bool → List Bool)
@@ -2124,25 +1910,6 @@ theorem negligible_romUnextractedConservationWordGame
     isOraclePPT_extractedAdversaryWordOfROM d sdLen comLen rowLen chalLen hsdLen hcomLen hrowLen
       hchalLen expand decWit hexpand hdecWit chalToIdx hchalToIdx checkRel hcheckRel sigBound
       hsigBound A hA
-  have hForgerPPT :
-      IsOraclePPT (encPair encBits encBits)
-        (Conservation.sampledConservationForger sigBound H S Aext) :=
-    Conservation.isOraclePPT_sampledConservationForger hsigBound hH S hAext
-  have hFinderPPT :
-      IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
-        (fun p => Conservation.noteCollisionFinder sigBound S H Aext p.1 p.2) :=
-    Conservation.isPPT_noteCollisionFinder hsigBound S hH hAext
-  have hForgeNeg :
-      Negligible fun n =>
-        Game.succProbability
-          (S.eufCmaGame (Conservation.sampledConservationForger sigBound H S Aext) n).eval := by
-    simpa [Game.advantage] using hS _ hForgerPPT
-  have hCollNeg :
-      Negligible fun n =>
-        Game.succProbability
-          (collisionGameFor (fun m => (BitString.sampleList m).eval) H (fun _ _ _ => true)
-            (Conservation.noteCollisionFinder sigBound S H Aext) n) := by
-    simpa [Game.advantage] using hHCR _ hFinderPPT
   obtain ⟨cq, dq, hqRaw⟩ := hA.query_bounds
   let qBound : ℕ → ℕ := fun n => cq * (n + (2 * pkBound n + 1 + n) + 2) ^ dq
   have hqPoly : PolynomiallyBounded qBound := by fun_prop
@@ -2183,276 +1950,107 @@ theorem negligible_romUnextractedConservationWordGame
     rw [div_eq_mul_inv]
     push_cast
     exact le_rfl
-  refine negligible_of_le ((hForgeNeg.add hCollNeg).add hKSNeg) fun n => ?_
-  have hGameNN :
-      Game.succProbability
-          (romUnextractedConservationWordGame d sdLen comLen rowLen chalLen expand chalToIdx
-            checkRel S A n).eval ≤
-        Game.succProbability
-          (S.eufCmaGame (Conservation.sampledConservationForger sigBound H S Aext) n).eval +
-        Game.succProbability
-          (collisionGameFor (fun m => (BitString.sampleList m).eval) H (fun _ _ _ => true)
-            (Conservation.noteCollisionFinder sigBound S H Aext) n) +
-        Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
-          (qBound n + qBound n) (ε_rel n) := by
-    rw [← ENNReal.coe_le_coe]
-    have hCkBound :
-        ∀ ck ∈ (BitString.sampleList n).eval.support,
-          ((runROMUnextractedConservationWord d sdLen comLen rowLen chalLen expand chalToIdx
-              checkRel S A n ck >>= fun r => pure (romConservationAccept r)).eval true : ℝ≥0∞) ≤
-            ((Conservation.pairScheme S Conservation.wordTag n).eufCmaExperiment
-              (targetForger (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk)
-                (Conservation.noteForger (Conservation.wordNoteCom H n ck) Prod.mk
-                  (Conservation.pairScheme S Conservation.wordTag n)
-                  (Aext.toTyped n ck)))).eval true +
-            ((Conservation.commitmentBindingReductionWord sigBound (Conservation.wordNoteCom H)
-                Conservation.wordTag S Aext n ck).eval.bind fun col =>
-              PMF.pure (decide
-                (col.msg₀ ≠ col.msg₁ ∧
-                  Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                    col.opening₀ =
-                  Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                    col.opening₁))) true +
-            (Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
-              (qBound n + qBound n) (ε_rel n) : ℝ≥0∞) := by
-      intro ck hck
-      have hckLen : ck.length = n :=
-        BitString.length_of_mem_support_uniformList
-          (by simpa [BitString.eval_sampleList] using hck)
-      let CS : Crypto.Commitment.Scheme (List Bool) (List Bool × List Bool × ℕ)
-          (List Bool) (List Bool) :=
-        { keyGen := pure ck
-          commit := fun _ _ => pure ([], [])
-          verify := fun _ msg c r =>
-            decide (Conservation.wordNoteCom H n ck msg.1 msg.2.1 msg.2.2 r = c) }
-      have hMain := unextractedConservationExperiment_succProbability_le_prod_mk
-        (wordExpandBit sdLen rowLen expand n) (wordConsDecWitBit rowLen decWit n)
-        (wordChalToIdxBit d chalLen chalToIdx n) (Conservation.wordNoteCom H n ck) CS
-        (fun _ _ _ _ _ _ => rfl) (Conservation.pairScheme S Conservation.wordTag n)
-        (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-        (hSound n ck)
-        (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck)
-        (m := qBound n) (Q_leaf := qBound n) (Q_FS := qBound n)
-        (fun pk => by
-          by_cases hpkLen : pk.length ≤ pkBound n
-          · exact (hcb n ck pk hckLen hpkLen).1
-          · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
-            exact OracleComp.IsCostBounded.pure _ _)
-        (fun pk => by
-          by_cases hpkLen : pk.length ≤ pkBound n
-          · exact (hcb n ck pk hckLen hpkLen).2.1
-          · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
-            exact OracleComp.IsCostBounded.pure _ _)
-        (fun pk => by
-          by_cases hpkLen : pk.length ≤ pkBound n
-          · exact (hcb n ck pk hckLen hpkLen).2.2
-          · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
-            exact OracleComp.IsCostBounded.pure _ _)
-      have hLhsEq :
-          ((runROMUnextractedConservationWord d sdLen comLen rowLen chalLen expand chalToIdx
-              checkRel S A n ck >>= fun r => pure (romConservationAccept r)).eval true) =
-          (romUnextractedConservationExperiment (wordExpandBit sdLen rowLen expand n)
-            (wordChalToIdxBit d chalLen chalToIdx n) Prod.mk
-            (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-            (Conservation.pairScheme S Conservation.wordTag n)
-            (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck)).eval
-            true := by
-        dsimp only [romUnextractedConservationExperiment]
-        simp only [ProbComp.eval_bind]
-        rw [eval_runROMUnextractedConservation_eq d sdLen comLen rowLen chalLen pkBound expand
-          chalToIdx checkRel S A n ck (hpk n)]
-        simp only [ProbComp.eval_map, ProbComp.eval_pure]
-        rfl
-      have hEufEq := eval_eufCmaExperiment_romConsToExtracted_eq d sdLen comLen rowLen chalLen
-        pkBound expand decWit chalToIdx checkRel sigBound S hsigBoundLen hpk H A n ck
-      have hBindEq := eval_bindingReduction_romConsToExtracted_eq (K := List Bool) d sdLen comLen
-        rowLen chalLen pkBound expand decWit chalToIdx checkRel sigBound S hsigBoundLen hpk H A n
-        ck ck
-      have hWordBindEq := Conservation.eval_commitmentBindingReductionWord_eq S sigBound
-        hsigBoundLen (Conservation.wordNoteCom H) Conservation.wordTag
-        Conservation.wordTag_injective Aext n ck ck
-      have hBindTerm :
-          (CS.bindingExperiment
-            (Conservation.commitmentBindingReduction (Conservation.wordNoteCom H n ck)
-              (Conservation.pairScheme S Conservation.wordTag n)
-              (extractedAdversaryOfROM (wordExpandBit sdLen rowLen expand n)
-                (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
+  have hExtNeg :
+      Negligible (fun n => Game.succProbability
+        (ProbComp.eval (Conservation.extractedConservationWordGame S H Aext n))) :=
+    Conservation.negligible_extractedConservationWordGame S hS H hH hHCR Aext hAext
+  let ksBound : ℕ → NNReal := fun n =>
+    Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
+      (qBound n + qBound n) (ε_rel n)
+  refine negligible_of_le (hExtNeg.add hKSNeg) fun n => ?_
+  have hle :
+      (romUnextractedConservationWordGame d sdLen comLen rowLen chalLen expand chalToIdx checkRel
+          S A n).eval true ≤
+        (Conservation.extractedConservationWordGame S H Aext n).eval true +
+          (ksBound n : ENNReal) := by
+    dsimp only [romUnextractedConservationWordGame, Conservation.extractedConservationWordGame]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+    have hckEval :
+        ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
+          (ProbComp.eval (runROMUnextractedConservationWord d sdLen comLen rowLen chalLen expand
+            chalToIdx checkRel S A n ck)).bind fun run =>
+            PMF.pure (romConservationAccept run)) =
+        (ProbComp.eval (BitString.sampleList n)).bind fun ck =>
+          (ProbComp.eval (runROMUnextractedConservationWord d sdLen comLen rowLen chalLen expand
+            chalToIdx checkRel S A n ck)).map romConservationAccept :=
+      PMF.bind_congr_on_support _ _ _ fun ck _ => PMF.bind_pure_comp _ _
+    rw [hckEval]
+    have hstep1 :
+        ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
+          (ProbComp.eval (runROMUnextractedConservationWord d sdLen comLen rowLen chalLen expand
+            chalToIdx checkRel S A n ck)).map romConservationAccept) true ≤
+        ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
+          ProbComp.eval (Conservation.extractedConservationExperiment
+            (Conservation.wordNoteCom H n ck) Prod.mk
+            (Conservation.pairScheme S Conservation.wordTag n) (Aext.toTyped n ck))) true +
+          (ksBound n : ENNReal) := by
+      rw [PMF.bind_apply]
+      calc ∑' ck, (ProbComp.eval (BitString.sampleList n)) ck *
+              ((ProbComp.eval (runROMUnextractedConservationWord d sdLen comLen rowLen chalLen
+                expand chalToIdx checkRel S A n ck)).map romConservationAccept) true
+          ≤ ∑' ck, (ProbComp.eval (BitString.sampleList n)) ck *
+              ((ProbComp.eval (Conservation.extractedConservationExperiment
+                (Conservation.wordNoteCom H n ck) Prod.mk
+                (Conservation.pairScheme S Conservation.wordTag n)
+                (Aext.toTyped n ck))) true + (ksBound n : ENNReal)) := by
+            refine tsum_le_tsum fun ck => ?_
+            by_cases hck : ck ∈ (ProbComp.eval (BitString.sampleList n)).support
+            · refine mul_le_mul_of_nonneg_left ?_ bot_le
+              have hckLen : ck.length = n :=
+                BitString.length_of_mem_support_uniformList
+                  (by simpa [BitString.eval_sampleList] using hck)
+              have hMain := unextractedConservationExperiment_succProbability_le_extracted
+                (wordExpandBit sdLen rowLen expand n) (wordConsDecWitBit rowLen decWit n)
+                (wordChalToIdxBit d chalLen chalToIdx n) (Conservation.wordNoteCom H n ck) Prod.mk
+                (Conservation.pairScheme S Conservation.wordTag n)
                 (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-                (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n
-                  ck)))).eval
-            true ≤
-          ((Conservation.commitmentBindingReductionWord sigBound (Conservation.wordNoteCom H)
-              Conservation.wordTag S Aext n ck).eval.bind fun col =>
-            PMF.pure (decide
-              (col.msg₀ ≠ col.msg₁ ∧
-                Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                  col.opening₀ =
-                Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                  col.opening₁))) true := by
-        dsimp only [Crypto.Commitment.Scheme.bindingExperiment]
-        change
-          (ProbComp.eval (do
-            let k ← (pure ck : ProbComp (List Bool))
-            let out ← Conservation.commitmentBindingReduction (Conservation.wordNoteCom H n ck)
-              (Conservation.pairScheme S Conservation.wordTag n) _ k
-            pure (CS.isBindingCollision k out))) true ≤ _
-        simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-        rw [← hBindEq, hWordBindEq]
-        simp only [PMF.bind_apply]
-        refine tsum_le_tsum fun col => mul_le_mul_right ?_ _
-        dsimp only [CS, Crypto.Commitment.Scheme.isBindingCollision]
-        by_cases hcol :
-            (decide (col.msg₀ ≠ col.msg₁) &&
-              decide (Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                col.opening₀ = col.commitment) &&
-              decide (Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                col.opening₁ = col.commitment)) = true
-        · have hcol' := hcol
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hcol'
-          have hpair :
-              decide (col.msg₀ ≠ col.msg₁ ∧
-                Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                  col.opening₀ =
-                Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                  col.opening₁) = true :=
-            decide_eq_true ⟨hcol'.1.1, hcol'.1.2.trans hcol'.2.symm⟩
-          rw [hcol, hpair]
-        · have hcolFalse :
-              (decide (col.msg₀ ≠ col.msg₁) &&
-                decide (Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                  col.opening₀ = col.commitment) &&
-                decide (Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                  col.opening₁ = col.commitment)) = false :=
-            Bool.eq_false_iff.mpr hcol
-          rw [hcolFalse]
-          simp
-      have hMainENN := ENNReal.coe_le_coe.mpr hMain
-      simp only [ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hMainENN
-      rw [hLhsEq]
-      refine hMainENN.trans ?_
-      rw [← hEufEq]
-      exact add_le_add (add_le_add le_rfl hBindTerm) le_rfl
-    have hSampled :
-        (romUnextractedConservationWordGame d sdLen comLen rowLen chalLen expand chalToIdx
-          checkRel S A n).eval true ≤
-        ((S.eufCmaGame (Conservation.sampledConservationForger sigBound H S Aext) n).eval true +
-          (collisionGameFor (fun m => (BitString.sampleList m).eval) H (fun _ _ _ => true)
-            (Conservation.noteCollisionFinder sigBound S H Aext) n) true +
-          (Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
-            (qBound n + qBound n) (ε_rel n) : ℝ≥0∞)) := by
-      dsimp only [romUnextractedConservationWordGame]
-      rw [ProbComp.eval_bind, PMF.bind_apply]
-      have h1 :
-          (∑' ck : List Bool, (BitString.sampleList n).eval ck *
-            ((runROMUnextractedConservationWord d sdLen comLen rowLen chalLen expand chalToIdx
-              checkRel S A n ck >>= fun r => pure (romConservationAccept r)).eval true)) ≤
-          ∑' ck : List Bool, (BitString.sampleList n).eval ck *
-            (((Conservation.pairScheme S Conservation.wordTag n).eufCmaExperiment
-              (targetForger (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk)
-                (Conservation.noteForger (Conservation.wordNoteCom H n ck) Prod.mk
-                  (Conservation.pairScheme S Conservation.wordTag n)
-                  (Aext.toTyped n ck)))).eval true +
-            ((Conservation.commitmentBindingReductionWord sigBound (Conservation.wordNoteCom H)
-                Conservation.wordTag S Aext n ck).eval.bind fun col =>
-              PMF.pure (decide
-                (col.msg₀ ≠ col.msg₁ ∧
-                  Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                    col.opening₀ =
-                  Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                    col.opening₁))) true +
-            (Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
-              (qBound n + qBound n) (ε_rel n) : ℝ≥0∞)) := by
-        refine tsum_le_tsum fun ck => ?_
-        by_cases hck : ck ∈ (BitString.sampleList n).eval.support
-        · exact mul_le_mul_right (hCkBound ck hck) _
-        · have hzero : (BitString.sampleList n).eval ck = 0 := by
-            simpa [PMF.mem_support_iff] using hck
-          simp only [hzero, zero_mul, le_rfl]
-      have hEufSum :
-          (∑' ck : List Bool, (BitString.sampleList n).eval ck *
-            ((Conservation.pairScheme S Conservation.wordTag n).eufCmaExperiment
-              (targetForger (Credit.target (Conservation.wordNoteCom H n ck) Prod.mk)
-                (Conservation.noteForger (Conservation.wordNoteCom H n ck) Prod.mk
-                  (Conservation.pairScheme S Conservation.wordTag n)
-                  (Aext.toTyped n ck)))).eval true) =
-          (S.eufCmaGame
-            (Conservation.sampledConservationForger sigBound H S Aext) n).eval true := by
-        rw [eval_eufCmaGame_sampledConservationForger_eq' S sigBound hsigBoundLen H Aext n,
-          PMF.bind_apply]
-      have hCollSum :
-          (∑' ck : List Bool, (BitString.sampleList n).eval ck *
-            ((Conservation.commitmentBindingReductionWord sigBound (Conservation.wordNoteCom H)
-                Conservation.wordTag S Aext n ck).eval.bind fun col =>
-              PMF.pure (decide
-                (col.msg₀ ≠ col.msg₁ ∧
-                  Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                    col.opening₀ =
-                  Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                    col.opening₁))) true) ≤
-          collisionGameFor (fun m => (BitString.sampleList m).eval) H (fun _ _ _ => true)
-            (Conservation.noteCollisionFinder sigBound S H Aext) n true := by
-        dsimp only [collisionGameFor, Game.withSetup, collisionExperiment,
-          Conservation.noteCollisionFinder]
-        rw [PMF.bind_apply]
-        refine tsum_le_tsum fun ck => mul_le_mul_right ?_ _
-        rw [ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, PMF.bind_apply]
-        refine tsum_le_tsum fun col => mul_le_mul_right ?_ _
-        by_cases hc :
-            col.msg₀ ≠ col.msg₁ ∧
-              Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2 col.opening₀ =
-              Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2 col.opening₁
-        · have hc' := hc
-          rcases hc with ⟨hne, hhash⟩
-          have hencNe :
-              Conservation.encComInput (Conservation.ComInput.mk col.msg₀.1 col.msg₀.2.1
-                col.msg₀.2.2 col.opening₀) ≠
-              Conservation.encComInput (Conservation.ComInput.mk col.msg₁.1 col.msg₁.2.1
-                col.msg₁.2.2 col.opening₁) := by
-            intro heq
-            have hinv := Conservation.encComInput.injective heq
-            apply hne
-            have h0 := congrArg Conservation.ComInput.nullifier hinv
-            have h1 := congrArg Conservation.ComInput.context hinv
-            have h2 := congrArg Conservation.ComInput.credit hinv
-            exact Prod.ext h0 (Prod.ext h1 h2)
-          have hdecL :
-              decide (col.msg₀ ≠ col.msg₁ ∧
-                Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                  col.opening₀ =
-                Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                  col.opening₁) = true := decide_eq_true hc'
-          have hcollR :
-              isCollisionFor H (fun _ _ _ => true) n ck
-                (Conservation.encComInput
-                  (Conservation.ComInput.mk col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2 col.opening₀))
-                (Conservation.encComInput
-                  (Conservation.ComInput.mk col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2 col.opening₁)) =
-                true := by
-            simp only [isCollisionFor, Bool.and_eq_true, decide_eq_true_eq]
-            exact ⟨⟨⟨trivial, trivial⟩, bne_iff_ne.mpr hencNe⟩, hhash⟩
-          dsimp only [Function.comp_def]
-          rw [hdecL, ProbComp.eval_pure, hcollR]
-        · have hnegL :
-              decide (col.msg₀ ≠ col.msg₁ ∧
-                Conservation.wordNoteCom H n ck col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2
-                  col.opening₀ =
-                Conservation.wordNoteCom H n ck col.msg₁.1 col.msg₁.2.1 col.msg₁.2.2
-                  col.opening₁) = false := decide_eq_false hc
-          rw [hnegL]
-          simp
-      have hKSSum :
-          (∑' ck : List Bool, (BitString.sampleList n).eval ck *
-            (Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
-              (qBound n + qBound n) (ε_rel n) : ℝ≥0∞)) =
-          (Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
-            (qBound n + qBound n) (ε_rel n) : ℝ≥0∞) := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      refine le_trans h1 ?_
-      simp only [mul_add, tsum_add]
-      rw [hEufSum, hKSSum]
-      exact add_le_add (add_le_add le_rfl hCollSum) le_rfl
-    simpa only [Game.succProbability, ENNReal.coe_add,
-      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hSampled
-  exact hGameNN
+                (hSound n ck)
+                (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck)
+                (m := qBound n) (Q_leaf := qBound n) (Q_FS := qBound n)
+                (fun pk => by
+                  by_cases hpkLen : pk.length ≤ pkBound n
+                  · exact (hcb n ck pk hckLen hpkLen).1
+                  · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
+                    exact OracleComp.IsCostBounded.pure _ _)
+                (fun pk => by
+                  by_cases hpkLen : pk.length ≤ pkBound n
+                  · exact (hcb n ck pk hckLen hpkLen).2.1
+                  · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
+                    exact OracleComp.IsCostBounded.pure _ _)
+                (fun pk => by
+                  by_cases hpkLen : pk.length ≤ pkBound n
+                  · exact (hcb n ck pk hckLen hpkLen).2.2
+                  · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
+                    exact OracleComp.IsCostBounded.pure _ _)
+              have hLhsEq :
+                  ((ProbComp.eval (runROMUnextractedConservationWord d sdLen comLen rowLen chalLen
+                    expand chalToIdx checkRel S A n ck)).map romConservationAccept) true =
+                  (romUnextractedConservationExperiment (wordExpandBit sdLen rowLen expand n)
+                    (wordChalToIdxBit d chalLen chalToIdx n) Prod.mk
+                    (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
+                    (Conservation.pairScheme S Conservation.wordTag n)
+                    (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen
+                      pkBound A n ck)).eval true := by
+                dsimp only [romUnextractedConservationExperiment]
+                rw [eval_runROMUnextractedConservation_eq d sdLen comLen rowLen chalLen pkBound
+                  expand chalToIdx checkRel S A n ck (hpk n), ProbComp.eval_map]
+              have hExtEq := eval_extractedConservationExperiment_romConsToExtracted_eq d sdLen
+                comLen rowLen chalLen pkBound expand decWit chalToIdx checkRel sigBound S
+                hsigBoundLen H A n ck (hpk n)
+              have hBoundEnn := ENNReal.coe_le_coe.mpr hMain
+              simp only [ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hBoundEnn
+              rw [← hLhsEq, ← hExtEq] at hBoundEnn
+              exact hBoundEnn
+            · have hzero : (BitString.sampleList n).eval ck = 0 :=
+                by_contra fun hnz => hck ((PMF.mem_support_iff _ _).mpr hnz)
+              simp only [hzero, zero_mul, le_rfl]
+        _ = _ := by
+          simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
+            PMF.bind_apply]
+    simpa only [PMF.bind_apply] using hstep1
+  simpa only [Game.succProbability, Pi.add_apply,
+    ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top,
+    ENNReal.toNNReal_coe] using
+    ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hle
 
 end Cslib.Crypto.AnonymousToken
