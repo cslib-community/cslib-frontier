@@ -40,7 +40,9 @@ not a stable sorting algorithm.
 * `Cslib.BitonicSort.get_mergeVector`, `Cslib.BitonicSort.get_sortVector`: the stored vectors
   agree with `merge` and `sort`.
 * `Cslib.BitonicSort.sort_eq_sortImpl`: proved compiler replacement, so executed `sort` reads
-  each layer from a vector instead of recomputing it through nested closures.
+  each layer from a vector instead of recomputing it through nested closures. The compiler
+  applies `sortImpl` to the index as well, so each executed read of a `sort` result rebuilds the
+  vector. This module does not certify a runtime bound.
 
 ## References
 
@@ -152,7 +154,7 @@ theorem sort_perm [LinearOrder κ] (key : α → κ) (depth : ℕ)
       (perm_fin_append (ih true _) (ih false _))
 
 /-- Bitonic merge on a vector. Each layer and each merged half is stored once, so a record is
-read from the previous layer in constant time. -/
+read from the previous layer without recomputing earlier layers. -/
 def mergeVector [LinearOrder κ] (key : α → κ) : (depth : ℕ) → Bool →
     Vector α (arity depth) → Vector α (arity depth)
   | 0, _, input => input
