@@ -508,7 +508,8 @@ theorem solvesWithErrorInTimeO_deterministic_iff {Q : PromiseProblem α} {T : α
     refine ⟨fun _ => 0, fun p => g p.1, _, _, _, _, cg + 4, ComputableInO.constZero 0,
       hgO.comp (ComputableInO.fst enc encBits), fun a w hw => ?_,
       fun a ha => ?_, fun a ha => ?_⟩
-    · simp only [List.length_eq_zero_iff.mp hw, length_encPair, encBits_apply, List.length_nil, add_zero]
+    · simp only [List.length_eq_zero_iff.mp hw, length_encPair, encBits_apply, List.length_nil,
+      add_zero]
       have h1 := hL a; have h2 := htg a; have h3 := hT_nn a
       push_cast; linarith
     · simp [acceptCount_zero, hQ.1 a ha, ErrorModel.deterministic]

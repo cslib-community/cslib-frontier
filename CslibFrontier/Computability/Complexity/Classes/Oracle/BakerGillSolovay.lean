@@ -134,7 +134,8 @@ theorem unaryLengthLanguage_mem_NPWithOracle (B : Set (List Bool)) :
       (.snd encBits encBits)).map_with
       (g := fun (xu : List Bool × List Bool) b => xu.1.all id && b)
       BakerGillSolovay.computableInPolyTime_all_and, fun x => ?_⟩
-  · simp only [unaryLengthLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits_apply, Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
+  · simp only [unaryLengthLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits_apply,
+    Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
     exact ⟨fun ⟨hall, w, hw, hlen⟩ => ⟨w, hlen, hall, hw⟩,
       fun ⟨w, hlen, hall, hw⟩ => ⟨hall, w, hw, hlen⟩⟩
 
