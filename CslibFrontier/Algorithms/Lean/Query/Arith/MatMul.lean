@@ -16,12 +16,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Schoolbook matrix multiplication as an arithmetic query program
 
-`Cslib.Query.schoolbookMatMul n A B` multiplies two `n × n` matrices in the arithmetic query model
+`Cslib.Query.schoolbookMatMul n m p A B` multiplies an `n × m` matrix and an `m × p` matrix
+in the arithmetic query model
 `FreeM (ArithQuery S)`: each entry is the dot product `∑ k, A i k * B k j`, computed by
 `Cslib.Query.schoolbookDot` with `n` multiplication queries and `n - 1` addition queries. The
 program is generic in `S` with only `[Zero S]` (for the empty dot product), so it can combine
 entries only by asking the oracle, and its control flow does not depend on the answers: it makes
-`n ^ 2 * n` multiplications and `n ^ 2 * (n - 1)` additions under every oracle.
+`n * p * m` multiplications and `n * p * (m - 1)` additions under every oracle.
 
 Over `MinTropical R` an addition query is a comparison (a minimum) and a multiplication query is
 an addition of weights, so this is the cubic (min,+) product.
@@ -37,7 +38,7 @@ an addition of weights, so this is the cubic (min,+) product.
   answers additions and multiplications honestly, the programs compute `∑ k, a k * b k` and
   `A * B`, over any non-unital non-associative semiring.
 * `Cslib.Query.cost_schoolbookDot`, `Cslib.Query.cost_schoolbookMatMul`: the exact weighted costs
-  `n * cMul + (n - 1) * cAdd` and `n ^ 2 * (n * cMul + (n - 1) * cAdd)` under every oracle.
+  `n * cMul + (n - 1) * cAdd` and `n * p * (m * cMul + (m - 1) * cAdd)` under every oracle.
 
 ## References
 
