@@ -934,107 +934,89 @@ private theorem type1_type1_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (
         ⟨(0, b.val), fun h => Q.ne_zero_of_mem b.property (congrArg Prod.snd h)⟩
       let xA : F := (-(2 * b.val)) / (a - a')
       have hxA_ne : xA ≠ 0 :=
-        div_ne_zero (neg_ne_zero.mpr (mul_ne_zero h2 (Q.ne_zero_of_mem b.property)))
-        haa'
+        div_ne_zero (neg_ne_zero.mpr (mul_ne_zero h2 (Q.ne_zero_of_mem b.property))) haa'
       have hxA_neg : -xA = (2 * b.val) / (a - a') := by simp [xA, neg_div]
+      let pPos : PuncturedPlane F :=
+        ⟨(xA, a * xA + b.val), fun h => hxA_ne (congrArg Prod.fst h)⟩
+      let pNeg : PuncturedPlane F :=
+        ⟨(-xA, a * (-xA) - b.val), fun h => neg_ne_zero.mpr hxA_ne (congrArg Prod.fst h)⟩
+      have hinter_all : ∀ p : PuncturedPlane F,
+          p ∈ allRowsSupport Q (.type1 a b) ∧ p ∈ allRowsSupport Q (.type1 a' b) →
+          p = p0 ∨ p = pPos ∨ p = pNeg := by
+        intro p ⟨h1, h2'⟩
+        rw [mem_allRowsSupport_type1] at h1 h2'
+        rcases h1 with ⟨hx1, hy1⟩ | ⟨hx1, hy1 | hy1⟩ <;>
+          rcases h2' with ⟨hx2, hy2⟩ | ⟨hx2, hy2 | hy2⟩
+        · exact Or.inl (Subtype.ext (Prod.ext hx1 hy1))
+        · exact (Q.ne_zero_of_mem hx2 hx1).elim
+        · exact (Q.ne_zero_of_mem hx2 hx1).elim
+        · exact (Q.ne_zero_of_mem hx1 hx2).elim
+        · exfalso
+          have : (a - a') * p.val.1 = 0 := by linear_combination hy1.symm.trans hy2
+          exact Q.ne_zero_of_mem hx1 ((mul_eq_zero.mp this).resolve_left haa')
+        · right; left
+          have hx : p.val.1 = xA := by
+            rw [eq_div_iff haa']; linear_combination hy1.symm.trans hy2
+          exact Subtype.ext (Prod.ext hx (by rw [hy1, hx]))
+        · exact (Q.ne_zero_of_mem hx1 hx2).elim
+        · right; right
+          have hx : p.val.1 = -xA := by
+            rw [hxA_neg, eq_div_iff haa']; linear_combination hy1.symm.trans hy2
+          exact Subtype.ext (Prod.ext hx (by rw [hy1, hx]))
+        · exfalso
+          have : (a - a') * p.val.1 = 0 := by linear_combination hy1.symm.trans hy2
+          exact Q.ne_zero_of_mem hx1 ((mul_eq_zero.mp this).resolve_left haa')
       -- Exactly one of `xA` or `-xA` lies in `Q`.
       rcases existsUnique_mem_halfSet_pm Q hxA_ne with ⟨hxQ, hnxQ⟩ | ⟨hnxQ, hxQ⟩
-      · let p1 : PuncturedPlane F :=
-          ⟨(xA, a * xA + b.val), fun h => hxA_ne (congrArg Prod.fst h)⟩
-        have hp1_eq : a * xA + b.val = a' * xA - b.val := by
-          simp only [xA]
-          field_simp [haa']
-          ring
-        have hp_ne : p0 ≠ p1 := fun h =>
+      · have hp1_eq : a * xA + b.val = a' * xA - b.val := by
+          simp only [xA]; field_simp [haa']; ring
+        have hp_ne : p0 ≠ pPos := fun h =>
           hxA_ne (congrArg (fun p : PuncturedPlane F => p.val.1) h).symm
         have hinter : ∀ p : PuncturedPlane F,
             p ∈ allRowsSupport Q (.type1 a b) ∧ p ∈ allRowsSupport Q (.type1 a' b) →
-            p = p0 ∨ p = p1 := by
-          intro p ⟨h1, h2'⟩
-          rw [mem_allRowsSupport_type1] at h1 h2'
-          rcases h1 with ⟨hx1, hy1⟩ | ⟨hx1, hy1 | hy1⟩ <;>
-            rcases h2' with ⟨hx2, hy2⟩ | ⟨hx2, hy2 | hy2⟩
-          · exact Or.inl (Subtype.ext (Prod.ext hx1 hy1))
-          · exact (Q.ne_zero_of_mem hx2 hx1).elim
-          · exact (Q.ne_zero_of_mem hx2 hx1).elim
-          · exact (Q.ne_zero_of_mem hx1 hx2).elim
-          · exfalso
-            have : (a - a') * p.val.1 = 0 := by linear_combination hy1.symm.trans hy2
-            exact Q.ne_zero_of_mem hx1 ((mul_eq_zero.mp this).resolve_left haa')
-          · right
-            have hx : p.val.1 = xA := by
-              rw [eq_div_iff haa']
-              linear_combination hy1.symm.trans hy2
-            exact Subtype.ext (Prod.ext hx (by rw [hy1, hx]))
-          · exact (Q.ne_zero_of_mem hx1 hx2).elim
-          · exfalso
-            have hx : p.val.1 = -xA := by
-              rw [hxA_neg, eq_div_iff haa']
-              linear_combination hy1.symm.trans hy2
-            exact hnxQ (hx ▸ hx1)
-          · exfalso
-            have : (a - a') * p.val.1 = 0 := by linear_combination hy1.symm.trans hy2
-            exact Q.ne_zero_of_mem hx1 ((mul_eq_zero.mp this).resolve_left haa')
+            p = p0 ∨ p = pPos := fun p hp =>
+          (hinter_all p hp).imp_right fun h => h.resolve_right fun hneg => by
+            subst hneg
+            have hmem := (mem_allRowsSupport_type1 Q a b pNeg).mp hp.1
+            have hx : pNeg.val.1 ∈ Q.set :=
+              (hmem.resolve_left (fun h0 => neg_ne_zero.mpr hxA_ne h0.1)).1
+            exact hnxQ hx
         refine allRowsVec_inter_and_orth_of_subset_pair Q hp_ne hinter ?_
         have hv0 : allRowsVec Q (.type1 a b) p0 * allRowsVec Q (.type1 a' b) p0 = 1 := by
           simp [allRowsVec, p0]
-        have hv1 : allRowsVec Q (.type1 a b) p1 * allRowsVec Q (.type1 a' b) p1 = -1 := by
+        have hv1 : allRowsVec Q (.type1 a b) pPos * allRowsVec Q (.type1 a' b) pPos = -1 := by
           have hne_sub : a * xA + b.val ≠ a' * xA + b.val := by
             intro h
             have : (a - a') * xA = 0 := by linear_combination h
             exact hxA_ne ((mul_eq_zero.mp this).resolve_left haa')
-          dsimp only [allRowsVec, p1]
+          dsimp only [allRowsVec, pPos]
           rw [ite_eq_right (fun h => hxA_ne h.1), ite_eq_left ⟨hxQ, rfl⟩,
             ite_eq_right (fun h => hxA_ne h.1), ite_eq_right (fun h => hne_sub h.2),
             ite_eq_left ⟨hxQ, hp1_eq⟩]
           norm_num
         rw [hv0, hv1]; norm_num
-      · let p1 : PuncturedPlane F :=
-          ⟨(-xA, a * (-xA) - b.val), fun h => neg_ne_zero.mpr hxA_ne (congrArg Prod.fst h)⟩
-        have hp1_eq : a * (-xA) - b.val = a' * (-xA) + b.val := by
-          rw [hxA_neg]
-          field_simp [haa']
-          ring
-        have hp_ne : p0 ≠ p1 := fun h =>
-          neg_ne_zero.mpr hxA_ne (congrArg (fun p : PuncturedPlane F => p.val.1) h).symm
+      · have hp1_eq : a * (-xA) - b.val = a' * (-xA) + b.val := by
+          simp only [xA]; field_simp [haa']; ring
+        have hnx_ne : -xA ≠ 0 := neg_ne_zero.mpr hxA_ne
+        have hp_ne : p0 ≠ pNeg := fun h =>
+          hnx_ne (congrArg (fun p : PuncturedPlane F => p.val.1) h).symm
         have hinter : ∀ p : PuncturedPlane F,
             p ∈ allRowsSupport Q (.type1 a b) ∧ p ∈ allRowsSupport Q (.type1 a' b) →
-            p = p0 ∨ p = p1 := by
-          intro p ⟨h1, h2'⟩
-          rw [mem_allRowsSupport_type1] at h1 h2'
-          rcases h1 with ⟨hx1, hy1⟩ | ⟨hx1, hy1 | hy1⟩ <;>
-            rcases h2' with ⟨hx2, hy2⟩ | ⟨hx2, hy2 | hy2⟩
-          · exact Or.inl (Subtype.ext (Prod.ext hx1 hy1))
-          · exact (Q.ne_zero_of_mem hx2 hx1).elim
-          · exact (Q.ne_zero_of_mem hx2 hx1).elim
-          · exact (Q.ne_zero_of_mem hx1 hx2).elim
-          · exfalso
-            have : (a - a') * p.val.1 = 0 := by linear_combination hy1.symm.trans hy2
-            exact Q.ne_zero_of_mem hx1 ((mul_eq_zero.mp this).resolve_left haa')
-          · exfalso
-            have hx : p.val.1 = xA := by
-              rw [eq_div_iff haa']
-              linear_combination hy1.symm.trans hy2
-            exact hxQ (hx ▸ hx1)
-          · exact (Q.ne_zero_of_mem hx1 hx2).elim
-          · right
-            have hx : p.val.1 = -xA := by
-              rw [hxA_neg, eq_div_iff haa']
-              linear_combination hy1.symm.trans hy2
-            exact Subtype.ext (Prod.ext hx (by rw [hy1, hx]))
-          · exfalso
-            have : (a - a') * p.val.1 = 0 := by linear_combination hy1.symm.trans hy2
-            exact Q.ne_zero_of_mem hx1 ((mul_eq_zero.mp this).resolve_left haa')
+            p = p0 ∨ p = pNeg := fun p hp =>
+          (hinter_all p hp).imp_right fun h => h.resolve_left fun hpos => by
+            subst hpos
+            have hmem := (mem_allRowsSupport_type1 Q a b pPos).mp hp.1
+            have hx : pPos.val.1 ∈ Q.set := (hmem.resolve_left (fun h0 => hxA_ne h0.1)).1
+            exact hxQ hx
         refine allRowsVec_inter_and_orth_of_subset_pair Q hp_ne hinter ?_
         have hv0 : allRowsVec Q (.type1 a b) p0 * allRowsVec Q (.type1 a' b) p0 = 1 := by
           simp [allRowsVec, p0]
-        have hv1 : allRowsVec Q (.type1 a b) p1 * allRowsVec Q (.type1 a' b) p1 = -1 := by
-          have hne_add : a * (-xA) - b.val ≠ a * (-xA) + b.val :=
-            (add_ne_sub_of_mem_halfSet Q hodd b.property (a * (-xA))).symm
-          have hnx0 : -xA ≠ 0 := neg_ne_zero.mpr hxA_ne
-          dsimp only [allRowsVec, p1]
-          rw [ite_eq_right (fun h => hnx0 h.1), ite_eq_right (fun h => hne_add h.2),
-            ite_eq_left ⟨hnxQ, rfl⟩, ite_eq_right (fun h => hnx0 h.1),
+        have hv1 : allRowsVec Q (.type1 a b) pNeg * allRowsVec Q (.type1 a' b) pNeg = -1 := by
+          have hne_sub : a * (-xA) - b.val ≠ a * (-xA) + b.val :=
+            (add_ne_sub_of_mem_halfSet Q hodd b.property _).symm
+          dsimp only [allRowsVec, pNeg]
+          rw [ite_eq_right (fun h => hnx_ne h.1), ite_eq_right (fun h => hne_sub h.2),
+            ite_eq_left ⟨hnxQ, rfl⟩, ite_eq_right (fun h => hnx_ne h.1),
             ite_eq_left ⟨hnxQ, hp1_eq⟩]
           norm_num
         rw [hv0, hv1]; norm_num
