@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 
-/-! # Tests for the signature functionality `fsig` and its realization -/
+/-! # Tests for the signature functionality `fsig` and its comparison with `sigProtocol` -/
 
 @[expose] public section
 

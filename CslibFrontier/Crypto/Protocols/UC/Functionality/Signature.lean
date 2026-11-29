@@ -35,9 +35,10 @@ this order (`SigState.verdict`):
 3. *consistency*: if the request was answered before, repeat that answer;
 4. otherwise the simulator decides.
 
-Two guards keep these rules consistent with one another across the exchange: a signature is not
-delivered if the same triple was rejected before (`SigState.acceptsSig`), and with an honest signer
-a key is not registered if a verification under it was accepted before (`SigState.acceptsKey`).
+Two guards, departing from Canetti (2004, ePrint 2003/239, Section 3), keep these rules consistent
+with one another across the pull-based exchange: a signature is not delivered if the same triple
+was rejected before (`SigState.acceptsSig`), and with an honest signer a key is not registered if
+a verification under it was accepted before (`SigState.acceptsKey`).
 
 ## Main definitions
 
@@ -171,8 +172,9 @@ def SigState.acceptsSig (s : SigState) (msg sig : List Bool) : Bool :=
   | none => false
 
 /-- The verdict on `(pk, msg, sig)` together with the updated table of verdicts, where `ok` is the
-simulator's proposal. The rules apply in this order: completeness, unforgeability, consistency,
-and finally the simulator's proposal, which is then recorded. -/
+simulator's proposal. The rules apply in this order: completeness, unforgeability (which also
+records `false` in `verifyTable`), consistency, and finally the simulator's proposal (recorded in
+`verifyTable`). -/
 def SigState.verdict (s : SigState) (pk msg sig : List Bool) (ok : Bool) :
     Bool × List (Bool × List Bool × List Bool × List Bool) :=
   if s.vk = some pk ∧ hasSignedPair s.signedPairs msg sig = true then (true, s.verifyTable)
