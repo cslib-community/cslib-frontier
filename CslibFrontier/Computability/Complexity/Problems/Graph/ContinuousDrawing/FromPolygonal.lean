@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
+import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 
 /-!
@@ -16,7 +17,8 @@ import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 
 Traversing each edge on equal time intervals for its listed segments keeps its
 support and the named vertex positions. A polygonal embedding yields a continuous
-embedding, with the two ends of a loop still allowed to coincide.
+embedding, with the two ends of a loop still allowed to coincide. Disjoint vertex
+disks can be chosen with contacts along each original outgoing segment.
 -/
 
 public section
@@ -87,5 +89,67 @@ theorem IsEmbedding.toContinuousDrawing {P : PolygonalDrawing G} (h : P.IsEmbedd
     obtain ⟨b, _, hb, _, _⟩ := h.edge_contacts e f hne i j s t hs ht
       (hxe.symm.trans (he.trans hye))
     exact hi b hb
+
+/-- A polygonal embedding can be cut so that the contact at each dart lies on the
+original outgoing segment, at a strictly positive fraction of its germ. -/
+theorem IsEmbedding.exists_diskCuts_along_germs {P : PolygonalDrawing G} (h : P.IsEmbedding)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) :
+    ∃ cuts : P.toContinuousDrawing.DiskCuts,
+      ∀ d : G.Dart, ∃ u ∈ Ioo (0 : ℝ) 1,
+        cuts.contact d = P.vertex d.vertex + u • P.germ d := by
+  let n (e : Fin G.edges.length) : ℝ := (P.route e).segments
+  have hn (e : Fin G.edges.length) : 1 ≤ n e := by
+    dsimp only [n, Route.segments]
+    exact_mod_cast Nat.le_add_left 1 (P.route e).bends
+  have hp e : 0 < n e := zero_lt_one.trans_le (hn e)
+  let window e := (3 * n e)⁻¹
+  have hwindow (e : Fin G.edges.length) : window e ∈ Ioc 0 (1 / 3) := by
+    change 0 < (3 * n e)⁻¹ ∧ (3 * n e)⁻¹ ≤ 1 / 3
+    refine ⟨inv_pos.mpr (mul_pos (by norm_num) (hp e)), ?_⟩
+    rw [← one_div]
+    exact one_div_le_one_div_of_le (by norm_num) (by linarith [hn e])
+  obtain ⟨cuts, hsmall, _⟩ := h.toContinuousDrawing.exists_diskCuts_within hG window hwindow
+    (fun _ => ∅) (fun _ => isClosed_empty) (fun _ _ => notMem_empty _)
+  have hscale (e : Fin G.edges.length) : n e * window e < 1 := by
+    dsimp only [window]
+    rw [← div_eq_mul_inv, div_lt_one (mul_pos (by norm_num) (hp e))]
+    linarith [hp e]
+  have heval (d : G.Dart) {a : ℝ} (ha : a ∈ Icc 0 (window d.1)) :
+      (P.toContinuousDrawing.route d.1).extend (Route.endTime d.2 a) =
+        P.vertex d.vertex + (n d.1 * a) • P.germ d := by
+    rcases d with ⟨e, b⟩
+    let q := P.route e
+    have hu : n e * a ∈ Icc 0 1 :=
+      ⟨mul_nonneg (hp e).le ha.1,
+        ((mul_le_mul_iff_of_pos_left (hp e)).mpr ha.2).trans (hscale e).le⟩
+    have htime : q.position (q.endSegment b) (Route.endTime b (n e * a)) / n e =
+        Route.endTime b a := by
+      rw [q.position_near_end, div_eq_iff (hp e).ne']
+      cases b <;> simp only [↓reduceIte, Bool.false_eq_true, Route.endTime] <;> ring
+    have he := P.toContinuousDrawing_route_extend e (q.endSegment b) (Route.endTime_mem b hu)
+    change (P.toContinuousDrawing.route e).extend
+      (q.position (q.endSegment b) (Route.endTime b (n e * a)) / n e) = _ at he
+    rw [htime, q.eval_near_end, P.endpoint_eq e b] at he
+    exact he
+  let endCut (d : G.Dart) := if d.2 then 1 - cuts.finish d.1 else cuts.start d.1
+  have hcut (d : G.Dart) : endCut d ∈ Ioo 0 (window d.1) := by
+    rcases d with ⟨e, b⟩
+    cases b
+    · exact ⟨(cuts.start_mem e).1, (hsmall e).1⟩
+    · exact ⟨sub_pos.mpr (cuts.finish_mem e).2, by
+        change 1 - cuts.finish e < window e
+        linarith [(hsmall e).2]⟩
+  have hcontact (d : G.Dart) :
+      cuts.contact d = P.vertex d.vertex + (n d.1 * endCut d) • P.germ d := by
+    have he := heval d ⟨(hcut d).1.le, (hcut d).2.le⟩
+    have htime : Route.endTime d.2 (endCut d) =
+        if d.2 then cuts.finish d.1 else cuts.start d.1 := by
+      rcases d with ⟨e, b⟩
+      cases b <;> simp [Route.endTime, endCut]
+    rw [htime] at he
+    exact he
+  exact ⟨cuts, fun d => ⟨n d.1 * endCut d,
+    ⟨mul_pos (hp _) (hcut d).1,
+      (mul_lt_mul_of_pos_left (hcut d).2 (hp _)).trans (hscale _)⟩, hcontact d⟩⟩
 
 end Cslib.Complexity.Graph.PolygonalDrawing
