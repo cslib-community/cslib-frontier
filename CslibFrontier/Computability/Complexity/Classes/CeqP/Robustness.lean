@@ -35,6 +35,7 @@ This module characterizes `C=P` via accepting path counts, proves polynomial-tar
 
 * `Cslib.Complexity.mem_CeqP_iff_exists_SharpP_eq`: accepting-path threshold characterization
   of `C=P`.
+* `Cslib.Complexity.indexedLWPP_subset_coCeqP`: `r-LWPP ⊆ coC=P` for arbitrary `r : ℕ → ℕ`.
 * `Cslib.Complexity.polyCeqP_eq_ceqp`: `Poly-C=P = C=P`.
 * `Cslib.Complexity.coCeqP_eq_expLWPP`: `coC=P = Exp-LWPP`.
 * `Cslib.Complexity.np_subset_expLWPP`: `NP ⊆ Exp-LWPP`.
@@ -48,6 +49,7 @@ This module characterizes `C=P` via accepting path counts, proves polynomial-tar
     length `(enc a).length` and binary target index `1 ≤ i ≤ r (enc a).length`).
   - `mem_CeqP_iff_exists_SharpP_eq`: accepting-count characterization
     (Definition 2.8, Theorem 2.9).
+  - `indexedLWPP_subset_coCeqP`: Theorem 2.10 (`r-LWPP ⊆ coC=P` for arbitrary `r`).
   - `coCeqP_eq_expLWPP`, `np_subset_expLWPP`: Theorem 5.2 and Corollary 5.3.
 * `polyCeqP_eq_ceqp`: adaptation of the accepting-count product argument to `PolyCeqP`.
 -/
@@ -115,7 +117,8 @@ theorem mem_CeqP_iff_exists_SharpP_eq (enc : α ↪ List Bool) (A : Set α) :
     rw [Nat.cast_add, hcast]
     omega
 
-/-- Every `r-LWPP` class is contained in `coC=P`. -/
+/-- Every `r-LWPP` class is contained in `coC=P`
+([Hemaspaandra et al., Theorem 2.10][HemaspaandraEtAl2018]). -/
 theorem indexedLWPP_subset_coCeqP (r : ℕ → ℕ) (enc : α ↪ List Bool) :
     IndexedLWPP r enc ⊆ coCeqP enc := by
   rintro A ⟨g, hg, f, -, hfn, hyes, hno⟩
@@ -139,8 +142,7 @@ private theorem polyTime_polyBound (c : ℕ) :
     ComputableInPolyTime (fun n : ℕ => n ^ c + c) encUnary encUnary :=
   ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_pow c) (.const c)
 
-/-- Inclusion `C=P ⊆ Poly-C=P`. -/
-theorem ceqp_subset_polyCeqP (enc : α ↪ List Bool) :
+private theorem ceqp_subset_polyCeqP (enc : α ↪ List Bool) :
     CeqP enc ⊆ PolyCeqP enc := by
   intro A hA
   obtain ⟨f, hf, h, hh, hA⟩ := (mem_CeqP_iff_exists_SharpP_eq enc A).mp hA
@@ -263,8 +265,7 @@ private theorem poly_le_pow_add_strong (p : Polynomial ℕ) :
         _ = n ^ c := by rw [← pow_add, Nat.sub_add_cancel (by omega)]
     omega
 
-/-- Inclusion `coC=P ⊆ Exp-LWPP`. -/
-theorem coCeqP_subset_expLWPP (enc : α ↪ List Bool) :
+private theorem coCeqP_subset_expLWPP (enc : α ↪ List Bool) :
     coCeqP enc ⊆ ExpLWPP enc := by
   intro A hA
   obtain ⟨g, hg, hAg⟩ := mem_coCeqP_iff_exists_GapP.mp hA
