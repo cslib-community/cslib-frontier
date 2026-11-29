@@ -1537,7 +1537,8 @@ On 2026-11-08 the same PDF returned HTTP 403, so the crown material of Section 2
 Secondary sources number the crown lemma Lemma 2.14 and the `3k` kernel Theorem 2.16; these numbers are unverified and are not used in the Lean docstrings.
 The color-coding locators Section 5.2 and Lemma 5.5, the fpt-reduction locator Section 13.1, and the tree-decomposition locator Section 7.3.1 (weighted independent set, stated for `n`-vertex graphs), used in [parameterized complexity](machines-and-classes/parameterized-complexity.md), were not re-inspected.
 Section 4.4 (iterative compression for odd cycle transversal), cited by [OddCycleTransversal](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/OddCycleTransversal.lean) and its algorithm, was not inspected either; its locator comes from secondary sources.
-Likewise, nice tree-decomposition normalization (Lemma 7.4, p. 161), bounded-treewidth CSP dynamic programming, and the clause-grouping `3-SAT`-to-`Clique` ETH lower bound (Theorem 14.21, p. 485) were inspected in the companion PDF and verified, matching the locators in the [results registry](../CslibFrontierResults/Entries.lean).
+Likewise, nice tree-decomposition normalization (Lemma 7.4, p. 161) and the clause-grouping `3-SAT`-to-`Clique` ETH lower bound (Theorem 14.21, p. 485) were inspected in the companion PDF and verified.
+The Word-RAM nice-tree CSP dynamic program in [WordRAM/TreeDecomposition/CSP.lean](../CslibFrontier/Algorithms/WordRAM/TreeDecomposition/CSP.lean) takes a pre-serialized nice tree decomposition and pre-materialized constraint tables (with `R.toNiceTreePruned` external to the machine and exact counting qualified for single-word `w > F.numVars · log₂ q` arithmetic), so it is not registered under Lemma 7.4; genuine Word-RAM Lemma 7.4 normalization and logarithmic-word multi-word counting remain open ([#9170](https://github.com/cslib-community/cslib-frontier/issues/9170)).
 
 The same author PDF supports the weighted-circuit enumeration in Section 13.3, p. 436, and the definition of `W[t]` in Definition 13.16, p. 437, used in [parameterized complexity](machines-and-classes/parameterized-complexity.md).
 This section does not define `W[P]`; the library's `WP` reduction closure is documented separately and its equivalence with an effective literature class is not claimed.
@@ -5881,7 +5882,8 @@ The incremental parsing rule (each phrase is the shortest new prefix) is attribu
 Mingxun Zhou, Andrew Park, Wenting Zheng and Elaine Shi.
 "Piano: Extremely Simple, Single-Server PIR with Sublinear Server Computation."
 *2024 IEEE Symposium on Security and Privacy (SP)*, 4296–4314, 2024. https://doi.org/10.1109/SP54263.2024.00055 ; full version (author order Mingxun Zhou, Andrew Park, Elaine Shi and Wenting Zheng): Cryptology ePrint Archive, Paper 2023/452, https://eprint.iacr.org/2023/452.pdf . Checked against the full ePrint version on 2026-11-12: Section 2 and Section 3.1–3.2 (Figure 1 on p. 6, Definition 3.1 on pp. 7–8, Theorems 3.2–3.4 on pp. 8–9), Appendix A (pp. 20–21, Figure 3 compacted query offsets and `√n`-parity server replies), and Appendix C.1–C.2 (pp. 24–26, Theorem C.1 and Lemma C.2).
-The library formalizes deterministic conditional correctness for the Figure 1 `HintTable` client (`CanAnswerSeq`, with replacement and backup entries sharing one per-chunk counter `used`), exact perfect privacy in the ideal-random-set model for the separate unbounded-backup server-view hybrid `pianoHybridScheme` (which sets replacement and backup parity bits to `false` and is not a correct PIR scheme), and the exact bit-alphabet online communication counts; the PRF reduction, full-client privacy, the Theorem 3.3 failure-probability bound, pipelining, the Appendix A server algorithm, and storage/runtime bounds are not formalized.
+The library packages the Figure 1 `HintTable` client as a single ideal-random-set `Preprocessing.Scheme` (`pianoIdealScheme`, with replacement and backup entries sharing one per-chunk counter `used` that advances on every query while `used x.1 < M₂`, and a fresh uniform dummy query once `used x.1 ≥ M₂`), proving both availability-conditioned deterministic correctness (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` under `CanAnswerSeq`) and exact adaptive multi-query perfect privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) on that same scheme, together with the exact bit-alphabet online communication counts.
+The Theorem 3.3 probabilistic failure-rate bound over `M₁` and `M₂`, the computational PRF privacy reduction of Theorems 3.2 and C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds remain open ([#6041](https://github.com/cslib-community/cslib-frontier/issues/6041)).
 
 <a id="zre15"></a>
 ## zre15
@@ -5897,7 +5899,7 @@ P. 12: Definition 3 is a restricted version of Definition 1, and Theorem 1 state
 P. 9: Figure 2, the garbling scheme, whose hash calls at AND gates are numbered by `NextIndex`.
 Pp. 12–14: the proof of Theorem 1, a chain of hybrids from the simulator to the real garbling; Fig. 3 (p. 13) gives the simulator `S` and the hybrid `G₁^O`, which knows the input, samples the labels the evaluator holds and, at each AND gate, asks its oracle `(W_a, j, v_b ⊕ lsb W_b)` and `(W_b, j', v_a)` on the labels `W_a`, `W_b` it holds.
 `Garbling/HalfGates/Reduction.lean` follows `G₁^O` (checked on 2026-11-15 against the same PDF, by the author of that module).
-The single-instance simulation privacy of `Garbling/HalfGates/Privacy.lean` is still cited at paper level.
+The per-instance concrete reduction step of `Garbling/HalfGates/Privacy.lean` is still cited at paper level.
 
 <a id="hoorylinialwigderson06"></a>
 ## hoorylinialwigderson06
