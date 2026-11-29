@@ -208,14 +208,10 @@ inductive Card where
 def isNameChar (c : Char) : Bool :=
   c.isAlphanum || c == '_' || c == '-' || c == '/' || c == '+' || c == '.' || c == '#'
 
-/-- Whether a word contains `//`, which ngspice reads as the start of an end-of-line comment. -/
-def hasDoubleSlash : List Char → Bool
-  | '/' :: '/' :: _ => true
-  | _ :: cs => hasDoubleSlash cs
-  | [] => false
-
-/-- Whether `w` is a well-formed name: nonempty, of name characters, without `//`. -/
-def isName (w : List Char) : Bool := !w.isEmpty && w.all isNameChar && !hasDoubleSlash w
+/-- Whether `w` is a well-formed name: nonempty, of name characters, without `//` (which ngspice
+reads as the start of an end-of-line comment). -/
+def isName (w : List Char) : Bool :=
+  !w.isEmpty && w.all isNameChar && !decide (List.IsInfix ['/', '/'] w)
 
 /-- Whether `w` is a well-formed node name: a name other than `gnd`. -/
 def isNodeName (w : List Char) : Bool := isName w && lower w != "gnd".toList
