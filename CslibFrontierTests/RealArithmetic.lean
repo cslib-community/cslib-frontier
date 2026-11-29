@@ -402,8 +402,9 @@ example : encPair encUnary encBits (0, []) ∉ ExistsForallTheory := by
 
 -- Even for a short matrix, witnesses can produce a zero only on the falsifying fibers.
 example (x : Fin 32 → ℝ) :
-    (∀ z, (RealAlgebraic.twoBlockMatrixEquation 32
-      (encFormula 32 (.eqZero (.var 0)))).eval (Fin.addCases z x) ≠ 0) ↔ x 0 = 0 := by
+    (∀ z, MvPolynomial.eval₂ (Int.castRingHom ℝ) (Fin.addCases z x)
+      (RealAlgebraic.twoBlockMatrixPolynomial 32 (encFormula 32 (.eqZero (.var 0)))) ≠ 0) ↔
+        x 0 = 0 := by
   rw [← RealAlgebraic.mem_existsForallWordMatrix_iff_forall_ne_zero]
   let p : Formula 32 := .eqZero (.var 0)
   let word := encFormula 32 p
