@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Analysis
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -272,7 +273,7 @@ private theorem tsum_seedLaw_insertSeedSteps_le {c_exp n_max U V C_walk C_reh v 
   set p := seedLaw c_exp n_max U M
   by_cases hu : u ∈ Dictionary.dom s
   · simp_rw [insertSeedSteps, ite_eq_left hu]
-    rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+    rw [Cslib.Probability.PMF.tsum_mul_const]
     exact_mod_cast Nat.le_add_right_of_le (Nat.le_add_right _ _)
   · have hu_ks : u ∉ ks := fun h => hu ((hdom u).mp h)
     have hcard_lt : (Dictionary.dom s).card < n_max :=
@@ -334,7 +335,7 @@ private theorem tsum_seedLaw_insertSeedSteps_le {c_exp n_max U V C_walk C_reh v 
           (C_walk : ℝ≥0∞) * (evictIterSteps c_exp n_max U : ℝ≥0∞) +
           (C_reh : ℝ≥0∞) * (rehashAmortizedSteps c_exp n_max U : ℝ≥0∞) := by
           refine add_le_add (add_le_add ?_ ?_) ?_
-          · rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+          · rw [Cslib.Probability.PMF.tsum_mul_const]
           · rw [ENNReal.tsum_mul_right]
             exact mul_le_mul' (hfam.expected_walk_le (Dictionary.dom s) u hcard_lt hu) le_rfl
           · rw [ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply]
@@ -475,7 +476,7 @@ private theorem opCode_coupled_step_spec {w base c_exp n_max U V : ℕ}
         congrArg ν.bind (funext fun p => (PMF.map_comp _ _ _).trans (PMF.map_const _ _))
     exact hfst ▸ hseed θ'
   · simp only [T_step, Nat.cast_zero, mul_zero, tsum_zero, add_zero]
-    rw [ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
+    rw [Cslib.Probability.PMF.tsum_mul_const]
 
 private theorem cuckoo_arguments_fit {w n_max U V : ℕ}
     (hfit_U : Fits w (max U 2 + 1)) (hfit_V : Fits w V)
@@ -834,10 +835,8 @@ theorem cuckoo_steps_expected_amortized (w base c_exp n_max U V : ℕ)
         ext θ'
         rw [PMF.map_bind, PMF.bind_apply, PMF.bind_apply,
           Cslib.Probability.PMF.tsum_map_mul ν Prod.fst (fun θ => f θ θ')]
-        refine tsum_congr fun p => ?_
-        by_cases hp : p ∈ ν.support
-        · rw [(hstep_spec p hp).2.1]
-        · simp [(PMF.apply_eq_zero_iff _ _).mpr hp]
+        exact Cslib.Probability.PMF.tsum_mul_congr_support ν fun p hp => by
+          rw [(hstep_spec p hp).2.1]
       rw [hmap_bind, hseed]
       exact unifOn_rehash_eq (survivingSeeds_stepKeys_subset c_exp n_max ks o) hE hE'
     have hsupp₁ : ∀ q ∈ ν₁.support,
@@ -864,7 +863,7 @@ theorem cuckoo_steps_expected_amortized (w base c_exp n_max U V : ℕ)
         cases o with
         | query u =>
           dsimp only [opSeedSteps, charge]
-          rw [ENNReal.tsum_mul_right, (ν.map Prod.fst).tsum_coe, one_mul]
+          rw [Cslib.Probability.PMF.tsum_mul_const]
         | insert u v =>
           dsimp only [opSeedSteps, charge, insertCharge]
           calc (∑' θ : Seed c_exp n_max U (tableBits n_max),
