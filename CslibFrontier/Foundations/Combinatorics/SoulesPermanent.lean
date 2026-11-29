@@ -12,7 +12,9 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fin.Tuple.Sort
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Combinatorics.Bregman
+import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Order.Interval.Finset.Fin
 
 /-!
 # Soules's upper bound for the permanent of a nonnegative matrix
@@ -124,11 +126,6 @@ private theorem permanent_eq_sum_prod_mul_permanent {n : ℕ} {A : Matrix (Fin n
   rw [← Finset.mul_sum, ← permanent_transpose, permanent]
   rfl
 
-/-- Casting a `ℕ`-valued matrix to `ℝ` commutes with `Matrix.permanent`. -/
-private theorem permanent_natCast {ι : Type*} [Fintype ι] [DecidableEq ι] (M : Matrix ι ι ℕ) :
-    (Matrix.of fun i j => (M i j : ℝ)).permanent = (M.permanent : ℝ) := by
-  simp only [permanent, of_apply, Nat.cast_sum, Nat.cast_prod]
-
 /-- Backward telescoping sum for a tuple `a : Fin n → ℝ`: the tail differences sum to `a r`. -/
 private theorem sum_Ici_tailDiff {n : ℕ} (a : Fin n → ℝ) (r : Fin n) :
     ∑ k ∈ Finset.Ici r, (a k - if h : k.val + 1 < n then a ⟨k.val + 1, h⟩ else 0) = a r := by
@@ -228,18 +225,7 @@ theorem permanent_le_prod_sum_sortDesc_mul_soulesDelta {n : ℕ} {A : Matrix (Fi
     have hfilt : (Finset.univ.filter fun m : Fin n => m.val ≤ k.val) = Finset.Iic k := by
       ext m
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic, Fin.le_def]
-    rw [hfilt]
-    have hcard : (Finset.Iic k).card = (Finset.range (k.val + 1)).card := by
-      refine Finset.card_nbij (fun m : Fin n => m.val) ?_ ?_ ?_
-      · intro m hm
-        simp only [Finset.mem_coe, Finset.mem_Iic, Fin.le_def] at hm
-        simp only [Finset.mem_coe, Finset.mem_range]; omega
-      · intro m₁ _ m₂ _ h; exact Fin.ext h
-      · intro m hm
-        simp only [Finset.mem_coe, Finset.mem_range] at hm
-        exact ⟨⟨m, by omega⟩,
-          by simp only [Finset.mem_coe, Finset.mem_Iic, Fin.le_def]; omega, rfl⟩
-    rw [hcard, Finset.card_range]
+    rw [hfilt, Fin.card_Iic]
   have hV_le_one : ∀ f : Fin n → Fin n, ∀ i j, V i (f i) j ≤ 1 := by
     intro f i j
     dsimp only [V]
@@ -251,7 +237,8 @@ theorem permanent_le_prod_sum_sortDesc_mul_soulesDelta {n : ℕ} {A : Matrix (Fi
     _ = ∑ f : Fin n → Fin n,
           (∏ i, c i (f i)) * ((Matrix.of fun i j => V i (f i) j).permanent : ℝ) := by
         refine Finset.sum_congr rfl fun f _ => ?_
-        exact congrArg _ (permanent_natCast (Matrix.of fun i j => V i (f i) j))
+        exact congrArg _
+          ((Nat.castRingHom ℝ).map_permanent (Matrix.of fun i j => V i (f i) j)).symm
     _ ≤ ∑ f : Fin n → Fin n,
           (∏ i, c i (f i)) *
             ∏ i, (((f i).val + 1).factorial : ℝ) ^ (1 / (((f i).val + 1 : ℕ) : ℝ)) := by

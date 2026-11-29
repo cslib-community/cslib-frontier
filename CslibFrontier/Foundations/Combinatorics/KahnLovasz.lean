@@ -41,7 +41,8 @@ hypotheses.
 ## Main definitions
 
 * `SimpleGraph.isPerfectMatchingEquivInvolution`: equivalence between perfect matchings of `G` and
-  fixed-point-free involutions of `V` along the edges of `G`.
+  fixed-point-free involutions of `V` along the edges of `G` (characterized by
+  `SimpleGraph.isPerfectMatchingEquivInvolution_apply_eq_iff`).
 
 ## Main results
 
@@ -104,6 +105,19 @@ noncomputable def isPerfectMatchingEquivInvolution (G : SimpleGraph V) :
     have hspec : τ.val v = (Subgraph.isPerfectMatching_iff.1 hM v).choose :=
       (Subgraph.isPerfectMatching_iff.1 hM v).choose_spec.1
     exact hspec.symm
+
+/-- The involution associated with a perfect matching `M` sends `v` to `w` if and only if
+`M.Adj v w`. -/
+@[simp]
+theorem isPerfectMatchingEquivInvolution_apply_eq_iff (G : SimpleGraph V)
+    (M : {M : G.Subgraph // M.IsPerfectMatching}) (v w : V) :
+    (isPerfectMatchingEquivInvolution G M).val v = w ↔ M.val.Adj v w := by
+  have hM : ∀ x, ∃! y, M.val.Adj x y := Subgraph.isPerfectMatching_iff.1 M.property
+  constructor
+  · rintro rfl
+    exact (hM v).choose_spec.1
+  · intro hvw
+    exact ((hM v).choose_spec.2 w hvw).symm
 
 /-- For two involutions `τ₁, τ₂` with `ρ = τ₂ * τ₁`, `τ₁` conjugates `ρ` to `ρ⁻¹`. -/
 private theorem inv_conj_zpow {τ₁ τ₂ : Perm V} (h₁ : ∀ v, τ₁ (τ₁ v) = v)

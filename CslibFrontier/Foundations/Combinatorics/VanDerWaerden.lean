@@ -13,15 +13,18 @@ public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Convex.DoublyStochasticMatrix
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
+import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.MvPolynomial.PDeriv
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Polynomial.Splits
 import Mathlib.Analysis.Complex.AbsMax
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Topology.Algebra.Monoid
 
 /-!
 # Van der Waerden's conjecture via Gurvits's capacity proof
@@ -159,18 +162,6 @@ private theorem capacity_zero {σ : Type*} [Fintype σ] : (0 : MvPolynomial σ �
     simpa using h
   · exact capacity_nonneg fun _ => le_rfl
 
-private theorem tendsto_sum_zero {ι α E : Type*} [NormedAddCommGroup E] {l : Filter α}
-    (s : Finset ι) (f : ι → α → E) (hf : ∀ i ∈ s, Tendsto (f i) l (𝓝 0)) :
-    Tendsto (fun x => ∑ i ∈ s, f i x) l (𝓝 0) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using tendsto_const_nhds
-  | insert a s ha ih =>
-    simp_rw [Finset.sum_insert ha]
-    have h1 := hf a (Finset.mem_insert_self a s)
-    have h2 := ih fun i hi => hf i (Finset.mem_insert_of_mem hi)
-    simpa using h1.add h2
-
 /-! ### Univariate Gauss–Lucas and Hurwitz limit lemma -/
 
 /-- Univariate Gauss–Lucas on the upper half-plane: if `f : Polynomial ℂ` has no zeros with
@@ -271,11 +262,12 @@ private theorem hurwitz_upperHalfPlane {P : ℝ → Polynomial ℂ} {P₀ : Poly
   have htend : Tendsto
       (fun ε => ∑ k ∈ Finset.range (D + 1), ‖(P ε).coeff k - P₀.coeff k‖ * M ^ k)
       (𝓝[>] 0) (𝓝 0) := by
-    refine tendsto_sum_zero (Finset.range (D + 1)) _ fun k _ => ?_
-    have hk : Tendsto (fun ε => ‖(P ε).coeff k - P₀.coeff k‖) (𝓝[>] 0) (𝓝 0) := by
-      have hsub := (hlim k).sub (tendsto_const_nhds (x := P₀.coeff k))
-      simpa only [sub_self, norm_zero] using hsub.norm
-    simpa only [zero_mul] using hk.mul_const (M ^ k)
+    simpa only [Finset.sum_const_zero] using
+      tendsto_finsetSum (Finset.range (D + 1)) (a := fun _ => (0 : ℝ)) fun k _ => by
+        have hsub := (hlim k).sub (tendsto_const_nhds (x := P₀.coeff k))
+        have hk : Tendsto (fun ε => ‖(P ε).coeff k - P₀.coeff k‖) (𝓝[>] 0) (𝓝 0) := by
+          simpa only [sub_self, norm_zero] using hsub.norm
+        simpa only [zero_mul] using hk.mul_const (M ^ k)
   have hev : ∀ᶠ ε in 𝓝[>] (0 : ℝ),
       ∑ k ∈ Finset.range (D + 1), ‖(P ε).coeff k - P₀.coeff k‖ * M ^ k < m / 2 :=
     htend.eventually (gt_mem_nhds (half_pos hm_pos))
@@ -488,14 +480,15 @@ private theorem isRealStable_coeff_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)
         ∑ k ∈ Finset.range F.natDegree,
           (Complex.I * (ε : ℂ)) ^ (k + 1) * (rayPoly (F.coeff (k + 1)) w).coeff m)
         (𝓝[>] 0) (𝓝 0) := by
-      refine tendsto_sum_zero (Finset.range F.natDegree) _ fun k _ => ?_
-      have ht : Tendsto (fun ε : ℝ => Complex.I * (ε : ℂ)) (𝓝[>] 0) (𝓝 0) := by
-        have hof : Tendsto Complex.ofReal (𝓝[>] (0 : ℝ)) (𝓝 0) :=
-          (Complex.continuous_ofReal.tendsto 0).mono_left nhdsWithin_le_nhds
-        simpa using hof.const_mul Complex.I
-      have hpow : Tendsto (fun ε : ℝ => (Complex.I * (ε : ℂ)) ^ (k + 1)) (𝓝[>] 0) (𝓝 0) := by
-        simpa [zero_pow (Nat.succ_ne_zero k)] using ht.pow (k + 1)
-      simpa only [zero_mul] using hpow.mul_const _
+      simpa only [Finset.sum_const_zero] using
+        tendsto_finsetSum (Finset.range F.natDegree) (a := fun _ => (0 : ℂ)) fun k _ => by
+          have ht : Tendsto (fun ε : ℝ => Complex.I * (ε : ℂ)) (𝓝[>] 0) (𝓝 0) := by
+            have hof : Tendsto Complex.ofReal (𝓝[>] (0 : ℝ)) (𝓝 0) :=
+              (Complex.continuous_ofReal.tendsto 0).mono_left nhdsWithin_le_nhds
+            simpa using hof.const_mul Complex.I
+          have hpow : Tendsto (fun ε : ℝ => (Complex.I * (ε : ℂ)) ^ (k + 1)) (𝓝[>] 0) (𝓝 0) := by
+            simpa [zero_pow (Nat.succ_ne_zero k)] using ht.pow (k + 1)
+          simpa only [zero_mul] using hpow.mul_const _
     simpa [q] using hzero_lim.add tendsto_const_nhds
   have hne := hurwitz_upperHalfPlane p.totalDegree
     (fun ε _ => natDegree_sum_C_mul_rayPoly_le p w F.natDegree _)
@@ -564,15 +557,17 @@ private theorem leadingCoeff_finSuccEquiv_ne_zero {n : ℕ} {p : MvPolynomial (F
         ∑ k ∈ Finset.range d,
           (-Complex.I * (ε : ℂ)) ^ (d - k) * (rayPoly (F.coeff k) w).coeff m)
         (𝓝[>] 0) (𝓝 0) := by
-      refine tendsto_sum_zero (Finset.range d) _ fun k hk => ?_
-      have hsub_ne : d - k ≠ 0 := by have := Finset.mem_range.1 hk; omega
-      have ht : Tendsto (fun ε : ℝ => -Complex.I * (ε : ℂ)) (𝓝[>] 0) (𝓝 0) := by
-        have hof : Tendsto Complex.ofReal (𝓝[>] (0 : ℝ)) (𝓝 0) :=
-          (Complex.continuous_ofReal.tendsto 0).mono_left nhdsWithin_le_nhds
-        simpa using hof.const_mul (-Complex.I)
-      have hpow : Tendsto (fun ε : ℝ => (-Complex.I * (ε : ℂ)) ^ (d - k)) (𝓝[>] 0) (𝓝 0) := by
-        simpa [zero_pow hsub_ne] using ht.pow (d - k)
-      simpa only [zero_mul] using hpow.mul_const _
+      simpa only [Finset.sum_const_zero] using
+        tendsto_finsetSum (Finset.range d) (a := fun _ => (0 : ℂ)) fun k hk => by
+          have hsub_ne : d - k ≠ 0 := by have := Finset.mem_range.1 hk; omega
+          have ht : Tendsto (fun ε : ℝ => -Complex.I * (ε : ℂ)) (𝓝[>] 0) (𝓝 0) := by
+            have hof : Tendsto Complex.ofReal (𝓝[>] (0 : ℝ)) (𝓝 0) :=
+              (Complex.continuous_ofReal.tendsto 0).mono_left nhdsWithin_le_nhds
+            simpa using hof.const_mul (-Complex.I)
+          have hpow :
+              Tendsto (fun ε : ℝ => (-Complex.I * (ε : ℂ)) ^ (d - k)) (𝓝[>] 0) (𝓝 0) := by
+            simpa [zero_pow hsub_ne] using ht.pow (d - k)
+          simpa only [zero_mul] using hpow.mul_const _
     simpa [c] using hzero_lim.add tendsto_const_nhds
   have hne := hurwitz_upperHalfPlane p.totalDegree
     (fun ε _ => natDegree_sum_C_mul_rayPoly_le p w d _)
@@ -1156,16 +1151,6 @@ end MvPolynomial
 
 namespace Matrix
 
-/-- Reindexing a square matrix by the same equivalence preserves its permanent. -/
-private theorem permanent_reindex_self {ι κ : Type*} [Fintype ι] [DecidableEq ι]
-    [Fintype κ] [DecidableEq κ] {R : Type*} [CommSemiring R]
-    (e : ι ≃ κ) (A : Matrix ι ι R) :
-    (A.reindex e e).permanent = A.permanent := by
-  simp only [permanent]
-  refine Fintype.sum_equiv (Equiv.permCongr e).symm _ _ fun σ => ?_
-  refine Fintype.prod_equiv e.symm _ _ fun i => ?_
-  simp [Matrix.reindex_apply]
-
 /-- The product of linear forms associated with a square matrix `A : Matrix (Fin n) (Fin n) ℝ`. -/
 private noncomputable def rowLinearProd {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     MvPolynomial (Fin n) ℝ :=
@@ -1216,13 +1201,6 @@ private theorem rowLinearProd_isHomogeneous {n : ℕ} (A : Matrix (Fin n) (Fin n
     (fun _ => 1) (fun i _ => hlin i)
   simpa [rowLinearProd, Finset.sum_const, Finset.card_fin] using hprod
 
-private theorem finsupp_sum_apply {α β : Type*} (s : Finset α) (g : α → β →₀ ℕ) (b : β) :
-    (∑ a ∈ s, g a) b = ∑ a ∈ s, g a b := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha _ => simp [Finset.sum_insert ha]
-
 private theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     (rowLinearProd A).coeff (Finsupp.equivFunOnFinite.symm fun _ => 1) = A.permanent := by
   classical
@@ -1240,7 +1218,7 @@ private theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) �
       have hcard : ∀ j : Fin n, (∑ i : Fin n, Finsupp.single (f i) 1) j =
           (Finset.univ.filter fun i : Fin n => f i = j).card := by
         intro j
-        rw [finsupp_sum_apply, Finset.card_filter]
+        rw [Finset.sum_apply', Finset.card_filter]
         refine Finset.sum_congr rfl fun i _ => ?_
         simp only [Finsupp.single_apply]
       simp_rw [hcard]
@@ -1262,7 +1240,7 @@ private theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) �
       have hsurj : Function.Surjective f := by
         intro j
         have hj := h j
-        rw [finsupp_sum_apply, Finsupp.coe_equivFunOnFinite_symm] at hj
+        rw [Finset.sum_apply', Finsupp.coe_equivFunOnFinite_symm] at hj
         have hcard : (Finset.univ.filter fun i : Fin n => f i = j).card = 1 := by
           rw [Finset.card_filter]
           simpa only [Finsupp.single_apply] using hj
@@ -1270,7 +1248,7 @@ private theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) �
         exact ⟨i, (Finset.mem_filter.1 hi).2⟩
       exact Finite.injective_iff_bijective.1 (Finite.surjective_iff_bijective.1 hsurj).1
     · intro h j
-      rw [finsupp_sum_apply, Finsupp.coe_equivFunOnFinite_symm]
+      rw [Finset.sum_apply', Finsupp.coe_equivFunOnFinite_symm]
       obtain ⟨i₀, hi₀⟩ := h.2 j
       rw [Finset.sum_eq_single i₀]
       · simp [hi₀]
@@ -1349,20 +1327,8 @@ private theorem one_le_capacity_rowLinearProd {n : ℕ} {A : Matrix (Fin n) (Fin
         refine Finset.prod_congr rfl fun j _ => Real.rpow_sum_of_pos (hx j) _ _
     _ = ∏ i : Fin n, ∏ j : Fin n, (x j) ^ (A i j) := Finset.prod_comm
     _ ≤ ∏ i : Fin n, MvPolynomial.eval x
-          (∑ j : Fin n, MvPolynomial.C (A i j) * MvPolynomial.X j) := by
-        have hprod_le : ∀ (s : Finset (Fin n)) (f g : Fin n → ℝ),
-            (∀ i ∈ s, 0 ≤ f i) → (∀ i ∈ s, f i ≤ g i) → ∏ i ∈ s, f i ≤ ∏ i ∈ s, g i := by
-          intro s f g hf hfg
-          induction s using Finset.induction_on with
-          | empty => simp
-          | insert a s ha ih =>
-            rw [Finset.prod_insert ha, Finset.prod_insert ha]
-            exact mul_le_mul (hfg a (Finset.mem_insert_self a s))
-              (ih (fun i hi => hf i (Finset.mem_insert_of_mem hi))
-                (fun i hi => hfg i (Finset.mem_insert_of_mem hi)))
-              (Finset.prod_nonneg fun i hi => hf i (Finset.mem_insert_of_mem hi))
-              ((hf a (Finset.mem_insert_self a s)).trans (hfg a (Finset.mem_insert_self a s)))
-        exact hprod_le Finset.univ _ _
+          (∑ j : Fin n, MvPolynomial.C (A i j) * MvPolynomial.X j) :=
+        Finset.prod_le_prod₀
           (fun i _ => Finset.prod_nonneg fun j _ => Real.rpow_nonneg (hx j).le _)
           (fun i _ => hrow_amgm i)
 
@@ -1375,7 +1341,7 @@ theorem factorial_div_pow_le_permanent {ι : Type*} [Fintype ι] [DecidableEq ι
   let e : ι ≃ Fin (Fintype.card ι) := Fintype.equivFin ι
   let B : Matrix (Fin (Fintype.card ι)) (Fin (Fintype.card ι)) ℝ := A.reindex e e
   have hB : B ∈ doublyStochastic ℝ (Fin (Fintype.card ι)) := reindex_mem_doublyStochastic hA
-  have hperm : B.permanent = A.permanent := permanent_reindex_self e A
+  have hperm : B.permanent = A.permanent := Matrix.permanent_submatrix_equiv e.symm A
   rw [← hperm, ← rowLinearProd_coeff_ones B]
   have hgurv := MvPolynomial.factorial_div_pow_mul_capacity_le_coeff
     (rowLinearProd_isRealStable hB)

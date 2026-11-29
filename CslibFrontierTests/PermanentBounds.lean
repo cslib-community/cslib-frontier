@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Foundations.Combinatorics.KahnLovasz
 import CslibFrontier.Foundations.Combinatorics.SoulesPermanent
 import CslibFrontier.Foundations.Combinatorics.VanDerWaerden
@@ -23,6 +26,8 @@ Concrete checked witnesses exercising:
   `sq_card_isPerfectMatching_le_permanent_adjMatrix` on `K₂`, `C₄` (exact equality), `K₄`
   (`3^2 = 9 = per(A_{K₄})` and `3 < 6^(2/3)`), and `⊥` on `Fin 2` (isolated vertices).
 -/
+
+set_option linter.privateModule false
 
 open Finset Matrix SimpleGraph
 
@@ -172,13 +177,16 @@ example :
     ∑ j : Fin 2, (fun _ : Fin 2 => (0 : ℝ)) (Tuple.sortDesc (fun _ : Fin 2 => (0 : ℝ)) j) *
         soulesDelta (j.val + 1) = 0 := by
   rw [sum_sortDesc_mul_soulesDelta_of_zero_or_one (fun _ => Or.inl rfl)]
-  have hcard : #{j : Fin 2 | (0 : ℝ) = 1} = 0 := by
-    have : (Finset.univ.filter fun _ : Fin 2 => (0 : ℝ) = 1) = ∅ := by
-      ext j; simp
-    rw [this, Finset.card_empty]
   simp
 
 /-! ### Kahn–Lovász / Alon–Friedland bound -/
+
+/-- Ordinary `module`-client characterization of `SimpleGraph.isPerfectMatchingEquivInvolution`:
+an edge of a perfect matching `M` of `K₂` determines the associated involution at `0`. -/
+example (M : {M : (⊤ : SimpleGraph (Fin 2)).Subgraph // M.IsPerfectMatching})
+    (h01 : M.val.Adj 0 1) :
+    (isPerfectMatchingEquivInvolution (⊤ : SimpleGraph (Fin 2)) M).val 0 = 1 :=
+  (isPerfectMatchingEquivInvolution_apply_eq_iff _ M 0 1).2 h01
 
 /-- `K₂` attains equality in Kahn–Lovász: `1 = ∏ v ∈ Fin 2, 1! ^ (1 / 2) = 1`. -/
 example :
