@@ -20,6 +20,8 @@ Uniform sampling identities for `Finset.powersetCard` under `Cslib.Probability.P
 * `uniformOfFinset_powersetCard_erase`: drawing a uniform `t`-subset `U` of `S` (`1 ≤ t ≤ |S|`) and
   erasing a uniformly chosen element `e ∈ U` yields the uniform distribution on `(t - 1)`-subsets
   of `S`.
+* `uniformOfFinset_powersetCard_sub_one`: erasing a uniformly chosen element `e ∈ S` from a
+  `k`-element set `S` (`0 < k`) yields the uniform distribution on `(k - 1)`-subsets of `S`.
 * `uniformOfFinset_powersetCard_hitOrErase`: for a fixed `p ∈ S` and `1 ≤ t ≤ |S|`, drawing a
   uniform `t`-subset `U` of `S` and returning `U.erase p` when `p ∈ U` or erasing a uniformly
   chosen element `e ∈ U` when `p ∉ U` yields the uniform distribution on `(t - 1)`-subsets of
@@ -27,8 +29,9 @@ Uniform sampling identities for `Finset.powersetCard` under `Cslib.Probability.P
 * `toOuterMeasure_uniformOfFinset_powersetCard_notMem`: for `p ∈ S` and `t ≤ |S|`, a uniform
   `t`-subset of `S` misses `p` with probability `(|S| - t) / |S|`.
 
-These identities underlie the stale-page cache distribution invariant of randomized marking
-(`CslibFrontier.DataStructure.Paging.Marking`).
+These identities underlie the cache distribution invariants of randomized marking
+(`CslibFrontier.DataStructure.Paging.Marking`) and the McGeoch–Sleator Partition algorithm
+(`CslibFrontier.DataStructure.Paging.Partition`).
 -/
 
 public section
@@ -72,13 +75,8 @@ private theorem uniformErase_apply_of_card {U V : Finset α} {t : ℕ} (ht : 1 �
           exact absurd ((Finset.insert_inj he_not_V).1 h) he
         · simp only [uniformOfFinset_apply, heU, ↓reduceIte]
       · rfl
-  · simp only [hex, ↓reduceIte]
-    rw [tsum_eq_zero_iff]
-    intro e
-    by_cases heU : e ∈ U
-    · have hne : V ≠ U.erase e := fun h => hex ⟨e, heU, h.symm⟩
-      simp only [hne, ↓reduceIte]
-    · simp only [uniformOfFinset_apply, heU, ↓reduceIte, ite_self]
+  · simp only [hex, ↓reduceIte, tsum_eq_zero_iff, uniformOfFinset_apply, ite_eq_right_iff]
+    exact fun e hV heU => (hex ⟨e, heU, hV.symm⟩).elim
 
 /-- Characterization of the `t`-subsets `U` of `S` from which erasing one element yields a given
 `(t - 1)`-subset `V ⊆ S`: they are precisely `insert e V` for `e ∈ S \ V`. -/
@@ -117,23 +115,17 @@ private theorem sum_uniformErase (S V : Finset α) {t : ℕ} (ht : 1 ≤ t) :
     ∑ U ∈ S.powersetCard t, uniformErase U V =
       if V ∈ S.powersetCard (t - 1) then
         ((S.card - (t - 1) : ℕ) : ℝ≥0∞) * (t : ℝ≥0∞)⁻¹ else 0 := by
-  have hsum : ∑ U ∈ S.powersetCard t, uniformErase U V =
-      ∑ U ∈ (S.powersetCard t).filter (fun U => ∃ e ∈ U, U.erase e = V),
-        (t : ℝ≥0∞)⁻¹ := by
-    rw [Finset.sum_filter]
-    exact Finset.sum_congr rfl fun U hU =>
-      uniformErase_apply_of_card ht (Finset.mem_powersetCard.mp hU).2
-  rw [hsum]
+  rw [Finset.sum_congr rfl fun U hU =>
+    uniformErase_apply_of_card ht (Finset.mem_powersetCard.mp hU).2, ← Finset.sum_filter]
   split_ifs with hV
   · obtain ⟨hVS, hVcard⟩ := Finset.mem_powersetCard.mp hV
     rw [Finset.sum_const, filter_powersetCard_exists_erase_eq hVS hVcard ht,
       card_image_insert_sdiff hVS, hVcard, nsmul_eq_mul]
   · refine Finset.sum_eq_zero fun U hU => ?_
-    rw [Finset.mem_filter] at hU
-    obtain ⟨hU, e, he, rfl⟩ := hU
-    obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU
+    obtain ⟨hU', e, he, rfl⟩ := Finset.mem_filter.mp hU
+    obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU'
     exact (hV (Finset.mem_powersetCard.mpr ⟨(Finset.erase_subset e U).trans hUS,
-      by rw [Finset.card_erase_of_mem he, hUcard]⟩)).elim
+      hUcard ▸ Finset.card_erase_of_mem he⟩)).elim
 
 private theorem filter_powersetCard_notMem (S : Finset α) (p : α) (t : ℕ) :
     (S.powersetCard t).filter (p ∉ ·) = (S.erase p).powersetCard t := by
@@ -155,6 +147,23 @@ theorem uniformOfFinset_powersetCard_erase {S : Finset α} {t : ℕ}
   rw [uniformBind_apply, sum_uniformErase _ _ ht]
   split_ifs <;> simp
 
+/-- Erasing a uniformly chosen element from a `k`-element set `S` (`0 < k`) yields the uniform
+distribution on `(k - 1)`-subsets of `S`. -/
+theorem uniformOfFinset_powersetCard_sub_one {S : Finset α} {k : ℕ}
+    (hk : 0 < k) (hS : S.card = k) :
+    (uniformOfFinset S (Finset.card_pos.mp (hS ▸ hk))).map (fun e => S.erase e) =
+      uniformOfFinset (S.powersetCard (k - 1))
+        (Finset.powersetCard_nonempty.mpr (by omega)) := by
+  have hpure :
+      uniformOfFinset (S.powersetCard k) (Finset.powersetCard_nonempty.mpr (by omega)) =
+        PMF.pure S := by
+    ext U
+    have hself : S.powersetCard k = {S} := hS ▸ Finset.powersetCard_self S
+    by_cases hUS : U = S <;> simp [hself, uniformOfFinset_apply, hUS, PMF.pure_apply]
+  have herase := uniformOfFinset_powersetCard_erase (S := S) (t := k) hk (by omega)
+  rw [hpure, PMF.pure_bind, uniformErase, dite_eq_left (Finset.card_pos.mp (hS ▸ hk))] at herase
+  exact herase
+
 /-- For `p ∈ S` and `1 ≤ t ≤ |S|`, drawing a uniform `t`-subset `U` of `S` and returning
 `U.erase p` when `p ∈ U` or `uniformErase U` when `p ∉ U` yields the uniform distribution on
 `(t - 1)`-subsets of `S.erase p`. -/
@@ -165,9 +174,7 @@ theorem uniformOfFinset_powersetCard_hitOrErase {S : Finset α} {p : α} {t : �
       uniformOfFinset ((S.erase p).powersetCard (t - 1))
         (Finset.powersetCard_nonempty.mpr
           (by rw [Finset.card_erase_of_mem hpS]; omega)) := by
-  have hne' : ((S.erase p).powersetCard (t - 1)).Nonempty :=
-    Finset.powersetCard_nonempty.mpr (by rw [Finset.card_erase_of_mem hpS]; lia)
-  refine pmf_eq_uniformOfFinset_of_ite_const hne'
+  refine pmf_eq_uniformOfFinset_of_ite_const _
     (c := ((S.powersetCard t).card : ℝ≥0∞)⁻¹ *
       (1 + ((((S.erase p).card - (t - 1) : ℕ) : ℝ≥0∞) * (t : ℝ≥0∞)⁻¹))) fun V => ?_
   rw [uniformBind_apply, ← Finset.sum_filter_add_sum_filter_not (S.powersetCard t) (p ∈ ·)]
@@ -202,15 +209,13 @@ theorem uniformOfFinset_powersetCard_hitOrErase {S : Finset α} {p : α} {t : �
         rw [Finset.card_insert_of_notMem hpV, hVcard]
         lia
     rw [hhits, Finset.sum_singleton]
-  · suffices hhits :
-        ((S.powersetCard t).filter (p ∈ ·)).filter (fun U => V = U.erase p) = ∅ by
-      rw [hhits, Finset.sum_empty, add_zero, mul_zero]
-    refine Finset.eq_empty_iff_forall_notMem.mpr fun U hU => ?_
-    simp only [Finset.mem_filter] at hU
-    obtain ⟨⟨hU, hpU⟩, rfl⟩ := hU
-    obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU
-    exact hV (Finset.mem_powersetCard.mpr ⟨Finset.erase_subset_erase p hUS,
-      by rw [Finset.card_erase_of_mem hpU, hUcard]⟩)
+  · suffices ∑ U ∈ ((S.powersetCard t).filter (p ∈ ·)).filter (fun U => V = U.erase p),
+        (1 : ℝ≥0∞) = 0 by simp [this]
+    refine Finset.sum_eq_zero fun U hU => ?_
+    obtain ⟨⟨hU', hpU⟩, rfl⟩ := by simpa only [Finset.mem_filter] using hU
+    obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU'
+    exact (hV (Finset.mem_powersetCard.mpr ⟨Finset.erase_subset_erase p hUS,
+      hUcard ▸ Finset.card_erase_of_mem hpU⟩)).elim
 
 end WithDecidableEq
 

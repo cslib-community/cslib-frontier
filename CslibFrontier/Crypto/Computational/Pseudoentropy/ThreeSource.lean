@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -166,15 +167,15 @@ theorem length_extract (count seedBits bound observationBits labelBits remaining
     {output : List Bool} (houtput : output ∈ (ProbComp.eval
       (extract count seedBits bound observationBits labelBits remainingBits source)).support) :
     output.length = outputLength count seedBits bound observationBits labelBits remainingBits := by
-  simp only [extract, ProbComp.eval_bind, PMF.mem_support_bind_iff,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at houtput
-  obtain ⟨samples, hsamples, third, hthird, middle, hmiddle, front, hfront, rfl⟩ := houtput
+  revert output
+  change ∀ output ∈ _, _
+  simp only [extract, finish, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
+    Probability.PMF.forall_mem_support_bind, PMF.support_map, Set.forall_mem_image]
+  intro samples hsamples third hthird middle hmiddle first hfirst
   have hsamples := (ProbComp.mem_support_replicate_iff count source samples).mp hsamples
   have hthird := extractMatrixLabels_result (count * seedBits) remainingBits List.flatten
     samples hthird
   have hmiddle := extractMatrixLabels_result count labelBits id third.1 hmiddle
-  simp only [finish, bind_pure_comp, ProbComp.eval_map, PMF.mem_support_map_iff] at hfront
-  obtain ⟨first, hfirst, rfl⟩ := hfront
   have hfirst := length_extractWordObservations bound observationBits middle.1 (fun obs hobs => by
     rw [hmiddle.1, hthird.1, List.map_map] at hobs
     obtain ⟨sample, hsample, rfl⟩ := List.mem_map.mp hobs
@@ -401,14 +402,10 @@ theorem replace_indexed_labels_withAdvice {pair : SamplablePair} {gap : ℕ → 
   have hadv := hadversary.preprocess
     (hp1.fst'.fst'.prod (ComputableInPolyTime.bitsAppend hp1.snd' (.snd _ encBits)))
   have htest : IsPPTOn eIn encBool (fun ((a, i), middle) => test a i middle) :=
-    (show (fun ((a, i), middle) => test a i middle) = (fun p => test p.1.1 p.1.2 p.2) from rfl) ▸
-      (hfinish.bind_with (hsuffix.bind_with hadv) :
-        IsPPTOn eIn encBool (fun p => test p.1.1 p.1.2 p.2))
-  have h := hpair.extract_indexed_word_labels saved choose efficient.candidates_isPolyTime
+    hfinish.bind_with (hsuffix.bind_with hadv)
+  refine (hpair.extract_indexed_word_labels saved choose efficient.candidates_isPolyTime
     efficient.label_isPolyTime efficient.slack_isPolyTime efficient.numerator_isPolyTime
-    efficient.density_isPolyTime hchoose hvalid hbudget test htest
-  apply h.congr
-  intro n
+    efficient.density_isPolyTime hchoose hvalid hbudget test htest).congr fun n => ?_
   have hideal :
       ProbComp.eval (extractWordLabelsIdeal (Prod.fst <$> pair.sample n) (count n)
         (labelBits n (choose n)) >>= test (n, advice n) (choose n)) =
@@ -488,10 +485,8 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_three {pair : SamplablePa
     (fun n => observationBits n (choose n)) (fun n => labelBits n (choose n))
     (fun n => remainingBits n (choose n)) hfits hfirst) continuation trivial
   simp only [ProbComp.eval_bind, BitString.eval_sampleList, continuation] at third middle first ⊢
-  apply negligible_of_le (third.add (middle.add first))
-  intro n
-  exact (Game.advantage_triangle _ _ _).trans
-    (add_le_add le_rfl (Game.advantage_triangle _ _ _))
+  exact negligible_of_le (third.add (middle.add first)) fun n =>
+    (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl (Game.advantage_triangle _ _ _))
 
 /-- The three-source construction is computationally uniform relative to fixed advice under its
 three entropy budgets. The schedules must be computed by uniform polynomial-time algorithms.
@@ -533,9 +528,7 @@ theorem SamplablePair.HasGapWithAdvice.extract_three {pair : SamplablePair} {gap
   let p0 := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encUnary) encBits
   have htest : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary) encBits)
       encBool (fun ((a, _), word) => adversary (a, word)) :=
-    (show (fun ((a, _), word) => adversary (a, word)) =
-        (fun x : ((ℕ × List Bool) × ℕ) × List Bool => adversary (x.1.1, x.2)) from rfl) ▸
-      hadversary.preprocess (p0.fst'.prod (.snd _ encBits))
+    hadversary.preprocess (p0.fst'.prod (.snd _ encBits))
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind,
     BitString.eval_sampleList] using hpair.extract_indexed_three saved (fun _ => 0)
       (candidates := fun _ => 1) (observationBits := fun n _ => observationBits n)

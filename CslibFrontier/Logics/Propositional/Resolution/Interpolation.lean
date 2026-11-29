@@ -155,10 +155,9 @@ theorem CNF.exists_isInterpolant_iff {A : CNF (X ⊕ Y)} {B : CNF (X ⊕ Z)} :
     (∃ f, A.IsInterpolant B f) ↔ ¬ (A.appendShared B).Satisfiable := by
   classical
   refine ⟨fun ⟨_, h⟩ => h.not_satisfiable, fun h => ?_⟩
-  refine ⟨fun a => decide (∃ y, A.eval (Sum.elim a y) = true),
-    fun a y hA => decide_eq_true ⟨y, hA⟩, fun a z hB => decide_eq_false ?_⟩
-  rintro ⟨y, hA⟩
-  exact h ⟨Sum.elim a (Sum.elim y z), by rw [CNF.eval_appendShared, hA, hB, Bool.and_self]⟩
+  exact ⟨fun a => decide (∃ y, A.eval (Sum.elim a y) = true),
+    fun a y hA => decide_eq_true ⟨y, hA⟩, fun a z hB => decide_eq_false fun ⟨y, hA⟩ =>
+      h ⟨Sum.elim a (Sum.elim y z), by rw [CNF.eval_appendShared, hA, hB, Bool.and_self]⟩⟩
 
 /-! ### Refutations guide circuit synthesis -/
 
@@ -237,10 +236,6 @@ variable {V : Type*}
 private def Satisfies (ρ : V → Option Bool) (c : Clause V) : Prop :=
   ∃ l ∈ c, ρ l.1 = some l.2
 
-/-- Nothing satisfies the empty clause. -/
-private theorem not_satisfies_nil (ρ : V → Option Bool) : ¬ Satisfies ρ [] := by
-  simp [Satisfies]
-
 /-- A clause relabelled along `g` is satisfied by `ρ` if one of its literals `l` has
 `ρ (g l.1) = some l.2`. -/
 private theorem satisfies_relabel {W : Type*} {ρ : V → Option Bool} {g : W → V} {c : Clause W}
@@ -317,10 +312,12 @@ variable {ρA : (X → Bool) → (Y → Bool) → X ⊕ (Y ⊕ Z) → Option Boo
 
 /-- At the empty clause the invariant is the interpolation property. -/
 private theorem isInterpolant_of_good {f : (X → Bool) → Bool} (h : Good ρA ρB A B [] f) :
-    A.IsInterpolant B f :=
-  ⟨fun a y hA => by_contra fun hf => not_satisfies_nil _ (h.1 a y hA (Bool.eq_false_iff.2 hf)),
-   fun a z hB => by_contra fun hf =>
-     not_satisfies_nil _ (h.2 a z hB (Bool.eq_true_of_not_eq_false hf))⟩
+    A.IsInterpolant B f := by
+  refine ⟨fun a y hA => ?_, fun a z hB => ?_⟩
+  · by_contra hf
+    simpa [Satisfies] using h.1 a y hA (Bool.eq_false_iff.2 hf)
+  · by_contra hf
+    simpa [Satisfies] using h.2 a z hB (Bool.eq_true_of_not_eq_false hf)
 
 /-- A clause of `A` gets the constant `false`, if `ρA a y` satisfies every literal of it true at
 `(a, y)`. -/
@@ -413,8 +410,7 @@ theorem CNF.isMonotoneInterpolantAt_relabel_inl {pos : Bool}
   · refine good_false hd fun a _ l hl he => ?_
     rcases l with ⟨i | _, b⟩
     · obtain rfl := hpos rfl d hd i b hl
-      simp only [Sum.elim_inl] at he
-      simp [leftPos, he]
+      simpa [leftPos] using he
     · simpa [leftPos] using he
 
 /-- A clause of `B` has the monotone interpolant `true`, if the shared variables occur only
@@ -427,8 +423,7 @@ theorem CNF.isMonotoneInterpolantAt_relabel_inr {pos : Bool}
   · refine good_true hd fun a _ l hl he => ?_
     rcases l with ⟨i | _, b⟩
     · obtain rfl := hneg rfl d hd i b hl
-      simp only [Sum.elim_inl] at he
-      simp [rightNeg, he]
+      simpa [rightNeg] using he
     · simpa [rightNeg] using he
   · exact good_true hd fun _ _ l _ he => by
       rcases l with ⟨_ | _, b⟩ <;> simpa [rightPart] using he
@@ -553,8 +548,7 @@ theorem CNF.IsMonotoneInterpolantAt.resolvent_inr_inl {pos : Bool}
     {c₁ c₂ : Clause (X ⊕ (Y ⊕ Z))} {f₁ f₂ : (X → Bool) → Bool} (j : Y)
     (h₁ : A.IsMonotoneInterpolantAt B pos c₁ f₁) (h₂ : A.IsMonotoneInterpolantAt B pos c₂ f₂) :
     A.IsMonotoneInterpolantAt B pos (c₁.resolvent c₂ (.inr (.inl j))) fun a => f₁ a || f₂ a := by
-  cases pos
-  exacts [good_or (fun _ _ _ => rfl) j h₁ h₂, good_or (fun _ _ _ => rfl) j h₁ h₂]
+  cases pos <;> exact good_or (fun _ _ _ => rfl) j h₁ h₂
 
 /-- A resolution on a `B`-private variable has the monotone interpolant `f₁ ∧ f₂`, for monotone
 interpolants `f₁` and `f₂` at its premises. -/
@@ -562,8 +556,7 @@ theorem CNF.IsMonotoneInterpolantAt.resolvent_inr_inr {pos : Bool}
     {c₁ c₂ : Clause (X ⊕ (Y ⊕ Z))} {f₁ f₂ : (X → Bool) → Bool} (k : Z)
     (h₁ : A.IsMonotoneInterpolantAt B pos c₁ f₁) (h₂ : A.IsMonotoneInterpolantAt B pos c₂ f₂) :
     A.IsMonotoneInterpolantAt B pos (c₁.resolvent c₂ (.inr (.inr k))) fun a => f₁ a && f₂ a := by
-  cases pos
-  exacts [good_and (fun _ _ _ => rfl) k h₁ h₂, good_and (fun _ _ _ => rfl) k h₁ h₂]
+  cases pos <;> exact good_and (fun _ _ _ => rfl) k h₁ h₂
 
 end LineInvariant
 
@@ -608,9 +601,8 @@ private theorem exists_circuit_of_good {σ : Signature} {I : Interpretation σ B
     exacts [hshared i c₁ c₂ f₁ f₂ h₁ h₂, ⟨_, good_or hρB j h₁ h₂, hor f₁ f₂⟩,
       ⟨_, good_and hρA k h₁ h₂, hand f₁ f₂⟩]
   obtain ⟨f, hf, C, hC, hsize⟩ := IsProof.exists_circuit (Good ρA ρB A B) hmem hres h hnil
-  refine ⟨C, hsize, ?_⟩
   have hCf : (fun a => C.eval I a 0) = f := funext fun a => by rw [hC a, single_apply]
-  exact hCf ▸ isInterpolant_of_good hf
+  exact ⟨C, hsize, hCf ▸ isInterpolant_of_good hf⟩
 
 /-- The two premises' gates are available to the gate of their resolvent. -/
 private theorem synthesis_fst {σ : Signature} {I : Interpretation σ Bool}

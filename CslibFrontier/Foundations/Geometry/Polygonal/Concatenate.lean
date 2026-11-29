@@ -86,6 +86,18 @@ def concatSegmentEquiv (p q : Route) :
     Fin p.segments ⊕ Fin q.segments ≃ Fin (p.concat q).segments :=
   finSumFinEquiv.trans (finCongr (segments_concat p q).symm)
 
+/-- Left segment indices keep their values in the concatenation. -/
+theorem val_concatSegmentEquiv_inl (p q : Route) (i : Fin p.segments) :
+    (concatSegmentEquiv p q (.inl i)).val = i.val := by
+  unfold concatSegmentEquiv
+  rfl
+
+/-- Right segment indices are shifted by the number of left segments. -/
+theorem val_concatSegmentEquiv_inr (p q : Route) (i : Fin q.segments) :
+    (concatSegmentEquiv p q (.inr i)).val = p.segments + i.val := by
+  unfold concatSegmentEquiv
+  rfl
+
 /-- The segment labels of a concatenation preserve affine evaluation at every real time. -/
 theorem eval_concatSegmentEquiv (p q : Route) (h : p.finish = q.start)
     (i : Fin p.segments ⊕ Fin q.segments) (t : ℝ) :
@@ -154,25 +166,9 @@ theorem germ_concat (p q : Route) (h : p.finish = q.start) (b : Bool) :
 theorem support_concat (p q : Route) (h : p.finish = q.start) :
     (p.concat q).support = p.support ∪ q.support := by
   ext x
-  constructor
-  · intro hx
-    obtain ⟨i, t, ht, he⟩ := ((p.concat q).mem_support_iff x).mp hx
-    rcases concat_eval_cases p q h i with ⟨j, _, hj⟩ | ⟨j, _, hj⟩ <;> specialize hj t
-    · exact Or.inl ((p.mem_support_iff x).mpr ⟨j, t, ht, hj.symm.trans he⟩)
-    · exact Or.inr ((q.mem_support_iff x).mpr ⟨j, t, ht, hj.symm.trans he⟩)
-  · rintro (hp | hq)
-    · obtain ⟨j, t, ht, hj⟩ := (p.mem_support_iff x).mp hp
-      let i : Fin (p.concat q).segments := ⟨j.val, by
-        rw [segments_concat]
-        exact j.isLt.trans_le (Nat.le_add_right _ _)⟩
-      exact ((p.concat q).mem_support_iff x).mpr
-        ⟨i, t, ht, (eval_left p q h i j rfl t).trans hj⟩
-    · obtain ⟨j, t, ht, hj⟩ := (q.mem_support_iff x).mp hq
-      let i : Fin (p.concat q).segments := ⟨p.segments + j.val, by
-        rw [segments_concat]
-        exact Nat.add_lt_add_left j.isLt _⟩
-      exact ((p.concat q).mem_support_iff x).mpr
-        ⟨i, t, ht, (eval_right p q h i j rfl t).trans hj⟩
+  simp only [mem_support_iff, Set.mem_union]
+  rw [(concatSegmentEquiv p q).symm.exists_congr_left]
+  simp only [Equiv.symm_symm, Sum.exists, eval_concatSegmentEquiv p q h, Sum.elim_inl, Sum.elim_inr]
 
 private theorem position_left (p q : Route) (i : Fin (p.concat q).segments)
     (j : Fin p.segments) (hij : i.val = j.val) (t : ℝ) :
@@ -201,16 +197,11 @@ theorem IsSimple.concat {p q : Route} (hp : p.IsSimple) (hq : q.IsSimple)
         ((p.concat q).AtEnd i s false ∧ (p.concat q).AtEnd j t true) := by
     have hleft := position_left p q i k hi s
     have hright := position_right p q j l hj t
-    rcases hcontact k l s t hs ht he with ⟨hps, hqt⟩ | ⟨hps, hqt⟩
-    · left
-      rw [hleft, hright, show p.position k s = p.segments from hps,
-        show q.position l t = 0 from hqt, add_zero]
-    · right
-      refine ⟨hleft.trans hps, ?_⟩
-      change (p.concat q).position j t = ((p.concat q).segments : ℝ)
-      have hpos : (p.concat q).position j t = (p.segments : ℝ) + q.segments := by
-        rw [hright, show q.position l t = q.segments from hqt]
-      simpa only [segments_concat, Nat.cast_add] using hpos
+    rcases hcontact k l s t hs ht he with ⟨hps, hqt⟩ | ⟨hps, hqt⟩ <;>
+      simp only [AtEnd, ↓reduceIte, Bool.false_eq_true] at hps hqt
+    · exact Or.inl (by rw [hleft, hright, hps, hqt, add_zero])
+    · exact Or.inr ⟨hleft.trans hps,
+        by simp only [AtEnd, ↓reduceIte, segments_concat, Nat.cast_add, hright, hqt]⟩
   intro i j s t hs ht he
   rcases concat_eval_cases p q h i with ⟨a, ha, hea⟩ | ⟨a, ha, hea⟩ <;>
     rcases concat_eval_cases p q h j with ⟨b, hb, heb⟩ | ⟨b, hb, heb⟩ <;>
@@ -227,5 +218,31 @@ theorem IsSimple.concat {p q : Route} (hp : p.IsSimple) (hq : q.IsSimple)
   · left
     rw [position_right p q i a ha, position_right p q j b hb,
       hq.position_eq_of_eval_eq hqopen a b hs ht (hea.symm.trans (he.trans heb))]
+
+/-- Concatenating routes with injective point lists preserves injectivity when the second
+route's listed points after its start are distinct from every listed point of the first. -/
+theorem points_injective_concat (p q : Route) (h : p.finish = q.start)
+    (hp : Function.Injective p.point) (hq : Function.Injective q.point)
+    (hdisj : ∀ (a : Fin (p.segments + 1)) (b : Fin q.segments), p.point a ≠ q.point b.succ) :
+    Function.Injective (p.concat q).point := by
+  have source (k : Fin ((p.concat q).segments + 1)) :
+      (∃ a : Fin (p.segments + 1), k.val = a.val ∧ (p.concat q).point k = p.point a) ∨
+      (∃ b : Fin q.segments, k.val = p.segments + b.val + 1 ∧
+        (p.concat q).point k = q.point b.succ) := by
+    rcases Fin.eq_zero_or_eq_succ k with rfl | ⟨i, rfl⟩
+    · exact .inl ⟨0, rfl, p.endpoint_concat q h false⟩
+    · rcases p.concat_eval_cases q h i with ⟨a, ha, hev⟩ | ⟨b, hb, hev⟩
+      · exact .inl ⟨a.succ, congrArg Nat.succ ha, by
+          simpa only [eval, AffineMap.lineMap_apply_one] using hev 1⟩
+      · exact .inr ⟨b, congrArg Nat.succ hb, by
+          simpa only [eval, AffineMap.lineMap_apply_one] using hev 1⟩
+  intro i j hij
+  rcases source i with ⟨a, hi, ha⟩ | ⟨a, hi, ha⟩ <;>
+    rcases source j with ⟨b, hj, hb⟩ | ⟨b, hj, hb⟩
+  · exact Fin.ext (hi.trans ((congrArg Fin.val (hp (ha.symm.trans (hij.trans hb)))).trans hj.symm))
+  · exact (hdisj a b (ha.symm.trans (hij.trans hb))).elim
+  · exact (hdisj b a (hb.symm.trans (hij.symm.trans ha))).elim
+  · have hab : a.val + 1 = b.val + 1 := congrArg Fin.val (hq (ha.symm.trans (hij.trans hb)))
+    exact Fin.ext (by omega)
 
 end Cslib.Polygonal.Route
