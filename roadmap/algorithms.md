@@ -5,8 +5,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 ### Optimization and duality
 
 - **Linear programming:** a polynomial-time LP algorithm (ellipsoid or interior point) accounting for bit complexity and intermediate precision, and LP optimization as a search problem with rational outputs.
-- **Simplex method** ([#3572](https://github.com/cslib-community/cslib-frontier/issues/3572)): Phase I (an initial feasible dictionary or an infeasibility certificate), and exponential lower bounds for pivot rules other than Dantzig's, such as Bland's (Avis–Chvátal 1978).
-  Also smoothed analysis (Spielman–Teng), strongly polynomial special cases, and a costed implementation.
+- **Simplex method:** exponential lower bounds for pivot rules other than Dantzig's, such as Bland's (Avis–Chvátal 1978), smoothed analysis (Spielman–Teng), strongly polynomial special cases, and a costed implementation.
 - **Ellipsoid method:** for a polynomial-time LP algorithm, a finite-precision central-cut update with its rounding error, a volume lower bound for full-dimensional rational polytopes, the reduction of feasibility to that case, and a machine-level running-time bound.
 - **Extension complexity** ([#3611](https://github.com/cslib-community/cslib-frontier/issues/3611)): the facet form of Yannakakis's theorem (an extension with `r` facets, Fiorini–Massar–Pokutta–Tiwary–de Wolf Theorem 3 (ii)), semidefinite and conic extensions, and Rothvoß's lower bound for the perfect matching polytope.
 - **Lattice basis reduction** ([#3235](https://github.com/cslib-community/cslib-frontier/issues/3235)): costs for the LLL algorithm, namely `O(n⁴ log B)` arithmetic operations and the `O(n log B)` bit-size bound of (1.26), giving polynomial-time statements for LLL and Babai's nearest-plane algorithm.
@@ -63,10 +62,9 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
 
 ### Sorting and selection
 
-- **Comparison selection** ([#3279](https://github.com/cslib-community/cslib-frontier/issues/3279)): sharper constants for median-of-medians selection in CSLib's comparison-query model (a six-comparison median of five, reusing the group comparisons in the partition) and group sizes such as three or seven.
+- **Comparison selection** ([#3279](https://github.com/cslib-community/cslib-frontier/issues/3279)): sharper constants for median-of-medians selection in CSLib's comparison-query model by reusing the group comparisons during partitioning and group sizes such as three or seven.
   Also the `5.4305 n` bound for the refined `PICK` of Blum, Floyd, Pratt, Rivest and Tarjan, Dor and Zwick's `2.95 n` median bound, and a word-RAM implementation with charged instruction counts.
-- **Comparison lower bounds for selection** ([#3279](https://github.com/cslib-community/cslib-frontier/issues/3279)): Kislitsyn's `n + ⌈log₂ n⌉ − 2` comparisons for the second smallest in CSLib's comparison-query model.
-  Also lower bounds for the median and for general ranks, such as Bent and John's `2n − o(n)`.
+- **Comparison lower bounds for selection** ([#3279](https://github.com/cslib-community/cslib-frontier/issues/3279)): lower bounds for the median and for general ranks in CSLib's comparison-query model, such as Bent and John's `2n − o(n)`.
 
 ### Online algorithms and competitive analysis
 
@@ -94,15 +92,12 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
 
 ### Mechanism design ([#2947](https://github.com/cslib-community/cslib-frontier/issues/2947))
 
-The directions below extend the single-parameter, Groves/VCG, optimal-auction and Bayes–Nash foundations in `GameTheory/Mechanism`, including revenue equivalence and the first-price equilibrium for i.i.d. uniform values.
+The directions below extend the single-parameter, Groves/VCG, optimal-auction, Bayes–Nash (including general i.i.d. first-price and all-pay equilibria, uniqueness, revenue equivalence, and exact uniform optimal revenue), and multi-parameter VCG-limit foundations in `GameTheory/Mechanism`.
 
 - **Single-parameter corollaries:** the sponsored-search payment formula (rank-by-bid allocation with slot click-through rates) and the greedy knapsack rule with its monotonicity and ½-approximation.
   State allocation algorithms with charged running time, so that approximation and truthfulness are both proved for an actual algorithm.
 - **Revenue maximization beyond the regular DSIC case:** ironing for irregular distributions, constructing the ironed virtual valuations instead of assuming them.
   Optimality over Bayesian incentive-compatible mechanisms, measurable virtual-welfare maximizers for finite feasible sets, and distributions without a bounded density (atoms, unbounded support).
-- **Bayes–Nash equilibria of auctions:** the symmetric first-price equilibrium `b(v) = E[max of the other values | it is below v]` for general i.i.d. priors with densities and its uniqueness (Hartline, *Mechanism Design and Approximation*, §2.8–2.9); the all-pay auction; truthful bidding as a Bayes–Nash equilibrium of every DSIC mechanism.
-  The exact optimal revenue `(n - 1 + 2^(-n)) / (n + 1)` for i.i.d. uniform values (`5/12` for two bidders).
-- **Limits of VCG:** the limits of VCG on multi-parameter domains, such as the failure of revenue monotonicity and vulnerability to collusion.
 
 ### Social choice ([#3282](https://github.com/cslib-community/cslib-frontier/issues/3282))
 
@@ -138,6 +133,7 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
 
 ### Constructive probabilistic methods
 
+- **Talagrand thinning consequences** ([#4330](https://github.com/cslib-community/cslib-frontier/issues/4330)): use the thinning corollary in [#2525](https://github.com/cslib-community/cslib-frontier/pull/2525) to establish Conjecture 7.8, then apply the finite spread and smallness reductions to Conjectures 7.3 and 7.11.
 - **Planted-clique recovery** ([#6238](https://github.com/cslib-community/cslib-frontier/issues/6238)): certify a finite-precision realization of the raw-adjacency second-eigenvector algorithm in the native computation model, and sharpen its constants to match Alon–Krivelevich–Sudakov.
   See the [proof and module guide](../CslibFrontier/Algorithms/PlantedClique/README.md).
 - **Moser–Tardos resampling** ([#3096](https://github.com/cslib-community/cslib-frontier/issues/3096)): the derandomized algorithm of Theorem 1.4, and native sampling and event-detection costs for the resampling algorithms.
@@ -157,7 +153,7 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
 - **Burrows–Wheeler transform:** a Word-RAM running time for the forward transform.
   Move-to-front and entropy coding of the last column, compression bounds in the empirical entropy `H_k` (Manzini), FM-index backward search and rank/select structures, and the link to suffix arrays for sentinel-terminated words.
 - **Suffix arrays:** charged linear-time construction for integer alphabets (SA-IS or Kärkkäinen–Sanders DC3), Manber–Myers `O(|p| + log n)` search using precomputed LCP values, suffix trees (Ukkonen or McCreight) and their equivalence to suffix arrays with LCP arrays, and applications such as longest repeated substring and the Burrows–Wheeler transform.
-- **Z-algorithm:** linear conversions between Z-values and the KMP prefix function, applications such as Main–Lorentz repetition finding, and a shared string module for the common-prefix extension used by Kasai's construction and the Z-algorithm.
+- **Z-algorithm:** Main–Lorentz repetition finding.
 - **Multi-pattern matching:** compressed or comparison-based Aho–Corasick transitions for sparse or unbounded alphabets, dynamic dictionary matching and Turing-machine realizations.
-- **Edit distance and longest common subsequence:** for unit costs, the metric axioms and equality with the least number of single-letter edits; Wagner–Fischer's trace equivalence for general costs; Hirschberg's linear-space alignment; a machine-level polynomial-time computation; Ukkonen's and Myers' `O((|x| + |y|) d)` algorithms; the Masek–Paterson speedup; and `OV` hardness ([#3037](https://github.com/cslib-community/cslib-frontier/issues/3037)).
-- **Palindromes:** Manacher's on-line formulation, reporting palindromic prefixes as letters arrive with a per-letter amortized bound; palindromic trees (eertrees) and counting distinct palindromic factors, of which there are at most `|w| + 1`; and the parallel algorithms of Apostolico, Breslauer and Galil.
+- **Edit distance and longest common subsequence:** Wagner–Fischer's trace equivalence for general costs; Word-RAM reconstruction of an optimal alignment or longest common subsequence (the scalar score programs are certified); Ukkonen's and Myers' `O((|x| + |y|) d)` algorithms; the Masek–Paterson speedup; and `OV` hardness ([#3037](https://github.com/cslib-community/cslib-frontier/issues/3037)).
+- **Palindromes:** Manacher's on-line formulation, reporting palindromic prefixes as letters arrive with a per-letter amortized bound; compact node identifiers, suffix-link search and machine-level time and space bounds for the [eertree](../CslibFrontier/Algorithms/Lean/Palindrome/Eertree.lean); and the parallel algorithms of Apostolico, Breslauer and Galil.

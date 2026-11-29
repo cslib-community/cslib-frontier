@@ -44,7 +44,7 @@ applies to it unchanged.
   constraint. Distinct deletion numbers are checked with a hash set.
 
 The proof is by a representation invariant on the compiled state, preserved by each step, as for
-`Cslib.Logic.PL.CNF.checkLRATFast_eq_checkLRAT`. The representation and the compiled steps are
+`Cslib.Logic.PL.CNF.checkLRATFast_eq_checkLRATRat`. The representation and the compiled steps are
 private. The structures are updated in place when
 uniquely referenced. That speed is measured, not proved.
 
@@ -226,7 +226,7 @@ theorem normalize_of_nodup {c : PBConstr} (h : (c.terms.map termVar).Nodup)
     (hpos : ∀ t ∈ c.terms, 0 < t.1) : c.normalize = ⟨c.terms.reverse, c.degree⟩ := by
   have hfm : (c.terms.map fun t => (termVar t, termCoeff t)).filterMap entryTerm = c.terms := by
     rw [List.filterMap_map]
-    refine (List.filterMap_congr (g := some) ?_).trans (by simp)
+    refine (List.filterMap_congr (g := some) rfl ?_).trans (by simp)
     rintro ⟨a, v, b⟩ ht
     have ha := hpos _ ht
     cases b <;> simp [entryTerm, termCoeff, ha]

@@ -21,6 +21,8 @@ import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -147,12 +149,8 @@ arrays (`w = O(log maxWord + log (r + 1) + log (ops.length + 1))`). -/
 
 private theorem flatMap_encode_length (ops : List SHOp) :
     (ops.flatMap SHOp.encode).length = 3 * ops.length := by
-  induction ops with
-  | nil => rfl
-  | cons op rest ih =>
-    have hlen : op.encode.length = 3 := by cases op <;> rfl
-    simp only [List.flatMap_cons, List.length_append, List.length_cons, hlen, ih]
-    omega
+  rw [Nat.mul_comm]
+  exact List.length_flatMap_of_forall_length_eq fun op _ => by cases op <;> rfl
 
 /-- Length of `I.encode` (`2 + 3 * I.ops.length`). -/
 theorem encode_length (I : SHBatchInput) : I.encode.length = 2 + 3 * I.ops.length := by
@@ -181,41 +179,21 @@ theorem insertedItems_length (I : SHBatchInput) : I.insertedItems.length = I.num
       simp only [List.filterMap_cons, List.countP_cons, SHOp.isInsert,
         List.length_cons, ih, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
 
-private theorem foldl_max_spec (ops : List SHOp) (init : ℕ) :
-    init ≤ ops.foldl (fun acc op => match op with
-      | .insert v k => max acc (max v k)
-      | .extractMin => acc) init ∧
-    ∀ v k, SHOp.insert v k ∈ ops →
-      v ≤ ops.foldl (fun acc op => match op with
-        | .insert v k => max acc (max v k)
-        | .extractMin => acc) init ∧
-      k ≤ ops.foldl (fun acc op => match op with
-        | .insert v k => max acc (max v k)
-        | .extractMin => acc) init := by
-  induction ops generalizing init with
-  | nil =>
-    refine ⟨le_rfl, fun _ _ h => nomatch h⟩
-  | cons op rest ih =>
-    cases op with
-    | insert v₀ k₀ =>
-      have hrec := ih (max init (max v₀ k₀))
-      refine ⟨le_trans (le_max_left _ _) hrec.1, fun v k hmem => ?_⟩
-      rcases List.mem_cons.mp hmem with hhead | htail
-      · cases hhead
-        exact ⟨le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hrec.1,
-          le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hrec.1⟩
-      · exact hrec.2 v k htail
-    | extractMin =>
-      have hrec := ih init
-      refine ⟨hrec.1, fun v k hmem => ?_⟩
-      rcases List.mem_cons.mp hmem with hhead | htail
-      · cases hhead
-      · exact hrec.2 v k htail
-
 /-- Every inserted `(val, origKey)` in `I.ops` is bounded by `I.maxWord`. -/
 theorem le_maxWord_of_mem {I : SHBatchInput} {v k : ℕ} (hmem : SHOp.insert v k ∈ I.ops) :
-    v ≤ I.maxWord ∧ k ≤ I.maxWord :=
-  (foldl_max_spec I.ops 0).2 v k hmem
+    v ≤ I.maxWord ∧ k ≤ I.maxWord := by
+  let words : SHOp → Option ℕ
+    | .insert v k => some (max v k)
+    | .extractMin => none
+  have hword : max v k ∈ I.ops.filterMap words :=
+    List.mem_filterMap.mpr ⟨.insert v k, hmem, rfl⟩
+  have hmax : (I.ops.filterMap words).foldl max 0 = I.maxWord := by
+    rw [List.foldl_filterMap, maxWord]
+    congr 1
+    funext acc op
+    cases op <;> rfl
+  have hle := hmax ▸ List.mem_le_foldl_max (a := 0) hword
+  exact ⟨(le_max_left _ _).trans hle, (le_max_right _ _).trans hle⟩
 
 /-- Every word and length of `I.encode` fits in `w` bits when `Fits w I.wordBound`. -/
 theorem inputFits_encode {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) :

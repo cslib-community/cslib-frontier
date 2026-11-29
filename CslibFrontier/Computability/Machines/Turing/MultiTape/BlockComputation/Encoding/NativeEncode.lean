@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 
 /-!
 # Native serialization of runtime-width block results
@@ -145,9 +146,7 @@ theorem windowWord_inSpace : ComputableInSpace windowWord (encList encNat) (encL
     rw [foldl_cells, List.nil_append]
     have hl := length_le_length_encList encNat cells
     have hw := length_windowWord (cells.take i)
-    have hbool (l : List Bool) : (encList encBool l).length = 3 * l.length := by
-      simp [length_encList, encBool_apply, Nat.mul_comm]
-    rw [hbool, hw]
+    rw [length_encList_encBool, hw]
     nlinarith [List.length_take_le i cells]
   have hspace (cells : List ℕ) (i : ℕ) (hi : i < cells.length) :
       (encPair (encList encBool) encNat
@@ -258,10 +257,6 @@ private theorem windowWord_encode {b : ℕ} (cells : List ℕ)
     List.map_ofFn]
   rfl
 
-private theorem ofFn_append {m n : ℕ} (x : Fin m → Bool) (y : Fin n → Bool) :
-    List.ofFn (Fin.append x y) = List.ofFn x ++ List.ofFn y := by
-  simp [List.ofFn_add]
-
 omit [Finite Q] in
 /-- Canonical window buffers serialize exactly as the existing positive-width codec. Head
 residues may be arbitrary naturals: runtime modular reduction agrees with `RawResult.toView`. -/
@@ -286,7 +281,7 @@ theorem payload_eq_encodePayload (e : Q ≃ Fin s) {b : ℕ} [NeZero b]
     simpa only [ZMod.val_natCast, fun r : Fin b => Nat.mod_eq_of_lt r.isLt] using
       windowWord_encode (cells i) (hlen i)
   unfold payloadBits
-  simp only [payload, RawResult.toView, encodePayload, ofFn_append, List.append_assoc]
+  simp only [payload, RawResult.toView, encodePayload, List.ofFn_fin_append, List.append_assoc]
   rw [hh, hw]
 
 omit [Finite Q] in

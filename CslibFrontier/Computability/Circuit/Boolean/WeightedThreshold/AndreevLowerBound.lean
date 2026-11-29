@@ -262,10 +262,10 @@ theorem card_exists_lt_two_pow_isDepthTwoOverWeights_agree_andreev_le (b m : ℕ
     have hle : ((2 ^ b + 1) * min (#W + 1) ((2 ^ b + 1) ^ b)) ^ q *
         (2 ^ b + 1) ^ (q + b + 1) ≤ andreevWeightCount b M q := by
       unfold andreevWeightCount
-      exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (Nat.mul_le_mul_left _ hM) q)
+      gcongr
     exact (Nat.cast_le (α := ℝ)).mpr (hcount.trans hle)
   rw [mul_assoc]
-  exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hH (by positivity)) (by positivity)
+  gcongr
 
 /-! ### Simultaneous subcube averaging via Cauchy–Schwarz -/
 
@@ -319,7 +319,7 @@ theorem card_eval_eq_andreev_le_of_unforced_mean_le {b m : ℕ} (hm : 0 < m)
           have hhalf : (2 : ℝ) ^ b / 2 ≤ α * Real.sqrt (U σ w : ℝ) := by
             rw [show (2 : ℝ) ^ b / 2 = (Real.sqrt ((2 : ℝ) ^ b) / 2) * Real.sqrt ((2 : ℝ) ^ b) by
               rw [div_mul_eq_mul_div, Real.mul_self_sqrt h2b_pos.le]]
-            exact mul_le_mul hα (Real.sqrt_le_sqrt h2b_le) (by positivity) hα0
+            gcongr
           linarith only [hle_2b, hhalf, hβ]
     have hsum_eq : (∑ w, agree σ w) = (2 : ℝ) ^ b * A := by
       have hnat := sum_card_filter_embedUpdate (andreevLiveVar_injective b m σ)
@@ -422,7 +422,7 @@ theorem andreevWeightTail_scale_le (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
       linarith only [mul_nonneg (mul_nonneg hα0 (Real.sqrt_nonneg q)) hβ0]
     have hexp : Real.exp (-(2 * (α * Real.sqrt q + β) ^ 2 / x)) ≤
         Real.exp (-(2 * A)) ^ q * K := by
-      rw [hK, ← Real.exp_nat_mul, ← Real.exp_add]
+      rw [hK, ← Real.exp_natCast_mul, ← Real.exp_add]
       refine Real.exp_le_exp.mpr ?_
       have hval : 2 * (α ^ 2 * q + β ^ 2) / x = 2 * A * q + 2 * ((b : ℝ) + 2) ^ 2 := by
         rw [hα_sq, hβ_sq]; field_simp
@@ -446,7 +446,8 @@ theorem andreevWeightTail_scale_le (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
   have hr_le : r ≤ 1 / 4 := by
     have hexpA : Real.exp (-(2 * A)) * (M : ℝ) ^ 2 = Real.exp (-(2 * ((b : ℝ) + 2))) := by
       have hlog2 : Real.exp (2 * Real.log M) = (M : ℝ) ^ 2 := by
-        rw [show (2 : ℝ) * Real.log M = ((2 : ℕ) : ℝ) * Real.log M by norm_num, Real.exp_nat_mul,
+        rw [show (2 : ℝ) * Real.log M =
+            ((2 : ℕ) : ℝ) * Real.log M by norm_num, Real.exp_natCast_mul,
           Real.exp_log (by linarith only [hM1])]
       rw [← hlog2, ← Real.exp_add, hA]; congr 1; ring
     have hx1' : x + 1 ≤ 2 * x := by linarith only [hx1]
@@ -457,7 +458,7 @@ theorem andreevWeightTail_scale_le (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
         nlinarith only [h1]
       calc (4 : ℝ) ^ (b + 2) ≤ Real.exp 2 ^ (b + 2) := pow_le_pow_left₀ (by norm_num) h4 _
         _ = Real.exp (2 * ((b : ℝ) + 2)) := by
-          rw [← Real.exp_nat_mul]; congr 1; push_cast; ring
+          rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
     have hx4 : 4 * (x + 1) ^ 2 ≤ (4 : ℝ) ^ (b + 2) := by
       calc 4 * (x + 1) ^ 2 ≤ 4 * (2 * x) ^ 2 := by gcongr
         _ = (4 : ℝ) ^ (b + 2) := by

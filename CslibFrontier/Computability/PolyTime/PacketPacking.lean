@@ -334,8 +334,6 @@ abbrev PackingInput : Type := (ℕ × ℕ × ℕ) × ℕ × List (ℕ × ℕ)
   encPair (encPair encUnary (encPair encUnary encUnary)) (encPair encNat (encList (encPair encNat
     encNat)))
 
-attribute [local irreducible] ComputableInPolyTime
-
 /-- The capped label length, in unary. -/
 private theorem computableInPolyTime_cappedLength :
     ComputableInPolyTime (fun p : LabelParams => cappedLength p.1.1 p.1.2 p.2.length)
@@ -524,8 +522,8 @@ theorem computableInPolyTime_labelWords :
   have ha : ComputableInPolyTime (fun x : PackingInput => x.1.2.2) encPackingInput encUnary := by
     unfold encPackingInput; fun_prop
   unfold labelWords
-  refine (ComputableInPolyTime.mapWithInput ((ComputableInPolyTime.fst _ _).comp hpass) ?_).prod
-    (ComputableInPolyTime.mapWithInput ((ComputableInPolyTime.snd _ _).comp hpass) ?_) <;>
+  refine (ComputableInPolyTime.mapWithInput hpass.fst' ?_).prod
+    (ComputableInPolyTime.mapWithInput hpass.snd' ?_) <;>
     exact ComputableInPolyTime.optionGetDWithInput (by fun_prop) (by fun_prop)
 
 /-! ### Packets and slots -/

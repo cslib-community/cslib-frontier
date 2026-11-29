@@ -17,6 +17,7 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -325,10 +326,8 @@ private theorem exists_simplex_maximizer {G : KellyGame ι} (hC : 0 ≤ G.capaci
 private theorem sum_comp_update_eq [DecidableEq ι] (g : ι → ℝ → ℝ) (d : ι → ℝ)
     (i₀ : ι) (v : ℝ) :
     ∑ i, g i (Function.update d i₀ v i) = ∑ i, g i (d i) - g i₀ (d i₀) + g i₀ v := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀),
-    ← Finset.add_sum_erase _ (fun i => g i (d i)) (Finset.mem_univ i₀), Function.update_self,
-    Finset.sum_congr rfl fun i hi => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)]]
-  ring
+  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i₀) g,
+    Finset.sum_erase_eq_sub (Finset.mem_univ i₀), add_comm]
 
 private theorem exists_pos_of_sum_pos {d : ι → ℝ} (h : 0 < ∑ i, d i) :
     ∃ i, 0 < d i := by
@@ -1042,12 +1041,12 @@ private theorem linear_three_fourths_bound [Nonempty ι] {C μ : ℝ} (hC : 0 < 
     (hx0 : ∀ i, 0 ≤ x i) (hsum_x : ∑ i, x i ≤ C) :
     3 / 4 * ∑ i, α i * x i ≤ ∑ i, α i * d i := by
   classical
-  obtain ⟨k, -, hkmax⟩ := Finset.exists_max_image Finset.univ α Finset.univ_nonempty
+  obtain ⟨k, hkmax⟩ := Finite.exists_max α
   have hopt_ub : ∑ i, α i * x i ≤ α k * C :=
     calc ∑ i, α i * x i
         ≤ ∑ i, α k * x i :=
           Finset.sum_le_sum fun i _ =>
-            mul_le_mul_of_nonneg_right (hkmax i (Finset.mem_univ i)) (hx0 i)
+            mul_le_mul_of_nonneg_right (hkmax i) (hx0 i)
       _ = α k * ∑ i, x i := (Finset.mul_sum ..).symm
       _ ≤ α k * C := mul_le_mul_of_nonneg_left hsum_x (hα k)
   have hterm_ge : ∀ i, μ * d i ≤ α i * d i := fun i => by

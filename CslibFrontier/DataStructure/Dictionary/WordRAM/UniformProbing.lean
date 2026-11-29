@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
@@ -535,8 +536,7 @@ theorem allocSpan_execWithin {w base c_exp n_max : ℕ} {x : Data 16}
       x₁.mem = x.mem ∧
       x₁.regs regBase = base ∧
       x₁.regs regV = base + space c_exp n_max := by
-  unfold allocSpan
-  wram_exec [hfr]
+  wram_exec [allocSpan, hfr]
   wram_simp
 
 private theorem fits_of_space {w base c_exp n_max : ℕ} (hS : Fits w (base + space c_exp n_max)) :
@@ -808,8 +808,7 @@ private theorem probeCheckCode_execWithin {w base c_exp U n_max : ℕ} {d : Data
   have hused := (hwf slot).1
   have haddr : base + slotOffset c_exp n_max + slot.val + numBuckets n_max =
       base + slotOffset c_exp n_max + numBuckets n_max + slot.val := by omega
-  unfold probeCheckCode
-  wram_exec [hsbase, hslot, hm, hzero, hu, haddr]
+  wram_exec [probeCheckCode, hsbase, hslot, hm, hzero, hu, haddr]
   all_goals
     refine ⟨?_, ?_, fun r hr₁ hr₂ => ?_⟩
     all_goals wram_simp [mem_otherOccupiedSlots_extractSlots_iff hwf]
@@ -871,9 +870,8 @@ private theorem probeLoop_execWithin_aux {w base c_exp U n_max : ℕ} (θ : Seed
     have := (probePerm θ u ⟨i + 1, hi1_lt⟩).isLt
     have := (strideHash θ u).isLt
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    unfold probeStepCode
     wram_exec (disch := first | fits | layout_omega)
-      [hslot, hstride, hmask, ← val_probePerm_succ θ u hi1_lt]
+      [probeStepCode, hslot, hstride, hmask, ← val_probePerm_succ θ u hi1_lt]
     wram_call (probeCheckCode_execWithin hS (by wram_simp [hmem]; exact hwf) u
       (probePerm θ u ⟨i + 1, hi1_lt⟩) (by wram_simp [hsbase]) (by wram_simp)
       (by wram_simp [hm]) (by wram_simp [hzero]) (by wram_simp [hu]))
@@ -1141,8 +1139,8 @@ private theorem finishInsertCode_execWithin {w base c_exp U V n_max : ℕ} {θ :
   have ha2 : base + slotOffset c_exp n_max + numBuckets n_max + slot.val + numBuckets n_max =
       base + slotOffset c_exp n_max + 2 * numBuckets n_max + slot.val := by omega
   refine WP.exists_execWithin ?_
-  unfold finishInsertCode
-  wram_exec (disch := first | fits | layout_omega) [hsbase, hslot, hm, hu, hv, ha1, ha2]
+  wram_exec (disch := first | fits | layout_omega) [finishInsertCode,
+    hsbase, hslot, hm, hu, hv, ha1, ha2]
   have hmem_eq : ((((((((d.set regAddr (base + slotOffset c_exp n_max + slot.val)).set regCond 1
       ).write (base + slotOffset c_exp n_max + slot.val) 1).set regAddr
       (base + slotOffset c_exp n_max + numBuckets n_max + slot.val)).write
@@ -1471,15 +1469,11 @@ private theorem tsum_probeCount_le {α : Type*} {c_exp U n_max : ℕ}
   have hrep_max : ∀ θ : Seed c_exp n_max,
       DoubleHashing.OrderedTableRep (probePerm θ) s (T_max θ) :=
     fun θ => orderedTableRep_maxOrderedTable (probePerm θ) s hdom u
-  have hpt : ∀ p, ν p * (T_probe p : ℝ≥0∞) ≤
-      ν p * (probeCount (T_max p.1) u (probePerm p.1 u) : ℝ≥0∞) := fun p => by
-    by_cases hp : p ∈ ν.support
-    · obtain ⟨_, T, hrep_T, hle⟩ := hT p hp
-      exact mul_le_mul_of_nonneg_left
-        (Nat.cast_le.mpr (hle.trans (probeCount_le_maxOrderedTable _ hdom u hrep_T))) zero_le
-    · simp [(PMF.apply_eq_zero_iff _ _).mpr hp]
   calc (∑' p, ν p * (T_probe p : ℝ≥0∞))
-      ≤ ∑' p, ν p * (probeCount (T_max p.1) u (probePerm p.1 u) : ℝ≥0∞) := tsum_le_tsum hpt
+      ≤ ∑' p, ν p * (probeCount (T_max p.1) u (probePerm p.1 u) : ℝ≥0∞) := by
+        refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
+        obtain ⟨_, T, hrep_T, hle⟩ := hT p hp
+        exact Nat.cast_le.mpr (hle.trans (probeCount_le_maxOrderedTable _ hdom u hrep_T))
     _ = ∑' θ, (ν.map Prod.fst) θ * (probeCount (T_max θ) u (probePerm θ u) : ℝ≥0∞) :=
         (Cslib.Probability.PMF.tsum_map_mul ν Prod.fst
           (fun θ => (probeCount (T_max θ) u (probePerm θ u) : ℝ≥0∞))).symm
