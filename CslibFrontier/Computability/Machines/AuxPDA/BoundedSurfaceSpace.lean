@@ -9,15 +9,17 @@ module
 
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 
 /-!
-# Computing the number of bounded AuxPDA surfaces
+# Native numeric queries on bounded AuxPDA surfaces
 
 The finite surface encoding has one ternary digit per work-tape cell. The binary surface count
-can therefore be computed in workspace linear in the window radius and the binary input length
-for a fixed machine.
+can therefore be computed within a budget covering the window radius and the binary input
+length for a fixed machine. The same arithmetic supports field extraction and empty-stack
+acceptance from a binary surface ID.
 -/
 
 public section
@@ -25,6 +27,16 @@ public section
 namespace Turing.AuxPDA
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
+
+private theorem workTapeRadix_inSpace {α : Type} {enc : α ↪ List Bool} {s budget : α → ℕ}
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace (fun x => 3 ^ (2 * s x + 1)) enc encNat budget := by
+  have hwidth : ComputableInSpace (fun x => 2 * s x + 1) enc encNat budget := by fun_prop
+  refine budget_natPow_variable (budget_const 3) hwidth
+    (BigOLe.trans (.of_le_linear 6 6 fun x => ?_) hRadius)
+  have hlen := length_encNat_le_self (2 * s x + 1)
+  change (2 * s x + 1 + 1) * 2 + (encNat (2 * s x + 1)).length + 1 ≤ 6 * s x + 6
+  omega
 
 /-- Compute the exact surface count with a budget covering the radius and the binary input
 length. The tape count, state count and stack alphabet size are fixed. -/
@@ -34,14 +46,38 @@ theorem boundedSurfaceCard_inSpace {α : Type} {enc : α ↪ List Bool}
     (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
     ComputableInSpace (fun x => boundedSurfaceCard stackSize stateCount tapes (n x) (s x))
       enc encNat budget := by
-  have hwidth : ComputableInSpace (fun x => 2 * s x + 1) enc encNat budget := by fun_prop
-  have hwords : ComputableInSpace (fun x => 3 ^ (2 * s x + 1)) enc encNat budget := by
-    refine budget_natPow_variable (budget_const 3) hwidth
-      (BigOLe.trans (.of_le_linear 6 6 fun x => ?_) hRadius)
-    have hlen := length_encNat_le_self (2 * s x + 1)
-    change (2 * s x + 1 + 1) * 2 + (encNat (2 * s x + 1)).length + 1 ≤ 6 * s x + 6
-    omega
+  have hwords := workTapeRadix_inSpace hs hRadius
   unfold boundedSurfaceCard
   fun_prop
+
+/-- Framed binary encodings of the six surface digits. -/
+enc_structure encBoundedSurfaceDigits : BoundedSurfaceDigits where
+  inputPos : encNat, state : encNat, workPositions : encNat, workContents : encNat,
+  top : encNat, output : encNat
+
+/-- Decode a binary surface ID within a budget covering the ID and the window radius. -/
+theorem boundedSurfaceDigits_inSpace {α : Type} {enc : α ↪ List Bool}
+    {s index budget : α → ℕ} (stackSize stateCount tapes : ℕ)
+    (hi : ComputableInSpace index enc encNat budget)
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace (fun x => boundedSurfaceDigits stackSize stateCount tapes (s x) (index x))
+      enc encBoundedSurfaceDigits budget := by
+  have hwords := workTapeRadix_inSpace hs hRadius
+  simp only [boundedSurfaceDigits]
+  apply encBoundedSurfaceDigits_mk_budget <;> fun_prop
+
+/-- Recognize an accepting empty-stack surface from its binary ID within the decoder's budget. -/
+theorem boundedSurfaceDigits_acceptsEmpty_inSpace {α : Type} {enc : α ↪ List Bool}
+    {s index budget : α → ℕ} (stackSize stateCount tapes : ℕ)
+    (hi : ComputableInSpace index enc encNat budget)
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace
+      (fun x => (boundedSurfaceDigits stackSize stateCount tapes (s x) (index x)).acceptsEmpty)
+      enc encBool budget := by
+  have hd := boundedSurfaceDigits_inSpace stackSize stateCount tapes hi hs hRadius
+  have hstate := budget_natIsZero (encBoundedSurfaceDigits_state_budget hd)
+  have hstack := budget_natIsZero (encBoundedSurfaceDigits_top_budget hd)
+  have hout := budget_natEq (encBoundedSurfaceDigits_output_budget hd) (budget_const 1)
+  exact budget_boolAnd (budget_boolAnd hstate hstack) hout
 
 end Turing.AuxPDA
