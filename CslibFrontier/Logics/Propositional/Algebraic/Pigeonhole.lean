@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
-
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 
 /-!
 # Algebraic pigeonhole systems
@@ -44,7 +43,7 @@ open MvPolynomial
 /-- The pigeon equation sets the sum of row `i` equal to one in the coefficient ring. -/
 @[expose] noncomputable def algPHPPigeonPoly {m n : ℕ} {R : Type*} [CommRing R] (i : Fin m) :
     MvPolynomial (Fin m × Fin n) R :=
-  1 - ∑ j : Fin n, X (i, j)
+  sumEqOnePoly Finset.univ (fun j => (i, j))
 
 variable (m n : ℕ) (R : Type*) [CommRing R]
 
@@ -67,7 +66,7 @@ noncomputable def algPHPFunctionalityAxioms : List (MvPolynomial (Fin m × Fin n
 
 /-- The onto equations, one column sum equal to one for each hole. -/
 @[expose] noncomputable def algPHPOntoAxioms : List (MvPolynomial (Fin m × Fin n) R) :=
-  (List.finRange n).map fun j => 1 - ∑ i : Fin m, X (i, j)
+  (List.finRange n).map fun j => sumEqOnePoly Finset.univ (fun i => (i, j))
 
 /-- The linear pigeon equations and pairwise hole collisions of algebraic PHP. -/
 @[expose] noncomputable def algPHPConstraints : List (MvPolynomial (Fin m × Fin n) R) :=
@@ -179,13 +178,12 @@ theorem mem_algFPHP {p : MvPolynomial (Fin m × Fin n) R} :
 /-- Every pigeon axiom has total degree at most `1`. -/
 theorem totalDegree_algPHPPigeonPoly_le (i : Fin m) :
     (algPHPPigeonPoly i : MvPolynomial (Fin m × Fin n) R).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans <|
-    max_le (by simp) (totalDegree_finsetSum_le fun j _ => MvPolynomial.totalDegree_X_le (i, j))
+  totalDegree_sumEqOnePoly_le Finset.univ (fun j => (i, j))
 
 /-- With no holes (`n = 0`), every pigeon axiom equals `1`. -/
 theorem algPHPPigeonPoly_zero (i : Fin m) :
     (algPHPPigeonPoly (n := 0) (R := R) i) = 1 := by
-  simp [algPHPPigeonPoly]
+  simp [algPHPPigeonPoly, sumEqOnePoly]
 
 /-- Rewriting `IsBoolSolution` on `algFPHP` in terms of `algFPHPConstraints`. -/
 theorem isBoolSolution_algFPHP_iff_constraints {m n : ℕ} {R : Type*} [CommRing R]
@@ -208,12 +206,12 @@ theorem isBoolSolution_algPHP_iff (x : Fin m × Fin n → Bool) :
     refine ⟨fun i => ?_, fun i i' j hij => ?_⟩
     · have hp := h _ (List.mem_append_left _ (mem_algPHPPigeonAxioms.2 ⟨i, rfl⟩))
       symm
-      simpa [algPHPPigeonPoly, sub_eq_zero] using hp
+      simpa [algPHPPigeonPoly, sumEqOnePoly, sub_eq_zero] using hp
     · simpa using h _ (List.mem_append_right _ (mem_algPHPHoleAxioms.2 ⟨i, i', j, hij, rfl⟩))
   · rintro ⟨hrow, hcol⟩ p hp
     rcases List.mem_append.1 hp with hp | hp
     · obtain ⟨i, rfl⟩ := mem_algPHPPigeonAxioms.1 hp
-      simp [algPHPPigeonPoly, hrow]
+      simp [algPHPPigeonPoly, sumEqOnePoly, hrow]
     · obtain ⟨i, i', j, hij, rfl⟩ := mem_algPHPHoleAxioms.1 hp
       simpa using hcol i i' j hij
 
@@ -224,7 +222,7 @@ private theorem isBoolSolution_onto (F : List (MvPolynomial (Fin m × Fin n) R))
   rw [isBoolSolution_append_boolAxioms, isBoolSolution_append_boolAxioms]
   simp only [IsBoolSolution, List.mem_append, or_imp, forall_and]
   refine and_congr_right fun _ => ?_
-  simpa [algPHPOntoAxioms, sub_eq_zero] using
+  simpa [algPHPOntoAxioms, sumEqOnePoly, sub_eq_zero] using
     (forall_congr' fun j : Fin n => (eq_comm : (1 : R) = ∑ i, bitPoint x (i, j) ↔ _))
 
 /-- Onto algebraic PHP additionally has all column sums equal to one in `R`. -/

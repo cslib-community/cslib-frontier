@@ -37,6 +37,11 @@ example : IsBoolSolution (algOntoPHP 1 3 (ZMod 2)) (fun _ => true) := by
   · simpa [bitPoint] using (show (3 : ZMod 2) = 1 by decide)
   · simp [bitPoint]
 
+-- Identifying the two variables in a row still counts the occupied coordinate twice.
+example : MvPolynomial.eval (fun _ : Unit => (1 : ℤ))
+    (sumEqOnePoly Finset.univ (fun _ : Fin 2 => ())) = -1 := by
+  norm_num [sumEqOnePoly]
+
 example : ¬ IsBoolSolution (algPHP 1 3 ℚ) (fun _ => true) := by
   intro h
   have hrow := ((isBoolSolution_algPHP_iff _).1 h).1 0

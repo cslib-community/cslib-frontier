@@ -103,6 +103,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Granularity
 public import CslibFrontier.Computability.Probabilistic.QueryBounds
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
 public import CslibFrontier.Logics.Propositional.PlaistedGreenbaumCNF.Numbered
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option

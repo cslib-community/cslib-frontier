@@ -45,7 +45,7 @@ example (x : Fin 1 × Fin 1 → Bool) (hx : IsBoolSolution (algFPHP 1 1 ℤ) x) 
 
 private theorem algPHPPigeonPoly_one_hole {m : ℕ} {R : Type*} [CommRing R] (i : Fin m) :
     (algPHPPigeonPoly (n := 1) (R := R) i) = 1 - X (i, 0) := by
-  simp [algPHPPigeonPoly]
+  simp [algPHPPigeonPoly, sumEqOnePoly]
 
 /-- Six lines refuting ordinary and functional algebraic PHP for two pigeons and one hole,
 using `1 = (1 - x₀₀) + x₀₀ (1 - x₁₀) + x₀₀ x₁₀`. -/

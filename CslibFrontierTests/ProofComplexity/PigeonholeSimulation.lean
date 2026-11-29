@@ -53,7 +53,7 @@ private theorem firstThree_inputs {m : ℕ} (hm : 3 ≤ m) :
     apply List.mem_append_left _
     refine List.mem_map.2 ⟨rename f a, mem_algFPHPConstraints.2 ?_, rename_rename _ _ _⟩
     rcases mem_algFPHPConstraints.1 hc with ⟨i, rfl⟩ | ⟨i, j, k, hjk, rfl⟩ | ⟨i, k, j, hik, rfl⟩
-    · exact .inl ⟨i.castLE hm, by simp [algPHPPigeonPoly, f]⟩
+    · exact .inl ⟨i.castLE hm, by simp [algPHPPigeonPoly, sumEqOnePoly, f]⟩
     · exact .inr (.inl ⟨i.castLE hm, j, k, hjk, by simp [f]⟩)
     · exact .inr (.inr ⟨i.castLE hm, k.castLE hm, j, hik, by simp [f]⟩)
   · apply List.mem_append_right _

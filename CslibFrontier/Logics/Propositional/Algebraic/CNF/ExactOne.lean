@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
+import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.Ring
 
@@ -43,7 +43,7 @@ public section
 
 namespace Cslib.Logic.PL.PCR
 
-open MvPolynomial
+open Algebraic MvPolynomial
 
 variable {ι V R : Type*} [CommRing R]
 
@@ -107,7 +107,7 @@ private noncomputable abbrev negProd (s : Finset ι) (v : ι → V) : MvPolynomi
   ∏ j ∈ s, X (v j, false)
 
 private noncomputable abbrev linearRow (s : Finset ι) (v : ι → V) : MvPolynomial (Literal V) R :=
-  1 - ∑ j ∈ s, X (v j, true)
+  sumEqOnePoly s (fun j => (v j, true))
 
 private theorem card_negProd (s : Finset ι) (v : ι → V) :
     (negProd (R := R) s v).support.card ≤ 1 := by
@@ -187,7 +187,8 @@ private theorem derives_rowDifference (s : Finset ι) (v : ι → V) (hs : s.Non
   induction hs using Finset.Nonempty.cons_induction with
   | singleton j =>
     have heq : negProd (R := R) {j} v - linearRow {j} v = complementAxiom (v j) := by
-      simp only [negProd, linearRow, Finset.prod_singleton, Finset.sum_singleton, complementAxiom]
+      simp only [negProd, linearRow, sumEqOnePoly, Finset.prod_singleton, Finset.sum_singleton,
+        complementAxiom]
       ring
     rw [heq, Finset.card_singleton]
     exact Bounded.input (hc j (Finset.mem_singleton_self _))
@@ -202,7 +203,7 @@ private theorem derives_rowDifference (s : Finset ι) (v : ι → V) (hs : s.Non
       (fun k hk => hp j (Finset.mem_insert_self ..) k (sub hk) (by rintro rfl; exact hj hk))
     have step := old.linear next 1 1
       (r := negProd (insert j s) v - linearRow (insert j s) v) (by
-        simp only [map_one, one_mul, pivot, negProd, linearRow, Finset.prod_insert hj,
+        simp only [map_one, one_mul, pivot, negProd, linearRow, sumEqOnePoly, Finset.prod_insert hj,
           Finset.sum_insert hj]
         ring) ((card_sub _ _).trans (Nat.add_le_add (card_negProd _ _) (card_linearRow _ _)))
     apply step.mono
@@ -220,14 +221,13 @@ private theorem row_interderivation (s : Finset ι) (v : ι → V)
   rcases s.eq_empty_or_nonempty with rfl | hs
   · have h (h1 : (1 : MvPolynomial (Literal V) R) ∈ F) : Bounded F 1 10 0 :=
       Bounded.input h1 ((card_support_monomial_le_one 0 1).trans (by decide)) (by simp)
-    simpa [linearRow, negProd] using And.intro h h
+    simpa [linearRow, sumEqOnePoly, negProd] using And.intro h h
   have hpdeg : (negProd (R := R) s v).totalDegree ≤ s.card :=
     (totalDegree_finsetProd _ _).trans
       ((Finset.sum_le_sum fun j (_ : j ∈ s) => totalDegree_X_le (R := R) (v j, false)).trans_eq
         (by simp))
   have hldeg : (linearRow (R := R) s v).totalDegree ≤ s.card :=
-    (totalDegree_sub _ _).trans (max_le (by simp) (totalDegree_finsetSum_le fun j _ =>
-      (totalDegree_X_le (v j, true)).trans (Finset.card_pos.mpr hs)))
+    (totalDegree_sumEqOnePoly_le s (fun j => (v j, true))).trans (Finset.card_pos.mpr hs)
   have diff := derives_rowDifference s v hs hc hp
   have hP := card_negProd (R := R) s v
   have hL := card_linearRow (R := R) s v

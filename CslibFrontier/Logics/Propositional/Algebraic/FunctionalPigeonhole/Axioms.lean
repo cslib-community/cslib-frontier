@@ -100,11 +100,11 @@ theorem mem_algFPHPWithTwins_iff :
   constructor
   · rintro ⟨q, hq, rfl⟩
     rcases mem_algFPHPConstraints.1 hq with ⟨i, rfl⟩ | ⟨i, j, k, h, rfl⟩ | ⟨i, k, j, h, rfl⟩
-    · exact .inl ⟨i, by simp [algPHPPigeonPoly]⟩
+    · exact .inl ⟨i, by simp [algPHPPigeonPoly, sumEqOnePoly]⟩
     · exact .inr (.inl ⟨i, j, k, h, by simp⟩)
     · exact .inr (.inr ⟨i, k, j, h, by simp⟩)
   · rintro (⟨i, rfl⟩ | ⟨i, j, k, h, rfl⟩ | ⟨i, k, j, h, rfl⟩)
-    · exact ⟨_, mem_algFPHPConstraints.2 (.inl ⟨i, rfl⟩), by simp [algPHPPigeonPoly]⟩
+    · exact ⟨_, mem_algFPHPConstraints.2 (.inl ⟨i, rfl⟩), by simp [algPHPPigeonPoly, sumEqOnePoly]⟩
     · exact ⟨_, mem_algFPHPConstraints.2 (.inr (.inl ⟨i, j, k, h, rfl⟩)), by simp⟩
     · exact ⟨_, mem_algFPHPConstraints.2 (.inr (.inr ⟨i, k, j, h, rfl⟩)), by simp⟩
 
