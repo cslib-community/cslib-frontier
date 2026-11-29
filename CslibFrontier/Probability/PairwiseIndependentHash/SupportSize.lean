@@ -22,19 +22,19 @@ probability over `j = 0, ..., R` estimates `⌊log₂ |T|⌋` within `[-1, +3]`.
 
 ## Main definitions
 
-* `CslibFrontier.Probability.PairwiseIndependentHash.affineHashHitProb`: exact probability that a
+* `Cslib.Probability.affineHashHitProb`: exact probability that a
   uniformly random `j`-bit affine hash sends some element of `T ⊆ BitString R` to `0^j`.
 
 ## Main results
 
-* `CslibFrontier.Probability.PairwiseIndependentHash.affineHashHitProb_empty`
-* `CslibFrontier.Probability.PairwiseIndependentHash.affineHashHitSum_bounds`:
+* `Cslib.Probability.affineHashHitProb_empty`
+* `Cslib.Probability.affineHashHitSum_bounds`:
   `⌊log₂ #T⌋ - 1 ≤ ∑_{j=0}^R Pr[0 ∈ h_j(T)] ≤ ⌊log₂ #T⌋ + 3` for every nonempty `T ⊆ BitString R`.
 -/
 
 public section
 
-namespace CslibFrontier.Probability.PairwiseIndependentHash
+namespace Cslib.Probability
 
 open Finset Cslib Cslib.BitString
 open scoped BigOperators NNReal
@@ -159,4 +159,4 @@ theorem affineHashHitSum_bounds (R : ℕ) {T : Finset (BitString R)} (hT : T.Non
       exact (Finset.sum_le_sum fun k _ => h1 k).trans hgeom
     linarith
 
-end CslibFrontier.Probability.PairwiseIndependentHash
+end Cslib.Probability

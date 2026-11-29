@@ -40,23 +40,23 @@ pairwise-independent Boolean hash families, convex integer point sets, and densi
 
 ## Main definitions
 
-* `CslibFrontier.Probability.PairwiseIndependentHash.boolSign`: signed `±1` encoding of a Boolean.
-* `CslibFrontier.Probability.PairwiseIndependentHash.intParity`: coordinatewise modulo-2 parity of
+* `Cslib.Probability.boolSign`: signed `±1` encoding of a Boolean.
+* `Cslib.Probability.intParity`: coordinatewise modulo-2 parity of
   an integer vector.
 
 ## Main results
 
-* `CslibFrontier.Probability.PairwiseIndependentHash.expect_sq_weighted_sign_sum`: exact second
+* `Cslib.Probability.expect_sq_weighted_sign_sum`: exact second
   moment `𝔼_i[(∑ a, w a * (-1)^{H i a})²] = ∑ a, (w a)²`.
-* `CslibFrontier.Probability.PairwiseIndependentHash.weighted_discrepancy_eq_of_ge_half`: exact
+* `Cslib.Probability.weighted_discrepancy_eq_of_ge_half`: exact
   weighted discrepancy `= w a₁` whenever `1 / 2 ≤ w a₁`.
-* `CslibFrontier.Probability.PairwiseIndependentHash.uniform_discrepancy_le_half`: uniform
+* `Cslib.Probability.uniform_discrepancy_le_half`: uniform
   pairwise-independent discrepancy bound `≤ |S| / 2` for `|S| ≥ 2`.
-* `CslibFrontier.Probability.PairwiseIndependentHash.weighted_discrepancy_le_two_thirds`: sharp
+* `Cslib.Probability.weighted_discrepancy_le_two_thirds`: sharp
   weighted discrepancy bound `≤ 2 / 3` when every weight is at most `2 / 3`.
-* `CslibFrontier.Probability.PairwiseIndependentHash.lex_midpoint_int_bound`:
+* `Cslib.Probability.lex_midpoint_int_bound`:
   `2 * #{c ∈ F | intParity c = z} ≤ F.card + 1`.
-* `CslibFrontier.Probability.PairwiseIndependentHash.tvDist_withDensity_eq`: exact `L¹` formula
+* `Cslib.Probability.tvDist_withDensity_eq`: exact `L¹` formula
   for `MeasureTheory.tvDist` between density measures.
 -/
 
@@ -67,7 +67,7 @@ noncomputable section
 open Cslib.Probability MeasureTheory
 open scoped BigOperators ENNReal
 
-namespace CslibFrontier.Probability.PairwiseIndependentHash
+namespace Cslib.Probability
 
 /-! ### 1. Pairwise-Independent Hash Discrepancy (Uniform `≤ t/2` and Weighted `≤ 2/3`) -/
 
@@ -804,6 +804,6 @@ theorem tvDist_withDensity_eq {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω
 
 end TVDensity
 
-end CslibFrontier.Probability.PairwiseIndependentHash
+end Cslib.Probability
 
 end
