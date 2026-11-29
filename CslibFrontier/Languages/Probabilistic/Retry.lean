@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount.Expected
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
@@ -255,14 +256,11 @@ theorem expectedCost_bind_elim_le (cost : ι → ℝ≥0∞) (program : OracleCo
     expectedCost h cost (program >>= fun o => o.elim (pure none) next) ≤
       expectedCost h cost program + c := by
   rw [expectedCost_bind]
-  gcongr
-  calc ∑' o, evalWith h program o * expectedCost h cost (o.elim (pure none) next)
-      ≤ ∑' o, evalWith h program o * c := tsum_le_tsum fun o => by
-        gcongr
-        cases o with
-        | none => simp
-        | some a => exact hnext a
-    _ = c := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine add_le_add le_rfl
+    (Cslib.Probability.PMF.tsum_mul_le_of_forall_le (evalWith h program) fun o => ?_)
+  cases o with
+  | none => simp
+  | some a => exact hnext a
 
 end Partial
 

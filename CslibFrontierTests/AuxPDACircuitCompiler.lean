@@ -8,6 +8,8 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 
 /-!
 # Tests for the normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
@@ -311,5 +313,19 @@ example :
   obtain ⟨N, C, out, -, -, -, -, -, -, -, -, -, hpoly, hnorm, heval, -, hiso, -, -⟩ :=
     LogCFL.exists_normalForm_circuit_family_certified hmem
   exact ⟨N, C, out, hpoly, hnorm, heval, hiso⟩
+
+-- Even with no surfaces or rounds, the two constants and the output occupy three IDs.
+example : (balancedOutputGate 0 0).val = 2 := by
+  rw [balancedOutputGate_val]
+  decide
+
+-- A layer query on the compiled Dyck circuit uses workspace linear in the gate ID length.
+open ComputableInSpace in
+example : ComputableInSpace (fun g => (dyck1Circuit []).layer g)
+    (Fin.valEmbedding.trans encNat) encNat (fun g => (encNat g.val).length) := by
+  have hid := budget_id
+    (enc := (Fin.valEmbedding (n := compiledGateCount 1 1 0 0 0 1)).trans encNat) (.refl _)
+  exact balancedCircuitFin_layer_inSpace (budget_const _) (budget_const _)
+    (hid.of_enc_eq fun _ => rfl)
 
 end CslibFrontierTests.AuxPDACircuitCompiler
