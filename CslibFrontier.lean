@@ -7417,6 +7417,7 @@ public import CslibFrontier.Probability.SaksZhou.Sweep
 public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.LowerRank
+public import CslibFrontier.Computability.Complexity.Algebraic.MatrixMulExponent
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.FromPPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Replicate
 public import CslibFrontier.Crypto.Primitives.Garbling.OneHot
@@ -10677,6 +10678,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Insert
 public import CslibFrontier.Crypto.Computational.MLDSA.SplitMatrix
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.PolySchedule
+public import CslibFrontier.Computability.Complexity.Algebraic.KoiranSLP
 public import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Interp
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.IndependentSources
