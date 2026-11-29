@@ -22,37 +22,28 @@ distance (`Cslib.Algorithms.Lean.EditDistance.editDist Costs.unit`), its charact
 deletion-substitution scripts to a common target word, and the exact guard-padding reduction from
 substring pattern matching distance to global edit distance:
 
-* **Metric and subadditivity laws**: reflexivity (`editDist_unit_self`), symmetry
-  (`editDist_unit_comm`), identity of indiscernibles (`editDist_unit_eq_zero_iff`), triangle
-  inequality (`editDist_unit_triangle`), concatenation subadditivity (`editDist_unit_append`),
-  symbol-count lower bounds (`count_sub_le_editDist_unit`), and 1-Lipschitz stability under
-  `List.filter` (`editDist_unit_filter_le`).
+* **Symbol-count and filter bounds**: symbol-count lower bounds (`count_sub_le_editDist_unit`)
+  and 1-Lipschitz stability under `List.filter` (`editDist_unit_filter_le`), building on the
+  shared metric and concatenation laws in `EditDistance.Basic` and `EditDistance.Unit`.
 * **Common-target deletion-substitution characterization** (`IsDelSubScript`,
   `isLeast_delSub_common_target`): `editDist Costs.unit x y` equals the least total cost over all
   common target words `z` of transforming `x` to `z` and `y` to `z` using only deletions and
   substitutions (no insertions).
-* **Pattern matching distance and fresh-guard reduction** (`contiguousSubseqs`, `patternDist`,
-  `isLeast_patternDist`, `editDist_unit_guard_pad_eq_patternDist`): defines the minimum edit
-  distance from a pattern `p` to all contiguous substrings (`List.IsInfix`) of a text `t`, and
-  proves that flanking `p` on both sides with `|t|` copies of a fresh symbol `g ∉ t` satisfies
+* **Pattern matching distance and fresh-guard reduction** (`patternDist`, `isLeast_patternDist`,
+  `editDist_unit_guard_pad_eq_patternDist`): defines the minimum edit distance from a pattern `p`
+  to all contiguous substrings (`List.IsInfix`) of a text `t`, and proves that flanking `p` on both
+  sides with `|t|` copies of a fresh symbol `g ∉ t` satisfies
   `editDist Costs.unit (g^{|t|} ++ p ++ g^{|t|}) t = 2 * |t| + patternDist p t`.
 
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.EditDistance.IsDelSubScript`: predicate on `EditScript α`
   forbidding insertions.
-* `Cslib.Algorithms.Lean.EditDistance.contiguousSubseqs`: enumeration of all contiguous
-  substrings of a list.
 * `Cslib.Algorithms.Lean.EditDistance.patternDist`: minimum unit-cost edit distance from a
   pattern word to all contiguous substrings of a text word.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.EditDistance.editDist_unit_self`
-* `Cslib.Algorithms.Lean.EditDistance.editDist_unit_comm`
-* `Cslib.Algorithms.Lean.EditDistance.editDist_unit_eq_zero_iff`
-* `Cslib.Algorithms.Lean.EditDistance.editDist_unit_triangle`
-* `Cslib.Algorithms.Lean.EditDistance.editDist_unit_append`
 * `Cslib.Algorithms.Lean.EditDistance.count_sub_le_editDist_unit`
 * `Cslib.Algorithms.Lean.EditDistance.editDist_unit_filter_le`
 * `Cslib.Algorithms.Lean.EditDistance.isLeast_delSub_common_target`
@@ -67,22 +58,6 @@ namespace Cslib.Algorithms.Lean.EditDistance
 open Cslib.Algorithms.Lean.EditDistance
 
 /-! ### 1. Metric and Lipschitz properties of unit-cost edit distance -/
-
-theorem editDist_unit_append {α : Type*} [DecidableEq α] (x₁ x₂ y₁ y₂ : List α) :
-    editDist Costs.unit (x₁ ++ x₂) (y₁ ++ y₂) ≤
-      editDist Costs.unit x₁ y₁ + editDist Costs.unit x₂ y₂ := by
-  let s := optScript Costs.unit x₁ y₁ ++ optScript Costs.unit x₂ y₂
-  have hsrc : EditScript.src s = x₁ ++ x₂ := by
-    rw [EditScript.src_append, src_optScript, src_optScript]
-  have htgt : EditScript.tgt s = y₁ ++ y₂ := by
-    rw [EditScript.tgt_append, tgt_optScript, tgt_optScript]
-  have hcost : EditScript.cost Costs.unit s =
-      editDist Costs.unit x₁ y₁ + editDist Costs.unit x₂ y₂ := by
-    rw [EditScript.cost_append, cost_optScript, cost_optScript]
-  calc editDist Costs.unit (x₁ ++ x₂) (y₁ ++ y₂)
-      = editDist Costs.unit (EditScript.src s) (EditScript.tgt s) := by rw [hsrc, htgt]
-    _ ≤ EditScript.cost Costs.unit s := editDist_le_cost Costs.unit s
-    _ = editDist Costs.unit x₁ y₁ + editDist Costs.unit x₂ y₂ := hcost
 
 private theorem count_src_sub_tgt_le_cost {α : Type*} [DecidableEq α] (c : α) (s : EditScript α) :
     (EditScript.src s).count c - (EditScript.tgt s).count c ≤ EditScript.cost Costs.unit s := by
@@ -328,72 +303,20 @@ theorem isLeast_patternDist {α : Type*} [DecidableEq α] (p t : List α) :
   rintro c ⟨x, hx, rfl⟩
   exact patternDist_le_of_infix hx
 
-private def splitSrcAux {α : Type*} : ℕ → EditScript α → EditScript α × EditScript α
-  | 0, s => ([], s)
-  | _ + 1, [] => ([], [])
-  | k + 1, .ins b :: s =>
-    let p := splitSrcAux (k + 1) s
-    (.ins b :: p.1, p.2)
-  | k + 1, .del a :: s =>
-    let p := splitSrcAux k s
-    (.del a :: p.1, p.2)
-  | k + 1, .sub a b :: s =>
-    let p := splitSrcAux k s
-    (.sub a b :: p.1, p.2)
-
-private theorem splitSrcAux_spec {α : Type*} [DecidableEq α] :
-    ∀ (s : EditScript α) (u v : List α),
-      EditScript.src s = u ++ v →
-      EditScript.src (splitSrcAux u.length s).1 = u ∧
-      EditScript.src (splitSrcAux u.length s).2 = v ∧
-      EditScript.tgt (splitSrcAux u.length s).1 ++
-        EditScript.tgt (splitSrcAux u.length s).2 = EditScript.tgt s ∧
-      EditScript.cost Costs.unit (splitSrcAux u.length s).1 +
-        EditScript.cost Costs.unit (splitSrcAux u.length s).2 = EditScript.cost Costs.unit s
-  | [], u, v, hsrc => by
-    simp only [EditScript.src_nil, eq_comm, List.append_eq_nil_iff] at hsrc
-    rcases hsrc with ⟨rfl, rfl⟩
-    simp [splitSrcAux]
-  | op :: s, [], v, hsrc => by
-    simp [splitSrcAux, hsrc]
-  | .del a :: s, c :: u, v, hsrc => by
-    simp only [EditScript.src_cons, EditOp.src, List.cons_append, List.nil_append,
-      List.cons.injEq] at hsrc
-    rcases hsrc with ⟨rfl, hsrc'⟩
-    obtain ⟨h1, h2, h3, h4⟩ := splitSrcAux_spec s u v hsrc'
-    refine ⟨by simp [splitSrcAux, EditOp.src, h1], by simpa [splitSrcAux] using h2,
-      by simp [splitSrcAux, EditOp.tgt, h3], ?_⟩
-    simp only [List.length_cons, splitSrcAux, EditScript.cost_cons]; omega
-  | .ins b :: s, c :: u, v, hsrc => by
-    simp only [EditScript.src_cons, EditOp.src, List.nil_append] at hsrc
-    obtain ⟨h1, h2, h3, h4⟩ := splitSrcAux_spec s (c :: u) v hsrc
-    simp only [List.length_cons] at h1 h2 h3 h4
-    refine ⟨by simp [splitSrcAux, EditOp.src, h1], by simpa [splitSrcAux] using h2,
-      by simp [splitSrcAux, EditOp.tgt, h3], ?_⟩
-    simp only [List.length_cons, splitSrcAux, EditScript.cost_cons]; omega
-  | .sub a b :: s, c :: u, v, hsrc => by
-    simp only [EditScript.src_cons, EditOp.src, List.cons_append, List.nil_append,
-      List.cons.injEq] at hsrc
-    rcases hsrc with ⟨rfl, hsrc'⟩
-    obtain ⟨h1, h2, h3, h4⟩ := splitSrcAux_spec s u v hsrc'
-    refine ⟨by simp [splitSrcAux, EditOp.src, h1], by simpa [splitSrcAux] using h2,
-      by simp [splitSrcAux, EditOp.tgt, h3], ?_⟩
-    simp only [List.length_cons, splitSrcAux, EditScript.cost_cons]; omega
-
-private theorem exists_split_src_three {α : Type*} [DecidableEq α] (s : EditScript α)
-    (u₁ u₂ u₃ : List α) (hsrc : EditScript.src s = u₁ ++ u₂ ++ u₃) :
+private theorem exists_split_src_three {α : Type*} [DecidableEq α]
+    (s : EditScript α) (u₁ u₂ u₃ : List α)
+    (hsrc : EditScript.src s = u₁ ++ u₂ ++ u₃) :
     ∃ s₁ s₂ s₃ : EditScript α,
-      EditScript.src s₁ = u₁ ∧ EditScript.src s₂ = u₂ ∧ EditScript.src s₃ = u₃ ∧
+      EditScript.src s₁ = u₁ ∧
+      EditScript.src s₂ = u₂ ∧
+      EditScript.src s₃ = u₃ ∧
       EditScript.tgt s₁ ++ EditScript.tgt s₂ ++ EditScript.tgt s₃ = EditScript.tgt s ∧
       EditScript.cost Costs.unit s₁ + EditScript.cost Costs.unit s₂ +
         EditScript.cost Costs.unit s₃ = EditScript.cost Costs.unit s := by
   rw [List.append_assoc] at hsrc
-  obtain ⟨h1, h23, ht1, hc1⟩ := splitSrcAux_spec s u₁ (u₂ ++ u₃) hsrc
-  set s₁ := (splitSrcAux u₁.length s).1
-  set s₂₃ := (splitSrcAux u₁.length s).2
-  obtain ⟨h2, h3, ht2, hc2⟩ := splitSrcAux_spec s₂₃ u₂ u₃ h23
-  refine ⟨s₁, (splitSrcAux u₂.length s₂₃).1, (splitSrcAux u₂.length s₂₃).2,
-    h1, h2, h3, ?_, by omega⟩
+  obtain ⟨s₁, s₂₃, _, h1, h23, ht1, hc1⟩ := EditScript.exists_split_src Costs.unit s hsrc
+  obtain ⟨s₂, s₃, _, h2, h3, ht2, hc2⟩ := EditScript.exists_split_src Costs.unit s₂₃ h23
+  refine ⟨s₁, s₂, s₃, h1, h2, h3, ?_, by omega⟩
   rw [List.append_assoc, ht2, ht1]
 
 private theorem editDist_unit_replicate_le {α : Type*} [DecidableEq α] (g : α) :
@@ -433,7 +356,7 @@ theorem editDist_unit_guard_pad_eq_patternDist {α : Type*} [DecidableEq α]
           (List.replicate (M - u.length) g ++ List.replicate u.length g) ([] ++ u) ≤
           editDist Costs.unit (List.replicate (M - u.length) g) [] +
             editDist Costs.unit (List.replicate u.length g) u :=
-        editDist_unit_append _ _ _ _
+        editDist_append_le Costs.unit _ _ _ _
       have hdel : editDist Costs.unit (List.replicate (M - u.length) g) [] = M - u.length := by
         simp [editDist_nil_right]
       have hrep := editDist_unit_replicate_le g u
@@ -445,7 +368,7 @@ theorem editDist_unit_guard_pad_eq_patternDist {α : Type*} [DecidableEq α]
           (List.replicate w.length g ++ List.replicate (M - w.length) g) (w ++ []) ≤
           editDist Costs.unit (List.replicate w.length g) w +
             editDist Costs.unit (List.replicate (M - w.length) g) [] :=
-        editDist_unit_append _ _ _ _
+        editDist_append_le Costs.unit _ _ _ _
       have hdel : editDist Costs.unit (List.replicate (M - w.length) g) [] = M - w.length := by
         simp [editDist_nil_right]
       have hrep := editDist_unit_replicate_le g w
@@ -454,9 +377,9 @@ theorem editDist_unit_guard_pad_eq_patternDist {α : Type*} [DecidableEq α]
     have hrhs_eq : editDist Costs.unit (List.replicate M g ++ p ++ List.replicate M g) t =
         editDist Costs.unit (List.replicate M g ++ p ++ List.replicate M g) (u ++ x ++ w) :=
       congrArg _ ht.symm
-    have happ1 := editDist_unit_append
+    have happ1 := editDist_append_le Costs.unit
       (List.replicate M g ++ p) (List.replicate M g) (u ++ x) w
-    have happ2 := editDist_unit_append (List.replicate M g) p u x
+    have happ2 := editDist_append_le Costs.unit (List.replicate M g) p u x
     rw [hrhs_eq]
     omega
   · let s := optScript Costs.unit (List.replicate M g ++ p ++ List.replicate M g) t

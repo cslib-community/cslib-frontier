@@ -575,54 +575,34 @@ theorem editDist_padEditEmbed_eq (sep : α) {x y : List α} (hlen : x.length = y
   have hcost_le_d : EditScript.cost Costs.unit s ≤ d :=
     hcost ▸ hub.trans (listHammingDist_le_length x y)
   have hyi : ∀ j : Fin d, j.val < y.length := fun j ↦ by omega
-  have hactive_x : ∀ p (hp : p < (EditScript.src s).length), (EditScript.src s)[p] ≠ sep →
-      ∃ j : Fin d, p = j.val * (d + 1) ∧ (EditScript.src s)[p] = x[j.val]'j.isLt := by
-    intro p hp hne
-    have hplen : p < d * (d + 1) := by simpa [hsrc, d] using hp
-    have hmod : p % (d + 1) = 0 := by
+  have hactive : ∀ (z : List α) (hz : z.length = d) (w : List α) (hw : w = padEditEmbed sep z)
+      (q : ℕ) (hq : q < w.length), w[q] ≠ sep →
+      ∃ j : Fin d, q = j.val * (d + 1) ∧ w[q] = z[j.val]'(by omega) := by
+    intro z hz w hw q hq hne
+    have hqlen : q < z.length * (z.length + 1) := by simpa [hw] using hq
+    have hmod : q % (z.length + 1) = 0 := by
       by_contra hm
       apply hne
-      have hget : (EditScript.src s)[p] = (padEditEmbed sep x)[p]'(by simpa [d] using hplen) := by
-        simp [hsrc]
+      have hget : w[q] = (padEditEmbed sep z)[q]'(by simpa using hqlen) := by simp [hw]
       rw [hget]
-      exact getElem_padEditEmbed_of_mod_ne_zero sep x hplen hm
-    let j : Fin d := ⟨p / (d + 1), Nat.div_lt_of_lt_mul (by linarith)⟩
-    have hpj : p = j.val * (d + 1) := by
-      have := Nat.div_add_mod p (d + 1)
-      rw [hmod, add_zero, mul_comm] at this
-      exact this.symm
-    refine ⟨j, hpj, ?_⟩
-    have hget : (EditScript.src s)[p] = (padEditEmbed sep x)[j.val * (d + 1)]'(by
-        rw [length_padEditEmbed]
-        exact Nat.mul_lt_mul_of_pos_right j.isLt (Nat.succ_pos d)) := by
-      simp [hsrc, hpj]
-    rw [hget]
-    exact getElem_padEditEmbed_mul sep x j.isLt
-  have hactive_y : ∀ q (hq : q < (EditScript.tgt s).length), (EditScript.tgt s)[q] ≠ sep →
-      ∃ j : Fin d, q = j.val * (d + 1) ∧ (EditScript.tgt s)[q] = y[j.val]'(hyi j) := by
-    intro q hq hne
-    have hqlen : q < y.length * (y.length + 1) := by simpa [htgt] using hq
-    have hmod : q % (y.length + 1) = 0 := by
-      by_contra hm
-      apply hne
-      have hget : (EditScript.tgt s)[q] = (padEditEmbed sep y)[q]'(by simpa using hqlen) := by
-        simp [htgt]
-      rw [hget]
-      exact getElem_padEditEmbed_of_mod_ne_zero sep y hqlen hm
-    have hqd : q < d * (d + 1) := by rwa [hylen] at hqlen
-    have hmod_d : q % (d + 1) = 0 := by rwa [hylen] at hmod
+      exact getElem_padEditEmbed_of_mod_ne_zero sep z hqlen hm
+    have hqd : q < d * (d + 1) := by rwa [hz] at hqlen
+    have hmod_d : q % (d + 1) = 0 := by rwa [hz] at hmod
     let j : Fin d := ⟨q / (d + 1), Nat.div_lt_of_lt_mul (by linarith)⟩
     have hqj : q = j.val * (d + 1) := by
       have := Nat.div_add_mod q (d + 1)
       rw [hmod_d, add_zero, mul_comm] at this
       exact this.symm
     refine ⟨j, hqj, ?_⟩
-    have hget : (EditScript.tgt s)[q] = (padEditEmbed sep y)[j.val * (y.length + 1)]'(by
+    have hjz : j.val < z.length := by omega
+    have hget : w[q] = (padEditEmbed sep z)[j.val * (z.length + 1)]'(by
         rw [length_padEditEmbed]
-        exact Nat.mul_lt_mul_of_pos_right (hyi j) (Nat.succ_pos _)) := by
-      simp [htgt, hqj, hylen]
+        exact Nat.mul_lt_mul_of_pos_right hjz (Nat.succ_pos _)) := by
+      simp [hw, hqj, hz]
     rw [hget]
-    exact getElem_padEditEmbed_mul sep y (hyi j)
+    exact getElem_padEditEmbed_mul sep z hjz
+  have hactive_x := hactive x hxlen (EditScript.src s) hsrc
+  have hactive_y := hactive y hylen (EditScript.tgt s) htgt
   have hsame_idx : ∀ (i j : Fin d) (t : Fin s.length),
       srcPos s t.val = i.val * (d + 1) → tgtPos s t.val = j.val * (d + 1) → i = j := by
     intro i j t hsp htp
