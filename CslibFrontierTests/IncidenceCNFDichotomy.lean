@@ -5,6 +5,7 @@ Authors: Vincent Liew
 -/
 
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 /-! Tests for the exponential bound for the incidence-graph 2-CNF from either case of ports, through
 an ordinary import: callers of the main theorem from each hypothesis, of the ports bound for
@@ -67,7 +68,20 @@ example {F : Type} [Field F] [CharP F 2]
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ A : Circuit (arithSignature F) (n + n.choose 2) 1,
       A.IsSyntacticallyMultilinear → A.ComputesMultilinear (fn n) →
         (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ A.size := by
-  obtain ⟨δ, hδ, h⟩ := exists_rpow_le_of_charTwo F h
+  obtain ⟨δ, hδ, h⟩ := exists_rpow_le_of_charTwo F (AlgebraicClosure F) h
   exact ⟨δ, hδ, h.mono fun _ hn => hn.1⟩
+
+-- Over any infinite extension of a field of characteristic two, either bound gives both
+-- conclusions with one exponent.
+example {F K : Type} [Field F] [CharP F 2] [Field K] [Algebra F K] [Infinite K]
+    (h : PortsHCBound K ∨ NoPortsCutBound K) :
+    ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop,
+      (∀ A : Circuit (arithSignature F) (n + n.choose 2) 1, A.IsSyntacticallyMultilinear →
+        A.ComputesMultilinear (fn n) →
+          (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ A.size) ∧
+      ∀ {k : ℕ} (B : BranchingPrograms.NBP (Fin (n + n.choose 2)) Bool k), B.IsReadOnce →
+        (∀ z, B.AcceptsParity z ↔ fn n z = true) →
+          (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 2 + 5 * B.wireCount :=
+  exists_rpow_le_of_charTwo F K h
 
 end CslibFrontierTests.IncidenceCNFDichotomy

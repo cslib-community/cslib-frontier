@@ -11,7 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditi
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -64,7 +65,7 @@ ports is left to the layer that proves the two bounds.
 * `Cslib.Circuits.IncidenceCNF.exists_rpow_le_wireCount_of_isReadOnce`: for read-once parity
   branching programs over a field of characteristic two (Corollary 3).
 * `Cslib.Circuits.IncidenceCNF.exists_rpow_le_of_charTwo`: in characteristic two, with the case
-  bounds over the algebraic closure, circuits and read-once parity branching programs.
+  bounds over a chosen infinite extension field, circuits and read-once parity branching programs.
 
 ## References
 
@@ -90,23 +91,14 @@ ports: for some `ε > 0`, every arithmetic circuit computing `HC_m` over `K` has
 
 /-! ### Asymptotics -/
 
-/-- `C n ^ β + D ≤ n ^ γ` for every large `n`, when `0 < β < γ`. -/
+/-- `C n ^ β + D ≤ n ^ γ` for every large `n`, when `0 < β < γ`: the constant `D` is at most
+`|D| n ^ β`, and `(C + |D|) n ^ β ≤ n ^ γ` by `Cslib.eventually_mul_rpow_le_rpow`. -/
 private theorem eventually_const_mul_rpow_add_le {β γ : ℝ} (hβ : 0 < β) (hβγ : β < γ) (C D : ℝ) :
     ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ β + D ≤ (n : ℝ) ^ γ := by
-  have ht := (tendsto_rpow_atTop (by linarith : 0 < γ - β)).comp
-    (tendsto_natCast_atTop_atTop (R := ℝ))
-  filter_upwards [ht.eventually_ge_atTop (|C| + |D| + 1), eventually_ge_atTop 1] with n hn hn1
-  simp only [Function.comp_apply] at hn
+  filter_upwards [eventually_mul_rpow_le_rpow hβγ (C + |D|), eventually_ge_atTop 1] with n hn hn1
   have h1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1
-  set x := (n : ℝ) ^ β
-  set y := (n : ℝ) ^ (γ - β)
-  have hxy : (n : ℝ) ^ γ = x * y := by
-    rw [← rpow_add (by linarith)]; ring_nf
-  have hx1 : 1 ≤ x := one_le_rpow h1 hβ.le
-  rw [hxy]
-  have h2 := mul_le_mul_of_nonneg_left hn (by linarith : 0 ≤ x)
-  have h3 := mul_le_mul_of_nonneg_left hx1 (abs_nonneg D)
-  have h4 := mul_le_mul_of_nonneg_right (le_abs_self C) (by linarith : 0 ≤ x)
+  have hx1 : 1 ≤ (n : ℝ) ^ β := one_le_rpow h1 hβ.le
+  have := mul_le_mul_of_nonneg_left hx1 (abs_nonneg D)
   nlinarith [le_abs_self D]
 
 /-- For `m = ⌊√n / 8⌋`, every large `n` has `m₀ ≤ m`, `2 ≤ m`, `64 m² ≤ n` and `√n / 16 ≤ m`. -/
@@ -418,15 +410,17 @@ theorem exists_rpow_le_wireCount_of_isReadOnce (K : Type) [Field K] [Infinite K]
 
 /-- **Characteristic two, relative to HC.** This is not Theorem 1 of
 [Anonymous][Anonymous2026MonotoneCNF]: over a field `F` of characteristic two, it assumes the
-Hamiltonian cycle bound or the cut bound over the algebraic closure of `F` (both adapted from the
-papers; Proposition 13 is posed over an algebraically closed field of characteristic two). From
-either, for some `δ > 0` and every large `n`, with `N = n + n (n - 1) / 2`:
+Hamiltonian cycle bound or the cut bound over a chosen infinite extension field `K` of `F` (both
+adapted from the papers). Proposition 13 is posed over an uncountable algebraically closed field of
+characteristic two, which is one choice of `K`; the algebraic closure of `F` is another, countable
+when `F` is finite. From either, for some `δ > 0` and every large `n`, with
+`N = n + n (n - 1) / 2`:
 * every syntactically multilinear arithmetic circuit over `F` computing the multilinear
   representative of the 2-CNF has at least `2 ^ (N ^ δ)` gates;
 * every syntactic read-once parity branching program computing the 2-CNF with `w` wires has
   `2 ^ (N ^ δ) ≤ 2 + 5 w` [Anonymous, Corollary 3][Anonymous2026MonotoneCNF]. -/
-theorem exists_rpow_le_of_charTwo (F : Type) [Field F] [CharP F 2]
-    (h : PortsHCBound (AlgebraicClosure F) ∨ NoPortsCutBound (AlgebraicClosure F)) :
+theorem exists_rpow_le_of_charTwo (F K : Type) [Field F] [CharP F 2] [Field K] [Algebra F K]
+    [Infinite K] (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop,
       (∀ A : Circuit (arithSignature F) (n + n.choose 2) 1, A.IsSyntacticallyMultilinear →
         A.ComputesMultilinear (fn n) →
@@ -434,8 +428,9 @@ theorem exists_rpow_le_of_charTwo (F : Type) [Field F] [CharP F 2]
       ∀ {k : ℕ} (B : BranchingPrograms.NBP (Fin (n + n.choose 2)) Bool k), B.IsReadOnce →
         (∀ z, B.AcceptsParity z ↔ fn n z = true) →
           (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 2 + 5 * B.wireCount := by
-  obtain ⟨δ₁, hδ₁, h₁⟩ := exists_rpow_le_size_of_bound F (AlgebraicClosure F) h
-  obtain ⟨δ₂, hδ₂, h₂⟩ := exists_rpow_le_wireCount_of_isReadOnce (AlgebraicClosure F) h
+  have : CharP K 2 := charP_of_injective_algebraMap (algebraMap F K).injective 2
+  obtain ⟨δ₁, hδ₁, h₁⟩ := exists_rpow_le_size_of_bound F K h
+  obtain ⟨δ₂, hδ₂, h₂⟩ := exists_rpow_le_wireCount_of_isReadOnce K h
   refine ⟨min δ₁ δ₂, lt_min hδ₁ hδ₂, ?_⟩
   filter_upwards [h₁, h₂, eventually_ge_atTop 1] with n hn₁ hn₂ hn
   have hN : (1 : ℝ) ≤ ((n + n.choose 2 : ℕ) : ℝ) := by
