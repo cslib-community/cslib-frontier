@@ -199,8 +199,21 @@ instance SliceCfg.instDecidableInBounds {W : Type*} {a b : ℕ} (c : SliceCfg W 
     Decidable c.inBounds :=
   Fintype.decidableForallFintype
 
-/-- Main interval-parse-tree sum identity: summing `rootInd * ∏ nodeWeight * ∏ H1(Wleaf)` over all
-in-bounds `SliceCfg W a b` equals `H w (b - a + 1)`. -/
+/-- Weighted contribution of a single interval parse-tree configuration `c : SliceCfg W a b`
+for root wire `w`, bilinear coefficients `β`, and leaf values `H · 1` (zero when out of bounds). -/
+@[expose] noncomputable def SliceCfg.weight {W : Type*} [Fintype W] [DecidableEq W] [Nonempty W]
+    {P : Type*} [CommRing P] [Algebra K P]
+    (H : W → ℕ → P) (β : W → ℕ → ℕ → W → W → K) {a b : ℕ}
+    (w : W) (c : SliceCfg W a b) : P :=
+  open scoped Classical in
+  if c.inBounds then
+    algebraMap K P (intervalRootInd c.l c.r c.Wint c.Wleaf a b w *
+      ∏ m ∈ Finset.Ico a b, intervalNodeWeight β c.l c.r c.Wint c.Wleaf m) *
+    ∏ i ∈ Finset.Icc a b, H (c.Wleaf i) 1
+  else 0
+
+/-- Main interval-parse-tree sum identity: summing `c.weight H β w` over all `c : SliceCfg W a b`
+equals `H w (b - a + 1)`. -/
 theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty W]
     {P : Type*} [CommRing P] [Algebra K P]
     (H : W → ℕ → P) (β : W → ℕ → ℕ → W → W → K)
@@ -208,12 +221,7 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
       H w d = ∑ k ∈ Finset.Ico 1 d, ∑ u : W, ∑ v : W,
         algebraMap K P (β w d k u v) * H u k * H v (d - k)) :
     ∀ (len a b : ℕ), b - a = len → a ≤ b → ∀ w : W,
-      (∑ c : SliceCfg W a b,
-        if c.inBounds then
-          algebraMap K P (intervalRootInd c.l c.r c.Wint c.Wleaf a b w *
-            ∏ m ∈ Finset.Ico a b, intervalNodeWeight β c.l c.r c.Wint c.Wleaf m) *
-          ∏ i ∈ Finset.Icc a b, H (c.Wleaf i) 1
-        else 0) = H w (b - a + 1) := by
+      (∑ c : SliceCfg W a b, c.weight H β w) = H w (b - a + 1) := by
   classical
   intro len
   induction len using Nat.strongRecOn with
@@ -238,13 +246,13 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
           right_inv := fun _ => rfl }
       rw [← e.symm.sum_comp, Finset.sum_eq_single w]
       · have hB : (e.symm w).inBounds := fun j => (j.cast h0).elim0
-        rw [ite_eq_left_iff.2 fun h => absurd hB h]
+        rw [SliceCfg.weight, ite_eq_left_iff.2 fun h => absurd hB h]
         simp only [Nat.sub_self, Finset.Ico_self, Finset.prod_empty, mul_one,
           Finset.Icc_self, Finset.prod_singleton, intervalRootInd, SliceCfg.Wleaf, le_rfl,
           and_self, ↓reduceIte, ↓reduceDIte, e, Equiv.coe_fn_symm_mk, map_one, one_mul]
       · intro w' _ hne
         have hB : (e.symm w').inBounds := fun j => (j.cast h0).elim0
-        rw [ite_eq_left_iff.2 fun h => absurd hB h]
+        rw [SliceCfg.weight, ite_eq_left_iff.2 fun h => absurd hB h]
         simp only [Finset.Ico_self, Finset.prod_empty, mul_one,
           intervalRootInd, SliceCfg.Wleaf, le_rfl, and_self, ↓reduceIte, ↓reduceDIte, e,
           Equiv.coe_fn_symm_mk, hne, map_zero, zero_mul]
@@ -258,11 +266,8 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
         (∀ m ∈ Finset.Ico a b, m + 1 < c.r m →
           ∃ mR, m + 1 ≤ mR ∧ mR < c.r m ∧ c.l mR = m + 1 ∧ c.r mR = c.r m)
       have hterm_zero_of_not_good (c : SliceCfg W a b) (hng : ¬Good c) :
-          (if c.inBounds then
-            algebraMap K P (intervalRootInd c.l c.r c.Wint c.Wleaf a b w *
-              ∏ m ∈ Finset.Ico a b, intervalNodeWeight β c.l c.r c.Wint c.Wleaf m) *
-            ∏ i ∈ Finset.Icc a b, H (c.Wleaf i) 1
-          else 0) = 0 := by
+          c.weight H β w = 0 := by
+        dsimp only [SliceCfg.weight]
         by_cases hB : c.inBounds
         · rw [ite_eq_left_iff.2 fun h => absurd hB h]
           by_cases hroot : ∃ m₀ ∈ Finset.Ico a b, c.l m₀ = a ∧ c.r m₀ = b ∧ c.Wint m₀ = w
@@ -328,12 +333,7 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
         · have := hdec.2.2 m₁ (by omega) (Finset.mem_Ico.1 hm₁).2
           have := (Finset.mem_Ico.1 hm₀).1
           omega
-      let F (a' b' : ℕ) (w' : W) (c : SliceCfg W a' b') : P :=
-        if c.inBounds then
-          algebraMap K P (intervalRootInd c.l c.r c.Wint c.Wleaf a' b' w' *
-            ∏ m ∈ Finset.Ico a' b', intervalNodeWeight β c.l c.r c.Wint c.Wleaf m) *
-          ∏ i ∈ Finset.Icc a' b', H (c.Wleaf i) 1
-        else 0
+      let F (a' b' : ℕ) (w' : W) (c : SliceCfg W a' b') : P := c.weight H β w'
       change ∑ c : SliceCfg W a b, F a b w c = H w (b - a + 1)
       have hsplit_sum :
           ∑ c : SliceCfg W a b, F a b w c =
@@ -501,7 +501,7 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
                 algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
                   F a m₀ u cL * F (m₀ + 1) b v cR := by
           have hm0 := Finset.mem_Ico.1 hm₀
-          dsimp only [F]
+          dsimp only [F, SliceCfg.weight, SliceCfg.weight]
           by_cases hB : cL.inBounds ∧ cR.inBounds
           · obtain ⟨hBL, hBR⟩ := hB
             simp only [(hglue_inBounds m₀ hm₀ cL cR).2 ⟨hBL, hBR⟩, hBL, hBR, ↓reduceIte]
@@ -687,31 +687,24 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
             · funext i
               have := congrFun hwLEq ⟨i.val, by omega⟩
               simpa [glue, show a + i.val ≤ m₁ by omega] using this
-          · refine SliceCfg.ext ?_ ?_ ?_ ?_
+          · have hR_idx (j : Fin (b - (m₁ + 1))) :
+                ¬(a + (m₁ + 1 - a + j.val) < m₁) ∧ ¬(a + (m₁ + 1 - a + j.val) = m₁) ∧
+                  (⟨a + (m₁ + 1 - a + j.val) - (m₁ + 1), by omega⟩ : Fin (b - (m₁ + 1))) = j :=
+              ⟨by omega, by omega, Fin.ext (by dsimp only; omega)⟩
+            refine SliceCfg.ext ?_ ?_ ?_ ?_
             · funext j; ext
+              obtain ⟨hnot1, hnot2, hsub⟩ := hR_idx j
               have := congrArg Fin.val (congrFun hlEq ⟨m₁ + 1 - a + j.val, by omega⟩)
-              have hnot1 : ¬(a + (m₁ + 1 - a + j.val) < m₁) := by omega
-              have hnot2 : ¬(a + (m₁ + 1 - a + j.val) = m₁) := by omega
-              have hsub : (⟨a + (m₁ + 1 - a + j.val) - (m₁ + 1), by omega⟩ :
-                  Fin (b - (m₁ + 1))) = j := Fin.ext (by dsimp only; omega)
               simp only [glue, hnot1, hnot2, ↓reduceDIte, hsub] at this
-              dsimp only
-              omega
+              dsimp only; omega
             · funext j; ext
+              obtain ⟨hnot1, hnot2, hsub⟩ := hR_idx j
               have := congrArg Fin.val (congrFun hrEq ⟨m₁ + 1 - a + j.val, by omega⟩)
-              have hnot1 : ¬(a + (m₁ + 1 - a + j.val) < m₁) := by omega
-              have hnot2 : ¬(a + (m₁ + 1 - a + j.val) = m₁) := by omega
-              have hsub : (⟨a + (m₁ + 1 - a + j.val) - (m₁ + 1), by omega⟩ :
-                  Fin (b - (m₁ + 1))) = j := Fin.ext (by dsimp only; omega)
               simp only [glue, hnot1, hnot2, ↓reduceDIte, hsub] at this
-              dsimp only
-              omega
+              dsimp only; omega
             · funext j
+              obtain ⟨hnot1, hnot2, hsub⟩ := hR_idx j
               have := congrFun hwIEq ⟨m₁ + 1 - a + j.val, by omega⟩
-              have hnot1 : ¬(a + (m₁ + 1 - a + j.val) < m₁) := by omega
-              have hnot2 : ¬(a + (m₁ + 1 - a + j.val) = m₁) := by omega
-              have hsub : (⟨a + (m₁ + 1 - a + j.val) - (m₁ + 1), by omega⟩ :
-                  Fin (b - (m₁ + 1))) = j := Fin.ext (by dsimp only; omega)
               simpa only [glue, hnot1, hnot2, ↓reduceDIte, hsub] using this
             · funext i
               have := congrFun hwLEq ⟨m₁ + 1 - a + i.val, by omega⟩

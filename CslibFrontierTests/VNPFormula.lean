@@ -17,12 +17,8 @@ homogeneous component `progHomog p w 2`. -/
 example {K : Type*} [CommRing K] {N s : ℕ}
     (p : Program (arithSignature K) N s) (w : Wire N s) :
     letI : Nonempty (Wire N s) := ⟨w⟩
-    (∑ c : SliceCfg (Wire N s) 0 1,
-      if c.inBounds then
-        algebraMap K (MvPolynomial (Fin N) K) (intervalRootInd c.l c.r c.Wint c.Wleaf 0 1 w *
-          ∏ m ∈ Finset.Ico 0 1, intervalNodeWeight (progBeta p) c.l c.r c.Wint c.Wleaf m) *
-        ∏ i ∈ Finset.Icc 0 1, progHomog p (c.Wleaf i) 1
-      else 0) = progHomog p w 2 := by
+    (∑ c : SliceCfg (Wire N s) 0 1, c.weight (progHomog p) (progBeta p) w) =
+      progHomog p w 2 := by
   let : Nonempty (Wire N s) := ⟨w⟩
   exact sum_sliceCfg_eq_homog (K := K) (P := MvPolynomial (Fin N) K)
     (progHomog p) (progBeta p)
