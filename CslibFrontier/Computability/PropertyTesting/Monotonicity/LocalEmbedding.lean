@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.PCP.LocalTest
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.EdgeTester
+public import CslibFrontier.Probability.IID
+public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance
@@ -19,6 +21,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
+import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Product
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Sqrt
@@ -60,7 +63,7 @@ amplification, and concrete instantiation with `Cslib.BitString.edgeTest`.
   `expect_sqrt_cubeNegSensitivity_le`, `localEmbedding_dist_and_sqrt_negSensitivity`:
   pointwise and expected square-root negative sensitivity pullbacks.
 * `Cslib.BitString.abs_distToMonotone_sub_le_dist`,
-  `abs_expect_sub_le_mul_dist`, `dist_bernoulliProdPMF_le`: statistical-distance stability.
+  `abs_expect_sub_le_mul_dist`, `dist_iid_coin_le`: statistical-distance stability.
 * `Cslib.BitString.pullbackLocalTest_sound_and_complete`,
   `repeatAll_pullbackLocalTest_sound_and_complete`, `pullback_edgeTest_sound_and_complete`:
   one-sided local-tester lifting and amplification.
@@ -70,85 +73,8 @@ public section
 
 namespace Cslib.BitString
 
-open Finset Function Cslib.PCP
+open Finset Function Cslib.PCP Cslib.Probability
 open scoped Cslib.Probability.PMF
-
-/-- The `p`-biased Bernoulli probability mass function on `Bool`, assigning mass `p` to `true` and
-`1 - p` to `false`. -/
-noncomputable def bernoulliPMF (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : PMF Bool :=
-  PMF.ofFintype (fun b : Bool ↦ ENNReal.ofReal (if b then p else 1 - p)) (by
-    rw [Fintype.sum_bool]
-    simp only [ite_true, Bool.false_eq_true, ite_false]
-    rw [← ENNReal.ofReal_add hp0 (by linarith)]
-    norm_num)
-
-theorem bernoulliPMF_apply (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (b : Bool) :
-    bernoulliPMF p hp0 hp1 b = ENNReal.ofReal (if b then p else 1 - p) := by
-  simp [bernoulliPMF]
-
-@[simp]
-theorem bernoulliPMF_true (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    (bernoulliPMF p hp0 hp1 true).toReal = p := by
-  rw [bernoulliPMF_apply]
-  simp [hp0]
-
-@[simp]
-theorem bernoulliPMF_false (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    (bernoulliPMF p hp0 hp1 false).toReal = 1 - p := by
-  rw [bernoulliPMF_apply]
-  simp [show 0 ≤ 1 - p by linarith]
-
-/-- The `n`-fold product `p`-biased measure `μ_p^{⊗ n}` on `{0, 1}^n = Fin n → Bool`. -/
-noncomputable def bernoulliProdPMF (n : ℕ) (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    PMF (Fin n → Bool) :=
-  Cslib.Probability.PMF.pi (fun _ : Fin n ↦ bernoulliPMF p hp0 hp1)
-
-theorem bernoulliProdPMF_eq_pi (n : ℕ) (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    bernoulliProdPMF n p hp0 hp1 =
-      Cslib.Probability.PMF.pi (fun _ : Fin n ↦ bernoulliPMF p hp0 hp1) := by
-  unfold bernoulliProdPMF; rfl
-
-/-- The `n`-fold product distribution `μ^{⊗ n}` on `Fin n → α`. -/
-noncomputable def prodPMF {α : Type*} [Finite α] (n : ℕ) (μ : PMF α) : PMF (Fin n → α) :=
-  Cslib.Probability.PMF.pi (fun _ : Fin n ↦ μ)
-
-theorem prodPMF_eq_pi {α : Type*} [Finite α] (n : ℕ) (μ : PMF α) :
-    prodPMF n μ = Cslib.Probability.PMF.pi (fun _ : Fin n ↦ μ) := by
-  unfold prodPMF; rfl
-
-theorem prodPMF_apply {α : Type*} [Finite α] (n : ℕ) (μ : PMF α) (x : Fin n → α) :
-    prodPMF n μ x = ∏ i : Fin n, μ (x i) :=
-  Cslib.Probability.PMF.pi_apply (fun _ : Fin n ↦ μ) x
-
-theorem prodPMF_uniformOfFintype {α : Type*} [Fintype α] [Nonempty α] (n : ℕ) :
-    prodPMF n (Cslib.Probability.PMF.uniformOfFintype α) =
-      Cslib.Probability.PMF.uniformOfFintype (Fin n → α) :=
-  Cslib.Probability.PMF.pi_uniformOfFintype
-
-/-- The uniform distribution `U_m` over `[m] = Fin m` (for `m > 0`). -/
-noncomputable def uniformFin (m : ℕ) [NeZero m] : PMF (Fin m) :=
-  Cslib.Probability.PMF.uniformOfFintype (Fin m)
-
-theorem uniformFin_apply (m : ℕ) [NeZero m] (a : Fin m) :
-    uniformFin m a = (m : ENNReal)⁻¹ := by
-  simp [uniformFin, Cslib.Probability.PMF.uniformOfFintype_apply]
-
-/-- The uniform distribution over the `r`-dimensional Boolean hypercube `Fin r → Bool`. -/
-noncomputable def uniformCube (r : ℕ) : PMF (Fin r → Bool) :=
-  Cslib.Probability.PMF.uniformOfFintype (Fin r → Bool)
-
-theorem uniformCube_eq (r : ℕ) :
-    uniformCube r = Cslib.Probability.PMF.uniformOfFintype (Fin r → Bool) := by
-  unfold uniformCube; rfl
-
-theorem uniformCube_apply (r : ℕ) (x : Fin r → Bool) :
-    uniformCube r x = ((2 ^ r : ℕ) : ENNReal)⁻¹ := by
-  simp [uniformCube, Cslib.Probability.PMF.uniformOfFintype_apply]
-
-theorem uniformCube_toReal (r : ℕ) (x : Fin r → Bool) :
-    (uniformCube r x).toReal = ((2 : ℝ) ^ r)⁻¹ := by
-  rw [uniformCube_apply]
-  simp
 
 /-! ### Distance to monotonicity and negative sensitivity -/
 
@@ -370,7 +296,7 @@ scoped instance instFintypeRelaxedLocalEmbeddingΩ {m r : ℕ} {μ₁ : PMF (Fin
 /-- `([m], μ₁)` can be `r`-locally embedded (into the uniform
 hypercube `({0, 1}^r, U)`). -/
 abbrev LocalEmbedding (m r : ℕ) (μ₁ : PMF (Fin m)) :=
-  RelaxedLocalEmbedding m r μ₁ (uniformCube r)
+  RelaxedLocalEmbedding m r μ₁ (PMF.uniformOfFintype (Fin r → Bool))
 
 /-- Predicate asserting that `([m], μ₁)` can be `r`-locally embedded in `({0, 1}^r, μ₂)`. -/
 @[expose] def CanRelaxedLocallyEmbed (m r : ℕ) (μ₁ : PMF (Fin m))
@@ -454,19 +380,19 @@ theorem monotone_liftedFunctionFlat {m r n : ℕ} {φ : (Fin r → Bool) → Fin
 
 /-! ### Distance preservation -/
 
-private theorem prodPMF_bind_embedding {m r n : ℕ} {μ₁ : PMF (Fin m)}
+private theorem iid_bind_embedding {m r n : ℕ} {μ₁ : PMF (Fin m)}
     {μ₂ : PMF (Fin r → Bool)} (E : RelaxedLocalEmbedding m r μ₁ μ₂) :
-    ((prodPMF n μ₁).bind fun y ↦
-      (prodPMF n E.P).map fun ω i ↦ E.Ψ (ω i) (y i)) = prodPMF n μ₂ := by
+    ((PMF.iid μ₁ n).bind fun y ↦
+      (PMF.iid E.P n).map fun ω i ↦ E.Ψ (ω i) (y i)) = PMF.iid μ₂ n := by
   have hmap : ∀ y : Fin n → Fin m,
-      ((prodPMF n E.P).map fun ω i ↦ E.Ψ (ω i) (y i)) =
+      ((PMF.iid E.P n).map fun ω i ↦ E.Ψ (ω i) (y i)) =
         Cslib.Probability.PMF.pi (fun i ↦ E.P.map fun ω ↦ E.Ψ ω (y i)) := by
     intro y
-    rw [prodPMF_eq_pi]
+    rw [PMF.iid_eq_pi]
     exact (Cslib.Probability.PMF.pi_map (fun _ : Fin n ↦ E.P)
       (fun i ω ↦ E.Ψ ω (y i))).symm
   simp_rw [hmap]
-  rw [prodPMF_eq_pi, prodPMF_eq_pi]
+  rw [PMF.iid_eq_pi, PMF.iid_eq_pi]
   rw [← Cslib.Probability.PMF.pi_bind (fun _ : Fin n ↦ μ₁)
     (fun _ y ↦ E.P.map fun ω ↦ E.Ψ ω y)]
   congr 1
@@ -479,46 +405,46 @@ of `([m], μ₁)` in `({0, 1}^r, μ₂)`, the lifted function `g` satisfies
 theorem distToMonotone_le_liftedFunction {m r n : ℕ} {μ₁ : PMF (Fin m)}
     {μ₂ : PMF (Fin r → Bool)} (E : RelaxedLocalEmbedding m r μ₁ μ₂)
     (f : (Fin n → Fin m) → Bool) :
-    distToMonotone f (prodPMF n μ₁) ≤
-      distToMonotone (liftedFunction E.φ f) (prodPMF n μ₂) := by
+    distToMonotone f (PMF.iid μ₁ n) ≤
+      distToMonotone (liftedFunction E.φ f) (PMF.iid μ₂ n) := by
   classical
   let g := liftedFunction E.φ f
-  obtain ⟨g', hg'mono, hg'eq⟩ := exists_monotone_probDist_eq_distToMonotone g (prodPMF n μ₂)
+  obtain ⟨g', hg'mono, hg'eq⟩ := exists_monotone_probDist_eq_distToMonotone g (PMF.iid μ₂ n)
   rw [← hg'eq]
   have hmono : ∀ ω : Fin n → E.Ω,
       Monotone (fun y : Fin n → Fin m ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) := by
     intro ω y₁ y₂ hy
     exact hg'mono fun i ↦ E.Ψ_mono (ω i) (hy i)
   have hle : ∀ ω : Fin n → E.Ω,
-      distToMonotone f (prodPMF n μ₁) ≤
-        probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (prodPMF n μ₁) :=
-    fun ω ↦ distToMonotone_le (hmono ω) (prodPMF n μ₁)
-  have hsumP : ∑ ω : Fin n → E.Ω, (prodPMF n E.P ω).toReal = 1 :=
-    Cslib.Probability.PMF.sum_toReal (prodPMF n E.P)
+      distToMonotone f (PMF.iid μ₁ n) ≤
+        probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n) :=
+    fun ω ↦ distToMonotone_le (hmono ω) (PMF.iid μ₁ n)
+  have hsumP : ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal = 1 :=
+    Cslib.Probability.PMF.sum_toReal (PMF.iid E.P n)
   have havg :
-      distToMonotone f (prodPMF n μ₁) ≤
-        ∑ ω : Fin n → E.Ω, (prodPMF n E.P ω).toReal *
-          probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (prodPMF n μ₁) := by
+      distToMonotone f (PMF.iid μ₁ n) ≤
+        ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
+          probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n) := by
     calc
-      distToMonotone f (prodPMF n μ₁)
-          = (∑ ω : Fin n → E.Ω, (prodPMF n E.P ω).toReal) *
-              distToMonotone f (prodPMF n μ₁) := by rw [hsumP, one_mul]
-      _ = ∑ ω : Fin n → E.Ω, (prodPMF n E.P ω).toReal *
-            distToMonotone f (prodPMF n μ₁) := Finset.sum_mul _ _ _
-      _ ≤ ∑ ω : Fin n → E.Ω, (prodPMF n E.P ω).toReal *
-            probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (prodPMF n μ₁) := by
+      distToMonotone f (PMF.iid μ₁ n)
+          = (∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal) *
+              distToMonotone f (PMF.iid μ₁ n) := by rw [hsumP, one_mul]
+      _ = ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
+            distToMonotone f (PMF.iid μ₁ n) := Finset.sum_mul _ _ _
+      _ ≤ ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
+            probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n) := by
           refine Finset.sum_le_sum fun ω _ ↦ ?_
           exact mul_le_mul_of_nonneg_left (hle ω) ENNReal.toReal_nonneg
   have hEq :
-      (∑ ω : Fin n → E.Ω, (prodPMF n E.P ω).toReal *
-        probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (prodPMF n μ₁)) =
-      probDist g g' (prodPMF n μ₂) := by
-    have hlaw := prodPMF_bind_embedding (n := n) E
+      (∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
+        probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n)) =
+      probDist g g' (PMF.iid μ₂ n) := by
+    have hlaw := iid_bind_embedding (n := n) E
     have hpt : ∀ x : Fin n → Fin r → Bool,
-        (prodPMF n μ₂ x).toReal =
-          ∑ y : Fin n → Fin m, (prodPMF n μ₁ y).toReal *
+        (PMF.iid μ₂ n x).toReal =
+          ∑ y : Fin n → Fin m, (PMF.iid μ₁ n y).toReal *
             ∑ ω : Fin n → E.Ω,
-              if (fun i ↦ E.Ψ (ω i) (y i)) = x then (prodPMF n E.P ω).toReal else 0 := by
+              if (fun i ↦ E.Ψ (ω i) (y i)) = x then (PMF.iid E.P n ω).toReal else 0 := by
       intro x
       rw [← hlaw, Cslib.Probability.PMF.bind_apply_toReal]
       refine Finset.sum_congr rfl fun y _ ↦ ?_
@@ -541,12 +467,12 @@ theorem distToMonotone_le_liftedFunction {m r n : ℕ} {μ₁ : PMF (Fin m)}
       funext i
       exact (E.left_inv (ω i) (y i)).symm
     calc
-      ∑ ω : Fin n → E.Ω, (prodPMF n E.P ω).toReal *
+      ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
           ∑ y : Fin n → Fin m,
-            (if f y ≠ g' (fun i ↦ E.Ψ (ω i) (y i)) then (prodPMF n μ₁ y).toReal else 0)
+            (if f y ≠ g' (fun i ↦ E.Ψ (ω i) (y i)) then (PMF.iid μ₁ n y).toReal else 0)
           = ∑ ω : Fin n → E.Ω, ∑ y : Fin n → Fin m,
               if g (fun i ↦ E.Ψ (ω i) (y i)) ≠ g' (fun i ↦ E.Ψ (ω i) (y i))
-              then (prodPMF n μ₁ y).toReal * (prodPMF n E.P ω).toReal else 0 := by
+              then (PMF.iid μ₁ n y).toReal * (PMF.iid E.P n ω).toReal else 0 := by
             refine Finset.sum_congr rfl fun ω _ ↦ ?_
             rw [Finset.mul_sum]
             refine Finset.sum_congr rfl fun y _ ↦ ?_
@@ -554,24 +480,24 @@ theorem distToMonotone_le_liftedFunction {m r n : ℕ} {μ₁ : PMF (Fin m)}
             split_ifs <;> ring
       _ = ∑ y : Fin n → Fin m, ∑ ω : Fin n → E.Ω,
             if g (fun i ↦ E.Ψ (ω i) (y i)) ≠ g' (fun i ↦ E.Ψ (ω i) (y i))
-            then (prodPMF n μ₁ y).toReal * (prodPMF n E.P ω).toReal else 0 := Finset.sum_comm
+            then (PMF.iid μ₁ n y).toReal * (PMF.iid E.P n ω).toReal else 0 := Finset.sum_comm
       _ = ∑ x : Fin n → Fin r → Bool,
-            if g x ≠ g' x then (prodPMF n μ₂ x).toReal else 0 := by
+            if g x ≠ g' x then (PMF.iid μ₂ n x).toReal else 0 := by
             simp_rw [hpt]
             have hrhs :
                 ∑ x : Fin n → Fin r → Bool,
                   (if g x ≠ g' x then
-                    ∑ y : Fin n → Fin m, (prodPMF n μ₁ y).toReal *
+                    ∑ y : Fin n → Fin m, (PMF.iid μ₁ n y).toReal *
                       ∑ ω : Fin n → E.Ω,
-                        if (fun i ↦ E.Ψ (ω i) (y i)) = x then (prodPMF n E.P ω).toReal else 0
+                        if (fun i ↦ E.Ψ (ω i) (y i)) = x then (PMF.iid E.P n ω).toReal else 0
                   else 0) =
                 ∑ y : Fin n → Fin m, ∑ ω : Fin n → E.Ω, ∑ x : Fin n → Fin r → Bool,
                   if (fun i ↦ E.Ψ (ω i) (y i)) = x then
-                    (if g x ≠ g' x then (prodPMF n μ₁ y).toReal * (prodPMF n E.P ω).toReal else 0)
+                    (if g x ≠ g' x then (PMF.iid μ₁ n y).toReal * (PMF.iid E.P n ω).toReal else 0)
                   else 0 := by
               trans ∑ x : Fin n → Fin r → Bool, ∑ y : Fin n → Fin m, ∑ ω : Fin n → E.Ω,
                   if (fun i ↦ E.Ψ (ω i) (y i)) = x then
-                    (if g x ≠ g' x then (prodPMF n μ₁ y).toReal * (prodPMF n E.P ω).toReal else 0)
+                    (if g x ≠ g' x then (PMF.iid μ₁ n y).toReal * (PMF.iid E.P n ω).toReal else 0)
                   else 0
               · refine Finset.sum_congr rfl fun x _ ↦ ?_
                 split_ifs with hgx
@@ -592,27 +518,31 @@ theorem distToMonotone_le_liftedFunction {m r n : ℕ} {μ₁ : PMF (Fin m)}
 embedded, then `ε(f; μ₁^{⊗ n}) ≤ ε(g; U^{⊗ (n·r)})`. -/
 theorem distToMonotone_le_liftedFunctionFlat {m r n : ℕ} {μ₁ : PMF (Fin m)}
     (E : LocalEmbedding m r μ₁) (f : (Fin n → Fin m) → Bool) :
-    distToMonotone f (prodPMF n μ₁) ≤
-      distToMonotone (liftedFunctionFlat E.φ f) (uniformCube (n * r)) := by
+    distToMonotone f (PMF.iid μ₁ n) ≤
+      distToMonotone (liftedFunctionFlat E.φ f) (PMF.uniformOfFintype (Fin (n * r) → Bool)) := by
   have h1 := distToMonotone_le_liftedFunction E f
-  have heq : distToMonotone (liftedFunction E.φ f) (prodPMF n (uniformCube r)) =
-      distToMonotone (liftedFunctionFlat E.φ f) (uniformCube (n * r)) := by
+  have heq : distToMonotone (liftedFunction E.φ f) (PMF.iid
+      (PMF.uniformOfFintype (Fin r → Bool)) n) =
+      distToMonotone (liftedFunctionFlat E.φ f) (PMF.uniformOfFintype (Fin (n * r) → Bool)) := by
     classical
     let e := flatEquivBlocks n r
     have hprob : ∀ h : (Fin (n * r) → Bool) → Bool,
-        probDist (liftedFunctionFlat E.φ f) h (uniformCube (n * r)) =
-          probDist (liftedFunction E.φ f) (h ∘ e.symm) (prodPMF n (uniformCube r)) := by
+        probDist (liftedFunctionFlat E.φ f) h (PMF.uniformOfFintype (Fin (n * r) → Bool)) =
+          probDist (liftedFunction E.φ f) (h ∘ e.symm) (PMF.iid
+              (PMF.uniformOfFintype (Fin r → Bool)) n) := by
       intro h
       rw [probDist_eq_sum, probDist_eq_sum]
       refine Fintype.sum_equiv e _ _ fun x ↦ ?_
       have hfg : liftedFunctionFlat E.φ f x = liftedFunction E.φ f (e x) := rfl
       have hh : h x = (h ∘ e.symm) (e x) := by simp
       have hmass :
-          ((uniformCube (n * r)) x).toReal = ((prodPMF n (uniformCube r)) (e x)).toReal := by
-        rw [uniformCube_toReal, prodPMF_apply, ENNReal.toReal_prod]
-        simp_rw [uniformCube_toReal]
-        simp only [Finset.prod_const, Finset.card_univ, Fintype.card_fin, inv_pow]
-        congr 1
+          ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal =
+            ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (e x)).toReal := by
+        rw [PMF.uniformOfFintype_apply, PMF.iid_apply, ENNReal.toReal_prod]
+        simp only [PMF.uniformOfFintype_apply, Fintype.card_pi, Fintype.card_bool,
+          Finset.prod_const, Finset.card_univ, Fintype.card_fin, ENNReal.toReal_inv,
+          Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
+          inv_pow]
         rw [← pow_mul, mul_comm]
       rw [hfg, hh, hmass]
     have he_mono : Monotone e := fun _ _ h i j ↦ h (finProdFinEquiv (i, j))
@@ -620,16 +550,17 @@ theorem distToMonotone_le_liftedFunctionFlat {m r n : ℕ} {μ₁ : PMF (Fin m)}
       h (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2
     apply le_antisymm
     · obtain ⟨h, hh, hEq⟩ :=
-        exists_monotone_probDist_eq_distToMonotone (liftedFunctionFlat E.φ f) (uniformCube (n * r))
+        exists_monotone_probDist_eq_distToMonotone (liftedFunctionFlat E.φ f)
+            (PMF.uniformOfFintype (Fin (n * r) → Bool))
       rw [← hEq, hprob h]
       exact distToMonotone_le (hh.comp hes_mono) _
     · obtain ⟨h, hh, hEq⟩ :=
         exists_monotone_probDist_eq_distToMonotone (liftedFunction E.φ f)
-          (prodPMF n (uniformCube r))
+          (PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n)
       rw [← hEq]
       have hcomp : (h ∘ e) ∘ e.symm = h := by funext y; simp
       have hle := distToMonotone_le (f := liftedFunctionFlat E.φ f) (hh.comp he_mono)
-        (uniformCube (n * r))
+        (PMF.uniformOfFintype (Fin (n * r) → Bool))
       rwa [hprob (h ∘ e), hcomp] at hle
   rwa [← heq]
 
@@ -738,13 +669,13 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
     {μ₂ : PMF (Fin r → Bool)} (E : RelaxedLocalEmbedding m r μ₁ μ₂)
     (f : (Fin n → Fin m) → Bool) :
     ∑ x : Fin (n * r) → Bool,
-      ((prodPMF n μ₂) (flatEquivBlocks n r x)).toReal *
+      ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
         Real.sqrt (cubeNegSensitivity (liftedFunctionFlat E.φ f) x) ≤
     Real.sqrt r * ∑ y : Fin n → Fin m,
-      (prodPMF n μ₁ y).toReal * Real.sqrt (negSensitivity f y) := by
+      (PMF.iid μ₁ n y).toReal * Real.sqrt (negSensitivity f y) := by
   classical
-  have hpush : (prodPMF n μ₂).map (blockMap E.φ) = prodPMF n μ₁ := by
-    rw [prodPMF_eq_pi, prodPMF_eq_pi]
+  have hpush : (PMF.iid μ₂ n).map (blockMap E.φ) = PMF.iid μ₁ n := by
+    rw [PMF.iid_eq_pi, PMF.iid_eq_pi]
     change (Cslib.Probability.PMF.pi fun _ : Fin n ↦ μ₂).map (fun outcome i ↦ E.φ (outcome i)) =
       Cslib.Probability.PMF.pi fun _ : Fin n ↦ μ₁
     rw [← Cslib.Probability.PMF.pi_map]
@@ -752,14 +683,14 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
     funext i
     exact E.map_φ
   have hsum_push :
-      ∑ y : Fin n → Fin m, (prodPMF n μ₁ y).toReal * Real.sqrt (negSensitivity f y) =
+      ∑ y : Fin n → Fin m, (PMF.iid μ₁ n y).toReal * Real.sqrt (negSensitivity f y) =
       ∑ x : Fin (n * r) → Bool,
-        ((prodPMF n μ₂) (flatEquivBlocks n r x)).toReal *
+        ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
           Real.sqrt (negSensitivity f (flatBlockMap E.φ x)) := by
     have hpt : ∀ y : Fin n → Fin m,
-        (prodPMF n μ₁ y).toReal =
+        (PMF.iid μ₁ n y).toReal =
           ∑ z : Fin n → Fin r → Bool,
-            if blockMap E.φ z = y then (prodPMF n μ₂ z).toReal else 0 := by
+            if blockMap E.φ z = y then (PMF.iid μ₂ n z).toReal else 0 := by
       intro y
       rw [← hpush, PMF.map_apply, ENNReal.tsum_toReal_eq (fun z ↦ by
         split_ifs
@@ -770,10 +701,10 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
       · simp [h]
       · simp [h, Ne.symm h]
     calc
-      ∑ y : Fin n → Fin m, (prodPMF n μ₁ y).toReal * Real.sqrt (negSensitivity f y)
+      ∑ y : Fin n → Fin m, (PMF.iid μ₁ n y).toReal * Real.sqrt (negSensitivity f y)
           = ∑ y : Fin n → Fin m, ∑ z : Fin n → Fin r → Bool,
               if blockMap E.φ z = y then
-                (prodPMF n μ₂ z).toReal * Real.sqrt (negSensitivity f y)
+                (PMF.iid μ₂ n z).toReal * Real.sqrt (negSensitivity f y)
               else 0 := by
             refine Finset.sum_congr rfl fun y _ ↦ ?_
             rw [hpt y, Finset.sum_mul]
@@ -781,15 +712,15 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
             split_ifs <;> ring
       _ = ∑ z : Fin n → Fin r → Bool, ∑ y : Fin n → Fin m,
             if blockMap E.φ z = y then
-              (prodPMF n μ₂ z).toReal * Real.sqrt (negSensitivity f y)
+              (PMF.iid μ₂ n z).toReal * Real.sqrt (negSensitivity f y)
             else 0 := Finset.sum_comm
       _ = ∑ z : Fin n → Fin r → Bool,
-            (prodPMF n μ₂ z).toReal * Real.sqrt (negSensitivity f (blockMap E.φ z)) := by
+            (PMF.iid μ₂ n z).toReal * Real.sqrt (negSensitivity f (blockMap E.φ z)) := by
             refine Finset.sum_congr rfl fun z _ ↦ ?_
             rw [Finset.sum_ite_eq Finset.univ (blockMap E.φ z)]
             simp
       _ = ∑ x : Fin (n * r) → Bool,
-            ((prodPMF n μ₂) (flatEquivBlocks n r x)).toReal *
+            ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
               Real.sqrt (negSensitivity f (flatBlockMap E.φ x)) := by
             refine (Fintype.sum_equiv (flatEquivBlocks n r) _ _ fun x ↦ ?_).symm
             rfl
@@ -803,12 +734,12 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
     rw [← Real.sqrt_mul (Nat.cast_nonneg r)]
     exact Real.sqrt_le_sqrt hsens
   calc
-    ((prodPMF n μ₂) (flatEquivBlocks n r x)).toReal *
+    ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
         Real.sqrt (cubeNegSensitivity (liftedFunctionFlat E.φ f) x)
-        ≤ ((prodPMF n μ₂) (flatEquivBlocks n r x)).toReal *
+        ≤ ((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
           (Real.sqrt r * Real.sqrt (negSensitivity f (flatBlockMap E.φ x))) :=
           mul_le_mul_of_nonneg_left hsqrt ENNReal.toReal_nonneg
-    _ = Real.sqrt r * (((prodPMF n μ₂) (flatEquivBlocks n r x)).toReal *
+    _ = Real.sqrt r * (((PMF.iid μ₂ n) (flatEquivBlocks n r x)).toReal *
           Real.sqrt (negSensitivity f (flatBlockMap E.φ x))) := by ring
 
 /-! ### Statistical-distance perturbation lemmas -/
@@ -861,28 +792,27 @@ theorem abs_distToMonotone_sub_le_dist {α : Type*} [Fintype α] [PartialOrder �
     linarith
   exact abs_le.2 ⟨by linarith [hone ν μ, dist_comm ν μ], hone μ ν⟩
 
-/-- Statistical distance between two `p`-biased Bernoulli PMFs equals `|p - p'|`. -/
-theorem dist_bernoulliPMF {p p' : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+/-- Statistical distance between two biased coins `PMF.coin` equals `|p - p'|`. -/
+theorem dist_coin {p p' : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (hp'0 : 0 ≤ p') (hp'1 : p' ≤ 1) :
-    dist (bernoulliPMF p hp0 hp1) (bernoulliPMF p' hp'0 hp'1) = |p - p'| := by
-  rw [Cslib.Probability.PMF.dist_eq, Fintype.sum_bool]
-  simp only [bernoulliPMF_true, bernoulliPMF_false]
-  have habs : |(1 - p) - (1 - p')| = |p - p'| := by
-    rw [show (1 - p) - (1 - p') = -(p - p') by ring, abs_neg]
-  rw [habs]
-  ring
+    dist (PMF.coin ⟨p, hp0, hp1⟩) (PMF.coin ⟨p', hp'0, hp'1⟩) = |p - p'| := by
+  rw [PMF.dist_bool, PMF.coin_apply_toReal, PMF.coin_apply_toReal]
+  simp
 
-/-- Statistical distance between `n`-fold `p`-biased product cubes is at most `n · |p - p'|`. -/
-theorem dist_bernoulliProdPMF_le (n : ℕ) {p p' : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+/-- Statistical distance between `n`-fold i.i.d. biased coins is at most `n · |p - p'|`. -/
+theorem dist_iid_coin_le (n : ℕ) {p p' : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (hp'0 : 0 ≤ p') (hp'1 : p' ≤ 1) :
-    dist (bernoulliProdPMF n p hp0 hp1) (bernoulliProdPMF n p' hp'0 hp'1) ≤ n * |p - p'| := by
-  rw [bernoulliProdPMF_eq_pi, bernoulliProdPMF_eq_pi]
+    dist (PMF.iid (PMF.coin ⟨p, hp0, hp1⟩) n)
+      (PMF.iid (PMF.coin ⟨p', hp'0, hp'1⟩) n) ≤ n * |p - p'| := by
+  rw [PMF.iid_eq_pi, PMF.iid_eq_pi]
   calc
-    dist (Cslib.Probability.PMF.pi (fun _ : Fin n ↦ bernoulliPMF p hp0 hp1))
-        (Cslib.Probability.PMF.pi (fun _ : Fin n ↦ bernoulliPMF p' hp'0 hp'1))
-        ≤ ∑ _ : Fin n, dist (bernoulliPMF p hp0 hp1) (bernoulliPMF p' hp'0 hp'1) :=
-          Cslib.Probability.PMF.dist_pi_le_sum _ _
-    _ = n * |p - p'| := by simp [dist_bernoulliPMF]
+    dist (PMF.pi (fun _ : Fin n ↦ PMF.coin ⟨p, hp0, hp1⟩))
+        (PMF.pi (fun _ : Fin n ↦ PMF.coin ⟨p', hp'0, hp'1⟩))
+        ≤ ∑ _ : Fin n, dist (PMF.coin ⟨p, hp0, hp1⟩) (PMF.coin ⟨p', hp'0, hp'1⟩) :=
+          PMF.dist_pi_le_sum _ _
+    _ = n * |p - p'| := by
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+        dist_coin hp0 hp1 hp'0 hp'1]
 
 /-! ### Generic `LocalTest` pullback and concrete edge-tester instantiation -/
 
@@ -912,11 +842,11 @@ theorem pullbackLocalTest_sound_and_complete {m r n : ℕ} {R Q : Type*} [Fintyp
     (T : LocalTest (Fin (n * r) → Bool) R Q Bool) {ε ρ : ℝ}
     (hcomp : ∀ g : (Fin (n * r) → Bool) → Bool, Monotone g → T.acceptProb g = 1)
     (hsound : ∀ g : (Fin (n * r) → Bool) → Bool,
-      ε ≤ distToMonotone g (uniformCube (n * r)) → 1 - T.acceptProb g ≥ ρ) :
+      ε ≤ distToMonotone g (PMF.uniformOfFintype (Fin (n * r) → Bool)) → 1 - T.acceptProb g ≥ ρ) :
     (∀ f : (Fin n → Fin m) → Bool, Monotone f →
       (pullbackLocalTest E.φ T).acceptProb f = 1) ∧
     (∀ f : (Fin n → Fin m) → Bool,
-      ε ≤ distToMonotone f (prodPMF n μ₁) →
+      ε ≤ distToMonotone f (PMF.iid μ₁ n) →
       1 - (pullbackLocalTest E.φ T).acceptProb f ≥ ρ) := by
   refine ⟨fun f hf ↦ ?_, fun f hfar ↦ ?_⟩
   · rw [acceptProb_pullbackLocalTest]
@@ -932,14 +862,14 @@ theorem pullback_edgeTest_sound_and_complete {m r n : ℕ} (hn : 0 < n) (hr : 0 
     (∀ f : (Fin n → Fin m) → Bool, Monotone f →
       (pullbackLocalTest E.φ (Cslib.BitString.edgeTest (Fin (n * r)))).acceptProb f = 1) ∧
     (∀ f : (Fin n → Fin m) → Bool,
-      ε ≤ distToMonotone f (prodPMF n μ₁) →
+      ε ≤ distToMonotone f (PMF.iid μ₁ n) →
       1 - (pullbackLocalTest E.φ (Cslib.BitString.edgeTest (Fin (n * r)))).acceptProb f ≥
         ε / (n * r : ℕ)) := by
   have : Nonempty (Fin (n * r)) := ⟨⟨0, Nat.mul_pos hn hr⟩⟩
   refine pullbackLocalTest_sound_and_complete E (Cslib.BitString.edgeTest (Fin (n * r)))
     (fun g hg ↦ Cslib.BitString.acceptProb_edgeTest_of_monotone hg) (fun g hfar ↦ ?_)
   have hrel : ε ≤ Cslib.BitString.relDistMonotone g := by
-    rwa [← distToMonotone_uniformCube_eq_relDistMonotone, ← uniformCube_eq]
+    rwa [← distToMonotone_uniformCube_eq_relDistMonotone]
   have hle := Cslib.BitString.acceptProb_edgeTest_le hrel
   simp only [Fintype.card_fin] at hle
   linarith
@@ -955,11 +885,11 @@ theorem repeatAll_pullbackLocalTest_sound_and_complete {m r n : ℕ} {R Q : Type
     {k : ℕ} (hk : 2 ≤ (k : ℝ) * ρ)
     (hcomp : ∀ g : (Fin (n * r) → Bool) → Bool, Monotone g → T.acceptProb g = 1)
     (hsound : ∀ g : (Fin (n * r) → Bool) → Bool,
-      ε ≤ distToMonotone g (uniformCube (n * r)) → 1 - T.acceptProb g ≥ ρ) :
+      ε ≤ distToMonotone g (PMF.uniformOfFintype (Fin (n * r) → Bool)) → 1 - T.acceptProb g ≥ ρ) :
     (∀ f : (Fin n → Fin m) → Bool, Monotone f →
       ((pullbackLocalTest E.φ T).repeatAll k).acceptProb f = 1) ∧
     (∀ f : (Fin n → Fin m) → Bool,
-      ε ≤ distToMonotone f (prodPMF n μ₁) →
+      ε ≤ distToMonotone f (PMF.iid μ₁ n) →
       1 - ((pullbackLocalTest E.φ T).repeatAll k).acceptProb f ≥ 2 / 3) := by
   have hbase := pullbackLocalTest_sound_and_complete E T hcomp hsound
   refine ⟨fun f hf ↦ ?_, fun f hfar ↦ ?_⟩
@@ -979,13 +909,13 @@ theorem repeatAll_pullbackLocalTest_sound_and_complete {m r n : ℕ} {R Q : Type
       linarith only [hk]
     linarith only [hpow, hbern, h13]
 
-private theorem prodPMF_uniformCube_flatEquivBlocks (n r : ℕ) (x : Fin (n * r) → Bool) :
-    ((prodPMF n (uniformCube r)) (flatEquivBlocks n r x)).toReal =
-      ((uniformCube (n * r)) x).toReal := by
-  rw [uniformCube_toReal, prodPMF_apply, ENNReal.toReal_prod]
-  simp_rw [uniformCube_toReal]
-  simp only [Finset.prod_const, Finset.card_univ, Fintype.card_fin, inv_pow]
-  congr 1
+private theorem iid_uniformCube_flatEquivBlocks (n r : ℕ) (x : Fin (n * r) → Bool) :
+    ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (flatEquivBlocks n r x)).toReal =
+      ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal := by
+  rw [PMF.uniformOfFintype_apply, PMF.iid_apply, ENNReal.toReal_prod]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_pi, Fintype.card_bool,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, ENNReal.toReal_inv,
+    Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow, ENNReal.toReal_ofNat, inv_pow]
   rw [← pow_mul, mul_comm]
 
 /-- Given an `r`-local embedding (`r > 0`)
@@ -994,16 +924,16 @@ both `ε(f; μ₁^{⊗ n}) ≤ ε(g; U^{⊗ (nr)})` and
 `(1 / √r) · E_{U^{⊗ (nr)}}[√s_g^-] ≤ E_{μ₁^{⊗ n}}[√s_f^-]`. -/
 theorem localEmbedding_dist_and_sqrt_negSensitivity {m r n : ℕ} (hr : 0 < r)
     {μ₁ : PMF (Fin m)} (E : LocalEmbedding m r μ₁) (f : (Fin n → Fin m) → Bool) :
-    distToMonotone f (prodPMF n μ₁) ≤
-      distToMonotone (liftedFunctionFlat E.φ f) (uniformCube (n * r)) ∧
+    distToMonotone f (PMF.iid μ₁ n) ≤
+      distToMonotone (liftedFunctionFlat E.φ f) (PMF.uniformOfFintype (Fin (n * r) → Bool)) ∧
     (Real.sqrt r)⁻¹ *
       (∑ x : Fin (n * r) → Bool,
-        ((uniformCube (n * r)) x).toReal *
+        ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal *
           Real.sqrt (cubeNegSensitivity (liftedFunctionFlat E.φ f) x)) ≤
-      ∑ y : Fin n → Fin m, (prodPMF n μ₁ y).toReal * Real.sqrt (negSensitivity f y) := by
+      ∑ y : Fin n → Fin m, (PMF.iid μ₁ n y).toReal * Real.sqrt (negSensitivity f y) := by
   refine ⟨distToMonotone_le_liftedFunctionFlat E f, ?_⟩
   have hsens := expect_sqrt_cubeNegSensitivity_le (n := n) E f
-  simp_rw [prodPMF_uniformCube_flatEquivBlocks n r] at hsens
+  simp_rw [iid_uniformCube_flatEquivBlocks n r] at hsens
   have hsr_pos : 0 < Real.sqrt r := Real.sqrt_pos.2 (Nat.cast_pos.2 hr)
   rw [inv_mul_le_iff₀ hsr_pos]
   exact hsens
