@@ -30,13 +30,9 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 private theorem workTapeRadix_inSpace {α : Type} {enc : α ↪ List Bool} {s budget : α → ℕ}
     (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
-    ComputableInSpace (fun x => 3 ^ (2 * s x + 1)) enc encNat budget := by
-  have hwidth : ComputableInSpace (fun x => 2 * s x + 1) enc encNat budget := by fun_prop
-  refine budget_natPow_variable (budget_const 3) hwidth
-    (BigOLe.trans (.of_le_linear 6 6 fun x => ?_) hRadius)
-  have hlen := length_encNat_le_self (2 * s x + 1)
-  change (2 * s x + 1 + 1) * 2 + (encNat (2 * s x + 1)).length + 1 ≤ 6 * s x + 6
-  omega
+    ComputableInSpace (fun x => 3 ^ (2 * s x + 1)) enc encNat budget :=
+  budget_natPow_constBase 3 (budget_natSucc (budget_natMul (budget_const 2) hs))
+    (BigOLe.trans (.of_le_linear 2 1 fun _ => le_rfl) hRadius)
 
 /-- Compute the exact surface count with a budget covering the radius and the binary input
 length. The tape count, state count and stack alphabet size are fixed. -/

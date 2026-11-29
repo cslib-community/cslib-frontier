@@ -108,12 +108,8 @@ theorem scaleByLevel_inSpace :
   have hin : (fun p : ℕ × ℕ => (encPair encNat encNat p).length) ≼ B :=
     .of_le fun _ => Nat.le_add_right _ _
   have hpow : ComputableInSpace (fun p : ℕ × ℕ => 6 ^ p.1) (encPair encNat encNat) encNat B :=
-    budget_natPow_variable (budget_const 6) ((fst encNat encNat).weaken hin) <|
-      .of_le_linear 4 4 fun p => by
-        rw [show (encNat 6).length = 3 from rfl]
-        have : (encNat p.1).length ≤ (encPair encNat encNat p).length := by
-          simp only [length_encPair]; omega
-        dsimp only [B]; omega
+    budget_natPow_constBase 6 ((fst encNat encNat).weaken hin)
+      (.of_le fun _ => Nat.le_add_left _ _)
   exact (budget_natMul hpow ((snd encNat encNat).weaken hin)).of_enc_eq fun _ => rfl
 
 namespace WeightGenerator
