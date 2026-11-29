@@ -11,8 +11,16 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Cor
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
--- `import all`: unfolds private/unexposed handlers and word helpers from `Core`, `ROBridge`, and
--- `PolyTime` without modifying `ROBridge.lean` or `PolyTime.lean`.
+-- `import all Core`: reads private `repWordLeafTrace`, `repWordFSTrace`, `repWordVOLETraceState`,
+--   `wordProofToTyped`, `extractWitnessBitsFromTrace`, `memoizeLeafWord_support`,
+--   `memoizeFSWord_support`, `eval_voleithVerifyWord_eq`, `eval_memoizeLeafWord_eq`,
+--   `eval_memoizeFSWord_eq`, `extractWitnessBitsFromTrace_eq`, `eval_runWith_simulate`, and
+--   `eval_runState_simulate`, plus unexposed `convertExpandedRowsWord` and `wordFSQueryToTyped`.
+-- `import all ROBridge`: unfolds private `romToExtractedInner` and unexposed
+--   `extractedForgerOfROM`, `runROMUnextractedToken`, and `romUnextractedTokenExperiment`
+--   without modifying `ROBridge.lean`.
+-- `import all PolyTime`: uses private `eval_eufCmaGame_sampledTargetForger_eq` without modifying
+--   `PolyTime.lean`.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
@@ -46,17 +54,20 @@ import CslibFrontier.Tactic.PolyTime
 Realizes the straight-line `AnonymousToken.Basic` VOLEitH token extraction reduction
 (`extractedForgerWordOfROM`) in word-level strict oracle PPT
 (`isOraclePPT_extractedForgerWordOfROM`), proves exact `PMF` equivalence with
-`ROBridge.extractedForgerOfROM` (`eval_runWith_romToExtracted_eq`), and derives
-`negligible_romUnextractedTokenWordGame`.
+`ROBridge.extractedForgerOfROM` (`eval_runWith_romToExtracted_eq`), and derives the conditional
+single-repetition transfer step `negligible_romUnextractedTokenWordGame_of_soundnessError` (not the
+cited end-to-end VOLE-ACT security theorem: as `accept_le_of_soundnessError` shows, at constant `d`
+with `Negligible ε_rel` the single-repetition `VOLEITHSoundnessError` premise admits only
+witness-independent checks; multi-repetition soundness remains open under #7068).
 -/
-
-@[expose] public section
 
 namespace Cslib.Crypto.AnonymousToken
 
 open Cslib.Crypto.Protocols.VOLE
 open Probability Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal
+
+@[expose] public section
 
 /-- Word-level issuance request paired with a VOLE-in-the-head proof of opening knowledge. -/
 structure WordROMTokenRequest where
@@ -104,9 +115,13 @@ def WordROMTokenAdversary.atKey (A : WordROMTokenAdversary) (ck : List Bool) :
     WordROMTokenAdversary :=
   fun n spk => A n (encWordPair (spk, ck))
 
+end
+
+public section
+
 /-- Simulate a single `ROMWordOp` query into the typed `ROMTokenSpec` interface. -/
-noncomputable def romWordToTypedHandler (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (n : ℕ)
-    (q : ROMWordOp × List Bool) :
+private noncomputable def romWordToTypedHandler (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (n : ℕ) (q : ROMWordOp × List Bool) :
     ProbOracleComp
       (ROMTokenSpec (List Bool) (List Bool) d (sdLen n) (comLen n) (rowLen n)
         (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) (List Bool))
@@ -129,7 +144,8 @@ noncomputable def romWordToTypedHandler (d : ℕ) (sdLen comLen rowLen chalLen :
       encBitString (chalLen n) <$> ProbOracleComp.query (Sum.inr (Sum.inr qTyped))
 
 /-- Convert a `WordROMTokenAdversary` to a typed `ROMTokenSpec` adversary at parameter `(n, ck)`. -/
-noncomputable def romTokenAdversaryToTyped (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+private noncomputable def romTokenAdversaryToTyped (d : ℕ)
+    (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (A : WordROMTokenAdversary) (n : ℕ) (ck pk : List Bool) :
     ProbOracleComp
       (ROMTokenSpec (List Bool) (List Bool) d (sdLen n) (comLen n) (rowLen n)
@@ -218,7 +234,7 @@ private theorem isCostBounded_romTokenAdversaryToTypedBounded (d : ℕ)
       OracleComp.IsCostBounded.pure _ _⟩
 
 /-- Signature branch of the word-level VOLEitH token handler `romVOLEHandlerWord`. -/
-noncomputable def tokenSignBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+private noncomputable def tokenSignBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (decWit : ℕ → List Bool → List Bool)
     (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
     (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
@@ -263,6 +279,12 @@ noncomputable def extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chalLe
               sigCap) (n, inp)))
         (A n inp)).run ([], [])
 
+end
+
+@[expose] public section
+
+/-- Straight-line extraction of any efficient `WordROMTokenAdversary` preserves `IsOraclePPT`
+into `WordExtractedForgerOf (List Bool)`. -/
 theorem isOraclePPT_extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (hsdLen : ComputableInPolyTime sdLen encUnary encUnary)
     (hcomLen : ComputableInPolyTime comLen encUnary encUnary)
@@ -1187,11 +1209,14 @@ private theorem eval_bindingReduction_romToExtracted_eq
   exact congrArg (PMF.bind · fun a => PMF.pure ({ publicKey := keys.1, output := a.1, log := a.2 } :
     Execution (List Bool) (List Bool) (List Bool) (List Bool))) hEq.symm
 
-/-- End-to-end asymptotic VOLE-ACT security in the ROM for `AnonymousToken.Basic`: if `S` is
-EUF-CMA, `H` is collision resistant and poly-time, the VOLE parameters are poly-time with
-negligible `2 ^ (-comLen n)` and negligible soundness error `ε_rel`, then every `IsOraclePPT`
-word-level ROM adversary has negligible advantage in `romUnextractedTokenWordGame`. -/
-theorem negligible_romUnextractedTokenWordGame
+/-- Conditional single-repetition transfer step (not the cited end-to-end VOLE-ACT security
+theorem): if `S` is EUF-CMA, `H` is collision resistant and poly-time, the VOLE parameters are
+poly-time with negligible `2 ^ (-comLen n)`, and the single-repetition check has negligible
+`VOLEITHSoundnessError` `ε_rel`, then every `IsOraclePPT` word-level ROM adversary has negligible
+advantage in `romUnextractedTokenWordGame`. As `accept_le_of_soundnessError` shows, at constant
+depth `d` with `Negligible ε_rel` this single-repetition soundness premise admits only
+witness-independent checks; multi-repetition soundness remains open under #7068. -/
+theorem negligible_romUnextractedTokenWordGame_of_soundnessError
     (S : WordSignatureScheme) (hS : S.EUFCMA)
     (H : List Bool → List Bool → List Bool)
     (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -1454,5 +1479,7 @@ theorem negligible_romUnextractedTokenWordGame
       (ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩,
         ENNReal.coe_ne_top⟩) hle
 
+
+end
 
 end Cslib.Crypto.AnonymousToken

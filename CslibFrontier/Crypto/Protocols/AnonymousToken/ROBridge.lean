@@ -70,7 +70,8 @@ straight-line multi-verify ROM extraction suffices without simulation-extractabi
   `VOLEITHSoundnessError` (`ε_rel`) premise from `VOLE.ROExtractor` and the single-issuer extracted
   game modeling choices from `AnonymousToken.Basic` and `AnonymousToken.Conservation`; the bounds
   in this module are query-bounded `ProbComp`/`ProbOracleComp` reductions (strict-PPT word
-  realizations and asymptotic headlines live in `AnonymousToken.ROBridgePolyTime`).
+  realizations and conditional single-repetition transfer steps live in
+  `AnonymousToken.ROBridgePolyTime`).
 
 ## References
 

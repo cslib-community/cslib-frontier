@@ -19,7 +19,8 @@ import Mathlib.Tactic.Positivity
 
 Exercises `Cslib.Crypto.AnonymousToken` word-level VOLE-in-the-head ROM reductions, layout
 encodings, total binary decoders, FS canonicalization, VOLE parameter negligibility boundaries,
-and end-to-end asymptotic theorems via a `module` client with ordinary imports:
+the single-repetition `VOLEITHSoundnessError` barrier (`accept_le_of_soundnessError`), and
+conditional single-repetition transfer steps via a `module` client with ordinary imports:
 * layout checks (`rfl`) and decoder round-trips (`decode_enc`) for `encROMWordOp`,
   `wordLeafQueryDecoder`, `wordFSQueryDecoder`, `wordVOLEITHProofDecoder`,
   `wordROMTokenRequestDecoder`, `wordROMConservationQueryDecoder`,
@@ -29,9 +30,12 @@ and end-to-end asymptotic theorems via a `module` client with ordinary imports:
   `canonicalizeFSQuery` idempotency / typed query preservation;
 * positive and negative `Negligible` boundary checks on `Protocols.VOLE.voleithKSBound` (linear
   vs constant `comLen` and decaying vs constant `ε_rel`);
+* direct check of `accept_le_of_soundnessError` showing zero acceptance probability for every
+  prover when `ε = 0` and any bit-string witness fails `Rel`;
 * concrete `.leaf`, `.fs`, and `.sign` oracle-PPT adversaries exercising
   `isOraclePPT_extractedForgerWordOfROM`, `isOraclePPT_extractedAdversaryWordOfROM`,
-  `negligible_romUnextractedTokenWordGame`, and `negligible_romUnextractedConservationWordGame`.
+  `negligible_romUnextractedTokenWordGame_of_soundnessError`, and
+  `negligible_romUnextractedConservationWordGame_of_soundnessError`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -41,7 +45,7 @@ namespace CslibFrontierTests.Crypto.AnonymousTokenROBridgePolyTime
 
 open Cslib Cslib.Crypto Cslib.Crypto.AnonymousToken Cslib.Crypto.Protocols.VOLE
 open Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### 1. Word-level encodings, decoder round-trips, and clamping/normalization boundaries -/
 
@@ -422,19 +426,52 @@ example :
     (fun _ _ => 16) (ComputableInPolyTime.const 16)
     toyROMConsWordAdv isOraclePPT_toyROMConsWordAdv
 
--- End-to-end asymptotic ROM bridge instantiations with `comLen n = n` (`negligible_inv_two_pow`),
--- `idHash` (`CollisionResistant`), concrete `.leaf`/`.fs`/`.sign` adversaries, and arbitrary
--- `S.EUFCMA`. Note that with fixed challenge depth `d = 2`, any non-empty accepting `checkRel` on
--- a false statement admits a guessing cheat with error `≥ 1 / 2 ^ d` (cf. the negative boundary
--- check above), so `ε_rel = 0` uses the vacuously sound rejection predicate `rejectAllCheckRel`.
+-- Machine-checked single-repetition barrier: `accept_le_of_soundnessError` bounds any check with
+-- `VOLEITHSoundnessError` `ε` by `2 ^ d * ε` on every prover whenever any `y` fails `Rel`.
+example (d rowLen : ℕ) {Stmt PreMsg Chal Wit : Type} [Fintype Chal] [Nonempty Chal]
+    (decWit : BitString rowLen → Wit) (chalToIdx : Chal → Fin (2 ^ d))
+    (Rel : Stmt → Wit → Bool)
+    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+    (ε : ℝ≥0) (hSound : VOLEITHSoundnessError decWit chalToIdx Rel checkRel ε)
+    (stmt : Stmt) (rows : Fin (2 ^ d) → BitString rowLen) (dCorr : BitString rowLen)
+    (preMsg : PreMsg) (y : BitString rowLen) (hy : Rel stmt (decWit y) = false) :
+    (PMF.uniformOfFintype Chal).toOuterMeasure
+      {delta : Chal |
+        checkRel stmt
+          (FAEST.convertExpandedRows d (FAEST.verifierRows rows (chalToIdx delta))).columns
+          dCorr preMsg delta = true} ≤ (2 ^ d : ℝ≥0∞) * (ε : ℝ≥0∞) :=
+  accept_le_of_soundnessError decWit chalToIdx Rel checkRel ε hSound stmt rows dCorr preMsg y hy
+
+example (d rowLen : ℕ) {Stmt PreMsg Chal Wit : Type} [Fintype Chal] [Nonempty Chal]
+    (decWit : BitString rowLen → Wit) (chalToIdx : Chal → Fin (2 ^ d))
+    (Rel : Stmt → Wit → Bool)
+    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+    (hSound : VOLEITHSoundnessError decWit chalToIdx Rel checkRel 0)
+    (stmt : Stmt) (rows : Fin (2 ^ d) → BitString rowLen) (dCorr : BitString rowLen)
+    (preMsg : PreMsg) (y : BitString rowLen) (hy : Rel stmt (decWit y) = false) :
+    (PMF.uniformOfFintype Chal).toOuterMeasure
+      {delta : Chal |
+        checkRel stmt
+          (FAEST.convertExpandedRows d (FAEST.verifierRows rows (chalToIdx delta))).columns
+          dCorr preMsg delta = true} = 0 := by
+  have hle := accept_le_of_soundnessError decWit chalToIdx Rel checkRel 0 hSound
+    stmt rows dCorr preMsg y hy
+  simpa using hle
+
+-- Conditional single-repetition ROM transfer instantiations with `comLen n = n`
+-- (`negligible_inv_two_pow`), `idHash` (`CollisionResistant`), concrete `.leaf`/`.fs`/`.sign`
+-- adversaries, and arbitrary `S.EUFCMA`. Because constant depth `d = 2` with `Negligible ε_rel`
+-- admits only witness-independent checks by `accept_le_of_soundnessError`, the `ε_rel = 0` test
+-- instantiates `checkRel` with the witness-independent rejection predicate `rejectAllCheckRel`.
 example (S : WordSignatureScheme) (hS : S.EUFCMA) :
     Negligible fun n =>
       Game.succProbability
         (romUnextractedTokenWordGame 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
           (fun _ w => w) (fun _ w => (finPow2Decoder 2).decode w) rejectAllCheckRel
           S idHash toyROMTokenWordAdv n).eval := by
-  refine negligible_romUnextractedTokenWordGame S hS idHash computableInPolyTime_idHash
-    collisionResistant_idHash 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
+  refine negligible_romUnextractedTokenWordGame_of_soundnessError S hS idHash
+    computableInPolyTime_idHash collisionResistant_idHash
+    2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
     ComputableInPolyTime.id' ComputableInPolyTime.id'
     (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 1)
     negligible_inv_two_pow
@@ -454,8 +491,9 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) :
         (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
           (fun _ w => w) (fun _ w => (finPow2Decoder 2).decode w) rejectAllCheckRel
           S toyROMConsWordAdv n).eval := by
-  refine negligible_romUnextractedConservationWordGame S hS idHash computableInPolyTime_idHash
-    collisionResistant_idHash 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
+  refine negligible_romUnextractedConservationWordGame_of_soundnessError S hS idHash
+    computableInPolyTime_idHash collisionResistant_idHash
+    2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
     ComputableInPolyTime.id' ComputableInPolyTime.id'
     (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 1)
     negligible_inv_two_pow

@@ -24,8 +24,6 @@ public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
--- `import all`: unfolds private/unexposed handlers in `ROBridge` without modifying `ROBridge.lean`.
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -45,23 +43,26 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Algebra.BigOperators.Pi
+import Mathlib.MeasureTheory.OuterMeasure.Basic
 
 /-!
 # Shared Word-Level VOLEitH Channels, Verifier, Extractor, and ROM Handler
 
 Shared encoding, total-decoder, memoization, `FAEST.Conversion` verifier/extractor PPT
-certificates, distributional correspondences (`VOLE.ROExtractor`), and bounded-growth
-`romVOLEHandlerWord` infrastructure used by both the `AnonymousToken.Basic` and
-`AnonymousToken.Conservation` ROM bridges (`Cslib.Crypto.AnonymousToken.ROBridgePolyTime`).
+certificates, distributional correspondences (`VOLE.ROExtractor`), bounded-growth
+`romVOLEHandlerWord` infrastructure, and the single-repetition `VOLEITHSoundnessError` barrier
+(`accept_le_of_soundnessError`) used by the `AnonymousToken.Basic` and
+`AnonymousToken.Conservation` ROM bridges.
 -/
-
-@[expose] public section
 
 namespace Cslib.Crypto.AnonymousToken
 
 open Cslib.Crypto.Protocols.VOLE
 open Probability Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal
+
+@[expose] public section
 
 /-! ### 1. Word-level VOLEitH channels, encodings, and total decoders -/
 
@@ -320,10 +321,18 @@ theorem computableInPolyTime_normWordBits {α : Type} {encIn : α ↪ List Bool}
     (ComputableInPolyTime.bitsReplicate false).comp hlen
   exact ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsAppend hw hrep) hlen
 
+end
+
+public section
+
 /-- View a raw `List (List Bool)` as a `Fin k → BitString len` table, defaulting missing entries to
 `0` and normalizing each entry with `BitString.ofList len`. -/
-def listToFinBits (k len : ℕ) (xs : List (List Bool)) : Fin k → BitString len :=
+private def listToFinBits (k len : ℕ) (xs : List (List Bool)) : Fin k → BitString len :=
   fun i => BitString.ofList len (xs.getD i.val [])
+
+end
+
+@[expose] public section
 
 /-- Canonicalize a `WordFSQuery` to `(d, comLen, rowLen)` and `normStmt` so word-level lookup
 matches typed `FSQuery d comLen rowLen` lookup iff the decoded typed queries agree. -/
@@ -335,6 +344,10 @@ def canonicalizeFSQuery (d comLen rowLen : ℕ) (normStmt : List Bool → List B
   dCorr := normWordBits rowLen q.dCorr
   preMsg := q.preMsg
 
+end
+
+public section
+
 /-- Convert a `WordFSQuery` to a typed `VOLE.FSQuery d comLen rowLen`. -/
 def wordFSQueryToTyped {Stmt : Type} (d comLen rowLen : ℕ)
     (decStmt : List Bool → Stmt) (q : WordFSQuery) :
@@ -344,6 +357,10 @@ def wordFSQueryToTyped {Stmt : Type} (d comLen rowLen : ℕ)
   coms := listToFinBits (2 ^ d) comLen q.coms
   dCorr := BitString.ofList rowLen q.dCorr
   preMsg := q.preMsg
+
+end
+
+@[expose] public section
 
 theorem wordFSQueryToTyped_canonicalize {Stmt : Type} (d comLen rowLen : ℕ)
     {encStmt : Stmt ↪ List Bool} (D : Decoder encStmt) (q : WordFSQuery) :
@@ -496,13 +513,17 @@ noncomputable def memoizeFSWord (d : ℕ) (comLen rowLen chalLen : ℕ → ℕ)
     (fun _ => BitString.sampleList (chalLen n))
     (canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q)
 
+end
+
+public section
+
 /-- Word-level `FAEST.pairRows`, XORing even and odd pairs at declared bit width `width`. -/
-def pairRowsWord {d : ℕ} (width : ℕ) (rows : Fin (2 ^ (d + 1)) → List Bool) :
+private def pairRowsWord {d : ℕ} (width : ℕ) (rows : Fin (2 ^ (d + 1)) → List Bool) :
     Fin (2 ^ d) → List Bool :=
   fun i => BitString.listXor width [rows (FAEST.pairIndex i false), rows (FAEST.pairIndex i true)]
 
 /-- Word-level `FAEST.oddColumn`, XORing all odd-indexed rows at declared bit width `width`. -/
-def oddColumnWord {d : ℕ} (width : ℕ) (rows : Fin (2 ^ (d + 1)) → List Bool) :
+private def oddColumnWord {d : ℕ} (width : ℕ) (rows : Fin (2 ^ (d + 1)) → List Bool) :
     List Bool :=
   BitString.listXor width (List.ofFn fun i : Fin (2 ^ d) => rows (FAEST.pairIndex i true))
 
@@ -513,6 +534,10 @@ def convertExpandedRowsWord :
   | d + 1, width, rows =>
     let tail := convertExpandedRowsWord d width (pairRowsWord width rows)
     (tail.1, Fin.cases (oddColumnWord width rows) tail.2)
+
+end
+
+@[expose] public section
 
 theorem convertExpandedRowsWord_eq :
     ∀ (d width : ℕ) (rows : Fin (2 ^ d) → List Bool),
@@ -632,9 +657,13 @@ noncomputable def voleithVerifyWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ
     checkRel n ck (normStmt stmt) conv.2 dCorrNorm prf.preMsg delta
   pure (ok, (tr₁', tr₂'))
 
+end
+
+public section
+
 /-- Word-level straight-line leaf trace extraction of `u = ∑ rows_i` (`allRows`) padded/truncated to
 `rowLen n`, matching `(VOLE.extractVOLEFromTrace ...).u`. -/
-def extractVOLEBitsFromTrace (d : ℕ) (sdLen comLen rowLen : ℕ → ℕ)
+private def extractVOLEBitsFromTrace (d : ℕ) (sdLen comLen rowLen : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (n : ℕ) (tr : WordLeafTrace d)
     (iv : List Bool) (coms : List (List Bool)) : List Bool :=
   BitString.listXor (rowLen n) <| List.ofFn fun idx : Fin (2 ^ d) =>
@@ -651,6 +680,10 @@ def extractWitnessBitsFromTrace {Wit : Type} (d : ℕ)
     (prf : WordVOLEITHProof) : Wit :=
   let u := extractVOLEBitsFromTrace d sdLen comLen rowLen expand n tr prf.iv prf.coms
   decWit n (BitString.listXor (rowLen n) [prf.dCorr, u])
+
+end
+
+@[expose] public section
 
 /-- Length invariant on `WordVOLETraceState d`: every cached leaf output has widths
 `(sdLen n, comLen n)` and every cached FS entry is canonicalized with challenge width
@@ -770,6 +803,23 @@ private theorem canonicalizeFSQuery_idem (d comLen rowLen : ℕ)
     simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, ↓reduceDIte,
       Option.getD_some, BitString.ofList_ofFn]
 
+private theorem mem_support_memoize_iff {K V : Type} [BEq K]
+    (sample : K → ProbComp V) (k : K) (tr : List (K × V)) (out : V) (tr' : List (K × V)) :
+    (out, tr') ∈ (ProbComp.eval (Cslib.memoize sample k tr)).support ↔
+      (∃ v, tr.lookup k = some v ∧ out = v ∧ tr' = tr) ∨
+      (tr.lookup k = none ∧ out ∈ (ProbComp.eval (sample k)).support ∧ tr' = (k, out) :: tr) := by
+  dsimp only [Cslib.memoize]
+  cases hlu : tr.lookup k with
+  | some v =>
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq,
+      Option.some.injEq, reduceCtorEq, false_and, or_false]
+    exact ⟨fun ⟨h1, h2⟩ => ⟨v, rfl, h1, h2⟩, fun ⟨_, hv, h1, h2⟩ => ⟨h1.trans hv.symm, h2⟩⟩
+  | none =>
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff, Prod.mk.injEq, reduceCtorEq, false_and, exists_false,
+      false_or, true_and]
+    exact ⟨fun ⟨v, hv, h1, h2⟩ => ⟨h1 ▸ hv, h1 ▸ h2⟩, fun ⟨ho, h2⟩ => ⟨out, ho, rfl, h2⟩⟩
+
 private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
     (n : ℕ) (q : LeafQuery d (List Bool) (List Bool)) (tr₁ : WordLeafTrace d)
     (hinv : ∀ q' sd' com', (q', (sd', com')) ∈ tr₁ → sd'.length = sdLen n ∧ com'.length = comLen n)
@@ -781,21 +831,14 @@ private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
         (encWordLeafTrace d tr₁).length +
           2 * (2 * (encWordLeafQuery d q).length + 2 * (2 * sdLen n + 2 * comLen n + 2) + 2) +
             1 := by
-  dsimp only [memoizeLeafWord, Cslib.memoize] at hmem
-  cases hlu : tr₁.lookup q with
-  | some v =>
-    rw [hlu] at hmem
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨rfl, rfl⟩
-    have hv := List.mem_of_lookup_eq_some hlu
+  dsimp only [memoizeLeafWord] at hmem
+  rw [mem_support_memoize_iff] at hmem
+  rcases hmem with ⟨v, hlu, rfl, rfl⟩ | ⟨_, hsam, rfl⟩
+  · have hv := List.mem_of_lookup_eq_some hlu
     exact ⟨hinv, (hinv q out.1 out.2 hv).1, (hinv q out.1 out.2 hv).2, by omega⟩
-  | none =>
-    rw [hlu] at hmem
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmem
-    rcases hmem with ⟨v, hv, hfin⟩
-    rcases hv with ⟨sd, hsd, com, hcom, rfl⟩
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hfin
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hsam
+    rcases hsam with ⟨sd, hsd, com, hcom, rfl⟩
     have hsdLen : sd.length = sdLen n := by
       rw [BitString.eval_sampleList] at hsd
       exact BitString.length_of_mem_support_uniformList hsd
@@ -828,24 +871,15 @@ private theorem memoizeFSWord_support (d : ℕ) (comLen rowLen chalLen : ℕ →
           2 * (2 * (encWordFSQuery
             (canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q)).length +
             2 * chalLen n + 2) + 1 := by
-  dsimp only [memoizeFSWord, Cslib.memoize] at hmem
+  dsimp only [memoizeFSWord] at hmem
   let qCan := canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q
   have hcanId : qCan = canonicalizeFSQuery d (comLen n) (rowLen n) normStmt qCan :=
     (canonicalizeFSQuery_idem d (comLen n) (rowLen n) hnormIdem q).symm
-  cases hlu : tr₂.lookup qCan with
-  | some v =>
-    rw [hlu] at hmem
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨rfl, rfl⟩
-    have hv := List.mem_of_lookup_eq_some hlu
+  rw [mem_support_memoize_iff] at hmem
+  rcases hmem with ⟨v, hlu, rfl, rfl⟩ | ⟨_, hdBits, rfl⟩
+  · have hv := List.mem_of_lookup_eq_some hlu
     exact ⟨hinv, (hinv qCan delta hv).2, by omega⟩
-  | none =>
-    rw [hlu] at hmem
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmem
-    rcases hmem with ⟨dBits, hdBits, hfin⟩
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hfin
-    have hdLen : delta.length = chalLen n := by
+  · have hdLen : delta.length = chalLen n := by
       rw [BitString.eval_sampleList] at hdBits
       exact BitString.length_of_mem_support_uniformList hdBits
     refine ⟨fun q' d' he => ?_, hdLen, ?_⟩
@@ -1806,8 +1840,12 @@ private theorem u_convertExpandedRows_eq_sum {d width : ℕ}
             FAEST.pairRows, add_comm]
     exact hsum.symm
 
+end
+
+public section
+
 /-- Typed representation of a single word-level leaf trace entry. -/
-def repWordLeafEntry (d sdLen comLen : ℕ) :
+private def repWordLeafEntry (d sdLen comLen : ℕ) :
     Protocols.VOLE.LeafQuery d (List Bool) (List Bool) × List Bool × List Bool →
       Protocols.VOLE.LeafQuery d (List Bool) (List Bool) × Protocols.VOLE.LeafOutput sdLen comLen
   | (q, sd, com) => (q, ⟨BitString.ofList sdLen sd, BitString.ofList comLen com⟩)
@@ -1818,7 +1856,7 @@ def repWordLeafTrace (d sdLen comLen : ℕ) (tr : WordLeafTrace d) :
   tr.map (repWordLeafEntry d sdLen comLen)
 
 /-- Typed representation of a single word-level Fiat–Shamir trace entry. -/
-def repWordFSEntry {Stmt : Type} (d comLen rowLen chalLen : ℕ)
+private def repWordFSEntry {Stmt : Type} (d comLen rowLen chalLen : ℕ)
     (decStmt : List Bool → Stmt) :
     WordFSQuery × List Bool →
       Protocols.VOLE.FSQuery d comLen rowLen Stmt (List Bool) (List Bool) × BitString chalLen
@@ -1849,6 +1887,10 @@ def wordProofToTyped (d comLen rowLen : ℕ) (prf : WordVOLEITHProof) :
   dCorr := BitString.ofList rowLen prf.dCorr
   preMsg := prf.preMsg
   openKeys := fun i => prf.openKeys.getD i.val []
+
+end
+
+@[expose] public section
 
 /-- Typed `BitString` view of a word-level PRG seed-expansion function `expand n`. -/
 def wordExpandBit (sdLen rowLen : ℕ → ℕ) (expand : ℕ → List Bool → List Bool) (n : ℕ)
@@ -2623,5 +2665,92 @@ private theorem eval_runState_simulate {Query Query' State α : Type}
   refine congrArg (fun x => ProbOracleComp.runWith x program s) ?_
   funext q st
   rw [← ProbOracleComp.eval_runState]
+
+private theorem verifierRows_update {d L : ℕ} (rows : Fin (2 ^ d) → BitString L)
+    (i : Fin (2 ^ d)) (r : BitString L) :
+    FAEST.verifierRows (Function.update rows i r) i = FAEST.verifierRows rows i := by
+  funext j
+  simp only [FAEST.verifierRows]
+  split_ifs with h
+  · rfl
+  · rw [Function.update_of_ne]
+    intro hx
+    apply h
+    have hv := congrArg Fin.val hx
+    simp only [FAEST.xorIndex] at hv
+    have h2 : j.val = (j.val ^^^ i.val) ^^^ i.val := by
+      rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+    rw [hv, Nat.xor_self] at h2
+    exact Fin.ext (by simpa using h2)
+
+private theorem u_update {d L : ℕ} (rows : Fin (2 ^ d) → BitString L)
+    (i : Fin (2 ^ d)) (r : BitString L) :
+    (FAEST.convertExpandedRows d (Function.update rows i r)).u =
+      (FAEST.convertExpandedRows d rows).u + (rows i + r) := by
+  have hupd : Function.update rows i r = rows + Pi.single i (rows i + r) := by
+    funext j
+    by_cases h : j = i
+    · subst h
+      simp [← add_assoc, BitString.add_self]
+    · simp [Function.update_of_ne h, Pi.single_eq_of_ne h]
+  rw [u_convertExpandedRows_eq_sum, u_convertExpandedRows_eq_sum, hupd]
+  simp [Finset.sum_add_distrib, Finset.sum_pi_single']
+
+private theorem bitString_cancel {L : ℕ} (a u c y : BitString L) :
+    c + (u + (a + (a + u + c + y))) = y := by
+  funext k
+  simp only [Pi.add_apply]
+  generalize a k = p
+  generalize u k = q
+  generalize c k = s
+  generalize y k = t
+  revert p q s t
+  decide
+
+/-- Single-repetition soundness barrier for `VOLEITHSoundnessError`: any statement `stmt` admitting
+even one non-witness `y` in the range of `decWit` is accepted with probability at most `2 ^ d * ε`
+over the uniform challenge `Chal`, for **every** prover table `(rows, dCorr, preMsg)` (honest
+provers included). Consequently, at constant depth `d` with `Negligible ε`, `VOLEITHSoundnessError`
+admits only witness-independent checks; multi-repetition soundness remains open under #7068. -/
+theorem accept_le_of_soundnessError {d rowLen : ℕ} {Stmt PreMsg Chal Wit : Type}
+    [Fintype Chal] [Nonempty Chal]
+    (decWit : BitString rowLen → Wit) (chalToIdx : Chal → Fin (2 ^ d))
+    (Rel : Stmt → Wit → Bool)
+    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+    (ε : ℝ≥0) (hSound : VOLEITHSoundnessError decWit chalToIdx Rel checkRel ε)
+    (stmt : Stmt) (rows : Fin (2 ^ d) → BitString rowLen) (dCorr : BitString rowLen)
+    (preMsg : PreMsg) (y : BitString rowLen) (hy : Rel stmt (decWit y) = false) :
+    (PMF.uniformOfFintype Chal).toOuterMeasure
+      {delta : Chal |
+        checkRel stmt
+          (FAEST.convertExpandedRows d (FAEST.verifierRows rows (chalToIdx delta))).columns
+          dCorr preMsg delta = true} ≤ (2 ^ d : ℝ≥0∞) * (ε : ℝ≥0∞) := by
+  let acc : (Fin (2 ^ d) → BitString rowLen) → Set Chal := fun rs =>
+    {delta : Chal |
+      checkRel stmt (FAEST.convertExpandedRows d (FAEST.verifierRows rs (chalToIdx delta))).columns
+        dCorr preMsg delta = true}
+  let rows' : Fin (2 ^ d) → Fin (2 ^ d) → BitString rowLen := fun i =>
+    Function.update rows i (rows i + (FAEST.convertExpandedRows d rows).u + dCorr + y)
+  have hu : ∀ i, dCorr + (FAEST.convertExpandedRows d (rows' i)).u = y := fun i => by
+    simp only [rows', u_update]
+    exact bitString_cancel _ _ _ _
+  have hsub : acc rows ⊆ ⋃ i, acc (rows' i) := by
+    intro δ hδ
+    refine Set.mem_iUnion.mpr ⟨chalToIdx δ, ?_⟩
+    change checkRel stmt
+      (FAEST.convertExpandedRows d (FAEST.verifierRows (rows' (chalToIdx δ)) (chalToIdx δ))).columns
+      dCorr preMsg δ = true
+    simp only [rows', verifierRows_update]
+    exact hδ
+  calc (PMF.uniformOfFintype Chal).toOuterMeasure (acc rows)
+      ≤ (PMF.uniformOfFintype Chal).toOuterMeasure (⋃ i, acc (rows' i)) :=
+        MeasureTheory.measure_mono hsub
+    _ ≤ ∑ i, (PMF.uniformOfFintype Chal).toOuterMeasure (acc (rows' i)) :=
+        MeasureTheory.measure_iUnion_fintype_le _ _
+    _ ≤ ∑ _i : Fin (2 ^ d), (ε : ℝ≥0∞) :=
+        Finset.sum_le_sum fun i _ => hSound stmt (rows' i) dCorr preMsg (by rw [hu]; exact hy)
+    _ = (2 ^ d : ℝ≥0∞) * (ε : ℝ≥0∞) := by simp
+
+end
 
 end Cslib.Crypto.AnonymousToken

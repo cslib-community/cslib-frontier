@@ -11,11 +11,17 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Cor
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
--- `import all`: unfolds private/unexposed handlers and word helpers from `Core`, `ROBridge`, and
--- `PolyTime` without modifying `ROBridge.lean` or `PolyTime.lean`.
+-- `import all Core`: reads private `repWordLeafTrace`, `repWordFSTrace`, `repWordVOLETraceState`,
+--   `wordProofToTyped`, `extractWitnessBitsFromTrace`, `memoizeLeafWord_support`,
+--   `memoizeFSWord_support`, `eval_voleithVerifyWord_eq`, `eval_memoizeLeafWord_eq`,
+--   `eval_memoizeFSWord_eq`, `extractWitnessBitsFromTrace_eq`, `eval_runWith_simulate`, and
+--   `eval_runState_simulate`, plus unexposed `convertExpandedRowsWord` and `wordFSQueryToTyped`.
+-- `import all ROBridge`: unfolds private `romConservationToExtractedRequest` and
+--   `consToExtractedInner` and unexposed `extractedAdversaryOfROM`,
+--   `runROMUnextractedConservation`, and `romUnextractedConservationExperiment` without modifying
+--   `ROBridge.lean`.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -46,17 +52,21 @@ import CslibFrontier.Tactic.PolyTime
 Realizes the straight-line `AnonymousToken.Conservation` VOLEitH conservation extraction
 reduction (`extractedAdversaryWordOfROM`) in word-level strict oracle PPT
 (`isOraclePPT_extractedAdversaryWordOfROM`), proves exact `PMF` equivalence with
-`ROBridge.extractedAdversaryOfROM` (`eval_runWith_romConsToExtracted_eq`), and derives
-`negligible_romUnextractedConservationWordGame`.
+`ROBridge.extractedAdversaryOfROM` (`eval_runWith_romConsToExtracted_eq`), and derives the
+conditional single-repetition transfer step
+`negligible_romUnextractedConservationWordGame_of_soundnessError` (not the cited end-to-end
+VOLE-ACT security theorem: as `accept_le_of_soundnessError` shows, at constant `d` with
+`Negligible ε_rel` the single-repetition `VOLEITHSoundnessError` premise admits only
+witness-independent checks; multi-repetition soundness remains open under #7068).
 -/
-
-@[expose] public section
 
 namespace Cslib.Crypto.AnonymousToken
 
 open Cslib.Crypto.Protocols.VOLE
 open Probability Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal
+
+@[expose] public section
 
 /-! ## Section 4: `AnonymousToken.Conservation` ROM bridge -/
 
@@ -252,7 +262,7 @@ def wordConsTargetRefund :
   | .spend q => q.refund
 
 /-- Target commitment associated with an extracted `Conservation.Request`. -/
-def wordExtractedReqTargetCom :
+private def wordExtractedReqTargetCom :
     Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) → List Bool
   | .issue r => r.commitment
   | .spend r => r.changeCommitment
@@ -306,9 +316,13 @@ def WordROMConservationAdversary.atKey (A : WordROMConservationAdversary) (ck : 
     ℕ → List Bool → WordOracleComp ROMWordOp (List Bool) :=
   fun n pk => A n (encWordPair (pk, ck))
 
+end
+
+public section
+
 /-- Translate a typed `ROMConservationSpec` oracle into the word-level `ROMWordOp × List Bool`
 interface. -/
-noncomputable def romConsWordToTypedHandler
+private noncomputable def romConsWordToTypedHandler
     (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (n : ℕ)
     (q : ROMWordOp × List Bool) :
     ProbOracleComp
@@ -334,7 +348,7 @@ noncomputable def romConsWordToTypedHandler
     encBitString (chalLen n) <$> ProbOracleComp.query (Sum.inr (Sum.inr qTyped))
 
 /-- Simulate a `WordROMConservationAdversary` against a typed `ROMConservationSpec` oracle. -/
-noncomputable def romConsAdversaryToTyped
+private noncomputable def romConsAdversaryToTyped
     (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (A : WordROMConservationAdversary) (n : ℕ) (ck pk : List Bool) :
     ProbOracleComp
@@ -357,6 +371,10 @@ noncomputable def romConsAdversaryToTypedBounded
     romConsAdversaryToTyped d sdLen comLen rowLen chalLen A n ck pk
   else
     pure []
+
+end
+
+@[expose] public section
 
 private theorem isCostBounded_romConsAdversaryToTypedBounded
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
@@ -609,9 +627,13 @@ private theorem computableInPolyTime_wordConsReqToExtracted :
         ((ComputableInPolyTime.sumInr Conservation.encIssueRequest
           Conservation.encSpendRequest).comp hmk)
 
+end
+
+public section
+
 /-- Canonical bit-string normalizer for `ROMConservationStmt`: decode via the total statement
 decoder and re-encode. -/
-def normConsStmt : List Bool → List Bool :=
+private def normConsStmt : List Bool → List Bool :=
   fun w => encWordROMConservationStmt (wordROMConservationStmtDecoder.decode w)
 
 private theorem computableInPolyTime_normConsStmt :
@@ -626,7 +648,7 @@ private theorem normConsStmt_idem (w : List Bool) :
 
 /-- Standalone verification subcomputation factored out of `consSignBranchWord` so PPT proofs
 compose without unfolding `voleithVerifyWord`. -/
-noncomputable def consVerifyStep (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+private noncomputable def consVerifyStep (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
     (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
       List Bool → List Bool → List Bool → Bool)
@@ -728,7 +750,7 @@ private theorem isOraclePPTOn_consVerifyStep
 
 /-- Word-level verification, witness extraction, and oracle forwarding branch for
 `extractedAdversaryWordOfROM`. -/
-noncomputable def consSignBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+private noncomputable def consSignBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (expand decWit : ℕ → List Bool → List Bool)
     (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
     (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
@@ -1181,6 +1203,10 @@ noncomputable def romUnextractedConservationWordGame
     checkRel S A n ck
   pure (romConservationAccept run)
 
+end
+
+@[expose] public section
+
 private theorem list_take_succ_encOption {cap : ℕ} {opt : Option (List Bool)}
     (hopt : ∀ sig, opt = some sig → sig.length ≤ cap) :
     List.take (cap + 1) (encOption encBits opt) = encOption encBits opt := by
@@ -1203,6 +1229,44 @@ private theorem wordExtractedReqTargetRefund_wordConsReqToExtracted
     (w : ROMConservationWitness (List Bool) (List Bool) (List Bool)) :
     wordExtractedReqTargetRefund (wordConsReqToExtracted q w) = wordConsTargetRefund q := by
   cases q <;> cases w <;> rfl
+
+private theorem eval_voleithVerifyWord_consStmt_eq
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
+    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool)
+    (n : ℕ) (ck pk arg : List Bool) (roSt : WordVOLETraceState d)
+    (hs : WordTraceLenInv d sdLen comLen rowLen chalLen normConsStmt n roSt) :
+    PMF.map
+        (fun x : Bool × WordVOLETraceState d =>
+          (x.1, repWordVOLETraceState d sdLen comLen rowLen chalLen
+            wordROMConservationStmtDecoder.decode n x.2))
+        (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx
+          normConsStmt checkRel n ck
+          (wordConsStmt pk (wordROMConservationRequestDecoder.decode arg).query)
+          (wordROMConservationRequestDecoder.decode arg).proof roSt).eval =
+      (((Protocols.VOLE.voleithVerifyROM (wordExpandBit sdLen rowLen expand n)
+          (wordChalToIdxBit d chalLen chalToIdx n)
+          (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
+          { publicKey := pk, query := (wordROMConservationRequestDecoder.decode arg).query }
+          (wordProofToTyped d (comLen n) (rowLen n)
+            (wordROMConservationRequestDecoder.decode arg).proof)).runState
+          Protocols.VOLE.voleithMemoizeProg).run
+          (repWordVOLETraceState d sdLen comLen rowLen chalLen
+            wordROMConservationStmtDecoder.decode n roSt)).eval := by
+  have hv := eval_voleithVerifyWord_eq wordROMConservationStmtDecoder d sdLen comLen rowLen
+    chalLen expand chalToIdx checkRel n ck
+    (wordConsStmt pk (wordROMConservationRequestDecoder.decode arg).query)
+    (wordROMConservationRequestDecoder.decode arg).proof roSt hs
+  have hstmt :
+      wordROMConservationStmtDecoder.decode
+        (wordConsStmt pk (wordROMConservationRequestDecoder.decode arg).query) =
+      { publicKey := pk, query := (wordROMConservationRequestDecoder.decode arg).query } := by
+    dsimp only [wordConsStmt]
+    exact wordROMConservationStmtDecoder.decode_enc _
+  have hfun : (fun s => encWordROMConservationStmt s) = ⇑encWordROMConservationStmt := rfl
+  rw [hstmt, hfun] at hv
+  exact hv
 
 private theorem eval_runROMUnextractedConservation_eq (d : ℕ)
     (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
@@ -1320,20 +1384,8 @@ private theorem eval_runROMUnextractedConservation_eq (d : ℕ)
         simp only [ProbOracleComp.eval_runState, ProbOracleComp.runWith_map,
           ProbOracleComp.runWith_query, ProbComp.eval_bind]
         dsimp only [Protocols.VOLE.verifyGatedHandlerProg, normConsStmt]
-        have hv := eval_voleithVerifyWord_eq wordROMConservationStmtDecoder d sdLen comLen
-          rowLen chalLen expand chalToIdx checkRel n ck
-          (wordConsStmt keys.1 (wordROMConservationRequestDecoder.decode arg).query)
-          (wordROMConservationRequestDecoder.decode arg).proof roSt hs
-        have hstmt :
-            wordROMConservationStmtDecoder.decode
-              (wordConsStmt keys.1 (wordROMConservationRequestDecoder.decode arg).query) =
-            { publicKey := keys.1,
-              query := (wordROMConservationRequestDecoder.decode arg).query } := by
-          dsimp only [wordConsStmt]
-          exact wordROMConservationStmtDecoder.decode_enc _
-        have hfun :
-            (fun s => encWordROMConservationStmt s) = ⇑encWordROMConservationStmt := rfl
-        rw [hstmt, hfun] at hv
+        have hv := eval_voleithVerifyWord_consStmt_eq d sdLen comLen rowLen chalLen expand
+          chalToIdx checkRel n ck keys.1 arg roSt hs
         dsimp only [repWordVOLETraceState] at hv
         rw [ProbComp.eval_bind, ← hv, PMF.bind_map, Function.comp_def, PMF.map_bind,
           PMF.map_bind]
@@ -1601,20 +1653,8 @@ private theorem eval_runWith_romConsToExtracted_eq {State : Type}
           exact (Decoder.bits.pair Decoder.bits).decode_enc (pk, ck)
         rw [hdecPair]
         dsimp only
-        have hv := eval_voleithVerifyWord_eq wordROMConservationStmtDecoder d sdLen comLen rowLen
-          chalLen expand chalToIdx checkRel n ck
-          (wordConsStmt pk (wordROMConservationRequestDecoder.decode arg).query)
-          (wordROMConservationRequestDecoder.decode arg).proof roSt hs
-        have hstmt :
-            wordROMConservationStmtDecoder.decode
-              (wordConsStmt pk (wordROMConservationRequestDecoder.decode arg).query) =
-            { publicKey := pk,
-              query := (wordROMConservationRequestDecoder.decode arg).query } := by
-          dsimp only [wordConsStmt]
-          exact wordROMConservationStmtDecoder.decode_enc _
-        have hfun :
-            (fun s => encWordROMConservationStmt s) = ⇑encWordROMConservationStmt := rfl
-        rw [hstmt, hfun] at hv
+        have hv := eval_voleithVerifyWord_consStmt_eq d sdLen comLen rowLen chalLen expand
+          chalToIdx checkRel n ck pk arg roSt hs
         dsimp only [repWordVOLETraceState, StateT.run] at hv
         rw [← hv, PMF.bind_map, Function.comp_def]
         refine congrArg (PMF.bind _) (funext fun vRes => ?_)
@@ -1823,7 +1863,14 @@ private theorem eval_extractedConservationExperiment_romConsToExtracted_eq
         cases hsupp.1)
     []
 
-theorem negligible_romUnextractedConservationWordGame
+/-- Conditional single-repetition transfer step (not the cited end-to-end VOLE-ACT security
+theorem): if `S` is EUF-CMA, `H` is collision resistant and poly-time, the VOLE parameters are
+poly-time with negligible `2 ^ (-comLen n)`, and the single-repetition check has negligible
+`VOLEITHSoundnessError` `ε_rel`, then every `IsOraclePPT` word-level ROM adversary has negligible
+advantage in `romUnextractedConservationWordGame`. As `accept_le_of_soundnessError` shows, at
+constant depth `d` with `Negligible ε_rel` this single-repetition soundness premise admits only
+witness-independent checks; multi-repetition soundness remains open under #7068. -/
+theorem negligible_romUnextractedConservationWordGame_of_soundnessError
     (S : WordSignatureScheme) (hS : S.EUFCMA)
     (H : List Bool → List Bool → List Bool)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -2052,5 +2099,7 @@ theorem negligible_romUnextractedConservationWordGame
     ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top,
     ENNReal.toNNReal_coe] using
     ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hle
+
+end
 
 end Cslib.Crypto.AnonymousToken
