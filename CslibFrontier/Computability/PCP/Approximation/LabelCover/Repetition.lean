@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover
 public import CslibFrontier.Computability.PCP.Encoded.ParallelEdges
 public import CslibFrontier.Computability.PCP.ParallelRepetition
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
@@ -135,8 +136,8 @@ def tuples {α : Type*} : (k : ℕ) → List α → List (Fin k → α)
 theorem length_tuples {α : Type*} (l : List α) : ∀ k, (tuples k l).length = l.length ^ k
   | 0 => rfl
   | k + 1 => by
-    simp [tuples, List.length_flatMap, length_tuples l k, List.map_const', List.sum_replicate,
-      pow_succ, Nat.mul_comm]
+    rw [tuples, List.length_flatMap_of_forall_length_eq (fun _ _ => List.length_map _),
+      length_tuples l k, pow_succ, Nat.mul_comm]
 
 /-- Counting tuples by a predicate counts tuples of positions in the list. -/
 theorem countP_tuples {α : Type*} (l : List α) :
@@ -156,7 +157,7 @@ theorem countP_tuples {α : Type*} (l : List α) :
     rw [card_eq_sum_ones, sum_filter]
     refine Finset.sum_congr rfl fun t _ => ?_
     have hcons : (fun i => l.get ((Fin.consEquiv fun _ => Fin l.length) (a, t) i)) =
-        Fin.cons l[a.1] fun i => l.get (t i) :=
+        Fin.cons l[a.val] fun i => l.get (t i) :=
       funext fun i => Fin.cases (by simp) (fun _ => by simp) i
     rw [hcons]
 
@@ -366,7 +367,7 @@ theorem one_sub_unsatVal_pow_le [Fintype β] [Fintype γ] {g : Graph (β → γ)
   have ht : 0 ≤ (k : ℝ) / Real.logb 2 (Fintype.card β * Fintype.card γ) :=
     div_nonneg k.cast_nonneg (Real.logb_nonneg one_lt_two (by exact_mod_cast (by omega : 1 ≤ _)))
   rcases eq_or_ne g.edges [] with hg | hg
-  · have : IsEmpty (Fin g.edges.length) := ⟨fun i => by simpa [hg] using i.2⟩
+  · have : IsEmpty (Fin g.edges.length) := ⟨fun i => by simpa [hg] using i.isLt⟩
     have h0 := (g.toGraph projectionEval).unsatVal_of_isEmpty
     have hε0 : ε ^ 3 ≤ 0 := Odd.pow_nonpos (by decide) (hε.trans h0.le)
     refine le_trans ?_ (Real.one_le_rpow (by linarith) ht)

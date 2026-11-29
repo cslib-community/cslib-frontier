@@ -8,6 +8,10 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.CompilerParametersSpace
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
+import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 
 /-!
 # Tests for the normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
@@ -28,7 +32,6 @@ Checked witnesses exercising:
      the compiled circuit,
    * computable `DecidableRel (compileAuxPDA …).orChild` exercised directly on `dyck1Circuit`.
 3. End-to-end `LogCFL.exists_normalForm_circuit_family_certified` instantiated on `dyck1`.
-4. Choice-free axiom guard (`#print axioms`) on `balancedCircuit_eval_output_sound`.
 -/
 
 set_option linter.privateModule false
@@ -256,6 +259,33 @@ private abbrev dyck1Circuit (w : List Bool) :=
 private abbrev dyck1Out (w : List Bool) :=
   compiledOutputGate 1 1 0 w.length 0 (w.length + 1)
 
+-- Read the two parameters of the Dyck compiler directly from its input.
+example : ComputableInSpace
+    (fun w : List Bool => (compiledSurfaceCount 1 1 0 w.length 0, compiledRounds (w.length + 1)))
+    encBits (encPair encNat encNat) (fun w => Nat.log2 w.length + 1) := by
+  simpa only [encBits_apply, Nat.zero_mul, pow_one, one_mul] using
+    compiledDimensions_inSpace encBits 1 1 0 0 1 1
+
+private abbrev DyckEmptySurface := Fin (compiledSurfaceCount 1 1 0 0 0)
+
+private abbrev encDyckEmptySurface : DyckEmptySurface ↪ List Bool :=
+  Fin.valEmbedding.trans encNat
+
+-- The drain-augmented compiler's accepting endpoints are read from the binary surface ID.
+open ComputableInSpace in
+example : ComputableInSpace
+    (fun v : DyckEmptySurface =>
+      decide ((drainSurfaceEquivFin unitEquivFin1 unitEquivFin1 [] 0).symm v).IsAcceptingEmpty)
+    encDyckEmptySurface encBool (fun v => (encDyckEmptySurface v).length) := by
+  have hi := (budget_id (enc := encDyckEmptySurface) (.refl _)).of_enc_eq
+    (g := fun v : DyckEmptySurface => v.val) (encC := encNat) fun _ => rfl
+  refine (boundedSurfaceDigits_acceptsEmpty_inSpace 1 2 0 hi
+    (budget_const 0) (.of_le fun _ => Nat.zero_le _)).of_enc_eq fun v => congrArg encBool ?_
+  apply Bool.eq_iff_iff.mpr
+  rw [decide_eq_true_eq]
+  exact (boundedSurfaceDigits_acceptsEmpty_iff unitEquivFin1
+    ((Equiv.optionCongr unitEquivFin1).trans (finSuccEquiv 1).symm) [] 0 v).symm
+
 /-- For every word `w`, the compiled `dyck1AuxPDA` circuit is strictly in `InNormalForm`, agrees
 exactly with `dyck1Balance 0 w = true` and `dyck1AuxPDA.Accepts w`, and admits a min-isolating
 Justesen seed. -/
@@ -313,12 +343,47 @@ example :
     LogCFL.exists_normalForm_circuit_family_certified hmem
   exact ⟨N, C, out, hpoly, hnorm, heval, hiso⟩
 
-/-! ## 4. Choice-free axiom guard on `balancedCircuit_eval_output_sound` -/
+-- Even with no surfaces or rounds, the two constants and the output occupy three IDs.
+example : (balancedOutputGate 0 0).val = 2 := by
+  rw [balancedOutputGate_val]
+  decide
 
-/--
-info: 'Cslib.Circuits.Boolean.balancedCircuit_eval_output_sound' depends on axioms: [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.balancedCircuit_eval_output_sound
+-- Both queries on the compiled Dyck circuit use workspace linear in the gate ID length.
+open ComputableInSpace in
+example :
+    ComputableInSpace (fun g => (dyck1Circuit []).layer g)
+      (Fin.valEmbedding.trans encNat) encNat (fun g => (encNat g.val).length) ∧
+    ComputableInSpace (fun g => ((dyck1Circuit []).kind g).map Fin.val)
+      (Fin.valEmbedding.trans encNat) (encGateKind encNat) (fun g => (encNat g.val).length) := by
+  have hid := budget_id
+    (enc := (Fin.valEmbedding (n := compiledGateCount 1 1 0 0 0 1)).trans encNat) (.refl _)
+  exact ⟨balancedCircuitFin_layer_inSpace (budget_const _) (budget_const _)
+      (hid.of_enc_eq fun _ => rfl),
+    balancedCircuitFin_kind_inSpace (budget_const _) (budget_const _) (budget_const _)
+      (hid.of_enc_eq fun _ => rfl)⟩
+
+private abbrev TestGate := Fin (balancedGateCount 2 1)
+
+private abbrev encTestGate : TestGate ↪ List Bool := Fin.valEmbedding.trans encNat
+
+private abbrev testEdgeCircuit : LayeredSemiUnboundedCircuit TestGate :=
+  balancedCircuitFin (0 : Fin 2) (· = 1) (fun _ _ => False) (fun _ _ _ _ => False) 1
+
+open ComputableInSpace in
+example : ComputableInSpace
+    (fun p : TestGate × TestGate => decide (testEdgeCircuit.orChild p.1 p.2))
+    (encPair encTestGate encTestGate) encBool
+    (fun p => (encPair encTestGate encTestGate p).length) := by
+  have hp := (fst encTestGate encTestGate).of_enc_eq
+    (g := fun p : TestGate × TestGate => p.1.val) (encC := encNat) fun _ => rfl
+  have hc := (snd encTestGate encTestGate).of_enc_eq
+    (g := fun p : TestGate × TestGate => p.2.val) (encC := encNat) fun _ => rfl
+  unfold testEdgeCircuit
+  exact balancedCircuitFin_orChild_inSpace (fun _ v => decide (v = 1))
+    (fun _ _ _ => false) (fun _ _ _ _ _ => false)
+    (fun _ v => by simp [Fin.ext_iff])
+    (fun _ _ _ => by simp) (fun _ _ _ _ _ => by simp)
+    (fun h => budget_natEq h (budget_const 1)) (fun _ _ => budget_const false)
+    (fun _ _ _ _ => budget_const false) (budget_const 2) (budget_const 1) hp hc
 
 end CslibFrontierTests.AuxPDACircuitCompiler

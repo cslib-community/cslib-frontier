@@ -185,20 +185,16 @@ private def normalizeFast (c : PBConstr) : PBConstr :=
 /-- The terms of a linear form over distinct variables are on distinct variables. -/
 theorem nodup_termVar_fromLinear {L : List (ℕ × ℤ)} (h : (L.map (·.1)).Nodup) (D : ℤ) :
     ((fromLinear L D).terms.map termVar).Nodup := by
-  refine h.sublist ?_
-  clear h
-  induction L with
-  | nil => simp [fromLinear]
-  | cons e L ih =>
-    simp only [fromLinear] at ih ⊢
-    rw [List.filterMap_cons]
-    cases he : entryTerm e with
-    | none => exact ih.cons _
-    | some t =>
-      have : termVar t = e.1 := by
-        unfold entryTerm at he
-        split_ifs at he <;> cases he <;> rfl
-      simpa [this] using ih.cons_cons e.1
+  have hprojection : (L.filterMap entryTerm).map termVar =
+      (L.filter fun e => (entryTerm e).isSome).map Prod.fst := by
+    rw [List.map_filterMap, ← List.filterMap_eq_filter, List.map_filterMap]
+    congr 1
+    funext e
+    by_cases hpos : 0 < e.2
+    · simp [entryTerm, Option.guard, hpos]
+    · by_cases hneg : e.2 < 0 <;> simp [entryTerm, Option.guard, hpos, hneg]
+  rw [fromLinear, hprojection]
+  exact h.sublist (List.filter_sublist.map Prod.fst)
 
 /-- The variables of a normalized constraint are distinct. -/
 theorem nodup_termVar_normalize (c : PBConstr) : (c.normalize.terms.map termVar).Nodup :=
@@ -226,7 +222,7 @@ theorem normalize_of_nodup {c : PBConstr} (h : (c.terms.map termVar).Nodup)
     (hpos : ∀ t ∈ c.terms, 0 < t.1) : c.normalize = ⟨c.terms.reverse, c.degree⟩ := by
   have hfm : (c.terms.map fun t => (termVar t, termCoeff t)).filterMap entryTerm = c.terms := by
     rw [List.filterMap_map]
-    refine (List.filterMap_congr (g := some) ?_).trans (by simp)
+    refine (List.filterMap_congr (g := some) rfl ?_).trans (by simp)
     rintro ⟨a, v, b⟩ ht
     have ha := hpos _ ht
     cases b <;> simp [entryTerm, termCoeff, ha]
