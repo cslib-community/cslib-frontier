@@ -186,7 +186,7 @@ theorem computableInPolyTime_greedyMasks {seed block overlap : γ → ℕ}
   have hw : w.length = seed x := Cslib.BitString.mem_enumList.1 hw
   simp only [greedyStep]
   split
-  · simp [length_encList, hw]
+  · simp [hw]
   · exact Nat.le_add_right _ _
 
 /-- **The generator on lists in polynomial time.** Let `g` be computable within time and space

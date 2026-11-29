@@ -220,7 +220,7 @@ theorem serialize_inSpace (e : Q ≃ Fin s) :
     refine .of_le_linear (32 * (c + 1)) (32 * (c + 1)) fun a => ?_
     have hm : (encList encBool ((payload e a.1 a.2.2).map (fun bit => a.2.1 && bit))).length =
         (encList encBool (payload e a.1 a.2.2)).length := by
-      simp [length_encList, List.map_map, Function.comp_def, encBool_apply]
+      simp [List.map_map, Function.comp_def, encBool_apply]
     simp only [hm, show (encBool a.2.1).length = 1 from rfl]
     have hmax : listMax (fun p : Bool => (encPair encBool encBool (a.2.1, p)).length)
         (payload e a.1 a.2.2) ≤ 4 := listMax_le fun _ _ => by simp [encBool_apply]
