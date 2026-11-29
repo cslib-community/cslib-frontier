@@ -29,12 +29,12 @@ building the resolvents (`Cslib.Logic.PL.CNF.RupHints`): the hints refuting a cl
 this from a conflict clause gives the hints of the clause learned from it, with no step for the
 intermediate resolvents. Clauses can be deleted (`Cslib.Logic.PL.CNF.LRATLog.delete`), which clears
 their index entries in place but still filters the database list. Closing the log with an
-empty-clause step, given hints refuting the empty clause, gives a certificate that the checker
-accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
+empty-clause step, given hints refuting the empty clause, gives a RUP-only (LRUP) certificate that
+`Cslib.Logic.PL.CNF.checkLRUP` accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`).
 
 ## Main definitions
 
-* `Cslib.Logic.PL.CNF.LRATLog`: a certificate under construction.
+* `Cslib.Logic.PL.CNF.LRATLog`: a RUP-only LRAT (LRUP) certificate under construction.
 * `Cslib.Logic.PL.CNF.LRATLog.init`, `Cslib.Logic.PL.CNF.LRATLog.addRup`,
   `Cslib.Logic.PL.CNF.LRATLog.delete`, `Cslib.Logic.PL.CNF.LRATLog.finish`: starting, adding a RUP
   clause, deleting and closing.
@@ -42,7 +42,7 @@ accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`: a closed log is accepted by the checker.
+* `Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`: a closed log is accepted by `CNF.checkLRUP`.
 * `Cslib.Logic.PL.CNF.RupHints.resolve`: resolving with a clause of the database extends the hints.
 -/
 
@@ -244,8 +244,8 @@ structure LRATLog (φ : CNF ℕ) where
   db : List (ℕ × Clause ℕ)
   /-- The first number not yet used. -/
   next : ℕ
-  /-- The checker passes the steps and reaches the database. -/
-  run : ∀ rest, checkLRATAux φ.lratDB (steps.reverse ++ rest) = checkLRATAux db rest
+  /-- The LRUP checker passes the steps and reaches the database. -/
+  run : ∀ rest, checkLRUPAux φ.lratDB (steps.reverse ++ rest) = checkLRUPAux db rest
   /-- Every number in the database is below `next`. -/
   lt_next : ∀ e ∈ db, e.1 < next
   /-- Every clause of the database holds in every model of `φ`. -/
@@ -343,7 +343,7 @@ def addRup (log : LRATLog φ) (c : Clause ℕ) (hints : List ℕ)
   run rest := by
     simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
     rw [log.run]
-    simp only [checkLRATAux, Clause.ofDIMACS_toDIMACS, hprop, Bool.true_and]
+    simp only [checkLRUPAux, Clause.ofDIMACS_toDIMACS, hprop, Bool.true_and]
   lt_next e he := by
     rcases List.mem_cons.1 he with rfl | he
     · simp
@@ -412,23 +412,46 @@ private theorem le_foldl_max {ids : List ℕ} {i : ℕ} :
     · exact .inr (le_max_of_le_left h)
 
 /-- **The numbered clauses `db` without those numbered in `ids`**: the clauses whose number is
-not in `ids` (`eraseIds_eq`). The numbers are marked once, in an array reaching the greatest of
-them, so that each clause is tested in constant time instead of by searching `ids`. -/
+not in `ids` (`eraseIds_eq`). The numbers are marked once, from the least of them, in an array
+reaching the greatest, so that each clause is tested in constant time instead of by searching
+`ids`. The numbers deleted together are mostly recent ones, so the array is much shorter than the
+greatest number. -/
 def eraseIds (db : List (ℕ × Clause ℕ)) (ids : List ℕ) : List (ℕ × Clause ℕ) :=
-  let marks := ids.foldl (fun a i => a.setIfInBounds i true)
-    (Array.replicate (ids.foldl max 0 + 1) false)
-  db.filter fun e => !marks.getD e.1 false
+  let lo := ids.foldl min (ids.headD 0)
+  let marks := ids.foldl (fun a i => a.setIfInBounds (i - lo) true)
+    (Array.replicate (ids.foldl max 0 + 1 - lo) false)
+  db.filter fun e => !(decide (lo ≤ e.1) && marks.getD (e.1 - lo) false)
 
 theorem eraseIds_eq (db : List (ℕ × Clause ℕ)) (ids : List ℕ) :
     eraseIds db ids = db.filter fun e => !ids.contains e.1 := by
   unfold eraseIds
   refine List.filter_congr fun e _ => ?_
-  rw [getD_foldl_setTrue]
+  congr 1
+  have hlo : ∀ j ∈ ids, ids.foldl min (ids.headD 0) ≤ j := fun j hj => by
+    rw [List.foldl_min_eq_min (List.ne_nil_of_mem hj)]
+    exact Nat.le_trans (Nat.min_le_right _ _) (List.min_le_of_mem hj)
+  set lo := ids.foldl min (ids.headD 0)
+  have hf : ∀ A : Array Bool, ids.foldl (fun a i => a.setIfInBounds (i - lo) true) A =
+      (ids.map (· - lo)).foldl (fun a i => a.setIfInBounds i true) A := fun A => by
+    rw [List.foldl_map]
+  rw [hf, getD_foldl_setTrue]
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_replicate, Array.size_replicate]
-  by_cases hi : e.1 < ids.foldl max 0 + 1
-  · simp [hi]
-  · have : e.1 ∉ ids := fun h => hi (Nat.lt_succ_of_le (le_foldl_max 0 (.inl h)))
-    simp [hi, this]
+  by_cases hle : lo ≤ e.1
+  · have hmem : (ids.map (· - lo)).contains (e.1 - lo) = ids.contains e.1 := by
+      rw [Bool.eq_iff_iff]
+      simp only [List.contains_iff_mem, List.mem_map]
+      constructor
+      · rintro ⟨j, hj, hje⟩
+        have := hlo j hj
+        rwa [show j = e.1 by omega] at hj
+      · exact fun h => ⟨e.1, h, rfl⟩
+    rw [hmem]
+    by_cases hi : e.1 ∈ ids
+    · have : e.1 ≤ ids.foldl max 0 := le_foldl_max 0 (.inl hi)
+      simp [hle, hi, show e.1 - lo < ids.foldl max 0 + 1 - lo by omega]
+    · simp only [hle]; split <;> simp [hi]
+  · have hi : e.1 ∉ ids := fun h => hle (hlo _ h)
+    simp [hle, hi]
 
 /-- **Deleting clauses** from the log. An empty list deletes nothing and adds no step. The index
 entries are cleared in place (`chunkClear`), so deleting a number that names no clause does not
@@ -441,7 +464,7 @@ def delete (log : LRATLog φ) (ids : List ℕ) : LRATLog φ :=
     run := fun rest => by
       simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
       rw [log.run, eraseIds_eq]
-      simp [checkLRATAux]
+      simp [checkLRUPAux]
     lt_next := fun e he => log.lt_next e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
     implied := fun σ hσ e he => log.implied σ hσ e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
     vars_mem := fun e he => log.vars_mem e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
@@ -458,7 +481,7 @@ def delete (log : LRATLog φ) (ids : List ℕ) : LRATLog φ :=
         · simp [he]
       · rename_i hi
         congr 1
-        refine (List.find?_congr fun e _ => ?_).symm
+        refine (List.find?_congr rfl fun e _ => ?_).symm
         by_cases he : e.1 = i
         · subst he; simp [hi]
         · simp [he]
@@ -479,11 +502,11 @@ def finish (log : LRATLog φ) (hints : List ℕ) (_h : propagateHints log.db [] 
     Array LRAT.IntAction :=
   (log.steps.reverse ++ [Std.Tactic.BVDecide.LRAT.Action.addEmpty log.next hints.toArray]).toArray
 
-/-- **A closed log is accepted by the checker.** -/
-theorem checkLRAT_finish {log : LRATLog φ} {hints : List ℕ}
-    (h : propagateHints log.db [] hints = true) : φ.checkLRAT (log.finish hints h) = true := by
-  rw [checkLRAT, finish, List.toList_toArray, log.run]
-  simpa [checkLRATAux] using h
+/-- **A closed log is accepted by the LRUP checker.** -/
+theorem checkLRUP_finish {log : LRATLog φ} {hints : List ℕ}
+    (h : propagateHints log.db [] hints = true) : φ.checkLRUP (log.finish hints h) = true := by
+  rw [checkLRUP, finish, List.toList_toArray, log.run]
+  simpa [checkLRUPAux] using h
 
 end LRATLog
 
