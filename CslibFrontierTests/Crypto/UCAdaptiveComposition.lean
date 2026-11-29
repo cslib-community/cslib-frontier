@@ -17,10 +17,11 @@ Tests for `CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition` covering:
    `.erasing` and `.nonErasing` memory modes, exercising mid-execution `.corrupt 0`, snapshot
    preservation vs. erasure, `.status` reporting, honest party isolation, and `.static` rejection.
 2. Call-budget preservation (`PolyBounded`), `ViewStableOnCorrupt`, `adaptiveExec_compose_dummy`,
-   and `eval_adaptiveExec_compose_sim` under `CorruptSync`.
+   and `eval_adaptiveExec_compose_sim_of_corruptSync` under `CorruptSync`.
 3. Non-vacuity and separation via `relay1` + `bitConst b` (`not_adaptiveEmulatesDummyWithin`),
-   an explicit `badInitAdv` (`initial ≠ C₀`) caught by `.status`, and instantiations of
-   `AdaptiveEmulatesDummyWithin.compose`, `AdaptiveEmulatesWithin.compose`, and
+   an explicit `badInitAdv` (`initial ≠ C₀`) caught by `.status`, a negative `ViewStableOnCorrupt`
+   witness (`mutViewProto`) where `adaptiveExec_compose_dummy` disagrees at `C₀ = {0}`, and
+   instantiations of `AdaptiveEmulatesDummyWithin.compose`, `AdaptiveEmulatesWithin.compose`, and
    `AdaptiveEmulates.compose`.
 -/
 
@@ -350,8 +351,8 @@ public theorem adaptiveDummyAdversary_corruptSync {n : ℕ} {In Out NQ NR View :
     rcases Machine.mem_support_closeEval_bind.mp hr1 with ⟨_, _, hr1'⟩
     rw [(Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hr1')).2]; rfl
 
-/-- Concrete simulator regrouping check (`eval_adaptiveExec_compose_sim`) on `tagHybrid` +
-`subStore` with `adaptiveDummyAdversary` as `CorruptSync` simulator. -/
+/-- Concrete simulator regrouping check (`eval_adaptiveExec_compose_sim_of_corruptSync`) on
+`tagHybrid` + `subStore` with `adaptiveDummyAdversary` as `CorruptSync` simulator. -/
 public theorem eval_compose_sim_subStore (mode : CorruptionMode) (mem : PartyMemory)
     (C₀ : ℕ → Finset (Fin 2))
     (Z : AdaptiveEnvironment 2 (Option Bool) (Option Bool)
@@ -363,7 +364,7 @@ public theorem eval_compose_sim_subStore (mode : CorruptionMode) (mem : PartyMem
       (adaptiveHybridSim mode C₀ (adaptiveDummyAdversary C₀ Unit Unit)) Z κ z).eval =
       (adaptiveExec mode (subStore mem) (adaptiveDummyAdversary C₀ Unit Unit)
         (absorbAdaptiveHybrid mode C₀ (tagHybrid mem) Z) κ z).eval :=
-  eval_adaptiveExec_compose_sim mode C₀ (tagHybrid mem) (subStore mem)
+  eval_adaptiveExec_compose_sim_of_corruptSync mode C₀ (tagHybrid mem) (subStore mem)
     (tagHybrid_viewStable mem) (subStore_viewStable mem)
     (adaptiveDummyAdversary C₀ Unit Unit)
     (adaptiveDummyAdversary_corruptSync mode C₀ (subStore mem)) Z κ z
@@ -587,6 +588,166 @@ public theorem badInitAdv_advantage_one (mode : CorruptionMode) (mem : PartyMemo
   rw [adaptiveAdvantage, hreal, hbad, Game.advantage_pure_true_left]
   simp [Game.failProbability]
 
+/-! ### Negative `ViewStableOnCorrupt` boundary witness -/
+
+/-- One-party `.nonErasing` protocol whose `onCorrupt` mutates `view` from `false` to `true`,
+violating `ViewStableOnCorrupt`. -/
+@[expose] public def mutViewProto : AdaptiveProtocol 1 Unit Bool Unit Unit Bool where
+  machine _ := {
+    State := Bool
+    init := pure false
+    handle
+      | .inl _ => fun s => pure (s, s)
+      | .inr () => fun s => pure ((), s) }
+  view _ _ s := s
+  onCorrupt _ _ _ := true
+  memory := .nonErasing
+
+private def mutViewProtoConstTrue : AdaptiveProtocol 1 Unit Bool Unit Unit Bool where
+  machine _ := {
+    State := Bool
+    init := pure true
+    handle
+      | .inl _ => fun s => pure (s, s)
+      | .inr () => fun s => pure ((), s) }
+  view _ _ s := s
+  onCorrupt _ _ s := s
+  memory := .nonErasing
+
+/-- `mutViewProto` violates `ViewStableOnCorrupt`. -/
+public theorem not_mutViewProto_viewStable : ¬ mutViewProto.ViewStableOnCorrupt := by
+  intro h
+  have h0 := h rfl 0 0 0 false
+  simp [mutViewProto] at h0
+
+/-- One-query environment inspecting `sub.history` in `.corrupt 0`'s report, returning `true` iff
+the initial snapshot recorded before `applyInitialCorruptions` was `[false]`. -/
+@[expose] public def corrupt0HistoryEnv :
+    AdaptiveEnvironment 1 Unit Bool
+      (AdaptiveNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+      (AdaptiveNetR Bool (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Bool)) :=
+  fun _ _ => do
+    let rep : AdaptiveNetR Bool (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Bool) ←
+      ProbOracleComp.query (spec := RelayExecSpec) (.inr (.corrupt 0))
+    pure (match rep with
+      | .corrupt (some r) => r.current.sub.history == some [false]
+      | _ => false)
+
+private theorem adaptiveExec_mutViewProto_eq_constTrue (mode : CorruptionMode)
+    (Z' : AdaptiveEnvironment 1 Unit Bool (AdaptiveNetQ 1 Unit Unit) (AdaptiveNetR Bool Unit Bool))
+    (z : List Bool) :
+    adaptiveExec mode mutViewProto (adaptiveDummyAdversary (fun _ => {0}) _ _) Z' 0 z =
+      adaptiveExec mode mutViewProtoConstTrue
+        (adaptiveDummyAdversary (fun _ => {0}) _ _) Z' 0 z := by
+  rw [adaptiveExec_dummyAdversary, adaptiveExec_dummyAdversary, Machine.run, Machine.run,
+    Machine.link, Machine.link]
+  refine congrArg Machine.closeProgram ?_
+  have hinit1 : (adaptiveRouter mode mutViewProto 0 {0}).init =
+      pure { inner := true, corrupted := {0}, trace := fun _ => [true] } := by
+    dsimp only [adaptiveRouter, mutViewProto, AdaptiveProtocol.applyInitialCorruptions]
+    rw [pure_bind]
+    rfl
+  have hinit2 : (adaptiveRouter mode mutViewProtoConstTrue 0 {0}).init =
+      pure { inner := true, corrupted := {0}, trace := fun _ => [true] } := by
+    dsimp only [adaptiveRouter, mutViewProtoConstTrue, AdaptiveProtocol.applyInitialCorruptions]
+    rw [pure_bind]
+    rfl
+  rw [hinit1, hinit2]
+  erw [ProbOracleComp.sample_pure, pure_bind, pure_bind, ← bind_pure_comp, ← bind_pure_comp]
+  refine Machine.runFrom_intertwine
+    (adaptiveRouter mode mutViewProto 0 {0})
+    (adaptiveRouter mode mutViewProtoConstTrue 0 {0})
+    (fun _ => True) (fun s₁ s₂ => s₁ = s₂ ∧ s₁.corrupted = {0}) (Z' 0 z)
+    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
+    _ _ ⟨rfl, rfl⟩ (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
+    fun q s₁ s₂ _ _ _ ⟨hs, hc⟩ hcont => ?_
+  subst hs
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | ⟨⟩)
+  · have hi : i ∈ s₁.corrupted := by rw [hc, Fin.eq_zero i]; exact Finset.mem_singleton_self 0
+    dsimp only [adaptiveRouter, StateT.run]
+    simp only [hi, ↓reduceIte]
+    exact hcont none s₁ s₁ ⟨rfl, hc⟩
+  · dsimp only [adaptiveRouter, StateT.run]
+    exact hcont s₁.corrupted s₁ s₁ ⟨rfl, hc⟩
+  · have hi : i ∈ s₁.corrupted := by rw [hc, Fin.eq_zero i]; exact Finset.mem_singleton_self 0
+    dsimp only [adaptiveRouter, mutViewProto, mutViewProtoConstTrue, StateT.run]
+    simp only [hi, ↓reduceIte, pure_bind]
+    exact hcont (.party (some s₁.inner)) _ _ ⟨rfl, hc⟩
+  · have hi : i ∈ s₁.corrupted := by rw [hc, Fin.eq_zero i]; exact Finset.mem_singleton_self 0
+    cases mode <;> (
+      dsimp only [adaptiveRouter, mutViewProto, mutViewProtoConstTrue,
+        AdaptiveProtocol.corruptionReport, StateT.run]
+      simp only [hi, ↓reduceIte]
+      exact hcont _ s₁ s₁ ⟨rfl, hc⟩)
+  · dsimp only [adaptiveRouter, mutViewProto, mutViewProtoConstTrue, StateT.run]
+    simp only [pure_bind]
+    exact hcont (.net ()) _ _ ⟨rfl, hc⟩
+
+private theorem eval_compose_corrupt0HistoryEnv (mode : CorruptionMode)
+    (σ : AdaptiveProtocol 1 Unit Bool Unit Unit Bool) (s₀ : (σ.machine 0).State) (b₀ : Bool)
+    (hinit : (σ.machine 0).init = pure s₀)
+    (hview : σ.view 0 0 s₀ = b₀) (hmem : σ.memory = .nonErasing)
+    (z : List Bool) :
+    (adaptiveExec mode (composeAdaptive (relay1 .erasing) σ)
+      (adaptiveDummyAdversary (fun _ => {0}) _ _) corrupt0HistoryEnv 0 z).eval =
+      PMF.pure (b₀ == false) := by
+  rw [adaptiveExec_dummyAdversary, Machine.run, Machine.link]
+  let P := composeAdaptive (relay1 .erasing) σ
+  let M := adaptiveRouter mode P 0 {0}
+  let sComp0 : AdaptiveComposeState Unit Unit (σ.machine 0).State Bool 1 :=
+    { outer := { inner := (), corrupted := ∅, trace := fun _ => [()] }
+      sub := { inner := s₀, corrupted := ∅, trace := fun i => [σ.view 0 i s₀] } }
+  have hPinit : (P.machine 0).init = pure sComp0 := by
+    dsimp only [P, composeAdaptive, relay1]
+    erw [hinit, pure_bind, pure_bind]
+  let s1 := P.applyInitialCorruptions 0 {0} sComp0
+  have hMinit : M.init =
+      pure { inner := s1, corrupted := {0}, trace := fun i => [P.view 0 i s1] } := by
+    dsimp only [M, adaptiveRouter]
+    erw [hPinit, pure_bind]
+  change Machine.closeEval (ProbOracleComp.sample M.init >>= fun s =>
+    Prod.fst <$> M.runFrom (corrupt0HistoryEnv 0 z) s) = PMF.pure (b₀ == false)
+  erw [hMinit, Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind]
+  dsimp only [corrupt0HistoryEnv]
+  erw [Machine.runFrom_bind, Machine.runFrom_query]
+  have htrace : s1.sub.trace 0 = [b₀] := by
+    dsimp only [s1, P, AdaptiveProtocol.applyInitialCorruptions, composeAdaptive, relay1, sComp0]
+    rw [show List.finRange 1 = [0] from rfl, List.foldl_cons, List.foldl_nil]
+    simp only [Finset.mem_singleton, ↓reduceIte, Finset.notMem_empty, hview]
+  cases mode <;> (
+    dsimp only [M, adaptiveRouter, StateT.run]
+    simp only [Finset.mem_singleton, ↓reduceIte, pure_bind, Machine.runFrom_pure, map_pure,
+      Machine.closeEval_pure]
+    dsimp only [P, composeAdaptive, AdaptiveProtocol.corruptionReport]
+    simp only [hmem, ↓reduceIte, htrace]
+    cases b₀ <;> rfl)
+
+/-- Negative `ViewStableOnCorrupt` boundary witness: `mutViewProto` violates `ViewStableOnCorrupt`
+and causes `adaptiveExec_compose_dummy` to disagree (observably: `PMF.pure true ≠ PMF.pure false`)
+at `C₀ = {0}`. -/
+public theorem adaptiveExec_compose_dummy_ne_of_not_viewStable (mode : CorruptionMode)
+    (z : List Bool) :
+    (adaptiveExec mode (composeAdaptive (relay1 .erasing) mutViewProto)
+      (adaptiveDummyAdversary (fun _ => {0}) _ _) corrupt0HistoryEnv 0 z).eval ≠
+    (adaptiveExec mode mutViewProto (adaptiveDummyAdversary (fun _ => {0}) _ _)
+      (absorbAdaptiveHybrid mode (fun _ => {0}) (relay1 .erasing)
+        corrupt0HistoryEnv) 0 z).eval := by
+  have hL : (adaptiveExec mode (composeAdaptive (relay1 .erasing) mutViewProto)
+      (adaptiveDummyAdversary (fun _ => {0}) _ _) corrupt0HistoryEnv 0 z).eval =
+      PMF.pure true := by
+    simpa using eval_compose_corrupt0HistoryEnv mode mutViewProto false false rfl rfl rfl z
+  have hR : (adaptiveExec mode mutViewProto (adaptiveDummyAdversary (fun _ => {0}) _ _)
+      (absorbAdaptiveHybrid mode (fun _ => {0}) (relay1 .erasing) corrupt0HistoryEnv) 0 z).eval =
+      PMF.pure false := by
+    rw [adaptiveExec_mutViewProto_eq_constTrue,
+      ← adaptiveExec_compose_dummy mode (fun _ => {0}) (relay1 .erasing) mutViewProtoConstTrue
+        (relay1_viewStable .erasing) (fun _ _ _ _ _ => rfl)]
+    simpa using eval_compose_corrupt0HistoryEnv mode mutViewProtoConstTrue true true rfl rfl rfl z
+  rw [hL, hR]
+  intro h
+  have h1 := congrFun (congrArg DFunLike.coe h) true
+  simp at h1
+
 /-! ### Headline composition theorem instantiations -/
 
 public theorem absorb_askParty0Env_polyBounded (mode : CorruptionMode) (mem : PartyMemory)
@@ -630,7 +791,7 @@ public theorem advantage_compose_subStore_zero (mode : CorruptionMode) (mem : Pa
       (composeAdaptive (tagHybrid mem) (subStore mem))
       (adaptiveDummyAdversary C₀ _ _)
       (adaptiveHybridSim mode C₀ (adaptiveDummyAdversary C₀ Unit Unit)) Z κ z = 0 := by
-  rw [adaptiveAdvantage_compose mode C₀ (tagHybrid mem) (subStore mem) (subStore mem)
+  rw [adaptiveAdvantage_compose_of_corruptSync mode C₀ (tagHybrid mem) (subStore mem) (subStore mem)
     (tagHybrid_viewStable mem) (subStore_viewStable mem) (subStore_viewStable mem)
     (adaptiveDummyAdversary C₀ Unit Unit)
     (adaptiveDummyAdversary_corruptSync mode C₀ (subStore mem)) Z κ z,
