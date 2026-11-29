@@ -23,7 +23,7 @@ import Mathlib.Data.Int.Interval
 import Mathlib.Data.ZMod.Basic
 import Mathlib.GroupTheory.Index
 import Mathlib.GroupTheory.OrderOfElement
-import Mathlib.LinearAlgebra.Pi
+import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
 
 /-!
 # Piecewise Quasi-Polynomials, Faulhaber Summation, and Polynomial-Time Evaluation
@@ -235,22 +235,6 @@ theorem eval_smul {d : ℕ} (c : ℚ) (q : QuasiPolynomial d) (y : Fin d → ℤ
     (q.smul c).eval y = c * q.eval y := by
   simp [smul, eval]
 
-/-- Basis expansion of a scalar-valued integer linear functional `φ : (Fin d → ℤ) →+ ℤ`. -/
-theorem addMonoidHom_fin_to_int_apply {d : ℕ} (φ : (Fin d → ℤ) →+ ℤ) (y : Fin d → ℤ) :
-    φ y = ∑ i : Fin d, φ (Pi.single i 1) * y i := by
-  conv_lhs => rw [← LinearMap.sum_single_apply (φ := fun _ : Fin d ↦ ℤ) y]
-  rw [map_sum]
-  refine Finset.sum_congr rfl fun i _ ↦ ?_
-  have hsingle : (Pi.single i (y i) : Fin d → ℤ) = y i • Pi.single i (1 : ℤ) := by
-    ext m; simp [Pi.single_apply]
-  rw [hsingle, map_zsmul, zsmul_eq_mul, Int.cast_id, mul_comm]
-
-/-- Expansion of an integer linear map `B : (Fin d → ℤ) →+ (Fin k → ℤ)` in coordinates. -/
-theorem addMonoidHom_fin_apply {d k : ℕ} (B : (Fin d → ℤ) →+ (Fin k → ℤ))
-    (y : Fin d → ℤ) (j : Fin k) :
-    B y j = ∑ i : Fin d, B (Pi.single i 1) j * y i :=
-  addMonoidHom_fin_to_int_apply ((Pi.evalAddMonoidHom (fun _ ↦ ℤ) j).comp B) y
-
 /-- Pull back a quasi-polynomial along an affine map `y ↦ B y + c`. -/
 noncomputable def compAffine {d k : ℕ} (q : QuasiPolynomial k)
     (B : (Fin d → ℤ) →+ (Fin k → ℤ)) (c : Fin k → ℤ) : QuasiPolynomial d :=
@@ -306,7 +290,7 @@ theorem eval_compAffine {d k : ℕ} (q : QuasiPolynomial k)
     simp only [AlgHom.comp_apply, MvPolynomial.aeval_X, map_add, map_sum, map_mul,
       MvPolynomial.aeval_C, Algebra.algebraMap_self, RingHom.id_apply, Pi.add_apply, Int.cast_add]
     congr 1
-    rw [addMonoidHom_fin_apply B y j, Int.cast_sum]
+    rw [Cslib.addMonoidHom_fin_apply B y j, Int.cast_sum]
     refine Finset.sum_congr rfl fun i _ ↦ by push_cast; rfl
   exact hcomp
 
@@ -442,7 +426,7 @@ theorem mem_preimageAffine_iff {d k : ℕ} {C : PolyhedralChamber k}
       _ = ∑ j : Fin k, p.1 j * (B y + c) j := by
             rw [← Finset.sum_add_distrib]
             refine Finset.sum_congr rfl fun j _ ↦ ?_
-            rw [← QuasiPolynomial.addMonoidHom_fin_apply B y j, Pi.add_apply, mul_add]
+            rw [← Cslib.addMonoidHom_fin_apply B y j, Pi.add_apply, mul_add]
   omega
 
 /-- Decidable check whether `y : Fin d → ℤ` belongs to a polyhedral chamber. -/

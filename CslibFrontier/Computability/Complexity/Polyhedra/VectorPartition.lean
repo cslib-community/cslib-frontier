@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.Complexity.Polyhedra.QuasiPolynomial
+import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
 public import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -395,7 +396,7 @@ private theorem sum_ray_chamber_quasiPoly {k : ℕ} (C : PolyhedralChamber k)
       if 0 < av then some (p.1, -p.2, av.toNat) else none)
   let ℓvec : Fin k → ℤ := fun i ↦ ℓ (Pi.single i 1)
   have hℓ_eq : ∀ y : Fin k → ℤ, ℓ y = ∑ i, ℓvec i * y i :=
-    QuasiPolynomial.addMonoidHom_fin_to_int_apply ℓ
+    Cslib.addMonoidHom_fin_to_int_apply ℓ
   let upperBounds : List ((Fin k → ℤ) × ℤ × ℕ) :=
     ((ℓvec, 0, (ℓ v).toNat) :: C.ineqs.filterMap fun p ↦
       let av := ∑ i, p.1 i * v i
@@ -836,7 +837,7 @@ theorem finite_vectorPartitionFiber {s k : ℕ} (A : (Fin s → ℤ) →+ (Fin k
     intro x hx i
     have hsum : ℓ (A (fun j ↦ (x j : ℤ))) = ∑ j : Fin s, (x j : ℤ) * ℓ (A (Pi.single j 1)) := by
       simpa only [AddMonoidHom.comp_apply, mul_comm] using
-        QuasiPolynomial.addMonoidHom_fin_to_int_apply (ℓ.comp A) (fun j ↦ (x j : ℤ))
+        Cslib.addMonoidHom_fin_to_int_apply (ℓ.comp A) (fun j ↦ (x j : ℤ))
     rw [hx] at hsum
     have hle : (x i : ℤ) * ℓ (A (Pi.single i 1)) ≤ ℓ b := by
       rw [hsum]
@@ -1220,7 +1221,7 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
     have h1 : (A₂Q (fun m ↦ (z m : ℚ))) = fun j ↦ (A₂ z j : ℚ) := by
       ext j
       simp only [A₂Q, LinearMap.coe_mk, AddHom.coe_mk]
-      rw [QuasiPolynomial.addMonoidHom_fin_apply A₂ z j, Int.cast_sum]
+      rw [Cslib.addMonoidHom_fin_apply A₂ z j, Int.cast_sum]
       refine Finset.sum_congr rfl fun m _ ↦ by push_cast; rfl
     have h2 : LQ (fun j ↦ (A₂ z j : ℚ)) l = (z l : ℚ) := by
       rw [← h1]
@@ -1282,7 +1283,7 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
         rw [Pi.sub_apply, Pi.smul_apply, zsmul_eq_mul, Int.cast_id, Int.cast_sub, Int.cast_mul,
           Int.cast_natCast]
         congr 1
-        rw [QuasiPolynomial.addMonoidHom_fin_apply A₂ (L (A₁ (Pi.single i 1))) j, Int.cast_sum]
+        rw [Cslib.addMonoidHom_fin_apply A₂ (L (A₁ (Pi.single i 1))) j, Int.cast_sum]
         refine Finset.sum_congr rfl fun l _ ↦ by push_cast; rfl
       have h0 := hsum j
       simp_rw [hcol, sub_mul, Finset.sum_sub_distrib, Finset.sum_mul] at h0
@@ -1427,7 +1428,7 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
           (∑ i : Fin d, L (B (Pi.single i 1)) l * y i) - L (A₁ (rVec r)) l := by
         rw [map_sub, Pi.sub_apply]
         congr 1
-        exact QuasiPolynomial.addMonoidHom_fin_apply (L.comp B) y l
+        exact Cslib.addMonoidHom_fin_apply (L.comp B) y l
       rw [hLB]; push_cast; rfl
     have hPsub : P (B y) + -P (A₁ (rVec r)) = P (B y - A₁ (rVec r)) := by
       rw [map_sub, sub_eq_add_neg]
