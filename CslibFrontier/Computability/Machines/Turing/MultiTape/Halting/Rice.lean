@@ -153,15 +153,15 @@ section FixedInput
 open Universal.Redirect
 
 /-- A description without transitions: it halts at once. -/
-private def haltDesc : Desc := ⟨0, 0, []⟩
+def haltDesc : Desc := ⟨0, 0, []⟩
 
 /-- A description staying in place forever on every input of bits. -/
-private def loopDesc : Desc := ⟨0, 0, bitSyms.map fun i => (⟨0, i, []⟩, ⟨.zero, [], none, some 0⟩)⟩
+def loopDesc : Desc := ⟨0, 0, bitSyms.map fun i => (⟨0, i, []⟩, ⟨.zero, [], none, some 0⟩)⟩
 
-private theorem computes_haltDesc (x : List ℕ) : haltDesc.Computes x [] :=
+theorem computes_haltDesc (x : List ℕ) : haltDesc.Computes x [] :=
   ⟨1, rfl⟩
 
-private theorem iterate_stepOut_loopDesc (x : List Bool) (t : ℕ) :
+theorem iterate_stepOut_loopDesc (x : List Bool) (t : ℕ) :
     (stepOut loopDesc (x.map eBit))^[t] (init loopDesc, []) = (init loopDesc, []) := by
   have he : ((⟨0, inputSymbol (x.map eBit) 1, []⟩, ⟨.zero, [], none, some 0⟩) : Key × Act) ∈
       loopDesc.table := List.mem_map.mpr ⟨_, inputSymbol_map_eBit_mem x 1, rfl⟩
@@ -171,7 +171,7 @@ private theorem iterate_stepOut_loopDesc (x : List Bool) (t : ℕ) :
   exact Function.iterate_fixed
     (by rw [stepOut, step_of_find? (c := init loopDesc) (q := 0) rfl hf]; rfl) t
 
-private theorem not_computes_loopDesc (x : List Bool) (o : List ℕ) :
+theorem not_computes_loopDesc (x : List Bool) (o : List ℕ) :
     ¬loopDesc.Computes (x.map eBit) o := fun ⟨t, ht⟩ => by
   have := congrArg Prod.snd ht
   simp only [simulate, iterate_stepOut_loopDesc] at this

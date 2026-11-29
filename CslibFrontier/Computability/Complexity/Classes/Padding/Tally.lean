@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner
 
 module
 -- upstream: candidate
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 public import CslibFrontier.Computability.Complexity.Classes.Padding
 public import CslibFrontier.Computability.Complexity.Classes.Tally
@@ -72,9 +73,8 @@ open Turing.MultiTapeTM
 def tallyCode (u : List Bool) : ℕ :=
   ofBits (u ++ [true])
 
-theorem bits_tallyCode (u : List Bool) : (tallyCode u).bits = u ++ [true] := by
-  rw [tallyCode, bits_ofBits]
-  simp
+theorem bits_tallyCode (u : List Bool) : (tallyCode u).bits = u ++ [true] :=
+  bits_ofBits_append_true u
 
 theorem tallyCode_lt (u : List Bool) : tallyCode u < 2 ^ (u.length + 1) := by
   simpa [tallyCode] using ofBits_lt_two_pow (u ++ [true])

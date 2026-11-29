@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Rice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 
@@ -84,44 +85,18 @@ theorem mem_langPropertySet {𝔸 : Set (Set (List Bool))} {w : List Bool} :
 
 section EmptyAndUniv
 
-open Universal.Redirect
-
-private def haltEverywhereDesc : Desc := ⟨0, 0, []⟩
-
-private def loopEverywhereDesc : Desc :=
-  ⟨0, 0, bitSyms.map fun i => (⟨0, i, []⟩, ⟨.zero, [], none, some 0⟩)⟩
-
-private theorem halts_haltEverywhereDesc (x : List ℕ) : haltEverywhereDesc.Halts x :=
-  ⟨1, rfl⟩
-
-private theorem iterate_stepOut_loopEverywhereDesc (x : List Bool) (t : ℕ) :
-    (stepOut loopEverywhereDesc (x.map eBit))^[t] (init loopEverywhereDesc, []) =
-      (init loopEverywhereDesc, []) := by
-  have he : ((⟨0, inputSymbol (x.map eBit) 1, []⟩, ⟨.zero, [], none, some 0⟩) : Key × Act) ∈
-      loopEverywhereDesc.table :=
-    List.mem_map.mpr ⟨_, inputSymbol_map_eBit_mem x 1, rfl⟩
-  have hf := find?_eq_some_of_mem he fun e' he' _ => by
-    obtain ⟨_, -, rfl⟩ := List.mem_map.mp he'
-    rfl
-  exact Function.iterate_fixed
-    (by rw [stepOut, step_of_find? (c := init loopEverywhereDesc) (q := 0) rfl hf]; rfl) t
-
-private theorem not_halts_loopEverywhereDesc (x : List Bool) :
-    ¬loopEverywhereDesc.Halts (x.map eBit) := fun ⟨t, ht⟩ => by
-  simp only [simulate, iterate_stepOut_loopEverywhereDesc] at ht
-  exact Bool.false_ne_true ht
-
 /-- The empty language is recursively enumerable. -/
 theorem empty_mem_REClass : (∅ : Set (List Bool)) ∈ REClass := by
-  refine ⟨eDesc loopEverywhereDesc, Set.eq_empty_iff_forall_notMem.mpr fun x hx => ?_⟩
+  refine ⟨eDesc loopDesc, Set.eq_empty_iff_forall_notMem.mpr fun x hx => ?_⟩
   rw [mem_langOfDesc, decodeDesc_eDesc] at hx
-  exact not_halts_loopEverywhereDesc x hx
+  obtain ⟨o, ho⟩ := Desc.halts_iff_exists_computes.mp hx
+  exact not_computes_loopDesc x o ho
 
 /-- The universal language `Set.univ` is recursively enumerable. -/
 theorem univ_mem_REClass : (Set.univ : Set (List Bool)) ∈ REClass := by
-  refine ⟨eDesc haltEverywhereDesc, Set.eq_univ_iff_forall.mpr fun x => ?_⟩
+  refine ⟨eDesc haltDesc, Set.eq_univ_iff_forall.mpr fun x => ?_⟩
   rw [mem_langOfDesc, decodeDesc_eDesc]
-  exact halts_haltEverywhereDesc _
+  exact Desc.halts_iff_exists_computes.mpr ⟨[], computes_haltDesc _⟩
 
 end EmptyAndUniv
 

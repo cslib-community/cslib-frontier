@@ -11,6 +11,7 @@ public import Mathlib.Computability.Partrec
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.TM2.Computable
@@ -42,23 +43,8 @@ private def bitsToNat (w : List Bool) : ℕ :=
 private def natToBits (n : ℕ) : List Bool :=
   n.bits.dropLast
 
-private lemma ofBits_append_true_ne_zero (w : List Bool) : ofBits (w ++ [true]) ≠ 0 := by
-  induction w with
-  | nil => decide
-  | cons b w ih =>
-    change Nat.bit b (ofBits (w ++ [true])) ≠ 0
-    cases b <;> simp [Nat.bit, ih]
-
-private lemma bits_bitsToNat (w : List Bool) : (bitsToNat w).bits = w ++ [true] := by
-  unfold bitsToNat
-  induction w with
-  | nil => decide
-  | cons b w ih =>
-    change (Nat.bit b (ofBits (w ++ [true]))).bits = b :: (w ++ [true])
-    rw [Nat.bits_append_bit _ _ (fun h ↦ absurd h (ofBits_append_true_ne_zero w)), ih]
-
 private lemma natToBits_bitsToNat (w : List Bool) : natToBits (bitsToNat w) = w := by
-  simp [natToBits, bits_bitsToNat]
+  simp [natToBits, bitsToNat]
 
 private lemma dropLast_eq_rev_tail_rev {α : Type*} (l : List α) :
     l.dropLast = l.reverse.tail.reverse := by
@@ -72,13 +58,6 @@ private lemma dropLast_eq_rev_tail_rev {α : Type*} (l : List α) :
       rw [List.reverse_cons (a := a) (as := b :: l),
         List.tail_append_of_ne_nil (by simp), List.reverse_append,
         List.reverse_singleton, List.singleton_append]
-
-private lemma poly_of_enc_eq {α β δ : Type*} {encIn : α ↪ List Bool}
-    {encMid : β ↪ List Bool} {encD : δ ↪ List Bool} {f : α → β} {g : α → δ}
-    (hf : ComputableInPolyTime f encIn encMid) (h : ∀ a, encD (g a) = encMid (f a)) :
-    ComputableInPolyTime g encIn encD := by
-  rcases hf with ⟨t, s, ht, hs, k, State, hfin, tm, htm⟩
-  exact ⟨t, s, ht, hs, k, State, hfin, tm, fun a ↦ by rw [h a]; exact htm a⟩
 
 private lemma primrec_ofBits : Primrec ofBits := by
   have hbit : Primrec₂ fun (_ : List Bool) (p : Bool × ℕ) ↦ Nat.bit p.1 p.2 :=
@@ -102,7 +81,7 @@ private lemma poly_bitsToNat : ComputableInPolyTime bitsToNat encBits encNat := 
   have h1 : ComputableInPolyTime (fun w : List Bool ↦ w ++ [true]) encBits encBits :=
     ComputableInPolyTime.bitsAppend ComputableInPolyTime.id'
       (ComputableInPolyTime.const [true])
-  exact poly_of_enc_eq h1 fun w ↦ by simp [encNat_apply, bits_bitsToNat]
+  exact ComputableInPolyTime.bitsToNat.comp h1
 
 private lemma poly_natToBits : ComputableInPolyTime natToBits encNat encBits := by
   have hbits : ComputableInPolyTime Nat.bits encNat encBits :=
@@ -112,7 +91,7 @@ private lemma poly_natToBits : ComputableInPolyTime natToBits encNat encBits := 
       ((ComputableInPolyTime.listReverse encBool).comp
         ((ComputableInPolyTime.listTail encBool).comp
           ((ComputableInPolyTime.listReverse encBool).comp ComputableInPolyTime.bitsToList)))
-  exact poly_of_enc_eq (h1.comp hbits) fun n ↦ by
+  exact (h1.comp hbits).of_enc_eq fun n ↦ by
     simp only [encBits_apply, Function.comp_apply, natToBits, dropLast_eq_rev_tail_rev]
 
 /-- Any function `f : α → β` whose encoded bitstring action is implemented by a Mathlib-`Computable`
