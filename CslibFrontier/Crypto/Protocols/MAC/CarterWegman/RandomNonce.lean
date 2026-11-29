@@ -309,10 +309,11 @@ private def checkRandomNonceOrCollision (hash : K → M → Y) (k : K) (padFn : 
 
 /-- Read the signing response at the candidate nonce and predict the digest difference from the
 two tags. An unused nonce yields no prediction. -/
-def randomNonceDifferenceGuess (tr : List ((M × N) × Y)) (out : (M × N) × Y) :
-    Option (UHF.DifferenceGuess M Y) :=
-  (tr.find? fun e => e.1.2 == out.1.2).map fun e =>
-    { first := e.1.1, second := out.1.1, difference := out.2 - e.2 }
+def randomNonceDifferenceGuess (tr : List ((M × N) × Y)) :
+    (M × N) × Y → Option (UHF.DifferenceGuess M Y)
+  | ((msg, nonce), tag) =>
+    (tr.find? fun ((_, priorNonce), _) => priorNonce == nonce).map fun ((priorMsg, _), priorTag) =>
+      { first := priorMsg, second := msg, difference := tag - priorTag }
 
 /-- Check a transcript prediction against the keyed hash, requiring distinct messages. -/
 def checkRandomNonceDifference (hash : K → M → Y) (k : K) (tr : List ((M × N) × Y))
@@ -436,16 +437,16 @@ private theorem checkNonceSUF_imp_checkRandomNonceDifference {hash : K → M →
     (hx : out.1.2 ∈ tr.map (fun e => e.1.2))
     (hcheck : checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out = true) :
     checkRandomNonceDifference hash k tr out = true := by
-  cases hfind : tr.find? (fun e => e.1.2 == out.1.2) with
+  obtain ⟨⟨m', x'⟩, t'⟩ := out
+  cases hfind : tr.find? (fun ((_, priorNonce), _) => priorNonce == x') with
   | none =>
     obtain ⟨entry, hmem, hnonce⟩ := List.mem_map.mp hx
     exact False.elim ((List.find?_eq_none.mp hfind entry hmem) (beq_iff_eq.mpr hnonce))
   | some entry =>
     have hmem := List.mem_of_find?_eq_some hfind
     have hselected := List.find?_some hfind
-    have hnonce : entry.1.2 = out.1.2 := beq_iff_eq.mp hselected
+    have hnonce : entry.1.2 = x' := beq_iff_eq.mp hselected
     obtain ⟨⟨m, x⟩, t⟩ := entry
-    obtain ⟨⟨m', x'⟩, t'⟩ := out
     change x = x' at hnonce
     subst x'
     obtain ⟨hne, hdiff⟩ := difference_of_checkNonceSUF_reusedNonce hash k tr table hmem hcheck
@@ -591,7 +592,7 @@ theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_add_prediction {α : 
             res.2 (out res.1)) (F := fun _ => predicts res k) fun _ _ =>
           checkNonceSUF_imp_checkRandomNonceDifference hx
         simpa only [PMF.map, Function.comp_def, PMF.bind_const] using h
-      · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash res.2 (out res.1) hx).trans
+      · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash res.2 hx).trans
           le_add_self
     · simpa only [collision, decide_eq_false hnodup, Bool.not_false, Bool.true_or, PMF.bind_const,
         PMF.pure_apply, ↓reduceIte] using (PMF.coe_le_one _ _).trans le_self_add
