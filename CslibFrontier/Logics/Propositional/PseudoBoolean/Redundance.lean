@@ -92,7 +92,7 @@ counts once.
 **Shrunk variables.** Beyond the 22 June 2026 documentation and CakePB (`438b8f8`), and
 following VeriPB at revision `f50be284` (`shrunk_solution` and the `solx` rule of its
 `docs/grammar.tex`, `excluding_constraint` and `num_excluded_solutions` in
-`veripb-checker/src/rules/solution_logging.rs`), `solx ρ S`, written `solx x1 *x2 ;`, marks the
+`veripb-checker/src/rules/solution_logging.rs`), `solx ρ S`, written `solx x1 *x2;`, marks the
 variables of `S` as shrunk. They must be preserved and left unassigned by `ρ` (VeriPB's
 `SolutionShrunkVarNotPreserved` and `SolutionShrunkVarAssigned`), and `ρ` must assign the other
 preserved variables (`Cslib.Logic.PL.VeriPB.unshrunk`). Since `solves` reads only the literals
@@ -1179,7 +1179,7 @@ inductive TopStep where
   | obju (diff : Bool) (g : Objective) (sub : Option (List RedItem))
   /-- `solx ρ`: log the solution `ρ` and exclude every assignment that agrees with it on the
   preserved set (§5.8.3). With a list `S` of *shrunk* variables, `solx ρ *S` (written
-  `solx x1 *x2 ;`) leaves the variables of `S` unassigned, logs the whole subcube of projections
+  `solx x1 *x2;`) leaves the variables of `S` unassigned, logs the whole subcube of projections
   that agree with `ρ` outside `S`, and excludes it. Shrunk variables go beyond the 22 June 2026
   documentation and CakePB (`438b8f8`): they follow VeriPB at revision `f50be284`
   (`shrunk_solution` in `docs/grammar.tex`, `rules/solution_logging.rs`). `solx ρ` is the case
@@ -1494,7 +1494,7 @@ def exclusion (P : List ℕ) (ρ : List (Literal ℕ)) : PBConstr :=
 
 /-! ### Shrunk variables
 
-A `solx` step may mark preserved variables as *shrunk* (`solx x1 *x2 ;`), as VeriPB does at
+A `solx` step may mark preserved variables as *shrunk* (`solx x1 *x2;`), as VeriPB does at
 revision `f50be284` (beyond the 22 June 2026 documentation and CakePB). The step logs the subcube
 of the projections that agree with `ρ` on the preserved variables outside the shrunk set `S`,
 and its solution-excluding constraint is the clause over those variables only. -/

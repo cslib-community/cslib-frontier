@@ -108,7 +108,7 @@ an implication that CakePB accepts. Everything else (`pol` operations `c`, `m`, 
 relative constraint numbers, `i`, `ia` and `e` without a constraint number, `e` in a subproof,
 `del spec`, levels, and the conclusion `UNSAT` without an ID) is rejected.
 
-**Shrunk variables.** `solx` also reads the variables it shrinks, as `*x` (`solx x1 *x2 ;`):
+**Shrunk variables.** `solx` also reads the variables it shrinks, as `*x` (`solx x1 *x2;`):
 VeriPB's `shrunk_solution` at revision `f50be284`, beyond the documentation and CakePB. Only a
 variable is shrunk (`*~x` is not read), and only in `solx`: `sol` and `soli` reject `*x`, as
 VeriPB does.
