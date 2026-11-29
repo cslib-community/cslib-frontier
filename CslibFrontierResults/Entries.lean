@@ -69,7 +69,6 @@ import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamsonMaxTwoSAT
 import CslibFrontier.Algorithms.Lean.TwoSAT
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates
 import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
-import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP
 import CslibFrontier.Algorithms.WordRAM.Schoening.Amplify
 import CslibFrontier.Crypto.Computational.Encryption.IVStream.Malleability
 import CslibFrontier.Crypto.Computational.RSACRT
@@ -459,8 +458,8 @@ import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
 import CslibFrontier.MachineLearning.PACLearning.MDL
 import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 import CslibFrontier.MachineLearning.PACLearning.Nonuniform
-import CslibFrontier.Computability.Probabilistic.CoinOfDigits
 import CslibFrontier.Probability.BilinearFingerprint
+import CslibFrontier.Probability.DDGTree.Biased
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.Fooling.DecisionTree
@@ -1567,20 +1566,6 @@ register_result "von-neumann-fair-bit-extraction" where
   scope := "Unbounded coin-reading trees (DDG trees) run on independent flips of a coin of \
     bias 0 < rho < 1: exact fair output and exactly 1/(rho(1-rho)) expected flips. Some tree \
     outputs a fair bit iff 0 < rho < 1. Cost counts coin flips; no Turing-machine runtime."
-
-register_result "biased-coin-from-fair-digits" where
-  title := "A coin of any bias from fair coins with expected two flips"
-  topic := "randomized complexity"
-  sources := [
-    { paper := AroraBarak07, theorem := "Lemma 7.14",
-      locator := "Web draft 2007-01-08, §7.4, printed p. 124; PDF p. 140" }
-  ]
-  theorems := [Cslib.Probability.DDGTree.coinOfDigits_spec_of_computableInPolyTime]
-  scope := "Digit-comparison DDG tree for any binary expansion of rho in [0,1] (rho = 1 via \
-    0.111...): exact coin of bias rho, exactly 2 expected fair bits. With digits polynomial-time \
-    from the unary index, the expected sum of the digit machine's time bounds (plus one per \
-    flip) is the finite series sum_n (t n + 1) 2^-n. The comparison loop is not compiled to a \
-    Turing machine."
 
 register_result "or-exact-degree" where
   title := "Polynomials computing OR on the cube have full degree"
@@ -9383,36 +9368,6 @@ register_result "product-relation-simulation-privacy" where
     source, and interpolate with Lagrange.interpolate (noncomputable); no running time is \
     claimed for the simulators (#5829)."
 
-register_result "csp-bounded-treewidth" where
-  title := "Exact counting and decision for finite-domain CSPs over bounded treewidth"
-  topic := "parameterized algorithms"
-  sources := [
-    { paper := CyganEtAl2015, theorem := "Lemma 7.4 (nice trees, background)",
-      locator := "p.161 (May 30, 2016 PDF)" }
-  ]
-  theorems := [
-    Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_cspDecide_rooted,
-    Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_cspCount_rooted,
-    Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_cspDecide_nice,
-    Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_cspCount_nice
-  ]
-  scope := "Original formalization of generic exact counting and satisfiability for finite-domain \
-    CSPs over Fin q with q > 0 (and arbitrary Fintype/Inhabited D via Equiv D (Fin q)) over a \
-    supplied RootedTreeDecomposition or NiceTreeDecomposition of width ≤ k of the primal graph, \
-    using Cygan et al., Lemma 7.4 (p. 161 in the authors' May 30, 2016 PDF) as background to \
-    normalize a rooted decomposition via toNiceTreePruned to at most (3 * k + 5) * (m + 1) nice \
-    nodes (m = |V|). Proves exact-basis Word-RAM step bounds C * (cspNiceStepBound q N.size k \
-    |F.vars| |F| + 1) + 1 for nice trees and C * (cspRootedStepBound q m k |F.vars| |F| + 1) + 1 \
-    for rooted trees (including additive terms at k = 0 and empty inputs) at any word width w \
-    satisfying Fits w inst.wordBound (which implies InputFits w inst.encode; decision requires \
-    entries ≤ 1, while exact counting additionally requires word capacity for counts up to \
-    q ^ T.size), charging bag construction/erasure, materialized constraint truth-table
-    lookups, radix projections, and bounded-word arithmetic. Pure DP correctness
-    (cspCountRooted_eq_modelCount, cspDecideRooted_eq_true_iff,
-    cspCountActiveRooted_eq_modelCount, cspCountNice_equiv) is in
-    CslibFrontier.Algorithms.Lean.TreeDecomposition.CSP; tree-decomposition computation,
-    nice-tree conversion, and truth-table materialization are external to the Word-RAM program."
-
 register_result "kleene-post-incomparable" where
   title := "Kleene–Post theorem: existence of Turing-incomparable degrees"
   topic := "computability"
@@ -9498,23 +9453,23 @@ register_result "dnnf-size-multipartition-cover" where
     gives a cover of f⁻¹(1) by s rectangles, each for its own partition with both sides of at \
     least n/3 variables."
 
-register_result "ddnnf-negation-separation" where
-  title := "d-DNNF is not polynomially closed under negation, given cubic edge expanders"
+register_result "ddnnf-negation-expander-bounds" where
+  title := "Per-graph d-DNNF upper and DNNF negation bounds for 3-edge-coloured cubic expanders"
   topic := "circuit complexity"
   sources := [
-    { paper := ArenasBroadrickLiewVanDenBroeck2026, theorem := "Theorem 1.1",
-      locator := "§1, p. 3; proof in §5 (Proposition 5.1, Theorem 5.3)" }
+    { paper := ArenasBroadrickLiewVanDenBroeck2026, theorem := "Proposition 5.1 and Theorem 5.3",
+      locator := "§5 (Proposition 5.1, Theorem 5.3)" }
   ]
   theorems := [
-    Cslib.CubicEdgeColoring.ddnnf_negation_separation,
-    Cslib.Circuits.NNF.exponential_separation_of_expanders
+    Cslib.CubicEdgeColoring.ddnnf_negation_separation
   ]
-  scope := "For every cubic graph with a proper 3-edge-colouring on n ≥ 2 vertices that is a \
-    balanced-cut γ-edge expander, f_G has a d-DNNF with at most 150n + 50 nodes and every DNNF \
-    for ¬f_G has at least (48/47)^(γn/126) nodes. Theorem 1.1 itself (a 2^(cn) lower bound \
-    with c > 0) is derived from a family of such expanders with γ > 0 on unboundedly many \
-    vertex counts, which is Proposition 5.2 of the paper \
-    and is a hypothesis, not proved (#4668)."
+  scope := "Per-graph bounds only (combining Proposition 5.1's O(n) upper bound and Theorem 5.3's \
+    DNNF size lower bound via Theorem 3.1): for every cubic graph with a proper 3-edge-colouring \
+    on n ≥ 2 vertices that is a balanced-cut γ-edge expander, f_G has a d-DNNF with at most \
+    150n + 50 nodes (only the upper bound half of Θ(n)) and every DNNF for ¬f_G has at least \
+    (48/47)^(γn/126) nodes (with this library's explicit constants; nontrivial for γ > 0, \
+    witnessed on K₄ with γ = 1 in CslibFrontierTests.DDNNFNegation). Unconditional Theorem 1.1 \
+    requires an infinite family of such expanders (Proposition 5.2) and remains open under #4668."
 
 register_result "three-sat-complement-ph-collapse" where
   title := "3SAT reducing to its complement collapses PH to NP"

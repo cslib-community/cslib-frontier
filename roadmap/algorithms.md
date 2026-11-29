@@ -5,8 +5,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 ### Optimization and duality
 
 - **Linear programming:** a polynomial-time LP algorithm (ellipsoid or interior point) accounting for bit complexity and intermediate precision, and LP optimization as a search problem with rational outputs.
-- **Simplex method** ([#3572](https://github.com/cslib-community/cslib-frontier/issues/3572)): Phase I (an initial feasible dictionary or an infeasibility certificate), and exponential lower bounds for pivot rules other than Dantzig's, such as Bland's (Avis–Chvátal 1978).
-  Also smoothed analysis (Spielman–Teng), strongly polynomial special cases, and a costed implementation.
+- **Simplex method:** exponential lower bounds for pivot rules other than Dantzig's, such as Bland's (Avis–Chvátal 1978), smoothed analysis (Spielman–Teng), strongly polynomial special cases, and a costed implementation.
 - **Ellipsoid method:** for a polynomial-time LP algorithm, a finite-precision central-cut update with its rounding error, a volume lower bound for full-dimensional rational polytopes, the reduction of feasibility to that case, and a machine-level running-time bound.
 - **Extension complexity** ([#3611](https://github.com/cslib-community/cslib-frontier/issues/3611)): the facet form of Yannakakis's theorem (an extension with `r` facets, Fiorini–Massar–Pokutta–Tiwary–de Wolf Theorem 3 (ii)), semidefinite and conic extensions, and Rothvoß's lower bound for the perfect matching polytope.
 - **Lattice basis reduction** ([#3235](https://github.com/cslib-community/cslib-frontier/issues/3235)): costs for the LLL algorithm, namely `O(n⁴ log B)` arithmetic operations and the `O(n log B)` bit-size bound of (1.26), giving polynomial-time statements for LLL and Babai's nearest-plane algorithm.
@@ -18,8 +17,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Then its polynomial-time approximation by the ellipsoid method (Grötschel–Lovász–Schrijver), which makes clique number and chromatic number of perfect graphs polynomial-time computable, building on the separation–optimization interface.
 - **Primal–dual approximation and multiplicative weights:** reusable primal–dual analyses with vertex cover and set cover as first clients, and multiplicative weights building on the experts regret bounds.
   Targets include randomized weighted majority and sampled Hedge as probabilistic computations, charged finite-precision implementations, and applications to packing and covering LPs and learning.
-- **Online convex optimization:** online Newton step for exp-concave losses; follow-the-regularized-leader with time-varying regularizers and local-norm bounds; and entropic follow-the-regularized-leader recovering Hedge with `√(2T ln n)` regret.
-  Also finite-precision implementations.
+- **Online convex optimization:** finite-precision implementations of online convex optimization algorithms (OGD, FTRL, OMD, AdaGrad and ONS).
 
 ### Combinatorial optimization
 
@@ -93,21 +91,17 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
 
 ### Mechanism design ([#2947](https://github.com/cslib-community/cslib-frontier/issues/2947))
 
-The directions below extend the single-parameter, Groves/VCG, optimal-auction and Bayes–Nash foundations in `GameTheory/Mechanism`, including revenue equivalence and the first-price equilibrium for i.i.d. uniform values.
+The directions below extend the single-parameter, Groves/VCG, optimal-auction, Bayes–Nash (including general i.i.d. first-price and all-pay equilibria, uniqueness, revenue equivalence, and exact uniform optimal revenue), and multi-parameter VCG-limit foundations in `GameTheory/Mechanism`.
 
 - **Single-parameter corollaries:** the sponsored-search payment formula (rank-by-bid allocation with slot click-through rates) and the greedy knapsack rule with its monotonicity and ½-approximation.
   State allocation algorithms with charged running time, so that approximation and truthfulness are both proved for an actual algorithm.
 - **Revenue maximization beyond the regular DSIC case:** ironing for irregular distributions, constructing the ironed virtual valuations instead of assuming them.
   Optimality over Bayesian incentive-compatible mechanisms, measurable virtual-welfare maximizers for finite feasible sets, and distributions without a bounded density (atoms, unbounded support).
-- **Bayes–Nash equilibria of auctions:** the symmetric first-price equilibrium `b(v) = E[max of the other values | it is below v]` for general i.i.d. priors with densities and its uniqueness (Hartline, *Mechanism Design and Approximation*, §2.8–2.9); the all-pay auction; truthful bidding as a Bayes–Nash equilibrium of every DSIC mechanism.
-  The exact optimal revenue `(n - 1 + 2^(-n)) / (n + 1)` for i.i.d. uniform values (`5/12` for two bidders).
-- **Limits of VCG:** the limits of VCG on multi-parameter domains, such as the failure of revenue monotonicity and vulnerability to collusion.
 
 ### Social choice ([#3282](https://github.com/cslib-community/cslib-frontier/issues/3282))
 
 Social welfare and social choice functions on strict rankings, from Arrow's impossibility theorem (Geanakoplos's pivotal-voter proof) onward.
 
-- **Strategy-proofness beyond the full domain:** the Gibbard–Satterthwaite theorem allowing individual indifference, and Gibbard's 1977 theorem that strategy-proof random social choice functions are mixtures of unilateral and duple rules.
 - **Quantitative Arrow** ([#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)): Kalai's Fourier-analytic bound on the probability of a Condorcet paradox and its robust version via FKN.
 - **Computational social choice:** polynomial-time manipulation of greedy-manipulable rules, NP-hardness of manipulating second-order Copeland (Bartholdi–Tovey–Trick 1989), and the complexity of winner determination for Dodgson and Kemeny rules, with explicit profile encodings and charged running time.
 
