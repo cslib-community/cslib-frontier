@@ -629,51 +629,22 @@ private theorem exists_binTree_of_connects {δ : α → α → ℕ} (hdiag : ∀
         obtain ⟨r₁, hr₁, hr₁_ne⟩ := hall
         have htouch : ∃ e ∈ F, e.1 = r₀ ∨ e.2 = r₀ := by
           have hrel := hconn r₁ (List.mem_cons_of_mem _ hr₁) r₀ List.mem_cons_self
-          have haux : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F) a b →
-              a ≠ b → ∃ e ∈ F, e.1 = b ∨ e.2 = b := by
-            intro a b h
-            induction h with
-            | rel x y hxy => intro _; exact ⟨(x, y), hxy, Or.inr rfl⟩
+          have hboth : ∀ s t, Relation.EqvGen (fun p q => (p, q) ∈ F) s t →
+              s ≠ t → (∃ e ∈ F, e.1 = s ∨ e.2 = s) ∧ (∃ e ∈ F, e.1 = t ∨ e.2 = t) := by
+            intro s t hst
+            induction hst with
+            | rel p q hpq =>
+              exact fun _ => ⟨⟨(p, q), hpq, Or.inl rfl⟩, ⟨(p, q), hpq, Or.inr rfl⟩⟩
             | refl => intro h; exact absurd rfl h
-            | symm x y hxy _ =>
-              intro hne
-              have hrev : ∀ u w, Relation.EqvGen (fun p q => (p, q) ∈ F) u w →
-                  u ≠ w → ∃ e ∈ F, e.1 = u ∨ e.2 = u := by
-                intro u w huw
-                induction huw with
-                | rel p q hpq => intro _; exact ⟨(p, q), hpq, Or.inl rfl⟩
-                | refl => intro h; exact absurd rfl h
-                | symm p q hpq ih' =>
-                  intro hne'
-                  -- Flip back via symmetric induction on both endpoints
-                  have hboth : ∀ s t, Relation.EqvGen (fun p q => (p, q) ∈ F) s t →
-                      s ≠ t → (∃ e ∈ F, e.1 = s ∨ e.2 = s) ∧ (∃ e ∈ F, e.1 = t ∨ e.2 = t) := by
-                    intro s t hst
-                    induction hst with
-                    | rel p q hpq =>
-                      exact fun _ => ⟨⟨(p, q), hpq, Or.inl rfl⟩, ⟨(p, q), hpq, Or.inr rfl⟩⟩
-                    | refl => intro h; exact absurd rfl h
-                    | symm _ _ _ ih'' => intro h; exact (ih'' h.symm).symm
-                    | trans a' b' c' _ _ ih1 ih2 =>
-                      intro hac
-                      by_cases hab : a' = b'
-                      · exact hab ▸ ih2 (hab ▸ hac)
-                      · by_cases hbc : b' = c'
-                        · exact hbc ▸ ih1 (hbc ▸ hac)
-                        · exact ⟨(ih1 hab).1, (ih2 hbc).2⟩
-                  exact (hboth p q hpq hne'.symm).2
-                | trans a' b' c' _ _ ih1 ih2 =>
-                  intro hac
-                  by_cases hab : a' = b'
-                  · exact hab ▸ ih2 (hab ▸ hac)
-                  · exact ih1 hab
-              exact hrev x y hxy hne.symm
+            | symm _ _ _ ih'' => intro h; exact (ih'' h.symm).symm
             | trans a' b' c' _ _ ih1 ih2 =>
               intro hac
-              by_cases hbc : b' = c'
-              · exact hbc ▸ ih1 (hbc ▸ hac)
-              · exact ih2 hbc
-          exact haux r₁ r₀ hrel hr₁_ne
+              by_cases hab : a' = b'
+              · exact hab ▸ ih2 (hab ▸ hac)
+              · by_cases hbc : b' = c'
+                · exact hbc ▸ ih1 (hbc ▸ hac)
+                · exact ⟨(ih1 hab).1, (ih2 hbc).2⟩
+          exact (hboth r₁ r₀ hrel hr₁_ne).2
         obtain ⟨e, heF, he_r₀⟩ := htouch
         let v : α := if e.1 = r₀ then e.2 else e.1
         have he_cost : δ r₀ v = δ e.1 e.2 := by
@@ -776,29 +747,19 @@ private theorem exists_binTree_of_connects {δ : α → α → ℕ} (hdiag : ∀
           omega
         have hlift_F₁ : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F') a b →
             Relation.EqvGen (fun x y => (x, y) ∈ F') a r₀ →
-            Relation.EqvGen (fun x y => (x, y) ∈ F₁) a b := by
-          intro a b hab
-          induction hab with
-          | rel x y hxy =>
-            exact fun hx => .rel _ _ (List.mem_filter.mpr ⟨hxy, decide_eq_true hx⟩)
-          | refl => exact fun _ => .refl _
-          | symm x y hxy ih' => exact fun hy => .symm _ _ (ih' (.trans _ _ _ hxy hy))
-          | trans x y z hxy _ ih1 ih2 =>
-            exact fun hx => .trans _ _ _ (ih1 hx) (ih2 (.trans _ _ _ (.symm _ _ hxy) hx))
+            Relation.EqvGen (fun x y => (x, y) ∈ F₁) a b :=
+          fun _ _ hab ha => eqvGen_filter_component hab ha
         have hlift_F₂ : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F') a b →
             Relation.EqvGen (fun x y => (x, y) ∈ F') a v →
             Relation.EqvGen (fun x y => (x, y) ∈ F₂) a b := by
-          intro a b hab
-          induction hab with
-          | rel x y hxy =>
-            intro hx
-            have hnot : ¬ Relation.EqvGen (fun p q => (p, q) ∈ F') x r₀ := fun hxr =>
-              hdisc (.trans _ _ _ (.symm _ _ hxr) hx)
-            exact .rel _ _ (List.mem_filter.mpr ⟨hxy, by simp [pComp, hnot]⟩)
-          | refl => exact fun _ => .refl _
-          | symm x y hxy ih' => exact fun hy => .symm _ _ (ih' (.trans _ _ _ hxy hy))
-          | trans x y z hxy _ ih1 ih2 =>
-            exact fun hx => .trans _ _ _ (ih1 hx) (ih2 (.trans _ _ _ (.symm _ _ hxy) hx))
+          intro a b hab ha
+          have hnot : ¬ Relation.EqvGen (fun p q => (p, q) ∈ F') a r₀ := fun har =>
+            hdisc (.trans _ _ _ (.symm _ _ har) ha)
+          exact eqvGen_filter_of_invariant (P := fun x => !pComp x)
+            (fun _ hg => congrArg (!·) (decide_eq_decide.mpr
+              ⟨fun h => .trans _ _ _ (.symm _ _ (.rel _ _ hg)) h,
+               fun h => .trans _ _ _ (.rel _ _ hg) h⟩))
+            hab (by simp [pComp, hnot])
         have hconn₁ : Connects F₁ (r₀ :: R₁) := by
           have hto : ∀ a ∈ r₀ :: R₁, Relation.EqvGen (fun x y => (x, y) ∈ F₁) a r₀ := by
             intro a ha
@@ -968,7 +929,7 @@ variable {α : Type*}
   (p.merge s.a s.b).merge s.b s.c
 
 /-- Contract a list of indexed 3-stars sequentially starting from `p`. -/
-@[expose] def contractAll {k : ℕ} (p : Partition k) (Z : List (ThreeStarIdx k α)) : Partition k :=
+private def contractAll {k : ℕ} (p : Partition k) (Z : List (ThreeStarIdx k α)) : Partition k :=
   Z.foldl contract p
 
 end ThreeStarIdx
@@ -2432,42 +2393,23 @@ theorem two_mul_edgeCost_zelikovskySteiner_le {δ : α → α → ℕ} (hdiag : 
         | trans x y z hxy _ ih1 ih2 =>
           intro hx hz
           have hy : y ∈ R := by
-            -- Every endpoint of `Z.flatMap ThreeStar.terminalEdges` lies in `R`.
-            have hmemR : ∀ u v,
-                Relation.EqvGen (fun p q => (p, q) ∈ Z.flatMap ThreeStar.terminalEdges) u v →
-                u ∈ R → v ∈ R := by
-              intro u v huv
-              induction huv with
-              | rel p q hpq =>
-                intro _
-                obtain ⟨s, hsZ, hse⟩ := List.mem_flatMap.mp hpq
+            have hboth : ∀ p' q',
+                Relation.EqvGen
+                  (fun a' b' => (a', b') ∈ Z.flatMap ThreeStar.terminalEdges) p' q' →
+                (p' ∈ R ↔ q' ∈ R) := by
+              intro p' q' h'
+              induction h' with
+              | rel a' b' hab' =>
+                obtain ⟨s, hsZ, hse⟩ := List.mem_flatMap.mp hab'
                 simp only [ThreeStar.terminalEdges, List.mem_cons, List.not_mem_nil, or_false,
                   Prod.mk.injEq] at hse
                 rcases hse with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-                · exact (hZ.1 s hsZ).2.1
-                · exact (hZ.1 s hsZ).2.2
-              | refl => exact id
-              | symm p q hpq _ =>
-                -- Symmetric direction: if `q ∈ R`, then `p ∈ R`.
-                have hboth : ∀ p' q',
-                    Relation.EqvGen
-                      (fun a' b' => (a', b') ∈ Z.flatMap ThreeStar.terminalEdges) p' q' →
-                    (p' ∈ R ↔ q' ∈ R) := by
-                  intro p' q' h'
-                  induction h' with
-                  | rel a' b' hab' =>
-                    obtain ⟨s, hsZ, hse⟩ := List.mem_flatMap.mp hab'
-                    simp only [ThreeStar.terminalEdges, List.mem_cons, List.not_mem_nil, or_false,
-                      Prod.mk.injEq] at hse
-                    rcases hse with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-                    · exact iff_of_true (hZ.1 s hsZ).1 (hZ.1 s hsZ).2.1
-                    · exact iff_of_true (hZ.1 s hsZ).2.1 (hZ.1 s hsZ).2.2
-                  | refl => exact Iff.rfl
-                  | symm _ _ _ ih' => exact ih'.symm
-                  | trans _ _ _ _ _ ih'1 ih'2 => exact ih'1.trans ih'2
-                exact (hboth p q hpq).mpr
-              | trans _ _ _ _ _ ih'1 ih'2 => exact fun h => ih'2 (ih'1 h)
-            exact hmemR x y hxy hx
+                · exact iff_of_true (hZ.1 s hsZ).1 (hZ.1 s hsZ).2.1
+                · exact iff_of_true (hZ.1 s hsZ).2.1 (hZ.1 s hsZ).2.2
+              | refl => exact Iff.rfl
+              | symm _ _ _ ih' => exact ih'.symm
+              | trans _ _ _ _ _ ih'1 ih'2 => exact ih'1.trans ih'2
+            exact (hboth x y hxy).mp hx
           exact P.trans (ih1 hx hy) (ih2 hy hz)
       refine numComponents_eq_one_of_forall_rel hRpos fun i j => ?_
       have hi := List.getElem_mem i.isLt

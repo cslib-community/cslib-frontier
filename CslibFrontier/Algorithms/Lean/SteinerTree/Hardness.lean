@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Graph
-public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
+import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import Mathlib.Data.Fintype.Sum
 
 /-!

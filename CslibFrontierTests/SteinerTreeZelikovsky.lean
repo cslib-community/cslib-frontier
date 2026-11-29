@@ -228,6 +228,29 @@ example : leafCount pathTree3 * edgeCost δPath3 (steinerMST δPath3 [0, 1, 2]) 
   rw [leafCount_pathTree3, steinerMST_path3_cost]
   decide
 
+theorem connects_pathTree3 : Connects pathTree3 ([0, 1, 2] : List (Fin 3)) := by
+  have h : ∀ x ∈ ([0, 1, 2] : List (Fin 3)),
+      Relation.EqvGen (fun u v => (u, v) ∈ pathTree3) x 1 := by
+    intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl
+    · exact .rel _ _ (by decide)
+    · exact .refl _
+    · exact .symm _ _ (.rel _ _ (by decide))
+  intro a ha b hb
+  exact .trans _ _ _ (h a ha) (.symm _ _ (h b hb))
+
+theorem isTreeEdges_pathTree3 : IsTreeEdges pathTree3 := by
+  refine Or.inr ⟨?_, by decide⟩
+  intro a ha b hb
+  have hsub : ∀ x ∈ vertices pathTree3, x ∈ ([0, 1, 2] : List (Fin 3)) := by decide
+  exact connects_pathTree3 a (hsub a ha) b (hsub b hb)
+
+example : leafCount pathTree3 * edgeCost δPath3 (steinerMST δPath3 [0, 1, 2]) ≤
+    2 * (leafCount pathTree3 - 1) * edgeCost δPath3 pathTree3 :=
+  leafCount_mul_edgeCost_steinerMST_le (by decide) (by decide) (by decide)
+    isTreeEdges_pathTree3 connects_pathTree3
+
 /-! ### 3. Vertex Cover → Unit-Weight Steiner Tree reduction on `K₃` (YES and NO instances) -/
 
 /-- The complete graph `K₃` on `Fin 3` has 3 edges. -/

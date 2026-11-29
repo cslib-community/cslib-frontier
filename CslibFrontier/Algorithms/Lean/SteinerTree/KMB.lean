@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Graph
-public import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
+import CslibFrontier.Algorithms.Lean.Euler.Handshake
+import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -313,68 +314,13 @@ private theorem mem_vertices_of_eqvGen_ne {T : List (α × α)} {u v : α}
       · exact hbc ▸ ih1 (hbc ▸ hne)
       · exact ⟨(ih1 hab).1, (ih2 hbc).2⟩
 
-/-- Handshake lemma for edge lists: the sum of degrees over `vertices T` equals `2 * T.length`. -/
-private theorem sum_degree_vertices (T : List (α × α)) :
-    ((vertices T).map (Euler.degree T)).sum = 2 * T.length := by
-  have hsum : ∀ (V : List α), V.Nodup → (∀ e ∈ T, e.1 ∈ V ∧ e.2 ∈ V) →
-      (V.map (Euler.degree T)).sum = 2 * T.length := by
-    intro V hV
-    induction T with
-    | nil =>
-      intro _
-      clear hV
-      induction V with
-      | nil => rfl
-      | cons _ _ ih => simp [Euler.degree_nil, ih]
-    | cons e T' ih =>
-      intro hmem
-      have hT' : ∀ f ∈ T', f.1 ∈ V ∧ f.2 ∈ V := fun f hf => hmem f (List.mem_cons_of_mem _ hf)
-      have he1 : e.1 ∈ V := (hmem e List.mem_cons_self).1
-      have he2 : e.2 ∈ V := (hmem e List.mem_cons_self).2
-      have hsplit : (V.map (Euler.degree (e :: T'))).sum =
-          (V.map (fun x => ends x e)).sum + (V.map (Euler.degree T')).sum := by
-        clear ih hT' hmem he1 he2 hV
-        induction V with
-        | nil => simp
-        | cons v vs ihv =>
-          simp only [List.map_cons, List.sum_cons, degree_cons]
-          omega
-      have hindicator : ∀ z ∈ V, (V.map fun x => if x = z then (1 : ℕ) else 0).sum = 1 := by
-        intro z hz
-        obtain ⟨A, B, rfl⟩ := List.append_of_mem hz
-        have hnd := List.nodup_append.mp hV
-        have hA : z ∉ A := fun h => hnd.2.2 z h z List.mem_cons_self rfl
-        have hB : z ∉ B := (List.nodup_cons.mp hnd.2.1).1
-        have hsumA : (A.map fun x => if x = z then (1 : ℕ) else 0).sum = 0 :=
-          List.sum_eq_zero fun n hn => by
-            obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hn
-            simp [show x ≠ z from fun h => hA (h ▸ hx)]
-        have hsumB : (B.map fun x => if x = z then (1 : ℕ) else 0).sum = 0 :=
-          List.sum_eq_zero fun n hn => by
-            obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hn
-            simp [show x ≠ z from fun h => hB (h ▸ hx)]
-        simp [hsumA, hsumB]
-      have hadd : (V.map (fun x => ends x e)).sum =
-          (V.map fun x => if x = e.1 then 1 else 0).sum +
-          (V.map fun x => if x = e.2 then 1 else 0).sum := by
-        clear hsplit hindicator hV he1 he2 hmem hT' ih
-        induction V with
-        | nil => simp
-        | cons v vs ihv =>
-          simp only [List.map_cons, List.sum_cons, ends] at ihv ⊢
-          omega
-      have hends : (V.map (fun x => ends x e)).sum = 2 := by
-        rw [hadd, hindicator e.1 he1, hindicator e.2 he2]
-      rw [hsplit, hends, ih hT', List.length_cons]
-      omega
-  exact hsum (vertices T) (nodup_vertices T) fun e he =>
-    ⟨mem_vertices.mpr ⟨e, he, Or.inl rfl⟩, mem_vertices.mpr ⟨e, he, Or.inr rfl⟩⟩
-
 /-- Every nonempty finite tree has at least two leaves. -/
 theorem two_le_leafCount_of_isTreeEdges {T : List (α × α)} (hT : IsTreeEdges T) (hne : T ≠ []) :
     2 ≤ leafCount T := by
   have htree := hT.resolve_left hne
-  have hhand := sum_degree_vertices T
+  have hhand : ((vertices T).map (Euler.degree T)).sum = 2 * T.length :=
+    Euler.sum_map_degree (nodup_vertices T) fun e he =>
+      ⟨mem_vertices.mpr ⟨e, he, Or.inl rfl⟩, mem_vertices.mpr ⟨e, he, Or.inr rfl⟩⟩
   have hbound : ∀ L : List α, (∀ v ∈ L, 0 < Euler.degree T v) →
       2 * L.length ≤ (L.map (Euler.degree T)).sum +
         (L.filter fun v => decide (Euler.degree T v = 1)).length := by
@@ -1484,25 +1430,15 @@ theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T
       let T₀ := T.filter fun e => decide (Relation.EqvGen (fun x y => (x, y) ∈ T) e.1 r₀)
       have hT₀_cost : edgeCost δ T₀ ≤ edgeCost δ T :=
         List.Sublist.sum_le_sum (List.filter_sublist.map _) fun _ _ => Nat.zero_le _
-      have hlift : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T) a b →
-          Relation.EqvGen (fun x y => (x, y) ∈ T) a r₀ →
-          Relation.EqvGen (fun x y => (x, y) ∈ T₀) a b := by
-        intro a b hab
-        induction hab with
-        | rel x y hxy => exact fun hx => .rel _ _ (List.mem_filter.mpr ⟨hxy, decide_eq_true hx⟩)
-        | refl => exact fun _ => .refl _
-        | symm x y hxy ih => exact fun hy => .symm _ _ (ih (.trans _ _ _ hxy hy))
-        | trans x y z hxy _ ih1 ih2 =>
-          exact fun hx => .trans _ _ _ (ih1 hx) (ih2 (.trans _ _ _ (.symm _ _ hxy) hx))
       have hT₀_conn : Connects T₀ (r₀ :: R') := fun a ha b hb =>
-        hlift a b (hT a ha b hb) (hT a ha r₀ List.mem_cons_self)
+        eqvGen_filter_component (hT a ha b hb) (hT a ha r₀ List.mem_cons_self)
       have hT₀_Vconn : Connects T₀ (vertices T₀) := by
         have hT₀u : ∀ v ∈ vertices T₀, Relation.EqvGen (fun x y => (x, y) ∈ T₀) v r₀ := by
           intro v hv
           obtain ⟨e, he, hve⟩ := mem_vertices.mp hv
           have he' := List.mem_filter.mp he
           have he1 : Relation.EqvGen (fun x y => (x, y) ∈ T₀) e.1 r₀ :=
-            hlift e.1 r₀ (of_decide_eq_true he'.2) (of_decide_eq_true he'.2)
+            eqvGen_filter_component (of_decide_eq_true he'.2) (of_decide_eq_true he'.2)
           rcases hve with rfl | rfl
           · exact he1
           · exact .trans _ _ _ (.symm _ _ (.rel _ _ he)) he1
