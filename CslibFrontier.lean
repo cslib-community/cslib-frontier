@@ -4976,6 +4976,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.PointerMachine.Randomized
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.Compilation
 public import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
+public import CslibFrontier.Foundations.Geometry.CAT0.Cone
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.FourPath
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedLift
 public import CslibFrontier.Computability.Automata.NA.Map
