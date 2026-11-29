@@ -7,9 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sigmoid
 import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.Analysis.Calculus.Taylor
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 
@@ -259,84 +261,51 @@ private theorem second_deriv_le {t r : ℝ} (hr : 1 / 2 ≤ r) (hr2 : r ≤ 2) :
         have := exp_pos (-|t| / 2)
         nlinarith
 
-/-- The derivative of `x ↦ transportCost x t - softplusEntropy t x - K / 2 (x - 1)²`. -/
-private theorem hasDerivAt_expansion (t K : ℝ) {y : ℝ} (hy : y ≠ 0) :
-    HasDerivAt (fun x => transportCost x t - softplusEntropy t * x - K / 2 * (x - 1) ^ 2)
-      (softplusEntropy (t / y) - softplusEntropy t - K * (y - 1)) y := by
-  have h : HasDerivAt (fun x => transportCost x t - softplusEntropy t * x - K / 2 * (x - 1) ^ 2)
-      _ y := ((hasDerivAt_transportCost t hy).sub
-        ((hasDerivAt_id y).const_mul (softplusEntropy t))).sub
-      ((((hasDerivAt_id y).sub_const 1).pow 2).const_mul (K / 2))
-  convert h using 1
-  simp only [id]
-  ring
+/-- The transport cost is smooth in the distance away from zero. -/
+private theorem contDiffAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
+    ContDiffAt ℝ 2 (fun r => transportCost r t) r := by
+  unfold transportCost softplus
+  refine contDiffAt_id.mul (ContDiffAt.log ?_ (by positivity))
+  exact contDiffAt_const.add (Real.contDiff_exp.contDiffAt.comp _
+    (contDiffAt_const.div contDiffAt_id hr))
 
 /-- **Second-order expansion of the transport cost.** For distances `1/2 ≤ r ≤ 2`,
-`transportCost r t ≤ softplus t + (r - 1) softplusEntropy t + 4 (r - 1)² ψ(t)`. -/
+`transportCost r t ≤ softplus t + (r - 1) softplusEntropy t + 4 (r - 1)² ψ(t)`. The proof is
+Taylor's theorem with the Lagrange remainder on the interval between `1` and `r`. -/
 theorem transportCost_le (t : ℝ) {r : ℝ} (hr : 1 / 2 ≤ r) (hr2 : r ≤ 2) :
     transportCost r t ≤
       softplus t + (r - 1) * softplusEntropy t + 4 * (r - 1) ^ 2 * logisticEnvelope t := by
-  set K := 8 * logisticEnvelope t
-  -- The first derivative `f' x = softplusEntropy (t / x)` moves by at most `K |x - 1|`.
-  have hf' {x : ℝ} (hx : 1 / 2 ≤ x) (hx2 : x ≤ 2) :
-      (softplusEntropy (t / x) - softplusEntropy t) * (x - 1) ≤ K * (x - 1) ^ 2 := by
-    rcases lt_trichotomy x 1 with hlt | heq | hgt
-    · obtain ⟨c, hc, hderiv⟩ := exists_hasDerivAt_eq_slope (fun r => softplusEntropy (t / r))
-        _ hlt (fun y hy => (hasDerivAt_softplusEntropy_div t (by
-          linarith [hy.1] : y ≠ 0)).continuousAt.continuousWithinAt)
-        (fun y hy => hasDerivAt_softplusEntropy_div t (by linarith [hy.1]))
-      have hb := second_deriv_le (t := t) (r := c) (by linarith [hc.1]) (by linarith [hc.2])
-      rw [div_one] at hderiv
-      have hx1 : 0 < 1 - x := by linarith
-      rw [eq_div_iff hx1.ne'] at hderiv
-      nlinarith
-    · subst heq; simp
-    · obtain ⟨c, hc, hderiv⟩ := exists_hasDerivAt_eq_slope (fun r => softplusEntropy (t / r))
-        _ hgt (fun y hy => (hasDerivAt_softplusEntropy_div t (by
-          linarith [hy.1] : y ≠ 0)).continuousAt.continuousWithinAt)
-        (fun y hy => hasDerivAt_softplusEntropy_div t (by linarith [hy.1]))
-      have hb := second_deriv_le (t := t) (r := c) (by linarith [hc.1]) (by linarith [hc.2])
-      rw [div_one] at hderiv
-      have hx1 : 0 < x - 1 := by linarith
-      rw [eq_div_iff hx1.ne'] at hderiv
-      nlinarith
-  -- Mean value theorem for `φ x = f x - f 1 - f' 1 (x - 1)` against `K / 2 (x - 1)²`.
-  have h1 : transportCost 1 t = softplus t := softplus_transportCost_one t
-  rcases lt_trichotomy r 1 with hlt | heq | hgt
-  · obtain ⟨c, hc, hderiv⟩ := exists_hasDerivAt_eq_slope
-      (fun x => transportCost x t - softplusEntropy t * x - K / 2 * (x - 1) ^ 2)
-      (fun x => softplusEntropy (t / x) - softplusEntropy t - K * (x - 1)) hlt
-      (fun y hy => (hasDerivAt_expansion t K (by linarith [hy.1] : y ≠ 0)).continuousAt
-        |>.continuousWithinAt)
-      (fun y hy => hasDerivAt_expansion t K (by linarith [hy.1] : y ≠ 0))
-    have hb := hf' (x := c) (by linarith [hc.1]) (by linarith [hc.2])
-    have hc1 : c - 1 < 0 := by linarith [hc.2]
-    have hd : 0 ≤ softplusEntropy (t / c) - softplusEntropy t - K * (c - 1) := by
-      by_contra hneg
-      push Not at hneg
-      have : 0 < -(softplusEntropy (t / c) - softplusEntropy t - K * (c - 1)) * (1 - c) :=
-        mul_pos (by linarith) (by linarith)
-      nlinarith
-    rw [eq_div_iff (by linarith : (1 : ℝ) - r ≠ 0)] at hderiv
-    simp only [h1] at hderiv
-    nlinarith
-  · subst heq; rw [h1]; simp
-  · obtain ⟨c, hc, hderiv⟩ := exists_hasDerivAt_eq_slope
-      (fun x => transportCost x t - softplusEntropy t * x - K / 2 * (x - 1) ^ 2)
-      (fun x => softplusEntropy (t / x) - softplusEntropy t - K * (x - 1)) hgt
-      (fun y hy => (hasDerivAt_expansion t K (by linarith [hy.1] : y ≠ 0)).continuousAt
-        |>.continuousWithinAt)
-      (fun y hy => hasDerivAt_expansion t K (by linarith [hy.1] : y ≠ 0))
-    have hb := hf' (x := c) (by linarith [hc.1]) (by linarith [hc.2])
-    have hc1 : 0 < c - 1 := by linarith [hc.1]
-    have hd : softplusEntropy (t / c) - softplusEntropy t - K * (c - 1) ≤ 0 := by
-      by_contra hpos
-      push Not at hpos
-      have : 0 < (softplusEntropy (t / c) - softplusEntropy t - K * (c - 1)) * (c - 1) :=
-        mul_pos hpos hc1
-      nlinarith
-    rw [eq_div_iff (by linarith : r - 1 ≠ 0)] at hderiv
-    simp only [h1] at hderiv
-    nlinarith
+  rcases eq_or_ne r 1 with rfl | hr1
+  · simp [softplus_transportCost_one]
+  set f := fun x => transportCost x t
+  have hsub : Set.uIcc 1 r ⊆ Set.Icc (1 / 2) 2 :=
+    Set.uIcc_subset_Icc ⟨by norm_num, by norm_num⟩ ⟨hr, hr2⟩
+  have hne (x : ℝ) (hx : x ∈ Set.uIcc 1 r) : x ≠ 0 := by
+    have := (hsub hx).1; positivity
+  obtain ⟨c, hc, hT⟩ := taylor_mean_remainder_lagrange_iteratedDeriv (f := f) (n := 1)
+    (Ne.symm hr1) fun x hx => (contDiffAt_transportCost t (hne x hx)).contDiffWithinAt
+  -- The Taylor polynomial of order one.
+  have hd1 : derivWithin f (Set.uIcc 1 r) 1 = softplusEntropy t := by
+    have := (hasDerivAt_transportCost t one_ne_zero).hasDerivWithinAt (s := Set.uIcc 1 r)
+    rw [this.derivWithin (uniqueDiffOn_uIcc (Ne.symm hr1) 1 Set.left_mem_uIcc), div_one]
+  have hpoly : taylorWithinEval f 1 (Set.uIcc 1 r) 1 r =
+      softplus t + (r - 1) * softplusEntropy t := by
+    rw [taylorWithinEval_succ, taylor_within_zero_eval, iteratedDerivWithin_one, hd1]
+    simp [f, softplus_transportCost_one]
+  -- The second derivative at the intermediate point.
+  have hc' := hsub (Set.uIoo_subset_uIcc_self hc)
+  have hc0 : c ≠ 0 := by have := hc'.1; positivity
+  have h2 : iteratedDeriv 2 f c =
+      t ^ 2 / c ^ 3 * (sigmoid (t / c) * (1 - sigmoid (t / c))) := by
+    have hev : deriv f =ᶠ[nhds c] fun y => softplusEntropy (t / y) := by
+      filter_upwards [isOpen_ne.mem_nhds hc0] with y hy
+      exact (hasDerivAt_transportCost t hy).deriv
+    rw [iteratedDeriv_succ, iteratedDeriv_one, hev.deriv_eq,
+      (hasDerivAt_softplusEntropy_div t hc0).deriv]
+  have hb := second_deriv_le (t := t) (r := c) hc'.1 hc'.2
+  rw [hpoly, h2] at hT
+  norm_num [Nat.factorial] at hT
+  change transportCost r t - _ = _ at hT
+  nlinarith [sq_nonneg (r - 1)]
 
 end Real
