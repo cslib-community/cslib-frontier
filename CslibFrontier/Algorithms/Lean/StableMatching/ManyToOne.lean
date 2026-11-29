@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.RuralHospitals
+import Mathlib.Data.List.MinMax
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -202,15 +203,8 @@ instance (M : ManyToOneMatching m n) : Decidable (I.IsStable M) :=
 private def maxQuota : ℕ :=
   ((List.finRange n).map I.quota).foldr max 0
 
-private theorem le_foldr_max : ∀ {l : List ℕ} {a : ℕ}, a ∈ l → a ≤ l.foldr max 0
-  | [], _, h => nomatch h
-  | _ :: _, _, h => by
-    rcases List.mem_cons.1 h with rfl | hmem
-    · exact Nat.le_max_left _ _
-    · exact (le_foldr_max hmem).trans (Nat.le_max_right _ _)
-
 private theorem quota_le_maxQuota (h : Fin n) : I.quota h ≤ I.maxQuota :=
-  le_foldr_max (List.mem_map_of_mem (List.mem_finRange h))
+  List.le_max_of_le' 0 (List.mem_map_of_mem (f := I.quota) (List.mem_finRange h)) le_rfl
 
 /-- Active cloned seat `j : Fin (I.quota h)` of hospital `h` in `Fin (n * I.maxQuota)`. -/
 private def seat (h : Fin n) (j : Fin (I.quota h)) : Fin (n * I.maxQuota) :=
@@ -545,13 +539,10 @@ private def liftClone {M : ManyToOneMatching m n} (hM : I.IsStable M) :
           (ManyToOneMatching.mem_residents.2 h₁)
           (ManyToOneMatching.mem_residents.2 h₂) hpos_eq)
 
-private theorem liftClone_apply {M : ManyToOneMatching m n} (hM : I.IsStable M) (r : Fin m) :
-    I.liftClone hM r = I.liftCloneFun hM.1 r := rfl
-
 private theorem projectClone_liftClone {M : ManyToOneMatching m n} (hM : I.IsStable M) :
     I.projectClone (I.liftClone hM) = M := by
   refine ManyToOneMatching.ext (funext fun r => ?_)
-  simp only [projectClone, liftClone_apply]
+  simp only [projectClone, liftClone, PartialMatching.ofInjOn_apply]
   cases hMr : M.hospital r with
   | none => rw [I.liftCloneFun_none hM.1 hMr]; rfl
   | some h => rw [I.liftCloneFun_some hM.1 hMr, Option.map_some, seat_symm_fst]
@@ -655,7 +646,8 @@ theorem resRank_deferredAcceptance_le_of_isStable {M : ManyToOneMatching m n} (h
   | some h₂ =>
     let j₂ : Fin (I.quota h₂) := ⟨I.hospPos M h₂ r,
       (I.hospPos_lt_card (ManyToOneMatching.mem_residents.2 hMr)).trans_le (hM.1 h₂)⟩
-    rw [liftClone_apply, I.liftCloneFun_some hM.1 hMr] at hda_le
+    change _ ≤ I.cloneInstance.propRank r (I.liftCloneFun hM.1 r) at hda_le
+    rw [I.liftCloneFun_some hM.1 hMr] at hda_le
     cases hdar : I.cloneInstance.deferredAcceptance r with
     | none =>
       refine absurd ((I.cloneInstance.propRank_some_lt_none_iff r _).2 ?_) (hdar ▸ hda_le).not_gt

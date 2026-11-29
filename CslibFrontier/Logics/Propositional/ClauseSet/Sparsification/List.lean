@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Tree
 import CslibFrontier.Foundations.Data.List.Filter
+import Mathlib.Data.List.Sigma
 import Mathlib.Data.List.Sublists
 import Mathlib.Tactic.Ring
 
@@ -512,14 +513,16 @@ theorem normalized_next {θ : ℕ → ℕ} (hθ : ∀ j, 1 ≤ θ j) {k : ℕ} {
 sparse formula no step. -/
 def rule {θ : ℕ → ℕ} (hθ : ∀ j, 1 ≤ θ j) (k : ℕ) :
     BranchingRule θ V {ψ : CNF V // Normalized k ψ} where
-  toClauseSet ψ := ψ.1.toClauseSet
-  next ψ b := if hs : isSparse θ k ψ.1 = true then ψ else
-    ⟨next θ k ψ.1 b, normalized_next hθ ψ.2 (fun h => hs ((isSparse_eq_true_iff hθ ψ.2).mpr h)) b⟩
+  toClauseSet ψ := ψ.val.toClauseSet
+  next ψ b := if hs : isSparse θ k ψ.val = true then ψ else
+    ⟨next θ k ψ.val b, normalized_next hθ ψ.property
+      (fun h => hs ((isSparse_eq_true_iff hθ ψ.property).mpr h)) b⟩
   exists_choice_next ψ hns := by
-    have hs : ¬ isSparse θ k ψ.1 = true := fun hs => hns ((isSparse_eq_true_iff hθ ψ.2).mp hs)
-    refine ⟨_, _, (choice_spec hθ ψ.2 hns).1, fun b => ?_⟩
+    have hs : ¬ isSparse θ k ψ.val = true := fun hs =>
+      hns ((isSparse_eq_true_iff hθ ψ.property).mp hs)
+    refine ⟨_, _, (choice_spec hθ ψ.property hns).1, fun b => ?_⟩
     simp only [hs]
-    exact toClauseSet_next ψ.2 b
+    exact toClauseSet_next ψ.property b
 
 /-! ### Normalization -/
 
@@ -532,13 +535,7 @@ theorem mem_dedup {C : Clause V} {l : Literal V} : l ∈ dedup C ↔ l ∈ C := 
 
 /-- Literal deduplication yields a duplicate-free clause. -/
 theorem nodup_dedup (C : Clause V) : (dedup C).Nodup := by
-  have hzip : C.zipIdx.Nodup := by
-    rw [List.Nodup, List.pairwise_iff_getElem]
-    intro i j hi hj hij heq
-    have := congrArg Prod.snd heq
-    simp only [List.getElem_zipIdx, Nat.zero_add] at this
-    omega
-  refine (hzip.filter _).map_on ?_
+  refine ((List.nodup_zipIdx_map_snd C).of_map.filter _).map_on ?_
   rintro ⟨u, i⟩ hu ⟨v, j⟩ hv (rfl : u = v)
   simp only [List.mem_filter, beq_iff_eq] at hu hv
   rw [← hu.2, ← hv.2]

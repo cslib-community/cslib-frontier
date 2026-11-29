@@ -281,10 +281,10 @@ variable {K : ℕ}
 /-- Some mask does no worse than the average. -/
 private theorem exists_le_bernoulliAverage {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (F : (Fin K → Bool) → ℝ) : ∃ S, F S ≤ bernoulliAverage p F := by
-  obtain ⟨S, -, hS⟩ := exists_min_image univ F univ_nonempty
+  obtain ⟨S, hS⟩ := Finite.exists_min F
   refine ⟨S, ?_⟩
   calc F S = bernoulliAverage p fun _ => F S := (bernoulliAverage_const p _).symm
-    _ ≤ bernoulliAverage p F := bernoulliAverage_mono hp0 hp1 fun S' => hS S' (mem_univ _)
+    _ ≤ bernoulliAverage p F := bernoulliAverage_mono hp0 hp1 hS
 
 /-- **Greedy choice of `s` sets.** If, at every point of positive weight, a random mask of rate
 `p` gives the nonnegative failure `f x` an average at most `q`, then `s` masks can be chosen so that
@@ -408,7 +408,7 @@ private theorem nine_div_fifty_le {r z : ℕ} (h₁ : 2 ^ r ≤ z) (h₂ : z < 2
       _ = q := by simp
   have hpow : Real.exp (-1) ≤ q ^ (z - 1) := by
     calc Real.exp (-1) ≤ Real.exp (-(p / q)) ^ (z - 1) := by
-          rw [← Real.exp_nat_mul]
+          rw [← Real.exp_natCast_mul]
           refine Real.exp_le_exp.2 ?_
           have hk : ((z - 1 : ℕ) : ℝ) = z - 1 := by rw [Nat.cast_sub hz1, Nat.cast_one]
           rw [hk]

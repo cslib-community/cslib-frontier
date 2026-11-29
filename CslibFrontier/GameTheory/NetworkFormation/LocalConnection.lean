@@ -20,6 +20,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # The local connection game
@@ -212,7 +213,7 @@ theorem mem_erase_iff [DecidableEq V] {a : LinkSet V u} {w x : V} :
 
 instance [Fintype V] [DecidableEq V] (u : V) : Fintype (LinkSet V u) :=
   Fintype.ofEquiv { s : Finset V // u ∉ s }
-    { toFun := fun s => ⟨s.1, s.2⟩
+    { toFun := fun s => ⟨s.val, s.property⟩
       invFun := fun a => ⟨a.neighbors, a.notMem_self⟩
       left_inv := fun ⟨_, _⟩ => rfl
       right_inv := fun ⟨_, _⟩ => rfl }
@@ -819,14 +820,16 @@ private theorem getVert_one_and_dist_deleteEdges_of_lt {V : Type*} {G : SimpleGr
     simp only [Walk.length_cons] at hp
     exact ⟨by simp only [Walk.getVert_cons_succ, Walk.getVert_zero], by omega⟩
 
-private theorem sum_range_shortcut_savings :
-    ∀ (k d : ℕ), 2 * k ≤ d → (∑ j ∈ range k, (d - 1 - 2 * j)) = k * (d - k)
-  | 0, _, _ => by simp only [range_zero, sum_empty, zero_mul]
-  | k + 1, d, hkd => by
-    rw [sum_range_succ, sum_range_shortcut_savings k d (by omega)]
-    zify [show 2 * k + 1 ≤ d by omega, show 2 * k ≤ d - 1 by omega, show 1 ≤ d by omega,
-      show k ≤ d by omega, show k + 1 ≤ d by omega]
-    ring
+private theorem sum_range_shortcut_savings (k d : ℕ) (hkd : 2 * k ≤ d) :
+    (∑ j ∈ range k, (d - 1 - 2 * j)) = k * (d - k) := by
+  by_cases hk : k = 0
+  · simp [hk]
+  rw [sum_tsub_distrib _ (fun j hj => by have := mem_range.mp hj; omega),
+    sum_const, card_range, smul_eq_mul, ← mul_sum, mul_comm 2, sum_range_id_mul_two,
+    ← Nat.mul_sub]
+  congr 1
+  omega
+
 
 private theorem sum_ge_of_subset {α : Type*} [DecidableEq α] {S T : Finset α} (hT : T ⊆ S)
     (f : α → ℕ) (c₁ c₂ : ℕ) (h₁ : ∀ x ∈ T, c₁ ≤ f x) (h₂ : ∀ x ∈ S \ T, c₂ ≤ f x) :
@@ -1174,7 +1177,7 @@ theorem NoDoubleEdges.isPureNash_of_formedGraph_eq_starGraph {α : ℝ} (hα : 1
         have hsu_card : (s u).neighbors.card = 1 := by
           rw [Subset.antisymm hsu_sub (singleton_subset_iff.mpr hru), card_singleton]
         have ha_pos : 1 ≤ a.neighbors.card :=
-          card_pos.mpr <| nonempty_iff_ne_empty.mpr fun hempty => by
+          card_pos.mpr <| ne_empty_iff_nonempty.mp fun hempty => by
           obtain ⟨q⟩ := hr' r
           cases q with
           | nil => exact hur rfl
@@ -1936,7 +1939,7 @@ theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 
       change ((d' - 1 : ℕ) : ℝ) * (#Aw : ℝ) ≤ α
       by_cases hAw : Aw = ∅
       · rw [hAw, card_empty, Nat.cast_zero, mul_zero]; exact hα₀
-      · obtain ⟨t₀, ht₀⟩ := nonempty_iff_ne_empty.mpr hAw
+      · obtain ⟨t₀, ht₀⟩ := ne_empty_iff_nonempty.mp hAw
         obtain ⟨ht₀_compl, htw₀⟩ := mem_filter.mp ht₀
         have huw : u ≠ w := htw₀ ▸ (hexit_prop t₀ ht₀_compl).2.1
         have hAw_α : ((#Aw * (d' - 1) : ℕ) : ℝ) ≤ α :=
