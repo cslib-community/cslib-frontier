@@ -12,6 +12,7 @@ public import Cslib.Foundations.Relation.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.List.Cycle
 public import Mathlib.Logic.Relation
+import CslibFrontier.Foundations.Data.List.Append
 import Mathlib.Data.List.Duplicate
 
 /-!
@@ -52,25 +53,16 @@ variable {α : Type*} {r : α → α → Prop}
 
 /-! ### Closed walks and simple cycles -/
 
-/-- A duplicated element splits a list around two of its occurrences. -/
-private theorem exists_eq_append_cons_of_duplicate {x : α} :
-    ∀ {l : List α}, List.Duplicate x l → ∃ s t, l = s ++ x :: t ∧ x ∈ t
-  | _, .cons_mem h => ⟨[], _, rfl, h⟩
-  | _, .cons_duplicate (y := y) h => by
-    obtain ⟨s, t, rfl, ht⟩ := exists_eq_append_cons_of_duplicate h
-    exact ⟨y :: s, t, rfl, ht⟩
-
 /-- **A closed walk contains a simple cycle**: a nonempty closed chain contains a nonempty closed
 chain without repetitions, all of whose elements are elements of the walk. -/
 theorem exists_nodup_of_cycle_chain {l : List α} (hne : l ≠ []) (hch : (l : Cycle α).Chain r) :
     ∃ c : List α, c ≠ [] ∧ c.Nodup ∧ c ⊆ l ∧ (c : Cycle α).Chain r := by
-  induction h : l.length using Nat.strong_induction_on generalizing l with
-  | _ n ih =>
+  induction l using (measure List.length).wf.induction
+  rename_i l ih
   by_cases hnd : l.Nodup
   · exact ⟨l, hne, hnd, List.Subset.refl _, hch⟩
   obtain ⟨x, hx⟩ := List.exists_duplicate_iff_not_nodup.2 hnd
-  obtain ⟨s, t, rfl, hxt⟩ := exists_eq_append_cons_of_duplicate hx
-  obtain ⟨b, d, rfl⟩ := List.append_of_mem hxt
+  obtain ⟨s, b, d, rfl⟩ := (List.duplicate_iff_sublist.mp hx).exists_eq_append_cons_append_cons
   -- Rotate the walk to start at the first `x`, and keep the closed walk up to the second `x`.
   have hrot : ((s ++ x :: (b ++ x :: d) : List α) : Cycle α) =
       ((x :: (b ++ x :: (d ++ s)) : List α) : Cycle α) := by
@@ -78,8 +70,9 @@ theorem exists_nodup_of_cycle_chain {l : List α} (hne : l ≠ []) (hch : (l : C
     simpa using List.isRotated_append (l := s) (l' := x :: (b ++ x :: d))
   rw [hrot, Cycle.chain_coe_cons] at hch
   have hsub : (x :: (b ++ [x])).IsChain r := hch.infix ⟨[], d ++ s ++ [x], by simp⟩
-  obtain ⟨c, hcne, hcnd, hcsub, hcch⟩ := ih (x :: b).length (by simp at h ⊢; omega)
-    (List.cons_ne_nil _ _) (by rw [Cycle.chain_coe_cons]; simpa using hsub) rfl
+  have hlt : (x :: b).length < (s ++ x :: (b ++ x :: d)).length := by simp; omega
+  obtain ⟨c, hcne, hcnd, hcsub, hcch⟩ := ih (x :: b) hlt (List.cons_ne_nil _ _)
+    (by rw [Cycle.chain_coe_cons]; simpa using hsub)
   exact ⟨c, hcne, hcnd, fun y hy => by have := hcsub hy; simp at this ⊢; tauto, hcch⟩
 
 /-- A closed walk through `a` gives a closed chain containing `a`. -/
