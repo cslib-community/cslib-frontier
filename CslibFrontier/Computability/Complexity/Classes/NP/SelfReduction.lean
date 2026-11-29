@@ -100,9 +100,10 @@ theorem queryBound_mono : Monotone queryBound := fun _ _ h => by
 theorem map_fst_foldl_selfReduceStep (D : CNF ℕ → Bool) (φ : CNF ℕ) (l : List ℕ)
     (answers : List (Literal ℕ)) :
     (l.foldl (selfReduceStep D φ) answers).map Prod.fst = answers.map Prod.fst ++ l := by
-  induction l generalizing answers with
-  | nil => simp
-  | cons v l ih => simp [ih, selfReduceStep]
+  symm
+  simpa only [List.foldl_append_eq_append, ← List.flatMap_def, List.flatMap_singleton'] using
+    List.foldl_hom (List.map Prod.fst) (g₁ := selfReduceStep D φ) (g₂ := fun xs v => xs ++ [v])
+      (l := l) (init := answers) (fun xs v => by simp [selfReduceStep])
 
 /-- The self-reduction fixes the literal occurrences in order. -/
 private theorem map_fst_selfReduce (D : CNF ℕ → Bool) (φ : CNF ℕ) :
