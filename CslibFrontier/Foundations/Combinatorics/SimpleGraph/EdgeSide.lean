@@ -67,23 +67,10 @@ theorem mem_edgeSide_swap (hT : T.IsTree) {u v : V} (huv : T.Adj u v) (x : V) :
   rw [mem_edgeSide, mem_edgeSide, Sym2.eq_swap]
   have hbr := isBridge_iff.mp (isAcyclic_iff_forall_adj_isBridge.mp hT.isAcyclic huv)
   refine ⟨fun hv hu => hbr (hu.trans hv.symm), fun hu => ?_⟩
-  -- Every vertex reaches `u` or `v` in `T - uv`.
-  have key : ∀ a b (q : T.Walk a b), ((T.deleteEdges {s(u, v)}).Reachable u b ∨
-      (T.deleteEdges {s(u, v)}).Reachable v b) →
-      ((T.deleteEdges {s(u, v)}).Reachable u a ∨ (T.deleteEdges {s(u, v)}).Reachable v a) := by
-    intro a b q
-    induction q with
-    | nil => exact id
-    | @cons a c b hac q ih =>
-      intro hb
-      by_cases he : s(a, c) = s(u, v)
-      · rcases Sym2.eq_iff.mp he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        exacts [.inl (.refl _), .inr (.refl _)]
-      · have hadj : (T.deleteEdges {s(u, v)}).Adj c a := by
-          simpa only [deleteEdges_adj, Set.mem_singleton_iff, Sym2.eq_swap] using ⟨hac.symm, he⟩
-        exact (ih hb).imp (·.trans hadj.reachable) (·.trans hadj.reachable)
-  obtain ⟨q⟩ := hT.connected.preconnected x u
-  exact (key x u q (.inl (.refl u))).resolve_left hu
+  by_contra hv
+  obtain ⟨p, hp⟩ := (hT.connected u x).exists_isPath
+  exact hp.isTrail.notMem_edges_of_not_reachable hbr (fun h => hv h.symm)
+    (p.mem_edges_of_not_reachable_deleteEdges hu)
 
 /-- In a tree, the side of `vu` containing `v` is the complement of the side of `uv` containing
 `u`. -/
