@@ -83,9 +83,11 @@ store only zeros; there `L * diagonal d * Lᵀ` vanishes by construction. The co
 and `P`. The certificate carries the rows of `Aᵀ`, which the checker verifies against `A`, so
 that both products `Aᵀ * P` and `P * A` take rows from rows. As in the dense checker, `A`, `Aᵀ`
 and `P` are scaled to integers by the lcm of their denominators for the products
-(`Cslib.LinearAlgebra.sparseScaledResidual`), each row of the residual is normalized by merging
-repeated columns (`Cslib.LinearAlgebra.sparseNormalize`), and the residual's symmetry is proved
-from that of the accepted `P`, not checked.
+(`Cslib.LinearAlgebra.sparseScaledResidual`), the rows of the products are merged sums
+(`Cslib.LinearAlgebra.mergeAdd`), which for rows with increasing columns keep one entry per
+column at a cost linear in the lengths, each row of the residual is then normalized
+(`Cslib.LinearAlgebra.sparseNormalize`, one comparison per entry for a merged row), and the
+residual's symmetry is proved from that of the accepted `P`, not checked.
 
 ## Certificate layout
 
@@ -100,7 +102,8 @@ linear time. The kernel evaluates `mkRat` like the division it replaces.
 
 * `Cslib.LinearAlgebra.sparseGet`, `Cslib.LinearAlgebra.ofSparse`,
   `Cslib.LinearAlgebra.isSparseShape`: the sparse format.
-* `Cslib.LinearAlgebra.sparseMul`, `Cslib.LinearAlgebra.isTransposeOf`,
+* `Cslib.LinearAlgebra.mergeAdd`, `Cslib.LinearAlgebra.sparseMul`,
+  `Cslib.LinearAlgebra.isTransposeOf`,
   `Cslib.LinearAlgebra.isSymm`, `Cslib.LinearAlgebra.sparseNormalize`,
   `Cslib.LinearAlgebra.subRows`, `Cslib.LinearAlgebra.ddGo`: operations that the kernel evaluates.
 * `Cslib.LinearAlgebra.EnvLDLCert`, `EnvLDLCert.factors`, `EnvLDLCert.checkPosDef`,
@@ -263,33 +266,91 @@ theorem sparseGet_sparseScale [NonUnitalNonAssocSemiring α] (c : α) (r : List 
     simp only [sparseScale, List.map_cons, sparseGet_cons] at ih ⊢
     split_ifs <;> simp [ih, mul_add]
 
+/-! #### Merging -/
+
+/-- The merge of `x :: r` with `s`, given `k t`, the merge of `r` with `t`: for rows sorted by
+column, entries of the same column are added. -/
+@[expose] def mergeAddInto [Add α] (x : ℕ × α) (k : List (ℕ × α) → List (ℕ × α)) :
+    List (ℕ × α) → List (ℕ × α)
+  | [] => x :: k []
+  | y :: s =>
+    bif Nat.blt x.1 y.1 then x :: k (y :: s)
+    else bif Nat.blt y.1 x.1 then y :: mergeAddInto x k s
+    else (x.1, x.2 + y.2) :: k s
+
+/-- The sum of two sparse rows by merging: for rows with strictly increasing columns the result
+has strictly increasing columns and costs the sum of the lengths. Whatever the order of the
+entries, it reads as the sum (`sparseGet_mergeAdd`). -/
+@[expose] def mergeAdd [Add α] : List (ℕ × α) → List (ℕ × α) → List (ℕ × α)
+  | [], s => s
+  | x :: r, s => mergeAddInto x (mergeAdd r) s
+
+private theorem sparseGet_mergeAddInto [AddCommMonoid α] (x : ℕ × α)
+    (k : List (ℕ × α) → List (ℕ × α)) (r : List (ℕ × α))
+    (hk : ∀ t j, sparseGet (k t) j = sparseGet r j + sparseGet t j) :
+    ∀ (s : List (ℕ × α)) (j : ℕ),
+      sparseGet (mergeAddInto x k s) j = sparseGet (x :: r) j + sparseGet s j
+  | [], j => by
+    simp only [mergeAddInto, sparseGet_cons, hk, sparseGet_nil, add_zero]
+  | y :: s, j => by
+    have ih := sparseGet_mergeAddInto x k r hk s j
+    simp only [mergeAddInto, cond_eq_ite, Nat.blt_eq]
+    split_ifs with h₁ h₂
+    · simp only [sparseGet_cons, hk]
+      split_ifs <;> abel
+    · rw [sparseGet_cons, ih, sparseGet_cons y s]
+      split_ifs <;> abel
+    · have hxy : y.1 = x.1 := by omega
+      simp only [sparseGet_cons, hk, hxy]
+      split_ifs <;> abel
+
+theorem sparseGet_mergeAdd [AddCommMonoid α] :
+    ∀ (r s : List (ℕ × α)) (j : ℕ), sparseGet (mergeAdd r s) j = sparseGet r j + sparseGet s j
+  | [], s, j => by simp [mergeAdd]
+  | x :: r, s, j => by
+    rw [mergeAdd]
+    exact sparseGet_mergeAddInto x (mergeAdd r) r (sparseGet_mergeAdd r) s j
+
+/-- The merged sum `∑ₑ e.2 • row e.1` over the entries `e` of `r`. -/
+@[expose] def sparseCombine [Mul α] [Add α] (row : ℕ → List (ℕ × α)) (r : List (ℕ × α)) :
+    List (ℕ × α) :=
+  r.foldr (fun e acc => mergeAdd (sparseScale e.2 (row e.1)) acc) []
+
+theorem sparseGet_sparseCombine [NonUnitalNonAssocSemiring α] (row : ℕ → List (ℕ × α))
+    (r : List (ℕ × α)) (j : ℕ) :
+    sparseGet (sparseCombine row r) j = (r.map fun e => e.2 * sparseGet (row e.1) j).sum := by
+  induction r with
+  | nil => simp [sparseCombine]
+  | cons e r ih =>
+    rw [sparseCombine, List.foldr_cons, ← sparseCombine, sparseGet_mergeAdd,
+      sparseGet_sparseScale, ih, List.map_cons, List.sum_cons]
+
 /-- The rows of `B * C`, with the rows of `C` reached through a zipper at row `i` of `B`. -/
-@[expose] def mulGo [Mul α] : ℕ → List (List (ℕ × α)) → List (List (ℕ × α)) →
+@[expose] def mulGo [Mul α] [Add α] : ℕ → List (List (ℕ × α)) → List (List (ℕ × α)) →
     List (List (ℕ × α)) → List (List (ℕ × α))
   | _, _, _, [] => []
   | i, past, future, r :: rs =>
-    r.flatMap (fun e => sparseScale e.2 (zget past future i e.1)) ::
+    sparseCombine (zget past future i) r ::
       mulGo (i + 1) (future.headD [] :: past) future.tail rs
 
-/-- The sparse product `B * C`: row `i` lists `B i k • (row k of C)` for the entries `(k, B i k)`
-of row `i` of `B`, without merging repeated columns. -/
-@[expose] def sparseMul [Mul α] (B C : List (List (ℕ × α))) : List (List (ℕ × α)) :=
+/-- The sparse product `B * C`: row `i` is the merged sum of `B i k • (row k of C)` over the
+entries `(k, B i k)` of row `i` of `B`. -/
+@[expose] def sparseMul [Mul α] [Add α] (B C : List (List (ℕ × α))) : List (List (ℕ × α)) :=
   mulGo 0 [] C B
 
-private theorem getD_mulGo [Mul α] (C : List (List (ℕ × α))) :
+private theorem getD_mulGo [Mul α] [Add α] (C : List (List (ℕ × α))) :
     ∀ (rs : List (List (ℕ × α))) (i : ℕ) (past future : List (List (ℕ × α))),
       (∀ k, zget past future i k = C.getD k []) → ∀ p,
-        (mulGo i past future rs).getD p [] =
-          (rs.getD p []).flatMap fun e => sparseScale e.2 (C.getD e.1 [])
-  | [], _, _, _, _, p => by simp [mulGo]
+        (mulGo i past future rs).getD p [] = sparseCombine (C.getD · []) (rs.getD p [])
+  | [], _, _, _, _, p => by simp [mulGo, sparseCombine]
   | r :: rs, i, past, future, h, p => by
     cases p with
     | zero =>
-      simp only [mulGo, List.getD_cons_zero, h]
+      simp only [mulGo, List.getD_cons_zero, show zget past future i = (C.getD · []) from funext h]
     | succ p =>
       simpa only [mulGo, List.getD_cons_succ] using getD_mulGo C rs (i + 1) _ _ (zget_step h) p
 
-theorem length_sparseMul [Mul α] (B C : List (List (ℕ × α))) :
+theorem length_sparseMul [Mul α] [Add α] (B C : List (List (ℕ × α))) :
     (sparseMul B C).length = B.length := by
   suffices ∀ i past future, (mulGo i past future B).length = B.length from this _ _ _
   induction B with
@@ -323,15 +384,7 @@ theorem ofSparse_sparseMul [NonUnitalNonAssocSemiring α] {l m n : ℕ}
   ext i j
   rw [ofSparse_apply, sparseMul, getD_mulGo C B 0 [] C (zget_nil C) i, Matrix.mul_apply]
   simp only [ofSparse_apply]
-  have hflat (r : List (ℕ × α)) :
-      sparseGet (r.flatMap fun e => sparseScale e.2 (C.getD e.1 [])) j =
-        (r.map fun e => e.2 * sparseGet (C.getD e.1 []) j).sum := by
-    induction r with
-    | nil => simp
-    | cons e r ih =>
-      simp only [List.flatMap_cons, sparseGet_append, sparseGet_sparseScale, List.map_cons,
-        List.sum_cons, ih]
-  rw [hflat, sum_map_eq_sum_fin (m := m) _ (fun k => sparseGet (C.getD k []) j)]
+  rw [sparseGet_sparseCombine, sum_map_eq_sum_fin (m := m) _ (fun k => sparseGet (C.getD k []) j)]
   exact fun k hk => by simp only [List.getD_eq_default _ _ (hC.trans hk), sparseGet_nil]
 
 /-! #### Transposes -/
@@ -561,10 +614,12 @@ theorem sparseGet_sparseMap {β : Type*} [AddMonoid α] [AddMonoid β] {f : α �
     simp only [sparseMap, List.map_cons, sparseGet_cons] at ih ⊢
     split_ifs <;> simp [ih, hf]
 
-/-- `rows - rem`, row by row, with repeated columns merged. A row of `rows` with no row of
+/-- `rows - rem`, row by row: both rows normalized, then merged (`mergeAdd`). Normalizing a row
+whose columns already increase costs one comparison per entry. A row of `rows` with no row of
 `rem` is kept. -/
 @[expose] def subRows : List (List (ℕ × ℚ)) → List (List (ℕ × ℚ)) → List (List (ℕ × ℚ))
-  | r :: rs, s :: ss => sparseNormalize (r ++ sparseMap (fun x => -x) s) :: subRows rs ss
+  | r :: rs, s :: ss =>
+    mergeAdd (sparseNormalize r) (sparseNormalize (sparseMap (fun x => -x) s)) :: subRows rs ss
   | rs, [] => rs
   | [], _ :: _ => []
 
@@ -575,7 +630,7 @@ theorem sparseGet_subRows :
   | [], _, _, _, h => absurd h (Nat.not_lt_zero _)
   | r :: rs, [], i, j, _ => by simp [subRows]
   | r :: rs, s :: ss, 0, j, _ => by
-    simp only [subRows, List.getD_cons_zero, sparseGet_sparseNormalize, sparseGet_append,
+    simp only [subRows, List.getD_cons_zero, sparseGet_mergeAdd, sparseGet_sparseNormalize,
       sparseGet_sparseMap neg_zero (fun a b => neg_add a b)]
     ring
   | r :: rs, s :: ss, i + 1, j, h => by
@@ -1046,7 +1101,7 @@ their denominators. -/
 @[expose] def sparseScaledResidual (A At P : List (List (ℕ × ℚ))) : List (List (ℕ × ℤ)) :=
   let sA := sparseDenLcm (A ++ At)
   let hP := P.map (scaleSparse (sparseDenLcm P))
-  List.zipWith (fun x y => sparseNormalize (sparseMap (fun z => -z) (x ++ y)))
+  List.zipWith (fun x y => sparseNormalize (sparseMap (fun z => -z) (mergeAdd x y)))
     (sparseMul (At.map (scaleSparse sA)) hP) (sparseMul hP (A.map (scaleSparse sA)))
 
 /-- The sparse residual `-(Aᵀ * P + P * A)` over `ℚ`, when `At` is the transpose of `A`
@@ -1079,7 +1134,7 @@ theorem ofSparse_sparseResidual {n : ℕ} {A At P : List (List (ℕ × ℚ))} (h
   have hlY : (sparseMul hP hA).length = n := by rw [length_sparseMul]; simp [hP, hPl]
   rw [List.getD_eq_getElem _ _ (by simp [hlX, hlY]), List.getElem_zipWith,
     sparseGet_sparseNormalize, sparseGet_sparseMap neg_zero (fun a b => neg_add a b),
-    sparseGet_append, ← List.getD_eq_getElem _ [] (by omega),
+    sparseGet_mergeAdd, ← List.getD_eq_getElem _ [] (by omega),
     ← List.getD_eq_getElem _ [] (by omega)]
   have hdA : ∀ e ∈ A.flatten, e.2.den ∣ sA := fun e he =>
     den_dvd_sparseDenLcm e (List.flatten_append.symm ▸ List.mem_append_left _ he)
