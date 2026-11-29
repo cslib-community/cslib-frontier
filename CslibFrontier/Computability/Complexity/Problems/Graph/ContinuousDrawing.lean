@@ -148,14 +148,11 @@ private theorem exists_disjoint_vertex_disks (h : D.IsEmbedding)
     le_of_not_gt (fun he => havoid v hv (Metric.mem_ball.mpr he) hz)
   refine ⟨fun v => raw v / 3, fun v _ => by linarith [hraw v], ?_, ?_⟩
   · intro v hv w hw hne
-    apply Set.disjoint_left.mpr
-    intro z hzv hzw
+    apply Metric.closedBall_disjoint_closedBall
     have h₁ := hdist v hv (D.vertex w) (Or.inl ⟨w, ⟨hw, hne.symm⟩, rfl⟩)
     have h₂ := hdist w hw (D.vertex v) (Or.inl ⟨v, ⟨hv, hne⟩, rfl⟩)
-    have htri := dist_triangle (D.vertex v) z (D.vertex w)
-    rw [dist_comm (D.vertex v) z] at htri
     rw [dist_comm (D.vertex w) (D.vertex v)] at h₁
-    linarith [Metric.mem_closedBall.mp hzv, Metric.mem_closedBall.mp hzw, hraw v]
+    linarith [hraw v]
   · intro v hv e t ht
     have hd := hdist v hv _ (Or.inr (mem_iUnion.mpr ⟨e, t, ht, rfl⟩))
     linarith [hraw v]
