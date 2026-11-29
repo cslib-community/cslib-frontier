@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Order.Monoid.WithTop
 public import Mathlib.Order.Bounds.Defs
 import Mathlib.Data.List.Perm.Subperm
 import Mathlib.Data.List.Nodup
+import Mathlib.Order.Iterate
 
 /-!
 # The Bellman–Ford algorithm
@@ -235,10 +236,8 @@ private theorem scan_le (u : V) (l : List (V × W)) (d : V → WithTop W) :
 theorem round_le (d : V → WithTop W) : round adj vs d ≤ d :=
   List.foldlRecOn (motive := (· ≤ d)) vs _ le_rfl fun _ hb u _ => (scan_le u (adj u) _).trans hb
 
-theorem iterate_round_le (k : ℕ) (d : V → WithTop W) : (round adj vs)^[k] d ≤ d := by
-  induction k with
-  | zero => exact le_rfl
-  | succ k ih => rw [Function.iterate_succ_apply']; exact (round_le _).trans ih
+theorem iterate_round_le (k : ℕ) (d : V → WithTop W) : (round adj vs)^[k] d ≤ d :=
+  Function.iterate_le_id_of_le_id round_le k d
 
 omit [LinearOrder W] in
 theorem init_self (s : V) : init (W := W) s s = 0 := by simp [init]
