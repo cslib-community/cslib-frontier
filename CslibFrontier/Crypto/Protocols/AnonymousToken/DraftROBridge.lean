@@ -49,7 +49,7 @@ to EUF-CMA + commitment binding + `voleithKSBound`.
   issuer maintains server state (`pending`, `consumed`, `policyState`, `accepted`) that gates
   verification on `.issue` (`pending[ticket]`) and mutates across `.agreeIssue` without calling
   VOLEitH verification. Generalizing `VOLE.ROExtractor.verifyGatedHandler` to stateful predicates
-  with non-verified branches is deferred (#7068) to keep `VOLE.ROExtractor` untouched here; instead,
+  with non-verified branches is not attempted here (#7068); instead,
   this module links a shared parameterized transition `romDraftServerStep` directly to
   `voleithMultiVerifyROM_sound_bound` through `OracleComp.withBadFlag`.
 * **Sharp verification-query accounting**: `romDraftVerifyCost` charges `0` to `.agreeIssue` and

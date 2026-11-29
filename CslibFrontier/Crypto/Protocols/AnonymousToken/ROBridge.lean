@@ -125,7 +125,7 @@ theorem run_interpret_sumUnif_isCostBounded
   · exact hRO qRO s
 
 /-- Unit-cost bound for sampling a condition and conditionally issuing one external query. -/
-theorem isCostBounded_sample_ite_query {ι R S : Type} {spec : OracleSpec ι}
+private theorem isCostBounded_sample_ite_query {ι R S : Type} {spec : OracleSpec ι}
     (m : ProbComp (Bool × S)) (q : ι) (f : S → spec q → R × S) (g : S → R × S) :
     IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
       (ProbOracleComp.sample m >>= fun (ok, s') =>
@@ -167,7 +167,7 @@ theorem bind_tsum_add_voleithKSBound_toNNReal {Keys : Type}
   exact hnn
 
 /-- Evaluating `runState` against `voleithMemoizeProg` equals `runWith voleithMemoize`. -/
-theorem eval_runState_voleithMemoizeProg {d sdLen comLen rowLen : ℕ}
+private theorem eval_runState_voleithMemoizeProg {d sdLen comLen rowLen : ℕ}
     {Stmt Seed IV PreMsg Chal α : Type}
     [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
     [Fintype Chal] [Nonempty Chal]

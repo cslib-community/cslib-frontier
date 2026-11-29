@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ComposedVOLEACT
+import CslibFrontier.Crypto.Protocols.FAEST.Conversion
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Support
 import Mathlib.Algebra.Field.ZMod
@@ -23,12 +24,16 @@ Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `DraftROBridge`, `AC
   `unextractedDraftACTMQConservation_queryBound`,
   `unextractedDraftACTMQConservation_succProbability_le`, and
   `unextractedDraftACTMQConservation_succProbability_le_of_correct`;
-* zero-query bound and `< 1` `voleithKSBound` non-vacuity (`d = 3`, `comLen = 128`, `m_proof = 2`,
-  `Q_leaf = 16`, `Q_FS = 2`: toy finite parameters strictly `< 1`, not production parameters);
-* positive honest stateful run (`.agreeIssue 1 10` → `.issue` → `.spend` with refund `1`,
-  `succProbability = 0`), positive game-winnability witness (under a trivially true `checkRel`,
-  `succProbability = 1`), and `(V4)` boundary rejections at `bound = 16` (`T = 16` in `.issue` and
-  `debit = 16` in `.spend`, returning `none` and leaving `acceptedQueries` unchanged).
+* non-rejecting `draftMacCheckRel` soundness (`VOLEITHSoundnessError` at `1 / 2 ^ d`) for
+  `romDraftConservationRel`, driving
+  `unextractedDraftACTMQConservation_succProbability_le_of_correct` and
+  `unextractedDraftConservationExperiment_succProbability_le_prod_mk` (with a concrete
+  `Crypto.Commitment.Scheme` and `hverify` discharged) alongside `< 1` `voleithKSBound` checks;
+* positive honest stateful run (`.agreeIssue 1 10` → `.issue` → `.spend` with change credit `6`,
+  satisfying `10 + 0 = 6 + 4`, and policy refund `1` in the tag, `succProbability = 0`), positive
+  game-winnability witness (under a trivially true `checkRel`, `succProbability = 1`), and `(V4)`
+  boundary rejections at `bound = 16` (`T = 16` in `.issue` and `debit = 16` in `.spend`, returning
+  `none` and leaving `acceptedQueries` unchanged).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -255,55 +260,267 @@ example {sdLen comLen rowLen : ℕ} {Opening PK SK Sig Seed IV PreMsg Chal Polic
    unextractedDraftACTMQConservation_queryBound expand decWit chalToIdx F G encodeStateZMod
       refundEmbedZMod S policy checkRel 256 A hall pk⟩
 
--- Zero-query unextracted client (`pure 0`) and strict `< 1` `voleithKSBound` non-vacuity check.
-example {sdLen rowLen : ℕ} {Opening PK SK Sig Seed IV PreMsg Chal PolicyState
-    IssueHint Tail : Type}
-    [DecidableEq Tail] [DecidableEq Opening] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery 3 Seed IV)] [LawfulBEq (LeafQuery 3 Seed IV)]
-    [BEq (FSQuery 3 128 rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [LawfulBEq (FSQuery 3 128 rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness (ZMod 257) Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ 3))
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig) (hS : S.Correct)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) →
-      (Fin 3 → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S 256)
-      checkRel ((1 : ℝ≥0) / (2 ^ 3 : ℝ≥0))) :
+private abbrev draftMacPreMsg (d rowLen : ℕ) :=
+  (Fin d → BitString rowLen) × BitString rowLen
+
+private def draftMacCheckRel {d rowLen : ℕ} {Stmt Wit : Type}
+    (decWit : BitString rowLen → Wit) (Rel : Stmt → Wit → Bool)
+    (stmt : Stmt) (qCols : Fin d → BitString rowLen) (dCorr : BitString rowLen)
+    (preMsg : draftMacPreMsg d rowLen) (delta : Fin (2 ^ d)) : Bool :=
+  Rel stmt (decWit preMsg.2) &&
+    decide (∀ (j : Fin d) (k : Fin rowLen),
+      xor (qCols j k) ((BitString.equivFin d).symm delta j && dCorr k) =
+        xor (preMsg.1 j k) ((BitString.equivFin d).symm delta j && preMsg.2 k))
+
+private theorem xor_mac_bit_eq_of_ne {p q b u d0 s : Bool}
+    (hne : xor d0 u ≠ s) (heq : xor (xor q (b && u)) (b && d0) = xor p (b && s)) :
+    b = xor p q := by
+  cases p <;> cases q <;> cases b <;> cases u <;> cases d0 <;> cases s <;> simp_all
+
+private theorem draftMacCheckRel_subset_singleton {d rowLen : ℕ} {Stmt Wit : Type}
+    (decWit : BitString rowLen → Wit) (Rel : Stmt → Wit → Bool)
+    (stmt : Stmt) (rows : Fin (2 ^ d) → BitString rowLen)
+    (dCorr : BitString rowLen) (preMsg : draftMacPreMsg d rowLen)
+    (hfalse : Rel stmt (decWit (dCorr + (FAEST.convertExpandedRows d rows).u)) = false)
+    (hclaim : Rel stmt (decWit preMsg.2) = true) :
+    ∃ delta₀ : Fin (2 ^ d),
+      {delta : Fin (2 ^ d) |
+        draftMacCheckRel decWit Rel stmt
+          (FAEST.convertExpandedRows d (FAEST.verifierRows rows delta)).columns
+          dCorr preMsg delta = true} ⊆ {delta₀} := by
+  let pCols := (FAEST.convertExpandedRows d rows).columns
+  let u := (FAEST.convertExpandedRows d rows).u
+  have hk : ∃ k : Fin rowLen, xor (dCorr k) (u k) ≠ preMsg.2 k := by
+    by_contra hall
+    have heq : dCorr + u = preMsg.2 := funext fun k => by
+      by_contra hnk
+      exact hall ⟨k, by simpa [Pi.add_apply, Bool.add_eq_xor] using hnk⟩
+    exact absurd (heq ▸ hfalse) (by simp [hclaim])
+  obtain ⟨k₀, hk₀⟩ := hk
+  refine ⟨BitString.equivFin d fun j => xor (preMsg.1 j k₀) (pCols j k₀), fun delta hmem => ?_⟩
+  simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff] at hmem ⊢
+  simp only [draftMacCheckRel, Bool.and_eq_true, decide_eq_true_eq] at hmem
+  apply (BitString.equivFin d).symm.injective
+  funext j
+  have hcorr := congrFun (FAEST.convertExpandedRows_correlation rows delta j) k₀
+  have hjk₀ : (FAEST.convertExpandedRows d (FAEST.verifierRows rows delta)).columns j k₀ =
+      xor (pCols j k₀) ((BitString.equivFin d).symm delta j && u k₀) := by
+    simpa [pCols, u, Pi.add_apply, Bool.add_eq_xor, Bool.mul_eq_and] using hcorr
+  have hbit := xor_mac_bit_eq_of_ne hk₀ (hjk₀ ▸ hmem.2 j k₀)
+  change (BitString.equivFin d).symm delta j =
+    (BitString.equivFin d).symm (BitString.equivFin d fun j =>
+      xor (preMsg.1 j k₀) (pCols j k₀)) j
+  rw [Equiv.symm_apply_apply]
+  exact hbit
+
+private theorem draftMacCheckRel_sound_error {d rowLen : ℕ} {Stmt Wit : Type}
+    (decWit : BitString rowLen → Wit) (Rel : Stmt → Wit → Bool) :
+    VOLEITHSoundnessError (d := d) (rowLen := rowLen) decWit id Rel
+      (draftMacCheckRel decWit Rel) ((1 : ℝ≥0) / (2 ^ d : ℝ≥0)) := by
+  intro stmt rows dCorr preMsg hfalse
+  by_cases hclaim : Rel stmt (decWit preMsg.2) = false
+  · have hemp :
+        {delta : Fin (2 ^ d) |
+          draftMacCheckRel decWit Rel stmt
+            (FAEST.convertExpandedRows d (FAEST.verifierRows rows (id delta))).columns
+            dCorr preMsg delta = true} = ∅ := by
+      ext delta
+      simp [draftMacCheckRel, hclaim]
+    rw [hemp]
+    simp
+  · obtain ⟨delta₀, hsub⟩ := draftMacCheckRel_subset_singleton decWit Rel stmt rows dCorr preMsg
+      hfalse (Bool.eq_true_of_not_eq_false hclaim)
+    refine (MeasureTheory.OuterMeasure.mono _ hsub).trans_eq ?_
+    simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
+
+private def zmodTestF : Unit → Fin 4 → ZMod 257 := fun _ => 0
+
+private def zmodTestG : Unit → Unit := fun _ => ()
+
+private def zmodTestSig :
+    Signature.Scheme Unit Unit ((Fin 4 → ZMod 257) × Unit) Unit where
+  keyGen := pure ((), ())
+  sign _ _ := pure ()
+  verify _ _ _ := true
+
+private theorem zmodTestSig_correct : zmodTestSig.Correct := by
+  simp [Signature.Scheme.Correct, zmodTestSig]
+
+private def zmodTestPolicy :
+    IssuerPolicy Unit (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Unit) Unit where
+  init := pure ()
+  agreeIssue _ _ st := pure (none, st)
+  chooseRefund _ _ _ _ st := pure (none, st)
+
+private def zmodTestDecWit : BitString 2 → ROMConservationWitness (ZMod 257) Unit Unit :=
+  fun _ => .issue ⟨0, ()⟩
+
+private noncomputable def zmodZeroAdv :
+    Unit → ProbOracleComp (ROMDraftConservationSpec (ZMod 257) (ZMod 257)
+      ((Fin 4 → ZMod 257) × Unit) 3 2 128 2 Unit (Fin (2 ^ 3)) ℕ (draftMacPreMsg 3 2)
+      (Fin (2 ^ 3)) Unit Unit) (ZMod 257) :=
+  fun _ => pure 0
+
+-- Concrete `S.Correct` composed bound closed by
+-- `unextractedDraftACTMQConservation_succProbability_le_of_correct` with non-rejecting
+-- `draftMacCheckRel` soundness discharged via `draftMacCheckRel_sound_error`, alongside strict
+-- `< 1` `voleithKSBound` non-vacuity and zero-query `succProbability = 0`.
+example :
     (voleithKSBound 3 128 (16 + 2 * (2 ^ 3 - 1)) (2 + 2) ((1 : ℝ≥0) / (2 ^ 3 : ℝ≥0)) : ℝ≥0∞) <
         1 ∧
       Experiment.succProbability
-          (romUnextractedDraftConservationExperiment (sdLen := sdLen) (comLen := 128)
-            (Seed := Seed) (IV := IV) expand chalToIdx (actTag refundEmbedZMod) checkRel S policy
-            256 (fun _ => pure 0)) ≤
-        voleithKSBound 3 128 (16 + 2 * (2 ^ 3 - 1)) (2 + 2) ((1 : ℝ≥0) / (2 ^ 3 : ℝ≥0)) := by
-  refine ⟨?_, ?_⟩
-  · rw [ENNReal.coe_lt_one_iff]
-    unfold voleithKSBound
-    norm_num
-  · have _hcomp := unextractedDraftACTMQConservation_succProbability_le_of_correct expand decWit
-      chalToIdx F G encodeStateZMod refundEmbedZMod actEmbed_fin4_zmod257_injOn S hS policy checkRel
-      hSound (comLen := 128) (Seed := Seed) (IV := IV) (fun _ => pure 0)
-      (m_proof := 2) (Q_leaf := 16) (Q_FS := 2)
-      (fun _ => OracleComp.IsCostBounded.pure _ 2)
-      (fun _ => OracleComp.IsCostBounded.pure _ 16)
-      (fun _ => OracleComp.IsCostBounded.pure _ 2)
-    have hzero :
+          (romUnextractedDraftConservationExperiment (sdLen := 2) (comLen := 128)
+            (Nullifier := ZMod 257) (Context := ZMod 257)
+            (Commitment := (Fin 4 → ZMod 257) × Unit) (Seed := Fin (2 ^ 3)) (IV := ℕ)
+            (id : BitString 2 → BitString 2) (id : Fin (2 ^ 3) → Fin (2 ^ 3))
+            (actTag refundEmbedZMod)
+            (draftMacCheckRel (d := 3) zmodTestDecWit
+              (romDraftConservationRel (actCom zmodTestF zmodTestG encodeStateZMod)
+                (actTag refundEmbedZMod) zmodTestSig 256))
+            zmodTestSig zmodTestPolicy 256 zmodZeroAdv) ≤
         Experiment.succProbability
-            (romUnextractedDraftConservationExperiment (sdLen := sdLen) (comLen := 128)
-              (Seed := Seed) (IV := IV) expand chalToIdx (actTag refundEmbedZMod) checkRel S policy
-              256 (fun _ => pure (0 : ZMod 257))) = 0 := by
-      simp [Experiment.succProbability, Game.succProbability,
-        romUnextractedDraftConservationExperiment, runROMUnextractedDraftConservation,
-        romConservationAccept, romSpentDebit, romIssuedAmount, romGrantedRefund,
-        ProbComp.eval_bind]
-    simp [hzero]
+            (clawExperiment zmodTestSig (UOV.structuredTarget zmodTestF zmodTestG)
+              (clawReduction zmodTestSig (UOV.structuredTarget zmodTestF zmodTestG)
+                (actEmbed encodeStateZMod refundEmbedZMod)
+                (Conservation.noteForger (actCom zmodTestF zmodTestG encodeStateZMod)
+                  (actTag refundEmbedZMod) zmodTestSig
+                  (bridgeAdversary (actCom zmodTestF zmodTestG encodeStateZMod)
+                    (actTag refundEmbedZMod) zmodTestSig zmodTestPolicy 256
+                    (extractedDraftAdversaryOfROM (sdLen := 2) (comLen := 128)
+                      (Nullifier := ZMod 257) (Context := ZMod 257)
+                      (Seed := Fin (2 ^ 3)) (IV := ℕ)
+                      (id : BitString 2 → BitString 2) zmodTestDecWit
+                      (id : Fin (2 ^ 3) → Fin (2 ^ 3))
+                      (draftMacCheckRel (d := 3) zmodTestDecWit
+                        (romDraftConservationRel (actCom zmodTestF zmodTestG encodeStateZMod)
+                          (actTag refundEmbedZMod) zmodTestSig 256))
+                      256 zmodZeroAdv))))) +
+          Experiment.succProbability
+            (gCollisionExperiment zmodTestG
+              (gCollisionReduction zmodTestSig
+                (Credit.target (actCom zmodTestF zmodTestG encodeStateZMod)
+                  (actTag refundEmbedZMod))
+                (Conservation.noteForger (actCom zmodTestF zmodTestG encodeStateZMod)
+                  (actTag refundEmbedZMod) zmodTestSig
+                  (bridgeAdversary (actCom zmodTestF zmodTestG encodeStateZMod)
+                    (actTag refundEmbedZMod) zmodTestSig zmodTestPolicy 256
+                    (extractedDraftAdversaryOfROM (sdLen := 2) (comLen := 128)
+                      (Nullifier := ZMod 257) (Context := ZMod 257)
+                      (Seed := Fin (2 ^ 3)) (IV := ℕ)
+                      (id : BitString 2 → BitString 2) zmodTestDecWit
+                      (id : Fin (2 ^ 3) → Fin (2 ^ 3))
+                      (draftMacCheckRel (d := 3) zmodTestDecWit
+                        (romDraftConservationRel (actCom zmodTestF zmodTestG encodeStateZMod)
+                          (actTag refundEmbedZMod) zmodTestSig 256))
+                      256 zmodZeroAdv))))) +
+          voleithKSBound 3 128 (16 + 2 * (2 ^ 3 - 1)) (2 + 2)
+            ((1 : ℝ≥0) / (2 ^ 3 : ℝ≥0)) := by
+  refine ⟨?_, unextractedDraftACTMQConservation_succProbability_le_of_correct
+    (comLen := 128) (Seed := Fin (2 ^ 3)) (IV := ℕ)
+    (id : BitString 2 → BitString 2) zmodTestDecWit (id : Fin (2 ^ 3) → Fin (2 ^ 3))
+    zmodTestF zmodTestG encodeStateZMod refundEmbedZMod
+    actEmbed_fin4_zmod257_injOn zmodTestSig zmodTestSig_correct zmodTestPolicy
+    (draftMacCheckRel (d := 3) zmodTestDecWit
+      (romDraftConservationRel (actCom zmodTestF zmodTestG encodeStateZMod)
+        (actTag refundEmbedZMod) zmodTestSig 256))
+    (draftMacCheckRel_sound_error (d := 3) zmodTestDecWit _)
+    zmodZeroAdv (m_proof := 2) (Q_leaf := 16) (Q_FS := 2)
+    (fun _ => OracleComp.IsCostBounded.pure _ 2)
+    (fun _ => OracleComp.IsCostBounded.pure _ 16)
+    (fun _ => OracleComp.IsCostBounded.pure _ 2)⟩
+  rw [ENNReal.coe_lt_one_iff]
+  unfold voleithKSBound
+  norm_num
+
+example :
+    Experiment.succProbability
+        (romUnextractedDraftConservationExperiment (sdLen := 2) (comLen := 128)
+          (Nullifier := ZMod 257) (Context := ZMod 257)
+          (Commitment := (Fin 4 → ZMod 257) × Unit) (Seed := Fin (2 ^ 3)) (IV := ℕ)
+          (id : BitString 2 → BitString 2) (id : Fin (2 ^ 3) → Fin (2 ^ 3))
+          (actTag refundEmbedZMod)
+          (draftMacCheckRel (d := 3) zmodTestDecWit
+            (romDraftConservationRel (actCom zmodTestF zmodTestG encodeStateZMod)
+              (actTag refundEmbedZMod) zmodTestSig 256))
+          zmodTestSig zmodTestPolicy 256 zmodZeroAdv) = 0 := by
+  simp [Experiment.succProbability, Game.succProbability, zmodZeroAdv,
+    romUnextractedDraftConservationExperiment, runROMUnextractedDraftConservation,
+    romConservationAccept, romSpentDebit, romIssuedAmount, romGrantedRefund,
+    ProbComp.eval_bind]
+
+private def draftProdCom (nf ctx : Bool) (amt : ℕ) (_op : Bool) : Bool × Bool × ℕ :=
+  (nf, ctx, amt)
+
+private def draftProdComScheme :
+    Crypto.Commitment.Scheme Unit (Bool × Bool × ℕ) (Bool × Bool × ℕ) Bool where
+  keyGen := pure ()
+  commit _ := fun ⟨nf, ctx, t⟩ => pure (draftProdCom nf ctx t false, false)
+  verify _ := fun ⟨nf, ctx, t⟩ c o => decide (draftProdCom nf ctx t o = c)
+
+private def draftProdSig :
+    Signature.Scheme Unit Unit ((Bool × Bool × ℕ) × ℕ) Bool where
+  keyGen := pure ((), ())
+  sign _ _ := pure true
+  verify _ _ _ := true
+
+private def draftProdPolicy :
+    IssuerPolicy Unit Bool Bool (Bool × Bool × ℕ) Unit where
+  init := pure ()
+  agreeIssue _ _ st := pure (none, st)
+  chooseRefund _ _ _ _ st := pure (none, st)
+
+private def draftProdDecWit : BitString 2 → ROMConservationWitness Bool Bool Bool :=
+  fun _ => .issue ⟨false, false⟩
+
+private noncomputable def draftProdZeroAdv :
+    Unit → ProbOracleComp (ROMDraftConservationSpec Bool Bool (Bool × Bool × ℕ)
+      3 2 128 2 Unit (Fin (2 ^ 3)) ℕ (draftMacPreMsg 3 2) (Fin (2 ^ 3)) Bool Unit) Bool :=
+  fun _ => pure false
+
+-- Direct client of `unextractedDraftConservationExperiment_succProbability_le_prod_mk` with a
+-- concrete `Crypto.Commitment.Scheme` (`hverify` discharged) and proved `draftMacCheckRel` error.
+example :
+    (romUnextractedDraftConservationExperiment (sdLen := 2) (comLen := 128)
+        (Nullifier := Bool) (Context := Bool) (Commitment := Bool × Bool × ℕ)
+        (Seed := Fin (2 ^ 3)) (IV := ℕ) (id : BitString 2 → BitString 2)
+        (id : Fin (2 ^ 3) → Fin (2 ^ 3)) Prod.mk
+        (draftMacCheckRel (d := 3) draftProdDecWit
+          (romDraftConservationRel draftProdCom Prod.mk draftProdSig 16))
+        draftProdSig draftProdPolicy 16 draftProdZeroAdv).succProbability ≤
+      (draftProdSig.eufCmaExperiment
+          (targetForger (Credit.target draftProdCom Prod.mk)
+            (Conservation.noteForger draftProdCom Prod.mk draftProdSig
+              (bridgeAdversary draftProdCom Prod.mk draftProdSig draftProdPolicy 16
+                (extractedDraftAdversaryOfROM (sdLen := 2) (comLen := 128)
+                  (Nullifier := Bool) (Context := Bool)
+                  (Seed := Fin (2 ^ 3)) (IV := ℕ)
+                  (id : BitString 2 → BitString 2) draftProdDecWit
+                  (id : Fin (2 ^ 3) → Fin (2 ^ 3))
+                  (draftMacCheckRel (d := 3) draftProdDecWit
+                    (romDraftConservationRel draftProdCom Prod.mk draftProdSig 16))
+                  16 draftProdZeroAdv))))).succProbability +
+        (draftProdComScheme.bindingExperiment
+          (Conservation.commitmentBindingReduction draftProdCom draftProdSig
+            (bridgeAdversary draftProdCom Prod.mk draftProdSig draftProdPolicy 16
+              (extractedDraftAdversaryOfROM (sdLen := 2) (comLen := 128)
+                (Nullifier := Bool) (Context := Bool)
+                (Seed := Fin (2 ^ 3)) (IV := ℕ)
+                (id : BitString 2 → BitString 2) draftProdDecWit
+                (id : Fin (2 ^ 3) → Fin (2 ^ 3))
+                (draftMacCheckRel (d := 3) draftProdDecWit
+                  (romDraftConservationRel draftProdCom Prod.mk draftProdSig 16))
+                16 draftProdZeroAdv)))).succProbability +
+        voleithKSBound 3 128 (16 + 2 * (2 ^ 3 - 1)) (2 + 2) ((1 : ℝ≥0) / (2 ^ 3 : ℝ≥0)) :=
+  unextractedDraftConservationExperiment_succProbability_le_prod_mk
+    (id : BitString 2 → BitString 2) draftProdDecWit (id : Fin (2 ^ 3) → Fin (2 ^ 3))
+    draftProdCom draftProdComScheme (fun _ _ _ _ _ _ => rfl) draftProdSig draftProdPolicy
+    (draftMacCheckRel (d := 3) draftProdDecWit
+      (romDraftConservationRel draftProdCom Prod.mk draftProdSig 16))
+    (draftMacCheckRel_sound_error (d := 3) draftProdDecWit _)
+    draftProdZeroAdv (m_proof := 2) (Q_leaf := 16) (Q_FS := 2)
+    (fun _ => OracleComp.IsCostBounded.pure _ 2)
+    (fun _ => OracleComp.IsCostBounded.pure _ 16)
+    (fun _ => OracleComp.IsCostBounded.pure _ 2)
 
 /-! ### 2. Concrete positive honest, winning, and `(V4)` boundary execution witnesses -/
 
@@ -400,7 +617,7 @@ private theorem runWith_romDraftOracleProg_liftRight {α : Type}
 
 private def honestCom10 := actCom zeroF unitG encodeStateFin4 1 1 10 0
 
-private def honestCom7 := actCom zeroF unitG encodeStateFin4 2 1 7 0
+private def honestCom6 := actCom zeroF unitG encodeStateFin4 2 1 6 0
 
 private def forgeCom0 := actCom zeroF unitG encodeStateFin4 2 1 0 0
 
@@ -412,9 +629,17 @@ private noncomputable def honestDraftROMAdversary :
   let _ ← liftDraftQuery (PK := Unit) (.agreeIssue 1 10)
   let prfI ← liftROProve 1 ⟨(), .issue ⟨1, 10, honestCom10⟩⟩
   let _ ← liftDraftQuery (PK := Unit) (.issue ⟨0, honestCom10, prfI⟩)
-  let prfS ← liftROProve 2 ⟨(), .spend ⟨1, 1, 4, honestCom7⟩⟩
-  let _ ← liftDraftQuery (PK := Unit) (.spend ⟨1, 1, 4, honestCom7, prfS⟩)
+  let prfS ← liftROProve 2 ⟨(), .spend ⟨1, 1, 4, honestCom6⟩⟩
+  let _ ← liftDraftQuery (PK := Unit) (.spend ⟨1, 1, 4, honestCom6, prfS⟩)
   return 1
+
+-- Check that `(oldCredit = 10, oldRefund = 0) → (newCredit = 6, debit = 4)` satisfies
+-- `romDraftConservationRel` (the policy refund `1` lives in the tag, not in `honestCom6`).
+example :
+    romDraftConservationRel (actCom zeroF unitG encodeStateFin4) (actTag refundEmbedFin4)
+      actSelfSig 16 ⟨(), .spend ⟨1, 1, 4, honestCom6⟩⟩
+      (.spend ⟨10, 0, 0, actTag refundEmbedFin4 honestCom10 0, 2, 6, 0⟩) = true := by
+  decide
 
 -- Positive honest stateful transcript: `.agreeIssue 1 10` → `.issue` → `.spend` (refund `1`)
 -- succeeds in `romDraftOracleProg`, records `[.issue, .spend]`, and satisfies conservation (`= 0`).
@@ -423,7 +648,7 @@ example :
         (actTag refundEmbedFin4) trivCheckRel actSelfSig actOnePolicy 16
         honestDraftROMAdversary)).map (fun r => r.acceptedQueries) =
       PMF.pure
-        [.issue ⟨1, 10, honestCom10⟩, .spend ⟨1, 1, 4, 1, honestCom7⟩] ∧
+        [.issue ⟨1, 10, honestCom10⟩, .spend ⟨1, 1, 4, 1, honestCom6⟩] ∧
       Experiment.succProbability
           (romUnextractedDraftConservationExperiment (id : BitString 2 → BitString 2) id
             (actTag refundEmbedFin4) trivCheckRel actSelfSig actOnePolicy 16
@@ -433,7 +658,7 @@ example :
           (id : BitString 2 → BitString 2) id (actTag refundEmbedFin4) trivCheckRel
           actSelfSig actOnePolicy 16 honestDraftROMAdversary)).support,
         run.targetCtx = 1 ∧
-          run.acceptedQueries = [.issue ⟨1, 10, honestCom10⟩, .spend ⟨1, 1, 4, 1, honestCom7⟩] := by
+          run.acceptedQueries = [.issue ⟨1, 10, honestCom10⟩, .spend ⟨1, 1, 4, 1, honestCom6⟩] := by
     intro run hrun
     simp only [runROMUnextractedDraftConservation, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.pure_bind, ProbOracleComp.eval_runState, PMF.mem_support_bind_iff,
@@ -495,7 +720,7 @@ example :
       · simp only [List.not_mem_nil] at h
     obtain ⟨hverS, _, _⟩ := voleithProveLeafFS_verify_of_fresh
       (id : BitString 2 → BitString 2) id id (fun _ _ _ => ()) trivCheckRel 0 (2 : ℕ)
-      (fun _ => 0) ⟨(), .spend ⟨1, 1, 4, honestCom7⟩⟩ (fun _ => false)
+      (fun _ => 0) ⟨(), .spend ⟨1, 1, 4, honestCom6⟩⟩ (fun _ => false)
       (fun _ _ _ => rfl) ro2 hivS1 hivS2 hproveS'
     rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem4
     obtain ⟨⟨_, ro4, srv4⟩, hspend, hpure⟩ := hmem4
