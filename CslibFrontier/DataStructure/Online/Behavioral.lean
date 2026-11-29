@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Online.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Behavioural randomized online strategies against an oblivious adversary
@@ -218,9 +219,8 @@ theorem validMem_runMemDist {μ : PMF B.Mem} (hμ : ∀ m ∈ μ.support, B.Vali
   induction reqs generalizing μ with
   | nil => exact hμ
   | cons r rs ih =>
-    exact ih fun m' hm' =>
-      let ⟨m, hm, hm'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hm'
-      (B.valid_step r (hμ m hm) m' hm').1
+    exact ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun m hm m' hm' =>
+      (B.valid_step r (hμ m hm) m' hm').1)
 
 @[simp]
 theorem expectedCostDist_nil (μ : PMF B.Mem) : B.expectedCostDist μ [] = 0 := by
@@ -228,9 +228,8 @@ theorem expectedCostDist_nil (μ : PMF B.Mem) : B.expectedCostDist μ [] = 0 := 
 
 @[simp]
 theorem expectedCostDist_pure (m : B.Mem) (reqs : List P.Req) :
-    B.expectedCostDist (PMF.pure m) reqs = B.expectedCostFrom m reqs := by
-  rw [expectedCostDist, tsum_eq_single m fun m' hm' => by simp [PMF.pure_apply_of_ne _ _ hm']]
-  simp
+    B.expectedCostDist (PMF.pure m) reqs = B.expectedCostFrom m reqs :=
+  Probability.PMF.tsum_pure_mul m fun m' => B.expectedCostFrom m' reqs
 
 /-- One-step Bellman decomposition of `expectedCostDist` over a memory distribution `μ`. -/
 theorem expectedCostDist_cons (μ : PMF B.Mem) (r : P.Req) (rs : List P.Req) :
@@ -308,11 +307,8 @@ theorem expectedCostFrom_ofDetStrategy (A : DetStrategy P) (m : A.Mem) (reqs : L
   induction reqs generalizing m with
   | nil => simp only [expectedCostFrom_nil, DetStrategy.costFrom_nil, Nat.cast_zero]
   | cons r rs ih =>
-    rw [expectedCostFrom_cons, tsum_eq_single (A.step m r)]
-    · simp only [ofDetStrategy, PMF.pure_apply_self, one_mul, ih, DetStrategy.costFrom_cons,
-        Nat.cast_add]
-    · intro m' hm'
-      simp only [ofDetStrategy, PMF.pure_apply_of_ne _ _ hm', zero_mul]
+    simp only [expectedCostFrom_cons, ofDetStrategy, Probability.PMF.tsum_pure_mul, ih,
+      DetStrategy.costFrom_cons, Nat.cast_add]
 
 /-- From any admissible initial configuration `s₀`, the expected cost of `ofDetStrategy A` equals
 `A.cost s₀ reqs`. -/
