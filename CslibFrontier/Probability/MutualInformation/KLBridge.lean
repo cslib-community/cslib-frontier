@@ -44,8 +44,8 @@ and total variation distance (`dist`):
 
 ## Main definitions
 
-* `Cslib.Probability.MutualInformation.klDivBits`: Kullback–Leibler divergence in bits
-  (`log₂`) for finite PMFs.
+* `Cslib.Probability.MutualInformation.klDivBits`: `ℝ≥0∞`-valued Kullback–Leibler divergence
+  in bits (`log₂`) via `InformationTheory.klDiv`.
 * `Cslib.Probability.MutualInformation.condLaw`: conditional law of an observable given
   a conditioning observable under a joint `PMF`.
 * `Cslib.Probability.MutualInformation.CondIndep`: conditional independence characterized
@@ -90,9 +90,12 @@ to the marginal of `A` when `(ν.map C) c = 0`. -/
 noncomputable def condLaw (ν : PMF Ω) (C : Ω → γ) (A : Ω → α) (c : γ) : PMF α :=
   conditionalSnd (ν.map fun ω ↦ (C ω, A ω)) c
 
-/-- Kullback–Leibler divergence in bits (`log₂`) for finite probability mass functions. -/
-noncomputable def klDivBits [Fintype α] (p q : PMF α) : ℝ :=
-  ∑ a : α, (p a).toReal * Real.logb 2 ((p a).toReal / (q a).toReal)
+/-- Kullback–Leibler divergence in bits (`log₂`) for probability mass functions, defined via
+Mathlib's `InformationTheory.klDiv` divided by `Real.log 2`. Equals `⊤` whenever `p.support` is
+not contained in `q.support`. -/
+noncomputable def klDivBits (p q : PMF α) : ℝ≥0∞ :=
+  letI : MeasurableSpace α := ⊤
+  InformationTheory.klDiv p.toMeasure q.toMeasure / ENNReal.ofReal (Real.log 2)
 
 /-- Conditional independence `A ⊥ B | C` under `ν : PMF Ω`, expressed as vanishing conditional
 mutual information `I(A; B | C) = 0`. -/
@@ -100,38 +103,77 @@ def CondIndep [Finite γ] [Finite α] [Finite β]
     (ν : PMF Ω) (A : Ω → α) (B : Ω → β) (C : Ω → γ) : Prop :=
   condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) = 0
 
-theorem klDivBits_eq_sum_div_log_two [Fintype α] (p q : PMF α) :
-    klDivBits p q =
+/-- `klDivBits p q` is finite iff `p.support ⊆ q.support`. -/
+theorem klDivBits_ne_top_iff [Finite α] {p q : PMF α} :
+    klDivBits p q ≠ ⊤ ↔ p.support ⊆ q.support := by
+  let : MeasurableSpace α := ⊤
+  have hlog_pos : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
+  have hlog_ne0 : ENNReal.ofReal (Real.log 2) ≠ 0 := by
+    simpa only [ne_eq, ENNReal.ofReal_eq_zero, not_le] using hlog_pos
+  constructor
+  · intro hne
+    refine PMF.klDiv_toMeasure_ne_top_iff.mp fun htop ↦ hne ?_
+    rw [klDivBits, htop, ENNReal.top_div_of_ne_top ENNReal.ofReal_ne_top]
+  · intro h
+    exact ENNReal.div_ne_top (PMF.klDiv_toMeasure_ne_top_iff.mpr h) hlog_ne0
+
+/-- `klDivBits p q = ⊤` when `p.support` is not contained in `q.support`. -/
+theorem klDivBits_eq_top_of_not_support_subset [Finite α] {p q : PMF α}
+    (h : ¬ p.support ⊆ q.support) : klDivBits p q = ⊤ :=
+  not_ne_iff.mp fun hne ↦ h (klDivBits_ne_top_iff.mp hne)
+
+theorem klDivBits_self (p : PMF α) : klDivBits p p = 0 := by
+  let : MeasurableSpace α := ⊤
+  simp [klDivBits, InformationTheory.klDiv_self]
+
+theorem toReal_klDivBits_eq_sum_div_log_two [Fintype α] {p q : PMF α}
+    (h : p.support ⊆ q.support) :
+    (klDivBits p q).toReal =
       (∑ a : α, (p a).toReal * Real.log ((p a).toReal / (q a).toReal)) / Real.log 2 := by
-  simp only [klDivBits, Real.logb, mul_div_assoc, Finset.sum_div]
+  let : MeasurableSpace α := ⊤
+  rw [klDivBits, ENNReal.toReal_div, PMF.toReal_klDiv_toMeasure h,
+    ENNReal.toReal_ofReal (Real.log_pos one_lt_two).le]
 
-theorem klDivBits_nonneg [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
-    0 ≤ klDivBits p q := by
-  rw [klDivBits_eq_sum_div_log_two]
-  exact div_nonneg (sum_mul_log_div_nonneg h) (Real.log_pos one_lt_two).le
+theorem toReal_klDivBits_eq_sum [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
+    (klDivBits p q).toReal =
+      ∑ a : α, (p a).toReal * Real.logb 2 ((p a).toReal / (q a).toReal) := by
+  rw [toReal_klDivBits_eq_sum_div_log_two h]
+  simp only [Real.logb, mul_div_assoc, Finset.sum_div]
 
-theorem klDivBits_self [Fintype α] (p : PMF α) : klDivBits p p = 0 := by
-  refine Finset.sum_eq_zero fun a _ ↦ ?_
-  by_cases hp : (p a).toReal = 0
-  · simp [hp]
-  · simp [div_self hp]
+/-- Unconditional `ℝ≥0∞`-valued Pinsker inequality in bits:
+`ENNReal.ofReal (2 * dist p q ^ 2) ≤ klDivBits p q`. -/
+theorem ofReal_two_mul_dist_sq_le_klDivBits [Fintype α] (p q : PMF α) :
+    ENNReal.ofReal (2 * dist p q ^ 2) ≤ klDivBits p q := by
+  let : MeasurableSpace α := ⊤
+  have hlog_pos : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
+  have hlog_le : Real.log 2 ≤ 1 := by
+    have := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 by norm_num)
+    linarith
+  have hlog_ne0 : ENNReal.ofReal (Real.log 2) ≠ 0 := by
+    simpa only [ne_eq, ENNReal.ofReal_eq_zero, not_le] using hlog_pos
+  rw [klDivBits, ENNReal.le_div_iff_mul_le (Or.inl hlog_ne0) (Or.inl ENNReal.ofReal_ne_top)]
+  calc ENNReal.ofReal (2 * dist p q ^ 2) * ENNReal.ofReal (Real.log 2)
+      ≤ ENNReal.ofReal (2 * dist p q ^ 2) * 1 := by
+        gcongr
+        simpa only [ENNReal.ofReal_one] using ENNReal.ofReal_le_ofReal hlog_le
+    _ = ENNReal.ofReal (2 * dist p q ^ 2) := mul_one _
+    _ ≤ InformationTheory.klDiv p.toMeasure q.toMeasure := PMF.ofReal_two_mul_dist_sq_le_klDiv p q
 
-/-- Pinsker's inequality in bits: `dist p q ≤ √(klDivBits p q / 2)`. -/
+/-- Pinsker's inequality in bits: `dist p q ≤ √((klDivBits p q).toReal / 2)`. -/
 theorem pinsker_bits [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
-    dist p q ≤ Real.sqrt (klDivBits p q / 2) := by
+    dist p q ≤ Real.sqrt ((klDivBits p q).toReal / 2) := by
+  let : MeasurableSpace α := ⊤
   have hln2_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hln2_le : Real.log 2 ≤ 1 := by
     have := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 by norm_num)
     linarith
-  have hnat := two_mul_dist_sq_le_sum_mul_log_div h
-  have hbits : 2 * dist p q ^ 2 ≤ klDivBits p q := by
-    rw [klDivBits_eq_sum_div_log_two, le_div_iff₀ hln2_pos]
-    calc 2 * dist p q ^ 2 * Real.log 2
-        ≤ 2 * dist p q ^ 2 * 1 := by
-          gcongr
-      _ = 2 * dist p q ^ 2 := mul_one _
-      _ ≤ _ := hnat
-  exact Real.le_sqrt_of_sq_le (by linarith)
+  have hnat := PMF.dist_le_sqrt_toReal_klDiv_div_two (p := p) (q := q) h
+  refine hnat.trans (Real.sqrt_le_sqrt ?_)
+  rw [klDivBits, ENNReal.toReal_div, ENNReal.toReal_ofReal hln2_pos.le]
+  have hdiv : (InformationTheory.klDiv p.toMeasure q.toMeasure).toReal ≤
+      (InformationTheory.klDiv p.toMeasure q.toMeasure).toReal / Real.log 2 :=
+    (le_div_iff₀ hln2_pos).mpr (mul_le_of_le_one_right ENNReal.toReal_nonneg hln2_le)
+  linarith
 
 /-! ### Conditional law helpers -/
 
@@ -361,31 +403,6 @@ theorem condMutualInfo_map_indep_cond [Finite γ] [Finite δ] [Finite α] [Finit
   rw [e1, e2, e3, h1, h2, h3, h4]
   ring
 
-/-- Conditional mutual information splits as an average over values of the conditioning variable:
-`I(A; B | C) = ∑ c, Pr[C = c] · I(A; B | C = c)`. -/
-theorem condMutualInfo_eq_sum_mutualInfo [Fintype γ] [Finite α] [Finite β]
-    (ν : PMF Ω) (C : Ω → γ) (A : Ω → α) (B : Ω → β) :
-    condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) =
-      ∑ c : γ, ((ν.map C) c).toReal *
-        mutualInfo ((conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map fun ω ↦ (A ω, B ω)) := by
-  have h1 := entropy_map_prodMk_eq_add_sum ν C A
-  have h2 := entropy_map_prodMk_eq_add_sum ν C B
-  have h3 := entropy_map_prodMk_eq_add_sum ν C (fun ω ↦ (A ω, B ω))
-  rw [condMutualInfo_map, h1, h2, h3]
-  have hsum : ∑ c : γ, ((ν.map C) c).toReal *
-      mutualInfo ((conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map fun ω ↦ (A ω, B ω)) =
-    (∑ c : γ, ((ν.map C) c).toReal *
-        entropy ((conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map A)) +
-      (∑ c : γ, ((ν.map C) c).toReal *
-        entropy ((conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map B)) -
-      (∑ c : γ, ((ν.map C) c).toReal *
-        entropy ((conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map fun ω ↦ (A ω, B ω))) := by
-    rw [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun c _ ↦ ?_
-    rw [mutualInfo_map]
-    ring
-  linarith
-
 /-- Conditional mutual information splits over an additional conditioning variable `D`:
 `I(A; B | (C, D)) = ∑ d, Pr[D = d] · I(A; B | C, D = d)`. -/
 theorem condMutualInfo_eq_sum_condMutualInfo [Fintype δ] [Finite γ] [Finite α] [Finite β]
@@ -416,11 +433,12 @@ theorem condMutualInfo_eq_sum_condMutualInfo [Fintype δ] [Finite γ] [Finite α
 
 /-- Conditional mutual information equals expected conditional KL divergence in bits:
 `I(A; B | C) = E_{(C, B)} [ D_2(dist(A | C, B) ‖ dist(A | C)) ]`. -/
-theorem condMutualInfo_eq_expected_klDivBits [Fintype γ] [Fintype β] [Fintype α]
+theorem condMutualInfo_eq_expected_klDivBits [Fintype γ] [Fintype β] [Finite α]
     (ν : PMF Ω) (C : Ω → γ) (A : Ω → α) (B : Ω → β) :
     condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) =
       ∑ cb : γ × β, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
-        klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1) := by
+        (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal := by
+  let : Fintype α := Fintype.ofFinite α
   let joint : PMF (γ × α × β) := ν.map fun ω ↦ (C ω, A ω, B ω)
   rw [condMutualInfo_map]
   have hL : entropy (ν.map fun ω ↦ (C ω, A ω)) + entropy (ν.map fun ω ↦ (C ω, B ω)) -
@@ -449,11 +467,23 @@ theorem condMutualInfo_eq_expected_klDivBits [Fintype γ] [Fintype β] [Fintype 
     ring
   rw [hL]
   have hR : ∑ cb : γ × β, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
-        klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1) =
+        (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal =
       ∑ cab : γ × α × β, (joint cab).toReal *
         Real.logb 2 ((condLaw ν (fun ω ↦ (C ω, B ω)) A (cab.1, cab.2.2) cab.2.1).toReal /
           (condLaw ν C A cab.1 cab.2.1).toReal) := by
-    simp only [klDivBits, Finset.mul_sum]
+    have hsum_eq : ∑ cb : γ × β, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
+        (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal =
+      ∑ cb : γ × β, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
+        ∑ a : α, (condLaw ν (fun ω ↦ (C ω, B ω)) A cb a).toReal *
+          Real.logb 2 ((condLaw ν (fun ω ↦ (C ω, B ω)) A cb a).toReal /
+            (condLaw ν C A cb.1 a).toReal) := by
+      refine Finset.sum_congr rfl fun cb _ ↦ ?_
+      by_cases hcb : (ν.map fun ω ↦ (C ω, B ω)) cb = 0
+      · simp [hcb]
+      · rw [toReal_klDivBits_eq_sum
+          (support_condLaw_subset ν C B A ((PMF.mem_support_iff _ _).mpr hcb))]
+    rw [hsum_eq]
+    simp only [Finset.mul_sum]
     have hpair : ∀ (c : γ) (b : β) (a : α),
         ((ν.map fun ω ↦ (C ω, B ω)) (c, b)).toReal *
             (condLaw ν (fun ω ↦ (C ω, B ω)) A (c, b) a).toReal =
@@ -544,30 +574,27 @@ theorem expected_tvd_le_sqrt_condMutualInfo [Fintype γ] [Fintype β] [Fintype �
     (r := fun cb ↦ (pCB cb).toReal *
       dist (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1))
     (f := fun cb ↦ (pCB cb).toReal)
-    (g := fun cb ↦ (pCB cb).toReal * (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb)
-      (condLaw ν C A cb.1) / 2))
+    (g := fun cb ↦ (pCB cb).toReal * ((klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb)
+      (condLaw ν C A cb.1)).toReal / 2))
     (fun _ _ ↦ ENNReal.toReal_nonneg)
-    (fun cb _ ↦ by
-      by_cases hcb : pCB cb = 0
-      · simp [hcb]
-      · exact mul_nonneg ENNReal.toReal_nonneg
-          (div_nonneg (klDivBits_nonneg (support_condLaw_subset ν C B A
-            ((PMF.mem_support_iff _ _).mpr hcb))) zero_le_two))
+    (fun _ _ ↦ mul_nonneg ENNReal.toReal_nonneg (div_nonneg ENNReal.toReal_nonneg zero_le_two))
     (fun cb _ ↦ by
       by_cases hcb : pCB cb = 0
       · simp [hcb]
       · have hsup := support_condLaw_subset ν C B A ((PMF.mem_support_iff _ _).mpr hcb)
         have hp := pinsker_bits hsup
         have hsq : dist (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1) ^ 2 ≤
-            klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1) / 2 := by
-          have := Real.sq_sqrt (div_nonneg (klDivBits_nonneg hsup) zero_le_two)
+            (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal / 2 := by
+          have hnn : 0 ≤ (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb)
+              (condLaw ν C A cb.1)).toReal / 2 := by positivity
+          have := Real.sq_sqrt hnn
           nlinarith [dist_nonneg (x := condLaw ν (fun ω ↦ (C ω, B ω)) A cb)
             (y := condLaw ν C A cb.1)]
         have hp_nn : 0 ≤ (pCB cb).toReal := ENNReal.toReal_nonneg
         nlinarith [sq_nonneg (pCB cb).toReal])
   rw [sum_toReal, one_mul] at hcs
   have hkl : ∑ cb : γ × β, (pCB cb).toReal *
-      (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1) / 2) =
+      ((klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal / 2) =
       condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) / 2 := by
     rw [condMutualInfo_eq_expected_klDivBits ν C A B, Finset.sum_div]
     refine Finset.sum_congr rfl fun cb _ ↦ by ring
