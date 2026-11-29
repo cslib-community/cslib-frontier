@@ -16,9 +16,9 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 # Module-mode client tests for UC Coin Tossing
 
 Exercises `unifBool`, `fcoin`, `coinTossHybrid`, `coinTossProtocol`, `coinTossSim`, behavioral
-scenarios (honest uniformity/agreement, Cleve (1986) unfair abort, non-abortability and forged-bit
-rejection, `C = {1}` unbiasedness), all realization theorems, and `compose_trans` via public
-exports alone.
+scenarios (honest uniformity/agreement, selective delivery and explicit abort by corrupted
+committer `0`, non-abortability and forged-bit rejection, `C = {1}` unbiasedness), all realization
+theorems, and `compose_trans` via public exports and execution-boundary stepping lemmas alone.
 -/
 
 set_option linter.privateModule false
@@ -37,61 +37,6 @@ private abbrev qFcom (bq : CommitmentBackdoor) := qA (.inr (.inr (.inr bq)))
 private abbrev qNet (nq : CoinTossNetQ) := qA (.inr (.inl nq))
 private abbrev qCom (i : Fin 2) (x : CommitmentInput) := qA (.inr (.inr (.inl (i, x))))
 
-private noncomputable def rI {α : Type} (C : Finset (Fin 2))
-    (p : ProbOracleComp (execSpec 2 CoinTossInput CoinTossOutput
-      (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ) (RoutedNetR CoinTossOutput CoinTossFullNetR)) α)
-    (st : CoinTossSimState × CoinTossState) : PMF (α × CoinTossSimState × CoinTossState) :=
-  Machine.closeEval ((execMachine fcoin.toProtocol coinTossSim 0 C).runFrom p st)
-private theorem rI_pure {α : Type} (C a st) : rI (α := α) C (pure a) st = PMF.pure (a, st) := rfl
-private theorem rI_bind {α β : Type} (C p k st) :
-    rI (α := β) C (p >>= k) st = (rI (α := α) C p st).bind fun x => rI C (k x.1) x.2 := by
-  unfold rI; erw [Machine.runFrom_bind, Machine.closeEval_bind]; rfl
-private theorem eval_ideal_step (C : Finset (Fin 2)) (Z : CTEnv) (κ : ℕ) (z : List Bool) :
-    (exec fcoin.toProtocol coinTossSim C Z κ z).eval =
-    (rI C (Z κ z)
-      ({}, { corrupt0 := decide ((0 : Fin 2) ∈ C), corrupt1 := decide ((1 : Fin 2) ∈ C) })).map
-      Prod.fst := by
-  change Machine.closeEval ((execMachine fcoin.toProtocol coinTossSim 0 C).link (Z κ z)) = _
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map,
-    execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter, coinTossSim, fcoin,
-    IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]; rfl
-
-private noncomputable def rF {α : Type} (C : Finset (Fin 2))
-    (p : ProbOracleComp FcoinRoutedSpec α) (sf : CoinTossState) : PMF (α × CoinTossState) :=
-  Machine.closeEval ((corruptRouter C (fcoin.toProtocol 0 C)).runFrom (liftNet p) sf)
-private theorem rF_pure {α : Type} (C a sf) : rF (α := α) C (pure a) sf = PMF.pure (a, sf) := rfl
-private theorem rF_bind {α β : Type} (C p) (k : α → ProbOracleComp FcoinRoutedSpec β) (sf) :
-    rF C (p >>= k) sf = (rF C p sf).bind fun x => rF C (k x.1) x.2 := by
-  unfold rF; rw [liftNet, Machine.liftRightProgram_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind]; rfl
-private theorem rF_sample {α : Type} (C) (p : ProbComp α) (sf) :
-    rF C (ProbOracleComp.sample p) sf = p.eval.map (·, sf) := by
-  unfold rF; rw [liftNet, Machine.liftRightProgram_sample]
-  erw [Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]; rfl
-private theorem rF_inl (C i x sf) : rF C (queryNet (.inl (i, x))) sf =
-    if i ∈ C then ((fcoin.onInput i x).run sf).eval.map (fun ⟨r, s'⟩ => (.inl r, s'))
-    else PMF.pure (.inl none, sf) := by
-  unfold rF; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_mem C _ hi]
-    erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
-  · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl
-private theorem rF_inr (C bq sf) : rF C (queryNet (.inr bq)) sf =
-    ((fcoin.onBackdoor bq).run sf).eval.map (fun ⟨r, s'⟩ => (.inr r, s')) := by
-  unfold rF; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
-private theorem rI_party (C i x ss sf) (hi : i ∉ C) :
-    rI C (queryParty i x) (ss, sf) =
-      ((fcoin.onInput i x).run sf).eval.map fun ⟨r, sf'⟩ => (r, ss, sf') := by
-  unfold rI
-  erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem fcoin.toProtocol coinTossSim 0 C hi,
-    Machine.closeEval_map, Machine.closeEval_sample]; rfl
-private theorem rI_adv (C q ss sf) :
-    rI C (qA (.inr q)) (ss, sf) = (rF C (((coinTossSim 0 C).handle (.inr q)).run ss) sf).map
-      fun ⟨⟨r, ss'⟩, sf'⟩ => (r, ss', sf') := by
-  unfold rI; erw [Machine.runFrom_query, Machine.closeEval_map]; rfl
-
 private theorem eval_bind_bool (f : Bool → Bool) :
     (unifBool.eval.bind fun c => PMF.pure (f c)) true =
       (if f false then (2 : ℝ≥0∞)⁻¹ else 0) + (if f true then (2 : ℝ≥0∞)⁻¹ else 0) := by
@@ -99,10 +44,15 @@ private theorem eval_bind_bool (f : Bool → Bool) :
   simp [PMF.pure_apply, eq_comm (a := true), add_comm]
 
 local macro "run_ideal_step" : tactic =>
-  `(tactic| simp only [qFcom, qNet, qCom, rI_bind, rI_pure, rI_party, rI_adv, rF_pure, rF_bind,
-      rF_sample, rF_inl, rF_inr, pollFcoin, coinTossSim, simEnsureReceiverBit, simFinishOpen,
-      syncHonestCommitter, fcomApplyDeliverCommit, fcomReceiverView, fcomBackdoorView, fcoin,
-      StateT.run, CommitmentState.committed, ProbComp.eval_bind, ProbComp.eval_map,
+  `(tactic| simp only [qFcom, qNet, qCom, qA, queryParty, queryAdv,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      coinTossIdealStep_party, coinTossIdealStep_readBit, coinTossIdealStep_deliverBit_of_idle,
+      coinTossIdealStep_deliverBit_of_simBit, coinTossIdealStep_deliverBit_corruptRecv,
+      coinTossIdealStep_abort0, coinTossIdealStep_abort1, coinTossIdealStep_fcom_party,
+      coinTossIdealStep_fcom_deliverCommit, coinTossIdealStep_fcom_deliverOpen,
+      CommitmentState.applyDeliverCommit, CommitmentState.applyDeliverOpen,
+      CommitmentState.receiverView, CommitmentState.backdoorView,
+      fcoin, StateT.run, CommitmentState.committed, ProbComp.eval_bind, ProbComp.eval_map,
       ProbComp.eval_pure, PMF.map, PMF.pure_bind, PMF.bind_bind, PMF.bind_const,
       PMF.pure_apply_self, Finset.notMem_empty, Finset.mem_singleton, not_false_eq_true,
       ↓reduceIte, decide_true, decide_false, Bool.false_eq_true, Bool.not_true, Bool.not_false,
@@ -115,7 +65,7 @@ local macro "run_ideal_step" : tactic =>
       or_self, true_or, or_true, false_or, or_false, not_true_eq_false, Function.comp_def])
 
 local macro "run_ideal" e:ident : tactic =>
-  `(tactic| (rw [eval_ideal_step]; simp only [$e:ident]; run_ideal_step))
+  `(tactic| (rw [eval_exec_fcoin_coinTossSim]; simp only [$e:ident]; run_ideal_step))
 
 -- 1. `unifBool` & `fcoin` non-vacuity, hiding, and budget witnesses.
 example : unifBool.IsQueryBounded 1 ∧ unifBool.eval true = (2 : ℝ≥0∞)⁻¹ ∧
@@ -164,8 +114,9 @@ example (κ : ℕ) (z : List Bool) :
    by rw [eval_exec_coinToss_eq]; run_ideal honestTossEnv
       rw [eval_bind_bool]; simp [ENNReal.inv_two_add_inv_two]⟩
 
--- 3. Unfair abort (`C = {0}`), non-abortability & forged bit (`C = ∅`), unbiasedness (`C = {1}`).
-private def cleveAbortEnv (target : Option CoinTossOutput) : CTEnv := fun _ _ => do
+-- 3. Selective delivery/abort (`C = {0}`), non-abortability & forged bit (`C = ∅`),
+-- unbiasedness (`C = {1}`).
+private def selectiveAbortEnv (target : Option CoinTossOutput) : CTEnv := fun _ _ => do
   let _ ← queryParty 1 .toss; let _ ← qCom 0 (.commit false); let _ ← qFcom .deliverCommit
   let b1 := match ← qNet .readBit with | .inr (.inl (.bitMsg (some b))) => b | _ => false
   if b1 then let _ ← qCom 0 .openCom; let _ ← qFcom .deliverOpen else let _ ← qNet .abort1
@@ -192,21 +143,21 @@ private def corruptRecvEnv (b1 target : Bool) : CTEnv := fun _ _ => do
 
 example (κ : ℕ) (z : List Bool) :
     (∀ t ∈ [some (.coin true), some .abort],
-      (exec coinTossProtocol (dummyAdversary 2 _ _) {0} (cleveAbortEnv t) κ z).eval true =
+      (exec coinTossProtocol (dummyAdversary 2 _ _) {0} (selectiveAbortEnv t) κ z).eval true =
         (2 : ℝ≥0∞)⁻¹ ∧
-      (exec fcoin.toProtocol coinTossSim {0} (cleveAbortEnv t) κ z).eval true = (2 : ℝ≥0∞)⁻¹ ∧
+      (exec fcoin.toProtocol coinTossSim {0} (selectiveAbortEnv t) κ z).eval true = (2 : ℝ≥0∞)⁻¹ ∧
       advantage coinTossProtocol fcoin.toProtocol (dummyAdversary 2 _ _) coinTossSim {0}
-        (cleveAbortEnv t) κ z = 0) ∧
+        (selectiveAbortEnv t) κ z = 0) ∧
     (exec coinTossProtocol (dummyAdversary 2 _ _) ∅ forgedAbortEnv κ z).eval true = 1 ∧
     (exec coinTossProtocol (dummyAdversary 2 _ _) ∅ wrongBitAuthEnv κ z).eval true = 1 ∧
     (∀ b1 t : Bool, (exec coinTossProtocol (dummyAdversary 2 _ _) {1}
       (corruptRecvEnv b1 t) κ z).eval true = (2 : ℝ≥0∞)⁻¹) := by
   refine ⟨fun t ht => ?_, ?_, ?_, fun b1 t => ?_⟩
-  · have hi : (exec fcoin.toProtocol coinTossSim {0} (cleveAbortEnv t) κ z).eval true =
+  · have hi : (exec fcoin.toProtocol coinTossSim {0} (selectiveAbortEnv t) κ z).eval true =
         (2 : ℝ≥0∞)⁻¹ := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       rcases ht with rfl | rfl <;> (
-        run_ideal cleveAbortEnv
+        run_ideal selectiveAbortEnv
         rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
         run_ideal_step
         simp [PMF.pure_apply])
@@ -266,8 +217,10 @@ private def flipSim : FcomAdversary (RoutedNetQ 2 CommitmentInput CommitmentBack
 local macro "flip_simp" : tactic =>
   `(tactic| (
     simp only [flipFcom, fcom, IdealFunctionality.toProtocol, flipIn, flipOut, flipSt,
-      CommitmentState.committed, StateT.run, ProbOracleComp.sample_pure, map_pure, Sum.map_inr,
-      Option.map_some, Option.map_none, Bool.not_not, Bool.false_eq_true, Bool.and_true,
+      CommitmentState.committed, CommitmentState.receiverView, CommitmentState.backdoorView,
+      CommitmentState.applyDeliverCommit, CommitmentState.applyDeliverOpen, StateT.run,
+      ProbOracleComp.sample_pure, map_pure, Sum.map_inr, Option.map_some, Option.map_none,
+      Option.getD_some, Option.getD_none, Bool.not_not, Bool.false_eq_true, Bool.and_true,
       Bool.and_false, Bool.true_and, Bool.false_and, ↓reduceIte, Fin.isValue,
       show (1 : Fin 2) ≠ 0 by decide, Prod.map, id_eq]
     rfl))

@@ -15,11 +15,16 @@ import Mathlib.Algebra.Ring.BooleanRing
 /-!
 # Ideal UC Two-Party Coin-Tossing Functionality
 
-Single-bit ideal two-party coin tossing with unfair abort (`fcoin`), modeling Blum (1981) and the
-abort bias of Cleve (1986) in this library's call-bounded, static-corruption, single-session,
-pull-based port model (#6043). Budgets count oracle calls and private coin draws only; local
-computation is unbounded, and no implication to polynomial-time ITM UC ([Canetti2020]) is claimed.
-See also [CanettiFischlin2001] and [Goldreich2004].
+Single-bit ideal two-party coin tossing with selective delivery and explicit abort (`fcoin`),
+designed as the ideal target for a single-bit commitment-hybrid adaptation of Blum's commit,
+guess, and optional reveal sequence ([Blum1983]) in this library's call-bounded,
+static-corruption, single-session, pull-based port model (#6043). Budgets count oracle calls and
+private coin draws only; local computation is unbounded, and no implication to polynomial-time
+ITM UC ([Canetti2020]) is claimed. On the backdoor, a corrupted committer `0` learns the sampled
+coin before deciding whether to deliver to receiver `1` or abort, modeling selective delivery in
+this protocol (for context on quitting bias when an honest party substitutes a prescribed default
+output, see [Cleve1986], §2.2; this file does not prove Cleve's default-output lower bound). See
+also [CanettiFischlin2001] and [Goldreich2004].
 -/
 
 @[expose] public section
@@ -111,10 +116,11 @@ structure CoinTossState : Type where
   aborted1 : Bool := false
   deriving DecidableEq, Repr
 
-/-- Ideal two-party single-bit coin tossing with unfair abort (Blum (1981), Cleve (1986)):
+/-- Ideal two-party single-bit coin tossing with selective delivery and explicit abort (target for
+the commitment-hybrid adaptation of [Blum1983]; compare selective quitting in [Cleve1986], §2.2):
 samples a fair bit on the second party's first `toss`, hides `coin` until `deliver0` when `0` is
-honest, leaks early when `0` is corrupted (so the distribution conditioned on delivery need not be
-fair when `0` is corrupted), and permits `abort0` (resp. `abort1`) only when `1` (resp. `0`) is
+honest, leaks early when `0` is corrupted (so a corrupted `0` may selectively deliver or abort
+depending on the bit), and permits `abort0` (resp. `abort1`) only when `1` (resp. `0`) is
 corrupted and target party `0` (resp. `1`) has not yet been delivered. -/
 def fcoin : IdealFunctionality 2 CoinTossInput CoinTossOutput
     CoinTossBackdoor (Option CoinTossStatus) where
