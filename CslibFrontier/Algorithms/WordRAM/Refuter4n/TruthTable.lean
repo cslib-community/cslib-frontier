@@ -86,17 +86,11 @@ theorem swapHi_lt : ∀ t < 16, swapHi t < 16 := by decide
 
 /-- Absorbing negations keeps a table within four bits. -/
 theorem absorbNeg_lt {t : ℕ} (ht : t < 16) (x₀ x₁ : ℕ) : absorbNeg t x₀ x₁ < 16 := by
-  have h1 : (if x₁ &&& 1 = 1 then swapLo t else t) < 16 := by
-    by_cases h : x₁ &&& 1 = 1
-    · rw [ite_eq_left h]
-      exact swapLo_lt t ht
-    · rw [ite_eq_right h]
-      exact ht
+  have step {c : Prop} [Decidable c] {f : ℕ → ℕ} (hf : ∀ s < 16, f s < 16) {s : ℕ}
+      (hs : s < 16) : (if c then f s else s) < 16 := by
+    split_ifs
+    exacts [hf s hs, hs]
   simp only [absorbNeg]
-  by_cases h : x₀ &&& 1 = 1
-  · rw [ite_eq_left h]
-    exact swapHi_lt _ h1
-  · rw [ite_eq_right h]
-    exact h1
+  exact step swapHi_lt (step swapLo_lt ht)
 
 end Cslib.Algorithms.WordRAM.Refuter4n
