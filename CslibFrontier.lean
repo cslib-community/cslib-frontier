@@ -6187,6 +6187,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.PolyTime
 public import CslibFrontier.Foundations.Data.Nat.RadixUpdate
 public import CslibFrontier.Logics.Propositional.CNF.LRATTrim
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
+public import CslibFrontier.Computability.Interactive.GameArithmetization
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Frame
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.States
 public import CslibFrontier.MachineLearning.OnlineLearning.Greedy
@@ -10102,6 +10103,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeCandidateCoverage
 public import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
+public import CslibFrontier.Computability.Interactive.Unambiguous
 public import CslibFrontier.Computability.Interactive.StrategyEffect
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SubdivisionCall
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalSkip
