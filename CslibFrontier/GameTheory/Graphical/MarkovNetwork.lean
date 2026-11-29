@@ -870,20 +870,16 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
       have hLHS : (∑ t : X, if (fun j : ClosedNeighborhood G i' => t j.val) = u'
             then (Pi.single s (1 : ℝ) : X → ℝ) t else 0) =
           if (fun j : ClosedNeighborhood G i' => s j.val) = u' then (1 : ℝ) else 0 := by
-        rw [sum_eq_single s (fun t _ hts => by simp [Pi.single_eq_of_ne hts])
-          (fun h => (h (mem_univ s)).elim)]
+        rw [Fintype.sum_eq_single s fun _ hts => by simp [Pi.single_eq_of_ne hts]]
         simp
       have hRHS : (∑ i : ι, (Pi.single (⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ : Y)
             (1 : ℝ) : Y → ℝ) ⟨i', u'⟩) =
           if (fun j : ClosedNeighborhood G i' => s j.val) = u' then (1 : ℝ) else 0 := by
-        rw [sum_eq_single i'
-          (fun i _ hii' => Pi.single_eq_of_ne (fun heq => hii' (congrArg Sigma.fst heq).symm) _)
-          (fun h => (h (mem_univ i')).elim)]
-        by_cases hu : (fun j : ClosedNeighborhood G i' => s j.val) = u'
-        · subst hu; simp
-        · have hne : (⟨i', u'⟩ : Y) ≠ ⟨i', fun j : ClosedNeighborhood G i' => s j.val⟩ := by
-            intro h; cases h; exact hu rfl
-          simp [Pi.single_eq_of_ne hne, hu]
+        rw [Fintype.sum_eq_single i' fun _ hii' =>
+          Pi.single_eq_of_ne (fun heq => hii' (congrArg Sigma.fst heq).symm) _]
+        rw [Pi.single_apply]
+        exact if_congr ⟨fun h => (eq_of_heq (Sigma.mk.inj_iff.mp h).2).symm,
+          fun h => congrArg (Sigma.mk i') h.symm⟩ rfl rfl
       rw [hLHS, hRHS]
     have hdual : ∑ i : ι, η (Pi.single ⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ 1) =
         -Real.log (τStar.weights s) - 1 := by
@@ -1404,14 +1400,14 @@ private theorem sum_subtree_treePotential {G : SimpleGraph ι} (hT : G.IsTree) (
       if edgeMarginal G q v (hT.parent r v) (hT.adj_parent r hv) (s₀ v) (s₀ (hT.parent r v)) = 0
       then 0 else 1 := by
   classical
-  generalize hn : Fintype.card ι - (hT.pathTo r v).length = n
-  induction n using Nat.strong_induction_on generalizing v s₀ with
-  | ind n ih =>
+  let rank (v : ι) := Fintype.card ι - (hT.pathTo r v).length
+  induction v using (_root_.measure rank).wf.induction generalizing s₀ with
+  | h v ih =>
     have hadj_vp : G.Adj v (hT.parent r v) := hT.adj_parent r hv
-    have hlt_up : ∀ c : UpstreamNeighbors hT r v,
-        Fintype.card ι - (hT.pathTo r c.val).length < n := fun c => hn ▸ c.card_sub_length_pathTo_lt
+    have hlt_up : ∀ c : UpstreamNeighbors hT r v, rank c.val < rank v :=
+      fun c => c.card_sub_length_pathTo_lt
     have hadj_cv : ∀ c : UpstreamNeighbors hT r v, G.Adj c.val v := fun c => by
-      simpa [c.property.2] using hT.adj_parent r c.property.1
+      simpa only [c.parent_eq] using hT.adj_parent r c.property.1
     have hsub_up : ∀ c : UpstreamNeighbors hT r v,
         hT.treeSide c.val v ⊆ hT.treeSide v (hT.parent r v) := fun c => c.treeSide_subset hv
     -- Step A: Split `treeSide v (parent r v) \ {v}` into `UpstreamNeighbors hT r v` and
@@ -1569,7 +1565,7 @@ private theorem sum_subtree_treePotential {G : SimpleGraph ι} (hT : G.IsTree) (
               treePotential hT q r z (fun j => override (sMid a) x j.val)) =
           if edgeMarginal G q c.val v (hadj_cv c) (a c) (s₀ v) = 0 then 0 else 1 := by
         rintro ⟨c, hc_ne, rfl⟩
-        have hstep := ih _ (hlt_up ⟨c, hc_ne, rfl⟩) hc_ne (sMid a) rfl
+        have hstep := ih c (hlt_up ⟨c, hc_ne, rfl⟩) hc_ne (sMid a)
         have hsmid_c : sMid a c = a ⟨c, hc_ne, rfl⟩ := by
           exact override_of_pos s₀ (P := Qv) a ⟨hc_ne, rfl⟩
         have hsmid_p : sMid a (hT.parent r c) = s₀ (hT.parent r c) := by

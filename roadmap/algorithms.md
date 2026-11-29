@@ -5,8 +5,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 ### Optimization and duality
 
 - **Linear programming:** a polynomial-time LP algorithm (ellipsoid or interior point) accounting for bit complexity and intermediate precision, and LP optimization as a search problem with rational outputs.
-- **Simplex method** ([#3572](https://github.com/cslib-community/cslib-frontier/issues/3572)): Phase I (an initial feasible dictionary or an infeasibility certificate), and exponential lower bounds for pivot rules other than Dantzig's, such as Bland's (Avis–Chvátal 1978).
-  Also smoothed analysis (Spielman–Teng), strongly polynomial special cases, and a costed implementation.
+- **Simplex method:** exponential lower bounds for pivot rules other than Dantzig's, such as Bland's (Avis–Chvátal 1978), smoothed analysis (Spielman–Teng), strongly polynomial special cases, and a costed implementation.
 - **Ellipsoid method:** for a polynomial-time LP algorithm, a finite-precision central-cut update with its rounding error, a volume lower bound for full-dimensional rational polytopes, the reduction of feasibility to that case, and a machine-level running-time bound.
 - **Extension complexity** ([#3611](https://github.com/cslib-community/cslib-frontier/issues/3611)): the facet form of Yannakakis's theorem (an extension with `r` facets, Fiorini–Massar–Pokutta–Tiwary–de Wolf Theorem 3 (ii)), semidefinite and conic extensions, and Rothvoß's lower bound for the perfect matching polytope.
 - **Lattice basis reduction** ([#3235](https://github.com/cslib-community/cslib-frontier/issues/3235)): costs for the LLL algorithm, namely `O(n⁴ log B)` arithmetic operations and the `O(n log B)` bit-size bound of (1.26), giving polynomial-time statements for LLL and Babai's nearest-plane algorithm.
@@ -18,8 +17,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Then its polynomial-time approximation by the ellipsoid method (Grötschel–Lovász–Schrijver), which makes clique number and chromatic number of perfect graphs polynomial-time computable, building on the separation–optimization interface.
 - **Primal–dual approximation and multiplicative weights:** reusable primal–dual analyses with vertex cover and set cover as first clients, and multiplicative weights building on the experts regret bounds.
   Targets include randomized weighted majority and sampled Hedge as probabilistic computations, charged finite-precision implementations, and applications to packing and covering LPs and learning.
-- **Online convex optimization:** online Newton step for exp-concave losses; follow-the-regularized-leader with time-varying regularizers and local-norm bounds; and entropic follow-the-regularized-leader recovering Hedge with `√(2T ln n)` regret.
-  Also finite-precision implementations.
+- **Online convex optimization:** finite-precision implementations of online convex optimization algorithms (OGD, FTRL, OMD, AdaGrad and ONS).
 
 ### Combinatorial optimization
 
@@ -44,7 +42,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
 - **Minimum-cost arborescences** ([#3526](https://github.com/cslib-community/cslib-frontier/issues/3526)): sparse `O(n m)` implementations of the Chu–Liu/Edmonds algorithm, Tarjan's `O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations, and Edmonds' branching polytope (Theorem 2).
 - **Matroids** ([#2018](https://github.com/cslib-community/cslib-frontier/issues/2018)): a Word-RAM running time for the host computation of the exchange-graph matroid intersection solver, kept separate from its independence-oracle query counts.
   Extend to weighted matroid intersection.
-- **Submodular optimization:** the `α/(p+α)` bound for greedy over `p`-systems with an `α`-approximate marginal-gain oracle, the continuous greedy with pipage rounding for `1 - 1/e` over a matroid, knapsack constraints and non-monotone objectives.
+- **Submodular optimization:** knapsack constraints and non-monotone objectives.
   Value-oracle and independence-oracle calls are charged separately from each other and from their concrete realizations.
 - **Stable matching** ([#2990](https://github.com/cslib-community/cslib-frontier/issues/2990)): ties, rotations and the stable-matching poset, and stable roommates.
   A charged native implementation of deferred acceptance should run in `O(n^2)` time.
@@ -87,27 +85,23 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   PPAD-completeness of computing mixed Nash equilibria of finite games.
 - **Bimatrix games and Lemke–Howson** ([#3391](https://github.com/cslib-community/cslib-frontier/issues/3391)): extending the Lemke–Howson parity argument to degenerate bimatrix games by lexicographic perturbation; the Lemke–Howson path as a standalone algorithm; the Savani–von Stengel exponential lower bound.
 - **Equilibrium concepts and dynamics:** last-iterate convergence of no-regret dynamics; bandit feedback and sampled play; convergence time of better-response dynamics in potential games.
-- **Price of anarchy:** Wardrop equilibrium existence and essential uniqueness for continuous nondecreasing latencies (Beckmann's convex potential); worst-case networks for latency classes without the constant functions (parallel links and unions of paths); the M/M/1 and M/G/1 delay bounds (Roughgarden 2003); Braess's paradox.
-- **Price of stability and potential games:** the tight price of stability of affine congestion games below `2`, and sharper general-`k` undirected and weighted network-design price-of-stability bounds.
-  Strong Nash equilibria of fair cost-sharing games: their existence in special network classes (Epstein–Feldman–Mansour 2009) and a network without one; the Monderer–Shapley characterization of potential games as congestion games.
+- **Price of anarchy:** general worst-case network theorems for latency classes without constant functions (diverse classes on parallel links and arbitrary standard inhomogeneous classes on unions of paths, Roughgarden 2003, Theorems 4.5 and 4.9).
+- **Price of stability and potential games:** matching `1 + 1 / √3` asymptotic lower bound for unweighted affine congestion games (the `1 + 1 / √3` upper bound and two-player `4 / 3` lower bound are in `Congestion/Stability.lean`), and sharper general-`k` undirected and weighted network-design price-of-stability bounds.
+  Strong Nash equilibria of fair cost-sharing games: existence in broader network classes beyond asymmetric parallel links, such as series-parallel graphs (Epstein–Feldman–Mansour 2009); the Monderer–Shapley characterization of potential games as congestion games.
 
 ### Mechanism design ([#2947](https://github.com/cslib-community/cslib-frontier/issues/2947))
 
-The directions below extend the single-parameter, Groves/VCG, optimal-auction and Bayes–Nash foundations in `GameTheory/Mechanism`, including revenue equivalence and the first-price equilibrium for i.i.d. uniform values.
+The directions below extend the single-parameter, Groves/VCG, optimal-auction, Bayes–Nash (including general i.i.d. first-price and all-pay equilibria, uniqueness, revenue equivalence, and exact uniform optimal revenue), and multi-parameter VCG-limit foundations in `GameTheory/Mechanism`.
 
 - **Single-parameter corollaries:** the sponsored-search payment formula (rank-by-bid allocation with slot click-through rates) and the greedy knapsack rule with its monotonicity and ½-approximation.
   State allocation algorithms with charged running time, so that approximation and truthfulness are both proved for an actual algorithm.
 - **Revenue maximization beyond the regular DSIC case:** ironing for irregular distributions, constructing the ironed virtual valuations instead of assuming them.
   Optimality over Bayesian incentive-compatible mechanisms, measurable virtual-welfare maximizers for finite feasible sets, and distributions without a bounded density (atoms, unbounded support).
-- **Bayes–Nash equilibria of auctions:** the symmetric first-price equilibrium `b(v) = E[max of the other values | it is below v]` for general i.i.d. priors with densities and its uniqueness (Hartline, *Mechanism Design and Approximation*, §2.8–2.9); the all-pay auction; truthful bidding as a Bayes–Nash equilibrium of every DSIC mechanism.
-  The exact optimal revenue `(n - 1 + 2^(-n)) / (n + 1)` for i.i.d. uniform values (`5/12` for two bidders).
-- **Limits of VCG:** the limits of VCG on multi-parameter domains, such as the failure of revenue monotonicity and vulnerability to collusion.
 
 ### Social choice ([#3282](https://github.com/cslib-community/cslib-frontier/issues/3282))
 
 Social welfare and social choice functions on strict rankings, from Arrow's impossibility theorem (Geanakoplos's pivotal-voter proof) onward.
 
-- **Strategy-proofness beyond the full domain:** the Gibbard–Satterthwaite theorem allowing individual indifference, and Gibbard's 1977 theorem that strategy-proof random social choice functions are mixtures of unilateral and duple rules.
 - **Quantitative Arrow** ([#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)): Kalai's Fourier-analytic bound on the probability of a Condorcet paradox and its robust version via FKN.
 - **Computational social choice:** polynomial-time manipulation of greedy-manipulable rules, NP-hardness of manipulating second-order Copeland (Bartholdi–Tovey–Trick 1989), and the complexity of winner determination for Dodgson and Kemeny rules, with explicit profile encodings and charged running time.
 
@@ -132,8 +126,7 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
   Instantiate both directions for concrete relations such as DNF assignments.
 - **Approximate counting of matchings and permanents:** randomized approximate counting for matchings and permanents of nonnegative rational matrices through explicit mixing and reduction theorems.
   Reuse the coupling and expander APIs and connect to the separate Stockmeyer oracle-counting track where their hypotheses agree.
-- **Permanent bounds:** extensions of Brégman's upper bound to nonnegative real matrices (for example Soules 2000).
-  The van der Waerden lower bound for doubly stochastic matrices (Egorychev–Falikman, or Gurvits's capacity proof), the Kahn–Lovász bound for perfect matchings of general graphs, and their use in approximate-counting analyses.
+- **Permanent bounds:** use the formalized permanent inequalities (`CslibFrontier/Foundations/Combinatorics/VanDerWaerden.lean`, `SoulesPermanent.lean`, `KahnLovasz.lean` and `Bregman.lean`) in approximate-counting analyses, and characterize equality cases beyond uniform matrices and block-diagonal 0/1 matrices.
 
 ### Constructive probabilistic methods
 
@@ -157,7 +150,7 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
 - **Burrows–Wheeler transform:** a Word-RAM running time for the forward transform.
   Move-to-front and entropy coding of the last column, compression bounds in the empirical entropy `H_k` (Manzini), FM-index backward search and rank/select structures, and the link to suffix arrays for sentinel-terminated words.
 - **Suffix arrays:** charged linear-time construction for integer alphabets (SA-IS or Kärkkäinen–Sanders DC3), Manber–Myers `O(|p| + log n)` search using precomputed LCP values, suffix trees (Ukkonen or McCreight) and their equivalence to suffix arrays with LCP arrays, and applications such as longest repeated substring and the Burrows–Wheeler transform.
-- **Z-algorithm:** linear conversions between Z-values and the KMP prefix function and applications such as Main–Lorentz repetition finding.
+- **Z-algorithm:** Main–Lorentz repetition finding.
 - **Multi-pattern matching:** compressed or comparison-based Aho–Corasick transitions for sparse or unbounded alphabets, dynamic dictionary matching and Turing-machine realizations.
 - **Edit distance and longest common subsequence:** Wagner–Fischer's trace equivalence for general costs; Word-RAM reconstruction of an optimal alignment or longest common subsequence (the scalar score programs are certified); Ukkonen's and Myers' `O((|x| + |y|) d)` algorithms; the Masek–Paterson speedup; and `OV` hardness ([#3037](https://github.com/cslib-community/cslib-frontier/issues/3037)).
 - **Palindromes:** Manacher's on-line formulation, reporting palindromic prefixes as letters arrive with a per-letter amortized bound; compact node identifiers, suffix-link search and machine-level time and space bounds for the [eertree](../CslibFrontier/Algorithms/Lean/Palindrome/Eertree.lean); and the parallel algorithms of Apostolico, Breslauer and Galil.
