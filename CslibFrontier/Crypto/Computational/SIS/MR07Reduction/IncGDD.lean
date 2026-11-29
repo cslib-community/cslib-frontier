@@ -37,7 +37,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
@@ -49,7 +49,8 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Event
@@ -403,61 +404,6 @@ theorem gaussianMass_dual_intReal_le_of_intLattice_two_div
 
 /-! ### 3. Shared Linear-Algebra, SIS-Solver, and Combining Helpers -/
 
-private def intTableToRatTable (B : IntTable) : RatTable :=
-  ⟨B.numRows, B.numCols, B.rows.map fun row => row.map (Int.cast : ℤ → ℚ)⟩
-
-private theorem computableInPolyTime_intTableToRatTable :
-    ComputableInPolyTime intTableToRatTable IntTable.enc RatTable.enc := by
-  have hcast : ComputableInPolyTime (fun p : List ℤ × ℤ => (p.2 : ℚ))
-      (encPair (encList encIntBin) encIntBin) encRat :=
-    (snd (encList encIntBin) encIntBin).trans rat_intCast
-  have hrow : ComputableInPolyTime (fun row : List ℤ => row.map (Int.cast : ℤ → ℚ))
-      (encList encIntBin) (encList encRat) :=
-    mapWithInput (f := fun _ (z : ℤ) => (z : ℚ)) (id' (encIn := encList encIntBin)) hcast
-  have hBrows : ComputableInPolyTime (RowTable.rows : IntTable → _) IntTable.enc
-      (encList (encList encIntBin)) := by
-    fun_prop
-  have hrows : ComputableInPolyTime
-      (fun B : IntTable => B.rows.map fun row => row.map (Int.cast : ℤ → ℚ))
-      IntTable.enc (encList (encList encRat)) :=
-    mapWithInput (f := fun _ (row : List ℤ) => row.map (Int.cast : ℤ → ℚ)) hBrows
-      ((snd IntTable.enc (encList encIntBin)).trans hrow)
-  have heq : intTableToRatTable = fun B =>
-      RowTable.mk (α := ℚ) B.numRows B.numCols
-        (B.rows.map fun row => row.map (Int.cast : ℤ → ℚ)) := rfl
-  rw [heq]
-  fun_prop
-
-private def intTableMulVec (B : IntTable) (v : List ℤ) : List ℤ :=
-  (List.range B.numRows).map fun r =>
-    ListMatrix.dotProduct B.numCols (B.rows.getD r []) v
-
-private theorem computableInPolyTime_intTableMulVec :
-    ComputableInPolyTime (fun p : IntTable × List ℤ => intTableMulVec p.1 p.2)
-      (encPair IntTable.enc (encList encIntBin)) (encList encIntBin) := by
-  unfold intTableMulVec
-  let encIn := encPair IntTable.enc (encList encIntBin)
-  have hrows : ComputableInPolyTime (fun p : IntTable × List ℤ => List.range p.1.numRows)
-      encIn (encList encUnary) :=
-    unary_range' (by fun_prop)
-  have hrowStep : ComputableInPolyTime
-      (fun q : (IntTable × List ℤ) × ℕ =>
-        ListMatrix.dotProduct q.1.1.numCols (q.1.1.rows.getD q.2 []) q.1.2)
-      (encPair encIn encUnary) encIntBin := by
-    let encQ := encPair encIn encUnary
-    have hnc : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.1.1.numCols)
-        encQ encUnary := by fun_prop
-    have hrowL : ComputableInPolyTime
-        (fun q : (IntTable × List ℤ) × ℕ => q.1.1.rows.getD q.2 [])
-        encQ (encList encIntBin) := by
-      have hr : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.1.1.rows)
-          encQ (encList (encList encIntBin)) := by fun_prop
-      exact listGetDWithInput hr (snd encIn encUnary) []
-    have hv : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.1.2)
-        encQ (encList encIntBin) := by fun_prop
-    exact listDotProduct.comp (hnc.prod (hrowL.prod hv))
-  exact mapWithInput hrows hrowStep
-
 private theorem rat_floor_divInt_eq_ediv (a : ℤ) {q : ℕ} (hq : 0 < q) :
     (Rat.divInt a (q : ℤ)).floor = a / (q : ℤ) := by
   change Int.floor (Rat.divInt a (q : ℤ)) = a / (q : ℤ)
@@ -476,11 +422,7 @@ private theorem rat_floor_divInt_eq_ediv (a : ℤ) {q : ℕ} (hq : 0 < q) :
 
 /-- Pack a row-major `List (List ℕ)` of residues into `P.Input` at security parameter `κ`. -/
 private def makeSISInput (P : SISParams) (κ : ℕ) (rows : List (List ℕ)) : P.Input :=
-  ⟨κ, Matrix.of fun i j => ((rows.getD i.1 []).getD j.1 0 : ZMod (P.q κ))⟩
-
-private theorem list_ofFn_eq_map_range {α : Type*} (n : ℕ) (f : ℕ → α) :
-    (List.ofFn fun i : Fin n => f i.1) = (List.range n).map f := by
-  apply List.ext_getElem <;> simp
+  ⟨κ, Matrix.of fun i j => ((rows.getD i.val []).getD j.val 0 : ZMod (P.q κ))⟩
 
 private theorem makeSISInput_polytime {P : SISParams} (hP : MR07ParamPolyTime P) :
     ComputableInPolyTime (fun p : ℕ × List (List ℕ) => makeSISInput P p.1 p.2)
@@ -516,14 +458,17 @@ private theorem makeSISInput_polytime {P : SISParams} (hP : MR07ParamPolyTime P)
         ((makeSISInput P p.1 p.2).matrix i j).val) =
       (List.range (P.n p.1)).map fun i =>
         (List.range (P.m p.1)).map fun j => ((p.2.getD i []).getD j 0) % P.q p.1 := by
-    have hinner : ∀ i : Fin (P.n p.1),
-        (List.ofFn fun j : Fin (P.m p.1) => ((makeSISInput P p.1 p.2).matrix i j).val) =
-        (List.range (P.m p.1)).map fun j => ((p.2.getD i.1 []).getD j 0) % P.q p.1 := fun i => by
+    have hinner : ∀ i : Fin (P.n p.fst),
+        (List.ofFn fun j : Fin (P.m p.fst) => ((makeSISInput P p.fst p.snd).matrix i j).val) =
+        (List.range (P.m p.fst)).map fun j =>
+          ((p.snd.getD i.val []).getD j 0) % P.q p.fst := fun i => by
       simpa [makeSISInput, ZMod.val_natCast] using
-        list_ofFn_eq_map_range (P.m p.1) (fun j => ((p.2.getD i.1 []).getD j 0) % P.q p.1)
+        (List.map_range_eq_ofFn (P.m p.fst)
+          (fun j => ((p.snd.getD i.val []).getD j 0) % P.q p.fst)).symm
     simp_rw [hinner]
-    exact list_ofFn_eq_map_range (P.n p.1)
-      (fun i => (List.range (P.m p.1)).map fun j => ((p.2.getD i []).getD j 0) % P.q p.1)
+    exact (List.map_range_eq_ofFn (P.n p.fst)
+      (fun i => (List.range (P.m p.fst)).map fun j =>
+        ((p.snd.getD i []).getD j 0) % P.q p.fst)).symm
   change frame (encUnary p.1) ++
       encList (encList encNat)
         (List.ofFn fun i : Fin (P.n p.1) => List.ofFn fun j : Fin (P.m p.1) =>
@@ -575,7 +520,8 @@ sets `k = ⌊ξ⌋`, `sk = S *ᵥ k`, and `a_r = ⌊q * (ξ_r - k_r)⌋ % q`. -/
 private def combineColInt (dim q : ℕ) (S : IntTable) (v u : List ℤ) : List ℤ × List ℕ :=
   let rhs : List ℚ := (List.range dim).map fun r =>
     Rat.divInt ((q : ℤ) * v.getD r 0 + u.getD r 0) (q : ℤ)
-  let sol : List ℚ := (ratSolve ⟨intTableToRatTable S, rhs⟩).solution.getD (List.replicate dim 0)
+  let sol : List ℚ :=
+    (ratSolve ⟨S.map (Int.cast : ℤ → ℚ), rhs⟩).solution.getD (List.replicate dim 0)
   let k : List ℤ := (List.range dim).map fun r => (sol.getD r 0).floor
   let sk : List ℤ := intTableMulVec S k
   let a : List ℕ := (List.range dim).map fun r =>
@@ -607,14 +553,14 @@ private theorem computableInPolyTime_combineColInt :
       (snd CombineColArg.enc encUnary) 0
     exact mapWithInput hrng (rat_divInt' (intBin_add' (intBin_mul' hqz hvr) hur) hqz)
   have hsys : ComputableInPolyTime
-      (fun p : CombineColArg => LinearSystemInput.mk (intTableToRatTable p.sublattice)
+      (fun p : CombineColArg => LinearSystemInput.mk (p.sublattice.map (Int.cast : ℤ → ℚ))
         ((List.range p.dim).map fun r =>
           Rat.divInt ((p.modulus : ℤ) * p.v.getD r 0 + p.u.getD r 0) (p.modulus : ℤ)))
       CombineColArg.enc LinearSystemInput.enc := by
     have hSrat := computableInPolyTime_intTableToRatTable.comp hS
     fun_prop
   have hopt : ComputableInPolyTime
-      (fun p : CombineColArg => (ratSolve ⟨intTableToRatTable p.sublattice,
+      (fun p : CombineColArg => (ratSolve ⟨p.sublattice.map (Int.cast : ℤ → ℚ),
         (List.range p.dim).map fun r =>
           Rat.divInt ((p.modulus : ℤ) * p.v.getD r 0 + p.u.getD r 0) (p.modulus : ℤ)⟩).solution)
       CombineColArg.enc (encOption (encList encRat)) :=
@@ -625,7 +571,7 @@ private theorem computableInPolyTime_combineColInt :
       CombineColArg.enc (encList encRat))
   have hk : ComputableInPolyTime
       (fun p : CombineColArg => (List.range p.dim).map fun r =>
-        (((ratSolve ⟨intTableToRatTable p.sublattice,
+        (((ratSolve ⟨p.sublattice.map (Int.cast : ℤ → ℚ),
           (List.range p.dim).map fun r =>
             Rat.divInt ((p.modulus : ℤ) * p.v.getD r 0 + p.u.getD r 0)
               (p.modulus : ℤ)⟩).solution.getD
@@ -639,13 +585,13 @@ private theorem computableInPolyTime_combineColInt :
   have ha : ComputableInPolyTime
       (fun p : CombineColArg => (List.range p.dim).map fun r =>
         (((p.modulus : ℚ) *
-          (((ratSolve ⟨intTableToRatTable p.sublattice,
+          (((ratSolve ⟨p.sublattice.map (Int.cast : ℤ → ℚ),
             (List.range p.dim).map fun r =>
               Rat.divInt ((p.modulus : ℤ) * p.v.getD r 0 + p.u.getD r 0)
                 (p.modulus : ℤ)⟩).solution.getD
             (List.replicate p.dim 0)).getD r 0 -
           ((((List.range p.dim).map fun r =>
-            (((ratSolve ⟨intTableToRatTable p.sublattice,
+            (((ratSolve ⟨p.sublattice.map (Int.cast : ℤ → ℚ),
               (List.range p.dim).map fun r =>
                 Rat.divInt ((p.modulus : ℤ) * p.v.getD r 0 + p.u.getD r 0)
                   (p.modulus : ℤ)⟩).solution.getD
@@ -893,17 +839,17 @@ private theorem isPPTOn_stageSampleGuess {P : SISParams} (hP : MR07ParamPolyTime
       (fun inp => sampleModNat (Nat.clog 2 (P.m inp.secParam) + inp.extraBits)
         (P.m inp.secParam)) :=
     isPPTOn_sampleModNat
-      (unary_add' (binary_clog_two.comp (unary_to_binary.comp hm)) hextra)
+      (unary_add' ((unary_clog_const 2).comp hm) hextra)
       (unary_to_binary.comp hm)
   have hsgn : IsPPTOn (encPair IncGDDInput.enc encNat) encBool (fun _ => ProbComp.uniform Bool) :=
     isPPTOn_uniform_bool _
   have hidx : IsPPTOn (encPair (encPair IncGDDInput.enc encNat) encBool) encNat
       (fun p : (IncGDDInput × ℕ) × Bool =>
-        sampleModNat (Nat.clog 2 (P.β p.1.1.secParam) + p.1.1.extraBits)
-          (P.β p.1.1.secParam)) := by
+        sampleModNat (Nat.clog 2 (P.β p.fst.fst.secParam) + p.fst.fst.extraBits)
+          (P.β p.fst.fst.secParam)) := by
     have hp := (fst IncGDDInput.enc encNat).comp (fst (encPair IncGDDInput.enc encNat) encBool)
     exact isPPTOn_sampleModNat
-      (unary_add' (binary_clog_two.comp (unary_to_binary.comp (hβ.comp hp))) (hextra.comp hp))
+      (unary_add' ((unary_clog_const 2).comp (hβ.comp hp)) (hextra.comp hp))
       (unary_to_binary.comp (hβ.comp hp))
   have hpack : ComputableInPolyTime
       (fun p : ((IncGDDInput × ℕ) × Bool) × ℕ => IncGDDState1.mk p.1.1.1 p.1.1.2 p.1.2 p.2)
@@ -1164,133 +1110,57 @@ theorem isPPTOn_singleIncGDDCall {P : SISParams} (hP : MR07ParamPolyTime P)
 
 /-! ### 5. Exact Algebraic & Sampler-List Bridges -/
 
-private theorem intTableToRatTable_toMatrix {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ) :
-    (intTableToRatTable (RowTable.ofMatrix M)).toMatrix = M.map (Int.cast : ℤ → ℚ) := by
-  ext i j
-  simp [intTableToRatTable, RowTable.toMatrix, RowTable.entry, RowTable.ofMatrix,
-    List.getD_eq_getElem?_getD]
-  rfl
-
-private theorem intTableMulVec_getD {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ)
-    (v : List ℤ) (r : Fin n) :
-    (intTableMulVec (RowTable.ofMatrix M) v).getD r.1 0 =
-      (M *ᵥ fun c : Fin n => v.getD c.1 0) r := by
-  have hr : r.val < (intTableMulVec (RowTable.ofMatrix M) v).length := by
-    simp [intTableMulVec, r.isLt]
-  rw [List.getD_eq_getElem _ _ hr]
-  simp only [intTableMulVec, RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix,
-    List.getElem_map, List.getElem_range, ListMatrix.dotProduct_eq, Matrix.mulVec, dotProduct,
-    ofList_apply]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  have hent : ((RowTable.ofMatrix M).rows.getD r.val []).getD c.val 0 = M r c :=
-    RowTable.entry_ofMatrix_of_lt M r.isLt c.isLt
-  rw [hent]
-
-private theorem matrix_map_intCast_det_ne_zero {n : ℕ} {R : Type*} [CommRing R] [CharZero R]
-    {M : Matrix (Fin n) (Fin n) ℤ} (hM : M.det ≠ 0) :
-    (M.map (Int.cast : ℤ → R)).det ≠ 0 := by
-  have hdet : (M.map (Int.cast : ℤ → R)).det = (M.det : R) :=
-    (RingHom.map_det (Int.castRingHom R) M).symm
-  rw [hdet]
-  exact Int.cast_ne_zero.mpr hM
-
-private theorem ratSolve_intMatrix_eq {n : ℕ} {M : Matrix (Fin n) (Fin n) ℤ} (hM : M.det ≠ 0)
-    (rhs : List ℚ) :
-    let sol := (ratSolve ⟨intTableToRatTable (RowTable.ofMatrix M), rhs⟩).solution.getD
-      (List.replicate n 0)
-    ∀ i : Fin n,
-      (sol.getD i.1 0 : ℝ) =
-        ((M.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ fun r : Fin n => (rhs.getD r.1 0 : ℝ)) i := by
-  intro sol
-  let MQ : Matrix (Fin n) (Fin n) ℚ := M.map (Int.cast : ℤ → ℚ)
-  let MR : Matrix (Fin n) (Fin n) ℝ := M.map (Int.cast : ℤ → ℝ)
-  have hMQ_unit : IsUnit MQ.det := isUnit_iff_ne_zero.mpr (matrix_map_intCast_det_ne_zero hM)
-  have hMR_unit : IsUnit MR.det := isUnit_iff_ne_zero.mpr (matrix_map_intCast_det_ne_zero hM)
-  let bQ : Fin n → ℚ := fun r => rhs.getD r.1 0
-  have hex : ∃ x : Fin n → ℚ, MQ *ᵥ x = bQ :=
-    ⟨MQ⁻¹ *ᵥ bQ,
-      by rw [Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv MQ hMQ_unit, Matrix.one_mulVec]⟩
-  have hspec := ratSolve_spec ⟨intTableToRatTable (RowTable.ofMatrix M), rhs⟩
-  dsimp only at hspec
-  have hmat : (intTableToRatTable (RowTable.ofMatrix M)).toMatrix = MQ :=
-    intTableToRatTable_toMatrix M
-  have hne_none :
-      (ratSolve ⟨intTableToRatTable (RowTable.ofMatrix M), rhs⟩).solution ≠ none := by
-    intro hnone
-    exact (hspec.2.mp hnone) (by rwa [hmat])
-  obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.mp hne_none
-  have hsol_eq : sol = x := by simp [sol, hx]
-  have hx_mul : MQ *ᵥ (fun j : Fin n => x.getD j.1 0) = bQ := by
-    have h := (hspec.1 x hx).2
-    rwa [hmat] at h
-  have hR_mul : MR *ᵥ (fun j : Fin n => (sol.getD j.1 0 : ℝ)) =
-      fun r : Fin n => (rhs.getD r.1 0 : ℝ) := by
-    funext r
-    have hr := congrFun hx_mul r
-    have hcast := congrArg (Rat.cast : ℚ → ℝ) hr
-    simp only [MQ, Matrix.mulVec, dotProduct, Matrix.map_apply, Rat.cast_sum, Rat.cast_mul,
-      Rat.cast_intCast, bQ] at hcast
-    simpa [MR, Matrix.mulVec, dotProduct, hsol_eq] using hcast
-  have hR_inv : (fun j : Fin n => (sol.getD j.1 0 : ℝ)) =
-      MR⁻¹ *ᵥ fun r : Fin n => (rhs.getD r.1 0 : ℝ) := by
-    calc (fun j : Fin n => (sol.getD j.1 0 : ℝ))
-        = (MR⁻¹ * MR) *ᵥ fun j : Fin n => (sol.getD j.1 0 : ℝ) := by
-          rw [Matrix.nonsing_inv_mul MR hMR_unit, Matrix.one_mulVec]
-      _ = MR⁻¹ *ᵥ (MR *ᵥ fun j : Fin n => (sol.getD j.1 0 : ℝ)) :=
-          (Matrix.mulVec_mulVec _ _ _).symm
-      _ = MR⁻¹ *ᵥ fun r : Fin n => (rhs.getD r.1 0 : ℝ) := by rw [hR_mul]
-  intro i
-  exact congrFun hR_inv i
-
 private theorem combineColInt_eq_combineColumn {n q : ℕ} (hq : 0 < q)
     (B S : Matrix (Fin n) (Fin n) ℤ) (hS : S.det ≠ 0)
     (v_rep : SublatticeQuot B S) (c_rep : GridRep B q) (v u : List ℤ)
-    (hv : ∀ r : Fin n, (v.getD r.1 0 : ℝ) = WithLp.ofLp v_rep.toVec r)
-    (hu : ∀ r : Fin n, (u.getD r.1 0 : ℝ) / (q : ℝ) = WithLp.ofLp c_rep.toVec r) :
+    (hv : ∀ r : Fin n, (v.getD r.val 0 : ℝ) = WithLp.ofLp v_rep.toVec r)
+    (hu : ∀ r : Fin n, (u.getD r.val 0 : ℝ) / (q : ℝ) = WithLp.ofLp c_rep.toVec r) :
     let res := combineColInt n q (RowTable.ofMatrix S) v u
-    (∀ r : Fin n, (res.1.getD r.1 0 : ℝ) - WithLp.ofLp v_rep.toVec r =
-        WithLp.ofLp (c_rep.toVec - (combineColumn B S q v_rep c_rep).1.toVec) r) ∧
-    (∀ r : Fin n, res.2.getD r.1 0 = ((combineColumn B S q v_rep c_rep).2 r).val) := by
+    (∀ r : Fin n, (res.fst.getD r.val 0 : ℝ) - WithLp.ofLp v_rep.toVec r =
+        WithLp.ofLp (c_rep.toVec - (combineColumn B S q v_rep c_rep).fst.toVec) r) ∧
+    (∀ r : Fin n, res.snd.getD r.val 0 = ((combineColumn B S q v_rep c_rep).snd r).val) := by
   intro res
   have hqR : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne'
-  have hSR_unit : IsUnit (S.map (Int.cast : ℤ → ℝ)).det :=
-    isUnit_iff_ne_zero.mpr (matrix_map_intCast_det_ne_zero hS)
   let rhs : List ℚ := (List.range n).map fun r =>
     Rat.divInt ((q : ℤ) * v.getD r 0 + u.getD r 0) (q : ℤ)
-  have hrhs_R : ∀ r : Fin n, (rhs.getD r.1 0 : ℝ) =
+  have hrhs_R : ∀ r : Fin n, (rhs.getD r.val 0 : ℝ) =
       WithLp.ofLp (v_rep.toVec + c_rep.toVec) r := by
     intro r
-    have hr : rhs.getD r.1 0 = Rat.divInt ((q : ℤ) * v.getD r.1 0 + u.getD r.1 0) (q : ℤ) := by
+    have hr : rhs.getD r.val 0 =
+        Rat.divInt ((q : ℤ) * v.getD r.val 0 + u.getD r.val 0) (q : ℤ) := by
       simp [rhs, List.getD_eq_getElem?_getD, r.isLt]
     rw [hr, Rat.divInt_eq_div]
     push_cast
     rw [PiLp.add_apply, ← hv r, ← hu r]
     field_simp [hqR]
-  let sol : List ℚ := (ratSolve ⟨intTableToRatTable (RowTable.ofMatrix S), rhs⟩).solution.getD
-    (List.replicate n 0)
-  have hsolR : ∀ j : Fin n, (sol.getD j.1 0 : ℝ) =
+  let sol : List ℚ :=
+    (ratSolve ⟨(RowTable.ofMatrix S).map (Int.cast : ℤ → ℚ), rhs⟩).solution.getD
+      (List.replicate n 0)
+  have hsolR : ∀ j : Fin n, (sol.getD j.val 0 : ℝ) =
       ((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ WithLp.ofLp (v_rep.toVec + c_rep.toVec)) j := by
     intro j
-    rw [ratSolve_intMatrix_eq hS rhs j]
+    rw [ratSolve_intTable_real_spec (RowTable.ofMatrix S) S rfl rfl
+      (fun a b => RowTable.entry_ofMatrix_of_lt S a.isLt b.isLt) hS rhs (List.replicate n 0) j]
     congr 1; funext r; exact hrhs_R r
   let k : List ℤ := (List.range n).map fun r => (sol.getD r 0).floor
-  have hk_eq : ∀ j : Fin n, (k.getD j.1 0 : ℝ) =
+  have hk_eq : ∀ j : Fin n, (k.getD j.val 0 : ℝ) =
       (Int.floor (((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ
         WithLp.ofLp (v_rep.toVec + c_rep.toVec)) j) : ℝ) := by
     intro j
-    have hj : k.getD j.1 0 = Int.floor (sol.getD j.1 0) := by
+    have hj : k.getD j.val 0 = Int.floor (sol.getD j.val 0) := by
       simp [k, List.getD_eq_getElem?_getD, j.isLt]; rfl
     rw [hj, ← hsolR j, Rat.floor_cast]
   let sk : List ℤ := intTableMulVec (RowTable.ofMatrix S) k
-  have hsk_eq : ∀ r : Fin n, (sk.getD r.1 0 : ℝ) =
-      ((S.map (Int.cast : ℤ → ℝ)) *ᵥ fun j : Fin n => (k.getD j.1 0 : ℝ)) r := by
+  have hsk_eq : ∀ r : Fin n, (sk.getD r.val 0 : ℝ) =
+      ((S.map (Int.cast : ℤ → ℝ)) *ᵥ fun j : Fin n => (k.getD j.val 0 : ℝ)) r := by
     intro r
-    have hr := intTableMulVec_getD S k r
+    have hr := intTableMulVec_getD (RowTable.ofMatrix S) S rfl rfl
+      (fun a b => RowTable.entry_ofMatrix_of_lt S a.isLt b.isLt) k r
     have hcast := congrArg (Int.cast : ℤ → ℝ) hr
     simpa [sk, Matrix.mulVec, dotProduct] using hcast
   have hw_eq : ∀ r : Fin n,
-      WithLp.ofLp (combineColumn B S q v_rep c_rep).1.toVec r =
-        WithLp.ofLp v_rep.toVec r + WithLp.ofLp c_rep.toVec r - (sk.getD r.1 0 : ℝ) := by
+      WithLp.ofLp (combineColumn B S q v_rep c_rep).fst.toVec r =
+        WithLp.ofLp v_rep.toVec r + WithLp.ofLp c_rep.toVec r - (sk.getD r.val 0 : ℝ) := by
     intro r
     rw [combineColumn_fst_toVec hS hq]
     unfold modParallelepiped
@@ -1299,62 +1169,61 @@ private theorem combineColInt_eq_combineColumn {n q : ℕ} (hq : 0 < q)
       (((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ WithLp.ofLp (v_rep.toVec + c_rep.toVec)) -
         fun j => (Int.floor (((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ
           WithLp.ofLp (v_rep.toVec + c_rep.toVec)) j) : ℝ))) r = _
-    rw [Matrix.mulVec_sub, Pi.sub_apply, Matrix.mulVec_mulVec,
-      Matrix.mul_nonsing_inv _ hSR_unit, Matrix.one_mulVec]
+    rw [Matrix.mulVec_sub, Pi.sub_apply, Matrix.mulVec_mulVec, matR_mul_inv hS, Matrix.one_mulVec]
     have h2 : ((S.map (Int.cast : ℤ → ℝ)) *ᵥ fun j =>
         (Int.floor (((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ
-          WithLp.ofLp (v_rep.toVec + c_rep.toVec)) j) : ℝ)) r = (sk.getD r.1 0 : ℝ) := by
+          WithLp.ofLp (v_rep.toVec + c_rep.toVec)) j) : ℝ)) r = (sk.getD r.val 0 : ℝ) := by
       rw [hsk_eq r]; congr 1; funext j; rw [hk_eq j]
     rw [h2]
     rfl
   constructor
   · intro r
     rw [PiLp.sub_apply, hw_eq r]
-    change (sk.getD r.1 0 : ℝ) - _ = _
+    change (sk.getD r.val 0 : ℝ) - _ = _
     ring
   · intro r
     have hSinv_w :
         ((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ
-          WithLp.ofLp (combineColumn B S q v_rep c_rep).1.toVec) r =
-        ((sol.getD r.1 0 - (k.getD r.1 0 : ℚ) : ℚ) : ℝ) := by
+          WithLp.ofLp (combineColumn B S q v_rep c_rep).fst.toVec) r =
+        ((sol.getD r.val 0 - (k.getD r.val 0 : ℚ) : ℚ) : ℝ) := by
       rw [combineColumn_fst_toVec hS hq]
       unfold modParallelepiped
       dsimp only
-      rw [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ hSR_unit, Matrix.one_mulVec]
+      rw [Matrix.mulVec_mulVec, matR_inv_mul hS, Matrix.one_mulVec]
       push_cast
       rw [hsolR r, hk_eq r]
     have hsnd := combineColumn_snd_val hS hq v_rep c_rep r
     rw [hSinv_w] at hsnd
     have hq_prod :
-        (q : ℝ) * ((sol.getD r.1 0 - (k.getD r.1 0 : ℚ) : ℚ) : ℝ) =
-        (((q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ)) : ℚ) : ℝ) := by
+        (q : ℝ) * ((sol.getD r.val 0 - (k.getD r.val 0 : ℚ) : ℚ) : ℝ) =
+        (((q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ)) : ℚ) : ℝ) := by
       push_cast; rfl
     rw [hq_prod, Rat.floor_cast] at hsnd
-    have hki : k.getD r.1 0 = Int.floor (sol.getD r.1 0) := by
+    have hki : k.getD r.val 0 = Int.floor (sol.getD r.val 0) := by
       simp [k, List.getD_eq_getElem?_getD, r.isLt]; rfl
-    have hfrac_nonneg : (0 : ℚ) ≤ sol.getD r.1 0 - (k.getD r.1 0 : ℚ) := by
+    have hfrac_nonneg : (0 : ℚ) ≤ sol.getD r.val 0 - (k.getD r.val 0 : ℚ) := by
       rw [hki, sub_nonneg]; exact Int.floor_le _
-    have hfrac_lt : sol.getD r.1 0 - (k.getD r.1 0 : ℚ) < 1 := by
+    have hfrac_lt : sol.getD r.val 0 - (k.getD r.val 0 : ℚ) < 1 := by
       rw [hki, sub_lt_iff_lt_add']; exact Int.lt_floor_add_one _
-    have hprod_nonneg : (0 : ℚ) ≤ (q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ)) :=
+    have hprod_nonneg : (0 : ℚ) ≤ (q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ)) :=
       mul_nonneg (Nat.cast_nonneg q) hfrac_nonneg
-    have hprod_lt : (q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ)) < (q : ℚ) := by
-      calc (q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ))
+    have hprod_lt : (q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ)) < (q : ℚ) := by
+      calc (q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ))
           < (q : ℚ) * 1 := mul_lt_mul_of_pos_left hfrac_lt (by exact_mod_cast hq)
         _ = (q : ℚ) := mul_one _
-    have hfl_nonneg : 0 ≤ Int.floor ((q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ))) :=
+    have hfl_nonneg : 0 ≤ Int.floor ((q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ))) :=
       Int.floor_nonneg.mpr hprod_nonneg
-    have hfl_lt : Int.floor ((q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ))) < (q : ℤ) :=
+    have hfl_lt : Int.floor ((q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ))) < (q : ℤ) :=
       Int.floor_lt.mpr (by exact_mod_cast hprod_lt)
     have htoNat_lt :
-        (Int.floor ((q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ)))).toNat < q := by
+        (Int.floor ((q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ)))).toNat < q := by
       omega
-    have hres_r : res.2.getD r.1 0 =
-        (Int.floor ((q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ)))).toNat % q := by
+    have hres_r : res.2.getD r.val 0 =
+        (Int.floor ((q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ)))).toNat % q := by
       simp [res, combineColInt, rhs, sol, k, List.getD_eq_getElem?_getD, r.isLt]; rfl
     rw [hres_r, Nat.mod_eq_of_lt htoNat_lt]
     have hcast_eq :
-        ((((Int.floor ((q : ℚ) * (sol.getD r.1 0 - (k.getD r.1 0 : ℚ)))).toNat : ℕ) : ℤ)) =
+        ((((Int.floor ((q : ℚ) * (sol.getD r.val 0 - (k.getD r.val 0 : ℚ)))).toNat : ℕ) : ℤ)) =
         (((combineColumn B S q v_rep c_rep).2 r).val : ℤ) := by
       rw [Int.toNat_of_nonneg hfl_nonneg]
       exact hsnd.symm
@@ -1365,9 +1234,9 @@ private theorem makeSISInput_combineMatrix_eq {P : SISParams} {κ : ℕ}
     (V : Fin (P.m κ) → SublatticeQuot B S) (C : Fin (P.m κ) → GridRep B (P.q κ))
     (vs us : List (List ℤ))
     (hvs : ∀ (c : Fin (P.m κ)) (r : Fin (P.n κ)),
-      ((vs.getD c.1 []).getD r.1 0 : ℝ) = WithLp.ofLp (V c).toVec r)
+      ((vs.getD c.val []).getD r.val 0 : ℝ) = WithLp.ofLp (V c).toVec r)
     (hus : ∀ (c : Fin (P.m κ)) (r : Fin (P.n κ)),
-      ((us.getD c.1 []).getD r.1 0 : ℝ) / (P.q κ : ℝ) = WithLp.ofLp (C c).toVec r) :
+      ((us.getD c.val []).getD r.val 0 : ℝ) / (P.q κ : ℝ) = WithLp.ofLp (C c).toVec r) :
     let cols := (List.range (P.m κ)).map fun c =>
       combineColInt (P.n κ) (P.q κ) (RowTable.ofMatrix S) (vs.getD c []) (us.getD c [])
     (makeSISInput P κ (combineMatrixRowsInt (P.n κ) (P.m κ) cols)).matrix =
@@ -1375,15 +1244,17 @@ private theorem makeSISInput_combineMatrix_eq {P : SISParams} {κ : ℕ}
   intro cols
   have hq : 0 < P.q κ := NeZero.pos (P.q κ)
   change Matrix.of (fun i j : Fin _ =>
-      (((combineMatrixRowsInt (P.n κ) (P.m κ) cols).getD i.1 []).getD j.1 0 : ZMod (P.q κ))) =
+      (((combineMatrixRowsInt (P.n κ) (P.m κ) cols).getD i.val []).getD j.val 0 :
+        ZMod (P.q κ))) =
     combineMatrix B S (P.q κ) V C
   ext r c
-  have hc : cols.getD c.1 ([], []) =
-      combineColInt (P.n κ) (P.q κ) (RowTable.ofMatrix S) (vs.getD c.1 []) (us.getD c.1 []) := by
+  have hc : cols.getD c.val ([], []) =
+      combineColInt (P.n κ) (P.q κ) (RowTable.ofMatrix S)
+        (vs.getD c.val []) (us.getD c.val []) := by
     simp [cols, List.getD_eq_getElem?_getD, c.isLt]
   have hcol2 := (combineColInt_eq_combineColumn hq B S hS (V c) (C c) _ _ (hvs c) (hus c)).2 r
-  have hrow : ((combineMatrixRowsInt (P.n κ) (P.m κ) cols).getD r.1 []).getD c.1 0 =
-      (cols.getD c.1 ([], [])).2.getD r.1 0 := by
+  have hrow : ((combineMatrixRowsInt (P.n κ) (P.m κ) cols).getD r.val []).getD c.val 0 =
+      (cols.getD c.val ([], [])).2.getD r.val 0 := by
     simp [combineMatrixRowsInt, List.getD_eq_getElem?_getD, r.isLt, c.isLt]
   simp only [Matrix.of_apply, hrow, hc, hcol2, ZMod.natCast_zmod_val]
   rfl
@@ -1393,11 +1264,11 @@ private theorem combineOutputInt_eq_combineOutput_sub {n m q : ℕ} (hq : 0 < q)
     (V : Fin m → SublatticeQuot B S) (C : Fin m → GridRep B q) (Y : Fin m → intLattice B)
     (vs us ys : List (List ℤ))
     (hvs : ∀ (c : Fin m) (r : Fin n),
-      ((vs.getD c.1 []).getD r.1 0 : ℝ) = WithLp.ofLp (V c).toVec r)
+      ((vs.getD c.val []).getD r.val 0 : ℝ) = WithLp.ofLp (V c).toVec r)
     (hus : ∀ (c : Fin m) (r : Fin n),
-      ((us.getD c.1 []).getD r.1 0 : ℝ) / (q : ℝ) = WithLp.ofLp (C c).toVec r)
+      ((us.getD c.val []).getD r.val 0 : ℝ) / (q : ℝ) = WithLp.ofLp (C c).toVec r)
     (hys : ∀ (c : Fin m) (r : Fin n),
-      ((ys.getD c.1 []).getD r.1 0 : ℝ) = WithLp.ofLp (Y c : EuclideanSpace ℝ (Fin n)) r)
+      ((ys.getD c.val []).getD r.val 0 : ℝ) = WithLp.ofLp (Y c : EuclideanSpace ℝ (Fin n)) r)
     (z : Fin m → ℤ) :
     let cols := (List.range m).map fun c =>
       combineColInt n q (RowTable.ofMatrix S) (vs.getD c []) (us.getD c [])
@@ -1407,13 +1278,14 @@ private theorem combineOutputInt_eq_combineOutput_sub {n m q : ℕ} (hq : 0 < q)
   intro cols out
   have hcol_spec : ∀ c : Fin m,
       (∀ r : Fin n,
-        ((cols.getD c.1 ([], [])).1.getD r.1 0 : ℝ) - WithLp.ofLp (V c).toVec r =
+        ((cols.getD c.val ([], [])).1.getD r.val 0 : ℝ) - WithLp.ofLp (V c).toVec r =
           WithLp.ofLp ((C c).toVec - (combineColumn B S q (V c) (C c)).1.toVec) r) ∧
       (∀ r : Fin n,
-        (cols.getD c.1 ([], [])).2.getD r.1 0 = ((combineColumn B S q (V c) (C c)).2 r).val) := by
+        (cols.getD c.val ([], [])).2.getD r.val 0 =
+          ((combineColumn B S q (V c) (C c)).2 r).val) := by
     intro c
-    have hc : cols.getD c.1 ([], []) =
-        combineColInt n q (RowTable.ofMatrix S) (vs.getD c.1 []) (us.getD c.1 []) := by
+    have hc : cols.getD c.val ([], []) =
+        combineColInt n q (RowTable.ofMatrix S) (vs.getD c.val []) (us.getD c.val []) := by
       simp [cols, List.getD_eq_getElem?_getD, c.isLt]
     rw [hc]
     exact combineColInt_eq_combineColumn hq B S hS (V c) (C c) _ _ (hvs c) (hus c)
@@ -1421,13 +1293,13 @@ private theorem combineOutputInt_eq_combineOutput_sub {n m q : ℕ} (hq : 0 < q)
     (Rat.divInt (((List.range m).map fun c =>
       (((cols.getD c ([], [])).2.getD r 0 : ℕ) : ℤ) * (List.ofFn z).getD c 0).sum) (q : ℤ)).floor
   have haz_eq : ∀ r : Fin n,
-      azDivQ.getD r.1 0 =
+      azDivQ.getD r.val 0 =
         (((fun i j => (((combineColumn B S q (V j) (C j)).2 i).val : ℤ) :
           Matrix (Fin n) (Fin m) ℤ) *ᵥ z) r) / (q : ℤ) := by
     intro r
-    have hr : azDivQ.getD r.1 0 =
+    have hr : azDivQ.getD r.val 0 =
         (((List.range m).map fun c =>
-          (((cols.getD c ([], [])).2.getD r.1 0 : ℕ) : ℤ) * (List.ofFn z).getD c 0).sum) /
+          (((cols.getD c ([], [])).2.getD r.val 0 : ℕ) : ℤ) * (List.ofFn z).getD c 0).sum) /
           (q : ℤ) := by
       simp only [azDivQ, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range r.isLt,
         Option.map_some, Option.getD_some, rat_floor_divInt_eq_ediv _ hq]
@@ -1445,30 +1317,31 @@ private theorem combineOutputInt_eq_combineOutput_sub {n m q : ℕ} (hq : 0 < q)
       simpa only [List.getD_eq_getElem?_getD] using
         congrArg (fun a : ℕ => (a : ℤ) * z ⟨c, hlt⟩) ((hcol_spec ⟨c, hlt⟩).2 r)
   ext r
-  have hout_r : out.getD r.1 0 =
+  have hout_r : out.getD r.val 0 =
       (((List.range m).map fun c =>
-        (List.ofFn z).getD c 0 * ((cols.getD c ([], [])).1.getD r.1 0 -
-          (vs.getD c []).getD r.1 0 - (ys.getD c []).getD r.1 0)).sum) +
-        (intTableMulVec (RowTable.ofMatrix S) azDivQ).getD r.1 0 := by
+        (List.ofFn z).getD c 0 * ((cols.getD c ([], [])).1.getD r.val 0 -
+          (vs.getD c []).getD r.val 0 - (ys.getD c []).getD r.val 0)).sum) +
+        (intTableMulVec (RowTable.ofMatrix S) azDivQ).getD r.val 0 := by
     simp [out, combineOutputInt, azDivQ, List.getD_eq_getElem?_getD, r.isLt]
-  have hsAz_r : (intTableMulVec (RowTable.ofMatrix S) azDivQ).getD r.1 0 =
+  have hsAz_r : (intTableMulVec (RowTable.ofMatrix S) azDivQ).getD r.val 0 =
       (S *ᵥ fun k =>
-        (((fun i j => (((combineColumn B S q (V j) (C j)).2 i).val : ℤ) :
+        (((fun i j => (((combineColumn B S q (V j) (C j)).snd i).val : ℤ) :
           Matrix (Fin n) (Fin m) ℤ) *ᵥ z) k) / (q : ℤ)) r := by
-    rw [intTableMulVec_getD S azDivQ r]
+    rw [intTableMulVec_getD (RowTable.ofMatrix S) S rfl rfl
+      (fun a b => RowTable.entry_ofMatrix_of_lt S a.isLt b.isLt) azDivQ r]
     congr 1; funext k; exact haz_eq k
   have hsum_eq :
       ((((List.range m).map fun c =>
-          (List.ofFn z).getD c 0 * ((cols.getD c ([], [])).1.getD r.1 0 -
-            (vs.getD c []).getD r.1 0 - (ys.getD c []).getD r.1 0)).sum : ℤ) : ℝ) =
+          (List.ofFn z).getD c 0 * ((cols.getD c ([], [])).1.getD r.val 0 -
+            (vs.getD c []).getD r.val 0 - (ys.getD c []).getD r.val 0)).sum : ℤ) : ℝ) =
       WithLp.ofLp ((∑ c : Fin m, z c • ((C c).toVec - (combineColumn B S q (V c) (C c)).1.toVec)) -
         ∑ c : Fin m, z c • (Y c : EuclideanSpace ℝ (Fin n))) r := by
     have hlist :
         ((List.range m).map fun c =>
-          (List.ofFn z).getD c 0 * ((cols.getD c ([], [])).1.getD r.1 0 -
-            (vs.getD c []).getD r.1 0 - (ys.getD c []).getD r.1 0)).sum =
-        ∑ c : Fin m, z c * ((cols.getD c.1 ([], [])).1.getD r.1 0 -
-          (vs.getD c.1 []).getD r.1 0 - (ys.getD c.1 []).getD r.1 0) := by
+          (List.ofFn z).getD c 0 * ((cols.getD c ([], [])).1.getD r.val 0 -
+            (vs.getD c []).getD r.val 0 - (ys.getD c []).getD r.val 0)).sum =
+        ∑ c : Fin m, z c * ((cols.getD c.val ([], [])).1.getD r.val 0 -
+          (vs.getD c.val []).getD r.val 0 - (ys.getD c.val []).getD r.val 0) := by
       rw [← List.sum_ofFn]
       congr 1
       apply List.ext_getElem
@@ -1482,7 +1355,7 @@ private theorem combineOutputInt_eq_combineOutput_sub {n m q : ℕ} (hq : 0 < q)
     refine Finset.sum_congr rfl fun c _ => ?_
     rw [hvs c r, hys c r, (hcol_spec c).1 r]
     ring
-  change (out.getD r.1 0 : ℝ) = _
+  change (out.getD r.val 0 : ℝ) = _
   rw [hout_r, Int.cast_add, hsum_eq, hsAz_r]
   unfold combineOutput
   simp only [PiLp.sub_apply, PiLp.add_apply]
@@ -1493,15 +1366,13 @@ private theorem combineOutputInt_eq_combineOutput_sub {n m q : ℕ} (hq : 0 < q)
 private theorem modParallelepiped_sub_mem {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
     {x y : EuclideanSpace ℝ (Fin n)} (hy : y ∈ intLattice B) :
     modParallelepiped B (x - y) = modParallelepiped B x := by
-  obtain ⟨m, hm⟩ := (mem_intLattice_iff B y).1 hy
+  obtain ⟨m, hm⟩ := (mem_intLattice_iff B y).mp hy
   let BR : Matrix (Fin n) (Fin n) ℝ := B.map Int.cast
-  have hunit : IsUnit BR.det := isUnit_iff_ne_zero.mpr (matrix_map_intCast_det_ne_zero hB)
   have hy_vec : WithLp.ofLp y = BR *ᵥ fun j => (m j : ℝ) := by
     rw [hm]; funext i; simp [BR, Matrix.mulVec, dotProduct]
   have hinv : BR⁻¹ *ᵥ WithLp.ofLp (x - y) = BR⁻¹ *ᵥ WithLp.ofLp x + fun k => (-m k : ℝ) := by
     change BR⁻¹ *ᵥ (WithLp.ofLp x - WithLp.ofLp y) = _
-    rw [Matrix.mulVec_sub, hy_vec, Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul BR hunit,
-      Matrix.one_mulVec]
+    rw [Matrix.mulVec_sub, hy_vec, Matrix.mulVec_mulVec, matR_inv_mul hB, Matrix.one_mulVec]
     funext k; simp [sub_eq_add_neg]
   unfold modParallelepiped
   dsimp only
@@ -1519,29 +1390,29 @@ private theorem modParallelepiped_sub_mem {n : ℕ} {B : Matrix (Fin n) (Fin n) 
 
 private theorem gridPairToLists_spec {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) (hq : 0 < q) (gy : GridRep B q × intLattice B) (r : Fin n) :
-    ((gridPairToLists gy).1.getD r.1 0 : ℝ) / (q : ℝ) = WithLp.ofLp gy.1.toVec r ∧
-    ((gridPairToLists gy).2.getD r.1 0 : ℝ) =
+    ((gridPairToLists gy).1.getD r.val 0 : ℝ) / (q : ℝ) = WithLp.ofLp gy.1.toVec r ∧
+    ((gridPairToLists gy).2.getD r.val 0 : ℝ) =
       WithLp.ofLp (gy.2 : EuclideanSpace ℝ (Fin n)) r := by
   rcases gy with ⟨g, y⟩
   have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq
   let r' : List ℤ :=
-    List.ofFn fun i : Fin n => (q : ℤ) * Int.floor (WithLp.ofLp y.1 i) - g.1 i
+    List.ofFn fun i : Fin n => (q : ℤ) * Int.floor (WithLp.ofLp y.val i) - g.val i
   have hr'_vec :
       ((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 (fun i : Fin n => (r'.getD i.val 0 : ℝ)) =
-        y.1 - g.toVec := by
+        y.val - g.toVec := by
     ext i
-    have hi : r'.getD i.val 0 = (q : ℤ) * Int.floor (WithLp.ofLp y.1 i) - g.1 i := by
+    have hi : r'.getD i.val 0 = (q : ℤ) * Int.floor (WithLp.ofLp y.val i) - g.val i := by
       simp [r', List.getD_eq_getElem?_getD, i.isLt]
     simp only [PiLp.smul_apply, PiLp.sub_apply, smul_eq_mul, GridRep.toVec, hi, Int.cast_sub,
-      Int.cast_mul, Int.cast_natCast, intLattice_coord_eq_floor B y.2 i]
+      Int.cast_mul, Int.cast_natCast, intLattice_coord_eq_floor B y.property i]
     field_simp [hqR.ne']
   obtain ⟨gy', hlist, hfst, hsnd⟩ :=
     gridReduceInt_exists_gridRep (RowTable.ofMatrix B) B rfl rfl
       (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB hq r'
   rw [hr'_vec] at hfst hsnd
   have hg'_vec : gy'.1.toVec = g.toVec := by
-    rw [hfst, neg_sub, modParallelepiped_sub_mem hB y.2]
-    exact g.2.2
+    rw [hfst, neg_sub, modParallelepiped_sub_mem hB y.property]
+    exact g.property.2
   have hg'_eq : gy'.1 = g := by
     apply Subtype.ext; funext i
     have hi := congrArg (fun v : EuclideanSpace ℝ (Fin n) => v i) hg'_vec
@@ -1556,8 +1427,8 @@ private theorem gridPairToLists_spec {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ
     gridReduceInt_spec (RowTable.ofMatrix B) B rfl rfl
       (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB hq r'
   dsimp only at hu_spec hy_spec
-  have hg_idemp : modParallelepiped B g.toVec = g.toVec := g.2.2
-  rw [hr'_vec, neg_sub, modParallelepiped_sub_mem hB y.2, hg_idemp] at hu_spec
+  have hg_idemp : modParallelepiped B g.toVec = g.toVec := g.property.2
+  rw [hr'_vec, neg_sub, modParallelepiped_sub_mem hB y.property, hg_idemp] at hu_spec
   rw [hr'_vec, hu_spec, sub_add_cancel] at hy_spec
   rw [← hlist]
   constructor
@@ -1570,7 +1441,7 @@ private theorem gridPairToLists_spec {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ
 private theorem sublatticeQuotToList_spec {n : ℕ} {B S : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) (hS : S.det ≠ 0) (hSB : intLattice S ≤ intLattice B)
     (qv : SublatticeQuot B S) (r : Fin n) :
-    ((sublatticeQuotToList qv).getD r.1 0 : ℝ) = WithLp.ofLp qv.toVec r := by
+    ((sublatticeQuotToList qv).getD r.val 0 : ℝ) = WithLp.ofLp qv.toVec r := by
   have hDpos : 0 < (S.det / B.det).natAbs := by
     rw [← quotientIndex_eq_natAbs_div_det (RowTable.ofMatrix B) (RowTable.ofMatrix S) B S
       (RowTable.wellFormed_ofMatrix B) (RowTable.wellFormed_ofMatrix S) rfl
@@ -1607,7 +1478,7 @@ private theorem closeTo_eval_sampleModNat_clog_add (extraBits M : ℕ) [NeZero M
       ((PMF.uniformOfFintype (Fin M)).map Fin.val)
       (ENNReal.ofReal ((2 : ℝ) ^ (-(extraBits : ℤ)))) := by
   have hMpos : 0 < M := NeZero.pos M
-  have hc := (closeTo_uniform_sampleModNat (Nat.clog 2 M + extraBits) M).symm.map ZMod.val
+  have hc := (closeTo_eval_sampleModNat_clog_add_zmod extraBits M).map ZMod.val
   have hlhs :
       ((ProbComp.eval (sampleModNat (Nat.clog 2 M + extraBits) M)).map
         (Nat.cast : ℕ → ZMod M)).map ZMod.val =
@@ -1623,20 +1494,10 @@ private theorem closeTo_eval_sampleModNat_clog_add (extraBits M : ℕ) [NeZero M
       (PMF.uniformOfFintype (ZMod M)).map ZMod.val =
       (PMF.uniformOfFintype (Fin M)).map Fin.val :=
     (Probability.PMF.uniformOfFintype_fin_bind M PMF.pure).symm
-  rw [hlhs, hrhs] at hc
-  refine hc.mono ?_
-  have hMle : (M : ℝ≥0∞) ≤ 2 ^ Nat.clog 2 M := by
-    exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) M
-  rw [pow_add]
-  calc (M : ℝ≥0∞) / (2 ^ Nat.clog 2 M * 2 ^ extraBits)
-      ≤ (2 ^ Nat.clog 2 M) / (2 ^ Nat.clog 2 M * 2 ^ extraBits) :=
-        ENNReal.div_le_div_right hMle _
-    _ = 1 / 2 ^ extraBits := by
-        conv_lhs => arg 1; rw [← mul_one ((2 : ℝ≥0∞) ^ Nat.clog 2 M)]
-        rw [ENNReal.mul_div_mul_left 1 (2 ^ extraBits) (by positivity) (by simp)]
-    _ = ENNReal.ofReal ((2 : ℝ) ^ (-(extraBits : ℤ))) := by
-        rw [zpow_neg, zpow_natCast, one_div, ENNReal.ofReal_inv_of_pos (by positivity),
-          ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
+  have hbd : (1 : ℝ≥0∞) / 2 ^ extraBits = ENNReal.ofReal ((2 : ℝ) ^ (-(extraBits : ℤ))) := by
+    rw [zpow_neg, zpow_natCast, one_div, ENNReal.ofReal_inv_of_pos (by positivity),
+      ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
+  rwa [hlhs, hrhs, hbd] at hc
 
 private theorem closeTo_eval_mapM_range {β : Type} {k : ℕ}
     {f : ℕ → ProbComp β} {g : Fin k → PMF β} {δ : ℝ≥0∞}
@@ -1682,10 +1543,10 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
     have hcy_ex : ∀ c : Fin (P.m inp.secParam),
         ∃ cy : GridRep B (P.q inp.secParam) × intLattice B,
           (∀ r : Fin (P.n inp.secParam),
-            ((cys.getD c.1 ([], [])).1.getD r.1 0 : ℝ) / (P.q inp.secParam : ℝ) =
+            ((cys.getD c.val ([], [])).1.getD r.val 0 : ℝ) / (P.q inp.secParam : ℝ) =
               WithLp.ofLp cy.1.toVec r) ∧
           (∀ r : Fin (P.n inp.secParam),
-            ((cys.getD c.1 ([], [])).2.getD r.1 0 : ℝ) =
+            ((cys.getD c.val ([], [])).2.getD r.val 0 : ℝ) =
               WithLp.ofLp (cy.2 : EuclideanSpace ℝ (Fin (P.n inp.secParam))) r) := fun c => by
       have h := hcys_get c
       rw [hB_eq] at h
@@ -1697,7 +1558,7 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
     have hv_ex : ∀ c : Fin (P.m inp.secParam),
         ∃ vr : SublatticeQuot B S,
           ∀ r : Fin (P.n inp.secParam),
-            ((vs.getD c.1 []).getD r.1 0 : ℝ) = WithLp.ofLp vr.toVec r := fun c => by
+            ((vs.getD c.val []).getD r.val 0 : ℝ) = WithLp.ofLp vr.toVec r := fun c => by
       have h := hvs_get c
       rw [hB_eq, hS_eq] at h
       obtain ⟨vr, hlist, _⟩ :=
@@ -1711,15 +1572,15 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
     rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hzL
     obtain ⟨z, _, rfl⟩ := hzL
     have hus : ∀ c : Fin (P.m inp.secParam), ∀ r : Fin (P.n inp.secParam),
-        (((cys.map Prod.fst).getD c.1 []).getD r.1 0 : ℝ) / (P.q inp.secParam : ℝ) =
+        (((cys.map Prod.fst).getD c.val []).getD r.val 0 : ℝ) / (P.q inp.secParam : ℝ) =
           WithLp.ofLp (CY c).1.toVec r := fun c r => by
-      have hfst : (cys.map Prod.fst).getD c.1 [] = (cys.getD c.1 ([], [])).1 := by
+      have hfst : (cys.map Prod.fst).getD c.val [] = (cys.getD c.val ([], [])).1 := by
         simp [List.getD_eq_getElem?_getD, hcys_len, c.isLt]
       rw [hfst]; exact hCY_u c r
     have hys : ∀ c : Fin (P.m inp.secParam), ∀ r : Fin (P.n inp.secParam),
-        (((cys.map Prod.snd).getD c.1 []).getD r.1 0 : ℝ) =
+        (((cys.map Prod.snd).getD c.val []).getD r.val 0 : ℝ) =
           WithLp.ofLp ((CY c).2 : EuclideanSpace ℝ (Fin (P.n inp.secParam))) r := fun c r => by
-      have hsnd : (cys.map Prod.snd).getD c.1 [] = (cys.getD c.1 ([], [])).2 := by
+      have hsnd : (cys.map Prod.snd).getD c.val [] = (cys.getD c.val ([], [])).2 := by
         simp [List.getD_eq_getElem?_getD, hcys_len, c.isLt]
       rw [hsnd]; exact hCY_y c r
     have hcols_eq :
@@ -1740,7 +1601,7 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
       vs (cys.map Prod.fst) (cys.map Prod.snd) hV hus hys z]
     exact Submodule.sub_mem _
       (combineOutput_mem_intLattice B S hS hSB (P.q inp.secParam) hq V (fun c => (CY c).1) z)
-      (Submodule.sum_mem _ fun c _ => Submodule.smul_mem _ (z c) (CY c).2.2)
+      (Submodule.sum_mem _ fun c _ => Submodule.smul_mem _ (z c) (CY c).2.property)
 
 private theorem mr07_rej_base_nonneg (tail : ℕ) :
     0 ≤ 1 - 1 / (16 * (2 * (tail : ℝ) + 6)) := by
@@ -1848,15 +1709,15 @@ private lemma closeTo_eval_singleIncGDDCall_inner
     · subst hij
       simp only [↓reduceIte]
       ext r
-      have hget : scaledTarget.getD r.1 0 = Rat.divInt (-1) α * inp.target.getD r.1 0 := by
-        by_cases hr : r.1 < inp.target.length
-        · have hr' : r.1 < scaledTarget.length := by simp [scaledTarget, hr]
+      have hget : scaledTarget.getD r.val 0 = Rat.divInt (-1) α * inp.target.getD r.val 0 := by
+        by_cases hr : r.val < inp.target.length
+        · have hr' : r.val < scaledTarget.length := by simp [scaledTarget, hr]
           rw [List.getD_eq_getElem _ _ hr', List.getD_eq_getElem _ _ hr]
           simp [scaledTarget]
-        · have hr' : scaledTarget.length ≤ r.1 := by simp [scaledTarget]; omega
+        · have hr' : scaledTarget.length ≤ r.val := by simp [scaledTarget]; omega
           rw [List.getD_eq_default _ _ hr', List.getD_eq_default _ _ (by omega)]
           simp
-      change (scaledTarget.getD r.1 0 : ℝ) = _
+      change (scaledTarget.getD r.val 0 : ℝ) = _
       rw [hget, Rat.divInt_eq_div]
       simp only [Rat.cast_mul, Rat.cast_div, Rat.cast_intCast,
         PiLp.smul_apply, smul_eq_mul, ratListToEuclidean]
@@ -1993,19 +1854,20 @@ private lemma closeTo_eval_singleIncGDDCall_inner
     let us : List (List ℤ) := cys.map Prod.fst
     let ys : List (List ℤ) := cys.map Prod.snd
     have hvs : ∀ (c : Fin m) (r : Fin n),
-        ((vs.getD c.1 []).getD r.1 0 : ℝ) = WithLp.ofLp (V c).toVec r := fun c r => by
-      have hvc : vs.getD c.1 [] = sublatticeQuotToList (V c) := by
+        ((vs.getD c.val []).getD r.val 0 : ℝ) = WithLp.ofLp (V c).toVec r := fun c r => by
+      have hvc : vs.getD c.val [] = sublatticeQuotToList (V c) := by
         simp [vs, List.getD_eq_getElem?_getD, c.isLt]
       rw [hvc]; exact sublatticeQuotToList_spec hB hS hSB (V c) r
     have hus : ∀ (c : Fin m) (r : Fin n),
-        ((us.getD c.1 []).getD r.1 0 : ℝ) / (q : ℝ) = WithLp.ofLp (CY c).1.toVec r := fun c r => by
-      have huc : us.getD c.1 [] = (gridPairToLists (CY c)).1 := by
+        ((us.getD c.val []).getD r.val 0 : ℝ) / (q : ℝ) =
+          WithLp.ofLp (CY c).1.toVec r := fun c r => by
+      have huc : us.getD c.val [] = (gridPairToLists (CY c)).1 := by
         simp [us, cys, List.getD_eq_getElem?_getD, c.isLt]
       rw [huc]; exact (gridPairToLists_spec hB hq (CY c) r).1
     have hys : ∀ (c : Fin m) (r : Fin n),
-        ((ys.getD c.1 []).getD r.1 0 : ℝ) =
+        ((ys.getD c.val []).getD r.val 0 : ℝ) =
           WithLp.ofLp ((CY c).2 : EuclideanSpace ℝ (Fin n)) r := fun c r => by
-      have hyc : ys.getD c.1 [] = (gridPairToLists (CY c)).2 := by
+      have hyc : ys.getD c.val [] = (gridPairToLists (CY c)).2 := by
         simp [ys, cys, List.getD_eq_getElem?_getD, c.isLt]
       rw [hyc]; exact (gridPairToLists_spec hB hq (CY c) r).2
     have hcols_eq :
@@ -2242,19 +2104,13 @@ private def closestRatCand (n : ℕ) (t : List ℚ) (cands : List (List ℤ)) : 
 
 private theorem dotProduct_self_natAbs_cast_eq_sum_fin (n : ℕ) (w : List ℤ) :
     (((ListMatrix.dotProduct n w w).natAbs : ℕ) : ℝ) =
-      ∑ i : Fin n, ((w.getD i.1 0 : ℤ) : ℝ) * ((w.getD i.1 0 : ℤ) : ℝ) := by
+      ∑ i : Fin n, ((w.getD i.val 0 : ℤ) : ℝ) * ((w.getD i.val 0 : ℤ) : ℝ) := by
   rw [ListMatrix.dotProduct_eq_sum_map_range]
   have hnn : 0 ≤ ((List.range n).map fun i => w.getD i 0 * w.getD i 0).sum :=
     List.sum_nonneg fun x hx => by
       obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
       exact mul_self_nonneg _
-  rw [← Int.cast_natCast, Int.natAbs_of_nonneg hnn]
-  have hfin : ((List.range n).map fun i => w.getD i 0 * w.getD i 0).sum =
-      ∑ i : Fin n, w.getD i.1 0 * w.getD i.1 0 := by
-    rw [Fin.sum_univ_def]
-    congr 1
-    exact List.ext_getElem (by simp) fun i h₁ h₂ => by simp
-  rw [hfin, Int.cast_sum]
+  rw [← Int.cast_natCast, Int.natAbs_of_nonneg hnn, List.sum_map_range, Int.cast_sum]
   exact Finset.sum_congr rfl fun i _ => Int.cast_mul _ _
 
 private theorem scaledSqDist_cast_eq (n : ℕ) (t : List ℚ) (v : List ℤ) :
@@ -2265,18 +2121,18 @@ private theorem scaledSqDist_cast_eq (n : ℕ) (t : List ℚ) (v : List ℤ) :
   change (((ListMatrix.dotProduct n diff diff).natAbs : ℕ) : ℝ) = _
   rw [dotProduct_self_natAbs_cast_eq_sum_fin, EuclideanSpace.norm_sq_eq, Finset.mul_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
-  have hdi : diff.getD i.1 0 = (D : ℤ) * v.getD i.1 0 - (clearRow t).getD i.1 0 := by
+  have hdi : diff.getD i.val 0 = (D : ℤ) * v.getD i.val 0 - (clearRow t).getD i.val 0 := by
     simp [diff, List.getD_eq_getElem?_getD, i.isLt]
-  have ht_clear : (((clearRow t).getD i.1 0 : ℤ) : ℝ) = (D : ℝ) * (t.getD i.1 0 : ℝ) := by
-    by_cases hi : i.1 < t.length
-    · have hi' : i.1 < (clearRow t).length := by simp [clearRow, hi]
+  have ht_clear : (((clearRow t).getD i.val 0 : ℤ) : ℝ) = (D : ℝ) * (t.getD i.val 0 : ℝ) := by
+    by_cases hi : i.val < t.length
+    · have hi' : i.val < (clearRow t).length := by simp [clearRow, hi]
       rw [List.getD_eq_getElem _ _ hi', List.getD_eq_getElem _ _ hi]
       have hq := cast_clearRow_mem (List.getElem_mem hi)
       have hcastR := congrArg (Rat.cast : ℚ → ℝ) hq
       simp only [clearRow, List.getElem_map, Rat.cast_intCast, Rat.cast_mul,
         Rat.cast_natCast] at hcastR ⊢
       exact hcastR
-    · have hi' : (clearRow t).length ≤ i.1 := by simp [clearRow]; omega
+    · have hi' : (clearRow t).length ≤ i.val := by simp [clearRow]; omega
       rw [List.getD_eq_default _ _ hi', List.getD_eq_default _ _ (by omega)]
       simp
   rw [hdi]
@@ -2379,7 +2235,8 @@ private theorem computableInPolyTime_closestRatCand :
     (snd encUnary (encList encRat)).comp (fst _ _)
   have hpar : ComputableInPolyTime par encIn encPar :=
     ((fst encUnary (encList encRat)).comp (fst _ _)).prod
-      ((computableInPolyTime_rowDenomProd.comp ht).prod (computableInPolyTime_clearRow.comp ht))
+      ((rowDenomProd_computableInPolyTime.comp ht).prod
+        (clearRow_computableInPolyTime.comp ht))
   have hlist : ComputableInPolyTime (fun p : (ℕ × List ℚ) × List (List ℤ) => p.2)
       encIn (encList encVec) := snd _ _
   have hinit : ComputableInPolyTime init encIn encVec := by

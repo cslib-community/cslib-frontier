@@ -25,11 +25,10 @@ non-symmetric `2 × 2` full-rank integer lattice `B = [[1, 1], [0, 2]]` (`det B 
 2. Basis-orientation check distinguishing `B` from `Bᵀ` via `intTableMaxColSqNorm` and
    `intTableMaxSqNormIdx`, plus unconditional `guardedUpdateIntTable_invariants` and
    `ratOrthoTargetIntTable_spec` verification across the `module` boundary.
-3. Zero-assumption non-vacuity instantiation of `mr07GIVPReduction_succProb_ge` and
-   `mr07GIVPReduction_succProb_ge_half` on `B = [[1, 1], [0, 2]]`: since `330² = 108900 < 2¹⁷` and
-   `64 · 2² · 17 · 5² = 108800 ≤ 330²`, pigeonhole on `Fin 17 → Bool` gives an explicit solver with
-   `sisEll2Advantage = 1`, discharging every hypothesis of `mr07GIVPReduction_succProb_ge` with
-   zero free assumptions.
+3. Zero-assumption non-vacuity instantiation of `mr07GIVPReduction_succProb_ge` on
+   `B = [[1, 1], [0, 2]]`: since `330² = 108900 < 2¹⁷` and `64 · 2² · 17 · 5² = 108800 ≤ 330²`,
+   pigeonhole on `Fin 17 → Bool` gives an explicit solver with `sisEll2Advantage = 1`,
+   discharging every hypothesis of `mr07GIVPReduction_succProb_ge` with zero free assumptions.
 -/
 
 set_option linter.privateModule false
@@ -287,21 +286,5 @@ private theorem test_mr07GIVPReduction_succProb_ge_concrete :
   dsimp only [testSISParams] at h
   rw [show (1 - (1 / 4 : ℝ) * (2 : ℝ) ^ (-((0 : ℕ) : ℤ))) = (3 / 4 : ℝ) by norm_num] at h
   exact h
-
-private theorem test_mr07GIVPReduction_succProb_ge_half_concrete :
-    let ε := mr07Eps 17 5 0 1
-    let φ : Submodule ℤ (EuclideanSpace ℝ (Fin 2)) → ℝ :=
-      fun L => ZLattice.smoothingParameter L ε
-    (1 / 2 : ℝ) ≤
-      ((ProbComp.eval
-        (mr07GIVPReduction testSISParams 1 pigeonholeSISSolver
-          ⟨0, RowTable.ofMatrix testB⟩)).toOuterMeasure
-        {T | ∃ S : Matrix (Fin 2) (Fin 2) ℤ, T = RowTable.ofMatrix S ∧
-          GIVP.IsSolution φ (8 * (5 : ℝ) * Real.sqrt 2) (intLattice testB)
-            (intColCast testB S testB_det_ne_zero)}).toReal :=
-  mr07GIVPReduction_succProb_ge_half testSISParams 1 pigeonholeSISSolver 0
-    (by decide) (by decide) (by decide) (by decide)
-    (by rw [sisEll2Advantage_pigeonhole_eq_one 0]; norm_num)
-    testB testB_det_ne_zero
 
 end CslibFrontierTests.Crypto.SISMR07Reduction

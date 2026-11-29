@@ -27,13 +27,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.Nat.Log
 
@@ -68,9 +68,9 @@ Re-exports `CslibFrontier.Crypto.Computational.SIS.MR07Reduction.Shorten` and
   amplification inequalities.
 * `Cslib.Crypto.SIS.MR07.isPPTOn_mr07GIVPReduction`: unconditional strict-PPT certificate via
   `IsPPTOn.iterateWith_spec` with the disjunctive malformed-input and bounded-column-norm invariant.
-* `Cslib.Crypto.SIS.MR07.mr07GIVPReduction_succProb_ge`, `mr07GIVPReduction_succProb_ge_half`:
-  finite-parameter `GIVP` success probability lower bound `≥ 1 - (1 / 4) * 2 ^ (-κ) ≥ 1 / 2`
-  (step toward `[MicciancioRegev2007]` Lemma 5.10 and Corollary 5.13).
+* `Cslib.Crypto.SIS.MR07.mr07GIVPReduction_succProb_ge`: finite-parameter `GIVP` success
+  probability lower bound `≥ 1 - (1 / 4) * 2 ^ (-κ)` (step toward `[MicciancioRegev2007]`
+  Lemma 5.10 and Corollary 5.13).
 -/
 
 public section
@@ -203,7 +203,7 @@ theorem computableInPolyTime_mr07GIVPSchedules {P : SISParams} (hP : MR07ParamPo
     exact unary_mul.comp (h3.prod hκc)
   have hclog_unary : ∀ {f : GIVPInput → ℕ}, ComputableInPolyTime f GIVPInput.enc encUnary →
       ComputableInPolyTime (fun inp => Nat.clog 2 (f inp)) GIVPInput.enc encUnary := fun hf =>
-    binary_clog_two.comp (unary_to_binary.comp hf)
+    (unary_clog_const 2).comp hf
   have hLerr : ComputableInPolyTime
       (fun inp : GIVPInput =>
         mr07ErrBits (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c)
@@ -239,16 +239,6 @@ theorem computableInPolyTime_mr07GIVPSchedules {P : SISParams} (hP : MR07ParamPo
   exact ⟨hR, hLerr, hprec, hmaxTrials, hTamp⟩
 
 /-! ### 2. Closed Quantitative Error-Budget & Amplification Bounds -/
-
-private theorem two_le_exp_one : (2 : ℝ) ≤ Real.exp 1 :=
-  le_trans (by norm_num) Real.exp_one_gt_d9.le
-
-private theorem exp_neg_nat_le_inv_two_pow (k : ℕ) :
-    Real.exp (-(k : ℝ)) ≤ 1 / (2 : ℝ) ^ k := by
-  rw [Real.exp_neg, ← one_div]
-  refine one_div_le_one_div_of_le (by positivity) ?_
-  calc (2 : ℝ) ^ k ≤ (Real.exp 1) ^ k := pow_le_pow_left₀ (by norm_num) two_le_exp_one k
-    _ = Real.exp (k : ℝ) := by rw [← Real.exp_nat_mul, mul_one]
 
 /-- Exact dyadic-precision side condition `8 * (2 * tail + 6) ≤ 2 ^ prec` for
 `closeTo_eval_singleIncGDDCall_idealIncGDDStep`. -/
@@ -328,13 +318,15 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
     have hpow : (1 - 1 / d) ^ maxTrials ≤ Real.exp (-(L : ℝ)) := by
       calc (1 - 1 / d) ^ maxTrials
           ≤ (Real.exp (-(1 / d))) ^ maxTrials := pow_le_pow_left₀ hbase0 h1 maxTrials
-        _ = Real.exp ((maxTrials : ℝ) * (-(1 / d))) := (Real.exp_nat_mul _ _).symm
+        _ = Real.exp ((maxTrials : ℝ) * (-(1 / d))) := (Real.exp_natCast_mul _ _).symm
         _ = Real.exp (-(L : ℝ)) := by
             congr 1; dsimp only [maxTrials, mr07MaxTrials, d, L]
             push_cast; field_simp
     calc (m : ℝ) * (n : ℝ) * (1 - 1 / d) ^ maxTrials
         ≤ (m : ℝ) * (n : ℝ) * (1 / (2 : ℝ) ^ L) :=
-          mul_le_mul_of_nonneg_left (hpow.trans (exp_neg_nat_le_inv_two_pow L)) (by positivity)
+          mul_le_mul_of_nonneg_left
+            (hpow.trans ((Real.exp_le_half_pow L le_rfl).trans_eq (by rw [one_div_pow])))
+            (by positivity)
       _ = (m : ℝ) * (n : ℝ) / (2 : ℝ) ^ L := by ring
       _ ≤ 1 / (96 * K) := hmn_div_2L
   have ht4 : (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) ≤ 1 / (96 * K) := by
@@ -378,14 +370,12 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
         Real.exp_le_exp.mpr harg
       have hsplit : Real.exp (-((L : ℝ) + 2)) = Real.exp (-2 : ℝ) * Real.exp (-(L : ℝ)) := by
         rw [← Real.exp_add]; congr 1; ring
-      have he2 : Real.exp (-2 : ℝ) ≤ 1 / 3 := by
-        rw [Real.exp_neg, one_div]
-        refine inv_anti₀ (by norm_num) ?_
-        linarith [Real.add_one_le_exp (2 : ℝ)]
       calc Real.exp (-Real.pi * (L : ℝ) ^ 2)
           ≤ Real.exp (-2 : ℝ) * Real.exp (-(L : ℝ)) := by rw [← hsplit]; exact h1
         _ ≤ (1 / 3 : ℝ) * (1 / (2 : ℝ) ^ L) :=
-            mul_le_mul he2 (exp_neg_nat_le_inv_two_pow L) (Real.exp_pos _).le (by norm_num)
+            mul_le_mul Real.exp_neg_two_le_one_third
+              ((Real.exp_le_half_pow L le_rfl).trans_eq (by rw [one_div_pow]))
+              (Real.exp_pos _).le (by norm_num)
     have hinner :
         (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2)) ≤ 1 / (2 : ℝ) ^ L := by
       calc (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2))
@@ -497,14 +487,15 @@ theorem mr07_amp_round_failure_le {m β : ℕ} (κ c R : ℕ)
     calc (1 - p) ^ mr07AmpTrials m β κ c R
         ≤ (Real.exp (-p)) ^ mr07AmpTrials m β κ c R :=
           pow_le_pow_left₀ (by linarith) h1p_le _
-      _ = Real.exp ((mr07AmpTrials m β κ c R : ℝ) * (-p)) := by rw [← Real.exp_nat_mul]
+      _ = Real.exp ((mr07AmpTrials m β κ c R : ℝ) * (-p)) := by rw [← Real.exp_natCast_mul]
       _ ≤ Real.exp (-(E : ℝ)) := by
           apply Real.exp_le_exp.mpr
           rw [hT_eq]
           have hPp : 1 ≤ P * p := (div_le_iff₀' hPpos).mp (by simpa [one_div] using hp_ge)
           have hE0 : (0 : ℝ) ≤ E := Nat.cast_nonneg E
           nlinarith
-  have hinv : Real.exp (-(E : ℝ)) ≤ 1 / (2 : ℝ) ^ E := exp_neg_nat_le_inv_two_pow E
+  have hinv : Real.exp (-(E : ℝ)) ≤ 1 / (2 : ℝ) ^ E :=
+    (Real.exp_le_half_pow E le_rfl).trans_eq (by rw [one_div_pow])
   have hclog : ((R : ℝ) + 1) ≤ (2 : ℝ) ^ Nat.clog 2 (R + 1) := by
     exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) (R + 1)
   have h2E : (2 : ℝ) ^ E = 4 * (2 : ℝ) ^ κ * (2 : ℝ) ^ Nat.clog 2 (R + 1) := by
@@ -1145,29 +1136,6 @@ theorem mr07GIVPReduction_succProb_ge
   have htot := (mr07_total_succProb_ge κ R hround_le).2
   change 1 - (1 / 4 : ℝ) * (2 : ℝ) ^ (-(κ : ℤ)) ≤
     ((ProbComp.eval (OracleComp.iterate R step B₀)).toOuterMeasure {T | Solved T}).toReal
-  linarith
-
-/-- Corollary of `mr07GIVPReduction_succProb_ge`: `mr07GIVPReduction` succeeds with probability at
-least `1 / 2` for every security parameter `κ : ℕ` satisfying the finite parameter hypotheses. -/
-theorem mr07GIVPReduction_succProb_ge_half
-    (P : SISParams) (c : ℕ) (F : P.Solver) (κ : ℕ)
-    (hn : 1 ≤ P.n κ) (hm : 1 ≤ P.m κ) (hβ : 1 ≤ P.β κ)
-    (hq : 64 * (P.n κ) ^ 2 * P.m κ * (P.β κ) ^ 2 ≤ (P.q κ) ^ 2)
-    (hadv : 1 / ((κ + 1 : ℝ) ^ c) ≤ (sisEll2Advantage (P.q κ) (P.β κ : ℝ) (F κ) : ℝ))
-    (B : Matrix (Fin (P.n κ)) (Fin (P.n κ)) ℤ) (hB : B.det ≠ 0) :
-    let n := P.n κ
-    let ε := mr07Eps (P.m κ) (P.β κ) κ c
-    let φ : Submodule ℤ (EuclideanSpace ℝ (Fin n)) → ℝ :=
-      fun L => ZLattice.smoothingParameter L ε
-    (1 / 2 : ℝ) ≤
-      ((ProbComp.eval (mr07GIVPReduction P c F ⟨κ, RowTable.ofMatrix B⟩)).toOuterMeasure
-        {T | ∃ S : Matrix (Fin n) (Fin n) ℤ, T = RowTable.ofMatrix S ∧
-          GIVP.IsSolution φ (8 * (P.β κ : ℝ) * Real.sqrt n) (intLattice B)
-            (intColCast B S hB)}).toReal := by
-  have h1 := mr07GIVPReduction_succProb_ge P c F κ hn hm hβ hq hadv B hB
-  have h2inv : (2 : ℝ) ^ (-(κ : ℤ)) ≤ 1 := by
-    rw [zpow_neg, zpow_natCast]
-    exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
   linarith
 
 end Cslib.Crypto.SIS.MR07
