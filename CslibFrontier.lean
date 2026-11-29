@@ -4174,6 +4174,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedCompiler
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.WordRAM
 public import CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR
+public import CslibFrontier.Computability.Communication.NIH.Protocol
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Defining
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Arithmetic
@@ -5604,6 +5605,7 @@ public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientD
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
+public import CslibFrontier.Computability.Communication.NIH.HellingerAnd
 public import CslibFrontier.Foundations.GroupTheory.SLTower.UT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
