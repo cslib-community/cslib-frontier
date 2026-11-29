@@ -7,7 +7,8 @@ Authors: Vincent Liew, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Foundations.BooleanAnalysis.CondorcetLimits
+import CslibFrontier.Foundations.BooleanAnalysis.CondorcetLimits
+import CslibFrontier.Foundations.BooleanAnalysis.Majority
 
 /-! # Equal degree-one coefficients: majority and a dictator
 
@@ -17,15 +18,15 @@ holds with `W^1 = 3/4`. A dictator on two voters has coefficients `1` and `0`, s
 its degree-one weight is `1`, above `2/π`, and it always gives a Condorcet winner.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.BooleanAnalysisCondorcetLimits
 
-open Cslib Cslib.BitString Finset Filter
+open Cslib Cslib.BitString Finset Filter Real
 open scoped BigOperators
 
 /-- Majority of `2 m + 1` voters has all degree-one coefficients equal. -/
-theorem majority_fourierCoeff_singleton_eq (m : ℕ) (i j : Fin (2 * m + 1)) :
+private theorem majority_fourierCoeff_singleton_eq (m : ℕ) (i j : Fin (2 * m + 1)) :
     fourierCoeff (fun x => signVal (majority (2 * m + 1) x)) {i} =
       fourierCoeff (fun x => signVal (majority (2 * m + 1) x)) {j} := by
   rw [fourierCoeff_signVal_majority_singleton, fourierCoeff_signVal_majority_singleton]
@@ -36,8 +37,16 @@ example : (3 : ℕ) * levelWeight 1 (fun x => signVal (majority 3 x)) ≤
   card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq (majority 3)
     (majority_fourierCoeff_singleton_eq 1)
 
-/-- The dictator on two voters has unequal degree-one coefficients. -/
-theorem dictator_fourierCoeff_singleton_ne :
+-- Theorem 2.57 applies to majority of `2 m + 1` voters.
+example {ε : ℝ} (hε : 0 < ε) :
+    ∀ᶠ m in atTop, condorcetWinnerProb (majority (2 * m + 1)) ≤ 7 / 9 + 4 / (9 * π) + ε := by
+  have h := eventually_condorcetWinnerProb_le hε
+  filter_upwards [(tendsto_atTop_mono (fun m : ℕ => show m ≤ 2 * m + 1 by omega)
+    tendsto_id).eventually h] with m hm
+  exact hm (majority (2 * m + 1)) (majority_fourierCoeff_singleton_eq m)
+
+-- The dictator on two voters has unequal degree-one coefficients.
+example :
     fourierCoeff (fun x : Fin 2 → Bool => signVal (x 0)) {0} ≠
       fourierCoeff (fun x : Fin 2 → Bool => signVal (x 0)) {1} := by
   have h (S : Finset (Fin 2)) := fourierCoeff_signVal_xor false 0 S
@@ -45,8 +54,8 @@ theorem dictator_fourierCoeff_singleton_ne :
   rw [h, h]
   simp
 
-/-- The dictator on two voters has degree-one weight `1`. -/
-theorem levelWeight_one_dictator :
+-- The dictator on two voters has degree-one weight `1`.
+example :
     levelWeight 1 (fun x : Fin 2 → Bool => signVal (x 0)) = 1 := by
   have h (S : Finset (Fin 2)) := fourierCoeff_signVal_xor false 0 S
   simp only [Bool.false_xor, signVal_false] at h

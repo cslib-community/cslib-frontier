@@ -7,6 +7,7 @@ Authors: Vincent Liew, Samuel Schlesinger
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.BooleanAnalysis.CondorcetLimits
+import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
 
 /-!
 # Collected results: Guilbaud's formula and the Condorcet bound for fair voting rules
@@ -31,11 +32,11 @@ register_result "odonnell-equal-coefficients-degree-one-weight" where
     { paper := ODonnell2014, theorem := "Proposition 2.58",
       locator := "arXiv:2105.10386v1, §2.5, printed p. 60" }
   ]
-  theorems := [Cslib.BitString.card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq,
-    Cslib.BitString.eventually_levelWeight_one_le_of_fourierCoeff_singleton_eq]
-  scope := "For f : BooleanFunction n read as signs with all degree-one coefficients equal: \
-    n W¹[f] ≤ E[|x₁ + ⋯ + xₙ|]² exactly, and for every ε > 0, eventually in n, \
-    W¹[f] ≤ 2/π + ε. Exercise 2.24's rate O(1/n) is not covered."
+  theorems := [Cslib.BitString.eventually_levelWeight_one_le_of_fourierCoeff_singleton_eq]
+  scope := "For every ε > 0, eventually in n, every f : BooleanFunction n read as signs with all \
+    degree-one coefficients equal has W¹[f] ≤ 2/π + ε (proved from the exact bound \
+    n W¹[f] ≤ E[|x₁ + ⋯ + xₙ|]² in BooleanAnalysis.Majority). Exercise 2.24's rate O(1/n) is \
+    not covered."
 
 register_result "odonnell-condorcet-equal-coefficients-bound" where
   title := "Fair voting rules have a Condorcet winner with probability at most 7/9 + 4/(9π) + o(1)"
