@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ForwardWork
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
-import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ForwardWork
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -24,9 +24,11 @@ sit anywhere on their tapes. They implement a stack kept on a tape that grows to
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.seekEnd`: move the head from the first cell of a word to the cell after it.
+* `Turing.MultiTapeTM.forwardWork`: the upstream scan to the first blank after a word.
 * `Turing.MultiTapeTM.copyBack`: move a word, read from its end, to the front of the word on a
   second tape.
+* `Turing.MultiTapeTM.prependWorkWord`: scan to the end of the first word and move it before
+  the second word, preserving the read-only input cursor.
 * `Turing.MultiTapeTM.eraseFrame`: erase a framed word (`Turing.MultiTapeTM.frame`) at the front
   of a tape.
 * `Turing.MultiTapeTM.popFrame`: move a framed word at the front of a tape to a blank second tape,
@@ -34,8 +36,9 @@ sit anywhere on their tapes. They implement a stack kept on a tape that grows to
 
 ## Main results
 
-* `Turing.MultiTapeTM.runsBetween_seekEnd`, `Turing.MultiTapeTM.runsBetween_copyBack`,
-  `Turing.MultiTapeTM.runsBetween_eraseFrame`, `Turing.MultiTapeTM.runsBetween_popFrame_nil`,
+* `Turing.MultiTapeTM.runsBetween_forwardWork`, `Turing.MultiTapeTM.runsBetween_copyBack`,
+  `Turing.MultiTapeTM.runsBetween_prependWorkWord`, `Turing.MultiTapeTM.runsBetween_eraseFrame`,
+  `Turing.MultiTapeTM.runsBetween_popFrame_nil`,
   `Turing.MultiTapeTM.runsBetween_popFrame_frame`: their runs, in time linear in the words moved.
 -/
 
@@ -129,43 +132,20 @@ namespace MultiTapeTM
 
 /-! ### Moving the head to the end of a word -/
 
-/-- Moves the head of its only tape right until it reads a blank. -/
-noncomputable def seekEnd (Symbol : Type*) : MultiTapeTM 1 Symbol Unit :=
-  ofTr () fun _ _ work =>
-    match work 0 with
-    | some _ =>
-      { inputTape := 0, workTapes := fun _ => (none, 1), output := none, state := some () }
-    | none => { inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }
-
-theorem runFrom_seekEnd (w suf pre : List Symbol) (hw : w = pre ++ suf) (o : ℤ)
-    (out : List Symbol) :
-    (seekEnd Symbol).runFrom ((tapesCfg input (fun _ => w) (fun _ => o)
-      (fun _ => o + pre.length) out).withState (some ())) (suf.length + 1) =
-      (tapesCfg input (fun _ => w) (fun _ => o) (fun _ => o + w.length) out).withState none := by
-  induction suf generalizing pre with
-  | nil =>
-    subst hw
-    simp only [List.append_nil, List.length_nil, Nat.zero_add]
-    rw [runFrom_one]
-    refine step_tapesCfg (a := ⟨0, fun _ => (none, 0), none, none⟩) ?_ rfl rfl
-      (fun _ => rfl) (fun _ => by simp)
-    simp only [seekEnd, tr_ofTr, tapeOfList_add_length_sub]
-  | cons x suf ih =>
-    rw [List.length_cons, runFrom_succ_eq_step,
-      step_tapesCfg (a := ⟨0, fun _ => (none, 1), none, some ()⟩)
-        (h' := fun _ => o + (pre ++ [x]).length) ?_ rfl rfl (fun _ => rfl)
-        (fun _ => by simp; omega)]
-    · exact ih (pre ++ [x]) (by simp [hw])
-    · have : tapeOfList w (o + pre.length - o) = some x := by
-        grind [add_sub_cancel_left, tapeOfList_ofNat]
-      simp only [seekEnd, tr_ofTr, this]
-
-theorem runsBetween_seekEnd (w : List Symbol) (o : ℤ) (out : List Symbol) :
-    RunsBetween (seekEnd Symbol) (tapesCfg input (fun _ => w) (fun _ => o) (fun _ => o) out)
+/-- The upstream frontier scan on a word whose first cell lies at an arbitrary coordinate. -/
+theorem runsBetween_forwardWork (w : List Symbol) (o : ℤ) (out : List Symbol) :
+    RunsBetween (forwardWork Symbol) (tapesCfg input (fun _ => w) (fun _ => o) (fun _ => o) out)
       (tapesCfg input (fun _ => w) (fun _ => o) (fun _ => o + w.length) out)
       (w.length + 1) (w.length + 1 + 1) := by
-  have := runFrom_seekEnd (input := input) w w [] (by simp) o out
-  exact (RunsBetween.of_runFrom (by simpa using this)).mono le_rfl (by omega)
+  suffices RunsBetween (forwardWork Symbol)
+      (tapesCfg input (fun _ => w) (fun _ => o) (fun _ => o) out)
+      (tapesCfg input (fun _ => w) (fun _ => o) (fun _ => o + w.length) out)
+      (w.length + 1) (1 * (w.length + 1 + 1)) by simpa only [one_mul] using this
+  apply RunsBetween.of_runFrom
+  have h := congrArg (Cfg.shift (fun _ => o))
+    (runFrom_forwardWork (input := input) 1 w out (Nat.zero_add w.length))
+  rw [← runFrom_shift] at h
+  simpa [tapesCfg, Cfg.shift, Cfg.withState, add_comm] using h
 
 /-! ### Moving a word to the front of another -/
 
@@ -260,15 +240,7 @@ theorem runsBetween_prependWorkWord (w v : List Symbol) (oA oB : ℤ)
       (w.length + 1 + (w.length + 2)) (2 * (w.length + 1 + (w.length + 2) + 1)) := by
   let start := tapesCfg [] ![w, v] ![oA, oB] ![oA, oB] out
   let middle := tapesCfg [] ![w, v] ![oA, oB] ![oA + w.length, oB] out
-  have hscan : RunsBetween (forwardWork Symbol)
-      (tapesCfg [] (fun _ => w) (fun _ => oA) (fun _ => oA) out)
-      (tapesCfg [] (fun _ => w) (fun _ => oA) (fun _ => oA + w.length) out)
-      (w.length + 1) (1 * (w.length + 1 + 1)) := by
-    apply RunsBetween.of_runFrom
-    have h := congrArg (Cfg.shift (fun _ => oA))
-      (runFrom_forwardWork (input := ([] : List Symbol)) 1 w out (Nat.zero_add w.length))
-    rw [← runFrom_shift] at h
-    simpa [tapesCfg, Cfg.shift, Cfg.withState, add_comm] using h
+  have hscan := runsBetween_forwardWork (input := []) w oA out
   have hview : viewCfg (tapeEmb 0) start =
       tapesCfg [] (fun _ => w) (fun _ => oA) (fun _ => oA) out := by
     simp [start, tapeEmb_apply]
