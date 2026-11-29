@@ -100,10 +100,6 @@ private theorem size_promisedParityQuery (odd : Bool) (φ : CNF ℕ) :
       dsimp only [fullCNFSize]
       omega)
 
-private theorem computableInPolyTime_sub :
-    ComputableInPolyTime (fun xy : ℕ × ℕ => xy.1 - xy.2) (encPair encNat encNat) encNat :=
-  ComputableInPolyTime.binary_sub' (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
-
 private theorem sub_promisedParityQuery (φ : CNF ℕ) :
     SharpTwoSAT (promisedParityQuery false φ).val - SharpTwoSAT (promisedParityQuery true φ).val =
       SharpSAT φ := by
@@ -130,7 +126,7 @@ theorem SharpSH.not_computableInPowerExpTime_sharpTwoSAT_threeOccurrence
     simpa only [one_mul] using hsolver.comp_polyTime (computableInPolyTime_promisedParityQuery odd)
       (K := 3300) (size_promisedParityQuery odd) zero_le_one hp.le
   obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0)
-    computableInPolyTime_sub
+    ComputableInPolyTime.binary_sub
   have hpost : ComputableInPowerExpTime (fun xy : ℕ × ℕ => xy.1 - xy.2)
       (encPair encNat encNat) encNat (fun _ => 0) 0 := ⟨0, e, by simpa using he⟩
   have hsum := hpost.comp ((hcount false).prod (hcount true)) (b := 0) (K := 0)
@@ -162,6 +158,6 @@ theorem rSharpSH.not_computesWithErrorInPowerExpTime_sharpTwoSAT_threeOccurrence
       zero_le_one hp.le
   apply hSH p hp hp₁
   simpa only [sub_promisedParityQuery] using
-    (hcount false).combine_polyTime hp.le (hcount true) computableInPolyTime_sub
+    (hcount false).combine_polyTime hp.le (hcount true) ComputableInPolyTime.binary_sub
 
 end Cslib.Complexity
