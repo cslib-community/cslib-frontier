@@ -1530,8 +1530,14 @@ theorem SolvesWithErrorInPowerExpTime.KSAT_numVars_of_size {k : ℕ} (hk : 2 ≤
 [MITHardnessGroup2026SH, v2, §7, Theorem 7.1(a)], for fixed widths `k ≥ 2`.
 On each sparse leaf, amplification makes the error small enough that a shared random seed gives
 all counts correctly with probability at least `2 / 3`. The disjoint leaf contributions sum to
-the original count. Dense relabeling preserves width and model count, and the polynomial factor
-charges the original encoded length. -/
+the original count.
+
+The paper counts all declared variables, including unused ones (v2, footnote 2). Here
+`SharpKSAT` counts assignments to the occurring variables, and `CNF.numVars` measures
+their number. Dense relabeling preserves clause width and model count. The declared range
+initially consists of exactly those relabeled variables and is kept fixed for every leaf,
+including when its support shrinks. The polynomial factor charges the original encoded
+length. -/
 theorem ComputesWithErrorInPowerExpTime.SharpKSAT_numVars_of_size {k : ℕ} (hk : 2 ≤ k)
     {p : ℝ} (hp : 0 < p) (hp₁ : p < 1)
     (h : ComputesWithErrorInPowerExpTime (SharpKSAT k) encCNF encNat (1 / 3)
