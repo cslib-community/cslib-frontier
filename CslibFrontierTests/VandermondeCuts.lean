@@ -35,7 +35,7 @@ example (t : ℝ) : Real.transportCost (supplyDistance (1 / 8) (1 / 2) 1) t ≤
   transportCost_supplyDistance_le t (by norm_num) (by norm_num) le_rfl (by norm_num)
 
 -- The no-ports sources give the cut bound for every list of cuts writing the Vandermonde tables.
-example (K : Type) [Field K] (S : NoPortsSources K) :
+example (K : Type) [Field K] [Infinite K] (S : NoPortsSources K) :
     ∃ c : ℝ, 0 < c ∧ ∀ᶠ d : ℕ in Filter.atTop, Even d → ∀ L : ℕ,
       VandermondeCutRepresentable K d (d ⌈/⌉ 3) (d - d ⌈/⌉ 3) L →
         c * √(d : ℝ) ≤ Real.log (2 * d) ^ (5 / 4 : ℝ) * Real.log (2 * L) :=
