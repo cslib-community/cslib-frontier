@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy
 public import CslibFrontier.Logics.RealArithmetic.CircuitEquationEncoding
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ETRCounting
 import CslibFrontier.Computability.Complexity.RealAlgebraic.TwoBlockCounting
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Counting bounds for native families of shared real circuits
@@ -74,12 +75,9 @@ theorem realCircuitTwoBlock_mem_CountingLevel {r s : α → ℕ}
   have hword : ComputableInPolyTime word input encBits :=
     Program.realUniversalMatrix_word_polyTime program matrix
       (Program.realGateGuard_word_polyTime program hgate) hmatrix
-  have hencode : ComputableInPolyTime (encPair encUnary encBits)
-      (encPair encUnary encBits) encBits :=
-    ComputableInPolyTime.of_eq (f := encPair encUnary encBits) (encOut := encBits) fun _ => rfl
   refine (show PolyTimeReducible input encBits _ ExistsForallTheory from ?_).mem_CountingLevel
     existsForallTheory_mem_CountingLevel
-  refine ⟨fun a => encPair encUnary encBits (r a, word a), hencode.comp (hr.prod hword), ?_⟩
+  refine ⟨fun a => encPair encUnary encBits (r a, word a), (hr.prod hword).encoding_comp, ?_⟩
   intro a
   change _ ↔ encPair encUnary encBits (r a, word a) ∈ ExistsForallTheory
   dsimp only [word]
