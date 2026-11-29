@@ -674,23 +674,92 @@ private theorem mem_allRowsSupport_type1 (Q : OddFieldHalfSet F) (a : F) (b : Q.
       · exact (h2 ⟨hx, hy⟩).elim
       · exact (h3 ⟨hx, hy⟩).elim
 
+/-- Negation symmetry on `PuncturedPlane F`: `(x, y) ↦ (-x, -y)` swaps Type-1 and Type-2 rows
+with the same slope `a` and parameter `b`. -/
+private def negPlaneEquiv : PuncturedPlane F ≃ PuncturedPlane F where
+  toFun p := ⟨(-p.val.1, -p.val.2), fun h => p.property (Prod.ext
+    (neg_eq_zero.mp (congrArg Prod.fst h))
+    (neg_eq_zero.mp (congrArg Prod.snd h)))⟩
+  invFun p := ⟨(-p.val.1, -p.val.2), fun h => p.property (Prod.ext
+    (neg_eq_zero.mp (congrArg Prod.fst h))
+    (neg_eq_zero.mp (congrArg Prod.snd h)))⟩
+  left_inv _ := Subtype.ext (Prod.ext (neg_neg _) (neg_neg _))
+  right_inv _ := Subtype.ext (Prod.ext (neg_neg _) (neg_neg _))
+
+private theorem allRowsVec_type2_eq_type1_neg (Q : OddFieldHalfSet F) (a : F) (b : Q.set)
+    (p : PuncturedPlane F) :
+    allRowsVec Q (.type2 a b) p = allRowsVec Q (.type1 a b) (negPlaneEquiv p) := by
+  unfold allRowsVec negPlaneEquiv
+  simp only [Equiv.coe_fn_mk, neg_eq_zero, mul_neg]
+  have h1 : p.val.2 = -b.val ↔ -p.val.2 = b.val := by
+    constructor <;> intro h <;> linear_combination -h
+  have h2 : p.val.2 = a * p.val.1 - b.val ↔ -p.val.2 = -(a * p.val.1) + b.val := by
+    constructor <;> intro h <;> linear_combination -h
+  have h3 : p.val.2 = a * p.val.1 + b.val ↔ -p.val.2 = -(a * p.val.1) - b.val := by
+    constructor <;> intro h <;> linear_combination -h
+  simp only [h1, h2, h3]
+
 private theorem mem_allRowsSupport_type2 (Q : OddFieldHalfSet F) (a : F) (b : Q.set)
     (p : PuncturedPlane F) :
     p ∈ allRowsSupport Q (.type2 a b) ↔
       (p.val.1 = 0 ∧ p.val.2 = -b.val) ∨
       (-p.val.1 ∈ Q.set ∧ (p.val.2 = a * p.val.1 - b.val ∨ p.val.2 = a * p.val.1 + b.val)) := by
-  unfold allRowsSupport allRowsVec
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  split_ifs with h1 h2 h3
-  · exact ⟨fun _ => Or.inl h1, fun _ => by decide⟩
-  · exact ⟨fun _ => Or.inr ⟨h2.1, Or.inl h2.2⟩, fun _ => by decide⟩
-  · exact ⟨fun _ => Or.inr ⟨h3.1, Or.inr h3.2⟩, fun _ => by decide⟩
-  · constructor
-    · intro h; exact (h rfl).elim
-    · rintro (h | ⟨hx, hy | hy⟩)
-      · exact (h1 h).elim
-      · exact (h2 ⟨hx, hy⟩).elim
-      · exact (h3 ⟨hx, hy⟩).elim
+  have hmem : p ∈ allRowsSupport Q (.type2 a b) ↔
+      negPlaneEquiv p ∈ allRowsSupport Q (.type1 a b) := by
+    simp only [allRowsSupport, Finset.mem_filter, Finset.mem_univ, true_and,
+      allRowsVec_type2_eq_type1_neg]
+  rw [hmem, mem_allRowsSupport_type1]
+  simp only [negPlaneEquiv, Equiv.coe_fn_mk, neg_eq_zero, mul_neg]
+  have h1 : -p.val.2 = b.val ↔ p.val.2 = -b.val := by
+    constructor <;> intro h <;> linear_combination -h
+  have h2 : -p.val.2 = -(a * p.val.1) + b.val ↔ p.val.2 = a * p.val.1 - b.val := by
+    constructor <;> intro h <;> linear_combination -h
+  have h3 : -p.val.2 = -(a * p.val.1) - b.val ↔ p.val.2 = a * p.val.1 + b.val := by
+    constructor <;> intro h <;> linear_combination -h
+  simp only [h1, h2, h3]
+
+private theorem allRowsVec_inter_and_orth_of_disjoint (Q : OddFieldHalfSet F)
+    {i j : AllRowsIndex F Q}
+    (hdisj : ∀ p : PuncturedPlane F, ¬(p ∈ allRowsSupport Q i ∧ p ∈ allRowsSupport Q j)) :
+    #(allRowsSupport Q i ∩ allRowsSupport Q j) ≤ 2 ∧
+      ∑ p : PuncturedPlane F, allRowsVec Q i p * allRowsVec Q j p = 0 := by
+  refine ⟨?_, ?_⟩
+  · have hempty : allRowsSupport Q i ∩ allRowsSupport Q j = ∅ := by
+      rw [Finset.eq_empty_iff_forall_notMem]
+      exact fun p hp => hdisj p (Finset.mem_inter.mp hp)
+    simp [hempty]
+  · refine Finset.sum_eq_zero fun p _ => ?_
+    by_cases h1 : allRowsVec Q i p = 0
+    · simp [h1]
+    · by_cases h2 : allRowsVec Q j p = 0
+      · simp [h2]
+      · exact (hdisj p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩,
+          Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩⟩).elim
+
+private theorem allRowsVec_inter_and_orth_of_subset_pair (Q : OddFieldHalfSet F)
+    {i j : AllRowsIndex F Q} {p0 p1 : PuncturedPlane F} (hp : p0 ≠ p1)
+    (hinter : ∀ p : PuncturedPlane F,
+      p ∈ allRowsSupport Q i ∧ p ∈ allRowsSupport Q j → p = p0 ∨ p = p1)
+    (hsum : allRowsVec Q i p0 * allRowsVec Q j p0 + allRowsVec Q i p1 * allRowsVec Q j p1 = 0) :
+    #(allRowsSupport Q i ∩ allRowsSupport Q j) ≤ 2 ∧
+      ∑ p : PuncturedPlane F, allRowsVec Q i p * allRowsVec Q j p = 0 := by
+  have hsub : allRowsSupport Q i ∩ allRowsSupport Q j ⊆ {p0, p1} := by
+    intro p hmem
+    simpa [Finset.mem_insert, Finset.mem_singleton] using hinter p (Finset.mem_inter.mp hmem)
+  refine ⟨(Finset.card_le_card hsub).trans Finset.card_le_two, ?_⟩
+  rw [← Finset.sum_subset (Finset.subset_univ ({p0, p1} : Finset (PuncturedPlane F)))
+    (fun p _ hnot => by
+      by_cases h1 : allRowsVec Q i p = 0
+      · simp [h1]
+      · by_cases h2 : allRowsVec Q j p = 0
+        · simp [h2]
+        · exfalso
+          have := hinter p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩⟩
+          simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hnot
+          rcases this with rfl | rfl <;> tauto)]
+  rw [Finset.sum_pair hp]
+  exact hsum
 
 private theorem mem_allRowsSupport_type3 (Q : OddFieldHalfSet F) (c : {x : F // x ≠ 0})
     (p : PuncturedPlane F) :
@@ -857,19 +926,7 @@ private theorem type1_type1_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (
       · exact Q.ne_zero_of_mem hx1 hx2
       · exact hdisj_sum b.property b'.property (by linear_combination -(hy1.symm.trans hy2))
       · exact hb (Subtype.ext (by linear_combination -(hy1.symm.trans hy2)))
-    refine ⟨?_, ?_⟩
-    · have hempty : allRowsSupport Q (.type1 a b) ∩ allRowsSupport Q (.type1 a b') = ∅ := by
-        rw [Finset.eq_empty_iff_forall_notMem]
-        intro p hp
-        exact hdisj p (Finset.mem_inter.mp hp)
-      simp [hempty]
-    · refine Finset.sum_eq_zero fun p _ => ?_
-      by_cases hp1 : allRowsVec Q (.type1 a b) p = 0
-      · simp [hp1]
-      · by_cases hp2 : allRowsVec Q (.type1 a b') p = 0
-        · simp [hp2]
-        · exact (hdisj p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp1⟩,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp2⟩⟩).elim
+    exact allRowsVec_inter_and_orth_of_disjoint Q hdisj
   · have haa' : a - a' ≠ 0 := sub_ne_zero.mpr ha
     by_cases hb : b = b'
     · subst hb
@@ -918,22 +975,7 @@ private theorem type1_type1_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (
           · exfalso
             have : (a - a') * p.val.1 = 0 := by linear_combination hy1.symm.trans hy2
             exact Q.ne_zero_of_mem hx1 ((mul_eq_zero.mp this).resolve_left haa')
-        have hsub : allRowsSupport Q (.type1 a b) ∩ allRowsSupport Q (.type1 a' b) ⊆ {p0, p1} := by
-          intro p hp
-          simpa [Finset.mem_insert, Finset.mem_singleton] using hinter p (Finset.mem_inter.mp hp)
-        refine ⟨(Finset.card_le_card hsub).trans (Finset.card_le_two), ?_⟩
-        rw [← Finset.sum_subset (Finset.subset_univ ({p0, p1} : Finset (PuncturedPlane F)))
-          (fun p _ hp => by
-            by_cases h1 : allRowsVec Q (.type1 a b) p = 0
-            · simp [h1]
-            · by_cases h2' : allRowsVec Q (.type1 a' b) p = 0
-              · simp [h2']
-              · exfalso
-                have := hinter p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩,
-                  Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2'⟩⟩
-                simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hp
-                rcases this with rfl | rfl <;> tauto)]
-        rw [Finset.sum_pair hp_ne]
+        refine allRowsVec_inter_and_orth_of_subset_pair Q hp_ne hinter ?_
         have hv0 : allRowsVec Q (.type1 a b) p0 * allRowsVec Q (.type1 a' b) p0 = 1 := by
           simp [allRowsVec, p0]
         have hv1 : allRowsVec Q (.type1 a b) p1 * allRowsVec Q (.type1 a' b) p1 = -1 := by
@@ -983,22 +1025,7 @@ private theorem type1_type1_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (
           · exfalso
             have : (a - a') * p.val.1 = 0 := by linear_combination hy1.symm.trans hy2
             exact Q.ne_zero_of_mem hx1 ((mul_eq_zero.mp this).resolve_left haa')
-        have hsub : allRowsSupport Q (.type1 a b) ∩ allRowsSupport Q (.type1 a' b) ⊆ {p0, p1} := by
-          intro p hp
-          simpa [Finset.mem_insert, Finset.mem_singleton] using hinter p (Finset.mem_inter.mp hp)
-        refine ⟨(Finset.card_le_card hsub).trans (Finset.card_le_two), ?_⟩
-        rw [← Finset.sum_subset (Finset.subset_univ ({p0, p1} : Finset (PuncturedPlane F)))
-          (fun p _ hp => by
-            by_cases h1 : allRowsVec Q (.type1 a b) p = 0
-            · simp [h1]
-            · by_cases h2' : allRowsVec Q (.type1 a' b) p = 0
-              · simp [h2']
-              · exfalso
-                have := hinter p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩,
-                  Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2'⟩⟩
-                simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hp
-                rcases this with rfl | rfl <;> tauto)]
-        rw [Finset.sum_pair hp_ne]
+        refine allRowsVec_inter_and_orth_of_subset_pair Q hp_ne hinter ?_
         have hv0 : allRowsVec Q (.type1 a b) p0 * allRowsVec Q (.type1 a' b) p0 = 1 := by
           simp [allRowsVec, p0]
         have hv1 : allRowsVec Q (.type1 a b) p1 * allRowsVec Q (.type1 a' b) p1 = -1 := by
@@ -1151,31 +1178,6 @@ private theorem type1_type1_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (
       rw [Finset.sum_pair hp_ne, hvPos, hvNeg]
       norm_num
 
-/-- Negation symmetry on `PuncturedPlane F`: `(x, y) ↦ (-x, -y)` swaps Type-1 and Type-2 rows
-with the same slope `a` and parameter `b`. -/
-private def negPlaneEquiv : PuncturedPlane F ≃ PuncturedPlane F where
-  toFun p := ⟨(-p.val.1, -p.val.2), fun h => p.property (Prod.ext
-    (neg_eq_zero.mp (congrArg Prod.fst h))
-    (neg_eq_zero.mp (congrArg Prod.snd h)))⟩
-  invFun p := ⟨(-p.val.1, -p.val.2), fun h => p.property (Prod.ext
-    (neg_eq_zero.mp (congrArg Prod.fst h))
-    (neg_eq_zero.mp (congrArg Prod.snd h)))⟩
-  left_inv _ := Subtype.ext (Prod.ext (neg_neg _) (neg_neg _))
-  right_inv _ := Subtype.ext (Prod.ext (neg_neg _) (neg_neg _))
-
-private theorem allRowsVec_type2_eq_type1_neg (Q : OddFieldHalfSet F) (a : F) (b : Q.set)
-    (p : PuncturedPlane F) :
-    allRowsVec Q (.type2 a b) p = allRowsVec Q (.type1 a b) (negPlaneEquiv p) := by
-  unfold allRowsVec negPlaneEquiv
-  simp only [Equiv.coe_fn_mk, neg_eq_zero, mul_neg]
-  have h1 : p.val.2 = -b.val ↔ -p.val.2 = b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  have h2 : p.val.2 = a * p.val.1 - b.val ↔ -p.val.2 = -(a * p.val.1) + b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  have h3 : p.val.2 = a * p.val.1 + b.val ↔ -p.val.2 = -(a * p.val.1) - b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  simp only [h1, h2, h3]
-
 /-- Helper for Type 1 vs Type 3, capturing both intersection bound `≤ 2` and orthogonality. -/
 private theorem type1_type3_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F))
     (a : F) (b : Q.set) (c : {x : F // x ≠ 0}) :
@@ -1275,19 +1277,7 @@ theorem allRowsVec_inter_and_orthogonal (Q : OddFieldHalfSet F) (hodd : Odd (Fin
       · exact Q.ne_zero_of_mem hx2 (by simp [hx1])
       · exact Q.ne_zero_of_mem hx1 hx2
       · exact Q.disjoint_neg p.val.1 hx1 hx2
-    refine ⟨?_, ?_⟩
-    · have hempty : allRowsSupport Q (.type1 a b) ∩ allRowsSupport Q (.type2 a' b') = ∅ := by
-        rw [Finset.eq_empty_iff_forall_notMem]
-        intro p hp
-        exact hdisj p (Finset.mem_inter.mp hp)
-      simp [hempty]
-    · refine Finset.sum_eq_zero fun p _ => ?_
-      by_cases h1 : allRowsVec Q (.type1 a b) p = 0
-      · simp [h1]
-      · by_cases h2 : allRowsVec Q (.type2 a' b') p = 0
-        · simp [h2]
-        · exact (hdisj p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩⟩).elim
+    exact allRowsVec_inter_and_orth_of_disjoint Q hdisj
   have htype2_type3 :
       ∀ (a : F) (b : {x : F // x ∈ Q.set}) (c : {x : F // x ≠ 0}),
         #(allRowsSupport Q (.type2 a b) ∩ allRowsSupport Q (.type3 c)) ≤ 2 ∧
