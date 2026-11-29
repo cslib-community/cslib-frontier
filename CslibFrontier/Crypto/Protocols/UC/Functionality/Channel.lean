@@ -36,15 +36,19 @@ differences are conventions of this library:
   first activation of the sender after that; only a live message can be delivered. This mirrors a
   pulled protocol, where the sender can transmit only when it is activated after its key arrived.
 
-Nothing is proved about the functionalities here. They are the ideal objects of the one-time-pad
-secure channel construction, which is a separate development.
+Nothing is proved about the functionalities here. Each is given by its two step functions on
+the state, so that a construction can reason about one activation as a function. They are the
+ideal objects of the one-time-pad secure channel of
+`CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel.lean`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.AuthSlot`: one authenticated transmission, with the operations
   `AuthSlot.submit`, `AuthSlot.release` and `AuthSlot.read`.
-* `Cslib.Crypto.Protocols.UC.fauth`: the single-message authenticated channel.
-* `Cslib.Crypto.Protocols.UC.fsmt`: the single-message secure transmission functionality.
+* `Cslib.Crypto.Protocols.UC.fauth`: the single-message authenticated channel, with the steps
+  `AuthState.input` and `AuthState.backdoor`.
+* `Cslib.Crypto.Protocols.UC.fsmt`: the single-message secure transmission functionality, with
+  the steps `SmtState.input` and `SmtState.backdoor`.
 
 ## References
 
@@ -104,6 +108,21 @@ structure AuthState : Type where
   slot : AuthSlot := {}
   deriving DecidableEq, Repr
 
+/-- The step of `fauth` on the input `x` of party `i`, as a function of the state: the party's
+output and the next state. Only the sender `0` submits, and only the receiver `1` reads. -/
+def AuthState.input (dom : ℕ → List Bool → Bool) (i : Fin 2) (x : AuthInput) (s : AuthState) :
+    Option (List Bool) × AuthState :=
+  match x with
+  | .send w => (none, if i = 0 then { s with slot := s.slot.submit (dom s.secParam) w } else s)
+  | .recv => (if i = 1 then s.slot.read else none, s)
+
+/-- The step of `fauth` on the backdoor query `q`, as a function of the state: the reply and the
+next state. -/
+def AuthState.backdoor (q : AuthBackdoor) (s : AuthState) : Option (List Bool) × AuthState :=
+  match q with
+  | .leak => (s.slot.msg, s)
+  | .release => (none, { s with slot := s.slot.release })
+
 /-- Single-message authenticated channel from party `0` to party `1` for the message domain `dom`:
 two parties, static corruption, one message, queried backdoor. The sender submits a word of
 `dom κ`; the adversary reads it on the backdoor and decides when it is released; the receiver
@@ -117,15 +136,8 @@ def fauth (dom : ℕ → List Bool → Bool) :
     IdealFunctionality 2 AuthInput (List Bool) AuthBackdoor (Option (List Bool)) where
   State := AuthState
   init κ _ := pure { secParam := κ }
-  onInput i x s :=
-    match x with
-    | .send w =>
-      pure (none, if i = 0 then { s with slot := s.slot.submit (dom s.secParam) w } else s)
-    | .recv => pure (if i = 1 then s.slot.read else none, s)
-  onBackdoor q s :=
-    match q with
-    | .leak => pure (s.slot.msg, s)
-    | .release => pure (none, { s with slot := s.slot.release })
+  onInput i x s := pure (AuthState.input dom i x s)
+  onBackdoor q s := pure (AuthState.backdoor q s)
 
 /-! ### Secure message transmission -/
 
@@ -171,6 +183,29 @@ structure SmtState : Type where
   delivered : Bool := false
   deriving DecidableEq, Repr
 
+/-- The step of `fsmt` on the input `x` of party `i`, as a function of the state: the party's
+output and the next state. The sender `0` records the first valid message, and the message becomes
+live at an activation of the sender once the transmission is armed. Every input of the receiver
+`1` polls for the delivered message. -/
+def SmtState.input (dom : ℕ → List Bool → Bool) (i : Fin 2) (x : SmtInput) (s : SmtState) :
+    Option (List Bool) × SmtState :=
+  if i = 0 then
+    let s₁ : SmtState := match x with
+      | .send m => if s.msg.isNone && dom s.secParam m then { s with msg := some m } else s
+      | .recv => s
+    (none, if s₁.armed && s₁.msg.isSome then { s₁ with live := true } else s₁)
+  else
+    (if s.delivered then s.msg else none, { s with receiverActive := true })
+
+/-- The step of `fsmt` on the backdoor query `q`, as a function of the state: the status after the
+query and the next state. -/
+def SmtState.backdoor (q : SmtBackdoor) (s : SmtState) : SmtStatus × SmtState :=
+  let s₁ : SmtState := match q with
+    | .status => s
+    | .arm => { s with armed := true }
+    | .deliver => if s.live then { s with delivered := true } else s
+  ({ submitted := s₁.msg.isSome, live := s₁.live, receiverActive := s₁.receiverActive }, s₁)
+
 /-- Single-message secure transmission from party `0` to party `1` for the message domain `dom`:
 two parties, static corruption, one message, queried backdoor. The sender submits a message of
 `dom κ`. The adversary sees only the status flags `SmtStatus`. Once it has armed the transmission,
@@ -187,20 +222,7 @@ def fsmt (dom : ℕ → List Bool → Bool) :
     IdealFunctionality 2 SmtInput (List Bool) SmtBackdoor SmtStatus where
   State := SmtState
   init κ _ := pure { secParam := κ }
-  onInput i x s :=
-    if i = 0 then
-      let s₁ : SmtState := match x with
-        | .send m => if s.msg.isNone && dom s.secParam m then { s with msg := some m } else s
-        | .recv => s
-      pure (none, if s₁.armed && s₁.msg.isSome then { s₁ with live := true } else s₁)
-    else
-      pure (if s.delivered then s.msg else none, { s with receiverActive := true })
-  onBackdoor q s :=
-    let s₁ : SmtState := match q with
-      | .status => s
-      | .arm => { s with armed := true }
-      | .deliver => if s.live then { s with delivered := true } else s
-    pure ({ submitted := s₁.msg.isSome, live := s₁.live, receiverActive := s₁.receiverActive },
-      s₁)
+  onInput i x s := pure (SmtState.input dom i x s)
+  onBackdoor q s := pure (SmtState.backdoor q s)
 
 end Cslib.Crypto.Protocols.UC

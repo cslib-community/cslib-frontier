@@ -32,14 +32,16 @@ not that definition. The differences are conventions of this library:
 * *Keys are words.* The key law and the key domain are parameters, indexed by the security
   parameter, which the functionality stores when it starts.
 
-Nothing is proved about the functionality here. It is the ideal key source of the one-time-pad
-secure channel construction, which is a separate development.
+Nothing is proved about the functionality here. It is given by its two step functions on the
+state, and it is the ideal key source of the one-time-pad secure channel of
+`CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel.lean`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.KeState`: the state, with the flag operations `KeState.setReq`,
   `KeState.out` and `KeState.setOut`.
-* `Cslib.Crypto.Protocols.UC.fke`: the key exchange functionality.
+* `Cslib.Crypto.Protocols.UC.fke`: the key exchange functionality, with the steps
+  `KeState.input` and `KeState.backdoor`.
 
 ## References
 
@@ -91,6 +93,24 @@ def KeState.out (s : KeState) (i : Fin 2) : Bool :=
 def KeState.setOut (s : KeState) (i : Fin 2) : KeState :=
   if i = 0 then { s with out0 := true } else { s with out1 := true }
 
+/-- The step of `fke` on an activation of party `i`, as a function of the state: the party's
+output and the next state. The request is recorded, and the key is returned once the adversary has
+let party `i` obtain it. -/
+def KeState.input (i : Fin 2) (s : KeState) : Option (List Bool) × KeState :=
+  let s₁ : KeState := s.setReq i
+  (if s₁.out i then s₁.key else none, s₁)
+
+/-- The step of `fke` on the backdoor query `q`, as a function of the state, for the key domain
+`dom`: the request flags after the query and the next state. -/
+def KeState.backdoor (dom : ℕ → List Bool → Bool) (q : KeBackdoor) (s : KeState) :
+    (Bool × Bool) × KeState :=
+  let s₁ : KeState := match q with
+    | .status => s
+    | .deliver i => if s.key.isSome then s.setOut i else s
+    | .setKey k =>
+      if s.external && s.key.isNone && dom s.secParam k then { s with key := some k } else s
+  ((s₁.req0, s₁.req1), s₁)
+
 /-- Two-party key exchange for the key law `keyGen` and the key domain `dom`: two parties, static
 corruption, one key, queried backdoor. If no party is corrupted the key is drawn from `keyGen κ`
 at initialization; otherwise the adversary chooses it with `setKey`, once, in `dom κ`. An
@@ -108,15 +128,7 @@ def fke (keyGen : ℕ → ProbComp (List Bool)) (dom : ℕ → List Bool → Boo
     if C = ∅ then
       (fun k => ({ secParam := κ, external := false, key := some k } : KeState)) <$> keyGen κ
     else pure { secParam := κ, external := true, key := none }
-  onInput i _ s :=
-    let s₁ : KeState := s.setReq i
-    pure (if s₁.out i then s₁.key else none, s₁)
-  onBackdoor q s :=
-    let s₁ : KeState := match q with
-      | .status => s
-      | .deliver i => if s.key.isSome then s.setOut i else s
-      | .setKey k =>
-        if s.external && s.key.isNone && dom s.secParam k then { s with key := some k } else s
-    pure ((s₁.req0, s₁.req1), s₁)
+  onInput i _ s := pure (KeState.input i s)
+  onBackdoor q s := pure (KeState.backdoor dom q s)
 
 end Cslib.Crypto.Protocols.UC
