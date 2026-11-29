@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
+public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
-import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.Ring
 
@@ -221,7 +221,7 @@ private theorem row_interderivation (s : Finset ι) (v : ι → V)
   rcases s.eq_empty_or_nonempty with rfl | hs
   · have h (h1 : (1 : MvPolynomial (Literal V) R) ∈ F) : Bounded F 1 10 0 :=
       Bounded.input h1 ((card_support_monomial_le_one 0 1).trans (by decide)) (by simp)
-    simpa [linearRow, sumEqOnePoly, negProd] using And.intro h h
+    simpa [linearRow, negProd] using And.intro h h
   have hpdeg : (negProd (R := R) s v).totalDegree ≤ s.card :=
     (totalDegree_finsetProd _ _).trans
       ((Finset.sum_le_sum fun j (_ : j ∈ s) => totalDegree_X_le (R := R) (v j, false)).trans_eq
@@ -249,7 +249,7 @@ and pairwise collision inputs. Size counts supported monomials across all proof 
 theorem exists_isProof_prod_neg_of_one_sub_sum_pos (s : Finset ι) (v : ι → V)
     (hc : ∀ j ∈ s, complementAxiom (v j) ∈ F)
     (hp : ∀ j ∈ s, ∀ k ∈ s, j ≠ k → X (v j, true) * X (v k, true) ∈ F)
-    (h : 1 - ∑ j ∈ s, X (v j, true) ∈ F) :
+    (h : sumEqOnePoly s (fun j => (v j, true)) ∈ F) :
     ∃ ls, PC.IsProof F ls ∧ (∏ j ∈ s, X (v j, false)) ∈ ls ∧
       PC.size ls ≤ 10 * (s.card + 1) ^ 2 ∧ PC.degree ls ≤ s.card :=
   (row_interderivation s v hc hp).1 h
@@ -260,7 +260,7 @@ theorem exists_isProof_one_sub_sum_pos_of_prod_neg (s : Finset ι) (v : ι → V
     (hc : ∀ j ∈ s, complementAxiom (v j) ∈ F)
     (hp : ∀ j ∈ s, ∀ k ∈ s, j ≠ k → X (v j, true) * X (v k, true) ∈ F)
     (h : (∏ j ∈ s, X (v j, false)) ∈ F) :
-    ∃ ls, PC.IsProof F ls ∧ 1 - ∑ j ∈ s, X (v j, true) ∈ ls ∧
+    ∃ ls, PC.IsProof F ls ∧ sumEqOnePoly s (fun j => (v j, true)) ∈ ls ∧
       PC.size ls ≤ 10 * (s.card + 1) ^ 2 ∧ PC.degree ls ≤ s.card :=
   (row_interderivation s v hc hp).2 h
 

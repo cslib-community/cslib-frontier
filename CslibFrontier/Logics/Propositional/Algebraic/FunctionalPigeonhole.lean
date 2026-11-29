@@ -105,7 +105,7 @@ private theorem pigeonIndicator_eval_eq_zero {m n : ℕ} {R : Type*} [CommRing R
   rcases mem_algFPHP.1 hp with h | ⟨v, rfl⟩
   · rcases mem_algFPHPConstraints.1 h with ⟨i, rfl⟩ | ⟨i, j, j', hjj', rfl⟩ |
         ⟨i, i', j, hii', rfl⟩
-    · simp [algPHPPigeonPoly, sumEqOnePoly, bitPoint_pigeonIndicator, Finset.sum_ite_eq']
+    · simp [algPHPPigeonPoly, bitPoint_pigeonIndicator, Finset.sum_ite_eq']
     · simp only [map_mul, eval_X]
       by_cases hj : j = f i
       · rw [bitPoint_pigeonIndicator_of_ne R (fun e => hjj'.ne (hj.trans e.symm)), mul_zero]
@@ -126,9 +126,7 @@ private theorem exists_injective_eq_bitPoint {m n : ℕ} {R : Type*} [CommRing R
   have hex (i : Fin m) : ∃ j : Fin n, a (i, j) = 1 := by
     by_contra! hnone
     have hp := ha _ (algPHP_sublist_algFPHP.subset (algPHPPigeonPoly_mem_algPHP i))
-    simp only [algPHPPigeonPoly, sumEqOnePoly, map_sub, map_one, map_sum, eval_X,
-      fun j => (ha_bin (i, j)).resolve_right (hnone j), Finset.sum_const_zero, sub_zero] at hp
-    exact one_ne_zero hp
+    simp [algPHPPigeonPoly, fun j => (ha_bin (i, j)).resolve_right (hnone j)] at hp
   choose f hf1 using hex
   refine ⟨f, fun i i' hii' => by_contra fun hne => ?_, funext fun ⟨i, j⟩ => ?_⟩
   · have hmul : a (i, f i) * a (i', f i) = 0 := by

@@ -129,9 +129,10 @@ theorem IsProof.exists_functionalPigeonhole_pcr_refutation
   · by_cases hn : n = 0
     · subst n
       exact .inl (mem_functionalPigeonhole_toPCRPolys_iff.2 (.inl ⟨i, by simp⟩))
-    have hnz : (1 - ∑ j : Fin n, X ((i, j), true) : MvPolynomial _ R) ≠ 0 := by
+    have hnz : sumEqOnePoly (R := R) Finset.univ (fun j : Fin n => ((i, j), true)) ≠ 0 := by
       intro hz
       have he := congrArg (eval fun _ => (0 : R)) hz
+      rw [eval_sumEqOnePoly] at he
       simp at he
     refine .inr ⟨Nat.pos_of_ne_zero hn, hnz, ?_⟩
     simpa using PCR.exists_isProof_one_sub_sum_pos_of_prod_neg

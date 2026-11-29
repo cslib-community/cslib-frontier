@@ -39,8 +39,9 @@ example : IsBoolSolution (algOntoPHP 1 3 (ZMod 2)) (fun _ => true) := by
 
 -- Identifying the two variables in a row still counts the occupied coordinate twice.
 example : MvPolynomial.eval (fun _ : Unit => (1 : ℤ))
-    (sumEqOnePoly Finset.univ (fun _ : Fin 2 => ())) = -1 := by
-  norm_num [sumEqOnePoly]
+    (MvPolynomial.rename (fun _ : Fin 2 => ()) (sumEqOnePoly Finset.univ id)) = -1 := by
+  rw [rename_sumEqOnePoly, eval_sumEqOnePoly]
+  norm_num
 
 example : ¬ IsBoolSolution (algPHP 1 3 ℚ) (fun _ => true) := by
   intro h

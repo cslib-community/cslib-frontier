@@ -70,10 +70,9 @@ private theorem placementEval_prod (f : Fin m → Option (Fin n)) (i : Fin m) :
   | some k => exact Finset.prod_eq_zero (Finset.mem_univ k) (by simp)
 
 private theorem placementEval_linear (f : Fin m → Option (Fin n)) (i : Fin m) :
-    placementEval (R := R) f (1 - ∑ j : Fin n, X ((i, j), true)) =
+    placementEval (R := R) f (sumEqOnePoly Finset.univ (fun j : Fin n => ((i, j), true))) =
       if f i = none then 1 else 0 := by
-  simp only [map_sub, map_one, map_sum, placementEval_pos]
-  cases f i <;> simp
+  cases hi : f i <;> simp [placementEval, Literal.toPolyAssignment, placementBits, hi]
 
 private theorem placementEval_collision_ne_zero_iff [Nontrivial R]
     (f : Fin m → Option (Fin n)) (i k : Fin m) (j l : Fin n) :
@@ -209,7 +208,7 @@ public theorem lt_card_usedRows_of_isProof_functionalPigeonhole
 of the algebraic functional pigeonhole system on twin variables. -/
 public theorem lt_card_usedRows_of_isProof_algFPHPWithTwins
     (h : PC.IsProof (algFPHPWithTwins m n R) ls) (h1 : 1 ∈ ls) :
-    n < {i : Fin m | (1 - ∑ j : Fin n, X ((i, j), true)) ∈ ls}.ncard :=
+    n < {i : Fin m | sumEqOnePoly Finset.univ (fun j : Fin n => ((i, j), true)) ∈ ls}.ncard :=
   lt_card_usedRows (fun hp => mem_algFPHPWithTwins_iff.mp hp) placementEval_linear h h1
 
 /-- A PCR refutation of the functional pigeonhole CNF has at least `2 * n + 1` monomials,

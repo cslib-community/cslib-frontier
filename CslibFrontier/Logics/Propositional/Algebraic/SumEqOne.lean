@@ -29,6 +29,21 @@ variable {ι V R : Type*} [CommRing R]
 @[expose] noncomputable def sumEqOnePoly (s : Finset ι) (v : ι → V) : MvPolynomial V R :=
   1 - ∑ j ∈ s, X (v j)
 
+/-- The sum-to-one polynomial on an empty index set is the constant one. -/
+@[simp] theorem sumEqOnePoly_empty (v : ι → V) :
+    sumEqOnePoly (R := R) ∅ v = 1 := by
+  simp [sumEqOnePoly]
+
+/-- Renaming the variables composes the coordinate map with the renaming. -/
+@[simp] theorem rename_sumEqOnePoly {W : Type*} (f : V → W) (s : Finset ι) (v : ι → V) :
+    rename f (sumEqOnePoly (R := R) s v) = sumEqOnePoly s (fun j => f (v j)) := by
+  simp only [sumEqOnePoly, map_sub, map_one, map_sum, rename_X]
+
+/-- Evaluating a sum-to-one polynomial subtracts the sum of the selected values from one. -/
+@[simp] theorem eval_sumEqOnePoly (a : V → R) (s : Finset ι) (v : ι → V) :
+    eval a (sumEqOnePoly s v) = 1 - ∑ j ∈ s, a (v j) := by
+  simp only [sumEqOnePoly, map_sub, map_one, map_sum, eval_X]
+
 /-- A sum-to-one polynomial has total degree at most one. -/
 theorem totalDegree_sumEqOnePoly_le (s : Finset ι) (v : ι → V) :
     (sumEqOnePoly (R := R) s v).totalDegree ≤ 1 :=

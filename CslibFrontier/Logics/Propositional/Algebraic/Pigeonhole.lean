@@ -183,7 +183,7 @@ theorem totalDegree_algPHPPigeonPoly_le (i : Fin m) :
 /-- With no holes (`n = 0`), every pigeon axiom equals `1`. -/
 theorem algPHPPigeonPoly_zero (i : Fin m) :
     (algPHPPigeonPoly (n := 0) (R := R) i) = 1 := by
-  simp [algPHPPigeonPoly, sumEqOnePoly]
+  simp [algPHPPigeonPoly]
 
 /-- Rewriting `IsBoolSolution` on `algFPHP` in terms of `algFPHPConstraints`. -/
 theorem isBoolSolution_algFPHP_iff_constraints {m n : ℕ} {R : Type*} [CommRing R]
@@ -206,12 +206,12 @@ theorem isBoolSolution_algPHP_iff (x : Fin m × Fin n → Bool) :
     refine ⟨fun i => ?_, fun i i' j hij => ?_⟩
     · have hp := h _ (List.mem_append_left _ (mem_algPHPPigeonAxioms.2 ⟨i, rfl⟩))
       symm
-      simpa [algPHPPigeonPoly, sumEqOnePoly, sub_eq_zero] using hp
+      simpa [algPHPPigeonPoly, sub_eq_zero] using hp
     · simpa using h _ (List.mem_append_right _ (mem_algPHPHoleAxioms.2 ⟨i, i', j, hij, rfl⟩))
   · rintro ⟨hrow, hcol⟩ p hp
     rcases List.mem_append.1 hp with hp | hp
     · obtain ⟨i, rfl⟩ := mem_algPHPPigeonAxioms.1 hp
-      simp [algPHPPigeonPoly, sumEqOnePoly, hrow]
+      simp [algPHPPigeonPoly, hrow]
     · obtain ⟨i, i', j, hij, rfl⟩ := mem_algPHPHoleAxioms.1 hp
       simpa using hcol i i' j hij
 
@@ -222,7 +222,7 @@ private theorem isBoolSolution_onto (F : List (MvPolynomial (Fin m × Fin n) R))
   rw [isBoolSolution_append_boolAxioms, isBoolSolution_append_boolAxioms]
   simp only [IsBoolSolution, List.mem_append, or_imp, forall_and]
   refine and_congr_right fun _ => ?_
-  simpa [algPHPOntoAxioms, sumEqOnePoly, sub_eq_zero] using
+  simpa [algPHPOntoAxioms, sub_eq_zero] using
     (forall_congr' fun j : Fin n => (eq_comm : (1 : R) = ∑ i, bitPoint x (i, j) ↔ _))
 
 /-- Onto algebraic PHP additionally has all column sums equal to one in `R`. -/
