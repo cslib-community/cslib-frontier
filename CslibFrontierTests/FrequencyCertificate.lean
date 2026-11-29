@@ -148,6 +148,13 @@ example : ¬ (-1 / 2 : ℝ) ≤ 20 * Real.logb 10 ‖sk.toSystem.transferFunctio
   push_cast at h'
   exact h'
 
+/-- The violation has a positive gain below `10 ^ (-1 / 40)`. -/
+example : 0 < ‖sk.toSystem.transferFunction (5000 * I) 0 0‖ ∧
+    ‖sk.toSystem.transferFunction (5000 * I) 0 0‖ < (10 : ℝ) ^ ((-1 / 2 : ℝ) / 20) := by
+  have h := (sk.dbGeVerdict_violated sk_wide_pass).2.2
+  push_cast at h
+  exact h
+
 /-- The same through `γ²`, and the exact squared gain at `ω = 5000` from the witness-point check
 alone, without the search. -/
 example : sk.gainGeVerdict 0 0 ⟨0, some 5000⟩ (8913 / 10000) = .violated 5000 := by decide +kernel

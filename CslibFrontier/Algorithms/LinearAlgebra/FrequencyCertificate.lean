@@ -122,7 +122,8 @@ no witness and is reported `inconclusive`.
   checks decide `x ≤ 10 ^ (L / 10)` and `10 ^ (L / 10) ≤ x`.
 * `RatLTI.sq_norm_eq_sqGainAt`: the exact squared gain at an accepted rational frequency.
 * `RatLTI.gainLeVerdict_holds`, `RatLTI.gainGeVerdict_holds`, `RatLTI.dbLeVerdict_holds`,
-  `RatLTI.dbGeVerdict_holds`: each verdict is correct.
+  `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.dbGeVerdict_violated`: a lower
+  decibel violation has a positive gain below `10 ^ (L / 20)`.
 * `RatLTI.dcGain_eq`, `RatLTI.transferFunction_zero_eq`: the DC gain.
 -/
 
@@ -895,10 +896,10 @@ of the matrix inverse), and `spec` fails at `ω`. `inconclusive`: nothing. -/
         G.toSystem.A.map (algebraMap ℝ ℂ)) ∧ ¬ spec ω
   | inconclusive => True
 
-/-- `proved` if the check `ok` accepts, otherwise `violated ω` for a found witness `ω`, otherwise
-`inconclusive`. -/
-@[expose] def ofCheck (ok : Bool) (w : Option ℚ) : GainVerdict :=
-  if ok then proved else match w with
+/-- `proved` if the check `ok` accepts, otherwise `violated ω` for a witness `ω` returned by the
+search `w`, otherwise `inconclusive`. The search is a thunk, run only when `ok` is `false`. -/
+@[expose] def ofCheck (ok : Bool) (w : Unit → Option ℚ) : GainVerdict :=
+  if ok then proved else match w () with
     | some ω => violated ω
     | none => inconclusive
 
@@ -921,15 +922,16 @@ steps; the result is the final pair of ends. -/
     else if sm * Cslib.RealRoot.evalAt P b < 0 then bisectSign P fuel m b
     else [a, b]
 
-/-- **Candidate witnesses** (untrusted search). Rational frequencies at which to look for a
-negative value of `P (ω²)` on the band `B`: the band's edges (for a half-line, a point beyond the
-Cauchy bound of `P (ω²)`, past which its sign is constant), the ends inside the band of the
-isolating intervals of the real roots of `P (ω²)` (`Cslib.RealRoot.isolateRoots`), each refined
-by `32` steps of `bisectSign`, and the midpoints of consecutive such points. Between consecutive
-roots `P (ω²)` has constant sign, so these points sample every sign of `P (ω²)` on the band, and
-the refined ends lie close to the roots, which matters where the negative values are confined
-near a pole of the gain. Nothing about the list is proved: every candidate is checked by
-`RatLTI.pointOk`. -/
+/-- **Candidate witnesses** (untrusted sampling heuristic). Rational frequencies at which to look
+for a negative value of `P (ω²)` on the band `B`: the band's edges (for a half-line, a point
+beyond the Cauchy bound of `P (ω²)`, past which its sign is constant), the ends inside the band of
+the isolating intervals of the real roots of `P (ω²)` (`Cslib.RealRoot.isolateRoots`), each
+refined by `32` steps of `bisectSign`, and the midpoints of consecutive such points. The refined
+ends lie close to the roots, which matters where the negative values are confined near a pole of
+the gain. The samples need not meet every sign of `P (ω²)` on the band: a rational point never
+attains a zero at an irrational root, such as `ω = √2` for `P (u) = u - 2` on `[0, 2]`, and the
+completeness theorem for `isolateRoots` assumes a separable polynomial, which is not required
+here. Nothing about the list is proved: every candidate is checked by `RatLTI.pointOk`. -/
 @[expose] def witnessCandidates (P : List ℚ) (B : FreqBand) : List ℚ :=
   let Pω := spreadSq P
   let lo := max B.lo 0
@@ -988,7 +990,7 @@ found witness violates it if `bad` at an accepted point refutes it. -/
 private theorem holds_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool} {P : List ℚ}
     {bad : ℚ → Bool} {spec : ℝ → Prop} (hok : ok = true → ∀ ω, B.Mem ω → spec ω)
     (hbad : ∀ ω : ℚ, G.pointOk B ω = true → bad (G.sqGainAt i j ω) = true → ¬ spec ω) :
-    (GainVerdict.ofCheck ok (G.findWitness i j P B bad)).Holds G B spec := by
+    (GainVerdict.ofCheck ok fun _ => G.findWitness i j P B bad).Holds G B spec := by
   unfold GainVerdict.ofCheck
   split_ifs with h
   · exact hok h
@@ -999,32 +1001,46 @@ private theorem holds_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool}
       obtain ⟨hB, hU, -⟩ := G.sq_norm_eq_sqGainAt hf.1 i j
       exact ⟨hB, hU, hbad ω hf.1 hf.2⟩
 
+/-- A `violated ω` verdict from `ofCheck` with the search `findWitness` names an accepted point
+`ω` at which the squared gain satisfies `bad`. -/
+private theorem pointOk_of_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool}
+    {P : List ℚ} {bad : ℚ → Bool} {ω : ℚ}
+    (h : GainVerdict.ofCheck ok (fun _ => G.findWitness i j P B bad) = .violated ω) :
+    G.pointOk B ω = true ∧ bad (G.sqGainAt i j ω) = true := by
+  unfold GainVerdict.ofCheck at h
+  split_ifs at h
+  rcases hw : G.findWitness i j P B bad with _ | ω'
+  · simp only [hw, reduceCtorEq] at h
+  · simp only [hw, GainVerdict.violated.injEq] at h
+    subst h
+    simpa only [Bool.and_eq_true] using List.find?_some hw
+
 /-- **Upper gain verdict**: `gainLe`, or a rational `ω` in the band with `γ² < N (ω²) / Q (ω²)`,
 searched where `γ² Q - N` is negative. -/
 @[expose] def gainLeVerdict (i : Fin p) (j : Fin m) (B : FreqBand) (γsq : ℚ) : GainVerdict :=
-  .ofCheck (G.gainLe i j B γsq) (G.findWitness i j
-    (CoeffList.sub (CoeffList.smul γsq G.gainDen) (G.gainNum i j)) B fun g => decide (γsq < g))
+  .ofCheck (G.gainLe i j B γsq) fun _ => G.findWitness i j
+    (CoeffList.sub (CoeffList.smul γsq G.gainDen) (G.gainNum i j)) B fun g => decide (γsq < g)
 
 /-- **Lower gain verdict**: `gainGe`, or a rational `ω` in the band with `N (ω²) / Q (ω²) < γ²`,
 searched where `N - γ² Q` is negative. -/
 @[expose] def gainGeVerdict (i : Fin p) (j : Fin m) (B : FreqBand) (γsq : ℚ) : GainVerdict :=
-  .ofCheck (G.gainGe i j B γsq) (G.findWitness i j
-    (CoeffList.sub (G.gainNum i j) (CoeffList.smul γsq G.gainDen)) B fun g => decide (g < γsq))
+  .ofCheck (G.gainGe i j B γsq) fun _ => G.findWitness i j
+    (CoeffList.sub (G.gainNum i j) (CoeffList.smul γsq G.gainDen)) B fun g => decide (g < γsq)
 
 /-- **Upper decibel verdict** for the level `L`: `gainLe` with `γ²` and `dbLe γ² L`, or a
 rational `ω` in the band whose squared gain `g` fails `dbLe g L`, that is `10 ^ (L / 10) < g`,
 searched as in `gainLeVerdict`. -/
 @[expose] def dbLeVerdict (i : Fin p) (j : Fin m) (B : FreqBand) (γsq L : ℚ) : GainVerdict :=
-  .ofCheck (G.gainLe i j B γsq && dbLe γsq L) (G.findWitness i j
-    (CoeffList.sub (CoeffList.smul γsq G.gainDen) (G.gainNum i j)) B fun g => !dbLe g L)
+  .ofCheck (G.gainLe i j B γsq && dbLe γsq L) fun _ => G.findWitness i j
+    (CoeffList.sub (CoeffList.smul γsq G.gainDen) (G.gainNum i j)) B fun g => !dbLe g L
 
 /-- **Lower decibel verdict** for the level `L`: `gainGe` with `γ²` and `dbGe γ² L`, or a
 rational `ω` in the band whose squared gain `g > 0` fails `dbGe g L`, that is
 `g < 10 ^ (L / 10)`, searched as in `gainGeVerdict`. -/
 @[expose] def dbGeVerdict (i : Fin p) (j : Fin m) (B : FreqBand) (γsq L : ℚ) : GainVerdict :=
-  .ofCheck (G.gainGe i j B γsq && dbGe γsq L) (G.findWitness i j
+  .ofCheck (G.gainGe i j B γsq && dbGe γsq L) fun _ => G.findWitness i j
     (CoeffList.sub (G.gainNum i j) (CoeffList.smul γsq G.gainDen)) B
-    fun g => decide (0 < g) && !dbGe g L)
+    fun g => decide (0 < g) && !dbGe g L
 
 /-- **The upper gain verdict is correct**: proved means `‖H (ω * I) i j‖² ≤ γ²` on the band;
 `violated ω` means `γ² < ‖H (ω * I) i j‖²` at `ω` in the band, where `i ω I - A` is invertible. -/
@@ -1059,29 +1075,53 @@ theorem dbLeVerdict_holds (i : Fin p) (j : Fin m) (B : FreqBand) (γsq L : ℚ) 
     rw [← hsq, ← sq_ten_rpow]
     exact pow_le_pow_left₀ (norm_nonneg _) hle 2
 
+/-- At an accepted point where the squared gain `g` satisfies `0 < g` and fails `dbGe g L`, the
+gain is positive and below `10 ^ (L / 20)`. -/
+private theorem dbGe_point {i : Fin p} {j : Fin m} {B : FreqBand} {L ω : ℚ}
+    (hω : G.pointOk B ω = true)
+    (hg : (decide (0 < G.sqGainAt i j ω) && !dbGe (G.sqGainAt i j ω) L) = true) :
+    0 < ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ ∧
+      ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ < (10 : ℝ) ^ ((L : ℝ) / 20) := by
+  have hsq := (G.sq_norm_eq_sqGainAt hω i j).2.2
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hg
+  obtain ⟨hpos, hg'⟩ := hg
+  have hpos' : (0 : ℝ) < G.sqGainAt i j ω := by exact_mod_cast hpos
+  have hH : 0 < ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ := by
+    by_contra h0
+    rw [not_lt, norm_le_zero_iff] at h0
+    rw [h0, norm_zero] at hsq
+    linarith [hsq ▸ hpos']
+  refine ⟨hH, lt_of_not_ge fun hle => ?_⟩
+  refine Bool.false_ne_true (hg' ▸ dbGe_eq_true_iff.2 ⟨hpos', ?_⟩)
+  rw [← hsq, ← sq_ten_rpow]
+  exact pow_le_pow_left₀ (by positivity) hle 2
+
 /-- **The lower decibel verdict is correct**: proved means `L ≤ 20 log₁₀ ‖H (ω * I) i j‖` on the
-band; `violated ω` means that this fails at `ω` in the band, where `i ω I - A` is invertible and
-the gain is nonzero, so that `‖H (ω * I) i j‖ < 10 ^ (L / 20)`. -/
+band; `violated ω` means that this fails at `ω` in the band, where `i ω I - A` is invertible.
+Since `Real.logb 10 0 = 0`, the failure alone does not exclude a zero gain;
+`dbGeVerdict_violated` adds that the gain at `ω` is positive and below `10 ^ (L / 20)`. -/
 theorem dbGeVerdict_holds (i : Fin p) (j : Fin m) (B : FreqBand) (γsq L : ℚ) :
     (G.dbGeVerdict i j B γsq L).Holds G B
       fun ω => (L : ℝ) ≤ 20 * Real.logb 10 ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ := by
   refine G.holds_ofCheck (fun h _ hω => ?_) fun ω hω hg hle => ?_
   · simp only [Bool.and_eq_true] at h
     exact G.db_le_of_gainGe h.1 h.2 hω
-  · have hsq := (G.sq_norm_eq_sqGainAt hω i j).2.2
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hg
-    obtain ⟨hpos, hg'⟩ := hg
-    have hpos' : (0 : ℝ) < G.sqGainAt i j ω := by exact_mod_cast hpos
-    have hH : 0 < ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ := by
-      by_contra h0
-      rw [not_lt, norm_le_zero_iff] at h0
-      rw [h0, norm_zero] at hsq
-      linarith [hsq ▸ hpos']
+  · obtain ⟨hH, hlt⟩ := G.dbGe_point hω hg
     have h1 := (Real.le_logb_iff_rpow_le (b := 10) (by norm_num) hH).1
       (show (L : ℝ) / 20 ≤ _ by linarith)
-    refine Bool.false_ne_true (hg' ▸ dbGe_eq_true_iff.2 ⟨hpos', ?_⟩)
-    rw [← hsq, ← sq_ten_rpow]
-    exact pow_le_pow_left₀ (by positivity) h1 2
+    exact absurd h1 (not_le.2 hlt)
+
+/-- **A lower decibel violation has a positive gain**: if `dbGeVerdict` returns `violated ω`, then
+`ω` is in the band, `i ω I - A` is invertible and `0 < ‖H (ω * I) i j‖ < 10 ^ (L / 20)`. -/
+theorem dbGeVerdict_violated {i : Fin p} {j : Fin m} {B : FreqBand} {γsq L ω : ℚ}
+    (h : G.dbGeVerdict i j B γsq L = .violated ω) :
+    B.Mem ω ∧ IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+        G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      0 < ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ ∧
+      ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ < (10 : ℝ) ^ ((L : ℝ) / 20) := by
+  obtain ⟨hω, hg⟩ := G.pointOk_of_ofCheck h
+  obtain ⟨hB, hU, -⟩ := G.sq_norm_eq_sqGainAt hω i j
+  exact ⟨hB, hU, G.dbGe_point hω hg⟩
 
 end RatLTI
 
