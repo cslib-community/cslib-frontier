@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.GroupTheory.Perm.Support
 public import Mathlib.LinearAlgebra.Matrix.Permanent
