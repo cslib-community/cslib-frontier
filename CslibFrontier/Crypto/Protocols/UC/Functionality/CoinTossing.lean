@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Uniform
+import Mathlib.Algebra.Ring.BooleanRing
 
 /-!
 # Ideal UC Two-Party Coin-Tossing Functionality
@@ -32,10 +34,6 @@ def unifBool : ProbComp Bool := do
   let x ← ProbComp.unifFin 1
   return decide (x.val = 1)
 
-private def xorEquiv (k : Bool) : Bool ≃ Bool :=
-  ⟨(· ^^ k), (· ^^ k), fun b => by cases b <;> cases k <;> rfl,
-    fun b => by cases b <;> cases k <;> rfl⟩
-
 /-- `unifBool` makes at most one call. -/
 theorem unifBool_isQueryBounded : unifBool.IsQueryBounded 1 :=
   ((OracleComp.IsCostBounded.query (1 : ℕ)).bind fun _ =>
@@ -57,12 +55,14 @@ theorem eval_unifBool_apply (b : Bool) : unifBool.eval b = (2 : ℝ≥0∞)⁻¹
 /-- Masking a uniform Boolean draw on the right by `k` preserves the distribution. -/
 theorem eval_unifBool_bind_xor (k : Bool) {α : Type} (f : Bool → PMF α) :
     unifBool.eval.bind (fun b => f (b ^^ k)) = unifBool.eval.bind f := by
-  rw [eval_unifBool]; exact Cslib.Probability.PMF.uniformOfFintype_bind_equiv (xorEquiv k) f
+  simpa only [eval_unifBool, ← Bool.add_eq_xor] using
+    Cslib.Probability.PMF.uniformOfFintype_bind_add_right k f
 
 /-- Masking a uniform Boolean draw on the left by `k` preserves the distribution. -/
 theorem eval_unifBool_bind_xor_left (k : Bool) {α : Type} (f : Bool → PMF α) :
     unifBool.eval.bind (fun b => f (k ^^ b)) = unifBool.eval.bind f := by
-  simpa only [Bool.xor_comm] using eval_unifBool_bind_xor k f
+  simpa only [eval_unifBool, ← Bool.add_eq_xor] using
+    Cslib.Probability.PMF.uniformOfFintype_bind_add_left k f
 
 /-- Party inputs to `fcoin`: `toss` initiates participation and `query` polls for output. -/
 inductive CoinTossInput : Type | toss | query deriving DecidableEq, Repr
