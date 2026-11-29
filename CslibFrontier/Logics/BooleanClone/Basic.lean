@@ -101,5 +101,34 @@ theorem binaryTable_eq (f : (Fin 2 → Bool) → Bool) :
   conv_lhs => rw [ha]
   cases h₀ : a 0 <;> cases h₁ : a 1 <;> simp [binaryTable, h₀, h₁]
 
+/-- Coordinatewise Boolean dual `!(f (!a₁, ..., !aₙ))`. -/
+@[expose] def dualFun {n : ℕ} (f : (Fin n → Bool) → Bool) : (Fin n → Bool) → Bool :=
+  fun a ↦ !(f fun i ↦ !(a i))
+
+/-- Double dual recovers the original Boolean function. -/
+@[simp] theorem dualFun_dualFun {n : ℕ} (f : (Fin n → Bool) → Bool) :
+    dualFun (dualFun f) = f := by
+  funext a
+  simp [dualFun]
+
+/-- Coordinatewise dual of a positive-arity Boolean clone. -/
+@[expose] def dualClone (C : BooleanClone) : BooleanClone where
+  operations n := {f | dualFun f ∈ C.operations n}
+  nullary := by
+    ext f
+    simp only [Set.mem_ofPred_eq, C.nullary, Set.mem_empty_iff_false]
+  projection i := by
+    have h : dualFun (fun a : Fin _ → Bool ↦ a i) = fun a ↦ a i := by
+      funext a; simp [dualFun]
+    rw [Set.mem_ofPred_eq, h]
+    exact C.projection i
+  comp {m n} hm hn {f g} hf hg := by
+    simp only [Set.mem_ofPred_eq] at hf hg ⊢
+    have h : dualFun (fun a ↦ f (fun i ↦ g i a)) =
+        fun a ↦ dualFun f (fun i ↦ dualFun (g i) a) := by
+      funext a; simp [dualFun]
+    rw [h]
+    exact C.comp hm hn hf hg
+
 end BooleanClone
 end Cslib.Logic

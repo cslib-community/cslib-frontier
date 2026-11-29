@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Logics.BooleanClone.Basic
 public import CslibFrontier.Logics.Polymorphism
+public import CslibFrontier.Foundations.Data.BitString.Affine
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import Mathlib.Tactic.FinCases
@@ -258,5 +259,38 @@ theorem isPolymorphism_evenParity4_of_parity_clone (C : Cslib.Logic.BooleanClone
         using 1
       funext x; dsimp only [h₃]; congr 1; funext i; fin_cases i <;> rfl
     exact hsquare h₃ hh₃ hb3
+
+/-- Preserving `evenParity4` is equivalent to `BitString.IsAffine`. -/
+theorem isPolymorphism_evenParity4_iff_isAffine {n : ℕ} (f : (Fin n → Bool) → Bool) :
+    IsPolymorphism f evenParity4 ↔ BitString.IsAffine f := by
+  constructor
+  · intro hf x y z
+    have hmem : ∀ j : Fin n, ![x j, y j, z j, (x + y + z) j] ∈ evenParity4 := fun j ↦ by
+      simp only [evenParity4, Set.mem_ofPred_eq, Pi.add_apply, Bool.add_eq_xor,
+        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.cons_val_three]
+      cases x j <;> cases y j <;> cases z j <;> rfl
+    have hres := hf (fun j ↦ ![x j, y j, z j, (x + y + z) j]) hmem
+    simp only [evenParity4, Set.mem_ofPred_eq] at hres
+    have hx : (fun j ↦ ![x j, y j, z j, (x + y + z) j] 0) = x := rfl
+    have hy : (fun j ↦ ![x j, y j, z j, (x + y + z) j] 1) = y := rfl
+    have hz : (fun j ↦ ![x j, y j, z j, (x + y + z) j] 2) = z := rfl
+    have hxyz : (fun j ↦ ![x j, y j, z j, (x + y + z) j] 3) = x + y + z := rfl
+    rw [hx, hy, hz, hxyz] at hres
+    simp only [Bool.add_eq_xor]
+    generalize f x = a, f y = b, f z = c, f (x + y + z) = d at hres ⊢
+    cases a <;> cases b <;> cases c <;> cases d <;> simp_all
+  · intro hf a ha
+    have h3 : (fun j ↦ a j 3) = (fun j ↦ a j 0) + (fun j ↦ a j 1) + (fun j ↦ a j 2) := by
+      funext j
+      have hj := ha j
+      simp only [evenParity4, Set.mem_ofPred_eq] at hj
+      simp only [Pi.add_apply, Bool.add_eq_xor]
+      generalize a j 0 = b0, a j 1 = b1, a j 2 = b2, a j 3 = b3 at hj ⊢
+      cases b0 <;> cases b1 <;> cases b2 <;> cases b3 <;> simp_all
+    have haff := hf (fun j ↦ a j 0) (fun j ↦ a j 1) (fun j ↦ a j 2)
+    rw [← h3] at haff
+    simp only [evenParity4, Set.mem_ofPred_eq, haff, Bool.add_eq_xor]
+    generalize f (fun j ↦ a j 0) = b0, f (fun j ↦ a j 1) = b1, f (fun j ↦ a j 2) = b2
+    cases b0 <;> cases b1 <;> cases b2 <;> rfl
 
 end Cslib.Logic.BooleanClone

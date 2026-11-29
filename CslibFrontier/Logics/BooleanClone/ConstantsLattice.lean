@@ -589,84 +589,54 @@ private theorem or_mem_of_monotone_not_andClass {C : BooleanClone} (hC : Contain
     · rfl
 
 /-- Helper: if a monotone function in a constant-containing clone is not a disjunction, the clone
-contains `AND`. -/
+contains `AND` (derived from `or_mem_of_monotone_not_andClass` by Boolean duality). -/
 private theorem and_mem_of_monotone_not_orClass {C : BooleanClone} (hC : ContainsConstants C)
     {n : ℕ} {f : (Fin n → Bool) → Bool} (hf : f ∈ C.operations n) (hmono : Monotone f)
     (hnot : ¬ ConstantsCloneClass.orClass.Invariants f) : andOp ∈ C.operations 2 := by
-  classical
-  have hne : ∃ p, f p = false := by
-    by_contra h; push Not at h
-    exact hnot (Or.inl fun a ↦ Bool.eq_true_of_not_eq_false (h a))
-  have hpair : ∃ p₁ p₂ : Fin n → Bool,
-      f p₁ = false ∧ f p₂ = false ∧ f (fun i ↦ p₁ i || p₂ i) = true := by
-    by_contra hall; push Not at hall
-    have hclosed : ∀ p₁ p₂, f p₁ = false → f p₂ = false → f (fun i ↦ p₁ i || p₂ i) = false :=
-      fun p₁ p₂ h1 h2 ↦ Bool.eq_false_iff.mpr (hall p₁ p₂ h1 h2)
-    let M : Finset (Fin n → Bool) := Finset.univ.filter fun p ↦ f p = false
-    have hMne : M.Nonempty := by
-      obtain ⟨p, hp⟩ := hne; exact ⟨p, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp⟩⟩
-    have hsup_mem : ∀ T : Finset (Fin n → Bool), T.Nonempty → (∀ p ∈ T, f p = false) →
-        f (fun i ↦ decide (∃ p ∈ T, p i = true)) = false := by
-      intro T
-      induction T using Finset.induction_on with
-      | empty => intro h; exact absurd h Finset.not_nonempty_empty
-      | @insert p T hp ih =>
-        intro _ hT
-        by_cases hTe : T.Nonempty
-        · have h1 := hT p (Finset.mem_insert_self p T)
-          have h2 := ih hTe (fun q hq ↦ hT q (Finset.mem_insert_of_mem hq))
-          convert hclosed p (fun i ↦ decide (∃ q ∈ T, q i = true)) h1 h2 using 1
-          congr 1; funext i; simp only [Finset.mem_insert, exists_eq_or_imp]; cases p i <;> simp
-        · rw [Finset.not_nonempty_iff_eq_empty] at hTe; subst hTe
-          convert hT p (Finset.mem_singleton_self p) using 1
-          congr 1; funext i; simp
-    let s : Finset (Fin n) := Finset.univ.filter fun i ↦ ∀ p ∈ M, p i = false
-    have hfs : f (fun i ↦ decide (i ∉ s)) = false := by
-      convert hsup_mem M hMne (fun p hp ↦ (Finset.mem_filter.mp hp).2) using 1
-      congr 1; funext i; simp only [s, Finset.mem_filter, Finset.mem_univ, true_and, not_forall,
-        Bool.not_eq_false, exists_prop]
-    refine hnot (Or.inr ⟨s, fun a ↦ ?_⟩)
-    cases hfa : f a
-    · symm; rw [decide_eq_false_iff_not]; rintro ⟨i, his, hai⟩
-      have h0 := (Finset.mem_filter.mp his).2 a (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfa⟩)
-      rw [hai] at h0; exact Bool.noConfusion h0
-    · symm; rw [decide_eq_true_iff]
-      by_contra hnone; push Not at hnone
-      have hle : a ≤ fun i ↦ decide (i ∉ s) := fun i ↦ by
-        by_cases hi : i ∈ s
-        · have := hnone i hi; cases ha : a i <;> simp_all
-        · simp [hi]
-      have := hmono hle; rw [hfs, hfa] at this; exact absurd this (by decide)
-  obtain ⟨p₁, p₂, h1, h2, h12⟩ := hpair
-  let args (i : Fin n) (a : Fin 2 → Bool) : Bool :=
-    if p₁ i then (if p₂ i then true else a 0) else (if p₂ i then a 1 else false)
-  have hargs : ∀ i, args i ∈ C.operations 2 := fun i ↦ by
-    cases hp1 : p₁ i <;> cases hp2 : p₂ i
-    · simpa [args, hp1, hp2] using C.const_mem (by decide) hC.1
-    · simpa [args, hp1, hp2] using C.projection (1 : Fin 2)
-    · simpa [args, hp1, hp2] using C.projection (0 : Fin 2)
-    · simpa [args, hp1, hp2] using C.const_mem (by decide) hC.2
-  have hcomp := C.comp (C.arity_pos hf) (by decide) hf hargs
-  convert hcomp using 1
-  funext a
-  have ha : a = ![a 0, a 1] := by funext i; fin_cases i <;> rfl
-  rw [ha]
-  cases a 0 <;> cases a 1
-  · have hle : (fun i ↦ args i ![false, false]) ≤ p₁ := fun i ↦ by
-      cases hp1 : p₁ i <;> cases hp2 : p₂ i <;> simp [args, hp1, hp2]
-    have h00 := hmono hle; rw [h1] at h00
-    cases hval : f (fun i ↦ args i ![false, false])
-    · rfl
-    · rw [hval] at h00; exact absurd h00 (by decide)
-  · have harg : (fun i ↦ args i ![false, true]) = p₂ := by
-      funext i; dsimp only [args]; cases p₁ i <;> cases p₂ i <;> rfl
-    rw [harg, h2]; rfl
-  · have harg : (fun i ↦ args i ![true, false]) = p₁ := by
-      funext i; dsimp only [args]; cases p₁ i <;> cases p₂ i <;> rfl
-    rw [harg, h1]; rfl
-  · have harg : (fun i ↦ args i ![true, true]) = fun i ↦ p₁ i || p₂ i := by
-      funext i; dsimp only [args]; cases p₁ i <;> cases p₂ i <;> rfl
-    rw [harg, h12]; rfl
+  have hC' : ContainsConstants (dualClone C) := by
+    refine ⟨?_, ?_⟩
+    · have h : dualFun constFalseOp = constTrueOp := by
+        funext a; simp [dualFun, constFalseOp, constTrueOp]
+      simpa [dualClone, h] using hC.2
+    · have h : dualFun constTrueOp = constFalseOp := by
+        funext a; simp [dualFun, constFalseOp, constTrueOp]
+      simpa [dualClone, h] using hC.1
+  have hf' : dualFun f ∈ (dualClone C).operations n := by
+    simpa [dualClone, dualFun_dualFun] using hf
+  have hmono' : Monotone (dualFun f) := by
+    intro a b hab
+    have hba : (fun i ↦ !(b i)) ≤ fun i ↦ !(a i) := fun i ↦ by
+      have hi := hab i
+      cases ha : a i <;> cases hb : b i <;> simp_all
+    have hfb := hmono hba
+    simp only [dualFun]
+    cases h1 : f (fun i ↦ !(a i)) <;> cases h2 : f (fun i ↦ !(b i)) <;> simp_all
+  have hnot' : ¬ ConstantsCloneClass.andClass.Invariants (dualFun f) := by
+    intro hinv
+    apply hnot
+    rcases hinv with h0 | ⟨s, hs⟩
+    · left; intro a
+      have := h0 (fun i ↦ !(a i))
+      simp only [dualFun, Bool.not_not, Bool.not_eq_false'] at this
+      exact this
+    · right; refine ⟨s, fun a ↦ ?_⟩
+      have := hs (fun i ↦ !(a i))
+      simp only [dualFun, Bool.not_not] at this
+      have hfa : f a = !decide (∀ i ∈ s, (!a i) = true) := by
+        rw [← Bool.not_not (f a), this]
+      rw [hfa]
+      by_cases hex : ∃ i ∈ s, a i = true
+      · obtain ⟨i, hi, hai⟩ := hex
+        have hnf : ¬ ∀ j ∈ s, (!a j) = true := fun h ↦ by simpa [hai] using h i hi
+        rw [decide_eq_false hnf, decide_eq_true ⟨i, hi, hai⟩]; rfl
+      · have hall : ∀ i ∈ s, (!a i) = true := fun i hi ↦ by
+          have : a i ≠ true := fun h ↦ hex ⟨i, hi, h⟩
+          simp [Bool.eq_false_iff.mpr this]
+        rw [decide_eq_true hall, decide_eq_false hex]; rfl
+  have hor' : orOp ∈ (dualClone C).operations 2 :=
+    or_mem_of_monotone_not_andClass hC' hf' hmono' hnot'
+  have hor_dual : dualFun orOp = andOp := by funext a; simp [dualFun, orOp, andOp]
+  simpa [dualClone, hor_dual] using hor'
 
 /-- Every positive-arity Boolean clone containing both unary constants `0` and `1` equals a
 unique clone from `ConstantsCloneClass`. -/
