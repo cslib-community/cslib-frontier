@@ -109,7 +109,7 @@ theorem bind_apply_le_add_const_on_support (μ : PMF α) {f g : α → PMF β} (
     (h : ∀ a ∈ μ.support, f a b ≤ g a b + c) : μ.bind f b ≤ μ.bind g b + c := by
   simp only [PMF.bind_apply]
   exact (tsum_mul_mono_support μ h).trans_eq (by
-    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul])
+    simpa only [one_mul] using tsum_mul_affine μ (fun a => g a b) 1 c)
 
 /-- Some possible outcome of the first stage of a two-stage experiment does at least as well as
 the experiment. -/

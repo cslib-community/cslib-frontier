@@ -21,6 +21,8 @@ support, such as a pinned abstract state in the randomized state-transition cert
 
 * `Cslib.Probability.PMF.tsum_mul_congr_support`: expectations of functions agreeing on the
   support are equal.
+* `Cslib.Probability.PMF.tsum_mul_affine`: affine functions of a score can be averaged by
+  averaging the score before scaling and adding the constant.
 * `Cslib.Probability.PMF.tsum_mul_add_of_support`: a summand that is constant on the support
   leaves the expectation as that constant.
 * `Cslib.Probability.PMF.tsum_mul_mono_support`: pointwise inequalities on the support preserve
@@ -47,14 +49,19 @@ theorem tsum_mul_congr_support (p : PMF α) {f g : α → ℝ≥0∞} (h : ∀ a
   · rw [h a ha]
   · rw [(PMF.apply_eq_zero_iff p a).mpr ha, zero_mul, zero_mul]
 
+/-- The expectation of an affine function of a score is that function of its expectation. -/
+theorem tsum_mul_affine (p : PMF α) (f : α → ℝ≥0∞) (c b : ℝ≥0∞) :
+    (∑' a, p a * (c * f a + b)) = c * (∑' a, p a * f a) + b := by
+  simp only [mul_add, mul_left_comm _ c, tsum_add, ENNReal.tsum_mul_left,
+    ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+
 /-- A summand equal to the constant `c` on the support contributes exactly `c` to the
 expectation. -/
 theorem tsum_mul_add_of_support (p : PMF α) {g f : α → ℝ≥0∞} {c : ℝ≥0∞}
     (hg : ∀ a ∈ p.support, g a = c) :
     ∑' a, p a * (g a + f a) = c + ∑' a, p a * f a := by
   rw [tsum_mul_congr_support p (g := fun a => c + f a) fun a ha => by rw [hg a ha]]
-  simp only [mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+  simpa only [one_mul, add_comm c] using tsum_mul_affine p f 1 c
 
 /-- Pointwise inequalities on the support preserve `ℝ≥0∞`-valued expectations. -/
 theorem tsum_mul_mono_support (p : PMF α) {f g : α → ℝ≥0∞}

@@ -244,7 +244,7 @@ theorem hockeyStick_bind_pair_le {c₁ c₂ : ℝ≥0∞} (hc₁ : c₁ ≠ ⊤)
   calc ∑' a, p a * A a
       ≤ ∑' a, p a * (min 1 (c₂ * B a) + δ₂) := tsum_mul_mono_support p hA
     _ = ∑' a, p a * min 1 (c₂ * B a) + δ₂ := by
-        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+        simpa only [one_mul] using tsum_mul_affine p (fun a => min 1 (c₂ * B a)) 1 δ₂
     _ ≤ (c₁ * ∑' a, q a * min 1 (c₂ * B a) + hockeyStick c₁ p q) + δ₂ :=
         add_le_add (tsum_mul_le_mul_tsum_mul_add_hockeyStick c₁ p q fun _ => min_le_left _ _) le_rfl
     _ ≤ (c₁ * ∑' a, q a * (c₂ * B a) + hockeyStick c₁ p q) + δ₂ := by
