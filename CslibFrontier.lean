@@ -4837,6 +4837,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeC
 public import CslibFrontier.Foundations.Quantum.Algebra.Approx
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 public import CslibFrontier.Computability.WordRAM.Realization.Branch
+public import CslibFrontier.Foundations.BooleanAnalysis.NoiseSampling
 public import CslibFrontier.Algorithms.Lean.ZFunction.Search
 public import CslibFrontier.Foundations.Data.List.Counting
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
