@@ -931,10 +931,10 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
           simp only [Function.update_self]
           have huL : Function.update (Function.update ν₀ r (ν₁ r)) r (condBool (ν₁ r) send false) =
               Function.update ν₀L r (ν₁L r) := by
-            funext j; by_cases h : j = r <;> simp [ν₀L, ν₁L, h]
+            simp only [ν₀L, ν₁L, Function.update_idem, Function.update_self]
           have huR : Function.update (Function.update ν₀ r (ν₁ r)) r (condBool (ν₁ r) send true) =
               Function.update ν₀R r (ν₁R r) := by
-            funext j; by_cases h : j = r <;> simp [ν₀R, ν₁R, h]
+            simp only [ν₀R, ν₁R, Function.update_idem, Function.update_self]
           rw [huL, huR]
           simp only [ΔH, η, a₀, a₁, b₀, b₁, ν₀L, ν₀R]
           ring
@@ -942,20 +942,10 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
           rw [hL, hR, ite_eq_right hrs, zero_add, Function.update_of_ne (Ne.symm hrs)]
           have huL : Function.update (Function.update ν₀ r (ν₁ r)) s (condBool (ν₀ s) send false) =
               Function.update ν₀L r (ν₁L r) := by
-            funext j
-            by_cases hjr : j = r
-            · subst hjr; simp [ν₀L, ν₁L, hrs]
-            · by_cases hjs : j = s
-              · subst hjs; simp [ν₀L, ν₁L, Ne.symm hrs]
-              · simp [ν₀L, ν₁L, hjr, hjs]
+            simp only [ν₀L, ν₁L, Function.update_of_ne hrs, Function.update_comm hrs]
           have huR : Function.update (Function.update ν₀ r (ν₁ r)) s (condBool (ν₀ s) send true) =
               Function.update ν₀R r (ν₁R r) := by
-            funext j
-            by_cases hjr : j = r
-            · subst hjr; simp [ν₀R, ν₁R, hrs]
-            · by_cases hjs : j = s
-              · subst hjs; simp [ν₀R, ν₁R, Ne.symm hrs]
-              · simp [ν₀R, ν₁R, hjr, hjs]
+            simp only [ν₀R, ν₁R, Function.update_of_ne hrs, Function.update_comm hrs]
           rw [huL, huR, Real.sqrt_mul_self ha₀, Real.sqrt_mul_self ha₁]
           have hsum_bc :
               Real.sqrt (P₀ * prodAt w₀ w₁ r) *
