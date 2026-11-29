@@ -248,8 +248,8 @@ example :
       return (s₀, s₁)).eval =
       PMF.pure (some (OTOutput.delivered true), (none : Option (OTOutput Bool))) := by
   simp [Machine.run, Machine.link, IdealFunctionality.multiSession, IdealFunctionality.toProtocol,
-    fot, OTState.receiverOutput, OTMessages.select, StateT.run, ProbOracleComp.sample_pure,
-    Function.update_self, Function.update_of_ne]
+    lazySessionStep, fot, OTState.receiverOutput, OTMessages.select, StateT.run,
+    ProbOracleComp.sample_pure, Function.update_self, Function.update_of_ne]
 
 /-- Trivial one-message plain-model OT scheme sending `(m₀, m₁)` in the clear. -/
 def trivialPlainOT : PlainSenderOT (Bool × Bool) where
@@ -273,28 +273,71 @@ theorem trivialPlainOT_acceptProb (κ : ℕ) (b : Bool) :
     simp [PlainSenderOT.acceptProb, PlainSenderOT.acceptGame, trivialPlainOT,
       Game.succProbability, ProbComp.eval_bind, PMF.bind_const, h]
 
+/-- `trivialPlainOT` compiles to a `0`-call-bounded protocol. -/
+example : trivialPlainOT.toProtocol.PolyBounded (0 + 0) :=
+  trivialPlainOT.toProtocol_polyBounded trivialPlainOT_isPolyBounded
+
 /-- `trivialPlainOT` is perfectly complete, yet cannot UC-realize `fot Bool`. -/
 theorem not_realizes_trivialPlainOT : ¬ Realizes trivialPlainOT.toProtocol (fot Bool) := by
-  refine not_realizes_fot_of_plainSenderOT (pR := 0) trivialPlainOT_isPolyBounded.2
+  refine not_realizes_fot_of_plainSenderOT (pR := 0) trivialPlainOT_isPolyBounded.recv
     (c := (1 / 2 : ℝ≥0)) (by norm_num) (Filter.Eventually.of_forall fun κ => ?_)
   rw [trivialPlainOT_acceptProb, trivialPlainOT_acceptProb]
   norm_num
 
 /-! ### `fsfe`: 2-party `otSFE` and 3-party `xor3SFE` examples -/
 
-/-- Honest 2-party OT via `otInSFEHybrid` over `otSFE (Fin 4)` succeeds with probability `1`. -/
-example (κ : ℕ) (z : List Bool) :
-    (exec (compose (otInSFEHybrid (Fin 4)) (otSFE (Fin 4)).toProtocol)
-      (dummyAdversary 2 _ _) ∅ (honestOTInSFEEnv ⟨(1 : Fin 4), 3⟩ true) κ z).eval =
-      PMF.pure true :=
-  eval_exec_otInSFE_honestOT ⟨(1 : Fin 4), 3⟩ true κ z
+/-- Zero-error UC realization of `fot (Fin 4)` via `otInSFEHybrid` over `otSFE (Fin 4)`. -/
+example : Realizes (compose (otInSFEHybrid (Fin 4)) (otSFE (Fin 4)).toProtocol) (fot (Fin 4)) :=
+  realizes_fot_of_otInSFEHybrid (Fin 4)
 
-/-- Abort in 2-party OT via `otInSFEHybrid` over `otSFE (Fin 4)` succeeds with probability `1`. -/
+/-- Composition corollary: any protocol realizing `otSFE (Fin 4)` yields `fot (Fin 4)`. -/
+example {NQ NR : Type}
+    (π : Protocol 2 (SFEInput (OTMessages (Fin 4) ⊕ Bool)) (SFEOutput (Unit ⊕ Fin 4)) NQ NR)
+    (hπ : Realizes π (otSFE (Fin 4))) :
+    Realizes (compose (otInSFEHybrid (Fin 4)) π) (fot (Fin 4)) :=
+  realizes_fot_of_realizes_otSFE hπ
+
+/-- Boundary check for `otInSFEHybrid` simulation (`C = {0}`): when corrupted sender `0` submits a
+malformed `.inr` input, `.deliver 1` runs on `otSFE`, and a subsequent `.abort` arrives, both the
+real execution and `(fot, otInSFESim)` agree and evaluate to `true` (honest receiver `1` observes
+`none`, not `some .aborted`). -/
 example (κ : ℕ) (z : List Bool) :
-    (exec (compose (otInSFEHybrid (Fin 4)) (otSFE (Fin 4)).toProtocol)
-      (dummyAdversary 2 _ _) ∅ (abortOTInSFEEnv ⟨(1 : Fin 4), 3⟩ false) κ z).eval =
-      PMF.pure true :=
-  eval_exec_otInSFE_abortOT ⟨(1 : Fin 4), 3⟩ false κ z
+    let env : Environment 2 (OTInput (Fin 4)) (OTOutput (Fin 4))
+        (RoutedNetQ 2 (OTInput (Fin 4))
+          (Unit ⊕ RoutedNetQ 2 (SFEInput (OTMessages (Fin 4) ⊕ Bool)) (SFEBackdoor 2)))
+        (RoutedNetR (OTOutput (Fin 4))
+          (Unit ⊕ RoutedNetR (SFEOutput (Unit ⊕ Fin 4)) (SFEBackdoorReply 2))) := fun _ _ => do
+      let _ ← ProbOracleComp.query
+        (spec := execSpec 2 (OTInput (Fin 4)) (OTOutput (Fin 4)) _ _)
+        (Sum.inr (.inr (.inr (.inl ((0 : Fin 2), .input (.inr false))))))
+      let _ ← ProbOracleComp.query
+        (spec := execSpec 2 (OTInput (Fin 4)) (OTOutput (Fin 4)) _ _)
+        (Sum.inl ((1 : Fin 2), .choose true))
+      let _ ← ProbOracleComp.query
+        (spec := execSpec 2 (OTInput (Fin 4)) (OTOutput (Fin 4)) _ _)
+        (Sum.inr (.inr (.inr (.inr (.deliver 1)))))
+      let _ ← ProbOracleComp.query
+        (spec := execSpec 2 (OTInput (Fin 4)) (OTOutput (Fin 4)) _ _)
+        (Sum.inr (.inr (.inr (.inr .abort))))
+      let out ← ProbOracleComp.query
+        (spec := execSpec 2 (OTInput (Fin 4)) (OTOutput (Fin 4)) _ _)
+        (Sum.inl ((1 : Fin 2), .query))
+      return decide (out = none)
+    exec (compose (otInSFEHybrid (Fin 4)) (otSFE (Fin 4)).toProtocol) (dummyAdversary 2 _ _)
+        {0} env κ z =
+      exec (fot (Fin 4)).toProtocol (otInSFESim (Fin 4)) {0} env κ z ∧
+    (exec (compose (otInSFEHybrid (Fin 4)) (otSFE (Fin 4)).toProtocol) (dummyAdversary 2 _ _)
+        {0} env κ z).eval = PMF.pure true := by
+  refine ⟨exec_compose_otInSFEHybrid_eq (Fin 4) {0} _ κ z, ?_⟩
+  rw [exec_compose_dummy, exec_dummyAdversary]
+  simp only [absorbHybrid, Machine.run, Machine.link, routeCorrupt, hybridWrap, otInSFEHybrid,
+    corruptRouter, routeNet, liftParty, queryParty, queryAdv, StateT.run_map, StateT.run_lift,
+    Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_map,
+    ProbOracleComp.sample_pure, pure_bind, bind_pure_comp, Functor.map_map,
+    Finset.mem_singleton, ↓reduceIte, (by decide : (1 : Fin 2) ≠ 0)]
+  simp [otSFE, IdealFunctionality.toProtocol, fsfe, StateT.run, ProbOracleComp.sample_pure,
+    SFEState.allSubmitted, SFEState.partyOutput, SFEState.eval?, otEvalFn, Fin.forall_fin_two,
+    Function.update_self, Function.update_of_ne]
 
 /-- Semantic difference witness: selective `.deliver 0` followed by `.abort` in `otSFE`. -/
 example :

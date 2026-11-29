@@ -9,27 +9,30 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.JointState
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF
 
 /-!
 # Ideal UC 1-out-of-2 Oblivious Transfer
 
-This module defines the two-party ideal 1-out-of-2 oblivious transfer functionality `fot` in the
-Universally Composable (UC) framework with static corruptions
-(`CslibFrontier/Crypto/Protocols/UC/Execution.lean`), adapting the ideal oblivious-transfer
-functionality of [Canetti2020] (and motivated by [BonehShoup2023], Section 23.5; section/page
-locators not verified from the rendered PDF) to this library's call-bounded,
-pull-only port model (`UC.IdealFunctionality`).
+This module defines the two-party ideal 1-out-of-2 oblivious transfer functionality `fot` in this
+library's call-bounded, static-corruption, pull-only UC execution model
+(`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, based on the UC execution and emulation
+framework of [Canetti2020], Section 4). The functionality adapts $\mathcal{F}_{\mathrm{ot}}$ of
+[BonehShoup2023] (v0.6, §23.5.7, printed p. 1056, defined there as the two-party special case of
+$\mathcal{F}_{\mathrm{sfe}}$ in §23.5.3, printed pp. 1043–1044) to `UC.IdealFunctionality`.
 
 ## Model and scope
 
 * **Parties and inputs:** Sender `0 : Fin 2` submits a pair `msgs : OTMessages M` (`m₀`, `m₁`) via
   `OTInput.send msgs`, and receiver `1 : Fin 2` submits a choice bit `b : Bool` via
   `OTInput.choose b` and polls for output via `OTInput.query`. Both inputs are write-once immutable.
-* **Delayed output and abort:** Receiver `1` sees `none` on `OTInput.query` until the adversary
-  either releases the output via `OTBackdoor.deliver` (after both inputs are recorded and no abort
-  has occurred), yielding `some (.delivered (msgs.select b))`, or aborts via `OTBackdoor.abort`
-  (before delivery), yielding `some .aborted`.
+* **Delayed output and explicit abort:** Receiver `1` sees `none` on `OTInput.query` until the
+  adversary either releases the output via `OTBackdoor.deliver` (after both inputs are recorded and
+  no abort has occurred), yielding `some (.delivered (msgs.select b))`, or aborts via
+  `OTBackdoor.abort` (before delivery), yielding `some .aborted`. This is a deliberate model choice
+  relative to [BonehShoup2023] (v0.6, §23.5.3, pp. 1043–1044, and §23.5.7, p. 1056), where abort is
+  silent via withheld output delivery (`none`, with no `.abort` backdoor command or `.aborted`
+  token); explicit abort tokens follow the synchronous SFE-with-abort convention needed for #1212.
 * **Minimal status leakage:** Polling `OTBackdoor.query` returns `OTBackdoorReply.status st` where
   `st : OTStatus` exposes only four Boolean readiness/completion flags (`senderReady`,
   `receiverReady`, `delivered`, `aborted`) and never leaks `m₀`, `m₁`, or `b`.
@@ -55,8 +58,9 @@ pull-only port model (`UC.IdealFunctionality`).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.fot_isBounded`, `Cslib.Crypto.Protocols.UC.fot_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.fot_multiSession_polyBounded`: zero-call budget bounds for `fot` and
-  its multi-session extension `(fot M).multiSession SSID`.
+  `Cslib.Crypto.Protocols.UC.fot_multiSession_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.PlainSenderOT.toProtocol_polyBounded`: call-budget bounds for `fot`,
+  its multi-session extension `(fot M).multiSession SSID`, and compiled `PlainSenderOT` protocols.
 * `Cslib.Crypto.Protocols.UC.OTState.monotone_of_mem_support_runFrom`: write-once input lock and
   delivery/abort monotonicity across arbitrary multi-step interactions.
 * `Cslib.Crypto.Protocols.UC.eval_exec_honestOTEnv`,
@@ -68,16 +72,18 @@ pull-only port model (`UC.IdealFunctionality`).
 * `Cslib.Crypto.Protocols.UC.runFrom_fot_corruptSender`,
   `Cslib.Crypto.Protocols.UC.eval_runFrom_fot_corruptSender_flip`: **receiver privacy** for
   `C = {0}` (choice-bit invariance across all party-`0` and backdoor queries).
-* `Cslib.Crypto.Protocols.UC.not_realizes_fot_of_plainSenderOT`: no one-message sender-to-receiver
+* `Cslib.Crypto.Protocols.UC.not_realizesWithin_fot_of_plainSenderOT`,
+  `Cslib.Crypto.Protocols.UC.not_realizes_fot_of_plainSenderOT`: no one-message sender-to-receiver
   plain-model OT scheme with nontrivial completeness UC-realizes `fot Bool`.
 
 ## References
 
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 23.5
-  (motivation only; section/page locators not verified from the rendered PDF): ideal 1-out-of-2
-  oblivious transfer.
-* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4: UC execution and
-  realization.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], v0.6, §23.5.7
+  (printed p. 1056) and §23.5.3 (printed pp. 1043–1044): ideal 1-out-of-2 oblivious transfer
+  $\mathcal{F}_{\mathrm{ot}}$ as the two-party special case of $\mathcal{F}_{\mathrm{sfe}}$ (with
+  silent abort via withheld delivery `none`, whereas `fot` adds explicit `abort` / `.aborted`).
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4: the UC execution and
+  emulation framework (not the definition of `fot` itself).
 -/
 
 public section
@@ -188,9 +194,9 @@ structure OTState.Monotone {M : Type} (s s' : OTState M) : Prop where
 /-! ### Ideal 1-out-of-2 oblivious transfer functionality `fot` -/
 
 /-- The ideal two-party 1-out-of-2 oblivious transfer functionality $\mathcal{F}_{\mathrm{OT}}$
-(motivated by [BonehShoup2023], §23.5; locators not verified from PDF) for sender `0 : Fin 2` and
-receiver `1 : Fin 2`, generic over message
-type `M`:
+adapting [BonehShoup2023] (v0.6, §23.5.7, printed p. 1056, as the two-party special case of
+$\mathcal{F}_{\mathrm{sfe}}$ in §23.5.3, printed pp. 1043–1044) for sender `0 : Fin 2` and
+receiver `1 : Fin 2`, generic over message type `M`:
 - Sender `0` submits `send msgs` once (subsequent sends and queries return `none` without changing
   `senderMsgs`).
 - Receiver `1` submits `choose b` once (subsequent choices are ignored) and polls `query` to read
@@ -198,7 +204,11 @@ type `M`:
   `some .aborted` after `abort`.
 - Backdoor `query` returns `OTStatus` (without `m₀`, `m₁`, or `b`); `deliver` releases the output
   if both parties have submitted and no abort occurred; `abort` sets `aborted := true` if not yet
-  delivered. -/
+  delivered.
+
+Unlike [BonehShoup2023] (§23.5.3, §23.5.7), which models abort silently via withheld output
+delivery (`none`), `fot` provides an explicit `OTBackdoor.abort` command yielding `some .aborted`
+(following the synchronous SFE-with-abort convention needed for #1212). -/
 @[expose] def fot (M : Type) :
     IdealFunctionality 2 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply where
   State := OTState M
@@ -272,85 +282,10 @@ theorem fot_polyBounded (M : Type) : (fot M).toProtocol.PolyBounded 0 := fun κ 
   rw [Polynomial.eval_zero]
   exact fot_isBounded M κ C
 
-/-- Routing static corruptions around any `b`-bounded protocol still makes at most `b` oracle
-calls per activation. -/
-theorem corruptRouter_isBounded {n : ℕ} {In Out NetQ NetR : Type}
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    {b : ℕ} (hP : P.IsBounded b) : (corruptRouter C P).IsBounded b := by
-  refine ⟨hP.1, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter, hi, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ b
-    · simp only [corruptRouter, hi, ↓reduceIte]
-      exact hP.2 (.inl (i, x)) s
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter, hi, ↓reduceIte, StateT.run, Functor.map, StateT.map,
-        bind_pure_comp]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hP.2 (.inl (i, x)) s)
-    · simp only [corruptRouter, hi, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ b
-  · simp only [corruptRouter, StateT.run, Functor.map, StateT.map, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hP.2 (.inr bq) s)
-
-/-- Routing static corruptions around `fot` still makes zero oracle calls per activation. -/
-theorem corruptRouter_fot_isBounded (M : Type) (κ : ℕ) (C : Finset (Fin 2)) :
-    (corruptRouter C ((fot M).toProtocol κ C)).IsBounded 0 :=
-  corruptRouter_isBounded C ((fot M).toProtocol κ C) (fot_isBounded M κ C)
-
-/-- Any `0`-bounded ideal functionality's lazy multi-session extension has polynomial call budget
-`0`. -/
-theorem multiSession_polyBounded_of_zero {n : ℕ}
-    {In Out BackQ BackR : Type} (F : IdealFunctionality n In Out BackQ BackR)
-    (hInit : ∀ κ C, (F.init κ C).IsQueryBounded 0)
-    (hIn : ∀ i x s, ((F.onInput i x).run s).IsQueryBounded 0)
-    (hBack : ∀ q s, ((F.onBackdoor q).run s).IsQueryBounded 0)
-    (SSID : Type) [DecidableEq SSID] :
-    (F.multiSession SSID).toProtocol.PolyBounded 0 := fun κ C => by
-  rw [Polynomial.eval_zero]
-  dsimp only [StateT.run] at hIn hBack
-  refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
-  rcases q with ⟨i, req⟩ | req
-  · dsimp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, StateT.run]
-    refine Machine.isQueryBounded_sample ?_
-    cases s.sessions req.ssid with
-    | some st =>
-      simpa only [pure_bind, Nat.add_zero] using
-        (hIn i req.input st).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    | none =>
-      simpa only [Nat.add_zero] using
-        (hInit s.secParam s.corrupted).bind fun fState =>
-          (hIn i req.input fState).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  · dsimp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, StateT.run]
-    refine Machine.isQueryBounded_sample ?_
-    cases s.sessions req.ssid with
-    | some st =>
-      simpa only [pure_bind, Nat.add_zero] using
-        (hBack req.query st).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    | none =>
-      simpa only [Nat.add_zero] using
-        (hInit s.secParam s.corrupted).bind fun fState =>
-          (hBack req.query fState).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-
 /-- The lazy multi-session extension `(fot M).multiSession SSID` has polynomial call budget `0`. -/
 theorem fot_multiSession_polyBounded (M SSID : Type) [DecidableEq SSID] :
     ((fot M).multiSession SSID).toProtocol.PolyBounded 0 :=
-  multiSession_polyBounded_of_zero (fot M)
-    (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
-    (fun i x s => by
-      fin_cases i <;> cases x <;> dsimp only [fot, StateT.run, Fin.isValue]
-      · split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.pure _ 0
-      · split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.pure _ 0)
-    (fun q s => by
-      cases q <;> dsimp only [fot, StateT.run]
-      · exact OracleComp.IsCostBounded.pure _ 0
-      · split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
-      · split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0)
-    SSID
+  IdealFunctionality.multiSession_polyBounded_of_zero SSID (fot_polyBounded M)
 
 /-! ### State invariants and write-once immutability -/
 
@@ -363,47 +298,6 @@ theorem OTState.Monotone.trans {M : Type} {a b c : OTState M}
   receiverChoice_lock b' h := hbc.receiverChoice_lock b' (hab.receiverChoice_lock b' h)
   delivered_mono h := hbc.delivered_mono (hab.delivered_mono h)
   aborted_mono h := hbc.aborted_mono (hab.aborted_mono h)
-
-/-- Lifts a reflexive, transitive per-activation relation `R` from single steps of `P` through
-`corruptRouter C P` and any multi-step execution `runFrom prog s`. -/
-theorem corruptRouter_invariant_of_mem_support_runFrom {n : ℕ} {In Out NetQ NetR α : Type}
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (R : P.State → P.State → Prop) (hrefl : ∀ s, R s s)
-    (htrans : ∀ {a b c}, R a b → R b c → R a c)
-    (hsingle : ∀ q₀ s r,
-      r ∈ (Machine.closeEval ((P.handle q₀).run s)).support → R s r.2)
-    (prog : ProbOracleComp
-      (protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) α)
-    (s : P.State) {x : α × P.State}
-    (hx : x ∈ (Machine.closeEval ((corruptRouter C P).runFrom prog s)).support) :
-    R s x.2 := by
-  refine Machine.mem_support_closeEval_runFrom_invariant
-    (corruptRouter C P) (fun _ => True) R hrefl htrans prog
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) s hx ?_
-  intro q s' y _ hy
-  rcases q with ⟨i, inp⟩ | ⟨⟨i, inp⟩ | bq⟩
-  · by_cases hi : i ∈ C
-    · dsimp only [corruptRouter, StateT.run] at hy
-      split_ifs at hy
-      erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hy
-      subst hy; exact hrefl s'
-    · dsimp only [corruptRouter] at hy
-      split_ifs at hy
-      exact hsingle (.inl (i, inp)) s' y hy
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter, hi, ↓reduceIte, StateT.run, Functor.map, StateT.map,
-        bind_pure_comp] at hy
-      erw [Machine.closeEval_map, PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨r, hr, rfl⟩
-      exact hsingle (.inl (i, inp)) s' r hr
-    · dsimp only [corruptRouter, StateT.run] at hy
-      split_ifs at hy
-      erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hy
-      subst hy; exact hrefl s'
-  · simp only [corruptRouter, StateT.run, Functor.map, StateT.map, bind_pure_comp] at hy
-    erw [Machine.closeEval_map, PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨r, hr, rfl⟩
-    exact hsingle (.inr bq) s' r hr
 
 private theorem fot_single_step_monotone {M : Type} (κ : ℕ) (C : Finset (Fin 2))
     (q₀ : (Fin 2 × OTInput M) ⊕ OTBackdoor) (s : OTState M)
@@ -600,37 +494,6 @@ structure OTSelectedViewState : Type where
   aborted : Bool
   deriving DecidableEq, Repr
 
-/-- Deterministic single-step transition of `corruptRouter {1} ((fot M).toProtocol κ {1})` once
-`senderMsgs = some msgs` and `receiverChoice = some b`: depends only on `mSelected := msgs.select b`
-and never on `msgs.select (!b)`. -/
-@[expose] def fotSelectedStep {M : Type} (mSelected : M)
-    (q : (Fin 2 × OTInput M) ⊕ RoutedNetQ 2 (OTInput M) OTBackdoor)
-    (st : OTSelectedViewState) :
-    protocolSpec 2 (OTInput M) (OTOutput M) (RoutedNetQ 2 (OTInput M) OTBackdoor)
-      (RoutedNetR (OTOutput M) OTBackdoorReply) q × OTSelectedViewState :=
-  match q with
-  | .inl _ => (none, st)
-  | .inr (.inl (i, x)) =>
-    if i = 1 then
-      match x with
-      | .query =>
-        let out :=
-          if st.aborted then some .aborted
-          else if st.delivered then some (.delivered mSelected)
-          else none
-        (.inl out, st)
-      | _ => (.inl none, st)
-    else
-      (.inl none, st)
-  | .inr (.inr .query) =>
-    (.inr (.status ⟨true, true, st.delivered, st.aborted⟩), st)
-  | .inr (.inr .deliver) =>
-    if !st.aborted then (.inr .ack, { st with delivered := true })
-    else (.inr .ack, st)
-  | .inr (.inr .abort) =>
-    if !st.delivered then (.inr .ack, { st with aborted := true })
-    else (.inr .ack, st)
-
 /-- Machine capturing the entire port and backdoor behavior of
 `corruptRouter {1} ((fot M).toProtocol κ {1})` once both `senderMsgs` and `receiverChoice = some b`
 are fixed, depending only on the selected message `mSelected`. -/
@@ -640,7 +503,29 @@ are fixed, depending only on the selected message `mSelected`. -/
         (RoutedNetR (OTOutput M) OTBackdoorReply)) where
   State := OTSelectedViewState
   init := pure ⟨false, false⟩
-  handle q st := pure (fotSelectedStep mSelected q st)
+  handle q st :=
+    pure <| match q with
+      | .inl _ => (none, st)
+      | .inr (.inl (i, x)) =>
+        if i = 1 then
+          match x with
+          | .query =>
+            let out :=
+              if st.aborted then some .aborted
+              else if st.delivered then some (.delivered mSelected)
+              else none
+            (.inl out, st)
+          | _ => (.inl none, st)
+        else
+          (.inl none, st)
+      | .inr (.inr .query) =>
+        (.inr (.status ⟨true, true, st.delivered, st.aborted⟩), st)
+      | .inr (.inr .deliver) =>
+        if !st.aborted then (.inr .ack, { st with delivered := true })
+        else (.inr .ack, st)
+      | .inr (.inr .abort) =>
+        if !st.delivered then (.inr .ack, { st with aborted := true })
+        else (.inr .ack, st)
 
 private theorem handle_corruptRouter_fot_corruptReceiver {M : Type} (κ : ℕ)
     (msgs : OTMessages M) (b : Bool)
@@ -719,32 +604,6 @@ structure OTSenderViewState (M : Type) : Type where
   aborted : Bool
   deriving DecidableEq, Repr
 
-/-- Deterministic network-port step of `corruptRouter {0} ((fot M).toProtocol κ {0})` once
-receiver `1` has submitted a choice bit (`receiverReady = true`), independent of the bit `b`. -/
-@[expose] def fotSenderStep {M : Type}
-    (q : RoutedNetQ 2 (OTInput M) OTBackdoor) (st : OTSenderViewState M) :
-    RoutedNetR (OTOutput M) OTBackdoorReply × OTSenderViewState M :=
-  match q with
-  | .inl (i, x) =>
-    if i = 0 then
-      match x with
-      | .send msgs =>
-        if st.senderMsgs.isNone then (.inl none, { st with senderMsgs := some msgs })
-        else (.inl none, st)
-      | _ => (.inl none, st)
-    else
-      (.inl none, st)
-  | .inr .query =>
-    (.inr (.status ⟨st.senderMsgs.isSome, true, st.delivered, st.aborted⟩), st)
-  | .inr .deliver =>
-    if st.senderMsgs.isSome && !st.aborted then
-      (.inr .ack, { st with delivered := true })
-    else
-      (.inr .ack, st)
-  | .inr .abort =>
-    if !st.delivered then (.inr .ack, { st with aborted := true })
-    else (.inr .ack, st)
-
 /-- Choice-bit-independent machine capturing the party-`0` and backdoor behavior of
 `corruptRouter {0} ((fot M).toProtocol κ {0})` once `receiverChoice = some b` is set. -/
 @[expose] def fotSenderView (M : Type) :
@@ -753,7 +612,27 @@ receiver `1` has submitted a choice bit (`receiverReady = true`), independent of
     where
   State := OTSenderViewState M
   init := pure ⟨none, false, false⟩
-  handle q st := pure (fotSenderStep q st)
+  handle q st :=
+    pure <| match q with
+      | .inl (i, x) =>
+        if i = 0 then
+          match x with
+          | .send msgs =>
+            if st.senderMsgs.isNone then (.inl none, { st with senderMsgs := some msgs })
+            else (.inl none, st)
+          | _ => (.inl none, st)
+        else
+          (.inl none, st)
+      | .inr .query =>
+        (.inr (.status ⟨st.senderMsgs.isSome, true, st.delivered, st.aborted⟩), st)
+      | .inr .deliver =>
+        if st.senderMsgs.isSome && !st.aborted then
+          (.inr .ack, { st with delivered := true })
+        else
+          (.inr .ack, st)
+      | .inr .abort =>
+        if !st.delivered then (.inr .ack, { st with aborted := true })
+        else (.inr .ack, st)
 
 private theorem handle_corruptRouter_fot_corruptSender {M : Type} (κ : ℕ) (b : Bool)
     (q : RoutedNetQ 2 (OTInput M) OTBackdoor) (st : OTSenderViewState M) :
@@ -782,40 +661,12 @@ theorem runFrom_fot_corruptSender {M α : Type} (κ : ℕ) (b : Bool)
       Prod.map _root_.id (fun st' : OTSenderViewState M =>
         ({ senderMsgs := st'.senderMsgs, receiverChoice := some b,
            delivered := st'.delivered, aborted := st'.aborted } : OTState M)) <$>
-        (fotSenderView M).runFrom program st := by
-  let R := netSpec (RoutedNetQ 2 (OTInput M) OTBackdoor) (RoutedNetR (OTOutput M) OTBackdoorReply)
-  induction program using OracleComp.induction generalizing st with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind]
-    dsimp only [liftNet]
-    rw [Machine.liftRightProgram_bind]
-    rcases q with k | q
-    · have h₁ : Machine.liftRightProgram (partySpec 2 (OTInput M) (OTOutput M))
-          (OracleComp.query (spec := probOracleSpec R) (Sum.inl k)) =
-          ProbOracleComp.sample (ProbComp.unifFin k) := by
-        rw [← Machine.liftRightProgram_sample (partySpec 2 (OTInput M) (OTOutput M)) (R := R)]
-        rfl
-      have h₂ := (fotSenderView M).runFrom_sample (ProbComp.unifFin k) st
-      erw [h₁, Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
-        Machine.runFrom_bind, h₂, bind_map_left, map_bind]
-      exact bind_congr fun a => ih a st
-    · have h₁ : (corruptRouter ({0} : Finset (Fin 2)) ((fot M).toProtocol κ {0})).runFrom
-          (Machine.liftRightProgram (partySpec 2 (OTInput M) (OTOutput M))
-            (OracleComp.query (spec := probOracleSpec R) (Sum.inr q)))
-          { senderMsgs := st.senderMsgs, receiverChoice := some b,
-            delivered := st.delivered, aborted := st.aborted } =
-          pure ((fotSenderStep q st).1,
-            { senderMsgs := (fotSenderStep q st).2.senderMsgs, receiverChoice := some b,
-              delivered := (fotSenderStep q st).2.delivered,
-              aborted := (fotSenderStep q st).2.aborted }) := by
-        erw [Machine.liftRightProgram_query, Machine.runFrom_query]
-        exact handle_corruptRouter_fot_corruptSender κ b q st
-      have h₂ : (fotSenderView M).runFrom
-          (OracleComp.query (spec := probOracleSpec R) (Sum.inr q)) st =
-          pure (fotSenderStep q st) := rfl
-      erw [Machine.runFrom_bind, h₁, pure_bind, Machine.runFrom_bind, h₂, pure_bind]
-      exact ih (fotSenderStep q st).1 (fotSenderStep q st).2
+        (fotSenderView M).runFrom program st :=
+  runFrom_liftNet_map_state (corruptRouter ({0} : Finset (Fin 2)) ((fot M).toProtocol κ {0}))
+    (fotSenderView M)
+    (fun st' => { senderMsgs := st'.senderMsgs, receiverChoice := some b,
+                  delivered := st'.delivered, aborted := st'.aborted })
+    (handle_corruptRouter_fot_corruptSender κ b) program st
 
 /-- **Receiver privacy (choice-bit hiding):** for `C = {0}`, flipping receiver `1`'s choice bit `b`
 to `!b` leaves the entire party-`0` and backdoor behavior (`liftNet program`) identically
@@ -936,6 +787,37 @@ any `c` when `0 ∈ C`) and runs `scheme.recv κ c b`. -/
           pure (.ack, s)
       | _, _ => pure (.ack, s) }
 
+/-- If `scheme` has polynomial call budgets `pS` and `pR`, then `scheme.toProtocol` has polynomial
+call budget `pS + pR`. -/
+theorem toProtocol_polyBounded [DecidableEq Msg] {scheme : PlainSenderOT Msg}
+    {pS pR : Polynomial ℕ} (h : scheme.IsPolyBounded pS pR) :
+    scheme.toProtocol.PolyBounded (pS + pR) := fun κ C => by
+  rw [Polynomial.eval_add]
+  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | netQ
+  · have h00 : (⟨0, by decide⟩ : Fin 2) = 0 := rfl
+    have h10 : (⟨1, by decide⟩ : Fin 2) ≠ 0 := by decide
+    fin_cases i
+    · by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases x <;> rcases s with ⟨_ | c, rCh, rOut⟩] <;>
+        simp only [toProtocol, StateT.run, h00, h0, ↓reduceIte] <;>
+        first
+        | exact ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.send κ _ _)).bind
+            fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact OracleComp.IsCostBounded.pure _ _
+    · by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; cases x] <;>
+        simp only [toProtocol, StateT.run, h10, h1, ↓reduceIte] <;>
+        (try split_ifs) <;> exact OracleComp.IsCostBounded.pure _ _
+  · cases netQ with
+    | readMsg => exact OracleComp.IsCostBounded.pure _ _
+    | deliverMsg c =>
+      rcases s with ⟨sMsg, _ | b, _ | out⟩ <;>
+        simp only [toProtocol, StateT.run] <;>
+        (try split_ifs) <;>
+        first
+        | exact ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.recv κ c b)).bind
+            fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact OracleComp.IsCostBounded.pure _ _
+
 end PlainSenderOT
 
 /-- Corrupted-receiver extraction environment (`C = {1}`) for a one-message plain-model OT scheme:
@@ -981,22 +863,9 @@ theorem corruptOTReceiverEnv_polyBounded {Msg : Type} {scheme : PlainSenderOT Ms
 private theorem succProbability_bind_le {α : Type} (μ : PMF α) (f : α → Game) (c : ℝ≥0)
     (hf : ∀ a, Game.succProbability (f a) ≤ c) :
     Game.succProbability (μ.bind f) ≤ c := by
-  rw [← NNReal.coe_le_coe, Game.coe_succProbability, Probability.PMF.bind_apply_toReal_tsum]
-  have hsum : Summable (fun a => (μ a).toReal * (f a true).toReal) :=
-    Summable.of_nonneg_of_le (fun _ => by positivity)
-      (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (by simpa [Game.coe_succProbability] using
-          NNReal.coe_le_coe.mpr (Game.succProbability_le_one (f a))))
-      (Probability.PMF.summable_toReal μ)
-  have hc_sum : Summable (fun a => (μ a).toReal * (c : ℝ)) :=
-    (Probability.PMF.summable_toReal μ).mul_right (c : ℝ)
-  calc ∑' a, (μ a).toReal * (f a true).toReal
-      ≤ ∑' a, (μ a).toReal * (c : ℝ) :=
-        Summable.tsum_le_tsum (fun a => mul_le_mul_of_nonneg_left
-          (by simpa [Game.coe_succProbability] using NNReal.coe_le_coe.mpr (hf a))
-          ENNReal.toReal_nonneg) hsum hc_sum
-    _ = (∑' a, (μ a).toReal) * (c : ℝ) := tsum_mul_right
-    _ = (c : ℝ) := by rw [Probability.PMF.tsum_toReal, one_mul]
+  simpa only [PMF.bind_const, Game.advantage_pure_false] using
+    Game.advantage_bind_le_nnreal μ f (fun _ => PMF.pure false) fun a => by
+      simpa only [Game.advantage_pure_false] using hf a
 
 /-- In the real execution with `C = {1}` and `dummyAdversary`, `corruptOTReceiverEnv scheme`
 recovers both `m₀` and `m₁` with probability at least `acceptProb false + acceptProb true - 1`. -/
@@ -1061,13 +930,13 @@ theorem acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv {Msg : Type} [D
       let g₀ ← scheme.recv κ c false
       let g₁ ← scheme.recv κ c true
       return (m₀, m₁, g₀, g₁)).eval
-  have h0 : scheme.acceptGame κ false = P.map (fun x => decide (x.2.2.1 = x.1)) := by
+  have h0 : scheme.acceptGame κ false = P.map (fun (m₀, _, g₀, _) => decide (g₀ = m₀)) := by
     simp only [PlainSenderOT.acceptGame, P, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map, Bool.false_eq_true, ↓reduceIte]
     congr 1; funext r₀; congr 1; funext r₁; congr 1; funext c
     congr 1; funext g₀
     exact (PMF.bind_const (scheme.recv κ c true).eval _).symm
-  have h1 : scheme.acceptGame κ true = P.map (fun x => decide (x.2.2.2 = x.2.1)) := by
+  have h1 : scheme.acceptGame κ true = P.map (fun (_, m₁, _, g₁) => decide (g₁ = m₁)) := by
     simp only [PlainSenderOT.acceptGame, P, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map, ↓reduceIte]
     congr 1; funext r₀; congr 1; funext r₁; congr 1; funext c
@@ -1084,7 +953,7 @@ theorem acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv {Msg : Type} [D
         let g₀ ← scheme.recv κ c false
         let g₁ ← scheme.recv κ c true
         return decide (g₀ = m₀ ∧ g₁ = m₁)).eval =
-      P.map (fun x => decide (x.2.2.1 = x.1 ∧ x.2.2.2 = x.2.1)) := by
+      P.map (fun (m₀, m₁, g₀, g₁) => decide (g₀ = m₀ ∧ g₁ = m₁)) := by
     simp only [P, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
   rw [hboth, PlainSenderOT.acceptProb, PlainSenderOT.acceptProb, h0, h1]
   have hsum_le : ∀ (f g : Bool × Bool × Bool × Bool → Bool),
@@ -1115,7 +984,7 @@ theorem acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv {Msg : Type} [D
     refine Finset.sum_le_sum fun x _ => ?_
     cases f x <;> cases g x <;> simp [ENNReal.toReal_nonneg]
   simpa only [Bool.decide_and] using
-    hsum_le (fun x => decide (x.2.2.1 = x.1)) (fun x => decide (x.2.2.2 = x.2.1))
+    hsum_le (fun (m₀, _, g₀, _) => decide (g₀ = m₀)) (fun (_, m₁, _, g₁) => decide (g₁ = m₁))
 
 private noncomputable def coinBoolPMF : PMF Bool :=
   (ProbComp.unifFin 1).eval.map (fun r => decide (r.val = 1))
@@ -1519,6 +1388,30 @@ theorem succProbability_exec_fot_corruptOTReceiverEnv_le_half {Msg : Type}
     simp only [evalRes, ProbComp.eval_pure, PMF.pure_bind]
     rfl
 
+private theorem acceptProb_sub_three_halves_le_advantage_corruptOTReceiverEnv {Msg : Type}
+    [DecidableEq Msg] (scheme : PlainSenderOT Msg)
+    (S : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+      (RoutedNetQ 2 (OTInput Bool) (PlainOTNetQ Msg))
+      (RoutedNetR (OTOutput Bool) (PlainOTNetR Msg)))
+    (κ : ℕ) (z : List Bool) :
+    (scheme.acceptProb κ false : ℝ) + scheme.acceptProb κ true - 3 / 2 ≤
+      advantage scheme.toProtocol (fot Bool).toProtocol (dummyAdversary 2 _ _) S {1}
+        (corruptOTReceiverEnv scheme) κ z := by
+  have hreal_lb := acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ z
+  have hideal_ub :
+      (Game.succProbability (exec (fot Bool).toProtocol S {1}
+        (corruptOTReceiverEnv scheme) κ z).eval : ℝ) ≤ 1 / 2 := by
+    have h := NNReal.coe_le_coe.mpr
+      (succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ z)
+    rwa [show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num] at h
+  rw [advantage, Game.coe_advantage]
+  have habs := le_abs_self
+    ((Game.succProbability (exec scheme.toProtocol (dummyAdversary 2 _ _) {1}
+        (corruptOTReceiverEnv scheme) κ z).eval : ℝ) -
+      Game.succProbability (exec (fot Bool).toProtocol S {1}
+        (corruptOTReceiverEnv scheme) κ z).eval)
+  linarith
+
 /-- **Concrete Impossibility of One-Message Plain-Model OT:** if `scheme.recv` has polynomial call
 budget `pR` and at security parameter `κ` the error bound `ε` satisfies
 `ε 1 (2 * pR + 4) κ + 3 / 2 < scheme.acceptProb κ false + scheme.acceptProb κ true`, then
@@ -1532,14 +1425,9 @@ theorem not_realizesWithin_fot_of_plainSenderOT {Msg : Type} [DecidableEq Msg]
     ¬ RealizesWithin scheme.toProtocol (fot Bool) g ε := by
   intro hreal
   obtain ⟨S, _, _, _, hadv⟩ := hreal _ _ (dummyAdversary 2 _ _) 1 (dummyAdversary_polyBounded 2 _ _)
-  have h1 := hadv {1} (corruptOTReceiverEnv scheme) (2 * pR + 4)
-    (corruptOTReceiverEnv_polyBounded hR) κ []
-  have hreal_lb := acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ []
-  have hideal_ub := succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ []
-  rw [← NNReal.coe_le_coe] at h1 hideal_ub
-  simp only [advantage, Game.coe_advantage, Game.coe_succProbability] at h1 hreal_lb
-  have h1' := (abs_le.mp h1).2
-  push_cast at h1' hideal_ub
+  have h1 := NNReal.coe_le_coe.mpr
+    (hadv {1} (corruptOTReceiverEnv scheme) (2 * pR + 4) (corruptOTReceiverEnv_polyBounded hR) κ [])
+  have hlb := acceptProb_sub_three_halves_le_advantage_corruptOTReceiverEnv scheme S κ []
   linarith
 
 /-- **Impossibility of One-Message Plain-Model OT (`UC.Realizes`):** no one-message
@@ -1558,14 +1446,10 @@ theorem not_realizes_fot_of_plainSenderOT {Msg : Type} [DecidableEq Msg]
   obtain ⟨ν, hν_neg, hadv⟩ := hν (2 * pR + 4)
   have hbound : ∀ᶠ κ in Filter.atTop, c ≤ ν κ := by
     filter_upwards [hcomplete] with κ hcomp
-    have h1 := hadv {1} (corruptOTReceiverEnv scheme) (corruptOTReceiverEnv_polyBounded hR) κ []
-    have hreal_lb := acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ []
-    have hideal_ub := succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ []
-    rw [← NNReal.coe_le_coe] at h1 hideal_ub ⊢
-    simp only [advantage, Game.coe_advantage, Game.coe_succProbability] at h1 hreal_lb
-    have h1' := (abs_le.mp h1).2
-    push_cast at h1' hideal_ub
-    linarith
+    have h1 := NNReal.coe_le_coe.mpr
+      (hadv {1} (corruptOTReceiverEnv scheme) (corruptOTReceiverEnv_polyBounded hR) κ [])
+    have hlb := acceptProb_sub_three_halves_le_advantage_corruptOTReceiverEnv scheme S κ []
+    exact NNReal.coe_le_coe.mp (by linarith)
   exact not_negligible_const (ne_of_gt hc) (negligible_of_eventually_le hν_neg hbound)
 
 end Cslib.Crypto.Protocols.UC
