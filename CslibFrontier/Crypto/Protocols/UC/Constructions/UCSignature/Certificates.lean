@@ -42,7 +42,6 @@ signer, where the two output laws are equal.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.sigKeyCodec`: the word presentation of a key pair.
 * `Cslib.Crypto.Protocols.UC.sigSimCertificate`: the strict polynomial-time certificate of
   `sigSim S`.
 * `Cslib.Crypto.Protocols.UC.SigReplyFit`: a computable cap on the replies of the signature
@@ -52,13 +51,10 @@ signer, where the two output laws are equal.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.sigSim_isPPT`, `Cslib.Crypto.Protocols.UC.sigSim_isReplyBounded`,
-  `Cslib.Crypto.Protocols.UC.sigSim_boundedState`: the simulator is strict polynomial time, its
-  replies are polynomially bounded, and its state does not grow.
+* `Cslib.Crypto.Protocols.UC.sigSim_isReplyBounded`: the replies of the simulator are polynomially
+  bounded.
 * `Cslib.Crypto.Protocols.UC.compSim_sigSim_isPPT`: the simulator composed with a strict
   polynomial-time adversary is a strict polynomial-time adversary for `fsig`.
-* `Cslib.Crypto.Protocols.UC.sigDummy_eligible`, `Cslib.Crypto.Protocols.UC.sigDummy_cap`: the
-  dummy adversary is admitted by `sigSource`, and its replies are capped.
 * `Cslib.Crypto.Protocols.UC.sig_close_of_corruptSigner`: with a corrupted signer, the protocol
   with an adversary and `fsig` with the composed simulator are computationally close.
 
@@ -81,7 +77,7 @@ open Turing.MultiTapeTM Cslib.Probability
 
 /-- The state codec of `sigSim`: a key pair `(pk, sk)` as the framed public key followed by the
 secret key. -/
-@[expose] def sigKeyCodec : WordCodec (List Bool × List Bool) where
+private def sigKeyCodec : WordCodec (List Bool × List Bool) where
   enc := encPair encBits encBits
   decode := (Decoder.pair Decoder.bits Decoder.bits).decode
   decode_enc := (Decoder.pair Decoder.bits Decoder.bits).decode_enc
@@ -440,16 +436,6 @@ def sigSimCertificate (S : WordSignatureScheme) :
     obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
     exact le_of_eq (congrArg (fun k => (sigKeyCodec.enc k).length) (sigKeyCodec.decode_enc s))
 
-/-- The certificate presents the state of `sigSim` with `sigKeyCodec`. -/
-@[simp] theorem sigSimCertificate_codec (S : WordSignatureScheme) :
-    (sigSimCertificate S).codec = fun _ _ => sigKeyCodec := (rfl)
-
-/-- Library infrastructure (no cited result): the simulator `sigSim S` is a strict
-polynomial-time adversary for `fsig`, at the word ports of this construction. -/
-theorem sigSim_isPPT (S : WordSignatureScheme) :
-    (sigSim S).IsPPT sigIdealNetPort sigRealNetPort :=
-  ⟨sigSimCertificate S⟩
-
 /-- Library infrastructure (no cited result): every reply of `sigSim S` has length bounded by a
 polynomial in the encoded parameter alone. The reply to an input of a corrupted party is the
 reply of `fsig`, of which at most `p.replyBound` bits are read; the reply to a scheduling query
@@ -476,10 +462,9 @@ theorem sigSim_isReplyBounded (S : WordSignatureScheme) :
   · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
     exact Nat.le_add_left 1 _
 
-/-- Library infrastructure (no cited result): no activation of `sigSim S` changes its key pair,
-so the encoded state stays within the capacity `0` allowed by
-`PPTCertificate.isPPT_comp_of_replyBounded_boundedState`. -/
-theorem sigSim_boundedState (S : WordSignatureScheme) (p : PPTParam 2)
+/-- No activation of `sigSim S` changes its key pair, so the encoded state stays within capacity
+`0` for `PPTCertificate.isPPT_comp_of_replyBounded_boundedState`. -/
+private theorem sigSim_boundedState (S : WordSignatureScheme) (p : PPTParam 2)
     (q : RoutedNetQ 2 SigInput SigNetQ) (s : (sigSim S p.secParam p.corrupted).State)
     (y : RoutedNetR SigOutput Unit × (sigSim S p.secParam p.corrupted).State)
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net sigIdealNetPort)
@@ -535,24 +520,6 @@ Adversaries are encoded at `sigIdealNetPort`, with no further condition on them 
   network := sigIdealNetPort
   adversary _ := True
   tester _ _ _ := True
-
-/-- Library infrastructure (no cited result): the dummy adversary is admitted by `sigSource`
-at the control port `sigRealNetPort`. -/
-theorem sigDummy_eligible (S : WordSignatureScheme) :
-    (sigSource S sigRealNetPort).Eligible sigRealNetPort
-      (dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit)) :=
-  ⟨Adversary.isPPT_dummyAdversary 2 sigRealNetPort, trivial⟩
-
-/-- Library infrastructure (no cited result): the replies of the dummy adversary to every
-environment are capped, because it forwards the replies of the protocol word for word. -/
-theorem sigDummy_cap (C : Finset (Fin 2))
-    (Z : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-      (RoutedNetR SigOutput Unit)) :
-    Computational.AdversaryCap sigPartyPort sigRealNetPort sigRealNetPort
-      (dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit)) C Z := by
-  apply Computational.ReplyCap.of_global
-  simpa only [dummyAdversary, liftAdversary, Machine.liftRight_id] using
-    (Machine.isReplyBounded_id (n := 2) (WordInterface.exec sigPartyPort sigRealNetPort))
 
 /-! ### The corrupted signer -/
 

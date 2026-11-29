@@ -41,14 +41,6 @@ they are tracked in #6043, #5293 and #8377.
 * `Cslib.Crypto.Protocols.UC.sigBackPort`, `Cslib.Crypto.Protocols.UC.sigIdealNetPort`: the
   backdoor of `fsig`, alone and behind static-corruption routing.
 
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.computable_sigPartyIndex`: the party index of a routed party input
-  is computable in polynomial time from the word.
-* `Cslib.Crypto.Protocols.UC.length_le_sigPartyPort_reply_signature`,
-  `Cslib.Crypto.Protocols.UC.length_le_sigPartyPort_reply_key`: a signature or a key is no longer
-  than the reply word that carries it.
-
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
@@ -215,24 +207,5 @@ corrupted party or a backdoor query. -/
 abbrev sigIdealNetPort :
     WordPort (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR) :=
   WordPort.sum sigPartyPort sigBackPort
-
-/-! ### Party index and lengths -/
-
-/-- The party index of a routed party input of the signature interface is computable in
-polynomial time from the word (`WordPort.computable_partyIndex` for `sigIOPort`). -/
-theorem computable_sigPartyIndex :
-    ComputableInPolyTime (fun w => (sigPartyPort.queryDecoder.decode w).1) encBits
-      (encFinite (Fin 2)) :=
-  WordPort.computable_partyIndex sigIOPort
-
-/-- A signature is no longer than the reply word of the party port that delivers it. -/
-theorem length_le_sigPartyPort_reply_signature (sig : List Bool) :
-    sig.length ≤ (sigPartyPort.reply (some (.signature sig))).length :=
-  Nat.le_add_right sig.length 3
-
-/-- A public key is no longer than the reply word of the party port that delivers it. -/
-theorem length_le_sigPartyPort_reply_key (pk : List Bool) :
-    pk.length ≤ (sigPartyPort.reply (some (.key pk))).length :=
-  Nat.le_add_right pk.length 2
 
 end Cslib.Crypto.Protocols.UC

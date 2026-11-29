@@ -141,25 +141,10 @@ example : sigRealNetPort.queryDecoder.decode [] = .inl (0, .keyGen) ∧
     sigRealNetPort.queryDecoder.decode [true, true, true, false] = .inr .tickVerify ∧
     sigIdealNetPort.replyDecoder.decode [true, true, true, true] = .inr .ack := ⟨rfl, rfl, rfl⟩
 
-/-- The lengths that the two length lemmas bound: a signature of two bits in a word of five, and
-a key of one bit in a word of three. -/
+/-- Encoded reply lengths on concrete outputs: a signature of two bits in a word of five, and a
+key of one bit in a word of three. -/
 example : (sigPartyPort.reply (some (.signature [true, false]))).length = 5 ∧
     (sigPartyPort.reply (some (.key [true]))).length = 3 := ⟨rfl, rfl⟩
-
-/-! ### The state codec of the simulator -/
-
-/-- A key pair is the framed public key followed by the secret key, and is read back. -/
-example : sigKeyCodec.enc ([true], [false]) = [true, true, false, false] ∧
-    sigKeyCodec.decode [true, true, false, false] = ([true], [false]) := ⟨rfl, rfl⟩
-
-/-- A word without a complete frame decodes to the empty key pair. -/
-example : sigKeyCodec.decode [true] = ([], []) := rfl
-
-/-- The certificate presents the key pair of the simulator in this way, for every scheme. -/
-example (S : WordSignatureScheme) :
-    ((sigSimCertificate S).codec 0 ∅).enc ([true], [false]) = [true, true, false, false] := by
-  rw [sigSimCertificate_codec]
-  rfl
 
 /-! ### Strict polynomial time and the profiles -/
 
@@ -175,32 +160,7 @@ example (S : WordSignatureScheme) (C : Finset (Fin 2))
     Computational.AdversaryCap sigPartyPort sigIdealNetPort sigRealNetPort (sigSim S) C Z :=
   Computational.ReplyCap.of_global Z C (sigSim_isReplyBounded S).liftRight
 
-/-- For an adversary admitted at the protocol, the composed simulator is admitted at `fsig`. -/
-example (S : WordSignatureScheme) {Q R : Type} (ctl : WordPort Q R)
-    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R)
-    (hA : (sigSource S ctl).Eligible ctl A) :
-    (sigTarget Q R).Eligible ctl (compSim (sigSim S) A) :=
-  ⟨compSim_sigSim_isPPT S hA.1, trivial⟩
-
-/-- A strict polynomial-time environment that fits a cap on the replies of the protocol is an
-admitted test of the dummy adversary. -/
-example (S : WordSignatureScheme) (C : Finset (Fin 2))
-    (Z : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-      (RoutedNetR SigOutput Unit))
-    (hZ : Z.IsPPT sigPartyPort sigRealNetPort)
-    (hfit : SigReplyFit S C (absorbAdversary C (dummyAdversary 2 _ _) Z)) :
-    (sigSource S sigRealNetPort).Tests sigPartyPort sigRealNetPort (dummyAdversary 2 _ _) C Z :=
-  ⟨hZ, sigDummy_cap C Z, hfit⟩
-
 /-! ### A corrupted signer -/
-
-/-- With only the signer corrupted, for every scheme. -/
-example (S : WordSignatureScheme) {Q R : Type}
-    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R)
-    (Z : Environment 2 SigInput SigOutput Q R) :
-    Computational.Close (exec (sigProtocol S) A {0} Z)
-      (exec fsig.toProtocol (compSim (sigSim S) A) {0} Z) :=
-  sig_close_of_corruptSigner S A (Finset.mem_singleton_self 0) Z
 
 /-- When tests are restricted to a corrupted signer, the certificate and the closeness statement
 assemble into a designated-simulator statement between the protocol and `fsig`. -/
