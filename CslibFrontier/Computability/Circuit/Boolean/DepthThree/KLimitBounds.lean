@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Foundations.Data.BitString.Sensitivity
 public import CslibFrontier.Logics.Propositional.DNF
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 
@@ -26,6 +27,14 @@ high-sensitivity zero-sets, strictly under standard Lean axioms.
 - `Cslib.BooleanFunction.IsKLimit`: $k$-limits of a set of Boolean assignments.
 - `Cslib.BooleanFunction.sensitivityAt`: local sensitivity of a Boolean function at an
   input.
+
+## References
+
+- A. Smal and N. Talebanfard, *On the Complexity of Depth-3 Boolean Circuits* (and *Lower Bounds
+  for Depth-3 Circuits via the k-Limit Lemma*), formalized here with bottom fan-in / clause width
+  convention `∀ c ∈ φ, c.length ≤ k` and top-down constant `k * |S| * (n - log₂ |S|)` for
+  `card_not_kLimit_neighbors_le` and `s ≤ k * (n - log₂ (#S / L))` for
+  `pi3k_topFanIn_ge_of_highSensitivity`.
 
 ## Main results
 
@@ -116,10 +125,9 @@ instance instDecidableIsKLimit {n : ℕ} (k : ℕ) (S : Finset (Fin n → Bool))
     (Decidable (∀ Q : Finset (Fin n), Q.card ≤ k → ∃ x ∈ S, ∀ j ∈ Q, x j = y j))
 
 /-- The local sensitivity of `f : (Fin n → Bool) → Bool` at input `x`: the number of coordinates
-whose flip changes `f x`. -/
-@[expose]
-def sensitivityAt {n : ℕ} (f : (Fin n → Bool) → Bool) (x : Fin n → Bool) : ℕ :=
-  #{i : Fin n | f (Function.update x i (!x i)) ≠ f x}
+whose flip changes `f x`. Re-exported from `Cslib.BitString.sensitivityAt`. -/
+noncomputable abbrev sensitivityAt {n : ℕ} (f : (Fin n → Bool) → Bool) (x : Fin n → Bool) : ℕ :=
+  Cslib.BitString.sensitivityAt f x
 
 /-! ### Prefix-forced Kraft coding and the Smal–Talebanfard $k$-limit lemma -/
 
@@ -667,7 +675,8 @@ theorem pi3k_topFanIn_ge_of_highSensitivity {n k : ℕ} {s : ℝ}
         #((S' ×ˢ (Finset.univ : Finset (Fin n))).filter
           fun p ↦ f (Function.update p.1 p.2 (!p.1 p.2)) ≠ f p.1) =
         ∑ x ∈ S', sensitivityAt f x := by
-      simp_rw [Finset.card_filter, Finset.sum_product, sensitivityAt, Finset.card_filter]
+      simp_rw [Finset.card_filter, Finset.sum_product,
+        Cslib.BitString.sensitivityAt_eq_card_update, Finset.card_filter]
     rw [hcard_eq, Nat.cast_sum]
     calc
       (#S' : ℝ) * s = ∑ _x ∈ S', s := by rw [Finset.sum_const, nsmul_eq_mul]
@@ -763,7 +772,8 @@ theorem pi3_gateCount_bound_of_highSensitivity {n k : ℕ} (hn : 1 ≤ n) {s : �
     have hSens_ge : (#S' : ℝ) * s ≤ (#Sens : ℝ) := by
       have hcard_eq : #Sens = ∑ x ∈ S', sensitivityAt f x := by
         dsimp only [Sens]
-        simp_rw [Finset.card_filter, Finset.sum_product, sensitivityAt, Finset.card_filter]
+        simp_rw [Finset.card_filter, Finset.sum_product,
+        Cslib.BitString.sensitivityAt_eq_card_update, Finset.card_filter]
       rw [hcard_eq, Nat.cast_sum]
       calc
         (#S' : ℝ) * s = ∑ _x ∈ S', s := by rw [Finset.sum_const, nsmul_eq_mul]

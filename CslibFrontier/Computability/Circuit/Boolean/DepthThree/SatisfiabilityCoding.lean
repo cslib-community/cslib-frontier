@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
+public import CslibFrontier.Foundations.Data.BitString.Isolation
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -26,6 +27,16 @@ import Mathlib.NumberTheory.ZetaValues
 This module formalizes the Satisfiability Coding Lemma of Paturi, Pudlák, and Zane and
 quantitative forcing-rate and distance-isolated coding bounds for the PPSZ algorithm of Paturi,
 Pudlák, Saks, and Zane, strictly under standard Lean axioms.
+
+## References
+
+- R. Paturi, P. Pudlák, and F. Zane, *Satisfiability Coding Lemma*, FOCS 1997 / Chicago J. Theor.
+  Comput. Sci. 1999 (Lemma 2, Corollary 3): formalized here with clause width `≤ k` as
+  `card_jIsolated_cnf_le` (`≤ 2^{n - j/k}`) and `sigma3k_parity_lower_bound` (`2^{n/k - 1}`).
+- R. Paturi, P. Pudlák, M. E. Saks, and F. Zane, *An Improved Exponential-time Algorithm for
+  k-SAT*, JACM 52(3), 2005 (§3–§4): formalized here with quantitative forcing-rate bound
+  `π² / (6 k) - 6 / (d k) ≤ q̄_k(d)` and distance-`Δ` coding bound
+  `2^{(1 - π² / (6 k) + 12 / (Δ k)) n}`.
 
 ## Main definitions
 
@@ -116,19 +127,19 @@ theorem Sigma3KCircuit.topFanIn_le_gateCount {n k : ℕ} (C : Sigma3KCircuit n k
   omega
 
 /-- An assignment `σ` is `$j$-isolated` in a finite set `S` if at least `j` single-bit flips of
-`σ` leave `S`. -/
+`σ` leave `S`, i.e., `j ≤ Cslib.BitString.isolation S σ`. -/
 @[expose]
 def IsJIsolated {n : ℕ} (S : Finset (Fin n → Bool)) (j : ℕ) (σ : Fin n → Bool) : Prop :=
-  j ≤ #{i : Fin n | Function.update σ i (!σ i) ∉ S}
+  j ≤ Cslib.BitString.isolation S σ
 
-/-- Characterization of `IsJIsolated`. -/
+/-- Characterization of `IsJIsolated` in terms of `Cslib.BitString.isolation`. -/
 theorem isJIsolated_iff {n : ℕ} {S : Finset (Fin n → Bool)} {j : ℕ} {σ : Fin n → Bool} :
-    IsJIsolated S j σ ↔ j ≤ #{i : Fin n | Function.update σ i (!σ i) ∉ S} :=
+    IsJIsolated S j σ ↔ j ≤ Cslib.BitString.isolation S σ :=
   Iff.rfl
 
 instance instDecidableIsJIsolated {n : ℕ} (S : Finset (Fin n → Bool)) (j : ℕ)
     (σ : Fin n → Bool) : Decidable (IsJIsolated S j σ) :=
-  inferInstanceAs (Decidable (j ≤ #{i : Fin n | Function.update σ i (!σ i) ∉ S}))
+  inferInstanceAs (Decidable (j ≤ Cslib.BitString.isolation S σ))
 
 /-- An assignment `σ` is `$\Delta$-distance-isolated` in `S` if every other element of `S` has
 Hamming distance at least `Δ` from `σ`. -/

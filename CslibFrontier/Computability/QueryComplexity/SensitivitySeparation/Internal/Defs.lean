@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Flip
+public import CslibFrontier.Foundations.Data.BitString.Sensitivity
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Data.Finset.Lattice.Fold
 
@@ -43,11 +44,10 @@ namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 noncomputable section
 
-open scoped Classical in
 /-- The ordinary number of sensitive individual input coordinates. -/
-def sensitivityAt {I : Type} [Fintype I]
+abbrev sensitivityAt {I : Type} [Fintype I]
     (f : (I → Bool) → Bool) (x : I → Bool) : ℕ :=
-  (Finset.univ.filter fun i => f (BitString.flipOn {i} x) ≠ f x).card
+  BitString.sensitivityAt f x
 
 open scoped Classical in
 /-- Maximum ordinary sensitivity over all Boolean inputs. -/
