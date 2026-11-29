@@ -799,10 +799,8 @@ private theorem tsum_mul_le_of_le {α : Type*} (μ : PMF α) {f g p : α → ℝ
     (h : ∀ a ∈ μ.support, f a ≤ g a + (B + c * p a)) (hp : ∑' a, μ a * p a ≤ P) :
     ∑' a, μ a * f a ≤ ∑' a, μ a * g a + (B + c * P) :=
   calc ∑' a, μ a * f a ≤ ∑' a, (μ a * g a + (μ a * B + c * (μ a * p a))) :=
-        tsum_le_tsum fun a => by
-          by_cases ha : a ∈ μ.support
-          · exact (mul_le_mul_right (h a ha) _).trans_eq (by ring)
-          · simp [(PMF.apply_eq_zero_iff μ a).mpr ha]
+        (Cslib.Probability.PMF.tsum_mul_mono_support μ h).trans_eq
+          (tsum_congr fun a => by ring)
     _ = ∑' a, μ a * g a + (B + c * ∑' a, μ a * p a) := by
         rw [tsum_add, tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
     _ ≤ _ := by gcongr
