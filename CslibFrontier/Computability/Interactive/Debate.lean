@@ -42,13 +42,14 @@ exactly when the claim is close to its sample mean. Without an abort the verifie
 last bit. Each player is a program with private state, private coins and sample access to the
 step law; a player sees the public history and its own state, never the other player's.
 
-The correctness theorems, at the constants of the Lean development accompanying the source and at
-those printed in Figure 1, are steps toward [BrownCohenIrvingPiliouras2024, Theorem 6.2], not that
-theorem. Completeness needs no Lipschitz hypothesis. Soundness assumes that the output is Lipschitz
-in the whole step law (`ProbOracleComp.LipschitzAt K law (Debate.output n)`), which is stronger than
-Definition 6.1 of the source; the reason for the stronger hypothesis is recorded in cslib-frontier
-issue #7579. None of these theorems makes a claim about running time, about the number of oracle
-queries of any party, or about machines given by an encoding.
+The correctness theorems, at the constants of the Lean development accompanying the source
+(`Debate.Params.default`) and at `Debate.Params.figure1`, are steps toward
+[BrownCohenIrvingPiliouras2024, Theorem 6.2], not that theorem. Completeness needs no Lipschitz
+hypothesis. Soundness assumes that the output is Lipschitz in the whole step law
+(`ProbOracleComp.LipschitzAt K law (Debate.output n)`), which is stronger than Definition 6.1 of the
+source; the reason for the stronger hypothesis is recorded in cslib-frontier issue #7579. None of
+these theorems makes a claim about running time, about the number of oracle queries of any party, or
+about machines given by an encoding.
 
 ## Deviations from the source
 
@@ -62,9 +63,10 @@ queries of any party, or about machines given by an encoding.
 * The interpreter queries the independent copies and computes the bit; a player never announces
   the bit.
 * Two sets of sample counts and thresholds are present: `Debate.Params.default`, those of the Lean
-  development accompanying the source (`Params.defaults`), and `Debate.Params.figure1`, those
-  printed in Figure 1. The proofs at `Debate.Params.figure1` use margins of their own, not the
-  source's; their docstrings give both.
+  development accompanying the source (`Params.defaults`), and `Debate.Params.figure1`, those of
+  Figure 1 and of the proof of Theorem 6.2; its docstring says which constant comes from where. The
+  proofs at `Debate.Params.figure1` use margins of their own, not the source's; their docstrings
+  give both.
 
 ## Main definitions
 
@@ -86,8 +88,8 @@ queries of any party, or about machines given by an encoding.
   every proposer wins with probability at most `2 / 5` when the output is `true` with probability
   at most `1 / 3`.
 * `Cslib.Interactive.Debate.completeness_figure1_stepLaw`,
-  `Cslib.Interactive.Debate.soundness_figure1_of_lipschitzAt_stepLaw`: the same two statements
-  at the constants printed in Figure 1, for a `T`-step computation.
+  `Cslib.Interactive.Debate.soundness_figure1_of_lipschitzAt_stepLaw`: the same two statements at
+  `Debate.Params.figure1`, for a `T`-step computation.
 
 ## References
 
@@ -1501,18 +1503,20 @@ theorem soundness_of_lipschitzAt_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ)
     ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
   linarith
 
-/-- **Completeness at the constants of Figure 1, as a step.** A step toward
+/-- **Completeness at `Params.figure1`, as a step.** A step toward
 [BrownCohenIrvingPiliouras2024, Theorem 6.2], not that theorem: if the output of a `T`-step
-computation is `true` with probability at least `2 / 3`, then the honest proposer of the protocol
-of Figure 1, with the constants printed there (`Params.figure1`), makes the verifier accept with
-probability at least `3 / 5` against every challenger. No Lipschitz hypothesis is needed.
+computation is `true` with probability at least `2 / 3`, then the honest proposer of the protocol of
+Figure 1 at `Params.figure1` makes the verifier accept with probability at least `3 / 5` against
+every challenger. No Lipschitz hypothesis is needed.
 
 The challenger is an arbitrary program with private state, private coins and unbounded sample access
 to the step law. Nothing is claimed about running time or query counts, and the grid replaces the
-real numbers of the source. The constants are those printed in Figure 1, but the margins in the
-proof are not the source's. Here, with `d = ⌈150 K⌉`, the honest estimate may be off by `1 / (10 d)`
-and the verifier's sample mean by `3 / (20 d)`, the first failing with probability at most
-`1 / (50 T)` per round and the second with probability at most `1 / 50`, by Hoeffding's inequality
+real numbers of the source. `Params.figure1` takes the number of rounds and the verifier's sample
+count and threshold from Figure 1, and the honest provers' sample count and the honest challenger's
+threshold from the proof of Theorem 6.2 in Appendix D. The margins in the proof are not the
+source's. Here, with `d = ⌈150 K⌉`, the honest estimate may be off by `1 / (10 d)` and the
+verifier's sample mean by `3 / (20 d)`, the first failing with probability at most `1 / (50 T)` per
+round and the second with probability at most `1 / 50`, by Hoeffding's inequality
 `2 exp (-2 n e ^ 2)`. The source allows `1 / (8 d)` for both (`dedebate.tex`, lines 487, 494 and
 495), with the same failure probabilities, from its bound `2 exp (-e ^ 2 n / 3)` (lines 449 to 453),
 and concludes with `(2 / 3 - 1 / 150) (49 / 50) ^ 2 > 3 / 5` (lines 539 to 541). -/
@@ -1530,22 +1534,24 @@ theorem completeness_figure1_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ)
     norm_num at hyes
   · exact completeness_figure1_of_one_le hK hT hyes B
 
-/-- **Soundness at the constants of Figure 1, as a step.** A step toward
+/-- **Soundness at `Params.figure1`, as a step.** A step toward
 [BrownCohenIrvingPiliouras2024, Theorem 6.2], not that theorem: if the output of a `T`-step
 computation is `K`-Lipschitz in its whole step law and is `true` with probability at most `1 / 3`,
-then against the honest challenger of the protocol of Figure 1, with the constants printed there
-(`Params.figure1`), every proposer makes the verifier accept with probability at most `2 / 5`. The
-Lipschitz hypothesis is in the whole step law (every step and every transcript prefix), which is
-stronger than Definition 6.1 of the source; the reason is recorded in cslib-frontier issue #7579.
+then against the honest challenger of the protocol of Figure 1 at `Params.figure1`, every proposer
+makes the verifier accept with probability at most `2 / 5`. The Lipschitz hypothesis is in the whole
+step law (every step and every transcript prefix), which is stronger than Definition 6.1 of the
+source; the reason is recorded in cslib-frontier issue #7579.
 
 The proposer is an arbitrary program with private state, private coins and unbounded sample access
 to the step law. Nothing is claimed about running time or query counts, and the grid replaces the
-real numbers of the source. The constants are those printed in Figure 1, but the margins in the
-proof are not the source's. Here, with `d = ⌈150 K⌉`, claims are split at `3 / (8 d)` and
-`5 / (8 d)` from the truth, and each sample mean may be off by `1 / (8 d)`, failing with probability
-at most `1 / (50 T)` per round for the challenger and `1 / 50` for the verifier; the Lipschitz term
-is at most `K · 5 / (8 d) ≤ 1 / 240`. The source splits at `3 / (8 d)` and `3 / (4 d)`
-(`dedebate.tex`, line 550), with the same failure probabilities (lines 584 and 591). -/
+real numbers of the source. `Params.figure1` takes the number of rounds and the verifier's sample
+count and threshold from Figure 1, and the honest provers' sample count and the honest challenger's
+threshold from the proof of Theorem 6.2 in Appendix D. The margins in the proof are not the
+source's. Here, with `d = ⌈150 K⌉`, claims are split at `3 / (8 d)` and `5 / (8 d)` from the truth,
+and each sample mean may be off by `1 / (8 d)`, failing with probability at most `1 / (50 T)` per
+round for the challenger and `1 / 50` for the verifier; the Lipschitz term is at most
+`K · 5 / (8 d) ≤ 1 / 240`. The source splits at `3 / (8 d)` and `3 / (4 d)` (`dedebate.tex`, line
+550), with the same failure probabilities (lines 584 and 591). -/
 theorem soundness_figure1_of_lipschitzAt_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ)
     {law : List Bool → PMF Bool} (hL : LipschitzAt K law (output T))
     (hno : OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (output T) true ≤ 1 / 3)

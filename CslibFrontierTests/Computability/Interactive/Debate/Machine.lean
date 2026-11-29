@@ -22,10 +22,9 @@ output program of `Debate.lean`. With the encoding `Option.some`, which is injec
 surjective, the trivial Lipschitz constant of the run gives the step-law hypothesis, and the
 soundness statement applies to an oracle that always answers `false`.
 
-At the constants printed in Figure 1 (`Params.figure1`), with `K = 1` and one step: completeness
-applied to the step law that always writes `true`, soundness applied to the step law that always
-writes `false`, and the prefix-machine corollary applied to the oracle that always answers
-`false`.
+At `Params.figure1`, with `K = 1` and one step: completeness applied to the step law that always
+writes `true`, soundness applied to the step law that always writes `false`, and the prefix-machine
+corollary applied to the oracle that always answers `false`.
 -/
 
 public section
@@ -107,9 +106,9 @@ example (T : ℕ) (A : Proposer (Params.default ((T + 1 : ℕ) : ℝ≥0) T).gri
   · simp [Machine.run, Machine.transcript, OracleComp.evalWith_bind, Machine.evalWith_next,
       stepLaw_prefixMachine]
 
-/-- Completeness at the constants of Figure 1, with `K = 1` and one step: under the step law that
-always writes `true`, the honest proposer is accepted with probability at least `3 / 5` against
-every challenger. -/
+/-- Completeness at `Params.figure1`, with `K = 1` and one step: under the step law that always
+writes `true`, the honest proposer is accepted with probability at least `3 / 5` against every
+challenger. -/
 example (B : Challenger (Params.figure1 1 1).grid) :
     3 / 5 ≤ OracleComp.evalWith (sumHandler ProbComp.unifOracle fun _ => PMF.pure true)
       (run (Params.figure1 1 1) (honestProposer (Params.figure1 1 1)) B) true := by
@@ -118,9 +117,9 @@ example (B : Challenger (Params.figure1 1 1).grid) :
   simp only [stepLaw_prefixMachine, PMF.pure_apply_self]
   exact ENNReal.div_le_of_le_mul (by norm_num)
 
-/-- Soundness at the constants of Figure 1, with `K = 1` and one step: under the step law that
-always writes `false`, which is `1`-Lipschitz since the output of one step makes one query, every
-proposer is accepted with probability at most `2 / 5` against the honest challenger. -/
+/-- Soundness at `Params.figure1`, with `K = 1` and one step: under the step law that always writes
+`false`, which is `1`-Lipschitz since the output of one step makes one query, every proposer is
+accepted with probability at most `2 / 5` against the honest challenger. -/
 example (A : Proposer (Params.figure1 1 1).grid) :
     OracleComp.evalWith (sumHandler ProbComp.unifOracle fun _ => PMF.pure false)
       (run (Params.figure1 1 1) A (honestChallenger (Params.figure1 1 1))) true ≤ 2 / 5 := by
@@ -132,9 +131,9 @@ example (A : Proposer (Params.figure1 1 1).grid) :
   · rw [← run_prefixMachine_id, evalWith_run_one]
     simp
 
-/-- The prefix-machine corollary at the constants of Figure 1, with `K = 1` and one step: against
-the oracle that always answers `false`, through the encoding `Option.some`, no proposer is
-accepted with probability above `2 / 5`. -/
+/-- The prefix-machine corollary at `Params.figure1`, with `K = 1` and one step: against the oracle
+that always answers `false`, through the encoding `Option.some`, no proposer is accepted with
+probability above `2 / 5`. -/
 example (A : Proposer (Params.figure1 1 1).grid) :
     OracleComp.evalWith (sumHandler ProbComp.unifOracle
         ((prefixMachine Option.some).stepLaw fun _ : Option (List Bool) => PMF.pure false))
