@@ -692,6 +692,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Probability.ApproximateCounting
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Occurrence
 public import CslibFrontier.Computability.Distributed.OrientedCycle.RoundComplexity
+public import CslibFrontier.Crypto.Computational.Pseudouniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialChunkCorrect
 public import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ClauseCheck
@@ -3404,6 +3405,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Nat
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Bipartite
 public import CslibFrontier.Computability.WangTile.Compactness
 public import CslibFrontier.Algorithms.Ellipsoid.Basic
+public import CslibFrontier.Crypto.Computational.BlumGoldwasser
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledBoundedSum
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
@@ -8635,6 +8637,7 @@ public import CslibFrontier.Probability.MarkovChain.Mixing
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Cells
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 public import CslibFrontier.Foundations.Probability.EfronStein
+public import CslibFrontier.Crypto.Computational.AuxiliaryInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearitySoundness
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.HorizontalTransport
