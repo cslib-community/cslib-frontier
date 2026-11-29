@@ -1467,6 +1467,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Produ
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games.Repetition
 public import CslibFrontier.Computability.WordRAM.Randomized.SampleBits
 public import CslibFrontier.Foundations.Quantum.Naimark
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.CoverFree
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Counting
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
@@ -8769,6 +8770,7 @@ public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Cost
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryIdentifyAt
 public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.SliceDensity
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import CslibFrontier.Computability.BranchingProgram.Space
@@ -10963,6 +10965,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridPat
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Scatter
 public import CslibFrontier.Algorithms.WordRAM.Auction
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaDensity
 public import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.CycleDarts
 public import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
