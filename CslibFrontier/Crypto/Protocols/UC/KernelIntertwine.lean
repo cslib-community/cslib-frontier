@@ -35,8 +35,6 @@ literature.
   a program from a state satisfying the invariant.
 * `Cslib.Crypto.Protocols.UC.Machine.eval_run_eq_of_kernel`: two machines related by a kernel
   give every program the same outcome distribution.
-* `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_kernel`: the same criterion for two protocol
-  executions.
 
 ## References
 
@@ -155,29 +153,5 @@ theorem eval_run_eq_of_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv : M�
   exact h
 
 end Machine
-
-open Machine in
-/-- The criterion `Machine.eval_run_eq_of_kernel` for two protocol executions. If the
-execution machine of `π` with `A` and the execution machine of `φ` with `S`, for the same
-security parameter and the same corruption set, are related by a kernel, then every
-environment has the same output distribution in the two executions. -/
-theorem eval_exec_eq_of_kernel {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
-    (π : Protocol n In Out NetQ₁ NetR₁) (φ : Protocol n In Out NetQ₂ NetR₂)
-    (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
-    (S : ExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR) (C : Finset (Fin n)) (κ : ℕ)
-    (Inv : (execMachine φ S κ C).State → Prop)
-    (μ : (execMachine φ S κ C).State → PMF (execMachine π A κ C).State)
-    (step : ∀ q (s : (execMachine φ S κ C).State), Inv s →
-      (μ s).bind (fun s₁ => closeEval (((execMachine π A κ C).handle q).run s₁)) =
-        (closeEval (((execMachine φ S κ C).handle q).run s)).bind
-          fun y => (μ y.2).map fun s₁ => (y.1, s₁))
-    (keep : ∀ q (s : (execMachine φ S κ C).State), Inv s →
-      ∀ y ∈ (closeEval (((execMachine φ S κ C).handle q).run s)).support, Inv y.2)
-    (init : (execMachine π A κ C).init.eval = (execMachine φ S κ C).init.eval.bind μ)
-    (hinit : ∀ s ∈ (execMachine φ S κ C).init.eval.support, Inv s)
-    (Z : Environment n In Out AdvQ AdvR) (z : List Bool) :
-    (exec π A C Z κ z).eval = (exec φ S C Z κ z).eval :=
-  eval_run_eq_of_kernel (execMachine π A κ C) (execMachine φ S κ C) Inv μ step keep init hinit
-    (Z κ z)
 
 end Cslib.Crypto.Protocols.UC

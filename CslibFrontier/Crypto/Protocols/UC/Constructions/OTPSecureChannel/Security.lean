@@ -20,22 +20,18 @@ This module proves that the protocol `padProtocol` over the ideal key exchange `
 secure message transmission functionality `fsmt`, with the simulator `padSim`, for every set of
 corrupted parties.
 
-The proof compares the two executions state by state. `padKernel` gives, for a state of the ideal
-execution, the law of the state of the protocol execution: the key of the key exchange is drawn
-from `padKeyLaw` and the state is `padReal`. Without corruption the key is fresh until the
-ciphertext appears, and is determined by the ciphertext and the message from then on; this is
+The proof compares the two executions state by state. A simulation kernel gives, for a state of
+the ideal execution, the law of the state of the protocol execution: the key of the key exchange
+is drawn from a key law and mapped through `padReal`. Without corruption the key is fresh until
+the ciphertext appears, and is determined by the ciphertext and the message from then on; this is
 where perfect secrecy of the pad (`PadScheme.secrecy`) enters. Every activation commutes with the
 kernel, so `Machine.eval_run_eq_of_kernel` gives equal output laws for every environment
 (`eval_exec_pad_eq`). The realization statements follow with error zero.
 
 The statements are about this library's execution model and its constructions; they are not
-results of the literature. Replacing `fke` by a computational key exchange is outside this module;
-see #6043.
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.padKeyLaw`, `Cslib.Crypto.Protocols.UC.padKernel`: the kernel of the
-  simulation.
+results of the literature. Replacing `fke` by a computational key exchange is outside this module
+(see #6043); multi-message, multi-session, and adaptive-corruption secure channels are tracked in
+#8377.
 
 ## Main results
 
@@ -81,7 +77,7 @@ private theorem smtInput_receiver (dom : ℕ → List Bool → Bool) (x : SmtInp
 
 /-- An activation of the honest sender keeps the invariant, and does not change the message
 once the channel copy holds a word. -/
-theorem padInv_sender (h0 : (0 : Fin 2) ∉ C) {s : PadSimState} {f : SmtState}
+private theorem padInv_sender (h0 : (0 : Fin 2) ∉ C) {s : PadSimState} {f : SmtState}
     (hx : PadInv P κ C s f) (x : SmtInput) :
     PadInv P κ C s (SmtState.input P.msgDom 0 x f).2 ∧
       ∀ c, s.auth.slot.msg = some c → (SmtState.input P.msgDom 0 x f).2.msg = f.msg := by
@@ -106,14 +102,14 @@ private theorem smtInput_receiver_msg (dom : ℕ → List Bool → Bool) (x : Sm
   congrArg (fun y => y.2.msg) (smtInput_receiver dom x f)
 
 /-- An activation of the honest receiver keeps the invariant. -/
-theorem padInv_receiver {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f)
+private theorem padInv_receiver {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f)
     (x : SmtInput) : PadInv P κ C s (SmtState.input P.msgDom 1 x f).2 := by
   rw [smtInput_receiver]
   exact ⟨hx.copy, ⟨hx.smt.param, hx.smt.msgDom, hx.smt.live⟩,
     ⟨hx.link.armed, hx.link.wordLive, hx.link.masked, hx.link.delivered, hx.link.forged⟩⟩
 
 /-- An activation of an honest party keeps the invariant. -/
-theorem padInv_input {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f) (i : Fin 2)
+private theorem padInv_input {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f) (i : Fin 2)
     (hi : i ∉ C) (x : SmtInput) : PadInv P κ C s (SmtState.input P.msgDom i x f).2 := by
   revert i
   exact Fin.forall_fin_two.2 ⟨fun h0 => (padInv_sender h0 hx x).1, fun _ => padInv_receiver hx x⟩
@@ -121,7 +117,7 @@ theorem padInv_input {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f) (
 /-- **The honest sender.** An activation of the sender in the protocol, from the state that
 corresponds to an ideal state, leads to the state that corresponds to the ideal state after the
 sender's input to `fsmt`. -/
-theorem padReal_sender (h0 : (0 : Fin 2) ∉ C) {s : PadSimState} {f : SmtState}
+private theorem padReal_sender (h0 : (0 : Fin 2) ∉ C) {s : PadSimState} {f : SmtState}
     (hx : PadInv P κ C s f) {k : List Bool} (hk : PadKey P κ C k s f) (x : SmtInput) :
     padRealSender P κ x (padReal P κ C k (s, f)) =
       padReal P κ C k (s, (SmtState.input P.msgDom 0 x f).2) := by
@@ -160,7 +156,7 @@ theorem padReal_sender (h0 : (0 : Fin 2) ∉ C) {s : PadSimState} {f : SmtState}
 /-- **The honest receiver.** An activation of the receiver in the protocol, from the state that
 corresponds to an ideal state, gives the output of `fsmt` and leads to the state that corresponds
 to the ideal state after the receiver's input to `fsmt`. -/
-theorem padReal_receiver (h1 : (1 : Fin 2) ∉ C) {s : PadSimState} {f : SmtState}
+private theorem padReal_receiver (h1 : (1 : Fin 2) ∉ C) {s : PadSimState} {f : SmtState}
     (hx : PadInv P κ C s f) {k : List Bool} (hk : PadKey P κ C k s f) (x : SmtInput) :
     padRealReceiver P κ (padReal P κ C k (s, f)) =
       ((SmtState.input P.msgDom 1 x f).1,
@@ -204,7 +200,7 @@ end Lemmas
 a corrupted party the adversary chooses the key and the law is irrelevant. Without corruption
 the key is the one under which the recorded message masks to the word of the channel copy, once
 both are there, and a fresh key before that. -/
-noncomputable def padKeyLaw (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2)) :
+private noncomputable def padKeyLaw (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2)) :
     PadSimState × SmtState → PMF (List Bool)
   | (s, f) =>
     if C = ∅ then
@@ -219,7 +215,7 @@ noncomputable def padKeyLaw (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2)) :
 /-- The kernel of the simulation: the law of the state of the protocol execution given a state
 of the ideal execution. It draws the key from `padKeyLaw` and takes the corresponding state
 `padReal`. -/
-noncomputable def padKernel (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2))
+private noncomputable def padKernel (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2))
     (x : PadSimState × SmtState) : PMF (PadState × KeState) :=
   (padKeyLaw P κ C x).map fun k => padReal P κ C k x
 
@@ -482,7 +478,7 @@ private theorem padInv_keep (q : (Fin 2 × SmtInput) ⊕ PadRealQ) {s : PadSimSt
     exact hinv
 
 /-- The simulator's copies at the start of the ideal execution. -/
-def padStartSim (κ : ℕ) (C : Finset (Fin 2)) : PadSimState where
+private def padStartSim (κ : ℕ) (C : Finset (Fin 2)) : PadSimState where
   auth := { secParam := κ }
   ke :=
     if C = ∅ then { secParam := κ, external := false, key := some [] }

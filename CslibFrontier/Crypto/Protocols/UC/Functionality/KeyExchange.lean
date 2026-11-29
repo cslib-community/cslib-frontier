@@ -32,6 +32,9 @@ not that definition. The differences are conventions of this library:
 * *Keys are words.* The key law and the key domain are parameters, indexed by the security
   parameter, which the functionality stores when it starts.
 
+Multi-session and adaptive-corruption key exchange and push-based extensions are tracked in #8377;
+computational key-exchange realizations and polynomial-time certificates are tracked in #6043.
+
 Nothing is proved about the functionality here. It is given by its two step functions on the
 state, and it is the ideal key source of the one-time-pad secure channel of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel.lean`.

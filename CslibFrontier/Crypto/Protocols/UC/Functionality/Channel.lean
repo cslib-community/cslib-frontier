@@ -31,10 +31,13 @@ differences are conventions of this library:
   recorded and every later submission is ignored.
 * *Fixed message domain.* Messages are words of a domain `dom κ` fixed by the security parameter,
   which the functionality stores when it starts. A word outside the domain is ignored, so `fsmt`
-  reveals only whether a message has been submitted.
+  reveals no content or length of the message beyond the three status flags.
 * *Arming.* In `fsmt` the adversary sets a flag `armed`, and the message becomes `live` at the
   first activation of the sender after that; only a live message can be delivered. This mirrors a
   pulled protocol, where the sender can transmit only when it is activated after its key arrived.
+
+Multi-message, multi-session, and adaptive-corruption channel functionalities and push-based
+extensions are tracked in #8377; computational polynomial-time realizations are tracked in #6043.
 
 Nothing is proved about the functionalities here. Each is given by its two step functions on
 the state, so that a construction can reason about one activation as a function. They are the

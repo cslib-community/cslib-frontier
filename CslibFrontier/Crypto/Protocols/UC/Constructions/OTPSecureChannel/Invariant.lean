@@ -33,8 +33,6 @@ and are not taken from the literature.
 * `Cslib.Crypto.Protocols.UC.PadInv`: the invariant of the ideal execution.
 * `Cslib.Crypto.Protocols.UC.padReal`: the protocol state behind an ideal state and a key.
 * `Cslib.Crypto.Protocols.UC.PadKey`: the keys consistent with an ideal state.
-* `Cslib.Crypto.Protocols.UC.padSync`, `Cslib.Crypto.Protocols.UC.padPush`: the first and the
-  last part of a network activation of the simulator.
 
 ## Main results
 
@@ -110,7 +108,7 @@ structure PadInv (s : PadSimState) (f : SmtState) : Prop where
 
 /-- The copies are up to date with `fsmt`: this holds after the simulator has read the status and
 filled its copies, and until the next activation of an honest party. -/
-structure PadSynced (s : PadSimState) (f : SmtState) : Prop where
+private structure PadSynced (s : PadSimState) (f : SmtState) : Prop where
   /-- An honest sender has asked for the key exactly when it holds a message. -/
   req0 : (0 : Fin 2) ∉ C → s.ke.req0 = f.msg.isSome
   /-- With an honest sender, a live message has its ciphertext in the channel copy. -/
@@ -151,7 +149,7 @@ def padReal (k : List Bool) : PadSimState × SmtState → PadState × KeState
 
 /-- The state of the protocol execution whose channel and key exchange are the simulator's
 copies, with the key `k` when no party is corrupted. It is `padReal` on synchronised states. -/
-def padEmbed (k : List Bool) : PadSimState × SmtState → PadState × KeState
+private def padEmbed (k : List Bool) : PadSimState × SmtState → PadState × KeState
   | (s, f) =>
     ({ auth := s.auth
        pending := if (0 : Fin 2) ∈ C then none else f.msg
@@ -167,7 +165,7 @@ def PadKey (k : List Bool) (s : PadSimState) (f : SmtState) : Prop :=
 /-- The first part of a network activation of the simulator, given the ciphertext `c` it draws:
 it reads the status of `fsmt`, records the requests of honest parties and fills the channel
 copy. -/
-def padSync (c : List Bool) : PadSimState × SmtState → PadSimState × SmtState
+private def padSync (c : List Bool) : PadSimState × SmtState → PadSimState × SmtState
   | (s, f) =>
     let st := (SmtState.backdoor .status f).1
     let s₁ := s.observe C st
@@ -176,7 +174,7 @@ def padSync (c : List Bool) : PadSimState × SmtState → PadSimState × SmtStat
 
 /-- The last part of a network activation of the simulator: the state of `fsmt` after the calls
 `PadSimState.flush` of the copies `s`. -/
-def padPush (s : PadSimState) (f : SmtState) : SmtState :=
+private def padPush (s : PadSimState) (f : SmtState) : SmtState :=
   (s.flush P κ C).foldl (fun f q => (smtRouted P.msgDom C q f).2) f
 
 end Definitions

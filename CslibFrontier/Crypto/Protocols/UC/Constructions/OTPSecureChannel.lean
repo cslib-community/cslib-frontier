@@ -42,7 +42,8 @@ a transcription of a published protocol. The conventions are:
   secrecy in the form the simulation uses.
 
 A computational key exchange in place of `fke` (for example Diffie-Hellman) and polynomial-time
-certificates for these machines are outside this module; see #6043.
+certificates for these machines are outside this module (see #6043); multi-message, multi-session,
+and adaptive-corruption secure channels are tracked in #8377.
 
 ## Main definitions
 
@@ -336,11 +337,11 @@ def padFetch (b : Bool) :
   else pure none
 
 /-- Issue the network calls of a list in order and ignore the replies. -/
-def callAll {Q R : Type} : List Q → ProbOracleComp (netSpec Q R) Unit
+def padCallAll {Q R : Type} : List Q → ProbOracleComp (netSpec Q R) Unit
   | [] => pure ()
   | q :: qs => do
     let _ ← queryNet q
-    callAll qs
+    padCallAll qs
 
 /-- The simulator for `padProtocol` over `fke` against `fsmt`, drawing its ciphertexts from
 `gen`. It keeps copies of the embedded authenticated channel and of the key exchange and answers
@@ -375,7 +376,7 @@ def padSimWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) :
               (if s₁.needsCt C st && decide ((1 : Fin 2) ∉ C) then gen κ else pure [])
             let s₂ := s₁.materialise P κ C (s₁.needsCt C st) got c
             let y ← ProbOracleComp.sample (s₂.step P C a)
-            callAll (y.2.flush P κ C)
+            padCallAll (y.2.flush P κ C)
             pure (.inr y.1, y.2) }
 
 /-- The simulator for `padProtocol`: `padSimWith` drawing from the ciphertext sampler of the

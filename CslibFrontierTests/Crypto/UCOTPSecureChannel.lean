@@ -148,21 +148,29 @@ example :
       some [true, true] :=
   rfl
 
-/-! ### Realization -/
-
-/-- The XOR pad instantiates the realization statement. -/
+/-- With a corrupted sender, once the receiver's key is out and the ciphertext `[false, true]` is
+released, the simulator submits the unmasked message `[true, true]` to `fsmt` and has it delivered
+so the honest receiver reads it. -/
 example :
-    Realizes
-      (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-      (fsmt PadScheme.xor.msgDom) :=
-  xorPad_realizes
+    (match padIdealNet .xor 2 {0} [] (.inl (.inr .release))
+        ({ auth := { secParam := 2, slot := { msg := some [false, true] } },
+           ke := { secParam := 2, external := true, key := some [true, false],
+                   out1 := true } },
+          { secParam := 2 }) with
+      | (_, _, f) => (SmtState.input PadScheme.xor.msgDom 1 .recv f).1) =
+      some [true, true] :=
+  rfl
 
-/-- The output laws agree in particular when both parties are corrupted. -/
-example (P : PadScheme) (Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR) (κ : ℕ)
-    (z : List Bool) :
-    (exec (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) (dummyAdversary 2 _ _)
-        Finset.univ Z κ z).eval =
-      (exec (fsmt P.msgDom).toProtocol (padSim P) Finset.univ Z κ z).eval :=
-  eval_exec_pad_eq P Finset.univ Z κ z
+/-- When both parties are corrupted, the simulator answers from its copies without writing to or
+delivering through `fsmt`. -/
+example :
+    (match padIdealNet .xor 2 {0, 1} [] (.inl (.inr .leak))
+        ({ auth := { secParam := 2, slot := { msg := some [false, true] } },
+           ke := { secParam := 2, external := true, key := some [true, false],
+                   out1 := true } },
+          { secParam := 2 }) with
+      | (r, _, f) => (r, f.msg, f.delivered)) =
+      (.inl (.inr (some [false, true])), none, false) :=
+  rfl
 
 end Cslib.Crypto.Protocols.UC.OTPSecureChannelTests
