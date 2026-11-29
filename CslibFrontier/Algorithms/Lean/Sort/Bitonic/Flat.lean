@@ -8,30 +8,38 @@ module
 -- upstream: candidate
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Basic
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
-import Mathlib.Data.Nat.Bitwise
-import Mathlib.Tactic.Ring
+public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 
 /-!
-# Flattened butterfly bitonic sorting network
+# Padded rectangular layer view of Batcher's bitonic sorting network
 
-An explicit layer-by-layer 2D butterfly formulation (`flatBitonicSort`) of Batcher's bitonic
-sorting network on `Fin (2 ^ d)` indexed directly by XOR-bit partner wires, proved equivalent to
-the recursive formulation `Cslib.BitonicSort.sort`.
+A rectangular `d × L` padded layer view (`flatBitonicSort`) of Batcher's bitonic sorting network
+on `Fin (2 ^ d)`, implemented directly by restricting the global comparator network in
+`CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered` to `Fin (2 ^ d)` via
+`Cslib.BitonicSort.partner_lt`.
+
+For active stage/sublayer coordinates `(s, sub)` with `sub ≤ s < d`, the merge-level and exponent
+pair in `Layered.lean` is `(s + 1, s - sub)`, with direction predicate `dirFn d ascTop`; inactive
+coordinates (`s < sub`) act as the identity so every stage has uniform width `L`.
+
+For `d ≤ L` (so that the `d × L` grid contains every active layer), skipping the padded identity
+steps yields `Cslib.BitonicSort.cmpRun_schedule` and hence exact equality with
+`Cslib.BitonicSort.sort`. The theorem does not assert sorting when `L < d` truncates active layers.
 
 ## Main definitions
 
-* `Cslib.BitonicSort.xorBit`: partner wire obtained by flipping bit `j < d`.
-* `Cslib.BitonicSort.flatCompareLayer`: one butterfly compare-swap layer at bit distance
-  `j`.
-* `Cslib.BitonicSort.flatBitonicLayer`: layer `(s, sub)` of the `d × L` flattened network.
-* `Cslib.BitonicSort.flatBitonicSort`: full `d × L` flattened Batcher bitonic sorter.
+* `Cslib.BitonicSort.finArityEquiv`: canonical equivalence `Fin (arity d) ≃ Fin (2 ^ d)`.
+* `Cslib.BitonicSort.flatBitonicLayer`: layer `(s, sub)` of the `d × L` padded network.
+* `Cslib.BitonicSort.flatStageSub`, `Cslib.BitonicSort.flatBitonicStages`,
+  `Cslib.BitonicSort.flatBitonicSort`: stage and full `d × L` rectangular padded network.
 
 ## Main results
 
 * `Cslib.BitonicSort.flatBitonicSort_eq_bitonicSort`: exact equivalence with
-  `Cslib.BitonicSort.sort` for any `L ≥ d`.
-* `Cslib.BitonicSort.monotone_flatBitonicSort`: ascending key monotonicity.
-* `Cslib.BitonicSort.flatBitonicSort_perm`: preservation of the full multiset of records.
+  `Cslib.BitonicSort.sort` for any `d ≤ L`.
+* `Cslib.BitonicSort.monotone_flatBitonicSort`: ascending key monotonicity for `d ≤ L`.
+* `Cslib.BitonicSort.flatBitonicSort_perm`: multiset preservation of records for `d ≤ L`.
 * `Cslib.BitonicSort.flatBitonicSort_of_layers`: sequential 1D layer-index unfolding.
 -/
 
@@ -45,307 +53,18 @@ open Cslib.BitonicSort
 @[expose] def finArityEquiv (d : ℕ) : Fin (arity d) ≃ Fin (2 ^ d) :=
   finCongr (arity_eq_two_pow d)
 
-/-- Partner index obtained by flipping bit `j < d` of `i : Fin (2 ^ d)`. -/
-@[expose] def xorBit {d : ℕ} (j : ℕ) (hj : j < d) (i : Fin (2 ^ d)) : Fin (2 ^ d) :=
-  ⟨i.val ^^^ 2 ^ j, Nat.xor_lt_two_pow i.isLt (Nat.pow_lt_pow_right Nat.one_lt_two hj)⟩
+/-- Extend a tuple on `Fin (2 ^ d)` to `ℕ → α` using wire `0` outside `Fin (2 ^ d)`. -/
+@[expose] def extendFin {α : Type*} {d : ℕ} (v : Fin (2 ^ d) → α) (w : ℕ) : α :=
+  if h : w < 2 ^ d then v ⟨w, h⟩ else v ⟨0, Nat.two_pow_pos d⟩
 
-theorem xorBit_testBit_self {d j : ℕ} (hj : j < d) (i : Fin (2 ^ d)) :
-    (xorBit j hj i).val.testBit j = !i.val.testBit j := by
-  simp [xorBit, Nat.testBit_xor, Nat.testBit_two_pow_self]
-
-theorem xorBit_testBit_of_ne {d j k : ℕ} (hj : j < d) (hne : j ≠ k) (i : Fin (2 ^ d)) :
-    (xorBit j hj i).val.testBit k = i.val.testBit k := by
-  simp [xorBit, Nat.testBit_xor, hne]
-
-theorem xorBit_involutive {d j : ℕ} (hj : j < d) (i : Fin (2 ^ d)) :
-    xorBit j hj (xorBit j hj i) = i := by
-  ext
-  simp [xorBit, Nat.xor_assoc]
-
-private lemma add_two_pow_eq_xor_of_testBit_false {x j : ℕ} (h : x.testBit j = false) :
-    x + 2 ^ j = x ^^^ 2 ^ j := by
-  apply Nat.eq_of_testBit_eq
-  intro k
-  rw [Nat.testBit_xor, Nat.testBit_two_pow]
-  have hdiv_even : (x / 2 ^ j) % 2 = 0 := by
-    rw [Nat.testBit_eq_decide_div_mod_eq] at h
-    have hne : x / 2 ^ j % 2 ≠ 1 := of_decide_eq_false h
-    omega
-  by_cases hkj : k < j
-  · have hne : j ≠ k := by omega
-    rw [show decide (j = k) = false from decide_eq_false hne, Bool.xor_false]
-    have h2 : 2 ^ j = 2 ^ k * (2 * 2 ^ (j - k - 1)) := by
-      rw [← pow_succ', ← pow_add]; congr 1; omega
-    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, h2,
-      Nat.add_mul_div_left _ _ (Nat.two_pow_pos k)]
-    simp
-  · by_cases heq : j = k
-    · subst heq
-      rw [show decide (j = j) = true from decide_eq_true rfl, h, Bool.false_xor,
-        Nat.testBit_eq_decide_div_mod_eq]
-      have hdiv : (x + 2 ^ j) / 2 ^ j = x / 2 ^ j + 1 := by simp
-      rw [hdiv]
-      exact decide_eq_true (by omega)
-    · have hgt : j < k := by omega
-      rw [show decide (j = k) = false from decide_eq_false heq, Bool.xor_false]
-      rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
-      have hpow : 2 ^ k = 2 ^ j * (2 * 2 ^ (k - j - 1)) := by
-        rw [← pow_succ', ← pow_add]; congr 1; omega
-      rw [hpow, ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul]
-      have hdiv1 : (x + 2 ^ j) / 2 ^ j = x / 2 ^ j + 1 := by simp
-      rw [hdiv1, ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul]
-      have hhalf : (x / 2 ^ j + 1) / 2 = (x / 2 ^ j) / 2 := by omega
-      rw [hhalf]
-
-private lemma add_two_pow_eq_xor {d x : ℕ} (hx : x < 2 ^ d) : 2 ^ d + x = 2 ^ d ^^^ x := by
-  rw [Nat.add_comm, add_two_pow_eq_xor_of_testBit_false (Nat.testBit_lt_two_pow hx), Nat.xor_comm]
-
-theorem val_xorBit_of_testBit_false {d j : ℕ} (hj : j < d) {i : Fin (2 ^ d)}
-    (h : i.val.testBit j = false) :
-    (xorBit j hj i).val = i.val + 2 ^ j :=
-  (add_two_pow_eq_xor_of_testBit_false h).symm
-
-theorem val_xorBit_of_testBit_true {d j : ℕ} (hj : j < d) {i : Fin (2 ^ d)}
-    (h : i.val.testBit j = true) :
-    (xorBit j hj i).val + 2 ^ j = i.val := by
-  have hfalse : (xorBit j hj i).val.testBit j = false := by
-    rw [xorBit_testBit_self, h]; rfl
-  have h1 := val_xorBit_of_testBit_false hj hfalse
-  rw [xorBit_involutive] at h1
-  exact h1.symm
-
-/-- Single butterfly compare-swap layer at bit distance `j < d`, with per-pair direction `ascOf`
-evaluated on the lower wire of each pair. -/
-@[expose] def flatCompareLayer {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    {d : ℕ} (j : ℕ) (hj : j < d) (ascOf : Fin (2 ^ d) → Bool)
-    (v : Fin (2 ^ d) → α) (i : Fin (2 ^ d)) : α :=
-  let hi := i.val.testBit j
-  let loIdx := if hi then xorBit j hj i else i
-  let hiIdx := if hi then i else xorBit j hj i
-  let outOfOrder := decide (key (v hiIdx) < key (v loIdx))
-  let exchange := if ascOf loIdx then outOfOrder else !outOfOrder
-  if hi then
-    if exchange then v loIdx else v hiIdx
-  else
-    if exchange then v hiIdx else v loIdx
-
-private def lowHalf {α : Type*} {d : ℕ} (v : Fin (2 ^ (d + 1)) → α) : Fin (2 ^ d) → α :=
-  fun i => v ⟨i.val, i.isLt.trans (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self d))⟩
-
-private def highHalf {α : Type*} {d : ℕ} (v : Fin (2 ^ (d + 1)) → α) : Fin (2 ^ d) → α :=
-  fun i => v ⟨2 ^ d + i.val, by rw [Nat.pow_succ, Nat.mul_two]; omega⟩
-
-private def joinHalves {α : Type*} {d : ℕ} (v₀ v₁ : Fin (2 ^ d) → α) : Fin (2 ^ (d + 1)) → α :=
-  fun i =>
-    if h : i.val < 2 ^ d then v₀ ⟨i.val, h⟩
-    else v₁ ⟨i.val - 2 ^ d, by
-      have hi : i.val < 2 ^ d + 2 ^ d := i.isLt.trans_eq (by rw [Nat.pow_succ, Nat.mul_two])
-      omega⟩
-
-private lemma lowHalf_joinHalves {α : Type*} {d : ℕ} (v₀ v₁ : Fin (2 ^ d) → α) :
-    lowHalf (joinHalves v₀ v₁) = v₀ := by
-  funext i; simp [lowHalf, joinHalves, i.isLt]
-
-private lemma highHalf_joinHalves {α : Type*} {d : ℕ} (v₀ v₁ : Fin (2 ^ d) → α) :
-    highHalf (joinHalves v₀ v₁) = v₁ := by
-  funext i
-  simp only [highHalf, joinHalves, Nat.not_lt.mpr (Nat.le_add_right (2 ^ d) i.val), ↓reduceDIte]
-  congr 1; ext; dsimp only; omega
-
-private lemma joinHalves_low_high {α : Type*} {d : ℕ} (v : Fin (2 ^ (d + 1)) → α) :
-    joinHalves (lowHalf v) (highHalf v) = v := by
-  funext i
-  simp only [joinHalves, lowHalf, highHalf]
-  split_ifs with h
-  · rfl
-  · congr 1; ext; dsimp only; omega
-
-private lemma testBit_top_iff_ge {d : ℕ} (i : Fin (2 ^ (d + 1))) :
-    i.val.testBit d = true ↔ 2 ^ d ≤ i.val := by
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  have hlt : i.val < 2 ^ d + 2 ^ d := i.isLt.trans_eq (by rw [Nat.pow_succ, Nat.mul_two])
-  by_cases h : 2 ^ d ≤ i.val
-  · have hdiv : i.val / 2 ^ d = 1 := by apply Nat.div_eq_of_lt_le <;> omega
-    simp [h, hdiv]
-  · have hdiv : i.val / 2 ^ d = 0 := Nat.div_eq_of_lt (by omega)
-    simp [h, hdiv]
-
-private lemma testBit_top_eq_false_iff {d : ℕ} (i : Fin (2 ^ (d + 1))) :
-    i.val.testBit d = false ↔ i.val < 2 ^ d := by
-  cases hb : i.val.testBit d
-  · simp only [true_iff]
-    by_contra hge
-    have := (testBit_top_iff_ge i).mpr (Nat.le_of_not_lt hge)
-    rw [hb] at this; exact Bool.noConfusion this
-  · simp only [Bool.true_eq_false, false_iff, not_lt]
-    exact (testBit_top_iff_ge i).mp hb
-
-private lemma flatCompareLayer_top {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    {d : ℕ} (asc : Bool) (v : Fin (arity (d + 1)) → α) :
-    flatCompareLayer key d (Nat.lt_succ_self d) (fun _ => asc)
-        (v ∘ (finArityEquiv (d + 1)).symm) =
-      compareLayer key (n := arity d) asc v ∘ (finArityEquiv (d + 1)).symm := by
-  funext i
-  have har : arity d = 2 ^ d := arity_eq_two_pow d
-  have hi2 : i.val < 2 ^ d + 2 ^ d := i.isLt.trans_eq (by rw [Nat.pow_succ, Nat.mul_two])
-  have har2 : 2 ^ (d + 1) = arity d + arity d := (arity_eq_two_pow (d + 1)).symm
-  let v' : Fin (arity d + arity d) → α := v
-  change flatCompareLayer key d (Nat.lt_succ_self d) (fun _ => asc)
-      (fun j => v' (Fin.cast har2 j)) i =
-    v' (compareLayer.source key (n := arity d) asc v' (Fin.cast har2 i))
-  dsimp only [flatCompareLayer, compareLayer.source]
-  by_cases hlt : i.val < 2 ^ d
-  · have hbf : i.val.testBit d = false := (testBit_top_eq_false_iff i).mpr hlt
-    have hxor : (xorBit d (Nat.lt_succ_self d) i).val = i.val + 2 ^ d :=
-      val_xorBit_of_testBit_false (Nat.lt_succ_self d) hbf
-    let i0 : Fin (arity d) := ⟨i.val, by omega⟩
-    have hcast : Fin.cast har2 i = Fin.castAdd (arity d) i0 := by ext; rfl
-    have hnat : Fin.cast har2 (xorBit d (Nat.lt_succ_self d) i) = Fin.natAdd (arity d) i0 := by
-      ext; simp [Fin.natAdd, hxor, i0, Nat.add_comm]
-    simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-    rw [hcast, hnat, Fin.addCases_left]
-    cases asc <;> simp [apply_ite v']
-  · have hge : 2 ^ d ≤ i.val := Nat.le_of_not_lt hlt
-    have hbt : i.val.testBit d = true := (testBit_top_iff_ge i).mpr hge
-    have hxor : (xorBit d (Nat.lt_succ_self d) i).val + 2 ^ d = i.val :=
-      val_xorBit_of_testBit_true (Nat.lt_succ_self d) hbt
-    let i0 : Fin (arity d) := ⟨i.val - 2 ^ d, by omega⟩
-    have hcast : Fin.cast har2 (xorBit d (Nat.lt_succ_self d) i) = Fin.castAdd (arity d) i0 := by
-      ext; simp [Fin.castAdd, i0]; omega
-    have hnat : Fin.cast har2 i = Fin.natAdd (arity d) i0 := by
-      ext; simp [Fin.natAdd, i0]; omega
-    simp only [hbt, ↓reduceIte]
-    rw [hcast, hnat, Fin.addCases_right]
-    cases asc <;> simp [apply_ite v']
-
-private lemma flatCompareLayer_split {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    {d j : ℕ} (hj : j < d) (ascOf : Fin (2 ^ (d + 1)) → Bool)
-    (v : Fin (2 ^ (d + 1)) → α) :
-    flatCompareLayer key j (hj.trans (Nat.lt_succ_self d)) ascOf v =
-      joinHalves
-        (flatCompareLayer key j hj (lowHalf ascOf) (lowHalf v))
-        (flatCompareLayer key j hj (highHalf ascOf) (highHalf v)) := by
-  funext i
-  have hne : j ≠ d := hj.ne
-  have hi2 : i.val < 2 ^ d + 2 ^ d := i.isLt.trans_eq (by rw [Nat.pow_succ, Nat.mul_two])
-  by_cases hlt : i.val < 2 ^ d
-  · simp only [joinHalves, hlt, ↓reduceDIte, flatCompareLayer, lowHalf]
-    have hx_eq : (⟨(xorBit j hj ⟨i.val, hlt⟩).val,
-        (xorBit j hj ⟨i.val, hlt⟩).isLt.trans
-          (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self d))⟩ : Fin (2 ^ (d + 1))) =
-        xorBit j (hj.trans (Nat.lt_succ_self d)) i := by ext; rfl
-    rcases Bool.eq_false_or_eq_true (i.val.testBit j) with hb | hb <;>
-      simp only [hb, Bool.false_eq_true, ↓reduceIte, hx_eq]
-  · have hge : 2 ^ d ≤ i.val := Nat.le_of_not_lt hlt
-    have hsub_lt : i.val - 2 ^ d < 2 ^ d := by omega
-    have hi_xor : i.val = 2 ^ d ^^^ (i.val - 2 ^ d) := by
-      rw [← add_two_pow_eq_xor hsub_lt, Nat.add_sub_of_le hge]
-    have hsub_tb : (i.val - 2 ^ d).testBit j = i.val.testBit j := by
-      conv_rhs => rw [hi_xor]
-      rw [Nat.testBit_xor, Nat.testBit_two_pow,
-        show decide (d = j) = false from decide_eq_false hne.symm, Bool.false_xor]
-    have hxor_sub : (xorBit j (hj.trans (Nat.lt_succ_self d)) i).val =
-        2 ^ d + (xorBit j hj ⟨i.val - 2 ^ d, hsub_lt⟩).val := by
-      rw [add_two_pow_eq_xor (xorBit j hj ⟨i.val - 2 ^ d, hsub_lt⟩).isLt]
-      apply Nat.eq_of_testBit_eq; intro k
-      dsimp only [xorBit]
-      conv_lhs => rw [hi_xor]
-      rw [Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_xor, Bool.xor_assoc]
-    have h2p : 2 ^ (d + 1) = 2 ^ d + 2 ^ d := by rw [Nat.pow_succ, Nat.mul_two]
-    have hi_eq : (⟨2 ^ d + (i.val - 2 ^ d), by omega⟩ : Fin (2 ^ (d + 1))) = i := by
-      ext; dsimp only; omega
-    have hxi_lt := (xorBit j hj ⟨i.val - 2 ^ d, hsub_lt⟩).isLt
-    have hxi_eq : (⟨2 ^ d + (xorBit j hj ⟨i.val - 2 ^ d, hsub_lt⟩).val, by omega⟩ :
-        Fin (2 ^ (d + 1))) = xorBit j (hj.trans (Nat.lt_succ_self d)) i := by
-      ext; exact hxor_sub.symm
-    simp only [joinHalves, hlt, ↓reduceDIte, flatCompareLayer, highHalf, hsub_tb]
-    rcases Bool.eq_false_or_eq_true (i.val.testBit j) with hb | hb <;>
-      simp only [hb, Bool.false_eq_true, ↓reduceIte, hi_eq, hxi_eq]
-
-/-- Apply butterfly compare-swap layers `r = rem - 1, ..., 0` with direction function `ascOf`. -/
-@[expose] def flatMergeLoop {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    {d : ℕ} (ascOf : Fin (2 ^ d) → Bool) :
-    (rem : ℕ) → rem ≤ d → (Fin (2 ^ d) → α) → Fin (2 ^ d) → α
-  | 0, _, v => v
-  | r + 1, hr, v =>
-    flatMergeLoop key ascOf r (Nat.le_of_succ_le hr)
-      (flatCompareLayer key r hr ascOf v)
-
-private lemma flatMergeLoop_split {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    {d : ℕ} (ascOf : Fin (2 ^ (d + 1)) → Bool) (rem : ℕ) (hrem : rem ≤ d)
-    (v : Fin (2 ^ (d + 1)) → α) :
-    flatMergeLoop key ascOf rem (hrem.trans (Nat.le_succ d)) v =
-      joinHalves
-        (flatMergeLoop key (lowHalf ascOf) rem hrem (lowHalf v))
-        (flatMergeLoop key (highHalf ascOf) rem hrem (highHalf v)) := by
-  induction rem generalizing v with
-  | zero => exact (joinHalves_low_high v).symm
-  | succ r ih =>
-    simp only [flatMergeLoop]
-    rw [flatCompareLayer_split key hrem ascOf v, ih (Nat.le_of_succ_le hrem),
-      lowHalf_joinHalves, highHalf_joinHalves]
-
-private lemma joinHalves_eq_append {α : Type*} {d : ℕ} (v₀ v₁ : Fin (arity d) → α) :
-    joinHalves (v₀ ∘ (finArityEquiv d).symm) (v₁ ∘ (finArityEquiv d).symm) =
-      Fin.append v₀ v₁ ∘ (finArityEquiv (d + 1)).symm := by
-  funext i
-  have har : arity d = 2 ^ d := arity_eq_two_pow d
-  have hi2 : i.val < 2 ^ d + 2 ^ d := i.isLt.trans_eq (by rw [Nat.pow_succ, Nat.mul_two])
-  have har2 : 2 ^ (d + 1) = arity d + arity d := (arity_eq_two_pow (d + 1)).symm
-  change joinHalves (fun j => v₀ (Fin.cast (arity_eq_two_pow d).symm j))
-      (fun j => v₁ (Fin.cast (arity_eq_two_pow d).symm j)) i =
-    Fin.append v₀ v₁ (Fin.cast har2 i)
-  simp only [joinHalves, Fin.append]
-  by_cases h : i.val < 2 ^ d
-  · have hcast : Fin.cast har2 i = Fin.castAdd (arity d) ⟨i.val, by omega⟩ := by ext; rfl
-    rw [dite_eq_left h, hcast, Fin.addCases_left]
-    rfl
-  · have hcast : Fin.cast har2 i = Fin.natAdd (arity d) ⟨i.val - 2 ^ d, by omega⟩ := by
-      ext; simp [Fin.natAdd]; omega
-    rw [dite_eq_right h, hcast, Fin.addCases_right]
-    rfl
-
-private lemma lowHalf_comp_equiv {α : Type*} {d : ℕ} (v : Fin (arity (d + 1)) → α) :
-    lowHalf (v ∘ (finArityEquiv (d + 1)).symm) =
-      (v ∘ Fin.castAdd (arity d)) ∘ (finArityEquiv d).symm := by
-  funext i; rfl
-
-private lemma highHalf_comp_equiv {α : Type*} {d : ℕ} (v : Fin (arity (d + 1)) → α) :
-    highHalf (v ∘ (finArityEquiv (d + 1)).symm) =
-      (v ∘ Fin.natAdd (arity d)) ∘ (finArityEquiv d).symm := by
-  funext i
-  simp only [highHalf, Function.comp_apply, finArityEquiv, finCongr_symm, finCongr_apply]
-  congr 1; ext; simp [Fin.natAdd, arity_eq_two_pow]
-
-private lemma flatMergeLoop_eq_merge {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    (d : ℕ) (asc : Bool) (v : Fin (arity d) → α) :
-    flatMergeLoop key (fun _ => asc) d le_rfl (v ∘ (finArityEquiv d).symm) =
-      merge key d asc v ∘ (finArityEquiv d).symm := by
-  induction d generalizing asc with
-  | zero => rfl
-  | succ d ih =>
-    simp only [flatMergeLoop, merge]
-    rw [flatCompareLayer_top, flatMergeLoop_split key (fun _ => asc) d le_rfl]
-    let cmpV : Fin (arity (d + 1)) → α := compareLayer key (n := arity d) asc v
-    have hloV := lowHalf_comp_equiv cmpV
-    have hhiV := highHalf_comp_equiv cmpV
-    change joinHalves (flatMergeLoop key (fun _ => asc) d le_rfl
-        (lowHalf (cmpV ∘ (finArityEquiv (d + 1)).symm)))
-      (flatMergeLoop key (fun _ => asc) d le_rfl
-        (highHalf (cmpV ∘ (finArityEquiv (d + 1)).symm))) = _
-    rw [hloV, hhiV, ih asc, ih asc]
-    exact joinHalves_eq_append _ _
-
-/-- Direction predicate at stage `s` of a `d`-bit bitonic sort with top direction `ascTop`. -/
-@[expose] def flatBitonicDir (d s : ℕ) (ascTop : Bool) (i : Fin (2 ^ d)) : Bool :=
-  if s + 1 = d then ascTop else !i.val.testBit (s + 1)
-
-/-- One layer `(s, sub)` of the `d × L` flattened bitonic network: active compare-swap at bit
-distance `s - sub` when `sub ≤ s ∧ s < d`, identity otherwise. -/
+/-- One layer `(s, sub)` of the `d × L` padded bitonic network on `Fin (2 ^ d)`: for active
+coordinates `sub ≤ s < d`, restricts the `(s + 1, s - sub)` comparator layer from `Layered.lean`
+with direction `dirFn d ascTop` to `Fin (2 ^ d)`; otherwise acts as the identity. -/
 @[expose] def flatBitonicLayer {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d s sub : ℕ) (ascTop : Bool) (v : Fin (2 ^ d) → α) : Fin (2 ^ d) → α :=
-  if h : sub ≤ s ∧ s < d then
-    flatCompareLayer key (s - sub) (by omega) (flatBitonicDir d s ascTop) v
+  if _ : sub ≤ s ∧ s < d then
+    let A := extendFin v
+    fun i => swapLayer (s - sub) (cmpFlag key (dirFn d ascTop) (s + 1) (s - sub) A) A i.val
   else v
 
 /-- Apply sublayers `sub = 0, ..., n - 1` of stage `s`. -/
@@ -354,122 +73,143 @@ distance `s - sub` when `sub ≤ s ∧ s < d`, identity otherwise. -/
   | 0, v => v
   | n + 1, v => flatBitonicLayer key d s n ascTop (flatStageSub key d s ascTop n v)
 
-private lemma flatStageSub_eq_mergeLoop {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    (d s : ℕ) (hs : s < d) (ascTop : Bool) (n : ℕ) (hn : n ≤ s + 1)
-    (v : Fin (2 ^ d) → α) :
-    flatMergeLoop key (flatBitonicDir d s ascTop) (s + 1 - n) (by omega)
-        (flatStageSub key d s ascTop n v) =
-      flatMergeLoop key (flatBitonicDir d s ascTop) (s + 1) (by omega) v := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    have hns : n ≤ s := by omega
-    rw [flatStageSub, flatBitonicLayer, dite_eq_left ⟨hns, hs⟩, ← ih (by omega)]
-    have hml : ∀ (k : ℕ) (hk : k + 1 ≤ d) (u : Fin (2 ^ d) → α),
-        flatMergeLoop key (flatBitonicDir d s ascTop) (k + 1) hk u =
-          flatMergeLoop key (flatBitonicDir d s ascTop) k (Nat.le_of_succ_le hk)
-            (flatCompareLayer key k hk (flatBitonicDir d s ascTop) u) := fun _ _ _ => rfl
-    have heq1 : flatMergeLoop key (flatBitonicDir d s ascTop) (s + 1 - n) (by omega)
-          (flatStageSub key d s ascTop n v) =
-        flatMergeLoop key (flatBitonicDir d s ascTop) ((s - n) + 1) (by omega)
-          (flatStageSub key d s ascTop n v) := by
-      congr 1; omega
-    rw [heq1, hml (s - n) (by omega)]
-    congr 1; omega
-
-private lemma flatStageSub_eq_mergeLoop_of_ge {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    (d s : ℕ) (hs : s < d) (ascTop : Bool) (n : ℕ) (hn : s + 1 ≤ n)
-    (v : Fin (2 ^ d) → α) :
-    flatStageSub key d s ascTop n v =
-      flatMergeLoop key (flatBitonicDir d s ascTop) (s + 1) (by omega) v := by
-  induction n with
-  | zero => omega
-  | succ n ih =>
-    by_cases h : s + 1 ≤ n
-    · rw [flatStageSub, flatBitonicLayer, dite_eq_right (by omega), ih h]
-    · have hns : n = s := by omega
-      subst hns
-      have h0 := flatStageSub_eq_mergeLoop key d n hs ascTop (n + 1) le_rfl v
-      have hzero : ∀ (k : ℕ) (hk : k ≤ d), k = 0 →
-          flatMergeLoop key (flatBitonicDir d n ascTop) k hk
-            (flatStageSub key d n ascTop (n + 1) v) =
-            flatStageSub key d n ascTop (n + 1) v := by
-        rintro _ _ rfl; rfl
-      exact (hzero _ _ (Nat.sub_self _)).symm.trans h0
-
-/-- Apply stages `s = 0, ..., m - 1` of the `d × L` flattened bitonic network. -/
+/-- Apply stages `s = 0, ..., m - 1` of the `d × L` padded bitonic network. -/
 @[expose] def flatBitonicStages {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d L : ℕ) (ascTop : Bool) : ℕ → (Fin (2 ^ d) → α) → Fin (2 ^ d) → α
   | 0, v => v
   | m + 1, v => flatStageSub key d m ascTop L (flatBitonicStages key d L ascTop m v)
 
-/-- Full flattened Batcher bitonic sorter on `Fin (2 ^ d)` with `d` stages of `L` sublayers each
-(`d ≤ L`). -/
+/-- Full `d × L` padded Batcher bitonic sorter on `Fin (2 ^ d)`. Sorting equivalence requires
+`d ≤ L` so that all active layers fit in the rectangular grid. -/
 @[expose] def flatBitonicSort {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d L : ℕ) (ascTop : Bool) (v : Fin (2 ^ d) → α) : Fin (2 ^ d) → α :=
   flatBitonicStages key d L ascTop d v
 
-private lemma flatBitonicStages_split {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    {d L : ℕ} (hL : d + 1 ≤ L) (ascTop : Bool) (m : ℕ) (hm : m ≤ d)
-    (v : Fin (2 ^ (d + 1)) → α) :
-    flatBitonicStages key (d + 1) L ascTop m v =
-      joinHalves
-        (flatBitonicStages key d L true m (lowHalf v))
-        (flatBitonicStages key d L false m (highHalf v)) := by
-  induction m with
-  | zero => exact (joinHalves_low_high v).symm
-  | succ m ih =>
-    simp only [flatBitonicStages]
-    rw [ih (Nat.le_of_succ_le hm)]
-    rw [flatStageSub_eq_mergeLoop_of_ge key (d + 1) m (by omega) ascTop L (by omega),
-      flatStageSub_eq_mergeLoop_of_ge key d m (by omega) true L (by omega),
-      flatStageSub_eq_mergeLoop_of_ge key d m (by omega) false L (by omega)]
-    rw [flatMergeLoop_split key (flatBitonicDir (d + 1) m ascTop) (m + 1) hm,
-      lowHalf_joinHalves, highHalf_joinHalves]
-    have hdir_lo : lowHalf (flatBitonicDir (d + 1) m ascTop) = flatBitonicDir d m true := by
-      funext i
-      simp only [lowHalf, flatBitonicDir, show m + 1 ≠ d + 1 by omega, ↓reduceIte]
-      by_cases hmd : m + 1 = d
-      · simp only [hmd, ↓reduceIte, Nat.testBit_lt_two_pow i.isLt]; rfl
-      · simp only [hmd, ↓reduceIte]
-    have hdir_hi : highHalf (flatBitonicDir (d + 1) m ascTop) = flatBitonicDir d m false := by
-      funext i
-      simp only [highHalf, flatBitonicDir, show m + 1 ≠ d + 1 by omega, ↓reduceIte]
-      by_cases hmd : m + 1 = d
-      · simp only [hmd, ↓reduceIte]
-        have hbt : (⟨2 ^ d + i.val, by rw [Nat.pow_succ, Nat.mul_two]; omega⟩ :
-            Fin (2 ^ (d + 1))).val.testBit d = true :=
-          (testBit_top_iff_ge _).mpr (Nat.le_add_right _ _)
-        simp [hbt]
-      · simp only [hmd, ↓reduceIte]
-        rw [add_two_pow_eq_xor i.isLt, Nat.testBit_xor, Nat.testBit_two_pow,
-          show decide (d = m + 1) = false from decide_eq_false (by omega), Bool.false_xor]
-    rw [hdir_lo, hdir_hi]
+private theorem cmpRun_append_layers {α κ : Type*} [LinearOrder κ] (key : α → κ)
+    (dir : ℕ → ℕ → Bool) (s₁ s₂ : List (ℕ × ℕ)) (A : ℕ → α) :
+    cmpRun key dir (s₁ ++ s₂) A = cmpRun key dir s₂ (cmpRun key dir s₁ A) := by
+  induction s₁ generalizing A with
+  | nil => rfl
+  | cons p rest ih => exact ih _
 
-/-- Equivalence with `Cslib.BitonicSort.sort`: for any `L ≥ d`, the flattened `d × L` butterfly
-bitonic network computes the exact same tuple as `Cslib.BitonicSort.sort`. -/
+private theorem swapLayer_congr_lt {α κ : Type*} [LinearOrder κ] (key : α → κ)
+    (dir : ℕ → ℕ → Bool) {d level e : ℕ} (he : e < d) {A₁ A₂ : ℕ → α}
+    (hA : ∀ w < 2 ^ d, A₁ w = A₂ w) :
+    ∀ w < 2 ^ d,
+      swapLayer e (cmpFlag key dir level e A₁) A₁ w =
+        swapLayer e (cmpFlag key dir level e A₂) A₂ w := by
+  intro w hw
+  have hlow : low e w < 2 ^ d := lt_of_le_of_lt (low_le e w) hw
+  have hhi : low e w + 2 ^ e < 2 ^ d := by
+    have hlow_tb : (low e w).testBit e = false := by
+      unfold low
+      split_ifs with hb
+      · simpa using Nat.testBit_sub_two_pow hb e
+      · simpa using hb
+    have hp : partner e (low e w) = low e w + 2 ^ e := by
+      simp [partner, hlow_tb]
+    rw [← hp]
+    exact partner_lt he hlow
+  have hflag : cmpFlag key dir level e A₁ (low e w) = cmpFlag key dir level e A₂ (low e w) := by
+    simp only [cmpFlag, hA _ hlow, hA _ hhi]
+  unfold swapLayer swapSource
+  rw [hflag]
+  split_ifs
+  · exact hA _ (partner_lt he hw)
+  · exact hA _ hw
+
+private theorem flatStageSub_eq_cmpRun {α κ : Type*} [LinearOrder κ] (key : α → κ)
+    (d s : ℕ) (hs : s < d) (ascTop : Bool) (n : ℕ) (hn : n ≤ s + 1)
+    (v : Fin (2 ^ d) → α) (A : ℕ → α) (hA : ∀ w < 2 ^ d, A w = extendFin v w) :
+    ∀ w < 2 ^ d,
+      extendFin (flatStageSub key d s ascTop n v) w =
+        cmpRun key (dirFn d ascTop)
+          ((List.range n).map fun sub => (s + 1, s - sub)) A w := by
+  induction n with
+  | zero =>
+    intro w hw
+    exact (hA w hw).symm
+  | succ n ih =>
+    intro w hw
+    have hns : n ≤ s := by omega
+    have hstep :
+        extendFin (flatStageSub key d s ascTop (n + 1) v) w =
+          swapLayer (s - n)
+            (cmpFlag key (dirFn d ascTop) (s + 1) (s - n)
+              (extendFin (flatStageSub key d s ascTop n v)))
+            (extendFin (flatStageSub key d s ascTop n v)) w := by
+      simp [extendFin, flatStageSub, flatBitonicLayer, hns, hs, hw]
+    rw [hstep, List.range_succ, List.map_append, List.map_singleton, cmpRun_append_layers]
+    exact swapLayer_congr_lt key (dirFn d ascTop) (by omega) (ih (by omega)) w hw
+
+private theorem flatStageSub_eq_cmpRun_mergeLayers {α κ : Type*} [LinearOrder κ] (key : α → κ)
+    (d s : ℕ) (hs : s < d) (ascTop : Bool) (L : ℕ) (hL : s + 1 ≤ L)
+    (v : Fin (2 ^ d) → α) (A : ℕ → α) (hA : ∀ w < 2 ^ d, A w = extendFin v w) :
+    ∀ w < 2 ^ d,
+      extendFin (flatStageSub key d s ascTop L v) w =
+        cmpRun key (dirFn d ascTop) (mergeLayers (s + 1) (s + 1)) A w := by
+  induction L with
+  | zero => omega
+  | succ L ih =>
+    by_cases h : s + 1 ≤ L
+    · intro w hw
+      rw [flatStageSub, flatBitonicLayer, dite_eq_right (by omega)]
+      exact ih h w hw
+    · have hLs : L = s := by omega
+      subst hLs
+      have hlist :
+          ((List.range (L + 1)).map fun sub => (L + 1, L - sub)) =
+            mergeLayers (L + 1) (L + 1) := by
+        apply List.ext_getElem
+        · simp [mergeLayers]
+        · intro i h1 h2
+          simp only [List.getElem_map, List.getElem_range, mergeLayers, List.getElem_reverse,
+            List.length_range]
+          simp
+      rw [← hlist]
+      exact flatStageSub_eq_cmpRun key d L hs ascTop (L + 1) le_rfl v A hA
+
+private theorem flatBitonicStages_eq_cmpRun {α κ : Type*} [LinearOrder κ] (key : α → κ)
+    (d L : ℕ) (ascTop : Bool) (m : ℕ) (hm : m ≤ d) (hL : m ≤ L)
+    (v : Fin (2 ^ d) → α) :
+    ∀ w < 2 ^ d,
+      extendFin (flatBitonicStages key d L ascTop m v) w =
+        cmpRun key (dirFn d ascTop) (schedule m) (extendFin v) w := by
+  induction m with
+  | zero =>
+    intro w _
+    rfl
+  | succ m ih =>
+    intro w hw
+    rw [flatBitonicStages, schedule_succ, cmpRun_append_layers]
+    exact flatStageSub_eq_cmpRun_mergeLayers key d m (by omega) ascTop L hL
+      (flatBitonicStages key d L ascTop m v)
+      (cmpRun key (dirFn d ascTop) (schedule m) (extendFin v))
+      (fun u hu => (ih (by omega) (by omega) u hu).symm) w hw
+
+/-- Equivalence with `Cslib.BitonicSort.sort`: for any `d ≤ L`, the `d × L` padded bitonic network
+computes the exact same tuple as `Cslib.BitonicSort.sort`. -/
 theorem flatBitonicSort_eq_bitonicSort {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d L : ℕ) (hL : d ≤ L) (ascTop : Bool) (v : Fin (arity d) → α) :
     flatBitonicSort key d L ascTop (v ∘ (finArityEquiv d).symm) =
       sort key d ascTop v ∘ (finArityEquiv d).symm := by
-  induction d generalizing ascTop with
-  | zero => rfl
-  | succ d ih =>
-    simp only [flatBitonicSort, flatBitonicStages, sort]
-    rw [flatStageSub_eq_mergeLoop_of_ge key (d + 1) d (Nat.lt_succ_self d) ascTop L hL]
-    have hdir : flatBitonicDir (d + 1) d ascTop = fun _ => ascTop := by
-      funext i; simp [flatBitonicDir]
-    rw [hdir, flatBitonicStages_split key hL ascTop d le_rfl]
-    rw [lowHalf_comp_equiv, highHalf_comp_equiv]
-    change flatMergeLoop key (fun _ => ascTop) (d + 1) le_rfl
-      (joinHalves (flatBitonicSort key d L true _) (flatBitonicSort key d L false _)) = _
-    rw [ih (Nat.le_of_succ_le hL) true, ih (Nat.le_of_succ_le hL) false, joinHalves_eq_append]
-    let w : Fin (arity (d + 1)) → α :=
-      Fin.append (sort key d true (v ∘ Fin.castAdd (arity d)))
-        (sort key d false (v ∘ Fin.natAdd (arity d)))
-    exact flatMergeLoop_eq_merge key (d + 1) ascTop w
+  funext i
+  let v' : Fin (2 ^ d) → α := v ∘ (finArityEquiv d).symm
+  have h1 : flatBitonicSort key d L ascTop v' i =
+      extendFin (flatBitonicStages key d L ascTop d v') i.val := by
+    simp [flatBitonicSort, extendFin, i.isLt]
+  rw [h1, flatBitonicStages_eq_cmpRun key d L ascTop d le_rfl hL v' i.val i.isLt]
+  have hcomp : extendFin v' ∘ (Fin.val : Fin (arity d) → ℕ) = v := by
+    funext j
+    have hj : j.val < 2 ^ d := arity_eq_two_pow d ▸ j.isLt
+    simp only [Function.comp_apply, extendFin, hj, ↓reduceDIte, v', finArityEquiv, finCongr_symm,
+      finCongr_apply]
+    congr 1
+  have hsch := congrFun (cmpRun_schedule key d ascTop (extendFin v')) ((finArityEquiv d).symm i)
+  rw [hcomp] at hsch
+  simpa [Function.comp_apply, finArityEquiv] using hsch
 
-/-- The flattened `d × L` bitonic network (`d ≤ L`) sorts keys in ascending order. -/
+/-- The `d × L` padded bitonic network (`d ≤ L`) sorts keys in ascending order. -/
 theorem monotone_flatBitonicSort {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d L : ℕ) (hL : d ≤ L) (v : Fin (2 ^ d) → α) :
     Monotone (key ∘ flatBitonicSort key d L true v) := by
@@ -480,7 +220,7 @@ theorem monotone_flatBitonicSort {α κ : Type*} [LinearOrder κ] (key : α → 
   exact monotone_sort key d v'
     (show ((finArityEquiv d).symm i) ≤ (finArityEquiv d).symm j from hij)
 
-/-- The flattened `d × L` bitonic network (`d ≤ L`) preserves the multiset of full records. -/
+/-- The `d × L` padded bitonic network (`d ≤ L`) preserves the multiset of full records. -/
 theorem flatBitonicSort_perm {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d L : ℕ) (hL : d ≤ L) (v : Fin (2 ^ d) → α) :
     (List.ofFn (flatBitonicSort key d L true v)).Perm (List.ofFn v) := by
