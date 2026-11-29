@@ -2268,6 +2268,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.NoCloning
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CountingEquivalence
 public import CslibFrontier.MachineLearning.PACLearning.Packing
+public import CslibFrontier.Computability.Circuit.Boolean.DepthThree.SatisfiabilityCoding
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
@@ -8446,6 +8447,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Complexity.Classes.Constructible.UnaryClock
 public import CslibFrontier.DataStructure.ObliviousSequence
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval
+public import CslibFrontier.Computability.Circuit.Boolean.DepthThree.KLimitBounds
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Instance
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Occurrence
