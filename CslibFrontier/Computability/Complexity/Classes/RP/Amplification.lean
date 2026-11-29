@@ -8,12 +8,14 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.RP
+import CslibFrontier.Computability.Complexity.Classes.RelaxedError
 public import CslibFrontier.Computability.Complexity.Classes.RepeatedTrials
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import Cslib.Foundations.Data.Polynomial.Monotone
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
 
@@ -31,8 +33,6 @@ computability (`ComputableInPolyTimeWithOracle`).
 
 ## Main results
 
-* `Cslib.Complexity.two_mul_pred_pow_le_pow`: elementary inequality
-  `2 * (k - 1) ^ k ≤ k ^ k` for all `k ≥ 1`.
 * `Cslib.Complexity.decidesWithOneSidedError_repeatAny_of_inv_bound`: boosting a
   `1 / q(|x|)` one-sided-error verifier to standard `1 / 2` one-sided error via `q(|x|)` trials.
 * `Cslib.Complexity.computableInPolyTimeWithOracle_repeatAny`: oracle-polynomial-time
@@ -45,110 +45,29 @@ namespace Cslib.Complexity
 
 open Cslib Cslib.Complexity Turing.MultiTapeTM Finset
 
-/-- Elementary inequality `2 * (k - 1) ^ k ≤ k ^ k` for every `k ≥ 1`. -/
-theorem two_mul_pred_pow_le_pow (k : ℕ) (hk : 1 ≤ k) : 2 * (k - 1) ^ k ≤ k ^ k := by
-  cases k with
-  | zero => omega
-  | succ m =>
-    simp only [Nat.add_sub_cancel]
-    have hbin : (m + 1) ^ (m + 1) = ∑ i ∈ Finset.range (m + 2),
-        (m + 1).choose i * m ^ i := by
-      rw [add_pow]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      simp [Nat.cast_id]
-      ring
-    rw [hbin]
-    have hsub : ({m, m + 1} : Finset ℕ) ⊆ Finset.range (m + 2) := by
-      intro x hx
-      simp only [Finset.mem_insert, Finset.mem_singleton, Finset.mem_range] at hx ⊢
-      omega
-    have hsum := Finset.sum_le_sum_of_subset (f := fun i => (m + 1).choose i * m ^ i) hsub
-    rw [Finset.sum_pair (by omega), Nat.choose_self, one_mul,
-      Nat.choose_succ_self_right] at hsum
-    have hpow : m ^ (m + 1) ≤ (m + 1) * m ^ m := by
-      rw [pow_succ, mul_comm]; exact Nat.mul_le_mul_right _ (by omega)
-    omega
-
 /-- Repeating a one-sided-error verifier whose single-trial acceptance probability on yes-instances
-is at least `1 / q(|x|)` (for `q(|x|) ≥ 1`) for `q(|x|)` independent trials achieves acceptance
-probability at least `1 / 2`. -/
+is at least `1 / q(|x|)` for `q(|x|)` independent trials achieves acceptance probability at least
+`1 / 2`. -/
 theorem decidesWithOneSidedError_repeatAny_of_inv_bound {α : Type} (enc : α ↪ List Bool)
     {q p : Polynomial ℕ} {V : α × List Bool → Bool} {A : Set α}
-    (hq : ∀ a, 1 ≤ q.eval (enc a).length)
     (hyes : ∀ a ∈ A, 2 ^ p.eval (enc a).length ≤
       q.eval (enc a).length * acceptCount V a (p.eval (enc a).length))
     (hno : ∀ a ∉ A, ∀ r : Fin (p.eval (enc a).length) → Bool, V (a, List.ofFn r) = false) :
     DecidesWithOneSidedError enc (q * p) (Cslib.Complexity.repeatAny enc q p V) A := by
   intro a
-  refine ⟨fun ha => ?_, fun ha r => ?_⟩
-  · change a ∈ A at ha
-    set k := q.eval (enc a).length
-    set w := p.eval (enc a).length
-    have hk : 1 ≤ k := hq a
-    have hcomp : acceptCount V a w +
-        (Finset.univ.filter fun r : Fin w → Bool => V (a, List.ofFn r) = false).card = 2 ^ w := by
-      unfold acceptCount
-      rw [← Finset.card_union_of_disjoint]
-      · convert Finset.card_univ (α := Fin w → Bool)
-        · ext r; simp
-        · simp
-      · rw [Finset.disjoint_left]; intro r h1 h2; simp at h1 h2; simp [h1] at h2
-    have hfail_single : k * (Finset.univ.filter fun r : Fin w → Bool =>
-        V (a, List.ofFn r) = false).card ≤ (k - 1) * 2 ^ w := by
-      have hy : 2 ^ w ≤ k * acceptCount V a w := hyes a ha
-      have h1 : k * acceptCount V a w + k * (Finset.univ.filter fun r : Fin w → Bool =>
-          V (a, List.ofFn r) = false).card = k * 2 ^ w := by
-        rw [← Nat.mul_add, hcomp]
-      have h2 : (k - 1) * 2 ^ w + 2 ^ w = k * 2 ^ w := by
-        rw [← Nat.add_one_mul, Nat.sub_add_cancel hk]
-      omega
-    have hfail_pow : k ^ k * (Finset.univ.filter fun x : Fin (k * w) → Bool =>
-        Cslib.Complexity.repeatAny enc q p V (a, List.ofFn x) = false).card ≤
-        (k - 1) ^ k * 2 ^ (k * w) := by
-      rw [card_filter_repeatAny_eq_false (enc := enc) (q := q) (p := p) (V := V) a,
-        ← mul_pow, mul_comm k w, pow_mul, ← mul_pow]
-      exact Nat.pow_le_pow_left hfail_single k
-    have htwo := two_mul_pred_pow_le_pow k hk
-    have hfail_half : 2 * (Finset.univ.filter fun x : Fin (k * w) → Bool =>
-        Cslib.Complexity.repeatAny enc q p V (a, List.ofFn x) = false).card ≤ 2 ^ (k * w) := by
-      have hkpos : 0 < k ^ k := pow_pos (by omega) k
-      have hmul : k ^ k * (2 * (Finset.univ.filter fun x : Fin (k * w) → Bool =>
-          Cslib.Complexity.repeatAny enc q p V (a, List.ofFn x) = false).card) ≤
-          k ^ k * 2 ^ (k * w) := by
-        calc k ^ k * (2 * (Finset.univ.filter fun x : Fin (k * w) → Bool =>
-              Cslib.Complexity.repeatAny enc q p V (a, List.ofFn x) = false).card)
-            = 2 * (k ^ k * (Finset.univ.filter fun x : Fin (k * w) → Bool =>
-                Cslib.Complexity.repeatAny enc q p V (a, List.ofFn x) = false).card) := by ring
-          _ ≤ 2 * ((k - 1) ^ k * 2 ^ (k * w)) := Nat.mul_le_mul_left 2 hfail_pow
-          _ = (2 * (k - 1) ^ k) * 2 ^ (k * w) := by ring
-          _ ≤ k ^ k * 2 ^ (k * w) := Nat.mul_le_mul_right _ htwo
-      exact Nat.le_of_mul_le_mul_left hmul hkpos
-    have hcomp_all : acceptCount (Cslib.Complexity.repeatAny enc q p V) a (k * w) +
-        (Finset.univ.filter fun x : Fin (k * w) → Bool =>
-          Cslib.Complexity.repeatAny enc q p V (a, List.ofFn x) = false).card = 2 ^ (k * w) := by
-      unfold acceptCount
-      rw [← Finset.card_union_of_disjoint]
-      · convert Finset.card_univ (α := Fin (k * w) → Bool)
-        · ext x; simp
-        · simp
-      · rw [Finset.disjoint_left]; intro x h1 h2; simp at h1 h2; simp [h1] at h2
-    simp only [Polynomial.eval_mul]
-    change 2 ^ (k * w) ≤ 2 * acceptCount (Cslib.Complexity.repeatAny enc q p V) a (k * w)
-    omega
-  · change a ∉ A at ha
-    rw [Bool.eq_false_iff]
-    intro htrue
-    have hr' : Cslib.Complexity.repeatAny enc q p V (a, List.ofFn (fun i :
-        Fin (q.eval (enc a).length * p.eval (enc a).length) =>
-        r ⟨i.val, by rw [Polynomial.eval_mul]; exact i.isLt⟩)) = true := by
-      have hlist : List.ofFn (fun i : Fin (q.eval (enc a).length * p.eval (enc a).length) =>
-          r ⟨i.val, by rw [Polynomial.eval_mul]; exact i.isLt⟩) = List.ofFn r :=
-        List.ext_getElem (by simp [Polynomial.eval_mul]) fun i _ _ => by simp
-      rwa [hlist]
-    obtain ⟨j, hj⟩ := (repeatAny_ofFn_eq_true_iff (enc := enc) (q := q) (p := p) (V :=
-      V) a _).mp hr'
-    rw [hno a ha] at hj
-    cases hj
+  refine ⟨fun ha => two_pow_le_two_mul_acceptCount_repeatAny (hyes a ha), fun ha r => ?_⟩
+  rw [← Bool.not_eq_true]
+  intro htrue
+  have hr' : Cslib.Complexity.repeatAny enc q p V (a, List.ofFn (fun i :
+      Fin (q.eval (enc a).length * p.eval (enc a).length) =>
+      r ⟨i.val, by rw [Polynomial.eval_mul]; exact i.isLt⟩)) = true := by
+    have hlist : List.ofFn (fun i : Fin (q.eval (enc a).length * p.eval (enc a).length) =>
+        r ⟨i.val, by rw [Polynomial.eval_mul]; exact i.isLt⟩) = List.ofFn r :=
+      List.ext_getElem (by simp [Polynomial.eval_mul]) fun i _ _ => by simp
+    rwa [hlist]
+  obtain ⟨j, hj⟩ := (repeatAny_ofFn_eq_true_iff (enc := enc) (q := q) (p := p) (V := V) a _).mp hr'
+  rw [hno a ha] at hj
+  cases hj
 
 /-- Repeating an oracle-polynomial-time verifier `q(|x|)` times over blocks of `p(|x|)` bits
 (`Cslib.Complexity.repeatAny`) remains computable in polynomial time with the same oracle. -/
@@ -219,11 +138,8 @@ theorem computableInPolyTimeWithOracle_repeatAny {α : Type} {enc : α ↪ List 
       (fun x => 2 * count x + 10) := by
     refine ⟨fun n => 2 * q.eval n + 10, by fun_prop, fun x => ?_⟩
     dsimp only [count]
-    have hle : (enc x.1).length ≤ (encX x).length := by
-      simp only [encX, encPair_apply, List.length_append, length_frame]; omega
-    have hmono : q.eval (enc x.1).length ≤ q.eval (encX x).length := by
-      rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
-      exact Finset.sum_le_sum fun i _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hle i)
+    have hmono : q.eval (enc x.1).length ≤ q.eval (encX x).length :=
+      Polynomial.eval_mono q (length_le_encPair_left enc encBits x)
     omega
   have hiter := (Probability.IsOraclePPTOn.iterateWith_spec
     (step := fun x s => OracleComp.interpret ProbOracleComp.query (step x s))

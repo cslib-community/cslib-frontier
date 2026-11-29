@@ -22,11 +22,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Algebra.BigOperators.Fin
+import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Foundations.Data.BitString.WordCount
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Tactic.Linarith
 
 /-!
-# Self-reducibility collapse of `NP ∩ BPP` to `RP`
+# Self-reducibility collapse of `NP ⊆ BPP` to `RP = NP`
 
 If `SAT` belongs to `BPP`, then `SAT` belongs to `RP`, and consequently `RP = NP` on every encoded
 instance type. The proof runs the
@@ -51,17 +53,6 @@ namespace Cslib.Complexity
 open Cslib.Logic.PL Turing.MultiTapeTM
 open scoped BigOperators
 
-private lemma polynomial_eval_mono (p : Polynomial ℕ) : Monotone p.eval := by
-  induction p using Polynomial.induction_on' with
-  | add p q hp hq =>
-    intro a b hab
-    simp only [Polynomial.eval_add]
-    exact Nat.add_le_add (hp hab) (hq hab)
-  | monomial d c =>
-    intro a b hab
-    simp only [Polynomial.eval_monomial]
-    exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left hab d)
-
 private noncomputable def satQueryBoundPoly : Polynomial ℕ :=
   Polynomial.X + (Polynomial.X + 1) * (8 * Polynomial.X + 11)
 
@@ -70,105 +61,44 @@ private lemma eval_satQueryBoundPoly (L : ℕ) :
   simp [satQueryBoundPoly, SAT.queryBound]
 
 private def prefixAnswers (φ : CNF ℕ) (k : ℕ) (bits : Fin k → Bool) : List (Literal ℕ) :=
-  List.ofFn fun i : Fin k => (φ.vars.getD i.1 0, bits i)
+  List.ofFn fun i : Fin k => (φ.vars.getD i.val 0, bits i)
 
-private def branchQuery (φ : CNF ℕ) (k : Fin φ.vars.length) (bits : Fin k.1 → Bool) : CNF ℕ :=
-  φ ++ SAT.units (prefixAnswers φ k.1 bits) ++ [[(φ.vars[k.1], true)]]
+private def branchQuery (φ : CNF ℕ) (k : Fin φ.vars.length) (bits : Fin k.val → Bool) : CNF ℕ :=
+  φ ++ SAT.units (prefixAnswers φ k.val bits) ++ [[(φ.vars[k.val], true)]]
 
 private lemma length_encCNF_le_branchQuery (φ : CNF ℕ) (k : Fin φ.vars.length)
-    (bits : Fin k.1 → Bool) :
+    (bits : Fin k.val → Bool) :
     (encCNF φ).length ≤ (encCNF (branchQuery φ k bits)).length := by
   simp only [branchQuery, SAT.length_encCNF_append]
   omega
 
 private lemma length_branchQuery_le (φ : CNF ℕ) (k : Fin φ.vars.length)
-    (bits : Fin k.1 → Bool) :
+    (bits : Fin k.val → Bool) :
     (encCNF (branchQuery φ k bits)).length ≤ SAT.queryBound (encCNF φ).length := by
-  have hmem : ∀ l ∈ prefixAnswers φ k.1 bits, l.1 ∈ φ.vars := by
+  have hmem : ∀ l ∈ prefixAnswers φ k.val bits, l.1 ∈ φ.vars := by
     intro l hl
     simp only [prefixAnswers, List.mem_ofFn] at hl
     obtain ⟨i, rfl⟩ := hl
-    have hi : i.1 < φ.vars.length := i.2.trans k.2
+    have hi : i.val < φ.vars.length := i.isLt.trans k.isLt
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
     exact List.getElem_mem hi
-  have hunits := SAT.length_encCNF_units_le hmem
-  have hv := SAT.length_encCNF_unit_le (φ := φ) (l := (φ.vars[k.1], true)) (List.getElem_mem k.2)
-  have hlen : (prefixAnswers φ k.1 bits).length ≤ (encCNF φ).length := by
-    simp only [prefixAnswers, List.length_ofFn]
-    exact k.2.le.trans (SAT.length_vars_le φ)
-  have hmul := Nat.mul_le_mul_right (8 * (encCNF φ).length + 11) hlen
-  simp only [branchQuery, SAT.length_encCNF_append, SAT.queryBound]
-  nlinarith
+  exact SAT.length_query_le hmem (by simp [prefixAnswers, k.isLt.le]) (List.getElem_mem k.isLt)
 
 private lemma card_branchIndex_lt_two_pow (m : ℕ) :
-    Fintype.card (Σ k : Fin m, (Fin k.1 → Bool)) < 2 ^ m := by
+    Fintype.card (Σ k : Fin m, (Fin k.val → Bool)) < 2 ^ m := by
   induction m with
   | zero => simp
   | succ m ih =>
     rw [Fintype.card_sigma, Fin.sum_univ_castSucc]
     simp only [Fin.val_castSucc, Fin.val_last, Fintype.card_fun, Fintype.card_fin,
       Fintype.card_bool]
-    have ih' : (∑ i : Fin m, 2 ^ i.1) < 2 ^ m := by
+    have ih' : (∑ i : Fin m, 2 ^ i.val) < 2 ^ m := by
       simpa [Fintype.card_sigma] using ih
     rw [pow_succ']
     omega
 
-private lemma card_filter_take_eq_mul {n m : ℕ} (hnm : n ≤ m) (P : List Bool → Prop)
-    [DecidablePred P] :
-    (Finset.univ.filter fun r : Fin m → Bool => P ((List.ofFn r).take n)).card =
-      2 ^ (m - n) * (Finset.univ.filter fun u : Fin n → Bool => P (List.ofFn u)).card := by
-  let splitEquiv : (Fin m → Bool) ≃ (Fin n → Bool) × (Fin (m - n) → Bool) :=
-    { toFun := fun r => (fun i => r ⟨i.1, i.2.trans_le hnm⟩,
-        fun j => r ⟨n + j.1, by omega⟩)
-      invFun := fun pq i =>
-        if hi : i.1 < n then pq.1 ⟨i.1, hi⟩ else pq.2 ⟨i.1 - n, by omega⟩
-      left_inv := fun r => by
-        ext i
-        by_cases hi : i.1 < n
-        · simp [hi]
-        · simp only [hi, ↓reduceDIte]
-          congr 1
-          ext
-          dsimp
-          omega
-      right_inv := fun ⟨p, q⟩ => by
-        ext i
-        · simp [i.2]
-        · have hn : ¬ (n + i.1 < n) := by omega
-          simp [hn] }
-  have htake : ∀ r : Fin m → Bool, (List.ofFn r).take n = List.ofFn (splitEquiv r).1 := by
-    intro r
-    apply List.ext_getElem
-    · simp [Nat.min_eq_left hnm]
-    · intro i hi1 hi2
-      simp [splitEquiv]
-  have hbij :
-      (Finset.univ.filter fun r : Fin m → Bool => P ((List.ofFn r).take n)).card =
-        (Finset.univ.filter fun pq : (Fin n → Bool) × (Fin (m - n) → Bool) =>
-          P (List.ofFn pq.1)).card := by
-    refine Finset.card_bij (fun r _ => splitEquiv r) ?_ ?_ ?_
-    · intro r hr
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
-      rwa [← htake r]
-    · intro r₁ _ r₂ _ heq
-      exact splitEquiv.injective heq
-    · intro pq hpq
-      refine ⟨splitEquiv.symm pq, ?_, splitEquiv.apply_symm_apply pq⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hpq ⊢
-      rwa [htake, splitEquiv.apply_symm_apply]
-  rw [hbij]
-  have hprod :
-      (Finset.univ.filter fun pq : (Fin n → Bool) × (Fin (m - n) → Bool) =>
-        P (List.ofFn pq.1)) =
-        (Finset.univ.filter fun u : Fin n → Bool => P (List.ofFn u)) ×ˢ
-          (Finset.univ : Finset (Fin (m - n) → Bool)) := by
-    ext ⟨u, v⟩
-    simp
-  rw [hprod, Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-    Fintype.card_bool, Nat.mul_comm]
-
 private lemma satisfiable_selfReduce_of_branchQueries {D : CNF ℕ → Bool} {φ : CNF ℕ}
-    (hD : ∀ (k : Fin φ.vars.length) (bits : Fin k.1 → Bool),
+    (hD : ∀ (k : Fin φ.vars.length) (bits : Fin k.val → Bool),
       D (branchQuery φ k bits) = true ↔ branchQuery φ k bits ∈ SAT)
     (hφ : φ ∈ SAT) :
     SAT.verifier (φ, SAT.search D φ) = true := by
@@ -186,7 +116,7 @@ private lemma satisfiable_selfReduce_of_branchQueries {D : CNF ℕ → Bool} {φ
       have hans_len : ans.length = j := by
         have hlen := congrArg List.length hfst
         simpa [Nat.min_eq_left hj_lt.le] using hlen
-      let bits : Fin j → Bool := fun i => (ans[i.1]'(by omega)).2
+      let bits : Fin j → Bool := fun i => (ans[i.val]'(by omega)).2
       have hans_eq : ans = prefixAnswers φ j bits := by
         apply List.ext_getElem
         · simp [prefixAnswers, hans_len]
@@ -223,25 +153,8 @@ private lemma satisfiable_selfReduce_of_branchQueries {D : CNF ℕ → Bool} {φ
           simp [hσ, htrue]
         exact ⟨σ, by rw [CNF.eval_append]; simp [hσ, hσv]⟩
       · exact hiff.1 hb
-  have hfull : (φ ++ SAT.units (SAT.selfReduce D φ)).Satisfiable := by
-    simpa [SAT.selfReduce] using hfold φ.vars.length le_rfl
-  obtain ⟨σ, hσ⟩ := hfull
-  rw [SAT.eval_append_units] at hσ
-  have hfst_all : (SAT.selfReduce D φ).map Prod.fst = φ.vars := by
-    simpa [SAT.selfReduce] using SAT.map_fst_foldl_selfReduceStep D φ φ.vars []
-  refine (CNF.eval_congr fun v hv => ?_).trans hσ.1
-  have hlt : φ.vars.idxOf v < φ.vars.length := List.idxOf_lt_length_iff.2 hv
-  have hlt' : φ.vars.idxOf v < (SAT.selfReduce D φ).length := by
-    simpa [← hfst_all] using hlt
-  have hfst_v : ((SAT.selfReduce D φ)[φ.vars.idxOf v]).1 = v := by
-    have h := congrArg (·[φ.vars.idxOf v]?) hfst_all
-    simpa [List.getElem?_eq_getElem hlt', List.getElem?_eq_getElem hlt,
-      List.getElem_idxOf hlt] using h
-  have hmap_len : φ.vars.idxOf v < ((SAT.selfReduce D φ).map Prod.snd).length := by
-    simpa using hlt'
-  rw [SAT.assignment, SAT.search, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem hmap_len, Option.getD_some,
-    List.getElem_map, ← hσ.2 _ (List.getElem_mem hlt'), hfst_v]
+  exact SAT.verifier_search_of_satisfiable_selfReduce (by
+    simpa [SAT.selfReduce] using hfold φ.vars.length le_rfl)
 
 /-- **Ko's self-reducibility lemma for `SAT`**: if `SAT` belongs to `BPP`, then `SAT` belongs to
 `RP`. Running the downward self-reduction `SAT.search` against an amplified `BPP` procedure with
@@ -285,26 +198,26 @@ theorem sat_mem_RP_of_mem_BPP (hSAT : SAT ∈ BPP encCNF) : SAT ∈ RP encCNF :=
   refine ⟨p, V, hV_poly, fun φ => ⟨fun hφ => ?_, fun hφ r => ?_⟩⟩
   · set L := (encCNF φ).length
     set N := p.eval L
-    let Idx := Σ k : Fin φ.vars.length, (Fin k.1 → Bool)
+    let Idx := Σ k : Fin φ.vars.length, (Fin k.val → Bool)
     let badAt (idx : Idx) : Finset (Fin N → Bool) :=
       Finset.univ.filter fun r : Fin N → Bool =>
-        D (List.ofFn r) (branchQuery φ idx.1 idx.2) !=
-          decide (branchQuery φ idx.1 idx.2 ∈ SAT)
+        D (List.ofFn r) (branchQuery φ idx.fst idx.snd) !=
+          decide (branchQuery φ idx.fst idx.snd ∈ SAT)
     have hbad_single : ∀ idx : Idx, 4 * 2 ^ L * (badAt idx).card ≤ 2 ^ N := by
       intro idx
-      set ψ := branchQuery φ idx.1 idx.2
-      have hL_le : L ≤ (encCNF ψ).length := length_encCNF_le_branchQuery φ idx.1 idx.2
-      have hψ_le : (encCNF ψ).length ≤ SAT.queryBound L := length_branchQuery_le φ idx.1 idx.2
+      set ψ := branchQuery φ idx.fst idx.snd
+      have hL_le : L ≤ (encCNF ψ).length := length_encCNF_le_branchQuery φ idx.fst idx.snd
+      have hψ_le : (encCNF ψ).length ≤ SAT.queryBound L := length_branchQuery_le φ idx.fst idx.snd
       have hp_le : p₀.eval (encCNF ψ).length ≤ N := by
         dsimp only [N, p]
         rw [Polynomial.eval_comp, eval_satQueryBoundPoly]
-        exact polynomial_eval_mono p₀ hψ_le
+        exact Polynomial.eval_mono p₀ hψ_le
       have hcard_eq : (badAt idx).card =
           2 ^ (N - p₀.eval (encCNF ψ).length) *
             (Finset.univ.filter fun u : Fin (p₀.eval (encCNF ψ).length) → Bool =>
               V₀ (ψ, List.ofFn u) = !decide (ψ ∈ SAT)).card := by
         have hbne : ∀ a b : Bool, ((a != b) = true) ↔ (a = !b) := by decide
-        have h := card_filter_take_eq_mul hp_le
+        have h := BitString.card_filter_take hp_le
           (fun w => V₀ (ψ, w) = !decide (ψ ∈ SAT))
         dsimp only [badAt, D]
         simp_rw [hbne]
@@ -365,7 +278,7 @@ theorem sat_mem_RP_of_mem_BPP (hSAT : SAT ∈ BPP encCNF) : SAT ∈ RP encCNF :=
       by_contra hnot
       simp only [badAll, Finset.mem_biUnion, Finset.mem_univ, true_and, not_exists, badAt,
         Finset.mem_filter] at hnot
-      have hexact : ∀ (k : Fin φ.vars.length) (bits : Fin k.1 → Bool),
+      have hexact : ∀ (k : Fin φ.vars.length) (bits : Fin k.val → Bool),
           D (List.ofFn r) (branchQuery φ k bits) = true ↔
             branchQuery φ k bits ∈ SAT := by
         intro k bits
