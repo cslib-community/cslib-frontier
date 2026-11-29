@@ -6,13 +6,12 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
-public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson
-public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Design
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import Mathlib.LinearAlgebra.UnitaryGroup
-import Mathlib.Analysis.Complex.Basic
-import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Analysis.Complex.Basic
+public import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Prod
@@ -31,20 +30,21 @@ pairwise orthogonal `{0, 1, -1}`-vectors whose supports form combinatorial `(ℓ
 1. **Paired-lines construction**: over any finite field `F` equipped with an equipartition
    `Equipartition F` (`|F| = q` even, in particular `GaloisField 2 n`), the `q ^ 2 / 2` vectors
    `pairedLinesVec` supported on parallel line pairs in `F × F` are pairwise orthogonal and their
-   supports form a `(2q, 4)`-design (`pairedLinesDesign`).
+   supports form a `(2q, 4)`-design (`isDesign_pairedLinesSupport`).
 2. **Punctured-plane all-rows construction**: over any finite field `F` of odd cardinality `q`
    with a half-set `Q ⊆ Fˣ` (`Q ∩ (-Q) = ∅`, `Q ∪ (-Q) = Fˣ`), the `q ^ 2 - 1` vectors
    `allRowsVec` on `(F × F) \ {(0, 0)}` are pairwise orthogonal, their supports form a
-   `(q, 2)`-design (`allRowsDesign`), and their row-normalized matrix forms a full
+   `(q, 2)`-design (`isDesign_allRowsSupport`), and their row-normalized matrix forms a full
    `(q ^ 2 - 1) × (q ^ 2 - 1)` unitary (`allRowsUnitary`).
 
 ## Main definitions
 
 * `rowSupport`, `IsSignOrthogonalMatrix`, `normalizedRowMatrix`: row-support and unitary
   normalization of pairwise orthogonal `{0, 1, -1}`-matrices.
-* `Equipartition`, `pairedLinesVec`, `pairedLinesSupport`, `pairedLinesDesign`: paired-lines
+* `Equipartition`, `pairedLinesVec`, `pairedLinesSupport`, `isDesign_pairedLinesSupport`:
+  paired-lines
   orthogonal family and `(2q, 4)`-design.
-* `OddFieldHalfSet`, `PuncturedPlane`, `AllRowsIndex`, `allRowsVec`, `allRowsDesign`,
+* `OddFieldHalfSet`, `PuncturedPlane`, `AllRowsIndex`, `allRowsVec`, `isDesign_allRowsSupport`,
   `allRowsMatrix`, `allRowsUnitary`: full-rank `(q ^ 2 - 1) × (q ^ 2 - 1)` sign-orthogonal matrix
   and `(q, 2)`-design over odd finite fields.
 
@@ -60,7 +60,6 @@ public section
 
 namespace Cslib
 
-open Cslib.Crypto.PRG.NisanWigderson (Design)
 open Finset Matrix
 open scoped BigOperators
 
@@ -444,17 +443,6 @@ theorem isDesign_pairedLinesSupport (P : Equipartition F) :
   ⟨fun i => card_pairedLinesSupport P i.1 i.2, fun _ _ hij =>
     card_pairedLinesSupport_inter_le P hij⟩
 
-/-- Paired-lines support family packaged as a Nisan–Wigderson `(2q, 4)`-design via
-`Design.ofFamily`. -/
-noncomputable def pairedLinesDesign (P : Equipartition F) :
-    Design (Fintype.card F ^ 2) (2 * Fintype.card F) 4 (Fintype.card F * #P.first) :=
-  Design.ofFamily
-    (fun i : F × P.first => pairedLinesSupport P i.1 i.2)
-    (isDesign_pairedLinesSupport P).1
-    (fun _ _ hij => (isDesign_pairedLinesSupport P).2 _ _ hij)
-    (Fintype.equivFinOfCardEq (by simp)).symm.toEmbedding
-    (Fintype.equivFinOfCardEq (by simp [sq])).toEmbedding
-
 /-- Concrete instantiation for `𝔽_q = GaloisField 2 n` (`q = 2^n`, `n > 0`): there exists a
 `(2q, 4)`-design with `q^2 / 2` blocks in a universe of size `q^2` arising from pairwise
 orthogonal `{0, 1, -1}`-vectors. -/
@@ -467,7 +455,8 @@ theorem exists_pairedLines_design_gf2 (n : ℕ) (hn : 0 < n) :
       (∀ a a' b b', (a, b) ≠ (a', b') →
         ∑ p : GaloisField 2 n × GaloisField 2 n,
           pairedLinesVec P a b p * pairedLinesVec P a' b' p = 0) ∧
-      Nonempty (Design (q ^ 2) (2 * q) 4 (q ^ 2 / 2)) := by
+      IsDesign (fun i : GaloisField 2 n × P.first => pairedLinesSupport P i.1 i.2)
+        (2 * q) 4 := by
   classical
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hnatCard : Nat.card (GaloisField 2 n) = 2 ^ n := GaloisField.card 2 n hn.ne'
@@ -491,9 +480,7 @@ theorem exists_pairedLines_design_gf2 (n : ℕ) (hn : 0 < n) :
     exact hprod'
   refine ⟨inferInstance, inferInstance, P, hcard, hprod,
     fun a a' b b' hne => pairedLinesVec_orthogonal P hne, ?_⟩
-  have hD := pairedLinesDesign P
-  rw [hcard, hprod'] at hD
-  exact ⟨hD⟩
+  simpa [hcard] using isDesign_pairedLinesSupport P
 
 end PairedLines
 
@@ -1433,18 +1420,6 @@ theorem isDesign_allRowsSupport (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.car
     IsDesign (allRowsSupport Q) (Fintype.card F) 2 :=
   ⟨fun _ => card_allRowsSupport Q hodd _, fun _ _ hij =>
     (allRowsVec_inter_and_orthogonal Q hodd hij).1⟩
-
-/-- Punctured-plane support family packaged as a Nisan–Wigderson `(q, 2)`-design via
-`Design.ofFamily`. -/
-noncomputable def allRowsDesign (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F)) :
-    Design (Fintype.card F ^ 2 - 1) (Fintype.card F) 2 (Fintype.card F ^ 2 - 1) :=
-  letI := instFintypeAllRowsIndex Q
-  Design.ofFamily
-    (allRowsSupport Q)
-    (isDesign_allRowsSupport Q hodd).1
-    (fun _ _ hij => (isDesign_allRowsSupport Q hodd).2 _ _ hij)
-    (Fintype.equivFinOfCardEq (card_allRowsIndex Q)).symm.toEmbedding
-    (Fintype.equivFinOfCardEq card_puncturedPlane).toEmbedding
 
 /-- The square `(q^2 - 1) × (q^2 - 1)` sign-orthogonal matrix from the punctured-plane
 construction in which all rows

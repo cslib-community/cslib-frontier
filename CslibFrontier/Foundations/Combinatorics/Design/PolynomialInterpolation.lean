@@ -50,12 +50,12 @@ first coordinates, exactly `Fintype.card F ^ (d - S.card)` coefficient vectors `
 `S ⊆ Cslib.polynomialBlock F d c`. -/
 theorem card_polynomialBlock_containing_eq {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {d : ℕ} (S : Finset (F × F)) (hS : S.card ≤ d)
-    (hrow : ∀ p ∈ S, ∀ p' ∈ S, p.1 = p'.1 → p = p') :
+    (hrow : ∀ p ∈ S, ∀ p' ∈ S, p.fst = p'.fst → p = p') :
     (Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c).card =
       Fintype.card F ^ (d - S.card) := by
   classical
   let ev : (Fin d → F) →ₗ[F] (S → F) :=
-    { toFun := fun c p => ∑ i : Fin d, c i * p.1.1 ^ (i : ℕ)
+    { toFun := fun c p => ∑ i : Fin d, c i * p.val.fst ^ (i : ℕ)
       map_add' := fun c₁ c₂ => by
         funext p
         simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]
@@ -64,9 +64,9 @@ theorem card_polynomialBlock_containing_eq {F : Type*} [Field F] [Fintype F] [De
         simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_assoc, Finset.mul_sum] }
   have hsurj : Function.Surjective ev := by
     intro y
-    have hinj : Set.InjOn (fun p : S => p.1.1) ((Finset.univ : Finset S) : Set S) :=
-      fun p _ p' _ h => Subtype.ext (hrow p.1 p.2 p'.1 p'.2 h)
-    let P : F[X] := Lagrange.interpolate Finset.univ (fun p : S => p.1.1) y
+    have hinj : Set.InjOn (fun p : S => p.val.fst) ((Finset.univ : Finset S) : Set S) :=
+      fun p _ p' _ h => Subtype.ext (hrow p.val p.property p'.val p'.property h)
+    let P : F[X] := Lagrange.interpolate Finset.univ (fun p : S => p.val.fst) y
     have hdeg : P.degree < (d : WithBot ℕ) := by
       have h1 : P.degree < ((Finset.univ : Finset S).card : WithBot ℕ) :=
         Lagrange.degree_interpolate_lt y hinj
@@ -76,14 +76,14 @@ theorem card_polynomialBlock_containing_eq {F : Type*} [Field F] [Fintype F] [De
     let c : Fin d → F := Polynomial.degreeLTEquiv F d ⟨P, Polynomial.mem_degreeLT.2 hdeg⟩
     refine ⟨c, ?_⟩
     funext p
-    have hev : ∑ i : Fin d, c i * p.1.1 ^ (i : ℕ) = P.eval p.1.1 := by
+    have hev : ∑ i : Fin d, c i * p.val.fst ^ (i : ℕ) = P.eval p.val.fst := by
       have h1 := Polynomial.eval_eq_sum_degreeLTEquiv
-        (Polynomial.mem_degreeLT.2 hdeg) p.1.1
+        (Polynomial.mem_degreeLT.2 hdeg) p.val.fst
       simpa [c] using h1.symm
-    change ∑ i : Fin d, c i * p.1.1 ^ (i : ℕ) = y p
+    change ∑ i : Fin d, c i * p.val.fst ^ (i : ℕ) = y p
     rw [hev]
     exact Lagrange.eval_interpolate_at_node y hinj (mem_univ p)
-  let target : S → F := fun p => p.1.2
+  let target : S → F := fun p => p.val.snd
   obtain ⟨c₀, hc₀⟩ := hsurj target
   have hmem_iff : ∀ c : Fin d → F,
       S ⊆ Cslib.polynomialBlock F d c ↔ c - c₀ ∈ LinearMap.ker ev := by
@@ -92,12 +92,12 @@ theorem card_polynomialBlock_containing_eq {F : Type*} [Field F] [Fintype F] [De
     constructor
     · intro hsub
       funext p
-      exact (Cslib.mem_polynomialBlock.1 (hsub p.2)).symm
+      exact (Cslib.mem_polynomialBlock.1 (hsub p.property)).symm
     · intro heq p hp
       exact Cslib.mem_polynomialBlock.2 (congrFun heq ⟨p, hp⟩).symm
   let fiber := Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c
   have hcard_ker : fiber.card = Fintype.card (LinearMap.ker ev) := by
-    have heq : fiber = Finset.univ.image (fun v : LinearMap.ker ev => c₀ + v.1) := by
+    have heq : fiber = Finset.univ.image (fun v : LinearMap.ker ev => c₀ + v.val) := by
       ext c
       simp only [fiber, mem_filter, mem_univ, true_and, mem_image]
       rw [hmem_iff]
@@ -129,7 +129,7 @@ theorem card_polynomialBlock_containing_le {F : Type*} [Field F] [Fintype F] [De
     {d : ℕ} (S : Finset (F × F)) (hS : S.card ≤ d) :
     (Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c).card ≤
       Fintype.card F ^ (d - S.card) := by
-  by_cases hrow : ∀ p ∈ S, ∀ p' ∈ S, p.1 = p'.1 → p = p'
+  by_cases hrow : ∀ p ∈ S, ∀ p' ∈ S, p.fst = p'.fst → p = p'
   · exact (card_polynomialBlock_containing_eq S hS hrow).le
   · push Not at hrow
     obtain ⟨p, hp, p', hp', h1, hne⟩ := hrow
