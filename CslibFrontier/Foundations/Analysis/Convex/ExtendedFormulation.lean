@@ -127,7 +127,7 @@ variables and equations). -/
 formulation of `P`, or `⊤` if `P` has none [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3]. -/
 noncomputable def extensionComplexity [Semiring K] [PartialOrder K] [Fintype ι]
     (P : Set (ι → K)) : ℕ∞ :=
-  ⨅ r : {r : ℕ // HasExtendedFormulation P r}, (r.1 : ℕ∞)
+  ⨅ r : {r : ℕ // HasExtendedFormulation P r}, (r.val : ℕ∞)
 
 @[simp] theorem Matrix.slackMatrix_apply [Ring K] [Fintype ι] (A : Matrix μ ι K) (b : μ → K)
     (V : ν → ι → K) (i : μ) (j : ν) : A.slackMatrix b V i j = b i - A i ⬝ᵥ V j := by
@@ -185,7 +185,7 @@ theorem IsExtendedFormulation.hasExtendedFormulation [Fintype σ] [Finite τ]
 theorem IsExtendedFormulation.extensionComplexity_le [Fintype σ] [Finite τ]
     (h : IsExtendedFormulation P E F g E' F' g') :
     extensionComplexity P ≤ Fintype.card σ :=
-  iInf_le (fun r : {r : ℕ // HasExtendedFormulation P r} => (r.1 : ℕ∞))
+  iInf_le (fun r : {r : ℕ // HasExtendedFormulation P r} => (r.val : ℕ∞))
     ⟨_, h.hasExtendedFormulation⟩
 
 /-- Lower bounds on the extension complexity are lower bounds on the number of inequalities of
@@ -368,17 +368,15 @@ theorem IsExtendedFormulation.hasNonnegFactorization_slackMatrix_of_forall_le [F
   choose w hw using fun j => (hEF (V j)).1 (hVP j)
   obtain ⟨c, j₁, j₂, hj⟩ := exists_dotProduct_lt_of_nontrivial (hV ▸ hP)
   have : Nonempty ν := ⟨j₁⟩
-  obtain ⟨jp, -, hjp⟩ := Finset.exists_max_image Finset.univ (fun j => c ⬝ᵥ V j)
-    Finset.univ_nonempty
-  obtain ⟨jm, -, hjm⟩ := Finset.exists_min_image Finset.univ (fun j => c ⬝ᵥ V j)
-    Finset.univ_nonempty
+  obtain ⟨jp, hjp⟩ := Finite.exists_max (fun j => c ⬝ᵥ V j)
+  obtain ⟨jm, hjm⟩ := Finite.exists_min (fun j => c ⬝ᵥ V j)
   have hrow : ∀ i, ∃ l : σ → K, 0 ≤ l ∧ ∀ x y, E' *ᵥ x + F' *ᵥ y = g' →
       l ⬝ᵥ (g - (E *ᵥ x + F *ᵥ y)) = b i - A i ⬝ᵥ x := fun i =>
     hEF.exists_nonneg_dotProduct_eq_sub c
-      (fun x hx => dotProduct_le_of_mem_convexHull (fun j => hjp j (Finset.mem_univ j)) (hV ▸ hx))
+      (fun x hx => dotProduct_le_of_mem_convexHull hjp (hV ▸ hx))
       (fun x hx => by
         have := dotProduct_le_of_mem_convexHull (c := -c) (δ := -(c ⬝ᵥ V jm))
-          (fun j => by rw [neg_dotProduct, neg_le_neg_iff]; exact hjm j (Finset.mem_univ j))
+          (fun j => by rw [neg_dotProduct, neg_le_neg_iff]; exact hjm j)
           (hV ▸ hx)
         rwa [neg_dotProduct, neg_le_neg_iff] at this)
       (hVP j₁) (hVP j₂) hj (A i) (b i) fun x hx => hA x hx i

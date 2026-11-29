@@ -245,7 +245,7 @@ theorem classicalRun_moveCodes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * 
       Bool.and_true] at this
     have hle := le_add_mul (W := W) (i := i + n) (j := j)
     rw [this, hGwit hj hi, hGoff fun q h => ?_, hX _ (by omega), Bool.false_xor]
-    have := q.2
+    have := q.isLt
     omega
   have hIn' {c : ℕ} (hc : ∀ j < 2 * R, ∀ i < p, i + n + (j + 1) * W ≠ c)
       (Y : Fin (Amplify.width W (2 * R) R) → Bool) :
@@ -291,9 +291,9 @@ theorem classicalRun_moveCodes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * 
     have := le_add_mul (W := W) (i := (q.2 : ℕ) + n) (j := q.1)
     omega
   push Not at hA hB
-  rw [hOut' hB, hIn' hA, hGoff fun q h => ?_, hSoff fun q h => hA q.1 q.1.2 q.2 q.2.2 h]
+  rw [hOut' hB, hIn' hA, hGoff fun q h => ?_, hSoff fun q h => hA q.1 q.1.isLt q.2 q.2.isLt h]
   obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
-  exact hB j j.2 i i.2 h
+  exact hB j j.isLt i i.isLt h
 
 /-- Moving the witness blocks is classical. -/
 theorem isClassical_moveCodes (hW : n + 2 * R * p ≤ W) :
@@ -339,7 +339,7 @@ theorem classicalRun_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p
     omega
 
 /-- The state after the classical preparation: the witness on the witness qubits of the copies. -/
-theorem eval_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p ≤ W) (hW0 : 0 < W)
+theorem eval_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p ≤ W)
     (X : Fin (Amplify.width W (2 * R) R) → Bool) (hX : ∀ c, n ≤ c → readBit X c = false)
     (Ψ : Qubits (2 * R * p)) :
     Circuit.eval (Circuit.ofCodes (Amplify.width W (2 * R) R)
@@ -348,7 +348,8 @@ theorem eval_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p ≤ W) 
         (embedState (blockEmb n (witBlock_le hW)) X Ψ) =
       embedState (slotsEmb hnp hm) (classicalRun (Amplify.copyCodes n W (2 * R)) X) Ψ :=
   Circuit.eval_ofCodes_embedState (IsClassical.append.mpr ⟨isClassical_moveCodes hW,
-    Amplify.isClassical_copyCodes (by omega) hW0⟩) _ _ _ _ (classicalRun_prep hnp hm hW X hX) Ψ
+    Amplify.isClassical_copyCodes (by omega) Amplify.base_lt_width.le⟩) _ _ _ _
+    (classicalRun_prep hnp hm hW X hX) Ψ
 
 /-- The bits of a copy after writing the witness blocks: the witness on its witness qubits. -/
 theorem glue_slotsEmb_comp_block (hnp : n + p ≤ m) (hm : m ≤ W) (Z : Fin (2 * R * p) → Bool)
@@ -370,7 +371,7 @@ theorem glue_slotsEmb_comp_block (hnp : n + p ≤ m) (hm : m ≤ W) (Z : Fin (2 
     rw [slotsEmb_finProdFinEquiv] at h
     have h' : (i' : ℕ) + n + (j' + 1) * W = i + (j + 1) * W := congrArg Fin.val h
     have := Nat.eq_of_add_mul_eq (lt_of_lt_of_le (show (i' : ℕ) + n < m by omega) hm)
-      (lt_of_lt_of_le i.2 hm) h'
+      (lt_of_lt_of_le i.isLt hm) h'
     exact hi i' (Fin.ext (by simp; omega))
 
 /-- The amplitudes of one run of the original verifier circuit `gs` on the input `x`: outcome `u` on
@@ -415,7 +416,7 @@ theorem measureProb_codes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p
   have hX1copy (j : Fin (2 * R)) : X1 ∘ Amplify.block (t := R) hm j = inputState m x :=
     Amplify.classicalRun_copyCodes_comp_block (by omega) hm hx.le j
   have hX1high (c : ℕ) (hc : Amplify.base W (2 * R) ≤ c) : readBit X1 c = false :=
-    Amplify.readBit_classicalRun_copyCodes_of_base_le (by omega) hW0 hx.le hc
+    Amplify.readBit_classicalRun_copyCodes_of_base_le (by omega) hx.le hc
   set T := tensorPowerApply (amp hnp gs x) (Ψ.ofLp ∘ BitString.blocksEquiv.symm) with hT
   -- off the copies, writing the witness blocks changes nothing
   have hoff (Z : Fin (2 * R * p) → Bool) (c : Fin (Amplify.width W (2 * R) R))
@@ -462,7 +463,7 @@ theorem measureProb_codes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p
           swapCodes (Amplify.answer W (2 * R) R)))
       (Circuit.eval (Circuit.ofCodes (Amplify.width W (2 * R) R) (Amplify.copiesCodes W (2 * R) gs))
         (embedState (slotsEmb hnp hm) X1 Ψ)) := by
-    rw [codes_eq, Circuit.ofCodes_append, Circuit.eval_append, eval_prep hnp hm hW hW0 X0 hX0high,
+    rw [codes_eq, Circuit.ofCodes_append, Circuit.eval_append, eval_prep hnp hm hW X0 hX0high,
       Circuit.ofCodes_append, Circuit.eval_append]
   rw [hsplit, Circuit.measureProb_eval_ofCodes (Amplify.isClassical_counter_swap hW0)]
   have hnorm (Y : Fin (Amplify.width W (2 * R) R) → Bool) :
@@ -550,7 +551,7 @@ def amplify (r : ℕ → ℕ) (hr : ComputableInPolyTime r encUnary encUnary) :
     rcases List.mem_append.mp hg with hg | hg
     · rcases List.mem_append.mp hg with hg | hg
       · exact (isClassical_moveCodes (by omega) g hg).2
-      · exact (Amplify.isClassical_copyCodes (by omega) (by omega) g hg).2
+      · exact (Amplify.isClassical_copyCodes (by omega) Amplify.base_lt_width.le g hg).2
     rcases List.mem_append.mp hg with hg | hg
     · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
       obtain ⟨g, hg', rfl⟩ := List.mem_map.mp hg

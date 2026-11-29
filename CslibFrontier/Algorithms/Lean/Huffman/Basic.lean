@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Data.List.Count
 public import Mathlib.InformationTheory.Coding.PrefixFree
+import Mathlib.Data.List.Pairwise
 
 /-!
 # Binary Code Trees and Prefix-Free Bit-Stream Coding
@@ -41,9 +42,11 @@ model to Mathlib's `InformationTheory.IsPrefixFree` and `InformationTheory.IsUni
   `∑ (a, d), d • w a`.
 * `CodeTree.weightedPathLength_join`: compositional path-length identity for grafting a forest of
   code trees onto a skeleton `CodeTree (CodeTree α)`.
-* `CodeTree.isPrefixFree_codewordSet`, `CodeTree.isUniquelyDecodable_codewordSet`: every
-  `CodeTree` codebook is `InformationTheory.IsPrefixFree`, and every non-leaf `CodeTree` codebook
-  is `InformationTheory.IsUniquelyDecodable`.
+* `CodeTree.isPrefixFree_codewordSet`, `CodeTree.isUniquelyDecodable_codewordSet`,
+  `CodeTree.isUniquelyDecodable_codewordSet_iff`: every `CodeTree` codebook is
+  `InformationTheory.IsPrefixFree`, and a `CodeTree` codebook is
+  `InformationTheory.IsUniquelyDecodable` if and only if the tree has at least two leaves (a single
+  leaf `leaf a` assigns the empty codeword `[]`).
 * `CodeTree.decode_encode`, `CodeTree.length_encode_eq_weightedPathLength_count`: lossless
   bit-stream round-trip and exact equality between compressed bit length and weighted external path
   length under empirical symbol counts.
@@ -127,10 +130,7 @@ theorem eq_leaf_of_leaves_perm_singleton {T : CodeTree α} {a : α}
     (h : T.leaves.Perm [a]) : T = leaf a := by
   cases T with
   | leaf b => exact congrArg leaf (List.singleton_inj.mp h.eq_singleton)
-  | branch l r =>
-    have hlen := h.length_eq
-    have h2 := two_le_length_leaves_of_branch l r
-    simp only [List.length_singleton] at hlen; omega
+  | branch l r => nomatch (h.length_eq ▸ two_le_length_leaves_of_branch l r)
 
 @[simp] theorem leaves_map (f : α → β) (T : CodeTree α) :
     (T.map f).leaves = T.leaves.map f := by
@@ -283,6 +283,9 @@ variable {α : Type*}
 def codewordSet (T : CodeTree α) : Set (List Bool) :=
   {c | ∃ a, (a, c) ∈ T.codewords}
 
+@[simp] theorem mem_codewordSet {T : CodeTree α} {c : List Bool} :
+    c ∈ T.codewordSet ↔ ∃ a, (a, c) ∈ T.codewords := Iff.rfl
+
 @[simp] theorem map_fst_codewords (T : CodeTree α) :
     T.codewords.map Prod.fst = T.leaves := by
   induction T with
@@ -303,38 +306,21 @@ theorem weightedPathLength_eq_sum_codewords {β : Type*} [AddCommMonoid β]
     T.weightedPathLength w = (T.codewords.map fun p => p.2.length • w p.1).sum := by
   rw [weightedPathLength_eq_sum_leafDepths, ← map_length_codewords, List.map_map]; rfl
 
-theorem pairwise_rel_of_ne {γ : Type*} {R : γ → γ → Prop}
-    (hsym : ∀ {u v}, R u v → R v u) {L : List γ} (hpw : L.Pairwise R)
-    {x y : γ} (hx : x ∈ L) (hy : y ∈ L) (hne : x ≠ y) : R x y := by
-  induction hpw with
-  | nil => cases hx
-  | @cons a as ha _ ih =>
-    rcases List.mem_cons.mp hx with rfl | hx' <;> rcases List.mem_cons.mp hy with rfl | hy'
-    · exact absurd rfl hne
-    · exact ha y hy'
-    · exact hsym (ha x hx')
-    · exact ih hx' hy'
-
 /-- Distinct leaf entries in `T.codewords` have prefix-incomparable codewords. -/
 theorem pairwise_incomparable_codewords (T : CodeTree α) :
     (T.codewords.map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) := by
   induction T with
   | leaf _ => simp [codewords]
   | branch l r ihl ihr =>
-    have hmap (b : Bool) (L : List (α × List Bool)) :
-        (L.map fun p => (p.1, b :: p.2)).map Prod.snd = (L.map Prod.snd).map (b :: ·) := by
-      simp [List.map_map, Function.comp_def]
-    have hcons (b : Bool) {L : List (List Bool)}
-        (h : L.Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁)) :
-        (L.map (b :: ·)).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) :=
-      List.pairwise_map.mpr <| h.imp fun h' =>
+    have hcons (b : Bool) {L : List (α × List Bool)}
+        (h : (L.map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁)) :
+        (L.map fun p => b :: p.2).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) :=
+      List.pairwise_map.mpr <| (List.pairwise_map.mp h).imp fun h' =>
         ⟨fun hp => h'.1 (List.cons_prefix_cons.mp hp).2,
          fun hp => h'.2 (List.cons_prefix_cons.mp hp).2⟩
-    rw [codewords, List.map_append, hmap, hmap, List.pairwise_append]
-    refine ⟨hcons false ihl, hcons true ihr, fun _ hx _ hy => ?_⟩
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
-    simp
+    rw [codewords, List.map_append, List.map_map, List.map_map, List.pairwise_append]
+    exact ⟨hcons false ihl, hcons true ihr,
+      List.forall_mem_map.2 fun _ _ => List.forall_mem_map.2 fun _ _ => by simp⟩
 
 theorem nodup_map_snd_codewords (T : CodeTree α) :
     (T.codewords.map Prod.snd).Nodup :=
@@ -346,20 +332,32 @@ theorem isPrefixFree_codewordSet (T : CodeTree α) :
     InformationTheory.IsPrefixFree T.codewordSet := by
   rintro x ⟨a, ha⟩ y ⟨b, hb⟩ hpref
   by_contra hne
-  exact (pairwise_rel_of_ne (fun h => ⟨h.2, h.1⟩) T.pairwise_incomparable_codewords
+  have : Std.Symm (fun (u v : List Bool) => ¬ u <+: v ∧ ¬ v <+: u) :=
+    ⟨fun _ _ h => ⟨h.2, h.1⟩⟩
+  exact (T.pairwise_incomparable_codewords.forall
     (List.mem_map.mpr ⟨_, ha, rfl⟩) (List.mem_map.mpr ⟨_, hb, rfl⟩) hne).1 hpref
 
 theorem nil_notMem_codewordSet_branch (l r : CodeTree α) :
-    [] ∉ (branch l r).codewordSet := by
-  rintro ⟨a, ha⟩
-  simp only [codewords, List.mem_append, List.mem_map] at ha
-  rcases ha with ⟨p, _, hp⟩ | ⟨p, _, hp⟩ <;> simp at hp
+    [] ∉ (branch l r).codewordSet :=
+  fun ⟨_, ha⟩ => by simp [codewords] at ha
 
 /-- Every non-leaf `CodeTree` codebook satisfies Mathlib's
 `InformationTheory.IsUniquelyDecodable`. -/
 theorem isUniquelyDecodable_codewordSet (l r : CodeTree α) :
     InformationTheory.IsUniquelyDecodable (branch l r).codewordSet :=
   (branch l r).isPrefixFree_codewordSet.isUniquelyDecodable (nil_notMem_codewordSet_branch l r)
+
+/-- A `CodeTree` codebook is `InformationTheory.IsUniquelyDecodable` if and only if the tree has
+at least two leaves: every `branch l r` assigns nonempty prefix-free codewords, whereas a single
+leaf `leaf a` assigns the empty codeword `[]`, violating
+`InformationTheory.IsUniquelyDecodable.epsilon_notMem`. -/
+theorem isUniquelyDecodable_codewordSet_iff (T : CodeTree α) :
+    InformationTheory.IsUniquelyDecodable T.codewordSet ↔ 2 ≤ T.leaves.length := by
+  cases T with
+  | leaf a =>
+    exact iff_of_false (fun h => h.epsilon_notMem ⟨a, List.mem_singleton.mpr rfl⟩) (by simp)
+  | branch l r =>
+    exact iff_of_true (isUniquelyDecodable_codewordSet l r) (two_le_length_leaves_of_branch l r)
 
 /-- Lookup the binary codeword of symbol `a` in `T` (first match in left-to-right order). -/
 @[expose] def encodeSym [DecidableEq α] : CodeTree α → α → Option (List Bool)
@@ -393,13 +391,9 @@ theorem decodeOne_branch_length_lt {l r : CodeTree α} {bits rem : List Bool} {a
     | leaf _ => simp [decodeOne]
     | branch _ _ ihl ihr =>
       rintro (_ | ⟨false | true, _⟩) _ _ hd
-      · cases hd
-      · exact Nat.le_succ_of_le (ihl hd)
-      · exact Nat.le_succ_of_le (ihr hd)
+      exacts [(nomatch hd), Nat.le_succ_of_le (ihl hd), Nat.le_succ_of_le (ihr hd)]
   rcases bits with _ | ⟨false | true, _⟩
-  · cases h
-  · exact Nat.lt_succ_of_le (hle l h)
-  · exact Nat.lt_succ_of_le (hle r h)
+  exacts [(nomatch h), Nat.lt_succ_of_le (hle l h), Nat.lt_succ_of_le (hle r h)]
 
 /-- Decode a bit stream into a list of symbols using a non-leaf code tree `T`. -/
 @[expose] def decode : CodeTree α → List Bool → Option (List α)
@@ -434,14 +428,12 @@ theorem mem_codewords_of_encodeSym [DecidableEq α] {T : CodeTree α} {a : α} {
   | leaf b =>
     by_cases hab : a = b <;> simp_all [encodeSym, codewords]
   | branch l r ihl ihr =>
-    simp only [encodeSym] at h
-    cases hl : l.encodeSym a with
-    | some cl =>
-      obtain rfl : false :: cl = c := by simpa [hl] using h
-      exact List.mem_append_left _ (List.mem_map.mpr ⟨_, ihl hl, rfl⟩)
-    | none =>
-      obtain ⟨cr, hr, rfl⟩ := Option.map_eq_some_iff.mp (by simpa [hl] using h)
-      exact List.mem_append_right _ (List.mem_map.mpr ⟨_, ihr hr, rfl⟩)
+    simp only [encodeSym, codewords, List.mem_append, List.mem_map] at h ⊢
+    rcases hl : l.encodeSym a with _ | cl <;>
+      simp only [hl, Option.map_eq_some_iff, Option.some.injEq] at h
+    · obtain ⟨cr, hr, rfl⟩ := h
+      exact .inr ⟨_, ihr hr, rfl⟩
+    · exact .inl ⟨_, ihl hl, h ▸ rfl⟩
 
 theorem exists_encodeSym_of_mem_leaves [DecidableEq α] {T : CodeTree α} {a : α}
     (ha : a ∈ T.leaves) : ∃ c, T.encodeSym a = some c := by
@@ -460,10 +452,11 @@ theorem encodeSym_eq_some_iff_mem_codewords [DecidableEq α] {T : CodeTree α}
   refine ⟨mem_codewords_of_encodeSym, fun hmem => ?_⟩
   obtain ⟨c', hc'⟩ := exists_encodeSym_of_mem_leaves
     (map_fst_codewords T ▸ List.mem_map.mpr ⟨_, hmem, rfl⟩)
-  by_contra hne
-  exact pairwise_rel_of_ne Ne.symm (List.pairwise_map.mp (map_fst_codewords T ▸ hnodup))
-    (mem_codewords_of_encodeSym hc') hmem
-    (fun h => hne ((Prod.mk.inj h).2 ▸ hc')) rfl
+  have hkeys : (T.codewords.map Prod.fst).Nodup := map_fst_codewords T ▸ hnodup
+  have hp : (a, c') = (a, c) :=
+    List.inj_on_of_nodup_map hkeys (mem_codewords_of_encodeSym hc') hmem rfl
+  have heq : c' = c := congrArg Prod.snd hp
+  exact heq ▸ hc'
 
 theorem decodeOne_append_of_mem_codewords {T : CodeTree α} {a : α} {c : List Bool}
     (hmem : (a, c) ∈ T.codewords) (rest : List Bool) :
@@ -496,14 +489,9 @@ theorem decode_encode [DecidableEq α] (l r : CodeTree α) {msg : List α} {bits
     simp only [encode, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at henc
     rcases henc with ⟨_ | ⟨b, bs⟩, hc, rest, hrest, rfl⟩
     · exact absurd ⟨a, mem_codewords_of_encodeSym hc⟩ (nil_notMem_codewordSet_branch l r)
-    · have hd1 : decodeOne (branch l r) (b :: (bs ++ rest)) = some (a, rest) :=
-        decodeOne_append_of_mem_codewords (mem_codewords_of_encodeSym hc) rest
-      rw [List.cons_append, decode]
-      split
-      · next hnone => simp [hd1] at hnone
-      · next a' rem hsome =>
-        obtain ⟨rfl, rfl⟩ : a = a' ∧ rest = rem := by simpa [hd1] using hsome
-        simp [ih hrest]
+    · have hd := decodeOne_append_of_mem_codewords (mem_codewords_of_encodeSym hc) rest
+      simp only [List.cons_append, decode] at hd ⊢
+      split <;> simp_all
 
 private theorem sum_codewords_count_cons [DecidableEq α] {L : List (α × List Bool)}
     (hnodup : (L.map Prod.fst).Nodup) {a : α} {c : List Bool}
@@ -520,9 +508,8 @@ private theorem sum_codewords_count_cons [DecidableEq α] {L : List (α × List 
         List.map_congr_left fun q hq => by
           rw [List.count_cons_of_ne fun (h : a = q.1) =>
             hnodup.1 (h ▸ List.mem_map.mpr ⟨q, hq, rfl⟩)]
-      have hmul : c.length • (msg.count a + 1) = c.length • msg.count a + c.length :=
-        Nat.mul_succ _ _
-      simp only [List.count_cons_self, htail, hmul]; omega
+      rw [htail]
+      simp only [List.count_cons_self, Nat.nsmul_eq_mul, Nat.mul_succ]; omega
     · rw [List.count_cons_of_ne fun (h : a = p.1) =>
           hnodup.1 (h.symm ▸ List.mem_map.mpr ⟨_, hps, rfl⟩),
         ih hnodup.2 hps]
@@ -535,9 +522,7 @@ theorem length_encode_eq_weightedPathLength_count [DecidableEq α] {T : CodeTree
     (henc : T.encode msg = some bits) :
     bits.length = T.weightedPathLength (fun a => msg.count a) := by
   induction msg generalizing bits with
-  | nil =>
-    obtain rfl : [] = bits := by simpa [encode] using henc
-    simp [weightedPathLength_eq_sum_codewords]
+  | nil => simp_all [encode, weightedPathLength_eq_sum_codewords]
   | cons a msg ih =>
     simp only [encode, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at henc
     rcases henc with ⟨c, hc, rest, hrest, rfl⟩
