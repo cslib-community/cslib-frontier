@@ -6,8 +6,9 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerTally
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerReplay
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 
 /-!
 # Tests for min-isolation of proof trees in layered semi-unbounded circuits
@@ -126,6 +127,18 @@ private def pt7Left : exCircuit.ProofTree 7 :=
 private def pt7Mixed : exCircuit.ProofTree 7 :=
   .andBinary rfl pt6Via3 pt6Via4
 
+-- The repeated child of this AND gate contributes one OR choice per occurrence.
+open Classical in
+example :
+    exCircuit.replayProofTree (fun _ => 1) (2 ^ (exCircuit.layer 7 + 1) - 1) [7] [3, 3] =
+      some (pt7Left.weight (fun _ => 1)) :=
+  pt7Left.replay_choices_of_layer (fun _ => 1)
+
+open Classical in
+example : exCircuit.replayProofTree (fun _ => 1) 1 [6] [] = none := by
+  simp only [replayProofTree]
+  rfl
+
 example : pt6Via3 ≠ pt6Via4 := by
   intro h
   cases h
@@ -235,6 +248,20 @@ example :
   obtain ⟨p, hp, heq⟩ := LayerTranscript.weightAt_minimum (k := 2) (w := w) ⟨6, rfl⟩ htrue
   rw [heq]
   exact Nat.eq_zero_of_le_zero (isMinOn_univ_iff.mp hp pt6Via3)
+
+-- This layer contains an OR gate with two valid choice sequences.
+open Classical in
+example :
+    ∃! b : LayerChoices exCircuit 2,
+      b.Passes (exCircuit.seededGateWeight exCode exSeed)
+        (LayerTranscript.minimum exCircuit 2
+          (exCircuit.seededGateWeight exCode exSeed)).selected.card
+        (∑ g ∈ (LayerTranscript.minimum exCircuit 2
+           (exCircuit.seededGateWeight exCode exSeed)).selected,
+          (LayerTranscript.minimum exCircuit 2
+            (exCircuit.seededGateWeight exCode exSeed)).weightAt
+              (exCircuit.seededGateWeight exCode exSeed) g) :=
+  existsUnique_layerChoices_of_min_isolation _ (fun g => exCircuit_isMinIsolating g.val)
 
 -- The Justesen family isolates `exCircuit` with explicit seed-length and magnitude bounds.
 example :
