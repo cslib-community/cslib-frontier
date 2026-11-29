@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 import Mathlib.Order.Interval.Finset.Nat
@@ -133,8 +134,8 @@ theorem rootCount_eq_commonZeroCount {n : ℕ} {sys : List (List (List ℕ))}
   ext σ
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, evalSystem_eq_true_iff, IsCommonZero]
   refine ⟨fun h i _ => ?_, fun h eq heq => ?_⟩
-  · rw [monomialSum_toFinsetEquation (hcan sys[i] (List.getElem_mem i.2))
-      (hvars sys[i] (List.getElem_mem i.2)) σ, h sys[i] (List.getElem_mem i.2), bitVal_false]
+  · rw [monomialSum_toFinsetEquation (hcan sys[i] (List.getElem_mem i.isLt))
+      (hvars sys[i] (List.getElem_mem i.isLt)) σ, h sys[i] (List.getElem_mem i.isLt), bitVal_false]
   · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem heq
     have hz := (monomialSum_toFinsetEquation (hcan sys[k] heq) (hvars sys[k] heq) σ).symm.trans
       (h ⟨k, hk⟩ trivial)
@@ -156,15 +157,8 @@ theorem varDegree_le_of_not_mem_heavyVarList {n b₀ u : ℕ} {sys : List (List 
 private theorem varIncidence_eq_varDegree (sys : List (List (List ℕ))) (v : ℕ) :
     varIncidence Finset.univ (fun i : Fin sys.length => (equationVars sys[i]).toFinset) v =
       varDegree v sys := by
-  have hfil : ({i ∈ (List.finRange sys.length).toFinset | v ∈ (equationVars sys[i]).toFinset} :
-      Finset (Fin sys.length)) =
-      ((List.finRange sys.length).filter fun i => decide (v ∈ equationVars sys[i])).toFinset := by
-    ext i; simp only [Finset.mem_filter, List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
-  rw [varIncidence, ← List.toFinset_finRange, hfil,
-    List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _), ← List.countP_eq_length_filter,
-    varDegree]
-  conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := sys))), List.countP_map]
-  exact List.countP_congr fun i _ => by simp only [Function.comp_apply, Fin.getElem_fin]
+  simp only [varIncidence, varDegree, List.countP_eq_card_filter_getElem,
+    List.mem_toFinset, decide_eq_true_eq]
 
 /-- **Specification bridge to `SparseEquations.heavyVars`**: `heavyVarList n b₀ sys` enumerates
 `Cslib.BitString.heavyVars` in strictly increasing order. -/
@@ -181,10 +175,9 @@ theorem length_heavyVarList_le_div (n : ℕ) (sys : List (List (List ℕ))) {b�
   rw [← List.toFinset_card_of_nodup (nodup_heavyVarList n b₀ sys),
     toFinset_heavyVarList_eq_heavyVars]
   refine (card_heavyVars_le_div _ _ _ hb₀).trans (Nat.div_le_div_right (le_of_eq ?_))
-  rw [totalIncidence, ← List.toFinset_finRange, List.sum_toFinset _ (List.nodup_finRange _)]
-  conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := sys))), List.map_map]
-  exact congrArg List.sum (List.map_congr_left fun i _ => by simp only [Function.comp_apply,
-    Fin.getElem_fin, equationVars, List.toFinset_card_of_nodup (nodup_sortDedup _)])
+  rw [totalIncidence, ← Fin.sum_univ_fun_getElem]
+  exact Finset.sum_congr rfl fun i _ =>
+    List.toFinset_card_of_nodup (nodup_sortDedup _)
 
 /-! ### 2. Order-Preserving Dense Free-Variable Relabeling -/
 
@@ -237,10 +230,10 @@ private theorem card_freeVars {n : ℕ} {S : List ℕ} (hS : S.Nodup) (hSn : ∀
 noncomputable def freeVarEquiv {n : ℕ} {S : List ℕ} (hS : S.Nodup) (hSn : ∀ s ∈ S, s < n) :
     {i : Fin n // (i : ℕ) ∉ S} ≃ Fin (n - S.length) :=
   Equiv.ofBijective
-    (fun i => ⟨relabelFreeVar S i.1, relabelFreeVar_lt_sub hS hSn i.2 i.1.isLt⟩)
+    (fun i => ⟨relabelFreeVar S i.val, relabelFreeVar_lt_sub hS hSn i.property i.val.isLt⟩)
     ((Fintype.bijective_iff_injective_and_card _).mpr
       ⟨fun i j hij => Subtype.ext <| Fin.ext <|
-        relabelFreeVar_injOn hS i.2 j.2 (congrArg Fin.val hij),
+        relabelFreeVar_injOn hS i.property j.property (congrArg Fin.val hij),
        by rw [card_freeVars hS hSn, Fintype.card_fin]⟩)
 
 /-! ### 3. Multi-Variable Substitution, Canonicalization, and `prepareBranch` -/
@@ -462,9 +455,10 @@ theorem prepareBranch_reduced_varDegree_le {n b₀ : ℕ} {S : List ℕ} {vals :
     ∀ u' < n', varDegree u' sys' ≤ b₀ := by
   have hn' := prepareBranch_freeVars_eq.2 sys' hred; subst hn'
   intro u' hu'; let i := (freeVarEquiv hS hSn).symm ⟨u', hu'⟩
-  have hrel : relabelFreeVar S i.1 = u' :=
+  have hrel : relabelFreeVar S i.val = u' :=
     congrArg Fin.val ((freeVarEquiv hS hSn).apply_symm_apply ⟨u', hu'⟩)
-  rw [← hrel]; exact (varDegree_relabelFreeVar_le hS i.2 hred).trans (hinc i.1 i.1.isLt i.2)
+  rw [← hrel]
+  exact (varDegree_relabelFreeVar_le hS i.property hred).trans (hinc i.val i.val.isLt i.property)
 
 /-! ### 4. Exact Common-Zero Count Preservation -/
 
@@ -543,10 +537,10 @@ private noncomputable def fiberEquiv {n : ℕ} {S : List ℕ} {vals : List Bool}
     (hS : S.Nodup) (hSn : ∀ s ∈ S, s < n) (hvals : vals.length = S.length) :
     BitString (n - S.length) ≃ {σ : BitString n // S.map (extendAssignment σ) = vals} where
   toFun τ := ⟨mergeAssignment hS hSn vals τ, map_extend_mergeAssignment hS hSn hvals τ⟩
-  invFun σ := fun j => σ.1 ((freeVarEquiv hS hSn).symm j).1
+  invFun σ := fun j => σ.val ((freeVarEquiv hS hSn).symm j).val
   left_inv τ := by
     funext j; let u := (freeVarEquiv hS hSn).symm j
-    simp only [mergeAssignment, u.2, ↓reduceDIte, Subtype.eta, Equiv.apply_symm_apply, u]
+    simp only [mergeAssignment, u.property, ↓reduceDIte, Subtype.eta, Equiv.apply_symm_apply, u]
   right_inv := fun ⟨σ, hσ⟩ => by
     apply Subtype.ext; funext i; simp only [mergeAssignment]; split_ifs with hiS
     · rw [← hσ]
@@ -610,16 +604,16 @@ theorem branchRootCount_prepareBranch {n : ℕ} {S : List ℕ} {vals : List Bool
       (Finset.univ.filter fun τ : BitString (n - S.length) =>
         evalSystem sys (extendAssignment (mergeAssignment hS hSn vals τ)) = true).card := by
     symm
-    refine Finset.card_bij (fun τ _ => (fiberEquiv hS hSn hvals τ).1)
-      (fun τ hτ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (fiberEquiv hS hSn hvals τ).2,
+    refine Finset.card_bij (fun τ _ => (fiberEquiv hS hSn hvals τ).val)
+      (fun τ hτ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (fiberEquiv hS hSn hvals τ).property,
         (Finset.mem_filter.mp hτ).2⟩)
       (fun _ _ _ _ h => (fiberEquiv hS hSn hvals).injective (Subtype.ext h)) fun σ hσ => ?_
     obtain ⟨-, hmap, hev⟩ := Finset.mem_filter.mp hσ
     let τ := (fiberEquiv hS hSn hvals).symm ⟨σ, hmap⟩
-    have hτ : (fiberEquiv hS hSn hvals τ).1 = σ :=
+    have hτ : (fiberEquiv hS hSn hvals τ).val = σ :=
       congrArg Subtype.val ((fiberEquiv hS hSn hvals).apply_symm_apply ⟨σ, hmap⟩)
     refine ⟨τ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, hτ⟩
-    change evalSystem sys (extendAssignment (fiberEquiv hS hSn hvals τ).1) = true
+    change evalSystem sys (extendAssignment (fiberEquiv hS hSn hvals τ).val) = true
     rwa [hτ]
   rw [hbij]
   simp only [fun τ => evalSystem_mergeAssignment (vals := vals) hS hSn hvars τ]
@@ -683,19 +677,18 @@ theorem computableInPolyTime_heavyVarList :
       (encList encNat) := by
   let encSys := encList (encList (encList encNat))
   have hrange : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => (List.range p.1.1).map fun v => v)
+      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => List.range p.1.1)
       (encPair (encPair encUnary encNat) encSys) (encList encNat) :=
-    (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
-      (ComputableInPolyTime.range.comp ((ComputableInPolyTime.fst _ _).fst'))
+    (ComputableInPolyTime.range.comp ((ComputableInPolyTime.fst _ _).fst'))
+      |>.reencodeList .unary_to_binary
   have hpred : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × List (List (List ℕ))) × ℕ => decide (q.1.1.2 < varDegree q.2 q.1.2))
       (encPair (encPair (encPair encUnary encNat) encSys) encNat) encBool :=
     ComputableInPolyTime.binary_lt' ((ComputableInPolyTime.fst _ _).fst'.snd')
       (ComputableInPolyTime.unary_to_binary.comp (computableInPolyTime_varDegree.comp
         ((ComputableInPolyTime.snd _ _).prod ((ComputableInPolyTime.fst _ _).snd'))))
-  exact (ComputableInPolyTime.filterWithInput
-    (test := fun x v => decide (x.1.2 < varDegree v x.2)) hrange hpred).of_enc_eq
-      fun _ => congrArg (encList encNat) (by rw [List.map_id']; rfl)
+  exact ComputableInPolyTime.filterWithInput (test := fun x v => decide (x.1.2 < varDegree v x.2))
+    hrange hpred
 
 @[fun_prop] theorem computableInPolyTime_heavyVarList_comp {α : Type} {encIn : α ↪ List Bool}
     {fn fb : α → ℕ} {fsys : α → List (List (List ℕ))}

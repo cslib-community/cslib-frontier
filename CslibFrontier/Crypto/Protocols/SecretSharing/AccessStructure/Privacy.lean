@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Privacy Notions and Information-Theoretic Characterizations for Access Structures
@@ -78,9 +79,9 @@ variable {Secret Key Party : Type*} {Share : Party → Type*}
 every ambient key `k`. -/
 @[expose] def PerfectlyCorrect (access : AccessStructure Party)
     (share : Key → Secret → (i : Party) → Share i)
-    (reconstruct : (s : Finset Party) → ((i : s) → Share i.1) → Secret) : Prop :=
+    (reconstruct : (s : Finset Party) → ((i : s) → Share i.val) → Secret) : Prop :=
   ∀ (k : Key) (secret : Secret) (s : Finset Party),
-    access.authorized s → reconstruct s (fun i => share k secret i.1) = secret
+    access.authorized s → reconstruct s (fun i => share k secret i.val) = secret
 
 /-- Perfect view-indistinguishability privacy relative to source class `sources`: under every
 source `P ∈ sources` and every unauthorized coalition `s`, any two secrets induce identical view
@@ -153,7 +154,7 @@ prior `secretDist`. -/
 @[expose] noncomputable def posteriorSecretDistOf
     (P : PMF Key) (share : Key → Secret → (i : Party) → Share i)
     (s : Finset Party) (secretDist : PMF Secret)
-    (v : (i : s) → Share i.1)
+    (v : (i : s) → Share i.val)
     (hv : v ∈ (secretDist.bind (AccessStructure.viewDistOf P share s)).support) : PMF Secret :=
   posteriorDist secretDist (AccessStructure.viewDistOf P share s) v hv
 
@@ -161,7 +162,7 @@ prior `secretDist`. -/
 theorem posteriorSecretDistOf_apply
     (P : PMF Key) (share : Key → Secret → (i : Party) → Share i)
     (s : Finset Party) (secretDist : PMF Secret)
-    (v : (i : s) → Share i.1)
+    (v : (i : s) → Share i.val)
     (hv : v ∈ (secretDist.bind (AccessStructure.viewDistOf P share s)).support)
     (secret : Secret) :
     posteriorSecretDistOf P share s secretDist v hv secret =
@@ -176,7 +177,7 @@ conditioning on any positive-probability view leaves every secret prior unchange
 @[expose] def PosteriorPrivate (access : AccessStructure Party) (sources : SourceClass Key)
     (share : Key → Secret → (i : Party) → Share i) : Prop :=
   ∀ P ∈ sources, ∀ (s : Finset Party), ¬ access.authorized s →
-    ∀ (secretDist : PMF Secret) (v : (i : s) → Share i.1)
+    ∀ (secretDist : PMF Secret) (v : (i : s) → Share i.val)
       (hv : v ∈ (secretDist.bind (AccessStructure.viewDistOf P share s)).support),
         posteriorSecretDistOf P share s secretDist v hv = secretDist
 
@@ -221,7 +222,7 @@ theorem posteriorPrivate_iff_viewIndist
 @[expose] noncomputable def AccessScheme.posteriorSecretDist
     (scheme : AccessScheme Secret Key Party Share)
     (P : PMF Key) (s : Finset Party) (secretDist : PMF Secret)
-    (v : (i : s) → Share i.1)
+    (v : (i : s) → Share i.val)
     (hv : v ∈ (secretDist.bind (scheme.viewDist P s)).support) : PMF Secret :=
   posteriorSecretDistOf P scheme.share s secretDist v hv
 
@@ -246,7 +247,7 @@ under key source `P`. -/
 @[expose] noncomputable def jointSecretView
     (P : PMF Key) (share : Key → Secret → (i : Party) → Share i)
     (s : Finset Party) (secretDist : PMF Secret) :
-    PMF (Secret × ((i : s) → Share i.1)) :=
+    PMF (Secret × ((i : s) → Share i.val)) :=
   secretDist.bind fun m => (AccessStructure.viewDistOf P share s m).map (m, ·)
 
 @[simp]
@@ -327,23 +328,9 @@ theorem AccessScheme.conditionalEntropy_secret_given_view_eq_zero
     conditionalEntropy ((jointSecretView P scheme.share s secretDist).map Prod.swap) = 0 := by
   let ν := (jointSecretView P scheme.share s secretDist).map Prod.swap
   have hsupp : ∀ p ∈ ν.support, id p = (p.1, scheme.reconstruct s p.1) := by
-    intro p hp
-    rcases p with ⟨v, m⟩
-    rw [PMF.mem_support_map_iff] at hp
-    obtain ⟨⟨m', v'⟩, hmv', hswap⟩ := hp
-    simp only [Prod.swap_prod_mk, Prod.mk.injEq] at hswap
-    obtain ⟨rfl, rfl⟩ := hswap
-    rw [jointSecretView, PMF.mem_support_bind_iff] at hmv'
-    obtain ⟨m'', _, hm''⟩ := hmv'
-    rw [PMF.mem_support_map_iff] at hm''
-    obtain ⟨v'', hv'', hpair⟩ := hm''
-    simp only [Prod.mk.injEq] at hpair
-    obtain ⟨rfl, rfl⟩ := hpair
-    rw [AccessStructure.viewDistOf, PMF.mem_support_map_iff] at hv''
-    obtain ⟨k, _, hk⟩ := hv''
-    simp only [id_eq, Prod.mk.injEq, true_and]
-    rw [← hk]
-    exact (scheme.correct k m'' s hs).symm
+    simp only [ν, jointSecretView, AccessStructure.viewDistOf, PMF.forall_mem_support_bind,
+      PMF.support_map, Set.forall_mem_image, Prod.swap_prod_mk, id_eq, Prod.mk.injEq, true_and]
+    exact fun m _ k _ => (scheme.correct k m s hs).symm
   have hent := entropy_map_eq_of_comp ν (F := Prod.fst) (G := id)
     (e := fun v => (v, scheme.reconstruct s v))
     (fun _ _ h => congrArg Prod.fst h) hsupp
@@ -366,7 +353,7 @@ theorem AccessScheme.mutualInfo_authorized_eq_entropy
       mutualInfo_map joint Prod.snd Prod.fst
     have hR : mutualInfo joint =
         entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) - entropy joint := by
-      simpa only [show (fun ω : Secret × ((i : s) → Share i.1) => (ω.1, ω.2)) = id from rfl,
+      simpa only [show (fun ω : Secret × ((i : s) → Share i.val) => (ω.1, ω.2)) = id from rfl,
         PMF.map_id] using mutualInfo_map joint Prod.fst Prod.snd
     rw [hL, hR, entropy_map_of_injective joint Prod.swap_injective]
     ring

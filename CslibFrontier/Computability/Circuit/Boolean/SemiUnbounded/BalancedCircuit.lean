@@ -133,13 +133,13 @@ instance instDecidableOrChildReindex (C : LayeredSemiUnboundedCircuit G) (e : G 
 
 @[simp]
 theorem reindex_layer (C : LayeredSemiUnboundedCircuit G) (e : G ≃ G') (g : G) :
-    (C.reindex e).layer (e g) = C.layer g := by
-  simp [reindex]
+    (C.reindex e).layer (e g) = C.layer g :=
+  congrArg C.layer (e.symm_apply_apply g)
 
 @[simp]
 theorem reindex_andLevel (C : LayeredSemiUnboundedCircuit G) (e : G ≃ G') (g : G) :
     (C.reindex e).andLevel (e g) = C.andLevel g := by
-  simp [andLevel, reindex]
+  simp only [andLevel, reindex_layer]
 
 theorem reindex_inNormalForm {C : LayeredSemiUnboundedCircuit G} (h : C.InNormalForm)
     (e : G ≃ G') : (C.reindex e).InNormalForm where
@@ -154,36 +154,29 @@ theorem reindex_inNormalForm {C : LayeredSemiUnboundedCircuit G} (h : C.InNormal
 /-- Reindexing along a bijection preserves Boolean gate evaluation at every gate. -/
 theorem reindex_eval_iff (C : LayeredSemiUnboundedCircuit G) (e : G ≃ G') (g : G) :
     (C.reindex e).Eval (e g) ↔ C.Eval g := by
-  suffices h : ∀ n g, C.layer g = n → ((C.reindex e).Eval (e g) ↔ C.Eval g) from h _ g rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro g hn
-    subst hn
+  induction g using (_root_.measure C.layer).wf.induction with
+  | h g ih =>
     match hk : C.kind g with
     | .leaf b =>
-      have hk' : (C.reindex e).kind (e g) = .leaf b := by simp [reindex, hk, GateKind.map]
-      rw [(C.reindex e).eval_leaf hk', C.eval_leaf hk]
+      rw [(C.reindex e).eval_leaf (b := b) (by simp [reindex, hk, GateKind.map]), C.eval_leaf hk]
     | .and (.unary c) =>
-      have hk' : (C.reindex e).kind (e g) = .and (.unary (e c)) := by
-        simp [reindex, hk, GateKind.map, AndInputs.map]
-      have := C.layer_andUnary hk
-      rw [(C.reindex e).eval_andUnary hk', C.eval_andUnary hk]
-      exact ih _ (by omega) c rfl
+      rw [(C.reindex e).eval_andUnary (c := e c)
+        (by simp [reindex, hk, GateKind.map, AndInputs.map]), C.eval_andUnary hk]
+      exact ih c (Nat.lt_of_succ_le (C.layer_andUnary hk).le)
     | .and (.binary l r) =>
-      have hk' : (C.reindex e).kind (e g) = .and (.binary (e l) (e r)) := by
-        simp [reindex, hk, GateKind.map, AndInputs.map]
-      have := C.layer_andBinary hk
-      rw [(C.reindex e).eval_andBinary hk', C.eval_andBinary hk]
-      exact and_congr (ih _ (by omega) l rfl) (ih _ (by omega) r rfl)
+      have hbin := C.layer_andBinary hk
+      rw [(C.reindex e).eval_andBinary (l := e l) (r := e r)
+        (by simp [reindex, hk, GateKind.map, AndInputs.map]), C.eval_andBinary hk]
+      exact and_congr (ih l (Nat.lt_of_succ_le hbin.1.le))
+        (ih r (Nat.lt_of_succ_le hbin.2.le))
     | .or =>
       rw [(C.reindex e).eval_or (by simp [reindex, hk, GateKind.map]), C.eval_or hk]
       refine ⟨fun ⟨c', hch', hev'⟩ => ?_, fun ⟨c, hch, hev⟩ => ?_⟩
       · have hch : C.orChild g (e.symm c') := by simpa [reindex] using hch'
-        have := C.layer_orChild hk hch
-        exact ⟨e.symm c', hch, (ih _ (by omega) _ rfl).mp (by simpa using hev')⟩
-      · have := C.layer_orChild hk hch
-        exact ⟨e c, by simpa [reindex] using hch, (ih _ (by omega) c rfl).mpr hev⟩
+        exact ⟨e.symm c', hch,
+          (ih (e.symm c') (Nat.lt_of_succ_le (C.layer_orChild hk hch).le)).mp (by simpa using hev')⟩
+      · exact ⟨e c, by simpa [reindex] using hch,
+          (ih c (Nat.lt_of_succ_le (C.layer_orChild hk hch).le)).mpr hev⟩
 
 end LayeredSemiUnboundedCircuit
 
@@ -294,11 +287,11 @@ private lemma realCtx_split_lift {V : Type*} {stay : V → V → Prop}
         (b' = b ∧ ∃ L : RealTree stay pushPop a a', L.size < stepSz + rest.size) ∨
         (a' = a ∧ ∃ R : RealTree stay pushPop b' b, R.size < stepSz + rest.size)) := by
   obtain ⟨a, b, a', b', Ctop, Cbot, htop, hbot, hmid⟩ := ihSplit
-  refine ⟨a, b, a', b', wrap Ctop, Cbot, by rw [hwrap]; omega, by omega, ?_⟩
-  rcases hmid with hp | ⟨rfl, L, hL⟩ | ⟨rfl, R, hR⟩
-  · exact .inl hp
-  · exact .inr (.inl ⟨rfl, L, by omega⟩)
-  · exact .inr (.inr ⟨rfl, R, by omega⟩)
+  exact ⟨a, b, a', b', wrap Ctop, Cbot,
+    by rw [hwrap]; omega,
+    by omega,
+    hmid.imp_right (Or.imp (fun ⟨e, L, hL⟩ => ⟨e, L, by omega⟩)
+      (fun ⟨e, R, hR⟩ => ⟨e, R, by omega⟩))⟩
 
 /-- Spine splitting for a one-hole context: for any `1 ≤ K ≤ C.size`, `C` splits at a single
 spine step into an upper context of size `< K`, a lower context of size `≤ C.size - K`, and one
@@ -313,36 +306,27 @@ private lemma realCtx_split_at {V : Type*} {stay : V → V → Prop}
           (b' = b ∧ ∃ L : RealTree stay pushPop a a', L.size < C.size) ∨
           (a' = a ∧ ∃ R : RealTree stay pushPop b' b, R.size < C.size)) := by
   induction C with
-  | hole _ _ =>
-    intro K h1 hle
-    simp [RealCtx.size] at hle
-    omega
+  | hole _ _ => exact fun h1 hle => absurd (h1.trans hle) (Nat.not_succ_le_zero 0)
   | @pushPop u u' v' v x y h rest ih =>
     intro K h1 hle
     simp only [RealCtx.size] at hle ⊢
     by_cases hK : K = 1
-    · exact ⟨u, v, u', v', .hole u v, rest,
-        by simp [RealCtx.size]; omega,
-        by omega, .inl h⟩
+    · exact ⟨u, v, u', v', .hole u v, rest, h1, by omega, .inl h⟩
     · exact realCtx_split_lift (.pushPop h) (fun _ => rfl) Nat.one_pos (by omega)
         (ih (by omega) (by omega))
   | @transLeft u w v x y l rest ih =>
     intro K h1 hle
     simp only [RealCtx.size] at hle ⊢
     by_cases hK : K ≤ 1 + l.size
-    · exact ⟨u, v, w, v, .hole u v, rest,
-        by simp [RealCtx.size]; omega,
-        by omega, .inr (.inl ⟨rfl, l, by omega⟩)⟩
+    · exact ⟨u, v, w, v, .hole u v, rest, h1, by omega, .inr (.inl ⟨rfl, l, by omega⟩)⟩
     · exact realCtx_split_lift (.transLeft l) (fun _ => rfl) (by omega) (by omega)
         (ih (by omega) (by omega))
   | @transRight u w v x y rest r ih =>
     intro K h1 hle
     simp only [RealCtx.size] at hle ⊢
     by_cases hK : K ≤ 1 + r.size
-    · exact ⟨u, v, u, w, .hole u v, rest,
-        by simp [RealCtx.size]; omega,
-        by omega, .inr (.inr ⟨rfl, r, by omega⟩)⟩
-    · rw [show 1 + rest.size + r.size = (1 + r.size) + rest.size by omega]
+    · exact ⟨u, v, u, w, .hole u v, rest, h1, by omega, .inr (.inr ⟨rfl, r, by omega⟩)⟩
+    · rw [Nat.add_right_comm 1 rest.size r.size]
       exact realCtx_split_lift (stepSz := 1 + r.size) (fun Ctop => .transRight Ctop r)
         (fun _ => by simp only [RealCtx.size]; omega) (by omega) (by omega)
         (ih (by omega) (by omega))
@@ -362,8 +346,7 @@ lemma growthBound_pos (k : ℕ) : 1 ≤ growthBound k := by
 
 lemma two_mul_growthBound_le (k : ℕ) : 2 * growthBound k ≤ growthBound (k + 2) := by
   have := growthBound_pos k
-  simp only [growthBound]
-  omega
+  simp only [growthBound]; omega
 
 /-- Every two phases (6 rounds) at least double the covered tree size:
 `2 ^ j ≤ growthBound (2 * j)`. -/
@@ -587,18 +570,12 @@ private lemma eval_or_andTrue_iff {g : BalancedGate V R} {P : Prop}
 
 private lemma eval_orP_zero_iff (u v : V) :
     (C start accept stay pushPop R).Eval (.orP ⟨0, Nat.succ_pos R⟩ u v) ↔ u = v ∨ stay u v :=
-  eval_or_andTrue_iff rfl
-    (fun c hch => by
-      cases c <;> simp only [C, balancedCircuit, BalancedGate.orChild] at hch; exact hch)
-    id
+  eval_or_andTrue_iff rfl (fun | .andTrue, hch => hch) id
 
 private lemma eval_orQ_zero_iff (u v x y : V) :
     (C start accept stay pushPop R).Eval (.orQ ⟨0, Nat.succ_pos R⟩ u v x y) ↔
       (u = x ∧ v = y) ∨ pushPop u x y v :=
-  eval_or_andTrue_iff rfl
-    (fun c hch => by
-      cases c <;> simp only [C, balancedCircuit, BalancedGate.orChild] at hch; exact hch)
-    id
+  eval_or_andTrue_iff rfl (fun | .andTrue, hch => hch) id
 
 private lemma eval_andBinary_castSucc {r : ℕ} (hr : r + 1 < R + 1) {r' : Fin R}
     (hr' : r'.val = r) {c : BalancedGate V R}
@@ -608,9 +585,8 @@ private lemma eval_andBinary_castSucc {r : ℕ} (hr : r + 1 < R + 1) {r' : Fin R
     (hev : (C start accept stay pushPop R).Eval c) :
     (C start accept stay pushPop R).Eval (g₁ ⟨r, by omega⟩) ∧
       (C start accept stay pushPop R).Eval (g₂ ⟨r, by omega⟩) := by
-  rw [(C start accept stay pushPop R).eval_andBinary hkind,
-    show r'.castSucc = ⟨r, by omega⟩ from Fin.ext hr'] at hev
-  exact hev
+  have hrc : r'.castSucc = ⟨r, by omega⟩ := Fin.ext hr'
+  simpa only [(C start accept stay pushPop R).eval_andBinary hkind, hrc] using hev
 
 private lemma eval_or_of_andBinary {g c g₁ g₂ : BalancedGate V R}
     (hor : (C start accept stay pushPop R).kind g = .or)
@@ -647,9 +623,8 @@ private lemma eval_orQ_succ_iff {r : ℕ} (hr : r + 1 < R + 1) (u v x y : V) :
       (∃ w,
         (C start accept stay pushPop R).Eval (.orQ ⟨r, by omega⟩ u w x y) ∧
         (C start accept stay pushPop R).Eval (.orP ⟨r, by omega⟩ w v)) := by
-  constructor
-  · intro hev
-    obtain ⟨c, hch, hevc⟩ := ((C start accept stay pushPop R).eval_or rfl).mp hev
+  refine ⟨fun hev => ?_, ?_⟩
+  · obtain ⟨c, hch, hevc⟩ := ((C start accept stay pushPop R).eval_or rfl).mp hev
     cases c <;> simp only [C, balancedCircuit, BalancedGate.orChild] at hch
     · rename_i r' u' v' a b x' y'
       rcases hch with ⟨hr', rfl, rfl, rfl, rfl⟩
@@ -683,10 +658,7 @@ private lemma eval_orQ_mono {r₁ r₂ : ℕ} (hle : r₁ ≤ r₂) (hr₂ : r�
     (h : (C start accept stay pushPop R).Eval (.orQ ⟨r₁, by omega⟩ u v x y)) :
     (C start accept stay pushPop R).Eval (.orQ ⟨r₂, hr₂⟩ u v x y) := by
   induction r₂ with
-  | zero =>
-    have hr1 : r₁ = 0 := by omega
-    subst hr1
-    exact h
+  | zero => exact Nat.eq_zero_of_le_zero hle ▸ h
   | succ r₂ ih =>
     rcases lt_or_eq_of_le hle with hlt | rfl
     · exact (eval_orQ_succ_iff hr₂ u v x y).mpr
@@ -697,10 +669,7 @@ private lemma eval_orP_mono {r₁ r₂ : ℕ} (hle : r₁ ≤ r₂) (hr₂ : r�
     (h : (C start accept stay pushPop R).Eval (.orP ⟨r₁, by omega⟩ u v)) :
     (C start accept stay pushPop R).Eval (.orP ⟨r₂, hr₂⟩ u v) := by
   induction r₂ with
-  | zero =>
-    have hr1 : r₁ = 0 := by omega
-    subst hr1
-    exact h
+  | zero => exact Nat.eq_zero_of_le_zero hle ▸ h
   | succ r₂ ih =>
     rcases lt_or_eq_of_le hle with hlt | rfl
     · exact (eval_orP_succ_iff hr₂ u v).mpr
@@ -723,12 +692,8 @@ private lemma eval_orP_orQ_sound :
       ihQ u v x y hq (ihP x y hp), fun u v x y h hT => ?_⟩
     rcases (eval_orQ_succ_iff hr u v x y).mp h with ⟨a, b, h1, h2⟩ | ⟨w, h1, h2⟩ | ⟨w, h1, h2⟩
     · exact ihQ u v a b h1 (ihQ a b x y h2 hT)
-    · exact let ⟨Tl⟩ := ihP u w h1
-      let ⟨Tr⟩ := ihQ w v x y h2 hT
-      ⟨.trans Tl Tr⟩
-    · exact let ⟨Tl⟩ := ihQ u w x y h1 hT
-      let ⟨Tr⟩ := ihP w v h2
-      ⟨.trans Tl Tr⟩
+    · exact (ihP u w h1).elim fun Tl => (ihQ w v x y h2 hT).elim fun Tr => ⟨.trans Tl Tr⟩
+    · exact (ihQ u w x y h1 hT).elim fun Tl => (ihP w v h2).elim fun Tr => ⟨.trans Tl Tr⟩
 
 /-- **Soundness of `balancedCircuit`**: if the output gate evaluates to `true` (at any round
 count `R`), there exists an accepting vertex `v` and a `RealTree` from `start` to `v`. -/
@@ -752,12 +717,8 @@ private lemma eval_orP_orQ_complete :
         cases T with
         | refl _ => exact (eval_orP_zero_iff _ _).mpr (.inl rfl)
         | stay h => exact (eval_orP_zero_iff _ _).mpr (.inr h)
-        | pushPop _ sub =>
-          have := sub.size_pos
-          simp only [RealTree.size, growthBound] at hsz; omega
-        | trans l _ =>
-          have := l.size_pos
-          simp only [RealTree.size, growthBound] at hsz; omega,
+        | pushPop _ sub | trans sub _ =>
+          exact absurd sub.size_pos (by simp only [RealTree.size, growthBound] at hsz; omega),
      fun Ctx hsz => by
         cases Ctx with
         | hole _ _ => exact (eval_orQ_zero_iff _ _ _ _).mpr (.inl ⟨rfl, rfl⟩)
@@ -766,11 +727,9 @@ private lemma eval_orP_orQ_complete :
           | hole _ _ => exact (eval_orQ_zero_iff _ _ _ _).mpr (.inr h)
           | pushPop _ _ => simp [RealCtx.size, growthBound] at hsz
           | transLeft l _ | transRight _ l =>
-            have := l.size_pos
-            simp only [RealCtx.size, growthBound] at hsz; omega
+            exact absurd l.size_pos (by simp only [RealCtx.size, growthBound] at hsz; omega)
         | transLeft l _ | transRight _ l =>
-          have := l.size_pos
-          simp only [RealCtx.size, growthBound] at hsz; omega⟩
+          exact absurd l.size_pos (by simp only [RealCtx.size, growthBound] at hsz; omega)⟩
   | k + 1, hk => by
     obtain ⟨ihP, ihQ⟩ := eval_orP_orQ_complete k (by omega)
     have hP1 {u v} (T : RealTree stay pushPop u v) (hsz : T.size ≤ growthBound (k + 1)) :
@@ -786,15 +745,12 @@ private lemma eval_orP_orQ_complete :
     · exact eval_orQ_mono (by omega) hk (ihQ Ctx hle)
     · obtain ⟨a, b, a', b', Ctop, Cbot, htopLt, hbotLe, hmid⟩ :=
         realCtx_split_at (K := Ctx.size - growthBound k) Ctx (by omega) (Nat.sub_le _ _)
-      have hkpos := growthBound_pos k
-      have htopLe : Ctop.size ≤ growthBound k := by
-        simp only [growthBound] at hsz
-        omega
-      have hEvalTop : (C start accept stay pushPop R).Eval (.orQ ⟨3 * k + 2, by omega⟩ u v a b) :=
-        eval_orQ_mono (by omega) (by omega) (ihQ Ctop htopLe)
+      have htopLe : Ctop.size ≤ growthBound k := by simp only [growthBound] at hsz; omega
       have hEvalBot : (C start accept stay pushPop R).Eval (.orQ ⟨3 * k + 1, by omega⟩ a' b' x y) :=
         eval_orQ_mono (by omega) (by omega) (ihQ Cbot (by omega))
-      refine (eval_orQ_succ_iff hk u v x y).mpr (.inl ⟨a, b, hEvalTop, ?_⟩)
+      refine (eval_orQ_succ_iff hk u v x y).mpr (.inl
+        ⟨a, b, eval_orQ_mono (r₂ := 3 * k + 2) (Nat.le_add_right _ 2) (by omega) (ihQ Ctop htopLe),
+          ?_⟩)
       rcases hmid with hp | ⟨rfl, L, hL⟩ | ⟨rfl, Rtree, hR⟩
       · exact (eval_orQ_succ_iff (r := 3 * k + 1) (by omega) a b x y).mpr (.inl ⟨a', b',
           eval_orQ_mono (r₁ := 0) (Nat.zero_le _) (by omega)
@@ -809,29 +765,73 @@ accepting realizability tree of size at most `sz` makes the output gate evaluate
 theorem balancedCircuit_eval_output_complete {sz : ℕ} (hR : roundsForSize sz ≤ R)
     {v : V} (hacc : accept v) (T : RealTree stay pushPop start v) (hsz : T.size ≤ sz) :
     (balancedCircuit start accept stay pushPop R).Eval .output := by
-  have h3k : 3 * (2 * (Nat.log2 sz + 1)) ≤ R := by
-    unfold roundsForSize at hR
-    omega
-  have hev3k := (eval_orP_orQ_complete (start := start) (accept := accept) (stay := stay)
-    (pushPop := pushPop) (R := R) (2 * (Nat.log2 sz + 1)) (by omega)).1 T
-    (hsz.trans (le_growthBound_roundsForSize sz))
+  have h3k : 3 * (2 * (Nat.log2 sz + 1)) ≤ R := by rw [roundsForSize] at hR; omega
   rw [(balancedCircuit start accept stay pushPop R).eval_or rfl]
   exact ⟨.andAccept v, hacc, ((balancedCircuit start accept stay pushPop R).eval_andUnary rfl).mpr
-    (eval_orP_mono h3k (Nat.lt_succ_self R) hev3k)⟩
+    (eval_orP_mono h3k (Nat.lt_succ_self R)
+      ((eval_orP_orQ_complete (2 * (Nat.log2 sz + 1)) (Nat.lt_succ_of_le h3k)).1 T
+        (hsz.trans (le_growthBound_roundsForSize sz))))⟩
 
 end Eval
 
 /-! ### Computable `Fin N` indexing of `BalancedGate (Fin S) R` -/
 
+/-- The payload widths and successive block boundaries of the balanced gate index. -/
+structure BalancedGateLayout where
+  /-- Payloads of two surface indices per round. -/
+  pairWidth : ℕ
+  /-- Payloads of four surface indices per round. -/
+  quadWidth : ℕ
+  /-- Payloads of five surface indices per round. -/
+  quintWidth : ℕ
+  /-- Payloads of six surface indices per round. -/
+  sextWidth : ℕ
+  /-- Start of the realizable-pair OR gates. -/
+  orPStart : ℕ
+  /-- Start of the context OR gates. -/
+  orQStart : ℕ
+  /-- Start of the AND gates plugging a pair into a context. -/
+  andPPlugStart : ℕ
+  /-- Start of the AND gates composing contexts. -/
+  andQCompStart : ℕ
+  /-- Start of the AND gates attaching a pair on the left. -/
+  andQLeftStart : ℕ
+  /-- Start of the AND gates attaching a pair on the right. -/
+  andQRightStart : ℕ
+  /-- Start of the AND gates for accepting endpoints. -/
+  andAcceptStart : ℕ
+  /-- Index of the final, single output gate. -/
+  outputStart : ℕ
+
+/-- Lay out the gate blocks in the order used by `balancedGateEquivFin`. -/
+def balancedGateLayout (S R : ℕ) : BalancedGateLayout :=
+  let pairs := S * S
+  let quads := pairs * pairs
+  let quints := quads * S
+  let sexts := quads * pairs
+  let orP := 1 + 1
+  let orQ := orP + (R + 1) * pairs
+  let andPPlug := orQ + (R + 1) * quads
+  let andQComp := andPPlug + R * quads
+  let andQLeft := andQComp + R * sexts
+  let andQRight := andQLeft + R * quints
+  let andAccept := andQRight + R * quints
+  ⟨pairs, quads, quints, sexts, orP, orQ, andPPlug, andQComp, andQLeft, andQRight, andAccept,
+    andAccept + S⟩
+
 /-- Exact number of gates in `balancedCircuit` over `Fin S` with `R` rounds. -/
 def balancedGateCount (S R : ℕ) : ℕ :=
-  ((((((((1 + 1) + (R + 1) * (S * S)) + (R + 1) * ((S * S) * (S * S))) +
-    R * ((S * S) * (S * S))) + R * (((S * S) * (S * S)) * (S * S))) +
-    R * (((S * S) * (S * S)) * S)) + R * (((S * S) * (S * S)) * S)) + S) + 1
+  (balancedGateLayout S R).outputStart + 1
 
-/-- Computable bijection indexing every gate of `BalancedGate (Fin S) R` into
-`Fin (balancedGateCount S R)`. -/
-def balancedGateEquivFin (S R : ℕ) : BalancedGate (Fin S) R ≃ Fin (balancedGateCount S R) :=
+/-- Gate blocks in index order, with each block's payload represented by a local `Fin` index. -/
+abbrev PackedBalancedGate (S R : ℕ) :=
+  let w := balancedGateLayout S R
+  ((((((((Fin 1 ⊕ Fin 1) ⊕ Fin ((R + 1) * w.pairWidth)) ⊕ Fin ((R + 1) * w.quadWidth)) ⊕
+    Fin (R * w.quadWidth)) ⊕ Fin (R * w.sextWidth)) ⊕ Fin (R * w.quintWidth)) ⊕
+    Fin (R * w.quintWidth)) ⊕ Fin S) ⊕ Fin 1
+
+/-- Encode a gate in its block, using the shared mixed-radix payload numbering. -/
+def balancedGatePack (S R : ℕ) : BalancedGate (Fin S) R ≃ PackedBalancedGate S R :=
   let fin2 : Fin S × Fin S ≃ Fin (S * S) := finProdFinEquiv
   let fin4 : (Fin S × Fin S) × (Fin S × Fin S) ≃ Fin ((S * S) * (S * S)) :=
     (Equiv.prodCongr fin2 fin2).trans finProdFinEquiv
@@ -889,41 +889,51 @@ def balancedGateEquivFin (S R : ℕ) : BalancedGate (Fin S) R ≃ Fin (balancedG
         | .inl (.inl (.inr (_, (((_, _), (_, _)), _)))) => rfl
         | .inl (.inr _) => rfl
         | .inr i => by fin_cases i; rfl }
-  let c0 := finSumFinEquiv (m := 1) (n := 1)
-  let c1 := (Equiv.sumCongr c0 ((Equiv.prodCongr (Equiv.refl _) fin2).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c2 := (Equiv.sumCongr c1 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c3 := (Equiv.sumCongr c2 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c4 := (Equiv.sumCongr c3 ((Equiv.prodCongr (Equiv.refl _) fin6).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c5 := (Equiv.sumCongr c4 ((Equiv.prodCongr (Equiv.refl _) fin5).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c6 := (Equiv.sumCongr c5 ((Equiv.prodCongr (Equiv.refl _) fin5).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c7 := (Equiv.sumCongr c6 (Equiv.refl _)).trans finSumFinEquiv
-  let c8 := (Equiv.sumCongr c7 (Equiv.refl _)).trans finSumFinEquiv
+  let c0 := Equiv.refl (Fin 1 ⊕ Fin 1)
+  let c1 := Equiv.sumCongr c0 ((Equiv.prodCongr (Equiv.refl _) fin2).trans finProdFinEquiv)
+  let c2 := Equiv.sumCongr c1 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)
+  let c3 := Equiv.sumCongr c2 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)
+  let c4 := Equiv.sumCongr c3 ((Equiv.prodCongr (Equiv.refl _) fin6).trans finProdFinEquiv)
+  let c5 := Equiv.sumCongr c4 ((Equiv.prodCongr (Equiv.refl _) fin5).trans finProdFinEquiv)
+  let c6 := Equiv.sumCongr c5 ((Equiv.prodCongr (Equiv.refl _) fin5).trans finProdFinEquiv)
+  let c7 := Equiv.sumCongr c6 (Equiv.refl _)
+  let c8 := Equiv.sumCongr c7 (Equiv.refl _)
   eSplit.trans c8
 
+/-- Concatenate the packed gate blocks into the circuit's single index range. -/
+def packedBalancedGateEquivFin (S R : ℕ) :
+    PackedBalancedGate S R ≃ Fin (balancedGateCount S R) :=
+  let c0 := finSumFinEquiv (m := 1) (n := 1)
+  let c1 := (Equiv.sumCongr c0 (Equiv.refl _)).trans finSumFinEquiv
+  let c2 := (Equiv.sumCongr c1 (Equiv.refl _)).trans finSumFinEquiv
+  let c3 := (Equiv.sumCongr c2 (Equiv.refl _)).trans finSumFinEquiv
+  let c4 := (Equiv.sumCongr c3 (Equiv.refl _)).trans finSumFinEquiv
+  let c5 := (Equiv.sumCongr c4 (Equiv.refl _)).trans finSumFinEquiv
+  let c6 := (Equiv.sumCongr c5 (Equiv.refl _)).trans finSumFinEquiv
+  let c7 := (Equiv.sumCongr c6 (Equiv.refl _)).trans finSumFinEquiv
+  let c8 := (Equiv.sumCongr c7 (Equiv.refl _)).trans finSumFinEquiv
+  c8
+
+/-- Computable bijection indexing every gate of `BalancedGate (Fin S) R` into
+`Fin (balancedGateCount S R)`. -/
+def balancedGateEquivFin (S R : ℕ) : BalancedGate (Fin S) R ≃ Fin (balancedGateCount S R) :=
+  (balancedGatePack S R).trans (packedBalancedGateEquivFin S R)
+
 theorem le_balancedGateCount (S R : ℕ) : S + 3 ≤ balancedGateCount S R := by
-  unfold balancedGateCount
+  simp only [balancedGateCount, balancedGateLayout]
   omega
 
 theorem balancedGateCount_le (S R : ℕ) :
     balancedGateCount S R ≤ 6 * (R + 1) * (S + 1) ^ 6 := by
-  unfold balancedGateCount
-  have hd (d : ℕ) (hd6 : d ≤ 6) : S ^ d ≤ (S + 1) ^ 6 :=
-    (Nat.pow_le_pow_left (Nat.le_succ S) d).trans (Nat.pow_le_pow_right (Nat.succ_pos S) hd6)
-  have h2 : S * S ≤ (S + 1) ^ 6 := by simpa only [sq] using hd 2 (by decide)
-  have h4 : (S * S) * (S * S) ≤ (S + 1) ^ 6 := by
-    simpa only [show (S * S) * (S * S) = S ^ 4 by ring] using hd 4 (by decide)
-  have h5 : ((S * S) * (S * S)) * S ≤ (S + 1) ^ 6 := by
-    simpa only [show ((S * S) * (S * S)) * S = S ^ 5 by ring] using hd 5 (by decide)
-  have h6 : ((S * S) * (S * S)) * (S * S) ≤ (S + 1) ^ 6 := by
-    simpa only [show ((S * S) * (S * S)) * (S * S) = S ^ 6 by ring] using hd 6 le_rfl
-  nlinarith [Nat.one_le_pow 6 (S + 1) (Nat.succ_pos S),
-    (Nat.le_succ S).trans (Nat.le_self_pow (by decide : 6 ≠ 0) (S + 1))]
+  simp only [balancedGateCount, balancedGateLayout]
+  have hpow (x d : ℕ) (hx : x = S ^ d) (hd6 : d ≤ 6) : x ≤ (S + 1) ^ 6 :=
+    hx ▸ (Nat.pow_le_pow_left (Nat.le_succ S) d).trans (Nat.pow_le_pow_right (Nat.succ_pos S) hd6)
+  nlinarith [hpow (S * S) 2 (by ring) (Nat.le_of_ble_eq_true rfl),
+    hpow ((S * S) * (S * S)) 4 (by ring) (Nat.le_of_ble_eq_true rfl),
+    hpow (((S * S) * (S * S)) * S) 5 (by ring) (Nat.le_of_ble_eq_true rfl),
+    hpow (((S * S) * (S * S)) * (S * S)) 6 (by ring) le_rfl,
+    Nat.one_le_pow 6 (S + 1) (Nat.succ_pos S),
+    (Nat.le_succ S).trans (Nat.le_self_pow (Nat.succ_ne_zero 5) (S + 1))]
 
 /-- The `Fin N`-indexed balanced-depth normal-form semi-unbounded circuit over `Fin S`. -/
 def balancedCircuitFin {S : ℕ} (start : Fin S) (accept : Fin S → Prop)
@@ -952,10 +962,8 @@ theorem balancedCircuitFin_inNormalForm {S : ℕ} (start : Fin S) (accept : Fin 
 theorem balancedCircuitFin_andLevel_le {S : ℕ} (start : Fin S) (accept : Fin S → Prop)
     (stay : Fin S → Fin S → Prop) (pushPop : Fin S → Fin S → Fin S → Fin S → Prop) (R : ℕ)
     (g : Fin (balancedGateCount S R)) :
-    (balancedCircuitFin start accept stay pushPop R).andLevel g ≤ R + 2 := by
-  simpa only [balancedCircuitFin, LayeredSemiUnboundedCircuit.andLevel,
-    LayeredSemiUnboundedCircuit.reindex] using
-    balancedCircuit_andLevel_le start accept stay pushPop R ((balancedGateEquivFin S R).symm g)
+    (balancedCircuitFin start accept stay pushPop R).andLevel g ≤ R + 2 :=
+  balancedCircuit_andLevel_le start accept stay pushPop R ((balancedGateEquivFin S R).symm g)
 
 theorem balancedCircuitFin_eval_output_sound {S : ℕ} {start : Fin S} {accept : Fin S → Prop}
     {stay : Fin S → Fin S → Prop} {pushPop : Fin S → Fin S → Fin S → Fin S → Prop} {R : ℕ}

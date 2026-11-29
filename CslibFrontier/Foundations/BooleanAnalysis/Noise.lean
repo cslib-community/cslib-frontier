@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.Order.Ring.Pow
+import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -217,11 +218,11 @@ theorem noiseOp_zero (f : (ι → Bool) → ℝ) (x : ι → Bool) : noiseOp 0 f
 /-- For `|ρ| ≤ 1`, the noise operator maps positive functions to positive functions. -/
 theorem noiseOp_pos {ρ : ℝ} (hρ : -1 ≤ ρ) (hρ' : ρ ≤ 1) {g : (ι → Bool) → ℝ}
     (hg : ∀ x, 0 < g x) (x : ι → Bool) : 0 < noiseOp ρ g x := by
-  obtain ⟨y, -, hy⟩ := exists_min_image univ g univ_nonempty
+  obtain ⟨y, hy⟩ := Finite.exists_min g
   calc 0 < g y := hg y
     _ = bernoulliAverage ((1 - ρ) / 2) fun _ => g y := (bernoulliAverage_const _ _).symm
     _ ≤ noiseOp ρ g x :=
-        bernoulliAverage_mono (by linarith) (by linarith) fun P => hy _ (mem_univ _)
+        bernoulliAverage_mono (by linarith) (by linarith) fun P => hy _
 
 /-- For `|ρ| ≤ 1`, the noise operator maps nonnegative functions to nonnegative functions. -/
 theorem noiseOp_nonneg {ρ : ℝ} (hρ : -1 ≤ ρ) (hρ' : ρ ≤ 1) {g : (ι → Bool) → ℝ}
@@ -281,9 +282,7 @@ theorem noiseOp_comp_arrowCongr {κ : Type*} [Fintype κ] [DecidableEq κ] (e : 
 /-- On the cube over no coordinates, a single point, the noise operator is the identity. -/
 theorem noiseOp_of_isEmpty [IsEmpty ι] (ρ : ℝ) (g : (ι → Bool) → ℝ) (x : ι → Bool) :
     noiseOp ρ g x = g x := by
-  have h : (fun P : ι → Bool => g (x + P)) = fun _ => g x :=
-    funext fun _ => congrArg g (Subsingleton.elim _ _)
-  rw [noiseOp, h, bernoulliAverage_const]
+  simp [noiseOp, Subsingleton.elim (x + ·) (fun _ => x), bernoulliAverage_const]
 
 /-- The correlation of `f` with `T_ρ g` is the sum of the products of the Fourier coefficients
 damped by `ρ ^ |S|`. -/
@@ -316,10 +315,7 @@ theorem noiseStability_derivative_eq_sum (ρ : ℝ) (i : ι) (f : (ι → Bool) 
     noiseStability ρ (derivative i f) = ∑ S with i ∈ S, ρ ^ (#S - 1) * fourierCoeff f S ^ 2 := by
   rw [noiseStability_eq_sum, sum_filter_mem_eq_sum_filter_notMem i, sum_filter]
   refine sum_congr rfl fun T _ => ?_
-  rw [fourierCoeff_derivative]
-  split_ifs with hT
-  · simp
-  · rw [card_insert_of_notMem hT, Nat.add_sub_cancel]
+  by_cases hT : i ∈ T <;> simp [fourierCoeff_derivative, hT, card_insert_of_notMem]
 
 /-- **The noise stability of a derivative**: `ρ Stab_ρ[Dᵢ f]` weighs the squared coefficient of
 `f` on each set containing `i` by `ρ` to the size of the set. -/

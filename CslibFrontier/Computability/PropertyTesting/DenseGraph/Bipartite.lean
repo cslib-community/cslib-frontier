@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Product
 import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 
 /-!
 # Testing bipartiteness in the dense graph model
@@ -339,8 +340,10 @@ private theorem sum_uncoveredDegree_le (s : ℕ) :
   have hv : ∀ v, (∑ u : Fin s → V, if Covered G u v then 0 else (G.degree v : ℝ)) =
       G.degree v * ((Fintype.card V : ℝ) - G.degree v) ^ s := by
     intro v
-    rw [Finset.sum_ite, sum_const_zero, zero_add, sum_const, nsmul_eq_mul,
-      card_filter_not_covered, Nat.cast_pow,
+    have hsum := Finset.sum_ite_const_zero (s := Finset.univ)
+      (p := fun u : Fin s → V => ¬ Covered G u v) (G.degree v : ℝ)
+    simp only [ite_not] at hsum
+    rw [hsum, nsmul_eq_mul, card_filter_not_covered, Nat.cast_pow,
       Nat.cast_sub (card_neighborFinset_eq_degree G v ▸ card_le_univ _)]
     ring
   rw [Finset.sum_congr rfl fun v _ => hv v]
@@ -478,7 +481,7 @@ private theorem two_pow_mul_one_sub_pow_le {ε : ℝ} (hε : ε ≤ 1) {s m : �
   have h₁ : (1 - ε) ^ m ≤ Real.exp (-ε) ^ m :=
     pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg ε) m
   have h₂ : Real.exp (-ε) ^ m ≤ Real.exp (-1) ^ (s + 3) := by
-    rw [← Real.exp_nat_mul, ← Real.exp_nat_mul, Real.exp_le_exp]
+    rw [← Real.exp_natCast_mul, ← Real.exp_natCast_mul, Real.exp_le_exp]
     push_cast
     linarith
   have h₃ : Real.exp (-1) ≤ 1 / 2 := by

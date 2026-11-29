@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -44,9 +45,9 @@ private theorem weighted_double_count_le {ι α : Type*} [Fintype ι]
   classical
   have hswap : ∑ z ∈ T, ∑ i ∈ Finset.univ.filter (agree z), W i =
       ∑ i : ι, #(T.filter fun z => agree z i) * W i := by
-    simp only [Finset.sum_filter]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => by rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
+    simpa only [Finset.bipartiteAbove, Finset.bipartiteBelow, Finset.sum_const, smul_eq_mul] using
+      Finset.sum_sum_bipartiteAbove_eq_sum_sum_bipartiteBelow
+        (s := T) (t := Finset.univ) agree (fun _ i => W i)
   have hlo' : #T * B_W ≤ ∑ i : ι, #(T.filter fun z => agree z i) * W i :=
     (by rw [Finset.sum_const, smul_eq_mul] : ∑ _z ∈ T, B_W = #T * B_W) ▸
       (Finset.sum_le_sum hlo).trans_eq hswap
@@ -110,7 +111,7 @@ theorem exists_correlatedAgreement_of_lifted_poly {ι : Type*} [Fintype ι] [Dec
   let j_L : F[X] →+* L := (algebraMap K L).comp (algebraMap F[X] K)
   have hj_L_inj : Function.Injective j_L :=
     (RingHom.injective (algebraMap K L)).comp (IsFractionRing.injective F[X] K)
-  choose P_of hP_deg hS_ev hF_ev hγ_ev hW_agree using fun z : T'' => hT''_mem z.1 z.2
+  choose P_of hP_deg hS_ev hF_ev hγ_ev hW_agree using fun z : T'' => hT''_mem z.val z.property
   let agree : F → ι → Prop := fun z i =>
     (if hz : z ∈ T'' then P_of ⟨z, hz⟩ else 0).eval (α i) = (curveWord u i).eval z
   have hW_Istar : B_W ≤ ∑ i ∈ Istar, W i :=
@@ -162,7 +163,7 @@ theorem exists_correlatedAgreement_of_lifted_poly {ι : Type*} [Fintype ι] [Dec
   refine ⟨Istar, hW_Istar, v, fun j => mem_reedSolomon.2 ⟨Pj j, hPj_deg j, rfl⟩, fun i hi j => ?_⟩
   have hcw : curveWord v i = curveWord u i :=
     hj_L_inj (by rw [← hP_L_eval i, ← hPstar_eq, hIstar_agree i hi])
-  simpa only [curveWord, Polynomial.ofFn_coeff_eq_val_of_lt _ j.2] using
+  simpa only [curveWord, Polynomial.ofFn_coeff_eq_val_of_lt _ j.isLt] using
     (congrArg (fun p : F[X] => p.coeff (j : ℕ)) hcw).symm
 
 end Cslib.Code.ProximityGap
