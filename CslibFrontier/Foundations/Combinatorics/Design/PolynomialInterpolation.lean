@@ -17,20 +17,26 @@ import Mathlib.RingTheory.Polynomial.Basic
 /-!
 # Polynomial Block Interpolation Counting
 
-Over a finite field `F` of cardinality `q`, the graphs `Cslib.polynomialBlock F d c` of univariate
-polynomials of degree strictly less than `d` form a Reed–Solomon design. This module establishes the
-exact fiber-counting property of polynomial blocks via Lagrange interpolation and rank–nullity:
-every set `S ⊆ F × F` of at most `d` points with pairwise distinct first coordinates lies in exactly
-`q ^ (d - |S|)` polynomial blocks, and every set `S ⊆ F × F` of size at most `d` lies in at most
-`q ^ (d - |S|)` polynomial blocks.
+Over a finite field `F` of cardinality `q`, each coefficient vector `c : Fin d → F` (encoding a
+univariate polynomial of degree strictly less than `d`) determines a graph
+`Cslib.polynomialBlock F d c ⊆ F × F`. This module establishes the exact fiber-counting property
+for **coefficient vectors** via Lagrange interpolation and rank–nullity: every set `S ⊆ F × F` of
+at most `d` points with pairwise distinct first coordinates is contained in the graphs of exactly
+`q ^ (d - |S|)` coefficient vectors `c : Fin d → F`, and every set `S ⊆ F × F` of size at most `d`
+is contained in the graphs of at most `q ^ (d - |S|)` coefficient vectors.
+
+Note that the count is over coefficient vectors `Fin d → F`, not distinct graph subsets: when
+`d > q`, distinct coefficient vectors can yield the same graph (for instance, over `ZMod 2` with
+`d = 3`, `0` and `X ^ 2 + X` have identical graphs).
 
 ## Main results
 
 * `Cslib.card_polynomialBlock_containing_eq`: exact count
-  `Fintype.card F ^ (d - S.card)` of polynomials of degree `< d` whose graph contains a set `S` of
-  at most `d` points with distinct first coordinates.
+  `Fintype.card F ^ (d - S.card)` of coefficient vectors `c : Fin d → F` whose graph contains a set
+  `S` of at most `d` points with distinct first coordinates.
 * `Cslib.card_polynomialBlock_containing_le`: upper bound
-  `≤ Fintype.card F ^ (d - S.card)` for an arbitrary point set `S` of cardinality at most `d`.
+  `≤ Fintype.card F ^ (d - S.card)` on coefficient vectors `c : Fin d → F` for an arbitrary point
+  set `S` of cardinality at most `d`.
 -/
 
 public section
