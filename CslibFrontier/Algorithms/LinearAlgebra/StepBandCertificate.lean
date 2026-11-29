@@ -145,7 +145,7 @@ reaches `Ts` has `yf - ε ≤ lo` and `hi ≤ yf + ε`. -/
 
 variable {y : ℝ → ℝ}
 
-theorem enclosesRows_lo_le : ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
+private theorem enclosesRows_lo_le : ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
     EnclosesRows y rows → ∀ {t : ℝ}, (r.t : ℝ) ≤ t → loOf rows t ≤ y t ∧ y t ≤ hiOf rows t
   | [], _, h, _, _, _ => by simp at h
   | [r], _, h, he, t, ht => by
@@ -173,7 +173,7 @@ theorem Encloses.lo_le_and_le_hi {b : StepBand} (h : b.Encloses y) {t : ℝ} (ht
     exact enclosesRows_lo_le rfl he (t := t) (by rw [h0]; exact_mod_cast ht) |>.imp
       (by rw [lo, hb]; exact id) (by rw [hi, hb]; exact id)
 
-theorem enclosesRows_mem : ∀ {rows : List BandRow}, EnclosesRows y rows →
+private theorem enclosesRows_mem : ∀ {rows : List BandRow}, EnclosesRows y rows →
     ∀ r ∈ rows, (r.lo : ℝ) ≤ y r.t ∧ y r.t ≤ r.hi
   | [], h, _, _ => h.elim
   | [r], h, _, hr => by
@@ -185,7 +185,8 @@ theorem enclosesRows_mem : ∀ {rows : List BandRow}, EnclosesRows y rows →
     · exact h.2.1 _ ⟨le_rfl, h.1⟩
     · exact enclosesRows_mem h.2.2 x hx
 
-theorem enclosesRows_head_le : ∀ {rows : List BandRow} {r₀ : BandRow}, rows.head? = some r₀ →
+private theorem enclosesRows_head_le :
+    ∀ {rows : List BandRow} {r₀ : BandRow}, rows.head? = some r₀ →
     EnclosesRows y rows → ∀ r ∈ rows, (r₀.t : ℝ) ≤ r.t
   | [], _, h, _, _, _ => by simp at h
   | [r], _, h, _, x, hx => by
@@ -216,7 +217,8 @@ theorem Encloses.mem_rows {b : StepBand} (h : b.Encloses y) :
     have := enclosesRows_head_le rfl he r hr
     rwa [h0, Rat.cast_zero] at this
 
-theorem enclosesRows_le_of_all : ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
+private theorem enclosesRows_le_of_all :
+    ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
     EnclosesRows y rows → ∀ {M : ℚ}, rows.all (·.hi ≤ M) = true →
       ∀ {t : ℝ}, (r.t : ℝ) ≤ t → y t ≤ M
   | [], _, h, _, _, _, _, _ => by simp at h
@@ -247,7 +249,7 @@ theorem Encloses.le_of_maxLe {b : StepBand} (h : b.Encloses y) {M : ℚ} (hM : b
     simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h0
     exact enclosesRows_le_of_all rfl he hM (by rw [h0]; exact_mod_cast ht)
 
-theorem enclosesRows_settles : ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
+private theorem enclosesRows_settles : ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
     EnclosesRows y rows → ∀ {yf ε Ts : ℚ}, settlesRows yf ε Ts rows = true →
       ∀ {t : ℝ}, (r.t : ℝ) ≤ t → (Ts : ℝ) ≤ t → |y t - yf| ≤ ε
   | [], _, h, _, _, _, _, _, _, _, _ => by simp at h
@@ -289,6 +291,7 @@ theorem Encloses.abs_sub_le_of_settles {b : StepBand} (h : b.Encloses y) {yf ε 
     have hT : (0 : ℝ) ≤ Ts := by exact_mod_cast hs.1
     exact enclosesRows_settles rfl he hs.2 (by rw [h0]; push_cast; linarith) ht
 
+/-- Rows that enclose `y` enclose every `y'` that agrees with `y` from the first row's time on. -/
 theorem enclosesRows_congr {y' : ℝ → ℝ} {t₀ : ℝ} (hy : ∀ t, t₀ ≤ t → y t = y' t) :
     ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r → t₀ ≤ r.t →
       EnclosesRows y rows → EnclosesRows y' rows
@@ -311,21 +314,25 @@ end StepBand
 @[expose] def vecLin (n : ℕ) (a b : ℚ) (v w : List ℚ) : List ℚ :=
   List.ofFn fun i : Fin n => a * v.getD i 0 + b * w.getD i 0
 
+/-- `vecLin` computes `a • v + b • w` over `ℝ`. -/
 theorem realOfList_vecLin (n : ℕ) (a b : ℚ) (v w : List ℚ) :
     realOfList n (vecLin n a b v w) = (a : ℝ) • realOfList n v + (b : ℝ) • realOfList n w := by
   funext i
   simp [realOfList, vecLin, ofList_apply, List.getD_eq_getElem?_getD]
 
+/-- The empty list reads as the zero vector. -/
 theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
   funext i
   simp [realOfList, ofList_apply]
 
+/-- `rowsMulVec` computes the matrix-vector product over `ℝ`. -/
 theorem realOfList_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
     realOfList m (rowsMulVec m n A v) = realOfRows m n A *ᵥ realOfList n v := by
   funext i
   simp only [realOfList, ofList_rowsMulVec, realOfRows, mulVec, dotProduct, map_apply,
     Rat.cast_sum, Rat.cast_mul]
 
+/-- `quadForm` computes the real quadratic form `xᵀ P x`. -/
 theorem cast_quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
     (quadForm n P x : ℝ) = realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x := by
   simp only [quadForm_eq, realOfList, realOfRows, mulVec, dotProduct, map_apply, Rat.cast_sum,
