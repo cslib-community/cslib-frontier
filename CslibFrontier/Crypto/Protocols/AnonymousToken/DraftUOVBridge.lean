@@ -88,14 +88,12 @@ abbrev ROMDraftExtractedAdversary
     Context
 
 /-- Cost function counting draft issuance/spend requests (`.issue`, `.spend`) of a
-`ROMDraftExtractedAdversary` (`0` for `.agreeIssue` and direct hash queries). -/
+`ROMDraftExtractedAdversary` (`0` for `.agreeIssue` and direct hash queries), defined via
+`IssuerBridge.draftVerifyCost`. -/
 @[expose] def romDraftRequestCost
     {Nullifier Context Opening Commitment Sig Query IssueHint : Type} :
-    DraftQuery Nullifier Context Opening Commitment Sig IssueHint ⊕ Query → ℕ
-  | .inl (.agreeIssue _ _) => 0
-  | .inl (.issue _) => 1
-  | .inl (.spend _) => 1
-  | .inr _ => 0
+    DraftQuery Nullifier Context Opening Commitment Sig IssueHint ⊕ Query → ℕ :=
+  Sum.elim IssuerBridge.draftVerifyCost (fun _ => 0)
 
 /-- Cost function counting direct random-oracle queries (`.inr`) of a
 `ROMDraftExtractedAdversary`. -/
@@ -765,7 +763,7 @@ theorem romDraftBridgeAdversary_callBounded
         IsCostBounded (Sum.elim (fun _ => 0) (draftStepBridgeCost 1 0 0)) (A pk) q_R :=
       (hA pk).1.of_le fun q => by
         rcases q with k | ((⟨_, _⟩ | _ | _) | _) <;>
-          simp [romDraftRequestCost, draftStepBridgeCost]
+          simp [romDraftRequestCost, IssuerBridge.draftVerifyCost, draftStepBridgeCost]
     exact isCostBounded_romDraftBridgeStep com scheme policy bound pk
       (fun _ => rfl) (fun _ => rfl)
       (fun m sig => by
@@ -784,7 +782,8 @@ theorem romDraftBridgeAdversary_callBounded
           (q_H + q_R * vQ) :=
       ((hA pk).2.add hscale).of_le fun q => by
         rcases q with k | ((⟨_, _⟩ | _ | _) | _) <;>
-          simp [romDraftDirectHashCost, romDraftRequestCost, draftStepBridgeCost]
+          simp [romDraftDirectHashCost, romDraftRequestCost, IssuerBridge.draftVerifyCost,
+            draftStepBridgeCost]
     exact isCostBounded_romDraftBridgeStep com scheme policy bound pk
       (fun _ => rfl) (fun _ => rfl)
       (fun m sig => (hver pk m sig).interpret fun x =>
