@@ -15,8 +15,8 @@ import CslibFrontierTests.NetlistText
 
 Every check below is evaluated by the kernel (`decide +kernel`). The KiCad exports and model
 files are read from `CslibFrontierTests/Data/KiCad/` with `include_str`, so the checks are about
-the committed files themselves (Lake does not track these files: after changing one, rebuild
-this module). Their SHA-256 hashes:
+the committed files themselves (they are `[[input_file]]` targets needed by the test library in
+`lakefile.toml`, so editing one rebuilds this module). Their SHA-256 hashes:
 
 | file | SHA-256 |
 |---|---|
