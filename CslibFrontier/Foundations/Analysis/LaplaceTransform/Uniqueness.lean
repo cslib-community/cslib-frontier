@@ -16,8 +16,8 @@ import Mathlib.Topology.ContinuousMap.Weierstrass
 
 **Lerch's theorem**: a function is determined, almost everywhere on `(0, ∞)`, by the values of
 its Laplace transform on an arithmetic progression `s₀, s₀ + l, s₀ + 2 l, …` with `l > 0`, as
-soon as the transform converges at `s₀`; in particular by its values at the real points of a
-ray `s > σ`.
+soon as the transform converges absolutely at `s₀`; in particular by its values at the real
+points of a ray `s > σ`.
 
 ## Proof
 
@@ -40,9 +40,10 @@ stronger statement with the shorter proof.
 
 ## Main results
 
-* `ae_eq_zero_of_laplace_add_nat_mul_eq_zero`: if `laplace f` converges at `s₀` and
+* `ae_eq_zero_of_laplace_add_nat_mul_eq_zero`: if `laplace f` converges absolutely at `s₀` and
   `laplace f (s₀ + n l) = 0` for all `n : ℕ`, with `l > 0`, then `f = 0` a.e. on `(0, ∞)`.
-* `ae_eq_of_laplace_eq`: if `laplace f` and `laplace g` converge at `σ : ℝ` and agree at every
+* `ae_eq_of_laplace_eq`: if `laplace f` and `laplace g` converge absolutely at `σ : ℝ` and agree
+  at every
   real `s > σ`, then `f = g` a.e. on `(0, ∞)`.
 * `eqOn_of_laplace_eq`, `eqOn_of_laplace_eq_of_norm_le_exp`: for functions continuous on
   `[0, ∞)` (and of exponential order, in the second form), the same hypotheses give `f = g` on
@@ -52,7 +53,9 @@ stronger statement with the shorter proof.
 
 ## References
 
-* [Widder1941], Chapter II, §6:
+* [Widder1941]: D. V. Widder, *The Laplace Transform*, Princeton Mathematical Series 6,
+  Princeton University Press, 1941, Chapter II, §6, pp. 61–63 (pages of the second printing,
+  1946):
   * Theorem 6.2, pp. 61–62 (due to Lerch): if `s₀` is in the region of convergence of
     `∫₀^∞ e^{-st} dα(t)`, `l > 0`, `α` is normalized and the integral vanishes at `s₀ + n l` for
     `n = 0, 1, 2, …`, then `α = 0` on `[0, ∞)`. Corollary 6.2b, p. 62: if `φ` is in `L` on every
@@ -167,9 +170,9 @@ private theorem cexp_smul_eq (s₀ : ℂ) (n : ℕ) (t : ℝ) (v : E) :
   rw [← Complex.exp_natCast_mul, ← Complex.exp_add]
   ring_nf
 
-/-- **Lerch's theorem.** If the Laplace transform of `f` converges at `s₀` and vanishes at every
-point `s₀ + n l` of an arithmetic progression with step `l > 0`, `n : ℕ`, then `f = 0` almost
-everywhere on `(0, ∞)`. -/
+/-- **Lerch's theorem.** If the Laplace transform of `f` converges absolutely at `s₀` and vanishes
+at every point `s₀ + n l` of an arithmetic progression with step `l > 0`, `n : ℕ`, then `f = 0`
+almost everywhere on `(0, ∞)`. -/
 theorem ae_eq_zero_of_laplace_add_nat_mul_eq_zero [CompleteSpace E] {s₀ : ℂ} (hl : 0 < l)
     (hf : LaplaceConvergent f s₀) (h : ∀ n : ℕ, laplace f (s₀ + n * l) = 0) :
     f =ᵐ[volume.restrict (Ioi 0)] 0 := by
@@ -194,8 +197,8 @@ theorem ae_eq_zero_of_laplace_add_nat_mul_eq_zero [CompleteSpace E] {s₀ : ℂ}
   rw [e, ht, smul_zero, Pi.zero_apply]
 
 /-- **Lerch's theorem, two functions on a real ray.** If the Laplace transforms of `f` and `g`
-converge at the real point `σ` and agree at every real `s > σ`, then `f = g` almost everywhere
-on `(0, ∞)`. -/
+converge absolutely at the real point `σ` and agree at every real `s > σ`, then `f = g` almost
+everywhere on `(0, ∞)`. -/
 theorem ae_eq_of_laplace_eq [CompleteSpace E] {σ : ℝ} (hf : LaplaceConvergent f σ)
     (hg : LaplaceConvergent g σ) (h : ∀ s : ℝ, σ < s → laplace f s = laplace g s) :
     f =ᵐ[volume.restrict (Ioi 0)] g := by
@@ -239,6 +242,26 @@ theorem eqOn_of_laplace_eq_of_norm_le_exp [CompleteSpace E] {M M' σ : ℝ}
 
 /-! ### Decay of the transform -/
 
+/-- A bound on the transform for exponential order: if `‖f t‖ ≤ M exp (σ t)` for `t > 0`, then
+`‖laplace f s‖ ≤ M / (re s - σ)` for every `s` with `σ < re s`. -/
+private theorem norm_laplace_le_of_norm_le_exp' {s : ℂ} {M σ : ℝ}
+    (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hs : σ < s.re) :
+    ‖laplace f s‖ ≤ M / (s.re - σ) := by
+  have hint := (integrableOn_exp_mul_Ioi (a := σ - s.re) (by linarith) 0).const_mul M
+  calc ‖laplace f s‖ ≤ ∫ t in Ioi 0, M * Real.exp ((σ - s.re) * t) :=
+        norm_integral_le_of_norm_le hint
+          ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t ht => by
+            rw [norm_smul, norm_cexp_neg_mul]
+            calc Real.exp (-s.re * t) * ‖f t‖ ≤ Real.exp (-s.re * t) * (M * Real.exp (σ * t)) := by
+                  gcongr
+                  exact hM t ht
+              _ = M * Real.exp ((σ - s.re) * t) := by
+                  rw [mul_left_comm, ← Real.exp_add]
+                  ring_nf)
+    _ = M / (s.re - σ) := by
+        rw [integral_const_mul, integral_exp_mul_Ioi (by linarith), mul_zero, Real.exp_zero,
+          show σ - s.re = -(s.re - σ) by ring, div_neg, neg_div, neg_neg, mul_one_div]
+
 /-- **The transform vanishes at infinity.** If `‖f t‖ ≤ M exp (σ t)` for `t > 0`, then
 `laplace f s → 0` as `s → ∞` along the reals, since `‖laplace f s‖ ≤ M / (s - σ)` for `s > σ`. -/
 theorem tendsto_laplace_ofReal_atTop {M σ : ℝ}
@@ -248,19 +271,7 @@ theorem tendsto_laplace_ofReal_atTop {M σ : ℝ}
     tendsto_const_nhds.div_atTop (tendsto_atTop_add_const_right _ (-σ) tendsto_id)
   refine squeeze_zero_norm' ?_ h
   filter_upwards [eventually_gt_atTop σ] with s hs
-  have hint := (integrableOn_exp_mul_Ioi (a := σ - s) (by linarith) 0).const_mul M
-  refine (norm_integral_le_of_norm_le hint ((ae_restrict_iff' measurableSet_Ioi).2 <|
-    ae_of_all _ fun t ht => ?_)).trans (le_of_eq ?_)
-  · rw [norm_smul, Complex.norm_exp]
-    calc Real.exp (-(s : ℂ) * t).re * ‖f t‖ ≤ Real.exp (-s * t) * (M * Real.exp (σ * t)) := by
-          gcongr
-          · simp
-          · exact hM t ht
-      _ = M * Real.exp ((σ - s) * t) := by
-          rw [mul_left_comm, ← Real.exp_add]
-          ring_nf
-  · rw [integral_const_mul, integral_exp_mul_Ioi (by linarith), mul_zero, Real.exp_zero]
-    have : σ - s ≠ 0 := by linarith
-    rw [show s + -σ = -(σ - s) by ring, div_neg, neg_div, mul_neg, mul_div_assoc', mul_one]
+  have hb := norm_laplace_le_of_norm_le_exp' hM (s := s) (by simpa using hs)
+  rwa [Complex.ofReal_re, sub_eq_add_neg] at hb
 
 end
