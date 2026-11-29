@@ -36,10 +36,12 @@ environment reads a bounded prefix of every reply. No bound on the lengths of th
 `S` is needed for the running time.
 
 The module does not compare the two forgers. The comparison of their success probabilities under
-a cap on the replies of the protocol to the environment (`SigReplyFit`), the statement that the
-signature protocol realizes `fsig` for an unforgeable scheme in the sense of
-`Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`, and the converse of that statement are not
-proved here; they are tracked in #6043, #5293 and #8377.
+a cap on the replies of the protocol to the environment (`SigReplyFit`) is
+`Cslib.Crypto.Protocols.UC.eval_eufCmaGame_sigCutForger`, and the statement that the signature
+protocol realizes `fsig` for an unforgeable scheme in the sense of
+`Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` is `Cslib.Crypto.Protocols.UC.sig_emulatesOn`;
+both are in the modules that import this one. The converse of that statement is not proved; it
+is tracked in #6043, #5293 and #8377.
 
 ## Main definitions
 
@@ -58,7 +60,8 @@ proved here; they are tracked in #6043, #5293 and #8377.
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), Section 3: the signature functionality.
+  (Cryptology ePrint Archive, Report 2003/239), August 15 revision, Sections 2.2 and 2.3: the
+  signature functionality and its CMA equivalence.
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 3.2: polynomial time in
   the UC framework. The word model, the certificate and the forger are constructions of this
   library.
