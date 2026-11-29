@@ -19,13 +19,13 @@ import Mathlib.Tactic.Ring
 `Cslib.Query.schoolbookMatMul n m p A B` multiplies an `n × m` matrix and an `m × p` matrix
 in the arithmetic query model
 `FreeM (ArithQuery S)`: each entry is the dot product `∑ k, A i k * B k j`, computed by
-`Cslib.Query.schoolbookDot` with `n` multiplication queries and `n - 1` addition queries. The
+`Cslib.Query.schoolbookDot` with `m` multiplication queries and `m - 1` addition queries. The
 program is generic in `S` with only `[Zero S]` (for the empty dot product), so it can combine
 entries only by asking the oracle, and its control flow does not depend on the answers: it makes
 `n * p * m` multiplications and `n * p * (m - 1)` additions under every oracle.
 
 Over `MinTropical R` an addition query is a comparison (a minimum) and a multiplication query is
-an addition of weights, so this is the cubic (min,+) product.
+an addition of weights, so in the square case (`n = m = p`) this is the cubic (min,+) product.
 
 ## Main definitions
 
