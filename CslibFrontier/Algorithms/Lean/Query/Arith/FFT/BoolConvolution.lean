@@ -10,17 +10,19 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
+public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Linear Integer and Boolean Vector Convolution via FFT in the Arithmetic Query Model
 
-Fischer and Paterson reduce `n`-dimensional linear integer arithmetic convolution
-`(p ⋆ q)_k = ∑_{l + m = k} p_l q_m` (`0 ≤ k < 2n - 1`) and Boolean vector convolution
-`c_k = ⋁_{l + m = k} (a_l ∧ b_m)` to polynomial multiplication of length
-`N = 2 ^ (k + 1) ≥ 2n - 1` (`N ≤ 4n`) over `ℂ` via `Cslib.Query.fftMul` and
-`Cslib.Query.eval_fftMul_coeff`.
+Following [Fischer and Paterson, §6, p. 16][FischerPaterson1974], Boolean vector convolution
+`c_k = ⋁_{l + m = k} (a_l ∧ b_m)` reduces to linear integer convolution
+`(p ⋆ q)_k = ∑_{l + m = k} p_l q_m` (`0 ≤ k < 2n - 1`) followed by a nonzero test. Here we
+implement the integer convolution over `ℂ` via `Cslib.Query.fftMul` of length
+`N = 2 ^ (k + 1) ≥ 2n - 1` (`N ≤ 4n`) using `Cslib.Query.eval_fftMul_coeff` and establish the
+exact `ArithQuery ℂ` oracle-operation bound.
 
 Note on cost model: `countQueries_arithConvViaFFT_le` and `countQueries_boolConvViaFFT_le` count
 `ArithQuery ℂ` oracle operations only; the exact complex zero test `decide (res i ≠ 0)` in `pure`,
@@ -35,10 +37,16 @@ as well as preprocessing and bit costs, are outside that count.
 
 ## Main results
 
+
 * `Cslib.Query.eval_arithConvViaFFT`, `Cslib.Query.countQueries_arithConvViaFFT_le`:
   exactness and `28 * n * (Nat.log 2 n + 2)` query bound for integer arithmetic convolution.
 * `Cslib.Query.eval_boolConvViaFFT`, `Cslib.Query.countQueries_boolConvViaFFT_le`:
   exactness and `28 * n * (Nat.log 2 n + 2)` query bound for Boolean vector convolution.
+
+## References
+
+* [M. J. Fischer and M. S. Paterson, *String-Matching and Other Products*,
+  §6, p. 16][FischerPaterson1974]
 -/
 
 public section
@@ -174,13 +182,10 @@ theorem eval_arithConvViaFFT {n : ℕ} (p q : Fin n → ℤ) (i : Fin (2 * n - 1
       ∑ l ∈ (Finset.range (i.val + 1)).filter (fun l => l < n),
         if h : l < n ∧ i.val - l < n then
           (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ)
-        else 0 := by
-    rw [← Finset.sum_filter_add_sum_filter_not (Finset.range (i.val + 1)) (fun l => l < n)]
-    have hz : ∑ l ∈ (Finset.range (i.val + 1)).filter (fun l => ¬l < n),
-        (if h : l < n ∧ i.val - l < n then
-          (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ) else 0) = 0 :=
-      Finset.sum_eq_zero fun l hl => by simp [(Finset.mem_filter.mp hl).2]
-    rw [hz, add_zero]
+        else 0 :=
+    (Finset.sum_subset (Finset.filter_subset _ _) fun l _ hl => by
+      have hnl : ¬l < n := fun h => hl (Finset.mem_filter.mpr ⟨‹_›, h⟩)
+      simp [hnl]).symm
   rw [hfilt]
   symm
   have hfilt2 : ∑ l : Fin n,
@@ -189,13 +194,10 @@ theorem eval_arithConvViaFFT {n : ℕ} (p q : Fin n → ℤ) (i : Fin (2 * n - 1
       ∑ l ∈ Finset.univ.filter (fun l : Fin n => l.val ≤ i.val),
         if h : l.val ≤ i.val ∧ i.val - l.val < n then
           (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ)
-        else 0 := by
-    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun l : Fin n => l.val ≤ i.val)]
-    have hz : ∑ l ∈ Finset.univ.filter (fun l : Fin n => ¬l.val ≤ i.val),
-        (if h : l.val ≤ i.val ∧ i.val - l.val < n then
-          (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ) else 0) = 0 :=
-      Finset.sum_eq_zero fun l hl => by simp [(Finset.mem_filter.mp hl).2]
-    rw [hz, add_zero]
+        else 0 :=
+    (Finset.sum_subset (Finset.filter_subset _ _) fun l _ hl => by
+      have hnl : ¬l.val ≤ i.val := fun h => hl (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+      simp [hnl]).symm
   have hcast : ∀ l : Fin n,
       ((if h : l.val ≤ i.val ∧ i.val - l.val < n then
         p l * q ⟨i.val - l.val, h.right⟩ else 0 : ℤ) : ℂ) =

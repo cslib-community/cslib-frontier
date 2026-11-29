@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Arith.Defs
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
+public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Toeplitz
 public import Mathlib.Basic.Complex.Basic
@@ -51,8 +52,8 @@ namespace Cslib.Query
 
 open Cslib Cslib.FreeM
 
-/-- FFT exponent `k = Nat.log 2 (max 1 n) + 1`, so `2 ^ (k + 1)` is the smallest power of `2`
-at least `2 * n` (for `n ≥ 1`), with `2 * n ≤ 2 ^ (k + 1) ≤ 4 * n`. -/
+/-- FFT exponent `k = Nat.log 2 (max 1 n) + 1`, giving transform length `N = 2 ^ (k + 1)`
+satisfying `2 * n ≤ N ≤ 4 * n` for every `n ≥ 1`. -/
 def fftLog (n : ℕ) : ℕ :=
   Nat.log 2 (max 1 n) + 1
 
@@ -109,14 +110,10 @@ theorem eval_toeplitzMulVec (n : ℕ) (τ : ℤ → ℂ) (v : Fin n → ℂ) :
       ∑ j : Fin n, v j * padToeplitz n τ (⟨i.val, by omega⟩ - ⟨j.val, by omega⟩) := by
     have hfilt : (∑ r : Fin N, zeroPad N v r * padToeplitz n τ (⟨i.val, by omega⟩ - r)) =
         ∑ r ∈ Finset.univ.filter (fun r : Fin N => (r : ℕ) < n),
-          zeroPad N v r * padToeplitz n τ (⟨i.val, by omega⟩ - r) := by
-      rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun r : Fin N => (r : ℕ) < n)]
-      have hzero : ∑ r ∈ Finset.univ.filter (fun r : Fin N => ¬((r : ℕ) < n)),
-          zeroPad N v r * padToeplitz n τ (⟨i.val, by omega⟩ - r) = 0 := by
-        refine Finset.sum_eq_zero fun r hr => ?_
-        have hnr : ¬((r : ℕ) < n) := (Finset.mem_filter.mp hr).2
-        simp [zeroPad, hnr]
-      rw [hzero, add_zero]
+          zeroPad N v r * padToeplitz n τ (⟨i.val, by omega⟩ - r) :=
+      (Finset.sum_subset (Finset.filter_subset _ _) fun r _ hr => by
+        have hnr : ¬((r : ℕ) < n) := fun h => hr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+        simp [zeroPad, hnr]).symm
     rw [hfilt]
     refine Finset.sum_bij (fun r hr => ⟨r.val, (Finset.mem_filter.mp hr).2⟩)
       (fun _ _ => Finset.mem_univ _)
