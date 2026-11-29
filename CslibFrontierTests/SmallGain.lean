@@ -94,12 +94,15 @@ theorem lowPassCert_ok : lowPassCert.check 1 lowPass.A [[1]] = true := by decide
 theorem isHurwitz_lowPass : lowPass.toSystem.A.IsHurwitz :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check lowPassCert_ok)
 
+/-- The low-pass has no direct feedthrough. -/
+theorem D_lowPass : lowPass.toSystem.D = 0 := by
+  ext i j
+  fin_cases i; fin_cases j
+  simp [lowPass, RatLTI.toSystem, ofLists_apply, ofList_apply]
+
 theorem wellPosed_lowPass {k : ℕ} (G₂ : RatLTI k 1 1) (σ : ℚ) :
     lowPass.toSystem.WellPosed G₂.toSystem σ :=
-  LTISystem.wellPosed_of_D_eq_zero _ _ (by
-    ext i j
-    fin_cases i; fin_cases j
-    simp [lowPass, RatLTI.toSystem, ofLists_apply, ofList_apply])
+  LTISystem.wellPosed_of_D_eq_zero _ _ D_lowPass
 
 /-! ### The counterexample -/
 
@@ -107,10 +110,7 @@ theorem wellPosed_lowPass {k : ℕ} (G₂ : RatLTI k 1 1) (σ : ℚ) :
 theorem not_isHurwitz_counterexample :
     ¬ (lowPass.toSystem.feedback lowPass.toSystem ((1 : ℚ) : ℝ)
       (wellPosed_lowPass lowPass 1)).A.IsHurwitz := by
-  rw [LTISystem.feedback_A_of_D_eq_zero _ _ _ (by
-    ext i j
-    fin_cases i; fin_cases j
-    simp [lowPass, RatLTI.toSystem, ofLists_apply, ofList_apply])]
+  rw [LTISystem.feedback_A_of_D_eq_zero _ _ _ D_lowPass]
   refine not_isHurwitz_of_mulVec_eq_zero (μ := 1) (by simp) (v := fun _ => 1)
     (fun h => one_ne_zero (congrFun h (Sum.inl 0))) ?_
   ext x
@@ -196,12 +196,15 @@ theorem lcFilterCert_ok :
 theorem isHurwitz_lcFilter : lcFilter.toSystem.A.IsHurwitz :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check lcFilterCert_ok)
 
+/-- The LC filter has no direct feedthrough. -/
+theorem D_lcFilter : lcFilter.toSystem.D = 0 := by
+  ext i j
+  fin_cases i; fin_cases j
+  simp [lcFilter, RatLTI.toSystem, ofLists_apply, ofList_apply]
+
 theorem wellPosed_lcFilter {k : ℕ} (G₂ : RatLTI k 1 1) (σ : ℚ) :
     lcFilter.toSystem.WellPosed G₂.toSystem σ :=
-  LTISystem.wellPosed_of_D_eq_zero _ _ (by
-    ext i j
-    fin_cases i; fin_cases j
-    simp [lcFilter, RatLTI.toSystem, ofLists_apply, ofList_apply])
+  LTISystem.wellPosed_of_D_eq_zero _ _ D_lcFilter
 
 /-- The load's incremental conductance `g` as a system without state. -/
 def load (g : ℚ) : RatLTI 0 1 1 := ⟨[], [], [[]], [[g]]⟩
@@ -224,10 +227,7 @@ theorem not_isHurwitz_lc_unstable :
       (wellPosed_lcFilter _ _)).A.IsHurwitz := by
   intro h
   have ht := trace_nonpos_of_isHurwitz h
-  rw [LTISystem.feedback_A_of_D_eq_zero _ _ _ (by
-    ext i j
-    fin_cases i; fin_cases j
-    simp [lcFilter, RatLTI.toSystem, ofLists_apply, ofList_apply]), Matrix.trace_fromBlocks] at ht
+  rw [LTISystem.feedback_A_of_D_eq_zero _ _ _ D_lcFilter, Matrix.trace_fromBlocks] at ht
   simp [lcFilter, load, RatLTI.toSystem, ofLists_apply, ofList_apply, Matrix.trace,
     Fin.sum_univ_two, Matrix.mul_apply] at ht
   norm_num at ht
@@ -241,7 +241,8 @@ theorem lc_unstable_rejected (bands : List LoopBand) :
 
 /-! ### Robust stability against a unit-bounded block -/
 
-/-- `ẋ = -x + u`, `y = x / 2`: `M(s) = 1 / (2 (s + 1))`, `|M| ≤ 1/2`. -/
+/-- `ẋ = -x + u`, `y = x / 2`: `M(s) = 1 / (2 (s + 1))`, `|M| ≤ 1/2`. Its feedthrough `[[0]]` is
+the low-pass's, so `D_lowPass` also proves `halfLowPass.toSystem.D = 0`. -/
 def halfLowPass : RatLTI 1 1 1 := ⟨[[-1]], [[1]], [[1 / 2]], [[0]]⟩
 
 theorem halfLowPassCert_ok : lowPassCert.check 1 halfLowPass.A [[1]] = true := by decide +kernel
@@ -253,10 +254,8 @@ theorem halfLowPass_ok : gainBelowOneCheck halfLowPass [⟨0, 1 / 4⟩] = true :
 example {k : Type*} [Fintype k] [DecidableEq k] (Δ : LTISystem k (Fin 1) (Fin 1))
     (hΔ : Δ.A.IsHurwitz) (hΔ1 : ∀ ω : ℝ, ‖Δ.transferFunction (ω * I) 0 0‖ ≤ 1) {σ : ℝ}
     (hσ : |σ| ≤ 1) :
-    (halfLowPass.toSystem.feedback Δ σ (LTISystem.wellPosed_of_D_eq_zero _ _ (by
-      ext i j
-      fin_cases i; fin_cases j
-      simp [halfLowPass, RatLTI.toSystem, ofLists_apply, ofList_apply]))).A.IsHurwitz :=
+    (halfLowPass.toSystem.feedback Δ σ
+      (LTISystem.wellPosed_of_D_eq_zero _ _ D_lowPass)).A.IsHurwitz :=
   RatLTI.feedback_isHurwitz_of_gainBelowOneCheck _
     (isHurwitz_of_isExponentiallyStable
       (LyapunovCert.isExponentiallyStable_of_check halfLowPassCert_ok)) hΔ hσ hΔ1 halfLowPass_ok
