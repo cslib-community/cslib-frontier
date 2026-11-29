@@ -336,17 +336,8 @@ private theorem compInsertAppendNewGenProg_effect {metaBase itemBase U V w N m_c
     (compPushBackSlotGenProg ((((mkCompParams U V w N, (metaBase, itemBase)), b), q), v))
   set s_fix₁ := (Memory.spec 0).clientState s_fix
     (pushBackSlotProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (((0, b), q), v))
-  have hslot_fix : SlotStoreInv N
-      (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := by
-    rw [← hcpl.gm_eq]; exact hslot
-  have htot_fix : totalSlots N
-      (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) < N := by
-    rw [← hcpl.gm_eq]; exact htot
-  have eff_pb_fix := pushBackSlotProg_effect (U := U) (V := V) (w := ghostW w) (n_max := N)
-    (h_space := epochHashSpace U (ghostW w) N) (base := 0) (b := b) (q_val := q) (v_val := v)
-    hwg s_fix hslot_fix hb htot_fix hq_lt hv_lt
   have hlm_s₁ : compLmAt metaBase U w N s₁.mem = compLmAt metaBase U w N s.mem :=
-    hcpl_pb.lm_eq.trans (eff_pb_fix.2.2.1.trans hcpl.lm_eq.symm)
+    compLmAt_pushBackSlot_eq henv hcpl hslot hb htot hm_cap hq_lt hv_lt
   have hold₁ : lmHead N (compLmAt metaBase U w N s₁.mem) b m ≤ effBucketCap N := by
     rw [hlm_s₁]; exact hold
   have hold_fix₁ :

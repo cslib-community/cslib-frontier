@@ -302,7 +302,9 @@ theorem bufDeleteGenProg_spec {c U V w n_max base ep rKey : ℕ}
             (readPacked_writePacked_disjoint hw
               (show 2 * qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega) hidx3
               (Or.inr (by omega))).trans (hit id hid).2.2⟩⟩
-        exact (readPacked_writePacked_disjoint hw (mul_add_lt_trieChildEntriesWhp hu hch') hidx3
+        have hidx_c : u * 2 ^ bCharWhp n_max + ch' < trieChildEntriesWhp c n_max :=
+          mul_add_lt_mul_bound hu hch'
+        exact (readPacked_writePacked_disjoint hw hidx_c hidx3
           (Or.inl (by omega))).trans
           (hch u hu ch' hch')
 
