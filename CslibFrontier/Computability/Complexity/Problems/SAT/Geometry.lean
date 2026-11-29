@@ -152,29 +152,36 @@ route labels. The vertex index records each label's position in the exhaustive l
 theorem check_of_labelled {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
     {g : LocalGeometry}
     {labels : List α} {position : α → Point} {routes : List (ℕ × α × Route)}
-    (hmap : g.incidenceRoutes = routes.map fun e => (e.1, labels.idxOf e.2.1, e.2.2))
+    (hmap : g.incidenceRoutes =
+      routes.map fun (clause, label, route) => (clause, labels.idxOf label, route))
     (hlabels : g.variablePositions = labels.map position) (hcomplete : ∀ v, v ∈ labels)
     (hvars : (labels.map position).Nodup) (hclauses : g.clausePositions.Nodup)
     (hdisjoint : ∀ v, position v ∉ g.clausePositions)
-    (hincidences : (routes.map fun e => (e.1, e.2.1)).Nodup)
+    (hincidences : (routes.map fun (clause, label, _) => (clause, label)).Nodup)
     (hterminals : g.accessRoutes.length = g.terminalVariables.length)
     (hports : g.accessRoutes.length = g.boundaryPorts.length)
     (hlocal : ∀ e ∈ routes,
-      (e.1 < g.clausePositions.length ∧ e.2.2.head? = some (g.clausePosition e.1) ∧
-        e.2.2.getLast? = some (position e.2.1)) ∧
-      IsOrthogonal e.2.2 ∧
-      (∀ p ∈ e.2.2, 20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧
+      let (clause, label, route) := e
+      (clause < g.clausePositions.length ∧ route.head? = some (g.clausePosition clause) ∧
+        route.getLast? = some (position label)) ∧
+      IsOrthogonal route ∧
+      (∀ p ∈ route, 20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧
         20 ≤ p.2 ∧ p.2 ≤ (g.size : ℤ) - 20) ∧
-      e.2.2.Nodup ∧
-      ∀ a ∈ e.2.2.consecutivePairs, ∀ b ∈ e.2.2.consecutivePairs, a ≠ b →
+      route.Nodup ∧
+      ∀ a ∈ route.consecutivePairs, ∀ b ∈ route.consecutivePairs, a ≠ b →
         segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true)
     (hcontact : ∀ e ∈ routes, ∀ f ∈ routes, e ≠ f →
-      routeContactCheck ((if e.1 = f.1 then [g.clausePosition e.1] else []) ++
-        (if e.2.1 = f.2.1 then [position e.2.1] else [])) e.2.2 f.2.2 = true)
-    (havoidVars : ∀ e ∈ routes, ∀ v, v ≠ e.2.1 →
-      routeContactCheck [] e.2.2 [position v] = true)
-    (havoidClauses : ∀ e ∈ routes, ∀ i : Fin g.clausePositions.length, i.val ≠ e.1 →
-      routeContactCheck [] e.2.2 [g.clausePosition i] = true)
+      let (clause, label, route) := e
+      let (otherClause, otherLabel, otherRoute) := f
+      routeContactCheck ((if clause = otherClause then [g.clausePosition clause] else []) ++
+        (if label = otherLabel then [position label] else [])) route otherRoute = true)
+    (havoidVars : ∀ e ∈ routes,
+      let (_, label, route) := e
+      ∀ v, v ≠ label → routeContactCheck [] route [position v] = true)
+    (havoidClauses : ∀ e ∈ routes,
+      let (clause, _, route) := e
+      ∀ i : Fin g.clausePositions.length, i.val ≠ clause →
+        routeContactCheck [] route [g.clausePosition i] = true)
     (haccesses : AccessCheck g) : Check g := by
   have hlen : g.variablePositions.length = labels.length := by rw [hlabels, List.length_map]
   have hpos (v : α) : g.variablePosition (labels.idxOf v) = position v := by
@@ -210,7 +217,7 @@ theorem check_of_labelled {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
       have hil : i.val < labels.length := hlen ▸ i.isLt
       let v := labels[i.val]'hil
       have hvi : labels.idxOf v = i.val := (List.Nodup.of_map _ hvars).idxOf_getElem i.val hil
-      have hne : v ≠ r.2.1 := fun h => hi (h ▸ hvi.symm)
+      have hne : v ≠ r.2.1 := fun h => hi (hvi.symm.trans (congrArg labels.idxOf h))
       rw [← hvi, hpos]
       exact havoidVars r hr v hne
 

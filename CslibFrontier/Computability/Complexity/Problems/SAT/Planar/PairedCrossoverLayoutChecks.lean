@@ -70,7 +70,7 @@ theorem drawing_sizes : clausePositions.length = 78 ∧ incidenceRoutes.length =
   decide +kernel
 
 /-- Every literal incidence appears exactly once in the route list. -/
-theorem incidenceEndpoints_nodup :
+private theorem incidenceEndpoints_nodup :
     (incidenceRoutes.map fun e => (e.1, e.2.1)).Nodup := by
   rw [incidenceRoutes_cover]
   simpa only [List.map_map, Function.comp_def] using
