@@ -59,6 +59,15 @@ private def unitEquivFin1 : Unit ≃ Fin 1 where
   left_inv _ := rfl
   right_inv i := by fin_cases i; rfl
 
+-- The first head sees true and the other sees false, in tape order.
+example :
+    let d : BoundedSurfaceDigits := ⟨0, 1, 2, 20 * 27 + 4, 1, 0⟩
+    let symbols : Fin 2 → Option Bool := fun i => some (i.val == 0)
+    d.matchesObservation 1 () (some ()) symbols unitEquivFin1 unitEquivFin1 = true ∧
+    d.matchesObservation 1 () (some ()) (fun i => symbols i.rev)
+      unitEquivFin1 unitEquivFin1 = false := by
+  decide
+
 -- Check clamping and the state, stack and output summaries alongside the boundary write.
 example :
     let before : BoundedSurfaceDigits := ⟨2, 1, 2, 0, 0, 0⟩

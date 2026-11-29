@@ -777,6 +777,27 @@ private theorem applyBoundedTapes?_eq_some_iff_digits {mStack mState : ℕ}
     · funext i
       exact Subtype.ext (htapes i).1.symm
 
+/-- Check the control state, stack top and work symbols required by a fixed transition. -/
+@[expose] def BoundedSurfaceDigits.matchesObservation {mStack mState : ℕ}
+    (d : BoundedSurfaceDigits) (s : ℕ) (state : State) (top : Option StackSym)
+    (work : Fin k → Option Bool) (eStack : StackSym ≃ Fin mStack)
+    (eState : State ≃ Fin mState) : Bool :=
+  decide (d.state = (optionEquivFin eState (some state)).val) &&
+    decide (d.top = (optionEquivFin eStack top).val) &&
+    (List.ofFn fun i => decide (d.workSymbol k s i.val = symbolCode (work i))).all id
+
+/-- The observation test compares exactly the source fields read by a transition. -/
+theorem BoundedSurfaceCfg.digits_matchesObservation {mStack mState : ℕ}
+    (b : BoundedSurfaceCfg k StackSym State input s) (state : State) (top : Option StackSym)
+    (work : Fin k → Option Bool) (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    (b.digits eStack eState).matchesObservation s state top work eStack eState = true ↔
+      b.state = some state ∧ b.topSym = top ∧ b.workTapeSymbols = work := by
+  simp only [BoundedSurfaceDigits.matchesObservation, Bool.and_eq_true, decide_eq_true_eq,
+    and_assoc, List.all_eq_true, List.mem_ofFn, id_eq, forall_exists_index,
+    forall_apply_eq_imp_iff, BoundedSurfaceCfg.digits_workSymbol,
+    MultiTapeNTM.ConfigurationGraph.symbolCode_injective.eq_iff]
+  simp only [BoundedSurfaceCfg.digits, Fin.val_inj, Equiv.apply_eq_iff_eq, funext_iff]
+
 /-- Test a fixed tape action, including the destination's scalar fields and all work tapes. -/
 @[expose] def BoundedSurfaceDigits.matchesTapeAction {mStack mState : ℕ}
     (before after : BoundedSurfaceDigits) (n s : ℕ)

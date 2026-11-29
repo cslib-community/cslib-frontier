@@ -204,6 +204,25 @@ private theorem BoundedSurfaceDigits.matchesWorkTapes_inSpace {α : Type} {enc :
   exact h.of_enc_eq fun x => by
     simp only [BoundedSurfaceDigits.matchesWorkTapes, List.map_ofFn, Function.comp_def]
 
+/-- Check a fixed transition's required observation within the supplied workspace. -/
+theorem BoundedSurfaceDigits.matchesObservation_inSpace {α : Type} {enc : α ↪ List Bool}
+    {d : α → BoundedSurfaceDigits} {s budget : α → ℕ} {k mStack mState : ℕ}
+    {StackSym State : Type*} (state : State) (top : Option StackSym)
+    (work : Fin k → Option Bool) (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace (fun x => (d x).matchesObservation (s x) state top work eStack eState)
+      enc encBool budget := by
+  have hstate := budget_natEq (encBoundedSurfaceDigits_state_budget hd)
+    (budget_const (optionEquivFin eState (some state)).val)
+  have htop := budget_natEq (encBoundedSurfaceDigits_top_budget hd)
+    (budget_const (optionEquivFin eStack top).val)
+  have hwork := budget_listAll (List.ofFn fun i : Fin k => i) fun i =>
+    budget_natEq (BoundedSurfaceDigits.workSymbol_inSpace i hd hs hRadius)
+      (budget_const (symbolCode (work i)))
+  refine (budget_boolAnd (budget_boolAnd hstate htop) hwork).of_enc_eq fun x => ?_
+  simp only [BoundedSurfaceDigits.matchesObservation, List.map_ofFn, Function.comp_def]
+
 /-- Test a fixed tape action and destination stack top within the same workspace budget. -/
 theorem BoundedSurfaceDigits.matchesTapeAction_inSpace {α : Type} {enc : α ↪ List Bool}
     {before after : α → BoundedSurfaceDigits} {n s budget : α → ℕ}
