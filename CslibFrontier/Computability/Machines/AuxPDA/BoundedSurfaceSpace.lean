@@ -250,4 +250,192 @@ theorem BoundedSurfaceDigits.matchesTapeAction_inSpace {α : Type} {enc : α ↪
     (budget_boolAnd (budget_boolAnd (budget_boolAnd hpos hstate) htop) hout)
     (BoundedSurfaceDigits.matchesWorkTapes_inSpace act.workTapes hb ha hs hRadius)
 
+section TransitionQueries
+
+variable {k mStack mState : ℕ} {StackSym State : Type} [Fintype StackSym] [Fintype State]
+
+/-- One entry in the fixed transition table of a binary auxiliary pushdown automaton. -/
+private structure SurfaceInstruction (k : ℕ) (StackSym State : Type) where
+  /-- The state before taking the action. -/
+  state : State
+  /-- The input symbol required by the action. -/
+  input : Option Bool
+  /-- The symbols required under the work heads. -/
+  work : Fin k → Option Bool
+  /-- The required top of the stack. -/
+  top : Option StackSym
+  /-- The machine action. -/
+  action : AuxPDA.Action k Bool StackSym State
+
+private noncomputable instance : Fintype (SurfaceInstruction k StackSym State) :=
+  Fintype.ofEquiv
+    (State × Option Bool × (Fin k → Option Bool) × Option StackSym ×
+      AuxPDA.Action k Bool StackSym State)
+    { toFun := fun ⟨q, input, work, top, action⟩ => ⟨q, input, work, top, action⟩
+      invFun := fun t => ⟨t.state, t.input, t.work, t.top, t.action⟩
+      left_inv := by rintro ⟨q, input, work, top, action⟩; rfl
+      right_inv := fun _ => rfl }
+
+private noncomputable def instructions (M : AuxPDA k Bool StackSym State)
+    (op : StackOp StackSym) (top : Option StackSym) :
+    List (SurfaceInstruction k StackSym State) := by
+  classical
+  exact (Finset.univ.filter fun t => t.action.stackOp = op ∧ t.top = top ∧
+    M.Tr t.state t.input t.work t.top t.action).toList
+
+private theorem mem_instructions {M : AuxPDA k Bool StackSym State}
+    {t : SurfaceInstruction k StackSym State} {op : StackOp StackSym} {top : Option StackSym} :
+    t ∈ instructions M op top ↔
+      t.action.stackOp = op ∧ t.top = top ∧ M.Tr t.state t.input t.work t.top t.action := by
+  classical
+  simp [instructions]
+
+variable (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+
+private noncomputable def transitionWithSymbol (M : AuxPDA k Bool StackSym State)
+    (n s : ℕ) (before after : BoundedSurfaceDigits) (symbol : Option Bool)
+    (op : StackOp StackSym) (oldTop newTop : Option StackSym) : Bool :=
+  (instructions M op oldTop).any fun t =>
+    decide (symbol = t.input) &&
+      before.matchesObservation s t.state t.top t.work eStack eState &&
+      before.matchesTapeAction after n s t.action.tape newTop eStack eState
+
+private theorem transitionWithSymbol_eq_true {M : AuxPDA k Bool StackSym State}
+    {input : List Bool} {s : ℕ} (before after : BoundedSurfaceCfg k StackSym State input s)
+    (op : StackOp StackSym) (oldTop newTop : Option StackSym) :
+    transitionWithSymbol eStack eState M input.length s (before.digits eStack eState)
+      (after.digits eStack eState) before.inputSymbol op oldTop newTop = true ↔
+    before.topSym = oldTop ∧ ∃ q act, before.state = some q ∧
+      M.Tr q before.inputSymbol before.workTapeSymbols oldTop act ∧ act.stackOp = op ∧
+      applyBoundedTapes? act.tape before newTop = some after := by
+  simp only [transitionWithSymbol, List.any_eq_true, mem_instructions, Bool.and_eq_true,
+    decide_eq_true_eq, BoundedSurfaceCfg.digits_matchesObservation,
+    BoundedSurfaceCfg.digits_matchesTapeAction]
+  constructor
+  · rintro ⟨t, ⟨hop, htop, htr⟩, ⟨hin, hstate, hbefore, hwork⟩, haction⟩
+    exact ⟨hbefore.trans htop, t.state, t.action, hstate,
+      hin ▸ hwork ▸ htop ▸ htr, hop, haction⟩
+  · rintro ⟨htop, q, act, hstate, htr, hop, haction⟩
+    exact ⟨⟨q, before.inputSymbol, before.workTapeSymbols, oldTop, act⟩,
+      ⟨hop, rfl, htr⟩, ⟨rfl, hstate, htop, rfl⟩, haction⟩
+
+private theorem transitionWithSymbol_inSpace {α : Type} {enc : α ↪ List Bool}
+    {before after : α → BoundedSurfaceDigits} {symbol : α → Option Bool} {n s budget : α → ℕ}
+    (M : AuxPDA k Bool StackSym State) (op : StackOp StackSym) (oldTop newTop : Option StackSym)
+    (hb : ComputableInSpace before enc encBoundedSurfaceDigits budget)
+    (ha : ComputableInSpace after enc encBoundedSurfaceDigits budget)
+    (hSymbol : ComputableInSpace symbol enc (encOption encBool) budget)
+    (hn : ComputableInSpace n enc encNat budget)
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace (fun x =>
+      transitionWithSymbol eStack eState M (n x) (s x) (before x) (after x)
+        (symbol x) op oldTop newTop) enc encBool budget :=
+  budget_listAny (instructions M op oldTop) fun t =>
+    budget_boolAnd
+      (budget_boolAnd (budget_decideEq hSymbol (budget_const t.input))
+        (BoundedSurfaceDigits.matchesObservation_inSpace t.state t.top t.work eStack eState
+          hb hs hRadius))
+      (BoundedSurfaceDigits.matchesTapeAction_inSpace t.action.tape newTop eStack eState
+        hb ha hn hs hRadius)
+
+/-- Test a stay edge between numbered surfaces using the symbol read at the source input head. -/
+noncomputable def boundedStayWithSymbol (M : AuxPDA k Bool StackSym State)
+    (n s u v : ℕ) (symbol : Option Bool) : Bool :=
+  let before := boundedSurfaceDigits mStack mState k s u
+  let after := boundedSurfaceDigits mStack mState k s v
+  (decide (before.state = 0) && decide (v = u)) ||
+    (Finset.univ.toList : List (Option StackSym)).any fun top =>
+      transitionWithSymbol eStack eState M n s before after symbol .stay top top
+
+/-- The query recognizes exactly a stay edge, including the halted self-loop. -/
+theorem boundedStayWithSymbol_eq_true (M : AuxPDA k Bool StackSym State)
+    {input : List Bool} {s : ℕ} (u v : BoundedSurfaceCfg k StackSym State input s) :
+    boundedStayWithSymbol eStack eState M input.length s
+      (boundedSurfaceEquivFin eStack eState input s u).val
+      (boundedSurfaceEquivFin eStack eState input s v).val u.inputSymbol = true ↔
+      M.BoundedStayStep u v := by
+  simp only [boundedStayWithSymbol, boundedSurfaceDigits_equivFin, Bool.or_eq_true,
+    Bool.and_eq_true, decide_eq_true_eq, BoundedSurfaceCfg.digits_state_eq_zero,
+    Fin.val_inj, Equiv.apply_eq_iff_eq,
+    List.any_eq_true, Finset.mem_toList, Finset.mem_univ, true_and,
+    transitionWithSymbol_eq_true, boundedStayStep_iff]
+  refine or_congr_right ⟨?_, fun h => ⟨u.topSym, rfl, h⟩⟩
+  rintro ⟨_, rfl, h⟩
+  exact h
+
+/-- Test a matched push-pop edge using the symbols read at the push and pop source heads. -/
+noncomputable def boundedPushPopWithSymbols (M : AuxPDA k Bool StackSym State)
+    (n s u u' v' v : ℕ) (pushSymbol popSymbol : Option Bool) : Bool :=
+  let beforePush := boundedSurfaceDigits mStack mState k s u
+  let afterPush := boundedSurfaceDigits mStack mState k s u'
+  let beforePop := boundedSurfaceDigits mStack mState k s v'
+  let afterPop := boundedSurfaceDigits mStack mState k s v
+  (Finset.univ.toList : List (Option StackSym × StackSym)).any fun frame =>
+    transitionWithSymbol eStack eState M n s beforePush afterPush pushSymbol
+      (.push frame.2) frame.1 (some frame.2) &&
+    transitionWithSymbol eStack eState M n s beforePop afterPop popSymbol
+      .pop (some frame.2) frame.1
+
+/-- The push and pop use the same pushed symbol and restore the original top of the stack. -/
+theorem boundedPushPopWithSymbols_eq_true (M : AuxPDA k Bool StackSym State)
+    {input : List Bool} {s : ℕ} (u u' v' v : BoundedSurfaceCfg k StackSym State input s) :
+    let index := boundedSurfaceEquivFin eStack eState input s
+    boundedPushPopWithSymbols eStack eState M input.length s
+      (index u).val (index u').val (index v').val (index v).val
+      u.inputSymbol v'.inputSymbol = true ↔ M.BoundedPushPopStep u u' v' v := by
+  simp only [boundedPushPopWithSymbols, boundedSurfaceDigits_equivFin, List.any_eq_true,
+    Finset.mem_toList, Finset.mem_univ, true_and, Bool.and_eq_true,
+    transitionWithSymbol_eq_true, BoundedPushPopStep, boundedPushStep_iff, boundedPopStep_iff]
+  constructor
+  · rintro ⟨⟨top, γ⟩, ⟨htop, hpush⟩, hpop⟩
+    change u.topSym = top at htop
+    subst top
+    exact ⟨γ, hpush, hpop⟩
+  · rintro ⟨γ, hpush, hpop⟩
+    exact ⟨(u.topSym, γ), ⟨rfl, hpush⟩, hpop⟩
+
+/-- The numbered stay-edge query preserves the common budget of the indices and input symbol. -/
+theorem boundedStayWithSymbol_inSpace {α : Type} {enc : α ↪ List Bool}
+    {n s u v budget : α → ℕ} {symbol : α → Option Bool} (M : AuxPDA k Bool StackSym State)
+    (hn : ComputableInSpace n enc encNat budget) (hs : ComputableInSpace s enc encNat budget)
+    (hRadius : s ≼ budget)
+    (hu : ComputableInSpace u enc encNat budget) (hv : ComputableInSpace v enc encNat budget)
+    (hSymbol : ComputableInSpace symbol enc (encOption encBool) budget) :
+    ComputableInSpace (fun x =>
+      boundedStayWithSymbol eStack eState M (n x) (s x) (u x) (v x) (symbol x))
+      enc encBool budget := by
+  have hb := boundedSurfaceDigits_inSpace mStack mState k hu hs hRadius
+  have ha := boundedSurfaceDigits_inSpace mStack mState k hv hs hRadius
+  have hhalt := budget_boolAnd (budget_natIsZero (encBoundedSurfaceDigits_state_budget hb))
+    (budget_natEq hv hu)
+  have hsteps := budget_listAny (Finset.univ.toList : List (Option StackSym)) fun top =>
+    transitionWithSymbol_inSpace eStack eState M .stay top top hb ha hSymbol hn hs hRadius
+  exact budget_boolOr hhalt hsteps
+
+/-- Both halves of the numbered push-pop query preserve the common workspace budget. -/
+theorem boundedPushPopWithSymbols_inSpace {α : Type} {enc : α ↪ List Bool}
+    {n s u u' v' v budget : α → ℕ} {pushSymbol popSymbol : α → Option Bool}
+    (M : AuxPDA k Bool StackSym State)
+    (hn : ComputableInSpace n enc encNat budget) (hs : ComputableInSpace s enc encNat budget)
+    (hRadius : s ≼ budget)
+    (hu : ComputableInSpace u enc encNat budget) (hu' : ComputableInSpace u' enc encNat budget)
+    (hv' : ComputableInSpace v' enc encNat budget) (hv : ComputableInSpace v enc encNat budget)
+    (hPush : ComputableInSpace pushSymbol enc (encOption encBool) budget)
+    (hPop : ComputableInSpace popSymbol enc (encOption encBool) budget) :
+    ComputableInSpace (fun x =>
+      boundedPushPopWithSymbols eStack eState M (n x) (s x) (u x) (u' x) (v' x) (v x)
+        (pushSymbol x) (popSymbol x)) enc encBool budget := by
+  have hb := boundedSurfaceDigits_inSpace mStack mState k hu hs hRadius
+  have hm := boundedSurfaceDigits_inSpace mStack mState k hu' hs hRadius
+  have hm' := boundedSurfaceDigits_inSpace mStack mState k hv' hs hRadius
+  have ha := boundedSurfaceDigits_inSpace mStack mState k hv hs hRadius
+  exact budget_listAny (Finset.univ.toList : List (Option StackSym × StackSym)) fun (top, γ) =>
+    budget_boolAnd
+      (transitionWithSymbol_inSpace eStack eState M (.push γ) top (some γ)
+        hb hm hPush hn hs hRadius)
+      (transitionWithSymbol_inSpace eStack eState M .pop (some γ) top
+        hm' ha hPop hn hs hRadius)
+
+end TransitionQueries
+
 end Turing.AuxPDA

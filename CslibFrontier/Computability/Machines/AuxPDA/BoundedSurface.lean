@@ -632,6 +632,14 @@ theorem boundedSurfaceDigits_equivFin {k mStack mState : ℕ} {StackSym State : 
 @[expose] def BoundedSurfaceDigits.acceptsEmpty (d : BoundedSurfaceDigits) : Bool :=
   decide (d.state = 0) && decide (d.top = 0) && decide (d.output = 1)
 
+/-- A surface's state code is zero exactly when the machine has halted. -/
+theorem BoundedSurfaceCfg.digits_state_eq_zero {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (u : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    (u.digits eStack eState).state = 0 ↔ u.state = none := by
+  change (optionEquivFin eState u.state).val = (optionEquivFin eState none).val ↔ _
+  simp only [Fin.val_inj, Equiv.apply_eq_iff_eq]
+
 /-- Testing the state, stack and output fields agrees with bounded surface acceptance. -/
 theorem BoundedSurfaceCfg.digits_acceptsEmpty {k mStack mState : ℕ} {StackSym State : Type*}
     {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
