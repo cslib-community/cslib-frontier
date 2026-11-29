@@ -56,10 +56,6 @@ namespace Cslib.Complexity
 
 open Filter Turing.MultiTapeTM
 
-private theorem allTrue_mem_P : {x : List Bool | ∀ b ∈ x, b = true} ∈ P encBits :=
-  ⟨fun x => decide (x = List.replicate x.length true), by fun_prop, fun x => by
-    simp [List.eq_replicate_iff]⟩
-
 private theorem mem_tally_iff_length {L : Set (List Bool)} (hT : L ∈ TALLY) (x : List Bool) :
     x ∈ L ↔ (∀ b ∈ x, b = true) ∧ encUnary x.length ∈ L := by
   constructor
@@ -77,13 +73,10 @@ theorem mem_P_encUnary_preimage_iff_of_mem_TALLY {L : Set (List Bool)} (hT : L �
     encUnary ⁻¹' L ∈ P encUnary ↔ L ∈ P encBits := by
   constructor
   · rintro ⟨dec, hdec, hiff⟩
-    have hones : ComputableInPolyTime
-        (fun x : List Bool => decide (x = List.replicate x.length true)) encBits encBool := by
-      fun_prop
     have hlen : ComputableInPolyTime (fun x : List Bool => dec x.length) encBits encBool :=
       hdec.comp (ComputableInPolyTime.encoding_length encBits)
     refine ⟨fun x => decide (x = List.replicate x.length true) && dec x.length,
-      ComputableInPolyTime.bool_and' hones hlen, fun x => ?_⟩
+      ComputableInPolyTime.bool_and' computableInPolyTime_allTrue hlen, fun x => ?_⟩
     rw [mem_tally_iff_length hT, ← Set.mem_preimage, hiff x.length, Bool.and_eq_true,
       decide_eq_true_eq, List.eq_replicate_iff]
     simp

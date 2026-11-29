@@ -129,17 +129,25 @@ theorem computableInPolyTime_tallyEncode :
   rw [h]
   fun_prop
 
+/-- Polynomial-time recognizer for all-ones words. -/
+theorem computableInPolyTime_allTrue :
+    ComputableInPolyTime (fun x : List Bool => decide (x = List.replicate x.length true))
+      encBits encBool := by
+  fun_prop
+
+/-- The set of all-ones words lies in `P`. -/
+theorem allTrue_mem_P : {x : List Bool | ∀ b ∈ x, b = true} ∈ P encBits :=
+  ⟨fun x => decide (x = List.replicate x.length true), computableInPolyTime_allTrue, fun x => by
+    simp [List.eq_replicate_iff]⟩
+
 /-- The tally problem of a problem in `NP` is in `NP`: check that the word is all ones, and decode
 it in polynomial time. -/
 theorem tallyOf_mem_NP {B : Set (List Bool)} (hB : B ∈ NP encBits) : tallyOf B ∈ NP encBits := by
-  have hones : {x : List Bool | ∀ b ∈ x, b = true} ∈ P encBits :=
-    ⟨fun x => decide (x = List.replicate x.length true), by fun_prop, fun x => by
-      simp [List.eq_replicate_iff]⟩
   have hdec : PolyTimeReducible encBits encBits
       {x : List Bool | tallyDecode x.length ∈ B} B := by
     have := computableInPolyTime_tallyDecode
     exact ⟨fun x => tallyDecode x.length, by fun_prop, fun _ => Iff.rfl⟩
-  exact inter_mem_NP (P_subset_NP hones) (hdec.mem_NP hB)
+  exact inter_mem_NP (P_subset_NP allTrue_mem_P) (hdec.mem_NP hB)
 
 theorem tallyEncode_frame_append {u : List Bool} {m : ℕ} (hm : 2 ^ u.length ≤ m) :
     tallyEncode (frame u ++ List.replicate m true) = Nat.pair (tallyCode u) m := by
