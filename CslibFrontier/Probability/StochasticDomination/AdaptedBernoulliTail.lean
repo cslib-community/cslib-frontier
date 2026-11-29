@@ -11,6 +11,7 @@ public import Cslib.Probability.PMF
 public import CslibFrontier.Probability.StochasticDomination.Adapted
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 import CslibFrontier.Probability.StochasticDomination.BernoulliAzuma
@@ -72,12 +73,7 @@ theorem bernoulli_seqCount_lower_tail {α : Type*} [Finite α]
         Real.exp (μ * (Real.exp (-lam) - 1)) := by
     have hp1 : p ≤ 1 := by
       have h0 : Fin.elim0 ∈ (seqProcess step 0).support := by simp [seqProcess]
-      have hle := hcond 0 hN Fin.elim0 h0
-      have hadd := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl
-        (step 0 Fin.elim0) (E 0 Fin.elim0)
-      have hnn : 0 ≤ ((step 0 Fin.elim0).toOuterMeasure (E 0 Fin.elim0)ᶜ).toReal :=
-        ENNReal.toReal_nonneg
-      linarith
+      exact (hcond 0 hN Fin.elim0 h0).trans (PMF.toOuterMeasure_toReal_le_one _ _)
     have hexp_lt : Real.exp (-lam) - 1 ≤ 0 := sub_nonpos.2 (Real.exp_le_one_iff.2 (by linarith))
     have hbase_nn : 0 ≤ 1 + p * (Real.exp (-lam) - 1) := by
       have := Real.exp_pos (-lam); nlinarith
@@ -96,23 +92,26 @@ theorem bernoulli_seqCount_lower_tail {α : Type*} [Finite α]
       (fun t ht h hh => mul_le_mul_of_nonpos_right (hcond t ht h hh) hexp_lt)
     rw [tsum_fintype] at hts
     exact hts.trans hprod_le
-  have hmarkov :
-      Real.exp (-lam * (μ - Δ)) *
-        ((seqProcess step N).toOuterMeasure {h | (seqCount E N h : ℝ) ≤ μ - Δ}).toReal ≤
-      ∑ h : Fin N → α, ((seqProcess step N) h).toReal * Real.exp (-lam * (seqCount E N h : ℝ)) := by
-    rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite, Finset.mul_sum]
-    refine Finset.sum_le_sum fun h _ => ?_
-    by_cases hh : (seqCount E N h : ℝ) ≤ μ - Δ
-    · simp only [Set.mem_ofPred_eq, hh, ↓reduceIte, mul_one]
-      rw [mul_comm (Real.exp _)]
-      exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by nlinarith)) ENNReal.toReal_nonneg
-    · simp only [Set.mem_ofPred_eq, hh, ↓reduceIte, mul_zero]
-      exact mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le
+  have hset :
+      {h : Fin N → α | (seqCount E N h : ℝ) ≤ μ - Δ} =
+        {h : Fin N → α |
+          Real.exp (-lam * (μ - Δ)) ≤ Real.exp (-lam * (seqCount E N h : ℝ))} := by
+    ext h
+    simp only [Set.mem_ofPred_eq, Real.exp_le_exp]
+    constructor
+    · intro hh; nlinarith
+    · intro hh; nlinarith
+  have hmarkov := Cslib.Probability.PMF.toOuterMeasure_toReal_le_tsum_div (seqProcess step N)
+    (f := fun h : Fin N → α => Real.exp (-lam * (seqCount E N h : ℝ)))
+    (fun _ => (Real.exp_pos _).le)
+    (fun h => Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hlam0.le)
+      (Nat.cast_nonneg _)))
+    (Real.exp_pos (-lam * (μ - Δ)))
+  rw [← hset, tsum_fintype] at hmarkov
   have hbound : ((seqProcess step N).toOuterMeasure {h | (seqCount E N h : ℝ) ≤ μ - Δ}).toReal ≤
       Real.exp (μ * (Real.exp (-lam) - 1) - (-lam * (μ - Δ))) := by
-    have h1 := hmarkov.trans hmgf
     rw [Real.exp_sub]
-    exact (le_div_iff₀' (Real.exp_pos _)).mpr h1
+    exact hmarkov.trans (div_le_div_of_nonneg_right hmgf (Real.exp_pos _).le)
   refine hbound.trans (Real.exp_le_exp.mpr ?_)
   have hexp_quad : Real.exp (-lam) ≤ 1 - lam + lam ^ 2 / 2 := by
     let φ : ℝ → ℝ := fun t => 1 - t + t ^ 2 / 2 - Real.exp (-t)
