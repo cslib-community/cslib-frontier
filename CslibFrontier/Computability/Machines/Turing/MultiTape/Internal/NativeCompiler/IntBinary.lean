@@ -63,11 +63,16 @@ private theorem length_encTest (bit : Bool) :
     (encTest bit).length = if bit then 1 else 0 := by
   cases bit <;> rfl
 
-private theorem natBinaryZip_time_le (input : ℕ × ℕ) :
-    2 * (3 * (encPair encNat encNat input).length + 1) +
-        3 * ((encNat input.1).length + 2) + 2 * 1 + 4 ≤
+private theorem ofZipTransducer_natPair_time_le {Gamma : Type*} {State : Type} [Fintype State]
+    {f : ℕ × ℕ → Gamma} {encOut : Gamma ↪ List Bool}
+    (transducer : ZipTransducer State) (stateEncoding : State ↪ ℕ)
+    (run_eq : ∀ input, transducer.run transducer.q₀ (encNat input.1) (encNat input.2) =
+      encOut (f input))
+    (input : ℕ × ℕ) :
+    (ofZipTransducer encNat encNat encOut transducer stateEncoding run_eq).time input ≤
       20 * ((encPair encNat encNat input).length + 1) := by
   have := length_le_encPair_left encNat encNat input
+  dsimp only [ofZipTransducer]
   omega
 
 /-- Binary-natural addition through the existing carry zip transducer. -/
@@ -81,11 +86,8 @@ private theorem natBinaryZip_time_le (input : ℕ × ℕ) :
 
 /-- Construction-derived linear clock bound for the retained `natAdd` machine. -/
 theorem natAdd_time_le (input : ℕ × ℕ) :
-    natAdd.time input ≤ 20 * ((encPair encNat encNat input).length + 1) := by
-  change 2 * (3 * (encPair encNat encNat input).length + 1) +
-      3 * ((encNat input.1).length + 2) + 2 * 1 + 4 ≤
-    20 * ((encPair encNat encNat input).length + 1)
-  exact natBinaryZip_time_le input
+    natAdd.time input ≤ 20 * ((encPair encNat encNat input).length + 1) :=
+  ofZipTransducer_natPair_time_le _ _ _ input
 
 /-- Strict binary-natural comparison through the existing comparison zip transducer. -/
 @[expose] def natLtBool :
@@ -98,11 +100,8 @@ theorem natAdd_time_le (input : ℕ × ℕ) :
 
 /-- Construction-derived linear clock bound for the retained `natLtBool` machine. -/
 theorem natLtBool_time_le (input : ℕ × ℕ) :
-    natLtBool.time input ≤ 20 * ((encPair encNat encNat input).length + 1) := by
-  change 2 * (3 * (encPair encNat encNat input).length + 1) +
-      3 * ((encNat input.1).length + 2) + 2 * 1 + 4 ≤
-    20 * ((encPair encNat encNat input).length + 1)
-  exact natBinaryZip_time_le input
+    natLtBool.time input ≤ 20 * ((encPair encNat encNat input).length + 1) :=
+  ofZipTransducer_natPair_time_le _ _ _ input
 
 /-- Non-strict binary-natural comparison through the same zip transducer, initialized to true. -/
 @[expose] def natLeBool :
@@ -116,11 +115,8 @@ theorem natLtBool_time_le (input : ℕ × ℕ) :
 
 /-- Construction-derived linear clock bound for the retained `natLeBool` machine. -/
 theorem natLeBool_time_le (input : ℕ × ℕ) :
-    natLeBool.time input ≤ 20 * ((encPair encNat encNat input).length + 1) := by
-  change 2 * (3 * (encPair encNat encNat input).length + 1) +
-      3 * ((encNat input.1).length + 2) + 2 * 1 + 4 ≤
-    20 * ((encPair encNat encNat input).length + 1)
-  exact natBinaryZip_time_le input
+    natLeBool.time input ≤ 20 * ((encPair encNat encNat input).length + 1) :=
+  ofZipTransducer_natPair_time_le _ _ _ input
 
 /-- Truncated binary-natural subtraction. The retained machine first compares the operands; an
 underflow emits canonical zero, while the non-underflow branch runs the existing borrow round and

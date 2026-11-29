@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Codec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
+import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelReverse
 
 /-!
 # Named native binary-natural primitives
@@ -21,6 +22,8 @@ they do not extract a witness from the existential complexity certificates.
 
 ## Main definitions
 
+* `Turing.MultiTapeMachine.reverseInput`: explicit effect-free transition table for the two-state
+  input-reversal machine.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.natSucc`: retained binary successor.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.natPred`: retained saturating binary predecessor.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.natIsZeroBool`, `.natIsZeroTest`: retained binary
@@ -30,6 +33,30 @@ they do not extract a witness from the existential complexity certificates.
 -/
 
 public section
+
+namespace Turing.MultiTapeMachine
+
+/-- The input-reversal machine as an explicit effect-free transition table, matching
+`Turing.MultiTapeTM.reverseInput`. -/
+@[expose] def reverseInput (Symbol : Type*) :
+    MultiTapeMachine 0 Symbol Bool Empty Id :=
+  ofTr false fun q s _ =>
+    match q, s with
+    | false, some _ =>
+      { inputTape := 1, workTapes := Fin.elim0, output := none, state := some false }
+    | false, none =>
+      { inputTape := -1, workTapes := Fin.elim0, output := none, state := some true }
+    | true, some b =>
+      { inputTape := -1, workTapes := Fin.elim0, output := some b, state := some true }
+    | true, none =>
+      { inputTape := 1, workTapes := Fin.elim0, output := none, state := none }
+
+/-- Forgetting the explicit input-reversal table recovers `Turing.MultiTapeTM.reverseInput`. -/
+theorem toTM_reverseInput (Symbol : Type*) :
+    (reverseInput Symbol).toTM = MultiTapeTM.reverseInput Symbol := by
+  rfl
+
+end Turing.MultiTapeMachine
 
 namespace Turing.MultiTapeTM.Internal.NativeCompiler
 
@@ -46,7 +73,8 @@ noncanonical input words. -/
       time := fun word => 2 * word.length + 2
       workspace := fun _ => 0
       computes := fun word => by
-        simpa only [encBits_apply, reverseInput] using ReverseInput.computesTidily word }
+        simpa only [encBits_apply, MultiTapeMachine.toTM_reverseInput] using
+          ReverseInput.computesTidily word }
   let dropLeadingFalses :
       NativeCompiler (fun word : List Bool => word.dropWhile (!·)) encBits encBits :=
     ofTransducer dropFalsesT Universal.eBit fun word => by
