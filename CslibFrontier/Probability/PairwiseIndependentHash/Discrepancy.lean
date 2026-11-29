@@ -42,8 +42,6 @@ Boolean hash families:
   pairwise-independent discrepancy bound `≤ |S| / 2` for `|S| ≥ 2`.
 * `Cslib.Probability.weighted_discrepancy_le_two_thirds`: sharp
   weighted discrepancy bound `≤ 2 / 3` when every weight is at most `2 / 3`.
-* `Cslib.Probability.lex_midpoint_int_bound`:
-  `2 * #{c ∈ F | intParity c = z} ≤ F.card + 1`.
 -/
 
 public section
@@ -74,11 +72,6 @@ private theorem boolSign_sq (b : Bool) : boolSign b ^ 2 = 1 := by
 
 private theorem abs_boolSign (b : Bool) : |boolSign b| = 1 := by
   cases b <;> norm_num [boolSign]
-
-/-- Finite Cauchy–Schwarz inequality: `(∑ i, f i)² ≤ |ι| * ∑ i, (f i)²`. -/
-private theorem sq_sum_le_card_mul_sum_sq_univ (f : ι → ℝ) :
-    (∑ i : ι, f i) ^ 2 ≤ (Fintype.card ι : ℝ) * ∑ i : ι, f i ^ 2 := by
-  simpa [Finset.card_univ] using sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := f)
 
 /-- Cardinality of seeds hitting a given bit is `|ι| / 2` for a pairwise-independent hash family. -/
 theorem card_filter_hash_eq {H : ι → α → Bool}
@@ -261,8 +254,9 @@ theorem uniform_discrepancy_le_half {H : ι → α → Bool}
       rwa [hR] at h1
     have hcs : (∑ i : ι, |∑ a ∈ S, boolSign (H i a)|) ^ 2 ≤
         (Fintype.card ι : ℝ) * ∑ i : ι, (∑ a ∈ S, boolSign (H i a)) ^ 2 := by
-      have h := sq_sum_le_card_mul_sum_sq_univ (fun i : ι => |∑ a ∈ S, boolSign (H i a)|)
-      simpa only [sq_abs] using h
+      have h := sq_sum_le_card_mul_sum_sq (s := Finset.univ)
+        (f := fun i : ι => |∑ a ∈ S, boolSign (H i a)|)
+      simpa only [Finset.card_univ, sq_abs] using h
     have hexp_sq : ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a ∈ S, boolSign (H i a)|) ^ 2 ≤
         (S.card : ℝ) := by
       rw [mul_pow, ← hsq_eq]
@@ -410,8 +404,9 @@ theorem weighted_discrepancy_le_two_thirds [Fintype α] [Nonempty α] {H : ι �
         linarith
       have hcs : (∑ i : ι, |∑ a : α, w a * boolSign (H i a)|) ^ 2 ≤
           (Fintype.card ι : ℝ) * ∑ i : ι, (∑ a : α, w a * boolSign (H i a)) ^ 2 := by
-        have h := sq_sum_le_card_mul_sum_sq_univ (fun i : ι => |∑ a : α, w a * boolSign (H i a)|)
-        simpa only [sq_abs] using h
+        have h := sq_sum_le_card_mul_sum_sq (s := Finset.univ)
+          (f := fun i : ι => |∑ a : α, w a * boolSign (H i a)|)
+        simpa only [Finset.card_univ, sq_abs] using h
       have hexp_sq : ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * boolSign (H i a)|) ^ 2 ≤
           4 / 9 := by
         calc
