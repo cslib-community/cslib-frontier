@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import Cslib.Probability.PMF
+public import CslibFrontier.Computability.Communication.NIH.Protocol
 public import CslibFrontier.Computability.RandomizedCost
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.MutualInformation
@@ -60,28 +61,9 @@ open scoped ENNReal
 
 universe u v w
 
-/-- A deterministic multi-party number-in-hand (NIH) communication protocol for players indexed
-by `ι` with private inputs `X j` and output in `Z`. Each internal node is owned by a player `j`
-who broadcasts one bit depending only on their private input `x j`. -/
-inductive NIHProtocol {ι : Type u} (X : ι → Type v) (Z : Type w) : Type (max u v w) where
-  /-- Leaf terminating with output `z`. -/
-  | output (z : Z)
-  /-- Player `j` broadcasts `send (x j)` and the protocol branches to `ifFalse` or `ifTrue`. -/
-  | speak (j : ι) (send : X j → Bool) (ifFalse ifTrue : NIHProtocol X Z)
-
 namespace NIHProtocol
 
 variable {ι : Type u} {X : ι → Type v} {Z Z' : Type w}
-
-/-- The output of an NIH protocol on input tuple `x : ∀ j, X j`. -/
-def run : NIHProtocol X Z → (∀ j, X j) → Z
-  | output z, _ => z
-  | speak j send p₀ p₁, x => cond (send (x j)) (p₁.run x) (p₀.run x)
-
-/-- Worst-case number of bits broadcast (tree depth). -/
-def depth : NIHProtocol X Z → ℕ
-  | output _ => 0
-  | speak _ _ p₀ p₁ => max p₀.depth p₁.depth + 1
 
 /-- Number of leaves of an NIH protocol tree. Exposed so `Fin p.leafCount` reduces structurally. -/
 @[expose] def leafCount : NIHProtocol X Z → ℕ
@@ -107,18 +89,6 @@ def leafSide [DecidableEq ι] : (p : NIHProtocol X Z) → Fin p.leafCount → (j
     Fin.append
       (fun ℓ j ↦ (if h : j = r then {a | send (h ▸ a) = false} else Set.univ) ∩ p₀.leafSide ℓ j)
       (fun ℓ j ↦ (if h : j = r then {a | send (h ▸ a) = true} else Set.univ) ∩ p₁.leafSide ℓ j)
-
-@[simp] theorem run_output (z : Z) (x : ∀ j, X j) :
-    (output z : NIHProtocol X Z).run x = z := by rw [run]
-
-@[simp] theorem run_speak (j : ι) (send : X j → Bool) (p₀ p₁ : NIHProtocol X Z)
-    (x : ∀ i, X i) :
-    (speak j send p₀ p₁).run x = cond (send (x j)) (p₁.run x) (p₀.run x) := by rw [run]
-
-@[simp] theorem depth_output (z : Z) : (output z : NIHProtocol X Z).depth = 0 := by rw [depth]
-
-@[simp] theorem depth_speak (j : ι) (send : X j → Bool) (p₀ p₁ : NIHProtocol X Z) :
-    (speak j send p₀ p₁).depth = max p₀.depth p₁.depth + 1 := by rw [depth]
 
 @[simp] theorem leafCount_output (z : Z) : (output z : NIHProtocol X Z).leafCount = 1 := rfl
 

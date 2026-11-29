@@ -55,18 +55,22 @@ namespace Cslib.Communication.NIH
 open Finset
 open scoped BigOperators
 
-/-- A deterministic `K`-player number-in-hand (NIH) communication protocol tree with private input
-types `X i` and output type `Z`. At each internal node, player `i` broadcasts one bit depending
-only on their own input `x i`. -/
-inductive NIHProtocol {K : ℕ} (X : Fin K → Type*) (Z : Type*) : Type _ where
+universe u v w
+
+/-- A deterministic multi-party number-in-hand (NIH) communication protocol tree for players
+indexed by `ι`, with private input types `X i` and output type `Z`. At each internal node, player
+`i` broadcasts one bit depending only on their own input `x i`. -/
+inductive NIHProtocol {ι : Type u} (X : ι → Type v) (Z : Type w) : Type (max u v w) where
   /-- Leaf outputting `z : Z`. -/
   | output (z : Z) : NIHProtocol X Z
   /-- Player `i` broadcasts `send (x i) : Bool`, branching to `p₀` (on `false`) or `p₁` (`true`). -/
-  | speak (i : Fin K) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z) : NIHProtocol X Z
+  | speak (i : ι) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z) : NIHProtocol X Z
 
 namespace NIHProtocol
 
-variable {K : ℕ} {X : Fin K → Type*} {Z : Type*}
+section General
+
+variable {ι : Type u} {X : ι → Type v} {Z : Type w}
 
 /-- Execute an NIH protocol on input tuple `x : ∀ i, X i`. -/
 @[expose] def run : NIHProtocol X Z → (∀ i, X i) → Z
@@ -80,14 +84,18 @@ variable {K : ℕ} {X : Fin K → Type*} {Z : Type*}
 
 @[simp] theorem run_output (z : Z) (x : ∀ i, X i) : (output z : NIHProtocol X Z).run x = z := rfl
 
-@[simp] theorem run_speak (i : Fin K) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z)
+@[simp] theorem run_speak (i : ι) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z)
     (x : ∀ j, X j) :
     (speak i send p₀ p₁).run x = cond (send (x i)) (p₁.run x) (p₀.run x) := rfl
 
 @[simp] theorem depth_output (z : Z) : (output z : NIHProtocol X Z).depth = 0 := rfl
 
-@[simp] theorem depth_speak (i : Fin K) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z) :
+@[simp] theorem depth_speak (i : ι) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z) :
     (speak i send p₀ p₁).depth = max p₀.depth p₁.depth + 1 := rfl
+
+end General
+
+variable {K : ℕ} {X : Fin K → Type*} {Z : Type*}
 
 /-- Player `i` broadcasts `b` bits computed from their private input `x i`. -/
 def sendBits (i : Fin K) : (b : ℕ) → (X i → Cslib.BitString b) →
