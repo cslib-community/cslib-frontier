@@ -529,9 +529,8 @@ theorem indexComponents_le_of_edge {comps : List (List V)} (h : IsSCCCondensatio
 theorem indexComponents_le_of_reach {comps : List (List V)} (h : IsSCCCondensation adj comps)
     {u v : V} (huv : Relation.ReflTransGen (Edge adj) u v) :
     indexComponents comps u ≤ indexComponents comps v := by
-  induction huv with
-  | refl => exact le_rfl
-  | tail _ hbc ih => exact ih.trans (h.indexComponents_le_of_edge hbc)
+  simpa only [Relation.reflTransGen_eq_self] using
+    huv.lift (p := (· ≤ ·)) (indexComponents comps) (fun _ _ he => h.indexComponents_le_of_edge he)
 
 theorem indexComponents_lt_of_edge {comps : List (List V)} (h : IsSCCCondensation adj comps)
     {u v : V} (huv : Edge adj u v) (hn : ¬ StronglyConnected adj u v) :

@@ -321,9 +321,9 @@ theorem causalStep_idx_lt {E : Execution P} {e₁ e₂ : E.Event} (h : E.CausalS
 acyclicity of happens-before in every well-formed execution. -/
 theorem happensBefore_idx_lt {E : Execution P} {e₁ e₂ : E.Event} (h : E.HappensBefore e₁ e₂) :
     e₁.idx < e₂.idx := by
-  induction h with
-  | single hs => exact causalStep_idx_lt hs
-  | tail _ hs ih => exact ih.trans (causalStep_idx_lt hs)
+  simpa only [Relation.transGen_eq_self] using
+    Relation.TransGen.lift (r := E.CausalStep) (p := (· < ·)) Event.idx
+      (fun _ _ hs => causalStep_idx_lt hs) e₁ e₂ h
 
 /-- Reflexive causal precedence implies non-strict trace-index ordering. -/
 theorem happensBeforeLe_idx_le {E : Execution P} {e₁ e₂ : E.Event} (h : E.HappensBeforeLe e₁ e₂) :
