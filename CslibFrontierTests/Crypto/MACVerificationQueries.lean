@@ -147,7 +147,7 @@ theorem eval_sufCmaVqGame_alwaysAcceptMAC_replayBranchForger (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.bind_map,
     Function.comp_def]
   dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
-  simp [List.take_of_length_le]
+  simp [List.take_of_length_le, encPair_apply, encBits_apply]
   dsimp only [pure, StateT.pure]
   simp [ProbComp.eval_pure]
 
@@ -271,7 +271,7 @@ example (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.bind_map,
     Function.comp_def]
   dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
-  simp [show unframe [false] = [] from rfl]
+  simp [encPair_apply, encBits_apply, show unframe [false] = [] from rfl]
 
 -- Wrong-length tag (`tag.length ≠ n`) on `vqMacToPrfDistinguisher` is rejected locally with `0`
 -- external PRF queries.

@@ -254,11 +254,11 @@ theorem load_inSpace :
   enter_budget locate_inSpace
 
 private theorem drop_locate (x : Input) : (encInput x).drop (locate x).offset = x.seed := by
-  simp [locate, encInput_apply, encInputFields]
+  simp [locate, encInput_apply, encInputFields, encPair_apply, encBits_apply]
 
 /-- Dropping the initialized offset leaves exactly the original seed bits. -/
 theorem drop_seed (x : Input) : (encInput x).drop (load x).offset = x.seed := by
-  simp [load, enter, locate, encInput_apply, encInputFields]
+  simp [load, enter, locate, encInput_apply, encInputFields, encPair_apply, encBits_apply]
 
 private def dummy : Context := ⟨⟨0, 0, []⟩, 0, 0⟩
 

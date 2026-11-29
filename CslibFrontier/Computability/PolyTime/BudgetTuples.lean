@@ -159,8 +159,7 @@ theorem computableInPolyTime_budgetNext :
     · cases hl
       have hle := length_encList_le_of_prefix hprefix
       have hsucc := length_encNat_succ_le b
-      simp only [length_encList, List.map_append, List.sum_append, List.map_cons,
-        List.sum_cons,
+      simp only [length_encList, List.map_append, List.sum_append, List.map_cons, List.sum_cons,
         List.map_replicate, List.sum_replicate, List.map_nil, List.sum_nil, smul_eq_mul] at hle ⊢
       rw [show (encNat 0).length = 0 from rfl]
       have : s.2.1 - 1 ≤ ws.length := (Nat.sub_le _ _).trans hrest

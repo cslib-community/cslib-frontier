@@ -93,7 +93,7 @@ example : ComputableInLogSpace
       executor.outputFrom (encBits w) (start w) (time w)
     cases hs : start w <;>
       simp [time, hs, executor, echoOnce, QueryMachine.outputFrom, QueryMachine.output,
-        QueryMachine.read]
+        QueryMachine.read, encBits_apply]
   · intro w i hi
     simp [space]
 

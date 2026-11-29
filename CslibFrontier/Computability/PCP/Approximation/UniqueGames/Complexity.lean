@@ -165,7 +165,7 @@ private lemma length_encList_replicate_none {α : Type} (n : ℕ) (enc : α ↪ 
     (encList (encOption enc) (List.replicate n none)).length = n := by
   induction n with
   | zero => simp
-  | succ n ih => simp [List.replicate_succ, encOption_none, ih]
+  | succ n ih => simp [List.replicate_succ, encList_cons, encOption_none, ih]
 
 private lemma length_encUGState_eq (L : ℕ) (S : State (Fin L)) :
     (encUGState L S).length =
@@ -312,7 +312,7 @@ private lemma length_encUGState_push_le (L : ℕ) (S : State (Fin L)) (w : ℕ) 
     (encUGTable L S.table).length + 2 * (encOption (encUGFn L) (some f)).length + 1 at htab
   have hopt := optBound_spec L (some f)
   have hst : (encUGVerts (w :: S.stack)).length = 2 * w + 1 + (encUGVerts S.stack).length := by
-    simp [encUGVerts, encUnary_apply]
+    simp [encUGVerts, encList_cons, length_frame, encUnary_apply]
   rw [length_encUGState_eq, length_encUGState_eq]
   simp only [push]; omega
 
@@ -517,7 +517,7 @@ private lemma length_encUGState_step_le (L : ℕ) [NeZero L]
       rw [hstartLen] at htab
       have hcand := candBound_spec L (fun _ : Fin L => true)
       have hst : (encUGVerts [e.src]).length = 2 * e.src + 1 := by
-        simp [encUGVerts, encUnary_apply]
+        simp [encUGVerts, encList_cons, encList_nil, length_frame, encUnary_apply]
       rw [length_encUGState_eq]
       dsimp only [start] at htab ⊢
       rw [hst]

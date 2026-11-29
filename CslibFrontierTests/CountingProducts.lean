@@ -28,7 +28,7 @@ def variableCount (x : List Bool × ℕ) : ℕ := 2 ^ ((2 * x.1.length + 1 + x.2
 private theorem variableCount_mem : variableCount ∈ SharpP (encPair encBits encUnary) := by
   convert SharpP.two_pow_mem (enc := encPair encBits encUnary) (Polynomial.X ^ 2 + 1) using 1
   ext x
-  simp [variableCount, encUnary_apply]
+  simp [variableCount, encBits_apply, encUnary_apply]
 
 example : (fun w : List Bool => ∏ i ∈ range w.length, variableCount (w, i)) ∈ SharpP encBits :=
   SharpP.prod_range_mem variableCount_mem

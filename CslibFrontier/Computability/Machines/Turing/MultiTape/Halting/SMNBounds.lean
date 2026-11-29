@@ -136,7 +136,7 @@ private theorem length_prepEntry_of_bounds {q k next : ℕ} {r s : Option ℕ} {
     (encPair eKey eAct (⟨q, r, s :: List.replicate k none⟩,
       ⟨mv, acts, none, some next⟩)).length ≤ 100 * (B + 1) := by
   have hmv := length_encSign_le mv
-  have hrep : (encList eSym (List.replicate k none)).length = k := by simp
+  have hrep : (encList eSym (List.replicate k none)).length = k := by simp [length_encList]
   enc_len [eKey_apply, eAct_apply, hrep]
 
 private theorem length_prepEntry_le {d : Desc} {p : List Bool} {e : Key × Act}

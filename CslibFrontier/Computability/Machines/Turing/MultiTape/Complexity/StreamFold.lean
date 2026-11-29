@@ -79,7 +79,7 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
     (fun x => by rw [hL x, encPair_apply]; rfl)
     ⟨_, _, inferInstance, tmn, htn⟩ ⟨_, _, inferInstance, tme, hte⟩
     hf.computableTidilyInTimeAndSpace
-    (fun x => by simp [hg x])
+    (fun x => by simp [hg x, encUnit_apply])
     (roundCost := fun x _ => K * (lMax x + 1) ^ d)
     (sMax := fun x => K * (lMax x + 1) ^ d)
     (lMax := lMax)

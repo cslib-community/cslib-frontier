@@ -38,8 +38,8 @@ open Cslib Cslib.Complexity Cslib.Complexity.EasyWitness Turing Turing.MultiTape
 private theorem polyTime_length :
     ComputableInPolyTime (fun x : List Bool => x.length) encBits encNat :=
   ComputableInO.lengthNat.computableInPolyTime
-    (.of_forall_le 1 1 fun l => by simp)
-    (.of_forall_le 1 1 fun l => by simp)
+    (.of_forall_le 1 1 fun l => by simp [encBits_apply])
+    (.of_forall_le 1 1 fun l => by simp [encBits_apply])
 
 /-- The time of the equality test on a pair of words. -/
 private def eqTime (p : List Bool × List Bool) : ℕ :=

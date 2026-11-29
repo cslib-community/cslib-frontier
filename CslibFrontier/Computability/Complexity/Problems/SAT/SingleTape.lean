@@ -113,8 +113,7 @@ private theorem dataLength_le (k : ℕ) :
 private theorem satEqualityFamilyLength_eq (k : ℕ) :
     satEqualityFamilyLength k = 44 * dataLength k := by
   have framed : 2 * (encClause encNat tautology).length + 1 = 21 := by decide
-  simp only [satEqualityFamilyLength, padding, encCNF, length_encList,
-    List.map_replicate,
+  simp only [satEqualityFamilyLength, padding, encCNF, length_encList, List.map_replicate,
     List.sum_replicate, smul_eq_mul]
   change 2 * dataLength k + 2 * dataLength k * (2 * (encClause encNat tautology).length + 1) = _
   rw [framed]

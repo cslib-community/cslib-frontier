@@ -90,7 +90,7 @@ theorem optionToList {α : Type} (enc : α ↪ List Bool) :
       (encOption enc) encBits 1 1 :=
     ((of_frame (f := frame) (encIn := encBits) (encMid := encBits) fun _ => rfl).comp htail).mono
   exact (ite_le (isSome enc) hframe (const []) (by decide) (by decide)).of_enc_eq fun o => by
-    cases o <;> simp
+    cases o <;> simp [encList_cons]
 
 /-- **The head of a framed list**, as an option, in linear time and space. -/
 @[fun_prop]

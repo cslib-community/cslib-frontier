@@ -304,8 +304,7 @@ private theorem length_encPi_le_add {Index Value : Type} [Fintype Index]
     (enc : Value ↪ List Bool) (f g : Index → Value) (c : ℕ)
     (h : ∀ i, (enc (g i)).length ≤ (enc (f i)).length + c) :
     (encPi enc g).length ≤ (encPi enc f).length + Fintype.card Index * (2 * c) := by
-  simp only [encPi_apply, length_encList, List.map_ofFn, List.sum_ofFn,
-    Function.comp_def]
+  simp only [encPi_apply, length_encList, List.map_ofFn, List.sum_ofFn, Function.comp_def]
   calc _ ≤ ∑ i : Fin (Fintype.card Index),
         ((2 * (enc (f ((Fintype.equivFin Index).symm i))).length + 1) + 2 * c) :=
         Finset.sum_le_sum fun i _ => by have := h ((Fintype.equivFin Index).symm i); omega

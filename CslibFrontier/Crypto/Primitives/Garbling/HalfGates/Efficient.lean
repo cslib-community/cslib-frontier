@@ -214,13 +214,11 @@ private theorem length_evalGateCut_le (k w : ℕ) (body : List Bool)
         [])
       (labels.getD (BitString.boundedBinaryValue labels.length
         (((body.drop pos).drop w).take w).reverse - 1) [])
-    simp only [length_encPair, length_encList, List.map_append, List.sum_append,
-      List.map_cons,
+    simp only [length_encPair, length_encList, List.map_append, List.sum_append, List.map_cons,
       List.map_nil, List.sum_cons, List.sum_nil, encBits_apply, encUnary_apply,
       List.length_replicate]
     omega
-  · simp only [length_encPair, length_encList, List.map_append, List.sum_append,
-      List.map_cons,
+  · simp only [length_encPair, length_encList, List.map_append, List.sum_append, List.map_cons,
       List.map_nil, List.sum_cons, List.sum_nil, encBits_apply, encUnary_apply,
       List.length_replicate, List.length_take]
     omega
@@ -553,8 +551,7 @@ private theorem zeroWords_polyTime :
     (hk.prod (hn.prod offset_polyTime)) data_polyTime.snd'.snd' hinit (zeroStep_polyTime hf)
     (growth := fun x => 2 * (x.1 + 2) + 1) (hgrowth.polyBounded_length.mono fun x => by simp)
     (fun x ws gate _ => by
-      simp only [zeroStep, length_encList, List.map_append, List.sum_append,
-        List.map_cons,
+      simp only [zeroStep, length_encList, List.map_append, List.sum_append, List.map_cons,
         List.map_nil, List.sum_cons, List.sum_nil, encBits_apply, List.length_take]
       omega)
   convert hfold using 1

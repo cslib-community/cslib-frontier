@@ -129,8 +129,7 @@ private theorem length_encList_coverStep_le {G : Graph} (C : List ℕ) {e : ℕ 
   have h2 := (length_le_encList_of_mem encNat h2).trans hV
   unfold coverStep
   split_ifs
-  · simp only [length_encList, List.map_append, List.sum_append, List.map_cons,
-      List.map_nil,
+  · simp only [length_encList, List.map_append, List.sum_append, List.map_cons, List.map_nil,
       List.sum_cons, List.sum_nil]
     omega
   · omega

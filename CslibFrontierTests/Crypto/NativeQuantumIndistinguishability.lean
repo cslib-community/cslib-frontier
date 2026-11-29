@@ -74,10 +74,10 @@ theorem test_bitFamily (j n : ℕ) (x : List Bool) :
   change [y ⟨0, by omega⟩].headD false = _
   rw [List.headD_cons, ← readBit_of_lt y (by omega),
     GateCode.readBit_classicalRun_swapCodes (by omega) (by omega),
-    readBit_inputState (by simp [encUnary_apply]; omega)]
+    readBit_inputState (by simp [encPair_apply, encUnary_apply, encBits_apply]; omega)]
   simp only [encPair_apply, encUnary_apply, encBits_apply, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_append_right (by simp)]
-  simp
+  rw [List.getElem?_append_right (by simp [length_frame])]
+  simp [length_frame]
 
 /-- Certain first bit `true`. -/
 noncomputable def trueEnsemble (_ : ℕ) : PMF (List Bool) :=

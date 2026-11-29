@@ -141,7 +141,7 @@ example (n : ℕ) :
     cca2Phase2Oracle encBits tagDecrypt n [] [false] ((), [false]) () = pure ([], ()) ∧
     cca2Phase2Oracle encBits tagDecrypt n [] [false] ((), []) () = pure ([], ()) ∧
     cca2Phase2Oracle encBits tagDecrypt n [] [false] ((), [true]) () = pure ([true], ()) := by
-  simp [cca2Phase2Oracle, tagDecrypt, encOption]
+  simp [cca2Phase2Oracle, tagDecrypt, encOption, encBits_apply]
 
 /-- At zero width the actual correct encrypted-key fixture has identical real and ideal
 oracle games for every adversary, including arbitrary adaptive query sequences. -/

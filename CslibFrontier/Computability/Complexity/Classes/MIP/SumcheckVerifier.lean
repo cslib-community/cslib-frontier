@@ -79,7 +79,7 @@ theorem isOraclePPTOn_verifyRounds {α : Type} {e : α ↪ List Bool} {p d width
     have hclaim := length_encNat_mono (show Polynomial.evalCoeffListMod (p a) r cs ≤ p a by omega)
     have hlist : (encList encNat (s.challenges ++ [r])).length =
         (encList encNat s.challenges).length + 2 * (encNat r).length + 1 := by
-      simp [Nat.add_assoc]
+      simp [length_encList, Nat.add_assoc]
     change (encWordState (s.advance (p a) cs r)).length ≤ _
     dsimp only [WordState.advance]
     change (encNat r).length ≤ _ at hlen

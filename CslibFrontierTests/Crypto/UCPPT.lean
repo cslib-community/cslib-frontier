@@ -389,7 +389,7 @@ theorem coinStore_reply_grows_with_state (s : List Bool) :
     change _ ∈ OracleComp.support (ProbOracleComp.sample _)
     rw [ProbOracleComp.support_sample, hdec]
     exact hsupp
-  · simp [coinPartyPort, WordPort.party, coinInputPort, encOption_some]
+  · simp [coinPartyPort, WordPort.party, coinInputPort, encOption_some, encBits_apply]
 
 /-! ### 3. Interactive environment witness and `SubstitutionGrowth` integration -/
 
@@ -636,7 +636,7 @@ theorem coinStore_wordRun_delivers_coin
           (List.take 2 (coinPartyPort.reply (some [x]))) = some [x] := by
       intro x
       have hlen : (coinPartyPort.reply (some [x])).length = 2 := by
-        simp [coinPartyPort, WordPort.party, coinInputPort, encOption_some]
+        simp [coinPartyPort, WordPort.party, coinInputPort, encOption_some, encBits_apply]
       rw [List.take_of_length_le (by omega), coinPartyPort.replyDecoder.decode_enc]
     simp only [hfit, Bool.true_xor, PMF.map_apply, ProbComp.eval_uniform,
       PMF.uniformOfFintype_apply, Fintype.card_bool]

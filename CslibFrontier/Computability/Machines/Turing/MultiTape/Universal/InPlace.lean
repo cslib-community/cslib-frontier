@@ -152,7 +152,7 @@ public lemma inTr_run_symbol (n : ℕ) (v : List Bool) :
   induction n with
   | zero => simp [Translator.run, tok]
   | succ n ih =>
-    simp [List.replicate_succ, Translator.run, ih, tok]
+    simp [List.replicate_succ, frame_cons, Translator.run, ih, tok]
 
 /-- The events of an input made of a framed word, a framed list of symbols `x` and anything else
 are the events of the symbols of `x`. -/
@@ -163,7 +163,7 @@ public theorem inTr_events_frame (w : List Bool) (x : List ℕ) (v : List Bool) 
     induction x with
     | nil => simp
     | cons n x ih =>
-      simp [List.append_assoc, encUnary_apply, inTr_run_symbol, ih]
+      simp [encList_cons, List.append_assoc, encUnary_apply, inTr_run_symbol, ih]
   rw [Translator.events, show inTr.q₀ = .descMarker from rfl, inTr_run_frame, frame_eq_doubled,
     List.append_assoc, hx, List.singleton_append]
   simp [Translator.run, inTr_run_steps]

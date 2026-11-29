@@ -28,7 +28,7 @@ size bounded by their vertex and edge counts together with the descriptor length
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.PCP.Encoded
 

@@ -67,7 +67,7 @@ polynomial time with unary output, such as a number of vertices, is a polynomial
 relation (`Cslib.Complexity.IsPolyEquivalence.of_key`).
 
 The distillation is computed in time polynomial in the length `t + 2 (|x₁| + ⋯ + |xₜ|)` of the
-encoded list `[x₁, …, xₜ]` (`Turing.MultiTapeTM.encList`, `length_encList`);
+encoded list `[x₁, …, xₜ]` (`Turing.MultiTapeTM.encList`, `Turing.MultiTapeTM.length_encList`);
 [BodlaenderJansenKratsch2014, Definition 4] bounds the time by a polynomial in `∑ |xᵢ|`. A bound
 polynomial in `∑ |xᵢ|` is also polynomial in the encoded length, so the time hypothesis here is
 weaker, and the theorem correspondingly stronger; the two agree up to the polynomial when no

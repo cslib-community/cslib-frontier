@@ -488,8 +488,7 @@ private theorem prod_le_two_pow_length (vs : List (List ℕ × List ℕ)) (f : L
     have hlen : (encVertices (v :: vs)).length =
         2 * (2 * (encList encNat v.1).length + 1 + (encList encNat v.2).length) + 1 +
           (encVertices vs).length := by
-      rw [length_encList, List.map_cons, List.sum_cons, ← length_encList,
-        length_encPair]
+      rw [length_encList, List.map_cons, List.sum_cons, ← length_encList, length_encPair]
     rw [List.map_cons, List.prod_cons, hlen]
     calc f v * (vs.map f).prod
         ≤ 2 ^ (encList encNat v.2).length * 2 ^ (encVertices vs).length := Nat.mul_le_mul hv hvs

@@ -68,7 +68,7 @@ theorem headOrEmpty_mem_PromiseQMA :
     | nil => rfl
     | cons b x =>
       change b = true at hx
-      simp [hx]
+      simp [encBits_apply, hx]
   · refine le_of_eq (UniformVerifierFamily.acceptProb_eq_zero_of_forall_ket _ _ (fun z => ?_) ψ)
     rw [acceptProb_readWitness_ket]
     change ¬x.headD true = true at hx

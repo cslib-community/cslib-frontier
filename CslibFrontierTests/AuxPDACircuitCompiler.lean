@@ -412,7 +412,7 @@ example :
       (∀ w, ∃ seed, (C w).IsMinIsolating ((C w).generatedGateWeight seed)) := by
   have hmem : {w | dyck1Balance 0 w = true} ∈ LogCFL encBits :=
     ⟨0, Unit, Unit, inferInstance, inferInstance, dyck1AuxPDA, 0, fun w => w.length + 1,
-      PolyBounded.of_forall_le 1 1 fun w => by simp,
+      PolyBounded.of_forall_le 1 1 fun w => by simp [encBits_apply],
       dyck1_decides.mono (fun _ => by simp) (fun _ => le_rfl)⟩
   obtain ⟨N, C, out, -, -, -, -, -, -, -, -, -, hpoly, hnorm, heval, -, hiso, -, -⟩ :=
     LogCFL.exists_normalForm_circuit_family_certified hmem

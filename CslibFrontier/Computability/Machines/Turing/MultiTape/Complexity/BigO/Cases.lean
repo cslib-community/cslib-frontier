@@ -73,7 +73,7 @@ private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → �
           obtain ⟨u, hs, -⟩ := hh s
           rw [hs, dropFrame_frame_append, List.length_drop, List.length_append]
           omega
-        simp only [encBits_apply]
+        simp only [encBits, Function.Embedding.refl_apply]
         omega
   have h₂ : ComputableInO (fun s => (h s).2) encS encA (fun s => (encS s).length)
       (fun s => (encS s).length) :=
@@ -185,9 +185,9 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
         of_linear (.of_dropFrame fun p => rfl)
       refine ((of_linear (.of_isEmpty (f := List.isEmpty) (encIn := encBits) fun _ => rfl)).comp
         hd).of_enc_eq (fun p => ?_) |>.mono 2 (fun p => ?_) (fun p => ?_)
-      · obtain ⟨x, _ | a⟩ := p <;> simp [enc]
+      · obtain ⟨x, _ | a⟩ := p <;> simp [enc, dropFrame_frame_append]
       all_goals
-        enc_len [enc, encPair_apply, dropFrame_frame_append, encBits_apply]
+        enc_len [enc, encPair_apply, dropFrame_frame_append, encBits, Function.Embedding.refl_apply]
     refine ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
       Bool.not).inO_one.comp
       he).of_enc_eq (fun p => ?_) |>.mono 2 (fun p => ?_) (fun p => ?_)
@@ -200,7 +200,7 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
   have hN : ComputableInO N ((Function.Embedding.subtype _).trans enc) encP
       (fun s => ((Function.Embedding.subtype _).trans enc s).length)
       (fun s => ((Function.Embedding.subtype _).trans enc s).length) :=
-    of_linear (.of_unframe fun ⟨⟨x, o⟩, _⟩ => by simp [enc, N])
+    of_linear (.of_unframe fun ⟨⟨x, o⟩, _⟩ => by simp [enc, N, unframe_frame_append])
   have hS := keepFrame_drop (encP := encP) (encA := encA)
     (encS := (Function.Embedding.subtype _).trans enc) (h := S) 1
     fun ⟨⟨x, o⟩, ho⟩ => by

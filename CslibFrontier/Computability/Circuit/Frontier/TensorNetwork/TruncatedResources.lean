@@ -115,8 +115,7 @@ private theorem length_encList_spec_le (vs : List (List ℕ × T)) (d : ℕ × �
   induction vs with
   | nil => simp
   | cons v vs ih =>
-    enc_len [length_encList, List.map_cons, List.map_map, List.sum_cons,
-      Function.comp_def,
+    enc_len [length_encList, List.map_cons, List.map_map, List.sum_cons, Function.comp_def,
       add_one_mul] at ih ⊢
 
 /-- **The size of a call.** The input of the contraction at a digit point is at most

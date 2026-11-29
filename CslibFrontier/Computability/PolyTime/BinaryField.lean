@@ -78,7 +78,7 @@ theorem computableInPolyTime_modBits :
         omega
       · exact h.2)
     (size := fun p => 3 * p.1.length + 1) (.of_forall_le 3 1 fun p => by simp; omega)
-    (fun p consumed state _ h => by simp; omega)).1
+    (fun p consumed state _ h => by simp [encPair_apply]; omega)).1
   exact (snd encBits encBits).comp h
 
 /-- The binary digits of a unary natural. -/

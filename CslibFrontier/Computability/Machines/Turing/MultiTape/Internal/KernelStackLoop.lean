@@ -617,8 +617,8 @@ private lemma runs_pop_stack (ea : List Bool) (stk : List γ) :
       ring
     rw [ho] at this
     refine (by simpa [encOption_some] using this : RunsBetween _ _ _ _ _).mono ?_ ?_
-    · simp
-    · simp
+    · simp [length_frame]
+    · simp [length_frame]
 
 end Stack
 

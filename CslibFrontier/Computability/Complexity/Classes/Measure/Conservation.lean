@@ -225,7 +225,7 @@ theorem computableInPolyTime_diagBits
         (ComputableInPolyTime.const []))
   exact ComputableInPolyTime.iterate_of_bounded_growth (count := fun n => n)
     (init := fun _ => z) (by fun_prop) (by fun_prop) hstep (growth := 1)
-    fun w => by simp [diagStep]
+    fun w => by simp [diagStep, encBits_apply]
 
 /-- Membership of `y`, read from the first `|z| + 2 * N` bits of the diagonal sequence. -/
 private def memDiag (dhat : ℕ × List Bool → ℕ) (z : List Bool) (p : List Bool × ℕ) : Bool :=

@@ -59,7 +59,7 @@ private abbrev joined (A : ℕ → Finset (Fin n) → Machine J E)
   decode_enc := fun ⟨a, d⟩ => by
     change ((ca κ C).decode (unframe (encPair _ _ (a, d))),
       (cd κ C).decode (dropFrame (encPair _ _ (a, d)))) = (a, d)
-    simp [(ca κ C).decode_enc, (cd κ C).decode_enc] }
+    simp [unframe_frame_append, dropFrame_frame_append, (ca κ C).decode_enc, (cd κ C).decode_enc] }
 
 variable {A : ℕ → Finset (Fin n) → Machine J E} {D : ℕ → Finset (Fin n) → Machine I J}
 

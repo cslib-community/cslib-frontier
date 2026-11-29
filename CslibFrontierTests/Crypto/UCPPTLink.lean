@@ -731,7 +731,7 @@ private def readAuxEcho : Environment 2 (List Bool) (List Bool) Unit Unit :=
 private theorem readAuxEcho_link_answer (κ : ℕ) (z : List Bool) :
     (honestWordEcho κ ∅).link (readAuxEcho κ z) = pure (z.reverse.headD false) := by
   simp [Machine.link, readAuxEcho, honestWordEcho, StateT.run, lastEchoBit,
-    echoPartyPort, WordPort.party, msgPort, encOption_some]
+    echoPartyPort, WordPort.party, msgPort, encOption_some, encBits_apply]
 
 private theorem readAuxEcho_isPPT : readAuxEcho.IsPPT echoPartyPort unitPort := by
   let iE := WordInterface.exec echoPartyPort unitPort
@@ -776,7 +776,7 @@ private theorem readAuxEcho_link_isOraclePPT :
       ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure] at hx
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
     change (echoPartyPort.reply (some e.aux)).length ≤ e.aux.length + 1
-    simp [echoPartyPort, WordPort.party, msgPort, encOption_some]
+    simp [echoPartyPort, WordPort.party, msgPort, encOption_some, encBits_apply]
   · intro x _
     exact .pure _ _ _
 

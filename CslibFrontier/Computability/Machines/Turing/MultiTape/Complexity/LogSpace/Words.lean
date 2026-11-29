@@ -251,7 +251,7 @@ theorem optionGetD (d : β) :
 /-- Forming a singleton framed list in logarithmic space. -/
 theorem listSingleton :
     ComputableInLogSpace (fun b : β => [b]) encOut (encList encOut) :=
-  of_frame fun b => by simp
+  of_frame fun b => by simp [encList_cons, encList_nil]
 
 /-- Prepending a computed element to a computed framed list in logarithmic space. -/
 theorem listCons {f₁ : α → β} {f₂ : α → List β} (h₁ : ComputableInLogSpace f₁ encIn encOut)

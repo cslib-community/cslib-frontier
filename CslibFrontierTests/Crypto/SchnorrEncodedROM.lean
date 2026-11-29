@@ -38,7 +38,7 @@ example : (Decoder.bits.pair Decoder.bits).decode [true, true] = ([true], []) :=
 
 example : ¬ ∃ p, encPair encBits encBits p = [true, true] := by
   rintro ⟨p, hp⟩
-  have hfalse : false ∈ encPair encBits encBits p := by simp [frame_eq]
+  have hfalse : false ∈ encPair encBits encBits p := by simp [encPair_apply, frame]
   rw [hp] at hfalse
   simp at hfalse
 

@@ -88,8 +88,8 @@ theorem mem_PromiseBPTIME_linear_of_verifier_roundTrip {Q : PromiseProblem (List
     (fun x w hw => by
       simp only [encBits_apply, encPair_apply, List.length_append, length_frame, hw]
       nlinarith)
-    (fun x hx => (hbound x _ (by simp)).1 hx)
-    fun x hx => (hbound x _ (by simp)).2 hx
+    (fun x hx => (hbound x _ (by simp [encBits_apply])).1 hx)
+    fun x hx => (hbound x _ (by simp [encBits_apply])).2 hx
 
 /-- The lift of `BPTIME` is contained in `PromiseBPTIME`, at a concrete bound. -/
 example : promiseClass (BPTIME encBits fun n => n) ⊆ PromiseBPTIME encBits fun n => n :=

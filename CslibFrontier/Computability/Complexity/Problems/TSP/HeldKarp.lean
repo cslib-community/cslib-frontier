@@ -479,7 +479,7 @@ private theorem evens_odds_streamEmit (L : List Row) :
           (fun p => encList encRow (if p.1 then [p.2] else [])) b L := by
   match L with
   | [] => intro b; cases b <;> rfl
-  | [a] => intro b; cases b <;> simp [evens, odds, streamEmit]
+  | [a] => intro b; cases b <;> simp [evens, odds, streamEmit, encList_cons, encList_nil]
   | a :: b' :: rest =>
     intro b
     have ih := evens_odds_streamEmit rest b
@@ -1736,7 +1736,7 @@ private theorem computableInO_tmOptCost :
         listMax, List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, max_self,
         encList_nil, encUnary_apply, List.length_replicate, encRow, List.length_nil]
       have hlen_st : (encHKState (([], 0), ([[]] : List Row))).length ≤ 12 := by
-        simp [encHKState, encUnary_apply,
+        simp [encHKState, encPair_apply, encList_cons, encList_nil, encUnary_apply,
           Turing.MultiTapeTM.frame, encRow]
       omega
     | succ n =>

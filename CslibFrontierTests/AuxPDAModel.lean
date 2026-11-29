@@ -213,7 +213,7 @@ private lemma dyck1_halts_and_count (w : List Bool) :
 private theorem dyck1_mem_UAuxPDA : dyck1 ∈ UAuxPDA encBits := by
   refine ⟨0, Unit, Unit, inferInstance, inferInstance, dyck1Machine, 0,
     fun w => w.length + 1, fun w => if dyck1Balance 0 w then 1 else 0,
-    PolyBounded.of_forall_le 1 1 fun w => by simp, fun w => ?_,
+    PolyBounded.of_forall_le 1 1 fun w => by simp [encBits_apply], fun w => ?_,
     fun w => by dsimp only; split_ifs <;> omega,
     fun w => by dsimp only; simp only [dyck1, Set.mem_ofPred_eq]; split_ifs <;> simp [*]⟩
   obtain ⟨hH, hC⟩ := dyck1_halts_and_count w w 0 (by simp) (by simp) []

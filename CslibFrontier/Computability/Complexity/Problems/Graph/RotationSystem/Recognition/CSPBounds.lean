@@ -39,7 +39,7 @@ theorem scopes_add_constraints_le {Rel V : Type} (encRel : Rel ↪ List Bool) (e
     have hs := length_le_length_encList encV c.scope
     have he : (encCSP encRel encV (c :: F)).length =
         2 * (encConstraint encRel encV c).length + 1 + (encCSP encRel encV F).length := by
-      simp only [encCSP, encList_cons, List.length_append, length_frame]
+      simp only [encCSP, length_encList, List.map_cons, List.sum_cons]
     rw [he]
     enc_len [encConstraint_apply, List.map_cons, List.sum_cons]
 

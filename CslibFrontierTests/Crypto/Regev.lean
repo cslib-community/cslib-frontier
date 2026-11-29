@@ -204,7 +204,7 @@ private theorem wordAdaptiveAdversary_isPPT : wordAdaptiveAdversary.IsPPT := by
     subst hchoice
     simp
   · intro _ _ _ _ _
-    simp [Encryption.ChoiceOut.msgs, encBool_apply]
+    simp [Encryption.ChoiceOut.msgs, encPair_apply, encBool_apply]
 
 -- Both the per-bit and hidden-bit multi-challenge Decision-LWE distinguishers are uniform strict
 -- PPT for any polynomial-time query schedule, and yield asymptotic Q-query security.

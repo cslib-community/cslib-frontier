@@ -333,6 +333,6 @@ theorem ComputableInLogSpace.map_range {α β : Type} {e : α ↪ List Bool} {en
   refine hraw.congr fun a => ?_
   induction List.range (r a) with
   | nil => rfl
-  | cons i l ih => simp [List.flatMap_cons, ih]
+  | cons i l ih => simp [List.flatMap_cons, encList_cons, ih]
 
 end Turing.MultiTapeTM

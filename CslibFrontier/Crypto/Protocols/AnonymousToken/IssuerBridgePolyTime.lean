@@ -1613,7 +1613,7 @@ theorem isOraclePPT_bridgeAdversaryWord {PolicyState : Type}
             (Nat.pow_le_pow_left (by simp only [encBits_apply]; omega) pd)))
         have hqdec : (encDraftQuery (draftQueryDecoder.decode req.2)).length ≤ qDecBound a :=
           (hdecBound req.2).trans (Nat.mul_le_mul_left dc
-            (Nat.pow_le_pow_left (by simp; omega) dd))
+            (Nat.pow_le_pow_left (by simp [encBits_apply]; omega) dd))
         have hpstSame : (encP st.policyState).length ≤ (encP a.2).length + (k + 1) * pStep a := by
           calc (encP st.policyState).length ≤ (encP a.2).length + k * pStep a := hpstLen
             _ ≤ (encP a.2).length + (k + 1) * pStep a := by nlinarith

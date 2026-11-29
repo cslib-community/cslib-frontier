@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Nat.Bitwise
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Data.List.GetD
 
@@ -124,7 +123,7 @@ theorem lowBits_inSpace :
     rw [iterate_lowBitsStep]
     have hcursor := length_encNat_le_self i
     have hout : (encList encBool (Cslib.BitString.lowBits i p.2)).length = 3 * i := by
-      simp only [length_encList_encBool, Cslib.BitString.length_lowBits]
+      simp [length_encList, encBool_apply, Nat.mul_comm]
     change
       (encPair encNat (encPair encNat (encList encBool))
         (p.2, i, Cslib.BitString.lowBits i p.2)).length ≤ 8 * B p

@@ -210,7 +210,7 @@ private theorem poly_repair :
   rcases state with ⟨g, k⟩
   unfold repairStep
   cases repairPair input.body input.labels g <;>
-    simp [length_flip, encUnary_apply]; omega
+    simp [length_encList, length_flip, encUnary_apply]; omega
 
 attribute [local fun_prop] poly_repair
 

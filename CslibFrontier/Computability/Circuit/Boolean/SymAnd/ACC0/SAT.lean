@@ -817,7 +817,7 @@ private theorem length_encList_streamAnyEval_le (r : SymOutParam × List ℕ) :
     (encList encBool (streamAnyEval r)).length ≤ 3 * r.2.length := by
   rcases r with ⟨p, l⟩
   induction l with
-  | nil => simp [streamAnyEval]
+  | nil => simp [streamAnyEval, encList_nil]
   | cons z zs ih =>
     simp only [streamAnyEval, List.flatMap_cons, encList_append, List.length_append,
       List.length_cons] at ih ⊢
