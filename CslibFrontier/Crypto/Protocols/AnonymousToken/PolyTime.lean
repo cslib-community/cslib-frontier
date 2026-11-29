@@ -1046,7 +1046,9 @@ def WordExtractedAdversary.toTyped (A : WordExtractedAdversary) (n : ℕ) (ck : 
         encOption encBits <$> ProbOracleComp.query (wordRequestDecoder.decode req.2))
       (A n (encWordPair (spk, ck)))
 
-private theorem computableInPolyTime_requestOutputPayload :
+/-- Extracting `Request.outputPayload` from a bit-string `Request` is computable in plain
+polynomial time. -/
+theorem computableInPolyTime_requestOutputPayload :
     ComputableInPolyTime
       (Request.outputPayload :
         Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
@@ -1067,7 +1069,9 @@ private theorem computableInPolyTime_requestOutputPayload :
     fun_prop
   exact ((ComputableInPolyTime.sumElim his hsp).comp heq).of_enc_eq fun r => by cases r <;> rfl
 
-private theorem computableInPolyTime_requestElim {γ δ : Type}
+/-- Dependent case elimination on a computed `Request` runs in plain polynomial time whenever both
+the `.issue` and `.spend` branches do. -/
+theorem computableInPolyTime_requestElim {γ δ : Type}
     {encG : γ ↪ List Bool} {encD : δ ↪ List Bool}
     {req : γ → Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {f : γ → δ}
@@ -1163,7 +1167,9 @@ private theorem computableInPolyTime_acceptLocal
       cases p.2 <;>
         simp [acceptLocal, Credit.target, SpendRequest.inputNote, pairScheme, requestEquiv]
 
-private theorem computableInPolyTime_hasSpentNullifier :
+/-- `Conservation.hasSpentNullifier` on bit-string logs and `(ctx, nf)` pairs runs in plain
+polynomial time. -/
+theorem computableInPolyTime_hasSpentNullifier :
     ComputableInPolyTime
       (fun p : List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) ×
           (List Bool × List Bool) =>
@@ -1279,7 +1285,9 @@ private theorem findNoteForgery_eq_find
       · simpa [spends, h] using ih
       · simp [spends, h]
 
-private theorem computableInPolyTime_findNoteForgery :
+/-- `Conservation.findNoteForgery` on bit-string accepted request logs runs in plain
+polynomial time. -/
+theorem computableInPolyTime_findNoteForgery :
     ComputableInPolyTime
       (findNoteForgery :
         List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
