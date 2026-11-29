@@ -4883,6 +4883,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPos
 public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan
 public import CslibFrontier.Foundations.Algebra.BigOperators.WriteSteps
+public import CslibFrontier.Computability.Complexity.Problems.VectorPartition.PiecewiseQuasipoly
 public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.EntrySpace
 public import CslibFrontier.Crypto.Computational.Encryption.HalfBlockPRP
@@ -6289,6 +6290,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Rows
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.TransientWindow
+public import CslibFrontier.Computability.Complexity.Problems.VectorPartition.Basic
 public import CslibFrontier.Computability.Complexity.Classes.ParityP
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin
 public import CslibFrontier.Computability.Complexity.Classes.BPP
