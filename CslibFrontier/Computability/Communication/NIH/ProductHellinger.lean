@@ -457,119 +457,87 @@ private theorem pi_apply_eq_branch_mul_cond (ν : ∀ j, PMF (X j)) (s : Fin k)
     rw [ite_eq_right hsb] at hc
     rw [← mul_assoc, ← hc, zero_mul]
 
+private theorem leafDist_speak_branch (s : Fin k) (send : X s → Bool)
+    (p₀ p₁ : NIHProtocol X Z) (ν : ∀ j, PMF (X j))
+    (b : Bool) (pb : NIHProtocol X Z)
+    (inj : Fin pb.leafCount → Fin (p₀.leafCount + p₁.leafCount))
+    (hinj : ∀ (x : ∀ j, X j) (ℓ : Fin pb.leafCount),
+      inj ℓ = (NIHProtocol.speak s send p₀ p₁).leaf x ↔ send (x s) = b ∧ pb.leaf x = ℓ)
+    (ℓ : Fin pb.leafCount) :
+    ((NIHProtocol.speak s send p₀ p₁).leafDist ν (inj ℓ)).toReal =
+      branchProb (ν s) send b *
+        (pb.leafDist (Function.update ν s (condBool (ν s) send b)) ℓ).toReal := by
+  classical
+  have : ∀ j, Fintype (X j) := fun j ↦ Fintype.ofFinite (X j)
+  have hlhs : ((NIHProtocol.speak s send p₀ p₁).leafDist ν (inj ℓ)).toReal =
+      ∑ x : ∀ j, X j,
+        if send (x s) = b ∧ pb.leaf x = ℓ then (Cslib.Probability.PMF.pi ν x).toReal else 0 := by
+    let ℓ' : Fin (NIHProtocol.speak s send p₀ p₁).leafCount := inj ℓ
+    change (PMF.map (NIHProtocol.speak s send p₀ p₁).leaf
+      (Cslib.Probability.PMF.pi ν) ℓ').toReal = _
+    rw [PMF.map_apply, tsum_fintype,
+      ENNReal.toReal_sum (fun x _ ↦ by
+        split_ifs
+        · exact PMF.apply_ne_top _ _
+        · exact ENNReal.zero_ne_top)]
+    refine Finset.sum_congr rfl fun x _ ↦ ?_
+    change (if inj ℓ = (NIHProtocol.speak s send p₀ p₁).leaf x then
+        Cslib.Probability.PMF.pi ν x else 0).toReal = _
+    by_cases h : send (x s) = b ∧ pb.leaf x = ℓ
+    · rw [ite_eq_left ((hinj x ℓ).mpr h), ite_eq_left h]
+    · rw [ite_eq_right (mt (hinj x ℓ).mp h), ite_eq_right h, ENNReal.toReal_zero]
+  have hrhs : (pb.leafDist (Function.update ν s (condBool (ν s) send b)) ℓ).toReal =
+      ∑ x : ∀ j, X j,
+        if pb.leaf x = ℓ then
+          (Cslib.Probability.PMF.pi (Function.update ν s (condBool (ν s) send b)) x).toReal
+        else 0 := by
+    rw [NIHProtocol.leafDist, PMF.map_apply, tsum_fintype,
+      ENNReal.toReal_sum (fun x _ ↦ by
+        split_ifs
+        · exact PMF.apply_ne_top _ _
+        · exact ENNReal.zero_ne_top)]
+    refine Finset.sum_congr rfl fun x _ ↦ ?_
+    by_cases hleaf : pb.leaf x = ℓ
+    · subst hleaf; simp
+    · simp [hleaf, Ne.symm hleaf]
+  rw [hlhs, hrhs, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun x _ ↦ ?_
+  by_cases hleaf : pb.leaf x = ℓ
+  · simp only [hleaf, and_true, ↓reduceIte]
+    exact pi_apply_eq_branch_mul_cond ν s send b x
+  · simp [hleaf]
+
 /-- Leaf mass at a `speak` node splits cleanly across the left (`castAdd`) and right (`natAdd`)
 children by weighting with `branchProb (ν s) send false / true`. -/
 private theorem leafDist_speak_castAdd (s : Fin k) (send : X s → Bool)
     (p₀ p₁ : NIHProtocol X Z) (ν : ∀ j, PMF (X j)) (ℓ : Fin p₀.leafCount) :
     ((NIHProtocol.speak s send p₀ p₁).leafDist ν (Fin.castAdd p₁.leafCount ℓ)).toReal =
       branchProb (ν s) send false *
-        (p₀.leafDist (Function.update ν s (condBool (ν s) send false)) ℓ).toReal := by
-  classical
-  have : ∀ j, Fintype (X j) := fun j ↦ Fintype.ofFinite (X j)
-  have hlhs : ((NIHProtocol.speak s send p₀ p₁).leafDist ν (Fin.castAdd p₁.leafCount ℓ)).toReal =
-      ∑ x : ∀ j, X j,
-        if send (x s) = false ∧ p₀.leaf x = ℓ then (Cslib.Probability.PMF.pi ν x).toReal
-        else 0 := by
-    let ℓ' : Fin (NIHProtocol.speak s send p₀ p₁).leafCount := Fin.castAdd p₁.leafCount ℓ
-    change (PMF.map (NIHProtocol.speak s send p₀ p₁).leaf
-      (Cslib.Probability.PMF.pi ν) ℓ').toReal = _
-    rw [PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun x _ ↦ by
-        split_ifs
-        · exact PMF.apply_ne_top _ _
-        · exact ENNReal.zero_ne_top)]
-    refine Finset.sum_congr rfl fun x _ ↦ ?_
-    change (if (Fin.castAdd p₁.leafCount ℓ : Fin (p₀.leafCount + p₁.leafCount)) =
-        (NIHProtocol.speak s send p₀ p₁).leaf x then Cslib.Probability.PMF.pi ν x else 0).toReal = _
+        (p₀.leafDist (Function.update ν s (condBool (ν s) send false)) ℓ).toReal :=
+  leafDist_speak_branch s send p₀ p₁ ν false p₀ (Fin.castAdd p₁.leafCount) (fun x ℓ ↦ by
     rw [NIHProtocol.leaf_speak]
     cases h : send (x s)
-    · simp only [Bool.cond_false, Fin.castAdd_inj, true_and]
-      by_cases hleaf : p₀.leaf x = ℓ
-      · subst hleaf; simp
-      · simp [hleaf, Ne.symm hleaf]
-    · have hne : Fin.castAdd p₁.leafCount ℓ ≠ Fin.natAdd p₀.leafCount (p₁.leaf x) := by
-        intro heq
+    · simp only [Bool.cond_false, Fin.castAdd_inj, true_and, eq_comm]
+    · have hne : Fin.castAdd p₁.leafCount ℓ ≠ Fin.natAdd p₀.leafCount (p₁.leaf x) := fun heq ↦ by
         have hv := congrArg Fin.val heq
         simp only [Fin.val_castAdd, Fin.val_natAdd] at hv
         omega
-      simp only [Bool.cond_true, hne, ite_false, ENNReal.toReal_zero, Bool.true_eq_false,
-        false_and]
-  have hrhs : (p₀.leafDist (Function.update ν s (condBool (ν s) send false)) ℓ).toReal =
-      ∑ x : ∀ j, X j,
-        if p₀.leaf x = ℓ then
-          (Cslib.Probability.PMF.pi (Function.update ν s (condBool (ν s) send false)) x).toReal
-        else 0 := by
-    rw [NIHProtocol.leafDist, PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun x _ ↦ by
-        split_ifs
-        · exact PMF.apply_ne_top _ _
-        · exact ENNReal.zero_ne_top)]
-    refine Finset.sum_congr rfl fun x _ ↦ ?_
-    by_cases hleaf : p₀.leaf x = ℓ
-    · subst hleaf; simp
-    · simp [hleaf, Ne.symm hleaf]
-  rw [hlhs, hrhs, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ ↦ ?_
-  by_cases hleaf : p₀.leaf x = ℓ
-  · simp only [hleaf, and_true, ↓reduceIte]
-    exact pi_apply_eq_branch_mul_cond ν s send false x
-  · simp [hleaf]
+      simp [hne]) ℓ
 
 private theorem leafDist_speak_natAdd (s : Fin k) (send : X s → Bool)
     (p₀ p₁ : NIHProtocol X Z) (ν : ∀ j, PMF (X j)) (ℓ : Fin p₁.leafCount) :
     ((NIHProtocol.speak s send p₀ p₁).leafDist ν (Fin.natAdd p₀.leafCount ℓ)).toReal =
       branchProb (ν s) send true *
-        (p₁.leafDist (Function.update ν s (condBool (ν s) send true)) ℓ).toReal := by
-  classical
-  have : ∀ j, Fintype (X j) := fun j ↦ Fintype.ofFinite (X j)
-  have hlhs : ((NIHProtocol.speak s send p₀ p₁).leafDist ν (Fin.natAdd p₀.leafCount ℓ)).toReal =
-      ∑ x : ∀ j, X j,
-        if send (x s) = true ∧ p₁.leaf x = ℓ then (Cslib.Probability.PMF.pi ν x).toReal
-        else 0 := by
-    let ℓ' : Fin (NIHProtocol.speak s send p₀ p₁).leafCount := Fin.natAdd p₀.leafCount ℓ
-    change (PMF.map (NIHProtocol.speak s send p₀ p₁).leaf
-      (Cslib.Probability.PMF.pi ν) ℓ').toReal = _
-    rw [PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun x _ ↦ by
-        split_ifs
-        · exact PMF.apply_ne_top _ _
-        · exact ENNReal.zero_ne_top)]
-    refine Finset.sum_congr rfl fun x _ ↦ ?_
-    change (if (Fin.natAdd p₀.leafCount ℓ : Fin (p₀.leafCount + p₁.leafCount)) =
-        (NIHProtocol.speak s send p₀ p₁).leaf x then Cslib.Probability.PMF.pi ν x else 0).toReal = _
+        (p₁.leafDist (Function.update ν s (condBool (ν s) send true)) ℓ).toReal :=
+  leafDist_speak_branch s send p₀ p₁ ν true p₁ (Fin.natAdd p₀.leafCount) (fun x ℓ ↦ by
     rw [NIHProtocol.leaf_speak]
     cases h : send (x s)
-    · have hne : Fin.natAdd p₀.leafCount ℓ ≠ Fin.castAdd p₁.leafCount (p₀.leaf x) := by
-        intro heq
+    · have hne : Fin.natAdd p₀.leafCount ℓ ≠ Fin.castAdd p₁.leafCount (p₀.leaf x) := fun heq ↦ by
         have hv := congrArg Fin.val heq
         simp only [Fin.val_natAdd, Fin.val_castAdd] at hv
         omega
-      simp only [Bool.cond_false, hne, ite_false, ENNReal.toReal_zero, Bool.false_eq_true,
-        false_and]
-    · simp only [Bool.cond_true, Fin.natAdd_inj, true_and]
-      by_cases hleaf : p₁.leaf x = ℓ
-      · subst hleaf; simp
-      · simp [hleaf, Ne.symm hleaf]
-  have hrhs : (p₁.leafDist (Function.update ν s (condBool (ν s) send true)) ℓ).toReal =
-      ∑ x : ∀ j, X j,
-        if p₁.leaf x = ℓ then
-          (Cslib.Probability.PMF.pi (Function.update ν s (condBool (ν s) send true)) x).toReal
-        else 0 := by
-    rw [NIHProtocol.leafDist, PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun x _ ↦ by
-        split_ifs
-        · exact PMF.apply_ne_top _ _
-        · exact ENNReal.zero_ne_top)]
-    refine Finset.sum_congr rfl fun x _ ↦ ?_
-    by_cases hleaf : p₁.leaf x = ℓ
-    · subst hleaf; simp
-    · simp [hleaf, Ne.symm hleaf]
-  rw [hlhs, hrhs, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ ↦ ?_
-  by_cases hleaf : p₁.leaf x = ℓ
-  · simp only [hleaf, and_true, ↓reduceIte]
-    exact pi_apply_eq_branch_mul_cond ν s send true x
-  · simp [hleaf]
+      simp [hne]
+    · simp only [Bool.cond_true, Fin.natAdd_inj, true_and, eq_comm]) ℓ
 
 /-- Bhattacharyya coefficient of `leafDist` splits across the two children of a `speak` node. -/
 private theorem bhattacharyya_leafDist_speak (s : Fin k) (send : X s → Bool)
@@ -882,6 +850,31 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
       ring
     -- Splitting `nodeH` and `treeH` across children `p₀`, `p₁`.
     set ΔH := Real.sqrt (P₀ * prodAt w₀ w₁ s) * η
+    have hsqrt_self : ∀ r : Fin k, r = s →
+        Real.sqrt (prodW w₀L * prodAt w₀L w₁L r) =
+          Real.sqrt (P₀ * prodAt w₀ w₁ r) * Real.sqrt (a₀ * b₀) ∧
+        Real.sqrt (prodW w₀R * prodAt w₀R w₁R r) =
+          Real.sqrt (P₀ * prodAt w₀ w₁ r) * Real.sqrt (a₁ * b₁) := by
+      intro r hrs
+      subst hrs
+      rw [hP₀L, hP₀R, prodAt_update_self_mul, prodAt_update_self_mul]
+      refine ⟨?_, ?_⟩
+      · rw [show P₀ * a₀ * (prodAt w₀ w₁ r * b₀) = (P₀ * prodAt w₀ w₁ r) * (a₀ * b₀) by ring]
+        exact Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)) _
+      · rw [show P₀ * a₁ * (prodAt w₀ w₁ r * b₁) = (P₀ * prodAt w₀ w₁ r) * (a₁ * b₁) by ring]
+        exact Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)) _
+    have hsqrt_ne : ∀ r : Fin k, r ≠ s →
+        Real.sqrt (prodW w₀L * prodAt w₀L w₁L r) =
+          Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₀ ∧
+        Real.sqrt (prodW w₀R * prodAt w₀R w₁R r) =
+          Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₁ := by
+      intro r hrs
+      rw [hP₀L, hP₀R, prodAt_update_ne_mul _ _ hrs, prodAt_update_ne_mul _ _ hrs]
+      refine ⟨?_, ?_⟩
+      · rw [show P₀ * a₀ * (prodAt w₀ w₁ r * a₀) = (P₀ * prodAt w₀ w₁ r) * (a₀ * a₀) by ring,
+          Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)), Real.sqrt_mul_self ha₀]
+      · rw [show P₀ * a₁ * (prodAt w₀ w₁ r * a₁) = (P₀ * prodAt w₀ w₁ r) * (a₁ * a₁) by ring,
+          Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)), Real.sqrt_mul_self ha₁]
     have hnode_split : nodeH w₀L w₁L + nodeH w₀R w₁R = nodeH w₀ w₁ + ΔH := by
       classical
       unfold nodeH
@@ -892,43 +885,29 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
           ((P₀ + prodAt w₀ w₁ r) / 2 - Real.sqrt (P₀ * prodAt w₀ w₁ r)) +
             if r = s then ΔH else 0 := by
         by_cases hrs : r = s
-        · subst hrs
-          rw [ite_eq_left rfl, hP₀L, hP₀R, prodAt_update_self_mul, prodAt_update_self_mul]
-          have hL : Real.sqrt (P₀ * a₀ * (prodAt w₀ w₁ r * b₀)) =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) * Real.sqrt (a₀ * b₀) := by
-            rw [show P₀ * a₀ * (prodAt w₀ w₁ r * b₀) = (P₀ * prodAt w₀ w₁ r) * (a₀ * b₀) by ring]
-            exact Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)) _
-          have hR : Real.sqrt (P₀ * a₁ * (prodAt w₀ w₁ r * b₁)) =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) * Real.sqrt (a₁ * b₁) := by
-            rw [show P₀ * a₁ * (prodAt w₀ w₁ r * b₁) = (P₀ * prodAt w₀ w₁ r) * (a₁ * b₁) by ring]
-            exact Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)) _
-          rw [hL, hR]
+        · obtain ⟨hL, hR⟩ := hsqrt_self r hrs
+          rw [hL, hR, ite_eq_left hrs]
+          subst hrs
+          rw [hP₀L, hP₀R, prodAt_update_self_mul, prodAt_update_self_mul]
           have h1 : P₀ * a₀ + P₀ * a₁ = P₀ := by rw [← mul_add, ha_sum, mul_one]
           have h2 : prodAt w₀ w₁ r * b₀ + prodAt w₀ w₁ r * b₁ = prodAt w₀ w₁ r := by
             rw [← mul_add, hb_sum, mul_one]
           simp only [ΔH, η]
           linarith
-        · rw [ite_eq_right hrs, add_zero, hP₀L, hP₀R, prodAt_update_ne_mul _ _ hrs,
+        · obtain ⟨hL, hR⟩ := hsqrt_ne r hrs
+          rw [hL, hR, ite_eq_right hrs, add_zero, hP₀L, hP₀R, prodAt_update_ne_mul _ _ hrs,
             prodAt_update_ne_mul _ _ hrs]
-          have hL : Real.sqrt (P₀ * a₀ * (prodAt w₀ w₁ r * a₀)) =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₀ := by
-            rw [show P₀ * a₀ * (prodAt w₀ w₁ r * a₀) = (P₀ * prodAt w₀ w₁ r) * (a₀ ^ 2) by ring,
-              Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)), Real.sqrt_sq ha₀]
-          have hR : Real.sqrt (P₀ * a₁ * (prodAt w₀ w₁ r * a₁)) =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₁ := by
-            rw [show P₀ * a₁ * (prodAt w₀ w₁ r * a₁) = (P₀ * prodAt w₀ w₁ r) * (a₁ ^ 2) by ring,
-              Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)), Real.sqrt_sq ha₁]
-          rw [hL, hR]
           have h1 : P₀ * a₀ + P₀ * a₁ = P₀ := by rw [← mul_add, ha_sum, mul_one]
           have h2 : prodAt w₀ w₁ r * a₀ + prodAt w₀ w₁ r * a₁ = prodAt w₀ w₁ r := by
             rw [← mul_add, ha_sum, mul_one]
-          have h3 : Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₀ + Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₁ =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) := by rw [← mul_add, ha_sum, mul_one]
+          have h3 : Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₀ +
+              Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₁ = Real.sqrt (P₀ * prodAt w₀ w₁ r) := by
+            rw [← mul_add, ha_sum, mul_one]
           linarith
       simp_rw [hterm]
       rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ s, ite_eq_left (Finset.mem_univ s)]
     have htree_split :
-        treeH (.speak s send p₀ p₁) w₀ w₁ ν₀ ν₁ =
+        treeH (NIHProtocol.speak s send p₀ p₁) w₀ w₁ ν₀ ν₁ =
           ΔH + treeH p₀ w₀L w₁L ν₀L ν₁L + treeH p₁ w₀R w₁R ν₀R ν₁R := by
       classical
       unfold treeH
@@ -939,16 +918,17 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
                 ((NIHProtocol.speak s send p₀ p₁).leafDist (Function.update ν₀ r (ν₁ r)))) =
             (if r = s then ΔH else 0) +
               (Real.sqrt (prodW w₀L * prodAt w₀L w₁L r) *
-                (1 - bhattacharyya (p₀.leafDist ν₀L)
-                  (p₀.leafDist (Function.update ν₀L r (ν₁L r)))) +
-               Real.sqrt (prodW w₀R * prodAt w₀R w₁R r) *
-                (1 - bhattacharyya (p₁.leafDist ν₀R)
-                  (p₁.leafDist (Function.update ν₀R r (ν₁R r))))) := by
+                  (1 - bhattacharyya (p₀.leafDist ν₀L)
+                    (p₀.leafDist (Function.update ν₀L r (ν₁L r)))) +
+                Real.sqrt (prodW w₀R * prodAt w₀R w₁R r) *
+                  (1 - bhattacharyya (p₁.leafDist ν₀R)
+                    (p₁.leafDist (Function.update ν₀R r (ν₁R r))))) := by
         rw [bhattacharyya_leafDist_speak s send p₀ p₁ ν₀ (Function.update ν₀ r (ν₁ r))]
         by_cases hrs : r = s
-        · subst hrs
-          rw [ite_eq_left rfl, Function.update_self, hP₀L, hP₀R,
-            prodAt_update_self_mul, prodAt_update_self_mul]
+        · obtain ⟨hL, hR⟩ := hsqrt_self r hrs
+          rw [hL, hR, ite_eq_left hrs]
+          subst hrs
+          simp only [Function.update_self]
           have huL : Function.update (Function.update ν₀ r (ν₁ r)) r (condBool (ν₁ r) send false) =
               Function.update ν₀L r (ν₁L r) := by
             funext j; by_cases h : j = r <;> simp [ν₀L, ν₁L, h]
@@ -956,19 +936,10 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
               Function.update ν₀R r (ν₁R r) := by
             funext j; by_cases h : j = r <;> simp [ν₀R, ν₁R, h]
           rw [huL, huR]
-          have hL : Real.sqrt (P₀ * a₀ * (prodAt w₀ w₁ r * b₀)) =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) * Real.sqrt (a₀ * b₀) := by
-            rw [show P₀ * a₀ * (prodAt w₀ w₁ r * b₀) = (P₀ * prodAt w₀ w₁ r) * (a₀ * b₀) by ring]
-            exact Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)) _
-          have hR : Real.sqrt (P₀ * a₁ * (prodAt w₀ w₁ r * b₁)) =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) * Real.sqrt (a₁ * b₁) := by
-            rw [show P₀ * a₁ * (prodAt w₀ w₁ r * b₁) = (P₀ * prodAt w₀ w₁ r) * (a₁ * b₁) by ring]
-            exact Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)) _
-          rw [hL, hR]
           simp only [ΔH, η, a₀, a₁, b₀, b₁, ν₀L, ν₀R]
           ring
-        · rw [ite_eq_right hrs, zero_add, Function.update_of_ne (Ne.symm hrs), hP₀L, hP₀R,
-            prodAt_update_ne_mul _ _ hrs, prodAt_update_ne_mul _ _ hrs]
+        · obtain ⟨hL, hR⟩ := hsqrt_ne r hrs
+          rw [hL, hR, ite_eq_right hrs, zero_add, Function.update_of_ne (Ne.symm hrs)]
           have huL : Function.update (Function.update ν₀ r (ν₁ r)) s (condBool (ν₀ s) send false) =
               Function.update ν₀L r (ν₁L r) := by
             funext j
@@ -985,19 +956,28 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
             · by_cases hjs : j = s
               · subst hjs; simp [ν₀R, ν₁R, Ne.symm hrs]
               · simp [ν₀R, ν₁R, hjr, hjs]
-          rw [huL, huR]
-          have hL : Real.sqrt (P₀ * a₀ * (prodAt w₀ w₁ r * a₀)) =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₀ := by
-            rw [show P₀ * a₀ * (prodAt w₀ w₁ r * a₀) = (P₀ * prodAt w₀ w₁ r) * (a₀ ^ 2) by ring,
-              Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)), Real.sqrt_sq ha₀]
-          have hR : Real.sqrt (P₀ * a₁ * (prodAt w₀ w₁ r * a₁)) =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₁ := by
-            rw [show P₀ * a₁ * (prodAt w₀ w₁ r * a₁) = (P₀ * prodAt w₀ w₁ r) * (a₁ ^ 2) by ring,
-              Real.sqrt_mul (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ r)), Real.sqrt_sq ha₁]
-          rw [hL, hR, Real.sqrt_mul_self ha₀, Real.sqrt_mul_self ha₁]
-          have h1 : Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₀ + Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₁ =
-              Real.sqrt (P₀ * prodAt w₀ w₁ r) := by rw [← mul_add, ha_sum, mul_one]
-          linarith only [h1]
+          rw [huL, huR, Real.sqrt_mul_self ha₀, Real.sqrt_mul_self ha₁]
+          have hsum_bc :
+              Real.sqrt (P₀ * prodAt w₀ w₁ r) *
+                  (1 - (a₀ * bhattacharyya (p₀.leafDist ν₀L)
+                      (p₀.leafDist (Function.update ν₀L r (ν₁L r))) +
+                    a₁ * bhattacharyya (p₁.leafDist ν₀R)
+                      (p₁.leafDist (Function.update ν₀R r (ν₁R r))))) =
+                Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₀ *
+                  (1 - bhattacharyya (p₀.leafDist ν₀L)
+                    (p₀.leafDist (Function.update ν₀L r (ν₁L r)))) +
+                Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₁ *
+                  (1 - bhattacharyya (p₁.leafDist ν₀R)
+                    (p₁.leafDist (Function.update ν₀R r (ν₁R r)))) := by
+            have h1 : a₀ + a₁ = 1 := ha_sum
+            calc
+              _ = Real.sqrt (P₀ * prodAt w₀ w₁ r) *
+                    (a₀ + a₁ - (a₀ * bhattacharyya (p₀.leafDist ν₀L)
+                        (p₀.leafDist (Function.update ν₀L r (ν₁L r))) +
+                      a₁ * bhattacharyya (p₁.leafDist ν₀R)
+                        (p₁.leafDist (Function.update ν₀R r (ν₁R r))))) := by rw [h1]
+              _ = _ := by ring
+          exact hsum_bc
       change (∑ r : Fin k, Real.sqrt (P₀ * prodAt w₀ w₁ r) *
           (1 - bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist ν₀)
             ((NIHProtocol.speak s send p₀ p₁).leafDist (Function.update ν₀ r (ν₁ r))))) = _
