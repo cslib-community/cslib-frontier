@@ -686,6 +686,7 @@ public import CslibFrontier.Foundations.Data.Code.Griesmer
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Admission
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListSearch
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Para
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Delivery
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
@@ -3514,6 +3515,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CycleBlock
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicProg
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamList
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.CounterCall
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeRehash
 public import CslibFrontier.DataStructure.Memory.Frame
@@ -3846,6 +3848,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.Simplification
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathData
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.ExactLengthVerifier
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.CountdownLoop
 public import CslibFrontier.Computability.Languages.InnerProduct
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProvidersCorrect
@@ -8795,6 +8798,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 public import CslibFrontier.Probability.MoserTardos.Coupling
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFold
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Amplification
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
