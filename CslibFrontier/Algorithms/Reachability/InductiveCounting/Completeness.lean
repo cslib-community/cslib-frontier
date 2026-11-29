@@ -311,22 +311,22 @@ theorem bounded_initial : Bounded N width (initial N source) := by
 /-- Honest choices yield an accepting replay whenever no bad vertex is reachable. -/
 theorem accepts_complete (hsource : source < N) (hwidth : N ≤ 2 ^ width)
     (hsafe : Safe N source edge bad) : Accepts N width source edge bad := by
-  suffices h : ∀ n s, rank N width s = n → Invariant N edge bad source s →
+  suffices h : ∀ s, Invariant N edge bad source s →
       Bounded N width s → Honest N width edge source s →
       ∃ bs, (replay N width source edge bad s bs).phase = .accept by
-    exact h _ _ rfl (invariant_initial hsource) bounded_initial (honest_initial hsource)
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro s hr hi hb hh
+    exact h _ (invariant_initial hsource) bounded_initial (honest_initial hsource)
+  intro s
+  induction s using (measure (rank N width)).wf.induction with
+  | h s ih =>
+    intro hi hb hh
     by_cases hs : halted s = true
     · refine ⟨[], ?_⟩
       cases hp : s.phase <;> simp_all [halted, Honest, replay]
     · obtain ⟨b, hh'⟩ := exists_honest_step hsource hwidth (fun _ _ => hsafe) hi hb hh
       have hr' := rank_advance_lt (N := N) (width := width) (source := source)
         (answer edge bad s) b (Bool.eq_false_iff.mpr hs)
-      obtain ⟨bs, hbs⟩ := ih _ (by simpa only [step, hr] using hr')
-        (step N width source edge bad s b) rfl (invariant_advance hsource hi b)
+      obtain ⟨bs, hbs⟩ := ih (step N width source edge bad s b)
+        hr' (invariant_advance hsource hi b)
         (bounded_advance _ _ hb) hh'
       exact ⟨b :: bs, hbs⟩
 
@@ -349,18 +349,18 @@ theorem exists_replay_done_final (hsource : source < N) (hwidth : N ≤ 2 ^ widt
       (replay N width source edge bad (initial N source) bs).finalScan = true ∧
       (replay N width source edge bad (initial N source) bs).selected =
         (replay N width source edge bad (initial N source) bs).count := by
-  suffices h : ∀ n s, rank N width s = n → Invariant N edge bad source s →
+  suffices h : ∀ s, Invariant N edge bad source s →
       Bounded N width s → Honest N width edge source s → s.phase ≠ .accept →
       ∃ bs, (replay N width source edge bad s bs).phase = .done ∧
         (replay N width source edge bad s bs).finalScan = true ∧
         (replay N width source edge bad s bs).selected =
           (replay N width source edge bad s bs).count by
-    exact h _ _ rfl (invariant_initial hsource) bounded_initial (honest_initial hsource)
+    exact h _ (invariant_initial hsource) bounded_initial (honest_initial hsource)
       (by simp [initial, hsource])
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro s hr hi hb hh hna
+  intro s
+  induction s using (measure (rank N width)).wf.induction with
+  | h s ih =>
+    intro hi hb hh hna
     by_cases hdone : s.phase = .done ∧ s.finalScan = true
     · simp only [Honest, Invariant, hdone.1] at hh hi
       exact ⟨[], hdone.1, hdone.2, fullPrefix_end hh hi.1.1 hi.2.2⟩
@@ -370,8 +370,8 @@ theorem exists_replay_done_final (hsource : source < N) (hwidth : N ≤ 2 ^ widt
         (fun hp hf => absurd ⟨hp, hf⟩ hdone) hi hb hh
       have hr' := rank_advance_lt (N := N) (width := width) (source := source)
         (answer edge bad s) b (Bool.eq_false_iff.mpr hs)
-      obtain ⟨bs, hbs⟩ := ih _ (by simpa only [step, hr] using hr')
-        (step N width source edge bad s b) rfl (invariant_advance hsource hi b)
+      obtain ⟨bs, hbs⟩ := ih (step N width source edge bad s b)
+        hr' (invariant_advance hsource hi b)
         (bounded_advance _ _ hb) hh' (advance_ne_accept hna hdone)
       exact ⟨b :: bs, hbs⟩
 
