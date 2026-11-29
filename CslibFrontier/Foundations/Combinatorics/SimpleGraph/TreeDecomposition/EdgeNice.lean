@@ -19,6 +19,13 @@ This module extends nice tree decompositions (`SimpleGraph.NiceTreeDecomposition
 `introduceEdge` bags, modeling tree decompositions whose nodes are `leaf`, `introduceVertex`,
 `introduceEdge`, `forget`, and `join` bags where every edge of `G` is introduced exactly once.
 
+## Scope and Provenance
+
+Follows the standard edge-introducing nice tree decomposition conversion of Kloks (1994) and
+Cygan et al., *Parameterized Algorithms* (2015), §7.2 (Lemma 7.4). Intended for undirected
+treewidth dynamic programming consumers that introduce each undirected edge of `G` exactly once
+(distinct from ordered-arc `NiceTree` refinements that distinguish arc orientations).
+
 ## Main definitions and results
 
 * `Cslib.SimpleGraph.EdgeNiceTree`: inductive syntax with `size`, `bag`, `maxBagCard`,
@@ -29,8 +36,6 @@ This module extends nice tree decompositions (`SimpleGraph.NiceTreeDecomposition
   decomposition into an `EdgeNiceTreeDecomposition` without increasing width.
 * `Cslib.SimpleGraph.exists_pinnedEdgeNiceTree`: constructs a valid `EdgeNiceTree` whose
   root bag is a prescribed pair `{a, b}` without exceeding `width + 2`.
-* `Cslib.SimpleGraph.exists_induced_treeDecomposition`: restricts any tree decomposition
-  to an induced subgraph without increasing width.
 -/
 
 public section
@@ -447,6 +452,29 @@ private theorem insertEdges_invariants (G : SimpleGraph V) [Fintype V] [Decidabl
         · exact hcovR e hl u w heq hR_uw
         · exact fun h => hl (hsubR h)
 
+private theorem insertEdges_complete [Fintype V] {G : SimpleGraph V} [DecidableRel G.Adj]
+    (P : SimpleGraph.NiceTree V) (hPlv : P.LocalValid)
+    (hPcov : ∀ ⦃u v : V⦄, G.Adj u v → P.CoversFinset {u, v}) :
+    let res := insertEdges G P G.edgeFinset
+    res.1.LocalValid G ∧
+    res.1.bag = P.bag ∧
+    res.1.subtreeVerts = P.subtreeVerts ∧
+    (∀ e : Sym2 V, e ∈ res.1.subtreeEdges ↔ e ∈ G.edgeFinset) ∧
+    res.1.maxBagCard = P.maxBagCard ∧
+    res.1.size = P.size + G.edgeFinset.card := by
+  obtain ⟨hbag, hverts, hmax, hsub, hedge, hlv, hsz, hcov⟩ :=
+    insertEdges_invariants G P hPlv G.edgeFinset Finset.Subset.rfl
+  set res := insertEdges G P G.edgeFinset
+  have hrem_empty : res.2 = ∅ := by
+    ext e; simp only [Finset.notMem_empty, iff_false]
+    intro he
+    have heG : e ∈ G.edgeFinset := hsub he
+    have hadj : G.Adj e.out.1 e.out.2 := sym2_adj_out (SimpleGraph.mem_edgeFinset.mp heG)
+    exact hcov e heG e.out.1 e.out.2 (Sym2.mk_fst_out_snd_out e).symm (hPcov hadj) he
+  refine ⟨hlv, hbag, hverts, fun e => ?_, hmax, ?_⟩
+  · rw [hedge e, hrem_empty, Finset.sdiff_empty]
+  · rw [hsz, hrem_empty, Finset.sdiff_empty]
+
 /-- **Existence of an `EdgeNiceTreeDecomposition` of width `≤ D.width`**:
 for every finite graph `G` and tree decomposition `D` of `G`, there exists an edge-nice tree
 decomposition `E` of width `≤ D.width` and size `≤ (3 * D.width + 5) * (|V| + 1) + |E(G)|`. -/
@@ -456,23 +484,14 @@ theorem exists_edgeNiceTreeDecomposition {ι : Type*} [Fintype ι] [Fintype V]
       E.width ≤ D.width ∧
       E.size ≤ (3 * D.width + 5) * (Fintype.card V + 1) + G.edgeFinset.card := by
   obtain ⟨N, hNw, hNs⟩ := D.exists_niceTreeDecomposition
-  obtain ⟨hbag, hverts, hmax, hsub, hedge, hlv, hsz, hcov⟩ :=
-    insertEdges_invariants G N.tree N.localValid G.edgeFinset Finset.Subset.rfl
-  set res := insertEdges G N.tree G.edgeFinset
-  have hrem_empty : res.2 = ∅ := by
-    ext e; simp only [Finset.notMem_empty, iff_false]
-    intro he
-    have heG : e ∈ G.edgeFinset := hsub he
-    have hadj : G.Adj e.out.1 e.out.2 := sym2_adj_out (SimpleGraph.mem_edgeFinset.mp heG)
-    exact hcov e heG e.out.1 e.out.2 (Sym2.mk_fst_out_snd_out e).symm (N.exists_adj_mem_bag hadj) he
-  refine ⟨⟨res.1, hlv, hbag.trans N.bag_root, ?_, fun e => ?_⟩, ?_, ?_⟩
+  obtain ⟨hlv, hbag, hverts, hedge, hmax, hsz⟩ :=
+    insertEdges_complete N.tree N.localValid fun _ _ h => N.exists_adj_mem_bag h
+  refine ⟨⟨(insertEdges G N.tree G.edgeFinset).1, hlv, hbag.trans N.bag_root, ?_, hedge⟩, ?_, ?_⟩
   · ext v; simp only [Finset.mem_univ, iff_true, hverts]; exact N.exists_mem_bag v
-  · rw [hedge e, hrem_empty, Finset.sdiff_empty]
-  · change res.1.maxBagCard - 1 ≤ D.width
+  · change (insertEdges G N.tree G.edgeFinset).1.maxBagCard - 1 ≤ D.width
     rw [hmax]; exact hNw
-  · change res.1.size ≤ _
-    rw [hsz, hrem_empty, Finset.sdiff_empty]
-    exact Nat.add_le_add_right hNs _
+  · change (insertEdges G N.tree G.edgeFinset).1.size ≤ _
+    rw [hsz]; exact Nat.add_le_add_right hNs _
 
 /-- Pin two distinct vertices `a, b` into every bag of a `SimpleGraph.NiceTree V`, producing a
 valid `NiceTree V` whose root bag is `insert a (insert b T.bag)` and whose maximum bag size
@@ -651,63 +670,20 @@ theorem exists_pinnedEdgeNiceTree {ι : Type*} [Fintype ι] [Fintype V]
   obtain ⟨hPbag, hPverts, hPmax, hPlv, hPsz, hPcov⟩ :=
     pinPairNiceTree_invariants a b hab N.tree N.localValid
   set P := pinPairNiceTree a b N.tree
-  obtain ⟨hbag, hverts, hmax, hsub, hedge, hlv, hsz, hcov⟩ :=
-    insertEdges_invariants G P hPlv G.edgeFinset Finset.Subset.rfl
-  set res := insertEdges G P G.edgeFinset
-  have hrem_empty : res.2 = ∅ := by
-    ext e; simp only [Finset.notMem_empty, iff_false]
-    intro he
-    have heG : e ∈ G.edgeFinset := hsub he
-    have hadj : G.Adj e.out.1 e.out.2 := sym2_adj_out (SimpleGraph.mem_edgeFinset.mp heG)
-    exact hcov e heG e.out.1 e.out.2 (
-      Sym2.mk_fst_out_snd_out e).symm (hPcov _ (N.exists_adj_mem_bag hadj)) he
-  refine ⟨res.1, hlv, ?_, ?_, fun e => ?_, ?_, ?_⟩
+  obtain ⟨hlv, hbag, hverts, hedge, hmax, hsz⟩ :=
+    insertEdges_complete P hPlv fun _ _ h => hPcov _ (N.exists_adj_mem_bag h)
+  refine ⟨(insertEdges G P G.edgeFinset).1, hlv, ?_, ?_, hedge, ?_, ?_⟩
   · rw [hbag, hPbag, N.bag_root]; rfl
   · ext v; simp only [Finset.mem_univ, iff_true, hverts, hPverts]
     exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (N.exists_mem_bag v))
-  · rw [hedge e, hrem_empty, Finset.sdiff_empty]
-  · change res.1.maxBagCard - 1 ≤ D.width + 2
+  · change (insertEdges G P G.edgeFinset).1.maxBagCard - 1 ≤ D.width + 2
     rw [hmax]
     have hNw' : N.tree.maxBagCard - 1 ≤ D.width := hNw
     omega
-  · rw [hsz, hrem_empty, Finset.sdiff_empty]
+  · rw [hsz]
     have : P.size ≤ 3 * ((3 * D.width + 5) * (Fintype.card V + 1)) :=
       hPsz.trans (Nat.mul_le_mul_left 3 hNs)
     omega
-
-omit [DecidableEq V] in
-/-- Restricting a `SimpleGraph.TreeDecomposition` to the induced subgraph on `S : Set V` preserves
-the width bound `≤ D.width`. -/
-theorem exists_induced_treeDecomposition {ι : Type*} [Fintype ι]
-    {G : SimpleGraph V} (D : G.TreeDecomposition ι) (S : Set V) :
-    ∃ D' : (G.induce S).TreeDecomposition ι, D'.width ≤ D.width := by
-  classical
-  let D' : (G.induce S).TreeDecomposition ι :=
-    { tree := D.tree
-      isTree := D.isTree
-      bag := fun i => (D.bag i).subtype (· ∈ S)
-      exists_mem_bag := fun v => by
-        obtain ⟨i, hi⟩ := D.exists_mem_bag v.val
-        exact ⟨i, Finset.mem_subtype.mpr hi⟩
-      exists_adj_mem_bag := fun {u v} hadj => by
-        obtain ⟨i, hu, hv⟩ := D.exists_adj_mem_bag hadj
-        exact ⟨i, Finset.mem_subtype.mpr hu, Finset.mem_subtype.mpr hv⟩
-      preconnected_bag := fun v => by
-        have heq : { t : ι | v ∈ (D.bag t).subtype (· ∈ S) } = { t : ι | v.val ∈ D.bag t } := by
-          ext t; exact Finset.mem_subtype
-        rw [heq]
-        exact D.preconnected_bag v.val }
-  refine ⟨D', ?_⟩
-  rw [SimpleGraph.TreeDecomposition.width_le_iff]
-  intro i
-  have hsub : (D'.bag i).image Subtype.val ⊆ D.bag i := by
-    intro x hx
-    obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hx
-    exact Finset.mem_subtype.mp hv
-  have hcard : (D'.bag i).card ≤ (D.bag i).card := by
-    rw [← Finset.card_image_of_injective (D'.bag i) Subtype.val_injective]
-    exact Finset.card_le_card hsub
-  exact hcard.trans (D.card_bag_le i)
 
 end DecidableEdgeNice
 
