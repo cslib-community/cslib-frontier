@@ -3687,6 +3687,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 public import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.AllPairs
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjection
+public import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Computability.Circuit.WireNumber
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DeutschJozsa
@@ -8779,6 +8780,7 @@ public import CslibFrontier.GameTheory.Mechanism.Roberts
 public import CslibFrontier.DataStructure.Paging.Basic
 public import CslibFrontier.Computability.PolyTime.CSP.CNFTemplate
 public import CslibFrontier.Computability.Circuit.Frontier.IncidenceComponents
+public import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Gadget
 public import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
