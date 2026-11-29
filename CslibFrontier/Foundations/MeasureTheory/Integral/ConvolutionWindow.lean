@@ -27,7 +27,7 @@ Let `g p : ℝ → ℝ`, with `p` integrable and `p s = 0` for `s > a`, and put
 and `y` is integrable on the window; the signed bound `|∫_{a+T}^{a+T+W} y| ≤ ‖p‖₁ √(W E)` follows
 by `intervalIntegral.abs_integral_le_integral_abs`. The proof is Tonelli's theorem, which
 exchanges the window integral with the integral over `s`, followed by the Cauchy–Schwarz
-inequality on each shifted window `[a + T - s, a + T + W - s] ⊆ (T, ∞)`, of length `W`:
+inequality on each shifted window `(a + T - s, a + T + W - s] ⊆ (T, ∞)`, of length `W`:
 `∫_{window - s} |g| ≤ √W (∫_T^∞ g²)^{1/2}`. No integrability of `g` itself is assumed, so `g`
 may be a kernel that is only square integrable away from the origin.
 
