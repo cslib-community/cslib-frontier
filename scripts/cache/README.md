@@ -223,6 +223,28 @@ standard runner without a commit. A pull request from a branch of this repositor
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
 
+## Cold-cache gate
+
+After a change of `lean-toolchain` or `lake-manifest.json`, no `.lake` snapshot matches until the
+first `main` build on the new pins has saved one, and a build that starts before then compiles
+everything from scratch. The `cold-cache-gate` job (`scripts/ci/cold_cache_gate.py`) holds the
+`lean-checks` job of a pull request or merge group on a standard runner while that `main` build
+runs. It asks every five minutes and lets the build start when `main` has a snapshot for the
+current pins, when the commit itself changes the pins, when no push run of the Lean workflow on
+`main` is queued or in progress, after three consecutive failed checks, or at its deadline.
+`lean-checks` starts whatever the job's result.
+
+A pull request is held for at most 300 minutes. A merge group is held until the merge queue's check
+timeout less 160 minutes (140 for a from-scratch build and a 20-minute margin), counted from the
+creation of its workflow run: 20 minutes after creation at a timeout of 180 minutes, and 200 at
+GitHub's maximum of 360. The script reads the timeout from the rules of `main`, so changing it
+needs no commit, and it does not hold a group whose deadline it cannot establish.
+
+Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or `true`
+(`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit, and delete
+it (`gh variable delete DISABLE_COLD_CACHE_GATE`) to restore it. `DISABLE_CACHE_RESTORE` also
+skips it, since no snapshot is restored then.
+
 ## Merge-queue handoff
 
 After all required checks pass, a merge-group run packages its root `.lake/build` outputs in a
