@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Geometry.Polygonal.Join
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -40,17 +39,6 @@ private def prependRoute {G H : Graph} (D : PolygonalDrawing G)
       · exact hfirst
       · exact hlast
     · exact (D.endpoint_eq (edges e) b).trans (congrArg D.vertex (hEnds e b))⟩
-
-private theorem atEnd_of_eval_eq_endpoint {q : Route} (hsimple : q.IsSimple)
-    (hne : q.start ≠ q.finish) (i : Fin q.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)
-    (b : Bool) (he : q.eval i t = q.endpoint b) : q.AtEnd i t b := by
-  have ht₀ : (0 : ℝ) ∈ Set.Icc 0 1 := Set.left_mem_Icc.mpr zero_le_one
-  have hpos := hsimple.position_eq_of_eval_eq hne i (q.endSegment b) ht
-    (Route.endTime_mem b ht₀) (he.trans (by simp [q.eval_near_end]))
-  rw [q.position_near_end] at hpos
-  cases b
-  · exact hpos
-  · simpa only [Route.AtEnd, ↓reduceIte, sub_zero] using hpos
 
 private noncomputable abbrev interior {G : Graph} {A : PolygonalDrawing G} (i : A.SegmentIndex) :=
   openSegment ℝ (A.segmentStart i) (A.segmentFinish i)
@@ -205,8 +193,10 @@ private theorem prependRoute_hasRegularContacts {G H : Graph} {D : PolygonalDraw
       have hne : q.start ≠ q.finish := fun h =>
         Fin.succ_ne_zero (Fin.last q.bends) (hq.points_injective h).symm
       rcases hpath_vertex w hw hm.1 with rfl | rfl
-      · exact ⟨false, atEnd_of_eval_eq_endpoint hsimple hne k ht false (he.trans hfirst.symm), rfl⟩
-      · exact ⟨true, atEnd_of_eval_eq_endpoint hsimple hne k ht true (he.trans hlast.symm), rfl⟩
+      · exact ⟨false, hsimple.atEnd_of_eval_eq_endpoint hne k ht false (he.trans hfirst.symm),
+          rfl⟩
+      · exact ⟨true, hsimple.atEnd_of_eval_eq_endpoint hne k ht true (he.trans hlast.symm),
+          rfl⟩
     · obtain ⟨b, hb, heq⟩ := hD.vertex_contacts (edges e) k t ht w (hV w hw) he
       exact ⟨b, hb, (hEnds e b).symm.trans heq⟩
   · intro i j
