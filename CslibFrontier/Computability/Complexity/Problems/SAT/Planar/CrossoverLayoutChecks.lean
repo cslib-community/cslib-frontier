@@ -164,8 +164,8 @@ private def rowCheck (e : ℕ × SplitVariable × Route) : Bool :=
 private theorem row_checked (e : ℕ × SplitVariable × Route) (he : e ∈ incidenceRoutes) :
     rowCheck e = true := by
   suffices checked : incidenceRoutes.all rowCheck = true from List.all_eq_true.mp checked e he
-  -- Six rows per kernel reduction bound the peak memory of each certificate.
-  iterate 25 (refine List.all_eq_true_of_take_drop 6 (by decide +kernel) ?_)
+  -- Four rows per kernel reduction bound the peak memory of each certificate.
+  iterate 38 (refine List.all_eq_true_of_take_drop 4 (by decide +kernel) ?_)
   decide +kernel
 
 /-- Exhaustive finite contact certificate for the fixed route table. -/
