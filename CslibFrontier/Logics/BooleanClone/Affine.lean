@@ -25,23 +25,23 @@ relational-clone and polymorphism-based constraint satisfaction arguments.
 
 ## Main definitions
 
-* `CslibFrontier.Logics.BooleanClone.evenParity4`: the four-ary even-parity relation on `Bool`.
+* `Cslib.Logic.BooleanClone.evenParity4`: the four-ary even-parity relation on `Bool`.
 
 ## Main results
 
-* `CslibFrontier.Logics.BooleanClone.evenParity4_nonempty`: `evenParity4` is nonempty.
-* `CslibFrontier.Logics.BooleanClone.evenParity4_selfDual`: `evenParity4` is closed under
+* `Cslib.Logic.BooleanClone.evenParity4_nonempty`: `evenParity4` is nonempty.
+* `Cslib.Logic.BooleanClone.evenParity4_selfDual`: `evenParity4` is closed under
   coordinatewise Boolean negation.
-* `CslibFrontier.Logics.BooleanClone.evenParity4_separatesCoordinates`: distinct coordinates are
+* `Cslib.Logic.BooleanClone.evenParity4_separatesCoordinates`: distinct coordinates are
   separated by tuples in `evenParity4`.
-* `CslibFrontier.Logics.BooleanClone.isPolymorphism_evenParity4_of_parity_clone`: every
+* `Cslib.Logic.BooleanClone.isPolymorphism_evenParity4_of_parity_clone`: every
   positive-arity operation in a Boolean clone containing ternary parity and excluding `orOp` and
   `majority 3` preserves `evenParity4`.
 -/
 
 public section
 
-namespace CslibFrontier.Logics.BooleanClone
+namespace Cslib.Logic.BooleanClone
 
 /-- The four-ary even-parity relation on `Bool`: tuples `(x₀, x₁, x₂, x₃)` with
 `x₀ ⊕ x₁ ⊕ x₂ ⊕ x₃ = false`. -/
@@ -259,4 +259,4 @@ theorem isPolymorphism_evenParity4_of_parity_clone (C : Cslib.Logic.BooleanClone
       funext x; dsimp only [h₃]; congr 1; funext i; fin_cases i <;> rfl
     exact hsquare h₃ hh₃ hb3
 
-end CslibFrontier.Logics.BooleanClone
+end Cslib.Logic.BooleanClone
