@@ -76,9 +76,9 @@ theorem computedWithin_hc_of_hcComponentSize_le {K : Type*} [CommRing K] {d s : 
     at this
   exact this.mono (by gcongr)
 
-/-- **The component size of `HC_d` is quasi-polynomial.** For every characteristic `p` there is
-`d₀` such that over every field of characteristic `p`, for `d ≥ d₀`, a circuit with at most `s`
-gates whose homogeneous component of degree `d` is the Hamiltonian cycle polynomial has
+/-- **A quasi-polynomial lower bound on the component size of `HC_d`.** For every characteristic `p`
+there is `d₀` such that over every field of characteristic `p`, for `d ≥ d₀`, a circuit with at most
+`s` gates whose homogeneous component of degree `d` is the Hamiltonian cycle polynomial has
 `d ^ ((log₂ d) ^ (1/3) / 1600²) < 1 + 3 (d + 1)² (d² + s)`. -/
 theorem rpow_logb_lt_of_hcComponentSize_le (p : ℕ) (hp : p = 0 ∨ p.Prime) :
     ∃ d₀ : ℕ, ∀ (F : Type u) [Field F] [CharP F p], ∀ d ≥ d₀, ∀ s : ℕ,
@@ -88,7 +88,8 @@ theorem rpow_logb_lt_of_hcComponentSize_le (p : ℕ) (hp : p = 0 ∨ p.Prime) :
   obtain ⟨m₀, h⟩ := Arithmetic.size_gt_of_charP.{u} p hp
   exact ⟨m₀, fun F _ _ d hd s hs => (h F d hd _).1 (computedWithin_hc_of_hcComponentSize_le hs)⟩
 
-/-- **Syntactically multilinear circuits for the cycle-and-minor function are quasi-polynomial.**
+/-- **A quasi-polynomial lower bound for syntactically multilinear circuits computing the
+cycle-and-minor function.**
 For every characteristic `p` there is `d₀` such that over every field of characteristic `p`, for
 `d ≥ d₀`, a syntactically multilinear circuit with `s` gates computing the multilinear
 representative of the cycle-and-minor function has
@@ -103,8 +104,8 @@ theorem rpow_logb_lt_size_of_syntacticallyMultilinear (p : ℕ) (hp : p = 0 ∨ 
   exact ⟨d₀, fun F _ _ d hd A hA hf =>
     h F d hd _ (hcComponentSize_le_of_syntacticallyMultilinear A hA hf)⟩
 
-/-- **d-Ds for the cycle-and-minor function are quasi-polynomial.** There is `d₀` such that for
-`d ≥ d₀`, a d-D with `s` gates computing the cycle-and-minor function has
+/-- **A quasi-polynomial lower bound for d-Ds computing the cycle-and-minor function.** There is
+`d₀` such that for `d ≥ d₀`, a d-D with `s` gates computing the cycle-and-minor function has
 `d ^ ((log₂ d) ^ (1/3) / 1600²) < 1 + 3 (d + 1)² (d² + 4 s + 1)`. -/
 theorem Circuit.IsDeterministicDecomposable.rpow_logb_lt_size :
     ∃ d₀ : ℕ, ∀ d ≥ d₀, ∀ c : Circuit Boolean.signature (CycleMinor.inputs d) 1,
@@ -121,7 +122,8 @@ namespace Cslib.BranchingPrograms.NBP
 
 open Cslib.Circuits Cslib.Circuits.CycleMinor
 
-/-- **Read-once parity programs for the cycle-and-minor function are quasi-polynomial.** There is
+/-- **A quasi-polynomial lower bound for read-once parity programs computing the cycle-and-minor
+function.** There is
 `d₀` such that for `d ≥ d₀`, a syntactic read-once parity branching program with `w` wires
 computing the cycle-and-minor function has
 `d ^ ((log₂ d) ^ (1/3) / 1600²) < 1 + 3 (d + 1)² (d² + 2 + 5 w + 1)`. -/
