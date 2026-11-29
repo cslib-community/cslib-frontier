@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
 import CslibFrontier.Languages.Electrical.NetlistCertificate
+import CslibFrontierTests.NetlistText
 
 /-! # Tests for step-response bands
 
@@ -60,18 +61,9 @@ abbrev rlcParsed : ParsedNetlist where
   nodeNames := ["/in".toList, "/mid".toList, "/out".toList]
   branchNames := ["V1".toList, "R1".toList, "L1".toList, "C1".toList]
 
-/-- The netlist read from a text, if it is accepted (kernel-decidable). -/
-def okOf : Except String ParsedNetlist → Option ParsedNetlist
-  | .ok P => some P
-  | .error _ => none
-
-theorem eq_ok_of_okOf {e : Except String ParsedNetlist} {P : ParsedNetlist}
-    (h : okOf e = some P) : e = .ok P := by
-  cases e <;> simp_all [okOf]
-
 /-- **The reading of the text.** -/
 theorem rlcText_parse : parse rlcText = .ok rlcParsed :=
-  eq_ok_of_okOf (by decide +kernel)
+  NetlistText.eq_ok_of_okOf (by decide +kernel)
 
 /-- The certificate of `rlcText`: the decoupling, the realization and a Lyapunov matrix. -/
 def rlcNetCert : NetlistCert where

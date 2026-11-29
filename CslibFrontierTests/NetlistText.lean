@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Languages.Electrical.NetlistText
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -43,8 +44,8 @@ namespace CslibFrontierTests.NetlistText
 open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
 
 /-- The netlist read from a text, if it is accepted (kernel-decidable, unlike equality in
-`Except`). -/
-def okOf : Except String ParsedNetlist → Option ParsedNetlist
+`Except`). Public, for the other netlist-text clients. -/
+@[expose] public def okOf : Except String ParsedNetlist → Option ParsedNetlist
   | .ok P => some P
   | .error _ => none
 
@@ -53,7 +54,8 @@ def errorOf : Except String ParsedNetlist → Option String
   | .ok _ => none
   | .error e => some e
 
-theorem eq_ok_of_okOf {e : Except String ParsedNetlist} {P : ParsedNetlist}
+/-- A text read as `P` by `okOf` is accepted with the netlist `P`. -/
+public theorem eq_ok_of_okOf {e : Except String ParsedNetlist} {P : ParsedNetlist}
     (h : okOf e = some P) : e = .ok P := by
   cases e <;> simp_all [okOf]
 
