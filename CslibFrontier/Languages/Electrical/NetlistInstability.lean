@@ -264,37 +264,21 @@ theorem Guarantee.exists_tendsto_norm_atTop (hg : cert.Guarantee P) (hε : 0 < c
 
 /-- **Consistency with the stability checker.** If a stability certificate `stab` and an
 instability certificate `cert` are both accepted for the same netlist, the rate of `cert` is
-negative: an exponentially stable operating point attracts every trajectory, so none can stay
-away from it at a nonnegative rate. -/
+negative: every trajectory converges to the stable operating point
+(`NetlistCert.Guarantee.tendsto`), the constant one too, so the two operating points agree, and
+then no trajectory can stay away from it at a nonnegative rate. -/
 theorem rate_neg_of_check {stab : NetlistCert} (hs : stab.check P.netlist = true)
     (hu : cert.check P.netlist = true) : cert.inst.rate < 0 := by
   by_contra hε
-  replace hε := not_lt.1 hε
-  obtain ⟨-, -, ⟨M, α, hα, hM⟩, -⟩ := NetlistCert.guarantee_of_check hs
-  obtain ⟨hk, ⟨φ, i, hφ, h0⟩, C, hC, hb⟩ := guarantee_of_check hu
-  set w₀ := realOfList P.netlist.size stab.z₀
-  set w₁ := realOfList P.netlist.size cert.z₀
-  set K := ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - w₀)‖ + ‖WithLp.toLp 2 (w₁ - w₀)‖
-  have hK : 0 ≤ K := by positivity
-  have hlim : Tendsto (fun t : ℝ => M * Real.exp (-(α * t)) * K) atTop (𝓝 0) := by
-    have := (Real.tendsto_exp_atTop.comp (tendsto_id.const_mul_atTop hα)).inv_tendsto_atTop
-    simpa [Real.exp_neg] using (this.const_mul M).mul_const K
-  obtain ⟨t, hlt, ht₀⟩ :=
-    ((hlim.eventually (gt_mem_nhds hC)).and (eventually_ge_atTop (0 : ℝ))).exists
-  have h₁ := hM φ i hφ t ht₀
-  have h₂ := hM _ _ hk t ht₀
-  simp only [Fin.append_castAdd_natAdd] at h₂
-  have h₃ := hb φ i hφ h0 t ht₀
-  have he : 1 ≤ Real.exp (cert.inst.rate * t) := Real.one_le_exp (by positivity)
-  have htri : ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - w₁)‖ ≤
-      ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - w₀)‖ + ‖WithLp.toLp 2 (w₁ - w₀)‖ := by
-    rw [show Fin.append (φ t) (i t) - w₁ = (Fin.append (φ t) (i t) - w₀) - (w₁ - w₀) by abel,
-      WithLp.toLp_sub]
-    exact norm_sub_le _ _
-  have hMK : M * Real.exp (-(α * t)) * K =
-      M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - w₀)‖ +
-        M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (w₁ - w₀)‖ := by ring
-  nlinarith
+  have hs' := NetlistCert.guarantee_of_check hs
+  have hg := guarantee_of_check hu
+  have hz : realOfList P.netlist.size cert.z₀ = realOfList P.netlist.size stab.z₀ := by
+    have := hs'.tendsto hg.1
+    simp only [Fin.append_castAdd_natAdd] at this
+    exact tendsto_nhds_unique tendsto_const_nhds this
+  obtain ⟨φ, i, hφ, hn⟩ := hg.exists_not_tendsto (not_lt.1 hε)
+  rw [hz] at hn
+  exact hn (hs'.tendsto hφ)
 
 end NetlistInstabilityCert
 
