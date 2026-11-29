@@ -273,57 +273,19 @@ private theorem finFunEquivFin_digit {k m : ℕ} (f : Fin k → Fin m) (i : Fin 
   have hidx : i.rev.val = k - 1 - i.val := by rw [Fin.val_rev]; omega
   change Cslib.Radix.digit m (finFunctionFinEquiv (fun j => f j.rev)).val
     (k - 1 - i.val) = _
-  rw [← hidx, Cslib.Radix.digit_eq_div_pow_mod]
-  have h := congrArg (fun g : Fin k → Fin m => (g i.rev).val)
-    (finFunctionFinEquiv.symm_apply_apply (fun j => f j.rev))
-  simpa only [finFunctionFinEquiv_symm_apply_val, Fin.rev_rev] using h
-
-/-- Replace the digit with `remaining` less significant digits after it. -/
-@[expose] def surfaceRadixReplace (radix remaining code value : ℕ) : ℕ :=
-  let weight := radix ^ remaining
-  code - weight * Cslib.Radix.digit radix code remaining + weight * value
+  rw [← hidx, Cslib.Radix.digit_finFunctionFinEquiv, Fin.rev_rev]
 
 private theorem finFunEquivFin_succ_val {k m : ℕ} (f : Fin (k + 1) → Fin m) :
     (finFunEquivFin (k + 1) m f).val =
       (finFunEquivFin k m (fun i => f i.succ)).val + m ^ k * (f 0).val := by
   change (finFunctionFinEquiv (fun j : Fin (k + 1) => f j.rev)).val =
     (finFunctionFinEquiv (fun j : Fin k => f j.rev.succ)).val + m ^ k * (f 0).val
-  rw [finFunctionFinEquiv_apply, finFunctionFinEquiv_apply, Fin.sum_univ_castSucc]
-  simp only [Fin.val_castSucc, Fin.rev_castSucc, Fin.rev_last, Fin.val_last, Nat.mul_comm]
-
-private theorem finFunEquivFin_update_add {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) (v : Fin m) :
-    (finFunEquivFin k m (Function.update f i v)).val + m ^ (k - 1 - i.val) * (f i).val =
-      (finFunEquivFin k m f).val + m ^ (k - 1 - i.val) * v.val := by
-  induction k with
-  | zero => exact i.elim0
-  | succ k ih =>
-    refine Fin.cases ?_ (fun j => ?_) i
-    · have htail : (fun j : Fin k => Function.update f 0 v j.succ) = (fun j => f j.succ) := by
-        funext j
-        exact Function.update_of_ne (Fin.succ_ne_zero j) _ _
-      simp only [finFunEquivFin_succ_val, Fin.val_zero, Nat.succ_sub_one, Nat.sub_zero,
-        htail, Function.update_self]
-      omega
-    · have htail : (fun l : Fin k => Function.update f j.succ v l.succ) =
-          Function.update (fun l => f l.succ) j v := by
-        funext l
-        simp [Function.update, Fin.succ_inj]
-      have hrem : k + 1 - 1 - j.succ.val = k - 1 - j.val := by
-        simp only [Fin.val_succ]
-        omega
-      simp only [hrem, finFunEquivFin_succ_val, htail,
-        Function.update_of_ne (Fin.succ_ne_zero j).symm]
-      have h := ih (fun l => f l.succ) j
-      omega
-
-private theorem finFunEquivFin_replace {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) (v : Fin m) :
-    surfaceRadixReplace m (k - 1 - i.val) (finFunEquivFin k m f).val v.val =
-      (finFunEquivFin k m (Function.update f i v)).val := by
-  have h := finFunEquivFin_update_add f i v
-  have hzero := finFunEquivFin_update_add f i (⟨0, Nat.zero_lt_of_lt v.isLt⟩ : Fin m)
-  simp only [Nat.mul_zero, Nat.add_zero] at hzero
-  simp only [surfaceRadixReplace, finFunEquivFin_digit]
-  omega
+  have htail : (fun j : Fin (k + 1) => f j.rev) ∘ Fin.castSucc =
+      fun j : Fin k => f j.rev.succ := by
+    funext j
+    simp only [Function.comp_apply, Fin.rev_castSucc]
+  rw [finFunctionFinEquiv_snoc, htail]
+  simp only [Fin.rev_last, Nat.mul_comm]
 
 private def workPositionsEquivFin (k s : ℕ) :
     (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
@@ -369,9 +331,8 @@ def boundedSurfaceEquivFin {k mStack mState : ℕ} {StackSym State : Type*}
 
 private theorem finFunEquivFin_const_zero {m : ℕ} (a : Fin m) (ha : a.val = 0) (k : ℕ) :
     (finFunEquivFin k m (fun _ => a)).val = 0 := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp only [finFunEquivFin_succ_val, ih, ha, Nat.mul_zero, Nat.add_zero]
+  change (finFunctionFinEquiv (fun _ : Fin k => a)).val = _
+  simp only [finFunctionFinEquiv_apply, ha, Nat.zero_mul, Finset.sum_const_zero]
 
 private theorem finFunEquivFin_center (k s : ℕ) :
     2 * (finFunEquivFin k (2 * s + 1) (fun _ => ⟨s, by omega⟩)).val + 1 =
@@ -480,8 +441,8 @@ private theorem optionBoolEquivFin_val (value : Option Bool) :
 /-- Replace the symbol under the selected work head and return that tape's ternary word. -/
 @[expose] def BoundedSurfaceDigits.writtenWorkTapeWord
     (d : BoundedSurfaceDigits) (k s tape value : ℕ) : ℕ :=
-  surfaceRadixReplace 3 (2 * s - d.workHead k s tape)
-    (boundedWorkTapeWord k s tape d.workContents) value
+  Cslib.Radix.replaceDigit 3 (boundedWorkTapeWord k s tape d.workContents)
+    (2 * s - d.workHead k s tape) value
 
 /-- The numeric head query recovers the encoded head at the selected tape. -/
 theorem BoundedSurfaceCfg.digits_workHead {k mStack mState : ℕ} {StackSym State : Type*}
@@ -536,12 +497,23 @@ private theorem BoundedSurfaceCfg.digits_writtenWorkTapeWord {k mStack mState : 
       Function.update_comp_eq_of_injective _ (windowEquivFin s).symm.injective,
       Function.comp_update]
   rw [BoundedSurfaceDigits.writtenWorkTapeWord, b.digits_workTapeWord, b.digits_workHead]
-  change surfaceRadixReplace 3 (2 * s - head.val)
-    (finFunEquivFin (2 * s + 1) 3 encodeCells).val (symbolCode value) =
+  change Cslib.Radix.replaceDigit 3 (finFunEquivFin (2 * s + 1) 3 encodeCells).val
+    (2 * s - head.val) (symbolCode value) =
     (finFunEquivFin (2 * s + 1) 3
       (optionBoolEquivFin ∘ newTape ∘ (windowEquivFin s).symm)).val
   rw [hcells, ← optionBoolEquivFin_val]
-  exact finFunEquivFin_replace encodeCells head (optionBoolEquivFin value)
+  have hidx : head.rev.val = 2 * s - head.val := by rw [Fin.val_rev]; omega
+  have hrev : (fun j => Function.update encodeCells head (optionBoolEquivFin value) j.rev) =
+      Function.update (fun j => encodeCells j.rev) head.rev (optionBoolEquivFin value) := by
+    simpa only [Function.comp_def, Fin.rev_rev] using
+      Function.update_comp_eq_of_injective encodeCells Fin.rev_injective head.rev
+        (optionBoolEquivFin value)
+  rw [← hidx]
+  change Cslib.Radix.replaceDigit 3 (finFunctionFinEquiv (fun j => encodeCells j.rev)).val
+    head.rev.val (optionBoolEquivFin value).val =
+      (finFunctionFinEquiv
+        (fun j => Function.update encodeCells head (optionBoolEquivFin value) j.rev)).val
+  rw [hrev, Cslib.Radix.replaceDigit_finFunctionFinEquiv]
 
 /-- Move a work head in the offset coordinates of its window. A move past the window fails. -/
 @[expose] def boundedWorkHeadMove (s head : ℕ) : SignType → Option ℕ
