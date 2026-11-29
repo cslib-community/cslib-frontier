@@ -4458,6 +4458,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference.Boundary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.InputFromTape
 public import CslibFrontier.Crypto.Protocols.Commitment.World
+public import CslibFrontier.Computability.Complexity.Classes.BPP.PHCollapse
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.ExtractMin
 public import CslibFrontier.Foundations.Data.Code.AsymptoticallyGood
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
@@ -6447,6 +6448,7 @@ public import CslibFrontier.Computability.Distributed.SharedMemory.Universal
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 public import CslibFrontier.Logics.Propositional.CSP.ExactlyOne
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+public import CslibFrontier.Computability.Complexity.Classes.BPP.TruthTableDerandomization
 public import CslibFrontier.Computability.Complexity.Problems.STCON.WeightedSubdivisionCall
 public import CslibFrontier.Crypto.Computational.GGM.Security
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Matrix
@@ -8227,6 +8229,7 @@ public import CslibFrontier.DataStructure.SearchTree.Basic
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.Game
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorForestInvariant
 public import CslibFrontier.GameTheory.Bimatrix.ZeroSum
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.SelfHeal
 public import CslibFrontier.Probability.OptimalStopping.ProphetSample
 public import CslibFrontier.Computability.Complexity.Parameterized
@@ -9613,6 +9616,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit
 public import CslibFrontier.Crypto.Computational.SIS.Module
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.EnvyCycle
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Init
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Zachos
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AltExt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.BinaryIteration
