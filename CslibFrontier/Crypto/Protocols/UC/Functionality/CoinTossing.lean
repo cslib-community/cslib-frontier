@@ -96,8 +96,9 @@ structure CoinTossState : Type where
 
 /-- Ideal two-party single-bit coin tossing with unfair abort (Blum (1981), Cleve (1986)):
 samples a fair bit on the second party's first `toss`, hides `coin` until `deliver0` when `0` is
-honest, leaks early when `0` is corrupted, and permits `abort0` (resp. `abort1`) only when `1`
-(resp. `0`) is corrupted and undelivered. -/
+honest, leaks early when `0` is corrupted (so the distribution conditioned on delivery need not be
+fair when `0` is corrupted), and permits `abort0` (resp. `abort1`) only when `1` (resp. `0`) is
+corrupted and target party `0` (resp. `1`) has not yet been delivered. -/
 def fcoin : IdealFunctionality 2 CoinTossInput CoinTossOutput
     CoinTossBackdoor (Option CoinTossStatus) where
   State := CoinTossState

@@ -177,6 +177,15 @@ private def forgedAbortEnv : CTEnv := fun _ _ => do
   let _ ← qNet (.deliverBit false); let _ ← qNet (.deliverBit true)
   return decide ((← queryParty 0 .query) = none ∧ (← queryParty 1 .query) = none)
 
+private def wrongBitAuthEnv : CTEnv := fun _ _ => do
+  let _ ← queryParty 0 .toss; let _ ← queryParty 1 .toss; let _ ← qFcom .deliverCommit
+  let b := match ← qNet .readBit with | .inr (.inl (.bitMsg (some b))) => b | _ => false
+  let _ ← qNet (.deliverBit (!b))
+  let mid0 ← queryParty 0 .query
+  let _ ← qNet (.deliverBit b); let _ ← qFcom .deliverOpen
+  let o0 ← queryParty 0 .query; let o1 ← queryParty 1 .query
+  return decide (mid0 = none ∧ o0 = o1 ∧ o0 ≠ none ∧ o0 ≠ some .abort)
+
 private def corruptRecvEnv (b1 target : Bool) : CTEnv := fun _ _ => do
   let _ ← queryParty 0 .toss; let _ ← qNet (.deliverBit b1)
   return decide ((← queryParty 0 .query) = some (.coin target))
@@ -189,9 +198,10 @@ example (κ : ℕ) (z : List Bool) :
       advantage coinTossProtocol fcoin.toProtocol (dummyAdversary 2 _ _) coinTossSim {0}
         (cleveAbortEnv t) κ z = 0) ∧
     (exec coinTossProtocol (dummyAdversary 2 _ _) ∅ forgedAbortEnv κ z).eval true = 1 ∧
+    (exec coinTossProtocol (dummyAdversary 2 _ _) ∅ wrongBitAuthEnv κ z).eval true = 1 ∧
     (∀ b1 t : Bool, (exec coinTossProtocol (dummyAdversary 2 _ _) {1}
       (corruptRecvEnv b1 t) κ z).eval true = (2 : ℝ≥0∞)⁻¹) := by
-  refine ⟨fun t ht => ?_, ?_, fun b1 t => ?_⟩
+  refine ⟨fun t ht => ?_, ?_, ?_, fun b1 t => ?_⟩
   · have hi : (exec fcoin.toProtocol coinTossSim {0} (cleveAbortEnv t) κ z).eval true =
         (2 : ℝ≥0∞)⁻¹ := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
@@ -202,6 +212,12 @@ example (κ : ℕ) (z : List Bool) :
         simp [PMF.pure_apply])
     exact ⟨by rw [eval_exec_coinToss_eq, hi], hi, advantage_coinToss_eq_zero _ _ _ _⟩
   · rw [eval_exec_coinToss_eq]; run_ideal forgedAbortEnv
+  · rw [eval_exec_coinToss_eq]; run_ideal wrongBitAuthEnv
+    rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.bind_apply, PMF.bind_apply,
+      tsum_fintype, tsum_fintype, Fintype.sum_bool, Fintype.sum_bool]
+    simp only [Bool.not_true, Bool.not_false]
+    run_ideal_step
+    simp [PMF.pure_apply, ENNReal.inv_two_add_inv_two]
   · rw [eval_exec_coinToss_eq]; run_ideal corruptRecvEnv; rw [eval_bind_bool]
     cases t <;> simp
 
