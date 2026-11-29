@@ -31,8 +31,7 @@ not a stable sorting algorithm.
 * `Cslib.BitonicSort.sort`: Batcher's recursive sorter.
 * `Cslib.BitonicSort.mergeVector`, `Cslib.BitonicSort.sortVector`: the same algorithms on
   vectors, storing each layer once.
-* `Cslib.BitonicSort.mergeImpl`, `Cslib.BitonicSort.sortImpl`: compiler implementations of
-  `merge` and `sort` that read the stored vectors.
+* `Cslib.BitonicSort.sortImpl`: compiler implementation of `sort` that reads the stored vector.
 
 ## Main results
 
@@ -40,9 +39,8 @@ not a stable sorting algorithm.
   `Cslib.BitonicSort.sort_perm`: each stage preserves the multiset of complete records.
 * `Cslib.BitonicSort.get_mergeVector`, `Cslib.BitonicSort.get_sortVector`: the stored vectors
   agree with `merge` and `sort`.
-* `Cslib.BitonicSort.merge_eq_mergeImpl`, `Cslib.BitonicSort.sort_eq_sortImpl`: proved compiler
-  replacements, so executed `merge` and `sort` read each layer from a vector instead of
-  recomputing it through nested closures.
+* `Cslib.BitonicSort.sort_eq_sortImpl`: proved compiler replacement, so executed `sort` reads
+  each layer from a vector instead of recomputing it through nested closures.
 
 ## References
 
@@ -198,24 +196,12 @@ private theorem get_ofFn_eq {n : ℕ} (f : Fin n → α) : (Vector.ofFn f).get =
     simp only [sortVector, sort, get_mergeVector, ih, get_ofFn_eq]
     exact congrFun (congrArg (merge key (depth + 1) ascending) (get_ofFn_eq _)) i
 
-/-- Compiler implementation of `merge`, reading a stored vector. The compiler applies it to the
-index as well, so each executed read rebuilds the vector; callers that read every entry can keep
-`mergeVector`. -/
-def mergeImpl [LinearOrder κ] (key : α → κ) (depth : ℕ) (ascending : Bool)
-    (input : Fin (arity depth) → α) : Fin (arity depth) → α :=
-  (mergeVector key depth ascending (.ofFn input)).get
-
 /-- Compiler implementation of `sort`, reading a stored vector. The compiler applies it to the
 index as well, so each executed read rebuilds the vector; callers that read every entry can keep
 `sortVector`. -/
 def sortImpl [LinearOrder κ] (key : α → κ) (depth : ℕ) (ascending : Bool)
     (input : Fin (arity depth) → α) : Fin (arity depth) → α :=
   (sortVector key depth ascending (.ofFn input)).get
-
-/-- Proved compiler replacement of `merge` by `mergeImpl`. -/
-@[csimp] theorem merge_eq_mergeImpl : @merge = @mergeImpl := by
-  funext α κ _ key depth ascending input
-  rw [mergeImpl, get_mergeVector, get_ofFn_eq]
 
 /-- Proved compiler replacement of `sort` by `sortImpl`. -/
 @[csimp] theorem sort_eq_sortImpl : @sort = @sortImpl := by

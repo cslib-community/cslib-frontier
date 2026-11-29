@@ -114,10 +114,10 @@ example {k r : ℕ} (key : Fin k → Fin r) (depth : ℕ) (x : BitString (Bitoni
         keys output == (if ascending then sortedKeys else sortedKeys.reverse) &&
           (values output).mergeSort == (values input).mergeSort
 
--- Executed `sort` and `merge` compile to `sortImpl` and `mergeImpl`: depth zero, the
--- descending tie swap checked by the kernel above, depth 6 with repeated keys in both
--- directions (one entry of the closure recursion took about 3 ^ 21 input reads at this depth),
--- a bitonic merge at depth 6, and a caller that keeps the vector at depth 8.
+-- Executed `sort` compiles to `sortImpl`: depth zero, the descending tie swap checked by the
+-- kernel above, and depth 6 with repeated keys in both directions (one entry of the closure
+-- recursion took about 3 ^ 21 input reads at this depth). Then the stored merge of a bitonic
+-- tuple at depth 6, and a caller that keeps the sorted vector at depth 8.
 /-- info: [true, true, true, true, true] -/
 #guard_msgs in
 #eval
@@ -129,7 +129,7 @@ example {k r : ℕ} (key : Fin k → Fin r) (depth : ℕ) (x : BitString (Bitoni
     List.ofFn (BitonicSort.sort (fun _ : ℕ => 0) 2 true ![10, 11, 12, 13]) == [10, 11, 13, 12],
     List.ofFn (BitonicSort.sort id 6 true repeated) == sorted &&
       List.ofFn (BitonicSort.sort id 6 false repeated) == sorted.reverse,
-    List.ofFn (BitonicSort.merge id 6 true bitonic) == (List.ofFn bitonic).mergeSort,
+    (BitonicSort.mergeVector id 6 true (.ofFn bitonic)).toList == (List.ofFn bitonic).mergeSort,
     (BitonicSort.sortVector id 8 true (.ofFn distinct)).toList == (List.ofFn distinct).mergeSort]
 
 end CslibFrontierTests.BitonicSort
