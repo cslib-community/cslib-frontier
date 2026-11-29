@@ -47,7 +47,8 @@ functions (`MeasureTheory.Measure.causalConvolution_volume`).
 
 * `laplaceConvergent_causalConvolution`, `laplace_causalConvolution`.
 * `MeasureTheory.Measure.laplaceConvergent_causalConvolution`,
-  `MeasureTheory.Measure.laplace_causalConvolution`, `MeasureTheory.Measure.causalConvolution_volume`.
+  `MeasureTheory.Measure.laplace_causalConvolution`,
+  `MeasureTheory.Measure.causalConvolution_volume`.
 
 ## References
 
