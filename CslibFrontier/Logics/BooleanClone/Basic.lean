@@ -76,6 +76,18 @@ theorem arity_pos {n : ℕ} {f : (Fin n → Bool) → Bool} (hf : f ∈ C.operat
   | zero => simp only [C.nullary, Set.mem_empty_iff_false] at hf
   | succ n => exact Nat.succ_pos n
 
+/-- Two positive-arity Boolean clones with the same positive-arity operations are equal. -/
+theorem ext_pos {C₁ C₂ : BooleanClone}
+    (h : ∀ {n : ℕ}, 0 < n → ∀ f, f ∈ C₁.operations n ↔ f ∈ C₂.operations n) : C₁ = C₂ := by
+  cases C₁ with | mk ops₁ nul₁ _ _ =>
+  cases C₂ with | mk ops₂ nul₂ _ _ =>
+  simp only [BooleanClone.mk.injEq]
+  funext n
+  ext f
+  cases n with
+  | zero => rw [nul₁, nul₂]
+  | succ k => exact h (Nat.succ_pos k) f
+
 /-- A binary Boolean operation specified by its four truth-table entries. -/
 @[expose] def binaryTable (b00 b01 b10 b11 : Bool) (a : Fin 2 → Bool) : Bool :=
   if a 0 then if a 1 then b11 else b10 else if a 1 then b01 else b00

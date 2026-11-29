@@ -50,6 +50,10 @@ all positive-arity Boolean clones.
   containing none of `cloneD2`, `cloneF6Inf`, and `cloneF2Inf` is contained in `cloneL1`,
   `cloneP6`, or `cloneS6`.
 * `Cslib.Logic.BooleanClone.post_six_class_partition`: exact partition between the two regions.
+
+## References
+
+* [E. L. Post, *The Two-Valued Iterative Systems of Mathematical Logic*][Post1941]
 -/
 
 public section
@@ -229,20 +233,12 @@ coordinate. -/
         congr 1; funext i; exact hg i a b
       _ = (f (fun i ↦ g i a) || f (fun i ↦ g i b)) := hf _ _
 
-private theorem booleanClone_ext {C D : BooleanClone}
-    (hCD : ∀ n, C.operations n ⊆ D.operations n)
-    (hDC : ∀ n, D.operations n ⊆ C.operations n) : C = D := by
-  cases C; cases D
-  congr
-  funext n
-  exact Set.Subset.antisymm (hCD n) (hDC n)
-
 /-- `cloneF2Inf` is the coordinatewise dual of `cloneF6Inf`. -/
 theorem dualClone_cloneF6Inf : dualClone cloneF6Inf = cloneF2Inf := by
   have hle_not : ∀ {x y : Bool}, x ≤ y → (!y) ≤ (!x) := by decide
-  refine booleanClone_ext (fun n f hf ↦ ?_) (fun n f hf ↦ ?_)
+  refine BooleanClone.ext_pos fun {n} hn f ↦ ⟨fun hf ↦ ?_, fun hf ↦ ?_⟩
   · cases n with
-    | zero => exact hf
+    | zero => omega
     | succ n =>
       simp only [dualClone, cloneF6Inf, cloneF2Inf, Nat.succ_ne_zero, ↓reduceIte,
         Set.mem_ofPred_eq] at hf ⊢
@@ -258,7 +254,7 @@ theorem dualClone_cloneF6Inf : dualClone cloneF6Inf = cloneF2Inf := by
       · have h := hle_not (hi (fun j ↦ !(a j)))
         simpa [dualFun] using h
   · cases n with
-    | zero => exact hf
+    | zero => omega
     | succ n =>
       simp only [dualClone, cloneF6Inf, cloneF2Inf, Nat.succ_ne_zero, ↓reduceIte,
         Set.mem_ofPred_eq] at hf ⊢
@@ -273,9 +269,9 @@ theorem dualClone_cloneF6Inf : dualClone cloneF6Inf = cloneF2Inf := by
 
 /-- `cloneS6` is the coordinatewise dual of `cloneP6`. -/
 theorem dualClone_cloneP6 : dualClone cloneP6 = cloneS6 := by
-  refine booleanClone_ext (fun n f hf ↦ ?_) (fun n f hf ↦ ?_)
+  refine BooleanClone.ext_pos fun {n} hn f ↦ ⟨fun hf ↦ ?_, fun hf ↦ ?_⟩
   · cases n with
-    | zero => exact hf
+    | zero => omega
     | succ n =>
       simp only [dualClone, cloneP6, cloneS6, Nat.succ_ne_zero, ↓reduceIte,
         Set.mem_ofPred_eq] at hf ⊢
@@ -284,7 +280,7 @@ theorem dualClone_cloneP6 : dualClone cloneP6 = cloneS6 := by
       simp only [dualFun, Bool.not_and, Bool.not_not] at h
       simpa [Bool.not_and] using congrArg Bool.not h
   · cases n with
-    | zero => exact hf
+    | zero => omega
     | succ n =>
       simp only [dualClone, cloneP6, cloneS6, Nat.succ_ne_zero, ↓reduceIte,
         Set.mem_ofPred_eq] at hf ⊢

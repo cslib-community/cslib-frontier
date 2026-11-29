@@ -15,11 +15,11 @@ import Mathlib.Tactic.FinCases
 /-!
 # Affine Boolean clones and the four-ary even-parity invariant
 
-A Boolean operation is affine over `GF(2)` precisely when it preserves the four-ary even-parity
-relation `{(x₀, x₁, x₂, x₃) ∈ Bool⁴ | x₀ ⊕ x₁ ⊕ x₂ ⊕ x₃ = false}`. This module proves that any
-positive-arity Boolean clone containing ternary parity (`Cslib.parity 3`) and omitting both binary
-disjunction (`Cslib.Logic.BooleanClone.orOp`) and ternary majority (`Cslib.majority 3`) consists
-entirely of operations preserving this four-ary even-parity relation. Together with the
+This module defines the four-ary even-parity relation
+`{(x₀, x₁, x₂, x₃) ∈ Bool⁴ | x₀ ⊕ x₁ ⊕ x₂ ⊕ x₃ = false}` (`evenParity4`) and proves that every
+operation in a positive-arity Boolean clone containing ternary parity (`Cslib.parity 3`) and
+omitting both binary disjunction (`Cslib.Logic.BooleanClone.orOp`) and ternary majority
+(`Cslib.majority 3`) preserves `evenParity4`. Together with the
 four-generator Boolean clone classification, this isolates the affine branch of Post's lattice for
 relational-clone and polymorphism-based constraint satisfaction arguments.
 

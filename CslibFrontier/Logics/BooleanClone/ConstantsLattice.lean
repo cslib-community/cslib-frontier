@@ -16,7 +16,13 @@ import Mathlib.Tactic.FinCases
 # Lattice of Boolean Clones Containing Constants
 
 Classifies every positive-arity Boolean clone (`Cslib.Logic.BooleanClone`) containing both unary
-constant functions `0` and `1`. Exactly seven pairwise-distinct clones occur: the trivial clone of
+constant functions `0` and `1` (`fun _ : Fin 1 → Bool ↦ false` and
+`fun _ : Fin 1 → Bool ↦ true`),
+corresponding to the seven-element upper interval of Post's lattice above the constant-generated
+clone under the positive-arity convention (no nullary operations; constants are represented as
+positive-arity constant functions) [Post1941].
+
+Exactly seven pairwise-distinct clones occur: the trivial clone of
 constants and projections, conjunctions with constants, disjunctions with constants, all monotone
 functions, essentially unary functions, affine functions over `𝔽₂`, and all Boolean functions.
 
@@ -38,6 +44,10 @@ functions, essentially unary functions, affine functions over `𝔽₂`, and all
   equals a unique `ConstantsCloneClass`.
 * `Cslib.Logic.BooleanClone.constantsClone_inclusions`: covering inclusions of the seven-element
   sublattice of Post's lattice.
+
+## References
+
+* [E. L. Post, *The Two-Valued Iterative Systems of Mathematical Logic*][Post1941]
 -/
 
 public section
@@ -99,16 +109,7 @@ inductive ConstantsCloneClass : Type
   | .affine, _, f => Cslib.BitString.IsAffine f
   | .all, _, _ => True
 
-/-- Helper: two `BooleanClone`s are equal iff they contain the same positive-arity operations. -/
-private theorem booleanClone_ext {C₁ C₂ : BooleanClone}
-    (h : ∀ n, 0 < n → ∀ f, f ∈ C₁.operations n ↔ f ∈ C₂.operations n) : C₁ = C₂ := by
-  cases C₁ with | mk ops₁ nul₁ _ _ =>
-  cases C₂ with | mk ops₂ nul₂ _ _ =>
-  simp only [BooleanClone.mk.injEq]
-  funext n; ext f
-  cases n with
-  | zero => rw [nul₁, nul₂]
-  | succ k => exact h (k + 1) (Nat.succ_pos k) f
+
 
 /-- Helper: `ContainsConstants` supplies both `const_mem` constants. -/
 private theorem const_mem_all {C : BooleanClone} (hC : ContainsConstants C) :
@@ -676,7 +677,7 @@ theorem classify_containsConstants (C : BooleanClone) (hC : ContainsConstants C)
       (∀ n, 0 < n → ∀ f ∈ C.operations n, P.Invariants f) → C = P.toClone := by
     intro P hgen hinv
     have hle := (generated_le_iff P.generators C).mpr hgen
-    exact booleanClone_ext fun n hn f ↦
+    exact BooleanClone.ext_pos fun {n} hn f ↦
       ⟨fun hf ↦ (constantsClone_mem_iff_invariants P hn f).mpr (hinv n hn f hf), fun hf ↦ hle n hf⟩
   by_cases hnm : ∃ n, 0 < n ∧ ∃ f ∈ C.operations n, ¬ Monotone f
   · have hnot : notOp ∈ C.operations 1 :=
