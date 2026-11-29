@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod
 import Batteries.Data.Vector.Lemmas
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Data.List.MinMax
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -333,7 +334,9 @@ private theorem pathCountFrom_eq (x : ι → α) :
 omit [DecidableEq α] in
 private theorem lt_foldr_max {n : ℕ} {l : List (Wire ι α n)} {w : Wire ι α n} (hw : w ∈ l) :
     w.head.val < l.foldr (fun w m => max (w.head.val + 1) m) 0 := by
-  induction l <;> grind
+  rw [← List.foldr_map (f := fun w : Wire ι α n => w.head.val + 1) (g := max)]
+  exact List.le_max_of_le' 0 (List.mem_map_of_mem (f := fun w : Wire ι α n => w.head.val + 1) hw)
+    le_rfl
 
 /-- Compiler implementation of `NBP.pathCount`. When every switched-on wire of the source leads to
 the target, it counts those wires; otherwise it pushes the source's paths down the program with
