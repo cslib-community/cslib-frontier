@@ -55,13 +55,14 @@ private def wirePos2 : Fin 2 → Fin 1 → Fin 4 :=
   fun i _ => ⟨i.val, by omega⟩
 
 private theorem liftBitBlocks_betaW1_apply (bs : BitString 4) (i : Fin 2) :
-    liftBitBlocks betaW1 wirePos2 bs i = boolToField (bs ⟨i.val, by omega⟩) := by
+    liftBitBlocks betaW1 wirePos2 bs i =
+      BitString.bitVal (BinaryField 4) (bs ⟨i.val, by omega⟩) := by
   simp [liftBitBlocks, betaW1, wirePos2]
 
 private theorem liftBitBlocks_betaW1_eq (bs : BitString 4) :
     liftBitBlocks betaW1 wirePos2 bs =
       fun i : Fin 2 =>
-        boolToField (R := BinaryField 4)
+        BitString.bitVal (BinaryField 4)
           (if i = 0 then bs ⟨0, by decide⟩ else bs ⟨1, by decide⟩) := by
   funext i
   rw [liftBitBlocks_betaW1_apply]
@@ -105,22 +106,23 @@ private theorem one_add_one_bin4 : (1 : BinaryField 4) + 1 = 0 := by
   simpa only [one_add_one_eq_two] using h2
 
 private theorem eval_deg9Selector (x0 x1 b0 b1 : Bool) :
-    MvPolynomial.eval (fun i : Fin 2 => boolToField (if i = 0 then x0 else x1))
+    MvPolynomial.eval
+        (fun i : Fin 2 => BitString.bitVal (BinaryField 4) (if i = 0 then x0 else x1))
         (deg9Selector b0 b1) =
       if x0 = b0 ∧ x1 = b1 then 1 else 0 := by
   have hx01 :
-      1 + boolToField (R := BinaryField 4) x0 + boolToField (R := BinaryField 4) x0 ^ 7 = 1 := by
-    cases x0 <;> simp [boolToField, one_add_one_bin4]
+      1 + BitString.bitVal (BinaryField 4) x0 + BitString.bitVal (BinaryField 4) x0 ^ 7 = 1 := by
+    cases x0 <;> simp [one_add_one_bin4]
   have hm0 :
       MvPolynomial.eval
-          (fun i : Fin 2 => boolToField (R := BinaryField 4) (if i = 0 then x0 else x1))
+          (fun i : Fin 2 => BitString.bitVal (BinaryField 4) (if i = 0 then x0 else x1))
           (bitMatch 0 b0) = if x0 = b0 then 1 else 0 := by
-    cases x0 <;> cases b0 <;> simp [bitMatch, boolToField, one_add_one_bin4]
+    cases x0 <;> cases b0 <;> simp [bitMatch, one_add_one_bin4]
   have hm1 :
       MvPolynomial.eval
-          (fun i : Fin 2 => boolToField (R := BinaryField 4) (if i = 0 then x0 else x1))
+          (fun i : Fin 2 => BitString.bitVal (BinaryField 4) (if i = 0 then x0 else x1))
           (bitMatch 1 b1) = if x1 = b1 then 1 else 0 := by
-    cases x1 <;> cases b1 <;> simp [bitMatch, boolToField, one_add_one_bin4]
+    cases x1 <;> cases b1 <;> simp [bitMatch, one_add_one_bin4]
   simp only [deg9Selector, map_mul, map_add, map_pow, map_one, MvPolynomial.eval_X, Fin.isValue]
   rw [hm0, hm1]
   simp only [ite_true, hx01, mul_one]
