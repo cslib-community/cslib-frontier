@@ -8,6 +8,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -18,7 +19,8 @@ Tests `CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage`:
    preservation across `.party`, `.net`, and `onCorrupt` transitions in `eraseSecretProto`.
 2. Concrete call-budget preservation (`PolyBounded.withWriteOnce`), honest-phase / uncorrupted
    execution equivalence (`runFrom_adaptiveRouter_withWriteOnce_noCorrupt`), projection equivalence
-   (`adaptiveExec_withWriteOnce_project`), and `.nonErasing` → `.erasing` implications
+   (`adaptiveExec_withWriteOnce_project`), `.erasing` equivalence
+   (`AdaptiveEmulates.withWriteOnce_erasing_iff`), and `.nonErasing` → `.erasing` implications
    (`AdaptiveEmulates.of_writeOnce`, `AdaptiveEmulates.erasing_of_writeOnce`).
 3. Concrete separation witness (`ephemeralCoin` vs `F_ephemeral`): `ephemeralCoin .erasing`
    equals `F_ephemeral.toAdaptive ephemeralReveal` in the snapshot model (zero distinguishing
@@ -30,7 +32,6 @@ Tests `CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage`:
 namespace CslibFrontierTests.Crypto.UCAdaptiveStorage
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
-open OracleComp (sumHandler)
 open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample
   mem_support_closeEval_pure)
 open scoped ENNReal NNReal
@@ -63,7 +64,7 @@ def eraseSecretProto (mem : PartyMemory) :
 private def eraseSecretInitRS (mem : PartyMemory) :
     AdaptiveRouterState (WriteOnceState (Fin 2 → Option Bool) SecretIn Bool (Option Bool) 2)
       (WriteOnceView SecretIn Bool (Option Bool)) 2 :=
-  { inner := { inner := fun _ => none, initCoins := [], tapes := fun _ => [] }
+  { inner := { inner := fun _ => none, tapes := fun _ => [] }
     corrupted := ∅
     trace := fun _ => [{ current := none, tape := if mem = .nonErasing then some [] else none }] }
 
@@ -254,19 +255,18 @@ theorem eval_real_Z_coinLeak (κ : ℕ) (z : List Bool) :
   let Pwo := (ephemeralCoin .erasing).withWriteOnce .nonErasing
   let R := adaptiveRouter .adaptive Pwo κ ∅
   have hinit : R.init = pure
-      { inner := { inner := none, initCoins := [], tapes := fun _ => [] }
+      { inner := { inner := none, tapes := fun _ => [] }
         corrupted := ∅
         trace := fun _ => [{ current := none, tape := some [] }] } := by
     have hfold : List.foldl (fun (acc : WriteOnceState (Option Bool) EphIn Bool (Option Bool) 2)
-          (_ : Fin 2) => { inner := acc.inner, initCoins := acc.initCoins, tapes := acc.tapes })
-        ({ inner := none, initCoins := [], tapes := fun _ => [] } :
+          (_ : Fin 2) => { inner := acc.inner, tapes := acc.tapes })
+        ({ inner := none, tapes := fun _ => [] } :
           WriteOnceState (Option Bool) EphIn Bool (Option Bool) 2) (List.finRange 2) =
-        { inner := none, initCoins := [], tapes := fun _ => [] } := rfl
+        { inner := none, tapes := fun _ => [] } := rfl
     dsimp only [R, adaptiveRouter, Pwo, AdaptiveProtocol.withWriteOnce, ephemeralCoin,
       IdealFunctionality.toAdaptive, F_ephemeral, AdaptiveProtocol.applyInitialCorruptions,
-      ephemeralReveal, recordProbCoins, recordProbCoinsFrom]
-    simp only [OracleComp.interpret_pure, StateT.run_pure, Finset.notMem_empty, ↓reduceIte,
-      ite_self, hfold, pure_bind]
+      ephemeralReveal]
+    simp only [map_pure, Finset.notMem_empty, ↓reduceIte, ite_self, hfold, pure_bind]
   change closeEval (ProbOracleComp.sample R.init >>= fun s =>
     Prod.fst <$> R.runFrom (Z_coinLeak κ z) s) = PMF.pure true
   erw [hinit, closeEval_bind, closeEval_sample, ProbComp.eval_pure, PMF.pure_bind]
@@ -276,7 +276,7 @@ theorem eval_real_Z_coinLeak (κ : ℕ) (z : List Bool) :
   erw [pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
   have hgo_step :
       (R.handle (.inl (.party 0 .go))).run
-          { inner := { inner := none, initCoins := [], tapes := fun _ => [] }
+          { inner := { inner := none, tapes := fun _ => [] }
             corrupted := ∅
             trace := fun _ => [{ current := none, tape := some [] }] } =
         ProbOracleComp.sample (ProbComp.unifFin 1) >>= fun c =>
@@ -284,7 +284,7 @@ theorem eval_real_Z_coinLeak (κ : ℕ) (z : List Bool) :
           let rec₀ : PartyActivationRecord EphIn Bool (Option Bool) :=
             { input := .go, output := none, coins := [⟨1, c⟩], postView := none }
           let s1 : WriteOnceState (Option Bool) EphIn Bool (Option Bool) 2 :=
-            { inner := some b, initCoins := [], tapes := fun j => if j = 0 then [rec₀] else [] }
+            { inner := some b, tapes := fun j => if j = 0 then [rec₀] else [] }
           pure (none, Pwo.recordSnapshot κ s1 ∅
             (fun _ => [{ current := none, tape := some [] }])) := by
     dsimp only [R, Pwo, adaptiveRouter, AdaptiveProtocol.withWriteOnce, ephemeralCoin,
@@ -310,57 +310,6 @@ theorem eval_real_Z_coinLeak (κ : ℕ) (z : List Bool) :
   erw [pure_bind, Machine.runFrom_pure, map_pure, closeEval_pure]
   simp only [extractCoinFromReport]
   exact congrArg PMF.pure (decide_eq_true ⟨trivial, rfl, trivial⟩)
-
-private theorem corrupted_subset_of_mem_support_F_eph {α : Type} (κ : ℕ) (C₀ : Finset (Fin 2))
-    (prog : ProbOracleComp
-      (adaptiveProtocolSpec 2 EphIn Bool Unit Unit (Option Bool)) α)
-    (rs : AdaptiveRouterState (Option Bool) (Option Bool) 2)
-    {x : α × AdaptiveRouterState (Option Bool) (Option Bool) 2}
-    (hx : x ∈ (closeEval ((adaptiveRouter .adaptive
-      (F_ephemeral.toAdaptive ephemeralReveal) κ C₀).runFrom prog rs)).support) :
-    rs.corrupted ⊆ x.2.corrupted := by
-  refine Machine.mem_support_closeEval_runFrom_invariant
-    (adaptiveRouter .adaptive (F_ephemeral.toAdaptive ephemeralReveal) κ C₀)
-    (fun _ => True) (fun rs₁ rs₂ => rs₁.corrupted ⊆ rs₂.corrupted)
-    (fun _ => Finset.Subset.refl _) (fun h₁₂ h₂₃ => h₁₂.trans h₂₃) prog
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) prog)
-    rs hx fun q rs' {y} _ hy => ?_
-  rcases q with (⟨i, u⟩ | _) | (⟨i, u⟩ | i | nq)
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    by_cases hi : i ∈ rs'.corrupted
-    · simp only [hi, ↓reduceIte] at hy
-      rcases mem_support_closeEval_pure.mp hy with ⟨rfl, rfl⟩
-      exact Finset.Subset.refl _
-    · simp only [hi, ↓reduceIte] at hy
-      erw [Machine.mem_support_closeEval_bind] at hy
-      obtain ⟨_, _, hy'⟩ := hy
-      rcases mem_support_closeEval_pure.mp hy' with ⟨rfl, rfl⟩
-      exact Finset.Subset.refl _
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    rcases mem_support_closeEval_pure.mp hy with ⟨rfl, rfl⟩
-    exact Finset.Subset.refl _
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    by_cases hi : i ∈ rs'.corrupted
-    · simp only [hi, ↓reduceIte] at hy
-      erw [Machine.mem_support_closeEval_bind] at hy
-      obtain ⟨_, _, hy'⟩ := hy
-      rcases mem_support_closeEval_pure.mp hy' with ⟨rfl, rfl⟩
-      exact Finset.Subset.refl _
-    · simp only [hi, ↓reduceIte] at hy
-      rcases mem_support_closeEval_pure.mp hy with ⟨rfl, rfl⟩
-      exact Finset.Subset.refl _
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    rcases mem_support_closeEval_pure.mp hy with ⟨rfl, rfl⟩
-    by_cases hi : i ∈ rs'.corrupted
-    · simp only [hi, ↓reduceIte]
-      exact Finset.Subset.refl _
-    · simp only [hi, ↓reduceIte]
-      exact Finset.subset_insert _ _
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    erw [Machine.mem_support_closeEval_bind] at hy
-    obtain ⟨_, _, hy'⟩ := hy
-    rcases mem_support_closeEval_pure.mp hy' with ⟨rfl, rfl⟩
-    exact Finset.Subset.refl _
 
 private theorem mem_support_F_eph_inner_eq {α : Type} (κ : ℕ) (C₀ : Finset (Fin 2)) (b : Bool)
     (prog : ProbOracleComp
@@ -466,14 +415,7 @@ private theorem router_F_eph_no1_indep {α : Type} (κ : ℕ) (b : Bool)
               (F_ephemeral.toAdaptive ephemeralReveal) κ ∅).runFrom
               (liftAdaptiveNet (cont a)) { inner := some b', corrupted := C, trace := tr }) := by
         dsimp only [liftAdaptiveNet]
-        rw [Machine.liftRightProgram_bind]
-        have hlu : Machine.liftRightProgram (adaptivePartySpec 2 EphIn Bool)
-            (OracleComp.query (spec := probOracleSpec
-              (netSpec (AdaptiveNetQ 2 EphIn Unit) (AdaptiveNetR Bool Unit (Option Bool))))
-              (Sum.inl k)) = ProbOracleComp.sample (ProbComp.unifFin k) := by
-          simp only [Machine.liftRightProgram, ProbOracleComp.sample, ProbComp.unifFin,
-            OracleComp.interpret_query, sumHandler, OracleComp.substitute_query]
-        rw [hlu]
+        rw [Machine.liftRightProgram_bind, liftAdaptiveNet_unifFin]
         erw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left, closeEval_bind,
           closeEval_sample]
       rw [hstep b tr₁, hstep false tr₂]
@@ -598,7 +540,8 @@ private theorem router_F_eph_no1_indep {α : Type} (κ : ℕ) (b : Bool)
                   (liftAdaptiveNet (cont (.corrupt (some { current := some b', history := none }))))
                   { inner := some b', corrupted := insert 1 C, trace := tr })).support := by
                 erw [PMF.mem_support_iff]; exact hx
-              have hsub := corrupted_subset_of_mem_support_F_eph κ ∅ _ _ hxsup
+              have hsub := corrupted_subset_of_mem_support_router
+                (F_ephemeral.toAdaptive ephemeralReveal) κ ∅ _ _ hxsup
               exact mul_eq_zero_of_right _ (hg x.1 x.2.corrupted
                 (hsub (Finset.mem_insert_self 1 C)))
           erw [hzero b tr₁, hzero false tr₂]
@@ -985,290 +928,25 @@ theorem eraseSecret_writeOnce_tapePrefix (κ : ℕ)
 theorem eraseSecret_writeOnce_noCorrupt {α : Type} (κ : ℕ)
     (program : ProbOracleComp (adaptiveProtocolSpec 2 SecretIn Bool Unit Unit (Option Bool)) α)
     (hno : OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) fun q => match q with
-        | .inl _ => True
-        | .inr (.corrupt _) => False
-        | .inr _ => True) program) :
+      (Sum.elim (fun _ => True) fun q => ∀ i, q ≠ .inr (.corrupt i)) program) :
     (Prod.fst <$> (adaptiveRouter .adaptive ((eraseSecretProto .erasing).withWriteOnce .nonErasing)
         κ ∅).runFrom
-        (OracleComp.interpret
-          (sumHandler
-            (fun k => OracleComp.query (spec := probOracleSpec
-              (adaptiveProtocolSpec 2 SecretIn Bool Unit Unit
-                (WriteOnceView SecretIn Bool (Option Bool)))) (Sum.inl k))
-            fun q => match q with
-              | .inl p => ProbOracleComp.query (Sum.inl p)
-              | .inr (.party i x) =>
-                  projectWriteOnceNetR (eraseSecretProto .erasing).memory <$>
-                    ProbOracleComp.query (Sum.inr (.party i x))
-              | .inr (.corrupt _) => ProbOracleComp.sample (ProbComp.unifFin 0) >>=
-                  fun _ => pure (.corrupt none)
-              | .inr (.net nq) =>
-                  projectWriteOnceNetR (eraseSecretProto .erasing).memory <$>
-                    ProbOracleComp.query (Sum.inr (.net nq)))
-          program) (eraseSecretInitRS .nonErasing)) =
+        (projectWriteOnceProgram .erasing program)
+        (eraseSecretInitRS .nonErasing)) =
       (Prod.fst <$> (adaptiveRouter .adaptive (eraseSecretProto .erasing) κ ∅).runFrom program
         { inner := fun _ => none, corrupted := ∅, trace := fun _ => [none] }) := by
-  have h := runFrom_adaptiveRouter_withWriteOnce_noCorrupt .adaptive (eraseSecretProto .erasing)
-    .nonErasing κ ∅ program
-    (hno.mono fun q hq => by rcases q with _ | (⟨i, x⟩ | i | nq) <;> simp_all)
-    (eraseSecretInitRS .nonErasing)
+  rw [map_eq_pure_bind, map_eq_pure_bind]
+  exact runFrom_adaptiveRouter_withWriteOnce_noCorrupt .adaptive (eraseSecretProto .erasing)
+    .nonErasing κ ∅ program hno (eraseSecretInitRS .nonErasing)
     { inner := fun _ => none, corrupted := ∅, trace := fun _ => [none] }
     ⟨rfl, rfl, fun _ => rfl⟩ (fun x => pure x.1) (fun x => pure x.1)
     (fun _ _ _ _ => rfl)
-  rw [map_eq_pure_bind, map_eq_pure_bind]
-  refine Eq.trans ?_ h
-  congr 4
-  funext q
-  rcases q with _ | (⟨i, x⟩ | i | nq) <;> rfl
-
-private def liftErasingReport (r : CorruptionReport (Option Bool)) :
-    CorruptionReport (WriteOnceView EphIn Bool (Option Bool)) :=
-  { current := { current := r.current, tape := none }, history := none }
-
-private def liftErasingNetR :
-    AdaptiveNetR Bool Unit (Option Bool) →
-      AdaptiveNetR Bool Unit (WriteOnceView EphIn Bool (Option Bool))
-  | .party out => .party out
-  | .corrupt rep => .corrupt (rep.map liftErasingReport)
-  | .net r => .net r
-
-private theorem router_ephemeralCoin_liftErasing {α β : Type} (κ : ℕ) (C₀ : Finset (Fin 2))
-    (netProg : ProbOracleComp
-      (netSpec (AdaptiveNetQ 2 EphIn Unit)
-        (AdaptiveNetR Bool Unit (WriteOnceView EphIn Bool (Option Bool)))) α)
-    (rs₁ : AdaptiveRouterState
-      (WriteOnceState (Option Bool) EphIn Bool (Option Bool) 2)
-      (WriteOnceView EphIn Bool (Option Bool)) 2)
-    (rs₂ : AdaptiveRouterState (Option Bool) (Option Bool) 2)
-    (hinner : rs₁.inner.inner = rs₂.inner) (hcor : rs₁.corrupted = rs₂.corrupted)
-    (f : α × AdaptiveRouterState
-      (WriteOnceState (Option Bool) EphIn Bool (Option Bool) 2)
-      (WriteOnceView EphIn Bool (Option Bool)) 2 → ProbOracleComp OracleSpec.empty β)
-    (g : α × AdaptiveRouterState (Option Bool) (Option Bool) 2 → ProbOracleComp OracleSpec.empty β)
-    (hfg : ∀ a rs₁' rs₂', rs₁'.inner.inner = rs₂'.inner → rs₁'.corrupted = rs₂'.corrupted →
-      f (a, rs₁') = g (a, rs₂')) :
-    ((adaptiveRouter .adaptive ((ephemeralCoin .erasing).withWriteOnce .erasing) κ C₀).runFrom
-        (liftAdaptiveNet netProg) rs₁ >>= f) =
-      ((adaptiveRouter .adaptive (F_ephemeral.toAdaptive ephemeralReveal) κ C₀).runFrom
-        (liftAdaptiveNet (OracleComp.interpret
-          (sumHandler
-            (fun k => OracleComp.query (spec := probOracleSpec
-              (netSpec (AdaptiveNetQ 2 EphIn Unit) (AdaptiveNetR Bool Unit (Option Bool))))
-              (.inl k))
-            fun nq => liftErasingNetR <$> ProbOracleComp.query
-              (spec := netSpec (AdaptiveNetQ 2 EphIn Unit) (AdaptiveNetR Bool Unit (Option Bool)))
-              nq)
-          netProg)) rs₂ >>= g) := by
-  dsimp only [liftAdaptiveNet, Machine.liftRightProgram]
-  rw [OracleComp.interpret_interpret, OracleComp.interpret_sumHandler]
-  let q₁ : (q : AdaptiveNetQ 2 EphIn Unit) →
-      ProbOracleComp (adaptiveProtocolSpec 2 EphIn Bool Unit Unit
-        (WriteOnceView EphIn Bool (Option Bool)))
-        (AdaptiveNetR Bool Unit (WriteOnceView EphIn Bool (Option Bool))) := fun q =>
-    ProbOracleComp.query (Sum.inr q)
-  let q₂ : (q : AdaptiveNetQ 2 EphIn Unit) →
-      ProbOracleComp (adaptiveProtocolSpec 2 EphIn Bool Unit Unit (Option Bool))
-        (AdaptiveNetR Bool Unit (WriteOnceView EphIn Bool (Option Bool))) := fun q =>
-    liftErasingNetR <$> ProbOracleComp.query (Sum.inr q)
-  have hleft :
-      (fun k : ℕ => OracleComp.interpret
-        (sumHandler
-          (fun k => OracleComp.query (spec := probOracleSpec
-            (adaptiveProtocolSpec 2 EphIn Bool Unit Unit (Option Bool))) (Sum.inl k))
-          fun q => ProbOracleComp.query
-            (spec := adaptiveProtocolSpec 2 EphIn Bool Unit Unit (Option Bool)) (Sum.inr q))
-        (OracleComp.query (spec := probOracleSpec
-          (netSpec (AdaptiveNetQ 2 EphIn Unit) (AdaptiveNetR Bool Unit (Option Bool))))
-          (Sum.inl k))) =
-      fun k => OracleComp.query (Sum.inl k) :=
-    funext fun k => (OracleComp.interpret_query _ (Sum.inl k)).trans rfl
-  have hcomp :
-      (fun q : AdaptiveNetQ 2 EphIn Unit => OracleComp.interpret
-        (sumHandler (fun k => OracleComp.query (.inl k)) fun q => ProbOracleComp.query (.inr q))
-        (liftErasingNetR <$> ProbOracleComp.query q)) = q₂ :=
-    funext fun q =>
-      (OracleComp.interpret_map _ _ _).trans (congrArg _ (OracleComp.interpret_query _ _))
-  erw [hleft, hcomp]
-  refine (Machine.runFrom_interpret_intertwine
-    (adaptiveRouter .adaptive (F_ephemeral.toAdaptive ephemeralReveal) κ C₀)
-    (adaptiveRouter .adaptive ((ephemeralCoin .erasing).withWriteOnce .erasing) κ C₀)
-    q₂ q₁ (fun _ => True)
-    (fun s₂ s₁ => s₁.inner.inner = s₂.inner ∧ s₁.corrupted = s₂.corrupted)
-    netProg (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    rs₂ rs₁ ⟨hinner, hcor⟩ g f (fun a s₂ s₁ hR => (hfg a s₁ s₂ hR.1 hR.2).symm)
-    fun q rs₂' rs₁' k₂ k₁ _ ⟨hi_eq, hc_eq⟩ hcont => ?_).symm
-  dsimp only [q₁, q₂]
-  erw [Machine.runFrom_map, Machine.runFrom_query, Machine.runFrom_query, bind_map_left]
-  dsimp only [adaptiveRouter, StateT.run]
-  cases q with
-  | party i x =>
-    by_cases hi : i ∈ rs₁'.corrupted
-    · have hi₂ : i ∈ rs₂'.corrupted := hc_eq ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      dsimp only [AdaptiveProtocol.withWriteOnce, ephemeralCoin, StateT.run]
-      rw [hi_eq]
-      have hrec : ((F_ephemeral.toAdaptive ephemeralReveal).machine κ).handle (.inl (i, x))
-            rs₂'.inner =
-          Prod.fst <$> recordCoins
-            (((F_ephemeral.toAdaptive ephemeralReveal).machine κ).handle
-              (.inl (i, x)) rs₂'.inner) :=
-        (fst_map_recordCoins _).symm
-      conv_rhs => erw [bind_assoc, bind_assoc]
-      conv_lhs => rw [hrec]; erw [bind_map_left, bind_assoc]
-      refine bind_congr fun ⟨⟨out, s'⟩, coins⟩ => ?_
-      erw [pure_bind, pure_bind, pure_bind]
-      exact hcont (.party out) _ _ ⟨rfl, hc_eq⟩
-    · have hi₂ : i ∉ rs₂'.corrupted := hc_eq ▸ hi
-      simp only [hi, hi₂, ↓reduceIte, pure_bind]
-      exact hcont (.party none) rs₂' rs₁' ⟨hi_eq, hc_eq⟩
-  | corrupt i =>
-    simp only [pure_bind]
-    by_cases hi : i ∈ rs₁'.corrupted
-    · have hi₂ : i ∈ rs₂'.corrupted := hc_eq ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      dsimp only [Prod.map, id_eq]
-      have hrep : AdaptiveNetR.corrupt (NetR := Unit) (some
-            (((ephemeralCoin .erasing).withWriteOnce .erasing).corruptionReport κ i rs₁')) =
-          liftErasingNetR (AdaptiveNetR.corrupt (NetR := Unit)
-            (some ((F_ephemeral.toAdaptive ephemeralReveal).corruptionReport κ i rs₂'))) := by
-        simp only [liftErasingNetR, liftErasingReport, Option.map_some,
-          AdaptiveProtocol.corruptionReport, AdaptiveProtocol.withWriteOnce, ephemeralCoin,
-          IdealFunctionality.toAdaptive, hi_eq]
-        rfl
-      erw [← hrep, pure_bind]
-      exact hcont _ rs₂' rs₁' ⟨hi_eq, hc_eq⟩
-    · have hi₂ : i ∉ rs₂'.corrupted := hc_eq ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      dsimp only [Prod.map, id_eq]
-      have hrep : AdaptiveNetR.corrupt (NetR := Unit) (some
-            (((ephemeralCoin .erasing).withWriteOnce .erasing).corruptionReport κ i
-              { inner := ((ephemeralCoin .erasing).withWriteOnce .erasing).onCorrupt κ i
-                  rs₁'.inner
-                corrupted := insert i rs₁'.corrupted
-                trace := rs₁'.trace })) =
-          liftErasingNetR (AdaptiveNetR.corrupt (NetR := Unit)
-            (some ((F_ephemeral.toAdaptive ephemeralReveal).corruptionReport κ i
-              { inner := (F_ephemeral.toAdaptive ephemeralReveal).onCorrupt κ i rs₂'.inner
-                corrupted := insert i rs₂'.corrupted
-                trace := rs₂'.trace }))) := by
-        simp only [liftErasingNetR, liftErasingReport, Option.map_some,
-          AdaptiveProtocol.corruptionReport, AdaptiveProtocol.withWriteOnce, ephemeralCoin,
-          IdealFunctionality.toAdaptive, hi_eq]
-        rfl
-      erw [← hrep, pure_bind]
-      have hi_eq' : (((ephemeralCoin .erasing).withWriteOnce .erasing).onCorrupt κ i
-            rs₁'.inner).inner =
-          (F_ephemeral.toAdaptive ephemeralReveal).onCorrupt κ i rs₂'.inner := by
-        simp [AdaptiveProtocol.withWriteOnce, ephemeralCoin, IdealFunctionality.toAdaptive, hi_eq]
-      exact hcont _ _ _ ⟨hi_eq', congrArg (insert i) hc_eq⟩
-  | net nq =>
-    dsimp only [AdaptiveProtocol.withWriteOnce, ephemeralCoin, StateT.run]
-    rw [hi_eq]
-    conv_rhs => erw [bind_assoc, bind_assoc]
-    conv_lhs => erw [bind_assoc]
-    refine bind_congr fun ⟨r, s'⟩ => ?_
-    erw [pure_bind, pure_bind]
-    exact hcont (.net r) _ _ ⟨rfl, hc_eq⟩
-
-private theorem exec_ephemeral_withWriteOnce_erasing_eq {AdvQ AdvR : Type}
-    (A : AdaptiveAdversary 2 EphIn Bool Unit Unit
-      (WriteOnceView EphIn Bool (Option Bool)) AdvQ AdvR)
-    (Z : AdaptiveEnvironment 2 EphIn Bool AdvQ AdvR) (κ : ℕ) (z : List Bool) :
-    adaptiveExec .adaptive ((ephemeralCoin .erasing).withWriteOnce .erasing) A Z κ z =
-      adaptiveExec .adaptive (F_ephemeral.toAdaptive ephemeralReveal)
-        (mapNetRAdversary liftErasingNetR A) Z κ z := by
-  simp only [adaptiveExec, Machine.run, Machine.link]
-  refine congrArg Machine.closeProgram ?_
-  erw [Machine.sample_comp_init, Machine.sample_comp_init]
-  have hPinit₁ : ProbOracleComp.sample (spec := OracleSpec.empty)
-      ((adaptiveRouter .adaptive ((ephemeralCoin .erasing).withWriteOnce .erasing) κ
-        (A.initial κ)).init) =
-      pure { inner := { inner := none, initCoins := [], tapes := fun _ => [] }
-             corrupted := A.initial κ
-             trace := fun _ => [{ current := none, tape := none }] } := by
-    have hfold1 : List.foldl (fun (acc : WriteOnceState (Option Bool) EphIn Bool (Option Bool) 2)
-          (_ : Fin 2) => { inner := acc.inner, initCoins := acc.initCoins, tapes := acc.tapes })
-        ({ inner := none, initCoins := [], tapes := fun _ => [] } :
-          WriteOnceState (Option Bool) EphIn Bool (Option Bool) 2) (List.finRange 2) =
-        { inner := none, initCoins := [], tapes := fun _ => [] } := rfl
-    dsimp only [adaptiveRouter, AdaptiveProtocol.withWriteOnce, ephemeralCoin,
-      IdealFunctionality.toAdaptive, F_ephemeral, AdaptiveProtocol.applyInitialCorruptions,
-      ephemeralReveal, recordProbCoins, recordProbCoinsFrom]
-    have hne : PartyMemory.erasing ≠ .nonErasing := by decide
-    simp only [OracleComp.interpret_pure, StateT.run_pure, ProbOracleComp.sample_pure,
-      pure_bind, hfold1, ite_self, hne, ↓reduceIte]
-  have hPinit₂ : ProbOracleComp.sample (spec := OracleSpec.empty)
-      ((adaptiveRouter .adaptive (F_ephemeral.toAdaptive ephemeralReveal) κ
-        (A.initial κ)).init) =
-      pure { inner := none, corrupted := A.initial κ, trace := fun _ => [none] } := by
-    have hfold2 : List.foldl (fun acc (_ : Fin 2) => acc) (none : Option Bool)
-        (List.finRange 2) = none := rfl
-    dsimp only [adaptiveRouter, F_ephemeral, IdealFunctionality.toAdaptive,
-      AdaptiveProtocol.applyInitialCorruptions, ephemeralReveal]
-    simp only [ite_self, hfold2, ProbOracleComp.sample_pure, pure_bind]
-  dsimp only [mapNetRAdversary] at hPinit₂ ⊢
-  erw [hPinit₁, hPinit₂, pure_bind, pure_bind, bind_assoc, bind_assoc]
-  refine bind_congr fun sA => ?_
-  erw [pure_bind, pure_bind, map_eq_pure_bind, map_eq_pure_bind]
-  refine Machine.runFrom_intertwine
-    (adaptiveExecMachine .adaptive ((ephemeralCoin .erasing).withWriteOnce .erasing) A κ)
-    (adaptiveExecMachine .adaptive (F_ephemeral.toAdaptive ephemeralReveal)
-      (mapNetRAdversary liftErasingNetR A) κ)
-    (fun _ => True)
-    (fun x₁ x₂ => x₁.1 = x₂.1 ∧ x₁.2.inner.inner = x₂.2.inner ∧ x₁.2.corrupted = x₂.2.corrupted)
-    (Z κ z) (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    (sA, _) (sA, _) ⟨rfl, rfl, rfl⟩ (fun x => pure x.1) (fun x => pure x.1)
-    (fun _ _ _ _ => rfl) fun q ⟨sA₁, rs₁'⟩ ⟨sA₂, rs₂'⟩ k₁ k₂ _ ⟨hsA, hi, hc⟩ hcont => ?_
-  dsimp only [adaptiveExecMachine, Machine.comp, liftAdaptiveAdversary, Machine.liftRight]
-    at sA₁ rs₁' sA₂ rs₂' hsA
-  subst hsA
-  rcases q with (⟨i, x⟩ | _) | a
-  · erw [adaptiveExecMachine_handle_inl_party, adaptiveExecMachine_handle_inl_party]
-    by_cases hi_mem : i ∈ rs₁'.corrupted
-    · have hi₂ : i ∈ rs₂'.corrupted := hc ▸ hi_mem
-      simp only [hi_mem, hi₂, ↓reduceIte]
-      erw [pure_bind, pure_bind]
-      exact hcont none _ _ ⟨rfl, hi, hc⟩
-    · have hi₂ : i ∉ rs₂'.corrupted := hc ▸ hi_mem
-      simp only [hi_mem, hi₂, ↓reduceIte]
-      dsimp only [AdaptiveProtocol.withWriteOnce, ephemeralCoin, StateT.run]
-      rw [hi]
-      have hrec : ((F_ephemeral.toAdaptive ephemeralReveal).machine κ).handle (.inl (i, x))
-            rs₂'.inner =
-          Prod.fst <$> recordCoins
-            (((F_ephemeral.toAdaptive ephemeralReveal).machine κ).handle
-              (.inl (i, x)) rs₂'.inner) :=
-        (fst_map_recordCoins _).symm
-      conv_lhs => erw [bind_assoc, bind_assoc]
-      conv_rhs => rw [hrec]; erw [bind_map_left, bind_assoc]
-      refine bind_congr fun ⟨⟨out, s'⟩, coins⟩ => ?_
-      erw [pure_bind, pure_bind, pure_bind]
-      exact hcont out _ _ ⟨rfl, rfl, hc⟩
-  · erw [adaptiveExecMachine_handle_inl_status, adaptiveExecMachine_handle_inl_status,
-      pure_bind, pure_bind]
-    rw [hc]
-    exact hcont rs₂'.corrupted _ _ ⟨rfl, hi, hc⟩
-  · change (Equiv.prodAssoc _ _ _ <$> (adaptiveRouter .adaptive
-        ((ephemeralCoin .erasing).withWriteOnce .erasing) κ (A.initial κ)).runFrom
-        (liftAdaptiveNet (((A.machine κ).handle a).run sA₁)) rs₁' >>= k₁) =
-      Equiv.prodAssoc _ _ _ <$> (adaptiveRouter .adaptive
-        (F_ephemeral.toAdaptive ephemeralReveal) κ (A.initial κ)).runFrom
-        (liftAdaptiveNet (((mapNetRAdversary liftErasingNetR A).machine κ).handle a |>.run
-          sA₁)) rs₂' >>= k₂
-    erw [bind_map_left, bind_map_left]
-    exact router_ephemeralCoin_liftErasing κ (A.initial κ) (((A.machine κ).handle a).run sA₁)
-      rs₁' rs₂' hi hc _ _
-      fun ⟨r, sA'⟩ rs₁'' rs₂'' hi' hc' => hcont r (sA', rs₁'') (sA', rs₂'') ⟨rfl, hi', hc'⟩
 
 theorem ephemeralCoin_writeOnce_erasing_emulates :
     AdaptiveEmulates .adaptive ((ephemeralCoin .erasing).withWriteOnce .erasing)
-      (F_ephemeral.toAdaptive ephemeralReveal) := by
-  intro AdvQ AdvR A pA hA
-  refine ⟨mapNetRAdversary liftErasingNetR A, pA, hA.mapNetR _,
-    fun _ => ⟨0, negligible_zero, fun Z _ κ z => ?_⟩⟩
-  rw [adaptiveAdvantage, exec_ephemeral_withWriteOnce_erasing_eq A Z κ z, Game.advantage_self]
-  simp
+      (F_ephemeral.toAdaptive ephemeralReveal) :=
+  (AdaptiveEmulates.withWriteOnce_erasing_iff (P := ephemeralCoin .erasing) rfl).mpr
+    ephemeralCoin_erasing_emulates
 
 theorem ephemeralCoin_of_writeOnce_instantiation
     (h : AdaptiveEmulates .adaptive ((ephemeralCoin .erasing).withWriteOnce .nonErasing)

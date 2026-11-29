@@ -22,11 +22,10 @@ caller-supplied projection that may hide stored secrets (`View := Unit`) or omit
 discarded within a single activation, while `recordSnapshot` appends snapshots for every party
 after every activation (including `.net` calls and other parties' activations).
 
-`AdaptiveProtocol.withWriteOnce P mem` augments `P`'s state to `WriteOnceState` by recording:
-* `initCoins`: all `ProbComp.unifFin` draws consumed by `(P.machine κ).init`, and
-* `tapes i`: an append-only oldest-first list of `PartyActivationRecord`s containing the input,
-  output, every intra-activation `ProbComp.unifFin` draw (`coins : OracleComp.Transcript unifSpec`),
-  and post-activation `P.view` snapshot for every `.inl (i, x)` activation of party `i`.
+`AdaptiveProtocol.withWriteOnce P mem` augments `P`'s state to `WriteOnceState` by recording
+per-party `tapes i`: an append-only oldest-first list of `PartyActivationRecord`s containing the
+input, output, every intra-activation `ProbComp.unifFin` draw (`coins : OracleComp.Transcript
+unifSpec`), and post-activation `P.view` snapshot for every `.inl (i, x)` activation of party `i`.
 
 ## Scope
 
@@ -34,38 +33,53 @@ This module extends the library's snapshot, call-bounded, fixed-`n`-party port m
 #6043) and is **not** a formalization of full PPT interactive Turing machines with write-once
 worktapes from [Canetti2020] §7.1.1:
 * Budgets remain oracle-call counts (`PolyBounded`), not running times.
-* `init : ProbComp State` is a single shared machine initializer (unlike per-party initializers), so
-  its draws are stored in `WriteOnceState.initCoins` rather than attributed to individual party
-  tapes `tapes i`.
+* `(P.machine κ).init : ProbComp State` is a single shared machine initializer (unlike per-party
+  initializers), so shared `(P.machine κ).init` draws are not attributed to per-party tapes
+  `tapes i`.
 * Both honest party calls (`.inl (.party i x)`) and adversary-driven calls on already-corrupted
   parties (`.inr (.party i x)`) invoke `(P.machine κ).handle (.inl (i, x))` behind `adaptiveRouter`,
-  so both append to `tapes i`; up to corruption time, `tapes i` holds party `i`'s honest-phase
-  inputs, outputs, coins, and views without leaking activation counts of parties `j ≠ i`.
+  so both append to `tapes i`; up to corruption time, `r.current.tape` (`s.tapes i`) holds party
+  `i`'s honest-phase inputs, outputs, coins, and views without leaking activation counts of parties
+  `j ≠ i`.
+* While `r.current.tape` (`s.tapes i`) is strictly per-party, `(P.withWriteOnce .nonErasing).memory
+  = .nonErasing` still populates `CorruptionReport.history` via the outer `adaptiveRouter`'s
+  `AdaptiveProtocol.recordSnapshot` after every global inner activation (including `.net` calls and
+  other parties' activations).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.recordProbCoins`, `recordCoins`: non-intrusive `ProbComp.unifFin`
+* `Cslib.Crypto.Protocols.UC.recordCoins`, `recordCoinsFrom`: non-intrusive `ProbComp.unifFin`
   tape instrumentation preserving execution distributions and query budgets.
 * `Cslib.Crypto.Protocols.UC.PartyActivationRecord`, `WriteOnceState`, `WriteOnceView`,
   `AdaptiveProtocol.withWriteOnce`: write-once per-party tape and coin-exposure protocol wrapper.
-* `Cslib.Crypto.Protocols.UC.WriteOnceState.TapePrefix`: per-party prefix ordering on tapes.
-* `Cslib.Crypto.Protocols.UC.mapNetRAdversary`, `projectWriteOnceReport`,
-  `dropWriteOnceTapeReport`: adversary wrappers projecting or dropping write-once tape entries.
+* `Cslib.Crypto.Protocols.UC.WriteOnceState.TapePrefix`, `WriteOnceRouterRel`: per-party prefix
+  ordering on tapes and router state projection relation.
+* `Cslib.Crypto.Protocols.UC.mapNetRAdversary`, `projectWriteOnceReport`, `projectWriteOnceNetR`,
+  `projectWriteOnceProgram`, `dropWriteOnceTapeReport`, `dropWriteOnceTapeNetR`,
+  `liftWriteOnceErasingReport`, `liftWriteOnceErasingNetR`: adversary and program wrappers
+  projecting, dropping, or lifting write-once tape entries.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.fst_map_recordCoins`, `isQueryBounded_recordCoins`: distribution
+  preservation and zero call-budget overhead of coin-tape recording.
 * `Cslib.Crypto.Protocols.UC.withWriteOnce_handle_inl_tapePrefix`,
   `withWriteOnce_handle_inr_tapes_eq`, `withWriteOnce_onCorrupt_tapes_eq`,
+  `withWriteOnce_applyInitialCorruptions_eq`,
   `mem_support_closeEval_adaptiveRouter_withWriteOnce_tapePrefix`: prefix monotonicity of
   per-party write-once tapes across party calls, network calls, corruptions, and router runs.
 * `Cslib.Crypto.Protocols.UC.AdaptiveProtocol.PolyBounded.withWriteOnce`,
+  `AdaptiveAdversary.PolyBounded.mapNetR`, `mapNetRAdversary_comp`,
   `runFrom_adaptiveRouter_withWriteOnce_noCorrupt`, `adaptiveExec_withWriteOnce_project`,
-  `adaptiveExec_withWriteOnce_erasing`: call-budget preservation and exact execution equivalence
-  under honest/uncorrupted runs and report projection/erasure.
+  `adaptiveExec_withWriteOnce_erasing`, `adaptiveExec_withWriteOnce_erasing_eq`: call-budget
+  preservation, compositionality, and exact execution equivalence under honest/uncorrupted runs,
+  report projection, erasure, and `.erasing` lifting.
 * `Cslib.Crypto.Protocols.UC.AdaptiveEmulatesWithin.of_writeOnce`,
   `AdaptiveEmulates.of_writeOnce`, `AdaptiveEmulatesWithin.erasing_of_writeOnce`,
-  `AdaptiveEmulates.erasing_of_writeOnce`: emulation in the `.nonErasing` coin-exposing
-  write-once model implies emulation in the projected / `.erasing` model.
+  `AdaptiveEmulates.erasing_of_writeOnce`, `AdaptiveEmulatesWithin.withWriteOnce_erasing_iff`,
+  `AdaptiveEmulates.withWriteOnce_erasing_iff`: emulation in the `.nonErasing` coin-exposing
+  write-once model implies emulation in the projected / `.erasing` model, and for any `.erasing`
+  protocol `P`, `P.withWriteOnce .erasing` is emulation-equivalent to `P`.
 
 ## References
 
@@ -82,28 +96,12 @@ open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sa
   mem_support_closeEval_pure mem_support_closeEval_bind mem_support_closeEval_map)
 open scoped NNReal
 
-variable {n : ℕ} {In Out NetQ NetR View View₁ View₂ AdvQ AdvR : Type}
+variable {n : ℕ} {In Out NetQ NetR View View₁ View₂ View₃ AdvQ AdvR : Type}
   {NetQ₂ NetR₂ : Type}
 
 /-! ### Non-intrusive coin-tape instrumentation -/
 
 section CoinTape
-
-/-- Execute a closed probabilistic program starting from an initial coin `tape`, appending every
-`ProbComp.unifFin k` draw `⟨k, r⟩` in oldest-first order. -/
-@[expose] def recordProbCoinsFrom {α : Type} (tape : OracleComp.Transcript unifSpec)
-    (program : ProbComp α) : ProbComp (α × OracleComp.Transcript unifSpec) :=
-  (OracleComp.interpret (m := StateT (OracleComp.Transcript unifSpec) ProbComp)
-    (fun (k : ℕ) (t : OracleComp.Transcript unifSpec) => do
-      let r ← ProbComp.unifFin k
-      pure (r, t ++ [Sigma.mk k r]))
-    program).run tape
-
-/-- Execute a closed probabilistic program while logging every `ProbComp.unifFin` draw in
-oldest-first order. -/
-@[expose] def recordProbCoins {α : Type} (program : ProbComp α) :
-    ProbComp (α × OracleComp.Transcript unifSpec) :=
-  recordProbCoinsFrom [] program
 
 /-- Execute an `OracleSpec.empty`-imported private-coin program starting from an initial coin
 `tape`, appending every `ProbComp.unifFin k` draw `⟨k, r⟩` in oldest-first order. -/
@@ -125,23 +123,6 @@ oldest-first order. -/
     ProbOracleComp OracleSpec.empty (α × OracleComp.Transcript unifSpec) :=
   recordCoinsFrom [] program
 
-@[simp] theorem recordProbCoinsFrom_pure {α : Type} (tape : OracleComp.Transcript unifSpec)
-    (a : α) : recordProbCoinsFrom tape (pure a) = pure (a, tape) := rfl
-
-theorem recordProbCoinsFrom_bind {α β : Type} (tape : OracleComp.Transcript unifSpec)
-    (program : ProbComp α) (next : α → ProbComp β) :
-    recordProbCoinsFrom tape (program >>= next) =
-      recordProbCoinsFrom tape program >>= fun p => recordProbCoinsFrom p.2 (next p.1) := by
-  dsimp only [recordProbCoinsFrom]
-  rw [OracleComp.interpret_bind, StateT.run_bind]
-
-@[simp] theorem recordProbCoinsFrom_unifFin (tape : OracleComp.Transcript unifSpec) (k : ℕ) :
-    recordProbCoinsFrom tape (ProbComp.unifFin k) =
-      (fun r => (r, tape ++ [⟨k, r⟩])) <$> ProbComp.unifFin k := by
-  dsimp only [recordProbCoinsFrom]
-  rw [ProbComp.unifFin, OracleComp.interpret_query]
-  exact bind_pure_comp _ _
-
 @[simp] theorem recordCoinsFrom_pure {α : Type} (tape : OracleComp.Transcript unifSpec)
     (a : α) : recordCoinsFrom tape (pure a) = pure (a, tape) := rfl
 
@@ -159,25 +140,6 @@ theorem recordCoinsFrom_bind {α β : Type} (tape : OracleComp.Transcript unifSp
   dsimp only [recordCoinsFrom, ProbOracleComp.sample]
   rw [ProbComp.unifFin, OracleComp.substitute_query, OracleComp.interpret_query]
   exact bind_pure_comp _ _
-
-private theorem fst_map_recordProbCoinsFrom {α : Type} (tape : OracleComp.Transcript unifSpec)
-    (program : ProbComp α) :
-    Prod.fst <$> recordProbCoinsFrom tape program = program := by
-  induction program using OracleComp.induction generalizing tape with
-  | pure a => simp only [recordProbCoinsFrom_pure, map_pure]
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, recordProbCoinsFrom_bind]
-    have hq : recordProbCoinsFrom tape (OracleComp.query q) =
-        (fun r => (r, tape ++ [⟨q, r⟩])) <$> ProbComp.unifFin q :=
-      recordProbCoinsFrom_unifFin tape q
-    rw [hq, bind_map_left, map_bind]
-    exact bind_congr fun r => ih r (tape ++ [⟨q, r⟩])
-
-/-- Forgetting the recorded coin tape from `recordProbCoins` recovers the original closed program
-identically. -/
-theorem fst_map_recordProbCoins {α : Type} (program : ProbComp α) :
-    Prod.fst <$> recordProbCoins program = program :=
-  fst_map_recordProbCoinsFrom [] program
 
 private theorem fst_map_recordCoinsFrom {α : Type} (tape : OracleComp.Transcript unifSpec)
     (program : ProbOracleComp OracleSpec.empty α) :
@@ -199,30 +161,6 @@ identically. -/
 theorem fst_map_recordCoins {α : Type} (program : ProbOracleComp OracleSpec.empty α) :
     Prod.fst <$> recordCoins program = program :=
   fst_map_recordCoinsFrom [] program
-
-private theorem isQueryBounded_recordProbCoinsFrom {α : Type}
-    (tape : OracleComp.Transcript unifSpec) {program : ProbComp α} {m : ℕ}
-    (h : program.IsQueryBounded m) : (recordProbCoinsFrom tape program).IsQueryBounded m := by
-  induction program using OracleComp.induction generalizing tape m with
-  | pure a => simp only [recordProbCoinsFrom_pure]; exact OracleComp.IsCostBounded.pure _ m
-  | query_bind q cont ih =>
-    obtain ⟨hm, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-    rw [PFunctor.FreeM.bind_eq_bind, recordProbCoinsFrom_bind]
-    have hq : recordProbCoinsFrom tape (OracleComp.query q) =
-        (fun r => (r, tape ++ [⟨q, r⟩])) <$> ProbComp.unifFin q :=
-      recordProbCoinsFrom_unifFin tape q
-    rw [hq, bind_map_left]
-    have hstep : (ProbComp.unifFin q >>= fun r =>
-          recordProbCoinsFrom (tape ++ [⟨q, r⟩]) (cont r)).IsQueryBounded ((m - 1) + 1) :=
-      OracleComp.IsCostBounded.liftBind q
-        (fun r => recordProbCoinsFrom (tape ++ [⟨q, r⟩]) (cont r)) (m - 1)
-        (fun r => ih r (tape ++ [⟨q, r⟩]) (hcont r))
-    simpa only [Nat.sub_add_cancel hm] using hstep
-
-/-- `recordProbCoins` preserves query budgets with zero overhead. -/
-theorem isQueryBounded_recordProbCoins {α : Type} {program : ProbComp α} {m : ℕ}
-    (h : program.IsQueryBounded m) : (recordProbCoins program).IsQueryBounded m :=
-  isQueryBounded_recordProbCoinsFrom [] h
 
 private theorem isQueryBounded_recordCoinsFrom {α : Type}
     (tape : OracleComp.Transcript unifSpec)
@@ -275,8 +213,6 @@ structure PartyActivationRecord (In Out View : Type) : Type where
 structure WriteOnceState (S In Out View : Type) (n : ℕ) : Type where
   /-- Underlying inner protocol machine state. -/
   inner : S
-  /-- Oldest-first list of `ProbComp.unifFin` draws consumed by `(P.machine κ).init`. -/
-  initCoins : OracleComp.Transcript unifSpec
   /-- Per-party append-only oldest-first log of `PartyActivationRecord`s. -/
   tapes : Fin n → List (PartyActivationRecord In Out View)
 
@@ -315,9 +251,7 @@ leave all `tapes` unchanged; `onCorrupt` forwards to `P.onCorrupt` on `inner` wh
     AdaptiveProtocol n In Out NetQ NetR (WriteOnceView In Out View) where
   machine κ := {
     State := WriteOnceState (P.machine κ).State In Out View n
-    init := do
-      let (s₀, coins) ← recordProbCoins (P.machine κ).init
-      pure { inner := s₀, initCoins := coins, tapes := fun _ => [] }
+    init := (fun s₀ => { inner := s₀, tapes := fun _ => [] }) <$> (P.machine κ).init
     handle
       | .inl (i, x) => fun s => do
           let (res, coins) ← recordCoins (((P.machine κ).handle (.inl (i, x))).run s.inner)
@@ -429,63 +363,31 @@ theorem mem_support_closeEval_adaptiveRouter_withWriteOnce_tapePrefix
     (fun h₁₂ h₂₃ => ⟨h₁₂.1.trans h₂₃.1, h₁₂.2.trans h₂₃.2⟩)
     program (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) rs hx
     fun q rs' {y} _ hy => ?_
+  dsimp only [adaptiveRouter, StateT.run] at hy
   rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq)
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    by_cases hi : i ∈ rs'.corrupted
-    · rw [ite_eq_left_iff.mpr (fun h => absurd hi h)] at hy
-      erw [mem_support_closeEval_pure] at hy
-      rcases hy with ⟨rfl, rfl⟩
-      exact ⟨WriteOnceState.TapePrefix.refl _, Finset.Subset.refl _⟩
-    · rw [ite_eq_right_iff.mpr (fun h => absurd h hi)] at hy
-      erw [mem_support_closeEval_bind] at hy
-      obtain ⟨⟨_, s'⟩, hs', hy'⟩ := hy
-      erw [mem_support_closeEval_pure] at hy'
-      rcases hy' with ⟨rfl, rfl⟩
-      exact ⟨(withWriteOnce_handle_inl_tapePrefix P mem κ i x rs'.inner hs').1,
-        Finset.Subset.refl _⟩
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    erw [mem_support_closeEval_pure] at hy
-    rcases hy with ⟨rfl, rfl⟩
-    exact ⟨WriteOnceState.TapePrefix.refl _, Finset.Subset.refl _⟩
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    by_cases hi : i ∈ rs'.corrupted
-    · rw [ite_eq_left_iff.mpr (fun h => absurd hi h)] at hy
-      erw [mem_support_closeEval_bind] at hy
-      obtain ⟨⟨_, s'⟩, hs', hy'⟩ := hy
-      erw [mem_support_closeEval_pure] at hy'
-      rcases hy' with ⟨rfl, rfl⟩
-      exact ⟨(withWriteOnce_handle_inl_tapePrefix P mem κ i x rs'.inner hs').1,
-        Finset.Subset.refl _⟩
-    · rw [ite_eq_right_iff.mpr (fun h => absurd h hi)] at hy
-      erw [mem_support_closeEval_pure] at hy
-      rcases hy with ⟨rfl, rfl⟩
-      exact ⟨WriteOnceState.TapePrefix.refl _, Finset.Subset.refl _⟩
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    cases mode
-    · by_cases hi : i ∈ rs'.corrupted
-      · rw [ite_eq_left_iff.mpr (fun h => absurd hi h)] at hy
-        erw [mem_support_closeEval_pure] at hy
-        rcases hy with ⟨rfl, rfl⟩
-        exact ⟨WriteOnceState.TapePrefix.refl _, Finset.Subset.refl _⟩
-      · rw [ite_eq_right_iff.mpr (fun h => absurd h hi)] at hy
-        erw [mem_support_closeEval_pure] at hy
-        rcases hy with ⟨rfl, rfl⟩
-        exact ⟨WriteOnceState.TapePrefix.refl _, Finset.Subset.refl _⟩
-    · erw [mem_support_closeEval_pure] at hy
-      rcases hy with ⟨rfl, rfl⟩
-      by_cases hi : i ∈ rs'.corrupted
-      · simp only [hi, ↓reduceIte]
-        exact ⟨WriteOnceState.TapePrefix.refl _, Finset.Subset.refl _⟩
-      · simp only [hi, ↓reduceIte]
-        exact ⟨WriteOnceState.TapePrefix.refl _, Finset.subset_insert _ _⟩
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    erw [mem_support_closeEval_bind] at hy
-    obtain ⟨⟨_, s'⟩, hs', hy'⟩ := hy
-    erw [mem_support_closeEval_pure] at hy'
-    rcases hy' with ⟨rfl, rfl⟩
-    refine ⟨fun j => ?_, Finset.Subset.refl _⟩
-    dsimp only [AdaptiveProtocol.recordSnapshot]
-    rw [withWriteOnce_handle_inr_tapes_eq P mem κ nq rs'.inner hs']
+  · by_cases hi : i ∈ rs'.corrupted <;> simp only [hi, ↓reduceIte] at hy
+    · exact (mem_support_closeEval_pure.mp hy) ▸ ⟨.refl _, Finset.Subset.rfl⟩
+    · obtain ⟨⟨_, s'⟩, hs', hy'⟩ := mem_support_closeEval_bind.mp hy
+      exact (mem_support_closeEval_pure.mp hy') ▸
+        ⟨(withWriteOnce_handle_inl_tapePrefix P mem κ i x rs'.inner hs').1, Finset.Subset.rfl⟩
+  · exact (mem_support_closeEval_pure.mp hy) ▸ ⟨.refl _, Finset.Subset.rfl⟩
+  · by_cases hi : i ∈ rs'.corrupted <;> simp only [hi, ↓reduceIte] at hy
+    · obtain ⟨⟨_, s'⟩, hs', hy'⟩ := mem_support_closeEval_bind.mp hy
+      exact (mem_support_closeEval_pure.mp hy') ▸
+        ⟨(withWriteOnce_handle_inl_tapePrefix P mem κ i x rs'.inner hs').1, Finset.Subset.rfl⟩
+    · exact (mem_support_closeEval_pure.mp hy) ▸ ⟨.refl _, Finset.Subset.rfl⟩
+  · cases mode
+    · by_cases hi : i ∈ rs'.corrupted <;> simp only [hi, ↓reduceIte] at hy <;>
+        exact (mem_support_closeEval_pure.mp hy) ▸ ⟨.refl _, Finset.Subset.rfl⟩
+    · obtain rfl := mem_support_closeEval_pure.mp hy
+      by_cases hi : i ∈ rs'.corrupted <;> simp only [hi, ↓reduceIte]
+      · exact ⟨.refl _, Finset.Subset.rfl⟩
+      · exact ⟨.refl _, Finset.subset_insert _ _⟩
+  · obtain ⟨⟨_, s'⟩, hs', hy'⟩ := mem_support_closeEval_bind.mp hy
+    obtain rfl := mem_support_closeEval_pure.mp hy'
+    exact ⟨fun j => by
+      dsimp only [AdaptiveProtocol.recordSnapshot]
+      rw [withWriteOnce_handle_inr_tapes_eq P mem κ nq rs'.inner hs'], Finset.Subset.rfl⟩
 
 /-- Wrapping an `AdaptiveProtocol` in `withWriteOnce` preserves its per-activation call budget
 with zero overhead. -/
@@ -494,8 +396,7 @@ theorem AdaptiveProtocol.PolyBounded.withWriteOnce
     (hP : P.PolyBounded p) : (P.withWriteOnce mem).PolyBounded p := fun κ => by
   refine ⟨?_, fun q s => ?_⟩
   · dsimp only [AdaptiveProtocol.withWriteOnce]
-    exact OracleComp.IsCostBounded.bind (isQueryBounded_recordProbCoins (hP κ).1)
-      fun _ => OracleComp.IsCostBounded.pure _ 0
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hP κ).1
   · rcases q with ⟨i, x⟩ | nq
     · dsimp only [AdaptiveProtocol.withWriteOnce, StateT.run]
       exact OracleComp.IsCostBounded.bind
@@ -530,6 +431,28 @@ with `f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂`. -/
             (spec := netSpec (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View₁)) nq)
         (((A.machine κ).handle q).run s) }
 
+/-- Composing two network-reply adapters on an adversary equals adapting once by their
+composition. -/
+theorem mapNetRAdversary_comp
+    (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
+    (g : AdaptiveNetR Out NetR View₂ → AdaptiveNetR Out NetR View₃)
+    (A : AdaptiveAdversary n In Out NetQ NetR View₃ AdvQ AdvR) :
+    mapNetRAdversary f (mapNetRAdversary g A) = mapNetRAdversary (g ∘ f) A := by
+  cases A with
+  | mk initA machA =>
+    dsimp only [mapNetRAdversary]
+    congr 1
+    funext κ
+    congr 1
+    funext q s
+    dsimp only [StateT.run]
+    rw [OracleComp.interpret_interpret, OracleComp.interpret_sumHandler]
+    refine congrArg₂ OracleComp.interpret (congrArg₂ sumHandler
+      (funext fun k => (OracleComp.interpret_query _ (Sum.inl k)).trans rfl)
+      (funext fun nq => ?_)) rfl
+    rw [OracleComp.interpret_map, ProbOracleComp.interpret_query, Functor.map_map]
+    rfl
+
 /-- Transforming network replies in an adversary preserves its call budget identically. -/
 theorem AdaptiveAdversary.PolyBounded.mapNetR
     (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
@@ -557,6 +480,22 @@ memory mode `mem`. -/
   | .corrupt rep => .corrupt (rep.map (projectWriteOnceReport mem))
   | .net r => .net r
 
+/-- Adapt a program over `adaptiveProtocolSpec ... View` to talk to `adaptiveRouter` for
+`P.withWriteOnce`, forwarding `.inl` party/status queries directly and projecting `.inr` network
+replies via `projectWriteOnceNetR mem`. -/
+@[expose] def projectWriteOnceProgram (mem : PartyMemory) {α : Type}
+    (program : ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR View) α) :
+    ProbOracleComp
+      (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View)) α :=
+  OracleComp.interpret
+    (sumHandler
+      (fun k => OracleComp.query (spec := probOracleSpec
+        (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))) (Sum.inl k))
+      fun q => match q with
+        | .inl p => ProbOracleComp.query (Sum.inl p)
+        | .inr nq => projectWriteOnceNetR mem <$> ProbOracleComp.query (Sum.inr nq))
+    program
+
 /-- Drop `.tape` and router `.history` from a `CorruptionReport (WriteOnceView In Out View)` to
 recover the `.erasing` report of `P.withWriteOnce .erasing`. -/
 @[expose] def dropWriteOnceTapeReport
@@ -573,13 +512,96 @@ recover the `.erasing` report of `P.withWriteOnce .erasing`. -/
   | .corrupt rep => .corrupt (rep.map dropWriteOnceTapeReport)
   | .net r => .net r
 
-private def WriteOnceRouterRel (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ)
+/-- Lift a `CorruptionReport View` into `CorruptionReport (WriteOnceView In Out View)` for
+`.erasing` memory mode (`tape := none`, `history := none`). -/
+@[expose] def liftWriteOnceErasingReport (r : CorruptionReport View) :
+    CorruptionReport (WriteOnceView In Out View) :=
+  { current := { current := r.current, tape := none }
+    history := none }
+
+/-- Lift `AdaptiveNetR` answers from `View` into `WriteOnceView In Out View` for `.erasing`
+memory mode. -/
+@[expose] def liftWriteOnceErasingNetR :
+    AdaptiveNetR Out NetR View → AdaptiveNetR Out NetR (WriteOnceView In Out View)
+  | .party out => .party out
+  | .corrupt rep => .corrupt (rep.map liftWriteOnceErasingReport)
+  | .net r => .net r
+
+private theorem liftWriteOnceErasingNetR_comp_projectWriteOnceNetR :
+    (liftWriteOnceErasingNetR (In := In) (Out := Out) (NetR := NetR) (View := View)) ∘
+        projectWriteOnceNetR .erasing =
+      dropWriteOnceTapeNetR := by
+  funext r
+  cases r with
+  | party _ | net _ => rfl
+  | corrupt rep => cases rep <;> rfl
+
+/-- State relation between the router states of `P.withWriteOnce mem` and `P`: matching inner
+protocol states, matching corrupted sets, and `P.withWriteOnce`'s snapshot traces projecting
+entrywise via `.current` to `P`'s snapshot traces. -/
+structure WriteOnceRouterRel (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ)
     (rs₁ : AdaptiveRouterState
       (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n)
-    (rs₂ : AdaptiveRouterState (P.machine κ).State View n) : Prop :=
-  rs₁.inner.inner = rs₂.inner ∧
-  rs₁.corrupted = rs₂.corrupted ∧
-  (∀ j, (rs₁.trace j).map (·.current) = rs₂.trace j)
+    (rs₂ : AdaptiveRouterState (P.machine κ).State View n) : Prop where
+  /-- The underlying inner protocol states coincide. -/
+  inner_eq : rs₁.inner.inner = rs₂.inner
+  /-- The corrupted party sets coincide. -/
+  corrupted_eq : rs₁.corrupted = rs₂.corrupted
+  /-- Every party's snapshot trace projects entrywise via `.current` to `rs₂.trace`. -/
+  trace_eq : ∀ j, (rs₁.trace j).map (·.current) = rs₂.trace j
+
+private theorem liftAdaptiveNet_mapNetR
+    (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂) {α : Type}
+    (netProg : ProbOracleComp
+      (netSpec (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View₂)) α) :
+    liftAdaptiveNet (n := n) (In := In) (Out := Out)
+      (OracleComp.interpret
+        (sumHandler
+          (fun k => OracleComp.query (spec := probOracleSpec
+            (netSpec (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View₁))) (.inl k))
+          fun nq => f <$> ProbOracleComp.query
+            (spec := netSpec (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View₁)) nq)
+        netProg) =
+      OracleComp.interpret
+        (sumHandler
+          (fun k => OracleComp.query (spec := probOracleSpec
+            (adaptiveProtocolSpec n In Out NetQ NetR View₁)) (.inl k))
+          fun q => f <$> ProbOracleComp.query
+            (spec := adaptiveProtocolSpec n In Out NetQ NetR View₁) (.inr q))
+        netProg := by
+  dsimp only [liftAdaptiveNet, Machine.liftRightProgram]
+  rw [OracleComp.interpret_interpret, OracleComp.interpret_sumHandler]
+  refine congrArg₂ OracleComp.interpret (congrArg₂ sumHandler
+    (funext fun k => (OracleComp.interpret_query _ (Sum.inl k)).trans rfl)
+    (funext fun q =>
+      (OracleComp.interpret_map _ _ _).trans (congrArg _ (OracleComp.interpret_query _ _)))) rfl
+
+private theorem projectWriteOnceReport_corruptionReport
+    (P : AdaptiveProtocol n In Out NetQ NetR View) (mem : PartyMemory)
+    (hmem : P.memory = .nonErasing → mem = .nonErasing) (κ : ℕ) (i : Fin n)
+    (rs₁ : AdaptiveRouterState
+      (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n)
+    (rs₂ : AdaptiveRouterState (P.machine κ).State View n)
+    (hR : WriteOnceRouterRel P κ rs₁ rs₂) :
+    projectWriteOnceReport P.memory ((P.withWriteOnce mem).corruptionReport κ i rs₁) =
+      P.corruptionReport κ i rs₂ := by
+  simp only [projectWriteOnceReport, AdaptiveProtocol.corruptionReport,
+    AdaptiveProtocol.withWriteOnce]
+  congr 1
+  · exact congrArg (P.view κ i) hR.inner_eq
+  · cases hP : P.memory
+    · simp
+    · simp [hmem hP, hR.trace_eq i]
+
+private theorem dropWriteOnceTapeReport_corruptionReport
+    (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ) (i : Fin n)
+    (rs₁ rs₂ : AdaptiveRouterState
+      (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n)
+    (hinner : rs₁.inner = rs₂.inner) :
+    dropWriteOnceTapeReport ((P.withWriteOnce .nonErasing).corruptionReport κ i rs₁) =
+      (P.withWriteOnce .erasing).corruptionReport κ i rs₂ := by
+  simp [dropWriteOnceTapeReport, AdaptiveProtocol.corruptionReport,
+    AdaptiveProtocol.withWriteOnce, hinner]
 
 private theorem writeOnce_handle_inl_intertwine {α : Type}
     (P : AdaptiveProtocol n In Out NetQ NetR View) (mem : PartyMemory) (κ : ℕ)
@@ -599,15 +621,15 @@ private theorem writeOnce_handle_inl_intertwine {α : Type}
       (((P.machine κ).handle (.inl (i, x)) rs₂.inner >>= fun p =>
         k₂ (p.1, P.recordSnapshot κ p.2 rs₂.corrupted rs₂.trace)))) := by
   dsimp only [AdaptiveProtocol.withWriteOnce, StateT.run]
-  rw [hR.1, bind_assoc]
+  rw [hR.inner_eq, bind_assoc]
   have hrec : (P.machine κ).handle (.inl (i, x)) rs₂.inner =
       Prod.fst <$> recordCoins ((P.machine κ).handle (.inl (i, x)) rs₂.inner) :=
     (fst_map_recordCoins _).symm
   conv_rhs => rw [hrec, bind_map_left]
   refine bind_congr fun ⟨⟨out, s'⟩, coins⟩ => ?_
-  refine hcont out _ _ ⟨rfl, hR.2.1, fun j => ?_⟩
+  refine hcont out _ _ ⟨rfl, hR.corrupted_eq, fun j => ?_⟩
   simp only [AdaptiveProtocol.recordSnapshot, List.map_append, List.map_cons, List.map_nil]
-  rw [hR.2.2 j]
+  rw [hR.trace_eq j]
 
 private theorem writeOnce_handle_inr_intertwine {α : Type}
     (P : AdaptiveProtocol n In Out NetQ NetR View) (mem : PartyMemory) (κ : ℕ)
@@ -629,12 +651,84 @@ private theorem writeOnce_handle_inr_intertwine {α : Type}
       ((((P.machine κ).handle (.inr nq)).run rs₂.inner >>= fun p =>
         pure (AdaptiveNetR.net p.1, P.recordSnapshot κ p.2 rs₂.corrupted rs₂.trace)) >>= k₂) := by
   dsimp only [AdaptiveProtocol.withWriteOnce, StateT.run]
-  rw [hR.1]
+  rw [hR.inner_eq]
   simp only [bind_assoc, pure_bind]
   refine bind_congr fun ⟨r, s'⟩ => ?_
-  refine hcont r _ _ ⟨rfl, hR.2.1, fun j => ?_⟩
+  refine hcont r _ _ ⟨rfl, hR.corrupted_eq, fun j => ?_⟩
   simp only [AdaptiveProtocol.recordSnapshot, List.map_append, List.map_cons, List.map_nil]
-  rw [hR.2.2 j]
+  rw [hR.trace_eq j]
+
+private theorem writeOnce_honest_party_intertwine {α γ₁ γ₂ : Type}
+    (P : AdaptiveProtocol n In Out NetQ NetR View) (mem : PartyMemory) (κ : ℕ)
+    (i : Fin n) (x : In)
+    (rs₁ : AdaptiveRouterState
+      (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n)
+    (rs₂ : AdaptiveRouterState (P.machine κ).State View n)
+    (hR : WriteOnceRouterRel P κ rs₁ rs₂)
+    (wrap₁ : Option Out → AdaptiveRouterState
+      (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n → γ₁)
+    (wrap₂ : Option Out → AdaptiveRouterState (P.machine κ).State View n → γ₂)
+    (k₁ : γ₁ → ProbOracleComp OracleSpec.empty α)
+    (k₂ : γ₂ → ProbOracleComp OracleSpec.empty α)
+    (hcont : ∀ out rs₁' rs₂', WriteOnceRouterRel P κ rs₁' rs₂' →
+      k₁ (wrap₁ out rs₁') = k₂ (wrap₂ out rs₂')) :
+    ((if i ∈ rs₁.corrupted then pure (wrap₁ none rs₁)
+      else (((P.withWriteOnce mem).machine κ).handle (.inl (i, x))).run rs₁.inner >>= fun p =>
+        pure (wrap₁ p.1 ((P.withWriteOnce mem).recordSnapshot κ p.2 rs₁.corrupted rs₁.trace))) >>=
+        k₁) =
+      ((if i ∈ rs₂.corrupted then pure (wrap₂ none rs₂)
+        else ((P.machine κ).handle (.inl (i, x))).run rs₂.inner >>= fun p =>
+          pure (wrap₂ p.1 (P.recordSnapshot κ p.2 rs₂.corrupted rs₂.trace))) >>= k₂) := by
+  by_cases hi : i ∈ rs₁.corrupted
+  · have hi₂ : i ∈ rs₂.corrupted := hR.corrupted_eq ▸ hi
+    simp only [hi, hi₂, ↓reduceIte]
+    erw [pure_bind, pure_bind]
+    exact hcont none rs₁ rs₂ hR
+  · have hi₂ : i ∉ rs₂.corrupted := hR.corrupted_eq ▸ hi
+    simp only [hi, hi₂, ↓reduceIte]
+    conv_lhs => erw [bind_assoc]
+    conv_rhs => erw [bind_assoc]
+    exact writeOnce_handle_inl_intertwine P mem κ i x rs₁ rs₂ hR
+      (fun p => pure (wrap₁ p.1 p.2) >>= k₁) (fun p => pure (wrap₂ p.1 p.2) >>= k₂)
+      fun out rs₁' rs₂' hR' => by erw [pure_bind, pure_bind]; exact hcont out rs₁' rs₂' hR'
+
+private theorem writeOnce_router_net_party_intertwine {α : Type}
+    (P : AdaptiveProtocol n In Out NetQ NetR View) (mem : PartyMemory) (κ : ℕ)
+    (i : Fin n) (x : In)
+    (rs₁ : AdaptiveRouterState
+      (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n)
+    (rs₂ : AdaptiveRouterState (P.machine κ).State View n)
+    (hR : WriteOnceRouterRel P κ rs₁ rs₂)
+    (k₁ : AdaptiveNetR Out NetR View × AdaptiveRouterState
+      (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n →
+      ProbOracleComp OracleSpec.empty α)
+    (k₂ : AdaptiveNetR Out NetR View × AdaptiveRouterState (P.machine κ).State View n →
+      ProbOracleComp OracleSpec.empty α)
+    (hcont : ∀ r rs₁' rs₂', WriteOnceRouterRel P κ rs₁' rs₂' → k₁ (r, rs₁') = k₂ (r, rs₂')) :
+    ((if i ∈ rs₁.corrupted then
+        (((P.withWriteOnce mem).machine κ).handle (.inl (i, x))).run rs₁.inner >>= fun p =>
+          pure (AdaptiveNetR.party p.1,
+            (P.withWriteOnce mem).recordSnapshot κ p.2 rs₁.corrupted rs₁.trace)
+      else pure (AdaptiveNetR.party none, rs₁)) >>=
+        fun a => k₁ (Prod.map (projectWriteOnceNetR (In := In) P.memory) id a)) =
+      ((if i ∈ rs₂.corrupted then
+          ((P.machine κ).handle (.inl (i, x))).run rs₂.inner >>= fun p =>
+            pure (AdaptiveNetR.party p.1, P.recordSnapshot κ p.2 rs₂.corrupted rs₂.trace)
+        else pure (AdaptiveNetR.party none, rs₂)) >>= k₂) := by
+  by_cases hi : i ∈ rs₁.corrupted
+  · have hi₂ : i ∈ rs₂.corrupted := hR.corrupted_eq ▸ hi
+    simp only [hi, hi₂, ↓reduceIte]
+    conv_lhs => erw [bind_assoc]
+    conv_rhs => erw [bind_assoc]
+    exact writeOnce_handle_inl_intertwine P mem κ i x rs₁ rs₂ hR
+      (fun p => pure (AdaptiveNetR.party p.1, p.2) >>=
+        fun a => k₁ (Prod.map (projectWriteOnceNetR (In := In) P.memory) id a))
+      (fun p => pure (AdaptiveNetR.party p.1, p.2) >>= k₂)
+      fun out rs₁' rs₂' hR' => by
+        erw [pure_bind, pure_bind]; exact hcont (AdaptiveNetR.party out) rs₁' rs₂' hR'
+  · have hi₂ : i ∉ rs₂.corrupted := hR.corrupted_eq ▸ hi
+    simp only [hi, hi₂, ↓reduceIte, pure_bind]
+    exact hcont (AdaptiveNetR.party none) rs₁ rs₂ hR
 
 private theorem runFrom_adaptiveRouter_projectWriteOnce {α β : Type} (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ NetR View) (mem : PartyMemory)
@@ -661,107 +755,36 @@ private theorem runFrom_adaptiveRouter_projectWriteOnce {α β : Type} (mode : C
                 (AdaptiveNetR Out NetR (WriteOnceView In Out View))) nq)
           netProg)) rs₁ >>= f) =
       ((adaptiveRouter mode P κ C₀).runFrom (liftAdaptiveNet netProg) rs₂ >>= g) := by
-  dsimp only [liftAdaptiveNet, Machine.liftRightProgram]
-  rw [OracleComp.interpret_interpret, OracleComp.interpret_sumHandler]
-  let q₁ : (q : AdaptiveNetQ n In NetQ) →
-      ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))
-        (AdaptiveNetR Out NetR View) := fun q =>
-    projectWriteOnceNetR P.memory <$> ProbOracleComp.query (Sum.inr q)
-  let q₂ : (q : AdaptiveNetQ n In NetQ) →
-      ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR View)
-        (AdaptiveNetR Out NetR View) := fun q =>
-    ProbOracleComp.query (Sum.inr q)
-  have hleft :
-      (fun k : ℕ => OracleComp.interpret
-        (sumHandler
-          (fun k => OracleComp.query (spec := probOracleSpec
-            (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))) (Sum.inl k))
-          fun q => ProbOracleComp.query
-            (spec := adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))
-            (Sum.inr q))
-        (OracleComp.query (spec := probOracleSpec
-          (netSpec (AdaptiveNetQ n In NetQ)
-            (AdaptiveNetR Out NetR (WriteOnceView In Out View)))) (Sum.inl k))) =
-      fun k => OracleComp.query (Sum.inl k) :=
-    funext fun k => (OracleComp.interpret_query _ (Sum.inl k)).trans rfl
-  have hcomp :
-      (fun q : AdaptiveNetQ n In NetQ => OracleComp.interpret
-        (sumHandler
-          (fun k => OracleComp.query (spec := probOracleSpec
-            (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))) (Sum.inl k))
-          fun q => ProbOracleComp.query
-            (spec := adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))
-            (Sum.inr q))
-        (projectWriteOnceNetR P.memory <$> ProbOracleComp.query q)) = q₁ :=
-    funext fun q =>
-      (OracleComp.interpret_map _ _ _).trans (congrArg _ (OracleComp.interpret_query _ _))
-  erw [hleft, hcomp]
+  rw [liftAdaptiveNet_mapNetR]
   refine Machine.runFrom_interpret_intertwine
     (adaptiveRouter mode (P.withWriteOnce mem) κ C₀) (adaptiveRouter mode P κ C₀)
-    q₁ q₂ (fun _ => True) (WriteOnceRouterRel P κ) netProg
+    (fun q => projectWriteOnceNetR P.memory <$> ProbOracleComp.query (Sum.inr q))
+    (fun q => ProbOracleComp.query (Sum.inr q))
+    (fun _ => True) (WriteOnceRouterRel P κ) netProg
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) rs₁ rs₂ hR f g hfg
     fun q rs₁' rs₂' k₁ k₂ _ hR' hcont => ?_
-  dsimp only [q₁, q₂]
   erw [Machine.runFrom_map, Machine.runFrom_query, Machine.runFrom_query, bind_map_left]
   dsimp only [adaptiveRouter, StateT.run]
   cases q with
   | party i x =>
-    by_cases hi : i ∈ rs₁'.corrupted
-    · have hi₂ : i ∈ rs₂'.corrupted := hR'.2.1 ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      conv_lhs => erw [bind_assoc]
-      conv_rhs => erw [bind_assoc]
-      exact writeOnce_handle_inl_intertwine P mem κ i x rs₁' rs₂' hR'
-        (fun p => pure (AdaptiveNetR.party p.1, p.2) >>=
-          fun a => k₁ (Prod.map (projectWriteOnceNetR P.memory) id a))
-        (fun p => pure (AdaptiveNetR.party p.1, p.2) >>= k₂)
-        fun out rs₁'' rs₂'' hR'' => by
-          erw [pure_bind, pure_bind]
-          exact hcont (AdaptiveNetR.party out) rs₁'' rs₂'' hR''
-    · have hi₂ : i ∉ rs₂'.corrupted := hR'.2.1 ▸ hi
-      simp only [hi, hi₂, ↓reduceIte, pure_bind]
-      exact hcont (AdaptiveNetR.party none) rs₁' rs₂' hR'
+    exact writeOnce_router_net_party_intertwine P mem κ i x rs₁' rs₂' hR' k₁ k₂ hcont
   | corrupt i =>
     cases mode
     · by_cases hi : i ∈ rs₁'.corrupted
-      · have hi₂ : i ∈ rs₂'.corrupted := hR'.2.1 ▸ hi
-        simp only [hi, hi₂, ↓reduceIte, pure_bind]
-        have hrep : projectWriteOnceNetR P.memory
-            (AdaptiveNetR.corrupt (NetR := NetR)
-              (some ((P.withWriteOnce mem).corruptionReport κ i rs₁'))) =
-            AdaptiveNetR.corrupt (NetR := NetR) (some (P.corruptionReport κ i rs₂')) := by
-          simp only [projectWriteOnceNetR, projectWriteOnceReport, Option.map_some,
-            AdaptiveProtocol.corruptionReport, AdaptiveProtocol.withWriteOnce]
-          congr 3
-          · exact congrArg (P.view κ i) hR'.1
-          · cases hP : P.memory
-            · simp
-            · simp [hmem hP, hR'.2.2 i]
-        dsimp only [Prod.map, id_eq]
-        erw [hrep, pure_bind]
+      · have hi₂ : i ∈ rs₂'.corrupted := hR'.corrupted_eq ▸ hi
+        simp only [hi, hi₂, ↓reduceIte, pure_bind, Prod.map, id_eq, projectWriteOnceNetR,
+          Option.map_some, projectWriteOnceReport_corruptionReport P mem hmem κ i rs₁' rs₂' hR']
         exact hcont _ rs₁' rs₂' hR'
-      · have hi₂ : i ∉ rs₂'.corrupted := hR'.2.1 ▸ hi
+      · have hi₂ : i ∉ rs₂'.corrupted := hR'.corrupted_eq ▸ hi
         simp only [hi, hi₂, ↓reduceIte, pure_bind]
         exact hcont _ rs₁' rs₂' hR'
     · simp only [pure_bind]
       by_cases hi : i ∈ rs₁'.corrupted
-      · have hi₂ : i ∈ rs₂'.corrupted := hR'.2.1 ▸ hi
-        simp only [hi, hi₂, ↓reduceIte]
-        have hrep : projectWriteOnceNetR P.memory
-            (AdaptiveNetR.corrupt (NetR := NetR)
-              (some ((P.withWriteOnce mem).corruptionReport κ i rs₁'))) =
-            AdaptiveNetR.corrupt (NetR := NetR) (some (P.corruptionReport κ i rs₂')) := by
-          simp only [projectWriteOnceNetR, projectWriteOnceReport, Option.map_some,
-            AdaptiveProtocol.corruptionReport, AdaptiveProtocol.withWriteOnce]
-          congr 3
-          · exact congrArg (P.view κ i) hR'.1
-          · cases hP : P.memory
-            · simp
-            · simp [hmem hP, hR'.2.2 i]
-        dsimp only [Prod.map, id_eq]
-        erw [hrep, pure_bind]
+      · have hi₂ : i ∈ rs₂'.corrupted := hR'.corrupted_eq ▸ hi
+        simp only [hi, hi₂, ↓reduceIte, Prod.map, projectWriteOnceNetR, Option.map_some,
+          projectWriteOnceReport_corruptionReport P mem hmem κ i rs₁' rs₂' hR']
         exact hcont _ rs₁' rs₂' hR'
-      · have hi₂ : i ∉ rs₂'.corrupted := hR'.2.1 ▸ hi
+      · have hi₂ : i ∉ rs₂'.corrupted := hR'.corrupted_eq ▸ hi
         simp only [hi, hi₂, ↓reduceIte]
         have hR'' : WriteOnceRouterRel P κ
             { inner := (P.withWriteOnce mem).onCorrupt κ i rs₁'.inner
@@ -770,25 +793,10 @@ private theorem runFrom_adaptiveRouter_projectWriteOnce {α β : Type} (mode : C
             { inner := P.onCorrupt κ i rs₂'.inner
               corrupted := insert i rs₂'.corrupted
               trace := rs₂'.trace } :=
-          ⟨congrArg (P.onCorrupt κ i) hR'.1, congrArg (insert i) hR'.2.1, hR'.2.2⟩
-        have hrep : projectWriteOnceNetR P.memory
-            (AdaptiveNetR.corrupt (NetR := NetR) (some ((P.withWriteOnce mem).corruptionReport κ i
-              { inner := (P.withWriteOnce mem).onCorrupt κ i rs₁'.inner
-                corrupted := insert i rs₁'.corrupted
-                trace := rs₁'.trace }))) =
-            AdaptiveNetR.corrupt (NetR := NetR) (some (P.corruptionReport κ i
-              { inner := P.onCorrupt κ i rs₂'.inner
-                corrupted := insert i rs₂'.corrupted
-                trace := rs₂'.trace })) := by
-          simp only [projectWriteOnceNetR, projectWriteOnceReport, Option.map_some,
-            AdaptiveProtocol.corruptionReport, AdaptiveProtocol.withWriteOnce]
-          congr 3
-          · exact congrArg (P.view κ i) hR''.1
-          · cases hP : P.memory
-            · simp
-            · simp [hmem hP, hR''.2.2 i]
-        dsimp only [Prod.map, id_eq]
-        erw [hrep, pure_bind]
+          ⟨congrArg (P.onCorrupt κ i) hR'.inner_eq, congrArg (insert i) hR'.corrupted_eq,
+            hR'.trace_eq⟩
+        dsimp only [Prod.map, projectWriteOnceNetR, Option.map_some]
+        erw [projectWriteOnceReport_corruptionReport P mem hmem κ i _ _ hR'', pure_bind]
         exact hcont _ _ _ hR''
   | net nq =>
     exact writeOnce_handle_inr_intertwine P mem κ nq rs₁' rs₂' hR'
@@ -806,53 +814,24 @@ theorem runFrom_adaptiveRouter_withWriteOnce_noCorrupt {α β : Type} (mode : Co
     (C₀ : Finset (Fin n))
     (program : ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR View) α)
     (hno : OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) fun q => match q with
-        | .inl _ => True
-        | .inr (.corrupt _) => False
-        | .inr _ => True) program)
+      (Sum.elim (fun _ => True) fun q => ∀ i, q ≠ .inr (.corrupt i)) program)
     (rs₁ : AdaptiveRouterState
       (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n)
     (rs₂ : AdaptiveRouterState (P.machine κ).State View n)
-    (hR : rs₁.inner.inner = rs₂.inner ∧ rs₁.corrupted = rs₂.corrupted ∧
-      ∀ j, (rs₁.trace j).map (·.current) = rs₂.trace j)
+    (hR : WriteOnceRouterRel P κ rs₁ rs₂)
     (f : α × AdaptiveRouterState
       (WriteOnceState (P.machine κ).State In Out View n) (WriteOnceView In Out View) n →
       ProbOracleComp OracleSpec.empty β)
     (g : α × AdaptiveRouterState (P.machine κ).State View n → ProbOracleComp OracleSpec.empty β)
-    (hfg : ∀ a rs₁' rs₂',
-      (rs₁'.inner.inner = rs₂'.inner ∧ rs₁'.corrupted = rs₂'.corrupted ∧
-        ∀ j, (rs₁'.trace j).map (·.current) = rs₂'.trace j) →
-      f (a, rs₁') = g (a, rs₂')) :
+    (hfg : ∀ a rs₁' rs₂', WriteOnceRouterRel P κ rs₁' rs₂' → f (a, rs₁') = g (a, rs₂')) :
     ((adaptiveRouter mode (P.withWriteOnce mem) κ C₀).runFrom
-        (OracleComp.interpret
-          (sumHandler
-            (fun k => OracleComp.query (spec := probOracleSpec
-              (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))) (Sum.inl k))
-            fun q => match q with
-              | .inl p => ProbOracleComp.query (Sum.inl p)
-              | .inr (.party i x) =>
-                  projectWriteOnceNetR P.memory <$>
-                    ProbOracleComp.query (Sum.inr (.party i x))
-              | .inr (.corrupt _) => ProbOracleComp.sample (ProbComp.unifFin 0) >>=
-                  fun _ => pure (.corrupt none)
-              | .inr (.net nq) =>
-                  projectWriteOnceNetR P.memory <$> ProbOracleComp.query (Sum.inr (.net nq)))
-          program) rs₁ >>= f) =
+        (projectWriteOnceProgram P.memory program) rs₁ >>= f) =
       ((adaptiveRouter mode P κ C₀).runFrom program rs₂ >>= g) := by
-  let Inv : AdaptivePartyQ n In ⊕ AdaptiveNetQ n In NetQ → Prop := fun q => match q with
-    | .inl _ => True
-    | .inr (.corrupt _) => False
-    | .inr _ => True
   let q₁ : (q : AdaptivePartyQ n In ⊕ AdaptiveNetQ n In NetQ) →
       ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))
         (adaptiveProtocolSpec n In Out NetQ NetR View q) := fun q => match q with
     | .inl p => ProbOracleComp.query (Sum.inl p)
-    | .inr (.party i x) =>
-        projectWriteOnceNetR P.memory <$> ProbOracleComp.query (Sum.inr (.party i x))
-    | .inr (.corrupt _) => ProbOracleComp.sample (ProbComp.unifFin 0) >>=
-        fun _ => pure (.corrupt none)
-    | .inr (.net nq) =>
-        projectWriteOnceNetR P.memory <$> ProbOracleComp.query (Sum.inr (.net nq))
+    | .inr nq => projectWriteOnceNetR P.memory <$> ProbOracleComp.query (Sum.inr nq)
   let q₂ : (q : AdaptivePartyQ n In ⊕ AdaptiveNetQ n In NetQ) →
       ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR View)
         (adaptiveProtocolSpec n In Out NetQ NetR View q) :=
@@ -864,51 +843,26 @@ theorem runFrom_adaptiveRouter_withWriteOnce_noCorrupt {α β : Type} (mode : Co
         (adaptiveProtocolSpec n In Out NetQ NetR View)) (.inl k)) q₂ = OracleComp.query :=
       funext fun q => by cases q <;> rfl
     rw [hs, OracleComp.interpret_query_eq_self]
+  dsimp only [projectWriteOnceProgram]
   conv_rhs => rw [← hself]
   refine Machine.runFrom_interpret_intertwine
     (adaptiveRouter mode (P.withWriteOnce mem) κ C₀) (adaptiveRouter mode P κ C₀)
-    q₁ q₂ Inv (WriteOnceRouterRel P κ) program hno rs₁ rs₂ hR f g hfg
-    fun q rs₁' rs₂' k₁ k₂ hq hR' hcont => ?_
+    q₁ q₂ (fun q => ∀ i, q ≠ .inr (.corrupt i)) (WriteOnceRouterRel P κ) program hno
+    rs₁ rs₂ hR f g hfg fun q rs₁' rs₂' k₁ k₂ hq hR' hcont => ?_
   rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq)
   · erw [Machine.runFrom_query, Machine.runFrom_query]
     dsimp only [adaptiveRouter, StateT.run]
-    by_cases hi : i ∈ rs₁'.corrupted
-    · have hi₂ : i ∈ rs₂'.corrupted := hR'.2.1 ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      erw [pure_bind, pure_bind]
-      exact hcont none rs₁' rs₂' hR'
-    · have hi₂ : i ∉ rs₂'.corrupted := hR'.2.1 ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      conv_lhs => erw [bind_assoc]
-      conv_rhs => erw [bind_assoc]
-      exact writeOnce_handle_inl_intertwine P mem κ i x rs₁' rs₂' hR'
-        (fun p => pure (p.1, p.2) >>= k₁) (fun p => pure (p.1, p.2) >>= k₂)
-        fun out rs₁'' rs₂'' hR'' => by
-          erw [pure_bind, pure_bind]
-          exact hcont out rs₁'' rs₂'' hR''
+    exact writeOnce_honest_party_intertwine P mem κ i x rs₁' rs₂' hR'
+      Prod.mk Prod.mk k₁ k₂ hcont
   · erw [Machine.runFrom_query, Machine.runFrom_query]
     dsimp only [adaptiveRouter, StateT.run]
-    rw [hR'.2.1]
+    rw [hR'.corrupted_eq]
     exact hcont rs₂'.corrupted rs₁' rs₂' hR'
   · dsimp only [q₁, q₂]
     erw [Machine.runFrom_map, Machine.runFrom_query, Machine.runFrom_query, bind_map_left]
     dsimp only [adaptiveRouter, StateT.run]
-    by_cases hi : i ∈ rs₁'.corrupted
-    · have hi₂ : i ∈ rs₂'.corrupted := hR'.2.1 ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      conv_lhs => erw [bind_assoc]
-      conv_rhs => erw [bind_assoc]
-      exact writeOnce_handle_inl_intertwine P mem κ i x rs₁' rs₂' hR'
-        (fun p => pure (AdaptiveNetR.party p.1, p.2) >>=
-          fun a => k₁ (Prod.map (projectWriteOnceNetR P.memory) id a))
-        (fun p => pure (AdaptiveNetR.party p.1, p.2) >>= k₂)
-        fun out rs₁'' rs₂'' hR'' => by
-          erw [pure_bind, pure_bind]
-          exact hcont (AdaptiveNetR.party out) rs₁'' rs₂'' hR''
-    · have hi₂ : i ∉ rs₂'.corrupted := hR'.2.1 ▸ hi
-      simp only [hi, hi₂, ↓reduceIte, pure_bind]
-      exact hcont (AdaptiveNetR.party none) rs₁' rs₂' hR'
-  · exact False.elim hq
+    exact writeOnce_router_net_party_intertwine P mem κ i x rs₁' rs₂' hR' k₁ k₂ hcont
+  · exact absurd rfl (hq i)
   · dsimp only [q₁, q₂]
     erw [Machine.runFrom_map, Machine.runFrom_query, Machine.runFrom_query, bind_map_left]
     dsimp only [adaptiveRouter, StateT.run]
@@ -941,45 +895,17 @@ private theorem runFrom_adaptiveRouter_dropWriteOnce {α β : Type} (mode : Corr
           netProg)) rs₁ >>= f) =
       ((adaptiveRouter mode (P.withWriteOnce .erasing) κ C₀).runFrom
         (liftAdaptiveNet netProg) rs₂ >>= g) := by
-  dsimp only [liftAdaptiveNet, Machine.liftRightProgram]
-  rw [OracleComp.interpret_interpret, OracleComp.interpret_sumHandler]
-  let q₁ : (q : AdaptiveNetQ n In NetQ) →
-      ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))
-        (AdaptiveNetR Out NetR (WriteOnceView In Out View)) := fun q =>
-    dropWriteOnceTapeNetR <$> ProbOracleComp.query (Sum.inr q)
-  let q₂ : (q : AdaptiveNetQ n In NetQ) →
-      ProbOracleComp (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))
-        (AdaptiveNetR Out NetR (WriteOnceView In Out View)) := fun q =>
-    ProbOracleComp.query (Sum.inr q)
-  have hleft :
-      (fun k : ℕ => OracleComp.interpret
-        (sumHandler
-          (fun k => OracleComp.query (spec := probOracleSpec
-            (adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))) (Sum.inl k))
-          fun q => ProbOracleComp.query
-            (spec := adaptiveProtocolSpec n In Out NetQ NetR (WriteOnceView In Out View))
-            (Sum.inr q))
-        (OracleComp.query (spec := probOracleSpec
-          (netSpec (AdaptiveNetQ n In NetQ)
-            (AdaptiveNetR Out NetR (WriteOnceView In Out View)))) (Sum.inl k))) =
-      fun k => OracleComp.query (Sum.inl k) :=
-    funext fun k => (OracleComp.interpret_query _ (Sum.inl k)).trans rfl
-  have hcomp :
-      (fun q : AdaptiveNetQ n In NetQ => OracleComp.interpret
-        (sumHandler (fun k => OracleComp.query (.inl k)) fun q => ProbOracleComp.query (.inr q))
-        (dropWriteOnceTapeNetR <$> ProbOracleComp.query q)) = q₁ :=
-    funext fun q =>
-      (OracleComp.interpret_map _ _ _).trans (congrArg _ (OracleComp.interpret_query _ _))
-  erw [hleft, hcomp]
+  rw [liftAdaptiveNet_mapNetR]
   refine Machine.runFrom_interpret_intertwine
     (adaptiveRouter mode (P.withWriteOnce .nonErasing) κ C₀)
     (adaptiveRouter mode (P.withWriteOnce .erasing) κ C₀)
-    q₁ q₂ (fun _ => True)
+    (fun q => dropWriteOnceTapeNetR <$> ProbOracleComp.query (Sum.inr q))
+    (fun q => ProbOracleComp.query (Sum.inr q))
+    (fun _ => True)
     (fun s₁ s₂ => s₁.inner = s₂.inner ∧ s₁.corrupted = s₂.corrupted)
     netProg (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
     rs₁ rs₂ ⟨hinner, hcor⟩ f g (fun a s₁ s₂ hR => hfg a s₁ s₂ hR.1 hR.2)
     fun q rs₁' rs₂' k₁ k₂ _ ⟨hi_eq, hc_eq⟩ hcont => ?_
-  dsimp only [q₁, q₂]
   erw [Machine.runFrom_map, Machine.runFrom_query, Machine.runFrom_query, bind_map_left]
   dsimp only [adaptiveRouter, StateT.run]
   cases q with
@@ -990,7 +916,7 @@ private theorem runFrom_adaptiveRouter_dropWriteOnce {α β : Type} (mode : Corr
       rw [hi_eq]
       conv_lhs => erw [bind_assoc]
       conv_rhs => erw [bind_assoc]
-      refine bind_congr fun ⟨out, s'⟩ => ?_
+      refine bind_congr fun ⟨out, _⟩ => ?_
       erw [pure_bind, pure_bind]
       exact hcont (.party out) _ _ ⟨rfl, hc_eq⟩
     · have hi₂ : i ∉ rs₂'.corrupted := hc_eq ▸ hi
@@ -1000,16 +926,8 @@ private theorem runFrom_adaptiveRouter_dropWriteOnce {α β : Type} (mode : Corr
     cases mode
     · by_cases hi : i ∈ rs₁'.corrupted
       · have hi₂ : i ∈ rs₂'.corrupted := hc_eq ▸ hi
-        simp only [hi, hi₂, ↓reduceIte, pure_bind]
-        have hrep : dropWriteOnceTapeNetR
-            (AdaptiveNetR.corrupt (NetR := NetR)
-              (some ((P.withWriteOnce .nonErasing).corruptionReport κ i rs₁'))) =
-            AdaptiveNetR.corrupt (NetR := NetR)
-              (some ((P.withWriteOnce .erasing).corruptionReport κ i rs₂')) := by
-          simp [dropWriteOnceTapeNetR, dropWriteOnceTapeReport, AdaptiveProtocol.corruptionReport,
-            AdaptiveProtocol.withWriteOnce, hi_eq]
-        dsimp only [Prod.map, id_eq]
-        erw [hrep, pure_bind]
+        simp only [hi, hi₂, ↓reduceIte, pure_bind, Prod.map, id_eq, dropWriteOnceTapeNetR,
+          Option.map_some, dropWriteOnceTapeReport_corruptionReport P κ i rs₁' rs₂' hi_eq]
         exact hcont _ rs₁' rs₂' ⟨hi_eq, hc_eq⟩
       · have hi₂ : i ∉ rs₂'.corrupted := hc_eq ▸ hi
         simp only [hi, hi₂, ↓reduceIte, pure_bind]
@@ -1017,44 +935,29 @@ private theorem runFrom_adaptiveRouter_dropWriteOnce {α β : Type} (mode : Corr
     · simp only [pure_bind]
       by_cases hi : i ∈ rs₁'.corrupted
       · have hi₂ : i ∈ rs₂'.corrupted := hc_eq ▸ hi
-        simp only [hi, hi₂, ↓reduceIte]
-        have hrep : dropWriteOnceTapeNetR
-            (AdaptiveNetR.corrupt (NetR := NetR)
-              (some ((P.withWriteOnce .nonErasing).corruptionReport κ i rs₁'))) =
-            AdaptiveNetR.corrupt (NetR := NetR)
-              (some ((P.withWriteOnce .erasing).corruptionReport κ i rs₂')) := by
-          simp [dropWriteOnceTapeNetR, dropWriteOnceTapeReport, AdaptiveProtocol.corruptionReport,
-            AdaptiveProtocol.withWriteOnce, hi_eq]
-        dsimp only [Prod.map, id_eq]
-        erw [hrep, pure_bind]
+        simp only [hi, hi₂, ↓reduceIte, Prod.map, dropWriteOnceTapeNetR, Option.map_some,
+          dropWriteOnceTapeReport_corruptionReport P κ i rs₁' rs₂' hi_eq]
         exact hcont _ rs₁' rs₂' ⟨hi_eq, hc_eq⟩
       · have hi₂ : i ∉ rs₂'.corrupted := hc_eq ▸ hi
         simp only [hi, hi₂, ↓reduceIte]
         have hi_eq' : (P.withWriteOnce .nonErasing).onCorrupt κ i rs₁'.inner =
-            (P.withWriteOnce .erasing).onCorrupt κ i rs₂'.inner :=
-          by simp [AdaptiveProtocol.withWriteOnce, hi_eq]
-        have hrep : dropWriteOnceTapeNetR
-            (AdaptiveNetR.corrupt (NetR := NetR)
-              (some ((P.withWriteOnce .nonErasing).corruptionReport κ i
-                { inner := (P.withWriteOnce .nonErasing).onCorrupt κ i rs₁'.inner
-                  corrupted := insert i rs₁'.corrupted
-                  trace := rs₁'.trace }))) =
-            AdaptiveNetR.corrupt (NetR := NetR)
-              (some ((P.withWriteOnce .erasing).corruptionReport κ i
-                { inner := (P.withWriteOnce .erasing).onCorrupt κ i rs₂'.inner
-                  corrupted := insert i rs₂'.corrupted
-                  trace := rs₂'.trace })) := by
-          simp [dropWriteOnceTapeNetR, dropWriteOnceTapeReport, AdaptiveProtocol.corruptionReport,
-            AdaptiveProtocol.withWriteOnce, hi_eq]
-        dsimp only [Prod.map, id_eq]
-        erw [hrep, pure_bind]
+            (P.withWriteOnce .erasing).onCorrupt κ i rs₂'.inner := by
+          simp [AdaptiveProtocol.withWriteOnce, hi_eq]
+        dsimp only [Prod.map, dropWriteOnceTapeNetR, Option.map_some]
+        erw [dropWriteOnceTapeReport_corruptionReport P κ i
+          { inner := (P.withWriteOnce .nonErasing).onCorrupt κ i rs₁'.inner
+            corrupted := insert i rs₁'.corrupted
+            trace := rs₁'.trace }
+          { inner := (P.withWriteOnce .erasing).onCorrupt κ i rs₂'.inner
+            corrupted := insert i rs₂'.corrupted
+            trace := rs₂'.trace } hi_eq', pure_bind]
         exact hcont _ _ _ ⟨hi_eq', congrArg (insert i) hc_eq⟩
   | net nq =>
     dsimp only
     rw [hi_eq]
     conv_lhs => erw [bind_assoc]
     conv_rhs => erw [bind_assoc]
-    refine bind_congr fun ⟨r, s'⟩ => ?_
+    refine bind_congr fun ⟨r, _⟩ => ?_
     erw [pure_bind, pure_bind]
     exact hcont (.net r) _ _ ⟨rfl, hc_eq⟩
 
@@ -1085,23 +988,12 @@ private theorem runFrom_adaptiveExecMachine_withWriteOnce_project {α : Type}
   subst hsA
   rcases q with (⟨i, x⟩ | _) | a
   · erw [adaptiveExecMachine_handle_inl_party, adaptiveExecMachine_handle_inl_party]
-    by_cases hi : i ∈ rs₁'.corrupted
-    · have hi₂ : i ∈ rs₂'.corrupted := hR'.2.1 ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      erw [pure_bind, pure_bind]
-      exact hcont none _ _ ⟨rfl, hR'⟩
-    · have hi₂ : i ∉ rs₂'.corrupted := hR'.2.1 ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      conv_lhs => erw [bind_assoc]
-      conv_rhs => erw [bind_assoc]
-      exact writeOnce_handle_inl_intertwine P mem κ i x rs₁' rs₂' hR'
-        (fun p => pure (p.1, sA₁, p.2) >>= k₁) (fun p => pure (p.1, sA₁, p.2) >>= k₂)
-        fun out rs₁'' rs₂'' hR'' => by
-          erw [pure_bind, pure_bind]
-          exact hcont out (sA₁, rs₁'') (sA₁, rs₂'') ⟨rfl, hR''⟩
+    exact writeOnce_honest_party_intertwine P mem κ i x rs₁' rs₂' hR'
+      (fun out rs => (out, (sA₁, rs))) (fun out rs => (out, (sA₁, rs))) k₁ k₂
+      fun out rs₁'' rs₂'' hR'' => hcont out (sA₁, rs₁'') (sA₁, rs₂'') ⟨rfl, hR''⟩
   · erw [adaptiveExecMachine_handle_inl_status, adaptiveExecMachine_handle_inl_status,
       pure_bind, pure_bind]
-    rw [hR'.2.1]
+    rw [hR'.corrupted_eq]
     exact hcont rs₂'.corrupted _ _ ⟨rfl, hR'⟩
   · change (Equiv.prodAssoc _ _ _ <$> (adaptiveRouter mode (P.withWriteOnce mem) κ
         (A.initial κ)).runFrom (liftAdaptiveNet (((mapNetRAdversary (projectWriteOnceNetR P.memory)
@@ -1112,6 +1004,14 @@ private theorem runFrom_adaptiveExecMachine_withWriteOnce_project {α : Type}
     exact runFrom_adaptiveRouter_projectWriteOnce mode P mem hmem κ (A.initial κ)
       (((A.machine κ).handle a).run sA₁) rs₁' rs₂' hR' _ _
       fun ⟨r, sA'⟩ rs₁'' rs₂'' hR'' => hcont r (sA', rs₁'') (sA', rs₂'') ⟨rfl, hR''⟩
+
+private theorem sample_withWriteOnce_init (P : AdaptiveProtocol n In Out NetQ NetR View)
+    (mem : PartyMemory) (κ : ℕ) {α : Type}
+    (f : ((P.withWriteOnce mem).machine κ).State → ProbOracleComp OracleSpec.empty α) :
+    (ProbOracleComp.sample ((P.withWriteOnce mem).machine κ).init >>= f) =
+      ProbOracleComp.sample (P.machine κ).init >>= fun s₀ =>
+        f (WriteOnceState.mk s₀ (fun _ => [])) :=
+  (congrArg (· >>= f) (ProbOracleComp.sample_map _ _)).trans (bind_map_left _ _ _)
 
 /-- Projecting `.corrupt` reports from `P.withWriteOnce mem` back to `P` preserves the exact
 `ProbComp Bool` execution distribution for every environment, adversary, and corruption mode,
@@ -1126,41 +1026,8 @@ theorem adaptiveExec_withWriteOnce_project (mode : CorruptionMode)
       adaptiveExec mode P A Z κ z := by
   simp only [adaptiveExec, Machine.run, Machine.link]
   refine congrArg Machine.closeProgram ?_
-  erw [Machine.sample_comp_init, Machine.sample_comp_init]
-  have hPinit : ProbOracleComp.sample (spec := OracleSpec.empty)
-      ((adaptiveRouter mode (P.withWriteOnce mem) κ (A.initial κ)).init) =
-      ProbOracleComp.sample (recordProbCoins (P.machine κ).init) >>= fun p =>
-        let s₀ : WriteOnceState (P.machine κ).State In Out View n :=
-          { inner := p.1, initCoins := p.2, tapes := fun _ => [] }
-        let s₁ := (P.withWriteOnce mem).applyInitialCorruptions κ (A.initial κ) s₀
-        pure (
-          { inner := s₁
-            corrupted := A.initial κ
-            trace := fun i => [(P.withWriteOnce mem).view κ i s₁] } :
-          AdaptiveRouterState _ _ n) := by
-    dsimp only [adaptiveRouter, AdaptiveProtocol.withWriteOnce]
-    erw [ProbOracleComp.sample_bind, ProbOracleComp.sample_bind, bind_assoc]
-    simp only [ProbOracleComp.sample_pure, pure_bind]
-  have hPinit₂ : ProbOracleComp.sample (spec := OracleSpec.empty)
-      ((adaptiveRouter mode P κ (A.initial κ)).init) =
-      ProbOracleComp.sample (recordProbCoins (P.machine κ).init) >>= fun p =>
-        let s₁ := P.applyInitialCorruptions κ (A.initial κ) p.1
-        pure (
-          { inner := s₁
-            corrupted := A.initial κ
-            trace := fun i => [P.view κ i s₁] } :
-          AdaptiveRouterState _ _ n) := by
-    dsimp only [adaptiveRouter]
-    conv_lhs => rw [← fst_map_recordProbCoins (P.machine κ).init]
-    rw [ProbOracleComp.sample_bind, ProbOracleComp.sample_map, bind_map_left]
-    refine bind_congr fun p => ?_
-    rw [ProbOracleComp.sample_pure]
-  dsimp only [mapNetRAdversary] at hPinit ⊢
-  erw [hPinit, hPinit₂, bind_assoc, bind_assoc, bind_assoc, bind_assoc]
-  refine bind_congr fun p => ?_
-  erw [pure_bind, pure_bind, bind_assoc, bind_assoc]
-  refine bind_congr fun sA => ?_
-  erw [pure_bind, pure_bind]
+  erw [sample_adaptiveExecMachine_init, sample_adaptiveExecMachine_init, sample_withWriteOnce_init]
+  refine bind_congr fun s₀ => bind_congr fun sA => ?_
   refine runFrom_adaptiveExecMachine_withWriteOnce_project mode P mem hmem A κ (Z κ z) sA _ _ ?_
   refine ⟨?_, rfl, fun j => ?_⟩
   · exact congrArg WriteOnceState.inner
@@ -1235,29 +1102,63 @@ theorem adaptiveExec_withWriteOnce_erasing (mode : CorruptionMode)
       adaptiveExec mode (P.withWriteOnce .erasing) A Z κ z := by
   simp only [adaptiveExec, Machine.run, Machine.link]
   refine congrArg Machine.closeProgram ?_
-  erw [Machine.sample_comp_init, Machine.sample_comp_init]
-  have hPinit (mem : PartyMemory) : ProbOracleComp.sample (spec := OracleSpec.empty)
-      ((adaptiveRouter mode (P.withWriteOnce mem) κ (A.initial κ)).init) =
-      ProbOracleComp.sample (recordProbCoins (P.machine κ).init) >>= fun p =>
-        let s₀ : WriteOnceState (P.machine κ).State In Out View n :=
-          { inner := p.1, initCoins := p.2, tapes := fun _ => [] }
-        let s₁ := (P.withWriteOnce mem).applyInitialCorruptions κ (A.initial κ) s₀
-        pure (
-          { inner := s₁
-            corrupted := A.initial κ
-            trace := fun i => [(P.withWriteOnce mem).view κ i s₁] } :
-          AdaptiveRouterState _ _ n) := by
-    dsimp only [adaptiveRouter, AdaptiveProtocol.withWriteOnce]
-    erw [ProbOracleComp.sample_bind, ProbOracleComp.sample_bind, bind_assoc]
-    simp only [ProbOracleComp.sample_pure, pure_bind]
-  dsimp only [mapNetRAdversary] at hPinit ⊢
-  erw [hPinit .nonErasing, hPinit .erasing, bind_assoc, bind_assoc, bind_assoc, bind_assoc]
-  refine bind_congr fun p => ?_
-  erw [pure_bind, pure_bind, bind_assoc, bind_assoc]
-  refine bind_congr fun sA => ?_
-  erw [pure_bind, pure_bind]
+  erw [sample_adaptiveExecMachine_init, sample_adaptiveExecMachine_init,
+    sample_withWriteOnce_init, sample_withWriteOnce_init]
+  refine bind_congr fun s₀ => bind_congr fun sA => ?_
   refine runFrom_adaptiveExecMachine_withWriteOnce_erasing mode P A κ (Z κ z) sA _ _ ?_ rfl
-  simp [withWriteOnce_applyInitialCorruptions_eq]
+  simp [withWriteOnce_applyInitialCorruptions_eq, mapNetRAdversary]
+
+/-- For any `.erasing` protocol `P`, running `P.withWriteOnce .erasing` against `A` produces the
+exact same `ProbComp Bool` execution as running `P` against
+`mapNetRAdversary liftWriteOnceErasingNetR A`. -/
+theorem adaptiveExec_withWriteOnce_erasing_eq (mode : CorruptionMode)
+    (P : AdaptiveProtocol n In Out NetQ NetR View) (hP : P.memory = .erasing)
+    (A : AdaptiveAdversary n In Out NetQ NetR (WriteOnceView In Out View) AdvQ AdvR)
+    (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    adaptiveExec mode (P.withWriteOnce .erasing) A Z κ z =
+      adaptiveExec mode P (mapNetRAdversary liftWriteOnceErasingNetR A) Z κ z := by
+  rw [← adaptiveExec_withWriteOnce_erasing mode P A Z κ z,
+    ← liftWriteOnceErasingNetR_comp_projectWriteOnceNetR,
+    ← mapNetRAdversary_comp, ← hP]
+  exact adaptiveExec_withWriteOnce_project mode P .nonErasing (fun _ => rfl)
+    (mapNetRAdversary liftWriteOnceErasingNetR A) Z κ z
+
+private theorem adaptiveEmulatesWithin_of_exec_mapNetR {mode : CorruptionMode}
+    {P₁ : AdaptiveProtocol n In Out NetQ NetR View₁}
+    {P₂ : AdaptiveProtocol n In Out NetQ NetR View₂}
+    {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₃}
+    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
+    (hexec : ∀ (AdvQ AdvR : Type)
+      (A : AdaptiveAdversary n In Out NetQ NetR View₂ AdvQ AdvR)
+      (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool),
+      adaptiveExec mode P₁ (mapNetRAdversary f A) Z κ z = adaptiveExec mode P₂ A Z κ z)
+    (h : AdaptiveEmulatesWithin mode P₁ Q g ε) :
+    AdaptiveEmulatesWithin mode P₂ Q g ε := by
+  intro AdvQ AdvR A pA hA
+  obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR (mapNetRAdversary f A) pA (hA.mapNetR _)
+  refine ⟨S, pS, hS, hSg, fun Z pZ hZ κ z => ?_⟩
+  rw [adaptiveAdvantage, ← hexec AdvQ AdvR A Z κ z, ← adaptiveAdvantage]
+  exact hadv Z pZ hZ κ z
+
+private theorem adaptiveEmulates_of_exec_mapNetR {mode : CorruptionMode}
+    {P₁ : AdaptiveProtocol n In Out NetQ NetR View₁}
+    {P₂ : AdaptiveProtocol n In Out NetQ NetR View₂}
+    {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₃}
+    (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
+    (hexec : ∀ (AdvQ AdvR : Type)
+      (A : AdaptiveAdversary n In Out NetQ NetR View₂ AdvQ AdvR)
+      (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool),
+      adaptiveExec mode P₁ (mapNetRAdversary f A) Z κ z = adaptiveExec mode P₂ A Z κ z)
+    (h : AdaptiveEmulates mode P₁ Q) :
+    AdaptiveEmulates mode P₂ Q := by
+  intro AdvQ AdvR A pA hA
+  obtain ⟨S, pS, hS, hadv⟩ := h AdvQ AdvR (mapNetRAdversary f A) pA (hA.mapNetR _)
+  refine ⟨S, pS, hS, fun pZ => ?_⟩
+  obtain ⟨ν, hν, hbound⟩ := hadv pZ
+  refine ⟨ν, hν, fun Z hZ κ z => ?_⟩
+  rw [adaptiveAdvantage, ← hexec AdvQ AdvR A Z κ z, ← adaptiveAdvantage]
+  exact hbound Z hZ κ z
 
 /-- Concrete adaptive emulation in the coin-exposing `.nonErasing` write-once wrapper implies
 concrete adaptive emulation of the underlying protocol `P` (including when `P.memory = .erasing`)
@@ -1267,19 +1168,9 @@ theorem AdaptiveEmulatesWithin.of_writeOnce {mode : CorruptionMode}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
     {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
     (h : AdaptiveEmulatesWithin mode (P.withWriteOnce .nonErasing) Q g ε) :
-    AdaptiveEmulatesWithin mode P Q g ε := by
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR
-    (mapNetRAdversary (projectWriteOnceNetR P.memory) A) pA (hA.mapNetR _)
-  refine ⟨S, pS, hS, hSg, fun Z pZ hZ κ z => ?_⟩
-  have heq : adaptiveAdvantage mode P Q A S Z κ z =
-      adaptiveAdvantage mode (P.withWriteOnce .nonErasing) Q
-        (mapNetRAdversary (projectWriteOnceNetR P.memory) A) S Z κ z := by
-    rw [adaptiveAdvantage,
-      ← adaptiveExec_withWriteOnce_project mode P .nonErasing (fun _ => rfl) A Z κ z,
-      adaptiveAdvantage]
-  rw [heq]
-  exact hadv Z pZ hZ κ z
+    AdaptiveEmulatesWithin mode P Q g ε :=
+  adaptiveEmulatesWithin_of_exec_mapNetR (projectWriteOnceNetR P.memory)
+    (fun _ _ => adaptiveExec_withWriteOnce_project mode P .nonErasing fun _ => rfl) h
 
 /-- Asymptotic adaptive emulation in the coin-exposing `.nonErasing` write-once wrapper implies
 asymptotic adaptive emulation of `P` (valid in particular when `P.memory = .erasing`). -/
@@ -1287,21 +1178,9 @@ theorem AdaptiveEmulates.of_writeOnce {mode : CorruptionMode}
     {P : AdaptiveProtocol n In Out NetQ NetR View}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
     (h : AdaptiveEmulates mode (P.withWriteOnce .nonErasing) Q) :
-    AdaptiveEmulates mode P Q := by
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hadv⟩ := h AdvQ AdvR
-    (mapNetRAdversary (projectWriteOnceNetR P.memory) A) pA (hA.mapNetR _)
-  refine ⟨S, pS, hS, fun pZ => ?_⟩
-  obtain ⟨ν, hν, hbound⟩ := hadv pZ
-  refine ⟨ν, hν, fun Z hZ κ z => ?_⟩
-  have heq : adaptiveAdvantage mode P Q A S Z κ z =
-      adaptiveAdvantage mode (P.withWriteOnce .nonErasing) Q
-        (mapNetRAdversary (projectWriteOnceNetR P.memory) A) S Z κ z := by
-    rw [adaptiveAdvantage,
-      ← adaptiveExec_withWriteOnce_project mode P .nonErasing (fun _ => rfl) A Z κ z,
-      adaptiveAdvantage]
-  rw [heq]
-  exact hbound Z hZ κ z
+    AdaptiveEmulates mode P Q :=
+  adaptiveEmulates_of_exec_mapNetR (projectWriteOnceNetR P.memory)
+    (fun _ _ => adaptiveExec_withWriteOnce_project mode P .nonErasing fun _ => rfl) h
 
 /-- Concrete adaptive emulation for `P.withWriteOnce .nonErasing` implies concrete adaptive
 emulation for `P.withWriteOnce .erasing` with identical simulator budget and error. -/
@@ -1310,17 +1189,9 @@ theorem AdaptiveEmulatesWithin.erasing_of_writeOnce {mode : CorruptionMode}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
     {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
     (h : AdaptiveEmulatesWithin mode (P.withWriteOnce .nonErasing) Q g ε) :
-    AdaptiveEmulatesWithin mode (P.withWriteOnce .erasing) Q g ε := by
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR
-    (mapNetRAdversary dropWriteOnceTapeNetR A) pA (hA.mapNetR _)
-  refine ⟨S, pS, hS, hSg, fun Z pZ hZ κ z => ?_⟩
-  have heq : adaptiveAdvantage mode (P.withWriteOnce .erasing) Q A S Z κ z =
-      adaptiveAdvantage mode (P.withWriteOnce .nonErasing) Q
-        (mapNetRAdversary dropWriteOnceTapeNetR A) S Z κ z := by
-    rw [adaptiveAdvantage, ← adaptiveExec_withWriteOnce_erasing mode P A Z κ z, adaptiveAdvantage]
-  rw [heq]
-  exact hadv Z pZ hZ κ z
+    AdaptiveEmulatesWithin mode (P.withWriteOnce .erasing) Q g ε :=
+  adaptiveEmulatesWithin_of_exec_mapNetR dropWriteOnceTapeNetR
+    (fun _ _ => adaptiveExec_withWriteOnce_erasing mode P) h
 
 /-- Asymptotic adaptive emulation for `P.withWriteOnce .nonErasing` implies asymptotic adaptive
 emulation for `P.withWriteOnce .erasing`. -/
@@ -1328,19 +1199,35 @@ theorem AdaptiveEmulates.erasing_of_writeOnce {mode : CorruptionMode}
     {P : AdaptiveProtocol n In Out NetQ NetR View}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
     (h : AdaptiveEmulates mode (P.withWriteOnce .nonErasing) Q) :
-    AdaptiveEmulates mode (P.withWriteOnce .erasing) Q := by
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hadv⟩ := h AdvQ AdvR
-    (mapNetRAdversary dropWriteOnceTapeNetR A) pA (hA.mapNetR _)
-  refine ⟨S, pS, hS, fun pZ => ?_⟩
-  obtain ⟨ν, hν, hbound⟩ := hadv pZ
-  refine ⟨ν, hν, fun Z hZ κ z => ?_⟩
-  have heq : adaptiveAdvantage mode (P.withWriteOnce .erasing) Q A S Z κ z =
-      adaptiveAdvantage mode (P.withWriteOnce .nonErasing) Q
-        (mapNetRAdversary dropWriteOnceTapeNetR A) S Z κ z := by
-    rw [adaptiveAdvantage, ← adaptiveExec_withWriteOnce_erasing mode P A Z κ z, adaptiveAdvantage]
-  rw [heq]
-  exact hbound Z hZ κ z
+    AdaptiveEmulates mode (P.withWriteOnce .erasing) Q :=
+  adaptiveEmulates_of_exec_mapNetR dropWriteOnceTapeNetR
+    (fun _ _ => adaptiveExec_withWriteOnce_erasing mode P) h
+
+/-- For any `.erasing` protocol `P`, concrete adaptive emulation of `P.withWriteOnce .erasing`
+is equivalent to concrete adaptive emulation of `P` with identical simulator budget and error. -/
+theorem AdaptiveEmulatesWithin.withWriteOnce_erasing_iff {mode : CorruptionMode}
+    {P : AdaptiveProtocol n In Out NetQ NetR View}
+    {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
+    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (hP : P.memory = .erasing) :
+    AdaptiveEmulatesWithin mode (P.withWriteOnce .erasing) Q g ε ↔
+      AdaptiveEmulatesWithin mode P Q g ε :=
+  ⟨adaptiveEmulatesWithin_of_exec_mapNetR (projectWriteOnceNetR P.memory)
+    (fun _ _ => adaptiveExec_withWriteOnce_project mode P .erasing (by simp [hP])),
+   adaptiveEmulatesWithin_of_exec_mapNetR liftWriteOnceErasingNetR
+    (fun _ _ A Z κ z => (adaptiveExec_withWriteOnce_erasing_eq mode P hP A Z κ z).symm)⟩
+
+/-- For any `.erasing` protocol `P`, asymptotic adaptive emulation of `P.withWriteOnce .erasing`
+is equivalent to asymptotic adaptive emulation of `P`. -/
+theorem AdaptiveEmulates.withWriteOnce_erasing_iff {mode : CorruptionMode}
+    {P : AdaptiveProtocol n In Out NetQ NetR View}
+    {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
+    (hP : P.memory = .erasing) :
+    AdaptiveEmulates mode (P.withWriteOnce .erasing) Q ↔ AdaptiveEmulates mode P Q :=
+  ⟨adaptiveEmulates_of_exec_mapNetR (projectWriteOnceNetR P.memory)
+    (fun _ _ => adaptiveExec_withWriteOnce_project mode P .erasing (by simp [hP])),
+   adaptiveEmulates_of_exec_mapNetR liftWriteOnceErasingNetR
+    (fun _ _ A Z κ z => (adaptiveExec_withWriteOnce_erasing_eq mode P hP A Z κ z).symm)⟩
 
 end Projection
 
