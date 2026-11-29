@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Combinatorics.Hypergeometric
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Powerset
@@ -59,54 +60,8 @@ public theorem sum_choose_card_inter_powersetCard {n : ℕ} (S : Finset (Fin n))
     (hr : r ≤ ℓ) :
     ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard ℓ, (S ∩ T).card.choose r =
       S.card.choose r * (n - r).choose (ℓ - r) := by
-  let Ω := (Finset.univ : Finset (Fin n)).powersetCard ℓ
-  let ℛ := S.powersetCard r
-  have hL : ∑ T ∈ Ω, (S ∩ T).card.choose r =
-      ∑ T ∈ Ω, (ℛ.filter fun R ↦ R ⊆ T).card := by
-    refine Finset.sum_congr rfl fun T _ ↦ ?_
-    rw [← Finset.card_powersetCard]
-    congr 1; ext R
-    simp only [ℛ, Finset.mem_powersetCard, Finset.mem_filter, Finset.subset_inter_iff]
-    tauto
-  have hR : ∑ R ∈ ℛ, (Ω.filter fun T ↦ R ⊆ T).card =
-      S.card.choose r * (n - r).choose (ℓ - r) := by
-    have hconst : ∀ R ∈ ℛ, (Ω.filter fun T ↦ R ⊆ T).card = (n - r).choose (ℓ - r) := by
-      intro R hR
-      have hRcard : R.card = r := (Finset.mem_powersetCard.mp hR).2
-      have hcompl : (Finset.univ \ R).card = n - r := by
-        rw [Finset.card_sdiff_of_subset (Finset.subset_univ R), Finset.card_univ, Fintype.card_fin,
-          hRcard]
-      rw [← hcompl, ← Finset.card_powersetCard]
-      refine Finset.card_bij (fun T _ ↦ T \ R) ?_ ?_ ?_
-      · intro T hT
-        simp only [Ω, Finset.mem_filter, Finset.mem_powersetCard] at hT
-        rw [Finset.mem_powersetCard]
-        refine ⟨fun x hx ↦ ?_, ?_⟩
-        · simp only [Finset.mem_sdiff] at hx ⊢
-          exact ⟨Finset.mem_univ x, hx.2⟩
-        · rw [Finset.card_sdiff_of_subset hT.2, hT.1.2, hRcard]
-      · intro T₁ hT₁ T₂ hT₂ heq
-        simp only [Finset.mem_filter] at hT₁ hT₂
-        have h1 : T₁ \ R ∪ R = T₁ := Finset.sdiff_union_of_subset hT₁.2
-        have h2 : T₂ \ R ∪ R = T₂ := Finset.sdiff_union_of_subset hT₂.2
-        rw [← h1, ← h2, heq]
-      · intro U hU
-        rw [Finset.mem_powersetCard] at hU
-        have hdisj : Disjoint U R := by
-          rw [Finset.disjoint_left]
-          intro x hxU hxR
-          have := hU.1 hxU
-          simp [hxR] at this
-        refine ⟨U ∪ R, ?_, Finset.union_sdiff_cancel_right hdisj⟩
-        simp only [Ω, Finset.mem_filter, Finset.mem_powersetCard]
-        refine ⟨⟨Finset.subset_univ _, ?_⟩, Finset.subset_union_right⟩
-        rw [Finset.card_union_of_disjoint hdisj, hU.2, hRcard]
-        omega
-    rw [Finset.sum_congr rfl hconst, Finset.sum_const, Finset.card_powersetCard, smul_eq_mul]
-  rw [hL, ← hR]
-  simpa only [Finset.bipartiteAbove, Finset.bipartiteBelow] using
-    (Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := ℛ) (t := Ω)
-      (r := fun R T ↦ R ⊆ T)).symm
+  simpa only [Finset.card_univ, Fintype.card_fin] using
+    Cslib.sum_choose_card_inter_powersetCard (Finset.subset_univ S) hr
 
 private theorem choose_mul_pow_le_choose_mul_pow {m n r : ℕ} (hmn : m ≤ n) :
     m.choose r * n ^ r ≤ n.choose r * m ^ r := by

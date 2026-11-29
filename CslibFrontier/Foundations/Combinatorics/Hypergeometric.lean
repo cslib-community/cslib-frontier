@@ -71,11 +71,34 @@ private theorem card_filter_mem_mem_powersetCard {i j : α} (hi : i ∈ s) (hj :
     (insert_subset hi (singleton_subset_iff.2 hj)) (by rw [card_pair hij]; exact hℓ)]
   exact congrArg card (filter_congr fun J _ => by simp [insert_subset_iff])
 
+/-- **Binomial moments of `#(U ∩ J)`**: summed over the `ℓ`-subsets `J` of `s`,
+`C(#(U ∩ J), r)` counts every `r`-subset of `U` once for each `ℓ`-subset of `s` containing it. -/
+theorem sum_choose_card_inter_powersetCard (hU : U ⊆ s) {r : ℕ} (hr : r ≤ ℓ) :
+    ∑ J ∈ s.powersetCard ℓ, (#(U ∩ J)).choose r =
+      (#U).choose r * (#s - r).choose (ℓ - r) := by
+  let P := (s.powersetCard ℓ ×ˢ U.powersetCard r).filter fun p => p.2 ⊆ p.1
+  have h1 : P.card = ∑ J ∈ s.powersetCard ℓ, (#(U ∩ J)).choose r := by
+    rw [card_filter, sum_product]
+    refine sum_congr rfl fun J _ => ?_
+    rw [← card_filter, ← card_powersetCard r (U ∩ J)]
+    congr 1; ext T
+    simp only [mem_filter, mem_powersetCard, subset_inter_iff]
+    tauto
+  have h2 : P.card = (#U).choose r * (#s - r).choose (ℓ - r) := by
+    rw [card_filter, sum_product_right]
+    have hcol : ∀ T ∈ U.powersetCard r,
+        ∑ J ∈ s.powersetCard ℓ, (if T ⊆ J then 1 else 0) = (#s - r).choose (ℓ - r) := by
+      intro T hT
+      obtain ⟨hTU, hTr⟩ := mem_powersetCard.mp hT
+      rw [← card_filter, card_filter_powersetCard_subset T s ℓ (hTU.trans hU) (by omega), hTr]
+    rw [sum_congr rfl hcol, sum_const, card_powersetCard, smul_eq_mul]
+  exact h1.symm.trans h2
+
 /-- **The first moment**: summed over the `ℓ`-subsets `J`, `#(U ∩ J)` counts every element of `U`
 once for each `ℓ`-subset containing it. -/
 theorem sum_card_inter_powersetCard (hU : U ⊆ s) (hℓ : 1 ≤ ℓ) :
-    ∑ J ∈ s.powersetCard ℓ, #(U ∩ J) = #U * (#s - 1).choose (ℓ - 1) :=
-  sum_card_inter fun _ hi => card_filter_mem_powersetCard (hU hi) hℓ
+    ∑ J ∈ s.powersetCard ℓ, #(U ∩ J) = #U * (#s - 1).choose (ℓ - 1) := by
+  simpa only [Nat.choose_one_right] using sum_choose_card_inter_powersetCard hU hℓ
 
 /-- **The second factorial moment**: summed over the `ℓ`-subsets `J`, `#(U ∩ J) (#(U ∩ J) - 1)`
 counts every ordered pair of distinct elements of `U` once for each `ℓ`-subset containing both. -/

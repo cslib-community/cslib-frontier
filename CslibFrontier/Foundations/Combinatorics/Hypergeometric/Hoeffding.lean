@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 
+import CslibFrontier.Foundations.Combinatorics.Hypergeometric
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.ChvatalTail
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Basic.Real.Basic
@@ -48,135 +49,6 @@ public section
 
 namespace Cslib.Hypergeometric
 
-/-! ### Elementary binomial and falling-factorial helpers -/
-
-private lemma sum_powerset_pow_card {α : Type*} (B : Finset α) (y : ℝ) :
-    ∑ T ∈ B.powerset, y ^ T.card = (1 + y) ^ B.card := by
-  classical
-  induction B using Finset.induction with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.powerset_insert, Finset.sum_union]
-    · rw [Finset.sum_image (by
-        intro T₁ hT₁ T₂ hT₂ heq
-        have h1 : a ∉ T₁ := fun h => ha (Finset.mem_powerset.mp hT₁ h)
-        have h2 : a ∉ T₂ := fun h => ha (Finset.mem_powerset.mp hT₂ h)
-        have := congrArg (fun u => Finset.erase u a) heq
-        simpa [Finset.erase_insert h1, Finset.erase_insert h2] using this)]
-      have hcard : ∀ T ∈ s.powerset, y ^ (insert a T).card = y * y ^ T.card := fun T hT => by
-        have hna : a ∉ T := fun h => ha (Finset.mem_powerset.mp hT h)
-        rw [Finset.card_insert_of_notMem hna, pow_succ']
-      rw [Finset.sum_congr rfl hcard, ← Finset.mul_sum, ih, Finset.card_insert_of_notMem ha,
-        pow_succ]
-      ring
-    · rw [Finset.disjoint_left]
-      intro T hT hT'
-      obtain ⟨U, _, rfl⟩ := Finset.mem_image.mp hT'
-      exact ha (Finset.mem_powerset.mp hT (Finset.mem_insert_self a U))
-
-private lemma card_powersetCard_filter_subset {X : Type*} [Fintype X] [DecidableEq X]
-    (K : ℕ) (T : Finset X) :
-    (((Finset.univ : Finset X).powersetCard K).filter (fun S => T ⊆ S)).card =
-      if T.card ≤ K then (Fintype.card X - T.card).choose (K - T.card) else 0 := by
-  split_ifs with hTK
-  · have hbij : (((Finset.univ : Finset X).powersetCard K).filter (fun S => T ⊆ S)).card =
-        ((Finset.univ \ T).powersetCard (K - T.card)).card := by
-      refine Finset.card_bij (fun S _ => S \ T) ?_ ?_ ?_
-      · intro S hS
-        simp only [Finset.mem_filter, Finset.mem_powersetCard] at hS
-        rw [Finset.mem_powersetCard]
-        refine ⟨Finset.sdiff_subset_sdiff (Finset.subset_univ S) le_rfl, ?_⟩
-        rw [Finset.card_sdiff_of_subset hS.2, hS.1.2]
-      · intro S₁ hS₁ S₂ hS₂ heq
-        simp only [Finset.mem_filter] at hS₁ hS₂
-        rw [← Finset.sdiff_union_of_subset hS₁.2, ← Finset.sdiff_union_of_subset hS₂.2, heq]
-      · intro U hU
-        rw [Finset.mem_powersetCard] at hU
-        refine ⟨U ∪ T, ?_, ?_⟩
-        · simp only [Finset.mem_filter, Finset.mem_powersetCard]
-          have hdisj : Disjoint U T := by
-            rw [Finset.disjoint_left]
-            intro x hx
-            exact (Finset.mem_sdiff.mp (hU.1 hx)).2
-          refine ⟨⟨Finset.subset_univ _, ?_⟩, Finset.subset_union_right⟩
-          rw [Finset.card_union_of_disjoint hdisj, hU.2]
-          omega
-        · have hdisj : Disjoint U T := by
-            rw [Finset.disjoint_left]
-            intro x hx
-            exact (Finset.mem_sdiff.mp (hU.1 hx)).2
-          exact Finset.union_sdiff_cancel_right hdisj
-    rw [hbij, Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.subset_univ T),
-      Finset.card_univ]
-  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro S hS hTS
-    rw [Finset.mem_powersetCard] at hS
-    have := Finset.card_le_card hTS
-    omega
-
-private lemma succ_mul_choose_eq_choose_mul_succ (a b : ℕ) :
-    (a + 1) * a.choose b = (a + 1).choose (b + 1) * (b + 1) := by
-  induction a generalizing b with
-  | zero =>
-    cases b with
-    | zero => simp
-    | succ b => simp [Nat.choose_eq_zero_of_lt]
-  | succ a ih =>
-    cases b with
-    | zero => simp
-    | succ b =>
-      have h1 := ih b
-      have h2 := ih (b + 1)
-      simp only [Nat.choose_succ_succ] at h1 h2 ⊢
-      linarith
-
-private lemma choose_sub_mul_descFactorial (N K i : ℕ) (hK : K ≤ N) (hi : i ≤ K) :
-    (N - i).choose (K - i) * N.descFactorial i = N.choose K * K.descFactorial i := by
-  induction i with
-  | zero => simp
-  | succ j ih =>
-    have hjK : j ≤ K := Nat.le_of_succ_le hi
-    have hstep := ih hjK
-    rw [Nat.descFactorial_succ, Nat.descFactorial_succ]
-    have hchoose : (N - (j + 1)).choose (K - (j + 1)) * (N - j) =
-        (N - j).choose (K - j) * (K - j) := by
-      have h1 : N - j = (N - (j + 1)) + 1 := by omega
-      have h2 : K - j = (K - (j + 1)) + 1 := by omega
-      rw [h1, h2]
-      have := succ_mul_choose_eq_choose_mul_succ (N - (j + 1)) (K - (j + 1))
-      linarith
-    calc (N - (j + 1)).choose (K - (j + 1)) * ((N - j) * N.descFactorial j)
-        = ((N - (j + 1)).choose (K - (j + 1)) * (N - j)) * N.descFactorial j := by ring
-      _ = ((N - j).choose (K - j) * (K - j)) * N.descFactorial j := by rw [hchoose]
-      _ = (K - j) * ((N - j).choose (K - j) * N.descFactorial j) := by ring
-      _ = (K - j) * (N.choose K * K.descFactorial j) := by rw [hstep]
-      _ = N.choose K * ((K - j) * K.descFactorial j) := by ring
-
-private lemma descFactorial_mul_pow_le {N K : ℕ} (hK : K ≤ N) (i : ℕ) :
-    (K.descFactorial i : ℝ) * (N : ℝ) ^ i ≤ (K : ℝ) ^ i * (N.descFactorial i : ℝ) := by
-  induction i with
-  | zero => simp
-  | succ j ih =>
-    by_cases hj : j ≤ K
-    · have hjN : j ≤ N := hj.trans hK
-      have hstep : ((K - j : ℕ) : ℝ) * (N : ℝ) ≤ (K : ℝ) * ((N - j : ℕ) : ℝ) := by
-        rw [Nat.cast_sub hj, Nat.cast_sub hjN]
-        have hKN : (K : ℝ) ≤ (N : ℝ) := Nat.cast_le.mpr hK
-        have hj0 : (0 : ℝ) ≤ (j : ℝ) := Nat.cast_nonneg j
-        nlinarith
-      rw [Nat.descFactorial_succ, Nat.descFactorial_succ, Nat.cast_mul, Nat.cast_mul,
-        pow_succ', pow_succ']
-      have hnonneg1 : (0 : ℝ) ≤ (K.descFactorial j : ℝ) * (N : ℝ) ^ j := by positivity
-      have hnonneg2 : (0 : ℝ) ≤ (K : ℝ) * ((N - j : ℕ) : ℝ) := by positivity
-      calc ((K - j : ℕ) : ℝ) * (K.descFactorial j : ℝ) * ((N : ℝ) * (N : ℝ) ^ j)
-          = (((K - j : ℕ) : ℝ) * (N : ℝ)) * ((K.descFactorial j : ℝ) * (N : ℝ) ^ j) := by ring
-        _ ≤ ((K : ℝ) * ((N - j : ℕ) : ℝ)) * ((K : ℝ) ^ j * (N.descFactorial j : ℝ)) :=
-            mul_le_mul hstep ih hnonneg1 hnonneg2
-        _ = (K : ℝ) * (K : ℝ) ^ j * (((N - j : ℕ) : ℝ) * (N.descFactorial j : ℝ)) := by ring
-    · have hzero : K.descFactorial (j + 1) = 0 := Nat.descFactorial_eq_zero_iff_lt.mpr (by omega)
-      rw [hzero, Nat.cast_zero, zero_mul]
-      positivity
-
 /-! ### Chvátal–Hoeffding hypergeometric tail bound -/
 
 /-- **Chvátal's MGF comparison for sampling without replacement**: for any population `X` of size
@@ -193,121 +65,79 @@ theorem hypergeometric_mgf_le_binomial {X : Type*} [Fintype X] [DecidableEq X]
   set y : ℝ := Real.exp t - 1 with hy_def
   have hy_nonneg : 0 ≤ y := sub_nonneg.mpr (Real.one_le_exp ht)
   have h1y : 1 + y = Real.exp t := by ring
-  have hexp_eq : ∀ S : Finset X,
-      Real.exp (t * ((A ∩ S).card : ℝ)) = ∑ T ∈ (A ∩ S).powerset, y ^ T.card := fun S => by
-    rw [sum_powerset_pow_card, h1y, ← Real.exp_natCast_mul, mul_comm]
+  have hN_pos : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr hN
+  have hNK_pos : (0 : ℝ) < (N.choose K : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hK)
+  have hexp_eq : ∀ S ∈ (Finset.univ : Finset X).powersetCard K,
+      Real.exp (t * ((A ∩ S).card : ℝ)) =
+        ∑ j ∈ Finset.range (A.card + 1), (((A ∩ S).card.choose j : ℕ) : ℝ) * y ^ j := by
+    intro S _
+    rw [show t * ((A ∩ S).card : ℝ) = ((A ∩ S).card : ℝ) * t by ring,
+      Real.exp_natCast_mul, ← h1y, add_comm, add_pow]
+    have hle : (A ∩ S).card ≤ A.card := Finset.card_le_card Finset.inter_subset_left
+    rw [Finset.sum_subset (Finset.range_mono (Nat.succ_le_succ hle))]
+    · refine Finset.sum_congr rfl fun j _ => by rw [one_pow, mul_one, mul_comm]
+    · intro j _ hj
+      have hgt : (A ∩ S).card < j := by
+        simp only [Finset.mem_range] at hj; omega
+      simp [Nat.choose_eq_zero_of_lt hgt]
   have hswap :
       ∑ S ∈ (Finset.univ : Finset X).powersetCard K, Real.exp (t * ((A ∩ S).card : ℝ)) =
-        ∑ T ∈ A.powerset, y ^ T.card *
-          ((((Finset.univ : Finset X).powersetCard K).filter fun S => T ⊆ S).card : ℝ) := by
-    calc ∑ S ∈ (Finset.univ : Finset X).powersetCard K, Real.exp (t * ((A ∩ S).card : ℝ))
-        = ∑ S ∈ (Finset.univ : Finset X).powersetCard K, ∑ T ∈ (A ∩ S).powerset, y ^ T.card :=
-          Finset.sum_congr rfl fun S _ => hexp_eq S
-      _ = ∑ S ∈ (Finset.univ : Finset X).powersetCard K,
-            ∑ T ∈ A.powerset, if T ⊆ S then y ^ T.card else 0 := by
-          refine Finset.sum_congr rfl fun S _ => ?_
-          rw [← Finset.sum_filter]
-          refine Finset.sum_congr ?_ fun _ _ => rfl
-          ext T
-          simp only [Finset.mem_powerset, Finset.mem_filter, Finset.subset_inter_iff]
-      _ = ∑ T ∈ A.powerset,
-            ∑ S ∈ (Finset.univ : Finset X).powersetCard K, if T ⊆ S then y ^ T.card else 0 :=
-          Finset.sum_comm
-      _ = ∑ T ∈ A.powerset, y ^ T.card *
-            ((((Finset.univ : Finset X).powersetCard K).filter fun S => T ⊆ S).card : ℝ) := by
-          refine Finset.sum_congr rfl fun T _ => ?_
-          rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]
-  have hgroup :
-      ∑ T ∈ A.powerset, y ^ T.card *
-          ((((Finset.univ : Finset X).powersetCard K).filter fun S => T ⊆ S).card : ℝ) =
-        ∑ i ∈ Finset.range (A.card + 1),
-          (A.card.choose i : ℝ) * y ^ i *
-            (if i ≤ K then ((N - i).choose (K - i) : ℝ) else 0) := by
-    have hdecomp :
-        A.powerset = (Finset.range (A.card + 1)).biUnion (fun i => A.powersetCard i) := by
-      ext T
-      simp only [Finset.mem_powerset, Finset.mem_biUnion, Finset.mem_range,
-        Finset.mem_powersetCard]
-      constructor
-      · intro hT
-        exact ⟨T.card, Nat.lt_succ_of_le (Finset.card_le_card hT), hT, rfl⟩
-      · rintro ⟨_, _, hT, _⟩
-        exact hT
-    rw [hdecomp, Finset.sum_biUnion]
-    · refine Finset.sum_congr rfl fun i _ => ?_
-      have hterm : ∀ T ∈ A.powersetCard i, y ^ T.card *
-          ((((Finset.univ : Finset X).powersetCard K).filter fun S => T ⊆ S).card : ℝ) =
-            y ^ i * (if i ≤ K then ((N - i).choose (K - i) : ℝ) else 0) := fun T hT => by
-        rw [Finset.mem_powersetCard] at hT
-        rw [card_powersetCard_filter_subset, hT.2, hN_def]
-        split_ifs <;> simp
-      rw [Finset.sum_congr rfl hterm, Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul]
-      ring
-    · intro i _ j _ hij
-      change Disjoint (A.powersetCard i) (A.powersetCard j)
-      rw [Finset.disjoint_left]
-      intro T hTi hTj
-      rw [Finset.mem_powersetCard] at hTi hTj
-      exact hij (hTi.2.symm.trans hTj.2)
-  have hterm_le : ∀ i ∈ Finset.range (A.card + 1),
-      (A.card.choose i : ℝ) * y ^ i *
-          (if i ≤ K then ((N - i).choose (K - i) : ℝ) else 0) ≤
-        (N.choose K : ℝ) * ((A.card.choose i : ℝ) * (((K : ℝ) / (N : ℝ)) * y) ^ i) := by
-    intro i hi
-    have hiA : i ≤ A.card := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-    have hiN : i ≤ N := hiA.trans (Finset.card_le_univ A)
-    have hN_pos : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr hN
-    split_ifs with hiK
-    · have hdesc_pos : (0 : ℝ) < (N.descFactorial i : ℝ) :=
-        Nat.cast_pos.mpr (Nat.descFactorial_pos.mpr hiN)
-      have hchoose_eq :
-          ((N - i).choose (K - i) : ℝ) * (N.descFactorial i : ℝ) =
-            (N.choose K : ℝ) * (K.descFactorial i : ℝ) := by
-        exact_mod_cast choose_sub_mul_descFactorial N K i hK hiK
-      have hratio :
-          ((N - i).choose (K - i) : ℝ) ≤ (N.choose K : ℝ) * ((K : ℝ) / (N : ℝ)) ^ i := by
-        have hNpow_pos : (0 : ℝ) < (N : ℝ) ^ i := pow_pos hN_pos i
-        rw [div_pow, ← mul_div_assoc, le_div_iff₀ hNpow_pos]
-        have hmul := descFactorial_mul_pow_le hK i
-        have hcalc : ((N - i).choose (K - i) : ℝ) * (N : ℝ) ^ i * (N.descFactorial i : ℝ) ≤
-            (N.choose K : ℝ) * (K : ℝ) ^ i * (N.descFactorial i : ℝ) := by
-          calc ((N - i).choose (K - i) : ℝ) * (N : ℝ) ^ i * (N.descFactorial i : ℝ)
-              = (((N - i).choose (K - i) : ℝ) * (N.descFactorial i : ℝ)) * (N : ℝ) ^ i := by ring
-            _ = ((N.choose K : ℝ) * (K.descFactorial i : ℝ)) * (N : ℝ) ^ i := by rw [hchoose_eq]
-            _ = (N.choose K : ℝ) * ((K.descFactorial i : ℝ) * (N : ℝ) ^ i) := by ring
-            _ ≤ (N.choose K : ℝ) * ((K : ℝ) ^ i * (N.descFactorial i : ℝ)) :=
-                mul_le_mul_of_nonneg_left hmul (Nat.cast_nonneg _)
-            _ = (N.choose K : ℝ) * (K : ℝ) ^ i * (N.descFactorial i : ℝ) := by ring
-        exact le_of_mul_le_mul_right hcalc hdesc_pos
-      have hc_nonneg : 0 ≤ (A.card.choose i : ℝ) * y ^ i := by positivity
-      calc (A.card.choose i : ℝ) * y ^ i * ((N - i).choose (K - i) : ℝ)
-          ≤ (A.card.choose i : ℝ) * y ^ i * ((N.choose K : ℝ) * ((K : ℝ) / (N : ℝ)) ^ i) :=
-            mul_le_mul_of_nonneg_left hratio hc_nonneg
-        _ = (N.choose K : ℝ) * ((A.card.choose i : ℝ) * (((K : ℝ) / (N : ℝ)) * y) ^ i) := by
+        ∑ j ∈ Finset.range (A.card + 1),
+          (∑ S ∈ (Finset.univ : Finset X).powersetCard K, (((A ∩ S).card.choose j : ℕ) : ℝ)) *
+            y ^ j := by
+    rw [Finset.sum_congr rfl hexp_eq, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun j _ => by rw [Finset.sum_mul]
+  have hterm_le : ∀ j ∈ Finset.range (A.card + 1),
+      (∑ S ∈ (Finset.univ : Finset X).powersetCard K, (((A ∩ S).card.choose j : ℕ) : ℝ)) * y ^ j ≤
+        (N.choose K : ℝ) * ((A.card.choose j : ℝ) * (((K : ℝ) / (N : ℝ)) * y) ^ j) := by
+    intro j hj
+    have hjA : j ≤ A.card := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
+    have hjN : j ≤ N := hjA.trans (Finset.card_le_univ A)
+    by_cases hjK : j ≤ K
+    · have hcount :
+          ∑ S ∈ (Finset.univ : Finset X).powersetCard K, (((A ∩ S).card.choose j : ℕ) : ℝ) =
+            (A.card.choose j : ℝ) * ((N - j).choose (K - j) : ℝ) := by
+        have hnat := Cslib.sum_choose_card_inter_powersetCard (Finset.subset_univ A) hjK
+        rw [Finset.card_univ] at hnat
+        simpa only [Nat.cast_sum, Nat.cast_mul] using congrArg (Nat.cast (R := ℝ)) hnat
+      have hmul_choose :
+          (N.choose K : ℝ) * (K.choose j : ℝ) =
+            (N.choose j : ℝ) * ((N - j).choose (K - j) : ℝ) := by
+        exact_mod_cast Nat.choose_mul (n := N) hjK
+      have hNj_pos : (0 : ℝ) < (N.choose j : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hjN)
+      have hratio : ((N - j).choose (K - j) : ℝ) ≤ (N.choose K : ℝ) * ((K : ℝ) / (N : ℝ)) ^ j := by
+        have hdiv : ((N - j).choose (K - j) : ℝ) / (N.choose K : ℝ) =
+            (K.choose j : ℝ) / (N.choose j : ℝ) := by
+          rw [div_eq_div_iff hNK_pos.ne' hNj_pos.ne']
+          linarith
+        rw [← div_le_iff₀' hNK_pos, hdiv]
+        exact choose_div_choose_le_pow hK hN j hjN
+      rw [hcount]
+      calc (A.card.choose j : ℝ) * ((N - j).choose (K - j) : ℝ) * y ^ j
+          ≤ (A.card.choose j : ℝ) * ((N.choose K : ℝ) * ((K : ℝ) / (N : ℝ)) ^ j) * y ^ j := by
+            gcongr
+        _ = (N.choose K : ℝ) * ((A.card.choose j : ℝ) * (((K : ℝ) / (N : ℝ)) * y) ^ j) := by
             rw [mul_pow]; ring
-    · simp only [mul_zero]
+    · have hzero : ∀ S ∈ (Finset.univ : Finset X).powersetCard K,
+          (A ∩ S).card.choose j = 0 := fun S hS => by
+        apply Nat.choose_eq_zero_of_lt
+        have hSc : S.card = K := (Finset.mem_powersetCard.mp hS).2
+        have hle : (A ∩ S).card ≤ K := (Finset.card_le_card Finset.inter_subset_right).trans_eq hSc
+        omega
+      rw [Finset.sum_eq_zero fun S hS => by simp [hzero S hS], zero_mul]
       positivity
   have hsum_le := Finset.sum_le_sum hterm_le
-  rw [← Finset.mul_sum] at hsum_le
-  have hbinom :
-      ∑ i ∈ Finset.range (A.card + 1),
-          (A.card.choose i : ℝ) * (((K : ℝ) / (N : ℝ)) * y) ^ i =
-        (1 + ((K : ℝ) / (N : ℝ)) * y) ^ A.card := by
-    rw [add_comm 1, add_pow]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp [mul_comm]
-  have hcardΩ : ((Finset.univ : Finset X).powersetCard K).card = N.choose K := by
-    simp [Finset.card_powersetCard, hN_def]
-  have hlin : 1 + (K : ℝ) / (N : ℝ) * y =
-      1 - (K : ℝ) / (N : ℝ) + (K : ℝ) / (N : ℝ) * Real.exp t := by
-    rw [hy_def]; ring
-  rw [hswap, hgroup, hcardΩ]
-  calc ∑ i ∈ Finset.range (A.card + 1),
-          (A.card.choose i : ℝ) * y ^ i * (if i ≤ K then ((N - i).choose (K - i) : ℝ) else 0)
-      ≤ (N.choose K : ℝ) * ∑ i ∈ Finset.range (A.card + 1),
-          (A.card.choose i : ℝ) * (((K : ℝ) / (N : ℝ)) * y) ^ i := hsum_le
-    _ = (N.choose K : ℝ) * (1 - (K : ℝ) / (N : ℝ) + (K : ℝ) / (N : ℝ) * Real.exp t) ^ A.card := by
-        rw [hbinom, hlin]
+  rw [← hswap, ← Finset.mul_sum] at hsum_le
+  have hbinom : ∑ j ∈ Finset.range (A.card + 1),
+      (A.card.choose j : ℝ) * (((K : ℝ) / (N : ℝ)) * y) ^ j =
+        (1 - (K : ℝ) / (N : ℝ) + ((K : ℝ) / (N : ℝ)) * Real.exp t) ^ A.card := by
+    rw [show 1 - (K : ℝ) / (N : ℝ) + ((K : ℝ) / (N : ℝ)) * Real.exp t =
+        ((K : ℝ) / (N : ℝ)) * y + 1 by dsimp only [y]; ring, add_pow]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [one_pow, mul_one, mul_comm]
+  rw [hbinom] at hsum_le
+  rw [Finset.card_powersetCard, Finset.card_univ]
+  exact hsum_le
 
 /-- **Chvátal–Hoeffding hypergeometric upper tail inequality**: for `K ≤ N = |X|` with `N > 0`,
 any subset `A ⊆ X`, and any deviation `η ≥ 0`, the fraction of `K`-element subsets `S` satisfying

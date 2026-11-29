@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Combinatorics.Hypergeometric
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Finset.Powerset
@@ -31,17 +32,28 @@ import Mathlib.Tactic.Ring
 /-!
 # Chvátal's Hypergeometric Hoeffding Tail Inequality
 
-Proves Chvátal's exponential lower tail inequality for hypergeometric sampling without
-replacement on a finite universe: if a subset `A` of a finite type `α` has density at least `p`,
-then the fraction of `r`-element subsets intersecting `A` in fewer than `(p - t) * r` elements is
-strictly less than `exp (-2 * t^2 * r)`.
+Proves Chvátal's exponential tail inequality for hypergeometric sampling without replacement on a
+finite universe (V. Chvátal, *The tail of the hypergeometric distribution*, Discrete Mathematics
+25(3), 1979, pp. 285–287).
+
+We state the **lower-tail formulation**: if a subset `A` of a finite type `α` has density at least
+`p`, then the fraction of `r`-element subsets intersecting `A` in strictly fewer than `(p - t) * r`
+elements is strictly less than `exp (-2 * t^2 * r)`. This follows from Chvátal's upper-tail bound
+(1979, Theorem, p. 285) applied to the complement `B = univ \ A` of density at most `1 - p`.
 
 ## Main results
 
 - `Cslib.Hypergeometric.bernoulli_mgf_le_exp`:
   Bernoulli Hoeffding moment generating function bound `1 - u + u * exp s ≤ exp (u * s + s^2 / 8)`.
+- `Cslib.Hypergeometric.choose_div_choose_le_pow`:
+  sampling-without-replacement containment bound `C(M, j) / C(q, j) ≤ (M / q) ^ j`.
 - `Cslib.Hypergeometric.chvatal_hypergeometric_tail`:
   exponential lower tail bound for sampling without replacement.
+
+## References
+
+- V. Chvátal, *The tail of the hypergeometric distribution*, Discrete Mathematics 25(3), 1979,
+  pp. 285–287.
 -/
 
 public section
@@ -110,7 +122,9 @@ theorem bernoulli_mgf_le_exp {u s : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) (hs : 0
   calc g s = Real.exp (Real.log (g s)) := (Real.exp_log (hpos s)).symm
     _ ≤ Real.exp (u * s + s ^ 2 / 8) := Real.exp_le_exp.mpr hlog_le
 
-private theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q) :
+/-- Sampling-without-replacement containment bound: for `M ≤ q` and `0 < q`,
+`C(M, j) / C(q, j) ≤ (M / q) ^ j` for all `j ≤ q`. -/
+theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q) :
     ∀ j : ℕ, j ≤ q → (M.choose j : ℝ) / (q.choose j : ℝ) ≤ ((M : ℝ) / (q : ℝ)) ^ j := by
   intro j
   induction j with
@@ -172,55 +186,6 @@ private theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q
             mul_le_mul_of_nonneg_right (ih (by omega)) hM_nn
         _ ≤ ((M : ℝ) / (q : ℝ)) ^ j * ((M : ℝ) / (q : ℝ)) :=
             mul_le_mul_of_nonneg_left hfrac (by positivity)
-
-private theorem sum_powersetCard_inter_choose {α : Type*} [Fintype α] [DecidableEq α]
-    (B : Finset α) {r j : ℕ} (hj : j ≤ r) :
-    ∑ S ∈ Finset.powersetCard r (Finset.univ : Finset α), (S ∩ B).card.choose j =
-      B.card.choose j * (Fintype.card α - j).choose (r - j) := by
-  let P : Finset (Finset α × Finset α) :=
-    (Finset.powersetCard r (Finset.univ : Finset α) ×ˢ Finset.powersetCard j B).filter
-      fun p => p.2 ⊆ p.1
-  have h1 : P.card = ∑ S ∈ Finset.powersetCard r (Finset.univ : Finset α),
-      (S ∩ B).card.choose j := by
-    rw [Finset.card_filter, Finset.sum_product]
-    refine Finset.sum_congr rfl fun S _ => ?_
-    rw [← Finset.card_filter, ← Finset.card_powersetCard j (S ∩ B)]
-    congr 1; ext T
-    simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_inter_iff]
-    tauto
-  have h2 : P.card = B.card.choose j * (Fintype.card α - j).choose (r - j) := by
-    rw [Finset.card_filter, Finset.sum_product_right]
-    have hcol : ∀ T ∈ Finset.powersetCard j B,
-        ∑ S ∈ Finset.powersetCard r (Finset.univ : Finset α), (if T ⊆ S then 1 else 0) =
-          (Fintype.card α - j).choose (r - j) := by
-      intro T hT
-      have hTcard : T.card = j := (Finset.mem_powersetCard.mp hT).2
-      rw [← Finset.card_filter]
-      have hcard_sdiff : (Finset.univ \ T).card = Fintype.card α - j := by
-        rw [Finset.card_sdiff_of_subset (Finset.subset_univ T), Finset.card_univ, hTcard]
-      rw [← hcard_sdiff, ← Finset.card_powersetCard (r - j) (Finset.univ \ T)]
-      refine Finset.card_bij (fun S _ => S \ T) ?_ ?_ ?_
-      · intro S hS
-        rw [Finset.mem_filter, Finset.mem_powersetCard] at hS
-        rw [Finset.mem_powersetCard]
-        refine ⟨Finset.sdiff_subset_sdiff (Finset.subset_univ S) Finset.Subset.rfl, ?_⟩
-        rw [Finset.card_sdiff_of_subset hS.2, hS.1.2, hTcard]
-      · intro S₁ hS₁ S₂ hS₂ hEq
-        rw [Finset.mem_filter] at hS₁ hS₂
-        calc S₁ = S₁ \ T ∪ T := (Finset.sdiff_union_of_subset hS₁.2).symm
-          _ = S₂ \ T ∪ T := by rw [hEq]
-          _ = S₂ := Finset.sdiff_union_of_subset hS₂.2
-      · intro U hU
-        rw [Finset.mem_powersetCard] at hU
-        have hdisj : Disjoint U T := Finset.disjoint_of_subset_left hU.1 Finset.sdiff_disjoint
-        refine ⟨U ∪ T, ?_, ?_⟩
-        · rw [Finset.mem_filter, Finset.mem_powersetCard]
-          refine ⟨⟨Finset.subset_univ _, ?_⟩, Finset.subset_union_right⟩
-          rw [Finset.card_union_of_disjoint hdisj, hU.2, hTcard]
-          omega
-        · exact Finset.union_sdiff_cancel_right hdisj
-    rw [Finset.sum_congr rfl hcol, Finset.sum_const, Finset.card_powersetCard, smul_eq_mul]
-  exact h1.symm.trans h2
 
 /-- Chvátal's hypergeometric Hoeffding lower tail bound: for a finite universe `α` of size `q > 0`,
 subset `A` of density at least `p`, sample size `r ≤ q`, and `t > 0`, the fraction of `r`-subsets
@@ -331,7 +296,8 @@ theorem chvatal_hypergeometric_tail {α : Type*} [Fintype α] [DecidableEq α]
         ((M.choose j * (q - j).choose (r - j) : ℕ) : ℝ) * v ^ j := by
       rw [← Finset.sum_mul, ← Nat.cast_sum]
       congr 2
-      exact sum_powersetCard_inter_choose B hjr
+      exact by simpa only [Finset.inter_comm, Finset.card_univ] using
+        Cslib.sum_choose_card_inter_powersetCard (Finset.subset_univ B) hjr
     rw [hsum_j, mul_div_right_comm]
     have habsorb : (q.choose r : ℝ) * (r.choose j : ℝ) =
         (q.choose j : ℝ) * ((q - j).choose (r - j) : ℝ) := by
