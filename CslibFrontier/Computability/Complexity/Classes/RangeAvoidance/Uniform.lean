@@ -8,15 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance
-public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 
 /-!
 # Uniform stretching-family characterization of `APEPP`
 
 Every uniform polynomial-time stretching family `F : α × List Bool → List Bool` mapping
 `{0, 1} ^ (n a)` into `{0, 1} ^ (m a)` with unary-computable widths `n a < m a` compiles via
-`Cslib.Complexity.exists_uniformCircuitFamily_exact` (underlying
-`Cslib.Complexity.exists_uniformCircuitCodes`) into admitted
+`Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily_exact` into admitted
 `Cslib.Complexity.RangeAvoidanceInstance` values in polynomial time, preserving exact input/output
 widths `n a` and `m a` and carrying an explicit polynomial circuit-size bound `p(|enc a|)`.
 
@@ -72,7 +71,8 @@ theorem exists_uniformRangeAvoidanceInstances {n m : α → ℕ} {F : α × List
       (∀ a, (f a).toCircuit.size ≤ p.eval (enc a).length) ∧
       ∀ a u, u.length = n a →
         evalCircuitCode (f a).val.outputLen (f a).val.code u = F (a, u) := by
-  obtain ⟨circuits, p, hcode, hsize, hsem⟩ := exists_uniformCircuitFamily_exact hn hm hF hlen
+  obtain ⟨circuits, p, hcode, hsize, hsem⟩ :=
+    CircuitValue.exists_uniformCircuitFamily_exact hn hm hF hlen
   let f : α → RangeAvoidanceInstance := fun a =>
     RangeAvoidanceInstance.ofCircuit (hstretch a) (circuits a)
   have hdata : ComputableInPolyTime
