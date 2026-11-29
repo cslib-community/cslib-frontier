@@ -52,8 +52,10 @@ Adding the two parts gives `expectedOpt M μ ≤ 2 * expectedOnlineWeight ...`
 (`expectedOpt_le_two_mul_expectedOnlineWeight`).
 
 Specializing to the `k`-uniform matroid `uniformMatroid E k` yields the multiple-choice prophet
-inequality (`expectedOpt_uniformMatroid_le_two_mul`), and specializing further to `k = 1` recovers
-the single-item `1/2` prophet inequality (`rank_one_expectedMax_le_two_mul`).
+inequality (`expectedOpt_uniformMatroid_le_two_mul`), and specializing further to `k = 1` identifies
+`expectedOpt` and `expectedOnlineWeight` with `Prophet.expectedMax` and the single-item
+half-expectation threshold rule (`expectedOpt_uniformMatroid_one`,
+`expectedOnlineWeight_uniformMatroid_one`).
 
 ## Main definitions
 
@@ -82,8 +84,10 @@ the single-item `1/2` prophet inequality (`rank_one_expectedMax_le_two_mul`).
   `M` and every arrival order `σ`.
 * `Cslib.Probability.OptimalStopping.MatroidProphet.expectedOpt_uniformMatroid_le_two_mul`:
   the `k`-uniform (multiple-choice) prophet inequality.
-* `Cslib.Probability.OptimalStopping.MatroidProphet.rank_one_expectedMax_le_two_mul`:
-  the rank-1 uniform specialization recovering the single-item `1/2` prophet inequality.
+* `Cslib.Probability.OptimalStopping.MatroidProphet.expectedOpt_uniformMatroid_one`,
+  `Cslib.Probability.OptimalStopping.MatroidProphet.expectedOnlineWeight_uniformMatroid_one`:
+  the rank-1 uniform specialization identifying the matroid optimum and balanced-threshold
+  algorithm with `Prophet.expectedMax` and `Prophet.thresholdRule (E[max] / 2)`.
 
 ## References
 
@@ -415,19 +419,15 @@ private theorem marginalLoss_le_insert [DecidableEq E] {M : Matroid E} {A : Fins
     rw [this]
     exact hind
   have hsub := optWeight_add_contract_pair_le hef hpair w
-  have hc1 : (M.contract (A : Set E)).contract ({e} : Set E) =
-      M.contract ((insert e A : Finset E) : Set E) := by
-    rw [Matroid.contract_contract]
-    congr 1; ext z; simp
-  have hc2 : (M.contract (A : Set E)).contract ({f} : Set E) =
-      M.contract ((insert f A : Finset E) : Set E) := by
+  have hc (x : E) : (M.contract (A : Set E)).contract ({x} : Set E) =
+      M.contract ((insert x A : Finset E) : Set E) := by
     rw [Matroid.contract_contract]
     congr 1; ext z; simp
   have hc3 : (M.contract (A : Set E)).contract ({e, f} : Set E) =
       M.contract ((insert e (insert f A) : Finset E) : Set E) := by
     rw [Matroid.contract_contract]
     congr 1; ext z; simp
-  rw [hc1, hc2, hc3] at hsub
+  rw [hc e, hc f, hc3] at hsub
   change residualOpt M A w - residualOpt M (insert e A) w ≤
     residualOpt M (insert f A) w - residualOpt M (insert e (insert f A)) w
   have hle₁ : residualOpt M (insert e A) w ≤ residualOpt M A w :=
@@ -1178,23 +1178,17 @@ private theorem sum_onlineThresholdRun_uniformMatroid_one {E : Type*} [Decidable
       simp only [htw, ↓reduceIte, hrule, Bool.false_eq_true]
       exact sum_onlineThresholdRun_uniformMatroid_one t τ hτ0 w rest (w e :: past)
 
-/-- **Rank-1 specialization**: specializing the matroid prophet inequality to `uniformMatroid E 1`
-recovers the single-item `1/2` prophet inequality with threshold `E[max] / 2` for every arrival
-order `σ`. -/
-theorem rank_one_expectedMax_le_two_mul {E : Type*} [Fintype E]
-    (μ : E → PMF ℝ≥0) (σ : Fin (Fintype.card E) ≃ E)
-    (hM : Prophet.expectedMax (List.ofFn (μ ∘ σ)) ≠ ⊤) :
-    Prophet.expectedMax (List.ofFn (μ ∘ σ)) ≤
-      2 * Prophet.expectedReward
+/-- **Rank-1 specialization**: on `uniformMatroid E 1`, the expected weight collected by the
+Kleinberg–Weinberg balanced-threshold algorithm equals `Prophet.expectedReward` of the single-item
+half-expectation threshold rule `Prophet.thresholdRule (E[max] / 2)` for every arrival order `σ`.
+Combined with `expectedOpt_uniformMatroid_one` and `expectedOpt_le_two_mul_expectedOnlineWeight`,
+this recovers the `1/2` single-item prophet inequality. -/
+theorem expectedOnlineWeight_uniformMatroid_one {E : Type*} [Fintype E] [DecidableEq E]
+    (μ : E → PMF ℝ≥0) (σ : Fin (Fintype.card E) ≃ E) :
+    expectedOnlineWeight (uniformMatroid E 1) (balancedThreshold (uniformMatroid E 1) μ) μ σ =
+      Prophet.expectedReward
         (Prophet.thresholdRule (Prophet.expectedMax (List.ofFn (μ ∘ σ)) / 2).toNNReal)
         (List.ofFn (μ ∘ σ)) := by
-  classical
-  have hOpt : expectedOpt (uniformMatroid E 1) μ ≠ ⊤ := by
-    rwa [expectedOpt_uniformMatroid_one μ σ]
-  have hmain := expectedOpt_le_two_mul_expectedOnlineWeight (uniformMatroid E 1) μ σ hOpt
-  rw [expectedOpt_uniformMatroid_one μ σ] at hmain
-  refine hmain.trans_eq ?_
-  congr 1
   rw [expectedOnlineWeight, piFintype_eq_map_piFin μ σ, tsum_map_mul, Prophet.expectedReward,
     Prophet.tsum_jointLaw_ofFn_mul]
   refine tsum_congr fun v => ?_

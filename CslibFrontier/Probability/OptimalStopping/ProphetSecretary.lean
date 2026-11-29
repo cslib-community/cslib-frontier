@@ -13,6 +13,7 @@ public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.TailQuantile
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
@@ -52,31 +53,30 @@ coin `coin : PMF Bool` (reusing `Prophet.withCoin`, `Prophet.tieRule`, and
    `ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.ofFn μ) ≤`
    `secretaryTieExpectedReward τ coin μ` (`exists_prophetSecretary_bound`).
 
-Since every randomized rule is bounded above by the optimal deterministic stopping rule for each
-arrival order (`Prophet.tieExpectedReward_le_valueFrom`), the expected reward of the optimal
-deterministic online rule under uniform random arrival order also achieves at least
-`(1 - 1/e) · E[max]` (`prophetSecretary_optimalRule_bound`).
+Because the independent tie-breaking coins are sampled by arrival position independently of the
+realized arrival permutation `σ`, expressing `secretaryTieExpectedReward τ coin μ` as the finite
+average over deterministic coin assignments `b : Fin n → Bool` and picking a maximizing `b`
+produces a single `σ`-independent deterministic online stopping rule `stop : List ℝ≥0 → Bool`
+achieving at least `(1 - 1/e) · E[max]` (`exists_prophetSecretary_deterministic_bound`).
 
 ## Main definitions
 
 * `Cslib.Probability.OptimalStopping.ProphetSecretary.secretaryTieExpectedReward`: expected reward
   of `Prophet.tieRule τ` with tie-breaking coin `coin` under a uniformly random arrival order `σ`.
-* `Cslib.Probability.OptimalStopping.ProphetSecretary.secretaryOptimalExpectedReward`: expected
-  reward of the optimal deterministic stopping rule under a uniformly random arrival order `σ`.
+* `Cslib.Probability.OptimalStopping.ProphetSecretary.secretaryExpectedReward`: expected reward of
+  a deterministic online stopping rule `stop` (independent of `σ`) under a uniformly random arrival
+  order `σ`.
 
 ## Main results
 
-* `Cslib.Probability.OptimalStopping.ProphetSecretary.half_lt_one_sub_exp_neg_one`:
-  `1/2 < 1 - Real.exp (-1)`, showing that the prophet secretary ratio strictly exceeds the
-  adversarial-order `1/2` barrier.
 * `Cslib.Probability.OptimalStopping.ProphetSecretary.prophetSecretary_bound_of_prod_reject`:
   any single threshold `(τ, coin)` whose overall rejection probability equals `e⁻¹` achieves at
   least `(1 - 1/e) · E[max]` under uniform random arrival order.
 * `Cslib.Probability.OptimalStopping.ProphetSecretary.exists_prophetSecretary_bound`:
   **the `1 - 1/e` prophet secretary inequality** with a single randomized threshold for all
   independent nonnegative laws `μ : Fin n → PMF ℝ≥0`.
-* `Cslib.Probability.OptimalStopping.ProphetSecretary.prophetSecretary_optimalRule_bound`:
-  the same `1 - 1/e` guarantee for the optimal deterministic online rule.
+* `Cslib.Probability.OptimalStopping.ProphetSecretary.exists_prophetSecretary_deterministic_bound`:
+  existence of a single `σ`-independent deterministic online stopping rule achieving `(1 - 1/e)`.
 
 ## References
 
@@ -102,27 +102,13 @@ noncomputable def secretaryTieExpectedReward {n : ℕ} (τ : ℝ≥0) (coin : PM
   ∑ σ : Equiv.Perm (Fin n),
     uniformOfFintype (Equiv.Perm (Fin n)) σ * tieExpectedReward τ coin (List.ofFn (μ ∘ σ))
 
-/-- Expected reward of the optimal deterministic stopping rule when items with laws `μ` arrive in a
-uniformly random order `σ : Equiv.Perm (Fin n)`. -/
-noncomputable def secretaryOptimalExpectedReward {n : ℕ} (μ : Fin n → PMF ℝ≥0) : ℝ≥0∞ :=
+/-- Expected reward of a deterministic online stopping rule `stop` (independent of the realized
+arrival permutation `σ`) when items with laws `μ` arrive in a uniformly random order
+`σ : Equiv.Perm (Fin n)`. -/
+noncomputable def secretaryExpectedReward {n : ℕ} (stop : List ℝ≥0 → Bool)
+    (μ : Fin n → PMF ℝ≥0) : ℝ≥0∞ :=
   ∑ σ : Equiv.Perm (Fin n),
-    uniformOfFintype (Equiv.Perm (Fin n)) σ *
-      expectedReward (optimalRule reward (List.ofFn (μ ∘ σ))) (List.ofFn (μ ∘ σ))
-
-/-- The prophet secretary constant `1 - 1/e` strictly exceeds the adversarial `1/2` barrier. -/
-theorem half_lt_one_sub_exp_neg_one : (1 / 2 : ℝ) < 1 - Real.exp (-1) := by
-  have h2 : (2 : ℝ) < Real.exp 1 := by
-    have := Real.add_one_lt_exp (show (1 : ℝ) ≠ 0 by norm_num)
-    linarith
-  have hinv : Real.exp (-1) < 1 / 2 := by
-    rw [Real.exp_neg, one_div]
-    exact inv_strictAnti₀ (by positivity) h2
-  linarith
-
-private theorem toOuterMeasure_le_one {α : Type*} (p : PMF α) (s : Set α) :
-    p.toOuterMeasure s ≤ 1 := by
-  calc p.toOuterMeasure s ≤ p.toOuterMeasure Set.univ := p.toOuterMeasure.mono (Set.subset_univ s)
-    _ = 1 := by rw [PMF.toOuterMeasure_apply]; simp [p.tsum_coe]
+    uniformOfFintype (Equiv.Perm (Fin n)) σ * expectedReward stop (List.ofFn (μ ∘ σ))
 
 /-! ### Beta integral and permutation-averaged survival probability -/
 
@@ -603,26 +589,20 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
     rw [← ENNReal.ofReal_one]
     exact ENNReal.ofReal_le_ofReal (by linarith)
   obtain ⟨τ, hgt, hge⟩ := PMF.exists_tail_quantile ν hq_pos hq_le1
-  have hν_compl (s : Set ℝ≥0) : ν.toOuterMeasure s + ν.toOuterMeasure sᶜ = 1 := by
-    simp only [PMF.toOuterMeasure_apply, ← tsum_add, ← ν.tsum_coe]
-    refine tsum_congr fun x => ?_
-    by_cases hx : x ∈ s <;> simp [Set.indicator, hx]
+  have h1 : ENNReal.ofReal (1 - Real.exp (-1)) + ENNReal.ofReal (Real.exp (-1)) = 1 := by
+    rw [← ENNReal.ofReal_add (by linarith) hexp_pos.le, sub_add_cancel, ENNReal.ofReal_one]
   have hIic_ge : ENNReal.ofReal (Real.exp (-1)) ≤ ν.toOuterMeasure (Set.Iic τ) := by
-    have hc := hν_compl (Set.Ioi τ)
+    have hc := toOuterMeasure_add_compl_ennreal ν (Set.Ioi τ)
     rw [Set.compl_Ioi] at hc
-    have h1 : ENNReal.ofReal (1 - Real.exp (-1)) + ENNReal.ofReal (Real.exp (-1)) = 1 := by
-      rw [← ENNReal.ofReal_add (by linarith) hexp_pos.le, sub_add_cancel, ENNReal.ofReal_one]
     refine ENNReal.le_of_add_le_add_left (a := ENNReal.ofReal (1 - Real.exp (-1)))
       ENNReal.ofReal_ne_top ?_
     rw [h1, ← hc]
     gcongr
   have hIio_le : ν.toOuterMeasure (Set.Iio τ) ≤ ENNReal.ofReal (Real.exp (-1)) := by
-    have hc := hν_compl (Set.Ici τ)
+    have hc := toOuterMeasure_add_compl_ennreal ν (Set.Ici τ)
     rw [Set.compl_Ici] at hc
-    have h1 : ENNReal.ofReal (1 - Real.exp (-1)) + ENNReal.ofReal (Real.exp (-1)) = 1 := by
-      rw [← ENNReal.ofReal_add (by linarith) hexp_pos.le, sub_add_cancel, ENNReal.ofReal_one]
     refine ENNReal.le_of_add_le_add_left (a := ν.toOuterMeasure (Set.Ici τ))
-      (ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one _ _)) ?_
+      (toOuterMeasure_ne_top _ _) ?_
     rw [hc, ← h1]
     gcongr
   let g : ℝ → ℝ := fun p =>
@@ -633,16 +613,10 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   have hIic_eq (i : Fin n) :
       1 - ((μ i).toOuterMeasure (Set.Ioi τ)).toReal =
         ((μ i).toOuterMeasure (Set.Iic τ)).toReal := by
-    have hadd : (μ i).toOuterMeasure (Set.Ioi τ) + (μ i).toOuterMeasure (Set.Iic τ) = 1 := by
-      simp only [PMF.toOuterMeasure_apply, ← tsum_add, ← (μ i).tsum_coe]
-      refine tsum_congr fun x => ?_
-      by_cases hx : τ < x
-      · simp [Set.indicator, hx, not_le.mpr hx]
-      · simp [Set.indicator, hx, le_of_not_gt hx]
+    have hadd := toOuterMeasure_add_compl_ennreal (μ i) (Set.Ioi τ)
+    rw [Set.compl_Ioi] at hadd
     have := congrArg ENNReal.toReal hadd
-    rw [ENNReal.toReal_add
-      (ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one _ _))
-      (ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one _ _)),
+    rw [ENNReal.toReal_add (toOuterMeasure_ne_top _ _) (toOuterMeasure_ne_top _ _),
       ENNReal.toReal_one] at this
     linarith
   have hIio_eq (i : Fin n) :
@@ -870,9 +844,10 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
   set r : Fin n → ℝ≥0∞ := fun i => (withCoin coin (μ i)).toOuterMeasure {o | tieAccept τ o = false}
   set B : Fin n → ℝ≥0∞ := fun i => ∑' x, μ i x * ((x - τ : ℝ≥0) : ℝ≥0∞)
   have hqr (i : Fin n) : q i + r i = 1 := by
-    simp only [q, r, PMF.toOuterMeasure_apply, ← tsum_add, ← (withCoin coin (μ i)).tsum_coe]
-    refine tsum_congr fun o => ?_
-    cases h : tieAccept τ o <;> simp [Set.indicator, h]
+    have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ := by
+      ext o; simp
+    simpa only [q, r, hcompl] using
+      toOuterMeasure_add_compl_ennreal (withCoin coin (μ i)) {o | tieAccept τ o = true}
   have hr_le1 (i : Fin n) : r i ≤ 1 := toOuterMeasure_le_one _ _
   have hr_ne_top (i : Fin n) : r i ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hr_le1 i)
   have hr_pos (i : Fin n) : 0 < (r i).toReal := by
@@ -1005,18 +980,102 @@ theorem exists_prophetSecretary_bound {n : ℕ} (μ : Fin n → PMF ℝ≥0) :
   obtain ⟨τ, coin, hprod⟩ := exists_prod_rejectProb_eq_exp_neg_one hn μ
   exact ⟨τ, coin, prophetSecretary_bound_of_prod_reject μ τ coin hprod⟩
 
-/-- **Optimal deterministic online rule in prophet secretary**: under uniformly random arrival
-order, the optimal deterministic stopping rule achieves expected reward at least
-`(1 - 1/e) · E[max]`. -/
-theorem prophetSecretary_optimalRule_bound {n : ℕ} (μ : Fin n → PMF ℝ≥0) :
-    ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.ofFn μ) ≤
-      secretaryOptimalExpectedReward μ := by
+/-- Deterministic stopping rule obtained from threshold `τ` by fixing the tie-breaking coin
+outcome at each arrival position `past.length` according to `bs`. -/
+private noncomputable def stopOfCoins (τ : ℝ≥0) (bs : List Bool) : List ℝ≥0 → Bool
+  | [] => false
+  | x :: past => tieAccept τ (x, bs.getD past.length false)
+
+private theorem payoff_stopOfCoins_ofFn (τ : ℝ≥0) :
+    ∀ {m : ℕ} (prefixBs : List Bool) (past : List ℝ≥0) (obsPast : List (ℝ≥0 × Bool)),
+      past.length = prefixBs.length →
+      ∀ (v : Fin m → ℝ≥0) (b : Fin m → Bool),
+        payoff (stopOfCoins τ (prefixBs ++ List.ofFn b)) reward past (List.ofFn v) =
+          payoff (tieRule τ) coinReward obsPast (List.ofFn fun i => (v i, b i))
+  | 0, _, _, _, _, _, _ => by simp [payoff_nil]
+  | m + 1, prefixBs, past, obsPast, hlen, v, b => by
+    rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, payoff_cons, payoff_cons]
+    have hbit : (prefixBs ++ b 0 :: List.ofFn fun i => b i.succ).getD past.length false = b 0 := by
+      simp [List.getD_eq_getElem?_getD, hlen]
+    have hstop : stopOfCoins τ (prefixBs ++ b 0 :: List.ofFn fun i => b i.succ) (v 0 :: past) =
+        tieAccept τ (v 0, b 0) := by
+      rw [stopOfCoins, hbit]
+    have htie : tieRule τ ((v 0, b 0) :: obsPast) = tieAccept τ (v 0, b 0) := rfl
+    rw [hstop, htie]
+    by_cases hacc : tieAccept τ (v 0, b 0) = true
+    · simp [hacc, reward, coinReward]
+    · simp only [hacc, Bool.false_eq_true, ↓reduceIte]
+      have happ : prefixBs ++ b 0 :: List.ofFn (fun i => b i.succ) =
+          (prefixBs ++ [b 0]) ++ List.ofFn (fun i => b i.succ) := by simp
+      rw [happ]
+      exact payoff_stopOfCoins_ofFn τ (prefixBs ++ [b 0]) (v 0 :: past)
+        ((v 0, b 0) :: obsPast) (by simp [hlen]) (fun i => v i.succ) (fun i => b i.succ)
+
+private theorem withCoin_apply (coin : PMF Bool) (μ : PMF ℝ≥0) (x : ℝ≥0) (b : Bool) :
+    withCoin coin μ (x, b) = μ x * coin b := by
+  have h := tsum_withCoin_mul coin μ (fun o => if o = (x, b) then (1 : ℝ≥0∞) else 0)
+  rw [tsum_eq_single (x, b) (fun o ho => by simp [ho])] at h
+  rw [tsum_eq_single x (fun x' hx' => by simp [hx'])] at h
+  cases b <;> simpa using h
+
+private theorem tieExpectedReward_ofFn_eq_sum_coins {n : ℕ} (τ : ℝ≥0) (coin : PMF Bool)
+    (ν : Fin n → PMF ℝ≥0) :
+    tieExpectedReward τ coin (List.ofFn ν) =
+      ∑ b : Fin n → Bool, piFin (fun _ : Fin n => coin) b *
+        expectedReward (stopOfCoins τ (List.ofFn b)) (List.ofFn ν) := by
+  rw [tieExpectedReward_eq, List.map_ofFn, Prophet.tsum_jointLaw_ofFn_mul]
+  let e : (Fin n → Bool) × (Fin n → ℝ≥0) ≃ (Fin n → ℝ≥0 × Bool) :=
+    { toFun := fun p i => (p.2 i, p.1 i)
+      invFun := fun o => (fun i => (o i).2, fun i => (o i).1)
+      left_inv := fun ⟨_, _⟩ => rfl
+      right_inv := fun _ => rfl }
+  rw [← Equiv.tsum_eq e, tsum_prod']
+  rw [tsum_fintype (L := SummationFilter.unconditional _)]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  rw [expectedReward, Prophet.tsum_jointLaw_ofFn_mul, ← ENNReal.tsum_mul_left]
+  refine tsum_congr fun v => ?_
+  have hpi : piFin (withCoin coin ∘ ν) (e (b, v)) =
+      piFin (fun _ : Fin n => coin) b * piFin ν v := by
+    simp only [piFin_apply, Function.comp_apply, e, Equiv.coe_fn_mk, withCoin_apply,
+      Finset.prod_mul_distrib, mul_comm]
+  rw [hpi, mul_assoc]
+  congr 2
+  exact (payoff_stopOfCoins_ofFn τ [] [] [] rfl v b).symm
+
+/-- **Deterministic prophet secretary inequality**: for any `n : ℕ` and independent nonnegative
+distributions `μ : Fin n → PMF ℝ≥0`, there exists a single deterministic online stopping rule
+`stop : List ℝ≥0 → Bool` (independent of the realized arrival order `σ`) whose expected reward
+under uniformly random arrival order is at least `(1 - 1/e) · E[max]`. -/
+theorem exists_prophetSecretary_deterministic_bound {n : ℕ} (μ : Fin n → PMF ℝ≥0) :
+    ∃ stop : List ℝ≥0 → Bool,
+      ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.ofFn μ) ≤
+        secretaryExpectedReward stop μ := by
   obtain ⟨τ, coin, h⟩ := exists_prophetSecretary_bound μ
-  refine h.trans ?_
-  rw [secretaryTieExpectedReward, secretaryOptimalExpectedReward]
-  refine Finset.sum_le_sum fun σ _ => ?_
-  gcongr
-  rw [expectedReward, tsum_payoff_optimalRule]
-  exact tieExpectedReward_le_valueFrom τ coin (List.ofFn (μ ∘ σ))
+  have havg : secretaryTieExpectedReward τ coin μ =
+      ∑ b : Fin n → Bool, piFin (fun _ : Fin n => coin) b *
+        secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ := by
+    rw [secretaryTieExpectedReward]
+    simp_rw [tieExpectedReward_ofFn_eq_sum_coins, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    rw [secretaryExpectedReward, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun σ _ => by ring
+  obtain ⟨b, -, hmax⟩ := Finset.exists_max_image (Finset.univ : Finset (Fin n → Bool))
+    (fun b => secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ) Finset.univ_nonempty
+  refine ⟨stopOfCoins τ (List.ofFn b), h.trans ?_⟩
+  rw [havg]
+  calc ∑ a : Fin n → Bool, piFin (fun _ : Fin n => coin) a *
+          secretaryExpectedReward (stopOfCoins τ (List.ofFn a)) μ
+      ≤ ∑ a : Fin n → Bool, piFin (fun _ : Fin n => coin) a *
+          secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ :=
+        Finset.sum_le_sum fun a _ => by gcongr; exact hmax a (Finset.mem_univ a)
+    _ = (∑ a : Fin n → Bool, piFin (fun _ : Fin n => coin) a) *
+          secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ := by
+        rw [Finset.sum_mul]
+    _ = secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ := by
+        have hsum1 : ∑ a : Fin n → Bool, piFin (fun _ : Fin n => coin) a = 1 := by
+          rw [← tsum_fintype (L := SummationFilter.unconditional _)]
+          exact (piFin (fun _ : Fin n => coin)).tsum_coe
+        rw [hsum1, one_mul]
 
 end Cslib.Probability.OptimalStopping.ProphetSecretary

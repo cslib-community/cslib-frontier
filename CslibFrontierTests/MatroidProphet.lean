@@ -240,8 +240,9 @@ theorem ofFn_tightFamily (k : ℕ) : List.ofFn (tightFamily k) = tightLaws k := 
   rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_zero, tightLaws_eq]
   rfl
 
-/-- Rank-1 uniform matroid prophet inequality recovers the `1/2` bound on `tightFamily k`, while
-no constant strictly above `1/2` holds across all `k` under adversarial order. -/
+/-- Rank-1 uniform matroid prophet inequality recovers the `1/2` bound on `tightFamily k` via
+`expectedOpt_uniformMatroid_one` and `expectedOnlineWeight_uniformMatroid_one`, while no constant
+strictly above `1/2` holds across all `k` under adversarial order. -/
 theorem rank_one_tightFamily_and_lower_bound :
     (∀ k, expectedMax (List.ofFn (tightFamily k)) ≤
       2 * expectedReward
@@ -255,37 +256,56 @@ theorem rank_one_tightFamily_and_lower_bound :
     refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
     simp [σ]
   refine ⟨fun k => ?_, fun {c} hc => ?_⟩
-  · have hM : expectedMax (List.ofFn (tightFamily k ∘ σ)) ≠ ⊤ := by
-      rw [hof, ofFn_tightFamily, expectedMax_tightLaws]
+  · have hOpt : expectedOpt (uniformMatroid (Fin 2) 1) (tightFamily k) ≠ ⊤ := by
+      rw [expectedOpt_uniformMatroid_one (tightFamily k) σ, hof, ofFn_tightFamily,
+        expectedMax_tightLaws]
       finiteness
-    have h := rank_one_expectedMax_le_two_mul (tightFamily k) σ hM
-    rwa [hof] at h
+    have h := expectedOpt_le_two_mul_expectedOnlineWeight
+      (uniformMatroid (Fin 2) 1) (tightFamily k) σ hOpt
+    rw [expectedOpt_uniformMatroid_one (tightFamily k) σ,
+      expectedOnlineWeight_uniformMatroid_one (tightFamily k) σ, hof] at h
+    exact h
   · obtain ⟨k, hk⟩ := exists_tightLaws_lt hc
     refine ⟨k, fun stop => ?_⟩
     rw [ofFn_tightFamily, expectedOpt_uniformMatroid_one (tightFamily k) σ, hof, ofFn_tightFamily]
     exact hk stop
 
 /-- On `tightFamily 1` (`1` surely, `2` w.p. `1/2` else `0`), Prophet Secretary achieves at least
-`(1 - e⁻¹) * (3 / 2)` via a single randomized threshold AND the optimal deterministic online rule
-achieves at least `5 / 4`, strictly beating the adversarial-order ceiling `1`. -/
+`(1 - e⁻¹) * (3 / 2)` via both a single randomized threshold and a single `σ`-independent
+deterministic stopping rule, and the single `σ`-independent rule `thresholdRule 1` achieves at
+least `5 / 4`, strictly beating the adversarial-order ceiling `1`. -/
 theorem prophetSecretary_beats_adversarial_on_tightFamily_one :
     (1 / 2 : ℝ) < 1 - Real.exp (-1) ∧
     (∃ (τ : ℝ≥0) (coin : PMF Bool),
       ENNReal.ofReal (1 - Real.exp (-1)) * (3 / 2 : ℝ≥0∞) ≤
         secretaryTieExpectedReward τ coin (tightFamily 1)) ∧
+    (∃ stop : List ℝ≥0 → Bool,
+      ENNReal.ofReal (1 - Real.exp (-1)) * (3 / 2 : ℝ≥0∞) ≤
+        secretaryExpectedReward stop (tightFamily 1)) ∧
     (∀ stop, expectedReward stop (tightLaws 1) ≤ 1) ∧
     (1 : ℝ≥0∞) < 5 / 4 ∧
-    (5 / 4 : ℝ≥0∞) ≤ secretaryOptimalExpectedReward (tightFamily 1) := by
+    (5 / 4 : ℝ≥0∞) ≤ secretaryExpectedReward (thresholdRule 1) (tightFamily 1) := by
   have hmax : expectedMax (List.ofFn (tightFamily 1)) = 3 / 2 := by
     rw [ofFn_tightFamily, expectedMax_tightLaws]
     norm_num
-  refine ⟨half_lt_one_sub_exp_neg_one, ?_, expectedReward_tightLaws_le 1, ?_, ?_⟩
+  have hhalf : (1 / 2 : ℝ) < 1 - Real.exp (-1) := by
+    have h2 : (2 : ℝ) < Real.exp 1 := by
+      have := Real.add_one_lt_exp (show (1 : ℝ) ≠ 0 by norm_num)
+      linarith
+    have hinv : Real.exp (-1) < 1 / 2 := by
+      rw [Real.exp_neg, one_div]
+      exact inv_strictAnti₀ (by positivity) h2
+    linarith
+  refine ⟨hhalf, ?_, ?_, expectedReward_tightLaws_le 1, ?_, ?_⟩
   · obtain ⟨τ, coin, h⟩ := exists_prophetSecretary_bound (tightFamily 1)
     rw [hmax] at h
     exact ⟨τ, coin, h⟩
+  · obtain ⟨stop, h⟩ := exists_prophetSecretary_deterministic_bound (tightFamily 1)
+    rw [hmax] at h
+    exact ⟨stop, h⟩
   · rw [← ENNReal.toReal_lt_toReal (by simp) (by finiteness)]
     norm_num [ENNReal.toReal_div]
-  · -- Evaluate the two permutations `id` and `swap 0 1` in `Equiv.Perm (Fin 2)`.
+  · -- Evaluate the two permutations `1` and `swap 0 1` in `Equiv.Perm (Fin 2)`.
     let sw : Equiv.Perm (Fin 2) := Equiv.swap 0 1
     have hne : (1 : Equiv.Perm (Fin 2)) ≠ sw := by
       intro h
@@ -316,40 +336,32 @@ theorem prophetSecretary_beats_adversarial_on_tightFamily_one :
           have hne1v : (σ 1).val ≠ 1 := fun hv => hne1 (Fin.ext hv)
           exact Fin.ext (by omega)
         ext i; fin_cases i <;> simp [sw, h0', h1']
-    have hid_ge : (1 : ℝ≥0∞) ≤
-        expectedReward (optimalRule reward (List.ofFn (tightFamily 1 ∘ (1 : Equiv.Perm (Fin 2)))))
-          (List.ofFn (tightFamily 1 ∘ (1 : Equiv.Perm (Fin 2)))) := by
-      rw [expectedReward, tsum_payoff_optimalRule]
-      refine le_trans ?_ (tsum_payoff_le_valueFrom (fun _ => true) reward _ [])
+    have hid_eq :
+        expectedReward (thresholdRule 1) (List.ofFn (tightFamily 1 ∘ (1 : Equiv.Perm (Fin 2)))) =
+          1 := by
       have hlist :
           List.ofFn (tightFamily 1 ∘ (1 : Equiv.Perm (Fin 2))) = [PMF.pure 1, longShot 1] := by
         rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_zero]; rfl
-      rw [hlist, tsum_jointLaw_cons_mul, tsum_pure_mul]
-      simp [payoff_cons, reward]
-    have hsw_ge : (3 / 2 : ℝ≥0∞) ≤
-        expectedReward (optimalRule reward (List.ofFn (tightFamily 1 ∘ sw)))
-          (List.ofFn (tightFamily 1 ∘ sw)) := by
-      rw [expectedReward, tsum_payoff_optimalRule]
-      refine le_trans ?_ (tsum_payoff_le_valueFrom (thresholdRule 1) reward _ [])
+      rw [expectedReward, hlist, tsum_jointLaw_cons_mul, tsum_pure_mul]
+      simp [payoff_cons, thresholdRule, acceptRule, reward]
+    have hsw_eq :
+        expectedReward (thresholdRule 1) (List.ofFn (tightFamily 1 ∘ sw)) = 3 / 2 := by
       have hlist : List.ofFn (tightFamily 1 ∘ sw) = [longShot 1, PMF.pure 1] := by
         rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_zero]; rfl
-      rw [hlist, tsum_jointLaw_cons_mul, tsum_longShot_mul]
+      rw [expectedReward, hlist, tsum_jointLaw_cons_mul, tsum_longShot_mul]
       simp only [tsum_jointLaw_cons_mul, tsum_pure_mul, tsum_jointLaw_nil_mul, payoff_cons,
         thresholdRule, acceptRule, reward]
       norm_num
-    rw [secretaryOptimalExpectedReward, huniv, Finset.sum_pair hne]
+    rw [secretaryExpectedReward, huniv, Finset.sum_pair hne, hid_eq, hsw_eq]
     have hcard : Fintype.card (Equiv.Perm (Fin 2)) = 2 := by
       rw [Fintype.card_perm, Fintype.card_fin]; decide
     simp only [uniformOfFintype_apply, hcard, Nat.cast_ofNat]
-    calc (5 / 4 : ℝ≥0∞)
-        = (2 : ℝ≥0∞)⁻¹ * 1 + (2 : ℝ≥0∞)⁻¹ * (3 / 2) := by
-            have h4 : (4 : ℝ≥0∞)⁻¹ = ((4⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-              rw [ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
-            simp only [div_eq_mul_inv, inv_two, h4]
-            norm_cast
-            rw [← NNReal.coe_inj]
-            push_cast
-            norm_num
-      _ ≤ _ := by gcongr
+    have h4 : (4 : ℝ≥0∞)⁻¹ = ((4⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+      rw [ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
+    simp only [div_eq_mul_inv, inv_two, h4]
+    norm_cast
+    rw [← NNReal.coe_le_coe]
+    push_cast
+    norm_num
 
 end CslibFrontierTests.MatroidProphet
