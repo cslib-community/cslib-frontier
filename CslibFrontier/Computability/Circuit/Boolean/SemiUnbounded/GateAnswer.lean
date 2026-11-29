@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateEnco
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import Mathlib.Tactic.FinCases
 
 /-!
