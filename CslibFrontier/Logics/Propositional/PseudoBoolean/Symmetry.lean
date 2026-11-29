@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.Counter
+public import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 -- `import all`: the acceptance proofs unfold `stepTop`, `domCheck`, `Order.defCheck` and the
 -- private subproof runner and order lemmas of the checker.
@@ -217,8 +217,25 @@ end PBConstr
 namespace VeriPB
 
 open PBConstr
-open Cslib.BitString (msbValue msbValue_lt_msbValue_iff msbValue_le_msbValue_iff
-  msbValue_le_of_forall_true msbValue_eq_zero)
+open Cslib.BitString (binaryValue binaryValue_cons binaryValue_lt_iff_lt binaryValue_lt_two_pow
+  binaryValue_replicate_true binaryValue_replicate_false)
+
+/-- `Cslib.BitString.binaryValue_le_iff_le` for Mathlib's linear order on `List Bool`, the order
+of this file. That lemma states `≤` with core's instance `List.instLE`, which is not
+definitionally Mathlib's `List.LE'`; the strict orders agree, so this goes through
+`Cslib.BitString.binaryValue_lt_iff_lt`. -/
+private theorem binaryValue_le_iff_le {x y : List Bool} (h : x.length = y.length) :
+    binaryValue x ≤ binaryValue y ↔ x ≤ y := by
+  rw [← not_lt, ← not_lt, binaryValue_lt_iff_lt h.symm]
+
+/-- The word of ones has the largest binary value of its length. -/
+private theorem binaryValue_le_of_forall_true {x y : List Bool} (h : x.length = y.length)
+    (hy : ∀ b ∈ y, b = true) : binaryValue x ≤ binaryValue y := by
+  have h1 := binaryValue_replicate_true y.length
+  have h2 := binaryValue_lt_two_pow x
+  rw [← List.eq_replicate_iff.2 ⟨rfl, hy⟩] at h1
+  rw [h] at h2
+  omega
 
 /-! ### The lexicographic constraint -/
 
@@ -236,17 +253,17 @@ def lexConstr (as bs : List (Literal ℕ)) : PBConstr := ⟨lexTerms as bs, 2 ^ 
 
 private theorem lhs_lexTerms (σ : ℕ → Bool) :
     ∀ {as bs : List (Literal ℕ)}, as.length = bs.length →
-      (lhs σ (lexTerms as bs) : ℤ) + msbValue (as.map (Literal.eval σ)) =
-        2 ^ as.length - 1 + msbValue (bs.map (Literal.eval σ))
-  | [], [], _ => by simp [lexTerms, msbValue]
+      (lhs σ (lexTerms as bs) : ℤ) + binaryValue (as.map (Literal.eval σ)) =
+        2 ^ as.length - 1 + binaryValue (bs.map (Literal.eval σ))
+  | [], [], _ => by simp [lexTerms, binaryValue]
   | a :: as, b :: bs, h => by
     simp only [List.length_cons, Nat.add_right_cancel_iff] at h
     have ih := lhs_lexTerms σ h
     have hna : Literal.eval σ (Std.Sat.Literal.negate a) = !Literal.eval σ a := by
       obtain ⟨v, p⟩ := a
       cases p <;> simp [Literal.eval, Std.Sat.Literal.negate]
-    simp only [lexTerms, lhs_cons, List.map_cons, msbValue, List.length_map, List.length_cons,
-      ← h] at ih ⊢
+    simp only [lexTerms, lhs_cons, List.map_cons, binaryValue_cons, List.length_map,
+      List.length_cons, ← h] at ih ⊢
     unfold termVal
     rw [hna, pow_succ]
     push_cast at ih ⊢
@@ -256,7 +273,7 @@ private theorem lhs_lexTerms (σ : ℕ → Bool) :
 /-- **The slack of the lexicographic constraint** is the difference of the binary values. -/
 theorem slack_lexConstr {as bs : List (Literal ℕ)} (h : as.length = bs.length) (σ : ℕ → Bool) :
     (lexConstr as bs).slack σ =
-      msbValue (bs.map (Literal.eval σ)) - msbValue (as.map (Literal.eval σ)) := by
+      binaryValue (bs.map (Literal.eval σ)) - binaryValue (as.map (Literal.eval σ)) := by
   have := lhs_lexTerms σ h
   have hp : 1 ≤ 2 ^ as.length := Nat.one_le_two_pow
   simp only [PBConstr.slack, lexConstr]
@@ -366,7 +383,7 @@ and `v` by the literals `b`, the definition of `lexOrder n` has slack `b - a` in
 theorem slack_instC_lexOrder {n : ℕ} {a b : List WVal} (ha : a.length = n) (hb : b.length = n)
     (hal : ∀ w ∈ a, ∃ l, w = .lit l) (hbl : ∀ w ∈ b, ∃ l, w = .lit l) {G : PBConstr}
     (hG : G ∈ (lexOrder n).instC a b []) (σ : ℕ → Bool) :
-    G.slack σ = msbValue (b.map (WVal.eval σ)) - msbValue (a.map (WVal.eval σ)) := by
+    G.slack σ = binaryValue (b.map (WVal.eval σ)) - binaryValue (a.map (WVal.eval σ)) := by
   simp only [Order.instC, lexOrder, List.map_cons, List.map_nil, List.mem_singleton] at hG
   subst hG
   rw [slack_substC (subst_lits hal hbl (by simp)),
@@ -391,7 +408,7 @@ private theorem exists_slack_instC_le {n : ℕ} {a b : List WVal} (ha : a.length
   rcases hpos with hpos | hpos
   · refine ⟨fun _ => true, ?_⟩
     rw [slack_instC_lexOrder ha hb hal hbl hG]
-    have := msbValue_le_of_forall_true (x := b.map (WVal.eval fun _ => true))
+    have := binaryValue_le_of_forall_true (x := b.map (WVal.eval fun _ => true))
       (y := a.map (WVal.eval fun _ => true)) (by simp [ha, hb]) (by
         simp only [List.mem_map]
         rintro _ ⟨w, hw, rfl⟩
@@ -399,11 +416,12 @@ private theorem exists_slack_instC_le {n : ℕ} {a b : List WVal} (ha : a.length
         rfl)
     omega
   · refine ⟨fun _ => false, ?_⟩
-    rw [slack_instC_lexOrder ha hb hal hbl hG, msbValue_eq_zero (x := b.map _) (by
+    rw [slack_instC_lexOrder ha hb hal hbl hG, List.eq_replicate_iff.2 ⟨rfl, (by
       simp only [List.mem_map]
       rintro _ ⟨w, hw, rfl⟩
       obtain ⟨x, rfl⟩ := hpos w hw
-      rfl)]
+      rfl : ∀ c ∈ b.map (WVal.eval fun _ => false), c = false)⟩,
+      binaryValue_replicate_false]
     omega
 
 /-- **`def_order` accepts the lexicographic order** on `n` bits, for every `n`, with the
@@ -413,7 +431,7 @@ theorem defCheck_lexOrder (n : ℕ) :
     (lexOrder n).defCheck [] (lexTransVars n) lexTransProof lexReflProof = true := by
   have key : ∀ a b : List ℕ, a.length = n → b.length = n →
       ∀ G ∈ (lexOrder n).instC (posVals a) (posVals b) [], ∀ σ,
-        G.slack σ = msbValue (b.map σ) - msbValue (a.map σ) := fun a b ha hb G hG σ => by
+        G.slack σ = binaryValue (b.map σ) - binaryValue (a.map σ) := fun a b ha hb G hG σ => by
     rw [slack_instC_lexOrder (by simp [posVals, ha]) (by simp [posVals, hb]) (posVals_lits a)
       (posVals_lits b) hG, map_eval_posVals, map_eval_posVals]
   have kex : ∀ a b : List ℕ, a.length = n → b.length = n →
@@ -487,7 +505,7 @@ theorem lexOrder_le_iff {n : ℕ} {x y : List Bool} (hx : x.length = n) (hy : y.
       ((lexOrder n).inst x y []) ↔ x ≤ y := by
     rw [holds_iff_slack, slack_lexConstr (by simp [posLits]), map_eval_posLits,
       map_eval_posLits]
-    rw [h1, h2, ← msbValue_le_msbValue_iff (hx.trans hy.symm)]
+    rw [h1, h2, ← binaryValue_le_iff_le (hx.trans hy.symm)]
     omega
   constructor
   · rintro ⟨ρ, hρ, h⟩
@@ -552,7 +570,7 @@ theorem holds_lexLeader_iff (xs : List ℕ) (π : List (ℕ × Literal ℕ)) (σ
   rw [holds_iff_slack, lexLeader, slack_lexConstr (by simp), List.map_map,
     Function.comp_def]
   simp only [eval_litImage_ofLits]
-  rw [map_eval_posLits, map_eval_posLits, ← msbValue_le_msbValue_iff (by simp)]
+  rw [map_eval_posLits, map_eval_posLits, ← binaryValue_le_iff_le (by simp)]
   omega
 
 /-- The subproof of the `dom` step of `Cslib.Logic.PL.VeriPB.lexLeaderStep`, for the next
@@ -648,24 +666,24 @@ theorem domCheck_lexLeader {pres : Option (List ℕ)} {obj : Option Objective} {
         ((posLits xs).map WVal.lit) ((posLits xs).map (Witness.litVal ω)) [] := rfl
     rw [← this, hG₂]; exact List.mem_singleton_self _
   -- The slacks, as binary values of `z` and of `z↾ω`.
-  have hC : ∀ σ, C.slack σ = msbValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
-      msbValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
+  have hC : ∀ σ, C.slack σ = binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
+      binaryValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
     change (lexConstr (posLits xs) ((posLits xs).map (Witness.litImage ω))).slack σ = _
     rw [slack_lexConstr (by simp), List.map_map, Function.comp_def]
     simp only [ω, eval_litImage_ofLits]
-  have h₁ : ∀ σ, G₁.slack σ = msbValue ((posLits xs).map (Literal.eval σ)) -
-      msbValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) := fun σ => by
+  have h₁ : ∀ σ, G₁.slack σ = binaryValue ((posLits xs).map (Literal.eval σ)) -
+      binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) := fun σ => by
     rw [slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hlv hl hm1,
       LoadedOrder.map_eval_lit,
       LoadedOrder.map_eval_litVal]
-  have h₂ : ∀ σ, G₂.slack σ = msbValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
-      msbValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
+  have h₂ : ∀ σ, G₂.slack σ = binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
+      binaryValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
     rw [slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hl hlv hm2,
       LoadedOrder.map_eval_lit,
       LoadedOrder.map_eval_litVal]
   have hCex : ∃ τ, C.slack τ ≤ 0 := ⟨fun _ => true, by
     rw [hC]
-    have := msbValue_le_of_forall_true
+    have := binaryValue_le_of_forall_true
       (x := (posLits xs).map (Literal.eval (Witness.apply (fun _ => true) ω)))
       (y := (posLits xs).map (Literal.eval fun _ => true)) (by simp)
       (by simp [posLits, Literal.eval])
