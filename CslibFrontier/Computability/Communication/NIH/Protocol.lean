@@ -13,6 +13,7 @@ public import Cslib.Foundations.Data.BitString
 public import Cslib.Probability.PMF
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -39,7 +40,7 @@ from `K`-part `p`-pass streaming algorithms to `K`-player NIH protocols.
 
 * `NIHProtocol.run_sendBits`, `NIHProtocol.depth_sendBits_le`: correctness and depth bound for
   `b`-bit broadcasts.
-* `discrepancy_of_partition`, `discrepancy_of_partition_opt_eq`, `discrepancy_method`: the
+* `discrepancy_of_partition`, `discrepancy_method`: the
   distributional advantage of a deterministic NIH protocol is at most half the total discrepancy
   across its leaf rectangles, with equality under optimal leaf labels.
 * `exists_det_protocol_adv_ge`: Yao averaging for public-coin NIH protocols.
@@ -466,13 +467,6 @@ def fullStream {K : ℕ} {X : Fin K → Type*} {α : Type*}
     (part : ∀ i : Fin K, X i → List α) (x : ∀ i, X i) : List α :=
   (List.finRange K).flatMap fun i => part i (x i)
 
-private theorem take_succ_finRange (K j : ℕ) (hj : j < K) :
-    (List.finRange K).take (j + 1) = (List.finRange K).take j ++ [⟨j, hj⟩] := by
-  rw [List.take_add_one]
-  have hlen : j < (List.finRange K).length := by simpa using hj
-  rw [List.getElem?_eq_getElem hlen]
-  simp [List.getElem_finRange]
-
 private theorem prefix_flatMap_take {α β : Type*} (f : α → List β) (l : List α) (m : ℕ) :
     (l.take m).flatMap f <+: l.flatMap f :=
   ⟨(l.drop m).flatMap f, by rw [← List.flatMap_append, List.take_append_drop]⟩
@@ -558,7 +552,7 @@ private theorem run_simTurns {σ α β : Type*} {K : ℕ} {X : Fin K → Type*}
       have htake : ((List.finRange K).take (t % K)).flatMap (fun j => part j (x j)) ++
             part ⟨t % K, Nat.mod_lt t hK⟩ (x ⟨t % K, Nat.mod_lt t hK⟩) =
           ((List.finRange K).take (t % K + 1)).flatMap fun j => part j (x j) := by
-        rw [take_succ_finRange K (t % K) (Nat.mod_lt t hK), List.flatMap_append]
+        rw [List.take_succ_finRange (Nat.mod_lt t hK), List.flatMap_append]
         simp
       rw [htake, hmod, List.take_of_length_le (by simp)]
       rfl
@@ -578,7 +572,7 @@ private theorem run_simTurns {σ α β : Type*} {K : ℕ} {X : Fin K → Type*}
           (((List.finRange K).take (t % K + 1)).flatMap fun j => part j (x j)) := by
       rw [← A.stateFrom_append]
       congr 1
-      rw [take_succ_finRange K (t % K) (Nat.mod_lt t hK), List.flatMap_append]
+      rw [List.take_succ_finRange (Nat.mod_lt t hK), List.flatMap_append]
       simp
     rw [hstep]
     by_cases hmod : t % K + 1 = K
