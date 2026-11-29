@@ -337,6 +337,9 @@ It is a later revision of the manuscript in [anonymous-multilinear26](#anonymous
 Section 3.2 realizes every Vandermonde minor table on `ν` bits, at distinct parameters, as a scalar specialization of the multilinear representative of `H_{2ν+1}` (Corollary 8); Section 5 proves the characteristic-two bound without ports from the cut lemma (Lemma 10), the binary lamp certificate (Lemma 11), the one-bias-per-site bound (Lemma 12) and Proposition 13, which bounds the length `L` of a list of balanced cuts on `n` bits serving every Vandermonde table by `log (2L) = Ω(√n / (log n)^{5/4})`.
 It names the number of distinguished bits `n` where the Lean files use `d`.
 [IncidenceCNF.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF.lean) defines `H_n` (Section 1) on any finite vertex set and its multilinear representative, proves Equation (3.1) in the form of the value of the representative at every point, and proves that pinning the vertex and edge bits outside a subset to one restricts the function (Section 3).
+[IncidenceCNF/Spin.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Spin.lean) proves that `P`, with one vertex pinned to one, specializes to every spin sum with weights on a family of edges (the specializations of Section 3.1), and sums out a part of the vertices without internal edges, which is how the selectors of Lemma 7 act.
+[IncidenceCNF/Vandermonde.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Vandermonde.lean) proves Corollary 8 on `2 d + 1` vertices, `d` columns, `d` selectors and a pin, with a nonzero multiplier over every infinite field with distinct Vandermonde parameters.
+With Lemma 10 it gives, for a syntactically multilinear circuit with `s` gates (each with at most two inputs, so at most `2 s` wires; Lemma 10 counts wires and gives `L ≤ wires + 1`), one list of at most `2 s + 1` cuts of between `a` and `b` of the `d` coordinates (Lemma 10's one-third balance is `a = ⌈d / 3⌉`, `b = d - ⌈d / 3⌉`), chosen before the parameters and serving every Vandermonde minor table over every infinite extension field.
 [VandermondeCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts.lean) defines minor tables, lists of cuts writing every Vandermonde minor table at distinct parameters as sums of products, and the bound of Proposition 13 as a proposition about an infinite field (`NoPortsCutBound`), with exact sums in place of the proposition's Zariski closure.
 [VandermondeCuts/NoPorts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts/NoPorts.lean) proves that bound from the lamp certificate (Lemma 11), the weighted price rules and a variant of Lemma 12 with `d²` grid points and a bound in probability, all taken as hypotheses (`NoPortsSources`), with the price bound for displacements keeping every supply distance in `[1/2, 2]`; its proof uses Taylor bounds for the transport cost, Bernstein's inequality and a union bound over the cuts, where the manuscript averages exponential moments.
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
@@ -1635,6 +1638,14 @@ Avinandan Das, Pierre Fraigniaud, Ami Paz and Adi Rosén.
 Sanjoy Dasgupta, Anupam Gupta.
 “An Elementary Proof of a Theorem of Johnson and Lindenstrauss.”
 *Random Structures & Algorithms* 22(1), 60–65, 2003. https://doi.org/10.1002/rsa.10073 . Author-hosted copy: https://cseweb.ucsd.edu/~dasgupta/papers/jl.pdf . Checked against that copy on 2026-11-07 UTC: Theorem 2.1 on p. 61 (`0 < ε < 1` and `k ≥ 4 (ε²/2 - ε³/3)⁻¹ ln n`), and Lemma 2.2 on p. 62 (tails for the projection of a random unit vector onto `k` coordinates, proved with `𝔼 exp (sX²) = (1 - 2s)^(-1/2)` for a standard Gaussian `X`).
+
+<a id="demaineharmoniaconokanepatrascu2009"></a>
+## demaineharmoniaconokanepatrascu2009
+
+Erik D. Demaine, Dion Harmon, John Iacono, Daniel M. Kane and Mihai Pătrașcu.
+"The Geometry of Binary Search Trees."
+*Proceedings of the Twentieth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2009)*, 496–505, 2009 (bibliography key `DemaineHarmonIaconoKanePatrascu2009`). https://doi.org/10.1137/1.9781611973068.55 . Bibliographic metadata checked via DOI/bibliography records only; the proceedings full text was not inspected, so no internal section, lemma or theorem numbers are cited.
+Cited at topic level for the arboral satisfaction and independent rectangles framework in [`SplayTree/WilberSecond.lean`](../CslibFrontier/DataStructure/SplayTree/WilberSecond.lean).
 
 <a id="demainehearn2008"></a>
 ## demainehearn2008
@@ -5949,6 +5960,14 @@ Jennifer Lundelius Welch and Nancy Lynch.
 "A New Fault-Tolerant Algorithm for Clock Synchronization."
 *Information and Computation* 77(1), 1–36, 1988. https://doi.org/10.1016/0890-5401(88)90043-0 . Bibliographic metadata checked via DOI/bibliography records only; the journal full text was not inspected, so no internal section, lemma or theorem numbers are cited.
 Cited as background for the separated lockstep-round, drift-free Byzantine trimmed-midpoint steps in [`ClockSync/ByzantineSync.lean`](../CslibFrontier/Computability/Distributed/ClockSync/ByzantineSync.lean) (`lockstepByzantineClockStep`, `lockstepDriftFreeByzantineOffset_mem_Icc`, `lockstepDriftFreeByzantineOffset_abs_sub_le`, `lockstepDriftFreeByzantineOffsetIter_abs_sub_le`), which reuse `ApproxAgreement.multisetMidTrim` on zero-drift clocks and do not formalize the paper's local-timer-triggered asynchronous periodic resynchronization under nonzero bounded hardware clock drift (tracked in [#7202](https://github.com/cslib-community/cslib-frontier/issues/7202)).
+
+<a id="wilber1989"></a>
+## wilber1989
+
+Robert Wilber.
+"Lower Bounds for Accessing Binary Search Trees with Rotations."
+*SIAM Journal on Computing* 18(1), 56–67, 1989 (bibliography key `Wilber1989`). https://doi.org/10.1137/0218004 . Bibliographic metadata checked via DOI/bibliography records only; the journal full text was not inspected, so no internal section, lemma or theorem numbers are cited.
+Cited at topic level for the BST access-and-rotation model, the first (interleave) lower bound and bit-reversal lower-bound witness, and the second (funnel) lower bound in [`SplayTree/BSTModel.lean`](../CslibFrontier/DataStructure/SplayTree/BSTModel.lean), [`SplayTree/WilberFirst.lean`](../CslibFrontier/DataStructure/SplayTree/WilberFirst.lean), and [`SplayTree/WilberSecond.lean`](../CslibFrontier/DataStructure/SplayTree/WilberSecond.lean).
 
 <a id="williams2010"></a>
 ## williams2010

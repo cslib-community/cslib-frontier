@@ -340,20 +340,17 @@ private theorem bits_eq_computedBits (word : List Bool) (x : Fin word.length →
     (h : ∀ i, bits i = formulaWordGateValue word i (termSign word x)
       (fun child => childBit word i child bits)) (i : Fin (gateCount word)) :
     bits i = computedBits word x i := by
-  have agree (remaining : ℕ) : ∀ j : Fin (gateCount word), gateCount word - j = remaining →
-      bits j = computedBits word x j := by
-    induction remaining using Nat.strong_induction_on with
-    | ind remaining ih =>
-      intro j hj
-      rw [h j, computedBits_step word x j]
-      congr 1
-      funext child
-      unfold childBit
-      split
-      · next hc =>
-        exact ih (gateCount word - child) (by have := j.isLt; omega) ⟨child, hc.2⟩ rfl
-      · rfl
-  exact agree _ i rfl
+  rw [h i, computedBits_step word x i]
+  congr 1
+  funext child
+  unfold childBit
+  split
+  · next hc => exact bits_eq_computedBits word x bits h ⟨child, hc.2⟩
+  · rfl
+termination_by gateCount word - i
+decreasing_by
+  have := i.isLt
+  omega
 
 private theorem computedBits_root_eq_true_iff (word : List Bool) (x : Fin word.length → ℝ) :
     computedBits word x (root word) = true ↔ x ∈ (Formula.ofWord word).solutionSet :=
@@ -523,6 +520,12 @@ private theorem gateCount_polyTime {α : Type} {input : α ↪ List Bool} {word 
     (hw : ComputableInPolyTime word input encBits) :
     ComputableInPolyTime (fun a => gateCount (word a)) input encUnary :=
   (length_list encFormulaToken).comp (formulaWordTokens_polyTime.comp hw)
+
+/-- Compute the compiler's total number of coordinates in unary. -/
+theorem formulaEquationArity_polyTime :
+    ComputableInPolyTime formulaEquationArity encBits encUnary :=
+  let hgate := gateCount_polyTime (input := encBits) id'
+  unary_add' length_bits (unary_add' hgate (unary_add' hgate hgate))
 
 private theorem childTerm_polyTime {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool} {index child : α → ℕ}
