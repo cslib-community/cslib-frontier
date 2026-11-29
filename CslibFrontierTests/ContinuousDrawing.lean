@@ -7,36 +7,38 @@ Authors: Erik Demaine, OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
+import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleMap
 
 /-! # Continuous disk cuts for a nonempty drawing -/
 
-open Cslib.Complexity Set
+open Cslib.Complexity Cslib.Polygonal Set
 
-private abbrev oneEdge : Graph := ⟨[0, 1, 2], [(0, 1)]⟩
+private abbrev twoEdges : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2)]⟩
 
-private theorem edgeEndpoint_oneEdge (e : Fin oneEdge.edges.length) (side : Bool) :
-    oneEdge.edgeEndpoint e side = if side then 1 else 0 := by
-  have he : e = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp e.isLt)
-  subst e
-  cases side <;> decide
+private theorem edgeEndpoint_twoEdges (e : Fin twoEdges.edges.length) (side : Bool) :
+    twoEdges.edgeEndpoint e side = e.val + if side then 1 else 0 := by
+  fin_cases e <;> cases side <;> decide
 
-private noncomputable def drawing : oneEdge.ContinuousDrawing where
+private noncomputable def drawing : twoEdges.ContinuousDrawing where
   vertex := fun v => (v : ℂ)
   route e :=
-    { toFun := fun t : unitInterval => ((t : ℝ) : ℂ)
-      continuous_toFun := Complex.continuous_ofReal.comp continuous_subtypeVal
+    { toFun := fun t : unitInterval => (((e.val : ℝ) + t : ℝ) : ℂ)
+      continuous_toFun := Complex.continuous_ofReal.comp
+        (continuous_const.add continuous_subtypeVal)
       source' := by
-        change (0 : ℂ) = (oneEdge.edgeEndpoint e false : ℂ)
-        rw [edgeEndpoint_oneEdge]
+        change (((e.val : ℝ) + 0 : ℝ) : ℂ) = (twoEdges.edgeEndpoint e false : ℂ)
+        rw [edgeEndpoint_twoEdges]
         norm_num
       target' := by
-        change (1 : ℂ) = (oneEdge.edgeEndpoint e true : ℂ)
-        rw [edgeEndpoint_oneEdge]
+        change (((e.val : ℝ) + 1 : ℝ) : ℂ) = (twoEdges.edgeEndpoint e true : ℂ)
+        rw [edgeEndpoint_twoEdges]
         norm_num }
 
-private theorem extend_drawing (e : Fin oneEdge.edges.length) {t : ℝ}
-    (ht : t ∈ Icc 0 1) : (drawing.route e).extend t = (t : ℂ) :=
+private theorem extend_drawing (e : Fin twoEdges.edges.length) {t : ℝ}
+    (ht : t ∈ Icc 0 1) : (drawing.route e).extend t = (((e.val : ℝ) + t : ℝ) : ℂ) :=
   (Path.extend_apply _ ht).trans rfl
 
 private theorem drawing_embedding : drawing.IsEmbedding where
@@ -47,25 +49,116 @@ private theorem drawing_embedding : drawing.IsEmbedding where
   simple := by
     intro e a ha b hb h
     rw [extend_drawing e ⟨ha.1.le, ha.2.le⟩, extend_drawing e ⟨hb.1.le, hb.2.le⟩] at h
-    exact Complex.ofReal_injective h
+    exact add_left_cancel (Complex.ofReal_injective h)
   vertex_contacts := by
     intro e t ht v hv h
     rw [extend_drawing e ⟨ht.1.le, ht.2.le⟩] at h
-    change (t : ℂ) = (v : ℂ) at h
+    change (((e.val : ℝ) + t : ℝ) : ℂ) = (v : ℂ) at h
     have hre := congrArg Complex.re h
     simp only [Complex.ofReal_re, Complex.natCast_re] at hre
-    have hv' : v = 0 ∨ v = 1 ∨ v = 2 := by
-      simpa [oneEdge] using hv
-    rcases hv' with rfl | rfl | rfl <;> norm_num at hre <;> linarith [ht.1, ht.2]
+    have hv' : v = 0 ∨ v = 1 ∨ v = 2 ∨ v = 3 := by
+      simpa [twoEdges] using hv
+    rcases hv' with rfl | rfl | rfl | rfl <;> fin_cases e <;>
+      norm_num at hre <;> linarith [ht.1, ht.2]
   edge_contacts := by
-    intro e f h
-    exact (h (Fin.ext ((Nat.lt_one_iff.mp e.isLt).trans (Nat.lt_one_iff.mp f.isLt).symm))).elim
+    intro e f hne a b ha hb heq
+    rw [extend_drawing e ⟨ha.1.le, ha.2.le⟩, extend_drawing f ⟨hb.1.le, hb.2.le⟩] at heq
+    have hre := Complex.ofReal_injective heq
+    fin_cases e <;> fin_cases f <;> try exact hne rfl
+    all_goals
+      norm_num at hre
+      linarith [ha.1, ha.2, hb.1, hb.2]
 
--- The segment has two distinct cuts. The third declared vertex is isolated.
-example : ∃ cuts : drawing.DiskCuts, Function.Injective cuts.contact := by
-  have hdecl : ∀ v ∈ oneEdge.incidenceVertices, v ∈ oneEdge.vertices := by decide
+-- The adjacent edges keep distinct contacts at their shared vertex and miss the isolated disk.
+example :
+    let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+    let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+    ∃ (cuts : drawing.DiskCuts) (p q : Route), Function.Injective cuts.contact ∧
+      p.finish = cuts.contact (e, true) ∧ q.start = cuts.contact (f, false) ∧
+      Disjoint p.support q.support ∧ Disjoint p.support (cuts.radialSegment (f, false)) ∧
+      Disjoint p.support (Metric.closedBall (drawing.vertex 3) (cuts.radius 3 / 2)) ∧
+      p.support ⊆ {z : ℂ | z.re < 3} ∧
+      (∀ z ∈ cuts.radialSegment (e, true), z ∈ cuts.radialSegment (f, false) →
+        z = drawing.vertex 1) := by
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
   obtain ⟨cuts⟩ := drawing_embedding.exists_diskCuts hdecl
-  exact ⟨cuts, cuts.contact_injective drawing_embedding⟩
+  let W : Set ℂ := {z | z.re < 3}
+  have hW : IsOpen W := isOpen_lt Complex.continuous_re continuous_const
+  have htrim (e : Fin twoEdges.edges.length) : cuts.trimmed e ⊆ W := by
+    rintro _ ⟨t, ht, rfl⟩
+    have ht' : t ∈ Icc 0 1 :=
+      ⟨(cuts.start_mem e).1.le.trans ht.1, ht.2.trans (cuts.finish_mem e).2.le⟩
+    change ((drawing.route e).extend t).re < 3
+    rw [extend_drawing e ht', Complex.ofReal_re]
+    fin_cases e <;> norm_num <;> linarith [ht'.2]
+  obtain ⟨p, hends, hsep, hdisks, hsegments, hWroute⟩ :=
+    cuts.exists_polygonal_middle_routes drawing_embedding hdecl
+      (W := fun _ => W) (fun _ => hW) htrim
+  let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+  let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+  refine ⟨cuts, p e, p f, cuts.contact_injective drawing_embedding,
+    (hends e).2, (hends f).1, hsep (by decide), hsegments e (f, false) (by decide),
+    hdisks e 3 (by decide), hWroute e, ?_⟩
+  intro z hz hz'
+  exact (cuts.eq_vertex_of_mem_radialSegments drawing_embedding hdecl
+    (by decide) hz hz').2
+
+-- The attached edges meet at the common named vertex, using their correct endpoints.
+example :
+    let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+    let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+    ∃ P : twoEdges.PolygonalDrawing, P.IsEmbedding ∧ (P.route e).finish = (P.route f).start ∧
+      ∀ (i : Fin (P.route e).segments) (j : Fin (P.route f).segments) (s t : ℝ),
+        s ∈ Icc 0 1 → t ∈ Icc 0 1 → (P.route e).eval i s = (P.route f).eval j t →
+          (P.route e).AtEnd i s true ∧ (P.route f).AtEnd j t false := by
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
+  obtain ⟨cuts⟩ := drawing_embedding.exists_diskCuts hdecl
+  obtain ⟨P, hP, _, _⟩ := cuts.exists_polygonal_embedding drawing_embedding hdecl
+  let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+  let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+  have hshared : Graph.Dart.vertex (G := twoEdges) (e, true) =
+      Graph.Dart.vertex (G := twoEdges) (f, false) := by decide
+  have he : (P.route e).finish = P.vertex (Graph.Dart.vertex (G := twoEdges) (e, true)) :=
+    P.endpoint_eq e true
+  have hf : (P.route f).start = P.vertex (Graph.Dart.vertex (G := twoEdges) (f, false)) :=
+    P.endpoint_eq f false
+  refine ⟨P, hP, he.trans ((congrArg P.vertex hshared).trans hf.symm), ?_⟩
+  intro i j s t hs ht heq
+  obtain ⟨b, c, hb, hc, hbc⟩ := hP.edge_contacts e f (by decide) i j s t hs ht heq
+  have onlyShared : ∀ b c : Bool, Graph.Dart.vertex (G := twoEdges) (e, b) =
+      Graph.Dart.vertex (G := twoEdges) (f, c) → b = true ∧ c = false := by decide
+  obtain ⟨rfl, rfl⟩ := onlyShared b c hbc
+  exact ⟨hb, hc⟩
+
+-- The route from 0 to 4 retraces part of its real-axis support.
+private noncomputable def backtracking : Route := ((Route.line 0 3).append 1).append 4
+
+example : ∃ q : Route, q.IsSimple ∧ q.start = 0 ∧ q.finish = 4 ∧
+    q.support ⊆ backtracking.support := by
+  have hs : backtracking.start = 0 := rfl
+  have hf : backtracking.finish = 4 := rfl
+  have hne : backtracking.start ≠ backtracking.finish := by
+    rw [hs, hf]
+    norm_num
+  obtain ⟨q, hq, hstart, hfinish, hsub⟩ :=
+    backtracking.exists_simple_replacement_subset_support hne
+  exact ⟨q, hq, hstart.trans hs, hfinish.trans hf, hsub⟩
+
+-- A simple middle route avoids the protected segment of the adjacent edge.
+example :
+    let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+    let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+    ∃ (cuts : drawing.DiskCuts) (q : Route), q.IsSimple ∧
+      q.finish = cuts.innerContact (e, true) ∧
+      Disjoint q.support (cuts.innerSegment (f, false)) := by
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
+  obtain ⟨cuts⟩ := drawing_embedding.exists_diskCuts hdecl
+  obtain ⟨q, hends, _, _, hstub⟩ := cuts.exists_simple_middle_routes drawing_embedding hdecl
+  let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+  let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+  refine ⟨cuts, q e, (hends e).1, (hends e).2.2, Set.disjoint_left.mpr ?_⟩
+  intro z hz hseg
+  exact (by decide : f ≠ e) (hstub e (f, false) z hseg hz).1
 
 private abbrev oneLoop : Graph := ⟨[0], [(0, 0)]⟩
 
@@ -122,10 +215,25 @@ example :
     ∃ cuts : loopDrawing.DiskCuts,
       cuts.contact (e, false) ∈ Metric.sphere (loopDrawing.vertex 0) (cuts.radius 0) ∧
       cuts.contact (e, true) ∈ Metric.sphere (loopDrawing.vertex 0) (cuts.radius 0) ∧
-      cuts.contact (e, false) ≠ cuts.contact (e, true) := by
+      cuts.contact (e, false) ≠ cuts.contact (e, true) ∧
+      Function.Injective (cuts.trimmedPath e) := by
   let e : Fin oneLoop.edges.length := ⟨0, by decide⟩
   have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
   obtain ⟨cuts⟩ := loopDrawing_embedding.exists_diskCuts hdecl
   have hne : (e, false) ≠ (e, true) := by decide
   exact ⟨cuts, cuts.start_sphere e, cuts.finish_sphere e,
-    fun he => hne (cuts.contact_injective loopDrawing_embedding he)⟩
+    fun he => hne (cuts.contact_injective loopDrawing_embedding he),
+    cuts.trimmedPath_injective loopDrawing_embedding e⟩
+
+-- A loop closes at its declared vertex while its polygonal route remains simple.
+example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧
+    ∀ e, (P.route e).start = (P.route e).finish := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts⟩ := loopDrawing_embedding.exists_diskCuts hdecl
+  obtain ⟨P, hP, _, _⟩ := cuts.exists_polygonal_embedding loopDrawing_embedding hdecl
+  refine ⟨P, hP, fun e => ?_⟩
+  have h : Graph.Dart.vertex (G := oneLoop) (e, false) =
+      Graph.Dart.vertex (G := oneLoop) (e, true) := by
+    fin_cases e
+    decide
+  exact (P.endpoint_eq e false).trans ((congrArg P.vertex h).trans (P.endpoint_eq e true).symm)
