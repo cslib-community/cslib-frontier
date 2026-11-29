@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.VeriPB
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Data.Fintype.Vector
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -4322,45 +4323,6 @@ private theorem valAt_proj {P : List ℕ} {x : ℕ} (hx : x ∈ P) (τ : ℕ →
     List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem hx), List.getElem_idxOf]
   rfl
 
-/-- The number written in binary by a list of bits, the least significant first. -/
-private def bitsVal : List Bool → ℕ
-  | [] => 0
-  | b :: l => b.toNat + 2 * bitsVal l
-
-/-- The first `n` bits of `i`, the least significant first. -/
-private def bitsOf : ℕ → ℕ → List Bool
-  | 0, _ => []
-  | n + 1, i => (i % 2 == 1) :: bitsOf n (i / 2)
-
-private theorem bitsVal_lt : ∀ l : List Bool, bitsVal l < 2 ^ l.length
-  | [] => by simp [bitsVal]
-  | b :: l => by
-    have := bitsVal_lt l
-    have hb : b.toNat ≤ 1 := Bool.toNat_le b
-    rw [bitsVal, List.length_cons, Nat.pow_succ]
-    omega
-
-private theorem length_bitsOf : ∀ n i, (bitsOf n i).length = n
-  | 0, _ => rfl
-  | n + 1, i => by rw [bitsOf, List.length_cons, length_bitsOf n]
-
-private theorem bitsVal_bitsOf : ∀ n i, i < 2 ^ n → bitsVal (bitsOf n i) = i
-  | 0, i, h => by simp at h; simp [bitsOf, bitsVal, h]
-  | n + 1, i, h => by
-    rw [bitsOf, bitsVal, bitsVal_bitsOf n (i / 2) (by rw [Nat.pow_succ] at h; omega)]
-    rcases Nat.mod_two_eq_zero_or_one i with h2 | h2 <;> simp [h2] <;> omega
-
-private theorem eq_of_bitsVal_eq : ∀ l l' : List Bool, l.length = l'.length →
-    bitsVal l = bitsVal l' → l = l'
-  | [], [], _, _ => rfl
-  | b :: l, b' :: l', hl, h => by
-    simp only [bitsVal] at h
-    have hb : b = b' := by
-      cases b <;> cases b' <;> simp only [Bool.toNat_false, Bool.toNat_true] at h <;> first
-        | rfl | omega
-    subst hb
-    rw [eq_of_bitsVal_eq l l' (by simpa using hl) (by omega)]
-
 /-- **The projections of a subcube are numbered**: on the assignments that agree off the distinct
 variables `H ⊆ P`, the projections to `P` are coded injectively below `2 ^ H.length`, and every
 code below it is the projection of an assignment that agrees with `base` off `H`. -/
@@ -4373,27 +4335,27 @@ private theorem exists_cube_code (P H : List ℕ) (hH : H.Nodup) (hHP : ∀ x �
       (∀ i x, x ∉ H → dec i x = base x) ∧
       (∀ i < 2 ^ H.length, enc (proj P (dec i)) = i) := by
   classical
-  refine ⟨fun l => bitsVal (H.map (valAt P l)),
-    fun i x => if x ∈ H then (bitsOf H.length i).getD (H.idxOf x) false else base x,
-    fun l => List.length_map (f := valAt P l) ▸ bitsVal_lt _, ?_, fun i x hx => by simp [hx], ?_⟩
+  -- The word of the values on `H`, numbered by `Cslib.BitString.equivFin`.
+  let e := BitString.equivFin H.length
+  let dec : ℕ → ℕ → Bool := fun i x =>
+    if hx : x ∈ H then
+      if hi : i < 2 ^ H.length then e.symm ⟨i, hi⟩ ⟨H.idxOf x, List.idxOf_lt_length_of_mem hx⟩
+      else false
+    else base x
+  refine ⟨fun l => e fun j : Fin H.length => valAt P l H[j], dec, fun l => (e _).isLt, ?_,
+    fun i x hx => by simp [dec, hx], ?_⟩
   · intro a b hab he
-    have hm := eq_of_bitsVal_eq _ _ (by simp) he
+    have hw := e.injective (Fin.ext he)
     refine proj_eq_iff.2 fun x hx => ?_
     by_cases hxH : x ∈ H
-    · have := (List.map_inj_left.1 hm) x hxH
-      rwa [valAt_proj hx, valAt_proj hx] at this
+    · simpa only [Fin.getElem_fin, List.getElem_idxOf, valAt_proj hx] using
+        congrFun hw ⟨H.idxOf x, List.idxOf_lt_length_of_mem hxH⟩
     · exact hab x hx hxH
   · intro i hi
-    have hm : H.map (valAt P (proj P fun x =>
-        if x ∈ H then (bitsOf H.length i).getD (H.idxOf x) false else base x)) =
-        bitsOf H.length i := by
-      refine List.ext_getElem (by simp [length_bitsOf]) fun j hj hj' => ?_
-      have hjH : j < H.length := by simpa using hj
-      simp only [List.getElem_map, valAt_proj (hHP _ (List.getElem_mem hjH)),
-        List.getElem_mem, ↓reduceIte, hH.idxOf_getElem, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem hj', Option.getD_some]
-    simp only [hm]
-    exact bitsVal_bitsOf _ _ hi
+    have hw : (fun j : Fin H.length => valAt P (proj P (dec i)) H[j]) = e.symm ⟨i, hi⟩ :=
+      funext fun j => by
+        simp [dec, valAt_proj (hHP _ (List.getElem_mem j.isLt)), hi, hH.idxOf_getElem]
+    simp only [hw, Equiv.apply_symm_apply]
 
 /-- **Each step keeps the counting injections**, CakePB's `bimp_pres_obj` part of
 `check_csteps_correct`. A step other than `solx` and the changes of the preserved set keeps or
