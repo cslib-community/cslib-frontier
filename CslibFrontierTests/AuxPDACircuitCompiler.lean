@@ -53,6 +53,14 @@ example :
       d.writtenWorkContents 2 1 1 2 = 20 * 27 + 5 ∧
       d.writtenWorkPositions 2 1 0 1 = 5 := by decide
 
+-- A write at the right boundary may accompany a left move but cannot leave the window.
+example :
+    let before : BoundedSurfaceDigits := ⟨0, 0, 2, 0, 0, 0⟩
+    let after : BoundedSurfaceDigits := ⟨0, 0, 1, 2, 0, 0⟩
+    before.matchesWorkTapes after 1 (fun _ : Fin 1 => (some (some true), .neg)) = true ∧
+      before.matchesWorkTapes after 1 (fun _ : Fin 1 => (some (some true), .pos)) = false := by
+  decide
+
 open ComputableInSpace in
 example :
     ComputableInSpace (fun id => (boundedSurfaceDigits 1 1 2 1 id).workSymbol 2 1 1)
