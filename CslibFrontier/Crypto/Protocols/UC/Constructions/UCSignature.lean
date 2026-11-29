@@ -26,7 +26,8 @@ This module defines the signature protocol `sigProtocol S` of a signature scheme
 Cryptology ePrint Archive, Report 2003/239, Section 3) the protocol realizes the functionality
 exactly when `S` is existentially unforgeable under chosen-message attacks. This module proves
 two concrete steps of the "if" direction. Polynomial-time certificates for the simulator and the
-forger, and with them the statement that the protocol emulates `fsig`, are not part of it.
+forger, the resulting `UC.Computational.EmulatesOn` realization and its converse, and a ledger
+invariant for `fsig` are tracked in #6043, #5293, and #8377 and are not part of this module.
 
 The protocol is the scheduling machine `sigHybrid`, which keeps the request and result slots of
 `fsig`, over the private resource `sigResource S`, which holds a key pair of `S`. As in `fsig`, a
@@ -235,24 +236,6 @@ def ucForger (S : WordSignatureScheme) (C : Finset (Fin 2))
 
 /-! ### The joint run of the two resources -/
 
-/-- A run against a closed machine: sample the initial state, then run against its kernels. -/
-private theorem eval_run_eq_runWith {ιE : Type} {E : ιE → Type} {α : Type}
-    (N : Machine OracleSpec.empty E) (program : ProbOracleComp E α) :
-    (N.run program).eval = N.init.eval.bind fun s =>
-      (ProbOracleComp.runWith (fun q s => Machine.closeEval ((N.handle q).run s)) program s).map
-        Prod.fst := by
-  rw [SSP.eval_run]
-  refine congrArg N.init.eval.bind (funext fun s => ?_)
-  rw [ProbOracleComp.runWith_eq_run_interpret]
-  refine congrArg (fun h => ((OracleComp.interpret (m := StateT N.State PMF) h program).run s).map
-    Prod.fst) (funext fun q => funext fun state => ?_)
-  rcases q with n | q
-  · simp only [Machine.handler, sumHandler, StateT.lift, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, Machine.closeProgram_pure, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_unifFin]
-    rfl
-  · rfl
-
 /-- The joint state of the comparison: the bookkeeping of the forger and the ledger of `fsig`. -/
 private structure Joint extends ForgeState where
   /-- The state of `fsig`. -/
@@ -313,7 +296,7 @@ private theorem eval_run_sigLedger (S : WordSignatureScheme) (κ : ℕ) (C : Fin
     ((sigLedger S κ C).run P).eval = (S.keyGen κ).eval.bind fun keys =>
       (ProbOracleComp.runWith (idealStep S keys.1 keys.2) P
         (jointInit (decide ((0 : Fin 2) ∈ C)))).map Prod.fst := by
-  rw [eval_run_eq_runWith]
+  rw [SSP.eval_run_eq_runWith]
   simp only [sigLedger, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine congrArg _ (funext fun ⟨pk, sk⟩ => ?_)
   have step : ∀ q ω, (idealStep S pk sk q ω).map (fun (a, ω') => (a, ((pk, sk), ω'))) =
@@ -329,7 +312,7 @@ private theorem eval_run_sigResource (S : WordSignatureScheme) (κ : ℕ) (c : B
     {α : Type} (P : ProbOracleComp sigResSpec α) :
     ((sigResource S κ).run P).eval = (S.keyGen κ).eval.bind fun keys =>
       (ProbOracleComp.runWith (realStep S keys.1 keys.2) P (jointInit c)).map Prod.fst := by
-  rw [eval_run_eq_runWith]
+  rw [SSP.eval_run_eq_runWith]
   simp only [sigResource, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine congrArg _ (funext fun ⟨pk, sk⟩ => ?_)
   have step : ∀ q ω, (realStep S pk sk q ω).map (fun (a, ω') => (a, ((pk, sk), ω'.reg))) =
@@ -359,15 +342,11 @@ private theorem stateT_map_apply {σ α β : Type} {m : Type → Type} [Monad m]
     (f : α → β) (x : StateT σ m α) (s : σ) : (f <$> x) s = (fun p => (f p.1, p.2)) <$> x s :=
   StateT.run_map f x s
 
-private theorem stateT_lift_apply {σ α : Type} {m : Type → Type} [Monad m] (y : m α) (s : σ) :
-    (StateT.lift y : StateT σ m α) s = y >>= fun a => pure (a, s) := rfl
-
 /-- Unfold one activation of the machines compared in `eval_exec_fsig_sigSim`. -/
 local macro "sig_step" : tactic => `(tactic|
   simp only [Machine.comp, routeCorrupt, corruptRouter, liftAdversary, liftNet, Machine.liftRight,
-    execMachine,
-    HybridFunctionality.toMachine, IdealFunctionality.toProtocol, sigHybrid, sigSim, sigLedger,
-    fsig, StateT.run, stateT_pure_apply, stateT_map_apply, stateT_lift_apply,
+    execMachine, HybridFunctionality.toMachine, IdealFunctionality.toProtocol, sigHybrid, sigSim,
+    sigLedger, fsig, StateT.run, StateT.lift, stateT_pure_apply, stateT_map_apply,
     Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, Machine.runFrom_sample,
     Machine.runFrom_map, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
     Machine.liftRightProgram_pure, Machine.liftRightProgram_sample, Machine.closeProgram_bind,
@@ -849,7 +828,8 @@ private theorem apply_runWith_le_add_forgeWins (S : WordSignatureScheme) {κ : �
 /-- Concrete step for an honest signer: the distinguishing advantage of every environment and
 adversary between the signature protocol and `fsig` with the black-box simulator is at most the
 probability that `ucForger` wins the chosen-message forgery experiment of `S`. That `ucForger` is
-efficient when the environment and the adversary are is not proved here. -/
+efficient when the environment and the adversary are (and the resulting computational UC emulation
+statement) is tracked in #6043 and #5293 and is not proved here. -/
 theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit AdvQ AdvR) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (Z : Environment 2 SigInput SigOutput AdvQ AdvR)
