@@ -63,13 +63,13 @@ abbrev State (d J : ℕ) (L : Type) := (Fin J → Fin d) × Option L
 
 /-- A *digit move* from `u` to `v`: the same list label `l`, and the array changed by `± i` in one
 digit for some `i` in the list of `l`. -/
-@[expose] def IsDigitMove [NeZero d] (S : L → Finset (Fin d)) (u v : State d J L) : Prop :=
+@[expose] def IsDigitMove (S : L → Finset (Fin d)) (u v : State d J L) : Prop :=
   u.2 = v.2 ∧ ∃ l, u.2 = some l ∧ ∃ j, ∃ i ∈ S l,
     v.1 = Function.update u.1 j (u.1 j + i) ∨ v.1 = Function.update u.1 j (u.1 j - i)
 
 /-- Two states are *adjacent* if they are distinct and differ only in the label, or by a digit
 move. -/
-@[expose] def Adj [NeZero d] (S : L → Finset (Fin d)) (u v : State d J L) : Prop :=
+@[expose] def Adj (S : L → Finset (Fin d)) (u v : State d J L) : Prop :=
   u ≠ v ∧ (u.1 = v.1 ∨ IsDigitMove S u v)
 
 /-- The *budget* of a pair: `c_dig` for a digit move (the same label), `c_rep` for a label
@@ -103,6 +103,7 @@ theorem adj_symm {u v : State d J L} (h : Adj S u v) : Adj S v u := by
     · exact Or.inr (by rw [hv, update_add_sub])
     · exact Or.inl (by rw [hv, update_sub_add])
 
+omit [NeZero d] in
 /-- **One lamp per move.** A move changes the label only, or a single digit. -/
 theorem adj_lamp {u v : State d J L} (h : Adj S u v) :
     u.1 = v.1 ∨ (u.2 = v.2 ∧ ∃ j, ∀ j', j' ≠ j → u.1 j' = v.1 j') := by
@@ -208,6 +209,7 @@ private theorem moveWeight_nonneg (u : State d J L) (m : Move d J L) :
   · simp only [moveWeight]; positivity
   · simp only [moveWeight]; split_ifs <;> positivity
 
+omit [NeZero d] in
 /-- Each neighbour is reached by a move of weight `2^{-budget}`. -/
 private theorem le_sum_fiber (u v : State d J L) :
     (if Adj S u v then (2 : ℝ) ^ (-budget crep cdig u v) else 0) ≤
@@ -258,6 +260,7 @@ private theorem sum_digit_le {t : ℕ} (hS : ∀ l, (S l).card ≤ t) (u : State
     have := mul_nonneg (mul_nonneg (Nat.cast_nonneg (α := ℝ) J) h2) (sub_nonneg.2 hc)
     nlinarith
 
+omit [NeZero d] in
 /-- **The prefix code with holds.** If the label changes weigh at most `1/4` and the digit moves at
 most `1/4`, a one-bit hold and the moves to the neighbours satisfy the Kraft inequality. -/
 theorem kraft_hold {t : ℕ} (hS : ∀ l, (S l).card ≤ t)
