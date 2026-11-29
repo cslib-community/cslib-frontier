@@ -13,6 +13,7 @@ public import Mathlib.GroupTheory.Perm.Sign
 public import Mathlib.Order.Fin.Basic
 import Mathlib.Data.Fintype.Sort
 import Mathlib.GroupTheory.Perm.Cycle.Type
+import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -35,7 +36,6 @@ This is the cancellation in the proof of Proposition 9 of the manuscript of #862
 
 ## Main results
 
-* `Equiv.Perm.sign_eq_signAux`: `sign` is `signAux` on `Fin n`.
 * `Equiv.Perm.sign_eq_prod_inversions`: the sign as a product over the inversions.
 * `Equiv.Perm.sum_invariantWeight`: the cancellation.
 
@@ -51,42 +51,36 @@ open Finset
 
 namespace Equiv.Perm
 
-/-- On `Fin n` the sign is `signAux`, the product over the pairs `j < i` of `-1` when
-`τ i ≤ τ j`. -/
-theorem sign_eq_signAux {n : ℕ} (τ : Perm (Fin n)) : sign τ = signAux τ := by
-  induction τ using swap_induction_on with
-  | one => rw [map_one, signAux_one]
-  | swap_mul f x y hxy ih => rw [map_mul, signAux_mul, ih, sign_swap hxy, signAux_swap hxy]
-
 variable {α : Type*} [Fintype α] [DecidableEq α]
 
 /-- **The sign by inversions.** On a finite linear order, the sign of a permutation is the product
-of `-1` over its inversions, the pairs `u < v` with `τ v < τ u`. -/
+of `-1` over its inversions, the pairs `u < v` with `τ v < τ u`. This is
+`Equiv.Perm.sign_eq_prod_prod_Ioi` transported from `Fin n` along the order isomorphism. -/
 theorem sign_eq_prod_inversions [LinearOrder α] (τ : Perm α) :
     (sign τ : ℤ) = ∏ p ∈ univ.filter (fun p : α × α => p.1 < p.2),
       if τ p.2 < τ p.1 then -1 else 1 := by
   set e : α ≃o Fin (Fintype.card α) := (Fintype.orderIsoFinOfCardEq α rfl).symm
   set τ' : Perm (Fin (Fintype.card α)) := (e.symm.toEquiv.trans τ).trans e.toEquiv
   have hs : sign τ' = sign τ := sign_symm_trans_trans τ e.toEquiv
-  rw [← hs, sign_eq_signAux, signAux, Units.coe_prod]
-  refine prod_nbij' (fun p => (e.symm p.2, e.symm p.1)) (fun q => ⟨e q.2, e q.1⟩)
-    (fun p hp => ?_) (fun q hq => ?_) (fun p _ => ?_) (fun q _ => ?_) (fun p hp => ?_)
-  · simp only [mem_finPairsLT] at hp
-    simpa using hp
-  · simp only [mem_finPairsLT]
+  rw [← hs, sign_eq_prod_prod_Ioi, Units.coe_prod]
+  simp only [Units.coe_prod, apply_ite Units.val, Units.val_one, Units.val_neg]
+  rw [prod_sigma']
+  refine prod_nbij' (fun x => (e.symm x.1, e.symm x.2)) (fun q => ⟨e q.1, e q.2⟩)
+    (fun x hx => ?_) (fun q hq => ?_) (fun x _ => ?_) (fun q _ => ?_) (fun x hx => ?_)
+  · simp only [mem_sigma, mem_univ, mem_Ioi, true_and] at hx
+    simpa using hx
+  · simp only [mem_filter, mem_univ, true_and] at hq
     simpa using hq
   · simp
   · simp
-  · simp only [mem_finPairsLT] at hp
+  · simp only [mem_sigma, mem_univ, mem_Ioi, true_and] at hx
     simp only [τ', trans_apply]
-    have hne : τ (e.symm p.2) ≠ τ (e.symm p.1) := fun h =>
-      (ne_of_lt hp) (e.symm.injective (τ.injective h))
-    by_cases h : τ (e.symm p.1) < τ (e.symm p.2)
-    · have h' : e (τ (e.symm p.1)) ≤ e (τ (e.symm p.2)) := e.le_iff_le.mpr h.le
-      simp [h', h]
-    · have h' : ¬e (τ (e.symm p.1)) ≤ e (τ (e.symm p.2)) := by
-        rw [e.le_iff_le]; exact fun h'' => h (lt_of_le_of_ne h'' (Ne.symm hne))
-      simp [h', h]
+    have hne : τ (e.symm x.2) ≠ τ (e.symm x.1) := fun h =>
+      (ne_of_lt hx) (e.symm.injective (τ.injective h)).symm
+    by_cases h : τ (e.symm x.1) < τ (e.symm x.2)
+    · simp [h, not_lt_of_gt h]
+    · have h' : τ (e.symm x.2) < τ (e.symm x.1) := lt_of_le_of_ne (not_lt.1 h) hne
+      simp [h, h']
 
 /-- `σ` on a `σ`-invariant set `B` and the identity elsewhere. -/
 @[expose] def restrictTo (σ : Perm α) (B : Finset α) (hB : ∀ a, σ a ∈ B ↔ a ∈ B) : Perm α :=

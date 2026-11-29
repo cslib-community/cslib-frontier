@@ -29,6 +29,9 @@ product over the selectors is a nonzero constant when `L = k` and zero otherwise
 
 ## Main results
 
+* `Cslib.Circuits.IncidenceCNF.prod_offTarget_eq_zero`,
+  `Cslib.Circuits.IncidenceCNF.prod_offTarget_ne_zero`: products of selector factors over the values
+  other than the target, shared with the Vandermonde selectors.
 * `Cslib.Circuits.IncidenceCNF.prod_selector`: the product over the selectors of one form.
 * `Cslib.Circuits.IncidenceCNF.spinSum_smul`: rescaling the weights of each vertex.
 
@@ -57,6 +60,24 @@ theorem spinSum_smul {V S ι : Type*} [Fintype V] [DecidableEq V] [CommRing S] [
 
 variable {K : Type*} [Field K]
 
+/-! ### Selectors off the target -/
+
+/-- **A selector at the value.** A product of selector factors `γ (b - a_i)` over the values `a_i`
+of the selectors other than the target vanishes when some `a_i` is the value `b`. -/
+theorem prod_offTarget_eq_zero {ι : Type*} (s : Finset ι) (γ b : K) (a : ι → K) {j : ι}
+    (hj : j ∈ s) (h : a j = b) : ∏ i ∈ s, (-γ * a i + γ * b) = 0 :=
+  prod_eq_zero hj (by rw [h]; ring)
+
+/-- **No selector at the target.** A product of selector factors `γ (b - a_i)` is nonzero when
+`γ ≠ 0` and no `a_i` is `b`. -/
+theorem prod_offTarget_ne_zero {ι : Type*} (s : Finset ι) {γ b : K} (a : ι → K) (hγ : γ ≠ 0)
+    (h : ∀ i ∈ s, a i ≠ b) : ∏ i ∈ s, (-γ * a i + γ * b) ≠ 0 :=
+  prod_ne_zero_iff.mpr fun i hi => by
+    rw [show -γ * a i + γ * b = γ * (b - a i) by ring]
+    exact mul_ne_zero hγ (sub_ne_zero.mpr (h i hi).symm)
+
+/-! ### Selectors for a bounded form -/
+
 /-- The marked weight of the selector for the value `j - R` of a form with target `k`: `γ`, or `0`
 for the inert selector `j - R = k`. -/
 @[expose] def selectorIn (R : ℕ) (k : ℤ) (γ : K) (j : Fin (2 * R + 1)) : K :=
@@ -71,6 +92,16 @@ for the inert selector `j - R = k`. -/
 @[expose] noncomputable def selectorConst (R : ℕ) (k : ℤ) (γ ρ : K) : K :=
   ∏ j : Fin (2 * R + 1), (selectorOut R k γ ρ j + selectorIn R k γ j * ρ ^ k)
 
+/-- The inert selector contributes `1`: the product over the selectors is the product over the
+values other than the target. -/
+private theorem prod_selector_eq_offTarget (R : ℕ) (k L : ℤ) (γ ρ : K) :
+    ∏ j : Fin (2 * R + 1), (selectorOut R k γ ρ j + selectorIn R k γ j * ρ ^ L) =
+      ∏ j ∈ univ.filter (fun j : Fin (2 * R + 1) => (j : ℤ) - R ≠ k),
+        (-γ * ρ ^ ((j : ℤ) - R) + γ * ρ ^ L) := by
+  rw [prod_filter]
+  refine prod_congr rfl fun j _ => ?_
+  by_cases h : (j : ℤ) - R = k <;> simp [selectorOut, selectorIn, h]
+
 /-- **The exact selector.** If the value `L` lies in `[-R, R]`, then the product over the
 selectors is `selectorConst` when `L = k` and zero otherwise. -/
 theorem prod_selector (R : ℕ) {k L : ℤ} (γ ρ : K) (hL : |L| ≤ R) :
@@ -80,27 +111,20 @@ theorem prod_selector (R : ℕ) {k L : ℤ} (γ ρ : K) (hL : |L| ≤ R) :
   · rw [h, selectorConst]
   · have hj : (L + R).toNat < 2 * R + 1 := by
       rw [abs_le] at hL; omega
-    refine prod_eq_zero (mem_univ ⟨(L + R).toNat, hj⟩) ?_
     have hval : ((⟨(L + R).toNat, hj⟩ : Fin (2 * R + 1)) : ℤ) - R = L := by
       rw [abs_le] at hL; simp only; omega
-    simp only [selectorOut, selectorIn, hval, h, ↓reduceIte]
-    ring
+    rw [prod_selector_eq_offTarget]
+    exact prod_offTarget_eq_zero _ γ _ (fun j : Fin (2 * R + 1) => ρ ^ ((j : ℤ) - R))
+      (mem_filter.2 ⟨mem_univ _, by rw [hval]; exact h⟩) (by simp only [hval])
 
 /-- The constant of the selectors is nonzero when `γ ≠ 0`, the powers `ρ ^ i`, `-R ≤ i ≤ R`, are
 distinct and the target lies in `[-R, R]`. -/
 theorem selectorConst_ne_zero (R : ℕ) {k : ℤ} {γ ρ : K} (hγ : γ ≠ 0)
     (hpow : ∀ i j : ℤ, |i| ≤ R → |j| ≤ R → ρ ^ i = ρ ^ j → i = j) (hk : |k| ≤ R) :
     selectorConst R k γ ρ ≠ 0 := by
-  refine prod_ne_zero_iff.mpr fun j _ => ?_
-  by_cases hj : (j : ℤ) - R = k
-  · simp [selectorOut, selectorIn, hj]
-  · simp only [selectorOut, selectorIn, hj, ↓reduceIte]
-    have hjR : |(j : ℤ) - R| ≤ R := by
-      have := j.isLt; rw [abs_le]; omega
-    have : ρ ^ k - ρ ^ ((j : ℤ) - R) ≠ 0 :=
-      sub_ne_zero.mpr fun h => hj (hpow _ _ hjR hk h.symm)
-    have h' : -γ * ρ ^ ((j : ℤ) - R) + γ * ρ ^ k = γ * (ρ ^ k - ρ ^ ((j : ℤ) - R)) := by ring
-    rw [h']
-    exact mul_ne_zero hγ this
+  rw [selectorConst, prod_selector_eq_offTarget]
+  refine prod_offTarget_ne_zero _ (fun j : Fin (2 * R + 1) => ρ ^ ((j : ℤ) - R)) hγ
+    fun j hj hpj => (mem_filter.1 hj).2 (hpow _ _ ?_ hk hpj)
+  have := j.isLt; rw [abs_le]; omega
 
 end Cslib.Circuits.IncidenceCNF
