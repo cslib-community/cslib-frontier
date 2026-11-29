@@ -63,6 +63,10 @@ parser's constraints have positive coefficients on distinct variables is the par
 #8782, not proved here.
 -/
 
+-- The results are about the elaborator's private definitions, so they are private too; the proofs
+-- of the elaborator's faithfulness read them through `import all`.
+set_option linter.privateModule false
+
 public section
 
 namespace Cslib.Logic.PL.VeriPB.Elab
@@ -473,7 +477,8 @@ private theorem mergeTerms_spec (x y : Array KTerm) (i j : ℕ) (out : Array KTe
     rw [Array.toList_push] at r3 r4
     refine ⟨r1, r2, fun v => ?_, ?_⟩
     · rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil, hv, hs]
-      cases q.pos <;> split_ifs <;> simp <;> (try contradiction) <;> omega
+      cases q.pos <;> split_ifs <;> simp only [add_zero, List.map_drop] <;>
+        (try contradiction) <;> omega
     · rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil, hs]
       cases q.pos <;> simp <;> omega
   | case5 i j out dec hi hj p q hpq hqp hpos hc hc' ih =>
@@ -499,7 +504,8 @@ private theorem mergeTerms_spec (x y : Array KTerm) (i j : ℕ) (out : Array KTe
     rw [Array.toList_push] at r3 r4
     refine ⟨r1, r2, fun v => ?_, ?_⟩
     · rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil, hv, hs]
-      cases q.pos <;> split_ifs <;> simp <;> (try contradiction) <;> omega
+      cases q.pos <;> split_ifs <;> simp only [add_zero, List.map_drop] <;>
+        (try contradiction) <;> omega
     · rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil, hs]
       cases q.pos <;> simp <;> omega
   | case6 i j out dec hi hj p q hpq hqp hpos hc hc' ih =>
@@ -521,8 +527,8 @@ private theorem mergeTerms_spec (x y : Array KTerm) (i j : ℕ) (out : Array KTe
       · simp only [List.mem_append, List.mem_cons] at ht ⊢; tauto
       · simp only [List.mem_append, List.mem_cons] at hb ⊢; tauto)
     refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [sc_tk_cons, hv, hs, he]
-      cases q.pos <;> split_ifs <;> simp <;> (try contradiction) <;> omega
+    · rw [r3]; simp only [sc_tk_cons, hv, hs, he, List.map_drop]
+      cases q.pos <;> split_ifs <;> (try contradiction) <;> omega
     · rw [r4]; simp only [negSum_tk_cons, hs, he]
       cases q.pos <;> simp <;> omega
   | case7 i j out dec hi hj ih =>
