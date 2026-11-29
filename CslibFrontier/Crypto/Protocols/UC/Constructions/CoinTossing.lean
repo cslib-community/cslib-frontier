@@ -227,20 +227,24 @@ structure CoinTossSimState : Type where
   `fcom` has not yet delivered an opening). -/
   aborted1 : Bool := false
   deriving DecidableEq, Repr
-private abbrev FcoinRoutedSpec :=
+/-- Network port specification of `fcoin` behind static-corruption routing. -/
+abbrev FcoinRoutedSpec :=
   netSpec (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
     (RoutedNetR CoinTossOutput (Option CoinTossStatus))
 
-private def pollFcoin : ProbOracleComp FcoinRoutedSpec (Option CoinTossStatus) := do
+/-- Poll the `fcoin` backdoor for its current status. -/
+@[expose] def pollFcoin : ProbOracleComp FcoinRoutedSpec (Option CoinTossStatus) := do
   match ← queryNet (.inr .query) with | .inr st => return st | .inl _ => return none
 
-private def syncHonestCommitter (st : Option CoinTossStatus) (s : CoinTossSimState) :
+/-- Record a placeholder commitment once honest `0` has tossed and is not aborted. -/
+@[expose] def syncHonestCommitter (st : Option CoinTossStatus) (s : CoinTossSimState) :
     CoinTossSimState := match st, s.fcom with
   | some info, .idle =>
     if info.started0 && !s.aborted0 then { s with fcom := .committed false false } else s
   | _, _ => s
 
-private def simFinishOpen (b : Bool) (ph : CommitmentPhase) (s : CoinTossSimState) :
+/-- Deliver `fcoin` output to honest `0`, read `c`, and equivocate `fcom` opening to `c ^^ b`. -/
+@[expose] def simFinishOpen (b : Bool) (ph : CommitmentPhase) (s : CoinTossSimState) :
     ProbOracleComp FcoinRoutedSpec
       (RoutedNetR CoinTossOutput CoinTossFullNetR × CoinTossSimState) := do
   let _ ← queryNet (.inr .deliver0)
@@ -248,7 +252,8 @@ private def simFinishOpen (b : Bool) (ph : CommitmentPhase) (s : CoinTossSimStat
   return (.inr (.inl .ack),
     { s with fcom := .active (c ^^ b) { ph with opened := true }, commDone := true })
 
-private def simEnsureReceiverBit (C : Finset (Fin 2)) (s : CoinTossSimState) :
+/-- Simulator analogue of `ensureReceiverBit` (for honest receiver `1 ∉ C`). -/
+@[expose] def simEnsureReceiverBit (C : Finset (Fin 2)) (s : CoinTossSimState) :
     ProbOracleComp FcoinRoutedSpec (Option Bool × CoinTossSimState) :=
   match s.simBit with
   | some b1 => pure (some b1, s)
@@ -273,7 +278,7 @@ private def simEnsureReceiverBit (C : Finset (Fin 2)) (s : CoinTossSimState) :
 
 /-- Unified straight-line simulator for the dummy adversary of `coinTossProtocol` against `fcoin`,
 covering all four static corruption sets `C ⊆ Fin 2`. -/
-def coinTossSim : CoinTossSim := fun _ C => {
+@[expose] def coinTossSim : CoinTossSim := fun _ C => {
   State := CoinTossSimState, init := pure {}
   handle q s := match q with
     | .inl _ => pure (.inl none, s)
@@ -404,14 +409,24 @@ private theorem unif_xor_l {α : Type} (k : Bool) {f g : Bool → PMF α}
 private noncomputable def runFcom {α : Type} (C : Finset (Fin 2))
     (p : ProbOracleComp ComSpec α) (sf : CommitmentState) : PMF (α × CommitmentState) :=
   Machine.closeEval ((corruptRouter C (fcom.toProtocol 0 C)).runFrom (liftParty p) sf)
-private noncomputable def runFcoin {α : Type} (C : Finset (Fin 2))
+
+/-- Evaluate a simulator network program against `fcoin` behind static corruption routing `C`. -/
+noncomputable def runFcoin {α : Type} (C : Finset (Fin 2))
     (p : ProbOracleComp FcoinRoutedSpec α) (sf : CoinTossState) : PMF (α × CoinTossState) :=
   Machine.closeEval ((corruptRouter C (fcoin.toProtocol 0 C)).runFrom (liftNet p) sf)
+
 private noncomputable def realStep (C : Finset (Fin 2)) (q : CTQuery) (s : RealState) :
     PMF (CTSpec q × RealState) :=
   Machine.closeEval (((corruptRouter C (coinTossProtocol 0 C)).handle q).run s)
-private noncomputable def idealStep (C : Finset (Fin 2)) (q : CTQuery) (s : IdealState) :
-    PMF (CTSpec q × IdealState) :=
+
+/-- One-step `PMF` kernel of the ideal execution `(fcoin, coinTossSim)` for static corruption set
+`C ⊆ Fin 2`. -/
+noncomputable def coinTossIdealStep (C : Finset (Fin 2))
+    (q : (Fin 2 × CoinTossInput) ⊕ RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
+    (s : CoinTossSimState × CoinTossState) :
+    PMF (execSpec 2 CoinTossInput CoinTossOutput
+      (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
+      (RoutedNetR CoinTossOutput CoinTossFullNetR) q × (CoinTossSimState × CoinTossState)) :=
   Machine.closeEval (((execMachine fcoin.toProtocol coinTossSim 0 C).handle q).run s)
 
 private theorem runFcom_pure {α : Type} (C a sf) :
@@ -437,26 +452,40 @@ private theorem runFcom_query (C i x sf) : runFcom C (ProbOracleComp.query (i, x
   · simp only [hi, ↓reduceIte, corruptRouter_handle_inl_of_mem C _ hi]; rfl
   · simp only [hi, ↓reduceIte, corruptRouter_handle_inl_of_notMem C _ hi]
     exact Machine.closeEval_sample _
-private theorem runFcoin_pure {α : Type} (C a sf) :
-    runFcoin (α := α) C (pure a) sf = PMF.pure (a, sf) := rfl
-private theorem runFcoin_bind {α β : Type} (C p) (k : α → ProbOracleComp FcoinRoutedSpec β) (sf) :
+/-- Evaluating a pure value under `runFcoin` leaves `fcoin`'s state unchanged. -/
+theorem runFcoin_pure {α : Type} (C : Finset (Fin 2)) (a : α) (sf : CoinTossState) :
+    runFcoin (α := α) C (pure a) sf = PMF.pure (a, sf) := by
+  unfold runFcoin; rfl
+
+/-- Evaluating a bind under `runFcoin` sequences state transitions across `PMF.bind`. -/
+theorem runFcoin_bind {α β : Type} (C : Finset (Fin 2)) (p : ProbOracleComp FcoinRoutedSpec α)
+    (k : α → ProbOracleComp FcoinRoutedSpec β) (sf : CoinTossState) :
     runFcoin C (p >>= k) sf = (runFcoin C p sf).bind fun x => runFcoin C (k x.1) x.2 := by
   unfold runFcoin; rw [liftNet, Machine.liftRightProgram_bind]
   erw [Machine.runFrom_bind, Machine.closeEval_bind]; rfl
-private theorem runFcoin_sample {α : Type} (C) (p : ProbComp α) (sf) :
+
+/-- Evaluating a private random sample under `runFcoin` maps over its `PMF` without changing
+`sf`. -/
+theorem runFcoin_sample {α : Type} (C : Finset (Fin 2)) (p : ProbComp α) (sf : CoinTossState) :
     runFcoin C (ProbOracleComp.sample p) sf = p.eval.map (·, sf) := by
   unfold runFcoin; rw [liftNet, Machine.liftRightProgram_sample]
   erw [Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]; rfl
-private theorem runFcoin_q_inl (C i x sf) : runFcoin C (queryNet (.inl (i, x))) sf =
-    if i ∈ C then ((fcoin.onInput i x).run sf).eval.map (fun ⟨r, sf'⟩ => (.inl r, sf'))
-    else PMF.pure (.inl none, sf) := by
+
+/-- Evaluating a routed party-input query under `runFcoin` invokes `fcoin.onInput` iff `i ∈ C`. -/
+theorem runFcoin_q_inl (C : Finset (Fin 2)) (i : Fin 2) (x : CoinTossInput) (sf : CoinTossState) :
+    runFcoin C (queryNet (.inl (i, x))) sf =
+      if i ∈ C then ((fcoin.onInput i x).run sf).eval.map (fun ⟨r, sf'⟩ => (.inl r, sf'))
+      else PMF.pure (.inl none, sf) := by
   unfold runFcoin; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
   by_cases hi : i ∈ C
   · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_mem C _ hi]
     erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
   · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl
-private theorem runFcoin_q_inr (C bq sf) : runFcoin C (queryNet (.inr bq)) sf =
-    ((fcoin.onBackdoor bq).run sf).eval.map (fun ⟨r, sf'⟩ => (.inr r, sf')) := by
+
+/-- Evaluating a backdoor query under `runFcoin` invokes `fcoin.onBackdoor`. -/
+theorem runFcoin_q_inr (C : Finset (Fin 2)) (bq : CoinTossBackdoor) (sf : CoinTossState) :
+    runFcoin C (queryNet (.inr bq)) sf =
+      ((fcoin.onBackdoor bq).run sf).eval.map (fun ⟨r, sf'⟩ => (.inr r, sf')) := by
   unfold runFcoin; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
   rw [corruptRouter_handle_inr_inr]
   erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
@@ -518,21 +547,31 @@ private theorem realStep_sub_b (C bq sh sf) :
     bind_pure_comp, Functor.map_map, Machine.runFrom_map, Machine.runFrom_query,
     corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map, Machine.closeEval_map,
     Machine.closeEval_sample, PMF.map_comp, PMF.map_comp, PMF.map_comp]; rfl
-private theorem idealStep_inl (C i x ss sf) : idealStep C (.inl (i, x)) (ss, sf) =
-    if i ∈ C then PMF.pure (none, ss, sf)
-    else ((fcoin.onInput i x).run sf).eval.map fun ⟨r, sf'⟩ => (r, ss, sf') := by
-  unfold idealStep; by_cases hi : i ∈ C
+/-- Party-port transition of `coinTossIdealStep`. -/
+theorem coinTossIdealStep_inl (C : Finset (Fin 2)) (i : Fin 2) (x : CoinTossInput)
+    (ss : CoinTossSimState) (sf : CoinTossState) :
+    coinTossIdealStep C (.inl (i, x)) (ss, sf) =
+      if i ∈ C then PMF.pure (none, ss, sf)
+      else ((fcoin.onInput i x).run sf).eval.map fun ⟨r, sf'⟩ => (r, ss, sf') := by
+  unfold coinTossIdealStep; by_cases hi : i ∈ C
   · simp only [hi, ↓reduceIte, execMachine_handle_inl_of_mem _ _ _ _ hi]; rfl
   · simp only [hi, ↓reduceIte]
     erw [execMachine_handle_inl_of_notMem fcoin.toProtocol coinTossSim 0 C hi,
       Machine.closeEval_map, Machine.closeEval_sample]; rfl
-private theorem idealStep_inr_inl (C i x s) :
-    idealStep C (.inr (.inl (i, x))) s = PMF.pure (.inl none, s) := by
-  rcases s with ⟨_, _⟩; unfold idealStep; erw [execMachine_handle_inr, Machine.closeEval_map,
+
+private theorem coinTossIdealStep_inr_inl (C i x s) :
+    coinTossIdealStep C (.inr (.inl (i, x))) s = PMF.pure (.inl none, s) := by
+  rcases s with ⟨_, _⟩; unfold coinTossIdealStep
+  erw [execMachine_handle_inr, Machine.closeEval_map,
     Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-private theorem idealStep_inr_inr (C q ss sf) : idealStep C (.inr (.inr q)) (ss, sf) =
-    (runFcoin C (((coinTossSim 0 C).handle (.inr q)).run ss) sf).map
-      fun ⟨⟨r, ss'⟩, sf'⟩ => (r, ss', sf') := Machine.closeEval_map _ _
+
+/-- Adversary network-port transition of `coinTossIdealStep`, stepping `coinTossSim`'s handler
+through `runFcoin`. -/
+theorem coinTossIdealStep_inr_inr (C : Finset (Fin 2)) (q : CoinTossFullNetQ)
+    (ss : CoinTossSimState) (sf : CoinTossState) :
+    coinTossIdealStep C (.inr (.inr q)) (ss, sf) =
+      (runFcoin C (((coinTossSim 0 C).handle (.inr q)).run ss) sf).map
+        fun ⟨⟨r, ss'⟩, sf'⟩ => (r, ss', sf') := Machine.closeEval_map _ _
 
 private theorem closeEval_runFrom_eq_runWith {ιE α : Type} {E : ιE → Type}
     (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) (s : M.State) :
@@ -590,7 +629,8 @@ private theorem finset_fin2_cases (C : Finset (Fin 2)) :
 
 local macro "sred" : tactic =>
   `(tactic| simp only [realStep_inl, realStep_inr_inl, realStep_net, realStep_sub_p, realStep_sub_b,
-    idealStep_inl, idealStep_inr_inl, idealStep_inr_inr, runFcom_pure, runFcom_bind,
+    coinTossIdealStep_inl, coinTossIdealStep_inr_inl, coinTossIdealStep_inr_inr,
+    runFcom_pure, runFcom_bind,
     runFcom_sample, runFcom_query, runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inl,
     runFcoin_q_inr, runFcoin_poll, coinTossHybrid, coinTossSim, ensureReceiverBit,
     simEnsureReceiverBit, simFinishOpen, syncHonestCommitter,
@@ -610,7 +650,7 @@ local macro "sred" : tactic =>
 
 private theorem run_C01 (prog : ProbOracleComp CTSpec Bool) :
     (ProbOracleComp.runWith (realStep {0, 1}) prog ((.idle, {}), .idle)).map Prod.fst =
-      (ProbOracleComp.runWith (idealStep {0, 1}) prog
+      (ProbOracleComp.runWith (coinTossIdealStep {0, 1}) prog
         ({}, { corrupt0 := true, corrupt1 := true })).map Prod.fst := by
   refine fst_eq_span (I := CommitmentState)
     (fun sf => PMF.pure (((.idle, {}), sf) : RealState))
@@ -651,7 +691,8 @@ private def nxC1 : CTQuery → StC1 → StC1
 
 private theorem run_C1 (prog : ProbOracleComp CTSpec Bool) :
     (ProbOracleComp.runWith (realStep {1}) prog ((.idle, {}), .idle)).map Prod.fst =
-      (ProbOracleComp.runWith (idealStep {1}) prog ({}, { corrupt1 := true })).map Prod.fst := by
+      (ProbOracleComp.runWith (coinTossIdealStep {1}) prog ({}, { corrupt1 := true })).map
+        Prod.fst := by
   refine fst_eq_span rC1R (fun s => PMF.pure (mkC1I s)) (i₀ := .idle false) rfl rfl ?_ prog
   rintro q s; let j : StC1 := nxC1 q s
   rcases q with ⟨i, x⟩ | ⟨_, _⟩ | nq | ⟨i, x⟩ | bq
@@ -735,9 +776,9 @@ private def normC0 : IdealState → IdealState
         ({ ss with simBit := some (b0 ^^ c) }, sf) else (ss, sf)
     | _, _ => (ss, sf)
 private noncomputable def stepC0 (q : CTQuery) (s : IdealState) : PMF (CTSpec q × IdealState) :=
-  (idealStep {0} q s).map fun (r, s') => (r, normC0 s')
+  (coinTossIdealStep {0} q s).map fun (r, s') => (r, normC0 s')
 private theorem stepC0_eq (q : CTQuery) :
-    stepC0 q = fun t => (idealStep {0} q t).map fun (r, t') => (r, normC0 t') := rfl
+    stepC0 q = fun t => (coinTossIdealStep {0} q t).map fun (r, t') => (r, normC0 t') := rfl
 private noncomputable def rC0I : StC0R → PMF IdealState
   | .idle s1 ab => PMF.pure (mkC0I (.idle s1 ab))
   | .noRd b0 op false ab => PMF.pure (mkC0I (.noRd0 b0 op ab))
@@ -786,10 +827,11 @@ private def nxC0R : CTQuery → StC0R → StC0R
   | _, s => s
 
 private theorem norm_pure {q : CTQuery} {s j : StC0I} (r : CTSpec q)
-    (hn : normC0 (mkC0I s) = mkC0I s) (h : idealStep {0} q (mkC0I s) = PMF.pure (r, mkC0I j)) :
+    (hn : normC0 (mkC0I s) = mkC0I s)
+    (h : coinTossIdealStep {0} q (mkC0I s) = PMF.pure (r, mkC0I j)) :
     ∃ d : PMF (CTSpec q × StC0I),
       d.bind (fun p => (PMF.pure (mkC0I p.2)).map (p.1, ·)) =
-        (PMF.pure (mkC0I s)).bind (idealStep {0} q) ∧
+        (PMF.pure (mkC0I s)).bind (coinTossIdealStep {0} q) ∧
       d.bind (fun p => (PMF.pure (normC0 (mkC0I p.2))).map (p.1, ·)) =
         (PMF.pure (normC0 (mkC0I s))).bind (stepC0 q) :=
   ⟨PMF.pure (r, j), by simp only [PMF.pure_bind, PMF.pure_map, h],
@@ -797,11 +839,11 @@ private theorem norm_pure {q : CTQuery} {s j : StC0I} (r : CTSpec q)
 
 private theorem norm_unif {q : CTQuery} {s : StC0I} (f : Bool → CTSpec q × StC0I)
     (hn : normC0 (mkC0I s) = mkC0I s)
-    (h : idealStep {0} q (mkC0I s) =
+    (h : coinTossIdealStep {0} q (mkC0I s) =
       unifBool.eval.bind fun b => PMF.pure ((f b).1, mkC0I (f b).2)) :
     ∃ d : PMF (CTSpec q × StC0I),
       d.bind (fun p => (PMF.pure (mkC0I p.2)).map (p.1, ·)) =
-        (PMF.pure (mkC0I s)).bind (idealStep {0} q) ∧
+        (PMF.pure (mkC0I s)).bind (coinTossIdealStep {0} q) ∧
       d.bind (fun p => (PMF.pure (normC0 (mkC0I p.2))).map (p.1, ·)) =
         (PMF.pure (normC0 (mkC0I s))).bind (stepC0 q) :=
   ⟨unifBool.eval.map f,
@@ -812,7 +854,7 @@ private theorem norm_unif {q : CTQuery} {s : StC0I} (f : Bool → CTSpec q × St
 private theorem step_C0_norm_od (q : CTQuery) (b0 c : Bool) :
     ∃ d : PMF (CTSpec q × StC0I),
       d.bind (fun p => (PMF.pure (mkC0I p.2)).map (p.1, ·)) =
-        (PMF.pure (mkC0I (.od1 b0 c false false))).bind (idealStep {0} q) ∧
+        (PMF.pure (mkC0I (.od1 b0 c false false))).bind (coinTossIdealStep {0} q) ∧
       d.bind (fun p => (PMF.pure (normC0 (mkC0I p.2))).map (p.1, ·)) =
         (PMF.pure (normC0 (mkC0I (.od1 b0 c false false)))).bind (stepC0 q) := by
   let j : StC0I := nxC0I q (.od1 b0 c false false)
@@ -824,7 +866,7 @@ private theorem step_C0_norm_od (q : CTQuery) (b0 c : Bool) :
     · simp only [j, nxC0I, mkC0I, normC0, stepC0_eq]; sred
 
 private theorem run_C0_norm (prog : ProbOracleComp CTSpec Bool) :
-    (ProbOracleComp.runWith (idealStep {0}) prog ({}, { corrupt0 := true })).map Prod.fst =
+    (ProbOracleComp.runWith (coinTossIdealStep {0}) prog ({}, { corrupt0 := true })).map Prod.fst =
       (ProbOracleComp.runWith stepC0 prog ({}, { corrupt0 := true })).map Prod.fst := by
   refine fst_eq_span (fun s => PMF.pure (mkC0I s)) (fun s => PMF.pure (normC0 (mkC0I s)))
     (i₀ := .idle false false) rfl rfl (fun q s => ?_) prog
@@ -991,9 +1033,9 @@ private def normCE : IdealState → IdealState
     | .idle => if sf.started0 then ({ ss with fcom := .committed false false }, sf) else (ss, sf)
     | _ => (ss, sf)
 private noncomputable def stepCE (q : CTQuery) (s : IdealState) : PMF (CTSpec q × IdealState) :=
-  (idealStep ∅ q s).map fun (r, s') => (r, normCE s')
+  (coinTossIdealStep ∅ q s).map fun (r, s') => (r, normCE s')
 private theorem stepCE_eq (q : CTQuery) :
-    stepCE q = fun t => (idealStep ∅ q t).map fun (r, t') => (r, normCE t') := rfl
+    stepCE q = fun t => (coinTossIdealStep ∅ q t).map fun (r, t') => (r, normCE t') := rfl
 private noncomputable def rCER : StCE → PMF RealState
   | .idle s1 => PMF.pure ((.idle, ⟨s1, none, false⟩), .idle)
   | .com0 rd => unifBool.eval.map fun b0 => ((.committed b0, {}), .committed b0 rd)
@@ -1107,7 +1149,7 @@ private theorem run_CE_span (prog : ProbOracleComp CTSpec Bool) :
 private theorem step_CE_norm_b (bq : CommitmentBackdoor) (s : StCEI) :
     ∃ d : PMF (CTSpec (.inr (.inr (.inr (.inr bq)))) × StCEI),
       d.bind (fun p => (PMF.pure (mkCEI p.2)).map (p.1, ·)) =
-        (PMF.pure (mkCEI s)).bind (idealStep ∅ (.inr (.inr (.inr (.inr bq))))) ∧
+        (PMF.pure (mkCEI s)).bind (coinTossIdealStep ∅ (.inr (.inr (.inr (.inr bq))))) ∧
       d.bind (fun p => (PMF.pure (normCE (mkCEI p.2))).map (p.1, ·)) =
         (PMF.pure (normCE (mkCEI s))).bind (stepCE (.inr (.inr (.inr (.inr bq))))) := by
   let j : StCEI := nxCEI (.inr (.inr (.inr (.inr bq)))) s
@@ -1118,7 +1160,7 @@ private theorem step_CE_norm_b (bq : CommitmentBackdoor) (s : StCEI) :
     · simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred
 
 private theorem run_CE_norm (prog : ProbOracleComp CTSpec Bool) :
-    (ProbOracleComp.runWith (idealStep ∅) prog ({}, {})).map Prod.fst =
+    (ProbOracleComp.runWith (coinTossIdealStep ∅) prog ({}, {})).map Prod.fst =
       (ProbOracleComp.runWith stepCE prog ({}, {})).map Prod.fst := by
   refine fst_eq_span (fun s => PMF.pure (mkCEI s)) (fun s => PMF.pure (normCE (mkCEI s)))
     (i₀ := .idle false) rfl rfl (fun q s => ?_) prog
@@ -1175,18 +1217,6 @@ private theorem run_CE_norm (prog : ProbOracleComp CTSpec Bool) :
 
 /-! ### Main realization theorems and generic composition corollaries -/
 
-/-! ### Ideal execution boundary and realization theorems -/
-
-/-- One-step `PMF` kernel of the ideal execution `(fcoin, coinTossSim)` for static corruption set
-`C ⊆ Fin 2`. -/
-noncomputable def coinTossIdealStep (C : Finset (Fin 2))
-    (q : (Fin 2 × CoinTossInput) ⊕ RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-    (s : CoinTossSimState × CoinTossState) :
-    PMF (execSpec 2 CoinTossInput CoinTossOutput
-      (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-      (RoutedNetR CoinTossOutput CoinTossFullNetR) q × (CoinTossSimState × CoinTossState)) :=
-  Machine.closeEval (((execMachine fcoin.toProtocol coinTossSim 0 C).handle q).run s)
-
 /-- Evaluates the ideal execution of `fcoin` with `coinTossSim` by stepping `coinTossIdealStep`
 via `ProbOracleComp.runWith`. -/
 theorem eval_exec_fcoin_coinTossSim (C : Finset (Fin 2))
@@ -1205,306 +1235,6 @@ theorem eval_exec_fcoin_coinTossSim (C : Finset (Fin 2))
       coinTossSim, fcoin, IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.pure_bind])
     (Z κ z)
-
-/-- Party-port transition of `coinTossIdealStep`. -/
-theorem coinTossIdealStep_party (C : Finset (Fin 2)) (i : Fin 2) (x : CoinTossInput)
-    (ss : CoinTossSimState) (sf : CoinTossState) :
-    coinTossIdealStep C (.inl (i, x)) (ss, sf) =
-      if i ∈ C then PMF.pure (none, ss, sf)
-      else ((fcoin.onInput i x).run sf).eval.map fun ⟨r, sf'⟩ => (r, ss, sf') :=
-  idealStep_inl C i x ss sf
-
-/-- `readBit` transition of `coinTossIdealStep`. -/
-theorem coinTossIdealStep_readBit (C : Finset (Fin 2)) (ss : CoinTossSimState)
-    (sf : CoinTossState) :
-    coinTossIdealStep C (.inr (.inr (.inl .readBit))) (ss, sf) =
-      if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.bitMsg none)), ss, sf)
-      else match ss.simBit with
-        | some b1 => PMF.pure (.inr (.inl (.bitMsg (some b1))), ss, sf)
-        | none =>
-          if ss.aborted1 then PMF.pure (.inr (.inl (.bitMsg none)), ss, sf)
-          else match ss.fcom with
-            | .idle => PMF.pure (.inr (.inl (.bitMsg none)), ss, sf)
-            | .active b0 ph =>
-              if !ph.recDelivered || !sf.started1 then
-                PMF.pure (.inr (.inl (.bitMsg none)), ss, sf)
-              else if (0 : Fin 2) ∈ C then
-                match (if sf.corrupt0 || sf.deliv0 then sf.coin else none) with
-                | some c =>
-                  PMF.pure (.inr (.inl (.bitMsg (some (b0 ^^ c)))),
-                    { ss with simBit := some (b0 ^^ c) }, sf)
-                | none => PMF.pure (.inr (.inl (.bitMsg none)), ss, sf)
-              else
-                unifBool.eval.map fun b1 =>
-                  (.inr (.inl (.bitMsg (some b1))), { ss with simBit := some b1 }, sf) := by
-  change idealStep C (.inr (.inr (.inl .readBit))) (ss, sf) = _
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [idealStep_inr_inr, coinTossSim, StateT.run, h1, ↓reduceIte, runFcoin_pure,
-      PMF.pure_map]
-  · cases hsb : ss.simBit with
-    | some b1 =>
-      simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h1, hsb,
-        ↓reduceIte, runFcoin_bind, runFcoin_pure, PMF.pure_bind, PMF.pure_map]
-    | none =>
-      cases hab : ss.aborted1 with
-      | true =>
-        simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h1, hsb, hab,
-          ↓reduceIte, runFcoin_bind, runFcoin_pure, PMF.pure_bind, PMF.pure_map]
-      | false =>
-        cases hfc : ss.fcom with
-        | idle =>
-          simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h1, hsb, hab,
-            hfc, Bool.false_eq_true, ↓reduceIte, runFcoin_bind, runFcoin_pure, PMF.pure_bind,
-            PMF.pure_map]
-        | active b0 ph =>
-          cases hrec : ph.recDelivered with
-          | false =>
-            simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h1, hsb,
-              hab, hfc, hrec, Bool.false_eq_true, Bool.not_false, Bool.true_or, ↓reduceIte,
-              runFcoin_bind, runFcoin_pure, PMF.pure_bind, PMF.pure_map]
-          | true =>
-            cases hst1 : sf.started1 with
-            | false =>
-              simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h1, hsb,
-                hab, hfc, hrec, hst1, Bool.false_eq_true, Bool.not_true, Bool.not_false,
-                Bool.false_or, ↓reduceIte, runFcoin_bind, runFcoin_poll, runFcoin_pure,
-                PMF.pure_bind, PMF.pure_map]
-            | true =>
-              by_cases h0 : (0 : Fin 2) ∈ C
-              · cases hcoin : (if sf.corrupt0 || sf.deliv0 then sf.coin else none) <;>
-                  simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h0,
-                    h1, hsb, hab, hfc, hrec, hst1, Bool.not_true, Bool.false_or,
-                    Bool.false_eq_true, ↓reduceIte, runFcoin_bind, runFcoin_poll, hcoin,
-                    runFcoin_pure, PMF.map, PMF.pure_bind, Function.comp_def]
-              · simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h0,
-                  h1, hsb, hab, hfc, hrec, hst1, Bool.not_true, Bool.false_or, Bool.false_eq_true,
-                  ↓reduceIte, runFcoin_bind, runFcoin_poll, runFcoin_sample, runFcoin_pure,
-                  PMF.map, PMF.pure_bind, PMF.bind_bind, Function.comp_def]
-
-/-- `deliverBit` transition of `coinTossIdealStep` when both parties are honest, `simBit` is unset,
-and `fcom` is still idle (ignored). -/
-theorem coinTossIdealStep_deliverBit_of_idle (C : Finset (Fin 2)) (b : Bool)
-    (ss : CoinTossSimState) (sf : CoinTossState) (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
-    (hsb : ss.simBit = none) (hfc : ss.fcom = .idle) :
-    coinTossIdealStep C (.inr (.inr (.inl (.deliverBit b)))) (ss, sf) =
-      PMF.pure (.inr (.inl .ack), ss, sf) := by
-  change idealStep C (.inr (.inr (.inl (.deliverBit b)))) (ss, sf) = _
-  by_cases hc : ss.commDone = true ∨ ss.aborted0 = true
-  · simp only [idealStep_inr_inr, coinTossSim, StateT.run, h0, hc, or_true, ↓reduceIte,
-      runFcoin_pure, PMF.pure_map]
-  · simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h0, h1, hc, hsb,
-      hfc, or_self, ↓reduceIte, ite_self, runFcoin_bind, runFcoin_pure, PMF.pure_bind, PMF.pure_map]
-
-/-- `deliverBit` transition of `coinTossIdealStep` when both parties are honest, committer `0` has
-not finished or aborted, `simBit = some b'`, and `fcom = .active b0 ph`. -/
-theorem coinTossIdealStep_deliverBit_of_simBit (C : Finset (Fin 2)) (b b' b0 : Bool)
-    (ph : CommitmentPhase) (ab1 : Bool) (sf : CoinTossState)
-    (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) :
-    coinTossIdealStep C (.inr (.inr (.inl (.deliverBit b))))
-        ({ fcom := .active b0 ph, simBit := some b', commDone := false, aborted0 := false,
-           aborted1 := ab1 }, sf) =
-      if b' = b then
-        ((fcoin.onBackdoor .deliver0).run sf).eval.map fun ⟨_, sf'⟩ =>
-          (.inr (.inl .ack),
-            { fcom := .active
-                (((if sf'.corrupt0 || sf'.deliv0 then sf'.coin else none).getD false) ^^ b)
-                { ph with opened := true },
-              simBit := some b', commDone := true, aborted0 := false, aborted1 := ab1 }, sf')
-      else PMF.pure (.inr (.inl .ack),
-        { fcom := .active b0 ph, simBit := some b', commDone := false, aborted0 := false,
-          aborted1 := ab1 }, sf) := by
-  change idealStep C (.inr (.inr (.inl (.deliverBit b)))) _ = _
-  by_cases hbb : b' = b
-  · simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, simFinishOpen, StateT.run, h0,
-      h1, hbb, Bool.false_eq_true, or_self, ↓reduceIte, runFcoin_bind, runFcoin_q_inr,
-      runFcoin_poll, runFcoin_pure, Option.bind_some, PMF.map, PMF.pure_bind, PMF.bind_bind,
-      Function.comp_def]
-  · simp only [idealStep_inr_inr, coinTossSim, simEnsureReceiverBit, StateT.run, h0, h1, hbb,
-      Bool.false_eq_true, or_self, ↓reduceIte, runFcoin_bind, runFcoin_pure, PMF.pure_bind,
-      PMF.pure_map]
-
-/-- `deliverBit` transition of `coinTossIdealStep` when committer `0` is honest, receiver `1` is
-corrupted, `fcom` is idle, and `0` has already tossed. -/
-theorem coinTossIdealStep_deliverBit_corruptRecv (C : Finset (Fin 2)) (b : Bool)
-    (ss : CoinTossSimState) (sf : CoinTossState) (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C)
-    (hcd : ss.commDone = false) (hab : ss.aborted0 = false) (hfc : ss.fcom = .idle)
-    (hst0 : sf.started0 = true) :
-    coinTossIdealStep C (.inr (.inr (.inl (.deliverBit b)))) (ss, sf) =
-      ((fcoin.onInput 1 .toss).run sf).eval.bind fun ⟨_, sf₁⟩ =>
-        ((fcoin.onBackdoor .deliver0).run sf₁).eval.map fun ⟨_, sf₂⟩ =>
-          (.inr (.inl .ack),
-            { ss with
-              fcom := .active
-                (((if sf₂.corrupt0 || sf₂.deliv0 then sf₂.coin else none).getD false) ^^ b)
-                { opened := true, recDelivered := false, openDelivered := false },
-              commDone := true }, sf₂) := by
-  change idealStep C (.inr (.inr (.inl (.deliverBit b)))) (ss, sf) = _
-  simp only [idealStep_inr_inr, coinTossSim, syncHonestCommitter, simFinishOpen,
-    CommitmentState.committed, StateT.run, h0, h1, hcd, hab, hfc, hst0, Bool.false_eq_true,
-    Bool.not_false, Bool.and_true, or_self, ↓reduceIte, runFcoin_bind, runFcoin_poll,
-    runFcoin_q_inl, runFcoin_q_inr, runFcoin_pure, Option.bind_some, PMF.map, PMF.pure_bind,
-    PMF.bind_bind, Function.comp_def]
-
-/-- `abort0` transition of `coinTossIdealStep`. -/
-theorem coinTossIdealStep_abort0 (C : Finset (Fin 2)) (ss : CoinTossSimState) (sf : CoinTossState) :
-    coinTossIdealStep C (.inr (.inr (.inl .abort0))) (ss, sf) =
-      if (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C ∨ ss.commDone ∨ ss.aborted0 then
-        PMF.pure (.inr (.inl .ack), ss, sf)
-      else
-        ((fcoin.onBackdoor .abort0).run sf).eval.map fun ⟨_, sf'⟩ =>
-          (.inr (.inl .ack),
-            { ss with
-              fcom := if ss.fcom = .idle ∧ sf.started0 then .committed false false else ss.fcom,
-              aborted0 := true }, sf') := by
-  change idealStep C (.inr (.inr (.inl .abort0))) (ss, sf) = _
-  by_cases h : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C ∨ ss.commDone = true ∨ ss.aborted0 = true
-  · simp only [idealStep_inr_inr, coinTossSim, StateT.run, h, ↓reduceIte, runFcoin_pure,
-      PMF.pure_map]
-  · simp only [not_or, Bool.not_eq_true] at h
-    rcases h with ⟨h0, h1, hcd, hab⟩
-    cases hfc : ss.fcom with
-    | idle =>
-      cases hst0 : sf.started0
-      · simp only [idealStep_inr_inr, coinTossSim, syncHonestCommitter, StateT.run, h0, h1, hcd,
-          hab, hfc, hst0, Bool.false_eq_true, Bool.false_and, or_self, and_false, ↓reduceIte,
-          runFcoin_bind, runFcoin_poll, runFcoin_q_inr, runFcoin_pure, PMF.map, PMF.pure_bind,
-          PMF.bind_bind, Function.comp_def]
-      · simp only [idealStep_inr_inr, coinTossSim, syncHonestCommitter, StateT.run, h0, h1, hcd,
-          hab, hfc, hst0, Bool.false_eq_true, Bool.not_false, Bool.and_true, or_self, and_true,
-          ↓reduceIte, runFcoin_bind, runFcoin_poll, runFcoin_q_inr, runFcoin_pure, PMF.map,
-          PMF.pure_bind, PMF.bind_bind, Function.comp_def]
-    | active b0 ph =>
-      simp only [idealStep_inr_inr, coinTossSim, syncHonestCommitter, StateT.run, h0, h1, hcd, hab,
-        hfc, Bool.false_eq_true, or_self, reduceCtorEq, false_and, ↓reduceIte, runFcoin_bind,
-        runFcoin_poll, runFcoin_q_inr, runFcoin_pure, PMF.map, PMF.pure_bind, PMF.bind_bind,
-        Function.comp_def]
-
-/-- `abort1` transition of `coinTossIdealStep`. -/
-theorem coinTossIdealStep_abort1 (C : Finset (Fin 2)) (ss : CoinTossSimState) (sf : CoinTossState) :
-    coinTossIdealStep C (.inr (.inr (.inl .abort1))) (ss, sf) =
-      if (1 : Fin 2) ∈ C ∨ (0 : Fin 2) ∉ C ∨ ss.aborted1 ∨
-          (match ss.fcom with | .active _ ph => ph.openDelivered | .idle => false) = true then
-        PMF.pure (.inr (.inl .ack), ss, sf)
-      else
-        ((fcoin.onBackdoor .abort1).run sf).eval.map fun ⟨_, sf'⟩ =>
-          (.inr (.inl .ack), { ss with aborted1 := true }, sf') := by
-  change idealStep C (.inr (.inr (.inl .abort1))) (ss, sf) = _
-  by_cases h1 : (1 : Fin 2) ∈ C ∨ (0 : Fin 2) ∉ C ∨ ss.aborted1 = true
-  · rcases h1 with h | h | h
-    · simp only [idealStep_inr_inr, coinTossSim, StateT.run, h, true_or, ↓reduceIte, runFcoin_pure,
-        PMF.pure_map]
-    · simp only [idealStep_inr_inr, coinTossSim, StateT.run, h, not_false_eq_true, true_or, or_true,
-        ↓reduceIte, runFcoin_pure, PMF.pure_map]
-    · simp only [idealStep_inr_inr, coinTossSim, StateT.run, h, true_or, or_true, ↓reduceIte,
-        runFcoin_pure, PMF.pure_map]
-  · simp only [not_or, Bool.not_eq_true] at h1
-    rcases h1 with ⟨ha, hb, hc⟩
-    cases hfc : ss.fcom with
-    | idle =>
-      simp only [idealStep_inr_inr, coinTossSim, StateT.run, ha, hb, hc, hfc, Bool.false_eq_true,
-        or_self, ↓reduceIte, runFcoin_bind, runFcoin_q_inr, runFcoin_pure, PMF.map, PMF.pure_bind,
-        PMF.bind_bind, Function.comp_def]
-    | active b0 ph =>
-      cases hod : ph.openDelivered <;>
-        simp only [idealStep_inr_inr, coinTossSim, StateT.run, ha, hb, hc, hfc, hod,
-          Bool.false_eq_true, or_self, or_true, ↓reduceIte, runFcoin_bind, runFcoin_q_inr,
-          runFcoin_pure, PMF.map, PMF.pure_bind, PMF.bind_bind, Function.comp_def]
-
-/-- Simulated `fcom` party-port transition of `coinTossIdealStep`. -/
-theorem coinTossIdealStep_fcom_party (C : Finset (Fin 2)) (i : Fin 2) (x : CommitmentInput)
-    (ss : CoinTossSimState) (sf : CoinTossState) :
-    coinTossIdealStep C (.inr (.inr (.inr (.inl (i, x))))) (ss, sf) =
-      if i ∉ C then PMF.pure (.inr (.inr (.inl none)), ss, sf)
-      else if i = 0 then
-        match x, ss.fcom with
-        | .commit b0, .idle =>
-          if (1 : Fin 2) ∈ C then
-            PMF.pure (.inr (.inr (.inl none)), { ss with fcom := .committed b0 false }, sf)
-          else
-            ((fcoin.onInput 0 .toss).run sf).eval.map fun ⟨_, sf'⟩ =>
-              (.inr (.inr (.inl none)), { ss with fcom := .committed b0 false }, sf')
-        | .openCom, .active b0 ph =>
-          PMF.pure (.inr (.inr (.inl none)),
-            { ss with fcom := .active b0 { ph with opened := true } }, sf)
-        | _, _ => PMF.pure (.inr (.inr (.inl none)), ss, sf)
-      else match x with
-        | .query => PMF.pure (.inr (.inr (.inl ss.fcom.receiverView)), ss, sf)
-        | _ => PMF.pure (.inr (.inr (.inl none)), ss, sf) := by
-  change idealStep C (.inr (.inr (.inr (.inl (i, x))))) (ss, sf) = _
-  by_cases hi : i ∉ C
-  · simp only [idealStep_inr_inr, coinTossSim, StateT.run, hi, not_false_eq_true, ↓reduceIte,
-      runFcoin_pure, PMF.pure_map]
-  · simp only [not_not] at hi
-    by_cases h0 : i = 0
-    · subst h0
-      cases x with
-      | commit b0 =>
-        cases hfc : ss.fcom with
-        | idle =>
-          by_cases h1 : (1 : Fin 2) ∈ C
-          · simp only [idealStep_inr_inr, coinTossSim, StateT.run, hi, h1, hfc, not_true_eq_false,
-              ↓reduceIte, runFcoin_pure, PMF.pure_map]
-          · simp only [idealStep_inr_inr, coinTossSim, StateT.run, hi, h1, hfc, not_true_eq_false,
-              ↓reduceIte, runFcoin_bind, runFcoin_q_inl, runFcoin_pure, PMF.map, PMF.pure_bind,
-              PMF.bind_bind, Function.comp_def]
-        | active _ _ =>
-          simp only [idealStep_inr_inr, coinTossSim, StateT.run, hi, hfc, not_true_eq_false,
-            ↓reduceIte, runFcoin_pure, PMF.pure_map]
-      | openCom =>
-        cases hfc : ss.fcom <;>
-          simp only [idealStep_inr_inr, coinTossSim, StateT.run, hi, hfc, not_true_eq_false,
-            ↓reduceIte, runFcoin_pure, PMF.pure_map]
-      | query =>
-        simp only [idealStep_inr_inr, coinTossSim, StateT.run, hi, not_true_eq_false, ↓reduceIte,
-          runFcoin_pure, PMF.pure_map]
-    · cases x <;>
-        simp only [idealStep_inr_inr, coinTossSim, StateT.run, hi, h0, not_true_eq_false,
-          ↓reduceIte, runFcoin_pure, PMF.pure_map]
-
-/-- Simulated `fcom.deliverCommit` backdoor transition of `coinTossIdealStep`. -/
-theorem coinTossIdealStep_fcom_deliverCommit (C : Finset (Fin 2))
-    (ss : CoinTossSimState) (sf : CoinTossState) :
-    coinTossIdealStep C (.inr (.inr (.inr (.inr .deliverCommit)))) (ss, sf) =
-      let fc := if (0 : Fin 2) ∉ C ∧ ss.fcom = .idle ∧ !ss.aborted0 ∧ sf.started0 then
-          CommitmentState.committed false false else ss.fcom
-      PMF.pure (.inr (.inr (.inr none)), { ss with fcom := fc.applyDeliverCommit }, sf) := by
-  change idealStep C (.inr (.inr (.inr (.inr .deliverCommit)))) (ss, sf) = _
-  by_cases h : (0 : Fin 2) ∉ C ∧ ss.fcom = .idle ∧ ss.aborted0 = false
-  · rcases h with ⟨h0, hfc, hab⟩
-    cases hst0 : sf.started0
-    · simp only [idealStep_inr_inr, coinTossSim, syncHonestCommitter, StateT.run, h0, hfc, hab,
-        hst0, not_false_eq_true, Bool.not_false, Bool.false_and, Bool.false_eq_true, and_true,
-        and_false, ↓reduceIte, runFcoin_bind, runFcoin_poll, runFcoin_pure, PMF.pure_bind,
-        PMF.pure_map]
-    · simp only [idealStep_inr_inr, coinTossSim, syncHonestCommitter, StateT.run, h0, hfc, hab,
-        hst0, not_false_eq_true, Bool.not_false, Bool.and_true, and_true, ↓reduceIte,
-        runFcoin_bind, runFcoin_poll, runFcoin_pure, PMF.pure_bind, PMF.pure_map]
-  · have h' : ¬((0 : Fin 2) ∉ C ∧ ss.fcom = .idle ∧ (!ss.aborted0) = true ∧ sf.started0 = true) :=
-      fun ⟨a, b, c, _⟩ => h ⟨a, b, by simpa using c⟩
-    have h'' : ¬((0 : Fin 2) ∉ C ∧ ss.fcom = .idle ∧ (!ss.aborted0) = true) :=
-      fun ⟨a, b, c⟩ => h ⟨a, b, by simpa using c⟩
-    simp only [idealStep_inr_inr, coinTossSim, StateT.run, h', h'', ↓reduceIte, runFcoin_pure,
-      PMF.pure_map]
-
-/-- Simulated `fcom.deliverOpen` backdoor transition of `coinTossIdealStep`. -/
-theorem coinTossIdealStep_fcom_deliverOpen (C : Finset (Fin 2))
-    (ss : CoinTossSimState) (sf : CoinTossState) :
-    coinTossIdealStep C (.inr (.inr (.inr (.inr .deliverOpen)))) (ss, sf) =
-      match ss.fcom.applyDeliverOpen with
-      | none => PMF.pure (.inr (.inr (.inr none)), ss, sf)
-      | some fc' =>
-        if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inr (.inr none)), { ss with fcom := fc' }, sf)
-        else ((fcoin.onBackdoor .deliver1).run sf).eval.map fun ⟨_, sf'⟩ =>
-          (.inr (.inr (.inr none)), { ss with fcom := fc' }, sf') := by
-  change idealStep C (.inr (.inr (.inr (.inr .deliverOpen)))) (ss, sf) = _
-  cases h : ss.fcom.applyDeliverOpen with
-  | none => simp only [idealStep_inr_inr, coinTossSim, StateT.run, h, runFcoin_pure, PMF.pure_map]
-  | some fc' =>
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [idealStep_inr_inr, coinTossSim, StateT.run, h, h1, ↓reduceIte, runFcoin_pure,
-        PMF.pure_map]
-    · simp only [idealStep_inr_inr, coinTossSim, StateT.run, h, h1, ↓reduceIte, runFcoin_bind,
-        runFcoin_q_inr, runFcoin_pure, PMF.map, PMF.pure_bind, PMF.bind_bind, Function.comp_def]
 
 /-- Exact `PMF` equality between `coinTossProtocol` with the dummy adversary and `fcoin` with
 `coinTossSim`, for every static corruption set `C ⊆ Fin 2` and every environment `Z`. -/

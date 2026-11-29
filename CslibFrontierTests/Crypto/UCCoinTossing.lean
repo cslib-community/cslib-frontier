@@ -18,7 +18,7 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 Exercises `unifBool`, `fcoin`, `coinTossHybrid`, `coinTossProtocol`, `coinTossSim`, behavioral
 scenarios (honest uniformity/agreement, selective delivery and explicit abort by corrupted
 committer `0`, non-abortability and forged-bit rejection, `C = {1}` unbiasedness), all realization
-theorems, and `compose_trans` via public exports and execution-boundary stepping lemmas alone.
+theorems, and `compose_trans` via public exports and the shared port/kernel evaluation laws.
 -/
 
 set_option linter.privateModule false
@@ -46,10 +46,9 @@ private theorem eval_bind_bool (f : Bool → Bool) :
 local macro "run_ideal_step" : tactic =>
   `(tactic| simp only [qFcom, qNet, qCom, qA, queryParty, queryAdv,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      coinTossIdealStep_party, coinTossIdealStep_readBit, coinTossIdealStep_deliverBit_of_idle,
-      coinTossIdealStep_deliverBit_of_simBit, coinTossIdealStep_deliverBit_corruptRecv,
-      coinTossIdealStep_abort0, coinTossIdealStep_abort1, coinTossIdealStep_fcom_party,
-      coinTossIdealStep_fcom_deliverCommit, coinTossIdealStep_fcom_deliverOpen,
+      coinTossIdealStep_inl, coinTossIdealStep_inr_inr,
+      runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inl, runFcoin_q_inr,
+      pollFcoin, coinTossSim, simEnsureReceiverBit, simFinishOpen, syncHonestCommitter,
       CommitmentState.applyDeliverCommit, CommitmentState.applyDeliverOpen,
       CommitmentState.receiverView, CommitmentState.backdoorView,
       fcoin, StateT.run, CommitmentState.committed, ProbComp.eval_bind, ProbComp.eval_map,
