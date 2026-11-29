@@ -31,7 +31,8 @@ not a stable sorting algorithm.
 * `Cslib.BitonicSort.sort`: Batcher's recursive sorter.
 * `Cslib.BitonicSort.mergeVector`, `Cslib.BitonicSort.sortVector`: the same algorithms on
   vectors, storing each layer once.
-* `Cslib.BitonicSort.sortImpl`: compiler implementation of `sort` that reads the stored vector.
+* `Cslib.BitonicSort.sortImpl`: compiler implementation of `sort` that reads the stored vector
+  from depth 2 on.
 
 ## Main results
 
@@ -39,8 +40,8 @@ not a stable sorting algorithm.
   `Cslib.BitonicSort.sort_perm`: each stage preserves the multiset of complete records.
 * `Cslib.BitonicSort.get_mergeVector`, `Cslib.BitonicSort.get_sortVector`: the stored vectors
   agree with `merge` and `sort`.
-* `Cslib.BitonicSort.sort_eq_sortImpl`: proved compiler replacement, so executed `sort` reads
-  each layer from a vector instead of recomputing it through nested closures. The compiler
+* `Cslib.BitonicSort.sort_eq_sortImpl`: proved compiler replacement, so from depth 2 on executed
+  `sort` reads each layer from a vector instead of recomputing it through nested closures. The compiler
   applies `sortImpl` to the index as well, so each executed read of a `sort` result rebuilds the
   vector. This module does not certify a runtime bound.
 
