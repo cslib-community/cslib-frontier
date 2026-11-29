@@ -378,6 +378,8 @@ The proof stops the expansion of a large gate when the level `⌊|scope| / t⌋`
 It takes as hypotheses the pointwise certificate (Theorem 17), the lower price from Theorem 14 and the parity correction (Lemma 15), and the weighted price rules for the upper price.
 Theorem 17 and Lemma 15 are results of the manuscript itself, and are hypotheses here too.
 It computes the saving of a product by the second-order expansion of the transport cost instead of Corollary 18.
+[IncidenceCNF/AllCharacteristics.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/AllCharacteristics.lean) derives, from the bound of the ports case or the dictionary bound of the no-ports case over an infinite field, the `2^{N^δ}` bound of Theorem 1 for syntactically multilinear circuits in every characteristic, and Corollary 2 for d-Ds.
+It chooses `d ≈ √n / 4` sites instead of the manuscript's `d ≈ n / (2a)`, so its exponent is smaller than `α / (6 + 3α)`.
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
 
 <a id="anshelevichdktwr08"></a>
