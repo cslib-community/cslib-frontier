@@ -3985,6 +3985,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GraphPo
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFirstPolyTime
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Rectangle
 public import CslibFrontier.Foundations.BooleanAnalysis.GreedyFixing
+public import CslibFrontier.Foundations.Geometry.CommonSuppliers
 public import CslibFrontier.Computability.Probabilistic.Traverse
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
@@ -5757,6 +5758,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.StrongSwitching
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Runtime
 public import CslibFrontier.Foundations.Combinatorics.KahnLovasz
+public import CslibFrontier.Foundations.Geometry.PointwiseCertificate
 public import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Monomial
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Identification
 public import CslibFrontier.Crypto.Computational.WordAggregateSignature.AppendHash
