@@ -25,9 +25,9 @@ This module defines the shared typed signing-query handler `sigForgerSignHandler
 distinguishing environment `sigForgerEnv` extracted from an adaptive chosen-message `Forger`, and
 proves the uniform strict polynomial-time witness `isPPT_sigForgerEnv` at the word ports
 `sigPartyPort` and `sigRealNetPort`. It supports the unforgeability case (III) of the necessity
-direction of Canetti (2004, Cryptology ePrint Archive, Report 2003/239, August 15 revision, §2.3,
-Definition 1 and Theorem 2, pp. 12–13), adapted to this library's pull-based, profile-restricted,
-uniform strict-PPT `Computational.EmulatesOn` model (#6043, #5293, and #8377), proved in
+direction of [Canetti2004] (August 15, 2004 revision, §2.3, Definition 1 and Theorem 2, pp. 12–13),
+adapted to this library's pull-based, profile-restricted, uniform strict-PPT
+`Computational.EmulatesOn` model (#6043, #5293, and #8377), proved in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`. No implication to or
 from interactive Turing machine UC security ([Canetti2020]) is claimed.
 
@@ -51,9 +51,9 @@ verifier `1` (`verify`, `tickVerify`, `pollVerify`).
 
 ## References
 
-* R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Sections 2.2 and 2.3
-  (Definition 1 and Theorem 2, necessity direction, unforgeability case (III), pp. 12–13).
+* [R. Canetti, *Universally Composable Signature, Certification, and Authentication*][Canetti2004],
+  August 15, 2004 revision, Sections 2.2 and 2.3 (Definition 1 and Theorem 2, necessity direction,
+  unforgeability case (III), pp. 12–13).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 3.2 and 4.3.
 -/
 
@@ -63,9 +63,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM Cslib.Probability
 
-private abbrev SigRealQ : Type := RoutedNetQ 2 SigInput SigNetQ
 private abbrev SigRealR : Type := RoutedNetR SigOutput Unit
-private abbrev SigExecSpec := execSpec 2 SigInput SigOutput SigRealQ SigRealR
 
 /-! ### The distinguishing environment -/
 

@@ -17,12 +17,11 @@ import CslibFrontier.Probability.PMF.Bind
 # Existential unforgeability from computational UC emulation of `fsig`
 
 This module proves the unforgeability case (III) of the necessity (converse) direction of Canetti's
-characterization of UC signatures (R. Canetti, *Universally Composable Signature, Certification,
-and Authentication*, 2004, Cryptology ePrint Archive, Report 2003/239, August 15 revision, §2.3,
-Definition 1 and Theorem 2, pp. 12–13), adapted to this library's typed, pull-based,
-profile-restricted, uniform strict polynomial-time UC emulation model (`Computational.EmulatesOn`,
-tracked in #6043, #5293, and #8377). No implication to or from interactive Turing machine UC
-security ([Canetti2020]) is claimed.
+characterization of UC signatures ([Canetti2004], August 15, 2004 revision, §2.3, Definition 1 and
+Theorem 2, pp. 12–13), adapted to this library's typed, pull-based, profile-restricted, uniform
+strict polynomial-time UC emulation model (`Computational.EmulatesOn`, tracked in #6043, #5293,
+and #8377). No implication to or from interactive Turing machine UC security ([Canetti2020]) is
+claimed.
 
 In Canetti's §2.3 necessity proof, UC realization also yields completeness and verification
 consistency. Here, `WordSignatureScheme` already supplies perfect completeness
@@ -58,9 +57,9 @@ its strict-PPT certificate `isPPT_sigForgerEnv` from
 
 ## References
 
-* R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Sections 2.2 and 2.3
-  (Definition 1 and Theorem 2, necessity direction, unforgeability case (III), pp. 12–13).
+* [R. Canetti, *Universally Composable Signature, Certification, and Authentication*][Canetti2004],
+  August 15, 2004 revision, Sections 2.2 and 2.3 (Definition 1 and Theorem 2, necessity direction,
+  unforgeability case (III), pp. 12–13).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 3.2 and 4.3.
 * [S. Goldwasser, S. Micali, R. Rivest, *A Digital Signature Scheme Secure Against Adaptive
   Chosen-Message Attacks*][GoldwasserMicaliRivest1988].
@@ -760,14 +759,13 @@ private theorem sigReplyFit_sigForgerEnv (S : WordSignatureScheme) {forger : For
 
 /-! ### Necessity of EUF-CMA security -/
 
-/-- Unforgeability case (III) of the necessity direction of Canetti (2004, Cryptology ePrint
-Archive, Report 2003/239, August 15 revision, §2.3, Definition 1 and Theorem 2, pp. 12–13) in this
-library's pull-based, profile-restricted, uniform strict-PPT `Computational.EmulatesOn` word model
-(#6043, #5293, #8377): if `sigProtocol S` computationally emulates `fsig.toProtocol` between
-`sigSource S sigRealNetPort` and `sigTarget`, then `S` is existentially unforgeable under adaptive
-chosen-message attacks (`S.EUFCMA`). Completeness (`WordSignatureScheme.verify_sign`),
-deterministic verification consistency, stateless signing, and uniform strict word-level PPT are
-already supplied by `WordSignatureScheme`. -/
+/-- Unforgeability case (III) of the necessity direction of [Canetti2004] (August 15, 2004 revision,
+§2.3, Definition 1 and Theorem 2, pp. 12–13) in this library's pull-based, profile-restricted,
+uniform strict-PPT `Computational.EmulatesOn` word model (#6043, #5293, #8377): if `sigProtocol S`
+computationally emulates `fsig.toProtocol` between `sigSource S sigRealNetPort` and `sigTarget`,
+then `S` is existentially unforgeable under adaptive chosen-message attacks (`S.EUFCMA`).
+Completeness (`WordSignatureScheme.verify_sign`), deterministic verification consistency, stateless
+signing, and uniform strict word-level PPT are already supplied by `WordSignatureScheme`. -/
 theorem eufCma_of_emulatesOn (S : WordSignatureScheme)
     (h : Computational.EmulatesOn sigPartyPort sigRealNetPort
       (sigSource S sigRealNetPort) (sigTarget _ _)
