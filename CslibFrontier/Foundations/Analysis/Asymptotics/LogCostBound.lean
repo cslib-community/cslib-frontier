@@ -89,11 +89,7 @@ theorem size_le_two_mul_logb {n : ℕ} (hn : 2 ≤ n) :
     (n.size : ℝ) ≤ 2 * Real.logb 2 n := by
   have hpos : 0 < n := by omega
   rw [size_eq_log_add_one hpos]
-  have hpow : (2 : ℝ) ^ _root_.Nat.log 2 n ≤ (n : ℝ) := by
-    exact_mod_cast _root_.Nat.pow_log_le_self 2 hpos.ne'
-  have hlog : (_root_.Nat.log 2 n : ℝ) ≤ Real.logb 2 n := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast hpos)]
-    simpa [Real.rpow_natCast] using hpow
+  have hlog : (_root_.Nat.log 2 n : ℝ) ≤ Real.logb 2 n := Real.natLog_le_logb _ _
   have h1 : (1 : ℝ) ≤ Real.logb 2 n := by
     rw [Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast hpos)]
     norm_num
@@ -132,16 +128,10 @@ theorem log_isBigO_logb :
     (fun n : ℕ ↦ (_root_.Nat.log 2 n : ℝ)) =O[atTop] fun n ↦ Real.logb 2 n := by
   refine IsBigO.of_bound 1 ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
-  have hpos : 0 < n := by omega
   have hlog_nonneg : 0 ≤ Real.logb 2 n :=
     Real.logb_nonneg (by norm_num) (by exact_mod_cast hn)
-  have hpow : (2 : ℝ) ^ _root_.Nat.log 2 n ≤ (n : ℝ) := by
-    exact_mod_cast _root_.Nat.pow_log_le_self 2 hpos.ne'
-  have hbound : (_root_.Nat.log 2 n : ℝ) ≤ Real.logb 2 n := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast hpos)]
-    simpa [Real.rpow_natCast] using hpow
   rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg hlog_nonneg, one_mul]
-  exact hbound
+  exact Real.natLog_le_logb _ _
 
 /-- General halving recurrence bound: if `f 0 = 0` and every positive `w` halves to some
 `w' ≤ w / 2` with `f w ≤ 1 + f w'`, then `f w ≤ w.size`. -/
