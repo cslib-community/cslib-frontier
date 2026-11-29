@@ -112,26 +112,15 @@ theorem SubDiamond.sn_of_normalizing (hd : SubDiamond r) {a u : α} {m : ℕ}
     rcases hd.step_normalizing hm hu hab with ⟨_, hbu⟩
     exact ihm (m - 1) (by omega) hbu
 
-/-- Every `SubDiamond` relation is confluent. -/
-theorem SubDiamond.confluent (hd : SubDiamond r) : Confluent r := by
-  have hstrip : ∀ {a b c : α}, r a b → ReflTransGen r a c →
-      ∃ d : α, ReflTransGen r b d ∧ ReflGen r c d := by
-    intro a b c hab hac
-    induction hac using ReflTransGen.head_induction_on generalizing b with
-    | refl => exact ⟨b, .refl, .single hab⟩
-    | @head a' c' ha' hrest ih =>
-      rcases hd hab ha' with rfl | ⟨d₀, hbd₀, hcd₀⟩
-      · exact ⟨c, hrest, .refl⟩
-      · rcases ih hcd₀ with ⟨d, hdd, hcd⟩
-        exact ⟨d, .head hbd₀ hdd, hcd⟩
+/-- Every `SubDiamond` relation is strongly confluent (`StronglyConfluent`). -/
+theorem SubDiamond.stronglyConfluent (hd : SubDiamond r) : StronglyConfluent r := by
   intro a b c hab hac
-  induction hab using ReflTransGen.head_induction_on generalizing c with
-  | refl => exact ⟨c, hac, .refl⟩
-  | head ha' _ ih =>
-    rcases hstrip ha' hac with ⟨d₀, hbd₀, hcd₀⟩
-    rcases ih hbd₀ with ⟨d, hbd, hdd⟩
-    cases hcd₀ with
-    | refl => exact ⟨d, hbd, hdd⟩
-    | single hcd₀' => exact ⟨d, hbd, .head hcd₀' hdd⟩
+  rcases hd hab hac with rfl | ⟨d, hbd, hcd⟩
+  · exact ⟨b, .refl, .refl⟩
+  · exact ⟨d, .single hbd, .single hcd⟩
+
+/-- Every `SubDiamond` relation is confluent. -/
+theorem SubDiamond.confluent (hd : SubDiamond r) : Confluent r :=
+  StronglyConfluent.to_confluent hd.stronglyConfluent
 
 end Relation
