@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
@@ -26,15 +27,20 @@ questions and the answers. The game it plays on `a` is the two-prover one-round 
 The provers of `MIP*` share an entangled state: their strategies are the finite-dimensional
 tensor-product strategies `Cslib.PCP.TwoProverGame.QuantumStrategy`, and the success probability
 of the best provers is the entangled value `Cslib.PCP.TwoProverGame.quantumValue`, a supremum over
-all finite dimensions. A problem is in `MIP* = MIP*_{1,1/2}(2,1)` (`Cslib.Complexity.MIPStar`) when
-a verifier whose sampler and decider run in polynomial time plays a game of entangled value `1`
-on every instance in the problem and at most `1/2` on every other instance
-[Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020].
+all finite dimensions ([Ji, Natarajan, Vidick, Wright and Yuen, Definitions 5.1–5.3][JNVWY2020],
+[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4), p. 52). A problem is in
+`MIP* = MIP*_{1,1/2}(2,1)` (`Cslib.Complexity.MIPStar`) when a verifier whose sampler and decider
+run in polynomial time plays a game of entangled value `1` on every instance in the problem and at
+most `1/2` on every other instance
+([Ji, Natarajan, Vidick, Wright and Yuen, §5.3, Definition 5.29][JNVWY2020],
+[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4), printed/PDF p. 64).
 
-This is the model in which `MIP* = RE` holds. The classical class `Cslib.Complexity.MIP` lets the
-provers interact over several rounds but gives them no shared entanglement, and the
-commuting-operator model, in which the provers' measurements commute on one Hilbert space, is not
-formalized.
+This is the model in which `MIP* = RE` holds (not proved here; tracked in
+[#6105](https://github.com/cslib-community/cslib-frontier/issues/6105) and
+[#6149](https://github.com/cslib-community/cslib-frontier/issues/6149)). The classical class
+`Cslib.Complexity.MIP` lets the provers interact over several rounds without shared entanglement,
+and the commuting-operator model (`Cslib.PCP.TwoProverGame.commutingValue`), in which the provers'
+measurements commute on a single algebra of observables, stays distinct.
 
 ## Main definitions
 
@@ -55,7 +61,8 @@ formalized.
 
 ## References
 
-* [Z. Ji, A. Natarajan, T. Vidick, J. Wright and H. Yuen, *MIP* = RE*][JNVWY2020]
+* [Z. Ji, A. Natarajan, T. Vidick, J. Wright and H. Yuen, *MIP* = RE*
+  (arXiv:2001.04383v4)][JNVWY2020]
 -/
 
 @[expose] public section
@@ -69,7 +76,9 @@ variable {α : Type}
 /-- A two-prover one-round verifier on instances `α`: on the instance `a`, seeds and answers have
 `length.eval |enc a|` bits, `sample (a, r)` computes the questions from the seed `r`, and
 `decide (a, (x, y), (u, v))` accepts the answers `u` and `v` to the questions `x` and `y`
-[Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020]. -/
+(cf. [Ji, Natarajan, Vidick, Wright and Yuen, §5.3, Definition 5.29][JNVWY2020],
+[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4), printed/PDF p. 64; games and strategies
+in Definitions 5.1–5.3, p. 52). -/
 structure GameVerifier (α : Type) where
   /-- The length of the seed and of each answer, as a polynomial in the instance length. -/
   length : Polynomial ℕ
@@ -118,14 +127,22 @@ theorem quantumValue_game_eq_zero_of_forall {a : α} (h : ∀ q w, V.decide (a, 
     (V.game enc a).quantumValue = 0 := by
   refine le_antisymm ((V.game enc a).quantumValue_le le_rfl fun S => ?_)
     (TwoProverGame.quantumValue_nonneg _)
-  simp [TwoProverGame.quantumWinProb, game, h]
+  simp [TwoProverGame.quantumWinProb, TwoProverGame.answersWinProb_eq,
+    TwoProverGame.acceptsRound_eq, game, h]
 
 end GameVerifier
 
 /-- **The class `MIP* = MIP*_{1,1/2}(2,1)`**: the problems with a polynomial-time two-prover
 one-round verifier whose game has entangled value `1` on the instances in the problem and at most
 `1/2` on the others, with respect to the encoding `enc` of instances
-[Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020]. -/
+([Ji, Natarajan, Vidick, Wright and Yuen, §5.3, Definition 5.29][JNVWY2020],
+[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4), printed/PDF p. 64; games and strategies
+in Definitions 5.1–5.3, p. 52).
+
+Questions are `List Bool` values generated from a uniform `length.eval |enc a|`-bit seed (hence
+finitely supported), answers are fixed-length bit strings `Fin (V.bound enc a) → Bool`, efficiency
+is certified in total input size via `ComputableInPolyTime`, and `TwoProverGame.quantumValue` uses
+finite-dimensional tensor-product POVM strategies (`Cslib.PCP.QuantumStrategy`). -/
 def MIPStar (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ V : GameVerifier α, V.IsPolyTime enc ∧ ∀ a,
     (a ∈ A → (V.game enc a).quantumValue = 1) ∧ (a ∉ A → (V.game enc a).quantumValue ≤ 1 / 2)}

@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
 
@@ -13,6 +16,8 @@ Checked clients of the native definitions behind `MIP* = RE`: the games of the c
 have entangled values `1` and `0`, the trivial problems are in `MIP*`, and a recursively enumerable
 language is recursively enumerable in Mathlib's sense.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.MIPStar
 

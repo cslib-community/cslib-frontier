@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 public import Mathlib.Computability.RE
 
