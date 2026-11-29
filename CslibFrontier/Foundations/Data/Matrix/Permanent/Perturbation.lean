@@ -26,10 +26,6 @@ Provides an entrywise Lipschitz perturbation bound for real matrix permanents on
 
 * `Matrix.abs_permanent_sub_le`: if `A, B ∈ [-1, 1]^{N × N}` satisfy
   `|A i j - B i j| ≤ ε` for all `i, j`, then `|Per(A) - Per(B)| ≤ N! · N · ε`.
-* `Matrix.permanent_smul_real`: scaling every entry of an `N × N` real matrix by `c`
-  scales its permanent by `c ^ N`.
-* `Matrix.permanent_map_intCast`: casting an integer matrix entrywise to `ℝ`
-  commutes with `Matrix.permanent`.
 -/
 
 public section
@@ -99,18 +95,5 @@ theorem abs_permanent_sub_le {N : ℕ} (A B : Matrix (Fin N) (Fin N) ℝ) {ε : 
     _ = (N.factorial : ℝ) * (N : ℝ) * ε := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_perm, Fintype.card_fin, nsmul_eq_mul,
           mul_assoc]
-
-/-- Scaling every entry of an `N × N` real matrix by `c` scales its permanent by `c ^ N`. -/
-theorem permanent_smul_real {N : ℕ} (c : ℝ) (A : Matrix (Fin N) (Fin N) ℝ) :
-    (Matrix.of fun i j => c * A i j).permanent = c ^ N * A.permanent := by
-  rw [Matrix.permanent, Matrix.permanent, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun σ _ => ?_
-  simp only [Matrix.of_apply, Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ,
-    Fintype.card_fin]
-
-/-- The permanent of a real-cast integer matrix equals the real cast of its integer permanent. -/
-theorem permanent_map_intCast {N : ℕ} (A : Matrix (Fin N) (Fin N) ℤ) :
-    (A.map (Int.cast : ℤ → ℝ)).permanent = (A.permanent : ℝ) := by
-  simp only [Matrix.permanent, Matrix.map_apply, Int.cast_sum, Int.cast_prod]
 
 end Matrix

@@ -42,9 +42,6 @@ distinguishability theory:
 
 ## Main results
 
-* `Matrix.sum_neg_one_pow_mul_choose_of_lt` and
-  `Matrix.sum_neg_one_pow_mul_choose_self`: closed-form partial alternating
-  binomial sums.
 * `Matrix.sum_perm_fixed_eq_inclusion_exclusion`: exact fixed-point stratum
   formula `∑_{#fix(σ) = n} f σ = ∑_{s = n}^N (-1)^{s - n} C(s, n) fixedSubsetSum f s`.
 * `Matrix.sum_perm_fixed_lt_eq_fixedSubsetSum`: truncated tail-sum identity
@@ -64,34 +61,24 @@ namespace Matrix
 
 section AlternatingBinomial
 
-/-- Partial alternating sum of binomial coefficients: for `m < s`,
-`∑_{n=0}^m (-1)^n C(s, n) = (-1)^m C(s - 1, m)`. -/
-theorem sum_neg_one_pow_mul_choose_of_lt {R : Type*} [CommRing R] {m s : ℕ} (hms : m < s) :
+private theorem sum_neg_one_pow_mul_choose_of_lt {R : Type*} [CommRing R] {m s : ℕ} (hms : m < s) :
     (∑ n ∈ Finset.range (m + 1), (-1 : R) ^ n * (s.choose n : R)) =
       (-1 : R) ^ m * ((s - 1).choose m : R) := by
   rcases s with _ | s'
   · omega
-  simp only [Nat.add_sub_cancel]
-  induction m with
-  | zero => simp
-  | succ k ih =>
-    rw [Finset.sum_range_succ, ih (by omega), Nat.choose_succ_succ s' k, Nat.cast_add, mul_add]
-    have hsign : (-1 : R) ^ (k + 1) = -((-1 : R) ^ k) := by rw [pow_succ]; ring
-    rw [hsign]
-    ring
+  have hz := Int.alternating_sum_range_choose_eq_choose (n := s') (m := m)
+  have hcast := congrArg (Int.cast (R := R)) hz
+  simpa only [Nat.add_sub_cancel, Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg,
+    Int.cast_one, Int.cast_natCast] using hcast
 
-/-- Full alternating sum of binomial coefficients: `1` for `s = 0` and `0` for `s ≥ 1`. -/
-theorem sum_neg_one_pow_mul_choose_self {R : Type*} [CommRing R] (s : ℕ) :
+private theorem sum_neg_one_pow_mul_choose_self {R : Type*} [CommRing R] (s : ℕ) :
     (∑ n ∈ Finset.range (s + 1), (-1 : R) ^ n * (s.choose n : R)) =
       if s = 0 then 1 else 0 := by
-  rcases s with _ | s'
-  · simp
-  · simp only [Nat.succ_ne_zero, ↓reduceIte]
-    have hz : (∑ n ∈ Finset.range (s' + 1 + 1), (-1 : ℤ) ^ n * ((s' + 1).choose n : ℤ)) = 0 := by
-      simpa [mul_comm] using Int.alternating_sum_range_choose_of_ne (Nat.succ_ne_zero s')
-    have hcast : ((∑ n ∈ Finset.range (s' + 1 + 1),
-        (-1 : ℤ) ^ n * ((s' + 1).choose n : ℤ) : ℤ) : R) = 0 := by rw [hz, Int.cast_zero]
-    simpa using hcast
+  have hz := Int.alternating_sum_range_choose (n := s)
+  have hcast := congrArg (Int.cast (R := R)) hz
+  split_ifs at hcast ⊢ <;>
+    simpa only [Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
+      Int.cast_zero, Int.cast_natCast] using hcast
 
 end AlternatingBinomial
 
