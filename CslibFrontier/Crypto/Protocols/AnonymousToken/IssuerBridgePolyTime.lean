@@ -45,7 +45,8 @@ import CslibFrontier.Tactic.PolyTime
 This module certifies the stateful draft-issuer simulation reduction
 `Cslib.Crypto.AnonymousToken.IssuerBridge.bridgeAdversary`
 (`CslibFrontier/Crypto/Protocols/AnonymousToken/IssuerBridge.lean`) in the uniform strict
-oracle-PPT word calculus, closing its #7068 gap without introducing any new hardness assumptions:
+oracle-PPT word calculus, closing the reduction-witness gap of `bridgeAdversary` (part of #7068)
+without introducing any new hardness assumptions:
 
 * `Cslib.Crypto.AnonymousToken.IssuerBridge.WordDraftAdversary`,
   `Cslib.Crypto.AnonymousToken.IssuerBridge.WordIssuerPolicy`, and
@@ -184,6 +185,12 @@ private theorem encWordRequest_spend
     Conservation.encWordRequest (.spend req) =
       encSum Conservation.encIssueRequest Conservation.encSpendRequest (.inr req) := rfl
 
+private theorem length_encList_append_singleton {α : Type} (enc : α ↪ List Bool)
+    (l : List α) (x : α) :
+    (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
+  rw [encList_append, encList_cons, encList_nil, List.append_nil]
+  enc_len
+
 /-- Total decoder for `encDraftIssueRequest`. -/
 @[expose] def draftIssueRequestDecoder : Decoder encDraftIssueRequest :=
   (Decoder.pair Decoder.nat
@@ -247,7 +254,10 @@ structure WordIssuerPolicy (PolicyState : Type) (encP : PolicyState ↪ List Boo
     IssuerPolicy PolicyState (List Bool) (List Bool) (List Bool) (List Bool)
 
 /-- Uniform strict PPT certificate for a `WordIssuerPolicy`, bundling additive per-call encoded
-`PolicyState` growth bounded by `policyGrowth`. -/
+`PolicyState` growth bounded by `policyGrowth`. Because `policyGrowth n w` does not depend on
+`ck` and the state-growth bounds quantify universally over `ck`, policies whose per-call state
+growth depends on `ck` (such as copying `ck` into `PolicyState`) are excluded even if efficient.
+-/
 structure WordIssuerPolicy.IsPPT {PolicyState : Type} {encP : PolicyState ↪ List Bool}
     (W : WordIssuerPolicy PolicyState encP) (policyGrowth : ℕ → List Bool → ℕ) : Prop where
   /-- Initial policy state sampler is uniform strict PPT. -/
@@ -1862,40 +1872,6 @@ theorem isOraclePPT_bridgeAdversaryWord {PolicyState : Type}
 
 /-! ### Exact PMF law equalities and asymptotic word-level conservation theorem -/
 
-private theorem acceptRequest_of_acceptDraftIssue_word {PolicyState : Type}
-    {com : List Bool → List Bool → ℕ → List Bool → List Bool}
-    {tag : List Bool → ℕ → List Bool × ℕ}
-    {S : Signature.Scheme (List Bool) (List Bool) (List Bool × ℕ) (List Bool)}
-    {bound : ℕ} {pk : List Bool}
-    {req : DraftIssueRequest (List Bool) (List Bool) (List Bool)}
-    {st : IssuerState (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) PolicyState}
-    {creq : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    (h : acceptDraftIssue com bound req st = some creq) :
-    Conservation.acceptRequest com tag S pk st.accepted creq = true := by
-  simp only [acceptDraftIssue] at h
-  rcases hp : st.pending[req.ticket]? with _ | agreed <;> simp only [hp] at h
-  · nomatch h
-  · split_ifs at h with hcond
-    obtain rfl := Option.some.inj h
-    simpa only [Conservation.acceptRequest, Conservation.acceptLocal, decide_eq_true_eq] using
-      hcond.2.2.2
-
-private theorem acceptRequest_of_acceptDraftSpendPre_word {PolicyState : Type}
-    {com : List Bool → List Bool → ℕ → List Bool → List Bool}
-    {tag : List Bool → ℕ → List Bool × ℕ}
-    {S : Signature.Scheme (List Bool) (List Bool) (List Bool × ℕ) (List Bool)}
-    {bound : ℕ} {pk : List Bool}
-    {st : IssuerState (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) PolicyState}
-    {req : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    (h : acceptDraftSpendPre com tag S bound pk st req = true) (refund : ℕ) :
-    Conservation.acceptRequest com tag S pk st.accepted (.spend (req.toSpendRequest refund)) =
-      true := by
-  have heq :
-      Conservation.acceptRequest com tag S pk st.accepted (.spend (req.toSpendRequest refund)) =
-        Conservation.acceptRequest com tag S pk st.accepted (.spend (req.toSpendRequest 0)) := rfl
-  rw [heq]
-  exact (Bool.and_eq_true_iff.mp h).2
-
 /-- Exact simulation equality at bit-string word instances: running `Conservation`'s extracted
 conservation experiment on `(bridgeAdversaryWord ... A).toTyped n ck` produces the exact same
 Boolean law as running it on `IssuerBridge.bridgeAdversary ... (A.toTyped n ck)`, covering the
@@ -2004,6 +1980,13 @@ theorem eval_bridgeAdversaryWord_eq
   simp only [PMF.bind_bind, PMF.bind_map, ProbComp.eval_pure, PMF.pure_map]
   refine PMF.bind_congr_on_support _ _ _ fun pst₀ _ => ?_
   let st₀ : St := ⟨pst₀, [], [], []⟩
+  have htakeSig (tgt sig : List Bool)
+      (hsig : sig ∈ (ProbComp.eval (S.sign sk tgt)).support) :
+      List.take (1 + sigBound n tgt.length) (encOption encBits (some sig)) =
+        encOption encBits (some sig) := by
+    have hlen : sig.length ≤ sigBound n tgt.length := hsigBound n (pk, sk) hkeys tgt sig hsig
+    rw [encOption_some, Nat.add_comm 1, List.take_succ_cons,
+      List.take_of_length_le (by simpa [encBits_apply] using hlen)]
   have hcertify_mem (noneReply : List Bool)
       (creq : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
       (tgt : List Bool)
@@ -2033,14 +2016,9 @@ theorem eval_bridgeAdversaryWord_eq
     have hsig : sig ∈ (ProbComp.eval (S.sign sk tgt)).support := by
       rw [htgt]
       simpa using hmemSig
-    have hlen : sig.length ≤ sigBound n tgt.length := hsigBound n (pk, sk) hkeys tgt sig hsig
-    have htake : List.take (1 + sigBound n tgt.length) (encOption encBits (some sig)) =
-        encOption encBits (some sig) := by
-      rw [encOption_some, Nat.add_comm 1, List.take_succ_cons,
-        List.take_of_length_le (by simpa [encBits_apply] using hlen)]
     have hdec : (Decoder.option Decoder.bits).decode
         (List.take (1 + sigBound n tgt.length) (encOption encBits (some sig))) = some sig := by
-      rw [htake, (Decoder.option Decoder.bits).decode_enc]
+      rw [htakeSig tgt sig hsig, (Decoder.option Decoder.bits).decode_enc]
     simp only [Prod.map, id_eq] at hEq
     obtain ⟨hpair, rfl⟩ := hEq
     rw [hdec] at hpair
@@ -2072,13 +2050,21 @@ theorem eval_bridgeAdversaryWord_eq
     rw [← htgt]
     refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
     have hmemSig : sig ∈ (ProbComp.eval (S.sign sk tgt)).support := by simpa using hsig
-    have hlen : sig.length ≤ sigBound n tgt.length :=
-      hsigBound n (pk, sk) hkeys tgt sig hmemSig
-    have htake : List.take (1 + sigBound n tgt.length) (encOption encBits (some sig)) =
-        encOption encBits (some sig) := by
-      rw [encOption_some, Nat.add_comm 1, List.take_succ_cons,
-        List.take_of_length_le (by simpa [encBits_apply] using hlen)]
-    simp only [htake, (Decoder.option Decoder.bits).decode_enc, Prod.map, id_eq]
+    simp only [htakeSig tgt sig hmemSig, (Decoder.option Decoder.bits).decode_enc, Prod.map, id_eq]
+  have hissueTgt (st : St) (ireq : DraftIssueRequest (List Bool) (List Bool) (List Bool))
+      (creq : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+      (hacc : acceptDraftIssue (com n ck) (bound n) ireq st = some creq) :
+      tag ireq.commitment 0 =
+        tag (creq.signedMessage Prod.mk).1 (creq.signedMessage Prod.mk).2 := by
+    simp only [acceptDraftIssue] at hacc
+    rcases hlkp : st.pending[ireq.ticket]? with _ | agreed
+    · simp only [hlkp] at hacc
+      nomatch hacc
+    · rw [hlkp] at hacc
+      dsimp only at hacc
+      split_ifs at hacc
+      rw [← Option.some.inj hacc]
+      rfl
   have hpreserve (q : Unit × List Bool) (state : St × Log)
       (hstate : state.1.accepted = state.2.map Prod.fst) :
       ∀ (ans : List Bool) (next : St × Log),
@@ -2109,21 +2095,11 @@ theorem eval_bridgeAdversaryWord_eq
       | some creq =>
         rw [hacc] at hmem
         dsimp only at hmem
-        have hcreqTgt : tag ireq.commitment 0 =
-            tag (creq.signedMessage Prod.mk).1 (creq.signedMessage Prod.mk).2 := by
-          simp only [acceptDraftIssue] at hacc
-          rcases hlkp : st.pending[ireq.ticket]? with _ | agreed
-          · simp only [hlkp] at hacc
-            nomatch hacc
-          · rw [hlkp] at hacc
-            dsimp only at hacc
-            split_ifs at hacc
-            rw [← Option.some.inj hacc]
-            rfl
-        exact hcertify_mem (encOption encBits none) creq (tag ireq.commitment 0) hcreqTgt st
+        exact hcertify_mem (encOption encBits none) creq (tag ireq.commitment 0)
+          (hissueTgt st ireq creq hacc) st
           (fun sig => (encOption encBits (some sig),
             { st with consumed := ireq.ticket :: st.consumed, accepted := st.accepted ++ [creq] }))
-          log (hstate ▸ acceptRequest_of_acceptDraftIssue_word hacc) hstate (fun _ => rfl) hmem
+          log (hstate ▸ acceptRequest_of_acceptDraftIssue hacc) hstate (fun _ => rfl) hmem
     | spend sreq =>
       rw [hq] at hmem
       dsimp only [spendBranchHandler] at hmem
@@ -2148,7 +2124,7 @@ theorem eval_bridgeAdversaryWord_eq
                 { st with
                   policyState := pst'
                   accepted := st.accepted ++ [.spend (sreq.toSpendRequest refund)] }))
-              log (hstate ▸ acceptRequest_of_acceptDraftSpendPre_word hpre refund) hstate
+              log (hstate ▸ acceptRequest_of_acceptDraftSpendPre hpre refund) hstate
               (fun _ => rfl) hmem
           · rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.ext_iff] at hmem
             obtain ⟨⟨_, rfl⟩, rfl⟩ := hmem
@@ -2192,21 +2168,11 @@ theorem eval_bridgeAdversaryWord_eq
         simp only [ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map]
       | some creq =>
         dsimp only
-        have hcreqTgt : tag ireq.commitment 0 =
-            tag (creq.signedMessage Prod.mk).1 (creq.signedMessage Prod.mk).2 := by
-          simp only [acceptDraftIssue] at hacc
-          rcases hlkp : st.pending[ireq.ticket]? with _ | agreed
-          · simp only [hlkp] at hacc
-            nomatch hacc
-          · rw [hlkp] at hacc
-            dsimp only at hacc
-            split_ifs at hacc
-            rw [← Option.some.inj hacc]
-            rfl
+        have hcreqTgt := hissueTgt st ireq creq hacc
         have hce := hcertify_eq (encOption encBits none) creq (tag ireq.commitment 0) hcreqTgt st
           (fun sig => (encOption encBits (some sig),
             { st with consumed := ireq.ticket :: st.consumed, accepted := st.accepted ++ [creq] }))
-          log (hstate ▸ acceptRequest_of_acceptDraftIssue_word hacc)
+          log (hstate ▸ acceptRequest_of_acceptDraftIssue hacc)
         rw [hce, hcreqTgt]
         simp only [Conservation.pairScheme, ProbComp.eval_bind, ProbComp.eval_pure,
           PMF.map_bind, PMF.pure_map]
@@ -2233,7 +2199,7 @@ theorem eval_bridgeAdversaryWord_eq
                 { st with
                   policyState := pst'
                   accepted := st.accepted ++ [.spend (sreq.toSpendRequest refund)] }))
-              log (hstate ▸ acceptRequest_of_acceptDraftSpendPre_word hpre refund)
+              log (hstate ▸ acceptRequest_of_acceptDraftSpendPre hpre refund)
             rw [hce]
             simp only [Conservation.pairScheme, ProbComp.eval_bind, ProbComp.eval_pure,
               PMF.map_bind, PMF.pure_map]

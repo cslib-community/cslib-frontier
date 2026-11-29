@@ -58,10 +58,10 @@ polynomial-time target / commitment function. Combining `WordSignatureScheme.EUF
 `CollisionResistant` yields asymptotic word-level unforgeability and extracted credit conservation
 without introducing any new hardness assumptions or leaking `ComputableTidily` / `IsTidy`.
 
-This module stays within the extracted-witness asymptotic word model; the multi-issuer draft
-bridge lives in `IssuerBridgePolyTime`, while `targetForger`, VOLEitH witness extraction,
-zero-knowledge, issuer V4 range / policy enforcement, and `RandomTarget.reduceRedemptions`
-remain separate (`#7068`).
+This module stays within the extracted-witness asymptotic word model; the single-issuer draft
+bridge (including issuer V4 range and policy enforcement) lives in `IssuerBridgePolyTime`,
+while VOLEitH witness extraction, zero-knowledge, and `RandomTarget.reduceRedemptions` remain
+separate (#7068).
 
 Because word-level adversaries (`WordExtractedForgerOf`, `WordExtractedAdversary`) emit arbitrary
 bit strings `w : List Bool` as oracle queries, both reductions (`targetForgerWordOf`,
@@ -178,13 +178,6 @@ abbrev encTargetArgsOf {Message : Type} (encM : Message ↪ List Bool) :
 /-- Encoding of `(n, (ck, (msg, opening)))` supplied to keyed bit-string target encoders. -/
 abbrev encTargetArgs : (ℕ × (List Bool × (List Bool × List Bool))) ↪ List Bool :=
   encTargetArgsOf encBits
-
-/-- Length of `encList enc (l ++ [x])` in terms of `encList enc l` and `enc x`. -/
-theorem length_encList_append_singleton {α : Type} (enc : α ↪ List Bool)
-    (l : List α) (x : α) :
-    (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
-  rw [encList_append, encList_cons, encList_nil, List.append_nil]
-  enc_len
 
 /-- Total decoder for `encWordPair`. -/
 def wordPairDecoder : Decoder encWordPair :=
@@ -1054,9 +1047,7 @@ def WordExtractedAdversary.toTyped (A : WordExtractedAdversary) (n : ℕ) (ck : 
         encOption encBits <$> ProbOracleComp.query (wordRequestDecoder.decode req.2))
       (A n (encWordPair (spk, ck)))
 
-/-- Extracting `Request.outputPayload` from a bit-string `Request` is computable in plain
-polynomial time. -/
-theorem computableInPolyTime_requestOutputPayload :
+private theorem computableInPolyTime_requestOutputPayload :
     ComputableInPolyTime
       (Request.outputPayload :
         Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
@@ -1077,9 +1068,7 @@ theorem computableInPolyTime_requestOutputPayload :
     fun_prop
   exact ((ComputableInPolyTime.sumElim his hsp).comp heq).of_enc_eq fun r => by cases r <;> rfl
 
-/-- Dependent case elimination on a computed `Request` runs in plain polynomial time whenever both
-the `.issue` and `.spend` branches do. -/
-theorem computableInPolyTime_requestElim {γ δ : Type}
+private theorem computableInPolyTime_requestElim {γ δ : Type}
     {encG : γ ↪ List Bool} {encD : δ ↪ List Bool}
     {req : γ → Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {f : γ → δ}
@@ -1175,9 +1164,7 @@ private theorem computableInPolyTime_acceptLocal
       cases p.2 <;>
         simp [acceptLocal, Credit.target, SpendRequest.inputNote, pairScheme, requestEquiv]
 
-/-- `Conservation.hasSpentNullifier` on bit-string logs and `(ctx, nf)` pairs is computable in plain
-polynomial time. -/
-theorem computableInPolyTime_hasSpentNullifier :
+private theorem computableInPolyTime_hasSpentNullifier :
     ComputableInPolyTime
       (fun p : List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) ×
           (List Bool × List Bool) =>
@@ -1295,9 +1282,7 @@ private theorem findNoteForgery_eq_find
       · simpa [spends, h] using ih
       · simp [spends, h]
 
-/-- `Conservation.findNoteForgery` on bit-string accepted request logs is computable in plain
-polynomial time. -/
-theorem computableInPolyTime_findNoteForgery :
+private theorem computableInPolyTime_findNoteForgery :
     ComputableInPolyTime
       (findNoteForgery :
         List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
