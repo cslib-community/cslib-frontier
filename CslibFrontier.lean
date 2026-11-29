@@ -5605,7 +5605,6 @@ public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientD
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
-public import CslibFrontier.Computability.Communication.NIH.HellingerAnd
 public import CslibFrontier.Foundations.GroupTheory.SLTower.UT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
@@ -9549,6 +9548,7 @@ public import CslibFrontier.Probability.HashFamily.Collisions
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep
 public import CslibFrontier.DataStructure.BTree.Comparisons.Range
 public import CslibFrontier.Probability.IID.Birthday
+public import CslibFrontier.Computability.Communication.NIH.ProductHellinger
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTree.Cell
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Blossom
@@ -11013,6 +11013,7 @@ public import CslibFrontier.Foundations.Quantum.Fourier
 public import CslibFrontier.DataStructure.Stack.Memory
 public import CslibFrontier.Foundations.Algebra.Covering.Duality
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3
+public import CslibFrontier.Probability.JensenShannon
 public import CslibFrontier.Computability.Complexity.Classes.Advice.LengthComparison
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Normal
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearLowerBound
