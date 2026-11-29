@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Multigraph
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Data.Finset.Sort
@@ -30,6 +31,7 @@ the absorption of logarithmic error terms into the layout hypothesis.
 * `Cslib.Circuits.Frontier.Multigraph.edgeCut_nonempty`: in a connected multigraph, some edge
   leaves every set of vertices other than the empty set and the whole vertex set.
 * `Cslib.Circuits.Frontier.Multigraph.sum_ncard_incidenceSet`: the handshake lemma.
+* `Cslib.Circuits.Frontier.Multigraph.filter_incident_vertices`: the vertices incident to an edge.
 * `Cslib.Circuits.Frontier.Layout.exists_lt_iff`: a layout ordered by an injective key.
 * `Cslib.Circuits.Frontier.LayoutBound.mono`: a larger coefficient gives a weaker layout bound.
 * `Cslib.Circuits.Frontier.LayoutBound.of_natLog`: error terms `D log₂ |V|` are absorbed into
@@ -100,28 +102,27 @@ theorem edgeCut_nonempty (hG : G.toSimpleGraph.Connected) {S : Set V} {u v : V} 
   rcases Sym2.eq_iff.mp he with ⟨hs, ht⟩ | ⟨hs, ht⟩ <;>
     simp only [mem_edgeCut, hs, ht] <;> tauto
 
+open Classical in
+/-- The vertices incident to an edge are its endpoints. -/
+theorem filter_incident_vertices [Fintype V] (e : E) :
+    (Finset.univ.filter fun v => e ∈ G.incidenceSet v) = {G.src e, G.tgt e} := by
+  ext v
+  simp [mem_incidenceSet, eq_comm]
+
 /-- **The handshake lemma.** In a finite loopless multigraph, the numbers of edges at the
 vertices add up to twice the number of edges. -/
 theorem sum_ncard_incidenceSet [Fintype V] [Finite E] (hG : G.Loopless) :
     ∑ v, (G.incidenceSet v).ncard = 2 * Nat.card E := by
   classical
   have := Fintype.ofFinite E
-  have hinc (v : V) : (G.incidenceSet v).ncard =
-      ∑ e, if G.src e = v ∨ G.tgt e = v then 1 else 0 := by
-    rw [Finset.sum_boole, ← ncard_coe_finset]
-    congr 1
-    ext e
-    simp [mem_incidenceSet]
-  simp only [hinc]
-  rw [Finset.sum_comm, Nat.card_eq_fintype_card, ← Finset.card_univ, Finset.card_eq_sum_ones,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  rw [Finset.sum_boole, mul_one]
-  have : Finset.univ.filter (fun v => G.src e = v ∨ G.tgt e = v) = {G.src e, G.tgt e} := by
-    ext v
-    simp [eq_comm]
-  rw [this, Finset.card_pair (hG e)]
-  rfl
+  have h := Set.sum_ncard_inter_mul G.incidenceSet (Finset.univ : Finset E) (fun _ => (1 : ℕ))
+  simp only [Finset.coe_univ, inter_univ, Nat.cast_id, mul_one, Finset.sum_const,
+    Nat.nsmul_eq_mul] at h
+  rw [h, Nat.card_eq_fintype_card]
+  calc
+    _ = ∑ _ : E, 2 := Finset.sum_congr rfl fun e _ => by
+      rw [G.filter_incident_vertices, Finset.card_pair (hG e)]
+    _ = _ := by rw [Finset.sum_const, Nat.nsmul_eq_mul, Finset.card_univ, Nat.mul_comm]
 
 /-- No layout is wider than the number of edges. -/
 theorem width_le_card [Finite E] (π : Layout V) : G.width π ≤ Nat.card E :=

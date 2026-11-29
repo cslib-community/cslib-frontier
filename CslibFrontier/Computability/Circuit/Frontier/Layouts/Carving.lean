@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CappedCompres
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.OffMedian
+import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Foundations.Probability.WeightedSecondMoment
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -248,15 +248,8 @@ private theorem sum_ncard_incidence_inter {W : Type*} [Fintype W]
     (G : Multigraph V E) (vertex : W → V) (S : Set E) [Fintype S] :
     ∑ x, (G.incidenceSet (vertex x) ∩ S).ncard =
       ∑ e ∈ S.toFinset, (Finset.univ.filter fun x => e ∈ G.incidenceSet (vertex x)).card := by
-  calc
-    _ = ∑ x, (S.toFinset.filter fun e => e ∈ G.incidenceSet (vertex x)).card :=
-      Finset.sum_congr rfl fun x _ => by
-        rw [← ncard_coe_finset]
-        congr 1
-        ext e
-        simp [and_comm]
-    _ = _ := Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-      (fun x e => e ∈ G.incidenceSet (vertex x))
+  simpa only [coe_toFinset, Nat.cast_id, mul_one, Finset.sum_const, Nat.nsmul_eq_mul] using
+    Set.sum_ncard_inter_mul (fun x => G.incidenceSet (vertex x)) S.toFinset (fun _ => (1 : ℕ))
 
 /-- **Exact half-edge identity at threshold `t`.** On a loopless cubic multigraph,
 `2 * #{e | score e < t} + #{v ∈ lowSide | straddles t}` equals
@@ -297,11 +290,7 @@ private theorem two_mul_ncard_score_lt_eq [Finite V] [Finite E] {G : Multigraph 
     rw [sum_ncard_incidence_inter G (fun v : V => v) low, ncard_eq_toFinset_card']
     calc
       _ = ∑ _e ∈ low.toFinset, 2 := Finset.sum_congr rfl fun e _ => by
-        have hpair : (Finset.univ.filter fun v : V => e ∈ G.incidenceSet v) =
-            {G.src e, G.tgt e} := by
-          ext v
-          simp [mem_incidenceSet, eq_comm]
-        rw [hpair, Finset.card_pair (hloop e)]
+        rw [G.filter_incident_vertices, Finset.card_pair (hloop e)]
       _ = _ := by rw [Finset.sum_const, Nat.nsmul_eq_mul, Nat.mul_comm]
   omega
 

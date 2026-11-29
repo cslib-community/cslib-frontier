@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Set.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Counting a finite set by its fibers
@@ -19,6 +20,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 ## Main results
 
+* `Set.sum_ncard_inter_mul`: double counting weighted incidences within a finite set.
 * `Set.ncard_eq_sum_ncard_fiberwise`: a finite set mapped into a finset is the disjoint union of
   its fibers (`Finset.card_eq_sum_card_fiberwise`).
 * `Set.ncard_le_mul_ncard_image`: a finite set whose fibers under `f` have at most `n` elements
@@ -36,6 +38,22 @@ public section
 namespace Set
 
 variable {α β γ : Type*}
+
+open Classical in
+/-- Summing weighted intersections with a finite set counts each element with the weights of
+all sets containing it. -/
+theorem sum_ncard_inter_mul [Fintype β] {R : Type*} [Semiring R]
+    (A : β → Set α) (s : Finset α) (w : β → R) :
+    ∑ i, ((A i ∩ (s : Set α)).ncard : R) * w i = ∑ a ∈ s, ∑ i with a ∈ A i, w i := by
+  calc
+    _ = ∑ i, ∑ a ∈ s.bipartiteAbove (fun i a => a ∈ A i) i, w i :=
+      Finset.sum_congr rfl fun i _ => by
+        have hset : A i ∩ (s : Set α) = ↑(s.filter fun a => a ∈ A i) := by
+          ext a
+          simp [and_comm]
+        rw [hset, ncard_coe_finset, Finset.bipartiteAbove, Finset.sum_const, nsmul_eq_mul]
+    _ = _ := Finset.sum_sum_bipartiteAbove_eq_sum_sum_bipartiteBelow
+      (fun i a => a ∈ A i) (fun i _ => w i)
 
 /-- A set has fewer than `k` elements, counted with `encard`, exactly when it is finite with fewer
 than `k` elements counted with `ncard`. -/
