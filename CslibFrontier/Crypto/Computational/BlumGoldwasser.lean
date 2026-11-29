@@ -265,32 +265,8 @@ theorem blum_sq_inv_explicit {p q : ℕ} (h : Cslib.Crypto.IsBlumModulus p q) :
     rcases ht_odd with ⟨m, hm⟩
     simp only [blumSqrtExp, hm]
     omega
-  have hp_dvd : p - 1 ∣ 2 * blumOrder p q := by
-    refine ⟨2 * b + 1, ?_⟩
-    rw [ht_eq, hp1]; ring
-  have hq_dvd : q - 1 ∣ 2 * blumOrder p q := by
-    refine ⟨2 * a + 1, ?_⟩
-    rw [ht_eq, hq1]; ring
-  have hcop : p.Coprime q := (Nat.coprime_primes hp_prime hq_prime).mpr hpq
-  have hz_kill : ∀ z : (ZMod (p * q))ˣ, (z ^ 2) ^ blumOrder p q = 1 := by
-    intro z
-    rw [← pow_mul]
-    let e := ZMod.unitsChineseRemainder hcop
-    apply e.injective
-    rw [map_pow, map_one]
-    ext
-    · rcases hp_dvd with ⟨kp, hkp⟩
-      rw [hkp, pow_mul]
-      have hf : ((e z).1.val) ^ (p - 1) = 1 :=
-        ZMod.pow_card_sub_one_eq_one (Units.ne_zero (e z).1)
-      have hf' : (e z).1 ^ (p - 1) = 1 := Units.ext (by simpa using hf)
-      simp [hf']
-    · rcases hq_dvd with ⟨kq, hkq⟩
-      rw [hkq, pow_mul]
-      have hf : ((e z).2.val) ^ (q - 1) = 1 :=
-        ZMod.pow_card_sub_one_eq_one (Units.ne_zero (e z).2)
-      have hf' : (e z).2 ^ (q - 1) = 1 := Units.ext (by simpa using hf)
-      simp [hf']
+  have hz_kill : ∀ z : (ZMod (p * q))ˣ, (z ^ 2) ^ blumOrder p q = 1 :=
+    Cslib.Crypto.blum_sq_pow_eq_one p q ⟨⟨hp_prime, hp3⟩, ⟨hq_prime, hq3⟩, hpq⟩
   refine ⟨ht_odd, h2u, hz_kill, fun x hx ↦ ?_⟩
   rw [Cslib.Crypto.mem_quadResidueSet_iff] at hx
   rcases hx with ⟨z, rfl⟩
@@ -315,23 +291,31 @@ private lemma bgState_eq_pow (n : ℕ) (s₀ : (ZMod n)ˣ) (i : ℕ) :
 @[expose] def bgPadBit (n : ℕ) (x : List Bool) (s : (ZMod n)ˣ) : Bool :=
   (List.zipWith (fun b c ↦ b && c) x s.val.val.bits).foldl Bool.xor false
 
+/-- A Blum–Goldwasser ciphertext for a `k`-bit message under modulus `n`, carrying the random
+mask `mask`, the final squaring state `finalState = s_k`, and the masked message `bits`. -/
+structure BGCiphertext (n k : ℕ) where
+  /-- Random inner-product mask `x` for the Goldreich–Levin pad bits. -/
+  mask : List Bool
+  /-- Final squaring state `s_k = s₀ ^ (2 ^ k) mod n`. -/
+  finalState : (ZMod n)ˣ
+  /-- Masked message bits `m ⊕ S`. -/
+  bits : Fin k → Bool
+
 /-- **Blum–Goldwasser Public-Key Encryption**: given public Blum modulus `n`, random mask `x`,
-random seed `s₀ ∈ (ZMod n)ˣ`, and `k`-bit message `m`, outputs `(x, s_k, m ⊕ S)`. -/
+random seed `s₀ ∈ (ZMod n)ˣ`, and `k`-bit message `m`, outputs a `BGCiphertext n k`. -/
 @[expose] def bgEncrypt {k : ℕ} (n : ℕ) (x : List Bool) (s₀ : (ZMod n)ˣ) (m : Fin k → Bool) :
-    List Bool × (ZMod n)ˣ × (Fin k → Bool) :=
-  (x, bgState n s₀ k, fun i ↦ xor (m i) (bgPadBit n x (bgState n s₀ (i.val + 1))))
+    BGCiphertext n k :=
+  ⟨x, bgState n s₀ k, fun i ↦ xor (m i) (bgPadBit n x (bgState n s₀ (i.val + 1)))⟩
 
 /-- **Blum–Goldwasser Private-Key Decryption**: given secret Blum primes `(p, q)` and ciphertext
-`(x, s_k, ct)`, computes `t = (p - 1)(q - 1) / 4`, `u = (t + 1) / 2`, `v = u ^ (k - 1) % t`,
-recovers `s₁ = s_k ^ v`, regenerates `S_i`, and outputs `ct ⊕ S`. -/
-@[expose] def bgDecrypt {k : ℕ} (p q : ℕ)
-    (ct : List Bool × (ZMod (p * q))ˣ × (Fin k → Bool)) : Fin k → Bool :=
-  let (x, s_k, ct_bits) := ct
+`ct : BGCiphertext (p * q) k`, computes `t = (p - 1)(q - 1) / 4`, `u = (t + 1) / 2`,
+`v = u ^ (k - 1) % t`, recovers `s₁ = s_k ^ v`, regenerates `S_i`, and outputs `ct.bits ⊕ S`. -/
+@[expose] def bgDecrypt {k : ℕ} (p q : ℕ) (ct : BGCiphertext (p * q) k) : Fin k → Bool :=
   let t := blumOrder p q
   let u := blumSqrtExp p q
   let v := u ^ (k - 1) % t
-  let s₁ := s_k ^ v
-  fun i ↦ xor (ct_bits i) (bgPadBit (p * q) x (bgState (p * q) s₁ i.val))
+  let s₁ := ct.finalState ^ v
+  fun i ↦ xor (ct.bits i) (bgPadBit (p * q) ct.mask (bgState (p * q) s₁ i.val))
 
 /-- **Blum–Goldwasser Seed Recovery Theorem**: for any Blum modulus `n = p * q`, any `k ≥ 1`, and
 any initial seed `s₀ ∈ (ZMod (p * q))ˣ`, raising `s_k` to `v = u^(k - 1) mod t` recovers
