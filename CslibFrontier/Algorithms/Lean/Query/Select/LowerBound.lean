@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound.Certificate
-public import CslibFrontier.Algorithms.Lean.Query.Select.Correctness
+public import CslibFrontier.Algorithms.Lean.Query.Select.Defs
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
 public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.Bounds.DistinctInputs
+import CslibFrontier.Algorithms.Lean.Query.Select.Correctness
+import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Adversary
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Powerset
@@ -175,40 +177,6 @@ private theorem filter_le_eq_insert_filter_lt [DecidableEq α] {S : Finset α}
   · rintro (hzm | ⟨hzS, hnmz⟩)
     · exact ⟨hzm ▸ hm, hzm ▸ refl_of r m⟩
     · exact ⟨hzS, (total_of r m z).resolve_left hnmz⟩
-
-/-- Run an adaptive adversary starting from a chosen initial linear order `r₀`. -/
-private theorem exists_adversary_run_from {γ : Type} (p : FreeM (LEQuery α) γ)
-    (Inv : (α → α → Prop) → List (α × α) → Prop)
-    (r₀ : α → α → Prop) (hr₀ : IsLinearOrder α r₀) (hinit : Inv r₀ [])
-    (step : ∀ r, IsLinearOrder α r → ∀ T, Inv r T → ∀ a b,
-      ∃ s, IsLinearOrder α s ∧ (∀ c d, (c, d) ∈ T → (r c d ↔ s c d)) ∧ Inv s (T ++ [(a, b)])) :
-    ∃ f : α → α → Bool, IsLinearOrder α (fun a b => f a b = true) ∧
-      Inv (fun a b => f a b = true) (LEQuery.queriedPairs (LEQuery.oracleOf f) p) := by
-  classical
-  suffices go : ∀ (q : FreeM (LEQuery α) γ) T r, IsLinearOrder α r → Inv r T →
-      ∃ s, IsLinearOrder α s ∧ (∀ c d, (c, d) ∈ T → (r c d ↔ s c d)) ∧
-        Inv s (T ++ LEQuery.queriedPairs (LEQuery.oracleOf fun a b => decide (s a b)) q) by
-    obtain ⟨s, hs, -, h⟩ := go p [] r₀ hr₀ hinit
-    let f a b := decide (s a b)
-    have hf : (fun a b => f a b = true) = s := by funext a b; simp [f]
-    refine ⟨f, hf.symm ▸ hs, ?_⟩
-    rw [hf]
-    simpa using h
-  intro q
-  induction q with
-  | pure x => exact fun T r hr hT => ⟨r, hr, fun _ _ _ => Iff.rfl, by simpa using hT⟩
-  | lift_bind op cont ih =>
-    cases op with
-    | le a b =>
-      intro T r hr hT
-      obtain ⟨s, hs, hkeep, hstep⟩ := step r hr T hT a b
-      obtain ⟨u, hu, hfinal, hrun⟩ := ih (decide (s a b)) _ _ hs hstep
-      refine ⟨u, hu, fun c d hcd => (hkeep c d hcd).trans
-        (hfinal c d (List.mem_append_left _ hcd)), ?_⟩
-      have hans : decide (u a b) = decide (s a b) := decide_eq_decide.mpr
-        (hfinal a b (List.mem_append_right _ (List.mem_singleton_self _))).symm
-      rw [FreeM.bind_eq_bind, LEQuery.queriedPairs_liftBind, LEQuery.oracleOf_le, hans]
-      simpa only [List.append_assoc, List.singleton_append] using hrun
 
 /-! ## General-rank adversary lower bound: `n - 1 + min k (n - 1 - k)` -/
 
@@ -443,7 +411,7 @@ theorem SelectsRankOn.exists_adversary_le_countQueries {xs : List α} {k : ℕ}
       Nat.zero_le _, Nat.zero_le _, by simp, by simp, ?_, by simp, by simp, by simp⟩
     intro x hx z hz
     exact Or.inl (by simp [hx, hz])
-  obtain ⟨f, hr, hinv⟩ := exists_adversary_run_from p (AdvInv S k) r₀ hr₀ hinit
+  obtain ⟨f, hr, hinv⟩ := LEQuery.exists_adversary_run_from p (AdvInv S k) r₀ hr₀ hinit
     (fun r hr T hT a b => @adv_step α S k r hr T hT a b)
   refine ⟨f, hr, ?_⟩
   let r : α → α → Prop := fun a b => f a b = true
@@ -1481,10 +1449,7 @@ theorem SelectsRankOn.exists_fusseneggerGabow_le_countQueries {xs : List α} {k 
     obtain ⟨f, hf, hbound⟩ := fusseneggerGabow_left hflip hxs (by omega)
     let g : α → α → Bool := fun a b => f b a
     have hg : IsLinearOrder α (fun a b => g a b = true) :=
-      { refl := fun a => refl_of (fun x y => f x y = true) a
-        trans := fun _ _ _ h1 h2 => _root_.trans (r := fun x y => f x y = true) h2 h1
-        antisymm := fun _ _ h1 h2 => antisymm (r := fun x y => f x y = true) h2 h1
-        total := fun a b => total_of (fun x y => f x y = true) b a }
+      inferInstanceAs (IsLinearOrder α (Function.swap fun a b => f a b = true))
     have hcount : (flipQueries p).countQueries (LEQuery.oracleOf f) =
         p.countQueries (LEQuery.oracleOf g) := by
       rw [countQueries_flipQueries]

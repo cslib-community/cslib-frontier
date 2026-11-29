@@ -85,13 +85,6 @@ structure IsRankSelectAlg (rank : ℕ → ℕ)
 
 /-! ## Order-statistic cardinality facts -/
 
-private theorem isLinearOrder_swap (r : α → α → Prop) [IsLinearOrder α r] :
-    IsLinearOrder α (Function.swap r) where
-  refl a := refl_of r a
-  trans _ _ _ h1 h2 := _root_.trans (r := r) h2 h1
-  antisymm _ _ h1 h2 := antisymm (r := r) h2 h1
-  total a b := total_of r b a
-
 private theorem filter_eq_insert_filter_ne [DecidableEq α] {xs : List α} {m : α}
     (hm : m ∈ xs) (P : α → Prop) [DecidablePred P] (hPm : P m) :
     xs.toFinset.filter P = insert m (xs.toFinset.filter fun x => x ≠ m ∧ P x) := by
@@ -141,7 +134,7 @@ private theorem card_lt_and_gt_of_isOrderStatistic {r : α → α → Prop} [Dec
 
 /-- Reversing a linear order on a duplicate-free list complements zero-based order-statistic rank
 from `k` to `xs.length - 1 - k`. -/
-theorem isOrderStatistic_swap {r : α → α → Prop} [DecidableRel r] [IsLinearOrder α r]
+private theorem isOrderStatistic_swap {r : α → α → Prop} [DecidableRel r] [IsLinearOrder α r]
     {xs : List α} (hxs : xs.Nodup) {k : ℕ} {m : α} (hstat : xs.IsOrderStatistic r k m) :
     xs.IsOrderStatistic (Function.swap r) (xs.length - 1 - k) m := by
   classical
@@ -215,7 +208,6 @@ theorem SelectsRankOn.flip {xs : List α} {k : ℕ} {p : FreeM (LEQuery α) (Opt
     (hp : SelectsRankOn xs k p) (hxs : xs.Nodup) :
     SelectsRankOn xs (xs.length - 1 - k) (flipQueries p) := by
   intro r _ _ oracle horacle
-  have := isLinearOrder_swap r
   obtain ⟨y, hy, hstat⟩ := hp (Function.swap r) (flipOracle oracle) (fun a b => horacle b a)
   refine ⟨y, ?_, ?_⟩
   · rw [eval_flipQueries]; exact hy
@@ -350,7 +342,6 @@ theorem SelectsRankOn.observedPaths {xs : List α} {k : ℕ} {p : FreeM (LEQuery
       (∀ y ∈ xs, r m y → Relation.ReflTransGen (SecondMin.ObservedBefore r T) m y) := by
   obtain ⟨m, hm, hstat⟩ := hp r oracle horacle
   refine ⟨m, hm, hstat, observedPath_to_output hp hxs r oracle horacle hm hstat, ?_⟩
-  have := isLinearOrder_swap r
   have hflip := hp.flip hxs
   have hm' : (flipQueries p).eval (flipOracle oracle) = some m := by
     rw [eval_flipQueries]
