@@ -245,20 +245,20 @@ theorem ladder_mem_box {R₁ R₂ R₃ C₁ C₂ C₃ : ℝ} (hR₁ : Within 100
   have cc := fun {C : ℝ} (h : Within (1 / 1000000) C) =>
     inv_bounds (l := 20000000 / 21) (h := 20000000 / 19) (by norm_num) h (by norm_num)
       (by norm_num)
-  refine ⟨fun j => ?_, fun j => ?_⟩ <;> fin_cases j <;> simp [ladderLo, ladderHi] <;>
+  refine ⟨fun j => ?_, fun j => ?_⟩ <;> fin_cases j <;>
     first
-      | simpa using (g hR₁).1
-      | simpa using (g hR₁).2
-      | simpa using (g hR₂).1
-      | simpa using (g hR₂).2
-      | simpa using (g hR₃).1
-      | simpa using (g hR₃).2
-      | simpa using (cc hC₁).1
-      | simpa using (cc hC₁).2
-      | simpa using (cc hC₂).1
-      | simpa using (cc hC₂).2
-      | simpa using (cc hC₃).1
-      | simpa using (cc hC₃).2
+      | exact (g hR₁).1
+      | exact (g hR₁).2
+      | exact (g hR₂).1
+      | exact (g hR₂).2
+      | exact (g hR₃).1
+      | exact (g hR₃).2
+      | exact (cc hC₁).1
+      | exact (cc hC₁).2
+      | exact (cc hC₂).1
+      | exact (cc hC₂).2
+      | exact (cc hC₃).1
+      | exact (cc hC₃).2
 
 /-- **Quadratic stability of the RC ladder under ±5 % tolerances.** There is a constant `M` such
 that, for every way the six component values vary in time within ±5 % of nominal, every solution
