@@ -289,13 +289,6 @@ private theorem corruptRouter_handle {n : ℕ} {In Out NetQ NetR : Type} (C : Fi
     ((corruptRouter C P).handle q).run s = ((routeCorrupt C P).handle q).run s := by
   rcases q with ⟨i, x⟩ | q <;> rfl
 
-/-- Lowering distributes over sequencing. -/
-private theorem lowerWith_bind {ι α β : Type} {E : ι → Type} (I : WordInterface E) (b : ℕ)
-    (x : ProbOracleComp E α) (k : α → ProbOracleComp E β) :
-    ProbOracleComp.lowerWith I b (x >>= k) =
-      ProbOracleComp.lowerWith I b x >>= fun a => ProbOracleComp.lowerWith I b (k a) :=
-  ProbOracleComp.simulate_bind _ _ _
-
 /-! ### The resources: cut replies, the real resource, frozen states -/
 
 /-- An activation of the forger's resource, with its state type spelled out. -/
@@ -450,10 +443,9 @@ private theorem lowerWith_forgeAct (S : WordSignatureScheme) (κ : ℕ) (C : Fin
   rcases hybAct_step κ C b q p with ⟨x, hx, hx'⟩ | ⟨rq, g, g', hg, hg', hcut⟩
   · rw [forgeAct_of_pure S κ C hx, forgeAct_of_pure S κ C hx']
     rfl
-  · rw [forgeAct_of_query S κ C hg, forgeAct_of_query S κ C hg', lowerWith_bind,
-      lowerWith_forgeRes]
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, map_bind, map_pure,
-      bind_map_left, hcut]
+  · rw [forgeAct_of_query S κ C hg, forgeAct_of_query S κ C hg', ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind, ← ProbOracleComp.lowerWith, lowerWith_forgeRes]
+    simp only [ProbOracleComp.simulate_pure, map_bind, map_pure, bind_map_left, hcut]
 
 /-! ### Step functions on the joint state of the machine and the signing oracle -/
 
@@ -916,6 +908,5 @@ theorem eval_eufCmaGame_sigCutForger (S : WordSignatureScheme) (C : Finset (Fin 
       (fun y : Option (List Bool × List Bool) × List (List Bool) =>
         (y.1.getD ([], []), y.2))).symm.trans
     (congrArg (PMF.map _) hcore.symm)).trans (PMF.map_comp _ _ _)
-
 
 end Cslib.Crypto.Protocols.UC
