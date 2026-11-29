@@ -347,6 +347,14 @@ theorem totalConditionedSome_of_not_exists (attempt : ProbComp (Option α))
   dsimp only [totalConditionedSome]
   exact dite_eq_right_of_eq_false (eq_false hnot)
 
+private theorem setOf_not_isSome_eq :
+    {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
+  ext o; cases o <;> simp
+
+private theorem setOf_isSome_compl_eq :
+    ({o : Option α | o.isSome = true}ᶜ : Set (Option α)) = {none} := by
+  ext o; cases o <;> simp
+
 /-- Every outcome in the support of `retrySome attempt fuel` is either `none` or a supported
 `some a` of `attempt`. -/
 theorem mem_support_eval_retrySome {attempt : ProbComp (Option α)} {fuel : ℕ} {a : α}
@@ -375,9 +383,7 @@ private theorem eval_retry_none_eq (attempt : ProbComp (Option α)) (fuel : ℕ)
       (ProbComp.eval attempt none) ^ fuel := by
   rw [ProbComp.eval_eq_evalWith, evalWith_retry_none]
   congr 1
-  have hset : {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
-    ext o
-    cases o <;> simp
+  have hset := setOf_not_isSome_eq (α := α)
   rw [hset, PMF.toOuterMeasure_apply_singleton]
   rfl
 
@@ -423,8 +429,7 @@ theorem eval_retrySome_some (attempt : ProbComp (Option α)) (fuel : ℕ) (a : �
 private lemma toOuterMeasure_isSome_eq_one_sub (attempt : ProbComp (Option α)) :
     (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} =
       1 - ProbComp.eval attempt none := by
-  have hset : ({o : Option α | o.isSome = true}ᶜ : Set (Option α)) = {none} := by
-    ext o; cases o <;> simp
+  have hset := setOf_isSome_compl_eq (α := α)
   have hc := Probability.PMF.toOuterMeasure_add_compl_ennreal
     (ProbComp.eval attempt) {o : Option α | o.isSome = true}
   rw [hset, PMF.toOuterMeasure_apply_singleton] at hc
@@ -470,7 +475,7 @@ theorem eval_retrySome_some_eq_conditioned (attempt : ProbComp (Option α))
     _ = ProbComp.eval attempt (some a) * (1 - p)⁻¹ *
           ((1 - p) * ∑ i ∈ Finset.range fuel, p ^ i) := by ring
     _ = (1 - p ^ fuel) * (ProbComp.eval attempt (some a) * (1 - p)⁻¹) := by
-        rw [ENNReal.one_sub_mul_geom_sum_ennreal hp fuel, mul_comm]
+        rw [ENNReal.one_sub_mul_geom_sum hp fuel, mul_comm]
 
 /-- Zero conditional bias: whenever `retrySome attempt fuel` has positive acceptance probability,
 conditioning it on `o.isSome = true` produces the exact same distribution as
@@ -496,12 +501,7 @@ theorem filter_eval_retrySome_isSome (attempt : ProbComp (Option α))
   have hpgood_ne0 := toOuterMeasure_isSome_ne_zero attempt hgood
   have hpgood_eq := toOuterMeasure_isSome_eq_one_sub attempt
   have hp_eq : p = 1 - (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} := by
-    have hc := Probability.PMF.toOuterMeasure_add_compl_ennreal
-      (ProbComp.eval attempt) {o : Option α | o.isSome = true}
-    have hset : ({o : Option α | o.isSome = true}ᶜ : Set (Option α)) = {none} := by
-      ext o; cases o <;> simp
-    rw [hset, PMF.toOuterMeasure_apply_singleton] at hc
-    exact ENNReal.eq_sub_of_add_eq' ENNReal.one_ne_top (by rwa [add_comm] at hc)
+    rw [hpgood_eq, ENNReal.sub_sub_cancel ENNReal.one_ne_top (PMF.coe_le_one _ _)]
   have hpn1 : p < 1 := by
     rw [hp_eq]
     exact ENNReal.sub_lt_self ENNReal.one_ne_top one_ne_zero hpgood_ne0

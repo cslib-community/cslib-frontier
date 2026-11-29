@@ -20,7 +20,7 @@ Provides the telescoping identity `(1 - p) * ∑ i ∈ Finset.range n, p ^ i = 1
 
 ## Main results
 
-* `ENNReal.one_sub_mul_geom_sum_ennreal`: finite geometric-sum telescoping identity for `p ≤ 1` in
+* `ENNReal.one_sub_mul_geom_sum`: finite geometric-sum telescoping identity for `p ≤ 1` in
   `ℝ≥0∞`.
 -/
 
@@ -32,7 +32,7 @@ namespace ENNReal
 
 /-- Finite geometric-series telescoping identity in `ℝ≥0∞`: for `p ≤ 1`,
 `(1 - p) * ∑ i ∈ Finset.range t, p ^ i = 1 - p ^ t`. -/
-theorem one_sub_mul_geom_sum_ennreal {p : ℝ≥0∞} (hp : p ≤ 1) (t : ℕ) :
+theorem one_sub_mul_geom_sum {p : ℝ≥0∞} (hp : p ≤ 1) (t : ℕ) :
     (1 - p) * ∑ i ∈ Finset.range t, p ^ i = 1 - p ^ t := by
   induction t with
   | zero => simp

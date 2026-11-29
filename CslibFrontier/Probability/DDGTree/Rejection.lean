@@ -265,7 +265,7 @@ theorem runTrials_some_of_singleLaw {spec : BlockRejectionSpec α} {target : PMF
     (h : ∀ a, spec.singleLaw (some a) = spec.acceptProb * target a) (t : ℕ) (a : α) :
     spec.runTrials t (some a) = (1 - spec.rejectProb ^ t) * target a := by
   rw [runTrials_some, h a, mul_right_comm, acceptProb,
-    ENNReal.one_sub_mul_geom_sum_ennreal spec.rejectProb_le_one t]
+    ENNReal.one_sub_mul_geom_sum spec.rejectProb_le_one t]
 
 /-- Capped `t`-trial sampler substituting `fallback` if all `t` blocks reject. -/
 @[expose] noncomputable def runCapped (spec : BlockRejectionSpec α) (fallback : α) (t : ℕ) :

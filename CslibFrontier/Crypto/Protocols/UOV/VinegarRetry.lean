@@ -40,17 +40,25 @@ retry-cap lifting across `TrapdoorPreimageSystem` and `HashAndSign` reductions.
 
 ## Model scope and idealizations
 
-* **Independent uniform vinegar draws vs. XOF counter expansion.** Real UOV (`UOV.Sign`,
-  [UOV2026], Figure 2, pp. 16–17) derives each candidate vinegar vector deterministically from a
-  secret seed, message digest, salt, and retry counter `ctr` using an extendable-output function
-  (XOF). Here `blockVinegarAttempt` models each retry as an independent uniform sample
-  `u ← Uniform(𝔽^v)`, and `blockKeyGen` samples algebraic `BlockKeyMaterial` directly without
-  key-seed XOF expansion, byte packing, or signature serialization. Replacing pseudorandom XOF draws
-  by uniform draws is not bridged here.
-* **Illustrative `K = 256` bounds.** The concrete 256-retry bounds
-  (`f256_singularMatrixProb_pow_256_lt` and `f16_singularMatrixProb_pow_256_lt`) analyze an
-  illustrative byte-counter cap `K = 256`, whereas [UOV2026] Figure 2 writes an abstract retry loop
-  without hardcoding `256`.
+* **Independent uniform vinegar draws vs. `Expand_v` counter expansion.** Real UOV (`UOV.Sign`,
+  [UOV2026], §3.2.3, p. 15; Figure 2, p. 16) derives each candidate vinegar vector
+  deterministically from a secret seed, `message`, `salt`, and retry counter `ctr` using
+  `Expand_v` (modeled via PRF security in §3.2.2, p. 14). Here `blockVinegarAttempt` models each
+  retry as an independent uniform sample `u ← Uniform(𝔽^v)`, and `blockKeyGen` samples algebraic
+  `BlockKeyMaterial` directly without key-seed XOF expansion, byte packing, or signature
+  serialization. Replacing pseudorandom `Expand_v` draws by uniform draws is not bridged here.
+* **Figure 2 `K = 256` retry bound.** [UOV2026] Figure 2 (line 3, p. 16) explicitly fixes
+  `ctr = 0 upto 255` (`K = 256` attempts; prose §3.2.3, p. 15 does not fix `K`). The concrete
+  bounds (`f256_singularMatrixProb_pow_256_lt` and `f16_singularMatrixProb_pow_256_lt`) evaluate
+  this exact `K = 256` cap.
+* **Markov bad-key floor `((q - 1)⁻¹) / τ`.** Because
+  `uniform_mixedBlock_vinegar_singularity_le` gives a per-key-pair average failure bound of
+  `|𝔽|⁻¹ ^ v + (|𝔽| - 1)⁻¹`, the Markov key-tail bounds
+  (`advantage_psExperimentReal_blockKeyRetry_cap_le` and
+  `advantage_psExperimentReal_blockKeyRetry_conditioned_le`) carry an irreducible
+  `((|𝔽| - 1)⁻¹) / τ` floor (`≈ 2⁻⁸ / τ` over `UOV.F256`, `≈ 2⁻³·⁹ / τ` over `UOV.F16`), not
+  exponential decay in `v`. Tightening this via variance/Chernoff concentration over `u` is open
+  (#4987).
 
 ## Main definitions
 
@@ -63,8 +71,9 @@ retry-cap lifting across `TrapdoorPreimageSystem` and `HashAndSign` reductions.
   `Cslib.Crypto.UOV.blockKeyTrapdoorSystem`: bounded-retry `BlockKeyMaterial` signing and its
   concrete `TrapdoorPreimageSystem` instantiation.
 * `Cslib.Crypto.UOV.goodVinegars`, `Cslib.Crypto.UOV.nonsingularPreimages`,
-  `Cslib.Crypto.UOV.vinegarSingularityProb`: invertible vinegar set, matching target preimage set,
-  and per-key failure probability.
+  `Cslib.Crypto.UOV.equivGoodVinegarsNonsingularPreimages`,
+  `Cslib.Crypto.UOV.vinegarSingularityProb`: invertible vinegar set, target preimage set,
+  explicit bijection between them, and per-key failure probability.
 * `Cslib.Crypto.UOV.HashAndSign.retryTrapdoorSystem`: lifts any single-attempt
   `TrapdoorPreimageSystem` to `fuel` bounded retries via `OracleComp.retrySome`.
 
@@ -76,7 +85,6 @@ retry-cap lifting across `TrapdoorPreimageSystem` and `HashAndSign` reductions.
   `1 - ∏ k < m, (1 - q⁻¹ ^ (k + 1))`, its uniform upper bound `(q - 1)⁻¹`, and concrete 256-retry
   bounds for `UOV.F256` (`< 2⁻¹ ^ 2046`) and `UOV.F16` (`< 2⁻¹ ^ 1000`).
 * `Cslib.Crypto.UOV.blockVinegarRetrySign_sound`,
-  `Cslib.Crypto.UOV.equivGoodVinegarsNonsingularPreimages`,
   `Cslib.Crypto.UOV.filter_blockVinegarRetrySign_eq_uniform`: accepted signatures satisfy
   `key.publicMap s = target` and conditioned acceptance is exact uniform over
   `nonsingularPreimages key target`.
@@ -84,7 +92,7 @@ retry-cap lifting across `TrapdoorPreimageSystem` and `HashAndSign` reductions.
   `Cslib.Crypto.UOV.uniform_mixedBlock_vinegar_singularity_le`,
   `Cslib.Crypto.UOV.uniform_mixedBlock_markov_vinegarSingularity_le`: uniform-`mixedBlock` signing
   matrix uniformity, joint `(mixedBlock, u)` failure bound `|𝔽|⁻¹ ^ v + (|𝔽| - 1)⁻¹`, and Markov
-  bad-key tail bound.
+  bad-key tail bound (`ℝ≥0∞`-valued).
 * `Cslib.Crypto.UOV.HashAndSign.advantage_psExperimentReal_retry_cap_le`,
   `Cslib.Crypto.UOV.HashAndSign.advantage_psExperimentReal_retry_conditioned_le`,
   `Cslib.Crypto.UOV.HashAndSign.advantage_psExperiment_retry_shift_le`: unconditional
@@ -380,11 +388,11 @@ end ConcreteFieldBounds
 section BlockKeyVinegarRetry
 
 /-- Extract the last `m` coordinates (`x ∈ R^m`) from `s ∈ R^{v + m}`. -/
-@[expose] def extractOil {R : Type*} {v m : ℕ} (s : Fin (v + m) → R) : Fin m → R :=
+def extractOil {R : Type*} {v m : ℕ} (s : Fin (v + m) → R) : Fin m → R :=
   fun j => s (Fin.natAdd v j)
 
 /-- Recover the vinegar component `u = s_{0..v} - O *ᵥ x` from `s = [u + O x; x]`. -/
-@[expose] def extractVinegar {R : Type*} [CommRing R] {v m : ℕ}
+def extractVinegar {R : Type*} [CommRing R] {v m : ℕ}
     (O : Matrix (Fin v) (Fin m) R) (s : Fin (v + m) → R) : Fin v → R :=
   (fun i => s (Fin.castAdd m i)) - O *ᵥ extractOil s
 
@@ -417,7 +425,7 @@ theorem signatureVector_extractVinegar_extractOil {R : Type*} [CommRing R] {v m 
 
 /-- Equivalence `(u, x) ≃ signatureVector O u x` parameterizing `Fin (v + m) → R` by vinegar and
 oil coordinates. -/
-@[expose] def equivVinegarOil {R : Type*} [CommRing R] (v m : ℕ)
+def equivVinegarOil {R : Type*} [CommRing R] (v m : ℕ)
     (O : Matrix (Fin v) (Fin m) R) : ((Fin v → R) × (Fin m → R)) ≃ (Fin (v + m) → R) where
   toFun ux := signatureVector O ux.1 ux.2
   invFun s := (extractVinegar O s, extractOil s)
@@ -431,7 +439,7 @@ variable {𝔽 : Type} [Field 𝔽] [DecidableEq 𝔽] {v m : ℕ}
 
 /-- Solve for the unique oil vector `x` when `key.signingSystemMatrix u` is invertible (`det ≠ 0`),
 returning `some (signatureVector key.oilMatrix u x)` and `none` otherwise. -/
-@[expose] noncomputable def solveBlockSignature (key : BlockKeyMaterial 𝔽 v m)
+noncomputable def solveBlockSignature (key : BlockKeyMaterial 𝔽 v m)
     (target : Fin m → 𝔽) (u : Fin v → 𝔽) : Option (Fin (v + m) → 𝔽) :=
   if (key.signingSystemMatrix u).det ≠ 0 then
     some (signatureVector key.oilMatrix u
@@ -527,13 +535,13 @@ theorem card_nonsingularPreimages (key : BlockKeyMaterial 𝔽 v m) (target : Fi
   exact Fintype.card_congr (equivGoodVinegarsNonsingularPreimages key target).symm
 
 /-- One random-vinegar signing attempt: sample `u ← Uniform(𝔽^v)` and run `solveBlockSignature`. -/
-@[expose] noncomputable def blockVinegarAttempt (key : BlockKeyMaterial 𝔽 v m)
+noncomputable def blockVinegarAttempt (key : BlockKeyMaterial 𝔽 v m)
     (target : Fin m → 𝔽) : ProbComp (Option (Fin (v + m) → 𝔽)) := do
   let u ← ProbComp.uniform (Fin v → 𝔽)
   return solveBlockSignature key target u
 
 /-- `fuel`-attempt bounded vinegar retry signing for `BlockKeyMaterial`. -/
-@[expose] noncomputable def blockVinegarRetrySign (key : BlockKeyMaterial 𝔽 v m)
+noncomputable def blockVinegarRetrySign (key : BlockKeyMaterial 𝔽 v m)
     (target : Fin m → 𝔽) (fuel : ℕ) : ProbComp (Option (Fin (v + m) → 𝔽)) :=
   retrySome (blockVinegarAttempt key target) fuel
 
@@ -903,7 +911,7 @@ private theorem sum_vinegarSingularityProb_le {𝔽 : Type} [Field 𝔽] [Fintyp
 /-- Markov key-tail bound in `ℝ≥0∞`: for any `t : ℝ≥0∞` (`t ≠ 0`), under uniform `mixedBlock`
 (for any fixed `O`, `P₁`), the fraction of keys whose per-key `vinegarSingularityProb` is at least
 `t` is at most `(|𝔽|⁻¹ ^ v + (|𝔽| - 1)⁻¹) / t`. -/
-theorem uniform_mixedBlock_markov_vinegarSingularity_ennreal_le {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
+theorem uniform_mixedBlock_markov_vinegarSingularity_le {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
     {v m : ℕ} (O : Matrix (Fin v) (Fin m) 𝔽)
     (P₁ : Fin m → Matrix (Fin v) (Fin v) 𝔽) (hP₁ : ∀ i, (P₁ i).IsUpperTriangular)
     {t : ℝ≥0∞} (ht0 : t ≠ 0) (ht_top : t ≠ ⊤) :
@@ -916,54 +924,6 @@ theorem uniform_mixedBlock_markov_vinegarSingularity_ennreal_le {𝔽 : Type} [F
   have hsum := sum_vinegarSingularityProb_le O P₁ hP₁
   rw [ENNReal.le_div_iff_mul_le (Or.inl ht0) (Or.inl ht_top), mul_comm]
   exact hmarkov.trans hsum
-
-/-- Markov key-tail bound: under uniform `mixedBlock` (for any fixed `O`, `P₁`), the fraction of
-keys whose per-key `vinegarSingularityProb` is at least `τ > 0` is at most
-`((|𝔽| : ℝ)⁻¹ ^ v + (|𝔽| - 1 : ℝ)⁻¹) / τ`. -/
-theorem uniform_mixedBlock_markov_vinegarSingularity_le {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
-    {v m : ℕ} (O : Matrix (Fin v) (Fin m) 𝔽)
-    (P₁ : Fin m → Matrix (Fin v) (Fin v) 𝔽) (hP₁ : ∀ i, (P₁ i).IsUpperTriangular)
-    {τ : ℝ} (hτ : 0 < τ) :
-    ((PMF.uniformOfFintype (Fin m → Matrix (Fin v) (Fin m) 𝔽)).toOuterMeasure
-      {P₂ | τ ≤ (vinegarSingularityProb (BlockKeyMaterial.mk O P₁ P₂ hP₁)).toReal}).toReal ≤
-      (((Fintype.card 𝔽 : ℝ)⁻¹) ^ v + ((Fintype.card 𝔽 : ℝ) - 1)⁻¹) / τ := by
-  classical
-  set P := PMF.uniformOfFintype (Fin m → Matrix (Fin v) (Fin m) 𝔽)
-  let f : (Fin m → Matrix (Fin v) (Fin m) 𝔽) → ℝ := fun P₂ =>
-    (vinegarSingularityProb (BlockKeyMaterial.mk O P₁ P₂ hP₁)).toReal
-  have hf0 : ∀ P₂, 0 ≤ f P₂ := fun _ => ENNReal.toReal_nonneg
-  have hf1 : ∀ P₂, f P₂ ≤ 1 := fun P₂ =>
-    Probability.PMF.toOuterMeasure_toReal_le_one (PMF.uniformOfFintype (Fin v → 𝔽))
-      {u | ¬ IsUnit ((BlockKeyMaterial.mk O P₁ P₂ hP₁).signingSystemMatrix u).det}
-  refine (Probability.PMF.toOuterMeasure_toReal_le_tsum_div P hf0 hf1 hτ).trans ?_
-  refine div_le_div_of_nonneg_right ?_ hτ.le
-  have hjoint := sum_vinegarSingularityProb_le O P₁ hP₁
-  have hq2 : 2 ≤ Fintype.card 𝔽 := Fintype.one_lt_card
-  have hcard_ne0 : (Fintype.card 𝔽 : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hcard1_ne0 : ((Fintype.card 𝔽 - 1 : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hne_top :
-      ((Fintype.card 𝔽 : ℝ≥0∞)⁻¹ ^ v + ((Fintype.card 𝔽 - 1 : ℕ) : ℝ≥0∞)⁻¹) ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr hcard_ne0),
-      ENNReal.inv_ne_top.mpr hcard1_ne0⟩
-  have hreal := ENNReal.toReal_mono hne_top hjoint
-  have hfin : ∀ P₂ ∈ (Finset.univ : Finset (Fin m → Matrix (Fin v) (Fin m) 𝔽)),
-      P P₂ * vinegarSingularityProb (BlockKeyMaterial.mk O P₁ P₂ hP₁) ≠ ⊤ :=
-    fun P₂ _ => ENNReal.mul_ne_top (P.apply_ne_top P₂) (Probability.PMF.toOuterMeasure_ne_top _ _)
-  rw [tsum_fintype, ENNReal.toReal_sum hfin] at hreal
-  rw [tsum_fintype]
-  have hlhs :
-      (∑ P₂ : Fin m → Matrix (Fin v) (Fin m) 𝔽, (P P₂).toReal * f P₂) =
-        ∑ P₂ : Fin m → Matrix (Fin v) (Fin m) 𝔽,
-          (P P₂ * vinegarSingularityProb (BlockKeyMaterial.mk O P₁ P₂ hP₁)).toReal := by
-    refine Finset.sum_congr rfl fun P₂ _ => ?_
-    exact (ENNReal.toReal_mul).symm
-  rw [hlhs]
-  refine hreal.trans_eq ?_
-  have hcard1 : ((Fintype.card 𝔽 - 1 : ℕ) : ℝ) = (Fintype.card 𝔽 : ℝ) - 1 := by
-    rw [Nat.cast_sub (by omega), Nat.cast_one]
-  rw [ENNReal.toReal_add (ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr hcard_ne0))
-    (ENNReal.inv_ne_top.mpr hcard1_ne0), ENNReal.toReal_pow, ENNReal.toReal_inv,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast, hcard1]
 
 /-- Key generator for `BlockKeyMaterial 𝔽 v m`: draws the secret oil matrix `O`, upper-triangular
 vinegar blocks `P₁`, and mixed blocks `P₂` independently and uniformly, returning
@@ -1049,7 +1009,7 @@ theorem closeTo_sampleRealPair_retry_conditioned [Fintype Target] [Nonempty Targ
   refine CloseTo.bind_right (PMF.uniformOfFintype Target) fun y _ => ?_
   exact (closeTo_retrySome_totalConditionedSome (base.invert sk y) fuel (hfail y)).map (y, ·)
 
-/-- **Retry-cap lifting on `psExperimentReal`.** Replacing `K₁` retries by `K₂` retries changes
+/-- Retry-cap lifting on `psExperimentReal`: replacing `K₁` retries by `K₂` retries changes
 the distinguishing advantage of any `Q`-query `PSDistinguisher` by at most `Q * q ^ min K₁ K₂`,
 unconditionally whenever single-attempt inversion fails with probability at most `q` on every
 supported secret key and target. -/
@@ -1071,7 +1031,7 @@ theorem advantage_psExperimentReal_retry_cap_le [Fintype Target] [Nonempty Targe
       simpa only [ENNReal.coe_pow] using closeTo_sampleRealPair_retryTrapdoorSystem base
         (hfail keys hkeys) K₁ K₂
 
-/-- **Exact conditioned-`PMF` lifting on `psExperimentReal`.** Unconditionally for any `Q`-query
+/-- Exact conditioned-`PMF` lifting on `psExperimentReal`: unconditionally for any `Q`-query
 `PSDistinguisher`, running `psExperimentReal (retryTrapdoorSystem base K) D` is within
 `Q * q ^ K` of answering `D`'s queries with rejection-free `totalConditionedSome`. -/
 theorem advantage_psExperimentReal_retry_conditioned_le [Fintype Target] [Nonempty Target]
@@ -1164,7 +1124,7 @@ private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [
       (∑' P₂, P P₂ * err P₂) ≤
         (((Q : ℝ≥0) * τ ^ Kexp +
           (((Fintype.card 𝔽 : ℝ≥0)⁻¹) ^ v + ((Fintype.card 𝔽 - 1 : ℕ) : ℝ≥0)⁻¹) / τ : ℝ≥0)) := by
-    have hmarkov := uniform_mixedBlock_markov_vinegarSingularity_ennreal_le O P₁.val P₁.property
+    have hmarkov := uniform_mixedBlock_markov_vinegarSingularity_le O P₁.val P₁.property
       (t := (τ : ℝ≥0∞)) (ENNReal.coe_ne_zero.mpr hτ.ne') ENNReal.coe_ne_top
     have hpt : ∀ P₂,
         P P₂ * err P₂ ≤
@@ -1219,12 +1179,14 @@ private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [
     simpa only [retryTrapdoorSystem, blockKeyTrapdoorSystem, blockKeyGen,
       OracleComp.evalWith_eq_interpret, ENNReal.coe_natCast] using hLip
 
-/-- **Concrete `BlockKeyMaterial` Markov bad-key + retry-cap lifting on `psExperimentReal`.**
-Over the concrete key distribution `blockKeyGen 𝔽 v m`, shifting retry cap from `K₁` to `K₂` moves
-any `Q`-query `PSDistinguisher`'s output by at most
-`Q * τ ^ min K₁ K₂ + (|𝔽|⁻¹ ^ v + (|𝔽| - 1)⁻¹) / τ` for every threshold `τ > 0`, combining
-`uniform_mixedBlock_markov_vinegarSingularity_le` with `closeTo_sampleRealPair_retryTrapdoorSystem`
-without any per-key `hgood` assumption. -/
+/-- Concrete `BlockKeyMaterial` Markov bad-key + retry-cap lifting on `psExperimentReal`: over
+`blockKeyGen 𝔽 v m`, shifting the retry cap from `K₁` to `K₂` moves any `Q`-query
+`PSDistinguisher`'s output by at most `Q * τ ^ min K₁ K₂ + (|𝔽|⁻¹ ^ v + (|𝔽| - 1)⁻¹) / τ` for
+every threshold `τ > 0`, combining `uniform_mixedBlock_markov_vinegarSingularity_le` with
+`closeTo_sampleRealPair_retryTrapdoorSystem` without any per-key `hgood` assumption. Because the
+joint failure bound retains `(q - 1)⁻¹` (`≈ 2⁻⁸` over `UOV.F256`, `≈ 2⁻³·⁹` over `UOV.F16`), this
+Markov tail carries an irreducible `((q - 1)⁻¹) / τ` floor rather than exponential decay in `v`;
+tightening via variance/Chernoff concentration over `u` is tracked in #4987. -/
 theorem advantage_psExperimentReal_blockKeyRetry_cap_le {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
     [DecidableEq 𝔽] {v m : ℕ}
     (D : PSDistinguisher (MultivariateQuadraticMap 𝔽 (Fin (v + m)) (Fin m))
@@ -1248,11 +1210,13 @@ theorem advantage_psExperimentReal_blockKeyRetry_cap_le {𝔽 : Type} [Field �
   simpa only [psExperimentReal, retryTrapdoorSystem, blockKeyTrapdoorSystem, ProbComp.eval_bind,
     ProbOracleComp.eval_run, OracleComp.evalWith_eq_interpret] using hclose
 
-/-- **Concrete `BlockKeyMaterial` Markov bad-key + conditioned-`PMF` lifting on
-`psExperimentReal`.** Over `blockKeyGen 𝔽 v m`, replacing `K`-retry `blockVinegarRetrySign` by
-rejection-free `totalConditionedSome (blockVinegarAttempt key target)` changes any `Q`-query
-`PSDistinguisher`'s acceptance probability by at most
-`Q * τ ^ K + (|𝔽|⁻¹ ^ v + (|𝔽| - 1)⁻¹) / τ` for every threshold `τ > 0`. -/
+/-- Concrete `BlockKeyMaterial` Markov bad-key + conditioned-`PMF` lifting on `psExperimentReal`:
+over `blockKeyGen 𝔽 v m`, replacing `K`-retry `blockVinegarRetrySign` by rejection-free
+`totalConditionedSome (blockVinegarAttempt key target)` changes any `Q`-query `PSDistinguisher`'s
+acceptance probability by at most `Q * τ ^ K + (|𝔽|⁻¹ ^ v + (|𝔽| - 1)⁻¹) / τ` for every
+threshold `τ > 0`. Like `advantage_psExperimentReal_blockKeyRetry_cap_le`, this Markov bound carries
+an irreducible `((q - 1)⁻¹) / τ` floor (`≈ 2⁻⁸ / τ` over `UOV.F256`, `≈ 2⁻³·⁹ / τ` over `UOV.F16`;
+variance/Chernoff tightening is tracked in #4987). -/
 theorem advantage_psExperimentReal_blockKeyRetry_conditioned_le {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
     [DecidableEq 𝔽] {v m : ℕ}
     (D : PSDistinguisher (MultivariateQuadraticMap 𝔽 (Fin (v + m)) (Fin m))

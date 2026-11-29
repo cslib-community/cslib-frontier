@@ -20,8 +20,8 @@ Exercises `Cslib.Crypto.UOV.VinegarRetry` through an ordinary module import:
   alongside biased-coin zero conditional bias and `CloseTo` cap comparison;
 * concrete `(v = 2, m = 2)` `BlockKeyMaterial` over `ZMod 2` with both singular (`0`) and
   invertible (`![0, 1]`) vinegar vectors, exact uniformity over `nonsingularPreimages`,
-  unconditional uniform-`mixedBlock` bounds over `ZMod 2` and `UOV.F256`, and concrete Markov
-  bad-key lifting over `blockKeyGen` via `blockKeyTrapdoorSystem`;
+  unconditional uniform-`mixedBlock` bounds and concrete Markov bad-key lifting over `UOV.F256`
+  via `blockKeyGen` and `blockKeyTrapdoorSystem`;
 * concrete `TrapdoorPreimageSystem` (`halfFailSys` over `ZMod 5`) with a `2`-query
   `PSDistinguisher` and a concrete `1`-signing-query `ROMSignature.Forger`, instantiating
   `advantage_psExperimentReal_retry_cap_le`, `advantage_psExperimentReal_retry_conditioned_le`,
@@ -179,67 +179,89 @@ example {v m : ℕ} (O : Matrix (Fin v) (Fin m) F256) (P₁ : Fin m → Matrix (
   rw [hcard] at h
   exact h.trans_eq (by norm_num)
 
-example {v m : ℕ} (O : Matrix (Fin v) (Fin m) (ZMod 2))
-    (P₁ : Fin m → Matrix (Fin v) (Fin v) (ZMod 2)) (hP₁ : ∀ i, (P₁ i).IsUpperTriangular) :
-    ((PMF.uniformOfFintype (Fin m → Matrix (Fin v) (Fin m) (ZMod 2))).toOuterMeasure
-      {P₂ | (1 / 2 : ℝ) ≤
-        (vinegarSingularityProb (BlockKeyMaterial.mk O P₁ P₂ hP₁)).toReal}).toReal ≤
-      (((2 : ℝ)⁻¹) ^ v + 1) * 2 := by
-  have h := uniform_mixedBlock_markov_vinegarSingularity_le O P₁ hP₁ (τ := (1 / 2 : ℝ))
-    (by norm_num)
-  have hcard : Fintype.card (ZMod 2) = 2 := ZMod.card 2
+example {m : ℕ} (O : Matrix (Fin 2) (Fin m) F256)
+    (P₁ : Fin m → Matrix (Fin 2) (Fin 2) F256) (hP₁ : ∀ i, (P₁ i).IsUpperTriangular) :
+    (PMF.uniformOfFintype (Fin m → Matrix (Fin 2) (Fin m) F256)).toOuterMeasure
+        {P₂ | (16 : ℝ≥0∞)⁻¹ ≤ vinegarSingularityProb (BlockKeyMaterial.mk O P₁ P₂ hP₁)} ≤
+      ((256 : ℝ≥0∞)⁻¹ ^ 2 + (255 : ℝ≥0∞)⁻¹) / (16 : ℝ≥0∞)⁻¹ ∧
+      ((256 : ℝ≥0∞)⁻¹ ^ 2 + (255 : ℝ≥0∞)⁻¹) / (16 : ℝ≥0∞)⁻¹ < 1 := by
+  have h := uniform_mixedBlock_markov_vinegarSingularity_le O P₁ hP₁
+    (t := (16 : ℝ≥0∞)⁻¹) (by norm_num) (by norm_num)
+  have hcard : Fintype.card F256 = 256 := BinaryField.card (w := 8) (by decide)
   rw [hcard] at h
-  refine h.trans_eq ?_
-  norm_num [div_eq_mul_inv]
+  refine ⟨h.trans_eq ?_, ?_⟩
+  · norm_num
+  · rw [ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num)), one_mul,
+      ← ENNReal.toReal_lt_toReal
+        (ENNReal.add_ne_top.mpr
+          ⟨ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr (by norm_num)),
+            ENNReal.inv_ne_top.mpr (by norm_num)⟩)
+        (ENNReal.inv_ne_top.mpr (by norm_num))]
+    rw [ENNReal.toReal_add (ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr (by norm_num)))
+        (ENNReal.inv_ne_top.mpr (by norm_num)),
+      ENNReal.toReal_pow, ENNReal.toReal_inv, ENNReal.toReal_inv, ENNReal.toReal_inv,
+      ENNReal.toReal_ofNat, ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
+    norm_num
 
 private def twoQueryBlockDist :
-    PSDistinguisher (MultivariateQuadraticMap (ZMod 2) (Fin (2 + 2)) (Fin 2))
-      (Fin 2 → ZMod 2) (Fin (2 + 2) → ZMod 2) := fun _ => do
+    PSDistinguisher (MultivariateQuadraticMap F256 (Fin (2 + 2)) (Fin 2))
+      (Fin 2 → F256) (Fin (2 + 2) → F256) := fun _ => do
   let p₁ ← ProbOracleComp.query
-    (spec := fun _ : Unit => (Fin 2 → ZMod 2) × Option (Fin (2 + 2) → ZMod 2)) ()
+    (spec := fun _ : Unit => (Fin 2 → F256) × Option (Fin (2 + 2) → F256)) ()
   let p₂ ← ProbOracleComp.query
-    (spec := fun _ : Unit => (Fin 2 → ZMod 2) × Option (Fin (2 + 2) → ZMod 2)) ()
+    (spec := fun _ : Unit => (Fin 2 → F256) × Option (Fin (2 + 2) → F256)) ()
   return p₁.2.isSome && p₂.2.isSome
 
 private theorem twoQueryBlockDist_bounded
-    (pk : MultivariateQuadraticMap (ZMod 2) (Fin (2 + 2)) (Fin 2)) :
+    (pk : MultivariateQuadraticMap F256 (Fin (2 + 2)) (Fin 2)) :
     (twoQueryBlockDist pk).IsQueryBounded 2 := by
   dsimp only [twoQueryBlockDist]
   refine (ProbOracleComp.IsQueryBounded.query
-    (spec := fun _ : Unit => (Fin 2 → ZMod 2) × Option (Fin (2 + 2) → ZMod 2)) ()).bind
+    (spec := fun _ : Unit => (Fin 2 → F256) × Option (Fin (2 + 2) → F256)) ()).bind
       (m := 1) fun _ => ?_
   refine (ProbOracleComp.IsQueryBounded.query
-    (spec := fun _ : Unit => (Fin 2 → ZMod 2) × Option (Fin (2 + 2) → ZMod 2)) ()).bind
+    (spec := fun _ : Unit => (Fin 2 → F256) × Option (Fin (2 + 2) → F256)) ()).bind
       (m := 0) fun _ => ?_
   exact OracleComp.IsCostBounded.pure _ 0
 
 example :
     Experiment.advantage
-        (psExperimentReal (retryTrapdoorSystem (blockKeyTrapdoorSystem (ZMod 2) 2 2) 4)
+        (psExperimentReal (retryTrapdoorSystem (blockKeyTrapdoorSystem F256 2 2) 4)
           twoQueryBlockDist)
-        (psExperimentReal (retryTrapdoorSystem (blockKeyTrapdoorSystem (ZMod 2) 2 2) 8)
+        (psExperimentReal (retryTrapdoorSystem (blockKeyTrapdoorSystem F256 2 2) 8)
           twoQueryBlockDist) ≤
-      (2 : ℝ≥0) * ((4 : ℝ≥0)⁻¹) ^ 4 +
-        ((((ZMod 2 |> Fintype.card : ℝ≥0)⁻¹) ^ 2 +
-          ((Fintype.card (ZMod 2) - 1 : ℕ) : ℝ≥0)⁻¹) / (4 : ℝ≥0)⁻¹) := by
-  have h := advantage_psExperimentReal_blockKeyRetry_cap_le (𝔽 := ZMod 2) (v := 2) (m := 2)
-    twoQueryBlockDist twoQueryBlockDist_bounded (τ := (4 : ℝ≥0)⁻¹) (by positivity) 4 8
-  simpa using h
+      (2 : ℝ≥0) * ((16 : ℝ≥0)⁻¹) ^ 4 +
+        (((256 : ℝ≥0)⁻¹) ^ 2 + (255 : ℝ≥0)⁻¹) / (16 : ℝ≥0)⁻¹ ∧
+      (2 : ℝ≥0) * ((16 : ℝ≥0)⁻¹) ^ 4 +
+        (((256 : ℝ≥0)⁻¹) ^ 2 + (255 : ℝ≥0)⁻¹) / (16 : ℝ≥0)⁻¹ < 1 := by
+  have h := advantage_psExperimentReal_blockKeyRetry_cap_le (𝔽 := F256) (v := 2) (m := 2)
+    twoQueryBlockDist twoQueryBlockDist_bounded (τ := (16 : ℝ≥0)⁻¹) (by positivity) 4 8
+  have hcard : Fintype.card F256 = 256 := BinaryField.card (w := 8) (by decide)
+  rw [hcard] at h
+  refine ⟨h.trans_eq (by norm_num), ?_⟩
+  exact_mod_cast (by norm_num :
+    (2 : ℝ) * ((16 : ℝ)⁻¹) ^ 4 + (((256 : ℝ)⁻¹) ^ 2 + (255 : ℝ)⁻¹) / (16 : ℝ)⁻¹ < 1)
 
 example :
     Game.advantage
         (ProbComp.eval (psExperimentReal
-          (retryTrapdoorSystem (blockKeyTrapdoorSystem (ZMod 2) 2 2) 8) twoQueryBlockDist))
-        ((ProbComp.eval (blockKeyGen (ZMod 2) 2 2)).bind fun keys =>
+          (retryTrapdoorSystem (blockKeyTrapdoorSystem F256 2 2) 8) twoQueryBlockDist))
+        ((ProbComp.eval (blockKeyGen F256 2 2)).bind fun keys =>
           OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun _ =>
-            (PMF.uniformOfFintype (Fin 2 → ZMod 2)).bind fun y =>
+            (PMF.uniformOfFintype (Fin 2 → F256)).bind fun y =>
               (totalConditionedSome (blockVinegarAttempt keys.2 y)).map (y, ·))
             (twoQueryBlockDist keys.1)) ≤
-      (2 : ℝ≥0) * ((4 : ℝ≥0)⁻¹) ^ 8 +
-        ((((Fintype.card (ZMod 2) : ℝ≥0)⁻¹) ^ 2 +
-          ((Fintype.card (ZMod 2) - 1 : ℕ) : ℝ≥0)⁻¹) / (4 : ℝ≥0)⁻¹) :=
-  advantage_psExperimentReal_blockKeyRetry_conditioned_le (𝔽 := ZMod 2) (v := 2) (m := 2)
-    twoQueryBlockDist twoQueryBlockDist_bounded (τ := (4 : ℝ≥0)⁻¹) (by positivity) 8
+      (2 : ℝ≥0) * ((16 : ℝ≥0)⁻¹) ^ 8 +
+        (((256 : ℝ≥0)⁻¹) ^ 2 + (255 : ℝ≥0)⁻¹) / (16 : ℝ≥0)⁻¹ ∧
+      (2 : ℝ≥0) * ((16 : ℝ≥0)⁻¹) ^ 8 +
+        (((256 : ℝ≥0)⁻¹) ^ 2 + (255 : ℝ≥0)⁻¹) / (16 : ℝ≥0)⁻¹ < 1 := by
+  have h := advantage_psExperimentReal_blockKeyRetry_conditioned_le (𝔽 := F256) (v := 2) (m := 2)
+    twoQueryBlockDist twoQueryBlockDist_bounded (τ := (16 : ℝ≥0)⁻¹) (by positivity) 8
+  have hcard : Fintype.card F256 = 256 := BinaryField.card (w := 8) (by decide)
+  rw [hcard] at h
+  refine ⟨h.trans_eq (by norm_num), ?_⟩
+  exact_mod_cast (by norm_num :
+    (2 : ℝ) * ((16 : ℝ)⁻¹) ^ 8 + (((256 : ℝ)⁻¹) ^ 2 + (255 : ℝ)⁻¹) / (16 : ℝ)⁻¹ < 1)
 
 /-! ### 4. Concrete `TrapdoorPreimageSystem` retry-cap lifting and worked composition -/
 
