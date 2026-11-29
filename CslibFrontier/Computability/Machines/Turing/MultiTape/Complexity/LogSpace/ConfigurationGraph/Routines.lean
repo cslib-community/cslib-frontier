@@ -93,6 +93,26 @@ private theorem inputSymbol_budget {p : α → ℕ}
   simpa only [inputSymbol, Bool.or_eq_true, decide_eq_true_eq] using
     budget_ite hc (budget_const none) hs
 
+/-- Clamped motion of a binary input-head position preserves a common workspace budget. -/
+theorem inputMove_budget {p : α → ℕ} (d : SignType)
+    (hn : ComputableInSpace n enc encNat S) (hp : ComputableInSpace p enc encNat S) :
+    ComputableInSpace (fun a => inputMove (n a) (p a) d) enc encNat S := by
+  cases d with
+  | neg => exact budget_natPred hp
+  | zero => exact hp
+  | pos => exact budget_natMin (budget_natSucc hp) (budget_natSucc hn)
+
+/-- Updating the numeric output summary preserves a common workspace budget. -/
+theorem outputStep_budget {o : α → ℕ} (sym : Option Bool)
+    (ho : ComputableInSpace o enc encNat S) :
+    ComputableInSpace (fun a => outputStep (o a) sym) enc encNat S := by
+  cases sym with
+  | none => exact ho
+  | some b =>
+    simpa only [outputStep, decide_eq_true_eq] using
+      budget_ite (budget_natIsZero ho)
+        (budget_const (encB := encNat) (if b then 1 else 2)) (budget_const 2)
+
 /-- Updating any fixed register by a fixed native action preserves a common space budget. -/
 theorem nextRegisters_budget {r : α → Register k → ℕ}
     (hn : ComputableInSpace n enc encNat S)
@@ -100,21 +120,9 @@ theorem nextRegisters_budget {r : α → Register k → ℕ}
     (act : Action k Bool State) (i : Register k) :
     ComputableInSpace (fun a => nextRegisters (n a) (r a) act i) enc encNat S := by
   cases i with
-  | inputPos =>
-    cases hm : act.inputTape with
-    | neg => simpa only [nextRegisters, hm, inputMove] using budget_natPred (hr .inputPos)
-    | zero => simpa only [nextRegisters, hm, inputMove] using hr .inputPos
-    | pos =>
-      simpa only [nextRegisters, hm, inputMove] using
-        budget_natMin (budget_natSucc (hr .inputPos)) (budget_natSucc hn)
+  | inputPos => exact inputMove_budget act.inputTape hn (hr .inputPos)
   | control => exact budget_const _
-  | output =>
-    cases ho : act.output with
-    | none => simpa only [nextRegisters, ho, outputStep] using hr .output
-    | some b =>
-      simpa only [nextRegisters, ho, outputStep, decide_eq_true_eq] using
-        budget_ite (budget_natIsZero (hr .output))
-          (budget_const (encB := encNat) (if b then 1 else 2)) (budget_const 2)
+  | output => exact outputStep_budget act.output (hr .output)
   | head i | left i | right i =>
     have hh : ComputableInSpace
         (fun a => (act.workTapes i).1.elim (r a (.head i)) symbolCode) enc encNat S := by

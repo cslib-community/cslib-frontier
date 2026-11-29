@@ -53,12 +53,24 @@ example :
       d.writtenWorkContents 2 1 1 2 = 20 * 27 + 5 ∧
       d.writtenWorkPositions 2 1 0 1 = 5 := by decide
 
--- A write at the right boundary may accompany a left move but cannot leave the window.
+private def unitEquivFin1 : Unit ≃ Fin 1 where
+  toFun _ := ⟨0, by decide⟩
+  invFun _ := ()
+  left_inv _ := rfl
+  right_inv i := by fin_cases i; rfl
+
+-- Check clamping and the state, stack and output summaries alongside the boundary write.
 example :
-    let before : BoundedSurfaceDigits := ⟨0, 0, 2, 0, 0, 0⟩
-    let after : BoundedSurfaceDigits := ⟨0, 0, 1, 2, 0, 0⟩
-    before.matchesWorkTapes after 1 (fun _ : Fin 1 => (some (some true), .neg)) = true ∧
-      before.matchesWorkTapes after 1 (fun _ : Fin 1 => (some (some true), .pos)) = false := by
+    let before : BoundedSurfaceDigits := ⟨2, 1, 2, 0, 0, 0⟩
+    let after : BoundedSurfaceDigits := ⟨2, 0, 1, 2, 1, 1⟩
+    let act : Turing.Action 1 Bool Unit :=
+      ⟨.pos, fun _ => (some (some true), .neg), some true, none⟩
+    before.matchesTapeAction after 1 1 act (some ()) unitEquivFin1 unitEquivFin1 = true ∧
+    before.matchesTapeAction { after with output := 2 } 1 1 act (some ())
+      unitEquivFin1 unitEquivFin1 = false ∧
+    before.matchesTapeAction after 1 1
+      { act with workTapes := fun _ : Fin 1 => (some (some true), .pos) }
+      (some ()) unitEquivFin1 unitEquivFin1 = false := by
   decide
 
 open ComputableInSpace in
@@ -112,12 +124,6 @@ example :
       simp [b, moveLeft, Turing.mem_window]
 
 /-! ## 2. Concrete Dyck-1 `AuxPDA` compiled to a normal-form semi-unbounded circuit -/
-
-private def unitEquivFin1 : Unit ≃ Fin 1 where
-  toFun _ := ⟨0, by decide⟩
-  invFun _ := ()
-  left_inv _ := rfl
-  right_inv i := by fin_cases i; rfl
 
 private def dyck1Balance : ℕ → List Bool → Bool
   | depth, [] => depth == 0
