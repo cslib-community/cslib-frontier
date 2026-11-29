@@ -32,7 +32,7 @@ returns the head in the original register. It uses no allocation or scalar arith
 ## Main results
 
 * `executes_sort`: any prepared null-terminated chain with distinct addresses sorts
-  within the instruction budget and retains its keys and allocated records.
+  stably within the instruction budget and retains its keys and allocated records.
 * `wordRAM_executes_sort`: the compiled natural-key sorter has the same output and
   a sevenfold instruction bound.
 * `heap_length_eq`: structured executions preserve the number of allocated records.
@@ -1227,6 +1227,35 @@ private theorem mergedList_perm [LinearOrder M.Value] (x : SortState M) (xs ys :
     (mergedList x xs ys).Perm (xs ++ ys) :=
   List.merge_perm_append _
 
+/-- A left-biased merge preserves each key's subsequence when the left run is sorted. -/
+private theorem mergedList_stable [LinearOrder M.Value] (x : SortState M) (k : M.Value)
+    (xs ys : List ℕ) (hx : xs.Pairwise fun a b => key x a ≤ key x b) :
+    (mergedList x xs ys).filter (fun a => decide (key x a = k)) =
+      (xs ++ ys).filter (fun a => decide (key x a = k)) := by
+  induction xs generalizing ys with
+  | nil => simp [mergedList]
+  | cons a as ihLeft =>
+    induction ys with
+    | nil => simp [mergedList]
+    | cons b bs ihRight =>
+      rw [mergedList_cons_cons]
+      by_cases hab : key x b < key x a
+      · rw [ite_eq_left hab, List.filter_cons, ihRight, List.filter_append, List.filter_append]
+        by_cases hb : key x b = k
+        · have hleft : (a :: as).filter (fun i => decide (key x i = k)) = [] := by
+            apply List.filter_eq_nil_iff.mpr
+            intro i hi
+            have hai : key x a ≤ key x i := by
+              rcases List.mem_cons.mp hi with rfl | hi
+              · exact le_rfl
+              · exact (List.pairwise_cons.mp hx).1 i hi
+            exact fun he => hab.not_ge (hai.trans_eq ((of_decide_eq_true he).trans hb.symm))
+          rw [hleft]
+          simp [hb]
+        · simp [hb]
+      · rw [ite_eq_right hab, List.cons_append, List.filter_cons, List.filter_cons,
+          ihLeft _ hx.tail]
+
 private theorem mergedList_ordered [LinearOrder M.Value] (x : SortState M) {xs ys : List ℕ}
     (hx : xs.Pairwise fun i j => key x i ≤ key x j)
     (hy : ys.Pairwise fun i j => key x i ≤ key x j) :
@@ -1256,6 +1285,8 @@ private structure PairResult [LinearOrder M.Value]
   mergedTwo : Bool
   nonempty : chunk ≠ []
   permutation : (chunk ++ rest).Perm input
+  stable : ∀ k, (chunk ++ rest).filter (fun a => decide (key x a = k)) =
+    input.filter (fun a => decide (key x a = k))
   ordered : chunk.Pairwise (fun i j => key x i ≤ key x j)
   output : Segment y (pre ++ chunk) none
   remaining : Segment y rest none
@@ -1324,9 +1355,11 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
         (ht : r ≠ tail) (hl : r ≠ left) (hright : r ≠ right) (hlast : r ≠ last) :
         y.ptr r = z.ptr r := out.ptr_eq r hr ht hl hright hlast
     have hlastFrame : Segment y [] none := trivial
-    refine ⟨y, ⟨lcut.run, [], false, lcut.nonempty, ?_, lcut.ordered, ?_, hlastFrame,
+    refine ⟨y, ⟨lcut.run, [], false, lcut.nonempty, ?_, ?_, lcut.ordered, ?_, hlastFrame,
       ?_, ?_, ?_, ?_, hy, ?_, fun _ => rfl, ?_⟩, ?_⟩
     · exact List.Perm.of_eq (hs ▸ lcut.split.symm)
+    · exact fun k => congrArg (List.filter (fun i => decide (key x i = k)))
+        (hs ▸ lcut.split.symm)
     · simpa only [mergedList, List.merge_right] using out.output
     · simpa only [mergedList, List.merge_right] using out.head_eq
     · simpa only [mergedList, List.merge_right] using out.tail_eq
@@ -1412,13 +1445,15 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
       (lcut.split.trans (congrArg (lcut.run ++ ·) hsplit)).trans (List.append_assoc _ _ _).symm
     have hpermAll : (chunk ++ rcut.suffix).Perm (a :: as) :=
       (hperm.append_right _).trans (List.Perm.of_eq hwhole.symm)
+    have hkeyW : key w = key x := funext hleftFrame.key_eq
+    have hleftOrdered : (d :: ds).Pairwise (fun i j => key w i ≤ key w j) := by
+      rw [hkeyW, ← hLeftRun]
+      exact lcut.ordered
     have hord : chunk.Pairwise (fun i j => key x i ≤ key x j) := by
-      rw [show key x = key w from (funext hleftFrame.key_eq).symm]
-      apply mergedList_ordered w
-      · rw [show key w = key x from funext hleftFrame.key_eq, ← hLeftRun]
-        exact lcut.ordered
-      · rw [show key w = key q from funext rcut.frame.key_eq, ← hRightRun]
-        exact rcut.ordered
+      rw [← hkeyW]
+      apply mergedList_ordered w hleftOrdered
+      rw [show key w = key q from funext rcut.frame.key_eq, ← hRightRun]
+      exact rcut.ordered
     have hkeys : key q = key x := funext hf.key_eq
     have hrCount : runCount (key x) lcut.suffix = 1 + runCount (key x) rcut.suffix := by
       rw [← hkeys, hsplit]
@@ -1426,7 +1461,14 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
     have hzRest : Segment y rcut.suffix none :=
       out.frame.segment rcut.rest fun i hi hj => (List.nodup_append.mp hnd').2.2
         i (hLeftRun.symm ▸ hRightRun.symm ▸ hj) i hi rfl
-    refine ⟨y, ⟨chunk, rcut.suffix, true, hChunkNe, hpermAll, hord, out.output, hzRest,
+    have hstable k : (chunk ++ rcut.suffix).filter (fun i => decide (key x i = k)) =
+        (a :: as).filter (fun i => decide (key x i = k)) := by
+      have hm := mergedList_stable w k (d :: ds) (e :: es) hleftOrdered
+      rw [hkeyW] at hm
+      rw [hwhole, List.filter_append, List.filter_append]
+      apply congrArg (· ++ rcut.suffix.filter (fun i => decide (key x i = k)))
+      simpa only [hLeftRun, hRightRun] using hm
+    refine ⟨y, ⟨chunk, rcut.suffix, true, hChunkNe, hpermAll, hstable, hord, out.output, hzRest,
       out.head_eq, out.tail_eq, ?_, ?_, hy, ?_, by simp, ?_⟩, ?_⟩
     · exact (out.ptr_eq pending (by decide) (by decide) (by decide) (by decide) (by decide)).trans
         rcut.pending_eq
@@ -1456,6 +1498,8 @@ private structure PassTailResult [LinearOrder M.Value]
     (x y : SortState M) (pre input : List ℕ) where
   output : List ℕ
   permutation : output.Perm (pre ++ input)
+  stable : ∀ k, output.filter (fun a => decide (key x a = k)) =
+    (pre ++ input).filter (fun a => decide (key x a = k))
   chain : Segment y output none
   result_eq : y.ptr result = output.head?
   nil_eq : y.ptr nil = none
@@ -1500,7 +1544,8 @@ private theorem exec_mergeTail [LinearOrder M.Value] (lt : M.Test)
     | nil =>
       have hpre : pre ≠ [] := fun h => by simpa [h] using s.first_eq
       have hstop : x.ptr pending = x.ptr nil := s.pending_eq.trans s.nil_eq.symm
-      refine ⟨x, ⟨pre, by simp, s.output, s.head_eq hpre, s.nil_eq, id, HeapFrame.of_heap rfl,
+      refine ⟨x, ⟨pre, by simp, by simp, s.output, s.head_eq hpre, s.nil_eq, id,
+        HeapFrame.of_heap rfl,
         by simp [runCount]⟩, ?_⟩
       change ExecWithin (.loopUntil (.ptrEq pending nil) _) x x _
       exact (Program.ExecWithin.loopUntil_exit (I := instructionSet M layout)
@@ -1533,8 +1578,12 @@ private theorem exec_mergeTail [LinearOrder M.Value] (lt : M.Test)
       have hpairs := pair.remainingRunCount
       have hsize := pair.permutation.length_eq
       simp only [List.length_append, List.length_cons] at hsize
-      refine ⟨y, ⟨out.output, out.permutation.trans hperm, out.chain, out.result_eq, out.nil_eq,
+      refine ⟨y, ⟨out.output, out.permutation.trans hperm, ?_, out.chain, out.result_eq, out.nil_eq,
         out.merged_nonempty ∘ pair.keepsMerged, hfr, ?_⟩, ?_⟩
+      · intro k
+        have ho := out.stable k
+        rw [hkey, List.append_assoc] at ho
+        rw [ho, List.filter_append, pair.stable k, ← List.filter_append]
       · have ho := out.runs_le
         rw [hkey] at ho
         omega
@@ -1548,6 +1597,8 @@ private theorem exec_mergeTail [LinearOrder M.Value] (lt : M.Test)
 private structure PassResult [LinearOrder M.Value] (x y : SortState M) (input : List ℕ) where
   output : List ℕ
   permutation : output.Perm input
+  stable : ∀ k, output.filter (fun a => decide (key x a = k)) =
+    input.filter (fun a => decide (key x a = k))
   chain : Segment y output none
   head_eq : y.ptr head = output.head?
   nil_eq : y.ptr nil = none
@@ -1605,7 +1656,8 @@ private theorem exec_mergePass [LinearOrder M.Value] (lt : M.Test)
         (by simpa only [List.nil_append] using fun i hi => hpr.mem_iff.mp hi) (by simp)
     have hord : p.chunk.Pairwise (fun i j => key x i ≤ key x j) := by
       simpa only [hkeysZ] using p.ordered
-    refine ⟨y, ⟨p.chunk, hpr, ?_, ?_, p.nil_eq, hframe, ?_, ?_, fun _ => hord⟩, ?_⟩
+    refine ⟨y, ⟨p.chunk, hpr, ?_, ?_, ?_, p.nil_eq, hframe, ?_, ?_, fun _ => hord⟩, ?_⟩
+    · simpa only [hkeysZ, hrest, List.append_nil] using p.stable
     · simpa only [List.nil_append] using segment_heap p.output (y := y) rfl
     · change u.ptr result = p.chunk.head?
       simpa only [List.nil_append] using p.head_eq
@@ -1645,9 +1697,13 @@ private theorem exec_mergePass [LinearOrder M.Value] (lt : M.Test)
           fun i hi => hpPerm.mem_iff.mp (List.mem_append_left p.rest hi))
         (fun i hi => hpPerm.mem_iff.mp hi)
     have hnonstop : y.ptr merged ≠ none := tailRes.merged_nonempty huMerged
-    refine ⟨y, ⟨tailRes.output, tailRes.permutation.trans hpPerm,
+    refine ⟨y, ⟨tailRes.output, tailRes.permutation.trans hpPerm, ?_,
       segment_heap tailRes.chain (y := y) rfl, tailRes.result_eq, tailRes.nil_eq, hframe,
       ?_, ?_, fun h => (hnonstop h).elim⟩, ?_⟩
+    · intro k
+      have hs := tailRes.stable k
+      rw [hkeysU] at hs
+      exact hs.trans (by simpa only [hkeysZ] using p.stable k)
     · have ht' := tailRes.runs_le
       rw [hkeysU] at ht'
       have hord : p.chunk.Pairwise (fun i j => key x i ≤ key x j) := by
@@ -1676,7 +1732,7 @@ theorem segment_cons_iff (x : State M layout) (a : ℕ) (xs : List ℕ) (p : Poi
   have hfront : front xs p = xs.head?.or p := by cases xs <;> rfl
   simp only [Segment, next, hfront]
 
-/-- The final head and linked order, and the payload and space guarantees of sorting. -/
+/-- The final head and linked order, with stability, payload and space guarantees. -/
 structure SortedOutput [LinearOrder M.Value] (x y : State M layout)
     (input output : List ℕ) : Prop where
   /-- The program returns the sorted list in its head register. -/
@@ -1687,6 +1743,9 @@ structure SortedOutput [LinearOrder M.Value] (x y : State M layout)
   permutation : output.Perm input
   /-- The keys are nondecreasing along the output chain. -/
   ordered : output.Pairwise (fun a b => key x a ≤ key x b)
+  /-- Records with the same key occur in their original input-chain order. -/
+  stable : ∀ k, output.filter (fun a => decide (key x a = k)) =
+    input.filter (fun a => decide (key x a = k))
   /-- Sorting preserves the payload of each record. -/
   key_eq : ∀ a, key y a = key x a
   /-- The heap has the same number of records after sorting. -/
@@ -1726,7 +1785,7 @@ private theorem exec_sortLoop [LinearOrder M.Value] (lt : M.Test)
           (Program.ExecWithin.loopUntil_exit hdone)
         refine ⟨z, pass.output, hrun.mono ?_,
           ⟨pass.head_eq, pass.chain, pass.permutation, pass.sorted_if_stop hstop,
-            pass.frame.key_eq, pass.frame.length_eq⟩⟩
+            pass.stable, pass.frame.key_eq, pass.frame.length_eq⟩⟩
         simp [sortBudget, passBudget, hn, hr]
       · have hr : 1 < r := by
           have hpos := runCount_pos (key x) (by simp : a :: as ≠ [])
@@ -1742,7 +1801,7 @@ private theorem exec_sortLoop [LinearOrder M.Value] (lt : M.Test)
         have hrun := Program.ExecWithin.loopUntil_iter (I := instructionSet M layout)
           (t := Test.ptrEq merged nil) hall hz hy
         refine ⟨y, out, hrun.mono ?_, ⟨hafter.head_eq, hafter.chain,
-          hafter.permutation.trans pass.permutation, ?_,
+          hafter.permutation.trans pass.permutation, ?_, ?_,
           fun i => (hafter.key_eq i).trans (pass.frame.key_eq i),
           hafter.heap_length_eq.trans pass.frame.length_eq⟩⟩
         · have hbudget := sortBudget_step (n := (a :: as).length) hr hR
@@ -1750,13 +1809,17 @@ private theorem exec_sortLoop [LinearOrder M.Value] (lt : M.Test)
           simp only [passBudget, hn, ite_eq_right (show r ≠ 1 by omega)]
           omega
         · simpa only [hkeys] using hafter.ordered
+        · intro k
+          exact (by simpa only [hkeys] using hafter.stable k :
+            out.filter (fun i => decide (key x i = k)) =
+              pass.output.filter (fun i => decide (key x i = k))).trans (pass.stable k)
 
 /-- An upper bound on the number of flat instructions, including the halt, on a list of
 length `n`. -/
 @[expose] def instructionBound (n : ℕ) : ℕ :=
   if n = 0 then 4 else 21 * n * Nat.clog 2 n + 34 * n + 5 * Nat.clog 2 n - 4
 
-/-- With a supplied strict key comparison, the native pointer program sorts any prepared
+/-- With a supplied strict key comparison, the native pointer program stably sorts any prepared
 null-terminated list with distinct node addresses. The timed execution includes the halt and
 initializer, and starts with the input records and head register supplied. -/
 theorem executes_sort [LinearOrder M.Value] (lt : M.Test)
@@ -1780,7 +1843,7 @@ theorem executes_sort [LinearOrder M.Value] (lt : M.Test)
     have he : Exec (code lt) x w 3 := Program.Exec.seq hclear (Program.Exec.seq hmove hloop)
     let y := { w with pc := (code lt).size }
     exact ⟨y, 4, [], he.executes hpc, by simp [instructionBound],
-      ⟨hwhead, segment_nil .., List.Perm.nil, List.Pairwise.nil, fun _ => rfl, rfl⟩⟩
+      ⟨hwhead, segment_nil .., List.Perm.nil, List.Pairwise.nil, fun _ => rfl, fun _ => rfl, rfl⟩⟩
   | cons a as =>
     have hactive : w.ptr merged ≠ none := fun he =>
       Option.some_ne_none a (hhead.symm.trans he)
@@ -1794,7 +1857,7 @@ theorem executes_sort [LinearOrder M.Value] (lt : M.Test)
     have hb := sortBudget_initial (n := (a :: as).length)
       (by simp) (runCount_le_length (key w) (a :: as))
     refine ⟨y, time, out, he, ?_,
-      ⟨ho.head_eq, segment_heap ho.chain (y := y) rfl, ho.permutation, ?_,
+      ⟨ho.head_eq, segment_heap ho.chain (y := y) rfl, ho.permutation, ?_, ho.stable,
         fun i => (ho.key_eq i).trans rfl, ho.heap_length_eq.trans (congrArg List.length hprefix)⟩⟩
     · have hlen : (a :: as).length ≠ 0 :=
         (List.length_pos_iff.mpr (by simp)).ne'
@@ -1835,8 +1898,8 @@ theorem wordRAM_executes_of_executes {w time limit b : ℕ} {x y : State Natural
   have overhead := Natural.overhead_le_of_no_create _ naturalProgram_no_create
   exact ⟨z, k, hcost.trans (Nat.mul_le_mul_right _ overhead), hruns, hrepr, hhalt⟩
 
-/-- From the encoded prepared list, the compiled natural-key sorter produces the same linked
-order and payloads as the pointer sorter. For a nonempty input the bound is
+/-- From the encoded prepared list, the compiled natural-key sorter produces the same stable
+linked order and payloads as the pointer sorter. For a nonempty input the bound is
 `147 * N * L + 238 * N + 35 * L - 28`, where `L = Nat.clog 2 N`. The count includes halt. -/
 theorem wordRAM_executes_sort {w b : ℕ} (x : State Natural.model layout)
     (input : List ℕ) (valid : x.Valid) (chain : Segment x input none) (distinct : input.Nodup)

@@ -36,7 +36,8 @@ private def input : State model layout :=
 
 example : ∃ y time output, Executes (code (M := model) ()).program input y time ∧
     time ≤ 234 ∧ y.ptr head = output.head? ∧ Segment y output none ∧
-    output.map (key y) = [1, 1, 3] := by
+    output.map (key y) = [1, 1, 3] ∧
+    output.filter (fun a => decide (key input a = 1)) = [2, 1] := by
   have chain : Segment input [2, 0, 1] none := by
     rw [segment_cons_iff]
     refine ⟨by decide, rfl, ?_⟩
@@ -51,6 +52,6 @@ example : ∃ y time output, Executes (code (M := model) ()).program input y tim
     exact ((List.mergeSort_perm _ _).trans hp).eq_of_pairwise'
       (List.pairwise_mergeSort' _ _) (by decide)
   exact ⟨y, time, output, he, hb.trans (by decide), out.head_eq, out.chain,
-    out.payloads_eq.trans hsort⟩
+    out.payloads_eq.trans hsort, (out.stable 1).trans (by decide)⟩
 
 end CslibFrontierTests.PointerMachineMergeSortProof
