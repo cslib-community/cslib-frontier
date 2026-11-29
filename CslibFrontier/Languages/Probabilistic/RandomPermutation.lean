@@ -93,10 +93,8 @@ with polymorphic bidirectional query deduplication over arbitrary `[DecidableEq 
   `Cslib.RandomPermutation.uniform_interpret_eq_lazy`: exact eager/lazy equivalence for
   bidirectional random permutations.
 * `Cslib.RandomPermutation.card_unusedDomain_ge`, `Cslib.RandomPermutation.card_unusedRange_ge`,
-  `Cslib.RandomPermutation.answer_preserves_cache_mem`,
-  `Cslib.RandomPermutation.uniformPerm_swap_eq_uniform`: cache cardinality lower bounds, cache
-  monotonicity under `answer`, and invariance of a uniform permutation under left-swap
-  rerandomization.
+  `Cslib.RandomPermutation.uniformPerm_swap_eq_uniform`: cache cardinality lower bounds and
+  invariance of a uniform permutation under left-swap rerandomization.
 * `Cslib.RandomPermutation.uniformPerm_bind_apply_le_forgetful`,
   `Cslib.RandomPermutation.forgetfulAnswer_bind_apply_le_uniformPerm`,
   `Cslib.RandomPermutation.toOuterMeasure_forgetfulAnswer_le_pairwise_and_length_le_add`,
@@ -1002,21 +1000,6 @@ theorem answer_preserve_isPartialBijection (q : PermQuery α) (cache : Cache α)
     supp_cases hmem [answer_of_cachedAnswer_eq_none hq (hcache.freshAnswers_nonempty hq),
       PMF.mem_support_uniformOfFinset_iff]
     exact hcache.cons_toCacheEntry hq ‹_›
-
-/-- `answer` preserves every existing entry in the cache on all supported transitions. -/
-theorem answer_preserves_cache_mem (q : PermQuery α) (cache : Cache α)
-    (hcache : IsPartialBijection cache) (a : α) (cache' : Cache α)
-    (hmem : (a, cache') ∈ (answer q cache).support) :
-    ∀ e ∈ cache, e ∈ cache' := by
-  cases hq : cachedAnswer cache q with
-  | some b =>
-    supp_cases hmem [answer_of_cachedAnswer_eq_some hq]
-    intro e he
-    exact he
-  | none =>
-    supp_cases hmem [answer_of_cachedAnswer_eq_none hq (hcache.freshAnswers_nonempty hq)]
-    intro e he
-    exact List.mem_cons_of_mem _ he
 
 private theorem map_pair_apply {β γ : Type*} [DecidableEq β]
     (p : PMF γ) (f : γ → β) (b : β) (c : γ) :

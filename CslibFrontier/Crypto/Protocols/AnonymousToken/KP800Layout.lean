@@ -17,13 +17,13 @@ import Mathlib.Tactic.Ring
 /-!
 # KP800 state layout, domain separation, and ideal-permutation commitment bounds for VOLE-ACT
 
-This module formalizes the `100`-byte (`800`-bit) Keccak-p (`KP800`) sponge-mode input-block
-layouts specified in [*VOLE-ACT*][VOLEACT2026] (`#kp800-commitment` and `#kp800-tag`) and
-specializes the generic ideal-permutation commitment bounds from
+This module formalizes the `100`-byte (`800`-bit) single-permutation, truncated-output `Keccak-p`
+(`KP800`) input-block layouts specified in [*VOLE-ACT*][VOLEACT2026] (`#kp800-commitment` and
+`#kp800-tag`) and specializes the generic ideal-permutation commitment bounds from
 `Cslib.Crypto.Protocols.Commitment.IdealPerm` to both the draft's fixed-slot encoding and a
 contiguous-packed parameter-family variant.
 
-## Commitment state encodings
+## Commitment and tag state encodings
 
 A `KP800` state `FixedBytes 100` (`800` bits) splits via `kp800StateSplitEquiv` into a `32`-byte
 (`256`-bit) output digest `FixedBytes 32` and a `68`-byte (`544`-bit) discarded tail
@@ -37,11 +37,17 @@ A `KP800` state `FixedBytes 100` (`800` bits) splits via `kp800StateSplitEquiv` 
   Whenever `rLen < 25`, `25 - rLen` zero bytes sit between `r` and `ctx`.
 * **Contiguous budget-family layout (`comBudgetBytes`, `comBudgetState`,
   `kp800ComBudgetPermSpec`)**: packs all fields before a single trailing zero block,
-  `"rata" || ver || "c0" || r || ctx || t || nf || 0^padLen`, allowing configurations with
+  `"rata" || ver || "c0" || r || ctx || t || nf || 0^padLen`, allowing hypothetical re-layouts with
   `rLen > 25` (such as `kp800ComRelayout26` and `kp800ComRelayout32`). For `rLen < 25` with a
   nonzero `ctx` byte, `comSlotState` and `comBudgetState` are distinct byte blocks
-  (`comSlotState_ne_comBudgetState`), while `card_validComSlotStates_eq_card_validComBudgetStates`
-  proves that both valid-input subsets have cardinality `2 ^ (8 * (rLen + variableBytes))`.
+  (`comSlotState_ne_comBudgetState`), while both valid-input subsets have cardinality
+  `2 ^ (8 * (rLen + variableBytes))` (`card_validComSlotStates`, `card_validComBudgetStates`).
+* **Draft tag input layout (`tagBytes`, `tagState`)**: matches [VOLEACT2026] `#kp800-tag` for any
+  refund byte length `L ≤ 36`:
+  `"rata" || ver || "t0" || 0^25 || c || x || 0^(36 - L)` for `c : FixedBytes 32` and
+  `x : FixedBytes L`. The draft's tag output is the first `m_uov` bytes of the final state rather
+  than the `32`-byte digest used by `kp800StateSplitEquiv`, and this module proves no security
+  bound for `Tag`.
 
 ## Scope and gaps
 
@@ -54,10 +60,10 @@ A `KP800` state `FixedBytes 100` (`800` bits) splits via `kp800StateSplitEquiv` 
   queries, with denominator `|State| - (Q_fwd + Q_inv + 1)`. Collision binding (producing any two
   distinct openings sharing a digest, e.g. via `~2^128` birthday search on a `256`-bit digest) is
   not addressed.
-* **Ideal permutation and budget arithmetic only**: concrete `Keccak-p[800]` permutations, PPT
-  resource bounds, and zero-knowledge soundness are not formalized here. All byte-budget theorems
-  (`kp800_rLen_fixedBytes_budget_lt`, `kp800_default_budget_check`, `kp800_upgrade20_budget_check`)
-  are purely combinatorial byte and bit counts.
+* **No `Tag` security bound and no concrete permutation**: this module proves injectivity and
+  commitment/tag domain separation for `tagState`, without proving a security bound for `Tag`.
+  Concrete `Keccak-p[800]` permutations, PPT resource bounds, and zero-knowledge soundness are not
+  formalized here, and `kp800_rLen_lt_or_padLen_lt` is purely combinatorial byte arithmetic.
 
 ## Main definitions
 
@@ -75,7 +81,7 @@ A `KP800` state `FixedBytes 100` (`800` bits) splits via `kp800StateSplitEquiv` 
 * `Cslib.Crypto.AnonymousToken.comBudgetBytes`, `Cslib.Crypto.AnonymousToken.comBudgetState`:
   contiguous trailing-pad commitment block encoding for arbitrary `ComBudgetConfig`.
 * `Cslib.Crypto.AnonymousToken.tagBytes`, `Cslib.Crypto.AnonymousToken.tagState`: KP800 tag input
-  block `"rata" || ver || "t0" || nf || com || 0^(61 - nfLen)`.
+  block `"rata" || ver || "t0" || 0^25 || c || x || 0^(36 - L)` (`L ≤ 36`).
 * `Cslib.Crypto.AnonymousToken.kp800StateSplitEquiv`: equivalence splitting `FixedBytes 100` into
   `FixedBytes 32 × FixedBytes 68`.
 * `Cslib.Crypto.AnonymousToken.kp800ComSlotPermSpec`,
@@ -94,15 +100,14 @@ A `KP800` state `FixedBytes 100` (`800` bits) splits via `kp800StateSplitEquiv` 
   and `ctx` begins with a nonzero byte.
 * `Cslib.Crypto.AnonymousToken.card_validComSlotStates`,
   `Cslib.Crypto.AnonymousToken.card_validComBudgetStates`,
-  `Cslib.Crypto.AnonymousToken.card_validComSlotStates_eq_card_validComBudgetStates`: exact valid
-  input-set cardinality `2 ^ (8 * (rLen + variableBytes))` for both commitment layouts.
+  `Cslib.Crypto.AnonymousToken.card_validTagStates`: exact valid input-set cardinalities.
 * `Cslib.Crypto.AnonymousToken.kp800ComSlot_idealPerm_hiding_le`,
   `Cslib.Crypto.AnonymousToken.kp800ComSlot_idealPerm_targetPreimage_le`: static hiding and
   fixed-target preimage bounds for the draft fixed-slot layout.
 * `Cslib.Crypto.AnonymousToken.kp800ComBudget_idealPerm_hiding_le`,
   `Cslib.Crypto.AnonymousToken.kp800ComBudget_idealPerm_targetPreimage_le`: static hiding and
   fixed-target preimage bounds for the generalized budget-family layout.
-* `Cslib.Crypto.AnonymousToken.kp800_rLen_fixedBytes_budget_lt`: under `nfLen = 24`,
+* `Cslib.Crypto.AnonymousToken.kp800_rLen_lt_or_padLen_lt`: under `nfLen = 24`,
   `ctxLen = 16`, `lLen = 8`, any `ComBudgetConfig` satisfies `rLen < 32 ∨ padLen < 16`.
 
 ## References
@@ -142,11 +147,11 @@ draft `KP800` commitment layout. -/
 @[expose] def ComBudgetConfig.variableBytes (cfg : ComBudgetConfig) : ℕ :=
   cfg.nfLen + cfg.ctxLen + cfg.lLen
 
-/-- Number of fixed bytes (`7`-byte DST header plus `nf`, `ctx`, and `t`). -/
+/-- Number of reserved constant bytes (`7`-byte DST header plus `padLen` zero-padding bytes). -/
 @[expose] def ComBudgetConfig.fixedBytes (cfg : ComBudgetConfig) : ℕ :=
-  7 + cfg.nfLen + cfg.ctxLen + cfg.lLen
+  7 + cfg.padLen
 
-/-- Number of fixed bits (`8 * fixedBytes`). -/
+/-- Number of reserved constant bits (`8 * fixedBytes`). -/
 @[expose] def ComBudgetConfig.fixedBits (cfg : ComBudgetConfig) : ℕ :=
   8 * cfg.fixedBytes
 
@@ -198,48 +203,14 @@ draft's `25`-byte opening slot and leaving `padLen = 13` padding bytes. -/
   padLen := 13
   htotal := rfl
 
-/-- Under fixed `nfLen = 24`, `ctxLen = 16`, `lLen = 8` (`55` fixed bytes), `rLen` and `padLen`
-share `360` bits (`45` bytes). -/
-theorem kp800_budget_bit_conservation (cfg : ComBudgetConfig)
-    (hnf : cfg.nfLen = 24) (hctx : cfg.ctxLen = 16) (hl : cfg.lLen = 8) :
-    8 * cfg.rLen + 8 * cfg.padLen = 360 := by
-  have h := cfg.htotal
-  omega
-
-/-- Under `nfLen = 24`, `ctxLen = 16`, `lLen = 8` (`55` fixed bytes), any `100`-byte `KP800`
+/-- Under `nfLen = 24`, `ctxLen = 16`, `lLen = 8` (`rLen + padLen = 45`), any `100`-byte `KP800`
 commitment configuration satisfies either `rLen < 32` (`< 256` opening bits) or `padLen < 16`
 (`< 128` zero-padding bits), because `32 + 16 = 48 > 45`. -/
-theorem kp800_rLen_fixedBytes_budget_lt (cfg : ComBudgetConfig)
+theorem kp800_rLen_lt_or_padLen_lt (cfg : ComBudgetConfig)
     (hnf : cfg.nfLen = 24) (hctx : cfg.ctxLen = 16) (hl : cfg.lLen = 8) :
     cfg.rLen < 32 ∨ cfg.padLen < 16 := by
   have h := cfg.htotal
   omega
-
-/-- Bit-count restatement of `kp800_rLen_fixedBytes_budget_lt`: either `hidingBits < 256` or
-`8 * padLen < 128`. -/
-theorem kp800_rLen_hiding_pad_bits_lt (cfg : ComBudgetConfig)
-    (hnf : cfg.nfLen = 24) (hctx : cfg.ctxLen = 16) (hl : cfg.lLen = 8) :
-    cfg.hidingBits < 256 ∨ 8 * cfg.padLen < 128 := by
-  rcases kp800_rLen_fixedBytes_budget_lt cfg hnf hctx hl with hr | hp
-  · left
-    simp only [ComBudgetConfig.hidingBits]
-    omega
-  · right
-    omega
-
-/-- Concrete bit budget for `kp800ComDefault`: `128` opening bits, `440` fixed bits, `232` padding
-bits. -/
-theorem kp800_default_budget_check :
-    kp800ComDefault.hidingBits = 128 ∧ kp800ComDefault.fixedBits = 440 ∧
-      8 * kp800ComDefault.padLen = 232 := by
-  decide
-
-/-- Concrete bit budget for `kp800ComUpgrade20`: `160` opening bits, `440` fixed bits, `200`
-padding bits. -/
-theorem kp800_upgrade20_budget_check :
-    kp800ComUpgrade20.hidingBits = 160 ∧ kp800ComUpgrade20.fixedBits = 440 ∧
-      8 * kp800ComUpgrade20.padLen = 200 := by
-  decide
 
 /-- `7`-byte `KP800` domain-separation prefix `"rata" || ver || tag || "0"`. -/
 @[expose] def kp800DstBytes (ver tag : Byte) : List Byte :=
@@ -382,37 +353,39 @@ theorem comSlotState_ne_comBudgetState (cfg : ComBudgetConfig)
     List.getElem_ofFn] at h0
   exact hnz h0.symm
 
-/-- `KP800` tag byte list (`#kp800-tag`): `"rata" || ver || "t0" || nf || com || 0^(61 - nfLen)`. -/
-@[expose] def tagBytes (ver : Byte) {nfLen : ℕ}
-    (nf : FixedBytes nfLen) (com : FixedBytes 32) : List Byte :=
-  kp800DstTag ver ++ nf.toList ++ com.toList ++ List.replicate (61 - nfLen) 0
+/-- `KP800` tag input byte list (`[VOLEACT2026]`, `#kp800-tag`):
+`"rata" || ver || "t0" || 0^25 || c || <x>_L || 0^(36 - L)`. -/
+@[expose] def tagBytes (ver : Byte) {L : ℕ}
+    (c : FixedBytes 32) (x : FixedBytes L) : List Byte :=
+  kp800DstTag ver ++ List.replicate 25 0 ++ c.toList ++ x.toList ++ List.replicate (36 - L) 0
 
-/-- Any `KP800` tag block with `nfLen ≤ 61` has exact length `100` bytes (`7 + nfLen + 32 +
-(61 - nfLen) = 100`). -/
-theorem length_tagBytes (ver : Byte) {nfLen : ℕ} (hnf : nfLen ≤ 61)
-    (nf : FixedBytes nfLen) (com : FixedBytes 32) :
-    (tagBytes ver nf com).length = 100 := by
+/-- Any `KP800` tag block with `L ≤ 36` has exact length `100` bytes
+(`7 + 25 + 32 + L + (36 - L) = 100`). -/
+theorem length_tagBytes (ver : Byte) {L : ℕ} (hL : L ≤ 36)
+    (c : FixedBytes 32) (x : FixedBytes L) :
+    (tagBytes ver c x).length = 100 := by
   simp only [tagBytes, kp800DstTag, length_kp800DstBytes, FixedBytes.length_toList,
     List.length_append, List.length_replicate]
   omega
 
 /-- `KP800` tag permutation state in `FixedBytes 100`. -/
-@[expose] def tagState (ver : Byte) {nfLen : ℕ} (hnf : nfLen ≤ 61)
-    (nf : FixedBytes nfLen) (com : FixedBytes 32) : FixedBytes 100 :=
-  FixedBytes.ofListExact (tagBytes ver nf com) (length_tagBytes ver hnf nf com)
+@[expose] def tagState (ver : Byte) {L : ℕ} (hL : L ≤ 36)
+    (c : FixedBytes 32) (x : FixedBytes L) : FixedBytes 100 :=
+  FixedBytes.ofListExact (tagBytes ver c x) (length_tagBytes ver hL c x)
 
-/-- `tagState` is jointly injective in `(nf, com)` when `nfLen ≤ 61`. -/
-theorem tagState_inj (ver : Byte) {nfLen : ℕ} (hnf : nfLen ≤ 61)
-    (nf₁ nf₂ : FixedBytes nfLen) (com₁ com₂ : FixedBytes 32)
-    (h : tagState ver hnf nf₁ com₁ = tagState ver hnf nf₂ com₂) :
-    nf₁ = nf₂ ∧ com₁ = com₂ := by
-  have hlist : tagBytes ver nf₁ com₁ = tagBytes ver nf₂ com₂ := by
+/-- `tagState` is jointly injective in `(c, x)` when `L ≤ 36`. -/
+theorem tagState_inj (ver : Byte) {L : ℕ} (hL : L ≤ 36)
+    (c₁ c₂ : FixedBytes 32) (x₁ x₂ : FixedBytes L)
+    (h : tagState ver hL c₁ x₁ = tagState ver hL c₂ x₂) :
+    c₁ = c₂ ∧ x₁ = x₂ := by
+  have hlist : tagBytes ver c₁ x₁ = tagBytes ver c₂ x₂ := by
     simpa [tagState, FixedBytes.toList_ofListExact] using congrArg FixedBytes.toList h
   simp only [tagBytes, List.append_assoc] at hlist
   replace hlist := List.append_cancel_left hlist
-  obtain ⟨hnfEq, hlist⟩ := fixedBytes_append_inj nf₁ nf₂ _ _ hlist
-  obtain ⟨hcom, _⟩ := fixedBytes_append_inj com₁ com₂ _ _ hlist
-  exact ⟨hnfEq, hcom⟩
+  replace hlist := List.append_cancel_left hlist
+  obtain ⟨hcEq, hlist⟩ := fixedBytes_append_inj c₁ c₂ _ _ hlist
+  obtain ⟨hxEq, _⟩ := fixedBytes_append_inj x₁ x₂ _ _ hlist
+  exact ⟨hcEq, hxEq⟩
 
 private lemma dstCom_append_ne_dstTag_append (ver₁ ver₂ : Byte) (tail₁ tail₂ : List Byte) :
     kp800DstCom ver₁ ++ tail₁ ≠ kp800DstTag ver₂ ++ tail₂ := by
@@ -426,11 +399,11 @@ theorem comSlotState_ne_tagState (cfg : ComBudgetConfig)
     (hr : cfg.rLen ≤ 25) (hv : cfg.variableBytes ≤ 68)
     (r : FixedBytes cfg.rLen) (ctx : FixedBytes cfg.ctxLen)
     (t : FixedBytes cfg.lLen) (nf : FixedBytes cfg.nfLen)
-    (ver₂ : Byte) {nfLen₂ : ℕ} (hnf : nfLen₂ ≤ 61)
-    (nf₂ : FixedBytes nfLen₂) (com : FixedBytes 32) :
-    comSlotState cfg hr hv r ctx t nf ≠ tagState ver₂ hnf nf₂ com := by
+    (ver₂ : Byte) {L : ℕ} (hL : L ≤ 36)
+    (c : FixedBytes 32) (x : FixedBytes L) :
+    comSlotState cfg hr hv r ctx t nf ≠ tagState ver₂ hL c x := by
   intro heq
-  have hlist : comSlotBytes cfg r ctx t nf = tagBytes ver₂ nf₂ com := by
+  have hlist : comSlotBytes cfg r ctx t nf = tagBytes ver₂ c x := by
     simpa [comSlotState, tagState, FixedBytes.toList_ofListExact] using
       congrArg FixedBytes.toList heq
   simp only [comSlotBytes, tagBytes, List.append_assoc] at hlist
@@ -441,11 +414,11 @@ theorem comSlotState_ne_tagState (cfg : ComBudgetConfig)
 theorem comBudgetState_ne_tagState (cfg : ComBudgetConfig)
     (r : FixedBytes cfg.rLen) (ctx : FixedBytes cfg.ctxLen)
     (t : FixedBytes cfg.lLen) (nf : FixedBytes cfg.nfLen)
-    (ver₂ : Byte) {nfLen₂ : ℕ} (hnf : nfLen₂ ≤ 61)
-    (nf₂ : FixedBytes nfLen₂) (com : FixedBytes 32) :
-    comBudgetState cfg r ctx t nf ≠ tagState ver₂ hnf nf₂ com := by
+    (ver₂ : Byte) {L : ℕ} (hL : L ≤ 36)
+    (c : FixedBytes 32) (x : FixedBytes L) :
+    comBudgetState cfg r ctx t nf ≠ tagState ver₂ hL c x := by
   intro heq
-  have hlist : comBudgetBytes cfg r ctx t nf = tagBytes ver₂ nf₂ com := by
+  have hlist : comBudgetBytes cfg r ctx t nf = tagBytes ver₂ c x := by
     simpa [comBudgetState, tagState, FixedBytes.toList_ofListExact] using
       congrArg FixedBytes.toList heq
   simp only [comBudgetBytes, tagBytes, List.append_assoc] at hlist
@@ -469,16 +442,10 @@ discarded tail. -/
       simp only [hnot, ↓reduceDIte]
       exact congrArg p.2 (Fin.ext (by dsimp; omega))
 
-/-- Cardinality of the `100`-byte `KP800` permutation state (`2 ^ 800`). -/
-theorem card_kp800State : Fintype.card (FixedBytes 100) = 2 ^ 800 := by
+private theorem card_kp800State : Fintype.card (FixedBytes 100) = 2 ^ 800 := by
   rw [FixedBytes.card]
 
-/-- Cardinality of the `32`-byte `KP800` digest space (`2 ^ 256`). -/
-theorem card_kp800Digest : Fintype.card (FixedBytes 32) = 2 ^ 256 := by
-  rw [FixedBytes.card]
-
-/-- Cardinality of the `68`-byte `KP800` discarded tail space (`2 ^ 544`). -/
-theorem card_kp800Tail : Fintype.card (FixedBytes 68) = 2 ^ 544 := by
+private theorem card_kp800Tail : Fintype.card (FixedBytes 68) = 2 ^ 544 := by
   rw [FixedBytes.card]
 
 /-- `PermCommitmentSpec` for the draft fixed-slot `KP800` commitment encoding (`comSlotState`). -/
@@ -510,12 +477,11 @@ noncomputable def validComBudgetStates (cfg : ComBudgetConfig) : Finset (FixedBy
   (Finset.univ : Finset (FixedBytes cfg.rLen × FixedBytes cfg.ctxLen × FixedBytes cfg.lLen ×
     FixedBytes cfg.nfLen)).image fun ⟨r, ctx, t, nf⟩ => comBudgetState cfg r ctx t nf
 
-/-- Finset of all valid `KP800` tag input blocks in `FixedBytes 100` for nullifier length
-`nfLen ≤ 61`. -/
-noncomputable def validTagStates (ver : Byte) {nfLen : ℕ} (hnf : nfLen ≤ 61) :
+/-- Finset of all valid `KP800` tag input blocks in `FixedBytes 100` for refund length `L ≤ 36`. -/
+noncomputable def validTagStates (ver : Byte) {L : ℕ} (hL : L ≤ 36) :
     Finset (FixedBytes 100) :=
-  (Finset.univ : Finset (FixedBytes nfLen × FixedBytes 32)).image fun ⟨nf, com⟩ =>
-    tagState ver hnf nf com
+  (Finset.univ : Finset (FixedBytes 32 × FixedBytes L)).image fun ⟨c, x⟩ =>
+    tagState ver hL c x
 
 private lemma card_validComImage {rLen ctxLen lLen nfLen : ℕ}
     {f : FixedBytes rLen × FixedBytes ctxLen × FixedBytes lLen × FixedBytes nfLen →
@@ -553,13 +519,13 @@ theorem card_validComSlotStates_eq_card_validComBudgetStates (cfg : ComBudgetCon
     (validComSlotStates cfg hr hv).card = (validComBudgetStates cfg).card :=
   (card_validComSlotStates cfg hr hv).trans (card_validComBudgetStates cfg).symm
 
-/-- Exact cardinality `2 ^ (8 * (nfLen + 32))` of valid `KP800` tag input states. -/
-theorem card_validTagStates (ver : Byte) {nfLen : ℕ} (hnf : nfLen ≤ 61) :
-    (validTagStates ver hnf).card = 2 ^ (8 * (nfLen + 32)) := by
+/-- Exact cardinality `2 ^ (8 * (32 + L))` of valid `KP800` tag input states. -/
+theorem card_validTagStates (ver : Byte) {L : ℕ} (hL : L ≤ 36) :
+    (validTagStates ver hL).card = 2 ^ (8 * (32 + L)) := by
   rw [validTagStates, Finset.card_image_of_injective]
   · simp only [Finset.card_univ, Fintype.card_prod, FixedBytes.card, ← pow_add, ← Nat.mul_add]
-  · rintro ⟨nf₁, com₁⟩ ⟨nf₂, com₂⟩ h
-    obtain ⟨rfl, rfl⟩ := tagState_inj ver hnf nf₁ nf₂ com₁ com₂ h
+  · rintro ⟨c₁, x₁⟩ ⟨c₂, x₂⟩ h
+    obtain ⟨rfl, rfl⟩ := tagState_inj ver hL c₁ c₂ x₁ x₂ h
     rfl
 
 private lemma kp800_hiding_rewrite (cfg : ComBudgetConfig)

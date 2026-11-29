@@ -39,6 +39,17 @@ private lemma kp800Default_var_le : kp800ComDefault.variableBytes ≤ 68 := by d
 private lemma kp800Upgrade20_r_le : kp800ComUpgrade20.rLen ≤ 25 := by decide
 private lemma kp800Upgrade20_var_le : kp800ComUpgrade20.variableBytes ≤ 68 := by decide
 
+-- Concrete bit-budget checks for draft default and upgraded 20-byte configurations.
+example :
+    kp800ComDefault.hidingBits = 128 ∧ kp800ComDefault.fixedBits = 288 ∧
+      8 * kp800ComDefault.padLen = 232 := by
+  decide
+
+example :
+    kp800ComUpgrade20.hidingBits = 160 ∧ kp800ComUpgrade20.fixedBits = 256 ∧
+      8 * kp800ComUpgrade20.padLen = 200 := by
+  decide
+
 -- Draft fixed-slot encoding differs from contiguous-packed encoding whenever rLen < 25 and ctx ≠ 0.
 example :
     comSlotState kp800ComDefault kp800Default_r_le kp800Default_var_le
@@ -51,15 +62,15 @@ example :
 example (com : FixedBytes 32) :
     comSlotState kp800ComDefault kp800Default_r_le kp800Default_var_le
       (byteOne 16) testInput.ctx testInput.t testInput.nf ≠
-      tagState 0 (by decide : 24 ≤ 61) testInput.nf com :=
+      tagState 0 (by decide : 8 ≤ 36) com testInput.t :=
   comSlotState_ne_tagState kp800ComDefault kp800Default_r_le kp800Default_var_le
-    (byteOne 16) testInput.ctx testInput.t testInput.nf 0 (by decide) testInput.nf com
+    (byteOne 16) testInput.ctx testInput.t testInput.nf 0 (by decide) com testInput.t
 
 example (com : FixedBytes 32) :
     comBudgetState kp800ComRelayout26 (byteOne 26) testInput.ctx testInput.t testInput.nf ≠
-      tagState 0 (by decide : 24 ≤ 61) testInput.nf com :=
+      tagState 0 (by decide : 8 ≤ 36) com testInput.t :=
   comBudgetState_ne_tagState kp800ComRelayout26 (byteOne 26) testInput.ctx testInput.t testInput.nf
-    0 (by decide) testInput.nf com
+    0 (by decide) com testInput.t
 
 -- Concrete 1-query distinguisher probing forward queries on fixed-length openings.
 private noncomputable def kp800ProbeDistinguisher {rLen : ℕ}
@@ -79,6 +90,8 @@ private lemma kp800ProbeDistinguisher_isQueryBounded {rLen : ℕ}
     (Sum.inr (PermQuery.forward _))).bind fun _ => ?_
   exact IsCostBounded.pure _ 0
 
+-- Deliberately loose 2^(-6) upper bound for applicability testing; for rLen = 16 or rLen = 26,
+-- `kp800Com*_idealPerm_hiding_le` yields bounds below `2^(-127)` and `2^(-207)` respectively.
 private lemma hiding_pow_bound (k : ℕ) (hk : 1 ≤ k) :
     2 * ((1 : ℕ) : ℝ≥0) * (((2 ^ (8 * k) : ℕ) : ℝ≥0)⁻¹ + ((2 ^ 544 : ℕ) : ℝ≥0)⁻¹) ≤
       ((2 ^ 6 : ℕ) : ℝ≥0)⁻¹ := by
