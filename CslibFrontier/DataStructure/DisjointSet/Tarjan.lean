@@ -94,11 +94,11 @@ private theorem rank_compressWithSteps (uf : Batteries.UnionFind) (x : Fin uf.si
 /-! ### Find-path traversal and path compression characterization -/
 
 private def findPathGo (uf : Batteries.UnionFind) : ℕ → Fin uf.size → List ℕ
-  | 0, x => [x.1]
+  | 0, x => [x.val]
   | fuel + 1, x =>
-    let y := uf.arr[x.1].parent
-    if y = x.1 then [x.1]
-    else x.1 :: findPathGo uf fuel ⟨y, uf.parent'_lt x.1 x.2⟩
+    let y := uf.arr[x.val].parent
+    if y = x.val then [x.val]
+    else x.val :: findPathGo uf fuel ⟨y, uf.parent'_lt x.val x.isLt⟩
 
 private def findPath (uf : Batteries.UnionFind) (x : Fin uf.size) : List ℕ :=
   findPathGo uf (rankBound uf) x
@@ -113,7 +113,7 @@ private theorem findPathGo_length_eq (uf : Batteries.UnionFind) :
     split
     · rfl
     · simp only [List.length_cons,
-        findPathGo_length_eq uf fuel ⟨uf.arr[x.1].parent, uf.parent'_lt x.1 x.2⟩]
+        findPathGo_length_eq uf fuel ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩]
 
 private theorem findPath_length (uf : Batteries.UnionFind) (x : Fin uf.size) :
     (findPath uf x).length = findSteps uf x :=
@@ -122,18 +122,15 @@ private theorem findPath_length (uf : Batteries.UnionFind) (x : Fin uf.size) :
 private theorem findPathGo_mem_lt (uf : Batteries.UnionFind) :
     ∀ (fuel : ℕ) (x : Fin uf.size) {u : ℕ},
       u ∈ findPathGo uf fuel x → u < uf.size
-  | 0, x, _, hu => by
-    simp only [findPathGo, List.mem_singleton] at hu
-    exact hu ▸ x.2
+  | 0, x, _, hu => List.mem_singleton.mp hu ▸ x.isLt
   | fuel + 1, x, _, hu => by
     rw [findPathGo] at hu
+    dsimp only at hu
     split at hu
-    · simp only [List.mem_singleton] at hu
-      exact hu ▸ x.2
-    · simp only [List.mem_cons] at hu
-      rcases hu with rfl | htail
-      · exact x.2
-      · exact findPathGo_mem_lt uf fuel ⟨uf.arr[x.1].parent, uf.parent'_lt x.1 x.2⟩ htail
+    · exact List.mem_singleton.mp hu ▸ x.isLt
+    · rcases List.mem_cons.mp hu with rfl | htail
+      · exact x.isLt
+      · exact findPathGo_mem_lt uf fuel ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩ htail
 
 private theorem findPath_mem_lt (uf : Batteries.UnionFind) (x : Fin uf.size) {u : ℕ}
     (hu : u ∈ findPath uf x) : u < uf.size :=
@@ -141,23 +138,18 @@ private theorem findPath_mem_lt (uf : Batteries.UnionFind) (x : Fin uf.size) {u 
 
 private theorem findPathGo_rank_ge (uf : Batteries.UnionFind) :
     ∀ (fuel : ℕ) (x : Fin uf.size) {u : ℕ},
-      u ∈ findPathGo uf fuel x → uf.rank x.1 ≤ uf.rank u
-  | 0, x, _, hu => by
-    simp only [findPathGo, List.mem_singleton] at hu
-    exact hu ▸ Nat.le_refl _
+      u ∈ findPathGo uf fuel x → uf.rank x.val ≤ uf.rank u
+  | 0, x, _, hu => List.mem_singleton.mp hu ▸ Nat.le_refl _
   | fuel + 1, x, _, hu => by
     rw [findPathGo] at hu
+    dsimp only at hu
     split at hu
-    · simp only [List.mem_singleton] at hu
-      exact hu ▸ Nat.le_refl _
+    · exact List.mem_singleton.mp hu ▸ Nat.le_refl _
     · next h =>
-      simp only [List.mem_cons] at hu
-      rcases hu with rfl | htail
+      rcases List.mem_cons.mp hu with rfl | htail
       · exact Nat.le_refl _
-      · have hstep : uf.rank x.1 < uf.rank uf.arr[x.1].parent := uf.rank'_lt x.1 x.2 h
-        have htail' := findPathGo_rank_ge uf fuel ⟨uf.arr[x.1].parent, uf.parent'_lt x.1 x.2⟩
-          htail
-        exact (Nat.le_of_lt hstep).trans htail'
+      · exact (Nat.le_of_lt (uf.rank'_lt x.val x.isLt h)).trans
+          (findPathGo_rank_ge uf fuel ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩ htail)
 
 private theorem findPathGo_pairwise_rank_lt (uf : Batteries.UnionFind) :
     ∀ (fuel : ℕ) (x : Fin uf.size),
@@ -165,13 +157,14 @@ private theorem findPathGo_pairwise_rank_lt (uf : Batteries.UnionFind) :
   | 0, x => by simp [findPathGo]
   | fuel + 1, x => by
     rw [findPathGo]
+    dsimp only
     split
     · simp
     · next h =>
       rw [List.pairwise_cons]
       refine ⟨fun v hv => ?_, findPathGo_pairwise_rank_lt uf fuel _⟩
-      exact lt_of_lt_of_le (uf.rank'_lt x.1 x.2 h)
-        (findPathGo_rank_ge uf fuel ⟨uf.arr[x.1].parent, uf.parent'_lt x.1 x.2⟩ hv)
+      exact lt_of_lt_of_le (uf.rank'_lt x.val x.isLt h)
+        (findPathGo_rank_ge uf fuel ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩ hv)
 
 private theorem findPath_nodup (uf : Batteries.UnionFind) (x : Fin uf.size) :
     (findPath uf x).Nodup :=
@@ -191,26 +184,21 @@ private theorem findPath_rank_ne_of_ne (uf : Batteries.UnionFind) (x : Fin uf.si
 
 private theorem findPathGo_rootD (uf : Batteries.UnionFind) :
     ∀ (fuel : ℕ) (x : Fin uf.size) {u : ℕ},
-      u ∈ findPathGo uf fuel x → uf.rootD u = uf.rootD x.1
-  | 0, x, _, hu => by
-    simp only [findPathGo, List.mem_singleton] at hu
-    exact hu ▸ rfl
+      u ∈ findPathGo uf fuel x → uf.rootD u = uf.rootD x.val
+  | 0, x, _, hu => List.mem_singleton.mp hu ▸ rfl
   | fuel + 1, x, _, hu => by
     rw [findPathGo] at hu
+    dsimp only at hu
     split at hu
-    · simp only [List.mem_singleton] at hu
-      exact hu ▸ rfl
-    · simp only [List.mem_cons] at hu
-      rcases hu with rfl | htail
+    · exact List.mem_singleton.mp hu ▸ rfl
+    · rcases List.mem_cons.mp hu with rfl | htail
       · rfl
-      · have ih := findPathGo_rootD uf fuel ⟨uf.arr[x.1].parent, uf.parent'_lt x.1 x.2⟩ htail
-        have hp : uf.arr[x.1].parent = uf.parent x.1 := (Batteries.UnionFind.parentD_eq x.2).symm
-        rw [ih]
-        dsimp only
-        rw [hp, Batteries.UnionFind.rootD_parent]
+      · rw [findPathGo_rootD uf fuel ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩ htail]
+        exact (congrArg uf.rootD (Batteries.UnionFind.parentD_eq x.isLt).symm).trans
+          (Batteries.UnionFind.rootD_parent uf x.val)
 
 private theorem findPath_rootD (uf : Batteries.UnionFind) (x : Fin uf.size) {u : ℕ}
-    (hu : u ∈ findPath uf x) : uf.rootD u = uf.rootD x.1 :=
+    (hu : u ∈ findPath uf x) : uf.rootD u = uf.rootD x.val :=
   findPathGo_rootD uf (rankBound uf) x hu
 
 private theorem findPathGo_parent_rank_le (uf : Batteries.UnionFind) :
@@ -222,20 +210,18 @@ private theorem findPathGo_parent_rank_le (uf : Batteries.UnionFind) :
     subst hu hv
     exact absurd hlt (Nat.lt_irrefl _)
   | fuel + 1, x, u, v, hu, hv, hlt => by
-    by_cases h : uf.arr[x.1].parent = x.1
+    by_cases h : uf.arr[x.val].parent = x.val
     · simp only [findPathGo, ite_eq_left h, List.mem_singleton] at hu hv
       subst hu hv
       exact absurd hlt (Nat.lt_irrefl _)
     · simp only [findPathGo, ite_eq_right h, List.mem_cons] at hu hv
-      let y : Fin uf.size := ⟨uf.arr[x.1].parent, uf.parent'_lt x.1 x.2⟩
-      have hxy : uf.rank x.1 < uf.rank y.1 := uf.rank'_lt x.1 x.2 h
+      let y : Fin uf.size := ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩
+      have hxy : uf.rank x.val < uf.rank y.val := uf.rank'_lt x.val x.isLt h
       rcases hu with rfl | hu <;> rcases hv with rfl | hv
       · exact absurd hlt (Nat.lt_irrefl _)
-      · have hp : uf.parent x.1 = y.1 := Batteries.UnionFind.parentD_eq x.2
-        rw [hp]
-        exact findPathGo_rank_ge uf fuel y hv
-      · have hge := findPathGo_rank_ge uf fuel y hu
-        omega
+      · exact le_of_eq_of_le (congrArg uf.rank (Batteries.UnionFind.parentD_eq x.isLt))
+          (findPathGo_rank_ge uf fuel y hv)
+      · exact absurd (hxy.trans_le (findPathGo_rank_ge uf fuel y hu)) (Nat.not_lt.mpr hlt.le)
       · exact findPathGo_parent_rank_le uf fuel y hu hv hlt
 
 private theorem findPath_parent_rank_le (uf : Batteries.UnionFind) (x : Fin uf.size) {u v : ℕ}
@@ -245,36 +231,32 @@ private theorem findPath_parent_rank_le (uf : Batteries.UnionFind) (x : Fin uf.s
 
 private theorem parentD_findAux_eq_findPathGo (uf : Batteries.UnionFind) :
     ∀ (fuel : ℕ) (x : Fin uf.size) (i : ℕ),
-      uf.rankMax - uf.rank x.1 ≤ fuel →
+      uf.rankMax - uf.rank x.val ≤ fuel →
       Batteries.UnionFind.parentD (uf.findAux x).s i =
-        if i ∈ findPathGo uf fuel x then uf.rootD x.1 else uf.parent i
+        if i ∈ findPathGo uf fuel x then uf.rootD x.val else uf.parent i
   | 0, x, _, hle => by
-    have hlt := uf.lt_rankMax x.1
+    have hlt := uf.lt_rankMax x.val
     omega
   | fuel + 1, x, i, hle => by
-    by_cases h : uf.arr[x.1].parent = x.1
-    · rw [Batteries.UnionFind.findAux_s, ite_eq_left h, findPathGo]
-      rw [ite_eq_left h]
+    by_cases h : uf.arr[x.val].parent = x.val
+    · rw [Batteries.UnionFind.findAux_s, ite_eq_left h, findPathGo, ite_eq_left h]
       split_ifs with him
       · rw [List.mem_singleton] at him
         subst him
-        have hxroot : uf.parent x.1 = x.1 := by
-          change Batteries.UnionFind.parentD uf.arr x.1 = x.1
-          rw [Batteries.UnionFind.parentD_eq x.2]
-          exact h
-        rw [Batteries.UnionFind.rootD_eq_self.mpr hxroot]
-        exact hxroot
+        have hxroot : uf.parent x.val = x.val := (Batteries.UnionFind.parentD_eq x.isLt).trans h
+        exact hxroot.trans (Batteries.UnionFind.rootD_eq_self.mpr hxroot).symm
       · rfl
-    · have ih := parentD_findAux_eq_findPathGo uf fuel ⟨uf.arr[x.1].parent, uf.parent'_lt x.1 x.2⟩ i
+    · have ih := parentD_findAux_eq_findPathGo uf fuel
+        ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩ i
         (by
           dsimp only
-          have hxy := uf.rank'_lt x.1 x.2 h
-          have hmax := uf.lt_rankMax x.1
+          have hxy := uf.rank'_lt x.val x.isLt h
+          have hmax := uf.lt_rankMax x.val
           omega)
-      have hyroot : uf.rootD uf.arr[x.1].parent = uf.rootD x.1 := by
-        rw [← Batteries.UnionFind.parentD_eq x.2, Batteries.UnionFind.rootD_parent]
+      have hyroot : uf.rootD uf.arr[x.val].parent = uf.rootD x.val := by
+        rw [← Batteries.UnionFind.parentD_eq x.isLt, Batteries.UnionFind.rootD_parent]
       rw [Batteries.UnionFind.parentD_findAux, findPathGo, ite_eq_right h]
-      by_cases hi : i = x.1
+      by_cases hi : i = x.val
       · subst hi
         rw [ite_eq_left rfl, ite_eq_left List.mem_cons_self]
       · rw [ite_eq_right hi, ih, hyroot]
@@ -282,7 +264,7 @@ private theorem parentD_findAux_eq_findPathGo (uf : Batteries.UnionFind) :
 
 private theorem parent_compressWithSteps (uf : Batteries.UnionFind) (x : Fin uf.size) (i : ℕ) :
     (compressWithSteps uf x).1.parent i =
-      if i ∈ findPath uf x then uf.rootD x.1 else uf.parent i := by
+      if i ∈ findPath uf x then uf.rootD x.val else uf.parent i := by
   rw [compressWithSteps_fst, find_parent_eq_parentD_findAux]
   exact parentD_findAux_eq_findPathGo uf (rankBound uf) x i
     (by rw [rankBound_eq_rankMax]; exact Nat.sub_le _ _)
@@ -315,36 +297,26 @@ private theorem ackermann_ackLevel_le {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) :
     Nat.ackermann (ackLevel r p) r ≤ p := by
   unfold ackLevel
   rw [dite_eq_left ⟨hr, hrp⟩]
-  have hpos := find_lt_ackermann_pos hr hrp
-  have hlt : Nat.find (exists_lt_ackermann hr p) - 1 < Nat.find (exists_lt_ackermann hr p) := by
-    omega
-  exact Nat.not_lt.mp (Nat.find_min (exists_lt_ackermann hr p) hlt)
+  exact Nat.not_lt.mp (Nat.find_min (exists_lt_ackermann hr p)
+    (Nat.sub_lt (find_lt_ackermann_pos hr hrp) Nat.one_pos))
 
 private theorem lt_ackermann_ackLevel_succ {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) :
     p < Nat.ackermann (ackLevel r p + 1) r := by
   unfold ackLevel
-  rw [dite_eq_left ⟨hr, hrp⟩]
-  have hpos := find_lt_ackermann_pos hr hrp
-  have hspec := Nat.find_spec (exists_lt_ackermann hr p)
-  rwa [show Nat.find (exists_lt_ackermann hr p) - 1 + 1 =
-    Nat.find (exists_lt_ackermann hr p) by omega]
+  rw [dite_eq_left ⟨hr, hrp⟩, Nat.sub_add_cancel (find_lt_ackermann_pos hr hrp)]
+  exact Nat.find_spec (exists_lt_ackermann hr p)
 
 private theorem le_ackLevel_of_ackermann_le {r p k : ℕ} (hr : 1 ≤ r) (hrp : r < p)
-    (hle : Nat.ackermann k r ≤ p) : k ≤ ackLevel r p := by
-  by_contra h
-  have hsucc : ackLevel r p + 1 ≤ k := Nat.lt_of_not_ge h
-  have hlt := lt_ackermann_ackLevel_succ hr hrp
-  have hmono : Nat.ackermann (ackLevel r p + 1) r ≤ Nat.ackermann k r :=
-    Nat.ackermann_monotone_left r hsucc
-  omega
+    (hle : Nat.ackermann k r ≤ p) : k ≤ ackLevel r p :=
+  Nat.le_of_not_lt fun h =>
+    (hle.trans_lt (lt_ackermann_ackLevel_succ hr hrp)).not_ge (Nat.ackermann_monotone_left r h)
 
 private theorem ackLevel_lt_of_lt_ackermann {r p q : ℕ} (hr : 1 ≤ r) (hrp : r < p)
     (hlt : p < Nat.ackermann q r) : ackLevel r p < q := by
   unfold ackLevel
   rw [dite_eq_left ⟨hr, hrp⟩]
-  have hpos := find_lt_ackermann_pos hr hrp
-  have hmin : Nat.find (exists_lt_ackermann hr p) ≤ q := Nat.find_min' _ hlt
-  omega
+  exact Nat.sub_lt_right_of_lt_add (find_lt_ackermann_pos hr hrp)
+    (Nat.lt_succ_of_le (Nat.find_min' (exists_lt_ackermann hr p) hlt))
 
 private theorem ackLevel_mono {r p₁ p₂ : ℕ} (hr : 1 ≤ r) (hrp₁ : r < p₁) (hle : p₁ ≤ p₂) :
     ackLevel r p₁ ≤ ackLevel r p₂ :=
@@ -373,55 +345,40 @@ private theorem two_le_find_iterate {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) :
 private theorem one_le_ackIter {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) : 1 ≤ ackIter r p := by
   unfold ackIter
   rw [dite_eq_left ⟨hr, hrp⟩]
-  have h2 := two_le_find_iterate hr hrp
-  omega
+  exact Nat.le_sub_one_of_lt (two_le_find_iterate hr hrp)
 
 private theorem ackIter_le {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) : ackIter r p ≤ r := by
   unfold ackIter
   rw [dite_eq_left ⟨hr, hrp⟩]
-  have hmin : Nat.find (exists_lt_iterate_ackermann hr hrp) ≤ r + 1 :=
-    Nat.find_min' _ (lt_ackermann_ackLevel_succ hr hrp)
-  omega
+  exact Nat.sub_le_of_le_add (Nat.find_min' _ (lt_ackermann_ackLevel_succ hr hrp))
 
 private theorem iterate_ackermann_ackIter_le {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) :
     (Nat.ackermann (ackLevel r p))^[ackIter r p] r ≤ p := by
   unfold ackIter
   rw [dite_eq_left ⟨hr, hrp⟩]
-  have h2 := two_le_find_iterate hr hrp
-  have hlt : Nat.find (exists_lt_iterate_ackermann hr hrp) - 1 <
-      Nat.find (exists_lt_iterate_ackermann hr hrp) := by omega
-  exact Nat.not_lt.mp (Nat.find_min (exists_lt_iterate_ackermann hr hrp) hlt)
+  exact Nat.not_lt.mp (Nat.find_min (exists_lt_iterate_ackermann hr hrp)
+    (Nat.sub_lt (Nat.zero_lt_of_lt (two_le_find_iterate hr hrp)) Nat.zero_lt_one))
 
 private theorem lt_iterate_ackermann_ackIter_succ {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) :
     p < (Nat.ackermann (ackLevel r p))^[ackIter r p + 1] r := by
   unfold ackIter
-  rw [dite_eq_left ⟨hr, hrp⟩]
-  have h2 := two_le_find_iterate hr hrp
-  have hspec := Nat.find_spec (exists_lt_iterate_ackermann hr hrp)
-  rwa [show Nat.find (exists_lt_iterate_ackermann hr hrp) - 1 + 1 =
-    Nat.find (exists_lt_iterate_ackermann hr hrp) by omega]
+  rw [dite_eq_left ⟨hr, hrp⟩,
+    Nat.sub_add_cancel (Nat.le_of_lt (two_le_find_iterate hr hrp))]
+  exact Nat.find_spec (exists_lt_iterate_ackermann hr hrp)
 
 private theorem le_ackIter_of_iterate_le {r p i : ℕ} (hr : 1 ≤ r) (hrp : r < p)
-    (hle : (Nat.ackermann (ackLevel r p))^[i] r ≤ p) : i ≤ ackIter r p := by
-  by_contra h
-  have hsucc : ackIter r p + 1 ≤ i := Nat.lt_of_not_ge h
-  have hlt := lt_iterate_ackermann_ackIter_succ hr hrp
-  have hmono : (Nat.ackermann (ackLevel r p))^[ackIter r p + 1] r ≤
-      (Nat.ackermann (ackLevel r p))^[i] r :=
-    Function.monotone_iterate_of_id_le (f := Nat.ackermann (ackLevel r p))
-      (fun x => Nat.le_of_lt (Nat.lt_ackermann _ x)) hsucc r
-  omega
+    (hle : (Nat.ackermann (ackLevel r p))^[i] r ≤ p) : i ≤ ackIter r p :=
+  Nat.le_of_not_lt fun h =>
+    (hle.trans_lt (lt_iterate_ackermann_ackIter_succ hr hrp)).not_ge <|
+      Function.monotone_iterate_of_id_le (fun x => (Nat.lt_ackermann _ x).le) h r
 
 private noncomputable def nonRootPhi (q r p : ℕ) : ℕ :=
   (q - ackLevel r p) * r - ackIter r p
 
 private theorem ackIter_le_mul {q r p : ℕ} (hr : 1 ≤ r) (hrp : r < p)
-    (hpq : p < Nat.ackermann q r) : ackIter r p ≤ (q - ackLevel r p) * r := by
-  have hk : ackLevel r p < q := ackLevel_lt_of_lt_ackermann hr hrp hpq
-  have hi : ackIter r p ≤ r := ackIter_le hr hrp
-  have hmul : r ≤ (q - ackLevel r p) * r :=
-    Nat.le_mul_of_pos_left r (Nat.sub_pos_of_lt hk)
-  exact hi.trans hmul
+    (hpq : p < Nat.ackermann q r) : ackIter r p ≤ (q - ackLevel r p) * r :=
+  (ackIter_le hr hrp).trans
+    (Nat.le_mul_of_pos_left r (Nat.sub_pos_of_lt (ackLevel_lt_of_lt_ackermann hr hrp hpq)))
 
 private theorem nonRootPhi_le_mul_sub_one {q r p : ℕ} (hr : 1 ≤ r) (hrp : r < p)
     (hpq : p < Nat.ackermann q r) : nonRootPhi q r p + 1 ≤ q * r := by
@@ -450,36 +407,25 @@ private theorem nonRootPhi_lt_of_level_lt {q r p p' : ℕ} (hr : 1 ≤ r) (hrp :
 private theorem nonRootPhi_le_of_le {q r p p' : ℕ} (hr : 1 ≤ r) (hrp : r < p) (hp : p ≤ p')
     (hp'q : p' < Nat.ackermann q r) :
     nonRootPhi q r p' ≤ nonRootPhi q r p := by
-  have hmono : ackLevel r p ≤ ackLevel r p' := ackLevel_mono hr hrp hp
-  rcases Nat.eq_or_lt_of_le hmono with heq | hlt
-  · have hrp' : r < p' := lt_of_lt_of_le hrp hp
-    have hiter : ackIter r p ≤ ackIter r p' := by
-      refine le_ackIter_of_iterate_le hr hrp' ?_
-      rw [← heq]
-      exact (iterate_ackermann_ackIter_le hr hrp).trans hp
-    unfold nonRootPhi
+  rcases Nat.eq_or_lt_of_le (ackLevel_mono hr hrp hp) with heq | hlt
+  · unfold nonRootPhi
     rw [heq]
-    exact Nat.sub_le_sub_left hiter _
-  · exact Nat.le_trans (Nat.le_succ _) (nonRootPhi_lt_of_level_lt hr hrp hp hp'q hlt)
+    refine Nat.sub_le_sub_left (le_ackIter_of_iterate_le hr (lt_of_lt_of_le hrp hp) ?_) _
+    rw [← heq]
+    exact (iterate_ackermann_ackIter_le hr hrp).trans hp
+  · exact (Nat.le_succ _).trans (nonRootPhi_lt_of_level_lt hr hrp hp hp'q hlt)
 
 private theorem nonRootPhi_lt_of_step {q r p p' : ℕ} (hr : 1 ≤ r) (hrp : r < p) (hp : p ≤ p')
     (hp'q : p' < Nat.ackermann q r)
     (hstep : (Nat.ackermann (ackLevel r p))^[ackIter r p + 1] r ≤ p') :
     nonRootPhi q r p' + 1 ≤ nonRootPhi q r p := by
   have hrp' : r < p' := lt_of_lt_of_le hrp hp
-  have hmono : ackLevel r p ≤ ackLevel r p' := ackLevel_mono hr hrp hp
-  rcases Nat.eq_or_lt_of_le hmono with heq | hlt
-  · have hir : ackIter r p < r := by
-      rcases Nat.eq_or_lt_of_le (ackIter_le hr hrp) with hir_eq | hir_lt
-      · exfalso
-        rw [hir_eq] at hstep
-        have hack : ackLevel r p + 1 ≤ ackLevel r p' :=
-          le_ackLevel_of_ackermann_le hr hrp' hstep
-        omega
-      · exact hir_lt
-    have hiter : ackIter r p + 1 ≤ ackIter r p' := by
-      refine le_ackIter_of_iterate_le hr hrp' ?_
-      rwa [← heq]
+  rcases Nat.eq_or_lt_of_le (ackLevel_mono hr hrp hp) with heq | hlt
+  · have hir : ackIter r p < r := (ackIter_le hr hrp).lt_of_ne fun hir_eq =>
+      (le_ackLevel_of_ackermann_le hr hrp' (by rwa [hir_eq] at hstep)).not_gt
+        (heq.symm.trans_lt (Nat.lt_succ_self _))
+    have hiter : ackIter r p + 1 ≤ ackIter r p' :=
+      le_ackIter_of_iterate_le hr hrp' (by rwa [← heq])
     have himul' : ackIter r p' ≤ (q - ackLevel r p') * r := ackIter_le_mul hr hrp' hp'q
     unfold nonRootPhi
     rw [← heq] at himul' ⊢
@@ -547,21 +493,17 @@ private theorem findSteps_add_potentialCore_le {uf : Batteries.UnionFind}
       nodePotential zs q d uf' u ≤ nodePotential zs q d uf u := by
     intro u hu
     by_cases hroot : uf.parent u = u
-    · have hroot' : uf'.parent u = u := (parent_compressWithSteps_eq_self_iff uf x u).mpr hroot
-      simp only [nodePotential, uf', hroot, hroot', ↓reduceIte, rank_compressWithSteps]
-      exact Nat.le_refl _
+    · simp only [nodePotential, uf', hroot, (parent_compressWithSteps_eq_self_iff uf x u).mpr hroot,
+        ↓reduceIte, rank_compressWithSteps, le_refl]
     · have hroot' : uf'.parent u ≠ u := by
         rwa [ne_eq, parent_compressWithSteps_eq_self_iff]
       simp only [nodePotential, uf', hroot, hroot', ↓reduceIte, rank_compressWithSteps]
-      by_cases huS : u ∈ findPath uf x
-      · have hp' : uf'.parent u = uf.rootD u := by
-          rw [parent_compressWithSteps, ite_eq_left huS, ← findPath_rootD uf x huS]
-        rw [hp']
+      rw [parent_compressWithSteps]
+      split_ifs with huS
+      · rw [← findPath_rootD uf x huS]
         obtain ⟨hr, hrp, hpp', hp'q⟩ := hpath_bounds u hroot
         exact nonRootPhi_le_of_le hr hrp hpp' hp'q
-      · have hp' : uf'.parent u = uf.parent u := by
-          rw [parent_compressWithSteps, ite_eq_right huS]
-        rw [hp']
+      · exact Nat.le_refl _
   have hpot_drop : ∀ u ∈ S_drop,
       nodePotential zs q d uf' u + 1 ≤ nodePotential zs q d uf u := by
     intro u hu
@@ -571,10 +513,8 @@ private theorem findSteps_add_potentialCore_le {uf : Batteries.UnionFind}
     have hvPath : v ∈ findPath uf x := List.mem_toFinset.mp hvS
     have hroot' : uf'.parent u ≠ u := by
       rwa [ne_eq, parent_compressWithSteps_eq_self_iff]
-    have hp' : uf'.parent u = uf.rootD u := by
-      rw [parent_compressWithSteps, ite_eq_left huPath, ← findPath_rootD uf x huPath]
     simp only [nodePotential, uf', hroot, hroot', ↓reduceIte, rank_compressWithSteps]
-    rw [hp']
+    rw [parent_compressWithSteps, ite_eq_left huPath, ← findPath_rootD uf x huPath]
     obtain ⟨hr, hrp, hpp', hp'q⟩ := hpath_bounds u hroot
     refine nonRootPhi_lt_of_step hr hrp hpp' hp'q ?_
     have hpu_rv : uf.rank (uf.parent u) + d ≤ uf.rank v + d :=
@@ -582,74 +522,47 @@ private theorem findSteps_add_potentialCore_le {uf : Batteries.UnionFind}
     have hrv : 1 ≤ uf.rank v + d := Nat.le_trans hd (Nat.le_add_left d _)
     have hrvp : uf.rank v + d < uf.rank (uf.parent v) + d :=
       Nat.add_lt_add_right (uf.rank_lt hvroot) d
-    have hack_v : Nat.ackermann (lvl u) (uf.rank v + d) ≤ uf.rank (uf.parent v) + d := by
-      rw [hlvl]
-      exact ackermann_ackLevel_le hrv hrvp
+    have hack_v : Nat.ackermann (lvl u) (uf.rank v + d) ≤ uf.rank (uf.parent v) + d :=
+      hlvl ▸ ackermann_ackLevel_le hrv hrvp
     have hpv_root : uf.rank (uf.parent v) + d ≤ uf.rank (uf.rootD u) + d := by
       have hle := Batteries.UnionFind.le_rank_root (self := uf) (x := uf.parent v)
       rw [Batteries.UnionFind.rootD_parent, findPath_rootD uf x hvPath,
         ← findPath_rootD uf x huPath] at hle
       omega
-    have hiter_le :
-        (Nat.ackermann (lvl u))^[ackIter (uf.rank u + d) (uf.rank (uf.parent u) + d)]
-          (uf.rank u + d) ≤ uf.rank v + d :=
-      (iterate_ackermann_ackIter_le hr hrp).trans hpu_rv
-    have hstep1 :
-        (Nat.ackermann (lvl u))^[ackIter (uf.rank u + d) (uf.rank (uf.parent u) + d) + 1]
-          (uf.rank u + d) ≤ Nat.ackermann (lvl u) (uf.rank v + d) := by
-      rw [Function.iterate_succ_apply']
-      exact Nat.ackermann_monotone_right (lvl u) hiter_le
-    exact hstep1.trans (hack_v.trans hpv_root)
+    rw [Function.iterate_succ_apply']
+    exact (Nat.ackermann_monotone_right (lvl u)
+      ((iterate_ackermann_ackIter_le hr hrp).trans hpu_rv)).trans (hack_v.trans hpv_root)
   have hsum_drop : potentialCore zs q d uf' + S_drop.card ≤ potentialCore zs q d uf := by
     have hsum_le :
         ∑ u ∈ Finset.range uf.size,
             (nodePotential zs q d uf' u + if u ∈ S_drop then 1 else 0) ≤
-          ∑ u ∈ Finset.range uf.size, nodePotential zs q d uf u := by
-      refine Finset.sum_le_sum fun u hu => ?_
-      split_ifs with hud
-      · exact hpot_drop u hud
-      · rw [Nat.add_zero]
-        exact hpot_le u (Finset.mem_range.mp hu)
-    have hsz : uf'.size = uf.size := compressWithSteps_size uf x
-    have hfilter_eq : (Finset.range uf.size).filter (· ∈ S_drop) = S_drop := by
-      ext u
-      simp only [Finset.mem_filter, Finset.mem_range]
-      exact ⟨fun h => h.2, fun h => ⟨Finset.mem_range.mp (hdrop_sub h), h⟩⟩
-    have hboole :
-        ∑ u ∈ Finset.range uf.size, (if u ∈ S_drop then (1 : ℕ) else 0) = S_drop.card := by
-      rw [← Finset.sum_filter (fun u => u ∈ S_drop) (fun _ => (1 : ℕ)), hfilter_eq,
-        Finset.sum_const, Nat.nsmul_eq_mul, Nat.mul_one]
+          ∑ u ∈ Finset.range uf.size, nodePotential zs q d uf u :=
+      Finset.sum_le_sum fun u hu => by
+        by_cases hud : u ∈ S_drop <;> simp only [hud, ↓reduceIte, Nat.add_zero]
+        exacts [hpot_drop u hud, hpot_le u (Finset.mem_range.mp hu)]
     unfold potentialCore
-    rw [hsz]
-    rw [Finset.sum_add_distrib, hboole] at hsum_le
-    exact hsum_le
+    rw [compressWithSteps_size uf x]
+    rwa [Finset.sum_add_distrib, ← Finset.sum_filter (fun u => u ∈ S_drop) (fun _ => (1 : ℕ)),
+      Finset.filter_mem_eq_inter, Finset.inter_eq_right.mpr hdrop_sub, Finset.sum_const,
+      Nat.nsmul_eq_mul, Nat.mul_one] at hsum_le
   have hkeep_card : S_keep.card ≤ q + 1 := by
     let S_keep_roots := S_keep.filter (fun u => uf.parent u = u)
     let S_keep_nonroots := S_keep.filter (fun u => uf.parent u ≠ u)
     have hsplit := Finset.card_filter_add_card_filter_not (s := S_keep)
       (p := fun u => uf.parent u = u)
-    have hroots : S_keep_roots.card ≤ 1 := by
-      refine Finset.card_le_one.mpr fun a ha b hb => ?_
+    have hroots : S_keep_roots.card ≤ 1 := Finset.card_le_one.mpr fun a ha b hb => by
       rw [Finset.mem_filter, Finset.mem_sdiff] at ha hb
-      have ha_root := (Batteries.UnionFind.rootD_eq_self.mpr ha.2).symm.trans
-        (findPath_rootD uf x (List.mem_toFinset.mp ha.1.1))
-      have hb_root := (Batteries.UnionFind.rootD_eq_self.mpr hb.2).symm.trans
-        (findPath_rootD uf x (List.mem_toFinset.mp hb.1.1))
-      exact ha_root.trans hb_root.symm
+      exact ((Batteries.UnionFind.rootD_eq_self.mpr ha.2).symm.trans
+        (findPath_rootD uf x (List.mem_toFinset.mp ha.1.1))).trans
+        ((Batteries.UnionFind.rootD_eq_self.mpr hb.2).symm.trans
+          (findPath_rootD uf x (List.mem_toFinset.mp hb.1.1))).symm
     have hnonroots : S_keep_nonroots.card ≤ q := by
       have hmap : Set.MapsTo lvl (S_keep_nonroots : Set ℕ) (Finset.range q : Set ℕ) := by
         intro u hu
         rw [Finset.mem_coe, Finset.mem_filter, Finset.mem_sdiff] at hu
-        have hroot := hu.2
-        have hr : 1 ≤ uf.rank u + d := Nat.le_trans hd (Nat.le_add_left d _)
-        have hrp : uf.rank u + d < uf.rank (uf.parent u) + d :=
-          Nat.add_lt_add_right (uf.rank_lt hroot) d
-        have hpq : uf.rank (uf.parent u) + d < Nat.ackermann q (uf.rank u + d) := by
-          have hlog := hvalid.rank_le_log (uf.parent u)
-          have hack := Nat.ackermann_monotone_right q (Nat.le_add_left d (uf.rank u))
-          omega
+        obtain ⟨hr, hrp, hpp', hp'q⟩ := hpath_bounds u hu.2
         exact Finset.mem_coe.mpr (Finset.mem_range.mpr
-          (ackLevel_lt_of_lt_ackermann hr hrp hpq))
+          (ackLevel_lt_of_lt_ackermann hr hrp (lt_of_le_of_lt hpp' hp'q)))
       have hinj : Set.InjOn lvl (S_keep_nonroots : Set ℕ) := by
         intro u₁ hu₁ u₂ hu₂ heq
         rw [Finset.mem_coe, Finset.mem_filter, Finset.mem_sdiff] at hu₁ hu₂
@@ -674,50 +587,47 @@ private theorem link_pot_aux {uf uf' : Batteries.UnionFind}
     {q d : ℕ} (hd : 1 ≤ d)
     (hbound : Nat.log 2 uf.size + d < Nat.ackermann q d)
     {winner child : Fin uf.size}
-    (hwinner : uf.parent winner.1 = winner.1)
-    (hne : winner.1 ≠ child.1) (hsize : uf'.size = uf.size)
-    (hparent : ∀ i, uf'.parent i = if child.1 = i then winner.1 else uf.parent i)
+    (hwinner : uf.parent winner.val = winner.val)
+    (hne : winner.val ≠ child.val) (hsize : uf'.size = uf.size)
+    (hparent : ∀ i, uf'.parent i = if child.val = i then winner.val else uf.parent i)
     (hrank : ∀ i, uf'.rank i =
-      if uf.rank child.1 = uf.rank winner.1 ∧ winner.1 = i then uf.rank winner.1 + 1
+      if uf.rank child.val = uf.rank winner.val ∧ winner.val = i then uf.rank winner.val + 1
       else uf.rank i)
-    (hcrank : uf'.rank child.1 < uf'.rank winner.1)
+    (hcrank : uf'.rank child.val < uf'.rank winner.val)
     (zs : Bool) :
     1 + potentialCore zs q d uf' +
-      (nodePotential zs q d uf winner.1 + nodePotential zs q d uf child.1) ≤
-      q + (q * (uf.rank winner.1 + d) + q * (uf.rank child.1 + d)) +
+      (nodePotential zs q d uf winner.val + nodePotential zs q d uf child.val) ≤
+      q + (q * (uf.rank winner.val + d) + q * (uf.rank child.val + d)) +
         potentialCore zs q d uf := by
-  let rest : Finset ℕ := ((Finset.range uf.size).erase winner.1).erase child.1
-  have hmem_w : winner.1 ∈ Finset.range uf.size := Finset.mem_range.mpr winner.2
-  have hmem_c : child.1 ∈ (Finset.range uf.size).erase winner.1 :=
-    Finset.mem_erase.mpr ⟨hne.symm, Finset.mem_range.mpr child.2⟩
+  let rest : Finset ℕ := ((Finset.range uf.size).erase winner.val).erase child.val
+  have hmem_w : winner.val ∈ Finset.range uf.size := Finset.mem_range.mpr winner.isLt
+  have hmem_c : child.val ∈ (Finset.range uf.size).erase winner.val :=
+    Finset.mem_erase.mpr ⟨hne.symm, Finset.mem_range.mpr child.isLt⟩
   have hsplit_uf :
-      nodePotential zs q d uf winner.1 +
-        (nodePotential zs q d uf child.1 + ∑ i ∈ rest, nodePotential zs q d uf i) =
+      nodePotential zs q d uf winner.val +
+        (nodePotential zs q d uf child.val + ∑ i ∈ rest, nodePotential zs q d uf i) =
       potentialCore zs q d uf := by
     unfold potentialCore
     rw [Finset.add_sum_erase _ _ hmem_c, Finset.add_sum_erase _ _ hmem_w]
   have hsplit_uf' :
-      nodePotential zs q d uf' winner.1 +
-        (nodePotential zs q d uf' child.1 + ∑ i ∈ rest, nodePotential zs q d uf' i) =
+      nodePotential zs q d uf' winner.val +
+        (nodePotential zs q d uf' child.val + ∑ i ∈ rest, nodePotential zs q d uf' i) =
       potentialCore zs q d uf' := by
     unfold potentialCore
-    rw [hsize]
-    rw [Finset.add_sum_erase _ _ hmem_c, Finset.add_sum_erase _ _ hmem_w]
+    rw [hsize, Finset.add_sum_erase _ _ hmem_c, Finset.add_sum_erase _ _ hmem_w]
   have hrest : ∀ i ∈ rest, nodePotential zs q d uf' i ≤ nodePotential zs q d uf i := by
     intro i hi
-    have hi_ne_c : child.1 ≠ i := (Finset.mem_erase.mp hi).1.symm
-    have hi_ne_w : winner.1 ≠ i := (Finset.mem_erase.mp (Finset.mem_erase.mp hi).2).1.symm
+    have hi_ne_c : child.val ≠ i := (Finset.mem_erase.mp hi).1.symm
+    have hi_ne_w : winner.val ≠ i := (Finset.mem_erase.mp (Finset.mem_erase.mp hi).2).1.symm
     have hp_i : uf'.parent i = uf.parent i := by rw [hparent i, ite_eq_right hi_ne_c]
     have hr_i : uf'.rank i = uf.rank i := by rw [hrank i]; simp [hi_ne_w]
     by_cases hroot : uf.parent i = i
-    · have hroot' : uf'.parent i = i := hp_i.trans hroot
-      simp only [nodePotential, hroot, hroot', ↓reduceIte, hr_i]
-      exact Nat.le_refl _
+    · simp [nodePotential, hroot, hp_i.trans hroot, hr_i]
     · have hroot' : uf'.parent i ≠ i := by rwa [hp_i]
       simp only [nodePotential, hroot, hroot', ↓reduceIte, hr_i]
-      by_cases hpw : uf.parent i = winner.1
+      by_cases hpw : uf.parent i = winner.val
       · have hle_p : uf.rank (uf.parent i) ≤ uf'.rank (uf'.parent i) := by
-          rw [hp_i, hpw, hrank winner.1]
+          rw [hp_i, hpw, hrank winner.val]
           split_ifs <;> omega
         have hr_pos : 1 ≤ uf.rank i + d := Nat.le_trans hd (Nat.le_add_left d _)
         have hrp : uf.rank i + d < uf.rank (uf.parent i) + d :=
@@ -729,67 +639,64 @@ private theorem link_pot_aux {uf uf' : Batteries.UnionFind}
           have hack := Nat.ackermann_monotone_right q (Nat.le_add_left d (uf.rank i))
           omega
         exact nonRootPhi_le_of_le hr_pos hrp hpp' hp'q
-      · have hp_ne_w : winner.1 ≠ uf.parent i := Ne.symm hpw
-        have hrp_eq : uf'.rank (uf'.parent i) = uf.rank (uf.parent i) := by
-          rw [hp_i, hrank (uf.parent i)]
-          simp [hp_ne_w]
-        rw [hrp_eq]
+      · rw [hp_i, hrank (uf.parent i)]
+        simp [Ne.symm hpw]
   have hsum_rest : ∑ i ∈ rest, nodePotential zs q d uf' i ≤
       ∑ i ∈ rest, nodePotential zs q d uf i := Finset.sum_le_sum hrest
-  have hchild_bound : 1 + nodePotential zs q d uf' child.1 ≤ q * (uf.rank child.1 + d) := by
-    have hpc : uf'.parent child.1 = winner.1 := by rw [hparent child.1, ite_eq_left rfl]
-    have hpc_ne : uf'.parent child.1 ≠ child.1 := by rw [hpc]; exact hne
-    have hrc : uf'.rank child.1 = uf.rank child.1 := by rw [hrank child.1]; simp [hne]
+  have hchild_bound : 1 + nodePotential zs q d uf' child.val ≤ q * (uf.rank child.val + d) := by
+    have hpc : uf'.parent child.val = winner.val := by rw [hparent child.val, ite_eq_left rfl]
+    have hpc_ne : uf'.parent child.val ≠ child.val := by rw [hpc]; exact hne
+    have hrc : uf'.rank child.val = uf.rank child.val := by rw [hrank child.val]; simp [hne]
     simp only [nodePotential, hpc_ne, ↓reduceIte, hrc]
     rw [hpc]
-    have hr_pos : 1 ≤ uf.rank child.1 + d := Nat.le_trans hd (Nat.le_add_left d _)
-    have hrp : uf.rank child.1 + d < uf'.rank winner.1 + d := by rw [← hrc]; omega
-    have hpq : uf'.rank winner.1 + d < Nat.ackermann q (uf.rank child.1 + d) := by
-      have hlog := hvalid'.rank_le_log winner.1
+    have hr_pos : 1 ≤ uf.rank child.val + d := Nat.le_trans hd (Nat.le_add_left d _)
+    have hrp : uf.rank child.val + d < uf'.rank winner.val + d := by rw [← hrc]; omega
+    have hpq : uf'.rank winner.val + d < Nat.ackermann q (uf.rank child.val + d) := by
+      have hlog := hvalid'.rank_le_log winner.val
       rw [hsize] at hlog
-      have hack := Nat.ackermann_monotone_right q (Nat.le_add_left d (uf.rank child.1))
+      have hack := Nat.ackermann_monotone_right q (Nat.le_add_left d (uf.rank child.val))
       omega
     have hmul := nonRootPhi_le_mul_sub_one hr_pos hrp hpq
     omega
-  have hwinner_bound : nodePotential zs q d uf' winner.1 ≤ q * (uf.rank winner.1 + d) + q := by
-    have hpw' : uf'.parent winner.1 = winner.1 := by
-      rw [hparent winner.1, ite_eq_right hne.symm, hwinner]
-    have hrw' : uf'.rank winner.1 ≤ uf.rank winner.1 + 1 := by
-      rw [hrank winner.1]
+  have hwinner_bound : nodePotential zs q d uf' winner.val ≤ q * (uf.rank winner.val + d) + q := by
+    have hpw' : uf'.parent winner.val = winner.val := by
+      rw [hparent winner.val, ite_eq_right hne.symm, hwinner]
+    have hrw' : uf'.rank winner.val ≤ uf.rank winner.val + 1 := by
+      rw [hrank winner.val]
       split_ifs <;> omega
     simp only [nodePotential, hpw', ↓reduceIte]
     split_ifs
     · exact Nat.zero_le _
     · calc
-        q * (uf'.rank winner.1 + d) ≤ q * ((uf.rank winner.1 + 1) + d) :=
+        q * (uf'.rank winner.val + d) ≤ q * ((uf.rank winner.val + 1) + d) :=
           Nat.mul_le_mul_left q (by omega)
-        _ = q * ((uf.rank winner.1 + d) + 1) := by rw [Nat.add_right_comm]
-        _ = q * (uf.rank winner.1 + d) + q := by rw [Nat.mul_add, Nat.mul_one]
+        _ = q * ((uf.rank winner.val + d) + 1) := by rw [Nat.add_right_comm]
+        _ = q * (uf.rank winner.val + d) + q := by rw [Nat.mul_add, Nat.mul_one]
   omega
 
 private theorem link_pot_core {uf : Batteries.UnionFind}
     (hvalid : ValidRank uf) {q d : ℕ} (hq : 1 ≤ q) (hd : 1 ≤ d)
     (hbound : Nat.log 2 uf.size + d < Nat.ackermann q d)
-    {x y : Fin uf.size} (hx : uf.parent x.1 = x.1) (hy : uf.parent y.1 = y.1) (zs : Bool) :
+    {x y : Fin uf.size} (hx : uf.parent x.val = x.val) (hy : uf.parent y.val = y.val) (zs : Bool) :
     1 + potentialCore zs q d (uf.link x y hy) ≤
       (if zs then 2 * d * q + q else q) + potentialCore zs q d uf := by
-  by_cases hxy : x.1 = y.1
+  by_cases hxy : x.val = y.val
   · rw [link_self uf hy hxy]
     split_ifs <;> omega
   · have hvalid' : ValidRank (uf.link x y hy) := hvalid.link hx hy
     have hsize : (uf.link x y hy).size = uf.size := Batteries.UnionFind.linkAux_size
     have haux_res : 1 + potentialCore zs q d (uf.link x y hy) +
-        (if uf.rank y.1 < uf.rank x.1 then
-          nodePotential zs q d uf x.1 + nodePotential zs q d uf y.1
+        (if uf.rank y.val < uf.rank x.val then
+          nodePotential zs q d uf x.val + nodePotential zs q d uf y.val
         else
-          nodePotential zs q d uf y.1 + nodePotential zs q d uf x.1) ≤
-        q + (if uf.rank y.1 < uf.rank x.1 then
-          q * (uf.rank x.1 + d) + q * (uf.rank y.1 + d)
+          nodePotential zs q d uf y.val + nodePotential zs q d uf x.val) ≤
+        q + (if uf.rank y.val < uf.rank x.val then
+          q * (uf.rank x.val + d) + q * (uf.rank y.val + d)
         else
-          q * (uf.rank y.1 + d) + q * (uf.rank x.1 + d)) + potentialCore zs q d uf := by
-      by_cases hlt : uf.rank y.1 < uf.rank x.1
+          q * (uf.rank y.val + d) + q * (uf.rank x.val + d)) + potentialCore zs q d uf := by
+      by_cases hlt : uf.rank y.val < uf.rank x.val
       · simp only [hlt, ↓reduceIte]
-        have hcr : (uf.link x y hy).rank y.1 < (uf.link x y hy).rank x.1 := by
+        have hcr : (uf.link x y hy).rank y.val < (uf.link x y hy).rank x.val := by
           rw [rank_link, rank_link]
           simp [Nat.ne_of_gt hlt, hlt]
         exact link_pot_aux hvalid' hd hbound hx hxy hsize
@@ -797,9 +704,9 @@ private theorem link_pot_core {uf : Batteries.UnionFind}
           (fun i => by rw [rank_link]; simp [Nat.ne_of_lt hlt, Nat.ne_of_gt hlt])
           hcr zs
       · simp only [hlt, ↓reduceIte]
-        have hcr : (uf.link x y hy).rank x.1 < (uf.link x y hy).rank y.1 := by
+        have hcr : (uf.link x y hy).rank x.val < (uf.link x y hy).rank y.val := by
           rw [rank_link, rank_link]
-          have hle : uf.rank x.1 ≤ uf.rank y.1 := Nat.not_lt.mp hlt
+          have hle : uf.rank x.val ≤ uf.rank y.val := Nat.not_lt.mp hlt
           rcases Nat.eq_or_lt_of_le hle with heq | hlt_xy
           · simp [hxy, Ne.symm hxy, heq]
           · simp [hxy, Nat.ne_of_lt hlt_xy, hlt_xy]
@@ -809,14 +716,11 @@ private theorem link_pot_core {uf : Batteries.UnionFind}
           hcr zs
     cases zs
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      have hx_pot : nodePotential false q d uf x.1 = q * (uf.rank x.1 + d) := by
-        simp [nodePotential, hx]
-      have hy_pot : nodePotential false q d uf y.1 = q * (uf.rank y.1 + d) := by
-        simp [nodePotential, hy]
-      split_ifs at haux_res <;> rw [hx_pot, hy_pot] at haux_res <;> omega
+      simp only [nodePotential, hx, hy, ↓reduceIte, Bool.false_and, Bool.false_eq_true] at haux_res
+      split_ifs at haux_res <;> omega
     · simp only [↓reduceIte]
-      have hnode_le : ∀ u : Fin uf.size, uf.parent u.1 = u.1 →
-          q * (uf.rank u.1 + d) ≤ nodePotential true q d uf u.1 + q * d := by
+      have hnode_le : ∀ u : Fin uf.size, uf.parent u.val = u.val →
+          q * (uf.rank u.val + d) ≤ nodePotential true q d uf u.val + q * d := by
         intro u hu
         simp only [nodePotential, hu, ↓reduceIte, Bool.true_and]
         split_ifs with hr0
@@ -832,10 +736,10 @@ private theorem link_pot_core {uf : Batteries.UnionFind}
 private theorem two_finds_core {n : ℕ} (s : State n) (x y : Fin n)
     (hrank : ValidRank s.uf) {q d : ℕ} (hd : 1 ≤ d)
     (hbound : Nat.log 2 n + d < Nat.ackermann q d) (zs : Bool) :
-    let x' : Fin s.uf.size := ⟨x.1, by rw [s.size_eq]; exact x.2⟩
+    let x' : Fin s.uf.size := ⟨x.val, by rw [s.size_eq]; exact x.isLt⟩
     let c₁ := compressWithSteps s.uf x'
     let y' : Fin c₁.1.size :=
-      ⟨y.1, by rw [compressWithSteps_size s.uf x', s.size_eq]; exact y.2⟩
+      ⟨y.val, by rw [compressWithSteps_size s.uf x', s.size_eq]; exact y.isLt⟩
     let c₂ := compressWithSteps c₁.1 y'
     ValidRank c₂.1 ∧ c₂.1.size = n ∧
       (c₁.2.2 + c₂.2.2) + potentialCore zs q d c₂.1 ≤
@@ -864,29 +768,24 @@ private theorem two_finds_union_step_core {n : ℕ} {s : State n} (x y : Fin n)
   obtain ⟨hvalid₂, hsz₂, hfinds⟩ := two_finds_core s x y hrank hd hbound zs
   unfold step
   dsimp only
-  let x' : Fin s.uf.size := ⟨x.1, by rw [s.size_eq]; exact x.2⟩
+  let x' : Fin s.uf.size := ⟨x.val, by rw [s.size_eq]; exact x.isLt⟩
   set c₁ := compressWithSteps s.uf x'
   let y' : Fin c₁.1.size :=
-    ⟨y.1, by rw [compressWithSteps_size s.uf x', s.size_eq]; exact y.2⟩
+    ⟨y.val, by rw [compressWithSteps_size s.uf x', s.size_eq]; exact y.isLt⟩
   set c₂ := compressWithSteps c₁.1 y'
-  let rx : Fin c₂.1.size := ⟨c₁.2.1.1, by
+  let rx : Fin c₂.1.size := ⟨c₁.2.1.val, by
     rw [compressWithSteps_size c₁.1 y', compressWithSteps_size s.uf x']
-    exact c₁.2.1.2⟩
-  let ry : Fin c₂.1.size := ⟨c₂.2.1.1, by rw [compressWithSteps_size c₁.1 y']; exact c₂.2.1.2⟩
-  have hxroot : c₂.1.parent rx.1 = rx.1 := by
-    have hroot1 : c₁.1.rootD c₁.2.1.1 = c₁.2.1.1 := by
-      rw [rootD_compressWithSteps, congrArg (fun p => (p.2.1 : ℕ)) (compressWithSteps_eq s.uf x'),
-        Batteries.UnionFind.rootD_rootD]
-    have hroot2 : c₂.1.rootD c₁.2.1.1 = c₁.2.1.1 := by
-      change (compressWithSteps c₁.1 y').1.rootD c₁.2.1.1 = c₁.2.1.1
-      rw [rootD_compressWithSteps, hroot1]
-    exact Batteries.UnionFind.rootD_eq_self.mp hroot2
-  have hyroot : c₂.1.parent ry.1 = ry.1 := by
-    have hroot2 : c₂.1.rootD c₂.2.1.1 = c₂.2.1.1 := by
-      change (compressWithSteps c₁.1 y').1.rootD c₂.2.1.1 = c₂.2.1.1
-      rw [rootD_compressWithSteps, congrArg (fun p => (p.2.1 : ℕ)) (compressWithSteps_eq c₁.1 y'),
-        Batteries.UnionFind.rootD_rootD]
-    exact Batteries.UnionFind.rootD_eq_self.mp hroot2
+    exact c₁.2.1.isLt⟩
+  let ry : Fin c₂.1.size := ⟨c₂.2.1.val, by rw [compressWithSteps_size c₁.1 y']; exact c₂.2.1.isLt⟩
+  have hc_root {uf : Batteries.UnionFind} (z : Fin uf.size) :
+      (compressWithSteps uf z).1.rootD (compressWithSteps uf z).2.1.val =
+        (compressWithSteps uf z).2.1.val := by
+    rw [rootD_compressWithSteps, congrArg (fun p => (p.2.1 : ℕ)) (compressWithSteps_eq uf z),
+      Batteries.UnionFind.rootD_rootD]
+  have hxroot : c₂.1.parent rx.val = rx.val :=
+    Batteries.UnionFind.rootD_eq_self.mp ((rootD_compressWithSteps c₁.1 y' _).trans (hc_root x'))
+  have hyroot : c₂.1.parent ry.val = ry.val :=
+    Batteries.UnionFind.rootD_eq_self.mp (hc_root y')
   have hlink := link_pot_core hvalid₂ hq hd (by rwa [hsz₂]) hxroot hyroot zs
   change (c₁.2.2 + c₂.2.2 + 1) + potentialCore zs q d (c₂.1.link rx ry _) ≤ _
   dsimp only [c₁, c₂, x', y'] at hfinds hlink ⊢
@@ -1035,11 +934,10 @@ theorem tarjan_run_two_param {n : ℕ} {β : Type} (client : (spec n).Client β)
   let m := ((spec n).clientHistory (Partition.discrete n) client).length
   have hrun := tarjan_run_correct client
   dsimp only at hrun
+  refine ⟨hrun.1, hrun.2.1, ?_⟩
   rcases Nat.lt_or_ge m n with hlt | hle
-  · refine ⟨hrun.1, hrun.2.1, ?_⟩
-    simpa only [m, Nat.inverseAckermannTwo_of_lt hlt] using hrun.2.2.2
-  · refine ⟨hrun.1, hrun.2.1, ?_⟩
-    let d := m / n + 1
+  · simpa only [m, Nat.inverseAckermannTwo_of_lt hlt] using hrun.2.2.2
+  · let d := m / n + 1
     have hrep0 : (impl n).rep (Partition.discrete n) (init n) := by rw [impl_rep]; exact rep_init n
     have hv := (spec n).validHistory_of_forall_valid (fun _ _ => trivial)
       (Partition.discrete n) ((spec n).clientHistory (Partition.discrete n) client)
@@ -1048,15 +946,9 @@ theorem tarjan_run_two_param {n : ℕ} {β : Type} (client : (spec n).Client β)
     rw [tarjanPotentialAt_init] at hconst
     dsimp only at hconst
     have hnd : n * max 1 d ≤ 2 * m := by
-      rw [max_eq_right (Nat.succ_pos _)]
-      cases Nat.eq_zero_or_pos n with
-      | inl hn =>
-        subst hn
-        simp
-      | inr hn =>
-        have hdiv : n * (m / n) ≤ m := Nat.mul_div_le m n
-        rw [Nat.mul_add, Nat.mul_one]
-        omega
+      have hdiv : n * (m / n) ≤ m := Nat.mul_div_le m n
+      rw [max_eq_right (Nat.succ_pos _), Nat.mul_add, Nat.mul_one]
+      omega
     have hinit : n * (Nat.inverseAckermannTwo m n * max 1 d) ≤
         m * (2 * Nat.inverseAckermannTwo m n) := by
       calc
@@ -1066,24 +958,17 @@ theorem tarjan_run_two_param {n : ℕ} {β : Type} (client : (spec n).Client β)
         _ ≤ (2 * m) * Nat.inverseAckermannTwo m n := Nat.mul_le_mul_right _ hnd
         _ = m * (2 * Nat.inverseAckermannTwo m n) := by
           rw [Nat.mul_comm 2 m, Nat.mul_assoc]
-    have hbound : total id (run (init n) client).traces ≤
-        m * (3 * Nat.inverseAckermannTwo m n + 2) +
-          n * (Nat.inverseAckermannTwo m n * max 1 d) :=
-      le_trans (Nat.le_add_right _ _) hconst
-    have hcalc : total id (run (init n) client).traces ≤
-        m * (5 * Nat.inverseAckermannTwo m n + 2) := by
-      calc
-        total id (run (init n) client).traces ≤
-            m * (3 * Nat.inverseAckermannTwo m n + 2) +
-              n * (Nat.inverseAckermannTwo m n * max 1 d) := hbound
-        _ ≤ m * (3 * Nat.inverseAckermannTwo m n + 2) +
-              m * (2 * Nat.inverseAckermannTwo m n) := Nat.add_le_add_left hinit _
-        _ = m * ((3 * Nat.inverseAckermannTwo m n + 2) + 2 * Nat.inverseAckermannTwo m n) :=
-          (Nat.mul_add _ _ _).symm
-        _ = m * (5 * Nat.inverseAckermannTwo m n + 2) := by
-          congr 1
-          omega
-    exact hcalc
+    calc
+      total id (run (init n) client).traces ≤
+          m * (3 * Nat.inverseAckermannTwo m n + 2) +
+            n * (Nat.inverseAckermannTwo m n * max 1 d) := le_trans (Nat.le_add_right _ _) hconst
+      _ ≤ m * (3 * Nat.inverseAckermannTwo m n + 2) +
+            m * (2 * Nat.inverseAckermannTwo m n) := Nat.add_le_add_left hinit _
+      _ = m * ((3 * Nat.inverseAckermannTwo m n + 2) + 2 * Nat.inverseAckermannTwo m n) :=
+        (Nat.mul_add _ _ _).symm
+      _ = m * (5 * Nat.inverseAckermannTwo m n + 2) := by
+        congr 1
+        omega
 
 /-- Linear abstract step-count corollary of `tarjan_run_two_param`: whenever `n * Nat.log 2 n ≤ m`,
 every `m`-operation adaptive client on `Fin n` records at most `7 * m` pointer/link steps
@@ -1093,11 +978,9 @@ theorem tarjan_run_linear_of_dense {n : ℕ} {β : Type} (client : (spec n).Clie
     total id (run (init n) client).traces ≤
       7 * ((spec n).clientHistory (Partition.discrete n) client).length := by
   have htwo := (tarjan_run_two_param client).2.2
-  change total id (run (init n) client).traces ≤
-    ((spec n).clientHistory (Partition.discrete n) client).length *
-      (5 * Nat.inverseAckermannTwo
-        ((spec n).clientHistory (Partition.discrete n) client).length n + 2) at htwo
-  rw [Nat.inverseAckermannTwo_eq_one_of_mul_log_le hdense] at htwo
+  have hhist : ((spec n).runClient (Partition.discrete n) client).2.2 =
+      (spec n).clientHistory (Partition.discrete n) client := rfl
+  rw [hhist, Nat.inverseAckermannTwo_eq_one_of_mul_log_le hdense] at htwo
   omega
 
 end Cslib.DataStructure.DisjointSet.UnionFind

@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.Histogram
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -97,12 +98,14 @@ structure Input where
 @[simp] theorem length_encode (inp : Input) : inp.encode.length = inp.last.length + 2 := by
   simp [Input.encode]
 
-private theorem countP_lt_succ : ∀ (L : List ℕ) (b : ℕ),
-    L.countP (· < b + 1) = L.countP (· < b) + L.count b
-  | [], _ => rfl
-  | a :: L, b => by
-    simp only [List.countP_cons, List.count_cons, countP_lt_succ L b, decide_eq_true_eq, beq_iff_eq]
-    split_ifs <;> omega
+private theorem countP_lt_succ (L : List ℕ) (b : ℕ) :
+    L.countP (· < b + 1) = L.countP (· < b) + L.count b := by
+  have hlt : L.countP (fun a => ¬ a = b ∧ a < b + 1) = L.countP (· < b) :=
+    List.countP_congr fun a _ => by simp only [decide_eq_true_eq]; omega
+  have heq : L.countP (fun a => a < b + 1 ∧ a = b) = L.count b := by
+    rw [List.count_eq_countP]
+    exact List.countP_congr fun a _ => by simp only [decide_eq_true_eq, beq_iff_eq]; omega
+  simpa only [hlt, heq] using (List.countP_and_not_add_countP_and (· < b + 1) (· = b) L).symm
 
 private theorem lfMap_le_length (L : List ℕ) {r : ℕ} (hr : r < L.length) :
     lfMap L r ≤ L.length := by
@@ -338,8 +341,7 @@ private theorem exec_scanRankAndCount {w : ℕ} (x : Data 16) (L : List ℕ)
     have hf_cnt1 : Fits w ((L.take (y.regs idx)).count L[y.regs idx] + 1) := hs.of_le (by omega)
     have hf_idx1 : Fits w (y.regs idx + 1) := hs.of_le (by omega)
     refine WP.exists_execWithin ?_
-    unfold rankCountBody
-    wram_exec [hoy, hread_L, hread_C, hf_src, hf_cb, hf_pb, hf_cnt1, hf_idx1]
+    wram_exec [rankCountBody, hoy, hread_L, hread_C, hf_src, hf_cb, hf_pb, hf_cnt1, hf_idx1]
     refine ⟨⟨fun i hi => by
       have hri := hr i hi
       fin_cases i <;> norm_num at hi <;> wram_simp [hri],
@@ -347,8 +349,7 @@ private theorem exec_scanRankAndCount {w : ℕ} (x : Data 16) (L : List ℕ)
     wram_simp
     rw [hm, hcb, hpb, rankCountMem_succ _ _ _ _ _ _ hdisj_cp hj hsym_lt]
   refine WP.exists_execWithin ?_
-  unfold scanRankAndCount
-  wram_exec
+  wram_exec [scanRankAndCount]
   wram_call (ExecWithin.loop_count P (fun y hy => hy.1 len (by decide)) hbody
     (by wram_simp; omega) ⟨fun i hi => by fin_cases i <;> norm_num at hi <;> wram_simp,
       by wram_simp [hz], by wram_simp [ho], by
@@ -413,8 +414,7 @@ private theorem exec_prefixSumC {w : ℕ} (x : Data 16) (L : List ℕ)
       hn.of_le (by omega)
     have hf_idx1 : Fits w (y.regs idx + 1) := hc.of_le (by omega)
     refine WP.exists_execWithin ?_
-    unfold prefixSumBody
-    wram_exec [hoy, hacc, hread, hf_cb, hf_sum, hf_idx1]
+    wram_exec [prefixSumBody, hoy, hacc, hread, hf_cb, hf_sum, hf_idx1]
     refine ⟨⟨fun i hi => by
       have hri := hr i hi
       fin_cases i <;> norm_num at hi <;> wram_simp [hri],
@@ -423,8 +423,7 @@ private theorem exec_prefixSumC {w : ℕ} (x : Data 16) (L : List ℕ)
     wram_simp
     rw [hm, hcb, cTableMem_succ]
   refine WP.exists_execWithin ?_
-  unfold prefixSumC
-  wram_exec
+  wram_exec [prefixSumC]
   wram_call (ExecWithin.loop_count P (fun y hy => hy.1 sigma (by decide)) hbody
     (by wram_simp; omega) ⟨fun i hi => by fin_cases i <;> norm_num at hi <;> wram_simp,
       by wram_simp [hz], by wram_simp [ho],
