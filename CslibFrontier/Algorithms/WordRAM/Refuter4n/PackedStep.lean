@@ -379,11 +379,9 @@ theorem testBit_alive (h : Rep N E P S) (e : ℕ) :
   · rw [List.getD_eq_default _ _ (by rw [h.eqnRows_length]; omega), Nat.zero_testBit]
     simpa using fun hm => he (Finset.mem_range.1 (h.eqns hm))
 
-/-- The packed reader search is the reader search of `applyStep`. -/
-theorem pFindReader_eq (h : Rep N E P S) (G : ℕ) :
-    pFindReader N G P =
-      (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) := by
-  rw [find?_sort_eq_find?_range (N := N) fun _ hi =>
+/-- The packed reader search is the reader search `findReader` of `applyStep`. -/
+theorem pFindReader_eq (h : Rep N E P S) (G : ℕ) : pFindReader N G P = findReader S G := by
+  rw [findReader, find?_sort_eq_find?_range (N := N) fun _ hi =>
     h.lt_of_mem_gates hi, pFindReader, ← h.gates]
   refine List.find?_congr rfl fun K _ => ?_
   by_cases hK : K ∈ S.gates
@@ -599,14 +597,9 @@ theorem applyStep_pairCreation (h : Rep N E P S) (hB : Bounded N S) {G : ℕ}
       simp only [pPairCreation, hrow, rowOf, argCode, le_add_iff_nonneg_left, zero_le, and_self,
         ↓reduceIte, key, Nat.add_sub_cancel, h.pFindReader_eq]
       simp only [applyStep, hgate]
-      rcases hK : (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G))
-        with _ | K
+      rcases hK : findReader S G with _ | K
       · exact h
-      · obtain ⟨hKmem, hKp⟩ : K ∈ S.gates ∧ K ≠ G := by
-          have hm := List.mem_of_find?_eq_some hK
-          have hp := List.find?_some hK
-          simp only [decide_eq_true_eq] at hp
-          exact ⟨(Finset.mem_sort _).1 hm, hp.1⟩
+      · obtain ⟨hKmem, hKp, -⟩ := findReader_spec hK
         set α := decide (op true false = op true true)
         set β := decide (op false true = op true true)
         have hpr : (⟨t₁, α, t₂, β⟩ : ZeroPair) ∉ S.pairs := fun hm =>

@@ -339,7 +339,7 @@ theorem pAndOnPair_eq (h : Rep N E P S) (hS : S.Valid f) {G : ℕ} (hG : G ∈ S
           pAndOnPairStep N G pr p (otherArg (S.gate G) p) (findPair S (otherArg (S.gate G) p))
             (fixArg (S.gate G) (otherArg (S.gate G) p)).1
             (fixArg (S.gate G) (otherArg (S.gate G) p)).2 Hr
-            (((S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G))).getD 0)
+            ((findReader S G).getD 0)
             (match findPair S (otherArg (S.gate G) p) with
               | some q => (getChildren S (q.partner (otherArg (S.gate G) p))).headD Hr
               | none => Hr) P

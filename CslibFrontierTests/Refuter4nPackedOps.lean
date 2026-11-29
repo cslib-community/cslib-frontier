@@ -203,16 +203,18 @@ def xorP₃ : PackedState :=
 #guard (xorP.addPair (pairCode ⟨0, false, 1, true⟩)).pairs == [(0, 3)]
 
 /-! Searches: `pFindPair`, `pGetChildren` and `pFindReader` agree with `findPair`, `getChildren`
-and the reader search of `applyStep` on the fixtures (the children of `x₀` in `xor3Circuit` are
-the gate `3`; the gate `3` of `degCircuit` reads the gate `2`). -/
+and the reader search `findReader` of `applyStep` on the fixtures (the children of `x₀` in
+`xor3Circuit` are the gate `3`; the gate `3` of `degCircuit` reads the gate `2`). -/
 
 #guard pFindPair 4 0 xorP == findPair (initialState xor3Circuit) 0
 #guard (pFindPair 4 0 xorP).isNone
 #guard pGetChildren 4 22 0 xorP == getChildren (initialState xor3Circuit) 0
 #guard pGetChildren 4 22 0 xorP == [.inl 3]
 #guard pGetChildren 4 22 0 xorP₁ == getChildren xorS₁ 0
-#guard pFindReader 4 2 degP == ((initialState degCircuit).gates.sort (· ≤ ·)).find?
-  (fun K => decide (K ≠ 2 ∧ ((initialState degCircuit).gate K).Reads 2))
+#guard pFindReader 4 2 degP == findReader (initialState degCircuit) 2
+#guard findReader (initialState degCircuit) 2 ==
+  ((initialState degCircuit).gates.sort (· ≤ ·)).find?
+    (fun K => decide (K ≠ 2 ∧ ((initialState degCircuit).gate K).Reads 2))
 #guard pFindReader 4 2 degP == some 3
 #guard rowReads (degP.gateRows.getD 3 ⟨0, 0, 0⟩) 2 && !rowReads (degP.gateRows.getD 3 ⟨0, 0, 0⟩) 3
 #guard pairCandidates 0 1 ==
@@ -333,8 +335,7 @@ example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) (hB : Bo
 `Rep.length_pGetChildren`, `Rep.mem_pairs_iff` and `Rep.pFreshEqn_eq`). -/
 example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) (G : ℕ) {p : ℕ}
     (hp : p < N) (pr : ZeroPair) :
-    pFindReader N G P =
-        (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) ∧
+    pFindReader N G P = findReader S G ∧
       pGetChildren N E p P = getChildren S p ∧ (pGetChildren N E p P).length = S.deg p ∧
       (pairCode pr ∈ P.pairs ↔ pr ∈ S.pairs) ∧ pFreshEqn N E P = S.freshEqn :=
   ⟨h.pFindReader_eq G, h.pGetChildren_eq hp, h.length_pGetChildren hp, h.mem_pairs_iff pr,
@@ -487,6 +488,19 @@ example {n : ℕ} {S : State n} {f : BooleanFunction n} (hS : S.Valid f) {G p : 
     G ∈ S.gates ∧ S.Paired p ∧ (S.gate G).Reads p :=
   have h : StepFacts S (.andOnPair G p) := chooseStep?_stepFacts hS hc
   ⟨h.1, h.2.2.2.1, h.2.2.2.2.2.2.1⟩
+
+/-- The reader search by name: `findReader` is the first gate, in increasing order, other than
+`G` that reads `G`; a gate it finds is such a gate; and a chosen Case 5a step has one (module
+clients of `findReader`, `findReader_spec` and the last fact of `StepFacts`). -/
+example {n : ℕ} {S : State n} {f : BooleanFunction n} (hS : S.Valid f) {G p : ℕ}
+    (hc : chooseStep? S = some (.andOnPair G p)) :
+    findReader S G =
+        (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) ∧
+      (∀ K, findReader S G = some K → K ∈ S.gates ∧ K ≠ G ∧ (S.gate K).Reads G) ∧
+      ∃ K, findReader S G = some K :=
+  have h : StepFacts S (.andOnPair G p) := chooseStep?_stepFacts hS hc
+  have ⟨K, _, _, hK⟩ := h.2.2.2.2.2.2.2.2
+  ⟨rfl, fun _ => findReader_spec, K, hK⟩
 
 /-- Side conditions of Case 5a (`Hr ≠ .inl G`, `Hw' ≠ .inl G`, and `Hw' ≠ .inl K` when `K` is a
 child of `pr.partner p`), and a first listed child of a paired name (module clients of

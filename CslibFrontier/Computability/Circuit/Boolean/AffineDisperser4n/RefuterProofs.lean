@@ -536,19 +536,16 @@ private theorem andOnPairStep_gates_subset (S : State n) (G : ℕ) (pr : ZeroPai
 
 private theorem exists_find_reader_gate {S : State n} (hS : S.Valid f) {u G : ℕ}
     (hG : G ∈ S.gates) (hout : S.out.arg = .node u) (hD2 : findD2 S = none) (huG : u ≠ G) :
-    ∃ K, (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) = some K ∧
-      K ∈ S.gates ∧ (S.gate K).Reads G := by
+    ∃ K, findReader S G = some K ∧ K ∈ S.gates ∧ (S.gate K).Reads G := by
   obtain ⟨K₀, hK₀, hK₀r⟩ : ∃ K ∈ S.gates, (S.gate K).Reads G := by
     rcases findD2_eq_none hD2 G hG with hK | hK
     · exact hK
     · exact absurd (Arg.node.inj (hout.symm.trans hK)) huG
   have hK₀G : K₀ ≠ G := fun he => hS.not_reads_self hK₀ (he ▸ hK₀r)
-  rcases hfK : (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) with
-    _ | K
+  rcases hfK : findReader S G with _ | K
   · simpa [hK₀G, hK₀r] using find?_sort_eq_none hfK K₀ hK₀
-  · obtain ⟨hK_mem, hK_pred⟩ := find?_sort_eq_some hfK
-    simp only [decide_eq_true_eq] at hK_pred
-    exact ⟨K, rfl, hK_mem, hK_pred.2⟩
+  · obtain ⟨hK_mem, -, hKr⟩ := findReader_spec hfK
+    exact ⟨K, rfl, hK_mem, hKr⟩
 
 private theorem refuterStep_andOnPair {S : State n} (hS : S.Valid f) {u G p : ℕ}
     (hout : S.out.arg = .node u) (hD2 : findD2 S = none)
@@ -699,8 +696,9 @@ theorem refuterStep_applyStep {S : State n} (hS : S.Valid f) {c : StepChoice}
 /-- What a step chosen by `chooseStep?` on a valid state satisfies, in terms of the state
 (`chooseStep?_stepFacts`): the names it acts on are gates, equations, parameters or paired
 parameters of the state. In Case 4 and Case 5a the earlier pair cases do not apply. In Case 5a
-the gate `G` reads `p` and the parameter `otherArg (S.gate G) p`, and the reader search of
-`applyStep` finds a gate reading `G`. In pair creation the gate reads unpaired parameters only. -/
+the gate `G` reads `p` and the parameter `otherArg (S.gate G) p`, and the reader search
+`findReader S G` of `applyStep` finds a gate reading `G`. In pair creation the gate reads unpaired
+parameters only. -/
 @[expose] def StepFacts (S : State n) : StepChoice → Prop
   | .deleteConstantGate J => J ∈ S.gates
   | .deleteDeadGate J => J ∈ S.gates
@@ -715,8 +713,7 @@ the gate `G` reads `p` and the parameter `otherArg (S.gate G) p`, and the reader
     G ∈ S.gates ∧ ¬ S.DegeneratePair ∧ ¬ S.PartnersShareChild ∧ S.Paired p ∧
       p ≠ otherArg (S.gate G) p ∧ otherArg (S.gate G) p ∈ S.params ∧ (S.gate G).Reads p ∧
       (S.gate G).Reads (otherArg (S.gate G) p) ∧
-      ∃ K ∈ S.gates, (S.gate K).Reads G ∧
-        (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) = some K
+      ∃ K ∈ S.gates, (S.gate K).Reads G ∧ findReader S G = some K
   | .swapAuxIn G => G ∈ S.gates
   | .pairCreation G => G ∈ S.gates ∧ ∀ t, (S.gate G).Reads t → t ∈ S.unpaired
 
