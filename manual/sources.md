@@ -304,11 +304,14 @@ Bibliographic metadata checked via DOI and search summaries on 2026-11-22 UTC; t
 ## anonymous-multilinear26
 
 Anonymous.
-*A Stretched-Exponential Lower Bound for Syntactically Multilinear Circuits* (`Anonymous2026MultilinearCircuits`).
-AI-generated, unrefereed manuscript in the GitHub repository dysfunctor/exponential-multilinear-circuits, pinned at revision `3f0122ee32e66233face61b987740504c77f47ac` (SHA-256 of the `.tex`: `f690e0b79d8d8c0b52f718b8c1377db5d96bb06cbdefd7d1e8c124379661cc98`). https://github.com/dysfunctor/exponential-multilinear-circuits/blob/3f0122ee32e66233face61b987740504c77f47ac/multilinear-circuit-lower-bound.tex . Read on 2026-11-26: Section 4 with the definition of balanced cuts (`d/3 ≤ |U| ≤ 2d/3`) and Lemma 4 (balanced products under specialization: a syntactically multilinear circuit with `w` wires has one list of `L ≤ w + 1` balanced cuts writing every specialization of its output as a sum of products across them), and its paragraphs on the cycle restriction and the minor restriction; Section 1 with the function `f_d`, Theorem 1 and Corollaries 2 and 3.
-[BalancedCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/BalancedCuts.lean) proves a form of Lemma 4 for cuts of sizes between `a` and `b` with `2a ≤ b + 2`, with at most `2g + 1` products for `g` gates, by a forward induction over the gates.
-[CycleMinorMeasures.lean](../CslibFrontier/Computability/Circuit/Boolean/CycleMinorMeasures.lean) proves the two restrictions for a syntactically multilinear circuit over `F` with `g` gates computing the multilinear representative of `f_d`: over every `F`-algebra `K` of characteristic two, every minor table `T_C` is a sum of at most `2g + 1` products across one list of cuts fixed before `C` (`cutCover`), and setting `b` and `x` to zero gives a circuit with at most `g + 1` gates whose component of degree `d` is `HC_d` (`hcComponentSize`); with the simulations of Section 3 it bounds both measures for d-Ds and read-once parity programs.
-This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
+*An Exponential Lower Bound for Syntactically Multilinear Circuits* (`Anonymous2026MultilinearCircuits`).
+AI-generated, unrefereed manuscript in the GitHub repository dysfunctor/exponential-multilinear-circuits, pinned at revision `ce7953a49f1f600bca60712cbf01d2c2c3f143e7` (SHA-256 of the `.tex`: `4ae780950a7b22847effd89d10e39904a5e4e1c532313c9cc5a9662c6fd2b778`). https://github.com/dysfunctor/exponential-multilinear-circuits/blob/ce7953a49f1f600bca60712cbf01d2c2c3f143e7/multilinear-circuit-lower-bound.tex . Read in full on 2026-11-28; the locators below are for this revision.
+It names the dimension `n` and the selector bit `ζ` where the Lean files use `d` and `b`.
+Section 1.1 defines the function `f_n` and states Theorem 1 with Corollaries 2 and 3; Section 3.1 gives the cycle restriction; Section 5.1 defines balanced cuts (`n/3 ≤ |U| ≤ 2n/3`), states Lemma 9 (a syntactically multilinear circuit with `s` wires has one list of `L ≤ s + 1` balanced cuts serving every specialization of its other variables) and gives the minor restriction; Section 5.4 gives the two simulations.
+The earlier pin, revision `3f0122ee32e66233face61b987740504c77f47ac`, numbered the cut lemma Lemma 4 and placed both restrictions in Section 4.
+[BalancedCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/BalancedCuts.lean) proves a form of Lemma 9 for cuts of sizes between `a` and `b` with `2a ≤ b + 2`, with at most `2g + 1` products for `g` gates, by a forward induction over the gates.
+[CycleMinorMeasures.lean](../CslibFrontier/Computability/Circuit/Boolean/CycleMinorMeasures.lean) proves the two restrictions for a syntactically multilinear circuit over `F` with `g` gates computing the multilinear representative of `f_d`: over every `F`-algebra `K` of characteristic two, every minor table `T_C` is a sum of at most `2g + 1` products across one list of cuts fixed before `C` (`cutCover`), and setting `b` and `x` to zero gives a circuit with at most `g + 1` gates whose component of degree `d` is `HC_d` (`hcComponentSize`); with the simulations of Section 5.4 it bounds both measures for d-Ds and read-once parity programs.
+This is the source tracked by #8623; its Theorems 1 and 4 and the remaining steps are not formalized here.
 
 <a id="anshelevichdktwr08"></a>
 ## anshelevichdktwr08
@@ -1362,7 +1365,7 @@ Vašek Chvátal.
 *Linear Programming*.
 W. H. Freeman, New York, 1983.
 Bibliographic data from library and search summaries; the book was not inspected in this pass.
-The chapter locators used in the manual and docstrings (Chapter 2 for dictionaries, pivoting and the optimality test; Chapters 2–3 for the unboundedness test, which search summaries of the table of contents place in Chapter 3; Chapter 3 for cycling, the cycling example and the smallest-subscript rule; Chapter 4 for the Klee–Minty programs and the `2^n - 1` pivots of the largest-coefficient rule on them; Chapter 5 for duality and the dual solution read off the final dictionary) come from secondary summaries and memory of the book, not from a copy, and are unverified.
+The chapter locators used in the manual and docstrings (Chapter 2 for dictionaries, pivoting and the optimality test; Chapters 2–3 for the unboundedness test, which search summaries of the table of contents place in Chapter 3; Chapter 3 for cycling, the cycling example, the smallest-subscript rule and the two-phase initialization method; Chapter 4 for the Klee–Minty programs and the `2^n - 1` pivots of the largest-coefficient rule on them; Chapter 5 for duality and the dual solution read off the final dictionary) come from secondary summaries and memory of the book, not from a copy, and are unverified.
 The coefficients of the cycling example in `CslibFrontierTests/Algorithms/Lean/Simplex.lean` were taken from those summaries and checked by running Dantzig's rule on them, which returns to the initial basis after six degenerate pivots.
 
 <a id="ckkz12"></a>
@@ -1676,7 +1679,7 @@ The formalization in `Cslib.Distributed.DijkstraScholten` models the concrete as
 Robert P. Dilworth.
 "A Decomposition Theorem for Partially Ordered Sets."
 *Annals of Mathematics* 51(1), 161–166, 1950. https://doi.org/10.2307/1969503 . Bibliographic metadata from search summaries, checked on 2026-11-08; the paper is paywalled and was not inspected.
-The library attributes to it only the finite case of the decomposition theorem, whose formal statement follows [Schrijver's lecture notes](#schrijver17), Theorem 7.6.
+The library attributes to it the finite decomposition theorem (whose formal statement follows [Schrijver's lecture notes](#schrijver17), Theorem 7.6) and its compactness extension to arbitrary posets of finite width (`exists_chain_coloring_iff_forall_isAntichain_card_le` in `CslibFrontier/Algorithms/Lean/MaxFlow/GreeneKleitman.lean`); internal locators in the 1950 paper remain unverified.
 
 <a id="dinic70"></a>
 ## dinic70
@@ -2364,6 +2367,22 @@ Jim Gray.
 "Notes on Data Base Operating Systems."
 In *Operating Systems: An Advanced Course*, edited by R. Bayer, R. M. Graham and G. Seegmüller, Lecture Notes in Computer Science 60, 393–481, Springer, 1978. https://doi.org/10.1007/3-540-08755-9_9 . Checked on 2026-11-22 against the author-hosted scan of the published LNCS 60 chapter, https://jimgray.azurewebsites.net/papers/dbos.pdf (SHA-256 `3aec1194772e5f5de19bf8fb4fe9c6aa431c0fd6523057b65f827e2aee776b0d`, printed pp. 393–481): Section 5.8.3.3 ("Two Phase Commit Protocol", pp. 465–470), including Section 5.8.3.3.1 ("Generals Paradox", pp. 465–466) and Section 5.8.3.3.2 ("Two Phase Commit Protocol", pp. 466–469; message scenarios 1–3 on p. 467; coordinator and cohort pseudocode on p. 468; restart and coordinator-crash blocking discussion on p. 469).
 `CslibFrontier/Computability/Distributed/AtomicCommit/TwoPhaseCommit.lean` formalizes an intermediate fail-stop register-state step toward Section 5.8.3.3.2 (`twoPCStep?`, `twoPCLts`, abstracting stable undo/redo log forces into persistent per-site `TwoPCLocalState` registers across permanent fail-stop crashes rather than crash-recovery log-replay restarts; #7289), proving fail-stop decision stability, agreement, and abort validity (`twoPC_decision_stable_failStop`, `twoPC_agreement_failStop`, `twoPC_abort_of_vote_no_failStop`), fault-free commit and abort completion (`twoPC_failureFree_commit_failStop`, `twoPC_failureFree_abort_failStop`), and coordinator-crash uncertainty / survivor blocking (`twoPC_uncertain_bivalent_failStop`, `twoPC_no_safe_survivor_termination_failStop`).
+
+<a id="greene1976"></a>
+## greene1976
+
+Curtis Greene.
+"Some Partitions Associated with a Partially Ordered Set."
+*Journal of Combinatorial Theory, Series A* 20(1), 69–79, 1976. https://doi.org/10.1016/0097-3165(76)90078-9 . Bibliographic metadata from secondary citations; the original article is paywalled and was not inspected.
+`CslibFrontier/Algorithms/Lean/MaxFlow/GreeneKleitman.lean` cites it for the dual Greene–Kleitman minimax theorem on `k`-chain families and antichain partitions (`exists_isKChainFamily_and_antichainPartition`, `exists_antichainPartition_sum_min_le_iff`); internal theorem and page locators are unverified.
+
+<a id="greenekleitman1976"></a>
+## greenekleitman1976
+
+Curtis Greene and Daniel J. Kleitman.
+"The Structure of Sperner *k*-Families."
+*Journal of Combinatorial Theory, Series A* 20(1), 41–68, 1976. https://doi.org/10.1016/0097-3165(76)90077-7 . Bibliographic metadata from secondary citations; the original article is paywalled and was not inspected.
+`CslibFrontier/Algorithms/Lean/MaxFlow/GreeneKleitman.lean` cites it for the minimax theorem on `k`-antichain families and chain partitions (`exists_isKAntichainFamily_and_chainPartition`, `exists_chainPartition_sum_min_le_iff`); internal theorem and page locators are unverified.
 
 <a id="grenet11"></a>
 ## grenet11
@@ -5019,6 +5038,7 @@ It is also cited for Dinitz's algorithm: the locator Section 10.6 (on Dinitz's `
 It is also cited for minimum-cost arborescences: the locator Section 52.1 (“Finding a shortest r-arborescence”) was likewise taken from secondary descriptions of the table of contents.
 A [hosted copy of Part I](https://www.lamsade.dauphine.fr/~cornaz/Enseignement/M2_MODO/DATA/A1.PDF) (Volume A, “Paths and Flows”, with the book's pagination) was inspected on 2026-11-11 for the real-capacity flow and Gomory–Hu results: Section 10.1 (pp. 148–149) defines flows with capacities `c : A → ℝ₊`, conservation and the value; Theorem 10.3 (Section 10.2, p. 150) is the max-flow min-cut theorem; in Section 15.4, Theorem 15.13 (p. 249) is the path-minimum property of a Gomory–Hu tree and Theorem 15.14 (p. 250) its existence.
 `isMaxRealFlow_minRealCutBetween` extends Theorem 10.3 from `ℝ` to any linearly ordered field, encodes arcs as ordered pairs and obtains the maximum by linear-programming duality.
+`CslibFrontier/Algorithms/Lean/MaxFlow/GreeneKleitman.lean` and `CslibFrontier/Foundations/Combinatorics/SimpleGraph/Comparability.lean` also cite it for the Greene–Kleitman theorems (Chapter 14) and the perfection of comparability and cocomparability graphs (Chapter 65) from secondary descriptions only; those theorem and page locators are unverified.
 
 <a id="schrijver17"></a>
 ## schrijver17
