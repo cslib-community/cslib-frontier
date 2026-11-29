@@ -84,7 +84,8 @@ We also establish both sides of the existence question for fair cost-sharing gam
   `Cslib.GameTheory.CongestionGame.noStrongNashCost`,
   `Cslib.GameTheory.CongestionGame.noStrongNashGame`: the two-player, six-edge fair cost-sharing
   game of [Roughgarden2013CS364A], Lecture #15, Figure 4.
-* `Cslib.GameTheory.CongestionGame.parallelNoStrongNashGame`: three-player, two-link asymmetric
+* `Cslib.GameTheory.CongestionGame.parallelNoStrongNashLink`,
+  `Cslib.GameTheory.CongestionGame.parallelNoStrongNashGame`: three-player, two-link asymmetric
   parallel-link fair cost-sharing game separating `IsStrongEquilibrium` from `IsStrongNash`.
 
 ## Main results
@@ -110,7 +111,9 @@ We also establish both sides of the existence question for fair cost-sharing gam
 * `Cslib.GameTheory.CongestionGame.exists_isStrongNash_optOut_mul_lt` ([Roughgarden2013CS364A],
   Lecture #15, Section 3): **`H k` cannot be lowered**: for every `r < H k` some opt-out game has a
   strong Nash equilibrium, and every strong equilibrium costs more than `r` times the optimum.
-* `Cslib.GameTheory.CongestionGame.isPureNash_noStrongNashGame_iff`,
+* `Cslib.GameTheory.CongestionGame.noStrongNashGame_def`,
+  `Cslib.GameTheory.CongestionGame.noStrongNashCost_nonneg`,
+  `Cslib.GameTheory.CongestionGame.isPureNash_noStrongNashGame_iff`,
   `Cslib.GameTheory.CongestionGame.not_isStrongEquilibrium_noStrongNashGame`,
   `Cslib.GameTheory.CongestionGame.not_isStrongNash_noStrongNashGame` ([Roughgarden2013CS364A],
   Lecture #15, Section 4, Figure 4): **a fair cost-sharing game with no strong equilibrium and no
@@ -118,7 +121,8 @@ We also establish both sides of the existence question for fair cost-sharing gam
 * `Cslib.GameTheory.CongestionGame.exists_isStrongEquilibrium_fairCostSharing_singleton`
   (after [EpsteinFeldmanMansour2009]): **every (possibly asymmetric) parallel-link / singleton fair
   cost-sharing game has a strong equilibrium**.
-* `Cslib.GameTheory.CongestionGame.not_isStrongNash_parallelNoStrongNashGame`,
+* `Cslib.GameTheory.CongestionGame.parallelNoStrongNashGame_def`,
+  `Cslib.GameTheory.CongestionGame.not_isStrongNash_parallelNoStrongNashGame`,
   `Cslib.GameTheory.CongestionGame.isStrongEquilibrium_parallelNoStrongNashGame`: asymmetric
   parallel-link fair cost-sharing games can lack a strong Nash equilibrium (`IsStrongNash`) while
   admitting a strong equilibrium (`IsStrongEquilibrium`).
@@ -465,6 +469,12 @@ def noStrongNashCost : Fin 6 → ℝ := ![1, 2, 3, 3, 2, 1]
 noncomputable def noStrongNashGame : CongestionGame (Fin 2) (fun _ => Bool) (Fin 6) :=
   fairCostSharing noStrongNashResources noStrongNashCost
 
+/-- `noStrongNashGame` is the fair cost-sharing game with resources `noStrongNashResources` and
+costs `noStrongNashCost`. -/
+theorem noStrongNashGame_def :
+    noStrongNashGame = fairCostSharing noStrongNashResources noStrongNashCost := by
+  rw [noStrongNashGame]
+
 /-- All arc costs of `noStrongNashGame` are nonnegative. -/
 theorem noStrongNashCost_nonneg : ∀ e, 0 ≤ noStrongNashCost e := by
   intro e
@@ -543,19 +553,15 @@ theorem isPureNash_noStrongNashGame_iff (s : Fin 2 → Bool) :
     · exact h0.1
     · exact h0.2
   · rintro rfl i a
-    fin_cases i <;> cases a
+    cases a
     · rw [Function.update_eq_self]
-    · change noStrongNashGame.toCostGame.cost 0 (fun _ => false) ≤
-        noStrongNashGame.toCostGame.cost 0 (Function.update (fun _ => false) 0 true)
-      have h1 := (noStrongNashGame_cost (fun _ => false)).1
-      have h2 := hcost_upd0 false false true rfl rfl
-      dsimp only at h1 h2; linarith
-    · rw [Function.update_eq_self]
-    · change noStrongNashGame.toCostGame.cost 1 (fun _ => false) ≤
-        noStrongNashGame.toCostGame.cost 1 (Function.update (fun _ => false) 1 true)
-      have h1 := (noStrongNashGame_cost (fun _ => false)).2
-      have h2 := hcost_upd1 false false true rfl rfl
-      dsimp only at h1 h2; linarith
+    · have h1 := noStrongNashGame_cost (fun _ => false)
+      dsimp only at h1
+      match i with
+      | 0 =>
+        have h2 := hcost_upd0 false false true rfl rfl; dsimp only at h2; linarith [h1.1, h2]
+      | 1 =>
+        have h2 := hcost_upd1 false false true rfl rfl; dsimp only at h2; linarith [h1.2, h2]
 
 /-- **Non-existence of strong equilibria in fair cost-sharing games** ([Roughgarden2013CS364A],
 Lecture #15, Section 4, Figure 4, p. 10): `noStrongNashGame` admits no strong equilibrium
@@ -759,6 +765,13 @@ only use `true`. Every profile is a strong equilibrium (`IsStrongEquilibrium`), 
 a strong Nash equilibrium (`IsStrongNash`). -/
 noncomputable def parallelNoStrongNashGame : CongestionGame (Fin 3) (fun _ => Bool) Bool :=
   fairCostSharing (fun i b => {parallelNoStrongNashLink i b}) (fun _ => 2)
+
+/-- `parallelNoStrongNashGame` is the fair cost-sharing game with singleton resources
+`fun i b => {parallelNoStrongNashLink i b}` and constant link cost `2`. -/
+theorem parallelNoStrongNashGame_def :
+    parallelNoStrongNashGame =
+      fairCostSharing (fun i b => {parallelNoStrongNashLink i b}) (fun _ => 2) := by
+  rw [parallelNoStrongNashGame]
 
 /-- Player costs in `parallelNoStrongNashGame` depend only on player `1`'s choice `s 1`. -/
 private theorem parallelNoStrongNashGame_cost (s : Fin 3 → Bool) :

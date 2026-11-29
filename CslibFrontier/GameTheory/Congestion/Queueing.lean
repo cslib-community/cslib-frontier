@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Congestion.PigouBound
+public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.VecNotation
@@ -44,7 +45,7 @@ lower bounds cannot use two-link Pigou networks with a constant edge. Instead, w
 explicit single-commodity **union-of-paths** networks (`NonatomicCongestionGame.unionOfPaths`,
 following [Roughgarden2003], Lemma 4.8 and Theorem 4.9, pp. 16–17) in which every edge carries the
 same queueing latency function `ℓ`, giving exact `iff` characterizations of the worst-case price
-of anarchy for both M/M/1 (Proposition 5.3) and arbitrary nonempty M/G/1 families
+of anarchy for both M/M/1 (Proposition 5.3) and arbitrary M/G/1 families
 (Proposition 5.5).
 
 ## Main definitions
@@ -457,6 +458,40 @@ theorem IsFeasible.edgeFlow_le_sum_rate [Fintype K] [DecidableEq K] {f : P → �
     exact Finset.sum_congr rfl fun k _ => hf.2 k
   linarith
 
+/-- From a Wardrop equilibrium `f` and an edgewise Pigou inequality with edge factors
+`0 < B e ≤ α`, `G.cost f ≤ α * G.cost g`. -/
+private theorem IsWardrop.cost_le_mul_of_edgeFlow_mul_le [DecidableEq K] [Finite E]
+    {f g : P → ℝ} {α : ℝ} (B : E → ℝ) (hf : G.IsWardrop f) (hg : G.IsFeasible g)
+    (hBpos : ∀ e, 0 < B e) (hBα : ∀ e, B e ≤ α)
+    (hlat0 : ∀ e, 0 ≤ G.latency e (G.edgeFlow f e))
+    (hedge : ∀ e : E,
+      G.edgeFlow f e * G.latency e (G.edgeFlow f e) ≤
+        B e * (G.edgeFlow g e * G.latency e (G.edgeFlow g e) +
+          (G.edgeFlow f e - G.edgeFlow g e) * G.latency e (G.edgeFlow f e))) :
+    G.cost f ≤ α * G.cost g := by
+  have := Fintype.ofFinite E
+  rw [G.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
+  rcases isEmpty_or_nonempty E with hE | hne
+  · simp
+  obtain ⟨e₀⟩ := hne
+  have hα0 : 0 ≤ α := (hBpos e₀).le.trans (hBα e₀)
+  have hvi := hf.cost_le_sum_mul_pathLatency hg
+  simp only [pathLatency] at hvi
+  rw [G.sum_mul_sum_resources g, G.cost_eq_sum_edgeFlow] at hvi
+  have hsum : ∑ e : E, G.edgeFlow f e * G.latency e (G.edgeFlow f e) ≤
+      ∑ e : E, α * (G.edgeFlow g e * G.latency e (G.edgeFlow g e) +
+        (G.edgeFlow f e - G.edgeFlow g e) * G.latency e (G.edgeFlow f e)) := by
+    refine Finset.sum_le_sum fun e _ => ?_
+    have hfe0 : 0 ≤ G.edgeFlow f e := Finset.sum_nonneg fun p _ => hf.1.1 p
+    have hnum0 : 0 ≤ G.edgeFlow f e * G.latency e (G.edgeFlow f e) := mul_nonneg hfe0 (hlat0 e)
+    have hden0 : 0 ≤ G.edgeFlow g e * G.latency e (G.edgeFlow g e) +
+        (G.edgeFlow f e - G.edgeFlow g e) * G.latency e (G.edgeFlow f e) := by
+      nlinarith [hedge e, hBpos e]
+    exact (hedge e).trans (mul_le_mul_of_nonneg_right (hBα e) hden0)
+  rw [← Finset.mul_sum] at hsum
+  simp only [sub_mul, add_sub_assoc', Finset.sum_sub_distrib, Finset.sum_add_distrib] at hsum
+  nlinarith [mul_nonneg hα0 (sub_nonneg.2 hvi)]
+
 /-- **M/G/1 price-of-anarchy upper bound (headroom form)** ([Roughgarden2003], Section 5.3):
 if every edge `e` has M/G/1 latency `mg1Latency (u e) (σ e)` with `0 < u e`, `f` is a Wardrop
 equilibrium with `G.edgeFlow f e ≤ R_max < u e`, `g` is a feasible flow with `G.edgeFlow g e < u e`,
@@ -468,40 +503,14 @@ theorem IsWardrop.cost_le_mg1Bound_mul [DecidableEq K] [Finite E]
     {f g : P → ℝ} (hf : G.IsWardrop f) (hg : G.IsFeasible g)
     (hfR : ∀ e, G.edgeFlow f e ≤ R_max) (hgu : ∀ e, G.edgeFlow g e < u e) :
     G.cost f ≤ α * G.cost g := by
-  have := Fintype.ofFinite E
-  have hvi := hf.cost_le_sum_mul_pathLatency hg
-  simp only [pathLatency] at hvi
-  rw [G.sum_mul_sum_resources g, G.cost_eq_sum_edgeFlow] at hvi
-  rw [G.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
-  rcases isEmpty_or_nonempty E with hE | hne
-  · simp
-  obtain ⟨e₀⟩ := hne
-  have hα0 : 0 ≤ α :=
-    (zero_le_one.trans (one_le_mg1Bound (lt_of_le_of_lt hR (hRu e₀)) hR (hRu e₀))).trans (hα e₀)
-  have hedge : ∀ e : E,
-      G.edgeFlow f e * G.latency e (G.edgeFlow f e) ≤
-        α * (G.edgeFlow g e * G.latency e (G.edgeFlow g e) +
-          (G.edgeFlow f e - G.edgeFlow g e) * G.latency e (G.edgeFlow f e)) := by
-    intro e
-    have hfe0 : 0 ≤ G.edgeFlow f e := Finset.sum_nonneg fun p _ => hf.1.1 p
-    have hu_pos : 0 < u e := lt_of_le_of_lt hR (hRu e)
-    have hfeu : G.edgeFlow f e < u e := lt_of_le_of_lt (hfR e) (hRu e)
-    rw [hlat e]
-    have h1 := mg1_pigou_ineq (σ := σ e) hu_pos hfe0 hfeu (hgu e)
-    have hmono : mg1Bound (u e) (σ e) (G.edgeFlow f e) ≤ α :=
-      (mg1Bound_mono_right hu_pos hfe0 (hfR e) (hRu e)).trans (hα e)
-    have hden0 : 0 ≤ G.edgeFlow g e * mg1Latency (u e) (σ e) (G.edgeFlow g e) +
-        (G.edgeFlow f e - G.edgeFlow g e) * mg1Latency (u e) (σ e) (G.edgeFlow f e) := by
-      have hnum0 : 0 ≤ G.edgeFlow f e * mg1Latency (u e) (σ e) (G.edgeFlow f e) :=
-        mul_nonneg hfe0 (mg1Latency_pos hu_pos hfe0 hfeu).le
-      have hbpos : 0 < mg1Bound (u e) (σ e) (G.edgeFlow f e) :=
-        lt_of_lt_of_le zero_lt_one (one_le_mg1Bound hu_pos hfe0 hfeu)
-      nlinarith
-    exact h1.trans (mul_le_mul_of_nonneg_right hmono hden0)
-  have hsum := Finset.sum_le_sum fun e (_ : e ∈ Finset.univ) => hedge e
-  rw [← Finset.mul_sum] at hsum
-  simp only [sub_mul, add_sub_assoc', Finset.sum_sub_distrib, Finset.sum_add_distrib] at hsum
-  nlinarith [mul_nonneg hα0 (sub_nonneg.2 hvi)]
+  have hfe0 : ∀ e, 0 ≤ G.edgeFlow f e := fun e => Finset.sum_nonneg fun p _ => hf.1.1 p
+  have hu_pos : ∀ e, 0 < u e := fun e => lt_of_le_of_lt hR (hRu e)
+  have hfeu : ∀ e, G.edgeFlow f e < u e := fun e => lt_of_le_of_lt (hfR e) (hRu e)
+  exact hf.cost_le_mul_of_edgeFlow_mul_le (fun e => mg1Bound (u e) (σ e) (G.edgeFlow f e)) hg
+    (fun e => lt_of_lt_of_le zero_lt_one (one_le_mg1Bound (hu_pos e) (hfe0 e) (hfeu e)))
+    (fun e => (mg1Bound_mono_right (hu_pos e) (hfe0 e) (hfR e) (hRu e)).trans (hα e))
+    (fun e => by rw [hlat e]; exact (mg1Latency_pos (hu_pos e) (hfe0 e) (hfeu e)).le)
+    (fun e => by rw [hlat e]; exact mg1_pigou_ineq (hu_pos e) (hfe0 e) (hfeu e) (hgu e))
 
 /-- **M/G/1 price-of-anarchy upper bound under bounded total demand** ([Roughgarden2003],
 Proposition 5.5, p. 21): if every edge `e` has M/G/1 latency `mg1Latency (u e) (σ e)` with
@@ -529,37 +538,15 @@ theorem IsWardrop.cost_le_mm1Bound_mul [DecidableEq K] [Finite E]
     {f g : P → ℝ} (hf : G.IsWardrop f) (hg : G.IsFeasible g)
     (hfR : ∀ e, G.edgeFlow f e ≤ R_max) (hgu : ∀ e, G.edgeFlow g e < u e) :
     G.cost f ≤ mm1Bound u_min R_max * G.cost g := by
-  have := Fintype.ofFinite E
-  have hvi := hf.cost_le_sum_mul_pathLatency hg
-  simp only [pathLatency] at hvi
-  rw [G.sum_mul_sum_resources g, G.cost_eq_sum_edgeFlow] at hvi
-  rw [G.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
-  have hα0 : 0 ≤ mm1Bound u_min R_max := zero_le_one.trans (one_le_mm1Bound hR hRu)
-  have hedge : ∀ e : E,
-      G.edgeFlow f e * G.latency e (G.edgeFlow f e) ≤
-        mm1Bound u_min R_max * (G.edgeFlow g e * G.latency e (G.edgeFlow g e) +
-          (G.edgeFlow f e - G.edgeFlow g e) * G.latency e (G.edgeFlow f e)) := by
-    intro e
-    have hfe0 : 0 ≤ G.edgeFlow f e := Finset.sum_nonneg fun p _ => hf.1.1 p
-    have hRue : R_max < u e := lt_of_lt_of_le hRu (hu e)
-    have hfeu : G.edgeFlow f e < u e := lt_of_le_of_lt (hfR e) hRue
-    have hu_pos : 0 < u e := lt_of_le_of_lt hR hRue
-    rw [hlat e]
-    have h1 := mm1_pigou_ineq hfe0 hfeu (hgu e)
-    have hmono : mm1Bound (u e) (G.edgeFlow f e) ≤ mm1Bound u_min R_max :=
-      (mm1Bound_mono_right hu_pos (hfR e) hRue).trans (mm1Bound_anti_left hR hRu (hu e))
-    have hden0 : 0 ≤ G.edgeFlow g e * mm1Latency (u e) (G.edgeFlow g e) +
-        (G.edgeFlow f e - G.edgeFlow g e) * mm1Latency (u e) (G.edgeFlow f e) := by
-      have hnum0 : 0 ≤ G.edgeFlow f e * mm1Latency (u e) (G.edgeFlow f e) :=
-        mul_nonneg hfe0 (mm1Latency_pos hfeu).le
-      have hbpos : 0 < mm1Bound (u e) (G.edgeFlow f e) :=
-        lt_of_lt_of_le zero_lt_one (one_le_mm1Bound hfe0 hfeu)
-      nlinarith
-    exact h1.trans (mul_le_mul_of_nonneg_right hmono hden0)
-  have hsum := Finset.sum_le_sum fun e (_ : e ∈ Finset.univ) => hedge e
-  rw [← Finset.mul_sum] at hsum
-  simp only [sub_mul, add_sub_assoc', Finset.sum_sub_distrib, Finset.sum_add_distrib] at hsum
-  nlinarith [mul_nonneg hα0 (sub_nonneg.2 hvi)]
+  have hfe0 : ∀ e, 0 ≤ G.edgeFlow f e := fun e => Finset.sum_nonneg fun p _ => hf.1.1 p
+  have hRue : ∀ e, R_max < u e := fun e => lt_of_lt_of_le hRu (hu e)
+  have hfeu : ∀ e, G.edgeFlow f e < u e := fun e => lt_of_le_of_lt (hfR e) (hRue e)
+  exact hf.cost_le_mul_of_edgeFlow_mul_le (fun e => mm1Bound (u e) (G.edgeFlow f e)) hg
+    (fun e => lt_of_lt_of_le zero_lt_one (one_le_mm1Bound (hfe0 e) (hfeu e)))
+    (fun e => (mm1Bound_mono_right (lt_of_le_of_lt hR (hRue e)) (hfR e) (hRue e)).trans
+      (mm1Bound_anti_left hR hRu (hu e)))
+    (fun e => by rw [hlat e]; exact (mm1Latency_pos (hfeu e)).le)
+    (fun e => by rw [hlat e]; exact mm1_pigou_ineq (hfe0 e) (hfeu e) (hgu e))
 
 /-- **M/M/1 price-of-anarchy upper bound** ([Roughgarden2003], Proposition 5.3, p. 20):
 if every edge has M/M/1 latency `mm1Latency (u e)` with `u_min ≤ u e` and the sum of all
@@ -860,10 +847,10 @@ theorem exists_mg1_lt_cost {u σ R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max <
     (mg1Latency_right_cont_zero hu) (hratio ▸ hβ)
 
 /-- **Exact price of anarchy for M/G/1 queueing delay functions** ([Roughgarden2003],
-Proposition 5.5, p. 21): for `0 < R_max < u_min` and any nonempty collection `L` of M/G/1
-parameters `(u, σ)` with `u_min ≤ u`, a factor `β` bounds the price of anarchy of every
-multicommodity network with edge latencies in `L` and total demand at most `R_max` if and only if
-`mg1Bound u σ R_max ≤ β` for every `(u, σ) ∈ L`. -/
+Proposition 5.5, p. 21): for `0 < R_max < u_min` and any collection `L` of M/G/1 parameters
+`(u, σ)` with `u_min ≤ u` (vacuously for `L = ∅`), a factor `β` bounds the price of anarchy of
+every multicommodity network with edge latencies in `L` and total demand at most `R_max` if and
+only if `mg1Bound u σ R_max ≤ β` for every `(u, σ) ∈ L`. -/
 theorem mg1Bound_le_iff {u_min R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max < u_min)
     {L : Set (ℝ × ℝ)} (hL : ∀ p ∈ L, u_min ≤ p.1) :
     (∀ p ∈ L, mg1Bound p.1 p.2 R_max ≤ β) ↔

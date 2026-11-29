@@ -281,29 +281,29 @@ theorem socialCost_le_one_add_inv_sqrt_three_mul_of_rosenthalPotential_le [Finty
       rw [Finset.mul_sum]
       refine Finset.sum_congr rfl fun e _ => by ring
     linarith
-  have h1 : 0 ≤ ∑ e, (a e * ((C.load s' e : ℝ) * ((C.load s e : ℝ) + 1) - (C.load s e : ℝ) ^ 2) +
-      b e * ((C.load s' e : ℝ) - (C.load s e : ℝ))) := by
+  have h1 : ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
+      b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 := by
     rw [socialCost_toCostGame] at hnash
-    have heq : ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) -
-        ∑ e, (C.load s e : ℝ) * C.latency e (C.load s e) =
-        ∑ e, (a e * ((C.load s' e : ℝ) * ((C.load s e : ℝ) + 1) - (C.load s e : ℝ) ^ 2) +
-          b e * ((C.load s' e : ℝ) - (C.load s e : ℝ))) := by
+    have heq : ∑ e, (C.load s e : ℝ) * C.latency e (C.load s e) -
+        ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) =
+        ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
+          b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) := by
       rw [← Finset.sum_sub_distrib]
       refine Finset.sum_congr rfl fun e _ => ?_
       simp only [hl, Nat.cast_add, Nat.cast_one]
       ring
     linarith
-  have h2 : 0 ≤ ∑ e, (a e * (((C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1) -
-        (C.load s e : ℝ) * ((C.load s e : ℝ) + 1)) / 2) +
-      b e * ((C.load s' e : ℝ) - (C.load s e : ℝ))) := by
+  have h2 : ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
+        (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
+      b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 := by
     rw [hpot_eq s, hpot_eq s'] at hpot
-    have heq : (∑ e, (a e * ((C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1) / 2) +
-          b e * (C.load s' e : ℝ))) -
-        (∑ e, (a e * ((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) / 2) +
-          b e * (C.load s e : ℝ))) =
-        ∑ e, (a e * (((C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1) -
-            (C.load s e : ℝ) * ((C.load s e : ℝ) + 1)) / 2) +
-          b e * ((C.load s' e : ℝ) - (C.load s e : ℝ))) := by
+    have heq : (∑ e, (a e * ((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) / 2) +
+          b e * (C.load s e : ℝ))) -
+        (∑ e, (a e * ((C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1) / 2) +
+          b e * (C.load s' e : ℝ))) =
+        ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
+            (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
+          b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) := by
       rw [← Finset.sum_sub_distrib]
       refine Finset.sum_congr rfl fun e _ => by ring
     linarith
@@ -328,30 +328,9 @@ theorem socialCost_le_one_add_inv_sqrt_three_mul_of_rosenthalPotential_le [Finty
     have hqb : 0 ≤ b e * (c * (C.load s e : ℝ)) := by
       have := hb e; positivity
     linarith
-  have h1' : ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
-      b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 := by
-    have hneg : ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
-        b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) =
-        -(∑ e, (a e * ((C.load s' e : ℝ) * ((C.load s e : ℝ) + 1) - (C.load s e : ℝ) ^ 2) +
-          b e * ((C.load s' e : ℝ) - (C.load s e : ℝ)))) := by
-      rw [← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun e _ => by ring
-    linarith
-  have h2' : ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
-        (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
-      b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 := by
-    have hneg : ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
-          (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
-        b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) =
-        -(∑ e, (a e * (((C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1) -
-            (C.load s e : ℝ) * ((C.load s e : ℝ) + 1)) / 2) +
-          b e * ((C.load s' e : ℝ) - (C.load s e : ℝ)))) := by
-      rw [← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun e _ => by ring
-    linarith
   have hc1 : c * ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
       b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 :=
-    mul_nonpos_of_nonneg_of_nonpos hc_pos.le h1'
+    mul_nonpos_of_nonneg_of_nonpos hc_pos.le h1
   linarith
 
 /-- **The price of stability of unweighted affine congestion games is at most `1 + 1 / √3 < 2`**

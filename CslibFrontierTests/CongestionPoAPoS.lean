@@ -162,30 +162,31 @@ example :
 /-! ### Fair cost-sharing strong Nash equilibria -/
 
 /-- Roughgarden CS364A Lecture #15, Figure 4 (`noStrongNashGame`): `(false, false)` is the unique
-pure Nash equilibrium, and no profile is a strong equilibrium or a strong Nash equilibrium. -/
+pure Nash equilibrium, and unfolding via `noStrongNashGame_def` yields a nonnegative fair
+cost-sharing game admitting neither a strong equilibrium nor a strong Nash equilibrium. -/
 example :
+    let G := fairCostSharing noStrongNashResources noStrongNashCost
     noStrongNashGame.toCostGame.IsPureNash (fun _ => false) ∧
-      (∀ s, ¬ noStrongNashGame.toCostGame.IsStrongEquilibrium s) ∧
-      (∀ s, ¬ noStrongNashGame.toCostGame.IsStrongNash s) :=
+      (∀ e, 0 ≤ noStrongNashCost e) ∧
+      (∀ s, ¬ G.toCostGame.IsStrongEquilibrium s) ∧
+      (∀ s, ¬ G.toCostGame.IsStrongNash s) :=
   ⟨(isPureNash_noStrongNashGame_iff _).2 rfl,
-    not_isStrongEquilibrium_noStrongNashGame,
-    not_isStrongNash_noStrongNashGame⟩
+    noStrongNashCost_nonneg,
+    fun s => noStrongNashGame_def ▸ not_isStrongEquilibrium_noStrongNashGame s,
+    fun s => noStrongNashGame_def ▸ not_isStrongNash_noStrongNashGame s⟩
 
 /-- Asymmetric parallel-link existence (`exists_isStrongEquilibrium_fairCostSharing_singleton`)
-instantiated on a three-player, two-link game with link costs `2` and `3`. -/
+instantiated on `parallelNoStrongNashGame` via `parallelNoStrongNashGame_def`, together with its
+explicit strong equilibrium and lack of a strong Nash equilibrium. -/
 example :
-    ∃ s, (fairCostSharing (fun i b => {parallelNoStrongNashLink i b})
-        (fun b : Bool => if b then (3 : ℝ) else 2)).toCostGame.IsStrongEquilibrium s :=
-  exists_isStrongEquilibrium_fairCostSharing_singleton
-    (link := parallelNoStrongNashLink)
-    (fun b => by cases b <;> norm_num)
-
-/-- Separation on asymmetric parallel links (`parallelNoStrongNashGame`): `(fun _ => false)` is a
-strong equilibrium (`IsStrongEquilibrium`), yet no profile is a strong Nash equilibrium
-(`IsStrongNash`). -/
-example :
-    parallelNoStrongNashGame.toCostGame.IsStrongEquilibrium (fun _ => false) ∧
+    (∃ s, parallelNoStrongNashGame.toCostGame.IsStrongEquilibrium s) ∧
+      parallelNoStrongNashGame.toCostGame.IsStrongEquilibrium (fun _ => false) ∧
       ∀ s, ¬ parallelNoStrongNashGame.toCostGame.IsStrongNash s :=
-  ⟨isStrongEquilibrium_parallelNoStrongNashGame _, not_isStrongNash_parallelNoStrongNashGame⟩
+  ⟨by
+    rw [parallelNoStrongNashGame_def]
+    exact exists_isStrongEquilibrium_fairCostSharing_singleton
+      (link := parallelNoStrongNashLink) (fun _ => by norm_num),
+    isStrongEquilibrium_parallelNoStrongNashGame _,
+    not_isStrongNash_parallelNoStrongNashGame⟩
 
 end CslibFrontierTests.CongestionPoAPoS
