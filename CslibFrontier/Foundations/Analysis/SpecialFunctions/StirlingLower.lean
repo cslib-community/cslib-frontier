@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Gamma.Basic
 public import Mathlib.NumberTheory.LSeries.RiemannZeta
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.OneAddRpow
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.PSeries
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -25,8 +26,6 @@ function on the real half-line `[1, ∞)`.
 
 ## Main declarations
 
-* `Cslib.Analysis.SpecialFunctions.realStirlingRatio`: the Stirling ratio
-  `Γ(x + 1) / (√(2π x) * (x / e)^x)`.
 * `Cslib.Analysis.SpecialFunctions.real_Gamma_stirling_lower`:
   `√(2π x) * (x / e)^x * exp(1 / (12 x + 1)) ≤ Γ(x + 1)` for all real `x ≥ 1`.
 * `Cslib.Analysis.SpecialFunctions.zeta_gamma_factor_ge_one`:
@@ -36,9 +35,11 @@ function on the real half-line `[1, ∞)`.
 
 Follows Robbins (1955), equations (1)–(2) (H. Robbins, "A Remark on Stirling's Formula",
 *Amer. Math. Monthly* 62(1), 1955, pp. 26–29), which prove the positive-integer factorial
-estimate with the stronger `exp(1 / (12 n + 1))` factor. `real_Gamma_stirling_lower` is a
+estimate with the `exp(1 / (12 n + 1))` lower-bound factor. `real_Gamma_stirling_lower` is a
 real-argument extension proved by applying the one-step inequality at `x + N` and passing to
-the limit via the integer Stirling asymptotic.
+the limit via the integer Stirling asymptotic. `zeta_gamma_factor_ge_one` is an original
+auxiliary real-argument lower bound combining `real_Gamma_stirling_lower` with elementary
+partial-sum and integral-comparison lower bounds on `Re(ζ(1 + p))`.
 -/
 
 public section
@@ -51,74 +52,15 @@ open Complex Filter Set
 /-! ### 1. Continuous Stirling Lower Bound -/
 
 /-- The ratio `Γ(x + 1) / (√(2π x) * (x / e)^x)` for real `x`. -/
-@[expose] noncomputable def realStirlingRatio (x : ℝ) : ℝ :=
+private noncomputable def realStirlingRatio (x : ℝ) : ℝ :=
   Real.Gamma (x + 1) / (Real.sqrt (2 * π * x) * (x / Real.exp 1) ^ x)
 
-lemma realStirlingRatio_pos {x : ℝ} (hx : 0 < x) : 0 < realStirlingRatio x := by
+private lemma realStirlingRatio_pos {x : ℝ} (hx : 0 < x) : 0 < realStirlingRatio x := by
   dsimp [realStirlingRatio]
   have hGamma : 0 < Real.Gamma (x + 1) := Real.Gamma_pos_of_pos (by linarith)
   have hsqrt : 0 < Real.sqrt (2 * π * x) := Real.sqrt_pos.mpr (by positivity)
   have hpow : 0 < (x / Real.exp 1) ^ x := Real.rpow_pos_of_pos (by positivity) x
   positivity
-
-private lemma log_one_add_div_one_sub_ge {u : ℝ} (hu0 : 0 ≤ u) (hu1 : u < 1) :
-    2 * u + (2 / 3 : ℝ) * u ^ 3 ≤ Real.log ((1 + u) / (1 - u)) := by
-  let φ : ℝ → ℝ := fun t => Real.log ((1 + t) / (1 - t)) - 2 * t - (2 / 3 : ℝ) * t ^ 3
-  have hmono : MonotoneOn φ (Ico 0 1) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ico 0 1) ?_ ?_ ?_
-    · refine ContinuousOn.sub (ContinuousOn.sub ?_ (by fun_prop)) (by fun_prop)
-      refine ContinuousOn.log ?_ fun t ht => ?_
-      · exact (continuous_const.add continuous_id).continuousOn.div
-          (continuous_const.sub continuous_id).continuousOn fun t ht => by linarith [ht.2]
-      · exact div_ne_zero (by linarith [ht.1]) (by linarith [ht.2])
-    · intro t ht
-      have ht' := interior_subset ht
-      have h1pt : 1 + t ≠ 0 := by linarith [ht'.1]
-      have h1mt : 1 - t ≠ 0 := by linarith [ht'.2]
-      have hdiv_d : HasDerivAt (fun s : ℝ => (1 + s) / (1 - s))
-          (((1 - t) - (1 + t) * (-1)) / (1 - t) ^ 2) t := by
-        convert ((hasDerivAt_id t).const_add 1).div ((hasDerivAt_id t).const_sub 1) h1mt using 1
-        · rfl
-        · simp only [id_eq]; ring
-      have hd1 := hdiv_d.log (div_ne_zero h1pt h1mt)
-      have hd : HasDerivAt φ
-          (((1 - t) - (1 + t) * (-1)) / (1 - t) ^ 2 / ((1 + t) / (1 - t)) - 2 -
-            (2 / 3 : ℝ) * (3 * t ^ 2)) t := by
-        convert (hd1.sub ((hasDerivAt_id t).const_mul 2)).sub
-          ((hasDerivAt_pow 3 t).const_mul (2 / 3 : ℝ)) using 1
-        · ext s; dsimp [φ]
-        · push_cast; ring
-      exact hd.differentiableAt.differentiableWithinAt
-    · intro t ht
-      have ht' := interior_subset ht
-      have h1pt : 0 < 1 + t := by linarith [ht'.1]
-      have h1mt : 0 < 1 - t := by linarith [ht'.2]
-      have hdiv_d : HasDerivAt (fun s : ℝ => (1 + s) / (1 - s))
-          (((1 - t) - (1 + t) * (-1)) / (1 - t) ^ 2) t := by
-        convert ((hasDerivAt_id t).const_add 1).div ((hasDerivAt_id t).const_sub 1)
-          h1mt.ne' using 1
-        · rfl
-        · simp only [id_eq]; ring
-      have hd1 := hdiv_d.log (div_ne_zero h1pt.ne' h1mt.ne')
-      have hd : HasDerivAt φ
-          (((1 - t) - (1 + t) * (-1)) / (1 - t) ^ 2 / ((1 + t) / (1 - t)) - 2 -
-            (2 / 3 : ℝ) * (3 * t ^ 2)) t := by
-        convert (hd1.sub ((hasDerivAt_id t).const_mul 2)).sub
-          ((hasDerivAt_pow 3 t).const_mul (2 / 3 : ℝ)) using 1
-        · ext s; dsimp [φ]
-        · push_cast; ring
-      rw [hd.deriv]
-      have hcalc : (((1 - t) - (1 + t) * (-1)) / (1 - t) ^ 2 / ((1 + t) / (1 - t)) - 2 -
-          (2 / 3 : ℝ) * (3 * t ^ 2)) = 2 * t ^ 4 / ((1 + t) * (1 - t)) := by
-        field_simp [h1pt.ne', h1mt.ne']
-        ring
-      rw [hcalc]
-      positivity
-  have hle := hmono (⟨le_rfl, zero_lt_one⟩ : (0 : ℝ) ∈ Ico 0 1) ⟨hu0, hu1⟩ hu0
-  dsimp [φ] at hle
-  simp only [add_zero, sub_zero, div_one, Real.log_one, mul_zero, ne_eq, OfNat.ofNat_ne_zero,
-    not_false_eq_true, zero_pow] at hle
-  linarith
 
 private lemma log_realStirlingRatio_step_diff {x : ℝ} (hx : 1 ≤ x) :
     1 / (12 * x + 1) - 1 / (12 * (x + 1) + 1) ≤
@@ -187,7 +129,11 @@ private lemma log_realStirlingRatio_step_diff {x : ℝ} (hx : 1 ≤ x) :
   have hx_half_u : x + 1 / 2 = 1 / (2 * u) := by
     dsimp [u]
     field_simp [(show (2 * x + 1 : ℝ) ≠ 0 by linarith)]
-  have hlog_u := log_one_add_div_one_sub_ge hu0 hu1
+  have hlog_u : 2 * u + (2 / 3 : ℝ) * u ^ 3 ≤ Real.log ((1 + u) / (1 - u)) := by
+    have h := Real.sum_range_le_log_div hu0 hu1 2
+    simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add] at h
+    norm_num at h
+    linarith
   rw [← hratio_u] at hlog_u
   have hstep1 : 1 / (3 * (2 * x + 1) ^ 2) ≤ (x + 1 / 2) * Real.log ((x + 1) / x) - 1 := by
     have hmul := mul_le_mul_of_nonneg_left hlog_u (by positivity : 0 ≤ x + 1 / 2)
@@ -356,7 +302,7 @@ private lemma summable_nat_add_one_rpow_neg {s : ℝ} (hs : 1 < s) :
   refine h1.congr fun n => ?_
   rw [Nat.cast_add, Nat.cast_one, one_div, Real.rpow_neg (by positivity)]
 
-lemma riemannZeta_re_of_one_lt {s : ℝ} (hs : 1 < s) :
+private lemma riemannZeta_re_of_one_lt {s : ℝ} (hs : 1 < s) :
     (riemannZeta (s : ℂ)).re = ∑' n : ℕ, ((n : ℝ) + 1) ^ (-s) := by
   have hsC : 1 < (s : ℂ).re := by simpa using hs
   rw [zeta_eq_tsum_one_div_nat_add_one_cpow hsC]
@@ -386,6 +332,29 @@ private lemma riemannZeta_tail_lower {p : ℝ} (hp : 1 ≤ p) (N : ℕ) :
   have hsumm : Summable (fun n : ℕ => ((n : ℝ) + 1) ^ (-(1 + p))) :=
     summable_nat_add_one_rpow_neg h1p
   rw [← hsumm.sum_add_tsum_nat_add N]
+  have hbern_ineq : ∀ u : ℝ, 0 ≤ u → u < 1 → 1 - p * u ≤ (1 - u) ^ p := by
+    intro u hu0 hu1
+    let ψ : ℝ → ℝ := fun t => (1 - t) ^ p - (1 - p * t)
+    have hderiv : ∀ t ∈ Ico (0 : ℝ) 1,
+        HasDerivAt ψ (p * (1 - (1 - t) ^ (p - 1))) t := by
+      intro t ht
+      have hd1 := Real.hasDerivAt_one_sub_rpow p ht.2
+      have hd2 : HasDerivAt (fun t : ℝ => 1 - p * t) (-p) t := by
+        simpa using ((hasDerivAt_id t).const_mul p).const_sub (1 : ℝ)
+      exact (hd1.sub hd2).congr_deriv (by ring)
+    have hmono : MonotoneOn ψ (Ico 0 1) :=
+      monotoneOn_of_hasDerivWithinAt_nonneg (convex_Ico 0 1)
+        (fun t ht => (hderiv t ht).continuousAt.continuousWithinAt)
+        (fun t ht => (hderiv t (interior_subset ht)).hasDerivWithinAt)
+        (fun t ht => by
+          have ht' := interior_subset ht
+          have hle1 : (1 - t) ^ (p - 1) ≤ 1 :=
+            Real.rpow_le_one (by linarith [ht'.2]) (by linarith [ht'.1]) (by linarith)
+          nlinarith)
+    have h0 := hmono ⟨le_rfl, zero_lt_one⟩ ⟨hu0, hu1⟩ hu0
+    dsimp [ψ] at h0
+    simp only [sub_zero, Real.one_rpow, mul_zero, sub_self] at h0
+    linarith
   have hbern : ∀ n : ℕ,
       (((n + N : ℕ) : ℝ) + 1) ^ (-p) - (((n + N + 1 : ℕ) : ℝ) + 1) ^ (-p) ≤
         p * (((n + N : ℕ) : ℝ) + 1) ^ (-(1 + p)) := by
@@ -393,44 +362,10 @@ private lemma riemannZeta_tail_lower {p : ℝ} (hp : 1 ≤ p) (N : ℕ) :
     let k : ℝ := ((n + N : ℕ) : ℝ) + 1
     have hk_pos : 0 < k := by positivity
     have hk1_pos : 0 < k + 1 := by positivity
-    have hbern_ineq : ∀ u : ℝ, 0 ≤ u → u < 1 → ∀ hp1 : 1 ≤ p, 1 - p * u ≤ (1 - u) ^ p := by
-      intro u hu0 hu1 hp1
-      let ψ : ℝ → ℝ := fun t => (1 - t) ^ p - (1 - p * t)
-      have hmono : MonotoneOn ψ (Ico 0 1) := by
-        refine monotoneOn_of_deriv_nonneg (convex_Ico 0 1) ?_ ?_ ?_
-        · exact ((continuous_const.sub continuous_id).continuousOn.rpow_const fun t _ =>
-            Or.inr (by linarith)).sub (by fun_prop)
-        · intro t ht
-          have ht' := interior_subset ht
-          have h1mt : 0 < 1 - t := by linarith [ht'.2]
-          have hd1 := ((hasDerivAt_id t).const_sub 1).rpow_const (p := p) (Or.inl h1mt.ne')
-          have hd : HasDerivAt ψ (p * (1 - t) ^ (p - 1) * (0 - 1) - (0 - p * 1)) t := by
-            convert hd1.sub ((hasDerivAt_const t (1 : ℝ)).sub ((hasDerivAt_id t).const_mul p))
-              using 1
-            · ext y; dsimp [ψ]
-            · simp only [id_eq]; ring
-          exact hd.differentiableAt.differentiableWithinAt
-        · intro t ht
-          have ht' := interior_subset ht
-          have h1mt : 0 < 1 - t := by linarith [ht'.2]
-          have hd1 := ((hasDerivAt_id t).const_sub 1).rpow_const (p := p) (Or.inl h1mt.ne')
-          have hd : HasDerivAt ψ (p * (1 - t) ^ (p - 1) * (0 - 1) - (0 - p * 1)) t := by
-            convert hd1.sub ((hasDerivAt_const t (1 : ℝ)).sub ((hasDerivAt_id t).const_mul p))
-              using 1
-            · ext y; dsimp [ψ]
-            · simp only [id_eq]; ring
-          rw [hd.deriv]
-          have hle1 : (1 - t) ^ (p - 1) ≤ 1 :=
-            Real.rpow_le_one h1mt.le (by linarith [ht'.1]) (by linarith)
-          nlinarith
-      have h0 := hmono (⟨le_rfl, zero_lt_one⟩ : (0 : ℝ) ∈ Ico 0 1) ⟨hu0, hu1⟩ hu0
-      dsimp [ψ] at h0
-      simp only [sub_zero, Real.one_rpow, mul_zero, sub_self] at h0
-      linarith
     have h1 : 1 - p / (k + 1) ≤ (k / (k + 1)) ^ p := by
       have hratio : 1 - 1 / (k + 1) = k / (k + 1) := by field_simp [hk1_pos.ne']; ring
       have hb := hbern_ineq (1 / (k + 1)) (by positivity)
-        (div_lt_one hk1_pos |>.mpr (by linarith)) hp
+        (div_lt_one hk1_pos |>.mpr (by linarith))
       rw [hratio] at hb
       simpa only [mul_one_div] using hb
     rw [Real.div_rpow hk_pos.le hk1_pos.le] at h1
@@ -552,40 +487,29 @@ private lemma riemannZeta_re_antitone {p b : ℝ} (hp : 1 ≤ p) (hpb : p ≤ b)
     have hn1 : (1 : ℝ) ≤ (n : ℝ) + 1 := by linarith [Nat.cast_nonneg (α := ℝ) n]
     exact Real.rpow_le_rpow_of_exponent_le hn1 (by linarith)) hsumm_b hsumm_p
 
-private lemma zeta_gamma_sq_factor_ge_one_of_interval {p a b : ℝ}
-    (ha : 1 ≤ a) (hpa : a ≤ p) (hpb : p ≤ b)
-    (hz : ℝ) (hz_le : hz ≤ (riemannZeta ((1 + b : ℝ) : ℂ)).re) (hz_nn : 0 ≤ hz)
-    (h2 : ℝ) (h2_le : (2 : ℝ) ^ (-a) ≤ h2) (h2_le2 : h2 ≤ 2)
-    (hcheck : 2 * (3.1416 : ℝ) ≤ a * (hz * (2 - h2) * (1 + 1 / (12 * b + 1))) ^ 2) :
+private lemma zeta_gamma_factor_ge_one_of_bounds {p a hz h2 he : ℝ}
+    (ha : 1 ≤ a) (hpa : a ≤ p)
+    (hz_le : hz ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re) (hz_nn : 0 ≤ hz)
+    (h2_le : (2 : ℝ) ^ (-p) ≤ h2) (h2_le2 : h2 ≤ 2)
+    (he_le : he ≤ Real.exp (1 / (12 * p + 1))) (he_nn : 0 ≤ he)
+    (hcheck : 2 * (3.1416 : ℝ) ≤ a * (hz * (2 - h2) * he) ^ 2) :
     2 * (p / Real.exp 1) ^ p ≤
       (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) * Real.Gamma (p + 1) / π := by
   have hp1 : 1 ≤ p := ha.trans hpa
   have hp0 : 0 < p := by linarith
-  have hb0 : 0 < b := by linarith
-  have hz_ge : hz ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re :=
-    hz_le.trans (riemannZeta_re_antitone hp1 hpb)
-  have h2p_le : (2 : ℝ) ^ (-p) ≤ h2 :=
-    (Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)).trans h2_le
   have h2sub_ge : 2 - h2 ≤ 2 - 2 ^ (-p) := by linarith
-  have hexp_ge : 1 + 1 / (12 * b + 1) ≤ Real.exp (1 / (12 * p + 1)) := by
-    have hinv : 1 / (12 * b + 1) ≤ 1 / (12 * p + 1) :=
-      one_div_le_one_div_of_le (by linarith) (by linarith)
-    exact (add_le_add_left hinv 1).trans' (by linarith) |>.trans (by
-      linarith [Real.add_one_le_exp (1 / (12 * p + 1))])
   have hstir := real_Gamma_stirling_lower hp1
   have hfac_sq : 2 * π ≤ p * ((riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
       Real.exp (1 / (12 * p + 1))) ^ 2 := by
     have h2pi_lt : 2 * π ≤ 2 * (3.1416 : ℝ) := by nlinarith [Real.pi_lt_d4]
-    have hprod_le : hz * (2 - h2) * (1 + 1 / (12 * b + 1)) ≤
+    have hprod_le : hz * (2 - h2) * he ≤
         (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) * Real.exp (1 / (12 * p + 1)) := by
       have h1 : 0 ≤ 2 - h2 := by linarith
-      have h2_pos : 0 ≤ 1 + 1 / (12 * b + 1) := by positivity
-      exact mul_le_mul (mul_le_mul hz_ge h2sub_ge h1 (hz_nn.trans hz_ge)) hexp_ge h2_pos
-        (mul_nonneg (hz_nn.trans hz_ge) (h1.trans h2sub_ge))
-    have h12b : 0 < 12 * b + 1 := by linarith
-    have hsq_le : (hz * (2 - h2) * (1 + 1 / (12 * b + 1))) ^ 2 ≤
+      exact mul_le_mul (mul_le_mul hz_le h2sub_ge h1 (hz_nn.trans hz_le)) he_le he_nn
+        (mul_nonneg (hz_nn.trans hz_le) (h1.trans h2sub_ge))
+    have hsq_le : (hz * (2 - h2) * he) ^ 2 ≤
         ((riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) * Real.exp (1 / (12 * p + 1))) ^ 2 :=
-      pow_le_pow_left₀ (mul_nonneg (mul_nonneg hz_nn (by linarith)) (by positivity)) hprod_le 2
+      pow_le_pow_left₀ (mul_nonneg (mul_nonneg hz_nn (by linarith)) he_nn) hprod_le 2
     exact h2pi_lt.trans (hcheck.trans (mul_le_mul hpa hsq_le (by positivity) hp0.le))
   have hfac_ge_one : 1 ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
       Real.sqrt (p / (2 * π)) * Real.exp (1 / (12 * p + 1)) := by
@@ -599,7 +523,7 @@ private lemma zeta_gamma_sq_factor_ge_one_of_interval {p a b : ℝ}
       exact (one_le_div (by positivity)).mpr hfac_sq
     have hnn : 0 ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
         Real.sqrt (p / (2 * π)) * Real.exp (1 / (12 * p + 1)) :=
-      mul_nonneg (mul_nonneg (mul_nonneg (hz_nn.trans hz_ge) (by linarith))
+      mul_nonneg (mul_nonneg (mul_nonneg (hz_nn.trans hz_le) (by linarith))
         (Real.sqrt_nonneg _)) (Real.exp_pos _).le
     nlinarith
   have hsqrt_id : Real.sqrt (2 * π * p) / π = 2 * Real.sqrt (p / (2 * π)) := by
@@ -637,8 +561,28 @@ private lemma zeta_gamma_sq_factor_ge_one_of_interval {p a b : ℝ}
         hre_alg
     _ ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) * (Real.Gamma (p + 1) / π) := by
         refine mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hstir Real.pi_pos.le) ?_
-        exact mul_nonneg (hz_nn.trans hz_ge) (by linarith)
+        exact mul_nonneg (hz_nn.trans hz_le) (by linarith)
     _ = (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) * Real.Gamma (p + 1) / π := by ring
+
+private lemma zeta_gamma_sq_factor_ge_one_of_interval {p a b : ℝ}
+    (ha : 1 ≤ a) (hpa : a ≤ p) (hpb : p ≤ b)
+    (hz : ℝ) (hz_le : hz ≤ (riemannZeta ((1 + b : ℝ) : ℂ)).re) (hz_nn : 0 ≤ hz)
+    (h2 : ℝ) (h2_le : (2 : ℝ) ^ (-a) ≤ h2) (h2_le2 : h2 ≤ 2)
+    (hcheck : 2 * (3.1416 : ℝ) ≤ a * (hz * (2 - h2) * (1 + 1 / (12 * b + 1))) ^ 2) :
+    2 * (p / Real.exp 1) ^ p ≤
+      (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) * Real.Gamma (p + 1) / π := by
+  have hp1 : 1 ≤ p := ha.trans hpa
+  have hb0 : 0 < b := by linarith
+  have hz_ge : hz ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re :=
+    hz_le.trans (riemannZeta_re_antitone hp1 hpb)
+  have h2p_le : (2 : ℝ) ^ (-p) ≤ h2 :=
+    (Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)).trans h2_le
+  have hexp_ge : 1 + 1 / (12 * b + 1) ≤ Real.exp (1 / (12 * p + 1)) := by
+    have hinv : 1 / (12 * b + 1) ≤ 1 / (12 * p + 1) :=
+      one_div_le_one_div_of_le (by linarith) (by linarith)
+    linarith [Real.add_one_le_exp (1 / (12 * p + 1))]
+  exact zeta_gamma_factor_ge_one_of_bounds ha hpa hz_ge hz_nn h2p_le h2_le2 hexp_ge
+    (by positivity) hcheck
 
 /-- For every real `p ≥ 1`,
 `2 * (p / e)^p ≤ Re(ζ(1 + p)) * (2 - 2^{-p}) * Γ(p + 1) / π`. -/
@@ -799,78 +743,8 @@ theorem zeta_gamma_factor_ge_one {p : ℝ} (hp : 1 ≤ p) :
                     Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
                   norm_num at h3le ⊢
                   exact h3le
-                have hexp_ge : 1 ≤ Real.exp (1 / (12 * p + 1)) :=
-                  Real.one_le_exp (by positivity)
-                have hstir := real_Gamma_stirling_lower hp
-                have hfac_ge_one : 1 ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                    Real.sqrt (p / (2 * π)) * Real.exp (1 / (12 * p + 1)) := by
-                  have hsq : 1 ^ 2 ≤ ((riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                      Real.sqrt (p / (2 * π)) * Real.exp (1 / (12 * p + 1))) ^ 2 := by
-                    have h158 : (15 / 8 : ℝ) ≤ 2 - 2 ^ (-p) := by linarith
-                    have hpi : 2 * π ≤ 2 * (3.1416 : ℝ) := by nlinarith [Real.pi_lt_d4]
-                    have hp_div : 3 / (2 * (3.1416 : ℝ)) ≤ p / (2 * π) :=
-                      div_le_div₀ (by positivity) hp3 (by positivity) hpi
-                    have hprod : (1 : ℝ) * (15 / 8) ^ 2 * (3 / (2 * 3.1416)) * 1 ≤
-                        ((riemannZeta ((1 + p : ℝ) : ℂ)).re ^ 2 * (2 - 2 ^ (-p)) ^ 2 *
-                          (p / (2 * π)) * Real.exp (1 / (12 * p + 1)) ^ 2) := by
-                      have hsq_z : (1 : ℝ) ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re ^ 2 := by
-                        nlinarith
-                      have hsq_2 : (15 / 8 : ℝ) ^ 2 ≤ (2 - 2 ^ (-p)) ^ 2 := by nlinarith
-                      have hsq_e : (1 : ℝ) ≤ Real.exp (1 / (12 * p + 1)) ^ 2 := by nlinarith
-                      refine mul_le_mul (mul_le_mul (mul_le_mul hsq_z hsq_2 (by positivity)
-                        (by positivity)) hp_div (by positivity) (by positivity)) hsq_e
-                        (by positivity) (by positivity)
-                    have hnum : (1 : ℝ) ≤ 1 * (15 / 8) ^ 2 * (3 / (2 * 3.1416)) * 1 := by
-                      norm_num
-                    rw [one_pow, mul_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity)]
-                    exact hnum.trans hprod
-                  have hnn : 0 ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                      Real.sqrt (p / (2 * π)) * Real.exp (1 / (12 * p + 1)) :=
-                    mul_nonneg (mul_nonneg (mul_nonneg (by linarith) (by linarith))
-                      (Real.sqrt_nonneg _)) (Real.exp_pos _).le
-                  nlinarith
-                have hsqrt_id : Real.sqrt (2 * π * p) / π = 2 * Real.sqrt (p / (2 * π)) := by
-                  have h1 : Real.sqrt (2 * π * p) = 2 * π * Real.sqrt (p / (2 * π)) := by
-                    have hsq : Real.sqrt (2 * π * p) ^ 2 =
-                        (2 * π * Real.sqrt (p / (2 * π))) ^ 2 := by
-                      rw [Real.sq_sqrt (by positivity), mul_pow, Real.sq_sqrt (by positivity)]
-                      field_simp [Real.pi_ne_zero]
-                    have hnn1 : 0 ≤ Real.sqrt (2 * π * p) := Real.sqrt_nonneg _
-                    have hnn2 : 0 ≤ 2 * π * Real.sqrt (p / (2 * π)) := by positivity
-                    nlinarith
-                  rw [h1]; field_simp [Real.pi_ne_zero]
-                have hre_alg : (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                    Real.sqrt (p / (2 * π)) * Real.exp (1 / (12 * p + 1)) *
-                    (2 * (p / Real.exp 1) ^ p) =
-                    (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                      ((Real.sqrt (2 * π * p) * (p / Real.exp 1) ^ p *
-                        Real.exp (1 / (12 * p + 1))) / π) := by
-                  calc (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                        Real.sqrt (p / (2 * π)) * Real.exp (1 / (12 * p + 1)) *
-                        (2 * (p / Real.exp 1) ^ p)
-                      = (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                          ((2 * Real.sqrt (p / (2 * π))) * (p / Real.exp 1) ^ p *
-                            Real.exp (1 / (12 * p + 1))) := by ring
-                    _ = (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                          ((Real.sqrt (2 * π * p) / π) * (p / Real.exp 1) ^ p *
-                            Real.exp (1 / (12 * p + 1))) := by rw [← hsqrt_id]
-                    _ = (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                          ((Real.sqrt (2 * π * p) * (p / Real.exp 1) ^ p *
-                            Real.exp (1 / (12 * p + 1))) / π) := by ring
-                calc 2 * (p / Real.exp 1) ^ p
-                    = 1 * (2 * (p / Real.exp 1) ^ p) := (one_mul _).symm
-                  _ ≤ ((riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                        Real.sqrt (p / (2 * π)) * Real.exp (1 / (12 * p + 1))) *
-                        (2 * (p / Real.exp 1) ^ p) :=
-                      mul_le_mul_of_nonneg_right hfac_ge_one (by positivity)
-                  _ = (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                        ((Real.sqrt (2 * π * p) * (p / Real.exp 1) ^ p *
-                          Real.exp (1 / (12 * p + 1))) / π) := hre_alg
-                  _ ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                        (Real.Gamma (p + 1) / π) :=
-                      mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hstir Real.pi_pos.le)
-                        (mul_nonneg (by linarith) (by linarith))
-                  _ = (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) *
-                        Real.Gamma (p + 1) / π := by ring
+                exact zeta_gamma_factor_ge_one_of_bounds (a := 3) (hz := 1) (h2 := 1 / 8)
+                  (he := 1) (by norm_num) hp3 hz_ge1 (by norm_num) h2_le (by norm_num)
+                  (Real.one_le_exp (by positivity)) (by norm_num) (by norm_num)
 
 end Cslib.Analysis.SpecialFunctions

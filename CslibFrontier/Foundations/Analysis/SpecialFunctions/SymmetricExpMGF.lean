@@ -26,18 +26,22 @@ probability `1/2` and `±1` each with probability `1/4`).
 
 ## Main definitions and results
 
-* `Cslib.Analysis.symmStepMGF`: `(2 + Real.exp α + Real.exp (-α)) / 4`.
-* `symmStepMGF_ge_one_add_sq_div_four`: `1 + x² / 4 ≤ symmStepMGF x` for all `x : ℝ`.
-* `symmStepMGF_le_one_add_sq`: `symmStepMGF y ≤ 1 + y²` for all `|y| ≤ 1`.
-* `symmStepMGF_sq_le_two_mul`: `(symmStepMGF α)² ≤ symmStepMGF (2 * α)` for all `α : ℝ`.
-* `symmStepMGF_two_mul_sq_sub_pow_four_nonneg`, `symmStepMGF_two_mul_sq_sub_pow_four_le`:
+* `Cslib.Analysis.SpecialFunctions.symmStepMGF`: `(2 + Real.exp α + Real.exp (-α)) / 4`.
+* `Cslib.Analysis.SpecialFunctions.symmStepMGF_ge_one_add_sq_div_four`:
+  `1 + x² / 4 ≤ symmStepMGF x` for all `x : ℝ`.
+* `Cslib.Analysis.SpecialFunctions.symmStepMGF_le_one_add_sq`:
+  `symmStepMGF y ≤ 1 + y²` for all `|y| ≤ 1`.
+* `Cslib.Analysis.SpecialFunctions.symmStepMGF_sq_le_two_mul`:
+  `(symmStepMGF α)² ≤ symmStepMGF (2 * α)` for all `α : ℝ`.
+* `Cslib.Analysis.SpecialFunctions.symmStepMGF_two_mul_sq_sub_pow_four_nonneg`,
+  `Cslib.Analysis.SpecialFunctions.symmStepMGF_two_mul_sq_sub_pow_four_le`:
   variance-factor bounds `0 ≤ symmStepMGF (2 * α)² - symmStepMGF α⁴ ≤ 12 * α²` for
   `0 ≤ α ≤ 1 / 2`.
 -/
 
 public section
 
-namespace Cslib.Analysis
+namespace Cslib.Analysis.SpecialFunctions
 
 /-- Moment generating function `(2 + exp α + exp (-α)) / 4` of a lazy symmetric Rademacher
 step taking `0` with probability `1/2` and `±1` each with probability `1/4`. -/
@@ -148,4 +152,4 @@ theorem symmStepMGF_two_mul_sq_sub_pow_four_le {α : ℝ} (hα0 : 0 ≤ α) (hα
     nlinarith [sq_nonneg α]
   linarith
 
-end Cslib.Analysis
+end Cslib.Analysis.SpecialFunctions

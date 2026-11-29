@@ -140,10 +140,14 @@ theorem twoTower_le_iterLogReal {k m ℓ : ℕ} (h : Nat.twoTower (k + m) ≤ �
   rw [← iterLogReal_twoTower_add k m]
   exact iterLogReal_mono k (Nat.cast_le.mpr h)
 
-/-- If `k + m + 1 ≤ Nat.logStar ℓ` and `1 < ℓ`, then `Nat.twoTower m < iterLogReal k ℓ`. -/
-theorem twoTower_lt_iterLogReal_of_logStar {k m ℓ : ℕ} (hℓ : 1 < ℓ)
+/-- If `k + m + 1 ≤ Nat.logStar ℓ`, then `Nat.twoTower m < iterLogReal k ℓ`. -/
+theorem twoTower_lt_iterLogReal_of_logStar {k m ℓ : ℕ}
     (hk : k + m + 1 ≤ Nat.logStar ℓ) :
     (Nat.twoTower m : ℝ) < iterLogReal k (ℓ : ℝ) := by
+  have hℓ : 1 < ℓ := by
+    by_contra hle
+    have h0 := Nat.logStar_of_le_one (Nat.le_of_not_lt hle)
+    omega
   have hlt : Nat.twoTower (k + m) < ℓ :=
     lt_of_le_of_lt (Nat.twoTower_monotone (by omega)) (Nat.twoTower_logStar_pred_lt hℓ)
   rw [← iterLogReal_twoTower_add k m]
@@ -152,7 +156,7 @@ theorem twoTower_lt_iterLogReal_of_logStar {k m ℓ : ℕ} (hℓ : 1 < ℓ)
     (Nat.cast_lt.mpr hlt)
 
 /-- For `x > 0`, `Real.logb 2 x ≤ x`. -/
-theorem logb_two_le_self {x : ℝ} (hx : 0 < x) : Real.logb 2 x ≤ x := by
+private lemma logb_two_le_self {x : ℝ} (hx : 0 < x) : Real.logb 2 x ≤ x := by
   rw [Real.logb, div_le_iff₀ (Real.log_pos one_lt_two)]
   have h1 : Real.log (x / 2) ≤ x / 2 - 1 := Real.log_le_sub_one_of_pos (by positivity)
   rw [Real.log_div hx.ne' two_ne_zero] at h1
@@ -160,18 +164,12 @@ theorem logb_two_le_self {x : ℝ} (hx : 0 < x) : Real.logb 2 x ≤ x := by
   have h2hi : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
   nlinarith
 
-/-- For `1 ≤ Real.logb 2 x` with `0 < x`, we have `2 ≤ x`. -/
-theorem two_le_of_one_le_logb_two {x : ℝ} (hx : 0 < x) (h : 1 ≤ Real.logb 2 x) : 2 ≤ x := by
-  rw [← Real.rpow_logb two_pos one_lt_two.ne' hx]
-  calc (2 : ℝ) = (2 : ℝ) ^ (1 : ℝ) := (Real.rpow_one 2).symm
-    _ ≤ (2 : ℝ) ^ Real.logb 2 x := Real.rpow_le_rpow_of_exponent_le one_le_two h
-
 /-- If `1 ≤ iterLogReal (k + 1) x`, then `2 ≤ iterLogReal k x`. -/
 theorem two_le_of_one_le_iterLogReal_succ {k : ℕ} {x : ℝ} (h : 1 ≤ iterLogReal (k + 1) x) :
     2 ≤ iterLogReal k x := by
   have h1 : 1 < iterLogReal k x := one_lt_of_iterLogReal_succ_pos (by linarith)
   rw [iterLogReal_succ_of_one_lt h1] at h
-  exact two_le_of_one_le_logb_two (by linarith) h
+  simpa only [Real.rpow_one] using (Real.le_logb_iff_rpow_le one_lt_two (by linarith)).mp h
 
 /-- `iterLogReal (k + 1) x ≤ iterLogReal k x` whenever `0 ≤ iterLogReal k x`. -/
 theorem iterLogReal_succ_le {k : ℕ} {x : ℝ} (hx : 0 ≤ iterLogReal k x) :

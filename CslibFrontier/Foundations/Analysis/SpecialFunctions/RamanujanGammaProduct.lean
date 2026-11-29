@@ -27,6 +27,8 @@ $1$ as $k \to \infty$ via Euler's infinite sine product.
 ## Main declarations
 
 * `Cslib.Analysis.SpecialFunctions.ramanujan_gamma_prod`: complex identity.
+* `Cslib.Analysis.SpecialFunctions.ramanujan_gamma_prod_real_eq_complex`:
+  complex-valued real specialization for nonzero real $x$.
 * `Cslib.Analysis.SpecialFunctions.ramanujan_gamma_prod_real`: real part and
   strict positivity for nonzero real $x$.
 * `Cslib.Analysis.SpecialFunctions.ramanujan_prod_antitone`: antitonicity in
@@ -38,7 +40,7 @@ $1$ as $k \to \infty$ via Euler's infinite sine product.
 
 The finite `k`-factor Gamma product identity is obtained by applying the Gamma recurrence
 `Γ(z + 1) = z Γ(z)` (DLMF 5.5.1) `k` times to the reflection identity (DLMF 5.5.3), which
-explains the denominator exclusions at `z = 0` and `z = ± i, ..., ± k i`. The real
+explains the denominator exclusions at `x = 0` and `x = ± i, ..., ± k i`. The real
 specialization, antitonicity, and `k → ∞` limit at nonzero real inputs connect this finite
 product to the infinite hyperbolic-sine product (DLMF 4.36.1).
 -/
@@ -264,11 +266,8 @@ theorem tendsto_ramanujan_prod_one {x : ℝ} (hx : x ≠ 0) :
       atTop (𝓝 (Real.sinh (π * x))) := by
     have hre := (Complex.continuous_re.tendsto ((Real.sinh (π * x) : ℝ) : ℂ)).comp hC_lim
     simpa only [Function.comp_def, Complex.ofReal_re] using hre
-  have hsinh0 : Real.sinh (π * x) ≠ 0 := by
-    intro h0
-    have h1 := congrArg (· / (π * x)) h0
-    rw [zero_div] at h1
-    exact (ramanujan_sinh_div_pos hx).ne' h1
+  have hsinh0 : Real.sinh (π * x) ≠ 0 :=
+    Real.sinh_ne_zero.mpr (mul_ne_zero Real.pi_ne_zero hx)
   have hinv := hR_lim.inv₀ hsinh0
   have hmul := hinv.const_mul (Real.sinh (π * x))
   rw [mul_inv_cancel₀ hsinh0] at hmul
