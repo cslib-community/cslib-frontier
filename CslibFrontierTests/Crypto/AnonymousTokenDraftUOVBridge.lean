@@ -166,8 +166,8 @@ example :
     dsimp only [bijectiveDraftHonestAdv] at hres
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.mem_support_bind_iff] at hres
     obtain ⟨⟨a₁, cache₁, ist₁⟩, ha₁, hres1⟩ := hres
-    dsimp only [romDraftExtractedHandler, romDraftStep, draftPolicy16, StateT.run, Bind.bind,
-      StateT.bind, StateT.lift] at ha₁
+    dsimp only [romDraftExtractedHandler, romDraftStep, agreeIssueTransition, draftPolicy16,
+      StateT.run, Bind.bind, StateT.bind, StateT.lift] at ha₁
     simp only [Nat.reduceLeDiff, Nat.reduceLT, and_self, ↓reduceIte] at ha₁
     erw [ProbComp.eval_pure, PMF.pure_bind] at ha₁
     simp only [Pure.pure, StateT.pure, PMF.map, PMF.pure_bind,
@@ -178,7 +178,7 @@ example :
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
       PMF.mem_support_bind_iff] at hres1
     obtain ⟨⟨a₂, cache₂, ist₂⟩, ha₂, hres2⟩ := hres1
-    dsimp only [romDraftExtractedHandler, romDraftStep, acceptDraftIssue, testCom,
+    dsimp only [romDraftExtractedHandler, romDraftStep, acceptDraftIssue, commitDraftIssue, testCom,
       Conservation.Request.signedMessage, detScheme] at ha₂
     simp only [List.nil_append, List.getElem?_cons_zero, List.not_mem_nil, not_false_eq_true,
       Nat.reduceLeDiff, Nat.reduceLT, and_self, ↓reduceIte, StateT.run_bind, StateT.run_lift,
@@ -189,6 +189,7 @@ example :
       PMF.mem_support_bind_iff] at ha₂
     obtain ⟨y₁, -, hy₁⟩ := ha₂
     rw [PMF.pure_bind, hinv y₁] at hy₁
+    erw [StateT.run_pure, PMF.monad_pure_eq_pure, PMF.pure_bind] at hy₁
     dsimp only at hy₁
     rw [PMF.mem_support_pure_iff] at hy₁
     rcases Prod.mk.inj hy₁ with ⟨rfl, hst₂⟩
@@ -200,7 +201,7 @@ example :
     rw [PMF.mem_support_pure_iff] at hres3
     rcases Prod.mk.inj hres3 with ⟨rfl, hst₃⟩
     rcases Prod.mk.inj hst₃ with ⟨rfl, rfl⟩
-    dsimp only [romDraftExtractedHandler, romDraftStep,
+    dsimp only [romDraftExtractedHandler, romDraftStep, acceptedSpendRefund, commitDraftSpend,
       Conservation.Request.signedMessage, detScheme, bijectiveSys,
       TrapdoorPreimageSystem.check, draftPolicy16] at ha₃
     simp only [romDraftSpendPreCond, DraftSpendRequest.withinRange, testCom, Credit.target,
@@ -330,9 +331,10 @@ example :
     rw [PMF.mem_support_pure_iff] at hres2
     rcases Prod.mk.inj hres2 with ⟨rfl, hst₂⟩
     rcases Prod.mk.inj hst₂ with ⟨rfl, rfl⟩
-    dsimp only [romDraftExtractedHandler, romDraftStep, romDraftSpendPreCond,
-      DraftSpendRequest.withinRange, testCom, Credit.target, Conservation.SpendRequest.inputNote,
-      Conservation.hasSpentNullifier, Conservation.Request.signedMessage, detScheme, bijectiveSys,
+    dsimp only [romDraftExtractedHandler, romDraftStep, romDraftSpendPreCond, acceptedSpendRefund,
+      commitDraftSpend, DraftSpendRequest.withinRange, testCom, Credit.target,
+      Conservation.SpendRequest.inputNote, Conservation.hasSpentNullifier,
+      Conservation.Request.signedMessage, detScheme, bijectiveSys,
       TrapdoorPreimageSystem.check] at ha₂
     simp only [List.any_nil, Bool.not_false, Nat.reduceLT, and_self, decide_true, Bool.true_and,
       ↓reduceIte, StateT.run_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
@@ -391,9 +393,10 @@ private theorem romDraftExtracted_bound_zero_eq_zero
       obtain ⟨⟨amt?, pst'⟩, -, htail⟩ := hsupp
       cases amt? <;>
         · obtain ⟨a₁, ha₁, hmatch⟩ := htail
-          simp only [StateT.run_pure, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at ha₁
+          erw [StateT.run_pure] at ha₁
+          simp only [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at ha₁
           rcases ha₁ with rfl
-          simp only [Function.comp_def, PMF.mem_support_pure_iff] at hmatch
+          simp only [Function.comp_def, agreeIssueTransition, PMF.mem_support_pure_iff] at hmatch
           rcases Prod.mk.inj hmatch with ⟨-, hst⟩
           rw [hst]
           exact heq
@@ -630,13 +633,14 @@ example
           (saltedPSDistinguisher sys Unit
             (romTargetForger com (saltedScheme sys Unit)
               (romDraftBridgeAdversary com (saltedScheme sys Unit) detPolicy257 256 A)))) +
-      ((q_R * (q_H + q_R + q_R) + q_R.choose 2 : ℕ) : ℝ≥0) * (Fintype.card Unit : ℝ≥0)⁻¹ +
+      ((q_R * (q_H + q_R + q_R) + q_R.choose 2 : ℕ) : ℝ≥0) * 1 +
       (CS.bindingExperiment
         (saltedCommitmentBindingReduction com sys
           (romDraftBridgeAdversary com (saltedScheme sys Unit) detPolicy257 256 A))
-        ).succProbability :=
-  romDraftExtractedConservation_saltedScheme_succProbability_le
-    (actCom testF testG encodeStateZMod) (keylessComScheme (actCom testF testG encodeStateZMod))
-    (fun _ _ _ _ _ _ => rfl) (idealUOVSystem (ZMod 257) 1 1 derive) detPolicy257 256 A hA
+        ).succProbability := by
+  simpa [Fintype.card_unit] using
+    romDraftExtractedConservation_saltedScheme_succProbability_le
+      (actCom testF testG encodeStateZMod) (keylessComScheme (actCom testF testG encodeStateZMod))
+      (fun _ _ _ _ _ _ => rfl) (idealUOVSystem (ZMod 257) 1 1 derive) detPolicy257 256 A hA
 
 end CslibFrontierTests.Crypto.AnonymousTokenDraftUOVBridge

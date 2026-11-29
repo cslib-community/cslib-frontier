@@ -267,9 +267,9 @@ def acceptDraftSpendPre [DecidableEq Nullifier] [DecidableEq Context] [Decidable
   req.withinRange bound &&
     Conservation.acceptRequest com tag S pk st.accepted (.spend (req.toSpendRequest 0))
 
-end
-
-private def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : PolicyState)
+/-- Apply an `agreeIssue` policy decision `amt?` under `ctx`, returning `none` when declined or a
+sequential ticket `IssueAgreement` appended to `st.pending` while updating `st.policyState`. -/
+def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : PolicyState)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option IssueAgreement × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   match amt? with
@@ -278,22 +278,30 @@ private def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : Pol
       (some ⟨st.pending.length, amt⟩,
         { st with policyState := pst', pending := st.pending ++ [⟨ctx, amt⟩] })
 
-private def commitDraftIssue (ticket : ℕ)
+/-- Commit an accepted `.issue` request `creq` with signature `σ`, marking `ticket` consumed and
+appending `creq` to `st.accepted`. -/
+def commitDraftIssue (ticket : ℕ)
     (creq : Conservation.Request Nullifier Context Opening Commitment Sig) (σ : Sig)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option Sig × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   (some σ, { st with consumed := ticket :: st.consumed, accepted := st.accepted ++ [creq] })
 
-private def acceptedSpendRefund (bound : ℕ) (refund? : Option ℕ) : Option ℕ :=
+/-- Filter a policy-chosen spend refund `refund?` by `(V4)` range `< bound`, returning `none`
+when declined or out of range. -/
+def acceptedSpendRefund (bound : ℕ) (refund? : Option ℕ) : Option ℕ :=
   match refund? with
   | none => none
   | some refund => if refund < bound then some refund else none
 
-private def commitDraftSpend (refund : ℕ)
+/-- Commit an accepted `.spend` request `creq` with refund `refund` and signature `σ`, appending
+`creq` to `st.accepted`. -/
+def commitDraftSpend (refund : ℕ)
     (creq : Conservation.Request Nullifier Context Opening Commitment Sig) (σ : Sig)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option (SpendReply Sig) × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   (some ⟨refund, σ⟩, { st with accepted := st.accepted ++ [creq] })
+
+end
 
 private def draftQueryStep {ι : Type} {qspec : ι → Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]

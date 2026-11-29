@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 
@@ -30,10 +31,12 @@ to deterministic unsalted `UOV.HashAndSign.detScheme` and salted `UOV.HashAndSig
 * **Extracted-witness classical-ROM model**: operates in the extracted-witness draft setting (no
   unextracted VOLEitH leaf extraction or QROM reduction); all bounds are concrete query-bounded
   `PMF`/`ProbOracleComp` inequalities parameterized by request count `q_R` and direct hash queries
-  `q_H`, not asymptotic `PPT`/`TimeM` certificates.
+  `q_H`, and no runtime certificate is claimed for `romDraftBridgeAdversary` (#7068).
 * **Query accounting (`romDraftRequestCost`, `romDraftDirectHashCost`)**: `.agreeIssue` calls
-  make no signing or RO query and carry `0` cost, while `.issue` and `.spend` calls each count `1`
-  toward `q_R` and up to `vQ` RO verification queries (`q_H + q_R * vQ`).
+  make no signing or RO query and carry `0` cost, `.issue` checks the extracted commitment and signs
+  without invoking `scheme.verify`, and only `.spend` calls execute `scheme.verify` against the RO;
+  together `.issue` and `.spend` calls each count `1` toward `q_R` and up to `vQ` RO verification
+  queries (`q_H + q_R * vQ`).
 
 ## Main definitions
 
@@ -53,7 +56,8 @@ to deterministic unsalted `UOV.HashAndSign.detScheme` and salted `UOV.HashAndSig
   on `romDraftBridgeAdversary`.
 * `romDraftExtractedConservation_detScheme_succProbability_le`,
   `romDraftExtractedConservation_saltedScheme_succProbability_le`: concrete classical-ROM
-  draft-issuer conservation bounds for `UOV.HashAndSign.detScheme` and `saltedScheme`.
+  draft-issuer conservation bounds with loss factor `q_H + 2 * q_R + 1` for
+  `UOV.HashAndSign.detScheme` and `saltedScheme`.
 
 ## References
 
@@ -146,11 +150,7 @@ and refund selection. -/
   match q with
   | .inl (.agreeIssue ctx hint) => do
       let (amt?, pst') ← mSample ((policy.agreeIssue ctx hint).run st.policyState)
-      match amt? with
-      | none => pure (none, { st with policyState := pst' })
-      | some amt =>
-          pure (some ⟨st.pending.length, amt⟩,
-            { st with policyState := pst', pending := st.pending ++ [⟨ctx, amt⟩] })
+      pure (agreeIssueTransition ctx amt? pst' st)
   | .inl (.issue req) =>
       match acceptDraftIssue com bound req st with
       | none => pure (none, st)
@@ -158,11 +158,7 @@ and refund selection. -/
           let sig? ← mSign creq
           match sig? with
           | none => pure (none, st)
-          | some sig =>
-              pure (some sig,
-                { st with
-                  consumed := req.ticket :: st.consumed
-                  accepted := st.accepted ++ [creq] })
+          | some sig => pure (commitDraftIssue req.ticket creq sig st)
   | .inl (.spend req) =>
       if romDraftSpendPreCond com bound req st.accepted then do
         let ok ← mVerify
@@ -174,19 +170,15 @@ and refund selection. -/
             ((policy.chooseRefund req.ctx req.nullifier req.debit
               req.changeCommitment).run st.policyState)
           let st₁ := { st with policyState := pst' }
-          match refund? with
+          match acceptedSpendRefund bound refund? with
           | none => pure (none, st₁)
-          | some refund =>
-              if refund < bound then do
-                let creq : Conservation.Request Nullifier Context Opening Commitment Sig :=
-                  .spend (req.toSpendRequest refund)
-                let sig? ← mSign creq
-                match sig? with
-                | none => pure (none, st₁)
-                | some sig =>
-                    pure (some ⟨refund, sig⟩, { st₁ with accepted := st₁.accepted ++ [creq] })
-              else
-                pure (none, st₁)
+          | some refund => do
+              let creq : Conservation.Request Nullifier Context Opening Commitment Sig :=
+                .spend (req.toSpendRequest refund)
+              let sig? ← mSign creq
+              match sig? with
+              | none => pure (none, st₁)
+              | some sig => pure (commitDraftSpend refund creq sig st₁)
         else
           pure (none, st)
       else
@@ -305,57 +297,6 @@ def romDraftBridgeAdversary
     (A pk)).run st₀
   return ctx
 
-private theorem mem_support_romOracle_lookup_mono
-    {Query Digest : Type} [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    {q : Query} {c c₁ : List (Query × Digest)} {d : Digest}
-    (h : (d, c₁) ∈ ((ROMSignature.oracle Digest q).run c).support) :
-    (∀ q' d', c.lookup q' = some d' → c₁.lookup q' = some d') ∧ c₁.lookup q = some d := by
-  refine ⟨?_, ROMSignature.lookup_of_mem_support_oracle h⟩
-  cases hl : c.lookup q with
-  | some d₀ =>
-    rw [ROMSignature.run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff] at h
-    rcases Prod.mk.inj h with ⟨_, rfl⟩
-    exact fun _ _ hq => hq
-  | none =>
-    rw [ROMSignature.run_oracle_of_lookup_eq_none hl, PMF.mem_support_bind_iff] at h
-    obtain ⟨d₁, -, hp⟩ := h
-    rw [PMF.mem_support_pure_iff] at hp
-    rcases Prod.mk.inj hp with ⟨_, rfl⟩
-    intro q' d' hq'
-    by_cases hqq : q' = q
-    · subst hqq; rw [hl] at hq'; cases hq'
-    · simpa [List.lookup, beq_false_of_ne hqq] using hq'
-
-private theorem interpret_romOracle_mono_and_replay
-    {Query Digest α : Type} [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    (prog : OracleComp (fun _ : Query => Digest) α)
-    {c c' : List (Query × Digest)} {a : α}
-    (hrun : (a, c') ∈ ((OracleComp.interpret (ROMSignature.oracle Digest) prog).run c).support) :
-    (∀ q d, c.lookup q = some d → c'.lookup q = some d) ∧
-      ∀ cFinal : List (Query × Digest),
-        (∀ q d, c'.lookup q = some d → cFinal.lookup q = some d) →
-        (OracleComp.interpret (ROMSignature.oracle Digest) prog).run cFinal =
-          PMF.pure (a, cFinal) := by
-  induction prog generalizing c with
-  | pure x =>
-    change (a, c') ∈ (PMF.pure (x, c)).support at hrun
-    rw [PMF.mem_support_pure_iff] at hrun
-    rcases Prod.mk.inj hrun with ⟨rfl, rfl⟩
-    exact ⟨fun _ _ h => h, fun _ _ => rfl⟩
-  | liftBind q k ih =>
-    change (a, c') ∈ (((ROMSignature.oracle Digest q).run c).bind fun (d, c₁) =>
-      (OracleComp.interpret (ROMSignature.oracle Digest) (k d)).run c₁).support at hrun
-    rw [PMF.mem_support_bind_iff] at hrun
-    obtain ⟨⟨d, c₁⟩, hq, hk⟩ := hrun
-    obtain ⟨hm_q, hlu_q⟩ := mem_support_romOracle_lookup_mono hq
-    obtain ⟨hm_k, hrep_k⟩ := ih d hk
-    refine ⟨fun q' d' h => hm_k q' d' (hm_q q' d' h), fun cFinal hcFinal => ?_⟩
-    have hlu : cFinal.lookup q = some d := hcFinal q d (hm_k q d hlu_q)
-    change ((ROMSignature.oracle Digest q).run cFinal).bind (fun (d', c₁') =>
-      (OracleComp.interpret (ROMSignature.oracle Digest) (k d')).run c₁') = PMF.pure (a, cFinal)
-    rw [ROMSignature.run_oracle_of_lookup_eq_some hlu, PMF.pure_bind]
-    exact hrep_k cFinal hcFinal
-
 private theorem runWith_romExtracted_verify
     {Nullifier Context Opening Commitment PK SK Sig Query Digest α : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -463,7 +404,7 @@ private theorem romDraftJointStep_invariant_and_proj
   rcases q with (⟨ctx, hint⟩ | req | req) | x
   · constructor
     · intro a s' hsupp
-      simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep,
+      simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, agreeIssueTransition,
         ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind,
         PMF.mem_support_map_iff, PMF.mem_support_bind_iff] at hsupp
       obtain ⟨w, ⟨⟨amt?, pst'⟩, -, htail⟩, heq⟩ := hsupp
@@ -475,12 +416,14 @@ private theorem romDraftJointStep_invariant_and_proj
           rcases Prod.mk.inj hmatch with ⟨-, rfl⟩
           exact hinv
     · simp only [romDraftJointStep, romDraftBridgeHandler, romDraftExtractedHandler,
-        romDraftStep, StateT.run_bind, StateT.run_lift,
+        romDraftStep, agreeIssueTransition, StateT.run_bind, StateT.run_lift,
         ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
         PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
         PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
       refine congrArg (PMF.bind _) (funext fun p : Option ℕ × PolicyState => ?_)
-      cases p.1 <;> simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
+      cases p.1 <;>
+        · erw [ProbOracleComp.runWith_pure, StateT.run_pure]
+          simp [PMF.monad_pure_eq_pure, PMF.pure_bind]
   · cases hacc : acceptDraftIssue com bound req ist with
     | none =>
       constructor
@@ -503,14 +446,15 @@ private theorem romDraftJointStep_invariant_and_proj
                     consumed := req.ticket :: ist.consumed
                     accepted := ist.accepted ++ [.issue ir] },
                     (cache', accepted ++ [.issue ir])))) := by
-        simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, hacc,
+        simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, commitDraftIssue, hacc,
           ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
           UOV.HashAndSign.romExtractedIssuerHandler, decide_eq_true hir, ↓reduceIte,
           PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.bind_bind,
           PMF.pure_bind]
         congr 1 with coins : 1
         congr 1 with ⟨sig, cache'⟩ : 1
-        simp [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind]
+        erw [ProbOracleComp.runWith_pure]
+        simp [PMF.map, PMF.pure_bind]
       rw [hsub]
       constructor
       · intro a s' hsupp
@@ -518,10 +462,14 @@ private theorem romDraftJointStep_invariant_and_proj
         obtain ⟨coins, -, ⟨sig, cache'⟩, -, heq⟩ := hsupp
         rcases Prod.mk.inj heq with ⟨-, rfl⟩
         simp [hinv]
-      · simp only [romDraftExtractedHandler, romDraftStep, StateT.run_bind, StateT.run_pure,
-          StateT.run_lift, hacc, Conservation.Request.signedMessage,
+      · simp only [romDraftExtractedHandler, romDraftStep, commitDraftIssue, StateT.run_bind,
+          StateT.run_pure, StateT.run_lift, hacc, Conservation.Request.signedMessage,
           PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
           Function.comp_def]
+        congr 1 with coins : 1
+        congr 1 with ⟨sig, cache'⟩ : 1
+        erw [StateT.run_pure]
+        simp [PMF.monad_pure_eq_pure, PMF.pure_bind]
   · by_cases hpre : romDraftSpendPreCond com bound req ist.accepted = true
     · have hpre_acc :
           (decide (com req.newNullifier req.ctx req.newCredit req.newOpening =
@@ -566,8 +514,8 @@ private theorem romDraftJointStep_invariant_and_proj
                         PMF.pure (none, (ist₁, (cache₁, accepted)))
               else
                 PMF.pure (none, (ist, (cache₁, accepted))) := by
-        simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, hpre,
-          ↓reduceIte, ProbOracleComp.runWith_bind]
+        simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, acceptedSpendRefund,
+          commitDraftSpend, hpre, ↓reduceIte, ProbOracleComp.runWith_bind]
         erw [hver_run]
         simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
         refine Probability.PMF.bind_congr_on_support verifyPMF _ _ fun ⟨ok, cache₁⟩ hok => ?_
@@ -590,7 +538,7 @@ private theorem romDraftJointStep_invariant_and_proj
                   (OracleComp.interpret (ROMSignature.oracle Digest)
                     (scheme.verify keys.1 tgt req.signature)).run cache₁ =
                       PMF.pure (true, cache₁) :=
-                (interpret_romOracle_mono_and_replay _ hok).2 cache₁ fun _ _ h => h
+                (ROMSignature.interpret_romOracle_mono_and_replay _ hok).2 cache₁ fun _ _ h => h
               dsimp only [tgt] at hreplay
               simp only [href, ↓reduceIte, ProbOracleComp.runWith_bind,
                 ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler,
@@ -635,8 +583,8 @@ private theorem romDraftJointStep_invariant_and_proj
               exact romDraftJointStep_pure_inv
                 (show ({ ist with policyState := pst' }).accepted = accepted from hinv) a s' htail2
       · erw [PMF.map_bind]
-        simp only [romDraftExtractedHandler, romDraftStep, StateT.run_bind, hpre, ↓reduceIte,
-          PMF.monad_bind_eq_bind]
+        simp only [romDraftExtractedHandler, romDraftStep, acceptedSpendRefund, commitDraftSpend,
+          StateT.run_bind, hpre, ↓reduceIte, PMF.monad_bind_eq_bind]
         erw [PMF.map_bind]
         refine congrArg (PMF.bind verifyPMF) (funext fun p : Bool × List (Query × Digest) => ?_)
         rcases p with ⟨ok, cache₁⟩
@@ -666,6 +614,8 @@ private theorem romDraftJointStep_invariant_and_proj
               congr 1 with coins : 1
               erw [PMF.bind_bind]
               congr 1 with x : 1
+              erw [StateT.run_pure]
+              simp only [PMF.monad_pure_eq_pure, PMF.pure_bind]
               erw [PMF.pure_bind]
             · simp only [href, ↓reduceIte, StateT.run_pure, PMF.monad_pure_eq_pure, PMF.map,
                 PMF.pure_bind]
@@ -697,19 +647,6 @@ private theorem romDraftJointStep_invariant_and_proj
         ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler,
         ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
         PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-
-private theorem isCostBounded_scale_right
-    {ι : Type} {spec : OracleSpec ι} {α : Type}
-    {cost : ι → ℕ} {program : OracleComp spec α} {q : ℕ} (k : ℕ)
-    (h : IsCostBounded cost program q) :
-    IsCostBounded (fun x => cost x * k) program (q * k) := by
-  induction program generalizing q with
-  | pure a => exact OracleComp.IsCostBounded.pure a (q * k)
-  | liftBind x cont ih =>
-    obtain ⟨hle, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-    refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.mul_le_mul_right k hle, fun a => ?_⟩
-    rw [← Nat.sub_mul]
-    exact ih a (hk a)
 
 private def draftStepBridgeCost
     {Nullifier Context Opening Commitment Sig Query IssueHint : Type}
@@ -768,7 +705,7 @@ private theorem isCostBounded_romDraftBridgeStep
         OracleComp.IsCostBounded.pure (a, st) 0).mono (Nat.zero_le 0)
   · rcases q with (⟨ctx, hint⟩ | req | req) | x <;>
       simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, romDraftBridgeHandler,
-        romDraftStep, draftStepBridgeCost]
+        romDraftStep, agreeIssueTransition, acceptedSpendRefund, draftStepBridgeCost]
     · change IsCostBounded _ _ (0 + 0)
       refine (ProbOracleComp.isCostBounded_sample _ _).bind fun p => ?_
       rcases p with ⟨amt?, pst'⟩
@@ -838,7 +775,10 @@ theorem romDraftBridgeAdversary_callBounded
           exact OracleComp.IsCostBounded.liftBind_iff.mpr
             ⟨by simp [UOV.HashAndSign.romRequestCost], fun d => ih d⟩)
       A hIn
-  · have hscale := isCostBounded_scale_right vQ (hA pk).1
+  · have hscale :
+        IsCostBounded (fun x => Sum.elim (fun _ => 0) romDraftRequestCost x * vQ) (A pk)
+          (q_R * vQ) :=
+      (hA pk).1.mul_of_le fun _ => le_rfl
     have hIn :
         IsCostBounded (Sum.elim (fun _ => 0) (draftStepBridgeCost 0 1 vQ)) (A pk)
           (q_H + q_R * vQ) :=
@@ -946,10 +886,14 @@ theorem eval_romDraftExtractedConservationExperiment_eq
 
 /-- Draft-issuer classical-ROM VOLE-ACT credit conservation for deterministic unsalted
 hash-and-sign `UOV.HashAndSign.detScheme sys` over `IssuerPolicy`, `(V4)` range checks `bound`,
-and commitment scheme `CS` matching `com`: combines
+and commitment scheme `CS` matching `com` (original to this library): combines
 `eval_romDraftExtractedConservationExperiment_eq` and `romDraftBridgeAdversary_callBounded`
 (`vQ = 1`) with
-`UOV.HashAndSign.romExtractedConservationExperiment_detScheme_succProbability_le`. -/
+`UOV.HashAndSign.romExtractedConservationExperiment_detScheme_succProbability_le`. Here the
+target/PS₁ loss factor `q_H + q_R + q_R + 1` (`q_H + 2 * q_R + 1`) charges `q_H` direct RO queries,
+up to `q_R` verification RO queries (`1` per `.issue`/`.spend` in `romDraftBridgeAdversary`),
+`q_R` signing RO queries (`1` per certified request in `detScheme`), and `1` final target
+verification; no runtime certificate is claimed for `romDraftBridgeAdversary` (#7068). -/
 theorem romDraftExtractedConservation_detScheme_succProbability_le
     {PolicyState Nullifier Context Opening Commitment PK SK K Target Preimage IssueHint : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -1016,10 +960,14 @@ theorem romDraftExtractedConservation_detScheme_succProbability_le
 
 /-- Draft-issuer classical-ROM VOLE-ACT credit conservation for salted hash-and-sign
 `UOV.HashAndSign.saltedScheme sys Salt` over `IssuerPolicy`, `(V4)` range checks `bound`, and
-commitment scheme `CS` matching `com`: combines
+commitment scheme `CS` matching `com` (original to this library): combines
 `eval_romDraftExtractedConservationExperiment_eq` and `romDraftBridgeAdversary_callBounded`
 (`vQ = 1`) with
-`UOV.HashAndSign.romExtractedConservationExperiment_saltedScheme_succProbability_le`. -/
+`UOV.HashAndSign.romExtractedConservationExperiment_saltedScheme_succProbability_le`. Here the
+target loss factor `q_H + q_R + q_R + 1` (`q_H + 2 * q_R + 1`) charges `q_H` direct RO queries,
+up to `q_R` verification RO queries (`1` per `.issue`/`.spend` in `romDraftBridgeAdversary`),
+`q_R` signing RO queries (`1` per certified request in `saltedScheme`), and `1` final target
+verification; no runtime certificate is claimed for `romDraftBridgeAdversary` (#7068). -/
 theorem romDraftExtractedConservation_saltedScheme_succProbability_le
     {PolicyState Nullifier Context Opening Commitment PK SK K Salt Target Preimage
       IssueHint : Type}
