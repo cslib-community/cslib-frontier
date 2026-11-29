@@ -50,27 +50,6 @@ open Finset
 
 variable {α : Type*} [DecidableEq α] {s U : Finset α} {ℓ : ℕ}
 
-/-- Double counting: summed over the `t ∈ P`, `#(A ∩ f t)` counts every `a ∈ A` once for each `t`
-with `a ∈ f t`. -/
-private theorem sum_card_inter_eq_sum_card_filter {ι β : Type*} [DecidableEq β] (P : Finset ι)
-    (A : Finset β) (f : ι → Finset β) :
-    ∑ t ∈ P, #(A ∩ f t) = ∑ a ∈ A, #{t ∈ P | a ∈ f t} := by
-  simp only [← filter_mem_eq_inter, card_eq_sum_ones, sum_filter]
-  exact sum_comm
-
-/-- The `ℓ`-subsets of `s` containing `i ∈ s`. -/
-private theorem card_filter_mem_powersetCard {i : α} (hi : i ∈ s) (hℓ : 1 ≤ ℓ) :
-    #{J ∈ s.powersetCard ℓ | i ∈ J} = (#s - 1).choose (ℓ - 1) := by
-  simpa using card_filter_powersetCard_subset {i} s ℓ (singleton_subset_iff.2 hi)
-    (by simpa using hℓ)
-
-/-- The `ℓ`-subsets of `s` containing distinct `i, j ∈ s`. -/
-private theorem card_filter_mem_mem_powersetCard {i j : α} (hi : i ∈ s) (hj : j ∈ s) (hij : i ≠ j)
-    (hℓ : 2 ≤ ℓ) : #{J ∈ s.powersetCard ℓ | i ∈ J ∧ j ∈ J} = (#s - 2).choose (ℓ - 2) := by
-  rw [← card_pair hij, ← card_filter_powersetCard_subset {i, j} s ℓ
-    (insert_subset hi (singleton_subset_iff.2 hj)) (by rw [card_pair hij]; exact hℓ)]
-  exact congrArg card (filter_congr fun J _ => by simp [insert_subset_iff])
-
 /-- **Binomial moments of `#(U ∩ J)`**: summed over the `ℓ`-subsets `J` of `s`,
 `C(#(U ∩ J), r)` counts every `r`-subset of `U` once for each `ℓ`-subset of `s` containing it. -/
 theorem sum_choose_card_inter_powersetCard (hU : U ⊆ s) {r : ℕ} (hr : r ≤ ℓ) :
@@ -105,14 +84,14 @@ counts every ordered pair of distinct elements of `U` once for each `ℓ`-subset
 theorem sum_card_inter_mul_sub_one_powersetCard (hU : U ⊆ s) (hℓ : 2 ≤ ℓ) :
     ∑ J ∈ s.powersetCard ℓ, #(U ∩ J) * (#(U ∩ J) - 1) =
       #U * (#U - 1) * (#s - 2).choose (ℓ - 2) := by
-  have hoff (A : Finset α) : #A * (#A - 1) = #A.offDiag := by rw [offDiag_card, Nat.mul_sub_one]
-  have hpair : ∀ p ∈ U.offDiag,
-      #{J ∈ s.powersetCard ℓ | p ∈ J.offDiag} = (#s - 2).choose (ℓ - 2) := fun p hp => by
-    obtain ⟨hp₁, hp₂, hne⟩ := mem_offDiag.1 hp
-    rw [← card_filter_mem_mem_powersetCard (hU hp₁) (hU hp₂) hne hℓ]
-    exact congrArg card (filter_congr fun J _ => by simp [mem_offDiag, hne])
-  simp only [hoff, offDiag_inter]
-  rw [sum_card_inter_eq_sum_card_filter, sum_congr rfl hpair, sum_const, smul_eq_mul]
+  have h2 (n : ℕ) : 2 * n.choose 2 = n * (n - 1) := by
+    have hd := Nat.descFactorial_eq_factorial_mul_choose n 2
+    simp only [Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.mul_one, Nat.sub_zero,
+      Nat.factorial_two] at hd
+    linarith
+  have h := congrArg (2 * ·) (sum_choose_card_inter_powersetCard hU hℓ)
+  rw [Finset.mul_sum] at h
+  simpa only [h2, ← mul_assoc] using h
 
 /-- The first moment, multiplied out: `n ∑_J #(U ∩ J) = #U ℓ C(n, ℓ)` with `n = #s`. -/
 theorem card_mul_sum_card_inter_powersetCard (hU : U ⊆ s) :

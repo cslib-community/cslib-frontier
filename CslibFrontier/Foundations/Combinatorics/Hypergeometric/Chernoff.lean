@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
+import CslibFrontier.Foundations.Combinatorics.Hypergeometric.ChvatalTail
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Powerset
@@ -54,65 +55,25 @@ namespace Cslib.Hypergeometric
 
 open Finset
 
-/-- Double-counting falling-factorial identity for sampling without replacement:
-`∑_{T ∈ powersetCard ℓ univ} (S ∩ T).card.choose r = S.card.choose r * (n - r).choose (ℓ - r)`. -/
-public theorem sum_choose_card_inter_powersetCard {n : ℕ} (S : Finset (Fin n)) (ℓ r : ℕ)
-    (hr : r ≤ ℓ) :
-    ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard ℓ, (S ∩ T).card.choose r =
-      S.card.choose r * (n - r).choose (ℓ - r) := by
-  simpa only [Finset.card_univ, Fintype.card_fin] using
-    Cslib.sum_choose_card_inter_powersetCard (Finset.subset_univ S) hr
-
-private theorem choose_mul_pow_le_choose_mul_pow {m n r : ℕ} (hmn : m ≤ n) :
-    m.choose r * n ^ r ≤ n.choose r * m ^ r := by
-  have hdesc : m.descFactorial r * n ^ r ≤ n.descFactorial r * m ^ r := by
-    induction r with
-    | zero => simp
-    | succ r ih =>
-      rw [Nat.descFactorial_succ, Nat.descFactorial_succ, pow_succ, pow_succ]
-      have hstep : (m - r) * n ≤ (n - r) * m := by
-        by_cases hrm : r ≤ m
-        · have hrn : r ≤ n := hrm.trans hmn
-          zify [hrm, hrn]; nlinarith
-        · rw [Nat.sub_eq_zero_of_le (by omega), zero_mul]; exact Nat.zero_le _
-      calc
-        (m - r) * m.descFactorial r * (n ^ r * n)
-          = ((m - r) * n) * (m.descFactorial r * n ^ r) := by ring
-        _ ≤ ((n - r) * m) * (n.descFactorial r * m ^ r) := Nat.mul_le_mul hstep ih
-        _ = (n - r) * n.descFactorial r * (m ^ r * m) := by ring
-  have hfac : 0 < r.factorial := Nat.factorial_pos r
-  rw [Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_factorial_mul_choose] at hdesc
-  exact Nat.le_of_mul_le_mul_left (by linarith) hfac
-
-private theorem choose_mul_choose_eq {n ℓ r : ℕ} (hr : r ≤ ℓ) (_hℓ : ℓ ≤ n) :
-    ℓ.choose r * n.choose ℓ = n.choose r * (n - r).choose (ℓ - r) := by
-  have h1 := Nat.choose_mul (n := n) (k := ℓ) (s := r) hr
-  linarith
-
 private theorem hypergeometric_moment_le {n ℓ r : ℕ} (S : Finset (Fin n)) (hn : 0 < n)
     (hr : r ≤ ℓ) (hℓ : ℓ ≤ n) :
     ((S.card.choose r * (n - r).choose (ℓ - r) : ℕ) : ℝ) ≤
       (n.choose ℓ : ℝ) * (ℓ.choose r : ℝ) * ((S.card : ℝ) / n) ^ r := by
-  have hS : S.card ≤ n := by
-    have := S.card_le_univ
-    rwa [Fintype.card_fin] at this
-  have hnat : S.card.choose r * (n - r).choose (ℓ - r) * n ^ r ≤
-      n.choose ℓ * ℓ.choose r * S.card ^ r := by
-    have h1 := choose_mul_pow_le_choose_mul_pow (r := r) hS
-    have h2 := choose_mul_choose_eq hr hℓ
-    calc
-      S.card.choose r * (n - r).choose (ℓ - r) * n ^ r
-        = (S.card.choose r * n ^ r) * (n - r).choose (ℓ - r) := by ring
-      _ ≤ (n.choose r * S.card ^ r) * (n - r).choose (ℓ - r) := Nat.mul_le_mul_right _ h1
-      _ = (n.choose r * (n - r).choose (ℓ - r)) * S.card ^ r := by ring
-      _ = (ℓ.choose r * n.choose ℓ) * S.card ^ r := by rw [← h2]
-      _ = n.choose ℓ * ℓ.choose r * S.card ^ r := by ring
-  have hreal : ((S.card.choose r * (n - r).choose (ℓ - r) : ℕ) : ℝ) * (n : ℝ) ^ r ≤
-      (n.choose ℓ : ℝ) * (ℓ.choose r : ℝ) * (S.card : ℝ) ^ r := by
-    exact_mod_cast hnat
-  have hnp : (0 : ℝ) < (n : ℝ) ^ r := pow_pos (Nat.cast_pos.mpr hn) r
-  rw [div_pow, ← mul_div_assoc, le_div_iff₀ hnp]
-  exact hreal
+  have hS : S.card ≤ n := by simpa only [Fintype.card_fin] using S.card_le_univ
+  have hnr_pos : (0 : ℝ) < (n.choose r : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos (hr.trans hℓ))
+  have hratio : (S.card.choose r : ℝ) / (n.choose r : ℝ) ≤ ((S.card : ℝ) / (n : ℝ)) ^ r :=
+    choose_div_choose_le_pow hS hn r (hr.trans hℓ)
+  have hmul : (n.choose ℓ : ℝ) * (ℓ.choose r : ℝ) =
+      (n.choose r : ℝ) * ((n - r).choose (ℓ - r) : ℝ) := by
+    exact_mod_cast Nat.choose_mul (n := n) (k := ℓ) (s := r) hr
+  have hstep := mul_le_mul_of_nonneg_right hratio
+    (by positivity : (0 : ℝ) ≤ (n.choose ℓ : ℝ) * (ℓ.choose r : ℝ))
+  have hcancel : (S.card.choose r : ℝ) / (n.choose r : ℝ) * ((n.choose ℓ : ℝ) * (ℓ.choose r : ℝ)) =
+      ((S.card.choose r * (n - r).choose (ℓ - r) : ℕ) : ℝ) := by
+    rw [hmul, Nat.cast_mul]
+    field_simp [hnr_pos.ne']
+  rw [hcancel] at hstep
+  linarith
 
 /-- Exponential-moment dominance for sampling without replacement:
 for any `t ≥ 0` and `ℓ ≤ n` (`n > 0`),
@@ -152,7 +113,9 @@ public theorem hypergeometric_sum_exp_le {n ℓ : ℕ} (S : Finset (Fin n)) (h�
           ((S.card.choose r * (n - r).choose (ℓ - r) : ℕ) : ℝ) * u ^ r := by
         refine Finset.sum_congr rfl fun r hr ↦ ?_
         have hle := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
-        rw [sum_choose_card_inter_powersetCard S ℓ r hle]
+        have hsum := Cslib.sum_choose_card_inter_powersetCard (Finset.subset_univ S) (hle)
+        simp only [Finset.card_univ, Fintype.card_fin] at hsum
+        rw [hsum]
     _ ≤ ∑ r ∈ Finset.range (ℓ + 1),
           ((n.choose ℓ : ℝ) * (ℓ.choose r : ℝ) * p ^ r) * u ^ r := by
         refine Finset.sum_le_sum fun r hr ↦ ?_

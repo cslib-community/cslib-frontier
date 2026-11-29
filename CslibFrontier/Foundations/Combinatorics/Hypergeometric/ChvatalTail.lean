@@ -33,13 +33,15 @@ import Mathlib.Tactic.Ring
 # Chvátal's Hypergeometric Hoeffding Tail Inequality
 
 Proves Chvátal's exponential tail inequality for hypergeometric sampling without replacement on a
-finite universe (V. Chvátal, *The tail of the hypergeometric distribution*, Discrete Mathematics
-25(3), 1979, pp. 285–287).
+finite universe [Chvatal1979Hypergeometric].
 
-We state the **lower-tail formulation**: if a subset `A` of a finite type `α` has density at least
-`p`, then the fraction of `r`-element subsets intersecting `A` in strictly fewer than `(p - t) * r`
-elements is strictly less than `exp (-2 * t^2 * r)`. This follows from Chvátal's upper-tail bound
-(1979, Theorem, p. 285) applied to the complement `B = univ \ A` of density at most `1 - p`.
+Chvátal's paper ([Chvatal1979Hypergeometric], p. 285) states the non-strict upper-tail bound
+`P(X ≥ (p + t) * r) ≤ exp (-2 * t^2 * r)` for `t ≥ 0`. Here we state the **strict lower-tail
+formulation**: if a subset `A` of a finite type `α` has density at least `p`, then the fraction of
+`r`-element subsets intersecting `A` in strictly fewer than `(p - t) * r` elements is strictly
+less than `exp (-2 * t^2 * r)` (for `t > 0`, `r > 0`, and `p - t > 0`). Applying the bound to the
+complement `B = univ \ A` of density at most `1 - p` reverses the tail, and the strict `<`
+threshold on `#(A ∩ J)` gives the strict inequality in the final Markov step.
 
 ## Main results
 
@@ -52,8 +54,7 @@ elements is strictly less than `exp (-2 * t^2 * r)`. This follows from Chvátal'
 
 ## References
 
-- V. Chvátal, *The tail of the hypergeometric distribution*, Discrete Mathematics 25(3), 1979,
-  pp. 285–287.
+- [V. Chvátal, *The tail of the hypergeometric distribution*][Chvatal1979Hypergeometric]
 -/
 
 public section
