@@ -795,7 +795,7 @@ distinguishers syntactically to valid queries.
 (`[Goldreich1998Fragments]` Definition 4.3.8, pp. 151–152).
 
 *Why it is plausible.* A constant-output prover/simulator pair satisfies `WordMultiProofZK`
-unconditionally (see `CslibFrontierTests/Crypto/AnonymousTokenUnlinkabilityPolyTime.lean`),
+unconditionally (witnessed in the AnonymousToken unlinkability test module),
 showing the headline is non-vacuous and establishes the unlinkability reduction conditional on
 this interface (whereas a witness-leaking prover fails with advantage `1`). Inherited from
 `ProverSystem.simulate`, `WordProverSystem.simulate` receives only the honest `Com.keyGen n`
