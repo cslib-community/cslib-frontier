@@ -5657,6 +5657,7 @@ public import CslibFrontier.Foundations.Data.Nat.Min
 public import CslibFrontier.Logics.FirstOrder.Raw.Interpret
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.WPP
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEdges
+public import CslibFrontier.Probability.LogisticGrid
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Base
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Approximator
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalParameterEvaluation
@@ -6075,6 +6076,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.C
 public import CslibFrontier.GameTheory.Mechanism.Myerson
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Terminal
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence
+public import CslibFrontier.Probability.BernsteinUniform
 public import CslibFrontier.Foundations.Geometry.Polygonal.Translation
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne.Basic
@@ -8657,6 +8659,7 @@ public import CslibFrontier.Probability.Entropy.Guessing
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Controlled
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Function
+public import CslibFrontier.Computability.Circuit.Boolean.CycleMinorNoPorts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateInterpolationCorrect
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.BranchingProgram
@@ -9031,6 +9034,7 @@ public import CslibFrontier.Languages.Probabilistic.Clocked
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPolyTime
 public import CslibFrontier.Foundations.Data.List.ArgMin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 public import CslibFrontier.GameTheory.Strategic.Universality.StableUniversality
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.Basic
 public import CslibFrontier.Probability.EventCount
