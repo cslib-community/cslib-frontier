@@ -27,8 +27,9 @@ This module formalizes two classical algebraic query algorithms in `Cslib.FreeM`
 2. **Base-`b` bulk exponentiation (`bulkPow`)**: given a ring element `x : α`, radix `b ≥ 2`, digit
    bound `d`, and `n` exponents `e_0, …, e_{n-1} < b ^ d`, precomputes the digit power table
    `x ^ (r * b ^ j)` (`0 ≤ r < b`, `0 ≤ j < d`) and multiplies `d` table entries per output, using
-   at most `2 * b * d + n * d` multiplications (`O(n log_n e)` when `b = max 2 n` and
-   `d = Nat.log b e + 1`).
+   exactly `(b + n) * d` multiplications and `0` additions (`O((b + n) * (Nat.log b e + 1))`
+   when `d = Nat.log b e + 1`; in particular `O(n * (Nat.log n e + 1))` when `b = max 2 n`
+   and `n ≥ 2`).
 
 ## Main definitions
 
@@ -357,7 +358,8 @@ private theorem length_eval_powTable [One α] (oracle : {ι : Type} → ArithQue
     simp [powTable, length_eval_powTable oracle b d]
 
 /-- **Exact Cost of Base-`b` Bulk Exponentiation**: `(b + n) * d` multiplications and `0`
-additions (`O(n log_n e)` when `b = max 2 n` and `d = Nat.log b e + 1`). -/
+additions (`O(n * (Nat.log b e + 1))` when `b = max 2 n`, `n ≥ 2`, and `d = Nat.log b e + 1`;
+note that when `d = 1`, the table precomputation still costs `b * d = n` multiplications). -/
 theorem cost_bulkPow [One α] (oracle : {ι : Type} → ArithQuery α ι → ι)
     (c_add c_mul : ℕ) {n : ℕ} (b d : ℕ) (x : α) (es : Fin n → ℕ) :
     (bulkPow b d x es).cost oracle (weight c_add c_mul) = (b + n) * d * c_mul := by

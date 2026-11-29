@@ -26,8 +26,11 @@ import Mathlib.Tactic.Ring
 This module formalizes representation-polymorphic Newton–Raphson formal power series inversion and
 truncated power series division
 in `Cslib`'s arithmetic query monad `Cslib.FreeM (Cslib.Query.ArithQuery α)` under standard Lean
-axioms, together with concrete query-complexity instantiations via `Cslib.Query.fftMul` and
-`Cslib.Query.Karatsuba.mulFit`.
+axioms, together with query-count bounds for concrete instantiations via `Cslib.Query.fftMul`
+and `Cslib.Query.Karatsuba.mulFit`. Note that the concrete FFT and Karatsuba theorems below
+bound query counts only; connecting `fftTruncMul` (via `FFT.eval_fftMul_coeff` under
+primitive root and inverse-length hypotheses) and `karatsubaTruncMul` (via
+`Karatsuba.ofCoeffList_eval_mulFit`) to `IsTruncMulProg` is not proved in this module.
 
 ## Main definitions
 
@@ -47,10 +50,10 @@ axioms, together with concrete query-complexity instantiations via `Cslib.Query.
   `3 * m K + (2 ^ K - 1)` queries under *every* oracle whenever `2 * m k ≤ m (k + 1)`.
 * `Cslib.Query.countQueries_divSeriesProg_le`: **von zur Gathen–Gerhard** —
   `divSeriesProg` makes at most `4 * m K + 2 ^ K` queries under *every* oracle.
-* `Cslib.Query.countQueries_divSeriesFFT_le`: FFT-backed power series division makes at
-  most `56 * 2 ^ K * (K + 1) + 2 ^ K` queries (`O(N log N)`).
-* `Cslib.Query.countQueries_divSeriesKaratsuba_le`: Karatsuba-backed power series division
-  makes at most `36 * 3 ^ K + 2 ^ K` queries (`O(N ^ (log₂ 3))`).
+* `Cslib.Query.countQueries_divSeriesFFT_le`: query-count bound (`≤ 56 * 2 ^ K * (K + 1) + 2 ^ K`)
+  for the `fftTruncMul` instantiation (query count only; does not prove `IsTruncMulProg`).
+* `Cslib.Query.countQueries_divSeriesKaratsuba_le`: query-count bound (`≤ 36 * 3 ^ K + 2 ^ K`)
+  for the `karatsubaTruncMul` instantiation (query count only; does not prove `IsTruncMulProg`).
 -/
 
 public section
@@ -371,8 +374,9 @@ def karatsubaTruncMul {α : Type} [Zero α] (k : ℕ) (a b : Fin (2 ^ k) → α)
   let prod ← Cslib.Query.Karatsuba.mulFit (2 ^ k) (List.ofFn a) (List.ofFn b)
   return fun i : Fin (2 ^ k) ↦ prod.getD i.val 0
 
-/-- FFT-backed truncated power series division makes `O(N log N)` (`≤ 56 * 2 ^ K * (K + 1) + 2 ^ K`)
-queries under every oracle. -/
+/-- Query-count bound for `divSeriesProg (fftTruncMul ω nInv)`: at most
+`56 * 2 ^ K * (K + 1) + 2 ^ K` (`O(N log N)`) queries under every oracle. This bounds query
+counts for arbitrary `ω`, `nInv` and does not connect `fftTruncMul` to `IsTruncMulProg`. -/
 theorem countQueries_divSeriesFFT_le {α : Type} [Zero α] [One α]
     (oracle : {ι : Type} → Cslib.Query.ArithQuery α ι → ι)
     (ω nInv : ℕ → α) (K : ℕ) (ψ φ : Fin (2 ^ K) → α) :
@@ -404,8 +408,9 @@ theorem countQueries_divSeriesFFT_le {α : Type} [Zero α] [One α]
     nlinarith
   nlinarith
 
-/-- Karatsuba-backed truncated power series division makes `O(N ^ (log₂ 3))`
-(`≤ 36 * 3 ^ K + 2 ^ K`) queries under every oracle. -/
+/-- Query-count bound for `divSeriesProg karatsubaTruncMul`: at most `36 * 3 ^ K + 2 ^ K`
+(`O(N ^ (log₂ 3))`) queries under every oracle. This bounds query counts only and does not
+connect `karatsubaTruncMul` to `IsTruncMulProg`. -/
 theorem countQueries_divSeriesKaratsuba_le {α : Type} [Zero α] [One α]
     (oracle : {ι : Type} → Cslib.Query.ArithQuery α ι → ι)
     (K : ℕ) (ψ φ : Fin (2 ^ K) → α) :
