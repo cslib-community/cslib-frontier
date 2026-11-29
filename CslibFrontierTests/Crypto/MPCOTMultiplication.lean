@@ -18,18 +18,17 @@ composition checks for `CslibFrontier.Crypto.Protocols.MPC.OTMultiplication`:
    (`otBitWidth 7 = 3`) and `q = 17` (`otBitWidth 17 = 5`) and composite `q = 8`
    (`otBitWidth 8 = 3`, including zero divisors `4 * 6 ≡ 0`), plus a negative witness showing
    truncated bit-width `k = 2 < otBitWidth 7` cannot represent `5 : ZMod 7`.
-2. **Standalone & hybrid-model `PerfectSemiHonestPrivate` instantiations:** concrete instantiations
-   of `eval_otMul2BitsReal_senderView`, `eval_otMul2BitsReal_receiverJoint`,
+2. **Hybrid-model `PerfectSemiHonestPrivate` instantiations:** concrete instantiations of
    `perfectSemiHonestPrivate_otMul2Bits`, `perfectSemiHonestPrivate_otMul2`,
    `perfectSemiHonestPrivate_shareMulFromOT`, and `perfectSemiHonestPrivate_tripleFromOTMul`
    (against `Beaver.beaverTripleFunctionality q 2`) across coalitions `∅`, `{0}`, `{1}`, and
    `Finset.univ`.
 3. **Generated `Beaver.TripleShare` feeding into `Beaver.beaverMulShare`:** concrete
-   `tripleSharesOfOTMul` triples over `ZMod 7`, `ZMod 17`, and `ZMod 8` verified in the support
-   of `Beaver.beaverTripleFunctionality`, used directly in `Beaver.beaverMulShare`, and an
-   end-to-end theorem showing every supported execution of `tripleFromOTMulProtocol` yields valid
-   `Beaver.TripleShare` shares for `Beaver.beaverMulShare` alongside
-   `eval_restrict_output_tripleFromOTMul`.
+   `TripleFromOTMulCoins` witnesses and `tripleSharesOfOTMul` triples over `ZMod 7`, `ZMod 17`, and
+   `ZMod 8` verified in the support of `Beaver.beaverTripleFunctionality`, used directly in
+   `Beaver.beaverMulShare`, and an end-to-end theorem showing every supported execution of
+   `tripleFromOTMulProtocol` yields valid `Beaver.TripleShare` shares for `Beaver.beaverMulShare`
+   alongside `eval_restrict_output_tripleFromOTMul`.
 -/
 
 public section
@@ -44,17 +43,21 @@ example : otBitWidth 7 = 3 ∧ otBitWidth 17 = 5 ∧ otBitWidth 8 = 3 := by
   decide
 
 example : zmodToBits (5 : ZMod 7) = ![true, false, true] ∧
-    bitVecValue (zmodToBits (5 : ZMod 7)) = (5 : ZMod 7) := by
-  refine ⟨?_, bitVecValue_zmodToBits 5⟩
+    ((BitString.equivFin (otBitWidth 7) (zmodToBits (5 : ZMod 7)) : ℕ) : ZMod 7) =
+      (5 : ZMod 7) := by
+  refine ⟨?_, by rw [val_equivFin_zmodToBits, ZMod.natCast_zmod_val]⟩
   funext i
   fin_cases i <;> decide
 
-example : bitVecValue (zmodToBits (13 : ZMod 17)) = (13 : ZMod 17) ∧
-    bitVecValue (zmodToBits (7 : ZMod 8)) = (7 : ZMod 8) :=
-  ⟨bitVecValue_zmodToBits 13, bitVecValue_zmodToBits 7⟩
+example :
+    ((BitString.equivFin (otBitWidth 17) (zmodToBits (13 : ZMod 17)) : ℕ) : ZMod 17) =
+      (13 : ZMod 17) ∧
+    ((BitString.equivFin (otBitWidth 8) (zmodToBits (7 : ZMod 8)) : ℕ) : ZMod 8) =
+      (7 : ZMod 8) := by
+  simp
 
 /-- Negative bit-width check: `2 < otBitWidth 7 = 3` bits cannot represent `5 : ZMod 7`. -/
-example : ∀ bits : Fin 2 → Bool, bitVecValue bits ≠ (5 : ZMod 7) := by
+example : ∀ bits : BitString 2, ((BitString.equivFin 2 bits : ℕ) : ZMod 7) ≠ (5 : ZMod 7) := by
   decide
 
 def mask7 : Fin 3 → ZMod 7 := ![2, 6, 1]
@@ -63,37 +66,27 @@ def mask8 : Fin 3 → ZMod 8 := ![1, 5, 3]
 
 example :
     let t := fun i => otMul2SenderPairs (4 : ZMod 7) mask7 i (zmodToBits (5 : ZMod 7) i)
-    otMul2Share0 mask7 + otMul2Share1 t = (4 : ZMod 7) * 5 ∧
-      otMul2Share0 mask7 + otMul2Share1 t = (6 : ZMod 7) := by
+    (∑ i : Fin 3, mask7 i) + (∑ i : Fin 3, t i) = (4 : ZMod 7) * 5 ∧
+      (∑ i : Fin 3, mask7 i) + (∑ i : Fin 3, t i) = (6 : ZMod 7) := by
   refine ⟨otMul2ZMod_correct (q := 7) 4 5 mask7, ?_⟩
   decide
 
 example :
     let t := fun i => otMul2SenderPairs (11 : ZMod 17) mask17 i (zmodToBits (13 : ZMod 17) i)
-    otMul2Share0 mask17 + otMul2Share1 t = (11 : ZMod 17) * 13 ∧
-      otMul2Share0 mask17 + otMul2Share1 t = (7 : ZMod 17) := by
+    (∑ i : Fin 5, mask17 i) + (∑ i : Fin 5, t i) = (11 : ZMod 17) * 13 ∧
+      (∑ i : Fin 5, mask17 i) + (∑ i : Fin 5, t i) = (7 : ZMod 17) := by
   refine ⟨otMul2ZMod_correct (q := 17) 11 13 mask17, ?_⟩
   decide
 
 /-- Composite modulus `q = 8` with zero-divisor multiplication `4 * 6 ≡ 0 (mod 8)`. -/
 example :
     let t := fun i => otMul2SenderPairs (4 : ZMod 8) mask8 i (zmodToBits (6 : ZMod 8) i)
-    otMul2Share0 mask8 + otMul2Share1 t = (4 : ZMod 8) * 6 ∧
-      otMul2Share0 mask8 + otMul2Share1 t = (0 : ZMod 8) := by
+    (∑ i : Fin 3, mask8 i) + (∑ i : Fin 3, t i) = (4 : ZMod 8) * 6 ∧
+      (∑ i : Fin 3, mask8 i) + (∑ i : Fin 3, t i) = (0 : ZMod 8) := by
   refine ⟨otMul2ZMod_correct (q := 8) 4 6 mask8, ?_⟩
   decide
 
 /-! ### 2. `PerfectSemiHonestPrivate` simulation across `q = 7, 17, 8` -/
-
-example (a : ZMod 7) (bits : Fin 3 → Bool) :
-    (ProbComp.eval (otMul2BitsReal 3 7 a bits)).map (fun res => (a, res.1)) =
-      (PMF.uniformOfFintype (Fin 3 → ZMod 7)).map (fun r => (a, r)) :=
-  eval_otMul2BitsReal_senderView 3 7 a bits
-
-example (a : ZMod 7) (bits : Fin 3 → Bool) :
-    (ProbComp.eval (otMul2BitsReal 3 7 a bits)).map (fun (_, t, u₀, _) => (bits, t, u₀)) =
-      ProbComp.eval (otMul2BitsReceiverSim 3 7 a bits) :=
-  eval_otMul2BitsReal_receiverJoint 3 7 a bits
 
 example (I : Finset (Fin 2)) (x : (i : Fin 2) → OTMultBitsIn 3 7 i) :
     ProbComp.eval (idealJoint (otMul2BitsFunctionality 3 7) I (otMul2BitsSim 3 7 I) x) =
@@ -132,6 +125,11 @@ example :
 def mask7' : Fin 3 → ZMod 7 := ![4, 0, 5]
 def mask17' : Fin 5 → ZMod 17 := ![1, 2, 14, 6, 9]
 def mask8' : Fin 3 → ZMod 8 := ![2, 7, 4]
+
+example :
+    let c : TripleFromOTMulCoins 7 := { a := 2, b := 5, otMask := mask7 }
+    c.a = 2 ∧ c.b = 5 ∧ c.otMask = mask7 :=
+  ⟨rfl, rfl, rfl⟩
 
 def otTriple7 : Fin 2 → Beaver.TripleShare (ZMod 7) :=
   tripleSharesOfOTMul (2, 5) (3, 4) mask7 mask7'
