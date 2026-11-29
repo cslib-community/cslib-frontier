@@ -193,6 +193,11 @@ example {α β γ : Type} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
       (fun a => (encMid (f a)).length * (encOut (g a)).length + u a) := by
   growth_poly
 
+-- The code of a Boolean has constant length, with no fact about the Boolean in context.
+example {α : Type} {size : α → ℕ} {b : α → Bool} :
+    PolyBounded size (fun a => (encBool (b a)).length) := by
+  growth_poly
+
 -- Each certificate lemma of `growth_poly` is proved in the module its failure message names;
 -- `CslibFrontierTests/PolynomialGrowthImports.lean` checks the messages without them.
 open Lean in

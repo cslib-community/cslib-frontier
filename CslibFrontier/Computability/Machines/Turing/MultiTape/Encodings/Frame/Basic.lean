@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (reducible names for `Cslib.Encoding`, removed by #7738)
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Encoding.Delimit

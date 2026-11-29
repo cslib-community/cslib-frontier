@@ -660,7 +660,7 @@ def equivProd : PacketCtx ≃ (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ
   right_inv _ := rfl
 
 /-- The encoding of the nested pairs of a packet context. -/
-abbrev encFields : (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℤ × (ℕ ×
+abbrev encProd : (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℤ × (ℕ ×
     ((Bool × Bool × Bool) × (List (ℕ × Bool) × List ℕ)))))) ↪ List Bool :=
   encPair (encPair encUnary (encList encNat))
     (encPair (encPair encUnary encUnary) (encPair (encPair encUnary encUnary)
@@ -669,7 +669,7 @@ abbrev encFields : (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℤ �
 
 /-- **The encoding of a packet context**: the counts in unary, `t` in binary sign-magnitude
 form, and the lists in binary. -/
-def enc : PacketCtx ↪ List Bool := encOfEquiv equivProd encFields
+def enc : PacketCtx ↪ List Bool := encOfEquiv equivProd encProd
 
 /-- Construct a packet context from polynomial-time fields, using its existing encoding:
 counts are unary, the grid point is in binary sign-magnitude form, and list entries are binary. -/
@@ -695,7 +695,7 @@ theorem mk_polyTime {δ : Type} {encIn : δ ↪ List Bool}
   ((hp.prod hfl).prod ((ha.prod hL).prod ((hi.prod htiles).prod (ht.prod
     (hnb.prod ((he₁.prod (he₂.prod hdiffer)).prod (hcols.prod hζ))))))).of_enc_eq fun _ => rfl
 
-private theorem toProd_polyTime : ComputableInPolyTime equivProd enc encFields :=
+private theorem toProd_polyTime : ComputableInPolyTime equivProd enc encProd :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 private theorem rest_polyTime :

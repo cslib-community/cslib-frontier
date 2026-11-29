@@ -647,8 +647,7 @@ private def encLengthBound? (body : Expr) : MetaM (Option (Expr × Expr)) := do
       env.contains `Turing.MultiTapeTM.encUnary_apply then
     return ← fromEq (← mkAppOptM ``List.length_replicate
       #[some (mkConst ``Bool), some arg, some (mkConst ``Bool.true)])
-  if encWhnf.isConstOf `Cslib.Encoding.encBool &&
-      env.contains `Turing.MultiTapeTM.encBool_apply then
+  if encWhnf.isConstOf `Cslib.Encoding.encBool then
     return ← fromEq (← mkAppOptM ``List.length_singleton #[some (mkConst ``Bool), some arg])
   if encWhnf.isConstOf `Cslib.Encoding.encBits &&
       env.contains `Turing.MultiTapeTM.encBits_apply then
