@@ -28,10 +28,12 @@ The searches of a step read only words. A least name with a property is the asce
   equation through its least auxiliary term and least other term, read off the equation word and
   the auxiliary mask (`Rep.pDeleteConstraint`).
 * **Fresh equation name.** `pFreshEqn` scans the alive flags (`Rep.pFreshEqn_eq`).
-* **Readers.** `pFindReader` scans the gate rows for the least other gate reading a gate
+* **Readers.** `rowReads` is the test on a gate row for reading a name (`rowReads_rowOf`);
+  `pFindReader` scans the gate rows with it for the least other gate reading a gate
   (`Rep.pFindReader_eq`).
-* **Pairs and children.** `pFindPair` tests the candidate pairs of `findPair` on the pair
-  records (`Rep.pFindPair_eq`); `pGetChildren` scans the gate rows and the equation words
+* **Pairs and children.** `pFindPair` tests the candidate pairs `pairCandidates` of `findPair`
+  on the pair records (`Rep.pFindPair_eq`); `pGetChildren` scans the gate rows with `rowReads`,
+  then the equation words
   (`Rep.pGetChildren_eq`, and the degree `Rep.length_pGetChildren`).
 * **Case 2.** `pDegeneratePair` (`Rep.applyStep_degeneratePair`); deleting a constraint keeps
   the other constraints and boundedness (`elim_mem_deleteConstraint`,
@@ -44,6 +46,7 @@ The searches of a step read only words. A least name with a property is the asce
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.Refuter4n.rowLit`: the literal codes of a degenerate gate row.
+* `Cslib.Algorithms.WordRAM.Refuter4n.rowReads`: the test on a gate row for reading a name.
 * `Cslib.Algorithms.WordRAM.Refuter4n.pDeleteEqn`, `pDeleteConstraint`:
   `State.deleteConstraint` of an equation, and of a gate or an equation, on the packed state.
 * `Cslib.Algorithms.WordRAM.Refuter4n.pFreshEqn`: `State.freshEqn` on the packed state.
@@ -58,6 +61,7 @@ The searches of a step read only words. A least name with a property is the asce
 * `Cslib.Algorithms.WordRAM.Refuter4n.find?_range_eq_min'`: the ascending scan finds the least
   element.
 * `Cslib.Algorithms.WordRAM.Refuter4n.rowLit_rowOf`: `rowLit` is `Gate.lit`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.rowReads_rowOf`: `rowReads` is `Gate.Reads`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.pDeleteConstraint`: the packed deletion represents
   `State.deleteConstraint` of a gate or an equation of a bounded state.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.testBit_gates`, `Rep.testBit_aux`, `Rep.testBit_params`,
@@ -134,6 +138,17 @@ theorem rowLit_rowOf (g : Gate) : rowLit (rowOf g) = (argCode g.lit.arg, g.lit.n
     cases r <;> simp only [rowLit, rowOf, argCode, hnode, Bool.toNat_lt, ↓reduceIte, key,
       Gate.lit] <;> split_ifs <;> simp_all [Lit.const]
 
+/-! ### Gate rows reading a name -/
+
+/-- The gate row reads the name `G`: one of its two argument codes is the node code `G + 2`. -/
+@[expose] def rowReads (r : GateRow) (G : ℕ) : Bool :=
+  decide (r.left = G + 2) || decide (r.right = G + 2)
+
+/-- `rowReads` on the row of a gate is `Gate.Reads`. -/
+theorem rowReads_rowOf (g : Gate) (G : ℕ) : rowReads (rowOf g) G = decide (g.Reads G) := by
+  rw [rowReads, Bool.eq_iff_iff, decide_eq_true_eq]
+  simp [rowOf, argCode_eq_node, Gate.Reads]
+
 /-! ### Deleting a constraint -/
 
 /-- `State.deleteConstraint` of the equation `e` on the packed state: delete `e` through its least
@@ -155,11 +170,11 @@ none), or drop `e` if it has no auxiliary term. -/
 
 /-! ### Gates reading a gate -/
 
-/-- The least gate other than `G` reading `G`, scanned on the gate mask and the gate rows. -/
+/-- The least gate other than `G` reading `G`, scanned on the gate mask and the gate rows
+(`rowReads`). -/
 @[expose] def pFindReader (N G : ℕ) (P : PackedState) : Option ℕ :=
   (List.range N).find? fun K => P.gates.testBit K && (decide (K ≠ G) &&
-    (decide ((P.gateRows.getD K ⟨0, 0, 0⟩).left = G + 2) ||
-      decide ((P.gateRows.getD K ⟨0, 0, 0⟩).right = G + 2)))
+    rowReads (P.gateRows.getD K ⟨0, 0, 0⟩) G)
 
 /-! ### Pair creation -/
 
@@ -183,22 +198,20 @@ reads `G`, the state is unchanged, as in `applyStep`. -/
 
 /-! ### Pairs and children -/
 
-/-- `findPair` on the packed state: the same candidate pairs in the same order, a pair being
-present when its record is in the pair list. -/
+/-- `findPair` on the packed state: the candidate pairs `pairCandidates` of `findPair`, a pair
+being present when its record is in the pair list. -/
 @[expose] def pFindPair (N p : ℕ) (P : PackedState) : Option ZeroPair :=
   (List.range N).findSome? fun r =>
     if P.params.testBit r then
-      ([⟨p, false, r, false⟩, ⟨p, false, r, true⟩, ⟨p, true, r, false⟩, ⟨p, true, r, true⟩,
-        ⟨r, false, p, false⟩, ⟨r, false, p, true⟩, ⟨r, true, p, false⟩, ⟨r, true, p, true⟩] :
-          List ZeroPair).find? fun pr => decide (pairCode pr ∈ P.pairs)
+      (pairCandidates p r).find? fun pr => decide (pairCode pr ∈ P.pairs)
     else none
 
-/-- `getChildren` on the packed state: the gates whose row reads `p`, then the alive equations
-whose word has bit `p`, in increasing order. -/
+/-- `getChildren` on the packed state: the gates whose row reads `p` (`rowReads`), then the alive
+equations whose word has bit `p`, in increasing order. -/
 @[expose] def pGetChildren (N E p : ℕ) (P : PackedState) : List (ℕ ⊕ ℕ) :=
   (List.range N).filterMap (fun J =>
-    if P.gates.testBit J && (decide ((P.gateRows.getD J ⟨0, 0, 0⟩).left = p + 2) ||
-        decide ((P.gateRows.getD J ⟨0, 0, 0⟩).right = p + 2)) then some (.inl J) else none) ++
+    if P.gates.testBit J && rowReads (P.gateRows.getD J ⟨0, 0, 0⟩) p then some (.inl J)
+    else none) ++
   (List.range E).filterMap (fun e =>
     if (P.eqnRows.getD e 0).testBit (N + 1) && (P.eqnRows.getD e 0).testBit p then some (.inr e)
     else none)
@@ -351,13 +364,6 @@ theorem testBit_alive (h : Rep N E P S) (e : ℕ) :
   · rw [List.getD_eq_default _ _ (by rw [h.eqnRows_length]; omega), Nat.zero_testBit]
     simpa using fun hm => he (Finset.mem_range.1 (h.eqns hm))
 
-/-- On the row of a gate of the state, an argument code `G + 2` is `Gate.Reads`. -/
-private theorem decide_reads (h : Rep N E P S) {K : ℕ} (hK : K ∈ S.gates) (G : ℕ) :
-    (decide ((P.gateRows.getD K ⟨0, 0, 0⟩).left = G + 2) ||
-      decide ((P.gateRows.getD K ⟨0, 0, 0⟩).right = G + 2)) = decide ((S.gate K).Reads G) := by
-  rw [h.gateRow K hK, Bool.eq_iff_iff, decide_eq_true_eq]
-  simp [rowOf, argCode_eq_node, Gate.Reads]
-
 /-- The packed reader search is the reader search of `applyStep`. -/
 theorem pFindReader_eq (h : Rep N E P S) (G : ℕ) :
     pFindReader N G P =
@@ -366,7 +372,7 @@ theorem pFindReader_eq (h : Rep N E P S) (G : ℕ) :
     h.lt_of_mem_gates hi, pFindReader, ← h.gates]
   refine List.find?_congr rfl fun K _ => ?_
   by_cases hK : K ∈ S.gates
-  · rw [h.decide_reads hK]
+  · rw [h.gateRow K hK, rowReads_rowOf]
     simp
   · simp [h.testBit_gates, hK]
 
@@ -499,7 +505,7 @@ theorem pGetChildren_eq (h : Rep N E P S) {p : ℕ} (hp : p < N) :
   · congr 1
     funext J
     by_cases hJ : J ∈ S.gates
-    · rw [h.decide_reads hJ]
+    · rw [h.gateRow J hJ, rowReads_rowOf]
       simp [h.testBit_gates, hJ]
     · simp [h.testBit_gates, hJ]
   · congr 1

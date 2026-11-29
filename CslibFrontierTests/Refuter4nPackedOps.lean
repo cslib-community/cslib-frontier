@@ -211,6 +211,10 @@ the gate `3`; the gate `3` of `degCircuit` reads the gate `2`). -/
 #guard pFindReader 4 2 degP == ((initialState degCircuit).gates.sort (· ≤ ·)).find?
   (fun K => decide (K ≠ 2 ∧ ((initialState degCircuit).gate K).Reads 2))
 #guard pFindReader 4 2 degP == some 3
+#guard rowReads (degP.gateRows.getD 3 ⟨0, 0, 0⟩) 2 && !rowReads (degP.gateRows.getD 3 ⟨0, 0, 0⟩) 3
+#guard pairCandidates 0 1 ==
+  [⟨0, false, 1, false⟩, ⟨0, false, 1, true⟩, ⟨0, true, 1, false⟩, ⟨0, true, 1, true⟩,
+    ⟨1, false, 0, false⟩, ⟨1, false, 0, true⟩, ⟨1, true, 0, false⟩, ⟨1, true, 0, true⟩]
 
 /-! Restriction with a pair: after adding the pair `(x₀, x₁)` (record `(0, 3)`), fixing `x₀`
 drops the record and fixing `x₂` keeps it, as `State.pairsAvoid` does. -/
@@ -221,6 +225,8 @@ def xorSp : State 3 := (initialState xor3Circuit).addPair ⟨0, false, 1, true�
 /-- The packed state with that pair. -/
 def xorPp : PackedState := xorP.addPair (pairCode ⟨0, false, 1, true⟩)
 
+#guard pFindPair 4 0 xorPp == findPair xorSp 0
+#guard pFindPair 4 1 xorPp == some ⟨0, false, 1, true⟩
 #guard (xorPp.restrictAvoid 4 0 1 0).pairs == []
 #guard (xorSp.fixConst 0 true).pairs.card == 0
 #guard (xorPp.restrictAvoid 4 2 1 0).pairs == [(0, 3)]
@@ -346,12 +352,13 @@ example {n N : ℕ} {S : State n} (hB : Bounded N S) {c c' : ℕ ⊕ ℕ} (hne :
       c'.elim (· ∈ (S.deleteConstraint c).gates) (· ∈ (S.deleteConstraint c).eqns) :=
   ⟨hB.deleteConstraint hc, elim_mem_deleteConstraint hne hc'⟩
 
-/-- The literal of a gate row and the least name (module clients of `rowLit_rowOf` and
-`find?_range_eq_min'`). -/
-example (g : Gate) {s : Finset ℕ} {N : ℕ} (hs : ∀ i ∈ s, i < N) (hne : s.Nonempty) :
+/-- The literal of a gate row, the reads test and the least name (module clients of
+`rowLit_rowOf`, `rowReads_rowOf` and `find?_range_eq_min'`). -/
+example (g : Gate) (G : ℕ) {s : Finset ℕ} {N : ℕ} (hs : ∀ i ∈ s, i < N) (hne : s.Nonempty) :
     rowLit (rowOf g) = (argCode g.lit.arg, g.lit.neg.toNat) ∧
+      rowReads (rowOf g) G = decide (g.Reads G) ∧
       (List.range N).find? (fun i => decide (i ∈ s)) = some (s.min' hne) :=
-  ⟨rowLit_rowOf g, find?_range_eq_min' hs hne⟩
+  ⟨rowLit_rowOf g, rowReads_rowOf g G, find?_range_eq_min' hs hne⟩
 
 /-! The packed oracle on the moved state of `xor3Circuit`: the auxiliary variable `x₃` is
 `x₀ + x₁` (mask `3`), as `findAffineRep` computes; unit rows are packed dense rows. -/

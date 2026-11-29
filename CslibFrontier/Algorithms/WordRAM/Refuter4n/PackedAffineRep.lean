@@ -344,9 +344,10 @@ argument codes and the auxiliary mask. -/
     else none
   else none
 
-/-- `State.Paired` on the packed state: some pair record names `y`. -/
+/-- `State.Paired` on the packed state: some pair record names `y`, that is, does not avoid it
+(`pairAvoids`). -/
 @[expose] def pPaired (P : PackedState) (y : ℕ) : Bool :=
-  P.pairs.any fun c => c.1 / 2 == y || c.2 / 2 == y
+  P.pairs.any fun c => !pairAvoids y c
 
 /-- The `.swapAuxIn G` step on the packed state, with `(c, T)` the packed representation of the
 auxiliary argument `a` of `G` and `b` its other argument: if `T ⊆ {b}`, delete `G` as its literal
@@ -359,8 +360,8 @@ of `T` other than `b`, if there is one. -/
     if clearBit rep.2 b = 0 then
       let la := if rep.2 = 0 then rep.1.toNat else b + 2
       let ln := if rep.2 = 0 then 0 else rep.1.toNat
-      P.deleteGate N G (rowLit (substRow a la ln (P.gateRows.getD G ⟨0, 0, 0⟩))).1
-        (rowLit (substRow a la ln (P.gateRows.getD G ⟨0, 0, 0⟩))).2
+      let lit := rowLit (substRow a la ln (P.gateRows.getD G ⟨0, 0, 0⟩))
+      P.deleteGate N G lit.1 lit.2
     else
       match (List.range N).find? (fun y => rep.2.testBit y && (y != b) && P.params.testBit y &&
           !pPaired P y) with
@@ -401,7 +402,8 @@ theorem pPaired_eq (h : Rep N E P S) (y : ℕ) : pPaired P y = decide (S.Paired 
   have hdiv : ∀ (a : ℕ) (b : Bool), (2 * a + b.toNat) / 2 = a := fun a b => by
     cases b <;> simp [Nat.mul_add_div two_pos]
   rw [pPaired, hP, List.any_map, Bool.eq_iff_iff, List.any_eq_true, decide_eq_true_eq]
-  simp only [Function.comp_apply, pairCode, hdiv, Bool.or_eq_true, beq_iff_eq]
+  simp only [Function.comp_apply, pairAvoids, pairCode, hdiv, bne, Bool.not_and, Bool.not_not,
+    Bool.or_eq_true, beq_iff_eq]
   refine ⟨fun ⟨pr, hpr, hc⟩ => ⟨pr, hS ▸ List.mem_toFinset.2 hpr, hc⟩,
     fun ⟨pr, hpr, hc⟩ => ⟨pr, List.mem_toFinset.1 (hS ▸ hpr), hc⟩⟩
 
