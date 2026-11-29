@@ -34,10 +34,30 @@ code that evaluates every oracle code relative to every partial oracle
 * `Nat.RecursiveIn.Code.fixed_point`: the relativized recursion theorem, uniform in the oracle.
 * `Nat.RecursiveIn.Code.fixed_point₂`: its parameterized form.
 
+## Relation to the unrelativized recursion theorem
+
+Moschovakis states the theorem as follows [Moschovakis2010] (p. 190): for a recursive partial
+function `f(e, x⃗)` there is a number `z̃` with `{z̃}(x⃗) = f(z̃, x⃗)`, relative to universal
+functions and `S`-functions that Kleene takes from his enumeration theorem. He reports (p. 189)
+that Kleene stated and proved it in §2 of [Kleene1938]. `Code.fixed_point₂` is this form with
+`f` computed by an oracle code `cf`, and `Code.fixed_point` is the form for a computable map on
+codes. Both extend the source in two ways.
+
+* *Semantics.* Codes are evaluated relative to a partial oracle `g` in the library's sequential
+  oracle-code semantics `Code.eval g`, in which a query where `g` is undefined diverges. The
+  universal code used in the proof is `Code.exists_universal_partial`.
+* *Quantifier order.* The fixed point `c` is chosen before the oracle: one `c` works for every
+  partial oracle `g`. In `Code.fixed_point` the map `f` is computable in the ordinary sense
+  (`Computable f`, no oracle); in `Code.fixed_point₂` the code `cf` is evaluated relative to the
+  same `g` as `c`.
+
 ## References
 
-* [S. C. Kleene, *Introduction to Metamathematics*][Kleene1952], §66 (the recursion theorem;
-  locator recalled from memory, not checked against the book).
+* [Y. N. Moschovakis, *Kleene's amazing second recursion theorem*][Moschovakis2010], pp. 189–190
+  (checked): the statement and proof of the (second) recursion theorem, and its attribution to
+  §2 of [Kleene1938].
+* [S. C. Kleene, *On notation for ordinal numbers*][Kleene1938], §2: the original statement. We
+  could not obtain this paper and did not check the locator ourselves; it is Moschovakis's.
 -/
 
 public section
@@ -50,7 +70,7 @@ namespace Nat.RecursiveIn.Code
 on oracle codes there is a code `c` such that `f c` and `c` compute the same function relative to
 every oracle `g`, including partial ones. The fixed point does not depend on the oracle. This is
 the oracle analogue of Mathlib's `Nat.Partrec.Code.fixed_point` and the relativized form of
-Kleene's recursion theorem [Kleene1952]. -/
+Kleene's recursion theorem [Kleene1938]. -/
 theorem fixed_point {f : Code → Code} (hf : Computable f) :
     ∃ c : Code, ∀ g : ℕ →. ℕ, eval g (f c) = eval g c := by
   obtain ⟨u, hu⟩ := exists_universal_partial

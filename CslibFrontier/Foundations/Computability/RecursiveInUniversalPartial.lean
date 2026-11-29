@@ -60,10 +60,31 @@ code has a computable dialogue. A universal code would need the dialogue of all 
 to be computable jointly in the code, which that file does not prove; this file instead compiles
 runs against tables into codes and uses the universal code for total oracles.
 
+## Relation to the unrelativized enumeration theorem
+
+Kleene's enumeration theorem gives one partial recursive function that evaluates every partial
+recursive function from its index and argument [Kleene1943]; it has no oracle. The Lean statement
+`∃ u, ∀ g e n, eval g u (Nat.pair e n) = eval g (ofNat Code e) n` extends it in two ways.
+
+* *Semantics.* The evaluated functions are those of oracle codes relative to a partial oracle
+  `g`, in the library's sequential oracle-code semantics `Code.eval g`: oracle answers are bound
+  with `Part.bind` along the run of the code, `prec` iterates from `0`, `rfind'` tests `0, 1, 2, …`
+  and stops at the first zero, and a query at a point where `g` is undefined makes the whole
+  computation diverge. A computation converges only if every query on its run is answered, so `u`
+  must not query `g` anywhere else; it queries only the points that the simulated run requests.
+* *Quantifier order.* The universal code `u` is chosen before the oracle: the same `u` works for
+  every partial oracle `g`, every index `e` and every input `n`. Without the oracle, this is
+  Kleene's statement: one fixed evaluator for all indices and arguments.
+
 ## References
 
-* [S. C. Kleene, *Introduction to Metamathematics*][Kleene1952], §65 (locator recalled from
-  memory, not checked against the book).
+* [S. C. Kleene, *Recursive predicates and quantifiers*][Kleene1943], §10, equation (35), p. 58:
+  the enumeration theorem. This locator comes from review; we could not obtain a copy of the paper
+  (the publisher's and PhilArchive's PDFs are behind automated-access checks), so it is not checked
+  by us.
+* [Y. N. Moschovakis, *Kleene's amazing second recursion theorem*][Moschovakis2010], p. 190
+  (checked): universal partial functions `φⁿ` with `φⁿ(e, x⃗) = {e}(x⃗)`, which, for the
+  recursion theorem, Kleene takes from his enumeration theorem.
 -/
 
 public section
@@ -76,10 +97,10 @@ namespace Nat.RecursiveIn.Code
 
 /-- Sequencing of runs against an answer table: a request `inl q` for the answer at `q` is passed
 on, and a value `inr v` is fed to `f`. -/
-def askBind (p : Part (ℕ ⊕ ℕ)) (f : ℕ → Part (ℕ ⊕ ℕ)) : Part (ℕ ⊕ ℕ) :=
+private def askBind (p : Part (ℕ ⊕ ℕ)) (f : ℕ → Part (ℕ ⊕ ℕ)) : Part (ℕ ⊕ ℕ) :=
   p.bind (Sum.elim (fun q => Part.some (.inl q)) f)
 
-theorem mem_askBind {p : Part (ℕ ⊕ ℕ)} {f : ℕ → Part (ℕ ⊕ ℕ)} {r : ℕ ⊕ ℕ} :
+private theorem mem_askBind {p : Part (ℕ ⊕ ℕ)} {f : ℕ → Part (ℕ ⊕ ℕ)} {r : ℕ ⊕ ℕ} :
     r ∈ askBind p f ↔ (∃ q, r = .inl q ∧ .inl q ∈ p) ∨ ∃ v, .inr v ∈ p ∧ r ∈ f v := by
   simp only [askBind, Part.mem_bind_iff]
   constructor
@@ -225,21 +246,6 @@ private theorem reply_askBind {h : ℕ → Option ℕ} {p : Part (ℕ ⊕ ℕ)} 
   · exact ⟨.inl q, mem_askBind.2 (.inl ⟨q, rfl, hr⟩),
       .inr ⟨q, lt_max_of_lt_left hq, rfl, hqh, hqg⟩⟩
 
-private theorem exists_bound {K : ℕ} {P : ℕ → ℕ → Prop}
-    (hmono : ∀ j N N', N ≤ N' → P j N → P j N') (h : ∀ j ≤ K, ∃ N, P j N) :
-    ∃ N, ∀ j ≤ K, P j N := by
-  induction K with
-  | zero =>
-    obtain ⟨N, hN⟩ := h 0 le_rfl
-    exact ⟨N, fun j hj => Nat.le_zero.1 hj ▸ hN⟩
-  | succ K ih =>
-    obtain ⟨N₁, h₁⟩ := ih fun j hj => h j (Nat.le_succ_of_le hj)
-    obtain ⟨N₂, h₂⟩ := h (K + 1) le_rfl
-    refine ⟨max N₁ N₂, fun j hj => ?_⟩
-    rcases Nat.lt_or_eq_of_le hj with hj | rfl
-    · exact hmono j _ _ (le_max_left _ _) (h₁ j (Nat.le_of_lt_succ hj))
-    · exact hmono _ _ _ (le_max_right _ _) h₂
-
 private theorem evalAsk_complete_aux : ∀ (c : Code) {n x : ℕ}, x ∈ eval g c n →
     ∃ N, ∀ h : ℕ → Option ℕ, (∀ q v, h q = some v → v ∈ g q) →
       ∃ r ∈ evalAsk h c n, Reply g h N x r
@@ -295,15 +301,21 @@ private theorem evalAsk_complete_aux : ∀ (c : Code) {n x : ℕ}, x ∈ eval g 
         exact ⟨v, hv, by simp only [decide_eq_false_iff_not] at hd; omega⟩
       · obtain ⟨v, hv, hd⟩ := (Part.mem_map_iff _).1 htrue
         exact ⟨v, hv, by simpa using hd⟩
-    obtain ⟨N, hN⟩ := exists_bound (K := k₀) (P := fun j N => ∃ v ∈ eval g cf (Nat.pair a (j + m)),
-        (v = 0 ↔ j = k₀) ∧ ∀ h : ℕ → Option ℕ, (∀ q v, h q = some v → v ∈ g q) →
-          ∃ r ∈ evalAsk h cf (Nat.pair a (j + m)), Reply g h N v r)
-      (fun j N N' hN ⟨v, hv, hv0, H⟩ => ⟨v, hv, hv0, fun h hh =>
-        (H h hh).imp fun _ ⟨hr, R⟩ => ⟨hr, R.mono hN⟩⟩)
-      (fun j hj => by
-        obtain ⟨v, hv, hv0⟩ := hv j hj
-        obtain ⟨N, H⟩ := evalAsk_complete_aux cf hv
-        exact ⟨N, v, hv, hv0, H⟩)
+    -- Each `j ≤ k₀` has a bound; their finite maximum is a common one.
+    have hb : ∀ j ≤ k₀, ∃ N, ∃ v ∈ eval g cf (Nat.pair a (j + m)), (v = 0 ↔ j = k₀) ∧
+        ∀ h : ℕ → Option ℕ, (∀ q v, h q = some v → v ∈ g q) →
+          ∃ r ∈ evalAsk h cf (Nat.pair a (j + m)), Reply g h N v r := fun j hj => by
+      obtain ⟨v, hv, hv0⟩ := hv j hj
+      obtain ⟨N, H⟩ := evalAsk_complete_aux cf hv
+      exact ⟨N, v, hv, hv0, H⟩
+    choose! Nj hNj using hb
+    set N := (Finset.range (k₀ + 1)).sup Nj
+    have hN : ∀ j ≤ k₀, ∃ v ∈ eval g cf (Nat.pair a (j + m)), (v = 0 ↔ j = k₀) ∧
+        ∀ h : ℕ → Option ℕ, (∀ q v, h q = some v → v ∈ g q) →
+          ∃ r ∈ evalAsk h cf (Nat.pair a (j + m)), Reply g h N v r := fun j hj => by
+      obtain ⟨v, hv, hv0, H⟩ := hNj j hj
+      have hle : Nj j ≤ N := Finset.le_sup (Finset.mem_range.2 (Nat.lt_succ_of_le hj))
+      exact ⟨v, hv, hv0, fun h hh => (H h hh).imp fun _ ⟨hr, R⟩ => ⟨hr, R.mono hle⟩⟩
     refine ⟨N, fun h hh => ?_⟩
     classical
     have hQ : ∃ j, j ≤ k₀ ∧ (j = k₀ ∨ ∃ q, Sum.inl q ∈ evalAsk h cf (Nat.pair a (j + m))) :=
@@ -859,7 +871,7 @@ private theorem eval_cUniv (g : ℕ →. ℕ) (e n : ℕ) :
 
 /-- **A universal oracle code for partial oracles.** One code `u` evaluates, relative to every
 partial oracle `g`, the code with index `e` at `n` when given `Nat.pair e n`. The code does not
-depend on the oracle. Relativized form of Kleene's enumeration theorem [Kleene1952]. -/
+depend on the oracle. Relativized form of Kleene's enumeration theorem [Kleene1943]. -/
 theorem exists_universal_partial :
     ∃ u : Code, ∀ (g : ℕ →. ℕ) (e n : ℕ), eval g u (Nat.pair e n) = eval g (ofNat Code e) n :=
   ⟨cUniv, fun g e n => (eval_cUniv g e n).trans (univ_eq g _ n)⟩
