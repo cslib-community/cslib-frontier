@@ -40,10 +40,10 @@ not a stable sorting algorithm.
   `Cslib.BitonicSort.sort_perm`: each stage preserves the multiset of complete records.
 * `Cslib.BitonicSort.get_mergeVector`, `Cslib.BitonicSort.get_sortVector`: the stored vectors
   agree with `merge` and `sort`.
-* `Cslib.BitonicSort.sort_eq_sortImpl`: proved compiler replacement, so from depth 2 on executed
-  `sort` reads each layer from a vector instead of recomputing it through nested closures. The compiler
-  applies `sortImpl` to the index as well, so each executed read of a `sort` result rebuilds the
-  vector. This module does not certify a runtime bound.
+* `Cslib.BitonicSort.sort_eq_sortImpl`: proved compiler replacement, so from depth 2 on
+  executed `sort` reads each layer from a vector instead of recomputing it through nested
+  closures. The compiler applies `sortImpl` to the index as well, so each executed read of a
+  `sort` result rebuilds the vector. This module does not certify a runtime bound.
 
 ## References
 

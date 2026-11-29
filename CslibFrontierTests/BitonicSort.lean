@@ -115,9 +115,10 @@ example {k r : ℕ} (key : Fin k → Fin r) (depth : ℕ) (x : BitString (Bitoni
           (values output).mergeSort == (values input).mergeSort
 
 -- Executed `sort` compiles to `sortImpl`: depth zero, depth one in both directions (the
--- descending layer swaps a tie), the descending tie swap checked by the kernel above, and depth 6 with repeated keys in both directions (one entry of the closure
--- recursion took about 3 ^ 21 input reads at this depth). Then the stored merge of a bitonic
--- tuple at depth 6, and a caller that keeps the sorted vector at depth 8.
+-- descending layer swaps a tie), the descending tie swap checked by the kernel above, and
+-- depth 6 with repeated keys in both directions (one entry of the closure recursion took about
+-- 3 ^ 21 input reads at this depth). Then the stored merge of a bitonic tuple at depth 6, and a
+-- caller that keeps the sorted vector at depth 8.
 /-- info: [true, true, true, true, true, true] -/
 #guard_msgs in
 #eval
