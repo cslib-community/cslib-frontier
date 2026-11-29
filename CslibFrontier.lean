@@ -1477,7 +1477,6 @@ public import CslibFrontier.Algorithms.Lean.HousingMarket.TopTradingCycles
 public import CslibFrontier.Computability.WordRAM.Realization.Function
 public import CslibFrontier.Computability.Complexity.Problems.BoundedComputation
 public import CslibFrontier.Foundations.NumberTheory.Primality.Witness
-public import CslibFrontier.Algorithms.Lean.Query.Arith.RectMatMul
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexExtremePoints
 public import CslibFrontier.Algorithms.Lean.DPLL
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime

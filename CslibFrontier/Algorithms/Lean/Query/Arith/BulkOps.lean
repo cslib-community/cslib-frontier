@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Arith.Defs
+public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.Nat.Log
@@ -243,22 +244,12 @@ multiplications. -/
     let acc' ← doMul acc factor
     evalFromTable b rows (e / b) acc'
 
-/-- Map a monadic `FreeM` function across a list. -/
-@[expose] def mapFreeM {F : Type → Type} {β γ : Type} (f : β → FreeM F γ) :
-    List β → FreeM F (List γ)
-  | [] => pure []
-  | x :: xs => do
-    let y ← f x
-    let ys ← mapFreeM f xs
-    return y :: ys
-
 /-- Base-`b` bulk exponentiation of `x : α` at `n` exponents `es : Fin n → ℕ` bounded by `b ^ d`,
 using `(b + n) * d` multiplications and `0` additions. -/
 @[expose] def bulkPow [One α] {n : ℕ} (b d : ℕ) (x : α) (es : Fin n → ℕ) :
     FreeM (ArithQuery α) (Fin n → α) := do
   let tbl ← powTable b d x
-  let vals ← mapFreeM (fun e => evalFromTable b tbl e 1) (List.ofFn es)
-  return fun i : Fin n => vals.getD i.val 1
+  FreeM.tabulate n fun i => evalFromTable b tbl (es i) 1
 
 private theorem eval_powRow [Monoid α] [Add α] [Sub α] (y : α) :
     ∀ (r : ℕ) (cur : α),
@@ -319,24 +310,14 @@ private theorem eval_evalFromTable [CommMonoid α] [Add α] [Sub α] {b : ℕ} (
     rw [hget, htail, eval_evalFromTable hb d (y ^ b) (e / b) (acc * y ^ (e % b)) hdiv_lt]
     rw [mul_assoc, ← pow_mul, ← pow_add, Nat.mod_add_div e b]
 
-private theorem eval_mapFreeM {F : Type → Type} {β γ : Type}
-    (oracle : {ι : Type} → F ι → ι) (f : β → FreeM F γ) :
-    ∀ xs : List β, (mapFreeM f xs).eval oracle = xs.map fun x => (f x).eval oracle
-  | [] => rfl
-  | x :: xs => by
-    simp [mapFreeM, eval_mapFreeM oracle f xs]
-
 /-- **Correctness of Base-`b` Bulk Exponentiation**: for `b ≥ 1` and `∀ i, es i < b ^ d`,
 `bulkPow b d x es` evaluates to `fun i => x ^ (es i)` under the honest oracle. -/
 theorem eval_bulkPow [CommMonoid α] [Add α] [Sub α] {n b d : ℕ} (hb : 0 < b) (x : α)
     (es : Fin n → ℕ) (hes : ∀ i, es i < b ^ d) :
     (bulkPow b d x es).eval honest = fun i => x ^ (es i) := by
   funext i
-  have ht := eval_powTable b d x
-  simp only [bulkPow, FreeM.eval_bind, ht, eval_mapFreeM, FreeM.eval_pure]
-  rw [List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_eq_getElem (by simp [i.isLt]), Option.map_some, Option.getD_some,
-    List.getElem_ofFn, eval_evalFromTable hb d x (es i) 1 (hes i), one_mul]
+  simp only [bulkPow, FreeM.eval_bind, eval_powTable, FreeM.eval_tabulate,
+    eval_evalFromTable hb d x (es i) 1 (hes i), one_mul]
 
 private theorem cost_powRow [One α] (oracle : {ι : Type} → ArithQuery α ι → ι)
     (c_add c_mul : ℕ) (y : α) :
@@ -375,27 +356,15 @@ private theorem length_eval_powTable [One α] (oracle : {ι : Type} → ArithQue
   | d + 1, y => by
     simp [powTable, length_eval_powTable oracle b d]
 
-private theorem cost_mapFreeM_const {F : Type → Type} {β γ : Type}
-    (oracle : {ι : Type} → F ι → ι) (w : {ι : Type} → F ι → ℕ)
-    (f : β → FreeM F γ) (k : ℕ) (hf : ∀ x, (f x).cost oracle w = k) :
-    ∀ xs : List β, (mapFreeM f xs).cost oracle w = xs.length * k
-  | [] => by simp [mapFreeM]
-  | x :: xs => by
-    simp only [mapFreeM, FreeM.cost_bind, hf x, cost_mapFreeM_const oracle w f k hf xs,
-      FreeM.cost_pure, List.length_cons]
-    ring
-
 /-- **Exact Cost of Base-`b` Bulk Exponentiation**: `(b + n) * d` multiplications and `0`
 additions (`O(n log_n e)` when `b = max 2 n` and `d = Nat.log b e + 1`). -/
 theorem cost_bulkPow [One α] (oracle : {ι : Type} → ArithQuery α ι → ι)
     (c_add c_mul : ℕ) {n : ℕ} (b d : ℕ) (x : α) (es : Fin n → ℕ) :
     (bulkPow b d x es).cost oracle (weight c_add c_mul) = (b + n) * d * c_mul := by
-  simp only [bulkPow, FreeM.cost_bind, cost_powTable, FreeM.cost_pure, add_zero]
-  rw [cost_mapFreeM_const oracle (weight c_add c_mul) _ (d * c_mul)]
-  · simp only [List.length_ofFn]
-    ring
-  · intro e
-    rw [cost_evalFromTable, length_eval_powTable]
+  simp only [bulkPow, FreeM.cost_bind, cost_powTable, FreeM.cost_tabulate,
+    cost_evalFromTable, length_eval_powTable, Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, smul_eq_mul]
+  ring
 
 end BulkPow
 
