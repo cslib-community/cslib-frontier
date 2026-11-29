@@ -18,14 +18,19 @@ import Mathlib.Logic.Relation
 /-!
 # Zimin's Theorem and the Bean–Ehrenfeucht–McNulty Characterization
 
-This module completes the three-way characterization of unavoidable word patterns proved by Bean,
-Ehrenfeucht, and McNulty, Zimin, and Sapir: a finite pattern `w : List A` is
-unavoidable if and only if some canonical Zimin word `ziminWord k` reflects `w`, if and only if
-`w`
-reduces to `` by iteratively deleting free sets (`Cslib.Word.IsFreeSetReducible`), if
-and only
-if `w` reduces to `` by iteratively deleting free letters and identifying distinct occurring
-letters (`Cslib.Word.IsBEMReducible`).
+This module establishes the equivalence of four conditions characterizing unavoidable word patterns
+(Bean, Ehrenfeucht, and McNulty 1979, Theorem 3.22; Zimin 1984, Theorem 1; Sapir, *Combinatorial
+Algebra: Syntax and Semantics*, Theorem 2.5.14): a finite pattern `w : List A` is unavoidable if
+and only if some canonical Zimin word `ziminWord k` reflects `w`, if and only if `w` reduces to
+`[]` by iteratively deleting free sets (`Cslib.Word.IsFreeSetReducible`), if and only if `w`
+reduces to `[]` by iteratively deleting free letters and identifying distinct occurring letters
+(`Cslib.Word.IsBEMReducible`).
+
+Note two minor formalization conventions relative to the classical literature:
+* Both `IsFreeSetReducible` and `IsBEMReducible` stop at the empty word `[]` rather than at a
+  1-letter word (equivalent, since any 1-letter word is a single free letter / free set).
+* `exists_reflects_ziminWord` states an existential index `∃ k, Reflects (ziminWord k) w` rather
+  than fixing `k` to the number of distinct letters occurring in `w` (as in Sapir, Theorem 2.5.14).
 
 To establish necessity (`IsUnavoidable w → ∃ k, Reflects (ziminWord k) w`) constructively under
 standard Lean axioms, we iterate a `q`-uniform affine-line block morphism over `Fin q × Fin q` for
@@ -36,21 +41,17 @@ that every unavoidable pattern over `r` letters has length at most `2 ^ r - 1`.
 
 ## Main results
 
-* `Cslib.Word.IsUnavoidable.exists_reflects_ziminWord`: every unavoidable pattern is
-  reflected by
+* `Cslib.Word.IsUnavoidable.exists_reflects_ziminWord`: every unavoidable pattern is reflected by
   some canonical Zimin word `ziminWord k`.
 * `Cslib.Word.isUnavoidable_iff_exists_reflects_ziminWord`: **Zimin's Theorem** — `w` is
   unavoidable iff some `ziminWord k` reflects `w`.
-* `Cslib.Word.isUnavoidable_iff_isFreeSetReducible`: **Zimin–Sapir Theorem** — `w` is
-  unavoidable
-  iff `w` reduces to `` by iteratively deleting free sets.
+* `Cslib.Word.isUnavoidable_iff_isFreeSetReducible`: **Zimin–Sapir Theorem** — `w` is unavoidable
+  iff `w` reduces to `[]` by iteratively deleting free sets.
 * `Cslib.Word.IsFreeSet.isUnavoidable_of_deleteLetters` /
-  `Cslib.Word.IsFreeLetter.isUnavoidable_of_deleteLetter`: deleting a free set or free
-  letter
+  `Cslib.Word.IsFreeLetter.isUnavoidable_of_deleteLetter`: deleting a free set or free letter
   reflects unavoidability backwards.
-* `Cslib.Word.isUnavoidable_iff_isBEMReducible`: **Bean–Ehrenfeucht–McNulty Theorem** —
-  `w` is
-  unavoidable iff `w` reduces to `` by deleting free letters and identifying occurring letters.
+* `Cslib.Word.isUnavoidable_iff_isBEMReducible`: **Bean–Ehrenfeucht–McNulty Theorem** — `w` is
+  unavoidable iff `w` reduces to `[]` by deleting free letters and identifying occurring letters.
 * `Cslib.Word.IsUnavoidable.exists_isFreeLetter`: every nonempty unavoidable pattern has
   at least
   one free letter.
