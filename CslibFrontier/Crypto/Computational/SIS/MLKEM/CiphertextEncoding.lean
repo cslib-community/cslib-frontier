@@ -28,15 +28,15 @@ cost, constant-time behavior or FIPS validation.
 
 * `Cslib.Crypto.MLKEM.ciphertextByteLength`, `Cslib.Crypto.MLKEM.CiphertextBytes`: the
   `Params.IsStandard`-gated typed wire boundary.
-* `Cslib.Crypto.MLKEM.encodeCiphertext`, `Cslib.Crypto.MLKEM.decodeCiphertext`: the ciphertext
-  codec for a parameter record satisfying `Params.IsStandard`.
+* `Cslib.Crypto.MLKEM.byteEncodeCiphertext`, `Cslib.Crypto.MLKEM.byteDecodeCiphertext`: the
+  FIPS 203 byte-level ciphertext codec for a parameter record satisfying `Params.IsStandard`.
 
 ## Main results
 
-* `Cslib.Crypto.MLKEM.decodeCiphertext_encodeCiphertext`: semantic ciphertexts round-trip for
-  every standard parameter record.
-* `Cslib.Crypto.MLKEM.encodeCiphertext_decodeCiphertext`: every exact-length standard ciphertext
-  byte string round-trips.
+* `Cslib.Crypto.MLKEM.byteDecodeCiphertext_byteEncodeCiphertext`: semantic ciphertexts
+  round-trip for every standard parameter record.
+* `Cslib.Crypto.MLKEM.byteEncodeCiphertext_byteDecodeCiphertext`: every exact-length standard
+  ciphertext byte string round-trips.
 * `Cslib.Crypto.MLKEM.ciphertextByteLength_mlkem512`: the standard byte lengths, with analogous
   results for ML-KEM-768 and ML-KEM-1024.
 
@@ -159,27 +159,28 @@ private def partsEquiv (P : Params) (h : P.IsStandard) :
       polyEquiv _ h.bounds.1 (codecModulus_eq_two_pow (duWidth_le P h)).symm).prodCongr
     (polyEquiv _ h.bounds.1 (codecModulus_eq_two_pow (dvWidth_le P h)).symm)
 
-/-- Serialize a ciphertext in the order of FIPS 203 Algorithm 14: the `k` vector polynomials at
+/-- Serialize a ciphertext into exact FIPS 203 Algorithm 14 bytes: the `k` vector polynomials at
 width `d_u` in increasing position order, then the scalar polynomial at width `d_v`. -/
-def encodeCiphertext {P : Params} (h : P.IsStandard) (ct : Ciphertext P) :
+def byteEncodeCiphertext {P : Params} (h : P.IsStandard) (ct : Ciphertext P) :
     CiphertextBytes P h :=
   encodeCiphertextParts P.k (duWidth P h) (dvWidth P h) (partsEquiv P h ct)
 
-/-- Parse an exact-length ciphertext as in FIPS 203 Algorithm 15: the first `32 * d_u * k` bytes
-are the vector part and the final `32 * d_v` bytes are the scalar part. -/
-def decodeCiphertext {P : Params} (h : P.IsStandard) (B : CiphertextBytes P h) : Ciphertext P :=
+/-- Parse an exact-length ciphertext byte string as in FIPS 203 Algorithm 15: the first
+`32 * d_u * k` bytes are the vector part and the final `32 * d_v` bytes are the scalar part. -/
+def byteDecodeCiphertext {P : Params} (h : P.IsStandard) (B : CiphertextBytes P h) :
+    Ciphertext P :=
   (partsEquiv P h).symm (decodeCiphertextParts P.k (duWidth P h) (dvWidth P h) B)
 
-/-- A ciphertext for any standard parameter record survives serialization and parsing. -/
-@[simp] theorem decodeCiphertext_encodeCiphertext {P : Params} (h : P.IsStandard)
-    (ct : Ciphertext P) : decodeCiphertext h (encodeCiphertext h ct) = ct := by
-  simp [decodeCiphertext, encodeCiphertext]
+/-- A ciphertext for any standard parameter record survives byte serialization and parsing. -/
+@[simp] theorem byteDecodeCiphertext_byteEncodeCiphertext {P : Params} (h : P.IsStandard)
+    (ct : Ciphertext P) : byteDecodeCiphertext h (byteEncodeCiphertext h ct) = ct := by
+  simp [byteDecodeCiphertext, byteEncodeCiphertext]
 
 /-- Every exact-length ciphertext byte string for a standard parameter record survives parsing
-and serialization. -/
-@[simp] theorem encodeCiphertext_decodeCiphertext {P : Params} (h : P.IsStandard)
-    (B : CiphertextBytes P h) : encodeCiphertext h (decodeCiphertext h B) = B := by
-  simp only [decodeCiphertext, encodeCiphertext, Equiv.apply_symm_apply]
+and byte serialization. -/
+@[simp] theorem byteEncodeCiphertext_byteDecodeCiphertext {P : Params} (h : P.IsStandard)
+    (B : CiphertextBytes P h) : byteEncodeCiphertext h (byteDecodeCiphertext h B) = B := by
+  simp only [byteDecodeCiphertext, byteEncodeCiphertext, Equiv.apply_symm_apply]
   exact encodeCiphertextParts_decodeCiphertextParts _ _ _ (duWidth_le P h) (dvWidth_le P h) B
 
 end Cslib.Crypto.MLKEM

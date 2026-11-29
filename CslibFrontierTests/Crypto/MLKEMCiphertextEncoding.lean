@@ -37,7 +37,7 @@ private def orderingCiphertext : Ciphertext mlkem512 :=
 /-- Byte `i` of the ML-KEM-512 encoding of `orderingCiphertext`, or `0` past the end. -/
 private def orderingByte (i : ℕ) : ℕ :=
   if h : i < ciphertextByteLength mlkem512 (by decide) then
-    (encodeCiphertext (by decide) orderingCiphertext ⟨i, h⟩).val
+    (byteEncodeCiphertext (by decide) orderingCiphertext ⟨i, h⟩).val
   else 0
 
 -- Coefficient 255 of the first polynomial is 513: its low and high bits occupy the last two
@@ -50,12 +50,12 @@ private def orderingByte (i : ℕ) : ℕ :=
 -- The scalar polynomial follows both 320-byte vector polynomials.
 #guard orderingByte 640 == 3
 
-#guard decide (decodeCiphertext (by decide)
-  (encodeCiphertext (P := mlkem512) (by decide) orderingCiphertext) = orderingCiphertext)
+#guard decide (byteDecodeCiphertext (by decide)
+  (byteEncodeCiphertext (P := mlkem512) (by decide) orderingCiphertext) = orderingCiphertext)
 
-example : decodeCiphertext (by decide)
-    (encodeCiphertext (P := mlkem512) (by decide) orderingCiphertext) = orderingCiphertext :=
-  decodeCiphertext_encodeCiphertext _ orderingCiphertext
+example : byteDecodeCiphertext (by decide)
+    (byteEncodeCiphertext (P := mlkem512) (by decide) orderingCiphertext) = orderingCiphertext :=
+  byteDecodeCiphertext_byteEncodeCiphertext _ orderingCiphertext
 
 /-- An ML-KEM-1024 ciphertext whose only nonzero coefficients are the last ones of the final
 vector polynomial (width 11) and of the scalar polynomial (width 5). -/
@@ -66,7 +66,7 @@ private def lastCiphertext1024 : Ciphertext mlkem1024 :=
 /-- Byte `i` of the ML-KEM-1024 encoding of `lastCiphertext1024`, or `0` past the end. -/
 private def lastByte1024 (i : ℕ) : ℕ :=
   if h : i < ciphertextByteLength mlkem1024 (by decide) then
-    (encodeCiphertext (by decide) lastCiphertext1024 ⟨i, h⟩).val
+    (byteEncodeCiphertext (by decide) lastCiphertext1024 ⟨i, h⟩).val
   else 0
 
 -- The four 352-byte vector polynomials end at byte 1407; the 160-byte scalar ends at byte 1567.
@@ -76,8 +76,8 @@ private def lastByte1024 (i : ℕ) : ℕ :=
 #guard lastByte1024 1408 == 0
 #guard lastByte1024 1567 == 0xF8
 
-#guard decide (decodeCiphertext (by decide)
-  (encodeCiphertext (P := mlkem1024) (by decide) lastCiphertext1024) = lastCiphertext1024)
+#guard decide (byteDecodeCiphertext (by decide)
+  (byteEncodeCiphertext (P := mlkem1024) (by decide) lastCiphertext1024) = lastCiphertext1024)
 
 example : ciphertextByteLength mlkem512 (by decide) = 768 ∧
     ciphertextByteLength mlkem768 (by decide) = 1088 ∧
