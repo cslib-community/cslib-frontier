@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PairwiseIndependentHash
-public import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
+public import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.Order.Chebyshev
 
 import Mathlib.Data.Finset.Sort
-import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.Order.PiLex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -21,10 +22,10 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Pairwise-Independent Hash Discrepancy, Lexicographic Midpoint Bound, and `L¹` Total Variation
+# Pairwise-Independent Hash Discrepancy and Lexicographic Midpoint Bound
 
-This module provides discrete probabilistic, combinatorial, and measure-theoretic bounds for
-pairwise-independent Boolean hash families, convex integer point sets, and density measures:
+This module provides discrete probabilistic and combinatorial bounds for pairwise-independent
+Boolean hash families and convex integer point sets:
 
 * Exact second moment of signed sums under a pairwise-independent Boolean hash family
   (`expect_sq_weighted_sign_sum`), exact weighted discrepancy when a single weight is at least
@@ -36,11 +37,9 @@ pairwise-independent Boolean hash families, convex integer point sets, and densi
   convex combinations: every modulo-2 parity class has cardinality at most `(F.card + 1) / 2`
   (`lex_midpoint_int_bound`).
 * The exact `L¹` total variation distance formula between two measures defined by measurable
-  integrable nonnegative densities (`tvDist_withDensity_eq`).
 
 ## Main definitions
 
-* `Cslib.Probability.boolSign`: signed `±1` encoding of a Boolean.
 * `Cslib.Probability.intParity`: coordinatewise modulo-2 parity of
   an integer vector.
 
@@ -56,16 +55,14 @@ pairwise-independent Boolean hash families, convex integer point sets, and densi
   weighted discrepancy bound `≤ 2 / 3` when every weight is at most `2 / 3`.
 * `Cslib.Probability.lex_midpoint_int_bound`:
   `2 * #{c ∈ F | intParity c = z} ≤ F.card + 1`.
-* `Cslib.Probability.tvDist_withDensity_eq`: exact `L¹` formula
-  for `MeasureTheory.tvDist` between density measures.
 -/
 
 public section
 
 noncomputable section
 
-open Cslib.Probability MeasureTheory
-open scoped BigOperators ENNReal
+open Cslib.Probability
+open scoped BigOperators
 
 namespace Cslib.Probability
 
@@ -76,31 +73,23 @@ section PairwiseDiscrepancy
 variable {ι α : Type*} [Fintype ι]
 
 /-- Signed `±1` encoding of a Boolean value: `false ↦ 1`, `true ↦ -1`. -/
-def boolSign (b : Bool) : ℝ :=
+private def boolSign (b : Bool) : ℝ :=
   if b then -1 else 1
 
-theorem boolSign_false : boolSign false = 1 := by rfl
+private theorem boolSign_false : boolSign false = 1 := by rfl
 
-theorem boolSign_true : boolSign true = -1 := by rfl
+private theorem boolSign_true : boolSign true = -1 := by rfl
 
-theorem boolSign_sq (b : Bool) : boolSign b ^ 2 = 1 := by
+private theorem boolSign_sq (b : Bool) : boolSign b ^ 2 = 1 := by
   cases b <;> norm_num [boolSign]
 
-theorem abs_boolSign (b : Bool) : |boolSign b| = 1 := by
+private theorem abs_boolSign (b : Bool) : |boolSign b| = 1 := by
   cases b <;> norm_num [boolSign]
 
 /-- Finite Cauchy–Schwarz inequality: `(∑ i, f i)² ≤ |ι| * ∑ i, (f i)²`. -/
 private theorem sq_sum_le_card_mul_sum_sq_univ (f : ι → ℝ) :
     (∑ i : ι, f i) ^ 2 ≤ (Fintype.card ι : ℝ) * ∑ i : ι, f i ^ 2 := by
-  have hnn : 0 ≤ ∑ i : ι, ∑ j : ι, (f i - f j) ^ 2 :=
-    Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-  have hexp : ∑ i : ι, ∑ j : ι, (f i - f j) ^ 2 =
-      2 * ((Fintype.card ι : ℝ) * ∑ i : ι, f i ^ 2 - (∑ i : ι, f i) ^ 2) := by
-    have h1 (i j : ι) : (f i - f j) ^ 2 = f i ^ 2 - 2 * (f i * f j) + f j ^ 2 := by ring
-    simp_rw [h1, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
-      Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum, ← Finset.sum_mul, sq]
-    ring
-  linarith
+  simpa [Finset.card_univ] using sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := f)
 
 /-- Cardinality of seeds hitting a given bit is `|ι| / 2` for a pairwise-independent hash family. -/
 theorem card_filter_hash_eq {H : ι → α → Bool}
@@ -135,7 +124,7 @@ theorem card_filter_hash_pair_eq {H : ι → α → Bool}
   simpa using hr
 
 /-- Zero mean: `∑ i, boolSign (H i a) = 0`. -/
-theorem sum_boolSign_eq_zero {H : ι → α → Bool}
+private theorem sum_boolSign_eq_zero {H : ι → α → Bool}
     (hH : IsPairwiseIndependentHash H) (a : α) :
     ∑ i : ι, boolSign (H i a) = 0 := by
   have hsplit : ∑ i : ι, boolSign (H i a) =
@@ -148,7 +137,7 @@ theorem sum_boolSign_eq_zero {H : ι → α → Bool}
   rw [hsplit, card_filter_hash_eq hH a false, card_filter_hash_eq hH a true, sub_self]
 
 /-- Zero covariance for distinct inputs: `∑ i, boolSign (H i a₁) * boolSign (H i a₂) = 0`. -/
-theorem sum_boolSign_mul_eq_zero {H : ι → α → Bool}
+private theorem sum_boolSign_mul_eq_zero {H : ι → α → Bool}
     (hH : IsPairwiseIndependentHash H) {a₁ a₂ : α} (hne : a₁ ≠ a₂) :
     ∑ i : ι, boolSign (H i a₁) * boolSign (H i a₂) = 0 := by
   have h1 (i : ι) : boolSign (H i a₁) * boolSign (H i a₂) =
@@ -166,8 +155,9 @@ theorem sum_boolSign_mul_eq_zero {H : ι → α → Bool}
 `𝔼_i[(∑ a, w a * boolSign (H i a))²] = ∑ a, (w a)²`. -/
 theorem expect_sq_weighted_sign_sum [Fintype α] [Nonempty α] {H : ι → α → Bool}
     (hH : IsPairwiseIndependentHash H) (w : α → ℝ) :
-    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (∑ a : α, w a * boolSign (H i a)) ^ 2 =
+    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (∑ a : α, w a * (if H i a then (-1 : ℝ) else 1)) ^ 2 =
       ∑ a : α, w a ^ 2 := by
+  change (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (∑ a : α, w a * boolSign (H i a)) ^ 2 = _
   classical
   have hne : Nonempty ι := hH.nonempty (Classical.arbitrary α) false
   have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
@@ -199,7 +189,9 @@ theorem expect_sq_weighted_sign_sum [Fintype α] [Nonempty α] {H : ι → α �
 theorem weighted_discrepancy_eq_of_ge_half [Fintype α] {H : ι → α → Bool}
     (hH : IsPairwiseIndependentHash H) {w : α → ℝ} (hw_nn : ∀ a, 0 ≤ w a)
     (hw_sum : ∑ a : α, w a = 1) {a₁ : α} (ha₁ : 1 / 2 ≤ w a₁) :
-    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * boolSign (H i a)| = w a₁ := by
+    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * (if H i a then (-1 : ℝ) else 1)| =
+      w a₁ := by
+  change (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * boolSign (H i a)| = _
   classical
   have hne : Nonempty ι := hH.nonempty a₁ false
   have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
@@ -253,7 +245,9 @@ theorem weighted_discrepancy_eq_of_ge_half [Fintype α] {H : ι → α → Bool}
 `𝔼_i[|∑_{a ∈ S} (-1)^{H i a}|] ≤ |S| / 2`. -/
 theorem uniform_discrepancy_le_half {H : ι → α → Bool}
     (hH : IsPairwiseIndependentHash H) {S : Finset α} (hS : 2 ≤ S.card) :
-    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a ∈ S, boolSign (H i a)| ≤ (S.card : ℝ) / 2 := by
+    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a ∈ S, (if H i a then (-1 : ℝ) else 1)| ≤
+      (S.card : ℝ) / 2 := by
+  change (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a ∈ S, boolSign (H i a)| ≤ _
   classical
   have hSne : S.Nonempty := Finset.card_pos.mp (by omega)
   have hne_i : Nonempty ι := hH.nonempty hSne.choose false
@@ -338,7 +332,8 @@ hash family `H : ι → α → Bool`, `𝔼_i[|∑ a, w a * (-1)^{H i a}|] ≤ 2
 theorem weighted_discrepancy_le_two_thirds [Fintype α] [Nonempty α] {H : ι → α → Bool}
     (hH : IsPairwiseIndependentHash H) {w : α → ℝ} (hw_nn : ∀ a, 0 ≤ w a)
     (hw_sum : ∑ a : α, w a = 1) (hw_max : ∀ a, w a ≤ 2 / 3) :
-    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * boolSign (H i a)| ≤ 2 / 3 := by
+    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * (if H i a then (-1 : ℝ) else 1)| ≤
+      2 / 3 := by
   classical
   have hne_i : Nonempty ι := hH.nonempty (Classical.arbitrary α) false
   have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
@@ -346,7 +341,8 @@ theorem weighted_discrepancy_le_two_thirds [Fintype α] [Nonempty α] {H : ι �
   by_cases hA : 1 / 2 ≤ w a₁
   · rw [weighted_discrepancy_eq_of_ge_half hH hw_nn hw_sum hA]
     exact hw_max a₁
-  · push Not at hA
+  · change (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * boolSign (H i a)| ≤ _
+    push Not at hA
     have herase_ne : (Finset.univ.erase a₁).Nonempty := by
       by_contra hempty
       rw [Finset.not_nonempty_iff_eq_empty] at hempty
@@ -620,190 +616,4 @@ theorem lex_midpoint_int_bound {n : ℕ} {F : Finset (Fin n → ℤ)}
 
 end LexMidpoint
 
-/-! ### 3. Exact `L¹` Total Variation Distance for Density Measures -/
-
-section TVDensity
-
-/-- Exact `L¹` total variation distance between two measures with measurable integrable
-nonnegative densities `f₀, f₁`:
-`tvDist (μ.withDensity (ofReal ∘ f₀)) (μ.withDensity (ofReal ∘ f₁)) = ∫ x, |f₀ x - f₁ x| ∂μ`. -/
-theorem tvDist_withDensity_eq {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
-    {f₀ f₁ : Ω → ℝ} (hf₀_meas : Measurable f₀) (hf₁_meas : Measurable f₁)
-    (hf₀_nn : ∀ x, 0 ≤ f₀ x) (hf₁_nn : ∀ x, 0 ≤ f₁ x)
-    (hf₀ : Integrable f₀ μ) (hf₁ : Integrable f₁ μ) :
-    tvDist (μ.withDensity fun x => ENNReal.ofReal (f₀ x))
-      (μ.withDensity fun x => ENNReal.ofReal (f₁ x)) = ∫ x, |f₀ x - f₁ x| ∂μ := by
-  let ν₀ := μ.withDensity fun x => ENNReal.ofReal (f₀ x)
-  let ν₁ := μ.withDensity fun x => ENNReal.ofReal (f₁ x)
-  have hfin₀ : IsFiniteMeasure ν₀ :=
-    isFiniteMeasure_withDensity_ofReal hf₀.hasFiniteIntegral
-  have hfin₁ : IsFiniteMeasure ν₁ :=
-    isFiniteMeasure_withDensity_ofReal hf₁.hasFiniteIntegral
-  have hreal_eq (f : Ω → ℝ) (hnn : ∀ x, 0 ≤ f x) (hint : Integrable f μ)
-      {S : Set Ω} (hS : MeasurableSet S) :
-      (μ.withDensity fun x => ENNReal.ofReal (f x)).real S = ∫ x in S, f x ∂μ := by
-    rw [Measure.real, withDensity_apply _ hS,
-      ← integral_eq_lintegral_of_nonneg_ae (Filter.Eventually.of_forall hnn)
-        hint.aestronglyMeasurable.restrict]
-  have hetv_le : etvDist ν₀ ν₁ ≤ ENNReal.ofReal (∫ x, |f₀ x - f₁ x| ∂μ) := by
-    rw [etvDist_eq_iSup_finPartition_eNorm]
-    refine iSup_le fun P => ?_
-    have hsum_le : ∑ p ∈ P.parts, |ν₀.real p.val - ν₁.real p.val| ≤ ∫ x, |f₀ x - f₁ x| ∂μ := by
-      have hpart_le (p : Subtype (MeasurableSet (α := Ω))) :
-          |ν₀.real p.val - ν₁.real p.val| ≤ ∫ x in p.val, |f₀ x - f₁ x| ∂μ := by
-        rw [hreal_eq f₀ hf₀_nn hf₀ p.property, hreal_eq f₁ hf₁_nn hf₁ p.property,
-          ← integral_sub hf₀.integrableOn hf₁.integrableOn]
-        exact abs_integral_le_integral_abs
-      have hdisj : (P.parts : Set (Subtype (MeasurableSet (α := Ω)))).PairwiseDisjoint (·.val) := by
-        intro p hp q hq hpq
-        have hdis := P.disjoint hp hq hpq
-        exact Set.disjoint_iff.mpr (hdis inf_le_left inf_le_right)
-      have hsup_eq (s : Finset (Subtype (MeasurableSet (α := Ω)))) :
-          (s.sup id).val = ⋃ p ∈ s, p.val := by
-        classical
-        induction s using Finset.induction_on with
-        | empty => simp
-        | @insert a t ha ih =>
-          rw [Finset.sup_insert]
-          change a.val ∪ (t.sup id).val = ⋃ p ∈ insert a t, p.val
-          rw [ih, Finset.set_biUnion_insert]
-      have hunion : ⋃ p ∈ P.parts, p.val = Set.univ := by
-        rw [← hsup_eq P.parts, P.sup_parts]
-      calc
-        ∑ p ∈ P.parts, |ν₀.real p.val - ν₁.real p.val|
-          ≤ ∑ p ∈ P.parts, ∫ x in p.val, |f₀ x - f₁ x| ∂μ := Finset.sum_le_sum fun p _ => hpart_le p
-        _ = ∫ x in ⋃ p ∈ P.parts, p.val, |f₀ x - f₁ x| ∂μ :=
-            (integral_biUnion_finset P.parts (fun p _ => p.property) hdisj
-              (fun p _ => (hf₀.sub hf₁).abs.integrableOn)).symm
-        _ = ∫ x, |f₀ x - f₁ x| ∂μ := by rw [hunion, Measure.restrict_univ]
-    have hesum : ∑ p ∈ P.parts, ‖ν₀.real p.val - ν₁.real p.val‖ₑ =
-        ENNReal.ofReal (∑ p ∈ P.parts, |ν₀.real p.val - ν₁.real p.val|) := by
-      rw [ENNReal.ofReal_sum_of_nonneg (fun _ _ => abs_nonneg _)]
-      refine Finset.sum_congr rfl fun p _ => Real.eNorm_eq_ofReal_abs _
-    rw [hesum]
-    exact ENNReal.ofReal_le_ofReal hsum_le
-  have hetv_ge : ENNReal.ofReal (∫ x, |f₀ x - f₁ x| ∂μ) ≤ etvDist ν₀ ν₁ := by
-    let Spos : Set Ω := {x | f₁ x ≤ f₀ x}
-    have hSpos : MeasurableSet Spos := measurableSet_le hf₁_meas hf₀_meas
-    have hint_pos : ∫ x in Spos, |f₀ x - f₁ x| ∂μ = ν₀.real Spos - ν₁.real Spos := by
-      rw [hreal_eq f₀ hf₀_nn hf₀ hSpos, hreal_eq f₁ hf₁_nn hf₁ hSpos,
-        ← integral_sub hf₀.integrableOn hf₁.integrableOn]
-      refine setIntegral_congr_fun hSpos fun x hx => ?_
-      exact abs_of_nonneg (sub_nonneg.mpr hx)
-    have hint_neg : ∫ x in Sposᶜ, |f₀ x - f₁ x| ∂μ = ν₁.real Sposᶜ - ν₀.real Sposᶜ := by
-      rw [hreal_eq f₀ hf₀_nn hf₀ hSpos.compl, hreal_eq f₁ hf₁_nn hf₁ hSpos.compl,
-        ← integral_sub hf₁.integrableOn hf₀.integrableOn]
-      refine setIntegral_congr_fun hSpos.compl fun x hx => ?_
-      have hlt : f₀ x < f₁ x := lt_of_not_ge hx
-      rw [abs_of_neg (sub_neg.mpr hlt), neg_sub]
-    have habs_int : Integrable (fun x => |f₀ x - f₁ x|) μ := (hf₀.sub hf₁).abs
-    have hint_split : ∫ x, |f₀ x - f₁ x| ∂μ =
-        (ν₀.real Spos - ν₁.real Spos) + (ν₁.real Sposᶜ - ν₀.real Sposᶜ) := by
-      rw [← hint_pos, ← hint_neg,
-        ← setIntegral_union disjoint_compl_right hSpos.compl
-          habs_int.integrableOn habs_int.integrableOn,
-        Set.union_compl_self, Measure.restrict_univ]
-    by_cases hEmp : IsEmpty Ω
-    · have h0 : ∫ x, |f₀ x - f₁ x| ∂μ = 0 := by
-        rw [Measure.eq_zero_of_isEmpty μ]
-        exact integral_zero_measure _
-      rw [h0, ENNReal.ofReal_zero]
-      exact bot_le
-    · rw [not_isEmpty_iff] at hEmp
-      have htop_ne : (⊤ : Subtype (MeasurableSet (α := Ω))) ≠ ⊥ := by
-        intro hEq
-        have : (Set.univ : Set Ω) = ∅ := congrArg Subtype.val hEq
-        exact Set.univ_nonempty.ne_empty this
-      by_cases hS1 : Spos = ∅
-      · have hle : ∫ x, |f₀ x - f₁ x| ∂μ ≤ |ν₀.real Set.univ - ν₁.real Set.univ| := by
-          rw [hint_split]
-          simp only [hS1, Set.compl_empty, measureReal_empty, sub_self, zero_add]
-          rw [← abs_neg, neg_sub]
-          exact le_abs_self _
-        let P : Finpartition (⊤ : Subtype (MeasurableSet (α := Ω))) :=
-          Finpartition.indiscrete htop_ne
-        calc
-          ENNReal.ofReal (∫ x, |f₀ x - f₁ x| ∂μ)
-            ≤ ENNReal.ofReal |ν₀.real Set.univ - ν₁.real Set.univ| := ENNReal.ofReal_le_ofReal hle
-          _ = ∑ p ∈ P.parts, ‖ν₀.real p.val - ν₁.real p.val‖ₑ := by
-              simp [P, Finpartition.indiscrete_parts, Real.eNorm_eq_ofReal_abs]
-          _ ≤ etvDist ν₀ ν₁ := by
-              rw [etvDist_eq_iSup_finPartition_eNorm]
-              exact le_iSup (fun Q : Finpartition (⊤ : Subtype (MeasurableSet (α := Ω))) =>
-                ∑ p ∈ Q.parts, ‖ν₀.real p.val - ν₁.real p.val‖ₑ) P
-      · by_cases hS2 : Sposᶜ = ∅
-        · have hSu : Spos = Set.univ := Set.compl_empty_iff.mp hS2
-          have hle : ∫ x, |f₀ x - f₁ x| ∂μ ≤ |ν₀.real Set.univ - ν₁.real Set.univ| := by
-            rw [hint_split]
-            simp only [hSu, Set.compl_univ, measureReal_empty, sub_self, add_zero]
-            exact le_abs_self _
-          let P : Finpartition (⊤ : Subtype (MeasurableSet (α := Ω))) :=
-            Finpartition.indiscrete htop_ne
-          calc
-            ENNReal.ofReal (∫ x, |f₀ x - f₁ x| ∂μ)
-              ≤ ENNReal.ofReal |ν₀.real Set.univ - ν₁.real Set.univ| := ENNReal.ofReal_le_ofReal hle
-            _ = ∑ p ∈ P.parts, ‖ν₀.real p.val - ν₁.real p.val‖ₑ := by
-                simp [P, Finpartition.indiscrete_parts, Real.eNorm_eq_ofReal_abs]
-            _ ≤ etvDist ν₀ ν₁ := by
-                rw [etvDist_eq_iSup_finPartition_eNorm]
-                exact le_iSup (fun Q : Finpartition (⊤ : Subtype (MeasurableSet (α := Ω))) =>
-                  ∑ p ∈ Q.parts, ‖ν₀.real p.val - ν₁.real p.val‖ₑ) P
-        · classical
-          let p₁ : Subtype (MeasurableSet (α := Ω)) := ⟨Spos, hSpos⟩
-          let p₂ : Subtype (MeasurableSet (α := Ω)) := ⟨Sposᶜ, hSpos.compl⟩
-          have hp1_ne : p₁ ≠ ⊥ := fun h => hS1 (congrArg Subtype.val h)
-          have hp2_ne : p₂ ≠ ⊥ := fun h => hS2 (congrArg Subtype.val h)
-          have hp12 : p₁ ≠ p₂ := by
-            intro hEq
-            have h1 : Spos = Sposᶜ := congrArg Subtype.val hEq
-            have h2 : Spos ∩ Sposᶜ = ∅ := Set.inter_compl_self Spos
-            rw [← h1, Set.inter_self] at h2
-            exact hS1 h2
-          let P : Finpartition (⊤ : Subtype (MeasurableSet (α := Ω))) :=
-            { parts := {p₁, p₂}
-              supIndep := by
-                rw [Finset.supIndep_iff_pairwiseDisjoint]
-                intro a ha b hb hab
-                simp only [Finset.mem_coe, Finset.mem_insert, Finset.mem_singleton] at ha hb
-                rcases ha with rfl | rfl <;> rcases hb with rfl | rfl
-                · exact absurd rfl hab
-                · exact fun c hc1 hc2 x hx => absurd (hc1 hx) (hc2 hx)
-                · exact fun c hc1 hc2 x hx => absurd (hc2 hx) (hc1 hx)
-                · exact absurd rfl hab
-              sup_parts := by
-                apply Subtype.ext
-                simp only [Finset.sup_insert, Finset.sup_singleton]
-                exact Set.union_compl_self Spos
-              bot_notMem := by
-                simp only [Finset.mem_insert, Finset.mem_singleton, not_or]
-                exact ⟨hp1_ne.symm, hp2_ne.symm⟩ }
-          have hle : ∫ x, |f₀ x - f₁ x| ∂μ ≤
-              |ν₀.real Spos - ν₁.real Spos| + |ν₀.real Sposᶜ - ν₁.real Sposᶜ| := by
-            rw [hint_split]
-            have h1 : ν₀.real Spos - ν₁.real Spos ≤ |ν₀.real Spos - ν₁.real Spos| := le_abs_self _
-            have h2 : ν₁.real Sposᶜ - ν₀.real Sposᶜ ≤ |ν₀.real Sposᶜ - ν₁.real Sposᶜ| := by
-              rw [← abs_neg, neg_sub]; exact le_abs_self _
-            linarith
-          calc
-            ENNReal.ofReal (∫ x, |f₀ x - f₁ x| ∂μ)
-              ≤ ENNReal.ofReal (|ν₀.real Spos - ν₁.real Spos| + |ν₀.real Sposᶜ - ν₁.real Sposᶜ|) :=
-                ENNReal.ofReal_le_ofReal hle
-            _ = ‖ν₀.real p₁.val - ν₁.real p₁.val‖ₑ + ‖ν₀.real p₂.val - ν₁.real p₂.val‖ₑ := by
-                rw [ENNReal.ofReal_add (abs_nonneg _) (abs_nonneg _),
-                  Real.eNorm_eq_ofReal_abs, Real.eNorm_eq_ofReal_abs]
-            _ = ∑ p ∈ P.parts, ‖ν₀.real p.val - ν₁.real p.val‖ₑ := by
-                simp [P, Finset.sum_pair hp12]
-            _ ≤ etvDist ν₀ ν₁ := by
-                rw [etvDist_eq_iSup_finPartition_eNorm]
-                exact le_iSup (fun Q : Finpartition (⊤ : Subtype (MeasurableSet (α := Ω))) =>
-                  ∑ p ∈ Q.parts, ‖ν₀.real p.val - ν₁.real p.val‖ₑ) P
-  have hetv_eq : etvDist ν₀ ν₁ = ENNReal.ofReal (∫ x, |f₀ x - f₁ x| ∂μ) :=
-    le_antisymm hetv_le hetv_ge
-  rw [tvDist, hetv_eq, ENNReal.toReal_ofReal]
-  exact integral_nonneg fun x => abs_nonneg _
-
-end TVDensity
-
 end Cslib.Probability
-
-end

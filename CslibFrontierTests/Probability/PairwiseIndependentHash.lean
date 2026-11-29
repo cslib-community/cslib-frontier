@@ -42,19 +42,19 @@ example :
   have hcardG : ({y0} : Finset (BitString 2)).card = 1 := by decide
   simpa [hcardS, hcardG, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using h
 
-/-- Multi-element target (`#G = 2`): `dens_filter_disjoint_image_le` reflects the `#G` factor,
-yielding `4 / (2 * 2) = 1` (strictly tighter than the singleton bound `4 / 2 = 2`). -/
+/-- Multi-element target (`#S = 4`, `#G = 2`): `dens_filter_disjoint_image_le` gives the
+nontrivial bound `4 / (4 * 2) = 1 / 2` (strictly below `1` and tighter than the singleton bound). -/
 example :
-    let S : Finset (BitString 2) := {y0, y1}
+    let S : Finset (BitString 2) := Finset.univ
     let G : Finset (BitString 2) := {y0, y1}
     dens {i | Disjoint (S.image (Cslib.BitString.LinearHash.affineHash i)) G} ≤
-      (4 : ℚ≥0) / (2 * 2) := by
-  have hS : ({y0, y1} : Finset (BitString 2)).Nonempty := Finset.insert_nonempty _ _
+      (1 / 2 : ℚ≥0) := by
   have hG : ({y0, y1} : Finset (BitString 2)).Nonempty := Finset.insert_nonempty _ _
-  have h := testHash.dens_filter_disjoint_image_le hS hG
-  have hcardS : ({y0, y1} : Finset (BitString 2)).card = 2 := by decide
+  have h := testHash.dens_filter_disjoint_image_le (Finset.univ_nonempty (α := BitString 2)) hG
   have hcardG : ({y0, y1} : Finset (BitString 2)).card = 2 := by decide
-  simpa [hcardS, hcardG, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using h
+  refine h.trans_eq ?_
+  rw [hcardG]
+  norm_num [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
 
 /-- Exact `#G`-dependent marginal density: `dens {i | h i x ∈ G} = 2 / 4 = 1 / 2` for `#G = 2`. -/
 example :
