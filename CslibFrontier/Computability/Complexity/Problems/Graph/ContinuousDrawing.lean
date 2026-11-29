@@ -8,10 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Dart
+public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Topology.Path
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import CslibFrontier.Foundations.Geometry.Polygonal.SampledRoute
 import CslibFrontier.Foundations.Topology.FirstContact
+import Mathlib.Analysis.Normed.Affine.AddTorsor
+import Mathlib.Analysis.Normed.Module.Convex
 
 /-!
 # Simultaneous vertex-disk cuts for continuous graph embeddings
@@ -20,13 +24,14 @@ A continuous edge path can leave a vertex disk more than once. Cut the first end
 contact in the first third of the path and the second end at its first contact in the last
 third. The disks are chosen to miss every edge portion outside the relevant endpoint thirds.
 Thus all trimmed interiors avoid all closed vertex disks at once, including for loops.
+Polygonal samples of the trimmed arcs preserve their contacts and mutual disjointness.
 -/
 
 public section
 
 namespace Cslib.Complexity.Graph
 
-open Set
+open Cslib.Polygonal Filter Set
 
 /-- A vertex placement and a continuous path for each indexed edge with its given endpoints. -/
 structure ContinuousDrawing (G : Graph) where
@@ -219,7 +224,7 @@ theorem IsEmbedding.exists_diskCuts {D : ContinuousDrawing G} (h : D.IsEmbedding
   exact hout.not_ge (Metric.mem_closedBall.mp hz)
 
 /-- The boundary contact of a dart is the cut at that end of its edge. -/
-noncomputable def DiskCuts.contact {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+@[expose] noncomputable def DiskCuts.contact {D : ContinuousDrawing G} (cuts : D.DiskCuts)
     (d : G.Dart) : ℂ :=
   (D.route d.1).extend (if d.2 then cuts.finish d.1 else cuts.start d.1)
 
@@ -251,6 +256,47 @@ theorem DiskCuts.contact_injective {D : ContinuousDrawing G} (cuts : D.DiskCuts)
     (e : Fin G.edges.length) : Set ℂ :=
   (D.route e).extend '' Icc (cuts.start e) (cuts.finish e)
 
+/-- The time of the first cut precedes that of the second cut, including for a loop. -/
+theorem DiskCuts.trimmedTime_lt {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (e : Fin G.edges.length) : cuts.start e < cuts.finish e := by
+  linarith [(cuts.start_mem e).2, (cuts.finish_mem e).1]
+
+private theorem DiskCuts.trimmedTimes_subset {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (e : Fin G.edges.length) : Icc (cuts.start e) (cuts.finish e) ⊆ Ioo 0 1 :=
+  fun _ ht => ⟨(cuts.start_mem e).1.trans_le ht.1, ht.2.trans_lt (cuts.finish_mem e).2⟩
+
+/-- Traverse the trimmed arc from its first boundary contact to its second. -/
+@[expose] noncomputable def DiskCuts.trimmedPath {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (e : Fin G.edges.length) : Path (cuts.contact (e, false)) (cuts.contact (e, true)) :=
+  Path.ofLine (f := fun t =>
+    (D.route e).extend (AffineMap.lineMap (cuts.start e) (cuts.finish e) t))
+    ((D.route e).continuous_extend.comp (by fun_prop)).continuousOn
+    (congrArg (D.route e).extend (AffineMap.lineMap_apply_zero _ _))
+    (congrArg (D.route e).extend (AffineMap.lineMap_apply_one _ _))
+
+/-- The trimmed path traverses the entire closed trimmed arc. -/
+theorem DiskCuts.range_trimmedPath {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (e : Fin G.edges.length) : range (cuts.trimmedPath e) = cuts.trimmed e := by
+  change range ((D.route e).extend ∘
+    (AffineMap.lineMap (cuts.start e) (cuts.finish e) : ℝ → ℝ) ∘
+    ((↑) : unitInterval → ℝ)) = cuts.trimmed e
+  rw [range_comp, range_comp, Subtype.range_coe, ← segment_eq_image_lineMap ℝ,
+    segment_eq_Icc (cuts.trimmedTime_lt e).le]
+  rfl
+
+/-- Trimming gives an injective path, including when the original edge is a loop. -/
+theorem DiskCuts.trimmedPath_injective {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (h : D.IsEmbedding) (e : Fin G.edges.length) : Function.Injective (cuts.trimmedPath e) := by
+  intro s t he
+  let f : ℝ →ᵃ[ℝ] ℝ := AffineMap.lineMap (cuts.start e) (cuts.finish e)
+  have hmem (u : unitInterval) : f u ∈ Ioo 0 1 := by
+    apply cuts.trimmedTimes_subset e
+    rw [← segment_eq_Icc (cuts.trimmedTime_lt e).le]
+    exact lineMap_mem_segment ℝ _ _ u.property
+  change (D.route e).extend (f s) = (D.route e).extend (f t) at he
+  exact Subtype.ext (AffineMap.lineMap_injective ℝ (cuts.trimmedTime_lt e).ne
+    (h.simple e (hmem s) (hmem t) he))
+
 /-- A trimmed arc remains compact. -/
 theorem DiskCuts.isCompact_trimmed {D : ContinuousDrawing G} (cuts : D.DiskCuts)
     (e : Fin G.edges.length) : IsCompact (cuts.trimmed e) :=
@@ -267,6 +313,190 @@ theorem DiskCuts.trimmed_disjoint {D : ContinuousDrawing G} (cuts : D.DiskCuts)
       Icc (cuts.start i) (cuts.finish i) ⊆ Ioo 0 1 :=
     fun _ ht => ⟨(cuts.start_mem i).1.trans_le ht.1, ht.2.trans_lt (cuts.finish_mem i).2⟩
   exact h.edge_contacts e f hef a b (interior e ha) (interior f hb) heq.symm
+
+/-- Each dart's boundary contact lies on the circle of its declared endpoint. -/
+theorem DiskCuts.contact_mem_sphere {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (d : G.Dart) : cuts.contact d ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) := by
+  rcases d with ⟨e, b⟩
+  cases b
+  · exact cuts.start_sphere e
+  · exact cuts.finish_sphere e
+
+/-- The straight segment from a vertex to the corresponding contact on its disk. -/
+@[expose] noncomputable def DiskCuts.radialSegment {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (d : G.Dart) : Set ℂ :=
+  segment ℝ (D.vertex d.vertex) (cuts.contact d)
+
+/-- A radial segment stays in its vertex's closed disk. -/
+theorem DiskCuts.radialSegment_subset_disk {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (d : G.Dart) (hd : d.vertex ∈ G.vertices) :
+    cuts.radialSegment d ⊆ Metric.closedBall (D.vertex d.vertex) (cuts.radius d.vertex) :=
+  (convex_closedBall _ _).segment_subset (Metric.mem_closedBall_self (cuts.radius_pos _ hd).le)
+    (Metric.sphere_subset_closedBall (cuts.contact_mem_sphere d))
+
+/-- Positive disk radii separate contacts from their vertices. -/
+theorem DiskCuts.contact_ne_vertex {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (d : G.Dart) (hd : d.vertex ∈ G.vertices) : cuts.contact d ≠ D.vertex d.vertex := by
+  intro he
+  have hdisk := Metric.mem_sphere.mp (cuts.contact_mem_sphere d)
+  rw [he, dist_self] at hdisk
+  exact (cuts.radius_pos _ hd).ne' hdisk.symm
+
+/-- Two different radial segments can meet only at the vertex they share. -/
+theorem DiskCuts.eq_vertex_of_mem_radialSegments {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {a b : G.Dart} (hne : a ≠ b) {z : ℂ}
+    (ha : z ∈ cuts.radialSegment a) (hb : z ∈ cuts.radialSegment b) :
+    a.vertex = b.vertex ∧ z = D.vertex a.vertex := by
+  have hva := RotationSystem.vertex_mem hG a
+  have hvb := RotationSystem.vertex_mem hG b
+  have hv : a.vertex = b.vertex := by
+    by_contra hd
+    exact Set.disjoint_left.mp (cuts.disks_disjoint _ hva _ hvb hd)
+      (cuts.radialSegment_subset_disk a hva ha) (cuts.radialSegment_subset_disk b hvb hb)
+  refine ⟨hv, ?_⟩
+  by_contra hz
+  let v := D.vertex a.vertex
+  change z ∈ segment ℝ v (cuts.contact a) at ha
+  change z ∈ segment ℝ (D.vertex b.vertex) (cuts.contact b) at hb
+  rw [← hv] at hb
+  rw [segment_eq_image_lineMap] at ha hb
+  obtain ⟨s, hs, he⟩ := ha
+  obtain ⟨t, ht, hf⟩ := hb
+  have hsne : s ≠ 0 := by
+    intro h0
+    exact hz (by simpa only [h0, AffineMap.lineMap_apply_zero] using he.symm)
+  have hmul : s • (cuts.contact a - v) = t • (cuts.contact b - v) := by
+    have heq : AffineMap.lineMap v (cuts.contact a) s =
+        AffineMap.lineMap v (cuts.contact b) t := he.trans hf.symm
+    simpa only [AffineMap.lineMap_apply_module', add_left_inj] using heq
+  have hra : ‖cuts.contact a - v‖ = cuts.radius a.vertex := by
+    rw [← dist_eq_norm]
+    exact cuts.contact_mem_sphere a
+  have hrb : ‖cuts.contact b - v‖ = cuts.radius a.vertex := by
+    rw [← dist_eq_norm]
+    change dist (cuts.contact b) (D.vertex a.vertex) = cuts.radius a.vertex
+    rw [hv]
+    exact cuts.contact_mem_sphere b
+  have hnorm := congrArg norm hmul
+  rw [norm_smul, norm_smul, Real.norm_of_nonneg hs.1, Real.norm_of_nonneg ht.1, hra, hrb] at hnorm
+  obtain rfl : s = t := mul_right_cancel₀ (cuts.radius_pos _ hva).ne' hnorm
+  have hcontacts := congrArg (· + v) ((smul_right_inj hsne).mp hmul)
+  exact hne (cuts.contact_injective h (by simpa only [sub_add_cancel] using hcontacts))
+
+open RotationSystem in
+private theorem DiskCuts.contact_of_trimmed_mem_disk {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {e : Fin G.edges.length} {v : ℕ}
+    (hv : v ∈ G.vertices) {z : ℂ} (hz : z ∈ cuts.trimmed e)
+    (hdisk : z ∈ Metric.closedBall (D.vertex v) (cuts.radius v)) :
+    ∃ d : G.Dart, d.1 = e ∧ d.vertex = v ∧ cuts.contact d = z := by
+  have sameDisk (d : G.Dart) (he : cuts.contact d = z) : d.vertex = v := by
+    by_contra hne
+    have hc := Metric.sphere_subset_closedBall (cuts.contact_mem_sphere d)
+    exact Set.disjoint_left.mp (cuts.disks_disjoint _ (vertex_mem hG d) v hv hne)
+      hc (he.symm ▸ hdisk)
+  obtain ⟨t, ht, rfl⟩ := hz
+  rcases ht.1.eq_or_lt with hstart | hstart
+  · subst t
+    exact ⟨(e, false), rfl, sameDisk (e, false) rfl, rfl⟩
+  rcases ht.2.eq_or_lt with hfinish | hfinish
+  · subst t
+    exact ⟨(e, true), rfl, sameDisk (e, true) rfl, rfl⟩
+  exact (cuts.outside e t ⟨hstart, hfinish⟩ v hv hdisk).elim
+
+private theorem DiskCuts.trimmed_disjoint_inner_disk {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (e : Fin G.edges.length)
+    (v : ℕ) (hv : v ∈ G.vertices) :
+    Disjoint (cuts.trimmed e) (Metric.closedBall (D.vertex v) (cuts.radius v / 2)) := by
+  apply Set.disjoint_left.mpr
+  intro z hz hd
+  have hdist := Metric.mem_closedBall.mp hd
+  have hpos := cuts.radius_pos v hv
+  obtain ⟨d, _, he, rfl⟩ := cuts.contact_of_trimmed_mem_disk hG hv hz
+    (Metric.mem_closedBall.mpr (by linarith))
+  have hs := Metric.mem_sphere.mp (cuts.contact_mem_sphere d)
+  rw [he] at hs
+  linarith
+
+open RotationSystem in
+/-- A trimmed arc meets a radial segment only at that end of its own edge. -/
+theorem DiskCuts.eq_contact_of_mem_trimmed_radialSegment {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {e : Fin G.edges.length} {d : G.Dart} {z : ℂ}
+    (hz : z ∈ cuts.trimmed e) (hr : z ∈ cuts.radialSegment d) :
+    d.1 = e ∧ z = cuts.contact d := by
+  have hd := vertex_mem hG d
+  obtain ⟨k, hk, _, rfl⟩ :=
+    cuts.contact_of_trimmed_mem_disk hG hd hz (cuts.radialSegment_subset_disk d hd hr)
+  have he : k = d := by
+    by_contra hne
+    have hkseg : cuts.contact k ∈ cuts.radialSegment k := right_mem_segment ℝ _ _
+    have hvertex := (cuts.eq_vertex_of_mem_radialSegments h hG hne hkseg hr).2
+    exact cuts.contact_ne_vertex k (vertex_mem hG k) hvertex
+  exact ⟨he ▸ hk, congrArg cuts.contact he⟩
+
+/-- A radial segment is compact. -/
+theorem DiskCuts.isCompact_radialSegment {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (d : G.Dart) : IsCompact (cuts.radialSegment d) := by
+  unfold radialSegment
+  rw [segment_eq_image_lineMap]
+  exact isCompact_Icc.image AffineMap.lineMap_continuous
+
+/-- Sample the trimmed arcs on one sufficiently fine mesh. Their endpoints are the
+prescribed contacts, their supports are disjoint, and each support avoids the half-radius
+vertex disks and the radial segments belonging to other edges. Each route stays in its prescribed
+open neighborhood of the trimmed arc. -/
+theorem DiskCuts.exists_polygonal_middle_routes {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {W : Fin G.edges.length → Set ℂ} (hW : ∀ e, IsOpen (W e))
+    (hsub : ∀ e, cuts.trimmed e ⊆ W e) :
+    ∃ p : Fin G.edges.length → Route,
+      (∀ e, (p e).start = cuts.contact (e, false) ∧ (p e).finish = cuts.contact (e, true)) ∧
+      (Pairwise fun e f => Disjoint (p e).support (p f).support) ∧
+      (∀ e v, v ∈ G.vertices →
+        Disjoint (p e).support (Metric.closedBall (D.vertex v) (cuts.radius v / 2))) ∧
+      (∀ e (d : G.Dart), d.1 ≠ e → Disjoint (p e).support (cuts.radialSegment d)) ∧
+      ∀ e, (p e).support ⊆ W e := by
+  let γ (e : Fin G.edges.length) : ℝ → ℂ := (cuts.trimmedPath e).extend
+  have hγ (e : Fin G.edges.length) : ContinuousOn (γ e) (Icc 0 1) :=
+    (cuts.trimmedPath e).continuous_extend.continuousOn
+  have himage (e : Fin G.edges.length) : γ e '' Icc 0 1 = cuts.trimmed e :=
+    ((cuts.trimmedPath e).image_extend_of_subset Subset.rfl).trans (cuts.range_trimmedPath e)
+  have hsep := Route.eventually_pairwise_disjoint_sampled γ hγ
+    (by simpa only [himage] using cuts.trimmed_disjoint h)
+  have avoid (e : Fin G.edges.length) {K : Set ℂ} (hK : IsClosed K)
+      (hd : Disjoint (cuts.trimmed e) K) :
+      ∀ᶠ m : ℕ in atTop, Disjoint (Route.sampled (γ e) m).support K := by
+    obtain ⟨ε, hε, hdisjoint⟩ := hd.exists_thickenings (cuts.isCompact_trimmed e) hK
+    refine (Route.eventually_sampled_support_subset (γ e) (hγ e) hε).mono fun _ hsub => ?_
+    exact hdisjoint.mono (himage e ▸ hsub) (Metric.self_subset_thickening hε K)
+  have hdisks : ∀ᶠ m : ℕ in atTop, ∀ e (v : G.vertices.toFinset),
+      Disjoint (Route.sampled (γ e) m).support
+        (Metric.closedBall (D.vertex v) (cuts.radius v / 2)) :=
+    Filter.eventually_all.mpr fun e => Filter.eventually_all.mpr fun v =>
+      avoid e Metric.isClosed_closedBall
+        (cuts.trimmed_disjoint_inner_disk hG e v (List.mem_toFinset.mp v.property))
+  have hsegments : ∀ᶠ m : ℕ in atTop, ∀ e (d : G.Dart), d.1 ≠ e →
+      Disjoint (Route.sampled (γ e) m).support (cuts.radialSegment d) := by
+    refine Filter.eventually_all.mpr fun e => Filter.eventually_all.mpr fun d => ?_
+    by_cases hd : d.1 ≠ e
+    · have hdisj : Disjoint (cuts.trimmed e) (cuts.radialSegment d) :=
+        Set.disjoint_left.mpr fun _ hz hr =>
+          hd (cuts.eq_contact_of_mem_trimmed_radialSegment h hG hz hr).1
+      exact (avoid e (cuts.isCompact_radialSegment d).isClosed hdisj).mono
+        fun _ hdisj _ => hdisj
+    · exact Filter.Eventually.of_forall fun _ he => (hd he).elim
+  have hneighborhood : ∀ᶠ m : ℕ in atTop, ∀ e, (Route.sampled (γ e) m).support ⊆ W e :=
+    Filter.eventually_all.mpr fun e => (avoid e (hW e).isClosed_compl
+      (disjoint_compl_right_iff_subset.mpr (hsub e))).mono fun _ hd =>
+        disjoint_compl_right_iff_subset.mp hd
+  obtain ⟨m, hm, hv, hs, hneighborhood⟩ :=
+    (hsep.and (hdisks.and (hsegments.and hneighborhood))).exists
+  refine ⟨fun e => Route.sampled (γ e) m, ?_, hm, fun e v hmem =>
+    hv e ⟨v, List.mem_toFinset.mpr hmem⟩, hs, hneighborhood⟩
+  intro e
+  exact ⟨(Route.sampled_start _ _).trans (cuts.trimmedPath e).extend_zero,
+    (Route.sampled_finish _ _).trans (cuts.trimmedPath e).extend_one⟩
 
 end ContinuousDrawing
 end Cslib.Complexity.Graph
