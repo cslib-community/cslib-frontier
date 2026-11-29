@@ -158,10 +158,11 @@ def haltDesc : Desc := ⟨0, 0, []⟩
 /-- A description staying in place forever on every input of bits. -/
 def loopDesc : Desc := ⟨0, 0, bitSyms.map fun i => (⟨0, i, []⟩, ⟨.zero, [], none, some 0⟩)⟩
 
+/-- `haltDesc` halts immediately with the empty output on every input. -/
 theorem computes_haltDesc (x : List ℕ) : haltDesc.Computes x [] :=
   ⟨1, rfl⟩
 
-theorem iterate_stepOut_loopDesc (x : List Bool) (t : ℕ) :
+private theorem iterate_stepOut_loopDesc (x : List Bool) (t : ℕ) :
     (stepOut loopDesc (x.map eBit))^[t] (init loopDesc, []) = (init loopDesc, []) := by
   have he : ((⟨0, inputSymbol (x.map eBit) 1, []⟩, ⟨.zero, [], none, some 0⟩) : Key × Act) ∈
       loopDesc.table := List.mem_map.mpr ⟨_, inputSymbol_map_eBit_mem x 1, rfl⟩
@@ -171,6 +172,7 @@ theorem iterate_stepOut_loopDesc (x : List Bool) (t : ℕ) :
   exact Function.iterate_fixed
     (by rw [stepOut, step_of_find? (c := init loopDesc) (q := 0) rfl hf]; rfl) t
 
+/-- `loopDesc` never halts on any input of bits. -/
 theorem not_computes_loopDesc (x : List Bool) (o : List ℕ) :
     ¬loopDesc.Computes (x.map eBit) o := fun ⟨t, ht⟩ => by
   have := congrArg Prod.snd ht

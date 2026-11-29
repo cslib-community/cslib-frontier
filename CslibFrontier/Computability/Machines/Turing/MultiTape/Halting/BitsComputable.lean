@@ -6,17 +6,17 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Reduction
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable.Defs
 public import Mathlib.Computability.Partrec
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable
 import CslibFrontier.Computability.Machines.Turing.TM2.Computable
 import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
-import Mathlib.Computability.Primrec.List
+import CslibFrontier.Foundations.Data.Nat.Primrec
 
 /-!
 # Encoding-Level `Computable → IsComputable` Bridge
@@ -27,15 +27,13 @@ Turing-machine `IsComputable`.
 
 ## Main results
 
-* `isComputable_of_computable_enc`: lifts `Computable g` on `List Bool → List Bool` with
-  `g (encA a) = encB (f a)` to `IsComputable f encA encB`.
+* `Turing.MultiTapeTM.isComputable_of_computable_enc`: lifts `Computable g` on
+  `List Bool → List Bool` with `g (encA a) = encB (f a)` to `IsComputable f encA encB`.
 -/
 
 public section
 
 namespace Turing.MultiTapeTM
-
-open Turing.MultiTapeTM
 
 private def bitsToNat (w : List Bool) : ℕ :=
   ofBits (w ++ [true])
@@ -46,36 +44,13 @@ private def natToBits (n : ℕ) : List Bool :=
 private lemma natToBits_bitsToNat (w : List Bool) : natToBits (bitsToNat w) = w := by
   simp [natToBits, bitsToNat]
 
-private lemma dropLast_eq_rev_tail_rev {α : Type*} (l : List α) :
-    l.dropLast = l.reverse.tail.reverse := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    cases l with
-    | nil => rfl
-    | cons b l =>
-      rw [List.dropLast_cons_of_ne_nil (List.cons_ne_nil b l), ih]
-      rw [List.reverse_cons (a := a) (as := b :: l),
-        List.tail_append_of_ne_nil (by simp), List.reverse_append,
-        List.reverse_singleton, List.singleton_append]
-
-private lemma primrec_ofBits : Primrec ofBits := by
-  have hbit : Primrec₂ fun (_ : List Bool) (p : Bool × ℕ) ↦ Nat.bit p.1 p.2 :=
-    (Primrec.cond (Primrec.fst.comp Primrec.snd)
-      (Primrec.succ.comp (Primrec.nat_mul.comp (Primrec.const 2) (Primrec.snd.comp Primrec.snd)))
-      (Primrec.nat_mul.comp (Primrec.const 2) (Primrec.snd.comp Primrec.snd))).to₂.of_eq
-      fun _ p ↦ by cases p.1 <;> simp [Nat.bit]
-  exact (Primrec.list_foldr Primrec.id (Primrec.const 0) hbit).of_eq fun _ ↦ rfl
-
 private lemma primrec_bitsToNat : Primrec bitsToNat :=
-  primrec_ofBits.comp (Primrec.list_append.comp Primrec.id (Primrec.const [true]))
+  Primrec.list_foldr_nat_bit.comp (Primrec.list_append.comp Primrec.id (Primrec.const [true]))
 
-private lemma primrec_natToBits : Primrec natToBits := by
-  have hdrop : Primrec (fun l : List Bool ↦ l.reverse.tail.reverse) :=
-    Primrec.list_reverse.comp (Primrec.list_tail.comp Primrec.list_reverse)
-  refine (hdrop.comp Turing.PartrecToTM2.primrec_bits).of_eq fun n ↦ ?_
-  dsimp [natToBits]
-  exact (dropLast_eq_rev_tail_rev n.bits).symm
+private lemma primrec_natToBits : Primrec natToBits :=
+  ((Primrec.list_reverse.comp (Primrec.list_tail.comp Primrec.list_reverse)).comp
+    Turing.PartrecToTM2.primrec_bits).of_eq fun n ↦ by
+    simp [natToBits, List.tail_reverse]
 
 private lemma poly_bitsToNat : ComputableInPolyTime bitsToNat encBits encNat := by
   have h1 : ComputableInPolyTime (fun w : List Bool ↦ w ++ [true]) encBits encBits :=
@@ -92,7 +67,7 @@ private lemma poly_natToBits : ComputableInPolyTime natToBits encNat encBits := 
         ((ComputableInPolyTime.listTail encBool).comp
           ((ComputableInPolyTime.listReverse encBool).comp ComputableInPolyTime.bitsToList)))
   exact (h1.comp hbits).of_enc_eq fun n ↦ by
-    simp only [encBits_apply, Function.comp_apply, natToBits, dropLast_eq_rev_tail_rev]
+    simp [natToBits, List.tail_reverse]
 
 /-- Any function `f : α → β` whose encoded bitstring action is implemented by a Mathlib-`Computable`
 function `g : List Bool → List Bool` is multi-tape Turing-machine `IsComputable`. -/
@@ -105,15 +80,9 @@ theorem isComputable_of_computable_enc {α β : Type} {f : α → β}
   have hEncNat : ((Encodable.encode' ℕ).trans encNat) = encNat := by ext n; rfl
   have hh_tm : IsComputable h encNat encNat := by
     simpa [hEncNat] using hh.isComputable
-  have hg_tm : IsComputable g encBits encBits := by
-    have hcomp := poly_natToBits.isComputable.comp (hh_tm.comp poly_bitsToNat.isComputable)
-    exact (isComputable_iff.mp hcomp).elim fun k hk ↦
-      isComputable_iff.mpr ⟨k, hk.choose, hk.choose_spec.choose, hk.choose_spec.choose_spec.choose,
-        fun w ↦ by
-          simpa [Function.comp_def, h, natToBits_bitsToNat] using
-            hk.choose_spec.choose_spec.choose_spec w⟩
-  obtain ⟨k, State, hfin, tm, htm⟩ := isComputable_iff.mp hg_tm
+  obtain ⟨k, State, hfin, tm, htm⟩ :=
+    isComputable_iff.mp (poly_natToBits.isComputable.comp (hh_tm.comp poly_bitsToNat.isComputable))
   exact isComputable_iff.mpr ⟨k, State, hfin, tm, fun a ↦ by
-    simpa [encBits_apply, hfg a] using htm (encA a)⟩
+    simpa [Function.comp_def, h, natToBits_bitsToNat, encBits_apply, hfg a] using htm (encA a)⟩
 
 end Turing.MultiTapeTM

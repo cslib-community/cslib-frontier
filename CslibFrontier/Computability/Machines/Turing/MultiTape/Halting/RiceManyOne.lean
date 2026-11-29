@@ -102,10 +102,15 @@ end EmptyAndUniv
 
 section ReductionConstruction
 
-private abbrev SearchState := Option ((List Bool × List Bool) × List Bool × ℕ)
+private abbrev SearchArg := (List Bool × List Bool) × List Bool × ℕ
+
+private abbrev encSearchArg : SearchArg ↪ List Bool :=
+  encPair (encPair encBits encBits) (encPair encBits encUnary)
+
+private abbrev SearchState := Option SearchArg
 
 private abbrev encSearchState : SearchState ↪ List Bool :=
-  encOption (encPair (encPair encBits encBits) (encPair encBits encUnary))
+  encOption encSearchArg
 
 private def jointHaltStep (w₁ : List Bool) : SearchState → SearchState
   | none => none
@@ -116,61 +121,50 @@ private def jointHaltStep (w₁ : List Bool) : SearchState → SearchState
     else
       some ((u, y), x, t + 1)
 
+private theorem computableInPolyTime_universal_halted {α : Type} {encIn : α ↪ List Bool}
+    {f : α → Desc × List ℕ × ℕ} (hf : ComputableInPolyTime f encIn eInUnary) :
+    ComputableInPolyTime (fun a => (universal (f a)).2) encIn encBool :=
+  (ComputableInPolyTime.snd (encList encUnary) encBool).comp
+    (computableInPolyTime_universal.comp hf)
+
 private theorem computableInPolyTime_jointHaltStep (w₁ : List Bool) :
     ComputableInPolyTime (jointHaltStep w₁) encSearchState encSearchState := by
   have h1 : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool × ℕ =>
-        (universal (decodeDesc p.1.1, p.1.2.map eBit, p.2.2)).2)
-      (encPair (encPair encBits encBits) (encPair encBits encUnary)) encBool := by
-    have hin : ComputableInPolyTime
-        (fun p : (List Bool × List Bool) × List Bool × ℕ =>
-          (decodeDesc p.1.1, p.1.2.map eBit, p.2.2))
-        (encPair (encPair encBits encBits) (encPair encBits encUnary)) eInUnary := by
-      fun_prop
-    exact (ComputableInPolyTime.snd (encList encUnary) encBool).comp
-      (computableInPolyTime_universal.comp hin)
+      (fun p : SearchArg => (universal (decodeDesc p.1.1, p.1.2.map eBit, p.2.2)).2)
+      encSearchArg encBool :=
+    computableInPolyTime_universal_halted (by fun_prop)
   have h2 : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool × ℕ =>
-        (universal (decodeDesc w₁, p.2.1.map eBit, p.2.2)).2)
-      (encPair (encPair encBits encBits) (encPair encBits encUnary)) encBool := by
-    have hin : ComputableInPolyTime
-        (fun p : (List Bool × List Bool) × List Bool × ℕ =>
-          (decodeDesc w₁, p.2.1.map eBit, p.2.2))
-        (encPair (encPair encBits encBits) (encPair encBits encUnary)) eInUnary := by
-      fun_prop
-    exact (ComputableInPolyTime.snd (encList encUnary) encBool).comp
-      (computableInPolyTime_universal.comp hin)
+      (fun p : SearchArg => (universal (decodeDesc w₁, p.2.1.map eBit, p.2.2)).2)
+      encSearchArg encBool :=
+    computableInPolyTime_universal_halted (by fun_prop)
   have hcond : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool × ℕ =>
+      (fun p : SearchArg =>
         (universal (decodeDesc p.1.1, p.1.2.map eBit, p.2.2)).2 &&
           (universal (decodeDesc w₁, p.2.1.map eBit, p.2.2)).2)
-      (encPair (encPair encBits encBits) (encPair encBits encUnary)) encBool :=
+      encSearchArg encBool :=
     ComputableInPolyTime.bool_and' h1 h2
   have hnext : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool × ℕ =>
-        some (p.1, p.2.1, p.2.2 + 1))
-      (encPair (encPair encBits encBits) (encPair encBits encUnary)) encSearchState := by
+      (fun p : SearchArg => (some (p.1, p.2.1, p.2.2 + 1) : SearchState))
+      encSearchArg encSearchState := by
     fun_prop
   have hsome : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool × ℕ =>
+      (fun p : SearchArg =>
         if (universal (decodeDesc p.1.1, p.1.2.map eBit, p.2.2)).2 &&
             (universal (decodeDesc w₁, p.2.1.map eBit, p.2.2)).2 then
           (none : SearchState)
         else
           some (p.1, p.2.1, p.2.2 + 1))
-      (encPair (encPair encBits encBits) (encPair encBits encUnary)) encSearchState :=
+      encSearchArg encSearchState :=
     ComputableInPolyTime.ite hcond (.const none) hnext
-  let stepSome : SearchState → ((List Bool × List Bool) × List Bool × ℕ) → SearchState :=
+  let stepSome : SearchState → SearchArg → SearchState :=
     fun _ p =>
       if (universal (decodeDesc p.1.1, p.1.2.map eBit, p.2.2)).2 &&
           (universal (decodeDesc w₁, p.2.1.map eBit, p.2.2)).2 then
         none
       else
         some (p.1, p.2.1, p.2.2 + 1)
-  have hsome' : ComputableInPolyTime
-      (fun p : SearchState × ((List Bool × List Bool) × List Bool × ℕ) => stepSome p.1 p.2)
-      (encPair encSearchState (encPair (encPair encBits encBits) (encPair encBits encUnary)))
-      encSearchState :=
+  have hsome' : ComputableInPolyTime (fun p : SearchState × SearchArg => stepSome p.1 p.2)
+      (encPair encSearchState encSearchArg) encSearchState :=
     hsome.comp (ComputableInPolyTime.snd encSearchState _)
   exact (ComputableInPolyTime.optionElimWithInput (body := stepSome)
     ComputableInPolyTime.id' (.const none) hsome').of_enc_eq fun s => by
@@ -331,12 +325,6 @@ theorem rice_undecidable {𝔸 : Set (Set (List Bool))} (hsub : 𝔸 ⊆ REClass
     ¬IsDecidable (langPropertySet 𝔸) encBits := by
   rcases rice_manyOne hsub hne hprop with h | h
   · exact h.not_isDecidable not_isDecidable_haltingProblem
-  · refine h.not_isDecidable fun hdec => not_isDecidable_haltingProblem ?_
-    obtain ⟨g, hg, hgc⟩ := hdec.exists_isComputable
-    refine isDecidable_iff.mpr ⟨fun p => !g p,
-      (ComputableInPolyTime.bool_not.isComputable).comp hg, fun p => ?_⟩
-    have hp := hgc p
-    rw [Set.mem_compl_iff] at hp
-    rw [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, ← hp, not_not]
+  · exact h.not_isDecidable (mt isDecidable_compl_iff.mp not_isDecidable_haltingProblem)
 
 end Turing.MultiTapeTM
