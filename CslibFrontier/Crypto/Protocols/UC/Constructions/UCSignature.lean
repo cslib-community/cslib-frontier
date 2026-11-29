@@ -513,25 +513,38 @@ private theorem jInv_jointInit (S : WordSignatureScheme) (pk : List Bool) (c : B
     fun _ => rfl, fun _ _ _ _ h => (List.not_mem_nil h).elim,
     fun _ _ _ h => (List.not_mem_nil h).elim⟩⟩
 
-/-- No call changes the corruption status of the signer or removes a recorded forgery. -/
+/-- No call changes the corruption status of the signer or removes a recorded forgery, and a
+forgery that a call records verifies under `pk` on a message not sent to the signing oracle. -/
 private theorem sigJoint_mono (S : WordSignatureScheme) (pk sk : List Bool) (q : SigResQ)
     (ω : Joint) : ∀ x ∈ (sigJoint S pk sk q ω).eval.support,
-      x.2.led.signerCorrupt = ω.led.signerCorrupt ∧ (ω.latch.isSome → x.2.latch.isSome) := by
+      x.2.led.signerCorrupt = ω.led.signerCorrupt ∧ (ω.latch.isSome → x.2.latch.isSome) ∧
+        (ω.latch = none → ∀ m σ, x.2.latch = some (m, σ) →
+          S.verify pk m σ = true ∧ x.2.signed.contains m = false) := by
   rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;>
     simp only [sigJoint, ProbComp.eval_pure, ProbComp.eval_bind, PMF.mem_support_pure_iff,
       PMF.mem_support_bind_iff]
   · rintro x rfl
-    exact ⟨rfl, id⟩
+    exact ⟨rfl, id, fun hl m σ h => by cases hl.symm.trans h⟩
   · rintro x rfl
-    exact ⟨by dsimp only; split_ifs <;> rfl, id⟩
-  · rintro x ⟨σ, -, rfl⟩
-    exact ⟨by dsimp only; split_ifs <;> rfl, id⟩
+    exact ⟨by dsimp only; split_ifs <;> rfl, id, fun hl m σ h => by cases hl.symm.trans h⟩
+  · rintro x ⟨σ', -, rfl⟩
+    exact ⟨by dsimp only; split_ifs <;> rfl, id, fun hl m σ h => by cases hl.symm.trans h⟩
   · rintro x rfl
-    refine ⟨rfl, fun h => ?_⟩
-    dsimp only
-    split_ifs
-    · rfl
-    · exact h
+    refine ⟨rfl, fun h => ?_, fun hl m σ h => ?_⟩
+    · dsimp only
+      split_ifs
+      · rfl
+      · exact h
+    · dsimp only at h ⊢
+      by_cases hcond : (ω.latch.isNone && pk' == pk && S.verify pk' msg sig &&
+        !ω.signed.contains msg) = true
+      · simp only [hcond, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨h123, h4⟩ := Bool.and_eq_true_iff.mp hcond
+        obtain ⟨h12, h3⟩ := Bool.and_eq_true_iff.mp h123
+        rw [← h.1, ← h.2, ← beq_iff_eq.mp (Bool.and_eq_true_iff.mp h12).2]
+        exact ⟨h3, (Bool.not_eq_true' _).mp h4⟩
+      · simp only [hcond] at h
+        cases hl.symm.trans h
 
 private theorem hasSignedMsg_cons_of {pairs : List (List Bool × List Bool)} {msg₀ msg : List Bool}
     (sig : List Bool) (h : msg = msg₀ ∨ hasSignedMsg pairs msg = true) :
@@ -549,7 +562,7 @@ private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List 
       JInv S pk c x.2 ∧ (x.1.1 = x.1.2 ∨ (c = false ∧ x.2.latch.isSome)) := by
   intro x hx
   have htf : ¬(true = false) := by decide
-  obtain ⟨hmc, hml⟩ := sigJoint_mono S pk sk q ω x hx
+  obtain ⟨hmc, hml, -⟩ := sigJoint_mono S pk sk q ω x hx
   obtain ⟨hc, hω⟩ := hω
   by_cases hbad : c = false ∧ ω.latch.isSome
   · exact ⟨⟨hmc.trans hc, Or.inr ⟨hbad.1, hml hbad.2⟩⟩, Or.inr ⟨hbad.1, hml hbad.2⟩⟩
@@ -726,4 +739,217 @@ theorem eval_exec_sigProtocol_of_mem (S : WordSignatureScheme) {AdvQ AdvR : Type
   exact eval_run_sigResource_eq_sigLedger S κ h0 _
 
 end Corrupted
+
+/-! ### Honest signer -/
+
+section Honest
+
+open OracleComp (withBadFlag FlagBad)
+
+/-- The joint run with the replies of `sigResource`, frozen once a forgery is recorded: this is
+how `sigForgeMachine` answers. -/
+private noncomputable def frozenStep (S : WordSignatureScheme) (pk sk : List Bool) (q : SigResQ)
+    (ω : Joint) : PMF (sigResSpec q × Joint) :=
+  if ω.latch.isSome then PMF.pure (sigResDefault q, ω) else realStep S pk sk q ω
+
+/-- Whether the forgery recorded in `f` wins the forgery experiment, where `queried` are the
+messages sent to the signing oracle. -/
+private def forgeWins (S : WordSignatureScheme) (pk : List Bool) (f : ForgeState)
+    (queried : List (List Bool)) : Bool :=
+  !queried.contains (f.latch.getD ([], [])).1 &&
+    S.verify pk (f.latch.getD ([], [])).1 (f.latch.getD ([], [])).2
+
+/-- Unfold one call to `sigForgeMachine` and to the frozen joint run. -/
+local macro "forge_step" : tactic => `(tactic|
+  simp only [frozenStep, realStep, sigJoint, sigForgeMachine, StateT.run, Option.isSome_none,
+    Option.isSome_some, Option.isNone_none, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_const,
+    PMF.bind_bind, PMF.pure_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_query, WordSignatureScheme.signingOracle,
+    SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, *])
+
+/-- The forger's machine with the signing oracle runs a program as the frozen joint run does. -/
+private theorem runWith_runFrom_sigForgeMachine (S : WordSignatureScheme) (pk sk : List Bool)
+    {α : Type} (P : ProbOracleComp sigResSpec α) :
+    ProbOracleComp.runWith (fun q l => (S.signingOracle sk q l).eval)
+        ((sigForgeMachine S pk).runFrom P ({} : ForgeState)) [] =
+      (ProbOracleComp.runWith (frozenStep S pk sk) P (jointInit false)).map
+        (fun y => ((y.1, y.2.toForgeState), y.2.signed) :
+          α × Joint → (α × (sigForgeMachine S pk).State) × List (List Bool)) := by
+  have step : ∀ (q : SigResQ) (ω : Joint),
+      (frozenStep S pk sk q ω).map (fun (a, ω') => (a, (ω'.toForgeState, ω'.signed))) =
+        (ProbOracleComp.runWith (fun q l => (S.signingOracle sk q l).eval)
+          (((sigForgeMachine S pk).handle q).run ω.toForgeState) ω.signed).map
+            (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)) := by
+    rintro q ⟨⟨reg, signed, latch⟩, led⟩
+    rcases latch with _ | l
+    · rcases q with _ | _ | msg | ⟨pk', msg, sig⟩
+      · forge_step
+      · forge_step
+      · cases reg <;> forge_step
+      · rcases Bool.eq_false_or_eq_true (pk' == pk && S.verify pk' msg sig &&
+          !signed.contains msg) with hX | hX <;> forge_step
+    · forge_step
+  exact (ProbOracleComp.runWith_run_interpret (Hidden := ForgeState) (sigForgeMachine S pk).handle
+    _ P {} []).trans ((congrArg (PMF.map _) (ProbOracleComp.runWith_map_state (frozenStep S pk sk)
+      _ (fun ω : Joint => (ω.toForgeState, ω.signed)) step P (jointInit false)).symm).trans
+      (PMF.map_comp _ _ _))
+
+/-- A recorded forgery in the run against `sigResource` is at most as likely as a winning
+forgery in the frozen run. -/
+private theorem latch_le_forgeWins (S : WordSignatureScheme) (pk sk : List Bool) {α : Type}
+    (P : ProbOracleComp sigResSpec α) :
+    (ProbOracleComp.runWith (realStep S pk sk) P (jointInit false)).toOuterMeasure
+        {y | y.2.latch.isSome} ≤
+      ((ProbOracleComp.runWith (frozenStep S pk sk) P (jointInit false)).map
+        fun y => forgeWins S pk y.2.toForgeState y.2.signed) true := by
+  have hiub := (⟨fun q ω (hω : ¬ω.latch.isSome = true) a ω' _ => by
+      simp only [frozenStep, hω, Bool.false_eq_true, ↓reduceIte],
+    fun q ω hω x hx => by
+      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+      exact (sigJoint_mono S pk sk q ω y hy).2.1 hω,
+    fun q ω (hω : ω.latch.isSome = true) x hx => by
+      simp only [frozenStep, hω, ↓reduceIte, PMF.mem_support_pure_iff] at hx
+      rw [hx]
+      exact hω⟩ : OracleComp.IdenticalUntilBad (realStep S pk sk) (frozenStep S pk sk)
+        fun ω => ω.latch.isSome).probOracleComp
+  have hstep : ∀ q ω, (∀ m σ, ω.latch = some (m, σ) →
+      S.verify pk m σ = true ∧ ω.signed.contains m = false) → ∀ a ω',
+      (a, ω') ∈ (frozenStep S pk sk q ω).support → ∀ m σ, ω'.latch = some (m, σ) →
+        S.verify pk m σ = true ∧ ω'.signed.contains m = false := by
+    intro q ω hω a ω' hmem
+    by_cases hl : ω.latch.isSome = true
+    · simp only [frozenStep, hl, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      rw [hmem.2]
+      exact hω
+    · simp only [frozenStep, hl] at hmem
+      obtain ⟨⟨⟨aR, aI⟩, ω₁⟩, hx, he⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+      rw [← (Prod.mk.inj he).2]
+      exact (sigJoint_mono S pk sk q ω _ hx).2.2 (Option.not_isSome_iff_eq_none.mp hl)
+  refine (hiub.bad_eq P _).trans_le ((PMF.toOuterMeasure_mono _ ?_).trans_eq
+    ((PMF.toOuterMeasure_map_apply _ _ _).symm.trans (PMF.toOuterMeasure_apply_singleton _ _)))
+  rintro ⟨a, ω⟩ ⟨hl, hsupp⟩
+  obtain ⟨⟨m, σ⟩, hm⟩ : ∃ p, ω.latch = some p := Option.isSome_iff_exists.mp hl
+  obtain ⟨hv, hc⟩ := ProbOracleComp.runWith_invariant (frozenStep S pk sk) _ hstep P _
+    (fun m σ h => by cases h) a ω hsupp m σ hm
+  simp only [Set.mem_preimage, Set.mem_singleton_iff, forgeWins, hm, Option.getD_some, hc, hv,
+    Bool.not_false, Bool.and_self]
+
+open Classical in
+/-- The joint step with the reply chosen by `sel`, flagged when the two replies differ. -/
+private noncomputable def flagStep (S : WordSignatureScheme) (pk sk : List Bool)
+    (sel : (q : SigResQ) → sigResSpec q × sigResSpec q → sigResSpec q) (q : SigResQ)
+    (ω : Joint) : PMF (sigResSpec q × (Joint × Bool)) :=
+  (sigJoint S pk sk q ω).eval.map fun x => (sel q x.1, (x.2, decide (x.1.1 ≠ x.1.2)))
+
+/-- For a supported key pair, the outputs of a program against the two resources differ by at
+most the probability that the frozen run records a winning forgery. -/
+private theorem apply_runWith_le_add_forgeWins (S : WordSignatureScheme) {κ : ℕ}
+    {keys : List Bool × List Bool} (hk : keys ∈ (S.keyGen κ).eval.support)
+    (P : ProbOracleComp sigResSpec Bool) (b : Bool) :
+    ((ProbOracleComp.runWith (realStep S keys.1 keys.2) P (jointInit false)).map Prod.fst b ≤
+      (ProbOracleComp.runWith (idealStep S keys.1 keys.2) P (jointInit false)).map Prod.fst b +
+        ((ProbOracleComp.runWith (frozenStep S keys.1 keys.2) P (jointInit false)).map
+          fun y => forgeWins S keys.1 y.2.toForgeState y.2.signed) true) ∧
+    ((ProbOracleComp.runWith (idealStep S keys.1 keys.2) P (jointInit false)).map Prod.fst b ≤
+      (ProbOracleComp.runWith (realStep S keys.1 keys.2) P (jointInit false)).map Prod.fst b +
+        ((ProbOracleComp.runWith (frozenStep S keys.1 keys.2) P (jointInit false)).map
+          fun y => forgeWins S keys.1 y.2.toForgeState y.2.signed) true) := by
+  obtain ⟨pk, sk⟩ := keys
+  have hiub := ProbOracleComp.identicalUntilBad_withBadFlag
+    (flagStep S pk sk fun _ => Prod.fst) (flagStep S pk sk fun _ => Prod.snd) fun q ω a ω' => by
+      classical
+      simp only [flagStep, PMF.map_apply]
+      refine tsum_congr fun x => ?_
+      by_cases h : x.1.1 = x.1.2
+      · rw [h]
+      · have hne : ∀ r : sigResSpec q, (a, ω', false) ≠ (r, x.2, decide (x.1.1 ≠ x.1.2)) :=
+          fun r he => absurd ((Prod.mk.inj (Prod.mk.inj he).2).2.trans (decide_eq_true h))
+            (by decide)
+        simp only [hne]
+  have hR := ProbOracleComp.runWith_withBadFlag_map_fst (flagStep S pk sk fun _ => Prod.fst)
+    (realStep S pk sk) (fun q ω => PMF.map_comp _ _ _) P (jointInit false) false
+  have hI := ProbOracleComp.runWith_withBadFlag_map_fst (flagStep S pk sk fun _ => Prod.snd)
+    (idealStep S pk sk) (fun q ω => PMF.map_comp _ _ _) P (jointInit false) false
+  have hstep : ∀ q (st : Joint × Bool),
+      JInv S pk false st.1 ∧ (st.2 = true → st.1.latch.isSome) → ∀ a st',
+      (a, st') ∈ (withBadFlag (flagStep S pk sk fun _ => Prod.fst) q st).support →
+        JInv S pk false st'.1 ∧ (st'.2 = true → st'.1.latch.isSome) := by
+    rintro q ⟨ω, c⟩ ⟨hω, hc⟩ a st' hmem
+    obtain ⟨y, hy, he⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+    obtain ⟨x, hx, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+    obtain rfl := (Prod.mk.inj he).2
+    obtain ⟨hinv, hag⟩ := sigJoint_inv S hk false q ω hω x hx
+    refine ⟨hinv, fun hflag => ?_⟩
+    rcases Bool.or_eq_true_iff.mp hflag with h | h
+    · exact (sigJoint_mono S pk sk q ω x hx).2.1 (hc h)
+    · classical exact (hag.resolve_left (of_decide_eq_true h)).2
+  have hbad : (ProbOracleComp.runWith (withBadFlag (flagStep S pk sk fun _ => Prod.fst)) P
+      (jointInit false, false)).toOuterMeasure {x | FlagBad x.2} ≤
+      ((ProbOracleComp.runWith (frozenStep S pk sk) P (jointInit false)).map
+        fun y => forgeWins S pk y.2.toForgeState y.2.signed) true := by
+    refine le_trans ?_ (latch_le_forgeWins S pk sk P)
+    rw [← hR, PMF.toOuterMeasure_map_apply]
+    refine PMF.toOuterMeasure_mono _ ?_
+    rintro ⟨a, ω, c⟩ ⟨hc, hsupp⟩
+    exact (ProbOracleComp.runWith_invariant _ (fun st : Joint × Bool =>
+      JInv S pk false st.1 ∧ (st.2 = true → st.1.latch.isSome)) hstep P _
+      ⟨jInv_jointInit S pk false, fun h => absurd h (by decide)⟩ a (ω, c) hsupp).2 hc
+  have h₁ := hiub.bind_apply_le P (jointInit false, false)
+    (PMF.pure ∘ (Prod.fst ∘ Prod.map id Prod.fst)) b
+  have h₂ := hiub.symm.bind_apply_le P (jointInit false, false)
+    (PMF.pure ∘ (Prod.fst ∘ Prod.map id Prod.fst)) b
+  rw [← hiub.bad_eq P (jointInit false, false)] at h₂
+  rw [PMF.bind_pure_comp, PMF.bind_pure_comp, ← PMF.map_comp, ← PMF.map_comp, hR, hI] at h₁ h₂
+  exact ⟨h₁.trans (add_le_add le_rfl hbad), h₂.trans (add_le_add le_rfl hbad)⟩
+
+/-- **Honest signer.** With an honest signer, the distinguishing advantage of every environment
+and adversary between the signature protocol and `fsig` with the black-box simulator is at most
+the probability that `ucForger` wins the chosen-message forgery experiment of `S`. -/
+theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit AdvQ AdvR) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (Z : Environment 2 SigInput SigOutput AdvQ AdvR)
+    (draw : Computational.Sampler) (κ : ℕ) :
+    Game.advantage (Computational.sampled (exec (sigProtocol S) A C Z) draw κ)
+        (Computational.sampled (exec fsig.toProtocol (compSim (sigSim S) A) C Z) draw κ) ≤
+      Game.succProbability (S.eufCmaGame (ucForger S C (absorbAdversary C A Z) draw) κ).eval := by
+  have hreal : ∀ z, (exec (sigProtocol S) A C Z κ z).eval = (S.keyGen κ).eval.bind fun keys =>
+      (ProbOracleComp.runWith (realStep S keys.1 keys.2)
+        ((routeCorrupt C (sigHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
+        (jointInit false)).map Prod.fst := fun z => by
+    rw [sigProtocol, HybridFunctionality.exec_close]
+    exact eval_run_sigResource S κ false _
+  have hideal : ∀ z, (exec fsig.toProtocol (compSim (sigSim S) A) C Z κ z).eval =
+      (S.keyGen κ).eval.bind fun keys => (ProbOracleComp.runWith (idealStep S keys.1 keys.2)
+        ((routeCorrupt C (sigHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
+        (jointInit false)).map Prod.fst := fun z => by
+    rw [exec_compSim, eval_exec_fsig_sigSim, eval_run_sigLedger, decide_eq_false h0]
+  have hgame : (S.eufCmaGame (ucForger S C (absorbAdversary C A Z) draw) κ).eval =
+      (draw κ).eval.bind fun z => (S.keyGen κ).eval.bind fun keys =>
+        (ProbOracleComp.runWith (frozenStep S keys.1 keys.2)
+          ((routeCorrupt C (sigHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
+          (jointInit false)).map fun y => forgeWins S keys.1 y.2.toForgeState y.2.signed := by
+    refine Eq.trans ?_ (PMF.bind_comm _ _ _)
+    rw [WordSignatureScheme.eufCmaGame, ProbComp.eval_bind]
+    refine congrArg _ (funext fun keys => ?_)
+    rw [ProbComp.eval_bind, ProbOracleComp.eval_run_interpret_eq_runWith]
+    refine Eq.trans (Probability.PMF.bind_congr_on_support _ _ (fun out => PMF.pure
+      (!out.2.contains out.1.1 && S.verify keys.1 out.1.1 out.1.2))
+      fun ⟨⟨m, σ⟩, l⟩ _ => ProbComp.eval_pure _) ?_
+    simp only [ucForger, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+      ProbOracleComp.runWith_pure, runWith_runFrom_sigForgeMachine, PMF.bind_bind, PMF.bind_map,
+      PMF.pure_bind, Function.comp_def]
+    exact congrArg _ (funext fun z => PMF.bind_pure_comp _ _)
+  refine NNReal.coe_le_coe.mp ?_
+  rw [Game.coe_succProbability, hgame]
+  refine Game.advantage_le_of_apply_le (PMF.apply_ne_top _ _) ?_ ?_ <;>
+    rw [Computational.sampled, Computational.sampled] <;> simp only [hreal, hideal]
+  · exact Probability.PMF.bind_apply_le_add_on_support _ _ fun z _ =>
+      Probability.PMF.bind_apply_le_add_on_support _ _ fun keys hk =>
+        (apply_runWith_le_add_forgeWins S hk _ true).1
+  · exact Probability.PMF.bind_apply_le_add_on_support _ _ fun z _ =>
+      Probability.PMF.bind_apply_le_add_on_support _ _ fun keys hk =>
+        (apply_runWith_le_add_forgeWins S hk _ true).2
+
+end Honest
 end Cslib.Crypto.Protocols.UC
