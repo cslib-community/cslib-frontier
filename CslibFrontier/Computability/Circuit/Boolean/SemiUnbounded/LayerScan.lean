@@ -13,12 +13,13 @@ import Mathlib.Data.Finset.Card
 /-!
 # Running the proof-tree tally scan
 
-Traverse a list of gates of one layer, carrying a count and total weight. Skip gates that
-have no supplied certificate. Reject if a supplied certificate fails to replay. For a
-duplicate-free enumeration, the two final counters match the transcript tally.
+Traverse a list of gates of one layer, carrying a count, total weight and optional weight of
+a distinguished gate. Skip gates that have no supplied certificate. Reject if a supplied
+certificate fails to replay. For a duplicate-free enumeration, the counters match the transcript
+tally and the distinguished weight comes from its replay.
 
 This is the executable tally loop in van Melkebeek and Prakriya [VanMelkebeekPrakriya2019],
-preprint Appendix A, Algorithm 2, lines 1–12, with the target gate's output omitted.
+preprint Appendix A, Algorithm 2, lines 1–12.
 -/
 
 public section
@@ -29,44 +30,49 @@ namespace Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
 variable {G : Type*} {C : LayeredSemiUnboundedCircuit G} {k : ℕ}
 
-/-- The two running counters in the layer scan. -/
+/-- The running tally and the distinguished gate's weight in the layer scan. -/
 structure LayerScanTally where
   /-- Number of selected gates checked so far. -/
   count : ℕ
   /-- Total weight of the checked replay trees. -/
   total : ℕ
+  /-- Weight found for the distinguished gate, if its certificate has been replayed. -/
+  targetWeight : Option ℕ
 
-/-- Check each selected replay and accumulate the count and weight sum. -/
-@[expose] def LayerChoices.scan [DecidableRel C.orChild] (w : G → ℕ)
-    (branch : LayerChoices C k) :
+/-- Check the selected replays, accumulating their tally and recording the target weight. -/
+@[expose] def LayerChoices.scan [DecidableEq G] [DecidableRel C.orChild] (w : G → ℕ)
+    (branch : LayerChoices C k) (target : {g // C.layer g = k}) :
     List {g // C.layer g = k} → LayerScanTally → Option LayerScanTally
   | [], tally => some tally
   | g :: gates, tally =>
     match branch g with
-    | none => branch.scan w gates tally
+    | none => branch.scan w target gates tally
     | some choices => do
       let weight ← replayAtLayerGate w g choices
-      branch.scan w gates ⟨tally.count + 1, tally.total + weight⟩
+      let targetWeight := if g = target then some weight else tally.targetWeight
+      branch.scan w target gates ⟨tally.count + 1, tally.total + weight, targetWeight⟩
 
 open Classical in
-private theorem LayerChoices.scan_eq_some_iff [DecidableRel C.orChild] (w : G → ℕ)
-    (branch : LayerChoices C k) (gates : List {g // C.layer g = k}) (hn : gates.Nodup)
+private theorem LayerChoices.scan_eq_some_iff [DecidableEq G] [DecidableRel C.orChild]
+    (w : G → ℕ) (branch : LayerChoices C k) (target : {g // C.layer g = k})
+    (gates : List {g // C.layer g = k}) (hn : gates.Nodup)
     (start finish : LayerScanTally) :
     let selected := gates.toFinset.filter fun g => (branch g).isSome
     let value := fun g : {g // C.layer g = k} =>
       (branch g).bind (replayAtLayerGate w g)
-    branch.scan w gates start = some finish ↔
+    branch.scan w target gates start = some finish ↔
       (∀ g ∈ selected, (value g).isSome) ∧
         finish.count = start.count + selected.card ∧
-        finish.total = start.total + ∑ g ∈ selected, (value g).getD 0 := by
+        finish.total = start.total + ∑ g ∈ selected, (value g).getD 0 ∧
+        finish.targetWeight = (if target ∈ selected then value target else start.targetWeight) := by
   induction gates generalizing start with
   | nil =>
       cases start
       cases finish
       simp only [LayerChoices.scan, Option.some.injEq, List.toFinset_nil, Finset.filter_empty,
         Finset.notMem_empty, false_implies, implies_true, Finset.card_empty, Nat.add_zero,
-        Finset.sum_empty, true_and, LayerScanTally.mk.injEq]
-      exact and_congr eq_comm eq_comm
+        Finset.sum_empty, true_and, LayerScanTally.mk.injEq, ite_false]
+      exact and_congr eq_comm (and_congr eq_comm eq_comm)
   | cons g rest ih =>
     have hnrest := (List.nodup_cons.mp hn).2
     have hg : g ∉ rest.toFinset := by
@@ -87,19 +93,55 @@ private theorem LayerChoices.scan_eq_some_iff [DecidableRel C.orChild] (w : G �
       cases hr : replayAtLayerGate w g choices with
       | none => simp
       | some weight =>
-        simp [ih hnrest, selected, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
+        by_cases htarget : g = target
+        · subst target
+          simp [ih hnrest, selected, hnot, hbranch, hr, Nat.add_assoc, Nat.add_left_comm,
+            Nat.add_comm]
+        · simp [ih hnrest, selected, htarget, Ne.symm htarget, Nat.add_assoc, Nat.add_left_comm,
+            Nat.add_comm]
 
-/-- A complete, duplicate-free scan returns the exact expected counters precisely
-when the supplied transcript passes the layer replay checks. -/
-theorem LayerChoices.scan_eq_iff_passes [Fintype G] [DecidableRel C.orChild]
-    (w : G → ℕ) (branch : LayerChoices C k) (gates : List {g // C.layer g = k})
-    (hn : gates.Nodup) (hall : ∀ g, g ∈ gates) (expected : LayerScanTally) :
-    branch.scan w gates ⟨0, 0⟩ = some expected ↔
-      branch.Passes w expected.count expected.total := by
+/-- A complete scan checks the tally and returns the target's replayed weight when selected. -/
+theorem LayerChoices.scan_eq_iff_passes [Fintype G] [DecidableEq G] [DecidableRel C.orChild]
+    (w : G → ℕ) (branch : LayerChoices C k) (target : {g // C.layer g = k})
+    (gates : List {g // C.layer g = k}) (hn : gates.Nodup) (hall : ∀ g, g ∈ gates)
+    (expected : LayerScanTally) :
+    branch.scan w target gates ⟨0, 0, none⟩ = some expected ↔
+      branch.Passes w expected.count expected.total ∧
+        expected.targetWeight = (branch target).bind (replayAtLayerGate w target) := by
   classical
   have hfull : gates.toFinset = univ := eq_univ_of_forall fun g => List.mem_toFinset.mpr (hall g)
-  have h := scan_eq_some_iff w branch gates hn ⟨0, 0⟩ expected
+  have h := scan_eq_some_iff w branch target gates hn ⟨0, 0, none⟩ expected
   dsimp only at h
-  simpa only [hfull, Nat.zero_add, LayerChoices.Passes, eq_comm] using h
+  have htarget : (if target ∈ univ.filter (fun g => (branch g).isSome) then
+      (branch target).bind (replayAtLayerGate w target) else none) =
+      (branch target).bind (replayAtLayerGate w target) := by
+    cases hc : branch target <;> simp [hc]
+  rw [hfull, htarget] at h
+  simpa only [Nat.zero_add, LayerChoices.Passes, eq_comm, and_assoc] using h
+
+/-- In a min-isolated layer, the reference tally admits exactly one successful scan and the
+scan returns the target's minimum weight whenever the target evaluates to true. -/
+theorem existsUnique_layerScan_of_min_isolation [Fintype G] [DecidableEq G] [DecidableRel C.orChild]
+    (w : G → ℕ) (target : {g // C.layer g = k}) (gates : List {g // C.layer g = k})
+    (hn : gates.Nodup) (hall : ∀ g, g ∈ gates)
+    (hisolated : ∀ g : {g // C.layer g = k}, C.Eval g.val →
+      ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p) :
+    let minimum := LayerTranscript.minimum C k w
+    ∃! branch : LayerChoices C k,
+      branch.scan w target gates ⟨0, 0, none⟩ =
+        some ⟨minimum.selected.card, ∑ g ∈ minimum.selected, minimum.weightAt w g,
+          (minimum target).map (ProofTree.weight w)⟩ := by
+  let minimum := LayerTranscript.minimum C k w
+  let expected : LayerScanTally :=
+    ⟨minimum.selected.card, ∑ g ∈ minimum.selected, minimum.weightAt w g,
+      (minimum target).map (ProofTree.weight w)⟩
+  have hscan (branch : LayerChoices C k) :
+      branch.scan w target gates ⟨0, 0, none⟩ = some expected ↔
+        branch.Passes w expected.count expected.total := by
+    rw [branch.scan_eq_iff_passes w target gates hn hall expected]
+    exact ⟨And.left, fun h =>
+      ⟨h, (branch.replayAt_eq_minimum_of_passes w target hisolated h).symm⟩⟩
+  exact (existsUnique_congr hscan).mpr (existsUnique_layerChoices_of_min_isolation w hisolated)
+
 
 end Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit

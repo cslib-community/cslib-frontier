@@ -267,17 +267,23 @@ example :
 open Classical in
 example :
     LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => some [3])
-      [⟨6, rfl⟩] ⟨0, 0⟩ = some ⟨1, 4⟩ := by
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = some ⟨1, 4, some 4⟩ := by
   have h : replayAtLayerGate (C := exCircuit) (k := 2) (fun _ => 1) ⟨6, rfl⟩ [3] = some 4 :=
     pt6Via3.replay_choices_of_layer (fun _ => 1)
   simp only [LayerChoices.scan, h]
   rfl
 
+-- A skipped target has no recorded weight.
+open Classical in
+example :
+    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => none)
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = some ⟨0, 0, none⟩ := rfl
+
 -- A selected gate whose certificate is missing fails the scan.
 open Classical in
 example :
     LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 0) (fun _ => some [])
-      [⟨6, rfl⟩] ⟨0, 0⟩ = none := by
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = none := by
   simp only [LayerChoices.scan]
   rfl
 
