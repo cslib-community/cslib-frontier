@@ -543,6 +543,12 @@ recomputed from `G` and `P`, are accepted as positive semidefinite. -/
 
 variable {c G}
 
+/-- An accepted decay certificate certifies that the model `G` is well formed. -/
+theorem check_model_of_check (h : c.check G = true) : G.check = true := by
+  cases hG : G.check
+  · simp [check, hG] at h
+  · rfl
+
 /-- **Soundness of the dense decay checker.** If the kernel accepts `c` for `G`, the decay
 inequalities hold for the real system of `G` and the real matrix `P`, with `τ = tr (Bᵀ P B)`
 computed exactly on rows. The bounds then follow from `DecayInequalities`: stability
