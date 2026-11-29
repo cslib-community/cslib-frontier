@@ -449,22 +449,22 @@ variable [Fintype N] [Fintype Y] [Nonempty Y]
 /-- A candidate at an unused nonce must guess the independent uniform pad. This bound on the
 ideal verification step uses no assumption on the hash family. -/
 theorem seed_uniform_checkNonceSUF_freshNonce_le (seed : PMF K) (hash : K → M → Y)
-    (tr : List ((M × N) × Y)) (out : (M × N) × Y)
-    (hx : out.1.2 ∉ tr.map (fun e => e.1.2)) :
+    (tr : List ((M × N) × Y)) {m : M} {x : N} {t : Y}
+    (hx : x ∉ tr.map (fun ((_, nonce), _) => nonce)) :
     (seed.bind fun k =>
       (PMF.uniformOfFintype (N → Y)).bind fun table =>
-        PMF.pure (checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)) true ≤
+        PMF.pure (checkNonceSUF hash k (reconstructPadFn hash k tr table) tr ((m, x), t))) true ≤
       (Fintype.card Y : ℝ≥0∞)⁻¹ := by
   rw [PMF.bind_apply]
   refine tsum_mul_le_of_forall_le seed fun k => ?_
   refine (bind_apply_mono_on_support (PMF.uniformOfFintype (N → Y))
-    (g := fun table => PMF.pure (verify hash k (table out.1.2) out.1.1 out.2)) true
+    (g := fun table => PMF.pure (verify hash k (table x) m t)) true
     fun table _ => ?_).trans_eq ?_
   · simp only [checkNonceSUF, reconstructPadFn_apply_of_not_mem hash k hx]
-    cases decide (tr.map (fun e => e.1.2)).Nodup && !tr.contains out <;> simp
-  · rw [PMF.bind_uniformOfFintype_update out.1.2]
+    cases decide (tr.map (fun e => e.1.2)).Nodup && !tr.contains ((m, x), t) <;> simp
+  · rw [PMF.bind_uniformOfFintype_update x]
     simpa only [Function.update_self, PMF.bind_const] using
-      uniform_bind_verify_apply_true hash k out.1.1 out.2
+      uniform_bind_verify_apply_true hash k m t
 
 /-- Under `IsDeltaUniversalHash seed hash ε`, for any fixed transcript `tr` and candidate forgery
 `out = ((m', x'), t')`, the probability over `k ← seed` and `table ← PMF.uniformOfFintype (N → Y)`
@@ -490,7 +490,7 @@ theorem seed_uniform_checkNonceSUF_le {seed : PMF K} {hash : K → M → Y} {ε 
         obtain ⟨hne, hdiff⟩ := difference_of_checkNonceSUF_reusedNonce hash k tr table he hcheck
         simp [hne, (add_recovered_offset_eq_iff (hash k m) (hash k out.1.1) t out.2).mpr hdiff]
       simpa only [PMF.map, Function.comp_def, PMF.bind_const] using hpoint
-    · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash tr out hx).trans (le_max_right _ _)
+    · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash tr hx).trans (le_max_right _ _)
   · simp [checkNonceSUF, hnodup]
 
 /-- The ideal nonce-based Carter–Wegman SUF-CMA experiment ([BonehShoup2023], Section 7.5.1,
