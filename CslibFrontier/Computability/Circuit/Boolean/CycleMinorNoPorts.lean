@@ -21,7 +21,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 
 In the no-ports case, the manuscript of #8623
 [Anonymous, Appendix A][Anonymous2026MultilinearCircuits] bounds the number `L` of cuts in a common
-list writing every minor table `T_C` as a sum of products:
+list writing every Vandermonde minor table `T_C` as a sum of products:
 `log (2 L) = Ω(√d / log (2 d) ^ (5 / 4))`, the sharper form of its Proposition 12. This file proves
 that bound (`Cslib.Circuits.noPortsCutBound_of_noPortsSources`) from the statements it uses,
 collected in `Cslib.Circuits.NoPortsSources`. These are results of [OpenAI2026HamiltonianPermanent],
@@ -33,15 +33,16 @@ proves from further results of that paper:
   `|a_{ji}| ≤ ‖z_{ji}‖`, `‖z_{ji}‖² = O(m + q)` and `∑ i, a_{ji} ≥ c d / √m`, where `m = log (2 d)`
   and `q = log (2 L)`;
 * **the price of a sum of cut products** (Lemmas 2.2 and 11.1 and weighted transport): for every
-  displacement `τ ≥ 0` of the suppliers, the weighted price of every `T_C` is at most the transport
-  cost `∑ i, A(r_{ji}, t_i)` of some cut `j` plus `O(√m q)`, where `A(r, t) = r log (1 + e^{t/r})`
-  (`Real.transportCost`) and `r_{ji}² = 1 - 2 τ a_{ji} + τ² ‖z_{ji}‖²` by the cone law;
+  displacement `τ ≥ 0` of the suppliers, the weighted price of every Vandermonde minor table `T_C`,
+  at distinct parameters, is at most the transport cost `∑ i, A(r_{ji}, t_i)` of some cut `j` plus
+  `O(√m q)`, where `A(r, t) = r log (1 + e^{t/r})` (`Real.transportCost`) and
+  `r_{ji}² = 1 - 2 τ a_{ji} + τ² ‖z_{ji}‖²` by the cone law;
 * **the one-bias-per-site bound** (`Cslib.Circuits.BiasBound`): for biases `θ_i` independent and
   uniform on the `d²` midpoints of `[-M, M]`, `M = 100 m`, with probability at least `3/4` some
-  `T_C` has weighted price at least `S(θ) - B M log d`, where `S(θ) = ∑ i, A(1, θ_i)`. This is a
-  variant of Lemma 11 of the manuscript, which draws the biases from `d` midpoints and succeeds with
-  probability `7/8`; both follow from the flags of [OpenAI2026HamiltonianPermanent, Sections 9–10]
-  by the same argument.
+  Vandermonde minor table `T_C`, at distinct parameters, has weighted price at least
+  `S(θ) - B M log d`, where `S(θ) = ∑ i, A(1, θ_i)`. This is a variant of Lemma 11 of the
+  manuscript, which draws the biases from `d` midpoints and succeeds with probability `7/8`; both
+  follow from the flags of [OpenAI2026HamiltonianPermanent, Sections 9–10] by the same argument.
 
 The proof is that of Appendix A of the manuscript. Choose biases for which every cut saves
 `τ ∑ i, a_{ji} h(θ_i)` in transport, where `h = ∂_r A(1, ·)` is the entropy
@@ -113,31 +114,34 @@ structure CutPricing (K : Type*) [Field K] (d L : ℕ) where
 
 /-- The bounds of a lamp certificate with constants `lamp`, `radius` and `sharing`: the suppliers
 have squared norms at most `radius (m + q)`, every cut has total pairing at least `lamp d / √m`, and
-for every displacement `τ ≥ 0` every weighted price is at most the transport cost of some cut plus
-`sharing √m q`, where `m = log (2 d)` and `q = log (2 L)`. -/
+for every displacement `τ ≥ 0` the weighted price of every Vandermonde minor table, at distinct
+parameters `v`, is at most the transport cost of some cut plus `sharing √m q`, where
+`m = log (2 d)` and `q = log (2 L)`. -/
 @[expose] def CutPricing.Certifies {K : Type*} [Field K] {d L : ℕ} (P : CutPricing K d L)
     (lamp radius sharing : ℝ) : Prop :=
   (∀ j i, P.supplierNorm j i ^ 2 ≤ radius * (log (2 * d) + log (2 * L))) ∧
     (∀ j, lamp * d / √(log (2 * d)) ≤ ∑ i, P.pairing j i) ∧
-    ∀ (t : Fin d → ℝ) C (τ : ℝ), 0 ≤ τ → ∃ j, P.price t C ≤
+    ∀ (t : Fin d → ℝ) (v : Fin d → K), Function.Injective v → ∀ τ : ℝ, 0 ≤ τ →
+      ∃ j, P.price t (Matrix.rectVandermonde v 1 (d / 2)).transpose ≤
       (∑ i, transportCost (supplyDistance τ (P.pairing j i) (P.supplierNorm j i)) (t i)) +
         sharing * √(log (2 * d)) * log (2 * L)
 
 open scoped Classical in
 /-- **The one-bias-per-site bound**, a variant of
 [Anonymous, Lemma 11][Anonymous2026MultilinearCircuits] with `d²` grid points: for biases uniform on
-the grid, with probability at least `3/4` some minor table has weighted price at least
-`S(θ) - B M log d`. -/
-@[expose] def BiasBound {K : Type*} (d : ℕ) (B : ℝ)
+the grid, with probability at least `3/4` some Vandermonde minor table, at distinct parameters `v`,
+has weighted price at least `S(θ) - B M log d`. -/
+@[expose] def BiasBound {K : Type*} [CommRing K] (d : ℕ) (B : ℝ)
     (price : (Fin d → ℝ) → Matrix (Fin (d / 2)) (Fin d) K → ℝ) : Prop :=
   (3 / 4 : ℝ) * Fintype.card (Fin d → Fin (d ^ 2)) ≤
-    #{θ : Fin d → Fin (d ^ 2) | ∃ C, transportBudget (biasOf d θ) - B * biasRange d * log d ≤
-      price (biasOf d θ) C}
+    #{θ : Fin d → Fin (d ^ 2) | ∃ v : Fin d → K, Function.Injective v ∧
+      transportBudget (biasOf d θ) - B * biasRange d * log d ≤
+        price (biasOf d θ) (Matrix.rectVandermonde v 1 (d / 2)).transpose}
 
 /-- **The no-ports sources.** For every list of `L` cuts with both sides of at least `d / 3`
-coordinates writing every minor table as a sum of products, the lamp certificate and the weighted
-prices of [OpenAI2026HamiltonianPermanent] supply a `Cslib.Circuits.CutPricing` with the bounds
-used by the manuscript, with absolute constants, for every large `d`. -/
+coordinates writing every Vandermonde minor table as a sum of products, the lamp certificate and the
+weighted prices of [OpenAI2026HamiltonianPermanent] supply a `Cslib.Circuits.CutPricing` with the
+bounds used by the manuscript, with absolute constants, for every large `d`. -/
 structure NoPortsSources (K : Type*) [Field K] where
   /-- The lamp constant `c` in `∑ i, a_{ji} ≥ c d / √m`. -/
   lamp : ℝ
@@ -153,8 +157,20 @@ structure NoPortsSources (K : Type*) [Field K] where
   bias_nonneg : 0 ≤ bias
   /-- The certificate for one list of cuts, for every large `d`. -/
   exists_cutPricing : ∀ᶠ d : ℕ in atTop, ∀ L : ℕ, Even d →
-    CutRepresentable K d (d ⌈/⌉ 3) (d - d ⌈/⌉ 3) L →
+    VandermondeCutRepresentable K d (d ⌈/⌉ 3) (d - d ⌈/⌉ 3) L →
     ∃ P : CutPricing K d L, P.Certifies lamp radius sharing ∧ BiasBound d bias P.price
+
+/-- The one-bias-per-site bound supplies distinct parameters. -/
+private theorem BiasBound.exists_injective {K : Type*} [CommRing K] {d : ℕ} {B : ℝ}
+    {price : (Fin d → ℝ) → Matrix (Fin (d / 2)) (Fin d) K → ℝ} (h : BiasBound d B price)
+    (hd : 0 < d) : ∃ v : Fin d → K, Function.Injective v := by
+  classical
+  unfold BiasBound at h
+  have : Nonempty (Fin (d ^ 2)) := ⟨⟨0, by positivity⟩⟩
+  have hpos : (0 : ℝ) < Fintype.card (Fin d → Fin (d ^ 2)) := by exact_mod_cast Fintype.card_pos
+  obtain ⟨θ, hθ⟩ := Finset.card_pos.mp (by exact_mod_cast (by positivity : (0 : ℝ) < _).trans_le h)
+  obtain ⟨v, hv, -⟩ := (Finset.mem_filter.mp hθ).2
+  exact ⟨v, hv⟩
 
 /-! ### The saving of one site -/
 
@@ -261,7 +277,9 @@ theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) (P : Cut
       (∀ j, t₀ ≤ ∑ i, P.pairing j i * softplusEntropy (biasOf d θ i)) ∧
       ∑ i, logisticEnvelope (biasOf d θ i) ≤
         8 * d * 𝔼 ℓ, logisticEnvelope (midpointGrid (d ^ 2) (biasRange d) ℓ) ∧
-      ∃ C, transportBudget (biasOf d θ) - B * biasRange d * log d ≤ P.price (biasOf d θ) C := by
+      ∃ v : Fin d → K, Function.Injective v ∧
+        transportBudget (biasOf d θ) - B * biasRange d * log d ≤
+          P.price (biasOf d θ) (Matrix.rectVandermonde v 1 (d / 2)).transpose := by
   have : NeZero (d ^ 2) := ⟨by positivity⟩
   set g : Fin (d ^ 2) → ℝ := midpointGrid (d ^ 2) (biasRange d)
   obtain ⟨μ, hμ⟩ : ∃ μ, 𝔼 ℓ, softplusEntropy (g ℓ) = μ := ⟨_, rfl⟩
@@ -353,8 +371,9 @@ theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) (P : Cut
     nlinarith
   -- Counting.
   classical
-  let good : Finset Θ := {θ | ∃ C, transportBudget (biasOf d θ) - B * biasRange d * log d ≤
-    P.price (biasOf d θ) C}
+  let good : Finset Θ := {θ | ∃ v : Fin d → K, Function.Injective v ∧
+    transportBudget (biasOf d θ) - B * biasRange d * log d ≤
+      P.price (biasOf d θ) (Matrix.rectVandermonde v 1 (d / 2)).transpose}
   have hgood : (3 / 4 : ℝ) * N ≤ good.card := hbias
   have hU : ((univ.biUnion bad).card : ℝ) ≤ L * (X * N) := by
     calc ((univ.biUnion bad).card : ℝ) ≤ ∑ j : Fin L, ((bad j).card : ℝ) := by
@@ -410,7 +429,8 @@ private theorem eventually_mul_pow_le (A : ℝ) (k j : ℕ) (hj : 0 < j) :
 
 /-- **The no-ports cut bound** [Anonymous, Appendix A][Anonymous2026MultilinearCircuits]: the
 sources of `Cslib.Circuits.NoPortsSources` give `η √d ≤ log (2 d) ^ (5/4) log (2 L)` for every list
-of `L` balanced cuts writing every minor table as a sum of products, for every large even `d`. -/
+of `L` balanced cuts writing every Vandermonde minor table as a sum of products, for every large
+even `d`. -/
 theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSources K) :
     NoPortsCutBound K := by
   obtain ⟨c, hc, Cr, hCr, Cs, hCs, B, hB, hcert⟩ := S
@@ -464,7 +484,8 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
     rw [← hy, ← rpow_natCast, ← rpow_mul hm0, sqrt_eq_rpow]; norm_num
   have hlogd : log d ≤ m := by rw [← hm]; exact log_le_log hdpos (by linarith only [hd])
   -- At least one cut.
-  obtain ⟨j0, -⟩ := hprice 0 0 0 le_rfl
+  obtain ⟨v0, hv0⟩ := hbias.exists_injective (by omega)
+  obtain ⟨j0, -⟩ := hprice 0 v0 hv0 0 le_rfl
   have hL1 : (1 : ℝ) ≤ L := by
     exact_mod_cast Nat.one_le_iff_ne_zero.mpr (by rintro rfl; exact j0.elim0)
   have hq0 : 0 < q := by rw [← hq]; exact log_pos (by linarith only [hL1])
@@ -682,10 +703,10 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
     calc 2 * T = 1 / (800 * m) * (c * d / y ^ 2) := by
           rw [← hT, ← hy4, ← hx2]; field_simp; ring
       _ ≤ _ := mul_le_mul hμ hl (by positivity) (hμ0.trans hμ)
-  obtain ⟨θ, hθ1, hθ2, C, hC⟩ := exists_good_bias (by omega : 0 < d) P hR2' hT0 hmean
+  obtain ⟨θ, hθ1, hθ2, v, hv, hC⟩ := exists_good_bias (by omega : 0 < d) P hR2' hT0 hmean
     (by rw [hEdef]; exact hunion) hbias
   rw [hEdef] at hθ2
-  obtain ⟨j, hj⟩ := hprice (biasOf d θ) C τ hτ0
+  obtain ⟨j, hj⟩ := hprice (biasOf d θ) v hv τ hτ0
   rw [hsqm] at hj
   -- The saving of cut `j`.
   have hsite (i : Fin d) : transportCost (supplyDistance τ (P.pairing j i) (P.supplierNorm j i))
