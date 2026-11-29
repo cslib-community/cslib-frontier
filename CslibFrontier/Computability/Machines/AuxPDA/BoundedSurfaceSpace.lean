@@ -45,7 +45,7 @@ private theorem boundedWorkTapeWord_inSpace {α : Type} {enc : α ↪ List Bool}
     ComputableInSpace (fun x => boundedWorkTapeWord k (s x) i.val (contents x))
       enc encNat budget := by
   have hwords := workTapeRadix_inSpace hs hRadius
-  simp only [boundedWorkTapeWord, surfaceRadixDigit]
+  simp only [boundedWorkTapeWord, Cslib.Radix.digit_eq_div_pow_mod]
   fun_prop
 
 /-- Compute the exact surface count with a budget covering the radius and the binary input
@@ -134,7 +134,7 @@ theorem BoundedSurfaceDigits.workHead_inSpace {α : Type} {enc : α ↪ List Boo
     (hs : ComputableInSpace s enc encNat budget) :
     ComputableInSpace (fun x => (d x).workHead k (s x) i.val) enc encNat budget := by
   have hpos := encBoundedSurfaceDigits_workPositions_budget hd
-  simp only [BoundedSurfaceDigits.workHead, surfaceRadixDigit]
+  simp only [BoundedSurfaceDigits.workHead, Cslib.Radix.digit_eq_div_pow_mod]
   fun_prop
 
 private theorem workCellWeight_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -158,8 +158,8 @@ theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List B
   have htape := boundedWorkTapeWord_inSpace i
     (encBoundedSurfaceDigits_workContents_budget hd) hs hRadius
   have hpow := workCellWeight_inSpace i hd hs hRadius
-  simp only [BoundedSurfaceDigits.workSymbol, surfaceRadixDigit]
-  exact budget_natDiv (budget_natMod htape (budget_natMul hpow (budget_const 3))) hpow
+  simp only [BoundedSurfaceDigits.workSymbol, Cslib.Radix.digit_eq_div_pow_mod]
+  exact budget_natMod (budget_natDiv htape hpow) (budget_const 3)
 
 /-- Compute the selected work tape's ternary word after a write within the supplied budget. -/
 theorem BoundedSurfaceDigits.writtenWorkTapeWord_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -172,7 +172,7 @@ theorem BoundedSurfaceDigits.writtenWorkTapeWord_inSpace {α : Type} {enc : α �
   have htape := boundedWorkTapeWord_inSpace i
     (encBoundedSurfaceDigits_workContents_budget hd) hs hRadius
   have hcell := workCellWeight_inSpace i hd hs hRadius
-  simp only [BoundedSurfaceDigits.writtenWorkTapeWord, surfaceRadixReplace, surfaceRadixDigit]
+  simp only [BoundedSurfaceDigits.writtenWorkTapeWord, surfaceRadixReplace, Cslib.Radix.digit_eq_div_pow_mod]
   fun_prop
 
 private theorem boundedWorkHeadMove_inSpace {α : Type} {enc : α ↪ List Bool}

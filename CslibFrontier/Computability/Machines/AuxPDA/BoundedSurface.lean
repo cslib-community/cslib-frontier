@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Computability.Machines.AuxPDA.Surface
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
@@ -283,38 +284,36 @@ private def finFunEquivFin : (k m : ℕ) → (Fin k → Fin m) ≃ Fin (m ^ k)
     split.trans ((Equiv.prodCongr (Equiv.refl _) (finFunEquivFin k m)).trans
       (finProdFinEquiv.trans (finCongr (by rw [pow_succ']))))
 
-/-- Read a digit with `remaining` less significant digits after it. -/
-@[expose] def surfaceRadixDigit (radix remaining code : ℕ) : ℕ :=
-  code % (radix ^ remaining * radix) / radix ^ remaining
-
 private theorem finFunEquivFin_succ_val {k m : ℕ} (f : Fin (k + 1) → Fin m) :
     (finFunEquivFin (k + 1) m f).val =
       (finFunEquivFin k m (fun i => f i.succ)).val + m ^ k * (f 0).val := rfl
 
 private theorem finFunEquivFin_digit {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) :
-    surfaceRadixDigit m (k - 1 - i.val) (finFunEquivFin k m f).val = (f i).val := by
+    Cslib.Radix.digit m (finFunEquivFin k m f).val (k - 1 - i.val) = (f i).val := by
   induction k with
   | zero => exact i.elim0
   | succ k ih =>
     refine Fin.cases ?_ (fun j => ?_) i
     · have hm : 0 < m := Nat.zero_lt_of_lt (f 0).isLt
       have htail := (finFunEquivFin k m (fun j => f j.succ)).isLt
-      simp only [Fin.val_zero, Nat.succ_sub_one, Nat.sub_zero, surfaceRadixDigit, ← pow_succ]
+      simp only [Fin.val_zero, Nat.succ_sub_one, Nat.sub_zero, Cslib.Radix.digit_eq_div_pow_mod,
+        ← Nat.mod_mul_right_div_self, ← pow_succ]
       rw [Nat.mod_eq_of_lt (finFunEquivFin (k + 1) m f).isLt, finFunEquivFin_succ_val,
         Nat.add_mul_div_left _ _ (Nat.pow_pos hm), Nat.div_eq_of_lt htail, Nat.zero_add]
     · have hrem : k + 1 - 1 - j.succ.val = k - 1 - j.val := by
         simp only [Fin.val_succ]
         omega
-      rw [hrem, surfaceRadixDigit, ← pow_succ]
+      rw [hrem, Cslib.Radix.digit_eq_div_pow_mod, ← Nat.mod_mul_right_div_self, ← pow_succ]
       have hdiv : m ^ (k - 1 - j.val + 1) ∣ m ^ k := pow_dvd_pow _ (by omega)
       rw [← Nat.mod_mod_of_dvd _ hdiv, finFunEquivFin_succ_val, Nat.add_mul_mod_self_left,
         Nat.mod_eq_of_lt (finFunEquivFin k m (fun j => f j.succ)).isLt]
-      simpa only [surfaceRadixDigit, pow_succ] using ih (fun j => f j.succ) j
+      simpa only [Cslib.Radix.digit_eq_div_pow_mod, ← Nat.mod_mul_right_div_self, pow_succ] using
+        ih (fun j => f j.succ) j
 
 /-- Replace the digit with `remaining` less significant digits after it. -/
 @[expose] def surfaceRadixReplace (radix remaining code value : ℕ) : ℕ :=
   let weight := radix ^ remaining
-  code - weight * surfaceRadixDigit radix remaining code + weight * value
+  code - weight * Cslib.Radix.digit radix code remaining + weight * value
 
 private theorem finFunEquivFin_update_add {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) (v : Fin m) :
     (finFunEquivFin k m (Function.update f i v)).val + m ^ (k - 1 - i.val) * (f i).val =
@@ -486,17 +485,17 @@ theorem BoundedSurfaceCfg.digits_readInput {k mStack mState : ℕ} {StackSym Sta
 
 /-- Decode the head position as an offset from the left boundary of the window. -/
 @[expose] def BoundedSurfaceDigits.workHead (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=
-  surfaceRadixDigit (2 * s + 1) (k - 1 - tape) d.workPositions
+  Cslib.Radix.digit (2 * s + 1) d.workPositions (k - 1 - tape)
 
 /-- Extract one packed work tape from the contents of all the work tapes. -/
 @[expose] def boundedWorkTapeWord (k s tape contents : ℕ) : ℕ :=
-  surfaceRadixDigit (3 ^ (2 * s + 1)) (k - 1 - tape) contents
+  Cslib.Radix.digit (3 ^ (2 * s + 1)) contents (k - 1 - tape)
 
 /-- Read the ternary symbol at a work head. The codes are 0 for blank, 1 for false, and 2 for
 true. -/
 @[expose] def BoundedSurfaceDigits.workSymbol (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=
   let word := boundedWorkTapeWord k s tape d.workContents
-  surfaceRadixDigit 3 (2 * s - d.workHead k s tape) word
+  Cslib.Radix.digit 3 word (2 * s - d.workHead k s tape)
 
 private theorem optionBoolEquivFin_val (value : Option Bool) :
     (optionBoolEquivFin value).val = symbolCode value := by
@@ -531,9 +530,9 @@ theorem BoundedSurfaceCfg.digits_workSymbol {k mStack mState : ℕ} {StackSym St
   let tapeCode (j : Fin k) := finFunEquivFin (2 * s + 1) 3
     (fun z => optionBoolEquivFin (b.workTapes j ((windowEquivFin s).symm z)))
   let head := windowEquivFin s (b.workTapePos i)
-  change surfaceRadixDigit 3
-    (2 * s - (b.digits eStack eState).workHead k s i.val)
-    (surfaceRadixDigit (3 ^ (2 * s + 1)) (k - 1 - i.val) (finFunEquivFin k _ tapeCode).val) = _
+  change Cslib.Radix.digit 3
+    (Cslib.Radix.digit (3 ^ (2 * s + 1)) (finFunEquivFin k _ tapeCode).val (k - 1 - i.val))
+    (2 * s - (b.digits eStack eState).workHead k s i.val) = _
   rw [finFunEquivFin_digit, b.digits_workHead, show ((b.workTapePos i).val + s).toNat = head.val
     from rfl]
   have h : (2 * s + 1) - 1 - head.val = 2 * s - head.val := by omega
