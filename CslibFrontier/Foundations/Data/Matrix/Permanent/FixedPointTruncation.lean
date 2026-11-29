@@ -14,28 +14,27 @@ public import Mathlib.LinearAlgebra.Matrix.Permanent
 import Mathlib.Data.Nat.Choose.Sum
 
 /-!
-# Fixed-Point Inclusion-Exclusion and Off-Diagonal Attenuation for Matrix Permanents
+# Fixed-Point Inclusion–Exclusion and Off-Diagonal Attenuation for Matrix Permanents
 
 This module develops two algebraic identities connecting permutation fixed points and matrix
 permanents that arise in algebraic complexity and linear-optical sampling (boson sampling)
 distinguishability theory:
 
-1. **Takács generalized fixed-point inclusion-exclusion**: for any weight `f : Equiv.Perm α → R`
+1. **Generalized fixed-point inclusion–exclusion**: for any weight `f : Equiv.Perm α → R`
    on the symmetric group of a finite type `α` of cardinality `N`, letting
    `fixedSubsetSum f s = ∑_{#I = s} ∑_{∀ i ∈ I, σ i = i} f σ`, one expresses both the exact
-   fixed-point stratum `∑_{#fix(σ) = n} f σ` and the tail sum `∑_{#fix(σ) < N - K} f σ` as
-   explicit alternating binomial combinations of `fixedSubsetSum f s`. When
-   `f σ = ∏ i, B i (σ i)`, each `fixedSubsetSum` evaluates to a sum of principal-submatrix
-   permanents weighted by complementary diagonal entries.
+   fixed-point stratum `∑_{#σ.supportᶜ = n} f σ` and the tail sum `∑_{#σ.supportᶜ < N - K} f σ`
+   as explicit alternating binomial combinations of `fixedSubsetSum f s` (where `σ.supportᶜ` is
+   the set of fixed points of `σ`). When `f σ = ∏ i, B (σ i) i`, each `fixedSubsetSum` evaluates
+   to a sum of principal-submatrix permanents weighted by complementary diagonal entries.
 2. **Off-diagonal attenuation of permanents**: scaling every off-diagonal entry of `A` by `ξ`
    while preserving the diagonal decomposes `permanent (attenuateOffDiag ξ A)` by permutation
-   support size `∑ σ, ξ ^ #σ.support * ∏ i, A i (σ i)`, interpolating smoothly between the
-   diagonal product (`ξ = 0`) and the full matrix permanent (`ξ = 1`).
+   support size `∑ σ, ξ ^ #σ.support * ∏ i, A (σ i) i`, interpolating between the diagonal
+   product (`ξ = 0`, via `Matrix.attenuateOffDiag_zero`) and the full matrix permanent (`ξ = 1`,
+   via `Matrix.attenuateOffDiag_one`).
 
 ## Main definitions
 
-* `Matrix.fixedFinset`: finite set `{x : α | σ x = x}` of fixed points of a
-  permutation `σ : Equiv.Perm α`.
 * `Matrix.fixedSubsetSum`: sum of `f σ` over `s`-element subsets `I ⊆ α` and
   permutations `σ` fixing `I` pointwise.
 * `Matrix.attenuateOffDiag`: matrix obtained by scaling off-diagonal entries of `A`
@@ -44,14 +43,14 @@ distinguishability theory:
 ## Main results
 
 * `Matrix.sum_perm_fixed_eq_inclusion_exclusion`: exact fixed-point stratum
-  formula `∑_{#fix(σ) = n} f σ = ∑_{s = n}^N (-1)^{s - n} C(s, n) fixedSubsetSum f s`.
+  formula `∑_{#σ.supportᶜ = n} f σ = ∑_{s = n}^N (-1)^{s - n} C(s, n) fixedSubsetSum f s`.
 * `Matrix.sum_perm_fixed_lt_eq_fixedSubsetSum`: truncated tail-sum identity
-  `∑_{#fix(σ) < N - K} f σ = f_0 - ∑_{s = N - K}^N (-1)^{s - (N - K)} C(s - 1, N - K - 1) f_s`.
+  `∑_{#σ.supportᶜ < N - K} f σ = f_0 - ∑_{s = N - K}^N (-1)^{s - (N - K)} C(s - 1, N - K - 1) f_s`.
 * `Matrix.fixedSubsetSum_prod_eq_sum_permanent` and
   `Matrix.sum_perm_fixed_lt_prod_eq_permanent_sub`: principal-submatrix permanent
   expansion of `fixedSubsetSum` and of fixed-point-truncated permanents.
 * `Matrix.permanent_attenuateOffDiag`: support-graded permanent expansion of
-  `attenuateOffDiag ξ A`, with specializations at `ξ = 0` and `ξ = 1`.
+  `attenuateOffDiag ξ A`.
 -/
 
 public section
@@ -85,42 +84,24 @@ end AlternatingBinomial
 
 section FixedPointInclusionExclusion
 
-variable {α R : Type*} [Fintype α] [DecidableEq α] [CommRing R]
-
-/-- Finite set of fixed points `{x : α | σ x = x}` of a permutation `σ : Equiv.Perm α`. -/
-def fixedFinset (σ : Equiv.Perm α) : Finset α :=
-  Finset.univ.filter fun x ↦ σ x = x
-
-/-- Membership in `fixedFinset σ` holds iff `σ x = x`. -/
-@[simp]
-theorem mem_fixedFinset {σ : Equiv.Perm α} {x : α} :
-    x ∈ fixedFinset σ ↔ σ x = x := by
-  simp [fixedFinset]
-
-/-- Relation `#(fixedFinset σ) = card α - #σ.support`. -/
-theorem card_fixedFinset (σ : Equiv.Perm α) :
-    (fixedFinset σ).card = Fintype.card α - σ.support.card := by
-  have hcompl : fixedFinset σ = σ.supportᶜ := by
-    ext x
-    simp [fixedFinset, Equiv.Perm.mem_support]
-  rw [hcompl, Finset.card_compl]
+variable {α R : Type*} [Fintype α] [DecidableEq α]
 
 /-- Sum of a permutation weight `f : Equiv.Perm α → R` over all `s`-element subsets `I ⊆ α` and
 all permutations fixing `I` pointwise. -/
-def fixedSubsetSum (f : Equiv.Perm α → R) (s : ℕ) : R :=
+def fixedSubsetSum [AddCommMonoid R] (f : Equiv.Perm α → R) (s : ℕ) : R :=
   ∑ I ∈ Finset.univ.powersetCard s,
     ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ ∀ i ∈ I, σ i = i), f σ
 
 /-- At `s = 0`, `fixedSubsetSum f 0` sums `f` over all permutations in `Equiv.Perm α`. -/
 @[simp]
-theorem fixedSubsetSum_zero (f : Equiv.Perm α → R) :
+theorem fixedSubsetSum_zero [AddCommMonoid R] (f : Equiv.Perm α → R) :
     fixedSubsetSum f 0 = ∑ σ : Equiv.Perm α, f σ := by
   simp [fixedSubsetSum]
 
-/-- Double-counting formula `fixedSubsetSum f s = ∑ σ, C(#fix(σ), s) * f σ`. -/
-theorem fixedSubsetSum_eq_sum_choose (f : Equiv.Perm α → R) (s : ℕ) :
+/-- Double-counting formula `fixedSubsetSum f s = ∑ σ, C(#σ.supportᶜ, s) * f σ`. -/
+theorem fixedSubsetSum_eq_sum_choose [CommSemiring R] (f : Equiv.Perm α → R) (s : ℕ) :
     fixedSubsetSum f s =
-      ∑ σ : Equiv.Perm α, ((fixedFinset σ).card.choose s : R) * f σ := by
+      ∑ σ : Equiv.Perm α, (σ.supportᶜ.card.choose s : R) * f σ := by
   unfold fixedSubsetSum
   have hswap :
       (∑ I ∈ Finset.univ.powersetCard s,
@@ -132,21 +113,22 @@ theorem fixedSubsetSum_eq_sum_choose (f : Equiv.Perm α → R) (s : ℕ) :
   rw [hswap]
   refine Finset.sum_congr rfl fun σ _ ↦ ?_
   have hset : ((Finset.univ.powersetCard s).filter fun I : Finset α ↦ ∀ i ∈ I, σ i = i) =
-      (fixedFinset σ).powersetCard s := by
+      σ.supportᶜ.powersetCard s := by
     ext I
-    simp [Finset.mem_powersetCard, Finset.subset_iff, fixedFinset, and_comm]
+    simp [Finset.mem_powersetCard, Finset.subset_iff, Equiv.Perm.mem_support, and_comm]
   rw [hset, Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul]
 
-/-- Takács generalized inclusion-exclusion for the exact fixed-point stratum `#fix(σ) = n`. -/
-theorem sum_perm_fixed_eq_inclusion_exclusion (f : Equiv.Perm α → R) (n : ℕ) :
-    (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ (fixedFinset σ).card = n), f σ) =
+/-- Generalized fixed-point inclusion–exclusion for the exact fixed-point stratum
+`#σ.supportᶜ = n`. -/
+theorem sum_perm_fixed_eq_inclusion_exclusion [CommRing R] (f : Equiv.Perm α → R) (n : ℕ) :
+    (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ σ.supportᶜ.card = n), f σ) =
       ∑ s ∈ Finset.Icc n (Fintype.card α),
         (-1 : R) ^ (s - n) * (s.choose n : R) * fixedSubsetSum f s := by
   simp_rw [fixedSubsetSum_eq_sum_choose, Finset.mul_sum]
   rw [Finset.sum_comm, Finset.sum_filter]
   refine Finset.sum_congr rfl fun σ _ ↦ ?_
   simp_rw [← mul_assoc, ← Finset.sum_mul]
-  set r := (fixedFinset σ).card
+  set r := σ.supportᶜ.card
   have hrN : r ≤ Fintype.card α := Finset.card_le_univ _
   by_cases hnr : n ≤ r
   · have hsub : Finset.Icc n r ⊆ Finset.Icc n (Fintype.card α) :=
@@ -192,12 +174,12 @@ theorem sum_perm_fixed_eq_inclusion_exclusion (f : Equiv.Perm α → R) (n : ℕ
     have hgt : r < s := by have := Finset.mem_Icc.mp hs; omega
     simp [Nat.choose_eq_zero_of_lt hgt]
 
-/-- Tail inclusion-exclusion over permutations fixing strictly fewer than `card α - K` elements
+/-- Tail inclusion–exclusion over permutations fixing strictly fewer than `card α - K` elements
 (i.e. moving at least `K + 1` elements). -/
-theorem sum_perm_fixed_lt_eq_fixedSubsetSum (f : Equiv.Perm α → R) {K : ℕ}
+theorem sum_perm_fixed_lt_eq_fixedSubsetSum [CommRing R] (f : Equiv.Perm α → R) {K : ℕ}
     (hK : K < Fintype.card α) :
     (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦
-        (fixedFinset σ).card < Fintype.card α - K), f σ) =
+        σ.supportᶜ.card < Fintype.card α - K), f σ) =
       fixedSubsetSum f 0 -
         ∑ s ∈ Finset.Icc (Fintype.card α - K) (Fintype.card α),
           (-1 : R) ^ (s - (Fintype.card α - K)) *
@@ -205,10 +187,10 @@ theorem sum_perm_fixed_lt_eq_fixedSubsetSum (f : Equiv.Perm α → R) {K : ℕ}
   set N := Fintype.card α
   set m := N - K - 1
   have hm1 : m + 1 = N - K := by omega
-  have hpart : (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ (fixedFinset σ).card < N - K),
+  have hpart : (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ σ.supportᶜ.card < N - K),
       f σ) =
       ∑ n ∈ Finset.range (m + 1),
-        ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ (fixedFinset σ).card = n), f σ := by
+        ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ σ.supportᶜ.card = n), f σ := by
     rw [← Finset.sum_biUnion]
     · congr 1
       ext σ
@@ -249,6 +231,11 @@ theorem sum_perm_fixed_lt_eq_fixedSubsetSum (f : Equiv.Perm α → R) {K : ℕ}
         else if s ≤ m then 0
         else (-1 : R) ^ (s - m) * ((s - 1).choose m : R) := by
     intro s _
+    have hsign : ∀ {k}, k ≤ s → (-1 : R) ^ s * (-1 : R) ^ k = (-1 : R) ^ (s - k) := by
+      intro k hk
+      have hs : s = (s - k) + k := (Nat.sub_add_cancel hk).symm
+      conv_lhs => rw [hs, pow_add]
+      rw [mul_assoc, ← mul_pow, neg_one_mul, neg_neg, one_pow, mul_one]
     have hpull : ∀ k ≤ s,
         (∑ n ∈ Finset.range (k + 1), (-1 : R) ^ (s - n) * (s.choose n : R)) =
           (-1 : R) ^ s * ∑ n ∈ Finset.range (k + 1), (-1 : R) ^ n * (s.choose n : R) := by
@@ -256,11 +243,7 @@ theorem sum_perm_fixed_lt_eq_fixedSubsetSum (f : Equiv.Perm α → R) {K : ℕ}
       rw [Finset.mul_sum]
       refine Finset.sum_congr rfl fun n hn ↦ ?_
       have hns : n ≤ s := (Nat.lt_succ_iff.mp (Finset.mem_range.mp hn)).trans hk
-      have hsign : (-1 : R) ^ s * (-1 : R) ^ n = (-1 : R) ^ (s - n) := by
-        have hs : s = (s - n) + n := (Nat.sub_add_cancel hns).symm
-        conv_lhs => rw [hs, pow_add]
-        rw [mul_assoc, ← mul_pow, neg_one_mul, neg_neg, one_pow, mul_one]
-      rw [← mul_assoc, hsign]
+      rw [← mul_assoc, hsign hns]
     by_cases hs0 : s = 0
     · subst hs0; simp
     · rw [ite_eq_right hs0]
@@ -269,12 +252,7 @@ theorem sum_perm_fixed_lt_eq_fixedSubsetSum (f : Equiv.Perm α → R) {K : ℕ}
           ite_eq_right hs0, mul_zero]
       · have hms : m < s := by omega
         rw [ite_eq_right hsm, min_eq_left hms.le, hpull m hms.le,
-          sum_neg_one_pow_mul_choose_of_lt hms,
-          ← mul_assoc]
-        congr 1
-        have hs : s = (s - m) + m := (Nat.sub_add_cancel hms.le).symm
-        conv_lhs => rw [hs, pow_add]
-        rw [mul_assoc, ← mul_pow, neg_one_mul, neg_neg, one_pow, mul_one]
+          sum_neg_one_pow_mul_choose_of_lt hms, ← mul_assoc, hsign hms.le]
   have hsplit : (∑ s ∈ Finset.range (N + 1),
       (if s = 0 then (1 : R)
         else if s ≤ m then 0
@@ -317,10 +295,10 @@ theorem sum_perm_fixed_lt_eq_fixedSubsetSum (f : Equiv.Perm α → R) {K : ℕ}
   rw [hpow]; ring
 
 /-- Principal-submatrix permanent formula for `fixedSubsetSum` of a matrix product weight
-`σ ↦ ∏ i, B i (σ i)`:
-`fixedSubsetSum (fun σ ↦ ∏ i, B i (σ i)) s =
+`σ ↦ ∏ i, B (σ i) i`:
+`fixedSubsetSum (fun σ ↦ ∏ i, B (σ i) i) s =
   ∑_{#I = s} (∏ i ∈ I, B i i) * permanent (B[Iᶜ | Iᶜ])`. -/
-theorem fixedSubsetSum_prod_eq_sum_permanent (B : Matrix α α R) (s : ℕ) :
+theorem fixedSubsetSum_prod_eq_sum_permanent [CommSemiring R] (B : Matrix α α R) (s : ℕ) :
     fixedSubsetSum (fun σ ↦ ∏ i : α, B (σ i) i) s =
       ∑ I ∈ Finset.univ.powersetCard s,
         (∏ i ∈ I, B i i) *
@@ -359,11 +337,11 @@ theorem fixedSubsetSum_prod_eq_sum_permanent (B : Matrix α α R) (s : ℕ) :
         simp [toFix, Equiv.Perm.ofSubtype_apply_of_mem τ hi]
 
 /-- Closed-form principal-permanent expansion of a fixed-point-truncated matrix permanent
-`∑_{#fix(σ) < card α - K} ∏ i, B i (σ i)`. -/
-theorem sum_perm_fixed_lt_prod_eq_permanent_sub (B : Matrix α α R) {K : ℕ}
+`∑_{#σ.supportᶜ < card α - K} ∏ i, B (σ i) i`. -/
+theorem sum_perm_fixed_lt_prod_eq_permanent_sub [CommRing R] (B : Matrix α α R) {K : ℕ}
     (hK : K < Fintype.card α) :
     (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦
-        (fixedFinset σ).card < Fintype.card α - K), ∏ i : α, B (σ i) i) =
+        σ.supportᶜ.card < Fintype.card α - K), ∏ i : α, B (σ i) i) =
       B.permanent -
         ∑ s ∈ Finset.Icc (Fintype.card α - K) (Fintype.card α),
           (-1 : R) ^ (s - (Fintype.card α - K)) *
@@ -399,9 +377,23 @@ theorem attenuateOffDiag_apply_of_ne [SMul R R] (ξ : R) (A : Matrix α α R) {i
     attenuateOffDiag ξ A i j = ξ • A i j := by
   simp [attenuateOffDiag, h]
 
+/-- Setting the attenuation factor to `0` keeps only the diagonal of `A`. -/
+@[simp]
+theorem attenuateOffDiag_zero [Zero R] [SMulWithZero R R] (A : Matrix α α R) :
+    attenuateOffDiag 0 A = Matrix.diagonal (Matrix.diag A) := by
+  ext i j
+  by_cases h : i = j <;> simp [attenuateOffDiag, Matrix.diagonal, h]
+
+/-- Setting the attenuation factor to `1` leaves `A` unchanged. -/
+@[simp]
+theorem attenuateOffDiag_one [Monoid R] (A : Matrix α α R) :
+    attenuateOffDiag 1 A = A := by
+  ext i j
+  by_cases h : i = j <;> simp [attenuateOffDiag, h]
+
 /-- Support-graded permanent identity for an off-diagonal-attenuated matrix:
-`(attenuateOffDiag ξ A).permanent = ∑ σ, ξ ^ #σ.support * ∏ i, A i (σ i)`. -/
-theorem permanent_attenuateOffDiag [Fintype α] [CommRing R] (ξ : R) (A : Matrix α α R) :
+`(attenuateOffDiag ξ A).permanent = ∑ σ, ξ ^ #σ.support * ∏ i, A (σ i) i`. -/
+theorem permanent_attenuateOffDiag [Fintype α] [CommSemiring R] (ξ : R) (A : Matrix α α R) :
     (attenuateOffDiag ξ A).permanent =
       ∑ σ : Equiv.Perm α, ξ ^ σ.support.card * ∏ i : α, A (σ i) i := by
   classical
@@ -426,22 +418,6 @@ theorem permanent_attenuateOffDiag [Fintype α] [CommRing R] (ξ : R) (A : Matri
   have hval : ∀ i ∈ σ.support, (if σ i = i then (1 : R) else ξ) = ξ := fun i hi ↦
     ite_eq_right (Equiv.Perm.mem_support.mp hi)
   rw [Finset.prod_congr rfl hval, Finset.prod_const]
-
-/-- At `ξ = 0`, the permanent of `attenuateOffDiag 0 A` collapses to the diagonal product; at
-`ξ = 1`, it recovers `A.permanent`. -/
-theorem permanent_attenuateOffDiag_zero_and_one [Fintype α] [CommRing R] (A : Matrix α α R) :
-    (attenuateOffDiag 0 A).permanent = (∏ i : α, A i i) ∧
-      (attenuateOffDiag 1 A).permanent = A.permanent := by
-  refine ⟨?_, ?_⟩
-  · rw [permanent_attenuateOffDiag, Finset.sum_eq_single (1 : Equiv.Perm α)]
-    · simp
-    · intro σ _ hne
-      have hpos : σ.support.card ≠ 0 := by
-        rw [ne_eq, Finset.card_eq_zero, Equiv.Perm.support_eq_empty_iff]; exact hne
-      simp [zero_pow hpos]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  · rw [permanent_attenuateOffDiag]
-    simp [Matrix.permanent]
 
 end OffDiagAttenuation
 
