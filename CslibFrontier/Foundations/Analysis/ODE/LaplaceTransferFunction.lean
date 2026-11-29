@@ -42,6 +42,9 @@ controllability or observability is assumed.
 * **The impulse response** (`LTISystem.laplace_responseKernel`,
   `LTISystem.laplace_responseKernel_eq_transferFunction_sub`): on `re s > ω`,
   `laplace (h i j) s = (C (s I - A)⁻¹ B) i j = H s i j - D i j`.
+  The feedthrough is an impulse `D δ₀`, which a function transform cannot see; the impulse
+  response as a measure, with transform exactly `H`, is in
+  `CslibFrontier.Foundations.Analysis.ODE.LaplaceImpulseResponse`.
 * **The transfer-function theorem** (`LTISystem.IsSolutionOn.laplace_output`): for a solution on
   `[0, ∞)` with zero initial state and an input continuous on `[0, ∞)` whose transform converges
   at `s`, with `re s > ω`, the output `y = C x + D u` has
@@ -96,19 +99,6 @@ private theorem ofReal_exp_smul_apply (A : Matrix n n ℝ) (t : ℝ) (i j : n) :
     ((exp (t • A) i j : ℝ) : ℂ) = exp ((t : ℂ) • A.map (algebraMap ℝ ℂ)) i j := by
   rw [← map_algebraMap_exp_smul]
   rfl
-
-/-- The entries of the real flow are continuous in time. -/
-private theorem continuous_exp_smul_apply (A : Matrix n n ℝ) (i j : n) :
-    Continuous fun t : ℝ => exp (t • A) i j := by
-  have hc : Continuous fun t : ℝ => exp (t • toEuclideanCLM (𝕜 := ℝ) A) :=
-    (differentiable_exp_smul_const ℝ (toEuclideanCLM (𝕜 := ℝ) A)).continuous
-  have e : (fun t : ℝ => exp (t • A) i j) = fun t =>
-      (exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 (Pi.single j 1))).ofLp i := by
-    funext t
-    rw [ofLp_exp_smul_toEuclideanCLM_apply, WithLp.ofLp_toLp, mulVec_single_one]
-    rfl
-  rw [e]
-  exact (continuous_apply i).comp ((PiLp.continuous_ofLp 2 _).comp (hc.clm_apply continuous_const))
 
 /-- **A decay bound on trajectories bounds the entries of the flow.** If every trajectory of
 `ẋ = A x` on `[0, ∞)` satisfies `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm, then
@@ -252,12 +242,6 @@ theorem laplace_responseKernel_eq_transferFunction_sub
       S.transferFunction s i j - S.D i j := by
   rw [laplace_responseKernel S hA hs]
   simp [transferFunction]
-
-private theorem continuous_responseKernel_apply (i : p) (j : m) :
-    Continuous fun t => S.responseKernel t i j := by
-  simp_rw [responseKernel_eq, Matrix.mul_apply]
-  exact continuous_finsetSum _ fun l _ => (continuous_finsetSum _ fun k _ =>
-    continuous_const.mul (continuous_exp_smul_apply S.A k l)).mul continuous_const
 
 /-! ### Poles and stability -/
 
