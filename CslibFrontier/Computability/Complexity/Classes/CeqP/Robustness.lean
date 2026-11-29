@@ -39,12 +39,15 @@ This module characterizes `C=P` via accepting path counts, proves polynomial-tar
 * `Cslib.Complexity.coCeqP_eq_expLWPP`: `coC=P = Exp-LWPP`.
 * `Cslib.Complexity.np_subset_expLWPP`: `NP ⊆ Exp-LWPP`.
 
-## References and Source Mapping
+## References
 
-* `HemaspaandraEtAl2018`: L. A. Hemaspaandra, M. Ogihara, M. C. Spakowski, and M. Thakur
-  (arXiv:1711.01250v2):
-  - `IndexedLWPP` / `ExpLWPP`: Definition 2.6 and Definition 5.1 (adapted to encoded inputs).
-  - `mem_CeqP_iff_exists_SharpP_eq`: accepting-count characterization (Definition 2.8, Theorem 2.9).
+* [Edith Hemaspaandra, Lane A. Hemaspaandra, Holger Spakowski, and Osamu Watanabe,
+  *The Robustness of LWPP and WPP, with an Application to Graph
+  Reconstruction*][HemaspaandraEtAl2018] (arXiv:1711.01250v2):
+  - `IndexedLWPP`, `ExpLWPP`: Definitions 2.6 and 5.1 (adapted to encoded inputs: unary input
+    length `(enc a).length` and binary target index `1 ≤ i ≤ r (enc a).length`).
+  - `mem_CeqP_iff_exists_SharpP_eq`: accepting-count characterization
+    (Definition 2.8, Theorem 2.9).
   - `coCeqP_eq_expLWPP`, `np_subset_expLWPP`: Theorem 5.2 and Corollary 5.3.
 * `polyCeqP_eq_ceqp`: adaptation of the accepting-count product argument to `PolyCeqP`.
 -/
@@ -69,7 +72,8 @@ polynomial-time computable integer targets. -/
   ⋃ c ∈ {c : ℕ | 0 < c}, IndexedCeqP (fun n => n ^ c + c) enc
 
 /-- Multi-target `r-LWPP`: languages witnessed by a `GapP` function taking values among `r(|enc a|)`
-nonzero length-dependent `FP` targets on members and `0` on nonmembers. -/
+nonzero length-dependent `FP` targets (indexed by binary `1 ≤ i ≤ r(|enc a|)`) on members and `0`
+on nonmembers ([Hemaspaandra et al., Definition 2.6][HemaspaandraEtAl2018]). -/
 @[expose] def IndexedLWPP (r : ℕ → ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ g ∈ GapP enc, ∃ f : ℕ × ℕ → ℤ,
     ComputableInPolyTime f (encPair encUnary encNat) encIntBin ∧
@@ -77,12 +81,14 @@ nonzero length-dependent `FP` targets on members and `0` on nonmembers. -/
     (∀ a, a ∈ A → ∃ i, 1 ≤ i ∧ i ≤ r (enc a).length ∧ g a = f ((enc a).length, i)) ∧
     (∀ a, a ∉ A → g a = 0)}
 
-/-- Exponential-target `Exp-LWPP`: `⋃_{c > 0} (2^(n^c + c))-LWPP`. -/
+/-- Exponential-target `Exp-LWPP`: `⋃_{c > 0} (2^(n^c + c))-LWPP`
+([Hemaspaandra et al., Definition 5.1][HemaspaandraEtAl2018]). -/
 @[expose] def ExpLWPP (enc : α ↪ List Bool) : Set (Set α) :=
   ⋃ c ∈ {c : ℕ | 0 < c}, IndexedLWPP (fun n => 2 ^ (n ^ c + c)) enc
 
 /-- Accepting-path threshold characterization of `C=P`: `A ∈ C=P` iff there exist `f ∈ #P`
-and `h ∈ FP` such that `a ∈ A ↔ (f a : ℤ) = h a`. -/
+and `h ∈ FP` such that `a ∈ A ↔ (f a : ℤ) = h a`
+([Hemaspaandra et al., Definition 2.8 and Theorem 2.9][HemaspaandraEtAl2018]). -/
 theorem mem_CeqP_iff_exists_SharpP_eq (enc : α ↪ List Bool) (A : Set α) :
     A ∈ CeqP enc ↔ ∃ f ∈ SharpP enc, ∃ h : α → ℤ,
       ComputableInPolyTime h enc encIntBin ∧ ∀ a, a ∈ A ↔ (f a : ℤ) = h a := by
@@ -181,6 +187,11 @@ private def signedIndex (i : ℕ) : ℤ :=
 private theorem signedIndex_ne_zero (i : ℕ) : signedIndex i ≠ 0 := by
   unfold signedIndex
   split_ifs <;> omega
+
+-- Boundary check: the 1-based signed enumeration maps `1 ↦ -1` and `2 ↦ 1`, while index `0`
+-- (excluded from the accepted range `1 ≤ i ≤ r n`) still maps to a nonzero integer.
+private example : signedIndex 1 = -1 ∧ signedIndex 2 = 1 ∧ signedIndex 0 ≠ 0 :=
+  ⟨rfl, rfl, signedIndex_ne_zero 0⟩
 
 private theorem polyTime_signedIndex :
     ComputableInPolyTime (fun p : ℕ × ℕ => signedIndex p.2)
@@ -292,13 +303,13 @@ theorem coCeqP_subset_expLWPP (enc : α ↪ List Bool) :
   · by_contra hne
     exact hna ((hAg a).mpr hne)
 
-/-- Equality `coC=P = Exp-LWPP`. -/
+/-- Equality `coC=P = Exp-LWPP` ([Hemaspaandra et al., Theorem 5.2][HemaspaandraEtAl2018]). -/
 theorem coCeqP_eq_expLWPP (enc : α ↪ List Bool) :
     coCeqP enc = ExpLWPP enc :=
   Set.Subset.antisymm (coCeqP_subset_expLWPP enc)
     (Set.iUnion₂_subset fun c _ => indexedLWPP_subset_coCeqP (fun n => 2 ^ (n ^ c + c)) enc)
 
-/-- Inclusion `NP ⊆ Exp-LWPP`. -/
+/-- Inclusion `NP ⊆ Exp-LWPP` ([Hemaspaandra et al., Corollary 5.3][HemaspaandraEtAl2018]). -/
 theorem np_subset_expLWPP (enc : α ↪ List Bool) :
     NP enc ⊆ ExpLWPP enc :=
   NP_subset_coCeqP.trans (coCeqP_subset_expLWPP enc)
