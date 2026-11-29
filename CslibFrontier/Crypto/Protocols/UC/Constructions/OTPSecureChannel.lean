@@ -246,6 +246,13 @@ structure PadSimState : Type where
   ke : KeState
   deriving DecidableEq, Repr
 
+/-- The simulator's copies at the start of the ideal execution. -/
+def PadSimState.initial (κ : ℕ) (C : Finset (Fin 2)) : PadSimState where
+  auth := { secParam := κ }
+  ke :=
+    if C = ∅ then { secParam := κ, external := false, key := some [] }
+    else { secParam := κ, external := true, key := none }
+
 /-- The adversary's queries to the composed protocol `compose (padProtocol P) (fke ..).toProtocol`
 behind static-corruption routing: inputs to corrupted parties, queries to the embedded channel,
 and routed queries to the key exchange. -/
@@ -362,10 +369,7 @@ def padSimWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) :
       (RoutedNetR (List Bool) SmtStatus) :=
   fun κ C =>
     { State := PadSimState
-      init := pure
-        { auth := { secParam := κ }
-          ke := if C = ∅ then { secParam := κ, external := false, key := some [] }
-            else { secParam := κ, external := true, key := none } }
+      init := pure (PadSimState.initial κ C)
       handle
         | .inl _ => fun s => pure (.inl none, s)
         | .inr a => fun s => do

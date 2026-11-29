@@ -477,18 +477,11 @@ private theorem padInv_keep (q : (Fin 2 × SmtInput) ⊕ PadRealQ) {s : PadSimSt
     rw [hst]
     exact hinv
 
-/-- The simulator's copies at the start of the ideal execution. -/
-private def padStartSim (κ : ℕ) (C : Finset (Fin 2)) : PadSimState where
-  auth := { secParam := κ }
-  ke :=
-    if C = ∅ then { secParam := κ, external := false, key := some [] }
-    else { secParam := κ, external := true, key := none }
-
 private theorem padIdealMachine_init :
     (padIdealMachine P P.ctGen κ C).init.eval =
-      PMF.pure (padStartSim κ C, ({ secParam := κ } : SmtState)) := by
+      PMF.pure (PadSimState.initial κ C, ({ secParam := κ } : SmtState)) := by
   change ProbComp.eval ((pure ({ secParam := κ } : SmtState) : ProbComp SmtState) >>= fun sP =>
-    (pure (padStartSim κ C) : ProbComp PadSimState) >>= fun sA => pure (sA, sP)) = _
+    (pure (PadSimState.initial κ C) : ProbComp PadSimState) >>= fun sA => pure (sA, sP)) = _
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
 
 private theorem padRealMachine_init :
@@ -501,10 +494,10 @@ private theorem padRealMachine_init :
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
   rfl
 
-private theorem padInv_init : PadInv P κ C (padStartSim κ C) { secParam := κ } := by
+private theorem padInv_init : PadInv P κ C (PadSimState.initial κ C) { secParam := κ } := by
   by_cases hC : C = ∅ <;>
     refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_⟩⟩ <;>
-    simp [padStartSim, hC]
+    simp [PadSimState.initial, hC]
 
 private theorem padKernel_init :
     (padRealMachine P κ C).init.eval =
@@ -521,11 +514,11 @@ private theorem padKernel_init :
             P.keyGen κ := by
         simp [fke]
       exact (congrArg ProbComp.eval h).trans (ProbComp.eval_map _ _)
-    have hL : padKeyLaw P κ ∅ (padStartSim κ ∅, ({ secParam := κ } : SmtState)) =
+    have hL : padKeyLaw P κ ∅ (PadSimState.initial κ ∅, ({ secParam := κ } : SmtState)) =
         (P.keyGen κ).eval := padKeyLaw_none rfl _ rfl
-    have hK : padKernel P κ ∅ (padStartSim κ ∅, ({ secParam := κ } : SmtState)) =
+    have hK : padKernel P κ ∅ (PadSimState.initial κ ∅, ({ secParam := κ } : SmtState)) =
         (P.keyGen κ).eval.map
-          fun k => padReal P κ ∅ k (padStartSim κ ∅, ({ secParam := κ } : SmtState)) := by
+          fun k => padReal P κ ∅ k (PadSimState.initial κ ∅, ({ secParam := κ } : SmtState)) := by
       rw [padKernel, hL]
     refine Eq.trans ?_ hK.symm
     refine (congrArg (PMF.map fun e => (({ auth := { secParam := κ } } : PadState), e))
@@ -533,15 +526,15 @@ private theorem padKernel_init :
     refine congrArg (fun g => PMF.map g (P.keyGen κ).eval) (funext fun k => ?_)
     change (({ auth := { secParam := κ } } : PadState),
       ({ secParam := κ, external := false, key := some k } : KeState)) = _
-    simp [padReal, padRealKey, padStartSim]
+    simp [padReal, padRealKey, PadSimState.initial]
   · have hI : ((fke P.keyGen P.keyDom).init κ C).eval =
         PMF.pure ({ secParam := κ, external := true, key := none } : KeState) := by
       have h : (fke P.keyGen P.keyDom).init κ C =
           pure ({ secParam := κ, external := true, key := none } : KeState) := by
         simp [fke, hC]
       exact (congrArg ProbComp.eval h).trans (ProbComp.eval_pure _)
-    have hK : padKernel P κ C (padStartSim κ C, ({ secParam := κ } : SmtState)) =
-        PMF.pure (padReal P κ C [] (padStartSim κ C, ({ secParam := κ } : SmtState))) := by
+    have hK : padKernel P κ C (PadSimState.initial κ C, ({ secParam := κ } : SmtState)) =
+        PMF.pure (padReal P κ C [] (PadSimState.initial κ C, ({ secParam := κ } : SmtState))) := by
       rw [padKernel, padKeyLaw_of_ne hC, PMF.pure_map]
     refine Eq.trans ?_ hK.symm
     refine (congrArg (PMF.map fun e => (({ auth := { secParam := κ } } : PadState), e))
@@ -549,7 +542,7 @@ private theorem padKernel_init :
     change (({ auth := { secParam := κ } } : PadState),
       ({ secParam := κ, external := true, key := none } : KeState)) = _
     by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
-      simp [padReal, padRealKey, padStartSim, hC, h0, h1]
+      simp [padReal, padRealKey, PadSimState.initial, hC, h0, h1]
 
 end Kernel
 
