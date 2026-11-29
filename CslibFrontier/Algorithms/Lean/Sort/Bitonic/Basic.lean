@@ -198,16 +198,21 @@ private theorem get_ofFn_eq {n : ℕ} (f : Fin n → α) : (Vector.ofFn f).get =
     simp only [sortVector, sort, get_mergeVector, ih, get_ofFn_eq]
     exact congrFun (congrArg (merge key (depth + 1) ascending) (get_ofFn_eq _)) i
 
-/-- Compiler implementation of `sort`, reading a stored vector. The compiler applies it to the
-index as well, so each executed read rebuilds the vector; callers that read every entry can keep
-`sortVector`. -/
-def sortImpl [LinearOrder κ] (key : α → κ) (depth : ℕ) (ascending : Bool)
-    (input : Fin (arity depth) → α) : Fin (arity depth) → α :=
-  (sortVector key depth ascending (.ofFn input)).get
+/-- Compiler implementation of `sort`, reading a stored vector from depth 2 on. Depths 0 and 1
+keep the closures, which are cheaper there. The compiler applies it to the index as well, so each
+executed read rebuilds the vector; callers that read every entry can keep `sortVector`. -/
+def sortImpl [LinearOrder κ] (key : α → κ) : (depth : ℕ) → Bool →
+    (Fin (arity depth) → α) → Fin (arity depth) → α
+  | 0, _, input => input
+  | 1, ascending, input => merge key 1 ascending input
+  | depth + 2, ascending, input => (sortVector key (depth + 2) ascending (.ofFn input)).get
 
 /-- Proved compiler replacement of `sort` by `sortImpl`. -/
 @[csimp] theorem sort_eq_sortImpl : @sort = @sortImpl := by
   funext α κ _ key depth ascending input
-  rw [sortImpl, get_sortVector, get_ofFn_eq]
+  match depth with
+  | 0 => rfl
+  | 1 => exact congrArg (merge key 1 ascending) (Fin.append_castAdd_natAdd (f := input))
+  | depth + 2 => rw [sortImpl, get_sortVector, get_ofFn_eq]
 
 end Cslib.BitonicSort
