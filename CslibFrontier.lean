@@ -1477,6 +1477,7 @@ public import CslibFrontier.Algorithms.Lean.HousingMarket.TopTradingCycles
 public import CslibFrontier.Computability.WordRAM.Realization.Function
 public import CslibFrontier.Computability.Complexity.Problems.BoundedComputation
 public import CslibFrontier.Foundations.NumberTheory.Primality.Witness
+public import CslibFrontier.Algorithms.Lean.Query.Arith.RectMatMul
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexExtremePoints
 public import CslibFrontier.Algorithms.Lean.DPLL
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
@@ -5637,6 +5638,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeography
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
+public import CslibFrontier.Algorithms.Lean.Query.Arith.PowerSeriesDiv
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingAssembly
 public import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
@@ -6995,6 +6997,7 @@ public import CslibFrontier.Computability.Probabilistic.RejectionSampling
 public import CslibFrontier.Logics.RealArithmetic.Basic
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Computability.QueryComplexity.Simon
+public import CslibFrontier.Algorithms.Lean.Query.Arith.BulkOps
 public import CslibFrontier.Computability.Complexity.Classes.IP.GameTree
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.SiftDown
 public import CslibFrontier.Foundations.Geometry.Polygonal.CutGerms
