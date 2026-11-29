@@ -1794,6 +1794,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibi
 public import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
+public import CslibFrontier.Algorithms.Lean.MaxFlow.SeparableHistogramTransport
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Reduction
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Common
@@ -6736,6 +6737,7 @@ public import CslibFrontier.Crypto.Computational.MerkleSignature
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Primitives
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectPermanent
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+public import CslibFrontier.Algorithms.Lean.MaxFlow.RealCapacity
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.WorkCursor
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
