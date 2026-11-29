@@ -60,4 +60,13 @@ example :
   rw [shuttle_run [false]]
   rfl
 
+-- With an empty prefix, the simulation starts on the physical input.
+example :
+    ((InputPrefix.machine shuttle).runFrom
+      (InputPrefix.config (input := [false, true]) [] (shuttle.initCfg [false, true])) 6).output =
+      [false, true, false] := by
+  rw [show 6 = 2 * 3 by decide, InputPrefix.runFrom_config, InputPrefix.config_output]
+  rw [shuttle_run [false, true]]
+  rfl
+
 end CslibFrontierTests.InputPrefix

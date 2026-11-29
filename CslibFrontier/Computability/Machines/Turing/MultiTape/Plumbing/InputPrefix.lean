@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Prod
@@ -87,17 +88,17 @@ noncomputable def machine (tm : MultiTapeTM k Symbol Q) : MultiTapeTM (k + 1) Sy
       execute r pre (tm.tr q (if r = .stored then pre else input) (fun i => work i.castSucc))
     | .route r d q => route r d q input (work (Fin.last k))
 
-private def prefixTape (pre : List Symbol) (z : ℤ) : Option Symbol :=
-  if 0 < z then pre[(z - 1).toNat]? else none
+private def prefixTape (pre : List Symbol) (z : ℤ) : Option Symbol := inputAt pre z.toNat
 
 private theorem prefixTape_isNone (pre : List Symbol) (z : ℤ) :
     (prefixTape pre z).isNone = true ↔ z ≤ 0 ∨ (pre.length : ℤ) < z := by
   rw [Option.isNone_iff_eq_none]
-  unfold prefixTape
+  unfold prefixTape inputAt
   split
+  · have : z ≤ 0 := by omega
+    simp [this]
   · rw [List.getElem?_eq_none_iff]
     omega
-  · simp_all
 
 private theorem prefixTape_isSome (pre : List Symbol) (z : ℤ) :
     (prefixTape pre z).isSome = true ↔ 0 < z ∧ z ≤ (pre.length : ℤ) := by
@@ -116,12 +117,14 @@ private theorem movePos {n : ℕ} (p : Fin (n + 2)) (d : SignType) :
       | .zero => p.val
       | .pos => min (p.val + 1) (n + 1)
       | .neg => p.val - 1 := by
-  have h := val_moveInputPos_eq p d
-  have hb := p.isLt
-  cases d <;> simp only [SignType.cast] at h ⊢ <;> omega
+  cases d with
+  | zero => exact congrArg Fin.val (moveInputPos_zero p)
+  | pos => exact val_moveInputPos_pos p
+  | neg => exact val_moveInputPos_neg p
 
 /-- A stable simulator configuration stores the prefix on its last work tape. The physical
-input head is parked at the left blank while the virtual head reads the prefix. -/
+input head is parked at the left blank while the virtual head reads the prefix. For an empty
+prefix, a virtual head at position one enters directly in the physical-input phase. -/
 def config (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input)) :
     Cfg (k + 1) Symbol (Control Q) input where
   state := c.state.map (.run (region pre c.inputPos.val))
@@ -150,19 +153,18 @@ private theorem workSymbol_config (pre : List Symbol) (c : Cfg k Symbol Q (pre +
 private theorem activeSymbol_config (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input)) :
     (if region pre c.inputPos.val = .stored then (config pre c).workTapeSymbols (Fin.last k)
       else (config pre c).inputSymbol) = c.inputSymbol := by
-  rw [inputSymbol_eq_inputSymbolAt c]
+  rw [c.inputSymbol_eq_inputAt]
   by_cases hp : c.inputPos.val ≤ pre.length
   · simp only [region, hp, ite_true, config, Cfg.workTapeSymbols, Fin.lastCases_last,
-      min_eq_left (hp.trans (Nat.le_succ _)), prefixTape, inputSymbolAt]
+      min_eq_left (hp.trans (Nat.le_succ _)), prefixTape, Int.toNat_natCast, inputAt]
     by_cases hz : c.inputPos.val = 0
     · simp [hz]
     · have hi : c.inputPos.val - 1 < pre.length := by omega
-      simp [hz, Nat.pos_of_ne_zero hz, List.getElem?_append, hi,
-        show ((c.inputPos.val : ℤ) - 1).toNat = c.inputPos.val - 1 by omega]
-  · rw [ite_eq_right (by simp [region, hp]), inputSymbol_eq_inputSymbolAt]
+      simp [hz, List.getElem?_append, hi]
+  · rw [ite_eq_right (by simp [region, hp]), Cfg.inputSymbol_eq_inputAt]
     have hz : c.inputPos.val ≠ 0 := by omega
     have hv : (config pre c).inputPos.val = c.inputPos.val - pre.length := by rfl
-    simp only [inputSymbolAt, hv, show c.inputPos.val - pre.length ≠ 0 by omega, hz, ite_false,
+    simp only [inputAt, hv, show c.inputPos.val - pre.length ≠ 0 by omega, hz, ite_false,
       List.getElem?_append, show ¬c.inputPos.val - 1 < pre.length by omega]
     congr 1
     omega
@@ -238,10 +240,10 @@ theorem step_step_config (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
           have := congrArg Fin.val h
           change c.inputPos.val - pre.length = 0 at this
           omega
-        rw [inputSymbol_eq_inputSymbolAt, hmidInput]
+        rw [Cfg.inputSymbol_eq_inputAt, hmidInput]
         simp only [hpr, reduceCtorEq, ite_false, ite_true, hd]
         rw [moveInputPos_neg_of_ne_left _ hne]
-        simp only [inputSymbolAt, physicalPos, true_and, decide_true, and_true]
+        simp only [inputAt, physicalPos, true_and, decide_true, and_true]
         have hb := c.inputPos.isLt
         simp only [List.length_append] at hb
         by_cases hz : c.inputPos.val - pre.length - 1 = 0
