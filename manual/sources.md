@@ -340,6 +340,11 @@ It names the number of distinguished bits `n` where the Lean files use `d`.
 [IncidenceCNF/Spin.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Spin.lean) proves that `P`, with one vertex pinned to one, specializes to every spin sum with weights on a family of edges (the specializations of Section 3.1), and sums out a part of the vertices without internal edges, which is how the selectors of Lemma 7 act.
 [IncidenceCNF/Vandermonde.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Vandermonde.lean) proves Corollary 8 on `2 d + 1` vertices, `d` columns, `d` selectors and a pin, with a nonzero multiplier over every infinite field with distinct Vandermonde parameters.
 With Lemma 10 it gives, for a syntactically multilinear circuit with `s` gates (each with at most two inputs, so at most `2 s` wires; Lemma 10 counts wires and gives `L ≤ wires + 1`), one list of at most `2 s + 1` cuts of between `a` and `b` of the `d` coordinates (Lemma 10's one-third balance is `a = ⌈d / 3⌉`, `b = d - ⌈d / 3⌉`), chosen before the parameters and serving every Vandermonde minor table over every infinite extension field.
+[IncidenceCNF/Selector.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Selector.lean) proves Lemma 7, the exact selector, for any integer linear form of the marks with values in `[-R, R]`, with `2 R + 1` selector vertices one of which is inert.
+[IncidenceCNF/CycleCover.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/CycleCover.lean) proves that the integer equations of Proposition 9 (one bit per arc, in- and out-degree one, blue balance, no blue arc out of the root) are solved exactly by the colored cycle covers, for the complete directed graph.
+[Perm/InvariantSign.lean](../CslibFrontier/Foundations/GroupTheory/Perm/InvariantSign.lean) proves the sign of a permutation by its inversions and the cancellation of Proposition 9: for a permutation without fixed points, the signed weights of the invariant sets avoiding the root sum to one exactly for a single cycle.
+[IncidenceCNF/Hamiltonian.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Hamiltonian.lean) proves the projection of Proposition 9 for the complete directed graph on `m` vertices instead of graphs of degree three: `HC_m` is an affine projection, up to a nonzero constant, of `P` on at most `64 m²` vertices (selectors sized to the range of each equation) over every infinite field, so a circuit with `s` nodes for `P` gives one with at most `25 s + 2` nodes for `HC_m`.
+[IncidenceCNF/Unconditional.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Unconditional.lean) combines this with the library's unconditional bound for `HC_m` into a quasi-polynomial lower bound for arithmetic circuits computing `P` over every field, and for d-Ds and read-once parity programs computing the 2-CNF: a weaker form of the unconditional part of Proposition 9, which uses sparse graphs and Theorem 1.1 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* to get `log s = Ω((log N)² / (log log N)²)`.
 [VandermondeCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts.lean) defines minor tables, lists of cuts writing every Vandermonde minor table at distinct parameters as sums of products, and the bound of Proposition 13 as a proposition about an infinite field (`NoPortsCutBound`), with exact sums in place of the proposition's Zariski closure.
 [VandermondeCuts/NoPorts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts/NoPorts.lean) proves that bound from the lamp certificate (Lemma 11), the weighted price rules and a variant of Lemma 12 with `d²` grid points and a bound in probability, all taken as hypotheses (`NoPortsSources`), with the price bound for displacements keeping every supply distance in `[1/2, 2]`; its proof uses Taylor bounds for the transport cost, Bernstein's inequality and a union bound over the cuts, where the manuscript averages exponential moments.
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
@@ -596,6 +601,15 @@ Chris Brzuska, Antoine Delignat-Lavaud, Cédric Fournet, Konrad Kohbrok and Mark
 ASIACRYPT 2018, Lecture Notes in Computer Science 11274, 222–249. https://doi.org/10.1007/978-3-030-03332-3_9 . Bibliographic metadata as in the library bibliography.
 The primary text was not inspected, and no theorem number is claimed.
 The manual attributes to this paper only the package calculus: packages composed sequentially and side by side, and the reduction and hybrid steps built from them.
+
+<a id="beameriis1998"></a>
+## beameriis1998
+
+Paul Beame and Søren Riis.
+“More on the Relative Strength of Counting Principles.”
+In *Proof Complexity and Feasible Arithmetics*, DIMACS Series in Discrete Mathematics and Theoretical Computer Science 39, 13–35, 1998.
+[Definition 7.2, p. 14 of the authors’ version](https://homes.cs.washington.edu/~beame/papers/riis.pdf#page=14) gives the row and column sums and both families of pairwise collisions for `onto-PHP`.
+Lean’s `algOntoFPHP` reverses the signs of the linear equations, lists each unordered collision pair once and includes the Boolean axioms explicitly.
 
 <a id="beigelgill92"></a>
 ## beigelgill92
@@ -1003,7 +1017,7 @@ Cited by [SetAgreement/ImmediateSnapshot.lean](../CslibFrontier/Computability/Di
 Charles Bouillaguet, Thibauld Feneuil, Jules Maire, Matthieu Rivain, Julia Sauvage and Damien Vergnaud.
 *Multivariate Commitments and Signatures with Efficient Protocols*.
 Cryptology ePrint Archive, Paper 2025/2035 (`BouillaguetEtAl2025`), https://eprint.iacr.org/2025/2035 . Checked directly on 2026-11-25 UTC against the 51-page ePrint PDF (ModDate 2025-11-03, SHA-256 `6fe3531109ca6c9363da53f65f53253f5a619ecbfabb0a7284c829f2beae2eea`; printed page numbers match PDF page numbers): Section 6.1 ("Parameters selection", printed pp. 21–22, Table 3 "Parameter sets for the MQ-commitment with q = 256" on printed p. 22, containing `k = 32, n = 83, m = 131`); Section 7 (starting on printed p. 23) and Section 7.2 (printed pp. 27–28, informal blind-signature security reduction and Theorem 5); Appendix A, Definition 12 ("One-More Claw-Freeness", printed p. 38, sampling uniform `J ← MQ(q, n, m)` and granting an arbitrary-target inversion oracle `O_Invert(H^{-1}, ·)` while requiring `q(κ) + 1` claws with distinct `H(x_i) = J(z_i)`); and Appendix D.1, proof of Theorem 5 (printed p. 50, informally applying `ℓ+1`-claw-freeness to `(x, y) ↦ (x + F(y), H(y))`).
-Cited by [ACTMQ.lean](../CslibFrontier/Crypto/Protocols/AnonymousToken/ACTMQ.lean) (`#7068`), which formalizes the structured-target one-more claw-freeness game for `(F r + μ, G r)` with a distinct-target dedup budget and an explicit `gCollisionExperiment` binding term.
+Cited by [ACTMQ.lean](../CslibFrontier/Crypto/Protocols/AnonymousToken/ACTMQ.lean) and [ACTMQPolyTime.lean](../CslibFrontier/Crypto/Protocols/AnonymousToken/ACTMQPolyTime.lean) (`#7068`), which formalize the structured-target one-more claw-freeness game for `(F r + μ, G r)` with a distinct-target dedup budget and an explicit `gCollisionExperiment` binding term (in concrete typed and uniform strict oracle-PPT word-game forms, respectively).
 
 <a id="bracha1987"></a>
 ## bracha1987
@@ -1686,6 +1700,15 @@ Cited alongside [fmptw15](#fmptw15), Theorem 5, for the linear isomorphism betwe
 Mayur Datar, Nicole Immorlica, Piotr Indyk and Vahab S. Mirrokni.
 “Locality-sensitive hashing scheme based on p-stable distributions.”
 *Proceedings of the Twentieth Annual Symposium on Computational Geometry (SoCG 2004)*, ACM, 253–262, 2004. https://doi.org/10.1145/997817.997857 . Bibliographic metadata checked against DBLP search results; the full text was not inspected (attempted archive links returned HTTP 404), so section and theorem locators remain unverified.
+
+<a id="dawargradelkullmannpago2025"></a>
+## dawargradelkullmannpago2025
+
+Anuj Dawar, Erich Grädel, Leon Kullmann and Benedikt Pago.
+“Symmetric Proofs in the Ideal Proof System.”
+MFCS 2025, LIPIcs 345, Article 40.
+[Definition 19 in the published text](https://drops.dagstuhl.de/storage/00lipics/lipics-vol345-mfcs2025/html/LIPIcs.MFCS.2025.40/LIPIcs.MFCS.2025.40.html) gives linear pigeon equations, column collisions and Boolean axioms.
+The Lean encoding reverses the sign of the linear equations and interprets each row sum in its coefficient ring.
 
 <a id="debreuscarf1963"></a>
 ## debreuscarf1963
@@ -2629,6 +2652,15 @@ Vassos Hadzilacos and Sam Toueg.
 Technical Report TR94-1425, Department of Computer Science, Cornell University, May 1994. https://hdl.handle.net/1813/6207 . Checked firsthand on 2026-11-22 against the Cornell eCommons scan (`https://ecommons.cornell.edu/server/api/core/bitstreams/5c4f64e7-53d3-4098-a28b-341974cb86b2/content`, SHA-256 `cb3ba50162af16ed480ccdabf38661653577002f19ccce6790b072ae412002c5`; cited by printed report page numbers, where printed page `p` is PDF page `p + 2`): §3.1 (pp. 9–10, Reliable Broadcast = Validity + Agreement + Integrity on p. 10), §3.3 (pp. 11–12, Causal Broadcast and prefix-closed Causal Order, Theorem 1), §3.4 (pp. 12–13, Atomic Broadcast = Reliable Broadcast + Total Order on p. 13), §3.8 (pp. 14–15, Uniform Integrity on p. 14 and Uniform Causal/Total Order and Uniform counterparts on p. 15), §3.9 (pp. 15–16, modular broadcast hierarchy on p. 16), §7.1 (pp. 56–57, Consensus specification), §7.2.1 (p. 58, Figure 13 transformation of Atomic Broadcast into Consensus, Theorem 13, and Corollary 2 establishing 1-crash asynchronous impossibility via FLP), and §7.2.2 (pp. 59–63, Figure 14 on p. 60 transforming Consensus and Reliable Broadcast into Atomic Broadcast, Lemmas 1–5 and Corollary 3 on pp. 61–63, and Theorem 14 and Corollary 4 on p. 63).
 As steps toward [#7297](https://github.com/cslib-community/cslib-frontier/issues/7297) in [CausalBroadcast/TotalOrder.lean](../CslibFrontier/Computability/Distributed/CausalBroadcast/TotalOrder.lean), `TotalOrderBroadcastAlg` follows `Cslib.FLP.Algorithm` in supplying one initial broadcast value `inp p : V` per process `p` (`start`) for the Figure 13 / Theorem 13 / Corollary 2 reduction (`consensusOfTotalOrderBroadcast`, `not_exists_oneShotTotalOrderBroadcast_ge_one`) and the `0`-fault sequencer `zeroFaultTotalOrderAlg` (`exists_oneShotTotalOrderBroadcast_iff_eq_zero`), while `ConsensusSlotExec` and `totalOrderBroadcast_of_consensusSlotExec` model the multi-shot Figure 14 / Chandra–Toueg Figure 7 batch reduction over arbitrary `[LinearOrder Msg]` at the abstract discrete-time (`t : ℕ`) subprotocol-trace level.
 
+<a id="hakoniemilimayetzameret2026"></a>
+## hakoniemilimayetzameret2026
+
+Tuomas Hakoniemi, Nutan Limaye and Iddo Tzameret.
+“Hard CNF Instances for Ideal Proof Systems.”
+Electronic Colloquium on Computational Complexity, TR26-070, 5 May 2026.
+[Section 5.2, proof of Proposition 21, p. 27](https://eccc.weizmann.ac.il/report/2026/070/download/#page=27) expresses the difference between a pigeon’s product and linear equations using the functionality axioms in a roABP-IPS proof.
+The Lean exact-one derivations use PCR twin variables and bound both the total number of monomial occurrences and the maximum degree.
+
 <a id="halpernteague2004"></a>
 ## halpernteague2004
 
@@ -3115,7 +3147,8 @@ Russell Impagliazzo, Pavel Pudlák and Jiří Sgall.
 “Lower Bounds for the Polynomial Calculus and the Gröbner Basis Algorithm.”
 *Computational Complexity* 8(2), 127–144, 1999.
 DOI: [10.1007/s000370050024](https://doi.org/10.1007/s000370050024).
-Bibliographic record from `references.bib` (`ImpagliazzoPudlakSgall1999`); the paper text was not inspected (the `algFPHP` axiom presentation follows [#3569](https://github.com/cslib-community/cslib-frontier/issues/3569)).
+Definition 1.2 in the [ECCC preprint TR97-042, p. 2](https://eccc.weizmann.ac.il/report/1997/042/download/#page=2) gives the algebraic pigeon's linear equation and the two families of pairwise collision equations.
+The Lean functional system enumerates each unordered collision pair once and includes the Boolean axioms explicitly.
 
 <a id="impagliazzowigderson97"></a>
 ## impagliazzowigderson97
@@ -4150,6 +4183,16 @@ Maurice Mignotte.
 "Some Useful Bounds."
 In Bruno Buchberger, George E. Collins and Rüdiger Loos (eds.), *Computer Algebra: Symbolic and Algebraic Computation*, Computing Supplementum 4, 259–263, Springer, 1982. https://doi.org/10.1007/978-3-7091-7551-4_16 ; copy inspected in outside-fleet review ([#7735](https://github.com/cslib-community/cslib-frontier/pull/7735#pullrequestreview-6016516231)): https://web.dm.unipi.it/gianni/TC%26C/Mignotte.pdf . Theorem 3 (printed pp. 260–261) and Theorem 5 together with its integral corollary (printed p. 262) supply the Landau norm comparison and root-separation ingredients (`Polynomial.mignotte_sep_sqNorm_real`, `Polynomial.mignotte_sep_sqNorm_rat` in [`RootBound.lean`](../CslibFrontier/Foundations/Algebra/Polynomial/RealRoot/RootBound.lean)), paired with [`mahler64`](#mahler64) (pp. 257–262, internal equation locator unverified).
 These root-separation ingredients govern `mignotteBisectionDepth` and are distinct from the library's own end-to-end `List ℚ` Sturm-bisection implementation and polynomial-time Turing-machine certification ([`TotalIsolation.lean`](../CslibFrontier/Foundations/Algebra/Polynomial/RealRoot/TotalIsolation.lean), [`RootIsolation.lean`](../CslibFrontier/Computability/Complexity/RealAlgebraic/RootIsolation.lean)).
+
+<a id="miksanordstrom2024"></a>
+## miksanordstrom2024
+
+Mladen Mikša and Jakob Nordström.
+“A Generalized Method for Proving Polynomial Calculus Degree Lower Bounds.”
+Journal of the ACM 71(6), Article 37, 2024.
+[Section 3.3, equations (3.7a–d), p. 37:16](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=16) gives the pigeon, hole, functionality and onto clauses on a bipartite graph.
+The Lean formulas specialize the graph to a complete grid with arbitrary numbers of pigeons and holes.
+[Section 6, p. 37:41](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=41) observes that the pigeon and functionality axioms for a row imply that its entries sum to one.
 
 <a id="millerresnickzeckhauser05"></a>
 ## millerresnickzeckhauser05
@@ -5866,7 +5909,7 @@ Re-read on 2026-11-24: Overview, Parameters / Tag, Initial Issuance (Issue Reque
 That module proves an original extracted-model credit-conservation reduction step for single-issuer VOLE-ACT: an order-independent accounting bound over request transcripts, an adaptive game bounded by the target EUF-CMA success of `targetForger` plus a target-collision term, and, for `tag = Prod.mk`, a bound on that term by the binding of a keyless commitment scheme.
 The draft states no security game or theorem for this property, and the module claims none for the unextracted protocol.
 Re-read on 2026-11-25 for `AnonymousToken.ACTMQ`: Instantiations / VOLE-ACT-MQ (`#mq-commitment`, `#mq-com`, `#mq-tag`), Spending `(V4)` `< 2^(8*L)` range checks (`#spending`), Security Considerations (`#mq-zero-opening-forgery`), and Proof status (`#proof-status`).
-That module defines the concrete `clawExperiment` and `gCollisionExperiment` games, enforces `(V4)` note range bounds (`NoteInRange`, `actMQConservationExperiment`) so `Set.InjOn actEmbed` instantiates over finite fields, proves structural `G`-collision and zero-opening scaling bounds/obstructions, and keeps all results concrete-game-only.
+That module defines the concrete `clawExperiment` and `gCollisionExperiment` games, enforces `(V4)` note range bounds (`NoteInRange`, `actMQConservationExperiment`) so `Set.InjOn actEmbed` instantiates over finite fields, proves structural `G`-collision and zero-opening scaling bounds/obstructions, and keeps all results concrete-game-only; [ACTMQPolyTime.lean](../CslibFrontier/Crypto/Protocols/AnonymousToken/ACTMQPolyTime.lean) later certifies its reductions in uniform strict PPT / oracle-PPT and derives asymptotic credit conservation conditional on `WordStructuredClawUnforgeable` and `CollisionResistantFor`.
 Re-read on 2026-11-25: Protocol Specification / Initial Issuance (`IssueRequest`, `IssueResponse`, witness `(nf, r)`, `T_init > 0`), Spending (`SpendRequest`, `SpendResponse`, witness `(t, r, x, s, nf', t', r')`, checks V1–V4 and `2^(8L)` range checks), and Proof status (explicitly leaving the unlinkability reduction to VOLEitH zero-knowledge and commitment hiding open), for `AnonymousToken.Unlinkability`, `AnonymousToken.CRTDecoupling`, and `AnonymousToken.CRTHazard` (with generic `[Field K]` left-kernel lemmas in `CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel`).
 Those modules formalize original finite query-bounded adaptive malicious-issuer unlinkability bounds, concrete unguarded-vs-guarded balance-partitioning counterexamples, non-black-box CRT decoupling, finite-field/`ZMod 2` left-kernel parity leakage, Issue-to-Spend / Spend balance-prefix distinguishers, and witness-order repair.
 Re-checked on 2026-11-28 against the pinned *VOLE-ACT* draft, Initial Issuance, Spending, and Proof Status for [`CRTDecoupling.lean`](../CslibFrontier/Crypto/Protocols/AnonymousToken/CRTDecoupling.lean): the draft specifies the Issue and Spend relations and identifies commitment hiding and VOLEitH zero knowledge as relevant, but does not give an unlinkability reduction.
