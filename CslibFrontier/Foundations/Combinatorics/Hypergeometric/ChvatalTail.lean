@@ -41,8 +41,9 @@ re-verified against full text) states the non-strict upper-tail bound
 `P(X ≥ (p + t) * r) ≤ exp (-2 * t^2 * r)` for `t ≥ 0`. Here we state the **strict lower-tail
 formulation**: if a subset `A` of a finite type `α` has density at least `p`, then the fraction of
 `r`-element subsets intersecting `A` in strictly fewer than `(p - t) * r` elements is strictly
-less than `exp (-2 * t^2 * r)`. This holds for all `r : ℕ` and `t > 0` (including the edge cases
-`r = 0` or `p ≤ t`, where the strict lower-tail event is empty). Applying the bound to the
+less than `exp (-2 * t^2 * r)`. This holds for all admissible sample sizes `r ≤ q` and
+`t > 0` (including the edge cases `r = 0` or `p ≤ t`, where the strict lower-tail event is
+empty). Applying the bound to the
 complement `B = univ \ A` of density at most `1 - p` reverses the tail, and the strict `<`
 threshold on `#(A ∩ J)` gives the strict inequality in the final Markov step.
 

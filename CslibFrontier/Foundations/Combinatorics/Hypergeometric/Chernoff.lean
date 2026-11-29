@@ -136,72 +136,67 @@ public theorem hypergeometric_sum_exp_le {n ℓ : ℕ} (S : Finset (Fin n)) (h�
 for every `δ ≥ 0`. -/
 public theorem chernoff_exponent_le {δ : ℝ} (hδ : 0 ≤ δ) :
     δ ^ 2 / (2 + δ) ≤ (1 + δ) * Real.log (1 + δ) - δ := by
-  have hlog : ∀ x : ℝ, 0 ≤ x → 2 * x / (2 + x) ≤ Real.log (1 + x) := by
-    intro x hx
+  have hnonneg_of_deriv : ∀ (F F' : ℝ → ℝ), F 0 = 0 →
+      (∀ y ∈ Set.Ici (0 : ℝ), HasDerivAt F (F' y) y) →
+      (∀ y ∈ Set.Ici (0 : ℝ), 0 ≤ F' y) →
+      ∀ x : ℝ, 0 ≤ x → 0 ≤ F x := fun F F' hF0 hFd hF' x hx ↦ by
+    have hmono : MonotoneOn F (Set.Ici 0) :=
+      monotoneOn_of_deriv_nonneg (convex_Ici 0)
+        (fun y hy ↦ (hFd y hy).continuousAt.continuousWithinAt)
+        (fun y hy ↦ (hFd y (interior_subset hy)).differentiableAt.differentiableWithinAt)
+        (fun y hy ↦ by
+          rw [(hFd y (interior_subset hy)).deriv]
+          exact hF' y (interior_subset hy))
+    have hle := hmono (show (0 : ℝ) ∈ Set.Ici 0 from le_rfl) hx hx
+    linarith
+  have hlog : ∀ x : ℝ, 0 ≤ x → 2 * x / (2 + x) ≤ Real.log (1 + x) := fun x hx ↦ by
     let g : ℝ → ℝ := fun y ↦ Real.log (1 + y) - 2 * y / (2 + y)
-    have hg0 : g 0 = 0 := by simp [g]
-    have hderiv : ∀ y ∈ Set.Ici (0 : ℝ),
-        HasDerivAt g (y ^ 2 / ((1 + y) * (2 + y) ^ 2)) y := by
-      intro y hy
+    have hle : 0 ≤ g x := hnonneg_of_deriv g (fun y ↦ y ^ 2 / ((1 + y) * (2 + y) ^ 2))
+      (by simp [g])
+      (fun y hy ↦ by
+        have hy0 : 0 ≤ y := hy
+        have h1 : HasDerivAt (fun z ↦ 1 + z) (0 + 1) y :=
+          (hasDerivAt_const y (1 : ℝ)).add (hasDerivAt_id y)
+        have hlog' := h1.log (by linarith : 1 + y ≠ 0)
+        have hnum : HasDerivAt (fun z ↦ 2 * z) (2 * 1) y := (hasDerivAt_id y).const_mul (2 : ℝ)
+        have hden : HasDerivAt (fun z ↦ 2 + z) (0 + 1) y :=
+          (hasDerivAt_const y (2 : ℝ)).add (hasDerivAt_id y)
+        have hdiv := hnum.div hden (by linarith : 2 + y ≠ 0)
+        convert hlog'.sub hdiv using 1
+        field_simp [show (1 + y : ℝ) ≠ 0 by linarith, show (2 + y : ℝ) ≠ 0 by linarith]
+        ring)
+      (fun y hy ↦ by have hy0 : 0 ≤ y := hy; positivity) x hx
+    dsimp [g] at hle
+    linarith
+  let f : ℝ → ℝ := fun y ↦ (1 + y) * Real.log (1 + y) - y - y ^ 2 / (2 + y)
+  have hle : 0 ≤ f δ := hnonneg_of_deriv f
+    (fun y ↦ Real.log (1 + y) - (y ^ 2 + 4 * y) / (2 + y) ^ 2)
+    (by simp [f])
+    (fun y hy ↦ by
       have hy0 : 0 ≤ y := hy
       have h1 : HasDerivAt (fun z ↦ 1 + z) (0 + 1) y :=
         (hasDerivAt_const y (1 : ℝ)).add (hasDerivAt_id y)
       have hlog' := h1.log (by linarith : 1 + y ≠ 0)
-      have hnum : HasDerivAt (fun z ↦ 2 * z) (2 * 1) y := (hasDerivAt_id y).const_mul (2 : ℝ)
+      have hprod := h1.mul hlog'
+      have hsq := hasDerivAt_pow 2 y
       have hden : HasDerivAt (fun z ↦ 2 + z) (0 + 1) y :=
         (hasDerivAt_const y (2 : ℝ)).add (hasDerivAt_id y)
-      have hdiv := hnum.div hden (by linarith : 2 + y ≠ 0)
-      convert hlog'.sub hdiv using 1
+      have hdiv := hsq.div hden (by linarith : 2 + y ≠ 0)
+      have htot : HasDerivAt f
+          (((0 + 1) * Real.log (1 + y) + (1 + y) * ((0 + 1) / (1 + y))) - 1 -
+            ((↑2 * y ^ (2 - 1)) * (2 + y) - y ^ 2 * (0 + 1)) / (2 + y) ^ 2) y :=
+        (hprod.sub (hasDerivAt_id y)).sub hdiv
+      refine htot.congr_deriv ?_
+      norm_num
       field_simp [show (1 + y : ℝ) ≠ 0 by linarith, show (2 + y : ℝ) ≠ 0 by linarith]
-      ring
-    have hmono : MonotoneOn g (Set.Ici 0) :=
-      monotoneOn_of_deriv_nonneg (convex_Ici 0)
-        (fun y hy ↦ (hderiv y hy).continuousAt.continuousWithinAt)
-        (fun y hy ↦ (hderiv y (interior_subset hy)).differentiableAt.differentiableWithinAt)
-        (fun y hy ↦ by
-          rw [(hderiv y (interior_subset hy)).deriv]
-          have hy0 : 0 ≤ y := interior_subset hy
-          positivity)
-    have hle := hmono (show (0 : ℝ) ∈ Set.Ici 0 from le_rfl) hx hx
-    rw [hg0] at hle
-    dsimp [g] at hle
-    linarith
-  let f : ℝ → ℝ := fun y ↦ (1 + y) * Real.log (1 + y) - y - y ^ 2 / (2 + y)
-  have hf0 : f 0 = 0 := by simp [f]
-  have hfderiv : ∀ y ∈ Set.Ici (0 : ℝ),
-      HasDerivAt f (Real.log (1 + y) - (y ^ 2 + 4 * y) / (2 + y) ^ 2) y := by
-    intro y hy
-    have hy0 : 0 ≤ y := hy
-    have h1 : HasDerivAt (fun z ↦ 1 + z) (0 + 1) y :=
-      (hasDerivAt_const y (1 : ℝ)).add (hasDerivAt_id y)
-    have hlog' := h1.log (by linarith : 1 + y ≠ 0)
-    have hprod := h1.mul hlog'
-    have hsq := hasDerivAt_pow 2 y
-    have hden : HasDerivAt (fun z ↦ 2 + z) (0 + 1) y :=
-      (hasDerivAt_const y (2 : ℝ)).add (hasDerivAt_id y)
-    have hdiv := hsq.div hden (by linarith : 2 + y ≠ 0)
-    have htot : HasDerivAt f
-        (((0 + 1) * Real.log (1 + y) + (1 + y) * ((0 + 1) / (1 + y))) - 1 -
-          ((↑2 * y ^ (2 - 1)) * (2 + y) - y ^ 2 * (0 + 1)) / (2 + y) ^ 2) y := by
-      exact (hprod.sub (hasDerivAt_id y)).sub hdiv
-    refine htot.congr_deriv ?_
-    norm_num
-    field_simp [show (1 + y : ℝ) ≠ 0 by linarith, show (2 + y : ℝ) ≠ 0 by linarith]
-    ring
-  have hfmono : MonotoneOn f (Set.Ici 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun y hy ↦ (hfderiv y hy).continuousAt.continuousWithinAt)
-      (fun y hy ↦ (hfderiv y (interior_subset hy)).differentiableAt.differentiableWithinAt)
-      (fun y hy ↦ by
-        rw [(hfderiv y (interior_subset hy)).deriv]
-        have hy0 : 0 ≤ y := interior_subset hy
-        have hl := hlog y hy0
-        have hgap : (y ^ 2 + 4 * y) / (2 + y) ^ 2 ≤ 2 * y / (2 + y) := by
-          rw [div_le_div_iff₀ (by positivity) (by positivity)]
-          nlinarith
-        linarith)
-  have hle := hfmono (show (0 : ℝ) ∈ Set.Ici 0 from le_rfl) hδ hδ
-  rw [hf0] at hle
+      ring)
+    (fun y hy ↦ by
+      have hy0 : 0 ≤ y := hy
+      have hl := hlog y hy0
+      have hgap : (y ^ 2 + 4 * y) / (2 + y) ^ 2 ≤ 2 * y / (2 + y) := by
+        rw [div_le_div_iff₀ (by positivity) (by positivity)]
+        nlinarith
+      linarith) δ hδ
   dsimp [f] at hle
   linarith
 
