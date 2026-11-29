@@ -53,9 +53,8 @@ refuter.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_readerCode`: `readerCode` leaves
   `(pFindReader N G P).getD N` within `28 N + 12` instructions.
 
-Supporting lemmas, not results: `find?_range_succ_getD` (the step of the first hit of a scan),
-`toNat_and_toNat` and `toNat_and_one` (conjunction of bits as words, for the term searches and
-the reader search).
+Supporting lemma, not a result: `toNat_and_toNat` (conjunction of bits as words, for the term
+searches, the reader search and the pair search; its `true` case masks a bit by `1`).
 -/
 
 public section
@@ -82,7 +81,7 @@ bound if there is none, `List.find?`) in `Reg.wT`, and the last such `K` plus on
 a `List.foldl`) in `Reg.wQ`. The searches of the packed step are scans. -/
 
 /-- The first hit below `k + 1` (or the bound `N`) from the first hit below `k`. -/
-theorem find?_range_succ_getD (p : ℕ → Bool) {k N : ℕ} (hk : k < N) :
+private theorem find?_range_succ_getD (p : ℕ → Bool) {k N : ℕ} (hk : k < N) :
     ((List.range (k + 1)).find? p).getD N =
       if p k && (((List.range k).find? p).getD N == N) then k
       else ((List.range k).find? p).getD N := by
@@ -277,10 +276,6 @@ theorem exec_freshEqnCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
 theorem toNat_and_toNat (a b : Bool) : a.toNat &&& b.toNat = (a && b).toNat := by
   cases a <;> cases b <;> rfl
 
-/-- A bit masked by `1` is itself. -/
-theorem toNat_and_one (a : Bool) : a.toNat &&& 1 = a.toNat := by
-  cases a <;> rfl
-
 open Reg in
 /-- Bit `Reg.scanIdx` of both `Reg.argA` and `Reg.argD`. -/
 private def bothBitsTest : Code .standard 32 := ram[
@@ -343,11 +338,12 @@ theorem exec_otherBitCode {w N W v : ℕ} (x : Data 32) (hW : x.regs Reg.argA = 
       have h1 : Fits w 1 := hfit.of_le (by omega)
       have hb : ∀ b : Bool, Fits w b.toNat := fun b => h1.of_le (Bool.toNat_le b)
       refine WP.exists_execWithin ?_
+      have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
+        simpa using toNat_and_toNat a true
       unfold otherBitTest
       by_cases hK : z.regs Reg.scanIdx = v
       all_goals
-        wram_exec [hWz, hvz, ho, hfW, h1, hb, hK, Nat.shiftRight_and_one, toNat_and_one,
-          Nat.and_zero]
+        wram_exec [hWz, hvz, ho, hfW, h1, hb, hK, Nat.shiftRight_and_one, hand1, Nat.and_zero]
         refine ⟨rfl, ?_, fun i hi => ?_⟩
         · wram_simp
           first
@@ -420,18 +416,14 @@ theorem exec_readerCode {w b N E n G : ℕ} {P : PackedState} (x : Data 32)
       have hAz : z.regs Reg.argA = P.gates := (hr _ (by decide)).trans a₀
       have hPz : z.regs Reg.passBase = b + 5 := (hr _ (by decide)).trans p₀
       have hGz : z.regs Reg.argB = G := (hr _ (by decide)).trans hG₀
-      obtain ⟨-, g₂, g₃⟩ : GateRowAt (b + 5) (z.regs Reg.scanIdx)
-          (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩) x.mem := hI.gateRow (by omega)
+      obtain ⟨-, g₂, g₃⟩ := (show GateRowAt (b + 5) (z.regs Reg.scanIdx)
+          (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩) x.mem from hI.gateRow (by omega)).words
       have hl : ∀ K, z.regs Reg.scanIdx = K →
           z.mem (b + 5 + (K + K + K) + 1) = (P.gateRows.getD K ⟨0, 0, 0⟩).left := by
-        rintro K rfl
-        rw [hm, m₀, show b + 5 + (z.regs Reg.scanIdx + z.regs Reg.scanIdx + z.regs Reg.scanIdx) +
-          1 = b + 5 + 3 * z.regs Reg.scanIdx + 1 by omega]; exact g₂
+        rintro K rfl; rw [hm, m₀]; exact g₂
       have hr' : ∀ K, z.regs Reg.scanIdx = K →
           z.mem (b + 5 + (K + K + K) + 1 + 1) = (P.gateRows.getD K ⟨0, 0, 0⟩).right := by
-        rintro K rfl
-        rw [hm, m₀, show b + 5 + (z.regs Reg.scanIdx + z.regs Reg.scanIdx + z.regs Reg.scanIdx) +
-          1 + 1 = b + 5 + 3 * z.regs Reg.scanIdx + 2 by omega]; exact g₃
+        rintro K rfl; rw [hm, m₀]; exact g₃
       have hl := hl _ rfl
       have hr' := hr' _ rfl
       have hf : ∀ K, z.regs Reg.scanIdx = K → Fits w (b + 5 + (K + K + K) + 1 + 1) := by
@@ -443,12 +435,14 @@ theorem exec_readerCode {w b N E n G : ℕ} {P : PackedState} (x : Data 32)
       have h1 : Fits w 1 := hNw.of_le (by omega)
       have hb : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
       refine WP.exists_execWithin ?_
+      have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
+        simpa using toNat_and_toNat a true
       unfold readerTest
       by_cases hK : z.regs Reg.scanIdx = G <;>
         by_cases hL : (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩).left = G + 2 <;>
         by_cases hR : (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩).right = G + 2 <;>
         wram_exec [hAz, hPz, hGz, ho, hl, hr', hf, hfG, h1, h2, h11, hb, hgates, hK, hL, hR,
-          Nat.shiftRight_and_one, toNat_and_one, Nat.and_zero] <;>
+          Nat.shiftRight_and_one, hand1, Nat.and_zero] <;>
         refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
         first
           | (rcases hi with rfl | rfl | rfl | rfl | hi

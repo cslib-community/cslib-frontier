@@ -178,7 +178,7 @@ theorem exec_rowLitCode_row {w b N J : ℕ} {r : GateRow} (x : Data 32)
     ∃ y, ExecWithin w rowLitCode x y 25 ∧ y.mem = x.mem ∧
       y.regs Reg.argB = (rowLit r).1 ∧ y.regs Reg.argC = (rowLit r).2 ∧
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argB → i ≠ Reg.argC → y.regs i = x.regs i := by
-  obtain ⟨g₁, g₂, g₃⟩ := hrowAt
+  obtain ⟨ht, hl, hrr⟩ := hrowAt.words
   obtain ⟨rt, rl, rr⟩ := hrow
   have hN2 : Fits w (N + 2) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self
     (Nat.pow_le_pow_right (by decide) hw)
@@ -187,12 +187,6 @@ theorem exec_rowLitCode_row {w b N J : ℕ} {r : GateRow} (x : Data 32)
       _ ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) h4)
   have hfl : Fits w r.left := hN2.of_le (by omega)
   have hfr : Fits w r.right := hN2.of_le (by omega)
-  have ht : x.mem (b + 5 + (J + J + J)) = r.tt := by
-    rw [show b + 5 + (J + J + J) = b + 5 + 3 * J by omega]; exact g₁
-  have hl : x.mem (b + 5 + (J + J + J) + 1) = r.left := by
-    rw [show b + 5 + (J + J + J) + 1 = b + 5 + 3 * J + 1 by omega]; exact g₂
-  have hrr : x.mem (b + 5 + (J + J + J) + 1 + 1) = r.right := by
-    rw [show b + 5 + (J + J + J) + 1 + 1 = b + 5 + 3 * J + 2 by omega]; exact g₃
   have hf₁ : Fits w (b + 5 + (J + J + J) + 1 + 1) := haddr.of_le (by omega)
   have hf₂ : Fits w (b + 5 + (J + J + J) + 1) := haddr.of_le (by omega)
   have hf₃ : Fits w (b + 5 + (J + J + J)) := haddr.of_le (by omega)
@@ -231,15 +225,14 @@ theorem exec_rowLitCode {w b N E n J : ℕ} {P : PackedState} (x : Data 32)
 /-! ### The pair search
 
 `pFindPair N p P` scans the parameters `r < N` and, for each, eight candidate pairs of `p` and `r`
-in a fixed order. As one scan over `q < 8 N`, the candidate `q` is `pairCand p q`: the parameter
-`q / 8`, `p` first or second by bit `2` of `q`, and the biases bits `1` and `0` of `q`. The test of
-`q` computes the record of the candidate and looks it up in the pair records with an inner loop. -/
+in a fixed order (`pairCandidate p r t` for `t < 8`). As one scan over `q < 8 N`, the candidate
+`q` is `pairCand p q = pairCandidate p (q / 8) q`: the parameter `q / 8`, with the low bits of `q`
+as the local index. The test of `q` computes the record of the candidate and looks it up in the
+pair records with an inner loop. -/
 
-/-- Candidate `q` of the pair search of `p`: the parameter `q / 8`, with `p` first when bit `2` of
-`q` is `0`, and the biases bits `1` and `0` of `q`. -/
-@[expose] def pairCand (p q : ℕ) : ZeroPair :=
-  if q / 4 % 2 = 0 then ⟨p, decide (q / 2 % 2 = 1), q / 8, decide (q % 2 = 1)⟩
-  else ⟨q / 8, decide (q / 2 % 2 = 1), p, decide (q % 2 = 1)⟩
+/-- Candidate `q` of the pair search of `p`: the candidate `pairCandidate` of `p` with the
+parameter `q / 8`, at the local index given by the low bits of `q`. -/
+@[expose] def pairCand (p q : ℕ) : ZeroPair := pairCandidate p (q / 8) q
 
 /-- The record of a candidate. -/
 private theorem pairCode_pairCand (p q : ℕ) : pairCode (pairCand p q) =
@@ -247,17 +240,16 @@ private theorem pairCode_pairCand (p q : ℕ) : pairCode (pairCand p q) =
     else (q / 8 + q / 8 + q / 2 % 2, p + p + q % 2) := by
   have hb : ∀ x : ℕ, (decide (x % 2 = 1)).toNat = x % 2 := fun x => by
     rcases Nat.mod_two_eq_zero_or_one x with h | h <;> simp [h]
-  unfold pairCand pairCode
+  unfold pairCand pairCandidate pairCode
   split_ifs <;> simp only [hb, Prod.mk.injEq] <;> omega
 
-private theorem pairCand_add (p N t : ℕ) (ht : t < 8) : pairCand p (8 * N + t) =
-    if t / 4 % 2 = 0 then ⟨p, decide (t / 2 % 2 = 1), N, decide (t % 2 = 1)⟩
-    else ⟨N, decide (t / 2 % 2 = 1), p, decide (t % 2 = 1)⟩ := by
-  have h₁ : (8 * N + t) / 8 = N := by omega
+/-- A candidate depends only on the low bits of its index. -/
+private theorem pairCandidate_add (p r N t : ℕ) :
+    pairCandidate p r (8 * N + t) = pairCandidate p r t := by
   have h₂ : (8 * N + t) / 4 % 2 = t / 4 % 2 := by omega
   have h₃ : (8 * N + t) / 2 % 2 = t / 2 % 2 := by omega
   have h₄ : (8 * N + t) % 2 = t % 2 := by omega
-  simp only [pairCand, h₁, h₂, h₃, h₄]
+  simp only [pairCandidate, h₂, h₃, h₄]
 
 /-- **The pair search as one scan** over the candidates `q < 8 N`. -/
 private theorem pFindPair_eq_find (N p : ℕ) (P : PackedState) :
@@ -275,10 +267,9 @@ private theorem pFindPair_eq_find (N p : ℕ) (P : PackedState) :
     have hd : ∀ t ∈ List.range 8, (8 * N + t) / 8 = N := fun t ht => by
       have := List.mem_range.1 ht; omega
     by_cases hpar : P.params.testBit N
-    · have hl : pairCandidates p N = (List.range 8).map (pairCand p ∘ (8 * N + ·)) := by
-        simp [pairCandidates, show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] from rfl, pairCand_add,
-          show pairCand p (8 * N) = ⟨p, false, N, false⟩ by
-            simpa using pairCand_add p N 0 (by decide)]
+    · have hl : pairCandidates p N = (List.range 8).map (pairCand p ∘ (8 * N + ·)) :=
+        List.map_congr_left fun t ht => by
+          simp only [Function.comp_apply, pairCand, hd t ht, pairCandidate_add]
       rw [ite_eq_left hpar, hl, List.find?_map]
       congr 1
       exact List.find?_congr rfl fun t ht => by simp [hd t ht, hpar]
