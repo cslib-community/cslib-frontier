@@ -72,16 +72,12 @@ def amplifyIter (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D
 theorem length_edges_amplifyIter (fallback : Constraint)
     (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q] (k : ℕ) (g : Graph Constraint) :
     (amplifyIter fallback rotate T q k g).edges.length =
-      (2 * Fintype.card (PowerLabel D T q) *
-        Fintype.card (Fin 5 × Rand (PowerAlphabet D SelectedAlphabet T)) * 6) ^ k *
-          g.edges.length := by
+      amplifyEdgeFactor SelectedAlphabet D T q ^ k * g.edges.length := by
   unfold amplifyIter
   induction k with
   | zero => simp
   | succ k ih =>
-    simp only [Function.iterate_succ_apply', length_edges_amplify, ih, pow_succ',
-      Fintype.card_eq_nat_card]
-    ring
+    simp only [Function.iterate_succ_apply', length_edges_amplify, ih, pow_succ', Nat.mul_assoc]
 
 /-- A polynomial-time schedule of at most `⌈log₂ |E|⌉` normalized rounds has polynomial cost
 in the original input encoding. Well-formed endpoints and the full table bound supply the
@@ -100,20 +96,8 @@ theorem isPolyTime_amplifyIter {Input : Type} {input : Input ↪ List Bool}
     (fallback : Constraint) (T q : ℕ) [NeZero q] :
     ComputableInPolyTime (fun x => amplifyIter fallback rotate T q (rounds x) (graph x))
       input (encoding encConstraintTable) := by
-  let walks := Fintype.card (PowerLabel D T q)
-  let factor :=
-    (2 + 2 * walks) * Fintype.card (SelectedComposeSlot (PowerAlphabet D SelectedAlphabet T)) +
-      2 * walks * Fintype.card (Fin 5 × Rand (PowerAlphabet D SelectedAlphabet T)) * 6
+  let factor := amplifySizeFactor SelectedAlphabet D T q
   let descriptorBound := Fintype.card SelectedAlphabet * (6 * Fintype.card SelectedAlphabet + 1)
-  have hgrowth (g : Graph Constraint) :
-      (g.amplify id fallback rotate T q).vertices +
-        (g.amplify id fallback rotate T q).edges.length ≤
-          factor * (g.vertices + g.edges.length) := by
-    calc _ = factor * g.edges.length := by
-           simp only [vertices_amplify, length_edges_amplify, factor, walks,
-             Fintype.card_eq_nat_card]
-           ring
-      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_add_left _ _)
   have heval :=
     isPolyTime_constraintTableEval (α := SelectedAlphabet) (encPair encBool (encPi encBool))
   have hamplify := isPolyTime_amplify (graph := id) (eval := id)
@@ -124,7 +108,8 @@ theorem isPolyTime_amplifyIter {Input : Type} {input : Input ↪ List Bool}
   exact fun x _ hi => iterate_length_encoding_le (valid := WellFormed) factor descriptorBound
     (fun g _ => g.wellFormed_amplify id fallback family rotate hrotate T q)
     (fun _ h => h) (fun _ _ edge _ => length_constraintTable_le edge.constraint)
-    (fun g _ => hgrowth g) (hwellFormed x) (hi.trans (hrounds_le x))
+    (fun g _ => vertices_add_edges_amplify_le id fallback rotate T q g)
+    (hwellFormed x) (hi.trans (hrounds_le x))
 
 /-- The full ceiling-log schedule is inferred automatically from the graph certificate. -/
 @[fun_prop]
