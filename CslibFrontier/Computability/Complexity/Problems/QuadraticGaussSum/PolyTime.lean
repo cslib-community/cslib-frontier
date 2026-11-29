@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic
@@ -52,127 +53,49 @@ private theorem computableInPolyTime_z4Mul :
 private theorem length_encZ4 (z : Bool × Bool) : (encZ4 z).length = 4 := by
   rcases z with ⟨a, b⟩; cases a <;> cases b <;> rfl
 
-private theorem length_encZ4List_le (l : List (Bool × Bool)) :
-    (encZ4List l).length ≤ 9 * l.length + 1 := by
-  induction l with
-  | nil => enc_len [encZ4List]
-  | cons a l ih =>
-    have ha := length_encZ4 a
-    enc_len [encZ4List] at *
+private theorem length_encList_uniform_le {α : Type*} (enc : α ↪ List Bool) (l : List α)
+    (b : ℕ) (hb : ∀ a ∈ l, (enc a).length ≤ b) :
+    (encList enc l).length ≤ l.length * (2 * b + 1) := by
+  rw [length_encList]
+  calc (l.map fun a ↦ 2 * (enc a).length + 1).sum
+      ≤ (l.map fun _ ↦ 2 * b + 1).sum := by
+        refine List.Forall₂.sum_le_sum ?_
+        rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+        exact List.forall₂_same.mpr fun a ha ↦ by have := hb a ha; omega
+    _ = l.length * (2 * b + 1) := by simp
 
-private theorem length_le_encZ4List (l : List (Bool × Bool)) :
-    l.length ≤ (encZ4List l).length := by
-  induction l with
-  | nil => simp
-  | cons a l ih => enc_len [encZ4List] at *
+private theorem mem_enc_length_le_encList {α : Type*} (enc : α ↪ List Bool) {l : List α} {a : α}
+    (ha : a ∈ l) : (enc a).length ≤ (encList enc l).length :=
+  (List.single_le_sum (fun _ _ ↦ Nat.zero_le _) _ (List.mem_map.mpr ⟨a, ha, rfl⟩)).trans
+    (sum_length_le_length_encList enc l)
+
+private theorem length_encZ4List_le (l : List (Bool × Bool)) :
+    (encZ4List l).length ≤ 9 * l.length := by
+  have h := length_encList_uniform_le encZ4 l 4 fun a _ ↦ (length_encZ4 a).le
+  simpa [encZ4List, Nat.mul_comm] using h
 
 private theorem length_encBoolMat_le (m : List (List Bool)) (w : ℕ)
     (hw : ∀ r ∈ m, r.length ≤ w) :
-    (encBoolMat m).length ≤ m.length * (2 * w + 1) + 1 := by
-  induction m with
-  | nil => enc_len [encBoolMat]
-  | cons r rs ih =>
-    have hr : r.length ≤ w := hw r (List.mem_cons_self ..)
-    have hrs := ih (fun x hx ↦ hw x (List.mem_cons_of_mem _ hx))
-    have hmul : (rs.length + 1) * (2 * w + 1) = rs.length * (2 * w + 1) + (2 * w + 1) := by ring
-    enc_len [encBoolMat] at *
+    (encBoolMat m).length ≤ m.length * (2 * w + 1) :=
+  length_encList_uniform_le encBits m w fun r hr ↦ by simpa [encBits_apply] using hw r hr
 
 private theorem length_encSystem_le (F : XORSAT.Dense.System) (w : ℕ)
     (hw : ∀ r ∈ F, r.coeffs.length ≤ w) :
-    (XORSAT.Dense.encSystem F).length ≤ F.length * (4 * w + 5) + 1 := by
-  induction F with
-  | nil => enc_len [XORSAT.Dense.encSystem]
-  | cons r rs ih =>
-    have hr : r.coeffs.length ≤ w := hw r (List.mem_cons_self ..)
-    have hrs := ih (fun x hx ↦ hw x (List.mem_cons_of_mem _ hx))
-    have hmul : (rs.length + 1) * (4 * w + 5) = rs.length * (4 * w + 5) + (4 * w + 5) := by ring
-    enc_len [XORSAT.Dense.encSystem, XORSAT.Dense.encRow_apply] at *
-
-private theorem length_le_encBoolMat (m : List (List Bool)) :
-    m.length ≤ (encBoolMat m).length := by
-  induction m with
-  | nil => simp
-  | cons _ _ ih => enc_len [encBoolMat] at *
+    (XORSAT.Dense.encSystem F).length ≤ F.length * (4 * w + 5) := by
+  have h := length_encList_uniform_le XORSAT.Dense.encRow F (2 * w + 2) fun r hr ↦ by
+    have := hw r hr; enc_len [XORSAT.Dense.encRow_apply]
+  simpa only [XORSAT.Dense.encSystem, show 2 * (2 * w + 2) + 1 = 4 * w + 5 by ring] using h
 
 private theorem row_length_le_encBoolMat {m : List (List Bool)} {r : List Bool} (hr : r ∈ m) :
     r.length ≤ (encBoolMat m).length := by
-  induction m with
-  | nil => simp at hr
-  | cons a m ih =>
-    rcases List.mem_cons.mp hr with rfl | hmem
-    · enc_len [encBoolMat]
-    · have := ih hmem; enc_len [encBoolMat] at *
-
-private theorem length_le_encSystem (F : XORSAT.Dense.System) :
-    F.length ≤ (XORSAT.Dense.encSystem F).length := by
-  induction F with
-  | nil => simp
-  | cons _ _ ih => enc_len [XORSAT.Dense.encSystem] at *
+  simpa [encBoolMat, encBits_apply] using mem_enc_length_le_encList encBits hr
 
 private theorem row_length_le_encSystem {F : XORSAT.Dense.System} {r : XORSAT.Dense.Row}
     (hr : r ∈ F) : r.coeffs.length ≤ (XORSAT.Dense.encSystem F).length := by
-  induction F with
-  | nil => simp at hr
-  | cons a F ih =>
-    rcases List.mem_cons.mp hr with rfl | hmem
-    · enc_len [XORSAT.Dense.encSystem, XORSAT.Dense.encRow_apply]
-    · have := ih hmem; enc_len [XORSAT.Dense.encSystem] at *
-
-private theorem computableInPolyTime_unary_min :
-    ComputableInPolyTime (fun p : ℕ × ℕ ↦ min p.1 p.2) (encPair encUnary encUnary) encUnary :=
-  (ComputableInPolyTime.unary_sub.comp
-    ((ComputableInPolyTime.fst encUnary encUnary).prod
-      (ComputableInPolyTime.unary_sub.comp
-        ((ComputableInPolyTime.fst encUnary encUnary).prod
-          (ComputableInPolyTime.snd encUnary encUnary))))).of_enc_eq fun p ↦ by
-    dsimp only [Function.comp_apply]
-    exact congrArg encUnary (by omega)
-
-private theorem computableInPolyTime_row_coeffs :
-    ComputableInPolyTime XORSAT.Dense.Row.coeffs XORSAT.Dense.encRow encBits :=
-  (ComputableInPolyTime.fst encBits encBool).comp
-    (ComputableInPolyTime.of_eq (f := fun r : XORSAT.Dense.Row ↦ (r.coeffs, r.rhs))
-      (encIn := XORSAT.Dense.encRow) (encOut := encPair encBits encBool)
-      fun r ↦ by simp [XORSAT.Dense.encRow_apply])
-
-private theorem computableInPolyTime_row_rhs :
-    ComputableInPolyTime XORSAT.Dense.Row.rhs XORSAT.Dense.encRow encBool :=
-  (ComputableInPolyTime.snd encBits encBool).comp
-    (ComputableInPolyTime.of_eq (f := fun r : XORSAT.Dense.Row ↦ (r.coeffs, r.rhs))
-      (encIn := XORSAT.Dense.encRow) (encOut := encPair encBits encBool)
-      fun r ↦ by simp [XORSAT.Dense.encRow_apply])
-
-private theorem computableInPolyTime_row_mk :
-    ComputableInPolyTime (fun p : List Bool × Bool ↦ (⟨p.1, p.2⟩ : XORSAT.Dense.Row))
-      (encPair encBits encBool) XORSAT.Dense.encRow :=
-  ComputableInPolyTime.of_eq fun p ↦ by simp [XORSAT.Dense.encRow_apply]
-
-private theorem computableInPolyTime_clear :
-    ComputableInPolyTime (fun p : XORSAT.Dense.Row × XORSAT.Dense.Row ↦ XORSAT.Dense.clear p.1 p.2)
-      (encPair XORSAT.Dense.encRow XORSAT.Dense.encRow) XORSAT.Dense.encRow := by
-  have hp1c := computableInPolyTime_row_coeffs.comp
-    (ComputableInPolyTime.fst XORSAT.Dense.encRow XORSAT.Dense.encRow)
-  have hp2c := computableInPolyTime_row_coeffs.comp
-    (ComputableInPolyTime.snd XORSAT.Dense.encRow XORSAT.Dense.encRow)
-  have hp1r := computableInPolyTime_row_rhs.comp
-    (ComputableInPolyTime.fst XORSAT.Dense.encRow XORSAT.Dense.encRow)
-  have hp2r := computableInPolyTime_row_rhs.comp
-    (ComputableInPolyTime.snd XORSAT.Dense.encRow XORSAT.Dense.encRow)
-  have hcond : ComputableInPolyTime
-      (fun p : XORSAT.Dense.Row × XORSAT.Dense.Row ↦ p.2.coeffs.headD false)
-      (encPair XORSAT.Dense.encRow XORSAT.Dense.encRow) encBool :=
-    (ComputableInPolyTime.headD false).comp hp2c
-  have ht1 := ComputableInPolyTime.bitsTail.comp hp1c
-  have ht2 := ComputableInPolyTime.bitsTail.comp hp2c
-  have hzip : ComputableInPolyTime (fun p : List Bool × List Bool ↦ List.zipWith xor p.1 p.2)
-      (encPair encBits encBits) encBits := by fun_prop
-  have hxor : ComputableInPolyTime (fun p : Bool × Bool ↦ p.1 ^^ p.2)
-      (encPair encBool encBool) encBool := by fun_prop
-  have hbr1 := computableInPolyTime_row_mk.comp
-    ((hzip.comp (ht2.prod ht1)).prod (hxor.comp (hp2r.prod hp1r)))
-  have hbr2 := computableInPolyTime_row_mk.comp (ht2.prod hp2r)
-  exact (ComputableInPolyTime.ite' hcond hbr1 hbr2).of_enc_eq fun p ↦ by
-    unfold XORSAT.Dense.clear; rfl
+  have h := mem_enc_length_le_encList XORSAT.Dense.encRow hr
+  have hrow : r.coeffs.length ≤ (XORSAT.Dense.encRow r).length := by
+    enc_len [XORSAT.Dense.encRow_apply]
+  exact hrow.trans h
 
 private theorem computableInPolyTime_gaussStep :
     ComputableInPolyTime gaussStep encGaussState encGaussState := by
@@ -187,7 +110,7 @@ private theorem computableInPolyTime_gaussStep :
         (encPair encZ4List encZ4List) encZ4List :=
       ComputableInPolyTime.mapWithInput
         (ComputableInPolyTime.range.comp
-          (computableInPolyTime_unary_min.comp
+          (ComputableInPolyTime.unary_min.comp
             (((ComputableInPolyTime.length_list encZ4).comp (by fun_prop)).prod
               ((ComputableInPolyTime.length_list encZ4).comp (by fun_prop)))))
         (computableInPolyTime_z4Add.comp
@@ -213,7 +136,7 @@ private theorem computableInPolyTime_gaussStep :
         (encPair encBoolMat encBoolMat) encBoolMat :=
       ComputableInPolyTime.mapWithInput
         (ComputableInPolyTime.range.comp
-          (computableInPolyTime_unary_min.comp
+          (ComputableInPolyTime.unary_min.comp
             (((ComputableInPolyTime.length_list encBits).comp (by fun_prop)).prod
               ((ComputableInPolyTime.length_list encBits).comp (by fun_prop)))))
         (hzipBool.comp
@@ -303,7 +226,7 @@ private theorem computableInPolyTime_gaussStep :
       encGaussState (encOption XORSAT.Dense.encRow) :=
     ComputableInPolyTime.findWith
       ((ComputableInPolyTime.headD false).comp
-        (computableInPolyTime_row_coeffs.comp
+        ((XORSAT.Dense.encRow_coeffs_polyTime .id').comp
           (ComputableInPolyTime.snd encBool XORSAT.Dense.encRow)))
       (ComputableInPolyTime.const false) hrows
   have hhasPivot : ComputableInPolyTime
@@ -339,17 +262,17 @@ private theorem computableInPolyTime_gaussStep :
         st.rows.map (XORSAT.Dense.clear
           ((st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩)))
       encGaussState XORSAT.Dense.encSystem :=
-    ComputableInPolyTime.mapWith computableInPolyTime_clear hpiv hrows
+    ComputableInPolyTime.mapWith XORSAT.Dense.clear_polyTime hpiv hrows
   have hpt : ComputableInPolyTime
       (fun st : GaussState ↦
         ((st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩).coeffs.tail)
       encGaussState encBits :=
-    ComputableInPolyTime.bitsTail.comp (computableInPolyTime_row_coeffs.comp hpiv)
+    ComputableInPolyTime.bitsTail.comp ((XORSAT.Dense.encRow_coeffs_polyTime .id').comp hpiv)
   have hr0 : ComputableInPolyTime
       (fun st : GaussState ↦
         ((st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩).rhs)
       encGaussState encBool :=
-    computableInPolyTime_row_rhs.comp hpiv
+    (XORSAT.Dense.encRow_rhs_polyTime .id').comp hpiv
   have hphasePiv : ComputableInPolyTime
       (fun st : GaussState ↦
         z4Add st.phase (if ((st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩).rhs
@@ -456,9 +379,9 @@ private theorem computableInPolyTime_gaussStep :
     have hrowTail : ComputableInPolyTime
         (fun r : XORSAT.Dense.Row ↦ (⟨r.coeffs.tail, r.rhs⟩ : XORSAT.Dense.Row))
         XORSAT.Dense.encRow XORSAT.Dense.encRow :=
-      computableInPolyTime_row_mk.comp
-        ((ComputableInPolyTime.bitsTail.comp computableInPolyTime_row_coeffs).prod
-          computableInPolyTime_row_rhs)
+      XORSAT.Dense.encRow_mk_polyTime
+        (ComputableInPolyTime.bitsTail.comp (XORSAT.Dense.encRow_coeffs_polyTime .id'))
+        (XORSAT.Dense.encRow_rhs_polyTime .id')
     exact (ComputableInPolyTime.map hrowTail).comp hrows
   have hfreeEven : ComputableInPolyTime
       (fun st : GaussState ↦
@@ -591,6 +514,19 @@ theorem computableInPolyTime_solveQuadGauss :
         rw [hr0_eq] at this
         exact (Nat.min_le_left _ _).trans ((Nat.min_le_left _ _).trans this)
     | none =>
+      have hzip_le : ∀ (B : List (List Bool)) (r : List Bool),
+          r ∈ List.zipWith (List.zipWith xor) (st.qmat.tail.map List.tail) B →
+          r.length ≤ maxW q := by
+        intro B r hr
+        rcases List.mem_iff_getElem.mp hr with ⟨i, hi, rfl⟩
+        have hi1 : i < (st.qmat.tail.map List.tail).length := by
+          simp only [List.length_zipWith, lt_min_iff] at hi; exact hi.1
+        rcases List.mem_map.mp (List.getElem_mem hi1) with ⟨r0, hr0, hr0_eq⟩
+        have hr0_le := hqc r0 (List.mem_of_mem_tail hr0)
+        simp only [List.getElem_zipWith, List.length_zipWith]
+        have : r0.tail.length ≤ maxW q := by simp; omega
+        rw [hr0_eq] at this
+        exact (Nat.min_le_left _ _).trans this
       split_ifs
       · refine ⟨by simp; omega, fun r hr ↦ ?_, by simp; omega, fun r hr ↦ ?_, by simp; omega,
           by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
@@ -600,36 +536,14 @@ theorem computableInPolyTime_solveQuadGauss :
             have := hrc r0 hr0; simp; omega
         · rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
           have := hqc r0 (List.mem_of_mem_tail hr0); simp; omega
-      · refine ⟨by simp; omega, fun r hr ↦ ?_, by simp; omega, fun r hr ↦ ?_, by simp; omega,
-          by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
-        · rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
-          have := hrc r0 hr0; simp; omega
-        · rcases List.mem_iff_getElem.mp hr with ⟨i, hi, rfl⟩
-          have hi1 : i < (st.qmat.tail.map List.tail).length := by
-            simp only [List.length_zipWith, lt_min_iff] at hi; exact hi.1
-          have hmem : (st.qmat.tail.map List.tail)[i]'hi1 ∈ st.qmat.tail.map List.tail :=
-            List.getElem_mem hi1
-          rcases List.mem_map.mp hmem with ⟨r0, hr0, hr0_eq⟩
-          have hr0_le := hqc r0 (List.mem_of_mem_tail hr0)
-          simp only [List.getElem_zipWith, List.length_zipWith]
-          have : r0.tail.length ≤ maxW q := by simp; omega
-          rw [hr0_eq] at this
-          exact (Nat.min_le_left _ _).trans this
-      · refine ⟨by simp; omega, fun r hr ↦ ?_, by simp; omega, fun r hr ↦ ?_, by simp; omega,
-          by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
-        · rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
-          have := hrc r0 hr0; simp; omega
-        · rcases List.mem_iff_getElem.mp hr with ⟨i, hi, rfl⟩
-          have hi1 : i < (st.qmat.tail.map List.tail).length := by
-            simp only [List.length_zipWith, lt_min_iff] at hi; exact hi.1
-          have hmem : (st.qmat.tail.map List.tail)[i]'hi1 ∈ st.qmat.tail.map List.tail :=
-            List.getElem_mem hi1
-          rcases List.mem_map.mp hmem with ⟨r0, hr0, hr0_eq⟩
-          have hr0_le := hqc r0 (List.mem_of_mem_tail hr0)
-          simp only [List.getElem_zipWith, List.length_zipWith]
-          have : r0.tail.length ≤ maxW q := by simp; omega
-          rw [hr0_eq] at this
-          exact (Nat.min_le_left _ _).trans this
+      · refine ⟨by simp; omega, fun r hr ↦ ?_, by simp; omega, fun r hr ↦ hzip_le _ r hr,
+          by simp; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
+        rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
+        have := hrc r0 hr0; simp; omega
+      · refine ⟨by simp; omega, fun r hr ↦ ?_, by simp; omega, fun r hr ↦ hzip_le _ r hr,
+          by simp; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
+        rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
+        have := hrc r0 hr0; simp; omega
   let sizeFn (q : QuadGaussInput) : ℕ :=
     20 * (maxW q) ^ 2 + 120 * maxW q + 60
   have hpoly : PolyBounded (fun q ↦ (encQuadGaussInput q).length) sizeFn := by
@@ -643,19 +557,22 @@ theorem computableInPolyTime_solveQuadGauss :
         dsimp only [maxW]; enc_len [encQuadGaussInput_apply]
       simpa only [encUnary_apply, List.length_replicate] using this
     have hrl_q : q.rows.length ≤ maxW q :=
-      (length_le_encSystem q.rows).trans (by dsimp only [maxW]; enc_len [encQuadGaussInput_apply])
+      (length_le_length_encList XORSAT.Dense.encRow q.rows).trans (by
+        dsimp only [maxW]
+        enc_len [encQuadGaussInput_apply, encBoolMat, encZ4List, XORSAT.Dense.encSystem])
     have hql_q : q.qmat.length ≤ maxW q :=
-      (length_le_encBoolMat q.qmat).trans (by dsimp only [maxW]; enc_len [encQuadGaussInput_apply])
+      (length_le_length_encList encBits q.qmat).trans (by
+        dsimp only [maxW]
+        enc_len [encQuadGaussInput_apply, encBoolMat, encZ4List, XORSAT.Dense.encSystem])
     have hll_q : q.lin.length ≤ maxW q :=
-      (length_le_encZ4List q.lin).trans (by dsimp only [maxW]; enc_len [encQuadGaussInput_apply])
-    have hs1 : (XORSAT.Dense.encSystem st.rows).length ≤
-        (2 * maxW q) * (4 * maxW q + 5) + 1 :=
-      (length_encSystem_le st.rows (maxW q) hrc).trans
-        (Nat.add_le_add_right (Nat.mul_le_mul_right _ (by omega)) 1)
-    have hs2 : (encBoolMat st.qmat).length ≤ maxW q * (2 * maxW q + 1) + 1 :=
-      (length_encBoolMat_le st.qmat (maxW q) hqc).trans
-        (Nat.add_le_add_right (Nat.mul_le_mul_right _ (by omega)) 1)
-    have hs3 : (encZ4List st.lin).length ≤ 9 * maxW q + 1 :=
+      (length_le_length_encList encZ4 q.lin).trans (by
+        dsimp only [maxW]
+        enc_len [encQuadGaussInput_apply, encBoolMat, encZ4List, XORSAT.Dense.encSystem])
+    have hs1 : (XORSAT.Dense.encSystem st.rows).length ≤ (2 * maxW q) * (4 * maxW q + 5) :=
+      (length_encSystem_le st.rows (maxW q) hrc).trans (Nat.mul_le_mul_right _ (by omega))
+    have hs2 : (encBoolMat st.qmat).length ≤ maxW q * (2 * maxW q + 1) :=
+      (length_encBoolMat_le st.qmat (maxW q) hqc).trans (Nat.mul_le_mul_right _ (by omega))
+    have hs3 : (encZ4List st.lin).length ≤ 9 * maxW q :=
       (length_encZ4List_le st.lin).trans (by omega)
     have hs4 : (encZ4 st.phase).length = 4 := length_encZ4 st.phase
     have hs5 : (encUnary st.cnt2).length ≤ maxW q := by
@@ -755,7 +672,7 @@ theorem computableInPolyTime_solveQuadGauss :
       encGaussState encGaussOutput := by
     have hm : ComputableInPolyTime (fun st : GaussState ↦ min st.cntPos st.cntNeg)
         encGaussState encUnary :=
-      computableInPolyTime_unary_min.comp
+      ComputableInPolyTime.unary_min.comp
         ((by fun_prop : ComputableInPolyTime GaussState.cntPos encGaussState encUnary).prod
           (by fun_prop : ComputableInPolyTime GaussState.cntNeg encGaussState encUnary))
     have hp : ComputableInPolyTime (fun st : GaussState ↦ st.cntPos - min st.cntPos st.cntNeg)
@@ -839,16 +756,10 @@ theorem computableInPolyTime_solveQuadGauss :
         · simp [Nat.testBit_zero, h1]
   have hallOk : ComputableInPolyTime (fun st : GaussState ↦ st.rows.all fun r ↦ !r.rhs)
       encGaussState encBool := by
-    have hrhs : ComputableInPolyTime (fun r : XORSAT.Dense.Row ↦ r.rhs)
-        XORSAT.Dense.encRow encBool :=
-      ((ComputableInPolyTime.snd encBits encBool).comp
-        (ComputableInPolyTime.of_eq (f := fun r : XORSAT.Dense.Row ↦ (r.coeffs, r.rhs))
-          (encIn := XORSAT.Dense.encRow) (encOut := encPair encBits encBool)
-          fun r ↦ by simp [XORSAT.Dense.encRow_apply]))
     have htest : ComputableInPolyTime (fun p : Bool × XORSAT.Dense.Row ↦ !p.2.rhs)
         (encPair encBool XORSAT.Dense.encRow) encBool :=
       ComputableInPolyTime.bool_not.comp
-        (hrhs.comp (ComputableInPolyTime.snd encBool XORSAT.Dense.encRow))
+        (XORSAT.Dense.encRow_rhs_polyTime (ComputableInPolyTime.snd encBool XORSAT.Dense.encRow))
     exact ComputableInPolyTime.allWith htest (ComputableInPolyTime.const false) (by fun_prop)
   exact (ComputableInPolyTime.ite' hallOk hcollapse
     (ComputableInPolyTime.const ⟨true, 0, 0, 0⟩)).comp hloop
