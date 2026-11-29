@@ -6454,6 +6454,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
 public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Plan
+public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int
 public import CslibFrontier.DataStructure.StateTransition.LinkCongr
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Decoding
