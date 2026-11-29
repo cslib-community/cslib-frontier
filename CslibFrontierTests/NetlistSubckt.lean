@@ -20,8 +20,9 @@ Every check below is evaluated by the kernel (`decide +kernel`).
   the subcircuit `RCSTAGE` (`R = 1 kΩ`, `C = 1 µF`) of the model file `rcstage.lib`, in cascade.
   The export was run with the project directory mounted at `/srv/rc2` (`bwrap --dev-bind / /
   --tmpfs /srv --bind <dir> /srv/rc2 --chdir /srv/rc2 kicad-cli sch export netlist --format
-  spice -o rc2.cir rc2.kicad_sch`), so the `.include` line names `/srv/rc2/rcstage.lib`; the files are in `CslibFrontierTests/Data/KiCad/rc2/` and the
-  strings below are their contents (the export `rc2.cir` has SHA-256
+  spice -o rc2.cir rc2.kicad_sch`), so the `.include` line names `/srv/rc2/rcstage.lib`; the
+  files are in `CslibFrontierTests/Data/KiCad/rc2/` and the strings below are their contents
+  (the export `rc2.cir` has SHA-256
   `d6244c04fbfdde39f1fbb2f8af35ab0eb730f635f4b365176c119d2249d2453e`). The text flattens to the
   explicit netlist `rc2Parsed`, and a stability certificate is accepted for it, so every
   trajectory of the circuit described by the exported text with zero input converges
