@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Karn Seth
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Interactive.ThreeMove
 public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck
 public import CslibFrontier.Crypto.Protocols.VOLE.World
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -126,7 +125,7 @@ theorem eval_maskedMulCheckConstraints_eq_zero_iff (left right output : ι → F
 
 /-- Evaluating a degree-`2` QuickSilver reply vector at `delta` gives the affine form
 `reply 1 * delta + reply 0`. -/
-theorem qsPolySum_two_eq (reply : Fin 2 → F) (delta : F) :
+private theorem qsPolySum_two_eq (reply : Fin 2 → F) (delta : F) :
     qsPolySum 2 reply delta = reply 1 * delta + reply 0 := by
   simp only [qsPolySum, Fin.sum_univ_two, Fin.val_zero, Fin.val_one, pow_zero, pow_one, mul_one]
   ring

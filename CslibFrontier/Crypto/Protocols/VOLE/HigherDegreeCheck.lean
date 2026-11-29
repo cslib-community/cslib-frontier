@@ -40,7 +40,7 @@ import Mathlib.Data.Finset.Card
 # Arbitrary-degree QuickSilver VOLE checks and ACT V1 challenge-dependent batching
 
 This module formalizes QuickSilver / VOLE-IT-MAC polynomial constraint checks of arbitrary degree
-`d ≥ 1` over a finite field or commutative ring, full honest-receiver view zero-knowledge via
+`d ≥ 1` over a finite field or commutative ring, exact ideal-world full-view simulation via
 `(d - 1)` VOLE masks, independent-weight and scalar-power batching soundness over arbitrary
 challenge embeddings (including single-shot FAEST grinding subsets), and the ACT V1 domain-separated
 random linear combination (`l = H(chal2 || domain)`) check in the random oracle model.
@@ -51,11 +51,16 @@ wires `ρ_i(X) = v_i + w_i * X`, homogenizing every monomial of total degree `de
 whose degree-`d` coefficient is `MvPolynomial.eval w F_poly`. Adding `(d - 1)` fresh VOLE
 mask correlations `(u_m, v_m, q_m)` blinds the lower `d` coefficients via the telescoping
 QuickSilver mask coefficients `qsMaskCoeff` so the entire honest receiver view is perfectly
-simulatable for all `d ≥ 1` over arbitrary finite commutative rings. Completeness,
-honest-receiver zero-knowledge, and adaptive-receiver full-view zero-knowledge against
-arbitrary role-local receiver strategies are proved for `qsMaskedCheck`, and single-shot
-independent-weight soundness (`1 / |F| + (1 - 1 / |F|) * (d / |C|)`) is proved at the value
-level for `qsMaskedCheckValue` (`toOuterMeasure_qsMaskedCheckValue_le`, via
+simulatable for all `d ≥ 1` over arbitrary finite commutative rings. Completeness and exact
+full-view simulation for honest receivers (`qsMaskedCheckView_eq_simulate`) and arbitrary
+role-local adaptive receiver strategies (`qsMaskedCheckReceiverView_eq_simulate`) are proved for
+`qsMaskedCheck`. Each simulation result is an exact view equality for one execution in the cached
+ideal correlation world with trusted uniform setup and fresh masks, using a straight-line
+witness-free simulator whose efficiency is not certified; it introduces no new ZK predicate and
+makes no reset, concurrent-session, VOLE-in-the-head, plain-model, or malicious-verifier ZK claim
+(matching `VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck`). Single-shot independent-weight
+soundness (`1 / |F| + (1 - 1 / |F|) * (d / |C|)`) is proved at the value level for
+`qsMaskedCheckValue` (`toOuterMeasure_qsMaskedCheckValue_le`, via
 `toOuterMeasure_qsHomogLinearBatch_le`); unmasked challenge-embedding soundness (`d / |C|`) and
 scalar-power batching (`t / |F| + d / |C|`) are proved in `toOuterMeasure_qsCheck_le_of_embedding`
 and `toOuterMeasure_qsHomogScalarBatch_le`.
@@ -106,10 +111,11 @@ and Fiat–Shamir multi-round soundness are not formalized here.
   parameters (`d_zk = 9`, `ℓ' = 6784`, `C' = 12283` in `src/keccak/segmented.hpp` and
   `src/act/spend.hpp`), `"rata\x00l0"` RLC (`ACT_SPEND_COMBINE_DST` in `src/dst.hpp:44`, invoked
   in `src/act/spend.hpp:383` and hashed at `src/uov/circuit.hpp:63–64`), and `H_2^4` (`12`) in
-  `src/voleith.hpp:126`. VOLEitH ROM extraction and end-to-end ACT protocol security remain
-  tracked in #7068 (`VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck` instantiate `qsMaskedCheck`,
+  `src/voleith.hpp:126`. Full VOLEitH ROM extraction beyond the bounded single-repetition step in
+  `VOLE.ROExtractor`, and end-to-end ACT protocol security, remain tracked in #7068.
+  (`VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck` instantiate `qsMaskedCheck`,
   `qsMaskedCheckView`, `qsMaskedCheckSimulate`, `qsMaskedCheckReceiverView`, and
-  `qsMaskedCheckReceiverSimulate` at `d = 2`).
+  `qsMaskedCheckReceiverSimulate` at `d = 2`.)
 
 ## Main definitions
 
@@ -135,13 +141,15 @@ and Fiat–Shamir multi-round soundness are not formalized here.
 * `Cslib.Crypto.Protocols.VOLE.qsMaskedCheck_output`,
   `Cslib.Crypto.Protocols.VOLE.qsMaskedCheck_complete`,
   `Cslib.Crypto.Protocols.VOLE.qsMaskedCheckView_eq_simulate`,
+  `Cslib.Crypto.Protocols.VOLE.eval_interpret_voleReceiver`,
   `Cslib.Crypto.Protocols.VOLE.qsMaskedCheckReceiverView_eq_simulate`,
   `Cslib.Crypto.Protocols.VOLE.qsMaskedCheckReceiverSimulate_accepts`,
   `Cslib.Crypto.Protocols.VOLE.toOuterMeasure_qsHomogLinearBatch_le`,
   `Cslib.Crypto.Protocols.VOLE.toOuterMeasure_qsMaskedCheckValue_le`: verifier output law,
-  perfect completeness, full-view honest- and adaptive-receiver ZK (`d ≥ 1`), and
-  independent-weight single-shot soundness (`1 / |F| + (1 - 1 / |F|) * (d / |C|)`) for
-  degree-`d` homogenized and masked checks.
+  perfect completeness, cached-share receiver interpretation, exact single-execution ideal-world
+  full-view simulation for honest and adaptive receivers (`d ≥ 1`, fresh masks, simulator
+  efficiency uncertified), and independent-weight single-shot soundness
+  (`1 / |F| + (1 - 1 / |F|) * (d / |C|)`) for degree-`d` homogenized and masked checks.
 * `Cslib.Crypto.Protocols.VOLE.totalDegree_qsMulGatePoly_le`,
   `Cslib.Crypto.Protocols.VOLE.qsHomogPoly_qsMulGatePoly`,
   `Cslib.Crypto.Protocols.VOLE.qsHomogVerifierValue_qsMulGatePoly`: degree-`2`
@@ -518,7 +526,7 @@ theorem qsHomogVerifierValue_qsMulGatePoly {n : ℕ} (a b c : Fin n) (delta : R)
 
 end Algebra
 
-/-! ### Full Honest-Receiver View Zero-Knowledge for Masked Degree-`d` QuickSilver -/
+/-! ### Honest- and Adaptive-Receiver View Simulation for Masked Degree-`d` QuickSilver -/
 
 section MaskedZK
 
@@ -790,6 +798,22 @@ private def qsMaskedPrefixEquiv (d : ℕ) (w : Fin n → F) (delta : F) :
     · funext k
       simp
 
+omit [Fintype ι] [Fintype F] [DecidableEq F] [DecidableEq ι] in
+private theorem receiverView_qsMaskedPrefixEquiv_symm (d : ℕ) (w : Fin n → F) (delta : F)
+    (q : Fin (n + (d - 1)) → F) (d_corr : Fin n → F) (b : Fin (d - 1) → F) :
+    (voleSample ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).1
+      ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).2 delta).receiverView = (delta, q) :=
+  congrArg (delta, ·)
+    (congrArg Prod.fst ((qsMaskedPrefixEquiv d w delta).apply_symm_apply (q, d_corr, b)))
+
+omit [Fintype ι] [Fintype F] [DecidableEq F] [DecidableEq ι] in
+private theorem commit_qsMaskedPrefixEquiv_symm (d : ℕ) (w : Fin n → F) (delta : F)
+    (q : Fin (n + (d - 1)) → F) (d_corr : Fin n → F) (b : Fin (d - 1) → F) :
+    voleCommitWitness w
+      (fun i => ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).1
+        (Fin.castAdd (d - 1) i)) = d_corr :=
+  congrArg (·.2.1) ((qsMaskedPrefixEquiv d w delta).apply_symm_apply (q, d_corr, b))
+
 omit [DecidableEq F] [DecidableEq ι] in
 private theorem uniform_qsMaskedPrefix {α : Type} (d : ℕ) (w : Fin n → F) (delta : F)
     (f : (Fin (n + (d - 1)) → F) → (Fin (n + (d - 1)) → F) → PMF α) :
@@ -893,17 +917,7 @@ theorem qsMaskedCheckView_eq_simulate {d : ℕ} (hd : 1 ≤ d)
   rw [hprefix]
   congr 1 with q : 1
   congr 1 with d_corr : 1
-  have hshare (b : Fin (d - 1) → F) :
-      (voleSample ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).1
-        ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).2 delta).receiverView = (delta, q) :=
-    congrArg (delta, ·)
-      (congrArg Prod.fst ((qsMaskedPrefixEquiv d w delta).apply_symm_apply (q, d_corr, b)))
-  have hcorr (b : Fin (d - 1) → F) :
-      voleCommitWitness w
-        (fun i => ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).1
-          (Fin.castAdd (d - 1) i)) = d_corr :=
-    congrArg (·.2.1) ((qsMaskedPrefixEquiv d w delta).apply_symm_apply (q, d_corr, b))
-  simp_rw [hshare, voleSample, hcorr]
+  simp_rw [receiverView_qsMaskedPrefixEquiv_symm, voleSample, commit_qsMaskedPrefixEquiv_symm]
   simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] using
     uniform_qsMaskedReply hd constraints hdeg w delta q d_corr r hzero fun reply =>
       PMF.pure ((delta, q), (d_corr, (r, (reply, ()))))
@@ -953,6 +967,21 @@ reply coefficients are sampled uniformly only after the weights and continuation
   let terminal ← run (continuation reply)
   let view ← run terminal
   return ((delta, q), (d_corr, r, reply, ()), view)
+
+omit [CommRing F] [Fintype ι] [Fintype F] [DecidableEq F] [DecidableEq ι] in
+/-- Evaluating a role-local `voleReceiverSpec` program with every setup query answered by a
+fixed cached `share` maps private coin draws to `ProbComp.unifOracle` and setup queries to
+`PMF.pure share`. -/
+theorem eval_interpret_voleReceiver {m : ℕ} {α : Type} (share : F × (Fin m → F))
+    (program : ProbOracleComp (voleReceiverSpec F m) α) :
+    ProbComp.eval (OracleComp.interpret
+      (OracleComp.sumHandler OracleComp.query (fun _ => pure share)) program) =
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+        (fun _ => PMF.pure share)) program := by
+  change ProbComp.eval (OracleComp.interpret
+    (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure share)) program) = _
+  rw [ProbOracleComp.eval_interpret]
+  simp
 
 private noncomputable def qsReceiverLaw (share : F × (Fin (n + (d - 1)) → F)) {α : Type}
     (program : ProbOracleComp (voleReceiverSpec F (n + (d - 1))) α) : PMF α :=
@@ -1004,17 +1033,8 @@ private theorem qsMaskedCheckReceiverSimulate_eq {Aux View : Type} (d : ℕ)
       let terminal ← qsReceiverLaw (delta, q) (continuation reply)
       let view ← qsReceiverLaw (delta, q) terminal
       return ((delta, q), (d_corr, r, reply, ()), view)) := by
-  have heval {α : Type} (share : F × (Fin (n + (d - 1)) → F))
-      (program : ProbOracleComp (voleReceiverSpec F (n + (d - 1))) α) :
-      ProbComp.eval (OracleComp.interpret
-        (OracleComp.sumHandler OracleComp.query (fun _ => pure share)) program) =
-          qsReceiverLaw share program := by
-    change ProbComp.eval (OracleComp.interpret
-      (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure share)) program) = _
-    rw [ProbOracleComp.eval_interpret]
-    simp [qsReceiverLaw]
   simp [qsMaskedCheckReceiverSimulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    heval, PMF.map, Function.comp_def]
+    eval_interpret_voleReceiver, qsReceiverLaw, PMF.map, Function.comp_def]
 
 /-- Exact simulation of the full adaptive receiver view in `voleWorld F (n + (d - 1))` for any
 degree `d ≥ 1` and any degree-`≤ d` constraint family over a finite commutative ring, against any
@@ -1045,17 +1065,7 @@ theorem qsMaskedCheckReceiverView_eq_simulate {Aux View : Type} {d : ℕ} (hd : 
     return (c.receiverView, (d_corr, r, reply, ()), view))
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hprefix
   rw [hprefix]
-  have hshare (q : Fin (n + (d - 1)) → F) (d_corr : Fin n → F) (b : Fin (d - 1) → F) :
-      (voleSample ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).1
-        ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).2 delta).receiverView = (delta, q) :=
-    congrArg (delta, ·)
-      (congrArg Prod.fst ((qsMaskedPrefixEquiv d w delta).apply_symm_apply (q, d_corr, b)))
-  have hcorr (q : Fin (n + (d - 1)) → F) (d_corr : Fin n → F) (b : Fin (d - 1) → F) :
-      voleCommitWitness w
-        (fun i => ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).1
-          (Fin.castAdd (d - 1) i)) = d_corr :=
-    congrArg (·.2.1) ((qsMaskedPrefixEquiv d w delta).apply_symm_apply (q, d_corr, b))
-  simp_rw [hshare, voleSample, hcorr]
+  simp_rw [receiverView_qsMaskedPrefixEquiv_symm, voleSample, commit_qsMaskedPrefixEquiv_symm]
   pmf_swap with q v d_corr challenge pair
   rcases pair with ⟨r, continuation⟩
   simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] using

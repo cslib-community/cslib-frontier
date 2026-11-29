@@ -1383,6 +1383,62 @@ example (z : ZMod 5) :
   · intro _
     simp
 
+-- Negative adaptive-receiver test at `d = 1`: false witness `0` (`0 - 2 = 3 ≠ 0` in `ZMod 5`)
+-- produces a rejecting transcript excluded from `qsMaskedCheckReceiverSimulate`.
+example :
+    let linPoly : MvPolynomial (Fin 1) (ZMod 5) := MvPolynomial.X 0 - MvPolynomial.C 2
+    qsMaskedCheckReceiverView 1 (fun _ : Fin 1 => linPoly) deg1Receiver 0 0 ≠
+      ProbComp.eval (qsMaskedCheckReceiverSimulate 1 (fun _ : Fin 1 => linPoly)
+        deg1Receiver 0) := by
+  intro linPoly heq
+  have hdeg1 : linPoly.totalDegree ≤ 1 := by
+    dsimp only [linPoly]
+    rw [sub_eq_add_neg]
+    exact (MvPolynomial.totalDegree_add _ _).trans
+      (max_le (MvPolynomial.totalDegree_X 0).le (by simp))
+  let bad : ((ZMod 5) × (Fin 1 → ZMod 5)) ×
+      Transcript (qsMaskedCheckSpec (ZMod 5) (Fin 1) 1 1) × ZMod 5 :=
+    ((1, 0), (0, fun _ => 1, 0, ()), 0)
+  have hreal : bad ∈ (qsMaskedCheckReceiverView 1 (fun _ : Fin 1 => linPoly)
+      deg1Receiver 0 0).support := by
+    have hrun : qsMaskedCheckReceiverView 1 (fun _ : Fin 1 => linPoly)
+        deg1Receiver 0 0 = (voleIdealDist (ZMod 5) 1).map fun c =>
+          let d_corr := voleCommitWitness 0 (fun i => c.u (Fin.castAdd 0 i))
+          let r : Fin 1 → ZMod 5 := fun _ => c.delta + d_corr 0 + 0
+          let rep := qsMaskedCheckReply 1 (fun _ : Fin 1 => linPoly) 0 c.u c.v r
+          (c.receiverView, (d_corr, r, rep, ()), rep 0) := by
+      unfold qsMaskedCheckReceiverView
+      rw [voleWorld_eval]
+      simp [deg1Receiver, qsMaskedCheck, liftProver, liftVerifier, runAgainst,
+        ProverStrategy.hoist, VerifierStrategy.hoist, qsMaskedCheckSpec, threeMoveSpec,
+        ProbOracleComp.query, OracleComp.sumHandler, VOLECorrelation.senderView,
+        VOLECorrelation.receiverView, PMF.map, Function.comp_def]
+    rw [hrun, PMF.mem_support_map_iff]
+    refine ⟨voleSample 0 0 1, (mem_support_voleIdealDist_iff _).mpr (valid_voleSample _ _ _), ?_⟩
+    have hrep : qsMaskedCheckReply 1 (fun _ : Fin 1 => linPoly) 0
+        (0 : Fin 1 → ZMod 5) 0 (fun _ => 1) = 0 := by
+      funext j
+      simp only [qsMaskedCheckReply, Finset.univ_unique, Fin.default_eq_zero, Fin.isValue,
+        Finset.sum_singleton, one_mul, qsMaskCoeff, Pi.zero_apply]
+      split_ifs <;> simp only [add_zero] <;>
+        exact coeff_qsHomogPoly_zero_v_lt linPoly hdeg1 0 j.isLt
+    have hrec0 : (fun _ : Fin 1 => (0 : ZMod 5)) = 0 := rfl
+    simp [bad, voleSample, VOLECorrelation.receiverView, voleCommitWitness, hrec0, hrep]
+  rw [heq] at hreal
+  have hacc : qsHomogVerifierValue 1 linPoly 1 (voleAdjustReceiver (fun _ => 0) 0 1) = 0 := by
+    have h := qsMaskedCheckReceiverSimulate_accepts (by decide : 1 ≤ 1)
+      (fun _ : Fin 1 => linPoly) deg1Receiver 0 hreal
+    simpa [QSMaskedCheckAccepts, qsMaskedCheckValue, qsMaskValue, qsPolySum] using h
+  have hval : qsHomogVerifierValue 1 linPoly 1 (voleAdjustReceiver (fun _ => 0) 0 1) =
+      (-2 : ZMod 5) := by
+    let c0 : VOLECorrelation (ZMod 5) 1 := voleSample 0 0 1
+    have hzero0 : (qsHomogPoly 1 linPoly 0 c0.v).coeff 0 = 0 :=
+      coeff_qsHomogPoly_zero_v_lt linPoly hdeg1 0 (by decide)
+    have h := qsHomogVerifierValue_eq_eval hdeg1 0 c0 (valid_voleSample _ _ _)
+    simp only [qsPolySum, Fin.sum_univ_one, Fin.val_zero, pow_zero, mul_one, hzero0, add_zero] at h
+    simpa [c0, voleSample, voleCommitWitness, linPoly] using h
+  exact absurd (hval.symm.trans hacc) (by decide)
+
 -- Boundary `n = 0`, `ι = Fin 0` at `d = 9`: still consumes `8` fresh mask coordinates.
 private def emptyDeg9Receiver (_ : Unit) :
     ProbOracleComp (voleReceiverSpec (ZMod 2) 8)

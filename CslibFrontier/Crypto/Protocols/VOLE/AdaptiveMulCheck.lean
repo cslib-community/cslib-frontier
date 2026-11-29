@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Karn Seth
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -156,19 +156,9 @@ theorem maskedMulCheckReceiverSimulate_eval_eq (left right output : ι → Fin n
       let terminal ← run (continuation reply)
       let view ← run terminal
       return ((delta, q), (d, r, reply, ()), view)) := by
-  have heval {α : Type} (share : F × (Fin (n + 1) → F))
-      (program : ProbOracleComp (voleReceiverSpec F (n + 1)) α) :
-      ProbComp.eval (OracleComp.interpret
-        (OracleComp.sumHandler OracleComp.query (fun _ => pure share)) program) =
-        OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
-          (fun _ => PMF.pure share)) program := by
-    change ProbComp.eval (OracleComp.interpret
-      (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure share)) program) = _
-    rw [ProbOracleComp.eval_interpret]
-    simp
   simp only [maskedMulCheckReceiverSimulate, qsMaskedCheckReceiverSimulate, maskedToQsReceiver,
-    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, heval,
-    interp_norm, pmf_norm, qsTranscriptToMasked]
+    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    eval_interpret_voleReceiver, interp_norm, pmf_norm, qsTranscriptToMasked]
   congr 1 with delta : 1
   congr 1 with q : 1
   congr 1 with v : 1
