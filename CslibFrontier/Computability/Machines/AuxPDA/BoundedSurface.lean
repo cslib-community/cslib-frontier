@@ -283,6 +283,14 @@ private theorem finFunEquivFin_digit {k m : ℕ} (f : Fin k → Fin m) (i : Fin 
   let weight := radix ^ remaining
   code - weight * Cslib.Radix.digit radix code remaining + weight * value
 
+private theorem finFunEquivFin_succ_val {k m : ℕ} (f : Fin (k + 1) → Fin m) :
+    (finFunEquivFin (k + 1) m f).val =
+      (finFunEquivFin k m (fun i => f i.succ)).val + m ^ k * (f 0).val := by
+  change (finFunctionFinEquiv (fun j : Fin (k + 1) => f j.rev)).val =
+    (finFunctionFinEquiv (fun j : Fin k => f j.rev.succ)).val + m ^ k * (f 0).val
+  rw [finFunctionFinEquiv_apply, finFunctionFinEquiv_apply, Fin.sum_univ_castSucc]
+  simp only [Fin.val_castSucc, Fin.rev_castSucc, Fin.rev_last, Fin.val_last, Nat.mul_comm]
+
 private theorem finFunEquivFin_update_add {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) (v : Fin m) :
     (finFunEquivFin k m (Function.update f i v)).val + m ^ (k - 1 - i.val) * (f i).val =
       (finFunEquivFin k m f).val + m ^ (k - 1 - i.val) * v.val := by
