@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
+public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Range
 
 /-!
 # B+-tree comparison cost examples
@@ -186,6 +187,52 @@ example (oracle : {ι : Type} → LEQuery ℕ ι → ι) (k : ℕ) :
 example (oracle : {ι : Type} → LEQuery ℕ ι → ι) (k : ℕ) :
     (rankQ k full).countQueries oracle ≤ 6 :=
   countQueries_rankQ_le oracle isWF_full k
+
+/-! ### Range queries -/
+
+example : (rangeQ 2 4 twoLevels).eval BTree.orderOracle = [(2, "b"), (3, "c")] := by
+  simp [twoLevels, range_node_cons, range_leaf, SortedAssoc.rangeM, SortedAssoc.takeUpToM, leI]
+
+example : (rangeQ 2 4 twoLevels).eval BTree.orderOracle = range 2 4 twoLevels := eval_rangeQ 2 4
+
+example : (rangeQ 2 4 twoLevels).countQueries BTree.orderOracle = 10 := by
+  simp [twoLevels, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
+example : (rangeQ 1 6 twoLevels).countQueries BTree.orderOracle = 15 := by
+  simp [twoLevels, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
+/-- An empty interval still pays for the separators the walk reaches. -/
+example : (rangeQ 4 2 twoLevels).countQueries BTree.orderOracle = 2 := by
+  simp [twoLevels, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
+example : (rangeQ 4 2 twoLevels).eval BTree.orderOracle = [] := by
+  simp [twoLevels, range_node_cons]
+
+/-- An interval above every key. -/
+example : (rangeQ 7 9 twoLevels).countQueries BTree.orderOracle = 6 := by
+  simp [twoLevels, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
+/-- An interval below every key. -/
+example : (rangeQ 0 0 twoLevels).countQueries BTree.orderOracle = 6 := by
+  simp [twoLevels, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
+/-- The interval ends at a separator that is not a key: the walk goes on past the separator and
+returns nothing. -/
+example : (rangeQ 2 2 gap).eval BTree.orderOracle = [] := by
+  simp [gap, range_node_cons, range_leaf, SortedAssoc.rangeM, SortedAssoc.takeUpToM, leI]
+
+example : (rangeQ 2 2 gap).countQueries BTree.orderOracle = 4 := by
+  simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
+/-- A root that is a leaf. -/
+example :
+    (rangeQ 2 2 (.leaf [(1, "a"), (2, "b")] : BPlusTree ℕ String)).countQueries
+      BTree.orderOracle = 3 := by
+  simp [rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
+/-- A root that is an empty leaf asks nothing. -/
+example : (rangeQ 0 9 (.leaf [] : BPlusTree ℕ String)).countQueries BTree.orderOracle = 0 := by
+  simp [rangeQ_def, rangeM, SortedAssoc.rangeM]
 
 /-! ### Upper bounds over all oracles -/
 
