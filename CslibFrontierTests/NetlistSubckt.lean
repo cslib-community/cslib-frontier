@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Languages.Electrical.NetlistSubckt
 import CslibFrontier.Languages.Electrical.NetlistCertificate
-import all CslibFrontierTests.NetlistText
+import CslibFrontierTests.NetlistText
 
 /-! # Tests for hierarchical netlist text
 
