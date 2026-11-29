@@ -56,24 +56,19 @@ namespace Cslib.Electrical.Text
 
 /-! ### The printer -/
 
-/-- `n` with its factors `p` removed, at most `fuel` of them, and the number removed. -/
-def stripFactor (p : ℕ) : ℕ → ℕ → ℕ × ℕ
-  | 0, n => (n, 0)
-  | fuel + 1, n =>
-    if n != 0 && n % p == 0 then
-      match stripFactor p fuel (n / p) with
-      | (m, j) => (m, j + 1)
-    else (n, 0)
-
-/-- The exponent `k` with `d ∣ 10 ^ k` for a denominator `d = 2ᵃ 5ᵇ`, namely `max a b` (the least
-such `k`), and `none` if `d` has another prime factor (or `d = 0`). The factors `2` and `5` are
-stripped from `d`, each at most `Nat.log2 d` times, which bounds their multiplicities, so the
-work is linear in the bit length of `d`. -/
+/-- The least exponent `k` with `d ∣ 10 ^ k`, and `none` if there is none (for `d = 0`, or if `d`
+has a prime factor other than `2` and `5`); see `decExp_dvd`, `decExp_le` and
+`decExp_eq_none_iff`. Mathlib's `Nat.maxPowDvdDiv` writes `d = 2ᵃ m` with `m` odd and
+`m = 5ᵇ r` with `5 ∤ r`, and the exponent is `max a b` if `r = 1`. Each call of
+`Nat.maxPowDvdDiv p n` squares the divisor at each step, so for `pᵉ` the largest power of `p`
+dividing `n ≠ 0` it makes at most `Nat.log2 e + 2` steps, each with at most two remainders, one
+product and one division of natural numbers (each with its own bit cost) and an update of the
+exponent. -/
 def decExp (d : ℕ) : Option ℕ :=
-  match stripFactor 2 d.log2 d with
-  | (m, a) =>
-    match stripFactor 5 d.log2 m with
-    | (r, b) => if r == 1 then some (max a b) else none
+  match Nat.maxPowDvdDiv 2 d with
+  | (a, m) =>
+    match Nat.maxPowDvdDiv 5 m with
+    | (b, r) => if r = 1 then some (max a b) else none
 
 /-- **The text of a value** whose denominator divides a power of ten: the integer `q 10ᵏ`
 followed by `e-k`, or just the integer for an integer `q`. -/
@@ -271,39 +266,81 @@ private theorem value?_intToDecimal (a : ℤ) : value? (Int.toDecimal a) = some 
     List.isEmpty_iff, Nat.toDecimal_ne_nil, ↓reduceIte, List.length_nil,
     pow_zero, Nat.cast_zero, zero_div, add_zero, zpow_zero, mul_one, intCast_natAbs_sign]
 
-private theorem stripFactor_spec (p : ℕ) :
-    ∀ (fuel n : ℕ), n = (stripFactor p fuel n).1 * p ^ (stripFactor p fuel n).2
-  | 0, n => by simp [stripFactor]
-  | fuel + 1, n => by
-    unfold stripFactor
-    split
-    · rename_i h
-      have hp : p ∣ n := Nat.dvd_of_mod_eq_zero (beq_iff_eq.1 (Bool.and_eq_true _ _ ▸ h).2)
-      have ih := stripFactor_spec p fuel (n / p)
-      split
-      · rename_i m j he
-        rw [he] at ih
-        dsimp only
-        rw [pow_succ, ← mul_assoc, ← ih, Nat.div_mul_cancel hp]
-    · simp
+private theorem maxPowDvdDiv_spec {p n e q : ℕ} (hp : 1 < p) (hn : n ≠ 0)
+    (h : Nat.maxPowDvdDiv p n = (e, q)) : q * p ^ e = n ∧ ¬p ∣ q := by
+  have h1 := Nat.divMaxPow_mul_pow_padicValNat p n
+  have h2 := Nat.not_dvd_divMaxPow hp hn
+  unfold Nat.divMaxPow padicValNat at h1
+  unfold Nat.divMaxPow at h2
+  rw [h] at h1 h2
+  exact ⟨h1, h2⟩
 
-private theorem decExp_dvd {d k : ℕ} (h : decExp d = some k) : d ∣ 10 ^ k := by
-  unfold decExp at h
-  split at h
-  rename_i m a h2
-  split at h
-  rename_i r b h5
+private theorem dvd_ten_pow_iff {d a m b r j : ℕ} (hm : m * 2 ^ a = d) (h2 : ¬2 ∣ m)
+    (hr : r * 5 ^ b = m) (h5 : ¬5 ∣ r) : d ∣ 10 ^ j ↔ a ≤ j ∧ b ≤ j ∧ r = 1 := by
+  subst hm hr
+  have hten : 10 ^ j = 2 ^ j * 5 ^ j := by rw [← mul_pow]; norm_num
+  rw [hten]
+  constructor
+  · intro h
+    refine ⟨?_, ?_, ?_⟩
+    · have hc : Nat.Coprime (2 ^ a) (5 ^ j) := Nat.Coprime.pow _ _ (by norm_num)
+      exact (Nat.pow_dvd_pow_iff_le_right (by norm_num)).1
+        (hc.dvd_of_dvd_mul_right ((Dvd.intro_left _ rfl).trans h))
+    · have hc : Nat.Coprime (5 ^ b) (2 ^ j) := Nat.Coprime.pow _ _ (by norm_num)
+      exact (Nat.pow_dvd_pow_iff_le_right (by norm_num)).1
+        (hc.dvd_of_dvd_mul_left (((Dvd.intro_left r rfl).mul_right _).trans h))
+    · have hr2 : Nat.Coprime r 2 := Nat.coprime_comm.1
+        ((Nat.Prime.coprime_iff_not_dvd Nat.prime_two).2 fun h' => h2 (h'.mul_right _))
+      have hr5 : Nat.Coprime r 5 := Nat.coprime_comm.1
+        ((Nat.Prime.coprime_iff_not_dvd Nat.prime_five).2 h5)
+      exact Nat.Coprime.eq_one_of_dvd ((hr2.pow_right j).mul_right (hr5.pow_right j))
+        (((dvd_mul_right r _).mul_right _).trans h)
+  · rintro ⟨ha, hb, rfl⟩
+    rw [one_mul, mul_comm]
+    exact Nat.mul_dvd_mul (Nat.pow_dvd_pow 2 ha) (Nat.pow_dvd_pow 5 hb)
+
+private theorem decExp_spec {d : ℕ} (hd : d ≠ 0) : ∃ a b r : ℕ,
+    decExp d = (if r = 1 then some (max a b) else none) ∧
+      ∀ j, d ∣ 10 ^ j ↔ a ≤ j ∧ b ≤ j ∧ r = 1 := by
+  rcases h2 : Nat.maxPowDvdDiv 2 d with ⟨a, m⟩
+  obtain ⟨hm, hm2⟩ := maxPowDvdDiv_spec (by norm_num) hd h2
+  have hm0 : m ≠ 0 := by rintro rfl; exact hd (by simpa using hm.symm)
+  rcases h5 : Nat.maxPowDvdDiv 5 m with ⟨b, r⟩
+  obtain ⟨hr, hr5⟩ := maxPowDvdDiv_spec (by norm_num) hm0 h5
+  exact ⟨a, b, r, by simp only [decExp, h2, h5], fun j => dvd_ten_pow_iff hm hm2 hr hr5⟩
+
+/-- `decExp d` is an exponent `k` with `d ∣ 10 ^ k`. -/
+theorem decExp_dvd {d k : ℕ} (h : decExp d = some k) : d ∣ 10 ^ k := by
+  rcases eq_or_ne d 0 with rfl | hd
+  · simp [decExp] at h
+  obtain ⟨a, b, r, he, hj⟩ := decExp_spec hd
+  rw [he] at h
   split_ifs at h with hr
   cases h
-  have hd := stripFactor_spec 2 d.log2 d
-  have hm := stripFactor_spec 5 d.log2 m
-  rw [h2] at hd
-  rw [h5] at hm
-  simp only [beq_iff_eq] at hr
-  dsimp only at hd hm
-  rw [hd, hm, hr, one_mul, show (10 : ℕ) = 5 * 2 by rfl, mul_pow]
-  exact Nat.mul_dvd_mul (Nat.pow_dvd_pow 5 (le_max_right a b))
-    (Nat.pow_dvd_pow 2 (le_max_left a b))
+  exact (hj _).2 ⟨le_max_left _ _, le_max_right _ _, hr⟩
+
+/-- `decExp d` is the least exponent `k` with `d ∣ 10 ^ k`. -/
+theorem decExp_le {d k j : ℕ} (h : decExp d = some k) (hj : d ∣ 10 ^ j) : k ≤ j := by
+  rcases eq_or_ne d 0 with rfl | hd
+  · simp [decExp] at h
+  obtain ⟨a, b, r, he, hdj⟩ := decExp_spec hd
+  rw [he] at h
+  split_ifs at h with hr
+  cases h
+  obtain ⟨ha, hb, -⟩ := (hdj j).1 hj
+  exact max_le ha hb
+
+/-- `decExp d = none` exactly when `d` divides no power of ten. -/
+theorem decExp_eq_none_iff {d : ℕ} : decExp d = none ↔ ∀ k, ¬d ∣ 10 ^ k := by
+  rcases eq_or_ne d 0 with rfl | hd
+  · simp [decExp]
+  obtain ⟨a, b, r, he, hj⟩ := decExp_spec hd
+  rw [he]
+  simp only [hj]
+  by_cases hr : r = 1
+  · simp only [hr, ↓reduceIte, reduceCtorEq, false_iff, not_forall, not_not]
+    exact ⟨max a b, le_max_left _ _, le_max_right _ _, trivial⟩
+  · simp [hr]
 
 /-- **Values are read back.** -/
 theorem value?_printValue {q : ℚ} (hq : isDecimal q = true) : value? (printValue q) = some q := by
