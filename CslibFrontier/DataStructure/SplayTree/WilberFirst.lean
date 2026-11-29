@@ -58,8 +58,8 @@ accesses.
 * `leftRegion`, `rightRegion`, `regionSides`, `interleave`, `wilberFirst`: reference-tree left and
   right regions, projected side sequences, per-node interleaves, and Wilber's first lower bound.
 * `transitionPoint?`: Wilber's transition point and its side in a dynamic BST.
-* `completeBST`, `zipInterleave`, `bitRev`, `bitRevLeaves`, `repeatList`: balanced reference tree
-  and bit-reversal access sequences.
+* `completeBST`, `zipInterleave`, `bitRev`, `bitRevLeaves`: balanced reference tree and
+  bit-reversal access sequences.
 
 ## Main results
 
@@ -67,7 +67,7 @@ accesses.
   `wilberFirst_le_two_mul_stepCost`: **Wilber's First Lower Bound (Interleave Bound)**
   ([Wilber1989]) for all touched-subtree and pointer-and-rotation BST executions.
 * `bitRevLeaves_eq_map_bitRev`: agreement of `bitRevLeaves` with the explicit `bitRev` permutation.
-* `wilberFirst_completeBST_repeatList_bitRevLeaves`, `bitRev_stepCost_lower_bound`: exact
+* `wilberFirst_completeBST_replicate_bitRevLeaves`, `bitRev_stepCost_lower_bound`: exact
   `d * r * 2^d - (2^d - 1)` interleave evaluation and `Ω(m log n)` BST cost lower bound.
 
 ## References
@@ -700,11 +700,6 @@ theorem card_elements_completeBST (lo d : ℕ) :
   | xs, [] => xs
   | x :: xs, y :: ys => x :: y :: zipInterleave xs ys
 
-/-- Concatenate `r` copies of a list `xs`. -/
-@[expose] def repeatList {α : Type*} : ℕ → List α → List α
-  | 0, _ => []
-  | r + 1, xs => xs ++ repeatList r xs
-
 /-- `d`-bit reversal of `i` (low `d` bits reversed into MSB-first order). -/
 @[expose] def bitRev : ℕ → ℕ → ℕ
   | 0, _ => 0
@@ -729,12 +724,6 @@ theorem card_elements_completeBST (lo d : ℕ) :
   | zero => rfl
   | succ d ih => simp [bitRevLeaves, ih, pow_succ, mul_two]
 
-@[simp] theorem length_repeatList {α : Type*} (r : ℕ) (xs : List α) :
-    (repeatList r xs).length = r * xs.length := by
-  induction r with
-  | zero => simp [repeatList]
-  | succ r ih => simp [repeatList, ih, Nat.succ_mul, Nat.add_comm]
-
 private theorem mem_zipInterleave {α : Type*} {xs ys : List α} {z : α} :
     z ∈ zipInterleave xs ys ↔ z ∈ xs ∨ z ∈ ys := by
   induction xs generalizing ys with
@@ -743,17 +732,6 @@ private theorem mem_zipInterleave {α : Type*} {xs ys : List α} {z : α} :
     cases ys with
     | nil => simp [zipInterleave]
     | cons y ys => simp only [zipInterleave, List.mem_cons, ih]; tauto
-
-private theorem mem_repeatList {α : Type*} {r : ℕ} {xs : List α} {z : α}
-    (hr : 1 ≤ r) : z ∈ repeatList r xs ↔ z ∈ xs := by
-  induction r with
-  | zero => omega
-  | succ r ih =>
-    cases r with
-    | zero => simp [repeatList]
-    | succ r =>
-      change z ∈ xs ++ repeatList (r + 1) xs ↔ z ∈ xs
-      rw [List.mem_append, ih (by omega), or_self]
 
 theorem mem_bitRevLeaves_mem_elements {lo d x : ℕ} (hx : x ∈ bitRevLeaves lo d) :
     x ∈ elements (completeBST lo (d + 1)) := by
@@ -856,15 +834,16 @@ private theorem regionSides_append {α : Type*} [LinearOrder α]
     split_ifs <;> simp [ih]
 
 private theorem alternations_altBool (n : ℕ) :
-    alternations (repeatList n [false, true]) = 2 * n - 1 := by
+    alternations (List.replicate n [false, true]).flatten = 2 * n - 1 := by
   induction n with
   | zero => rfl
   | succ n ih =>
     cases n with
     | zero => rfl
     | succ n =>
-      simp only [repeatList, List.cons_append, List.nil_append, alternations_cons_cons,
-        ne_eq, Bool.false_eq_true, not_false_eq_true, ↓reduceIte, Bool.true_eq_false] at ih ⊢
+      simp only [List.replicate_succ, List.flatten_cons, List.cons_append, List.nil_append,
+        alternations_cons_cons, ne_eq, Bool.false_eq_true, not_false_eq_true, ↓reduceIte,
+        Bool.true_eq_false] at ih ⊢
       omega
 
 private theorem regionSides_zipInterleave_root {lo d : ℕ} {xs ys : List ℕ}
@@ -872,7 +851,7 @@ private theorem regionSides_zipInterleave_root {lo d : ℕ} {xs ys : List ℕ}
     (hxs : ∀ x ∈ xs, x ∈ elements (completeBST lo (d + 1)))
     (hys : ∀ y ∈ ys, y ∈ elements (completeBST (lo + 2 ^ (d + 1)) (d + 1))) :
     regionSides (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) (zipInterleave xs ys) =
-      repeatList xs.length [false, true] := by
+      (List.replicate xs.length [false, true]).flatten := by
   have hroot : subtreeAt (lo + 2 ^ (d + 1)) (completeBST lo (d + 2)) =
       completeBST lo (d + 2) := by
     simp [completeBST, subtreeAt]
@@ -899,7 +878,7 @@ private theorem regionSides_zipInterleave_root {lo d : ℕ} {xs ys : List ℕ}
       have hyR : y ∈ rightRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) :=
         hR ▸ Finset.mem_insert_of_mem (hys y List.mem_cons_self)
       simp only [zipInterleave, regionSides, hxL, hy_notL, hyR, ↓reduceIte, List.length_cons,
-        repeatList, List.cons_append, List.nil_append]
+        List.replicate_succ, List.flatten_cons, List.cons_append, List.nil_append]
       rw [ih (by simp at hlen; omega)
         (fun a ha => hxs a (List.mem_cons_of_mem x ha))
         (fun b hb => hys b (List.mem_cons_of_mem y hb))]
@@ -1014,30 +993,19 @@ private theorem regionSides_zipInterleave_right {lo d : ℕ} {z : ℕ}
     | cons a l ihl => simp only [regionSides, hL_eq, hR_eq, ihl]
   rw [hcongr, hrec xs ys hx_out]
 
-private theorem repeatList_repeatList_eq {α : Type*} (r k : ℕ) (xs : List α) :
-    repeatList r (repeatList k xs) = repeatList (r * k) xs := by
-  induction r with
-  | zero => simp [repeatList]
-  | succ r ih =>
-    have hadd : ∀ a b, repeatList (a + b) xs = repeatList a xs ++ repeatList b xs := by
-      intro a b
-      induction a with
-      | zero => simp [repeatList]
-      | succ a iha => simp [repeatList, Nat.succ_add, iha, List.append_assoc]
-    simp only [repeatList, ih, Nat.succ_mul, Nat.add_comm (r * k) k, hadd]
-
-private theorem regionSides_repeatList {α : Type*} [LinearOrder α]
+private theorem regionSides_replicate {α : Type*} [LinearOrder α]
     (P : BinaryTree α) (y : α) (r : ℕ) (xs : List α) :
-    regionSides P y (repeatList r xs) = repeatList r (regionSides P y xs) := by
+    regionSides P y (List.replicate r xs).flatten =
+      (List.replicate r (regionSides P y xs)).flatten := by
   induction r with
   | zero => rfl
-  | succ r ih => simp [repeatList, regionSides_append, ih]
+  | succ r ih => simp [List.replicate_succ, regionSides_append, ih]
 
 /-- Exact evaluation of Wilber's first lower bound on the `r`-fold repeated bit-reversal access
-sequence `bitRevLeaves lo d` with reference tree `completeBST lo (d + 1)` (`r ≥ 1`):
-`wilberFirst = d * r * 2 ^ d - (2 ^ d - 1)`. -/
-theorem wilberFirst_completeBST_repeatList_bitRevLeaves (lo d r : ℕ) (hr : 1 ≤ r) :
-    wilberFirst (completeBST lo (d + 1)) (repeatList r (bitRevLeaves lo d)) =
+sequence `(List.replicate r (bitRevLeaves lo d)).flatten` with reference tree
+`completeBST lo (d + 1)` (`r ≥ 1`): `wilberFirst = d * r * 2 ^ d - (2 ^ d - 1)`. -/
+theorem wilberFirst_completeBST_replicate_bitRevLeaves (lo d r : ℕ) (hr : 1 ≤ r) :
+    wilberFirst (completeBST lo (d + 1)) (List.replicate r (bitRevLeaves lo d)).flatten =
       d * r * 2 ^ d - (2 ^ d - 1) := by
   induction d generalizing lo with
   | zero =>
@@ -1052,31 +1020,44 @@ theorem wilberFirst_completeBST_repeatList_bitRevLeaves (lo d r : ℕ) (hr : 1 �
     set R := completeBST (lo + 2 ^ (d + 1)) (d + 1)
     set root := lo + 2 ^ (d + 1)
     have hordP : Ordered P := ordered_completeBST lo (d + 2)
-    have hsum : wilberFirst P (repeatList r (bitRevLeaves lo (d + 1))) =
-        interleave P root (repeatList r (bitRevLeaves lo (d + 1))) +
-          (∑ z ∈ elements L, interleave P z (repeatList r (bitRevLeaves lo (d + 1)))) +
-          (∑ z ∈ elements R, interleave P z (repeatList r (bitRevLeaves lo (d + 1)))) := by
+    have hsum : wilberFirst P (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
+        interleave P root (List.replicate r (bitRevLeaves lo (d + 1))).flatten +
+          (∑ z ∈ elements L,
+            interleave P z (List.replicate r (bitRevLeaves lo (d + 1))).flatten) +
+          (∑ z ∈ elements R,
+            interleave P z (List.replicate r (bitRevLeaves lo (d + 1))).flatten) := by
       rw [wilberFirst]
       change ∑ y ∈ Insert.insert root (elements L ∪ elements R), _ = _
       rw [Finset.sum_insert hordP.notMem_elements_union,
         Finset.sum_union hordP.disjoint_elements, add_assoc]
-    have hroot_inter : interleave P root (repeatList r (bitRevLeaves lo (d + 1))) =
+    have hrep_mul : ∀ (a b : ℕ) (l : List Bool),
+        (List.replicate a (List.replicate b l).flatten).flatten =
+          (List.replicate (a * b) l).flatten := by
+      intro a b l
+      induction a with
+      | zero => simp
+      | succ a iha =>
+        rw [List.replicate_succ, List.flatten_cons, iha, Nat.succ_mul, Nat.add_comm (a * b) b,
+          List.replicate_add, List.flatten_append]
+    have hroot_inter : interleave P root (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
         r * 2 ^ (d + 1) - 1 := by
-      rw [interleave, regionSides_repeatList, bitRevLeaves,
+      rw [interleave, regionSides_replicate, bitRevLeaves,
         regionSides_zipInterleave_root (by simp)
           (fun _ hx => mem_bitRevLeaves_mem_elements hx)
           (fun _ hy => mem_bitRevLeaves_mem_elements hy),
-        length_bitRevLeaves, repeatList_repeatList_eq, alternations_altBool, pow_succ]
+        length_bitRevLeaves, hrep_mul, alternations_altBool, pow_succ]
       ring_nf
-    have hL_sum : ∑ z ∈ elements L, interleave P z (repeatList r (bitRevLeaves lo (d + 1))) =
-        wilberFirst L (repeatList r (bitRevLeaves lo d)) := by
+    have hL_sum : ∑ z ∈ elements L,
+          interleave P z (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
+        wilberFirst L (List.replicate r (bitRevLeaves lo d)).flatten := by
       refine Finset.sum_congr rfl fun z hz => ?_
-      rw [interleave, interleave, regionSides_repeatList, regionSides_repeatList, bitRevLeaves,
+      rw [interleave, interleave, regionSides_replicate, regionSides_replicate, bitRevLeaves,
         regionSides_zipInterleave_left hz (fun _ hy => mem_bitRevLeaves_mem_elements hy)]
-    have hR_sum : ∑ z ∈ elements R, interleave P z (repeatList r (bitRevLeaves lo (d + 1))) =
-        wilberFirst R (repeatList r (bitRevLeaves (lo + 2 ^ (d + 1)) d)) := by
+    have hR_sum : ∑ z ∈ elements R,
+          interleave P z (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
+        wilberFirst R (List.replicate r (bitRevLeaves (lo + 2 ^ (d + 1)) d)).flatten := by
       refine Finset.sum_congr rfl fun z hz => ?_
-      rw [interleave, interleave, regionSides_repeatList, regionSides_repeatList, bitRevLeaves,
+      rw [interleave, interleave, regionSides_replicate, regionSides_replicate, bitRevLeaves,
         regionSides_zipInterleave_right hz (fun _ hx => mem_bitRevLeaves_mem_elements hx)]
     rw [hsum, hroot_inter, hL_sum, hR_sum, ih lo, ih (lo + 2 ^ (d + 1))]
     have hpow_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
@@ -1096,14 +1077,14 @@ theorem wilberFirst_completeBST_repeatList_bitRevLeaves (lo d r : ℕ) (hr : 1 �
 /-- **`Ω(m log n)` BST lower bound via bit-reversal accesses** ([Wilber1989]): for any `d ≥ 1`,
 `r ≥ 1`, any ordered initial BST `T₀` on `{1, …, 2^(d + 1) - 1}` (`n = 2^(d + 1) - 1` keys), and
 any pointer-and-rotation execution `e` serving the `m = r * 2^d` bit-reversal accesses
-`repeatList r (bitRevLeaves 0 d)`,
+`(List.replicate r (bitRevLeaves 0 d)).flatten`,
 `d * m - (2^d - 1) ≤ 2 * e.stepCost`. -/
 theorem bitRev_stepCost_lower_bound {d r : ℕ} (hr : 1 ≤ r) {T₀ : BinaryTree ℕ}
     (hT₀ : Ordered T₀) (helem : elements T₀ = elements (completeBST 0 (d + 1)))
-    (e : BSTExecution T₀ (repeatList r (bitRevLeaves 0 d))) :
+    (e : BSTExecution T₀ (List.replicate r (bitRevLeaves 0 d)).flatten) :
     d * (r * 2 ^ d) - (2 ^ d - 1) ≤ 2 * e.stepCost := by
   have h := wilberFirst_le_two_mul_stepCost (ordered_completeBST 0 (d + 1)) hT₀ helem e
-  rw [wilberFirst_completeBST_repeatList_bitRevLeaves 0 d r hr] at h
+  rw [wilberFirst_completeBST_replicate_bitRevLeaves 0 d r hr] at h
   simpa only [Nat.mul_assoc] using h
 
 end BitReversalWitness

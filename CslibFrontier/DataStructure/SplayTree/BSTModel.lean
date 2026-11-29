@@ -88,7 +88,7 @@ public section
 
 namespace Cslib.DataStructure.SplayTree
 
-open Cslib.DataStructure.SearchTree (elements Ordered mem_elements_node searchVisits)
+open Cslib.DataStructure.SearchTree (elements Ordered mem_elements_node)
 
 /-! ### Subtrees, Ancestry, Upper Sets, and Order-Convex `topNode` -/
 
@@ -1439,6 +1439,20 @@ def splayAccess {t : BinaryTree α} (ht : Ordered t) {x : α}
             haccess := by
               have hfx : f.key = x := (focusSearch_ordered_spec ht hf).2.1 hx
               exact hfx ▸ Finset.mem_insert_self _ _ }
+
+/-- `splayAccess` executes the exact atomic step sequence produced by `splaySteps`. -/
+theorem splayAccess_steps {t : BinaryTree α} (ht : Ordered t) {x : α}
+    (hx : x ∈ elements t) :
+    (splayAccess ht hx).steps = splaySteps x t := by
+  cases t with
+  | nil => simp [elements] at hx
+  | node a l r =>
+    simp only [splayAccess, splaySteps]
+    split
+    · rename_i hf
+      exact (absurd ((focusSearch_eq_none_iff x (.node a l r) []).mp hf) (by simp))
+    · rename_i f hf
+      simp only [hf]
 
 theorem splayAccess_touchedCost {t : BinaryTree α} (ht : Ordered t) {x : α}
     (hx : x ∈ elements t) :

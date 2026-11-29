@@ -72,8 +72,10 @@ example :
       (Focus.ofTree? tree3 >>= fun f =>
         runSteps f {f.key} [.moveLeft, .rotateUp] |>.map fun p => (p.1.toTree, p.2)) =
         some (.node 1 .nil (.node 2 .nil (.node 3 .nil .nil)), {1, 2}) ∧
-      splaySteps 1 tree3 = [.moveLeft, .rotateUp] := by
-  refine ⟨rfl, rfl, rfl, rfl, ?_, rfl⟩
+      splaySteps 1 tree3 = [.moveLeft, .rotateUp] ∧
+      (splayAccess ordered_tree3 (by decide : 1 ∈ elements tree3)).steps =
+        splaySteps 1 tree3 := by
+  refine ⟨rfl, rfl, rfl, rfl, ?_, rfl, splayAccess_steps ordered_tree3 _⟩
   decide
 
 -- Concrete `BSTAccess` and `BSTExecution` on a single-node tree and empty access sequence.
@@ -127,27 +129,26 @@ example :
 -- 3. Wilber's First Lower Bound (Interleave Bound) and bit-reversal witness:
 -- For `completeBST 0 3` (7 nodes on `{1, …, 7}`), `bitRevLeaves 0 2 = [1, 5, 3, 7]`.
 -- On 1 pass (`r = 1`), `wilberFirst tree7 [1, 5, 3, 7] = 2 * 1 * 4 - 3 = 5`.
--- On 2 passes (`r = 2`), `wilberFirst tree7 (repeatList 2 [1, 5, 3, 7]) = 2 * 2 * 4 - 3 = 13`.
+-- On 2 passes (`r = 2`), `wilberFirst tree7 (List.replicate 2 [1, 5, 3, 7]).flatten = 13`.
 example :
     bitRevLeaves 0 2 = [1, 5, 3, 7] ∧
       bitRevLeaves 0 2 = (List.range (2 ^ 2)).map (fun i => 2 * bitRev 2 i + 1) ∧
       wilberFirst tree7 [] = 0 ∧
       wilberFirst tree7 [4, 4, 4] = 0 ∧
       wilberFirst tree7 (bitRevLeaves 0 2) = 5 ∧
-      wilberFirst tree7 (repeatList 2 (bitRevLeaves 0 2)) = 13 := by
+      wilberFirst tree7 (List.replicate 2 (bitRevLeaves 0 2)).flatten = 13 := by
   refine ⟨rfl, bitRevLeaves_eq_map_bitRev 2, rfl, ?_, ?_, ?_⟩
   · decide
-  · simpa [tree7, repeatList] using wilberFirst_completeBST_repeatList_bitRevLeaves 0 2 1 le_rfl
-  · simpa [tree7] using wilberFirst_completeBST_repeatList_bitRevLeaves 0 2 2 (by omega)
+  · simpa [tree7] using wilberFirst_completeBST_replicate_bitRevLeaves 0 2 1 le_rfl
+  · simpa [tree7] using wilberFirst_completeBST_replicate_bitRevLeaves 0 2 2 (by omega)
 
 -- Non-vacuity instantiation of `wilberFirst_le_two_mul_stepCost` and `bitRev_stepCost_lower_bound`.
 example :
-    let xs := repeatList 2 (bitRevLeaves 0 2)
+    let xs := (List.replicate 2 (bitRevLeaves 0 2)).flatten
     have hxs : ∀ x ∈ xs, x ∈ elements tree7 := by
       intro x hx
       rw [tree7]
-      exact mem_bitRevLeaves_mem_elements (by
-        simpa [xs, repeatList] using hx)
+      exact mem_bitRevLeaves_mem_elements (by simpa [xs] using hx)
     let e := splayStrategy.execute ordered_tree7 hxs
     13 ≤ 2 * e.stepCost ∧ 13 ≤ 2 * e.touchedCost := by
   intro xs hxs e
@@ -155,7 +156,7 @@ example :
     ordered_tree7 rfl e
   have h2 := wilberFirst_le_two_mul_touchedCost ordered_tree7 ordered_tree7 rfl e
   have hw : wilberFirst tree7 xs = 13 := by
-    simpa [tree7, xs] using wilberFirst_completeBST_repeatList_bitRevLeaves 0 2 2 (by omega)
+    simpa [tree7, xs] using wilberFirst_completeBST_replicate_bitRevLeaves 0 2 2 (by omega)
   exact ⟨by simpa using h1, hw ▸ h2⟩
 
 -- 4. Wilber's Second Lower Bound (Funnel Bound), arboral satisfaction, and boundary cases:
