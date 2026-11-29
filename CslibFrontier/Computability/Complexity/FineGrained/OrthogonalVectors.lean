@@ -287,9 +287,11 @@ private theorem stream_space_bound {cF a S P b k C : ℕ} (hs : S ≤ b) (hP : b
 
 private theorem iterate_next (s : StreamState) (i : ℕ) :
     (fun s : StreamState => (s.1, s.2 + 1))^[i] s = (s.1, s.2 + i) := by
-  induction i with
-  | zero => rfl
-  | succ i ih => rw [Function.iterate_succ_apply', ih, Nat.add_assoc]
+  obtain ⟨p, j⟩ := s
+  have h : Function.Semiconj (Prod.mk p) (· + 1)
+      (fun s : StreamState => (s.1, s.2 + 1)) := fun _ => rfl
+  simpa only [add_right_iterate_apply, Nat.nsmul_eq_mul, Nat.mul_one] using
+    (h.iterate_right i j).symm
 
 /-- **Streaming the vectors of a half of the variables**: the vectors of the `2 ^ |half φ|`
 assignments numbered on `half φ`, each wrapped by `wrap`, followed by `fin`, are written within
