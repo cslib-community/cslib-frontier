@@ -9428,6 +9428,7 @@ public import CslibFrontier.Computability.Complexity.ProofSystem.Optimal
 public import CslibFrontier.Crypto.Primitives.UHF.Cascade
 public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationLocality
+public import CslibFrontier.Foundations.Combinatorics.Matroid.MasonLogConcavity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Probe
 public import CslibFrontier.Computability.WangTile.OfTM0
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentDecomposition
@@ -9440,6 +9441,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryCo
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Layout
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Assembly
 public import CslibFrontier.Probability.Extractor.LeftoverHash
+public import CslibFrontier.Foundations.Combinatorics.Matroid.MatroidAtlas
 public import CslibFrontier.Logics.SecondOrder.WordMSO.OfRegular
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered.Parity
 public import CslibFrontier.GameTheory.Strategic.Mixed
