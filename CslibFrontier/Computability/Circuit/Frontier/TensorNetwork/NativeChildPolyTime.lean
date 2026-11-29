@@ -21,6 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 
 /-!
@@ -460,14 +462,6 @@ end PolyTime
 
 /-! ### The child of the native parent packing -/
 
-/-- A left fold of `max` over numbers at most `n`, from at most `n`, is at most `n`. -/
-private theorem foldl_max_le {l : List ℕ} {m n : ℕ} (hm : m ≤ n) (hl : ∀ x ∈ l, x ≤ n) :
-    l.foldl max m ≤ n := by
-  induction l generalizing m with
-  | nil => exact hm
-  | cons x l ih =>
-    exact ih (max_le hm (hl x List.mem_cons_self)) fun y hy => hl y (List.mem_cons_of_mem _ hy)
-
 /-- **At most `M (2 ^ a) ^ 12` packets**: the native parent packing of a network with `M` edges
 has at most one block of `2 ^ a` slots per edge, times the `4096 ^ a` words of pairs of
 symbols. -/
@@ -480,7 +474,7 @@ theorem numPackets_nativeParentPacking_le (r a : ℕ) (D : DescribedNetwork (Ver
   have hlen : pairs.length = D.numEdges := by
     simp [hpairs, PacketPacking.edgeWordPairs, DescribedNetwork.edgeEnds]
   have hload : PacketPacking.maxLoadOf (PacketPacking.classIndices pairs) ≤ D.numEdges := by
-    refine foldl_max_le (Nat.zero_le _) fun x hx => ?_
+    refine List.foldl_max_le (Nat.zero_le _) fun x hx => ?_
     simp only [PacketPacking.classIndices, List.map_map, List.mem_map, List.mem_range,
       Function.comp_apply] at hx
     obtain ⟨j, hj, rfl⟩ := hx
@@ -611,14 +605,9 @@ theorem length_vertices_nativeChild :
     (nativeChild fl a i pt t ζ r D pk β g).vertices.length = childRows r i D pk g + pk.2.1 := by
   simp only [nativeChild, childRows, List.length_append, List.length_map, List.length_range]
   congr 1
-  rw [List.count_eq_countP, List.countP_eq_length_filter, groupsOf, List.filter_map,
-    List.length_map]
-  congr 1
-  refine List.filter_congr fun v hv => ?_
-  rw [List.mem_range] at hv
-  simp only [Function.comp_apply]
-  rw [List.getD_eq_getElem _ _ (by simpa using hv), List.getElem_map, List.getElem_range,
-    beq_eq_decide]
+  rw [List.count_eq_length_filter]
+  simpa only [groupsOf, List.length_map, List.length_range, Bool.beq_eq_decide_eq] using
+    List.length_filter_range_getD (groupsOf r i D.vertices.length pk.1) 0 (fun v => decide (v = g))
 
 /-- **Every vertex of the child is a parent vertex or a packet vertex.** A vertex of the child is
 either a parent vertex with renumbered ports, with the same descriptor and the same number of
