@@ -46,8 +46,8 @@ source. Key conventions:
   `d`, keeping `dhSim F` independent of `gen`.
 * *Scope of call budgets.* `fkeGroup_polyBounded`, `dhProtocol_polyBounded`, and
   `dhSim_polyBounded` count oracle calls and private samples only. Strict-PPT certificates and
-  `Computational.EmulatesOn` under `F.DDH (fun n => (gen n).eval)` are deferred to a stacked PR
-  (#6043); multi-session and adaptive-corruption extensions are tracked in #8377.
+  `Computational.EmulatesOn` under `F.DDH (fun n => (gen n).eval)` are deferred to a stacked
+  follow-up PR (`feat/uc-dh-ke-ppt`, tracked under #8377 and #5293).
 
 ## Main definitions
 
@@ -416,20 +416,11 @@ private theorem isQueryBounded_uniform_zmod (q : ℕ) [NeZero q] :
     (ProbComp.uniform (ZMod q)).IsQueryBounded 1 :=
   (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin _)
 
-private theorem isQueryBounded_sampleList (n : ℕ) : (BitString.sampleList n).IsQueryBounded n := by
-  induction n with
-  | zero => exact OracleComp.IsCostBounded.pure _ 0
-  | succ n ih =>
-    have hbit : (ProbComp.uniform Bool).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin _)
-    rw [BitString.sampleList, Nat.add_comm n 1]
-    exact hbit.bind fun _ => ih.bind fun _ => OracleComp.IsCostBounded.pure _ 0
-
 private theorem isQueryBounded_sampleExp (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (d : F.Desc) : (F.sampleExp κ d).IsQueryBounded (κ + (encNat (F.order d)).length) := by
   unfold PrimeOrderGroupFamily.sampleExp ProbComp.sampleModNat ProbComp.sampleBinaryNat
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_sampleList _))
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (BitString.isQueryBounded_sampleList _))
 
 private theorem length_dhFlushBackdoor_le (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (d : F.Desc) (e : DhExps) (auth : DuplexState) :
@@ -513,9 +504,9 @@ theorem dhProtocol_polyBounded (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
 
 /-- `dhSim F` is polynomially call-bounded when `F.order d` has globally bounded bit-length
 `bound`. Unlike the strict-PPT model (where `lowerWith` caps oracle reply lengths per activation,
-tracked in #6043), `Machine.IsBounded` quantifies over arbitrary unconstrained oracle replies
-`st.desc : F.Desc`, so bounding the fair-coin draws of `sampleExp κ st.desc` requires a uniform
-bound on `(encNat (F.order d)).length`. -/
+tracked in #8377 and #5293), `Machine.IsBounded` quantifies over arbitrary unconstrained oracle
+replies `st.desc : F.Desc`, so bounding the fair-coin draws of `sampleExp κ st.desc` requires a
+uniform bound on `(encNat (F.order d)).length`. -/
 theorem dhSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (bound : ℕ)
     (hord : ∀ d : F.Desc, (encNat (F.order d)).length ≤ bound) :
     (dhSim F).PolyBounded (2 * Polynomial.X + Polynomial.C (2 * bound + 3)) := by

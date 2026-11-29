@@ -81,6 +81,8 @@ evaluated at `κ` plus the adversary's budget.
   per-activation state invariants lift through `corruptRouter` and multi-step `runFrom` runs.
 * `Cslib.Crypto.Protocols.UC.runFrom_liftNet_map_state`: network-port state representations factor
   `liftNet` runs through a network-interface machine.
+* `Cslib.Crypto.Protocols.UC.runFrom_liftNet_bind_of_pure`: deterministic prefix simplification for
+  `liftNet (m >>= g)` against a protocol-interface machine.
 * `Cslib.Crypto.Protocols.UC.advantage_self`, `Cslib.Crypto.Protocols.UC.advantage_comm`,
   `Cslib.Crypto.Protocols.UC.advantage_triangle`: the advantage is a pseudometric on executions.
 * `Cslib.Crypto.Protocols.UC.SimPolyBound.refl`, `Cslib.Crypto.Protocols.UC.SimPolyBound.trans`:
@@ -366,6 +368,16 @@ theorem runFrom_liftNet_map_state {ιI : Type} {I : ιI → Type} {α : Type}
     · simp only [sumHandler, ProbOracleComp.query, OracleComp.interpret_query, Machine.handler, M₁']
   rw [hlift]
   exact Machine.runFrom_map_state M₁' M₂ f h program s
+
+/-- If the prefix `m` of a network-port program returns `(x, f')` deterministically against a
+protocol-interface machine `R`, then `liftNet (m >>= g)` continues from `f'` with `g x`. -/
+theorem runFrom_liftNet_bind_of_pure {α β : Type}
+    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {m : ProbOracleComp (netSpec NetQ NetR) α} (g : α → ProbOracleComp (netSpec NetQ NetR) β)
+    {f f' : R.State} {x : α} (h : R.runFrom (liftNet m) f = pure (x, f')) :
+    R.runFrom (liftNet (m >>= g)) f = R.runFrom (liftNet (g x)) f' := by
+  dsimp only [liftNet] at h ⊢
+  rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, h, pure_bind]
 
 /-- The adversary in front of the network port: party queries pass through unchanged, and the
 adversary's activations call the network port. -/

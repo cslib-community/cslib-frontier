@@ -43,8 +43,8 @@ This is an original construction and concrete reduction lemma of this library ad
 and Krawczyk (*Universally Composable Notions of Key Exchange and Secure Channels*, 2002) and
 [KatzLindell2020], Construction 11.2, using sampled group parameters `gen`. It is a lemma, not yet
 the computational emulation security statement: strict-PPT efficiency certificates and
-`Computational.EmulatesOn` under `F.DDH (fun n => (gen n).eval)` are deferred to a stacked PR
-(#6043); multi-session and adaptive-corruption extensions are tracked in #8377.
+`Computational.EmulatesOn` under `F.DDH (fun n => (gen n).eval)` are deferred to a stacked
+follow-up PR (`feat/uc-dh-ke-ppt`, tracked under #8377 and #5293).
 
 ## Main definitions
 
@@ -807,7 +807,8 @@ advantage of `dhDistinguisher F A Z aux` under setup `fun n => (gen n).eval` plu
 
 This is a concrete reduction lemma, not yet an asymptotic computational security theorem:
 strict-PPT efficiency certificates and `Computational.EmulatesOn` under
-`F.DDH (fun n => (gen n).eval)` are deferred to a stacked PR (#6043). -/
+`F.DDH (fun n => (gen n).eval)` are deferred to a stacked follow-up PR (`feat/uc-dh-ke-ppt`,
+tracked under #8377 and #5293). -/
 theorem advantage_dh_le (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     {AdvQ AdvR : Type}
     (A : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR)

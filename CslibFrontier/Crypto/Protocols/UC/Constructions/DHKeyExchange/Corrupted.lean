@@ -31,7 +31,8 @@ the ideal machine to the real machine that resolves the simulator's lazy exponen
 `dhResolveExps` when `sim.exps = none` and becomes a Dirac distribution once sampled.
 
 This is an original lemma of this library for its own static-corruption pull-based execution model
-and supports the computational emulation theorem tracked in #6043.
+and supports the computational emulation theorem in the stacked follow-up PR (`feat/uc-dh-ke-ppt`,
+tracked under #8377 and #5293).
 
 ## Main definitions
 
@@ -118,14 +119,6 @@ private theorem fkeRouter_handle_backdoor (F : DecodablePrimeOrderGroupFamily)
       pure (.inr step.1, step.2) := by
   rw [corruptRouter_handle_inr_inr]; rfl
 
-private theorem runFrom_liftNet_bind_pure {n : ℕ} {In Out NetQ NetR α β : Type}
-    (M : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (p : ProbOracleComp (netSpec NetQ NetR) α) (k : α → ProbOracleComp (netSpec NetQ NetR) β)
-    {s s' : M.State} {a : α} (hp : M.runFrom (liftNet p) s = pure (a, s')) :
-    M.runFrom (liftNet (p >>= k)) s = M.runFrom (liftNet (k a)) s' := by
-  dsimp only [liftNet]
-  rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, hp, pure_bind]
-
 private theorem runFrom_fke_status (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (ke : KeGroupState F) :
     (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
@@ -157,7 +150,7 @@ private theorem runFrom_dhCallBackdoors (F : DecodablePrimeOrderGroupFamily)
       erw [Machine.liftRightProgram_map, Machine.liftRightProgram_query, Machine.runFrom_map,
         Machine.runFrom_query, fkeRouter_handle_backdoor]
       rfl
-    exact (runFrom_liftNet_bind_pure _ _ _ hstep).trans (ih _)
+    exact (runFrom_liftNet_bind_of_pure _ _ hstep).trans (ih _)
 
 /-- One activation of `dhRealMachine` on an honest party's `params` query returns `some (.inl d)`
 without changing state. -/
@@ -281,7 +274,7 @@ theorem dhIdealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
   change _ <$> (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
     (liftNet (queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr .status) >>=
       fun _ => _)) ke = _
-  erw [runFrom_liftNet_bind_pure _ _ _ (runFrom_fke_status F gen κ C ke)]
+  erw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fke_status F gen κ C ke)]
   rfl
 
 /-- Querying the duplex-channel network port of `dhIdealMachine` resolves the simulator's exponents
@@ -301,7 +294,7 @@ theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
     ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
       (liftNet (queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr .status) >>=
         fun _ => _)) ke)) = _
-  erw [runFrom_liftNet_bind_pure _ _ _ (runFrom_fke_status F gen κ C ke)]
+  erw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fke_status F gen κ C ke)]
   dsimp only [liftNet]
   erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_sample,
     Machine.runFrom_sample, bind_map_left, Machine.closeEval_bind, Machine.closeEval_sample,
@@ -310,7 +303,7 @@ theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
   change PMF.map _ (Machine.closeEval
     ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
       (liftNet (dhCallBackdoors F _ >>= fun _ => _)) ke)) = _
-  erw [runFrom_liftNet_bind_pure _ _ _ (runFrom_dhCallBackdoors F gen κ C _ ke)]
+  erw [runFrom_liftNet_bind_of_pure _ _ (runFrom_dhCallBackdoors F gen κ C _ ke)]
   exact PMF.pure_map _ _
 
 /-! ### Shared support and monotonicity helpers -/

@@ -362,16 +362,6 @@ abbrev padIdealMachine (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) (κ 
     Machine OracleSpec.empty (execSpec 2 SmtInput (List Bool) PadRealQ PadRealR) :=
   execMachine (fsmt P.msgDom).toProtocol (padSimWith P gen) κ C
 
-/-- Library infrastructure (no cited result): if the first part of a network program returns
-`(x, f')` against a machine, the whole program continues from there. -/
-private theorem runFrom_liftNet_bind_of_pure {n : ℕ} {In Out NetQ NetR α β : Type}
-    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    {m : ProbOracleComp (netSpec NetQ NetR) α} (g : α → ProbOracleComp (netSpec NetQ NetR) β)
-    {f f' : R.State} {x : α} (h : R.runFrom (liftNet m) f = pure (x, f')) :
-    R.runFrom (liftNet (m >>= g)) f = R.runFrom (liftNet (g x)) f' := by
-  dsimp only [liftNet] at h ⊢
-  rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, h, pure_bind]
-
 section Ideal
 
 variable (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) (κ : ℕ) (C : Finset (Fin 2))

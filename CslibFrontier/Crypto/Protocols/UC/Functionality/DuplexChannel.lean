@@ -26,7 +26,7 @@ queried (pulled), corruption is static (and the functionality does not branch on
 set), each direction accepts only its first valid submission in `dom κ`, and both directions are
 packaged into one functionality for single-subroutine composition (`UC.compose`). Multi-message,
 multi-session, adaptive-corruption, and push-based extensions are tracked in #8377; computational
-polynomial-time realizations are tracked in #6043.
+polynomial-time realizations and efficiency witnesses are tracked in #8377 and #5293.
 
 ## Main definitions
 
@@ -40,7 +40,7 @@ polynomial-time realizations are tracked in #6043.
 
 * `Cslib.Crypto.Protocols.UC.fauthDuplex_polyBounded`: `fauthDuplex` makes zero oracle calls or
   private samples at initialization and in every activation (call-bounded model; computational
-  polynomial-time certificates are tracked in #6043).
+  polynomial-time certificates are tracked in #8377 and #5293).
 
 ## References
 
@@ -138,7 +138,7 @@ def fauthDuplex (dom : ℕ → List Bool → Bool) :
   onBackdoor q s := pure (DuplexState.backdoor q s)
 
 /-- Every initialization and activation of `fauthDuplex` is purely deterministic and makes zero
-oracle calls or private samples (call-bounded model; see #6043 for computational PPT). -/
+oracle calls or private samples (call-bounded model; see #8377 and #5293 for computational PPT). -/
 theorem fauthDuplex_polyBounded (dom : ℕ → List Bool → Bool) :
     (fauthDuplex dom).toProtocol.PolyBounded 0 := by
   intro κ C
