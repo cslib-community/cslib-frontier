@@ -12,6 +12,7 @@ public import Mathlib.Data.List.Nodup
 public import Mathlib.Logic.Function.Iterate
 public import Mathlib.Logic.Relation
 public import Mathlib.Order.Lattice.Nat
+import Cslib.Foundations.Relation.Preserves
 
 /-!
 # Breadth-first search by rounds
@@ -94,17 +95,11 @@ private theorem mem_foldl_insertNew {l found : List α} {a : α} :
   induction l generalizing found with
   | nil => simp
   | cons b l ih =>
-    rw [List.foldl_cons, ih, List.mem_cons]
-    unfold insertNew
+    rw [List.foldl_cons, ih, List.mem_cons, insertNew]
     split_ifs with hb
-    · constructor
-      · tauto
-      · rintro (h | rfl | h)
-        · exact .inl h
-        · exact .inl hb
-        · exact .inr h
+    · grind
     · simp only [List.mem_append, List.mem_singleton]
-      tauto
+      grind
 
 private theorem nodup_foldl_insertNew {l found : List α} (h : found.Nodup) :
     (l.foldl insertNew found).Nodup := by
@@ -204,9 +199,9 @@ private theorem succ_le_length_search_or_closed (rounds : ℕ) (start : α) :
     have hsucc := search_succ (succ := succ) rounds start
     by_cases hfix : expand succ (search succ rounds start) = search succ rounds start
     · exact .inr (by rw [hsucc, hfix, hfix])
-    · rcases ih with ih | ih
-      · exact .inl (by rw [hsucc]; have := length_lt_expand hfix; omega)
-      · exact absurd ih hfix
+    · have := ih.resolve_right hfix
+      have := length_lt_expand hfix
+      exact .inl (by rw [hsucc]; omega)
 
 /-- **A closed round finds every reachable element**: once a round adds nothing, the found elements
 are exactly those reachable from `start`. -/
@@ -214,9 +209,10 @@ theorem mem_search_iff_of_closed {rounds : ℕ} {start a : α}
     (hclosed : expand succ (search succ rounds start) = search succ rounds start) :
     a ∈ search succ rounds start ↔ Relation.ReflTransGen (fun b c => c ∈ succ b) start a := by
   refine ⟨reflTransGen_of_mem_search, fun h => ?_⟩
-  induction h with
-  | refl => exact start_mem_search rounds start
-  | tail _ hstep ih => exact expand_eq_self_iff.mp hclosed _ ih _ hstep
+  exact (Relation.preserves_reflTransGen_iff (r := fun b c => c ∈ succ b)
+    (P := (· ∈ search succ rounds start))).mpr
+    (fun _ _ hstep hb => expand_eq_self_iff.mp hclosed _ hb _ hstep)
+    h (start_mem_search rounds start)
 
 /-- **Breadth-first search closes within as many rounds as there are reachable elements**: if every
 list of distinct elements reachable from `start` has at most `bound` entries, a round after at least
