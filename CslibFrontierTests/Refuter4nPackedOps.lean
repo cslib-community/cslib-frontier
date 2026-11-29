@@ -480,6 +480,30 @@ example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) {f : Boo
     Rep N E (pApplyStep N E P c) (applyStep S c) ∧ StepArgsOK N E P c :=
   ⟨h.pApplyStep hS hc hE, h.stepArgsOK hS hc hE⟩
 
+/-- The facts of a chosen Case 5a step, read off `StepFacts` (module client of
+`chooseStep?_stepFacts`). -/
+example {n : ℕ} {S : State n} {f : BooleanFunction n} (hS : S.Valid f) {G p : ℕ}
+    (hc : chooseStep? S = some (.andOnPair G p)) :
+    G ∈ S.gates ∧ S.Paired p ∧ (S.gate G).Reads p :=
+  have h : StepFacts S (.andOnPair G p) := chooseStep?_stepFacts hS hc
+  ⟨h.1, h.2.2.2.1, h.2.2.2.2.2.2.1⟩
+
+/-- Side conditions of Case 5a (`Hr ≠ .inl G`, `Hw' ≠ .inl G`, and `Hw' ≠ .inl K` when `K` is a
+child of `pr.partner p`), and a first listed child of a paired name (module clients of
+`State.Valid.child_partner_ne_of_reads`, `State.Valid.andOnPair_child_ne` and
+`exists_getChildren_cons_of_paired`). -/
+example {n : ℕ} {S : State n} {f : BooleanFunction n} (hS : S.Valid f)
+    (hndeg : ¬ S.DegeneratePair) (hnsh : ¬ S.PartnersShareChild) {G K p w : ℕ}
+    {pr q : ZeroPair} (hG : G ∈ S.gates) (hpr : pr ∈ S.pairs) (hq : q ∈ S.pairs)
+    (hprp : pr.Contains p) (hqw : q.Contains w) (hpw : p ≠ w) (hGp : (S.gate G).Reads p)
+    (hGw : (S.gate G).Reads w) (hKr : (S.gate K).Reads G) {Hr Hw' : ℕ ⊕ ℕ}
+    (hHr : Hr ∈ S.children (pr.partner p)) (hHw' : Hw' ∈ S.children (q.partner w)) :
+    Hr ≠ .inl G ∧ (Hw' ≠ .inl G ∧ (.inl K ∈ S.children (pr.partner p) → Hw' ≠ .inl K)) ∧
+      ∃ H l, getChildren S w = H :: l ∧ H ∈ S.children w :=
+  ⟨State.Valid.child_partner_ne_of_reads hS hnsh hpr hprp hG hGp hHr,
+    State.Valid.andOnPair_child_ne hS hnsh hG hpr hq hprp hqw hpw hGp hGw hKr hHw',
+    exists_getChildren_cons_of_paired hndeg ⟨q, hq, hqw⟩⟩
+
 /-! The packed step on the first refuter step of both fixtures. -/
 
 #guard (pApplyStep 4 22 degP (.deleteConstantGate 3)).gates == maskOf degS₁.gates
