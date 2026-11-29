@@ -4945,6 +4945,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Circuit.Encoding.MapOp
 public import CslibFrontier.Computability.Complexity.Classes.WPP
 public import CslibFrontier.Computability.Probabilistic.Repeat
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Flat
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBoundAsymptotics
 public import CslibFrontier.GameTheory.Cooperative.ShapleyValue
