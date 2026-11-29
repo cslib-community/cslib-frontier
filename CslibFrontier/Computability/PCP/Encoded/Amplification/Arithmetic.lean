@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!
 # A concrete executable gap amplifier
@@ -33,6 +34,7 @@ encoded tables, while its enormous fixed parameters prevent practical execution.
 * `Cslib.PCP.Encoded.Graph.isPolyTime_arithmeticAmplify`: the complete construction certificate.
 * `Cslib.PCP.Encoded.Graph.satisfiable_arithmeticAmplify_iff`: preservation of satisfiability.
 * `Cslib.PCP.Encoded.Graph.gap_le_unsatVal_arithmeticAmplify`: an unconditional fixed soundness gap.
+* `Cslib.PCP.Encoded.Graph.exists_edge_bound_arithmeticAmplify`: polynomial edge growth.
 * `Cslib.PCP.Encoded.Graph.exists_arithmeticAmplification_of_gap_budget`: amplification with
   fewer rounds when the input already has a suitable gap.
 
@@ -65,6 +67,26 @@ attribute [local instance] HadamardTester.instFinEnumBool
 def arithmeticAmplify (g : Graph Constraint) : Graph Constraint :=
   amplifyIter (fun _ _ => true) RotationMap.arithmeticExpanderRotate walkLength killRate
     (Nat.clog 2 g.edges.length) g
+
+/-- The full schedule multiplies the edge count by a polynomial in that count. -/
+theorem exists_edge_bound_arithmeticAmplify :
+    ∃ C d : ℕ, ∀ g : Graph Constraint,
+      g.arithmeticAmplify.edges.length ≤ C * (g.edges.length + 1) ^ d := by
+  let a := amplifyEdgeFactor SelectedAlphabet Label walkLength killRate
+  let d := Nat.clog 2 a
+  refine ⟨2 ^ d, d + 1, fun g => ?_⟩
+  have ha : g.arithmeticAmplify.edges.length =
+      a ^ Nat.clog 2 g.edges.length * g.edges.length := by
+    unfold arithmeticAmplify
+    exact length_edges_amplifyIter _ _ _ _ _ _
+  rw [ha]
+  rcases eq_or_ne g.edges.length 0 with h | h
+  · simp [h]
+  · rw [pow_succ, ← Nat.mul_assoc]
+    exact Nat.mul_le_mul
+      ((Nat.pow_clog_le_pow_clog_mul_pow_clog (by decide : 1 < 2) a h).trans
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_succ _) d)))
+      (Nat.le_succ _)
 
 private theorem isPolyTime_arithmeticRounds {Input : Type} {input : Input ↪ List Bool}
     {graph : Input → Graph Constraint} {rounds : Input → ℕ}
