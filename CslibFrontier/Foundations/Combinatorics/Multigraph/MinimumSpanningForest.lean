@@ -345,9 +345,8 @@ theorem mem_msf_of_mem_edgeCut {P : Set V} {e : E} (he : e ∈ S)
 theorem joins_msf_of_mem {e : E} (he : e ∈ S) {a b : V} (h : ends e = s(a, b)) :
     Joins ends {f | f ∈ msf ends w S ∧ w f ≤ w e} a b := by
   classical
-  induction e using (measure fun e : E => #{f ∈ S | w f < w e}).wf.induction
-      generalizing a b with
-  | h e ih =>
+  induction hn : #{f ∈ S | w f < w e} using Nat.strong_induction_on generalizing e a b with
+  | _ n ih =>
   by_cases hm : e ∈ msf ends w S
   · exact Joins.of_mem ⟨hm, le_rfl⟩ h
   have hj : Joins ends {f | f ∈ S ∧ w f < w e} a b := by
@@ -355,13 +354,14 @@ theorem joins_msf_of_mem {e : E} (he : e ∈ S) {a b : V} (h : ends e = s(a, b))
     exact hm ((mem_msf_iff w h).2 ⟨he, hj⟩)
   refine hj.of_forall ?_
   rintro f ⟨hfS, hfe⟩ c d hf
-  have hlt : #{g ∈ S | w g < w f} < #{g ∈ S | w g < w e} := by
+  have hlt : #{g ∈ S | w g < w f} < n := by
+    rw [← hn]
     refine card_lt_card ((ssubset_iff_of_subset fun g hg => ?_).2 ⟨f, ?_, ?_⟩)
     · simp only [mem_filter] at hg ⊢
       exact ⟨hg.1, hg.2.trans hfe⟩
     · simp [hfS, hfe]
     · simp
-  exact (ih f hlt hfS hf).mono (by rintro g ⟨hg, hgf⟩; exact ⟨hg, hgf.trans hfe.le⟩)
+  exact (ih _ hlt hfS hf rfl).mono (by rintro g ⟨hg, hgf⟩; exact ⟨hg, hgf.trans hfe.le⟩)
 
 /-- **Threshold connectivity**, a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
 (the paper's Fact 2.5, §2, p. 12): vertices joined by edges of weight at most `k` from some
@@ -725,8 +725,8 @@ theorem sum_msf_le [AddCommMonoid W] [IsOrderedAddMonoid W] (hw : Function.Injec
     ∑ e ∈ msf ends w S, w e ≤ ∑ e ∈ F, w e := by
   classical
   set M := msf ends w S
-  induction F using (measure fun F : Finset E => #(F \ M)).wf.induction with
-  | h F ih =>
+  induction hn : #(F \ M) using Nat.strong_induction_on generalizing F with
+  | _ n ih =>
   by_cases hFM : F \ M = ∅
   · -- `F ⊆ M`, so `F = M`, since `M` is acyclic and `F` joins the ends of every edge
     have hsub : F ⊆ M := sdiff_eq_empty_iff_subset.1 hFM
@@ -775,10 +775,15 @@ theorem sum_msf_le [AddCommMonoid W] [IsOrderedAddMonoid W] (hw : Function.Injec
         · exact (hx.mono hsub).trans ((Joins.of_mem hm' hxy).trans (hyy'.mono hsub).symm)
         · exact absurd (hx.trans hxx') hFf
     · exact Joins.of_mem (by simp [hgf, mem_coe.1 hg]) hg'
-  have hlt : #(insert m (F.erase f) \ M) < #(F \ M) := by
-    rw [insert_sdiff_of_mem _ hmM, erase_sdiff_comm]
-    exact card_erase_lt_of_mem hf
-  calc ∑ e ∈ M, w e ≤ ∑ e ∈ insert m (F.erase f), w e := ih _ hlt hF'
+  have hlt : #(insert m (F.erase f) \ M) < n := by
+    rw [← hn]
+    refine card_lt_card ((ssubset_iff_of_subset fun g hg => ?_).2
+      ⟨f, hf, by simpa using fun h : f = m => h ▸ hmM⟩)
+    simp only [mem_sdiff, mem_insert, mem_erase] at hg ⊢
+    rcases hg with ⟨rfl | ⟨-, hg⟩, hgM⟩
+    · exact absurd hmM hgM
+    · exact ⟨hg, hgM⟩
+  calc ∑ e ∈ M, w e ≤ ∑ e ∈ insert m (F.erase f), w e := ih _ hlt hF' rfl
     _ = w m + ∑ e ∈ F.erase f, w e := sum_insert fun h => hmF (mem_of_mem_erase h)
     _ ≤ w f + ∑ e ∈ F.erase f, w e := add_le_add hmf.le le_rfl
     _ = ∑ e ∈ F, w e := add_sum_erase _ _ hfF
