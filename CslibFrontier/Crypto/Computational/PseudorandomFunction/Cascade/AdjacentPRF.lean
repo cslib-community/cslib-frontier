@@ -33,7 +33,6 @@ adjacent cascade hybrids.
 ## Main definitions
 
 * `Cslib.Crypto.cascadeChildDistinguisher`: a word-oracle distinguisher for one adjacent step.
-* `Cslib.Crypto.cascadeChildDistinguisherAt`: the reduction with a fixed depth and channel.
 * `Cslib.Crypto.cascadeDistinguisher`: the uniform reduction over depths and channels.
 
 ## Main results
@@ -42,6 +41,8 @@ adjacent cascade hybrids.
   step.
 * `Cslib.Crypto.isOraclePPT_cascadeChildDistinguisher`: strict oracle PPT for the explicit
   single-key reduction used in the adjacent step.
+* `Cslib.Crypto.isOraclePPT_cascadeDistinguisher`: strict oracle PPT for the uniform reduction.
+* `Cslib.Crypto.advantage_cascade_eq_dyadic`: exact advantage identity for the uniform reduction.
 * `Cslib.Crypto.advantage_cascade_le_pointwise`: the exact concrete loss in (6.15) at a
   specified security parameter, with a strict oracle-PPT witness.
 * `Cslib.Crypto.PseudorandomFunctionOver.prefixFree_cascade`: the asymptotic security
@@ -60,8 +61,7 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 
 /-- Route at a fixed depth and put the single-key challenge at a fixed child channel. -/
-@[expose]
-noncomputable def cascadeChildDistinguisherAt (valid : ℕ → List Bool → Bool)
+private noncomputable def cascadeChildDistinguisherAt (valid : ℕ → List Bool → Bool)
     (inLen : ℕ → ℕ) (depth count channel : ℕ) (family : List Bool → List Bool → List Bool)
     (adversary : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
   cascadeChildChallengeWithIndex family (inLen n) n count channel
@@ -165,7 +165,7 @@ private theorem eval_cascadePrefixHybridGame_step (valid : ℕ → List Bool →
 
 /-- Signed adjacent-hybrid gap for the sampled single-key distinguisher. Keeping the sign
 allows further averaging across depths before taking the absolute value. -/
-theorem succProbability_cascadePrefixHybridGame_succ_eq
+private theorem succProbability_cascadePrefixHybridGame_succ_eq
     (valid : ℕ → List Bool → Bool) (inLen depth count indexBits : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (adversary : OracleDistinguisher) (n : ℕ)
     (hwidth : 0 < inLen n) (halign : ∀ query, valid n query = true → inLen n ∣ query.length)
@@ -387,9 +387,9 @@ theorem PseudorandomFunctionOver.prefixFree_cascade
 
 /-- Pointwise concrete bound of [BonehShoup2023], v0.6, Theorem 6.4, equation (6.15)
 (printed p. 229). A prefix-free client with at most `count` queries on aligned words
-of at most `hops` blocks has advantage at most `hops * count` times that of an explicit
-strict oracle-PPT reduction. The query predicate specifies the domain on bit words. The
-depth and channel of the witness may be chosen separately at each security parameter. -/
+of at most `hops` blocks has advantage at most `hops * count` times that of some
+strict oracle-PPT reduction. The query predicate specifies the domain on bit words.
+The witness is instantiated at a maximizing depth and channel for the given parameter. -/
 theorem advantage_cascade_le_pointwise
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
