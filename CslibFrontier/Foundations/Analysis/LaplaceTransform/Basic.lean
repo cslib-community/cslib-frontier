@@ -249,30 +249,17 @@ theorem laplaceConvergent_pi_iff {ι : Type*} [Fintype ι] {f : ℝ → ι → E
 
 /-! ### Convergence on half-planes -/
 
-private theorem norm_cexp_neg_mul (s : ℂ) (t : ℝ) :
-    ‖Complex.exp (-s * t)‖ = Real.exp (-s.re * t) := by
-  rw [Complex.norm_exp]
-  simp
-
 /-- Measurability of `f` on `(0, ∞)` follows from convergence at one point. -/
 theorem LaplaceConvergent.aestronglyMeasurable (hf : LaplaceConvergent f s) :
-    AEStronglyMeasurable f (volume.restrict (Ioi 0)) := by
-  have h := (Continuous.aestronglyMeasurable (μ := volume.restrict (Ioi (0 : ℝ)))
-    (f := fun t : ℝ => Complex.exp (s * t)) (by fun_prop)).smul hf.1
-  refine h.congr (ae_of_all _ fun t => ?_)
-  change Complex.exp (s * t) • Complex.exp (-s * t) • f t = f t
-  rw [smul_smul, ← Complex.exp_add, show s * t + -s * t = 0 by ring, Complex.exp_zero, one_smul]
+    AEStronglyMeasurable f (volume.restrict (Ioi 0)) :=
+  (Measure.laplaceConvergent_volume_iff.2 hf).aestronglyMeasurable.mono_measure
+    (Measure.restrict_mono Ioi_subset_Ici_self le_rfl)
 
 /-- **Convergence on a half-plane.** If the Laplace transform of `f` converges at `s`, it
 converges at every `s'` with `re s ≤ re s'`. -/
 theorem LaplaceConvergent.of_re_le (hf : LaplaceConvergent f s) {s' : ℂ} (h : s.re ≤ s'.re) :
-    LaplaceConvergent f s' := by
-  refine Integrable.mono' hf.norm ?_ ((ae_restrict_iff' measurableSet_Ioi).2 <|
-    ae_of_all _ fun t (ht : 0 < t) => ?_)
-  · exact (Continuous.aestronglyMeasurable (by fun_prop)).smul
-      (LaplaceConvergent.aestronglyMeasurable hf)
-  · rw [norm_smul, norm_smul, norm_cexp_neg_mul, norm_cexp_neg_mul]
-    gcongr
+    LaplaceConvergent f s' :=
+  Measure.laplaceConvergent_volume_iff.1 ((Measure.laplaceConvergent_volume_iff.2 hf).of_re_le h)
 
 /-- **Convergence for exponential order.** If `f` is a.e.-strongly measurable on `(0, ∞)` and
 `‖f t‖ ≤ M exp (σ t)` for `t > 0`, the Laplace transform of `f` converges at every `s` with

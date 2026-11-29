@@ -101,6 +101,12 @@ open scoped ENNReal NNReal
 
 noncomputable section
 
+/-- The modulus of the Laplace kernel: `‖exp (-s t)‖ = exp (-re s · t)` for real `t`. -/
+theorem norm_cexp_neg_mul (s : ℂ) (t : ℝ) :
+    ‖Complex.exp (-s * t)‖ = Real.exp (-s.re * t) := by
+  rw [Complex.norm_exp]
+  simp
+
 namespace MeasureTheory.Measure
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E] {μ ν : Measure ℝ} {f g : ℝ → E}
@@ -116,11 +122,6 @@ variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E] {μ ν : Measure
 transform of `μ` itself is `μ.laplace 1`. -/
 @[expose] def laplace (μ : Measure ℝ) (f : ℝ → E) (s : ℂ) : E :=
   ∫ t in Ici 0, Complex.exp (-s * t) • f t ∂μ
-
-private theorem norm_cexp_neg_mul (s : ℂ) (t : ℝ) :
-    ‖Complex.exp (-s * t)‖ = Real.exp (-s.re * t) := by
-  rw [Complex.norm_exp]
-  simp
 
 /-- **Convergence of the transform of a measure.** The transform of `μ` converges at `s` iff the
 measure `exp (-σ t) · μ` on `[0, ∞)` is finite, where `σ = re s`. -/
