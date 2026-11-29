@@ -35,8 +35,9 @@ A `module` client using the public statements only.
   eigenvalue of `A` but not a pole of `H`; `laplace h = H` on `re s > -1`. The systems `hidden`
   and `Adef` and their transfer functions come from `CslibFrontierTests.TransferFunction`.
 * Transforms of measures (#8866): the unit step `F = 1_{[0, ∞)}` as a `StieltjesFunction` has
-  measure `δ₀`, so Widder's `∫₀^∞ e^{-st} dF(t)` is `1` and the truncated integrals over `[0, R]`
-  tend to it; `ℒ[δ_a] = exp (-a s)`; convolution with `δ_a` delays, `ℒ[δ_a ⋆ g] = exp (-a s) ℒ[g]`.
+  measure `δ₀`, whose transform on `[0, ∞)` counts the atom at `0` and is `1`; the closed-interval
+  measure cutoffs over `[0, R]` tend to it. `ℒ[δ_a] = exp (-a s)`; convolution with `δ_a` delays,
+  `ℒ[δ_a ⋆ g] = exp (-a s) ℒ[g]`.
 * Impulse responses as measures: a pure gain `y = 2 u` has `h = 2 δ₀` and `ℒ[h] = H = 2`, while
   the function transform of its response kernel is `0 = H - D`; for the RC circuit
   `ℒ[h] = 1 / (τ s + 1)`, and the response to an impulse input at `a ≥ 0` has transform
@@ -357,14 +358,16 @@ theorem measure_unitStep : unitStep.measure = Measure.dirac 0 := by
     · simp [ha, hb, indicator_of_mem (show (0 : ℝ) ∈ Ioc a b from ⟨not_le.1 ha, hb⟩)]
     · simp [ha, hb]
 
-/-- **`ℒ[δ₀] = 1` from the unit step.** Widder's `∫₀^∞ e^{-st} dF(t)` for the unit step `F` is
-`1` for every `s`. -/
+/-- **`ℒ[δ₀] = 1` from the unit step.** The transform of the unit step's measure counts the atom
+at `0`, so it is `1` for every `s`. This is Widder's `∫₀^∞ e^{-st} dα(t)` for the normalized
+`α` with `α(0) = 0` and `α = 1` on `(0, ∞)`; for `α = F` itself, with `F 0 = 1`, Widder's sums
+telescope to `F R - F 0 = 0`. -/
 example (s : ℂ) : unitStep.measure.laplace (1 : ℝ → ℂ) s = 1 := by
   rw [measure_unitStep, Measure.laplace_dirac_zero]
   rfl
 
-/-- The truncated Widder integrals `∫ t in Icc 0 R, e^{-st} dF(t)` of the unit step tend to the
-transform. -/
+/-- The closed-interval measure cutoffs `∫ t in Icc 0 R, e^{-st} ∂F.measure` of the unit step,
+each counting the atom at `0`, tend to the transform `1`. -/
 example (s : ℂ) : Tendsto (fun R : ℝ => ∫ t in Icc 0 R, Complex.exp (-s * t) • (1 : ℝ → ℂ) t
     ∂unitStep.measure) atTop (𝓝 1) := by
   have h := (measure_unitStep ▸ Measure.laplaceConvergent_dirac 0 (1 : ℝ → ℂ) s :

@@ -50,16 +50,23 @@ Bochner integral.
 ## Stieltjes functions and Widder's integral
 
 Widder transforms a function `α` of bounded variation on every `[0, R]` by the Laplace–Stieltjes
-integral `∫₀^∞ e^{-st} dα(t) = lim_{R → ∞} ∫₀^R e^{-st} dα(t)`. For nondecreasing `α`, normalized
-by `α(0) = 0` and `α(t) = (α(t+) + α(t-))/2`, set `F t = 0` for `t < 0` and `F t = α(t+)` for
-`t ≥ 0`, a `StieltjesFunction`. Then `F.measure {0} = α(0+)` (`StieltjesFunction.measure_singleton`)
-and `F.measure (Ioc a b) = α(b+) - α(a+)` (`StieltjesFunction.measure_Ioc`), so
-`F.measure (Icc 0 R) = α(R+)` is what Widder's `∫₀^R dα` counts, jump at `0` included; the
-midpoint normalization never affects a transform. Widder's improper integral is then the limit of
-`∫ t in Icc 0 R, exp (-s t) ∂F.measure`. When it converges absolutely it equals
-`F.measure.laplace 1 s` (`LaplaceConvergent.tendsto_setIntegral_Icc`, and
-`laplaceConvergent_of_setIntegral_Icc_norm_le` for the converse direction). Conditional
-convergence is not treated here.
+integral `∫₀^∞ e^{-st} dα(t) = lim_{R → ∞} ∫₀^R e^{-st} dα(t)`, each cutoff a Riemann–Stieltjes
+integral over `[0, R]`. Take `α` nondecreasing with `α(0) = 0`, set `F t = 0` for `t < 0` and
+`F t = α(t+)` for `t ≥ 0`, a `StieltjesFunction`. Then `F.measure {0} = α(0+)`
+(`StieltjesFunction.measure_singleton`) and `F.measure (Ioc a b) = α(b+) - α(a+)`
+(`StieltjesFunction.measure_Ioc`), so `F.measure (Icc 0 R) = α(R+)`: the closed interval counts
+the jump `α(0+) - α(0)` at `0` and the whole jump at `R`.
+
+The finite cutoffs differ at a jump of `α` at `R`. For the integrand `1`, Widder's
+Riemann–Stieltjes sums over `[0, R]` telescope to `α(R) - α(0) = α(R)`, which counts the jump at
+`0` but only the part `α(R) - α(R-)` of the jump at `R`: a unit jump at `R = 1` with the normalized
+value `α(1) = 1/2` gives `1/2`, while `F.measure (Icc 0 1)` counts the whole atom. In general
+`∫₀^R e^{-st} dα(t)` and `∫ t in Icc 0 R, exp (-s t) ∂F.measure` agree whenever `α` is continuous
+at `R`. Those `R` are all but countably many, so when both limits as `R → ∞` exist they are equal.
+The Lean theorem `LaplaceConvergent.tendsto_setIntegral_Icc` is the convergence of the
+closed-interval measure cutoffs to `F.measure.laplace 1 s` under absolute convergence, and
+`laplaceConvergent_of_setIntegral_Icc_norm_le` is the converse direction.
+Conditional convergence is not treated here.
 
 ## Main definitions
 
@@ -77,15 +84,23 @@ convergence is not treated here.
 * `laplace_dirac`, `laplace_dirac_zero`: `δ_a ↦ exp (-a s) • f a` for `a ≥ 0`, `δ₀ ↦ f 0`.
 * `laplace_withDensity`: the transform of `g · μ` for a density `g ≥ 0`.
 * `LaplaceConvergent.tendsto_setIntegral_Icc`, `laplaceConvergent_of_setIntegral_Icc_norm_le`:
-  the improper integral `lim_{R → ∞} ∫ t in Icc 0 R` under absolute convergence.
+  convergence of the closed-interval cutoffs `∫ t in Icc 0 R` as `R → ∞`, under absolute
+  convergence.
 * `hasDerivAt_laplace`, `differentiableOn_laplace`: if the transform converges at `s₀`, it is
   holomorphic on `re s > re s₀` with derivative `-μ.laplace (t • f)`.
 
 ## References
 
-* [Widder1941], Chapter I, §8, p. 13 (normalization of a function of bounded variation), and
-  Chapter II, §6, p. 60 (the normalization `α(0) = 0`, `α(t) = (α(t+) + α(t-))/2` of a
-  determining function).
+* [Widder1941], Chapter I, §8, Definition 8, p. 13: `α` of bounded variation on `[a, b]` is
+  normalized if `α(a) = 0` and `α(x) = (α(x+) + α(x-))/2` for `a < x < b`.
+* [Widder1941], Chapter II, §1, p. 35: the integral `∫₀^∞ e^{-st} dα(t)` is
+  `lim_{R → ∞} ∫₀^R e^{-st} dα(t)` for `α` of bounded variation on every `[0, R]`.
+* [Widder1941], Chapter II, §6, pp. 59–61: for `∫₀^∞ e^{-st} dα(t)` the uniqueness argument uses
+  the normalization of Definition 8 on every `[0, R]`, so `α(0) = 0` (Theorem 6.1, p. 60, and the
+  footnote to Theorem 6.2, p. 61). For the integral `∫_{0+}^∞ e^{-st} dα(t)`, p. 60 instead calls
+  `α` normalized if `α(0+) = 0` and `α(t) = (α(t+) + α(t-))/2` for `t > 0`; that integral starts at
+  `0+` and drops any jump at `0`, whereas the transform here on `Ici 0` counts the atom at `0`.
+  Theorem 6.3, p. 63, is uniqueness of normalized determining functions.
 * [Widder1941], Chapter II, §3, Theorem 3.1, p. 46: absolute convergence at `s₀` gives absolute
   convergence for `re s ≥ re s₀` (`LaplaceConvergent.of_re_le`).
 * [Widder1941], Chapter II, §5, Theorem 5a, p. 57: the transform is analytic in its half-plane of
@@ -284,10 +299,11 @@ theorem laplaceConvergent_withDensity_iff {g : ℝ → ℝ≥0} (hg : Measurable
   simp only [NNReal.smul_def]
   rw [smul_comm]
 
-/-! ### The improper integral -/
+/-! ### Closed-interval cutoffs -/
 
-/-- **The improper integral.** Where the transform of `f · μ` converges, it is the limit as
-`R → ∞` of `∫ t in Icc 0 R, exp (-s t) • f t ∂μ`. -/
+/-- **The closed-interval cutoffs converge.** Where the transform of `f · μ` converges, it is the
+limit as `R → ∞` of `∫ t in Icc 0 R, exp (-s t) • f t ∂μ`; each cutoff counts any atom of `μ` at
+`R`. -/
 theorem LaplaceConvergent.tendsto_setIntegral_Icc (hf : μ.LaplaceConvergent f s) :
     Tendsto (fun R : ℝ => ∫ t in Icc 0 R, Complex.exp (-s * t) • f t ∂μ) atTop
       (𝓝 (μ.laplace f s)) := by
@@ -298,7 +314,7 @@ theorem LaplaceConvergent.tendsto_setIntegral_Icc (hf : μ.LaplaceConvergent f s
   rw [hU] at h
   exact h
 
-/-- **Absolute convergence of the improper integral gives convergence.** If `f` is
+/-- **Bounded closed-interval cutoffs give convergence.** If `f` is
 integrable on every `[0, R]` and `∫ t in Icc 0 R, ‖exp (-s t) • f t‖ ∂μ ≤ C` for every `R`,
 the transform of `f · μ` converges at `s`. -/
 theorem laplaceConvergent_of_setIntegral_Icc_norm_le {C : ℝ}
