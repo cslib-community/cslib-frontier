@@ -15,7 +15,10 @@ public import CslibFrontier.Languages.Electrical.NetlistCertificate
 A printer `Cslib.Electrical.Text.print` for the netlists read by
 `Cslib.Electrical.Text.parse`, and the theorem that the reader reads back what the printer
 writes: `parse (print P) = .ok P` for every `P` in the printable normal form
-(`Cslib.Electrical.Text.parse_print`). With it, the guarantee of the end-to-end checker holds
+(`Cslib.Electrical.Text.parse_print`). This is one direction only: it is not proved here that
+every netlist that `parse` returns is in the normal form, so the theorem applies to a netlist
+once its normal form is checked (`isPrintable` is decidable; the tests check it for the RC
+filter read from its text). With it, the guarantee of the end-to-end checker holds
 for a netlist built in Lean from the acceptance of a certificate against its printed text, so
 that for such netlists the reader drops out of the trusted base: what remains is this printer,
 which writes one line per branch and per probe in the grammar of
@@ -28,11 +31,11 @@ which writes one line per branch and per probe in the grammar of
 integer `q 10ᵏ` followed by `e-k` (or as an integer).
 
 **The normal form** (`Cslib.Electrical.Text.ParsedNetlist.isPrintable`) is the form the reader
-produces: the node names are well formed, not `0` and distinct up to case, and the nodes are
-numbered in order of first appearance; the branch names are well formed, distinct up to case,
-one per branch, and start with the letter of their element; the input ports are numbered in the
-order of their sources; every value has a decimal expansion; and every probe refers to an
-existing node or branch.
+is designed to produce (not proved here): the node names are well formed, not `0` and distinct
+up to case, and the nodes are numbered in order of first appearance; the branch names are well
+formed, distinct up to case, one per branch, and start with the letter of their element; the
+input ports are numbered in the order of their sources; every value has a decimal expansion; and
+every probe refers to an existing node or branch.
 
 ## Main definitions
 
@@ -53,8 +56,24 @@ namespace Cslib.Electrical.Text
 
 /-! ### The printer -/
 
-/-- The least `k ≤ d` with `d ∣ 10 ^ k`, if any. -/
-def decExp (d : ℕ) : Option ℕ := (List.range (d + 1)).find? fun k => 10 ^ k % d == 0
+/-- `n` with its factors `p` removed, at most `fuel` of them, and the number removed. -/
+def stripFactor (p : ℕ) : ℕ → ℕ → ℕ × ℕ
+  | 0, n => (n, 0)
+  | fuel + 1, n =>
+    if n != 0 && n % p == 0 then
+      match stripFactor p fuel (n / p) with
+      | (m, j) => (m, j + 1)
+    else (n, 0)
+
+/-- The exponent `k` with `d ∣ 10 ^ k` for a denominator `d = 2ᵃ 5ᵇ`, namely `max a b` (the least
+such `k`), and `none` if `d` has another prime factor (or `d = 0`). The factors `2` and `5` are
+stripped from `d`, each at most `Nat.log2 d` times, which bounds their multiplicities, so the
+work is linear in the bit length of `d`. -/
+def decExp (d : ℕ) : Option ℕ :=
+  match stripFactor 2 d.log2 d with
+  | (m, a) =>
+    match stripFactor 5 d.log2 m with
+    | (r, b) => if r == 1 then some (max a b) else none
 
 /-- **The text of a value** whose denominator divides a power of ten: the integer `q 10ᵏ`
 followed by `e-k`, or just the integer for an integer `q`. -/
@@ -134,7 +153,8 @@ def isDecimal (q : ℚ) : Bool := q.den == 1 || (decExp q.den).isSome
 def nodeRefIdx (c : Netlist) : List ℕ :=
   c.branches.flatMap fun br => (branchNodes br).filter (· != 0)
 
-/-- **The printable normal form**, which the reader produces; see the module documentation. -/
+/-- **The printable normal form**, the form the reader is designed to produce (that every parse
+has it is not proved); see the module documentation. -/
 def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
   P.netlist.nodes == P.nodeNames.length &&
     P.nodeNames.all (fun w => isNodeName w && w != ['0']) && (P.nodeNames.map lower).Nodup &&
@@ -151,44 +171,25 @@ def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
 
 section RoundTrip
 
-variable {p : Char → Bool}
-
-private theorem splitBy_append_cons {l : List Char} (hl : ∀ x ∈ l, p x = false) {c : Char}
-    (hc : p c = true) (rest : List Char) :
-    splitBy p (l ++ c :: rest) = l :: splitBy p rest := by
-  induction l with
-  | nil => simp [splitBy, hc]
-  | cons x l ih =>
-    simp only [List.cons_append, splitBy, hl x List.mem_cons_self, Bool.false_eq_true,
-      ↓reduceIte, ih fun y hy => hl y (List.mem_cons_of_mem _ hy), List.headD_cons,
-      List.tail_cons]
-
-private theorem splitBy_of_forall {l : List Char} (hl : ∀ x ∈ l, p x = false) :
-    splitBy p l = [l] := by
-  induction l with
-  | nil => rfl
-  | cons x l ih =>
-    simp only [splitBy, hl x List.mem_cons_self, Bool.false_eq_true, ↓reduceIte,
-      ih fun y hy => hl y (List.mem_cons_of_mem _ hy), List.headD_cons, List.tail_cons]
-
 /-- A word of the printer: nonempty, without blanks or line breaks. -/
 private def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
 
-private theorem splitBy_intercalate :
+private theorem splitOnP_intercalate :
     ∀ {ws : List (List Char)}, ws ≠ [] → (∀ w ∈ ws, ∀ c ∈ w, isBlank c = false) →
-      splitBy isBlank ([' '].intercalate ws) = ws
+      ([' '].intercalate ws).splitOnP isBlank = ws
   | [], h, _ => absurd rfl h
-  | [w], _, hw => by simpa using splitBy_of_forall (hw w List.mem_cons_self)
+  | [w], _, hw => by simpa using List.splitOnP_eq_singleton (hw w List.mem_cons_self)
   | w :: w' :: ws, _, hw => by
     rw [List.intercalate_cons_cons, List.append_assoc, List.singleton_append,
-      splitBy_append_cons (hw w List.mem_cons_self) (by decide),
-      splitBy_intercalate (List.cons_ne_nil _ _) fun v hv => hw v (List.mem_cons_of_mem _ hv)]
+      List.splitOnP_append_cons_of_forall_mem (hw w List.mem_cons_self) _ (by decide),
+      splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv => hw v (List.mem_cons_of_mem _ hv)]
 
 private theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
     words ([' '].intercalate ws) = ws := by
   rcases ws with _ | ⟨w, ws⟩
   · rfl
-  · rw [words, splitBy_intercalate (List.cons_ne_nil _ _) fun v hv c hc => ((hw v hv).2 c hc).1]
+  · rw [words, splitBy_eq_splitOnP,
+      splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv c hc => ((hw v hv).2 c hc).1]
     exact List.filter_eq_self.2 fun v hv => by simpa using (hw v hv).1
 
 private theorem newline_not_mem_line :
@@ -270,9 +271,39 @@ private theorem value?_intToDecimal (a : ℤ) : value? (Int.toDecimal a) = some 
     List.isEmpty_iff, Nat.toDecimal_ne_nil, ↓reduceIte, List.length_nil,
     pow_zero, Nat.cast_zero, zero_div, add_zero, zpow_zero, mul_one, intCast_natAbs_sign]
 
+private theorem stripFactor_spec (p : ℕ) :
+    ∀ (fuel n : ℕ), n = (stripFactor p fuel n).1 * p ^ (stripFactor p fuel n).2
+  | 0, n => by simp [stripFactor]
+  | fuel + 1, n => by
+    unfold stripFactor
+    split
+    · rename_i h
+      have hp : p ∣ n := Nat.dvd_of_mod_eq_zero (beq_iff_eq.1 (Bool.and_eq_true _ _ ▸ h).2)
+      have ih := stripFactor_spec p fuel (n / p)
+      split
+      · rename_i m j he
+        rw [he] at ih
+        dsimp only
+        rw [pow_succ, ← mul_assoc, ← ih, Nat.div_mul_cancel hp]
+    · simp
+
 private theorem decExp_dvd {d k : ℕ} (h : decExp d = some k) : d ∣ 10 ^ k := by
-  have := List.find?_some h
-  simpa [Nat.dvd_iff_mod_eq_zero] using this
+  unfold decExp at h
+  split at h
+  rename_i m a h2
+  split at h
+  rename_i r b h5
+  split_ifs at h with hr
+  cases h
+  have hd := stripFactor_spec 2 d.log2 d
+  have hm := stripFactor_spec 5 d.log2 m
+  rw [h2] at hd
+  rw [h5] at hm
+  simp only [beq_iff_eq] at hr
+  dsimp only at hd hm
+  rw [hd, hm, hr, one_mul, show (10 : ℕ) = 5 * 2 by rfl, mul_pow]
+  exact Nat.mul_dvd_mul (Nat.pow_dvd_pow 5 (le_max_right a b))
+    (Nat.pow_dvd_pow 2 (le_max_left a b))
 
 /-- **Values are read back.** -/
 theorem value?_printValue {q : ℚ} (hq : isDecimal q = true) : value? (printValue q) = some q := by
@@ -495,7 +526,9 @@ private theorem lines_flatMap (rest : List Char) :
   | [], _ => rfl
   | l :: ls, h => by
     rw [List.flatMap_cons, List.append_assoc, List.append_assoc, List.singleton_append, lines,
-      splitBy_append_cons (h l List.mem_cons_self) (by decide), ← lines,
+      splitBy_eq_splitOnP,
+      List.splitOnP_append_cons_of_forall_mem (h l List.mem_cons_self) _ (by decide),
+      ← splitBy_eq_splitOnP, ← lines,
       lines_flatMap rest fun m hm => h m (List.mem_cons_of_mem _ hm), List.cons_append]
 
 private theorem lines_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
@@ -796,8 +829,9 @@ private theorem isNodeName_nodeName {names : List (List Char)}
     rw [List.getElem?_eq_getElem hk', Option.getD_some]
     exact hv _ (List.getElem_mem _)
 
-/-- **The round trip**: the reader reads back every printable netlist that the printer
-writes. -/
+/-- **The round trip** for netlists in the printable normal form: the reader reads back the
+text that the printer writes for such a netlist. The converse, that every netlist `parse`
+returns is printable, is not stated. -/
 theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (print P) = .ok P := by
   simp only [ParsedNetlist.isPrintable, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
     decide_eq_true_eq] at h

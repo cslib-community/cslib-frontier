@@ -6,7 +6,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (shared real circuit regression tests)
 
-import CslibFrontier.Logics.RealArithmetic.CircuitEquation
+import CslibFrontier.Computability.Complexity.RealAlgebraic.SharedCircuitCounting
 
 /-! The second gate reads the same square wire twice. -/
 
@@ -15,6 +15,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.RealCircuitEquation
 
 open Cslib.Circuits Cslib.Logic.RealArithmetic
+open Cslib.Complexity Cslib.Complexity.RealAlgebraic
+open Turing.MultiTapeTM
 
 private def doubledSquare : Program (arithSignature ℤ) 1 2 :=
   ((Program.empty : Program (arithSignature ℤ) 1 0).gate
@@ -39,5 +41,55 @@ example (x : Fin 1 → ℝ) :
     simpa [← two_mul] using hz
   · intro hx y
     simp [hx]
+
+example : ComputableInPolyTime
+    (fun _ : List Bool => encFormula 3
+      (doubledSquare.realUniversalMatrix (r := 1) (s := 0) (.eqZero (.var 2))))
+    encBits encBits := by
+  let program := fun _ : List Bool => doubledSquare
+  let matrix : Formula 3 := .eqZero (.var 2)
+  let words := (List.finRange 2).map fun i => encTerm 3 (doubledSquare.realGateEquation i)
+  exact Program.realUniversalMatrix_word_polyTime (r := fun _ => 1) (s := fun _ => 0)
+    program (fun _ => matrix) (Program.realGateGuard_word_polyTime program (.const words))
+    (.const (encFormula 3 matrix))
+
+-- With one input in each block, the matrix refers to both a universal input and the gate.
+private def inputProduct : Program (arithSignature ℤ) 2 1 :=
+  (Program.empty : Program (arithSignature ℤ) 2 0).gate ⟨ArithOp.mul, fun i => .input i⟩
+
+example : ComputableInPolyTime
+    (fun _ : List Bool => encFormula 3
+      (inputProduct.realUniversalMatrix (r := 1) (s := 1)
+        (.and (.eqZero (.var 1)) (.eqZero (.var 2)))))
+    encBits encBits := by
+  let program := fun _ : List Bool => inputProduct
+  let matrix : Formula 3 := .and (.eqZero (.var 1)) (.eqZero (.var 2))
+  let words := (List.finRange 1).map fun i => encTerm 3 (inputProduct.realGateEquation i)
+  exact Program.realUniversalMatrix_word_polyTime (r := fun _ => 1) (s := fun _ => 1)
+    program (fun _ => matrix) (Program.realGateGuard_word_polyTime program (.const words))
+    (.const (encFormula 3 matrix))
+
+example :
+    Set.ofPred (fun _ : List Bool => ∃ x : Fin 1 → ℝ,
+      Fin.append x (doubledSquare.eval (arithInterpretationWith ℤ (Int.cast : ℤ → ℝ)) x) ∈
+        (Formula.eqZero (.var (2 : Fin 3))).solutionSet) ∈ CountingLevel 26 encBits := by
+  let program := fun _ : List Bool => doubledSquare
+  let matrix : Formula 3 := .eqZero (.var 2)
+  let words := (List.finRange 2).map fun i => encTerm 3 (doubledSquare.realGateEquation i)
+  exact realCircuitFeasibility_mem_CountingLevel program (fun _ => matrix)
+    (.const words) (.const (encFormula 3 matrix))
+
+-- The universal input is quantified in the source sentence. Its product with the
+-- existential input is then read from the generated gate coordinate.
+example :
+    Set.ofPred (fun _ : List Bool => ∃ x : Fin 1 → ℝ, ∀ y : Fin 1 → ℝ,
+      Fin.append (Fin.append x y) (inputProduct.eval
+        (arithInterpretationWith ℤ (Int.cast : ℤ → ℝ)) (Fin.append x y)) ∈
+          (Formula.eqZero (.var (2 : Fin 3))).solutionSet) ∈ CountingLevel 60 encBits := by
+  let program := fun _ : List Bool => inputProduct
+  let matrix : Formula 3 := .eqZero (.var 2)
+  let words := (List.finRange 1).map fun i => encTerm 3 (inputProduct.realGateEquation i)
+  exact realCircuitTwoBlock_mem_CountingLevel (r := fun _ => 1) (s := fun _ => 1)
+    program (fun _ => matrix) (.const 1) (.const words) (.const (encFormula 3 matrix))
 
 end CslibFrontierTests.RealCircuitEquation
