@@ -85,8 +85,7 @@ theorem budget_natPow_constBase {α : Type} {enc : α ↪ List Bool} {S n : α �
   let width := (encNat base).length
   refine budget_natPow_variable (budget_const base) hn
     (BigOLe.trans (.of_le_linear (width + 1) (width + 1) fun a => ?_) hb)
-  have hsize : (encNat (n a)).length ≤ n a := by
-    simpa only [length_encNat_eq_size, Nat.size_le] using Nat.lt_two_pow_self
+  have hsize := length_encNat_le_self (n a)
   change (n a + 1) * width + (encNat (n a)).length + 1 ≤ (width + 1) * n a + (width + 1)
   nlinarith only [hsize]
 
