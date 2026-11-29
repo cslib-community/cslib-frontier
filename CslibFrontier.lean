@@ -10872,6 +10872,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Pair
 public import CslibFrontier.Crypto.Computational.Lattice.GIVP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Logics.Polymorphism
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 public import CslibFrontier.Tactic.GameHop
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
