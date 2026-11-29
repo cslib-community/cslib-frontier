@@ -129,14 +129,15 @@ private theorem fsig_router_net (κ : ℕ) (C : Finset (Fin 2))
     ((corruptRouter C (fsig.toProtocol κ C)).handle (.inr q)).run e =
       pure (sigRoutedNet C q e) := by
   rcases q with ⟨i, x⟩ | q
-  · exact router_inr_inl_run fsig κ C (fun _ _ _ => rfl) i x e
+  · refine (router_inr_inl_run fsig κ C (fun _ _ _ => rfl) i x e).trans ?_
+    by_cases hi : i ∈ C <;> simp only [sigRoutedNet, routeNet_inl, hi, ↓reduceIte] <;> rfl
   · exact router_inr_inr_run fsig κ C (fun _ _ => rfl) q e
 
 private theorem multi_onInput_run (m : ℕ) (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((fsig.multiSession (Fin m)).onInput i req).run t = pure (jucMultiInput i req t) := by
   unfold jucMultiInput jucCopy
-  simp only [IdealFunctionality.multiSession, StateT.run]
+  simp only [IdealFunctionality.multiSession, lazySessionStep, StateT.run]
   cases t.sessions req.ssid <;> rfl
 
 private theorem multi_onBackdoor_run (m : ℕ) (req : SubSessionBackdoor (Fin m) SigBackQ)
@@ -148,7 +149,7 @@ private theorem multi_onBackdoor_run (m : ℕ) (req : SubSessionBackdoor (Fin m)
               (some (fsigOnBackdoor req.query (jucCopy t req.ssid)).2) } :
           MultiSessionState 2 (Fin m) SigState)) := by
   unfold jucCopy
-  simp only [IdealFunctionality.multiSession, StateT.run]
+  simp only [IdealFunctionality.multiSession, lazySessionStep, StateT.run]
   cases t.sessions req.ssid <;> rfl
 
 private theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdealQ m)
@@ -156,7 +157,9 @@ private theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdeal
     ((corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)).handle (.inr q)).run t =
       pure (jucMultiNet C q t) := by
   rcases q with ⟨i, req⟩ | req
-  · exact router_inr_inl_run (fsig.multiSession (Fin m)) κ C (multi_onInput_run m) i req t
+  · refine (router_inr_inl_run (fsig.multiSession (Fin m)) κ C
+      (multi_onInput_run m) i req t).trans ?_
+    by_cases hi : i ∈ C <;> simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte] <;> rfl
   · exact router_inr_inr_run (fsig.multiSession (Fin m)) κ C (multi_onBackdoor_run m) req t
 
 private theorem sigRoutedCall_sigPoll (C : Finset (Fin 2)) (i : Fin 2) (e : SigState) :
@@ -323,10 +326,10 @@ theorem jucRealMachine_handle_net (q : JucRoutedQ m) (s : JucState m) (e : SigSt
     · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
       refine (StateT.run_map _ _ _).trans ?_
       refine (congrArg (_ <$> ·) (sigRun_party m κ C i req s e)).trans ?_
-      simp only [jucRealNet, hi, ↓reduceIte]
+      simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte]
       rfl
     · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      simp only [jucRealNet, hi, ↓reduceIte]
+      simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte]
       rfl
   · rw [corruptRouter_handle_inr_inr]
     refine (StateT.run_map _ _ _).trans ?_

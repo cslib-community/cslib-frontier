@@ -62,6 +62,55 @@ namespace Cslib.Crypto.Protocols.UC
 
 variable {m : ℕ}
 
+/-! ### Shared-functionality backdoor preservation -/
+
+/-- A registered key is never replaced. -/
+private theorem vk_onBackdoor (q : SigBackQ) {s : SigState} {pk : List Bool}
+    (h : s.vk = some pk) : (fsigOnBackdoor q s).2.vk = some pk := by
+  cases q with
+  | deliverKeyGen pk' =>
+    rcases fsigOnBackdoor_deliverKeyGen pk' s with h' | ⟨-, ha, -⟩
+    · exact (congrArg SigState.vk h').trans h
+    · simp [SigState.acceptsKey, h] at ha
+  | deliverSign sig =>
+    rcases fsigOnBackdoor_deliverSign sig s with h' | ⟨msg, -, -, h'⟩ <;>
+      exact (congrArg SigState.vk h').trans h
+  | deliverVerify ok =>
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h'⟩ | ⟨pk', msg, sig, -, h'⟩ <;>
+      exact (congrArg SigState.vk h').trans h
+  | _ => exact h
+
+/-- A delivered signature stays in the ledger. -/
+private theorem mem_signedPairs_onBackdoor (q : SigBackQ) {s : SigState}
+    {x : List Bool × List Bool} (h : x ∈ s.signedPairs) :
+    x ∈ (fsigOnBackdoor q s).2.signedPairs := by
+  cases q with
+  | deliverKeyGen pk =>
+    rcases fsigOnBackdoor_deliverKeyGen pk s with h' | ⟨-, -, h'⟩ <;> rw [h'] <;> exact h
+  | deliverSign sig =>
+    rcases fsigOnBackdoor_deliverSign sig s with h' | ⟨msg, -, -, h'⟩
+    · rw [h']
+      exact h
+    · rw [h']
+      exact List.mem_cons_of_mem _ h
+  | deliverVerify ok =>
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h'⟩ | ⟨pk', msg, sig, -, h'⟩ <;> rw [h'] <;>
+      exact h
+  | _ => exact h
+
+/-- A backdoor query to the shared functionality keeps the agreement with a copy that is not
+changed, provided that the new signatures on messages of the session are in the copy. -/
+private theorem CopyRel.shared_onBackdoor {j : Fin m} {c e : SigState} (h : CopyRel j c e)
+    (he : e.Inv) (q : SigBackQ)
+    (ht : e.signerCorrupt = false → ∀ sig msg,
+      (sig, tagSession j msg) ∈ (fsigOnBackdoor q e).2.signedPairs → (sig, msg) ∈ c.signedPairs) :
+    CopyRel j c (fsigOnBackdoor q e).2 :=
+  ⟨h.inv, h.corrupt.trans (fsigOnBackdoor_signerCorrupt q e).symm,
+    fun pk hk => vk_onBackdoor q (h.key pk hk),
+    fun sig msg hm => mem_signedPairs_onBackdoor q (h.signed sig msg hm),
+    fun hc => ht ((fsigOnBackdoor_signerCorrupt q e).symm.trans hc),
+    fun b pk msg sig hm => he.settled_onBackdoor (h.settled b pk msg sig hm) q⟩
+
 /-! ### Deliveries to the parties -/
 
 /-- A collected local state with an active session is the local state itself. -/
@@ -419,67 +468,23 @@ private theorem jucForward_deliverVerify_some {C : Finset (Fin 2)} {e : SigState
   obtain rfl : pv = some (pk, w, sig) := hp
   exact ite_eq_right h1
 
-/-- The rule of `SigState.verdict` that applies, with the verdict. -/
-private theorem verdict_cases (s : SigState) (pk msg sig : List Bool) (ok : Bool) :
-    (s.vk = some pk ∧ (sig, msg) ∈ s.signedPairs ∧ (s.verdict pk msg sig ok).1 = true) ∨
-      (s.vk = some pk ∧ s.signerCorrupt = false ∧ (∀ σ, (σ, msg) ∉ s.signedPairs) ∧
-        (s.verdict pk msg sig ok).1 = false) ∨
-      (∃ b, lookupVerify s.verifyTable pk msg sig = some b ∧
-        (s.verdict pk msg sig ok).1 = b) ∨
-      (lookupVerify s.verifyTable pk msg sig = none ∧ (s.verdict pk msg sig ok).1 = ok) := by
-  unfold SigState.verdict
-  by_cases h1 : s.vk = some pk ∧ hasSignedPair s.signedPairs msg sig = true
-  · rw [ite_eq_left h1]
-    exact Or.inl ⟨h1.1, hasSignedPair_iff.mp h1.2, rfl⟩
-  · rw [ite_eq_right h1]
-    by_cases h2 : s.vk = some pk ∧ s.signerCorrupt = false ∧
-        hasSignedMsg s.signedPairs msg = false
-    · rw [ite_eq_left h2]
-      obtain ⟨hvk, hc, hno⟩ := h2
-      refine Or.inr (Or.inl ⟨hvk, hc, fun σ hm => ?_, rfl⟩)
-      have hh := hasSignedMsg_iff.mpr ⟨σ, hm⟩
-      rw [hno] at hh
-      exact Bool.false_ne_true hh
-    · rw [ite_eq_right h2]
-      cases hl : lookupVerify s.verifyTable pk msg sig with
-      | none => exact Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩))
-      | some b => exact Or.inr (Or.inr (Or.inl ⟨b, rfl, rfl⟩))
-
-/-- The unforgeability rule: with a key, an honest signer and no signature on the message, the
-verdict is `false`. -/
-private theorem verdict_of_unsigned {s : SigState} {pk msg sig : List Bool}
-    (hvk : s.vk = some pk) (hc : s.signerCorrupt = false)
-    (hno : ∀ σ, (σ, msg) ∉ s.signedPairs) (ok : Bool) : (s.verdict pk msg sig ok).1 = false := by
-  have h1 : ¬(s.vk = some pk ∧ hasSignedPair s.signedPairs msg sig = true) :=
-    fun h => hno sig (hasSignedPair_iff.mp h.2)
-  have h2 : s.vk = some pk ∧ s.signerCorrupt = false ∧
-      hasSignedMsg s.signedPairs msg = false := by
-    refine ⟨hvk, hc, ?_⟩
-    cases hh : hasSignedMsg s.signedPairs msg with
-    | false => rfl
-    | true =>
-      obtain ⟨σ, hσ⟩ := hasSignedMsg_iff.mp hh
-      exact (hno σ hσ).elim
-  unfold SigState.verdict
-  rw [ite_eq_right h1, ite_eq_left h2]
-
 /-- The copy of a session answers a verification request with the verdict of the shared
 functionality on the tagged message, when that verdict is the proposal. -/
 private theorem CopyRel.verdict_eq {j : Fin m} {c e : SigState} (h : CopyRel j c e) (he : e.Inv)
     (pk msg sig : List Bool) (ok : Bool) :
     (c.verdict pk msg sig (e.verdict pk (tagSession j msg) sig ok).1).1 =
       (e.verdict pk (tagSession j msg) sig ok).1 := by
-  rcases verdict_cases c pk msg sig (e.verdict pk (tagSession j msg) sig ok).1 with
-    ⟨hvk, hm, hv⟩ | ⟨hvk, hc, hno, hv⟩ | ⟨b, hl, hv⟩ | ⟨-, hv⟩
+  rcases c.verdict_spec pk msg sig (e.verdict pk (tagSession j msg) sig ok).1 with
+    ⟨hvk, hm, hv⟩ | ⟨hvk, hc, hno, hv⟩ | ⟨-, -, ⟨b, hl, hv⟩ | ⟨-, hv⟩⟩
   · rw [hv]
     exact (he.verdict_of_settled (pk := pk) (msg := tagSession j msg) (sig := sig) (b := true)
       (Or.inl ⟨rfl, h.key pk hvk, h.signed sig msg hm⟩) ok).symm
   · rw [hv]
-    exact (verdict_of_unsigned (h.key pk hvk) (h.corrupt.symm.trans hc)
+    exact (SigState.verdict_of_unsigned (h.key pk hvk) (h.corrupt.symm.trans hc)
       (fun σ hσ => hno σ (h.tagged (h.corrupt.symm.trans hc) σ msg hσ)) ok).symm
   · rw [hv]
     exact (he.verdict_of_settled (h.settled b pk msg sig (mem_of_lookupVerify hl)) ok).symm
-  · exact hv
+  · rw [hv]
 
 /-- A delivery of a verdict to the shared functionality keeps the relation. For an honest
 verifier the simulator delivers the verdict of the shared functionality to the copy of the
@@ -619,12 +624,22 @@ private theorem JucRel.net {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
       rfl
     by_cases hi : i ∈ C
     · have hp := h.party i req
-      have hr : jucRealNet C (.inl (i, req)) (s, e) = _ := ite_eq_left hi
-      have hm : jucMultiNet C (.inl (i, req)) t = _ := ite_eq_left hi
+      have hr : jucRealNet C (.inl (i, req)) (s, e) =
+          (.inl (jucRealParty C i req (s, e)).1, (jucRealParty C i req (s, e)).2) := by
+        simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte]
+        rfl
+      have hm : jucMultiNet C (.inl (i, req)) t =
+          (.inl (jucMultiInput i req t).1, (jucMultiInput i req t).2) := by
+        simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte]
+        rfl
       rw [hr, hdF hm]
       exact ⟨congrArg Sum.inl hp.1, rfl, hp.2⟩
-    · have hr : jucRealNet C (.inl (i, req)) (s, e) = _ := ite_eq_right hi
-      have hm : jucMultiNet C (.inl (i, req)) t = _ := ite_eq_right hi
+    · have hr : jucRealNet C (.inl (i, req)) (s, e) = (.inl none, (s, e)) := by
+        simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte]
+        rfl
+      have hm : jucMultiNet C (.inl (i, req)) t = (.inl none, t) := by
+        simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte]
+        rfl
       rw [hr, hdF hm]
       exact ⟨rfl, rfl, h⟩
   · exact ⟨rfl, h.onKey j⟩

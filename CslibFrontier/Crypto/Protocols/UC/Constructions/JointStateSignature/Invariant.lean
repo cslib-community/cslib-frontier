@@ -234,58 +234,6 @@ private theorem sigPolled_of_mem {C : Finset (Fin 2)} {i : Fin 2} (h : i ∈ C) 
     sigPolled C i e = none := by
   simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
 
-/-! ### Steps of the backdoor of the signature functionality -/
-
-
-/-- The backdoor of `fsig` does not change the signer's status. -/
-theorem fsigOnBackdoor_signerCorrupt (q : SigBackQ) (s : SigState) :
-    (fsigOnBackdoor q s).2.signerCorrupt = s.signerCorrupt := by
-  cases q with
-  | deliverKeyGen pk =>
-    rcases fsigOnBackdoor_deliverKeyGen pk s with h | ⟨-, -, h⟩ <;>
-      exact (congrArg SigState.signerCorrupt h).trans rfl
-  | deliverSign sig =>
-    rcases fsigOnBackdoor_deliverSign sig s with h | ⟨msg, -, -, h⟩ <;>
-      exact (congrArg SigState.signerCorrupt h).trans rfl
-  | deliverVerify ok =>
-    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h⟩ | ⟨pk, msg, sig, -, h⟩ <;>
-      exact (congrArg SigState.signerCorrupt h).trans rfl
-  | _ => rfl
-
-/-- A registered key is never replaced. -/
-private theorem vk_onBackdoor (q : SigBackQ) {s : SigState} {pk : List Bool}
-    (h : s.vk = some pk) : (fsigOnBackdoor q s).2.vk = some pk := by
-  cases q with
-  | deliverKeyGen pk' =>
-    rcases fsigOnBackdoor_deliverKeyGen pk' s with h' | ⟨-, ha, -⟩
-    · exact (congrArg SigState.vk h').trans h
-    · simp [SigState.acceptsKey, h] at ha
-  | deliverSign sig =>
-    rcases fsigOnBackdoor_deliverSign sig s with h' | ⟨msg, -, -, h'⟩ <;>
-      exact (congrArg SigState.vk h').trans h
-  | deliverVerify ok =>
-    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h'⟩ | ⟨pk', msg, sig, -, h'⟩ <;>
-      exact (congrArg SigState.vk h').trans h
-  | _ => exact h
-
-/-- A delivered signature stays in the ledger. -/
-private theorem mem_signedPairs_onBackdoor (q : SigBackQ) {s : SigState}
-    {x : List Bool × List Bool} (h : x ∈ s.signedPairs) :
-    x ∈ (fsigOnBackdoor q s).2.signedPairs := by
-  cases q with
-  | deliverKeyGen pk =>
-    rcases fsigOnBackdoor_deliverKeyGen pk s with h' | ⟨-, -, h'⟩ <;> rw [h'] <;> exact h
-  | deliverSign sig =>
-    rcases fsigOnBackdoor_deliverSign sig s with h' | ⟨msg, -, -, h'⟩
-    · rw [h']
-      exact h
-    · rw [h']
-      exact List.mem_cons_of_mem _ h
-  | deliverVerify ok =>
-    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h'⟩ | ⟨pk', msg, sig, -, h'⟩ <;> rw [h'] <;>
-      exact h
-  | _ => exact h
-
 /-! ### The relation -/
 
 /-- The copy `c` of session `j` and the shared functionality `e` agree on the messages of the
@@ -339,6 +287,16 @@ structure JucRel (C : Finset (Fin 2)) (s : JucState m) (e : SigState)
   /-- The parts of the two parties. -/
   side : ∀ i, SideRel C i (s.view C e i) e (jucCopy t)
 
+/-- The relation between the states of the two machines: the simulator holds the state of the
+shared functionality, and `JucRel` relates the protocol state, the shared functionality and the
+multi-session functionality. Library construction. -/
+structure JucSim (C : Finset (Fin 2)) (x : JucState m × SigState)
+    (y : SigState × MultiSessionState 2 (Fin m) SigState) : Prop where
+  /-- The simulator's state is the state of the shared functionality. -/
+  shared : y.1 = x.2
+  /-- The protocol state, the shared functionality and the copies are related. -/
+  rel : JucRel C x.1 x.2 y.2
+
 private theorem CopyRel.onInput {j : Fin m} {c e : SigState} (h : CopyRel j c e) (i : Fin 2)
     (x : SigInput) : CopyRel j (fsigOnInput i x c).2 e :=
   ⟨h.inv.onInput i x, h.corrupt, h.key, h.signed, h.tagged, h.settled⟩
@@ -346,19 +304,6 @@ private theorem CopyRel.onInput {j : Fin m} {c e : SigState} (h : CopyRel j c e)
 private theorem CopyRel.shared_onInput {j : Fin m} {c e : SigState} (h : CopyRel j c e)
     (i : Fin 2) (x : SigInput) : CopyRel j c (fsigOnInput i x e).2 :=
   ⟨h.inv, h.corrupt, h.key, h.signed, h.tagged, h.settled⟩
-
-/-- A backdoor query to the shared functionality keeps the agreement with a copy that is not
-changed, provided that the new signatures on messages of the session are in the copy. -/
-theorem CopyRel.shared_onBackdoor {j : Fin m} {c e : SigState} (h : CopyRel j c e)
-    (he : e.Inv) (q : SigBackQ)
-    (ht : e.signerCorrupt = false → ∀ sig msg,
-      (sig, tagSession j msg) ∈ (fsigOnBackdoor q e).2.signedPairs → (sig, msg) ∈ c.signedPairs) :
-    CopyRel j c (fsigOnBackdoor q e).2 :=
-  ⟨h.inv, h.corrupt.trans (fsigOnBackdoor_signerCorrupt q e).symm,
-    fun pk hk => vk_onBackdoor q (h.key pk hk),
-    fun sig msg hm => mem_signedPairs_onBackdoor q (h.signed sig msg hm),
-    fun hc => ht ((fsigOnBackdoor_signerCorrupt q e).symm.trans hc),
-    fun b pk msg sig hm => he.settled_onBackdoor (h.settled b pk msg sig hm) q⟩
 
 /-- The part of a party is kept when the copies keep the party's slots and the shared
 functionality keeps the unanswered request of the party. -/
@@ -498,16 +443,6 @@ theorem JucRel.party {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
       exact (h.side i').update_copy j _ (restrict_onInput_of_ne _ _ i i' hi x)
 
 /-! ### Scheduling queries: fetching the key -/
-
-/-- The relation between the states of the two machines: the simulator holds the state of the
-shared functionality, and `JucRel` relates the protocol state, the shared functionality and the
-multi-session functionality. Library construction. -/
-structure JucSim (C : Finset (Fin 2)) (x : JucState m × SigState)
-    (y : SigState × MultiSessionState 2 (Fin m) SigState) : Prop where
-  /-- The simulator's state is the state of the shared functionality. -/
-  shared : y.1 = x.2
-  /-- The protocol state, the shared functionality and the copies are related. -/
-  rel : JucRel C x.1 x.2 y.2
 
 private theorem sigRoutedCall_of_mem {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C)
     (x : SigInput) (e : SigState) : sigRoutedCall C i x e = (none, e) :=
@@ -906,7 +841,9 @@ theorem JucRel.onDirect {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
     {t : MultiSessionState 2 (Fin m) SigState} (h : JucRel C s e t) (i : Fin 2) (x : SigInput) :
     JucRel C s (sigRoutedNet C (.inl (i, x)) e).2 t := by
   by_cases hi : i ∈ C
-  · have h1 : sigRoutedNet C (.inl (i, x)) e = _ := ite_eq_left hi
+  · have h1 : (sigRoutedNet C (.inl (i, x)) e).2 = (fsigOnInput i x e).2 := by
+      simp only [sigRoutedNet, routeNet_inl, hi, ↓reduceIte]
+      rfl
     rw [h1]
     have hres : ∀ i', i' ∉ C →
         (fsigOnInput i x e).2.toSigSlots.restrict i' = e.toSigSlots.restrict i' :=
@@ -915,7 +852,9 @@ theorem JucRel.onDirect {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
       (fun i' hi' => sigPolled_eq_of_restrict C i' (hres i' hi')) fun i' hi' =>
       SigSlots.restrict_congr_fun (g := fun p : SigSlots => p.unanswered i')
         (fun p => SigSlots.unanswered_restrict p i') (hres i' hi')
-  · have h1 : sigRoutedNet C (.inl (i, x)) e = _ := ite_eq_right hi
+  · have h1 : (sigRoutedNet C (.inl (i, x)) e).2 = e := by
+      simp only [sigRoutedNet, routeNet_inl, hi, ↓reduceIte]
+      rfl
     rw [h1]
     exact h
 

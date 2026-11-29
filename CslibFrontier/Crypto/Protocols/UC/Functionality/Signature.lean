@@ -296,9 +296,8 @@ theorem mem_of_lookupVerify {tbl : List (Bool × List Bool × List Bool × List 
       exact List.mem_cons.2 (Or.inl rfl)
     · exact List.mem_cons.2 (Or.inr (ih h))
 
-/-- Library infrastructure (no cited result): `hasSignedPair` decides membership in the list of
-delivered signatures. -/
-theorem hasSignedPair_iff {pairs : List (List Bool × List Bool)} {msg sig : List Bool} :
+/-- `hasSignedPair` decides membership in the list of delivered signatures. -/
+private theorem hasSignedPair_iff {pairs : List (List Bool × List Bool)} {msg sig : List Bool} :
     hasSignedPair pairs msg sig = true ↔ (sig, msg) ∈ pairs := by
   unfold hasSignedPair
   rw [List.any_eq_true]
@@ -310,9 +309,8 @@ theorem hasSignedPair_iff {pairs : List (List Bool × List Bool)} {msg sig : Lis
   · intro h
     exact ⟨(sig, msg), h, by simp⟩
 
-/-- Library infrastructure (no cited result): `hasSignedMsg` decides whether some signature on the
-message was delivered. -/
-theorem hasSignedMsg_iff {pairs : List (List Bool × List Bool)} {msg : List Bool} :
+/-- `hasSignedMsg` decides whether some signature on the message was delivered. -/
+private theorem hasSignedMsg_iff {pairs : List (List Bool × List Bool)} {msg : List Bool} :
     hasSignedMsg pairs msg = true ↔ ∃ sig, (sig, msg) ∈ pairs := by
   unfold hasSignedMsg
   rw [List.any_eq_true]
@@ -414,9 +412,10 @@ theorem SigState.Inv.onInput {s : SigState} (h : s.Inv) (i : Fin 2) (x : SigInpu
       cases x <;>
         first | exact hk | (dsimp only [SigSlots.onVerifier] at hk; split at hk <;> exact hk)
 
-/-- The four rules of `SigState.verdict`, with the verdict and the table that each returns:
-completeness, unforgeability, and consistency on a recorded or on a fresh triple. -/
-private theorem SigState.verdict_spec (s : SigState) (pk msg sig : List Bool) (ok : Bool) :
+/-- Library infrastructure (no cited result): the four rules of `SigState.verdict`, with the
+verdict and the table that each returns: completeness, unforgeability, and consistency on a
+recorded or on a fresh triple. -/
+theorem SigState.verdict_spec (s : SigState) (pk msg sig : List Bool) (ok : Bool) :
     (s.vk = some pk ∧ (sig, msg) ∈ s.signedPairs ∧
         s.verdict pk msg sig ok = (true, s.verifyTable)) ∨
       (s.vk = some pk ∧ s.signerCorrupt = false ∧ (∀ sig', (sig', msg) ∉ s.signedPairs) ∧
@@ -457,6 +456,19 @@ private theorem SigState.verdict_spec (s : SigState) (pk msg sig : List Bool) (o
           unfold SigState.verdict
           split_ifs
           rw [hl]
+
+/-- Library infrastructure (no cited result): unforgeability rule of `SigState.verdict`: with a
+registered key, an honest signer and no delivered signature on the message, the verdict is
+`false`. -/
+theorem SigState.verdict_of_unsigned {s : SigState} {pk msg sig : List Bool}
+    (hvk : s.vk = some pk) (hc : s.signerCorrupt = false)
+    (hno : ∀ sig', (sig', msg) ∉ s.signedPairs) (ok : Bool) :
+    (s.verdict pk msg sig ok).1 = false := by
+  rcases s.verdict_spec pk msg sig ok with ⟨-, hm, -⟩ | ⟨-, -, -, he⟩ | ⟨-, hn2, -⟩
+  · exact (hno sig hm).elim
+  · rw [he]
+  · obtain ⟨sig', hm⟩ := hn2 hvk hc
+    exact (hno sig' hm).elim
 
 /-- A verdict found in a table with a new head entry is the head entry or was found before. -/
 private theorem lookupVerify_cons_eq_some {t : List (Bool × List Bool × List Bool × List Bool)}
@@ -517,6 +529,22 @@ theorem fsigOnBackdoor_deliverVerify (ok : Bool) (s : SigState) :
   | some r =>
     obtain ⟨pk, msg, sig⟩ := r
     exact Or.inr ⟨pk, msg, sig, rfl, by simp only [fsigOnBackdoor, hp]⟩
+
+/-- Library infrastructure (no cited result): backdoor queries to `fsig` do not change the
+signer's corruption status. -/
+theorem fsigOnBackdoor_signerCorrupt (q : SigBackQ) (s : SigState) :
+    (fsigOnBackdoor q s).2.signerCorrupt = s.signerCorrupt := by
+  cases q with
+  | deliverKeyGen pk =>
+    rcases fsigOnBackdoor_deliverKeyGen pk s with h | ⟨-, -, h⟩ <;>
+      exact (congrArg SigState.signerCorrupt h).trans rfl
+  | deliverSign sig =>
+    rcases fsigOnBackdoor_deliverSign sig s with h | ⟨msg, -, -, h⟩ <;>
+      exact (congrArg SigState.signerCorrupt h).trans rfl
+  | deliverVerify ok =>
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h⟩ | ⟨pk, msg, sig, -, h⟩ <;>
+      exact (congrArg SigState.signerCorrupt h).trans rfl
+  | _ => rfl
 
 /-- Library infrastructure (no cited result): backdoor queries preserve the invariant. The guard
 `SigState.acceptsKey` keeps recorded acceptances away from a newly registered key,

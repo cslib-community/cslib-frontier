@@ -135,11 +135,11 @@ def sigRoutedCall (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput) (e : SigState)
 
 /-- A query to the network port of `fsig` behind static-corruption routing for the corrupted
 parties `C`, as a function of the state: an input of a corrupted party, or a backdoor query. -/
-def sigRoutedNet (C : Finset (Fin 2)) :
-    RoutedNetQ 2 SigInput SigBackQ → SigState → RoutedNetR SigOutput SigBackR × SigState
-  | .inl (i, x), e =>
-    if i ∈ C then (.inl (fsigOnInput i x e).1, (fsigOnInput i x e).2) else (.inl none, e)
-  | .inr q, e => (.inr (fsigOnBackdoor q e).1, (fsigOnBackdoor q e).2)
+def sigRoutedNet (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigInput SigBackQ) (e : SigState) :
+    RoutedNetR SigOutput SigBackR × SigState :=
+  Id.run ((routeNet (m := StateM SigState) C
+    (fun i x => StateT.mk fun s => pure (fsigOnInput i x s))
+    (fun b => StateT.mk fun s => pure (fsigOnBackdoor b s)) q).run e)
 
 /-- The poll of party `i` for the result of its exchange with `fsig`: the signer polls for a
 signature and the verifier for a verdict. -/
@@ -388,29 +388,29 @@ def jucRealParty {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2)
 function of the state of the protocol and of the shared functionality: the reply and the next
 state. An input of a corrupted party runs the party's program, whose calls to the shared
 functionality are not answered. -/
-def jucRealNet {m : ℕ} (C : Finset (Fin 2)) :
-    JucRoutedQ m → JucState m × SigState → JucRoutedR × (JucState m × SigState)
-  | .inl (i, req), (s, e) =>
-    if i ∈ C then (.inl (jucRealParty C i req (s, e)).1, (jucRealParty C i req (s, e)).2)
-    else (.inl none, (s, e))
-  | .inr (.inl (.key j)), (s, e) =>
-    (.inr (.inl ()),
-      if (((s.side 0).collect (sigPolled C 0 e)).slots j).keyGenPending then
-        (s.fetchKey (sigPolled C 0 e) j
-            (sigKeyOf (sigRoutedCall C 0 .pollKey (sigRoutedCall C 0 .keyGen e).2).1),
-          (sigRoutedCall C 0 .keyGen e).2)
-      else
-        ({ s with side := Function.update s.side 0 ((s.side 0).collect (sigPolled C 0 e)) }, e))
-  | .inr (.inl (.submit i j)), (s, e) =>
-    (.inr (.inl ()),
-      (((s.side i).collect (sigPolled C i e)).next i j).elim
-        ({ s with side := Function.update s.side i ((s.side i).collect (sigPolled C i e)) }, e)
-        fun x =>
-          ({ s with
-              side := Function.update s.side i
-                { (s.side i).collect (sigPolled C i e) with active := some j } },
-            (sigRoutedCall C i x e).2))
-  | .inr (.inr q), (s, e) => (.inr (.inr (sigRoutedNet C q e).1), (s, (sigRoutedNet C q e).2))
+def jucRealNet {m : ℕ} (C : Finset (Fin 2)) (q : JucRoutedQ m) (st : JucState m × SigState) :
+    JucRoutedR × (JucState m × SigState) :=
+  Id.run ((routeNet (m := StateM (JucState m × SigState)) C
+    (fun i req => StateT.mk fun st => pure (jucRealParty C i req st))
+    (fun b => StateT.mk fun (s, e) => pure <| match b with
+      | .inl (.key j) =>
+        (.inl (),
+          if (((s.side 0).collect (sigPolled C 0 e)).slots j).keyGenPending then
+            (s.fetchKey (sigPolled C 0 e) j
+                (sigKeyOf (sigRoutedCall C 0 .pollKey (sigRoutedCall C 0 .keyGen e).2).1),
+              (sigRoutedCall C 0 .keyGen e).2)
+          else
+            ({ s with side := Function.update s.side 0 ((s.side 0).collect (sigPolled C 0 e)) }, e))
+      | .inl (.submit i j) =>
+        (.inl (),
+          (((s.side i).collect (sigPolled C i e)).next i j).elim
+            ({ s with side := Function.update s.side i ((s.side i).collect (sigPolled C i e)) }, e)
+            fun x =>
+              ({ s with
+                  side := Function.update s.side i
+                    { (s.side i).collect (sigPolled C i e) with active := some j } },
+                (sigRoutedCall C i x e).2))
+      | .inr q => (.inr (sigRoutedNet C q e).1, (s, (sigRoutedNet C q e).2))) q).run st)
 
 /-! ### One activation of the simulator with the multi-session functionality -/
 
@@ -432,16 +432,16 @@ def jucMultiInput {m : ℕ} (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
 /-- A query to the network port of the multi-session signature functionality behind
 static-corruption routing for `C`, as a function of the state: an input of a corrupted party, or
 a backdoor query to the copy of a session. -/
-def jucMultiNet {m : ℕ} (C : Finset (Fin 2)) :
-    JucIdealQ m → MultiSessionState 2 (Fin m) SigState →
-      RoutedNetR SigOutput SigBackR × MultiSessionState 2 (Fin m) SigState
-  | .inl (i, req), t =>
-    if i ∈ C then (.inl (jucMultiInput i req t).1, (jucMultiInput i req t).2) else (.inl none, t)
-  | .inr req, t =>
-    (.inr (fsigOnBackdoor req.query (jucCopy t req.ssid)).1,
-      { t with
-        sessions := Function.update t.sessions req.ssid
-          (some (fsigOnBackdoor req.query (jucCopy t req.ssid)).2) })
+def jucMultiNet {m : ℕ} (C : Finset (Fin 2)) (q : JucIdealQ m)
+    (t : MultiSessionState 2 (Fin m) SigState) :
+    RoutedNetR SigOutput SigBackR × MultiSessionState 2 (Fin m) SigState :=
+  Id.run ((routeNet (m := StateM (MultiSessionState 2 (Fin m) SigState)) C
+    (fun i req => StateT.mk fun s => pure (jucMultiInput i req s))
+    (fun req => StateT.mk fun s => pure
+      ((fsigOnBackdoor req.query (jucCopy s req.ssid)).1,
+        { s with
+          sessions := Function.update s.sessions req.ssid
+            (some (fsigOnBackdoor req.query (jucCopy s req.ssid)).2) })) q).run t)
 
 /-- A network activation of the simulator `jucSigSim` in front of the multi-session signature
 functionality, for corrupted parties `C`, as a function of the simulator's state and the state of
