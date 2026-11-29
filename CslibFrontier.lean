@@ -1152,6 +1152,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Correlation
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.FoolingSet
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalCall
+public import CslibFrontier.Foundations.Analysis.MarkovBrothersHigher.Interlacing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine
 public import CslibFrontier.Computability.Circuit.Counting
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveCommitmentCall
@@ -10291,6 +10292,7 @@ public import CslibFrontier.Foundations.Probability.Multilinear.Invariance
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Rotation
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Order
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
+public import CslibFrontier.Foundations.Analysis.MarkovBrothersHigher.Algebra
 public import CslibFrontier.Computability.GenericRAM.Algebraic
 public import CslibFrontier.Algorithms.Lean.BinPacking.Online
 public import CslibFrontier.Crypto.Computational.MLDSA.CommitmentEntropy
