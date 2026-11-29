@@ -8311,6 +8311,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDra
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Resample
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Target
 public import CslibFrontier.Foundations.Combinatorics.Expander.Random
+public import CslibFrontier.Languages.Electrical.NetlistSubckt
 public import CslibFrontier.Foundations.Quantum.RegularCompression
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitmentRegister
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
