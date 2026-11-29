@@ -2223,8 +2223,8 @@ theorem realizes_fot_of_otInSFEHybrid (M : Type) :
     ⟨fun _ => 0, negligible_zero, fun C Z _ κ z => ?_⟩⟩
   rw [advantage, exec_compose_otInSFEHybrid_eq, Game.advantage_self]
 
-/-- **Modular composition corollary:** any protocol `π` that UC-realizes `otSFE M` composes with
-`otInSFEHybrid M` to UC-realize `fot M`. -/
+/-- Composition corollary in this library's call-bounded static-UC model (`Realizes`): any protocol
+`π` that realizes `otSFE M` composes with `otInSFEHybrid M` to realize `fot M`. -/
 theorem realizes_fot_of_realizes_otSFE {M NQ NR : Type}
     {π : Protocol 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEOutput (Unit ⊕ M)) NQ NR}
     (hπ : Realizes π (otSFE M)) :
