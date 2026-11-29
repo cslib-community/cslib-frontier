@@ -93,15 +93,15 @@ theorem isAdditiveQuadruple_iff {G H : Type*} [Add G] [Add H] {F : G → H} {x y
 /-- Number of additive quadruples `(x, y, u, v) ∈ G⁴` of a map `F : G → H`. -/
 def additiveQuadrupleCount {G H : Type*} [Add G] [Add H] [Fintype G]
     [DecidableEq G] [DecidableEq H] (F : G → H) : ℕ :=
-  (Finset.univ.filter fun q : (G × G) × (G × G) ↦
-    q.1.1 + q.1.2 = q.2.1 + q.2.2 ∧ F q.1.1 + F q.1.2 = F q.2.1 + F q.2.2).card
+  (Finset.univ.filter fun (((x, y), (u, v)) : (G × G) × (G × G)) ↦
+    x + y = u + v ∧ F x + F y = F u + F v).card
 
 /-- Filter-cardinality formula for `additiveQuadrupleCount`. -/
 theorem additiveQuadrupleCount_eq_card {G H : Type*} [Add G] [Add H] [Fintype G]
     [DecidableEq G] [DecidableEq H] (F : G → H) :
     additiveQuadrupleCount F =
-      (Finset.univ.filter fun q : (G × G) × (G × G) ↦
-        q.1.1 + q.1.2 = q.2.1 + q.2.2 ∧ F q.1.1 + F q.1.2 = F q.2.1 + F q.2.2).card := by
+      (Finset.univ.filter fun (((x, y), (u, v)) : (G × G) × (G × G)) ↦
+        x + y = u + v ∧ F x + F y = F u + F v).card := by
   rfl
 
 /-- The number of additive quadruples of `F` equals the additive energy `E[graph(F)]` of the graph
