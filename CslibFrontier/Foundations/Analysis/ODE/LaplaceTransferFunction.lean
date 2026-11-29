@@ -60,17 +60,19 @@ controllability or observability is assumed.
   stability, for instance from an accepted `Cslib.LinearAlgebra.LyapunovCert`, there is `α > 0`
   with every pole in `re z ≤ -α`
   (`LTISystem.exists_pos_re_le_of_meromorphicOrderAt_neg_of_isExponentiallyStable`).
-* **The transfer function determines the input–output behaviour.** If two systems with the same
-  input and output spaces, of possibly different state dimensions, have equal transfer
-  functions at every real `s > ω`, they have the same feedthrough
-  (`LTISystem.D_eq_of_transferFunction_eq`), the same response kernel on `[0, ∞)`
-  (`LTISystem.responseKernel_eq_of_transferFunction_eq`, by Lerch's theorem
-  `eqOn_of_laplace_eq`), and so the same zero-state output for every continuous input
-  (`LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq`).
 
 The converse fails: a pole of `(s I - A)⁻¹` can cancel in `C (s I - A)⁻¹ B`, so `H` can be
 holomorphic on `re s > -1` although `A` has the eigenvalue `1` (for instance when the mode of
 `1` is neither controllable nor observable). The stability certificate concerns `A`, not `H`.
+
+## Uniqueness
+
+The transfer function determines the input–output behaviour. If two systems with the same input
+and output spaces, of possibly different state dimensions, have equal transfer functions at every
+real `s > ω`, they have the same feedthrough (`LTISystem.D_eq_of_transferFunction_eq`), the same
+response kernel on `[0, ∞)` (`LTISystem.responseKernel_eq_of_transferFunction_eq`, by Lerch's
+theorem `eqOn_of_laplace_eq`), and so the same zero-state output for every continuous input
+(`LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq`).
 
 ## References
 
