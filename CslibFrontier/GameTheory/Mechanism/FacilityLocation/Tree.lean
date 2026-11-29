@@ -753,12 +753,12 @@ private lemma proj_removeBranch_step_in
   have hmono : (E_P.eval (Function.update b_base j c₀) : ℝ) ≤
       E_P.eval (Function.update b_base j m₀) := E_P.eval_mono fun i => by
     by_cases hi : i = j
-    · subst hi; simp only [Function.update_self, c₀]; exact m₀.2.1
+    · subst hi; simp only [Function.update_self, c₀]; exact m₀.property.1
     · simp only [Function.update_of_ne hi, le_rfl]
   rw [h0_eq, hm_eq] at hmono
   exact hm_ne_y' (hm₀_eq.symm.trans (by
     rw [show m₀ = ⟨dist (vertex c : MetricGraph W) y', dist_nonneg, le_rfl⟩ from
-      Subtype.ext (le_antisymm m₀.2.2 hmono), hφd]))
+      Subtype.ext (le_antisymm m₀.property.2 hmono), hφd]))
 
 omit [Finite ι] [Nonempty ι] in
 open Classical in
@@ -996,8 +996,8 @@ private lemma branchInvOn_all
     (S : Finset V) (hS : IsSubtreeVertexSet W S) :
     BranchInvOn W f S := by
   classical
-  induction hcard : S.card using Nat.strong_induction_on generalizing S with
-  | ind n ih =>
+  induction S using (_root_.measure Finset.card).wf.induction with
+  | h S ih =>
     by_cases hdeg : ∀ v ∈ S, (S.filter fun u => W.graph.Adj v u).card ≤ 2
     · obtain ⟨a, _, b, _, hsub⟩ := hS.exists_subtree_eq_interval hT fun v hv T hTm =>
         (Finset.card_le_card fun u hu => Finset.mem_filter.mpr (hTm u hu)).trans (hdeg v hv)
@@ -1008,8 +1008,7 @@ private lemma branchInvOn_all
       have hdeg3' : ∃ T : Finset V, 3 ≤ T.card ∧ ∀ u ∈ T, u ∈ S ∧ W.graph.Adj c u :=
         ⟨nb, hdeg3, fun u hu => Finset.mem_filter.mp hu⟩
       have hinv_rem : ∀ w ∈ S, W.graph.Adj c w → BranchInvOn W f (removeBranch W S c w) :=
-        fun w hw hadj => ih _ (hcard ▸ card_removeBranch_lt hT hw hadj) _
-          (hS.removeBranch hT hc hadj) rfl
+        fun w hw hadj => ih _ (card_removeBranch_lt hT hw hadj) (hS.removeBranch hT hc hadj)
       intro y q hy hq hqy x₁ x₂ hx₁ hx₂ hiff
       have hnb_ex : ∃ w ∈ nb, y ∉ branch (vertex c) (vertex w) ∧
           q ∉ branch (vertex c) (vertex w) := by
@@ -1071,7 +1070,7 @@ private lemma two_val_win_mono
   have hmono : (E_I.eval (c S) : ℝ) ≤ E_I.eval (c T) := E_I.eval_mono fun i => by
     dsimp only [c]; split_ifs with h1 h2
     exacts [le_rfl, absurd (hST h1) h2, dist_nonneg, le_rfl]
-  have hpos1 : (0 : ℝ) < E_I.eval (c S) := lt_of_le_of_ne (E_I.eval (c S)).2.1 fun h0 => by
+  have hpos1 : (0 : ℝ) < E_I.eval (c S) := lt_of_le_of_ne (E_I.eval (c S)).property.1 fun h0 => by
     have hfx : f (fun i => if i ∈ S then q else y) = y := by
       rw [hf_eq S, show E_I.eval (c S) = ⟨0, le_rfl, dist_nonneg⟩ from Subtype.ext h0.symm, hφ0]
     rw [hfx] at hwinS
