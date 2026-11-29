@@ -688,8 +688,7 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
         (Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht =>
           congrArg T_step (hlift_proj t ht))
     have hC_eq : (∑' t, ν_rel t * (C.charge t.state o : ℝ≥0∞)) = (C.charge s o : ℝ≥0∞) :=
-      (Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht => by rw [hs t ht]).trans
-        (by rw [ENNReal.tsum_mul_right, ν_rel.tsum_coe, one_mul])
+      Cslib.Probability.PMF.tsum_mul_eq_const_of_support ν_rel fun t ht => by rw [hs t ht]
     refine ⟨?_, ?_, fun q hq => by simpa only [StateTransitionSpec.run_cons] using hs_final q hq⟩
     · refine hT_eq ▸ .cons (μ_step := μ_det) (T_step := T_det) ?_ (hbind_eq ▸ hex_rest_det)
       intro p hp

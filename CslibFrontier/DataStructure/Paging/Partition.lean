@@ -1815,8 +1815,7 @@ private theorem toOuterMeasure_levelsLaw_notMem {k : ℕ} {seen prev : Finset α
         obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
         have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
         exact ih (hMcard.symm ▸ hbs.2.2.2.2) hMseen hp_seen'
-      exact (Cslib.Probability.PMF.tsum_mul_congr_support _ hinner).trans (by
-        rw [ENNReal.tsum_mul_right, (uniformOfFinset _ hne).tsum_coe, one_mul])
+      exact Cslib.Probability.PMF.tsum_mul_eq_const_of_support _ hinner
 
 /-- Single-step expected fault cost of `partitionStrategy` under `partLaw tr` equals
 `ENNReal.ofReal (stepPartCost tr p)`. -/
