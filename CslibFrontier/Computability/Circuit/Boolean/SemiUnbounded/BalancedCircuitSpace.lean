@@ -63,18 +63,15 @@ theorem balancedOutputGate_inSpace
 private def withIndexBlock (leftSize : ℕ) (left right : ℕ → ℕ) (index : ℕ) : ℕ :=
   if index < leftSize then left index else right (index - leftSize)
 
-@[simp]
 private theorem withIndexBlock_castAdd {m n : ℕ} (left right : ℕ → ℕ) (index : Fin m) :
     withIndexBlock m left right (Fin.castAdd n index).val = left index.val := by
   simp only [withIndexBlock, Fin.val_castAdd, ite_eq_left index.isLt]
 
-@[simp]
 private theorem withIndexBlock_natAdd {m n : ℕ} (left right : ℕ → ℕ) (index : Fin n) :
     withIndexBlock m left right (Fin.natAdd m index).val = right index.val := by
   simp only [withIndexBlock, Fin.val_natAdd, ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right _ _)),
     Nat.add_sub_cancel_left]
 
-@[simp]
 private theorem finProdFinEquiv_val_div {m n : ℕ} (r : Fin m) (payload : Fin n) :
     (finProdFinEquiv (r, payload)).val / n = r.val := by
   change (finProdFinEquiv.symm (finProdFinEquiv (r, payload))).1.val = _
