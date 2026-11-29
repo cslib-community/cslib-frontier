@@ -234,6 +234,21 @@ example :
 example : (rangeQ 0 9 (.leaf [] : BPlusTree ℕ String)).countQueries BTree.orderOracle = 0 := by
   simp [rangeQ_def, rangeM, SortedAssoc.rangeM]
 
+/-- The range bound on a well-formed tree. -/
+example : (rangeQ 2 4 twoLevels).countQueries BTree.orderOracle ≤
+    4 * 2 * twoLevels.height + 4 * (range 2 4 twoLevels).length :=
+  countQueries_rangeQ_le isWF_twoLevels 2 4
+
+example : (rangeQ 1 3 gap).countQueries BTree.orderOracle = 6 := by
+  simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+
+/-- Singleton leaves inside the interval cost `4 * k - 2`: no constant below `4` per entry
+holds. -/
+example :
+    (rangeQ 1 3 gap).countQueries BTree.orderOracle = 4 * (range 1 3 gap).length - 2 := by
+  simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM, range_node_cons,
+    range_leaf, leI]
+
 /-! ### Upper bounds over all oracles -/
 
 /-- An input of the bounded queries: the tree `full` with the query key `6`. -/

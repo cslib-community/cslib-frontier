@@ -114,6 +114,208 @@ private theorem countQueries_rangeQ_leaf_le_of_forall_lo_le {lo hi : α} {entrie
     simp [SortedAssoc.rangeM, h]
     omega
 
+/-! ### Auxiliary bounds -/
+
+omit [LinearOrder α] in
+/-- A per-level charge `m` covers two comparisons per separator or entry at the root and the
+levels below the root. -/
+private theorem two_mul_width_add_le {m : ℕ} (c : BPlusTree α β) (hr : 2 * c.width ≤ m) :
+    2 * c.width + m * (c.height - 1) ≤ m * c.height := by
+  obtain ⟨h, hh⟩ := Nat.exists_eq_succ_of_ne_zero (n := c.height) c.height_pos.ne'
+  rw [hh, Nat.succ_sub_one, Nat.mul_succ]
+  omega
+
+omit [LinearOrder α] in
+/-- For an occupied first child of a node and per-level charge `m ≥ 4 * t - 2`, the child's
+budget fits below the root of its parent. -/
+private theorem first_budget_le {m : ℕ} {first : BPlusTree α β} (rest : List (Branch α β))
+    (hfirst : Occupied t first) (hm : 4 * t - 2 ≤ m) :
+    2 * first.width + m * (first.height - 1) ≤ m * ((node first rest).height - 1) := by
+  have := hfirst.width_le
+  exact (two_mul_width_add_le first (by omega)).trans (Nat.mul_le_mul_left m
+    (by have := height_first_succ_le (first := first) (rest := rest); omega))
+
+omit [LinearOrder α] in
+/-- The node without its first child and separator is no higher than the node. -/
+private theorem height_node_le_height_node_cons (first c : BPlusTree α β) (s : α)
+    (rest : List (Branch α β)) :
+    (node c rest).height ≤ (node first ((s, c) :: rest)).height := by
+  simp only [height_node, heightRest_cons]
+  omega
+
+/-- The number of entries returned at a node's first separator. -/
+private theorem length_range_node_cons (lo hi s : α) (first c : BPlusTree α β)
+    (rest : List (Branch α β)) :
+    (range lo hi (.node first ((s, c) :: rest))).length =
+      (if s ≤ lo then 0 else (range lo hi first).length) +
+        if s ≤ hi then (range lo hi (.node c rest)).length else 0 := by
+  rw [range_node_cons]
+  split_ifs <;> simp
+
+/-- Under the search invariant the first child of a node has an entry. -/
+private theorem SearchInvariant.size_first_pos {first : BPlusTree α β} {rest : List (Branch α β)}
+    (h : SearchInvariant t (.node first rest)) : 0 < first.size :=
+  (h.occupied first List.mem_cons_self).size_pos h.two_le
+
+/-- Under the search invariant the node without its first child and separator has an entry. -/
+private theorem SearchInvariant.size_tail_pos {first c : BPlusTree α β} {s : α}
+    {rest : List (Branch α β)} (h : SearchInvariant t (.node first ((s, c) :: rest))) :
+    0 < (node c rest).size := by
+  have := h.tail.size_first_pos
+  rw [size_node]
+  omega
+
+variable {lo hi : α}
+
+/-- A query whose interval contains every entry of a tree that has one costs four comparisons
+per entry returned, less two: every separator is compared with both bounds, every leaf costs one
+comparison more than it has entries, and there is one separator fewer than there are leaves. -/
+private theorem countQueries_rangeQ_add_two_le (h : SearchInvariant t tr)
+    (hin : ∀ p ∈ tr.toList, lo ≤ p.1 ∧ p.1 ≤ hi) (hpos : 0 < tr.size) :
+    (rangeQ lo hi tr).countQueries BTree.orderOracle + 2 ≤ 4 * (range lo hi tr).length := by
+  induction h using SearchInvariant.induction with
+  | leaf entries h =>
+    have hk : (range lo hi (.leaf entries)).length = entries.length := by
+      rw [range_leaf, SortedAssoc.idRun_rangeM (by simpa using h.sorted), SortedAssoc.range,
+        List.filter_eq_self.2 (by simpa using hin)]
+    have := countQueries_rangeQ_leaf_le lo hi entries
+    rw [size_leaf] at hpos
+    omega
+  | node_nil first h ih =>
+    simpa using ih (by simpa using hin) h.size_first_pos
+  | node_cons first s c rest h hlt hge ihFirst ihTail =>
+    rw [toList_node_cons, List.forall_mem_append] at hin
+    obtain ⟨p, hp⟩ := List.exists_mem_of_length_pos h.size_first_pos
+    obtain ⟨q, hq⟩ := List.exists_mem_of_length_pos h.size_tail_pos
+    have hlo : ¬ s ≤ lo := not_le.2 ((hin.1 p hp).1.trans_lt (hlt p hp))
+    have hhi : s ≤ hi := (hge q hq).trans (hin.2 q hq).2
+    have := ihFirst hin.1 h.size_first_pos
+    have := ihTail hin.2 h.size_tail_pos
+    rw [countQueries_rangeQ_node_cons, length_range_node_cons]
+    simp only [hlo, hhi, ↓reduceIte]
+    omega
+
+/-- A query on a tree whose keys are all at least `lo` costs at most two comparisons per level
+beyond four per entry returned: the separator above `hi` that stops the walk on the path towards
+`hi`, and in the leaf the first key and the key that stops the scan. -/
+private theorem countQueries_rangeQ_le_of_forall_lo_le (h : SearchInvariant t tr)
+    (hlo : ∀ p ∈ tr.toList, lo ≤ p.1) :
+    (rangeQ lo hi tr).countQueries BTree.orderOracle ≤
+      2 * tr.height + 4 * (range lo hi tr).length := by
+  induction h using SearchInvariant.induction with
+  | leaf entries h =>
+    have := countQueries_rangeQ_leaf_le_of_forall_lo_le (hi := hi) (by simpa using hlo)
+    rw [height_leaf]
+    omega
+  | node_nil first h ih =>
+    have := ih (by simpa using hlo)
+    have := height_first_succ_le (first := first) (rest := [])
+    simp only [countQueries_rangeQ_node_nil, range_node_nil]
+    omega
+  | node_cons first s c rest h hlt hge ihFirst ihTail =>
+    rw [toList_node_cons, List.forall_mem_append] at hlo
+    obtain ⟨p, hp⟩ := List.exists_mem_of_length_pos h.size_first_pos
+    have hs : ¬ s ≤ lo := not_le.2 ((hlo.1 p hp).trans_lt (hlt p hp))
+    have := height_first_succ_le (first := first) (rest := (s, c) :: rest)
+    have := height_node_le_height_node_cons first c s rest
+    rw [countQueries_rangeQ_node_cons, length_range_node_cons]
+    by_cases hhi : s ≤ hi
+    · have := countQueries_rangeQ_add_two_le (h.child List.mem_cons_self)
+        (fun p hp => ⟨hlo.1 p hp, ((hlt p hp).trans_le hhi).le⟩) h.size_first_pos
+      have := ihTail hlo.2
+      simp only [hs, hhi, ↓reduceIte]
+      omega
+    · have := ihFirst hlo.1
+      simp only [hs, hhi, ↓reduceIte]
+      omega
+
+/-- Below the root, a level needs only `4 * t - 2` comparisons when all keys are at most `hi`.
+Allowing two more comparisons per level also covers the path that stops at `hi`. In either case
+the bound charges two comparisons per separator or entry at the root and four per returned
+entry. -/
+private theorem countQueries_rangeQ_le_width (h : SearchInvariant t tr) {m : ℕ}
+    (hm : 4 * t - 2 ≤ m) (hmode : (∀ p ∈ tr.toList, p.1 ≤ hi) ∨ 4 * t ≤ m) :
+    (rangeQ lo hi tr).countQueries BTree.orderOracle ≤
+      2 * tr.width + m * (tr.height - 1) + 4 * (range lo hi tr).length := by
+  induction h using SearchInvariant.induction generalizing m with
+  | leaf entries h =>
+    cases entries with
+    | nil => simp [countQueries_rangeQ_leaf_nil]
+    | cons p l =>
+      have := countQueries_rangeQ_leaf_le lo hi (p :: l)
+      simp only [width_leaf, List.length_cons] at this ⊢
+      omega
+  | node_nil first h ih =>
+    have := ih hm (by simpa using hmode)
+    have := first_budget_le [] (h.occupied first List.mem_cons_self) hm
+    simp only [countQueries_rangeQ_node_nil, range_node_nil, width_node, List.length_nil]
+    omega
+  | node_cons first s c rest h hlt hge ihFirst ihTail =>
+    have hfirst := h.occupied first List.mem_cons_self
+    rw [toList_node_cons, List.forall_mem_append] at hmode
+    rw [countQueries_rangeQ_node_cons, length_range_node_cons]
+    simp only [width_node, List.length_cons]
+    by_cases hlo : s ≤ lo <;> by_cases hhi : s ≤ hi
+    · have hright := ihTail hm (hmode.imp And.right id)
+      rw [width_node] at hright
+      have := Nat.mul_le_mul_left m
+        (Nat.sub_le_sub_right (height_node_le_height_node_cons first c s rest) 1)
+      simp only [hlo, hhi, ↓reduceIte]
+      omega
+    · simp only [hlo, hhi, ↓reduceIte]
+      omega
+    · have hleft := ihFirst (m := 4 * t - 2) le_rfl
+        (Or.inl fun p hp => ((hlt p hp).trans_le hhi).le)
+      have hbudget := first_budget_le ((s, c) :: rest) hfirst (m := 4 * t - 2) le_rfl
+      have hlo' : ∀ p ∈ (node c rest).toList, lo ≤ p.1 := fun p hp =>
+        ((not_le.1 hlo).trans_le (hge p hp)).le
+      rcases hmode with ⟨_, hright⟩ | hwide
+      · have := countQueries_rangeQ_add_two_le h.tail (fun p hp => ⟨hlo' p hp, hright p hp⟩)
+          h.size_tail_pos
+        have := Nat.mul_le_mul_right ((node first ((s, c) :: rest)).height - 1) hm
+        simp only [hlo, hhi, ↓reduceIte]
+        omega
+      · -- No returned entry pays for the separator, so the node left with no separator is
+        -- charged as its only child, one level down.
+        have hfh := height_first_succ_le (first := first) (rest := (s, c) :: rest)
+        let levels := (node first ((s, c) :: rest)).height - 1
+        have hscale : 4 * t * levels ≤ m * levels := Nat.mul_le_mul_right levels hwide
+        have hsplit : (4 * t - 2) * levels + 2 * levels = 4 * t * levels := by
+          rw [← Nat.add_mul, Nat.sub_add_cancel (by have := h.two_le; omega)]
+        cases rest with
+        | nil =>
+          have := countQueries_rangeQ_le_of_forall_lo_le (hi := hi)
+            (h.tail.child List.mem_cons_self) (by simpa using hlo')
+          have := height_succ_le_of_mem_rest (first := first) (rest := [(s, c)])
+            (e := (s, c)) List.mem_cons_self
+          simp only [hlo, hhi, ↓reduceIte, countQueries_rangeQ_node_nil, range_node_nil,
+            List.length_nil]
+          lia
+        | cons e rest =>
+          have := countQueries_rangeQ_le_of_forall_lo_le (hi := hi) h.tail hlo'
+          have := height_node_le_height_node_cons first c s (e :: rest)
+          simp only [hlo, hhi, ↓reduceIte, List.length_cons]
+          lia
+    · have := ihFirst hm (hmode.imp And.left id)
+      have := first_budget_le ((s, c) :: rest) hfirst hm
+      simp only [hlo, hhi, ↓reduceIte]
+      omega
+
+/-! ### The comparison bound -/
+
+/-- A closed-interval query on a well-formed tree makes at most `4 * t * height + 4 * k`
+comparisons under the order's oracle, where `k` is the number of entries it returns. A returned
+leaf of `n` entries costs `n + 1` comparisons and the separator before it two, which is at most
+four per entry; at each level the path towards `lo` costs at most `2 * (2 * t - 1)` more and the
+path towards `hi` at most two. -/
+theorem countQueries_rangeQ_le (h : IsWF t tr) (lo hi : α) :
+    (rangeQ lo hi tr).countQueries BTree.orderOracle ≤
+      4 * t * tr.height + 4 * (range lo hi tr).length := by
+  have hcost := countQueries_rangeQ_le_width (lo := lo) (hi := hi) h.searchInvariant
+    (Nat.sub_le (4 * t) 2) (Or.inr le_rfl)
+  have hbudget := two_mul_width_add_le tr (m := 4 * t) (by have := h.width_le; omega)
+  exact hcost.trans (Nat.add_le_add_right hbudget _)
+
 end Comparisons
 
 end Cslib.DataStructure.BPlusTree
