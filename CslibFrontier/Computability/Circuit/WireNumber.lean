@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (addition to `Cslib/Computability/Circuit/Wire.lean`)
 
+public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Cslib.Computability.Circuit.Wire
 public import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -84,6 +86,14 @@ theorem toNat_injective : Function.Injective (toNat : Wire n k → ℕ) :=
 /-- Widening a wire by any number of gates preserves its number. -/
 @[simp] theorem toNat_castAdd (w : Wire n k) (extra : ℕ) : (w.castAdd extra).toNat = w.toNat := by
   cases w <;> rfl
+
+/-- Split a sum over `Wire n (g + 1)` into the embedded wires of `Wire n g` and the last gate. -/
+theorem sum_succ {n g : ℕ} {M : Type*} [AddCommMonoid M] (f : Wire n (g + 1) → M) :
+    Finset.univ.sum f =
+      Finset.univ.sum (fun w : Wire n g => f w.castSucc) + f (.gate (Fin.last g)) := by
+  rw [← (Wire.equiv n (g + 1)).symm.sum_comp, ← (Wire.equiv n g).symm.sum_comp,
+    Fintype.sum_sum_type, Fintype.sum_sum_type, Fin.sum_univ_castSucc, add_assoc]
+  rfl
 
 end Wire
 
