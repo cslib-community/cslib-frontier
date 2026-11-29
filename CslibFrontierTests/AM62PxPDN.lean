@@ -21,6 +21,13 @@ revised October 2025), written as netlist text that `Cslib.Electrical.Text.parse
 checked by the kernel (`decide +kernel`). Every certificate below was produced by an untrusted
 exact generator.
 
+**Scope.** Two different netlists carry the two results. The flattened baseline `pdnText`, one
+branch per capacitor (49 states), is certified **stable** (`pdn_guarantee`). The three impedance
+bounds of the banded target (`lump_impedance_le`) are about the separately parsed **lumped**
+netlist `lumpText` (9 states), in which each group of identical capacitors is one branch. This
+file does not prove that the two netlists have the same port impedance, so the banded
+certificate covers `lumpText`, not `pdnText`.
+
 ## The target (SPRAC76H, Table 7-9, p. 37)
 
 `|Z| ≤ 12 mΩ` up to `1 MHz`, `20 mΩ` on `1–20 MHz` and `40 mΩ` on `20–50 MHz`; the static
@@ -60,8 +67,7 @@ are assumptions, not measurements. The theorems are about the circuits the texts
 
 ## What is certified
 
-* `pdnText` (also the data file `CslibFrontierTests/AM62PxPDN.cir`, `pdnText_eq_file`): the
-  flattened baseline, 76 branches, 49 states. `pdn_guarantee`: the guarantee of
+* `pdnText`: the flattened baseline, 76 branches, 49 states. `pdn_guarantee`: the guarantee of
   `Cslib.Electrical.Text.NetlistCert.Guarantee` (exponential stability of the operating point
   with the port shorted, and the zero-state response of the checked realization), through the
   sparse decoupling and a sparse Lyapunov certificate (`pdnSLyap_check`). With the port shorted
@@ -198,8 +204,15 @@ theorem norm_impedance_le {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand} {γ : ℚ}
 
 /-! ### The flattened network: reading and stability -/
 
-/-- The flattened PDN: the Table 7-9 baseline, one branch per capacitor
-(`CslibFrontierTests/AM62PxPDN.cir`). -/
+/-- The flattened PDN: the Table 7-9 baseline, one branch per capacitor. This string is the only
+copy of the checked text; to export it to a `.cir` file (for example for ngspice), run this from
+the repository root after `lake build CslibFrontierTests.AM62PxPDN`:
+
+```
+printf '%s\n' 'module' 'import all CslibFrontierTests.AM62PxPDN' \
+  '#eval IO.print CslibFrontierTests.AM62PxPDN.pdnText' | lake env lean --stdin > AM62PxPDN.cir
+```
+-/
 def pdnText : String := ".title AM62Px VDD_CORE PDN, SPRAC76H Table 7-9 baseline
 * Port at the load: V1 drives the load node, .probe i V1 is the port current.
 V1 load 0 dc 0 ac 1
@@ -288,10 +301,6 @@ C10U_02 10u_02b 0 9u
 .end
 "
 
-
-/-- The text is the committed data file (checked when this file is elaborated; Lake does not
-track the data file, so a change to it alone does not trigger a rebuild). -/
-theorem pdnText_eq_file : pdnText = include_str "AM62PxPDN.cir" := rfl
 
 /-- The netlist that `pdnText` describes. -/
 abbrev pdnParsed : ParsedNetlist where
