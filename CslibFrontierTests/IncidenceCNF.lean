@@ -8,7 +8,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF
 
-/-! Incidence-graph 2-CNF tests: the number of inputs, two values, and restriction. -/
+/-! Incidence-graph 2-CNF tests: the number of inputs, two Boolean values, a value at a
+non-Boolean point, and restriction. -/
 
 public section
 
@@ -28,6 +29,20 @@ example : H (Fin 2) (fun _ => false) = false := by
   rcases (H_eq_true_iff _).mp h ⟨s(0, 1), by simp⟩ with h | h
   · exact Bool.false_ne_true h
   · exact Bool.false_ne_true (h 0 (Sym2.mem_mk_left _ _))
+
+-- At a point with vertex `0` marked, vertex `1` unmarked and the non-Boolean edge value `5`, the
+-- edge `{0, 1}` is not inside the marked set and contributes its value.
+example : MvPolynomial.eval (Sum.elim ![(1 : ℚ), 0] fun _ => 5) (P (Fin 2) ℚ) = 5 := by
+  have he : ∀ e : Edge (Fin 2), e = ⟨s(0, 1), by simp⟩ := by decide
+  rw [eval_P, Fintype.sum_eq_single ![true, false]]
+  · rw [Fintype.prod_eq_single ⟨s(0, 1), by simp⟩ fun e h => absurd (he e) h]
+    simp [Fin.prod_univ_two, Inside, Sym2.mem_iff]
+  · intro x hx
+    refine mul_eq_zero_of_left ?_ _
+    rw [Fin.prod_univ_two]
+    have hx' : ¬(x 0 = true ∧ x 1 = false) := fun ⟨h0, h1⟩ =>
+      hx (funext fun i => by fin_cases i <;> simp [h0, h1])
+    cases h0 : x 0 <;> cases h1 : x 1 <;> simp_all
 
 -- A circuit for `P` on four vertices gives one on three.
 example (K : Type) [Field K] {s : ℕ} (h : Arithmetic.ComputedWithin (P (Fin 4) K) s) :
