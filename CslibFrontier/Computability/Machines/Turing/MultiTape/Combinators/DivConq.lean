@@ -535,14 +535,13 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
       (ComputableInDegree.of_eq (f := fun v => encV v) (encIn := encV)
         (encMid := encBits) fun _ => rfl))).of_enc_eq (fun v => ?_) |>.mono 3 (fun v => ?_)
         (fun v => ?_)
-    · simp only [Function.comp_apply, encBits, Function.Embedding.refl_apply]
+    · simp only [Function.comp_apply, encBits_apply]
       generalize encV v = w
       rcases w with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> rfl
     all_goals simp; omega
   refine ((hdrop.comp hSL).of_enc_eq (g := F) fun x => ?_).mono 4000
     (fun x => ?_) (fun x => ?_)
-  · simp only [Function.comp_apply, hfinal, hencV, encSum_inr, encBits,
-      Function.Embedding.refl_apply, List.drop_succ_cons, List.drop_zero]
+  · simp only [Function.comp_apply, hfinal, hencV, encSum_inr, encBits_apply, List.drop_succ_cons, List.drop_zero]
   all_goals
     have hsx := hs x
     have hlx := hlen x
