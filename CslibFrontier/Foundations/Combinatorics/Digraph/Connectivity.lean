@@ -181,7 +181,8 @@ theorem card_le_card_of_arcDisjoint_of_isArcCut {G : Digraph V} {s t : V} {k : �
         ((liftDipath (hP i)).property.2.2 ▸ List.mem_map_of_mem hei)
         ((liftDipath (hP j)).property.2.2 ▸ List.mem_map_of_mem hej)) fun q hq => ?_).trans ?_
   · obtain ⟨e, he, heC⟩ := hC _ (isDipath_of_multidigraph hq)
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (hq.zip_tail_vertices ▸ he)
+    change e ∈ (s :: q.map (Multidigraph.arcTgt G)).consecutivePairs at he
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (hq.consecutivePairs_vertices ▸ he)
     exact ⟨a, ha, Finset.mem_subtype.mpr heC⟩
   · rw [← Finset.card_map ⟨Subtype.val, Subtype.val_injective⟩]
     refine Finset.card_le_card fun x hx => ?_

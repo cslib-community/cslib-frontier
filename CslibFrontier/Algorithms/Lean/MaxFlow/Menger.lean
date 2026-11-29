@@ -78,24 +78,21 @@ section PathLemmas
 
 variable {V : Type*}
 
-private theorem pathArcs_eq_zip_tail : ∀ p : List V, pathArcs p = p.zip p.tail
-  | [] => rfl
-  | [_] => rfl
-  | _ :: v :: rest => by simp [pathArcs_cons_cons, pathArcs_eq_zip_tail (v :: rest)]
-
 /-- If every list in a family avoids `v` as its head and every arc `(u, v)` lies on at most
 `c u v` of the lists, then at most `∑ u, c u v` of the lists visit `v`. -/
 private theorem card_filter_mem_le_sum [Fintype V] [DecidableEq V] {k : ℕ} (P : Fin k → List V)
     (v : V) (hhead : ∀ i, (P i).head? ≠ some v) (c : V → V → ℕ)
-    (hc : ∀ u, (Finset.univ.filter fun i => (u, v) ∈ pathArcs (P i)).card ≤ c u v) :
+    (hc : ∀ u, (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card ≤ c u v) :
     (Finset.univ.filter fun i => v ∈ P i).card ≤ ∑ u, c u v := by
   calc (Finset.univ.filter fun i => v ∈ P i).card
       ≤ (Finset.univ.biUnion fun u =>
-          Finset.univ.filter fun i => (u, v) ∈ pathArcs (P i)).card :=
+          Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card :=
         Finset.card_le_card fun i hi => by
-          obtain ⟨u, hu⟩ := exists_mem_pathArcs_snd_eq (Finset.mem_filter.mp hi).2 (hhead i)
+          obtain ⟨u, hu⟩ :=
+            List.exists_mem_consecutivePairs_snd_eq (Finset.mem_filter.mp hi).2 (hhead i)
           exact Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ _, by simp [hu]⟩
-    _ ≤ ∑ u, (Finset.univ.filter fun i => (u, v) ∈ pathArcs (P i)).card := Finset.card_biUnion_le
+    _ ≤ ∑ u, (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card :=
+      Finset.card_biUnion_le
     _ ≤ ∑ u, c u v := Finset.sum_le_sum fun u _ => hc u
 
 end PathLemmas
@@ -124,8 +121,8 @@ private theorem exists_cap_flowPaths (N : Network V) (hst : N.s ≠ N.t) :
       ∃ P : Fin (N.cutCapacity S) → List V,
         (∀ i, N.posCapDigraph.IsDipath N.s N.t (P i)) ∧
         (∀ u v,
-          (Finset.univ.filter fun i => (u, v) ∈ (P i).zip (P i).tail).card ≤ N.cap u v) ∧
-        ∀ i j a b, (a, b) ∈ (P i).zip (P i).tail → (b, a) ∉ (P j).zip (P j).tail := by
+          (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card ≤ N.cap u v) ∧
+        ∀ i j a b, (a, b) ∈ (P i).consecutivePairs → (b, a) ∉ (P j).consecutivePairs := by
   obtain ⟨f₀, S, -, hScut, hval⟩ := Network.exists_maxFlow_eq_minCut (N := N) hst
   have hval' : f₀.cancel.value = (N.cutCapacity S : ℤ) := by rw [Network.Flow.value_cancel, hval]
   obtain ⟨P, hP, hcount⟩ := f₀.cancel.exists_flowPaths
@@ -135,13 +132,13 @@ private theorem exists_cap_flowPaths (N : Network V) (hst : N.s ≠ N.t) :
       ?_⟩
   · obtain ⟨hnd, hs, ht, hpos⟩ := hP (Fin.cast hk.symm i)
     exact ⟨hnd, hs, ht, List.isChain_iff_forall_mem_consecutivePairs.mpr fun e he =>
-      lt_of_lt_of_le (hpos e (pathArcs_eq_zip_tail _ ▸ he)) (hcap e.1 e.2)⟩
+      lt_of_lt_of_le (hpos e he) (hcap e.1 e.2)⟩
   · refine (Finset.card_le_card_of_injOn (Fin.cast hk.symm)
-      (fun _ hi => by simpa [pathArcs_eq_zip_tail] using hi)
+      (fun _ hi => by simpa using hi)
       fun _ _ _ _ h => Fin.cast_injective _ h).trans ((hcount u v).trans (hcap u v))
   · intro hab hba
-    have h1 := (hP (Fin.cast hk.symm i)).2.2.2 _ (pathArcs_eq_zip_tail _ ▸ hab)
-    have h2 := (hP (Fin.cast hk.symm j)).2.2.2 _ (pathArcs_eq_zip_tail _ ▸ hba)
+    have h1 := (hP (Fin.cast hk.symm i)).2.2.2 _ hab
+    have h2 := (hP (Fin.cast hk.symm j)).2.2.2 _ hba
     exact (f₀.cancel_eq_zero_or a b).elim h1.ne' h2.ne'
 
 omit [Fintype V] [DecidableEq V] in
@@ -150,21 +147,20 @@ omit [Fintype V] [DecidableEq V] in
 theorem card_le_cutCapacity_of_cap [Fintype V] [DecidableEq V] {N : Network V} {k : ℕ}
     {P : Fin k → List V} (hP : ∀ i, N.posCapDigraph.IsDipath N.s N.t (P i))
     (hcap : ∀ u v,
-      (Finset.univ.filter fun i => (u, v) ∈ (P i).zip (P i).tail).card ≤ N.cap u v)
+      (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card ≤ N.cap u v)
     {S : Finset V} (hS : N.IsCut S) : k ≤ N.cutCapacity S := by
-  have hbd : ∀ i, ∃ e ∈ (P i).zip (P i).tail, e.1 ∈ S ∧ e.2 ∉ S := fun i => by
+  have hbd : ∀ i, ∃ e ∈ (P i).consecutivePairs, e.1 ∈ S ∧ e.2 ∉ S := fun i => by
     obtain ⟨_, hps, hpt, _⟩ := hP i
-    obtain ⟨e, he, heS, heS'⟩ := exists_mem_pathArcs_boundary (· ∈ S) hps hpt hS.1 hS.2
-    exact ⟨e, pathArcs_eq_zip_tail (P i) ▸ he, heS, heS'⟩
+    exact List.exists_mem_consecutivePairs_boundary (· ∈ S) hps hpt hS.1 hS.2
   choose e he heS heS' using hbd
   calc k = (Finset.univ : Finset (Fin k)).card := (Finset.card_fin k).symm
     _ ≤ (S.biUnion fun u => (Finset.univ \ S).biUnion fun v =>
-          Finset.univ.filter fun i => (u, v) ∈ (P i).zip (P i).tail).card :=
+          Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card :=
         Finset.card_le_card fun i _ => Finset.mem_biUnion.mpr ⟨(e i).1, heS i,
           Finset.mem_biUnion.mpr ⟨(e i).2, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, heS' i⟩,
             by simpa using he i⟩⟩
     _ ≤ ∑ u ∈ S, ∑ v ∈ Finset.univ \ S,
-          (Finset.univ.filter fun i => (u, v) ∈ (P i).zip (P i).tail).card :=
+          (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card :=
         Finset.card_biUnion_le.trans (Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le)
     _ ≤ ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, N.cap u v :=
         Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun v _ => hcap u v
@@ -178,7 +174,7 @@ theorem exists_arcCap_eq_cutCapacity (N : Network V) (hst : N.s ≠ N.t) :
       ∃ P : Fin (N.cutCapacity S) → List V,
         (∀ i, N.posCapDigraph.IsDipath N.s N.t (P i)) ∧
         ∀ u v,
-          (Finset.univ.filter fun i => (u, v) ∈ (P i).zip (P i).tail).card ≤ N.cap u v := by
+          (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card ≤ N.cap u v := by
   obtain ⟨S, hS, P, hP, hcap, -⟩ := exists_cap_flowPaths N hst
   exact ⟨S, hS, P, hP, hcap⟩
 
@@ -187,7 +183,7 @@ paths in `N` using each arc `(u, v)` at most `N.cap u v` times if and only if ev
 has capacity at least `k`. -/
 theorem exists_arcCap_iff_forall_isCut (N : Network V) (k : ℕ) :
     (∃ P : Fin k → List V, (∀ i, N.posCapDigraph.IsDipath N.s N.t (P i)) ∧
-      ∀ u v, (Finset.univ.filter fun i => (u, v) ∈ (P i).zip (P i).tail).card ≤ N.cap u v) ↔
+      ∀ u v, (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card ≤ N.cap u v) ↔
       ∀ S : Finset V, N.IsCut S → k ≤ N.cutCapacity S := by
   constructor
   · rintro ⟨P, hP, hcap⟩ S hS; exact card_le_cutCapacity_of_cap hP hcap hS
@@ -251,7 +247,7 @@ theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [F
   obtain ⟨S, hS, P, hP, hcap⟩ := exists_arcCap_eq_cutCapacity (multiNetwork src tgt s t) hst
   have hcard := cutCapacity_multiNetwork src tgt s t S
   let I (u v : V) : Finset (Fin ((multiNetwork src tgt s t).cutCapacity S)) :=
-    Finset.univ.filter fun i => (u, v) ∈ (P i).zip (P i).tail
+    Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs
   let A (u v : V) : Finset E := Finset.univ.filter fun e => src e = u ∧ tgt e = v
   let pick (u v : V) i (hi : i ∈ I u v) : E :=
     ((A u v).equivFin.symm (Fin.castLE (hcap u v) ((I u v).equivFin ⟨i, hi⟩))).val
@@ -266,7 +262,7 @@ theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [F
     exact congrArg Subtype.val <| (((A u₁ v₁).equivFin.symm.injective.comp
       (Fin.castLE_injective (hcap u₁ v₁))).comp (I u₁ v₁).equivFin.injective) (Subtype.ext heq)
   let Q₀ (i : Fin ((multiNetwork src tgt s t).cutCapacity S)) : List E :=
-    ((P i).zip (P i).tail).pmap
+    ((P i).consecutivePairs).pmap
       (fun e he => pick e.1 e.2 i (Finset.mem_filter.mpr ⟨Finset.mem_univ _, he⟩)) (fun _ he => he)
   refine ⟨S, hS.1, hS.2, fun i => Q₀ (Fin.cast hcard.symm i), fun i => ?_, fun i j hij e hei hej =>
       ?_⟩
@@ -331,10 +327,10 @@ private theorem exists_unit_flowPaths (G : Digraph V) [DecidableRel G.Adj] {s t 
     (hst : s ≠ t) :
     ∃ S : Finset V, s ∈ S ∧ t ∉ S ∧ ∃ P : Fin (G.outArcs S).card → List V,
       (∀ i, G.IsDipath s t (P i)) ∧ Digraph.ArcDisjoint P ∧
-      ∀ i j a b, (a, b) ∈ (P i).zip (P i).tail → (b, a) ∉ (P j).zip (P j).tail := by
+      ∀ i j a b, (a, b) ∈ (P i).consecutivePairs → (b, a) ∉ (P j).consecutivePairs := by
   obtain ⟨S, hScut, P, hP, hcap, hanti⟩ := exists_cap_flowPaths (unitNetwork G s t) hst
   have hk := cutCapacity_unitNetwork G s t S
-  have hadj : ∀ i, ∀ e ∈ (P i).zip (P i).tail, G.Adj e.1 e.2 := fun i e he => by
+  have hadj : ∀ i, ∀ e ∈ (P i).consecutivePairs, G.Adj e.1 e.2 := fun i e he => by
     have hpos : 0 < (unitNetwork G s t).cap e.1 e.2 :=
       (List.isChain_iff_forall_mem_consecutivePairs.mp (hP i).2.2.2) e he
     simp only [unitNetwork] at hpos; split_ifs at hpos with h <;> [exact h; omega]
@@ -342,7 +338,7 @@ private theorem exists_unit_flowPaths (G : Digraph V) [DecidableRel G.Adj] {s t 
     fun i => ⟨(hP _).1, (hP _).2.1, (hP _).2.2.1,
       List.isChain_iff_forall_mem_consecutivePairs.mpr (hadj _)⟩,
     fun i j hij e hei hej => ?_, fun i j a b => hanti _ _ a b⟩
-  have h2 : 1 < (Finset.univ.filter fun l => (e.1, e.2) ∈ (P l).zip (P l).tail).card :=
+  have h2 : 1 < (Finset.univ.filter fun l => (e.1, e.2) ∈ (P l).consecutivePairs).card :=
     Finset.one_lt_card.mpr ⟨_, by simpa using hei, _, by simpa using hej,
       fun h => hij (Fin.cast_injective _ h)⟩
   have h1 : (unitNetwork G s t).cap e.1 e.2 = 1 := by simp [unitNetwork, hadj _ e hei]
@@ -375,8 +371,10 @@ theorem exists_arcDisjoint_eq_outArcs (G : Digraph V) [DecidableRel G.Adj] {s t 
   · have hQi := hQ (Fin.cast hcard.symm i)
     exact ⟨hQi.2.1, rfl, hQi.getLast?_vertices,
       Multidigraph.toDigraph_arcSrc_arcTgt G ▸ hQi.isChain_toDigraph⟩
-  · rw [(hQ _).zip_tail_vertices, List.mem_map] at hei
-    rw [(hQ _).zip_tail_vertices, List.mem_map] at hej
+  · change e ∈ (P i).consecutivePairs at hei
+    change e ∈ (P j).consecutivePairs at hej
+    rw [(hQ _).consecutivePairs_vertices, List.mem_map] at hei
+    rw [(hQ _).consecutivePairs_vertices, List.mem_map] at hej
     obtain ⟨a₁, ha₁, rfl⟩ := hei
     obtain ⟨a₂, ha₂, haEq⟩ := hej
     exact hdisj ((Fin.cast_injective _).ne hij) ha₁ (Subtype.ext haEq.symm ▸ ha₂)
@@ -410,8 +408,10 @@ theorem exists_arcDisjoint_iff_forall_isArcCut [Finite V] (G : Digraph V) (s t :
     · have hc := (hQ i).isChain_toDigraph
       rw [Multidigraph.toDigraph_arcSrc_arcTgt] at hc
       exact ⟨(hQ i).2.1, rfl, (hQ i).getLast?_vertices, hc⟩
-    rw [(hQ i).zip_tail_vertices, List.mem_map] at hei
-    rw [(hQ j).zip_tail_vertices, List.mem_map] at hej
+    change e ∈ (s :: (Q i).map (Multidigraph.arcTgt G)).consecutivePairs at hei
+    change e ∈ (s :: (Q j).map (Multidigraph.arcTgt G)).consecutivePairs at hej
+    rw [(hQ i).consecutivePairs_vertices, List.mem_map] at hei
+    rw [(hQ j).consecutivePairs_vertices, List.mem_map] at hej
     obtain ⟨a₁, ha₁, rfl⟩ := hei
     obtain ⟨a₂, ha₂, haEq⟩ := hej
     exact hdisj hij ha₁ (Subtype.ext haEq.symm ▸ ha₂)
@@ -543,13 +543,12 @@ theorem exists_internallyDisjoint_eq_isVertexCut [Finite V] (G : Digraph V) {s t
   have htT : t ∉ T := fun h => htR ((hT t).mp h).1
   have hTcut : G.IsVertexCut s t T := by
     refine ⟨hsT, htT, fun p ⟨_, hps, hpt, hchain⟩ => ?_⟩
-    rw [List.isChain_iff_forall_mem_consecutivePairs, List.consecutivePairs,
-      ← pathArcs_eq_zip_tail] at hchain
-    obtain ⟨e, he, hSe, hSe'⟩ := exists_mem_pathArcs_boundary
+    rw [List.isChain_iff_forall_mem_consecutivePairs] at hchain
+    obtain ⟨e, he, hSe, hSe'⟩ := List.exists_mem_consecutivePairs_boundary
       (fun v => (v, false) ∈ f.reachableCut ∨ v = s) hps hpt (Or.inr rfl)
       (by rintro (h | h); exacts [htR h, hst h.symm])
     have hna : (e.1, true) ∉ f.reachableCut := fun h => hSe' (Or.inl (hprop _ _ (hchain e he) h))
-    exact ⟨e.1, fst_mem_of_mem_pathArcs he,
+    exact ⟨e.1, List.fst_mem_of_mem_consecutivePairs he,
       (hT _).mpr ⟨hSe.elim id fun h => absurd (h ▸ hsR) hna, hna⟩⟩
   have hTcap : T.card ≤ (splitNetwork G s t).cutCapacity f.reachableCut := by
     have hsub : T.image (fun v => ((v, false), (v, true))) ⊆
@@ -583,7 +582,7 @@ theorem exists_internallyDisjoint_eq_isVertexCut [Finite V] (G : Digraph V) {s t
   have hPdi : ∀ i, G.IsDipath s t (P i) := fun i =>
     ⟨(hP i).1, (hP i).2.1, (hP i).2.2.1,
       List.isChain_iff_forall_mem_consecutivePairs.mpr fun e he =>
-      by_contra fun hne => ((hP i).2.2.2 e (pathArcs_eq_zip_tail _ ▸ he)).ne'
+      by_contra fun hne => ((hP i).2.2.2 e he).ne'
         (split_flow_tf_zero f hne)⟩
   have hPdisj : Digraph.InternallyDisjoint s t P := by
     intro i j hij v hvi hvj; by_contra hv; rw [not_or] at hv
