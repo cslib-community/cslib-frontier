@@ -21,7 +21,6 @@ import Mathlib.Analysis.Calculus.Deriv.Basic
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.FieldSimp
@@ -32,20 +31,16 @@ import Mathlib.Tactic.Ring
 /-!
 # Multiplicative Chernoff Bounds for Hypergeometric Sampling
 
-This module establishes the falling-factorial moment identity, exponential-moment dominance, and
-multiplicative upper-tail Chernoff inequality for uniform sampling without replacement from a
-finite set.
+This module establishes exponential-moment dominance and the multiplicative upper-tail Chernoff
+inequality for uniform sampling without replacement from a finite set.
 
 ## Main results
 
-- `sum_choose_card_inter_powersetCard`: exact binomial moment sum over `ℓ`-element subsets of
-  `Fin n`,
-  `∑_{T ∈ powersetCard ℓ univ} (S ∩ T).card.choose r = S.card.choose r * (n - r).choose (ℓ - r)`.
-- `hypergeometric_sum_exp_le`: exponential-moment dominance
+- `Cslib.Hypergeometric.hypergeometric_sum_exp_le`: exponential-moment dominance
   `∑_{T ∈ powersetCard ℓ univ} exp (t * |S ∩ T|) ≤ n.choose ℓ * exp (μ * (exp t - 1))`.
-- `chernoff_exponent_le`: elementary real inequality
+- `Cslib.Hypergeometric.chernoff_exponent_le`: elementary real inequality
   `δ ^ 2 / (2 + δ) ≤ (1 + δ) * log (1 + δ) - δ` for all `δ ≥ 0`.
-- `without_replacement_chernoff`: multiplicative upper-tail Chernoff bound
+- `Cslib.Hypergeometric.without_replacement_chernoff`: multiplicative upper-tail Chernoff bound
   `#{T ∈ powersetCard ℓ univ | (1 + δ) * μ ≤ |S ∩ T|} ≤ n.choose ℓ * exp (-δ² μ / (2 + δ))`.
 -/
 

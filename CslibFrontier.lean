@@ -366,7 +366,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.XORGame
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionCrossover
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Spec
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Positive
-public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.ChvatalTail
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.View
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
 public import CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits
@@ -1882,6 +1881,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Swit
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
 public import CslibFrontier.Foundations.Quantum.Measurement.Classical
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
+public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.LowerTail
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineSource
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryCounter

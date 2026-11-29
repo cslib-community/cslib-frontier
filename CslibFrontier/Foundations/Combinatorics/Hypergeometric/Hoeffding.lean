@@ -10,32 +10,27 @@ public import CslibFrontier.Init
 
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
 import CslibFrontier.Foundations.Data.Nat.Choose
-import CslibFrontier.Foundations.Combinatorics.Hypergeometric.ChvatalTail
+import CslibFrontier.Foundations.Combinatorics.Hypergeometric.LowerTail
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Powerset
 
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Chvátal–Hoeffding Concentration for Sampling Without Replacement
+# Additive Exponential Concentration for Sampling Without Replacement
 
-Exponential moment-generating function dominance and tail bounds for the hypergeometric
+Exponential moment-generating function dominance and upper-tail bounds for the hypergeometric
 distribution (uniform `K`-element subsets of a finite domain), together with a union bound
 guaranteeing simultaneous uncorruptedness across families of large subsets.
 
 ## Main results
 
-  Bernoulli MGF bound `1 - p + p * exp t ≤ exp (p * t + t ^ 2 / 8)` for `p ∈ [0, 1]`, `t ≥ 0`.
 * `Cslib.Hypergeometric.hypergeometric_mgf_le_binomial`: MGF dominance
   of sampling without replacement by independent Bernoulli trials.
 * `Cslib.Hypergeometric.hypergeometric_upper_tail_le`: exponential upper
@@ -50,9 +45,9 @@ public section
 
 namespace Cslib.Hypergeometric
 
-/-! ### Chvátal–Hoeffding hypergeometric tail bound -/
+/-! ### Exponential MGF comparison and upper tail bound -/
 
-/-- **Chvátal's MGF comparison for sampling without replacement**: for any population `X` of size
+/-- **Exponential MGF comparison for sampling without replacement**: for any population `X` of size
 `N > 0`, sample size `K ≤ N`, fixed subset `A ⊆ X`, and `t ≥ 0`, the sum of `exp (t * |A ∩ S|)`
 over all `K`-element subsets `S` is at most `C(N, K) * (1 - K / N + (K / N) * exp t) ^ |A|`. -/
 theorem hypergeometric_mgf_le_binomial {X : Type*} [Fintype X] [DecidableEq X]
@@ -140,7 +135,7 @@ theorem hypergeometric_mgf_le_binomial {X : Type*} [Fintype X] [DecidableEq X]
   rw [Finset.card_powersetCard, Finset.card_univ]
   exact hsum_le
 
-/-- **Chvátal–Hoeffding hypergeometric upper tail inequality**: for `K ≤ N = |X|` with `N > 0`,
+/-- **Hypergeometric exponential upper tail inequality**: for `K ≤ N = |X|` with `N > 0`,
 any subset `A ⊆ X`, and any deviation `η ≥ 0`, the fraction of `K`-element subsets `S` satisfying
 `|A ∩ S| ≥ (K / N + η) * |A|` is at most `exp (-2 * η ^ 2 * |A|)`. -/
 theorem hypergeometric_upper_tail_le {X : Type*} [Fintype X] [DecidableEq X]

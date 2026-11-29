@@ -34,6 +34,8 @@ Chebyshev's inequality `X < m ≤ μ` with probability at most `μ / (μ - m)²`
 
 ## Main results
 
+* `Cslib.sum_choose_card_inter_powersetCard`: the `r`-th binomial moment of `#(U ∩ J)` over the
+  `ℓ`-subsets `J`.
 * `Cslib.sum_card_inter_powersetCard`, `Cslib.sum_card_inter_mul_sub_one_powersetCard`: the
   first two factorial moments of `#(U ∩ J)` over the `ℓ`-subsets `J`.
 * `Cslib.sum_card_inter_sub_sq_le`: the variance is at most the mean.

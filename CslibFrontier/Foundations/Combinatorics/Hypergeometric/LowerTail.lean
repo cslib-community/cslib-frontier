@@ -33,22 +33,34 @@ import Mathlib.Tactic.Ring
 /-!
 # Exponential Lower-Tail Inequality for Hypergeometric Sampling
 
-Proves an exponential lower-tail inequality for hypergeometric sampling without replacement on a
-finite universe: if a subset `A` of a finite type `α` (`|α| = q`) has density at least `p`, then
-for all admissible sample sizes `r ≤ q` and `t > 0` (including the edge cases `r = 0` or `p ≤ t`,
-where the strict lower-tail event is empty), the fraction of `r`-element subsets intersecting `A`
-in strictly fewer than `(p - t) * r` elements is strictly less than `exp (-2 * t^2 * r)`.
+Proves the Bernoulli exponential moment bound `1 - u + u * exp s ≤ exp (u * s + s^2 / 8)` and a
+strict exponential lower-tail inequality for uniform sampling without replacement on a finite
+universe.
 
-Applying the bound to the complement `B = univ \ A` of density at most `1 - p` reverses the tail,
-and the strict `<` threshold on `#(A ∩ J)` gives the strict inequality in the final Markov step.
+If a subset `A` of a finite type `α` of size `q > 0` has density at least `p ∈ [0, 1]`, then for
+every admissible sample size `r ≤ q` and `t > 0`, the fraction of `r`-element subsets intersecting
+`A` in strictly fewer than `(p - t) * r` elements is strictly less than `exp (-2 * t^2 * r)`
+(including the edge cases `r = 0` or `p ≤ t`, where the strict lower-tail event is empty).
+Passing to the complement `B = univ \ A` of density at most `1 - p` reverses the tail, binomial
+moment transfer via `Cslib.sum_choose_card_inter_powersetCard` and `Nat.choose_div_choose_le_pow`
+reduces the exponential moment to the Bernoulli bound `bernoulli_mgf_le_exp`, and the strict `<`
+threshold on `#(A ∩ S₁)` gives the strict inequality in the final Markov step.
+
+## Main results
+
+- `Cslib.Hypergeometric.bernoulli_mgf_le_exp`:
+  Bernoulli moment generating function bound `1 - u + u * exp s ≤ exp (u * s + s^2 / 8)`.
+- `Cslib.Hypergeometric.hypergeometric_lower_tail_lt`:
+  strict exponential lower-tail bound for sampling without replacement.
 -/
+
 public section
 
 namespace Cslib.Hypergeometric
 
 open scoped BigOperators
 
-/-- Bernoulli Hoeffding moment generating function bound: for all `u ∈ [0, 1]` and `s ≥ 0`,
+/-- Bernoulli moment generating function bound: for all `u ∈ [0, 1]` and `s ≥ 0`,
 `1 - u + u * exp s ≤ exp (u * s + s^2 / 8)`. -/
 theorem bernoulli_mgf_le_exp {u s : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) (hs : 0 ≤ s) :
     1 - u + u * Real.exp s ≤ Real.exp (u * s + s ^ 2 / 8) := by
@@ -108,10 +120,11 @@ theorem bernoulli_mgf_le_exp {u s : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) (hs : 0
   calc g s = Real.exp (Real.log (g s)) := (Real.exp_log (hpos s)).symm
     _ ≤ Real.exp (u * s + s ^ 2 / 8) := Real.exp_le_exp.mpr hlog_le
 
-/-- Chvátal's hypergeometric Hoeffding lower tail bound: for a finite universe `α` of size `q > 0`,
-subset `A` of density at least `p`, sample size `r ≤ q`, and `t > 0`, the fraction of `r`-subsets
-`S₁` satisfying `|S₁ ∩ A| < (p - t) * r` is strictly less than `exp (-2 * t^2 * r)`. -/
-theorem chvatal_hypergeometric_tail {α : Type*} [Fintype α] [DecidableEq α]
+/-- Strict exponential lower-tail bound for sampling without replacement: for a finite universe `α`
+of size `q > 0`, subset `A` of density at least `p ∈ [0, 1]`, sample size `r ≤ q`, and `t > 0`, the
+fraction of `r`-subsets `S₁` satisfying `|S₁ ∩ A| < (p - t) * r` is strictly less than
+`exp (-2 * t^2 * r)`. -/
+theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
     (A : Finset α) {p t : ℝ} {r : ℕ} (hq : 0 < Fintype.card α) (hr : r ≤ Fintype.card α)
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht : 0 < t)
     (hA : p * (Fintype.card α : ℝ) ≤ (A.card : ℝ)) :

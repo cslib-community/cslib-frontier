@@ -43,9 +43,9 @@ the Kővári–Sós–Turán bound.
   size scales the binomial coefficient.
 * `Nat.pow_mul_choose_le_choose_mul_pow`: shrinking the ground set shrinks the binomial
   coefficient by at most a power.
-* `Nat.descFactorial_mul_pow_le`, `Nat.choose_mul_pow_le`, `Nat.choose_mul_sub_mul_pow_le`,
-  `Nat.two_mul_pred_pow_le`, `Nat.two_pow_mul_choose_sub_le`: power comparisons and the
-  block-avoidance binomial estimate.
+* `Nat.descFactorial_mul_pow_le`, `Nat.choose_mul_pow_le`, `Nat.choose_div_choose_le_pow`,
+  `Nat.choose_mul_sub_mul_pow_le`, `Nat.two_mul_pred_pow_le`, `Nat.two_pow_mul_choose_sub_le`:
+  power comparisons and the block-avoidance binomial estimate.
 * `Nat.choose_le_two_pow_mul_choose_sub`, `Nat.choose_le_two_pow_mul_choose_sub_of_two_mul_le`:
   shrinking the ground set by `d` scales `U.choose k` by at most `2 ^ k * (U - d).choose k` (when
   `2 * d + k ≤ U + 1`) or `2 ^ d * (U - d).choose k` (when `2 * k ≤ U - d + 1`).
@@ -275,7 +275,6 @@ theorem prod_choose_partition_mul_pow_factorial (F m : ℕ) :
           (m.factorial ^ F * m.factorial)
         = ((F + 1) * m).choose m * m.factorial * (F * m).factorial := by rw [← ih]; ring
       _ = ((F + 1) * m).factorial := hchoose
-
 
 /-- Sampling-without-replacement containment bound: for `M ≤ q` and `0 < q`,
 `C(M, j) / C(q, j) ≤ (M / q) ^ j` for all `j ≤ q`. Derived from `Nat.choose_mul_pow_le`. -/
