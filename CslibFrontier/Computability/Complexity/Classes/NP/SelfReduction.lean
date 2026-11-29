@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
@@ -101,7 +102,7 @@ theorem map_fst_foldl_selfReduceStep (D : CNF ℕ → Bool) (φ : CNF ℕ) (l : 
     (answers : List (Literal ℕ)) :
     (l.foldl (selfReduceStep D φ) answers).map Prod.fst = answers.map Prod.fst ++ l := by
   symm
-  simpa only [List.foldl_append_eq_append, ← List.flatMap_def, List.flatMap_singleton'] using
+  simpa only [List.foldl_append_singleton_eq_append_map, List.map_id'] using
     List.foldl_hom (List.map Prod.fst) (g₁ := selfReduceStep D φ) (g₂ := fun xs v => xs ++ [v])
       (l := l) (init := answers) (fun xs v => by simp [selfReduceStep])
 

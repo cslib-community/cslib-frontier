@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -348,7 +349,7 @@ theorem occurrences_append_singleton (P : List (List α)) (w : List α) (a : α)
 `w` from the state of `u` reaches the state of `u ++ w`. -/
 theorem foldl_nextMove_longestNodeSuffix (P : List (List α)) (u w : List α) :
     w.foldl (nextMove P) (longestNodeSuffix P u) = longestNodeSuffix P (u ++ w) := by
-  simpa only [List.foldl_append_eq_append, ← List.flatMap_def, List.flatMap_singleton'] using
+  simpa only [List.foldl_append_singleton_eq_append_map, List.map_id'] using
     List.foldl_hom (longestNodeSuffix P) (g₁ := fun t a => t ++ [a]) (g₂ := nextMove P)
       (l := w) (init := u) (fun t a => (longestNodeSuffix_append_singleton_eq_nextMove P t a).symm)
 

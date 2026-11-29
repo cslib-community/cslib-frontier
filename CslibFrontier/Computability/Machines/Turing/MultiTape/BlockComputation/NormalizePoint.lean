@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
@@ -69,10 +70,6 @@ private theorem length_enc_normalize_le (p : ℕ) (point : List ℕ) :
   intro v _hv
   exact length_encNat_mono (Nat.mod_le v p)
 
-private theorem fold_normalize (p : ℕ) (point out : List ℕ) :
-    point.foldl (fun acc v => acc ++ [v % p]) out = out ++ normalize p point := by
-  simp only [normalize, List.foldl_append_eq_append, ← List.flatMap_def, ← List.map_eq_flatMap]
-
 /-- Native reduction uses space linear in actual modulus and point storage. -/
 theorem normalize_inSpace :
     ComputableInSpace (fun a : Args => normalize a.1 a.2) encArgs (encList encNat)
@@ -90,7 +87,8 @@ theorem normalize_inSpace :
   have hstates (a : Args) (i : ℕ) (_hi : i ≤ a.2.length) :
       (encList encNat ((a.2.take i).foldl (fun acc v => acc ++ [v % a.1]) [])).length ≤
         (encArgs a).length := by
-    rw [fold_normalize, List.nil_append]
+    rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
+    change (encList encNat (normalize a.1 (a.2.take i))).length ≤ _
     have hn := length_enc_normalize_le a.1 (a.2.take i)
     have ht := length_encList_take_le encNat a.2 i
     enc_len [encArgs]
@@ -112,6 +110,6 @@ theorem normalize_inSpace :
     hp hl hinit hstep hspace hstates
   refine hfold.weaken (.of_le_linear 100 100 fun a => by enc_len [encArgs]) |>.of_enc_eq ?_
   intro a
-  simp only [fold_normalize, List.nil_append]
+  simp only [List.foldl_append_singleton_eq_append_map, List.nil_append, normalize]
 
 end Turing.MultiTapePTM.BlockComputation.NormalizePoint
