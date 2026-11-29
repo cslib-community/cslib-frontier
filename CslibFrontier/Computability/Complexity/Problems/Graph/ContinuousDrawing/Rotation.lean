@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 
@@ -102,12 +101,7 @@ theorem numericalGenusZero_iff_exists_continuous_diskCuts {G : Graph} (r : Rotat
       simpa only [ContinuousDrawing.DiskCuts.ClockwiseOrder,
         cuts.direction_eq_of_contact_eq hcontact] using hR.clockwise⟩
   · rintro ⟨D, hD, cuts, hclock⟩
-    obtain ⟨s, hs, hsclock⟩ := cuts.exists_rotation hD hG
-    have hrot : r.rotate = s.rotate := by
-      apply Equiv.ext
-      intro a
-      exact r.rotate_eq_of_same_incident_intervals s a (fun b c hab hbc hnab hnbc hnac =>
-        (hclock a b c hab hbc hnab hnbc hnac).symm.trans (hsclock a b c hab hbc hnab hnbc hnac))
-    exact (ext_rotate hrot).symm ▸ hs
+    obtain ⟨P, hP, _, hg⟩ := cuts.exists_polygonal_embedding hD hG
+    exact hP.numericalGenusZero hG ((cuts.clockwiseOrder_iff_realizes_of_germ_eq hP hg).mp hclock)
 
 end Cslib.Complexity.Graph.RotationSystem
