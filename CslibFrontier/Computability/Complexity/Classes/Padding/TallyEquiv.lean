@@ -20,15 +20,25 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 /-!
 # Hartmanis--Immerman--Sewelson equivalence for tally languages in `NP`
 
-`CslibFrontier.Computability.Complexity.Classes.Padding.Tally` proves one direction of the theorem
-of Hartmanis, Immerman and Sewelson (`Cslib.Complexity.E_eq_NE_of_tally`): if every tally language
-in `NP` lies in `P`, then `E = NE` (and `EXP = NEXP`). This module proves the converse inclusion
-and records the complete equivalence between:
+`CslibFrontier.Computability.Complexity.Classes.Padding.Tally` proves one direction of the tally
+equivalence of Hartmanis, Immerman and Sewelson (`Cslib.Complexity.E_eq_NE_of_tally`): if every
+tally language in `NP` lies in `P`, then `E = NE` (and `EXP = NEXP`). This module proves the
+converse inclusion and records the complete equivalence between:
 
 1. linear exponential time collapse `E encBits = NE encBits`;
 2. polynomial-time decidability of every tally language in `NP`
    (`∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits`);
 3. collapse of unary polynomial-time classes `P encUnary = NP encUnary`.
+
+In [Hartmanis, Immerman and Sewelson, Introduction and Outline of Results, Corollary, printed
+p. 162][HartmanisImmermanSewelson1985] (where the paper writes `EXPTIME = ⋃_{c > 0} TIME[2^{cn}]`
+and `NEXPTIME = ⋃_{c > 0} NTIME[2^{cn}]`, matching `Cslib.Complexity.E` and `Cslib.Complexity.NE`
+rather than `EXP` and `NEXP`), the corollary states that for any oracle `A`, there are sparse sets
+in `NP^A \ P^A` iff there are tally sets in `NP^A \ P^A` iff `EXPTIME^A ≠ NEXPTIME^A`.
+`Cslib.Complexity.E_eq_NE_iff_tally` formalizes the collapse (contrapositive) form of the
+unrelativized instance, restricted to the tally-language equivalence on binary words; the
+sparse-set equivalence (Theorem 1, printed p. 163) and oracle relativization are not formalized
+here.
 
 ## Main results
 
@@ -41,13 +51,18 @@ and records the complete equivalence between:
 * `Cslib.Complexity.P_encUnary_eq_NP_encUnary_iff_tally`: `P encUnary = NP encUnary` iff every
   tally problem in `NP encBits` lies in `P encBits`.
 * `Cslib.Complexity.P_encUnary_eq_NP_encUnary_of_E_eq_NE`,
-  `Cslib.Complexity.tally_NP_subset_P_of_E_eq_NE`: the converse direction of
-  Hartmanis--Immerman--Sewelson.
+  `Cslib.Complexity.tally_NP_subset_P_of_E_eq_NE`: the converse direction of the
+  Hartmanis--Immerman--Sewelson tally equivalence.
 * `Cslib.Complexity.E_eq_NE_iff_tally`,
   `Cslib.Complexity.P_encUnary_eq_NP_encUnary_iff_E_eq_NE`,
-  `Cslib.Complexity.P_encUnary_ne_NP_encUnary_iff_E_ne_NE`,
-  `Cslib.Complexity.P_ne_NP_of_P_encUnary_ne_NP_encUnary`: the full
-  Hartmanis--Immerman--Sewelson characterization and `P ≠ NP` consequence.
+  `Cslib.Complexity.P_ne_NP_of_P_encUnary_ne_NP_encUnary`: the unrelativized
+  Hartmanis--Immerman--Sewelson tally characterization and its `P ≠ NP` consequence.
+
+## References
+
+* [J. Hartmanis, N. Immerman, V. Sewelson, *Sparse sets in NP − P: EXPTIME versus NEXPTIME*,
+  Information and Control 65(2--3), 158--181, 1985, Corollary, printed
+  p. 162][HartmanisImmermanSewelson1985]
 -/
 
 public section
@@ -237,28 +252,30 @@ theorem tally_NP_subset_P_of_E_eq_NE (hE : E encBits = NE encBits) :
     ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits :=
   P_encUnary_eq_NP_encUnary_iff_tally.mp (P_encUnary_eq_NP_encUnary_of_E_eq_NE hE)
 
-/-- **Hartmanis--Immerman--Sewelson theorem**: `E encBits = NE encBits` iff every tally language in
-`NP encBits` belongs to `P encBits`. -/
+/-- **Hartmanis--Immerman--Sewelson tally equivalence**: `E encBits = NE encBits` iff every tally
+language in `NP encBits` belongs to `P encBits`
+[Hartmanis, Immerman and Sewelson, Corollary, printed p. 162][HartmanisImmermanSewelson1985].
+
+This is the collapse (contrapositive) form of the unrelativized instance of the Corollary on
+printed p. 162 (where the paper's `EXPTIME` and `NEXPTIME` denote single-exponential time
+`⋃ c > 0, TIME[2^(c * n)]` and `⋃ c > 0, NTIME[2^(c * n)]`, i.e., `E` and `NE`), restricted to the
+equivalence between single-exponential time collapse on binary words and every all-ones `NP`
+language lying in `P` (without the sparse-set equivalence or oracle relativization). -/
 theorem E_eq_NE_iff_tally :
     E encBits = NE encBits ↔ ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits :=
   ⟨tally_NP_subset_P_of_E_eq_NE, E_eq_NE_of_tally⟩
 
-/-- **Hartmanis--Immerman--Sewelson theorem (unary form)**: `P encUnary = NP encUnary` iff
-`E encBits = NE encBits`. -/
+/-- **Hartmanis--Immerman--Sewelson tally equivalence (unary form)**: `P encUnary = NP encUnary` iff
+`E encBits = NE encBits`, the unary-encoding reformulation of `E_eq_NE_iff_tally`
+[Hartmanis, Immerman and Sewelson, Corollary, printed p. 162][HartmanisImmermanSewelson1985]. -/
 theorem P_encUnary_eq_NP_encUnary_iff_E_eq_NE :
     P encUnary = NP encUnary ↔ E encBits = NE encBits :=
   P_encUnary_eq_NP_encUnary_iff_tally.trans E_eq_NE_iff_tally.symm
-
-/-- Existence of a unary language in `NP encUnary \ P encUnary` is equivalent to
-`E encBits ≠ NE encBits`. -/
-theorem P_encUnary_ne_NP_encUnary_iff_E_ne_NE :
-    P encUnary ≠ NP encUnary ↔ E encBits ≠ NE encBits :=
-  P_encUnary_eq_NP_encUnary_iff_E_eq_NE.not
 
 /-- Separation `P encUnary ≠ NP encUnary` implies standard binary separation
 `P encBits ≠ NP encBits`. -/
 theorem P_ne_NP_of_P_encUnary_ne_NP_encUnary (h : P encUnary ≠ NP encUnary) :
     P encBits ≠ NP encBits := fun hEq =>
-  (P_encUnary_ne_NP_encUnary_iff_E_ne_NE.mp h) (E_eq_NE_of_P_eq_NP hEq)
+  (P_encUnary_eq_NP_encUnary_iff_E_eq_NE.not.mp h) (E_eq_NE_of_P_eq_NP hEq)
 
 end Cslib.Complexity

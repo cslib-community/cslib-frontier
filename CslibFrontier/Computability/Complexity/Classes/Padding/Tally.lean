@@ -176,8 +176,12 @@ theorem EXP_eq_NEXP_of_tally {α : Type} {enc : α ↪ List Bool}
     (h : ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) : EXP enc = NEXP enc :=
   EXP_subset_NEXP.antisymm (NEXP_subset_EXP_of_expPaddedNPEasy (expPaddedNPEasy_of_tally h))
 
-/-- **If every tally problem in `NP` is in `P`, then `E = NE`** [Hartmanis, Immerman and
-Sewelson][HartmanisImmermanSewelson1985]. -/
+/-- **If every tally problem in `NP` is in `P`, then `E = NE`**, one direction of the unrelativized
+tally equivalence in [Hartmanis, Immerman and Sewelson, Corollary, printed
+p. 162][HartmanisImmermanSewelson1985] (for every encoding `enc`; see
+`Cslib.Complexity.E_eq_NE_iff_tally` in
+`CslibFrontier.Computability.Complexity.Classes.Padding.TallyEquiv` for the full equivalence on
+`encBits`). -/
 theorem E_eq_NE_of_tally {α : Type} {enc : α ↪ List Bool}
     (h : ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) : E enc = NE enc :=
   E_subset_NE.antisymm (NE_subset_E_of_expPaddedNPEasy (expPaddedNPEasy_of_tally h))
