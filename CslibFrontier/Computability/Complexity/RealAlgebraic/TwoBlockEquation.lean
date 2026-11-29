@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.RealArithmetic
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Controlled
 public import CslibFrontier.Logics.RealArithmetic.FormulaEquation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoordinateLift
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 import CslibFrontier.Logics.RealArithmetic.TokenEvaluationPolyTime
 
 /-!
@@ -139,46 +137,28 @@ private theorem matrixAddress_coordinate (r : ℕ) (word : List Bool)
     · simp [Nat.not_lt.mpr (Nat.le_add_right _ _), Function.comp_def]
   · simp [matrixAddress, matrixEquationCoordinate, Function.comp_def]
 
-private def matrixEvaluationPoint (r : ℕ) (word : List Bool) (z : List ℕ) : List ℕ :=
-  (List.range (formulaEquationArity word)).map
-    (fun i => z.getD (matrixAddress r word.length (formulaEquationArity word) i) 0)
-
 /-- The decoded matrix polynomial has uniformly polynomial-time modular evaluation
 and polynomial-time arity, degree and coefficient mass bounds. -/
 noncomputable def twoBlockMatrixControlled :
     Controlled (fun q : ℕ × List Bool => twoBlockMatrixPolynomial q.1 q.2)
       (encPair encUnary encBits) 0 := by
   let enc := encPair encUnary encBits
-  let input := encPair enc (encList encNat)
-  let args := encPair input encUnary
   have hr := fst encUnary encBits
   have hw := snd encUnary encBits
   have ha := formulaEquationArity_polyTime.comp hw
-  have hinstance := fst enc (encList encNat)
-  have hz := snd enc (encList encNat)
-  have hinput := fst input encUnary
-  have hq := hinstance.comp hinput
-  have hi := unary_to_binary.comp (snd input encUnary)
+  have hq := fst enc encUnary
+  have hi := unary_to_binary.comp (snd enc encUnary)
   have hr' := unary_to_binary.comp (hr.comp hq)
   have hn' := unary_to_binary.comp (length_bits.comp (hw.comp hq))
   have ha' := unary_to_binary.comp (ha.comp hq)
   have haddress : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × List ℕ) × ℕ =>
-        matrixAddress q.1.1.1 q.1.1.2.length (formulaEquationArity q.1.1.2) q.2)
-      args encNat :=
+      (fun (q, i) => matrixAddress q.1 q.2.length (formulaEquationArity q.2) i)
+      (encPair enc encUnary) encNat :=
     ite_decide (binary_lt' hi hn')
       (ite_decide (binary_lt' hi hr') (binary_add' ha' hi) (binary_sub' hi hr'))
       hi
-  have hpoint : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × List ℕ => matrixEvaluationPoint q.1.1 q.1.2 q.2)
-      input (encList encNat) :=
-    mapWithInput (range.comp (ha.comp hinstance)) (listGetD_binary 0 (hz.comp hinput) haddress)
-  apply (falseEquationControlled.preprocess Prod.snd hw).rename (unary_add' ha hr)
-    (fun q => matrixEquationCoordinate q.1 q.2) _ hpoint
-  intro q z i
-  rw [List.getD_eq_getElem?_getD, matrixEvaluationPoint, List.getElem?_map,
-    List.getElem?_range i.isLt]
-  change z.getD (matrixAddress q.1 q.2.length (formulaEquationArity q.2) i.val) 0 = _
-  rw [matrixAddress_coordinate]
+  exact (falseEquationControlled.preprocess Prod.snd hw).renameByAddress (unary_add' ha hr)
+    (fun q => matrixEquationCoordinate q.1 q.2) _ haddress
+    (fun q => matrixAddress_coordinate q.1 q.2)
 
 end Cslib.Complexity.RealAlgebraic
