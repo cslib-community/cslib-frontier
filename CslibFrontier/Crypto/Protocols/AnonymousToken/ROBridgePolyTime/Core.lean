@@ -96,6 +96,11 @@ def romWordOpEquiv : ROMWordOp ≃ Fin 3 where
 instance : Finite ROMWordOp :=
   Finite.of_equiv (Fin 3) romWordOpEquiv.symm
 
+/-- Per-channel query-cost indicator for `ROMWordOp`, charging `1` on channel `op` and `0` on
+the remaining channels. -/
+def romWordOpCost (op : ROMWordOp) (q : ROMWordOp × List Bool) : ℕ :=
+  if q.1 = op then 1 else 0
+
 /-- Word-level Fiat–Shamir oracle query `(stmt, iv, coms, dCorr, preMsg)`. -/
 structure WordFSQuery where
   /-- Encoded public statement word. -/
@@ -2717,6 +2722,28 @@ theorem accept_le_of_soundnessError {d rowLen : ℕ} {Stmt PreMsg Chal Wit : Typ
     _ ≤ ∑ _i : Fin (2 ^ d), (ε : ℝ≥0∞) :=
         Finset.sum_le_sum fun i _ => hSound stmt (rows' i) dCorr preMsg (by rw [hu]; exact hy)
     _ = (2 ^ d : ℝ≥0∞) * (ε : ℝ≥0∞) := by simp
+
+/-- Decompose `voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε` into its
+commitment-collision/FS-binding polynomial-over-`2^comLen` slack and `(Q_FS + m) * ε`. -/
+theorem voleithKSBound_eq_slack_add (d comLen Q_leaf Q_FS m : ℕ) (ε : ℝ≥0) :
+    voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε =
+      (((Q_leaf + m * (2 ^ d - 1)) *
+        ((Q_leaf + m * (2 ^ d - 1)) + 2 ^ d * (Q_FS + m)) : ℕ) : ℝ≥0) /
+          (2 : ℝ≥0) ^ comLen +
+        ((Q_FS + m : ℕ) : ℝ≥0) * ε := by
+  dsimp only [voleithKSBound]
+  push_cast
+  rfl
+
+/-- Convert an `ENNReal` event-probability bound `p true ≤ rhs + ((a + b : ℝ≥0) : ENNReal)` into
+a `Game.succProbability` bound `Game.succProbability p ≤ (rhs.toNNReal + a) + b`. -/
+theorem succProbability_le_add_of_ennreal {p : PMF Bool} {rhs : ENNReal} (hrhs : rhs ≠ ⊤)
+    {a b : ℝ≥0} (h : p true ≤ rhs + (((a + b : ℝ≥0) : ENNReal))) :
+    Game.succProbability p ≤ (rhs.toNNReal + a) + b := by
+  have hnn := ENNReal.toNNReal_mono
+    (ENNReal.add_ne_top.mpr ⟨hrhs, ENNReal.coe_ne_top⟩) h
+  rw [ENNReal.toNNReal_add hrhs ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at hnn
+  simpa only [Game.succProbability, add_assoc] using hnn
 
 end
 

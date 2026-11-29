@@ -39,12 +39,13 @@ conditional single-repetition transfer bounds via a `module` client with ordinar
   vs constant `comLen` and decaying vs constant `ε_rel`);
 * direct check of `accept_le_of_soundnessError` bounding acceptance by `2 ^ d * ε` on every prover
   when a bit-string witness fails `Rel`;
-* concrete `.leaf`, `.fs`, and `.sign` oracle-PPT adversaries exercising
-  `isOraclePPT_extractedForgerWordOfROM`, `isOraclePPT_extractedAdversaryWordOfROM`,
-  `romUnextractedTokenWordGame_succProbability_le_negligible_add`, and
-  `romUnextractedConservationWordGame_succProbability_le_negligible_add` with both a non-rejecting
-  word MAC check compiler (`wordMACCheckRel` at `ε_rel = 1 / 4`, with honest completeness) and
-  the `ε_rel = 0` boundary.
+* concrete `.leaf`, `.fs`, and `.sign` oracle-PPT adversaries with explicit channel query bounds
+  exercising `isOraclePPT_extractedForgerWordOfROM`, `isOraclePPT_extractedAdversaryWordOfROM`,
+  `romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundnessError`, and
+  `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError` with a
+  non-rejecting word MAC check compiler (`wordMACCheckRel` at `ε_rel = 1 / 4`, yielding explicit
+  `< 1` bounds `neg n + 1 / 2` and `neg n + 3 / 4`, plus honest completeness) and the
+  `ε_rel = 0` boundary.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -282,6 +283,15 @@ private theorem isOraclePPTOn_constROMQuery {α : Type} {encIn : α ↪ List Boo
           ProbOracleComp.query (spec := fun _ : ROMWordOp × List Bool => List Bool) (op, arg)) :=
   IsOraclePPTOn.query_take op (ComputableInPolyTime.const arg) (ComputableInPolyTime.const k)
 
+private theorem isCostBounded_constROMQuery (op costOp : ROMWordOp) (arg : List Bool) (k : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
+      (List.take k <$>
+        ProbOracleComp.query (spec := fun _ : ROMWordOp × List Bool => List Bool) (op, arg))
+      (if op = costOp then 1 else 0) := by
+  rw [OracleComp.isCostBounded_map_iff]
+  simpa [ProbOracleComp.query, romWordOpCost] using
+    (ProbOracleComp.isCostBounded_query (cost := romWordOpCost costOp) (op, arg))
+
 private def idSigCap (_ : ℕ) (_ _ _ : List Bool) : ℕ := 16
 
 private theorem computableInPolyTime_idSigCap :
@@ -372,6 +382,26 @@ private theorem isOraclePPT_toyROMTokenWordAdv :
         ((isOraclePPTOn_constROMQuery .sign
             (encWordROMTokenRequest tokReq) 16).map hret))).isOraclePPT
 
+private theorem isCostBounded_toyROMTokenWordAdv (costOp : ROMWordOp) (n : ℕ) (inp : List Bool) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
+      (toyROMTokenWordAdv n inp) 1 := by
+  let leafArg := encWordLeafQuery 2 ⟨[false], [false], ⟨0, by decide⟩⟩
+  let fsArg := encWordFSQuery sampleFSQuery
+  let req : WordROMTokenRequest :=
+    { message := [true], target := [false], proof := sampleProof }
+  have hb :
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
+        (toyROMTokenWordAdv n inp)
+        ((if ROMWordOp.leaf = costOp then 1 else 0) +
+          ((if ROMWordOp.fs = costOp then 1 else 0) +
+            ((if ROMWordOp.sign = costOp then 1 else 0) + 0))) :=
+    (isCostBounded_constROMQuery .leaf costOp leafArg 4).bind fun _ =>
+      (isCostBounded_constROMQuery .fs costOp fsArg 2).bind fun _ =>
+        (isCostBounded_constROMQuery .sign costOp (encWordROMTokenRequest req) 16).bind fun _ =>
+          OracleComp.IsCostBounded.pure _ 0
+  refine hb.mono ?_
+  cases costOp <;> decide
+
 /-- Concrete `WordROMConservationAdversary` querying `.leaf`, `.fs`, `.issue`, and `.spend`. -/
 private def toyROMConsWordAdv : WordROMConservationAdversary := fun _ _ => do
   let leafArg := encWordLeafQuery 2 ⟨[false], [false], ⟨0, by decide⟩⟩
@@ -408,6 +438,32 @@ private theorem isOraclePPT_toyROMConsWordAdv :
             (encWordROMConservationRequest issueReq) 16).bind_with
           ((isOraclePPTOn_constROMQuery .sign
               (encWordROMConservationRequest spendReq) 16).map hret)))).isOraclePPT
+
+private theorem isCostBounded_toyROMConsWordAdv (costOp : ROMWordOp) (n : ℕ) (inp : List Bool) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
+      (toyROMConsWordAdv n inp) (if costOp = .sign then 2 else 1) := by
+  let leafArg := encWordLeafQuery 2 ⟨[false], [false], ⟨0, by decide⟩⟩
+  let fsArg := encWordFSQuery sampleFSQuery
+  let issueReq : WordROMConservationRequest :=
+    { query := sampleConsIssueQ, proof := sampleProof }
+  let spendReq : WordROMConservationRequest :=
+    { query := sampleConsSpendQ, proof := sampleProof }
+  have hb :
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost costOp))
+        (toyROMConsWordAdv n inp)
+        ((if ROMWordOp.leaf = costOp then 1 else 0) +
+          ((if ROMWordOp.fs = costOp then 1 else 0) +
+            ((if ROMWordOp.sign = costOp then 1 else 0) +
+              ((if ROMWordOp.sign = costOp then 1 else 0) + 0)))) :=
+    (isCostBounded_constROMQuery .leaf costOp leafArg 4).bind fun _ =>
+      (isCostBounded_constROMQuery .fs costOp fsArg 2).bind fun _ =>
+        (isCostBounded_constROMQuery .sign costOp (encWordROMConservationRequest issueReq) 16).bind
+          fun _ =>
+            (isCostBounded_constROMQuery .sign costOp
+              (encWordROMConservationRequest spendReq) 16).bind fun _ =>
+                OracleComp.IsCostBounded.pure _ 0
+  refine hb.mono ?_
+  cases costOp <;> decide
 
 -- Non-rejecting extraction certificates (`chalEmptyCheckRel` checks `chal = []`).
 example :
@@ -1090,17 +1146,22 @@ example (S : WordSignatureScheme) (n : ℕ) (ck : List Bool)
   rw [← henc]
   exact hcomp
 
--- Non-vacuous unconditional-`ε_rel` instantiation for `AnonymousToken.Basic` with `comLen n = n`,
--- `idHash` (`CollisionResistant`), concrete `.leaf`/`.fs`/`.sign` oracle-PPT adversary, arbitrary
--- `S.EUFCMA`, and non-rejecting `wordMACCheckRel` at `ε_rel = 1 / 4` (`d = 2`).
+-- Non-vacuous query-bounded instantiation for `AnonymousToken.Basic` with `comLen n = n`,
+-- `idHash` (`CollisionResistant`), concrete `.leaf`/`.fs`/`.sign` oracle-PPT adversary
+-- (`Q_FS = 1`, `Q_leaf = 1`, `m = 1`), arbitrary `S.EUFCMA`, and non-rejecting `wordMACCheckRel`
+-- at `ε_rel = 1 / 4` (`d = 2`), yielding the informative bound `neg n + 1 / 2` (eventually `< 1`).
 example (S : WordSignatureScheme) (hS : S.EUFCMA) :
-    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
-      ∀ n, Game.succProbability
+    ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
+      (∀ n, Game.succProbability
         (romUnextractedTokenWordGame 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 2)
           (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => 2) macTokenRel)
-          S idHash toyROMTokenWordAdv n).eval ≤ neg n + (q n : ℝ≥0) * ((1 : ℝ≥0) / 4) := by
-  refine romUnextractedTokenWordGame_succProbability_le_negligible_add S hS idHash
-    computableInPolyTime_idHash collisionResistant_idHash
+          S idHash toyROMTokenWordAdv n).eval ≤ neg n + (1 : ℝ≥0) / 2) ∧
+      ∃ N : ℕ, ∀ n ≥ N, Game.succProbability
+        (romUnextractedTokenWordGame 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 2)
+          (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => 2) macTokenRel)
+          S idHash toyROMTokenWordAdv n).eval < 1 := by
+  have hMain := romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundnessError
+    S hS idHash computableInPolyTime_idHash collisionResistant_idHash
     2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 2)
     ComputableInPolyTime.id' ComputableInPolyTime.id'
     (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 2)
@@ -1111,62 +1172,108 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) :
     (wordMACCheckRel (fun _ => 2) macTokenRel)
     (computableInPolyTime_wordMACCheckRelToken (fun _ => 2) (ComputableInPolyTime.const 2)
       macTokenRel computableInPolyTime_macTokenRel)
-    (ε_rel := fun _ => (1 : ℝ≥0) / 4) ?_
+    (ε_rel := fun _ => (1 : ℝ≥0) / 4)
+    (fun n ck => wordMACCheckRel_sound_error (fun _ => 2) (fun n u => encBitString 2 u)
+      (fun n ck => romTokenRel (wordPayloadTarget idHash n ck)) macTokenRel
+      (fun _ ck stmt u => by
+        dsimp only [macTokenRel]
+        rw [show (Decoder.bits.pair Decoder.bits).decode (encWordPair stmt) = stmt from
+          (Decoder.bits.pair Decoder.bits).decode_enc stmt])
+      n ck)
     toyROMTokenWordAdv isOraclePPT_toyROMTokenWordAdv
-  intro n ck
-  exact wordMACCheckRel_sound_error (fun _ => 2) (fun n u => encBitString 2 u)
-    (fun n ck => romTokenRel (wordPayloadTarget idHash n ck)) macTokenRel
-    (fun _ ck stmt u => by
-      dsimp only [macTokenRel]
-      rw [show (Decoder.bits.pair Decoder.bits).decode (encWordPair stmt) = stmt from
-        (Decoder.bits.pair Decoder.bits).decode_enc stmt])
-    n ck
+    (fun _ => 1) (fun _ => 1) (fun _ => 1)
+    (.const 1) (.const 1) (.const 1)
+    (fun n pk ck => isCostBounded_toyROMTokenWordAdv .sign n (encWordPair (pk, ck)))
+    (fun n pk ck => isCostBounded_toyROMTokenWordAdv .leaf n (encWordPair (pk, ck)))
+    (fun n pk ck => isCostBounded_toyROMTokenWordAdv .fs n (encWordPair (pk, ck)))
+  rcases hMain with ⟨neg, hneg, hbound⟩
+  have hnorm : ((1 + 1 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 4) = (1 : ℝ≥0) / 2 := by norm_num
+  have hle : ∀ n, Game.succProbability
+      (romUnextractedTokenWordGame 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 2)
+        (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => 2) macTokenRel)
+        S idHash toyROMTokenWordAdv n).eval ≤ neg n + (1 : ℝ≥0) / 2 := fun n => by
+    simpa only [hnorm] using hbound n
+  refine ⟨neg, hneg, hle, ?_⟩
+  obtain ⟨N, hN⟩ := (Filter.eventually_atTop.mp (hneg.eventually_le_inv_polynomial (.const 4)
+    (fun _ => by decide)))
+  refine ⟨N, fun n hn => ?_⟩
+  have hleReal : ((neg n : ℝ≥0) : ℝ) ≤ 1 / 4 := by simpa using hN n hn
+  have hnn : neg n ≤ (1 : ℝ≥0) / 4 := by exact_mod_cast hleReal
+  exact (hle n).trans_lt (lt_of_le_of_lt (add_le_add hnn le_rfl)
+    (by norm_num : (1 : ℝ≥0) / 4 + (1 : ℝ≥0) / 2 < 1))
 
--- Non-vacuous unconditional-`ε_rel` instantiation for `AnonymousToken.Conservation` with
--- `comLen n = n`, `idHash`, arbitrary `S.EUFCMA`, and non-rejecting `wordMACCheckRel` at
--- `ε_rel = 1 / 4` (`d = 2`).
+-- Non-vacuous query-bounded instantiation for `AnonymousToken.Conservation` with `comLen n = n`,
+-- `idHash`, concrete `.leaf`/`.fs`/`.sign` adversary (`Q_FS = 1`, `Q_leaf = 1`, `m = 2`),
+-- arbitrary `S.EUFCMA`, and non-rejecting `wordMACCheckRel` at `ε_rel = 1 / 4` (`d = 2`), yielding
+-- the informative bound `neg n + 3 / 4` (eventually `< 1`).
 example (S : WordSignatureScheme) (hS : S.EUFCMA) :
-    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
-      ∀ n, Game.succProbability
+    ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
+      (∀ n, Game.succProbability
         (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n)
           (fun _ => macConsRowLen) (fun _ => 2)
           (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
-          S toyROMConsWordAdv n).eval ≤ neg n + (q n : ℝ≥0) * ((1 : ℝ≥0) / 4) := by
-  refine romUnextractedConservationWordGame_succProbability_le_negligible_add S hS idHash
-    computableInPolyTime_idHash collisionResistant_idHash
-    2 (fun n => n) (fun n => n) (fun _ => macConsRowLen) (fun _ => 2)
-    ComputableInPolyTime.id' ComputableInPolyTime.id'
-    (ComputableInPolyTime.const macConsRowLen) (ComputableInPolyTime.const 2)
-    negligible_inv_two_pow
-    (fun _ w => w) (fun _ w => w)
-    (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.snd _ _)
-    macChalToIdx computableInPolyTime_macChalToIdx
-    (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
-    (computableInPolyTime_wordMACCheckRelCons (fun _ => macConsRowLen)
-      (ComputableInPolyTime.const macConsRowLen) (macConsRel S)
-      (computableInPolyTime_macConsRel S))
-    (ε_rel := fun _ => (1 : ℝ≥0) / 4) ?_
-    toyROMConsWordAdv isOraclePPT_toyROMConsWordAdv
-  intro n ck
-  exact wordMACCheckRel_sound_error (fun _ => macConsRowLen)
-    (wordConsDecWitBit (fun _ => macConsRowLen) (fun _ w => w))
-    (fun n ck => romConservationRel (Conservation.wordNoteCom idHash n ck) Prod.mk
-      (Conservation.pairScheme S Conservation.wordTag n))
-    (macConsRel S)
-    (fun _ ck stmt u => by
-      dsimp only [macConsRel, wordConsDecWitBit]
-      rw [wordROMConservationStmtDecoder.decode_enc stmt, encBitString_apply])
-    n ck
+          S toyROMConsWordAdv n).eval ≤ neg n + (3 : ℝ≥0) / 4) ∧
+      ∃ N : ℕ, ∀ n ≥ N, Game.succProbability
+        (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n)
+          (fun _ => macConsRowLen) (fun _ => 2)
+          (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
+          S toyROMConsWordAdv n).eval < 1 := by
+  have hMain :=
+    romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError
+      S hS idHash computableInPolyTime_idHash collisionResistant_idHash
+      2 (fun n => n) (fun n => n) (fun _ => macConsRowLen) (fun _ => 2)
+      ComputableInPolyTime.id' ComputableInPolyTime.id'
+      (ComputableInPolyTime.const macConsRowLen) (ComputableInPolyTime.const 2)
+      negligible_inv_two_pow
+      (fun _ w => w) (fun _ w => w)
+      (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.snd _ _)
+      macChalToIdx computableInPolyTime_macChalToIdx
+      (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
+      (computableInPolyTime_wordMACCheckRelCons (fun _ => macConsRowLen)
+        (ComputableInPolyTime.const macConsRowLen) (macConsRel S)
+        (computableInPolyTime_macConsRel S))
+      (ε_rel := fun _ => (1 : ℝ≥0) / 4)
+      (fun n ck => wordMACCheckRel_sound_error (fun _ => macConsRowLen)
+        (wordConsDecWitBit (fun _ => macConsRowLen) (fun _ w => w))
+        (fun n ck => romConservationRel (Conservation.wordNoteCom idHash n ck) Prod.mk
+          (Conservation.pairScheme S Conservation.wordTag n))
+        (macConsRel S)
+        (fun _ ck stmt u => by
+          dsimp only [macConsRel, wordConsDecWitBit]
+          rw [wordROMConservationStmtDecoder.decode_enc stmt, encBitString_apply])
+        n ck)
+      toyROMConsWordAdv isOraclePPT_toyROMConsWordAdv
+      (fun _ => 2) (fun _ => 1) (fun _ => 1)
+      (.const 2) (.const 1) (.const 1)
+      (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .sign n (encWordPair (pk, ck)))
+      (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .leaf n (encWordPair (pk, ck)))
+      (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .fs n (encWordPair (pk, ck)))
+  rcases hMain with ⟨neg, hneg, hbound⟩
+  have hnorm : ((1 + 2 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 4) = (3 : ℝ≥0) / 4 := by norm_num
+  have hle : ∀ n, Game.succProbability
+      (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n)
+        (fun _ => macConsRowLen) (fun _ => 2)
+        (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
+        S toyROMConsWordAdv n).eval ≤ neg n + (3 : ℝ≥0) / 4 := fun n => by
+    simpa only [hnorm] using hbound n
+  refine ⟨neg, hneg, hle, ?_⟩
+  obtain ⟨N, hN⟩ := (Filter.eventually_atTop.mp (hneg.eventually_le_inv_polynomial (.const 8)
+    (fun _ => by decide)))
+  refine ⟨N, fun n hn => ?_⟩
+  have hleReal : ((neg n : ℝ≥0) : ℝ) ≤ 1 / 8 := by simpa using hN n hn
+  have hnn : neg n ≤ (1 : ℝ≥0) / 8 := by exact_mod_cast hleReal
+  exact (hle n).trans_lt (lt_of_le_of_lt (add_le_add hnn le_rfl)
+    (by norm_num : (1 : ℝ≥0) / 8 + (3 : ℝ≥0) / 4 < 1))
 
--- `ε_rel = 0` boundary check using `rejectAllCheckRel` (`neg n + q n * 0 = neg n`).
+-- `ε_rel = 0` boundary check using `rejectAllCheckRel` (`neg n + (Q_FS n + m n) * 0 = neg n`).
 example (S : WordSignatureScheme) (hS : S.EUFCMA) :
-    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
+    ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
       ∀ n, Game.succProbability
         (romUnextractedTokenWordGame 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
           (fun _ w => w) (fun _ w => (finPow2Decoder 2).decode w) rejectAllCheckRel
-          S idHash toyROMTokenWordAdv n).eval ≤ neg n + (q n : ℝ≥0) * 0 := by
-  refine romUnextractedTokenWordGame_succProbability_le_negligible_add S hS idHash
-    computableInPolyTime_idHash collisionResistant_idHash
+          S idHash toyROMTokenWordAdv n).eval ≤ neg n := by
+  have hMain := romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundnessError
+    S hS idHash computableInPolyTime_idHash collisionResistant_idHash
     2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
     ComputableInPolyTime.id' ComputableInPolyTime.id'
     (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 1)
@@ -1176,31 +1283,42 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) :
     (fun _ w => (finPow2Decoder 2).decode w)
     ((finPow2Decoder 2).computableInPolyTime.comp (ComputableInPolyTime.snd _ _))
     rejectAllCheckRel (ComputableInPolyTime.const false)
-    (ε_rel := fun _ => 0) ?_
+    (ε_rel := fun _ => 0)
+    (fun n ck stmt rows dCorr preMsg _ => by simp [wordVOLECheckRelBit, rejectAllCheckRel])
     toyROMTokenWordAdv isOraclePPT_toyROMTokenWordAdv
-  intro n ck stmt rows dCorr preMsg _
-  simp [wordVOLECheckRelBit, rejectAllCheckRel]
+    (fun _ => 1) (fun _ => 1) (fun _ => 1)
+    (.const 1) (.const 1) (.const 1)
+    (fun n pk ck => isCostBounded_toyROMTokenWordAdv .sign n (encWordPair (pk, ck)))
+    (fun n pk ck => isCostBounded_toyROMTokenWordAdv .leaf n (encWordPair (pk, ck)))
+    (fun n pk ck => isCostBounded_toyROMTokenWordAdv .fs n (encWordPair (pk, ck)))
+  simpa using hMain
 
 example (S : WordSignatureScheme) (hS : S.EUFCMA) :
-    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
+    ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
       ∀ n, Game.succProbability
         (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
           (fun _ w => w) (fun _ w => (finPow2Decoder 2).decode w) rejectAllCheckRel
-          S toyROMConsWordAdv n).eval ≤ neg n + (q n : ℝ≥0) * 0 := by
-  refine romUnextractedConservationWordGame_succProbability_le_negligible_add S hS idHash
-    computableInPolyTime_idHash collisionResistant_idHash
-    2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
-    ComputableInPolyTime.id' ComputableInPolyTime.id'
-    (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 1)
-    negligible_inv_two_pow
-    (fun _ w => w) (fun _ w => w)
-    (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.snd _ _)
-    (fun _ w => (finPow2Decoder 2).decode w)
-    ((finPow2Decoder 2).computableInPolyTime.comp (ComputableInPolyTime.snd _ _))
-    rejectAllCheckRel (ComputableInPolyTime.const false)
-    (ε_rel := fun _ => 0) ?_
-    toyROMConsWordAdv isOraclePPT_toyROMConsWordAdv
-  intro n ck stmt rows dCorr preMsg _
-  simp [wordVOLECheckRelBit, rejectAllCheckRel]
+          S toyROMConsWordAdv n).eval ≤ neg n := by
+  have hMain :=
+    romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError
+      S hS idHash computableInPolyTime_idHash collisionResistant_idHash
+      2 (fun n => n) (fun n => n) (fun _ => 2) (fun _ => 1)
+      ComputableInPolyTime.id' ComputableInPolyTime.id'
+      (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 1)
+      negligible_inv_two_pow
+      (fun _ w => w) (fun _ w => w)
+      (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.snd _ _)
+      (fun _ w => (finPow2Decoder 2).decode w)
+      ((finPow2Decoder 2).computableInPolyTime.comp (ComputableInPolyTime.snd _ _))
+      rejectAllCheckRel (ComputableInPolyTime.const false)
+      (ε_rel := fun _ => 0)
+      (fun n ck stmt rows dCorr preMsg _ => by simp [wordVOLECheckRelBit, rejectAllCheckRel])
+      toyROMConsWordAdv isOraclePPT_toyROMConsWordAdv
+      (fun _ => 2) (fun _ => 1) (fun _ => 1)
+      (.const 2) (.const 1) (.const 1)
+      (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .sign n (encWordPair (pk, ck)))
+      (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .leaf n (encWordPair (pk, ck)))
+      (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .fs n (encWordPair (pk, ck)))
+  simpa using hMain
 
 end CslibFrontierTests.Crypto.AnonymousTokenROBridgePolyTime

@@ -27,9 +27,9 @@ VOLE-ACT security theorems; multi-repetition soundness remains open under #7068)
   accepted with probability at most `2 ^ d * ε_rel n` for every prover).
 * `Cslib.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Token`: strict oracle-PPT extraction
   for `AnonymousToken.Basic` (`extractedForgerWordOfROM`, `isOraclePPT_extractedForgerWordOfROM`,
-  `romUnextractedTokenWordGame_succProbability_le_negligible_add`).
+  `romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundnessError`).
 * `Cslib.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Conservation`: strict oracle-PPT
   extraction for `AnonymousToken.Conservation` (`extractedAdversaryWordOfROM`,
   `isOraclePPT_extractedAdversaryWordOfROM`,
-  `romUnextractedConservationWordGame_succProbability_le_negligible_add`).
+  `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError`).
 -/

@@ -55,10 +55,10 @@ reduction (`extractedAdversaryWordOfROM`) in word-level strict oracle PPT
 (`isOraclePPT_extractedAdversaryWordOfROM`), proves exact `PMF` equivalence with
 `ROBridge.extractedAdversaryOfROM` (`eval_runWith_romConsToExtracted_eq`), and derives the
 conditional single-repetition bound
-`romUnextractedConservationWordGame_succProbability_le_negligible_add` (not the cited end-to-end
-VOLE-ACT security theorem: as `accept_le_of_soundnessError` shows, at constant `d`, any statement
-with a non-witness in the image of `decWit` is accepted with probability at most `2 ^ d * ε_rel n`
-for every prover; multi-repetition soundness remains open under #7068).
+`romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError` (not
+the cited end-to-end VOLE-ACT security theorem: as `accept_le_of_soundnessError` shows, at constant
+`d`, any statement with a non-witness in the image of `decWit` is accepted with probability at most
+`2 ^ d * ε_rel n` for every prover; multi-repetition soundness remains open under #7068).
 -/
 
 namespace Cslib.Crypto.AnonymousToken
@@ -379,49 +379,58 @@ end
 
 private theorem isCostBounded_romConsAdversaryToTypedBounded
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
-    (A : WordROMConservationAdversary) (n : ℕ) (ck : List Bool) (qBound : ℕ)
-    (hq : ∀ pk : List Bool, pk.length ≤ pkBound n →
-      ProbOracleComp.IsQueryBounded (A.atKey ck n pk) qBound)
-    (pk : List Bool) :
+    {A : WordROMConservationAdversary} {m Q_leaf Q_FS : ℕ → ℕ}
+    (hm : ∀ n pk ck, OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (romWordOpCost .sign)) (A n (encWordPair (pk, ck))) (m n))
+    (hleaf : ∀ n pk ck, OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (romWordOpCost .leaf)) (A n (encWordPair (pk, ck))) (Q_leaf n))
+    (hfs : ∀ n pk ck, OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (romWordOpCost .fs)) (A n (encWordPair (pk, ck))) (Q_FS n))
+    (n : ℕ) (ck pk : List Bool) :
     OracleComp.IsCostBounded
         (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0)))
         (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-        qBound ∧
+        (m n) ∧
       OracleComp.IsCostBounded
         (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithLeafCost))
         (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-        qBound ∧
+        (Q_leaf n) ∧
       OracleComp.IsCostBounded
         (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithFSCost))
         (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-        qBound := by
+        (Q_FS n) := by
   by_cases hlen : pk.length ≤ pkBound n
-  · have hA : ProbOracleComp.IsQueryBounded (A.atKey ck n pk) qBound := hq pk hlen
-    dsimp only [romConsAdversaryToTypedBounded]
+  · dsimp only [romConsAdversaryToTypedBounded]
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlen)]
-    have hsim (cost : _ → ℕ)
-        (hstep : ∀ q, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-          (romConsWordToTypedHandler d sdLen comLen rowLen chalLen n q) 1) :
-        OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-          (romConsAdversaryToTyped d sdLen comLen rowLen chalLen A n ck pk) qBound := by
+    have hsim (costIn : ROMWordOp × List Bool → ℕ) (costOut : _ → ℕ)
+        (hstep : ∀ q, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) costOut)
+          (romConsWordToTypedHandler d sdLen comLen rowLen chalLen n q) (costIn q))
+        {bound : ℕ}
+        (hA : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) costIn)
+          (A.atKey ck n pk) bound) :
+        OracleComp.IsCostBounded (Sum.elim (fun _ => 0) costOut)
+          (romConsAdversaryToTyped d sdLen comLen rowLen chalLen A n ck pk) bound := by
       dsimp only [romConsAdversaryToTyped]
-      have hm := ProbOracleComp.isCostBounded_simulate hstep hA
-      simpa only [Nat.mul_one] using hm
-    refine ⟨hsim _ fun q => ?_, hsim _ fun q => ?_, hsim _ fun q => ?_⟩
+      exact ProbOracleComp.isCostBounded_simulate hstep hA
+    refine ⟨hsim _ _ (fun q => ?_) (hm n pk ck),
+        hsim _ _ (fun q => ?_) (hleaf n pk ck),
+        hsim _ _ (fun q => ?_) (hfs n pk ck)⟩
     · rcases q with ⟨op, arg⟩
       cases op <;>
-        simp only [romConsWordToTypedHandler, OracleComp.isCostBounded_map_iff] <;>
-        exact (ProbOracleComp.isCostBounded_query _ _).mono (by simp)
+        simpa [romConsWordToTypedHandler, romWordOpCost, OracleComp.isCostBounded_map_iff] using
+          (ProbOracleComp.isCostBounded_query _ _).mono (by simp)
     · rcases q with ⟨op, arg⟩
       cases op <;>
-        simp only [romConsWordToTypedHandler, OracleComp.isCostBounded_map_iff] <;>
-        exact (ProbOracleComp.isCostBounded_query _ _).mono
-          (by simp [Protocols.VOLE.voleithLeafCost])
+        simpa [romConsWordToTypedHandler, romWordOpCost, OracleComp.isCostBounded_map_iff,
+          Protocols.VOLE.voleithLeafCost] using
+          (ProbOracleComp.isCostBounded_query _ _).mono
+            (by simp [Protocols.VOLE.voleithLeafCost])
     · rcases q with ⟨op, arg⟩
       cases op <;>
-        simp only [romConsWordToTypedHandler, OracleComp.isCostBounded_map_iff] <;>
-        exact (ProbOracleComp.isCostBounded_query _ _).mono
-          (by simp [Protocols.VOLE.voleithFSCost])
+        simpa [romConsWordToTypedHandler, romWordOpCost, OracleComp.isCostBounded_map_iff,
+          Protocols.VOLE.voleithFSCost] using
+          (ProbOracleComp.isCostBounded_query _ _).mono
+            (by simp [Protocols.VOLE.voleithFSCost])
   · have hfalse : (pk.length ≤ pkBound n) = False := eq_false hlen
     dsimp only [romConsAdversaryToTypedBounded]
     simp only [hfalse, ite_false]
@@ -1868,13 +1877,16 @@ private theorem eval_extractedConservationExperiment_romConsToExtracted_eq
 
 /-- Conditional single-repetition transfer bound (not the cited end-to-end VOLE-ACT security
 theorem): if `S` is EUF-CMA, `H` is collision resistant and poly-time, the VOLE parameters are
-poly-time with negligible `2 ^ (-comLen n)`, and the single-repetition check has
-`VOLEITHSoundnessError` `ε_rel`, then every `IsOraclePPT` word-level ROM adversary has advantage in
-`romUnextractedConservationWordGame` bounded by `neg n + q n * ε_rel n` for a negligible function
-`neg` and polynomially bounded `q`. As `accept_le_of_soundnessError` shows, at constant depth `d`,
-any statement with a non-witness in the image of `decWit` is accepted with probability at most
-`2 ^ d * ε_rel n` for every prover; multi-repetition soundness remains open under #7068. -/
-theorem romUnextractedConservationWordGame_succProbability_le_negligible_add
+poly-time with negligible `2 ^ (-comLen n)`, the single-repetition check has
+`VOLEITHSoundnessError` `ε_rel`, and the `IsOraclePPT` word-level ROM adversary `A` makes at most
+`m n` signing queries, `Q_leaf n` leaf queries, and `Q_FS n` Fiat–Shamir queries (each
+polynomially bounded), then `romUnextractedConservationWordGame` advantage is bounded by
+`neg n + ((Q_FS n + m n : ℕ) : ℝ≥0) * ε_rel n` for a negligible function `neg`. The bound is
+informative when `((Q_FS n + m n : ℕ) : ℝ≥0) * ε_rel n < 1`; as `accept_le_of_soundnessError`
+shows, at constant depth `d`, any statement with a non-witness in the image of `decWit` is
+accepted with probability at most `2 ^ d * ε_rel n` for every prover. Multi-repetition soundness
+remains open under #7068. -/
+theorem romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError
     (S : WordSignatureScheme) (hS : S.EUFCMA)
     (H : List Bool → List Bool → List Bool)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -1909,11 +1921,20 @@ theorem romUnextractedConservationWordGame_succProbability_le_negligible_add
           (Conservation.pairScheme S Conservation.wordTag n))
         (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
         (ε_rel n))
-    (A : WordROMConservationAdversary) (hA : IsOraclePPT encBits A) :
-    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
+    (A : WordROMConservationAdversary) (hA : IsOraclePPT encBits A)
+    (m Q_leaf Q_FS : ℕ → ℕ)
+    (hmPoly : PolynomiallyBounded m) (hQleafPoly : PolynomiallyBounded Q_leaf)
+    (hQFSPoly : PolynomiallyBounded Q_FS)
+    (hm : ∀ n pk ck, OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (romWordOpCost .sign)) (A n (encWordPair (pk, ck))) (m n))
+    (hleaf : ∀ n pk ck, OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (romWordOpCost .leaf)) (A n (encWordPair (pk, ck))) (Q_leaf n))
+    (hfs : ∀ n pk ck, OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (romWordOpCost .fs)) (A n (encWordPair (pk, ck))) (Q_FS n)) :
+    ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
       ∀ n, Game.succProbability
         (romUnextractedConservationWordGame d sdLen comLen rowLen chalLen expand chalToIdx
-          checkRel S A n).eval ≤ neg n + (q n : ℝ≥0) * ε_rel n := by
+          checkRel S A n).eval ≤ neg n + ((Q_FS n + m n : ℕ) : ℝ≥0) * ε_rel n := by
   obtain ⟨cpk, dpk, hpkRaw⟩ := S.keyGen_ppt.length_le
   let pkBound : ℕ → ℕ := fun n => cpk * (n + 1) ^ dpk
   have hpk : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support → pk.length ≤ pkBound n := by
@@ -1961,56 +1982,26 @@ theorem romUnextractedConservationWordGame_succProbability_le_negligible_add
     isOraclePPT_extractedAdversaryWordOfROM d sdLen comLen rowLen chalLen hsdLen hcomLen hrowLen
       hchalLen expand decWit hexpand hdecWit chalToIdx hchalToIdx checkRel hcheckRel sigBound
       hsigBound A hA
-  obtain ⟨cq, dq, hqRaw⟩ := hA.query_bounds
-  let qBound : ℕ → ℕ := fun n => cq * (n + (2 * pkBound n + 1 + n) + 2) ^ dq
-  have hqPoly : PolynomiallyBounded qBound := by fun_prop
-  have hcb :
-      ∀ n ck pk, ck.length = n → pk.length ≤ pkBound n →
-        (OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) fun _ => 0))
-          (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-          (qBound n) ∧
-         OracleComp.IsCostBounded
-          (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithLeafCost))
-          (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-          (qBound n) ∧
-         OracleComp.IsCostBounded
-          (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithFSCost))
-          (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-          (qBound n)) := by
-    intro n ck pk hck hpkLen
-    refine isCostBounded_romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck
-      (qBound n) (fun pk' hpk' => ?_) pk
-    have hqb := (hqRaw n (encWordPair (pk', ck))).1
-    dsimp only [WordROMConservationAdversary.atKey]
-    refine hqb.mono ?_
-    simp only [encWordPair, length_encPair, encBits_apply, hck]
-    exact Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq)
-  have hKSPoly :
-      PolynomiallyBounded fun n =>
-        (qBound n + qBound n * (2 ^ d - 1)) *
-          (qBound n + qBound n * (2 ^ d - 1) + 2 ^ d * (qBound n + qBound n)) := by
+  have hcb := isCostBounded_romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound
+    hm hleaf hfs
+  let numPoly : ℕ → ℕ := fun n =>
+    (Q_leaf n + m n * (2 ^ d - 1)) *
+      (Q_leaf n + m n * (2 ^ d - 1) + 2 ^ d * (Q_FS n + m n))
+  have hKSPoly : PolynomiallyBounded numPoly := by
+    dsimp [numPoly]
     fun_prop
-  let comSlack : ℕ → ℝ≥0 := fun n =>
-    (((qBound n + qBound n * (2 ^ d - 1)) *
-      (qBound n + qBound n * (2 ^ d - 1) + 2 ^ d * (qBound n + qBound n)) : ℕ) : ℝ≥0) *
-      (2 ^ comLen n)⁻¹
-  have hcomSlackNeg : Negligible comSlack := hcomNeg.polynomiallyBounded_mul hKSPoly
+  let comSlack : ℕ → ℝ≥0 := fun n => (numPoly n : ℝ≥0) / (2 : ℝ≥0) ^ comLen n
+  have hcomSlackNeg : Negligible comSlack := Negligible.polynomiallyBounded_div hKSPoly hcomNeg
   have hExtNeg :
       Negligible (fun n => Game.succProbability
         (ProbComp.eval (Conservation.extractedConservationWordGame S H Aext n))) :=
     Conservation.negligible_extractedConservationWordGame S hS H hH hHCR Aext hAext
-  let qFS : ℕ → ℕ := fun n => qBound n + qBound n
-  have hqFSPoly : PolynomiallyBounded qFS := hqPoly.add hqPoly
   let ksBound : ℕ → ℝ≥0 := fun n =>
-    Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
-      (qFS n) (ε_rel n)
-  have hksEq : ∀ n, ksBound n = comSlack n + (qFS n : ℝ≥0) * ε_rel n := fun n => by
-    dsimp only [ksBound, comSlack, qFS, Protocols.VOLE.voleithKSBound]
-    rw [div_eq_mul_inv]
-    push_cast
-    rfl
-  refine ⟨qFS, hqFSPoly,
-    fun n =>
+    Protocols.VOLE.voleithKSBound d (comLen n) (Q_leaf n + m n * (2 ^ d - 1))
+      (Q_FS n + m n) (ε_rel n)
+  have hksEq : ∀ n, ksBound n = comSlack n + ((Q_FS n + m n : ℕ) : ℝ≥0) * ε_rel n :=
+    fun n => voleithKSBound_eq_slack_add d (comLen n) (Q_leaf n) (Q_FS n) (m n) (ε_rel n)
+  refine ⟨fun n =>
       Game.succProbability (Conservation.extractedConservationWordGame S H Aext n).eval +
         comSlack n,
     hExtNeg.add hcomSlackNeg, fun n => ?_⟩
@@ -2052,9 +2043,6 @@ theorem romUnextractedConservationWordGame_succProbability_le_negligible_add
             refine tsum_le_tsum fun ck => ?_
             by_cases hck : ck ∈ (ProbComp.eval (BitString.sampleList n)).support
             · refine mul_le_mul_of_nonneg_left ?_ bot_le
-              have hckLen : ck.length = n :=
-                BitString.length_of_mem_support_uniformList
-                  (by simpa [BitString.eval_sampleList] using hck)
               have hMain := unextractedConservationExperiment_succProbability_le_extracted
                 (wordExpandBit sdLen rowLen expand n) (wordConsDecWitBit rowLen decWit n)
                 (wordChalToIdxBit d chalLen chalToIdx n) (Conservation.wordNoteCom H n ck) Prod.mk
@@ -2062,22 +2050,10 @@ theorem romUnextractedConservationWordGame_succProbability_le_negligible_add
                 (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
                 (hSound n ck)
                 (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck)
-                (m := qBound n) (Q_leaf := qBound n) (Q_FS := qBound n)
-                (fun pk => by
-                  by_cases hpkLen : pk.length ≤ pkBound n
-                  · exact (hcb n ck pk hckLen hpkLen).1
-                  · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
-                    exact OracleComp.IsCostBounded.pure _ _)
-                (fun pk => by
-                  by_cases hpkLen : pk.length ≤ pkBound n
-                  · exact (hcb n ck pk hckLen hpkLen).2.1
-                  · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
-                    exact OracleComp.IsCostBounded.pure _ _)
-                (fun pk => by
-                  by_cases hpkLen : pk.length ≤ pkBound n
-                  · exact (hcb n ck pk hckLen hpkLen).2.2
-                  · simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte]
-                    exact OracleComp.IsCostBounded.pure _ _)
+                (m := m n) (Q_leaf := Q_leaf n) (Q_FS := Q_FS n)
+                (fun pk => (hcb n ck pk).1)
+                (fun pk => (hcb n ck pk).2.1)
+                (fun pk => (hcb n ck pk).2.2)
               have hLhsEq :
                   ((ProbComp.eval (runROMUnextractedConservationWord d sdLen comLen rowLen chalLen
                     expand chalToIdx checkRel S A n ck)).map romConservationAccept) true =
@@ -2108,16 +2084,9 @@ theorem romUnextractedConservationWordGame_succProbability_le_negligible_add
       (romUnextractedConservationWordGame d sdLen comLen rowLen chalLen expand chalToIdx checkRel
           S A n).eval true ≤
         (Conservation.extractedConservationWordGame S H Aext n).eval true +
-          ((comSlack n : ENNReal) + (((qFS n : ℝ≥0) * ε_rel n : ℝ≥0) : ENNReal)) := by
+          ((comSlack n + ((Q_FS n + m n : ℕ) : ℝ≥0) * ε_rel n : ℝ≥0) : ENNReal) := by
     simpa only [hksEq, ENNReal.coe_add] using hle
-  have hnn := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, ENNReal.coe_ne_top⟩⟩) hle'
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-      (ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, ENNReal.coe_ne_top⟩),
-    ENNReal.toNNReal_add ENNReal.coe_ne_top ENNReal.coe_ne_top,
-    ENNReal.toNNReal_coe, ENNReal.toNNReal_coe] at hnn
-  simpa only [Game.succProbability, add_assoc] using hnn
+  exact succProbability_le_add_of_ennreal (PMF.apply_ne_top _ _) hle'
 
 end
 
