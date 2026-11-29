@@ -357,6 +357,30 @@ theorem gramCoeff_def (n d : ℕ) (p : ℝ[X]) :
     gramCoeff n d p = gramInner n p (gramPoly n d) := by
   simp [gramCoeff]
 
+private theorem gramInner_sum_left {ι : Type*} (n : ℕ) (s : Finset ι)
+    (f : ι → ℝ[X]) (q : ℝ[X]) :
+    gramInner n (∑ i ∈ s, f i) q = ∑ i ∈ s, gramInner n (f i) q := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [gramInner]
+  | insert i s his ih =>
+    rw [Finset.sum_insert his, Finset.sum_insert his, gramInner_add_left, ih]
+
+private theorem gramInner_sum_right {ι : Type*} (n : ℕ) (p : ℝ[X]) (s : Finset ι)
+    (f : ι → ℝ[X]) :
+    gramInner n p (∑ i ∈ s, f i) = ∑ i ∈ s, gramInner n p (f i) := by
+  rw [gramInner_symm, gramInner_sum_left]
+  exact Finset.sum_congr rfl fun i _ ↦ gramInner_symm n (f i) p
+
+private theorem gramCoeff_sum_range_eq_zero {n m k : ℕ} (hn : 1 ≤ n) (hm : m < n) (hkm : k ≤ m)
+    (c : ℕ → ℝ) :
+    gramCoeff n m (∑ d ∈ range k, C (c d) * gramPoly n d) = 0 := by
+  rw [gramCoeff, gramInner_sum_left]
+  refine Finset.sum_eq_zero fun d hd ↦ ?_
+  have hdm : d < m := lt_of_lt_of_le (Finset.mem_range.1 hd) hkm
+  rw [gramInner_smul_left, gramInner_gramPoly hn (hdm.trans hm) hm,
+    ite_eq_right_iff.2 (fun h ↦ absurd h hdm.ne), mul_zero]
+
 /-- Unique expansion of any polynomial of degree `≤ k < n` in
 `{gramPoly n 0, ..., gramPoly n k}`. -/
 theorem eq_sum_gramCoeff {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p : ℝ[X]} (hp : p.natDegree ≤ k) :
@@ -376,22 +400,8 @@ theorem eq_sum_gramCoeff {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p : ℝ[X]} (h
     by_cases hpdeg : p.natDegree ≤ k
     · have hih := ih (Nat.lt_of_succ_lt hk) hpdeg
       have horth : gramCoeff n (k + 1) p = 0 := by
-        rw [gramCoeff]
-        conv_lhs => rw [hih]
-        have hsum_add (s : Finset ℕ) (f : ℕ → ℝ[X]) (hf : ∀ d ∈ s, d < k + 1) :
-            gramInner n (∑ d ∈ s, f d) (gramPoly n (k + 1)) =
-              ∑ d ∈ s, gramInner n (f d) (gramPoly n (k + 1)) := by
-          clear hih
-          induction s using Finset.induction_on with
-          | empty => simp [gramInner]
-          | insert d s hds ihs =>
-            rw [Finset.sum_insert hds, Finset.sum_insert hds, gramInner_add_left,
-              ihs fun d' hd' ↦ hf d' (Finset.mem_insert_of_mem hd')]
-        rw [hsum_add _ _ fun d hd ↦ Finset.mem_range.1 hd]
-        refine Finset.sum_eq_zero fun d hd ↦ ?_
-        have hdk : d < k + 1 := Finset.mem_range.1 hd
-        rw [gramInner_smul_left, gramInner_gramPoly hn (hdk.trans hk) hk,
-          ite_eq_right_iff.2 (fun h ↦ absurd h hdk.ne), mul_zero]
+        rw [hih]
+        exact gramCoeff_sum_range_eq_zero hn hk le_rfl _
       rw [Finset.sum_range_succ, horth, map_zero, zero_mul, add_zero]
       exact hih
     · have hp_eq : p.natDegree = k + 1 := by omega
@@ -431,20 +441,8 @@ theorem eq_sum_gramCoeff {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p : ℝ[X]} (h
       have hpc : gramCoeff n (k + 1) p = c := by
         have hpq : p = q + C c * gramPoly n (k + 1) := by dsimp [q]; ring
         have hq0 : gramCoeff n (k + 1) q = 0 := by
-          rw [gramCoeff]
-          conv_lhs => rw [hih]
-          have hsum_add (s : Finset ℕ) (f : ℕ → ℝ[X]) :
-              gramInner n (∑ d ∈ s, f d) (gramPoly n (k + 1)) =
-                ∑ d ∈ s, gramInner n (f d) (gramPoly n (k + 1)) := by
-            induction s using Finset.induction_on with
-            | empty => simp [gramInner]
-            | insert d s hds ihs =>
-              rw [Finset.sum_insert hds, Finset.sum_insert hds, gramInner_add_left, ihs]
-          rw [hsum_add]
-          refine Finset.sum_eq_zero fun d hd ↦ ?_
-          have hdk : d < k + 1 := Finset.mem_range.1 hd
-          rw [gramInner_smul_left, gramInner_gramPoly hn (hdk.trans hk) hk,
-            ite_eq_right_iff.2 (fun h ↦ absurd h hdk.ne), mul_zero]
+          rw [hih]
+          exact gramCoeff_sum_range_eq_zero hn hk le_rfl _
         rw [gramCoeff, hpq, gramInner_add_left, gramInner_smul_left,
           gramInner_gramPoly hn hk hk, ite_eq_left_iff.2 (fun h ↦ absurd rfl h), mul_one]
         change gramCoeff n (k + 1) q + c = c
@@ -547,22 +545,8 @@ private theorem gramPoly_eval_neg_dinPoint {n d : ℕ} (hn : 1 ≤ n) (hd : d < 
         natDegree_neg, natDegree_X, mul_one]
     have he_exp := eq_sum_gramCoeff hn (he.trans hd) he_deg.le
     have hinner_orth : gramInner n (gramPoly n d) ((gramPoly n e).comp (-X)) = 0 := by
-      rw [he_exp]
-      have hsum_add (s : Finset ℕ) (f : ℕ → ℝ[X]) (hf : ∀ r ∈ s, r < e + 1) :
-          gramInner n (gramPoly n d) (∑ r ∈ s, f r) =
-            ∑ r ∈ s, gramInner n (gramPoly n d) (f r) := by
-        induction s using Finset.induction_on with
-        | empty => simp [gramInner]
-        | insert r s hrs ihs =>
-          rw [Finset.sum_insert hrs, Finset.sum_insert hrs, gramInner_symm, gramInner_add_left,
-            gramInner_symm (p := f r), gramInner_symm (p := ∑ x ∈ s, f x),
-            ihs fun r' hr' ↦ hf r' (Finset.mem_insert_of_mem hr')]
-      rw [hsum_add _ _ fun r hr ↦ Finset.mem_range.1 hr]
-      refine Finset.sum_eq_zero fun r hr ↦ ?_
-      have hr_lt : r < e + 1 := Finset.mem_range.1 hr
-      rw [gramInner_symm, gramInner_smul_left,
-        gramInner_gramPoly hn (by omega) hd,
-        ite_eq_right_iff.2 (fun h ↦ absurd h (by omega)), mul_zero]
+      rw [he_exp, gramInner_symm]
+      exact gramCoeff_sum_range_eq_zero hn hd (by omega) _
     simpa [gramInner] using hinner_orth
   have hq_eq : q = C (gramCoeff n d q) * gramPoly n d := by
     conv_lhs => rw [hq_exp, Finset.sum_range_succ]
@@ -644,21 +628,8 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
       omega
     have hxe_exp := eq_sum_gramCoeff hn he1 hxe_deg
     have horth : gramInner n (gramPoly n d) (X * gramPoly n e) = 0 := by
-      rw [hxe_exp]
-      have hsum_add (s : Finset ℕ) (f : ℕ → ℝ[X]) :
-          gramInner n (gramPoly n d) (∑ r ∈ s, f r) =
-            ∑ r ∈ s, gramInner n (gramPoly n d) (f r) := by
-        induction s using Finset.induction_on with
-        | empty => simp [gramInner]
-        | insert r s hrs ihs =>
-          rw [Finset.sum_insert hrs, Finset.sum_insert hrs, gramInner_symm, gramInner_add_left,
-            gramInner_symm (p := f r), gramInner_symm (p := ∑ x ∈ s, f x), ihs]
-      rw [hsum_add]
-      refine Finset.sum_eq_zero fun r hr ↦ ?_
-      have hr_lt : r < e + 2 := Finset.mem_range.1 hr
-      rw [gramInner_symm, gramInner_smul_left,
-        gramInner_gramPoly hn (by omega) (Nat.lt_of_succ_lt hd),
-        ite_eq_right_iff.2 (fun h ↦ absurd h (by omega)), mul_zero]
+      rw [hxe_exp, gramInner_symm]
+      exact gramCoeff_sum_range_eq_zero hn (Nat.lt_of_succ_lt hd) (by omega) _
     rw [hswap, horth, mul_zero]
   have hcoeff_d : gramCoeff n d p = 0 := by
     simp only [gramCoeff, p]
@@ -759,24 +730,12 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
         field_simp
       have hinner_eq : gramInner n (gramPoly n d) (X * gramPoly n (d - 1)) =
           (2 * gramAlpha n (d - 1))⁻¹ := by
-        rw [hx_exp]
-        have hsum_add (s : Finset ℕ) (f : ℕ → ℝ[X]) :
-            gramInner n (gramPoly n d) (∑ r ∈ s, f r) =
-              ∑ r ∈ s, gramInner n (gramPoly n d) (f r) := by
-          induction s using Finset.induction_on with
-          | empty => simp [gramInner]
-          | insert r s hrs ihs =>
-            rw [Finset.sum_insert hrs, Finset.sum_insert hrs, gramInner_symm, gramInner_add_left,
-              gramInner_symm (p := f r), gramInner_symm (p := ∑ x ∈ s, f x), ihs]
-        rw [hsum_add, Finset.sum_range_succ]
+        rw [hx_exp, gramInner_sum_right, Finset.sum_range_succ]
         have hlow : ∑ r ∈ range d,
             gramInner n (gramPoly n d)
-              (C (gramCoeff n r (X * gramPoly n (d - 1))) * gramPoly n r) = 0 :=
-          Finset.sum_eq_zero fun r hr ↦ by
-            have hrd : r < d := Finset.mem_range.1 hr
-            rw [gramInner_symm, gramInner_smul_left,
-              gramInner_gramPoly hn (hrd.trans (Nat.lt_of_succ_lt hd)) (Nat.lt_of_succ_lt hd),
-              ite_eq_right_iff.2 (fun h ↦ absurd h hrd.ne), mul_zero]
+              (C (gramCoeff n r (X * gramPoly n (d - 1))) * gramPoly n r) = 0 := by
+          rw [← gramInner_sum_right, gramInner_symm]
+          exact gramCoeff_sum_range_eq_zero hn (Nat.lt_of_succ_lt hd) le_rfl _
         rw [hlow, zero_add, gramInner_symm, gramInner_smul_left,
           gramInner_gramPoly hn (Nat.lt_of_succ_lt hd) (Nat.lt_of_succ_lt hd),
           ite_eq_left_iff.2 (fun h ↦ absurd rfl h), mul_one]
