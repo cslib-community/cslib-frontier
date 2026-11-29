@@ -12,6 +12,61 @@ public import CslibFrontier.DataStructure.BPlusTree.Range
 
 /-!
 # Comparison cost of B+-tree closed-interval queries
+
+`rangeQ` instantiates `rangeM` in CSLib's query-complexity framework, at `FreeM (LEQuery α)` with
+the comparison query `LEQuery.ask` and the trivial `visit := pure ()`, so that every key
+comparison is a query and node visits are free. `eval_rangeQ` identifies its value under
+`BTree.orderOracle` with `range`, through the transfer lemma `map_rangeM`.
+
+## The constants
+
+* At an interior node the walk compares each separator it reaches with both bounds: two
+  comparisons per separator reached.
+* In a leaf the scan compares keys with `lo` up to and including the first key that is not below
+  `lo`, and then keys with `hi` from that key up to and including the first key above `hi`. A
+  leaf of `n` entries costs at most `n + 1` comparisons, exactly `n + 1` when `n ≥ 1` and all of
+  its keys lie in the interval, and none when it is empty.
+* A separator is not an entry, so nothing returned pays for its two comparisons. A returned leaf
+  of `n` entries costs `n + 1` and the separator before it two, and `n + 3 ≤ 4 * n`: four
+  comparisons per returned entry. A subtree with `k ≥ 1` entries, all in the interval, costs at
+  most `4 * k - 2`. That count is attained when every leaf holds one entry, which `t = 2`
+  allows, so no constant below four per entry holds; the test module
+  `CslibFrontierTests.BPlusTreeComparisons` has such a tree.
+* The rest is charged to two boundary paths. On the path towards `lo` the walk can pass all of
+  the at most `2 * t - 1` separators of a node, `2 * (2 * t - 1)` comparisons per level. On the
+  path towards `hi` one separator above `hi` stops the walk at each level, two comparisons per
+  level. A leaf has height `1`, so the scans of the two boundary leaves are inside the `height`
+  term.
+
+`countQueries_rangeQ_le` adds these up: at most `4 * t * height + 4 * k` comparisons on a
+well-formed tree, where `k` is the length of the output. It is proved through three auxiliary
+bounds by recursion on the tree: for a subtree whose entries all lie in the interval, for one
+whose keys are all at least `lo`, and for the general case with a per-level charge.
+
+The classic B-tree's bound is `4 * t * height + 2 * k` (`BTree.countQueries_rangeQ_of_occupied`):
+there a separator inside the interval is itself a returned entry and pays for its two
+comparisons.
+
+The bound is stated at the order's oracle only: under another oracle the output is not the
+output under `≤`, so a bound in its length is not meaningful. It counts comparisons, not page
+reads. A bound in the number of leaves of the run of `range_eq_flatten_run` belongs to a store
+with chained leaves, which this file does not model.
+
+## Main definitions
+
+* `rangeQ`: B+-tree closed-interval query counting comparisons.
+
+## Main results
+
+* `eval_rangeQ`: the value of `rangeQ` at the order's oracle is `range`.
+* `countQueries_rangeQ_le`: on a well-formed tree `rangeQ` asks at most
+  `4 * t * tr.height + 4 * (range lo hi tr).length` comparisons.
+
+## References
+
+The bound and its constants are original to this repository.
+[T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to Algorithms*,
+Chapter 18][CLRS2009] treats classic B-trees only.
 -/
 
 public section

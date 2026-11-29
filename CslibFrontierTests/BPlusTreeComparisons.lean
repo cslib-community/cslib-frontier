@@ -13,11 +13,14 @@ public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Range
 /-!
 # B+-tree comparison cost examples
 
-Checked examples for the comparison counts of the point queries of
+Checked examples for the comparison counts of the point queries and the closed-interval query of
 `Cslib.DataStructure.BPlusTree`: values and the transfer lemmas under the order's oracle; counts
 on a tree where the lookup and rank bounds are attained, on a root that is a leaf, on a node
 with no separators, on predecessor and successor searches that take the sibling fallback, and
-under two oracles that are not orders; and the bounds applied to a well-formed tree.
+under two oracles that are not orders; and the bounds applied to a well-formed tree. For the
+closed-interval query: values and counts on an empty interval, on intervals disjoint from the
+keys, at a separator that is not a key and on a root that is a leaf, and a tree of singleton
+leaves on which the count per returned entry is attained.
 -/
 
 public section
