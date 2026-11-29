@@ -37,8 +37,6 @@ This is the word-interface and certificate layer that a computational realizatio
 needs. The statement that the signature protocol realizes `fsig` for an unforgeable scheme, in
 the sense of `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` between `sigSource` and
 `sigTarget`, and its converse are not proved here; they are tracked in #6043, #5293 and #8377.
-The only closeness statement of this module, `sig_close_of_corruptSigner`, is for a corrupted
-signer, where the two output laws are equal.
 
 ## Main definitions
 
@@ -55,13 +53,12 @@ signer, where the two output laws are equal.
   bounded.
 * `Cslib.Crypto.Protocols.UC.compSim_sigSim_isPPT`: the simulator composed with a strict
   polynomial-time adversary is a strict polynomial-time adversary for `fsig`.
-* `Cslib.Crypto.Protocols.UC.sig_close_of_corruptSigner`: with a corrupted signer, the protocol
-  with an adversary and `fsig` with the composed simulator are computationally close.
 
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), Section 3: the signature functionality.
+  (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Sections 2.2 and 2.3: the
+  signature functionality and its CMA equivalence.
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 3.2: polynomial time in
   the UC framework. The word model, the certificates and the profiles are constructions of this
   library.
@@ -107,6 +104,10 @@ private def verifyRequest : SigIdealR → Option (List Bool × List Bool × List
   | .inr (.verifyPending req) => req
   | _ => none
 
+/-- The pending verification triple of a backdoor reply, defaulting to empty words. -/
+private def verifyTriple (r : SigIdealR) : List Bool × List Bool × List Bool :=
+  (verifyRequest r).getD ([], [], [])
+
 /-- The query that `sigSim` sends on an input of a corrupted party; the value on a scheduling
 query is not used. -/
 private def simForward : SigRealQ → SigIdealQ :=
@@ -131,9 +132,8 @@ private def simTick (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool ×
   | .tickVerify => do
     let r ← simCall limit (Sum.inr SigBackQ.pollVerify)
     if (verifyRequest r).isSome then
-      (fun _ => ()) <$> simCall limit (Sum.inr (SigBackQ.deliverVerify
-        (S.verify ((verifyRequest r).getD ([], [], [])).1
-          ((verifyRequest r).getD ([], [], [])).2.1 ((verifyRequest r).getD ([], [], [])).2.2)))
+      let (pk, msg, sig) := verifyTriple r
+      (fun _ => ()) <$> simCall limit (Sum.inr (SigBackQ.deliverVerify (S.verify pk msg sig)))
     else pure ()
 
 /-- The reply of an activation of `sigSim S` with the key pair `keys`, at the word level, with
@@ -177,9 +177,9 @@ private theorem lowerWith_sigSim_handle (S : WordSignatureScheme) (κ : ℕ) (C 
     refine bind_congr fun r => ?_
     rcases r with o | (b | m | (_ | ⟨pk', msg, sig⟩) | _) <;>
       simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map,
-        ProbOracleComp.simulate_query, verifyRequest, Option.isSome_none, Option.isSome_some,
-        Bool.false_eq_true, ↓reduceIte, Option.getD_some, bind_pure_comp, map_pure,
-        Functor.map_map] <;> rfl
+        ProbOracleComp.simulate_query, verifyTriple, verifyRequest, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ↓reduceIte, Option.getD_some, bind_pure_comp,
+        map_pure, Functor.map_map] <;> rfl
 
 /-! ### Polynomial-time pieces -/
 
@@ -348,23 +348,26 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
   have hverify : IsOraclePPTOn E (encPair encBits encBits)
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickVerify) := by
-    let trip := fun a : T × SigIdealR => (verifyRequest a.2).getD ([], [], [])
-    have htrip : ComputableInPolyTime trip (encPair E rE)
+    have htrip : ComputableInPolyTime (fun a : T × SigIdealR => verifyTriple a.2) (encPair E rE)
         (encPair encBits (encPair encBits encBits)) :=
       (ComputableInPolyTime.optionGetD _).comp
         ((computable_verifyRequest.comp (ComputableInPolyTime.snd E rE)).prod
           (ComputableInPolyTime.const ([], [], [])))
     have hrest := (ComputableInPolyTime.snd encBits (encPair encBits encBits)).comp htrip
     have hverdict : ComputableInPolyTime
-        (fun a : T × SigIdealR => S.verify (trip a).1 (trip a).2.1 (trip a).2.2)
+        (fun a : T × SigIdealR =>
+          let (pk, msg, sig) := verifyTriple a.2
+          S.verify pk msg sig)
         (encPair E rE) encBool :=
       S.computableInPolyTime_verify_comp
         ((ComputableInPolyTime.fst encBits (encPair encBits encBits)).comp htrip)
         ((ComputableInPolyTime.fst encBits encBits).comp hrest)
         ((ComputableInPolyTime.snd encBits encBits).comp hrest)
     have hyes : IsOraclePPTOn (encPair E rE) encUnit
-        (fun a : T × SigIdealR => (fun _ => ()) <$> simCall (lim a.1)
-          (Sum.inr (SigBackQ.deliverVerify (S.verify (trip a).1 (trip a).2.1 (trip a).2.2)))) :=
+        (fun a : T × SigIdealR =>
+          let (pk, msg, sig) := verifyTriple a.2
+          (fun _ => ()) <$> simCall (lim a.1)
+            (Sum.inr (SigBackQ.deliverVerify (S.verify pk msg sig)))) :=
       (isOraclePPTOn_simCall (computable_deliverVerify.comp hverdict)
         (hlim.comp (ComputableInPolyTime.fst E rE))).map hunit
     exact hpoll (Sum.inr SigBackQ.pollVerify)
@@ -408,6 +411,18 @@ private theorem wordHandle_sigSim (S : WordSignatureScheme) (p : PPTParam 2)
       (sigRealNetPort.queryDecoder.decode request.2) (sigKeyCodec.decode state))).trans
     (Functor.map_map _ _ _)
 
+/-- Every supported lowered activation of `sigSim S` leaves its key pair unchanged. -/
+private theorem sigSim_lowerWith_snd_eq (S : WordSignatureScheme) (κ : ℕ)
+    (C : Finset (Fin 2)) (limit : ℕ) (q : SigRealQ) (s : (sigSim S κ C).State)
+    {y : SigRealR × (sigSim S κ C).State}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net sigIdealNetPort)
+      limit (((sigSim S κ C).handle q).run s))) :
+    y.2 = s := by
+  have hmem := (congrArg (fun prog => y ∈ OracleComp.support prog)
+    (lowerWith_sigSim_handle S κ C limit q s)).mp hy
+  obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
+  rfl
+
 /-! ### The certificate -/
 
 /-- Library construction (no cited definition): the strict polynomial-time certificate of the
@@ -430,11 +445,10 @@ def sigSimCertificate (S : WordSignatureScheme) :
   growth _ _ := 0
   growth_poly := PolyBounded.const 0
   preserve := fun p request s result hresult => by
-    have hmem := (congrArg
-      (fun prog : WordOracleComp Unit (List Bool × List Bool) => result ∈ OracleComp.support prog)
-      (wordHandle_sigSim S p request (sigKeyCodec.enc s))).mp hresult
-    obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
-    exact le_of_eq (congrArg (fun k => (sigKeyCodec.enc k).length) (sigKeyCodec.decode_enc s))
+    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+    have hy2 := sigSim_lowerWith_snd_eq S p.secParam p.corrupted p.replyBound _ _ hy
+    exact le_of_eq (congrArg (fun k : List Bool × List Bool => (sigKeyCodec.enc k).length)
+      (hy2.trans (sigKeyCodec.decode_enc s)))
 
 /-- Library infrastructure (no cited result): every reply of `sigSim S` has length bounded by a
 polynomial in the encoded parameter alone. The reply to an input of a corrupted party is the
@@ -471,9 +485,7 @@ private theorem sigSim_boundedState (S : WordSignatureScheme) (p : PPTParam 2)
       p.replyBound (((sigSim S p.secParam p.corrupted).handle q).run s))) :
     (((sigSimCertificate S).codec p.secParam p.corrupted).enc y.2).length ≤
       max 0 (((sigSimCertificate S).codec p.secParam p.corrupted).enc s).length := by
-  have hmem := (congrArg (fun prog => y ∈ OracleComp.support prog)
-    (lowerWith_sigSim_handle S p.secParam p.corrupted p.replyBound q s)).mp hy
-  obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
+  rw [sigSim_lowerWith_snd_eq S p.secParam p.corrupted p.replyBound q s hy]
   exact le_max_right _ _
 
 /-- Library infrastructure (no cited result): the simulator `sigSim S` composed with a strict
@@ -520,18 +532,5 @@ Adversaries are encoded at `sigIdealNetPort`, with no further condition on them 
   network := sigIdealNetPort
   adversary _ := True
   tester _ _ _ := True
-
-/-! ### The corrupted signer -/
-
-/-- Library infrastructure (no cited result): when the signer is corrupted, the execution of the
-signature protocol with any adversary `A` and the execution of `fsig` with the simulator
-`compSim (sigSim S) A` are computationally close for every environment, with no assumption on
-`S`, because their output laws are equal (`eval_exec_sigProtocol_of_mem`). -/
-theorem sig_close_of_corruptSigner (S : WordSignatureScheme) {Q R : Type}
-    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R) {C : Finset (Fin 2)}
-    (hC : (0 : Fin 2) ∈ C) (Z : Environment 2 SigInput SigOutput Q R) :
-    Computational.Close (exec (sigProtocol S) A C Z)
-      (exec fsig.toProtocol (compSim (sigSim S) A) C Z) :=
-  Computational.Close.of_eval_eq (eval_exec_sigProtocol_of_mem S A hC Z)
 
 end Cslib.Crypto.Protocols.UC

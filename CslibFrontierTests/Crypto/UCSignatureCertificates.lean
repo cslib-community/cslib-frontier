@@ -117,8 +117,8 @@ example : sigIOPort.replyDecoder.decode [true, true] = .verified false ∧
 /-- A scheduling word with trailing bits. -/
 example : sigTickPort.queryDecoder.decode [true, false, true] = .tickSign := rfl
 
-/-- Every word decodes to `()`. -/
-example : sigUnitDecoder.decode [true, false] = () := rfl
+/-- Every word decodes to `()` through the shared total unit decoder. -/
+example : sigTickPort.replyDecoder.decode [true, false] = () := rfl
 
 /-- Backdoor queries: the empty word, and a delivery whose key is missing. -/
 example : sigBackPort.queryDecoder.decode [] = .pollKeyGen ∧
@@ -174,6 +174,6 @@ example (S : WordSignatureScheme) {Q R : Type} (ctl : WordPort Q R)
       (sigTarget Q R) (sigProtocol S) fsig.toProtocol A (compSim (sigSim S) A) where
   eligible := ⟨compSim_sigSim_isPPT S hA, trivial⟩
   carry _ _ h := ⟨h.1, trivial⟩
-  close _ Z h := sig_close_of_corruptSigner S A h.2 Z
+  close _ Z h := Computational.Close.of_eval_eq (eval_exec_sigProtocol_of_mem S A h.2 Z)
 
 end Cslib.Crypto.Protocols.UC.SignatureCertificatesTests

@@ -12,6 +12,7 @@ public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -193,7 +194,8 @@ theorem isSinglePeaked_iff_convex (R : WeakRanking (Set.Icc a b)) (p : Set.Icc a
      (∀ {x y : Set.Icc a b}, (x : ℝ) < y → (y : ℝ) ≤ p → R.Prefers y x)) ↔
     ∀ (x : Set.Icc a b), x ≠ p → ∀ (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t < 1),
       R.Prefers ⟨t * x + (1 - t) * p,
-        ⟨by nlinarith [x.2.1, p.2.1], by nlinarith [x.2.2, p.2.2]⟩⟩ x := by
+        ⟨by nlinarith [x.property.1, p.property.1],
+          by nlinarith [x.property.2, p.property.2]⟩⟩ x := by
   refine ⟨fun ⟨hR, hL⟩ x hx t ht0 ht1 => ?_, fun hconv => ?_⟩
   · rcases lt_or_gt_of_ne (fun h => hx (Subtype.ext h)) with hlt | hgt
     · exact hL (by nlinarith) (by nlinarith)
@@ -215,7 +217,8 @@ theorem isSinglePeaked_iff_convex (R : WeakRanking (Set.Icc a b)) (p : Set.Icc a
           rw [ht_eq]
           exact (div_lt_one (by linarith)).mpr (by linarith)
       have hy_eq : (⟨t * x + (1 - t) * p,
-          ⟨by nlinarith [x.2.1, p.2.1], by nlinarith [x.2.2, p.2.2]⟩⟩ : Set.Icc a b) = y := by
+          ⟨by nlinarith [x.property.1, p.property.1],
+            by nlinarith [x.property.2, p.property.2]⟩⟩ : Set.Icc a b) = y := by
         ext
         dsimp [t]
         field_simp [hne]; ring
@@ -366,7 +369,7 @@ def leftExtreme (hab : a ≤ b) : Preference a b where
       trans := fun _ _ _ h1 h2 => h1.trans h2 }
   peak := ⟨a, le_rfl, hab⟩
   prefers_of_between_right := fun _ hyx => not_le_of_gt hyx
-  prefers_of_between_left := fun {x y} hxy hyp => by linarith [x.2.1]
+  prefers_of_between_left := fun {x y} hxy hyp => by linarith [x.property.1]
 
 /-- The unique single-peaked preference with peak at the right endpoint `b`
 ([SchummerVohra2007], §10.2.1, p. 247, `⪰^1`). -/
@@ -376,7 +379,7 @@ def rightExtreme (hab : a ≤ b) : Preference a b where
       total := fun x y => le_total _ _
       trans := fun _ _ _ h1 h2 => h2.trans h1 }
   peak := ⟨b, hab, le_rfl⟩
-  prefers_of_between_right := fun {x y} hpy hyx => by linarith [x.2.2]
+  prefers_of_between_right := fun {x y} hpy hyx => by linarith [x.property.2]
   prefers_of_between_left := fun hxy _ => not_le_of_gt hxy
 
 @[simp] theorem leftExtreme_peak (hab : a ≤ b) :
@@ -401,8 +404,8 @@ theorem eq_leftExtreme_of_peak_eq {hab : a ≤ b} {R : Preference a b}
     (hpeak : R.peak = ⟨a, le_rfl, hab⟩) : R = leftExtreme hab := by
   ext x y
   exact ⟨fun hxy => not_lt.mp fun hyx =>
-    R.prefers_of_between_right (by simpa only [hpeak] using y.2.1) hyx hxy,
-    fun hxy => R.atLeast_of_between_right (by simpa only [hpeak] using x.2.1) hxy⟩
+    R.prefers_of_between_right (by simpa only [hpeak] using y.property.1) hyx hxy,
+    fun hxy => R.atLeast_of_between_right (by simpa only [hpeak] using x.property.1) hxy⟩
 
 /-- There is a unique single-peaked preference with peak at the right endpoint `b`
 ([SchummerVohra2007], §10.2.1, p. 247). -/
@@ -410,8 +413,8 @@ theorem eq_rightExtreme_of_peak_eq {hab : a ≤ b} {R : Preference a b}
     (hpeak : R.peak = ⟨b, hab, le_rfl⟩) : R = rightExtreme hab := by
   ext x y
   exact ⟨fun hxy => not_lt.mp fun hlt =>
-    R.prefers_of_between_left hlt (by simpa only [hpeak] using y.2.2) hxy,
-    fun hxy => R.atLeast_of_between_left hxy (by simpa only [hpeak] using x.2.2)⟩
+    R.prefers_of_between_left hlt (by simpa only [hpeak] using y.property.2) hxy,
+    fun hxy => R.atLeast_of_between_left hxy (by simpa only [hpeak] using x.property.2)⟩
 
 end Preference
 
@@ -523,18 +526,15 @@ theorem isParetoOptimal_iff_peaks_bounds [Finite ι] [Nonempty ι] :
     f.IsParetoOptimal ↔
       ∀ P : Profile ι a b,
         (∃ i : ι, ((P i).peak : ℝ) ≤ f P) ∧ (∃ j : ι, (f P : ℝ) ≤ (P j).peak) := by
-  let _ := Fintype.ofFinite ι
   refine ⟨fun hPO P => ⟨?_, ?_⟩, fun hbounds P x hpref => ?_⟩
   · by_contra! h
-    obtain ⟨i₀, _, hi₀⟩ :=
-      Finset.exists_min_image Finset.univ (fun i => ((P i).peak : ℝ)) Finset.univ_nonempty
+    obtain ⟨i₀, hi₀⟩ := Finite.exists_min (fun i => ((P i).peak : ℝ))
     exact hPO P (P i₀).peak fun i =>
-      (P i).prefers_of_between_left (h i₀) (hi₀ i (Finset.mem_univ i))
+      (P i).prefers_of_between_left (h i₀) (hi₀ i)
   · by_contra! h
-    obtain ⟨j₀, _, hj₀⟩ :=
-      Finset.exists_max_image Finset.univ (fun i => ((P i).peak : ℝ)) Finset.univ_nonempty
+    obtain ⟨j₀, hj₀⟩ := Finite.exists_max (fun i => ((P i).peak : ℝ))
     exact hPO P (P j₀).peak fun i =>
-      (P i).prefers_of_between_right (hj₀ i (Finset.mem_univ i)) (h j₀)
+      (P i).prefers_of_between_right (hj₀ i) (h j₀)
   · obtain ⟨⟨i, hi⟩, ⟨j, hj⟩⟩ := hbounds P
     rcases lt_trichotomy (x : ℝ) (f P) with hlt | heq | hgt
     · exact (P j).prefers_asymm ((P j).prefers_of_between_left hlt hj) (hpref j)
@@ -585,40 +585,37 @@ pp. 245–246). -/
 theorem IsStrategyProof.isParetoOptimal_of_isUnanimous [Finite ι] [Nonempty ι]
     (hf : f.IsStrategyProof) (hU : f.IsUnanimous) : f.IsParetoOptimal := by
   classical
-  let _ := Fintype.ofFinite ι
+  have eq_peak (P Q : Profile ι a b) (p : Set.Icc a b) (hpeak : ∀ i, (Q i).peak = p)
+      (hcmp : ∀ i, P i ≠ Q i → ∀ y,
+        (P i).AtLeast (f P) y → (Q i).AtLeast y (f P) → y = f P) : f P = p :=
+    (hf.eq_of_update_comparisons rfl hcmp).symm.trans (hU Q p hpeak)
   refine isParetoOptimal_iff_peaks_bounds.mpr fun P => ⟨?_, ?_⟩
   · by_contra! h
-    obtain ⟨i₀, _, hi₀⟩ :=
-      Finset.exists_min_image Finset.univ (fun i => ((P i).peak : ℝ)) Finset.univ_nonempty
+    obtain ⟨i₀, hi₀⟩ := Finite.exists_min (fun i => ((P i).peak : ℝ))
     let p₁ := (P i₀).peak
     let Q : Profile ι a b := fun _ => Preference.preferLeft p₁
-    have hQ : f Q = f P := by
-      apply hf.eq_of_update_comparisons (P := P) rfl
-      intro i _ y hsp1 hsp2
-      have hy_ge : (f P : ℝ) ≤ y := not_lt.mp fun hlt =>
-        (Q i).prefers_of_between_left hlt (h i₀).le hsp2
-      have hy_le : (y : ℝ) ≤ p₁ := not_lt.mp fun hgt =>
-        Preference.preferLeft_prefers_of_le_of_gt (h i₀).le hgt hsp2
-      exact Subtype.ext <| le_antisymm (not_lt.mp fun hgt =>
-        (P i).prefers_of_between_left hgt (hy_le.trans (hi₀ i (Finset.mem_univ i))) hsp1) hy_ge
-    linarith [h i₀,
-      congrArg Subtype.val (hQ.symm.trans (hU Q p₁ fun _ => Preference.preferLeft_peak p₁))]
+    refine (h i₀).ne (congrArg Subtype.val ?_)
+    refine eq_peak P Q p₁ (fun _ => Preference.preferLeft_peak p₁) ?_
+    intro i _ y hsp1 hsp2
+    have hy_ge : (f P : ℝ) ≤ y := not_lt.mp fun hlt =>
+      (Q i).prefers_of_between_left hlt (h i₀).le hsp2
+    have hy_le : (y : ℝ) ≤ p₁ := not_lt.mp fun hgt =>
+      Preference.preferLeft_prefers_of_le_of_gt (h i₀).le hgt hsp2
+    exact Subtype.ext <| le_antisymm (not_lt.mp fun hgt =>
+      (P i).prefers_of_between_left hgt (hy_le.trans (hi₀ i)) hsp1) hy_ge
   · by_contra! h
-    obtain ⟨j₀, _, hj₀⟩ :=
-      Finset.exists_max_image Finset.univ (fun i => ((P i).peak : ℝ)) Finset.univ_nonempty
+    obtain ⟨j₀, hj₀⟩ := Finite.exists_max (fun i => ((P i).peak : ℝ))
     let pₙ := (P j₀).peak
     let Q : Profile ι a b := fun _ => Preference.preferRight pₙ
-    have hQ : f Q = f P := by
-      apply hf.eq_of_update_comparisons (P := P) rfl
-      intro i _ y hsp1 hsp2
-      have hy_le : (y : ℝ) ≤ f P := not_lt.mp fun hgt =>
-        (Q i).prefers_of_between_right (h j₀).le hgt hsp2
-      have hy_ge : (pₙ : ℝ) ≤ y := not_lt.mp fun hlt =>
-        Preference.preferRight_prefers_of_ge_of_lt (h j₀).le hlt hsp2
-      exact Subtype.ext <| le_antisymm hy_le (not_lt.mp fun hlt =>
-        (P i).prefers_of_between_right ((hj₀ i (Finset.mem_univ i)).trans hy_ge) hlt hsp1)
-    linarith [h j₀,
-      congrArg Subtype.val (hQ.symm.trans (hU Q pₙ fun _ => Preference.preferRight_peak pₙ))]
+    refine (h j₀).ne' (congrArg Subtype.val ?_)
+    refine eq_peak P Q pₙ (fun _ => Preference.preferRight_peak pₙ) ?_
+    intro i _ y hsp1 hsp2
+    have hy_le : (y : ℝ) ≤ f P := not_lt.mp fun hgt =>
+      (Q i).prefers_of_between_right (h j₀).le hgt hsp2
+    have hy_ge : (pₙ : ℝ) ≤ y := not_lt.mp fun hlt =>
+      Preference.preferRight_prefers_of_ge_of_lt (h j₀).le hlt hsp2
+    exact Subtype.ext <| le_antisymm hy_le (not_lt.mp fun hlt =>
+      (P i).prefers_of_between_right ((hj₀ i).trans hy_ge) hlt hsp1)
 
 /-- **Lemma 10.1** ([SchummerVohra2007], §10.2, pp. 245–246): for a strategy-proof rule on
 single-peaked preferences, surjectivity is equivalent to unanimity. -/
@@ -653,7 +650,7 @@ theorem IsStrategyProof.isClosed_optionSet (hf : f.IsStrategyProof)
   intro z hz
   have hsub : Subtype.val '' f.optionSet P i ⊆ Set.Icc a b := by
     rintro _ ⟨x, -, rfl⟩
-    exact x.2
+    exact x.property
   let zPt : Set.Icc a b := ⟨z, isClosed_Icc.closure_subset_iff.mpr hsub hz⟩
   have hopt_upd : ∀ {R' : Preference a b} {y : Set.Icc a b}, y ∈ f.optionSet P i →
       R'.AtLeast (f (Function.update P i R')) y := by
@@ -830,7 +827,7 @@ theorem IsStrategyProof.isPeaksOnly_of_surjective [Finite ι]
   symm
   refine Function.update_induction (x := P) (y := Q) (P := fun R => f R = f P) rfl
     fun R _ hR i hRi _ => ?_
-  have hab : a ≤ b := (P i).peak.2.1.trans (P i).peak.2.2
+  have hab : a ≤ b := (P i).peak.property.1.trans (P i).peak.property.2
   have h1 := hf.apply_update_eq_clamp hsurj R i (Q i) hab
   have h2 := hf.apply_update_eq_clamp hsurj R i (P i) hab
   have hupd : Function.update R i (P i) = R := hRi ▸ Function.update_eq_self i R

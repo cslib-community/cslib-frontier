@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RelabelToFront
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Time
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
@@ -199,9 +200,9 @@ theorem maxFlowValue_le (inst : Instance) :
 
 theorem length_answerWords (inst : Instance) :
     inst.answerWords.length = 1 + inst.n + inst.n * inst.n := by
-  simp only [answerWords, List.length_cons, List.length_append, List.length_map,
-    List.length_finRange, List.length_flatMap, List.map_const', List.sum_replicate,
-    smul_eq_mul]
+  rw [answerWords, List.length_cons, List.length_append, List.length_map,
+    List.length_flatMap_of_forall_length_eq (k := inst.n) (fun _ _ => by simp),
+    List.length_finRange]
   omega
 
 private theorem init_mem_n {r : ℕ} (inst : Instance) :
@@ -1334,17 +1335,16 @@ private theorem initNonTermCode_spec (inst : Instance) {w : ℕ} (hw : Fits w in
       calc pfx.length ≤ ((List.finRange inst.n).take k).length := List.length_filter_le _ _
         _ ≤ k := by simp
     have hpfx_sub : pfx.length ≤ inst.n - 2 := by
-      have hsub : pfx.toFinset ⊆ (Finset.univ.erase inst.s).erase inst.t := fun w hw => by
-        simp only [pfx, List.mem_toFinset, List.mem_filter, List.mem_take_iff_getElem,
-          decide_eq_true_eq] at hw
-        exact Finset.mem_erase.mpr ⟨hw.2.2, Finset.mem_erase.mpr ⟨hw.2.1, Finset.mem_univ _⟩⟩
-      rw [← List.toFinset_card_of_nodup ((List.nodup_finRange inst.n).take.filter _)]
-      calc pfx.toFinset.card
-          ≤ ((Finset.univ.erase inst.s).erase inst.t).card := Finset.card_le_card hsub
-        _ = inst.n - 2 := by
-            rw [Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨hst.symm, Finset.mem_univ _⟩),
-              Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin]
-            omega
+      have hsub : List.Sublist pfx
+          ((List.finRange inst.n).filter fun v => v ≠ inst.s ∧ v ≠ inst.t) :=
+        (List.take_sublist _ _).filter _
+      refine hsub.length_le.trans_eq ?_
+      rw [← List.countP_eq_length_filter, ← List.ofFn_id, List.countP_ofFn]
+      simp only [id_eq, decide_eq_true_eq]
+      rw [← Finset.filter_filter, Finset.filter_ne', Finset.filter_ne',
+        Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨hst.symm, Finset.mem_univ _⟩),
+        Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin]
+      omega
     have htake : ((List.finRange inst.n).take (k + 1)).filter (fun v => v ≠ inst.s ∧ v ≠ inst.t) =
         if vk ≠ inst.s ∧ vk ≠ inst.t then pfx ++ [vk] else pfx := by
       rw [List.take_succ_finRange hlt, List.filter_append]
