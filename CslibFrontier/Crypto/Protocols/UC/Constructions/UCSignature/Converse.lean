@@ -49,7 +49,8 @@ Using the environment `sigForgerEnv` and its strict-PPT certificate `isPPT_sigFo
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), Section 3 and Theorem 2.
+  (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Sections 2.2 and 2.3
+  (Theorem 2, necessity direction).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 3.2 and 4.3.
 * [S. Goldwasser, S. Micali, R. Rivest, *A Digital Signature Scheme Secure Against Adaptive
   Chosen-Message Attacks*][GoldwasserMicaliRivest1988].
@@ -303,9 +304,10 @@ private theorem runFrom_liftNet_fsig_preserves {α : Type} (inv : SigState → P
         exact ih r fs₁ ((Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (hs ▸ hstep))).2 ▸ hfs)
           x hx'
       | inr bq =>
+        let step := fsigOnBackdoor bq fs
         have hs : Machine.closeEval
             (((corruptRouter ∅ (fsig.toProtocol κ ∅)).handle (.inr (.inr bq))).run fs) =
-            PMF.pure (.inr (fsigOnBackdoor bq fs).1, (fsigOnBackdoor bq fs).2) := by
+            PMF.pure (.inr step.1, step.2) := by
           erw [corruptRouter_handle_inr_inr, StateT.run_map]
           simp only [IdealFunctionality.toProtocol, fsig, StateT.run, ProbOracleComp.sample_pure]
           rfl

@@ -48,7 +48,8 @@ was queried, and otherwise triggers verification on verifier `1` (`verify`, `tic
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), Section 3 and Theorem 2.
+  (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Sections 2.2 and 2.3
+  (Theorem 2, necessity direction).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 3.2 and 4.3.
 -/
 
@@ -85,10 +86,7 @@ verify the candidate forgery under `pk`. -/
             let _ ← queryParty 0 (.sign req.2)
             let _ ← queryAdv (.inr .tickSign)
             let sigReply ← queryParty 0 .pollSign
-            let sig := match sigReply with
-              | some (.signature s) => s
-              | _ => []
-            return (sig, req.2 :: log)))
+            return (match sigReply with | some (.signature s) => s | _ => [], req.2 :: log)))
         (forger κ pk)).run []
       let (msg, sig) := out.1
       if out.2.contains msg then
@@ -423,6 +421,5 @@ theorem isPPT_sigForgerEnv {forger : Forger}
     (sigForgerEnv forger).IsPPT sigPartyPort sigRealNetPort :=
   (isOraclePPTOn_envWord hforger).congr fun e _ o t =>
     congrArg (fun prog => ProbOracleComp.runWith o prog t) (envWord_eq_lowerWith forger e)
-
 
 end Cslib.Crypto.Protocols.UC

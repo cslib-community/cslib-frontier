@@ -77,34 +77,6 @@ private def forceAcceptSim :
         let _ ← queryNet (.inr (.deliverVerify true))
         return (.inr (), s) }
 
-/-- Ideal adversary that leaves `pendingSign` stuck during `tickSign`, then calls `deliverSign []`
-and `deliverVerify true` inside `tickVerify`. -/
-private def staleSignSim :
-    ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
-      (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit) := fun _ _ =>
-  { State := Unit
-    init := pure ()
-    handle
-      | .inl _ => fun s => pure (.inl none, s)
-      | .inr .tickKeyGen => fun s => do
-        let _ ← queryNet (.inr (.deliverKeyGen [true]))
-        return (.inr (), s)
-      | .inr .tickSign => fun s => pure (.inr (), s)
-      | .inr .tickVerify => fun s => do
-        let _ ← queryNet (.inr (.deliverSign []))
-        let _ ← queryNet (.inr (.deliverVerify true))
-        return (.inr (), s) }
-
-/-- Ideal adversary that never invokes any backdoor delivery. -/
-private def silentSim :
-    ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
-      (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit) := fun _ _ =>
-  { State := Unit
-    init := pure ()
-    handle
-      | .inl _ => fun s => pure (.inl none, s)
-      | .inr _ => fun s => pure (.inr (), s) }
-
 /-! ### Concrete real-world executions -/
 
 /-- In the real execution, `sigForgerEnv freshForger` accepts after signing `[false]` and forging
@@ -178,23 +150,12 @@ example :
     (fsigOnInput 1 .pollVerify s6).1 = some (.verified false) := by
   decide
 
-/-- Even when the simulator answers `tickVerify` with `deliverVerify true`, the ideal execution
-of `fsig` rejects the unqueried forgery `[true]`. -/
+/-- Instantiation of `eval_exec_fsig_sigForgerEnv`: even when the simulator answers `tickVerify`
+with `deliverVerify true`, the ideal execution of `fsig` rejects the unqueried forgery `[true]`. -/
 example (κ : ℕ) :
     (exec fsig.toProtocol forceAcceptSim ∅ (sigForgerEnv freshForger) κ []).eval =
       PMF.pure false :=
   eval_exec_fsig_sigForgerEnv forceAcceptSim freshForger κ []
-
-/-- Leaving an earlier `pendingSign` stuck and delivering it during `tickVerify` alongside
-`deliverVerify true` still results in rejection. -/
-example (κ : ℕ) :
-    (exec fsig.toProtocol staleSignSim ∅ (sigForgerEnv freshForger) κ []).eval = PMF.pure false :=
-  eval_exec_fsig_sigForgerEnv staleSignSim freshForger κ []
-
-/-- A silent simulator that delivers no key causes `sigForgerEnv` to reject. -/
-example (κ : ℕ) :
-    (exec fsig.toProtocol silentSim ∅ (sigForgerEnv freshForger) κ []).eval = PMF.pure false :=
-  eval_exec_fsig_sigForgerEnv silentSim freshForger κ []
 
 /-! ### Strict-PPT reduction and end-to-end refutation via `eufCma_of_emulatesOn` -/
 
