@@ -436,6 +436,12 @@ theorem checkRows_add {a k₁ k₂ : ℕ} (h₁ : c.checkRows A P a k₁ = true)
   exact ⟨⟨⟨transRows_add h₁.1.1.1 h₂.1.1.1, transRows_add h₁.1.1.2 h₂.1.1.2⟩,
     EnvLDLCert.factorsRows_add h₁.1.2 h₂.1.2⟩, EnvLDLCert.factorsWithRows_add h₁.2 h₂.2⟩
 
+/-- The shapes in the head give the length of the residual. -/
+private theorem length_sparseResidual_of_head (hAt : isSparseShape n n c.At = true)
+    (hP : c.P.factorsHead n P = true) : (sparseResidual A c.At P).length = n := by
+  simp only [EnvLDLCert.factorsHead, Bool.and_eq_true] at hP
+  rw [length_sparseResidual, length_of_isSparseShape hAt, length_of_isSparseShape hP.1, min_self]
+
 /-- **Checking by ranges.** The head and the range of all rows give `check`, so that
 `posDef_of_check` and its clients apply. Adjacent ranges combine by `checkRows_add`. -/
 theorem check_of_checkRows (hh : c.checkHead n A P = true) (h : c.checkRows A P 0 n = true) :
@@ -444,10 +450,7 @@ theorem check_of_checkRows (hh : c.checkHead n A P = true) (h : c.checkRows A P 
   obtain ⟨⟨⟨⟨⟨hA, hAt⟩, hP⟩, hPd⟩, hQ⟩, hQd⟩ := hh
   obtain ⟨⟨⟨hT₁, hT₂⟩, hPr⟩, hQr⟩ := h
   simp only [check, isTransposeOf, EnvLDLCert.checkPosDef, Bool.and_eq_true]
-  have hPs : isSparseShape n n P = true := by
-    simp only [EnvLDLCert.factorsHead, Bool.and_eq_true] at hP; exact hP.1
-  have hR : (sparseResidual A c.At P).length = n := by
-    rw [length_sparseResidual, length_of_isSparseShape hAt, length_of_isSparseShape hPs, min_self]
+  have hR := length_sparseResidual_of_head (A := A) hAt hP
   refine ⟨⟨⟨⟨⟨hA, hAt⟩, ?_, ?_⟩, EnvLDLCert.factors_of_rows hP hPr, hPd⟩,
     EnvLDLCert.factorsWith_of_rows hR hQ hQr⟩, hQd⟩
   · rw [← transRows_zero_of_le (length_of_isSparseShape hA).le]; exact hT₁
@@ -461,10 +464,7 @@ theorem check_iff_checkHead_and_checkRows :
   simp only [check, isTransposeOf, EnvLDLCert.checkPosDef, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨⟨hA, hAt⟩, hT₁, hT₂⟩, hP, hPd⟩, hQ⟩, hQd⟩ := h
   obtain ⟨hPh, hPr⟩ := EnvLDLCert.factors_iff_rows.1 hP
-  have hPs : isSparseShape n n P = true := by
-    simp only [EnvLDLCert.factorsHead, Bool.and_eq_true] at hPh; exact hPh.1
-  have hR : (sparseResidual A c.At P).length = n := by
-    rw [length_sparseResidual, length_of_isSparseShape hAt, length_of_isSparseShape hPs, min_self]
+  have hR := length_sparseResidual_of_head (A := A) hAt hPh
   obtain ⟨hQh, hQr⟩ := (EnvLDLCert.factorsWith_iff_rows hR).1 hQ
   simp only [checkHead, checkRows, Bool.and_eq_true]
   exact ⟨⟨⟨⟨⟨⟨hA, hAt⟩, hPh⟩, hPd⟩, hQh⟩, hQd⟩, fun a k =>
