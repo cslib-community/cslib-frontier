@@ -18,19 +18,22 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Realizing the signature functionality from an unforgeable signature scheme
+# The signature protocol compared with the ideal signature functionality
 
 This module defines the signature protocol `sigProtocol S` of a signature scheme
 `S : Cslib.Crypto.WordSignatureScheme` and compares it with the ideal signature functionality
-`fsig` of `CslibFrontier/Crypto/Protocols/UC/Functionality/Signature.lean`, following Canetti
-(2004, Cryptology ePrint Archive, Report 2003/239, Section 3): the protocol realizes `fsig` as
-far as `S` is existentially unforgeable under chosen-message attacks.
+`fsig` of `CslibFrontier/Crypto/Protocols/UC/Functionality/Signature.lean`. In Canetti (2004,
+Cryptology ePrint Archive, Report 2003/239, Section 3) the protocol realizes the functionality
+exactly when `S` is existentially unforgeable under chosen-message attacks. This module proves
+two concrete steps of the "if" direction. Polynomial-time certificates for the simulator and the
+forger, and with them the statement that the protocol emulates `fsig`, are not part of it.
 
 The protocol is the scheduling machine `sigHybrid`, which keeps the request and result slots of
-`fsig`, over the private resource `sigResource S`, which holds a key pair of `S`. As in `fsig`,
-every operation is requested by a party, carried out when the adversary schedules it, and then
-polled by the party. The simulator `sigSim S` samples its own key pair, registers the public
-key, signs the requested messages itself, and proposes the verdicts of `S`.
+`fsig`, over the private resource `sigResource S`, which holds a key pair of `S`. As in `fsig`, a
+party requests an operation, the adversary schedules it, and the party polls for the result. A
+corrupted signer is controlled through its inputs, as in the execution model: it neither learns
+the secret key nor chooses the public key. The simulator `sigSim S` samples its own key pair,
+registers the public key, signs the requested messages itself, and proposes the verdicts of `S`.
 
 ## Main definitions
 
@@ -48,9 +51,6 @@ key, signs the requested messages itself, and proposes the verdicts of `S`.
 * `Cslib.Crypto.Protocols.UC.advantage_sigProtocol_le_eufCma`: with an honest signer, the
   distinguishing advantage of every environment and adversary is at most the success probability
   of `ucForger` in the chosen-message forgery experiment of `S`.
-
-Polynomial-time certificates for the simulator and the forger, and with them the statement that
-the protocol emulates `fsig` whenever `S` is unforgeable, are not part of this module.
 
 ## References
 
@@ -658,9 +658,9 @@ private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List 
 
 /-! ### Corrupted signer -/
 
-/-- **Corrupted signer.** With a corrupted signer, the signature protocol with any adversary and
-`fsig` with the black-box simulator give every environment the same output distribution, for
-every signature scheme. -/
+/-- Concrete step for a corrupted signer: the signature protocol with any adversary and `fsig`
+with the black-box simulator give every environment the same output distribution, for every
+signature scheme. -/
 theorem eval_exec_sigProtocol_of_mem (S : WordSignatureScheme) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit AdvQ AdvR) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (Z : Environment 2 SigInput SigOutput AdvQ AdvR) (κ : ℕ)
@@ -846,9 +846,10 @@ private theorem apply_runWith_le_add_forgeWins (S : WordSignatureScheme) {κ : �
   rw [PMF.bind_pure_comp, PMF.bind_pure_comp, ← PMF.map_comp, ← PMF.map_comp, hR, hI] at h₁ h₂
   exact ⟨h₁.trans (add_le_add le_rfl hbad), h₂.trans (add_le_add le_rfl hbad)⟩
 
-/-- **Honest signer.** With an honest signer, the distinguishing advantage of every environment
-and adversary between the signature protocol and `fsig` with the black-box simulator is at most
-the probability that `ucForger` wins the chosen-message forgery experiment of `S`. -/
+/-- Concrete step for an honest signer: the distinguishing advantage of every environment and
+adversary between the signature protocol and `fsig` with the black-box simulator is at most the
+probability that `ucForger` wins the chosen-message forgery experiment of `S`. That `ucForger` is
+efficient when the environment and the adversary are is not proved here. -/
 theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit AdvQ AdvR) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (Z : Environment 2 SigInput SigOutput AdvQ AdvR)
