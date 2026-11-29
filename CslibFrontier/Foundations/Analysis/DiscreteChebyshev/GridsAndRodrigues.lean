@@ -257,6 +257,13 @@ private theorem shiftDiff_natDegree_and_leadingCoeff (p : ℝ[X]) {c : ℝ} (hc 
       (p.comp (X + C c) - p).leadingCoeff = (p.natDegree : ℝ) * c * p.leadingCoeff := by
   obtain ⟨m, hm_succ⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.1 hp)
   have hm : p.natDegree = m + 1 := by simpa [Nat.succ_eq_add_one] using hm_succ
+  have hbin_sub (k : ℕ) : (X + C c) ^ (k + 1) - X ^ (k + 1) =
+      ∑ j ∈ range (k + 1), C (((k + 1).choose j : ℝ) * c ^ (k + 1 - j)) * X ^ j := by
+    rw [add_pow, Finset.sum_range_succ, Nat.choose_self, Nat.sub_self, pow_zero,
+      Nat.cast_one, mul_one, mul_one, add_sub_cancel_right]
+    refine Finset.sum_congr rfl fun j _ ↦ ?_
+    rw [map_mul, map_pow, map_natCast]
+    ring
   have hdeg_le (i : ℕ) (hi : i ≤ m) :
       ((C (p.coeff i) * ((X + C c) ^ i - X ^ i))).natDegree < m ∨
         C (p.coeff i) * ((X + C c) ^ i - X ^ i) = 0 := by
@@ -264,15 +271,8 @@ private theorem shiftDiff_natDegree_and_leadingCoeff (p : ℝ[X]) {c : ℝ} (hc 
     · right; simp [hci]
     · rcases i with _ | i
       · right; simp
-      · have hbin : (X + C c) ^ (i + 1) - X ^ (i + 1) =
-            ∑ j ∈ range (i + 1), C (((i + 1).choose j : ℝ) * c ^ (i + 1 - j)) * X ^ j := by
-          rw [add_pow, Finset.sum_range_succ, Nat.choose_self, Nat.sub_self, pow_zero,
-            Nat.cast_one, mul_one, mul_one, add_sub_cancel_right]
-          refine Finset.sum_congr rfl fun j _ ↦ ?_
-          rw [map_mul, map_pow, map_natCast]
-          ring
-        have hd : ((X + C c) ^ (i + 1) - X ^ (i + 1)).natDegree ≤ i := by
-          rw [hbin]
+      · have hd : ((X + C c) ^ (i + 1) - X ^ (i + 1)).natDegree ≤ i := by
+          rw [hbin_sub i]
           refine natDegree_sum_le_of_forall_le _ _ fun j hj ↦ ?_
           have hj_le : j ≤ i := Nat.lt_succ_iff.1 (Finset.mem_range.1 hj)
           exact (natDegree_C_mul_le _ _).trans ((natDegree_X_pow_le j).trans hj_le)
@@ -284,17 +284,10 @@ private theorem shiftDiff_natDegree_and_leadingCoeff (p : ℝ[X]) {c : ℝ} (hc 
     intro q
     have hlead : p.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.2 (by
       intro h0; simp [h0] at hm)
-    have hbin : (X + C c) ^ (m + 1) - X ^ (m + 1) =
-        ∑ j ∈ range (m + 1), C (((m + 1).choose j : ℝ) * c ^ (m + 1 - j)) * X ^ j := by
-      rw [add_pow, Finset.sum_range_succ, Nat.choose_self, Nat.sub_self, pow_zero,
-        Nat.cast_one, mul_one, mul_one, add_sub_cancel_right]
-      refine Finset.sum_congr rfl fun j _ ↦ ?_
-      rw [map_mul, map_pow, map_natCast]
-      ring
     have hq_eq : q = ∑ j ∈ range (m + 1),
         C (p.leadingCoeff * ((m + 1).choose j : ℝ) * c ^ (m + 1 - j)) * X ^ j := by
       dsimp [q]
-      rw [hbin, Finset.mul_sum]
+      rw [hbin_sub m, Finset.mul_sum]
       refine Finset.sum_congr rfl fun j _ ↦ ?_
       rw [← mul_assoc, ← C_mul, mul_assoc]
     have hcoeff_m : q.coeff m = ((m + 1 : ℕ) : ℝ) * c * p.leadingCoeff := by

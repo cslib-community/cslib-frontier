@@ -86,6 +86,12 @@ noncomputable def gramNormFactor (n d : ℕ) : ℝ :=
   Real.sqrt (((n + d).factorial : ℝ) /
     ((2 * d + 1 : ℝ) * (n : ℝ) * ((n - d - 1).factorial : ℝ) * (d.factorial : ℝ) ^ 2))
 
+private theorem sq_gramNormFactor (n d : ℕ) :
+    (gramNormFactor n d) ^ 2 =
+      ((n + d).factorial : ℝ) /
+        ((2 * d + 1 : ℝ) * (n : ℝ) * ((n - d - 1).factorial : ℝ) * (d.factorial : ℝ) ^ 2) := by
+  rw [gramNormFactor, Real.sq_sqrt (by positivity)]
+
 theorem gramNormFactor_pos {n d : ℕ} (hn : 1 ≤ n) (_hd : d < n) : 0 < gramNormFactor n d := by
   unfold gramNormFactor
   refine Real.sqrt_pos.2 ?_
@@ -146,12 +152,8 @@ theorem gramInner_gramPoly {n i j : ℕ} (hn : 1 ≤ n) (hi : i < n) (hj : j < n
       ring
     rw [heval, sum_rodriguesJ_sq hn hi]
     have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
-    have hnorm_sq : (gramNormFactor n i) ^ 2 =
-        ((n + i).factorial : ℝ) /
-          ((2 * i + 1 : ℝ) * (n : ℝ) * ((n - i - 1).factorial : ℝ) * (i.factorial : ℝ) ^ 2) := by
-      rw [gramNormFactor, Real.sq_sqrt (by positivity)]
     have hpos : 0 < gramNormFactor n i := gramNormFactor_pos hn hi
-    rw [inv_pow, hnorm_sq]
+    rw [inv_pow, sq_gramNormFactor]
     have hnum_ne : ((n + i).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
     have hden1 : (2 * (i : ℝ) + 1) ≠ 0 := by positivity
     have hden2 : ((n - i - 1).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
@@ -254,18 +256,12 @@ theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < 
     have hsq : (gramNormFactor n d / gramNormFactor n (d + 1)) ^ 2 =
         ((d + 1 : ℝ) * Real.sqrt ((2 * (d : ℝ) + 3) /
           ((2 * (d : ℝ) + 1) * ((n + d + 1 : ℝ) * (n - d - 1 : ℝ))))) ^ 2 := by
-      have h0sq : (gramNormFactor n d) ^ 2 =
-          ((n + d).factorial : ℝ) /
-            ((2 * d + 1 : ℝ) * (n : ℝ) * ((n - d - 1).factorial : ℝ) * (d.factorial : ℝ) ^ 2) := by
-        rw [gramNormFactor, Real.sq_sqrt (by positivity)]
       have h1sq : (gramNormFactor n (d + 1)) ^ 2 =
           ((n + (d + 1)).factorial : ℝ) /
             ((2 * (d + 1 : ℝ) + 1) * (n : ℝ) * ((n - (d + 1) - 1).factorial : ℝ) *
               ((d + 1).factorial : ℝ) ^ 2) := by
-        rw [gramNormFactor, Real.sq_sqrt (by positivity)]
-        push_cast
-        rfl
-      rw [div_pow, h0sq, h1sq, mul_pow, Real.sq_sqrt (by
+        simpa [Nat.cast_add, Nat.cast_one] using sq_gramNormFactor n (d + 1)
+      rw [div_pow, sq_gramNormFactor n d, h1sq, mul_pow, Real.sq_sqrt (by
         have : (0 : ℝ) < n - d - 1 := by
           have : d + 1 < n := hd
           have : (d + 1 : ℝ) < n := by exact_mod_cast this
