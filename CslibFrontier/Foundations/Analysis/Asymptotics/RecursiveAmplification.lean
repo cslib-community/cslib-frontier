@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.FieldSimp
