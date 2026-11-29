@@ -16,11 +16,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Primitives.UHF.Difference
+import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Bind
@@ -887,6 +891,107 @@ private def adaptRandomNonceStep (msgLen : ℕ → ℕ) (n : ℕ) (request : Uni
       ProbOracleComp.query (BitString.ofList (msgLen n) msg)
   else
     pure ([], queriedPairs)
+
+private theorem eval_randomNonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
+    (adversary : Forger) (n : ℕ) :
+    let run := ProbOracleComp.runWith randomNonceSimHandler
+      ((OracleComp.interpret (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (adaptRandomNonceStep msgLen n)) (adversary n [])).run []) []
+    run.map Prod.fst = ProbComp.eval (randomNonceSimulateForger msgLen adversary n) ∧
+      ∀ res ∈ run.support, res.1.2 = (res.2.map ofRandomBitTriple).reverse := by
+  let rep (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :=
+    (tr.map ofRandomBitTriple).reverse
+  let step (q : Unit × List Bool)
+      (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :=
+    (ProbOracleComp.runWith randomNonceSimHandler (adaptRandomNonceStep msgLen n q (rep tr))
+      tr).map fun ((reply, _), tr') => (reply, tr')
+  have hstep (q : Unit × List Bool)
+      (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :
+      (step q tr).map (fun (reply, tr') => (reply, rep tr', tr')) =
+        (ProbOracleComp.runWith randomNonceSimHandler (adaptRandomNonceStep msgLen n q (rep tr))
+          tr).map (fun ((reply, log), tr') => (reply, log, tr')) := by
+    unfold step adaptRandomNonceStep
+    by_cases hvalid : (q.2.length == msgLen n) = true
+    · have hlen := beq_iff_eq.mp hvalid
+      simp [hvalid, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        randomNonceSimHandler, rep, PMF.map, ofRandomBitTriple, pmf_norm,
+        BitString.ofFn_ofList hlen]
+    · simp [Bool.eq_false_iff.mpr hvalid, PMF.map]
+  have hword (q : Unit × List Bool)
+      (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :
+      (step q tr).map (fun (reply, tr') => (reply, rep tr')) =
+        ProbComp.eval (cwRandomNonceSimWordStep msgLen n q.1 q.2 (rep tr)) := by
+    unfold step adaptRandomNonceStep cwRandomNonceSimWordStep
+    by_cases hvalid : (q.2.length == msgLen n) = true
+    · have hlen := beq_iff_eq.mp hvalid
+      simp [hvalid, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        randomNonceSimHandler, PMF.map, ProbComp.eval_bind, BitString.eval_sampleList,
+        BitString.uniformList, rep, ofRandomBitTriple, pmf_norm, BitString.ofFn_ofList hlen]
+    · simp [Bool.eq_false_iff.mpr hvalid, PMF.map]
+  have hrun := ProbOracleComp.runWith_run_interpret_map (adaptRandomNonceStep msgLen n)
+    randomNonceSimHandler step rep id hstep (adversary n []) []
+  dsimp only
+  simp only [show rep [] = [] from rfl, id_eq] at hrun
+  rw [hrun]
+  constructor
+  · rw [PMF.map_comp]
+    unfold randomNonceSimulateForger
+    rw [ProbOracleComp.eval_run_interpret_eq_runWith]
+    simpa only [Function.comp_def, id_eq, show rep [] = [] from rfl] using
+      ProbOracleComp.runWith_map_state step
+        (fun q log => ProbComp.eval (cwRandomNonceSimWordStep msgLen n q.1 q.2 log))
+        rep hword (adversary n []) []
+  · intro res hres
+    rcases (PMF.mem_support_map_iff _ _ _).mp hres with ⟨⟨out, tr⟩, _, rfl⟩
+    rfl
+
+private def randomNoncePredictWord (width n : ℕ) (out : List Bool × List Bool)
+    (log : List (List Bool × List Bool)) : UHF.DifferenceGuess (List Bool) (List Bool) :=
+  let nonce := BitString.listRow n 0 (unframe out.2)
+  let msg := BitString.listRow width 0 out.1
+  (log.reverse.find? (fun entry => unframe entry.2 == nonce)).elim
+    ⟨⟨msg, msg⟩, []⟩ fun entry =>
+      ⟨⟨entry.1, msg⟩, BitString.listXor n [dropFrame out.2, dropFrame entry.2]⟩
+
+private theorem polyTime_randomNoncePredictWord {msgLen : ℕ → ℕ}
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
+    ComputableInPolyTime (fun p : ℕ × ((List Bool × List Bool) × List (List Bool × List Bool)) =>
+      randomNoncePredictWord (msgLen p.1) p.1 p.2.1 p.2.2)
+      (encPair encUnary (encPair (encPair encBits encBits) (encList (encPair encBits encBits))))
+      (UHF.encDifferenceGuess encBits encBits) := by
+  unfold randomNoncePredictWord
+  refine ComputableInPolyTime.optionElimWithInput
+    (ComputableInPolyTime.findWithInput (by fun_prop) (by fun_prop)) ?_ ?_
+  · exact UHF.encDifferenceGuess_mk_polyTime encBits encBits
+      (UHF.encCollisionGuess_mk_polyTime encBits (by fun_prop) (by fun_prop)) (by fun_prop)
+  · exact UHF.encDifferenceGuess_mk_polyTime encBits encBits
+      (UHF.encCollisionGuess_mk_polyTime encBits (by fun_prop) (by fun_prop)) (by fun_prop)
+
+private theorem randomNoncePredictWord_eq_typed (msgLen : ℕ → ℕ) (n : ℕ)
+    (out : List Bool × List Bool)
+    (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :
+    randomNoncePredictWord (msgLen n) n out (tr.map ofRandomBitTriple).reverse =
+      match randomNonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
+      | none =>
+        let msg := List.ofFn (BitString.ofList (msgLen n) out.1)
+        ⟨⟨msg, msg⟩, []⟩
+      | some g => ⟨⟨List.ofFn g.first, List.ofFn g.second⟩, List.ofFn g.difference⟩ := by
+  let nonce := BitString.ofList n (unframe out.2)
+  have hp : (fun (entry : List Bool × List Bool) => unframe entry.2 == List.ofFn nonce) ∘
+      ofRandomBitTriple = fun (entry : (BitString (msgLen n) × BitString n) × BitString n) =>
+        entry.1.2 == nonce := by
+    funext entry
+    simp only [Function.comp_def, ofRandomBitTriple, unframe_encPair_encBits,
+      Bool.beq_eq_decide_eq, List.ofFn_inj]
+  simp only [randomNoncePredictWord, BitString.listRow_zero, List.reverse_reverse, List.find?_map]
+  rw [hp]
+  simp only [toRandomBitTriple, randomNonceDifferenceGuess]
+  cases tr.find? (fun entry => entry.1.2 == nonce) with
+  | none => rfl
+  | some entry =>
+    simp only [Option.map_some, Option.elim_some, ofRandomBitTriple, dropFrame_encPair_encBits,
+      BitString.listXor_pair, BitString.ofList_ofFn, BitString.sub_eq_add]
 
 private theorem isQueryBounded_adaptRandomNonceStep (msgLen : ℕ → ℕ) (n : ℕ)
     {α : Type} {prog : WordOracleComp Unit α} {Q : ℕ} (hprog : prog.IsQueryBounded Q)
