@@ -615,6 +615,7 @@ theorem JucRel.onKey {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
     have hr : (jucRealNet C (.inr (.inl (.key j))) (s, e)).2 = _ := ite_eq_left hkg
     have hd : (jucIdealNet C (.inr (.inl (.key j))) (e, t)).2 = _ := ite_eq_left hc
     rw [hr, hd]
+    dsimp only
     obtain ⟨hrel₁, hpoll₁, hvk₁⟩ := h.keyGenCall
     have hk := sigKeyOf_pollKey C (sigRoutedCall C 0 .keyGen e).2
     by_cases h0 : (0 : Fin 2) ∈ C
@@ -827,13 +828,17 @@ private theorem JucRel.onSubmit_of_notMem {C : Finset (Fin 2)} {s : JucState m} 
     | none =>
       have hn : (s.view C e i).next i j = none := by simp [JucSide.next, hact, hx]
       have hr : (jucRealNet C (.inr (.inl (.submit i j))) (s, e)).2 = _ := elim_of_none hn _ _
-      rw [hr, hd, hrep, hx]
+      rw [hr, hd]
+      dsimp only
+      rw [hrep, hx]
       exact ⟨rfl, h.congr rfl (view_store s C e i _ rfl) ht₁⟩
     | some x =>
       have hn : (s.view C e i).next i j = some (tagInput j x) := by
         simp [JucSide.next, hact, hx]
       have hr : (jucRealNet C (.inr (.inl (.submit i j))) (s, e)).2 = _ := elim_of_some hn _ _
-      rw [hr, hd, hrep, hx]
+      rw [hr, hd]
+      dsimp only
+      rw [hrep, hx]
       exact ⟨rfl, (h.submit hi j x hact hx).congr rfl (fun _ => rfl) ht₁⟩
 
 /-- A direct input of a corrupted party to the shared functionality keeps the relation. -/

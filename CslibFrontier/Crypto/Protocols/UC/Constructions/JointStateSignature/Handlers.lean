@@ -401,22 +401,27 @@ theorem jucIdealMachine_handle_inl_of_notMem {i : Fin 2} (hi : i ∉ C)
 
 private theorem multiRun_forward_aux (o : Option (SubSessionBackdoor (Fin m) SigBackQ))
     (r : JucRoutedR) (e' : SigState) (t : MultiSessionState 2 (Fin m) SigState) :
-    multiRun m κ C (match o with
-        | some d => queryNet (NetQ := JucIdealQ m) (.inr d) >>= fun _ => pure (r, e')
-        | none => pure (r, e')) t =
+    multiRun m κ C ((match o with
+        | some d => queryNet (NetQ := JucIdealQ m) (.inr d) >>= fun _ => pure ()
+        | none => pure ()) >>= fun _ => pure (r, e')) t =
       pure (r, (e', o.elim t fun d => (jucMultiNet C (.inr d) t).2)) := by
   cases o with
-  | none => rfl
-  | some d => exact (multiRun_call m κ C _ _ t).trans rfl
+  | none =>
+    rw [pure_bind]
+    rfl
+  | some d =>
+    rw [bind_assoc]
+    refine (multiRun_call m κ C _ _ t).trans ?_
+    rw [pure_bind]
+    rfl
 
 private theorem multiRun_key_aux (j : Fin m) (c : Prop) [Decidable c] (o : Option (List Bool))
     (e₁ e₀ : SigState) (t : MultiSessionState 2 (Fin m) SigState) :
     multiRun m κ C (if c then
         (match o with
           | some pk =>
-            queryNet (NetQ := JucIdealQ m) (.inr ⟨j, .deliverKeyGen pk⟩) >>= fun _ =>
-              pure ((.inr (.inl ()) : JucRoutedR), e₁)
-          | none => pure ((.inr (.inl ()) : JucRoutedR), e₁))
+            queryNet (NetQ := JucIdealQ m) (.inr ⟨j, .deliverKeyGen pk⟩) >>= fun _ => pure ()
+          | none => pure ()) >>= fun _ => pure ((.inr (.inl ()) : JucRoutedR), e₁)
       else pure ((.inr (.inl ()) : JucRoutedR), e₀)) t =
       pure ((.inr (.inl ()) : JucRoutedR),
         if c then (e₁, o.elim t fun pk => (jucMultiNet C (.inr ⟨j, .deliverKeyGen pk⟩) t).2)
@@ -424,8 +429,14 @@ private theorem multiRun_key_aux (j : Fin m) (c : Prop) [Decidable c] (o : Optio
   by_cases hc : c
   · simp only [hc, ↓reduceIte]
     cases o with
-    | none => rfl
-    | some pk => exact (multiRun_call m κ C _ _ t).trans rfl
+    | none =>
+      rw [pure_bind]
+      rfl
+    | some pk =>
+      rw [bind_assoc]
+      refine (multiRun_call m κ C _ _ t).trans ?_
+      rw [pure_bind]
+      rfl
   · simp only [hc, ↓reduceIte]
     rfl
 
@@ -448,7 +459,8 @@ private theorem multiRun_net (q : JucRoutedQ m) (e : SigState)
   rcases q with p | (j | ⟨i, j⟩) | q
   · exact (multiRun_call m κ C _ _ t).trans rfl
   · refine (multiRun_call m κ C _ _ t).trans ?_
-    exact (multiRun_key_aux m κ C j _ _ _ _ _).trans rfl
+    exact (multiRun_key_aux m κ C j
+      ((jucMultiNet C (.inr ⟨j, .pollKeyGen⟩) t).1 = .inr (.keyGenPending true)) _ _ _ _).trans rfl
   · exact (multiRun_submit_aux m κ C _ _ _ _ t).trans rfl
   · exact (multiRun_forward_aux m κ C _ _ _ t).trans rfl
 

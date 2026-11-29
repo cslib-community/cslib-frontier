@@ -200,12 +200,12 @@ party polled from the shared functionality: the party collects `r`, and the slot
 take the input as the slots of `fsig` do (`SigSlots.onInput`). -/
 def JucState.onParty {m : ℕ} (s : JucState m) (r : Option SigOutput) (i : Fin 2)
     (req : SubSessionInput (Fin m) SigInput) : Option SigOutput × JucState m :=
-  (((((s.side i).collect r).slots req.ssid).onInput (s.keys req.ssid) i req.input).1,
+  let d := (s.side i).collect r
+  let res := (d.slots req.ssid).onInput (s.keys req.ssid) i req.input
+  (res.1,
     { s with
       side := Function.update s.side i
-        { (s.side i).collect r with
-          slots := Function.update ((s.side i).collect r).slots req.ssid
-            ((((s.side i).collect r).slots req.ssid).onInput (s.keys req.ssid) i req.input).2 } })
+        { d with slots := Function.update d.slots req.ssid res.2 } })
 
 /-- The key in the reply to a poll for the key, if there is one. -/
 def sigKeyOf : Option SigOutput → Option (List Bool)
@@ -218,10 +218,9 @@ for the session and closes the session's request. -/
 def JucState.fetchKey {m : ℕ} (s : JucState m) (r : Option SigOutput) (j : Fin m) :
     Option (List Bool) → JucState m
   | some pk =>
+    let d := (s.side 0).collect r
     { side := Function.update s.side 0
-        { (s.side 0).collect r with
-          slots := Function.update ((s.side 0).collect r).slots j
-            { ((s.side 0).collect r).slots j with keyGenPending := false } }
+        { d with slots := Function.update d.slots j { d.slots j with keyGenPending := false } }
       keys := Function.update s.keys j (some pk) }
   | none => { s with side := Function.update s.side 0 ((s.side 0).collect r) }
 
@@ -256,24 +255,24 @@ def jucSigHybrid (m : ℕ) :
         | .inr (.key j) => fun s => do
           let r ← ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput)
             ((0 : Fin 2), sigPoll 0)
-          if (((s.side 0).collect r).slots j).keyGenPending then
+          let d := (s.side 0).collect r
+          if (d.slots j).keyGenPending then
             let _ ← ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput)
               ((0 : Fin 2), SigInput.keyGen)
             let k ← ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput)
               ((0 : Fin 2), SigInput.pollKey)
             return ((), s.fetchKey r j (sigKeyOf k))
           else
-            return ((), { s with side := Function.update s.side 0 ((s.side 0).collect r) })
+            return ((), { s with side := Function.update s.side 0 d })
         | .inr (.submit i j) => fun s => do
           let r ← ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput) (i, sigPoll i)
-          match ((s.side i).collect r).next i j with
+          let d := (s.side i).collect r
+          match d.next i j with
           | some x =>
             let _ ← ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput) (i, x)
-            return ((), { s with
-              side := Function.update s.side i
-                { (s.side i).collect r with active := some j } })
+            return ((), { s with side := Function.update s.side i { d with active := some j } })
           | none =>
-            return ((), { s with side := Function.update s.side i ((s.side i).collect r) }) }
+            return ((), { s with side := Function.update s.side i d }) }
 
 /-- The joint-state signature protocol over one copy of the ideal signature functionality: all
 `m` sessions use the same copy of `fsig`, and hence the same key. -/
@@ -353,12 +352,12 @@ def jucSigSim (m : ℕ) :
           let r : RoutedNetR SigOutput SigBackR ←
             queryNet (NetQ := JucIdealQ m) (.inr ⟨j, .pollKeyGen⟩)
           if r = .inr (.keyGenPending true) then
-            match sigKeyOf (sigRoutedCall C 0 .pollKey (sigRoutedCall C 0 .keyGen e).2).1 with
-            | some pk =>
-              let _ ← queryNet (NetQ := JucIdealQ m) (.inr ⟨j, .deliverKeyGen pk⟩)
-              return ((.inr (.inl ()) : JucRoutedR), (sigRoutedCall C 0 .keyGen e).2)
-            | none => return ((.inr (.inl ()) : JucRoutedR), (sigRoutedCall C 0 .keyGen e).2)
-          else return ((.inr (.inl ()) : JucRoutedR), e)
+            let e' := (sigRoutedCall C 0 .keyGen e).2
+            (match sigKeyOf (sigRoutedCall C 0 .pollKey e').1 with
+              | some pk =>
+                queryNet (NetQ := JucIdealQ m) (.inr ⟨j, .deliverKeyGen pk⟩) >>= fun _ => pure ()
+              | none => pure ()) >>= fun _ => pure ((.inr (.inl ()) : JucRoutedR), e')
+          else pure ((.inr (.inl ()) : JucRoutedR), e)
         | .inr (.inl (.submit i j)) => fun e =>
           if (e.unanswered i).isSome then pure ((.inr (.inl ()) : JucRoutedR), e)
           else do
@@ -367,12 +366,10 @@ def jucSigSim (m : ℕ) :
             return ((.inr (.inl ()) : JucRoutedR),
               ((jucReported r).map (tagInput j)).elim e fun x => (sigRoutedCall C i x e).2)
         | .inr (.inr q) => fun e =>
-          match jucForward (m := m) C e q with
-          | some d => do
-            let _ ← queryNet (NetQ := JucIdealQ m) (.inr d)
-            return ((.inr (.inr (sigRoutedNet C q e).1) : JucRoutedR), (sigRoutedNet C q e).2)
-          | none =>
-            pure ((.inr (.inr (sigRoutedNet C q e).1) : JucRoutedR), (sigRoutedNet C q e).2) }
+          let res := sigRoutedNet C q e
+          (match jucForward (m := m) C e q with
+            | some d => queryNet (NetQ := JucIdealQ m) (.inr d) >>= fun _ => pure ()
+            | none => pure ()) >>= fun _ => pure ((.inr (.inr res.1) : JucRoutedR), res.2) }
 
 /-! ### One activation of the protocol over the shared functionality -/
 
@@ -382,7 +379,9 @@ next state. The shared functionality is only polled, and its state is unchanged.
 def jucRealParty {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2)
     (req : SubSessionInput (Fin m) SigInput) :
     JucState m × SigState → Option SigOutput × (JucState m × SigState)
-  | (s, e) => ((s.onParty (sigPolled C i e) i req).1, ((s.onParty (sigPolled C i e) i req).2, e))
+  | (s, e) =>
+    let res := s.onParty (sigPolled C i e) i req
+    (res.1, (res.2, e))
 
 /-- A network activation of `jucSigProtocol` behind static-corruption routing for `C`, as a
 function of the state of the protocol and of the shared functionality: the reply and the next
@@ -394,23 +393,25 @@ def jucRealNet {m : ℕ} (C : Finset (Fin 2)) (q : JucRoutedQ m) (st : JucState 
     (fun i req => StateT.mk fun st => pure (jucRealParty C i req st))
     (fun b => StateT.mk fun (s, e) => pure <| match b with
       | .inl (.key j) =>
+        let r := sigPolled C 0 e
+        let d := (s.side 0).collect r
         (.inl (),
-          if (((s.side 0).collect (sigPolled C 0 e)).slots j).keyGenPending then
-            (s.fetchKey (sigPolled C 0 e) j
-                (sigKeyOf (sigRoutedCall C 0 .pollKey (sigRoutedCall C 0 .keyGen e).2).1),
-              (sigRoutedCall C 0 .keyGen e).2)
+          if (d.slots j).keyGenPending then
+            let e' := (sigRoutedCall C 0 .keyGen e).2
+            (s.fetchKey r j (sigKeyOf (sigRoutedCall C 0 .pollKey e').1), e')
           else
-            ({ s with side := Function.update s.side 0 ((s.side 0).collect (sigPolled C 0 e)) }, e))
+            ({ s with side := Function.update s.side 0 d }, e))
       | .inl (.submit i j) =>
+        let d := (s.side i).collect (sigPolled C i e)
         (.inl (),
-          (((s.side i).collect (sigPolled C i e)).next i j).elim
-            ({ s with side := Function.update s.side i ((s.side i).collect (sigPolled C i e)) }, e)
+          (d.next i j).elim
+            ({ s with side := Function.update s.side i d }, e)
             fun x =>
-              ({ s with
-                  side := Function.update s.side i
-                    { (s.side i).collect (sigPolled C i e) with active := some j } },
+              ({ s with side := Function.update s.side i { d with active := some j } },
                 (sigRoutedCall C i x e).2))
-      | .inr q => (.inr (sigRoutedNet C q e).1, (s, (sigRoutedNet C q e).2))) q).run st)
+      | .inr q =>
+        let res := sigRoutedNet C q e
+        (.inr res.1, (s, res.2))) q).run st)
 
 /-! ### One activation of the simulator with the multi-session functionality -/
 
@@ -424,10 +425,8 @@ input goes to the copy of its session. -/
 def jucMultiInput {m : ℕ} (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
     (t : MultiSessionState 2 (Fin m) SigState) :
     Option SigOutput × MultiSessionState 2 (Fin m) SigState :=
-  ((fsigOnInput i req.input (jucCopy t req.ssid)).1,
-    { t with
-      sessions := Function.update t.sessions req.ssid
-        (some (fsigOnInput i req.input (jucCopy t req.ssid)).2) })
+  let res := fsigOnInput i req.input (jucCopy t req.ssid)
+  (res.1, { t with sessions := Function.update t.sessions req.ssid (some res.2) })
 
 /-- A query to the network port of the multi-session signature functionality behind
 static-corruption routing for `C`, as a function of the state: an input of a corrupted party, or
@@ -437,11 +436,9 @@ def jucMultiNet {m : ℕ} (C : Finset (Fin 2)) (q : JucIdealQ m)
     RoutedNetR SigOutput SigBackR × MultiSessionState 2 (Fin m) SigState :=
   Id.run ((routeNet (m := StateM (MultiSessionState 2 (Fin m) SigState)) C
     (fun i req => StateT.mk fun s => pure (jucMultiInput i req s))
-    (fun req => StateT.mk fun s => pure
-      ((fsigOnBackdoor req.query (jucCopy s req.ssid)).1,
-        { s with
-          sessions := Function.update s.sessions req.ssid
-            (some (fsigOnBackdoor req.query (jucCopy s req.ssid)).2) })) q).run t)
+    (fun req => StateT.mk fun s => pure <|
+      let res := fsigOnBackdoor req.query (jucCopy s req.ssid)
+      (res.1, { s with sessions := Function.update s.sessions req.ssid (some res.2) })) q).run t)
 
 /-- A network activation of the simulator `jucSigSim` in front of the multi-session signature
 functionality, for corrupted parties `C`, as a function of the simulator's state and the state of
@@ -450,28 +447,27 @@ def jucIdealNet {m : ℕ} (C : Finset (Fin 2)) :
     JucRoutedQ m → SigState × MultiSessionState 2 (Fin m) SigState →
       JucRoutedR × (SigState × MultiSessionState 2 (Fin m) SigState)
   | .inl p, (e, t) =>
-    (.inl (Sum.elim id (fun _ => none) (jucMultiNet C (.inl p) t).1),
-      (e, (jucMultiNet C (.inl p) t).2))
+    let res := jucMultiNet C (.inl p) t
+    (.inl (Sum.elim id (fun _ => none) res.1), (e, res.2))
   | .inr (.inl (.key j)), (e, t) =>
+    let poll := jucMultiNet C (.inr ⟨j, .pollKeyGen⟩) t
     (.inr (.inl ()),
-      if (jucMultiNet C (.inr ⟨j, .pollKeyGen⟩) t).1 = .inr (.keyGenPending true) then
-        ((sigRoutedCall C 0 .keyGen e).2,
-          (sigKeyOf (sigRoutedCall C 0 .pollKey (sigRoutedCall C 0 .keyGen e).2).1).elim
-            (jucMultiNet C (.inr ⟨j, .pollKeyGen⟩) t).2
-            fun pk =>
-              (jucMultiNet C (.inr ⟨j, .deliverKeyGen pk⟩)
-                (jucMultiNet C (.inr ⟨j, .pollKeyGen⟩) t).2).2)
-      else (e, (jucMultiNet C (.inr ⟨j, .pollKeyGen⟩) t).2))
+      if poll.1 = .inr (.keyGenPending true) then
+        let e' := (sigRoutedCall C 0 .keyGen e).2
+        (e',
+          (sigKeyOf (sigRoutedCall C 0 .pollKey e').1).elim
+            poll.2 fun pk => (jucMultiNet C (.inr ⟨j, .deliverKeyGen pk⟩) poll.2).2)
+      else (e, poll.2))
   | .inr (.inl (.submit i j)), (e, t) =>
     (.inr (.inl ()),
       if (e.unanswered i).isSome then (e, t)
       else
-        (((jucReported (jucMultiNet C (.inr ⟨j, sigBackPoll i⟩) t).1).map (tagInput j)).elim e
-            fun x => (sigRoutedCall C i x e).2,
-          (jucMultiNet C (.inr ⟨j, sigBackPoll i⟩) t).2))
+        let poll := jucMultiNet C (.inr ⟨j, sigBackPoll i⟩) t
+        (((jucReported poll.1).map (tagInput j)).elim e fun x => (sigRoutedCall C i x e).2,
+          poll.2))
   | .inr (.inr q), (e, t) =>
-    (.inr (.inr (sigRoutedNet C q e).1),
-      ((sigRoutedNet C q e).2,
-        (jucForward (m := m) C e q).elim t fun d => (jucMultiNet C (.inr d) t).2))
+    let res := sigRoutedNet C q e
+    (.inr (.inr res.1),
+      (res.2, (jucForward (m := m) C e q).elim t fun d => (jucMultiNet C (.inr d) t).2))
 
 end Cslib.Crypto.Protocols.UC

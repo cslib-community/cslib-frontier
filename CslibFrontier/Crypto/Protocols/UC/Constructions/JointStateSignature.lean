@@ -80,15 +80,17 @@ one call. -/
 private theorem isQueryBounded_forward {m : ℕ}
     (o : Option (SubSessionBackdoor (Fin m) SigBackQ)) (r : JucRoutedR) (e : SigState) :
     OracleComp.IsCostBounded (fun _ => 1)
-      (match o with
+      ((match o with
         | some d =>
           queryNet (NetQ := JucIdealQ m) (NetR := RoutedNetR SigOutput SigBackR) (.inr d) >>=
-            fun _ => pure (r, e)
-        | none => pure (r, e)) 1 := by
+            fun _ => pure ()
+        | none => pure ()) >>= fun _ => pure (r, e)) 1 := by
   cases o with
-  | none => exact OracleComp.IsCostBounded.pure _ _
+  | none =>
+    exact (OracleComp.IsCostBounded.pure _ 1).bind fun _ => OracleComp.IsCostBounded.pure _ 0
   | some d =>
-    exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- A program that issues one network call unless a condition holds makes at most one call. -/
 private theorem isQueryBounded_unless {Q R α : Type} (c : Prop) [Decidable c] (q : Q) (a : α)
@@ -111,7 +113,8 @@ theorem jucSigSim_polyBounded (m : ℕ) : (jucSigSim m).PolyBounded 2 := by
   · exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 1
   · refine (OracleComp.IsCostBounded.query _).bind fun r => ?_
     split_ifs
-    · split
+    · refine OracleComp.IsCostBounded.bind ?_ fun _ => OracleComp.IsCostBounded.pure _ 0
+      split
       · exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
       · exact OracleComp.IsCostBounded.pure _ _
     · exact OracleComp.IsCostBounded.pure _ _
