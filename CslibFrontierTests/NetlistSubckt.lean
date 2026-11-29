@@ -9,10 +9,21 @@ module
 
 import CslibFrontier.Languages.Electrical.NetlistSubckt
 import CslibFrontier.Languages.Electrical.NetlistCertificate
+import all CslibFrontierTests.NetlistText
 
 /-! # Tests for hierarchical netlist text
 
-Every check below is evaluated by the kernel (`decide +kernel`).
+Every check below is evaluated by the kernel (`decide +kernel`). The KiCad exports and model
+files are read from `CslibFrontierTests/Data/KiCad/` with `include_str`, so the checks are about
+the committed files themselves (Lake does not track these files: after changing one, rebuild
+this module). Their SHA-256 hashes:
+
+| file | SHA-256 |
+|---|---|
+| `rc2/rc2.cir` | `d6244c04fbfdde39f1fbb2f8af35ab0eb730f635f4b365176c119d2249d2453e` |
+| `rc2/rcstage.lib` | `21bb6dd5b697cc6cd666d690762a61f52f3153f7eeaf73be5b96855ddf495768` |
+| `tiny/tiny.spice` | `fbc1c45f7ee36217de4737b8fd1a395df2582a6a4f82895854a8470a961b9ca4` |
+| `tiny/opamp.lib` | `28c556ff1f80f018de0fdaf876b62eb563713a4b0685628dd9975d3bbf98bb43` |
 
 * **Two RC stages from KiCad** (`rc2Text`): the SPICE export, by KiCad 10.0.8
   (`kicad-cli sch export netlist --format spice`), of the schematic
@@ -21,15 +32,12 @@ Every check below is evaluated by the kernel (`decide +kernel`).
   The export was run with the project directory mounted at `/srv/rc2` (`bwrap --dev-bind / /
   --tmpfs /srv --bind <dir> /srv/rc2 --chdir /srv/rc2 kicad-cli sch export netlist --format
   spice -o rc2.cir rc2.kicad_sch`), so the `.include` line names `/srv/rc2/rcstage.lib`; the
-  files are in `CslibFrontierTests/Data/KiCad/rc2/` and the strings below are their contents
-  (the export `rc2.cir` has SHA-256
-  `d6244c04fbfdde39f1fbb2f8af35ab0eb730f635f4b365176c119d2249d2453e`). The text flattens to the
+  files are in `CslibFrontierTests/Data/KiCad/rc2/`. The text flattens to the
   explicit netlist `rc2Parsed`, and a stability certificate is accepted for it, so every
   trajectory of the circuit described by the exported text with zero input converges
   exponentially to its operating point.
 * **A KiCad export with hierarchical sheets** (`tinyText`): the export
-  `CslibFrontierTests/Data/KiCad/tiny/tiny.spice` (KiCad 10.0.8, SHA-256
-  `fbc1c45f7ee36217de4737b8fd1a395df2582a6a4f82895854a8470a961b9ca4`, kept verbatim with the
+  `CslibFrontierTests/Data/KiCad/tiny/tiny.spice` (KiCad 10.0.8, kept verbatim with the
   absolute `.include` path of the machine it was exported on): KiCad flattens the two instances
   of the sheet `stage.kicad_sch` itself (nets `/stage1/x`, `/stage2/x`, elements `R101`,
   `R201`), and leaves the op-amp symbol as a subcircuit call `XU1 … myop` of `opamp.lib`.
@@ -48,41 +56,17 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.NetlistSubckt
 
 open Cslib.Electrical Cslib.Electrical.Text
-
-/-- The netlist read from a text, if it is accepted (kernel-decidable). -/
-def okOf : Except String ParsedNetlist → Option ParsedNetlist
-  | .ok P => some P
-  | .error _ => none
-
-/-- The message of a rejected text. -/
-def errorOf : Except String ParsedNetlist → Option String
-  | .ok _ => none
-  | .error e => some e
-
-theorem eq_ok_of_okOf {e : Except String ParsedNetlist} {P : ParsedNetlist}
-    (h : okOf e = some P) : e = .ok P := by
-  cases e <;> simp_all [okOf]
+open CslibFrontierTests.NetlistText (okOf errorOf eq_ok_of_okOf)
 
 /-! ### Two RC stages exported by KiCad -/
 
-/-- The SPICE export of `rc2.kicad_sch` by KiCad 10.0.8 (`rc2.cir`; the two blanks at the end of
-the `V1` line are KiCad's). -/
-def rc2Text : String := ".title KiCad schematic
-.include \"/srv/rc2/rcstage.lib\"
-V1 /in 0 DC 0 AC 1\x20\x20
-XU1 /in /mid 0 RCSTAGE
-XU2 /mid /out 0 RCSTAGE
-.end
-"
+/-- The SPICE export of `rc2.kicad_sch` by KiCad 10.0.8, the file `rc2.cir` (the two blanks at
+the end of its `V1` line are KiCad's). -/
+def rc2Text : String := include_str "Data/KiCad/rc2/rc2.cir"
 
 /-- The model file `rcstage.lib`, under the name the export includes it by. -/
-def rc2Files : List (List Char × String) := [("/srv/rc2/rcstage.lib".toList,
-  "* RC low-pass stage: 1 kOhm, 1 uF
-.subckt RCSTAGE in out ref
-R1 in out 1k
-C1 out ref 1u
-.ends RCSTAGE
-")]
+def rc2Files : List (List Char × String) :=
+  [("/srv/rc2/rcstage.lib".toList, include_str "Data/KiCad/rc2/rcstage.lib")]
 
 /-- The flat netlist that `rc2Text` describes: the subcircuit's elements renamed as ngspice
 does (`R.XU1.R1`, …), its ports connected to the instances' nodes. -/
@@ -148,37 +132,15 @@ example : errorOf (parseHier [] rc2Text) = some "unknown file: /srv/rc2/rcstage.
 
 /-! ### A KiCad export with hierarchical sheets -/
 
-/-- The SPICE export `tiny.spice` by KiCad 10.0.8 (the blank at the end of the `V1` line is
-KiCad's). -/
-def tinyText : String := ".title KiCad schematic
-.include \"/tmp/claude-1000/-home-mpwd-Documents-math-cslib-frontier/10b99b78-f9f3-4dfa-a9\
-10-8a95258b8065/scratchpad/r88/decomp/exp-tiny/opamp.lib\"
-V1 /in 0 DC 1\x20
-R1 /in /mid 1k
-XU1 /out1 /fb /vp /vn /fb myop
-R2 /out2 0 10k
-R101 /mid /stage1/x 1k
-C101 /out1 0 100n
-R102 /stage1/x /out1 2k
-R201 /fb /stage2/x 1k
-C201 /out2 0 100n
-R202 /stage2/x /out2 2k
-.end
-"
+/-- The SPICE export by KiCad 10.0.8, the file `tiny.spice` (the blank at the end of its `V1`
+line is KiCad's). -/
+def tinyText : String := include_str "Data/KiCad/tiny/tiny.spice"
 
-/-- The model file `opamp.lib`, under the name the export includes it by. -/
+/-- The model file `opamp.lib`, under the name the export includes it by (the absolute path of
+the machine the export was made on). -/
 def tinyFiles : List (List Char × String) := [("/tmp/claude-1000/-home-mpwd-Documents-math-\
 cslib-frontier/10b99b78-f9f3-4dfa-a910-8a95258b8065/scratchpad/r88/decomp/exp-tiny/\
-opamp.lib".toList,
-  "* single-pole op-amp macromodel, linear
-.subckt myop inp inn vp vn out
-Rin inp inn 1meg
-G1 0 n1 inp inn 1m
-R1 n1 0 100meg
-C1 n1 0 15.9n
-E1 out 0 n1 0 1
-.ends myop
-")]
+opamp.lib".toList, include_str "Data/KiCad/tiny/opamp.lib")]
 
 /-- The export is accepted: the op-amp's internal node is `XU1.n1`, its elements are qualified
 by `XU1`, and the unused ports `vp`, `vn` leave the nodes `/vp`, `/vn` out of the netlist. -/

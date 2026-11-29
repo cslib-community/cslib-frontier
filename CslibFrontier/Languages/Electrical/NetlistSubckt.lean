@@ -83,6 +83,10 @@ non-constant sources (`SINE(…)`). KiCad writes no `.probe` lines of this reade
 * `Cslib.Electrical.Text.expand`: flattening.
 * `Cslib.Electrical.Text.parseHier`: the reader.
 
+The include and grouping steps (`expandIncludes`, `group`, …) are public only because the
+exposed body of `parseHier`, which the kernel evaluates in importing modules, refers to them;
+the lemmas about them that serve only `parseHier_eq_parse` are private.
+
 ## Main results
 
 * `Cslib.Electrical.Text.parseHier_eq_parse`: agreement with `parse` on flat texts.
@@ -462,7 +466,7 @@ theorem hcards_eq_map_cards : ∀ ls : List (List Char), (∀ l ∈ ls, isHierLi
         | (cases probeCard ws <;> cases cards ls <;> rfl)
         | (cases elementCard w ws <;> cases cards ls <;> rfl)
 
-theorem includeWith_eq_ok {rec} {all files} : ∀ ls : List (List Char),
+private theorem includeWith_eq_ok {rec} {all files} : ∀ ls : List (List Char),
     (∀ l ∈ ls, isHierLine l = false) → includeWith rec all files ls = .ok ls
   | [], _ => rfl
   | l :: ls, h => by
@@ -478,7 +482,7 @@ theorem includeWith_eq_ok {rec} {all files} : ∀ ls : List (List Char),
       simp only [hl.1.1.2, Bool.false_eq_true, ite_false, ih]
       rfl
 
-theorem expandIncludes_eq_ok {all} {ls : List (List Char)}
+private theorem expandIncludes_eq_ok {all} {ls : List (List Char)}
     (h : ∀ l ∈ ls, isHierLine l = false) :
     ∀ n files, expandIncludes all n files ls = .ok ls
   | 0, _ => includeWith_eq_ok ls h
@@ -493,7 +497,7 @@ theorem mapGnd_eq {l : List Char} (h : isHierLine l = false) : mapGnd l = l := b
     simp only [hw, Bool.or_eq_false_iff] at h
     simp [h.2]
 
-theorem group_map_card : ∀ cs : List Card,
+private theorem group_map_card : ∀ cs : List Card,
     group none (cs.map HLine.card) = .ok ⟨[], cs.map HItem.card⟩
   | [] => rfl
   | c :: cs => by simp [group, group_map_card cs, Except.map]
