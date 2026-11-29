@@ -8,7 +8,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CycleMinorDichotomy
 
-/-! A caller of the size bound that supplies one of the two measure bounds. -/
+/-! Callers of the size bound and of the cut bound. -/
 
 public section
 
@@ -25,5 +25,14 @@ example (K : Type) [Field K] [CharP K 2] (hcut : NoPortsCutBound K) :
           ¬A.ComputesMultilinear (cycleMinorFn d) := by
   obtain ⟨δ, hδ, h⟩ := exists_rpow_le_size_of_measureBound K (Or.inr hcut)
   exact ⟨δ, hδ, h.mono fun d hd heven A hA hlt hf => (hd heven A hA hf).not_gt hlt⟩
+
+/-- The cut bound applies to every list of cuts writing all minor tables, through the Vandermonde
+ones. -/
+example (K : Type) [Field K] (hcut : NoPortsCutBound K) :
+    ∃ c : ℝ, 0 < c ∧ ∀ᶠ d : ℕ in Filter.atTop, Even d → ∀ L : ℕ,
+      CutRepresentable K d (d ⌈/⌉ 3) (d - d ⌈/⌉ 3) L →
+        c * √(d : ℝ) ≤ Real.log (2 * d) ^ (5 / 4 : ℝ) * Real.log (2 * L) := by
+  obtain ⟨c, hc, h⟩ := hcut
+  exact ⟨c, hc, h.mono fun d hd heven L hL => hd heven L hL.vandermonde⟩
 
 end CslibFrontierTests.CycleMinorDichotomy
