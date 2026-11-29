@@ -227,21 +227,12 @@ theorem eval_bwdDiff_iterate (d : ℕ) (p : ℝ[X]) (x : ℝ) :
       funext y
       exact eval_bwdDiff_eq_neg_root_fwdDiff p y
     rw [hfun]
-    have hneg : ∀ (k : ℕ) (f : ℝ → ℝ) (y : ℝ),
-        (_root_.fwdDiff (-1 : ℝ))^[k] (fun z ↦ -f z) y =
-          -((_root_.fwdDiff (-1 : ℝ))^[k] f y) := by
-      intro k
-      induction k with
-      | zero => intro f y; rfl
-      | succ k ihk =>
-        intro f y
-        rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
-        have hstep : _root_.fwdDiff (-1 : ℝ) (fun z ↦ -f z) =
-            fun z ↦ -_root_.fwdDiff (-1 : ℝ) f z := by
-          funext z
-          simp [_root_.fwdDiff]
-          ring
-        rw [hstep, ihk]
+    have hneg : (_root_.fwdDiff (-1 : ℝ))^[d] (fun z ↦ -_root_.fwdDiff (-1 : ℝ) p.eval z) x =
+        -((_root_.fwdDiff (-1 : ℝ))^[d] (_root_.fwdDiff (-1 : ℝ) p.eval) x) := by
+      change ((_root_.fwdDiff (-1 : ℝ))^[d] (-(_root_.fwdDiff (-1 : ℝ) p.eval))) x = _
+      have hm := congrFun
+        (map_neg (fwdDiff_aux.fwdDiffₗ ℝ ℝ (-1 : ℝ) ^ d) (_root_.fwdDiff (-1 : ℝ) p.eval)) x
+      simpa only [fwdDiff_aux.coe_fwdDiffₗ_pow, Pi.neg_apply] using hm
     rw [hneg, pow_succ]
     ring
 
@@ -411,23 +402,17 @@ theorem natDegree_bwdDiff_eq {p : ℝ[X]} (hp : 1 ≤ p.natDegree) :
 `Polynomial.fwdDiff_iter_eq_zero_of_degree_lt` at step `-1` via `eval_bwdDiff_iterate`. -/
 theorem bwdDiff_iterate_eq_zero_of_natDegree_lt {p : ℝ[X]} {d : ℕ} (hp : p.natDegree < d) :
     bwdDiff^[d] p = 0 := by
-  have hflip : ∀ (k : ℕ) (f : ℝ → ℝ) (x : ℝ),
-      (_root_.fwdDiff (-1 : ℝ))^[k] f x = (_root_.fwdDiff (1 : ℝ))^[k] (fun y ↦ f (-y)) (-x) := by
-    intro k
-    induction k with
-    | zero => intro f x; simp
-    | succ k ih =>
-      intro f x
-      rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih]
-      have hstep : (fun y ↦ _root_.fwdDiff (-1 : ℝ) f (-y)) =
-          _root_.fwdDiff (1 : ℝ) (fun y ↦ f (-y)) := by
-        funext y
-        simp [_root_.fwdDiff, sub_eq_add_neg, add_comm]
-      rw [hstep]
+  have hsemi : Function.Semiconj (fun (f : ℝ → ℝ) y ↦ f (-y))
+      (_root_.fwdDiff (-1 : ℝ)) (_root_.fwdDiff (1 : ℝ)) := by
+    intro f
+    funext y
+    simp [_root_.fwdDiff, sub_eq_add_neg, add_comm]
   have hdeg : (p.comp (-X)).natDegree < d := by
     rwa [natDegree_comp, natDegree_neg, natDegree_X, mul_one]
   apply Polynomial.funext
   intro x
+  have hflip := congrFun (hsemi.iterate_right d p.eval) (-x)
+  simp only [neg_neg] at hflip
   rw [eval_bwdDiff_iterate, hflip]
   have hev : (fun y ↦ p.eval (-y)) = (p.comp (-X)).eval := by
     funext y; simp [eval_comp]
