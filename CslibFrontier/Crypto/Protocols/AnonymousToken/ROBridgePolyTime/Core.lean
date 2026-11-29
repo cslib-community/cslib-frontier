@@ -38,6 +38,7 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
@@ -51,7 +52,7 @@ import Mathlib.MeasureTheory.OuterMeasure.Basic
 
 Shared encoding, total-decoder, memoization, `FAEST.Conversion` verifier/extractor PPT
 certificates, distributional correspondences (`VOLE.ROExtractor`), bounded-growth
-`romVOLEHandlerWord` infrastructure, and the single-repetition `VOLEITHSoundnessError` barrier
+`romVOLEHandlerWord` infrastructure, and the single-repetition `VOLEITHSoundnessError` bound
 (`accept_le_of_soundnessError`) used by the `AnonymousToken.Basic` and
 `AnonymousToken.Conservation` ROM bridges.
 -/
@@ -253,32 +254,36 @@ def wordVOLEITHProofDecoder : Decoder encWordVOLEITHProof :=
     (fun _ => rfl)
     (fun (iv, cs, dc, pm, ok) => (encWordVOLEITHProof_apply ⟨iv, cs, dc, pm, ok⟩).symm)
 
+/-- Word-level `LeafQuery.seed` projection is computable in plain polynomial time. -/
 @[fun_prop]
-private theorem computableInPolyTime_wordLeafQuery_seed (d : ℕ) :
+theorem computableInPolyTime_wordLeafQuery_seed (d : ℕ) :
     ComputableInPolyTime (fun q : LeafQuery d (List Bool) (List Bool) => q.seed)
       (encWordLeafQuery d) encBits :=
   (ComputableInPolyTime.fst _ _).comp
     (ComputableInPolyTime.of_eq (f := wordLeafQueryEquiv d)
       (encOut := encPair encBits (encPair encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl)
 
+/-- Word-level `LeafQuery.iv` projection is computable in plain polynomial time. -/
 @[fun_prop]
-private theorem computableInPolyTime_wordLeafQuery_iv (d : ℕ) :
+theorem computableInPolyTime_wordLeafQuery_iv (d : ℕ) :
     ComputableInPolyTime (fun q : LeafQuery d (List Bool) (List Bool) => q.iv)
       (encWordLeafQuery d) encBits :=
   (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp
     (ComputableInPolyTime.of_eq (f := wordLeafQueryEquiv d)
       (encOut := encPair encBits (encPair encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl))
 
+/-- Word-level `LeafQuery.index` projection is computable in plain polynomial time. -/
 @[fun_prop]
-private theorem computableInPolyTime_wordLeafQuery_index (d : ℕ) :
+theorem computableInPolyTime_wordLeafQuery_index (d : ℕ) :
     ComputableInPolyTime (fun q : LeafQuery d (List Bool) (List Bool) => q.index)
       (encWordLeafQuery d) (encFinEnum (Fin (2 ^ d))) :=
   (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp
     (ComputableInPolyTime.of_eq (f := wordLeafQueryEquiv d)
       (encOut := encPair encBits (encPair encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl))
 
+/-- Constructing a word-level `LeafQuery` is computable in plain polynomial time. -/
 @[fun_prop]
-private theorem computableInPolyTime_wordLeafQuery_mk (d : ℕ)
+theorem computableInPolyTime_wordLeafQuery_mk (d : ℕ)
     {α : Type} {encIn : α ↪ List Bool}
     {seed iv : α → List Bool} {idx : α → Fin (2 ^ d)}
     (hseed : ComputableInPolyTime seed encIn encBits)
@@ -469,7 +474,6 @@ private theorem computableInPolyTime_listLookup_of_enc {K V : Type} [BEq K] [Law
     (ComputableInPolyTime.snd encK (encList (encPair encK encV))) hbeq
   fun_prop
 
-@[fun_prop]
 private theorem computableInPolyTime_canonicalizeFSQuery {d : ℕ}
     {α : Type} {encIn : α ↪ List Bool}
     {comLen rowLen : α → ℕ} {normStmt : List Bool → List Bool} {q : α → WordFSQuery}
@@ -492,6 +496,8 @@ private theorem computableInPolyTime_canonicalizeFSQuery {d : ℕ}
     computableInPolyTime_normWordBits hrowLen (by fun_prop)
   unfold canonicalizeFSQuery
   fun_prop
+
+attribute [local fun_prop] computableInPolyTime_canonicalizeFSQuery
 
 /-- Canonical word-level `H_leaf` memoizer using `BitString.sampleList`. -/
 noncomputable def memoizeLeafWord (d : ℕ) (sdLen comLen : ℕ → ℕ)
@@ -565,7 +571,6 @@ theorem convertExpandedRowsWord_eq :
     · intro k
       simpa only [convertExpandedRowsWord, Fin.cases_succ, FAEST.convertExpandedRows] using ih.2 k
 
-@[fun_prop]
 private theorem computableInPolyTime_convertExpandedRowsWord (d : ℕ)
     {α : Type} {encIn : α ↪ List Bool}
     {width : α → ℕ} {rows : α → Fin (2 ^ d) → List Bool}
@@ -611,6 +616,8 @@ private theorem computableInPolyTime_convertExpandedRowsWord (d : ℕ)
       · intro k
         exact (ComputableInPolyTime.pi_apply encBits k).comp htail.snd'
     exact htail.fst'.prod hcols
+
+attribute [local fun_prop] computableInPolyTime_convertExpandedRowsWord
 
 /-- Word-level `VOLE.collectOpenRows`, recursively opening `2 ^ d - 1` leaves via
 `memoizeLeafWord` and normalizing expanded rows to width `rowLen n`. -/
@@ -694,18 +701,20 @@ def WordTraceLenInv (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (∀ q delta, (q, delta) ∈ roSt.2 →
       q = canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q ∧ delta.length = chalLen n)
 
-@[fun_prop]
 private theorem computableInPolyTime_lookupWordLeaf (d : ℕ) :
     ComputableInPolyTime
       (fun p : LeafQuery d (List Bool) (List Bool) × WordLeafTrace d => p.2.lookup p.1)
       (encPair (encWordLeafQuery d) (encWordLeafTrace d)) (encOption encWordPair) :=
   computableInPolyTime_listLookup_of_enc (encWordLeafQuery d) encWordPair
 
-@[fun_prop]
+attribute [local fun_prop] computableInPolyTime_lookupWordLeaf
+
 private theorem computableInPolyTime_lookupWordFS :
     ComputableInPolyTime (fun p : WordFSQuery × WordFSTrace => p.2.lookup p.1)
       (encPair encWordFSQuery encWordFSTrace) (encOption encBits) :=
   computableInPolyTime_listLookup_of_enc encWordFSQuery encBits
+
+attribute [local fun_prop] computableInPolyTime_lookupWordFS
 
 private theorem isPPTOn_memoizeLeafWord (d : ℕ) {sdLen comLen : ℕ → ℕ}
     (hsd : ComputableInPolyTime sdLen encUnary encUnary)
@@ -776,7 +785,7 @@ private theorem isPPTOn_memoizeFSWord (d : ℕ) {comLen rowLen chalLen : ℕ →
         EIn encUnary := hrow.comp (ComputableInPolyTime.fst _ _)
     have hq' : ComputableInPolyTime (fun p : ℕ × WordFSQuery × WordFSTrace => p.2.1)
         EIn encWordFSQuery := (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
-    fun_prop
+    exact computableInPolyTime_canonicalizeFSQuery hcom' hrow' hstmt hq'
   have hlu :
       ComputableInPolyTime
         (fun p : ℕ × WordFSQuery × WordFSTrace =>
@@ -1553,7 +1562,6 @@ private theorem voleithVerifyWord_support (d : ℕ) (sdLen comLen rowLen chalLen
   have h2 := hfsSupp.2.2
   omega
 
-@[fun_prop]
 private theorem computableInPolyTime_extractVOLEBitsFromTrace (d : ℕ)
     {sdLen comLen rowLen : ℕ → ℕ} {expand : ℕ → List Bool → List Bool}
     (hsd : ComputableInPolyTime sdLen encUnary encUnary)
@@ -1712,7 +1720,8 @@ private theorem computableInPolyTime_extractVOLEBitsFromTrace (d : ℕ)
   rw [heqExt]
   exact ComputableInPolyTime.bitsXorWithInput hrow' hlist
 
-@[fun_prop]
+attribute [local fun_prop] computableInPolyTime_extractVOLEBitsFromTrace
+
 private theorem computableInPolyTime_extractWitnessBitsFromTrace
     {Wit : Type} {encW : Wit ↪ List Bool}
     (d : ℕ) {sdLen comLen rowLen : ℕ → ℕ} {expand : ℕ → List Bool → List Bool}
@@ -1772,6 +1781,8 @@ private theorem computableInPolyTime_extractWitnessBitsFromTrace
           (hu.prod (ComputableInPolyTime.const [])))))
   exact hdec.comp ((ComputableInPolyTime.fst _ _).prod hxor)
 
+attribute [local fun_prop] computableInPolyTime_extractWitnessBitsFromTrace
+
 /-!
 ## 2b. Distributional Correspondence to `VOLE.ROExtractor`
 -/
@@ -1811,34 +1822,6 @@ private theorem eval_uniform_leafOutput (sdLen comLen : ℕ) :
   dsimp only [Function.comp_def]
   rw [PMF.map_comp, ← eval_map_ofList_sampleList comLen, PMF.map_comp]
   rfl
-
-private def pairIndexEquiv (d : ℕ) : Fin (2 ^ d) × Bool ≃ Fin (2 ^ (d + 1)) :=
-  (Equiv.prodCongr (Equiv.refl _) finTwoEquiv.symm).trans <|
-    finProdFinEquiv.trans <| finCongr (by simp [pow_succ])
-
-private theorem pairIndexEquiv_apply {d : ℕ} (i : Fin (2 ^ d)) (b : Bool) :
-    pairIndexEquiv d (i, b) = FAEST.pairIndex i b :=
-  Fin.ext <| by
-    cases b <;>
-      simp [FAEST.pairIndex, pairIndexEquiv, finProdFinEquiv, finTwoEquiv, Nat.bit_val,
-        Nat.add_comm]
-
-private theorem u_convertExpandedRows_eq_sum {d width : ℕ}
-    (rows : Fin (2 ^ d) → BitString width) :
-    (FAEST.convertExpandedRows d rows).u = ∑ i : Fin (2 ^ d), rows i := by
-  induction d with
-  | zero => simp [FAEST.convertExpandedRows]
-  | succ d ih =>
-    rw [FAEST.convertExpandedRows, ih]
-    have hsum : (∑ i : Fin (2 ^ (d + 1)), rows i) =
-        ∑ i : Fin (2 ^ d), FAEST.pairRows rows i := by
-      calc
-        (∑ i, rows i) = ∑ p, rows (pairIndexEquiv d p) :=
-          ((pairIndexEquiv d).sum_comp rows).symm
-        _ = ∑ i : Fin (2 ^ d), FAEST.pairRows rows i := by
-          simp only [Fintype.sum_prod_type, Fintype.sum_bool, pairIndexEquiv_apply,
-            FAEST.pairRows, add_comm]
-    exact hsum.symm
 
 end
 
@@ -2261,7 +2244,7 @@ private theorem extractWitnessBitsFromTrace_eq {Wit : Type} (d : ℕ)
   dsimp only [wordProofToTyped]
   congr 1
   unfold Protocols.VOLE.extractVOLEFromTrace
-  rw [u_convertExpandedRows_eq_sum]
+  rw [FAEST.convertExpandedRows_u, FAEST.allRows]
   unfold extractVOLEBitsFromTrace
   rw [BitString.listXor_eq_ofFn_sum, BitString.ofList_ofFn]
   refine Finset.sum_congr rfl fun idx _ => ?_
@@ -2637,22 +2620,6 @@ private theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ 
           (romVOLEHandlerWord d sdLen comLen rowLen chalLen normStmt signBranch (p.1, p.2)))
         (A p.1 p.2)).run ([], [])) (fun a _ _ _ => by rcases a with ⟨n, inp⟩; rfl)).2⟩
 
-
-private theorem eval_runWith_simulate {Query Query' State α : Type}
-    {spec : Query → Type} {spec' : Query' → Type}
-    (oracle : (q : Query') → StateT State PMF (spec' q))
-    (handler : (q : Query) → ProbOracleComp spec' (spec q))
-    (program : ProbOracleComp spec α) (s : State) :
-    ProbOracleComp.runWith oracle (ProbOracleComp.simulate handler program) s =
-      ProbOracleComp.runWith (fun q st => ProbOracleComp.runWith oracle (handler q) st)
-        program s := by
-  rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret,
-    ProbOracleComp.interpret_simulate]
-  refine congrArg (fun x => (OracleComp.interpret
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) x) program).run s) ?_
-  funext q st
-  exact (ProbOracleComp.runWith_eq_run_interpret oracle (handler q) st).symm
-
 private theorem eval_runState_simulate {Query Query' State α : Type}
     {spec : Query → Type} {spec' : Query' → Type}
     (O : (q : Query') → StateT State ProbComp (spec' q))
@@ -2661,7 +2628,7 @@ private theorem eval_runState_simulate {Query Query' State α : Type}
     ProbComp.eval (((ProbOracleComp.simulate handler program).runState O).run s) =
       ProbOracleComp.runWith (fun q st => ProbComp.eval (((handler q).runState O).run st))
         program s := by
-  rw [ProbOracleComp.eval_runState, eval_runWith_simulate]
+  rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
   refine congrArg (fun x => ProbOracleComp.runWith x program s) ?_
   funext q st
   rw [← ProbOracleComp.eval_runState]
@@ -2693,7 +2660,7 @@ private theorem u_update {d L : ℕ} (rows : Fin (2 ^ d) → BitString L)
     · subst h
       simp [← add_assoc, BitString.add_self]
     · simp [Function.update_of_ne h, Pi.single_eq_of_ne h]
-  rw [u_convertExpandedRows_eq_sum, u_convertExpandedRows_eq_sum, hupd]
+  rw [FAEST.convertExpandedRows_u, FAEST.convertExpandedRows_u, FAEST.allRows, FAEST.allRows, hupd]
   simp [Finset.sum_add_distrib, Finset.sum_pi_single']
 
 private theorem bitString_cancel {L : ℕ} (a u c y : BitString L) :
@@ -2707,11 +2674,11 @@ private theorem bitString_cancel {L : ℕ} (a u c y : BitString L) :
   revert p q s t
   decide
 
-/-- Single-repetition soundness barrier for `VOLEITHSoundnessError`: any statement `stmt` admitting
-even one non-witness `y` in the range of `decWit` is accepted with probability at most `2 ^ d * ε`
-over the uniform challenge `Chal`, for **every** prover table `(rows, dCorr, preMsg)` (honest
-provers included). Consequently, at constant depth `d` with `Negligible ε`, `VOLEITHSoundnessError`
-admits only witness-independent checks; multi-repetition soundness remains open under #7068. -/
+/-- Single-repetition soundness barrier for `VOLEITHSoundnessError`: under
+`VOLEITHSoundnessError ... ε`, any statement `stmt` admitting a non-witness `y` in the image of
+`decWit` is accepted with probability at most `2 ^ d * ε` over the uniform challenge `Chal` for
+**every** prover table `(rows, dCorr, preMsg)` (honest provers included); multi-repetition soundness
+remains open under #7068. -/
 theorem accept_le_of_soundnessError {d rowLen : ℕ} {Stmt PreMsg Chal Wit : Type}
     [Fintype Chal] [Nonempty Chal]
     (decWit : BitString rowLen → Wit) (chalToIdx : Chal → Fin (2 ^ d))

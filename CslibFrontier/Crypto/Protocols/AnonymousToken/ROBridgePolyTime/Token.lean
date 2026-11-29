@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Cor
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
--- `import all Core`: reads private `repWordLeafTrace`, `repWordFSTrace`, `repWordVOLETraceState`,
---   `wordProofToTyped`, `extractWitnessBitsFromTrace`, `memoizeLeafWord_support`,
---   `memoizeFSWord_support`, `eval_voleithVerifyWord_eq`, `eval_memoizeLeafWord_eq`,
---   `eval_memoizeFSWord_eq`, `extractWitnessBitsFromTrace_eq`, `eval_runWith_simulate`, and
---   `eval_runState_simulate`, plus unexposed `convertExpandedRowsWord` and `wordFSQueryToTyped`.
+-- `import all Core`: reads private `memoizeLeafWord_support`, `memoizeFSWord_support`,
+--   `eval_voleithVerifyWord_eq`, `eval_memoizeLeafWord_eq`, `eval_memoizeFSWord_eq`,
+--   `extractWitnessBitsFromTrace_eq`, and `eval_runState_simulate`, plus unexposed
+--   `repWordLeafTrace`, `repWordFSTrace`, `repWordVOLETraceState`, `wordProofToTyped`,
+--   `extractWitnessBitsFromTrace`, `convertExpandedRowsWord`, and `wordFSQueryToTyped`.
 -- `import all ROBridge`: unfolds private `romToExtractedInner` and unexposed
 --   `extractedForgerOfROM`, `runROMUnextractedToken`, and `romUnextractedTokenExperiment`
 --   without modifying `ROBridge.lean`.
@@ -40,6 +40,7 @@ import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Probability.PMF.Bind
@@ -55,10 +56,10 @@ Realizes the straight-line `AnonymousToken.Basic` VOLEitH token extraction reduc
 (`extractedForgerWordOfROM`) in word-level strict oracle PPT
 (`isOraclePPT_extractedForgerWordOfROM`), proves exact `PMF` equivalence with
 `ROBridge.extractedForgerOfROM` (`eval_runWith_romToExtracted_eq`), and derives the conditional
-single-repetition transfer step `negligible_romUnextractedTokenWordGame_of_soundnessError` (not the
-cited end-to-end VOLE-ACT security theorem: as `accept_le_of_soundnessError` shows, at constant `d`
-with `Negligible ε_rel` the single-repetition `VOLEITHSoundnessError` premise admits only
-witness-independent checks; multi-repetition soundness remains open under #7068).
+single-repetition bound `romUnextractedTokenWordGame_succProbability_le_negligible_add` (not the
+cited end-to-end VOLE-ACT security theorem: as `accept_le_of_soundnessError` shows, at constant
+`d`, any statement with a non-witness in the image of `decWit` is accepted with probability at most
+`2 ^ d * ε_rel n` for every prover; multi-repetition soundness remains open under #7068).
 -/
 
 namespace Cslib.Crypto.AnonymousToken
@@ -881,7 +882,7 @@ private theorem eval_runWith_romToExtracted_eq {State : Type}
   rw [romTokenAdversaryToTypedBounded]
   simp only [hpk, hck, and_self, ↓reduceIte]
   dsimp only [romTokenAdversaryToTyped]
-  rw [eval_runWith_simulate, ProbOracleComp.runWith_map]
+  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_map]
   have hMapSim :
       ProbOracleComp.runWith
           (fun req sExt =>
@@ -908,7 +909,7 @@ private theorem eval_runWith_romToExtracted_eq {State : Type}
           fun ⟨a, b, c⟩ => ((a, b), c) :=
     ProbOracleComp.runWith_run_interpret _ _ _ _ _
   rw [hMapSim, ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret,
-    eval_runWith_simulate]
+    ProbOracleComp.runWith_simulate]
   let rep : WordVOLETraceState d × State →
       Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
         (List Bool × List Bool) (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) ×
@@ -1150,7 +1151,7 @@ private theorem eval_eufCmaExperiment_romToExtracted_eq
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   have hpkLen := hpkBound n keys.1 keys.2 hkeys
   simp only [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState,
-    ProbOracleComp.runWith_map, eval_runWith_simulate]
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate]
   have hEq := eval_runWith_romToExtracted_eq
     (fun payload st => (ProbOracleComp.runWith
       (fun q state => ProbComp.eval ((ProbOracleComp.logOracle
@@ -1209,25 +1210,26 @@ private theorem eval_bindingReduction_romToExtracted_eq
   exact congrArg (PMF.bind · fun a => PMF.pure ({ publicKey := keys.1, output := a.1, log := a.2 } :
     Execution (List Bool) (List Bool) (List Bool) (List Bool))) hEq.symm
 
-/-- Conditional single-repetition transfer step (not the cited end-to-end VOLE-ACT security
+/-- Conditional single-repetition transfer bound (not the cited end-to-end VOLE-ACT security
 theorem): if `S` is EUF-CMA, `H` is collision resistant and poly-time, the VOLE parameters are
-poly-time with negligible `2 ^ (-comLen n)`, and the single-repetition check has negligible
-`VOLEITHSoundnessError` `ε_rel`, then every `IsOraclePPT` word-level ROM adversary has negligible
-advantage in `romUnextractedTokenWordGame`. As `accept_le_of_soundnessError` shows, at constant
-depth `d` with `Negligible ε_rel` this single-repetition soundness premise admits only
-witness-independent checks; multi-repetition soundness remains open under #7068. -/
-theorem negligible_romUnextractedTokenWordGame_of_soundnessError
+poly-time with negligible `2 ^ (-comLen n)`, and the single-repetition check has
+`VOLEITHSoundnessError` `ε_rel`, then every `IsOraclePPT` word-level ROM adversary has advantage in
+`romUnextractedTokenWordGame` bounded by `neg n + q n * ε_rel n` for a negligible function `neg`
+and polynomially bounded `q`. As `accept_le_of_soundnessError` shows, at constant depth `d`, any
+statement with a non-witness in the image of `decWit` is accepted with probability at most
+`2 ^ d * ε_rel n` for every prover; multi-repetition soundness remains open under #7068. -/
+theorem romUnextractedTokenWordGame_succProbability_le_negligible_add
     (S : WordSignatureScheme) (hS : S.EUFCMA)
     (H : List Bool → List Bool → List Bool)
-    (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encPair encBits encBits) encBits)
-    (hH : CollisionResistant H)
+    (hHCR : CollisionResistant H)
     (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (hsdLen : ComputableInPolyTime sdLen encUnary encUnary)
     (hcomLen : ComputableInPolyTime comLen encUnary encUnary)
     (hrowLen : ComputableInPolyTime rowLen encUnary encUnary)
     (hchalLen : ComputableInPolyTime chalLen encUnary encUnary)
-    (hcomNeg : Negligible (fun n => ((2 : NNReal) ^ comLen n)⁻¹))
+    (hcomNeg : Negligible (fun n => ((2 : ℝ≥0) ^ comLen n)⁻¹))
     (expand : ℕ → List Bool → List Bool)
     (hexpand : ComputableInPolyTime (fun p : ℕ × List Bool => expand p.1 p.2)
       encParamInput encBits)
@@ -1246,16 +1248,16 @@ theorem negligible_romUnextractedTokenWordGame_of_soundnessError
           checkRel p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2)
         (encPair encUnary (encPair encBits (encPair encBits
           (encPair (encPi encBits) encVOLECheckTail)))) encBool)
-    {ε_rel : ℕ → NNReal} (hεNeg : Negligible ε_rel)
+    {ε_rel : ℕ → ℝ≥0}
     (hSound : ∀ n ck, Protocols.VOLE.VOLEITHSoundnessError
       (wordDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
       (romTokenRel (wordPayloadTarget H n ck))
       (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck) (ε_rel n))
     (A : WordROMTokenAdversary) (hA : Probability.IsOraclePPT encWordToken A) :
-    Negligible (fun n =>
-      Game.succProbability
+    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
+      ∀ n, Game.succProbability
         (romUnextractedTokenWordGame d sdLen comLen rowLen chalLen expand chalToIdx checkRel
-          S H A n).eval) := by
+          S H A n).eval ≤ neg n + (q n : ℝ≥0) * ε_rel n := by
   obtain ⟨sigBound, hsigPoly, hsigBound⟩ := S.toSignatureScheme.exists_sign_length_bound
   obtain ⟨cpk, dpk, hpkRaw⟩ := S.keyGen_ppt.length_le
   let pkBound : ℕ → ℕ := fun n => cpk * (n + 1) ^ dpk
@@ -1288,7 +1290,7 @@ theorem negligible_romUnextractedTokenWordGame_of_soundnessError
         (fun p : ℕ × List Bool × List Bool × List Bool =>
           wordPayloadTarget H p.1 p.2.1 p.2.2.1 p.2.2.2)
         encTargetArgs encBits :=
-      hHPoly.comp (hck.prod hpay)
+      hH.comp (hck.prod hpay)
     have htarLen := (ComputableInPolyTime.length encBool).comp htar
     exact hsigPoly.comp (hp1.prod htarLen)
   let F := extractedForgerWordOfROM d sdLen comLen rowLen chalLen expand decWit chalToIdx
@@ -1298,34 +1300,38 @@ theorem negligible_romUnextractedTokenWordGame_of_soundnessError
       hchalLen expand hexpand decWit hdecWit chalToIdx hchalToIdx checkRel hcheckRel sigCap
       hsigCap hA
   have hforgeNeg := WordSignatureScheme.EUFCMA.negligible hS
-    (sampledTargetForger sigBound H F) (isOraclePPT_sampledTargetForger hsigPoly hHPoly hFPPT)
-  have hcollNeg := CollisionResistantOn.negligible hH (targetCollisionFinder S H F)
-    (isPPT_targetCollisionFinder S hHPoly hFPPT)
+    (sampledTargetForger sigBound H F) (isOraclePPT_sampledTargetForger hsigPoly hH hFPPT)
+  have hcollNeg := CollisionResistantOn.negligible hHCR (targetCollisionFinder S H F)
+    (isPPT_targetCollisionFinder S hH hFPPT)
   obtain ⟨qBound, hqPoly, hqCost⟩ :=
     isCostBounded_romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound hpkPoly hA
-  let ksBound : ℕ → NNReal := fun n =>
+  let numPoly : ℕ → ℕ := fun n =>
+    (qBound n + qBound n * (2 ^ d - 1)) *
+      ((qBound n + qBound n * (2 ^ d - 1)) + 2 ^ d * (qBound n + qBound n))
+  have hnumPoly : PolynomiallyBounded numPoly := by
+    dsimp [numPoly]
+    have hL : PolynomiallyBounded (fun n => qBound n + qBound n * (2 ^ d - 1)) :=
+      hqPoly.add (hqPoly.mul (PolynomiallyBounded.const (2 ^ d - 1)))
+    have hF : PolynomiallyBounded (fun n => qBound n + qBound n) := hqPoly.add hqPoly
+    exact hL.mul (hL.add ((PolynomiallyBounded.const (2 ^ d)).mul hF))
+  let comSlack : ℕ → ℝ≥0 := fun n => (numPoly n : ℝ≥0) / (2 : ℝ≥0) ^ comLen n
+  have hcomSlackNeg : Negligible comSlack := Negligible.polynomiallyBounded_div hnumPoly hcomNeg
+  let qFS : ℕ → ℕ := fun n => qBound n + qBound n
+  have hqFSPoly : PolynomiallyBounded qFS := hqPoly.add hqPoly
+  let ksBound : ℕ → ℝ≥0 := fun n =>
     Protocols.VOLE.voleithKSBound d (comLen n) (qBound n + qBound n * (2 ^ d - 1))
-      (qBound n + qBound n) (ε_rel n)
-  have hksNeg : Negligible ksBound := by
-    let numPoly : ℕ → ℕ := fun n =>
-      (qBound n + qBound n * (2 ^ d - 1)) *
-        ((qBound n + qBound n * (2 ^ d - 1)) + 2 ^ d * (qBound n + qBound n))
-    have hnumPoly : PolynomiallyBounded numPoly := by
-      dsimp [numPoly]
-      have hL : PolynomiallyBounded (fun n => qBound n + qBound n * (2 ^ d - 1)) :=
-        hqPoly.add (hqPoly.mul (PolynomiallyBounded.const (2 ^ d - 1)))
-      have hF : PolynomiallyBounded (fun n => qBound n + qBound n) := hqPoly.add hqPoly
-      exact hL.mul (hL.add ((PolynomiallyBounded.const (2 ^ d)).mul hF))
-    have hterm1 : Negligible (fun n => (numPoly n : NNReal) / (2 : NNReal) ^ comLen n) :=
-      Negligible.polynomiallyBounded_div hnumPoly hcomNeg
-    have hFPoly : PolynomiallyBounded (fun n => qBound n + qBound n) := hqPoly.add hqPoly
-    have hterm2 : Negligible (fun n => ε_rel n * ((qBound n + qBound n : ℕ) : NNReal)) :=
-      Negligible.mul_polynomiallyBounded hεNeg hFPoly
-    refine negligible_of_le (hterm1.add hterm2) fun n => ?_
-    dsimp only [ksBound, Protocols.VOLE.voleithKSBound, numPoly, Pi.add_apply]
+      (qFS n) (ε_rel n)
+  have hksEq : ∀ n, ksBound n = comSlack n + (qFS n : ℝ≥0) * ε_rel n := fun n => by
+    dsimp only [ksBound, comSlack, Protocols.VOLE.voleithKSBound, numPoly, qFS]
     push_cast
-    rw [mul_comm (ε_rel n)]
-  refine negligible_of_le ((hforgeNeg.add hcollNeg).add hksNeg) fun n => ?_
+    rfl
+  refine ⟨qFS, hqFSPoly,
+    fun n =>
+      Game.succProbability (S.eufCmaGame (sampledTargetForger sigBound H F) n).eval +
+        Game.succProbability
+          (collisionGame H (fun _ _ => true) (targetCollisionFinder S H F) n).eval +
+        comSlack n,
+    (hforgeNeg.add hcollNeg).add hcomSlackNeg, fun n => ?_⟩
   have hle :
       (romUnextractedTokenWordGame d sdLen comLen rowLen chalLen expand chalToIdx checkRel
           S H A n).eval true ≤
@@ -1472,12 +1478,22 @@ theorem negligible_romUnextractedTokenWordGame_of_soundnessError
     refine hstep1.trans ?_
     simp only [ProbComp.eval_bind, ProbComp.eval_pure]
     exact le_rfl
-  simpa only [Game.succProbability, Pi.add_apply, ENNReal.toNNReal_add
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-    ENNReal.coe_ne_top, ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono
-      (ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩,
-        ENNReal.coe_ne_top⟩) hle
+  have hle' :
+      (romUnextractedTokenWordGame d sdLen comLen rowLen chalLen expand chalToIdx checkRel
+          S H A n).eval true ≤
+        (S.eufCmaGame (sampledTargetForger sigBound H F) n).eval true +
+          (collisionGame H (fun _ _ => true) (targetCollisionFinder S H F) n).eval true +
+          ((comSlack n : ENNReal) + (((qFS n : ℝ≥0) * ε_rel n : ℝ≥0) : ENNReal)) := by
+    simpa only [hksEq, ENNReal.coe_add] using hle
+  have hnn := ENNReal.toNNReal_mono
+    (ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩,
+      ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, ENNReal.coe_ne_top⟩⟩) hle'
+  rw [ENNReal.toNNReal_add (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
+      (ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, ENNReal.coe_ne_top⟩),
+    ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    ENNReal.toNNReal_add ENNReal.coe_ne_top ENNReal.coe_ne_top,
+    ENNReal.toNNReal_coe, ENNReal.toNNReal_coe] at hnn
+  simpa only [Game.succProbability, add_assoc] using hnn
 
 
 end
