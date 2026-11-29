@@ -279,16 +279,23 @@ theorem padRealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C) (x : SmtInpu
   rw [corruptRouter_handle_inl_of_mem C _ hi]
   rfl
 
+/-- An activation of an honest party in the protocol machine runs the program of the party
+against the key exchange behind static-corruption routing. -/
+private theorem padRealMachine_handle_inl_of_notMem {i : Fin 2} (hi : i ∉ C) (x : SmtInput)
+    (p : PadState) (e : KeState) :
+    ((padRealMachine P κ C).handle (.inl (i, x))).run (p, e) =
+      Equiv.prodAssoc _ _ _ <$>
+        (corruptRouter C ((fke P.keyGen P.keyDom).toProtocol κ C)).runFrom
+          (liftParty (((padProtocol P κ C).handle (.inl (i, x))).run p)) e := by
+  rw [corruptRouter_handle_inl_of_notMem C _ hi]
+  rfl
+
 /-- An activation of the honest sender in the protocol machine is `padRealSender`. -/
 theorem padRealMachine_handle_sender (h0 : (0 : Fin 2) ∉ C) (x : SmtInput) (p : PadState)
     (e : KeState) :
     ((padRealMachine P κ C).handle (.inl (0, x))).run (p, e) =
       pure ((none : Option (List Bool)), padRealSender P κ x (p, e)) := by
-  rw [corruptRouter_handle_inl_of_notMem C _ h0]
-  change Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((fke P.keyGen P.keyDom).toProtocol κ C)).runFrom
-      (liftParty (((padProtocol P κ C).handle (.inl (0, x))).run p)) e = _
-  rw [padProtocol_handle_sender P κ C h0]
+  rw [padRealMachine_handle_inl_of_notMem P κ C h0, padProtocol_handle_sender P κ C h0]
   simp only [padRealSender]
   split_ifs with hw
   · erw [liftParty_bind, liftParty_query, Machine.runFrom_bind, Machine.runFrom_query,
@@ -301,11 +308,7 @@ theorem padRealMachine_handle_receiver (h1 : (1 : Fin 2) ∉ C) (x : SmtInput) (
     (e : KeState) :
     ((padRealMachine P κ C).handle (.inl (1, x))).run (p, e) =
       pure (padRealReceiver P κ (p, e)) := by
-  rw [corruptRouter_handle_inl_of_notMem C _ h1]
-  change Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((fke P.keyGen P.keyDom).toProtocol κ C)).runFrom
-      (liftParty (((padProtocol P κ C).handle (.inl (1, x))).run p)) e = _
-  rw [padProtocol_handle_receiver P κ C h1]
+  rw [padRealMachine_handle_inl_of_notMem P κ C h1, padProtocol_handle_receiver P κ C h1]
   erw [liftParty_bind, liftParty_query, Machine.runFrom_bind, Machine.runFrom_query,
     fke_router_poll P κ C h1, pure_bind]
   rfl
