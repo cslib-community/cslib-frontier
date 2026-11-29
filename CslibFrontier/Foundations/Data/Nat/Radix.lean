@@ -12,6 +12,7 @@ public import Mathlib.Data.Nat.Digits.Lemmas
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
 # Fixed-length radix arithmetic
@@ -22,7 +23,7 @@ implicit in a carry equation.
 
 ## Main definitions
 
-* `Cslib.Radix.digit`: recursive fixed-position digit extraction.
+* `Cslib.Radix.digit`, `Cslib.Radix.replaceDigit`: fixed-position digit extraction and replacement.
 * `Cslib.Radix.pack`: little-endian finite-tuple packing with a fixed enumeration.
 * `Cslib.Radix.component`: extraction using the same finite-tuple enumeration.
 
@@ -31,6 +32,7 @@ implicit in a carry equation.
 * `Nat.ofDigits_ofFn_eq_sum`: fixed tuples have the usual weighted value.
 * `Nat.exists_ofDigits_ofFn`: every value below the fixed capacity has bounded digits.
 * `Nat.radix_carry_split`: one exact low-digit equation and its remaining carry.
+* `Cslib.Radix.replaceDigit_finFunctionFinEquiv`: replacing a packed digit updates one coordinate.
 * `Cslib.Radix.component_pack`, `Cslib.Radix.pack_lt`: recovery and capacity for tuples indexed
   by any fixed finite type, independently of a machine or resource model.
 * `finFunctionFinEquiv_snoc`, `finFunctionFinEquiv_eq_of_high_zero`,
@@ -257,6 +259,30 @@ def digit (B x : ℕ) : ℕ → ℕ
 theorem digit_eq_div_pow_mod (B x i : ℕ) : digit B x i = x / B ^ i % B := by
   fun_induction digit B x i <;> simp_all [Nat.div_div_eq_div_mul, Nat.pow_succ, Nat.mul_comm]
 
+/-- Replace the digit at position `i` in the little-endian radix representation of `x`. -/
+def replaceDigit (B x i value : ℕ) : ℕ :=
+  let weight := B ^ i
+  x - weight * digit B x i + weight * value
+
+/-- The little-endian tuple equivalence recovers the digit at its original coordinate. -/
+theorem digit_finFunctionFinEquiv {B n : ℕ} (f : Fin n → Fin B) (i : Fin n) :
+    digit B (finFunctionFinEquiv f).val i.val = (f i).val := by
+  rw [digit_eq_div_pow_mod]
+  exact congrArg (fun g : Fin n → Fin B => (g i).val) (finFunctionFinEquiv.symm_apply_apply f)
+
+/-- Replacing a packed digit agrees with updating the corresponding little-endian coordinate. -/
+theorem replaceDigit_finFunctionFinEquiv {B n : ℕ} (f : Fin n → Fin B) (i : Fin n)
+    (value : Fin B) :
+    replaceDigit B (finFunctionFinEquiv f).val i.val value.val =
+      (finFunctionFinEquiv (Function.update f i value)).val := by
+  rw [replaceDigit, digit_finFunctionFinEquiv]
+  simp only [finFunctionFinEquiv_apply]
+  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j v => (v : Fin B).val * B ^ j.val)
+    f value]
+  rw [← Finset.add_sum_erase Finset.univ (fun j => (f j).val * B ^ j.val) (Finset.mem_univ i)]
+  simp only [Nat.mul_comm]
+  omega
+
 /-- Recover a bounded digit of a little-endian word, including radix one. -/
 theorem digit_ofDigits {B : ℕ} (_hB : 0 < B) (l : List ℕ)
     (hl : ∀ a ∈ l, a < B) (i : ℕ) (hi : i < l.length) :
@@ -330,7 +356,7 @@ theorem finFunctionFinEquiv_lt_pow_iff {n a : ℕ} :
       (finFunctionFinEquiv x : ℕ) < n ^ a ↔ ∀ i : Fin k, a ≤ (i : ℕ) → (x i : ℕ) = 0
   | k, ha, x => by
     obtain rfl | hlt := eq_or_lt_of_le ha
-    · exact ⟨fun _ i hi => absurd i.2 (by omega), fun _ => (finFunctionFinEquiv x).2⟩
+    · exact ⟨fun _ i hi => absurd i.isLt (by omega), fun _ => (finFunctionFinEquiv x).isLt⟩
     · cases k with
       | zero => omega
       | succ k =>
@@ -351,7 +377,7 @@ theorem finFunctionFinEquiv_lt_pow_iff {n a : ℕ} :
               (by simpa only [Fin.val_castSucc] using hi)
         · intro hx
           rw [finFunctionFinEquiv_eq_of_high_zero ha hx]
-          exact (finFunctionFinEquiv _).2
+          exact (finFunctionFinEquiv _).isLt
 
 /-- The numerical order on `finFunctionFinEquiv` is the colexicographic order on `Fin k → Fin n`
 (comparing at the most significant coordinate where the tuples differ). -/
@@ -362,8 +388,8 @@ theorem finFunctionFinEquiv_lt_iff {n : ℕ} :
   | 0, x, y => ⟨fun h => absurd (Subsingleton.elim x y ▸ h) (lt_irrefl _), fun ⟨i, _⟩ => i.elim0⟩
   | k + 1, x, y => by
     rw [← Fin.val_fin_lt, finFunctionFinEquiv_snoc x, finFunctionFinEquiv_snoc y]
-    have hx := (finFunctionFinEquiv (x ∘ Fin.castSucc)).2
-    have hy := (finFunctionFinEquiv (y ∘ Fin.castSucc)).2
+    have hx := (finFunctionFinEquiv (x ∘ Fin.castSucc)).isLt
+    have hy := (finFunctionFinEquiv (y ∘ Fin.castSucc)).isLt
     have hsplit : (finFunctionFinEquiv (x ∘ Fin.castSucc) : ℕ) + (x (Fin.last k) : ℕ) * n ^ k <
         (finFunctionFinEquiv (y ∘ Fin.castSucc) : ℕ) + (y (Fin.last k) : ℕ) * n ^ k ↔
         x (Fin.last k) < y (Fin.last k) ∨

@@ -81,8 +81,8 @@ on arrays has a representation lemma (`Cslib.Algorithms.Lean.CDCL.Exec.toL_propa
 Every move other than Restart and Forget is a Basic DPLL step, or Backjump followed by Learn, of
 the abstract system, and so lowers its rank (`Cslib.Algorithms.Lean.CDCL.rank`); Forget keeps it.
 Every learned clause enters the certificate as one RUP step whose hints are proved to propagate to
-a conflict, so the checker accepts the certificate by construction, with no check at run time
-(`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
+a conflict, so the LRUP checker accepts the certificate by construction, with no check at run time
+(`Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`).
 
 **Scope.** `Exec` does not choose decisions: the solver with watched literals chooses them
 (`Cslib.Algorithms.Lean.CDCL.Activity`).
@@ -511,16 +511,9 @@ theorem mem_lits_cons {e : Entry} {M : Trail} {y : Literal ℕ} :
 /-- On a trail assigning each variable once, a literal is determined by its variable. -/
 theorem eq_of_mem_lits {M : Trail} (hM : (Trail.vars M).Nodup) {a b : Literal ℕ}
     (ha : a ∈ Trail.lits M) (hb : b ∈ Trail.lits M) (h : a.1 = b.1) : a = b := by
-  induction M with
-  | nil => simp [Trail.lits] at ha
-  | cons e M ih =>
-    simp only [Trail.vars, List.map_cons, List.nodup_cons] at hM
-    rw [mem_lits_cons] at ha hb
-    rcases ha with rfl | ha <;> rcases hb with rfl | hb
-    · rfl
-    · exact absurd (by rw [show e.var = b.1 from h]; exact Trail.mem_vars_of_mem_lits hb) hM.1
-    · exact absurd (by rw [show e.var = a.1 from h.symm]; exact Trail.mem_vars_of_mem_lits ha) hM.1
-    · exact ih hM.2 ha hb
+  have hvars : ((Trail.lits M).map Prod.fst).Nodup := by
+    simpa only [Trail.lits, Trail.vars, List.map_map, Function.comp_def, Entry.var] using hM
+  exact List.inj_on_of_nodup_map hvars ha hb h
 
 /-! ### Conflict analysis with marks -/
 
@@ -916,6 +909,9 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
       absurd (hdec (T.entry (p + 1 + k)) (by rw [ATrail.seg_succ]; exact List.mem_cons_self))
         (by rw [ATrail.entry_of_rsn_zero hr]; simp)
     | r + 1 =>
+    -- the variable of the entry, read from its code: the literal is built only at the first unique
+    -- implication point
+    let v := T.lits.getD (p + 1 + k) 0 / 2
     have hN : T.seg (p + 1) (k + 1) = .implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k := by
       rw [ATrail.seg_succ, ATrail.entry_of_rsn_succ hr]
     have hA : Trail.lits (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k) ++
@@ -960,7 +956,8 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
         rw [show v = (T.lit (p + 1 + k)).1 by simpa [Trail.vars] using hv]; exact hl :
         (cur.unassign [(T.lit (p + 1 + k)).1]).Agrees
           (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]))
-    if hs : m.seen.assigned (T.lit (p + 1 + k)).1 = true then
+    if hs₀ : m.seen.assigned v = true then
+      have hs : m.seen.assigned (T.lit (p + 1 + k)).1 = true := hs₀
       if hp : m.path = 1 then
         m.learned log (T.lit (p + 1 + k)) false hm hs hp hints hh
           (hA (mem_lits_cons.2 (.inl rfl))) hlM cur (by exact value_eq_none_of_agrees hcurA hA)
@@ -978,9 +975,9 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
                   XEntry.decision (T.lit p) :: T.seg 0 p)) := hRfalse y hy hne
               rw [trail_level, lits_append, List.mem_append] at this
               exact this
-          analyzeGo log T p k hA' (cur.clear (T.lit (p + 1 + k)).1) hcurA'
+          analyzeGo log T p k hA' (cur.clear v) hcurA'
             -- `Marks.absorb` of the state with one off the path, without building that state
-            (Marks.absorbGo (cur.clear (T.lit (p + 1 + k)).1) m.seen m.out (m.path - 1) m.vars R)
+            (Marks.absorbGo (cur.clear v) m.seen m.out (m.path - 1) m.vars R)
             hspec.1
             (by
               change 1 ≤ (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
@@ -1004,7 +1001,8 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
                 · exact .inr (.inr ⟨hspec.2.2.1 _ hys, hy⟩))
             hreasons.tail hdec' hnd'
     else
-      analyzeGo log T p k hA' (cur.clear (T.lit (p + 1 + k)).1) hcurA' m
+      have hs : ¬ m.seen.assigned (T.lit (p + 1 + k)).1 = true := hs₀
+      analyzeGo log T p k hA' (cur.clear v) hcurA' m
         (hm.pass (e := ⟨T.lit (p + 1 + k), false⟩) (by simpa using hs)) hpath hints
         (hh.mono fun y hy => by
           rcases hy with hy | ⟨hys, hy⟩
@@ -1537,7 +1535,7 @@ structure ExecL.Inv (S : ExecL φ) : Prop where
 /-- The initial state: the empty trail, the clauses of `φ` with their numbers, and the empty log. -/
 def ExecL.init (φ : CNF ℕ) : ExecL φ := ⟨[], φ.lratDB, LRATLog.init φ⟩
 
-/-- In the numbering of `checkLRAT`, each number names its own clause. -/
+/-- In the numbering of `checkLRUP`, each number names its own clause. -/
 theorem find?_zipIdx_map {e : ℕ × Clause ℕ} :
     ∀ (φ : CNF ℕ) (n : ℕ), e ∈ (φ.zipIdx n).map (fun p => (p.2 + 1, p.1)) →
       ((φ.zipIdx n).map (fun p => (p.2 + 1, p.1))).find? (·.1 == e.1) = some e
