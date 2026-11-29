@@ -814,6 +814,58 @@ theorem eval_prfRealGame_prfRandomNonceToPrfDistinguisher
 
 open scoped List
 
+private noncomputable def cwRandomNonceSimWordStep (msgLen : ℕ → ℕ) (n : ℕ)
+    (_ : Unit) (msg : List Bool) (log : List (List Bool × List Bool)) :
+    ProbComp (List Bool × List (List Bool × List Bool)) :=
+  if msg.length == msgLen n then do
+    let nonce ← BitString.sampleList n
+    let tag ← BitString.sampleList n
+    let fullTag := encPair encBits encBits (nonce, tag)
+    return (fullTag, (msg, fullTag) :: log)
+  else
+    pure ([], log)
+
+/-- Run a word-level forger against independently sampled uniform nonces and tags. The log
+contains valid signing requests and their framed replies, most recent first. -/
+noncomputable def randomNonceSimulateForger (msgLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
+    ProbComp ((List Bool × List Bool) × List (List Bool × List Bool)) :=
+  (OracleComp.interpret (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+    (fun (op, msg) => cwRandomNonceSimWordStep msgLen n op msg)) (adversary n [])).run []
+
+/-- The key-independent signing simulation of Theorem 7.9 runs in uniform strict PPT. -/
+theorem isPPTOn_randomNonceSimulateForger {msgLen : ℕ → ℕ} {adversary : Forger}
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    IsPPTOn encUnary (encPair (encPair encBits encBits) (encList (encPair encBits encBits)))
+      (randomNonceSimulateForger msgLen adversary) := by
+  let encLog := encList (encPair encBits encBits)
+  let encStep := encHandlerCall encUnary (encFinite Unit) encLog
+  have hcount : ComputableInPolyTime Prod.fst encStep encUnary := .fst _ _
+  have hstep : IsPPTOn encStep (encPair encBits encLog) (fun a =>
+      cwRandomNonceSimWordStep msgLen a.1 a.2.1.1 a.2.1.2 a.2.2) := by
+    unfold cwRandomNonceSimWordStep
+    refine IsPPTOn.cond (by fun_prop) ?_ (by apply ComputableInPolyTime.isPPTOn; fun_prop)
+    refine hcount.sampleList.bind_with ?_
+    simpa only [bind_pure_comp, Function.comp_def] using
+      (hcount.comp (.fst encStep encBits)).sampleList.map_with (by fun_prop)
+  unfold randomNonceSimulateForger
+  apply hadversary.run_interpret_preprocess (input := encUnary)
+    (prepare := fun n => (n, ([] : List Bool)))
+    (initial := fun _ => ([] : List (List Bool × List Bool)))
+    (resources := fun n msg => 6 * n + 4 * msg.length + 10)
+    (by fun_prop) hstep (by fun_prop) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+  intro n request log _ result hresult
+  simp only [cwRandomNonceSimWordStep] at hresult
+  split_ifs at hresult
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff, BitString.eval_sampleList] at hresult
+    obtain ⟨nonce, hnonce, tag, htag, rfl⟩ := hresult
+    have hn := BitString.length_of_mem_support_uniformList hnonce
+    have ht := BitString.length_of_mem_support_uniformList htag
+    exact ⟨trivial, by dsimp only; enc_len [hn, ht], by dsimp only [encLog]; enc_len [hn, ht]⟩
+  · obtain rfl : result = ([], log) := by simpa using hresult
+    exact ⟨trivial, by simp, by enc_len⟩
+
 private def toRandomBitTriple (msgLen : ℕ → ℕ) (n : ℕ) (out : List Bool × List Bool) :
     (BitString (msgLen n) × BitString n) × BitString n :=
   ((BitString.ofList (msgLen n) out.1, BitString.ofList n (unframe out.2)),
