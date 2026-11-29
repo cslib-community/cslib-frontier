@@ -333,7 +333,7 @@ theorem SolvesWithErrorInPowerExpTime.exists_amplifiedVerifier {Q : PromiseProbl
 the verifier retain the original power in the exponent. The verifier's time bound applies
 to every supplied tape, and the error bound uses a uniform tape of the prescribed width. -/
 theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [DecidableEq β]
-    {f : α → β} {encOut : β ↪ List Bool} {target : α → ℕ} (fallback : β)
+    {f : α → β} {encOut : β ↪ List Bool} {target : α → ℕ}
     (htarget : ComputableInPolyTime target enc encUnary)
     (h : ComputesWithErrorInPowerExpTime f enc encOut (1 / 3) μ p) :
     ∃ (width : α → ℕ) (verify : α × List Bool → β),
@@ -342,6 +342,14 @@ theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [De
       ∀ a, (acceptCount (fun x => verify x != f x.1) a (width a) : ℝ) ≤
         ((1 / 3 : ℝ) / 2 ^ target a) * 2 ^ width a := by
   obtain ⟨C, e, ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, htime, herr⟩ := h
+  by_cases hα : Nonempty α
+  case neg =>
+    refine ⟨ℓ, V, ?_, ?_, fun a => (hα ⟨a⟩).elim⟩
+    · exact ComputableInPowerExpTime.of_polyBounded_time (C := 0) (e := 0) hℓ
+        ((PolyBounded.const 0).mono fun a => (hα ⟨a⟩).elim)
+    · exact ComputableInPowerExpTime.of_polyBounded_time (C := 0) (e := 0) hV
+        ((PolyBounded.const 0).mono fun x => (hα ⟨x.1⟩).elim)
+  obtain ⟨a₀⟩ := hα
   obtain ⟨Tr, Sr, R, E, hr, hR, hbounds⟩ := exists_amplificationBudget htarget hℓ htime
   let rounds := amplificationRounds target
   have htrials := hr.append hr (encOut := encUnary) (g := fun a => 2 * rounds a) fun a => by
@@ -359,7 +367,7 @@ theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [De
   have hfst := ComputableInO.fst enc encBits
   obtain ⟨hv, herror⟩ := computableInPowerExpTime_amplifySeededPlurality
     (r := rounds) (C := C) (E := E) (μ := μ) (q := p)
-    fallback hV (htrials.comp hfst) (hℓ.comp hfst) hR (by
+    (f a₀) hV (htrials.comp hfst) (hℓ.comp hfst) hR (by
       obtain ⟨hL, hTr, _, hT, _, hrun⟩ := hbounds Prod.fst
         (fun x => (encPair enc encBits x).length) (length_le_encPair_left enc encBits)
       exact ((hL.add (hL.add (hTr.add hTr))).add (hL.add hT)).add hrun)
