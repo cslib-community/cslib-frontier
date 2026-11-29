@@ -140,8 +140,7 @@ theorem faestChallengeF_injective_of_linearIndependent {F : Type}
   have hc : c₁ = c₂ := Finsupp.equivFunOnFinite.symm.injective hfg
   apply (BitString.equivFin d).symm.injective
   funext j
-  exact BitString.bitEquiv.symm.injective (by
-    simpa only [BitString.bitEquiv_symm_apply] using congrFun hc j)
+  exact BitString.bitVal_zmod_two_injective (congrFun hc j)
 
 private theorem faestAdjustedTags_eq_wire_mul_add_mask {F : Type} [CommRing F] [CharP F 2]
     {d rowLen n wBits : ℕ} (beta : Fin d → F) (betaW : Fin wBits → F)

@@ -31,9 +31,7 @@ variable {K : Type*} [AddMonoidWithOne K] [CharP K 2]
 /-- Reading bits in characteristic two takes XOR to addition. -/
 theorem bitVal_xor_of_char_two (a b : Bool) :
     bitVal K (a ^^ b) = bitVal K a + bitVal K b := by
-  have h2 : (1 : K) + 1 = 0 := by
-    rw [one_add_one_eq_two]
-    exact (CharP.cast_eq_zero_iff K 2 2).mpr (dvd_refl 2)
+  have h2 : (1 : K) + 1 = 0 := one_add_one_eq_two.trans CharTwo.two_eq_zero
   cases a <;> cases b <;> simp [h2]
 
 end Cslib.BitString

@@ -9,6 +9,7 @@ module
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
 import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeSoundness
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import Mathlib.Algebra.CharP.Two
 
 /-!
 # Clients and boundary regressions for `VOLE.HigherDegreeSoundness`
@@ -101,28 +102,25 @@ private theorem totalDegree_deg9Selector_le (b0 b1 : Bool) :
         hpow)
   exact (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add h1 h2)
 
-private theorem one_add_one_bin4 : (1 : BinaryField 4) + 1 = 0 := by
-  have h2 : (2 : BinaryField 4) = 0 := (CharP.cast_eq_zero_iff (BinaryField 4) 2 2).mpr (dvd_refl 2)
-  simpa only [one_add_one_eq_two] using h2
-
 private theorem eval_deg9Selector (x0 x1 b0 b1 : Bool) :
     MvPolynomial.eval
         (fun i : Fin 2 => BitString.bitVal (BinaryField 4) (if i = 0 then x0 else x1))
         (deg9Selector b0 b1) =
       if x0 = b0 ∧ x1 = b1 then 1 else 0 := by
+  have h2 : (1 : BinaryField 4) + 1 = 0 := one_add_one_eq_two.trans CharTwo.two_eq_zero
   have hx01 :
       1 + BitString.bitVal (BinaryField 4) x0 + BitString.bitVal (BinaryField 4) x0 ^ 7 = 1 := by
-    cases x0 <;> simp [one_add_one_bin4]
+    cases x0 <;> simp [h2]
   have hm0 :
       MvPolynomial.eval
           (fun i : Fin 2 => BitString.bitVal (BinaryField 4) (if i = 0 then x0 else x1))
           (bitMatch 0 b0) = if x0 = b0 then 1 else 0 := by
-    cases x0 <;> cases b0 <;> simp [bitMatch, one_add_one_bin4]
+    cases x0 <;> cases b0 <;> simp [bitMatch, h2]
   have hm1 :
       MvPolynomial.eval
           (fun i : Fin 2 => BitString.bitVal (BinaryField 4) (if i = 0 then x0 else x1))
           (bitMatch 1 b1) = if x1 = b1 then 1 else 0 := by
-    cases x1 <;> cases b1 <;> simp [bitMatch, one_add_one_bin4]
+    cases x1 <;> cases b1 <;> simp [bitMatch, h2]
   simp only [deg9Selector, map_mul, map_add, map_pow, map_one, MvPolynomial.eval_X, Fin.isValue]
   rw [hm0, hm1]
   simp only [ite_true, hx01, mul_one]
