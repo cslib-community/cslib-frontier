@@ -24,9 +24,10 @@ positive-arity constant functions) [Post1941].
 
 This module gives an original self-contained proof (under the positive-arity convention, with
 constants represented as unary constant functions) that exactly seven pairwise-distinct clones
-occur, corresponding in Post's lattice [Post1941, Section 12 / lattice diagram of closed systems]
-to `C₄`/`R₁` (`constClass`), `P₆` (`andClass`), `S₆` (`orClass`), `M₁` (`monotone`), `O₉`
-(`notClass`), `L₁` (`affine`), and `C₁` (`all`).
+occur: `constClass` (constants and projections), `andClass` (conjunctions with constants),
+`orClass` (disjunctions with constants), `monotone` (monotone functions), `notClass` (essentially
+unary functions), `affine` (affine functions over `𝔽₂`), and `all` (all Boolean functions), within
+Post's inclusion framework of closed iterative systems [Post1941].
 
 ## Main definitions
 
