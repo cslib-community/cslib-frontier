@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafSeparation
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Bool
@@ -40,9 +41,9 @@ does uniqueness of a preimage imply efficient inversion.
   expand its seed output, and decode the corrected sum. A missing image has candidate row zero.
 * `prgTargetsOfFS`: extract the fixed-length `PRGTargetList` from a pre-challenge FS request.
 * `prgResponseProof`: attach challenge-dependent leaf openings to a fixed pre-challenge FS request.
-* `prgVerifyAt`: ordinary PRG-leaf verifier with its FS reply fixed to a given challenge.
 * `prgUnboundedFailureGame`: sample the whole FS request before an independent challenge, then
-  allow randomized, challenge-dependent openings. No postchallenge change to the request is made.
+  allow randomized, challenge-dependent openings (verified via `prgVerifyAt` from
+  `PRGLeafSeparation`). No postchallenge change to the request is made.
 
 ## Main results
 
@@ -54,9 +55,10 @@ does uniqueness of a preimage imply efficient inversion.
 * `prgExactOpening_half_bounds`: specializes `exactOpening_half_bounds` to `prgProverView` when
   prover proofs agree across all challenges (fixed-hidden-index case for injective encodings);
   consumed by #7068 separation witnesses contrasting identification with existential soundness.
-* `prgLeafVerify_at_recorded_challenge`: bridges the flat game's `prgVerifyAt` to `prgLeafVerify`
-  without modifying oracle logs once the FS cache records `(r, z)`; consumed by the next #7068
-  step lifting flat soundness to oracle-level Fiat-Shamir verification.
+* `prgLeafVerify_at_recorded_challenge`: bridges the flat game's `prgVerifyAt` (from
+  `PRGLeafSeparation`) to `prgLeafVerify` without modifying oracle logs once the FS cache records
+  `(r, z)`, derived from `prgLeafVerify_runWith_of_delta`; consumed by the next #7068 step lifting
+  flat soundness to oracle-level Fiat-Shamir verification.
 * `prgAccepted_canonical_check`: off ambiguity across the entire submitted list, the ordinary
   verifier's accepted rows are exactly the verifier projection of the canonical rows.
 * `prgUnboundedFailure_le`: the flat one-challenge soundness error is at most the finite
@@ -98,23 +100,31 @@ theorem exactOpening_half_bounds (stmt : Stmt) (w : Bool → Wit) (view : Bool �
     (ext : Trace → Stmt → Proof → Option Wit) :
     exactOpeningGame stmt w view ext true ≤ (2 : ℝ≥0∞)⁻¹ ∧
     (2 : ℝ≥0∞)⁻¹ ≤ exactOpeningGame stmt w view ext false := by
-  let K (p : Trace × Proof) : PMF Bool := (PMF.uniformOfFintype Bool).map fun b =>
-    decide (ext p.1 stmt p.2 = some (w b))
   have hview (b : Bool) : view b = view false := by cases b <;> simp [hv]
-  have he : exactOpeningGame stmt w view ext = (view false).bind K := by
+  have he : exactOpeningGame stmt w view ext = (view false).bind fun p =>
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        (PMF.pure (ext p.1 stmt p.2)).map fun z => decide (z = some (w b)) := by
     unfold exactOpeningGame
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, hview]
     rw [PMF.bind_comm]
-    rfl
-  have hpoint (p : Trace × Proof) : K p true ≤ (2 : ℝ≥0∞)⁻¹ ∧ (2 : ℝ≥0∞)⁻¹ ≤ K p false := by
-    have hn : ¬(ext p.1 stmt p.2 = some (w false) ∧ ext p.1 stmt p.2 = some (w true)) :=
-      fun h => hw (Option.some.inj (h.1.symm.trans h.2))
-    by_cases h₀ : ext p.1 stmt p.2 = some (w false) <;>
-      by_cases h₁ : ext p.1 stmt p.2 = some (w true) <;>
-      simp_all [K, PMF.map_apply, PMF.uniformOfFintype_apply]
-  rw [he]
-  exact ⟨Probability.PMF.bind_apply_le_on_support _ (fun p _ => (hpoint p).1),
-    Probability.PMF.le_bind_apply_on_support _ (fun p _ => (hpoint p).2)⟩
+    refine congrArg ((view false).bind) (funext fun p => ?_)
+    refine congrArg ((PMF.uniformOfFintype Bool).bind) (funext fun b => ?_)
+    rw [PMF.pure_map]
+  have htrue : exactOpeningGame stmt w view ext true ≤ (2 : ℝ≥0∞)⁻¹ := by
+    rw [he]
+    refine Probability.PMF.bind_apply_le_on_support _ fun p _ => ?_
+    refine (Probability.PMF.bind_le_card_mul_of_fiber_subsingleton (PMF.uniformOfFintype Bool)
+      (fun _ => ()) (fun _ => PMF.pure (ext p.1 stmt p.2)) (fun b z => z = some (w b))
+      (mass := (2 : ℝ≥0∞)⁻¹) (fun b => by simp [PMF.uniformOfFintype_apply]) ?_).trans_eq
+      (by simp)
+    intro _ z a ha b hb
+    cases a <;> cases b <;> simp_all [hw.symm]
+  have hsum := Probability.PMF.apply_true_add_apply_false (exactOpeningGame stmt w view ext)
+  have hadd : exactOpeningGame stmt w view ext true + (2 : ℝ≥0∞)⁻¹ ≤
+      exactOpeningGame stmt w view ext true + exactOpeningGame stmt w view ext false := by
+    rw [hsum, ← ENNReal.inv_two_add_inv_two]
+    exact add_le_add htrue le_rfl
+  exact ⟨htrue, (ENNReal.add_le_add_iff_left (PMF.apply_ne_top _ _)).mp hadd⟩
 
 end Recovery
 
@@ -250,40 +260,24 @@ def prgResponseProof (r : FSQuery d comLen rowLen Stmt IV Msg)
 variable (hide : Chal → Fin (2 ^ d))
     (check : Stmt → (Fin d → BitString rowLen) → BitString rowLen → Msg → Chal → Bool)
 
-/-- Ordinary PRG-leaf verifier with its FS reply fixed, using the actual all-but-one opening
-checks and converted verifier columns. -/
-@[expose] def prgVerifyAt (r : FSQuery d comLen rowLen Stmt IV Msg) (z : Chal)
-    (keys : Fin (2 ^ d) → Key) : Bool :=
-  match prgLeafOpenRows expand leaf r.iv keys r.coms (hide z) with
-  | none => false
-  | some rows => check r.stmt (FAEST.convertExpandedRows d rows).columns r.dCorr r.preMsg z
-
 /-- Execution step: answering the actual `prgLeafVerify` hash query with `z` agrees with the
-fixed-challenge verifier above and does not change the leaf or FS log. -/
+fixed-challenge verifier `prgVerifyAt` from `PRGLeafSeparation` and does not change either oracle
+log. -/
 theorem prgLeafVerify_at_recorded_challenge [DecidableEq Stmt] [DecidableEq IV] [DecidableEq Msg]
     [DecidableEq Key] [Fintype Chal] [Nonempty Chal] (r : FSQuery d comLen rowLen Stmt IV Msg)
     (z : Chal) (keys : Fin (2 ^ d) → Key) (tr : LeafTrace d sdLen comLen Key IV) :
     ProbOracleComp.runWith voleithMemoize
         (prgLeafVerify expand leaf hide check r.stmt (prgResponseProof r keys)) (tr, [(r, z)]) =
-      PMF.pure (prgVerifyAt leaf expand hide check r z keys, tr, [(r, z)]) := by
-  unfold prgLeafVerify
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith,
-    OracleComp.runWith_sumHandler_liftRight, OracleComp.runWith_eq_run_interpret,
-    OracleComp.liftRight_query, OracleComp.run_interpret_query, voleithMemoize,
-    RandomOracle.memoizeSum_inr]
-  change (PMF.map _ (Cslib.memoize _ r [(r, z)])).bind _ = _
-  rw [Cslib.memoize_of_some _ _ _ z (by simp)]
-  simp only [PMF.monad_pure_eq_pure, PMF.pure_map, PMF.pure_bind]
-  unfold prgVerifyAt
-  cases hr : prgLeafOpenRows expand leaf r.iv keys r.coms (hide z) <;>
-    simp [prgResponseProof, hr, ProbOracleComp.runWith_pure]
+      PMF.pure (prgVerifyAt expand leaf hide check r z keys, tr, [(r, z)]) :=
+  prgLeafVerify_runWith_of_delta expand leaf hide check r.stmt (prgResponseProof r keys)
+    tr [(r, z)] z (by change List.lookup r [(r, z)] = some z; simp)
 
 /-- Soundness step: on a nonambiguous batch, every *opened* coordinate passing its check must
 agree with the fixed canonical row. The hidden coordinate is unnecessary for this equality. -/
 theorem prgAccepted_canonical_check [Fintype Key] (r : FSQuery d comLen rowLen Stmt IV Msg)
     (z : Chal) (keys : Fin (2 ^ d) → Key)
     (hgood : ¬prgBatchAmbiguous (fun k v j => (leaf k v j).com) (prgTargetsOfFS r))
-    (ha : prgVerifyAt leaf expand hide check r z keys = true) :
+    (ha : prgVerifyAt expand leaf hide check r z keys = true) :
     check r.stmt (FAEST.convertExpandedRows d (FAEST.verifierRows (prgCanonicalRows leaf expand r)
       (hide z))).columns r.dCorr r.preMsg z = true := by
   unfold prgVerifyAt prgLeafOpenRows at ha
@@ -314,7 +308,7 @@ challenge, then adversarial randomized openings. -/
   let r := request a
   let z ← PMF.uniformOfFintype Chal
   let keys ← respond a z
-  return prgVerifyAt leaf expand hide check r z keys && !rel r.stmt
+  return prgVerifyAt expand leaf hide check r z keys && !rel r.stmt
     (prgUnboundedWitness leaf expand decode r)
 
 /-- Bounded conditional step toward #7068 and #4987: charge the finite any-target ambiguity
@@ -350,7 +344,7 @@ theorem prgUnboundedFailure_le [Fintype Key] [Fintype Chal] [Nonempty Chal]
   intro z _ hz
   apply Probability.PMF.toOuterMeasure_bind_le
   intro keys
-  have hh : ¬(prgVerifyAt leaf expand hide check r z keys = true ∧
+  have hh : ¬(prgVerifyAt expand leaf hide check r z keys = true ∧
       rel r.stmt (prgUnboundedWitness leaf expand decode r) = false) :=
     fun h => hz ⟨prgAccepted_canonical_check leaf expand hide check r z keys hgood h.1, h.2⟩
   simpa [r, PMF.toOuterMeasure_pure_apply] using hh

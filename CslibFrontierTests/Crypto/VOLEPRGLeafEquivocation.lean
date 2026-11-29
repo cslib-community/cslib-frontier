@@ -60,7 +60,7 @@ example : proofAt false 1 ≠ proofAt true 1 := fun he =>
 
 -- For either chosen witness the fixed-index experiment opens seven actual leaves and accepts.
 example (b : Bool) :
-    prgVerifyAt (leaf true) id id check ((proofAt b 0).fsQuery false) 0 (proofAt b 0).openKeys := by
+    prgVerifyAt id (leaf true) id check ((proofAt b 0).fsQuery false) 0 (proofAt b 0).openKeys := by
   cases b <;> decide
 
 private noncomputable def fixedView (b : Bool) : PMF (Trace × Proof) :=
@@ -103,8 +103,8 @@ private def missing : R :=
 
 -- No preimage exists; hiding the fabricated digest can still pass the verifier. Opening it rejects.
 example : prgPreimage (fun k iv i => (leaf false k iv i).com) false (0 : I) noKey = none ∧
-    prgVerifyAt (leaf false) id id check missing 0 (fun _ => false) = true ∧
-    prgVerifyAt (leaf false) id id check missing 1 (fun _ => false) = false := by
+    prgVerifyAt id (leaf false) id check missing 0 (fun _ => false) = true ∧
+    prgVerifyAt id (leaf false) id check missing 1 (fun _ => false) = false := by
   refine ⟨(prgPreimage_none_iff ..).mpr ?_, by decide⟩
   intro k
   cases k <;> decide
@@ -122,10 +122,10 @@ example (tr : LeafTrace 3 2 2 Bool Bool) :
       PMF.pure (false, tr, [(missing, (1 : I))]) := by
   constructor
   · rw [prgLeafVerify_at_recorded_challenge]
-    have h0 : prgVerifyAt (leaf false) id id check missing 0 (fun _ => false) = true := by decide
+    have h0 : prgVerifyAt id (leaf false) id check missing 0 (fun _ => false) = true := by decide
     rw [h0]
   · rw [prgLeafVerify_at_recorded_challenge]
-    have h1 : prgVerifyAt (leaf false) id id check missing 1 (fun _ => false) = false := by decide
+    have h1 : prgVerifyAt id (leaf false) id check missing 1 (fun _ => false) = false := by decide
     rw [h1]
 
 -- Checking ambiguity only at the hidden index 1 would miss the two accepted openings at index 0.
@@ -223,7 +223,7 @@ example : (prgUnboundedFailureGame (leaf false) id id check id rel (PMF.uniformO
       (prgUnboundedWitness (leaf false) id id (request iv)) = false := by
     rw [prgUnboundedWitness, clean_rows]
     cases iv <;> decide
-  have hv (iv : Bool) (z : I) : prgVerifyAt (leaf false) id id check (request iv) z
+  have hv (iv : Bool) (z : I) : prgVerifyAt id (leaf false) id check (request iv) z
       (fun _ => false) = decide (z = 0) := by cases iv <;> fin_cases z <;> decide
   simp only [prgUnboundedFailureGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
     PMF.pure_bind, hb, Bool.not_false, Bool.and_true, hv, PMF.bind_const]
