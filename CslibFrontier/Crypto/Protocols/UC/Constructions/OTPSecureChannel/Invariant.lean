@@ -568,8 +568,8 @@ private theorem padLink_push_forge (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) �
         have hkk : k₀ = k := Option.some.inj ((m5 k₀ hk₀).symm.trans hk)
         have hcc : c₀ = c := Option.some.inj ((m4 c₀ hc₀).symm.trans hc)
         subst hkk hcc
-        simp [hfd, hk₀, hc₀, hmsg] at e3
-        simp [e3]
+        have hm : m = P.unmask κ k₀ c₀ := by simpa [hfd, hk₀, hc₀, hmsg] using e3
+        simp [hm]
     · rw [m8 h1]
       exact hy.req1 h1
 
