@@ -7,7 +7,7 @@ Authors: Ryan Anderson
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOps
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.InputLayout
 public import CslibFrontier.Algorithms.WordRAM.XORSATDense
 import CslibFrontier.Computability.WordRAM.Call
@@ -28,7 +28,15 @@ step code of issue `#4322` (Milestone 4); it claims no running time for a step o
 **Register file.** All routines run in `Code .standard 32`. Registers `0` to `13` form the callee
 bank (`calleeBank`, the identity embedding of `Fin 14`) in which the dense elimination routines
 `XORSATDense.elimPass` and `XORSATDense.elimCode` run, so every register from `14` on survives a
-call. The arguments of the routines live in the registers of `Reg`.
+call (`calleeBank_injective`, `calleeBank_val`, `calleeBank_ne`). The arguments of the routines
+live in the registers of `Reg`.
+
+**Memory image.** The packed state lives at the addresses of a `Layout` and is described by the
+predicate `Stored` of `InputLayout`, the one that `exec_initCode` establishes. `Stored` does not
+relate the sizes of the layout to the table lengths of the state, so the execution theorems take
+the lengths they need as separate hypotheses. `Stored.gateRow`, `Stored.eqnRow`, `Stored.phiRow`
+and `Stored.pair` read the words of a stored state, row by row; `Stored.of_words` of `InputLayout`
+is the other direction.
 
 **Row substitution.** Substituting the name `v` by the row `u` in a row `r` (`substWord v u r`) is
 the elimination step `elimWord v (2 ^ v ^^^ u) r` with pivot word `2 ^ v ^^^ u`
@@ -42,20 +50,15 @@ call of `XORSATDense.elimPass`, after six instructions that set its arguments.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Reg.passBase`, `Reg.passLen`, `Reg.passVar`,
   `Reg.passWord`: the argument registers of `substPass`; `Reg.argA`, `Reg.argB`, `Reg.argC`,
   `Reg.argD`, `Reg.argN`, `Reg.result`: the argument and result registers of the word primitives;
-  `Reg.base`, `Reg.numE`, `Reg.numIn`, `Reg.eqnIdx`, `Reg.argQ`, `Reg.pairFst`, `Reg.pairSnd`: the
-  base address of the image, the numbers of equation words and parameter rows, an equation name,
-  the auxiliary variable of a swap and a pair record; `Reg.tmp₁`, `Reg.tmp₂`: temporaries;
-  `Reg.scanIdx`, `Reg.scanOne`, `Reg.scanLast`, `Reg.scanFirst`: the registers of a scan;
+  `Reg.base`, `Reg.numE`: the base address of the image and the number of equation words;
   `Reg.wT`, `Reg.wQ`, `Reg.wS`: scratch registers below `14` of the word primitives and of the
-  routines on the image (the registers of `Reg.scanFirst`, `Reg.scanLast`, `Reg.scanOne` under
-  the names of their other use).
+  routines on the image.
 * `Cslib.Algorithms.WordRAM.Refuter4n.substPass`: substitution of a name by a row in every row of
   a window, a fixed `Code .standard 32`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.clearBitCode`, `setBitCode`, `argWordCode`, `litWordCode`,
   `substOutCode`: the word primitives `clearBit`, `setBit`, `argWord`, `litWordOf` and
   `substOut` of `PackedOps`, fixed `Code .standard 32`.
-* `Cslib.Algorithms.WordRAM.Refuter4n.GateRowAt`, `Image`: a gate row in memory, and the memory
-  image of a packed state at a base address.
+* `Cslib.Algorithms.WordRAM.Refuter4n.GateRowAt`: a gate row in memory, as a row of a window.
 * `Cslib.Algorithms.WordRAM.Refuter4n.substStateCode`: the packed substitution step
   `PackedState.subst` on the memory image, a fixed `Code .standard 32`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.gatePass`: rerouting of a name to a literal in every gate
@@ -63,9 +66,6 @@ call of `XORSATDense.elimPass`, after six instructions that set its arguments.
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.Refuter4n.calleeBank_injective`, `calleeBank_ne`, `calleeBank_val`:
-  the callee bank is an injective embedding that keeps the register number and misses every
-  register from `14` on.
 * `Cslib.Algorithms.WordRAM.Refuter4n.substWord_eq_elimWord`: row substitution is an elimination
   step.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_substPass`: `substPass` replaces every row `r` of a
@@ -75,13 +75,11 @@ call of `XORSATDense.elimPass`, after six instructions that set its arguments.
   `exec_litWordCode`, `exec_substOutCode`: each word primitive computes its `PackedOps` word in a
   constant number of instructions (at most `4`, `3`, `6`, `8`, `9`) under the width hypotheses
   of its theorem, changing no memory and no register from `14` on.
-* `Cslib.Algorithms.WordRAM.Refuter4n.Stored.image`: the record-array image `Stored` of
-  `InputLayout` gives `Image` when the tables of the packed state have the lengths of the layout.
-* `Cslib.Algorithms.WordRAM.Refuter4n.Image.subst`: substitution in the gate and equation tables
+* `Cslib.Algorithms.WordRAM.Refuter4n.Stored.subst`: substitution in the gate and equation tables
   and the output code, keeping every other cell, gives the image of `PackedState.subst`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_substStateCode`: `substStateCode` turns the image of
-  `P` into the image of `P.subst N v la ln` within `37 N + 14 E + 49` instructions, with its
-  register and memory frame.
+  `P` at a layout `L` into the image of `P.subst L.N v la ln` within `37 L.N + 14 L.E + 49`
+  instructions, with its register and memory frame.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_gatePass`: `gatePass` replaces every gate row `r` of a
   caller-given window of `m` rows by `substRow v la ln r` within `37 m + 7` instructions, and
   preserves every cell outside the window and every register from `14` on.
@@ -113,6 +111,9 @@ theorem calleeBank_ne {i : Fin 32} (hi : 14 ≤ i.val) (j : Fin 14) : calleeBank
 
 namespace Reg
 
+-- Registers `18` to `22`, `30` and `31` are free here; the later parts of the step code name them
+-- where they first use them.
+
 /-- The base address of the window of a pass. -/
 abbrev passBase : Fin 32 := 14
 /-- The number of rows of the window of a pass. -/
@@ -137,36 +138,14 @@ abbrev result : Fin 32 := 13
 abbrev base : Fin 32 := 28
 /-- The number `E` of equation words. -/
 abbrev numE : Fin 32 := 29
-/-- The number `n` of parameter rows. -/
-abbrev numIn : Fin 32 := 18
-/-- An equation name. -/
-abbrev eqnIdx : Fin 32 := 19
-/-- The auxiliary variable of a swap. -/
-abbrev argQ : Fin 32 := 20
-/-- The first word of a pair record. -/
-abbrev pairFst : Fin 32 := 21
-/-- The second word of a pair record. -/
-abbrev pairSnd : Fin 32 := 22
-/-- The index of a scan (a register of the callee bank). -/
-abbrev scanIdx : Fin 32 := 0
-/-- The constant `1` of a scan (a register of the callee bank). -/
-abbrev scanOne : Fin 32 := 10
-/-- The last hit plus one of a scan (a register of the callee bank). -/
-abbrev scanLast : Fin 32 := 11
-/-- The first hit of a scan (a register of the callee bank). -/
-abbrev scanFirst : Fin 32 := 12
-/-- A temporary register of the state operations. -/
-abbrev tmp₁ : Fin 32 := 30
-/-- A temporary register of the state operations. -/
-abbrev tmp₂ : Fin 32 := 31
 /-- First scratch register of the word primitives and of the routines on the image (a register of
-the callee bank, the same register as `Reg.scanFirst`, under the name of its other use). -/
+the callee bank). -/
 abbrev wT : Fin 32 := 12
 /-- Second scratch register of the word primitives and of the routines on the image (a register of
-the callee bank, the same register as `Reg.scanLast`, under the name of its other use). -/
+the callee bank). -/
 abbrev wQ : Fin 32 := 11
 /-- Third scratch register of the word primitives and of the routines on the image (a register of
-the callee bank, the same register as `Reg.scanOne`, under the name of its other use). -/
+the callee bank). -/
 abbrev wS : Fin 32 := 10
 
 end Reg
@@ -688,6 +667,12 @@ theorem exec_gatePass {w G v la ln : ℕ} (R : List GateRow) (x : Data 32)
     have keep (c : ℕ) (h₁ : c ≠ G + 3 * k) (h₂ : c ≠ G + 3 * k + 1) (h₃ : c ≠ G + 3 * k + 1 + 1) :
         z'.mem c = z.mem c := by
       rw [hzm, ite_eq_right h₁, ite_eq_right h₂, ite_eq_right h₃]
+    have keepRow (J : ℕ) (r : GateRow) (hJk : J ≠ k) (hrw : GateRowAt G J r z.mem) :
+        GateRowAt G J r z'.mem := by
+      obtain ⟨r₁, r₂, r₃⟩ := hrw
+      exact ⟨(keep _ (by omega) (by omega) (by omega)).trans r₁,
+        (keep _ (by omega) (by omega) (by omega)).trans r₂,
+        (keep _ (by omega) (by omega) (by omega)).trans r₃⟩
     refine ⟨z', he, ⟨by rw [hA', hA]; omega, (hr' gOne (by decide)).trans hO,
       (hr' gV2 (by decide)).trans hV, fun i hi => (hr' i (by omega)).trans (hr i hi),
       fun J hJ => ⟨fun hJk => ?_, fun hkJ => ?_⟩, fun c hc => ?_⟩, hK'⟩
@@ -697,16 +682,8 @@ theorem exec_gatePass {w G v la ln : ℕ} (R : List GateRow) (x : Data 32)
         · rw [hzm, ite_eq_left rfl]
         · rw [hzm, ite_eq_right (by omega), ite_eq_left rfl]
         · rw [hzm, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
-      · obtain ⟨n1, n2, n3⟩ := (hrow J hJ).1 (by omega)
-        refine ⟨?_, ?_, ?_⟩
-        · rw [keep _ (by omega) (by omega) (by omega)]; exact n1
-        · rw [keep _ (by omega) (by omega) (by omega)]; exact n2
-        · rw [keep _ (by omega) (by omega) (by omega)]; exact n3
-    · obtain ⟨o1, o2, o3⟩ := (hrow J hJ).2 (by omega)
-      refine ⟨?_, ?_, ?_⟩
-      · rw [keep _ (by omega) (by omega) (by omega)]; exact o1
-      · rw [keep _ (by omega) (by omega) (by omega)]; exact o2
-      · rw [keep _ (by omega) (by omega) (by omega)]; exact o3
+      · exact keepRow J _ hJe ((hrow J hJ).1 (by omega))
+    · exact keepRow J _ (by omega) ((hrow J hJ).2 (by omega))
     · rw [keep _ (by omega) (by omega) (by omega)]; exact hfr c hc
   obtain ⟨y₁, he₁, ⟨-, -, -, hr₁, hrow₁, hfr₁⟩, -⟩ := ExecWithin.loop_count (body := gateBody)
     (index := gK) (limit := Reg.passLen) P (fun z hz => (hz.2.2.2.1 _ (by decide)).trans hm)
@@ -718,102 +695,90 @@ theorem exec_gatePass {w G v la ln : ℕ} (R : List GateRow) (x : Data 32)
 
 /-! ### The memory image of a packed state
 
-The packed state `P` with names below `N`, equation names below `E` and `n` parameter rows lives
-at a base address `b`: the masks `params`, `aux`, `gates` and the output code at `b` to `b + 3`,
-the number of pair records at `b + 4`, the gate table (three words per row) from `b + 5`, the
-equation table from `b + 5 + 3 N`, the parameter rows from `b + 5 + 3 N + E` and the pair records
-(two words each) from `b + 5 + 3 N + E + n` (`Image`). The image reads the lists of `P` only up to
-`N`, `E`, `n` and the number of pair records; the list lengths and the bound on the number of
-pair records are not part of it (`Rep` fixes them). The addresses are those of `Layout`
-(`InputLayout`) at `⟨b, N, E, n⟩`. `Stored` there is the record-array form, over the full lists of
-`P`; it gives `Image` when the tables have the lengths of the layout (`Stored.image`). `Image`
-itself carries no list length; the execution theorems take the lengths they need as separate
-hypotheses. -/
+The packed state `P` lives at the addresses of a layout `L` (`Layout` and `Stored` of
+`InputLayout`): the masks `params`, `aux`, `gates` and the output code at `L.base` to
+`L.base + 3`, the number of pair records at `L.base + 4`, the gate table (three words per row)
+from `L.rowAddr 0 0`, the equation table from `L.eqnAddr 0`, the parameter rows from `L.phiAddr 0`
+and the pair records (two words each) from `L.pairAddr 0 0`. `Stored` is over the full lists of
+`P` and carries no list length; the execution theorems take the lengths they need as separate
+hypotheses (`Rep` fixes them). The lemmas below read a stored state word by word; `Stored.of_words`
+is the other direction. -/
 
-/-- The memory `mem` holds the masks, the output code, the number of pair records, the first `N`
-gate rows, the first `E` equation words, the first `n` parameter rows and the pair records of `P`
-at the base address `b`. -/
-structure Image (b N E n : ℕ) (P : PackedState) (mem : ℕ → ℕ) : Prop where
-  /-- The parameter mask. -/
-  params : mem b = P.params
-  /-- The auxiliary mask. -/
-  aux : mem (b + 1) = P.aux
-  /-- The gate mask. -/
-  gates : mem (b + 2) = P.gates
-  /-- The output code. -/
-  out : mem (b + 3) = P.out
-  /-- The number of pair records. -/
-  numPairs : mem (b + 4) = P.pairs.length
-  /-- The gate rows. -/
-  gateRows : ∀ J < N, GateRowAt (b + 5) J (P.gateRows.getD J ⟨0, 0, 0⟩) mem
-  /-- The equation words. -/
-  eqnRows : ∀ e < E, mem (b + 5 + 3 * N + e) = P.eqnRows.getD e 0
-  /-- The rows of the parameter map. -/
-  phiRows : ∀ i < n, mem (b + 5 + 3 * N + E + i) = P.phiRows.getD i 0
-  /-- The pair records. -/
-  pairs : ∀ j < P.pairs.length,
-    mem (b + 5 + 3 * N + E + n + 2 * j) = (P.pairs.getD j (0, 0)).1 ∧
-      mem (b + 5 + 3 * N + E + n + 2 * j + 1) = (P.pairs.getD j (0, 0)).2
+/-- A cell of a record array of the records `f a`, for `a` in a list. -/
+private theorem cell_of_holdsRecords {α : Type} {stride base : ℕ} {xs : List α}
+    {f : α → Fin stride → ℕ} {mem : ℕ → ℕ}
+    (h : Cslib.WordRAM.Realization.HoldsRecords stride base (xs.map f) mem) {i : ℕ}
+    (hi : i < xs.length) (d : α) (j : Fin stride) :
+    mem (base + stride * i + j.val) = f (xs.getD i d) j := by
+  have := h i (by rw [List.length_map]; exact hi) j
+  rwa [List.getElem_map, ← List.getD_eq_getElem xs d hi] at this
 
-/-- The record-array image `Stored` of `InputLayout` gives `Image` at the same addresses when the
-gate, equation and parameter tables of `P` have the lengths of the layout. -/
-theorem Stored.image {L : Layout} {P : PackedState} {mem : ℕ → ℕ} (h : Stored L P mem)
-    (hg : P.gateRows.length = L.N) (he : P.eqnRows.length = L.E) (hp : P.phiRows.length = L.n) :
-    Image L.base L.N L.E L.n P mem := by
-  refine ⟨h.params, h.aux, h.gates, h.out, h.pairCount, fun J hJ => ?_, fun e hE => ?_,
-    fun i hi => ?_, fun j hj => ?_⟩
-  · have hJ' : J < P.gateRows.length := by rw [hg]; exact hJ
-    have key : ∀ c : Fin 3, mem (L.base + 5 + 3 * J + c.val) =
-        ![P.gateRows[J].tt, P.gateRows[J].left, P.gateRows[J].right] c := fun c => by
-      have := h.gateRows J (by rw [List.length_map]; exact hJ') c
-      rw [List.getElem_map] at this
-      exact (congrArg mem (by unfold Layout.rowAddr; omega)).trans this
-    rw [List.getD_eq_getElem _ _ hJ']
-    exact ⟨key 0, key 1, key 2⟩
-  · have he' : e < P.eqnRows.length := by rw [he]; exact hE
-    have key : ∀ c : Fin 1, mem (L.base + 5 + 3 * L.N + e + c.val) = ![P.eqnRows[e]] c :=
-      fun c => by
-        have := h.eqnRows e (by rw [List.length_map]; exact he') c
-        rw [List.getElem_map] at this
-        exact (congrArg mem (by unfold Layout.eqnAddr; omega)).trans this
-    rw [List.getD_eq_getElem _ _ he']
-    exact key 0
-  · have hi' : i < P.phiRows.length := by rw [hp]; exact hi
-    have key : ∀ c : Fin 1, mem (L.base + 5 + 3 * L.N + L.E + i + c.val) = ![P.phiRows[i]] c :=
-      fun c => by
-        have := h.phiRows i (by rw [List.length_map]; exact hi') c
-        rw [List.getElem_map] at this
-        exact (congrArg mem (by unfold Layout.phiAddr; omega)).trans this
-    rw [List.getD_eq_getElem _ _ hi']
-    exact key 0
-  · have key : ∀ c : Fin 2, mem (L.base + 5 + 3 * L.N + L.E + L.n + 2 * j + c.val) =
-        ![P.pairs[j].1, P.pairs[j].2] c := fun c => by
-      have := h.pairs j (by rw [List.length_map]; exact hj) c
-      rw [List.getElem_map] at this
-      exact (congrArg mem (by unfold Layout.pairAddr; omega)).trans this
-    rw [List.getD_eq_getElem _ _ hj]
-    exact ⟨key 0, key 1⟩
+variable {L : Layout} {P : PackedState} {mem : ℕ → ℕ}
+
+/-- Gate row `J` of a stored state, as row `J` of the window at the first gate row. -/
+theorem Stored.gateRow (h : Stored L P mem) {J : ℕ} (hJ : J < P.gateRows.length) :
+    GateRowAt (L.rowAddr 0 0) J (P.gateRows.getD J ⟨0, 0, 0⟩) mem :=
+  ⟨cell_of_holdsRecords h.gateRows hJ _ 0, cell_of_holdsRecords h.gateRows hJ _ 1,
+    cell_of_holdsRecords h.gateRows hJ _ 2⟩
+
+/-- Equation word `e` of a stored state. -/
+theorem Stored.eqnRow (h : Stored L P mem) {e : ℕ} (he : e < P.eqnRows.length) :
+    mem (L.eqnAddr e) = P.eqnRows.getD e 0 := by
+  have key (c : Fin 1) : mem (L.eqnAddr e + c.val) = ![P.eqnRows.getD e 0] c :=
+    (congrArg mem (by unfold Layout.eqnAddr; omega)).trans
+      (cell_of_holdsRecords h.eqnRows he 0 c)
+  exact key 0
+
+/-- Row `i` of the parameter map of a stored state. -/
+theorem Stored.phiRow (h : Stored L P mem) {i : ℕ} (hi : i < P.phiRows.length) :
+    mem (L.phiAddr i) = P.phiRows.getD i 0 := by
+  have key (c : Fin 1) : mem (L.phiAddr i + c.val) = ![P.phiRows.getD i 0] c :=
+    (congrArg mem (by unfold Layout.phiAddr; omega)).trans
+      (cell_of_holdsRecords h.phiRows hi 0 c)
+  exact key 0
+
+/-- Pair record `k` of a stored state. -/
+theorem Stored.pair (h : Stored L P mem) {k : ℕ} (hk : k < P.pairs.length) :
+    mem (L.pairAddr k 0) = (P.pairs.getD k (0, 0)).1 ∧
+      mem (L.pairAddr k 1) = (P.pairs.getD k (0, 0)).2 := by
+  have key (c : Fin 2) : mem (L.pairAddr k c.val) =
+      ![(P.pairs.getD k (0, 0)).1, (P.pairs.getD k (0, 0)).2] c :=
+    (congrArg mem (by unfold Layout.pairAddr; omega)).trans
+      (cell_of_holdsRecords h.pairs hk (0, 0) c)
+  exact ⟨key 0, key 1⟩
 
 /-- Substitution in the gate and equation tables and the output code gives the image of
 `PackedState.subst`, when every other cell is kept. -/
-theorem Image.subst {b N E n v la ln : ℕ} {P : PackedState} {mem mem' : ℕ → ℕ}
-    (h : Image b N E n P mem)
-    (hgate : ∀ J < N, GateRowAt (b + 5) J (substRow v la ln (P.gateRows.getD J ⟨0, 0, 0⟩)) mem')
-    (heqn : ∀ e < E, mem' (b + 5 + 3 * N + e) =
-      substWord v (litWordOf N la ln) (P.eqnRows.getD e 0))
-    (hout : mem' (b + 3) = substOut v la ln P.out)
-    (hfr : ∀ c, c ≠ b + 3 → (c < b + 5 ∨ b + 5 + 3 * N + E ≤ c) → mem' c = mem c) :
-    Image b N E n (P.subst N v la ln) mem' := by
-  refine ⟨?_, ?_, ?_, hout, ?_, fun J hJ => ?_, fun e he => ?_, fun i hi => ?_, fun j hj => ?_⟩
-  · rw [hfr b (by omega) (by omega)]; exact h.params
-  · rw [hfr (b + 1) (by omega) (by omega)]; exact h.aux
-  · rw [hfr (b + 2) (by omega) (by omega)]; exact h.gates
-  · rw [hfr (b + 4) (by omega) (by omega)]; exact h.numPairs
-  · rw [PackedState.getD_gateRows_subst]; exact hgate J hJ
-  · rw [PackedState.getD_eqnRows_subst]; exact heqn e he
-  · rw [hfr (b + 5 + 3 * N + E + i) (by omega) (by omega)]; exact h.phiRows i hi
-  · obtain ⟨h₁, h₂⟩ := h.pairs j hj
-    exact ⟨(hfr _ (by omega) (by omega)).trans h₁, (hfr _ (by omega) (by omega)).trans h₂⟩
+theorem Stored.subst {v la ln : ℕ} {mem' : ℕ → ℕ} (h : Stored L P mem)
+    (hgate : ∀ J < P.gateRows.length,
+      GateRowAt (L.rowAddr 0 0) J (substRow v la ln (P.gateRows.getD J ⟨0, 0, 0⟩)) mem')
+    (heqn : ∀ e < P.eqnRows.length,
+      mem' (L.eqnAddr e) = substWord v (litWordOf L.N la ln) (P.eqnRows.getD e 0))
+    (hout : mem' (L.base + 3) = substOut v la ln P.out)
+    (hfr : ∀ c, c ≠ L.base + 3 → (c < L.rowAddr 0 0 ∨ L.phiAddr 0 ≤ c) → mem' c = mem c) :
+    Stored L (P.subst L.N v la ln) mem' := by
+  have hlow : ∀ k < 5, k ≠ 3 → mem' (L.base + k) = mem (L.base + k) := fun k hk h3 =>
+    hfr _ (by omega) (.inl (by unfold Layout.rowAddr; omega))
+  have hhigh : ∀ c, L.phiAddr 0 ≤ c → mem' c = mem c := fun c hc =>
+    hfr c (by unfold Layout.phiAddr at hc; omega) (.inr hc)
+  refine Stored.of_words ((hlow 0 (by omega) (by omega)).trans h.params)
+    ((hlow 1 (by omega) (by omega)).trans h.aux) ((hlow 2 (by omega) (by omega)).trans h.gates)
+    hout ((hlow 4 (by omega) (by omega)).trans h.pairCount) (fun J hJ => ?_) (fun e he => ?_)
+    (fun i hi => ?_) (fun k hk => ?_)
+  · rw [PackedState.subst, List.length_map] at hJ
+    obtain ⟨g₁, g₂, g₃⟩ := hgate J hJ
+    rw [PackedState.getD_gateRows_subst]
+    exact ⟨(congrArg mem' (by unfold Layout.rowAddr; omega)).trans g₁,
+      (congrArg mem' (by unfold Layout.rowAddr; omega)).trans g₂,
+      (congrArg mem' (by unfold Layout.rowAddr; omega)).trans g₃⟩
+  · rw [PackedState.subst, List.length_map] at he
+    rw [PackedState.getD_eqnRows_subst]
+    exact heqn e he
+  · rw [hhigh _ (by unfold Layout.phiAddr; omega)]
+    exact h.phiRow hi
+  · obtain ⟨p₁, p₂⟩ := h.pair hk
+    exact ⟨(hhigh _ (by unfold Layout.phiAddr Layout.pairAddr; omega)).trans p₁,
+      (hhigh _ (by unfold Layout.phiAddr Layout.pairAddr; omega)).trans p₂⟩
 
 /-! ### The packed substitution step -/
 
@@ -864,28 +829,50 @@ private theorem KeptArgs.of_frame {x y : Data 32}
     h _ (by decide)⟩
 
 /-- **The packed substitution step on the memory image.** Let the caller's state `x` hold the
-base address `b`, the name bound `N`, the number `E` of equation words, a name `v < N`, an
-argument code `la < N + 2` and a negation bit `ln ≤ 1` in the registers `Reg.base`, `Reg.argN`,
-`Reg.numE`, `Reg.passVar`, `Reg.argB` and `Reg.argC`, and let the memory hold the image of `P`
-at `b`, with `N` gate rows, `E` equation words below `2 ^ (N + 2)`, word-sized truth tables and
-output code. At every width `w ≥ max 4 (N + 2)` at which `b + 5 + 3 N + E` fits,
-`substStateCode` leaves the image of `P.subst N v la ln` within `37 N + 14 E + 49` instructions,
-leaves the row `litWordOf N la ln` of the literal in `Reg.passWord`, changes no register from `14`
-on except `Reg.passBase`, `Reg.passLen`, `Reg.passWord`, `Reg.argA` and `Reg.argD`, and changes
-no memory cell outside the output code, the gate table and the equation table. -/
-theorem exec_substStateCode {w b N E n v la ln : ℕ} {P : PackedState} (x : Data 32)
-    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+base address `L.base`, the name bound `L.N`, the number `L.E` of equation words, a name
+`v < L.N`, an argument code `la < L.N + 2` and a negation bit `ln ≤ 1` in the registers
+`Reg.base`, `Reg.argN`, `Reg.numE`, `Reg.passVar`, `Reg.argB` and `Reg.argC`, and let the memory
+hold the image of `P` at the layout `L` (`Stored`), with `L.N` gate rows, `L.E` equation words
+below `2 ^ (L.N + 2)`, word-sized truth tables and output code. At every width
+`w ≥ max 4 (L.N + 2)` at which the end `L.phiAddr 0` of the equation table fits, `substStateCode`
+leaves the image of `P.subst L.N v la ln` within `37 L.N + 14 L.E + 49` instructions, leaves the
+row `litWordOf L.N la ln` of the literal in `Reg.passWord`, changes no register from `14` on
+except `Reg.passBase`, `Reg.passLen`, `Reg.passWord`, `Reg.argA` and `Reg.argD`, and changes no
+memory cell outside the output code, the gate table and the equation table. -/
+theorem exec_substStateCode {w v la ln : ℕ} (x : Data 32)
+    (hb : x.regs Reg.base = L.base) (hN : x.regs Reg.argN = L.N) (hE : x.regs Reg.numE = L.E)
     (hv : x.regs Reg.passVar = v) (hla : x.regs Reg.argB = la) (hln : x.regs Reg.argC = ln)
-    (hvN : v < N) (haN : la < N + 2) (hln1 : ln ≤ 1) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
-    (haddr : Fits w (b + 5 + 3 * N + E)) (hI : Image b N E n P x.mem)
-    (hgl : P.gateRows.length = N) (hel : P.eqnRows.length = E)
-    (htt : ∀ r ∈ P.gateRows, Fits w r.tt) (heq : ∀ e ∈ P.eqnRows, e < 2 ^ (N + 2))
+    (hvN : v < L.N) (haN : la < L.N + 2) (hln1 : ln ≤ 1) (h4 : 4 ≤ w) (hw : L.N + 2 ≤ w)
+    (haddr : Fits w (L.phiAddr 0)) (hI : Stored L P x.mem)
+    (hgl : P.gateRows.length = L.N) (hel : P.eqnRows.length = L.E)
+    (htt : ∀ r ∈ P.gateRows, Fits w r.tt) (heq : ∀ e ∈ P.eqnRows, e < 2 ^ (L.N + 2))
     (hout : Fits w P.out) :
-    ∃ y, ExecWithin w substStateCode x y (37 * N + 14 * E + 49) ∧
-      Image b N E n (P.subst N v la ln) y.mem ∧ y.regs Reg.passWord = litWordOf N la ln ∧
+    ∃ y, ExecWithin w substStateCode x y (37 * L.N + 14 * L.E + 49) ∧
+      Stored L (P.subst L.N v la ln) y.mem ∧ y.regs Reg.passWord = litWordOf L.N la ln ∧
       (∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.passWord →
         i ≠ Reg.argA → i ≠ Reg.argD → y.regs i = x.regs i) ∧
-      ∀ c, c ≠ b + 3 → (c < b + 5 ∨ b + 5 + 3 * N + E ≤ c) → y.mem c = x.mem c := by
+      ∀ c, c ≠ L.base + 3 → (c < L.rowAddr 0 0 ∨ L.phiAddr 0 ≤ c) → y.mem c = x.mem c := by
+  have hIg : ∀ J < L.N, GateRowAt (L.base + 5) J (P.gateRows.getD J ⟨0, 0, 0⟩) x.mem :=
+    fun J hJ => hI.gateRow (hgl ▸ hJ)
+  have hIe : ∀ e < L.E, x.mem (L.base + 5 + 3 * L.N + e) = P.eqnRows.getD e 0 :=
+    fun e he => hI.eqnRow (hel ▸ he)
+  have hIo : x.mem (L.base + 3) = P.out := hI.out
+  have hrow₀ : L.rowAddr 0 0 = L.base + 5 := rfl
+  have hphi₀ : L.phiAddr 0 = L.base + 5 + 3 * L.N + L.E := rfl
+  have hsub : ∀ {mem' : ℕ → ℕ},
+      (∀ J < P.gateRows.length,
+        GateRowAt (L.base + 5) J (substRow v la ln (P.gateRows.getD J ⟨0, 0, 0⟩)) mem') →
+      (∀ e < P.eqnRows.length, mem' (L.base + 5 + 3 * L.N + e) =
+        substWord v (litWordOf L.N la ln) (P.eqnRows.getD e 0)) →
+      mem' (L.base + 3) = substOut v la ln P.out →
+      (∀ c, c ≠ L.base + 3 → (c < L.base + 5 ∨ L.base + 5 + 3 * L.N + L.E ≤ c) →
+        mem' c = x.mem c) → Stored L (P.subst L.N v la ln) mem' :=
+    fun hgate heqn hout hfr => hI.subst hgate heqn hout hfr
+  rw [hrow₀, hphi₀]
+  rw [hphi₀] at haddr
+  clear hI hrow₀ hphi₀
+  obtain ⟨b, N, E, n⟩ := L
+  dsimp only at *
   have hpw : 2 ^ (N + 2) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw
   have hn1 : Fits w (2 ^ (N + 1) - 1) :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right (by decide) (by omega))
@@ -914,7 +901,7 @@ theorem exec_substStateCode {w b N E n v la ln : ℕ} {P : PackedState} (x : Dat
   obtain ⟨y₂, he₂, hr₂, hg₂, hf₂⟩ := exec_gatePass P.gateRows y₁ hp₁ (hl₁.trans hgl.symm)
     (hk₁.2.2.2.1.trans hv) (hk₁.2.2.2.2.1.trans hla) (hk₁.2.2.2.2.2.trans hln) hln1 h4
     (by rw [hgl]; exact haddr.of_le (by omega)) hfv htt
-    (fun J hJ => by rw [hm₁]; exact hI.gateRows J (hgl ▸ hJ))
+    (fun J hJ => by rw [hm₁]; exact hIg J (hgl ▸ hJ))
   have hk₂ : KeptArgs x y₂ := hk₁.trans (KeptArgs.of_frame hr₂)
   -- literal row
   obtain ⟨y₃, he₃, hm₃, ha₃, hr₃⟩ : ∃ y, ExecWithin w ssLit y₂ y 1 ∧ y.mem = y₂.mem ∧
@@ -961,7 +948,7 @@ theorem exec_substStateCode {w b N E n v la ln : ℕ} {P : PackedState} (x : Dat
     (hl₅.trans hel.symm) (hk₅.2.2.2.1.trans hv) hw₅ (by omega)
     (litWordOf_lt haN hln1 |>.trans_le (Nat.pow_le_pow_right (by decide) (by omega))) hn2
     (by rw [hel]; exact haddr) (fun j hj => by
-      rw [hmem₅ (b + 5 + 3 * N + j) (by omega)]; exact hI.eqnRows j (hel ▸ hj)) heq
+      rw [hmem₅ (b + 5 + 3 * N + j) (by omega)]; exact hIe j (hel ▸ hj)) heq
   have hk₆ : KeptArgs x y₆ := hk₅.trans (KeptArgs.of_frame hr₆)
   -- output code
   obtain ⟨y₇, he₇, hm₇, ha₇, hd₇, hr₇⟩ : ∃ y, ExecWithin w ssOut y₆ y 4 ∧ y.mem = y₆.mem ∧
@@ -970,7 +957,7 @@ theorem exec_substStateCode {w b N E n v la ln : ℕ} {P : PackedState} (x : Dat
     have hb₆ := hk₆.1.trans hb
     have hv₆ := hk₆.2.2.2.1.trans hv
     have ho : y₆.mem (b + 3) = P.out := by
-      rw [hf₆ (b + 3) (by rw [hel]; omega), hmem₅ (b + 3) (by omega)]; exact hI.out
+      rw [hf₆ (b + 3) (by rw [hel]; omega), hmem₅ (b + 3) (by omega)]; exact hIo
     have hf3 : Fits w (b + 3) := haddr.of_le (by omega)
     refine WP.exists_execWithin ?_
     wram_exec [ssOut, hb₆, hv₆, ho, hf3]
@@ -1002,20 +989,23 @@ theorem exec_substStateCode {w b N E n v la ln : ℕ} {P : PackedState} (x : Dat
       rcases hc' with h | h
       · rw [hf₆ c (.inl (by omega)), hmem₅ c (.inl h)]
       · rw [hf₆ c (.inr (by rw [hel]; omega)), hmem₅ c (.inr (by omega))]
-  refine ⟨y₉, ?_, Image.subst hI (fun J hJ => ?_) (fun e he => ?_) ?_ hfrm, ?_,
+  have hkeep : ∀ c, c < b + 5 + 3 * N → c ≠ b + 3 → y₉.mem c = y₂.mem c := fun c hc h3 => by
+    rw [hlate c h3, hf₆ c (.inl (by omega)), hm₅, hm₄, hm₃]
+  have hgate : ∀ J < P.gateRows.length,
+      GateRowAt (b + 5) J (substRow v la ln (P.gateRows.getD J ⟨0, 0, 0⟩)) y₉.mem := fun J hJ => by
+    obtain ⟨g₁, g₂, g₃⟩ := hg₂ J hJ
+    rw [hgl] at hJ
+    exact ⟨(hkeep (b + 5 + 3 * J) (by omega) (by omega)).trans g₁,
+      (hkeep (b + 5 + 3 * J + 1) (by omega) (by omega)).trans g₂,
+      (hkeep (b + 5 + 3 * J + 2) (by omega) (by omega)).trans g₃⟩
+  have heqn : ∀ e < P.eqnRows.length, y₉.mem (b + 5 + 3 * N + e) =
+      substWord v (litWordOf N la ln) (P.eqnRows.getD e 0) := fun e he => by
+    rw [hlate (b + 5 + 3 * N + e) (by omega), he₆' e he]
+  refine ⟨y₉, ?_, hsub hgate heqn (by rw [hm₉, Function.update_self]) hfrm, ?_,
     fun i hi h₁ h₂ h₃ h₄ h₅ => ?_, hfrm⟩
   · refine (he₁.seq (he₂.seq (he₃.seq (he₄.seq (he₅.seq (he₆.seq (he₇.seq (he₈.seq
       he₉)))))))).mono ?_
     rw [hgl, hel]; omega
-  · obtain ⟨g₁, g₂, g₃⟩ := hg₂ J (hgl ▸ hJ)
-    have hkeep : ∀ c, c < b + 5 + 3 * N → c ≠ b + 3 → y₉.mem c = y₂.mem c := fun c hc h3 => by
-      rw [hlate c h3, hf₆ c (.inl (by omega)), hm₅, hm₄, hm₃]
-    refine ⟨?_, ?_, ?_⟩
-    · rw [hkeep (b + 5 + 3 * J) (by omega) (by omega)]; exact g₁
-    · rw [hkeep (b + 5 + 3 * J + 1) (by omega) (by omega)]; exact g₂
-    · rw [hkeep (b + 5 + 3 * J + 2) (by omega) (by omega)]; exact g₃
-  · rw [hlate (b + 5 + 3 * N + e) (by omega), he₆' e (hel ▸ he)]
-  · rw [hm₉, Function.update_self]
   · rw [hr₉ _ (by decide), hr₈ _ (by decide), hr₇ _ (by decide) (by decide) (by decide),
       hr₆ _ (by decide)]
     exact hw₅

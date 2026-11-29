@@ -27,7 +27,8 @@ and the result is read back as the image of `PackedState.subst`, with the instru
 register frame, the literal row left in `Reg.passWord` and the memory outside the touched cells;
 the same state without equation words is the case of an empty equation table. Module client
 `example`s apply `exec_substPass`, the execution theorems of the word primitives, `exec_gatePass`,
-`Stored.image` and `exec_substStateCode`.
+the word lemmas of `Stored` and `exec_substStateCode`, the last one on the image `Stored` of a
+represented state.
 -/
 
 set_option linter.hashCommand false
@@ -204,7 +205,8 @@ def imageMem (b N E n : ℕ) (P : PackedState) (c : ℕ) : ℕ :=
     if (c - (Q + E + n)) % 2 = 0 then pr.1 else pr.2
   else 9 * c + 1
 
-/-- `mem` holds the image of `P` at `b` (the fields of `Image`, checked). -/
+/-- `mem` holds the image of `P` at `b` (the words of `Stored` at the layout `⟨b, N, E, n⟩`, read
+up to `N`, `E`, `n` and the number of pair records, checked). -/
 def isImage (b N E n : ℕ) (P : PackedState) (mem : ℕ → ℕ) : Bool :=
   let Q := b + 5 + 3 * N
   mem b == P.params && mem (b + 1) == P.aux && mem (b + 2) == P.gates && mem (b + 3) == P.out &&
@@ -262,25 +264,30 @@ def okSubst (P : PackedState) (E v la ln : ℕ) : Bool :=
   okSubst P₁ 0 v la ln
 #guard !isImage 10 4 3 2 (P₀.subst 4 1 0 1) (imageMem 10 4 3 2 P₀)
 
-/-- Module client of `Stored.image`: the record-array image of a represented state at a layout is
-its `Image` at the same base address. -/
-example {n N E b : ℕ} {P : PackedState} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
-    {mem : ℕ → ℕ} (h : Stored ⟨b, N, E, n⟩ P mem) (hR : Rep N E P S) : Image b N E n P mem :=
-  h.image hR.gateRows_length hR.eqnRows_length hR.phi.length
+/-- Module client: the words of a stored state, read row by row. -/
+example {L : Layout} {P : PackedState} {mem : ℕ → ℕ} (h : Stored L P mem) {J e i k : ℕ}
+    (hJ : J < P.gateRows.length) (he : e < P.eqnRows.length) (hi : i < P.phiRows.length)
+    (hk : k < P.pairs.length) :
+    mem (L.rowAddr 0 0 + 3 * J + 1) = (P.gateRows.getD J ⟨0, 0, 0⟩).left ∧
+      mem (L.eqnAddr e) = P.eqnRows.getD e 0 ∧ mem (L.phiAddr i) = P.phiRows.getD i 0 ∧
+      mem (L.pairAddr k 1) = (P.pairs.getD k (0, 0)).2 := by
+  obtain ⟨-, hleft, -⟩ := h.gateRow hJ
+  exact ⟨hleft, h.eqnRow he, h.phiRow hi, (h.pair hk).2⟩
 
-/-- Module client: the packed substitution step on the memory image. -/
-example {w b N E n v la ln : ℕ} {P : PackedState} (x : Data 32)
-    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+/-- Module client: the packed substitution step on the image `Stored` of a represented state, at
+the layout of that image; the table lengths come from `Rep`. -/
+example {w n v la ln : ℕ} {L : Layout} {P : PackedState}
+    {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n} (x : Data 32)
+    (hb : x.regs Reg.base = L.base) (hN : x.regs Reg.argN = L.N) (hE : x.regs Reg.numE = L.E)
     (hv : x.regs Reg.passVar = v) (hla : x.regs Reg.argB = la) (hln : x.regs Reg.argC = ln)
-    (hvN : v < N) (haN : la < N + 2) (hln1 : ln ≤ 1) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
-    (haddr : Fits w (b + 5 + 3 * N + E)) (hI : Image b N E n P x.mem)
-    (hgl : P.gateRows.length = N) (hel : P.eqnRows.length = E)
-    (htt : ∀ r ∈ P.gateRows, Fits w r.tt) (heq : ∀ e ∈ P.eqnRows, e < 2 ^ (N + 2))
+    (hvN : v < L.N) (haN : la < L.N + 2) (hln1 : ln ≤ 1) (h4 : 4 ≤ w) (hw : L.N + 2 ≤ w)
+    (haddr : Fits w (L.phiAddr 0)) (hI : Stored L P x.mem) (hR : Rep L.N L.E P S)
+    (htt : ∀ r ∈ P.gateRows, Fits w r.tt) (heq : ∀ e ∈ P.eqnRows, e < 2 ^ (L.N + 2))
     (hout : Fits w P.out) :
-    ∃ y, ExecWithin w substStateCode x y (37 * N + 14 * E + 49) ∧
-      Image b N E n (P.subst N v la ln) y.mem := by
+    ∃ y, ExecWithin w substStateCode x y (37 * L.N + 14 * L.E + 49) ∧
+      Stored L (P.subst L.N v la ln) y.mem := by
   obtain ⟨y, hy, hI', -, -, -⟩ := exec_substStateCode x hb hN hE hv hla hln hvN haN hln1 h4 hw
-    haddr hI hgl hel htt heq hout
+    haddr hI hR.gateRows_length hR.eqnRows_length htt heq hout
   exact ⟨y, hy, hI'⟩
 
 end CslibFrontierTests.Refuter4nPackedCode
