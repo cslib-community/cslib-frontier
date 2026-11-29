@@ -7322,6 +7322,7 @@ public import CslibFrontier.Computability.Communication.Lifting.DiscrepancyOracl
 public import CslibFrontier.Computability.Probabilistic.Sampling
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialProg
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Flattening
+public import CslibFrontier.Foundations.Analysis.Fourier.CyclotomicNorm
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandCollect
 public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
@@ -7936,6 +7937,7 @@ public import CslibFrontier.Logics.Propositional.CNF.LRATRat
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingClauseVertices
+public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.DataStructure.SplayTree.WilberSecond
 public import CslibFrontier.Foundations.Data.Fintype.AgreeOn
