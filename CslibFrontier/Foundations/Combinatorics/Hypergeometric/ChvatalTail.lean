@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
+import CslibFrontier.Foundations.Data.Nat.Choose
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Finset.Powerset
@@ -35,11 +36,13 @@ import Mathlib.Tactic.Ring
 Proves Chvátal's exponential tail inequality for hypergeometric sampling without replacement on a
 finite universe [Chvatal1979Hypergeometric].
 
-Chvátal's paper ([Chvatal1979Hypergeometric], p. 285) states the non-strict upper-tail bound
+Chvátal's paper ([Chvatal1979Hypergeometric], p. 285, Theorem; exact equation locator not
+re-verified against full text) states the non-strict upper-tail bound
 `P(X ≥ (p + t) * r) ≤ exp (-2 * t^2 * r)` for `t ≥ 0`. Here we state the **strict lower-tail
 formulation**: if a subset `A` of a finite type `α` has density at least `p`, then the fraction of
 `r`-element subsets intersecting `A` in strictly fewer than `(p - t) * r` elements is strictly
-less than `exp (-2 * t^2 * r)` (for `t > 0`, `r > 0`, and `p - t > 0`). Applying the bound to the
+less than `exp (-2 * t^2 * r)`. This holds for all `r : ℕ` and `t > 0` (including the edge cases
+`r = 0` or `p ≤ t`, where the strict lower-tail event is empty). Applying the bound to the
 complement `B = univ \ A` of density at most `1 - p` reverses the tail, and the strict `<`
 threshold on `#(A ∩ J)` gives the strict inequality in the final Markov step.
 
@@ -47,8 +50,6 @@ threshold on `#(A ∩ J)` gives the strict inequality in the final Markov step.
 
 - `Cslib.Hypergeometric.bernoulli_mgf_le_exp`:
   Bernoulli Hoeffding moment generating function bound `1 - u + u * exp s ≤ exp (u * s + s^2 / 8)`.
-- `Cslib.Hypergeometric.choose_div_choose_le_pow`:
-  sampling-without-replacement containment bound `C(M, j) / C(q, j) ≤ (M / q) ^ j`.
 - `Cslib.Hypergeometric.chvatal_hypergeometric_tail`:
   exponential lower tail bound for sampling without replacement.
 
@@ -122,71 +123,6 @@ theorem bernoulli_mgf_le_exp {u s : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) (hs : 0
   have hlog_le : Real.log (g s) ≤ u * s + s ^ 2 / 8 := by dsimp only [ψ] at hψ_le; linarith
   calc g s = Real.exp (Real.log (g s)) := (Real.exp_log (hpos s)).symm
     _ ≤ Real.exp (u * s + s ^ 2 / 8) := Real.exp_le_exp.mpr hlog_le
-
-/-- Sampling-without-replacement containment bound: for `M ≤ q` and `0 < q`,
-`C(M, j) / C(q, j) ≤ (M / q) ^ j` for all `j ≤ q`. -/
-theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q) :
-    ∀ j : ℕ, j ≤ q → (M.choose j : ℝ) / (q.choose j : ℝ) ≤ ((M : ℝ) / (q : ℝ)) ^ j := by
-  intro j
-  induction j with
-  | zero => intro _; simp
-  | succ j ih =>
-    intro hj
-    have hqj_pos : (0 : ℝ) < (q.choose j : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos (by omega))
-    have hqj1_pos : (0 : ℝ) < (q.choose (j + 1) : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hj)
-    have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-    by_cases hMj : M < j + 1
-    · rw [Nat.choose_eq_zero_of_lt hMj, Nat.cast_zero, zero_div]
-      positivity
-    · push Not at hMj
-      have hM_rec : (M.choose (j + 1) : ℝ) * (j + 1 : ℝ) = (M.choose j : ℝ) * (M - j : ℝ) := by
-        have hnat := Nat.choose_succ_right_eq M j
-        have hsub : j ≤ M := by omega
-        have hcast : ((M.choose (j + 1) * (j + 1) : ℕ) : ℝ) =
-            ((M.choose j * (M - j) : ℕ) : ℝ) := by
-          exact_mod_cast (by linarith [hnat] : M.choose (j + 1) * (j + 1) = M.choose j * (M - j))
-        push_cast [hsub] at hcast
-        linarith
-      have hq_rec : (q.choose (j + 1) : ℝ) * (j + 1 : ℝ) = (q.choose j : ℝ) * (q - j : ℝ) := by
-        have hnat := Nat.choose_succ_right_eq q j
-        have hsub : j ≤ q := by omega
-        have hcast : ((q.choose (j + 1) * (j + 1) : ℕ) : ℝ) =
-            ((q.choose j * (q - j) : ℕ) : ℝ) := by
-          exact_mod_cast (by linarith [hnat] : q.choose (j + 1) * (j + 1) = q.choose j * (q - j))
-        push_cast [hsub] at hcast
-        linarith
-      have hstep : (M.choose (j + 1) : ℝ) / (q.choose (j + 1) : ℝ) =
-          ((M.choose j : ℝ) / (q.choose j : ℝ)) * (((M : ℝ) - j) / ((q : ℝ) - j)) := by
-        have hqj_sub : (0 : ℝ) < (q : ℝ) - j := by
-          have : (j : ℝ) < q := by exact_mod_cast (by omega : j < q)
-          linarith
-        have hj1 : (j + 1 : ℝ) ≠ 0 := by positivity
-        rw [div_mul_div_comm, div_eq_div_iff hqj1_pos.ne' (mul_pos hqj_pos hqj_sub).ne']
-        have h1 : (M.choose (j + 1) : ℝ) * ((q.choose j : ℝ) * ((q : ℝ) - j)) * (j + 1 : ℝ) =
-            ((M.choose j : ℝ) * ((M : ℝ) - j)) * (q.choose (j + 1) : ℝ) * (j + 1 : ℝ) := by
-          calc _ = ((M.choose (j + 1) : ℝ) * (j + 1 : ℝ)) *
-                    ((q.choose j : ℝ) * ((q : ℝ) - j)) := by ring
-            _ = ((M.choose j : ℝ) * ((M : ℝ) - j)) *
-                    ((q.choose (j + 1) : ℝ) * (j + 1 : ℝ)) := by rw [hM_rec, hq_rec]
-            _ = _ := by ring
-        exact mul_right_cancel₀ hj1 h1
-      have hfrac : ((M : ℝ) - j) / ((q : ℝ) - j) ≤ (M : ℝ) / (q : ℝ) := by
-        have hqj_sub : (0 : ℝ) < (q : ℝ) - j := by
-          have : (j : ℝ) < q := by exact_mod_cast (by omega : j < q)
-          linarith
-        rw [div_le_div_iff₀ hqj_sub hq_pos]
-        have hMqR : (M : ℝ) ≤ q := by exact_mod_cast hMq
-        nlinarith [Nat.cast_nonneg (α := ℝ) j]
-      have hM_nn : (0 : ℝ) ≤ ((M : ℝ) - j) / ((q : ℝ) - j) := by
-        have h1 : (j : ℝ) ≤ M := by exact_mod_cast (by omega : j ≤ M)
-        have h2 : (j : ℝ) < q := by exact_mod_cast (by omega : j < q)
-        exact div_nonneg (by linarith) (by linarith)
-      rw [hstep, pow_succ]
-      calc ((M.choose j : ℝ) / (q.choose j : ℝ)) * (((M : ℝ) - j) / ((q : ℝ) - j))
-          ≤ ((M : ℝ) / (q : ℝ)) ^ j * (((M : ℝ) - j) / ((q : ℝ) - j)) :=
-            mul_le_mul_of_nonneg_right (ih (by omega)) hM_nn
-        _ ≤ ((M : ℝ) / (q : ℝ)) ^ j * ((M : ℝ) / (q : ℝ)) :=
-            mul_le_mul_of_nonneg_left hfrac (by positivity)
 
 /-- Chvátal's hypergeometric Hoeffding lower tail bound: for a finite universe `α` of size `q > 0`,
 subset `A` of density at least `p`, sample size `r ≤ q`, and `t > 0`, the fraction of `r`-subsets
@@ -315,7 +251,7 @@ theorem chvatal_hypergeometric_tail {α : Type*} [Fintype α] [DecidableEq α]
         _ = (r.choose j : ℝ) * (M.choose j : ℝ) * (q.choose r : ℝ) := by ring
     rw [hratio, mul_pow]
     have hpow_le : (M.choose j : ℝ) / (q.choose j : ℝ) ≤ u ^ j :=
-      (choose_div_choose_le_pow hMq hq j (hjr.trans hr)).trans
+      (Nat.choose_div_choose_le_pow hMq hq j (hjr.trans hr)).trans
         (pow_le_pow_left₀ (by positivity) hM_le j)
     have hmul_le : (r.choose j : ℝ) * ((M.choose j : ℝ) / (q.choose j : ℝ)) ≤
         (r.choose j : ℝ) * u ^ j :=

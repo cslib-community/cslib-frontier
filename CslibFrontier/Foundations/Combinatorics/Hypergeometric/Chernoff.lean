@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
-import CslibFrontier.Foundations.Combinatorics.Hypergeometric.ChvatalTail
+import CslibFrontier.Foundations.Data.Nat.Choose
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Powerset
@@ -62,7 +62,7 @@ private theorem hypergeometric_moment_le {n ℓ r : ℕ} (S : Finset (Fin n)) (h
   have hS : S.card ≤ n := by simpa only [Fintype.card_fin] using S.card_le_univ
   have hnr_pos : (0 : ℝ) < (n.choose r : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos (hr.trans hℓ))
   have hratio : (S.card.choose r : ℝ) / (n.choose r : ℝ) ≤ ((S.card : ℝ) / (n : ℝ)) ^ r :=
-    choose_div_choose_le_pow hS hn r (hr.trans hℓ)
+    Nat.choose_div_choose_le_pow hS hn r (hr.trans hℓ)
   have hmul : (n.choose ℓ : ℝ) * (ℓ.choose r : ℝ) =
       (n.choose r : ℝ) * ((n - r).choose (ℓ - r) : ℝ) := by
     exact_mod_cast Nat.choose_mul (n := n) (k := ℓ) (s := r) hr

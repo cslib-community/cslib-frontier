@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.ChvatalTail
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Basic.Real.Basic
@@ -111,7 +112,7 @@ theorem hypergeometric_mgf_le_binomial {X : Type*} [Fintype X] [DecidableEq X]
           rw [div_eq_div_iff hNK_pos.ne' hNj_pos.ne']
           linarith
         rw [← div_le_iff₀' hNK_pos, hdiv]
-        exact choose_div_choose_le_pow hK hN j hjN
+        exact Nat.choose_div_choose_le_pow hK hN j hjN
       rw [hcount]
       calc (A.card.choose j : ℝ) * ((N - j).choose (K - j) : ℝ) * y ^ j
           ≤ (A.card.choose j : ℝ) * ((N.choose K : ℝ) * ((K : ℝ) / (N : ℝ)) ^ j) * y ^ j := by
