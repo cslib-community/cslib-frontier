@@ -104,7 +104,7 @@ theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List B
   have hpow := budget_natPow_constBase 3 (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
     (BigOLe.trans (.of_le_linear 2 0 fun x => by
       simpa only [Nat.add_zero] using Nat.sub_le (2 * s x) ((d x).workHead k (s x) i.val)) hRadius)
-  simp only [BoundedSurfaceDigits.workSymbol, Cslib.Radix.digit_eq_div_pow_mod]
+  simp only [BoundedSurfaceDigits.workSymbol, Cslib.Radix.digit_eq_div_pow_mod] at htape ⊢
   exact budget_natMod (budget_natDiv htape hpow) (budget_const 3)
 
 end Turing.AuxPDA
