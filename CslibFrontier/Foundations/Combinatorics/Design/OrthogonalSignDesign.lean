@@ -1288,6 +1288,41 @@ theorem allRowsVec_inter_and_orthogonal (Q : OddFieldHalfSet F) (hodd : Odd (Fin
         · simp [h2]
         · exact (hdisj p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩,
             Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩⟩).elim
+  have htype2_type3 :
+      ∀ (a : F) (b : {x : F // x ∈ Q.set}) (c : {x : F // x ≠ 0}),
+        #(allRowsSupport Q (.type2 a b) ∩ allRowsSupport Q (.type3 c)) ≤ 2 ∧
+          ∑ p : PuncturedPlane F,
+            allRowsVec Q (.type2 a b) p * allRowsVec Q (.type3 c) p = 0 := by
+    intro a b c
+    let nc : {x : F // x ≠ 0} := ⟨-c.val, neg_ne_zero.mpr c.property⟩
+    have h13 := type1_type3_inter_and_orth Q hodd a b nc
+    have htype3_neg : ∀ p : PuncturedPlane F,
+        allRowsVec Q (.type3 c) p = allRowsVec Q (.type3 nc) (negPlaneEquiv p) := by
+      intro p
+      dsimp only [allRowsVec, negPlaneEquiv, Equiv.coe_fn_mk, nc]
+      have : p.val.1 = c.val ↔ -p.val.1 = -c.val := neg_inj.symm
+      exact if_congr this rfl rfl
+    have hcard :
+        #(allRowsSupport Q (.type2 a b) ∩ allRowsSupport Q (.type3 c)) =
+          #(allRowsSupport Q (.type1 a b) ∩ allRowsSupport Q (.type3 nc)) := by
+      refine Finset.card_bij (fun p _ => negPlaneEquiv p) ?_ ?_ ?_
+      · intro p hp
+        simp only [Finset.mem_inter, allRowsSupport, Finset.mem_filter, Finset.mem_univ,
+          true_and, allRowsVec_type2_eq_type1_neg, htype3_neg] at hp ⊢
+        exact hp
+      · intro p₁ _ p₂ _ h
+        exact negPlaneEquiv.injective h
+      · intro p hp
+        refine ⟨negPlaneEquiv.symm p, ?_, negPlaneEquiv.apply_symm_apply p⟩
+        simp only [Finset.mem_inter, allRowsSupport, Finset.mem_filter, Finset.mem_univ,
+          true_and, allRowsVec_type2_eq_type1_neg, htype3_neg,
+          Equiv.apply_symm_apply] at hp ⊢
+        exact hp
+    refine ⟨hcard ▸ h13.1, ?_⟩
+    simp_rw [allRowsVec_type2_eq_type1_neg, htype3_neg]
+    rw [Equiv.sum_comp negPlaneEquiv (fun p =>
+      allRowsVec Q (.type1 a b) p * allRowsVec Q (.type3 nc) p)]
+    exact h13.2
   cases i with
   | type1 a b =>
     cases j with
@@ -1326,74 +1361,13 @@ theorem allRowsVec_inter_and_orthogonal (Q : OddFieldHalfSet F) (hodd : Odd (Fin
         allRowsVec Q (.type1 a b) p * allRowsVec Q (.type1 a' b') p)]
       exact h11.2
     | type3 c =>
-      let nc : {x : F // x ≠ 0} := ⟨-c.val, neg_ne_zero.mpr c.property⟩
-      have h13 := type1_type3_inter_and_orth Q hodd a b nc
-      have htype3_neg : ∀ p : PuncturedPlane F,
-          allRowsVec Q (.type3 c) p = allRowsVec Q (.type3 nc) (negPlaneEquiv p) := by
-        intro p
-        dsimp only [allRowsVec, negPlaneEquiv, Equiv.coe_fn_mk, nc]
-        have : p.val.1 = c.val ↔ -p.val.1 = -c.val := neg_inj.symm
-        exact if_congr this rfl rfl
-      have hcard :
-          #(allRowsSupport Q (.type2 a b) ∩ allRowsSupport Q (.type3 c)) =
-            #(allRowsSupport Q (.type1 a b) ∩ allRowsSupport Q (.type3 nc)) := by
-        refine Finset.card_bij (fun p _ => negPlaneEquiv p) ?_ ?_ ?_
-        · intro p hp
-          simp only [Finset.mem_inter, allRowsSupport, Finset.mem_filter, Finset.mem_univ,
-            true_and, allRowsVec_type2_eq_type1_neg, htype3_neg] at hp ⊢
-          exact hp
-        · intro p₁ _ p₂ _ h
-          exact negPlaneEquiv.injective h
-        · intro p hp
-          refine ⟨negPlaneEquiv.symm p, ?_, negPlaneEquiv.apply_symm_apply p⟩
-          simp only [Finset.mem_inter, allRowsSupport, Finset.mem_filter, Finset.mem_univ,
-            true_and, allRowsVec_type2_eq_type1_neg, htype3_neg,
-            Equiv.apply_symm_apply] at hp ⊢
-          exact hp
-      refine ⟨hcard ▸ h13.1, ?_⟩
-      simp_rw [allRowsVec_type2_eq_type1_neg, htype3_neg]
-      rw [Equiv.sum_comp negPlaneEquiv (fun p =>
-        allRowsVec Q (.type1 a b) p * allRowsVec Q (.type3 nc) p)]
-      exact h13.2
+      exact htype2_type3 a b c
   | type3 c =>
     cases j with
     | type1 a' b' =>
       exact hsymm (type1_type3_inter_and_orth Q hodd a' b' c)
     | type2 a' b' =>
-      let nc : {x : F // x ≠ 0} := ⟨-c.val, neg_ne_zero.mpr c.property⟩
-      have h13 := type1_type3_inter_and_orth Q hodd a' b' nc
-      have htype3_neg : ∀ p : PuncturedPlane F,
-          allRowsVec Q (.type3 c) p = allRowsVec Q (.type3 nc) (negPlaneEquiv p) := by
-        intro p
-        dsimp only [allRowsVec, negPlaneEquiv, Equiv.coe_fn_mk, nc]
-        have : p.val.1 = c.val ↔ -p.val.1 = -c.val := neg_inj.symm
-        exact if_congr this rfl rfl
-      have h23 :
-          #(allRowsSupport Q (.type2 a' b') ∩ allRowsSupport Q (.type3 c)) ≤ 2 ∧
-            ∑ p : PuncturedPlane F,
-              allRowsVec Q (.type2 a' b') p * allRowsVec Q (.type3 c) p = 0 := by
-        have hcard :
-            #(allRowsSupport Q (.type2 a' b') ∩ allRowsSupport Q (.type3 c)) =
-              #(allRowsSupport Q (.type1 a' b') ∩ allRowsSupport Q (.type3 nc)) := by
-          refine Finset.card_bij (fun p _ => negPlaneEquiv p) ?_ ?_ ?_
-          · intro p hp
-            simp only [Finset.mem_inter, allRowsSupport, Finset.mem_filter, Finset.mem_univ,
-              true_and, allRowsVec_type2_eq_type1_neg, htype3_neg] at hp ⊢
-            exact hp
-          · intro p₁ _ p₂ _ h
-            exact negPlaneEquiv.injective h
-          · intro p hp
-            refine ⟨negPlaneEquiv.symm p, ?_, negPlaneEquiv.apply_symm_apply p⟩
-            simp only [Finset.mem_inter, allRowsSupport, Finset.mem_filter, Finset.mem_univ,
-              true_and, allRowsVec_type2_eq_type1_neg, htype3_neg,
-              Equiv.apply_symm_apply] at hp ⊢
-            exact hp
-        refine ⟨hcard ▸ h13.1, ?_⟩
-        simp_rw [allRowsVec_type2_eq_type1_neg, htype3_neg]
-        rw [Equiv.sum_comp negPlaneEquiv (fun p =>
-          allRowsVec Q (.type1 a' b') p * allRowsVec Q (.type3 nc) p)]
-        exact h13.2
-      exact hsymm h23
+      exact hsymm (htype2_type3 a' b' c)
     | type3 c' =>
       have hcc' : c.val ≠ c'.val := fun h => hij (by rw [Subtype.ext h])
       have hempty : allRowsSupport Q (.type3 c) ∩ allRowsSupport Q (.type3 c') = ∅ := by
