@@ -12,6 +12,7 @@ public import Mathlib.InformationTheory.Coding.Kraft
 public import Mathlib.Topology.Algebra.InfiniteSum.Real
 import CslibFrontier.Foundations.Data.List.Primrec
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Computability.Primrec.List
 import Mathlib.Data.Rat.Cast.Order
 
@@ -616,32 +617,12 @@ private theorem splitAtLen_spec {ℓ b : ℕ} {avail : List (List Bool)}
         · exact Or.inl List.mem_cons_self
         · exact (hmem' x hx').imp_left (List.mem_cons_of_mem u)
 
-private theorem two_pow_sum_range_lt (m : ℕ) : ∑ k ∈ Finset.range m, 2 ^ k < 2 ^ m := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [Finset.sum_range_succ, pow_succ]
-    omega
-
 private theorem inv_two_pow_mul_two_pow {k M : ℕ} (hk : k ≤ M) :
     (2 : ℚ)⁻¹ ^ k * (2 : ℚ) ^ M = ((2 ^ (M - k) : ℕ) : ℚ) := by
   have hM : k + (M - k) = M := Nat.add_sub_of_le hk
   conv_lhs => rw [← hM, pow_add, ← mul_assoc, inv_pow, inv_mul_cancel₀ (by positivity), one_mul]
   push_cast
   rfl
-
-private theorem eq_of_length_eq_of_nodup_map {L : List (List Bool)}
-    (h : (L.map List.length).Nodup) {u v : List Bool} (hu : u ∈ L) (hv : v ∈ L)
-    (huv : u.length = v.length) : u = v := by
-  induction L with
-  | nil => simp at hu
-  | cons a rest ih =>
-    simp only [List.map_cons, List.nodup_cons] at h
-    rcases List.mem_cons.mp hu with rfl | hu' <;> rcases List.mem_cons.mp hv with rfl | hv'
-    · rfl
-    · exact absurd (List.mem_map.mpr ⟨v, hv', huv.symm⟩) h.1
-    · exact absurd (List.mem_map.mpr ⟨u, hu', huv⟩) h.1
-    · exact ih h.2 hu' hv'
 
 private theorem foldr_max_bounds (L : List (List Bool)) (init : ℕ) :
     (∀ u ∈ L, u.length ≤ L.foldr (fun u m => max u.length m) init) ∧
@@ -684,7 +665,7 @@ private theorem exists_length_le_of_inv_pow_le_listWeight {avail : List (List Bo
     have hlu := hM_ge u hu'
     have hlv := hM_ge v hv'
     dsimp only at huv
-    exact eq_of_length_eq_of_nodup_map hnodup hu' hv' (by omega)
+    exact List.inj_on_of_nodup_map hnodup hu' hv' (by omega)
   have hnat_sum : ∑ u ∈ avail.toFinset, 2 ^ (M - u.length) < 2 ^ (M - ℓ) := by
     have himg_sub : avail.toFinset.image (fun u => M - u.length) ⊆ Finset.range (M - ℓ) := by
       intro k hk
@@ -696,8 +677,8 @@ private theorem exists_length_le_of_inv_pow_le_listWeight {avail : List (List Bo
     calc ∑ u ∈ avail.toFinset, 2 ^ (M - u.length)
       _ = ∑ k ∈ avail.toFinset.image (fun u => M - u.length), 2 ^ k := by
           rw [Finset.sum_image (fun u hu v hv => hinj hu hv)]
-      _ ≤ ∑ k ∈ Finset.range (M - ℓ), 2 ^ k := Finset.sum_le_sum_of_subset himg_sub
-      _ < 2 ^ (M - ℓ) := two_pow_sum_range_lt (M - ℓ)
+      _ < 2 ^ (M - ℓ) := Nat.geomSum_lt (by decide) fun _ hk =>
+        Finset.mem_range.mp (himg_sub hk)
   have hscaled_avail :
       listWeight avail * (2 : ℚ) ^ M =
         ((∑ u ∈ avail.toFinset, 2 ^ (M - u.length) : ℕ) : ℚ) := by

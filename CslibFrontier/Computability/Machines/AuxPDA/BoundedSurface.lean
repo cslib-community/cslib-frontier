@@ -7,12 +7,15 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Computability.Machines.AuxPDA.Surface
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
 
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Fin.Prod
 
 /-!
 # Bounded-space surface enumeration and decidable surface transitions
@@ -259,26 +262,29 @@ private def optionBoolEquivFin : Option Bool ≃ Fin 3 :=
       left_inv := fun b => by cases b <;> rfl
       right_inv := fun i => by fin_cases i <;> rfl }
 
-/-- Explicit computable mixed-radix bijection `(Fin k → Fin m) ≃ Fin (m ^ k)`. -/
-private def finFunEquivFin : (k m : ℕ) → (Fin k → Fin m) ≃ Fin (m ^ k)
-  | 0, _ =>
-    { toFun := fun _ => ⟨0, by simp⟩
-      invFun := fun _ => Fin.elim0
-      left_inv := fun f => funext fun i => i.elim0
-      right_inv := fun i => by fin_cases i; rfl }
-  | k + 1, m =>
-    let split : (Fin (k + 1) → Fin m) ≃ Fin m × (Fin k → Fin m) :=
-      { toFun := fun f => (f 0, fun i => f i.succ)
-        invFun := fun (a, rest) => Fin.cons a rest
-        left_inv := fun f => by
-          funext i
-          refine Fin.cases ?_ ?_ i <;> simp
-        right_inv := fun (a, rest) => by
-          ext
-          · simp
-          · simp }
-    split.trans ((Equiv.prodCongr (Equiv.refl _) (finFunEquivFin k m)).trans
-      (finProdFinEquiv.trans (finCongr (by rw [pow_succ']))))
+/-- Pack a tuple with its most significant digit first. -/
+private def finFunEquivFin (k m : ℕ) : (Fin k → Fin m) ≃ Fin (m ^ k) :=
+  (Equiv.arrowCongr Fin.revPerm (Equiv.refl (Fin m))).trans finFunctionFinEquiv
+
+private theorem finFunEquivFin_digit {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) :
+    Cslib.Radix.digit m (finFunEquivFin k m f).val (k - 1 - i.val) = (f i).val := by
+  have hidx : i.rev.val = k - 1 - i.val := by rw [Fin.val_rev]; omega
+  change Cslib.Radix.digit m (finFunctionFinEquiv (fun j => f j.rev)).val
+    (k - 1 - i.val) = _
+  rw [← hidx, Cslib.Radix.digit_eq_div_pow_mod]
+  have h := congrArg (fun g : Fin k → Fin m => (g i.rev).val)
+    (finFunctionFinEquiv.symm_apply_apply (fun j => f j.rev))
+  simpa only [finFunctionFinEquiv_symm_apply_val, Fin.rev_rev] using h
+
+private def workPositionsEquivFin (k s : ℕ) :
+    (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
+  (Equiv.piCongrRight fun _ => windowEquivFin s).trans (finFunEquivFin k (2 * s + 1))
+
+private def workContentsEquivFin (k s : ℕ) :
+    (Fin k → Turing.window s → Option Bool) ≃ Fin ((3 ^ (2 * s + 1)) ^ k) :=
+  let tape := (Equiv.arrowCongr (windowEquivFin s) optionBoolEquivFin).trans
+    (finFunEquivFin (2 * s + 1) 3)
+  (Equiv.piCongrRight fun _ => tape).trans (finFunEquivFin k (3 ^ (2 * s + 1)))
 
 /-- Exact cardinality of `BoundedSurfaceCfg k StackSym State input s` when `|StackSym| = mStack`
 and `|State| = mState`. -/
@@ -302,19 +308,130 @@ def boundedSurfaceEquivFin {k mStack mState : ℕ} {StackSym State : Type*}
       right_inv := fun (((((_, _), _), _), _), _) => rfl }
   let eStateOpt : Option State ≃ Fin (mState + 1) := optionEquivFin eState
   let eStackOpt : Option StackSym ≃ Fin (mStack + 1) := optionEquivFin eStack
-  let eWorkPos : (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
-    (Equiv.piCongrRight fun _ => windowEquivFin s).trans (finFunEquivFin k (2 * s + 1))
-  let eOneTape : (Turing.window s → Option Bool) ≃ Fin (3 ^ (2 * s + 1)) :=
-    (Equiv.arrowCongr (windowEquivFin s) optionBoolEquivFin).trans
-      (finFunEquivFin (2 * s + 1) 3)
-  let eWorkTapes : (Fin k → Turing.window s → Option Bool) ≃ Fin ((3 ^ (2 * s + 1)) ^ k) :=
-    (Equiv.piCongrRight fun _ => eOneTape).trans (finFunEquivFin k (3 ^ (2 * s + 1)))
   let e1 := (Equiv.prodCongr (Equiv.refl _) eStateOpt).trans finProdFinEquiv
-  let e2 := (Equiv.prodCongr e1 eWorkPos).trans finProdFinEquiv
-  let e3 := (Equiv.prodCongr e2 eWorkTapes).trans finProdFinEquiv
+  let e2 := (Equiv.prodCongr e1 (workPositionsEquivFin k s)).trans finProdFinEquiv
+  let e3 := (Equiv.prodCongr e2 (workContentsEquivFin k s)).trans finProdFinEquiv
   let e4 := (Equiv.prodCongr e3 eStackOpt).trans finProdFinEquiv
   let e5 := (Equiv.prodCongr e4 outputSummaryEquivFin).trans finProdFinEquiv
   toTuple.trans e5
+
+/-- Numeric fields of a bounded surface index, before unpacking the work tapes. -/
+structure BoundedSurfaceDigits where
+  /-- Read-only input head position. -/
+  inputPos : ℕ
+  /-- Optional state code. Zero denotes a halted state. -/
+  state : ℕ
+  /-- Packed positions of the work-tape heads. -/
+  workPositions : ℕ
+  /-- Packed ternary work-tape contents. -/
+  workContents : ℕ
+  /-- Optional top-symbol code. Zero denotes an empty stack. -/
+  top : ℕ
+  /-- Encoded output summary. -/
+  output : ℕ
+
+/-- Extract the numeric fields of a bounded surface index by repeated division and remainder. -/
+@[expose] def boundedSurfaceDigits (mStack mState k s index : ℕ) : BoundedSurfaceDigits :=
+  let stackPrefix := index / 3
+  let contentsPrefix := stackPrefix / (mStack + 1)
+  let contentsRadix := (3 ^ (2 * s + 1)) ^ k
+  let positionsPrefix := contentsPrefix / contentsRadix
+  let positionsRadix := (2 * s + 1) ^ k
+  let statePrefix := positionsPrefix / positionsRadix
+  ⟨statePrefix / (mState + 1), statePrefix % (mState + 1), positionsPrefix % positionsRadix,
+    contentsPrefix % contentsRadix, stackPrefix % (mStack + 1), index % 3⟩
+
+/-- Encode the fields separately using the same radices as the surface index. -/
+def BoundedSurfaceCfg.digits {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) : BoundedSurfaceDigits :=
+  ⟨b.inputPos.val, (optionEquivFin eState b.state).val,
+    (workPositionsEquivFin k s b.workTapePos).val, (workContentsEquivFin k s b.workTapes).val,
+    (optionEquivFin eStack b.topSym).val, (outputSummaryEquivFin b.outputSummary).val⟩
+
+/-- Decode the head position as an offset from the left boundary of the window. -/
+@[expose] def BoundedSurfaceDigits.workHead (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=
+  Cslib.Radix.digit (2 * s + 1) d.workPositions (k - 1 - tape)
+
+/-- Read the ternary symbol at a work head. The codes are 0 for blank, 1 for false, and 2 for
+true. -/
+@[expose] def BoundedSurfaceDigits.workSymbol (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=
+  let word := Cslib.Radix.digit (3 ^ (2 * s + 1)) d.workContents (k - 1 - tape)
+  Cslib.Radix.digit 3 word (2 * s - d.workHead k s tape)
+
+/-- The numeric head query recovers the encoded head at the selected tape. -/
+theorem BoundedSurfaceCfg.digits_workHead {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) (i : Fin k) :
+    (b.digits eStack eState).workHead k s i.val = ((b.workTapePos i).val + s).toNat :=
+  finFunEquivFin_digit (fun j => windowEquivFin s (b.workTapePos j)) i
+
+/-- The numeric symbol query gives the code of the symbol under the selected head. -/
+theorem BoundedSurfaceCfg.digits_workSymbol {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) (i : Fin k) :
+    (b.digits eStack eState).workSymbol k s i.val =
+      match b.workTapeSymbols i with
+      | none => 0
+      | some false => 1
+      | some true => 2 := by
+  let tapeCode (j : Fin k) := finFunEquivFin (2 * s + 1) 3
+    (fun z => optionBoolEquivFin (b.workTapes j ((windowEquivFin s).symm z)))
+  let head := windowEquivFin s (b.workTapePos i)
+  change Cslib.Radix.digit 3
+    (Cslib.Radix.digit (3 ^ (2 * s + 1)) (finFunEquivFin k _ tapeCode).val (k - 1 - i.val))
+    (2 * s - (b.digits eStack eState).workHead k s i.val) = _
+  rw [finFunEquivFin_digit, b.digits_workHead, show ((b.workTapePos i).val + s).toNat = head.val
+    from rfl]
+  have h : (2 * s + 1) - 1 - head.val = 2 * s - head.val := by omega
+  rw [← h]
+  unfold tapeCode
+  rw [finFunEquivFin_digit]
+  unfold head
+  rw [Equiv.symm_apply_apply]
+  change (optionBoolEquivFin (b.workTapeSymbols i)).val = _
+  generalize b.workTapeSymbols i = symbol
+  cases symbol with
+  | none => rfl
+  | some value => cases value <;> rfl
+
+/-- Digit extraction agrees with the existing mixed-radix numbering. -/
+theorem boundedSurfaceDigits_equivFin {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    boundedSurfaceDigits mStack mState k s (boundedSurfaceEquivFin eStack eState input s b).val =
+      b.digits eStack eState := by
+  cases b
+  simp +instances only [boundedSurfaceDigits, BoundedSurfaceCfg.digits, boundedSurfaceEquivFin,
+    boundedSurfaceCard, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.prodCongr_apply, Equiv.refl_apply,
+    Prod.map_apply, finProdFinEquiv_val_div, finProdFinEquiv_val_mod]
+
+/-- Empty-stack acceptance is a test of three numeric fields. -/
+@[expose] def BoundedSurfaceDigits.acceptsEmpty (d : BoundedSurfaceDigits) : Bool :=
+  decide (d.state = 0) && decide (d.top = 0) && decide (d.output = 1)
+
+/-- Testing the state, stack and output fields agrees with bounded surface acceptance. -/
+theorem BoundedSurfaceCfg.digits_acceptsEmpty {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    (b.digits eStack eState).acceptsEmpty = true ↔ b.IsAcceptingEmpty := by
+  rcases b with ⟨pos, state, contents, heads, top, output⟩
+  cases state <;> cases top <;> cases output <;> simp [digits, BoundedSurfaceDigits.acceptsEmpty,
+    IsAcceptingEmpty, IsAccepting, optionEquivFin, outputSummaryEquivFin]
+
+/-- Testing the numeric fields of a valid index recognizes accepting empty-stack surfaces. -/
+theorem boundedSurfaceDigits_acceptsEmpty_iff {k mStack mState : ℕ} {StackSym State : Type*}
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+    (input : List Bool) (s : ℕ) (index : Fin (boundedSurfaceCard mStack mState k input.length s)) :
+    (boundedSurfaceDigits mStack mState k s index.val).acceptsEmpty = true ↔
+      ((boundedSurfaceEquivFin eStack eState input s).symm index).IsAcceptingEmpty := by
+  let layout := boundedSurfaceEquivFin (k := k) eStack eState input s
+  let surface := layout.symm index
+  have h : layout surface = index := layout.apply_symm_apply index
+  change (boundedSurfaceDigits mStack mState k s index.val).acceptsEmpty = true ↔
+    surface.IsAcceptingEmpty
+  rw [← h, boundedSurfaceDigits_equivFin]
+  exact surface.digits_acceptsEmpty eStack eState
 
 noncomputable instance instFintypeBoundedSurfaceCfg {k : ℕ} {StackSym State : Type*}
     [Fintype StackSym] [Fintype State] {input : List Bool} {s : ℕ} :

@@ -14,6 +14,8 @@ public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Finset.SymmDiff
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Log
+import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -718,10 +720,12 @@ private theorem two_mul_sum_card_balls_roundStep_le {U' n' : ℕ} {A : Finset (F
     {B : Finset (Fin n')} (hle : A.card ≤ B.card) :
     2 * ∑ π : RoundPerm U' n', (roundStep π (A, B)).1.card ≤
       A.card * Fintype.card (RoundPerm U' n') := by
-  have hpoint (π : RoundPerm U' n') : (roundStep π (A, B)).1.card =
-      ∑ a ∈ A, if roundMatchOpt π A B a = none then 1 else 0 := by
-    rw [← card_filter]; congr 1; ext a; simp +contextual [roundStep]
-  simp_rw [hpoint]; rw [sum_comm, mul_sum, ← sum_const_nat
+  have hpoint (π : RoundPerm U' n') : (roundStep π (A, B)).1 =
+      A.bipartiteAbove (fun π a => roundMatchOpt π A B a = none) π := by
+    ext a
+    simp +contextual [roundStep, bipartiteAbove]
+  simp only [hpoint]
+  rw [sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow, mul_sum, ← sum_const_nat
     (f := fun _ => Fintype.card (RoundPerm U' n')) fun _ _ => rfl]
   refine sum_le_sum fun a ha => ?_
   set S := activeItems A B
@@ -766,7 +770,7 @@ private theorem two_mul_sum_card_balls_roundStep_le {U' n' : ℕ} {A : Finset (F
       _ = badY.card * (fiber y₀).card := by
           rw [sum_congr rfl fun y hy => hfiber_card y (hbadY_sub hy), sum_const, smul_eq_mul]
       _ = (A.card - 1) * (fiber y₀).card := by rw [card_map, card_erase_of_mem ha]
-  rw [← card_filter, htot]
+  rw [bipartiteBelow, htot]
   calc 2 * badP.card ≤ (2 * (A.card - 1)) * (fiber y₀).card := by
         rw [mul_assoc]; exact Nat.mul_le_mul_left 2 hbad_le
     _ ≤ (A.card + B.card - 1) * (fiber y₀).card := Nat.mul_le_mul_right _ (by omega)
@@ -870,16 +874,14 @@ theorem expect_roundsOn_le {U' n' : ℕ} {A : Finset (Fin U')} {B : Finset (Fin 
               rw [← pow_add, Nat.add_sub_of_le hLi], div_mul_eq_div_div,
               div_self (by positivity), one_div_pow, one_div]
   refine (sum_le_sum hterm).trans ?_
-  have hgeom : ∑ j ∈ Finset.range U', (1 / 2 : ℝ) ^ j = 2 - 2 * (1 / 2 : ℝ) ^ U' := by
-    rw [geom_sum_eq (by norm_num)]; ring
   calc ∑ i ∈ Finset.range U', bound i ≤ ∑ i ∈ Finset.range (L + U'), bound i :=
         sum_le_sum_of_subset_of_nonneg (range_mono (by omega)) fun i _ _ => by
           dsimp only [bound]; split_ifs <;> positivity
-    _ = L + (2 - 2 * (1 / 2 : ℝ) ^ U') := by
-        rw [sum_range_add, ← hgeom, sum_congr rfl fun i hi => show bound i = 1 by
+    _ = (L : ℝ) + ∑ j ∈ Finset.range U', (1 / 2 : ℝ) ^ j := by
+        rw [sum_range_add, sum_congr rfl fun i hi => show bound i = 1 by
           simp [bound, mem_range.mp hi]]
         simp [bound]
-    _ ≤ L + 2 := by linarith [show (0 : ℝ) ≤ 2 * (1 / 2 : ℝ) ^ U' by positivity]
+    _ ≤ L + 2 := add_le_add (le_refl _) (sum_geometric_two_le U')
 
 /-- Specialization of **Claim 3.3** to all `n'` slots (`B = Finset.univ`): for `A.card ≤ n'`,
 `𝔼[rounds h A] ≤ ⌈log₂ |A|⌉ + 2 ≤ 3 * ⌈log₂ (max |A| 2)⌉`. -/

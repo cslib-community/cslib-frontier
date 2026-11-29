@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.LRATRat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Array.SetGrow
+import CslibFrontier.Foundations.Data.List.Fold
 
 /-! # An array-based LRAT checker
 
@@ -38,15 +39,15 @@ and keeps its trail in a list; solvers emit few RAT steps.
 The checker agrees with `checkLRATRat` on every formula and certificate
 (`Cslib.Logic.PL.CNF.checkLRATFast_eq_checkLRATRat`), so it is sound
 (`Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRATFast`) and accepts every certificate that
-`checkLRAT` accepts. It is also complete: rewriting
+`checkLRUP` accepts. It is also complete: rewriting
 `Cslib.Algorithms.Lean.DPLL.exists_checkLRATRat_iff` with `checkLRATFast_eq_checkLRATRat` shows
 that a formula has a certificate this checker accepts exactly when it is unsatisfiable.
 
-It is the checker for compiled and interpreted code. No library code calls it since `lrat_tauto`
-stopped checking its trimmed certificates, whose acceptance is now proved
-(`Cslib.Logic.PL.CNF.checkLRAT_renumberCert_trimCert`); it is kept for compiled checking of large
-certificates, such as the LRAT file checker planned in
-[#8790](https://github.com/cslib-community/cslib-frontier/issues/8790). On 2026-11-26,
+It is the checker for compiled and interpreted code. `lrat_tauto` no longer calls it, since the
+acceptance of its trimmed certificates is now proved
+(`Cslib.Logic.PL.CNF.checkLRUP_renumberCert_trimCert`); it is kept for compiled checking of large
+certificates, and the LRAT file checker `Cslib.Logic.PL.CNF.checkDIMACSLRAT` (`lake exe lrat_check`,
+[#8790](https://github.com/cslib-community/cslib-frontier/issues/8790)) runs it. On 2026-11-26,
 compiled, `checkLRATKernel` took 4.4 to 6.0 times as long on the CDCL solver's certificates for
 PHP(7, 6), PHP(8, 7) and unsatisfiable random 3-CNFs of 150 and 200 variables (on 118705 steps,
 2.73 s against 0.49 s). The kernel's `Array` wraps a list, so the
@@ -64,7 +65,7 @@ milestone 4):
   once there are more than about 30 variables;
 * interpreted, `checkLRATKernel` takes 1.8 to 4 times as long on those families;
 * in the kernel (`decide +kernel`), `checkLRATFast` took 62.8 s on `lrat_tauto`'s certificate for
-  the chain of 80 implications, against 0.67 s for `checkLRATKernel` and 6.8 s for `checkLRAT`, and
+  the chain of 80 implications, against 0.67 s for `checkLRATKernel` and 6.8 s for `checkLRUP`, and
   exceeded 14 GB of memory on those for `dist 5`, `iff 5`, `php 4` and `php 5`, which
   `checkLRATKernel` checks in 0.9 to 8.4 s.
 
@@ -174,24 +175,19 @@ private theorem isTrue_assign (asg : Array Bool) (l l' : Literal ℕ) :
 
 private theorem isTrue_assignAll (asg : Array Bool) (ls : List (Literal ℕ)) (l' : Literal ℕ) :
     isTrue (assignAll asg ls) l' = (isTrue asg l' || ls.contains l') := by
-  induction ls generalizing asg with
-  | nil => simp [assignAll]
-  | cons l ls ih =>
-    simp only [assignAll, List.foldl_cons] at ih ⊢
-    rw [ih, isTrue_assign, List.contains_cons]
-    cases l' == l <;> cases isTrue asg l' <;> simp
+  rw [assignAll, ← List.foldl_hom (fun a => isTrue a l')
+    (g₂ := fun ok l => ok || (l' == l)) (fun a l => by rw [isTrue_assign, Bool.or_comm]),
+    List.foldl_or_eq, List.contains_eq_any_beq]
 
 private theorem isTrue_unassign (asg : Array Bool) (ls : List (Literal ℕ)) (l' : Literal ℕ) :
     isTrue (unassign asg ls) l' = (isTrue asg l' && !ls.contains l') := by
-  induction ls generalizing asg with
-  | nil => simp [unassign]
-  | cons l ls ih =>
-    simp only [unassign, List.foldl_cons] at ih ⊢
-    rw [ih, List.contains_cons]
+  have hstep (a : Array Bool) (l : Literal ℕ) :
+      (isTrue a l' && !(l' == l)) = isTrue (a.setIfInBounds (litIdx l) false) l' := by
     simp only [isTrue, Array.getD_setIfInBounds_self, litIdx_inj]
-    rcases eq_or_ne l' l with rfl | h
-    · simp
-    · simp [h, beq_eq_false_iff_ne.mpr h]
+    by_cases h : l' = l <;> simp [h]
+  rw [unassign, ← List.foldl_hom (fun a => isTrue a l')
+    (g₂ := fun ok l => ok && !(l' == l)) hstep,
+    foldl_and_eq_and_all, List.contains_eq_any_beq, List.not_any_eq_all_not]
 
 /-! ### The checker -/
 
