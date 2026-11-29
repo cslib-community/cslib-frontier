@@ -172,7 +172,8 @@ theorem BoundedSurfaceDigits.writtenWorkTapeWord_inSpace {α : Type} {enc : α �
   have htape := boundedWorkTapeWord_inSpace i
     (encBoundedSurfaceDigits_workContents_budget hd) hs hRadius
   have hcell := workCellWeight_inSpace i hd hs hRadius
-  simp only [BoundedSurfaceDigits.writtenWorkTapeWord, surfaceRadixReplace, Cslib.Radix.digit_eq_div_pow_mod]
+  simp only [BoundedSurfaceDigits.writtenWorkTapeWord, surfaceRadixReplace,
+    Cslib.Radix.digit_eq_div_pow_mod]
   fun_prop
 
 private theorem boundedWorkHeadMove_inSpace {α : Type} {enc : α ↪ List Bool}
