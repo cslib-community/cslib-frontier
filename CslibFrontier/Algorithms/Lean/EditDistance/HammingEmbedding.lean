@@ -23,10 +23,10 @@ import Mathlib.Tactic.Linarith
 /-!
 # Exact Isometric Embedding of Hamming Space into Edit-Distance Space
 
-This module proves basic metric axioms for unit-cost Levenshtein edit distance
-(`Cslib.Algorithms.Lean.EditDistance.editDist Costs.unit`) and constructs an explicit
-zero-distortion isometric embedding of any fixed-length Hamming cube `(Σ^d, Δ)` into the
-edit-distance space `(Σ^{d(d+1)}, ED)`.
+This module constructs an explicit zero-distortion isometric embedding of any fixed-length
+Hamming cube `(Σ^d, Δ)` into the unit-cost Levenshtein edit-distance space `(Σ^{d(d+1)}, ED)`,
+using the unit-cost metric axioms imported from
+`CslibFrontier.Algorithms.Lean.EditDistance.Unit`.
 
 Given any alphabet `α` with a distinguished separator symbol `sep : α`, padding each symbol
 of a length-`d` word `x` with `d` trailing copies of `sep` produces a word of length
@@ -47,16 +47,11 @@ unit-cost operation, yielding the exact identity `ED(f(x), f(y)) = Δ(x, y)`.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.EditDistance.editDist_unit_self`,
-  `Cslib.Algorithms.Lean.EditDistance.editDist_unit_eq_zero_iff`,
-  `Cslib.Algorithms.Lean.EditDistance.editDist_unit_comm`,
-  `Cslib.Algorithms.Lean.EditDistance.editDist_unit_triangle`: metric axioms for unit-cost
-  edit distance.
 * `Cslib.Algorithms.Lean.EditDistance.editDist_padEditEmbed_eq`: exact isometry
   `editDist Costs.unit (padEditEmbed sep x) (padEditEmbed sep y) = listHammingDist x y` for all
   lists `x, y : List α` with `x.length = y.length`.
 * `Cslib.Algorithms.Lean.EditDistance.editDist_padEditEmbedFin_eq_hammingDist`: exact
-  isometry into `hammingDist` on `Fin d → α`.
+  isometry from `hammingDist` on `Fin d → α` into unit-cost edit distance on `List α`.
 * `Cslib.Algorithms.Lean.EditDistance.padEditEmbed_injective`: injectivity of
   `padEditEmbed sep` on lists.
 * `Cslib.Algorithms.Lean.EditDistance.computableInPolyTime_padEditEmbed_bool`: multi-tape
@@ -89,28 +84,20 @@ omit [DecidableEq α] in
 private lemma revOp_tgt (o : EditOp α) : (revOp o).tgt = o.src := by
   cases o <;> rfl
 
-private lemma revOp_cost (o : EditOp α) : (revOp o).cost Costs.unit = o.cost Costs.unit := by
-  cases o with
-  | del _ => rfl
-  | ins _ => rfl
-  | sub a b =>
-    simp only [revOp, EditOp.cost, Costs.unit_sub]
-    by_cases h : a = b
-    · subst h; simp
-    · have h' : b ≠ a := Ne.symm h
-      simp [h, h']
-
+omit [DecidableEq α] in
 private lemma map_revOp_spec (s : EditScript α) :
     EditScript.src (s.map revOp) = EditScript.tgt s ∧
-      EditScript.tgt (s.map revOp) = EditScript.src s ∧
-      EditScript.cost Costs.unit (s.map revOp) = EditScript.cost Costs.unit s := by
+      EditScript.tgt (s.map revOp) = EditScript.src s := by
   induction s with
   | nil => simp
   | cons o s ih =>
-    simp only [List.map_cons, EditScript.src_cons, EditScript.tgt_cons, EditScript.cost_cons,
-      revOp_src, revOp_tgt, revOp_cost, ih.1, ih.2.1, ih.2.2, and_self]
+    simp only [List.map_cons, EditScript.src_cons, EditScript.tgt_cons,
+      revOp_src, revOp_tgt, ih.1, ih.2, and_self]
 
-/-- Hamming distance between two lists. -/
+/-- Common-prefix mismatch count between two lists: counts positions `i < min x.length y.length`
+where `x[i] ≠ y[i]`, ignoring any unmatched suffix (so e.g. `listHammingDist [] [true] = 0`).
+Agrees with standard Hamming distance on equal-length lists, which is the domain of the
+isometry theorems below. -/
 @[expose] def listHammingDist : List α → List α → ℕ
   | [], _ => 0
   | _, [] => 0
@@ -486,7 +473,7 @@ private lemma exists_tgt_step (s : EditScript α) {q : ℕ} (hq : q < (EditScrip
   have hsp : srcPos (s.map revOp) t = tgtPos s t := by
     simp only [srcPos, tgtPos, ← List.map_take, (map_revOp_spec (s.take t)).1]
   have htp : tgtPos (s.map revOp) t = srcPos s t := by
-    simp only [srcPos, tgtPos, ← List.map_take, (map_revOp_spec (s.take t)).2.1]
+    simp only [srcPos, tgtPos, ← List.map_take, (map_revOp_spec (s.take t)).2]
   refine ⟨⟨t, ht'⟩, hsp ▸ hpos, ?_⟩
   have hget_src : (EditScript.src (s.map revOp))[q] = (EditScript.tgt s)[q] := by simp [hrev.1]
   rcases hcase with hdel | ⟨a, hp, ha, hsub⟩
@@ -500,11 +487,11 @@ private lemma exists_tgt_step (s : EditScript α) {q : ℕ} (hq : q < (EditScrip
       exact hdel ▸ rfl
   · right
     have hp' : srcPos s t < (EditScript.src s).length := by
-      rw [← htp, ← hrev.2.1]
+      rw [← htp, ← hrev.2]
       exact hp
     have ha' : a = (EditScript.src s)[srcPos s t] := by
       rw [ha]
-      simp [htp, hrev.2.1]
+      simp [htp, hrev.2]
     refine ⟨a, hp', ha', ?_⟩
     rw [List.getElem_map, hget_src] at hsub
     cases ho : s[t] with
