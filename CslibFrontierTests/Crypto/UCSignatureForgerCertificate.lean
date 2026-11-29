@@ -69,20 +69,6 @@ example (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2)) (pk msg sig : 
         (pk, ({ reg := true, latch := some forgery } : ForgeState)))) :=
   rfl
 
-/-! ### The certificate -/
-
-/-- The certificate makes the machine under the forger a strict polynomial-time family. -/
-example (S : WordSignatureScheme) :
-    Machine.IsPPTFamily (sigForgeFamily S) sigOracleInterface
-      (WordInterface.protocol sigPartyPort sigTickPort) :=
-  ⟨sigForgeCertificate S⟩
-
-/-- The certificate passes through static-corruption routing with the library wrapper. -/
-example (S : WordSignatureScheme) :
-    Machine.IsPPTFamily (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
-      (WordInterface.exec sigPartyPort sigRealNetPort) :=
-  ⟨(sigForgeCertificate S).routeCorrupt (WordPort.computable_partyIndex (n := 2) sigIOPort)⟩
-
 /-! ### The forger -/
 
 /-- An environment that stops at once gives the forger nothing: it outputs the empty pair. -/

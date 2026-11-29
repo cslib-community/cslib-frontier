@@ -41,15 +41,14 @@ a cap on the replies of the protocol to the environment (`SigReplyFit`) is
 protocol realizes `fsig` for an unforgeable scheme in the sense of
 `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` is `Cslib.Crypto.Protocols.UC.sig_emulatesOn`;
 both are in the modules that import this one. The converse of that statement is not proved; it
-is tracked in #6043, #5293 and #8377.
+is tracked in #5293 and #8377.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.sigOracleInterface`: the word interface of a signing oracle.
 * `Cslib.Crypto.Protocols.UC.sigForgeFamily`: the scheduling machine of the signature protocol
   over the forger's machine, with the challenge key in the state.
-* `Cslib.Crypto.Protocols.UC.sigForgeCodec`, `Cslib.Crypto.Protocols.UC.sigForgeCertificate`: its
-  state codec and its strict polynomial-time certificate.
+* `Cslib.Crypto.Protocols.UC.sigForgeCodec`: the codec of its state.
 * `Cslib.Crypto.Protocols.UC.sigCutForger`: the forger.
 
 ## Main results
@@ -676,7 +675,7 @@ and one call to the verification algorithm of `S`, and lengthens the state word 
 times the encoded party query plus four times the reply bound plus six bits. Of a reply of the
 signing oracle it reads at most `p.replyBound` bits; `sigForgeFamily S` stores the signature that
 it read, so a longer signature is stored cut. -/
-def sigForgeCertificate (S : WordSignatureScheme) :
+private def sigForgeCertificate (S : WordSignatureScheme) :
     PPTCertificate (sigForgeFamily S) sigOracleInterface
       (WordInterface.protocol sigPartyPort sigTickPort) where
   codec _ _ := sigForgeCodec
@@ -709,6 +708,7 @@ def sigForgeCertificate (S : WordSignatureScheme) :
     rw [show forgeTupleDecoder.decode (sigForgeCodec.enc s) = toTuple s from
       forgeTupleDecoder.decode_enc (toTuple s)] at hmem
     exact length_sigForgeWord_le S p.replyBound request.1 request.2 (toTuple s) result hmem
+
 /-! ### The forger -/
 
 /-- The execution interface of the signature protocol behind static-corruption routing. -/
