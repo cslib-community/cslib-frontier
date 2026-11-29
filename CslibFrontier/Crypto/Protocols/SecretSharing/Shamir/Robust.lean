@@ -77,7 +77,7 @@ variable {F Party : Type*} [Field F] [Fintype Party]
 private lemma sharingPolynomial_eq_of_degree_lt (params : Params F Party)
     {p : _root_.Polynomial F} (hp : p.degree < (params.threshold + 1 : ℕ)) :
     Polynomial.sharingPolynomial (p.eval 0)
-        (Polynomial.tailPolynomial params.threshold fun k => p.coeff (k.1 + 1)) =
+        (Polynomial.tailPolynomial params.threshold fun k => p.coeff (k.val + 1)) =
       p := by
   ext m
   cases m with
@@ -88,9 +88,9 @@ private lemma sharingPolynomial_eq_of_degree_lt (params : Params F Party)
       _root_.Polynomial.coeff_C_succ, zero_add, _root_.Polynomial.coeff_X_mul]
     by_cases hk : k < params.threshold
     · exact Polynomial.tailPolynomial_coeff params.threshold
-        (fun j => p.coeff (j.1 + 1)) ⟨k, hk⟩
+        (fun j => p.coeff (j.val + 1)) ⟨k, hk⟩
     · have ht : (Polynomial.tailPolynomial params.threshold
-          fun j => p.coeff (j.1 + 1)).coeff k = 0 :=
+          fun j => p.coeff (j.val + 1)).coeff k = 0 :=
         _root_.Polynomial.coeff_eq_zero_of_degree_lt (lt_of_lt_of_le
           (Polynomial.tailPolynomial_degree_lt params.threshold _)
           (by exact_mod_cast (not_lt.1 hk)))
@@ -115,7 +115,7 @@ theorem mem_reedSolomon_iff_exists_share (params : Params F Party) {w : Party �
   constructor
   · intro hw
     obtain ⟨p, hp, rfl⟩ := Cslib.Code.mem_reedSolomon.1 hw
-    refine ⟨fun k => p.coeff (k.1 + 1), p.eval 0, ?_⟩
+    refine ⟨fun k => p.coeff (k.val + 1), p.eval 0, ?_⟩
     funext i
     change (Polynomial.sharingPolynomial (p.eval 0) _).eval (params.point i) =
       p.eval (params.point i)
@@ -145,7 +145,7 @@ theorem share_eq_share_iff (params : Params F Party) {r₁ r₂ : Randomness par
         exact congrFun h i
     constructor
     · ext k
-      have hk := congrArg (fun q : _root_.Polynomial F => q.coeff (k.1 + 1)) hp
+      have hk := congrArg (fun q : _root_.Polynomial F => q.coeff (k.val + 1)) hp
       simpa only [p₁, p₂, Polynomial.sharingPolynomial, _root_.Polynomial.coeff_add,
         _root_.Polynomial.coeff_C_succ, zero_add, _root_.Polynomial.coeff_X_mul,
         Polynomial.tailPolynomial_coeff] using hk
@@ -247,9 +247,9 @@ theorem robustReconstruct_eq_some_iff [DecidableEq F] (params : Params F Party) 
     · rw [hbw, Option.map_some, Option.some.injEq] at h
       have hspec := (Cslib.Code.berlekampWelch_eq_some_iff params.point_injective
         (by omega : 2 * e + (params.threshold + 1) ≤ Fintype.card Party)).1 hbw
-      refine ⟨fun k => p.coeff (k.1 + 1), ?_⟩
+      refine ⟨fun k => p.coeff (k.val + 1), ?_⟩
       have hshare :
-          share params (fun k => p.coeff (k.1 + 1)) a₀ = fun i => p.eval (params.point i) := by
+          share params (fun k => p.coeff (k.val + 1)) a₀ = fun i => p.eval (params.point i) := by
         funext i
         change (Polynomial.sharingPolynomial a₀ _).eval (params.point i) = p.eval (params.point i)
         rw [← h, sharingPolynomial_eq_of_degree_lt params hspec.1]
