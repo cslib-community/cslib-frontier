@@ -70,7 +70,7 @@ private theorem encPair_bits_unary :
 
 private theorem length_input :
     (frame w ++ List.replicate k true).length = 2 * w.length + 1 + k := by
-  simp
+  simp [length_frame]
 
 private theorem input_marker {i : ℕ} (hi : i < w.length) :
     (frame w ++ List.replicate k true)[2 * i]? = some true := by
@@ -86,7 +86,7 @@ private theorem input_bit {i : ℕ} (hi : i < w.length) :
 private theorem input_unary {j : ℕ} (hj : j < k) :
     (frame w ++ List.replicate k true)[2 * w.length + 1 + j]? = some true := by
   rw [List.getElem?_append_right (by rw [length_frame]; omega)]
-  simp [hj]
+  simp [length_frame, hj]
 
 private theorem input_after :
     (frame w ++ List.replicate k true)[2 * w.length + 1 + k]? = none := by
@@ -340,22 +340,22 @@ private theorem getElem?_marker (l : List α) {t j : ℕ} (ht : t < l.length)
     (hj : j < (enc l[t]).length) :
     (encList enc l)[off enc l t + 2 * j]? = some true := by
   rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]),
-    List.getElem?_append_left (by simp [off]; omega)]
+    List.getElem?_append_left (by simp [off, length_frame]; omega)]
   simpa [off] using getElem?_frame_two_mul hj
 
 private theorem getElem?_end (l : List α) {t : ℕ} (ht : t < l.length) :
     (encList enc l)[off enc l t + 2 * (enc l[t]).length]? = some false := by
   rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]),
-    List.getElem?_append_left (by simp [off])]
+    List.getElem?_append_left (by simp [off, length_frame])]
   simpa [off] using getElem?_frame_two_mul_length (enc l[t])
 
 private theorem getElem?_bit (l : List α) {t j : ℕ} (ht : t < l.length)
     (hj : j < (enc l[t]).length) :
     (encList enc l)[off enc l t + 2 * j + 1]? = (enc l[t])[j]? := by
   rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]; omega),
-    List.getElem?_append_left (by simp [off]; omega)]
+    List.getElem?_append_left (by simp [off, length_frame]; omega)]
   have := getElem?_frame_two_mul_add_one hj
-  simpa [off, Nat.add_assoc, -Cslib.Encoding.length_encList] using this
+  simpa [off, Nat.add_assoc] using this
 
 end Offsets
 
@@ -536,7 +536,7 @@ private theorem reachesOut_lookupProgram :
     simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ,
       show off enc l k < n from hlt, ↓reduceIte]
     refine ReachesOut.emit (show lookupProgram.instr 12 = _ from rfl) hb ?_
-    simpa [-Cslib.Encoding.length_encList] using reachesOut_copy hB hk le_rfl 0 (Nat.zero_le _)
+    simpa using reachesOut_copy hB hk le_rfl 0 (Nat.zero_le _)
   · have hoff : off enc l k = n := off_of_le enc l (by omega)
     refine ⟨(19, [n, k, off enc l k, k]), [], ?_, rfl, rfl, hb⟩
     rw [List.getElem?_eq_none (by omega)]
