@@ -5574,6 +5574,7 @@ public import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 public import CslibFrontier.Logics.Propositional.CNF.Occurrence
 public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinSpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 public import CslibFrontier.Algorithms.WordRAM.CountingSort
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInverters
@@ -7599,6 +7600,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SchoeningMachin
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
 public import CslibFrontier.Algorithms.PlantedClique.Selection
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Binary
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
 public import CslibFrontier.Foundations.Quantum.Algebra.Braiding
