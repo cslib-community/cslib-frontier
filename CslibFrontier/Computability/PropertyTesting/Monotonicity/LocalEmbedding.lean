@@ -64,7 +64,7 @@ amplification, and concrete instantiation with `Cslib.BitString.edgeTest`.
   `expect_sqrt_cubeNegSensitivity_le`, `localEmbedding_dist_and_sqrt_negSensitivity`:
   pointwise and expected square-root negative sensitivity pullbacks.
 * `Cslib.BitString.abs_distToMonotone_sub_le_dist`,
-  `abs_expect_sub_le_mul_dist`, `dist_iid_coin_le`: statistical-distance stability.
+  `abs_expect_sub_le_mul_dist`: statistical-distance stability.
 * `Cslib.BitString.pullbackLocalTest_sound_and_complete`,
   `repeatAll_pullbackLocalTest_sound_and_complete`, `pullback_edgeTest_sound_and_complete`:
   one-sided local-tester lifting and amplification.

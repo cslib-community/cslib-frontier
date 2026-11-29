@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
+import CslibFrontier.Foundations.Data.BitString.Hamming
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Card
@@ -41,8 +42,8 @@ finite Boolean hypercubes `ι → Bool`:
   unate functions.
 * `sparseRelDist`, `sparseRelDistMonotone`, `sparseRelDistUnate`: relative-error distance
   normalized by support size.
-* `monotoneEdges`, `antiMonotoneEdges`: strictly monotone and strictly anti-monotone edges along
-  a coordinate direction.
+* `Cslib.BitString.violatedEdges` (from `Basic`): decreasing edges `violatedEdges f i` and
+  increasing edges `violatedEdges (fun x => !(f x)) i` via Boolean complement.
 
 ## Main results
 
@@ -265,11 +266,7 @@ theorem min_directed_edges_le_sparseRelDistUnate {ι : Type*} [Fintype ι] [Deci
     · exact (Nat.min_le_right _ _).trans
         (card_violatedEdges_le_hammingDist_of_forall_update_le hinc)
     · refine (Nat.min_le_left _ _).trans ?_
-      have hcomp : hammingDist (fun x => !(f x)) (fun x => !(g x)) = hammingDist f g := by
-        simp only [hammingDist]
-        congr 1; ext x; simp only [mem_filter, mem_univ, true_and, ne_eq]
-        cases f x <;> cases g x <;> decide
-      rw [← hcomp]
+      rw [← BitString.hammingDist_not f g]
       exact card_violatedEdges_le_hammingDist_of_forall_update_le fun x => by
         have h := hdec x
         cases h1 : g (Function.update x i false) <;> cases h2 : g (Function.update x i true) <;>
