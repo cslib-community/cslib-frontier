@@ -12,7 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Filter
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Probability.StatisticalDistance.Event
@@ -25,44 +25,34 @@ import Mathlib.Tactic.Ring
 /-!
 # Heterogeneous Product, Mixture, and Conditioning Bounds for Statistical Distance
 
-This module proves quantitative lower bounds and conditioning stability estimates for total
-variation distance (`dist` on finite `PMF`s):
+This module proves quantitative lower bounds and conditioning stability estimates for statistical
+distance (`dist` on finite `PMF`s, taking values in `[0, 1]`):
 
 ## Main results
 
-* `Cslib.Probability.tvDist_eq_sSup_event` and
-  `Cslib.Probability.tvDist_eq_sInf_coupling`: event-supremum and
-  optimal-coupling variational formulas for total variation distance.
-* `Cslib.Probability.prob_eq_le_one_sub_dist`: agreement probability
+* `Cslib.Probability.PMF.dist_eq_sSup_event` and
+  `Cslib.Probability.PMF.dist_eq_sInf_coupling`: event-supremum and
+  optimal-coupling variational formulas for statistical distance.
+* `Cslib.Probability.PMF.prob_eq_le_one_sub_dist`: agreement probability
   upper bound `Pr[X = Y] ≤ 1 - dist P Q` for any coupling.
-* `Cslib.Probability.tvDist_product_lower_bound`: heterogeneous
+* `Cslib.Probability.PMF.dist_product_lower_bound`: heterogeneous
   product polarization lower bound `dist P W ≥ 1 - 2 * exp (-(ε ^ 2 * |B| / 2))` when the
   marginals on a subset `B` of coordinates are independent products with coordinatewise distance
   at least `ε`.
-* `Cslib.Probability.tvDist_mixture_of_tv_or_expect`: lower bound on
+* `Cslib.Probability.PMF.dist_mixture_of_dist_or_expect`: lower bound on
   the distance between a mixture `w.bind P` and a target distribution `Q` when each mixture
   component is either close to maximal distance from `Q` or separated in expectation by a bounded
   test function.
-* `Cslib.Probability.tvDist_filter_le` and
-  `Cslib.Probability.tvDist_map_filter_le`: conditioning stability of
-  total variation distance under restricting to an event `E` and deterministic postprocessing.
+* `Cslib.Probability.PMF.dist_filter_le`: conditioning stability of
+  statistical distance under restricting to an event `E`,
+  `dist (P.filter E hP) (Q.filter E hQ) ≤ dist P Q / Q(E)`.
 -/
 
 public section
 
-namespace Cslib.Probability
+namespace Cslib.Probability.PMF
 
-open Cslib.Probability.PMF
 open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
-
-private theorem toOuterMeasure_toReal_mono' {α : Type*} (p : PMF α) {s t : Set α} (h : s ⊆ t) :
-    (p.toOuterMeasure s).toReal ≤ (p.toOuterMeasure t).toReal :=
-  ENNReal.toReal_mono (toOuterMeasure_ne_top p t) (MeasureTheory.measure_mono h)
-
-private theorem toOuterMeasure_toReal_le_one' {α : Type*} (p : PMF α) (s : Set α) :
-    (p.toOuterMeasure s).toReal ≤ 1 := by
-  simpa only [ENNReal.toReal_one] using
-    ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one p s)
 
 private theorem sum_sub_le_mul_dist {α : Type*} [Fintype α] (P Q : PMF α) (f : α → ℝ)
     {M : ℝ} (hf0 : ∀ a, 0 ≤ f a) (hfM : ∀ a, f a ≤ M) :
@@ -78,19 +68,14 @@ private theorem sum_sub_le_mul_dist {α : Type*} [Fintype α] (P Q : PMF α) (f 
   · have hnp : (Q a).toReal - (P a).toReal ≤ 0 := sub_nonpos.mpr (not_lt.mp hlt)
     exact mul_nonpos_of_nonpos_of_nonneg hnp (hf0 a)
 
-/-- Event-supremum variational characterization of total variation distance. -/
-theorem tvDist_eq_sSup_event {α : Type*} [Fintype α] (P Q : PMF α) :
+/-- Event-supremum variational characterization of statistical distance. -/
+theorem dist_eq_sSup_event {α : Type*} [Fintype α] (P Q : PMF α) :
     dist P Q =
       sSup (Set.range fun E : Set α ↦
         (P.toOuterMeasure E).toReal - (Q.toOuterMeasure E).toReal) := by
-  classical
   set S : Set α := {a | (Q a).toReal < (P a).toReal}
-  have hS : (P.toOuterMeasure S).toReal - (Q.toOuterMeasure S).toReal = dist P Q := by
-    rw [toOuterMeasure_apply_toReal, toOuterMeasure_apply_toReal, dist_eq_sum_filter_lt,
-      ← Finset.sum_sub_distrib, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun a _ ↦ ?_
-    simp only [S, Set.mem_ofPred_eq]
-    split_ifs <;> ring
+  have hS : (P.toOuterMeasure S).toReal - (Q.toOuterMeasure S).toReal = dist P Q :=
+    (dist_eq_toOuterMeasure_toReal_sub P Q).symm
   symm
   refine le_antisymm ?_ ?_
   · refine csSup_le (Set.range_nonempty _) ?_
@@ -102,8 +87,8 @@ theorem tvDist_eq_sSup_event {α : Type*} [Fintype α] (P Q : PMF α) :
     rintro _ ⟨E, rfl⟩
     exact (le_abs_self _).trans (abs_toOuterMeasure_toReal_sub_le_dist P Q E)
 
-/-- Optimal-coupling variational characterization of total variation distance. -/
-theorem tvDist_eq_sInf_coupling {α : Type*} [Fintype α] (P Q : PMF α) :
+/-- Optimal-coupling variational characterization of statistical distance. -/
+theorem dist_eq_sInf_coupling {α : Type*} [Fintype α] (P Q : PMF α) :
     dist P Q =
       sInf {r : ℝ | ∃ ω : PMF (α × α), ω.map Prod.fst = P ∧ ω.map Prod.snd = Q ∧
         r = (ω.toOuterMeasure {p | p.1 ≠ p.2}).toReal} := by
@@ -131,10 +116,10 @@ theorem prob_eq_le_one_sub_dist {α : Type*} [Fintype α] {P Q : PMF α}
   rw [hcompl] at hsum
   linarith
 
-/-- Heterogeneous product lower bound for total variation distance: if the marginals of `P` and `W`
+/-- Heterogeneous product lower bound for statistical distance: if the marginals of `P` and `W`
 on a coordinate subset `B` are independent products whose coordinate marginals are all at distance
 at least `ε ≥ 0`, then `dist P W ≥ 1 - 2 * exp (-(ε ^ 2 * |B| / 2))`. -/
-theorem tvDist_product_lower_bound {ι : Type*} [Fintype ι] [DecidableEq ι]
+theorem dist_product_lower_bound {ι : Type*} [Fintype ι] [DecidableEq ι]
     {α : ι → Type*} [∀ i, Fintype (α i)]
     (P W : PMF (∀ i, α i)) (B : Finset ι)
     (pB wB : ∀ i : B, PMF (α i))
@@ -152,10 +137,9 @@ theorem tvDist_product_lower_bound {ι : Type*} [Fintype ι] [DecidableEq ι]
   have hgap_coord (i : B) :
       (∑ a : α i, (pB i a).toReal * score i a) - (∑ a : α i, (wB i a).toReal * score i a) =
         dist (pB i) (wB i) := by
-    rw [← Finset.sum_sub_distrib, dist_eq_sum_filter_lt, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun a _ ↦ ?_
-    simp only [score, S, Set.mem_ofPred_eq]
-    split_ifs <;> ring
+    rw [← toOuterMeasure_toReal_eq_sum_ite (pB i) (S i),
+      ← toOuterMeasure_toReal_eq_sum_ite (wB i) (S i),
+      ← dist_eq_toOuterMeasure_toReal_sub]
   have hgap : (B.card : ℝ) * ε ≤ μP - μW := by
     have hsum : μP - μW = ∑ i : B, dist (pB i) (wB i) := by
       simp only [μP, μW, ← Finset.sum_sub_distrib, hgap_coord]
@@ -176,7 +160,7 @@ theorem tvDist_product_lower_bound {ι : Type*} [Fintype ι] [DecidableEq ι]
     have hhoeff := pi_sum_ge_mean_add_card_mul wB score (fun i a _ ↦ hscore_range i a)
       (show 0 ≤ ε / 2 by linarith)
     rw [hexp] at hhoeff
-    exact (toOuterMeasure_toReal_mono' (pi wB) hsub).trans hhoeff
+    exact (toOuterMeasure_toReal_mono (pi wB) hsub).trans hhoeff
   have hP_tail : ((pi pB).toOuterMeasure Eᶜ).toReal ≤ Real.exp (-(ε ^ 2 * (B.card : ℝ) / 2)) := by
     have hsub : Eᶜ ⊆ {x | ∑ i : B, score i (x i) ≤ μP - (Fintype.card B : ℝ) * (ε / 2)} := by
       intro x hx
@@ -185,7 +169,7 @@ theorem tvDist_product_lower_bound {ι : Type*} [Fintype ι] [DecidableEq ι]
     have hhoeff := pi_sum_le_mean_sub_card_mul pB score (fun i a _ ↦ hscore_range i a)
       (show 0 ≤ ε / 2 by linarith)
     rw [hexp] at hhoeff
-    exact (toOuterMeasure_toReal_mono' (pi pB) hsub).trans hhoeff
+    exact (toOuterMeasure_toReal_mono (pi pB) hsub).trans hhoeff
   have hP_event :
       1 - Real.exp (-(ε ^ 2 * (B.card : ℝ) / 2)) ≤ ((pi pB).toOuterMeasure E).toReal := by
     linarith [toOuterMeasure_toReal_add_compl (pi pB) E]
@@ -196,11 +180,11 @@ theorem tvDist_product_lower_bound {ι : Type*} [Fintype ι] [DecidableEq ι]
     _ = dist (P.map (fun x (i : B) ↦ x i)) (W.map (fun x (i : B) ↦ x i)) := by rw [hP, hW]
     _ ≤ dist P W := dist_map_le P W _
 
-/-- Mixture total variation lower bound from a componentwise dichotomy: if every mixture component
-`P i` is either `(1 - η₁)`-far from `Q` or separated from `Q` in expectation by at least `η₂` under
-an `[a, b]`-valued test function `φ`, then
+/-- Mixture statistical distance lower bound from a componentwise dichotomy: if every mixture
+component `P i` is either `(1 - η₁)`-far from `Q` or separated from `Q` in expectation by at
+least `η₂` under an `[a, b]`-valued test function `φ`, then
 `dist (w.bind P) Q ≥ η₂ / (b - a) - (|ι| + 1) * η₁`. -/
-theorem tvDist_mixture_of_tv_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
+theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
     (P : ι → PMF α) (w : PMF ι) (Q : PMF α) (φ : α → ℝ) {a b η₁ η₂ : ℝ}
     (hab : a < b) (hφ : ∀ x, φ x ∈ Set.Icc a b) (hη₁ : 0 ≤ η₁) (hη₂ : η₂ ≤ b - a)
     (hcase : ∀ i : ι,
@@ -213,11 +197,7 @@ theorem tvDist_mixture_of_tv_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
   let E_i : ι → Set α := fun i ↦ {x | (P i x).toReal < (Q x).toReal}
   have hEi_gap (i : ι) :
       (Q.toOuterMeasure (E_i i)).toReal - ((P i).toOuterMeasure (E_i i)).toReal = dist (P i) Q := by
-    rw [toOuterMeasure_apply_toReal, toOuterMeasure_apply_toReal, dist_comm, dist_eq_sum_filter_lt,
-      ← Finset.sum_sub_distrib, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun x _ ↦ ?_
-    simp only [E_i, Set.mem_ofPred_eq]
-    split_ifs <;> ring
+    rw [dist_comm, dist_eq_toOuterMeasure_toReal_sub]
   have hEi_Q (i : ι) (hi : i ∈ I₁) : (Q.toOuterMeasure (E_i i)ᶜ).toReal ≤ η₁ := by
     have hd : 1 - η₁ ≤ dist (P i) Q := (Finset.mem_filter.mp hi).2
     have h1 := hEi_gap i
@@ -227,7 +207,7 @@ theorem tvDist_mixture_of_tv_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
   have hEi_P (i : ι) (hi : i ∈ I₁) : ((P i).toOuterMeasure (E_i i)).toReal ≤ η₁ := by
     have hd : 1 - η₁ ≤ dist (P i) Q := (Finset.mem_filter.mp hi).2
     have h1 := hEi_gap i
-    have h2 : (Q.toOuterMeasure (E_i i)).toReal ≤ 1 := toOuterMeasure_toReal_le_one' Q _
+    have h2 : (Q.toOuterMeasure (E_i i)).toReal ≤ 1 := toOuterMeasure_toReal_le_one Q _
     linarith
   let E : Set α := ⋂ i ∈ I₁, E_i i
   have hQ_Ec : (Q.toOuterMeasure Eᶜ).toReal ≤ (Fintype.card ι : ℝ) * η₁ := by
@@ -250,7 +230,7 @@ theorem tvDist_mixture_of_tv_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
       _ = (I₁.card : ℝ) * η₁ := by rw [Finset.sum_const, nsmul_eq_mul]
       _ ≤ (Fintype.card ι : ℝ) * η₁ := by gcongr; exact_mod_cast I₁.card_le_univ
   have hP_E (i : ι) (hi : i ∈ I₁) : ((P i).toOuterMeasure E).toReal ≤ η₁ :=
-    (toOuterMeasure_toReal_mono' (P i) (Set.biInter_subset_of_mem hi)).trans (hEi_P i hi)
+    (toOuterMeasure_toReal_mono (P i) (Set.biInter_subset_of_mem hi)).trans (hEi_P i hi)
   by_cases hI₂ : ∃ i : ι, i ∉ I₁
   · obtain ⟨i₀, hi₀⟩ := hI₂
     have hi₀_gap : η₂ ≤ (∑ x, (Q x).toReal * φ x) - (∑ x, (P i₀ x).toReal * φ x) := by
@@ -366,12 +346,11 @@ theorem tvDist_mixture_of_tv_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
     have hη2_div : η₂ / (b - a) ≤ 1 := (div_le_one hba).mpr hη₂
     linarith
 
-/-- Conditioning two `ε`-close distributions on an event `E` multiplies their total variation
-distance by at most `2 / Q(E)`. -/
-theorem tvDist_filter_le {α : Type*} [Fintype α] (P Q : PMF α) (E : Set α)
-    (hP : ∃ a ∈ E, a ∈ P.support) (hQ : ∃ a ∈ E, a ∈ Q.support)
-    {ε : ℝ} (hε : dist P Q ≤ ε) :
-    dist (P.filter E hP) (Q.filter E hQ) ≤ 2 * ε / (Q.toOuterMeasure E).toReal := by
+/-- Conditioning two distributions on an event `E` divides their statistical distance by at most
+`Q(E)`: `dist (P.filter E hP) (Q.filter E hQ) ≤ dist P Q / (Q.toOuterMeasure E).toReal`. -/
+theorem dist_filter_le {α : Type*} [Fintype α] (P Q : PMF α) (E : Set α)
+    (hP : ∃ a ∈ E, a ∈ P.support) (hQ : ∃ a ∈ E, a ∈ Q.support) :
+    dist (P.filter E hP) (Q.filter E hQ) ≤ dist P Q / (Q.toOuterMeasure E).toReal := by
   classical
   have hPpos : 0 < (P.toOuterMeasure E).toReal := (toOuterMeasure_toReal_pos_iff P E).mpr hP
   have hQpos : 0 < (Q.toOuterMeasure E).toReal := (toOuterMeasure_toReal_pos_iff Q E).mpr hQ
@@ -394,19 +373,33 @@ theorem tvDist_filter_le {α : Type*} [Fintype α] (P Q : PMF α) (E : Set α)
                 (Q a).toReal) := by field_simp
       rw [hfactor, abs_mul, abs_of_pos (inv_pos.mpr hQpos)]
     · simp [ha]
+  have hcompl_abs :
+      |(Q.toOuterMeasure E).toReal - (P.toOuterMeasure E).toReal| ≤
+        ∑ a : α, if a ∈ Eᶜ then |(P a).toReal - (Q a).toReal| else 0 := by
+    have hdiff : (Q.toOuterMeasure E).toReal - (P.toOuterMeasure E).toReal =
+        ∑ a : α, if a ∈ Eᶜ then (P a).toReal - (Q a).toReal else 0 := by
+      have hPQ : (Q.toOuterMeasure E).toReal - (P.toOuterMeasure E).toReal =
+          (P.toOuterMeasure Eᶜ).toReal - (Q.toOuterMeasure Eᶜ).toReal := by
+        linarith [toOuterMeasure_toReal_add_compl P E, toOuterMeasure_toReal_add_compl Q E]
+      rw [hPQ, toOuterMeasure_apply_toReal, toOuterMeasure_apply_toReal, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun a _ ↦ ?_
+      split_ifs <;> ring
+    rw [hdiff]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ ↦ ?_)
+    split_ifs <;> simp
   have hsum_le :
       ∑ a : α, (if a ∈ E then
           |((Q.toOuterMeasure E).toReal / (P.toOuterMeasure E).toReal) * (P a).toReal
             - (Q a).toReal|
-        else 0) ≤
-        |(Q.toOuterMeasure E).toReal - (P.toOuterMeasure E).toReal| + 2 * dist P Q := by
+        else 0) ≤ 2 * dist P Q := by
     have htri (a : α) :
         (if a ∈ E then
           |((Q.toOuterMeasure E).toReal / (P.toOuterMeasure E).toReal) * (P a).toReal
             - (Q a).toReal|
         else 0) ≤
           |(Q.toOuterMeasure E).toReal / (P.toOuterMeasure E).toReal - 1| *
-            (if a ∈ E then (P a).toReal else 0) + |(P a).toReal - (Q a).toReal| := by
+            (if a ∈ E then (P a).toReal else 0) +
+          (if a ∈ E then |(P a).toReal - (Q a).toReal| else 0) := by
       by_cases ha : a ∈ E
       · simp only [ha, ↓reduceIte]
         have hsp :
@@ -417,53 +410,42 @@ theorem tvDist_filter_le {α : Type*} [Fintype α] (P Q : PMF α) (E : Set α)
         rw [hsp]
         refine (abs_add_le _ _).trans ?_
         rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-      · simp only [ha, ↓reduceIte, mul_zero, zero_add, abs_nonneg]
+      · simp [ha]
+    have hsplit :
+        (∑ a : α, if a ∈ Eᶜ then |(P a).toReal - (Q a).toReal| else 0) +
+          (∑ a : α, if a ∈ E then |(P a).toReal - (Q a).toReal| else 0) = 2 * dist P Q := by
+      rw [← Finset.sum_add_distrib, dist_eq]
+      have hpt :
+          ∑ a : α, ((if a ∈ Eᶜ then |(P a).toReal - (Q a).toReal| else 0) +
+              (if a ∈ E then |(P a).toReal - (Q a).toReal| else 0)) =
+            ∑ a : α, |(P a).toReal - (Q a).toReal| :=
+        Finset.sum_congr rfl fun a _ ↦ by by_cases ha : a ∈ E <;> simp [ha]
+      rw [hpt]; ring
     calc ∑ a : α, (if a ∈ E then
             |((Q.toOuterMeasure E).toReal / (P.toOuterMeasure E).toReal) * (P a).toReal -
               (Q a).toReal|
           else 0)
         ≤ ∑ a : α, (|(Q.toOuterMeasure E).toReal / (P.toOuterMeasure E).toReal - 1| *
-            (if a ∈ E then (P a).toReal else 0) + |(P a).toReal - (Q a).toReal|) :=
+            (if a ∈ E then (P a).toReal else 0) +
+            (if a ∈ E then |(P a).toReal - (Q a).toReal| else 0)) :=
           Finset.sum_le_sum fun a _ ↦ htri a
       _ = |(Q.toOuterMeasure E).toReal / (P.toOuterMeasure E).toReal - 1| *
-            (P.toOuterMeasure E).toReal + 2 * dist P Q := by
-          rw [Finset.sum_add_distrib, ← Finset.mul_sum, hsum_P, dist_eq]; ring
-      _ = |(Q.toOuterMeasure E).toReal - (P.toOuterMeasure E).toReal| + 2 * dist P Q := by
+            (P.toOuterMeasure E).toReal +
+            ∑ a : α, (if a ∈ E then |(P a).toReal - (Q a).toReal| else 0) := by
+          rw [Finset.sum_add_distrib, ← Finset.mul_sum, hsum_P]
+      _ = |(Q.toOuterMeasure E).toReal - (P.toOuterMeasure E).toReal| +
+            ∑ a : α, (if a ∈ E then |(P a).toReal - (Q a).toReal| else 0) := by
           congr 1
           have hPabs : |(P.toOuterMeasure E).toReal| = (P.toOuterMeasure E).toReal :=
             abs_of_pos hPpos
           rw [← hPabs, ← abs_mul, hPabs, sub_mul, div_mul_cancel₀ _ hPpos.ne', one_mul]
-  have hev : |(Q.toOuterMeasure E).toReal - (P.toOuterMeasure E).toReal| ≤ dist P Q := by
-    rw [abs_sub_comm]
-    exact abs_toOuterMeasure_toReal_sub_le_dist P Q E
+      _ ≤ (∑ a : α, if a ∈ Eᶜ then |(P a).toReal - (Q a).toReal| else 0) +
+            ∑ a : α, (if a ∈ E then |(P a).toReal - (Q a).toReal| else 0) := by gcongr
+      _ = 2 * dist P Q := hsplit
   rw [dist_eq]
   simp_rw [hterm]
-  rw [← Finset.mul_sum]
-  have h1 : (Q.toOuterMeasure E).toReal⁻¹ *
-      (∑ a : α, if a ∈ E then
-        |((Q.toOuterMeasure E).toReal / (P.toOuterMeasure E).toReal) * (P a).toReal - (Q a).toReal|
-      else 0) / 2 ≤
-      (Q.toOuterMeasure E).toReal⁻¹ * (3 * dist P Q) / 2 := by
-    have h3 : (∑ a : α, if a ∈ E then
-        |((Q.toOuterMeasure E).toReal / (P.toOuterMeasure E).toReal) * (P a).toReal - (Q a).toReal|
-      else 0) ≤ 3 * dist P Q := by linarith
-    have hinv : 0 ≤ (Q.toOuterMeasure E).toReal⁻¹ := (inv_pos.mpr hQpos).le
-    nlinarith
-  have h2 : (Q.toOuterMeasure E).toReal⁻¹ * (3 * dist P Q) / 2 ≤
-      2 * ε / (Q.toOuterMeasure E).toReal := by
-    have hnn : 0 ≤ dist P Q := dist_nonneg
-    rw [div_eq_mul_inv (2 * ε), mul_comm (2 * ε)]
-    have hinv : 0 ≤ (Q.toOuterMeasure E).toReal⁻¹ := (inv_pos.mpr hQpos).le
-    nlinarith
-  exact h1.trans h2
+  rw [← Finset.mul_sum, div_eq_mul_inv (dist P Q), mul_comm (dist P Q)]
+  have hinv : 0 ≤ (Q.toOuterMeasure E).toReal⁻¹ := (inv_pos.mpr hQpos).le
+  nlinarith
 
-/-- Conditioning stability of total variation distance with deterministic postprocessing. -/
-theorem tvDist_map_filter_le {α β : Type*} [Fintype α] [Fintype β]
-    (P Q : PMF α) (E : Set α)
-    (hP : ∃ a ∈ E, a ∈ P.support) (hQ : ∃ a ∈ E, a ∈ Q.support)
-    (f : α → β) {ε : ℝ} (hε : dist P Q ≤ ε) :
-    dist ((P.filter E hP).map f) ((Q.filter E hQ).map f) ≤
-      2 * ε / (Q.toOuterMeasure E).toReal :=
-  (dist_map_le _ _ f).trans (tvDist_filter_le P Q E hP hQ hε)
-
-end Cslib.Probability
+end Cslib.Probability.PMF

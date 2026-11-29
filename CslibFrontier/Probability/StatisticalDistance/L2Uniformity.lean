@@ -19,14 +19,15 @@ import Mathlib.Tactic.Ring
 /-!
 # L₂-to-L₁ near-uniformity criterion
 
-A probability vector `v : α → ℝ` on a finite nonempty `m`-element type `α` whose squared L₂
-norm satisfies `∑ i, v i ^ 2 ≤ (1 + β) ^ 2 / m` for some `β ∈ [0, 1]` has L₁ distance from the
-uniform distribution at most `√(3β)`.
+A normalized real vector `v : α → ℝ` (`∑ i, v i = 1`) on a finite nonempty `m`-element type `α`
+whose squared L₂ norm satisfies `∑ i, v i ^ 2 ≤ (1 + β) ^ 2 / m` for some `β ∈ [0, 1]` has L₁
+distance from the uniform distribution at most `√(3β)`.
 
 ## Main results
 
-* `Cslib.Probability.l1_sub_uniform_le_sqrt_three_mul`: L₂-to-L₁
-  near-uniformity bound.
+* `Cslib.Probability.sq_l1_sub_uniform_le`: Cauchy–Schwarz L₁-to-L₂ bound against the uniform
+  vector for any normalized real vector.
+* `Cslib.Probability.l1_sub_uniform_le_sqrt_three_mul`: L₂-to-L₁ near-uniformity bound.
 -/
 
 public section
@@ -35,17 +36,6 @@ namespace Cslib.Probability
 
 open Finset
 open scoped BigOperators
-
-private theorem sum_abs_mul_le_sqrt_mul_sqrt {ι : Type*} (s : Finset ι) (a b : ι → ℝ) :
-    ∑ i ∈ s, |a i * b i| ≤ Real.sqrt (∑ i ∈ s, a i ^ 2) * Real.sqrt (∑ i ∈ s, b i ^ 2) := by
-  have hsq : (∑ i ∈ s, |a i| * |b i|) ^ 2 ≤
-      (∑ i ∈ s, a i ^ 2) * (∑ i ∈ s, b i ^ 2) := by
-    have h := Finset.sum_mul_sq_le_sq_mul_sq s (fun i => |a i|) (fun i => |b i|)
-    simpa only [sq_abs] using h
-  have hle : ∑ i ∈ s, |a i| * |b i| ≤
-      Real.sqrt ((∑ i ∈ s, a i ^ 2) * (∑ i ∈ s, b i ^ 2)) :=
-    Real.le_sqrt_of_sq_le hsq
-  simpa only [← abs_mul, Real.sqrt_mul (Finset.sum_nonneg fun _ _ => sq_nonneg _)] using hle
 
 /-- **Cauchy–Schwarz `L₁`-to-`L₂` bound against the uniform vector**: for any normalized real
 vector `v : α → ℝ` on a nonempty finite type `α` with `∑ i, v i = 1`,

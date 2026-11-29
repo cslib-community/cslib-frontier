@@ -13,10 +13,11 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Probability.StatisticalDistance.XOR
 
 import CslibFrontier.Foundations.Data.BitString.Parity
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -36,8 +37,8 @@ schemes over finite probability mass functions (`PMF`):
   instance-dependent commitment schemes, and the security preservation theorem
   `applyComOps_security`.
 * A scalar schedule existence lemma (`amplifyCommitment_exists`) constructing a two-phase greedy
-  doubling schedule (`greedyPhase1` followed by `phase2Ops`) that maps any pair of honest-sender
-  binding and hiding errors `(p, q)` with gap `p + q ≤ 1 - g` (`0 < g ≤ 1`) to `(η, η)` in
+  doubling schedule (`greedyPhase1` followed by `phase2Ops`) that maps any pair of hiding and
+  honest-sender binding errors `(p, q)` with gap `p + q ≤ 1 - g` (`0 < g ≤ 1`) to `(η, η)` in
   `O(log(1/g) + log log(1/η))` doubling steps (combining with `applyComOps_security` to amplify a
   `PMFIDCommitment`).
 
@@ -59,8 +60,9 @@ schemes over finite probability mass functions (`PMF`):
 * `Cslib.Probability.bindingProb_xorMix_le`: XOR-sharing binding bound.
 * `Cslib.Probability.applyComOps_security`: soundness of iterated
   two-fold repetition and sharing schedules.
-* `Cslib.Probability.amplifyCommitment_exists`: two-phase greedy
-  amplification to arbitrary error `η > 0` in `O(log(1/g) + log log(1/η))` doubling steps.
+* `Cslib.Probability.amplifyCommitment_exists`: scalar schedule existence lemma amplifying
+  hiding/binding error bounds `(p, q)` to arbitrary error `η > 0` in
+  `O(log(1/g) + log log(1/η))` doubling steps.
 -/
 
 public section
@@ -96,14 +98,8 @@ theorem bindingProb_eq_toOuterMeasure (p₀ p₁ : _root_.PMF C) :
 theorem bindingProb_nonneg (p₀ p₁ : _root_.PMF C) : 0 ≤ bindingProb p₀ p₁ :=
   ENNReal.toReal_nonneg
 
-theorem bindingProb_le_one (p₀ p₁ : _root_.PMF C) : bindingProb p₀ p₁ ≤ 1 := by
-  rw [bindingProb]
-  have hle : p₀.toOuterMeasure p₁.support ≤ 1 := by
-    calc
-      p₀.toOuterMeasure p₁.support ≤ p₀.toOuterMeasure Set.univ :=
-        p₀.toOuterMeasure.mono (Set.subset_univ _)
-      _ = 1 := by rw [_root_.PMF.toOuterMeasure_apply, Set.indicator_univ, p₀.tsum_coe]
-  exact ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using hle)
+theorem bindingProb_le_one (p₀ p₁ : _root_.PMF C) : bindingProb p₀ p₁ ≤ 1 :=
+  PMF.toOuterMeasure_toReal_le_one p₀ p₁.support
 
 namespace PMFIDCommitment
 
@@ -133,40 +129,14 @@ theorem isStatisticallyHiding_iff [Fintype C] (com : PMFIDCommitment α C)
       ∀ x ∈ P.no, dist (com.commit x false) (com.commit x true) ≤ p x := by
   rfl
 
-/-- A non-trivial instance-dependent bit-commitment scheme: `q`-binding on YES, `p`-hiding on NO,
-with positive gap `p x + q x ≤ 1 - gap x`. -/
-def IsNonTrivial [Fintype C] (com : PMFIDCommitment α C)
-    (P : PromiseProblem α) (p q gap : α → ℝ) : Prop :=
-  com.IsHonestSenderBinding P q ∧ com.IsStatisticallyHiding P p ∧
-    ∀ x, 0 < gap x ∧ p x + q x ≤ 1 - gap x
-
-theorem isNonTrivial_iff [Fintype C] (com : PMFIDCommitment α C)
-    (P : PromiseProblem α) (p q gap : α → ℝ) :
-    com.IsNonTrivial P p q gap ↔
-      com.IsHonestSenderBinding P q ∧ com.IsStatisticallyHiding P p ∧
-        ∀ x, 0 < gap x ∧ p x + q x ≤ 1 - gap x := by
-  rfl
-
 end PMFIDCommitment
 
-private theorem bindingProb_eq_sum [Fintype C] (p₀ p₁ : _root_.PMF C) :
-    bindingProb p₀ p₁ =
-      ∑ c : C, @ite ℝ (c ∈ p₁.support) (Classical.propDecidable _) (p₀ c).toReal 0 := by
-  classical
-  have hne (c : C) : p₁.support.indicator p₀ c ≠ ⊤ := by
-    by_cases hc : c ∈ p₁.support
-    · rw [Set.indicator_of_mem hc]; exact _root_.PMF.apply_ne_top p₀ c
-    · rw [Set.indicator_of_notMem hc]; exact ENNReal.zero_ne_top
-  rw [bindingProb, _root_.PMF.toOuterMeasure_apply, tsum_fintype,
-    ENNReal.toReal_sum (fun c _ => hne c)]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  by_cases hc : c ∈ p₁.support <;> simp [hc]
-
-private theorem sum_pmf_toReal_eq_one [Fintype C] (p : _root_.PMF C) :
-    ∑ c : C, (p c).toReal = 1 := by
-  have ht := p.tsum_coe
-  rw [tsum_fintype] at ht
-  rw [← ENNReal.toReal_sum (fun c _ => _root_.PMF.apply_ne_top p c), ht, ENNReal.toReal_one]
+open Classical in
+private theorem one_sub_bindingProb_eq_sum [Fintype C] (p q : _root_.PMF C) :
+    1 - bindingProb p q = ∑ a : C, if a ∉ q.support then (p a).toReal else 0 := by
+  have hcompl := PMF.toOuterMeasure_toReal_add_compl p q.support
+  rw [← bindingProb_eq_toOuterMeasure, PMF.toOuterMeasure_apply_toReal] at hcompl
+  simpa only [Set.mem_compl_iff] using (eq_sub_of_add_eq' hcompl).symm
 
 /-- Honest-sender `q`-binding implies statistical distance at least `1 - q`:
 `1 - Pr[p₀ ∈ supp(p₁)] ≤ dist p₀ p₁`. -/
@@ -175,7 +145,7 @@ theorem one_sub_bindingProb_le_dist [Fintype C] (p₀ p₁ : _root_.PMF C) :
   classical
   have hsum_min := PMF.sum_min_toReal p₀ p₁
   have hle : ∑ c : C, min (p₀ c).toReal (p₁ c).toReal ≤ bindingProb p₀ p₁ := by
-    rw [bindingProb_eq_sum]
+    rw [bindingProb, PMF.toOuterMeasure_apply_toReal]
     refine Finset.sum_le_sum fun c _ => ?_
     by_cases hc : c ∈ p₁.support
     · simp only [hc, ↓reduceIte]
@@ -214,7 +184,7 @@ theorem bindingProb_iid [Finite C] (p₀ p₁ : _root_.PMF C) (k : ℕ) :
     bindingProb (PMF.iid p₀ k) (PMF.iid p₁ k) = bindingProb p₀ p₁ ^ k := by
   cases nonempty_fintype C
   classical
-  rw [bindingProb_eq_sum (C := Fin k → C), bindingProb_eq_sum (C := C)]
+  rw [bindingProb, bindingProb, PMF.toOuterMeasure_apply_toReal, PMF.toOuterMeasure_apply_toReal]
   have hpow : (∑ c : C, if c ∈ p₁.support then (p₀ c).toReal else 0) ^ k =
       ∑ v : Fin k → C, ∏ i : Fin k, if v i ∈ p₁.support then (p₀ (v i)).toReal else 0 := by
     have h1 : (∑ c : C, if c ∈ p₁.support then (p₀ c).toReal else 0) ^ k =
@@ -242,15 +212,8 @@ theorem bindingProb_xorMix_le [Fintype C] (p₀ p₁ : _root_.PMF C) {k : ℕ} (
   let μ := PMF.xorMix p₀ p₁ k c
   let ν := PMF.xorMix p₀ p₁ k (!c)
   have hcompl : 1 - bindingProb μ ν =
-      ∑ v : Fin k → C, if v ∉ ν.support then (μ v).toReal else 0 := by
-    have hsum1 := sum_pmf_toReal_eq_one μ
-    have hbind := bindingProb_eq_sum μ ν
-    have hpart : (∑ v : Fin k → C, if v ∈ ν.support then (μ v).toReal else 0) +
-        (∑ v : Fin k → C, if v ∉ ν.support then (μ v).toReal else 0) =
-        ∑ v : Fin k → C, (μ v).toReal := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun v _ => by by_cases hv : v ∈ ν.support <;> simp [hv]
-    linarith
+      ∑ v : Fin k → C, if v ∉ ν.support then (μ v).toReal else 0 :=
+    one_sub_bindingProb_eq_sum μ ν
   have hnot_supp (b : BitString k) (hb : parity k b = c) (v : Fin k → C)
       (hv : ∀ i : Fin k, v i ∉ (bif !(b i) then p₁ else p₀).support) :
       v ∉ ν.support := by
@@ -305,21 +268,10 @@ theorem bindingProb_xorMix_le [Fintype C] (p₀ p₁ : _root_.PMF C) {k : ℕ} (
         ∑ a : C, if a ∉ (bif !(b i) then p₁ else p₀).support then
           ((bif b i then p₁ else p₀) a).toReal
         else 0 := by
-      cases hbi : b i
-      · simp only [Bool.not_false, Bool.cond_false, Bool.cond_true]
-        have hpart : (∑ a : C, if a ∈ p₁.support then (p₀ a).toReal else 0) +
-            (∑ a : C, if a ∉ p₁.support then (p₀ a).toReal else 0) = ∑ a : C, (p₀ a).toReal := by
-          rw [← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun a _ => by by_cases h : a ∈ p₁.support <;> simp [h]
-        rw [← bindingProb_eq_sum p₀ p₁, sum_pmf_toReal_eq_one p₀] at hpart
-        linarith
-      · simp only [Bool.not_true, Bool.cond_false, Bool.cond_true]
-        have hpart : (∑ a : C, if a ∈ p₀.support then (p₁ a).toReal else 0) +
-            (∑ a : C, if a ∉ p₀.support then (p₁ a).toReal else 0) = ∑ a : C, (p₁ a).toReal := by
-          rw [← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun a _ => by by_cases h : a ∈ p₀.support <;> simp [h]
-        rw [← bindingProb_eq_sum p₁ p₀, sum_pmf_toReal_eq_one p₁] at hpart
-        linarith
+      rw [← one_sub_bindingProb_eq_sum]
+      cases b i
+      · simp only [Bool.not_false, Bool.cond_false, Bool.cond_true]; linarith
+      · simp only [Bool.not_true, Bool.cond_false, Bool.cond_true]; linarith
     have hprod_ge : (1 - q) ^ k ≤
         ∏ i : Fin k, ∑ a : C,
           if a ∉ (bif !(b i) then p₁ else p₀).support then
@@ -505,7 +457,7 @@ def applyComOps {α C : Type*} [Fintype C] :
   | .rep :: ops, com => applyComOps ops (com.repeatCom 2)
   | .share :: ops, com => applyComOps ops (com.shareCom 2)
 
-theorem comOpStep_mem_unit (op : ComOp) {p q : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+private theorem comOpStep_mem_unit (op : ComOp) {p q : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (hq0 : 0 ≤ q) (hq1 : q ≤ 1) :
     0 ≤ (comOpStep op (p, q)).1 ∧ (comOpStep op (p, q)).1 ≤ 1 ∧
       0 ≤ (comOpStep op (p, q)).2 ∧ (comOpStep op (p, q)).2 ≤ 1 := by
@@ -550,7 +502,7 @@ def greedyOp (pq : ℝ × ℝ) : ComOp :=
   if pq.2 ≤ pq.1 then .share else .rep
 
 /-- Exact gap identity for a single greedy step: `g' = (1 + |p - q|) * g`. -/
-theorem greedyOp_gap_eq (pq : ℝ × ℝ) :
+private theorem greedyOp_gap_eq (pq : ℝ × ℝ) :
     1 - (comOpStep (greedyOp pq) pq).1 - (comOpStep (greedyOp pq) pq).2 =
       (1 + |pq.1 - pq.2|) * (1 - pq.1 - pq.2) := by
   dsimp only [greedyOp]
@@ -562,9 +514,9 @@ theorem greedyOp_gap_eq (pq : ℝ × ℝ) :
     simp only [comOpStep]
     ring
 
-/-- Two greedy steps starting from `(p, q) ∈ [0, 1]²` with `p + q < 1` and `max p q > 1/5`
+/-- Two greedy steps starting from `(p, q)` with `p + q < 1` and `max p q > 1/5`
 multiply the gap `1 - p - q` by at least `13 / 12`. -/
-theorem greedy_two_steps_gap_growth {p q : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q)
+private theorem greedy_two_steps_gap_growth {p q : ℝ}
     (hsum : p + q < 1) (hmax : 1 / 5 < max p q) :
     let op₁ := greedyOp (p, q)
     let pq₁ := comOpStep op₁ (p, q)
@@ -591,51 +543,38 @@ theorem greedy_two_steps_gap_growth {p q : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q)
   · push Not at hdiff
     have hstep1_ge : 1 - p - q ≤ 1 - pq₁.1 - pq₁.2 := by
       rw [h1]; nlinarith [abs_nonneg (p - q)]
+    have hpos_of_le {x y : ℝ} (hxy : y ≤ x) (hxy_sum : x + y < 1) (hx_gt : 1 / 5 < x)
+        (hd : x - y < 1 / 12) : 1 / 12 ≤ (2 * y - y ^ 2) - x ^ 2 := by
+      have hx_hi : x ≤ 13 / 24 := by linarith
+      have hconc : 8 / 25 ≤ 2 * x * (1 - x) := by
+        have h1 : 0 ≤ (x - 1 / 5) * (4 / 5 - x) := mul_nonneg (by linarith) (by linarith)
+        nlinarith
+      have hd0 : 0 ≤ x - y := sub_nonneg.mpr hxy
+      have hd_bound : 2 * (x - y) * (1 - x) + (x - y) ^ 2 ≤
+          2 * (1 / 12) * (4 / 5) + (1 / 12) ^ 2 := by
+        have h1 : 2 * (x - y) * (1 - x) ≤ 2 * (1 / 12) * (4 / 5) := by nlinarith
+        have h2 : (x - y) ^ 2 ≤ (1 / 12) ^ 2 := by nlinarith
+        linarith
+      have hid : (2 * y - y ^ 2) - x ^ 2 =
+          2 * x * (1 - x) - (2 * (x - y) * (1 - x) + (x - y) ^ 2) := by ring
+      linarith
     have hdiff2 : 1 / 12 ≤ |pq₁.1 - pq₁.2| := by
       dsimp only [pq₁, op₁, greedyOp]
       split_ifs with hqp
       · have hp_gt : 1 / 5 < p := by rwa [max_eq_left hqp] at hmax
-        have hd0 : 0 ≤ p - q := sub_nonneg.mpr hqp
-        have hd1 : p - q < 1 / 12 := by rwa [abs_of_nonneg hd0] at hdiff
+        have hd1 : p - q < 1 / 12 := by rwa [abs_of_nonneg (sub_nonneg.mpr hqp)] at hdiff
         simp only [comOpStep]
-        have hpos : 1 / 12 ≤ (2 * q - q ^ 2) - p ^ 2 := by
-          have hp_hi : p ≤ 13 / 24 := by linarith
-          have hconc : 8 / 25 ≤ 2 * p * (1 - p) := by
-            have h1 : 0 ≤ (p - 1 / 5) * (4 / 5 - p) := mul_nonneg (by linarith) (by linarith)
-            nlinarith
-          have hd_bound : 2 * (p - q) * (1 - p) + (p - q) ^ 2 ≤
-              2 * (1 / 12) * (4 / 5) + (1 / 12) ^ 2 := by
-            have h1 : 2 * (p - q) * (1 - p) ≤ 2 * (1 / 12) * (4 / 5) := by nlinarith
-            have h2 : (p - q) ^ 2 ≤ (1 / 12) ^ 2 := by nlinarith
-            linarith
-          have hid : (2 * q - q ^ 2) - p ^ 2 =
-              2 * p * (1 - p) - (2 * (p - q) * (1 - p) + (p - q) ^ 2) := by ring
-          linarith
         calc
-          (1 / 12 : ℝ) ≤ (2 * q - q ^ 2) - p ^ 2 := hpos
+          (1 / 12 : ℝ) ≤ (2 * q - q ^ 2) - p ^ 2 := hpos_of_le hqp hsum hp_gt hd1
           _ ≤ |(2 * q - q ^ 2) - p ^ 2| := le_abs_self _
           _ = |p ^ 2 - (2 * q - q ^ 2)| := abs_sub_comm _ _
       · have hlt : p < q := lt_of_not_ge hqp
         have hq_gt : 1 / 5 < q := by rwa [max_eq_right hlt.le] at hmax
-        have hd0 : 0 ≤ q - p := sub_nonneg.mpr hlt.le
         have hd1 : q - p < 1 / 12 := by
-          have : |q - p| < 1 / 12 := by rwa [abs_sub_comm]
-          rwa [abs_of_nonneg hd0] at this
+          rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hlt.le)] at hdiff
+          exact hdiff
         simp only [comOpStep]
-        have hpos : 1 / 12 ≤ (2 * p - p ^ 2) - q ^ 2 := by
-          have hq_hi : q ≤ 13 / 24 := by linarith
-          have hconc : 8 / 25 ≤ 2 * q * (1 - q) := by
-            have h1 : 0 ≤ (q - 1 / 5) * (4 / 5 - q) := mul_nonneg (by linarith) (by linarith)
-            nlinarith
-          have hd_bound : 2 * (q - p) * (1 - q) + (q - p) ^ 2 ≤
-              2 * (1 / 12) * (4 / 5) + (1 / 12) ^ 2 := by
-            have h1 : 2 * (q - p) * (1 - q) ≤ 2 * (1 / 12) * (4 / 5) := by nlinarith
-            have h2 : (q - p) ^ 2 ≤ (1 / 12) ^ 2 := by nlinarith
-            linarith
-          have hid : (2 * p - p ^ 2) - q ^ 2 =
-              2 * q * (1 - q) - (2 * (q - p) * (1 - q) + (q - p) ^ 2) := by ring
-          linarith
-        exact hpos.trans (le_abs_self _)
+        exact (hpos_of_le hlt.le (by linarith) hq_gt hd1).trans (le_abs_self _)
     rw [h2]
     nlinarith
 
@@ -688,7 +627,7 @@ theorem greedyPhase1_spec (m : ℕ) {p q : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) 
       have hm1 := comOpStep_mem_unit op₁ hp0 hp1 hq0 hq1
       have hm2 := comOpStep_mem_unit op₂ hm1.1 hm1.2.1 hm1.2.2.1 hm1.2.2.2
       have hgrow : (13 / 12 : ℝ) * (1 - p - q) ≤ 1 - pq₂.1 - pq₂.2 :=
-        greedy_two_steps_gap_growth hp0 hq0 hsum hgt
+        greedy_two_steps_gap_growth hsum hgt
       have hsum2 : pq₂.1 + pq₂.2 < 1 := by linarith
       have hrec := ih hm2.1 hm2.2.2.1 hsum2
       have hlist : greedyPhase1 (m + 1) (p, q) = op₁ :: op₂ :: greedyPhase1 m pq₂ := by
@@ -714,8 +653,8 @@ theorem length_phase2Ops (r : ℕ) : (phase2Ops r).length = 2 * r := by
   | zero => rfl
   | succ r ih => simp [phase2Ops, ih]; omega
 
-theorem phase2_pair_bound {p q t : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hpt : p ≤ t) (hqt : q ≤ t)
-    (ht : t ≤ 1 / 5) :
+private theorem phase2_pair_bound {p q t : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q)
+    (hpt : p ≤ t) (hqt : q ≤ t) (ht : t ≤ 1 / 5) :
     let pq' := comOpStepList [.share, .rep] (p, q)
     0 ≤ pq'.1 ∧ pq'.1 ≤ 4 * t ^ 2 ∧ 0 ≤ pq'.2 ∧ pq'.2 ≤ 4 * t ^ 2 := by
   simp only [comOpStepList, comOpStep]
@@ -759,11 +698,12 @@ theorem phase2Ops_bound (r : ℕ) {p q : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q)
       ring
     rwa [h4t] at hfin
 
-/-- Security amplification for instance-dependent bit-commitments: for any parameters
-`p, q ∈ [0, 1]` with `p + q ≤ 1 - g` (`0 < g ≤ 1`) and any target error `η > 0`, there exists a
+/-- Scalar schedule existence lemma for hiding and honest-sender binding error bounds `(p, q)`:
+for any `p, q ≥ 0` with `p + q ≤ 1 - g` (`0 < g`) and any target error `η > 0`, there exists a
 concrete sequence `ops : List ComOp` of length
 `ops.length ≤ 2 * (⌈13 log(1/g)⌉ + 1) + 2 * ⌈log₂(⌈5 log(1/(4η))⌉ + 1)⌉`
-amplifying `(p, q)` to `(η, η)` (and `≤ 1/5`). -/
+mapping `(p, q)` under `comOpStepList ops` into `[0, min η (1/5)]²` (which combines with
+`applyComOps_security` to amplify a `PMFIDCommitment`). -/
 theorem amplifyCommitment_exists {p q g η : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hg : 0 < g)
     (hpq : p + q ≤ 1 - g) (hη : 0 < η) :
     ∃ ops : List ComOp,
