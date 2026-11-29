@@ -538,7 +538,7 @@ private theorem romDraftJointStep_invariant_and_proj
                   (OracleComp.interpret (ROMSignature.oracle Digest)
                     (scheme.verify keys.1 tgt req.signature)).run cache₁ =
                       PMF.pure (true, cache₁) :=
-                (ROMSignature.interpret_romOracle_mono_and_replay _ hok).2 cache₁ fun _ _ h => h
+                (ROMSignature.interpret_oracle_mono_and_replay _ hok).2 cache₁ fun _ _ h => h
               dsimp only [tgt] at hreplay
               simp only [href, ↓reduceIte, ProbOracleComp.runWith_bind,
                 ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler,
@@ -890,10 +890,14 @@ and commitment scheme `CS` matching `com` (original to this library): combines
 `eval_romDraftExtractedConservationExperiment_eq` and `romDraftBridgeAdversary_callBounded`
 (`vQ = 1`) with
 `UOV.HashAndSign.romExtractedConservationExperiment_detScheme_succProbability_le`. Here the
-target/PS₁ loss factor `q_H + q_R + q_R + 1` (`q_H + 2 * q_R + 1`) charges `q_H` direct RO queries,
-up to `q_R` verification RO queries (`1` per `.issue`/`.spend` in `romDraftBridgeAdversary`),
-`q_R` signing RO queries (`1` per certified request in `detScheme`), and `1` final target
-verification; no runtime certificate is claimed for `romDraftBridgeAdversary` (#7068). -/
+target/PS₁ loss factor `q_H + q_R + q_R + 1` is one more than the direct-hash budget of
+`UOV.HashAndSign.romTargetForger` run on `romDraftBridgeAdversary`: `q_H` for the adversary's own RO
+queries; `q_R` for the bridge's verification of each `.spend` before refund selection
+(`romDraftBridgeAdversary_callBounded`, `vQ = 1`); a second `q_R` for the target issuer's
+verification of the forwarded spend (`UOV.HashAndSign.romTargetForger_callBounded`), which repeats
+the bridge's queries against the cache but is still counted by the call bound; and `1` for the final
+verification of the forgery. Signing requests are counted by `q_R` in the `PS` and collision terms,
+not in this factor; no runtime certificate is claimed for `romDraftBridgeAdversary` (#7068). -/
 theorem romDraftExtractedConservation_detScheme_succProbability_le
     {PolicyState Nullifier Context Opening Commitment PK SK K Target Preimage IssueHint : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -964,10 +968,14 @@ commitment scheme `CS` matching `com` (original to this library): combines
 `eval_romDraftExtractedConservationExperiment_eq` and `romDraftBridgeAdversary_callBounded`
 (`vQ = 1`) with
 `UOV.HashAndSign.romExtractedConservationExperiment_saltedScheme_succProbability_le`. Here the
-target loss factor `q_H + q_R + q_R + 1` (`q_H + 2 * q_R + 1`) charges `q_H` direct RO queries,
-up to `q_R` verification RO queries (`1` per `.issue`/`.spend` in `romDraftBridgeAdversary`),
-`q_R` signing RO queries (`1` per certified request in `saltedScheme`), and `1` final target
-verification; no runtime certificate is claimed for `romDraftBridgeAdversary` (#7068). -/
+target loss factor `q_H + q_R + q_R + 1` is one more than the direct-hash budget of
+`UOV.HashAndSign.romTargetForger` run on `romDraftBridgeAdversary`: `q_H` for the adversary's own RO
+queries; `q_R` for the bridge's verification of each `.spend` before refund selection
+(`romDraftBridgeAdversary_callBounded`, `vQ = 1`); a second `q_R` for the target issuer's
+verification of the forwarded spend (`UOV.HashAndSign.romTargetForger_callBounded`), which repeats
+the bridge's queries against the cache but is still counted by the call bound; and `1` for the final
+verification of the forgery. Signing requests are counted by `q_R` in the `PS` and collision terms,
+not in this factor; no runtime certificate is claimed for `romDraftBridgeAdversary` (#7068). -/
 theorem romDraftExtractedConservation_saltedScheme_succProbability_le
     {PolicyState Nullifier Context Opening Commitment PK SK K Salt Target Preimage
       IssueHint : Type}

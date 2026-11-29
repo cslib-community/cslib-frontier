@@ -74,6 +74,8 @@ collision between sums under `2 * bound` forces an exact `bound`-credit wraparou
   `ExtractedDraftConservationExecution`, `runExtractedDraftConservation`,
   `extractedDraftConservationAccept`, `extractedDraftConservationExperiment`: draft-style
   stateful issuer oracle and extracted conservation game with range and policy rejections.
+* `agreeIssueTransition`, `commitDraftIssue`, `acceptedSpendRefund`, `commitDraftSpend`:
+  reusable draft-transition helpers shared with sibling issuer games.
 * `bridgeAdversary`: explicit simulation reduction to `Conservation.ExtractedAdversary`.
 
 ## Main results
@@ -286,8 +288,8 @@ def commitDraftIssue (ticket : ℕ)
     Option Sig × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   (some σ, { st with consumed := ticket :: st.consumed, accepted := st.accepted ++ [creq] })
 
-/-- Filter a policy-chosen spend refund `refund?` by `(V4)` range `< bound`, returning `none`
-when declined or out of range. -/
+/-- Filter a policy-chosen spend refund `refund?` by the `SpendResponse` range bound `< bound`
+(representing `x' < 2^(8*L)`), returning `none` when declined or out of range. -/
 def acceptedSpendRefund (bound : ℕ) (refund? : Option ℕ) : Option ℕ :=
   match refund? with
   | none => none

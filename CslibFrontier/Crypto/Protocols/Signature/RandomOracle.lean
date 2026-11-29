@@ -89,8 +89,8 @@ its forgery experiments are instances of `worldGame`.
   implies final-message freshness, decided by `!queried.contains msg`.
 * `Cslib.Crypto.Protocols.ROMSignature.lookup_of_mem_support_oracle`,
   `Cslib.Crypto.Protocols.ROMSignature.length_le_of_mem_support_oracle`,
-  `Cslib.Crypto.Protocols.ROMSignature.mem_support_romOracle_lookup_mono`,
-  `Cslib.Crypto.Protocols.ROMSignature.interpret_romOracle_mono_and_replay`: post-call cache
+  `Cslib.Crypto.Protocols.ROMSignature.lookup_mono_of_mem_support_oracle`,
+  `Cslib.Crypto.Protocols.ROMSignature.interpret_oracle_mono_and_replay`: post-call cache
   lookup, monotonicity, growth bounds, and deterministic replay for `oracle`.
 * `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftProver`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftVerify`,
@@ -241,7 +241,7 @@ theorem length_le_of_mem_support_oracle {q : Query} {cache : List (Query × Dige
   · exact h.symm ▸ Nat.le_succ _
 
 /-- Every cache transition of `oracle` preserves existing bindings and stores `d` at `q`. -/
-theorem mem_support_romOracle_lookup_mono {q : Query} {c c₁ : List (Query × Digest)} {d : Digest}
+theorem lookup_mono_of_mem_support_oracle {q : Query} {c c₁ : List (Query × Digest)} {d : Digest}
     (h : (d, c₁) ∈ ((oracle Digest q).run c).support) :
     (∀ q' d', c.lookup q' = some d' → c₁.lookup q' = some d') ∧ c₁.lookup q = some d := by
   refine ⟨?_, lookup_of_mem_support_oracle h⟩
@@ -262,7 +262,7 @@ theorem mem_support_romOracle_lookup_mono {q : Query} {c c₁ : List (Query × D
 
 /-- Running an `OracleComp` against `oracle Digest` preserves existing cache entries, and the same
 program deterministically replays `(a, cFinal)` on any extending cache `cFinal`. -/
-theorem interpret_romOracle_mono_and_replay {α : Type}
+theorem interpret_oracle_mono_and_replay {α : Type}
     (prog : OracleComp (fun _ : Query => Digest) α)
     {c c' : List (Query × Digest)} {a : α}
     (hrun : (a, c') ∈ ((interpret (oracle Digest) prog).run c).support) :
@@ -281,7 +281,7 @@ theorem interpret_romOracle_mono_and_replay {α : Type}
       (interpret (oracle Digest) (k d)).run c₁).support at hrun
     rw [PMF.mem_support_bind_iff] at hrun
     obtain ⟨⟨d, c₁⟩, hq, hk⟩ := hrun
-    obtain ⟨hm_q, hlu_q⟩ := mem_support_romOracle_lookup_mono hq
+    obtain ⟨hm_q, hlu_q⟩ := lookup_mono_of_mem_support_oracle hq
     obtain ⟨hm_k, hrep_k⟩ := ih d hk
     refine ⟨fun q' d' h => hm_k q' d' (hm_q q' d' h), fun cFinal hcFinal => ?_⟩
     have hlu : cFinal.lookup q = some d := hcFinal q d (hm_k q d hlu_q)
