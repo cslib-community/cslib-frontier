@@ -17,6 +17,12 @@ The edge cases first: a game of depth `0`, where the root is a leaf; the stabili
 its subqueries depend on the estimator's initial estimate. Then a game of depth `1` whose root
 combines two proof bits by conjunction, with both proof bits `true`: announcing `true` gives
 exactly `r ^ 2`, and announcing `false` gives exactly `0`.
+
+Against an arbitrary estimator the payoff is computed in closed form, which fixes the signs and
+the powers of the ratio: at depth `0` it is `b / 2 + s (1 - b)` for the direction `s`, and in the
+conjunction game it is `b / 4 + (a - b) / 2 + (1 - t)`. Completeness at depth `0` holds against
+every estimator, and the honest prover of the conjunction is paid exactly `r ^ 2` against the
+estimator that announces the answers of its tree.
 -/
 
 public section
@@ -147,5 +153,120 @@ example : andGame.expectedPayoff (andProver false)
     (andGame.consistent_treeValue (isContextFree_andProver false) ())
   refine h.trans ?_
   simp [Game.treeValue, andGame, andProver, andTuples]
+
+
+/-! ### The payoff against any estimator, and completeness -/
+
+/-- A prover that announces `true`, gives the direction `s`, and whose proof bit is `true`. -/
+def leafProverDir (s : SignType) : Prover Unit Unit Unit 1 where
+  claim _ := true
+  dir _ _ := s
+  tuple _ _ _ := ()
+  index _ _ _ := 0
+  proof _ _ := true
+
+/-- Against any estimator, with `b` the initial mass on `true`, the payoff at depth `0` is
+`b / 2 + s (1 - b)`: the initial reward `r b` and the leaf reward `s (1 - b)`. -/
+theorem expectedPayoff_leafProverDir (s : SignType) (B : Estimator Unit Unit 1) :
+    leafGame.expectedPayoff (leafProverDir s) B () =
+      prob (B.init () true) / 2 + (s : ℝ) * (1 - prob (B.init () true)) := by
+  rw [Game.expectedPayoff_eq, Game.initReward_eq, show leafGame.depth = 0 from rfl,
+    Game.roundsFrom_zero, Game.roundReward_eq,
+    Exchange.estimate_mk_nil, Exchange.parent_mk_nil]
+  simp only [leafGame, leafProverDir, Game.ratio, prob_eq]
+  norm_num
+  ring
+
+/-- With direction `1` the payoff is `b / 2 + (1 - b)`. -/
+example (B : Estimator Unit Unit 1) :
+    leafGame.expectedPayoff (leafProverDir 1) B () =
+      prob (B.init () true) / 2 + (1 - prob (B.init () true)) := by
+  rw [expectedPayoff_leafProverDir]
+  simp
+
+/-- With direction `-1` the payoff is `b / 2 - (1 - b)`. -/
+example (B : Estimator Unit Unit 1) :
+    leafGame.expectedPayoff (leafProverDir (-1)) B () =
+      prob (B.init () true) / 2 - (1 - prob (B.init () true)) := by
+  rw [expectedPayoff_leafProverDir]
+  simp
+  ring
+
+/-- At depth `0` no query lies below the root. -/
+theorem not_visits_leafGame {T : ℕ → Unit → Unit → Fin 1 → Unit} {k : ℕ} {v : Unit} :
+    ¬ leafGame.Visits T () (k + 1) v := by
+  intro h
+  have : ∀ {n w}, leafGame.Visits T () n w → n = 0 := by
+    intro n w hw
+    induction hw with
+    | root => rfl
+    | child i _ ih => exact absurd ih (Nat.succ_ne_zero _)
+  exact Nat.succ_ne_zero k (this h)
+
+/-- Completeness at depth `0`: the honest prover for the proof bit `true` is paid at least
+`r = 1 / 2` against every estimator. -/
+example (B : Estimator Unit Unit 1) :
+    (1 : ℝ) / 2 ≤ leafGame.expectedPayoff
+      (leafGame.honestProver (fun _ _ _ _ => ()) (fun _ _ => true) (fun _ _ _ => true)) B () := by
+  have h := leafGame.le_expectedPayoff_honestProver (by norm_num [leafGame])
+    (T := fun _ _ _ _ => ()) (u := fun _ _ => true) (g := fun _ _ _ => true) (x := ())
+    ⟨fun _ _ hv => absurd hv not_visits_leafGame, fun _ _ => rfl⟩
+    (fun _ _ hv => absurd hv not_visits_leafGame) B
+  refine le_trans (le_of_eq ?_) h
+  norm_num [Game.ratio, leafGame]
+
+/-- A prover that announces `true`, gives the direction `1`, asks the two leaves, always recurses
+on the first, and whose proof bits are both `true`. -/
+def andProverOne : Prover Unit (Option (Fin 2)) (Fin 2) 2 where
+  claim _ := true
+  dir _ _ := 1
+  tuple _ _ := andTuples 0 () none
+  index _ _ _ := 0
+  proof _ _ := true
+
+/-- The probability that both answers are `true` is the mass of the point `(true, true)`. -/
+theorem prob_map_and (P : PMF (BitString 2)) :
+    prob (P.map fun z => z 0 && z 1) = (P fun _ => true).toReal := by
+  rw [prob_eq, PMF.map_apply, tsum_eq_single (fun _ => true)]
+  · simp
+  · intro z hz
+    have : (z 0 && z 1) = false := by
+      by_contra h
+      simp only [Bool.not_eq_false, Bool.and_eq_true] at h
+      exact hz (funext fun i => by fin_cases i <;> simp [h.1, h.2])
+    simp [this]
+
+/-- Against any estimator, with `b` the initial mass on `true`, `a` the mass of the root
+distribution on both answers `true` and `t` its mass on the first answer `true`, the payoff is
+`b / 4 + (a - b) / 2 + (1 - t)`. -/
+example (B : Estimator Unit (Option (Fin 2)) 2) :
+    andGame.expectedPayoff andProverOne B () =
+      prob (B.init () true) / 4 +
+        ((B.dist () true ⟨B.init () true, []⟩ 1 (andTuples 0 () none) fun _ => true).toReal -
+          prob (B.init () true)) / 2 +
+        (1 - prob ((B.dist () true ⟨B.init () true, []⟩ 1 (andTuples 0 () none)).map
+          fun z => z 0)) := by
+  rw [Game.expectedPayoff_eq, Game.initReward_eq, show andGame.depth = 0 + 1 from rfl,
+    Game.roundsFrom_succ, Game.roundsFrom_zero, Game.roundReward_eq, Game.roundReward_eq,
+    Exchange.estimate_mk_nil, Exchange.estimate_push, Exchange.parent_push]
+  simp only [andProverOne, andGame, Game.ratio]
+  rw [prob_map_and]
+  simp only [andTuples, prob_eq]
+  norm_num
+  ring
+
+/-- The answers of the conjunction tree with both proof bits `true`. -/
+noncomputable def andAnswers : ℕ → Unit → Option (Fin 2) → Bool :=
+  fun k x v => andGame.treeValue true andTuples (fun _ => true) x k v
+
+/-- The honest prover for the conjunction, against the estimator that announces the answers of its
+tree, is paid exactly `r ^ 2`, which is `1 / 4`. -/
+example : andGame.expectedPayoff (andGame.honestProver andTuples (fun _ _ => true) andAnswers)
+    (andGame.ofAnswers andAnswers) () = 1 / 4 := by
+  have hprov : andGame.IsProvableAt andTuples (fun _ _ => true) andAnswers () :=
+    ⟨fun k v _ => by cases k <;> simp [andAnswers, Game.treeValue, andGame, andTuples],
+      fun _ _ => rfl⟩
+  rw [andGame.expectedPayoff_honestProver_ofAnswers hprov]
+  norm_num [Game.ratio, andGame]
 
 end CslibFrontierTests.ProverEstimator
