@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Computability.Communication.Discrepancy
+import CslibFrontier.Probability.PMF
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
@@ -31,22 +32,25 @@ indicator decomposes into `K + 1` disjoint prefix-equality events. Expanding eac
 Fourier basis splits its signed expectation into at most four combinatorial rectangles per Fourier
 character, yielding a `(8 * K + 9) * discrepancy ν g` correlation bound without weight rounding.
 Combining this with a uniform pointwise margin for `Cslib.majority` gives a general size lower
-bound for majority-of-threshold circuits.
+bound for majority-of-threshold circuits. The Fourier-rectangle decomposition for separable real
+threshold gates and the resulting discriminator-lemma circuit bound follow the standard
+communication-discrepancy method for threshold circuits (e.g., Hajnal–Maass–Pudlák–Szegedy–
+Turán 1993; Nisans's / Forster's discrepancy bounds for LTFs).
 
 ## Main results
 
-* `CslibFrontier.Communication.abs_sum_mul_signVal_ltf_le`: correlation of any separable real
+* `Cslib.Communication.abs_sum_mul_signVal_ltf_le`: correlation of any separable real
   threshold gate on `X × Y` (`|X| = 2 ^ K`) with `g` under `ν` is at most
   `(8 * K + 9) * discrepancy ν g`.
-* `CslibFrontier.Communication.half_le_signVal_majority_mul_sum_sub_half`: uniform pointwise
+* `Cslib.Communication.half_le_signVal_majority_mul_sum_sub_half`: uniform pointwise
   margin `1 / 2` for `Cslib.majority S` across all `S : ℕ`.
-* `CslibFrontier.Communication.one_le_majOfLtf_size_mul_discrepancy`: discriminator-lemma size
+* `Cslib.Communication.one_le_majOfLtf_size_mul_discrepancy`: discriminator-lemma size
   lower bound for depth-2 majority-of-threshold circuits from discrepancy.
 -/
 
 public section
 
-namespace CslibFrontier.Communication
+namespace Cslib.Communication
 
 open Finset Cslib Cslib.BitString Cslib.Communication Cslib.Circuits.Boolean.WeightedThreshold
 open scoped BigOperators
@@ -433,14 +437,6 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
     _ ≤ discrepancy ν g + 2 * (((K : ℝ) + 1) * (4 * discrepancy ν g)) := by linarith
     _ = (8 * (K : ℝ) + 9) * discrepancy ν g := by ring
 
-/-- For any `PMF` on a finite type, the real probabilities sum to `1`. -/
-private theorem pmf_sum_toReal {α : Type*} [Fintype α] (ν : PMF α) :
-    ∑ a : α, (ν a).toReal = 1 := by
-  have h1 : ∑ a : α, ν a = 1 := by
-    rw [← (hasSum_fintype fun a => ν a).tsum_eq]
-    exact ν.tsum_coe
-  rw [← ENNReal.toReal_sum (fun a _ => PMF.apply_ne_top ν a), h1, ENNReal.toReal_one]
-
 /-- Pointwise margin for `Cslib.majority`: for every `S : ℕ` (even, odd, or zero) and every
 `v : BitString S`, `1 / 2 ≤ signVal (Cslib.majority S v) * ((∑ k, signVal (v k)) - 1 / 2)`. -/
 theorem half_le_signVal_majority_mul_sum_sub_half {S : ℕ} (v : BitString S) :
@@ -508,8 +504,8 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
     calc (1 / 2 : ℝ) = ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * (1 / 2) := by
           simp_rw [← Finset.sum_mul]
           rw [← Fintype.sum_prod_type',
-            show (∑ p : BitString mA × BitString mB, (ν (p.1, p.2)).toReal) = 1 from
-              pmf_sum_toReal ν, one_mul]
+            show (∑ p : BitString mA × BitString mB, (ν p).toReal) = 1 from
+              Cslib.Probability.PMF.sum_toReal ν, one_mul]
       _ ≤ _ := Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ =>
           mul_le_mul_of_nonneg_left (hpt x y) ENNReal.toReal_nonneg
   have hexp :
@@ -587,4 +583,4 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
   linarith
 
-end CslibFrontier.Communication
+end Cslib.Communication

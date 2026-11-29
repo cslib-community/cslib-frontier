@@ -27,10 +27,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Discrepancy Upper Bound for the Greater-Than Function
 
-This module constructs a hard product-of-bitstrings distribution `greaterThanDist` for the
-`n`-bit Greater-Than Boolean function `greaterThanBits n` and proves an `O(1 / √n)` upper bound
-on its discrepancy, yielding an `Ω(log n)` public-coin randomized communication complexity
-lower bound:
+This module constructs a hard joint distribution `greaterThanDist` on pairs of `n`-bit strings
+for the Greater-Than Boolean function `greaterThanBits n` (following the standard shared-prefix
+coupling / discrepancy lower bound for Greater-Than, e.g. Viola 2015) and proves an `O(1 / √n)`
+upper bound on its discrepancy, yielding a `log₂(n) / 2 - 7` public-coin randomized
+communication complexity lower bound at error `1/3`:
 
 * **Hard distribution** (`greaterThanDist`, `greaterThanDistSucc`, `greaterThanDistExplicit`):
   defined both recursively on the most significant bit and via an explicit three-step sampling
