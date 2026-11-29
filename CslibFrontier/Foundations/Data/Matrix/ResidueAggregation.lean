@@ -327,15 +327,6 @@ theorem det_complexV_ne_zero (ps : List ℕ) (hcop : ps.Pairwise Nat.Coprime) :
   rw [hV, _root_.Matrix.det_vandermonde_ne_zero_iff]
   exact (pairwise_ne_vandermondeNodes ps hcop).comp (bandIdxEquiv ps).symm.injective
 
-private theorem omegaRoot_inv_pow_injOn {N : ℕ} :
-    ∀ {j₁ j₂ : ℕ}, 1 ≤ j₁ → j₁ < N → 1 ≤ j₂ → j₂ < N →
-      (omegaRoot N)⁻¹ ^ j₁ = (omegaRoot N)⁻¹ ^ j₂ → j₁ = j₂ := by
-  intro j₁ j₂ hj₁l hj₁u hj₂l hj₂u h
-  have h' : omegaRoot N ^ j₁ = omegaRoot N ^ j₂ := by
-    have hinv : ((omegaRoot N)⁻¹ ^ j₁)⁻¹ = ((omegaRoot N)⁻¹ ^ j₂)⁻¹ := congrArg Inv.inv h
-    simpa only [inv_pow, inv_inv] using hinv
-  exact omegaRoot_pow_injOn hj₁l hj₁u hj₂l hj₂u h'
-
 /-- Nonvanishing of `det (complexU ps)` whenever all moduli in `ps` are positive. -/
 theorem det_complexU_ne_zero (ps : List ℕ) (hps : ∀ p ∈ ps, 0 < p) :
     (complexU ps).det ≠ 0 := by
@@ -400,8 +391,8 @@ theorem det_complexU_ne_zero (ps : List ℕ) (hps : ∀ p ∈ ps, 0 < p) :
       rw [_root_.Matrix.det_transpose, _root_.Matrix.det_vandermonde_ne_zero_iff]
       intro i₁ i₂ h
       exact Fin.ext (by
-        have := omegaRoot_inv_pow_injOn (by omega) (by have := i₁.isLt; omega)
-          (by omega) (by have := i₂.isLt; omega) h
+        have := (Complex.isPrimitiveRoot_exp _ hpb.ne').inv.pow_inj
+          (by have := i₁.isLt; omega) (by have := i₂.isLt; omega) h
         omega)
     have hxb0 : xb = 0 := by
       by_contra hxb_ne

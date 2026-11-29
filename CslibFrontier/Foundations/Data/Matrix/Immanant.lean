@@ -107,11 +107,6 @@ theorem map_immanant {R S : Type*} [CommRing R] [CommRing S] {n : ℕ}
   ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin n) ↦ σ i₀ = j₀),
     χ σ * ∏ k ∈ Finset.univ.erase i₀, M k (σ k)
 
-/-- The generic `n × n` symbolic matrix whose `(i, j)` entry is `X (i, j)`. -/
-@[expose] noncomputable def genericMatrix (F : Type*) [CommSemiring F] (n : ℕ) :
-    Matrix (Fin n) (Fin n) (MvPolynomial (Fin n × Fin n) F) :=
-  Matrix.of fun i j ↦ X (i, j)
-
 /-- The principal minor of `M` obtained by deleting the pivot rows and columns in `B`. -/
 @[expose] noncomputable def principalMinor {R : Type*} [CommRing R] {n : ℕ}
     (M : Matrix (Fin n) (Fin n) R) (B : Finset (Fin n)) : R :=
@@ -723,13 +718,16 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
         · simp [h] at hi
       simp [coeff_monomial, hm_ne]
     · intro h; exact absurd (Finset.mem_univ σ) h
-  have hrow_P : ∀ i₀ : Fin n, rowScaleHom F i₀ P = Polynomial.C P * Polynomial.X := by
-    intro i₀
+  have hpred_P : ∀ (pred : Fin n × Fin n → Prop) [DecidablePred pred],
+      (∀ σ : Equiv.Perm (Fin n), ∃ i₀ : Fin n, ∀ i, pred (i, σ i) ↔ i = i₀) →
+      predScaleHom F pred P = Polynomial.C P * Polynomial.X := by
+    intro pred _ huniq
     simp only [P, immanant, map_sum, map_mul, map_prod, comp_apply, Matrix.mvPolynomialX_apply]
     rw [Finset.sum_mul]
     refine Finset.sum_congr rfl fun σ _ ↦ ?_
-    have hC : rowScaleHom F i₀ (C (χ σ)) = Polynomial.C (C (χ σ)) := by
-      rw [rowScaleHom, predScaleHom, aeval_C,
+    obtain ⟨i₀, hi₀⟩ := huniq σ
+    have hC : predScaleHom F pred (C (χ σ)) = Polynomial.C (C (χ σ)) := by
+      rw [predScaleHom, aeval_C,
         IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
         Polynomial.algebraMap_eq, algebraMap_eq]
     rw [hC, mul_assoc]
@@ -738,42 +736,20 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i₀),
       ← Finset.mul_prod_erase Finset.univ (fun i ↦ (X (i, σ i) : MvPolynomial _ F))
         (Finset.mem_univ i₀)]
-    have h1 : rowScaleHom F i₀ (X (i₀, σ i₀)) = Polynomial.C (X (i₀, σ i₀)) * Polynomial.X := by
-      simp [rowScaleHom, predScaleHom]
-    have h2 : ∏ i ∈ Finset.univ.erase i₀, rowScaleHom F i₀ (X (i, σ i)) =
+    have h1 : predScaleHom F pred (X (i₀, σ i₀)) = Polynomial.C (X (i₀, σ i₀)) * Polynomial.X := by
+      simp [predScaleHom, (hi₀ i₀).2 rfl]
+    have h2 : ∏ i ∈ Finset.univ.erase i₀, predScaleHom F pred (X (i, σ i)) =
         Polynomial.C (∏ i ∈ Finset.univ.erase i₀, X (i, σ i)) := by
       rw [map_prod]
       refine Finset.prod_congr rfl fun i hi ↦ ?_
-      have hne : i ≠ i₀ := (Finset.mem_erase.mp hi).1
-      simp [rowScaleHom, predScaleHom, hne]
+      have hne : ¬pred (i, σ i) := fun hp ↦ (Finset.mem_erase.mp hi).1 ((hi₀ i).1 hp)
+      simp [predScaleHom, hne]
     rw [h1, h2, map_mul]
     ring
-  have hcol_P : ∀ j₀ : Fin n, colScaleHom F j₀ P = Polynomial.C P * Polynomial.X := by
-    intro j₀
-    simp only [P, immanant, map_sum, map_mul, map_prod, comp_apply, Matrix.mvPolynomialX_apply]
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun σ _ ↦ ?_
-    have hC : colScaleHom F j₀ (C (χ σ)) = Polynomial.C (C (χ σ)) := by
-      rw [colScaleHom, predScaleHom, aeval_C,
-        IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
-        Polynomial.algebraMap_eq, algebraMap_eq]
-    rw [hC, mul_assoc]
-    congr 1
-    let i₀ := σ.symm j₀
-    conv_rhs => rw [← map_prod]
-    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i₀),
-      ← Finset.mul_prod_erase Finset.univ (fun i ↦ (X (i, σ i) : MvPolynomial _ F))
-        (Finset.mem_univ i₀)]
-    have h1 : colScaleHom F j₀ (X (i₀, σ i₀)) = Polynomial.C (X (i₀, σ i₀)) * Polynomial.X := by
-      simp [colScaleHom, predScaleHom, i₀]
-    have h2 : ∏ i ∈ Finset.univ.erase i₀, colScaleHom F j₀ (X (i, σ i)) =
-        Polynomial.C (∏ i ∈ Finset.univ.erase i₀, X (i, σ i)) := by
-      rw [map_prod]
-      refine Finset.prod_congr rfl fun i hi ↦ ?_
-      have hne : σ i ≠ j₀ := fun h ↦ (Finset.mem_erase.mp hi).1 (by simp [i₀, ← h])
-      simp [colScaleHom, predScaleHom, hne]
-    rw [h1, h2, map_mul]
-    ring
+  have hrow_P : ∀ i₀ : Fin n, rowScaleHom F i₀ P = Polynomial.C P * Polynomial.X := fun i₀ ↦
+    hpred_P (fun p ↦ p.1 = i₀) fun _ ↦ ⟨i₀, fun _ ↦ Iff.rfl⟩
+  have hcol_P : ∀ j₀ : Fin n, colScaleHom F j₀ P = Polynomial.C P * Polynomial.X := fun j₀ ↦
+    hpred_P (fun p ↦ p.2 = j₀) fun σ ↦ ⟨σ.symm j₀, fun _ ↦ σ.eq_symm_apply.symm⟩
   have hnot_unit : ¬ IsUnit P := by
     intro hu
     obtain ⟨Q, hQ⟩ := isUnit_iff_exists_inv.mp hu
@@ -806,36 +782,34 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     exact hQnu (hQC ▸ (IsUnit.mk0 (Q.coeff 0) hc0).map C)
   obtain ⟨⟨i₁, j₁⟩, hAij⟩ := hnonunit_has_var hAne hAnu
   obtain ⟨⟨i₂, j₂⟩, hBij⟩ := hnonunit_has_var hBne hBnu
-  have hrow_disj : ∀ i : Fin n, (∃ j, (i, j) ∈ A.vars) → ∀ j, (i, j) ∉ B.vars := by
-    intro i ⟨j, hjA⟩
-    have hAr_ne : rowScaleHom F i A ≠ 0 := fun h0 ↦ hAne (by
+  have hpred_disj : ∀ (pred : Fin n × Fin n → Prop) [DecidablePred pred]
+      (X₁ X₂ : MvPolynomial (Fin n × Fin n) F),
+      X₁ ≠ 0 → X₂ ≠ 0 → X₁ * X₂ = P →
+      predScaleHom F pred P = Polynomial.C P * Polynomial.X →
+      (∃ p, pred p ∧ p ∈ X₁.vars) → ∀ p, pred p → p ∉ X₂.vars := by
+    intro pred _ X₁ X₂ hX₁ne hX₂ne hX₁₂ hPdeg ⟨p₀, hp₀, hp₀v⟩
+    have h1_ne : predScaleHom F pred X₁ ≠ 0 := fun h0 ↦ hX₁ne (by
       have := congrArg (Polynomial.eval 1) h0
-      rwa [eval_one_rowScaleHom, Polynomial.eval_zero] at this)
-    have hBr_ne : rowScaleHom F i B ≠ 0 := fun h0 ↦ hBne (by
+      rwa [eval_one_predScaleHom, Polynomial.eval_zero] at this)
+    have h2_ne : predScaleHom F pred X₂ ≠ 0 := fun h0 ↦ hX₂ne (by
       have := congrArg (Polynomial.eval 1) h0
-      rwa [eval_one_rowScaleHom, Polynomial.eval_zero] at this)
-    have hdeg_sum : (rowScaleHom F i A).natDegree + (rowScaleHom F i B).natDegree = 1 := by
-      rw [← Polynomial.natDegree_mul hAr_ne hBr_ne, ← map_mul, ← hAB, hrow_P i,
+      rwa [eval_one_predScaleHom, Polynomial.eval_zero] at this)
+    have hdeg_sum :
+        (predScaleHom F pred X₁).natDegree + (predScaleHom F pred X₂).natDegree = 1 := by
+      rw [← Polynomial.natDegree_mul h1_ne h2_ne, ← map_mul, hX₁₂, hPdeg,
         Polynomial.natDegree_C_mul_X _ hP_ne]
-    have hA_pos : 0 < (rowScaleHom F i A).natDegree := by
+    have h1_pos : 0 < (predScaleHom F pred X₁).natDegree := by
       by_contra h0
-      exact (natDegree_rowScaleHom_eq_zero_iff i A).mp (by omega) j hjA
-    exact (natDegree_rowScaleHom_eq_zero_iff i B).mp (by omega)
-  have hcol_disj : ∀ j : Fin n, (∃ i, (i, j) ∈ B.vars) → ∀ i, (i, j) ∉ A.vars := by
-    intro j ⟨i, hiB⟩
-    have hAc_ne : colScaleHom F j A ≠ 0 := fun h0 ↦ hAne (by
-      have := congrArg (Polynomial.eval 1) h0
-      rwa [eval_one_colScaleHom, Polynomial.eval_zero] at this)
-    have hBc_ne : colScaleHom F j B ≠ 0 := fun h0 ↦ hBne (by
-      have := congrArg (Polynomial.eval 1) h0
-      rwa [eval_one_colScaleHom, Polynomial.eval_zero] at this)
-    have hdeg_sum : (colScaleHom F j A).natDegree + (colScaleHom F j B).natDegree = 1 := by
-      rw [← Polynomial.natDegree_mul hAc_ne hBc_ne, ← map_mul, ← hAB, hcol_P j,
-        Polynomial.natDegree_C_mul_X _ hP_ne]
-    have hB_pos : 0 < (colScaleHom F j B).natDegree := by
-      by_contra h0
-      exact (natDegree_colScaleHom_eq_zero_iff j B).mp (by omega) i hiB
-    exact (natDegree_colScaleHom_eq_zero_iff j A).mp (by omega)
+      exact (natDegree_predScaleHom_eq_zero_iff pred X₁).mp (by omega) p₀ hp₀ hp₀v
+    exact (natDegree_predScaleHom_eq_zero_iff pred X₂).mp (by omega)
+  have hrow_disj : ∀ i : Fin n, (∃ j, (i, j) ∈ A.vars) → ∀ j, (i, j) ∉ B.vars :=
+    fun i ⟨j, hjA⟩ j' ↦
+      hpred_disj (fun p ↦ p.1 = i) A B hAne hBne hAB.symm (hrow_P i) ⟨(i, j), rfl, hjA⟩
+        (i, j') rfl
+  have hcol_disj : ∀ j : Fin n, (∃ i, (i, j) ∈ B.vars) → ∀ i, (i, j) ∉ A.vars :=
+    fun j ⟨i, hiB⟩ i' ↦
+      hpred_disj (fun p ↦ p.2 = j) B A hBne hAne (mul_comm B A ▸ hAB.symm) (hcol_P j)
+        ⟨(i, j), rfl, hiB⟩ (i', j) rfl
   let σ : Equiv.Perm (Fin n) := Equiv.swap i₁ j₂
   let mσ : Fin n × Fin n →₀ ℕ := ∑ i : Fin n, Finsupp.single (i, σ i) 1
   have hmσ_supp : mσ ∈ (A * B).support := by
