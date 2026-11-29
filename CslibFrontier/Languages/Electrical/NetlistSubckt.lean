@@ -56,7 +56,7 @@ cards of that reader, which are then resolved by `Cslib.Electrical.Text.resolve`
   level. `.probe` lines may name qualified nodes and elements.
 
 Every other line is read as by `Cslib.Electrical.Text.parse`. On a text without `.subckt`,
-`.ends`, `.include` and `X` lines, `parseHier` is `parse`
+`.ends`, `.include` and `X` lines and without the node `gnd` (below), `parseHier` is `parse`
 (`Cslib.Electrical.Text.parseHier_eq_parse`).
 
 **The ground `gnd`.** ngspice reads the node `gnd`, in any case, as the ground `0` (§2.1.3.5);
