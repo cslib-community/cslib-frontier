@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionPari
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
 import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
+import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import Mathlib.Data.Set.Card
 
 /-!
@@ -76,17 +77,6 @@ private theorem HasRegularSelfContacts.open_inter_subsingleton {p : Route}
     (Set.inter_subset_inter (openSegment_subset_segment ℝ _ _) (openSegment_subset_segment ℝ _ _))
     hw hw'
 
-private theorem listed_visit (p : Route) (i : Fin p.segments) {s : ℝ}
-    (hs : s ∈ Set.Icc 0 1) (h : s ∉ Set.Ioo 0 1) :
-    ∃ a : Fin (p.segments + 1), p.eval i s = p.point a ∧ p.position i s = a.val := by
-  have he : s = 0 ∨ s = 1 := by
-    by_contra hn
-    push Not at hn
-    exact h ⟨lt_of_le_of_ne hs.1 hn.1.symm, lt_of_le_of_ne hs.2 hn.2⟩
-  rcases he with rfl | rfl
-  · exact ⟨i.castSucc, AffineMap.lineMap_apply_zero _ _, by simp [position]⟩
-  · exact ⟨i.succ, AffineMap.lineMap_apply_one _ _, by simp [position]⟩
-
 private theorem simple_of_no_crossings {p : Route} (h : p.HasRegularSelfContacts)
     (hcross : crossings p = ∅) : p.IsSimple := by
   have hne (i : Fin p.segments) : p.point i.castSucc ≠ p.point i.succ := fun he => by
@@ -106,12 +96,12 @@ private theorem simple_of_no_crossings {p : Route} (h : p.HasRegularSelfContacts
       exact hm
     subst j
     exact congrArg (p.position i) (AffineMap.lineMap_injective ℝ (hne i) he)
-  · obtain ⟨a, ha, _⟩ := p.listed_visit j ht htj
+  · obtain ⟨a, ha, _⟩ := exists_point_at_end_parameter j ht htj
     exact (h.points_avoid_open a i ((he.trans ha) ▸ hopen i hsi)).elim
-  · obtain ⟨a, ha, _⟩ := p.listed_visit i hs hsi
+  · obtain ⟨a, ha, _⟩ := exists_point_at_end_parameter i hs hsi
     exact (h.points_avoid_open a j ((he.symm.trans ha) ▸ hopen j htj)).elim
-  · obtain ⟨a, ha, hpa⟩ := p.listed_visit i hs hsi
-    obtain ⟨b, hb, hpb⟩ := p.listed_visit j ht htj
+  · obtain ⟨a, ha, hpa⟩ := exists_point_at_end_parameter i hs hsi
+    obtain ⟨b, hb, hpb⟩ := exists_point_at_end_parameter j ht htj
     rw [hpa, hpb, h.points_injective (ha.symm.trans (he.trans hb))]
 
 private theorem splice_smaller {p : Route} (h : p.HasRegularSelfContacts) {K : Set ℂ}

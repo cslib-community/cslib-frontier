@@ -80,6 +80,7 @@ import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.SergeevBkSequence
 import CslibFrontierResults.Entries.PredictionMarket
+import CslibFrontierResults.Entries.LoRCPAFromSingle
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
@@ -109,9 +110,11 @@ import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.LogspaceUniformNC
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.AlmostSynchronous
+import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.UtilityGame
+import CslibFrontierResults.Entries.Hirschberg
 import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BalancedFlow
