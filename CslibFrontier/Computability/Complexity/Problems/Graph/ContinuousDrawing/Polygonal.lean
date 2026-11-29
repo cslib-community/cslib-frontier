@@ -62,17 +62,16 @@ private theorem eval_in_middle_or_radial {D : ContinuousDrawing G} (cuts : D.Dis
     {t : ℝ} (ht : t ∈ Icc 0 1) :
     let z := ((attach (D := D) p).route e).eval i t
     z ∈ (p e).support ∨ ∃ b : Bool, z ∈ cuts.innerSegment (e, b) := by
-  rcases Route.attach_eval_cases (D.vertex (G.edgeEndpoint e false)) (p e)
-    (D.vertex (G.edgeEndpoint e true)) i t with ⟨j, hj, _⟩ | ⟨he, _⟩ | ⟨he, _⟩
-  · exact Or.inl (((p e).mem_support_iff _).mpr ⟨j, t, ht, hj.symm⟩)
-  · refine Or.inr ⟨false, ?_⟩
-    rw [show ((attach (D := D) p).route e).eval i t = _ from he, (ends e).1]
-    exact lineMap_mem_segment ℝ _ _ ht
-  · refine Or.inr ⟨true, ?_⟩
-    rw [show ((attach (D := D) p).route e).eval i t = _ from he, (ends e).2]
-    change _ ∈ segment ℝ (D.vertex (G.edgeEndpoint e true)) (cuts.innerContact (e, true))
-    rw [segment_symm ℝ]
-    exact lineMap_mem_segment ℝ _ _ ht
+  have hz := ((attach (D := D) p).route e).at_mem_support i ht
+  change _ ∈ (((p e).prepend (D.vertex (G.edgeEndpoint e false))).append
+    (D.vertex (G.edgeEndpoint e true))).support at hz
+  rw [Route.support_attach, (ends e).1, (ends e).2] at hz
+  rcases hz with (hm | hs) | hf
+  · exact .inl hm
+  · exact .inr ⟨false, hs⟩
+  · exact .inr ⟨true, by
+      change _ ∈ segment ℝ (D.vertex (G.edgeEndpoint e true)) (cuts.innerContact (e, true))
+      rwa [segment_symm ℝ]⟩
 
 open RotationSystem in
 private theorem radial_vertex_eq {D : ContinuousDrawing G} (cuts : D.DiskCuts)
