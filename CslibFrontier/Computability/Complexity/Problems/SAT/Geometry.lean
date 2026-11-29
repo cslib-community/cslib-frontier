@@ -19,6 +19,8 @@ import Mathlib.Data.Fintype.Pi
 
 `LocalGeometry.Check` certifies finite endpoints, simplicity, contacts and access isolation.
 `LocalGeometry.RowCheck` and `LocalGeometry.check_of_rows` allow independent row certificates.
+`LocalGeometry.check_of_labelled` transports the crossover checks from the original variable
+labels into the indexed drawing. `LocalGeometry.AccessCheck` covers exterior access routes.
 The continuous consequences apply to both ordinary CNF and exact-one gadget drawings.
 These arithmetic and continuous certificates are original and assert no clause semantics.
 -/
