@@ -1894,6 +1894,19 @@ The static grammar, normalization and expanded original-language endpoints now h
 witnesses. Geometric/source-model comparison, native hardness reductions and recognition
 remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
 
+The ordinary CNF layout certificates in `SAT.Planar.CrossoverLayoutChecks`,
+`PairedCrossoverLayoutChecks` and `OrdinaryRing` expose `geometry` and `geometry_check`.
+These use the same `SAT.LocalGeometry.Check` as the exact-one gadgets. Variables are
+indexed in the explicit local variable-list order; coordinates, incidence order, access routes
+and the 20-unit core margin are preserved. Use the shared continuous consequences, such as
+`LocalGeometry.incidence_isSimple`, when reasoning about these indexed drawings. The planar
+consecutive-bend certificates also remain available for segment-level reasoning.
+`LocalGeometry.check_of_rows` assembles the complete certificate from the `RowCheck` proofs.
+Each kernel reduction checks up to six incidence rows. The crossovers compute checks on their
+original variable labels and transport the decoded facts to the indexed drawing. The ordinary
+ring checks its sixteen indexed rows directly. The complete certificate checks accesses and
+vertex distinctness separately.
+
 ## Finite crossover gadget semantics
 
 Import `CslibFrontier.Logics.Propositional.CSP.Planar.Crossover` for Dvořák–Kupec, ICALP 2015,

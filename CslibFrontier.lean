@@ -4630,6 +4630,7 @@ public import CslibFrontier.Languages.Probabilistic.Sum.Lift
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Foundations.Probability.Gaussian.Poisson
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
+public import CslibFrontier.Computability.Complexity.Problems.SAT.Geometry
 public import CslibFrontier.Computability.Distributed.CRDT.DataTypes
 public import CslibFrontier.Foundations.Data.MvPolynomial.DualNumber
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Prefixes
@@ -9708,6 +9709,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.
 public import CslibFrontier.Computability.Kolmogorov.Incompleteness
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler
+public import CslibFrontier.Computability.Complexity.Problems.SAT.GeometryData
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Computability.WordRAM.Controller
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGenus
