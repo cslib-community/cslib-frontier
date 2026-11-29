@@ -651,7 +651,7 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
 
 private theorem eval_saltedPSDistinguisher_of_oracle
     (sys : WordTrapdoorPreimageSystem) (saltLen psBound : ℕ → ℕ) (n bound : ℕ)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hforgeBound : ∀ (pk coins : List Bool) (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
@@ -1008,7 +1008,7 @@ private theorem eval_wordPsGame_saltedPSDistinguisherWord_eq
     (hboundInv : sysInvBound sys n ≤ bound)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hforgeBound : ∀ (pk coins : List Bool) (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
@@ -1055,7 +1055,7 @@ private theorem eval_wordTargetGame_saltedInverterWord_eq
     (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n bound : ℕ)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hforgeBound : ∀ (pk coins : List Bool) (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)

@@ -222,7 +222,7 @@ abbrev SaltedPSReplayOut.signed (r : SaltedPSReplayOut) : List (List Bool) := r.
 /-- Word-level salted `PS` distinguisher corresponding to `UOV.HashAndSign.saltedPSDistinguisher`
 for a saved-coin word forger `machine`. -/
 @[expose] noncomputable def saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
-    (saltLen psBound : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (saltLen psBound : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool) : WordPSDistinguisher :=
   fun n pk => do
     let coins ← ProbOracleComp.sample (BitString.sampleList (savedCoinBudget c d keyC keyD n))
@@ -272,7 +272,7 @@ for a saved-coin word forger `machine`. -/
 /-- Word-level salted `INV` reduction corresponding to `UOV.HashAndSign.saltedInverter` for a
 saved-coin word forger `machine` using exact dyadic target-query guessing (`sampleDyadicIndex`). -/
 @[expose] noncomputable def saltedInverterWord (sys : WordTrapdoorPreimageSystem)
-    (saltLen : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (saltLen : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool) : WordPreimageInverter :=
   fun n (pk, yStarWord) => do
     let jVal ← ProbComp.sampleDyadicIndex (savedCoinBudget c d keyC keyD n)

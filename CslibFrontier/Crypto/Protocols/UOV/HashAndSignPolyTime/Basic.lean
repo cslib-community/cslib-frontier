@@ -117,7 +117,7 @@ theorem isValidWordPair_iff (w : List Bool) :
   · rintro ⟨a, b, rfl⟩
     simp [unframe_frame_append, dropFrame_frame_append]
 
-@[simp] theorem isValidWordPair_encPair (a b : List Bool) :
+theorem isValidWordPair_encPair (a b : List Bool) :
     isValidWordPair (encPair encBits encBits (a, b)) = true :=
   (isValidWordPair_iff _).mpr ⟨a, b, rfl⟩
 
@@ -1011,7 +1011,7 @@ private theorem parseSaltedSigWord_snd_eq_decode (sLen : ℕ) (w : List Bool) :
   rw [decodeSaltedSig_eq_parse]
 
 private theorem exists_savedWordReplay_outBound (sys : WordTrapdoorPreimageSystem)
-    {keyC keyD c d k : ℕ} {Control : Type} [Finite Control]
+    {keyC keyD c d k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hreplay : IsOraclePPTOn ROMSignature.encReplayInput (encPair encBits encBits)
       (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
@@ -1502,7 +1502,7 @@ private theorem eval_wordPsGame_eq_of_typed (sys : WordTrapdoorPreimageSystem)
         rfl)
 
 private theorem exists_savedWordReplay_forgePreimage_le (sys : WordTrapdoorPreimageSystem)
-    {keyC keyD c d k : ℕ} {Control : Type} [Finite Control]
+    {keyC keyD c d k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hreplay : IsOraclePPTOn ROMSignature.encReplayInput (encPair encBits encBits)
       (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))

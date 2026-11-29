@@ -289,7 +289,7 @@ private theorem eufCmaGame_wordDetScheme_eq_worldGame (sys : WordTrapdoorPreimag
 
 private theorem eval_detPSDistinguisher_of_oracle
     (sys : WordTrapdoorPreimageSystem) (psBound : ℕ → ℕ) (n bound : ℕ)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hforgeBound : ∀ (pk coins : List Bool) (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
@@ -643,7 +643,7 @@ private theorem eval_wordPsGame_detPSDistinguisherWord_eq
     (hboundInv : sysInvBound sys n ≤ bound)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hforgeBound : ∀ (pk coins : List Bool) (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
@@ -690,7 +690,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
     (sys : WordTrapdoorPreimageSystem) (psBound : ℕ → ℕ) (n bound : ℕ)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hforgeBound : ∀ (pk coins : List Bool) (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
@@ -1216,7 +1216,7 @@ private theorem eval_wordPsGame_detPSOneDistinguisherWord_eq
     (hboundInv : sysInvBound sys n ≤ bound)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hforgeBound : ∀ (pk coins : List Bool) (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)
@@ -1265,7 +1265,7 @@ private theorem eval_wordTargetGame_detInverterWord_eq
     (sys : WordTrapdoorPreimageSystem) (n bound : ℕ)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool)
     (hforgeBound : ∀ (pk coins : List Bool) (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s s' : State)

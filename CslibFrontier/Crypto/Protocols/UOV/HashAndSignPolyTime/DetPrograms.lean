@@ -187,7 +187,7 @@ abbrev DetPSReplayOut.signed (r : DetPSReplayOut) : List (List Bool) := r.2.2
 /-- Word-level deterministic `PS` distinguisher corresponding to
 `UOV.HashAndSign.detPSDistinguisher` for a saved-coin word forger `machine`. -/
 @[expose] noncomputable def detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
-    (psBound : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (psBound : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool) : WordPSDistinguisher :=
   fun n pk => do
     let coins ← ProbOracleComp.sample (BitString.sampleList (savedCoinBudget c d keyC keyD n))
@@ -627,7 +627,7 @@ abbrev DetPSOneReplayOut.state (r : DetPSOneReplayOut) : DetPSOneState := r.2
 /-- 1-query word-level `PS` distinguisher corresponding to
 `UOV.HashAndSign.detPSOneDistinguisher` for a saved-coin word forger `machine`. -/
 @[expose] noncomputable def detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
-    (psBound : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (psBound : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool) : WordPSDistinguisher :=
   fun n pk => do
     let yxStarWord ← List.take (psBound n) <$> ProbOracleComp.query ((), [])
@@ -1104,7 +1104,7 @@ abbrev DetInvState.hCount (s : DetInvState) : ℕ := s.2
 saved-coin word forger `machine` using exact dyadic target-query guessing (`sampleDyadicIndex`).
 -/
 @[expose] noncomputable def detInverterWord (sys : WordTrapdoorPreimageSystem)
-    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool) : WordPreimageInverter :=
   fun n (pk, yStarWord) => do
     let jVal ← ProbComp.sampleDyadicIndex (savedCoinBudget c d keyC keyD n)
