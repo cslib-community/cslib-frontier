@@ -2138,6 +2138,7 @@ public import CslibFrontier.Crypto.Computational.Kilian.Soundness
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Generator
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
+public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
 public import CslibFrontier.GameTheory.Mechanism.CremerMcLean
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.NearlyOrthogonal
