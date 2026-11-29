@@ -281,6 +281,34 @@ private def finFunEquivFin : (k m : ℕ) → (Fin k → Fin m) ≃ Fin (m ^ k)
     split.trans ((Equiv.prodCongr (Equiv.refl _) (finFunEquivFin k m)).trans
       (finProdFinEquiv.trans (finCongr (by rw [pow_succ']))))
 
+/-- Read a digit with `remaining` less significant digits after it. -/
+@[expose] def surfaceRadixDigit (radix remaining code : ℕ) : ℕ :=
+  code % (radix ^ remaining * radix) / radix ^ remaining
+
+private theorem finFunEquivFin_succ_val {k m : ℕ} (f : Fin (k + 1) → Fin m) :
+    (finFunEquivFin (k + 1) m f).val =
+      (finFunEquivFin k m (fun i => f i.succ)).val + m ^ k * (f 0).val := rfl
+
+private theorem finFunEquivFin_digit {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) :
+    surfaceRadixDigit m (k - 1 - i.val) (finFunEquivFin k m f).val = (f i).val := by
+  induction k with
+  | zero => exact i.elim0
+  | succ k ih =>
+    refine Fin.cases ?_ (fun j => ?_) i
+    · have hm : 0 < m := Nat.zero_lt_of_lt (f 0).isLt
+      have htail := (finFunEquivFin k m (fun j => f j.succ)).isLt
+      simp only [Fin.val_zero, Nat.succ_sub_one, Nat.sub_zero, surfaceRadixDigit, ← pow_succ]
+      rw [Nat.mod_eq_of_lt (finFunEquivFin (k + 1) m f).isLt, finFunEquivFin_succ_val,
+        Nat.add_mul_div_left _ _ (Nat.pow_pos hm), Nat.div_eq_of_lt htail, Nat.zero_add]
+    · have hrem : k + 1 - 1 - j.succ.val = k - 1 - j.val := by
+        simp only [Fin.val_succ]
+        omega
+      rw [hrem, surfaceRadixDigit, ← pow_succ]
+      have hdiv : m ^ (k - 1 - j.val + 1) ∣ m ^ k := pow_dvd_pow _ (by omega)
+      rw [← Nat.mod_mod_of_dvd _ hdiv, finFunEquivFin_succ_val, Nat.add_mul_mod_self_left,
+        Nat.mod_eq_of_lt (finFunEquivFin k m (fun j => f j.succ)).isLt]
+      simpa only [surfaceRadixDigit, pow_succ] using ih (fun j => f j.succ) j
+
 private def workPositionsEquivFin (k s : ℕ) :
     (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
   (Equiv.piCongrRight fun _ => windowEquivFin s).trans (finFunEquivFin k (2 * s + 1))
@@ -353,6 +381,52 @@ def BoundedSurfaceCfg.digits {k mStack mState : ℕ} {StackSym State : Type*}
   ⟨b.inputPos.val, (optionEquivFin eState b.state).val,
     (workPositionsEquivFin k s b.workTapePos).val, (workContentsEquivFin k s b.workTapes).val,
     (optionEquivFin eStack b.topSym).val, (outputSummaryEquivFin b.outputSummary).val⟩
+
+/-- Decode the head position as an offset from the left boundary of the window. -/
+@[expose] def BoundedSurfaceDigits.workHead (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=
+  surfaceRadixDigit (2 * s + 1) (k - 1 - tape) d.workPositions
+
+/-- Read the ternary symbol at a work head. The codes are 0 for blank, 1 for false, and 2 for
+true. -/
+@[expose] def BoundedSurfaceDigits.workSymbol (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=
+  let word := surfaceRadixDigit (3 ^ (2 * s + 1)) (k - 1 - tape) d.workContents
+  surfaceRadixDigit 3 (2 * s - d.workHead k s tape) word
+
+/-- The numeric head query recovers the encoded head at the selected tape. -/
+theorem BoundedSurfaceCfg.digits_workHead {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) (i : Fin k) :
+    (b.digits eStack eState).workHead k s i.val = ((b.workTapePos i).val + s).toNat :=
+  finFunEquivFin_digit (fun j => windowEquivFin s (b.workTapePos j)) i
+
+/-- The numeric symbol query gives the code of the symbol under the selected head. -/
+theorem BoundedSurfaceCfg.digits_workSymbol {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) (i : Fin k) :
+    (b.digits eStack eState).workSymbol k s i.val =
+      match b.workTapeSymbols i with
+      | none => 0
+      | some false => 1
+      | some true => 2 := by
+  let tapeCode (j : Fin k) := finFunEquivFin (2 * s + 1) 3
+    (fun z => optionBoolEquivFin (b.workTapes j ((windowEquivFin s).symm z)))
+  let head := windowEquivFin s (b.workTapePos i)
+  change surfaceRadixDigit 3
+    (2 * s - (b.digits eStack eState).workHead k s i.val)
+    (surfaceRadixDigit (3 ^ (2 * s + 1)) (k - 1 - i.val) (finFunEquivFin k _ tapeCode).val) = _
+  rw [finFunEquivFin_digit, b.digits_workHead, show ((b.workTapePos i).val + s).toNat = head.val
+    from rfl]
+  have h : (2 * s + 1) - 1 - head.val = 2 * s - head.val := by omega
+  rw [← h]
+  unfold tapeCode
+  rw [finFunEquivFin_digit]
+  unfold head
+  rw [Equiv.symm_apply_apply]
+  change (optionBoolEquivFin (b.workTapeSymbols i)).val = _
+  generalize b.workTapeSymbols i = symbol
+  cases symbol with
+  | none => rfl
+  | some value => cases value <;> rfl
 
 /-- Digit extraction agrees with the existing mixed-radix numbering. -/
 theorem boundedSurfaceDigits_equivFin {k mStack mState : ℕ} {StackSym State : Type*}

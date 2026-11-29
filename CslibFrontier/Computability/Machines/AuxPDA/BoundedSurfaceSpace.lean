@@ -28,15 +28,20 @@ namespace Turing.AuxPDA
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
+private theorem ternaryPower_inSpace {α : Type} {enc : α ↪ List Bool} {exponent budget : α → ℕ}
+    (he : ComputableInSpace exponent enc encNat budget) (hBound : exponent ≼ budget) :
+    ComputableInSpace (fun x => 3 ^ exponent x) enc encNat budget := by
+  refine budget_natPow_variable (budget_const 3) he
+    (BigOLe.trans (.of_le_linear 3 3 fun x => ?_) hBound)
+  have hlen := length_encNat_le_self (exponent x)
+  change (exponent x + 1) * 2 + (encNat (exponent x)).length + 1 ≤ 3 * exponent x + 3
+  omega
+
 private theorem workTapeRadix_inSpace {α : Type} {enc : α ↪ List Bool} {s budget : α → ℕ}
     (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
-    ComputableInSpace (fun x => 3 ^ (2 * s x + 1)) enc encNat budget := by
-  have hwidth : ComputableInSpace (fun x => 2 * s x + 1) enc encNat budget := by fun_prop
-  refine budget_natPow_variable (budget_const 3) hwidth
-    (BigOLe.trans (.of_le_linear 6 6 fun x => ?_) hRadius)
-  have hlen := length_encNat_le_self (2 * s x + 1)
-  change (2 * s x + 1 + 1) * 2 + (encNat (2 * s x + 1)).length + 1 ≤ 6 * s x + 6
-  omega
+    ComputableInSpace (fun x => 3 ^ (2 * s x + 1)) enc encNat budget :=
+  ternaryPower_inSpace (budget_natSucc (budget_natMul (budget_const 2) hs))
+    (BigOLe.trans (.of_le_linear 2 1 fun _ => le_rfl) hRadius)
 
 /-- Compute the exact surface count with a budget covering the radius and the binary input
 length. The tape count, state count and stack alphabet size are fixed. -/
@@ -79,5 +84,36 @@ theorem boundedSurfaceDigits_acceptsEmpty_inSpace {α : Type} {enc : α ↪ List
   have hstack := budget_natIsZero (encBoundedSurfaceDigits_top_budget hd)
   have hout := budget_natEq (encBoundedSurfaceDigits_output_budget hd) (budget_const 1)
   exact budget_boolAnd (budget_boolAnd hstate hstack) hout
+
+/-- Read a selected work-head offset within the supplied workspace budget. -/
+theorem BoundedSurfaceDigits.workHead_inSpace {α : Type} {enc : α ↪ List Bool}
+    {d : α → BoundedSurfaceDigits} {s budget : α → ℕ} {k : ℕ} (i : Fin k)
+    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
+    (hs : ComputableInSpace s enc encNat budget) :
+    ComputableInSpace (fun x => (d x).workHead k (s x) i.val) enc encNat budget := by
+  have hpos := encBoundedSurfaceDigits_workPositions_budget hd
+  simp only [BoundedSurfaceDigits.workHead, surfaceRadixDigit]
+  fun_prop
+
+/-- Read a selected work symbol within the supplied workspace budget. Only powers whose exponent
+is bounded by the window width are used to extract the ternary digit. -/
+theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List Bool}
+    {d : α → BoundedSurfaceDigits} {s budget : α → ℕ} {k : ℕ} (i : Fin k)
+    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace (fun x => (d x).workSymbol k (s x) i.val) enc encNat budget := by
+  have hwords := workTapeRadix_inSpace hs hRadius
+  have hcontents := encBoundedSurfaceDigits_workContents_budget hd
+  have htape : ComputableInSpace (fun x =>
+      surfaceRadixDigit (3 ^ (2 * s x + 1)) (k - 1 - i.val) (d x).workContents)
+      enc encNat budget := by
+    unfold surfaceRadixDigit
+    fun_prop
+  have hhead := BoundedSurfaceDigits.workHead_inSpace i hd hs
+  have hpow := ternaryPower_inSpace (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
+    (BigOLe.trans (.of_le_linear 2 0 fun x => by
+      simpa only [Nat.add_zero] using Nat.sub_le (2 * s x) ((d x).workHead k (s x) i.val)) hRadius)
+  simp only [BoundedSurfaceDigits.workSymbol, surfaceRadixDigit]
+  exact budget_natDiv (budget_natMod htape (budget_natMul hpow (budget_const 3))) hpow
 
 end Turing.AuxPDA
