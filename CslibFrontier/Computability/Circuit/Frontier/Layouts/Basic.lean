@@ -31,7 +31,6 @@ the absorption of logarithmic error terms into the layout hypothesis.
 * `Cslib.Circuits.Frontier.Multigraph.edgeCut_nonempty`: in a connected multigraph, some edge
   leaves every set of vertices other than the empty set and the whole vertex set.
 * `Cslib.Circuits.Frontier.Multigraph.sum_ncard_incidenceSet`: the handshake lemma.
-* `Cslib.Circuits.Frontier.Multigraph.filter_incident_vertices`: the vertices incident to an edge.
 * `Cslib.Circuits.Frontier.Layout.exists_lt_iff`: a layout ordered by an injective key.
 * `Cslib.Circuits.Frontier.LayoutBound.mono`: a larger coefficient gives a weaker layout bound.
 * `Cslib.Circuits.Frontier.LayoutBound.of_natLog`: error terms `D log₂ |V|` are absorbed into
@@ -101,13 +100,6 @@ theorem edgeCut_nonempty (hG : G.toSimpleGraph.Connected) {S : Set V} {u v : V} 
   refine ⟨e, ?_⟩
   rcases Sym2.eq_iff.mp he with ⟨hs, ht⟩ | ⟨hs, ht⟩ <;>
     simp only [mem_edgeCut, hs, ht] <;> tauto
-
-open Classical in
-/-- The vertices incident to an edge are its endpoints. -/
-theorem filter_incident_vertices [Fintype V] (e : E) :
-    (Finset.univ.filter fun v => e ∈ G.incidenceSet v) = {G.src e, G.tgt e} := by
-  ext v
-  simp [mem_incidenceSet, eq_comm]
 
 /-- **The handshake lemma.** In a finite loopless multigraph, the numbers of edges at the
 vertices add up to twice the number of edges. -/
