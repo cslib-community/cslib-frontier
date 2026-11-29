@@ -134,14 +134,16 @@ theorem roots_countP_ne_zero_le (P : Polynomial ℝ) :
   have hsplit : P.roots.countP (fun x : ℝ ↦ decide (x ≠ 0)) =
       P.roots.countP (fun x : ℝ ↦ decide (0 < x)) +
       P.roots.countP (fun x : ℝ ↦ decide (x < 0)) := by
-    induction P.roots using Multiset.induction_on with
-    | empty => simp
-    | cons a s ih =>
-      simp only [Multiset.countP_cons, ih]
-      rcases lt_trichotomy a 0 with hlt | rfl | hgt
-      · simp [hlt, ne_of_lt hlt, not_lt.mpr (le_of_lt hlt)]; omega
-      · simp
-      · simp [hgt, ne_of_gt hgt, not_lt.mpr (le_of_lt hgt)]; omega
+    have hfaf := congrArg Multiset.card
+      (Multiset.filter_add_filter (fun x : ℝ ↦ 0 < x) (fun x : ℝ ↦ x < 0) P.roots)
+    have hor : P.roots.filter (fun x : ℝ ↦ 0 < x ∨ x < 0) =
+        P.roots.filter (fun x : ℝ ↦ x ≠ 0) :=
+      Multiset.filter_congr fun _ _ ↦
+        ⟨fun h ↦ h.elim ne_of_gt ne_of_lt, fun h ↦ (lt_or_gt_of_ne h).symm⟩
+    have hand : P.roots.filter (fun x : ℝ ↦ 0 < x ∧ x < 0) = 0 :=
+      Multiset.filter_eq_nil.mpr fun _ _ h ↦ not_lt_of_gt h.1 h.2
+    simp only [Multiset.countP_eq_card_filter, decide_eq_true_eq]
+    rw [← Multiset.card_add, hfaf, hor, hand, add_zero]
   omega
 
 /-- Every real polynomial `P` has at most `2 * (P.support.card - 1)` distinct nonzero real
