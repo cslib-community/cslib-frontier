@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.LogCFL
 import CslibFrontier.Computability.Machines.AuxPDA.Surface
+import all CslibFrontier.Computability.Machines.AuxPDA.StackTransfer
+import all CslibFrontier.Computability.Machines.AuxPDA.Sequential
 
 /-!
 # Tests for the native `AuxPDA` machine model, counting form, surface realizability, and `LogCFL`
@@ -483,5 +485,70 @@ example :
     (realizable_decomp (by decide : 2 ≤ 4)).mpr (.inr ⟨s2, 2, 2, by decide, by decide, rfl,
       hReal02, hReal24⟩)
   exact ⟨hReal02, hReal24, hReal04⟩
+
+/-! ## Boolean stack transfers -/
+
+private def transferCfg (stack : List Bool) : AuxPDA.Cfg 1 Bool Bool Unit [] where
+  tapes := { Turing.Cfg.init () [] with
+    workTapes := fun _ z => if z = 0 then some false else if z = 1 then some true else none }
+  stack := stack
+
+example :
+    ((pushWorkWord (0 : Fin 1)).runBranch (transferCfg [false]) [0, 0, 0]).map
+      (fun c => c.stack) = some [true, false, false] := rfl
+
+example :
+    ((popWorkWord (0 : Fin 1)).runBranch (transferCfg [true, false, true]) [0, 0, 0]).map
+      (fun c => (c.tapes.workTapes 0 0, c.tapes.workTapes 0 1, c.stack)) =
+      some (some true, some false, [true]) := rfl
+
+example :
+    ((popWorkWord (0 : Fin 1)).runBranch (transferCfg [true]) [0, 0]).map
+      (fun c => (c.tapes.state, c.tapes.output)) = some (none, [false]) := rfl
+
+example :
+    ((guessWorkWord (0 : Fin 1)).runBranch (transferCfg [true, false]) [1, 0, 0]).map
+      (fun c => (c.tapes.workTapes 0 0, c.tapes.workTapes 0 1, c.stack)) =
+      some (some true, some false, [true, false]) := rfl
+
+example :
+    ((guessWorkWord (0 : Fin 1)).branches 3 (transferCfg [true])).card = 4 := by decide
+
+private def transferCfgTwo : AuxPDA.Cfg 2 Bool Bool Unit [] where
+  tapes := { Turing.Cfg.init () [] with
+    workTapes := fun _ z => if z = 0 then some false else if z = 1 then some true else none }
+  stack := [false]
+
+-- The transition that halts the push dispatches the pop on the just-written stack.
+example :
+    (((pushWorkWord (0 : Fin 2)).seq (popWorkWord 1)).runBranch
+      (Sequential.left (popWorkWord 1) transferCfgTwo) [0, 0, 0, 0, 0, 0]).map
+      (fun c => (c.tapes.workTapes 1 0, c.tapes.workTapes 1 1, c.stack)) =
+      some (some true, some false, [false]) := rfl
+
+example :
+    (((pushWorkWord (0 : Fin 2)).seq (popWorkWord 1)).branches 6
+      (Sequential.left (popWorkWord 1) transferCfgTwo)).card = 1 := by decide
+
+private def readTransferBit : MultiTapeTM 1 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ _ work =>
+    ⟨0, fun _ => (none, 0), work 0, none⟩
+
+-- A deterministic subroutine reads a work-tape bit with a live auxiliary stack.
+-- Its terminal tape configuration is the same one returned by the deterministic run.
+example :
+    ∃! indices : List ℕ, indices.length ≤ 1 ∧
+      (ofMultiTapeCTM (MultiTapeCTM.ofDeterministic readTransferBit)).runBranch
+        (transferCfg [true, false]) indices =
+        some ⟨{(transferCfg [true, false]).tapes with state := none, output := [false]},
+          [true, false]⟩ := by
+  have hrun : readTransferBit.runFrom (transferCfg [true, false]).tapes 1 =
+      {(transferCfg [true, false]).tapes with state := none, output := [false]} := by
+    rw [MultiTapeTM.runFrom, Function.iterate_one, readTransferBit, MultiTapeTM.step_of_state rfl,
+      MultiTapeTM.tr_ofTr]
+    simp [Turing.Action.apply, Turing.Cfg.workTapeSymbols, transferCfg, Turing.Cfg.init]
+  have hstack : (transferCfg [true, false]).stack = [true, false] := rfl
+  simpa only [hrun, hstack] using existsUnique_runBranch_ofDeterministic readTransferBit
+    (transferCfg [true, false]) 1 (by rw [hrun])
 
 end CslibFrontierTests.AuxPDAModel

@@ -10,10 +10,12 @@ module
 public import CslibFrontier.DataStructure.Dictionary.UniformProbing
 public import CslibFrontier.Foundations.Data.Nat.OddMulMod
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation.Parameters
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.UniformBound
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Pi
@@ -442,15 +444,15 @@ private theorem rank_le_and_depSet_subset_of_mem_depSet {U m : ℕ} (T : Table U
     (π : Fin U → Equiv.Perm (Fin m)) (r_ext : Fin U → ℕ) (x : Fin U) :
     ∀ {z : Fin U}, z ∈ depSet T π r_ext x →
       r_ext z ≤ r_ext x ∧ depSet T π r_ext z ⊆ depSet T π r_ext x := by
-  induction hx : r_ext x using Nat.strong_induction_on generalizing x with
-  | _ n ih =>
+  induction x using (_root_.measure r_ext).wf.induction with
+  | h x ih =>
     intro z hz
     rw [depSet_eq, Finset.mem_insert, partialDepSet, Finset.mem_biUnion] at hz
     obtain rfl | ⟨y, hy_dir, hzy⟩ := hz
-    · exact ⟨hx.le, subset_rfl⟩
-    · have hy_lt : r_ext y < n := hx ▸ (Finset.mem_filter.mp hy_dir).2.1
-      obtain ⟨hzy_le, hsub_zy⟩ := ih (r_ext y) hy_lt y rfl hzy
-      exact ⟨by omega, hsub_zy.trans fun w hw => depSet_eq T π r_ext x ▸
+    · exact ⟨le_rfl, subset_rfl⟩
+    · have hy_lt := (Finset.mem_filter.mp hy_dir).2.1
+      obtain ⟨hzy_le, hsub_zy⟩ := ih y hy_lt hzy
+      exact ⟨hzy_le.trans hy_lt.le, hsub_zy.trans fun w hw => depSet_eq T π r_ext x ▸
         Finset.mem_insert_of_mem (Finset.mem_biUnion.mpr ⟨y, hy_dir, hw⟩)⟩
 
 private theorem rank_lt_and_depSet_subset_of_mem_partialDepSet {U m : ℕ} (T : Table U m)
@@ -478,13 +480,13 @@ private theorem depSet_subset_of_directBlockers_closed {U m : ℕ} (T : Table U 
     (π : Fin U → Equiv.Perm (Fin m)) (r_ext : Fin U → ℕ) {C : Finset (Fin U)}
     (hclosed : ∀ z ∈ C, directBlockers T π r_ext z m ⊆ C) {y : Fin U} (hy : y ∈ C) :
     depSet T π r_ext y ⊆ C := by
-  induction hn : r_ext y using Nat.strong_induction_on generalizing y with
-  | _ n ih =>
+  induction y using (_root_.measure r_ext).wf.induction with
+  | h y ih =>
     intro w hw
     rw [depSet_eq, Finset.mem_insert, partialDepSet, Finset.mem_biUnion] at hw
     obtain rfl | ⟨z, hz_dir, hwz⟩ := hw
     · exact hy
-    · exact ih (r_ext z) (hn ▸ (Finset.mem_filter.mp hz_dir).2.1) (hclosed y hy hz_dir) rfl hwz
+    · exact ih z (Finset.mem_filter.mp hz_dir).2.1 (hclosed y hy hz_dir) hwz
 
 private theorem mem_dom_of_mem_directBlockers {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)}
     {s : Dictionary.State U} {T : Table U m} (hrep : TableRep π s T)
@@ -1383,13 +1385,13 @@ private theorem card_degSeqFinset_le_four_pow (w : ℕ) :
           congrArg Fin.val (congrFun hg_eq ⟨b, hlt_b⟩)
     -- Equal prefix sums give equal entries, by strong induction on the index.
     refine funext fun a => ?_
-    induction hn : a.val using Nat.strong_induction_on generalizing a with
-    | _ n ih =>
-      have hmem : a ∈ Finset.univ.filter (fun c : Fin (w + 1) => c.val ≤ n) := by simp [hn]
-      have h := hpref_eq n (hn ▸ Nat.le_of_lt_succ a.isLt)
+    induction a using (_root_.measure fun a : Fin (w + 1) => a.val).wf.induction with
+    | h a ih =>
+      have hmem : a ∈ Finset.univ.filter (fun c : Fin (w + 1) => c.val ≤ a.val) := by simp
+      have h := hpref_eq a.val (Nat.le_of_lt_succ a.isLt)
       have hrest := Finset.sum_congr
-        (rfl : (Finset.univ.filter (fun c : Fin (w + 1) => c.val ≤ n)).erase a = _)
-        fun c hc => congrArg Fin.val (ih c.val (by simp [Fin.ext_iff] at hc; omega) c rfl)
+        (rfl : (Finset.univ.filter (fun c : Fin (w + 1) => c.val ≤ a.val)).erase a = _)
+        fun c hc => congrArg Fin.val (ih c (show c.val < a.val by simp [Fin.ext_iff] at hc; omega))
       rw [← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ _ hmem, hrest] at h
       exact Fin.ext (Nat.add_right_cancel h)
   calc (degSeqFinset w).card ≤ (Finset.univ : Finset (Fin (2 * w))).powerset.card :=
@@ -1478,28 +1480,22 @@ private theorem mul_two_pow_succ_le_four_pow : ∀ w : ℕ, w * 2 ^ (w + 1) ≤ 
       rw [pow_succ 4, pow_succ 2 (w + 2)]
       nlinarith [Nat.zero_le (w * 2 ^ (w + 2))]
 
-/-- Geometric-decay summation with the slack kept explicit: if `2 ^ (w - a + 1) * f w ≤ B` on
-`[a, a + n)`, then `2 ^ n * ∑ f + B ≤ 2 ^ n * B`. -/
-private theorem two_pow_mul_sum_Ico_add_le {a B : ℕ} {f : ℕ → ℕ} : ∀ n : ℕ,
-    (∀ w ∈ Finset.Ico a (a + n), 2 ^ (w - a + 1) * f w ≤ B) →
-      2 ^ n * ∑ w ∈ Finset.Ico a (a + n), f w + B ≤ 2 ^ n * B
-  | 0, _ => by simp
-  | n + 1, h => by
-      have ih := two_pow_mul_sum_Ico_add_le n fun w hw =>
-        h w (Finset.Ico_subset_Ico_right (by omega) hw)
-      have hn := h (a + n) (by simp)
-      rw [Nat.add_sub_cancel_left, pow_succ] at hn
-      rw [← Nat.add_assoc, Finset.sum_Ico_succ_top (Nat.le_add_right a n), pow_succ]
-      linarith
-
 /-- If `f w ≤ B / 2 ^ (w - a + 1)` on `[a, b)`, then `∑ w ∈ [a, b), f w ≤ B`. -/
 private theorem sum_Ico_le_of_two_pow_mul_le {a b B : ℕ} {f : ℕ → ℕ}
     (h : ∀ w ∈ Finset.Ico a b, 2 ^ (w - a + 1) * f w ≤ B) : ∑ w ∈ Finset.Ico a b, f w ≤ B := by
   rcases le_total b a with hba | hab
   · simp [Finset.Ico_eq_empty_of_le hba]
   · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le hab
-    exact Nat.le_of_mul_le_mul_left ((Nat.le_add_right _ B).trans
-      (two_pow_mul_sum_Ico_add_le n h)) (Nat.two_pow_pos n)
+    have hsum : ∑ i ∈ Finset.range n, f (a + i) = ∑ w ∈ Finset.Ico a (a + n), f w := by
+      simpa only [Nat.Ico_zero_eq_range, zero_add, Nat.add_comm n a] using
+        Finset.sum_Ico_add f 0 n a
+    rw [← hsum]
+    refine (Nat.sum_range_le_of_pow_mul_le (b := 2) (c := B) (d := 1)
+      (by decide) ?_).trans (by
+        simpa only [pow_one, Nat.reduceSub, Nat.div_one] using Nat.div_mul_le_self B 2)
+    intro i hi
+    simpa only [Nat.add_sub_cancel_left] using
+      h (a + i) (Finset.mem_Ico.mpr ⟨Nat.le_add_right a i, Nat.add_lt_add_left hi a⟩)
 
 private theorem four_mul_n_max_sq_le_four_pow_maxProbeCutoff (n_max : ℕ) :
     4 * n_max * (n_max + 1) ≤ 4 ^ maxProbeCutoff n_max := by
