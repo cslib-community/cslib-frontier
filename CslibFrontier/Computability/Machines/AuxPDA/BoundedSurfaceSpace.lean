@@ -83,7 +83,7 @@ theorem BoundedSurfaceDigits.workHead_inSpace {α : Type} {enc : α ↪ List Boo
     (hs : ComputableInSpace s enc encNat budget) :
     ComputableInSpace (fun x => (d x).workHead k (s x) i.val) enc encNat budget := by
   have hpos := encBoundedSurfaceDigits_workPositions_budget hd
-  simp only [BoundedSurfaceDigits.workHead, surfaceRadixDigit]
+  simp only [BoundedSurfaceDigits.workHead, Cslib.Radix.digit_eq_div_pow_mod]
   fun_prop
 
 /-- Read a selected work symbol within the supplied workspace budget. Only powers whose exponent
@@ -96,15 +96,15 @@ theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List B
   have hwords := workTapeRadix_inSpace hs hRadius
   have hcontents := encBoundedSurfaceDigits_workContents_budget hd
   have htape : ComputableInSpace (fun x =>
-      surfaceRadixDigit (3 ^ (2 * s x + 1)) (k - 1 - i.val) (d x).workContents)
+      Cslib.Radix.digit (3 ^ (2 * s x + 1)) (d x).workContents (k - 1 - i.val))
       enc encNat budget := by
-    unfold surfaceRadixDigit
+    simp only [Cslib.Radix.digit_eq_div_pow_mod]
     fun_prop
   have hhead := BoundedSurfaceDigits.workHead_inSpace i hd hs
   have hpow := budget_natPow_constBase 3 (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
     (BigOLe.trans (.of_le_linear 2 0 fun x => by
       simpa only [Nat.add_zero] using Nat.sub_le (2 * s x) ((d x).workHead k (s x) i.val)) hRadius)
-  simp only [BoundedSurfaceDigits.workSymbol, surfaceRadixDigit]
-  exact budget_natDiv (budget_natMod htape (budget_natMul hpow (budget_const 3))) hpow
+  simp only [BoundedSurfaceDigits.workSymbol, Cslib.Radix.digit_eq_div_pow_mod]
+  exact budget_natMod (budget_natDiv htape hpow) (budget_const 3)
 
 end Turing.AuxPDA
