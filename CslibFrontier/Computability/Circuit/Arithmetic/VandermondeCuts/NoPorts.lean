@@ -147,7 +147,9 @@ at least `d / 3` coordinates writing every Vandermonde minor table as a sum of p
 certificate and the weighted prices of [OpenAI2026HamiltonianPermanent] supply a
 `Cslib.Circuits.CutPricing` with the bounds used by the manuscript, with absolute constants, for
 every large `d`. -/
-structure NoPortsSources (K : Type*) [Field K] [Infinite K] where
+structure NoPortsSources (K : Type*) [Field K] where
+  /-- The field is infinite. -/
+  infinite : Infinite K
   /-- The lamp constant `c` in `∑ i, a_{ji} ≥ c d / √m`. -/
   lamp : ℝ
   lamp_pos : 0 < lamp
@@ -427,10 +429,10 @@ adapted from those results, give `η √d ≤ log (2 d) ^ (5/4) log (2 L)` for e
 cuts writing every Vandermonde minor table as a sum of products, for every large even `d`. The
 proof uses Bernstein's inequality and a union bound over the cuts where the manuscript uses
 exponential moments. -/
-theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] [Infinite K]
-    (S : NoPortsSources K) :
+theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSources K) :
     NoPortsCutBound K := by
-  obtain ⟨c, hc, Cr, hCr, Cs, hCs, B, hB, hcert⟩ := S
+  obtain ⟨hK, c, hc, Cr, hCr, Cs, hCs, B, hB, hcert⟩ := S
+  refine ⟨hK, ?_⟩
   set K0 : ℝ := 96 * 1600 ^ 2 * Cr / c ^ 2 with hK0def
   have hK0 : 0 ≤ K0 := by positivity
   set A0 : ℝ := 320000 * B + 3840000 * Cr with hA0
