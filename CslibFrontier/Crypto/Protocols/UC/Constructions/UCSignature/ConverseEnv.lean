@@ -21,23 +21,27 @@ import CslibFrontier.Tactic.EncLen
 /-!
 # Distinguishing environment and PPT certificate for the UC signature converse
 
-This module defines the UC distinguishing environment `sigForgerEnv` extracted from an adaptive
-chosen-message `Forger` and proves its uniform strict polynomial-time witness `isPPT_sigForgerEnv`
-at the word ports `sigPartyPort` and `sigRealNetPort`. It supports the necessity direction of
-Canetti (2004, Cryptology ePrint Archive, Report 2003/239, Theorem 2) adapted to this library's
-pull-based, uniform strict-PPT `Computational.EmulatesOn` model (#6043, #5293, and #8377), proved
-in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`. No implication to
-or from interactive Turing machine UC security ([Canetti2020]) is claimed.
+This module defines the shared typed signing-query handler `sigForgerSignHandler` and the UC
+distinguishing environment `sigForgerEnv` extracted from an adaptive chosen-message `Forger`, and
+proves the uniform strict polynomial-time witness `isPPT_sigForgerEnv` at the word ports
+`sigPartyPort` and `sigRealNetPort`. It supports the unforgeability case (III) of the necessity
+direction of Canetti (2004, Cryptology ePrint Archive, Report 2003/239, August 15 revision, §2.3,
+Definition 1 and Theorem 2, pp. 12–13), adapted to this library's pull-based, profile-restricted,
+uniform strict-PPT `Computational.EmulatesOn` model (#6043, #5293, and #8377), proved in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`. No implication to or
+from interactive Turing machine UC security ([Canetti2020]) is claimed.
 
 Given `forger : Forger`, `sigForgerEnv forger` runs against `dummyAdversary` using the pull-based
 three-step `request → tick → poll` exchange: it triggers key generation on signer `0` (`keyGen`,
-`tickKeyGen`, `pollKey`), simulates `forger κ pk` answering each signing query on signer `0`
-(`sign msg`, `tickSign`, `pollSign`) while logging queried messages, rejects if the output message
-was queried, and otherwise triggers verification on verifier `1` (`verify`, `tickVerify`,
-`pollVerify`).
+`tickKeyGen`, `pollKey`), simulates `forger κ pk` answering each signing query through
+`sigForgerSignHandler` on signer `0` (`sign msg`, `tickSign`, `pollSign`) while logging queried
+messages, rejects if the output message was queried, and otherwise triggers verification on
+verifier `1` (`verify`, `tickVerify`, `pollVerify`).
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.sigForgerSignHandler`: the shared typed signing-query handler executed
+  by `sigForgerEnv`.
 * `Cslib.Crypto.Protocols.UC.sigForgerEnv`: the distinguishing UC environment built from `Forger`.
 
 ## Main results
@@ -49,7 +53,7 @@ was queried, and otherwise triggers verification on verifier `1` (`verify`, `tic
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
   (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Sections 2.2 and 2.3
-  (Theorem 2, necessity direction).
+  (Definition 1 and Theorem 2, necessity direction, unforgeability case (III), pp. 12–13).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 3.2 and 4.3.
 -/
 
@@ -65,11 +69,22 @@ private abbrev SigExecSpec := execSpec 2 SigInput SigOutput SigRealQ SigRealR
 
 /-! ### The distinguishing environment -/
 
+/-- Library construction (no cited definition): the typed signing-query handler executed by
+`sigForgerEnv` to answer one `Forger` signing query through signer `0` (`sign`, `tickSign`,
+`pollSign`) while prepending the queried message to the query log. -/
+@[expose] def sigForgerSignHandler (req : Unit × List Bool) (log : List (List Bool)) :
+    ProbOracleComp (execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
+      (RoutedNetR SigOutput Unit)) (List Bool × List (List Bool)) := do
+  let _ ← queryParty 0 (.sign req.2)
+  let _ ← queryAdv (.inr .tickSign)
+  let sigReply ← queryParty 0 .pollSign
+  return (match sigReply with | some (.signature s) => s | _ => [], req.2 :: log)
+
 /-- Library construction (no cited definition): the UC distinguishing environment built from an
 adaptive chosen-message `forger` for the dummy adversary with no corrupted parties. It generates a
-key on signer `0`, runs `forger κ pk` answering each signing query through signer `0` while logging
-queried messages, rejects if the candidate message was queried, and otherwise asks verifier `1` to
-verify the candidate forgery under `pk`. -/
+key on signer `0`, runs `forger κ pk` answering each signing query through `sigForgerSignHandler`
+while logging queried messages, rejects if the candidate message was queried, and otherwise asks
+verifier `1` to verify the candidate forgery under `pk`. -/
 @[expose] def sigForgerEnv (forger : Forger) :
     Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
       (RoutedNetR SigOutput Unit) :=
@@ -82,11 +97,7 @@ verify the candidate forgery under `pk`. -/
       let out ← (OracleComp.interpret
         (OracleComp.sumHandler
           (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (fun (req : Unit × List Bool) (log : List (List Bool)) => do
-            let _ ← queryParty 0 (.sign req.2)
-            let _ ← queryAdv (.inr .tickSign)
-            let sigReply ← queryParty 0 .pollSign
-            return (match sigReply with | some (.signature s) => s | _ => [], req.2 :: log)))
+          sigForgerSignHandler)
         (forger κ pk)).run []
       let (msg, sig) := out.1
       if out.2.contains msg then
@@ -99,14 +110,6 @@ verify the candidate forgery under `pk`. -/
           | some (.verified ok) => ok
           | _ => false
     | _ => return false
-
-/-- The typed signing-query handler executed by `sigForgerEnv`. -/
-private def envSignHandler (req : Unit × List Bool) (log : List (List Bool)) :
-    ProbOracleComp SigExecSpec (List Bool × List (List Bool)) := do
-  let _ ← queryParty 0 (.sign req.2)
-  let _ ← queryAdv (.inr .tickSign)
-  let sigReply ← queryParty 0 .pollSign
-  return (match sigReply with | some (.signature s) => s | _ => [], req.2 :: log)
 
 /-! ### Strict polynomial-time certificate for `sigForgerEnv` -/
 
@@ -398,8 +401,8 @@ private theorem envWord_eq_lowerWith (forger : Forger) (e : EnvParam) :
         ProbOracleComp.simulate
           ((WordInterface.exec sigPartyPort sigRealNetPort).lowerQuery e.replyBound)
           ((OracleComp.interpret (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) envSignHandler)
-            (forger e.secParam pk)).run []) := by
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            sigForgerSignHandler) (forger e.secParam pk)).run []) := by
       rw [← ProbOracleComp.lowerWith, lowerWith_run_interpret]
       congr 1
     rw [hsim]

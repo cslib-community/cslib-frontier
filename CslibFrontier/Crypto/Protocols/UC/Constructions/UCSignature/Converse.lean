@@ -16,14 +16,24 @@ import CslibFrontier.Probability.PMF.Bind
 /-!
 # Existential unforgeability from computational UC emulation of `fsig`
 
-This module proves the necessity (converse) direction of Canetti's characterization of UC
-signatures (R. Canetti, *Universally Composable Signature, Certification, and Authentication*,
-2004, Cryptology ePrint Archive, Report 2003/239, Theorem 2), adapted to this library's typed,
-pull-based, uniform strict polynomial-time UC emulation model (`Computational.EmulatesOn`, tracked
-in #6043, #5293, and #8377). No implication to or from interactive Turing machine UC security
-([Canetti2020]) is claimed.
+This module proves the unforgeability case (III) of the necessity (converse) direction of Canetti's
+characterization of UC signatures (R. Canetti, *Universally Composable Signature, Certification,
+and Authentication*, 2004, Cryptology ePrint Archive, Report 2003/239, August 15 revision, §2.3,
+Definition 1 and Theorem 2, pp. 12–13), adapted to this library's typed, pull-based,
+profile-restricted, uniform strict polynomial-time UC emulation model (`Computational.EmulatesOn`,
+tracked in #6043, #5293, and #8377). No implication to or from interactive Turing machine UC
+security ([Canetti2020]) is claimed.
 
-Using the environment `sigForgerEnv` and its strict-PPT certificate `isPPT_sigForgerEnv` from
+In Canetti's §2.3 necessity proof, UC realization also yields completeness and verification
+consistency. Here, `WordSignatureScheme` already supplies perfect completeness
+(`WordSignatureScheme.verify_sign`) and verification consistency (deterministic
+`WordSignatureScheme.verify`), and further restricts the class of schemes to stateless signing and
+uniform strict word-level PPT. The emulation premise is the pull-based, profile-restricted analogue
+of the source premise, with the reduction proving that `sigForgerEnv forger` meets the reply-length
+cap (`SigReplyFit`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
+
+Using the shared typed signing handler `sigForgerSignHandler`, the environment `sigForgerEnv`, and
+its strict-PPT certificate `isPPT_sigForgerEnv` from
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ConverseEnv.lean` at `C = ∅` with
 `dummyAdversary` and the constant auxiliary-input sampler `fun _ => pure []`:
 
@@ -50,7 +60,7 @@ Using the environment `sigForgerEnv` and its strict-PPT certificate `isPPT_sigFo
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
   (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Sections 2.2 and 2.3
-  (Theorem 2, necessity direction).
+  (Definition 1 and Theorem 2, necessity direction, unforgeability case (III), pp. 12–13).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 3.2 and 4.3.
 * [S. Goldwasser, S. Micali, R. Rivest, *A Digital Signature Scheme Secure Against Adaptive
   Chosen-Message Attacks*][GoldwasserMicaliRivest1988].
@@ -70,14 +80,6 @@ private abbrev SigIdealQ : Type := RoutedNetQ 2 SigInput SigBackQ
 private abbrev SigIdealR : Type := RoutedNetR SigOutput SigBackR
 private abbrev SigExecSpec := execSpec 2 SigInput SigOutput SigRealQ SigRealR
 private abbrev SigRealState : Type := SigSlots × (List Bool × List Bool) × Bool
-
-/-- The typed signing-query handler executed by `sigForgerEnv`. -/
-private def envSignHandler (req : Unit × List Bool) (log : List (List Bool)) :
-    ProbOracleComp SigExecSpec (List Bool × List (List Bool)) := do
-  let _ ← queryParty 0 (.sign req.2)
-  let _ ← queryAdv (.inr .tickSign)
-  let sigReply ← queryParty 0 .pollSign
-  return (match sigReply with | some (.signature s) => s | _ => [], req.2 :: log)
 
 /-! ### Exact equality in the real execution -/
 
@@ -166,14 +168,14 @@ private theorem realInit_eval (S : WordSignatureScheme) (κ : ℕ) :
     Machine.comp, sigHybrid, sigResource, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind]
 
-private theorem runWith_envSignHandler_real (S : WordSignatureScheme) (κ : ℕ)
+private theorem runWith_sigForgerSignHandler_real (S : WordSignatureScheme) (κ : ℕ)
     (pk sk : List Bool) (so : Option (List Bool)) (req : Unit × List Bool)
     (log : List (List Bool)) :
-    ProbOracleComp.runWith (realEnvStep S κ) (envSignHandler req log)
+    ProbOracleComp.runWith (realEnvStep S κ) (sigForgerSignHandler req log)
         ({ sigOut := so }, (pk, sk), true) =
       (S.sign sk req.2).eval.map fun sig =>
         ((sig, req.2 :: log), ({ sigOut := some sig }, (pk, sk), true)) := by
-  simp only [envSignHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+  simp only [sigForgerSignHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, realEnvStep_sign, realEnvStep_tickSign, PMF.pure_bind,
     PMF.bind_map, Function.comp_def]
   rw [← PMF.bind_pure_comp]
@@ -197,14 +199,14 @@ theorem eval_exec_sigProtocol_sigForgerEnv (S : WordSignatureScheme) (forger : F
   simp only [sigForgerEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     realEnvStep_keyGen, realEnvStep_tickKeyGen, realEnvStep_pollKey, PMF.pure_bind]
   let realOracle : Unit × List Bool → StateT (List (List Bool) × SigRealState) PMF (List Bool) :=
-    fun req st => (ProbOracleComp.runWith (realEnvStep S κ) (envSignHandler req st.1) st.2).map
-      fun x => (x.1.1, (x.1.2, x.2))
+    fun req st => (ProbOracleComp.runWith (realEnvStep S κ) (sigForgerSignHandler req st.1)
+      st.2).map fun x => (x.1.1, (x.1.2, x.2))
   let inv : List (List Bool) × SigRealState → Prop :=
     fun st => ∃ so, st.2 = ({ sigOut := so }, (pk, sk), true)
   have hpres : ∀ req st, inv st → ∀ a st', (a, st') ∈ (realOracle req st).support → inv st' := by
     rintro req ⟨log, st⟩ ⟨so, rfl⟩ a st' hmem
     dsimp only [realOracle] at hmem
-    rw [runWith_envSignHandler_real, PMF.map_comp, PMF.mem_support_map_iff] at hmem
+    rw [runWith_sigForgerSignHandler_real, PMF.map_comp, PMF.mem_support_map_iff] at hmem
     obtain ⟨sig, -, he⟩ := hmem
     cases he
     exact ⟨some sig, rfl⟩
@@ -212,17 +214,17 @@ theorem eval_exec_sigProtocol_sigForgerEnv (S : WordSignatureScheme) (forger : F
       (realOracle req st).map (fun (a, st') => (a, st'.1)) =
         (S.signingOracle sk req st.1).eval := by
     rintro req ⟨log, st⟩ ⟨so, rfl⟩
-    simp only [realOracle, runWith_envSignHandler_real, WordSignatureScheme.signingOracle,
+    simp only [realOracle, runWith_sigForgerSignHandler_real, WordSignatureScheme.signingOracle,
       SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, ↓reduceIte,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_comp, Function.comp_def]
     exact (PMF.bind_pure_comp _ _).symm
-  have hinterp := ProbOracleComp.runWith_run_interpret (Hidden := List (List Bool)) envSignHandler
-    (realEnvStep S κ) (forger κ pk) [] (({}, (pk, sk), true) : SigRealState)
+  have hinterp := ProbOracleComp.runWith_run_interpret (Hidden := List (List Bool))
+    sigForgerSignHandler (realEnvStep S κ) (forger κ pk) [] (({}, (pk, sk), true) : SigRealState)
   change (PMF.bind (ProbOracleComp.runWith (realEnvStep S κ)
       ((OracleComp.interpret
         (OracleComp.sumHandler
           (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          envSignHandler)
+          sigForgerSignHandler)
         (forger κ pk)).run [])
       ({}, (pk, sk), true)) _).map Prod.fst = _
   rw [hinterp, PMF.bind_map, PMF.map_bind]
@@ -457,7 +459,7 @@ theorem eval_exec_fsig_sigForgerEnv
             | some (SigOutput.key pk) => do
               let out ← (OracleComp.interpret (OracleComp.sumHandler
                 (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-                envSignHandler) (forger κ pk)).run []
+                sigForgerSignHandler) (forger κ pk)).run []
               if out.2.contains out.1.1 then return false
               else
                 let _ ← queryParty 1 (.verify pk out.1.1 out.1.2)
@@ -487,7 +489,7 @@ theorem eval_exec_fsig_sigForgerEnv
     let st1' : (execMachine fsig.toProtocol sim κ ∅).State := (st1.1, st1.2)
     let idOracle : Unit × List Bool →
         StateT (List (List Bool) × (execMachine fsig.toProtocol sim κ ∅).State) PMF (List Bool) :=
-      fun req st => (ProbOracleComp.runWith (idealEnvStep sim κ) (envSignHandler req st.1)
+      fun req st => (ProbOracleComp.runWith (idealEnvStep sim κ) (sigForgerSignHandler req st.1)
         st.2).map fun x => (x.1.1, (x.1.2, x.2))
     let inv2 : List (List Bool) × (execMachine fsig.toProtocol sim κ ∅).State → Prop :=
       fun st => st.2.2.vk = some pk ∧ IdealLogInv st.1 st.2.2
@@ -496,12 +498,13 @@ theorem eval_exec_fsig_sigForgerEnv
       rintro req ⟨log, st⟩ ⟨hvk, hc, hpend, hpairs, hvp⟩ a ⟨log', st'⟩ hmem
       obtain ⟨⟨⟨_, _⟩, _⟩, hstep, he⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
       obtain ⟨-, rfl, rfl⟩ := by simpa only [Prod.mk.injEq] using he
-      have hstepEq : ProbOracleComp.runWith (idealEnvStep sim κ) (envSignHandler req log) st =
+      have hstepEq :
+          ProbOracleComp.runWith (idealEnvStep sim κ) (sigForgerSignHandler req log) st =
           (idealEnvStep sim κ (.inr (.inr .tickSign))
             (st.1, (fsigOnInput 0 (.sign req.2) st.2).2)).bind fun p =>
             PMF.pure ((match p.2.2.sigOut.map SigOutput.signature with
               | some (SigOutput.signature s) => s | _ => [], req.2 :: log), p.2) := by
-        simp only [envSignHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        simp only [sigForgerSignHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
           ProbOracleComp.runWith_pure, idealEnvStep_inl]
         erw [PMF.pure_bind]
         refine congrArg (PMF.bind _) (funext fun p => ?_)
@@ -523,7 +526,7 @@ theorem eval_exec_fsig_sigForgerEnv
           idealLogInv_onBackdoor (req.2 :: log) q fs hl⟩) sim κ (.inr .tickSign) _ hpre htick
     obtain ⟨⟨⟨⟨msg, sig⟩, log⟩, st2⟩, hf, hver⟩ := (PMF.mem_support_bind_iff _ _ _).mp hsupp
     have hf' := ProbOracleComp.runWith_run_interpret (Hidden := List (List Bool))
-      envSignHandler (idealEnvStep sim κ) (forger κ pk) [] st1' ▸ hf
+      sigForgerSignHandler (idealEnvStep sim κ) (forger κ pk) [] st1' ▸ hf
     obtain ⟨⟨⟨m0, s0⟩, l0, st0⟩, hf0, he0⟩ := (PMF.mem_support_map_iff _ _ _).mp hf'
     obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := by simpa only [Prod.mk.injEq] using he0
     obtain ⟨hvk2, hc2, hpend2, hpairs2, hvp2⟩ := ProbOracleComp.runWith_invariant idOracle inv2
@@ -659,8 +662,9 @@ private theorem repliesFitOn_forger_loop {α β State : Type} (S : WordSignature
     RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
       (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
       (((OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) envSignHandler)
-        prog).run log) >>= cont) (({ sigOut := so }, (pk, sk), true) : SigRealState) sO := by
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        sigForgerSignHandler) prog).run log) >>= cont)
+        (({ sigOut := so }, (pk, sk), true) : SigRealState) sO := by
   induction prog generalizing log so with
   | pure a =>
     have heq : PFunctor.FreeM.pure a = (pure a : WordOracleComp Unit α) := rfl
@@ -756,10 +760,14 @@ private theorem sigReplyFit_sigForgerEnv (S : WordSignatureScheme) {forger : For
 
 /-! ### Necessity of EUF-CMA security -/
 
-/-- Necessity direction of Canetti (2004, Cryptology ePrint Archive, Report 2003/239, Theorem 2) in
-this library's uniform strict-PPT `Computational.EmulatesOn` word model (#6043, #5293, #8377): if
-`sigProtocol S` computationally emulates `fsig.toProtocol` between `sigSource S sigRealNetPort` and
-`sigTarget`, then `S` is existentially unforgeable under adaptive chosen-message attacks. -/
+/-- Unforgeability case (III) of the necessity direction of Canetti (2004, Cryptology ePrint
+Archive, Report 2003/239, August 15 revision, §2.3, Definition 1 and Theorem 2, pp. 12–13) in this
+library's pull-based, profile-restricted, uniform strict-PPT `Computational.EmulatesOn` word model
+(#6043, #5293, #8377): if `sigProtocol S` computationally emulates `fsig.toProtocol` between
+`sigSource S sigRealNetPort` and `sigTarget`, then `S` is existentially unforgeable under adaptive
+chosen-message attacks (`S.EUFCMA`). Completeness (`WordSignatureScheme.verify_sign`),
+deterministic verification consistency, stateless signing, and uniform strict word-level PPT are
+already supplied by `WordSignatureScheme`. -/
 theorem eufCma_of_emulatesOn (S : WordSignatureScheme)
     (h : Computational.EmulatesOn sigPartyPort sigRealNetPort
       (sigSource S sigRealNetPort) (sigTarget _ _)
