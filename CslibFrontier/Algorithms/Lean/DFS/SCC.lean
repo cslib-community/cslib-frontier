@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
+import Cslib.Foundations.Relation.Preserves
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
@@ -213,10 +214,9 @@ variable [DecidableEq V] {adj : V → List V}
 omit [DecidableEq V] in
 private theorem reach_of_closed {g : V → List V} {vis : Finset V}
     (hcl : ∀ u ∈ vis, ∀ v ∈ g u, v ∈ vis) {u w : V} (hu : u ∈ vis)
-    (h : Relation.ReflTransGen (Edge g) u w) : w ∈ vis := by
-  induction h with
-  | refl => exact hu
-  | tail _ hbc ih => exact hcl _ ih _ hbc
+    (h : Relation.ReflTransGen (Edge g) u w) : w ∈ vis :=
+  (Relation.preserves_reflTransGen_iff (r := Edge g) (P := (· ∈ vis))).mpr
+    (fun v x hvx hv => hcl v hv x hvx) h hu
 
 private theorem dfs_visited_of_closed [Fintype V] {g : V → List V} {k : ℕ}
     (hk : Fintype.card V ≤ k) {vis : Finset V} (hcl : ∀ u ∈ vis, ∀ v ∈ g u, v ∈ vis) :
