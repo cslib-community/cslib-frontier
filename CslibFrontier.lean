@@ -5138,6 +5138,7 @@ public import CslibFrontier.DataStructure.HashFamily.Randomized
 public import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
 public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateSpace
+public import CslibFrontier.Foundations.Data.Polynomial.CoeffMax
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.FewQueries
 public import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
@@ -6890,6 +6891,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Project
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
 public import CslibFrontier.Computability.Complexity.Classes.Space.TM2
 public import CslibFrontier.Computability.Circuit.Frontier.Projection
+public import CslibFrontier.Foundations.Data.Polynomial.SparseRealRoots
 public import CslibFrontier.Computability.Circuit.Boolean.Rectifier.Asymptotic
 public import CslibFrontier.DataStructure.CountMin.Program
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
