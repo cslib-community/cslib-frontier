@@ -46,11 +46,11 @@ eight-bit words concatenated; their fixed widths make framing unnecessary.
 * `Cslib.GF256.bits_ofBits`, `.ofBits_bits`: exact-width codec laws.
 * `Cslib.GF256.field_add`, `.field_mul`, `.field_pow`, `.field_inv`, `.field_div`: semantic
   refinement to `BinaryField 8`.
-* `Cslib.GF256.Native.computesTidily_binaryTable`: the retained table computes its operation in
-  41 steps and zero workspace.
-* `Cslib.GF256.Native.computesTidily_unaryTable`: fixed-width unary operations take 25 steps and
-  zero workspace.
-* `Cslib.GF256.Native.computesTidily_powTable`: exponentiation has clock
+* `Cslib.GF256.Native.computesInTimeAndSpace_binaryTable`: the retained table computes its
+  operation in 41 steps and zero workspace.
+* `Cslib.GF256.Native.computesInTimeAndSpace_unaryTable`: fixed-width unary operations take 25
+  steps and zero workspace.
+* `Cslib.GF256.Native.computesInTimeAndSpace_powTable`: exponentiation has clock
   `2 * inputLength + 10` and zero workspace.
 * `Cslib.GF256.Native.invCompiler_resourceBounds`, `.powCompiler_resourceBounds`: checked tape,
   state, transition-row and whole-program bounds for the retained inversion and exponentiation
@@ -522,9 +522,8 @@ private theorem emitRemaining_seven (f : Byte × Byte → Byte) (input : Byte ×
   norm_num [Function.iterate_succ_apply', step_binaryCfg, binaryAction, moveInputPos,
     List.ofFn_succ]
 
-/-- The retained binary byte table consumes sixteen input bits, emits eight result bits, rewinds
-the input head, uses no work tape and halts within forty-one allowed steps. -/
-theorem computesTidily_binaryTable (f : Byte × Byte → Byte) (input : Byte × Byte) :
+/-- Private tidy witness for the retained binary byte table. -/
+private theorem computesTidily_binaryTable (f : Byte × Byte → Byte) (input : Byte × Byte) :
     (binaryTable f).toTM.ComputesTidilyInTimeAndSpace
       (pairBits input) (bits (f input)) 41 0 := by
   let start := (binaryCoreTable f).toTM.initCfg (pairBits input)
@@ -549,6 +548,12 @@ theorem computesTidily_binaryTable (f : Byte × Byte → Byte) (input : Byte × 
   rw [show path.time = 23 by rfl] at htidy
   simpa [binaryTable, MultiTapeMachine.toTM_seq, binaryCfg, bits,
     lowBits_eq_ofFn_equivFin_symm] using htidy
+
+/-- The retained binary byte table consumes sixteen input bits, emits eight result bits, uses no
+work tape and halts within forty-one steps. -/
+theorem computesInTimeAndSpace_binaryTable (f : Byte × Byte → Byte) (input : Byte × Byte) :
+    (binaryTable f).toTM.ComputesInTimeAndSpace (pairBits input) (bits (f input)) 41 0 :=
+  (computesTidily_binaryTable f input).computesInTimeAndSpace
 
 /-- Named compiler retaining the direct fixed-width operation table, its exact state encoding and
 the core-plus-rewind table.  In particular, `staticBits` charges the table hardwired by `f`. -/
@@ -695,9 +700,8 @@ private theorem unary_emitRemaining_seven (f : Byte → Byte) (input : Byte) :
   norm_num [Function.iterate_succ_apply', step_unaryCfg, unaryAction, moveInputPos,
     List.ofFn_succ]
 
-/-- A retained unary byte table consumes eight bits, emits eight bits, rewinds its input head,
-uses no work tape and halts within twenty-five allowed steps. -/
-theorem computesTidily_unaryTable (f : Byte → Byte) (input : Byte) :
+/-- Private tidy witness for the retained unary byte table. -/
+private theorem computesTidily_unaryTable (f : Byte → Byte) (input : Byte) :
     (unaryTable f).toTM.ComputesTidilyInTimeAndSpace (bits input) (bits (f input)) 25 0 := by
   let start := (unaryCoreTable f).toTM.initCfg (bits input)
   let path := MultiTapeNTM.RunPath.ofDeterministic (unaryCoreTable f).toTM start 15
@@ -721,6 +725,12 @@ theorem computesTidily_unaryTable (f : Byte → Byte) (input : Byte) :
   rw [show path.time = 15 by rfl] at htidy
   simpa [unaryTable, MultiTapeMachine.toTM_seq, unaryCfg, bits,
     lowBits_eq_ofFn_equivFin_symm] using htidy
+
+/-- A retained unary byte table consumes eight bits, emits eight bits, uses no work tape and
+halts within twenty-five steps. -/
+theorem computesInTimeAndSpace_unaryTable (f : Byte → Byte) (input : Byte) :
+    (unaryTable f).toTM.ComputesInTimeAndSpace (bits input) (bits (f input)) 25 0 :=
+  (computesTidily_unaryTable f input).computesInTimeAndSpace
 
 /-- Named compiler retaining a fixed-width unary byte table and its exact resources. -/
 @[expose] def unaryCompiler (f : Byte → Byte) : NativeCompiler f encoding encoding :=
@@ -976,9 +986,8 @@ private theorem pow_finish_eight (input : Byte × ℕ) :
   rw [show 7 = 4 + 3 by omega, Function.iterate_add_apply, pow_emitFirst_three,
     pow_emitLast_four]
 
-/-- The retained exponentiation table streams its unframed exponent, emits eight result bits,
-uses no work tape and has exact affine time in the encoded input length. -/
-theorem computesTidily_powTable (input : Byte × ℕ) :
+/-- Private tidy witness for the retained exponentiation table. -/
+private theorem computesTidily_powTable (input : Byte × ℕ) :
     powTable.toTM.ComputesTidilyInTimeAndSpace
       (powBits input) (bits (pow input)) (2 * (powBits input).length + 10) 0 := by
   let start := powCoreTable.toTM.initCfg (powBits input)
@@ -1013,6 +1022,13 @@ theorem computesTidily_powTable (input : Byte × ℕ) :
   rw [htime] at htidy
   simpa [powTable, MultiTapeMachine.toTM_seq, powCfg, pow, coreTime, bits,
     lowBits_eq_ofFn_equivFin_symm] using htidy
+
+/-- The retained exponentiation table streams its unframed exponent, emits eight result bits,
+uses no work tape and has exact affine time in the encoded input length. -/
+theorem computesInTimeAndSpace_powTable (input : Byte × ℕ) :
+    powTable.toTM.ComputesInTimeAndSpace
+      (powBits input) (bits (pow input)) (2 * (powBits input).length + 10) 0 :=
+  (computesTidily_powTable input).computesInTimeAndSpace
 
 /-- Named compiler retaining the streaming exponentiation table and its concrete affine clock,
 zero workspace bound and exact `staticBits` program-description charge. -/
