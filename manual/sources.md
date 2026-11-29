@@ -1005,6 +1005,18 @@ Charles Bouillaguet, Thibauld Feneuil, Jules Maire, Matthieu Rivain, Julia Sauva
 Cryptology ePrint Archive, Paper 2025/2035 (`BouillaguetEtAl2025`), https://eprint.iacr.org/2025/2035 . Checked directly on 2026-11-25 UTC against the 51-page ePrint PDF (ModDate 2025-11-03, SHA-256 `6fe3531109ca6c9363da53f65f53253f5a619ecbfabb0a7284c829f2beae2eea`; printed page numbers match PDF page numbers): Section 6.1 ("Parameters selection", printed pp. 21–22, Table 3 "Parameter sets for the MQ-commitment with q = 256" on printed p. 22, containing `k = 32, n = 83, m = 131`); Section 7 (starting on printed p. 23) and Section 7.2 (printed pp. 27–28, informal blind-signature security reduction and Theorem 5); Appendix A, Definition 12 ("One-More Claw-Freeness", printed p. 38, sampling uniform `J ← MQ(q, n, m)` and granting an arbitrary-target inversion oracle `O_Invert(H^{-1}, ·)` while requiring `q(κ) + 1` claws with distinct `H(x_i) = J(z_i)`); and Appendix D.1, proof of Theorem 5 (printed p. 50, informally applying `ℓ+1`-claw-freeness to `(x, y) ↦ (x + F(y), H(y))`).
 Cited by [ACTMQ.lean](../CslibFrontier/Crypto/Protocols/AnonymousToken/ACTMQ.lean) (`#7068`), which formalizes the structured-target one-more claw-freeness game for `(F r + μ, G r)` with a distinct-target dedup budget and an explicit `gCollisionExperiment` binding term.
 
+<a id="boydelghaouiferonbalakrishnan1994"></a>
+## boydelghaouiferonbalakrishnan1994
+
+Stephen Boyd, Laurent El Ghaoui, Eric Feron and Venkataramanan Balakrishnan.
+*Linear Matrix Inequalities in System and Control Theory*.
+SIAM Studies in Applied Mathematics 15, Society for Industrial and Applied Mathematics, Philadelphia, 1994 (bibliography key `BoydElGhaouiFeronBalakrishnan1994`), ISBN 0-89871-334-X; the authors' PDF is at https://web.stanford.edu/~boyd/lmibook/lmibook.pdf (printed page `p` is PDF page `p + 12`).
+Checked against the text of the authors' PDF on 2026-11-29: §5.1, the quadratic stability condition (5.8) for a polytopic linear differential inclusion, `P > 0` and `Aᵢᵀ P + P Aᵢ < 0` for every vertex, p. 62; §5.1.3, the decay-rate condition (5.20), `Aᵢᵀ P + P Aᵢ + 2αP ≤ 0` for every vertex, p. 67; and the bound `‖x(t)‖ ≤ e^{−αt} κ(P)^{1/2} ‖x(0)‖` that follows from `dV(x)/dt ≤ −2αV(x)`, with the condition number `κ(P)`, p. 66.
+The ISBN and series were checked against the book's front matter; the DOI in `references.bib` was recorded from memory and not checked.
+[PolytopicLyapunov.lean](../CslibFrontier/Foundations/Analysis/ODE/PolytopicLyapunov.lean) proves only the sufficient direction of (5.20), for trajectories that are continuous on `[0, ∞)` with right derivatives, with a constant that depends on `P` but is not shown to be `κ(P)^{1/2}`; the book also states the converse, which is not formalized.
+[PolytopeLyapunovCertificate.lean](../CslibFrontier/Algorithms/LinearAlgebra/PolytopeLyapunovCertificate.lean) checks the vertex conditions exactly; for a parameter box it checks the corners of a multi-affine matrix, whose enclosure in their convex hull is proved there and is not taken from the book, and outside the multi-affine case a corner check needs a separate enclosure proof.
+[ImpulseBounds.lean](../CslibFrontier/Foundations/Analysis/ODE/ImpulseBounds.lean), [Hurwitz.lean](../CslibFrontier/Foundations/Analysis/ODE/Hurwitz.lean) and [ImpulseCertificate.lean](../CslibFrontier/Algorithms/LinearAlgebra/ImpulseCertificate.lean) cite the book by section only (§1.2, §2.7, §5.1.3 and §6.2); those locators were not rechecked in this pass.
+
 <a id="bracha1987"></a>
 ## bracha1987
 

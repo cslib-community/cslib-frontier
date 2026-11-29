@@ -26,10 +26,10 @@ Fix a real matrix `P ≻ 0` and a rate `α`. The **decay inequality**
 is linear in `A`, so the set of matrices that satisfy it is convex: if it holds at the vertices
 `A₁, …, A_N` of a polytope, it holds on their whole convex hull
 (`Matrix.posSemidef_lyapunov_of_mem_convexHull`). This is the vertex rule for a common quadratic
-Lyapunov function (Boyd, El Ghaoui, Feron and Balakrishnan, *Linear Matrix Inequalities in System
-and Control Theory*, SIAM 1994, checked: §5.1, eq. (5.8), p. 62, quadratic stability of a
-polytopic LDI; §5.1.3, eq. (5.20), pp. 66–67, the decay-rate condition
-`Aᵢᵀ P + P Aᵢ + 2 α P ≤ 0` at the vertices, with `‖x t‖ ≤ e^{-α t} κ(P)^{1/2} ‖x 0‖` on p. 66).
+Lyapunov function of a polytopic linear differential inclusion
+([Boyd, El Ghaoui, Feron and Balakrishnan][BoydElGhaouiFeronBalakrishnan1994], §5.1: the
+quadratic stability condition (5.8), p. 62, and the decay-rate condition
+`Aᵢᵀ P + P Aᵢ + 2 α P ≤ 0` of §5.1.3, (5.20), p. 67).
 
 Along any solution of the **time-varying** system `ẋ (t) = A (t) x (t)` whose matrix satisfies
 the decay inequality at every `t ≥ 0`, the energy `V = xᵀ P x` has right derivative
@@ -43,6 +43,14 @@ parameter value. No regularity of `t ↦ A t` is assumed. Solutions are continuo
 with right derivatives `A (t) x (t)` at every `t ≥ 0`, which covers right-continuous switching
 between matrices, where the solution has corners.
 
+Of the cited conditions, only the sufficient direction is proved, and only for these
+trajectories: the decay inequality at the vertices gives the exponential bound. The book states
+the converse as well (the condition is equivalent to `dV (x) / dt ≤ -2 α V (x)` along all
+trajectories of the inclusion), which is not formalized. The theorem only asserts that some `M`
+exists; the proof takes `M = sqrt ((‖P‖ + 1) / m)`, for the operator norm `‖P‖` and some `m > 0`
+with `m ‖y‖² ≤ yᵀ P y`, a constant that depends on `P`. It is not the condition-number constant
+of the book's bound `‖x t‖ ≤ e^{-α t} κ (P) ^ (1 / 2) ‖x 0‖` on p. 66, which is not stated here.
+
 A frozen matrix `A` with `α > 0` is exponentially stable in the sense of
 `ContinuousLinearMap.IsExponentiallyStable`
 (`Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`).
@@ -53,6 +61,12 @@ A frozen matrix `A` with `α > 0` is exponentially stable in the sense of
 * `Matrix.dotProduct_mulVec_le_exp_of_posSemidef`: energy decay for time-varying matrices.
 * `Matrix.exists_norm_le_exp_of_posDef`: uniform exponential stability for time-varying matrices.
 * `Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`: the frozen case.
+
+## References
+
+* [S. Boyd, L. El Ghaoui, E. Feron and V. Balakrishnan, *Linear Matrix Inequalities in System and
+  Control Theory*][BoydElGhaouiFeronBalakrishnan1994], §5.1, (5.8) p. 62; §5.1.3, (5.20) p. 67
+  and the bound with `κ (P) ^ (1 / 2)` on p. 66.
 -/
 
 public section

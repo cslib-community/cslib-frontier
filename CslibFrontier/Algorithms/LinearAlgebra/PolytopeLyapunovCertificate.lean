@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Foundations.Analysis.Convex.BoxVertices
 public import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
+public import CslibFrontier.Foundations.Data.BitString.List.AllLists
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Tactic.Module
 
@@ -42,8 +43,10 @@ A matrix that depends **multi-affinely** on `k` real parameters,
 (`Cslib.LinearAlgebra.MultiaffineRows`), is affine in each parameter separately, so on a box
 `lo ≤ θ ≤ hi` it lies in the convex hull of its `2 ^ k` corner values
 (`mem_convexHull_image_of_update_affine`). `PolytopeLyapunovCert.checkBox` checks that the
-monomials are duplicate-free, computes the corner matrices in exact arithmetic, in the order of
-`Cslib.LinearAlgebra.boolVectors`, and runs the vertex checker on them. Acceptance gives both
+bounds are a box (`Cslib.LinearAlgebra.isBox`: `lo` and `hi` have `k` entries each and
+`lo j ≤ hi j` for every `j`, so the box is not empty, `PolytopeLyapunovCert.le_of_checkBox`),
+that the monomials are duplicate-free, computes the corner matrices in exact arithmetic, in the
+order of `Cslib.BitString.allLists`, and runs the vertex checker on them. Acceptance gives both
 kinds of stability for every parameter value in the box
 (`PolytopeLyapunovCert.exists_norm_le_exp_of_checkBox`,
 `PolytopeLyapunovCert.isExponentiallyStable_of_checkBox`).
@@ -62,13 +65,17 @@ over-approximation, since `x ↦ 1 / x` is a decreasing bijection of the positiv
 
 This does **not** cover every netlist. A node with two capacitors gives `1 / (C₁ + C₂)`, which is
 not multi-affine in `1 / C₁` and `1 / C₂`, and eliminating an algebraic node (for instance a node
-between two resistors and no capacitor) gives terms such as `g₁ g₂ / (g₁ + g₂)`. Then a corner
-check is unsound for the box: the parameters must be chosen so that the matrix is multi-affine in
-them, or the box covered by other means. Only the matrix-level statement is proved here: the
-model `A (θ)` of a circuit is stated by its user (and in the tests proved equal to the formula from
-the KCL equations); the connection to the Kirchhoff semantics of
-`CslibFrontier.Languages.Electrical.LinearCircuit`, whose element values are rational, is not
-made.
+between two resistors and no capacitor) gives terms such as `g₁ g₂ / (g₁ + g₂)`. Then the box
+enclosure above does not apply: a check of the corners covers the rest of the box only with a
+separate proof that the matrices of the box lie in the convex hull of the checked ones (an
+enclosure). Losing affinity does not make a particular corner certificate unsound, since what it
+proves about the checked matrices still holds. The parameters must be chosen so that the matrix
+is multi-affine in them, or the box covered by other means.
+
+Only the matrix-level statement is proved here: the model `A (θ)` of a circuit is stated by its
+user (and in the tests proved equal to the formula from the KCL equations); the connection to the
+Kirchhoff semantics of `CslibFrontier.Languages.Electrical.LinearCircuit`, whose element values
+are rational, is not made.
 
 ## Cost
 
@@ -80,8 +87,9 @@ and a box may be stable for frozen parameters but not for time-varying ones.
 
 * `Cslib.LinearAlgebra.PolytopeLyapunovCert`, `PolytopeLyapunovCert.check`,
   `PolytopeLyapunovCert.checkBox`.
-* `Cslib.LinearAlgebra.MultiaffineRows`, `MultiaffineRows.toMatrix`, `MultiaffineRows.evalRows`,
-  `Cslib.LinearAlgebra.boolVectors`, `Cslib.LinearAlgebra.vertexAt`.
+* `Cslib.LinearAlgebra.MultiaffineTerm`, `Cslib.LinearAlgebra.MultiaffineRows`,
+  `MultiaffineRows.toMatrix`, `MultiaffineRows.evalRows`, `Cslib.LinearAlgebra.isBox`,
+  `Cslib.LinearAlgebra.vertexAt`.
 
 ## Main results
 
@@ -91,7 +99,15 @@ and a box may be stable for frozen parameters but not for time-varying ones.
 * `Cslib.LinearAlgebra.MultiaffineRows.toMatrix_mem_convexHull`: the box enclosure.
 * `Cslib.LinearAlgebra.PolytopeLyapunovCert.exists_norm_le_exp_of_checkBox`,
   `Cslib.LinearAlgebra.PolytopeLyapunovCert.isExponentiallyStable_of_checkBox`: the box.
+* `Cslib.LinearAlgebra.PolytopeLyapunovCert.le_of_checkBox`: an accepted box is not empty.
 * `Cslib.LinearAlgebra.inv_mem_Icc_of_tolerance`: the reciprocal change of coordinates.
+
+## References
+
+* [S. Boyd, L. El Ghaoui, E. Feron and V. Balakrishnan, *Linear Matrix Inequalities in System and
+  Control Theory*][BoydElGhaouiFeronBalakrishnan1994], §5.1: the vertex conditions (5.8), p. 62,
+  and (5.20), p. 67. The scope of what is proved here is stated in
+  `CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov`.
 -/
 
 public section
@@ -196,35 +212,45 @@ end PolytopeLyapunovCert
 
 /-! #### Box vertices -/
 
-/-- All `2 ^ k` lists of `k` Booleans: `boolVectors (k + 1)` puts `false` and then `true` in
-front of each list of `boolVectors k`. -/
-@[expose] def boolVectors : ℕ → List (List Bool)
-  | 0 => [[]]
-  | k + 1 => (boolVectors k).flatMap fun v => [false :: v, true :: v]
+/-- Whether the lists `lo` and `hi` are the ends of a box in `k` parameters: both have `k`
+entries and `lo j ≤ hi j` for every `j`, so that the box is not empty. -/
+@[expose] def isBox (k : ℕ) (lo hi : List ℚ) : Bool :=
+  lo.length == k && hi.length == k && (lo.zip hi).all fun p => decide (p.1 ≤ p.2)
 
-/-- `boolVectors k` lists exactly the Boolean lists of length `k`. -/
-theorem mem_boolVectors {k : ℕ} {v : List Bool} :
-    v ∈ boolVectors k ↔ v.length = k := by
-  induction k generalizing v with
-  | zero => simp [boolVectors, List.length_eq_zero_iff]
-  | succ k ih =>
-    cases v with
-    | nil => simp [boolVectors]
-    | cons b v => cases b <;> simp [boolVectors, ih]
+/-- The ends of an accepted box are ordered coordinatewise. -/
+theorem le_of_isBox {k : ℕ} {lo hi : List ℚ} (h : isBox k lo hi = true) (j : Fin k) :
+    lo.getD j 0 ≤ hi.getD j 0 := by
+  simp only [isBox, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨hl, hh⟩, hall⟩ := h
+  have hj : (j : ℕ) < (lo.zip hi).length := by simp [hl, hh]
+  have hp := hall _ (List.getElem_mem hj)
+  rw [List.getElem_zip] at hp
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (show (j : ℕ) < lo.length by omega),
+    List.getElem?_eq_getElem (show (j : ℕ) < hi.length by omega)]
+  exact hp
 
 /-- The vertex of the box `[lo, hi]` selected by `v`: coordinate `j` is `hi j` when `v j` is
 `true` and `lo j` otherwise, with lists read with default `false` and `0`. -/
 @[expose] def vertexAt {k : ℕ} (lo hi : List ℚ) (v : List Bool) (j : Fin k) : ℚ :=
   if v.getD j false then hi.getD j 0 else lo.getD j 0
 
+/-- A term `(∏_{j ∈ m} θ j) • M` of a matrix depending on `k` parameters `θ`: the monomial `m`,
+a list of parameter indices, and the rows of the rational coefficient matrix `M`. An empty
+monomial is a constant term. -/
+structure MultiaffineTerm (k : ℕ) where
+  /-- The monomial `m`: the indices of the parameters whose product multiplies `coeff`. -/
+  monomial : List (Fin k)
+  /-- The rows of the coefficient matrix `M`. -/
+  coeff : List (List ℚ)
+
 /-- A rational matrix depending multi-affinely on `k` real parameters `θ : Fin k → ℝ`:
-`A (θ) = ∑ (∏_{j ∈ m} θ j) • M` over the terms `(m, M)`, each with a monomial `m` (a list of
-parameter indices) and the rows of a rational matrix `M`. An empty monomial is a constant term. A
-monomial with a repeated index is not multi-affine, and `PolytopeLyapunovCert.checkBox` rejects
-it. -/
+`A (θ) = ∑ (∏_{j ∈ m} θ j) • M` over its terms (`MultiaffineTerm`), each with a monomial `m` and
+the rows of a rational matrix `M`. A monomial with a repeated index is not multi-affine, and
+`PolytopeLyapunovCert.checkBox` rejects it. -/
 structure MultiaffineRows (k : ℕ) where
-  /-- The terms `(m, M)`. -/
-  terms : List (List (Fin k) × List (List ℚ))
+  /-- The terms of the sum. -/
+  terms : List (MultiaffineTerm k)
 
 namespace MultiaffineRows
 
@@ -233,16 +259,17 @@ variable {k : ℕ}
 /-- The real matrix `A (θ) = ∑ (∏_{j ∈ m} θ j) • M`, read as `n × n`. -/
 @[expose] noncomputable def toMatrix (F : MultiaffineRows k) (n : ℕ) (θ : Fin k → ℝ) :
     Matrix (Fin n) (Fin n) ℝ :=
-  (F.terms.map fun t => (t.1.map θ).prod • (ofLists n n t.2).map ((↑) : ℚ → ℝ)).sum
+  (F.terms.map fun t => (t.monomial.map θ).prod • (ofLists n n t.coeff).map ((↑) : ℚ → ℝ)).sum
 
 /-- The rows of `A (θ)` at a rational parameter, as `n` rows of `n` entries, computed by the
 kernel. -/
 @[expose] def evalRows (F : MultiaffineRows k) (n : ℕ) (θ : Fin k → ℚ) : List (List ℚ) :=
-  F.terms.foldr (fun t acc => rowsMap₂ (fun a b => (t.1.map θ).prod * a + b) n n t.2 acc) []
+  F.terms.foldr (fun t acc =>
+    rowsMap₂ (fun a b => (t.monomial.map θ).prod * a + b) n n t.coeff acc) []
 
 /-- Whether no monomial repeats a parameter, so that `A (θ)` is affine in each parameter. -/
 @[expose] def isMultiaffine (F : MultiaffineRows k) : Bool :=
-  F.terms.all fun t => decide t.1.Nodup
+  F.terms.all fun t => decide t.monomial.Nodup
 
 /-- `evalRows` computes `toMatrix` at rational parameters. -/
 theorem map_ofLists_evalRows (F : MultiaffineRows k) (n : ℕ) (θ : Fin k → ℚ) :
@@ -253,7 +280,7 @@ theorem map_ofLists_evalRows (F : MultiaffineRows k) (n : ℕ) (θ : Fin k → �
   | cons t ts ih =>
     rw [List.foldr_cons, List.map_cons, List.sum_cons, ← ih]
     ext i j
-    have hc : (((t.1.map θ).prod : ℚ) : ℝ) = (t.1.map fun j => (θ j : ℝ)).prod := by
+    have hc : (((t.monomial.map θ).prod : ℚ) : ℝ) = (t.monomial.map fun j => (θ j : ℝ)).prod := by
       rw [show ((↑) : ℚ → ℝ) = Rat.castHom ℝ from rfl, map_list_prod, List.map_map]
       rfl
     simp only [map_apply, ofLists_rowsMap₂, of_apply, Rat.cast_add, Rat.cast_mul, hc,
@@ -295,18 +322,19 @@ theorem toMatrix_update (F : MultiaffineRows k) (hF : F.isMultiaffine = true) (n
 
 /-- **The box enclosure.** For a multi-affine `F` and every real `θ` in the box
 `lo ≤ θ ≤ hi`, the matrix `A (θ)` lies in the convex hull of the corner matrices, computed as
-`evalRows` at the vertices `vertexAt lo hi v` for `v` in `boolVectors k`. -/
+`evalRows` at the vertices `vertexAt lo hi v` for `v` in `BitString.allLists k`. The box may be
+empty; `PolytopeLyapunovCert.checkBox` also checks that it is not. -/
 theorem toMatrix_mem_convexHull (F : MultiaffineRows k) (hF : F.isMultiaffine = true) (n : ℕ)
     (lo hi : List ℚ) {θ : Fin k → ℝ}
     (hθ : θ ∈ Icc (fun j : Fin k => (lo.getD j 0 : ℝ)) (fun j => (hi.getD j 0 : ℝ))) :
-    F.toMatrix n θ ∈ convexHull ℝ {B | ∃ V ∈ (boolVectors k).map
+    F.toMatrix n θ ∈ convexHull ℝ {B | ∃ V ∈ (BitString.allLists k).map
       (fun v => F.evalRows n (vertexAt lo hi v)), B = (ofLists n n V).map ((↑) : ℚ → ℝ)} := by
   classical
   refine convexHull_mono ?_ (mem_convexHull_image_of_update_affine
     (fun θ i a b s t _ _ hst => F.toMatrix_update hF n θ i a b s t hst) hθ)
   rintro _ ⟨v, hv, rfl⟩
   refine ⟨_, List.mem_map.2 ⟨List.ofFn fun j => decide (v j = hi.getD j 0), ?_, rfl⟩, ?_⟩
-  · exact mem_boolVectors.2 (List.length_ofFn)
+  · exact BitString.mem_allLists.2 List.length_ofFn
   · rw [map_ofLists_evalRows]
     congr 1
     funext j
@@ -325,12 +353,23 @@ namespace PolytopeLyapunovCert
 variable {c : PolytopeLyapunovCert} {n k : ℕ} {F : MultiaffineRows k} {lo hi : List ℚ}
   {P : List (List ℚ)}
 
-/-- Whether `c` certifies the multi-affine matrix `F` on the box `[lo, hi]`: the monomials of
-`F` repeat no parameter, and `check` accepts the `2 ^ k` corner matrices, in the order of
-`boolVectors k`. -/
+/-- Whether `c` certifies the multi-affine matrix `F` on the box `[lo, hi]`: `lo` and `hi` are
+the ends of a nonempty box in `k` parameters (`isBox`), the monomials of `F` repeat no
+parameter, and `check` accepts the `2 ^ k` corner matrices, in the order of
+`BitString.allLists k`. -/
 @[expose] def checkBox (c : PolytopeLyapunovCert) (n : ℕ) (F : MultiaffineRows k)
     (lo hi : List ℚ) (P : List (List ℚ)) : Bool :=
-  F.isMultiaffine && c.check n ((boolVectors k).map fun v => F.evalRows n (vertexAt lo hi v)) P
+  isBox k lo hi && F.isMultiaffine &&
+    c.check n ((BitString.allLists k).map fun v => F.evalRows n (vertexAt lo hi v)) P
+
+/-- **An accepted box is not empty.** If `checkBox` accepts, `lo` and `hi` have `k` entries and
+`lo j ≤ hi j` for every `j`; in particular `lo` is a parameter of the box. -/
+theorem le_of_checkBox (h : c.checkBox n F lo hi P = true) :
+    lo.length = k ∧ hi.length = k ∧ ∀ j : Fin k, lo.getD j 0 ≤ hi.getD j 0 := by
+  rw [checkBox, Bool.and_eq_true, Bool.and_eq_true] at h
+  have hb := h.1.1
+  simp only [isBox, Bool.and_eq_true, beq_iff_eq] at hb
+  exact ⟨hb.1.1, hb.1.2, le_of_isBox h.1.1⟩
 
 /-- **Quadratic stability on a parameter box.** If the kernel accepts `c` for the multi-affine
 `F`, the box `[lo, hi]` and `P`, there is a constant `M` such that, for every parameter path
@@ -344,18 +383,18 @@ theorem exists_norm_le_exp_of_checkBox (h : c.checkBox n F lo hi P = true) :
       (∀ t, 0 ≤ t → HasDerivWithinAt x (F.toMatrix n (θ t) *ᵥ x t) (Ici t) t) →
       ∀ t, 0 ≤ t → ‖WithLp.toLp 2 (x t)‖ ≤
         M * Real.exp (-(c.rate * t)) * ‖WithLp.toLp 2 (x 0)‖ := by
-  rw [checkBox, Bool.and_eq_true] at h
+  rw [checkBox, Bool.and_eq_true, Bool.and_eq_true] at h
   obtain ⟨M, hM⟩ := exists_norm_le_exp_of_check h.2
   exact ⟨M, fun θ x hθ => hM (fun t => F.toMatrix n (θ t)) x fun t ht =>
-    F.toMatrix_mem_convexHull h.1 n lo hi (hθ t ht)⟩
+    F.toMatrix_mem_convexHull h.1.2 n lo hi (hθ t ht)⟩
 
 /-- **Frozen-parameter stability on a parameter box.** If the kernel accepts `c` for `F`, the box
 `[lo, hi]` and `P`, then `ẋ = A (θ) x` is exponentially stable for every fixed `θ` in the box. -/
 theorem isExponentiallyStable_of_checkBox (h : c.checkBox n F lo hi P = true) {θ : Fin k → ℝ}
     (hθ : θ ∈ Icc (fun j : Fin k => (lo.getD j 0 : ℝ)) (fun j => (hi.getD j 0 : ℝ))) :
     (toEuclideanCLM (𝕜 := ℝ) (F.toMatrix n θ)).IsExponentiallyStable := by
-  rw [checkBox, Bool.and_eq_true] at h
-  exact isExponentiallyStable_of_check h.2 (F.toMatrix_mem_convexHull h.1 n lo hi hθ)
+  rw [checkBox, Bool.and_eq_true, Bool.and_eq_true] at h
+  exact isExponentiallyStable_of_check h.2 (F.toMatrix_mem_convexHull h.1.2 n lo hi hθ)
 
 end PolytopeLyapunovCert
 

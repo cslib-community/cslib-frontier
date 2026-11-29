@@ -31,6 +31,8 @@ henries, siemens, seconds); rates are in `1/s`.
   conductance `g - gm` is negative and an instability certificate of rate `0` shows that this
   frozen circuit is not asymptotically stable, so no certificate for the box exists at all
   (`tank_not_exists_checkBox`).
+* **Malformed boxes**: reversed and missing bounds are rejected, even where the vertex
+  witnesses pass, as they do for a constant matrix.
 
 The models `A (θ)` are stated here from the KCL equations; they are not derived from the
 Kirchhoff semantics of `CslibFrontier.Languages.Electrical.LinearCircuit`.
@@ -48,11 +50,11 @@ open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra
 
 /-- The terms of `ladder`. -/
 def ladderF : MultiaffineRows 6 where
-  terms := [([0, 3], [[-1, 0, 0], [0, 0, 0], [0, 0, 0]]),
-    ([1, 4], [[0, 0, 0], [1, -1, 0], [0, 0, 0]]),
-    ([1, 3], [[-1, 1, 0], [0, 0, 0], [0, 0, 0]]),
-    ([2, 5], [[0, 0, 0], [0, 0, 0], [0, 1, -1]]),
-    ([2, 4], [[0, 0, 0], [0, -1, 1], [0, 0, 0]])]
+  terms := [⟨[0, 3], [[-1, 0, 0], [0, 0, 0], [0, 0, 0]]⟩,
+    ⟨[1, 4], [[0, 0, 0], [1, -1, 0], [0, 0, 0]]⟩,
+    ⟨[1, 3], [[-1, 1, 0], [0, 0, 0], [0, 0, 0]]⟩,
+    ⟨[2, 5], [[0, 0, 0], [0, 0, 0], [0, 1, -1]]⟩,
+    ⟨[2, 4], [[0, 0, 0], [0, -1, 1], [0, 0, 0]]⟩]
 
 /-- The lower ends of the parameter box of `ladder`. -/
 def ladderLo : List ℚ := [(1/1050 : ℚ), (1/1050 : ℚ), (1/1050 : ℚ), (20000000/21 : ℚ),
@@ -292,17 +294,22 @@ theorem ladder_isExponentiallyStable {R₁ R₂ R₃ C₁ C₂ C₃ : ℝ} (hR�
 example : ({ ladderCert with vertices := ladderCert.vertices.tail } : PolytopeLyapunovCert).checkBox
     3 ladderF ladderLo ladderHi ladderP = false := by decide +kernel
 
-/-- A rate above what the box supports is rejected with the same witnesses. -/
+/-- Rate `200` with the same vertex witnesses is rejected. This shows only that these witnesses
+do not certify rate `200`; it does not show that the box has no common Lyapunov function with
+that rate, nor what the largest certifiable rate is. -/
 example : ({ ladderCert with rate := 200 } : PolytopeLyapunovCert).checkBox
     3 ladderF ladderLo ladderHi ladderP = false := by decide +kernel
+
+/-- The ladder box with its bounds swapped is rejected. -/
+example : ladderCert.checkBox 3 ladderF ladderHi ladderLo ladderP = false := by decide +kernel
 
 /-! ### A series RLC circuit -/
 
 /-- The terms of `rlc`. -/
 def rlcF : MultiaffineRows 3 where
-  terms := [([2], [[0, 1], [0, 0]]),
-    ([1], [[0, 0], [-1, 0]]),
-    ([0, 1], [[0, 0], [0, -1]])]
+  terms := [⟨[2], [[0, 1], [0, 0]]⟩,
+    ⟨[1], [[0, 0], [-1, 0]]⟩,
+    ⟨[0, 1], [[0, 0], [0, -1]]⟩]
 
 /-- The lower ends of the parameter box of `rlc`. -/
 def rlcLo : List ℚ := [(19/2 : ℚ), (20000/21 : ℚ), (2000000/21 : ℚ)]
@@ -346,14 +353,42 @@ example {R L C : ℝ}
   rw [rlc_eq_toMatrix]
   exact PolytopeLyapunovCert.isExponentiallyStable_of_checkBox rlcCert_ok h
 
+/-! ### Reversed and missing bounds
+
+A constant stable matrix `A = !![-1]` has the same corner matrices for every pair of bounds, so
+the same witnesses pass the vertex check for the reversed bounds `lo = [1]`, `hi = [0]`, which
+describe an empty box. `checkBox` rejects them, and also a missing upper bound. -/
+
+/-- The constant matrix `!![-1]` as a matrix in one parameter that it does not use. -/
+def constF : MultiaffineRows 1 where
+  terms := [⟨[], [[-1]]⟩]
+
+/-- `P = 1`, rate `1/2`: the shifted residual is `1`, at both corners. -/
+def constCert : PolytopeLyapunovCert where
+  rate := 1/2
+  P := ⟨[[1]], [1]⟩
+  vertices := [⟨[[1]], [1]⟩, ⟨[[1]], [1]⟩]
+
+example : constCert.checkBox 1 constF [0] [1] [[1]] = true := by decide +kernel
+
+/-- The vertex check alone accepts the corners of the reversed bounds. -/
+example : constCert.check 1 ((Cslib.BitString.allLists 1).map fun v =>
+    constF.evalRows 1 (vertexAt [1] [0] v)) [[1]] = true := by decide +kernel
+
+/-- **Reversed bounds are rejected.** -/
+example : constCert.checkBox 1 constF [1] [0] [[1]] = false := by decide +kernel
+
+/-- **A missing bound is rejected**, rather than read as `0`. -/
+example : constCert.checkBox 1 constF [0] [] [[1]] = false := by decide +kernel
+
 /-! ### A circuit that is stable at the nominal values but not on the box -/
 
 /-- The terms of `tank`. -/
 def tankF : MultiaffineRows 4 where
-  terms := [([0, 2], [[-1, 0], [0, 0]]),
-    ([1, 2], [[1, 0], [0, 0]]),
-    ([2], [[0, -1], [0, 0]]),
-    ([3], [[0, 0], [1, 0]])]
+  terms := [⟨[0, 2], [[-1, 0], [0, 0]]⟩,
+    ⟨[1, 2], [[1, 0], [0, 0]]⟩,
+    ⟨[2], [[0, -1], [0, 0]]⟩,
+    ⟨[3], [[0, 0], [1, 0]]⟩]
 
 /-- The lower ends of the parameter box of `tank`. -/
 def tankLo : List ℚ := [(1/1050 : ℚ), (57/62500 : ℚ), (20000000/21 : ℚ), (20000/21 : ℚ)]
