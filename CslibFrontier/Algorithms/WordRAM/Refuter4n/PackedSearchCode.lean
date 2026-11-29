@@ -589,7 +589,7 @@ theorem exec_pairSearchCode {w b N E n p k : ℕ} {P : PackedState} (x : Data 32
             decide (pairCode (pairCand p q) ∈ P.pairs)).toNat ∧
           ∀ i : Fin 32, i ≠ Reg.result → z'.regs i = z₃.regs i := by
         refine WP.exists_execWithin ?_
-        wram_exec [hx₃, cf₃, toNat_and_toNat, hb₁]
+        wram_exec [hx₃, cf₃, Bool.toNat_and_toNat, hb₁]
         exact ⟨rfl, by wram_simp, fun i hi => by
           fin_cases i <;> first | exact absurd rfl hi | wram_simp⟩
       refine ⟨z₄, (c₁.seq (c₂.seq (c₃.seq c₄))).mono (by omega), by rw [cm₄, cm₃, cm₂, cm₁],

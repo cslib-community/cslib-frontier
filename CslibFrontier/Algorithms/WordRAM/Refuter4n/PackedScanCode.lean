@@ -52,9 +52,6 @@ refuter.
   leave their `List.find?` results within `13 N + 6` and `15 N + 6` instructions.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_readerCode`: `readerCode` leaves
   `(pFindReader N G P).getD N` within `28 N + 12` instructions.
-
-Supporting lemma, not a result: `toNat_and_toNat` (conjunction of bits as words, for the term
-searches, the reader search and the pair search; its `true` case masks a bit by `1`).
 -/
 
 public section
@@ -272,10 +269,6 @@ theorem exec_freshEqnCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
 
 /-! ### The term searches of the constraint deletion -/
 
-/-- The word conjunction of two bits is the bit of the conjunction. -/
-theorem toNat_and_toNat (a b : Bool) : a.toNat &&& b.toNat = (a && b).toNat := by
-  cases a <;> cases b <;> rfl
-
 open Reg in
 /-- Bit `Reg.scanIdx` of both `Reg.argA` and `Reg.argD`. -/
 private def bothBitsTest : Code .standard 32 := ram[
@@ -303,7 +296,8 @@ theorem exec_bothBitsCode {w N W A : ℕ} (x : Data 32) (hW : x.regs Reg.argA = 
       have hb : ∀ b : Bool, Fits w b.toNat := fun b =>
         (hfit.of_le (by omega : 1 ≤ N + 1)).of_le (Bool.toNat_le b)
       refine WP.exists_execWithin ?_
-      wram_exec [bothBitsTest, hWz, hAz, ho, hfW, hfA, hb, Nat.shiftRight_and_one, toNat_and_toNat]
+      wram_exec [bothBitsTest, hWz, hAz, ho, hfW, hfA, hb, Nat.shiftRight_and_one,
+        Bool.toNat_and_toNat]
       exact ⟨rfl, by wram_simp, fun i hi => by
         rcases hi with rfl | rfl | rfl | rfl | hi
         all_goals first | wram_simp |
@@ -339,7 +333,7 @@ theorem exec_otherBitCode {w N W v : ℕ} (x : Data 32) (hW : x.regs Reg.argA = 
       have hb : ∀ b : Bool, Fits w b.toNat := fun b => h1.of_le (Bool.toNat_le b)
       refine WP.exists_execWithin ?_
       have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
-        simpa using toNat_and_toNat a true
+        simpa using Bool.toNat_and_toNat a true
       unfold otherBitTest
       by_cases hK : z.regs Reg.scanIdx = v
       all_goals
@@ -436,7 +430,7 @@ theorem exec_readerCode {w b N E n G : ℕ} {P : PackedState} (x : Data 32)
       have hb : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
       refine WP.exists_execWithin ?_
       have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
-        simpa using toNat_and_toNat a true
+        simpa using Bool.toNat_and_toNat a true
       unfold readerTest
       by_cases hK : z.regs Reg.scanIdx = G <;>
         by_cases hL : (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩).left = G + 2 <;>
