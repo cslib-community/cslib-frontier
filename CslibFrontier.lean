@@ -5965,6 +5965,7 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.Pigeonhole
 public import CslibFrontier.Crypto.Computational.EnhancedTargetCollisionResistant
 public import CslibFrontier.Foundations.Combinatorics.PowersetTail
 public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateSampling
+public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeSoundness
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyEstimatedInput
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SlotArrays
 public import CslibFrontier.Crypto.Computational.ElGamal.Homomorphism
