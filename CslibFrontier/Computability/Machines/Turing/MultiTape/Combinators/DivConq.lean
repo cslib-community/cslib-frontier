@@ -267,7 +267,7 @@ private lemma sums_le {A B R : ℕ → ℕ} {m X : ℕ} (h : ∀ i < m, A i + B 
 
 private lemma length_encList_toList_le {δ : Type} (enc : δ ↪ List Bool) (o : Option δ) :
     (encList enc o.toList).length ≤ 2 * (encOption enc o).length := by
-  cases o <;> simp [length_frame]
+  cases o <;> simp
 
 variable (D : DivConq α β γ) {Tt St Tb Sb Tl Sl : α → ℕ} {Tm Sm : α × β → ℕ}
   {Tj Sj : γ × β → ℕ}
@@ -535,14 +535,14 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
       (ComputableInDegree.of_eq (f := fun v => encV v) (encIn := encV)
         (encMid := encBits) fun _ => rfl))).of_enc_eq (fun v => ?_) |>.mono 3 (fun v => ?_)
         (fun v => ?_)
-    · simp only [Function.comp_apply, encBits, Function.Embedding.refl_apply]
+    · simp only [Function.comp_apply, encBits_apply]
       generalize encV v = w
       rcases w with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> rfl
     all_goals simp; omega
   refine ((hdrop.comp hSL).of_enc_eq (g := F) fun x => ?_).mono 4000
     (fun x => ?_) (fun x => ?_)
-  · simp only [Function.comp_apply, hfinal, hencV, encSum_inr, encBits,
-      Function.Embedding.refl_apply, List.drop_succ_cons, List.drop_zero]
+  · simp only [Function.comp_apply, hfinal, hencV, encSum_inr, encBits_apply, List.drop_succ_cons,
+      List.drop_zero]
   all_goals
     have hsx := hs x
     have hlx := hlen x

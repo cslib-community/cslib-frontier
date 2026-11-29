@@ -585,7 +585,7 @@ private theorem computableInO_radixPass {α : Type} (encα : α ↪ List Bool) :
             streamEmit next (fun p => encList encElem (emit p)) i L := by
         intro i L
         induction L with
-        | nil => simp [streamEmit, encList_nil]
+        | nil => simp [streamEmit]
         | cons a t ih =>
           rw [List.filter_cons, streamEmit]
           dsimp only [next, emit]
@@ -860,7 +860,7 @@ private theorem maskMap_streamEmit (b : Bool) (M : List (List Bool)) :
   induction M with
   | nil => rfl
   | cons a t ih =>
-    simp [List.map_cons, streamEmit, encList_cons, ih]
+    simp [List.map_cons, streamEmit, ih]
 
 private theorem computableInO_n_unary :
     ComputableInO (fun x : SymAndInstance => x.n) encSymAndInstance encUnary
@@ -1257,7 +1257,7 @@ private theorem streamMap_streamEmit {α β : Type} (encB : β ↪ List Bool) (f
       streamEmit (fun q : Unit × α => q.1) (fun q => encList encB [f q.2]) () L := by
   induction L with
   | nil => rfl
-  | cons a t ih => simp [List.map_cons, streamEmit, encList_cons, ih]
+  | cons a t ih => simp [List.map_cons, streamEmit, ih]
 
 private theorem computableInO_streamMap {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (f : α → β) (hf : ComputableInPolyTime f encA encB) :
@@ -2806,7 +2806,7 @@ private theorem queryEntriesFrom_streamEmit (k : ℕ) (g : List ℕ) :
   induction g generalizing k with
   | nil => rfl
   | cons v rest ih =>
-    simp [queryEntriesFrom, streamEmit, encList_cons, ih]
+    simp [queryEntriesFrom, streamEmit, ih]
 
 private theorem extractMatched_streamEmit (c : Bool) (L : List JoinItem) :
     encList (encPair encBits encBool) (extractMatched c L) =

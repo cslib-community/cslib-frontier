@@ -137,7 +137,7 @@ theorem setOf_exists_mem_PSPACE {β : Type} {encB : β ↪ List Bool} {B : Set (
     (T := fun p => listMax (fun w => T (p.1, w)) (BitString.enumList p.2)) (S := space)
     (fun p _ hw => le_listMax (f := fun w => T (p.1, w)) (BitString.mem_enumList.mpr hw))
     fun p _ hw => (hs _).trans_eq <| by
-      simp [space, encBits_apply, encUnary_apply, hw]
+      simp [space, encUnary_apply, hw]
   have hin := ComputableInPolyTime.id'.prod hℓ
   obtain ⟨_, _, -, hSi, hi⟩ := hin.exists_computableInO
   refine mem_PSPACE_iff_computableInO.mpr ⟨_, _, _, h.comp hi,

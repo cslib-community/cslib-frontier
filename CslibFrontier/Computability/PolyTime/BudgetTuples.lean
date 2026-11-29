@@ -106,7 +106,7 @@ private theorem map_snd_zip_prefix (ws β : List ℕ) : (ws.zip β).map Prod.snd
 /-- A prefix has a shorter encoding. -/
 private theorem length_encList_le_of_prefix {l₁ l₂ : List ℕ} (h : l₁ <+: l₂) :
     (encList encNat l₁).length ≤ (encList encNat l₂).length := by
-  rw [length_encList, length_encList]
+  rw [length_encList_eq_sum_map, length_encList_eq_sum_map]
   exact (h.sublist.map _).sum_le_sum fun _ _ => Nat.zero_le _
 
 /-- A successor has at most one more bit. -/
@@ -159,7 +159,8 @@ theorem computableInPolyTime_budgetNext :
     · cases hl
       have hle := length_encList_le_of_prefix hprefix
       have hsucc := length_encNat_succ_le b
-      simp only [length_encList, List.map_append, List.sum_append, List.map_cons, List.sum_cons,
+      simp only [length_encList_eq_sum_map, List.map_append, List.sum_append, List.map_cons,
+        List.sum_cons,
         List.map_replicate, List.sum_replicate, List.map_nil, List.sum_nil, smul_eq_mul] at hle ⊢
       rw [show (encNat 0).length = 0 from rfl]
       have : s.2.1 - 1 ≤ ws.length := (Nat.sub_le _ _).trans hrest
@@ -179,7 +180,7 @@ theorem computableInPolyTime_budgetNext :
       | some l => simp only [encOption_some, List.length_cons]; have := hbest l rfl; omega
     have hlen : ws.length ≤ (encList encNat ws).length := by
       clear hpre hrest hbest hbl
-      rw [length_encList]
+      rw [length_encList_eq_sum_map]
       induction ws with
       | nil => simp
       | cons _ _ ih => simp only [List.length_cons, List.map_cons, List.sum_cons]; omega

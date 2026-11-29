@@ -485,7 +485,7 @@ theorem isOraclePPT_nonceCTRToPRF {nonceLen : ℕ → ℕ} {adversary : OracleDi
       have hword : frame m₀ ++ frame m₁ ++ nonce = word :=
         congrArg Prod.snd ((NonceCipher.unitCPACodec.decodeQuery_eq_some_iff ((), word) _).mp hdec)
       have hlen : 2 * m₀.length + 2 * m₁.length + nonce.length + 2 = word.length := by
-        simp [← hword, length_frame]; omega
+        simp [← hword]; omega
       split_ifs at hresult
       · obtain ⟨stream, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
         have hselLen : ((MessagePair.mk m₀ m₁).select cb.2).length ≤ m₀.length + m₁.length := by

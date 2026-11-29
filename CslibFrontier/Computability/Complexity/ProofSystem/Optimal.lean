@@ -363,7 +363,7 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
     exact (decide_eq' (hpad.comp (ha.prod hunpad)) id').ite' ha (const a₀)
   have hunpadInst_pad : ∀ a w, unpadInst (pad a (frame (enc a) ++ w)) = a := by
     intro a w
-    simp [unpadInst, hdec, unframe_frame_append, D.decode_enc]
+    simp [unpadInst, hdec, D.decode_enc]
   have hunpadInst_mem : ∀ {b}, b ∈ L → unpadInst b ∈ L := by
     intro b hb
     dsimp only [unpadInst]
@@ -393,7 +393,7 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
     decide_eq' (hembed.comp (dropFrame.comp hunpad)) id',
     fun b => by
       simp only [decide_eq_true_eq]
-      exact ⟨fun ⟨w, hw⟩ => by rw [← hw]; simp [embed, hdec, dropFrame_frame_append],
+      exact ⟨fun ⟨w, hw⟩ => by rw [← hw]; simp [embed, hdec],
         fun h => ⟨dropFrame (unpad b), h⟩⟩⟩
   obtain ⟨p, hp⟩ := hP X hX_sub hX_NP
   obtain ⟨ce, de, hce⟩ := hembed.polyBounded_length.exists_le

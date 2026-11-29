@@ -365,7 +365,7 @@ private theorem length_encList_tail_le {α : Type} (enc : α ↪ List Bool) (l :
     (encList enc l.tail).length ≤ (encList enc l).length := by
   cases l with
   | nil => exact le_rfl
-  | cons _ _ => simp [encList_cons]
+  | cons _ _ => simp
 
 private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control]

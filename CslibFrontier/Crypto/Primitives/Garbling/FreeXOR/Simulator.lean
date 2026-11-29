@@ -624,7 +624,8 @@ theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
     (hk.prod (hn.prod (hfree.prod hcoins))) hgates hinit simPropStep_polyTime
     (growth := fun x => 2 * (k x + 2) + 1) (hgrowth.polyBounded_length.mono fun x => by simp)
     (fun x ws gate _ => by
-      simp only [simPropStep, length_encList, List.map_append, List.sum_append, List.map_cons,
+      simp only [simPropStep, length_encList_eq_sum_map, List.map_append, List.sum_append,
+        List.map_cons,
         List.map_nil, List.sum_cons, List.sum_nil, encBits_apply]
       split
       · simp only [List.length_take]; omega

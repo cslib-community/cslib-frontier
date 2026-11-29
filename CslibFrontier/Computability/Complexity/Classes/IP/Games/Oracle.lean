@@ -262,7 +262,7 @@ private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ 
     ht hlist (encExtractState_mk_polyTime hp (.const []) (.const true)) hstep
     (fun x _ st => 6 * st.rem.length + (Interaction.encHistory st.hist).length ≤
       6 * (p x).length + 1)
-    (fun _ => by simp [Interaction.encHistory, encList_nil])
+    (fun _ => by simp [Interaction.encHistory])
     (fun x _ ⟨rem, hist, ok⟩ _ _ hs => by
       dsimp only [extractStep]
       split_ifs with hif

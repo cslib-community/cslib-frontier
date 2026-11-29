@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
+public import Cslib.Computability.Encoding.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -30,28 +31,25 @@ universe u v
 variable {α : Type u} {β : Type v}
 
 /-- `enc` with every encoded value framed. -/
-@[expose] public def encFramed (enc : α ↪ List Bool) : α ↪ List Bool :=
-  ⟨fun a => frame (enc a), fun _ _ h => enc.injective (frame_injective h)⟩
+public abbrev encFramed (enc : α ↪ List Bool) : α ↪ List Bool := Cslib.Encoding.encDelimited enc
 
 /-- Pairs encoded as the framed first component followed by the second component. -/
-@[expose] public def encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
-    α × β ↪ List Bool :=
-  ⟨fun p => frame (enc₁ p.1) ++ enc₂ p.2, fun _ _ h =>
-    Prod.ext (enc₁.injective (frame_append_inj h).1) (enc₂.injective (frame_append_inj h).2)⟩
+public abbrev encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) : α × β ↪ List Bool :=
+  Cslib.Encoding.encProd enc₁ enc₂
 
-@[simp]
+@[simp high, nolint simpNF]
 public lemma encFramed_apply (enc : α ↪ List Bool) (a : α) : encFramed enc a = frame (enc a) :=
   rfl
 
 variable {enc₁ : α ↪ List Bool} {enc₂ : β ↪ List Bool}
 
-@[simp]
+@[simp high, nolint simpNF]
 public lemma encPair_apply (p : α × β) : encPair enc₁ enc₂ p = frame (enc₁ p.1) ++ enc₂ p.2 :=
   rfl
 
 public lemma length_encPair (p : α × β) :
-    (encPair enc₁ enc₂ p).length = 2 * (enc₁ p.1).length + 1 + (enc₂ p.2).length := by
-  simp
+    (encPair enc₁ enc₂ p).length = 2 * (enc₁ p.1).length + 1 + (enc₂ p.2).length :=
+  Cslib.Encoding.length_encProd enc₁ enc₂ p
 
 public lemma length_le_encPair_left (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (p : α × β) :
     (enc₁ p.1).length ≤ (encPair enc₁ enc₂ p).length := by

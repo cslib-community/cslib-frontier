@@ -69,7 +69,7 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
   obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
   have he := BitString.length_of_mem_support_uniformList hke
   have hm := BitString.length_of_mem_support_uniformList hkm
-  simp [encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append, he, hm]
+  simp [he, hm]
   omega
 
 def headAdversary : WordCCA2Adversary where
@@ -101,8 +101,8 @@ theorem eval_headAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval (hybridDEMGame echoCipher fixedKeyGen fixedEncaps identityDecaps
       headAdversary bit (n + 1)) = PMF.pure bit := by
   cases bit <;> simp [hybridDEMGame, fixedKeyGen, fixedEncaps, echoCipher, cca2GameOn,
-    headAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encPair_apply,
-    encBits_apply, dropFrame_frame_append, List.replicate_succ]
+    headAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state,
+    List.replicate_succ]
 
 /-- There is no unconditional security conclusion: the middle game of the echo cipher exposes
 the challenge bit at every positive security parameter. -/
@@ -170,7 +170,7 @@ example (bit : Bool) : ProbComp.eval (echoCipher.ccaOneTimeGame
   · intro k hk msg hmsg ct hct
     exact (echoCipher_ctLen 0 k hk msg hmsg ct hct).le
   · intro k _ ct
-    simp [echoCipher, encOption_some, encBits_apply]
+    simp [echoCipher, encOption_some]
 
 /-- Reject a noncanonical alias with a nonempty KEM projection before making an external call. -/
 example : hybridDEMHandler echoCipher identityDecaps (fun _ ct => ct.length + 1)
@@ -190,7 +190,7 @@ theorem eval_prfKeyGen_zero {family : List Bool → List Bool → List Bool}
     let ke ← BitString.sampleList 0
     let km ← BitString.sampleList 0
     return encPair encBits encBits (ke, km)) = _
-  simp [BitString.sampleList, encPair_apply, encBits_apply, frame]
+  simp [BitString.sampleList]
 
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     [true] ∈ (ProbComp.eval (BitString.sampleList 1)).support ∧

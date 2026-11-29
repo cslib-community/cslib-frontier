@@ -561,10 +561,10 @@ theorem length_encNode_le {x₀ : C} {rows₀ : List Rw} {γ₀ : List ℕ} {x :
   simp only at hx₀ hpre hl hγ
   subst hx₀ hpre
   have h1 : (encList encRw rs).length ≤ (encList encRw (pre ++ rs)).length := by
-    simp only [length_encList, List.map_append, List.sum_append]
+    simp only [length_encList_eq_sum_map, List.map_append, List.sum_append]
     omega
   have h2 : (encList encNat γ).length ≤ (encList encNat γ₀).length := by
-    simp only [length_encList]
+    simp only [length_encList_eq_sum_map]
     exact sum_map_le_of_getD_le (fun a b hab => by
       change 2 * a.bits.length + 1 ≤ 2 * b.bits.length + 1
       rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]

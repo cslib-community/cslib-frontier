@@ -479,7 +479,7 @@ private theorem evens_odds_streamEmit (L : List Row) :
           (fun p => encList encRow (if p.1 then [p.2] else [])) b L := by
   match L with
   | [] => intro b; cases b <;> rfl
-  | [a] => intro b; cases b <;> simp [evens, odds, streamEmit, encList_cons, encList_nil]
+  | [a] => intro b; cases b <;> simp [evens, odds, streamEmit]
   | a :: b' :: rest =>
     intro b
     have ih := evens_odds_streamEmit rest b
@@ -1523,7 +1523,7 @@ private theorem computableInO_hkInit :
       3 * (encTSP x).length := by
     intro x
     have hsum : (encList (encOption encNat) (noneRow x.dist.length)).length = x.dist.length := by
-      rw [noneRow, length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
+      rw [noneRow, length_encList_eq_sum_map, List.map_replicate, List.sum_replicate, smul_eq_mul]
       simp [encOption_none]
     change (encList (encOption encNat) (noneRow x.dist.length)).length ≤ 3 * (encTSP x).length
     have := length_dist_le x
@@ -1536,7 +1536,7 @@ private theorem computableInO_hkInit :
     have hsum_rep : ∀ (m : ℕ) (r : Row),
         (encList encRow (List.replicate m r)).length = m * (2 * (encRow r).length + 1) := by
       intro m r
-      rw [length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
+      rw [length_encList_eq_sum_map, List.map_replicate, List.sum_replicate, smul_eq_mul]
     have h1 : (encList encRow
         ([row0 x.dist] ++ List.replicate (2 ^ k - 1) (noneRow x.dist.length))).length =
         2 * (encRow (row0 x.dist)).length + 1 +
@@ -1736,7 +1736,7 @@ private theorem computableInO_tmOptCost :
         listMax, List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, max_self,
         encList_nil, encUnary_apply, List.length_replicate, encRow, List.length_nil]
       have hlen_st : (encHKState (([], 0), ([[]] : List Row))).length ≤ 12 := by
-        simp [encHKState, encPair_apply, encList_cons, encList_nil, encUnary_apply,
+        simp [encHKState, encUnary_apply,
           Turing.MultiTapeTM.frame, encRow]
       omega
     | succ n =>

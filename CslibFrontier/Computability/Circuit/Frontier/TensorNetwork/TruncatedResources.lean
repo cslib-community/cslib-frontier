@@ -96,7 +96,7 @@ private theorem length_encDescribed {T' : Type} (encT' : T' ↪ List Bool)
 /-- A binary-digit point has at most three bits per coordinate. -/
 private theorem length_encList_digits_le (e k : ℕ) :
     (encList encNat (FastContraction.digits e k)).length ≤ 3 * e := by
-  rw [length_encList]
+  rw [length_encList_eq_sum_map]
   have h := List.sum_le_length_nsmul
     ((FastContraction.digits e k).map fun a => 2 * (encNat a).length + 1) 3 fun x hx => by
       obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
@@ -115,7 +115,8 @@ private theorem length_encList_spec_le (vs : List (List ℕ × T)) (d : ℕ × �
   induction vs with
   | nil => simp
   | cons v vs ih =>
-    enc_len [length_encList, List.map_cons, List.map_map, List.sum_cons, Function.comp_def,
+    enc_len [length_encList_eq_sum_map, List.map_cons, List.map_map, List.sum_cons,
+      Function.comp_def,
       add_one_mul] at ih ⊢
 
 /-- **The size of a call.** The input of the contraction at a digit point is at most

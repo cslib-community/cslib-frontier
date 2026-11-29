@@ -63,7 +63,7 @@ enc_structure encInput : Input where
 
 /-- The offset returned by initialization selects exactly the original raw seed. -/
 theorem drop_seed (x : Input) : (encInput x).drop (load x).offset = x.seed := by
-  simp [load, encInput_apply, encInputFields, encPair_apply, encBits_apply]
+  simp [load, encInput_apply, encInputFields]
 
 /-- Native initialization uses workspace linear in the encoded binary header length,
 independently of the seed suffix. -/

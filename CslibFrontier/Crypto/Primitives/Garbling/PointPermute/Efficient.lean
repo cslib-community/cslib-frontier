@@ -147,7 +147,7 @@ private theorem evalGate_step :
 private theorem length_evalGate_le (k w : ℕ) (body : List Bool) (labels : List (List Bool))
     (g : ℕ) : (encList encBits (evalGate family k w body labels g)).length ≤
       (encList encBits labels).length + (2 * (k + 2) + 1) := by
-  simp only [evalGate, length_encList, List.map_append, List.sum_append, List.map_cons,
+  simp only [evalGate, length_encList_eq_sum_map, List.map_append, List.sum_append, List.map_cons,
     List.map_nil, List.sum_cons, List.sum_nil, encBits_apply]
   rw [List.length_zipWith, BitString.length_listRow]
   omega

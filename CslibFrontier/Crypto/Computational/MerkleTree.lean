@@ -390,7 +390,7 @@ def isDigestPair (ℓ : ℕ) (x : List Bool) : Bool :=
 /-- A pairing is a digest pair exactly when both components have `ℓ` bits. -/
 theorem isDigestPair_encPair (ℓ : ℕ) (l r : List Bool) :
     isDigestPair ℓ (encPair encBits encBits (l, r)) = (l.length == ℓ && r.length == ℓ) := by
-  simp [isDigestPair, encPair_apply]
+  simp [isDigestPair]
 
 /-- The digest pairs are exactly the pairings of two `ℓ`-bit words. -/
 theorem isDigestPair_eq_true_iff {ℓ : ℕ} {x : List Bool} :

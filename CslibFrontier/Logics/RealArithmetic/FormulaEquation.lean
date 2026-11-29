@@ -443,11 +443,11 @@ private def mulTag : List Bool := frame (encTermToken TermToken.mul)
 
 private theorem encTerm_add {n : ℕ} (a b : Term n) :
     encTerm n (.add a b) = addTag ++ (encTerm n a ++ encTerm n b) := by
-  simp [addTag, encTerm_apply, encTerm_tokens, encList_append, encList_cons]
+  simp [addTag, encTerm_apply, encTerm_tokens, encList_append]
 
 private theorem encTerm_mul {n : ℕ} (a b : Term n) :
     encTerm n (.mul a b) = mulTag ++ (encTerm n a ++ encTerm n b) := by
-  simp [mulTag, encTerm_apply, encTerm_tokens, encList_append, encList_cons]
+  simp [mulTag, encTerm_apply, encTerm_tokens, encList_append]
 
 private theorem encTerm_const {n : ℕ} (z : ℤ) :
     encTerm n (.const z) = encTerm 0 (.const z) :=

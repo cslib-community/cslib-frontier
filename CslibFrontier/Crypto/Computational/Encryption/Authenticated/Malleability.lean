@@ -246,11 +246,11 @@ private theorem take_encOption_replicate_beq {n : ℕ} (target bit : Bool)
     (hn : bit = true ∨ 1 ≤ n) :
     (List.take (n + 1) (encOption encBits (some (List.replicate n (cond target bit !bit)))) ==
       encOption encBits (some (List.replicate n target))) = bit := by
-  rw [List.take_of_length_le (by simp [encOption_some, encBits_apply])]
+  rw [List.take_of_length_le (by simp [encOption_some])]
   rcases hn with rfl | hn
   · cases target <;> simp
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    cases target <;> cases bit <;> simp [encOption_some, encBits_apply]
+    cases target <;> cases bit <;> simp [encOption_some]
 
 /-- The mauling distinguisher outputs the challenge bit with probability `1` in world `bit`, for
 `bit = true` or `n ≥ 1`, when on every honest key and ciphertext of `bit^n` the mauled word differs

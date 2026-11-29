@@ -528,7 +528,7 @@ theorem computableInPolyTime_mulX {p : α → ℕ} {fl c : α → List ℕ}
 `e (2 p + 1)` long in binary. -/
 theorem length_encList_le {p e : ℕ} {c : List ℕ} (hlen : c.length = e)
     (hlt : ∀ x ∈ c, x < 2 ^ p) : (encList encNat c).length ≤ e * (2 * p + 1) := by
-  rw [length_encList]
+  rw [length_encList_eq_sum_map]
   calc (c.map fun x => 2 * (encNat x).length + 1).sum
       ≤ (c.map fun x => 2 * (encNat x).length + 1).length • (2 * p + 1) :=
         List.sum_le_length_nsmul _ _ fun n hn => by

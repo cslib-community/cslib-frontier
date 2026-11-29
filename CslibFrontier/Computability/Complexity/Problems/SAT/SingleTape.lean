@@ -113,7 +113,8 @@ private theorem dataLength_le (k : ℕ) :
 private theorem satEqualityFamilyLength_eq (k : ℕ) :
     satEqualityFamilyLength k = 44 * dataLength k := by
   have framed : 2 * (encClause encNat tautology).length + 1 = 21 := by decide
-  simp only [satEqualityFamilyLength, padding, encCNF, length_encList, List.map_replicate,
+  simp only [satEqualityFamilyLength, padding, encCNF, length_encList_eq_sum_map,
+    List.map_replicate,
     List.sum_replicate, smul_eq_mul]
   change 2 * dataLength k + 2 * dataLength k * (2 * (encClause encNat tautology).length + 1) = _
   rw [framed]
@@ -166,7 +167,7 @@ theorem singleTape_sat_clock_lower {Symbol : Type} [Inhabited Symbol] [Fintype S
     omega
   have hmid : 2 * m ≤ middle.length := by
     change 2 * m ≤ (encCNFOver encNat (List.replicate (2 * m) tautology)).length
-    rw [encCNFOver, length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
+    rw [encCNFOver, length_encList_eq_sum_map, List.map_replicate, List.sum_replicate, smul_eq_mul]
     exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   have bound := SingleTapeTM.crossing_foolingSet_bit_bound decides
     (Communication.isFoolingSet_equality (Finset.univ : Finset (Fin k → Bool)))

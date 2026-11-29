@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -167,7 +168,7 @@ theorem decode_inSpace :
     have hc := length_encNat_le_self i
     have hout : (encList encBool ((List.range i).map (fun j => bit q j))).length =
         3 * i := by
-      simp [length_encList, List.map_map, Function.comp_def, encBool_apply, Nat.mul_comm]
+      simp [length_encList_encBool, -length_encList]
     simp only [encWork, length_encPair, Nat.zero_add, List.nil_append] at ⊢
     rw [hout]
     enc_len at hl

@@ -465,7 +465,8 @@ theorem length_le_of_mem_support_replyStepWord {len : ℕ} {req : List Bool}
   unfold replyStepWord at hnext
   obtain ⟨reply, hreply, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
   obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-  simp only [length_encList, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+  simp only [length_encList_eq_sum_map, List.map_append, List.sum_append, List.map_cons,
+    List.map_nil,
     List.sum_cons, List.sum_nil, encBits_apply, List.length_take]
   omega
 

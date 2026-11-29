@@ -237,7 +237,7 @@ theorem distHard_problem : DistHard DistNP problem := by
       omega
     have hpair (v : List Bool) :
         frame (code num den x) ++ v = encPair encBits encBits (code num den x, v) := by
-      simp [encPair_apply]
+      simp
     constructor
     · intro hx
       obtain ⟨w, hw, hVw⟩ := (hVer x).mp hx

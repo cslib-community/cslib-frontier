@@ -90,7 +90,7 @@ theorem exists_length_encList_shortMembers_le (hS : S ∈ SPARSE encBits) :
           have := (mem_shortMembers.mp hw).2
           simp only [encBits_apply]
           omega
-  rw [length_encList]
+  rw [length_encList_eq_sum_map]
   calc _ ≤ (shortMembers S n).length * (2 * n + 1) := hsum
     _ ≤ c * (n + 1) ^ d * (2 * (n + 1)) := Nat.mul_le_mul (hcensus n) (by omega)
     _ = 2 * c * (n + 1) ^ (d + 1) := by ring

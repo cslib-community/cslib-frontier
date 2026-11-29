@@ -550,10 +550,10 @@ theorem computableInTimeAndSpace_boundedPrefix
     let N := cap a + 1
     let L := u.length
     let inp := encPair encA encBits (a, raw)
-    have hinp : inp = frame u ++ raw := by simp [inp, encPair_apply, encBits_apply, u]
+    have hinp : inp = frame u ++ raw := by simp [inp, u]
     have hNle : N ≤ capBound L := by
       simpa [encUnary_apply, N, L, u, capBound] using (htmC a).length_output_le
-    have hlenFrame : (frame u).length = 2 * L + 1 := by simp [length_frame, u, L]
+    have hlenFrame : (frame u).length = 2 * L + 1 := by simp [u, L]
     let ws₀ : Fin K → List Bool := fun _ => []
     let ws₁ : Fin K → List Bool := Function.update ws₀ tV (frame u)
     let ws₂ : Fin K → List Bool := Function.update ws₁ tU u
@@ -640,7 +640,7 @@ theorem computableInTimeAndSpace_boundedPrefix
           have hneU : embV kU kC kV j ≠ tU := Fin.ne_of_val_ne (by dsimp [tU]; omega)
           simp [ws₄, ws₃, ws₂, ws₁, ws₀, Function.update_of_ne hneV, Function.update_of_ne hneCap,
             Function.update_of_ne hneU])
-        (by simp [embV_input, ws₄, tV, encPair_apply, encBits_apply, u])
+        (by simp [embV_input, ws₄, tV, u])
       simpa [encPair_apply, encBits_apply, u] using
         (hslice.words (fun _ => rfl) fun _ _ _ h => h).freezeInput inp p₂
     have hcomp := (hspec1.seq (hspec2.seq (hspec3.seq (hspec4.seq hspec5)))).congr

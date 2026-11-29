@@ -443,7 +443,7 @@ private theorem ne_nil_and_encode_smul_eq_of_mem_support_retry
       OracleComp.supportWith_pure, Set.mem_singleton_iff] at hout'
     obtain ⟨σ, -, guess, -, rfl⟩ := hout'
     have hσ := Nat.mod_lt σ (F.prime_order d).pos
-    rw [Ne, Nat.bits_eq_nil_iff]
+    rw [Ne, Nat.bits_eq_nil]
     omega
   · have htest : F.smul (d, ofBits out', F.encode d (F.generator d)) = w := by simpa using hb
     rwa [F.smul_encode] at htest

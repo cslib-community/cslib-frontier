@@ -198,7 +198,7 @@ example {α β γ : Type} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
 open Lean in
 run_meta do
   let env ← getEnv
-  for l in Cslib.Tactic.GrowthPoly.certificateLemmas ++ [Cslib.Tactic.GrowthPoly.encListLemma] do
+  for l in Cslib.Tactic.GrowthPoly.certificateLemmas do
     let some i := env.getModuleIdxFor? l.name | throwError "{l.name} is not imported"
     let home := env.header.moduleNames[i.toNat]!
     unless home == l.module do throwError "{l.name} is proved in {home}, not {l.module}"

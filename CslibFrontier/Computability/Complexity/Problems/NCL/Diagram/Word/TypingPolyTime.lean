@@ -126,8 +126,7 @@ private theorem length_encColor (c : Color) : (encColor c).length = 1 := by
 
 private theorem length_encColors (cs : List Color) :
     (encList encColor cs).length = 3 * cs.length := by
-  rw [length_encList]
-  simp [length_encColor, Nat.mul_comm]
+  simp [length_encColor]; omega
 
 private abbrev encTypes := encOption (encList encColor)
 

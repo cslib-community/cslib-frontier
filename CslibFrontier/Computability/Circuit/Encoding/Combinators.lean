@@ -754,7 +754,7 @@ private theorem codeMass_le_encoding {Op : Type} (encOp : Op ↪ List Bool)
     (c : List (Op × List ℕ) × List ℕ) : codeMass c ≤ (encCode encOp c).length := by
   have hg : (c.1.map fun gate => gate.2.length + 1).sum ≤
       (encList (encGate encOp) c.1).length := by
-    rw [length_encList]
+    rw [length_encList_eq_sum_map]
     apply List.sum_le_sum
     intro gate _
     have := length_le_length_encList encNat gate.2

@@ -263,9 +263,9 @@ example : ∃ c, ComputableInTimeAndSpace repeatedWord (encPair encBits encUnary
   obtain ⟨c, hc⟩ := copyWord.iterate_unary_stream_sum copyWord copyWord
     (R := fun x _ => 10 * x.1.length + 17) (Q := fun _ => 0)
     (B := fun x => x.1.length)
-    (fun x i hi => by simp [encBits_apply]; omega)
+    (fun x i hi => by simp; omega)
     (fun x i hi => by omega)
-    (fun x i hi => by simp [encBits_apply])
+    (fun x i hi => by simp)
   refine ⟨c, ?_⟩
   unfold repeatedWord
   simpa [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.add_assoc] using hc

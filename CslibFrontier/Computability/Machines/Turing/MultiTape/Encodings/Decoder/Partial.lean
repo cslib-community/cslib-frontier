@@ -124,7 +124,7 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
     (fun word => (left.decode (unframe word)).elim none fun a =>
       (right.decode (dropFrame word)).map fun b => (a, b))
     (fun value => by
-      simp [unframe_frame_append, dropFrame_frame_append])
+      simp)
     (by
       have hleft := left.computable.comp
         Internal.DecoderWords.unframe_degree.computableInPolyTime

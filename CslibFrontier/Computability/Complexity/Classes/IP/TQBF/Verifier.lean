@@ -439,7 +439,7 @@ private theorem length_encVState_push_le (st : VState) (entries : List Claim) (b
   have htok := length_encList_sublist encArithToken st.tokens.tail_sublist
   have hstk := length_encList_sublist encClaim st.claims.tail_sublist
   have hentry : (encList encClaim entries).length ≤ 2 * (2 * B + 1) := by
-    rw [length_encList]
+    rw [length_encList_eq_sum_map]
     calc (entries.map fun e => 2 * (encClaim e).length + 1).sum
         ≤ (entries.map fun _ => 2 * B + 1).sum :=
           List.sum_le_sum fun e he => by have := hentries e he; omega

@@ -205,7 +205,7 @@ theorem length_encTable {table : Cslib.Logic.PL.CSP.Table} (h : table.wellFormed
       table.rows.length * (6 * table.arity + 1) := by
   have hrows : (encList (encList encBool) table.rows).length =
       table.rows.length * (6 * table.arity + 1) := by
-    rw [length_encList]
+    rw [length_encList_eq_sum_map]
     calc
       _ = (table.rows.map fun _ => 6 * table.arity + 1).sum := by
         congr 1

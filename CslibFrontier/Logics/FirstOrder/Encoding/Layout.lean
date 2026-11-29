@@ -68,7 +68,7 @@ theorem drop_tableStart (a : EncodedStructure) (i : ℕ) :
     (encStructure a).drop (tableStart a i) = (a.2.drop i).flatMap frame := by
   have h : a.2.flatMap frame = (a.2.take i).flatMap frame ++ (a.2.drop i).flatMap frame := by
     rw [← List.flatMap_append, List.take_append_drop]
-  rw [encStructure_eq, tableStart, ← List.drop_drop, List.drop_left' (by simp [length_frame]), h]
+  rw [encStructure_eq, tableStart, ← List.drop_drop, List.drop_left' (by simp), h]
   exact List.drop_left' (length_flatMap_frame _)
 
 /-- Indexing `encStructure a` at `tableStart a i + q` reads position `q` in the framed tables
@@ -128,7 +128,7 @@ theorem getElem?_encStructure_two_mul {a : EncodedStructure} {k : ℕ} (hk : k <
 /-- The terminator of the cardinality. -/
 theorem getElem?_encStructure_two_mul_card (a : EncodedStructure) :
     (encStructure a)[2 * a.1]? = some false := by
-  rw [encStructure_eq, List.getElem?_append_left (by simp [length_frame])]
+  rw [encStructure_eq, List.getElem?_append_left (by simp)]
   simpa using getElem?_frame_two_mul_length (List.replicate a.1 true)
 
 private theorem flatMap_frame_drop {a : EncodedStructure} {i : ℕ} (hi : i < a.2.length) :
@@ -155,7 +155,7 @@ theorem getElem?_encStructure_tableStart_two_mul_length {a : EncodedStructure} {
     (hi : i < a.2.length) :
     (encStructure a)[tableStart a i + 2 * a.2[i].length]? = some false := by
   rw [getElem?_encStructure_tableStart_add, flatMap_frame_drop hi,
-    List.getElem?_append_left (by simp [length_frame]), getElem?_frame_two_mul_length]
+    List.getElem?_append_left (by simp), getElem?_frame_two_mul_length]
 
 /-- Nothing follows the last table. -/
 theorem getElem?_encStructure_tableStart_length_add (a : EncodedStructure) (q : ℕ) :
@@ -166,7 +166,7 @@ theorem getElem?_encStructure_tableStart_length_add (a : EncodedStructure) (q : 
 theorem getElem?_encStructure_tableStart_isSome {a : EncodedStructure} {i : ℕ}
     (hi : i < a.2.length) : ((encStructure a)[tableStart a i]?).isSome := by
   rw [← Nat.add_zero (tableStart a i), getElem?_encStructure_tableStart_add, flatMap_frame_drop hi]
-  simp [length_frame]
+  simp
 
 /-! ### Prefixes through the first tables -/
 

@@ -181,7 +181,7 @@ example {α β : Type} {f : α → β} {encIn : α ↪ List Bool} {encOut : β �
         · norm_num
         · rw [pow_succ]; nlinarith
     have h := hl (List.replicate (2 ^ (c + 2)) true)
-    simp only [encBits, id, Function.Embedding.refl_apply, List.length_replicate,
+    simp only [encBits_apply, id, List.length_replicate,
       Nat.log2_two_pow] at h
     nlinarith [key c]
 

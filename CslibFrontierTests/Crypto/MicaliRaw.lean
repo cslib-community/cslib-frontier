@@ -163,7 +163,7 @@ example :
   let tBound : ℕ → ℕ := fun u => ct * (u + 1) ^ dt
   let sBound : ℕ → ℕ := fun u => cs * (u + 1) ^ ds
   refine ⟨k, State, hfin, tm, tBound, sBound, by fun_prop, by fun_prop, fun m x N => ?_⟩
-  have henc : (encBits x).length = x.length := by simp [encBits_apply]
+  have henc : (encBits x).length = x.length := by simp
   have hp := hrun m x (List.replicate N true)
   have ht_le : t0 (m + (encBits x).length) ≤ tBound (m + x.length) :=
     (htle _).trans (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (by omega) dt))

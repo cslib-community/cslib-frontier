@@ -114,7 +114,7 @@ private theorem paddingProgram_isOraclePPT :
       ((ComputableInPolyTime.fst encUnary (encFinite Unit)).polyBounded)
       (fun p state next hnext => by
         rw [paddingStep_support p state next hnext]
-        simp [encBits_apply, List.length_append, Nat.add_comm])
+        simp [List.length_append, Nat.add_comm])
   unfold paddingProgram
   apply hloop.bind_with
   apply IsOraclePPTOn.bind_with (middle := encBits)

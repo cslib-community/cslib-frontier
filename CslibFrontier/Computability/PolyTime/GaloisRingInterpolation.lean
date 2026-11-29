@@ -298,7 +298,7 @@ theorem length_encList_le_of_small {c : List ℕ} (h : Small p fl c) :
 theorem length_encPoly_le {P : List (List ℕ)} {n : ℕ} (hlen : P.length ≤ n)
     (h : ∀ c ∈ P, Small p fl c) :
     (encPoly P).length ≤ n * (2 * (fl.length * (2 * (p + 1) + 1)) + 1) := by
-  rw [Turing.MultiTapeTM.length_encList]
+  rw [Turing.MultiTapeTM.length_encList_eq_sum_map]
   calc (P.map fun c => 2 * (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat c).length + 1).sum
       ≤ (P.map fun c => 2 * (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat c).length +
           1).length • (2 * (fl.length * (2 * (p + 1) + 1)) + 1) :=

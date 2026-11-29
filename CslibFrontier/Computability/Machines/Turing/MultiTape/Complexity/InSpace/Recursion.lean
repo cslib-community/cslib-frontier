@@ -162,7 +162,7 @@ def cost (l : List φ) : ℕ := (l.map fun g => (encF g).length + 1).sum
 
 /-- The encoded list of waiting frames is within twice their cost. -/
 theorem length_encList_le (l : List φ) : (encList encF l).length ≤ 2 * cost encF l := by
-  rw [length_encList]
+  rw [length_encList_eq_sum_map]
   induction l with
   | nil => simp [cost]
   | cons g l ih =>
@@ -295,7 +295,7 @@ theorem length_encRegisters_le {d : φ} {M m : ℕ} {s : Registers φ β}
     (encRegisters φ β encF encB s).length ≤ 6 * M + 4 * K + 4 * (encF d).length + 10 := by
   rcases h with ⟨rfl, hres, -⟩ | ⟨-, -, hK, -, hf, ho, -⟩
   · simp only [encRegisters_apply, encRegistersFields, length_encPair, encOption_some,
-      List.length_cons, length_encList, List.map_nil, List.sum_nil, encBool_apply,
+      List.length_cons, length_encList_eq_sum_map, List.map_nil, List.sum_nil, encBool_apply,
       List.length_nil]
     omega
   · have hl := length_encList_le encF s.callers

@@ -134,7 +134,8 @@ theorem computableInPolyTime_selectBelow :
     (fun q consumed state hprefix h => by
       have hsub := ((h.2.trans hprefix.sublist).map fun a => 2 * (encUnary a).length + 1)
       have := hsub.sum_le_sum (fun _ _ => Nat.zero_le _)
-      simp only [length_encPair, length_encList, encUnary_apply, List.length_replicate] at this ⊢
+      simp only [length_encPair, length_encList_eq_sum_map, encUnary_apply,
+        List.length_replicate] at this ⊢
       omega)).1
   simpa only [Function.comp_def, foldl_selectStep, List.nil_append] using
     (snd encUnary (encList encUnary)).comp h
@@ -235,7 +236,7 @@ private theorem computableInPolyTime_mixedDigit_degreePrimes :
     fun_prop
   have hprod := computableInPolyTime_prod_of_le htake
     (fun q p hp => (prime_of_mem_degreePrimes (List.mem_of_mem_take hp)).2.2.pos)
-    (B := fun q => q.1.1 + 1) (.of_forall_le 1 1 fun q => by simp [encPair_apply]; omega)
+    (B := fun q => q.1.1 + 1) (.of_forall_le 1 1 fun q => by simp; omega)
     (fun q => by
       refine le_trans ?_ (prod_degreePrimes_le q.1.1)
       rw [← List.prod_take_mul_prod_drop (degreePrimes q.1.1) q.2]
@@ -338,7 +339,7 @@ private theorem computableInPolyTime_esymmCoords : ComputableInPolyTime
         simp)
     (size := fun p => p.1.2 * (2 * p.1.1.length + 1)) hsize.polyBounded
     (fun p consumed state _ h => by
-      rw [length_encList, ← h.1]
+      rw [length_encList_eq_sum_map, ← h.1]
       refine (List.sum_le_length_nsmul _ (2 * p.1.1.length + 1) fun x hx => ?_).trans ?_
       · simp only [List.mem_map] at hx
         obtain ⟨e, he, rfl⟩ := hx

@@ -50,7 +50,7 @@ namespace Turing.MultiTapeTM.Internal.NativeCompiler
     NativeCompiler List.isEmpty (encList enc) encTest :=
   (boolToTest.comp
     (isEmpty.ofInputEq (fun list => encList enc list) fun _ => rfl)).ofOutputEq fun list => by
-      cases list <;> simp [encList_cons]
+      cases list <;> simp
 
 /-- Emit the first framed list element as a raw payload word. On the empty list this emits the
 frame parser's total empty-word result, which is replaced by `listHeadD`. -/
@@ -65,7 +65,7 @@ frame parser's total empty-word result, which is replaced by `listHeadD`. -/
     NativeCompiler (fun list : List Alpha => list.headD default) (encList enc) enc := by
   let fallback := const (encList enc) encBits (enc default)
   exact (ite (listIsEmpty enc) fallback (listHeadPayload enc)).ofOutputEq fun list => by
-    cases list <;> simp [encList_cons, unframe_frame_append]
+    cases list <;> simp
 
 /-- Unary-indexed list access, including the direct suffix scan and total head default. -/
 @[expose] def listGetDUnary {Alpha : Type*} (default : Alpha)

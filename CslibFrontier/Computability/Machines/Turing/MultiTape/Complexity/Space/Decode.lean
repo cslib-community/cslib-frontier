@@ -158,7 +158,7 @@ theorem length_stackStep_le (state : Option Bool × StackTape Bool) (bit : Bool)
   · simp [stackStep, encOption_some, encBool_apply]
   · simp only [stackStep, length_encPair, encStackTape_apply, StackTape.cons_toList]
     split_ifs <;> cases bit <;>
-      simp [encOption_some, encBool_apply, encList_cons] <;> omega
+      simp [encOption_some, encBool_apply] <;> omega
 
 /-! ### Two-sided tapes and configurations -/
 

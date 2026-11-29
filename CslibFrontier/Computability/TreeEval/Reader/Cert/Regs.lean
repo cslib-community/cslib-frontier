@@ -236,7 +236,7 @@ theorem mapEqOne_inSpace :
       (budget_const (encB := encNat) 1))
     have h := ComputableInSpace.append ((fst encBits encNat).weaken hl) he
       (g := fun q : List Bool × ℕ => q.1 ++ [q.2 == 1]) (encD := encBits) fun q => by
-        cases hq : q.2 == 1 <;> simp_all [encBits_apply, encBool_apply]
+        cases hq : q.2 == 1 <;> simp_all [encBool_apply]
     exact h.weaken (.of_le fun _ => by omega)
   have hlen (l : List ℕ) (i : ℕ) (_ : i ≤ l.length) :
       (encBits ((l.take i).foldl (fun acc v => acc ++ [v == 1]) [])).length ≤

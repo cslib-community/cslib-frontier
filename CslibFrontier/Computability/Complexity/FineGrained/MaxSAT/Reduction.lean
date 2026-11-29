@@ -1078,7 +1078,7 @@ theorem computableInPolyTime_optimizeWith {solve : CNF ℕ → Bool}
       (step := fun p bits => p.1.recoverStep solve p.2 bits)
       (ComputableInPolyTime.id'.prod hoptU) hnv (const [])
       (computableInPolyTime_structRecoverStep hpoly) hnv.polyBounded
-      (fun F i hi => by simp [encBits_apply, StructInstance.length_iterate_recoverStep, hi])
+      (fun F i hi => by simp [StructInstance.length_iterate_recoverStep, hi])
   exact encStructSolution_mk_polyTime (unary_to_binary.comp hoptU) hrec
 
 /-- **Class-level MAX-SAT witness optimization:** if `KSAT k ∈ P encCNF` (`3 ≤ k`), then both the

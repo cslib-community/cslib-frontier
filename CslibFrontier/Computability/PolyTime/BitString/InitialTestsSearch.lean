@@ -220,7 +220,7 @@ private theorem equivFin_symm_eq_zero_iff {width : ℕ} (k : Fin (2 ^ width)) :
     val_equivFin_false]
 private theorem length_encList_listRows (count width : ℕ) (word : List Bool) :
     (encList encBits (listRows count width word)).length = count * (2 * width + 1) := by
-  simp only [length_encList, listRows, List.map_map, Function.comp_def, encBits_apply,
+  simp only [length_encList_eq_sum_map, listRows, List.map_map, Function.comp_def, encBits_apply,
     length_listRow, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
 private abbrev allPositiveIndices {γ : Type} (width : ℕ) (ctx : γ) (initOk : Bool)
     (test : γ → ℕ → Bool) : Bool :=

@@ -61,7 +61,7 @@ enc_structure encMulInput : MulInput where
 
 private theorem coefficients_length (a : List Bool) :
     (encCoefficients a).length = 3 * a.length := by
-  simp [encCoefficients, length_encList, encBool_apply, Nat.mul_comm]
+  simp [encCoefficients]; omega
 
 private theorem zipFold_length (f : Bool → Option Bool → Option Bool) (p : Bool)
     (a b : List Bool) :

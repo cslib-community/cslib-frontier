@@ -159,8 +159,8 @@ theorem polyTime_enumList_listMaskCount_pair :
   refine ComputableInPolyTime.bitsEnumList (by fun_prop)
     (size := fun L => (16 * L ^ 5 + 2) * (16 * L ^ 5 + 3)) (by fun_prop) ?_
   refine fun p => enumList_listMaskCount_budget ?_ ?_
-  · simp [encPair_apply, encUnary_apply]; omega
-  · simp [encPair_apply, encUnary_apply]
+  · simp [encUnary_apply]; omega
+  · simp [encUnary_apply]
 
 private theorem comp_prod_eq {α β γ δ : Type*} (f : β → γ → δ) (g : α → β) (h : α → γ) :
     ((fun p : β × γ => f p.1 p.2) ∘ fun a => (g a, h a)) = fun a => f (g a) (h a) :=

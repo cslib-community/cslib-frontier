@@ -145,7 +145,7 @@ theorem PolyTimeReducible.mem_NPPoly (h : PolyTimeReducible enc encB A B)
     fun a => ?_⟩
   · refine PolynomiallyBounded.mono_of_le (g := fun n =>
       (q.eval n + 1) * (2 * (c * (q.eval n + 1) ^ d) + 1)) (by fun_prop) fun n => ?_
-    simp only [adv', length_encList, List.map_map, Function.comp_def]
+    simp only [adv', length_encList_eq_sum_map, List.map_map, Function.comp_def]
     refine sum_map_range_le adv _ _ fun m hm => (hcd m).trans ?_
     exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
   · have hlt : (encB (f a)).length < ((List.range (q.eval (enc a).length + 1)).map adv).length := by

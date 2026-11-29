@@ -130,7 +130,8 @@ theorem PolyTimePTTReducible.mem_NP {L : Set α} {B : Set β}
     fun a ha => ⟨canonicalWitnesses hVspec r q a, ?_, ?_⟩
   · simpa only [check, hcanonical a] using (hL a).1 ha
   · refine (?_ : _ ≤ bound a).trans (hp a)
-    simp only [bound, length_encList, canonicalWitnesses, List.map_map, List.length_flatMap,
+    simp only [bound, length_encList_eq_sum_map, canonicalWitnesses, List.map_map,
+      List.length_flatMap,
       List.length_range]
     refine List.sum_le_sum fun i _ => ?_
     by_cases hqB : q (a, i) ∈ B

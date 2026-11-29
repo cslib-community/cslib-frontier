@@ -58,7 +58,7 @@ module certifies its resources.
   Proposition 6.4 (pp. 43–44) and Appendix A (pp. 44–47).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 

@@ -106,7 +106,7 @@ theorem length_encoding_compileFrame_le {F : Frame} (hF : BoundedEndpoints F) :
     (XORSAT.encoding (compileFrame F)).length ≤
       F.segments.length ^ 2 *
         (32 * (Nat.log2 (F.segments.length * F.vertexCount) + 1) + 21) := by
-  rw [XORSAT.encoding, length_encList]
+  rw [XORSAT.encoding, length_encList_eq_sum_map]
   calc
     _ ≤ ((compileFrame F).map fun _ =>
         32 * (Nat.log2 (F.segments.length * F.vertexCount) + 1) + 21).sum :=

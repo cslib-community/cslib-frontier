@@ -183,7 +183,7 @@ theorem computableInPolyTime_componentVertices :
     (init := fun p => [p.2]) (step := componentStep)
     (by fun_prop) (by fun_prop) (by fun_prop)
     componentStep_polyTime hv.polyBounded_length fun p state => ?_
-  simp only [componentStep, encList_append, List.length_append, length_encList]
+  simp only [componentStep, encList_append, List.length_append, length_encList_eq_sum_map]
   exact Nat.add_le_add_left
     ((List.filter_sublist.map (fun n : ℕ => 2 * (encNat n).length + 1)).sum_le_sum (by simp)) _
 

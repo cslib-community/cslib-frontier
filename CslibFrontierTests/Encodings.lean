@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!
@@ -16,6 +18,56 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFa
 namespace CslibFrontierTests.Encodings
 
 open Turing.MultiTapeTM
+
+/-! ### The encoded words agree with the definitions that `Cslib.Encoding` replaced -/
+
+section FormerDefinitions
+
+variable {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
+
+/-- The former `unframe`. -/
+def formerUnframe : List Bool → List Bool
+  | true :: b :: v => b :: formerUnframe v
+  | _ => []
+
+/-- The former `dropFrame`. -/
+def formerDropFrame : List Bool → List Bool
+  | true :: _ :: v => formerDropFrame v
+  | false :: v => v
+  | _ => []
+
+-- Every word, including words that are not codes, is read as before.
+theorem unframe_eq_formerUnframe : ∀ w, unframe w = formerUnframe w
+  | [] | [true] | false :: _ => by simp [formerUnframe]
+  | true :: b :: v => by simp [formerUnframe, unframe_eq_formerUnframe v]
+
+theorem dropFrame_eq_formerDropFrame : ∀ w, dropFrame w = formerDropFrame w
+  | [] | [true] | false :: _ => by simp [formerDropFrame]
+  | true :: b :: v => by simp [formerDropFrame, dropFrame_eq_formerDropFrame v]
+
+example (w : List Bool) : frame w = w.flatMap (fun b => [true, b]) ++ [false] := rfl
+
+example (a : α) : encFramed e₁ a = frame (e₁ a) := rfl
+
+example (p : α × β) : encPair e₁ e₂ p = frame (e₁ p.1) ++ e₂ p.2 := rfl
+
+example {γ : α → Type} (e : ∀ a, γ a ↪ List Bool) (x : Σ a, γ a) :
+    encSigma e₁ e x = frame (e₁ x.1) ++ e x.1 x.2 := rfl
+
+example (l : List α) : encList e₁ l = l.flatMap (frame ∘ e₁) := rfl
+
+example (x : α ⊕ β) :
+    encSum e₁ e₂ x = Sum.elim (fun a => false :: e₁ a) (fun b => true :: e₂ b) x := rfl
+
+example (n : ℕ) : encNat n = n.bits := rfl
+
+example (b : Bool) : encBool b = [b] := rfl
+
+example (w : List Bool) : encBits w = w := rfl
+
+example (u : Unit) : encUnit u = [] := rfl
+
+end FormerDefinitions
 
 example : frame [true, false] = [true, true, true, false, false] := rfl
 

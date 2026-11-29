@@ -167,8 +167,7 @@ encoded pair of bit strings. -/
 theorem kilianProverMsgDecoder_encPair_bits (root rawResp : List Bool) :
     kilianProverMsgDecoder.decode (encPair encBits encBits (root, rawResp)) =
       (root, kilianResponseDecoder.decode rawResp) := by
-  simp [kilianProverMsgDecoder, Decoder.pair, Decoder.bits, encPair_apply,
-    unframe_frame_append, dropFrame_frame_append]
+  simp [kilianProverMsgDecoder, Decoder.pair, Decoder.bits]
 
 /-! ### Deterministic transcript length cap and bounded-prefix verifier -/
 

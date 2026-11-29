@@ -74,7 +74,7 @@ private lemma isPPT_constWordAdv : LoRAdversaryOf.IsPPT encBits constWordAdv whe
   msg_length_le := ⟨4, 0, fun _ _ _ r hr => by
     simp only [constWordAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
     subst hr
-    simp [ChoiceOut.msgs, encPair_apply, encBits_apply]⟩
+    simp [ChoiceOut.msgs]⟩
 
 /-- Hybrid endpoint identities match left (`bit = false`) at `0` and right (`bit = true`) at
 `split ≥ Q n`. -/
@@ -220,7 +220,7 @@ theorem leak_not_wordLoRINDCPA :
       msg_length_le := ⟨4, 0, fun _ _ _ r hr => by
         simp only [adv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
         subst hr
-        simp [ChoiceOut.msgs, encPair_apply, encBits_apply]⟩ }
+        simp [ChoiceOut.msgs]⟩ }
   intro hsec
   have hneg := hsec adv hadv
   have hadv1 : ∀ n, Game.advantage

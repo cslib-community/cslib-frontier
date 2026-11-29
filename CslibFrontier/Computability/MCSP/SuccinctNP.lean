@@ -269,7 +269,7 @@ private theorem length_encList_rawSamples_ofFunction {n : ℕ} (f : BooleanFunct
   have hlen : ((BitString.enum n).filter (· ∈ S)).length = S.card := by
     have h := length_rawSamples (Instance.ofFunction f S s)
     rwa [rawSamples_ofFunction, List.length_map, card_samples_ofFunction] at h
-  rw [rawSamples_ofFunction, length_encList, List.map_map]
+  rw [rawSamples_ofFunction, length_encList_eq_sum_map, List.map_map]
   have hconst : ((fun a => 2 * (encPair encBits encBool a).length + 1) ∘
       fun y : BitString n => (List.ofFn y, f y)) = fun _ => 4 * n + 5 := by
     funext y
@@ -288,8 +288,7 @@ arity `n`, the sample count `S.card`, and the threshold `s`. -/
 
 private theorem card_samples_le_length_encList (x : Instance) :
     x.samples.card ≤ (encList (encPair encBits encBool) (rawSamples x)).length := by
-  simpa using SizedListEncoding.length_le (encA := encPair encBits encBool)
-    (encL := encList (encPair encBits encBool)) (rawSamples x)
+  simp
 
 private theorem arity_and_card_le_length_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
     x.arity ≤

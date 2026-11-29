@@ -63,7 +63,7 @@ theorem load_inSpace : ComputableInSpace load encInput (encLocated State encStat
 theorem drop_payload (x : Input) : (encInput x).drop (load x).offset = x.payload := by
   have hoff : (load x).offset = (frame (encContext x.context)).length := by simp [load]
   rw [hoff]
-  simp [encInput_apply, encInputFields, encPair_apply, encBits_apply]
+  simp [encInput_apply, encInputFields]
 
 /-- One fixed predecessor executor. Its dummy initial context is unused by `runFrom`:
 `entry` supplies the runtime context as data. -/

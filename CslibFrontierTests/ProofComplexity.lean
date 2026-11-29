@@ -110,7 +110,7 @@ private noncomputable def decodedWordsProofSystem : ProofSystem encBits Set.univ
 example : ¬ ∃ a w : List Bool, frame a ++ w = [] := by
   rintro ⟨a, w, h⟩
   have := congrArg List.length h
-  simp [length_frame] at this
+  simp at this
 
 private theorem decodedWordsProofSystem_nil : decodedWordsProofSystem [] = [] := by
   change (if ProofSystem.verifierAccepts bitsDecoder 0 (fun _ => true) [] then
