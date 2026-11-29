@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.CycleMinorDichotomy
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
 public import CslibFrontier.Probability.LogisticGrid
 import CslibFrontier.Probability.BernsteinUniform
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -19,16 +19,16 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 /-!
 # Pricing the cuts in the absence of ports
 
-In the no-ports case, the manuscript of #8623
-[Anonymous, Appendix A][Anonymous2026MultilinearCircuits] bounds the number `L` of cuts in a common
-list writing every Vandermonde minor table `T_C` as a sum of products:
-`log (2 L) = Ω(√d / log (2 d) ^ (5 / 4))`, the sharper form of its Proposition 12. This file proves
-that bound (`Cslib.Circuits.noPortsCutBound_of_noPortsSources`) from the statements it uses,
-collected in `Cslib.Circuits.NoPortsSources`. These are results of [OpenAI2026HamiltonianPermanent],
-taken as hypotheses, and the one-bias-per-site bound, which a later module of #8623
-proves from further results of that paper:
+In characteristic two without ports, the manuscript of #8623
+[Anonymous, Proposition 13][Anonymous2026MonotoneCNF] bounds the number `L` of cuts in a common list
+writing every Vandermonde minor table `T_C` as a sum of products:
+`log (2 L) = Ω(√d / log (2 d) ^ (5 / 4))` (`Cslib.Circuits.NoPortsCutBound`). This file proves that
+bound (`Cslib.Circuits.noPortsCutBound_of_noPortsSources`) from the statements it uses, collected in
+`Cslib.Circuits.NoPortsSources`. These are results of [OpenAI2026HamiltonianPermanent], taken as
+hypotheses, and the one-bias-per-site bound, which `Cslib.Circuits.biasBound_of_flagSources` proves
+from further results of that paper:
 
-* **the lamp certificate** (Theorems 6.1 and 7.1; Lemma 10 of the manuscript): sites `u_i` and, for
+* **the lamp certificate** (Theorems 6.1 and 7.1; Lemma 11 of the manuscript): sites `u_i` and, for
   each cut `j`, suppliers `z_{ji}` whose pairings `a_{ji}` with the sites satisfy
   `|a_{ji}| ≤ ‖z_{ji}‖`, `‖z_{ji}‖² = O(m + q)` and `∑ i, a_{ji} ≥ c d / √m`, where `m = log (2 d)`
   and `q = log (2 L)`;
@@ -40,11 +40,13 @@ proves from further results of that paper:
 * **the one-bias-per-site bound** (`Cslib.Circuits.BiasBound`): for biases `θ_i` independent and
   uniform on the `d²` midpoints of `[-M, M]`, `M = 100 m`, with probability at least `3/4` some
   Vandermonde minor table `T_C`, at distinct parameters, has weighted price at least
-  `S(θ) - B M log d`, where `S(θ) = ∑ i, A(1, θ_i)`. This is a variant of Lemma 11 of the
-  manuscript, which draws the biases from `d` midpoints and succeeds with probability `7/8`; both
-  follow from the flags of [OpenAI2026HamiltonianPermanent, Sections 9–10] by the same argument.
+  `S(θ) - B M log d`, where `S(θ) = ∑ i, A(1, θ_i)`. This is a variant of Lemma 12 of the
+  manuscript, which draws the biases from `d` midpoints and bounds the expected deficit by `O(m²)`;
+  both follow from the flags of [OpenAI2026HamiltonianPermanent, Sections 9–10] by the same
+  argument.
 
-The proof is that of Appendix A of the manuscript. Choose biases for which every cut saves
+The proof differs from the manuscript's, which averages the exponential moments of the transport
+cost over the biases. Here, choose biases for which every cut saves
 `τ ∑ i, a_{ji} h(θ_i)` in transport, where `h = ∂_r A(1, ·)` is the entropy
 (`Real.softplusEntropy`): its mean is `Ω(d / m^{3/2})` and Bernstein's inequality makes it fail for
 one cut with probability `e^{-Ω(d / (m² (m + q)))}`, so a union bound over the `L` cuts applies
@@ -61,16 +63,14 @@ while `q` is small. With `τ = m^{3/4} / √d` the second-order expansion of `A`
 ## Main results
 
 * `Cslib.Circuits.transportCost_supplyDistance_le`: the saving of one site.
-* `Cslib.Circuits.noPortsCutBound_of_noPortsSources`: the no-ports cut bound.
-* `Cslib.Circuits.exists_rpow_le_size_of_sources`: the lower bound for syntactically multilinear
-  circuits from the sources.
+* `Cslib.Circuits.noPortsCutBound_of_noPortsSources`: the no-ports cut bound from the sources.
 
 ## References
 
-* [Anonymous, *An Exponential Lower Bound for Syntactically Multilinear Circuits*, Lemmas 10 and 11,
-  Proposition 12 and Appendix A][Anonymous2026MultilinearCircuits]
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Theorems 6.1, 7.1 and
-  12.2, Lemmas 2.2 and 11.1][OpenAI2026HamiltonianPermanent]
+* [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
+  Circuits*, Lemmas 11 and 12 and Proposition 13][Anonymous2026MonotoneCNF]
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Theorems 6.1 and 7.1,
+  Lemmas 2.2 and 11.1][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -127,8 +127,8 @@ parameters `v`, is at most the transport cost of some cut plus `sharing √m q`,
         sharing * √(log (2 * d)) * log (2 * L)
 
 open scoped Classical in
-/-- **The one-bias-per-site bound**, a variant of
-[Anonymous, Lemma 11][Anonymous2026MultilinearCircuits] with `d²` grid points: for biases uniform on
+/-- **The one-bias-per-site bound**, a variant of [Anonymous, Lemma 12][Anonymous2026MonotoneCNF]
+with `d²` grid points and a bound in probability instead of in expectation: for biases uniform on
 the grid, with probability at least `3/4` some Vandermonde minor table, at distinct parameters `v`,
 has weighted price at least `S(θ) - B M log d`. -/
 @[expose] def BiasBound {K : Type*} [CommRing K] (d : ℕ) (B : ℝ)
@@ -427,10 +427,13 @@ private theorem eventually_mul_pow_le (A : ℝ) (k j : ℕ) (hj : 0 < j) :
 
 /-! ### The cut bound -/
 
-/-- **The no-ports cut bound** [Anonymous, Appendix A][Anonymous2026MultilinearCircuits]: the
-sources of `Cslib.Circuits.NoPortsSources` give `η √d ≤ log (2 d) ^ (5/4) log (2 L)` for every list
-of `L` balanced cuts writing every Vandermonde minor table as a sum of products, for every large
-even `d`. -/
+/-- **The cut bound from the sources.** This is not
+[Anonymous, Proposition 13][Anonymous2026MonotoneCNF], which works from the results of
+[OpenAI2026HamiltonianPermanent] themselves: the sources of `Cslib.Circuits.NoPortsSources`,
+adapted from those results, give `η √d ≤ log (2 d) ^ (5/4) log (2 L)` for every list of `L` balanced
+cuts writing every Vandermonde minor table as a sum of products, for every large even `d`. The
+proof uses Bernstein's inequality and a union bound over the cuts where the manuscript uses
+exponential moments. -/
 theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSources K) :
     NoPortsCutBound K := by
   obtain ⟨c, hc, Cr, hCr, Cs, hCs, B, hB, hcert⟩ := S
@@ -772,20 +775,5 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
   rw [hτT, add_mul, add_mul, hcost4] at hfinal
   nlinarith only [hfinal, hcost1, hcost2, hcost3, hF7, hy11, hy9, hA0, hCr, hc, hx0,
     mul_le_mul_of_nonneg_left hy9 hCr.le]
-
-/-- **The size bound from the sources.** This is not Theorem 1 of
-[Anonymous][Anonymous2026MultilinearCircuits]: over a field of characteristic two, it assumes the
-component bound adapted from HC Theorem 12.2, or the lamp certificate, weighted prices and
-one-bias-per-site bound of `Cslib.Circuits.NoPortsSources`. From either, for some `δ > 0` and every
-large even `d`, every syntactically multilinear arithmetic circuit computing the multilinear
-representative of the cycle-and-minor function on `N = d² + d + 1` bits has at least `2 ^ (N ^ δ)`
-gates. -/
-theorem exists_rpow_le_size_of_sources (K : Type) [Field K] [CharP K 2]
-    (h : PortsComponentBound K ∨ Nonempty (NoPortsSources K)) :
-    ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ d : ℕ in atTop, Even d →
-      ∀ A : Circuit (arithSignature K) (CycleMinor.inputs d) 1, A.IsSyntacticallyMultilinear →
-        A.ComputesMultilinear (cycleMinorFn d) →
-          (2 : ℝ) ^ ((CycleMinor.inputs d : ℝ) ^ δ) ≤ A.size :=
-  exists_rpow_le_size_of_measureBound K (h.imp id fun ⟨S⟩ => noPortsCutBound_of_noPortsSources S)
 
 end Cslib.Circuits
