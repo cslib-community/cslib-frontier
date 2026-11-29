@@ -15,6 +15,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Data.Int.GCD
 import Mathlib.Data.Nat.Prime.Basic
+import Mathlib.RingTheory.RootsOfUnity.Complex
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -117,36 +118,12 @@ theorem map_residueAggMatrixSq {R S : Type*} [Zero R] [One R] [Zero S] [One S]
 noncomputable def omegaRoot (N : ℕ) : ℂ :=
   Complex.exp (2 * Real.pi * Complex.I / (N : ℂ))
 
-theorem omegaRoot_pow_self {N : ℕ} (hN : 0 < N) : omegaRoot N ^ N = 1 := by
-  rw [omegaRoot, ← Complex.exp_natCast_mul]
-  have hN0 : (N : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
-  rw [show (N : ℂ) * (2 * Real.pi * Complex.I / (N : ℂ)) = 2 * Real.pi * Complex.I by
-    field_simp]
-  exact Complex.exp_two_pi_mul_I
+theorem omegaRoot_pow_self {N : ℕ} (hN : 0 < N) : omegaRoot N ^ N = 1 :=
+  (Complex.isPrimitiveRoot_exp N hN.ne').pow_eq_one
 
 theorem omegaRoot_zpow_eq_one_iff {N : ℕ} (hN : 0 < N) (k : ℤ) :
-    omegaRoot N ^ k = 1 ↔ (N : ℤ) ∣ k := by
-  rw [omegaRoot, ← Complex.exp_intCast_mul, Complex.exp_eq_one_iff]
-  constructor
-  · rintro ⟨m, hm⟩
-    have hN0 : (N : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
-    have hpi : (2 * Real.pi * Complex.I : ℂ) ≠ 0 := by
-      simp [Real.pi_ne_zero, Complex.I_ne_zero]
-    have hEq : ((k : ℂ) / (N : ℂ)) * (2 * Real.pi * Complex.I) =
-        (m : ℂ) * (2 * Real.pi * Complex.I) := by
-      calc
-        ((k : ℂ) / (N : ℂ)) * (2 * Real.pi * Complex.I)
-            = (k : ℂ) * (2 * Real.pi * Complex.I / (N : ℂ)) := by ring
-        _ = (m : ℂ) * (2 * Real.pi * Complex.I) := hm
-    have hdiv : (k : ℂ) / (N : ℂ) = (m : ℂ) := mul_right_cancel₀ hpi hEq
-    have hkm : (k : ℂ) = (m : ℂ) * (N : ℂ) := (div_eq_iff hN0).mp hdiv
-    have hkmZ : k = m * (N : ℤ) := by exact_mod_cast hkm
-    exact ⟨m, by linarith⟩
-  · rintro ⟨m, rfl⟩
-    have hN0 : (N : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
-    refine ⟨m, ?_⟩
-    push_cast
-    field_simp
+    omegaRoot N ^ k = 1 ↔ (N : ℤ) ∣ k :=
+  (Complex.isPrimitiveRoot_exp N hN.ne').zpow_eq_one_iff_dvd k
 
 /-- Root-of-unity orthogonality sum. -/
 theorem root_power_sum {N : ℕ} (hN : 0 < N) (d : ℤ) :

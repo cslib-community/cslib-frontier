@@ -547,199 +547,129 @@ theorem immanantMinor_sign_eq_principalMinor {R : Type*} [CommRing R] {n : ℕ}
     ext a b; rfl
   rw [hsub, Matrix.det_submatrix_equiv_self e]
 
+private noncomputable def predScaleHom (F : Type*) [CommSemiring F] {n : ℕ}
+    (pred : Fin n × Fin n → Prop) [DecidablePred pred] :
+    MvPolynomial (Fin n × Fin n) F →ₐ[F] Polynomial (MvPolynomial (Fin n × Fin n) F) :=
+  aeval fun p ↦ if pred p then Polynomial.C (X p) * Polynomial.X else Polynomial.C (X p)
+
 private noncomputable def rowScaleHom (F : Type*) [CommSemiring F] {n : ℕ} (i₀ : Fin n) :
     MvPolynomial (Fin n × Fin n) F →ₐ[F] Polynomial (MvPolynomial (Fin n × Fin n) F) :=
-  aeval fun p ↦ if p.1 = i₀ then Polynomial.C (X p) * Polynomial.X else Polynomial.C (X p)
+  predScaleHom F (fun p ↦ p.1 = i₀)
 
 private noncomputable def colScaleHom (F : Type*) [CommSemiring F] {n : ℕ} (j₀ : Fin n) :
     MvPolynomial (Fin n × Fin n) F →ₐ[F] Polynomial (MvPolynomial (Fin n × Fin n) F) :=
-  aeval fun p ↦ if p.2 = j₀ then Polynomial.C (X p) * Polynomial.X else Polynomial.C (X p)
+  predScaleHom F (fun p ↦ p.2 = j₀)
+
+private theorem eval_one_predScaleHom {F : Type*} [CommSemiring F] {n : ℕ}
+    (pred : Fin n × Fin n → Prop) [DecidablePred pred]
+    (P : MvPolynomial (Fin n × Fin n) F) : (predScaleHom F pred P).eval 1 = P := by
+  induction P using MvPolynomial.induction_on with
+  | C c =>
+    rw [predScaleHom, aeval_C,
+      IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
+      Polynomial.algebraMap_eq, Polynomial.eval_C, algebraMap_eq]
+  | add p q hp hq => rw [map_add, Polynomial.eval_add, hp, hq]
+  | mul_X p q hp =>
+    rw [map_mul, Polynomial.eval_mul, hp]
+    simp only [predScaleHom, aeval_X]
+    split_ifs <;> simp
 
 private theorem eval_one_rowScaleHom {F : Type*} [CommSemiring F] {n : ℕ} (i₀ : Fin n)
-    (P : MvPolynomial (Fin n × Fin n) F) : (rowScaleHom F i₀ P).eval 1 = P := by
-  induction P using MvPolynomial.induction_on with
-  | C c =>
-    rw [rowScaleHom, aeval_C,
-      IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
-      Polynomial.algebraMap_eq, Polynomial.eval_C, algebraMap_eq]
-  | add p q hp hq => simp only [map_add, Polynomial.eval_add, hp, hq]
-  | mul_X p q hp =>
-    rw [map_mul, Polynomial.eval_mul, hp]
-    simp only [rowScaleHom, aeval_X]
-    split_ifs <;> simp
+    (P : MvPolynomial (Fin n × Fin n) F) : (rowScaleHom F i₀ P).eval 1 = P :=
+  eval_one_predScaleHom (fun p ↦ p.1 = i₀) P
 
 private theorem eval_one_colScaleHom {F : Type*} [CommSemiring F] {n : ℕ} (j₀ : Fin n)
-    (P : MvPolynomial (Fin n × Fin n) F) : (colScaleHom F j₀ P).eval 1 = P := by
-  induction P using MvPolynomial.induction_on with
-  | C c =>
-    rw [colScaleHom, aeval_C,
-      IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
-      Polynomial.algebraMap_eq, Polynomial.eval_C, algebraMap_eq]
-  | add p q hp hq => simp only [map_add, Polynomial.eval_add, hp, hq]
-  | mul_X p q hp =>
-    rw [map_mul, Polynomial.eval_mul, hp]
-    simp only [colScaleHom, aeval_X]
-    split_ifs <;> simp
+    (P : MvPolynomial (Fin n × Fin n) F) : (colScaleHom F j₀ P).eval 1 = P :=
+  eval_one_predScaleHom (fun p ↦ p.2 = j₀) P
+
+private theorem natDegree_predScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n : ℕ}
+    (pred : Fin n × Fin n → Prop) [DecidablePred pred]
+    (P : MvPolynomial (Fin n × Fin n) F) :
+    (predScaleHom F pred P).natDegree = 0 ↔ ∀ p : Fin n × Fin n, pred p → p ∉ P.vars := by
+  classical
+  let deg (m : Fin n × Fin n →₀ ℕ) : ℕ := ∑ p : Fin n × Fin n, if pred p then m p else 0
+  have hexp : predScaleHom F pred P =
+      ∑ m ∈ P.support, Polynomial.C (monomial m (P.coeff m)) * Polynomial.X ^ deg m := by
+    conv_lhs => rw [P.as_sum, map_sum]
+    refine Finset.sum_congr rfl fun m _ ↦ ?_
+    rw [monomial_eq, map_mul, map_finsuppProd]
+    have hC : predScaleHom F pred (C (P.coeff m)) = Polynomial.C (C (P.coeff m)) := by
+      rw [predScaleHom, aeval_C,
+        IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
+        Polynomial.algebraMap_eq, algebraMap_eq]
+    rw [hC]
+    have hprod : (m.prod fun p e ↦ predScaleHom F pred (X p ^ e)) =
+        Polynomial.C (m.prod fun p e ↦ X p ^ e) * Polynomial.X ^ deg m := by
+      rw [Finsupp.prod_fintype _ _ (fun _ ↦ by simp), Finsupp.prod_fintype _ _ (fun _ ↦ by simp)]
+      have hterm : ∀ p : Fin n × Fin n,
+          predScaleHom F pred (X p ^ m p) =
+          Polynomial.C (X p ^ m p) * Polynomial.X ^ (if pred p then m p else 0) := fun p ↦ by
+        rw [map_pow]
+        simp only [predScaleHom, aeval_X]
+        split_ifs <;> simp [mul_pow, map_pow]
+      simp_rw [hterm, Finset.prod_mul_distrib, ← map_prod, Finset.prod_pow_eq_pow_sum]
+      rfl
+    rw [hprod, ← mul_assoc, ← map_mul, ← monomial_eq]
+  have hcoeff : ∀ d : ℕ, (predScaleHom F pred P).coeff d =
+      ∑ m ∈ P.support.filter (fun m ↦ deg m = d), monomial m (P.coeff m) := fun d ↦ by
+    rw [hexp, ← Polynomial.lcoeff_apply, map_sum, Finset.sum_filter]
+    refine Finset.sum_congr rfl fun m _ ↦ ?_
+    rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
+    by_cases h : deg m = d
+    · simp [h]
+    · have h' : d ≠ deg m := Ne.symm h
+      simp [h, h']
+  constructor
+  · intro h0 p hp hpv
+    rw [vars_def, Multiset.mem_toFinset, mem_degrees] at hpv
+    obtain ⟨m, hm_ne, hmp⟩ := hpv
+    have hm_supp : m ∈ P.support := mem_support_iff.mpr hm_ne
+    have hpos : 0 < deg m :=
+      lt_of_lt_of_le (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hmp))
+        (by
+          have := Finset.single_le_sum (f := fun q : Fin n × Fin n ↦ if pred q then m q else 0)
+            (fun _ _ ↦ Nat.zero_le _) (Finset.mem_univ p)
+          simpa [hp] using this)
+    have hcd_zero : (predScaleHom F pred P).coeff (deg m) = 0 :=
+      Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
+    rw [hcoeff (deg m)] at hcd_zero
+    have hcm := congrArg (fun q : MvPolynomial (Fin n × Fin n) F ↦ q.coeff m) hcd_zero
+    rw [coeff_sum, Finset.sum_eq_single m] at hcm
+    · simp only [coeff_monomial, ↓reduceIte, AddMonoidAlgebra.coeff_zero,
+        Finsupp.zero_apply] at hcm
+      exact hm_ne hcm
+    · intro m' _ hm'ne; simp [coeff_monomial, hm'ne]
+    · intro hnot
+      exact False.elim (hnot (Finset.mem_filter.mpr ⟨hm_supp, rfl⟩))
+  · intro hnone
+    have hdeg0 : ∀ m ∈ P.support, deg m = 0 := fun m hm ↦ by
+      refine Finset.sum_eq_zero fun p _ ↦ ?_
+      split_ifs with hp
+      · by_contra hne
+        apply hnone p hp
+        rw [vars_def, Multiset.mem_toFinset, mem_degrees]
+        exact ⟨m, mem_support_iff.mp hm, Finsupp.mem_support_iff.mpr hne⟩
+      · rfl
+    have hCeq : predScaleHom F pred P = Polynomial.C P := by
+      rw [hexp]
+      conv_rhs => rw [P.as_sum, map_sum]
+      refine Finset.sum_congr rfl fun m hm ↦ by rw [hdeg0 m hm, pow_zero, mul_one]
+    rw [hCeq, Polynomial.natDegree_C]
 
 private theorem natDegree_rowScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n : ℕ}
     (i₀ : Fin n) (P : MvPolynomial (Fin n × Fin n) F) :
     (rowScaleHom F i₀ P).natDegree = 0 ↔ ∀ j : Fin n, (i₀, j) ∉ P.vars := by
-  classical
-  have hexp : rowScaleHom F i₀ P =
-      ∑ m ∈ P.support, Polynomial.C (monomial m (P.coeff m)) *
-        Polynomial.X ^ (∑ j : Fin n, m (i₀, j)) := by
-    conv_lhs => rw [P.as_sum, map_sum]
-    refine Finset.sum_congr rfl fun m _ ↦ ?_
-    rw [monomial_eq, map_mul, map_finsuppProd]
-    have hC : rowScaleHom F i₀ (C (P.coeff m)) = Polynomial.C (C (P.coeff m)) := by
-      rw [rowScaleHom, aeval_C,
-        IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
-        Polynomial.algebraMap_eq, algebraMap_eq]
-    rw [hC]
-    have hprod : (m.prod fun p e ↦ rowScaleHom F i₀ (X p ^ e)) =
-        Polynomial.C (m.prod fun p e ↦ X p ^ e) *
-          Polynomial.X ^ (∑ j : Fin n, m (i₀, j)) := by
-      rw [Finsupp.prod_fintype _ _ (fun _ ↦ by simp), Finsupp.prod_fintype _ _ (fun _ ↦ by simp)]
-      have hterm : ∀ p : Fin n × Fin n,
-          rowScaleHom F i₀ (X p ^ m p) =
-          Polynomial.C (X p ^ m p) *
-            Polynomial.X ^ (if p.1 = i₀ then m p else 0) := fun p ↦ by
-        rw [map_pow]
-        simp only [rowScaleHom, aeval_X]
-        split_ifs <;> simp [mul_pow, map_pow]
-      simp_rw [hterm, Finset.prod_mul_distrib, ← map_prod, Finset.prod_pow_eq_pow_sum]
-      congr 2
-      rw [Fintype.sum_prod_type]
-      rw [Finset.sum_eq_single i₀]
-      · simp
-      · intro i _ hi; simp [hi]
-      · intro h; exact absurd (Finset.mem_univ i₀) h
-    rw [hprod, ← mul_assoc, ← map_mul, ← monomial_eq]
-  have hcoeff : ∀ d : ℕ, (rowScaleHom F i₀ P).coeff d =
-      ∑ m ∈ P.support.filter (fun m ↦ (∑ j : Fin n, m (i₀, j)) = d),
-        monomial m (P.coeff m) := fun d ↦ by
-    rw [hexp, ← Polynomial.lcoeff_apply, map_sum, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun m _ ↦ ?_
-    rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
-    by_cases h : (∑ j : Fin n, m (i₀, j)) = d
-    · simp [h]
-    · have h' : d ≠ ∑ j : Fin n, m (i₀, j) := Ne.symm h
-      simp [h, h']
-  constructor
-  · intro h0 j hj
-    rw [vars_def, Multiset.mem_toFinset, mem_degrees] at hj
-    obtain ⟨m, hm_ne, hmj⟩ := hj
-    have hm_supp : m ∈ P.support := mem_support_iff.mpr hm_ne
-    have hpos : 0 < ∑ j' : Fin n, m (i₀, j') :=
-      lt_of_lt_of_le (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hmj))
-        (Finset.single_le_sum (f := fun j' ↦ m (i₀, j')) (fun _ _ ↦ Nat.zero_le _)
-          (Finset.mem_univ j))
-    set d := ∑ j' : Fin n, m (i₀, j')
-    have hcd_zero : (rowScaleHom F i₀ P).coeff d = 0 :=
-      Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
-    rw [hcoeff d] at hcd_zero
-    have hcm := congrArg (fun q : MvPolynomial (Fin n × Fin n) F ↦ q.coeff m) hcd_zero
-    rw [coeff_sum, Finset.sum_eq_single m] at hcm
-    · simp only [coeff_monomial, ↓reduceIte, AddMonoidAlgebra.coeff_zero,
-        Finsupp.zero_apply] at hcm
-      exact hm_ne hcm
-    · intro m' _ hm'ne; simp [coeff_monomial, hm'ne]
-    · intro hnot
-      exact False.elim (hnot (Finset.mem_filter.mpr ⟨hm_supp, rfl⟩))
-  · intro hnone
-    have hdeg0 : ∀ m ∈ P.support, ∑ j : Fin n, m (i₀, j) = 0 := fun m hm ↦ by
-      refine Finset.sum_eq_zero fun j _ ↦ ?_
-      by_contra hne
-      apply hnone j
-      rw [vars_def, Multiset.mem_toFinset, mem_degrees]
-      exact ⟨m, mem_support_iff.mp hm, Finsupp.mem_support_iff.mpr hne⟩
-    have hCeq : rowScaleHom F i₀ P = Polynomial.C P := by
-      rw [hexp]
-      conv_rhs => rw [P.as_sum, map_sum]
-      refine Finset.sum_congr rfl fun m hm ↦ by rw [hdeg0 m hm, pow_zero, mul_one]
-    rw [hCeq, Polynomial.natDegree_C]
+  rw [rowScaleHom, natDegree_predScaleHom_eq_zero_iff]
+  exact ⟨fun h j ↦ h (i₀, j) rfl, fun h p hp ↦ by
+    rcases p with ⟨i, j⟩; dsimp at hp; subst hp; exact h j⟩
 
 private theorem natDegree_colScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n : ℕ}
     (j₀ : Fin n) (P : MvPolynomial (Fin n × Fin n) F) :
     (colScaleHom F j₀ P).natDegree = 0 ↔ ∀ i : Fin n, (i, j₀) ∉ P.vars := by
-  classical
-  have hexp : colScaleHom F j₀ P =
-      ∑ m ∈ P.support, Polynomial.C (monomial m (P.coeff m)) *
-        Polynomial.X ^ (∑ i : Fin n, m (i, j₀)) := by
-    conv_lhs => rw [P.as_sum, map_sum]
-    refine Finset.sum_congr rfl fun m _ ↦ ?_
-    rw [monomial_eq, map_mul, map_finsuppProd]
-    have hC : colScaleHom F j₀ (C (P.coeff m)) = Polynomial.C (C (P.coeff m)) := by
-      rw [colScaleHom, aeval_C,
-        IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
-        Polynomial.algebraMap_eq, algebraMap_eq]
-    rw [hC]
-    have hprod : (m.prod fun p e ↦ colScaleHom F j₀ (X p ^ e)) =
-        Polynomial.C (m.prod fun p e ↦ X p ^ e) *
-          Polynomial.X ^ (∑ i : Fin n, m (i, j₀)) := by
-      rw [Finsupp.prod_fintype _ _ (fun _ ↦ by simp), Finsupp.prod_fintype _ _ (fun _ ↦ by simp)]
-      have hterm : ∀ p : Fin n × Fin n,
-          colScaleHom F j₀ (X p ^ m p) =
-          Polynomial.C (X p ^ m p) *
-            Polynomial.X ^ (if p.2 = j₀ then m p else 0) := fun p ↦ by
-        rw [map_pow]
-        simp only [colScaleHom, aeval_X]
-        split_ifs <;> simp [mul_pow, map_pow]
-      simp_rw [hterm, Finset.prod_mul_distrib, ← map_prod, Finset.prod_pow_eq_pow_sum]
-      congr 2
-      rw [Fintype.sum_prod_type_right]
-      rw [Finset.sum_eq_single j₀]
-      · simp
-      · intro j _ hj; simp [hj]
-      · intro h; exact absurd (Finset.mem_univ j₀) h
-    rw [hprod, ← mul_assoc, ← map_mul, ← monomial_eq]
-  have hcoeff : ∀ d : ℕ, (colScaleHom F j₀ P).coeff d =
-      ∑ m ∈ P.support.filter (fun m ↦ (∑ i : Fin n, m (i, j₀)) = d),
-        monomial m (P.coeff m) := fun d ↦ by
-    rw [hexp, ← Polynomial.lcoeff_apply, map_sum, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun m _ ↦ ?_
-    rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
-    by_cases h : (∑ i : Fin n, m (i, j₀)) = d
-    · simp [h]
-    · have h' : d ≠ ∑ i : Fin n, m (i, j₀) := Ne.symm h
-      simp [h, h']
-  constructor
-  · intro h0 i hi
-    rw [vars_def, Multiset.mem_toFinset, mem_degrees] at hi
-    obtain ⟨m, hm_ne, hmi⟩ := hi
-    have hm_supp : m ∈ P.support := mem_support_iff.mpr hm_ne
-    have hpos : 0 < ∑ i' : Fin n, m (i', j₀) :=
-      lt_of_lt_of_le (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hmi))
-        (Finset.single_le_sum (f := fun i' ↦ m (i', j₀)) (fun _ _ ↦ Nat.zero_le _)
-          (Finset.mem_univ i))
-    set d := ∑ i' : Fin n, m (i', j₀)
-    have hcd_zero : (colScaleHom F j₀ P).coeff d = 0 :=
-      Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
-    rw [hcoeff d] at hcd_zero
-    have hcm := congrArg (fun q : MvPolynomial (Fin n × Fin n) F ↦ q.coeff m) hcd_zero
-    rw [coeff_sum, Finset.sum_eq_single m] at hcm
-    · simp only [coeff_monomial, ↓reduceIte, AddMonoidAlgebra.coeff_zero,
-        Finsupp.zero_apply] at hcm
-      exact hm_ne hcm
-    · intro m' _ hm'ne; simp [coeff_monomial, hm'ne]
-    · intro hnot
-      exact False.elim (hnot (Finset.mem_filter.mpr ⟨hm_supp, rfl⟩))
-  · intro hnone
-    have hdeg0 : ∀ m ∈ P.support, ∑ i : Fin n, m (i, j₀) = 0 := fun m hm ↦ by
-      refine Finset.sum_eq_zero fun i _ ↦ ?_
-      by_contra hne
-      apply hnone i
-      rw [vars_def, Multiset.mem_toFinset, mem_degrees]
-      exact ⟨m, mem_support_iff.mp hm, Finsupp.mem_support_iff.mpr hne⟩
-    have hCeq : colScaleHom F j₀ P = Polynomial.C P := by
-      rw [hexp]
-      conv_rhs => rw [P.as_sum, map_sum]
-      refine Finset.sum_congr rfl fun m hm ↦ by rw [hdeg0 m hm, pow_zero, mul_one]
-    rw [hCeq, Polynomial.natDegree_C]
+  rw [colScaleHom, natDegree_predScaleHom_eq_zero_iff]
+  exact ⟨fun h i ↦ h (i, j₀) rfl, fun h p hp ↦ by
+    rcases p with ⟨i, j⟩; dsimp at hp; subst hp; exact h i⟩
 
-/-- For every `n ≥ 1`, every field `F`, and every nowhere-zero `χ : Equiv.Perm (Fin n) → F`,
-the symbolic immanant `immanant (C ∘ χ) (genericMatrix F n)` is irreducible in
-`MvPolynomial (Fin n × Fin n) F`. -/
 theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     (χ : Equiv.Perm (Fin n) → F) (hχ : ∀ τ, χ τ ≠ 0) :
     Irreducible (immanant (C ∘ χ) (genericMatrix F n)) := by
@@ -803,7 +733,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     rw [Finset.sum_mul]
     refine Finset.sum_congr rfl fun σ _ ↦ ?_
     have hC : rowScaleHom F i₀ (C (χ σ)) = Polynomial.C (C (χ σ)) := by
-      rw [rowScaleHom, aeval_C,
+      rw [rowScaleHom, predScaleHom, aeval_C,
         IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
         Polynomial.algebraMap_eq, algebraMap_eq]
     rw [hC, mul_assoc]
@@ -813,13 +743,13 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
       ← Finset.mul_prod_erase Finset.univ (fun i ↦ (X (i, σ i) : MvPolynomial _ F))
         (Finset.mem_univ i₀)]
     have h1 : rowScaleHom F i₀ (X (i₀, σ i₀)) = Polynomial.C (X (i₀, σ i₀)) * Polynomial.X := by
-      simp [rowScaleHom]
+      simp [rowScaleHom, predScaleHom]
     have h2 : ∏ i ∈ Finset.univ.erase i₀, rowScaleHom F i₀ (X (i, σ i)) =
         Polynomial.C (∏ i ∈ Finset.univ.erase i₀, X (i, σ i)) := by
       rw [map_prod]
       refine Finset.prod_congr rfl fun i hi ↦ ?_
       have hne : i ≠ i₀ := (Finset.mem_erase.mp hi).1
-      simp [rowScaleHom, hne]
+      simp [rowScaleHom, predScaleHom, hne]
     rw [h1, h2, map_mul]
     ring
   have hcol_P : ∀ j₀ : Fin n, colScaleHom F j₀ P = Polynomial.C P * Polynomial.X := by
@@ -828,7 +758,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     rw [Finset.sum_mul]
     refine Finset.sum_congr rfl fun σ _ ↦ ?_
     have hC : colScaleHom F j₀ (C (χ σ)) = Polynomial.C (C (χ σ)) := by
-      rw [colScaleHom, aeval_C,
+      rw [colScaleHom, predScaleHom, aeval_C,
         IsScalarTower.algebraMap_apply F (MvPolynomial (Fin n × Fin n) F),
         Polynomial.algebraMap_eq, algebraMap_eq]
     rw [hC, mul_assoc]
@@ -839,13 +769,13 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
       ← Finset.mul_prod_erase Finset.univ (fun i ↦ (X (i, σ i) : MvPolynomial _ F))
         (Finset.mem_univ i₀)]
     have h1 : colScaleHom F j₀ (X (i₀, σ i₀)) = Polynomial.C (X (i₀, σ i₀)) * Polynomial.X := by
-      simp [colScaleHom, i₀]
+      simp [colScaleHom, predScaleHom, i₀]
     have h2 : ∏ i ∈ Finset.univ.erase i₀, colScaleHom F j₀ (X (i, σ i)) =
         Polynomial.C (∏ i ∈ Finset.univ.erase i₀, X (i, σ i)) := by
       rw [map_prod]
       refine Finset.prod_congr rfl fun i hi ↦ ?_
       have hne : σ i ≠ j₀ := fun h ↦ (Finset.mem_erase.mp hi).1 (by simp [i₀, ← h])
-      simp [colScaleHom, hne]
+      simp [colScaleHom, predScaleHom, hne]
     rw [h1, h2, map_mul]
     ring
   have hnot_unit : ¬ IsUnit P := by
