@@ -161,30 +161,18 @@ theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List B
   simp only [BoundedSurfaceDigits.workSymbol, surfaceRadixDigit]
   exact budget_natDiv (budget_natMod htape (budget_natMul hpow (budget_const 3))) hpow
 
-/-- Update the packed work contents at a selected head within the supplied workspace budget. -/
-theorem BoundedSurfaceDigits.writtenWorkContents_inSpace {α : Type} {enc : α ↪ List Bool}
+/-- Compute the selected work tape's ternary word after a write within the supplied budget. -/
+theorem BoundedSurfaceDigits.writtenWorkTapeWord_inSpace {α : Type} {enc : α ↪ List Bool}
     {d : α → BoundedSurfaceDigits} {s value budget : α → ℕ} {k : ℕ} (i : Fin k)
     (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
     (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget)
     (hv : ComputableInSpace value enc encNat budget) :
-    ComputableInSpace (fun x => (d x).writtenWorkContents k (s x) i.val (value x))
+    ComputableInSpace (fun x => (d x).writtenWorkTapeWord k (s x) i.val (value x))
       enc encNat budget := by
-  have hradix := workTapeRadix_inSpace hs hRadius
-  have hcontents := encBoundedSurfaceDigits_workContents_budget hd
+  have htape := boundedWorkTapeWord_inSpace i
+    (encBoundedSurfaceDigits_workContents_budget hd) hs hRadius
   have hcell := workCellWeight_inSpace i hd hs hRadius
-  simp only [BoundedSurfaceDigits.writtenWorkContents, surfaceRadixReplace, surfaceRadixDigit]
-  fun_prop
-
-/-- Update a selected packed work-head offset within the supplied workspace budget. -/
-theorem BoundedSurfaceDigits.writtenWorkPositions_inSpace {α : Type} {enc : α ↪ List Bool}
-    {d : α → BoundedSurfaceDigits} {s offset budget : α → ℕ} {k : ℕ} (i : Fin k)
-    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
-    (hs : ComputableInSpace s enc encNat budget)
-    (ho : ComputableInSpace offset enc encNat budget) :
-    ComputableInSpace (fun x => (d x).writtenWorkPositions k (s x) i.val (offset x))
-      enc encNat budget := by
-  have hpositions := encBoundedSurfaceDigits_workPositions_budget hd
-  simp only [BoundedSurfaceDigits.writtenWorkPositions, surfaceRadixReplace, surfaceRadixDigit]
+  simp only [BoundedSurfaceDigits.writtenWorkTapeWord, surfaceRadixReplace, surfaceRadixDigit]
   fun_prop
 
 private theorem boundedWorkHeadMove_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -223,10 +211,9 @@ theorem BoundedSurfaceDigits.matchesWorkTape_inSpace {α : Type} {enc : α ↪ L
       (encBoundedSurfaceDigits_workContents_budget hb) hs hRadius
     exact budget_boolAnd hmove (budget_natEq hbefore hafter)
   | some value =>
-    have hwrite := BoundedSurfaceDigits.writtenWorkContents_inSpace i hb hs hRadius
+    have hwrite := BoundedSurfaceDigits.writtenWorkTapeWord_inSpace i hb hs hRadius
       (budget_const (symbolCode value))
-    have hbefore := boundedWorkTapeWord_inSpace i hwrite hs hRadius
-    exact budget_boolAnd hmove (budget_natEq hbefore hafter)
+    exact budget_boolAnd hmove (budget_natEq hwrite hafter)
 
 /-- Test all work-tape components of a fixed action within the same workspace. -/
 private theorem BoundedSurfaceDigits.matchesWorkTapes_inSpace {α : Type} {enc : α ↪ List Bool}

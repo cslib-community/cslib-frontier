@@ -502,34 +502,11 @@ private theorem optionBoolEquivFin_val (value : Option Bool) :
     (optionBoolEquivFin value).val = symbolCode value := by
   rcases value with _ | (_ | _) <;> rfl
 
-/-- Replace the work symbol at the selected tape's current head and return the packed contents. -/
-@[expose] def BoundedSurfaceDigits.writtenWorkContents
+/-- Replace the symbol under the selected work head and return that tape's ternary word. -/
+@[expose] def BoundedSurfaceDigits.writtenWorkTapeWord
     (d : BoundedSurfaceDigits) (k s tape value : ℕ) : ℕ :=
-  let radix := 3 ^ (2 * s + 1)
-  let remaining := k - 1 - tape
-  let word := surfaceRadixDigit radix remaining d.workContents
-  let newWord := surfaceRadixReplace 3 (2 * s - d.workHead k s tape) word value
-  surfaceRadixReplace radix remaining d.workContents newWord
-
-/-- Replace the selected head offset and return the packed positions. -/
-@[expose] def BoundedSurfaceDigits.writtenWorkPositions
-    (d : BoundedSurfaceDigits) (k s tape offset : ℕ) : ℕ :=
-  surfaceRadixReplace (2 * s + 1) (k - 1 - tape) d.workPositions offset
-
-/-- Updating the numeric positions agrees with updating the selected work head. -/
-theorem BoundedSurfaceCfg.digits_writtenWorkPositions {k mStack mState : ℕ} {StackSym State : Type*}
-    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
-    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
-    (i : Fin k) (position : Turing.window s) :
-    (b.digits eStack eState).writtenWorkPositions k s i.val (position.val + s).toNat =
-      ({ b with workTapePos := Function.update b.workTapePos i position }.digits
-        eStack eState).workPositions := by
-  let encode := windowEquivFin s
-  change surfaceRadixReplace (2 * s + 1) (k - 1 - i.val)
-    (finFunEquivFin k _ (encode ∘ b.workTapePos)).val (encode position).val =
-    (finFunEquivFin k _ (encode ∘ Function.update b.workTapePos i position)).val
-  rw [Function.comp_update]
-  exact finFunEquivFin_replace (encode ∘ b.workTapePos) i (encode position)
+  surfaceRadixReplace 3 (2 * s - d.workHead k s tape)
+    (boundedWorkTapeWord k s tape d.workContents) value
 
 /-- The numeric head query recovers the encoded head at the selected tape. -/
 theorem BoundedSurfaceCfg.digits_workHead {k mStack mState : ℕ} {StackSym State : Type*}
@@ -567,50 +544,29 @@ theorem BoundedSurfaceCfg.digits_workSymbol {k mStack mState : ℕ} {StackSym St
   rw [Equiv.symm_apply_apply]
   exact optionBoolEquivFin_val _
 
-/-- Updating the numeric work contents agrees with writing at the selected tape's head. -/
-theorem BoundedSurfaceCfg.digits_writtenWorkContents {k mStack mState : ℕ} {StackSym State : Type*}
-    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+private theorem BoundedSurfaceCfg.digits_writtenWorkTapeWord {k mStack mState : ℕ}
+    {StackSym State : Type*} {input : List Bool} {s : ℕ}
+    (b : BoundedSurfaceCfg k StackSym State input s)
     (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
     (i : Fin k) (value : Option Bool) :
-    (b.digits eStack eState).writtenWorkContents k s i.val (symbolCode value) =
-      ({ b with
-          workTapes := Function.update b.workTapes i
-            (Function.update (b.workTapes i) (b.workTapePos i) value) }.digits
-        eStack eState).workContents := by
+    (b.digits eStack eState).writtenWorkTapeWord k s i.val (symbolCode value) =
+      (workTapeEquivFin s (Function.update (b.workTapes i) (b.workTapePos i) value)).val := by
   let newTape := Function.update (b.workTapes i) (b.workTapePos i) value
-  let encodeTape := workTapeEquivFin s
   let head := windowEquivFin s (b.workTapePos i)
   let encodeCells := optionBoolEquivFin ∘ b.workTapes i ∘ (windowEquivFin s).symm
-  have htape :
-      surfaceRadixReplace 3 (2 * s - head.val) (encodeTape (b.workTapes i)).val
-        (symbolCode value) = (encodeTape newTape).val := by
-    have hcells : optionBoolEquivFin ∘ newTape ∘ (windowEquivFin s).symm =
-        Function.update encodeCells head (optionBoolEquivFin value) := by
-      unfold newTape
-      rw [← (windowEquivFin s).symm_apply_apply (b.workTapePos i),
-        Function.update_comp_eq_of_injective _ (windowEquivFin s).symm.injective,
-        Function.comp_update]
-    change surfaceRadixReplace 3 (2 * s - head.val)
-      (finFunEquivFin (2 * s + 1) 3 encodeCells).val (symbolCode value) =
-      (finFunEquivFin (2 * s + 1) 3
-        (optionBoolEquivFin ∘ newTape ∘ (windowEquivFin s).symm)).val
-    rw [hcells, ← optionBoolEquivFin_val]
-    exact finFunEquivFin_replace encodeCells head (optionBoolEquivFin value)
-  change surfaceRadixReplace (3 ^ (2 * s + 1)) (k - 1 - i.val)
-    (finFunEquivFin k _ (encodeTape ∘ b.workTapes)).val
-    (surfaceRadixReplace 3 (2 * s - (b.digits eStack eState).workHead k s i.val)
-      (surfaceRadixDigit (3 ^ (2 * s + 1)) (k - 1 - i.val)
-        (finFunEquivFin k _ (encodeTape ∘ b.workTapes)).val)
-      (symbolCode value)) =
-    (finFunEquivFin k _ (encodeTape ∘ Function.update b.workTapes i newTape)).val
-  rw [finFunEquivFin_digit, b.digits_workHead, show ((b.workTapePos i).val + s).toNat = head.val
-    from rfl]
-  change surfaceRadixReplace (3 ^ (2 * s + 1)) (k - 1 - i.val)
-    (finFunEquivFin k _ (encodeTape ∘ b.workTapes)).val
-    (surfaceRadixReplace 3 (2 * s - head.val) (encodeTape (b.workTapes i)).val
-      (symbolCode value)) = _
-  rw [htape, Function.comp_update]
-  exact finFunEquivFin_replace (encodeTape ∘ b.workTapes) i (encodeTape newTape)
+  have hcells : optionBoolEquivFin ∘ newTape ∘ (windowEquivFin s).symm =
+      Function.update encodeCells head (optionBoolEquivFin value) := by
+    unfold newTape
+    rw [← (windowEquivFin s).symm_apply_apply (b.workTapePos i),
+      Function.update_comp_eq_of_injective _ (windowEquivFin s).symm.injective,
+      Function.comp_update]
+  rw [BoundedSurfaceDigits.writtenWorkTapeWord, b.digits_workTapeWord, b.digits_workHead]
+  change surfaceRadixReplace 3 (2 * s - head.val)
+    (finFunEquivFin (2 * s + 1) 3 encodeCells).val (symbolCode value) =
+    (finFunEquivFin (2 * s + 1) 3
+      (optionBoolEquivFin ∘ newTape ∘ (windowEquivFin s).symm)).val
+  rw [hcells, ← optionBoolEquivFin_val]
+  exact finFunEquivFin_replace encodeCells head (optionBoolEquivFin value)
 
 /-- Move a work head in the offset coordinates of its window. A move past the window fails. -/
 @[expose] def boundedWorkHeadMove (s head : ℕ) : SignType → Option ℕ
@@ -632,11 +588,11 @@ private theorem boundedWorkHeadMove_eq_some_iff {s : ℕ} (u v : Turing.window s
 @[expose] def BoundedSurfaceDigits.matchesWorkTape (before after : BoundedSurfaceDigits)
     (k s tape : ℕ) (write : Option (Option Bool)) (step : SignType) : Bool :=
   let expected := match write with
-    | none => before.workContents
-    | some value => before.writtenWorkContents k s tape (symbolCode value)
+    | none => boundedWorkTapeWord k s tape before.workContents
+    | some value => before.writtenWorkTapeWord k s tape (symbolCode value)
   decide (boundedWorkHeadMove s (before.workHead k s tape) step =
     some (after.workHead k s tape)) &&
-    decide (boundedWorkTapeWord k s tape expected = boundedWorkTapeWord k s tape after.workContents)
+    decide (expected = boundedWorkTapeWord k s tape after.workContents)
 
 /-- The numeric tape-action check agrees with the original work-tape fields. -/
 theorem BoundedSurfaceCfg.digits_matchesWorkTape {k mStack mState : ℕ} {StackSym State : Type*}
@@ -655,7 +611,7 @@ theorem BoundedSurfaceCfg.digits_matchesWorkTape {k mStack mState : ℕ} {StackS
   | none =>
     simp only [digits_workTapeWord, Fin.val_inj, Equiv.apply_eq_iff_eq, eq_comm]
   | some value =>
-    simp only [digits_writtenWorkContents, digits_workTapeWord, Function.update_self, Fin.val_inj,
+    simp only [digits_writtenWorkTapeWord, digits_workTapeWord, Fin.val_inj,
       Equiv.apply_eq_iff_eq, eq_comm]
 
 /-- Test the work-tape part of a fixed action against the destination's numeric fields. -/
