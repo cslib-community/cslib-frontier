@@ -56,8 +56,7 @@ theorem exec_indexedSetup {w c u e p : ℕ} (d : Fin 9) (x : Data registers)
       y.regs Reg.childStars = e ∧ y.mem = x.mem by
     obtain ⟨y, hy, hcc, hcu, hcs, hm⟩ := this
     exact ⟨y, hy, hcc, hcu, hcs, hm, fun i hi => hy.regs_eq (indexedSetup_preserves d i hi)⟩
-  unfold indexedSetup
-  wram_exec *
+  wram_exec * [indexedSetup]
   wram_simp
 
 /-- P0 extends the initial star count precisely before any indexed inner term was chosen. -/
@@ -75,8 +74,7 @@ theorem exec_p0Setup {w c u e p : ℕ} (x : Data registers)
     obtain ⟨y, hy, hcc, hcu, hcs, hm⟩ := this
     exact ⟨y, hy, hcc, hcu, hcs, hm, fun i hi => hy.regs_eq (p0Setup_preserves i hi)⟩
   have hcode := hc
-  unfold p0Setup
-  wram_exec [*]
+  wram_exec [p0Setup, *]
   · wram_simp [hcode, hc, *]
   · wram_simp [hcode, hc, *]
 
@@ -93,8 +91,7 @@ theorem exec_privateSetup {w c u e p d : ℕ} (x : Data registers) (hd : d ≤ 9
       y.regs Reg.childUsed = u ∧ y.regs Reg.childStars = e ∧ y.mem = x.mem by
     obtain ⟨y, hy, hcc, hcu, hcs, hm⟩ := this
     exact ⟨y, hy, hcc, hcu, hcs, hm, fun i hi => hy.regs_eq (privateSetup_preserves i hi)⟩
-  unfold privateSetup
-  wram_exec *
+  wram_exec * [privateSetup]
   wram_simp
 
 /-- Registers modified by actual output-digit decoding and child-depth/power setup. -/
@@ -120,8 +117,7 @@ theorem exec_expandSetup {w q k p : ℕ} (x : Data registers)
     obtain ⟨y, hy, hd, hdp, hcp, hm⟩ := this
     exact ⟨y, hy, hd, hdp, hcp, hm,
       fun i hi => hy.regs_eq (by unfold ExpandSetupLocal at hi; decide +revert)⟩
-  unfold expandSetup
-  wram_exec *
+  wram_exec * [expandSetup]
   wram_simp
 
 /-- Registers changed by descriptor computation and actual indexed-child stores. -/
@@ -209,12 +205,9 @@ theorem writeIndexedChildren_frame (F k c u e p cp n : ℕ) (ds : List (Fin 9))
   induction ds generalizing n μ with
   | nil => rfl
   | cons d ds ih =>
-    rw [writeIndexedChildren, ih]
-    · exact writeTask_frame _ _ _ _ _ _ _ _ _ (by
-        simp only [List.length_cons] at hq
-        omega)
-    · simp only [List.length_cons] at hq
-      omega
+    simp only [List.length_cons] at hq
+    rw [writeIndexedChildren, ih _ _ (by omega)]
+    exact writeTask_frame _ _ _ _ _ _ _ _ _ (by omega)
 
 /-- Each indexed task is read back at its actual consecutive stack position, in push order. -/
 theorem writeIndexedChildren_read (F k c u e p cp n : ℕ) (ds : List (Fin 9))
@@ -259,12 +252,9 @@ theorem exec_p0Child {w F n k c u e p cp : ℕ} (x : Data registers)
     (by regs_frame) (by regs_frame) (by regs_frame) ac au ae
     (by regs_frame) (by regs_frame) (by regs_frame) (hfit.of_le (by omega))
   have hex : ExecWithin w p0Child x y 18 := ha.seq hy
-  refine ⟨y, hex, yn, ?_, ?_⟩
-  · simpa only [am] using ym
-  · intro i hi
-    apply hex.regs_eq
-    exact ⟨p0Setup_preserves i (fun h => hi (Or.inl h)),
-      push_preserves i (fun h => hi (Or.inr h))⟩
+  exact ⟨y, hex, yn, by simpa only [am] using ym, fun i hi =>
+    hex.regs_eq ⟨p0Setup_preserves i (fun h => hi (Or.inl h)),
+      push_preserves i (fun h => hi (Or.inr h))⟩⟩
 
 /-- The sole private child at an outer coordinate is computed and stored in sixteen steps. -/
 theorem exec_privateChild {w F n k c u e p cp d : ℕ} (x : Data registers) (hd : d ≤ 9)
@@ -284,11 +274,8 @@ theorem exec_privateChild {w F n k c u e p cp d : ℕ} (x : Data registers) (hd 
     (by regs_frame) (by regs_frame) (by regs_frame) ac au ae
     (by regs_frame) (by regs_frame) (by regs_frame) (hfit.of_le (by omega))
   have hex : ExecWithin w privateChild x y 16 := ha.seq hy
-  refine ⟨y, hex, yn, ?_, ?_⟩
-  · simpa only [am] using ym
-  · intro i hi
-    apply hex.regs_eq
-    exact ⟨privateSetup_preserves i (fun h => hi (Or.inl h)),
-      push_preserves i (fun h => hi (Or.inr h))⟩
+  exact ⟨y, hex, yn, by simpa only [am] using ym, fun i hi =>
+    hex.regs_eq ⟨privateSetup_preserves i (fun h => hi (Or.inl h)),
+      push_preserves i (fun h => hi (Or.inr h))⟩⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery

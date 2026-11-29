@@ -635,7 +635,8 @@ example :
     PerfectSemiHonestPrivate
       ((multiPartyMulProtocol 3).compose (fun _ => twoPartyMulProtocol))
       ot14World (sharedMulFunctionality 3)
-      (composeSim (multiPartyMulProtocol 3) (multiPartyMulSim 3) (fun _ => twoPartyMulSim)) :=
+      (fun I => composeSim (multiPartyMulProtocol 3) (multiPartyMulSim 3 I)
+        (fun _ => twoPartyMulSim)) :=
   (perfectSemiHonestPrivate_multiPartyMul 3).compose (fun _ => perfectSemiHonestPrivate_twoPartyMul)
 
 /-- For `m = 2`, `n = 1`, `k = 1`, and `andNandCircuit` (1 `.and` gate and 1 `.not` gate),
@@ -757,7 +758,7 @@ theorem not_perfectSemiHonestPrivate_coinEchoRandomizedWrapper_univ :
   let badRes :
       ((i : (Finset.univ : Finset (Fin 1))) →
         PartyView (fun _ => Unit) (fun _ => BitString 1 × Unit)
-          ([] : Schedule 1 noOracleSpec) i.1) × (Fin 1 → Bool) :=
+          ([] : Schedule 1 noOracleSpec) i.val) × (Fin 1 → Bool) :=
     (fun _ => ⟨(), (![true], ()), ()⟩, fun _ => false)
   have hBadIdeal :
       badRes ∈ (ProbComp.eval

@@ -95,11 +95,7 @@ theorem realizes_gather : Realizes .exact
     (fun d : Fin 4 → ℕ => DataStructure.link (E := Memory.spec 0)
       ((layout (d 0) (d 1)).methods 0) (gather (d 2) (d 3)))
     (.refl _) (WordEncoding.encode (α := Unit)) gatherSafe (fun _ _ => 0) := by
-  conv =>
-    arg 2
-    ext d
-    rw [link_gather_eq_iterate]
-  realize [realizes_gatherStep]
+  realize [realizes_gatherStep] rewriting [link_gather_eq_iterate]
   exact h.2
 
 private theorem gatherStep_progress {n sz w d md : ℕ} {g : Cell → ℕ}
