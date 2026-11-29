@@ -29,6 +29,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -992,6 +993,40 @@ private theorem randomNoncePredictWord_eq_typed (msgLen : ℕ → ℕ) (n : ℕ)
   | some entry =>
     simp only [Option.map_some, Option.elim_some, ofRandomBitTriple, dropFrame_encPair_encBits,
       BitString.listXor_pair, BitString.ofList_ofFn, BitString.sub_eq_add]
+
+private noncomputable def randomNonceToDUF (msgLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
+    ProbComp (UHF.DifferenceGuess (List Bool) (List Bool)) :=
+  (fun (out, log) => randomNoncePredictWord (msgLen n) n out log) <$>
+    randomNonceSimulateForger msgLen adversary n
+
+private theorem isPPTOn_randomNonceToDUF {msgLen : ℕ → ℕ} {adversary : Forger}
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    IsPPTOn encUnary (UHF.encDifferenceGuess encBits encBits)
+      (randomNonceToDUF msgLen adversary) :=
+  (isPPTOn_randomNonceSimulateForger hmsgLen hadversary).map_with
+    (polyTime_randomNoncePredictWord hmsgLen)
+
+private theorem eval_randomNonceToDUF_eq_typed (msgLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
+    let run := ProbOracleComp.runWith randomNonceSimHandler
+      ((OracleComp.interpret (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (adaptRandomNonceStep msgLen n)) (adversary n [])).run []) []
+    ProbComp.eval (randomNonceToDUF msgLen adversary n) = run.map fun ((out, _), tr) =>
+      match randomNonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
+      | none =>
+        let msg := List.ofFn (BitString.ofList (msgLen n) out.1)
+        ⟨⟨msg, msg⟩, []⟩
+      | some g => ⟨⟨List.ofFn g.first, List.ofFn g.second⟩, List.ofFn g.difference⟩ := by
+  obtain ⟨hrun, hrepr⟩ := eval_randomNonceSimulateForger_eq_typed msgLen adversary n
+  dsimp only
+  rw [randomNonceToDUF, ProbComp.eval_map, ← hrun, PMF.map_comp]
+  apply map_congr_on_support
+  rintro ⟨⟨out, log⟩, tr⟩ hmem
+  have hlog : log = (tr.map ofRandomBitTriple).reverse := hrepr _ hmem
+  change randomNoncePredictWord (msgLen n) n out log = _
+  rw [hlog]
+  exact randomNoncePredictWord_eq_typed msgLen n out tr
 
 private theorem isQueryBounded_adaptRandomNonceStep (msgLen : ℕ → ℕ) (n : ℕ)
     {α : Type} {prog : WordOracleComp Unit α} {Q : ℕ} (hprog : prog.IsQueryBounded Q)
