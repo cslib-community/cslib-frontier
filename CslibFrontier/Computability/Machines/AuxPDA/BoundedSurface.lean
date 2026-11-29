@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.AuxPDA.Surface
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
 
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Data.Fin.Prod
@@ -261,52 +262,19 @@ private def optionBoolEquivFin : Option Bool ≃ Fin 3 :=
       left_inv := fun b => by cases b <;> rfl
       right_inv := fun i => by fin_cases i <;> rfl }
 
-/-- Explicit computable mixed-radix bijection `(Fin k → Fin m) ≃ Fin (m ^ k)`. -/
-private def finFunEquivFin : (k m : ℕ) → (Fin k → Fin m) ≃ Fin (m ^ k)
-  | 0, _ =>
-    { toFun := fun _ => ⟨0, by simp⟩
-      invFun := fun _ => Fin.elim0
-      left_inv := fun f => funext fun i => i.elim0
-      right_inv := fun i => by fin_cases i; rfl }
-  | k + 1, m =>
-    let split : (Fin (k + 1) → Fin m) ≃ Fin m × (Fin k → Fin m) :=
-      { toFun := fun f => (f 0, fun i => f i.succ)
-        invFun := fun (a, rest) => Fin.cons a rest
-        left_inv := fun f => by
-          funext i
-          refine Fin.cases ?_ ?_ i <;> simp
-        right_inv := fun (a, rest) => by
-          ext
-          · simp
-          · simp }
-    split.trans ((Equiv.prodCongr (Equiv.refl _) (finFunEquivFin k m)).trans
-      (finProdFinEquiv.trans (finCongr (by rw [pow_succ']))))
-
-private theorem finFunEquivFin_succ_val {k m : ℕ} (f : Fin (k + 1) → Fin m) :
-    (finFunEquivFin (k + 1) m f).val =
-      (finFunEquivFin k m (fun i => f i.succ)).val + m ^ k * (f 0).val := rfl
+/-- Pack a tuple with its most significant digit first. -/
+private def finFunEquivFin (k m : ℕ) : (Fin k → Fin m) ≃ Fin (m ^ k) :=
+  (Equiv.arrowCongr Fin.revPerm (Equiv.refl (Fin m))).trans finFunctionFinEquiv
 
 private theorem finFunEquivFin_digit {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) :
     Cslib.Radix.digit m (finFunEquivFin k m f).val (k - 1 - i.val) = (f i).val := by
-  induction k with
-  | zero => exact i.elim0
-  | succ k ih =>
-    refine Fin.cases ?_ (fun j => ?_) i
-    · have hm : 0 < m := Nat.zero_lt_of_lt (f 0).isLt
-      have htail := (finFunEquivFin k m (fun j => f j.succ)).isLt
-      simp only [Fin.val_zero, Nat.succ_sub_one, Nat.sub_zero, Cslib.Radix.digit_eq_div_pow_mod,
-        ← Nat.mod_mul_right_div_self, ← pow_succ]
-      rw [Nat.mod_eq_of_lt (finFunEquivFin (k + 1) m f).isLt, finFunEquivFin_succ_val,
-        Nat.add_mul_div_left _ _ (Nat.pow_pos hm), Nat.div_eq_of_lt htail, Nat.zero_add]
-    · have hrem : k + 1 - 1 - j.succ.val = k - 1 - j.val := by
-        simp only [Fin.val_succ]
-        omega
-      rw [hrem, Cslib.Radix.digit_eq_div_pow_mod, ← Nat.mod_mul_right_div_self, ← pow_succ]
-      have hdiv : m ^ (k - 1 - j.val + 1) ∣ m ^ k := pow_dvd_pow _ (by omega)
-      rw [← Nat.mod_mod_of_dvd _ hdiv, finFunEquivFin_succ_val, Nat.add_mul_mod_self_left,
-        Nat.mod_eq_of_lt (finFunEquivFin k m (fun j => f j.succ)).isLt]
-      simpa only [Cslib.Radix.digit_eq_div_pow_mod, ← Nat.mod_mul_right_div_self, pow_succ] using
-        ih (fun j => f j.succ) j
+  have hidx : i.rev.val = k - 1 - i.val := by rw [Fin.val_rev]; omega
+  change Cslib.Radix.digit m (finFunctionFinEquiv (fun j => f j.rev)).val
+    (k - 1 - i.val) = _
+  rw [← hidx, Cslib.Radix.digit_eq_div_pow_mod]
+  have h := congrArg (fun g : Fin k → Fin m => (g i.rev).val)
+    (finFunctionFinEquiv.symm_apply_apply (fun j => f j.rev))
+  simpa only [finFunctionFinEquiv_symm_apply_val, Fin.rev_rev] using h
 
 private def workPositionsEquivFin (k s : ℕ) :
     (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
