@@ -31,6 +31,8 @@ comparison-operand selection combinators (`GlueComputes.stage_pair`, `GlueComput
   `GlueComputable.mod`, `GlueComputable.and`, `GlueComputable.or`, `GlueComputable.xor`,
   `GlueComputable.shiftLeft`, `GlueComputable.shiftRight` (and `*_standard`): exact- and
   standard-basis binary closure rules.
+* `GlueComputable.const_mul`: exact-basis multiplication by a fixed natural constant via repeated
+  addition, avoiding a word-fit obligation on the coefficient itself.
 -/
 
 public section
