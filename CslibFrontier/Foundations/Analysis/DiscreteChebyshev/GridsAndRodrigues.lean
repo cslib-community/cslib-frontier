@@ -9,7 +9,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Algebra.Polynomial.Degree.Defs
-public import Mathlib.Algebra.Polynomial.Eval.Defs
+public import Mathlib.Algebra.Group.ForwardDiff
+import Mathlib.Algebra.CharZero.Infinite
+import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Algebra.Polynomial.Monic
 public import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -60,7 +63,7 @@ open scoped BigOperators
 /-! ### Discrete Grids on `[-1, 1]` -/
 
 /-- The `i`-th grid point `-1 + 2 i / n` of the `(n + 1)`-point uniform grid on `[-1, 1]`. -/
-noncomputable def doutPoint (n : ℕ) (i : Fin (n + 1)) : ℝ :=
+@[expose] noncomputable def doutPoint (n : ℕ) (i : Fin (n + 1)) : ℝ :=
   -1 + 2 * (i : ℝ) / (n : ℝ)
 
 theorem doutPoint_def (n : ℕ) (i : Fin (n + 1)) :
@@ -68,7 +71,7 @@ theorem doutPoint_def (n : ℕ) (i : Fin (n + 1)) :
   simp [doutPoint]
 
 /-- The `i`-th grid point `-1 + (2 i + 1) / n` of the `n`-point interior grid on `[-1, 1]`. -/
-noncomputable def dinPoint (n : ℕ) (i : Fin n) : ℝ :=
+@[expose] noncomputable def dinPoint (n : ℕ) (i : Fin n) : ℝ :=
   -1 + (2 * (i : ℝ) + 1) / (n : ℝ)
 
 theorem dinPoint_def (n : ℕ) (i : Fin n) :
@@ -188,6 +191,59 @@ theorem eval_fwdDiff (p : ℝ[X]) (x : ℝ) :
 theorem eval_bwdDiff (p : ℝ[X]) (x : ℝ) :
     (bwdDiff p).eval x = p.eval x - p.eval (x - 1) := by
   simp [bwdDiff]
+
+/-- Evaluation bridge from polynomial `fwdDiff` to Mathlib's step-`1` function operator
+`_root_.fwdDiff`. -/
+theorem eval_fwdDiff_eq_root_fwdDiff (p : ℝ[X]) (x : ℝ) :
+    (fwdDiff p).eval x = _root_.fwdDiff (1 : ℝ) p.eval x := by
+  simp [fwdDiff, _root_.fwdDiff]
+
+/-- Iterated evaluation bridge from polynomial `fwdDiff` to Mathlib's step-`1`
+`_root_.fwdDiff`. -/
+theorem eval_fwdDiff_iterate (d : ℕ) (p : ℝ[X]) :
+    (fwdDiff^[d] p).eval = (_root_.fwdDiff (1 : ℝ))^[d] p.eval := by
+  induction d generalizing p with
+  | zero => rfl
+  | succ d ih =>
+    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih]
+    congr 1
+    funext x
+    exact eval_fwdDiff_eq_root_fwdDiff p x
+
+/-- Evaluation bridge from polynomial `bwdDiff` to Mathlib's step-`(-1)` `_root_.fwdDiff`. -/
+theorem eval_bwdDiff_eq_neg_root_fwdDiff (p : ℝ[X]) (x : ℝ) :
+    (bwdDiff p).eval x = -_root_.fwdDiff (-1 : ℝ) p.eval x := by
+  simp [bwdDiff, _root_.fwdDiff, sub_eq_add_neg]
+
+/-- Iterated evaluation bridge from polynomial `bwdDiff` to Mathlib's step-`(-1)`
+`_root_.fwdDiff`. -/
+theorem eval_bwdDiff_iterate (d : ℕ) (p : ℝ[X]) (x : ℝ) :
+    (bwdDiff^[d] p).eval x = (-1 : ℝ) ^ d * (_root_.fwdDiff (-1 : ℝ))^[d] p.eval x := by
+  induction d generalizing p x with
+  | zero => simp
+  | succ d ih =>
+    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih]
+    have hfun : (bwdDiff p).eval = fun y ↦ -_root_.fwdDiff (-1 : ℝ) p.eval y := by
+      funext y
+      exact eval_bwdDiff_eq_neg_root_fwdDiff p y
+    rw [hfun]
+    have hneg : ∀ (k : ℕ) (f : ℝ → ℝ) (y : ℝ),
+        (_root_.fwdDiff (-1 : ℝ))^[k] (fun z ↦ -f z) y =
+          -((_root_.fwdDiff (-1 : ℝ))^[k] f y) := by
+      intro k
+      induction k with
+      | zero => intro f y; rfl
+      | succ k ihk =>
+        intro f y
+        rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
+        have hstep : _root_.fwdDiff (-1 : ℝ) (fun z ↦ -f z) =
+            fun z ↦ -_root_.fwdDiff (-1 : ℝ) f z := by
+          funext z
+          simp [_root_.fwdDiff]
+          ring
+        rw [hstep, ihk]
+    rw [hneg, pow_succ]
+    ring
 
 theorem fwdDiff_add (p q : ℝ[X]) : fwdDiff (p + q) = fwdDiff p + fwdDiff q := by
   simp only [fwdDiff, add_comp]
@@ -351,22 +407,32 @@ theorem natDegree_bwdDiff_eq {p : ℝ[X]} (hp : 1 ≤ p.natDegree) :
   rw [h.2]
   ring
 
+/-- Iterated backward differences vanish above the degree, derived from Mathlib's
+`Polynomial.fwdDiff_iter_eq_zero_of_degree_lt` at step `-1` via `eval_bwdDiff_iterate`. -/
 theorem bwdDiff_iterate_eq_zero_of_natDegree_lt {p : ℝ[X]} {d : ℕ} (hp : p.natDegree < d) :
     bwdDiff^[d] p = 0 := by
-  induction d generalizing p with
-  | zero => exact absurd hp (Nat.not_lt_zero _)
-  | succ d ih =>
-    rw [Function.iterate_succ_apply]
-    by_cases hp0 : p.natDegree = 0
-    · obtain ⟨a, rfl⟩ := natDegree_eq_zero.1 hp0
-      have hb : bwdDiff (C a) = 0 := by simp [bwdDiff]
-      rw [hb]
-      clear ih hp hp0 hb
-      induction d with
-      | zero => rfl
-      | succ d ihd => simp [Function.iterate_succ_apply', bwdDiff, ihd]
-    · have hle : (bwdDiff p).natDegree ≤ p.natDegree - 1 := natDegree_bwdDiff_le p
-      exact ih (by omega)
+  have hflip : ∀ (k : ℕ) (f : ℝ → ℝ) (x : ℝ),
+      (_root_.fwdDiff (-1 : ℝ))^[k] f x = (_root_.fwdDiff (1 : ℝ))^[k] (fun y ↦ f (-y)) (-x) := by
+    intro k
+    induction k with
+    | zero => intro f x; simp
+    | succ k ih =>
+      intro f x
+      rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih]
+      have hstep : (fun y ↦ _root_.fwdDiff (-1 : ℝ) f (-y)) =
+          _root_.fwdDiff (1 : ℝ) (fun y ↦ f (-y)) := by
+        funext y
+        simp [_root_.fwdDiff, sub_eq_add_neg, add_comm]
+      rw [hstep]
+  have hdeg : (p.comp (-X)).natDegree < d := by
+    rwa [natDegree_comp, natDegree_neg, natDegree_X, mul_one]
+  apply Polynomial.funext
+  intro x
+  rw [eval_bwdDiff_iterate, hflip]
+  have hev : (fun y ↦ p.eval (-y)) = (p.comp (-X)).eval := by
+    funext y; simp [eval_comp]
+  rw [hev, congrFun (Polynomial.fwdDiff_iter_eq_zero_of_degree_lt hdeg) (-x)]
+  simp
 
 theorem bwdDiff_iterate_of_natDegree_eq (p : ℝ[X]) :
     bwdDiff^[p.natDegree] p = C ((p.natDegree.factorial : ℝ) * p.leadingCoeff) := by
