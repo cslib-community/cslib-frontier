@@ -123,11 +123,43 @@ theorem concrete_key_agreement :
       (shareWord schnorrDecodableGroups d23 3) = _
     rw [d23_shares.1, d23_derive_eight]; rfl
 
-/-- Machine-level parameter query returns `some (.inl p.desc)` on `KeGroupInput.params`. -/
-example (κ : ℕ) (p : DhState schnorrDecodableGroups) (d : DuplexState) :
-    ((dhRealMachine schnorrDecodableGroups constGen κ ∅).handle (.inl (0, .params))).run (p, d) =
-      pure (some (.inl p.desc), (p, d)) :=
-  dhRealMachine_handle_params schnorrDecodableGroups constGen κ ∅ (Finset.notMem_empty 0) p d
+/-- Interleaved closed-machine execution on `d23`: `params` returns `some (.inl d23)` without
+starting party `0`, party `0`'s first `key` request caches `Nat.bits 8` in slot `0`, and two
+duplex `leak 0` queries bracketing a second `key` poll both return the same cached share. -/
+example :
+    let M := dhRealMachine schnorrDecodableGroups constGen 8 ∅
+    let p0 : DhState schnorrDecodableGroups := { desc := d23, exps := { exp0 := 3, exp1 := 5 } }
+    let d0 : DuplexState := { secParam := 8 }
+    let p1 : DhState schnorrDecodableGroups :=
+      { desc := d23, exps := { exp0 := 3, exp1 := 5 }, started0 := true }
+    let d1 : DuplexState :=
+      { secParam := 8, slot0 := { msg := some (Nat.bits 8), released := false } }
+    let trace := (do
+      let rParams ← M.handle (.inl (0, .params))
+      let rKey1 ← M.handle (.inl (0, .key))
+      let rLeak1 ← M.handle (.inr (.inr (.inr (.inr (.leak 0)))))
+      let rKey2 ← M.handle (.inl (0, .key))
+      let rLeak2 ← M.handle (.inr (.inr (.inr (.inr (.leak 0)))))
+      return (rParams, rKey1, rLeak1, rKey2, rLeak2)).run (p0, d0)
+    trace = pure
+      ((some (.inl d23), none, .inr (.inr (.inr (some (Nat.bits 8)))), none,
+        .inr (.inr (.inr (some (Nat.bits 8))))), (p1, d1)) := by
+  dsimp only
+  have h0 : (0 : Fin 2) ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty 0
+  have hstep1 :
+      dhRealKeyStep schnorrDecodableGroups 0
+          { desc := d23, exps := { exp0 := 3, exp1 := 5 } } { secParam := 8 } =
+        (none,
+          ({ desc := d23, exps := { exp0 := 3, exp1 := 5 }, started0 := true },
+           { secParam := 8, slot0 := { msg := some (Nat.bits 8), released := false } })) := by
+    simp [dhRealKeyStep, DhState.started, DhState.setStarted, DhExps.get, DuplexState.get,
+      DuplexState.set, AuthSlot.submit, AuthSlot.read, d23_shares.1]
+  erw [StateT.run_bind, dhRealMachine_handle_params _ _ _ _ h0, pure_bind,
+    StateT.run_bind, dhRealMachine_handle_key _ _ _ _ h0, hstep1, pure_bind,
+    StateT.run_bind, dhRealMachine_handle_net_duplex, pure_bind,
+    StateT.run_bind, dhRealMachine_handle_key _ _ _ _ h0, pure_bind,
+    StateT.run_bind, dhRealMachine_handle_net_duplex, pure_bind]
+  rfl
 
 /-- Odd-order schedule: releasing a slot before its sender starts has no effect. -/
 example (κ : ℕ) :
@@ -149,14 +181,15 @@ example :
     let d3 := (DuplexState.routed (fun _ _ => true) C (.inr (.release 0)) d2).2
     let p : DhState schnorrDecodableGroups := { desc := d23, exps := { exp0 := 3, exp1 := 5 } }
     let sim : DhSimState := { exps := some { exp0 := 3, exp1 := 5 }, auth := d2 }
-    let ke : KeGroupState schnorrDecodableGroups := { desc := d23, external := true, key := none }
+    let ke : KeGroupState schnorrDecodableGroups :=
+      { desc := d23, ke := { secParam := 8, external := true, key := none } }
     let (_, _, ke') := dhIdealDuplexStep schnorrDecodableGroups 8 C (.inr (.release 0))
       { exp0 := 3, exp1 := 5 } sim ke
     schnorrDecodableGroups.isElem (d23, Nat.bits 5) = false ∧
       d2.slot0.msg = some (Nat.bits 5) ∧
       (dhRealKeyStep schnorrDecodableGroups 1 p d3).1 = none ∧
-      ke'.key = none ∧
-      ke'.out1 = false := by
+      ke'.ke.key = none ∧
+      ke'.ke.out1 = false := by
   have hd1 :
       (DuplexState.routed (fun _ _ => true) ({0} : Finset (Fin 2))
           (.inl (0, .send (Nat.bits 5))) { secParam := 8 }).2 =
@@ -174,8 +207,8 @@ example :
           { exp0 := 3, exp1 := 5 }
           { exps := some { exp0 := 3, exp1 := 5 }
             auth := { secParam := 8, slot0 := { msg := some (Nat.bits 5), released := false } } }
-          { desc := d23, external := true, key := none }).2.2 =
-        { desc := d23, external := true, key := none } := by
+          { desc := d23, ke := { secParam := 8, external := true, key := none } }).2.2 =
+        { desc := d23, ke := { secParam := 8, external := true, key := none } } := by
     simp [dhIdealDuplexStep, dhSyncAuth, dhFlushBackdoor, DuplexState.routed, routeNet,
       DuplexState.backdoor, DuplexState.get, DuplexState.set, AuthSlot.release,
       DhExps.get, KeGroupState.toStatus, KeGroupStatus.req, d23_derive_five]
@@ -185,8 +218,8 @@ example :
     rw [hd1, hd2]
     change Sum.inr <$> deriveKey schnorrDecodableGroups d23 5 (Nat.bits 5) = none
     rw [d23_derive_five]; rfl
-  · rw [hd1, hd2]; exact congrArg KeGroupState.key hke
-  · rw [hd1, hd2]; exact congrArg KeGroupState.out1 hke
+  · rw [hd1, hd2]; exact congrArg (fun s => s.ke.key) hke
+  · rw [hd1, hd2]; exact congrArg (fun s => s.ke.out1) hke
 
 /-- When corrupted party `0` submits the valid share `Nat.bits 8` (`2^3 mod 23`) and releases slot
 `0`, honest party `1` (with `exp1 = 5`) obtains `Nat.bits 16`, and the simulator programs the same
@@ -198,12 +231,13 @@ example :
     let d2 := (DuplexState.routed (fun _ _ => true) C (.inr (.release 0)) d1).2
     let p : DhState schnorrDecodableGroups := { desc := d23, exps := { exp0 := 3, exp1 := 5 } }
     let sim : DhSimState := { exps := some { exp0 := 3, exp1 := 5 }, auth := d1 }
-    let ke : KeGroupState schnorrDecodableGroups := { desc := d23, external := true, key := none }
+    let ke : KeGroupState schnorrDecodableGroups :=
+      { desc := d23, ke := { secParam := 8, external := true, key := none } }
     let (_, _, ke') := dhIdealDuplexStep schnorrDecodableGroups 8 C (.inr (.release 0))
       { exp0 := 3, exp1 := 5 } sim ke
     (dhRealKeyStep schnorrDecodableGroups 1 p d2).1 = some (.inr (Nat.bits 16)) ∧
-      ke'.key = some (Nat.bits 16) ∧
-      ke'.out1 = true := by
+      ke'.ke.key = some (Nat.bits 16) ∧
+      ke'.ke.out1 = true := by
   have hk : schnorrDecodableGroups.isElem (d23, Nat.bits 16) = true := by
     rw [schnorrDecodableGroups_isElem]
     decide
@@ -218,19 +252,20 @@ example :
           { exp0 := 3, exp1 := 5 }
           { exps := some { exp0 := 3, exp1 := 5 }
             auth := { secParam := 8, slot0 := { msg := some (Nat.bits 8), released := false } } }
-          { desc := d23, external := true, key := none }).2.2 =
-        { desc := d23, external := true, key := some (Nat.bits 16), out1 := true } := by
+          { desc := d23, ke := { secParam := 8, external := true, key := none } }).2.2 =
+        { desc := d23
+          ke := { secParam := 8, external := true, key := some (Nat.bits 16), out1 := true } } := by
     simp [dhIdealDuplexStep, dhSyncAuth, dhFlushBackdoor, DuplexState.routed, routeNet,
       DuplexState.backdoor, DuplexState.get, DuplexState.set, AuthSlot.release,
       DhExps.get, KeGroupState.toStatus, KeGroupStatus.req, KeGroupState.backdoor,
-      KeGroupState.setOut, -schnorrDecodableGroups_isElem, d23_derive_eight, hk]
+      KeState.backdoor, KeState.setOut, -schnorrDecodableGroups_isElem, d23_derive_eight, hk]
   refine ⟨?_, ?_, ?_⟩
   · change Sum.inr <$> _ = _
     rw [hd1]
     change Sum.inr <$> deriveKey schnorrDecodableGroups d23 5 (Nat.bits 8) = _
     rw [d23_derive_eight]; rfl
-  · rw [hd1]; exact congrArg KeGroupState.key hke
-  · rw [hd1]; exact congrArg KeGroupState.out1 hke
+  · rw [hd1]; exact congrArg (fun s => s.ke.key) hke
+  · rw [hd1]; exact congrArg (fun s => s.ke.out1) hke
 
 /-- Call-budget instantiations for `fauthDuplex`, `fkeGroup`, and `dhProtocol` on `constGen`. -/
 example : (fauthDuplex fun _ _ => true).toProtocol.PolyBounded 0 :=

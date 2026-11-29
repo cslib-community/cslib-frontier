@@ -171,68 +171,41 @@ def KeGroupStatus.req {F : DecodablePrimeOrderGroupFamily} (st : KeGroupStatus F
     Bool :=
   if i = 0 then st.req0 else st.req1
 
-/-- State of the sampled-setup ideal key exchange `fkeGroup`. -/
+/-- State of the sampled-setup ideal key exchange `fkeGroup`: the sampled group description `desc`
+paired with the reusable session state `ke : KeState` from
+`CslibFrontier/Crypto/Protocols/UC/Functionality/KeyExchange.lean`. -/
 structure KeGroupState (F : DecodablePrimeOrderGroupFamily) : Type where
   /-- The group description sampled at initialization. -/
   desc : F.Desc
-  /-- Whether at least one party is corrupted (allowing `setKey`). -/
-  external : Bool
-  /-- The session key word, once fixed. -/
-  key : Option (List Bool)
-  /-- Whether party `0` has issued `KeGroupInput.key`. -/
-  req0 : Bool := false
-  /-- Whether party `1` has issued `KeGroupInput.key`. -/
-  req1 : Bool := false
-  /-- Whether party `0` may obtain the key. -/
-  out0 : Bool := false
-  /-- Whether party `1` may obtain the key. -/
-  out1 : Bool := false
+  /-- Underlying key-exchange flags, key, and delivery state. -/
+  ke : KeState
 
 /-- Whether party `i` has requested a key in `KeGroupState`. -/
 def KeGroupState.req {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) (i : Fin 2) :
     Bool :=
-  if i = 0 then s.req0 else s.req1
-
-/-- Record that party `i` has requested a key. -/
-def KeGroupState.setReq {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) (i : Fin 2) :
-    KeGroupState F :=
-  if i = 0 then { s with req0 := true } else { s with req1 := true }
-
-/-- Whether party `i` may obtain the key in `KeGroupState`. -/
-def KeGroupState.out {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) (i : Fin 2) :
-    Bool :=
-  if i = 0 then s.out0 else s.out1
-
-/-- Allow party `i` to obtain the key. -/
-def KeGroupState.setOut {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) (i : Fin 2) :
-    KeGroupState F :=
-  if i = 0 then { s with out0 := true } else { s with out1 := true }
+  if i = 0 then s.ke.req0 else s.ke.req1
 
 /-- The status summary returned on every backdoor query of `fkeGroup`. -/
 def KeGroupState.toStatus {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) :
     KeGroupStatus F :=
-  { desc := s.desc, req0 := s.req0, req1 := s.req1 }
+  { desc := s.desc, req0 := s.ke.req0, req1 := s.ke.req1 }
 
-/-- Pure step of `fkeGroup` on input `x` of party `i`. -/
+/-- Pure step of `fkeGroup` on input `x` of party `i`, delegating `KeGroupInput.key` to
+`KeState.input`. -/
 def KeGroupState.input {F : DecodablePrimeOrderGroupFamily} (i : Fin 2) (x : KeGroupInput)
     (s : KeGroupState F) : Option (F.Desc ⊕ List Bool) × KeGroupState F :=
   match x with
   | .params => (some (.inl s.desc), s)
   | .key =>
-    let s₁ := s.setReq i
-    (if s₁.out i then Sum.inr <$> s₁.key else none, s₁)
+    let (out, ke₁) := KeState.input i s.ke
+    (Sum.inr <$> out, { s with ke := ke₁ })
 
-/-- Pure step of `fkeGroup` on backdoor query `q : KeBackdoor`. Reuses `KeBackdoor` from
-`CslibFrontier/Crypto/Protocols/UC/Functionality/KeyExchange.lean`; `setKey k` accepts `k` once
-when `s.external` holds and `F.isElem (s.desc, k)` is true. -/
+/-- Pure step of `fkeGroup` on backdoor query `q : KeBackdoor`, delegating flag and write-once
+delivery/key rules to `KeState.backdoor` with domain `fun _ k => F.isElem (s.desc, k)`. -/
 def KeGroupState.backdoor (F : DecodablePrimeOrderGroupFamily) (q : KeBackdoor)
     (s : KeGroupState F) : KeGroupStatus F × KeGroupState F :=
-  let s₁ : KeGroupState F := match q with
-    | .status => s
-    | .deliver i => if s.key.isSome then s.setOut i else s
-    | .setKey k =>
-      if s.external && s.key.isNone && F.isElem (s.desc, k) then { s with key := some k } else s
-  (s₁.toStatus, s₁)
+  let ((req0, req1), ke₁) := KeState.backdoor (fun _ k => F.isElem (s.desc, k)) q s.ke
+  ({ desc := s.desc, req0, req1 }, { s with ke := ke₁ })
 
 /-- Two-party ideal key exchange with sampled group parameters `gen : ℕ → ProbComp F.Desc`. At
 initialization it draws `d ← gen κ`; if `C = ∅` it also draws an exact uniform group element via
@@ -249,9 +222,9 @@ noncomputable def fkeGroup (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → P
     let d ← gen κ
     if C = ∅ then
       let k ← uniformKey F d
-      return { desc := d, external := false, key := some k }
+      return { desc := d, ke := { secParam := κ, external := false, key := some k } }
     else
-      return { desc := d, external := true, key := none }
+      return { desc := d, ke := { secParam := κ, external := true, key := none } }
   onInput i x s := pure (KeGroupState.input i x s)
   onBackdoor q s := pure (KeGroupState.backdoor F q s)
 

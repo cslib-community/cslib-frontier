@@ -452,27 +452,27 @@ private theorem eval_exec_dhReal_empty (F : DecodablePrimeOrderGroupFamily)
 
 private structure IdealEmptyInv (F : DecodablePrimeOrderGroupFamily) (sim : DhSimState)
     (ke : KeGroupState F) : Prop where
-  keySome : ke.key.isSome = true
+  keySome : ke.ke.key.isSome = true
   emptyOfNone : sim.exps = none →
-    sim.auth.slot0 = {} ∧ sim.auth.slot1 = {} ∧ ke.out0 = false ∧ ke.out1 = false
+    sim.auth.slot0 = {} ∧ sim.auth.slot1 = {} ∧ ke.ke.out0 = false ∧ ke.ke.out1 = false
   expsLt : ∀ e, sim.exps = some e → e.exp0 < F.order ke.desc ∧ e.exp1 < F.order ke.desc
   relImp : ∀ i : Fin 2, (sim.auth.get i).released = true → (sim.auth.get i).msg.isSome = true
   slotMsg : ∀ i : Fin 2, (sim.auth.get i).msg.isSome = true →
     ke.req i = true ∧ ∀ e, sim.exps = some e →
       (sim.auth.get i).msg = some (shareWord F ke.desc (e.get i))
-  outSync : ∀ j : Fin 2, ke.out j = (sim.auth.get (1 - j)).released
+  outSync : ∀ j : Fin 2, ke.ke.out j = (sim.auth.get (1 - j)).released
 
 private def idealToTuple {F : DecodablePrimeOrderGroupFamily} (e : DhExps)
     (s : DhSimState × KeGroupState F) : DhFlags × DhTuple F :=
   let (sim, ke) := s
-  ({ started0 := ke.req0
-     started1 := ke.req1
+  ({ started0 := ke.ke.req0
+     started1 := ke.ke.req1
      released0 := sim.auth.slot0.released
      released1 := sim.auth.slot1.released },
    { desc := ke.desc
      share0 := shareWord F ke.desc e.exp0
      share1 := shareWord F ke.desc e.exp1
-     key := ke.key.getD [] })
+     key := ke.ke.key.getD [] })
 
 private noncomputable def idealEmptyKernel (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (s : DhSimState × KeGroupState F) : PMF (DhFlags × DhTuple F) :=
@@ -502,23 +502,19 @@ private theorem idealEmpty_syncSlot {F : DecodablePrimeOrderGroupFamily} {κ : �
         obtain ⟨hs0, hs1, -, -⟩ := hinv.emptyOfNone hox
         fin_cases i <;> simp [DuplexState.get, hs0, hs1] at hsi
       | some prev =>
-        obtain ⟨pl0, pl1⟩ := hinv.expsLt prev hox
-        rw [hox, dhResolveExps_some_eq pl0 pl1, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff] at he
-        subst he
-        have hv := hval e hox
-        rw [hsi] at hv
-        exact Option.some.inj hv
+        obtain rfl := eq_of_mem_support_dhResolveExps_some (hinv.expsLt prev hox) (hox ▸ he)
+        exact Option.some.inj ((congrArg AuthSlot.msg hsi).symm.trans (hval e hox))
     simp only [hreq, ↓reduceIte, AuthSlot.submit, Option.isNone_some, Bool.false_and,
       Bool.false_eq_true, hw]
 
 private theorem idealEmpty_flush_props {F : DecodablePrimeOrderGroupFamily} {ke : KeGroupState F}
-    {e : DhExps} {auth₂ : DuplexState} (hks : ke.key.isSome = true) :
+    {e : DhExps} {auth₂ : DuplexState} (hks : ke.ke.key.isSome = true) :
     let ke' := (dhFlushBackdoor F ∅ ke.desc e auth₂).foldl
       (fun st b => (KeGroupState.backdoor F b st).2) ke
-    ke'.desc = ke.desc ∧ ke'.key = ke.key ∧ ke'.req0 = ke.req0 ∧ ke'.req1 = ke.req1 ∧
-      ke'.out0 = (ke.out0 || auth₂.slot1.released) ∧
-      ke'.out1 = (ke.out1 || auth₂.slot0.released) := by
+    ke'.desc = ke.desc ∧ ke'.ke.key = ke.ke.key ∧
+      ke'.ke.req0 = ke.ke.req0 ∧ ke'.ke.req1 = ke.ke.req1 ∧
+      ke'.ke.out0 = (ke.ke.out0 || auth₂.slot1.released) ∧
+      ke'.ke.out1 = (ke.ke.out1 || auth₂.slot0.released) := by
   have h10 : (1 : Fin 2) - 0 = 1 := rfl
   have h11 : (1 : Fin 2) - 1 = 0 := rfl
   rcases Option.isSome_iff_exists.mp hks with ⟨k, hk⟩
@@ -526,7 +522,7 @@ private theorem idealEmpty_flush_props {F : DecodablePrimeOrderGroupFamily} {ke 
   simp only [h10, h11, Finset.notMem_empty, not_false_eq_true, true_and, ↓reduceIte,
     DuplexState.get, Fin.reduceEq]
   cases auth₂.slot1.released <;> cases auth₂.slot0.released <;>
-    simp [KeGroupState.backdoor, KeGroupState.setOut, hk]
+    simp [KeGroupState.backdoor, KeState.backdoor, KeState.setOut, hk]
 
 private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (κ : ℕ) (q : (Fin 2 × KeGroupInput) ⊕ DhRealQ) (sim : DhSimState) (ke : KeGroupState F)
@@ -547,7 +543,7 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
       erw [dhTupleMachine_handle_params, Machine.closeEval_pure]; rfl
     | key =>
       erw [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_pure, PMF.pure_bind]
-      have hdesc : (KeGroupState.input i .key ke).2.desc = ke.desc := by fin_cases i <;> rfl
+      have hdesc : (KeGroupState.input i .key ke).2.desc = ke.desc := rfl
       simp only [idealEmptyKernel, PMF.bind_map, PMF.map_comp, Function.comp_def, hdesc]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
       erw [dhTupleMachine_handle_key, Machine.closeEval_pure]
@@ -556,16 +552,16 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
       rcases Option.isSome_iff_exists.mp hinv.keySome with ⟨k, hk⟩
       match i, ho with
       | 0, ho =>
-        have h0 : ke.out0 = sim.auth.slot1.released := ho
+        have h0 : ke.ke.out0 = sim.auth.slot1.released := ho
         cases hr : sim.auth.slot1.released <;>
-          simp only [KeGroupState.input, KeGroupState.setReq, KeGroupState.out, idealToTuple,
+          simp only [KeGroupState.input, KeState.input, KeState.setReq, KeState.out, idealToTuple,
             DhFlags.setStarted, DhFlags.released, hk, h0, hr, ↓reduceIte, Bool.false_eq_true,
             sub_zero, one_ne_zero, Option.getD_some] <;>
           rfl
       | 1, ho =>
-        have h1 : ke.out1 = sim.auth.slot0.released := ho
+        have h1 : ke.ke.out1 = sim.auth.slot0.released := ho
         cases hr : sim.auth.slot0.released <;>
-          simp only [KeGroupState.input, KeGroupState.setReq, KeGroupState.out, idealToTuple,
+          simp only [KeGroupState.input, KeState.input, KeState.setReq, KeState.out, idealToTuple,
             DhFlags.setStarted, DhFlags.released, hk, h1, hr, ↓reduceIte, Bool.false_eq_true,
             sub_self, one_ne_zero, Option.getD_some] <;>
           rfl
@@ -586,10 +582,10 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
       dhSyncAuth F ∅ ke.toStatus e
         { secParam := κ, slot0 := sim.auth.slot0, slot1 := sim.auth.slot1 }
     have hs0 : auth₁.slot0 = {
-        msg := if ke.req0 then some (shareWord F ke.desc e.exp0) else none
+        msg := if ke.ke.req0 then some (shareWord F ke.desc e.exp0) else none
         released := sim.auth.slot0.released } := idealEmpty_syncSlot hinv he 0
     have hs1 : auth₁.slot1 = {
-        msg := if ke.req1 then some (shareWord F ke.desc e.exp1) else none
+        msg := if ke.ke.req1 then some (shareWord F ke.desc e.exp1) else none
         released := sim.auth.slot1.released } := idealEmpty_syncSlot hinv he 1
     have hrhsEq (a' : RoutedNetQ 2 AuthInput DuplexBackdoor) :
         (idealEmptyKernel F κ (dhIdealDuplexStep F κ ∅ a' e sim ke).2).map
@@ -597,10 +593,10 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
               s₁)) =
           let r := DuplexState.routed (fun _ _ => true) ∅ a' auth₁
           PMF.pure (Sum.inr (Sum.inr r.1),
-            { started0 := ke.req0, started1 := ke.req1,
+            { started0 := ke.ke.req0, started1 := ke.ke.req1,
               released0 := r.2.slot0.released, released1 := r.2.slot1.released },
             { desc := ke.desc, share0 := shareWord F ke.desc e.exp0,
-              share1 := shareWord F ke.desc e.exp1, key := ke.key.getD [] }) := by
+              share1 := shareWord F ke.desc e.exp1, key := ke.ke.key.getD [] }) := by
       obtain ⟨hd, hk, hr0, hr1, -, -⟩ :=
         idealEmpty_flush_props (e := e)
           (auth₂ := (DuplexState.routed (fun _ _ => true) ∅ a' auth₁).2) hinv.keySome
@@ -651,11 +647,11 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
       rw [hstep]
       apply congrArg PMF.pure
       match i with
-      | 0 => cases hq0 : ke.req0 <;>
+      | 0 => cases hq0 : ke.ke.req0 <;>
           simp only [DhFlags.started, DhFlags.setReleased, DuplexState.get, DuplexState.set,
             AuthSlot.release, ↓reduceIte, Bool.false_eq_true, Option.isSome_none,
             Option.isSome_some, hs0, hs1, hq0] <;> rfl
-      | 1 => cases hq1 : ke.req1 <;>
+      | 1 => cases hq1 : ke.ke.req1 <;>
           simp only [DhFlags.started, DhFlags.setReleased, DuplexState.get, DuplexState.set,
             AuthSlot.release, one_ne_zero, ↓reduceIte, Bool.false_eq_true, Option.isSome_none,
             Option.isSome_some, hs0, hs1, hq1] <;> rfl
@@ -686,7 +682,7 @@ private theorem idealEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
           obtain ⟨hreq, hval⟩ := hinv.slotMsg k hm
           refine ⟨?_, fun e he => ?_⟩
           · fin_cases i <;> fin_cases k <;>
-              simp_all [KeGroupState.input, KeGroupState.setReq, KeGroupState.req]
+              simp_all [KeGroupState.input, KeState.input, KeState.setReq, KeGroupState.req]
           · fin_cases i <;> exact hval e he
         outSync := fun j => by fin_cases i <;> fin_cases j <;> exact hinv.outSync _ }
   · erw [dhIdealMachine_handle_inr_inl, Machine.closeEval_pure] at hy
@@ -734,13 +730,13 @@ private theorem idealEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
           exact hmonoR 1 this
         match j with
         | 0 =>
-          have hs : ke.out0 = sim.auth.slot1.released := hinv.outSync 0
-          dsimp only [KeGroupState.out, DuplexState.get]
+          have hs : ke.ke.out0 = sim.auth.slot1.released := hinv.outSync 0
+          dsimp only [KeState.out, DuplexState.get]
           rw [ho0, hs]
           cases h1 : sim.auth.slot1.released <;> simp [hm1, h1]
         | 1 =>
-          have hs : ke.out1 = sim.auth.slot0.released := hinv.outSync 1
-          dsimp only [KeGroupState.out, DuplexState.get]
+          have hs : ke.ke.out1 = sim.auth.slot0.released := hinv.outSync 1
+          dsimp only [KeState.out, DuplexState.get]
           rw [ho1, hs]
           cases h0 : sim.auth.slot0.released <;> simp [hm0, h0] }
 
