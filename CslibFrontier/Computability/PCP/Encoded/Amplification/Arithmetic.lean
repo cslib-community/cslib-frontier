@@ -107,14 +107,24 @@ theorem wellFormed_arithmeticAmplify {g : Graph Constraint} (hg : g.WellFormed) 
 arithmetic constants use the structural instance, so they are transferred by `convert` and
 `Nat.card`; both instances give the same values. -/
 
+private noncomputable abbrev arithmeticSpectralBound : ℝ := 1 - 9 / (400 * 257 ^ 16)
+
+private theorem arithmeticRounds_spectralBound (labels : Fintype Label) :
+    letI := labels
+    (∀ n, (RotationMap.arithmeticExpander n).spectralExpansion ≤ arithmeticSpectralBound) ∧
+      arithmeticSpectralBound < 1 :=
+  ⟨fun n => by convert RotationMap.spectralExpansion_arithmeticExpander_le n using 2,
+    by norm_num [arithmeticSpectralBound]⟩
+
 private theorem satisfiable_arithmeticRounds_iff (k : ℕ) (g : Graph Constraint) :
     ((amplifyIter (fun _ _ => true) RotationMap.arithmeticExpanderRotate walkLength killRate
       k g).toGraph id).Satisfiable ↔ (g.toGraph id).Satisfiable :=
   satisfiable_amplifyIter_iff (fun _ _ => true) RotationMap.arithmeticExpander
     RotationMap.arithmeticExpanderRotate RotationMap.arithmeticExpanderRotate_eq
-    walkLength killRate (1 - 9 / (400 * (257 : ℝ) ^ 16))
-    (fun n => by convert RotationMap.spectralExpansion_arithmeticExpander_le n using 2)
-    (by norm_num) one_le_walkLength two_le_killRate k g
+    walkLength killRate arithmeticSpectralBound
+    (arithmeticRounds_spectralBound FinEnum.instFintype).1
+    (arithmeticRounds_spectralBound FinEnum.instFintype).2
+    one_le_walkLength two_le_killRate k g
 
 /-- The fully specified arithmetic construction preserves satisfiability. -/
 theorem satisfiable_arithmeticAmplify_iff (g : Graph Constraint) :
@@ -128,9 +138,10 @@ private theorem min_le_unsatVal_arithmeticRounds (k : ℕ) (g : Graph Constraint
         k g).toGraph id).unsatVal :=
   min_le_unsatVal_amplifyIter (fun _ _ => true) RotationMap.arithmeticExpander
     RotationMap.arithmeticExpanderRotate RotationMap.arithmeticExpanderRotate_eq
-    walkLength killRate (1 - 9 / (400 * (257 : ℝ) ^ 16))
-    (fun n => by convert RotationMap.spectralExpansion_arithmeticExpander_le n using 2)
-    (by norm_num) two_le_killRate walkLength_eq gap_pos.le
+    walkLength killRate arithmeticSpectralBound
+    (arithmeticRounds_spectralBound FinEnum.instFintype).1
+    (arithmeticRounds_spectralBound FinEnum.instFintype).2
+    two_le_killRate walkLength_eq gap_pos.le
     (by simpa only [Fintype.card_eq_nat_card] using gain) k g
 
 /-- Every unsatisfiable graph reaches the fixed positive gap after logarithmically many rounds. -/
@@ -142,8 +153,8 @@ theorem gap_le_unsatVal_arithmeticAmplify {g : Graph Constraint}
     (by simpa only [Fintype.card_fin] using Nat.le_pow_clog (by decide : 1 < 2) g.edges.length)
     (min_le_unsatVal_arithmeticRounds _ g)
 
-/-- Amplification step for the nearly linear PCP construction. A supplied budget `b` certifies
-that a graph with unsatisfiability value at least `gap / b` reaches the fixed gap. The program
+/-- Amplification step for the nearly linear PCP construction. A graph with unsatisfiability
+value `u` reaches the fixed gap when its supplied budget `b` satisfies `gap ≤ b * u`. The program
 takes the smaller of the ceiling logs of the budget and edge count. For fixed factor `a`, the
 output has at most `a ^ ⌈log₂ b⌉` times as many edges. A polylogarithmic budget thus lets
 the amplification preserve a nearly linear edge bound. -/
@@ -168,20 +179,22 @@ theorem exists_arithmeticAmplification_of_gap_budget {Input : Type} {input : Inp
       exact ComputableInPolyTime.unary_min' (by fun_prop) (by fun_prop)
     exact isPolyTime_arithmeticRounds hgraph hwellFormed hrounds (fun _ => min_le_right _ _)
   · intro x h
-    have hround := min_le_unsatVal_arithmeticRounds (rounds x) (graph x)
     rcases le_total (Nat.clog 2 (budget x)) (Nat.clog 2 (graph x).edges.length) with hle | hle
     · have hb : (budget x : ℝ) ≤ 2 ^ rounds x := by
         rw [show rounds x = Nat.clog 2 (budget x) from min_eq_left hle]
         exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) (budget x)
       exact (le_min (h.trans (mul_le_mul_of_nonneg_right hb
-        ((graph x).toGraph id).unsatVal_nonneg)) le_rfl).trans hround
+        ((graph x).toGraph id).unsatVal_nonneg)) le_rfl).trans
+        (min_le_unsatVal_arithmeticRounds (rounds x) (graph x))
     · have hunsat : ¬ ((graph x).toGraph id).Satisfiable := by
         intro hs
         rw [((graph x).toGraph id).unsatVal_eq_zero_iff.mpr hs, mul_zero] at h
         exact gap_pos.not_ge h
-      refine ((graph x).toGraph id).gap_le_of_min_two_pow_mul_le gap_le_one hunsat ?_ hround
-      simpa only [Fintype.card_fin, rounds, min_eq_right hle] using
-        Nat.le_pow_clog (by decide : 1 < 2) (graph x).edges.length
+      have hf : f x = (graph x).arithmeticAmplify := by
+        unfold f arithmeticAmplify
+        rw [show rounds x = Nat.clog 2 (graph x).edges.length from min_eq_right hle]
+      rw [hf]
+      exact gap_le_unsatVal_arithmeticAmplify hunsat
   · intro x
     rw [show (f x).edges.length = factor ^ rounds x * (graph x).edges.length from
       length_edges_amplifyIter _ _ _ _ _ _]
