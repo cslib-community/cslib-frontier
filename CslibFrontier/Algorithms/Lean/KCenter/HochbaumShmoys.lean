@@ -100,7 +100,7 @@ variable [LinearOrder α]
 (`thresholdGraph_adj_iff`). -/
 @[expose] def thresholdGraph (d : V → V → α) (r : α) : SimpleGraph V where
   Adj u v := u ≠ v ∧ d u v ≤ r ∧ d v u ≤ r
-  symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.2, h.2.1⟩⟩
+  symm := ⟨fun _ _ ⟨hne, huv, hvu⟩ => ⟨hne.symm, hvu, huv⟩⟩
   loopless := ⟨fun _ h => h.1 rfl⟩
 
 instance [DecidableEq V] (d : V → V → α) (r : α) : DecidableRel (thresholdGraph d r).Adj :=

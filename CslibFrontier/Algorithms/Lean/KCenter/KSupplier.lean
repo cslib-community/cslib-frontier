@@ -37,8 +37,8 @@ best possible polynomial-time approximation factor for metric `k`-supplier is `3
    sets `W` (clients), `hittingDist R` on `U ⊕ W` puts distance `1` on incident facility–client
    pairs, `2` on distinct same-side pairs, and `3` on non-incident facility–client pairs. This is a
    metric (`hittingDist_symm`, `hittingDist_triangle`) whose optimal `k`-supplier radius is at most
-   `1` iff a `k`-hitting set exists (`exists_hittingSet_iff_supplierRadius_le_one`), and equals `3`
-   otherwise (`supplierOptimum_eq_three_of_not_exists_hittingSet`). Consequently, any
+   `1` iff a `k`-hitting set exists (`exists_isHittingSet_iff_supplierOptimum_le_one`), and equals
+   `3` otherwise (`supplierOptimum_eq_three_of_not_exists_hittingSet`). Consequently, any
    `ρ`-approximate solution with `ρ < 3` decides `k`-Hitting Set
    (`exists_isHittingSet_iff_of_supplierRadius_le_mul`).
 
@@ -68,7 +68,7 @@ statement (`P = NP` from a polynomial-time `< 3`-approximation).
 * `hochbaumShmoysSupplier_subset`, `card_hochbaumShmoysSupplier_le`,
   `hochbaumShmoysSupplier_approx`: feasibility and `3`-approximation for metric `k`-supplier.
 * `hittingDist_symm`, `hittingDist_triangle`: metric axioms for `hittingDist`.
-* `exists_hittingSet_iff_supplierRadius_le_one`,
+* `exists_isHittingSet_iff_supplierOptimum_le_one`,
   `supplierOptimum_eq_three_of_not_exists_hittingSet`,
   `isHittingSet_of_supplierRadius_le_mul`,
   `exists_isHittingSet_iff_of_supplierRadius_le_mul`: the tight `3 - ε` hardness gap.
@@ -490,7 +490,7 @@ theorem supplierRadius_hittingDist_lt_three_iff {S : Finset (U ⊕ W)}
 /-- **Hitting sets are `k`-supplier solutions of radius `1`** ([HochbaumShmoys1986]): a
 `k`-hitting set for `R` exists iff the optimal `k`-supplier radius of `hittingDist R` is at
 most `1`. -/
-theorem exists_hittingSet_iff_supplierRadius_le_one {k : ℕ} :
+theorem exists_isHittingSet_iff_supplierOptimum_le_one {k : ℕ} :
     (∃ H : Finset U, H.card ≤ k ∧ IsHittingSet R (H : Set U)) ↔
       supplierOptimum (hittingDist (α := α) R) (hittingFacilities U W) (hittingClients U W)
         hittingClients_nonempty k ≤ (1 : α) := by
@@ -533,7 +533,7 @@ theorem supplierOptimum_eq_three_of_not_exists_hittingSet [Nonempty U] {k : ℕ}
       obtain ⟨w, -, rfl⟩ := Finset.mem_map.1 hc
       exact ⟨.inl u, Finset.mem_singleton_self _, hittingDist_inr_inl_le_three w u⟩
   · have hhit := (supplierRadius_hittingDist_lt_three_iff hSF).1 hlt
-    exact h (exists_hittingSet_iff_supplierRadius_le_one (α := α).2
+    exact h (exists_isHittingSet_iff_supplierOptimum_le_one (α := α).2
       (supplierOptimum_le_iff.2 ⟨S, hSF, hSk,
         (supplierRadius_hittingDist_le_one_iff hSF).2 hhit⟩))
 
@@ -549,7 +549,7 @@ theorem isHittingSet_of_supplierRadius_le_mul {k : ℕ} {ρ : α} {S : Finset (U
         ((ρ * r : α) : WithTop α))
     (hhit : ∃ H : Finset U, H.card ≤ k ∧ IsHittingSet R (H : Set U)) :
     IsHittingSet R {u | Sum.inl u ∈ S} := by
-  have h1 := happrox 1 (exists_hittingSet_iff_supplierRadius_le_one.1 hhit)
+  have h1 := happrox 1 (exists_isHittingSet_iff_supplierOptimum_le_one.1 hhit)
   rw [mul_one] at h1
   exact (supplierRadius_hittingDist_lt_three_iff hSF).1
     (h1.trans_lt (WithTop.coe_lt_coe.2 hρ))
@@ -567,7 +567,7 @@ theorem exists_isHittingSet_iff_of_supplierRadius_le_mul {k : ℕ} {ρ : α} {S 
     (∃ H : Finset U, H.card ≤ k ∧ IsHittingSet R (H : Set U)) ↔
       IsHittingSet R {u | Sum.inl u ∈ S} := by
   refine ⟨isHittingSet_of_supplierRadius_le_mul hρ hSF happrox, fun h => ?_⟩
-  exact exists_hittingSet_iff_supplierRadius_le_one (α := α).2
+  exact exists_isHittingSet_iff_supplierOptimum_le_one (α := α).2
     (supplierOptimum_le_iff.2 ⟨S, hSF, hSk, (supplierRadius_hittingDist_le_one_iff hSF).2 h⟩)
 
 end HardnessGap
