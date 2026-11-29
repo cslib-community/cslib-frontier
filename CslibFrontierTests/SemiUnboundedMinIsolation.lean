@@ -296,9 +296,9 @@ example :
       none := rfl
 
 -- Fixed-width branch words distinguish a valid index from an unused value and a short word.
-example : decodeReplayChoice 5 [true, false, false] = some 4 := rfl
-example : decodeReplayChoice 5 [true, false, true] = none := rfl
-example : decodeReplayChoice 5 [false, false] = none := rfl
+example : Cslib.BitString.decodeFinWord (N := 5) [true, false, false] = some 4 := rfl
+example : Cslib.BitString.decodeFinWord (N := 5) [true, false, true] = none := rfl
+example : Cslib.BitString.decodeFinWord (N := 5) [false, false] = none := rfl
 
 -- A binary AND pushes right then left, so the left child is the top frame.
 example :

@@ -206,32 +206,9 @@ theorem replayProofTreeFrom_eq_some_iff_unique_online [DecidableRel C.orChild]
   · rintro ⟨trace, ⟨hf, ho⟩, -⟩
     exact hf ▸ replayProofTreeFrom_eq_some_of_online w fuel pending trace start total ho
 
-/-- Read the fixed-width, most-significant-bit-first branch word for an indexed OR child.
-Unused binary values and words of the wrong width are rejected. -/
-@[expose] def decodeReplayChoice (N : ℕ) (bits : List Bool) : Option (Fin N) :=
-  if bits.length = N.size then
-    if h : Cslib.BitString.binaryValue bits < N then some ⟨_, h⟩ else none
-  else none
-
-/-- Each gate ID has exactly one branch word at the width used by the replay. -/
-theorem decodeReplayChoice_eq_some_iff {N : ℕ} (bits : List Bool) (g : Fin N) :
-    decodeReplayChoice N bits = some g ↔ bits = Cslib.BitString.binaryWord N.size g.val := by
-  have hlen := Cslib.BitString.length_binaryWord (g.isLt.trans (Nat.lt_size_self N))
-  constructor
-  · intro h
-    by_cases hb : bits.length = N.size
-    · by_cases hv : Cslib.BitString.binaryValue bits < N
-      · have heq : (⟨_, hv⟩ : Fin N) = g := by simpa [decodeReplayChoice, hb, hv] using h
-        exact Cslib.BitString.binaryValue_injective_of_length_eq (hb.trans hlen.symm)
-          ((congrArg Fin.val heq).trans (Cslib.BitString.binaryValue_binaryWord _ _).symm)
-      · simp [decodeReplayChoice, hb, hv] at h
-    · simp [decodeReplayChoice, hb] at h
-  · rintro rfl
-    simp [decodeReplayChoice, hlen, g.isLt]
-
 /-- Encode the pending gate stack top first, using the same width for every frame. -/
 @[expose] def pendingGateBits {N : ℕ} (stack : List (Fin N)) : List Bool :=
-  stack.flatMap fun g => Cslib.BitString.binaryWord N.size g.val
+  stack.flatMap Cslib.BitString.finWord
 
 /-- The Boolean stack uses one fixed-width frame per pending gate. -/
 theorem length_pendingGateBits {N : ℕ} (stack : List (Fin N)) :
@@ -240,33 +217,15 @@ theorem length_pendingGateBits {N : ℕ} (stack : List (Fin N)) :
   | nil => simp [pendingGateBits]
   | cons g rest ih =>
     simp only [pendingGateBits, List.flatMap_cons, List.length_append, List.length_cons]
-    rw [Cslib.BitString.length_binaryWord (g.isLt.trans (Nat.lt_size_self N)),
+    rw [Cslib.BitString.length_finWord g,
       ← pendingGateBits, ih, Nat.succ_mul, Nat.add_comm]
-
-/-- Read and remove the top gate frame. The native stack pops the frame's bits in this order. -/
-@[expose] def popPendingGateBits (N : ℕ) (stack : List Bool) :
-    Option (Fin N × List Bool) := do
-  let gate ← decodeReplayChoice N (stack.take N.size)
-  pure (gate, stack.drop N.size)
-
-/-- Reading a well-formed top frame gives its gate and leaves the remaining frames intact. -/
-theorem popPendingGateBits_cons {N : ℕ} (g : Fin N) (stack : List (Fin N)) :
-    popPendingGateBits N (pendingGateBits (g :: stack)) = some (g, pendingGateBits stack) := by
-  have hlen := Cslib.BitString.length_binaryWord (g.isLt.trans (Nat.lt_size_self N))
-  have htake : (pendingGateBits (g :: stack)).take N.size =
-      Cslib.BitString.binaryWord N.size g.val := by
-    exact List.take_left' hlen
-  have hdrop : (pendingGateBits (g :: stack)).drop N.size = pendingGateBits stack := by
-    exact List.drop_left' hlen
-  have hdecode := (decodeReplayChoice_eq_some_iff _ g).mpr htake
-  simp [popPendingGateBits, hdrop, hdecode]
 
 /-- Read one gate frame, check its online choice, and push its children as Boolean frames.
 The already pending frames are untouched. -/
 @[expose] def replayStackVisit {N : ℕ} (C : LayeredSemiUnboundedCircuit (Fin N))
     [DecidableRel C.orChild] (choice : Option (Fin N)) (stack : List Bool) : Option (List Bool) :=
   do
-    let (g, pending) ← popPendingGateBits N stack
+    let (g, pending) ← Cslib.BitString.readFinWord (N := N) stack
     let pushed ← replayGate (C.kind g) (fun c => decide (C.orChild g c)) choice []
     pure (pendingGateBits pushed ++ pending)
 
@@ -277,7 +236,10 @@ theorem replayStackVisit_pendingGateBits {N : ℕ} (C : LayeredSemiUnboundedCirc
       (replayGate (C.kind g) (fun c => decide (C.orChild g c)) choice stack).map
         pendingGateBits := by
   unfold replayStackVisit
-  rw [popPendingGateBits_cons]
+  have hpop : Cslib.BitString.readFinWord (pendingGateBits (g :: stack)) =
+      some (g, pendingGateBits stack) :=
+    (Cslib.BitString.readFinWord_eq_some_iff _ _ _).mpr rfl
+  rw [hpop]
   change (replayGate (C.kind g) (fun c => decide (C.orChild g c)) choice []).bind
     (fun pushed => some (pendingGateBits pushed ++ pendingGateBits stack)) = _
   cases hk : C.kind g with
