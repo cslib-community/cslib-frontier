@@ -101,6 +101,12 @@ polynomial factor in the original binary encoding. This is the native variable-c
 /-- Weak randomized ETH is the width-three instance of weak randomized `k`-ETH. -/
 abbrev WeakRETH : Prop := WeakRKETH 3
 
+private theorem numVars_le_formulaSize (φ : CNF ℕ) :
+    (φ.numVars + 1 : ℝ) ≤
+      (↑(0 : ℕ) + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ) := by
+  rw [Nat.cast_zero, zero_add, one_mul, Real.rpow_one]
+  exact_mod_cast Nat.add_le_add_right (Nat.le_add_right φ.numVars φ.length) 1
+
 /-- For every fixed width at least three, the randomized Satisfiability Hypothesis is
 equivalent to weak randomized `k`-ETH [MITHardnessGroup2026SH, v2, §7, Theorem 7.1(a)].
 Both directions use the native worst-case time and bounded-error predicates. -/
@@ -109,13 +115,9 @@ theorem rSH_iff_WeakRKETH {k : ℕ} (hk : 3 ≤ k) : rSH ↔ WeakRKETH k := by
   constructor
   · intro h p hp hp₁ hsolver
     apply h p hp hp₁
-    have hsize (φ : CNF ℕ) : (φ.numVars + 1 : ℝ) ≤
-        (↑(0 : ℕ) + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ) := by
-      rw [Nat.cast_zero, zero_add, one_mul, Real.rpow_one]
-      exact_mod_cast Nat.add_le_add_right (Nat.le_add_right φ.numVars φ.length) 1
     simpa only [one_mul] using hsolver.of_polyTime_promiseReduction (A := ofSet (KSAT k)) (r := id)
       ComputableInPolyTime.id' (fun _ ha => ha) (fun _ ha => ha)
-      (K := 0) hsize zero_le_one hp.le
+      (K := 0) numVars_le_formulaSize zero_le_one hp.le
   · intro h p hp hp₁ hsolver
     obtain ⟨q, hq, hq₁, hqsolver⟩ :=
       hsolver.KSAT_numVars_of_size ((by decide : 2 ≤ 3).trans hk) hp hp₁
@@ -193,13 +195,9 @@ theorem rSharpSH_iff_WeakRSharpETH : rSharpSH ↔ WeakRSharpETH := by
   · intro h p hp hp₁ hsolver
     apply h p hp hp₁
     rw [SharpKSAT_three]
-    have hsize (φ : CNF ℕ) : (φ.numVars + 1 : ℝ) ≤
-        (↑(0 : ℕ) + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ) := by
-      rw [Nat.cast_zero, zero_add, one_mul, Real.rpow_one]
-      exact_mod_cast Nat.add_le_add_right (Nat.le_add_right φ.numVars φ.length) 1
     simpa only [Function.comp_id, one_mul] using hsolver.of_polyTime_reduction
       (r := id) (ComputableInPolyTime.id' : ComputableInPolyTime id encCNF encCNF)
-      (K := 0) hsize zero_le_one hp.le
+      (K := 0) numVars_le_formulaSize zero_le_one hp.le
   · intro h p hp hp₁ hsolver
     obtain ⟨q, hq, hq₁, hcount⟩ := hsolver.SharpKSAT_numVars_of_size (by decide) hp hp₁
     exact h q hq hq₁ (by simpa only [SharpKSAT_three] using hcount)
