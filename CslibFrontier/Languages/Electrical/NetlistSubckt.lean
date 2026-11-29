@@ -571,7 +571,8 @@ theorem Env.node_enter {e : Env} {x : List Char} {ns : List (List Char)} {S : Su
   · simp only [h0, ite_false]
     by_cases hm : m ∈ S.ports
     · have hi : S.ports.idxOf m < ns.length := hl ▸ List.idxOf_lt_length_of_mem hm
-      simp [hm, List.getElem?_eq_getElem hi]
+      simp only [hm, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_map,
+        List.getElem?_eq_getElem hi, Option.map_some, Option.getD_some, ↓Char.isValue]
       rfl
     · have hx : x ++ ['.'] ++ m = x ++ '.' :: m := by simp
       have hne : x ++ '.' :: m ≠ ['0'] := fun h => by
