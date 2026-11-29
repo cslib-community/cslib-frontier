@@ -5017,6 +5017,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.SOA
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Properties
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Controller
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.OneWay
+public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.BoolConvolution
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract.PolyTime
 public import CslibFrontier.Foundations.Analysis.Fourier.ZModProd
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Leaf
@@ -10064,6 +10065,7 @@ public import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkCorrect
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Children
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialSeries
+public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Toeplitz
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Universal.Interpreter
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.DerivativeFingerprint
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryCollarData
