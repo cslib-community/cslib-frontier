@@ -496,4 +496,13 @@ example :
     constCom_computationalHiding
     trivialAdv isPPT_trivialAdv
 
+example (bound bal ref d : List Bool → ℕ)
+    (hb : ComputableInPolyTime bound encBits encNat)
+    (hbal : ComputableInPolyTime bal encBits encNat)
+    (href : ComputableInPolyTime ref encBits encNat)
+    (hd : ComputableInPolyTime d encBits encNat) :
+    ComputableInPolyTime (fun g => spendAdmissible (bound g) (bal g) (ref g) (d g))
+      encBits encBool := by
+  fun_prop
+
 end CslibFrontierTests.Crypto.AnonymousTokenUnlinkabilityPolyTime

@@ -11,8 +11,8 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.SimLoops
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.ZKDistinguisher
 -- `import all`: reads private `Encoding` branch/cap/step helpers
--- (`computableInPolyTime_spendAdmissible`, `isPPTOn_*`, `length_encCommitMsg_le`,
--- `simNoteMax`, `simStepMax`, `simStep_iteCommit_bounds`, `WordSimContinuation.toTyped`).
+-- (`isPPTOn_*`, `length_encCommitMsg_le`, `simNoteMax`, `simStepMax`,
+-- `simStep_iteCommit_bounds`, `WordSimContinuation.toTyped`).
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 -- `import all`: reads private `SimLoops` cap/loop helpers (`computableInPolyTime_sim*Caps`,
 -- `defaultSim*State`, `isPPTOn_*`, `eval_resumeAfterComWord_eq`, `simChal*`, `simPre*`).
@@ -2597,11 +2597,12 @@ theorem unlinkabilityWordGame_advantage_le
   rw [mul_assoc, hhide, ← mul_assoc] at hbase
   exact hbase
 
-/-- Asymptotic adaptive malicious-issuer unlinkability for uniform strict-PPT word adversaries:
-assuming polynomial-time `Com`, `nfGen`, `tag`, `bound`, `preRounds`, `challengeSpends`, a
-polynomial-time valid-signature length bound for `S`, multi-proof computational zero knowledge
-(`WordMultiProofZK`), and commitment hiding (`Com.toCommitmentScheme.ComputationalHiding`), every
-uniform strict-PPT `WordUnlinkAdversary` has negligible advantage in `unlinkabilityWordGame`. -/
+/-- Asymptotic adaptive malicious-issuer unlinkability for uniform strict-PPT word adversaries with
+additive per-round state growth: assuming polynomial-time `Com`, `nfGen`, `tag`, `bound`,
+`preRounds`, `challengeSpends`, a polynomial-time valid-signature length bound for `S`, multi-proof
+computational zero knowledge (`WordMultiProofZK`), and commitment hiding
+(`Com.toCommitmentScheme.ComputationalHiding`), every uniform strict-PPT `WordUnlinkAdversary`
+with additive per-round state growth has negligible advantage in `unlinkabilityWordGame`. -/
 theorem negligible_unlinkabilityWordGame_of_wordMultiProofZK
     (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
     (hnfGen : IsPPTOn encUnary encBits nfGen)

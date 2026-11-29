@@ -665,8 +665,9 @@ def openingCommitment (Com : WordOpeningCommitment) (n : ℕ) :
   eval ck m r := Com.eval n ck (encCommitMsg m) r
 
 /-- Underlying `CommitmentScheme` over key type `ℕ × List Bool`, exposing `(n, ck)` via
-`encPair encUnary encBits`. Every word is admissible so hiding reductions need not filter
-malformed words. -/
+`encPair encUnary encBits`. Every word is admissible (`ValidMessage _ _ := True`) so hiding
+reductions need not filter malformed words, which requires `Com` to hide messages across arbitrary
+word lengths (length-hiding). -/
 noncomputable def toCommitmentScheme (Com : WordOpeningCommitment) :
     CommitmentScheme (ℕ × List Bool) where
   encodeKey := encPair encUnary encBits
@@ -782,12 +783,28 @@ proof oracle (`sys.prove`, when `validStatement` holds) and the simulated proof 
 (`sys.simulate`, when `validStatement` holds) across polynomially many adaptive issuance/spend
 proof queries, using the total query decoder `proofQueryDecoder` on oracle query words.
 
-Relation to standard definitions: `[VOLEACT2026]` assumes standard multi-instance computational
-zero knowledge (cf. `[Goldreich1998Fragments]` Definition 4.3.8, pp. 151–152, extended to adaptive
-multi-session witness-relation queries under common parameters `ck`); this definition specializes
-the adversary class to uniform strict oracle-PPT Turing machines `IsOraclePPT encBool` over total
-decoded `ProofQuery` words, and bundles validity checking against `Com`, `tag`, `S`, and `bound`
-inside the proof oracle rather than restricting distinguishers syntactically to valid queries. -/
+The `[VOLEACT2026]` draft names the zero-knowledge property of the VOLEitH proof system as what an
+unlinkability proof would need and leaves the reduction open (`#proof-status`), without stating a
+zero-knowledge definition or multi-instance assumption. The adaptive, multi-instance, common-`ck`
+form here is novel to this library and specializes the distinguisher class to uniform strict
+oracle-PPT Turing machines `IsOraclePPT encBool` over total decoded `ProofQuery` words, checking
+validity against `Com`, `tag`, `S`, and `bound` inside `proofWordOracle` rather than restricting
+distinguishers syntactically to valid queries.
+
+*Relation to standard assumptions.* Neither follows from nor implies auxiliary-input zero knowledge
+(`[Goldreich1998Fragments]` Definition 4.3.8, pp. 151–152).
+
+*Why it is plausible.* A constant-output prover/simulator pair satisfies `WordMultiProofZK`
+unconditionally (see `CslibFrontierTests/Crypto/AnonymousTokenUnlinkabilityPolyTime.lean`),
+showing the headline is non-vacuous and establishes the unlinkability reduction conditional on
+this interface (whereas a witness-leaking prover fails with advantage `1`). Inherited from
+`ProverSystem.simulate`, `WordProverSystem.simulate` receives only the honest `Com.keyGen n`
+output `ck` with no trapdoor, no setup generation, and no programmable random oracle. For a
+hiding-and-binding commitment, a trapdoor-free, non-programmable simulator cannot simultaneously
+satisfy `WordMultiProofZK` and soundness (in `[VOLEACT2026]`, VOLEitH achieves zero knowledge by
+programming a random oracle, which this oracle-free prover interface cannot express); realistic
+sound instantiations require extending the interface with a programmable oracle or trapdoor setup.
+-/
 def WordMultiProofZK (Com : WordOpeningCommitment)
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (sys : WordProverSystem) : Prop :=
@@ -891,14 +908,6 @@ end Interfaces
 
 section Helpers
 
-private theorem length_encOption_none_bits :
-    (encOption encBits none).length = 0 := by
-  simp [encOption]
-
-private theorem length_encOption_some_bits (pi : List Bool) :
-    (encOption encBits (some pi)).length = pi.length + 1 := by
-  simp [encOption]
-
 private theorem length_decode_option_bits_le {raw pi : List Bool}
     (h : (Decoder.option Decoder.bits).decode raw = some pi) :
     pi.length ≤ raw.length := by
@@ -935,8 +944,9 @@ private theorem length_encProofQuery_le (pk ctx nf : List Bool)
     encSpendStmt_apply, encSpendWit_apply, length_encPair, encBits_apply]
   omega
 
+/-- `spendAdmissible` is computable in polynomial time. -/
 @[fun_prop]
-private theorem computableInPolyTime_spendAdmissible {γ : Type} {encG : γ ↪ List Bool}
+theorem computableInPolyTime_spendAdmissible {γ : Type} {encG : γ ↪ List Bool}
     {bound bal ref d : γ → ℕ}
     (hb : ComputableInPolyTime bound encG encNat)
     (hbal : ComputableInPolyTime bal encG encNat)
@@ -950,13 +960,6 @@ private theorem computableInPolyTime_spendAdmissible {γ : Type} {encG : γ ↪ 
     fun_prop
   exact h1.of_enc_eq fun g => by
     simp only [spendAdmissible, Bool.decide_and]
-
-private theorem computableInPolyTime_optionGetD {Caller α : Type}
-    {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} (dflt : α) {opt : Caller → Option α}
-    (hopt : ComputableInPolyTime opt encIn (encOption encA)) :
-    ComputableInPolyTime (fun a => (opt a).getD dflt) encIn encA :=
-  (ComputableInPolyTime.optionElimWithInput hopt (ComputableInPolyTime.const dflt)
-    (ComputableInPolyTime.snd encIn encA)).of_enc_eq fun a => by cases opt a <;> rfl
 
 private theorem isOraclePPTOn_optionBranch {Caller α β : Type}
     {encIn : Caller ↪ List Bool} {encA : α ↪ List Bool} {encOut : β ↪ List Bool}
@@ -972,7 +975,9 @@ private theorem isOraclePPTOn_optionBranch {Caller α β : Type}
   have hcond : IsOraclePPTOn encIn encOut fun a =>
       if (opt a).isSome then onSome a ((opt a).getD dflt) else onNone a :=
     IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hopt)
-      (hSome.preprocess (ComputableInPolyTime.id'.prod (computableInPolyTime_optionGetD dflt hopt)))
+      (hSome.preprocess
+        (ComputableInPolyTime.id'.prod
+          (ComputableInPolyTime.optionGetDWithInput hopt (ComputableInPolyTime.const dflt))))
       hNone
   refine hcond.congr fun a State oracle s => ?_
   cases h : opt a <;> simp
@@ -1005,7 +1010,9 @@ private theorem isPPTOn_optionBranch {Caller α β : Type}
   have hcond : IsPPTOn encIn encOut fun a =>
       if (opt a).isSome then onSome a ((opt a).getD dflt) else onNone a :=
     IsPPTOn.cond (ComputableInPolyTime.optionIsSome hopt)
-      (hSome.preprocess (ComputableInPolyTime.id'.prod (computableInPolyTime_optionGetD dflt hopt)))
+      (hSome.preprocess
+        (ComputableInPolyTime.id'.prod
+          (ComputableInPolyTime.optionGetDWithInput hopt (ComputableInPolyTime.const dflt))))
       hNone
   refine hcond.congr fun a => ?_
   cases h : opt a <;> simp
@@ -1072,7 +1079,7 @@ private theorem take_encOption_bits_decode {bound : ℕ} (pi : List Bool)
     (Decoder.option Decoder.bits).decode ((encOption encBits (some pi)).take bound) = some pi := by
   have htake : (encOption encBits (some pi)).take bound = encOption encBits (some pi) := by
     refine List.take_of_length_le ?_
-    rw [length_encOption_some_bits]
+    rw [length_encOption_some, encBits_apply]
     exact hlen
   rw [htake]
   exact (Decoder.option Decoder.bits).decode_enc (some pi)
