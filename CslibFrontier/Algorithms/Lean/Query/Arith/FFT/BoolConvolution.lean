@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
-public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
-public import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -19,8 +18,13 @@ import Mathlib.Tactic.Ring
 
 Fischer and Paterson reduce `n`-dimensional linear integer arithmetic convolution
 `(p ⋆ q)_k = ∑_{l + m = k} p_l q_m` (`0 ≤ k < 2n - 1`) and Boolean vector convolution
-`c_k = ⋁_{l + m = k} (a_l ∧ b_m)` to cyclic polynomial multiplication of length
-`N = 2 ^ (k + 1) ≥ 2n - 1` (`N ≤ 4n`) over `ℂ` via `Cslib.Query.fftMul`.
+`c_k = ⋁_{l + m = k} (a_l ∧ b_m)` to polynomial multiplication of length
+`N = 2 ^ (k + 1) ≥ 2n - 1` (`N ≤ 4n`) over `ℂ` via `Cslib.Query.fftMul` and
+`Cslib.Query.eval_fftMul_coeff`.
+
+Note on cost model: `countQueries_arithConvViaFFT_le` and `countQueries_boolConvViaFFT_le` count
+`ArithQuery ℂ` oracle operations only; the exact complex zero test `decide (res i ≠ 0)` in `pure`,
+as well as preprocessing and bit costs, are outside that count.
 
 ## Main definitions
 
@@ -41,24 +45,24 @@ public section
 
 namespace Cslib.Query
 
-open Cslib Cslib.FreeM Cslib.Query
+open Cslib Cslib.FreeM Cslib.Query Polynomial
 
 /-- Valid index set `{l : Fin n | l ≤ k ∧ k - l < n}` for coordinate `k` of `n`-dimensional
 linear convolution. -/
 def convIndexSet (n : ℕ) (k : Fin (2 * n - 1)) : Finset (Fin n) :=
-  Finset.univ.filter fun l : Fin n => l.1 ≤ k.1 ∧ k.1 - l.1 < n
+  Finset.univ.filter fun l : Fin n => l.val ≤ k.val ∧ k.val - l.val < n
 
 theorem mem_convIndexSet_iff {n : ℕ} {k : Fin (2 * n - 1)} {l : Fin n} :
-    l ∈ convIndexSet n k ↔ l.1 ≤ k.1 ∧ k.1 - l.1 < n := by
+    l ∈ convIndexSet n k ↔ l.val ≤ k.val ∧ k.val - l.val < n := by
   simp [convIndexSet]
 
 /-- Mate index `k - l : Fin n` for `l ∈ convIndexSet n k`. -/
 def convMate {n : ℕ} {k : Fin (2 * n - 1)} {l : Fin n} (hl : l ∈ convIndexSet n k) : Fin n :=
-  ⟨k.1 - l.1, (mem_convIndexSet_iff.mp hl).2⟩
+  ⟨k.val - l.val, (mem_convIndexSet_iff.mp hl).2⟩
 
 /-- Linear arithmetic convolution of two `n`-dimensional integer vectors. -/
 def intArithConv {n : ℕ} (p q : Fin n → ℤ) (k : Fin (2 * n - 1)) : ℤ :=
-  ∑ l : Fin n, if h : l.1 ≤ k.1 ∧ k.1 - l.1 < n then p l * q ⟨k.1 - l.1, h.2⟩ else 0
+  ∑ l : Fin n, if h : l.val ≤ k.val ∧ k.val - l.val < n then p l * q ⟨k.val - l.val, h.right⟩ else 0
 
 /-- Linear Boolean vector convolution of two `n`-dimensional Boolean vectors. -/
 def boolConv {n : ℕ} (a b : Fin n → Bool) (k : Fin (2 * n - 1)) : Bool :=
@@ -96,118 +100,128 @@ theorem two_pow_fftConvExp_le {n : ℕ} (hn : 0 < n) : 2 ^ (fftConvExp n + 1) �
       conv_lhs => rw [← Nat.sub_add_cancel hclog, pow_succ']
     omega
 
-/-- Principal complex root of unity `ω = exp(π i / 2 ^ k)` satisfying `ω ^ (2 ^ k) = -1`. -/
-noncomputable def complexRootPowTwo (k : ℕ) : ℂ :=
-  Complex.exp (Real.pi * Complex.I / (2 ^ k : ℂ))
-
-theorem complexRootPowTwo_pow_eq_neg_one (k : ℕ) :
-    (complexRootPowTwo k) ^ (2 ^ k) = -1 := by
-  rw [complexRootPowTwo, ← Complex.exp_natCast_mul]
-  have hne : ((2 : ℂ) ^ k) ≠ 0 := pow_ne_zero k two_ne_zero
-  have hmul : ((2 ^ k : ℕ) : ℂ) * (Real.pi * Complex.I / (2 ^ k : ℂ)) = Real.pi * Complex.I := by
-    push_cast
-    exact mul_div_cancel₀ _ hne
-  rw [hmul, Complex.exp_pi_mul_I]
-
-/-- Zero-pad `p : Fin n → ℤ` to a complex vector of length `2 ^ (k + 1)`. -/
-def padIntToComplex {n : ℕ} (k : ℕ) (p : Fin n → ℤ) : Fin (2 ^ (k + 1)) → ℂ :=
-  fun i => if h : i.1 < n then (p ⟨i.1, h⟩ : ℂ) else 0
-
-private theorem fin_sub_val {N : ℕ} [NeZero N] (a b : Fin N) :
-    (a - b).1 = if b.1 ≤ a.1 then a.1 - b.1 else N + a.1 - b.1 := by
-  have hadd : ((a - b).1 + b.1) % N = a.1 := by
-    have h := congrArg Fin.val (sub_add_cancel a b)
-    rw [Fin.val_add] at h
-    exact h
-  have ha : a.1 < N := a.2
-  have hb : b.1 < N := b.2
-  have hab : (a - b).1 < N := (a - b).2
-  by_cases hsum : (a - b).1 + b.1 < N
-  · rw [Nat.mod_eq_of_lt hsum] at hadd
-    split_ifs <;> omega
-  · have hlt2 : (a - b).1 + b.1 - N < N := by omega
-    rw [Nat.mod_eq_sub_mod (not_lt.mp hsum), Nat.mod_eq_of_lt hlt2] at hadd
-    split_ifs <;> omega
-
 /-- Linear arithmetic convolution of `n`-dimensional integer vectors via `Cslib.Query.fftMul`. -/
 noncomputable def arithConvViaFFT (n : ℕ) (p q : Fin n → ℤ) :
     FreeM (ArithQuery ℂ) (Fin (2 * n - 1) → ℂ) := do
   let k := fftConvExp n
   let res ← fftMul k (complexRootPowTwo k) ((2 ^ (k + 1) : ℂ)⁻¹)
-    (padIntToComplex k p) (padIntToComplex k q)
-  pure fun i => if h : i.1 < 2 ^ (k + 1) then res ⟨i.1, h⟩ else 0
+    (zeroPad (2 ^ (k + 1)) fun l => (p l : ℂ))
+    (zeroPad (2 ^ (k + 1)) fun l => (q l : ℂ))
+  pure fun i => if h : i.val < 2 ^ (k + 1) then res ⟨i.val, h⟩ else 0
+
+private noncomputable def finPoly {n : ℕ} (p : Fin n → ℤ) : Polynomial ℂ :=
+  ∑ l : Fin n, Polynomial.monomial l.val (p l : ℂ)
+
+private theorem coeff_finPoly {n : ℕ} (p : Fin n → ℤ) (m : ℕ) :
+    (finPoly p).coeff m = if h : m < n then (p ⟨m, h⟩ : ℂ) else 0 := by
+  have hsum : (finPoly p).coeff m = ∑ l : Fin n, (Polynomial.monomial l.val (p l : ℂ)).coeff m :=
+    map_sum (Polynomial.lcoeff ℂ m) _ _
+  rw [hsum]
+  simp only [Polynomial.coeff_monomial]
+  split_ifs with h
+  · rw [Finset.sum_eq_single ⟨m, h⟩]
+    · simp
+    · intro l _ hl
+      have : l.val ≠ m := fun heq => hl (Fin.ext heq)
+      simp [this]
+    · intro hm; exact absurd (Finset.mem_univ _) hm
+  · refine Finset.sum_eq_zero fun l _ => ?_
+    have : l.val ≠ m := fun heq => h (heq ▸ l.isLt)
+    simp [this]
+
+private theorem natDegree_finPoly_le {n : ℕ} (hn : 0 < n) (p : Fin n → ℤ) :
+    (finPoly p).natDegree ≤ n - 1 :=
+  Polynomial.natDegree_sum_le_of_forall_le Finset.univ _ fun l _ =>
+    (Polynomial.natDegree_monomial_le _).trans (by omega)
 
 /-- `arithConvViaFFT` computes `intArithConv` under `ArithQuery.honest`. -/
 theorem eval_arithConvViaFFT {n : ℕ} (p q : Fin n → ℤ) (i : Fin (2 * n - 1)) :
     (arithConvViaFFT n p q).eval ArithQuery.honest i = (intArithConv p q i : ℂ) := by
-  classical
-  have hn : 0 < n := by have := i.2; omega
-  have hi : i.1 < 2 ^ (fftConvExp n + 1) := lt_of_lt_of_le i.2 (two_pow_fftConvExp_ge hn)
+  have hn : 0 < n := by have := i.isLt; omega
+  have hi : i.val < 2 ^ (fftConvExp n + 1) := lt_of_lt_of_le i.isLt (two_pow_fftConvExp_ge hn)
   have hinv : ((2 ^ (fftConvExp n + 1) : ℂ)⁻¹) * (2 ^ (fftConvExp n + 1) : ℂ) = 1 :=
     inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero)
-  simp only [arithConvViaFFT, FreeM.eval_bind, FreeM.eval_pure,
-    eval_fftMul (complexRootPowTwo_pow_eq_neg_one (fftConvExp n)) hinv, hi, ↓reduceDIte]
-  set N := 2 ^ (fftConvExp n + 1)
-  have hN : 2 * n - 1 ≤ N := two_pow_fftConvExp_ge hn
-  simp only [cyclicConv]
-  rw [← Finset.sum_filter_add_sum_filter_not (s := Finset.univ)
-    (p := fun j : Fin N => j.1 < n)]
-  have htail : ∑ j ∈ Finset.univ.filter (fun j : Fin N => ¬j.1 < n),
-      padIntToComplex (fftConvExp n) p j *
-        padIntToComplex (fftConvExp n) q (⟨i.1, hi⟩ - j) = 0 :=
-    Finset.sum_eq_zero fun j hj => by
-      have hnot := (Finset.mem_filter.mp hj).2
-      simp [padIntToComplex, hnot]
-  rw [htail, add_zero]
-  have hre : ∑ j ∈ Finset.univ.filter (fun j : Fin N => j.1 < n),
-      padIntToComplex (fftConvExp n) p j *
-        padIntToComplex (fftConvExp n) q (⟨i.1, hi⟩ - j) =
-      ∑ l : Fin n,
-        (if h : l.1 ≤ i.1 ∧ i.1 - l.1 < n then (p l : ℂ) * (q ⟨i.1 - l.1, h.2⟩ : ℂ) else 0) := by
-    refine Finset.sum_bij (fun j hj => ⟨j.1, (Finset.mem_filter.mp hj).2⟩)
-      (fun _ _ => Finset.mem_univ _)
-      (fun j₁ _ j₂ _ h => Fin.ext (Fin.mk.inj h))
-      (fun l _ => ⟨⟨l.1, lt_of_lt_of_le l.2 (by omega)⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, l.2⟩, rfl⟩)
-      (fun j hj => ?_)
-    have hlt : j.1 < n := (Finset.mem_filter.mp hj).2
-    let l : Fin n := ⟨j.1, hlt⟩
-    change padIntToComplex (fftConvExp n) p j *
-        padIntToComplex (fftConvExp n) q (⟨i.1, hi⟩ - j) =
-      if h : l.1 ≤ i.1 ∧ i.1 - l.1 < n then (p l : ℂ) * (q ⟨i.1 - l.1, h.2⟩ : ℂ) else 0
-    by_cases hle : j.1 ≤ i.1
-    · have hsub_val : ((⟨i.1, hi⟩ - j : Fin N) : ℕ) = i.1 - j.1 := by
-        rw [fin_sub_val]; simp [hle]
-      by_cases hlt2 : i.1 - j.1 < n
-      · simp [padIntToComplex, hlt, l, hle, hsub_val, hlt2]
-      · simp [padIntToComplex, hlt, l, hle, hsub_val, hlt2]
-    · have hsub_val : ((⟨i.1, hi⟩ - j : Fin N) : ℕ) = N + i.1 - j.1 := by
-        rw [fin_sub_val]; simp [hle]
-      have hge : ¬(N + i.1 - j.1 < n) := by omega
-      simp [padIntToComplex, hlt, l, hle, hsub_val, hge]
-  rw [hre, intArithConv, Int.cast_sum]
-  refine Finset.sum_congr rfl fun l _ => ?_
-  split_ifs <;> simp
+  have hdeg : (finPoly p).natDegree + (finPoly q).natDegree < 2 ^ (fftConvExp n + 1) := by
+    have h1 := natDegree_finPoly_le hn p
+    have h2 := natDegree_finPoly_le hn q
+    have hN := two_pow_fftConvExp_ge hn
+    omega
+  have hpad : ∀ (r : Fin n → ℤ),
+      zeroPad (2 ^ (fftConvExp n + 1)) (fun l => (r l : ℂ)) =
+        fun j : Fin (2 ^ (fftConvExp n + 1)) => (finPoly r).coeff j.val := by
+    intro r
+    funext j
+    simp [zeroPad, coeff_finPoly]
+  simp only [arithConvViaFFT, FreeM.eval_bind, FreeM.eval_pure, hpad,
+    eval_fftMul_coeff (complexRootPowTwo_pow_eq_neg_one (fftConvExp n)) hinv hdeg,
+    hi, ↓reduceDIte]
+  rw [Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
+    (fun a b => (finPoly p).coeff a * (finPoly q).coeff b) i.val]
+  rw [intArithConv, Int.cast_sum]
+  have hrange : ∑ l ∈ Finset.range (i.val + 1),
+        (finPoly p).coeff l * (finPoly q).coeff (i.val - l) =
+      ∑ l ∈ Finset.range (i.val + 1),
+        if h : l < n ∧ i.val - l < n then
+          (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ)
+        else 0 := by
+    refine Finset.sum_congr rfl fun l _ => ?_
+    simp only [coeff_finPoly]
+    split_ifs <;> simp_all
+  rw [hrange]
+  have hfilt : ∑ l ∈ Finset.range (i.val + 1),
+      (if h : l < n ∧ i.val - l < n then
+        (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ) else 0) =
+      ∑ l ∈ (Finset.range (i.val + 1)).filter (fun l => l < n),
+        if h : l < n ∧ i.val - l < n then
+          (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ)
+        else 0 := by
+    rw [← Finset.sum_filter_add_sum_filter_not (Finset.range (i.val + 1)) (fun l => l < n)]
+    have hz : ∑ l ∈ (Finset.range (i.val + 1)).filter (fun l => ¬l < n),
+        (if h : l < n ∧ i.val - l < n then
+          (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ) else 0) = 0 :=
+      Finset.sum_eq_zero fun l hl => by simp [(Finset.mem_filter.mp hl).2]
+    rw [hz, add_zero]
+  rw [hfilt]
+  symm
+  have hfilt2 : ∑ l : Fin n,
+      (if h : l.val ≤ i.val ∧ i.val - l.val < n then
+        (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ) else 0) =
+      ∑ l ∈ Finset.univ.filter (fun l : Fin n => l.val ≤ i.val),
+        if h : l.val ≤ i.val ∧ i.val - l.val < n then
+          (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ)
+        else 0 := by
+    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun l : Fin n => l.val ≤ i.val)]
+    have hz : ∑ l ∈ Finset.univ.filter (fun l : Fin n => ¬l.val ≤ i.val),
+        (if h : l.val ≤ i.val ∧ i.val - l.val < n then
+          (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ) else 0) = 0 :=
+      Finset.sum_eq_zero fun l hl => by simp [(Finset.mem_filter.mp hl).2]
+    rw [hz, add_zero]
+  have hcast : ∀ l : Fin n,
+      ((if h : l.val ≤ i.val ∧ i.val - l.val < n then
+        p l * q ⟨i.val - l.val, h.right⟩ else 0 : ℤ) : ℂ) =
+      if h : l.val ≤ i.val ∧ i.val - l.val < n then
+        (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ)
+      else 0 := by
+    intro l; split_ifs <;> simp
+  simp_rw [hcast]
+  rw [hfilt2]
+  refine Finset.sum_bij (fun (l : Fin n) _ => l.val)
+    (fun l hl => Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by
+      have := (Finset.mem_filter.mp hl).2; omega), l.isLt⟩)
+    (fun _ _ _ _ h => Fin.ext h)
+    (fun m hm => ⟨⟨m, (Finset.mem_filter.mp hm).2⟩,
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_filter.mp hm).1)⟩, rfl⟩)
+    (fun l hl => by
+      have hle : l.val ≤ i.val := (Finset.mem_filter.mp hl).2
+      simp [hle, l.isLt])
 
-/-- `arithConvViaFFT` makes at most `28 * n * (Nat.log 2 n + 2)` arithmetic queries. -/
+/-- `arithConvViaFFT` makes at most `28 * n * (Nat.log 2 n + 2)` `ArithQuery ℂ` operations. -/
 theorem countQueries_arithConvViaFFT_le (oracle : {ι : Type} → ArithQuery ℂ ι → ι)
     {n : ℕ} (hn : 0 < n) (p q : Fin n → ℤ) :
     (arithConvViaFFT n p q).countQueries oracle ≤ 28 * n * (Nat.log 2 n + 2) := by
   simp only [arithConvViaFFT, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
-  have h1 := countQueries_fftMul_le oracle (fftConvExp n)
-    (complexRootPowTwo (fftConvExp n)) ((2 ^ (fftConvExp n + 1) : ℂ)⁻¹)
-    (padIntToComplex (fftConvExp n) p) (padIntToComplex (fftConvExp n) q)
-  have hN : 2 ^ (fftConvExp n + 1) ≤ 4 * n := two_pow_fftConvExp_le hn
-  have hlog : Nat.log 2 (2 ^ (fftConvExp n + 1)) ≤ Nat.log 2 n + 2 := by
-    calc Nat.log 2 (2 ^ (fftConvExp n + 1)) ≤ Nat.log 2 (4 * n) := Nat.log_mono_right hN
-      _ = Nat.log 2 (n * 2 * 2) := by ring_nf
-      _ = Nat.log 2 n + 2 := by
-        rw [Nat.log_mul_base one_lt_two (by omega), Nat.log_mul_base one_lt_two hn.ne']
-  calc (fftMul (fftConvExp n) _ _ _ _).countQueries oracle
-      ≤ 7 * 2 ^ (fftConvExp n + 1) * Nat.log 2 (2 ^ (fftConvExp n + 1)) := h1
-    _ ≤ 7 * (4 * n) * (Nat.log 2 n + 2) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left 7 hN) hlog
-    _ = 28 * n * (Nat.log 2 n + 2) := by ring
+  exact countQueries_fftMul_le_of_le_four_mul oracle hn (two_pow_fftConvExp_le hn) _ _ _ _
 
 /-- Linear Boolean vector convolution reduced to `arithConvViaFFT` on `{0, 1}` vectors. -/
 noncomputable def boolConvViaFFT (n : ℕ) (a b : Fin n → Bool) :
@@ -228,9 +242,9 @@ theorem eval_boolConvViaFFT {n : ℕ} (a b : Fin n → Bool) :
         ∃ hl : l ∈ convIndexSet n i, a l = true ∧ b (convMate hl) = true).card : ℤ) := by
     rw [intArithConv, Finset.card_filter, Nat.cast_sum]
     refine Finset.sum_congr rfl fun l _ => ?_
-    by_cases hl : l.1 ≤ i.1 ∧ i.1 - l.1 < n
+    by_cases hl : l.val ≤ i.val ∧ i.val - l.val < n
     · have hmem : l ∈ convIndexSet n i := mem_convIndexSet_iff.mpr hl
-      have hbeq : b ⟨i.1 - l.1, hl.2⟩ = b (convMate hmem) := rfl
+      have hbeq : b ⟨i.val - l.val, hl.2⟩ = b (convMate hmem) := rfl
       by_cases hal : a l = true
       · by_cases hbl : b (convMate hmem) = true
         · simp [hl, hbeq, hal, hbl, hmem]
@@ -244,7 +258,7 @@ theorem eval_boolConvViaFFT {n : ℕ} (a b : Fin n → Bool) :
     Finset.card_ne_zero, Finset.filter_nonempty_iff, boolConv_eq_true_iff]
   simp only [Finset.mem_univ, true_and]
 
-/-- `boolConvViaFFT` makes at most `28 * n * (Nat.log 2 n + 2)` arithmetic queries. -/
+/-- `boolConvViaFFT` makes at most `28 * n * (Nat.log 2 n + 2)` `ArithQuery ℂ` operations. -/
 theorem countQueries_boolConvViaFFT_le (oracle : {ι : Type} → ArithQuery ℂ ι → ι)
     {n : ℕ} (hn : 0 < n) (a b : Fin n → Bool) :
     (boolConvViaFFT n a b).countQueries oracle ≤ 28 * n * (Nat.log 2 n + 2) := by
