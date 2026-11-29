@@ -70,11 +70,6 @@ private theorem sub_sq_div_two_le_log_one_add {v : ℝ} (hv : 0 ≤ v) :
     rw [this]
     positivity
 
-private theorem seqCount_le_steps {α : Type*} (E : ∀ t : ℕ, (Fin t → α) → Set α)
-    (N : ℕ) (h : Fin N → α) : seqCount E N h ≤ N := by
-  have := seqCount_add_compl E N h
-  omega
-
 /-- Sequential MGF bound for `seqCount` valid for both signs of `u`: the sign of `Real.exp u - 1`
 determines whether the conditional probability is bounded above (`u ≥ 0`) or below (`u ≤ 0`). -/
 theorem seqProcess_exp_seqCount_le {α : Type*}
@@ -102,7 +97,7 @@ theorem seqProcess_exp_seqCount_le {α : Type*}
       rw [abs_of_pos (Real.exp_pos _)]
       refine Real.exp_le_exp.2 ?_
       have hsc : (seqCount E (N + 1) h : ℝ) ≤ (N + 1 : ℝ) := by
-        exact_mod_cast seqCount_le_steps E (N + 1) h
+        exact_mod_cast Cslib.Probability.PMF.seqCount_le E (N + 1) h
       calc u * (seqCount E (N + 1) h : ℝ)
           ≤ |u| * (seqCount E (N + 1) h : ℝ) :=
             mul_le_mul_of_nonneg_right (le_abs_self u) (Nat.cast_nonneg _)
@@ -187,7 +182,7 @@ theorem seqProcess_exp_seqCount_le {α : Type*}
         refine mul_le_mul_of_nonneg_right (Real.exp_le_exp.2 ?_)
           (hp_nonneg N (Nat.lt_succ_self N))
         have hsc : (seqCount E N h : ℝ) ≤ (N : ℝ) := by
-          exact_mod_cast seqCount_le_steps E N h
+          exact_mod_cast Cslib.Probability.PMF.seqCount_le E N h
         calc u * (seqCount E N h : ℝ)
             ≤ |u| * (seqCount E N h : ℝ) :=
               mul_le_mul_of_nonneg_right (le_abs_self u) (Nat.cast_nonneg _)
@@ -296,7 +291,7 @@ theorem azuma_bernoulli_upper {α : Type*}
       summable_toReal_mul_of_abs_le (seqProcess step N) _ (C := Real.exp (u * N)) fun h _ => by
         rw [abs_of_pos (Real.exp_pos _)]
         exact Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left
-          (by exact_mod_cast seqCount_le_steps E N h) hu0)
+          (by exact_mod_cast Cslib.Probability.PMF.seqCount_le E N h) hu0)
     refine hsumL.tsum_le_tsum (fun h => ?_) hsumR
     by_cases hh : h ∈ S
     · simp only [Set.indicator_of_mem hh]
