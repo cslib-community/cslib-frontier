@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BinarySearch
-public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.Complexity.Classes.PP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Complexity.Classes.Toda
@@ -58,14 +58,14 @@ oracle substitution (`Cslib.Probability.IsOraclePPTOn.interpret_preprocess_open'
 the code of `b` and the position `i` from the request without decoding `b`, and runs for
 `r (n) + 1` rounds, for the length `n` of the request and `f b ≤ 2 ^ r (|b|)`.
 
-With Toda's theorem `PH ⊆ P^#P` (`Cslib.Complexity.PH_subset_PWithSharpPOracle`), this gives
-**Toda's theorem `PH ⊆ P^PP`** [Toda][Toda1991] (`Cslib.Complexity.PH_subset_PWithPPOracle`).
-The classes do not count queries.
-
 A problem in `ModP k` is decided by reading all bits of its `#P` count, as in a metric reduction
 (`Cslib.Complexity.MetricReducible.polyTimeOracleProgram`), and testing the residue modulo `k`.
 So `ModP k ⊆ P^#P ⊆ P^PP` for every modulus `k` (`Cslib.Complexity.ModP_subset_PWithSharpPOracle`,
-`Cslib.Complexity.ModP_subset_PWithPPOracle`).
+`Cslib.Complexity.ModP_subset_PWithPPOracle`), with `⊕P ⊆ P^PP`
+(`Cslib.Complexity.ParityP_subset_PWithPPOracle`) as the modulus-two case via `ModP_two`.
+With Toda's theorem `PH ⊆ P^#P` (`Cslib.Complexity.PH_subset_PWithSharpPOracle`), `P^#P ⊆ P^PP`
+gives **Toda's theorem `PH ⊆ P^PP`** [Toda][Toda1991]
+(`Cslib.Complexity.PH_subset_PWithPPOracle`). The classes do not count queries.
 
 ## Main definitions
 
@@ -86,10 +86,11 @@ So `ModP k ⊆ P^#P ⊆ P^PP` for every modulus `k` (`Cslib.Complexity.ModP_subs
 * `Cslib.Complexity.BinarySearch.interpret_id_search`,
   `Cslib.Complexity.BinarySearch.isOraclePPTOn_search`: binary search with an oracle is correct
   and strict oracle PPT.
-* `Cslib.Complexity.mem_PWithPPOracle_of_testBit`: one bit of a `#P` value is in `P^PP`.
 * `Cslib.Complexity.PWithSharpPOracle_subset_PWithPPOracle`: `P^#P ⊆ P^PP`.
 * `Cslib.Complexity.ModP_subset_PWithSharpPOracle`, `Cslib.Complexity.ModP_subset_PWithPPOracle`:
   `ModP k ⊆ P^#P` and `ModP k ⊆ P^PP` for every `k`.
+* `Cslib.Complexity.ParityP_subset_PWithPPOracle`: `⊕P ⊆ P^PP`, the modulus-two case.
+* `Cslib.Complexity.mem_PWithPPOracle_of_testBit`: one bit of a `#P` value is in `P^PP`.
 * `Cslib.Complexity.BPOp_ParityP_subset_PWithPPOracle`: `BP·⊕P ⊆ P^PP`.
 * `Cslib.Complexity.PH_subset_PWithPPOracle`: **Toda's theorem, `PH ⊆ P^PP`**.
 
@@ -279,6 +280,12 @@ theorem ModP_subset_PWithSharpPOracle (k : ℕ) : ModP k enc ⊆ PWithSharpPOrac
 `P^#P ⊆ P^PP`. -/
 theorem ModP_subset_PWithPPOracle (k : ℕ) : ModP k enc ⊆ PWithPPOracle enc :=
   (ModP_subset_PWithSharpPOracle k).trans PWithSharpPOracle_subset_PWithPPOracle
+
+/-- **`⊕P ⊆ P^PP`**: the modulus-two case of `ModP_subset_PWithPPOracle`, via `ModP_two`. It sits
+in the setting of Toda's theorem [Toda][Toda1991], whose step `BP·⊕P ⊆ P^PP`
+(`BPOp_ParityP_subset_PWithPPOracle`) allows a bounded-error randomized reduction first. -/
+theorem ParityP_subset_PWithPPOracle : ParityP enc ⊆ PWithPPOracle enc :=
+  ModP_two (enc := enc) ▸ ModP_subset_PWithPPOracle 2
 
 /-! ### Toda's theorem -/
 

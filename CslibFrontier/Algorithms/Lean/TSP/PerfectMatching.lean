@@ -19,7 +19,7 @@ endpoints (`Cslib.Algorithms.Lean.VertexCover.endpoints`) are a permutation of `
 of `O` is an endpoint of exactly one edge, and no other vertex is. Its weight under a cost `δ` is
 `(M.map fun e => δ e.1 e.2).sum`.
 
-The key inequality of Christofides' algorithm ([WilliamsonShmoys2011], proof of Theorem 2.13) is
+A key combinatorial step after [WilliamsonShmoys2011], proof of Theorem 2.13, is
 `two_mul_sum_le_cycleCost`: under the triangle inequality, a minimum-weight perfect matching on
 `O` costs at most half of any tour visiting every vertex of `O`. The tour, shortcut to `O`, has an
 even number of edges, which alternate between two perfect matchings on `O`.
@@ -35,8 +35,8 @@ are lists of ordered pairs; for a symmetric cost the orientation of an edge does
 
 `minPerfectMatching` tries every way to match the first vertex and recurses, so on `2k` vertices
 it examines `(2k - 1)!! = (2k - 1) (2k - 3) ⋯ 1` matchings. A polynomial-time algorithm
-(Edmonds' weighted blossom algorithm, [Edmonds1965]) is not formalized; the results here certify
-optimality, not running time.
+(Edmonds' weighted blossom algorithm, [Edmonds1965]) is not formalized (tracked in `#2869` and
+`#3337`); the results here certify optimality of exhaustive search, not polynomial running time.
 
 ## Main definitions
 
@@ -113,11 +113,11 @@ private theorem sum_pairUp_add_sum_pairUp (δ : α → α → ℕ) :
       List.zipWith_cons_cons] at ih ⊢
     omega
 
-/-- **The matching bound** ([WilliamsonShmoys2011], proof of Theorem 2.13): under the triangle
-inequality, a minimum-weight perfect matching on the vertices of `O`, all visited by a closed walk
-`q` without repetitions, costs at most half of `q`. Shortcut `q` to the vertices of `O`; the
-resulting closed walk has an even number of edges, which split into two perfect matchings on `O`.
-No symmetry of `δ` is needed. -/
+/-- Combinatorial matching bound (a step after [WilliamsonShmoys2011], proof of Theorem 2.13):
+under the triangle inequality, a minimum-weight perfect matching on the vertices of `O`, all
+visited by a closed walk `q` without repetitions, costs at most half of `q`. Shortcut `q` to the
+vertices of `O`; the resulting closed walk has an even number of edges, which split into two
+perfect matchings on `O`. No symmetry of `δ` is needed. -/
 theorem two_mul_sum_le_cycleCost {δ : α → α → ℕ} (htri : ∀ x y z, δ x z ≤ δ x y + δ y z)
     {O : List α} (hO : O.Nodup) {M : List (α × α)} (hM : (endpoints M).Perm O)
     (hmin : ∀ M' : List (α × α), (endpoints M').Perm O →
@@ -161,7 +161,8 @@ variable [DecidableEq α]
 /-- **Minimum-weight perfect matching by exhaustive search**: match the first vertex with each
 other vertex in turn, match the rest recursively, and keep a lightest result (the first one among
 ties). The recursion makes at most `fuel` rounds; fuel `k` suffices for lists of length at most
-`2 * k`. This takes exponential time; see the module docstring. -/
+`2 * k`. On `2k` vertices this examines `(2k - 1)!!` matchings and is **not** Edmonds'
+polynomial-time weighted blossom algorithm ([Edmonds1965], tracked in `#2869` and `#3337`). -/
 @[expose] def minPerfectMatching (δ : α → α → ℕ) : (fuel : ℕ) → List α → List (α × α)
   | 0, _ => []
   | _, [] => []
@@ -199,13 +200,12 @@ private theorem exists_perm_cons_cons {δ : α → α → ℕ} (hsymm : ∀ x y,
       (M.map fun e => δ e.1 e.2).sum = δ a b + (N.map fun e => δ e.1 e.2).sum := by
   obtain ⟨e, he, hae⟩ := mem_endpoints.1 ha
   obtain ⟨M₁, M₂, rfl⟩ := List.append_of_mem he
+  have heN : (M₁ ++ e :: M₂).Perm (e :: (M₁ ++ M₂)) := List.perm_middle
   have hperm : (endpoints (M₁ ++ e :: M₂)).Perm (e.1 :: e.2 :: endpoints (M₁ ++ M₂)) := by
-    rw [endpoints_append, endpoints_append, endpoints]
-    exact List.perm_middle.trans (List.perm_middle.cons _)
-  have hw : ((M₁ ++ e :: M₂).map fun e => δ e.1 e.2).sum =
-      δ e.1 e.2 + ((M₁ ++ M₂).map fun e => δ e.1 e.2).sum := by
-    simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons]
-    omega
+    simpa only [endpoints_eq_flatMap, List.flatMap_cons, List.cons_append, List.nil_append] using
+      heN.flatMap_right (fun e => [e.1, e.2])
+  have hw := (heN.map fun e => δ e.1 e.2).sum_eq
+  simp only [List.map_cons, List.sum_cons] at hw
   rcases hae with rfl | rfl
   · exact ⟨e.2, M₁ ++ M₂, hperm, hw⟩
   · exact ⟨e.1, M₁ ++ M₂, hperm.trans (List.Perm.swap _ _ _), by rw [hw, hsymm]⟩
@@ -221,10 +221,9 @@ theorem sum_minPerfectMatching_le {δ : α → α → ℕ} (hsymm : ∀ x y, δ 
     obtain ⟨b, N, hperm, hw⟩ :=
       exists_perm_cons_cons hsymm (hM.symm.subset List.mem_cons_self)
     have hbN : (b :: endpoints N).Perm L := (hperm.symm.trans hM).cons_inv
-    have hb : b ∈ L := hbN.subset List.mem_cons_self
+    obtain ⟨hb, hN⟩ := List.cons_perm_iff_perm_erase.mp hbN
     have hlen := List.length_erase_add_one hb
-    have hih := ih b (by simp only [List.length_cons] at hk; omega)
-      ((hbN.trans (List.perm_cons_erase hb)).cons_inv)
+    have hih := ih b (by simp only [List.length_cons] at hk; omega) hN
     have hle := List.getD_argmin_le (f := fun M => (M.map fun e => δ e.1 e.2).sum)
       (List.mem_map_of_mem (f := fun b => (a, b) :: minPerfectMatching δ k (L.erase b)) hb) []
     simp only [List.map_cons, List.sum_cons] at hle

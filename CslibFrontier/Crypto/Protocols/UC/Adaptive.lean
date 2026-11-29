@@ -298,9 +298,14 @@ functionalities `.erasing` models that `F`'s internal state belongs to no party 
 subroutine outputs holds when `F`'s state records them and `reveal` exposes them. When `onCorrupt`
 is supplied, `F` learns of both initial corruptions (via `applyInitialCorruptions`) and mid-run
 corruptions (via `adaptiveRouter`), so `(F.toAdaptive reveal onCorrupt).toStatic = F.toProtocol`
-whenever `F.init κ C` factors as `applyInitialCorruptions κ C <$> F.init κ ∅` (e.g., `C`-independent
-or deterministically tracked initial corruptions; arbitrary `C`-dependent probabilistic sampling
-inside `F.init κ C` cannot be reconstructed after `init` and remains outside `AdaptiveProtocol`). -/
+whenever `F.init κ C` factors as `applyInitialCorruptions κ C <$> F.init κ ∅`
+(`IdealFunctionality.toStatic_toAdaptive`). In particular, corruption-independent initialization
+alone does not yield the static round-trip for an arbitrary `onCorrupt` hook; it suffices when
+paired with the default identity hook `fun _ _ s => s`
+(`IdealFunctionality.toStatic_toAdaptive_of_initIndep`), whereas deterministically tracked initial
+corruptions require the explicit factorization above (and arbitrary `C`-dependent probabilistic
+sampling inside `F.init κ C` cannot be reconstructed after `init` and remains outside
+`AdaptiveProtocol`). -/
 @[expose] def IdealFunctionality.toAdaptive {BackQ BackR : Type}
     (F : IdealFunctionality n In Out BackQ BackR)
     (reveal : (κ : ℕ) → F.State → Fin n → View)
@@ -878,7 +883,7 @@ private theorem runFrom_adaptiveRouter_liftStaticNetProgram {α β : Type}
       rcases q with ⟨i, x⟩ | nq <;>
         simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query] <;>
         erw [Machine.runFrom_map, Machine.runFrom_query, bind_map_left] <;>
-        dsimp only [adaptiveRouter, corruptRouter, AdaptiveProtocol.toStatic] <;>
+        dsimp only [adaptiveRouter, corruptRouter, routeNet, AdaptiveProtocol.toStatic] <;>
         (conv_lhs => dsimp only [StateT.run])
       · by_cases hi : i ∈ C₀
         · simp only [hi, hrs' ▸ hi, ↓reduceIte]

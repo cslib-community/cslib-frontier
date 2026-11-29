@@ -18,24 +18,30 @@ import Mathlib.Topology.Connected.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
-# Schummer–Vohra cycle dictatorship on metric graphs
+# Shortest-cycle dictatorship step on metric graphs
 
-This module proves the shortest-cycle case of the cycle dictatorship theorem of
-[SchummerVohra2002] (Theorem 2, p. 21 of the January 2001 author preprint, which covers every
-cycle): any deterministic strategyproof and onto facility-location mechanism on a finite metric
-graph `MetricGraph W` acts as a dictatorship on the points of any shortest cycle `c` (without
-assuming the range stays in the cycle, and without assuming group strategyproofness). When
-`W.graph` is itself isomorphic to a cycle graph `cycleGraph (n + 3)`, every deterministic
-strategyproof onto mechanism is globally a dictatorship.
+Shortest-cycle and pure-cycle-graph step after [SchummerVohra2002], Theorem 2 (Section 4, p. 21
+of the January 2001 author preprint): this module does not prove Theorem 2 itself, which quantifies
+over every cycle `c.IsCycle` in a finite connected metric graph (and remains open under #4327).
+Instead, it proves that any deterministic strategyproof and onto facility-location mechanism on a
+finite metric graph `MetricGraph W` acts as a dictatorship on the points of any **shortest** cycle
+`c` (`IsShortestCycle W c`, without assuming the range stays in the cycle or assuming group
+strategyproofness). As corollaries, every finite non-acyclic metric graph has a shortest cycle on
+which every such mechanism is dictatorial, and when `W.graph` is isomorphic to a pure cycle graph
+`cycleGraph (n + 3)`, every deterministic strategyproof onto mechanism is globally a dictatorship.
 
 ## Main results
 
-* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_isShortestCycle`: cycle dictatorship
-  on an explicit shortest cycle `c` ([SchummerVohra2002]).
-* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_not_isAcyclic`: any finite cyclic
-  metric graph has a shortest cycle on which every strategyproof onto rule is dictatorial.
-* `Cslib.GameTheory.FacilityLocation.exists_dictatorship_of_cycleGraph`: on `cycleGraph (n + 3)`,
-  every deterministic strategyproof onto rule is a global dictatorship.
+* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_isShortestCycle`: intermediate
+  shortest-cycle step after [SchummerVohra2002], Theorem 2 (not Theorem 2 itself, which covers
+  arbitrary cycles and remains open under #4327): cycle dictatorship on an explicit shortest
+  cycle `c`.
+* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_not_isAcyclic`: corollary of the
+  shortest-cycle step: any finite non-acyclic metric graph has a shortest cycle on which every
+  deterministic strategyproof onto rule is dictatorial.
+* `Cslib.GameTheory.FacilityLocation.exists_dictatorship_of_cycleGraph`: pure-cycle-graph
+  corollary after [SchummerVohra2002], Theorem 2: on `cycleGraph (n + 3)`, every deterministic
+  strategyproof onto rule is a global dictatorship.
 
 ## References
 
@@ -185,7 +191,7 @@ private theorem edgePoint_eq_rayPt {V : Type*} (W : WeightedGraph V) (d : W.grap
     (t : unitInterval) : edgePoint d t = rayPt W d ((t : ℝ) * W.weight d.edge) := by
   have hm : (t : ℝ) * W.weight d.edge / W.weight d.edge = t :=
     mul_div_cancel_right₀ _ (W.dart_weight_pos d).ne'
-  rw [rayPt, Set.projIcc_of_mem zero_le_one (by rw [hm]; exact t.2)]
+  rw [rayPt, Set.projIcc_of_mem zero_le_one (by rw [hm]; exact t.property)]
   exact congrArg (edgePoint d) (Subtype.ext hm.symm)
 
 private theorem dist_vertex_rayPt {V : Type*} (W : WeightedGraph V) [Finite V]
@@ -329,8 +335,8 @@ private theorem uniform_step_of_periodic_local {L : ℝ} (hL : 0 < L) (g : ℝ �
     (hg : ∀ s ∈ Set.Icc 0 L, ∃ η > 0, ∀ u v : ℝ, s - η < u → u ≤ v → v < s + η → g u v)
     (hg_per : ∀ (u v : ℝ) (m : ℤ), g u v → g (u + m * L) (v + m * L)) :
     ∃ δ₀ > 0, ∀ u r : ℝ, 0 ≤ r → r ≤ δ₀ → g u (u + r) := by
-  let η (s : Set.Icc 0 L) := (hg s s.2).choose
-  have hη_pos (s : Set.Icc 0 L) : 0 < η s := (hg s s.2).choose_spec.1
+  let η (s : Set.Icc 0 L) := (hg s s.property).choose
+  have hη_pos (s : Set.Icc 0 L) : 0 < η s := (hg s s.property).choose_spec.1
   obtain ⟨t, ht⟩ := isCompact_Icc.elim_finite_subcover
     (fun s : Set.Icc 0 L => Metric.ball (s : ℝ) (η s / 2)) (fun _ => Metric.isOpen_ball)
     fun s hs => Set.mem_iUnion.mpr ⟨⟨s, hs⟩, Metric.mem_ball_self (by linarith [hη_pos ⟨s, hs⟩])⟩
@@ -352,7 +358,7 @@ private theorem uniform_step_of_periodic_local {L : ℝ} (hL : 0 < L) (g : ℝ �
   simp only [Set.mem_iUnion, exists_prop, Metric.mem_ball, Real.dist_eq] at hball
   obtain ⟨s, hs_t, hdist⟩ := hball
   have hδs : δ₀ ≤ η s / 2 := Finset.inf'_le _ hs_t
-  have hgu' := (hg s s.2).choose_spec.2 u' (u' + r)
+  have hgu' := (hg s s.property).choose_spec.2 u' (u' + r)
     (by linarith [(abs_lt.mp hdist).1]) (by linarith) (by linarith [(abs_lt.mp hdist).2, hδs])
   have h1 : u' + k * L = u := by dsimp only [u']; ring
   have h2 : u' + r + k * L = u + r := by dsimp only [u']; ring
@@ -551,8 +557,8 @@ private theorem edgePoint_close_interior_dart {V : Type*} (W : WeightedGraph V) 
     have hge : ε ≤ min (dist (edgePoint d ⟨t, ht0.le, ht1.le⟩) (vertex d.fst) +
         (u : ℝ) * W.weight d.edge) (dist (edgePoint d ⟨t, ht0.le, ht1.le⟩) (vertex d.snd) +
         (1 - (u : ℝ)) * W.weight d.edge) :=
-      le_min (by linarith [hfar d.fst, mul_nonneg u.2.1 hw.le])
-        (by linarith [hfar d.snd, mul_nonneg (sub_nonneg.mpr u.2.2) hw.le])
+      le_min (by linarith [hfar d.fst, mul_nonneg u.property.1 hw.le])
+        (by linarith [hfar d.snd, mul_nonneg (sub_nonneg.mpr u.property.2) hw.le])
     rw [hdm] at hlt ⊢
     exact min_eq_left (((min_lt_iff.mp hlt).resolve_right hge.not_gt).le.trans hge)
 
@@ -774,8 +780,8 @@ private theorem local_moulin_circle {V : Type*} (W : WeightedGraph V) [Finite V]
     have hsub : (s₀ - δ + (t₁ : ℝ)) - (s₀ - δ + (t₂ : ℝ)) = (t₁ : ℝ) - t₂ := by ring
     have habs : |(t₁ : ℝ) - t₂| ≤ 2 * δ :=
       abs_sub_le_iff.mpr
-        ⟨by linarith [t₁.2.2, t₂.2.1],
-         by linarith [t₁.2.1, t₂.2.2]⟩
+        ⟨by linarith [t₁.property.2, t₂.property.1],
+         by linarith [t₁.property.1, t₂.property.2]⟩
     rw [Subtype.dist_eq, Real.dist_eq, circleMap_dist_eq_of_le hs
       (by rw [hsub]; linarith [hδL, walkLength_pos_of_not_nil hs.1.not_nil]), hsub]
   have hrange : ∀ x : Fin 2 → MetricGraph W, (∀ i, x i ∈ Set.range φ) → f x ∈ Set.range φ := by
@@ -787,8 +793,9 @@ private theorem local_moulin_circle {V : Type*} (W : WeightedGraph V) [Finite V]
       fin_cases i
       · exact h0.symm.trans (congrArg (circleMap hs.1) (by ring))
       · exact h1.symm.trans (congrArg (circleMap hs.1) (by ring))
-    obtain ⟨r, hr, hreq⟩ := hinv ((t0 : ℝ) - δ) ⟨by linarith [t0.2.1], by linarith [t0.2.2]⟩
-      ((t1 : ℝ) - δ) ⟨by linarith [t1.2.1], by linarith [t1.2.2]⟩
+    obtain ⟨r, hr, hreq⟩ :=
+      hinv ((t0 : ℝ) - δ) ⟨by linarith [t0.property.1], by linarith [t0.property.2]⟩
+        ((t1 : ℝ) - δ) ⟨by linarith [t1.property.1], by linarith [t1.property.2]⟩
     refine ⟨⟨r + δ, ?_, ?_⟩, ?_⟩
     · linarith [hr.1]
     · linarith [hr.2]
@@ -1023,7 +1030,7 @@ private theorem exists_shared_vertex_of_dist_edgePoint_le {V : Type*} (W : Weigh
         show d.symm.fst = d.snd from rfl] using h⟩
   let d₀ := if isFst then d else d.symm
   let t₀ := if isFst then t else unitInterval.symm t
-  have h0 : 0 ≤ (t₀ : ℝ) * W.weight d₀.edge := mul_nonneg t₀.2.1 (W.dart_weight_pos d₀).le
+  have h0 : 0 ≤ (t₀ : ℝ) * W.weight d₀.edge := mul_nonneg t₀.property.1 (W.dart_weight_pos d₀).le
   rcases hdis with h | h
   · obtain ⟨hfst, hsum⟩ := hmatch h0 (mul_nonneg ht'0.le hwd') h
     exact ⟨isFst, d₀, d', t₀, t', rfl, rfl, hfst, rfl, ht'0, ht'1, rfl, hsum⟩
@@ -1635,7 +1642,7 @@ private theorem exists_singleton_isDecisive {V : Type*} (W : WeightedGraph V) [F
   obtain ⟨S₀, hS₀_mem, hS₀_min⟩ := F.exists_min_image Finset.card
     ⟨Finset.univ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hU_univ⟩⟩
   have hS₀ : IsDecisive hs f S₀ := (Finset.mem_filter.mp hS₀_mem).2
-  have hS₀_ne : S₀.Nonempty := Finset.nonempty_iff_ne_empty.mpr fun h => hU_empty (h ▸ hS₀)
+  have hS₀_ne : S₀.Nonempty := Finset.ne_empty_iff_nonempty.mp fun h => hU_empty (h ▸ hS₀)
   obtain ⟨i₀, hi₀⟩ := hS₀_ne
   refine ⟨i₀, (isDecisive_or_compl W hs hf_sp hf_unam {i₀}).resolve_right fun hic => ?_⟩
   have hF_in : S₀ ∩ ({i₀} : Finset ι)ᶜ ∈ F := Finset.mem_filter.mpr
@@ -1717,9 +1724,9 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
         obtain ⟨k', hk'⟩ := ih (n - 1) (by omega) (ι := ι') (by simp [ι', hcard])
           (merge_isStrategyProof hf_sp m) fun p hp => hf_unam p hp
         have hk'_eq : k' = m i₀ := dictator_merge_eq W hs hf_sp hf_unam hi₀_U m hk'
-        have hfun : (fun i => x (m i).1) = x := funext fun i => by
+        have hfun : (fun i => x (m i).val) = x := funext fun i => by
           by_cases h : i = j₂ <;> simp [m, h, hx12]
-        have hval := hk' (fun i' => x i'.1) fun i' => hx i'.1
+        have hval := hk' (fun i' => x i'.val) fun i' => hx i'.val
         rw [hfun, hk'_eq] at hval
         exact hval.trans (by by_cases h : i₀ = j₂ <;> simp [m, h, hx12])
       intro x hx
@@ -1754,13 +1761,14 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
         simp only [Finset.mem_singleton, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
         exact hab (hval.symm.trans (by simpa only [↓reduceIte] using hag))
 
-/-! ### Main theorems -/
+/-! ### Shortest-cycle dictatorship theorems -/
 
-/-- **Schummer–Vohra cycle dictatorship** on shortest cycles ([SchummerVohra2002], Theorem 2,
-for shortest cycles): every deterministic strategyproof
-and onto facility-location mechanism on a finite metric graph `MetricGraph W` acts as a
-dictatorship on the points of any shortest cycle `c` (without assuming the image on `C^ι` lies in
-`C`, and without assuming group strategyproofness). -/
+/-- Intermediate shortest-cycle step after [SchummerVohra2002], Theorem 2 (Section 4, p. 21 of
+the January 2001 author preprint), not Theorem 2 itself (which quantifies over every cycle
+`c.IsCycle` and remains open under #4327): every deterministic strategyproof and onto
+facility-location mechanism on a finite metric graph `MetricGraph W` acts as a dictatorship on
+the points of any shortest cycle `c` (`IsShortestCycle W c`, without assuming the image on `C^ι`
+lies in `C`, and without assuming group strategyproofness). -/
 theorem exists_cycleDictator_of_isShortestCycle {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
@@ -1774,8 +1782,11 @@ theorem exists_cycleDictator_of_isShortestCycle {V : Type*} (W : WeightedGraph V
   cycleDictator_of_unanimous_aux W hs (Fintype.card ι) rfl hf_sp
     (fun p _ => unanimous_of_surjective_isStrategyProof hf_sp hf_onto p)
 
-/-- On any finite non-acyclic metric graph `MetricGraph W`, there exists a shortest cycle `c`
-on which every deterministic strategyproof onto mechanism acts as a dictatorship. -/
+/-- Corollary of the shortest-cycle step `exists_cycleDictator_of_isShortestCycle` (after
+[SchummerVohra2002], Theorem 2; not the arbitrary-cycle statement of Theorem 2, which remains
+open under #4327): on any finite non-acyclic metric graph `MetricGraph W`, there exists a
+shortest cycle `c` on which every deterministic strategyproof onto mechanism acts as a
+dictatorship. -/
 theorem exists_cycleDictator_of_not_isAcyclic {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     (hc : ¬ W.graph.IsAcyclic)
@@ -1789,8 +1800,11 @@ theorem exists_cycleDictator_of_not_isAcyclic {V : Type*} (W : WeightedGraph V) 
   obtain ⟨i₀, hi₀⟩ := exists_cycleDictator_of_isShortestCycle W hs hf_sp hf_onto
   exact ⟨v₀, c, hs, i₀, hi₀⟩
 
-/-- Every deterministic strategyproof onto facility-location mechanism on a finite cycle graph
-`cycleGraph (n + 3)` is a global dictatorship. -/
+/-- Pure-cycle-graph corollary of the shortest-cycle step
+`exists_cycleDictator_of_isShortestCycle` (after [SchummerVohra2002], Theorem 2; not the general
+arbitrary-cycle statement of Theorem 2 on graphs with multiple cycles, which remains open under
+#4327): every deterministic strategyproof onto facility-location mechanism on a finite cycle
+graph `cycleGraph (n + 3)` is a global dictatorship. -/
 theorem exists_dictatorship_of_cycleGraph {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     {n : ℕ} (e : W.graph ≃g SimpleGraph.cycleGraph (n + 3))
