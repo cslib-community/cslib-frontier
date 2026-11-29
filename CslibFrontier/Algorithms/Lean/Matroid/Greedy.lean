@@ -303,19 +303,18 @@ private theorem subset_greedyStep (indep : Finset α → Bool) (acc : Finset α)
   split <;> simp [Finset.subset_insert]
 
 private theorem subset_foldl_greedyStep (indep : Finset α → Bool) (acc : Finset α) (xs : List α) :
-    acc ⊆ xs.foldl (greedyStep indep) acc := by
-  induction xs generalizing acc with
-  | nil => exact Finset.Subset.refl _
-  | cons x rest ih => exact (subset_greedyStep indep acc x).trans (ih _)
+    acc ⊆ xs.foldl (greedyStep indep) acc :=
+  xs.foldlRecOn (motive := (acc ⊆ ·)) _ (Finset.Subset.refl _)
+    (fun t ht x _ => ht.trans (subset_greedyStep indep t x))
 
 private theorem foldl_greedyStep_subset (indep : Finset α → Bool) (acc : Finset α) (xs : List α) :
     xs.foldl (greedyStep indep) acc ⊆ acc ∪ xs.toFinset := by
-  induction xs generalizing acc with
-  | nil => simp
-  | cons x rest ih =>
-    refine (ih (greedyStep indep acc x)).trans fun y hy => ?_
-    simp only [Finset.mem_union, List.toFinset_cons, Finset.mem_insert, greedyStep] at hy ⊢
-    split at hy <;> grind
+  refine xs.foldlRecOn (motive := (· ⊆ acc ∪ xs.toFinset)) _ Finset.subset_union_left
+    fun t ht x hx => ?_
+  unfold greedyStep
+  split
+  · exact Finset.insert_subset_iff.mpr ⟨Finset.mem_union_right _ (List.mem_toFinset.mpr hx), ht⟩
+  · exact ht
 
 /-- Every element chosen by `greedySelect` belongs to `xs.toFinset` (for any Boolean test). -/
 theorem greedySelect_subset_toFinset (indep : Finset α → Bool) (xs : List α) :
@@ -349,12 +348,8 @@ theorem mem_and_nonneg_of_mem_greedyMaxIndep {β : Type*} [Zero β] [LinearOrder
 private theorem indep_foldl_greedyStep {indep : Finset α → Bool} {acc : Finset α}
     (hacc : indep acc = true) (xs : List α) :
     indep (xs.foldl (greedyStep indep) acc) = true := by
-  induction xs generalizing acc with
-  | nil => exact hacc
-  | cons x rest ih =>
-    refine ih ?_
-    simp only [greedyStep]
-    cases h : indep (insert x acc) <;> simp [h, hacc]
+  refine xs.foldlRecOn (motive := (indep · = true)) _ hacc fun t ht x _ => ?_
+  cases h : indep (insert x t) <;> simp [greedyStep, h, ht]
 
 /-- Whenever `indep ∅ = true`, `greedySelect indep xs` satisfies `indep` (even for arbitrary
 non-matroid predicates). -/
@@ -598,17 +593,15 @@ theorem gale_dominance_nodup {M : Matroid α} {indep : Finset α → Bool}
   · exact hgy ▸ refl g
   · have hsorted' : (P_G ++ g :: (M_mid ++ y :: S_I)).Pairwise R := by
       rwa [← hSG, ← hxs_G]
-    have htail : (g :: (M_mid ++ y :: S_I)).Pairwise R :=
-      (List.pairwise_append.mp hsorted').2.1
-    exact (List.pairwise_cons.mp htail).1 y (by simp)
+    exact List.rel_of_pairwise_cons
+      (hsorted'.sublist (List.sublist_append_right _ _)) (by simp)
   · exfalso
     set A_P := greedySelect indep P_G
     have hnodup_G : (P_G ++ g :: S_G).Nodup := hxs_G ▸ hnodup
-    have hdisj : List.Disjoint P_G (g :: S_G) := fun z hz1 hz2 =>
-      (List.nodup_append.mp hnodup_G).2.2 z hz1 z hz2 rfl
+    have hdisj := hnodup_G.disjoint
     have hG_eq : G = (g :: S_G).foldl (greedyStep indep) A_P := by
       simp [G, A_P, greedySelect, hxs_G, List.foldl_append]
-    have hPG_nodup : P_G.Nodup := (List.nodup_append.mp hnodup_G).1
+    have hPG_nodup := hnodup_G.of_append_left
     have hfilter_eq : P_G.filter (· ∈ A_P) = P_G.filter (· ∈ G) :=
       List.filter_congr fun z hz => by
         rw [hG_eq, decide_eq_decide]

@@ -36,6 +36,10 @@ computed by dense `XORSAT` elimination, `evaluateAux`).
 
 * `Cslib.Circuits.Boolean.AffineDisperser4n.chooseStep?`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.applyStep`: choosing and performing a step.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.findReader`: the reader search of `applyStep`, the
+  least other gate reading a gate.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidates`: the ordered candidate pairs tried by
+  `findPair`.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refuterRun`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refuterLoop`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.candidateFamily`,
@@ -203,16 +207,19 @@ def findAffineRep {n} (S : State n) (a : ℕ) : Bool × Finset ℕ :=
   let T := S.params.filter fun y => evaluateAux S a (fun j => j == y) != c
   (c, T)
 
+/-- The candidate pairs of `p` with the partner `r`, in the order in which `findPair` tries them:
+`p` first with the four choices of biases, then `r` first. -/
+def pairCandidates (p r : ℕ) : List ZeroPair := [
+  ⟨p, false, r, false⟩, ⟨p, false, r, true⟩,
+  ⟨p, true, r, false⟩, ⟨p, true, r, true⟩,
+  ⟨r, false, p, false⟩, ⟨r, false, p, true⟩,
+  ⟨r, true, p, false⟩, ⟨r, true, p, true⟩
+]
+
 /-- The pair of `S` containing `p`, found by searching the possible partners in `S.params`. -/
 def findPair {n} (S : State n) (p : ℕ) : Option ZeroPair :=
   (S.params.sort (· ≤ ·)).findSome? fun r =>
-    let prs : List ZeroPair := [
-      ⟨p, false, r, false⟩, ⟨p, false, r, true⟩,
-      ⟨p, true, r, false⟩, ⟨p, true, r, true⟩,
-      ⟨r, false, p, false⟩, ⟨r, false, p, true⟩,
-      ⟨r, true, p, false⟩, ⟨r, true, p, true⟩
-    ]
-    prs.find? (fun (pr : ZeroPair) => decide (pr ∈ S.pairs))
+    (pairCandidates p r).find? (fun (pr : ZeroPair) => decide (pr ∈ S.pairs))
 
 /-- The children of `p`: the gates reading it, then the equations containing it, in increasing
 order. -/
@@ -253,6 +260,11 @@ def auxArgs {n} (S : State n) (g : Gate) : Option (ℕ × ℕ) :=
     if u ∈ S.aux then some (u, v) else if v ∈ S.aux then some (v, u) else none
   | _, _ => none
 
+/-- The reader search of `applyStep` (Case 5a and pair creation): the least gate of `S` other
+than `G` that reads `G`. -/
+def findReader {n} (S : State n) (G : ℕ) : Option ℕ :=
+  (S.gates.sort (· ≤ ·)).find? fun K => decide (K ≠ G ∧ (S.gate K).Reads G)
+
 /-- Apply the step `choice` to `S`. -/
 def applyStep {n} (S : State n) (choice : StepChoice) : State n :=
   match choice with
@@ -289,8 +301,7 @@ def applyStep {n} (S : State n) (choice : StepChoice) : State n :=
       match getChildren S (pr.partner p) with
       | Hr :: _ =>
         let w := otherArg (S.gate G) p
-        let K := ((S.gates.sort (· ≤ ·)).find?
-          (fun K => decide (K ≠ G ∧ (S.gate K).Reads G))).getD 0
+        let K := (findReader S G).getD 0
         let Hw' := match findPair S w with
           | some q => (getChildren S (q.partner w)).headD Hr
           | none => Hr
@@ -316,7 +327,7 @@ def applyStep {n} (S : State n) (choice : StepChoice) : State n :=
       let op := (S.gate G).op
       let α := decide (op true false = op true true)
       let β := decide (op false true = op true true)
-      match (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) with
+      match findReader S G with
       | some K =>
         ((S.addPair ⟨t₁, α, t₂, β⟩).deleteGate G (Lit.const (op α β))).deleteConstraint (.inl K)
       | none => S
