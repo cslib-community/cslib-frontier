@@ -204,16 +204,15 @@ theorem dist_sq_div_two_le_mutualInfo_bool [Fintype τ] (P₀ P₁ : PMF τ) :
     Fintype.sum_bool] at hgold
   have hμb (b : Bool) : (μ b).toReal = 1 / 2 := by
     simp [μ, PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
-  have hpin0 : 2 * dist P₀ Q ^ 2 ≤ (InformationTheory.klDiv P₀.toMeasure Q.toMeasure).toReal := by
-    have h0 := ofReal_two_mul_dist_sq_le_klDiv P₀ Q
-    have hnt : InformationTheory.klDiv P₀.toMeasure Q.toMeasure ≠ ⊤ :=
-      klDiv_toMeasure_ne_top_iff.mpr (hQ false (by simp [μ, PMF.mem_support_iff]))
-    exact (ENNReal.ofReal_le_iff_le_toReal hnt).mp h0
-  have hpin1 : 2 * dist P₁ Q ^ 2 ≤ (InformationTheory.klDiv P₁.toMeasure Q.toMeasure).toReal := by
-    have h1 := ofReal_two_mul_dist_sq_le_klDiv P₁ Q
-    have hnt : InformationTheory.klDiv P₁.toMeasure Q.toMeasure ≠ ⊤ :=
-      klDiv_toMeasure_ne_top_iff.mpr (hQ true (by simp [μ, PMF.mem_support_iff]))
-    exact (ENNReal.ofReal_le_iff_le_toReal hnt).mp h1
+  have hpin (b : Bool) :
+      2 * dist (P b) Q ^ 2 ≤ (InformationTheory.klDiv (P b).toMeasure Q.toMeasure).toReal :=
+    (ENNReal.ofReal_le_iff_le_toReal
+      (klDiv_toMeasure_ne_top_iff.mpr (hQ b (by simp [μ, PMF.mem_support_iff])))).mp
+      (ofReal_two_mul_dist_sq_le_klDiv (P b) Q)
+  have hpin0 : 2 * dist P₀ Q ^ 2 ≤ (InformationTheory.klDiv P₀.toMeasure Q.toMeasure).toReal :=
+    hpin false
+  have hpin1 : 2 * dist P₁ Q ^ 2 ≤ (InformationTheory.klDiv P₁.toMeasure Q.toMeasure).toReal :=
+    hpin true
   rw [dist_left_midpoint] at hpin0
   rw [dist_right_midpoint] at hpin1
   have hmi_log : dist P₀ P₁ ^ 2 / 2 ≤

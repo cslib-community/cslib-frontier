@@ -34,4 +34,16 @@ example {Ω α β γ : Type*} [Fintype γ] [Finite α] [Finite β]
             fun ω ↦ (A ω, B ω)) :=
   condMutualInfo_eq_sum_mutualInfo ν C A B
 
+/-- A `module` client can establish `CondIndep` from vanishing conditional mutual information and
+recover `condMutualInfo ... = 0` from `CondIndep` via `condIndep_iff`. -/
+example (ν : PMF Bool) : CondIndep ν id (fun _ ↦ false) id :=
+  (condIndep_iff ν _ _ _).mpr <|
+    Cslib.Probability.PMF.condMutualInfo_map_eq_zero_of_determined
+      ν id id (fun _ ↦ false) (fun _ ↦ false) (fun _ _ ↦ rfl)
+
+example {Ω α β γ : Type*} [Finite γ] [Finite α] [Finite β]
+    (ν : PMF Ω) (A : Ω → α) (B : Ω → β) (C : Ω → γ) (h : CondIndep ν A B C) :
+    Cslib.Probability.PMF.condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) = 0 :=
+  (condIndep_iff ν A B C).mp h
+
 end CslibFrontierTests.Probability.MutualInformation
