@@ -51,10 +51,11 @@ The ideal-experiment PRP/PRF switching lemma for word-oracle adversaries
 (`advantage_prpIdealGame_prfIdealGame_le`) is the finite switching lemma
 `PRP.advantage_idealExperiment_prfIdealExperiment_le` on `blockLen n`-bit blocks, applied to the
 adversary that reads valid words as blocks (`OracleCodec.bitString`). Consequently, when
-`((2 : ℝ≥0) ^ E.blockLen n)⁻¹` is negligible and `E.keyLen = id`, `E.PRP` holds iff `E.encrypt`
-is a `PseudorandomFunctionOver E.blockLen E.blockLen`
-(`BlockCipher.prp_iff_pseudorandomFunctionOver`), and a length-preserving `PRP` is a
-`PseudorandomFunction` (`BlockCipher.PRP.pseudorandomFunction`).
+`((2 : ℝ≥0) ^ E.blockLen n)⁻¹` is negligible, every block cipher `E`, with any key length, is a
+`PRP` iff it is a secure PRF: `E.prpRealGame` is indistinguishable from `prfIdealGame E.blockLen
+E.blockLen` (`BlockCipher.prp_iff_indistinguishable_prpRealGame_prfIdealGame`). When moreover
+`E.keyLen = id`, the PRF side is the library notion `PseudorandomFunctionOver E.blockLen
+E.blockLen` (`BlockCipher.prp_iff_pseudorandomFunctionOver_of_keyLen_eq_id`).
 Every `StrongPRP` is also a `PRP` (`BlockCipher.StrongPRP.prp`).
 
 ## Main definitions
@@ -83,16 +84,18 @@ Every `StrongPRP` is also a `PRP` (`BlockCipher.StrongPRP.prp`).
 * `Cslib.Crypto.advantage_prpIdealGame_prfIdealGame_le`,
   `Cslib.Crypto.indistinguishable_prpIdealGame_prfIdealGame`: the ideal-experiment PRP/PRF switching
   lemma for randomized word-oracle adversaries ([BonehShoup2023], Attack Game 4.3 and Theorem 4.6).
-* `Cslib.Crypto.BlockCipher.prp_iff_pseudorandomFunctionOver`,
-  `Cslib.Crypto.BlockCipher.PRP.pseudorandomFunction`: a block cipher with `keyLen = id` and
-  super-polynomial block size is a PRP iff it is a PRF ([BonehShoup2023], Corollary 4.5).
+* `Cslib.Crypto.BlockCipher.prp_iff_indistinguishable_prpRealGame_prfIdealGame`: a block cipher
+  with super-polynomial block size is a PRP iff it is a PRF ([BonehShoup2023], Corollary 4.5).
+* `Cslib.Crypto.BlockCipher.prp_iff_pseudorandomFunctionOver_of_keyLen_eq_id`: its
+  `keyLen = id` case, with the PRF side stated as `PseudorandomFunctionOver`.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023]:
   Section 4.1 (printed p. 96), Attack Game 4.1 (p. 97), Definition 4.1 (p. 98), Section 4.1.3
-  (p. 101), Section 4.1.5 (p. 106) with Section 2.3, Attack Game 4.3 and Theorem 4.6 (p. 135),
-  Corollary 4.5 (p. 135) and Exercise 4.9 (p. 169).
+  (p. 101), Section 4.1.5 (p. 106) with Section 2.3, Attack Game 4.2 (p. 132), Definition 4.2
+  (p. 133), Attack Game 4.3 and Theorem 4.6 (p. 135), Corollary 4.5 (p. 135) and Exercise 4.9
+  (p. 169).
 -/
 
 public section
@@ -298,24 +301,35 @@ end BlockCipher
 
 /-! ### Efficiency of the real experiments -/
 
-/-- A stateless keyed oracle whose replies to valid keys have bounded length gives a strict PPT
-experiment for every oracle-PPT adversary. Replies are cut at the bound inside the certificate,
-which changes nothing on the support of the key sampler. -/
+/-- A stateless length-guarded keyed oracle whose replies to valid keys and valid blocks have
+length `bound n` gives a strict PPT experiment for every oracle-PPT adversary. Replies are cut at
+`bound n` inside the certificate, which changes nothing on the support of the key sampler. -/
 private theorem isPPTOn_keyedOracleGame {Operation : Type} [DecidableEq Operation]
     [FinEnum Operation]
     {adversary : ℕ → List Bool → WordOracleComp Operation Bool}
     (hadversary : IsOraclePPT encBool adversary) {keyLen bound : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hbound : ComputableInPolyTime bound encUnary encUnary)
-    (oracle : ℕ → List Bool → Operation × List Bool → List Bool)
-    (horacle : ComputableInPolyTime (fun (n, key, request) => oracle n key request)
+    (body : ℕ → List Bool → Operation × List Bool → List Bool)
+    (hbody : ComputableInPolyTime (fun (n, key, request) => body n key request)
       (encPair encUnary (encPair encBits (encPair (encFinEnum Operation) encBits))) encBits)
-    (hlength : ∀ n key request, key.length = keyLen n → (oracle n key request).length ≤ bound n) :
+    (hlength : ∀ n key request, key.length = keyLen n → request.2.length = bound n →
+      (body n key request).length = bound n) :
     IsPPTOn encUnary encBool (fun n => do
       let key ← BitString.sampleList (keyLen n)
       OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (oracle n key request)))
+        (OracleComp.sumHandler ProbComp.unifFin
+          (fun request => pure (if request.2.length = bound n then body n key request else [])))
         (adversary n [])) := by
+  let oracle (n : ℕ) (key : List Bool) (request : Operation × List Bool) : List Bool :=
+    if request.2.length = bound n then body n key request else []
+  have horacle : ComputableInPolyTime (fun (n, key, request) => oracle n key request)
+      (encPair encUnary (encPair encBits (encPair (encFinEnum Operation) encBits))) encBits :=
+    ComputableInPolyTime.ite_decide
+      (ComputableInPolyTime.unary_eq'
+        ((ComputableInPolyTime.snd _ _).snd'.snd'.trans ComputableInPolyTime.length_bits)
+        ((ComputableInPolyTime.fst _ _).trans hbound))
+      hbody (.const [])
   let caller : (ℕ × List Bool) ↪ List Bool := encPair encUnary encBits
   have hfst := ComputableInPolyTime.fst caller
     (encPair (encPair (encFinEnum Operation) encBits) (encFinEnum Unit))
@@ -347,8 +361,12 @@ private theorem isPPTOn_keyedOracleGame {Operation : Type} [DecidableEq Operatio
   refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
   have hkeyLen : key.length = keyLen n := BitString.length_of_mem_support_uniformList hkey
   have htake (request : Operation × List Bool) :
-      (oracle n key request).take (bound n) = oracle n key request :=
-    List.take_of_length_le (hlength n key request hkeyLen)
+      (oracle n key request).take (bound n) = oracle n key request := by
+    refine List.take_of_length_le ?_
+    dsimp only [oracle]
+    split_ifs with hq
+    · exact (hlength n key request hkeyLen hq).le
+    · exact Nat.zero_le _
   simp only [htake, ProbComp.eval_map, ProbOracleComp.eval_run_interpret,
     ProbOracleComp.eval_interpret, ProbComp.eval_pure]
   rw [show (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifOracle r))
@@ -369,48 +387,27 @@ variable (E : BlockCipher)
 adversary. -/
 theorem isPPTOn_prpRealGame {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsPPTOn encUnary encBool (E.prpRealGame adversary) := by
-  have hn := ComputableInPolyTime.fst encUnary
-    (encPair encBits (encPair (encFinEnum Unit) encBits))
-  have hrest := ComputableInPolyTime.snd encUnary
-    (encPair encBits (encPair (encFinEnum Unit) encBits))
-  have hq := hrest.snd'.snd'
-  exact isPPTOn_keyedOracleGame hadversary E.keyLen_polyTime E.blockLen_polyTime
-    (fun n key request => E.prpOracle n key request.2)
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_eq' (hq.trans ComputableInPolyTime.length_bits)
-        (hn.trans E.blockLen_polyTime))
-      (E.computableInPolyTime_encrypt_comp hn hrest.fst' hq)
-      (ComputableInPolyTime.const []))
-    fun n key request hkey => by
-      unfold prpOracle; split_ifs with hq
-      · exact (E.length_encrypt n key _ hkey hq).le
-      · exact Nat.zero_le _
+    IsPPTOn encUnary encBool (E.prpRealGame adversary) :=
+  isPPTOn_keyedOracleGame hadversary E.keyLen_polyTime E.blockLen_polyTime
+    (fun n key request => E.encrypt n key request.2)
+    (E.computableInPolyTime_encrypt_comp (by fun_prop) (by fun_prop) (by fun_prop))
+    fun n key _ hkey hq => E.length_encrypt n key _ hkey hq
 
 /-- The real chosen-ciphertext experiment is uniformly strict PPT for every oracle-PPT
 adversary. -/
 theorem isPPTOn_strongPRPRealGame {adversary : StrongPRPDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsPPTOn encUnary encBool (E.strongPRPRealGame adversary) := by
-  have hn := ComputableInPolyTime.fst encUnary
-    (encPair encBits (encPair (encFinEnum Bool) encBits))
-  have hrest := ComputableInPolyTime.snd encUnary
-    (encPair encBits (encPair (encFinEnum Bool) encBits))
-  have hq := hrest.snd'.snd'
-  exact isPPTOn_keyedOracleGame hadversary E.keyLen_polyTime E.blockLen_polyTime
-    (fun n key request => E.strongPRPOracle n key request)
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_eq' (hq.trans ComputableInPolyTime.length_bits)
-        (hn.trans E.blockLen_polyTime))
-      (ComputableInPolyTime.ite hrest.snd'.fst'
-        (E.computableInPolyTime_decrypt_comp hn hrest.fst' hq)
-        (E.computableInPolyTime_encrypt_comp hn hrest.fst' hq))
-      (ComputableInPolyTime.const []))
-    fun n key ⟨inverse, query⟩ hkey => by
-      simp only [strongPRPOracle]; split_ifs with hq
-      · exact (E.length_decrypt n key _ hkey hq).le
-      · exact (E.length_encrypt n key _ hkey hq).le
-      · exact Nat.zero_le _
+    IsPPTOn encUnary encBool (E.strongPRPRealGame adversary) :=
+  isPPTOn_keyedOracleGame hadversary E.keyLen_polyTime E.blockLen_polyTime
+    (fun n key request =>
+      if request.1 then E.decrypt n key request.2 else E.encrypt n key request.2)
+    (ComputableInPolyTime.ite (by fun_prop)
+      (E.computableInPolyTime_decrypt_comp (by fun_prop) (by fun_prop) (by fun_prop))
+      (E.computableInPolyTime_encrypt_comp (by fun_prop) (by fun_prop) (by fun_prop)))
+    fun n key ⟨inverse, _⟩ hkey hq => by
+      cases inverse
+      · exact E.length_encrypt n key _ hkey hq
+      · exact E.length_decrypt n key _ hkey hq
 
 end BlockCipher
 
@@ -440,7 +437,7 @@ theorem isOraclePPT_liftForwardDistinguisher {blockLen : ℕ → ℕ}
   have hsnd := ComputableInPolyTime.snd caller
     (encPair (encPair (encFinEnum Unit) encBits) (encFinEnum Unit))
   have hhandler :=
-    (IsOraclePPTOn.query_take' false hsnd.fst'.snd' (hfst.fst'.trans hblockLen)).map'
+    (IsOraclePPTOn.query_take false hsnd.fst'.snd' (hfst.fst'.trans hblockLen)).map
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const (encOut := encFinEnum Unit) ()))
   have hrun := hadversary.run_interpret_preprocess_open (External := Bool) (State := Unit)
     (input := caller) (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
@@ -454,7 +451,7 @@ theorem isOraclePPT_liftForwardDistinguisher {blockLen : ℕ → ℕ}
       simp only [OracleComp.mem_supportWith_map_iff] at hresult
       obtain ⟨reply, ⟨raw, _, rfl⟩, rfl⟩ := hresult
       exact ⟨trivial, List.length_take_le _ _, by simp [encFinEnum]⟩)
-  exact (hrun.map' (ComputableInPolyTime.fst encBool (encFinEnum Unit))).isOraclePPT
+  exact (hrun.map (ComputableInPolyTime.fst encBool (encFinEnum Unit))).isOraclePPT
 
 /-- Running `liftForwardDistinguisher` against a bidirectional table `oracle` is running the
 forward adversary against the cut encryption channel of `oracle`. -/
@@ -571,20 +568,39 @@ theorem eval_prpRealGame_eq_eval_prfRealGame {E : BlockCipher} (hkey : E.keyLen 
   funext request
   simp only [BlockCipher.prpOracle, prfOracle, hlen]
 
-/-- **A block cipher is a PRP iff it is a PRF over its block length** ([BonehShoup2023],
-Corollary 4.5): assuming super-polynomial block space
-`Negligible fun n => ((2 : ℝ≥0) ^ E.blockLen n)⁻¹` and `E.keyLen = id` (a restriction of the
-word-level `PseudorandomFunctionOver` representation, which draws `n`-bit keys), `E.PRP` holds
-iff `E.encrypt` is a `PseudorandomFunctionOver E.blockLen E.blockLen`. -/
-theorem BlockCipher.prp_iff_pseudorandomFunctionOver {E : BlockCipher} (hkey : E.keyLen = id)
+/-- **A block cipher is a PRP iff it is a PRF** ([BonehShoup2023], Corollary 4.5): for every
+block cipher `E`, with any key length, if the block space is super-polynomial
+(`Negligible fun n => ((2 : ℝ≥0) ^ E.blockLen n)⁻¹`), then `E.PRP` holds iff no oracle-PPT
+distinguisher tells `E` under a uniform `E.keyLen n`-bit key from a uniform function on
+`E.blockLen n`-bit blocks. The right side is the security of `E` viewed as a PRF over
+`(K, X, X)` ([BonehShoup2023], Attack Game 4.2 and Definition 4.2): `E.prpRealGame` is that PRF's
+real experiment, and `prfIdealGame E.blockLen E.blockLen` its random-function experiment. As in the
+source, both directions follow from the switching lemma
+(`indistinguishable_prpIdealGame_prfIdealGame`) by the triangle inequality. -/
+theorem BlockCipher.prp_iff_indistinguishable_prpRealGame_prfIdealGame {E : BlockCipher}
     (hneg : Negligible fun n => ((2 : ℝ≥0) ^ E.blockLen n)⁻¹) :
+    E.PRP ↔
+      Game.Indistinguishable
+        (fun adversary n => ProbComp.eval (E.prpRealGame adversary n))
+        (fun adversary n => ProbComp.eval (prfIdealGame E.blockLen E.blockLen adversary n))
+        (IsOraclePPT encBool) :=
+  have hswitch := indistinguishable_prpIdealGame_prfIdealGame hneg
+  ⟨fun h => h.trans hswitch, fun h => h.trans hswitch.symm⟩
+
+/-- The `E.keyLen = id` case of `BlockCipher.prp_iff_indistinguishable_prpRealGame_prfIdealGame`,
+with the PRF side stated in the library's PRF notion: `E.PRP` holds iff `E.encrypt`, with the
+security parameter read from the key length, is a `PseudorandomFunctionOver E.blockLen E.blockLen`.
+The restriction `E.keyLen = id` comes from `PseudorandomFunctionOver`, which draws `n`-bit keys;
+[BonehShoup2023], Corollary 4.5, allows any key space. -/
+theorem BlockCipher.prp_iff_pseudorandomFunctionOver_of_keyLen_eq_id {E : BlockCipher}
+    (hkey : E.keyLen = id) (hneg : Negligible fun n => ((2 : ℝ≥0) ^ E.blockLen n)⁻¹) :
     E.PRP ↔
       PseudorandomFunctionOver E.blockLen E.blockLen
         (fun key query => E.encrypt key.length key query) := by
-  have hswitch := indistinguishable_prpIdealGame_prfIdealGame hneg
+  rw [BlockCipher.prp_iff_indistinguishable_prpRealGame_prfIdealGame hneg]
   constructor
   · intro h
-    refine
+    exact
       { polyTime :=
           E.computableInPolyTime_encrypt_comp
             (ComputableInPolyTime.trans (ComputableInPolyTime.fst encBits encBits)
@@ -595,29 +611,9 @@ theorem BlockCipher.prp_iff_pseudorandomFunctionOver {E : BlockCipher} (hkey : E
           have hk : key.length = E.keyLen key.length := by rw [hkey]; rfl
           exact E.length_encrypt key.length key query hk hq
         secure := fun adversary hadv => by
-          have h1 := h.trans hswitch adversary hadv
-          simpa only [eval_prpRealGame_eq_eval_prfRealGame hkey adversary] using h1 }
+          simpa only [eval_prpRealGame_eq_eval_prfRealGame hkey adversary] using h adversary hadv }
   · intro h adversary hadv
-    have h1 := h.secure adversary hadv
-    have h1' :
-        Negligible fun n =>
-          Game.advantage (ProbComp.eval (E.prpRealGame adversary n))
-            (ProbComp.eval (prfIdealGame E.blockLen E.blockLen adversary n)) := by
-      simpa only [eval_prpRealGame_eq_eval_prfRealGame hkey adversary] using h1
-    refine negligible_of_le (h1'.add (hswitch.symm adversary hadv)) fun n => ?_
-    exact_mod_cast Game.advantage_triangle
-      (ProbComp.eval (E.prpRealGame adversary n))
-      (ProbComp.eval (prfIdealGame E.blockLen E.blockLen adversary n))
-      (ProbComp.eval (prpIdealGame E.blockLen adversary n))
-
-/-- **A length-preserving pseudorandom permutation is a pseudorandom function**
-([BonehShoup2023], Corollary 4.5). -/
-theorem BlockCipher.PRP.pseudorandomFunction {E : BlockCipher} (hkey : E.keyLen = id)
-    (hblock : E.blockLen = id) (h : E.PRP) :
-    PseudorandomFunction (fun key query => E.encrypt key.length key query) := by
-  have hiff := BlockCipher.prp_iff_pseudorandomFunctionOver hkey
-    (by rw [hblock]; exact negligible_inv_two_pow)
-  rw [hblock] at hiff
-  exact hiff.mp h
+    simpa only [eval_prpRealGame_eq_eval_prfRealGame hkey adversary] using
+      h.secure adversary hadv
 
 end Cslib.Crypto

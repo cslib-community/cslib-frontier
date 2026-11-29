@@ -36,6 +36,9 @@ of `x ++ r` of the same size up to two gates.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.exists_complexity_slice_le_of_computableInTime`: the instances on which
+  a Boolean function computable within time `t n` is true are the preimage of a language whose
+  slices have `O((n + t n) ^ 2)` gates.
 * `Cslib.Circuits.Boolean.PPoly.exists_of_polyTime`: the instances on which a Boolean function
   computable in polynomial time is true are the preimage of a language in `P/poly`.
 * `Cslib.Circuits.Boolean.P_subset_PPolyOn`: `P ⊆ P/poly`, for problems with any encoding of their
@@ -57,20 +60,32 @@ namespace Cslib.Circuits.Boolean
 
 open Language Turing Turing.MultiTapeTM MachineSimulation
 
+/-- **Time `t` gives circuits with `O((n + t n) ^ 2)` gates.** The instances on which a Boolean
+function computable within time `t n` is true, on instances whose encoding has length `n`, are the
+preimage under the encoding of a language whose slice at length `n` has circuit complexity at
+most `C (n + t n + 1) ^ 2`, for a constant `C`
+(`Cslib.Circuits.Boolean.MachineSimulation.complexity_slice_acceptedWithin_le`). -/
+theorem exists_complexity_slice_le_of_computableInTime {α : Type*} {enc : α ↪ List Bool}
+    {f : α → Bool} {t s : ℕ → ℕ} (hf : ComputableInTimeAndSpaceOfLength f enc encBool t s) :
+    ∃ (L : Language Bool) (C : ℕ), (∀ a, f a = true ↔ enc a ∈ L) ∧
+      ∀ n, complexity interpretation (single (L.slice n)) ≤ C * (n + t n + 1) ^ 2 := by
+  obtain ⟨k, State, hfin, tm, htm⟩ := hf
+  have := Fintype.ofFinite State
+  classical
+  obtain ⟨C, hC⟩ := complexity_slice_acceptedWithin_le tm
+  refine ⟨acceptedWithin tm t, C, fun a => ?_, hC t⟩
+  rw [mem_acceptedWithin_iff, ((htm a).runFrom_of_le le_rfl).2, encBool_apply]
+  simp [OutView.ofList]
+
 /-- The instances on which a Boolean function computable in polynomial time is true are the
 preimage, under the encoding, of a language in `P/poly`. -/
 theorem PPoly.exists_of_polyTime {α : Type*} {enc : α ↪ List Bool} {f : α → Bool}
     (hf : ComputableInPolyTime f enc encBool) :
     ∃ L ∈ PPoly, ∀ a, f a = true ↔ enc a ∈ L := by
-  obtain ⟨t, s, ht, -, k, State, hfin, tm, htm⟩ := hf
-  obtain ⟨c, d, ht⟩ := polynomiallyBounded_iff_le.mp ht
-  have := Fintype.ofFinite State
-  classical
-  refine ⟨acceptedWithin tm fun n => c * (n + 1) ^ d, acceptedWithin_mem_PPoly tm (by fun_prop),
-    fun a => ?_⟩
-  obtain ⟨-, hout⟩ := (htm a).runFrom_of_le (ht (enc a).length)
-  rw [mem_acceptedWithin_iff, hout, encBool_apply]
-  simp [OutView.ofList]
+  obtain ⟨t, s, ht, -, htm⟩ := hf
+  obtain ⟨L, C, hL, hC⟩ := exists_complexity_slice_le_of_computableInTime htm
+  exact ⟨L, mem_PPoly.2 ((show PolynomiallyBounded fun n => C * (n + t n + 1) ^ 2 by fun_prop)
+    |>.mono_of_le hC), hL⟩
 
 /-- **P ⊆ P/poly.** A problem in `P`, with any encoding `enc` of its instances, is the preimage
 under `enc` of a language in `P/poly`. -/
@@ -154,15 +169,15 @@ theorem BPP_subset_PPolyOn : Complexity.BPP enc ⊆ PPolyOn enc := by
       have h := hdec a
       dsimp only [Complexity.BoundedErrorAt] at h
       rw [ha, List.length_ofFn] at h
+      have hv (r : Fin (p.eval n) → Bool) := verifier_eq_true_iff hVL ha _ r rfl
       by_cases haA : a ∈ A
       · rw [(encodesMember_eq_true_iff ha).2 haA]
         exact (h.1 haA).trans_eq (congrArg (3 * ·) (congrArg Finset.card
-          (Finset.filter_congr fun r _ => verifier_eq_true_iff hVL ha _ r rfl)))
-      · rw [show encodesMember enc A n x = false from
-          Bool.eq_false_iff.2 fun e => haA ((encodesMember_eq_true_iff ha).1 e)]
-        refine (h.2 haA).trans_eq (congrArg (3 * ·) (congrArg Finset.card
-          (Finset.filter_congr fun r _ => ?_)))
-        rw [← Bool.not_eq_true, verifier_eq_true_iff hVL ha _ r rfl, Bool.not_eq_true]
+          (Finset.filter_congr fun r _ => hv r)))
+      · rw [Bool.eq_false_iff.2 (mt (encodesMember_eq_true_iff ha).1 haA)]
+        exact (h.2 haA).trans_eq (congrArg (3 * ·) (congrArg Finset.card
+          (Finset.filter_congr fun r _ => by
+            simpa only [← Bool.not_eq_true] using not_congr (hv r))))
   exact ⟨L, hL, mem_iff_of_slice_eq_encodesMember hLg⟩
 
 /-- **RP ⊆ P/poly.** A problem in `RP`, with any encoding `enc` of its instances, is the preimage
@@ -178,12 +193,10 @@ theorem RP_subset_PPolyOn : Complexity.RP enc ⊆ PPolyOn enc := by
       exact h.trans_eq (congrArg (2 * ·) (congrArg Finset.card
         (Finset.filter_congr fun r _ => verifier_eq_true_iff hVL ha _ r rfl))))
     fun n x ⟨a, ha⟩ hx r => by
-      have h := (hdec a).2 fun haA => by
-        rw [(encodesMember_eq_true_iff ha).2 haA] at hx
-        exact Bool.noConfusion hx
+      have h := (hdec a).2 fun haA => Bool.noConfusion (hx.symm.trans
+        ((encodesMember_eq_true_iff ha).2 haA))
       rw [ha, List.length_ofFn] at h
-      rw [← Bool.not_eq_true, ← verifier_eq_true_iff hVL ha _ r rfl, Bool.not_eq_true]
-      exact h r
+      simpa only [← Bool.not_eq_true, ← verifier_eq_true_iff hVL ha _ r rfl] using h r
   exact ⟨L, hL, mem_iff_of_slice_eq_encodesMember hLg⟩
 
 /-- **coRP ⊆ P/poly.** A problem in `coRP`, with any encoding `enc` of its instances, is the

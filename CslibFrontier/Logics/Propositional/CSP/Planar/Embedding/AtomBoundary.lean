@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DoubleStar
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
+import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Foundations.Data.List.IdxOfInjective
 import Mathlib.Data.List.Enum
 import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # The full ordered free-port boundary of an arbitrary-arity atom
@@ -39,34 +41,13 @@ private theorem vars_finBoundary (r : Rel) (n : ℕ) :
 
 private theorem distinctVars_finBoundary (r : Rel) (n : ℕ) :
     (finBoundary r n).distinctVars = List.finRange n := by
-  let l := List.finRange n
-  have hi (i : Fin n) : (l ++ l.reverse).idxOf i = i.val := by
-    rw [List.idxOf_append_of_mem (List.mem_finRange i), List.idxOf_finRange]
   change selectDistinct (finBoundary r n).vars
     (List.replicate (finBoundary r n).vars.length true) = _
-  rw [vars_finBoundary]
-  change selectDistinct (l ++ l.reverse) (List.replicate (l ++ l.reverse).length true) = l
-  unfold selectDistinct
-  rw [List.zipIdx_append, Nat.zero_add, List.filter_append, List.map_append]
-  have hfirst : (l.zipIdx.filter fun e =>
-      (List.replicate (l ++ l.reverse).length true).getD e.2 false &&
-        decide ((l ++ l.reverse).idxOf e.1 = e.2)) = l.zipIdx := by
-    apply List.filter_eq_self.mpr
-    rintro ⟨i, k⟩ hik
-    obtain ⟨hk, he⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hik)
-    have hki : k = i.val := by simpa [l] using congrArg Fin.val he
-    have hlt : k < (l ++ l.reverse).length := by simp [l] at hk ⊢; omega
-    rw [List.getD_eq_getElem _ _ (by simpa only [List.length_replicate] using hlt)]
-    simp [hi, hki]
-  have hlast : (l.reverse.zipIdx l.length |>.filter fun e =>
-      (List.replicate (l ++ l.reverse).length true).getD e.2 false &&
-        decide ((l ++ l.reverse).idxOf e.1 = e.2)) = [] := by
-    apply List.filter_eq_nil_iff.mpr
-    rintro ⟨i, k⟩ hik
-    have hk := List.le_snd_of_mem_zipIdx hik
-    have hn : (l ++ l.reverse).idxOf i ≠ k := by rw [hi]; simp [l] at hk; omega
-    simp [hn]
-  rw [hfirst, hlast, List.map_nil, List.append_nil, List.zipIdx_map_fst]
+  rw [vars_finBoundary, selectDistinct_replicate_eq_eraseDups, List.eraseDups_append,
+    List.eraseDups_eq_self.mpr (List.nodup_finRange n)]
+  have hremoved : (List.finRange n).reverse.removeAll (List.finRange n) = [] :=
+    List.filter_eq_nil_iff.mpr fun v _ => by simp
+  simp [hremoved]
 
 private theorem numVars_finBoundary (r : Rel) (n : ℕ) : (finBoundary r n).numVars = n := by
   rw [← length_distinctVars, distinctVars_finBoundary, List.length_finRange]
@@ -130,10 +111,7 @@ private theorem getD_atomBoundary_odd {n : ℕ} (b : Bool) (i : Fin n) :
     (atomBoundaryCertificate n).successor.getD (2 * ((if b then n else 0) + i.val) + 1) 0 =
       2 * ((if b then n else 0) + (finRotate n i).val) + 1 := by
   have hi : ((finRotate n).symm i.rev).rev = finRotate n i := by
-    apply Fin.ext
-    simp only [Fin.val_rev, val_finRotate_symm, val_finRotate]
-    have hlt := i.isLt
-    split_ifs <;> omega
+    fin_index [val_finRotate_symm, val_finRotate]
   cases b
   · have h := Graph.RotationCertificate.getD_ofRotation (doubleStarRotation n)
       (doubleStarDartEquiv n ((i, false), true))
@@ -264,32 +242,25 @@ theorem restrictPrefix_atomBoundaryCertificate (n : ℕ) :
   suffices hs : (restrictPrefix (2 * n) (atomBoundaryCertificate n)).successor =
       (atomBodyCertificate n).successor by
     exact congrArg Graph.RotationCertificate.mk hs
-  apply List.ext_getElem
+  refine List.ext_getElem ?_ fun k hk hl => ?_
   · rw [length_restrictPrefix, atomBodyCertificate, Graph.RotationCertificate.length_ofRotation]
     simp [starGraph]
-  · intro k hk hl
-    have hlt : k < 2 * (starGraph n).2.length := by
+  · have hlt : k < 2 * (starGraph n).edges.length := by
       simpa only [length_restrictPrefix, starGraph, List.length_map, List.length_finRange] using hk
     let d := (Graph.Dart.indexEquiv (starGraph n)).symm ⟨k, hlt⟩
     obtain ⟨⟨i, b⟩, hd⟩ := (starDartEquiv n).surjective d
-    have hindex : d.index = k := by
-      change ((Graph.Dart.indexEquiv (starGraph n))
-        ((Graph.Dart.indexEquiv (starGraph n)).symm ⟨k, hlt⟩)).val = k
-      rw [Equiv.apply_symm_apply]
-    have hi : 2 * i.val + b.toNat = k := by
-      have hh := congrArg (fun d : Graph.Dart (starGraph n) => d.index) hd
-      change 2 * i.val + b.toNat = d.index at hh
-      exact hh.trans hindex
+    have hindex : d.index = k :=
+      congrArg Fin.val ((Graph.Dart.indexEquiv (starGraph n)).apply_symm_apply ⟨k, hlt⟩)
+    have hi : 2 * i.val + b.toNat = k :=
+      (congrArg (fun d : Graph.Dart (starGraph n) => d.index) hd).trans hindex
     rw [← List.getD_eq_getElem _ 0 hk, ← List.getD_eq_getElem _ 0 hl, ← hi]
     have hread := Graph.RotationCertificate.getD_ofRotation (starRotation n)
       (starDartEquiv n (i, b))
     have hii := i.isLt
     cases b
     · simp only [Bool.toNat_false, Nat.add_zero]
-      rw [getD_restrictPrefix_two _ _ _ (by omega) (by
-        rw [length_atomBoundaryCertificate]
-        have h := i.isLt
-        omega) (by rw [getD_atomBoundary_body_even]; omega)
+      rw [getD_restrictPrefix_two _ _ _ (by omega) (by rw [length_atomBoundaryCertificate]; omega)
+        (by rw [getD_atomBoundary_body_even]; omega)
         (by rw [getD_atomBoundary_body_even, getD_atomBoundary_probe_even]; omega),
         getD_atomBoundary_body_even, getD_atomBoundary_probe_even]
       simpa [atomBodyCertificate, Graph.Dart.index, starRotation, starRotor, starDartEquiv] using
@@ -297,10 +268,8 @@ theorem restrictPrefix_atomBoundaryCertificate (n : ℕ) :
     · simp only [Bool.toNat_true]
       have ht := getD_atomBoundary_odd false i
       simp only [Bool.false_eq_true, ite_false, Nat.zero_add] at ht
-      rw [getD_restrictPrefix_one _ _ _ (by omega) (by
-        rw [length_atomBoundaryCertificate]
-        have h := i.isLt
-        omega) (by rw [ht]; have h := (finRotate n i).isLt; omega), ht]
+      rw [getD_restrictPrefix_one _ _ _ (by omega) (by rw [length_atomBoundaryCertificate]; omega)
+        (by rw [ht]; have h := (finRotate n i).isLt; omega), ht]
       simpa [atomBodyCertificate, Graph.Dart.index, starRotation, starRotor, starDartEquiv] using
         hread.symm
 

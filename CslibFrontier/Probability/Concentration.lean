@@ -11,9 +11,11 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.BoundedDifferences
+import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.UniformBridge
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -96,11 +98,8 @@ private theorem sum_pi_mul_sum_clampScore_eq [DecidableEq ι]
     ∑ y, (pi p y).toReal * ∑ i, clampScore p score i (y i) =
       ∑ i, ∑ a, (p i a).toReal * score i a := by
   rw [sum_pi_mul_sum]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun a _ => ?_
-  dsimp only [clampScore]
-  split_ifs with ha
-  · rfl
-  · rw [((p i).apply_eq_zero_iff a).mpr ha, ENNReal.toReal_zero, zero_mul, zero_mul]
+  exact Finset.sum_congr rfl fun i _ =>
+    sum_toReal_mul_congr_support (p i) fun a ha => ite_eq_left ha
 
 omit [Fintype ι] [∀ i, Fintype (α i)] in
 private theorem toOuterMeasure_congr_on_support {β : Type*} (q : PMF β) {s t : Set β}
@@ -255,10 +254,7 @@ theorem uniform_abs_sum_div_sub_expect_ge_le {m : ℕ} {α : Type*} [Fintype α]
       {ω | γ ≤ |(∑ j, s (ω j)) / m - 𝔼 a, s a|} ≤
         ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
   have h := pi_abs_sum_div_sub_sum_mul_ge_le (m := m) (PMF.uniformOfFintype α) s hs hγ
-  have hmean : ∑ a, ((PMF.uniformOfFintype α) a).toReal * s a = 𝔼 a, s a := by
-    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      expect_eq_sum_div_card, card_univ, inv_mul_eq_div, ← sum_div]
-  rwa [pi_uniformOfFintype, hmean] at h
+  rwa [pi_uniformOfFintype, sum_uniformOfFintype_toReal_mul] at h
 
 end Average
 

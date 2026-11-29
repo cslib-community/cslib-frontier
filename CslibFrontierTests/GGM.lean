@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.GGM.Security
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.PPT
 
 /-! GGM's evaluator, adaptive games, uniform reduction and conditional security theorem. Concrete
@@ -60,18 +61,18 @@ example : IsPPTOn (encPair encUnary encUnary) encBool
 -- An empty seed and query still create exactly one empty root entry.
 example (generator : List Bool → List Bool) :
     GGM.frontierOracle generator 0 0 [] [] = pure ([], [([], [])]) := by
-  simp [GGM.frontierOracle, memoize, BitString.sampleList]
+  simp [GGM.frontierOracle, prefixHybridOracle, memoize, BitString.sampleList]
 
 -- Rejection does not touch arbitrary preassigned private state.
 example (generator : List Bool → List Bool) (depth : ℕ) (cache : GGM.Cache) :
     GGM.frontierOracle generator 1 depth [] cache = pure ([], cache) := by
-  simp [GGM.frontierOracle]
+  simp [GGM.frontierOracle, prefixHybridOracle]
 
 -- Repeated keys use the first entry; depths past the query length are also well defined.
 example (generator : List Bool → List Bool) :
     GGM.frontierOracle generator 1 3 [false] [([false], [true]), ([false], [false])] =
       pure ([true], [([false], [true]), ([false], [false])]) := by
-  simp [GGM.frontierOracle, memoize]
+  simp [GGM.frontierOracle, prefixHybridOracle, memoize]
 
 -- When the client makes no queries, lazily deferring the root draw preserves its private coin.
 example (generator : List Bool → List Bool) (n : ℕ) :
@@ -81,9 +82,7 @@ example (generator : List Bool → List Bool) (n : ℕ) :
   rw [GGM.hybridGame_zero]
   simp only [prfRealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind,
     ProbOracleComp.eval_interpret]
-  simpa [ProbOracleComp.interpret_sample] using
-    (show OracleComp.interpret ProbComp.unifOracle (ProbComp.uniform Bool) =
-      PMF.uniformOfFintype Bool from ProbComp.eval_uniform Bool)
+  simp [interp_norm]
 
 -- Captured samplers and computed indices use ordinary list and option operations.
 example : IsPPTOn (encPair encUnary encBits) (encPair encBits GGM.cacheEncoding)

@@ -7,6 +7,7 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
 
@@ -24,6 +25,17 @@ namespace Cslib.Complexity.CSP
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP
 
+variable {Rel V : Type} [DecidableEq V]
+
+/-- Reindexing only a final scope preserves every original body incidence index. -/
+theorem incidenceEdgeIndex_appendOfFnOccurrenceEquiv_inl (F : CSP Rel V) (r : Rel) {n : ℕ}
+    (x : Fin n → V) (o : F.Occurrence) :
+    incidenceEdgeIndex (appendOfFnOccurrenceEquiv F r x (Sum.inl o)) = incidenceEdgeIndex o := by
+  have he := Occurrence.record_injective <|
+    (record_appendOfFnOccurrenceEquiv_inl F r x o).trans
+      (record_appendOccurrenceEquiv_inl F [Constraint.mk r (List.ofFn x)] o).symm
+  rw [he, incidenceEdgeIndex_appendOccurrenceEquiv_inl]
+
 /-- The appended argument's incidence edge is the body-prefix length plus its actual slot.
 The empty-scope case has no argument to select. Variable names need not be distinct. -/
 theorem incidenceEdgeIndex_appendOfFnOccurrenceEquiv_inr {Rel V : Type} [DecidableEq V]
@@ -37,12 +49,23 @@ theorem incidenceEdgeIndex_appendOfFnOccurrenceEquiv_inr {Rel V : Type} [Decidab
     omega
   have he : (F ++ [Constraint.mk r (List.ofFn scope)]).occurrences[F.occurrences.length + j.val] =
       (F.length, j.val, scope j) := by
-    simp only [occurrences_append_scope,
-      List.getElem_append_right (show F.occurrences.length ≤ F.occurrences.length + j.val by omega),
+    simp only [occurrences_append_scope, List.getElem_append_right (Nat.le_add_right _ _),
       Nat.add_sub_cancel_left, List.getElem_map, List.getElem_zipIdx, List.getElem_ofFn,
       Nat.zero_add, Fin.eta]
   unfold incidenceEdgeIndex
   rw [record_appendOfFnOccurrenceEquiv_inr, ← he]
   exact (F ++ [Constraint.mk r (List.ofFn scope)]).occurrences_nodup.idxOf_getElem _ hi
+
+/-- An arbitrary appended scope uses its literal body-prefix length and selected list
+position. This follows from the function-indexed theorem on the same list of entries. -/
+theorem incidenceEdgeIndex_appendScopeOccurrenceEquiv_inr {Rel V : Type} [DecidableEq V]
+    (F : CSP Rel V) (r : Rel) (scope : List V) (j : Fin scope.length) :
+    incidenceEdgeIndex (appendScopeOccurrenceEquiv F r scope (Sum.inr j)) =
+      F.occurrences.length + j.val := by
+  have h := incidenceEdgeIndex_appendOfFnOccurrenceEquiv_inr F r scope.get j
+  unfold incidenceEdgeIndex at h ⊢
+  rw [record_appendOfFnOccurrenceEquiv_inr] at h
+  rw [record_appendScopeOccurrenceEquiv_inr]
+  simpa only [show List.ofFn scope.get = scope from List.ofFn_getElem, List.get_eq_getElem] using h
 
 end Cslib.Complexity.CSP

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Permanent
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # The permanent of a 0/1 matrix
@@ -25,6 +26,9 @@ respecting that relation (`Matrix.card_filter_isPermMatrix`).
 * `Matrix.permanent_eq_card_filter_of_le_one`: the permanent of a 0/1 matrix counts permutations.
 * `Matrix.card_filter_isPermMatrix`: Boolean permutation matrices supported in a relation are as
   many as the permutations along it.
+* `Matrix.permanent_ne_zero_iff_of_nonneg`: a matrix with nonnegative entries has a nonzero
+  permanent exactly when some permutation runs along nonzero entries, that is, when the bipartite
+  graph of its support has a perfect matching.
 -/
 
 public section
@@ -54,10 +58,7 @@ theorem card_filter_isPermMatrix (r : Fin n → Fin n → Prop) [∀ i j, Decida
     refine ⟨fun i => ⟨σ i, rfl⟩, fun i j k hj hk => hj ▸ hk, fun i k j hi hk => ?_,
       fun i j h => h ▸ hσ i⟩
     exact σ.injective (hi.trans hk.symm)
-  · ext i
-    have := congrFun (congrFun h i) (σ i)
-    simp only [decide_true] at this
-    exact congrArg Fin.val (of_decide_eq_true this.symm).symm
+  · exact Equiv.ext fun i => by simpa [eq_comm] using congrFun (congrFun h i) (σ i)
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hM
     obtain ⟨hrow, huniq, hcol, hsupp⟩ := hM
     choose f hf using hrow
@@ -68,13 +69,9 @@ theorem card_filter_isPermMatrix (r : Fin n → Fin n → Prop) [∀ i j, Decida
       exact fun i => hsupp i (f i) (hf i)
     funext i j
     change decide (f i = j) = M i j
-    by_cases h : M i j = true
-    · rw [h, decide_eq_true_iff]
-      exact huniq i (f i) j (hf i) h
-    · rw [Bool.not_eq_true] at h
-      rw [h, decide_eq_false_iff_not]
-      rintro rfl
-      exact absurd (hf i) (by simp [h])
+    cases h : M i j
+    · exact decide_eq_false fun hfj => by simp [← hfj, hf i] at h
+    · exact decide_eq_true (huniq i (f i) j (hf i) h)
 
 end
 
@@ -89,5 +86,16 @@ theorem permanent_eq_card_filter_of_le_one {A : Matrix n n ℕ} (hA : ∀ i j, A
   · exact prod_eq_one fun i _ => h i
   · obtain ⟨i, hi⟩ := not_forall.1 h
     exact prod_eq_zero (mem_univ i) (by have := hA i (σ i); simp only [transpose_apply]; omega)
+
+/-- **The permanent of a nonnegative matrix is nonzero exactly on its support's matchings.** Over
+an ordered semiring without zero divisors, a matrix with nonnegative entries has a nonzero
+permanent exactly when some permutation `σ` has `A i (σ i) ≠ 0` for every `i`. -/
+theorem permanent_ne_zero_iff_of_nonneg {R : Type*} [CommSemiring R] [PartialOrder R]
+    [IsOrderedRing R] [NoZeroDivisors R] [Nontrivial R] {A : Matrix n n R}
+    (hA : ∀ i j, 0 ≤ A i j) : A.permanent ≠ 0 ↔ ∃ σ : Equiv.Perm n, ∀ i, A i (σ i) ≠ 0 := by
+  rw [← permanent_transpose, permanent]
+  simp only [transpose_apply]
+  rw [Ne, sum_eq_zero_iff_of_nonneg fun σ _ => prod_nonneg fun i _ => hA _ _]
+  simp [prod_eq_zero_iff]
 
 end Matrix

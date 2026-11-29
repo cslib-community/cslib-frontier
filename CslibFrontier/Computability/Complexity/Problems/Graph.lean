@@ -56,6 +56,7 @@ This module holds the tools these problems share:
 
 * `Cslib.Complexity.Graph`, `Cslib.Complexity.encGraph`, `Cslib.Complexity.Graph.toSimpleGraph`,
   `Cslib.Complexity.Graph.induced`.
+* `Cslib.Complexity.encEdgeList`: edge lists as framed lists of binary pairs.
 * `Cslib.Complexity.Graph.adjBool`: executable adjacency.
 * `Cslib.Complexity.Graph.verifySubset`: the verifier of a vertex subset problem.
 * `Cslib.Complexity.Graph.distinctVertices`, `Cslib.Complexity.Graph.vertexEquiv`: the declared
@@ -108,6 +109,9 @@ enc_structure encGraph : Graph where
   edges : (encList (encPair encNat encNat))
 
 attribute [fun_prop] encGraph_vertices_polyTime encGraph_edges_polyTime encGraph_mk_polyTime
+
+/-- Edge lists, such as the edges of a `Graph`, as framed lists of binary pairs. -/
+abbrev encEdgeList : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat encNat)
 
 /-- The simple graph of an edge list: two distinct vertices are adjacent when an edge joins them,
 in either direction. -/
@@ -251,7 +255,7 @@ theorem exists_subtype_pairwise_iff {G : Graph} {P : ℕ → ℕ → Prop} {m : 
   constructor
   · rintro ⟨S, hS, rfl⟩
     refine ⟨S.map (.subtype _),
-      fun v hv => by obtain ⟨u, _, rfl⟩ := Finset.mem_map.1 hv; exact u.2,
+      fun v hv => by obtain ⟨u, _, rfl⟩ := Finset.mem_map.1 hv; exact u.property,
       ?_, Finset.card_map _⟩
     intro u hu v hv huv
     rw [Finset.mem_coe, Finset.mem_map] at hu hv
@@ -474,13 +478,7 @@ theorem computableInPolyTime_verifyOrdering {α : Type} {enc : α ↪ List Bool}
     (hcheck : ComputableInPolyTime (fun q : α × List ℕ => check q.1 q.2)
       (encPair enc (encList encNat)) encBool) :
     ComputableInPolyTime (verifyOrdering V check) (encPair enc encBits) encBool := by
-  have hV' : ComputableInPolyTime (fun x : α × List Bool => V x.1) (encPair enc encBits)
-      (encList encNat) := hV.comp (fst _ _)
-  have hp : ComputableInPolyTime (fun x : α × List Bool => decodeVertexList (V x.1) x.2)
-      (encPair enc encBits) (encList encNat) :=
-    computableInPolyTime_decodeVertexList.comp (hV'.prod (snd _ _))
-  exact (computableInPolyTime_enumeratesBool.comp (hV'.prod hp)).bool_and'
-    (hcheck.comp ((fst _ _).prod hp))
+  fun_prop [verifyOrdering]
 
 end Graph
 

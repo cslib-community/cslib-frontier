@@ -80,9 +80,7 @@ theorem outcomeProjection_eq_diagonal (f : ι → A) (y : A) :
 @[simp] theorem outcomeProjection_mul_self (f : ι → A) (y : A) :
     outcomeProjection f y * outcomeProjection f y = outcomeProjection f y := by
   simp only [outcomeProjection_eq_diagonal, diagonal_mul_diagonal]
-  congr 1
-  funext i
-  split_ifs <;> simp
+  exact congrArg diagonal (funext fun i => by split_ifs <;> simp)
 
 /-- The outcome projectors form a complete family. -/
 theorem sum_outcomeProjection [Fintype A] (f : ι → A) : ∑ y, outcomeProjection f y = 1 := by
@@ -105,8 +103,7 @@ theorem classicalDensityBranch_apply (f : ι → A) (y : A) (ρ : Matrix ι ι �
 /-- Conjugation by an outcome projector preserves positivity. -/
 theorem classicalDensityBranch_posSemidef (f : ι → A) (y : A) {ρ : Matrix ι ι ℂ}
     (hρ : ρ.PosSemidef) : (classicalDensityBranch f y ρ).PosSemidef := by
-  change (densityConj (outcomeProjection f y) ρ).PosSemidef
-  rw [densityConj_apply]
+  rw [classicalDensityBranch, densityConj_apply]
   exact hρ.mul_mul_conjTranspose_same _
 
 /-- Branch mass is the sum of the diagonal entries in its fiber. -/
@@ -126,17 +123,13 @@ theorem map_measureDensity_basis_apply (f : ι → A) (ρ : Matrix ι ι ℂ)
     (hρ : IsDensityMatrix ρ) (y : A) :
     ((POVM.basis.measureDensity ρ hρ).map f) y =
       ENNReal.ofReal (classicalDensityBranch f y ρ).trace.re := by
-  rw [PMF.map_apply, tsum_fintype, trace_classicalDensityBranch, Complex.re_sum]
-  rw [ENNReal.ofReal_sum_of_nonneg]
-  · apply sum_congr rfl
-    intro i _
-    by_cases h : f i = y
-    · simp [h, POVM.measureDensity_apply, POVM.densityProb_basis]
-    · simp [h, Ne.symm h]
-  · intro i _
-    split_ifs
-    · exact (Complex.nonneg_iff.mp hρ.posSemidef.diag_nonneg).1
-    · simp
+  rw [PMF.map_apply, tsum_fintype, trace_classicalDensityBranch, Complex.re_sum,
+    ENNReal.ofReal_sum_of_nonneg fun i _ => by
+      split_ifs
+      · exact (Complex.nonneg_iff.mp hρ.posSemidef.diag_nonneg).1
+      · exact le_rfl]
+  refine sum_congr rfl fun i _ => ?_
+  by_cases h : f i = y <;> simp [h, Ne.symm, POVM.measureDensity_apply, POVM.densityProb_basis]
 
 /-- A supported outcome has strictly positive branch trace, so its state can be normalized. -/
 theorem trace_classicalDensityBranch_pos_of_mem_support (f : ι → A) (ρ : Matrix ι ι ℂ)
@@ -224,5 +217,48 @@ theorem partialTraceLeft_sum_classicalDensityBranch [Fintype A] [Fintype κ] [De
   apply partialTraceLeft_kraus
   simpa only [outcomeProjection_conjTranspose, outcomeProjection_mul_self] using
     sum_outcomeProjection f
+
+namespace POVM
+
+variable {B : Type*} [Fintype A] [Fintype B]
+
+/-- Pull a measurement back through a coarse computational-basis read whose result chooses
+the subsequent measurement. -/
+noncomputable def afterRead (f : ι → A) (M : A → POVM B ι) : POVM B ι where
+  effect b := ∑ a, outcomeProjection f a * (M a).effect b * outcomeProjection f a
+  posSemidef b := posSemidef_sum _ fun a _ => by
+    simpa only [outcomeProjection_conjTranspose] using
+      ((M a).posSemidef b).mul_mul_conjTranspose_same (outcomeProjection f a)
+  sum_effect := by
+    rw [Finset.sum_comm]
+    simp only [← Finset.sum_mul, ← Finset.mul_sum, sum_effect, Matrix.mul_one,
+      outcomeProjection_mul_self, sum_outcomeProjection]
+
+/-- After the classical read, only supported branches enter the continuation measurement. -/
+theorem measureDensity_afterRead (f : ι → A) (M : A → POVM B ι)
+    (ρ : Matrix ι ι ℂ) (hρ : IsDensityMatrix ρ) :
+    (afterRead f M).measureDensity ρ hρ =
+      ((basis.measureDensity ρ hρ).map f).bindOnSupport fun a ha =>
+        (M a).measureDensity (normalizeDensity (classicalDensityBranch f a ρ))
+          (isDensityMatrix_normalize_classicalDensityBranch f ρ hρ a ha) := by
+  ext b
+  have branches := bindOnSupport_classicalDensityBranch_apply f ρ hρ
+    (fun _ => LinearMap.id) (fun _ _ h => h) M b
+  simp only [LinearMap.id_apply] at branches
+  rw [branches]
+  simp only [measureDensity_apply, densityProb, afterRead, Finset.sum_mul,
+    Matrix.trace_sum, Complex.re_sum]
+  have trace (a) :
+      (outcomeProjection f a * (M a).effect b * outcomeProjection f a * ρ).trace =
+        ((M a).effect b * classicalDensityBranch f a ρ).trace := by
+    simp only [classicalDensityBranch, densityConj_apply, outcomeProjection_conjTranspose,
+      Matrix.mul_assoc]
+    rw [Matrix.trace_mul_comm]
+    simp only [Matrix.mul_assoc]
+  simp_rw [trace]
+  exact ENNReal.ofReal_sum_of_nonneg fun a _ =>
+    (M a).densityProb_nonneg (classicalDensityBranch_posSemidef f a hρ.posSemidef) b
+
+end POVM
 
 end Cslib.Quantum

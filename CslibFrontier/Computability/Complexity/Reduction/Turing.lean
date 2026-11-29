@@ -85,6 +85,9 @@ oracle for `B` within polynomial time [Ladner, Lynch and Selman][LadnerLynchSelm
   hardness across complementation between `NP` and `coNP`.
 * `Cslib.Complexity.PolyTimeHard.polyTimeTuringHard_of_turing`: transferring many-one hardness
   across a Turing reduction.
+* `Cslib.Complexity.PolyTimeTuringHard.trans`: transferring Turing hardness across a Turing
+  reduction from a word language; with membership in `NP` this is the Cook-reduction form of
+  [Goldreich, Proposition 2.20][Goldreich2008].
 * Hardness transfer to `P`:
   * `Cslib.Complexity.NPHard.P_eq_NP_of_turing_mem_P`: if an NP-hard problem Turing-reduces to a
     problem in `P`, then `P = NP`.
@@ -100,6 +103,7 @@ oracle for `B` within polynomial time [Ladner, Lynch and Selman][LadnerLynchSelm
 * [R. E. Ladner, N. A. Lynch, A. L. Selman, *A comparison of polynomial time
   reducibilities*][LadnerLynchSelman1975]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+* [O. Goldreich, *Computational Complexity: A Conceptual Perspective*][Goldreich2008]
 -/
 
 @[expose] public section
@@ -184,14 +188,14 @@ theorem isOraclePPTOn_queryWords :
     Probability.IsOraclePPTOn (encList encBits) encBits
       (fun words => OracleComp.interpret ProbOracleComp.query (queryWords words)) := by
   simp only [queryWords, OracleComp.interpret_map, OracleComp.interpret_iterate]
-  refine Probability.IsOraclePPTOn.map' (Probability.IsOraclePPTOn.iterate_of_bounded_growth'
+  refine Probability.IsOraclePPTOn.map (Probability.IsOraclePPTOn.iterate_of_bounded_growth
     (stateEncoding := encPair (encList encBits) encBits) (by fun_prop) (by fun_prop) ?_
     (growth := 0) ?_) (by fun_prop)
   · simp only [interpret_queryWordsStep]
-    refine Probability.IsOraclePPTOn.cond' (by fun_prop)
+    refine Probability.IsOraclePPTOn.cond (by fun_prop)
       (ComputableInPolyTime.id'.isOraclePPTOn) ?_
-    exact Probability.IsOraclePPTOn.map_with'
-      (Probability.IsOraclePPTOn.query_take' () (by fun_prop) (by fun_prop))
+    exact Probability.IsOraclePPTOn.map_with
+      (Probability.IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop))
       (by fun_prop)
   · intro state next hnext
     rw [interpret_queryWordsStep] at hnext
@@ -219,11 +223,10 @@ decisions `words.map (fun word => decide (word ∈ O))`. -/
 theorem interpret_queryWords (O : Set (List Bool)) (words : List (List Bool)) :
     OracleComp.interpret (m := Id) (languageOracle O) (queryWords words) =
       words.map fun word => decide (word ∈ O) := by
-  have key : ∀ (words : List (List Bool)) (acc : List Bool),
+  have key (words : List (List Bool)) : ∀ acc : List Bool,
       OracleComp.interpret (m := Id) (languageOracle O)
         (OracleComp.iterate words.length queryWordsStep (words, acc)) =
         ([], acc ++ words.map fun word => decide (word ∈ O)) := by
-    intro words
     induction words with
     | nil => intro acc; simp only [List.length_nil, List.map_nil, List.append_nil]; rfl
     | cons word words ih =>
@@ -233,11 +236,8 @@ theorem interpret_queryWords (O : Set (List Bool)) (words : List (List Bool)) :
         (OracleComp.iterate words.length queryWordsStep
           (OracleComp.interpret (m := Id) (languageOracle O)
             (queryWordsStep (word :: words, acc)))) = _
-      rw [interpret_id_queryWordsStep, ih]
-      simp [List.append_assoc]
-  unfold queryWords
-  rw [OracleComp.interpret_map, key]
-  simp only [List.nil_append]
+      simp [interpret_id_queryWordsStep, ih, List.append_assoc]
+  rw [queryWords, OracleComp.interpret_map, key, List.nil_append]
   rfl
 
 open Classical in
@@ -431,6 +431,18 @@ theorem PolyTimeHard.polyTimeTuringHard_of_turing {C : ∀ {α : Type}, (α ↪ 
     PolyTimeTuringHard C encB B :=
   HardUnder.trans (fun _ _ hr h_t => hr.trans_turing h_t) hL hLB
 
+/-- **Turing hardness transfers along Turing reductions** from a word language: if every problem
+of `C` Turing-reduces to `B ⊆ {0,1}*` and `B` Turing-reduces to `L`, then every problem of `C`
+Turing-reduces to `L`. With `C = NP` and `L ∈ NP`, this is the Cook-reduction form of
+[Goldreich, Proposition 2.20][Goldreich2008] (draft `r1.pdf` of 30 December 2006, PDF p. 103,
+printed p. 78), where NP-hardness allows arbitrary Cook reductions and problems are sets of bit
+strings. The intermediate problem is a word language because a Turing reduction to `B` under an
+encoding `encB` may ask about words outside the range of `encB`. -/
+theorem PolyTimeTuringHard.trans {C : ∀ {α : Type}, (α ↪ List Bool) → Set (Set α)}
+    {B : Set (List Bool)} (hB : PolyTimeTuringHard C encBits B)
+    (hBL : PolyTimeTuringReducible encBits encL B L) : PolyTimeTuringHard C encL L :=
+  HardUnder.trans (fun _ _ hr h => hr.trans h) hB hBL
+
 /-- **Hardness transfer to `P`**: if a problem hard for `C` under many-one reductions Turing-reduces
 to a problem `B ∈ P`, then `C ⊆ P`. -/
 theorem PolyTimeHard.subset_P_of_turing_mem_P
@@ -488,18 +500,12 @@ theorem NPHard.NP_eq_coNP_of_turing_mem_NP_inter_coNP {B : Set (List Bool)}
     (hL : NPHard encL L) (hLB : PolyTimeTuringReducible encL encBits L B)
     (hB_np : B ∈ NP encBits) (hB_conp : B ∈ coNP encBits) :
     NP encBits = coNP encBits := by
-  have hsub : NP encBits ⊆ coNP encBits := fun A hA => by
-    have ht : PolyTimeTuringReducible encBits encBits A B :=
-      hL.polyTimeTuringHard_of_turing hLB encBits A hA
-    rw [polyTimeTuringReducible_bits_iff_mem_PWithOracle] at ht
-    exact (PWithOracle_subset_NP_inter_coNP hB_np hB_conp ht).2
+  have hsub : NP encBits ⊆ coNP encBits := fun A hA =>
+    (PWithOracle_subset_NP_inter_coNP hB_np hB_conp
+      (polyTimeTuringReducible_bits_iff_mem_PWithOracle.mp
+        (hL.polyTimeTuringHard_of_turing hLB encBits A hA))).2
   ext A
-  constructor
-  · exact fun hA => hsub hA
-  · intro hA
-    rw [mem_coNP] at hA
-    have hAc := hsub hA
-    rw [mem_coNP, compl_compl] at hAc
-    exact hAc
+  exact ⟨fun hA => hsub hA, fun hA => by
+    simpa only [mem_coNP, compl_compl] using hsub (mem_coNP.mp hA)⟩
 
 end Cslib.Complexity
