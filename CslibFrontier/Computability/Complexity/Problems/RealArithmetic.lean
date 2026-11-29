@@ -108,7 +108,7 @@ def existsForallWordDecoder : PartialDecoder (encPair encUnary encBits) :=
 universal coordinates. The extension preserves all original variable indices and allows
 even a short matrix to have a larger, partly unused existential block. Malformed matrices
 become false. -/
-noncomputable def existsForallWordMatrix (r : ℕ) (word : List Bool) :
+@[expose] noncomputable def existsForallWordMatrix (r : ℕ) (word : List Bool) :
     Formula (r + word.length) :=
   (Formula.ofWord word).rename (Fin.castLE (Nat.le_add_left word.length r))
 
