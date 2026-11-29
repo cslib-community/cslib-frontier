@@ -6510,6 +6510,7 @@ public import CslibFrontier.Algorithms.WordRAM.Hungarian.Augment
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.WordCoordinateFingerprintLabels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
+public import CslibFrontier.Computability.PCP.ParallelRepetition.RobustEmbedding
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Loop
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.LabelingEstimate
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesCollar
@@ -10579,6 +10580,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 public import CslibFrontier.Computability.Distributed.SetAgreement.ImmediateSnapshot
 public import CslibFrontier.Computability.Circuit.Approximation.Hamming
 public import CslibFrontier.Foundations.NumberTheory.AKS.Introspective
+public import CslibFrontier.Computability.PCP.ParallelRepetition.Projection
 public import CslibFrontier.Logics.Propositional.CNF.Moser
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Challenges
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Consolidation
