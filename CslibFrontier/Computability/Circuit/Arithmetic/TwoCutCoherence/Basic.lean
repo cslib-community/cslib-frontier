@@ -24,7 +24,9 @@ import Mathlib.LinearAlgebra.FreeModule.Basic
 This module develops one-cut (restricted strength / polynomial slice rank) and two-cut coherence
 decompositions of homogeneous multivariate polynomials, their endpoint-subspace characterizations,
 the lower bound on homogeneous algebraic branching program (ABP) width, and the quadratic
-equivalence with three-factor product rank.
+equivalence with three-factor product rank. These definitions and bounds are original
+to this formalization, modeling homogeneous ABP width via two-cut coherence and
+three-factor product rank over two internal ABP layers with `0 < k ≤ ℓ < d`.
 
 ## Main definitions
 
@@ -71,22 +73,6 @@ open scoped BigOperators
 section CoreDefs
 
 variable {σ F : Type*} [CommSemiring F]
-
-private lemma degree_eq_of_mem_support {d : ℕ} {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous d) {m : σ →₀ ℕ} (hm : m ∈ f.support) : m.degree = d := by
-  by_contra hne
-  exact Finsupp.mem_support_iff.mp hm (hf.coeff_eq_zero hne)
-
-/-- Scalar multiplication preserves `IsHomogeneous`. -/
-theorem isHomogeneous_smul {d : ℕ} {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous d) (c : F) : (c • f).IsHomogeneous d := by
-  rw [← mem_homogeneousSubmodule] at hf ⊢
-  exact (homogeneousSubmodule σ F d).smul_mem c hf
-
-/-- A degree-`0` homogeneous polynomial is a constant. -/
-theorem eq_C_of_isHomogeneous_zero {f : MvPolynomial σ F} (hf : f.IsHomogeneous 0) :
-    f = C (f.coeff 0) := by
-  conv_lhs => rw [← homogeneousComponent_eq_self hf, homogeneousComponent_zero]
 
 /-- Existence of a degree-`(k, d - k)` one-cut decomposition of `f` of width `r`. -/
 def HasOneCutWidth (k d : ℕ) (f : MvPolynomial σ F) (r : ℕ) : Prop :=
@@ -184,7 +170,8 @@ theorem exists_hasOneCutWidth {k d : ℕ} {f : MvPolynomial σ F}
   let e := f.support.equivFin
   have hsplit : ∀ m ∈ f.support,
       ∃ m₁ m₂ : σ →₀ ℕ, m₁ + m₂ = m ∧ m₁.degree = k ∧ m₂.degree = d - k :=
-    fun m hm ↦ exists_finsupp_add_degree (degree_eq_of_mem_support hf hm) hk
+    fun m hm ↦ exists_finsupp_add_degree
+      (by rw [Finsupp.degree_apply]; exact (hf.degree_eq_sum_deg_support hm).symm) hk
   let p : Fin f.support.card → MvPolynomial σ F := fun i ↦
     monomial (hsplit (e.symm i).val (e.symm i).property).choose (f.coeff (e.symm i).val)
   let q : Fin f.support.card → MvPolynomial σ F := fun i ↦
@@ -427,7 +414,8 @@ theorem hasOneCutWidth_one_card [Fintype σ] {d : ℕ} {f : MvPolynomial σ F}
   · rw [not_isEmpty_iff] at hne
     have hpick : ∀ m ∈ f.support, ∃ i : σ, 1 ≤ m i := by
       intro m hm
-      have hdeg : m.degree = d := degree_eq_of_mem_support hf hm
+      have hdeg : m.degree = d := by
+        rw [Finsupp.degree_apply]; exact (hf.degree_eq_sum_deg_support hm).symm
       have hne_m : m.support.Nonempty := by
         by_contra h
         rw [Finset.not_nonempty_iff_eq_empty] at h
@@ -461,7 +449,9 @@ theorem hasOneCutWidth_one_card [Fintype σ] {d : ℕ} {f : MvPolynomial σ F}
         have htot : ((m - Finsupp.single (e.symm idx) 1) + Finsupp.single (e.symm idx) 1).degree =
             (m - Finsupp.single (e.symm idx) 1).degree + (Finsupp.single (e.symm idx) 1).degree :=
           map_add Finsupp.degree _ _
-        rw [hadd, degree_eq_of_mem_support hf hmf, Finsupp.degree_single] at htot
+        have hdeg_m : m.degree = d := by
+          rw [Finsupp.degree_apply]; exact (hf.degree_eq_sum_deg_support hmf).symm
+        rw [hadd, hdeg_m, Finsupp.degree_single] at htot
         omega
       exact isHomogeneous_monomial (f.coeff m) hdeg
     · calc
@@ -689,7 +679,8 @@ theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPoly
         ⟨fun i ↦ (b i : homogeneousSubmodule σ F k).val, q, fun i ↦ (b i).val.property, hq, hxq⟩
       · rintro x ⟨p, hp, q, rfl⟩
         let c := b.repr ⟨p, hp⟩
-        refine ⟨fun i ↦ c i • q.val, fun i ↦ isHomogeneous_smul q.property (c i), ?_⟩
+        refine ⟨fun i ↦ c i • q.val,
+          fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact q.property.C_mul (c i), ?_⟩
         have hp_eq : (⟨p, hp⟩ : P) = ∑ i, c i • b i := (b.sum_repr ⟨p, hp⟩).symm
         have hp_val : p.val = ∑ i, c i • (b i : homogeneousSubmodule σ F k).val := by
           have := congrArg (fun z : P ↦ z.val.val) hp_eq
@@ -703,7 +694,8 @@ theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPoly
         rw [← Finset.sum_add_distrib]
         refine Finset.sum_congr rfl fun i _ ↦ by ring
       · rintro a x _ ⟨q, hq, rfl⟩
-        refine ⟨fun i ↦ a • q i, fun i ↦ isHomogeneous_smul (hq i) a, ?_⟩
+        refine ⟨fun i ↦ a • q i,
+          fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hq i).C_mul a, ?_⟩
         rw [Finset.smul_sum]
         refine Finset.sum_congr rfl fun i _ ↦ ?_
         rw [mul_smul_comm]
@@ -777,7 +769,8 @@ theorem hasTwoCutWidth_iff_exists_subspaces [Finite σ] {k l d r : ℕ} {f : MvP
       · rintro x ⟨p, hp, m₀, q, hq, rfl⟩
         let cP := bP.repr ⟨p, hp⟩
         let cQ := bQ.repr ⟨q, hq⟩
-        refine ⟨fun i j ↦ (cP i * cQ j) • m₀.val, fun i j ↦ isHomogeneous_smul m₀.property _, ?_⟩
+        refine ⟨fun i j ↦ (cP i * cQ j) • m₀.val,
+          fun i j ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact m₀.property.C_mul _, ?_⟩
         have hp_val : p.val = ∑ i, cP i • (bP i : homogeneousSubmodule σ F k).val := by
           have h1 : (⟨p, hp⟩ : P) = ∑ i, cP i • bP i := (bP.sum_repr ⟨p, hp⟩).symm
           have h2 := congrArg ((homogeneousSubmodule σ F k).subtype.comp P.subtype) h1
@@ -802,7 +795,8 @@ theorem hasTwoCutWidth_iff_exists_subspaces [Finite σ] {k l d r : ℕ} {f : MvP
         rw [← Finset.sum_add_distrib]
         refine Finset.sum_congr rfl fun j _ ↦ by ring
       · rintro a x _ ⟨m₁, hm₁, rfl⟩
-        refine ⟨fun i j ↦ a • m₁ i j, fun i j ↦ isHomogeneous_smul (hm₁ i j) a, ?_⟩
+        refine ⟨fun i j ↦ a • m₁ i j,
+          fun i j ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hm₁ i j).C_mul a, ?_⟩
         rw [Finset.smul_sum]
         refine Finset.sum_congr rfl fun i _ ↦ ?_
         rw [Finset.smul_sum]

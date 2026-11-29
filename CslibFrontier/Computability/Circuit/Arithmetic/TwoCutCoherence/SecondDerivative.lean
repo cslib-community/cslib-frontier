@@ -29,7 +29,8 @@ This module develops constant-coefficient directional derivatives on multivariat
 three-group Leibniz identity and slice-rank transfer bound `C_1(∂_u^2 H) ≤ 3 r` for width-`r`
 quintic two-cut representations, quadratic evaluation duality over infinite fields, and the exact
 second-derivative completeness inequality `C_{1,3}(f) ≤ C_3(f) Δ_2(f) + 2 C_3(f)^2` over
-characteristic-zero fields.
+characteristic-zero fields. These second-derivative transfer and completeness bounds are
+original to this formalization for homogeneous quintics over characteristic-zero fields.
 
 ## Main definitions
 
@@ -64,12 +65,6 @@ namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
 open scoped BigOperators
-
-private lemma degree_eq_of_mem_support {σ F : Type*} [CommSemiring F] {d : ℕ}
-    {f : MvPolynomial σ F} (hf : f.IsHomogeneous d) {m : σ →₀ ℕ} (hm : m ∈ f.support) :
-    m.degree = d := by
-  by_contra hne
-  exact Finsupp.mem_support_iff.mp hm (hf.coeff_eq_zero hne)
 
 /-! ### Directional derivatives, three-group Leibniz transfer, and completeness -/
 
@@ -169,7 +164,9 @@ theorem dirDerivSq_of_isHomogeneous_one {f : MvPolynomial σ F}
     (hf : f.IsHomogeneous 1) (u : σ → F) :
     dirDerivSq u f = 0 := by
   have h0 : (dirDeriv u f).IsHomogeneous 0 := isHomogeneous_dirDeriv hf u
-  rw [dirDerivSq, eq_C_of_isHomogeneous_zero h0, dirDeriv_C]
+  have htd : (dirDeriv u f).totalDegree = 0 := by
+    rw [MvPolynomial.totalDegree_zero_iff_isHomogeneous]; exact h0
+  rw [dirDerivSq, MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp htd, dirDeriv_C]
 
 /-- Second-order Leibniz rule for `dirDerivSq`. -/
 theorem dirDerivSq_mul (u : σ → F) (f g : MvPolynomial σ F) :
@@ -190,7 +187,8 @@ theorem dirDerivSq_quadratic_eq_two_mul_eval {Q : MvPolynomial σ F}
   classical
   rw [Q.as_sum, dirDerivSq_sum, map_sum, Finset.mul_sum, map_sum]
   refine Finset.sum_congr rfl fun m hm ↦ ?_
-  have hdeg : m.degree = 2 := degree_eq_of_mem_support hQ hm
+  have hdeg : m.degree = 2 := by
+    rw [Finsupp.degree_apply]; exact (hQ.degree_eq_sum_deg_support hm).symm
   obtain ⟨m₁, m₂, hm12, hd1, hd2⟩ := exists_finsupp_add_degree hdeg (by omega : 1 ≤ 2)
   have hsingle : ∀ {s : σ →₀ ℕ}, s.degree = 1 → ∃ i : σ, s = Finsupp.single i 1 := by
     intro s hs
@@ -488,7 +486,8 @@ theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Finite σ] [Field
       refine ⟨fun i ↦ Gx i + Gy i, fun i ↦ (hGx i).add (hGy i), ?_⟩
       simp [add_mul, Finset.sum_add_distrib]
     · rintro a x _ ⟨Gx, hGx, rfl⟩
-      refine ⟨fun i ↦ a • Gx i, fun i ↦ isHomogeneous_smul (hGx i) a, ?_⟩
+      refine ⟨fun i ↦ a • Gx i,
+        fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hGx i).C_mul a, ?_⟩
       simp [Finset.smul_sum]
   obtain ⟨G, hG, hfeq⟩ := hex_G
   have hG_bound : ∀ j : Fin s, oneCutComplexity 1 3 (G j) ≤ secondDerivSliceMax f + 2 * s := by
@@ -552,7 +551,8 @@ theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Finite σ] [Field
       refine ⟨fun i ↦ -dirDerivSq (u j) (G i), fun i ↦ (bQ i).val.val, ?_, fun i ↦
         (bQ i).val.property, rfl⟩
       intro i
-      simpa using isHomogeneous_smul (isHomogeneous_dirDerivSq (hG i) (u j)) (-1 : F)
+      dsimp only; rw [← neg_one_smul F, ← MvPolynomial.C_mul']
+      exact (isHomogeneous_dirDerivSq (hG i) (u j)).C_mul (-1 : F)
     have hw_main : HasOneCutWidth 1 3 (dirDerivSq (u j) f) (secondDerivSliceMax f) :=
       (hasOneCutWidth_oneCutComplexity (isHomogeneous_dirDerivSq hf (u j)) (by omega)).mono
         (oneCutComplexity_dirDerivSq_le_secondDerivSliceMax hf (u j))
