@@ -74,6 +74,7 @@ promise-problem runtime bounds:
   `Cslib.Complexity.SolvesPromiseInSubexpTime`: deterministic parameterized promise bounds.
 * `Cslib.Complexity.SolvesWithErrorInTimeO`, `Cslib.Complexity.SolvesWithErrorInExpTime`,
   `Cslib.Complexity.SolvesWithErrorInSubexpTime`: randomized parameterized promise bounds.
+* `Cslib.Complexity.ComputesWithErrorInTimeO`: the seeded time bound for exact outputs.
 * `Cslib.Complexity.rSatExponent`, `Cslib.Complexity.rpSatExponent`,
   `Cslib.Complexity.rETH`, `Cslib.Complexity.rSETH`: randomized `k`-SAT exponents and hypotheses.
 
@@ -89,6 +90,9 @@ promise-problem runtime bounds:
   `Cslib.Complexity.solvesWithErrorInTimeO_oneSidedRP_iff`,
   `Cslib.Complexity.SolvesWithErrorInTimeO.oneSidedRP_to_twoSided`: rate-preserving threshold
   invariance.
+* `Cslib.Complexity.computableInO_amplifySeededMajority`: a seed-length certificate, verifier
+  clock, and pointwise error bound for input-dependent repetition.
+* `Cslib.Complexity.ComputesWithErrorInTimeO.of_reduction`: exact-output preprocessing.
 * `Cslib.Complexity.SolvesWithErrorInTimeO.of_promiseReduction`: preserve the error profile
   along a deterministic promise reduction, including the cost of the reduced encoded input.
 * `Cslib.Complexity.rSatExponent_le_rpSatExponent`,
@@ -368,6 +372,17 @@ yes-instances and accepting at most an `E.noErr` fraction of seeds on no-instanc
     (∀ a ∈ Q.yes, (acceptCount (fun p => !V p) a (ℓ a) : ℝ) ≤ E.yesErr * (2 : ℝ) ^ ℓ a) ∧
     ∀ a ∈ Q.no, (acceptCount V a (ℓ a) : ℝ) ≤ E.noErr * (2 : ℝ) ^ ℓ a
 
+/-- A seeded multitape computation of `f` returns an encoded value. Its unary seed-length
+program and output program fit a common `O(T a)` bound on every seed of the chosen length.
+At most an `ε` fraction of those seeds return a value different from `f a`. -/
+@[expose] def ComputesWithErrorInTimeO {β : Type} [DecidableEq β] (f : α → β)
+    (enc : α ↪ List Bool) (encOut : β ↪ List Bool) (ε : ℝ) (T : α → ℝ) : Prop :=
+  ∃ (ℓ : α → ℕ) (V : α × List Bool → β) (Tℓ Sℓ : α → ℕ) (Tv Sv : α × List Bool → ℕ) (c : ℕ),
+    ComputableInO ℓ enc encUnary Tℓ Sℓ ∧
+    ComputableInO V (encPair enc encBits) encOut Tv Sv ∧
+    (∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤ c * T a + c) ∧
+    ∀ a, (acceptCount (fun p => V p != f p.1) a (ℓ a) : ℝ) ≤ ε * (2 : ℝ) ^ ℓ a
+
 /-- `Q` is solved with error profile `E` within time `2 ^ (δ * μ a) · poly(L)`. -/
 @[expose] def SolvesWithErrorInExpTime (Q : PromiseProblem α) (enc : α ↪ List Bool)
     (E : ErrorModel) (μ : α → ℕ) (δ : ℝ) : Prop :=
@@ -530,19 +545,21 @@ theorem SolvesPromiseInExpTime.solvesWithErrorInExpTime {Q : PromiseProblem α} 
     SolvesWithErrorInExpTime Q enc E μ δ :=
   ((solvesWithErrorInExpTime_deterministic_iff hδ).mpr h).mono_error (ErrorModel.deterministic_le E)
 
-/-- A deterministic promise reduction preserves the error profile. If the reduction takes
-time `O(P a)`, and `YTime b` bounds the target solver's non-polynomial factor, a bound
-`YTime (r a) ≤ C * XTime a` gives source time `O(XTime a * (P a) ^ (e + 1))`;
-`e` is the polynomial degree in the target encoded input length. -/
-theorem SolvesWithErrorInTimeO.of_promiseReduction {X : PromiseProblem α} {Y : PromiseProblem β}
-    {E : ErrorModel} {r : α → β} {P XTime : α → ℝ} {YTime : β → ℝ} {e : ℕ} {C : ℝ}
+private theorem exists_reducedSeedClock {γ : Type} {encOut : γ ↪ List Bool}
+    {r : α → β} {P XTime : α → ℝ} {YTime : β → ℝ} {e k : ℕ} {C : ℝ}
+    {ℓ Tℓ Sℓ : β → ℕ} {V : β × List Bool → γ} {Tv Sv : β × List Bool → ℕ}
     (hr : ComputableInTimeO r enc encB P)
-    (hyes : ∀ a ∈ X.yes, r a ∈ Y.yes) (hno : ∀ a ∈ X.no, r a ∈ Y.no)
     (hP : ∀ a, ((enc a).length : ℝ) + 1 ≤ P a) (hX : ∀ a, 1 ≤ XTime a)
     (hC : 0 ≤ C) (hXY : ∀ a, YTime (r a) ≤ C * XTime a)
-    (hY : SolvesWithErrorInTimeO Y encB E fun b => YTime b * ((encB b).length + 1) ^ e) :
-    SolvesWithErrorInTimeO X enc E fun a => XTime a * (P a) ^ (e + 1) := by
-  obtain ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, k, hℓ, hV, ht, hYyes, hYno⟩ := hY
+    (hℓ : ComputableInO ℓ encB encUnary Tℓ Sℓ)
+    (hV : ComputableInO V (encPair encB encBits) encOut Tv Sv)
+    (ht : ∀ b w, w.length = ℓ b → ((encB b).length + Tℓ b + Tv (b, w) : ℝ) ≤
+      k * (YTime b * ((encB b).length + 1) ^ e) + k) :
+    ∃ (Tℓ' Sℓ' : α → ℕ) (Tv' Sv' : α × List Bool → ℕ) (c : ℕ),
+      ComputableInO (ℓ ∘ r) enc encUnary Tℓ' Sℓ' ∧
+      ComputableInO (fun p => V (r p.1, p.2)) (encPair enc encBits) encOut Tv' Sv' ∧
+      ∀ a w, w.length = (ℓ ∘ r) a →
+        ((enc a).length + Tℓ' a + Tv' (a, w) : ℝ) ≤ c * (XTime a * (P a) ^ (e + 1)) + c := by
   obtain ⟨t, c, hr, hrt⟩ := hr.exists_computableInO
   obtain ⟨l, hl⟩ := hr.length_le_time
   obtain ⟨cℓ, hlen_ℓ⟩ := hℓ.length_le_time
@@ -550,9 +567,8 @@ theorem SolvesWithErrorInTimeO.of_promiseReduction {X : PromiseProblem α} {Y : 
   let A : ℝ := 2 * c + 1
   let M : ℝ := (1 + k * C * (2 * l + 1) ^ e + k) * A ^ (e + 1)
   let K : ℝ := (12 + 4 * cℓ) * (M + 1)
-  refine ⟨ℓ ∘ r, fun p => V (r p.1, p.2), _, _, _, _, ⌈K⌉₊,
-    hℓ.comp hr, hV.comp hpair, fun a w hw => ?_, fun a ha => hYyes (r a) (hyes a ha),
-    fun a ha => hYno (r a) (hno a ha)⟩
+  refine ⟨_, _, _, _, ⌈K⌉₊, hℓ.comp hr, hV.comp hpair, ?_⟩
+  intro a w hw
   let B : ℝ := XTime a * (P a) ^ (e + 1)
   let Z : ℝ := (M + 1) * B
   have hP1 : 1 ≤ P a := (le_add_of_nonneg_left (Nat.cast_nonneg _)).trans (hP a)
@@ -610,6 +626,40 @@ theorem SolvesWithErrorInTimeO.of_promiseReduction {X : PromiseProblem α} {Y : 
   dsimp only [Function.comp_apply]
   push_cast
   exact htotal.trans hceil
+
+/-- A deterministic promise reduction preserves the error profile. If the reduction takes
+time `O(P a)`, and `YTime b` bounds the target solver's non-polynomial factor, a bound
+`YTime (r a) ≤ C * XTime a` gives source time `O(XTime a * (P a) ^ (e + 1))`;
+`e` is the polynomial degree in the target encoded input length. -/
+theorem SolvesWithErrorInTimeO.of_promiseReduction {X : PromiseProblem α} {Y : PromiseProblem β}
+    {E : ErrorModel} {r : α → β} {P XTime : α → ℝ} {YTime : β → ℝ} {e : ℕ} {C : ℝ}
+    (hr : ComputableInTimeO r enc encB P)
+    (hyes : ∀ a ∈ X.yes, r a ∈ Y.yes) (hno : ∀ a ∈ X.no, r a ∈ Y.no)
+    (hP : ∀ a, ((enc a).length : ℝ) + 1 ≤ P a) (hX : ∀ a, 1 ≤ XTime a)
+    (hC : 0 ≤ C) (hXY : ∀ a, YTime (r a) ≤ C * XTime a)
+    (hY : SolvesWithErrorInTimeO Y encB E fun b => YTime b * ((encB b).length + 1) ^ e) :
+    SolvesWithErrorInTimeO X enc E fun a => XTime a * (P a) ^ (e + 1) := by
+  obtain ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, k, hℓ, hV, ht, hYyes, hYno⟩ := hY
+  obtain ⟨Tℓ', Sℓ', Tv', Sv', c, hℓ', hV', ht'⟩ :=
+    exists_reducedSeedClock hr hP hX hC hXY hℓ hV ht
+  exact ⟨ℓ ∘ r, _, Tℓ', Sℓ', Tv', Sv', c, hℓ', hV', ht',
+    fun a ha => hYyes (r a) (hyes a ha), fun a ha => hYno (r a) (hno a ha)⟩
+
+/-- Deterministic preprocessing preserves the error of an exact-output solver. The time
+includes evaluating the map and reading the unchanged seed. The polynomial degree `e`
+charges the length of the reduced instance. -/
+theorem ComputesWithErrorInTimeO.of_reduction {γ : Type} [DecidableEq γ] {encOut : γ ↪ List Bool}
+    {f : β → γ} {r : α → β} {P XTime : α → ℝ} {YTime : β → ℝ} {e : ℕ} {C ε : ℝ}
+    (hr : ComputableInTimeO r enc encB P)
+    (hP : ∀ a, ((enc a).length : ℝ) + 1 ≤ P a) (hX : ∀ a, 1 ≤ XTime a)
+    (hC : 0 ≤ C) (hXY : ∀ a, YTime (r a) ≤ C * XTime a)
+    (hY : ComputesWithErrorInTimeO f encB encOut ε fun b =>
+      YTime b * ((encB b).length + 1) ^ e) :
+    ComputesWithErrorInTimeO (f ∘ r) enc encOut ε fun a => XTime a * (P a) ^ (e + 1) := by
+  obtain ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, k, hℓ, hV, ht, herr⟩ := hY
+  obtain ⟨Tℓ', Sℓ', Tv', Sv', c, hℓ', hV', ht'⟩ :=
+    exists_reducedSeedClock hr hP hX hC hXY hℓ hV ht
+  exact ⟨ℓ ∘ r, _, Tℓ', Sℓ', Tv', Sv', c, hℓ', hV', ht', fun a => herr (r a)⟩
 
 /-- Transfer of `SolvesWithErrorInExpTime` along a linear-parameter polynomial-time promise
 reduction. -/
@@ -1275,6 +1325,63 @@ theorem solvesWithErrorInExpTime_oneSidedRP_iff {Q : PromiseProblem α} {μ : α
       SolvesWithErrorInExpTime Q enc (ErrorModel.oneSidedRP ε₂ h0₂.le h1₂) μ δ :=
   exists_congr fun _ => solvesWithErrorInTimeO_oneSidedRP_iff (fun _ => by positivity)
     h0₁ h1₁ h0₂ h1₂
+
+/-! ### Input-dependent seeded amplification -/
+
+/-- Certify the seed length and verifier for strict majority of `2 * r a` independent
+runs. The unary repetition schedule and seed width depend on the instance alone. The verifier
+clock needs a bound only on seeds of the original width. For either expected answer, the
+fraction of wrong amplified answers is at most `(4 * ε * (1 - ε)) ^ r a` whenever a single run
+errs with probability at most `ε < 1 / 2`. -/
+theorem computableInO_amplifySeededMajority {ℓ r : α → ℕ} {V : α × List Bool → Bool}
+    {Tℓ Sℓ Tr Sr R : α → ℕ} {Tv Sv : α × List Bool → ℕ}
+    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
+    (hr : ComputableInO r enc encUnary Tr Sr)
+    (hV : ComputableInO V (encPair enc encBits) encBool Tv Sv)
+    (hR : ∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a) :
+    let amplified (p : α × List Bool) :=
+      BitString.listStrictMajority (repeatVotes (2 * r p.1) (ℓ p.1) V p)
+    ∃ d e f Sseed Sverify,
+      ComputableInO (fun a => (2 * r a) * ℓ a) enc encUnary
+        (fun a => (enc a).length + 2 * Tr a + Tℓ a + (4 * r a + ℓ a + 2) ^ d) Sseed ∧
+      ComputableInO amplified (encPair enc encBits) encBool
+        (fun p => (2 * r p.1 + 1) *
+          ((4 * (encPair enc encBits p).length + 2 * Tr p.1 + Tℓ p.1 + 1) ^ e + R p.1) +
+          (2 * r p.1 + 1) ^ f) Sverify ∧
+      ∀ a truth {ε : ℝ}, 0 ≤ ε → ε < 1 / 2 →
+        (acceptCount (fun p => V p != truth) a (ℓ a) : ℝ) ≤ ε * (2 : ℝ) ^ ℓ a →
+        (acceptCount (fun p => amplified p != truth) a ((2 * r a) * ℓ a) : ℝ) ≤
+          (4 * ε * (1 - ε)) ^ r a * (2 : ℝ) ^ ((2 * r a) * ℓ a) := by
+  obtain ⟨T₂, S₂, h₂, hT₂⟩ := computableInO_const_mul_unary 2 hr
+  have h₂ : ComputableInO (fun a => 2 * r a) enc encUnary
+      (fun a => (enc a).length + 2 * Tr a) S₂ :=
+    (funext hT₂) ▸ h₂
+  obtain ⟨d, _, hmul⟩ := ComputableInPolyTime.unary_mul.exists_degree
+  have hseed := hmul.inO.comp (h₂.prod hℓ)
+  have hfst := ComputableInO.fst enc encBits
+  obtain ⟨e, _, hvotes⟩ := computableInO_repeatVotes hV (h₂.comp hfst) (hℓ.comp hfst)
+    (fun p w hw => hR p.1 w hw)
+  obtain ⟨f, _, hmajority⟩ := ComputableInPolyTime.bitsStrictMajority.exists_degree
+  have hsize (a : α) :
+      (encPair encUnary encUnary (2 * r a, ℓ a)).length + 1 = 4 * r a + ℓ a + 2 := by
+    simp only [length_encPair, encUnary_apply, List.length_replicate]
+    omega
+  simp only [hsize] at hseed
+  have hcert := hmajority.inO.comp hvotes
+  refine ⟨d, e, f, _, _, hseed, hcert.mono_time 1 (fun p => ?_), ?_⟩
+  · have hlen := length_le_encPair_left enc encBits p
+    have hsetup :
+        (encPair enc encBits p).length +
+              ((encPair enc encBits p).length + ((enc p.1).length + 2 * Tr p.1)) +
+              ((encPair enc encBits p).length + Tℓ p.1) + 1 ≤
+            4 * (encPair enc encBits p).length + 2 * Tr p.1 + Tℓ p.1 + 1 := by omega
+    have hclock := Nat.mul_le_mul_left (2 * r p.1 + 1)
+      (Nat.add_le_add_right (Nat.pow_le_pow_left hsetup e) (R p.1))
+    simp only [Function.comp_def, encBits, Function.Embedding.refl_apply, length_repeatVotes,
+      Nat.one_mul]
+    exact (Nat.add_le_add_right hclock _).trans (Nat.le_succ _)
+  · intro a truth ε hε0 hε1 herr
+    exact acceptCount_listStrictMajority_ne_le V a (ℓ a) (r a) truth hε0 hε1 herr
 
 end RandomizedPromise
 

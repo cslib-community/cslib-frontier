@@ -66,6 +66,13 @@ holomorphic on `re s > -1` although `A` has the eigenvalue `1` (for instance whe
 
 ## References
 
+* [Widder1941], Chapter II, for scalar functions and Laplace integrals that may converge
+  conditionally. Compare §12, Theorem 12.1a, pp. 91–92: the transform of the resultant
+  `∫₀^t a(t - u) b(u) du` is the product of the transforms (the scalar counterpart of
+  `laplace_causalConvolution`, through which `y = D u + h ∗ u` is transformed); and §5,
+  Theorem 5a, p. 57: a Laplace integral is analytic in its half-plane of convergence (the scalar
+  counterpart of `LTISystem.differentiableOn_laplace_responseKernel`, from which the bound on
+  the poles follows).
 * S. Boyd, *EE263: Introduction to Linear Dynamical Systems*, Stanford, lecture notes
   "Linear dynamical systems with inputs & outputs" (Stanford Engineering Everywhere handout
   `13-lin-sys.pdf`), slides 13–6 to 13–8: the transform of the forced solution, the transfer
@@ -89,19 +96,6 @@ private theorem ofReal_exp_smul_apply (A : Matrix n n ℝ) (t : ℝ) (i j : n) :
     ((exp (t • A) i j : ℝ) : ℂ) = exp ((t : ℂ) • A.map (algebraMap ℝ ℂ)) i j := by
   rw [← map_algebraMap_exp_smul]
   rfl
-
-/-- The entries of the real flow are continuous in time. -/
-private theorem continuous_exp_smul_apply (A : Matrix n n ℝ) (i j : n) :
-    Continuous fun t : ℝ => exp (t • A) i j := by
-  have hc : Continuous fun t : ℝ => exp (t • toEuclideanCLM (𝕜 := ℝ) A) :=
-    (differentiable_exp_smul_const ℝ (toEuclideanCLM (𝕜 := ℝ) A)).continuous
-  have e : (fun t : ℝ => exp (t • A) i j) = fun t =>
-      (exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 (Pi.single j 1))).ofLp i := by
-    funext t
-    rw [ofLp_exp_smul_toEuclideanCLM_apply, WithLp.ofLp_toLp, mulVec_single_one]
-    rfl
-  rw [e]
-  exact (continuous_apply i).comp ((PiLp.continuous_ofLp 2 _).comp (hc.clm_apply continuous_const))
 
 /-- **A decay bound on trajectories bounds the entries of the flow.** If every trajectory of
 `ẋ = A x` on `[0, ∞)` satisfies `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm, then
@@ -245,12 +239,6 @@ theorem laplace_responseKernel_eq_transferFunction_sub
       S.transferFunction s i j - S.D i j := by
   rw [laplace_responseKernel S hA hs]
   simp [transferFunction]
-
-private theorem continuous_responseKernel_apply (i : p) (j : m) :
-    Continuous fun t => S.responseKernel t i j := by
-  simp_rw [responseKernel_eq, Matrix.mul_apply]
-  exact continuous_finsetSum _ fun l _ => (continuous_finsetSum _ fun k _ =>
-    continuous_const.mul (continuous_exp_smul_apply S.A k l)).mul continuous_const
 
 /-! ### Poles and stability -/
 
