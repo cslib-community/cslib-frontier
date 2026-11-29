@@ -31,34 +31,17 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Chvátal's Hypergeometric Hoeffding Tail Inequality
+# Exponential Lower-Tail Inequality for Hypergeometric Sampling
 
-Proves Chvátal's exponential tail inequality for hypergeometric sampling without replacement on a
-finite universe [Chvatal1979Hypergeometric].
+Proves an exponential lower-tail inequality for hypergeometric sampling without replacement on a
+finite universe: if a subset `A` of a finite type `α` (`|α| = q`) has density at least `p`, then
+for all admissible sample sizes `r ≤ q` and `t > 0` (including the edge cases `r = 0` or `p ≤ t`,
+where the strict lower-tail event is empty), the fraction of `r`-element subsets intersecting `A`
+in strictly fewer than `(p - t) * r` elements is strictly less than `exp (-2 * t^2 * r)`.
 
-Chvátal's paper ([Chvatal1979Hypergeometric], p. 285, Theorem; exact equation locator not
-re-verified against full text) states the non-strict upper-tail bound
-`P(X ≥ (p + t) * r) ≤ exp (-2 * t^2 * r)` for `t ≥ 0`. Here we state the **strict lower-tail
-formulation**: if a subset `A` of a finite type `α` has density at least `p`, then the fraction of
-`r`-element subsets intersecting `A` in strictly fewer than `(p - t) * r` elements is strictly
-less than `exp (-2 * t^2 * r)`. This holds for all admissible sample sizes `r ≤ q` and
-`t > 0` (including the edge cases `r = 0` or `p ≤ t`, where the strict lower-tail event is
-empty). Applying the bound to the
-complement `B = univ \ A` of density at most `1 - p` reverses the tail, and the strict `<`
-threshold on `#(A ∩ J)` gives the strict inequality in the final Markov step.
-
-## Main results
-
-- `Cslib.Hypergeometric.bernoulli_mgf_le_exp`:
-  Bernoulli Hoeffding moment generating function bound `1 - u + u * exp s ≤ exp (u * s + s^2 / 8)`.
-- `Cslib.Hypergeometric.chvatal_hypergeometric_tail`:
-  exponential lower tail bound for sampling without replacement.
-
-## References
-
-- [V. Chvátal, *The tail of the hypergeometric distribution*][Chvatal1979Hypergeometric]
+Applying the bound to the complement `B = univ \ A` of density at most `1 - p` reverses the tail,
+and the strict `<` threshold on `#(A ∩ J)` gives the strict inequality in the final Markov step.
 -/
-
 public section
 
 namespace Cslib.Hypergeometric
