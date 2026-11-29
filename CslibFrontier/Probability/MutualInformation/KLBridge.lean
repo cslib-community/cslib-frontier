@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.Conditioning
+import CslibFrontier.Probability.MutualInformation.DirectSum
+import CslibFrontier.Probability.Divergence.Pi
 public import CslibFrontier.Probability.Divergence
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.MutualInformation
@@ -430,129 +432,62 @@ theorem condMutualInfo_eq_expected_klDivBits [Fintype γ] [Fintype β] [Finite �
     condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) =
       ∑ cb : γ × β, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
         (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal := by
+  classical
   let : Fintype α := Fintype.ofFinite α
-  let joint : PMF (γ × α × β) := ν.map fun ω ↦ (C ω, A ω, B ω)
-  rw [condMutualInfo_map]
-  have hL : entropy (ν.map fun ω ↦ (C ω, A ω)) + entropy (ν.map fun ω ↦ (C ω, B ω)) -
-      entropy (ν.map fun ω ↦ (C ω, A ω, B ω)) - entropy (ν.map C) =
-      ∑ cab : γ × α × β, (joint cab).toReal *
-        (surprisal (ν.map fun ω ↦ (C ω, A ω)) (cab.1, cab.2.1) +
-         surprisal (ν.map fun ω ↦ (C ω, B ω)) (cab.1, cab.2.2) -
-         surprisal joint cab -
-         surprisal (ν.map C) cab.1) := by
-    have m1 : ν.map (fun ω ↦ (C ω, A ω)) = joint.map (Prod.map id Prod.fst) := by
-      simp only [joint, PMF.map_comp]; rfl
-    have m2 : ν.map (fun ω ↦ (C ω, B ω)) = joint.map (Prod.map id Prod.snd) := by
-      simp only [joint, PMF.map_comp]; rfl
-    have m3 : ν.map C = joint.map Prod.fst := by
-      simp only [joint, PMF.map_comp]; rfl
-    conv_lhs =>
-      rw [m1, m2, m3,
-        entropy_map_eq_sum (p := joint) (f := Prod.map id Prod.fst),
-        entropy_map_eq_sum (p := joint) (f := Prod.map id Prod.snd),
-        entropy_eq_sum_surprisal joint,
-        entropy_map_eq_sum (p := joint) (f := Prod.fst),
-        ← m1, ← m2, ← m3]
-    rw [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun ⟨c, a, b⟩ _ ↦ ?_
-    dsimp only [Prod.map_apply, id_eq]
-    ring
-  rw [hL]
-  have hR : ∑ cb : γ × β, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
-        (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal =
-      ∑ cab : γ × α × β, (joint cab).toReal *
-        Real.logb 2 ((condLaw ν (fun ω ↦ (C ω, B ω)) A (cab.1, cab.2.2) cab.2.1).toReal /
-          (condLaw ν C A cab.1 cab.2.1).toReal) := by
-    have hsum_eq : ∑ cb : γ × β, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
-        (klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal =
-      ∑ cb : γ × β, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
-        ∑ a : α, (condLaw ν (fun ω ↦ (C ω, B ω)) A cb a).toReal *
-          Real.logb 2 ((condLaw ν (fun ω ↦ (C ω, B ω)) A cb a).toReal /
-            (condLaw ν C A cb.1 a).toReal) := by
-      refine Finset.sum_congr rfl fun cb _ ↦ ?_
-      by_cases hcb : (ν.map fun ω ↦ (C ω, B ω)) cb = 0
-      · simp [hcb]
-      · rw [toReal_klDivBits_eq_sum
-          (support_condLaw_subset ν C B A ((PMF.mem_support_iff _ _).mpr hcb))]
-    rw [hsum_eq]
-    simp only [Finset.mul_sum]
-    have hpair : ∀ (c : γ) (b : β) (a : α),
-        ((ν.map fun ω ↦ (C ω, B ω)) (c, b)).toReal *
-            (condLaw ν (fun ω ↦ (C ω, B ω)) A (c, b) a).toReal =
-          (joint (c, a, b)).toReal := by
-      intro c b a
-      rw [← ENNReal.toReal_mul, marginal_mul_condLaw]
-      congr 1
-      classical
-      simp only [joint, PMF.map_apply, Prod.mk.injEq]
+  let : MeasurableSpace α := ⊤
+  have hlog : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
+  rw [condMutualInfo_eq_sum_mutualInfo ν C A B, Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun c _ ↦ ?_
+  by_cases hc : (ν.map C) c = 0
+  · have hcb0 : ∀ b : β, (ν.map fun ω ↦ (C ω, B ω)) (c, b) = 0 := fun b ↦ by
+      rw [← marginal_mul_condLaw, hc, zero_mul]
+    simp [hc, hcb0]
+  have hc_supp : c ∈ (ν.map C).support := (PMF.mem_support_iff _ _).mpr hc
+  let νc : PMF Ω := conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c
+  let μ : PMF β := condLaw ν C B c
+  let P : β → PMF α := fun b ↦ condLaw ν (fun ω ↦ (C ω, B ω)) A (c, b)
+  let Q : PMF α := condLaw ν C A c
+  have hdisint : μ.bind (fun b ↦ (P b).map (·, b)) = νc.map (fun ω ↦ (A ω, B ω)) := by
+    ext ⟨a, b⟩
+    have hbind : (μ.bind fun b' ↦ (P b').map (·, b')) (a, b) = μ b * P b a := by
+      rw [PMF.bind_apply, tsum_eq_single b]
+      · rw [PMF.map_apply, tsum_eq_single a]
+        · simp
+        · intro a' ha'; simp [ha'.symm]
+      · intro b' hb'
+        have h0 : ((P b').map (·, b')) (a, b) = 0 := by
+          simp [PMF.map_apply, hb'.symm]
+        simp [h0]
+    have hmul : (ν.map C) c * (μ.bind (fun b' ↦ (P b').map (·, b'))) (a, b) =
+        (ν.map C) c * (νc.map (fun ω ↦ (A ω, B ω))) (a, b) := by
+      rw [hbind, ← mul_assoc, marginal_mul_condLaw, marginal_mul_condLaw,
+        ← condLaw_eq_map_conditionalSnd ν C (fun ω ↦ (A ω, B ω)) hc_supp, marginal_mul_condLaw]
+      simp only [PMF.map_apply, Prod.mk.injEq]
       exact tsum_congr fun ω ↦ by
         by_cases h1 : c = C ω <;> by_cases h2 : a = A ω <;> by_cases h3 : b = B ω <;>
           simp [h1, h2, h3]
-    calc ∑ cb : γ × β, ∑ a : α, ((ν.map fun ω ↦ (C ω, B ω)) cb).toReal *
-            ((condLaw ν (fun ω ↦ (C ω, B ω)) A cb a).toReal *
-              Real.logb 2 ((condLaw ν (fun ω ↦ (C ω, B ω)) A cb a).toReal /
-                (condLaw ν C A cb.1 a).toReal))
-        = ∑ c : γ, ∑ b : β, ∑ a : α, (joint (c, a, b)).toReal *
-            Real.logb 2 ((condLaw ν (fun ω ↦ (C ω, B ω)) A (c, b) a).toReal /
-              (condLaw ν C A c a).toReal) := by
-          rw [Fintype.sum_prod_type]
-          refine Finset.sum_congr rfl fun c _ ↦ Finset.sum_congr rfl fun b _ ↦
-            Finset.sum_congr rfl fun a _ ↦ ?_
-          rw [← mul_assoc, hpair]
-      _ = ∑ c : γ, ∑ a : α, ∑ b : β, (joint (c, a, b)).toReal *
-            Real.logb 2 ((condLaw ν (fun ω ↦ (C ω, B ω)) A (c, b) a).toReal /
-              (condLaw ν C A c a).toReal) :=
-          Finset.sum_congr rfl fun _ _ ↦ Finset.sum_comm
-      _ = _ := by simp only [Fintype.sum_prod_type]
-  rw [hR]
-  refine Finset.sum_congr rfl fun ⟨c, a, b⟩ _ ↦ ?_
-  by_cases hj : joint (c, a, b) = 0
-  · simp [hj]
-  have hjoint_pos : 0 < (joint (c, a, b)).toReal :=
-    ENNReal.toReal_pos hj (PMF.apply_ne_top _ _)
-  have hcb_ne : (ν.map fun ω ↦ (C ω, B ω)) (c, b) ≠ 0 := by
-    have := le_map_apply joint (Prod.map id Prod.snd) (c, a, b)
-    have hmap : joint.map (Prod.map id Prod.snd) = ν.map fun ω ↦ (C ω, B ω) := by
-      rw [PMF.map_comp]; rfl
-    rw [hmap] at this
-    exact ne_of_gt (lt_of_lt_of_le (pos_iff_ne_zero.mpr hj) this)
-  have hca_ne : (ν.map fun ω ↦ (C ω, A ω)) (c, a) ≠ 0 := by
-    have := le_map_apply joint (Prod.map id Prod.fst) (c, a, b)
-    have hmap : joint.map (Prod.map id Prod.fst) = ν.map fun ω ↦ (C ω, A ω) := by
-      rw [PMF.map_comp]; rfl
-    rw [hmap] at this
-    exact ne_of_gt (lt_of_lt_of_le (pos_iff_ne_zero.mpr hj) this)
-  have hc_ne : (ν.map C) c ≠ 0 := by
-    have := le_map_apply joint Prod.fst (c, a, b)
-    have hmap : joint.map Prod.fst = ν.map C := by rw [PMF.map_comp]; rfl
-    rw [hmap] at this
-    exact ne_of_gt (lt_of_lt_of_le (pos_iff_ne_zero.mpr hj) this)
-  have hcb_pos : (0 : ℝ) < ((ν.map fun ω ↦ (C ω, B ω)) (c, b)).toReal :=
-    ENNReal.toReal_pos hcb_ne (PMF.apply_ne_top _ _)
-  have hca_pos : (0 : ℝ) < ((ν.map fun ω ↦ (C ω, A ω)) (c, a)).toReal :=
-    ENNReal.toReal_pos hca_ne (PMF.apply_ne_top _ _)
-  have hc_pos : (0 : ℝ) < ((ν.map C) c).toReal :=
-    ENNReal.toReal_pos hc_ne (PMF.apply_ne_top _ _)
-  have h1_eq : (condLaw ν (fun ω ↦ (C ω, B ω)) A (c, b) a).toReal =
-      (joint (c, a, b)).toReal / ((ν.map fun ω ↦ (C ω, B ω)) (c, b)).toReal := by
-    rw [condLaw_apply ν (fun ω ↦ (C ω, B ω)) A ((PMF.mem_support_iff _ _).mpr hcb_ne),
-      ENNReal.toReal_div]
-    congr 2
-    classical
-    simp only [joint, PMF.map_apply, Prod.mk.injEq]
-    exact tsum_congr fun ω ↦ by
-      by_cases h1 : c = C ω <;> by_cases h2 : a = A ω <;> by_cases h3 : b = B ω <;>
-        simp [h1, h2, h3]
-  have h2_eq : (condLaw ν C A c a).toReal =
-      ((ν.map fun ω ↦ (C ω, A ω)) (c, a)).toReal / ((ν.map C) c).toReal := by
-    rw [condLaw_apply ν C A ((PMF.mem_support_iff _ _).mpr hc_ne), ENNReal.toReal_div]
-  rw [h1_eq, h2_eq]
-  congr 1
-  simp only [surprisal]
-  rw [Real.logb_div (div_ne_zero hjoint_pos.ne' hcb_pos.ne') (div_ne_zero hca_pos.ne' hc_pos.ne'),
-    Real.logb_div hjoint_pos.ne' hcb_pos.ne',
-    Real.logb_div hca_pos.ne' hc_pos.ne']
-  ring
+    exact ((ENNReal.mul_right_inj hc (PMF.apply_ne_top _ _)).mp hmul)
+  have hmix : μ.bind P = Q := by
+    have h1 := congrArg (·.map Prod.fst) hdisint
+    rw [map_fst_bind_prodMk, PMF.map_comp] at h1
+    exact h1.trans (condLaw_eq_map_conditionalSnd ν C A hc_supp).symm
+  have hQ : ∀ b ∈ μ.support, (P b).support ⊆ Q.support := fun b hb ↦ by
+    have hcb_ne : (ν.map fun ω ↦ (C ω, B ω)) (c, b) ≠ 0 := by
+      rw [← marginal_mul_condLaw]
+      exact mul_ne_zero hc ((PMF.mem_support_iff _ _).mp hb)
+    exact support_condLaw_subset ν C B A ((PMF.mem_support_iff _ _).mpr hcb_ne)
+  have hmi := mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub μ P (Q := Q) hQ
+  rw [hdisint, hmix, InformationTheory.klDiv_self, ENNReal.toReal_zero, sub_zero] at hmi
+  have hmi_eq : mutualInfo (νc.map fun ω ↦ (A ω, B ω)) =
+      ∑ b : β, (μ b).toReal * (klDivBits (P b) Q).toReal := by
+    apply mul_right_cancel₀ hlog.ne'
+    rw [hmi, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun b _ ↦ ?_
+    rw [klDivBits, ENNReal.toReal_div, ENNReal.toReal_ofReal hlog.le,
+      mul_div_assoc', div_mul_cancel₀ _ hlog.ne']
+  rw [hmi_eq, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun b _ ↦ ?_
+  rw [← mul_assoc, ← ENNReal.toReal_mul, marginal_mul_condLaw]
 
 /-- **Jensen + Pinsker + KL-MI Bridge**: the expected statistical distance between
 `dist(A | C, B)` and `dist(A | C)` is at most `√(I(A; B | C) / 2)`. -/
