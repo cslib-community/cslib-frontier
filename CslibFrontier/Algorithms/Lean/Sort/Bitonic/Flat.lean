@@ -6,10 +6,10 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Basic
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 
 /-!
 # Padded rectangular layer view of Batcher's bitonic sorting network
@@ -47,23 +47,17 @@ public section
 
 namespace Cslib.BitonicSort
 
-open Cslib.BitonicSort
-
 /-- Canonical index equivalence between `Fin (arity d)` and `Fin (2 ^ d)`. -/
 @[expose] def finArityEquiv (d : ℕ) : Fin (arity d) ≃ Fin (2 ^ d) :=
   finCongr (arity_eq_two_pow d)
-
-/-- Extend a tuple on `Fin (2 ^ d)` to `ℕ → α` using wire `0` outside `Fin (2 ^ d)`. -/
-@[expose] def extendFin {α : Type*} {d : ℕ} (v : Fin (2 ^ d) → α) (w : ℕ) : α :=
-  if h : w < 2 ^ d then v ⟨w, h⟩ else v ⟨0, Nat.two_pow_pos d⟩
 
 /-- One layer `(s, sub)` of the `d × L` padded bitonic network on `Fin (2 ^ d)`: for active
 coordinates `sub ≤ s < d`, restricts the `(s + 1, s - sub)` comparator layer from `Layered.lean`
 with direction `dirFn d ascTop` to `Fin (2 ^ d)`; otherwise acts as the identity. -/
 @[expose] def flatBitonicLayer {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d s sub : ℕ) (ascTop : Bool) (v : Fin (2 ^ d) → α) : Fin (2 ^ d) → α :=
-  if _ : sub ≤ s ∧ s < d then
-    let A := extendFin v
+  if sub ≤ s ∧ s < d then
+    let A (w : ℕ) : α := if h : w < 2 ^ d then v ⟨w, h⟩ else v ⟨0, Nat.two_pow_pos d⟩
     fun i => swapLayer (s - sub) (cmpFlag key (dirFn d ascTop) (s + 1) (s - sub) A) A i.val
   else v
 
@@ -85,38 +79,9 @@ with direction `dirFn d ascTop` to `Fin (2 ^ d)`; otherwise acts as the identity
     (d L : ℕ) (ascTop : Bool) (v : Fin (2 ^ d) → α) : Fin (2 ^ d) → α :=
   flatBitonicStages key d L ascTop d v
 
-private theorem cmpRun_append_layers {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    (dir : ℕ → ℕ → Bool) (s₁ s₂ : List (ℕ × ℕ)) (A : ℕ → α) :
-    cmpRun key dir (s₁ ++ s₂) A = cmpRun key dir s₂ (cmpRun key dir s₁ A) := by
-  induction s₁ generalizing A with
-  | nil => rfl
-  | cons p rest ih => exact ih _
-
-private theorem swapLayer_congr_lt {α κ : Type*} [LinearOrder κ] (key : α → κ)
-    (dir : ℕ → ℕ → Bool) {d level e : ℕ} (he : e < d) {A₁ A₂ : ℕ → α}
-    (hA : ∀ w < 2 ^ d, A₁ w = A₂ w) :
-    ∀ w < 2 ^ d,
-      swapLayer e (cmpFlag key dir level e A₁) A₁ w =
-        swapLayer e (cmpFlag key dir level e A₂) A₂ w := by
-  intro w hw
-  have hlow : low e w < 2 ^ d := lt_of_le_of_lt (low_le e w) hw
-  have hhi : low e w + 2 ^ e < 2 ^ d := by
-    have hlow_tb : (low e w).testBit e = false := by
-      unfold low
-      split_ifs with hb
-      · simpa using Nat.testBit_sub_two_pow hb e
-      · simpa using hb
-    have hp : partner e (low e w) = low e w + 2 ^ e := by
-      simp [partner, hlow_tb]
-    rw [← hp]
-    exact partner_lt he hlow
-  have hflag : cmpFlag key dir level e A₁ (low e w) = cmpFlag key dir level e A₂ (low e w) := by
-    simp only [cmpFlag, hA _ hlow, hA _ hhi]
-  unfold swapLayer swapSource
-  rw [hflag]
-  split_ifs
-  · exact hA _ (partner_lt he hw)
-  · exact hA _ hw
+/-- Extend a tuple on `Fin (2 ^ d)` to `ℕ → α` using wire `0` outside `Fin (2 ^ d)`. -/
+private def extendFin {α : Type*} {d : ℕ} (v : Fin (2 ^ d) → α) : ℕ → α :=
+  fun w => if h : w < 2 ^ d then v ⟨w, h⟩ else v ⟨0, Nat.two_pow_pos d⟩
 
 private theorem flatStageSub_eq_cmpRun {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d s : ℕ) (hs : s < d) (ascTop : Bool) (n : ℕ) (hn : n ≤ s + 1)
@@ -134,13 +99,14 @@ private theorem flatStageSub_eq_cmpRun {α κ : Type*} [LinearOrder κ] (key : �
     have hns : n ≤ s := by omega
     have hstep :
         extendFin (flatStageSub key d s ascTop (n + 1) v) w =
-          swapLayer (s - n)
-            (cmpFlag key (dirFn d ascTop) (s + 1) (s - n)
-              (extendFin (flatStageSub key d s ascTop n v)))
+          cmpRun key (dirFn d ascTop) [(s + 1, s - n)]
             (extendFin (flatStageSub key d s ascTop n v)) w := by
-      simp [extendFin, flatStageSub, flatBitonicLayer, hns, hs, hw]
-    rw [hstep, List.range_succ, List.map_append, List.map_singleton, cmpRun_append_layers]
-    exact swapLayer_congr_lt key (dirFn d ascTop) (by omega) (ih (by omega)) w hw
+      simp only [extendFin, flatStageSub, flatBitonicLayer, cmpRun, hns, hs, hw, and_self,
+        ↓reduceIte, ↓reduceDIte]
+      rfl
+    rw [hstep, List.range_succ, List.map_append, List.map_singleton, cmpRun_append]
+    exact cmpRun_congr key (fun _ hp => by rw [List.mem_singleton.mp hp]; omega)
+      (fun _ _ _ _ => rfl) (ih (by omega)) w hw
 
 private theorem flatStageSub_eq_cmpRun_mergeLayers {α κ : Type*} [LinearOrder κ] (key : α → κ)
     (d s : ℕ) (hs : s < d) (ascTop : Bool) (L : ℕ) (hL : s + 1 ≤ L)
@@ -153,7 +119,7 @@ private theorem flatStageSub_eq_cmpRun_mergeLayers {α κ : Type*} [LinearOrder 
   | succ L ih =>
     by_cases h : s + 1 ≤ L
     · intro w hw
-      rw [flatStageSub, flatBitonicLayer, dite_eq_right (by omega)]
+      rw [flatStageSub, flatBitonicLayer, ite_eq_right (by omega)]
       exact ih h w hw
     · have hLs : L = s := by omega
       subst hLs
@@ -163,9 +129,7 @@ private theorem flatStageSub_eq_cmpRun_mergeLayers {α κ : Type*} [LinearOrder 
         apply List.ext_getElem
         · simp [mergeLayers]
         · intro i h1 h2
-          simp only [List.getElem_map, List.getElem_range, mergeLayers, List.getElem_reverse,
-            List.length_range]
-          simp
+          simp [mergeLayers]
       rw [← hlist]
       exact flatStageSub_eq_cmpRun key d L hs ascTop (L + 1) le_rfl v A hA
 
@@ -181,7 +145,7 @@ private theorem flatBitonicStages_eq_cmpRun {α κ : Type*} [LinearOrder κ] (ke
     rfl
   | succ m ih =>
     intro w hw
-    rw [flatBitonicStages, schedule_succ, cmpRun_append_layers]
+    rw [flatBitonicStages, schedule_succ, cmpRun_append]
     exact flatStageSub_eq_cmpRun_mergeLayers key d m (by omega) ascTop L hL
       (flatBitonicStages key d L ascTop m v)
       (cmpRun key (dirFn d ascTop) (schedule m) (extendFin v))
