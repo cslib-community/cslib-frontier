@@ -7,34 +7,48 @@ Authors: Josh Liebow-Feeser
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.DeMorgan
 public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.Uniform
 public import CslibFrontier.Computability.MCSP.Basic
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Hard Truth Tables in `APEPP`
 
 Following [Korten, Section 3.1, Definitions 4–5 and Theorem 1][Korten2021], a bit string `x` of
 length `N` is *computed by a De Morgan circuit of size `s`*
-(`Cslib.Complexity.ComputedByCircuitOfSize`) when some De Morgan circuit on `⌈log₂ N⌉` inputs with
-at most `s` gates evaluates to `x[i]` on the binary index `Cslib.BitString.indexBits i` for every
-`i : Fin N` (leaving inputs `≥ N` unconstrained when `N` is not a power of `2`). On powers of `2`,
-this coincides identically with `Cslib.MCSP`
+(`Cslib.Complexity.ComputedByCircuitOfSize`) when some circuit over cslib's De Morgan basis
+(`Cslib.Circuits.Boolean.signature`, which includes Boolean constants alongside `∧`, `∨`, `¬`) on
+`⌈log₂ N⌉` inputs with at most `s` gates evaluates to `x[i]` on the binary index
+`Cslib.BitString.indexBits i` for every `i : Fin N` (leaving inputs `≥ N` unconstrained when `N`
+is not a power of `2`). On powers of `2`, this coincides identically with `Cslib.MCSP`
 (`Cslib.Complexity.computedByCircuitOfSize_truthTable_iff`).
 
-The **Hard Truth Table** search problem (`Cslib.Complexity.HardTruthTable`) asks, given `1 ^ N`,
-for an `N`-bit string not computed by any De Morgan circuit of size at most
-`N / (2 * Nat.log 2 N)`. As in [Korten, Section 3, p. 9][Korten2021], small lengths `N` can fail to
-be total (for instance, at `N = 2` the threshold is `1` and every `2`-bit string has a `1`-gate
-De Morgan circuit); on the admitted large-length domain `Cslib.Complexity.HardTruthTableInstance`
-(`256 ≤ N`, encoded in unary `1 ^ N` via `Cslib.Complexity.encHardTruthTable`), compact fixed-width
-binary circuit coding (`3 + 2 * ⌈log₂ (n + s)⌉` bits per gate plus `⌈log₂ (n + s)⌉` bits for the
-output wire) strictly stretches (`compactCodeLen < N`) for every `N ≥ 256` and surjects onto
-precisely the `N`-bit strings computed by size-`s` De Morgan circuits.
+The **Hard Truth Table** search problem (`Cslib.Complexity.HardTruthTable`) formalizes the
+strengthened rounded-cutoff, constant-gate variant: given `1 ^ N`, find an `N`-bit string not
+computed by any circuit over `Boolean.signature` of size at most
+`hardTruthTableThreshold N = N / (2 * Nat.log 2 N)`. Both differences from Korten's exact source
+formulation — rounding the denominator down from `2 * Real.logb 2 N` to `2 * Nat.log 2 N` before
+dividing (for example, at `N = 272`, `hardTruthTableThreshold 272 = 17` whereas
+`⌊272 / (2 * Real.logb 2 272)⌋ = 16`), and allowing Boolean constant gates in addition to
+`{∧, ∨, ¬}` (`Boolean.DeMorgan.signature`) — strictly strengthen the witness requirement on
+`2 ≤ N`. Consequently, every witness to `HardTruthTable N x` automatically satisfies Korten's exact
+source condition (`HardTruthTable.not_computedByCircuitOfSize_of_le_real_logb`,
+`HardTruthTable.not_exists_deMorganCircuit_of_le_real_logb`).
+
+As in [Korten, Section 3, p. 9][Korten2021], small lengths `N` can fail to be total (for instance,
+at `N = 2` the threshold is `1` and every `2`-bit string has a `1`-gate De Morgan circuit); on the
+admitted large-length domain `Cslib.Complexity.HardTruthTableInstance` (`256 ≤ N`, encoded in unary
+`1 ^ N` via `Cslib.Complexity.encHardTruthTable`), compact fixed-width binary circuit coding
+(`3 + 2 * ⌈log₂ (n + s)⌉` bits per gate plus `⌈log₂ (n + s)⌉` bits for the output wire) strictly
+stretches (`compactCodeLen < N`) for every `N ≥ 256` and surjects onto precisely the `N`-bit
+strings computed by size-`s` De Morgan circuits.
 
 Consequently, `Cslib.Complexity.HardTruthTableSearch` coincides identically with `avoidRel` of this
 uniform polynomial-time stretching truth-table generator (`HardTruthTableSearch_eq_avoidRel`),
@@ -45,12 +59,14 @@ placing `HardTruthTableSearch` in `TFΣ₂^P` (`HardTruthTableSearch_mem_TFSigma
 
 ## Main definitions
 
-* `Cslib.Complexity.ComputedByCircuitOfSize`: whether a bit string `x` is computed by a De Morgan
-  circuit on `⌈log₂ x.length⌉` inputs with at most `s` gates
-  [Korten, Section 3.1, Definition 4][Korten2021].
-* `Cslib.Complexity.hardTruthTableThreshold`: the size threshold `N / (2 * Nat.log 2 N)`.
-* `Cslib.Complexity.HardTruthTable`: the hard truth-table search relation on `ℕ`
-  [Korten, Section 3.1, Definition 5][Korten2021].
+* `Cslib.Complexity.ComputedByCircuitOfSize`: whether a bit string `x` is computed by a circuit
+  over cslib's De Morgan basis with constants (`Boolean.signature`) on `⌈log₂ x.length⌉` inputs
+  with at most `s` gates (library variant of [Korten, Section 3.1, Definition 4][Korten2021]).
+* `Cslib.Complexity.hardTruthTableThreshold`: the rounded-denominator integer threshold
+  `N / (2 * Nat.log 2 N)`, which is at least Korten's real-logarithm cutoff
+  `N / (2 * Real.logb 2 N)` for `2 ≤ N`.
+* `Cslib.Complexity.HardTruthTable`: the strengthened hard truth-table search relation on `ℕ`
+  (rounded-cutoff, constant-gate variant of [Korten, Section 3.1, Definition 5][Korten2021]).
 * `Cslib.Complexity.HardTruthTableInstance`, `Cslib.Complexity.encHardTruthTable`,
   `Cslib.Complexity.HardTruthTableSearch`: the admitted large-length domain (`256 ≤ N`) encoded in
   unary `1 ^ N` and its restricted search relation.
@@ -59,6 +75,11 @@ placing `HardTruthTableSearch` in `TFΣ₂^P` (`HardTruthTableSearch_mem_TFSigma
 
 * `Cslib.Complexity.computedByCircuitOfSize_truthTable_iff`: on powers of `2`,
   `ComputedByCircuitOfSize` coincides with `Cslib.MCSP`.
+* `Cslib.Complexity.le_hardTruthTableThreshold_of_le_real_logb`,
+  `Cslib.Complexity.HardTruthTable.not_computedByCircuitOfSize_of_le_real_logb`,
+  `Cslib.Complexity.HardTruthTable.not_exists_deMorganCircuit_of_le_real_logb`: every witness to
+  `HardTruthTable N x` (for `2 ≤ N`) satisfies Korten's exact real-logarithm cutoff
+  `N / (2 * Real.logb 2 N)` over the constant-free `{∧, ∨, ¬}` basis (`Boolean.DeMorgan.signature`).
 * `Cslib.Complexity.isTotalSearch_HardTruthTableSearch`: every `N ≥ 256` admits a hard truth table.
 * `Cslib.Complexity.HardTruthTableSearch_mem_TFSigma2P`: `HardTruthTableSearch ∈ TFSigma2P`.
 * `Cslib.Complexity.HardTruthTableSearch_searchReducible_RangeAvoidance`,
@@ -146,15 +167,75 @@ theorem computedByCircuitOfSize_truthTable_iff {k s : ℕ} (f : BooleanFunction 
     simpa only [hbits, MCSP.Instance.function, MCSP.truthTable_apply,
       Equiv.symm_apply_apply] using hi
 
-/-- The circuit-size threshold `N / (2 * Nat.log 2 N)` of
-[Korten, Section 3.1, Definition 5][Korten2021]. -/
+/-- The rounded-denominator integer circuit-size threshold `N / (2 * Nat.log 2 N)`, which
+upper-bounds Korten's real-logarithm cutoff `N / (2 * Real.logb 2 N)` for `2 ≤ N`
+(`le_hardTruthTableThreshold_of_le_real_logb`). -/
 def hardTruthTableThreshold (N : ℕ) : ℕ :=
   N / (2 * Nat.log 2 N)
 
-/-- **Hard Truth Table** ([Korten, Section 3.1, Definition 5][Korten2021]): given `N`, find an
-`N`-bit string not computed by any De Morgan circuit of size at most `N / (2 * Nat.log 2 N)`. -/
+/-- **Hard Truth Table** (strengthened rounded-cutoff, constant-gate variant of
+[Korten, Section 3.1, Definition 5][Korten2021]): given `N`, find an `N`-bit string not computed by
+any circuit over `Boolean.signature` of size at most `hardTruthTableThreshold N`. By
+`HardTruthTable.not_exists_deMorganCircuit_of_le_real_logb`, every witness for `2 ≤ N` satisfies
+Korten's exact real-logarithm cutoff over the constant-free `{∧, ∨, ¬}` basis. -/
 def HardTruthTable (N : ℕ) (x : List Bool) : Prop :=
   x.length = N ∧ ¬ComputedByCircuitOfSize x (hardTruthTableThreshold N)
+
+/-- Monotonicity of `ComputedByCircuitOfSize` in the circuit-size bound. -/
+theorem ComputedByCircuitOfSize.mono {x : List Bool} {s₁ s₂ : ℕ}
+    (h : ComputedByCircuitOfSize x s₁) (hs : s₁ ≤ s₂) :
+    ComputedByCircuitOfSize x s₂ := by
+  obtain ⟨c, hc, heval⟩ := h
+  exact ⟨c, hc.trans hs, heval⟩
+
+/-- Korten's real-logarithm size cutoff `N / (2 * Real.logb 2 N)` is at most the integer threshold
+`hardTruthTableThreshold N = N / (2 * Nat.log 2 N)` for every `2 ≤ N`. -/
+theorem le_hardTruthTableThreshold_of_le_real_logb {N s : ℕ} (hN : 2 ≤ N)
+    (hs : (s : ℝ) ≤ (N : ℝ) / (2 * Real.logb 2 (N : ℝ))) :
+    s ≤ hardTruthTableThreshold N := by
+  have hk_pos : 0 < Nat.log 2 N := Nat.log_pos one_lt_two hN
+  have hpow : (2 : ℝ) ^ Nat.log 2 N ≤ (N : ℝ) := by
+    exact_mod_cast Nat.pow_log_le_self 2 (by omega)
+  have hlog_le : (Nat.log 2 N : ℝ) ≤ Real.logb 2 (N : ℝ) := by
+    have h1 := Real.logb_le_logb_of_le one_lt_two (pow_pos two_pos _) hpow
+    rwa [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one] at h1
+  have hlog_pos : (0 : ℝ) < Real.logb 2 (N : ℝ) :=
+    lt_of_lt_of_le (Nat.cast_pos.mpr hk_pos) hlog_le
+  have h2log_pos : (0 : ℝ) < 2 * Real.logb 2 (N : ℝ) := mul_pos two_pos hlog_pos
+  have hmul_real : (s : ℝ) * (2 * Real.logb 2 (N : ℝ)) ≤ (N : ℝ) :=
+    (le_div_iff₀ h2log_pos).mp hs
+  have hmul_nat_real : (s : ℝ) * (2 * (Nat.log 2 N : ℝ)) ≤ (N : ℝ) :=
+    le_trans
+      (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hlog_le zero_le_two)
+        (Nat.cast_nonneg s))
+      hmul_real
+  have hmul_nat : s * (2 * Nat.log 2 N) ≤ N := by
+    exact_mod_cast hmul_nat_real
+  exact (Nat.le_div_iff_mul_le (by omega : 0 < 2 * Nat.log 2 N)).mpr hmul_nat
+
+/-- Every witness to `HardTruthTable N x` (for `2 ≤ N`) avoids all circuits over
+`Boolean.signature` of size at most Korten's real-logarithm cutoff `N / (2 * Real.logb 2 N)`. -/
+theorem HardTruthTable.not_computedByCircuitOfSize_of_le_real_logb {N s : ℕ} {x : List Bool}
+    (hN : 2 ≤ N) (hx : HardTruthTable N x)
+    (hs : (s : ℝ) ≤ (N : ℝ) / (2 * Real.logb 2 (N : ℝ))) :
+    ¬ComputedByCircuitOfSize x s :=
+  fun h => hx.2 (h.mono (le_hardTruthTableThreshold_of_le_real_logb hN hs))
+
+/-- Every witness to `HardTruthTable N x` (for `2 ≤ N`) satisfies Korten's exact source condition
+([Korten, Section 3.1, Definitions 4–5][Korten2021]): no constant-free De Morgan circuit over
+`{∧, ∨, ¬}` (`DeMorgan.signature`) of size at most `N / (2 * Real.logb 2 N)` computes `x` on
+`0, …, N - 1`. -/
+theorem HardTruthTable.not_exists_deMorganCircuit_of_le_real_logb {N : ℕ} {x : List Bool}
+    (hN : 2 ≤ N) (hx : HardTruthTable N x) :
+    ¬∃ c : Circuit DeMorgan.signature (Nat.clog 2 x.length) 1,
+      (c.size : ℝ) ≤ (N : ℝ) / (2 * Real.logb 2 (N : ℝ)) ∧
+      ∀ i : Fin x.length,
+        c.eval DeMorgan.interpretation (BitString.indexBits i) 0 = x[i.val] := by
+  rintro ⟨c, hsize, heval⟩
+  refine hx.not_computedByCircuitOfSize_of_le_real_logb hN hsize
+    ⟨c.mapOp DeMorgan.toBoolean, by rw [Circuit.size_mapOp], fun i => ?_⟩
+  rw [Circuit.eval_mapOp (I := DeMorgan.interpretation)]
+  exact heval i
 
 /-- Admitted large-length instances (`256 ≤ N`) for `HardTruthTableSearch`, matching the
 sufficiently-large-`N` regime of [Korten, Section 3.1, Theorem 1][Korten2021]. -/
@@ -356,13 +437,6 @@ private theorem gateInputs_eq_of_arity {g : Op × List ℕ} (har : g.2.length = 
     rcases List.length_eq_two.mp har with ⟨a, b, rfl⟩
     rfl
 
-private theorem getD_lt_of_mem_lt {ws : List ℕ} {m : ℕ} (hm : 0 < m) (h : ∀ i ∈ ws, i < m)
-    (k : ℕ) : ws.getD k 0 < m := by
-  rw [List.getD_eq_getElem?_getD]
-  cases hget : ws[k]? with
-  | none => exact hm
-  | some a => exact h a (List.mem_of_getElem? hget)
-
 private theorem decodeCompactGate_encodeCompactGate {n s j : ℕ} {g : Op × List ℕ}
     (hn : 0 < n) (hj : j < s) (har : g.2.length = signature.Arity g.1)
     (hwires : ∀ i ∈ g.2, i < n + j) (u : List Bool)
@@ -370,8 +444,10 @@ private theorem decodeCompactGate_encodeCompactGate {n s j : ℕ} {g : Op × Lis
     decodeCompactGate n s u j = g := by
   let w := wireBits n s
   have hpow : n + s ≤ 2 ^ w := Nat.le_pow_clog one_lt_two (n + s)
-  have h0_lt : g.2.getD 0 0 < n + j := getD_lt_of_mem_lt (by omega) hwires 0
-  have h1_lt : g.2.getD 1 0 < n + j := getD_lt_of_mem_lt (by omega) hwires 1
+  have h0_lt : g.2.getD 0 0 < n + j :=
+    (List.getD_mem_or g.2 0 0).elim (hwires _) fun h0 => by rw [h0]; omega
+  have h1_lt : g.2.getD 1 0 < n + j :=
+    (List.getD_mem_or g.2 1 0).elim (hwires _) fun h0 => by rw [h0]; omega
   have h0_pow : g.2.getD 0 0 < 2 ^ w := lt_of_lt_of_le h0_lt (by omega)
   have h1_pow : g.2.getD 1 0 < 2 ^ w := lt_of_lt_of_le h1_lt (by omega)
   have hop_len : (encodeOpBits g.1).length = 3 := by
@@ -440,8 +516,8 @@ private theorem exists_compactTruthTable_eq {N s : ℕ} (hN : 2 ≤ N) {x : List
     have hwires_pow : ∀ i ∈ padded[j].2, i < 2 ^ w := fun i hi =>
       lt_of_lt_of_le (hwires i hi) (by omega)
     exact length_encodeCompactGate
-      (getD_lt_of_mem_lt (by omega) hwires_pow 0)
-      (getD_lt_of_mem_lt (by omega) hwires_pow 1)
+      ((List.getD_mem_or padded[j].2 0 0).elim (hwires_pow _) fun h0 => by rw [h0]; omega)
+      ((List.getD_mem_or padded[j].2 1 0).elim (hwires_pow _) fun h0 => by rw [h0]; omega)
   let outWire : ℕ := (c.outputs 0).toNat
   have hout_lt_c : outWire < n + c.size := Wire.toNat_lt (c.outputs 0)
   have hout_lt_s : outWire < n + s := by omega

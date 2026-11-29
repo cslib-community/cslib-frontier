@@ -69,6 +69,18 @@ example (f : BooleanFunction 3) (s : ℕ) :
       ⟨3, MCSP.truthTable 3 f, s⟩ ∈ MCSP :=
   computedByCircuitOfSize_truthTable_iff f
 
+/-- At `N = 272`, the rounded integer threshold is `17` (strictly exceeding `⌊272 / (2 log₂ 272)⌋ =
+16`), and every `HardTruthTableSearch` witness satisfies Korten's exact real-logarithm cutoff over
+the constant-free `{∧, ∨, ¬}` basis. -/
+example : hardTruthTableThreshold 272 = 17 := by decide
+
+example (N : HardTruthTableInstance) (x : List Bool) (hx : HardTruthTableSearch N x) :
+    ¬∃ c : Circuit DeMorgan.signature (Nat.clog 2 x.length) 1,
+      (c.size : ℝ) ≤ (N.val : ℝ) / (2 * Real.logb 2 (N.val : ℝ)) ∧
+      ∀ i : Fin x.length,
+        c.eval DeMorgan.interpretation (BitString.indexBits i) 0 = x[i.val] :=
+  HardTruthTable.not_exists_deMorganCircuit_of_le_real_logb (by have := N.property; omega) hx
+
 /-! ### Library-level totality, `TFΣ₂^P`, and `APEPP` checks -/
 
 example : IsTotalSearch HardTruthTableSearch :=
