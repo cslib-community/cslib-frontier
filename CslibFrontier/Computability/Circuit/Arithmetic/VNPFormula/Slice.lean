@@ -328,30 +328,20 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
         · have := hdec.2.2 m₁ (by omega) (Finset.mem_Ico.1 hm₁).2
           have := (Finset.mem_Ico.1 hm₀).1
           omega
-      let F (c : SliceCfg W a b) : P :=
+      let F (a' b' : ℕ) (w' : W) (c : SliceCfg W a' b') : P :=
         if c.inBounds then
-          algebraMap K P (intervalRootInd c.l c.r c.Wint c.Wleaf a b w *
-            ∏ m ∈ Finset.Ico a b, intervalNodeWeight β c.l c.r c.Wint c.Wleaf m) *
-          ∏ i ∈ Finset.Icc a b, H (c.Wleaf i) 1
+          algebraMap K P (intervalRootInd c.l c.r c.Wint c.Wleaf a' b' w' *
+            ∏ m ∈ Finset.Ico a' b', intervalNodeWeight β c.l c.r c.Wint c.Wleaf m) *
+          ∏ i ∈ Finset.Icc a' b', H (c.Wleaf i) 1
         else 0
-      change ∑ c : SliceCfg W a b, F c = H w (b - a + 1)
+      change ∑ c : SliceCfg W a b, F a b w c = H w (b - a + 1)
       have hsplit_sum :
-          ∑ c : SliceCfg W a b, F c =
+          ∑ c : SliceCfg W a b, F a b w c =
             ∑ m₀ ∈ Finset.Ico a b,
               ∑ p : SliceCfg W a m₀ × SliceCfg W (m₀ + 1) b,
-                if p.1.inBounds ∧ p.2.inBounds then
-                  ∑ u : W, ∑ v : W,
-                    algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
-                    (algebraMap K P (intervalRootInd p.1.l p.1.r p.1.Wint p.1.Wleaf a m₀ u *
-                      ∏ m ∈ Finset.Ico a m₀,
-                        intervalNodeWeight β p.1.l p.1.r p.1.Wint p.1.Wleaf m) *
-                      ∏ i ∈ Finset.Icc a m₀, H (p.1.Wleaf i) 1) *
-                    (algebraMap K P
-                      (intervalRootInd p.2.l p.2.r p.2.Wint p.2.Wleaf (m₀ + 1) b v *
-                        ∏ m ∈ Finset.Ico (m₀ + 1) b,
-                          intervalNodeWeight β p.2.l p.2.r p.2.Wint p.2.Wleaf m) *
-                      ∏ i ∈ Finset.Icc (m₀ + 1) b, H (p.2.Wleaf i) 1)
-                else 0 := by
+                ∑ u : W, ∑ v : W,
+                  algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
+                    F a m₀ u p.1 * F (m₀ + 1) b v p.2 := by
         let glue (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
             (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b) : SliceCfg W a b :=
           { lOff := fun j =>
@@ -506,25 +496,15 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
             simp [show ¬(m < m₀) by omega, show m ≠ m₀ by omega]
         have hF_glue (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
             (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b) :
-            F (glue m₀ hm₀ cL cR) =
-              if cL.inBounds ∧ cR.inBounds then
-                ∑ u : W, ∑ v : W,
-                  algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
-                  (algebraMap K P (intervalRootInd cL.l cL.r cL.Wint cL.Wleaf a m₀ u *
-                    ∏ m ∈ Finset.Ico a m₀,
-                      intervalNodeWeight β cL.l cL.r cL.Wint cL.Wleaf m) *
-                    ∏ i ∈ Finset.Icc a m₀, H (cL.Wleaf i) 1) *
-                  (algebraMap K P (intervalRootInd cR.l cR.r cR.Wint cR.Wleaf (m₀ + 1) b v *
-                    ∏ m ∈ Finset.Ico (m₀ + 1) b,
-                      intervalNodeWeight β cR.l cR.r cR.Wint cR.Wleaf m) *
-                    ∏ i ∈ Finset.Icc (m₀ + 1) b, H (cR.Wleaf i) 1)
-              else 0 := by
+            F a b w (glue m₀ hm₀ cL cR) =
+              ∑ u : W, ∑ v : W,
+                algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
+                  F a m₀ u cL * F (m₀ + 1) b v cR := by
           have hm0 := Finset.mem_Ico.1 hm₀
           dsimp only [F]
           by_cases hB : cL.inBounds ∧ cR.inBounds
-          · rw [ite_eq_left_iff.2 fun h => absurd ((hglue_inBounds m₀ hm₀ cL cR).2 hB) h,
-              ite_eq_left_iff.2 fun h => absurd hB h]
-            obtain ⟨hBL, hBR⟩ := hB
+          · obtain ⟨hBL, hBR⟩ := hB
+            simp only [(hglue_inBounds m₀ hm₀ cL cR).2 ⟨hBL, hBR⟩, hBL, hBR, ↓reduceIte]
             have hroot_ab :
                 intervalRootInd (K := K) (glue m₀ hm₀ cL cR).l (glue m₀ hm₀ cL cR).r
                   (glue m₀ hm₀ cL cR).Wint (glue m₀ hm₀ cL cR).Wleaf a b w = 1 := by
@@ -638,26 +618,19 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
             simp only [Finset.sum_mul, map_sum, map_mul]
             refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
             ring
-          · rw [ite_eq_right_iff.2 fun h => absurd ((hglue_inBounds m₀ hm₀ cL cR).1 h) hB,
-              ite_eq_right_iff.2 fun h => absurd h hB]
+          · rw [ite_eq_right_iff.2 fun h => absurd ((hglue_inBounds m₀ hm₀ cL cR).1 h) hB]
+            by_cases hBL : cL.inBounds
+            · have hBR : ¬cR.inBounds := fun h => hB ⟨hBL, h⟩
+              simp [hBL, hBR]
+            · simp [hBL]
         have hF_sum_eq :
             (∑ m₀ ∈ Finset.Ico a b,
               ∑ p : SliceCfg W a m₀ × SliceCfg W (m₀ + 1) b,
-                if p.1.inBounds ∧ p.2.inBounds then
-                  ∑ u : W, ∑ v : W,
-                    algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
-                    (algebraMap K P (intervalRootInd p.1.l p.1.r p.1.Wint p.1.Wleaf a m₀ u *
-                      ∏ m ∈ Finset.Ico a m₀,
-                        intervalNodeWeight β p.1.l p.1.r p.1.Wint p.1.Wleaf m) *
-                      ∏ i ∈ Finset.Icc a m₀, H (p.1.Wleaf i) 1) *
-                    (algebraMap K P
-                      (intervalRootInd p.2.l p.2.r p.2.Wint p.2.Wleaf (m₀ + 1) b v *
-                        ∏ m ∈ Finset.Ico (m₀ + 1) b,
-                          intervalNodeWeight β p.2.l p.2.r p.2.Wint p.2.Wleaf m) *
-                      ∏ i ∈ Finset.Icc (m₀ + 1) b, H (p.2.Wleaf i) 1)
-                else 0) =
+                ∑ u : W, ∑ v : W,
+                  algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
+                    F a m₀ u p.1 * F (m₀ + 1) b v p.2) =
             ∑ x : Σ m₀ : Finset.Ico a b, SliceCfg W a m₀.val × SliceCfg W (m₀.val + 1) b,
-              F (glue x.1.val x.1.property x.2.1 x.2.2) := by
+              F a b w (glue x.1.val x.1.property x.2.1 x.2.2) := by
           rw [Fintype.sum_sigma, ← Finset.sum_attach (Finset.Ico a b)]
           refine Finset.sum_congr rfl fun m₀ _ => Finset.sum_congr rfl fun p _ =>
             (hF_glue m₀.val m₀.property p.1 p.2).symm
@@ -843,62 +816,18 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
       rw [hsplit_sum]
       have hfactor (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b) :
           (∑ p : SliceCfg W a m₀ × SliceCfg W (m₀ + 1) b,
-            if p.1.inBounds ∧ p.2.inBounds then
-              ∑ u : W, ∑ v : W,
-                algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
-                (algebraMap K P (intervalRootInd p.1.l p.1.r p.1.Wint p.1.Wleaf a m₀ u *
-                  ∏ m ∈ Finset.Ico a m₀,
-                    intervalNodeWeight β p.1.l p.1.r p.1.Wint p.1.Wleaf m) *
-                  ∏ i ∈ Finset.Icc a m₀, H (p.1.Wleaf i) 1) *
-                (algebraMap K P (intervalRootInd p.2.l p.2.r p.2.Wint p.2.Wleaf (m₀ + 1) b v *
-                  ∏ m ∈ Finset.Ico (m₀ + 1) b,
-                    intervalNodeWeight β p.2.l p.2.r p.2.Wint p.2.Wleaf m) *
-                  ∏ i ∈ Finset.Icc (m₀ + 1) b, H (p.2.Wleaf i) 1)
-            else 0) =
+            ∑ u : W, ∑ v : W,
+              algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
+                F a m₀ u p.1 * F (m₀ + 1) b v p.2) =
           ∑ u : W, ∑ v : W,
             algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
               H u (m₀ - a + 1) * H v (b - m₀) := by
         have hm0 := Finset.mem_Ico.1 hm₀
-        have hihL (u : W) := ih (m₀ - a) (by omega) a m₀ rfl hm0.1 u
-        have hihR (v : W) :
-            (∑ c : SliceCfg W (m₀ + 1) b,
-              if c.inBounds then
-                algebraMap K P (intervalRootInd c.l c.r c.Wint c.Wleaf (m₀ + 1) b v *
-                  ∏ m ∈ Finset.Ico (m₀ + 1) b,
-                    intervalNodeWeight β c.l c.r c.Wint c.Wleaf m) *
-                ∏ i ∈ Finset.Icc (m₀ + 1) b, H (c.Wleaf i) 1
-              else 0) = H v (b - m₀) := by
+        have hihL (u : W) : ∑ c : SliceCfg W a m₀, F a m₀ u c = H u (m₀ - a + 1) :=
+          ih (m₀ - a) (by omega) a m₀ rfl hm0.1 u
+        have hihR (v : W) : ∑ c : SliceCfg W (m₀ + 1) b, F (m₀ + 1) b v c = H v (b - m₀) := by
           have h := ih (b - (m₀ + 1)) (by omega) (m₀ + 1) b rfl (by omega) v
           rwa [show b - (m₀ + 1) + 1 = b - m₀ by omega] at h
-        have hrewrite (p : SliceCfg W a m₀ × SliceCfg W (m₀ + 1) b) :
-            (if p.1.inBounds ∧ p.2.inBounds then
-              ∑ u : W, ∑ v : W,
-                algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
-                (algebraMap K P (intervalRootInd p.1.l p.1.r p.1.Wint p.1.Wleaf a m₀ u *
-                  ∏ m ∈ Finset.Ico a m₀,
-                    intervalNodeWeight β p.1.l p.1.r p.1.Wint p.1.Wleaf m) *
-                  ∏ i ∈ Finset.Icc a m₀, H (p.1.Wleaf i) 1) *
-                (algebraMap K P (intervalRootInd p.2.l p.2.r p.2.Wint p.2.Wleaf (m₀ + 1) b v *
-                  ∏ m ∈ Finset.Ico (m₀ + 1) b,
-                    intervalNodeWeight β p.2.l p.2.r p.2.Wint p.2.Wleaf m) *
-                  ∏ i ∈ Finset.Icc (m₀ + 1) b, H (p.2.Wleaf i) 1)
-            else 0) =
-            ∑ u : W, ∑ v : W,
-              algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
-                (if p.1.inBounds then
-                  algebraMap K P (intervalRootInd p.1.l p.1.r p.1.Wint p.1.Wleaf a m₀ u *
-                    ∏ m ∈ Finset.Ico a m₀,
-                      intervalNodeWeight β p.1.l p.1.r p.1.Wint p.1.Wleaf m) *
-                  ∏ i ∈ Finset.Icc a m₀, H (p.1.Wleaf i) 1
-                else 0) *
-                (if p.2.inBounds then
-                  algebraMap K P (intervalRootInd p.2.l p.2.r p.2.Wint p.2.Wleaf (m₀ + 1) b v *
-                    ∏ m ∈ Finset.Ico (m₀ + 1) b,
-                      intervalNodeWeight β p.2.l p.2.r p.2.Wint p.2.Wleaf m) *
-                  ∏ i ∈ Finset.Icc (m₀ + 1) b, H (p.2.Wleaf i) 1
-                else 0) := by
-          by_cases h1 : p.1.inBounds <;> by_cases h2 : p.2.inBounds <;> simp [h1, h2]
-        simp_rw [hrewrite]
         rw [Finset.sum_comm]
         refine Finset.sum_congr rfl fun u _ => ?_
         rw [Finset.sum_comm]

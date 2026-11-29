@@ -752,32 +752,22 @@ theorem progHomog_eq_bilinear {N : ℕ} :
                 C (progC0 q (wires 1)) from homogeneousComponent_zero _]
             ring
           rw [hstep, ih (wires 1) hd, ih (wires 0) hd]
-          have hterm1 : C (progC0 q (wires 0)) *
-              (∑ a ∈ Finset.Ico 1 d, ∑ u : Wire N s, ∑ v : Wire N s,
-                C (progBeta q (wires 1) d a u v) * progHomog q u a * progHomog q v (d - a)) =
-              ∑ a ∈ Finset.Ico 1 d, ∑ u : Wire N (s + 1), ∑ v : Wire N (s + 1),
-                C (progC0 q (wires 0) * liftBeta (progBeta q) (wires 1) d a u v) *
-                  progHomog (q.gate ⟨.mul, wires⟩) u a *
-                  progHomog (q.gate ⟨.mul, wires⟩) v (d - a) := by
+          have hterm (c : K) (w₀ : Wire N s) :
+              C c *
+                (∑ a ∈ Finset.Ico 1 d, ∑ u : Wire N s, ∑ v : Wire N s,
+                  C (progBeta q w₀ d a u v) * progHomog q u a * progHomog q v (d - a)) =
+                ∑ a ∈ Finset.Ico 1 d, ∑ u : Wire N (s + 1), ∑ v : Wire N (s + 1),
+                  C (c * liftBeta (progBeta q) w₀ d a u v) *
+                    progHomog (q.gate ⟨.mul, wires⟩) u a *
+                    progHomog (q.gate ⟨.mul, wires⟩) v (d - a) := by
             rw [Finset.mul_sum]
             refine Finset.sum_congr rfl fun a _ => ?_
-            rw [← sum_liftBeta q ⟨.mul, wires⟩ (progBeta q) (wires 1) d a, Finset.mul_sum]
+            rw [← sum_liftBeta q ⟨.mul, wires⟩ (progBeta q) w₀ d a, Finset.mul_sum]
             refine Finset.sum_congr rfl fun u _ => ?_
             rw [Finset.mul_sum]
             refine Finset.sum_congr rfl fun v _ => by rw [map_mul]; ring
-          have hterm2 : C (progC0 q (wires 1)) *
-              (∑ a ∈ Finset.Ico 1 d, ∑ u : Wire N s, ∑ v : Wire N s,
-                C (progBeta q (wires 0) d a u v) * progHomog q u a * progHomog q v (d - a)) =
-              ∑ a ∈ Finset.Ico 1 d, ∑ u : Wire N (s + 1), ∑ v : Wire N (s + 1),
-                C (progC0 q (wires 1) * liftBeta (progBeta q) (wires 0) d a u v) *
-                  progHomog (q.gate ⟨.mul, wires⟩) u a *
-                  progHomog (q.gate ⟨.mul, wires⟩) v (d - a) := by
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun a _ => ?_
-            rw [← sum_liftBeta q ⟨.mul, wires⟩ (progBeta q) (wires 0) d a, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun u _ => ?_
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun v _ => by rw [map_mul]; ring
+          have hterm1 := hterm (progC0 q (wires 0)) (wires 1)
+          have hterm2 := hterm (progC0 q (wires 1)) (wires 0)
           have hterm3 : (∑ a ∈ Finset.Ico 1 d,
               progHomog q (wires 0) a * progHomog q (wires 1) (d - a)) =
               ∑ a ∈ Finset.Ico 1 d, ∑ u : Wire N (s + 1), ∑ v : Wire N (s + 1),
