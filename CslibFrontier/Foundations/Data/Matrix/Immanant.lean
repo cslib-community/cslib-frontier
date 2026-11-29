@@ -565,14 +565,6 @@ private theorem eval_one_predScaleHom {F : Type*} [CommSemiring F] {n : ℕ}
     simp only [predScaleHom, aeval_X]
     split_ifs <;> simp
 
-private theorem eval_one_rowScaleHom {F : Type*} [CommSemiring F] {n : ℕ} (i₀ : Fin n)
-    (P : MvPolynomial (Fin n × Fin n) F) : (rowScaleHom F i₀ P).eval 1 = P :=
-  eval_one_predScaleHom (fun p ↦ p.1 = i₀) P
-
-private theorem eval_one_colScaleHom {F : Type*} [CommSemiring F] {n : ℕ} (j₀ : Fin n)
-    (P : MvPolynomial (Fin n × Fin n) F) : (colScaleHom F j₀ P).eval 1 = P :=
-  eval_one_predScaleHom (fun p ↦ p.2 = j₀) P
-
 private theorem natDegree_predScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n : ℕ}
     (pred : Fin n × Fin n → Prop) [DecidablePred pred]
     (P : MvPolynomial (Fin n × Fin n) F) :
@@ -647,29 +639,12 @@ private theorem natDegree_predScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n :
       refine Finset.sum_congr rfl fun m hm ↦ by rw [hdeg0 m hm, pow_zero, mul_one]
     rw [hCeq, Polynomial.natDegree_C]
 
-private theorem natDegree_rowScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n : ℕ}
-    (i₀ : Fin n) (P : MvPolynomial (Fin n × Fin n) F) :
-    (rowScaleHom F i₀ P).natDegree = 0 ↔ ∀ j : Fin n, (i₀, j) ∉ P.vars := by
-  rw [rowScaleHom, natDegree_predScaleHom_eq_zero_iff]
-  exact ⟨fun h j ↦ h (i₀, j) rfl, fun h p hp ↦ by
-    rcases p with ⟨i, j⟩; dsimp at hp; subst hp; exact h j⟩
-
-private theorem natDegree_colScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n : ℕ}
-    (j₀ : Fin n) (P : MvPolynomial (Fin n × Fin n) F) :
-    (colScaleHom F j₀ P).natDegree = 0 ↔ ∀ i : Fin n, (i, j₀) ∉ P.vars := by
-  rw [colScaleHom, natDegree_predScaleHom_eq_zero_iff]
-  exact ⟨fun h i ↦ h (i, j₀) rfl, fun h p hp ↦ by
-    rcases p with ⟨i, j⟩; dsimp at hp; subst hp; exact h i⟩
-
 theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     (χ : Equiv.Perm (Fin n) → F) (hχ : ∀ τ, χ τ ≠ 0) :
     Irreducible (immanant (C ∘ χ) (Matrix.mvPolynomialX (Fin n) (Fin n) F)) := by
   classical
   set P := immanant (C ∘ χ) (Matrix.mvPolynomialX (Fin n) (Fin n) F)
   have hP_ne : P ≠ 0 := immanant_genericMatrix_ne_zero χ hχ
-  have hsum_eval : ∀ (f : Fin n → Fin n × Fin n →₀ ℕ) (p : Fin n × Fin n),
-      (∑ a : Fin n, f a) p = ∑ a : Fin n, f a p := fun f p ↦
-    map_sum (Finsupp.applyAddHom p : (Fin n × Fin n →₀ ℕ) →+ ℕ) f Finset.univ
   have hcoeff_perm : ∀ σ : Equiv.Perm (Fin n),
       P.coeff (∑ i : Fin n, Finsupp.single (i, σ i) 1) = χ σ := by
     intro σ
@@ -677,17 +652,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
         monomial (∑ i : Fin n, Finsupp.single (i, τ i) 1) (χ τ) by
       simp only [P, immanant, comp_apply, Matrix.mvPolynomialX_apply]
       refine Finset.sum_congr rfl fun τ _ ↦ ?_
-      have hprod : ∏ i : Fin n, (X (i, τ i) : MvPolynomial (Fin n × Fin n) F) =
-          monomial (∑ i : Fin n, Finsupp.single (i, τ i) 1) 1 := by
-        have h1 : ∀ s : Finset (Fin n),
-            ∏ i ∈ s, (X (i, τ i) : MvPolynomial (Fin n × Fin n) F) =
-            monomial (∑ i ∈ s, Finsupp.single (i, τ i) 1) 1 := fun s ↦ by
-          induction s using Finset.induction_on with
-          | empty => simp [monomial_zero']
-          | insert a s ha ih =>
-            rw [Finset.prod_insert ha, Finset.sum_insert ha, ih, X, monomial_mul_monomial, one_mul]
-        exact h1 Finset.univ
-      rw [hprod, C_mul_monomial, mul_one]]
+      simp [monomial_sum_index, X, C_mul']]
     rw [coeff_sum, Finset.sum_eq_single σ]
     · simp [coeff_monomial]
     · intro τ _ hτσ
@@ -697,7 +662,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
         apply hτσ
         ext i
         have hi := congrArg (fun m : Fin n × Fin n →₀ ℕ ↦ m (i, τ i)) heq
-        rw [hsum_eval, hsum_eval] at hi
+        rw [Finsupp.finsetSum_apply, Finsupp.finsetSum_apply] at hi
         have hl : ∑ a : Fin n, (Finsupp.single (a, τ a) 1 : Fin n × Fin n →₀ ℕ) (i, τ i) = 1 := by
           rw [Finset.sum_eq_single i]
           · simp
@@ -817,7 +782,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     exact hχ σ
   obtain ⟨mA, hmA, mB, hmB, hadd⟩ := Finset.mem_add.mp (support_mul A B hmσ_supp)
   have hmσ_entry : mσ (i₁, j₂) = 1 := by
-    rw [hsum_eval]
+    rw [Finsupp.finsetSum_apply]
     rw [Finset.sum_eq_single i₁]
     · simp [σ]
     · intro a _ hai; simp [hai]
