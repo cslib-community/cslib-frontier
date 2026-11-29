@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.BigOperators
@@ -90,17 +91,6 @@ theorem greaterThanBits_snoc {n : ℕ} (x y : BitString n) (a b : Bool) :
 
 /-! ### The hard distribution `μ_n` for Greater-Than -/
 
-/-- A Bernoulli PMF on `Bool` returning `true` with probability `p ≤ 1` and `false` with `1 - p`. -/
-private noncomputable def bernoulliPMF (p : ℝ≥0) (hp : p ≤ 1) : PMF Bool :=
-  PMF.ofFintype (fun b => if b then (p : ℝ≥0∞) else ((1 - p : ℝ≥0) : ℝ≥0∞)) (by
-    rw [Fintype.sum_bool]
-    simp only [↓reduceIte, Bool.false_eq_true, ← ENNReal.coe_add, add_tsub_cancel_of_le hp,
-      ENNReal.coe_one])
-
-private theorem bernoulliPMF_apply (p : ℝ≥0) (hp : p ≤ 1) (b : Bool) :
-    bernoulliPMF p hp b = if b then (p : ℝ≥0∞) else ((1 - p : ℝ≥0) : ℝ≥0∞) :=
-  PMF.ofFintype_apply _ b
-
 /-- The distribution on `BitString (m + 1) × BitString (m + 1)` where the most significant bits
 are opposite uniform bits `(w, !w)` and the lower `m` bits are independent uniform strings. -/
 noncomputable def gtDiffMSB (m : ℕ) : PMF (BitString (m + 1) × BitString (m + 1)) :=
@@ -112,9 +102,10 @@ noncomputable def gtDiffMSB (m : ℕ) : PMF (BitString (m + 1) × BitString (m +
 noncomputable def greaterThanDistSucc : (m : ℕ) → PMF (BitString (m + 1) × BitString (m + 1))
   | 0 => gtDiffMSB 0
   | m + 1 =>
-    let p : ℝ≥0 := ((m + 2 : ℕ) : ℝ≥0)⁻¹
-    let hp : p ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2))
-    (bernoulliPMF p hp).bind fun isTop =>
+    let p : Set.Icc (0 : ℝ) 1 :=
+      ⟨((m + 2 : ℕ) : ℝ)⁻¹, inv_nonneg.mpr (Nat.cast_nonneg _),
+        inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2))⟩
+    (Cslib.Probability.PMF.coin p).bind fun isTop =>
       if isTop then gtDiffMSB (m + 1)
       else (PMF.uniformOfFintype Bool).bind fun z =>
         (greaterThanDistSucc m).map fun ⟨x', y'⟩ =>
@@ -198,18 +189,10 @@ private theorem greaterThanDistSucc_succ_apply_snoc (m : ℕ) (x' y' : BitString
         ((2 * (m + 2) * 2 ^ (m + 1) * 2 ^ (m + 1) : ℕ) : ℝ≥0∞)⁻¹ := by
   classical
   rw [greaterThanDistSucc, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  simp only [↓reduceIte, Bool.false_eq_true, bernoulliPMF_apply]
-  have hp_lt : ((m + 2 : ℕ) : ℝ≥0)⁻¹ ≤ 1 :=
-    inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2))
-  have h1sub : (1 - ((m + 2 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) = ((m + 1 : ℕ) : ℝ≥0) / ((m + 2 : ℕ) : ℝ≥0) := by
-    have hm : ((m + 2 : ℕ) : ℝ≥0) ≠ 0 := by positivity
-    rw [tsub_eq_iff_eq_add_of_le hp_lt, eq_comm]
-    calc
-      ((m + 1 : ℕ) : ℝ≥0) / ((m + 2 : ℕ) : ℝ≥0) + ((m + 2 : ℕ) : ℝ≥0)⁻¹
-        = (((m + 1 : ℕ) : ℝ≥0) + 1) / ((m + 2 : ℕ) : ℝ≥0) := by
-            rw [inv_eq_one_div, add_div]
-      _ = ((m + 2 : ℕ) : ℝ≥0) / ((m + 2 : ℕ) : ℝ≥0) := by push_cast; ring_nf
-      _ = 1 := div_self hm
+  simp only [↓reduceIte, Bool.false_eq_true, Cslib.Probability.PMF.coin_apply]
+  have h1sub : (1 - ((m + 2 : ℕ) : ℝ)⁻¹ : ℝ) = ((m + 1 : ℕ) : ℝ) / ((m + 2 : ℕ) : ℝ) := by
+    have hm : ((m + 2 : ℕ) : ℝ) ≠ 0 := by positivity
+    field_simp [hm]; push_cast; ring
   have hsame :
       ((PMF.uniformOfFintype Bool).bind fun z =>
           (greaterThanDistSucc m).map fun q =>
@@ -249,11 +232,11 @@ private theorem greaterThanDistSucc_succ_apply_snoc (m : ℕ) (x' y' : BitString
     simp only [hmap, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
     cases a <;> cases b <;> simp
   rw [gtDiffMSB_apply_snoc, hsame, h1sub]
-  have hcoe_inv : ((((m + 2 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) = ((m + 2 : ℕ) : ℝ≥0∞)⁻¹ := by
-    rw [ENNReal.coe_inv (by positivity), ENNReal.coe_natCast]
-  have hcoe_div : ((((m + 1 : ℕ) : ℝ≥0) / ((m + 2 : ℕ) : ℝ≥0) : ℝ≥0) : ℝ≥0∞) =
+  have hcoe_inv : ENNReal.ofReal (((m + 2 : ℕ) : ℝ)⁻¹) = ((m + 2 : ℕ) : ℝ≥0∞)⁻¹ := by
+    rw [ENNReal.ofReal_inv_of_pos (by positivity), ENNReal.ofReal_natCast]
+  have hcoe_div : ENNReal.ofReal (((m + 1 : ℕ) : ℝ) / ((m + 2 : ℕ) : ℝ)) =
       ((m + 1 : ℕ) : ℝ≥0∞) / ((m + 2 : ℕ) : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (by positivity), ENNReal.coe_natCast, ENNReal.coe_natCast]
+    rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
   rw [hcoe_inv, hcoe_div]
   cases a <;> cases b <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.not_false, Bool.not_true,
     mul_zero, zero_add, add_zero]
@@ -273,26 +256,21 @@ private theorem greaterThanDistSucc_succ_apply_snoc (m : ℕ) (x' y' : BitString
 `Fin.castSucc`. -/
 private theorem uniform_fin_succ_eq_bernoulli (m : ℕ) :
     PMF.uniformOfFintype (Fin (m + 2)) =
-      (bernoulliPMF (((m + 2 : ℕ) : ℝ≥0)⁻¹)
-          (inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2)))).bind fun isTop =>
+      (Cslib.Probability.PMF.coin ⟨((m + 2 : ℕ) : ℝ)⁻¹,
+          inv_nonneg.mpr (Nat.cast_nonneg _),
+          inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2))⟩).bind fun isTop =>
         if isTop then PMF.pure (Fin.last (m + 1))
         else (PMF.uniformOfFintype (Fin (m + 1))).map Fin.castSucc := by
   classical
   ext i
   rw [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.bind_apply, tsum_fintype,
     Fintype.sum_bool]
-  simp only [↓reduceIte, Bool.false_eq_true, bernoulliPMF_apply, PMF.pure_apply]
-  have h1sub : (1 - ((m + 2 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) = ((m + 1 : ℕ) : ℝ≥0) / ((m + 2 : ℕ) : ℝ≥0) := by
-    have hm : ((m + 2 : ℕ) : ℝ≥0) ≠ 0 := by positivity
-    rw [tsub_eq_iff_eq_add_of_le
-      (inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2))), eq_comm]
-    calc
-      ((m + 1 : ℕ) : ℝ≥0) / ((m + 2 : ℕ) : ℝ≥0) + ((m + 2 : ℕ) : ℝ≥0)⁻¹
-        = (((m + 1 : ℕ) : ℝ≥0) + 1) / ((m + 2 : ℕ) : ℝ≥0) := by rw [inv_eq_one_div, add_div]
-      _ = ((m + 2 : ℕ) : ℝ≥0) / ((m + 2 : ℕ) : ℝ≥0) := by push_cast; ring_nf
-      _ = 1 := div_self hm
-  rw [h1sub, ENNReal.coe_inv (by positivity), ENNReal.coe_div (by positivity),
-    ENNReal.coe_natCast, ENNReal.coe_natCast]
+  simp only [↓reduceIte, Bool.false_eq_true, Cslib.Probability.PMF.coin_apply, PMF.pure_apply]
+  have h1sub : (1 - ((m + 2 : ℕ) : ℝ)⁻¹ : ℝ) = ((m + 1 : ℕ) : ℝ) / ((m + 2 : ℕ) : ℝ) := by
+    have hm : ((m + 2 : ℕ) : ℝ) ≠ 0 := by positivity
+    field_simp [hm]; push_cast; ring
+  rw [h1sub, ENNReal.ofReal_inv_of_pos (by positivity), ENNReal.ofReal_div_of_pos (by positivity),
+    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
   refine Fin.lastCases ?_ (fun j => ?_) i
   · have hcast :
         ((PMF.uniformOfFintype (Fin (m + 1))).map Fin.castSucc) (Fin.last (m + 1)) = 0 := by
