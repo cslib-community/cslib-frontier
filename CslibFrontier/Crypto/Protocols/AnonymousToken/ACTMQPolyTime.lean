@@ -578,12 +578,6 @@ private theorem isOraclePPTOn_clawReductionHandlerWord {M' : Type} {encM' : M' �
   simpa only [clawReductionHandlerWord, bind_pure_comp, Function.comp_def] using
     hquery.map_with hpost
 
-private theorem length_encList_append_singleton {α : Type} (enc : α ↪ List Bool)
-    (l : List α) (x : α) :
-    (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
-  rw [encList_append, encList_cons, encList_nil, List.append_nil]
-  enc_len
-
 private theorem mem_support_clawReductionHandlerWord_length_le
     {M' : Type} {encM' : M' ↪ List Bool} (D : Decoder encM') (S : WordSignatureScheme)
     {sigBound : ℕ → ℕ → ℕ}

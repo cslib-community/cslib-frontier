@@ -120,6 +120,14 @@ abbrev encPayloadLogOf {Message : Type} (encM : Message ↪ List Bool) :
     List (Payload Message (List Bool) × List Bool) ↪ List Bool :=
   encList (encPayloadLogEntryOf encM)
 
+/-- Appending one element to a framed list adds `2 * (enc x).length + 1` bits to its encoding
+length. -/
+theorem length_encList_append_singleton {α : Type} (enc : α ↪ List Bool)
+    (l : List α) (x : α) :
+    (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
+  rw [encList_append, encList_cons, encList_nil, List.append_nil]
+  enc_len
+
 section ExecutionEncoding
 
 variable {Message : Type}
@@ -1458,8 +1466,7 @@ theorem mem_support_noteForgerHandlerWordOf_length_le {sigBound : ℕ → ℕ �
     obtain ⟨sig, -, rfl⟩ := by
       simpa only [OracleComp.supportWith_map, Set.mem_image, OracleComp.supportWith_pure,
         Set.mem_singleton_iff, exists_eq_right] using hres
-    simp only [encRequestLog, encList_append, encList_cons, encList_nil, List.length_append,
-      List.length_nil, length_frame]
+    simp only [encRequestLog, length_encList_append_singleton]
     omega
   · simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hres
     subst hres
@@ -1633,16 +1640,6 @@ private theorem isOraclePPTOn_noteForgerHandlerWord (sigBound : ℕ → ℕ → 
       (encPayloadOf_opening_polyTime encCreditNote hout)))).prod
       (encCreditNote_refund_polyTime hnote))
   exact isOraclePPTOn_noteForgerHandlerWordOf hsigBound haccept htarget
-
-/-- Execution phase of `noteForgerWord`, running `A n keys` under `noteForgerHandlerWord`. -/
-def noteForgerRun (sigBound : ℕ → ℕ → ℕ)
-    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
-    (tag : List Bool → ℕ → List Bool) (S : WordSignatureScheme)
-    (A : WordExtractedAdversary) (n : ℕ) (keys : List Bool) :
-    WordOracleComp Unit
-      (List Bool ×
-        List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))) :=
-  noteForgerRunOf (noteForgerHandlerWord sigBound com tag S) A n keys
 
 /-- Word-level semantic note-forgery reduction corresponding to `Conservation.noteForger`: runs
 `A` against `noteForgerHandlerWord` and extracts the first uncertified spend note via
