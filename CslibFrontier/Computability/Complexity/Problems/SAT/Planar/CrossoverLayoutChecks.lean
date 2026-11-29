@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutData
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Geometry
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
@@ -75,7 +76,10 @@ theorem drawing_sizes : clausePositions.length = 74 ∧ incidenceRoutes.length =
 
 /-- Every literal incidence appears exactly once in the route list. -/
 theorem incidenceEndpoints_nodup :
-    (incidenceRoutes.map fun e => (e.1, e.2.1)).Nodup := by decide +kernel
+    (incidenceRoutes.map fun e => (e.1, e.2.1)).Nodup := by
+  rw [incidenceRoutes_cover]
+  simpa only [List.map_map, Function.comp_def] using
+    List.nodup_flatMap_zipIdx_map (l := splitFormula) (f := List.map Prod.fst) (by decide +kernel)
 
 private theorem variablePositions_nodup : (splitVariables.map variablePosition).Nodup :=
   by decide +kernel
