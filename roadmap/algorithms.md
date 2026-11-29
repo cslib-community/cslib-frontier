@@ -85,9 +85,9 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   PPAD-completeness of computing mixed Nash equilibria of finite games.
 - **Bimatrix games and Lemke–Howson** ([#3391](https://github.com/cslib-community/cslib-frontier/issues/3391)): extending the Lemke–Howson parity argument to degenerate bimatrix games by lexicographic perturbation; the Lemke–Howson path as a standalone algorithm; the Savani–von Stengel exponential lower bound.
 - **Equilibrium concepts and dynamics:** last-iterate convergence of no-regret dynamics; bandit feedback and sampled play; convergence time of better-response dynamics in potential games.
-- **Price of anarchy:** Wardrop equilibrium existence and essential uniqueness for continuous nondecreasing latencies (Beckmann's convex potential); worst-case networks for latency classes without the constant functions (parallel links and unions of paths); the M/M/1 and M/G/1 delay bounds (Roughgarden 2003); Braess's paradox.
-- **Price of stability and potential games:** the tight price of stability of affine congestion games below `2`, and sharper general-`k` undirected and weighted network-design price-of-stability bounds.
-  Strong Nash equilibria of fair cost-sharing games: their existence in special network classes (Epstein–Feldman–Mansour 2009) and a network without one; the Monderer–Shapley characterization of potential games as congestion games.
+- **Price of anarchy:** general worst-case network theorems for latency classes without constant functions (diverse classes on parallel links and arbitrary standard inhomogeneous classes on unions of paths, Roughgarden 2003, Theorems 4.5 and 4.9).
+- **Price of stability and potential games:** matching `1 + 1 / √3` asymptotic lower bound for unweighted affine congestion games (the `1 + 1 / √3` upper bound and two-player `4 / 3` lower bound are in `Congestion/Stability.lean`), and sharper general-`k` undirected and weighted network-design price-of-stability bounds.
+  Strong Nash equilibria of fair cost-sharing games: existence in broader network classes beyond asymmetric parallel links, such as series-parallel graphs (Epstein–Feldman–Mansour 2009); the Monderer–Shapley characterization of potential games as congestion games.
 
 ### Mechanism design ([#2947](https://github.com/cslib-community/cslib-frontier/issues/2947))
 
@@ -126,8 +126,7 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
   Instantiate both directions for concrete relations such as DNF assignments.
 - **Approximate counting of matchings and permanents:** randomized approximate counting for matchings and permanents of nonnegative rational matrices through explicit mixing and reduction theorems.
   Reuse the coupling and expander APIs and connect to the separate Stockmeyer oracle-counting track where their hypotheses agree.
-- **Permanent bounds:** extensions of Brégman's upper bound to nonnegative real matrices (for example Soules 2000).
-  The van der Waerden lower bound for doubly stochastic matrices (Egorychev–Falikman, or Gurvits's capacity proof), the Kahn–Lovász bound for perfect matchings of general graphs, and their use in approximate-counting analyses.
+- **Permanent bounds:** use the formalized permanent inequalities (`CslibFrontier/Foundations/Combinatorics/VanDerWaerden.lean`, `SoulesPermanent.lean`, `KahnLovasz.lean` and `Bregman.lean`) in approximate-counting analyses, and characterize equality cases beyond uniform matrices and block-diagonal 0/1 matrices.
 
 ### Constructive probabilistic methods
 
