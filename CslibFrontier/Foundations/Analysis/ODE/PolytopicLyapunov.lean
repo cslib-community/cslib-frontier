@@ -27,8 +27,9 @@ is linear in `A`, so the set of matrices that satisfy it is convex: if it holds 
 `A₁, …, A_N` of a polytope, it holds on their whole convex hull
 (`Matrix.posSemidef_lyapunov_of_mem_convexHull`). This is the vertex rule for a common quadratic
 Lyapunov function (Boyd, El Ghaoui, Feron and Balakrishnan, *Linear Matrix Inequalities in System
-and Control Theory*, SIAM 1994, §5.1, quadratic stability of polytopic linear differential
-inclusions; the locator is cited from memory).
+and Control Theory*, SIAM 1994, checked: §5.1, eq. (5.8), p. 62, quadratic stability of a
+polytopic LDI; §5.1.3, eq. (5.20), pp. 66–67, the decay-rate condition
+`Aᵢᵀ P + P Aᵢ + 2 α P ≤ 0` at the vertices, with `‖x t‖ ≤ e^{-α t} κ(P)^{1/2} ‖x 0‖` on p. 66).
 
 Along any solution of the **time-varying** system `ẋ (t) = A (t) x (t)` whose matrix satisfies
 the decay inequality at every `t ≥ 0`, the energy `V = xᵀ P x` has right derivative
