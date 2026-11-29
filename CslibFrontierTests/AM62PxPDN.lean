@@ -23,12 +23,13 @@ revised October 2025), written as netlist text that `Cslib.Electrical.Text.parse
 checked by the kernel (`decide +kernel`). Every certificate below was produced by an untrusted
 exact generator.
 
-**Scope.** Two different netlists carry the two results. The flattened baseline `pdnText`, one
-branch per capacitor (49 states), is certified **stable** (`pdn_guarantee`). The three impedance
-bounds of the banded target (`lump_impedance_le`) are about the separately parsed **lumped**
-netlist `lumpText` (9 states), in which each group of identical capacitors is one branch. This
-file does not prove that the two netlists have the same port impedance, so the banded
-certificate covers `lumpText`, not `pdnText`.
+**Scope.** Both results are about the flattened baseline `pdnText`, one branch per capacitor
+(49 states): it is certified **stable** (`pdn_guarantee`), and it **meets the banded target**,
+with the three impedance bounds of `pdn_impedance_le`. The band certificates themselves are
+checked on the separately parsed **lumped** netlist `lumpText` (9 states, `lump_impedance_le`),
+in which each group of identical capacitors is one branch; the parallel sum proves that the two
+netlists have the same port impedance on the bands (`impedance_pdn_eq`), which carries the
+bounds over to `pdnText`.
 
 ## The target (SPRAC76H, Table 7-9, p. 37)
 
