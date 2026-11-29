@@ -165,6 +165,38 @@ theorem step?_eq_some_iff (M : CountingAuxPDA k Symbol StackSym State)
   simp only [step?, Option.bind_eq_some_iff, List.getElem?_eq_some_iff]
   exact ⟨fun ⟨_, ⟨h, rfl⟩, hact⟩ => ⟨h, hact⟩, fun ⟨h, hact⟩ => ⟨_, ⟨h, rfl⟩, hact⟩⟩
 
+/-- If every configuration offers at most one occurrence, any two complete traces from
+the same configuration have the same occurrence list. -/
+theorem runBranch_unique_of_actions_length_le_one (M : CountingAuxPDA k Symbol StackSym State)
+    (hdet : ∀ cfg : AuxPDA.Cfg k Symbol StackSym State input, (M.actions cfg).length ≤ 1)
+    {cfg x y : AuxPDA.Cfg k Symbol StackSym State input} {first second : List ℕ}
+    (hx : M.runBranch cfg first = some x) (hy : M.runBranch cfg second = some y)
+    (hxh : x.Halted) (hyh : y.Halted) : first = second := by
+  induction first generalizing cfg second with
+  | nil =>
+    have he : cfg = x := Option.some.inj hx
+    subst cfg
+    by_cases hs : second = []
+    · exact hs.symm
+    · simp [M.runBranch_of_halted hxh, hs] at hy
+  | cons i rest ih =>
+    obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp hx
+    cases second with
+    | nil =>
+      have he : cfg = y := Option.some.inj hy
+      subst cfg
+      simp [M.step?_of_halted hyh] at hstep
+    | cons j tail =>
+      obtain ⟨next', hstep', htail⟩ := Option.bind_eq_some_iff.mp hy
+      have hi := ((M.step?_eq_some_iff _ _ _).mp hstep).choose
+      have hj := ((M.step?_eq_some_iff _ _ _).mp hstep').choose
+      have hle := hdet cfg
+      have he : i = j := by omega
+      subst j
+      rw [hstep] at hstep'
+      cases Option.some.inj hstep'
+      exact congrArg (List.cons i) (ih hrest htail)
+
 /-- Before halting, an unlabelled `toAuxPDA` step is precisely a valid occurrence index. -/
 theorem step_toAuxPDA_iff (M : CountingAuxPDA k Symbol StackSym State)
     {cfg next : AuxPDA.Cfg k Symbol StackSym State input} (hrun : ¬cfg.Halted) :
