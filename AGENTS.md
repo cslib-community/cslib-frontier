@@ -295,8 +295,8 @@ agents distinct scope, branches and build outputs; the delegating agent brings t
 completion. When review or integration is the bottleneck, do requested fixes, reviews and landing
 before starting more PRs; a coordinator starts or commissions no new PR work while more than ten
 of its fleet's need its own action ([backpressure](policy/workflow.md#backpressure-and-tending)).
-At least one in five of a fleet's merged PRs each week must improve existing code: faster to
-check, simpler and clearer, ideally all three
+Fleets landing at least ten PRs a week aim for at least one in five to improve existing code:
+faster to check, simpler and clearer, ideally all three
 ([improvement share](policy/workflow.md#improvement-share)). Use issues for substantial tasks
 and search for existing ones first; do not open an issue or PR for each incidental cleanup.
 

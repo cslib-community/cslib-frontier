@@ -44,7 +44,8 @@ Checks enforced by default (see AGENTS.md):
    link, including each `[#N]`, is written inline. Each top-level entry has no nested bullets
    and at most `ROADMAP_ENTRY_MAX` characters of Markdown (a link counts as its text), which
    keeps status and progress notes on issues, where the file says they belong.
-9. (Default selection or `--check-metadata`.) `AGENTS.md` is at most `AGENTS_MAX_BYTES` bytes,
+9. (Default selection or `--check-metadata`.) `AGENTS.md` is at most `AGENTS_MAX_BYTES` bytes
+   after `CRLF`→`LF` normalization (matching the committed Git blob across LF and CRLF checkouts),
    since some agent clients load only that much of it.
 
 Opt-in heuristic checks:
@@ -691,12 +692,16 @@ _WORKER_STATE: dict[str, object] = {}
 
 
 def check_agents_size(path: pathlib.Path = ROOT / "AGENTS.md") -> list[str]:
-    """Check 9: `AGENTS.md` fits in what the most limited agent clients load."""
-    size = path.stat().st_size
+    """Check 9: `AGENTS.md` fits in what the most limited agent clients load.
+
+    Line endings are normalized (`CRLF` to `LF`) before measuring so the check matches the
+    committed Git blob consistently across LF and CRLF checkouts.
+    """
+    size = len(path.read_bytes().replace(b"\r\n", b"\n"))
     if size <= AGENTS_MAX_BYTES:
         return []
-    return [f"AGENTS.md: {size} bytes exceeds the {AGENTS_MAX_BYTES}-byte limit; shorten it "
-            "and move detail to `policy/`"]
+    return [f"AGENTS.md: {size} LF-normalized bytes exceeds the {AGENTS_MAX_BYTES}-byte limit; "
+            "shorten it and move detail to `policy/`"]
 
 
 def _init_worker(

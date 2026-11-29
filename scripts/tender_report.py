@@ -4,12 +4,13 @@
 Usage: python3 scripts/tender_report.py [--pr N ...] [--json] [--jobs 4] [--repo OWNER/NAME]
        python3 scripts/tender_report.py --share [--days 7] [--ref origin/main] [--json]
 
-`--share` instead reports each author's improvement share
+`--share` instead prints an advisory, title-based per-author proxy for the improvement share
 ([policy/workflow.md](../policy/workflow.md#improvement-share)) from local Git history, without
 REST calls: of the commits on `--ref`'s first-parent history in the last `--days` days, how many
-have a `refactor`, `perf` or `style` title. Squash merges record the PR author, so a shared
-account reports its fleets together. Authors below one in five with at least ten merges are
-flagged. Fetch first; a stale `--ref` gives a stale count.
+have a `refactor`, `perf` or `style` title prefix. Because squash merges record only the Git author
+display name and titles do not verify improvement evidence, a shared account combines its fleets
+and the output is strictly advisory (not a gate). Authors with at least ten merges and a proxy
+share below one in five are noted. Fetch first; a stale `--ref` gives a stale count.
 
 Read-only: it never comments, queues, pushes or restacks. It reads each open non-draft PR's
 timeline (comments, submitted reviews, pushes, base changes and merge-queue events) through the
@@ -76,7 +77,7 @@ TITLE_TYPE = re.compile(r"(\w+)(?:\([^)]*\))?!?:")
 
 
 def improvement_share(log: str) -> list[dict]:
-    """Tally `author<TAB>subject` lines into each author's merges and improvements."""
+    """Tally `author<TAB>subject` lines into an advisory title-based per-author proxy."""
     counts: dict[str, list[int]] = {}
     for line in log.splitlines():
         author, _, subject = line.partition("\t")
@@ -93,10 +94,20 @@ def improvement_share(log: str) -> list[dict]:
 
 
 def render_share(rows: list[dict], ref: str, days: int) -> str:
-    out = [f"# Improvement share on `{ref}` over the last {days} days", "",
-           "| Author | Merged | Improvements | Share | |", "|---|---:|---:|---:|---|"]
+    out = [
+        f"# Advisory improvement-share proxy on `{ref}` over the last {days} days",
+        "",
+        "Advisory, title-based per-author proxy only: groups by Git author display name "
+        "(combining fleets on a shared account) and counts `refactor`/`perf`/`style` title "
+        "prefixes without verifying improvement evidence. Authors with fewer than "
+        f"{SHARE_EXEMPT_BELOW} merges are exempt.",
+        "",
+        "| Author | Merged | Title-matched | Share | Advisory |",
+        "|---|---:|---:|---:|---|",
+    ]
     out += [f"| {gr.markdown_cell(r['author'])} | {r['merged']} | {r['improvements']} | "
-            f"{100 * r['improvements'] // r['merged']}% | {'below one in five' if r['below'] else ''} |"
+            f"{100 * r['improvements'] // r['merged']}% | "
+            f"{'proxy below one in five' if r['below'] else ''} |"
             for r in rows]
     return "\n".join(out)
 
@@ -442,7 +453,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-remaining", type=int, default=gr.MIN_REMAINING,
                         help="refuse to start below this many REST calls left")
     parser.add_argument("--share", action="store_true",
-                        help="report each author's improvement share from local Git history")
+                        help="print an advisory title-based per-author improvement-share proxy "
+                             "from local Git history")
     parser.add_argument("--days", type=int, default=7, help="window for --share (default 7)")
     parser.add_argument("--ref", default="origin/main", help="history for --share")
     args = parser.parse_args(argv)
@@ -457,7 +469,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"tender_report: cannot read `{args.ref}`: {error}", file=sys.stderr)
             return 2
         rows = improvement_share(log)
-        print(json.dumps(rows, indent=2) if args.json else render_share(rows, args.ref, args.days))
+        if args.json:
+            payload = {
+                "advisory": True,
+                "basis": "title-based per-author proxy (combines fleets on a shared account; "
+                         "does not verify improvement evidence)",
+                "ref": args.ref,
+                "days": args.days,
+                "exempt_below": SHARE_EXEMPT_BELOW,
+                "authors": rows,
+            }
+            print(json.dumps(payload, indent=2))
+        else:
+            print(render_share(rows, args.ref, args.days))
         return 0
     gh = gr.GitHub(args.repo)
     try:

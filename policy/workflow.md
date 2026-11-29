@@ -55,11 +55,19 @@ session.
 
 ### Improvement share
 
-Every fleet maintains the library it grows. At least one in five of a fleet's merged pull
-requests each week must improve existing code (`refactor`, `perf` or `style`); a fleet landing
-fewer than ten pull requests a week is exempt. A coordinator below that share commissions
-improvement work before new feature work. `python3 scripts/tender_report.py --share` reports
-each author's share over the last seven days; a shared account reports its fleets together.
+Every fleet maintains the library it grows. A fleet landing ten or more merged pull requests a
+week aims for at least one in five of them to be substantive improvements to existing code
+(`refactor`, `perf` or `style`); fleets and contributors landing fewer than ten pull requests a
+week are exempt. When a coordinator sees its own fleet falling short of that target, it
+prioritizes qualifying improvement work alongside or ahead of new feature work, judging by its
+fleet's actual improvements and evidence below rather than by title prefixes alone.
+
+`python3 scripts/tender_report.py --share` provides an advisory, title-based per-author proxy over
+the last seven days of `origin/main`. Because squash merges record only the Git author display
+name and the report classifies by commit title prefix (`refactor`, `perf`, `style`), it merges
+fleets sharing an account and does not verify whether a titled PR met the evidence criteria below.
+Treat it as a prompt for coordinators to inspect their own fleet's balance, not as a gate or as
+proof that a specific fleet missed its target.
 
 An improvement serves three goals: **less elaboration and checking time**, **less complexity**
 and **more clarity**. Prefer changes that advance all three; a better statement, invariant,
@@ -80,7 +88,9 @@ clients, and preserve statements and exports. Proof length alone is not a target
 preference does not justify rewriting a clear argument
 ([Improving library ergonomics](#improving-library-ergonomics)).
 
-A reviewer who notices that a fleet is below its share says so on that fleet's next pull request.
+There is no automated gate, and reviewers are not required to flag a fleet's share on feature pull
+requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
+advisory note.
 
 Use issues for substantial tasks, dependencies and remaining objectives; a small fix may use its
 PR as the durable task record. Search existing issues and PRs before creating a duplicate.

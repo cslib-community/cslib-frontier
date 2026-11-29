@@ -814,6 +814,28 @@ class AgentsSizeTests(unittest.TestCase):
             self.assertIn("exceeds", check_hygiene.check_agents_size(path)[0])
         self.assertEqual(check_hygiene.check_agents_size(), [])
 
+    def test_agents_md_limit_normalizes_crlf_checkouts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "AGENTS.md"
+            # Exactly AGENTS_MAX_BYTES in LF across 512 lines, but 33,280 raw bytes with CRLF.
+            lf_at_limit = (b"a" * 63 + b"\n") * (check_hygiene.AGENTS_MAX_BYTES // 64)
+            self.assertEqual(len(lf_at_limit), check_hygiene.AGENTS_MAX_BYTES)
+            crlf_at_limit = lf_at_limit.replace(b"\n", b"\r\n")
+            self.assertGreater(len(crlf_at_limit), check_hygiene.AGENTS_MAX_BYTES)
+            path.write_bytes(crlf_at_limit)
+            self.assertEqual(check_hygiene.check_agents_size(path), [])
+
+            # One byte past the LF limit still fails under CRLF.
+            path.write_bytes(crlf_at_limit + b"x")
+            self.assertIn("exceeds", check_hygiene.check_agents_size(path)[0])
+
+            # A CRLF checkout of the repository's own AGENTS.md also passes.
+            repo_lf = (check_hygiene.ROOT / "AGENTS.md").read_bytes().replace(b"\r\n", b"\n")
+            repo_crlf = repo_lf.replace(b"\n", b"\r\n")
+            self.assertGreater(len(repo_crlf), check_hygiene.AGENTS_MAX_BYTES)
+            path.write_bytes(repo_crlf)
+            self.assertEqual(check_hygiene.check_agents_size(path), [])
+
 
 if __name__ == "__main__":
     unittest.main()
