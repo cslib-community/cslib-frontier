@@ -14,8 +14,10 @@ public import Mathlib.Topology.Path
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
 import CslibFrontier.Foundations.Geometry.Polygonal.SampledRoute
 import CslibFrontier.Foundations.Topology.FirstContact
+import Mathlib.Analysis.Convex.Between
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Analysis.Normed.Module.Convex
+import Mathlib.Analysis.Normed.Module.Ray
 
 /-!
 # Simultaneous vertex-disk cuts for continuous graph embeddings
@@ -309,10 +311,8 @@ theorem DiskCuts.trimmed_disjoint {D : ContinuousDrawing G} (cuts : D.DiskCuts)
   intro e f hef
   apply Set.disjoint_left.mpr
   rintro _ ⟨a, ha, rfl⟩ ⟨b, hb, heq⟩
-  have interior (i : Fin G.edges.length) :
-      Icc (cuts.start i) (cuts.finish i) ⊆ Ioo 0 1 :=
-    fun _ ht => ⟨(cuts.start_mem i).1.trans_le ht.1, ht.2.trans_lt (cuts.finish_mem i).2⟩
-  exact h.edge_contacts e f hef a b (interior e ha) (interior f hb) heq.symm
+  exact h.edge_contacts e f hef a b (cuts.trimmedTimes_subset e ha)
+    (cuts.trimmedTimes_subset f hb) heq.symm
 
 /-- Each dart's boundary contact lies on the circle of its declared endpoint. -/
 theorem DiskCuts.contact_mem_sphere {D : ContinuousDrawing G} (cuts : D.DiskCuts)
@@ -356,33 +356,18 @@ theorem DiskCuts.eq_vertex_of_mem_radialSegments {D : ContinuousDrawing G} (cuts
       (cuts.radialSegment_subset_disk a hva ha) (cuts.radialSegment_subset_disk b hvb hb)
   refine ⟨hv, ?_⟩
   by_contra hz
-  let v := D.vertex a.vertex
-  change z ∈ segment ℝ v (cuts.contact a) at ha
+  change z ∈ segment ℝ (D.vertex a.vertex) (cuts.contact a) at ha
   change z ∈ segment ℝ (D.vertex b.vertex) (cuts.contact b) at hb
   rw [← hv] at hb
-  rw [segment_eq_image_lineMap] at ha hb
-  obtain ⟨s, hs, he⟩ := ha
-  obtain ⟨t, ht, hf⟩ := hb
-  have hsne : s ≠ 0 := by
-    intro h0
-    exact hz (by simpa only [h0, AffineMap.lineMap_apply_zero] using he.symm)
-  have hmul : s • (cuts.contact a - v) = t • (cuts.contact b - v) := by
-    have heq : AffineMap.lineMap v (cuts.contact a) s =
-        AffineMap.lineMap v (cuts.contact b) t := he.trans hf.symm
-    simpa only [AffineMap.lineMap_apply_module', add_left_inj] using heq
-  have hra : ‖cuts.contact a - v‖ = cuts.radius a.vertex := by
-    rw [← dist_eq_norm]
-    exact cuts.contact_mem_sphere a
-  have hrb : ‖cuts.contact b - v‖ = cuts.radius a.vertex := by
-    rw [← dist_eq_norm]
-    change dist (cuts.contact b) (D.vertex a.vertex) = cuts.radius a.vertex
-    rw [hv]
-    exact cuts.contact_mem_sphere b
-  have hnorm := congrArg norm hmul
-  rw [norm_smul, norm_smul, Real.norm_of_nonneg hs.1, Real.norm_of_nonneg ht.1, hra, hrb] at hnorm
-  obtain rfl : s = t := mul_right_cancel₀ (cuts.radius_pos _ hva).ne' hnorm
-  have hcontacts := congrArg (· + v) ((smul_right_inj hsne).mp hmul)
-  exact hne (cuts.contact_injective h (by simpa only [sub_add_cancel] using hcontacts))
+  have haRay := (mem_segment_iff_wbtw.mp ha).sameRay_vsub_left
+  have hbRay := (mem_segment_iff_wbtw.mp hb).sameRay_vsub_left
+  have hray := haRay.symm.trans hbRay (fun hzero => (hz (sub_eq_zero.mp hzero)).elim)
+  have hnorm (d : G.Dart) (hd : d.vertex = a.vertex) :
+      ‖cuts.contact d - D.vertex a.vertex‖ = cuts.radius a.vertex := by
+    rw [← hd, ← dist_eq_norm]
+    exact cuts.contact_mem_sphere d
+  exact hne (cuts.contact_injective h (sub_left_inj.mp
+    (hray.eq_of_norm_eq ((hnorm a rfl).trans (hnorm b hv.symm).symm))))
 
 open RotationSystem in
 private theorem DiskCuts.contact_of_trimmed_mem_disk {D : ContinuousDrawing G} (cuts : D.DiskCuts)
@@ -467,9 +452,11 @@ theorem DiskCuts.exists_polygonal_middle_routes {D : ContinuousDrawing G} (cuts 
   have avoid (e : Fin G.edges.length) {K : Set ℂ} (hK : IsClosed K)
       (hd : Disjoint (cuts.trimmed e) K) :
       ∀ᶠ m : ℕ in atTop, Disjoint (Route.sampled (γ e) m).support K := by
-    obtain ⟨ε, hε, hdisjoint⟩ := hd.exists_thickenings (cuts.isCompact_trimmed e) hK
-    refine (Route.eventually_sampled_support_subset (γ e) (hγ e) hε).mono fun _ hsub => ?_
-    exact hdisjoint.mono (himage e ▸ hsub) (Metric.self_subset_thickening hε K)
+    have hsub : γ e '' Icc 0 1 ⊆ Kᶜ := by
+      rw [himage]
+      exact fun _ hz hk => Set.disjoint_left.mp hd hz hk
+    exact (Route.eventually_sampled_support_subset_of_isOpen (γ e) (hγ e) hK.isOpen_compl
+      hsub).mono fun _ hroute => Set.disjoint_left.mpr fun _ hz hk => hroute hz hk
   have hdisks : ∀ᶠ m : ℕ in atTop, ∀ e (v : G.vertices.toFinset),
       Disjoint (Route.sampled (γ e) m).support
         (Metric.closedBall (D.vertex v) (cuts.radius v / 2)) :=
@@ -487,9 +474,9 @@ theorem DiskCuts.exists_polygonal_middle_routes {D : ContinuousDrawing G} (cuts 
         fun _ hdisj _ => hdisj
     · exact Filter.Eventually.of_forall fun _ he => (hd he).elim
   have hneighborhood : ∀ᶠ m : ℕ in atTop, ∀ e, (Route.sampled (γ e) m).support ⊆ W e :=
-    Filter.eventually_all.mpr fun e => (avoid e (hW e).isClosed_compl
-      (disjoint_compl_right_iff_subset.mpr (hsub e))).mono fun _ hd =>
-        disjoint_compl_right_iff_subset.mp hd
+    Filter.eventually_all.mpr fun e =>
+      Route.eventually_sampled_support_subset_of_isOpen (γ e) (hγ e) (hW e)
+        (by simpa only [himage] using hsub e)
   obtain ⟨m, hm, hv, hs, hneighborhood⟩ :=
     (hsep.and (hdisks.and (hsegments.and hneighborhood))).exists
   refine ⟨fun e => Route.sampled (γ e) m, ?_, hm, fun e v hmem =>
