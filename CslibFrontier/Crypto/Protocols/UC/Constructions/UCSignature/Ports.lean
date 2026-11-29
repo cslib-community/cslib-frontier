@@ -44,7 +44,8 @@ they are tracked in #6043, #5293 and #8377.
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), Section 3: the signature functionality.
+  (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Section 2.2: the signature
+  functionality (Section 2.3 treats CMA equivalence).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 3.2: polynomial time in
   the UC framework. The word model of this library is a construction of its own.
 -/
@@ -56,13 +57,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM
 
 /-! ### Sum presentations -/
-
-/-- The total decoder of `Turing.MultiTapeTM.encUnit`: every word decodes to `()`. -/
-def sigUnitDecoder : Decoder encUnit where
-  decode _ := ()
-  decode_enc _ := rfl
-  computable :=
-    (ComputableInPolyTime.const (encIn := encBits) (encOut := encUnit) ()).exists_degree
 
 /-- Party inputs as a sum with one summand per constructor of `SigInput`. -/
 def sigInputEquiv :
@@ -154,10 +148,10 @@ def sigIOPort : WordPort SigInput SigOutput where
     (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
       (encSum (encPair encBits (encPair encBits encBits)) encUnit)))))
   queryDecoder :=
-    (Decoder.sum sigUnitDecoder (Decoder.sum sigUnitDecoder (Decoder.sum Decoder.bits
-      (Decoder.sum sigUnitDecoder (Decoder.sum
+    (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits
+      (Decoder.sum Decoder.unit (Decoder.sum
         (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits))
-        sigUnitDecoder))))).map sigInputEquiv.symm sigInputEquiv sigInputEquiv.symm_apply_apply
+        Decoder.unit))))).map sigInputEquiv.symm sigInputEquiv sigInputEquiv.symm_apply_apply
       (fun _ => by simp)
   reply := sigOutputEquiv.toEmbedding.trans (encSum encBits (encSum encBits encBool))
   replyDecoder :=
@@ -173,10 +167,10 @@ the reply `()`. -/
 def sigTickPort : WordPort SigNetQ Unit where
   query := sigNetQEquiv.toEmbedding.trans (encSum encUnit (encSum encUnit encUnit))
   queryDecoder :=
-    (Decoder.sum sigUnitDecoder (Decoder.sum sigUnitDecoder sigUnitDecoder)).map
+    (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit Decoder.unit)).map
       sigNetQEquiv.symm sigNetQEquiv sigNetQEquiv.symm_apply_apply (fun _ => by simp)
   reply := encUnit
-  replyDecoder := sigUnitDecoder
+  replyDecoder := Decoder.unit
 
 /-- The word port of the network port of `sigProtocol` behind static-corruption routing: an input
 of a corrupted party or a scheduling query. -/
@@ -189,8 +183,8 @@ def sigBackPort : WordPort SigBackQ SigBackR where
   query := sigBackQEquiv.toEmbedding.trans
     (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
   queryDecoder :=
-    (Decoder.sum sigUnitDecoder (Decoder.sum Decoder.bits (Decoder.sum sigUnitDecoder
-      (Decoder.sum Decoder.bits (Decoder.sum sigUnitDecoder Decoder.bool))))).map
+    (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit
+      (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit Decoder.bool))))).map
       sigBackQEquiv.symm sigBackQEquiv sigBackQEquiv.symm_apply_apply (fun _ => by simp)
   reply := sigBackREquiv.toEmbedding.trans
     (encSum encBool (encSum (encOption encBits)
@@ -199,7 +193,7 @@ def sigBackPort : WordPort SigBackQ SigBackR where
     (Decoder.sum Decoder.bool (Decoder.sum (Decoder.option Decoder.bits)
       (Decoder.sum (Decoder.option
         (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)))
-        sigUnitDecoder))).map
+        Decoder.unit))).map
       sigBackREquiv.symm sigBackREquiv sigBackREquiv.symm_apply_apply (fun _ => by simp)
 
 /-- The word port of the network port of `fsig` behind static-corruption routing: an input of a
