@@ -91,7 +91,9 @@ example (S : WordSignatureScheme) (C : Finset (Fin 2)) (draw : Computational.Sam
     sigCutForger S C (fun _ _ => pure true) draw cut cap κ pk =
       (fun _ => (([] : List Bool), ([] : List Bool))) <$> ProbOracleComp.sample (draw κ) := by
   calc sigCutForger S C (fun _ _ => pure true) draw cut cap κ pk
-      = (fun out : Bool × List Bool => (sigForgeCodec.decode out.2).2.2.latch.getD ([], [])) <$>
+      = (fun out : Bool × List Bool =>
+            match sigForgeCodec.decode out.2 with
+            | (_, _, forge) => forge.latch.getD ([], [])) <$>
           (ProbOracleComp.sample (draw κ) >>= fun _ =>
             (pure (true, sigForgeCodec.enc
               (({}, (pk, {})) : SigSlots × (List Bool × ForgeState))) :

@@ -680,9 +680,9 @@ def sigForgeCertificate (S : WordSignatureScheme) :
   init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits)
     (sigForgeCodec.enc (({}, ([], {})) : SigSlots × (List Bool × ForgeState)))).isPPTOn.congr
       fun _ => rfl
-  handle := (isOraclePPTOn_sigForgeWord S).congr fun x _ o t =>
+  handle := (isOraclePPTOn_sigForgeWord S).congr fun ⟨p, request, state⟩ _ o t =>
     congrArg (fun prog => ProbOracleComp.runWith o prog t)
-      (wordHandle_sigForge S x.1 x.2.1 x.2.2).symm
+      (wordHandle_sigForge S p request state).symm
   normalize := forgeTupleDecoder.computableInPolyTime.encoding_comp.comp
     (ComputableInPolyTime.snd (encPPTParam 2) encBits)
   growth p w :=
@@ -733,7 +733,9 @@ whatever the length of the signatures of `S`. -/
       (RoutedNetR SigOutput Unit))
     (draw : Computational.Sampler) (cut cap : EnvParam → ℕ) : Forger :=
   fun κ pk =>
-    (fun out : Bool × List Bool => (sigForgeCodec.decode out.2).2.2.latch.getD ([], [])) <$>
+    (fun out : Bool × List Bool =>
+        match sigForgeCodec.decode out.2 with
+        | (_, _, forge) => forge.latch.getD ([], [])) <$>
       (ProbOracleComp.sample (draw κ) >>= fun z =>
         (wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
           sigPartyPort sigRealNetPort (fun _ _ => sigForgeCodec) Z
@@ -846,7 +848,9 @@ theorem isOraclePPT_sigCutForger (S : WordSignatureScheme) (C : Finset (Fin 2))
         ProbOracleComp.sample ((fun z => (input, z)) <$> draw input.1)) :=
     (hdraw.preprocess (ComputableInPolyTime.fst encUnary encBits)).keep_input.isOraclePPTOn
   have hlatch : ComputableInPolyTime
-      (fun out : Bool × List Bool => (sigForgeCodec.decode out.2).2.2.latch.getD ([], []))
+      (fun out : Bool × List Bool =>
+        match sigForgeCodec.decode out.2 with
+        | (_, _, forge) => forge.latch.getD ([], []))
       (encPair encBool encBits) (encPair encBits encBits) :=
     computable_latchOf.comp (forgeTupleDecoder.computableInPolyTime.comp
       (ComputableInPolyTime.snd encBool encBits))
