@@ -31,8 +31,31 @@ example (h : SH) :
 example (h : SH) : ¬ DecidableInPowerExpTime ThreeSAT encCNF CNF.numVars (1 / 2) :=
   (SH_iff_WeakETH.mp h) _ (by norm_num) (by norm_num)
 
+example (h : SolvesWithErrorInPowerExpTime (PromiseProblem.ofSet ThreeSAT) encCNF ErrorModel.bounded
+    (fun φ => φ.numVars + φ.length) (1 / 2)) :
+    ∃ q : ℝ, 0 < q ∧ q < 1 ∧ SolvesWithErrorInPowerExpTime (PromiseProblem.ofSet ThreeSAT)
+      encCNF ErrorModel.bounded CNF.numVars q :=
+  SolvesWithErrorInPowerExpTime.KSAT_numVars_of_size (k := 3) (by decide)
+    (by norm_num) (by norm_num) h
+
 example {k : ℕ} (hk : 3 ≤ k) : WeakETH ↔ WeakKETH k :=
   SH_iff_WeakETH.symm.trans (SH_iff_WeakKETH hk)
+
+-- Capping an oversized answer repairs the exact count on the empty formula.
+example :
+    let V : DeclaredCNF × List Bool → ℕ := fun _ => 5
+    let W (x : DeclaredCNF × List Bool) := min (V x) (2 ^ x.1.formula.numVars)
+    ComputableInPowerExpTime W (encPair encDeclaredCNF encBits) encNat (fun _ => 0) 0 ∧
+      W (⟨0, []⟩, []) = 1 ∧
+      acceptCount (fun x => W x != x.1.formula.modelCount) ⟨0, []⟩ 0 <
+        acceptCount (fun x => V x != x.1.formula.modelCount) ⟨0, []⟩ 0 := by
+  intro V W
+  have hpoly : ComputableInPolyTime V (encPair encDeclaredCNF encBits) encNat :=
+    ComputableInPolyTime.const 5
+  obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hpoly
+  have hV : ComputableInPowerExpTime V (encPair encDeclaredCNF encBits) encNat (fun _ => 0) 0 :=
+    ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
+  exact ⟨(CountingSparsify.cappedLeafCount_powerExpTime le_rfl hV).1, by decide, by decide⟩
 
 end
 
@@ -89,6 +112,79 @@ example :
   have hvars : CNF.numVars ([] : CNF ℕ) = 0 := by decide
   simpa only [hvars, Nat.zero_div, Nat.zero_add, pow_one, show (2 : ℝ) * (1 / 2 * 2 ^ 2) = 4 by
     norm_num] using hvalid
+
+/-- The seeded assembly restores the factor for unused declared variables. Its leaf counter
+returns one on the empty support, while the assembled counter returns eight for three declared
+variables. It also returns zero on an out-of-range literal. -/
+example :
+    ∃ (verify : DeclaredCNF × List Bool → ℕ) (T S : DeclaredCNF × List Bool → ℕ),
+      ComputableInO verify (encPair encDeclaredCNF encBits) encNat T S ∧
+      verify (⟨0, [[(0, true)]]⟩, []) = 0 ∧ verify (⟨0, []⟩, []) = 1 ∧
+      SharpKSAT 2 [] = 1 ∧ verify (⟨3, []⟩, []) = 8 := by
+  let encInput := encPair encDeclaredCNF encBits
+  let V (p : DeclaredCNF × List Bool) := SharpKSAT 2 p.1.formula
+  have hformula : ComputableInPolyTime (fun p : DeclaredCNF × List Bool => p.1.formula)
+      encInput encCNF :=
+    encDeclaredCNF_formula_polyTime (ComputableInPolyTime.fst _ _)
+  obtain ⟨d, _, hformula⟩ := hformula.exists_degree
+  obtain ⟨e, hcount⟩ := SharpKSAT_computableInExpTime_one 2
+  obtain ⟨t, c, hcount, ht⟩ := hcount.exists_computableInO
+  let leafSize (p : DeclaredCNF × List Bool) :=
+    let a := p.1
+    let M := countingThresholdBase 2 (countingPowerBudget 2 a.numVars)
+    4 * a.numVars + 2 * nodeBound 2 (countingDepthCoeff 2 M) a.formula + p.2.length + 3
+  let allowance (p : DeclaredCNF × List Bool) :=
+    21 * leafSize p + (leafSize p + 1) ^ d + c * (2 ^ p.1.numVars * (leafSize p + 1) ^ e) + c
+  obtain ⟨verify, T, S, _, _, hverify, _, hreject, herror⟩ :=
+    exists_computableInO_seededCount_powerBudget (k := 2) (d := 2) le_rfl (by decide)
+      (V := V) (R := allowance) (Q := allowance) (ComputableInO.constZero 0)
+      (hcount.comp hformula.inO) (fun p => SharpKSAT_le_two_pow_numVars 2 p.1.formula) (by
+        intro seed a ψ
+        dsimp only
+        intro _ _ hsupport _ hlen
+        have hdecl : encDeclaredCNF ⟨a.numVars, ψ⟩ = encPair encUnary encCNF (a.numVars, ψ) := rfl
+        have hfull : (encInput (⟨a.numVars, ψ⟩, seed)).length ≤ leafSize (a, seed) := by
+          simp only [encInput, leafSize, hdecl, length_encPair, encBits_apply,
+            encUnary_apply, List.length_replicate]
+          omega
+        have hshort : (encInput (⟨a.numVars, ψ⟩, seed.take 0)).length ≤ leafSize (a, seed) := by
+          apply le_trans _ hfull
+          simp only [encInput, length_encPair, encBits_apply]
+          exact Nat.add_le_add_left (List.length_take_le' ..) _
+        have hwidth := (length_le_encPair_left encDeclaredCNF encBits (⟨a.numVars, ψ⟩, seed)).trans
+          hfull
+        have hpow := Nat.pow_le_pow_left (Nat.succ_le_succ hshort) d
+        have hvars : ψ.numVars ≤ a.numVars := by
+          simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsupport
+        have hlen' : (encCNF ψ).length ≤ leafSize (a, seed) :=
+          hlen.trans (by dsimp [leafSize]; omega)
+        have htime : t ψ ≤ c * (2 ^ a.numVars * (leafSize (a, seed) + 1) ^ e) + c := by
+          have h := ht ψ
+          rw [one_mul, Real.rpow_natCast] at h
+          have hbound : (t ψ : ℝ) ≤
+              c * ((2 : ℝ) ^ a.numVars * (leafSize (a, seed) + 1 : ℝ) ^ e) + c :=
+            h.trans (by
+              gcongr
+              norm_num)
+          exact_mod_cast hbound
+        dsimp only [encInput, Prod.fst, Nat.succ_eq_add_one] at hfull hwidth hpow
+        dsimp only [allowance, encInput, Prod.fst]
+        constructor <;> omega)
+  have hempty (n : ℕ) : verify (⟨n, []⟩, []) = 2 ^ n := by
+    have hvalid : CNF.validDeclaredInput 2 n [] = true :=
+      CNF.validDeclaredInput_eq_true_iff.mpr ⟨by simp, by simp [CNF.vars]⟩
+    have hrun := herror ⟨n, []⟩ 0 0 le_rfl hvalid (by
+      intro ψ
+      dsimp only
+      intro _ hw _ _ _ _
+      refine ⟨le_rfl, ?_⟩
+      have hz : acceptCount (fun p => V p != p.1.formula.modelCount) ⟨n, ψ⟩ 0 = 0 :=
+        acceptCount_eq_zero_iff.mpr fun _ => by simp [V, SharpKSAT_of_width hw]
+      simp only [hz, Nat.cast_zero, zero_mul, le_refl])
+    by_contra hne
+    norm_num [acceptCount_zero, CNF.modelCountOn_nil, Finset.card_range, hne] at hrun
+  exact ⟨verify, T, S, hverify, hreject (⟨0, [[(0, true)]]⟩, []) (by decide),
+    hempty 0, by decide, hempty 3⟩
 
 /-- The width-two solver can satisfy the assembly contract with exactly one wrong seed per
 leaf. The seed width exceeds the worst-case leaf-count exponent by at least two bits. -/

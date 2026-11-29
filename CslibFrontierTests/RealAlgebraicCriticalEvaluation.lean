@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPositivity
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPowerSection
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRelativeCoefficient
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRelativeValue
+import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledTwoBlockDecision
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateFingerprintWitness
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateSelection
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCandidates
@@ -80,7 +81,7 @@ example :
   let Z := {x : Fin 1 → ℝ // eval x F = 0}
   let coord (z : Z) := z.val 0
   let C : Set Z := coord ⁻¹' Set.Ioi 0
-  have hcoord : Continuous coord := (continuous_apply 0).comp continuous_subtype_val
+  have hcoord : Continuous coord := (continuous_apply 0).comp continuous_subtypeVal
   have hne (z : Z) : coord z ≠ 0 := by
     intro hz
     have h := z.property
@@ -775,7 +776,7 @@ example : IsClopen {x : {x : ℝ // x ≠ 0} | 0 < x.val} := by
   let P : {x : ℝ // x ≠ 0} → Polynomial ℝ := fun _ => Polynomial.X
   refine Polynomial.eventualSign_isClopen_of_fixed_degree P 1
     (fun _ => continuous_const) (fun _ => by simp [P]) (fun _ => by simp [P])
-    (fun x v => x.val * v) ((continuous_subtype_val.comp continuous_fst).mul continuous_snd)
+    (fun x v => x.val * v) ((continuous_subtypeVal.comp continuous_fst).mul continuous_snd)
     (fun x => 0 < x.val) ?_ ?_ ?_
   · intro x v hz
     have hv : v = 0 := (mul_eq_zero.mp hz).resolve_left x.property
@@ -844,7 +845,7 @@ example :
         (specializedRelativeValueSection_ne_zero (n := 1) (m := 1) (by decide) P hP (fun _ => r))⟩
   refine ⟨fun k => ?_, ⟨atDegree 0, rfl, ?_⟩, ⟨atDegree 1, rfl, ?_⟩⟩
   · exact isClopen_relative_emptyFibers_of_fixed_degree (by decide) (by decide) P hP
-      (fun (r : Piece k) (_ : Fin 1) => r.val) (continuous_pi fun _ => continuous_subtype_val)
+      (fun (r : Piece k) (_ : Fin 1) => r.val) (continuous_pi fun _ => continuous_subtypeVal)
       (fun r z => by rw [heval]; exact sq_nonneg _) k
       (fun r => r.property.1) (fun r => r.property.2)
   · intro h
@@ -977,5 +978,19 @@ example :
     N E.coeffNorm1.size le_rfl (Nat.lt_size_self _).le).mp
       ⟨Fin.elim0, fun _ => by simp [P]⟩
   exact ⟨word, by simpa only [Nat.zero_add, pow_one] using hlength⟩
+
+-- A negative constant is accepted with both blocks empty.
+example : (Set.univ : Set ℕ) ∈ CountingLevel 60 encNat := by
+  let family : Controlled (fun _ : ℕ => (C (-1) : MvPolynomial (Fin 0) ℤ)) encNat 0 :=
+    Controlled.constant (.const 0) (fun _ => -1) (.const (-1))
+  have h := family.twoBlock_mem (n := fun _ => 0) (m := fun _ => 0) Decoder.nat
+    (.const 0) (.const 0)
+  have hset : {w : ℕ | ∃ x : Fin 0 → ℝ, ∀ z : Fin 0 → ℝ,
+      eval₂ (Int.castRingHom ℝ) (Fin.addCases z x) (C (-1)) ≠ 0} = Set.univ := by
+    apply Set.eq_univ_of_forall
+    intro w
+    exact ⟨Fin.elim0, fun z => by norm_num [eval₂_C]⟩
+  rw [← hset]
+  exact h
 
 end CslibFrontierTests.RealAlgebraicCriticalEvaluation
