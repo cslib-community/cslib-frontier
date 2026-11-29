@@ -3023,6 +3023,7 @@ public import CslibFrontier.Computability.DecisionTree.Parity
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
+public import CslibFrontier.Foundations.Data.Code.ListDecoding.CertificateBound
 public import CslibFrontier.Foundations.NumberTheory.AKS.SmallR
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Semantics
 public import CslibFrontier.Computability.Distributed.ChandyLamport.Snapshot
@@ -4690,6 +4691,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Mi
 public import CslibFrontier.Foundations.Analysis.Lattice.Covolume
 public import CslibFrontier.GameTheory.Strategic.Universality.Realize
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
+public import CslibFrontier.Foundations.Data.Code.ListDecoding.ReedMuller
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceSteps
 public import CslibFrontier.Computability.Communication.TopDown.Adversary
