@@ -78,10 +78,10 @@ recursive function from its index and argument [Kleene1943]; it has no oracle. T
 
 ## References
 
-* [S. C. Kleene, *Recursive predicates and quantifiers*][Kleene1943], §10, equation (35), p. 58:
-  the enumeration theorem. This locator comes from review; we could not obtain a copy of the paper
-  (the publisher's and PhilArchive's PDFs are behind automated-access checks), so it is not checked
-  by us.
+* [S. C. Kleene, *Recursive predicates and quantifiers*][Kleene1943], §10, equation (35), p. 58
+  (checked): `φ(x₁, …, xₙ) ≃ Φₙ(e, x₁, …, xₙ)` for every partial recursive `φ` with Gödel number
+  `e`, where `Φₙ(z, x₁, …, xₙ) = U(μy Tₙ(z, x₁, …, xₙ, y))` is a fixed partial recursive
+  function; so `Φₙ` enumerates the partial recursive functions of `n` variables.
 * [Y. N. Moschovakis, *Kleene's amazing second recursion theorem*][Moschovakis2010], p. 190
   (checked): universal partial functions `φⁿ` with `φⁿ(e, x⃗) = {e}(x⃗)`, which, for the
   recursion theorem, Kleene takes from his enumeration theorem.

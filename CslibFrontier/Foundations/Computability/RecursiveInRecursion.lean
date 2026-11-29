@@ -56,8 +56,10 @@ codes. Both extend the source in two ways.
 * [Y. N. Moschovakis, *Kleene's amazing second recursion theorem*][Moschovakis2010], pp. 189–190
   (checked): the statement and proof of the (second) recursion theorem, and its attribution to
   §2 of [Kleene1938].
-* [S. C. Kleene, *On notation for ordinal numbers*][Kleene1938], §2: the original statement. We
-  could not obtain this paper and did not check the locator ourselves; it is Moschovakis's.
+* [S. C. Kleene, *On notation for ordinal numbers*][Kleene1938], §2, p. 153 (checked): the last
+  two sentences of §2 state and prove the theorem — for any partial recursive `ψ(z, 𝔵)` there is
+  a number `f` which defines `ψ(f, 𝔵)` recursively; take `e` defining `ψ(S¹ₙ(y, y), 𝔵)` and
+  `f = S¹ₙ(e, e)`.
 -/
 
 public section
