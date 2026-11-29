@@ -6737,7 +6737,6 @@ public import CslibFrontier.Crypto.Computational.MerkleSignature
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Primitives
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectPermanent
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-public import CslibFrontier.Algorithms.Lean.MaxFlow.RealCapacity
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.WorkCursor
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay

@@ -29,9 +29,11 @@ additively separable cost $c(a, b) = \sum_{s = 0}^{d - 1} c_s(a_s, b_s)$
 
 Instead of forming the dense $L^d \times L^d$ bipartite transportation graph ($L^{2d}$ arcs),
 routing coordinates one axis per layer produces a $(d + 1)$-layer directed acyclic `CostNetwork`
-with $(d + 1) L^d$ vertices and $d L^{d + 1}$ positive-capacity arcs whose minimum-cost integral
-flow value equals the exact minimum separable transport plan cost and dominates the dual
-Kantorovich lower bound against every real-valued fractional coupling.
+with $(d + 1) L^d$ vertices and $d L^{d + 1}$ positive-capacity arcs. This module establishes the
+forward cost-preserving projection from any integral transport plan to a feasible flow
+(`totalCost_flowOfIntegralPlan`) and the conditional lower bound showing that any minimum-cost
+flow has cost at most the cost of every real-valued fractional coupling
+(`totalCost_le_realCoupling_of_isMinCost`).
 
 ## Main definitions
 
