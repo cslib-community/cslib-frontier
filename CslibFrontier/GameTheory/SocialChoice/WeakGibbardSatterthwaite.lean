@@ -48,6 +48,8 @@ strategy-proofness (`WeakSocialChoiceFunction.serialDictatorship`).
 * `WeakSocialChoiceFunction.IsStrategyProof`: no voter strictly gains by misreporting.
 * `WeakSocialChoiceFunction.IsDictator`, `WeakSocialChoiceFunction.IsDictatorial`: voter `i` always
   gets an outcome weakly top-ranked among `Set.range f`.
+* `WeakSocialChoiceFunction.lexRanking`: lexicographic composition of a list of voters' weak
+  rankings broken at the end by a strict ranking.
 * `WeakSocialChoiceFunction.serialDictatorship`: lexicographic serial dictatorship along a voter
   priority list with a fixed strict tie-breaking ranking.
 

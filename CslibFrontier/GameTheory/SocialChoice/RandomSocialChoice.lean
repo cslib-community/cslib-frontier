@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.MixedStrategy
 public import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaite
 public import CslibFrontier.GameTheory.SocialChoice.May
 
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -60,6 +61,7 @@ single voter) and *duple* rules (always supported on at most two fixed alternati
 * `Lottery`: a finite probability distribution over `A` (with `Lottery.pure`,
   `Lottery.convexComb`, `Lottery.expectedUtility`, `Lottery.upperMass`).
 * `SDDominates`: first-order stochastic dominance of lotteries relative to a `Ranking A`.
+* `Ranking.Adjacent`: immediate adjacency of two alternatives in a strict ranking.
 * `RandomSocialChoiceFunction`: maps strict preference profiles to lotteries on `A`.
 * `RandomSocialChoiceFunction.IsSDStrategyProof`: SD-strategy-proofness.
 * `RandomSocialChoiceFunction.IsUnilateral`, `RandomSocialChoiceFunction.IsDuple`: unilateral and
@@ -578,121 +580,54 @@ variable [Fintype A]
 private theorem upperMass_rankEquiv (r : Ranking A) (p : Lottery A)
     (k : Fin (Fintype.card A)) :
     Lottery.upperMass r p (r.rankEquiv k) =
-      ∑ j ∈ Finset.univ.filter (fun j : Fin (Fintype.card A) => j ≤ k), p (r.rankEquiv j) := by
+      ∑ j ∈ Finset.Iic k, p (r.rankEquiv j) := by
   classical
   unfold Lottery.upperMass
   refine Finset.sum_nbij' (fun x : A => r.rankEquiv.symm x)
     (fun j : Fin (Fintype.card A) => r.rankEquiv j)
     (fun x hx => ?_) (fun j hj => ?_) (fun x _ => Equiv.apply_symm_apply _ x)
     (fun j _ => Equiv.symm_apply_apply _ j) (fun x _ => by rw [Equiv.apply_symm_apply])
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic] at hx ⊢
     rcases hx with rfl | h
     · rw [Equiv.symm_apply_apply]
     · have h' : r.Prefers (r.rankEquiv (r.rankEquiv.symm x)) (r.rankEquiv k) := by
         simpa only [Equiv.apply_symm_apply] using h
       exact (r.rankEquiv_prefers_iff.1 h').le
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic] at hj ⊢
     rcases lt_or_eq_of_le hj with hlt | rfl
     · exact Or.inr (r.rankEquiv_prefers_iff.2 hlt)
     · exact Or.inl rfl
 
 private theorem prefix_sum_zero {n : ℕ} (f : Fin (n + 1) → ℝ) :
-    ∑ j ∈ Finset.univ.filter (fun j : Fin (n + 1) => j ≤ 0), f j = f 0 := by
-  have h : Finset.univ.filter (fun j : Fin (n + 1) => j ≤ 0) = {0} := by
+    ∑ j ∈ Finset.Iic (0 : Fin (n + 1)), f j = f 0 := by
+  have h : Finset.Iic (0 : Fin (n + 1)) = {0} := by
     ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, Fin.le_zero_iff]
+    simp only [Finset.mem_Iic, Finset.mem_singleton, Fin.le_zero_iff]
   rw [h, Finset.sum_singleton]
 
 private theorem prefix_sum_succ {n : ℕ} (f : Fin (n + 1) → ℝ) (k : Fin n) :
-    ∑ j ∈ Finset.univ.filter (fun j : Fin (n + 1) => j ≤ k.succ), f j =
-      (∑ j ∈ Finset.univ.filter (fun j : Fin (n + 1) => j ≤ k.castSucc), f j) + f k.succ := by
-  have h : Finset.univ.filter (fun j : Fin (n + 1) => j ≤ k.succ) =
-      insert k.succ (Finset.univ.filter (fun j : Fin (n + 1) => j ≤ k.castSucc)) := by
+    ∑ j ∈ Finset.Iic k.succ, f j = (∑ j ∈ Finset.Iic k.castSucc, f j) + f k.succ := by
+  have h : Finset.Iic k.succ = insert k.succ (Finset.Iic k.castSucc) := by
     ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.le_def,
-      Fin.val_succ, Fin.val_castSucc, Fin.ext_iff]
+    simp only [Finset.mem_Iic, Finset.mem_insert, Fin.le_def, Fin.val_succ, Fin.val_castSucc,
+      Fin.ext_iff]
     omega
   rw [h, Finset.sum_insert, add_comm]
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_def, Fin.val_succ,
-    Fin.val_castSucc]
+  simp only [Finset.mem_Iic, Fin.le_def, Fin.val_succ, Fin.val_castSucc]
   omega
-
-/-- Discrete summation by parts on `Fin (n + 1)`. -/
-private theorem abel_sum_fin : ∀ {n : ℕ} (d u : Fin (n + 1) → ℝ),
-    ∑ j : Fin (n + 1), d j * u j =
-      (∑ k : Fin n,
-        (∑ j ∈ Finset.univ.filter (fun j : Fin (n + 1) => j ≤ k.castSucc), d j) *
-          (u k.castSucc - u k.succ)) +
-      (∑ j : Fin (n + 1), d j) * u (Fin.last n)
-  | 0, d, u => by simp
-  | n + 1, d, u => by
-    let d' : Fin (n + 1) → ℝ := fun j => d j.castSucc
-    let u' : Fin (n + 1) → ℝ := fun j => u j.castSucc
-    have ih := abel_sum_fin d' u'
-    have hpref (k : Fin n) :
-        ∑ j ∈ Finset.univ.filter (fun j : Fin (n + 2) => j ≤ k.castSucc.castSucc), d j =
-          ∑ j ∈ Finset.univ.filter (fun j : Fin (n + 1) => j ≤ k.castSucc), d' j := by
-      rw [Finset.sum_filter, Finset.sum_filter, Fin.sum_univ_castSucc]
-      have hlast : ¬ (Fin.last (n + 1) ≤ k.castSucc.castSucc) := by
-        simp only [Fin.le_def, Fin.val_last, Fin.val_castSucc]; omega
-      simp only [hlast, ite_false, add_zero]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      simp [Fin.le_def, d']
-    have hlast_pref :
-        ∑ j ∈ Finset.univ.filter (fun j : Fin (n + 2) => j ≤ (Fin.last n).castSucc), d j =
-          ∑ j : Fin (n + 1), d' j := by
-      rw [Finset.sum_filter, Fin.sum_univ_castSucc]
-      have hlast : ¬ (Fin.last (n + 1) ≤ (Fin.last n).castSucc) := by
-        simp only [Fin.le_def, Fin.val_last, Fin.val_castSucc]; omega
-      simp only [hlast, ite_false, add_zero]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      have hj : j.castSucc ≤ (Fin.last n).castSucc := by
-        simp only [Fin.le_def, Fin.val_castSucc, Fin.val_last]; omega
-      simp only [hj, ite_true, d']
-    have hsum_eq :
-        ∑ k : Fin n,
-          (∑ j ∈ Finset.univ.filter (fun j : Fin (n + 2) => j ≤ k.castSucc.castSucc), d j) *
-            (u k.castSucc.castSucc - u k.castSucc.succ) =
-        ∑ k : Fin n,
-          (∑ j ∈ Finset.univ.filter (fun j : Fin (n + 1) => j ≤ k.castSucc), d' j) *
-            (u' k.castSucc - u' k.succ) :=
-      Finset.sum_congr rfl fun k _ => by rw [hpref k]; rfl
-    have hlast_eq : (Fin.last n).succ = Fin.last (n + 1) := by ext; simp
-    have hsum_d : ∑ j : Fin (n + 2), d j = (∑ j : Fin (n + 1), d' j) + d (Fin.last (n + 1)) :=
-      Fin.sum_univ_castSucc d
-    have hsum_du : ∑ j : Fin (n + 2), d j * u j =
-        (∑ j : Fin (n + 1), d' j * u' j) + d (Fin.last (n + 1)) * u (Fin.last (n + 1)) :=
-      Fin.sum_univ_castSucc (fun j => d j * u j)
-    have hsum_k :
-        ∑ k : Fin (n + 1),
-          (∑ j ∈ Finset.univ.filter (fun j : Fin (n + 2) => j ≤ k.castSucc), d j) *
-            (u k.castSucc - u k.succ) =
-        (∑ k : Fin n,
-          (∑ j ∈ Finset.univ.filter (fun j : Fin (n + 2) => j ≤ k.castSucc.castSucc), d j) *
-            (u k.castSucc.castSucc - u k.castSucc.succ)) +
-        (∑ j ∈ Finset.univ.filter (fun j : Fin (n + 2) => j ≤ (Fin.last n).castSucc), d j) *
-          (u (Fin.last n).castSucc - u (Fin.last n).succ) :=
-      Fin.sum_univ_castSucc _
-    rw [hsum_du, hsum_k, hsum_eq, hlast_pref, hlast_eq, hsum_d, ih]
-    have hu_last : u' (Fin.last n) = u (Fin.last n).castSucc := rfl
-    rw [hu_last]
-    ring
 
 private theorem upperMass_finCongr_rankEquiv (r : Ranking A) {m : ℕ}
     (hm : Fintype.card A = m + 1) (L : Lottery A) (k : Fin (m + 1)) :
     let e : Fin (m + 1) ≃ A := (finCongr hm.symm).trans r.rankEquiv
-    Lottery.upperMass r L (e k) =
-      ∑ j ∈ Finset.univ.filter (fun j : Fin (m + 1) => j ≤ k), L (e j) := by
+    Lottery.upperMass r L (e k) = ∑ j ∈ Finset.Iic k, L (e j) := by
   intro e
   simp only [e, Equiv.trans_apply, upperMass_rankEquiv]
   refine Finset.sum_nbij' (fun j => finCongr hm j) (fun j => finCongr hm.symm j)
     (fun j hj => ?_) (fun j hj => ?_) (fun j _ => by simp) (fun j _ => by simp)
     (fun j _ => by simp)
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_def, finCongr_apply,
-      Fin.val_cast] at hj ⊢
+  · simp only [Finset.mem_Iic, Fin.le_def, finCongr_apply, Fin.val_cast] at hj ⊢
     exact hj
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_def, finCongr_apply,
-      Fin.val_cast] at hj ⊢
+  · simp only [Finset.mem_Iic, Fin.le_def, finCongr_apply, Fin.val_cast] at hj ⊢
     exact hj
 
 /-- **Stochastic dominance characterizes expected utility**: `p` weakly first-order stochastically
@@ -721,11 +656,14 @@ theorem sdDominates_iff_forall_expectedUtility (r : Ranking A) (p q : Lottery A)
       unfold Lottery.expectedUtility
       rw [← Finset.sum_sub_distrib, ← Equiv.sum_comp e]
       refine Finset.sum_congr rfl fun j _ => by ring
-    rw [← sub_nonneg, hdiff, abel_sum_fin]
+    have habel := Fin.sum_univ_smul_by_parts_prefix
+      (fun j => p (e j) - q (e j)) (fun j => u (e j))
+    simp only [smul_eq_mul] at habel
+    rw [← sub_nonneg, hdiff, habel]
     have htot : ∑ j : Fin (m + 1), (p (e j) - q (e j)) = 0 := by
       rw [Finset.sum_sub_distrib, Equiv.sum_comp e, Equiv.sum_comp e, p.sum_eq_one, q.sum_eq_one,
         sub_self]
-    rw [htot, zero_mul, add_zero]
+    rw [htot, zero_mul, zero_add]
     refine Finset.sum_nonneg fun k _ => mul_nonneg ?_ ?_
     · rw [Finset.sum_sub_distrib, ← hupper p k.castSucc, ← hupper q k.castSucc, sub_nonneg]
       exact hdom (e k.castSucc)
@@ -773,8 +711,10 @@ theorem sdDominates_iff_forall_expectedUtility (r : Ranking A) (p q : Lottery A)
       rw [hsplit]
       congr 1
       have h1 : ∑ j : Fin (m + 1), (p (e j) - q (e j)) * (if j ≤ k then (1 : ℝ) else 0) =
-          ∑ j ∈ Finset.univ.filter (fun j : Fin (m + 1) => j ≤ k), (p (e j) - q (e j)) := by
-        rw [Finset.sum_filter]
+          ∑ j ∈ Finset.Iic k, (p (e j) - q (e j)) := by
+        rw [show Finset.Iic k = Finset.univ.filter (fun j : Fin (m + 1) => j ≤ k) from by
+            ext j; simp,
+          Finset.sum_filter]
         refine Finset.sum_congr rfl fun j _ => by split_ifs <;> ring
       rw [h1, Finset.sum_sub_distrib, ← hupper p k, ← hupper q k]
       ring
@@ -963,15 +903,8 @@ theorem IsSDStrategyProof.adjacentSwap [DecidableEq A] (hφ : φ.IsSDStrategyPro
   have hsum : φ P a + φ P b = φ Q a + φ Q b := by
     have htot : ∑ x : A, (φ P x - φ Q x) = 0 := by
       rw [Finset.sum_sub_distrib, (φ P).sum_eq_one, (φ Q).sum_eq_one, sub_self]
-    have hsupp : ∑ x : A, (φ P x - φ Q x) = (φ P a - φ Q a) + (φ P b - φ Q b) := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a),
-        ← Finset.add_sum_erase _ _ (Finset.mem_erase.2 ⟨hab.symm, Finset.mem_univ b⟩)]
-      have hrest : ∑ x ∈ (Finset.univ.erase a).erase b, (φ P x - φ Q x) = 0 :=
-        Finset.sum_eq_zero fun x hx => by
-          have hxb : x ≠ b := (Finset.mem_erase.1 hx).1
-          have hxa : x ≠ a := (Finset.mem_erase.1 (Finset.mem_erase.1 hx).2).1
-          rw [hloc x hxa hxb, sub_self]
-      rw [hrest, add_zero]
+    have hsupp : ∑ x : A, (φ P x - φ Q x) = (φ P a - φ Q a) + (φ P b - φ Q b) :=
+      Fintype.sum_eq_add a b hab fun x hx => by rw [hloc x hx.1 hx.2, sub_self]
     linarith
   have hle : φ Q a ≤ φ P a := by
     set ka := e.symm a
@@ -1026,16 +959,8 @@ theorem isSDStrategyProof_iff_adjacentSwap [DecidableEq A] :
         rw [Finset.sum_sub_distrib, (φ _).sum_eq_one, (φ _).sum_eq_one, sub_self]
       have hsupp : ∑ x : A, (φ (Function.update P i r₁) x - φ (Function.update P i r) x) =
           (φ (Function.update P i r₁) b - φ (Function.update P i r) b) +
-          (φ (Function.update P i r₁) a - φ (Function.update P i r) a) := by
-        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ b),
-          ← Finset.add_sum_erase _ _ (Finset.mem_erase.2 ⟨hab.symm, Finset.mem_univ a⟩)]
-        have hrest : ∑ x ∈ (Finset.univ.erase b).erase a,
-            (φ (Function.update P i r₁) x - φ (Function.update P i r) x) = 0 :=
-          Finset.sum_eq_zero fun x hx => by
-            have hxa : x ≠ a := (Finset.mem_erase.1 hx).1
-            have hxb : x ≠ b := (Finset.mem_erase.1 (Finset.mem_erase.1 hx).2).1
-            rw [hl x hxb hxa, sub_self]
-        rw [hrest, add_zero]
+          (φ (Function.update P i r₁) a - φ (Function.update P i r) a) :=
+        Fintype.sum_eq_add b a hab fun x hx => by rw [hl x hx.1 hx.2, sub_self]
       linarith
     intro c
     let inU : A → Prop := fun x => x = c ∨ (P i).Prefers x c
@@ -1146,13 +1071,8 @@ private theorem swap_transfer_comm_voter (hφ : φ.IsSDStrategyProof) {P : Profi
               have hac : a = c := by by_contra h'; exact had (h.1 h')
               have hbc : b = c := by by_contra h'; exact hbd (h.2 h')
               exact hab (hac.trans hbc.symm)
-    have hsum_ab : ∑ x : A, v x = v a + v b := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a),
-        ← Finset.add_sum_erase _ _ (Finset.mem_erase.2 ⟨hab.symm, Finset.mem_univ b⟩)]
-      have hrest : ∑ x ∈ (Finset.univ.erase a).erase b, v x = 0 :=
-        Finset.sum_eq_zero fun x hx =>
-          hv_ab x (Finset.mem_erase.1 (Finset.mem_erase.1 hx).2).1 (Finset.mem_erase.1 hx).1
-      rw [hrest, add_zero]
+    have hsum_ab : ∑ x : A, v x = v a + v b :=
+      Fintype.sum_eq_add a b hab fun x hx => hv_ab x hx.1 hx.2
     rcases hcase with ⟨hac, had⟩ | ⟨hbc, hbd⟩
     · have hva : v a = 0 := hv_cd a hac had
       have hvb : v b = 0 := by linarith
@@ -1894,14 +1814,7 @@ private noncomputable def dupleComp (φ : RandomSocialChoiceFunction V A) (r₀ 
             if x = a then pairMass φ r₀ a b (prefSet P a b) / M
             else if x = b then pairMass φ r₀ b a (prefSet P b a) / M else 0
           change ∑ x : A, f x = 1
-          rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a),
-            ← Finset.add_sum_erase _ _ (Finset.mem_erase.2 ⟨hab.symm, Finset.mem_univ b⟩)]
-          have hrest : ∑ x ∈ (Finset.univ.erase a).erase b, f x = 0 :=
-            Finset.sum_eq_zero fun x hx => by
-              have hxb : x ≠ b := (Finset.mem_erase.1 hx).1
-              have hxa : x ≠ a := (Finset.mem_erase.1 (Finset.mem_erase.1 hx).2).1
-              simp [f, hxa, hxb]
-          rw [hrest, add_zero]
+          rw [Fintype.sum_eq_add a b hab fun x hx => by simp [f, hx.1, hx.2]]
           simp only [f, ite_true, hab.symm, ite_false, hcompl, ← add_div,
             pairMass_add_compl hφ r₀ hab]
           exact div_self hM }
@@ -2010,6 +1923,14 @@ private noncomputable def dupleSum (φ : RandomSocialChoiceFunction V A) (r₀ :
     (P : Profile V A) (x : A) : ℝ :=
   ∑ y ∈ Finset.univ.erase x, pairMass φ r₀ x y (prefSet P x y)
 
+private theorem pairMass_eq_zero_of_univ (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
+    {a b : A} (hab : a ≠ b) (hM : pairMass φ r₀ a b Finset.univ = 0) (T : Finset V) :
+    pairMass φ r₀ a b T = 0 := by
+  have h := pairMass_add_compl hφ r₀ hab T
+  have hnn1 := pairMass_nonneg (φ := φ) r₀ hab T
+  have hnn2 := pairMass_nonneg (φ := φ) r₀ hab.symm (Finset.univ \ T)
+  linarith
+
 private theorem dupleSum_eq_sum_dupleComp (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
     (P : Profile V A) (x : A) :
     dupleSum φ r₀ P x =
@@ -2027,20 +1948,11 @@ private theorem dupleSum_eq_sum_dupleComp (hφ : φ.IsSDStrategyProof) (r₀ : R
     dsimp only
     by_cases hM : pairMass φ r₀ p.val.fst p.val.snd Finset.univ = 0
     · simp only [hM, dite_true, zero_div, zero_mul]
-      have h01 : pairMass φ r₀ p.val.fst p.val.snd (prefSet P p.val.fst p.val.snd) = 0 := by
-        have h := pairMass_add_compl hφ r₀ p.property (prefSet P p.val.fst p.val.snd)
-        have hnn1 := pairMass_nonneg (φ := φ) r₀ p.property (prefSet P p.val.fst p.val.snd)
-        have hnn2 := pairMass_nonneg (φ := φ) r₀ p.property.symm
-          (Finset.univ \ prefSet P p.val.fst p.val.snd)
-        linarith
-      have h02 : pairMass φ r₀ p.val.snd p.val.fst (prefSet P p.val.snd p.val.fst) = 0 := by
-        have hM' : pairMass φ r₀ p.val.snd p.val.fst Finset.univ = 0 := by
-          rw [pairMass_univ_symm hφ r₀ p.property, hM]
-        have h := pairMass_add_compl hφ r₀ p.property.symm (prefSet P p.val.snd p.val.fst)
-        have hnn1 := pairMass_nonneg (φ := φ) r₀ p.property.symm (prefSet P p.val.snd p.val.fst)
-        have hnn2 := pairMass_nonneg (φ := φ) r₀ p.property
-          (Finset.univ \ prefSet P p.val.snd p.val.fst)
-        linarith
+      have h01 := pairMass_eq_zero_of_univ hφ r₀ p.property hM (prefSet P p.val.fst p.val.snd)
+      have hM' : pairMass φ r₀ p.val.snd p.val.fst Finset.univ = 0 := by
+        rw [pairMass_univ_symm hφ r₀ p.property, hM]
+      have h02 := pairMass_eq_zero_of_univ hφ r₀ p.property.symm hM'
+        (prefSet P p.val.snd p.val.fst)
       simp [h01, h02]
     · simp only [hM, dite_false]
       rcases eq_or_ne x p.val.fst with rfl | h1
@@ -2197,13 +2109,7 @@ private theorem rem_adjacentSwap (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
   have hrem_ab : rem φ r₀ P a + rem φ r₀ P b = rem φ r₀ Q a + rem φ r₀ Q b := by
     have htot : ∑ x : A, (rem φ r₀ P x - rem φ r₀ Q x) = 0 := by
       rw [Finset.sum_sub_distrib, hsum_rem, sub_self]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a),
-      ← Finset.add_sum_erase _ _ (Finset.mem_erase.2 ⟨hab.symm, Finset.mem_univ b⟩)] at htot
-    have hrest : ∑ x ∈ (Finset.univ.erase a).erase b, (rem φ r₀ P x - rem φ r₀ Q x) = 0 :=
-      Finset.sum_eq_zero fun x hx => by
-        rw [hrem_loc x (Finset.mem_erase.1 (Finset.mem_erase.1 hx).2).1 (Finset.mem_erase.1 hx).1,
-          sub_self]
-    rw [hrest, add_zero] at htot
+    rw [Fintype.sum_eq_add a b hab fun x hx => by rw [hrem_loc x hx.1 hx.2, sub_self]] at htot
     linarith
   exact ⟨hrem_loc, hrem_a, by linarith⟩
 
