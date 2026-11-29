@@ -30,7 +30,7 @@ Compared with Hoza's layered-digraph generator (`Cslib.Reachability.Hoza.SeedWei
 2-adic halving loop of `CslibFrontier/Algorithms/Reachability/MinIsolation/Generator/Scale.lean`
 is replaced by direct AND-level scaling `scaleByLevel andLevel acc = 6 ^ andLevel * acc`,
 certified in workspace linear in the encoded pair plus the numeric `andLevel` via
-`Turing.MultiTapeTM.ComputableInSpace.budget_natPow_variable`. Leaves and OR gates receive
+`Turing.MultiTapeTM.ComputableInSpace.budget_natPow_constBase`. Leaves and OR gates receive
 weight `0`.
 
 Two entry points are provided:
