@@ -60,10 +60,14 @@ open scoped BigOperators ENNReal NNReal
 
 /-- Word-level issuance request paired with a VOLE-in-the-head proof of opening knowledge. -/
 structure WordROMTokenRequest where
+  /-- Requested token message word. -/
   message : List Bool
+  /-- Target digest word for the blind/unextracted issuance query. -/
   target : List Bool
+  /-- Word-level VOLEitH opening proof attached to the issuance query. -/
   proof : WordVOLEITHProof
 
+/-- Binary encoding of `WordROMTokenRequest`. -/
 enc_structure encWordROMTokenRequest : WordROMTokenRequest where
   message : encBits,
   target : encBits,
@@ -213,6 +217,7 @@ private theorem isCostBounded_romTokenAdversaryToTypedBounded (d : ℕ)
     exact ⟨OracleComp.IsCostBounded.pure _ _, OracleComp.IsCostBounded.pure _ _,
       OracleComp.IsCostBounded.pure _ _⟩
 
+/-- Signature branch of the word-level VOLEitH token handler `romVOLEHandlerWord`. -/
 noncomputable def tokenSignBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (decWit : ℕ → List Bool → List Bool)
     (chalToIdx : ℕ → List Bool → Fin (2 ^ d))

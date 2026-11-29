@@ -305,7 +305,6 @@ theorem normWordBits_eq_encBitString (len : ℕ) (w : List Bool) :
     normWordBits len w = encBitString len (BitString.ofList len w) := by
   rw [encBitString_apply, BitString.ofFn_ofList_eq_take, normWordBits]
 
-@[simp]
 theorem normWordBits_encBitString (len : ℕ) (b : BitString len) :
     normWordBits len (encBitString len b) = encBitString len b := by
   rw [normWordBits_eq_encBitString, encBitString_apply, encBitString_apply, BitString.ofList_ofFn]
@@ -2024,7 +2023,8 @@ private theorem eval_collectOpenRowsWord_eq (d : ℕ) (sdLen comLen rowLen : ℕ
         BitString.ofList (rowLen n) (List.replicate (rowLen n) false)) =
         fun _ : Fin (2 ^ d) => (0 : BitString (rowLen n)) := by
       funext _ i
-      simp [BitString.ofList]
+      simp only [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_replicate,
+        i.isLt, ↓reduceIte]
       rfl
     simp [hzero]
   | succ k ih =>
@@ -2200,7 +2200,8 @@ private theorem find?_repWordLeafTrace (d sdLen comLen : ℕ) (tr : WordLeafTrac
   congr 1
   congr 1
   funext ⟨q, sd, com⟩
-  simp [repWordLeafEntry, listToFinBits, normWordBits_eq_encBitString]
+  simp only [Function.comp_apply, repWordLeafEntry, listToFinBits, normWordBits_eq_encBitString,
+    EmbeddingLike.apply_eq_iff_eq]
   rfl
 
 private theorem extractWitnessBitsFromTrace_eq {Wit : Type} (d : ℕ)
@@ -2236,7 +2237,8 @@ private theorem extractWitnessBitsFromTrace_eq {Wit : Type} (d : ℕ)
   cases res with
   | none =>
     ext i
-    simp [BitString.ofList]
+    simp only [Option.map_none, Option.elim_none, BitString.ofList,
+      List.getD_eq_getElem?_getD, List.getElem?_replicate, i.isLt, ↓reduceIte]
     rfl
   | some hd =>
     rcases hd with ⟨q, sd, com⟩
