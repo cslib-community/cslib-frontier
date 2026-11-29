@@ -146,11 +146,8 @@ private theorem satisfiable_foldl_selfReduceStep {D : CNF ℕ → Bool} {φ : CN
       from fun _ => List.map_append .., ← List.append_assoc] using
       hstep answers hanswers (by omega) v (hl v List.mem_cons_self) hsat
 
-/-- **Search to decision, stepwise.** If each step of the self-reduction of `φ` keeps a
-satisfiable formula satisfiable (the value `D` chooses for the next variable `v` leaves
-`φ`, with the values fixed so far, satisfiable), and `φ` is satisfiable, the certificate found
-by the self-reduction satisfies `φ`. The answers of `D` need not be correct: the self-reduction
-only needs them to choose a satisfiable branch. -/
+/-- When the formula obtained by appending all unit clauses chosen by `selfReduce D φ` remains
+satisfiable, the certificate produced by `search D φ` is accepted by the verifier. -/
 theorem verifier_search_of_satisfiable_selfReduce {D : CNF ℕ → Bool} {φ : CNF ℕ}
     (hfull : (φ ++ units (selfReduce D φ)).Satisfiable) : verifier (φ, search D φ) = true := by
   obtain ⟨σ, hσ⟩ := hfull
@@ -165,6 +162,11 @@ theorem verifier_search_of_satisfiable_selfReduce {D : CNF ℕ → Bool} {φ : C
   rw [assignment, search, List.getD_eq_getElem _ _ (by simpa using hlt'), List.getElem_map,
     ← hσ.2 _ (List.getElem_mem hlt'), hfst]
 
+/-- **Search to decision, stepwise.** If each step of the self-reduction of `φ` keeps a
+satisfiable formula satisfiable (the value `D` chooses for the next variable `v` leaves
+`φ`, with the values fixed so far, satisfiable), and `φ` is satisfiable, the certificate found
+by the self-reduction satisfies `φ`. The answers of `D` need not be correct: the self-reduction
+only needs them to choose a satisfiable branch. -/
 theorem verifier_search_of_step {D : CNF ℕ → Bool} {φ : CNF ℕ}
     (hstep : ∀ answers : List (Literal ℕ), (∀ l ∈ answers, l.1 ∈ φ.vars) →
       answers.length < φ.vars.length → ∀ v ∈ φ.vars, (φ ++ units answers).Satisfiable →

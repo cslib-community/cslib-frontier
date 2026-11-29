@@ -156,7 +156,7 @@ private lemma satisfiable_selfReduce_of_branchQueries {D : CNF ℕ → Bool} {φ
   exact SAT.verifier_search_of_satisfiable_selfReduce (by
     simpa [SAT.selfReduce] using hfold φ.vars.length le_rfl)
 
-/-- **Ko's self-reducibility lemma for `SAT`**: if `SAT` belongs to `BPP`, then `SAT` belongs to
+/-- **Downward self-reduction collapse for `SAT`**: if `SAT` belongs to `BPP`, then `SAT` lies in
 `RP`. Running the downward self-reduction `SAT.search` against an amplified `BPP` procedure with
 error `2 ^ (-(|ψ| + 2))` and checking the resulting assignment via `SAT.verifier` eliminates all
 false positives while succeeding on at least three quarters (hence at least half) of random tapes
@@ -304,8 +304,9 @@ theorem RP_eq_NP_of_SAT_mem_BPP (hSAT : SAT ∈ BPP encCNF) {α : Type} (enc : �
   refine Set.Subset.antisymm RP_subset_NP fun A hA => ?_
   exact (CookLevin.SAT_npHard enc A hA).mem_RP hSAT_RP
 
-/-- **Ko's Theorem (`NP ⊆ BPP → RP = NP`)**: if every `NP` problem over CNF formulas lies in
-`BPP`, then `RP enc = NP enc` for every type `α` and injective encoding `enc : α ↪ List Bool`. -/
+/-- **Self-reducibility collapse (`NP ⊆ BPP → RP = NP`)**: if every `NP` problem over CNF formulas
+lies in `BPP`, then `RP enc = NP enc` for every type `α` and injective encoding
+`enc : α ↪ List Bool`. -/
 theorem RP_eq_NP_of_NP_subset_BPP (hsub : NP encCNF ⊆ BPP encCNF) {α : Type}
     (enc : α ↪ List Bool) : RP enc = NP enc :=
   RP_eq_NP_of_SAT_mem_BPP (hsub CookLevin.SAT_npComplete.1) enc
