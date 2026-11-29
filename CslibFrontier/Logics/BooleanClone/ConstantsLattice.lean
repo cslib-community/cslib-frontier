@@ -22,9 +22,11 @@ corresponding to the seven-element upper interval of Post's lattice above the co
 clone under the positive-arity convention (no nullary operations; constants are represented as
 positive-arity constant functions) [Post1941].
 
-Exactly seven pairwise-distinct clones occur: the trivial clone of
-constants and projections, conjunctions with constants, disjunctions with constants, all monotone
-functions, essentially unary functions, affine functions over `𝔽₂`, and all Boolean functions.
+This module gives an original self-contained proof (under the positive-arity convention, with
+constants represented as unary constant functions) that exactly seven pairwise-distinct clones
+occur, corresponding in Post's lattice [Post1941, Section 12 / lattice diagram of closed systems]
+to `C₄`/`R₁` (`constClass`), `P₆` (`andClass`), `S₆` (`orClass`), `M₁` (`monotone`), `O₉`
+(`notClass`), `L₁` (`affine`), and `C₁` (`all`).
 
 ## Main definitions
 
