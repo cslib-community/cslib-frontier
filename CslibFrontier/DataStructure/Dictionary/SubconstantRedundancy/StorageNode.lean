@@ -114,13 +114,7 @@ theorem lookup_empty (k : Fin (2 ^ I_cur)) :
 theorem lookup_eq_some_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     (v : Fin (2 ^ I_prev)) :
     w.lookup k = some v ↔ (k, v) ∈ w.entries := by
-  have hlookup : w.lookup k = w.entries.lookup k := by
-    rw [lookup, List.find?_eq_findSome?_guard, List.map_findSome?, List.lookup_eq_findSome?]
-    congr 1
-    funext p
-    rw [Function.comp_apply, Option.guard, BEq.comm (a := k) (b := p.1)]
-    split <;> rfl
-  rw [hlookup]
+  rw [lookup, ← List.lookup_eq_map_find?_fst]
   exact List.lookup_eq_some_iff_mem w.nodup_fst
 
 theorem isSome_lookup_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
