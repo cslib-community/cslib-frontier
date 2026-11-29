@@ -25,6 +25,10 @@ words with leading zeros, preserving numerical values rather than merely the exi
 
 ## Main results
 
+* `Cslib.Complexity.exists_uniformCircuitFamily_exact`,
+  `Cslib.Complexity.exists_uniformCircuitCodes`: uniform polynomial-time compilation of fixed-width
+  function families into well-formed De Morgan circuits with exact widths and explicit polynomial
+  gate-count bounds.
 * `Cslib.Complexity.Pigeon_searchComplete`: `PPP` completeness.
 * `Cslib.Complexity.EndOfLine_searchComplete`: `PPAD` completeness.
 * `Cslib.Complexity.Leaf_searchComplete`: `PPA` completeness.
@@ -49,6 +53,31 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 variable {α : Type} {enc : α ↪ List Bool}
 
+/-- Compile fixed-width function families into well-formed De Morgan circuits with exact input and
+output widths `n a` and `m a`, a polynomial-time code constructor, an explicit polynomial
+gate-count bound, and exact agreement with `F` on `{0, 1} ^ (n a)`. -/
+theorem exists_uniformCircuitFamily_exact {n m : α → ℕ} {F : α × List Bool → List Bool}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hm : ComputableInPolyTime m enc encUnary)
+    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
+    ∃ (circuits : (a : α) → Circuit signature (n a) (m a)) (p : Polynomial ℕ),
+      ComputableInPolyTime (fun a => (circuits a).code) enc encCode ∧
+      (∀ a, (circuits a).size ≤ p.eval (enc a).length) ∧
+      ∀ a u, u.length = n a → evalCircuitOutputs (circuits a).code u = F (a, u) := by
+  obtain ⟨circuits, hcode, hsem⟩ := CircuitValue.exists_uniformCircuitFamily hn hm hF
+  have hsize_pt : ComputableInPolyTime (fun a => (circuits a).size) enc encUnary := by
+    convert (ComputableInPolyTime.length_list encGate).comp hcode.fst' using 1
+    exact funext fun a => (Circuit.length_code_fst (circuits a)).symm
+  obtain ⟨p, hp⟩ := (polyBounded hsize_pt).exists_polynomial
+  refine ⟨circuits, p, hcode, fun a => hp a, fun a u hu => ?_⟩
+  let x (i : Fin (n a)) := u[i.val]'(i.isLt.trans_eq hu.symm)
+  have hx : List.ofFn x = u :=
+    (List.ofFn_congr hu.symm x).trans List.ofFn_getElem
+  rw [← hx, evalCircuitOutputs_code]
+  refine List.ext_getElem (by simp [hlen a _ List.length_ofFn]) fun i _ hj => ?_
+  simp only [List.getElem_ofFn, hsem a x, List.getD_eq_getElem _ _ hj]
+
 /-- Compile fixed-width function families exactly on their prescribed input cubes. -/
 theorem exists_uniformCircuitCodes {n m : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
@@ -57,14 +86,8 @@ theorem exists_uniformCircuitCodes {n m : α → ℕ} {F : α × List Bool → L
     (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
     ∃ code : α → CircuitCode, ComputableInPolyTime code enc encCode ∧
       ∀ a u, u.length = n a → evalCircuitOutputs (code a) u = F (a, u) := by
-  obtain ⟨circuits, hcode, hsem⟩ := CircuitValue.exists_uniformCircuitFamily hn hm hF
-  refine ⟨fun a => (circuits a).code, hcode, fun a u hu => ?_⟩
-  let x (i : Fin (n a)) := u.getD i.val false
-  have hx : List.ofFn x = u := List.ext_getElem (by simp [hu])
-    fun i _ hj => by simp only [List.getElem_ofFn, x, List.getD_eq_getElem _ _ hj]
-  rw [← hx, evalCircuitOutputs_code]
-  refine List.ext_getElem (by simp [hlen a _ List.length_ofFn]) fun i _ hj => ?_
-  simp only [List.getElem_ofFn, hsem a x, List.getD_eq_getElem _ _ hj]
+  obtain ⟨circuits, _, hcode, -, hsem⟩ := exists_uniformCircuitFamily_exact hn hm hF hlen
+  exact ⟨fun a => (circuits a).code, hcode, hsem⟩
 
 private theorem exists_endomorphismCodes {n : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
