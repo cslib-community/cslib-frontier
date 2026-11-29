@@ -55,7 +55,7 @@ beyond unforgeability.
 ## Scope
 
 The converse, from the emulation statement to unforgeability, is not proved here. It is a
-separate pull request; see #6043, #5293 and #8377.
+separate pull request; see #5293 and #8377.
 
 ## References
 
@@ -121,7 +121,7 @@ signature scheme `S` that is existentially unforgeable under chosen-message atta
 protocol `sigProtocol S` emulates the signature functionality `fsig.toProtocol`, from the profile
 `sigSource S ctl` to the profile `sigTarget Q R`, at every control port `ctl`. Every eligible
 adversary has a simulator, namely `sigSim S` composed with it (`sig_witness`). Unforgeability is
-the only assumption on `S`. The converse is not proved here (#6043, #5293, #8377). -/
+the only assumption on `S`. The converse is not proved here (#5293, #8377). -/
 theorem sig_emulatesOn (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
     (ctl : WordPort Q R) :
     Computational.EmulatesOn sigPartyPort ctl (sigSource S ctl) (sigTarget Q R)
@@ -149,6 +149,5 @@ theorem sig_dummy_witness (S : WordSignatureScheme) (hS : S.EUFCMA) :
       (by simpa only [absorbAdversary_dummy] using hZ)
       (by simpa only [absorbAdversary_dummy] using hfit)
     rwa [hexec] at hclose
-
 
 end Cslib.Crypto.Protocols.UC
