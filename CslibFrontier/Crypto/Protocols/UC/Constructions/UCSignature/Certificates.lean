@@ -312,6 +312,19 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
     ((isOraclePPTOn_simCall (computable_deliverKeyGen.comp
       ((ComputableInPolyTime.fst encBits encBits).comp hkeys)) hlim).map hunit).map_with
       (f := fun x _ => out x (Sum.inr ())) (hout.comp (ComputableInPolyTime.fst E encUnit))
+  have hpoll : ∀ (poll : SigIdealQ) {c : T × SigIdealR → Bool}
+      {yes : T × SigIdealR → WordOracleComp Unit Unit},
+      ComputableInPolyTime c (encPair E rE) encBool →
+      IsOraclePPTOn (encPair E rE) encUnit yes →
+      IsOraclePPTOn E (encPair encBits encBits)
+        (fun x : T => (fun _ => out x (Sum.inr ())) <$> (do
+          let r ← simCall (lim x) poll
+          if c (x, r) then yes (x, r) else pure () : WordOracleComp Unit Unit)) :=
+    fun poll _ _ hc hyes =>
+      (IsOraclePPTOn.bind_with (isOraclePPTOn_simCall (ComputableInPolyTime.const poll) hlim)
+        (IsOraclePPTOn.cond hc hyes
+          (ComputableInPolyTime.const (encOut := encUnit) ()).isOraclePPTOn)).map_with
+        (f := fun x _ => out x (Sum.inr ())) (hout.comp (ComputableInPolyTime.fst E encUnit))
   have hsign : IsOraclePPTOn E (encPair encBits encBits)
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickSign) := by
@@ -334,14 +347,8 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
             ((computable_signRequest.comp (ComputableInPolyTime.snd E rE)).prod
               (ComputableInPolyTime.const [])))).isOraclePPTOn
         hdeliver
-    have hbody : IsOraclePPTOn E encUnit
-        (fun x : T => simTick S (lim x) (keys x) SigNetQ.tickSign) :=
-      IsOraclePPTOn.bind_with (isOraclePPTOn_simCall (ComputableInPolyTime.const _) hlim)
-        (IsOraclePPTOn.cond
-          (computable_signRequest.comp (ComputableInPolyTime.snd E rE)).optionIsSome hyes
-          (ComputableInPolyTime.const (encOut := encUnit) ()).isOraclePPTOn)
-    exact hbody.map_with (f := fun x _ => out x (Sum.inr ()))
-      (hout.comp (ComputableInPolyTime.fst E encUnit))
+    exact hpoll (Sum.inr SigBackQ.pollSign)
+      (computable_signRequest.comp (ComputableInPolyTime.snd E rE)).optionIsSome hyes
   have hverify : IsOraclePPTOn E (encPair encBits encBits)
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickVerify) := by
@@ -364,14 +371,8 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
           (Sum.inr (SigBackQ.deliverVerify (S.verify (trip a).1 (trip a).2.1 (trip a).2.2)))) :=
       (isOraclePPTOn_simCall (computable_deliverVerify.comp hverdict)
         (hlim.comp (ComputableInPolyTime.fst E rE))).map hunit
-    have hbody : IsOraclePPTOn E encUnit
-        (fun x : T => simTick S (lim x) (keys x) SigNetQ.tickVerify) :=
-      IsOraclePPTOn.bind_with (isOraclePPTOn_simCall (ComputableInPolyTime.const _) hlim)
-        (IsOraclePPTOn.cond
-          (computable_verifyRequest.comp (ComputableInPolyTime.snd E rE)).optionIsSome hyes
-          (ComputableInPolyTime.const (encOut := encUnit) ()).isOraclePPTOn)
-    exact hbody.map_with (f := fun x _ => out x (Sum.inr ()))
-      (hout.comp (ComputableInPolyTime.fst E encUnit))
+    exact hpoll (Sum.inr SigBackQ.pollVerify)
+      (computable_verifyRequest.comp (ComputableInPolyTime.snd E rE)).optionIsSome hyes
   let branch : Unit ⊕ Unit ⊕ Unit ⊕ Unit → T → WordOracleComp Unit (List Bool × List Bool)
     | .inl _ => fun x => (fun r => out x (simPartyReply r)) <$>
         simCall (lim x) (simForward (req x))
