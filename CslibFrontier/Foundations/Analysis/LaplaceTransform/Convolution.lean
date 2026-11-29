@@ -24,9 +24,9 @@ and `g` both converge (absolutely, as always here), so does that of the causal c
 `laplace (causalConvolution L f g) s = L (laplace f s) (laplace g s)`. No continuity or growth
 hypothesis is needed beyond convergence at `s`.
 
-The proof reduces to Mathlib's convolution over `ℝ` (`MeasureTheory.convolution`) of the causal
-extensions `(Ioi 0).indicator (exp (-s t) • f t)` and `(Ioi 0).indicator (exp (-s t) • g t)`, and
-Mathlib's `MeasureTheory.integral_convolution` (Fubini).
+It is the case `μ = volume` of the convolution theorem for a measure and a function below,
+through `MeasureTheory.Measure.causalConvolution_volume`, which agrees with `causalConvolution` on
+`(0, ∞)`; the transforms see only those values (`LaplaceConvergent.congr`, `laplace_congr`).
 
 **Convolution of a measure with a function.** For a measure `μ` and densities `f`, the causal
 convolution of the measure `f · μ` with `g` is
@@ -34,9 +34,11 @@ convolution of the measure `f · μ` with `g` is
 (`MeasureTheory.Measure.causalConvolution`); the closed interval counts atoms of `μ`, so
 `δ_a ⋆ g` is the delay `t ↦ g (t - a)` for `t ≥ a`. Its transform is
 `L (μ.laplace f s) (laplace g s)` for s-finite `μ`
-(`MeasureTheory.Measure.laplace_causalConvolution`), by the same reduction with `μ` restricted
-to `[0, ∞)` as the measure of the first factor. For `μ = volume` it is the causal convolution of
-functions (`MeasureTheory.Measure.causalConvolution_volume`).
+(`MeasureTheory.Measure.laplace_causalConvolution`). The proof reduces to Mathlib's convolution
+over `ℝ` (`MeasureTheory.convolution`), with respect to `μ` restricted to `[0, ∞)`, of the damped
+density `exp (-s t) • f t` and the damped causal extension `(Ici 0).indicator (exp (-s t) • g t)`,
+and Mathlib's `MeasureTheory.integral_convolution` (Fubini). For `μ = volume` it is the causal
+convolution of functions (`MeasureTheory.Measure.causalConvolution_volume`).
 
 ## Main definitions
 
@@ -84,53 +86,6 @@ to a continuous bilinear pairing `L`. For `t ≥ 0` it uses only the values of `
   ∫ τ in 0..t, L (f (t - τ)) (g τ)
 
 variable (L : E →L[ℂ] F →L[ℂ] G) {f : ℝ → E} {g : ℝ → F} {s : ℂ}
-
-/-- The causal convolution in terms of the convolution over `ℝ` of the damped causal
-extensions. -/
-private theorem convolution_indicator_eq (t : ℝ) :
-    (((Ioi (0 : ℝ)).indicator fun τ => Complex.exp (-s * τ) • g τ) ⋆[L.flip, volume]
-        (Ioi (0 : ℝ)).indicator fun τ => Complex.exp (-s * τ) • f τ) t =
-      (Ioi (0 : ℝ)).indicator
-        (fun t => Complex.exp (-s * t) • causalConvolution L f g t) t := by
-  rw [convolution_def]
-  have h : (fun τ => L.flip ((Ioi (0 : ℝ)).indicator (fun τ => Complex.exp (-s * τ) • g τ) τ)
-      ((Ioi (0 : ℝ)).indicator (fun τ => Complex.exp (-s * τ) • f τ) (t - τ))) =
-      (Ioo 0 t).indicator fun τ => Complex.exp (-s * t) • L (f (t - τ)) (g τ) := by
-    funext τ
-    have key : ∀ X : G, Complex.exp (-(s * (t - τ))) • Complex.exp (-(s * τ)) • X =
-        Complex.exp (-(s * t)) • X := fun X => by
-      rw [smul_smul, ← Complex.exp_add]
-      congr 2
-      ring
-    simp only [indicator_apply, mem_Ioi, mem_Ioo, sub_pos]
-    split_ifs <;> simp_all
-  rw [h, integral_indicator measurableSet_Ioo, integral_smul]
-  by_cases ht : 0 < t
-  · rw [indicator_of_mem (show t ∈ Ioi (0 : ℝ) from ht), causalConvolution,
-      intervalIntegral.integral_of_le ht.le, integral_Ioc_eq_integral_Ioo]
-  · rw [indicator_of_notMem (show t ∉ Ioi (0 : ℝ) from ht), Ioo_eq_empty (by simpa using ht),
-      Measure.restrict_empty, integral_zero_measure, smul_zero]
-
-/-- **Convergence of the transform of a causal convolution.** If the Laplace transforms of `f`
-and `g` converge at `s`, so does that of their causal convolution. -/
-theorem laplaceConvergent_causalConvolution (hf : LaplaceConvergent f s)
-    (hg : LaplaceConvergent g s) : LaplaceConvergent (causalConvolution L f g) s := by
-  have hf' := (integrable_indicator_iff measurableSet_Ioi).2 hf
-  have hg' := (integrable_indicator_iff measurableSet_Ioi).2 hg
-  have h := hg'.integrable_convolution L.flip hf'
-  rw [LaplaceConvergent, ← integrable_indicator_iff measurableSet_Ioi]
-  exact h.congr (ae_of_all _ (convolution_indicator_eq L))
-
-/-- **The convolution theorem.** If the Laplace transforms of `f` and `g` converge at `s`, then
-`laplace (causalConvolution L f g) s = L (laplace f s) (laplace g s)`. -/
-theorem laplace_causalConvolution [CompleteSpace E] [CompleteSpace F] [CompleteSpace G]
-    (hf : LaplaceConvergent f s) (hg : LaplaceConvergent g s) :
-    laplace (causalConvolution L f g) s = L (laplace f s) (laplace g s) := by
-  have hf' := (integrable_indicator_iff measurableSet_Ioi).2 hf
-  have hg' := (integrable_indicator_iff measurableSet_Ioi).2 hg
-  have h := integral_convolution (L := L.flip) (μ := volume) (ν := volume) hg' hf'
-  simp_rw [convolution_indicator_eq, integral_indicator measurableSet_Ioi] at h
-  exact h
 
 /-! ### Convolution of a measure with a function -/
 
@@ -210,5 +165,26 @@ theorem laplace_causalConvolution [SFinite μ] [CompleteSpace E] [CompleteSpace 
   exact h
 
 end MeasureTheory.Measure
+
+/-! ### Convolution of functions -/
+
+/-- **Convergence of the transform of a causal convolution.** If the Laplace transforms of `f`
+and `g` converge at `s`, so does that of their causal convolution. -/
+theorem laplaceConvergent_causalConvolution (hf : LaplaceConvergent f s)
+    (hg : LaplaceConvergent g s) : LaplaceConvergent (causalConvolution L f g) s :=
+  (Measure.laplaceConvergent_causalConvolution L.flip
+    (Measure.laplaceConvergent_volume_iff.2 hg) hf).congr fun t ht => by
+      rw [Measure.causalConvolution_volume _ (le_of_lt ht), ContinuousLinearMap.flip_flip]
+
+/-- **The convolution theorem.** If the Laplace transforms of `f` and `g` converge at `s`, then
+`laplace (causalConvolution L f g) s = L (laplace f s) (laplace g s)`. -/
+theorem laplace_causalConvolution [CompleteSpace E] [CompleteSpace F] [CompleteSpace G]
+    (hf : LaplaceConvergent f s) (hg : LaplaceConvergent g s) :
+    laplace (causalConvolution L f g) s = L (laplace f s) (laplace g s) := by
+  rw [laplace_congr (g := Measure.causalConvolution L.flip volume g f) fun t ht => by
+      rw [Measure.causalConvolution_volume _ (le_of_lt ht), ContinuousLinearMap.flip_flip],
+    Measure.laplace_causalConvolution L.flip (Measure.laplaceConvergent_volume_iff.2 hg) hf,
+    Measure.laplace_volume]
+  rfl
 
 end
