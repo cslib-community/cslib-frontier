@@ -131,13 +131,13 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
   let msgIdx : Fin q × NonemptySub ↪ Fin m :=
     pairEquiv.toEmbedding.trans (Fin.castLEEmb hm)
   let coordVal (x : Fin n → Bool) (r : Fin q) (j : Fin t) : Bool :=
-    if h : r.1 * t + j.1 < n then x ⟨r.1 * t + j.1, h⟩ else false
+    if h : r.val * t + j.val < n then x ⟨r.val * t + j.val, h⟩ else false
   let evalBlock (x : Fin n → Bool) (r : Fin q) (S : NonemptySub) : Bool :=
-    S.1.fold (· && ·) true (coordVal x r)
+    S.val.fold (· && ·) true (coordVal x r)
   let encode (x : Fin n → Bool) : Fin m → Bool := fun idx =>
     if h : ∃ p : Fin q × NonemptySub, msgIdx p = idx then
       let p := Classical.choose h
-      evalBlock x p.1 p.2
+      evalBlock x p.fst p.snd
     else false
   have hencode : ∀ x (r : Fin q) (S : NonemptySub),
       encode x (msgIdx (r, S)) = evalBlock x r S := by
@@ -147,7 +147,7 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     have heq : Classical.choose hex = (r, S) := msgIdx.injective (Classical.choose_spec hex)
     rw [heq]
   have hevalBlock_ring : ∀ x (r : Fin q) (S : NonemptySub),
-      boolToRing R (evalBlock x r S) = ∏ j ∈ S.1, boolToRing R (coordVal x r j) := by
+      boolToRing R (evalBlock x r S) = ∏ j ∈ S.val, boolToRing R (coordVal x r j) := by
     intro x r S
     have hfold : ∀ (U : Finset (Fin t)) (g : Fin t → Bool),
         boolToRing R (U.fold (· && ·) true g) = ∏ j ∈ U, boolToRing R (g j) := by
@@ -157,11 +157,11 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
       | insert a U ha ih =>
         rw [Finset.fold_insert ha, Finset.prod_insert ha, ← ih]
         cases g a <;> cases U.fold (· && ·) true g <;> simp [boolToRing]
-    exact hfold S.1 (coordVal x r)
+    exact hfold S.val (coordVal x r)
   let c1 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R :=
-    if h : r.1 * t + j.1 < n then if a ⟨r.1 * t + j.1, h⟩ then 1 else -1 else 0
+    if h : r.val * t + j.val < n then if a ⟨r.val * t + j.val, h⟩ then 1 else -1 else 0
   let c0 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R :=
-    if h : r.1 * t + j.1 < n then if a ⟨r.1 * t + j.1, h⟩ then 0 else 1 else 1
+    if h : r.val * t + j.val < n then if a ⟨r.val * t + j.val, h⟩ then 0 else 1 else 1
   let blockPoly (side : Fin m → Fin m ⊕ Fin m) (a : Fin n → Bool) (r : Fin q) :
       MvPolynomial (Fin m ⊕ Fin m) R :=
     ∑ S : Finset (Fin t),
@@ -189,8 +189,8 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
       (∀ idx, env (side idx) = boolToRing R (encode x idx)) →
       MvPolynomial.eval env (blockPoly side a r) =
         ∏ j : Fin t,
-          if h : r.1 * t + j.1 < n then
-            boolToRing R (decide (x ⟨r.1 * t + j.1, h⟩ = a ⟨r.1 * t + j.1, h⟩))
+          if h : r.val * t + j.val < n then
+            boolToRing R (decide (x ⟨r.val * t + j.val, h⟩ = a ⟨r.val * t + j.val, h⟩))
           else 1 := by
     intro side env a x r henv
     dsimp only [blockPoly]
@@ -220,8 +220,8 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     refine Finset.prod_congr rfl fun j _ => ?_
     dsimp only [c1, c0, coordVal]
     split_ifs with hlt ha
-    · cases x ⟨r.1 * t + j.1, hlt⟩ <;> simp [boolToRing, ha]
-    · cases x ⟨r.1 * t + j.1, hlt⟩ <;> simp [boolToRing, ha]
+    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [boolToRing, ha]
+    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [boolToRing, ha]
     · simp
   let sidePoly (side : Fin m → Fin m ⊕ Fin m) (a : Fin n → Bool) :
       MvPolynomial (Fin m ⊕ Fin m) R :=
@@ -249,19 +249,19 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
         push Not at hall
         exact hxa (funext hall)
       obtain ⟨i, hi⟩ := hdiff
-      have hr : i.1 / t < q := by
-        have hlt : i.1 < q * t := lt_of_lt_of_le i.2 hqt
+      have hr : i.val / t < q := by
+        have hlt : i.val < q * t := lt_of_lt_of_le i.isLt hqt
         exact Nat.div_lt_of_lt_mul (by simpa [Nat.mul_comm] using hlt)
-      have hj : i.1 % t < t := Nat.mod_lt _ (by omega)
-      refine Finset.prod_eq_zero (Finset.mem_univ ⟨i.1 / t, hr⟩) ?_
-      refine Finset.prod_eq_zero (Finset.mem_univ ⟨i.1 % t, hj⟩) ?_
-      have hidx : (i.1 / t) * t + i.1 % t = i.1 := by
-        have := Nat.div_add_mod i.1 t
-        have hcomm : (i.1 / t) * t = t * (i.1 / t) := Nat.mul_comm _ _
+      have hj : i.val % t < t := Nat.mod_lt _ (by omega)
+      refine Finset.prod_eq_zero (Finset.mem_univ ⟨i.val / t, hr⟩) ?_
+      refine Finset.prod_eq_zero (Finset.mem_univ ⟨i.val % t, hj⟩) ?_
+      have hidx : (i.val / t) * t + i.val % t = i.val := by
+        have := Nat.div_add_mod i.val t
+        have hcomm : (i.val / t) * t = t * (i.val / t) := Nat.mul_comm _ _
         omega
-      have hlt : (i.1 / t) * t + i.1 % t < n := by omega
+      have hlt : (i.val / t) * t + i.val % t < n := by omega
       rw [dite_eq_left hlt]
-      have hfin : (⟨(i.1 / t) * t + i.1 % t, hlt⟩ : Fin n) = i := Fin.ext hidx
+      have hfin : (⟨(i.val / t) * t + i.val % t, hlt⟩ : Fin n) = i := Fin.ext hidx
       rw [hfin]
       simp [hi]
   let carol : MvPolynomial (Fin m ⊕ Fin m) R :=
@@ -422,7 +422,7 @@ private lemma card_finset_card_le_le_pow (m d : ℕ) :
     rintro ⟨T, hTd⟩
     let l := T.toList
     have hl : l.length ≤ d := by simpa [l] using hTd
-    let g : Fin d → Option (Fin m) := fun i => l[i.1]?
+    let g : Fin d → Option (Fin m) := fun i => l[i.val]?
     refine ⟨g, Subtype.ext ?_⟩
     ext x
     simp only [toSub, Finset.mem_biUnion, Finset.mem_univ, true_and, Option.mem_toFinset, g]
@@ -447,7 +447,7 @@ theorem two_pow_le_of_polyBSMProtocol_eqFun {n m d : ℕ}
   classical
   let SubLe := {T : Finset (Fin m) // T.card ≤ d}
   let φ : SubLe → ((Fin n → Bool) → F) := fun T y =>
-    ∏ j ∈ T.1, boolToRing F (P.bob y j)
+    ∏ j ∈ T.val, boolToRing F (P.bob y j)
   let W : Submodule F ((Fin n → Bool) → F) := Submodule.span F (Set.range φ)
   let Q : (Fin n → Bool) → ((Fin n → Bool) → F) := fun x y =>
     boolToRing F (eqFun n x y)
@@ -483,7 +483,7 @@ theorem two_pow_le_of_polyBSMProtocol_eqFun {n m d : ℕ}
         calc T.card = ∑ _j ∈ T, 1 := by simp
           _ ≤ ∑ j ∈ T, mon (Sum.inr j) := by
               refine Finset.sum_le_sum fun j hj => ?_
-              have hne : mon (Sum.inr j) ≠ 0 := (Finset.mem_filter.mp hj).2
+              have hne : mon (Sum.inr j) ≠ 0 := (Finset.mem_filter.mp hj).right
               omega
       have hsum_le_deg : ∑ j ∈ T, mon (Sum.inr j) ≤ mon.sum fun _ k => k := by
         rw [Finsupp.sum_fintype _ _ (fun _ => rfl), Fintype.sum_sum_type]
@@ -499,7 +499,7 @@ theorem two_pow_le_of_polyBSMProtocol_eqFun {n m d : ℕ}
       dsimp only [φ]
       rw [← Finset.prod_subset (Finset.subset_univ T)]
       · refine Finset.prod_congr rfl fun j hj => ?_
-        have hne : mon (Sum.inr j) ≠ 0 := (Finset.mem_filter.mp hj).2
+        have hne : mon (Sum.inr j) ≠ 0 := (Finset.mem_filter.mp hj).right
         cases P.bob y j <;> simp [boolToRing, zero_pow hne]
       · intro j _ hjT
         have hz : mon (Sum.inr j) = 0 := by
