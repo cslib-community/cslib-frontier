@@ -2514,7 +2514,7 @@ private theorem negligible_romExtractedConservationWord_of_eufCma
         ProbComp.eval ((wordNoteComScheme H n ck).bindingExperiment (fun _ => red n ck))) :
     Negligible (fun n => Game.succProbability
       (romExtractedConservationWordGame digestEncoding scheme H A n)) := by
-  have hcom := computableInPolyTime_wordNoteCom hHPoly
+  have hcom := AnonymousToken.Conservation.computableInPolyTime_wordNoteCom hHPoly
   have hforgeNeg := romTargetForgerWord_eufCma_negligible hEuf hsigBound hdigestBound
     hcom hvq hvc hA
   have hbindNeg := negligible_wordNoteComBinding_of_isPPT H hCR red hredPPT
@@ -2579,7 +2579,7 @@ theorem negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulat
         (wordDetScheme sys) H A n)) := by
   obtain ⟨sigBound, hsigPoly, hsigLen⟩ := exists_wordDetScheme_sigBound sys
   have hEuf := wordDetScheme_eufCma_of_wordPreimageSimulatable sys hPR hPS
-  have hcom := computableInPolyTime_wordNoteCom hHPoly
+  have hcom := AnonymousToken.Conservation.computableInPolyTime_wordNoteCom hHPoly
   have hredPPT := isPPT_detCommitmentBindingReductionWord sys hcom hA
   refine negligible_romExtractedConservationWord_of_eufCma hEuf hHPoly hCR
     hsigPoly sys.targetLen_poly computableInPolyTime_detVerifyQuery
@@ -2614,7 +2614,7 @@ theorem negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimu
   obtain ⟨sigBound, hsigPoly, hsigLen⟩ := exists_wordSaltedScheme_sigBound sys hsaltLen
   have hEuf := wordSaltedScheme_eufCma_of_wordPreimageSimulatable sys saltLen hsaltLen hsaltNeg
     hPR hPS
-  have hcom := computableInPolyTime_wordNoteCom hHPoly
+  have hcom := AnonymousToken.Conservation.computableInPolyTime_wordNoteCom hHPoly
   have hredPPT := isPPT_saltedCommitmentBindingReductionWord sys hsaltLen hcom hA
   refine negligible_romExtractedConservationWord_of_eufCma hEuf hHPoly hCR
     hsigPoly sys.targetLen_poly (computableInPolyTime_saltedVerifyQuery hsaltLen)

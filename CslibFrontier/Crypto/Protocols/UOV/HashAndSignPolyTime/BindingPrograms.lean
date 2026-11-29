@@ -2244,17 +2244,6 @@ theorem isPPT_saltedCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSy
 
 /-! ### Shared cache-splitting and adversary-lifting helpers -/
 
-private theorem computableInPolyTime_wordNoteCom
-    {H : List Bool → List Bool → List Bool}
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits) :
-    ComputableInPolyTime (fun p : (ℕ × List Bool) × AnonymousToken.Conservation.ComInput =>
-      AnonymousToken.Conservation.wordNoteCom H p.1.1 p.1.2
-        p.2.nullifier p.2.context p.2.credit p.2.opening)
-      AnonymousToken.Conservation.encComArgs encBits := by
-  dsimp only [AnonymousToken.Conservation.wordNoteCom, AnonymousToken.Conservation.encComArgs]
-  fun_prop
-
 private def mapWordRequestSig {Sig : Type} (f : List Bool → Sig) :
     WordConservationRequest →
       AnonymousToken.Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) Sig
