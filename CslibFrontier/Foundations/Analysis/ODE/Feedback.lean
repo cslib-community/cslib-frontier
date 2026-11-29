@@ -85,6 +85,14 @@ feedback realization here with that perturbed plant–controller loop is left to
   `‖L‖∞ < 1`, then `(1 + L)⁻¹` is stable". The chapter notes, p. 55 [p. 62], attribute the
   sufficiency part of Theorem 1 to the small-gain theorem of Sandberg and Zames. Only the
   small-gain step of the sufficiency proof is proved here, for state-space realizations.
+* [DesoerVidyasagar1975], Chapter III, §2, Theorem (1), p. 41 (the section begins on p. 40, the
+  proof is on pp. 42–43): the general input–output small-gain theorem. For maps `H₁`, `H₂` of an
+  extended normed space with gains `γ₁`, `γ₂` (and offsets `β₁`, `β₂`) and `γ₁ γ₂ < 1`, every
+  solution of `u₁ = e₁ + H₂ e₂`, `u₂ = e₂ - H₁ e₁` has truncated errors bounded by the inputs, so
+  bounded inputs give bounded errors and outputs; existence and uniqueness of solutions are not
+  addressed (Comment 9(b), p. 42). The statements here are related but not the same: they
+  conclude that the state matrix of a specific well-posed SISO LTI feedback realization is
+  Hurwitz, from a bound on the loop transfer function on the imaginary axis.
 -/
 
 public section
