@@ -106,7 +106,7 @@ theorem abs_sum_mul_signMatrix_quadForm_le {ι : Type*} [Fintype ι] [DecidableE
     have hb_sub : (Xᶜ.domRestrict fun i => BitString.bitVal (ZMod 2) (glue (a, b) i)) = eY b := by
       ext j
       simp only [glue, Equiv.piEquivPiSubtypeProd_symm_apply, domRestrict_apply,
-        notMem_of_mem_compl j.2, ↓reduceDIte, Subtype.coe_eta]
+        notMem_of_mem_compl j.property, ↓reduceDIte, Subtype.coe_eta]
       exact (BitString.bitEquiv_symm_apply _).symm
     rw [hS, hq, ZMod.neg_one_pow_val_add, ZMod.neg_one_pow_val_add, ha_sub, hb_sub]
   set kerCard := #{z : ↥Xᶜ → ZMod 2 | C *ᵥ z = 0}
@@ -138,54 +138,19 @@ theorem abs_sum_mul_signMatrix_quadForm_le {ι : Type*} [Fintype ι] [DecidableE
       simp only [q', Equiv.symm_apply_apply]
       ring
     rw [hmv, mul_pow, hgsq (eX a), one_mul]
-  let K (w w' : ↥Xᶜ → ZMod 2) : ℝ :=
-    if C *ᵥ w + C *ᵥ w' = 0 then (2 : ℝ) ^ Fintype.card X else 0
-  have hexpand : (∑ u : X → ZMod 2,
-        (∑ w : ↥Xᶜ → ZMod 2, q' w * (-1 : ℝ) ^ (u ⬝ᵥ C *ᵥ w).val) ^ 2) =
-      ∑ w, ∑ w', q' w * q' w' * K w w' := by
-    calc ∑ u : X → ZMod 2, (∑ w, q' w * (-1 : ℝ) ^ (u ⬝ᵥ C *ᵥ w).val) ^ 2
-        = ∑ u, ∑ w, ∑ w', q' w * q' w' * (-1 : ℝ) ^ (u ⬝ᵥ (C *ᵥ w + C *ᵥ w')).val := by
-            refine Fintype.sum_congr _ _ fun u => ?_
-            simp only [sq, Finset.sum_mul_sum, dotProduct_add, ZMod.neg_one_pow_val_add]
-            exact Finset.sum_congr rfl fun w _ => Finset.sum_congr rfl fun w' _ => by ring
-      _ = ∑ w, ∑ w', ∑ u, q' w * q' w' * (-1 : ℝ) ^ (u ⬝ᵥ (C *ᵥ w + C *ᵥ w')).val := by
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun w _ => Finset.sum_comm
-      _ = _ := Finset.sum_congr rfl fun w _ => Finset.sum_congr rfl fun w' _ => by
-            rw [← Finset.mul_sum, Matrix.sum_neg_one_pow_val_dotProduct]
-  have hfib_eq (w w' : ↥Xᶜ → ZMod 2) : C *ᵥ w + C *ᵥ w' = 0 ↔ C *ᵥ w' = C *ᵥ w := by
-    rw [add_eq_zero_iff_eq_neg, ZModModule.neg_eq_self, eq_comm]
-  have hfib_card (w : ↥Xᶜ → ZMod 2) :
-      ∑ w', K w w' = (kerCard : ℝ) * (2 : ℝ) ^ Fintype.card X := by
-    simp_rw [K, hfib_eq]
-    rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul]
-    congr 1
-    exact_mod_cast Matrix.card_filter_mulVec_eq C w
   have hq'_sum : ∑ w : ↥Xᶜ → ZMod 2, q' w ^ 2 = ∑ b : ↥Xᶜ → Bool, q_vec b ^ 2 := by
     refine Fintype.sum_equiv eY.symm _ _ fun w => ?_
     simp only [q', mul_pow, hhsq w, one_mul]
-  rw [hsum_reidx, hexpand]
-  calc ∑ w, ∑ w', q' w * q' w' * K w w'
-      ≤ ∑ w, ∑ w', (q' w ^ 2 * K w w' / 2 + q' w' ^ 2 * K w' w / 2) :=
-        Finset.sum_le_sum fun w _ => Finset.sum_le_sum fun w' _ => by
-          have hK : 0 ≤ K w w' := by simp only [K]; split_ifs <;> positivity
-          rw [show K w' w = K w w' by simp only [K, add_comm]]
-          linarith [mul_nonneg (sub_nonneg.2 (two_mul_le_add_sq (q' w) (q' w'))) hK]
-    _ = ∑ w, q' w ^ 2 * ∑ w', K w w' := by
-          simp only [Finset.sum_add_distrib]
-          rw [Finset.sum_comm (f := fun w w' => q' w' ^ 2 * K w' w / 2), ← two_mul, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun w _ => by
-            rw [Finset.mul_sum, Finset.mul_sum]
-            exact Finset.sum_congr rfl fun w' _ => by ring
-    _ = ((kerCard : ℝ) * (2 : ℝ) ^ Fintype.card X) * ∑ b, q_vec b ^ 2 := by
-          simp only [hfib_card]
-          rw [← Finset.sum_mul, hq'_sum, mul_comm]
+  rw [hsum_reidx]
+  calc _ ≤ (∑ w, q' w ^ 2) * (kerCard : ℝ) * (2 : ℝ) ^ Fintype.card X :=
+        Matrix.sum_sq_sum_bilinear_le_l2 C q'
+    _ = _ := by rw [hq'_sum]; ring
 
 open Classical in
 /-- **Sign-rank lower bound for quadratic forms via Forster and Lindsey.** For any quadratic form
 `BitString.quadForm Q` over `𝔽₂` and any coordinate cut `X : Set ι`, the sign-rank across `(X, Xᶜ)`
 satisfies `2 ^ (Q + Qᵀ).cutRank X ≤ signRank ^ 2`. -/
-theorem two_pow_cutRank_le_signRank_quadForm_sq {ι : Type*} [Fintype ι] [DecidableEq ι]
+theorem two_pow_cutRank_le_signRank_quadForm_sq {ι : Type*} [Fintype ι]
     (Q : Matrix ι ι (ZMod 2)) (X : Set ι) :
     2 ^ (Q + Qᵀ).cutRank X ≤
       signRank (fun (a : X → Bool) (b : ↥Xᶜ → Bool) =>

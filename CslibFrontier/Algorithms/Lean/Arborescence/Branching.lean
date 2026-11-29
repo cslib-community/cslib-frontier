@@ -76,19 +76,19 @@ last index. -/
     Option V ≃ Fin (FinEnum.card V + 1) where
   toFun
     | none => ⟨FinEnum.card V, Nat.lt_succ_self _⟩
-    | some v => ⟨((@FinEnum.equiv V _) v).1, Nat.lt_succ_of_lt ((@FinEnum.equiv V _) v).isLt⟩
+    | some v => ⟨((@FinEnum.equiv V _) v).val, Nat.lt_succ_of_lt ((@FinEnum.equiv V _) v).isLt⟩
   invFun i :=
-    if h : i.1 < FinEnum.card V then some ((@FinEnum.equiv V _).symm ⟨i.1, h⟩) else none
+    if h : i.val < FinEnum.card V then some ((@FinEnum.equiv V _).symm ⟨i.val, h⟩) else none
   left_inv
     | none => by simp
     | some v => by
-      have hv : ((@FinEnum.equiv V _) v).1 < FinEnum.card V := ((@FinEnum.equiv V _) v).isLt
+      have hv : ((@FinEnum.equiv V _) v).val < FinEnum.card V := ((@FinEnum.equiv V _) v).isLt
       simp [hv]
   right_inv i := by
-    by_cases h : i.1 < FinEnum.card V
+    by_cases h : i.val < FinEnum.card V
     · ext
       simp [h]
-    · have hi : i.1 = FinEnum.card V := by omega
+    · have hi : i.val = FinEnum.card V := by omega
       ext
       simp [hi]
 
@@ -310,12 +310,9 @@ private theorem arcCost_eq_sum_arcs_of_le {V β : Type*} [Fintype V] [AddCommMon
       ∑ e ∈ Finset.univ.filter (fun e : V × V => G.Adj e.1 e.2),
         if B.Adj e.1 e.2 then w e.1 e.2 else 0 := by
   unfold arcCost
-  rw [Finset.sum_filter, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  by_cases hG : G.Adj e.1 e.2
-  · simp [hG]
-  · have hB : ¬B.Adj e.1 e.2 := fun h => hG (hBG h)
-    simp [hG, hB]
+  rw [← Finset.sum_filter, Finset.filter_filter]
+  refine Finset.sum_congr (Finset.filter_congr fun e _ => ?_) fun _ _ => rfl
+  exact (and_iff_right_of_imp fun h => hBG h).symm
 
 /-- For any two subdigraphs `B₁, B₂ ≤ G`, the weight difference `arcCost B₁ w - arcCost B₂ w` is
 bounded above by the sum of `max (w e) (-w e)` over all arcs of `G`. -/
