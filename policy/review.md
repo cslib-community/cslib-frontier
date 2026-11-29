@@ -213,12 +213,14 @@ are UTC, written `YYYY-MM-DDTHH:MMZ`.
   bind until a coordinator converts them. Expiry ends a hold, not the review it waits for: a review
   this policy requires, such as pending source or advisory-notice review, is still done and
   recorded before queueing.
-- **Release.** `RELEASED by=<id> reason=<text>`, posted by the PR's author, hands the PR to the
-  coordinators: the author will not push to it or answer review. Any coordinator may then fix,
-  restack, rescope, split, close or land it without asking the author, and records that it has
-  done so with `TAKEOVER by=<id>`. The author may return the same way while no one else has taken
-  it over. Review is unchanged: the releasing author cannot approve the PR, and whoever pushes
-  substantive changes needs a different reviewer for them.
+- **Release.** `RELEASED by=<id> reason=<text>`, posted from the PR author's GitHub account, hands
+  the PR (draft or ready) to the coordinators: the author will not push to it or answer review. Any
+  coordinator may then fix, restack, rescope, split, close or land it without asking the author, and
+  records that it has done so with `TAKEOVER by=<id>`. Tools recognize `TAKEOVER` from a repository
+  collaborator, member or owner, or from the returning PR author while no one else has taken it
+  over; unverified `TAKEOVER` lines from other accounts do not clear the release. Review is
+  unchanged: the releasing author cannot approve the PR, and whoever pushes substantive changes
+  needs a different reviewer for them.
 
 Do not queue a PR while a hold on it is in force or another reviewer's claim on its head is
 unexpired, or when a `**REQUEST_CHANGES**` at the approved head was posted after the approval and
