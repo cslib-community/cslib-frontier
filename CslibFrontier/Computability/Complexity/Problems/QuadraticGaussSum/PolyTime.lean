@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic
@@ -53,46 +54,32 @@ private theorem computableInPolyTime_z4Mul :
 private theorem length_encZ4 (z : Bool × Bool) : (encZ4 z).length = 4 := by
   rcases z with ⟨a, b⟩; cases a <;> cases b <;> rfl
 
-private theorem length_encList_uniform_le {α : Type*} (enc : α ↪ List Bool) (l : List α)
-    (b : ℕ) (hb : ∀ a ∈ l, (enc a).length ≤ b) :
-    (encList enc l).length ≤ l.length * (2 * b + 1) := by
-  rw [length_encList]
-  calc (l.map fun a ↦ 2 * (enc a).length + 1).sum
-      ≤ (l.map fun _ ↦ 2 * b + 1).sum := by
-        refine List.Forall₂.sum_le_sum ?_
-        rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-        exact List.forall₂_same.mpr fun a ha ↦ by have := hb a ha; omega
-    _ = l.length * (2 * b + 1) := by simp
-
-private theorem mem_enc_length_le_encList {α : Type*} (enc : α ↪ List Bool) {l : List α} {a : α}
-    (ha : a ∈ l) : (enc a).length ≤ (encList enc l).length :=
-  (List.single_le_sum (fun _ _ ↦ Nat.zero_le _) _ (List.mem_map.mpr ⟨a, ha, rfl⟩)).trans
-    (sum_length_le_length_encList enc l)
-
 private theorem length_encZ4List_le (l : List (Bool × Bool)) :
     (encZ4List l).length ≤ 9 * l.length := by
-  have h := length_encList_uniform_le encZ4 l 4 fun a _ ↦ (length_encZ4 a).le
+  have h := length_encList_le encZ4 l (b := 4) fun a _ ↦ (length_encZ4 a).le
   simpa [encZ4List, Nat.mul_comm] using h
 
 private theorem length_encBoolMat_le (m : List (List Bool)) (w : ℕ)
     (hw : ∀ r ∈ m, r.length ≤ w) :
     (encBoolMat m).length ≤ m.length * (2 * w + 1) :=
-  length_encList_uniform_le encBits m w fun r hr ↦ by simpa [encBits_apply] using hw r hr
+  length_encList_le encBits m (b := w) fun r hr ↦ by simpa [encBits_apply] using hw r hr
 
 private theorem length_encSystem_le (F : XORSAT.Dense.System) (w : ℕ)
     (hw : ∀ r ∈ F, r.coeffs.length ≤ w) :
     (XORSAT.Dense.encSystem F).length ≤ F.length * (4 * w + 5) := by
-  have h := length_encList_uniform_le XORSAT.Dense.encRow F (2 * w + 2) fun r hr ↦ by
+  have h := length_encList_le XORSAT.Dense.encRow F (b := 2 * w + 2) fun r hr ↦ by
     have := hw r hr; enc_len [XORSAT.Dense.encRow_apply]
-  simpa only [XORSAT.Dense.encSystem, show 2 * (2 * w + 2) + 1 = 4 * w + 5 by ring] using h
+  simpa [XORSAT.Dense.encSystem, show 2 * (2 * w + 2) + 1 = 4 * w + 5 by omega] using h
 
 private theorem row_length_le_encBoolMat {m : List (List Bool)} {r : List Bool} (hr : r ∈ m) :
     r.length ≤ (encBoolMat m).length := by
-  simpa [encBoolMat, encBits_apply] using mem_enc_length_le_encList encBits hr
+  simpa [encBoolMat, encBits_apply] using SizedListEncoding.length_elem_le (encA := encBits)
+      (encL := encList encBits) m r hr
 
 private theorem row_length_le_encSystem {F : XORSAT.Dense.System} {r : XORSAT.Dense.Row}
     (hr : r ∈ F) : r.coeffs.length ≤ (XORSAT.Dense.encSystem F).length := by
-  have h := mem_enc_length_le_encList XORSAT.Dense.encRow hr
+  have h := SizedListEncoding.length_elem_le (encA := XORSAT.Dense.encRow)
+      (encL := encList XORSAT.Dense.encRow) F r hr
   have hrow : r.coeffs.length ≤ (XORSAT.Dense.encRow r).length := by
     enc_len [XORSAT.Dense.encRow_apply]
   exact hrow.trans h

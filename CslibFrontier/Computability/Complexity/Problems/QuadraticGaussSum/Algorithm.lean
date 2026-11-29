@@ -535,20 +535,8 @@ theorem gaussStep_width {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
       rcases List.mem_cons.mp he with rfl | hmem
       · exact hq0_len
       · exact hbase e hmem
-    · refine ⟨hbase,
-        by simp only [List.length_zipWith, List.length_map, hqrest_len, hq0_len, min_self],
-        fun r hr ↦ ?_,
-        by simp only [List.length_zipWith, List.length_map, hlin_len, hq0_len, min_self]⟩
-      rcases List.mem_iff_getElem.mp hr with ⟨i, hi, rfl⟩
-      have hi_len : i < k := by
-        simp only [List.length_zipWith, List.length_map, hqrest_len, hq0_len, min_self] at hi
-        exact hi
-      have hr0 : st.qmat.tail[i]'(by simp [hqlen]; omega) ∈ st.qmat :=
-        List.mem_of_mem_tail (List.getElem_mem _)
-      have hr1 : (st.qmat.tail[i]'(by simp [hqlen]; omega)).length = k + 1 := hqrow _ hr0
-      simp only [List.getElem_zipWith, List.length_zipWith, List.getElem_map, List.length_map,
-        List.length_tail, hr1, hq0_len, Nat.add_sub_cancel, min_self]
-    · refine ⟨hbase,
+    all_goals
+      refine ⟨hbase,
         by simp only [List.length_zipWith, List.length_map, hqrest_len, hq0_len, min_self],
         fun r hr ↦ ?_,
         by simp only [List.length_zipWith, List.length_map, hlin_len, hq0_len, min_self]⟩
