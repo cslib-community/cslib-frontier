@@ -250,11 +250,7 @@ private theorem sbtw_arg_end_of_disjoint_annular_paths {a b : Fin 3 → ℂ} {r 
     simpa only [α, hbβ, hbγ] using hstart
   have hαβ : α < β := hβ.1.lt_of_ne (fun he => sbtw_irrefl_left (he ▸ horder))
   have hαγ : α < γ := hγ.1.lt_of_ne (fun he => sbtw_irrefl_left_right (he ▸ horder))
-  have hβγ : β < γ := by
-    rcases lt_or_gt_of_ne (show β ≠ γ from fun he => sbtw_irrefl_right (he ▸ horder)) with h | h
-    · exact h
-    · have hrev := sbtw_angle_of_lt_of_span_lt hαγ h (by linarith [hβ.2])
-      exact (horder.not_sbtw hrev.cyclic_left).elim
+  have hβγ : β < γ := (sbtw_angle_cut_iff_lt ⟨hαβ, hβ.2⟩ ⟨hαγ, hγ.2⟩).mp horder
   let θ : Fin 3 → ℝ := ![α, β, γ]
   have hθ (i : Fin 3) : (θ i : Real.Angle) = (a i).arg := by
     fin_cases i

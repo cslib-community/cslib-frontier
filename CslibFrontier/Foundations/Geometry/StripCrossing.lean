@@ -12,6 +12,7 @@ public import Mathlib.Topology.Path
 import CslibFrontier.Foundations.Analysis.Kakutani
 import Mathlib.Analysis.Convex.PathConnected
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
+import Mathlib.Topology.Order.ProjIcc
 
 /-!
 # Crossing paths in a rectangle and in a strip
@@ -28,23 +29,21 @@ namespace Cslib
 
 open Set
 
-private def clip (t : ℝ) : ℝ := max 0 (min 1 t)
-
-private theorem clip_mem (t : ℝ) : clip t ∈ unitInterval :=
-  ⟨le_max_left _ _, max_le zero_le_one (min_le_left _ _)⟩
-
-private theorem eq_zero_of_clip_add_eq {u v : ℝ}
+private theorem eq_zero_of_projIcc_add_eq {u v : ℝ}
     (hleft : u = 0 → 0 ≤ v) (hright : u = 1 → v ≤ 0)
-    (hfix : clip (u + v) = u) : v = 0 := by
+    (hfix : (projIcc 0 1 zero_le_one (u + v) : ℝ) = u) : v = 0 := by
   by_cases hzero : u + v ≤ 0
-  · rw [clip, min_eq_right (hzero.trans zero_le_one), max_eq_left hzero] at hfix
+  · rw [projIcc_eq_zero.mpr hzero] at hfix
+    change (0 : ℝ) = u at hfix
     have hv := hleft hfix.symm
     linarith
   by_cases hone : 1 ≤ u + v
-  · rw [clip, min_eq_left hone, max_eq_right zero_le_one] at hfix
+  · rw [projIcc_eq_one.mpr hone] at hfix
+    change (1 : ℝ) = u at hfix
     have hv := hright hfix.symm
     linarith
-  rw [clip, min_eq_right (le_of_not_ge hone), max_eq_right (le_of_not_ge hzero)] at hfix
+  rw [projIcc_of_mem zero_le_one ⟨le_of_not_ge hzero, le_of_not_ge hone⟩] at hfix
+  change u + v = u at hfix
   linarith
 
 /-- Two paths in a rectangle joining opposite pairs of sides have a common point.
@@ -56,25 +55,28 @@ theorem exists_eq_of_paths_crossing_rectangle {a b c d : ℝ × ℝ}
     ∃ s t : unitInterval, p s = q t := by
   let S := (unitInterval : Set ℝ) ×ˢ (unitInterval : Set ℝ)
   let F (st : ℝ × ℝ) :=
-    (clip (st.1 + ((q.extend st.2).1 - (p.extend st.1).1)),
-      clip (st.2 + ((p.extend st.1).2 - (q.extend st.2).2)))
-  have hclip : Continuous clip := continuous_const.max (continuous_const.min continuous_id)
+    ((projIcc 0 1 zero_le_one (st.1 + ((q.extend st.2).1 - (p.extend st.1).1)) : ℝ),
+      (projIcc 0 1 zero_le_one (st.2 + ((p.extend st.1).2 - (q.extend st.2).2)) : ℝ))
+  have hproj : Continuous (fun t : ℝ => (projIcc 0 1 zero_le_one t : ℝ)) :=
+    continuous_subtypeVal.comp continuous_projIcc
   have hp' := p.continuous_extend.comp (continuous_fst (X := ℝ) (Y := ℝ))
   have hq' := q.continuous_extend.comp (continuous_snd (X := ℝ) (Y := ℝ))
   have hF : Continuous F :=
-    (hclip.comp (continuous_fst.add ((continuous_fst.comp hq').sub
+    (hproj.comp (continuous_fst.add ((continuous_fst.comp hq').sub
       (continuous_fst.comp hp')))).prodMk
-      (hclip.comp (continuous_snd.add ((continuous_snd.comp hp').sub
+      (hproj.comp (continuous_snd.add ((continuous_snd.comp hp').sub
         (continuous_snd.comp hq'))))
   have hS : Convex ℝ S := (convex_Icc (0 : ℝ) 1).prod (convex_Icc (0 : ℝ) 1)
+  have hmaps : MapsTo F S S := by
+    intro st _
+    exact ⟨(projIcc (0 : ℝ) 1 zero_le_one _).property, (projIcc (0 : ℝ) 1 zero_le_one _).property⟩
   obtain ⟨⟨s, t⟩, hst, hfix⟩ := Brouwer.exists_isFixedPt_of_isCompact_convex
     (show S.Nonempty from ⟨(0, 0), ⟨⟨le_rfl, zero_le_one⟩, ⟨le_rfl, zero_le_one⟩⟩⟩)
-    (isCompact_Icc.prod isCompact_Icc) hS
-    (show MapsTo F S S from fun _ _ => ⟨clip_mem _, clip_mem _⟩) hF.continuousOn
+    (isCompact_Icc.prod isCompact_Icc) hS hmaps hF.continuousOn
   have hps := hp (mem_range_self (⟨s, hst.1⟩ : unitInterval))
   have hqt := hq (mem_range_self (⟨t, hst.2⟩ : unitInterval))
   have h₁ : (q.extend t).1 - (p.extend s).1 = 0 := by
-    apply eq_zero_of_clip_add_eq (u := s)
+    apply eq_zero_of_projIcc_add_eq (u := s)
     · intro hs
       rw [hs, p.extend_zero, q.extend_apply hst.2]
       exact sub_nonneg.mpr hqt.1.1
@@ -83,7 +85,7 @@ theorem exists_eq_of_paths_crossing_rectangle {a b c d : ℝ × ℝ}
       exact sub_nonpos.mpr hqt.1.2
     · exact congrArg Prod.fst hfix
   have h₂ : (p.extend s).2 - (q.extend t).2 = 0 := by
-    apply eq_zero_of_clip_add_eq (u := t)
+    apply eq_zero_of_projIcc_add_eq (u := t)
     · intro ht
       rw [ht, q.extend_zero, p.extend_apply hst.1]
       exact sub_nonneg.mpr hps.2.1
