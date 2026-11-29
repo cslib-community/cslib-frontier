@@ -44,15 +44,8 @@ theorem nodup_eraseDups [BEq α] [LawfulBEq α] (l : List α) : l.eraseDups.Nodu
 /-- `eraseDups` fixes exactly the duplicate-free lists. -/
 theorem eraseDups_eq_self [BEq α] [LawfulBEq α] {l : List α} : l.eraseDups = l ↔ l.Nodup := by
   refine ⟨fun h => h ▸ nodup_eraseDups l, fun h => ?_⟩
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    obtain ⟨ha, hl⟩ := nodup_cons.1 h
-    have hfilter : (l.filter fun b => !b == a) = l :=
-      filter_eq_self.2 fun b hb => by
-        have hba : b ≠ a := fun hba => ha (hba ▸ hb)
-        simpa using hba
-    rw [eraseDups_cons, hfilter, ih hl]
+  have hp := (List.perm_ext_iff_of_nodup (nodup_eraseDups l) h).mpr fun _ => List.mem_eraseDups
+  exact (eraseDups_sublist l).eq_of_length hp.length_eq
 
 /-- `eraseDups` keeps first occurrences, so its first entry satisfying `p` is that of the list. -/
 theorem find?_eraseDups [BEq α] [LawfulBEq α] (p : α → Bool) (l : List α) :

@@ -253,9 +253,10 @@ theorem exists_isPrefixFree_of_kraft_nat {α : Type*} (s : Finset α) (ℓ : α 
       obtain ⟨q1, q2⟩ := q
       obtain rfl : q1 = p.1 := by simpa using List.find?_some hfind
       simpa only [code, hfind] using List.mem_of_find?_eq_some hfind
+  have : Std.Symm (fun (p q : α × List Bool) => ¬ p.2 <+: q.2 ∧ ¬ q.2 <+: p.2) :=
+    ⟨fun _ _ h => ⟨h.2, h.1⟩⟩
   have hnc : ∀ {a b : α}, a ∈ s → b ∈ s → code a <+: code b → a = b := fun ha hb hpref =>
-    by_contra fun hne => (CodeTree.pairwise_rel_of_ne (fun h => ⟨h.2, h.1⟩)
-      (List.pairwise_map.mp hspec) (hcode_mem _ ha) (hcode_mem _ hb)
+    by_contra fun hne => ((List.pairwise_map.mp hspec).forall (hcode_mem _ ha) (hcode_mem _ hb)
       (fun h => hne (Prod.mk.inj h).1)).1 hpref
   refine ⟨code, fun _ ha _ hb hEq => hnc ha hb (hEq ▸ List.prefix_refl _), ?_,
     fun a ha => length_snd_of_mem_kraftAssign (hcode_mem a ha)⟩
