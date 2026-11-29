@@ -238,7 +238,8 @@ theorem two_mul_card_killingFailure_le {a b k q : ℕ}
 `t = (p - 1)(q - 1) / 4` is odd, `u = (t + 1) / 2` satisfies `2 * u = t + 1`, every square
 `x ∈ Q_n` satisfies `x ^ t = 1`, and `(x ^ 2) ^ u = x`. -/
 theorem blum_sq_inv_explicit {p q : ℕ} (h : Cslib.Crypto.IsBlumModulus p q) :
-    have : NeZero (p * q) := ⟨mul_ne_zero h.1.1.ne_zero h.2.1.1.ne_zero⟩
+    have : NeZero (p * q) :=
+      match h with | ⟨⟨hp, _⟩, ⟨hq, _⟩, _⟩ => ⟨mul_ne_zero hp.ne_zero hq.ne_zero⟩
     Odd (blumOrder p q) ∧
     2 * blumSqrtExp p q = blumOrder p q + 1 ∧
     (∀ z : (ZMod (p * q))ˣ, (z ^ 2) ^ blumOrder p q = 1) ∧
@@ -325,11 +326,12 @@ random seed `s₀ ∈ (ZMod n)ˣ`, and `k`-bit message `m`, outputs `(x, s_k, m 
 recovers `s₁ = s_k ^ v`, regenerates `S_i`, and outputs `ct ⊕ S`. -/
 @[expose] def bgDecrypt {k : ℕ} (p q : ℕ)
     (ct : List Bool × (ZMod (p * q))ˣ × (Fin k → Bool)) : Fin k → Bool :=
+  let (x, s_k, ct_bits) := ct
   let t := blumOrder p q
   let u := blumSqrtExp p q
   let v := u ^ (k - 1) % t
-  let s₁ := ct.2.1 ^ v
-  fun i ↦ xor (ct.2.2 i) (bgPadBit (p * q) ct.1 (bgState (p * q) s₁ i.val))
+  let s₁ := s_k ^ v
+  fun i ↦ xor (ct_bits i) (bgPadBit (p * q) x (bgState (p * q) s₁ i.val))
 
 /-- **Blum–Goldwasser Seed Recovery Theorem**: for any Blum modulus `n = p * q`, any `k ≥ 1`, and
 any initial seed `s₀ ∈ (ZMod (p * q))ˣ`, raising `s_k` to `v = u^(k - 1) mod t` recovers
@@ -338,7 +340,8 @@ theorem bgState_recover_s1 {p q k : ℕ} (h : Cslib.Crypto.IsBlumModulus p q) (h
     (s₀ : (ZMod (p * q))ˣ) :
     (bgState (p * q) s₀ k) ^ (blumSqrtExp p q ^ (k - 1) % blumOrder p q) =
       bgState (p * q) s₀ 1 := by
-  have : NeZero (p * q) := ⟨mul_ne_zero h.1.1.ne_zero h.2.1.1.ne_zero⟩
+  have : NeZero (p * q) :=
+    match h with | ⟨⟨hp, _⟩, ⟨hq, _⟩, _⟩ => ⟨mul_ne_zero hp.ne_zero hq.ne_zero⟩
   obtain ⟨_, h2u, hz_kill, _⟩ := blum_sq_inv_explicit h
   set t := blumOrder p q
   set u := blumSqrtExp p q

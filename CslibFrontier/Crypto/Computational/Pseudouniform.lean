@@ -62,7 +62,13 @@ open scoped NNReal
 
 /-- A length-preserving polynomial-time computable function `g : List Bool → List Bool` is
 pseudouniform if its output on a uniform `n`-bit seed is computationally indistinguishable from
-the uniform distribution on `n`-bit strings. -/
+the uniform distribution on `n`-bit strings.
+
+This definition is novel to this library as a standalone named assumption: it isolates the
+zero-stretch case (`|g(v)| = |v|`) of a standard pseudorandom generator, strengthening one-wayness
+so that combining `g` with the Goldreich–Levin hard-core bit immediately produces a one-bit
+stretch PRG (`prg_of_pseudouniform_oneWay`), while truncating any PRG yields a pseudouniform
+one-way function (`truncation_pseudouniform_and_oneWay`). -/
 structure Pseudouniform (g : List Bool → List Bool) : Prop where
   /-- Deterministic polynomial-time computability. -/
   polyTime : ComputableInPolyTime g encBits encBits
@@ -119,9 +125,9 @@ private theorem eval_distinguishing_padDistinguisher (g : List Bool → List Boo
       BitString.uniformList_add]
     simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
 
-/-- If `g` is both pseudouniform and a one-way function, then the Goldreich–Levin construction
-`h(v, z) = (g(v), z, ⊕_i v_i z_i)` (`GoldreichLevin.generator g`) is a pseudorandom generator
-with one-bit stretch. -/
+/-- Intermediate step for Goldreich–Levin PRG construction: if `g` is both pseudouniform and a
+one-way function, then `h(v, z) = (g(v), z, ⊕_i v_i z_i)` (`GoldreichLevin.generator g`) is a
+pseudorandom generator with one-bit stretch. -/
 theorem prg_of_pseudouniform_oneWay {g : List Bool → List Bool}
     (hPU : Pseudouniform g) (hOW : OneWay g) :
     PseudorandomGenerator (GoldreichLevin.generator g) (fun n => n + 1) := by
