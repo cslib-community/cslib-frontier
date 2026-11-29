@@ -105,7 +105,7 @@ private theorem solutionSet_nonempty_cnfFormula (φ : CNF ℕ) :
   cases σ v <;> simp
 
 /-- The word of the term `x_i`: one framed variable token with unary rank `i`. -/
-private def variableWord (i : ℕ) : List Bool := encList encTermToken [.inr (.inl i)]
+private def variableWord (i : ℕ) : List Bool := encList encTermToken [TermToken.var i]
 
 private theorem encTerm_var {n : ℕ} (i : Fin n) : encTerm n (.var i) = variableWord i := by
   simp [encTerm_apply, encTerm_tokens, variableWord, encTermToken,
@@ -113,17 +113,17 @@ private theorem encTerm_var {n : ℕ} (i : Fin n) : encTerm n (.var i) = variabl
 
 /-- Prefix tokens of `literalFormula`, with variable ranks given by `r`. -/
 private def literalTokens (r : ℕ → ℕ) (l : Literal ℕ) : List FormulaToken :=
-  if l.2 then [.inr (.inl (variableWord (r l.1)))]
-  else [.inr (.inr (.inr (.inl ()))), .inr (.inl (variableWord (r l.1)))]
+  if l.2 then [FormulaToken.eqZero (variableWord (r l.1))]
+  else [FormulaToken.not, FormulaToken.eqZero (variableWord (r l.1))]
 
 /-- Prefix tokens of a clause's disjunction, with variable ranks given by `r`. -/
 private def clauseTokens (r : ℕ → ℕ) (c : Clause ℕ) : List FormulaToken :=
-  (c.flatMap fun l => .inr (.inr (.inr (.inr (.inr ())))) :: literalTokens r l) ++ [.inl ()]
+  (c.flatMap fun l => FormulaToken.or :: literalTokens r l) ++ [FormulaToken.false]
 
 /-- Prefix tokens of `cnfFormula`, with variable ranks given by `r`. -/
 private def cnfTokens (r : ℕ → ℕ) (φ : CNF ℕ) : List FormulaToken :=
-  φ.flatMap (fun c => .inr (.inr (.inr (.inr (.inl ())))) :: clauseTokens r c) ++
-    [.inr (.inr (.inr (.inl ()))), .inl ()]
+  φ.flatMap (fun c => FormulaToken.and :: clauseTokens r c) ++
+    [FormulaToken.not, FormulaToken.false]
 
 private theorem encFormula_tokens_cnfFormula {n : ℕ} (ρ : ℕ → Fin n) (φ : CNF ℕ) :
     (encFormula_tokens n (cnfFormula ρ φ)).map FormulaToken.encodeTerms =
@@ -153,7 +153,7 @@ private theorem encFormula_tokens_cnfFormula {n : ℕ} (ρ : ℕ → Fin n) (φ 
 private theorem computableInPolyTime_variableWord :
     ComputableInPolyTime variableWord encUnary encBits :=
   ComputableInPolyTime.encoding_comp (output := encList encTermToken)
-    (f := fun k : ℕ => [(.inr (.inl k) : TermToken)]) (by fun_prop)
+    (f := fun k : ℕ => [TermToken.var k]) (by fun_prop)
 
 private theorem computableInPolyTime_literalTokens {γ : Type} {input : γ ↪ List Bool}
     {φ : γ → CNF ℕ} {l : γ → Literal ℕ} (hφ : ComputableInPolyTime φ input encCNF)
@@ -178,18 +178,20 @@ private theorem computableInPolyTime_cnfTokens :
   unfold cnfTokens clauseTokens
   fun_prop
 
+private theorem encList_cnfTokens (φ : CNF ℕ) :
+    encList encFormulaToken (cnfTokens (φ.vars.idxOf ·) φ) =
+      encFormula _ (cnfFormula (coordinate φ) φ) := by
+  rw [← (formulaTokensDecoder.decode_eq_some_iff _ _).1
+    (formulaTokensDecoder_decode_encFormula _), encFormula_tokens_cnfFormula]
+  rfl
+
 /-- The polynomial-time reduction from `SAT` to `ETR` (standard): a literal `(v, b)` becomes
 `x_v = 0` or `x_v ≠ 0` according to `b`, with variables numbered by first occurrence. -/
 private theorem polyTimeReducible_SAT_ETR : PolyTimeReducible encCNF encBits SAT ETR := by
   refine ⟨fun φ => encList encFormulaToken (cnfTokens (φ.vars.idxOf ·) φ),
     computableInPolyTime_cnfTokens.of_enc_eq fun _ => rfl, fun φ => ?_⟩
-  have hword : encList encFormulaToken (cnfTokens (φ.vars.idxOf ·) φ) =
-      encFormula _ (cnfFormula (coordinate φ) φ) := by
-    rw [← (formulaTokensDecoder.decode_eq_some_iff _ _).1
-      (formulaTokensDecoder_decode_encFormula _), encFormula_tokens_cnfFormula]
-    rfl
   change φ ∈ SAT ↔ encList encFormulaToken (cnfTokens (φ.vars.idxOf ·) φ) ∈ ETR
-  rw [hword, encFormula_mem_ETR, solutionSet_nonempty_cnfFormula]
+  rw [encList_cnfTokens, encFormula_mem_ETR, solutionSet_nonempty_cnfFormula]
 
 /-- **`NP ⊆ ∃ℝ`**: every problem in `NP`, under any encoding, reduces in polynomial time to
 ETR; equivalently, ETR is `NP`-hard (standard). The proof composes Cook–Levin with a reduction
