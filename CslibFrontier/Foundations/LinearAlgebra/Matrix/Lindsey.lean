@@ -41,6 +41,7 @@ The proof is Cauchy–Schwarz over `p`, character orthogonality
 
 * `ZMod.neg_one_pow_val_add`: the sign of a sum in `𝔽₂` is the product of the signs.
 * `Matrix.sum_neg_one_pow_val_dotProduct`: character orthogonality.
+* `Matrix.sum_sq_sum_bilinear_le_l2`: the squared norm bound for real weights.
 * `Matrix.card_ker_mul_two_pow_rank`: the kernel of a matrix over `𝔽₂` has `2^{|β| - rank}`
   elements.
 * `Matrix.card_filter_forall_mulVec_eq_zero`: the `m`-row matrices killing a set of vectors are
@@ -149,7 +150,7 @@ private theorem sum_sq_sum_bilinear_eq [Fintype α] [Fintype β] [DecidableEq α
     (B : Matrix α β (ZMod 2)) (Q : Finset (β → ZMod 2)) (h : (β → ZMod 2) → ℝ) :
     (∑ p : α → ZMod 2, (∑ q ∈ Q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2) =
       ∑ q ∈ Q, ∑ q' ∈ Q, h q * h q' *
-        (if B *ᵥ q + B *ᵥ q' = 0 then (2 : ℝ) ^ Fintype.card α else 0) := by
+        (if B *ᵥ q' = B *ᵥ q then (2 : ℝ) ^ Fintype.card α else 0) := by
   -- Expanding the square and summing over `p` first.
   calc ∑ p : α → ZMod 2, (∑ q ∈ Q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2
       = ∑ p, ∑ q ∈ Q, ∑ q' ∈ Q, h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val :=
@@ -161,21 +162,46 @@ private theorem sum_sq_sum_bilinear_eq [Fintype α] [Fintype β] [DecidableEq α
         exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
     _ = _ := Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
         rw [← Finset.mul_sum, sum_neg_one_pow_val_dotProduct]
+        congr 1
+        exact if_congr (by rw [add_eq_zero_iff_eq_neg, ZModModule.neg_eq_self, eq_comm]) rfl rfl
+
+/-- The squared norm of the bilinear sign transform is bounded by the squared norm of the
+weights times the common fiber size of `B *ᵥ ·` and the number of row vectors. -/
+theorem sum_sq_sum_bilinear_le_l2 [Fintype α] [Fintype β] [DecidableEq α] [DecidableEq β]
+    (B : Matrix α β (ZMod 2)) (h : (β → ZMod 2) → ℝ) :
+    (∑ p : α → ZMod 2, (∑ q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2) ≤
+      (∑ q, h q ^ 2) * #{z : β → ZMod 2 | B *ᵥ z = 0} * (2 : ℝ) ^ Fintype.card α := by
+  classical
+  let I (q q' : β → ZMod 2) : ℝ :=
+    if B *ᵥ q' = B *ᵥ q then 2 ^ Fintype.card α else 0
+  have hrow (q) : ∑ q', I q q' = #{z : β → ZMod 2 | B *ᵥ z = 0} * (2 : ℝ) ^ Fintype.card α := by
+    dsimp only [I]
+    rw [← sum_filter, sum_const, nsmul_eq_mul, card_filter_mulVec_eq B q]
+  have hswap : ∑ q, ∑ q', h q' ^ 2 * I q q' = ∑ q, ∑ q', h q ^ 2 * I q q' := by
+    rw [sum_comm]; simp only [I, eq_comm]
+  rw [sum_sq_sum_bilinear_eq B univ h]
+  change ∑ q, ∑ q', h q * h q' * I q q' ≤ _
+  have h2 : 2 * ∑ q, ∑ q', h q * h q' * I q q' ≤
+      ∑ q, ∑ q', h q ^ 2 * I q q' + ∑ q, ∑ q', h q' ^ 2 * I q q' := by
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+    gcongr with q _ q' _
+    have hI : 0 ≤ I q q' := by simp only [I]; split_ifs <;> positivity
+    linarith [mul_nonneg (sq_nonneg (h q - h q')) hI]
+  simp only [hswap, ← Finset.mul_sum, hrow, ← Finset.sum_mul] at h2
+  linarith
 
 /-- Each row of the fibre-diagonalized sum is bounded by `#(ker B) · 2 ^ |α|`. -/
 private theorem sum_fibre_row_le [Fintype α] [Fintype β] [DecidableEq β]
     (B : Matrix α β (ZMod 2)) (Q : Finset (β → ZMod 2)) (h : (β → ZMod 2) → ℝ)
     (hh : ∀ q, |h q| ≤ 1) (q : β → ZMod 2) :
     ∑ q' ∈ Q, h q * h q' *
-      (if B *ᵥ q + B *ᵥ q' = 0 then (2 : ℝ) ^ Fintype.card α else 0) ≤
+      (if B *ᵥ q' = B *ᵥ q then (2 : ℝ) ^ Fintype.card α else 0) ≤
       #{z : β → ZMod 2 | B *ᵥ z = 0} * (2 : ℝ) ^ Fintype.card α := by
   have hpos : (0 : ℝ) ≤ 2 ^ Fintype.card α := by positivity
   calc ∑ q' ∈ Q, h q * h q' *
-        (if B *ᵥ q + B *ᵥ q' = 0 then (2 : ℝ) ^ Fintype.card α else 0)
+        (if B *ᵥ q' = B *ᵥ q then (2 : ℝ) ^ Fintype.card α else 0)
       ≤ ∑ q' ∈ Q, (if B *ᵥ q' = B *ᵥ q then (2 : ℝ) ^ Fintype.card α else 0) :=
         Finset.sum_le_sum fun q' _ => by
-          -- Over `𝔽₂`, two vectors sum to zero exactly when they are equal.
-          rw [if_congr (by rw [add_eq_zero_iff_eq_neg, ZModModule.neg_eq_self, eq_comm]) rfl rfl]
           have : |h q * h q'| ≤ 1 := by
             rw [abs_mul]; nlinarith [abs_nonneg (h q), abs_nonneg (h q'), hh q, hh q']
           split_ifs
