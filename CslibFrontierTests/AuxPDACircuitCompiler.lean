@@ -341,7 +341,8 @@ private abbrev testEdgeCircuit : LayeredSemiUnboundedCircuit TestGate :=
   balancedCircuitFin (0 : Fin 2) (· = 1) (fun _ _ => False) (fun _ _ _ _ => False) 1
 
 open ComputableInSpace in
-example : ComputableInSpace (fun p : TestGate × TestGate => decide (testEdgeCircuit.orChild p.1 p.2))
+example : ComputableInSpace
+    (fun p : TestGate × TestGate => decide (testEdgeCircuit.orChild p.1 p.2))
     (encPair encTestGate encTestGate) encBool
     (fun p => (encPair encTestGate encTestGate p).length) := by
   have hp := (fst encTestGate encTestGate).of_enc_eq
