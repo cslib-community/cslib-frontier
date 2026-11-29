@@ -514,19 +514,30 @@ end BBTree
 
 /-! ### Depth, rank, and hardness measures -/
 
-/-- Minimum size of a BB tree separating `x` from `P`. -/
+/-- Minimum total node count (`BBTree.size`) of a BB certificate tree separating `x` from `P`
+(Dey–Dubey–Molinaro). Because `sInf` on `ℕ` falls back to `0` on the empty set while every actual
+tree has `t.size ≥ 1`, `BBdepth x P = 0` indicates that no finite split-disjunction tree separates
+`x` from `P`; the minimum-size interpretation applies under an existence hypothesis (as guaranteed
+for bounded sets by `BBTree.exists_solves_of_isBounded`). -/
 @[expose] noncomputable def BBdepth {n : ℕ} (x : Fin n → ℝ) (P : Set (Fin n → ℝ)) : ℕ :=
   sInf {k : ℕ | ∃ t : BBTree n, t.Separates P x ∧ t.size = k}
 
-/-- Minimum size of a BB tree solving `max_{x ∈ P ∩ ℤⁿ} ⟨c, x⟩`. -/
+/-- Minimum total node count (`BBTree.size`) of a BB certificate tree solving
+`max_{x ∈ P ∩ ℤⁿ} ⟨c, x⟩` (Dey–Dubey–Molinaro). Because `sInf` on `ℕ` falls back to `0` on the
+empty set while every actual tree has `t.size ≥ 1`, `BBminSize P c = 0` indicates that no finite
+split-disjunction certificate tree solves `(P, c)` (for example, `P = Set.univ` with `c = ![1]`);
+the minimum-size interpretation applies under an existence hypothesis (guaranteed for bounded `P` by
+`BBTree.exists_solves_of_isBounded`). -/
 @[expose] noncomputable def BBminSize {n : ℕ} (P : Set (Fin n → ℝ)) (c : Fin n → ℝ) : ℕ :=
   sInf {k : ℕ | ∃ t : BBTree n, t.Solves P c ∧ t.size = k}
 
-/-- `BBrank P = sup_{x ∈ P \ integerHull P} BBdepth x P`. -/
+/-- `BBrank P = sup_{x ∈ P \ integerHull P} BBdepth x P` (Dey–Dubey–Molinaro), using `ℕ`-valued
+`sSup` (which is `0` when the set of depths is empty or unbounded). -/
 @[expose] noncomputable def BBrank {n : ℕ} (P : Set (Fin n → ℝ)) : ℕ :=
   sSup (Set.image (fun x => BBdepth x P) (P \ integerHull P))
 
-/-- `BBhardness P = sup_{c ∈ ℝⁿ} BBminSize P c`. -/
+/-- `BBhardness P = sup_{c ∈ ℝⁿ} BBminSize P c` (Dey–Dubey–Molinaro), using `ℕ`-valued `sSup`
+(which is `0` when the set of minimum sizes is unbounded). -/
 @[expose] noncomputable def BBhardness {n : ℕ} (P : Set (Fin n → ℝ)) : ℕ :=
   sSup (Set.range (fun c : Fin n → ℝ => BBminSize P c))
 
