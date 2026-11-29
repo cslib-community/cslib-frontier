@@ -71,9 +71,7 @@ private theorem length_enc_normalize_le (p : ℕ) (point : List ℕ) :
 
 private theorem fold_normalize (p : ℕ) (point out : List ℕ) :
     point.foldl (fun acc v => acc ++ [v % p]) out = out ++ normalize p point := by
-  induction point generalizing out with
-  | nil => simp [normalize]
-  | cons v point ih => simp [List.foldl_cons, normalize, ih, List.append_assoc]
+  simp only [normalize, List.foldl_append_eq_append, ← List.flatMap_def, ← List.map_eq_flatMap]
 
 /-- Native reduction uses space linear in actual modulus and point storage. -/
 theorem normalize_inSpace :

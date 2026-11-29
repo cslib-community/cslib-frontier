@@ -81,9 +81,7 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
     budget_snoc (fst _ _) (budget_const 0)
   have hfold (l out : List ℕ) :
       l.foldl (fun acc _ => acc ++ [0]) out = out ++ l.map (fun _ => 0) := by
-    induction l generalizing out with
-    | nil => simp
-    | cons n l ih => simp [List.foldl_cons, ih, List.append_assoc]
+    simp only [List.foldl_append_eq_append, ← List.flatMap_def, ← List.map_eq_flatMap]
   have hmap (l : List ℕ) : (encList encNat (l.map (fun _ => 0))).length ≤
       (encList encNat l).length :=
     length_encList_map_le encNat encNat (by intro n _; simp)

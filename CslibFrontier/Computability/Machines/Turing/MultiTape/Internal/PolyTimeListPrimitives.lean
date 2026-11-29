@@ -127,9 +127,7 @@ private def rangeOutputBound (n : ℕ) : ℕ := n * (2 * n + 1)
 /-- Appending mapped elements in a left fold retains the initial output prefix. -/
 theorem foldlMap {α β : Type} (f : α → β) (list : List α) (acc : List β) :
     list.foldl (fun mapped value => mapped ++ [f value]) acc = acc ++ list.map f := by
-  induction list generalizing acc with
-  | nil => simp
-  | cons a list ih => simp [ih, List.append_assoc]
+  simp only [List.foldl_append_eq_append, ← List.flatMap_def, ← List.map_eq_flatMap]
 
 namespace ComputableInPolyTime
 

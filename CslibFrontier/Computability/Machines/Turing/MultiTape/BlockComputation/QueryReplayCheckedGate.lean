@@ -52,9 +52,7 @@ variable [Finite Q]
 
 private theorem blankFold (l out : List Bool) :
     l.foldl (fun acc _ => acc ++ [false]) out = out ++ l.map (fun _ => false) := by
-  induction l generalizing out with
-  | nil => simp
-  | cons bit l ih => simp [List.foldl_cons, ih, List.append_assoc]
+  simp only [List.foldl_append_eq_append, ← List.flatMap_def, ← List.map_eq_flatMap]
 
 /-- Zero an actual bit word in linear native space. -/
 theorem blank_inSpace : ComputableInSpace (List.map (fun _ : Bool => false)) encBits encBits
