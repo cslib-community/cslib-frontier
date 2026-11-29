@@ -81,37 +81,36 @@ private def balancedGateByIndex {β : Type} (S R : ℕ)
   let low := withIndexBlock layout.andAcceptStart low (query .andAccept)
   withIndexBlock layout.outputStart low (query .output)
 
-private def balancedGatePayload {S R : ℕ} : BalancedGate (Fin S) R → BalancedGateBlock × ℕ
-  | .leafTrue => (.leafTrue, 0)
-  | .andTrue => (.andTrue, 0)
-  | .orP r u v => (.orP, (finProdFinEquiv (r, finProdFinEquiv (u, v))).val)
-  | .orQ r u v x y => (.orQ, (finProdFinEquiv
-      (r, finProdFinEquiv (finProdFinEquiv (u, v), finProdFinEquiv (x, y)))).val)
-  | .andPPlug r u v x y => (.andPPlug, (finProdFinEquiv
-      (r, finProdFinEquiv (finProdFinEquiv (u, v), finProdFinEquiv (x, y)))).val)
-  | .andQComp r u v a b x y => (.andQComp, (finProdFinEquiv
-      (r, finProdFinEquiv
-        (finProdFinEquiv (finProdFinEquiv (u, v), finProdFinEquiv (a, b)),
-          finProdFinEquiv (x, y)))).val)
-  | .andQLeft r u w v x y => (.andQLeft, (finProdFinEquiv
-      (r, finProdFinEquiv
-        (finProdFinEquiv (finProdFinEquiv (u, w), finProdFinEquiv (v, x)), y))).val)
-  | .andQRight r u w v x y => (.andQRight, (finProdFinEquiv
-      (r, finProdFinEquiv
-        (finProdFinEquiv (finProdFinEquiv (u, w), finProdFinEquiv (v, x)), y))).val)
-  | .andAccept v => (.andAccept, v.val)
-  | .output => (.output, 0)
+private def packedGatePayload {S R : ℕ} : PackedBalancedGate S R → BalancedGateBlock × ℕ
+  | .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl i)))))))) => (.leafTrue, i.val)
+  | .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr i)))))))) => (.andTrue, i.val)
+  | .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr i))))))) => (.orP, i.val)
+  | .inl (.inl (.inl (.inl (.inl (.inl (.inr i)))))) => (.orQ, i.val)
+  | .inl (.inl (.inl (.inl (.inl (.inr i))))) => (.andPPlug, i.val)
+  | .inl (.inl (.inl (.inl (.inr i)))) => (.andQComp, i.val)
+  | .inl (.inl (.inl (.inr i))) => (.andQLeft, i.val)
+  | .inl (.inl (.inr i)) => (.andQRight, i.val)
+  | .inl (.inr i) => (.andAccept, i.val)
+  | .inr i => (.output, i.val)
+
+private abbrev balancedGatePayload {S R : ℕ} (g : BalancedGate (Fin S) R) :
+    BalancedGateBlock × ℕ :=
+  packedGatePayload ((balancedGatePack S R) g)
 
 private theorem balancedGateByIndex_eq {β : Type} (S R : ℕ) (query : BalancedGateBlock → ℕ → β)
     (g : BalancedGate (Fin S) R) :
     balancedGateByIndex S R query (balancedGateEquivFin S R g).val =
       query (balancedGatePayload g).1 (balancedGatePayload g).2 := by
-  cases g <;> simp +instances only [balancedGateCount, balancedGateLayout, balancedGateByIndex,
-    balancedGateEquivFin, balancedGatePayload, Equiv.trans_apply, Equiv.coe_fn_mk,
-    Equiv.sumCongr_apply,
-    Equiv.prodCongr_apply, Equiv.refl_apply, Sum.map_inl, Sum.map_inr, Prod.map_apply,
-    finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, withIndexBlock_castAdd,
-    withIndexBlock_natAdd] <;> rfl
+  rw [balancedGateEquivFin, Equiv.trans_apply]
+  dsimp only [balancedGatePayload]
+  generalize balancedGatePack S R g = p
+  rcases p with ((((((((i | i) | i) | i) | i) | i) | i) | i) | i) | i <;>
+    dsimp (config := { failIfUnchanged := false }) only [balancedGateLayout] at i
+  all_goals
+    simp +instances only [PackedBalancedGate, balancedGateCount, balancedGateLayout,
+      balancedGateByIndex, packedBalancedGateEquivFin, packedGatePayload, Equiv.trans_apply,
+      Equiv.sumCongr_apply, Equiv.refl_apply, Sum.map_inl, Sum.map_inr, finSumFinEquiv_apply_left,
+      finSumFinEquiv_apply_right, withIndexBlock_castAdd, withIndexBlock_natAdd]
 
 private def balancedGateLayerAt (S R : ℕ) : ℕ → ℕ :=
   let layout := balancedGateLayout S R
@@ -129,8 +128,10 @@ private def balancedGateLayerAt (S R : ℕ) : ℕ → ℕ :=
 private theorem balancedGateLayerAt_eq (S R : ℕ) (g : BalancedGate (Fin S) R) :
     balancedGateLayerAt S R (balancedGateEquivFin S R g).val = g.layer := by
   rw [balancedGateLayerAt, balancedGateByIndex_eq]
-  cases g <;> simp only [balancedGatePayload, balancedGateLayout, BalancedGate.layer,
-    finProdFinEquiv_val_div]
+  cases g <;> simp +instances only [PackedBalancedGate, balancedGatePayload, packedGatePayload,
+    balancedGatePack, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.sumCongr_apply,
+    Equiv.prodCongr_apply, Equiv.refl_apply, Sum.map_inl, Sum.map_inr, Prod.map_apply,
+    balancedGateLayout, BalancedGate.layer, finProdFinEquiv_val_div]
 
 @[fun_prop]
 private theorem withIndexBlock_inSpace {β : Type} {out : β ↪ List Bool}
@@ -254,10 +255,13 @@ private theorem balancedGateKindAt_eq (S R : ℕ) (start : Fin S) (g : BalancedG
       (balancedGateEquivFin S R g).val =
     (g.kind start).map (fun c => (balancedGateEquivFin S R c).val) := by
   rw [balancedGateByIndex_eq]
-  cases g <;> simp only [balancedGatePayload, balancedGateLayout, balancedGateKindInBlock,
-    BalancedGate.kind, GateKind.map, AndInputs.map, finProdFinEquiv_val_div,
-    finProdFinEquiv_val_mod, packIndex_fin, andSideKindInBlock, andSidePayload, ite_true,
-    Bool.false_eq_true, ite_false, balancedGateEquivFin_orP_val,
+  cases g <;> simp +instances only [PackedBalancedGate, balancedGatePayload, packedGatePayload,
+    balancedGatePack, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.sumCongr_apply,
+    Equiv.prodCongr_apply, Equiv.refl_apply, Sum.map_inl, Sum.map_inr, Prod.map_apply,
+    balancedGateLayout, balancedGateKindInBlock, BalancedGate.kind, GateKind.map, AndInputs.map,
+    finProdFinEquiv_val_div, finProdFinEquiv_val_mod, packIndex_fin,
+    andSideKindInBlock, andSidePayload, ite_true, Bool.false_eq_true, ite_false,
+    balancedGateEquivFin_orP_val,
     balancedGateEquivFin_orQ_val, Fin.val_castSucc, Fin.val_last]
   rfl
 
@@ -357,7 +361,10 @@ private theorem balancedOrChildInBlocks_correct (S R : ℕ)
         (balancedGatePayload c).1 (balancedGatePayload c).2 = true ↔
       BalancedGate.orChild accept stay pushPop g c := by
   cases g <;> cases c <;>
-    simp only [balancedOrChildInBlocks, balancedGatePayload, balancedGateLayout, andSidePayload,
+    simp +instances only [PackedBalancedGate, balancedGatePayload, packedGatePayload,
+      balancedGatePack, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.sumCongr_apply,
+      Equiv.prodCongr_apply, Equiv.refl_apply, Sum.map_inl, Sum.map_inr, Prod.map_apply,
+      balancedOrChildInBlocks, balancedGateLayout, andSidePayload,
       BalancedGate.orChild, finProdFinEquiv_val_div, finProdFinEquiv_val_mod, packIndex_fin,
       Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, Bool.false_eq_true,
       Fin.val_inj, Equiv.apply_eq_iff_eq, Prod.mk.injEq, ha, hs, hp]
