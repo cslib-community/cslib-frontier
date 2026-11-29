@@ -350,10 +350,14 @@ private theorem csrToFast_phases_A_to_E1 {c U V w n_max base : ℕ}
     ?_, ?_, ?_, ?_, ?_, hras_sl, ?_, hras_outside,
     hvp_w0, hvp_bp, hvp_fbp, hvp_pt, hvp_po, hvp_fs, hvp_ls, hvp_ras⟩
   · intro x hx
-    exact (readPacked_congr hw (hidx := show x < M + 1 by omega) fun a ⟨ha1, ha2⟩ =>
-      (hras_to_pt a (Or.inr (Or.inl ⟨ha1, by
-        dsimp only [M, cb, gBits] at hl_bp hl_ba hl_ps ha2; omega⟩))).trans
-        (hout_pt a (Or.inr (by omega)))).trans (hfb_fbp x hx)
+    have hfb_eq : ∀ a, base + offFbStart c U V w n_max ≤ a ∧
+        a < base + offFbStart c U V w n_max + packedWords (M + 1) gBits w →
+        s_ras.mem a = s_fbp.mem a := by
+      intro a ⟨ha1, ha2⟩
+      have hras_pt : s_ras.mem a = s_pt.mem a := hras_to_pt a (Or.inr (Or.inl ⟨ha1, by
+        dsimp only [M, cb, gBits] at hl_bp hl_ba hl_ps ha2; omega⟩))
+      exact hras_pt.trans (hout_pt a (Or.inr (by omega)))
+    exact (readPacked_congr hw (hidx := show x < M + 1 by omega) hfb_eq).trans (hfb_fbp x hx)
   · intro i hi
     exact ⟨(readPacked_congr hw (hidx := hi)
         (fun a ⟨_, ha2⟩ => hras_to_pt a (Or.inl (by omega)))).trans (hpt_qv i hi).1,
@@ -365,10 +369,14 @@ private theorem csrToFast_phases_A_to_E1 {c U V w n_max base : ℕ}
       hls_loc b hb loc hloc]
     dsimp only [bktCnt]; simp only [hb, ↓reduceIte]
   · intro b hb k hk
-    refine ((readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk) fun a ⟨ha1, ha2⟩ =>
-      (hras_to_pt a (Or.inr (Or.inl ⟨by omega,
-        by dsimp only [M, cb, gBits] at hl_ba hl_ps ha2; omega⟩))).trans
-        (hout_pt a (Or.inr (by omega)))).trans (hfbp_k b hb k hk)).trans ?_
+    have hbp_eq : ∀ a, base + offBackPtr c U V w n_max ≤ a ∧
+        a < base + offBackPtr c U V w n_max + packedWords (M * cb) gBits w →
+        s_ras.mem a = s_fbp.mem a := by
+      intro a ⟨ha1, ha2⟩
+      have hras_pt : s_ras.mem a = s_pt.mem a := hras_to_pt a (Or.inr (Or.inl ⟨by omega, by
+        dsimp only [M, cb, gBits] at hl_ba hl_ps ha2; omega⟩))
+      exact hras_pt.trans (hout_pt a (Or.inr (by omega)))
+    rw [readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk) hbp_eq, hfbp_k b hb k hk]
     simp only [backPtr, bktCnt, hb, true_and, ↓reduceIte]; rfl
   · intro j hj
     exact ⟨(readPacked_congr hw (hidx := hj) (fun a ⟨ha1, _⟩ =>

@@ -291,20 +291,24 @@ theorem stepRand_bounded {w : ℕ} {p : Program B r} {cfg cfg' : RandCfg r}
   | halted v d => exact hpure (stepRand_halted v d) hcfg
   | faulted => exact hpure stepRand_faulted trivial
   | running s =>
-    rcases hpc : p[s.pc]? with _ | (o | _ | _ | i | ⟨dst, src⟩)
-    · exact hpure (stepRand_none hpc) trivial
-    · cases ho : o.eval w s.data with
-      | none => exact hpure (stepRand_op_fault hpc ho) trivial
-      | some x => exact hpure (stepRand_op hpc ho) (hcfg.op ho)
-    · exact hpure (stepRand_jump hpc) hcfg
-    · exact hpure (stepRand_branch hpc) hcfg
-    · exact hpure (stepRand_halt hpc) ⟨hcfg.1 i, hcfg⟩
-    · by_cases hfit : Fits w (s.data.regs src)
-      · rw [stepRand_rand_of_fits hpc hfit] at hmem
-        obtain ⟨k, -, hk⟩ := OracleComp.mem_supportWith_bind_iff.mp hmem
-        cases OracleComp.eq_of_mem_supportWith_pure hk
-        exact hcfg.set (hfit.of_le (Nat.le_of_lt_succ k.isLt))
-      · exact hpure (stepRand_rand_of_not_fits hpc hfit) trivial
+    cases hpc : p[s.pc]? with
+    | none => exact hpure (stepRand_none hpc) trivial
+    | some instr =>
+      cases instr with
+      | op o =>
+        cases ho : o.eval w s.data with
+        | none => exact hpure (stepRand_op_fault hpc ho) trivial
+        | some x => exact hpure (stepRand_op hpc ho) (hcfg.op ho)
+      | jump _ => exact hpure (stepRand_jump hpc) hcfg
+      | branch _ _ => exact hpure (stepRand_branch hpc) hcfg
+      | halt i => exact hpure (stepRand_halt hpc) ⟨hcfg.1 i, hcfg⟩
+      | rand dst src =>
+        by_cases hfit : Fits w (s.data.regs src)
+        · rw [stepRand_rand_of_fits hpc hfit] at hmem
+          obtain ⟨k, -, hk⟩ := OracleComp.mem_supportWith_bind_iff.mp hmem
+          cases OracleComp.eq_of_mem_supportWith_pure hk
+          exact hcfg.set (hfit.of_le (Nat.le_of_lt_succ k.isLt))
+        · exact hpure (stepRand_rand_of_not_fits hpc hfit) trivial
 
 /-- Clocked randomized execution preserves `RandCfg.Bounded w`. -/
 theorem runRand_bounded {w : ℕ} {p : Program B r} {T : ℕ} {cfg cfg' : RandCfg r}

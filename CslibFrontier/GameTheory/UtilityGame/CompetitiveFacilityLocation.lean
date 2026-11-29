@@ -119,14 +119,15 @@ private theorem monotone_fold_max {α : Type*} (b : ℝ) (g : α → ℝ) :
     fun x hx => (Finset.le_fold_max (g x)).2 (Or.inr ⟨x, hAB hx, le_rfl⟩)⟩
 
 private theorem fold_max_union {α : Type*} [DecidableEq α] (b : ℝ) (g : α → ℝ) (A B : Finset α) :
-    (A ∪ B).fold max b g = max (A.fold max b g) (B.fold max b g) :=
-  le_antisymm ((Finset.fold_max_le _).2
-    ⟨le_max_of_le_left ((Finset.le_fold_max b).2 (.inl le_rfl)), fun x hx =>
-      (Finset.mem_union.mp hx).elim
-        (fun h => le_max_of_le_left ((Finset.le_fold_max _).2 (.inr ⟨x, h, le_rfl⟩)))
-        (fun h => le_max_of_le_right ((Finset.le_fold_max _).2 (.inr ⟨x, h, le_rfl⟩)))⟩)
+    (A ∪ B).fold max b g = max (A.fold max b g) (B.fold max b g) := by
+  refine le_antisymm ((Finset.fold_max_le _).2 ⟨?_, ?_⟩)
     (max_le (monotone_fold_max b g Finset.subset_union_left)
       (monotone_fold_max b g Finset.subset_union_right))
+  · exact le_max_of_le_left ((Finset.le_fold_max b).2 (.inl le_rfl))
+  · intro x hx
+    rcases Finset.mem_union.mp hx with hA | hB
+    · exact le_max_of_le_left ((Finset.le_fold_max (g x)).2 (.inr ⟨x, hA, le_rfl⟩))
+    · exact le_max_of_le_right ((Finset.le_fold_max (g x)).2 (.inr ⟨x, hB, le_rfl⟩))
 
 private theorem isSubmodular_fold_max {α : Type*} [DecidableEq α] (b : ℝ) (g : α → ℝ) :
     Submodular.IsSubmodular fun T : Finset α => T.fold max b g := fun A B => by
