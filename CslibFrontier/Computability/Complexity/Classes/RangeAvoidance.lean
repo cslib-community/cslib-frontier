@@ -120,7 +120,7 @@ theorem exists_avoid {n m : α → ℕ} {F : α × List Bool → List Bool} {a :
   refine ⟨List.ofFn v, List.length_ofFn, fun u hu hFu => hy_not_img ?_⟩
   refine Finset.mem_image.mpr ⟨fun i => u[i.val]'(i.isLt.trans_eq hu.symm), Finset.mem_univ _, ?_⟩
   have hu_eq : List.ofFn (fun i : Fin (n a) => u[i.val]'(i.isLt.trans_eq hu.symm)) = u :=
-    List.ext_getElem (by simp [hu]) fun i _ _ => by simp
+    (List.ofFn_congr hu.symm _).trans List.ofFn_getElem
   rw [hu_eq, hFu]
 
 /-- `avoidRel n m F` is a total search problem whenever `n a < m a` for every instance `a`. -/
@@ -249,7 +249,7 @@ theorem RangeAvoidance_iff_toCircuit (a : RangeAvoidanceInstance) (y : List Bool
     refine ⟨hlen, fun u hu => ?_⟩
     let x : Fin a.val.inputLen → Bool := fun i => u[i.val]'(i.isLt.trans_eq hu.symm)
     have hx : List.ofFn x = u :=
-      List.ext_getElem (by simp [hu]) fun i _ _ => by simp [x]
+      (List.ofFn_congr hu.symm x).trans List.ofFn_getElem
     dsimp only
     rw [← hx, hcode, evalCircuitCode_code]
     exact hne x
