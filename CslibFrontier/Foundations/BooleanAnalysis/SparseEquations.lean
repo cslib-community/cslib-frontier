@@ -560,7 +560,7 @@ theorem card_branchAssignments [Fintype ι] [DecidableEq ι] (S : Finset ι) :
     #(branchAssignments S) = 2 ^ #S := by
   have hbij :
       #(branchAssignments S) = #(univ : Finset (S → Bool)) := by
-    refine card_nbij' (fun b (v : S) => b v.1)
+    refine card_nbij' (fun b (v : S) => b v.val)
       (fun g v => if hv : v ∈ S then g ⟨v, hv⟩ else false) ?_ ?_ ?_ ?_
     · intro b _
       exact mem_coe.mpr (mem_univ _)
@@ -586,10 +586,7 @@ def equationScope [DecidableEq ι] (𝓜 : Finset (Finset ι)) : Finset ι :=
 theorem card_equationScope_le [DecidableEq ι] {𝓜 : Finset (Finset ι)} {k : ℕ}
     (hk : ∀ M ∈ 𝓜, #M ≤ k) :
     #(equationScope 𝓜) ≤ k * #𝓜 := by
-  unfold equationScope
-  refine card_biUnion_le.trans ?_
-  refine (sum_le_card_nsmul 𝓜 (fun M => #M) k hk).trans ?_
-  rw [smul_eq_mul, mul_comm]
+  simpa only [equationScope, mul_comm] using card_biUnion_le_card_mul 𝓜 id k hk
 
 /-- After specializing `S`, the variable scope of `restrictMonomials S b 𝓜` is contained in
 `equationScope 𝓜 \ S`. -/
