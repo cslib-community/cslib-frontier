@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Affine
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Logics.BooleanClone.Basic
-public import CslibFrontier.Logics.BooleanClone.Classification
-public import CslibFrontier.Logics.BooleanClone.Post
+import CslibFrontier.Logics.BooleanClone.Classification
+import CslibFrontier.Logics.BooleanClone.Post
 import CslibFrontier.Logics.BooleanClone.Affine
 import CslibFrontier.Foundations.Data.BitString.Parity
 import Mathlib.Tactic.FinCases
@@ -31,9 +31,7 @@ systems].
 
 * `Cslib.Logic.BooleanClone.f6Op`, `Cslib.Logic.BooleanClone.f2Op`: ternary threshold-like
   generating operations `x ∧ (y ∨ z)` and `x ∨ (y ∧ z)`.
-* `Cslib.Logic.BooleanClone.IsSelfDual`, `Cslib.Logic.BooleanClone.dualFun`,
-  `Cslib.Logic.BooleanClone.dualClone`: self-duality and coordinatewise Boolean duality on
-  operations and clones.
+* `Cslib.Logic.BooleanClone.IsSelfDual`: self-duality of a Boolean operation (`f(¬a) = ¬f(a)`).
 * `Cslib.Logic.BooleanClone.cloneD2`: the clone of monotone self-dual Boolean functions.
 * `Cslib.Logic.BooleanClone.cloneF6Inf`, `Cslib.Logic.BooleanClone.cloneF2Inf`: the clones of
   `0`- and `1`-preserving monotone functions bounded above (resp. below) by a coordinate.
@@ -78,7 +76,7 @@ open Cslib
   ∀ a, f (fun i ↦ !(a i)) = !(f a)
 
 /-- Explicit formula `(x ∧ y) ∨ (y ∧ z) ∨ (x ∧ z)` for ternary majority `Cslib.majority 3`. -/
-theorem majority_three_eq_formula (a : Fin 3 → Bool) :
+private theorem majority_three_eq_formula (a : Fin 3 → Bool) :
     Cslib.majority 3 a = ((a 0 && a 1) || (a 1 && a 2) || (a 0 && a 2)) := by
   have ha : a = ![a 0, a 1, a 2] := by ext i; fin_cases i <;> rfl
   rw [ha]
@@ -805,7 +803,7 @@ theorem post_six_class_separation (C : BooleanClone)
         have hn0 : n ≠ 0 := Nat.ne_of_gt (C.arity_pos hf)
         simp only [cloneL1, hn0, ↓reduceIte, Set.mem_ofPred_eq]
         exact (isPolymorphism_evenParity4_iff_isAffine f).mp
-          (isPolymorphism_evenParity4_of_parity_clone C hpar hor hmaj (C.arity_pos hf) hf)
+          (isPolymorphism_evenParity4_of_parity_clone C hpar hor hmaj hf)
 
 /-- Exact Post-lattice partition between the upward region `{cloneD2, cloneF6Inf, cloneF2Inf}`
 and the downward region `{cloneL1, cloneP6, cloneS6}`. -/

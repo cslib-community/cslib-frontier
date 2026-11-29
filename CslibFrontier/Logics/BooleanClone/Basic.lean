@@ -23,11 +23,14 @@ algebraic interface for the Boolean Schaefer classification and Post's completen
 ## Main definitions
 
 * `Cslib.Logic.BooleanClone`: positive-arity Boolean clones.
+* `Cslib.Logic.BooleanClone.dualFun`: coordinatewise Boolean dual of an operation.
+* `Cslib.Logic.BooleanClone.dualClone`: coordinatewise Boolean dual of a positive-arity clone.
 
 ## Main results
 
 * `Cslib.Logic.BooleanClone.minor`: variable identification, permutation and dummy variables.
 * `Cslib.Logic.BooleanClone.diagonal`: identifying every argument gives a unary operation.
+* `Cslib.Logic.BooleanClone.ext_pos`: extensionality for positive-arity Boolean clones.
 -/
 
 public section

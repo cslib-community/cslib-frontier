@@ -24,10 +24,11 @@ positive-arity constant functions) [Post1941].
 
 This module gives an original self-contained proof (under the positive-arity convention, with
 constants represented as unary constant functions) that exactly seven pairwise-distinct clones
-occur: `constClass` (constants and projections), `andClass` (conjunctions with constants),
-`orClass` (disjunctions with constants), `monotone` (monotone functions), `notClass` (essentially
-unary functions), `affine` (affine functions over `𝔽₂`), and `all` (all Boolean functions), within
-Post's inclusion framework of closed iterative systems [Post1941].
+occur (the constructors of `ConstantsCloneClass`): `trivial` (constants and projections),
+`andClass` (conjunctions with constants), `orClass` (disjunctions with constants), `monotone`
+(monotone functions), `notClass` (essentially unary functions), `affine` (affine functions over
+`𝔽₂`), and `all` (all Boolean functions), within Post's inclusion framework of closed iterative
+systems [Post1941].
 
 ## Main definitions
 

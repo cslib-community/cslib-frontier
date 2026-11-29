@@ -17,12 +17,14 @@ import Mathlib.Tactic.FinCases
 # Affine Boolean clones and the four-ary even-parity invariant
 
 This module defines the four-ary even-parity relation
-`{(x₀, x₁, x₂, x₃) ∈ Bool⁴ | x₀ ⊕ x₁ ⊕ x₂ ⊕ x₃ = false}` (`evenParity4`) and proves that every
-operation in a positive-arity Boolean clone containing ternary parity (`Cslib.parity 3`) and
-omitting both binary disjunction (`Cslib.Logic.BooleanClone.orOp`) and ternary majority
-(`Cslib.majority 3`) preserves `evenParity4`. Together with the
-four-generator Boolean clone classification, this isolates the affine branch of Post's lattice for
-relational-clone and polymorphism-based constraint satisfaction arguments.
+`{(x₀, x₁, x₂, x₃) ∈ Bool⁴ | x₀ ⊕ x₁ ⊕ x₂ ⊕ x₃ = false}` (`evenParity4`), proves that preserving
+`evenParity4` is equivalent to `Cslib.BitString.IsAffine`
+(`isPolymorphism_evenParity4_iff_isAffine`), and proves that every operation in a positive-arity
+Boolean clone containing ternary parity (`Cslib.parity 3`) and omitting both binary disjunction
+(`Cslib.Logic.BooleanClone.orOp`) and ternary majority (`Cslib.majority 3`) preserves
+`evenParity4`. Together with the four-generator Boolean clone classification, this isolates the
+affine branch of Post's lattice for relational-clone and polymorphism-based constraint satisfaction
+arguments.
 
 ## Main definitions
 
@@ -30,7 +32,6 @@ relational-clone and polymorphism-based constraint satisfaction arguments.
 
 ## Main results
 
-* `Cslib.Logic.BooleanClone.evenParity4_nonempty`: `evenParity4` is nonempty.
 * `Cslib.Logic.BooleanClone.evenParity4_selfDual`: `evenParity4` is closed under
   coordinatewise Boolean negation.
 * `Cslib.Logic.BooleanClone.evenParity4_separatesCoordinates`: distinct coordinates are
@@ -38,6 +39,8 @@ relational-clone and polymorphism-based constraint satisfaction arguments.
 * `Cslib.Logic.BooleanClone.isPolymorphism_evenParity4_of_parity_clone`: every
   positive-arity operation in a Boolean clone containing ternary parity and excluding `orOp` and
   `majority 3` preserves `evenParity4`.
+* `Cslib.Logic.BooleanClone.isPolymorphism_evenParity4_iff_isAffine`: preserving `evenParity4` is
+  equivalent to `Cslib.BitString.IsAffine`.
 -/
 
 public section
@@ -89,7 +92,7 @@ theorem isPolymorphism_evenParity4_of_parity_clone (C : Cslib.Logic.BooleanClone
     (hpar : Cslib.parity 3 ∈ C.operations 3)
     (hor : Cslib.Logic.BooleanClone.orOp ∉ C.operations 2)
     (hmaj : Cslib.majority 3 ∉ C.operations 3)
-    {n : ℕ} (hn : 0 < n) {f : (Fin n → Bool) → Bool} (hf : f ∈ C.operations n) :
+    {n : ℕ} {f : (Fin n → Bool) → Bool} (hf : f ∈ C.operations n) :
     Cslib.Logic.IsPolymorphism f evenParity4 := by
   have hsquare : ∀ (H : (Fin 4 → Bool) → Bool), H ∈ C.operations 4 →
       (((H ![false, true, true, true] ^^ H ![false, true, true, false]) ^^
@@ -222,7 +225,7 @@ theorem isPolymorphism_evenParity4_of_parity_clone (C : Cslib.Logic.BooleanClone
     · exact hpar_proj 1 2 3
   let h : (Fin 4 → Bool) → Bool := fun x => f (fun i => expr (a i) x)
   have hh_mem : h ∈ C.operations 4 :=
-    C.comp (m := n) (n := 4) hn (by decide) hf (fun i => hexpr_mem (a i))
+    C.comp (m := n) (n := 4) (C.arity_pos hf) (by decide) hf (fun i => hexpr_mem (a i))
   have hh_row : ∀ j : Fin 4, h (basisRow j) = f (fun i => a i j) := fun j =>
     congrArg f (funext fun i => hexpr_val (a i) (ha i) j)
   have hh_bad : (((h ![false, true, true, true] ^^ h ![false, true, false, false]) ^^
