@@ -26,9 +26,9 @@ below `d / 2`, and matrix entry-degree invariants.
 
 ## Scope and Provenance
 
-This module is an **algebraic correctness milestone** for the Half-GCD recursion following Knuth
-(1970), Schönhage (1971), and von zur Gathen and Gerhard, *Modern Computer Algebra* (3rd ed.),
-Chapter 11 (Algorithms 11.4 and 11.6, Lemma 11.1). Polynomial division, remainder, and
+This module is an **algebraic correctness milestone** for the Half-GCD recursion following
+Knuth (1970), Schönhage (1971), and [vonZurGathenGerhard2013], Chapter 11 (fast Euclidean
+algorithm). Polynomial division, remainder, and
 multiplication use Mathlib's abstract `(ZMod p)[X]` operations without a machine-level
 Word-RAM or multi-tape running-time certificate; certifying the `Õ(d * log p)` bit complexity in
 a concrete machine model is left as future work.
