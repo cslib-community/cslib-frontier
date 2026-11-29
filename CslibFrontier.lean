@@ -1553,6 +1553,7 @@ public import CslibFrontier.Computability.Communication.TopDown.Majority
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 public import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.FactorRefinement
 public import CslibFrontier.Computability.Pebbling.Map
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Segments
 public import CslibFrontier.Logics.FirstOrder.Ordered.StrictOrder
@@ -7407,6 +7408,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized.Compression
 public import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence
 public import CslibFrontier.Tactic.WramOmega
 public import CslibFrontier.Crypto.Protocols.UOV.BlockKey
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListCRT
 public import CslibFrontier.Computability.Complexity.Problems.USAT
 public import CslibFrontier.Computability.PCP.TwoProverGame.CheckedAnswerRegister
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
