@@ -49,19 +49,24 @@ open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza
 example :
     let d : BoundedSurfaceDigits := ⟨0, 0, 2, 20 * 27 + 4, 0, 0⟩
     d.workHead 2 1 0 = 0 ∧ d.workHead 2 1 1 = 2 ∧
-      d.workSymbol 2 1 0 = 2 ∧ d.workSymbol 2 1 1 = 1 := by decide
+      d.workSymbol 2 1 0 = 2 ∧ d.workSymbol 2 1 1 = 1 ∧
+      d.writtenWorkContents 2 1 1 2 = 20 * 27 + 5 ∧
+      d.writtenWorkPositions 2 1 0 1 = 5 := by decide
 
 open ComputableInSpace in
-example : ComputableInSpace (fun id =>
-      (boundedSurfaceDigits 1 1 2 1 id).workSymbol 2 1 1)
-    encNat encNat (fun id => (encNat id).length) := by
+example :
+    ComputableInSpace (fun id => (boundedSurfaceDigits 1 1 2 1 id).workSymbol 2 1 1)
+      encNat encNat (fun id => (encNat id).length) ∧
+    ComputableInSpace (fun id => (boundedSurfaceDigits 1 1 2 1 id).writtenWorkContents 2 1 1 2)
+      encNat encNat (fun id => (encNat id).length) := by
   have hid := budget_id (enc := encNat) (.refl _)
   have hs : ComputableInSpace (fun _ => 1) encNat encNat (fun id => (encNat id).length) :=
     budget_const 1
   have hr : (fun _ : ℕ => 1) ≼ (fun id => (encNat id).length) :=
     .of_le_linear 0 1 fun _ => by simp
-  exact BoundedSurfaceDigits.workSymbol_inSpace (1 : Fin 2)
-    (boundedSurfaceDigits_inSpace 1 1 2 hid hs hr) hs hr
+  have hd := boundedSurfaceDigits_inSpace 1 1 2 hid hs hr
+  exact ⟨BoundedSurfaceDigits.workSymbol_inSpace (1 : Fin 2) hd hs hr,
+    BoundedSurfaceDigits.writtenWorkContents_inSpace (1 : Fin 2) hd hs hr (budget_const 2)⟩
 
 /-- A 1-tape bounded surface configuration with head at the right boundary `+1 ∈ window 1`:
 moving left stays inside `[-1, 1]` (`isSome`), while moving right leaves `[-1, 1]` (`none`). -/

@@ -86,6 +86,17 @@ theorem BoundedSurfaceDigits.workHead_inSpace {α : Type} {enc : α ↪ List Boo
   simp only [BoundedSurfaceDigits.workHead, surfaceRadixDigit]
   fun_prop
 
+private theorem workCellWeight_inSpace {α : Type} {enc : α ↪ List Bool}
+    {d : α → BoundedSurfaceDigits} {s budget : α → ℕ} {k : ℕ} (i : Fin k)
+    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace (fun x => 3 ^ (2 * s x - (d x).workHead k (s x) i.val))
+      enc encNat budget := by
+  have hhead := BoundedSurfaceDigits.workHead_inSpace i hd hs
+  exact budget_natPow_constBase 3 (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
+    (BigOLe.trans (.of_le_linear 2 0 fun x => by
+      simpa only [Nat.add_zero] using Nat.sub_le (2 * s x) ((d x).workHead k (s x) i.val)) hRadius)
+
 /-- Read a selected work symbol within the supplied workspace budget. Only powers whose exponent
 is bounded by the window width are used to extract the ternary digit. -/
 theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -100,11 +111,34 @@ theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List B
       enc encNat budget := by
     unfold surfaceRadixDigit
     fun_prop
-  have hhead := BoundedSurfaceDigits.workHead_inSpace i hd hs
-  have hpow := budget_natPow_constBase 3 (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
-    (BigOLe.trans (.of_le_linear 2 0 fun x => by
-      simpa only [Nat.add_zero] using Nat.sub_le (2 * s x) ((d x).workHead k (s x) i.val)) hRadius)
+  have hpow := workCellWeight_inSpace i hd hs hRadius
   simp only [BoundedSurfaceDigits.workSymbol, surfaceRadixDigit]
   exact budget_natDiv (budget_natMod htape (budget_natMul hpow (budget_const 3))) hpow
+
+/-- Update the packed work contents at a selected head within the supplied workspace budget. -/
+theorem BoundedSurfaceDigits.writtenWorkContents_inSpace {α : Type} {enc : α ↪ List Bool}
+    {d : α → BoundedSurfaceDigits} {s value budget : α → ℕ} {k : ℕ} (i : Fin k)
+    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget)
+    (hv : ComputableInSpace value enc encNat budget) :
+    ComputableInSpace (fun x => (d x).writtenWorkContents k (s x) i.val (value x))
+      enc encNat budget := by
+  have hradix := workTapeRadix_inSpace hs hRadius
+  have hcontents := encBoundedSurfaceDigits_workContents_budget hd
+  have hcell := workCellWeight_inSpace i hd hs hRadius
+  simp only [BoundedSurfaceDigits.writtenWorkContents, surfaceRadixReplace, surfaceRadixDigit]
+  fun_prop
+
+/-- Update a selected packed work-head offset within the supplied workspace budget. -/
+theorem BoundedSurfaceDigits.writtenWorkPositions_inSpace {α : Type} {enc : α ↪ List Bool}
+    {d : α → BoundedSurfaceDigits} {s offset budget : α → ℕ} {k : ℕ} (i : Fin k)
+    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
+    (hs : ComputableInSpace s enc encNat budget)
+    (ho : ComputableInSpace offset enc encNat budget) :
+    ComputableInSpace (fun x => (d x).writtenWorkPositions k (s x) i.val (offset x))
+      enc encNat budget := by
+  have hpositions := encBoundedSurfaceDigits_workPositions_budget hd
+  simp only [BoundedSurfaceDigits.writtenWorkPositions, surfaceRadixReplace, surfaceRadixDigit]
+  fun_prop
 
 end Turing.AuxPDA
