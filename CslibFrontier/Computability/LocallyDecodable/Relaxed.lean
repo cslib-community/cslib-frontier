@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.LocallyDecodable.Smoothing
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Event
 public import CslibFrontier.Probability.Product
@@ -39,6 +40,15 @@ coordinates `L_i = Fin n \ H_i` with probability at least `|Γ| ^ (-q)`. Boundin
 mass by `s * |Γ| ^ q` and the corrupted-light probability by `r * q / δ` yields a nonadaptive
 `q`-query standard LDC/LCC with error `ε + s * |Γ| ^ q * (1 - 1 / |Γ|) + r * q / δ` at any
 decoding radius `r ≥ 0`.
+
+## Provenance
+
+Relaxed locally decodable codes were introduced by Ben-Sasson, Goldreich, Harsha, Sudan, and
+Vadhan (2006). The heavy/light coordinate smoothing reduction converting any nonadaptive `q`-query
+RLDC/RLCC into a standard nonadaptive `q`-query LDC/LCC with the same query budget and degraded
+error bound follows the nonadaptive smoothing argument of Gur and Lachish (2021) /
+Dall'Agnol, Gur, and Lachish (2023), adapted here to explicit finite-alphabet `NonadaptiveRule`
+PMFs with arbitrary completeness `1 - ε` and soundness `s`.
 
 ## Main definitions
 
@@ -170,6 +180,50 @@ def tuple {n q t : ℕ} {Γ : Type u} {β : Type v}
 theorem eval_tuple {n q t : ℕ} {Γ : Type u} {β : Type v}
     (rs : Fin t → NonadaptiveRule n Γ β q) (y : Fin n → Γ) :
     (tuple rs).eval y = fun ℓ ↦ (rs ℓ).eval y := by rfl
+
+/-- Convert a Boolean-output `NonadaptiveRule` into a `Cslib.Code.NonadaptivePlan` by
+enumerating its query set in the first `r.querySet.card` slots and leaving the remaining slots as
+`none`. This connects the standard Boolean case of `NonadaptiveRule` directly to the smoothing and
+decoding-matching API in `CslibFrontier.Computability.LocallyDecodable.Smoothing`. -/
+noncomputable def toNonadaptivePlan {n q : ℕ} {Γ : Type} [Nonempty Γ]
+    (r : NonadaptiveRule n Γ Bool q) : Cslib.Code.NonadaptivePlan (Fin n) Γ q :=
+  let e : Fin r.querySet.card ≃ r.querySet := r.querySet.equivFin.symm
+  { queries := fun k =>
+      if hk : k.val < r.querySet.card then some (e ⟨k.val, hk⟩).val else none
+    decide := fun vals =>
+      r.table fun j =>
+        let idx := r.querySet.equivFin j
+        (vals ⟨idx.val, lt_of_lt_of_le idx.isLt r.card_le⟩).getD (Classical.arbitrary Γ) }
+
+/-- The queried positions of `r.toNonadaptivePlan` agree with `r.querySet`. -/
+theorem querySet_toNonadaptivePlan {n q : ℕ} {Γ : Type} [Nonempty Γ]
+    (r : NonadaptiveRule n Γ Bool q) :
+    r.toNonadaptivePlan.querySet = r.querySet := by
+  ext j
+  rw [Cslib.Code.NonadaptivePlan.mem_querySet_iff]
+  constructor
+  · rintro ⟨k, hk⟩
+    dsimp only [toNonadaptivePlan] at hk
+    split_ifs at hk with hlt
+    · have hj := Option.some.inj hk
+      exact hj ▸ (r.querySet.equivFin.symm ⟨k.val, hlt⟩).property
+  · intro hj
+    let idx := r.querySet.equivFin ⟨j, hj⟩
+    refine ⟨⟨idx.val, lt_of_lt_of_le idx.isLt r.card_le⟩, ?_⟩
+    dsimp only [toNonadaptivePlan]
+    rw [dite_eq_left idx.isLt]
+    exact congrArg some (congrArg Subtype.val (r.querySet.equivFin.symm_apply_apply ⟨j, hj⟩))
+
+/-- Evaluating `r.toNonadaptivePlan` on any word `y` agrees with `r.eval y`. -/
+theorem eval_toNonadaptivePlan {n q : ℕ} {Γ : Type} [Nonempty Γ]
+    (r : NonadaptiveRule n Γ Bool q) (y : Fin n → Γ) :
+    r.toNonadaptivePlan.eval y = r.eval y := by
+  dsimp only [Cslib.Code.NonadaptivePlan.eval, toNonadaptivePlan, NonadaptiveRule.eval]
+  congr 1
+  funext j
+  have hlt : (r.querySet.equivFin j).val < r.querySet.card := (r.querySet.equivFin j).isLt
+  rw [dite_eq_left hlt]
+  simp
 
 /-- Equivalence identifying `NonadaptiveRule n Γ β q` with a sigma type over valid query sets. -/
 def equivSigma {n q : ℕ} {Γ : Type u} {β : Type v} :

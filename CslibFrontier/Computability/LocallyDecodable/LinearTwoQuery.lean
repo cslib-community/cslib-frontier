@@ -29,6 +29,14 @@ proves the exponential blocklength lower bound `2 ^ (δ * k) ≤ n` for linear 2
 decodable codes over `ZMod 2`, and provides general combinatorial helpers for bounded-degree
 matchings and balanced cuts.
 
+## Provenance
+
+The `2 ^ (δ * k) ≤ n` exponential blocklength lower bound for linear 2-query locally decodable
+codes over `ZMod 2` is due to Goldreich, Karloff, Schulman, and Trevisan (2002/2006) and
+Kerenidis and de Wolf (2004); the weighted Boolean-hypercube edge-isoperimetric proof formalized
+here follows the direct entropy / isoperimetry presentation of Ben-Aroya, Regev, and de Wolf
+(2008) and Yekhanin (2012), stated for linear `(2, δ)`-weak LDCs (`IsLinearWeakLDC`).
+
 ## Main definitions
 
 * `Cslib.Code.IsUniformHypergraph`: `q`-uniformity predicate for a finite hypergraph.
