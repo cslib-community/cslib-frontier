@@ -65,6 +65,30 @@ theorem simpleCheck_of_consecutiveContact {r : Route} (hnodup : r.Nodup)
       simp [segmentEndpoints, hba]
     · simp at hp
 
+/-- Endpoint, simplicity, and isolation checks for the exterior access routes. -/
+def AccessCheck (g : LocalGeometry) : Prop :=
+  ∀ i : Fin g.accessRoutes.length,
+    let r := g.accessRoutes.getD i []
+    let v := g.terminalVariables.getD i 0
+    v < g.variablePositions.length ∧
+      r.head? = some (g.boundaryPorts.getD i (0, 0)) ∧
+      r.getLast? = some (g.variablePosition v) ∧
+      IsOrthogonal r ∧ SimpleCheck r ∧
+      (∀ p ∈ r, 0 ≤ p.1 ∧ p.1 ≤ g.size ∧ 0 ≤ p.2 ∧ p.2 ≤ g.size) ∧
+      (∀ p ∈ r.tail, 0 < p.1 ∧ p.1 < g.size ∧ 0 < p.2 ∧ p.2 < g.size) ∧
+      (∀ e ∈ g.incidenceRoutes,
+        routeContactCheck (if e.variableIndex = v then [g.variablePosition v] else [])
+          r e.route = true) ∧
+      (∀ j : Fin g.accessRoutes.length, i ≠ j →
+        routeContactCheck [] r (g.accessRoutes.getD j []) = true) ∧
+      (∀ w : Fin g.variablePositions.length, w.val ≠ v →
+        routeContactCheck [] r [g.variablePosition w] = true) ∧
+      ∀ p ∈ g.clausePositions, routeContactCheck [] r [p] = true
+
+instance (g : LocalGeometry) : Decidable (AccessCheck g) := by
+  unfold AccessCheck
+  infer_instance
+
 /-- The finite certificate refers to graph endpoints, complete routes, and all exterior
 accesses. The core lies strictly inside the square cell of side `g.size`. -/
 def Check (g : LocalGeometry) : Prop :=
@@ -85,23 +109,7 @@ def Check (g : LocalGeometry) : Prop :=
     routeContactCheck [] e.route [g.variablePosition v] = true) ∧
   (∀ e ∈ g.incidenceRoutes, ∀ i : Fin g.clausePositions.length, i.val ≠ e.clauseIndex →
     routeContactCheck [] e.route [g.clausePosition i] = true) ∧
-  (∀ i : Fin g.accessRoutes.length,
-    let r := g.accessRoutes.getD i []
-    let v := g.terminalVariables.getD i 0
-    v < g.variablePositions.length ∧
-      r.head? = some (g.boundaryPorts.getD i (0, 0)) ∧
-      r.getLast? = some (g.variablePosition v) ∧
-      IsOrthogonal r ∧ SimpleCheck r ∧
-      (∀ p ∈ r, 0 ≤ p.1 ∧ p.1 ≤ g.size ∧ 0 ≤ p.2 ∧ p.2 ≤ g.size) ∧
-      (∀ p ∈ r.tail, 0 < p.1 ∧ p.1 < g.size ∧ 0 < p.2 ∧ p.2 < g.size) ∧
-      (∀ e ∈ g.incidenceRoutes,
-        routeContactCheck (if e.variableIndex = v then [g.variablePosition v] else [])
-          r e.route = true) ∧
-      (∀ j : Fin g.accessRoutes.length, i ≠ j →
-        routeContactCheck [] r (g.accessRoutes.getD j []) = true) ∧
-      (∀ w : Fin g.variablePositions.length, w.val ≠ v →
-        routeContactCheck [] r [g.variablePosition w] = true) ∧
-      ∀ p ∈ g.clausePositions, routeContactCheck [] r [p] = true)
+  AccessCheck g
 
 /-- The checks belonging to one incidence row. Keeping these separate permits one
 kernel certificate per route rather than reducing the whole drawing at once. -/
@@ -124,52 +132,6 @@ instance (g : LocalGeometry) (e : LocalIncidence) : Decidable (RowCheck g e) := 
   repeat' refine @instDecidableAnd _ _ ?_ ?_
   all_goals infer_instance
 
-/-- Convert a row checked on its original variable labels to the indexed drawing. -/
-theorem rowCheck_of_labelled {α : Type*} [BEq α] [LawfulBEq α] {g : LocalGeometry}
-    {labels : List α} {position : α → Point} {routes : List (ℕ × α × Route)}
-    {ends : (ℕ × α × Route) → (ℕ × α × Route) → List Point} {e : ℕ × α × Route}
-    (hmap : g.incidenceRoutes = routes.map fun f => (f.1, labels.idxOf f.2.1, f.2.2))
-    (hlabels : g.variablePositions = labels.map position) (hcomplete : ∀ v, v ∈ labels)
-    (hnodup : labels.Nodup) (hpos : ∀ v, g.variablePosition (labels.idxOf v) = position v)
-    (hends : ∀ f, g.commonEndpoints (e.1, labels.idxOf e.2.1, e.2.2)
-      (f.1, labels.idxOf f.2.1, f.2.2) = ends e f)
-    (hclause : e.1 < g.clausePositions.length)
-    (hhead : e.2.2.head? = some (g.clausePosition e.1))
-    (hlast : e.2.2.getLast? = some (position e.2.1))
-    (horthogonal : IsOrthogonal e.2.2) (hsimple : SimpleCheck e.2.2)
-    (hbounds : ∀ p ∈ e.2.2, 20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧
-      20 ≤ p.2 ∧ p.2 ≤ (g.size : ℤ) - 20)
-    (hcontact : ∀ f ∈ routes, e ≠ f → routeContactCheck (ends e f) e.2.2 f.2.2 = true)
-    (havoidVars : ∀ v ∈ labels, (v == e.2.1 || routeContactCheck [] e.2.2 [position v]) = true)
-    (havoidClauses : ∀ i : Fin g.clausePositions.length, (i.val == e.1 ||
-      routeContactCheck [] e.2.2 [g.clausePosition i]) = true) :
-    RowCheck g (e.1, labels.idxOf e.2.1, e.2.2) := by
-  have hlen : g.variablePositions.length = labels.length := by rw [hlabels, List.length_map]
-  have hindex : labels.idxOf e.2.1 < g.variablePositions.length :=
-    hlen.symm ▸ List.idxOf_lt_length_of_mem (hcomplete _)
-  refine ⟨⟨hclause, hindex, hhead, ?_, horthogonal, hsimple, hbounds⟩, ?_, ?_, ?_⟩
-  · exact (hpos e.2.1).symm ▸ hlast
-  · intro f hf hne
-    rw [hmap] at hf
-    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hf
-    have hne' : e ≠ r := fun h => hne (congrArg (fun a : ℕ × α × Route =>
-      (a.1, labels.idxOf a.2.1, a.2.2)) h)
-    rw [hends]
-    exact hcontact r hr hne'
-  · intro i hi
-    have hil : i.val < labels.length := hlen ▸ i.isLt
-    let v := labels[i.val]'hil
-    have hvi : labels.idxOf v = i.val := hnodup.idxOf_getElem i.val hil
-    have hne : v ≠ e.2.1 := fun h => hi (h ▸ hvi.symm)
-    have h := havoidVars v (List.getElem_mem hil)
-    simp only [Bool.or_eq_true, beq_iff_eq] at h
-    rw [← hvi, hpos]
-    exact h.resolve_left hne
-  · intro i hi
-    have h := havoidClauses i
-    simp only [Bool.or_eq_true, beq_iff_eq] at h
-    exact h.resolve_left hi
-
 /-- Assemble the unchanged complete check from independently certified incidence rows.
 Access isolation remains a separate obligation, including every nonincident vertex. -/
 theorem check_of_rows {g : LocalGeometry}
@@ -178,26 +140,77 @@ theorem check_of_rows {g : LocalGeometry}
     (terminals : g.accessRoutes.length = g.terminalVariables.length)
     (ports : g.accessRoutes.length = g.boundaryPorts.length)
     (rows : ∀ e ∈ g.incidenceRoutes, RowCheck g e)
-    (accesses : ∀ i : Fin g.accessRoutes.length,
-    let r := g.accessRoutes.getD i []
-    let v := g.terminalVariables.getD i 0
-    v < g.variablePositions.length ∧
-      r.head? = some (g.boundaryPorts.getD i (0, 0)) ∧
-      r.getLast? = some (g.variablePosition v) ∧
-      IsOrthogonal r ∧ SimpleCheck r ∧
-      (∀ p ∈ r, 0 ≤ p.1 ∧ p.1 ≤ g.size ∧ 0 ≤ p.2 ∧ p.2 ≤ g.size) ∧
-      (∀ p ∈ r.tail, 0 < p.1 ∧ p.1 < g.size ∧ 0 < p.2 ∧ p.2 < g.size) ∧
-      (∀ e ∈ g.incidenceRoutes,
-        routeContactCheck (if e.variableIndex = v then [g.variablePosition v] else [])
-          r e.route = true) ∧
-      (∀ j : Fin g.accessRoutes.length, i ≠ j →
-        routeContactCheck [] r (g.accessRoutes.getD j []) = true) ∧
-      (∀ w : Fin g.variablePositions.length, w.val ≠ v →
-        routeContactCheck [] r [g.variablePosition w] = true) ∧
-      ∀ p ∈ g.clausePositions, routeContactCheck [] r [p] = true) : Check g :=
+    (accesses : AccessCheck g) : Check g :=
   ⟨vertices, incidences, terminals, ports, (fun e he => (rows e he).1),
     (fun e he => (rows e he).2.1), (fun e he => (rows e he).2.2.1),
     (fun e he => (rows e he).2.2.2), accesses⟩
+
+/-- Assemble an indexed drawing certificate from the corresponding checks on the original
+route labels. The vertex index records each label's position in the exhaustive label list. -/
+theorem check_of_labelled {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
+    {g : LocalGeometry}
+    {labels : List α} {position : α → Point} {routes : List (ℕ × α × Route)}
+    (hmap : g.incidenceRoutes = routes.map fun e => (e.1, labels.idxOf e.2.1, e.2.2))
+    (hlabels : g.variablePositions = labels.map position) (hcomplete : ∀ v, v ∈ labels)
+    (hvars : (labels.map position).Nodup) (hclauses : g.clausePositions.Nodup)
+    (hdisjoint : ∀ v, position v ∉ g.clausePositions)
+    (hincidences : (routes.map fun e => (e.1, e.2.1)).Nodup)
+    (hterminals : g.accessRoutes.length = g.terminalVariables.length)
+    (hports : g.accessRoutes.length = g.boundaryPorts.length)
+    (hlocal : ∀ e ∈ routes,
+      (e.1 < g.clausePositions.length ∧ e.2.2.head? = some (g.clausePosition e.1) ∧
+        e.2.2.getLast? = some (position e.2.1)) ∧
+      IsOrthogonal e.2.2 ∧
+      (∀ p ∈ e.2.2, 20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧
+        20 ≤ p.2 ∧ p.2 ≤ (g.size : ℤ) - 20) ∧
+      e.2.2.Nodup ∧
+      ∀ a ∈ e.2.2.consecutivePairs, ∀ b ∈ e.2.2.consecutivePairs, a ≠ b →
+        segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true)
+    (hcontact : ∀ e ∈ routes, ∀ f ∈ routes, e ≠ f →
+      routeContactCheck ((if e.1 = f.1 then [g.clausePosition e.1] else []) ++
+        (if e.2.1 = f.2.1 then [position e.2.1] else [])) e.2.2 f.2.2 = true)
+    (havoidVars : ∀ e ∈ routes, ∀ v, v ≠ e.2.1 →
+      routeContactCheck [] e.2.2 [position v] = true)
+    (havoidClauses : ∀ e ∈ routes, ∀ i : Fin g.clausePositions.length, i.val ≠ e.1 →
+      routeContactCheck [] e.2.2 [g.clausePosition i] = true)
+    (haccesses : AccessCheck g) : Check g := by
+  have hlen : g.variablePositions.length = labels.length := by rw [hlabels, List.length_map]
+  have hpos (v : α) : g.variablePosition (labels.idxOf v) = position v := by
+    have hi := List.idxOf_lt_length_of_mem (hcomplete v)
+    rw [variablePosition, hlabels, List.getD_eq_getElem _ _ (List.length_map position ▸ hi),
+      List.getElem_map, List.getElem_idxOf]
+  have hinj : Function.Injective labels.idxOf :=
+    fun _ _ h => (List.idxOf_inj (hcomplete _)).mp h
+  refine check_of_rows ?_ ?_ hterminals hports ?_ haccesses
+  · rw [hlabels]
+    refine hvars.append hclauses (List.disjoint_left.mpr ?_)
+    intro p hp
+    obtain ⟨v, -, rfl⟩ := List.mem_map.mp hp
+    exact hdisjoint v
+  · simpa only [hmap, List.map_map, Function.comp_def, Prod.map, id_eq,
+      LocalIncidence.clauseIndex, LocalIncidence.variableIndex] using
+      List.Nodup.map (Function.injective_id.prodMap hinj) hincidences
+  · intro e he
+    rw [hmap] at he
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp he
+    obtain ⟨⟨hclause, hhead, hlast⟩, horthogonal, hbounds, hnodup, hsimple⟩ := hlocal r hr
+    have hindex := hlen.symm ▸ List.idxOf_lt_length_of_mem (hcomplete r.2.1)
+    refine ⟨⟨hclause, hindex, hhead, (hpos r.2.1).symm ▸ hlast, horthogonal,
+      simpleCheck_of_consecutiveContact hnodup hsimple, hbounds⟩, ?_, ?_, havoidClauses r hr⟩
+    · intro f hf hne
+      rw [hmap] at hf
+      obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hf
+      have hne' : r ≠ s := fun h => hne (congrArg (fun a : ℕ × α × Route =>
+        (a.1, labels.idxOf a.2.1, a.2.2)) h)
+      simpa only [commonEndpoints, LocalIncidence.clauseIndex, LocalIncidence.variableIndex,
+        LocalIncidence.route, hinj.eq_iff, hpos] using hcontact r hr s hs hne'
+    · intro i hi
+      have hil : i.val < labels.length := hlen ▸ i.isLt
+      let v := labels[i.val]'hil
+      have hvi : labels.idxOf v = i.val := (List.Nodup.of_map _ hvars).idxOf_getElem i.val hil
+      have hne : v ≠ r.2.1 := fun h => hi (h ▸ hvi.symm)
+      rw [← hvi, hpos]
+      exact havoidVars r hr v hne
 
 instance (g : LocalGeometry) : Decidable (Check g) := by
   unfold Check

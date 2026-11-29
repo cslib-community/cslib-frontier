@@ -287,10 +287,21 @@ theorem clause_not_mem_support {e : ℕ × Variable × Route} (he : e ∈ incide
     {i : Fin 8} (hi : i.val ≠ e.1) : realPoint (clausePosition i) ∉ support e.2.2 :=
   not_mem_support_of_routeContactCheck (clause_avoidance_check e he i hi)
 
+private theorem access_indexed : ∀ s l,
+    geometry.accessRoutes.getD (cyclicOrder.idxOf (s, l)) [] = PairedPorts.accessRoute s l ∧
+    geometry.terminalVariables.getD (cyclicOrder.idxOf (s, l)) 0 =
+      cyclicOrder.idxOf (s, l) := by decide +kernel
+
 /-- Finite certificate that access touches the core only at its own variable. -/
 theorem access_contact_check : ∀ s l, ∀ e ∈ incidenceRoutes,
     routeContactCheck (if e.2.1 = (s, l) then [variablePosition (s, l)] else [])
-      (PairedPorts.accessRoute s l) e.2.2 = true := by decide +kernel
+      (PairedPorts.accessRoute s l) e.2.2 = true := by
+  intro s l e he
+  let i : Fin geometry.accessRoutes.length := ⟨cyclicOrder.idxOf (s, l), index_lt _⟩
+  have h := (geometry_check.2.2.2.2.2.2.2.2 i).2.2.2.2.2.2.2.1 _ (indexed_mem e he)
+  simpa only [i, (access_indexed s l).1, (access_indexed s l).2,
+    LocalIncidence.variableIndex, LocalIncidence.route, index_injective.eq_iff, position_indexed]
+    using h
 
 /-- Every access/core contact is its designated variable endpoint. -/
 theorem access_contact {s : Fin 4} {l : Fin 2} {e : ℕ × Variable × Route}
@@ -302,11 +313,23 @@ theorem access_contact {s : Fin 4} {l : Fin 2} {e : ℕ × Variable × Route}
 /-- Finite certificate excluding every other variable from an access. -/
 theorem access_variable_avoidance_check : ∀ s l, ∀ v : Variable, v ≠ (s, l) →
     routeContactCheck [] (PairedPorts.accessRoute s l) [variablePosition v] = true := by
-  decide +kernel
+  intro s l v hv
+  let i : Fin geometry.accessRoutes.length := ⟨cyclicOrder.idxOf (s, l), index_lt _⟩
+  let j : Fin geometry.variablePositions.length := ⟨cyclicOrder.idxOf v, index_lt _⟩
+  have hne : j.val ≠ geometry.terminalVariables.getD i 0 := by
+    change cyclicOrder.idxOf v ≠ geometry.terminalVariables.getD (cyclicOrder.idxOf (s, l)) 0
+    rw [(access_indexed s l).2]
+    exact fun h => hv (index_injective h)
+  have h := (geometry_check.2.2.2.2.2.2.2.2 i).2.2.2.2.2.2.2.2.2.1 j hne
+  simpa only [i, j, (access_indexed s l).1, position_indexed] using h
 
 /-- Finite certificate excluding every clause from every access. -/
 theorem access_clause_avoidance_check : ∀ s l, ∀ p ∈ clausePositions,
-    routeContactCheck [] (PairedPorts.accessRoute s l) [p] = true := by decide +kernel
+    routeContactCheck [] (PairedPorts.accessRoute s l) [p] = true := by
+  intro s l p hp
+  let i : Fin geometry.accessRoutes.length := ⟨cyclicOrder.idxOf (s, l), index_lt _⟩
+  have h := (geometry_check.2.2.2.2.2.2.2.2 i).2.2.2.2.2.2.2.2.2.2 p hp
+  simpa only [i, (access_indexed s l).1] using h
 
 /-- Access avoids every other variable over its full real support. -/
 theorem access_variable_not_mem {s : Fin 4} {l : Fin 2} {v : Variable} (hv : v ≠ (s, l)) :

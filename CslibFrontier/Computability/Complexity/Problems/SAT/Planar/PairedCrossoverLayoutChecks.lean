@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedC
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Geometry
 import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
-import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Zip
 
@@ -113,31 +112,10 @@ def geometry : LocalGeometry where
   accessRoutes := ((List.finRange 4).flatMap (fun s => (List.finRange 2).map (s, ·))).map fun i =>
      accessRoute i.1 i.2
 
-private def indexed (e : ℕ × Variable × Route) : LocalIncidence :=
-  (e.1, variableList.idxOf e.2.1, e.2.2)
-
-private theorem position_indexed (v : Variable) :
-    geometry.variablePosition (variableList.idxOf v) = variablePosition v := by
-  have hi := List.idxOf_lt_length_of_mem (mem_variableList v)
-  change (variableList.map variablePosition).getD (variableList.idxOf v) (0, 0) = _
-  rw [List.getD_eq_getElem _ _ (List.length_map variablePosition ▸ hi), List.getElem_map,
-    List.getElem_idxOf]
-
-private theorem index_injective :
-    Function.Injective (fun v : Variable => variableList.idxOf v) :=
-  fun _ _ h => (List.idxOf_inj (mem_variableList _)).mp h
-
 private theorem commonEndpoints_comm (e f : ℕ × Variable × Route) :
     commonEndpoints e f = commonEndpoints f e := by
   unfold commonEndpoints
   split_ifs <;> simp_all [eq_comm]
-
-private theorem commonEndpoints_indexed (e f : ℕ × Variable × Route) :
-    geometry.commonEndpoints (indexed e) (indexed f) = commonEndpoints e f := by
-  simp only [LocalGeometry.commonEndpoints, LocalIncidence.clauseIndex,
-    LocalIncidence.variableIndex, indexed, commonEndpoints,
-    index_injective.eq_iff, position_indexed]
-  rfl
 
 -- Reduce arithmetic on native labels; transport the decoded facts only once.
 private def LocalSpec (e : ℕ × Variable × Route) : Prop :=
@@ -177,37 +155,6 @@ theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRou
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true] at h
   exact h.2.1
-
-private theorem indexed_row_of_check (e : ℕ × Variable × Route)
-    (he : e ∈ incidenceRoutes) : LocalGeometry.RowCheck geometry (indexed e) := by
-  have h := row_checked e he
-  simp only [rowCheck, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨hl, _, hv, hc⟩ := h
-  have hl : LocalSpec e := of_decide_eq_true hl
-  refine LocalGeometry.rowCheck_of_labelled (labels := variableList)
-    rfl rfl mem_variableList (List.Nodup.of_map _ variablePositions_nodup)
-    position_indexed (commonEndpoints_indexed e)
-    hl.1.1 hl.1.2.1 hl.1.2.2 hl.2.1
-    (LocalGeometry.simpleCheck_of_consecutiveContact hl.2.2.2.1 hl.2.2.2.2) hl.2.2.1
-    (routes_contact_check e he) hv (fun i => hc ⟨i.val, i.isLt⟩ (List.mem_finRange _))
-
-/-- Complete local certificate, assembled without a whole-table kernel computation. -/
-theorem geometry_check : LocalGeometry.Check geometry := by
-  apply LocalGeometry.check_of_rows
-  · refine variablePositions_nodup.append clausePositions_nodup (List.disjoint_left.mpr ?_)
-    intro p hp
-    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hp
-    exact variablePosition_not_mem_clauses v
-  · simpa only [geometry, List.map_map, Function.comp_def, Prod.map, id_eq,
-      LocalIncidence.clauseIndex, LocalIncidence.variableIndex] using
-      List.Nodup.map (Function.injective_id.prodMap index_injective) incidenceEndpoints_nodup
-  · rfl
-  · rfl
-  · intro e he
-    change e ∈ incidenceRoutes.map indexed at he
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp he
-    exact indexed_row_of_check a ha
-  · decide +kernel
 
 private theorem local_checked (e : ℕ × Variable × Route) (he : e ∈ incidenceRoutes) :
     LocalSpec e := by
@@ -263,6 +210,13 @@ theorem clause_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ i : Fin 78,
   simp only [rowCheck, Bool.and_eq_true] at h
   have hi' := List.all_eq_true.mp h.2.2.2 i (List.mem_finRange i)
   simpa only [Bool.or_eq_true, beq_iff_eq, hi, false_or] using hi'
+
+/-- Complete local certificate, assembled from the checks on the original route labels. -/
+theorem geometry_check : LocalGeometry.Check geometry :=
+  LocalGeometry.check_of_labelled (labels := variableList) rfl rfl mem_variableList
+    variablePositions_nodup clausePositions_nodup variablePosition_not_mem_clauses
+    incidenceEndpoints_nodup rfl rfl local_checked routes_contact_check
+    variable_avoidance_check clause_avoidance_check (by decide +kernel)
 
 /-- All eight access routes have their prescribed endpoints and proper orthogonal segments. -/
 theorem access_endpoints : ∀ s l, IsOrthogonal (accessRoute s l) ∧
