@@ -470,16 +470,23 @@ private theorem nameSet_subset {S S' : State n} (hp : S'.params ⊆ S.params)
     (ha : S'.aux ⊆ S.aux) (hg : S'.gates ⊆ S.gates) : nameSet S' ⊆ nameSet S :=
   Finset.union_subset_union (Finset.union_subset_union hp ha) hg
 
-/-- Setting one word of an equation table to `0` deletes that equation name. -/
-private theorem eqnTable_set {N E : ℕ} {L : List ℕ} {s : Finset ℕ} (hlen : L.length = E)
+/-- Setting the word `e` of a represented equation table to `0` represents the equations without
+`e`: the equation fields of `Rep` (`eqns`, `eqnRows_length`, `eqnRow`, `eqnRow_alive`,
+`eqnRow_lt`) for the names `s.erase e`, from the same fields for the names `s`. -/
+private theorem eqnTable_erase {N E : ℕ} {L : List ℕ} {s : Finset ℕ} {eqn : ℕ → Equation}
+    (hs : s ⊆ Finset.range E) (hlen : L.length = E)
+    (hrow : ∀ e ∈ s, L.getD e 0 = eqnWord N (eqn e) true)
     (halive : ∀ e < E, (L.getD e 0).testBit (N + 1) = decide (e ∈ s))
     (hlt : ∀ x ∈ L, x < 2 ^ (N + 2)) (e : ℕ) :
-    (L.set e 0).length = E ∧ (∀ e' ≠ e, (L.set e 0).getD e' 0 = L.getD e' 0) ∧
+    s.erase e ⊆ Finset.range E ∧ (L.set e 0).length = E ∧
+      (∀ e' ∈ s.erase e, (L.set e 0).getD e' 0 = eqnWord N (eqn e') true) ∧
       (∀ e' < E, ((L.set e 0).getD e' 0).testBit (N + 1) = decide (e' ∈ s.erase e)) ∧
       ∀ x ∈ L.set e 0, x < 2 ^ (N + 2) := by
   have hne : ∀ e' ≠ e, (L.set e 0).getD e' 0 = L.getD e' 0 := fun e' he' => by
     simp only [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm he')]
-  refine ⟨by rw [List.length_set, hlen], hne, fun e' he' => ?_, fun x hx => ?_⟩
+  refine ⟨(Finset.erase_subset _ _).trans hs, by rw [List.length_set, hlen], fun e' he' =>
+    (hne e' (Finset.ne_of_mem_erase he')).trans (hrow e' (Finset.mem_of_mem_erase he')),
+    fun e' he' => ?_, fun x hx => ?_⟩
   · by_cases h : e' = e
     · rw [h]
       simp [List.getD_eq_getElem?_getD, List.getElem?_set_self (by omega : e < L.length)]
@@ -721,50 +728,47 @@ theorem deleteEqn (h : Rep N E P S) (hB : Bounded N S) (e : ℕ) {v : ℕ}
     (hv : v < N) {ℓ : Lit} (hℓ : ∀ y, ℓ.Reads y → y < N) :
     Rep N E (P.deleteEqn N e v (argCode ℓ.arg) ℓ.neg.toNat) (S.deleteEqn e v ℓ) :=
   have h' := h.subst hB hv hℓ
-  have ht := eqnTable_set h'.eqnRows_length h'.eqnRow_alive h'.eqnRow_lt e
+  have ht := eqnTable_erase h'.eqns h'.eqnRows_length h'.eqnRow h'.eqnRow_alive h'.eqnRow_lt e
   { h' with
     names := (nameSet_subset (S := S) (S' := S.deleteEqn e v ℓ) (Finset.Subset.refl _)
       (Finset.erase_subset _ _) (Finset.Subset.refl _)).trans h.names
-    eqns := (Finset.erase_subset _ _).trans h.eqns
+    eqns := ht.1
     aux := by
       change clearBit P.aux v = maskOf (S.aux.erase v)
       rw [h.aux, maskOf_erase]
-    eqnRows_length := ht.1
-    eqnRow := fun e' he' =>
-      (ht.2.1 e' (Finset.ne_of_mem_erase he')).trans (h'.eqnRow e' (Finset.mem_of_mem_erase he'))
-    eqnRow_alive := ht.2.2.1
-    eqnRow_lt := ht.2.2.2
+    eqnRows_length := ht.2.1
+    eqnRow := ht.2.2.1
+    eqnRow_alive := ht.2.2.2.1
+    eqnRow_lt := ht.2.2.2.2
     phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
 
 /-- **Dropping an equation.** `PackedState.dropEqn` represents `State.dropEqn e v`. -/
 theorem dropEqn (h : Rep N E P S) (e v : ℕ) : Rep N E (P.dropEqn e v) (S.dropEqn e v) :=
-  have ht := eqnTable_set h.eqnRows_length h.eqnRow_alive h.eqnRow_lt e
+  have ht := eqnTable_erase h.eqns h.eqnRows_length h.eqnRow h.eqnRow_alive h.eqnRow_lt e
   { h with
     names := (nameSet_subset (S := S) (S' := S.dropEqn e v) (Finset.Subset.refl _)
       (Finset.erase_subset _ _) (Finset.Subset.refl _)).trans h.names
-    eqns := (Finset.erase_subset _ _).trans h.eqns
+    eqns := ht.1
     aux := by
       change clearBit P.aux v = maskOf (S.aux.erase v)
       rw [h.aux, maskOf_erase]
-    eqnRows_length := ht.1
-    eqnRow := fun e' he' =>
-      (ht.2.1 e' (Finset.ne_of_mem_erase he')).trans (h.eqnRow e' (Finset.mem_of_mem_erase he'))
-    eqnRow_alive := ht.2.2.1
-    eqnRow_lt := ht.2.2.2
+    eqnRows_length := ht.2.1
+    eqnRow := ht.2.2.1
+    eqnRow_alive := ht.2.2.2.1
+    eqnRow_lt := ht.2.2.2.2
     phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
 
 /-- **Dropping a trivial equation.** `PackedState.dropTrivialEqn` represents
 `State.dropTrivialEqn e`. -/
 theorem dropTrivialEqn (h : Rep N E P S) (e : ℕ) :
     Rep N E (P.dropTrivialEqn e) (S.dropTrivialEqn e) :=
-  have ht := eqnTable_set h.eqnRows_length h.eqnRow_alive h.eqnRow_lt e
+  have ht := eqnTable_erase h.eqns h.eqnRows_length h.eqnRow h.eqnRow_alive h.eqnRow_lt e
   { h with
-    eqns := (Finset.erase_subset _ _).trans h.eqns
-    eqnRows_length := ht.1
-    eqnRow := fun e' he' =>
-      (ht.2.1 e' (Finset.ne_of_mem_erase he')).trans (h.eqnRow e' (Finset.mem_of_mem_erase he'))
-    eqnRow_alive := ht.2.2.1
-    eqnRow_lt := ht.2.2.2
+    eqns := ht.1
+    eqnRows_length := ht.2.1
+    eqnRow := ht.2.2.1
+    eqnRow_alive := ht.2.2.2.1
+    eqnRow_lt := ht.2.2.2.2
     phi := ⟨h.phi.length, h.phi.lt, h.phi.eval⟩ }
 
 /-- **Moving an affine gate.** `PackedState.moveAffine` represents `State.moveAffine J e` for a
