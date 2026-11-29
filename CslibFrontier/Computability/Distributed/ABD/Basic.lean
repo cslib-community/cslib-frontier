@@ -350,23 +350,21 @@ theorem registerValAfter_append {P V : Type*} (v₀ : V) (hist : List (OpRecord 
       registerValAfter (registerValAfter v₀ hist l₁) hist l₂ := by
   simp [registerValAfter, List.foldl_append]
 
-private lemma seqValid_imp_bounds {P V : Type*} {cur : V} {hist : List (OpRecord P V)}
-    {seq : List ℕ} (h : seqValid cur hist seq) : ∀ i ∈ seq, i < hist.length := by
-  induction seq generalizing cur with
-  | nil => intro _ hm; cases hm
-  | cons j rest ih =>
-    obtain ⟨hj, hbody⟩ := h
-    intro i hi
-    rcases List.mem_cons.mp hi with rfl | hmem
-    · exact hj
-    · revert hbody
-      cases hist[j].kind <;> cases hist[j].status
-      · exact False.elim
-      · exact fun ⟨_, h'⟩ => ih h' i hmem
-      · exact False.elim
-      · exact fun h' => ih h' i hmem
-      · exact False.elim
-      · exact fun h' => ih h' i hmem
+private lemma seqValid_cons_iff {P V : Type*} {cur : V} {hist : List (OpRecord P V)}
+    {j : ℕ} {rest : List ℕ} :
+    seqValid cur hist (j :: rest) ↔
+      ∃ hj : j < hist.length,
+        hist[j].isEligible ∧
+        (∀ s r, hist[j].status = .doneRead s r → r = cur) ∧
+        seqValid (match hist[j].kind with | .write v => v | .read => cur) hist rest := by
+  refine ⟨fun ⟨hj, hbody⟩ => ⟨hj, ?_⟩, fun ⟨hj, helig, hrd, hrest⟩ => ⟨hj, ?_⟩⟩
+  · revert hbody
+    cases hk : hist[j].kind <;> cases hs : hist[j].status <;>
+      simp [OpRecord.isEligible, hk, hs]
+  · revert helig hrest
+    cases hk : hist[j].kind <;> cases hs : hist[j].status <;>
+      simp only [OpRecord.isEligible, hk, hs] <;>
+      first | exact False.elim | exact fun _ h => h | exact fun _ h => ⟨hrd _ _ hs, h⟩
 
 private lemma seqValid_append {P V : Type*} (cur : V) (hist : List (OpRecord P V))
     (l₁ l₂ : List ℕ) (h₁ : seqValid cur hist l₁)
@@ -375,16 +373,10 @@ private lemma seqValid_append {P V : Type*} (cur : V) (hist : List (OpRecord P V
   induction l₁ generalizing cur with
   | nil => exact h₂
   | cons j rest ih =>
-    obtain ⟨hj, hbody⟩ := h₁
-    refine ⟨hj, ?_⟩
-    cases hk : hist[j].kind <;> cases hs : hist[j].status <;> simp only [hk, hs] at hbody ⊢
-    · obtain ⟨rfl, hrest⟩ := hbody
-      refine ⟨rfl, ih _ hrest ?_⟩
-      simpa [registerValAfter_cons, List.getElem?_eq_getElem hj, hk] using h₂
-    · apply ih _ hbody
-      simpa [registerValAfter_cons, List.getElem?_eq_getElem hj, hk] using h₂
-    · apply ih _ hbody
-      simpa [registerValAfter_cons, List.getElem?_eq_getElem hj, hk] using h₂
+    rw [seqValid_cons_iff] at h₁
+    obtain ⟨hj, helig, hrd, hrest⟩ := h₁
+    exact (List.cons_append .. ▸ seqValid_cons_iff).mpr ⟨hj, helig, hrd,
+      ih _ hrest (by simpa [registerValAfter_cons, List.getElem?_eq_getElem hj] using h₂)⟩
 
 private lemma registerValAfter_append_hist {P V : Type*} (cur : V)
     (hist extra : List (OpRecord P V)) {seq : List ℕ}
@@ -405,18 +397,12 @@ private lemma seqValid_append_hist {P V : Type*} (cur : V)
   induction seq generalizing cur with
   | nil => trivial
   | cons j rest ih =>
-    obtain ⟨hj, hbody⟩ := h
-    have hj' : j < (hist ++ extra).length := lt_of_lt_of_le hj (by simp)
-    refine ⟨hj', ?_⟩
-    simp only [List.getElem_append_left hj]
-    revert hbody
-    cases hist[j].kind <;> cases hist[j].status
-    · exact False.elim
-    · exact fun ⟨hr, hrest⟩ => ⟨hr, ih _ hrest⟩
-    · exact False.elim
-    · exact fun hrest => ih _ hrest
-    · exact False.elim
-    · exact fun hrest => ih _ hrest
+    rw [seqValid_cons_iff] at h ⊢
+    obtain ⟨hj, helig, hrd, hrest⟩ := h
+    refine ⟨lt_of_lt_of_le hj (by simp),
+      by simpa [List.getElem_append_left hj] using helig,
+      by simpa [List.getElem_append_left hj] using hrd,
+      by simpa [List.getElem_append_left hj] using ih _ hrest⟩
 
 /-- **Preceding-write characterization of `seqValid`:** a sequence `seq` satisfies `seqValid v₀ hist
 seq` if and only if every index in `seq` is an in-bounds eligible operation (completed read,
@@ -433,99 +419,25 @@ theorem seqValid_iff_registerValAfter {P V : Type*} (v₀ : V) (hist : List (OpR
   induction seq generalizing v₀ with
   | nil => simp [seqValid]
   | cons j rest ih =>
+    rw [seqValid_cons_iff]
     constructor
-    · rintro ⟨hj, hbody⟩
-      have stepVal : ∀ w : V,
-          (match hist[j]? with
-           | some rec => match rec.kind with | .write v => v | .read => v₀
-           | none => v₀) = w →
-          seqValid w hist rest →
-          hist[j].isEligible →
-          (∀ s r, hist[j].status = .doneRead s r → r = v₀) →
-          (∀ i ∈ j :: rest, ∃ hi : i < hist.length, hist[i].isEligible) ∧
-          (∀ (k : ℕ) (hk : k < (j :: rest).length) (hi : (j :: rest)[k] < hist.length)
-            (s : ℕ) (r : V),
-            hist[(j :: rest)[k]].status = .doneRead s r →
-            r = registerValAfter v₀ hist ((j :: rest).take k)) := by
-        intro w hw hrest helig hread0
-        obtain ⟨helig_rest, hread_rest⟩ := (ih w).mp hrest
-        refine ⟨?_, ?_⟩
-        · intro i hi
-          rcases List.mem_cons.mp hi with rfl | hm
-          · exact ⟨hj, helig⟩
-          · exact helig_rest i hm
-        · intro k hk hi s r hst
-          cases k with
-          | zero => exact hread0 s r hst
-          | succ k' =>
-            have hk' : k' < rest.length := Nat.lt_of_succ_lt_succ hk
-            simp only [List.getElem_cons_succ, List.take_succ_cons, registerValAfter_cons, hw]
-              at hst ⊢
-            exact hread_rest k' hk' hi s r hst
-      revert hbody
-      cases hk : hist[j].kind with
-      | read =>
-        cases hs : hist[j].status with
-        | pending => simp
-        | doneWrite _ => simp
-        | doneRead s₀ r₀ =>
-          rintro ⟨rfl, hrest⟩
-          apply stepVal r₀
-          · simp [List.getElem?_eq_getElem hj, hk]
-          · exact hrest
-          · simp [OpRecord.isEligible, hk, hs]
-          · intro _ r hr; rw [hs] at hr; injection hr with _ hr'; exact hr'.symm
-      | write v =>
-        cases hs : hist[j].status with
-        | doneRead _ _ => simp
-        | pending =>
-          intro hrest
-          apply stepVal v
-          · simp [List.getElem?_eq_getElem hj, hk]
-          · exact hrest
-          · simp [OpRecord.isEligible, hk, hs]
-          · intro _ _ hr; rw [hs] at hr; cases hr
-        | doneWrite _ =>
-          intro hrest
-          apply stepVal v
-          · simp [List.getElem?_eq_getElem hj, hk]
-          · exact hrest
-          · simp [OpRecord.isEligible, hk, hs]
-          · intro _ _ hr; rw [hs] at hr; cases hr
+    · rintro ⟨hj, helig, hrd0, hrest⟩
+      obtain ⟨helig_rest, hrd_rest⟩ := (ih _).mp hrest
+      refine ⟨fun i hi => ?_, fun k hk hi s r hst => ?_⟩
+      · rcases List.mem_cons.mp hi with rfl | hm
+        exacts [⟨hj, helig⟩, helig_rest i hm]
+      · cases k with
+        | zero => exact hrd0 s r hst
+        | succ k' =>
+          simpa [registerValAfter_cons, List.getElem?_eq_getElem hj] using
+            hrd_rest k' (Nat.lt_of_succ_lt_succ hk) hi s r hst
     · rintro ⟨helig_all, hreads⟩
-      obtain ⟨hj, helig_j⟩ := helig_all j List.mem_cons_self
-      refine ⟨hj, ?_⟩
-      have helig_rest : ∀ i ∈ rest, ∃ hi : i < hist.length, hist[i].isEligible :=
-        fun i hi => helig_all i (List.mem_cons_of_mem j hi)
-      revert helig_j
-      unfold OpRecord.isEligible
-      cases hk : hist[j].kind with
-      | write v =>
-        cases hs : hist[j].status with
-        | doneRead _ _ => simp
-        | pending =>
-          intro _
-          apply (ih v).mpr ⟨helig_rest, ?_⟩
-          intro k hk' hi s r hst
-          have h := hreads (k + 1) (Nat.succ_lt_succ hk') hi s r hst
-          simpa [List.getElem?_eq_getElem hj, hk] using h
-        | doneWrite _ =>
-          intro _
-          apply (ih v).mpr ⟨helig_rest, ?_⟩
-          intro k hk' hi s r hst
-          have h := hreads (k + 1) (Nat.succ_lt_succ hk') hi s r hst
-          simpa [List.getElem?_eq_getElem hj, hk] using h
-      | read =>
-        cases hs : hist[j].status with
-        | pending => simp
-        | doneWrite _ => simp
-        | doneRead s₀ r₀ =>
-          intro _
-          have hr₀ : r₀ = v₀ := hreads 0 (Nat.zero_lt_succ _) hj s₀ r₀ hs
-          refine ⟨hr₀, (ih v₀).mpr ⟨helig_rest, ?_⟩⟩
-          intro k hk' hi s r hst
-          have h := hreads (k + 1) (Nat.succ_lt_succ hk') hi s r hst
-          simpa [List.getElem?_eq_getElem hj, hk] using h
+      obtain ⟨hj, helig⟩ := helig_all j List.mem_cons_self
+      refine ⟨hj, helig, fun s r hst => hreads 0 (Nat.zero_lt_succ _) hj s r hst,
+        (ih _).mpr ⟨fun i hi => helig_all i (List.mem_cons_of_mem j hi),
+          fun k hk hi s r hst => ?_⟩⟩
+      simpa [registerValAfter_cons, List.getElem?_eq_getElem hj] using
+        hreads (k + 1) (Nat.succ_lt_succ hk) hi s r hst
 
 /-- `IsLinearization v₀ hist seq` states that `seq` is a valid linearization of execution history
 `hist` for an atomic read/write register initialized to `v₀`:
@@ -603,20 +515,13 @@ private lemma mem_candidateSeqs {n : ℕ} {seq : List ℕ}
     by_cases hn : n ∈ seq
     · obtain ⟨l₁, l₂, rfl⟩ := List.append_of_mem hn
       obtain ⟨hnot, hnd'⟩ := List.nodup_cons.mp (List.perm_middle.nodup_iff.mp hnd)
-      have hlt' : ∀ i ∈ l₁ ++ l₂, i < n := by
-        intro i hi
-        have hi_succ : i < n + 1 :=
-          hlt i (by simp only [List.mem_append, List.mem_cons] at hi ⊢; tauto)
-        have hne : i ≠ n := fun heq => hnot (heq ▸ hi)
-        omega
+      have hlt' : ∀ i ∈ l₁ ++ l₂, i < n := fun i hi =>
+        Nat.lt_of_le_of_ne (Nat.le_of_lt_succ (hlt i (by
+          simp only [List.mem_append, List.mem_cons] at hi ⊢; tauto))) fun heq => hnot (heq ▸ hi)
       exact List.mem_append_right _
         (List.mem_flatMap.mpr ⟨l₁ ++ l₂, ih hnd' hlt', mem_insertAtAll n l₁ l₂⟩)
-    · have hlt' : ∀ i ∈ seq, i < n := by
-        intro i hi
-        have hi_succ : i < n + 1 := hlt i hi
-        have hne : i ≠ n := fun heq => hn (heq ▸ hi)
-        omega
-      exact List.mem_append_left _ (ih hnd hlt')
+    · exact List.mem_append_left _ (ih hnd fun i hi =>
+        Nat.lt_of_le_of_ne (Nat.le_of_lt_succ (hlt i hi)) fun heq => hn (heq ▸ hi))
 
 /-- Computable `Decidable` instance for `Linearizable v₀ hist` over finite histories when `V` has
 decidable equality, obtained by checking `candidateSeqs hist.length`. -/
@@ -627,7 +532,9 @@ instance instDecidableLinearizable {P V : Type*} [DecidableEq V] (v₀ : V)
     (by
       exact ⟨fun ⟨seq, _, hlin⟩ => ⟨seq, hlin⟩,
         fun ⟨seq, hlin⟩ =>
-          ⟨seq, mem_candidateSeqs hlin.nodup (seqValid_imp_bounds hlin.valid), hlin⟩⟩)
+          ⟨seq, mem_candidateSeqs hlin.nodup
+            (fun i hi => (((seqValid_iff_registerValAfter v₀ hist seq).mp hlin.valid).1 i hi).1),
+            hlin⟩⟩)
 
 /-! ### Asynchronous message-passing protocol and LTS -/
 
@@ -755,81 +662,13 @@ theorem length_deliverHistory {P V : Type*} (hist : List (OpRecord P V))
     (deliverHistory hist resp step pend?).length = hist.length := by
   cases pend? with
   | none => rfl
-  | some pend =>
-    dsimp only [deliverHistory]
-    cases matchCompletion pend.kind resp step with
-    | none => rfl
-    | some stDone =>
-      cases hist[pend.opId]? <;> simp
+  | some pend => dsimp only [deliverHistory]; split <;> simp
 
-private lemma deliverHistory_getElem?_preserves {P V : Type*} (hist : List (OpRecord P V))
-    (resp : Option (OpResp V)) (step : ℕ) (pend? : Option (PendingOp V))
-    {i : ℕ} (hi : i < hist.length) {rec' : OpRecord P V}
-    (hget : (deliverHistory hist resp step pend?)[i]? = some rec') :
-    rec'.caller = hist[i].caller ∧
-    rec'.kind = hist[i].kind ∧
-    rec'.invStep = hist[i].invStep ∧
-    (∀ r, rec'.status.respStep? = some r →
-      hist[i].status.respStep? = some r ∨ r = step) := by
-  have hsame (heq : rec' = hist[i]) :
-      rec'.caller = hist[i].caller ∧
-      rec'.kind = hist[i].kind ∧
-      rec'.invStep = hist[i].invStep ∧
-      (∀ r, rec'.status.respStep? = some r →
-        hist[i].status.respStep? = some r ∨ r = step) :=
-    ⟨congrArg OpRecord.caller heq, congrArg OpRecord.kind heq,
-      congrArg OpRecord.invStep heq, fun r hr => Or.inl (heq ▸ hr)⟩
-  cases pend? with
-  | none =>
-    rw [deliverHistory, List.getElem?_eq_getElem hi, Option.some.injEq] at hget
-    exact hsame hget.symm
-  | some pend =>
-    dsimp only [deliverHistory] at hget
-    cases hm_comp : matchCompletion pend.kind resp step with
-    | none =>
-      rw [hm_comp, List.getElem?_eq_getElem hi, Option.some.injEq] at hget
-      exact hsame hget.symm
-    | some stDone =>
-      rw [hm_comp] at hget
-      have hst_step : ∀ r, stDone.respStep? = some r → r = step := by
-        intro r hr
-        cases hk : pend.kind <;> cases hsp : resp
-        · simp [hk, hsp, matchCompletion] at hm_comp
-        · rename_i rsp
-          cases rsp with
-          | readRet v =>
-            rw [hk, hsp, matchCompletion, Option.some.injEq] at hm_comp
-            subst hm_comp; symm; simpa [OpStatus.respStep?] using hr
-          | writeAck => simp [hk, hsp, matchCompletion] at hm_comp
-        · simp [hk, hsp, matchCompletion] at hm_comp
-        · rename_i w rsp
-          cases rsp with
-          | readRet v => simp [hk, hsp, matchCompletion] at hm_comp
-          | writeAck =>
-            rw [hk, hsp, matchCompletion, Option.some.injEq] at hm_comp
-            subst hm_comp; symm; simpa [OpStatus.respStep?] using hr
-      cases hrec : hist[pend.opId]? with
-      | none =>
-        rw [hrec, List.getElem?_eq_getElem hi, Option.some.injEq] at hget
-        exact hsame hget.symm
-      | some rec =>
-        rw [hrec] at hget
-        have hp_lt : pend.opId < hist.length := by
-          by_contra hge
-          rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hrec
-          cases hrec
-        have hrec_eq : rec = hist[pend.opId] := by
-          rw [List.getElem?_eq_getElem hp_lt, Option.some.injEq] at hrec
-          exact hrec.symm
-        by_cases hip : pend.opId = i
-        · subst hip
-          rw [List.getElem?_set_self hi, Option.some.injEq] at hget
-          have hset : rec' = { hist[pend.opId] with status := stDone } := by
-            rw [← hget, hrec_eq]
-          exact ⟨by simp [hset], by simp [hset], by simp [hset],
-            fun r hr => Or.inr (hst_step r (by simpa [hset] using hr))⟩
-        · rw [List.getElem?_set_ne hip, List.getElem?_eq_getElem hi, Option.some.injEq] at hget
-          exact hsame hget.symm
+private lemma respStep?_of_matchCompletion {V : Type*} {kind : OpKind V}
+    {resp : Option (OpResp V)} {step : ℕ} {stDone : OpStatus V}
+    (hm : matchCompletion kind resp step = some stDone) :
+    stDone.respStep? = some step := by
+  rcases kind with _ | _ <;> rcases resp with _ | (_ | _) <;> cases hm <;> rfl
 
 /-- Delivering a response preserves `caller`, `kind`, and `invStep` at every index
 `i < hist.length`, and any response timestamp in `deliverHistory` either was already present in
@@ -842,8 +681,23 @@ theorem deliverHistory_entry_preserves {P V : Type*} (hist : List (OpRecord P V)
     (deliverHistory hist resp step pend?)[i].kind = hist[i].kind ∧
     (deliverHistory hist resp step pend?)[i].invStep = hist[i].invStep ∧
     (∀ r, (deliverHistory hist resp step pend?)[i].status.respStep? = some r →
-      hist[i].status.respStep? = some r ∨ r = step) :=
-  deliverHistory_getElem?_preserves hist resp step pend? hi (List.getElem?_eq_getElem hi')
+      hist[i].status.respStep? = some r ∨ r = step) := by
+  by_cases h : (deliverHistory hist resp step pend?)[i] = hist[i]
+  · exact h ▸ ⟨rfl, rfl, rfl, fun _ => Or.inl⟩
+  · rcases pend? with _ | pend
+    · exact absurd rfl h
+    · cases hm : matchCompletion pend.kind resp step with
+      | none => exact absurd (by simp only [deliverHistory, hm]) h
+      | some stDone =>
+        cases hrec : hist[pend.opId]? with
+        | none => exact absurd (by simp only [deliverHistory, hm, hrec]) h
+        | some rec =>
+          obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp hrec
+          obtain rfl : pend.opId = i := by_contra fun hip =>
+            h (by simp only [deliverHistory, hm, hrec, List.getElem_set_ne hip])
+          simp only [deliverHistory, hm, hrec, List.getElem_set_self,
+            respStep?_of_matchCompletion hm, Option.some.injEq, true_and]
+          exact fun _ hr => Or.inr hr.symm
 
 private lemma getElem?_deliverHistory_of_ne {P V : Type*} (hist : List (OpRecord P V))
     (resp : Option (OpResp V)) (step : ℕ) (pend? : Option (PendingOp V)) {i : ℕ}
@@ -852,14 +706,10 @@ private lemma getElem?_deliverHistory_of_ne {P V : Type*} (hist : List (OpRecord
   cases pend? with
   | none => rfl
   | some pend =>
-    have hne' : pend.opId ≠ i := hne pend rfl
     dsimp only [deliverHistory]
-    cases matchCompletion pend.kind resp step with
-    | none => rfl
-    | some stDone =>
-      cases hist[pend.opId]? with
-      | none => rfl
-      | some rec => exact List.getElem?_set_ne hne'
+    split
+    · exact List.getElem?_set_ne (hne pend rfl)
+    · rfl
 
 private lemma getElem_deliverHistory_of_ne {P V : Type*} (hist : List (OpRecord P V))
     (resp : Option (OpResp V)) (step : ℕ) (pend? : Option (PendingOp V))
@@ -961,25 +811,16 @@ theorem reachable_start [Fintype P] : π.Reachable π.start :=
 
 /-- Reachability from `π.start` composes with `π.lts.CanReach`. -/
 theorem Reachable.trans [Fintype P] {π : Protocol P S M V} {s s' : State P S M V}
-    (hs : π.Reachable s) (hreach : π.lts.CanReach s s') : π.Reachable s' := by
-  obtain ⟨xl, hxl⟩ := hs
-  obtain ⟨yl, hyl⟩ := hreach
-  exact ⟨xl ++ yl, LTS.MTr.comp π.lts hxl hyl⟩
+    (hs : π.Reachable s) (hreach : π.lts.CanReach s s') : π.Reachable s' :=
+  hs.elim fun xl hxl => hreach.elim fun yl hyl => ⟨xl ++ yl, LTS.MTr.comp π.lts hxl hyl⟩
 
 /-! ### Structural invariants of `history` and `msgs` -/
 
 private lemma tr_history_length_le {s s' : State P S M V} {a : Action P M V}
     (htr : π.lts.Tr s a s') : s.history.length ≤ s'.history.length := by
   cases a with
-  | invoke caller kind =>
-    obtain ⟨_, rfl⟩ := htr
-    simp [doInvoke]
-  | deliver e =>
-    obtain ⟨_, rfl⟩ := htr
-    simp [doDeliver]
-  | stutter =>
-    obtain rfl := htr
-    exact le_rfl
+  | stutter => exact htr ▸ le_rfl
+  | _ => obtain ⟨_, rfl⟩ := htr; simp [doInvoke, doDeliver]
 
 /-- Execution history length never decreases along a finite execution. -/
 theorem mTr_history_length_le {s t : State P S M V} {xl : List (Action P M V)}
@@ -1000,9 +841,8 @@ private lemma tr_history_entry_preserves {s s' : State P S M V} {a : Action P M 
     simp [doInvoke, List.getElem_append_left hi]
   | deliver e =>
     obtain ⟨_, rfl⟩ := htr
-    obtain ⟨hc, hk, hv, _⟩ :=
-      deliverHistory_entry_preserves s.history _ s.step (s.proc e.dest).pending hi hi'
-    exact ⟨hc, hk, hv⟩
+    have h := deliverHistory_entry_preserves s.history _ s.step (s.proc e.dest).pending hi hi'
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
   | stutter =>
     obtain rfl := htr
     exact ⟨rfl, rfl, rfl⟩
@@ -1038,14 +878,12 @@ theorem tr_history_completed_stable {s s' : State P S M V} {a : Action P M V}
   | deliver e =>
     obtain ⟨_, rfl⟩ := htr
     exact getElem_deliverHistory_of_ne s.history _ s.step (s.proc e.dest).pending hi
-      fun pend hp => by
+      fun pend hp heq => by
         obtain ⟨_, hppend⟩ := hpend e.dest pend hp
-        intro heq
-        subst heq
-        rw [hppend] at hcomp
-        cases hcomp
+        cases heq
+        exact Bool.noConfusion (hppend ▸ hcomp)
   | stutter =>
-    obtain rfl := htr
+    cases htr
     rfl
 
 /-- An in-flight envelope `e` stays in `msgs` across any transition other than `.deliver e`. -/
@@ -1055,16 +893,12 @@ theorem tr_notDelivered_mem {s s' : State P S M V} {a : Action P M V}
   cases a with
   | invoke caller kind =>
     obtain ⟨_, rfl⟩ := htr
-    simp only [doInvoke, Multiset.mem_add]
-    exact Or.inl he
+    exact Multiset.mem_add.mpr (Or.inl he)
   | deliver m =>
     obtain ⟨_, rfl⟩ := htr
-    have hne : e ≠ m := fun h => ha (by rw [h])
-    simp only [doDeliver, Multiset.mem_add]
-    exact Or.inl ((Multiset.mem_erase_of_ne hne).mpr he)
-  | stutter =>
-    obtain rfl := htr
-    exact he
+    exact Multiset.mem_add.mpr
+      (Or.inl ((Multiset.mem_erase_of_ne fun h => ha (congrArg Action.deliver h.symm)).mpr he))
+  | stutter => exact htr ▸ he
 
 private lemma mTr_notDelivered_mem {s t : State P S M V} {xl : List (Action P M V)}
     {e : Envelope P M} (h : π.lts.MTr s xl t) (he : e ∈ s.msgs)
@@ -1072,9 +906,8 @@ private lemma mTr_notDelivered_mem {s t : State P S M V} {xl : List (Action P M 
   induction h with
   | refl => exact he
   | stepL htr _ ih =>
-    apply ih
-    · exact π.tr_notDelivered_mem he (fun hx => hnot (by simp [hx])) htr
-    · exact fun hx => hnot (List.mem_cons_of_mem _ hx)
+    exact ih (π.tr_notDelivered_mem he (fun hx => hnot (by simp [hx])) htr)
+      fun hx => hnot (List.mem_cons_of_mem _ hx)
 
 private lemma omega_notDelivered_mem {ss : ωSequence (State P S M V)}
     {xs : ωSequence (Action P M V)} (hexec : π.lts.OmegaExecution ss xs)
@@ -1131,19 +964,13 @@ private lemma drainList_spec {F : Finset P} (s : State P S M V) (es : List (Enve
   induction es generalizing s with
   | nil => exact ⟨LTS.MTr.refl, rfl⟩
   | cons e es ih =>
-    have hmem : e ∈ s.msgs := Multiset.mem_of_le hle (by simp)
     have hcons : e ::ₘ Multiset.ofList es ≤ s.msgs := by simpa using hle
-    have hes_le : Multiset.ofList es ≤ s.msgs.erase e := by
-      obtain ⟨r, hr⟩ := Multiset.le_iff_exists_add.mp hcons
-      rw [hr, Multiset.cons_add, Multiset.erase_cons_head]
-      exact Multiset.le_add_right _ _
     have hle' : Multiset.ofList es ≤ (π.doDeliver e s).msgs :=
-      hes_le.trans (Multiset.le_add_right _ _)
-    obtain ⟨hmtr, hmap⟩ := ih (π.doDeliver e s) hle'
-      (fun x hx => hdest x (List.mem_cons_of_mem e hx))
-    have htr : π.lts.Tr s (.deliver e) (π.doDeliver e s) := ⟨hmem, rfl⟩
-    refine ⟨LTS.MTr.stepL htr hmtr, ?_⟩
-    simp only [drainList, hmap, List.map_cons]
+      le_trans (by simpa using Multiset.erase_le_erase e hcons) (Multiset.le_add_right _ _)
+    obtain ⟨hmtr, hmap⟩ := ih (π.doDeliver e s) hle' fun x hx =>
+      hdest x (List.mem_cons_of_mem e hx)
+    exact ⟨.stepL ⟨Multiset.mem_of_le hle (by simp), rfl⟩ hmtr,
+      by simp only [drainList, hmap, List.map_cons]⟩
 
 private noncomputable def drainPhase (F : Finset P) (s : State P S M V) :
     List (Action P M V) × State P S M V :=
@@ -1158,34 +985,22 @@ private lemma drainPhase_spec (F : Finset P) (s : State P S M V) :
   dsimp only [drainPhase]
   set pending := s.msgs.filter (fun e => e.dest ∉ F)
   by_cases h0 : pending = 0
-  · simp only [h0, ↓reduceIte, List.length_singleton, zero_lt_one, true_and]
-    refine ⟨LTS.MTr.single π.lts (show π.lts.Tr s Action.stutter s from rfl), ?_, ?_⟩
-    · intro a ha
-      simp only [List.mem_singleton] at ha
-      subst ha; trivial
-    · intro e he hdest
-      have hmem : e ∈ pending := Multiset.mem_filter.mpr ⟨he, hdest⟩
-      simp [h0] at hmem
+  · simp only [h0, ↓reduceIte, List.length_singleton, zero_lt_one, true_and,
+      List.mem_singleton, forall_eq]
+    exact ⟨LTS.MTr.single π.lts (show π.lts.Tr s Action.stutter s from rfl), trivial,
+      fun e he hdest => absurd (show e ∈ pending from Multiset.mem_filter.mpr ⟨he, hdest⟩)
+        (by simp [h0])⟩
   · simp only [h0, ↓reduceIte]
-    have hle : Multiset.ofList pending.toList ≤ s.msgs := by
-      rw [Multiset.coe_toList]
-      exact Multiset.filter_le _ _
-    have hdest : ∀ e ∈ pending.toList, e.dest ∉ F := by
-      intro e he
-      rw [Multiset.mem_toList] at he
-      exact (Multiset.mem_filter.mp he).2
-    obtain ⟨hmtr, hmap⟩ := π.drainList_spec s pending.toList hle hdest
-    refine ⟨hmtr, ?_, ?_, ?_⟩
-    · rw [hmap, List.length_map]
-      obtain ⟨e, he⟩ := Multiset.exists_mem_of_ne_zero h0
-      exact List.length_pos_of_mem (Multiset.mem_toList.mpr he)
-    · intro a ha
-      rw [hmap, List.mem_map] at ha
-      obtain ⟨e, he, rfl⟩ := ha
-      exact hdest e he
-    · intro e he hed
-      rw [hmap, List.mem_map]
-      exact ⟨e, Multiset.mem_toList.mpr (Multiset.mem_filter.mpr ⟨he, hed⟩), rfl⟩
+    have hdest : ∀ e ∈ pending.toList, e.dest ∉ F := fun e he =>
+      (Multiset.mem_filter.mp (Multiset.mem_toList.mp he)).2
+    obtain ⟨hmtr, hmap⟩ := π.drainList_spec s pending.toList
+      (by simpa only [Multiset.coe_toList] using Multiset.filter_le _ _) hdest
+    obtain ⟨e, he⟩ := Multiset.exists_mem_of_ne_zero h0
+    refine ⟨hmtr, ?_, ?_, fun d hd hed => ?_⟩
+    · simpa only [hmap, List.length_map] using List.length_pos_of_mem (Multiset.mem_toList.mpr he)
+    · simpa only [hmap, List.forall_mem_map, IsDrainAction] using hdest
+    · simp only [hmap, List.mem_map]
+      exact ⟨d, Multiset.mem_toList.mpr (Multiset.mem_filter.mpr ⟨hd, hed⟩), rfl⟩
 
 private noncomputable def drainSeq (F : Finset P) (s₀ : State P S M V) :
     ℕ → List (Action P M V) × State P S M V
@@ -1199,31 +1014,22 @@ theorem exists_fair_omegaExecution (F : Finset P) (s₀ : State P S M V) :
       ∀ k, IsDrainAction F (xs k) := by
   let ts : ωSequence (State P S M V) := ωSequence.mk fun k => (π.drainSeq F s₀ k).2
   let xls : ωSequence (List (Action P M V)) := (ωSequence.mk fun k => (π.drainSeq F s₀ k).1).tail
-  have hseg : ∀ k, π.lts.MTr (ts k) (xls k) (ts (k + 1)) ∧ 0 < (xls k).length ∧
-      (∀ a ∈ xls k, IsDrainAction F a) ∧
-      (∀ e ∈ (ts k).msgs, e.dest ∉ F → .deliver e ∈ xls k) := by
-    intro k
-    simpa [ts, xls, drainSeq] using π.drainPhase_spec F (π.drainSeq F s₀ k).2
+  have hseg (k : ℕ) := π.drainPhase_spec F (ts k)
   have hpos : ∀ k, 0 < (xls k).length := fun k => (hseg k).2.1
   have : Inhabited (Action P M V) := ⟨.stutter⟩
   obtain ⟨ss, hexec, hts⟩ := LTS.OmegaExecution.flatten_mTr (fun k => (hseg k).1) hpos
   refine ⟨ss, xls.flatten, ?_, hexec, ?_, ?_⟩
-  · have h0 := hts 0
-    simpa [cumLen_zero, ts, drainSeq] using h0
+  · simpa [cumLen_zero, ts, drainSeq] using hts 0
   · intro e hdest k he
     by_contra! hnot
     have hk_le : k ≤ xls.cumLen k := (cumLen_strictMono hpos).id_le k
-    have hmem_cum : e ∈ (ts k).msgs := by
-      rw [← hts k]
-      exact π.omega_notDelivered_mem hexec he hnot (xls.cumLen k) hk_le
-    have hact : .deliver e ∈ xls k := (hseg k).2.2.2 e hmem_cum hdest
-    obtain ⟨i, hi, heq⟩ := List.getElem_of_mem hact
-    have hget : xls.flatten (xls.cumLen k + i) = .deliver e := by
-      rw [flatten_get_add xls hi hpos, heq]
-    exact hnot (xls.cumLen k + i) (hk_le.trans (Nat.le_add_right _ _)) hget
+    have hmem_cum : e ∈ (ts k).msgs :=
+      hts k ▸ π.omega_notDelivered_mem hexec he hnot (xls.cumLen k) hk_le
+    obtain ⟨i, hi, heq⟩ := List.getElem_of_mem ((hseg k).2.2.2 e hmem_cum hdest)
+    exact hnot (xls.cumLen k + i) (hk_le.trans (Nat.le_add_right _ _))
+      ((flatten_get_add xls hi hpos).trans heq)
   · rw [forall_flatten_iff hpos]
-    intro k
-    exact List.forall_iff_forall_mem.mpr fun a ha => (hseg k).2.2.1 a ha
+    exact fun k => List.forall_iff_forall_mem.mpr (hseg k).2.2.1
 
 /-- Every reachable state occurs in an `AdmissibleRun F` whose suffix from step `k` onward
 performs only `IsDrainAction F` steps. -/
@@ -1240,26 +1046,16 @@ theorem Reachable.exists_admissibleRun [Fintype P] {π : Protocol P S M V}
     · by_cases hdel : .deliver e ∈ (xl ++ω xs').extract k xl.length
       · obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hdel
         have hi' : i < xl.length - k := by simpa [ωSequence.length_extract] using hi
-        refine ⟨k + i, Nat.le_add_right k i, ?_⟩
-        rw [← (xl ++ω xs').get_extract hi', hget]
-      · have he_end : e ∈ (ss xl.length).msgs :=
-          π.mTr_notDelivered_mem (hω.extract_mTr hkl) he hdel
-        have he' : e ∈ (ss' 0).msgs := by
-          have h := congrArg (fun f : ωSequence (State P S M V) => f 0) hdrop
-          simp only [get_drop, add_zero] at h
-          exact h ▸ he_end
-        obtain ⟨j, _, hj⟩ := hfair e hdest 0 he'
-        refine ⟨xl.length + j, hkl.trans (Nat.le_add_right _ _), ?_⟩
-        simpa [get_append_right] using hj
-    · have hlk : xl.length ≤ k := Nat.le_of_not_le hkl
-      have he' : e ∈ (ss' (k - xl.length)).msgs := by
-        have h := congrArg (fun f : ωSequence (State P S M V) => f (k - xl.length)) hdrop
-        have hidx : xl.length + (k - xl.length) = k := Nat.add_sub_cancel' hlk
-        simp only [get_drop, hidx] at h
-        exact h ▸ he
-      obtain ⟨j, _, hj⟩ := hfair e hdest (k - xl.length) he'
-      refine ⟨xl.length + j, by omega, ?_⟩
-      simpa [get_append_right] using hj
+        exact ⟨k + i, Nat.le_add_right k i, ((xl ++ω xs').get_extract hi').symm.trans hget⟩
+      · have he_end : e ∈ (ss' 0).msgs := by
+          simpa only [← hdrop, get_drop, add_zero] using
+            π.mTr_notDelivered_mem (hω.extract_mTr hkl) he hdel
+        obtain ⟨j, hj0, hj⟩ := hfair e hdest 0 he_end
+        exact ⟨xl.length + j, hkl.trans (Nat.le_add_right _ _),
+          (get_append_right j xl xs').trans hj⟩
+    · obtain ⟨j, hj0, hj⟩ := hfair e hdest (k - xl.length)
+        (by simpa [← hdrop, get_drop, Nat.add_sub_cancel' (Nat.le_of_not_le hkl)] using he)
+      exact ⟨xl.length + j, by omega, (get_append_right j xl xs').trans hj⟩
   · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
     simpa [get_append_right] using hdrain d
 
@@ -1301,12 +1097,9 @@ theorem linearizable_iff_admissible [Fintype P] (v₀ : V) (t : ℕ) :
     (∀ (F : Finset P), F.card ≤ t →
       ∀ (ss : ωSequence (State P S M V)) (xs : ωSequence (Action P M V)),
       π.AdmissibleRun F ss xs → ∀ k, Linearizable v₀ (ss k).history) := by
-  constructor
-  · intro h F _ ss xs ha k
-    exact h (ss k) (π.admissibleRun_reachable ha k)
-  · intro h s hr
-    obtain ⟨ss, xs, k, ha, hsk, _⟩ := hr.exists_admissibleRun ∅
-    exact hsk ▸ h ∅ (Nat.zero_le t) ss xs ha k
+  refine ⟨fun h F _ ss xs ha k => h (ss k) (π.admissibleRun_reachable ha k), fun h s hr => ?_⟩
+  obtain ⟨ss, xs, k, ha, rfl, _⟩ := hr.exists_admissibleRun ∅
+  exact h ∅ (Nat.zero_le t) ss xs ha k
 
 end Protocol
 
@@ -1357,25 +1150,17 @@ private lemma localInv_snoc {P V : Type*} {s : State P V PUnit V}
     (∀ (i j : ℕ) (hij : i < j) (hj : j < hist'.length),
       (hist'[i]'(hij.trans hj)).invStep < hist'[j].invStep) := by
   intro hist'
-  refine ⟨?_, ?_⟩
-  · intro i hi
-    have hi_len : i < s.history.length + 1 := by simpa [hist'] using hi
-    by_cases hlt : i < s.history.length
+  refine ⟨fun i hi => ?_, fun i j hij hj => ?_⟩
+  · by_cases hlt : i < s.history.length
     · simp only [hist', List.getElem_append_left hlt]
-      obtain ⟨hc, hr, hs⟩ := hcomp i hlt
-      exact ⟨hc, hr, Nat.lt_succ_of_lt hs⟩
-    · have heq : i = s.history.length := by omega
-      subst heq
+      exact ⟨(hcomp i hlt).1, (hcomp i hlt).2.1, Nat.lt_succ_of_lt (hcomp i hlt).2.2⟩
+    · obtain rfl : i = s.history.length := by simp [hist'] at hi; omega
       simp only [hist', List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton]
       exact ⟨hrec_comp, hrec_resp.trans (congrArg some hrec_inv.symm), by omega⟩
-  · intro i j hij hj
-    have hj_len : j < s.history.length + 1 := by simpa [hist'] using hj
-    by_cases hjl : j < s.history.length
-    · have hil : i < s.history.length := hij.trans hjl
-      simp only [hist', List.getElem_append_left hil, List.getElem_append_left hjl]
+  · by_cases hjl : j < s.history.length
+    · simp only [hist', List.getElem_append_left (hij.trans hjl), List.getElem_append_left hjl]
       exact hmono i j hij hjl
-    · have heq : j = s.history.length := by omega
-      subst heq
+    · obtain rfl : j = s.history.length := by simp [hist'] at hj; omega
       simp only [hist', List.getElem_append_left hij, List.getElem_append_right le_rfl,
         Nat.sub_self, List.getElem_singleton, hrec_inv]
       exact (hcomp i hij).2.2
@@ -1386,96 +1171,51 @@ private lemma localInv_tr {P V : Type*} [Fintype P] [DecidableEq P]
   have hsub : Subsingleton P := Fintype.card_le_one_iff_subsingleton.mp hcard
   intro s a s' htr ⟨hpend, hcomp, hmono, hvalid, hstate⟩
   cases a with
-  | stutter =>
-    obtain rfl := htr
-    exact ⟨hpend, hcomp, hmono, hvalid, hstate⟩
+  | stutter => exact htr ▸ ⟨hpend, hcomp, hmono, hvalid, hstate⟩
   | deliver e =>
     obtain ⟨_, rfl⟩ := htr
-    have hhist : deliverHistory s.history
-        ((localRegisterProtocol P V v₀).onRecv e.dest (s.proc e.dest).state e.src e.body).resp
-        s.step (s.proc e.dest).pending = s.history := by
-      rw [hpend e.dest]; rfl
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · intro p
-      simp only [Protocol.doDeliver, deliverPending, hpend e.dest]
-      by_cases hp : p = e.dest
-      · subst hp; simp
-      · simp [hp, hpend p]
-    · intro i hi
-      simp only [Protocol.doDeliver, hhist] at hi ⊢
-      obtain ⟨hc, hr, hlt⟩ := hcomp i hi
-      exact ⟨hc, hr, Nat.lt_succ_of_lt hlt⟩
-    · intro i j hij hj
-      simp only [Protocol.doDeliver, hhist] at hj ⊢
-      exact hmono i j hij hj
-    · simpa [Protocol.doDeliver, hhist] using hvalid
-    · intro p
-      simp only [Protocol.doDeliver]
-      rw [hhist]
-      simp only [localRegisterProtocol]
-      by_cases hp : p = e.dest
-      · subst hp; simp [hstate e.dest]
-      · simp [hp, hstate p]
+    rw [(localRegisterProtocol P V v₀).doDeliver_of_resp_eq_none rfl]
+    have hproc_eq := Function.update_eq_self e.dest s.proc
+    exact ⟨fun p => hproc_eq.symm ▸ hpend p,
+      fun i hi => ⟨(hcomp i hi).1, (hcomp i hi).2.1, Nat.lt_succ_of_lt (hcomp i hi).2.2⟩,
+      hmono, hvalid, fun p => hproc_eq.symm ▸ hstate p⟩
   | invoke caller kind =>
     obtain ⟨_, rfl⟩ := htr
-    cases kind with
-    | read =>
-      let rec' : OpRecord P V := ⟨caller, .read, s.step, .doneRead s.step (s.proc caller).state⟩
-      obtain ⟨hcomp', hmono'⟩ := localInv_snoc hcomp hmono rec' rfl rfl rfl
-      have hval_eq : registerValAfter v₀ (s.history ++ [rec']) (List.range s.history.length) =
-          registerValAfter v₀ s.history (List.range s.history.length) :=
-        registerValAfter_append_hist v₀ s.history [rec'] fun _ hx => List.mem_range.mp hx
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩
-      · intro p
-        simp only [Protocol.doInvoke, localRegisterProtocol, invokePending, matchCompletion]
-        by_cases hp : p = caller
-        · subst hp; simp
-        · simp [hp, hpend p]
-      · simpa [Protocol.doInvoke, localRegisterProtocol, matchCompletion, rec'] using hcomp'
-      · simpa [Protocol.doInvoke, localRegisterProtocol, matchCompletion, rec'] using hmono'
-      · simp only [Protocol.doInvoke, localRegisterProtocol, matchCompletion,
-          Option.getD_some, List.length_append, List.length_singleton, List.range_succ]
-        apply seqValid_append v₀ (s.history ++ [rec']) (List.range s.history.length)
-          [s.history.length] (seqValid_append_hist v₀ s.history [rec'] hvalid)
-        rw [hval_eq, ← hstate caller]
-        exact ⟨by simp, by simp [rec', seqValid]⟩
-      · intro p
-        have hpc : p = caller := Subsingleton.elim p caller
-        subst hpc
-        simp only [Protocol.doInvoke, localRegisterProtocol, matchCompletion, invokePending,
-          Option.getD_some, Function.update_self, List.length_append, List.length_singleton,
-          List.range_succ, registerValAfter_append]
-        change (s.proc p).state =
-          registerValAfter (registerValAfter v₀ (s.history ++ [rec']) (List.range s.history.length))
-            (s.history ++ [rec']) [s.history.length]
-        rw [hval_eq, ← hstate p]
-        simp [registerValAfter_cons, rec']
-    | write v =>
-      let rec' : OpRecord P V := ⟨caller, .write v, s.step, .doneWrite s.step⟩
-      obtain ⟨hcomp', hmono'⟩ := localInv_snoc hcomp hmono rec' rfl rfl rfl
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩
-      · intro p
-        simp only [Protocol.doInvoke, localRegisterProtocol, invokePending, matchCompletion]
-        by_cases hp : p = caller
-        · subst hp; simp
-        · simp [hp, hpend p]
-      · simpa [Protocol.doInvoke, localRegisterProtocol, matchCompletion, rec'] using hcomp'
-      · simpa [Protocol.doInvoke, localRegisterProtocol, matchCompletion, rec'] using hmono'
-      · simp only [Protocol.doInvoke, localRegisterProtocol, matchCompletion,
-          Option.getD_some, List.length_append, List.length_singleton, List.range_succ]
-        apply seqValid_append v₀ (s.history ++ [rec']) (List.range s.history.length)
-          [s.history.length] (seqValid_append_hist v₀ s.history [rec'] hvalid)
-        exact ⟨by simp, by simp [rec', seqValid]⟩
-      · intro p
-        have hpc : p = caller := Subsingleton.elim p caller
-        subst hpc
-        simp only [Protocol.doInvoke, localRegisterProtocol, matchCompletion, invokePending,
-          Option.getD_some, Function.update_self, List.length_append, List.length_singleton,
-          List.range_succ, registerValAfter_append]
-        change v =
-          registerValAfter (registerValAfter v₀ (s.history ++ [rec']) (List.range s.history.length))
-            (s.history ++ [rec']) [s.history.length]
-        simp [registerValAfter_cons, rec']
+    let nextVal : V := match kind with
+      | .read => (s.proc caller).state
+      | .write v => v
+    let stDone : OpStatus V := match kind with
+      | .read => .doneRead s.step (s.proc caller).state
+      | .write _ => .doneWrite s.step
+    let rec' : OpRecord P V := ⟨caller, kind, s.step, stDone⟩
+    have hhist : ((localRegisterProtocol P V v₀).doInvoke caller kind s).history =
+        s.history ++ [rec'] := by cases kind <;> rfl
+    have hproc : ((localRegisterProtocol P V v₀).doInvoke caller kind s).proc =
+        Function.update s.proc caller ⟨nextVal, none⟩ := by cases kind <;> rfl
+    obtain ⟨hcomp', hmono'⟩ := localInv_snoc hcomp hmono rec'
+      (by cases kind <;> rfl) (by cases kind <;> rfl) rfl
+    have hval_eq : registerValAfter v₀ (s.history ++ [rec']) (List.range s.history.length) =
+        registerValAfter v₀ s.history (List.range s.history.length) :=
+      registerValAfter_append_hist v₀ s.history [rec'] fun _ hx => List.mem_range.mp hx
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · exact fun p => by rw [hproc, Subsingleton.elim p caller, Function.update_self]
+    · change ∀ (i : ℕ)
+          (hi : i < ((localRegisterProtocol P V v₀).doInvoke caller kind s).history.length),
+        _ ∧ _ ∧ _ < s.step + 1
+      simpa only [hhist] using hcomp'
+    · simpa only [hhist] using hmono'
+    · rw [hhist]
+      simp only [List.length_append, List.length_singleton, List.range_succ]
+      apply seqValid_append v₀ (s.history ++ [rec']) (List.range s.history.length)
+        [s.history.length] (seqValid_append_hist v₀ s.history [rec'] hvalid)
+      rw [hval_eq, ← hstate caller]
+      refine ⟨by simp, ?_⟩
+      cases kind <;> simp [rec', stDone, seqValid]
+    · intro p
+      rcases Subsingleton.elim p caller with rfl
+      simp only [hproc, hhist, Function.update_self, List.length_append, List.length_singleton,
+        List.range_succ, registerValAfter_append, hval_eq, ← hstate p]
+      cases kind <;> simp [registerValAfter_cons, rec', nextVal]
 
 /-- When `Fintype.card P ≤ 1`, `localRegisterProtocol` implements a wait-free linearizable atomic
 register for *any* fault bound `t`. -/
@@ -1484,26 +1224,19 @@ theorem implementsAtomicRegister_local_of_card_le_one {P V : Type*} [Fintype P] 
     (localRegisterProtocol P V v₀).ImplementsAtomicRegister v₀ t where
   linearizable s hr := by
     obtain ⟨xl, hxl⟩ := hr
-    have hinv := LTS.mtrInv_of_trInv (localInv_tr hcard v₀) _ _ _ hxl (localInv_start v₀)
-    obtain ⟨_, hcomp, hmono, hvalid, _⟩ := hinv
-    refine ⟨List.range s.history.length, List.nodup_range, ?_, ?_, hvalid⟩
-    · intro i hi _
-      exact List.mem_range.mpr hi
+    obtain ⟨_, hcomp, hmono, hvalid, _⟩ :=
+      LTS.mtrInv_of_trInv (localInv_tr hcard v₀) _ _ _ hxl (localInv_start v₀)
+    refine ⟨List.range s.history.length, List.nodup_range, fun i hi _ => List.mem_range.mpr hi,
+      ?_, hvalid⟩
     · intro i hi j hj ⟨hi_lt, hj_lt, r, hr_step, hlt⟩
-      have hi_len : i < (List.range s.history.length).length := by simpa using hi_lt
-      have hj_len : j < (List.range s.history.length).length := by simpa using hj_lt
-      have hidx_i : (List.range s.history.length).idxOf i = i := by
-        simpa [List.getElem_range hi_len] using List.Nodup.idxOf_getElem List.nodup_range i hi_len
-      have hidx_j : (List.range s.history.length).idxOf j = j := by
-        simpa [List.getElem_range hj_len] using List.Nodup.idxOf_getElem List.nodup_range j hj_len
-      rw [hidx_i, hidx_j]
+      have hidx {k : ℕ} (hk : k < s.history.length) :
+          (List.range s.history.length).idxOf k = k := by
+        simpa using List.Nodup.idxOf_getElem List.nodup_range k (hk.trans_eq List.length_range.symm)
+      rw [hidx hi_lt, hidx hj_lt]
       obtain ⟨_, hr', _⟩ := hcomp i hi_lt
-      rw [hr'] at hr_step
-      cases hr_step
+      cases hr'.symm.trans hr_step
       rcases lt_trichotomy i j with hij | rfl | hji
-      · exact hij
-      · exact False.elim (Nat.lt_irrefl _ hlt)
-      · exact False.elim (Nat.lt_asymm hlt (hmono j i hji hi_lt))
+      exacts [hij, (Nat.lt_irrefl _ hlt).elim, (Nat.lt_asymm hlt (hmono j i hji hi_lt)).elim]
   terminates _ _ ss xs ha k i hi _ := by
     obtain ⟨xl, hxl⟩ := (localRegisterProtocol P V v₀).admissibleRun_reachable ha k
     have hinv := LTS.mtrInv_of_trInv (localInv_tr hcard v₀) _ _ _ hxl (localInv_start v₀)

@@ -48,7 +48,7 @@ private def torusRotation : RotationSystem bouquet where
   sameCycle_iff := by decide
 
 private theorem genus_of_verify {G : Graph} (r : RotationSystem G)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
     (h : RotationCertificate.verifyEuler G (RotationCertificate.ofRotation r) = true) :
     r.NumericalGenusZero := by
   have he := (RotationCertificate.verifyEuler_eq_true_iff
@@ -83,8 +83,8 @@ example (q : bridgeRotation.Face → Bool) : bridgeRotation.faceBoundary q 0 = f
   simp [RotationSystem.faceBoundary, hf]
 
 private theorem loops_even {G : Graph}
-    (h : ∀ i : Fin G.2.length, Dart.vertex (G := G) (i, false) = Dart.vertex (i, true))
-    (x : Fin G.2.length → Bool) : G.VertexEven x := by
+    (h : ∀ i : Fin G.edges.length, Dart.vertex (G := G) (i, false) = Dart.vertex (i, true))
+    (x : Fin G.edges.length → Bool) : G.VertexEven x := by
   intro v
   simp only [vertexParity, Dart, Fintype.sum_prod_type, Fintype.sum_bool]
   apply Finset.sum_eq_zero
@@ -105,14 +105,14 @@ example : Nat.card loopRotation.Face = 2 := by
   rw [← loopRotation.card_dual_vertices]
   decide
 
-private def digonPassages : ClosedPassages digon (fun _ => true) where
-  count := 2
-  ports :=
-    { toFun := fun p => ⟨(if p.2 then 1 else 0, decide (p.1 = 1)), rfl⟩
-      invFun := fun d => (if d.val.2 then 1 else 0, decide (d.val.1 = 1))
-      left_inv := by decide
-      right_inv := by decide }
-  vertex_eq := by decide
+private def digonPassages : ClosedPassages digon (fun _ => true) :=
+  ClosedPassages.ofCyclicEdges (Equiv.subtypeUnivEquiv (fun _ => rfl)).symm
+    (fun i => decide (i = 1)) (by decide)
+
+-- Two parallel occurrences keep separate ports even though they have the same endpoint pair.
+example : digonPassages.dart (0 : Fin 2) false = (0, false) ∧
+    digonPassages.dart (0 : Fin 2) true = (1, false) ∧
+    digonPassages.dart (1 : Fin 2) true = (0, true) := by decide
 
 private theorem digonEven : digon.VertexEven (fun _ => true) := digonPassages.vertexEven
 
