@@ -15,15 +15,17 @@ import CslibFrontier.Tactic.Negligible
 # Tests for Dynamic-SID Multi-Session UC Composition
 
 Concrete witnesses over an infinite session identifier type `SID = ℕ` exercising
-`Cslib.Crypto.Protocols.UC.DynamicMultiSession`:
-* **Lazy first-touch isolation & budget bound**: querying arbitrarily large `sid : ℕ` (`42`, `999`)
-  leaves untouched sessions `none`, `touchedSessions_transcript_card_le` and
-  `mem_support_dynParLazy_init_touched_card_le` bound the `Finset ℕ` of touched/initialized
-  sessions by the program's query budget, and `eval_run_dynParLazy_eq_parFin` matches eager
-  `SSP.parFin`.
+`Cslib.Crypto.Protocols.SSP.ParFinLazy` and `Cslib.Crypto.Protocols.UC.DynamicMultiSession`:
+* **Lazy first-touch isolation, membership & budget bound**: querying arbitrarily large `sid : ℕ`
+  (`42`, `999`) leaves untouched sessions `none`; `SSP.mem_touchedSessions` witnesses positive
+  membership (`42`, `999`) and non-membership (`7`) on a supported transcript;
+  `SSP.touchedSessions_transcript_card_le`, `SSP.mem_support_parFinLazy_init_touched_card_le`, and
+  `SSP.isQueryBounded_link_allocMachine` bound touched/initialized sessions and reindexed query
+  counts; and `SSP.eval_run_parFinLazy_eq_parFin_alloc` matches eager `SSP.parFin`.
 * **Dynamic-SID UC composition**: `dynChooseOuter : DynHybridProtocol ℕ 2 (ℕ × Bool) Bool ...`
   adaptively picks session identifiers `2 * baseSid` and `2 * baseSid + 1 + c.val` at runtime
-  (unreachable by any fixed `Fin m` family over `ℕ`), satisfying `EmulatesDummyWithin.composeDyn`,
+  (unreachable by any fixed `Fin m` family over `ℕ`), satisfying `advantage_composeDyn_le_sum`
+  with external `dynSessionHopEnv_polyBounded` certificates, `EmulatesDummyWithin.composeDyn`,
   `EmulatesWithin.composeDyn`, `Emulates.composeDyn`, and `Realizes.composeDyn`, paired with a
   non-vacuity separation witness at `κ = 0`, `baseSid = 500`, `C = ∅` and `C = {0}`.
 -/
@@ -112,7 +114,7 @@ private theorem zDyn_polyBounded (p : Fin 2) (baseSid : ℕ) : (zDyn p baseSid).
 
 private def dynTouchProg :
     ProbOracleComp
-      (dynSessionSpec ℕ (protocolSpec 2 Bool Bool (RoutedNetQ 2 Bool Unit)
+      (SSP.dynSessionSpec ℕ (protocolSpec 2 Bool Bool (RoutedNetQ 2 Bool Unit)
         (RoutedNetR Bool Unit)))
       (Option Bool × Option Bool) := do
   let _ ← ProbOracleComp.query (42, Sum.inl ((0 : Fin 2), true))
@@ -132,7 +134,7 @@ example :
       dynTouchProg).eval = PMF.pure (none, some true) := by
   simp only [Machine.run, Machine.link, dynTouchProg, Machine.runFrom_bind, Machine.runFrom_query,
     Machine.runFrom_pure]
-  dsimp only [dynSessionRouter, dynParLazy, corruptRouter, idealLatch,
+  dsimp only [dynSessionRouter, SSP.parFinLazy, corruptRouter, idealLatch,
     IdealFunctionality.toProtocol, latchStep, StateT.run]
   simp only [Finset.notMem_empty, ↓reduceIte, Bool.false_eq_true, ProbOracleComp.sample_pure,
     pure_bind, Function.update_self,
@@ -141,17 +143,20 @@ example :
     Machine.closeProgram_pure, ProbComp.eval_pure, map_pure]
 
 /-- Any supported execution of `dynTouchProg` against `dynSessionRouter` initializes at most
-`3` sessions in `ℕ` and matches eager `SSP.parFin (Fin 4)` via `allocMachine`. -/
+`3` sessions in `ℕ`, preserves query bound `3` under `SSP.allocMachine`, and matches eager
+`SSP.parFin (Fin 4)`. -/
 theorem dynTouchProg_touched_and_bridge :
     (∀ res s', (res, s') ∈ (Machine.closeEval
       ((dynSessionRouter (SID := ℕ) ∅ (idealLatch.toProtocol 0 ∅)).runFrom
         dynTouchProg (fun _ => none))).support →
       ∃ S : Finset ℕ, S.card ≤ 3 ∧ ∀ sid, (s' sid).isSome → sid ∈ S) ∧
+    ((SSP.allocMachine ℕ 3 _).link dynTouchProg).IsQueryBounded 3 ∧
     ((dynSessionRouter (SID := ℕ) ∅ (idealLatch.toProtocol 0 ∅)).run dynTouchProg).eval =
       ((SSP.parFin fun _ : Fin 4 => corruptRouter ∅ (idealLatch.toProtocol 0 ∅)).run
-        ((allocMachine ℕ 3 _).link dynTouchProg)).eval :=
-  ⟨fun _ _ hmem => mem_support_dynParLazy_init_touched_card_le _ dynTouchProg_bounded hmem,
-   eval_run_dynParLazy_eq_parFin _ 3 dynTouchProg_bounded⟩
+        ((SSP.allocMachine ℕ 3 _).link dynTouchProg)).eval :=
+  ⟨fun _ _ hmem => SSP.mem_support_parFinLazy_init_touched_card_le _ dynTouchProg_bounded hmem,
+   SSP.isQueryBounded_link_allocMachine 3 _ dynTouchProg_bounded,
+   SSP.eval_run_parFinLazy_eq_parFin_alloc _ 3 dynTouchProg_bounded⟩
 
 /-- Transcript-level bound witness: any supported transcript of `dynTouchProg` against an
 arbitrary stateful oracle touches a `Finset ℕ` of cardinality at most `3`. -/
@@ -159,13 +164,59 @@ theorem dynTouchProg_transcript_card_le {State : Type}
     (oracle : (q : ℕ ⊕ (ℕ × ((Fin 2 × Bool) ⊕ RoutedNetQ 2 Bool Unit))) →
       StateT State PMF _)
     {s s' : State} {res : Option Bool × Option Bool}
-    {t : OracleComp.Transcript (probOracleSpec (dynSessionSpec ℕ
+    {t : OracleComp.Transcript (probOracleSpec (SSP.dynSessionSpec ℕ
       (protocolSpec 2 Bool Bool (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit))))}
     (hmem : (res, s', t) ∈
       ((OracleComp.interpret (OracleComp.withTranscript oracle)
         dynTouchProg).run (s, [])).support) :
-    (touchedSessions t).card ≤ 3 :=
-  touchedSessions_transcript_card_le dynTouchProg_bounded oracle hmem
+    (SSP.touchedSessions t).card ≤ 3 :=
+  SSP.touchedSessions_transcript_card_le dynTouchProg_bounded oracle hmem
+
+/-- Positive and negative membership witness for `SSP.touchedSessions` via
+`SSP.mem_touchedSessions`: on a concrete supported transcript of `dynTouchProg`, sessions `42` and
+`999` belong to `SSP.touchedSessions t`, session `7` does not, and
+`(SSP.touchedSessions t).card ≤ 3`. -/
+theorem dynTouchProg_touchedSessions_mem_witness :
+    let oracle :
+        (q : ℕ ⊕ (ℕ × ((Fin 2 × Bool) ⊕ RoutedNetQ 2 Bool Unit))) →
+          StateT Unit PMF
+            (probOracleSpec (SSP.dynSessionSpec ℕ
+              (protocolSpec 2 Bool Bool (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit))) q)
+      | .inl k, () => (ProbComp.unifFin k).eval.map (·, ())
+      | .inr (_, .inl _), () => PMF.pure (none, ())
+      | .inr (_, .inr (.inl _)), () => PMF.pure (.inl none, ())
+      | .inr (_, .inr (.inr _)), () => PMF.pure (.inr (), ())
+    ∃ res t,
+      (res, (), t) ∈
+        ((OracleComp.interpret (OracleComp.withTranscript oracle)
+          dynTouchProg).run ((), [])).support ∧
+      42 ∈ SSP.touchedSessions t ∧
+      999 ∈ SSP.touchedSessions t ∧
+      7 ∉ SSP.touchedSessions t ∧
+      (SSP.touchedSessions t).card ≤ 3 := by
+  intro oracle
+  let t : OracleComp.Transcript (probOracleSpec (SSP.dynSessionSpec ℕ
+      (protocolSpec 2 Bool Bool (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)))) :=
+    [⟨Sum.inr (42, Sum.inl ((0 : Fin 2), false)), none⟩,
+     ⟨Sum.inr (999, Sum.inl ((0 : Fin 2), false)), none⟩,
+     ⟨Sum.inr (42, Sum.inl ((0 : Fin 2), true)), none⟩]
+  have hmem : ((none, none), (), t) ∈
+      ((OracleComp.interpret (OracleComp.withTranscript oracle)
+        dynTouchProg).run ((), [])).support := by
+    simp only [dynTouchProg, ProbOracleComp.query, OracleComp.interpret_bind,
+      OracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure]
+    simp only [StateT.run, OracleComp.withTranscript, oracle, PMF.pure_map, t]
+    erw [pure_bind, pure_bind, pure_bind, PMF.support_pure]
+    rfl
+  refine ⟨(none, none), t, hmem, ?_, ?_, ?_,
+    SSP.touchedSessions_transcript_card_le dynTouchProg_bounded oracle hmem⟩
+  · rw [SSP.mem_touchedSessions]
+    exact ⟨Sum.inl ((0 : Fin 2), false), none, by simp [t]⟩
+  · rw [SSP.mem_touchedSessions]
+    exact ⟨Sum.inl ((0 : Fin 2), false), none, by simp [t]⟩
+  · rw [SSP.mem_touchedSessions]
+    rintro ⟨q, r, hq⟩
+    simp [t] at hq
 
 /-! ### Single-session realization and dynamic-SID UC composition witness -/
 
@@ -255,14 +306,14 @@ private theorem advantage_corruptRouter_faulty_ideal_le (C : Finset (Fin 2)) (κ
             bind_pure_comp, bind_map_left, ProbOracleComp.sample_pure, pure_bind]
           exact hstep id pb (fun x => cont x.1) fun x => ih x.1 x.2
       · by_cases hC : pb.1 ∈ C
-        · simp only [faultyR, idealR, corruptRouter, faultyLatch, idealLatch,
+        · simp only [faultyR, idealR, corruptRouter, routeNet, faultyLatch, idealLatch,
             IdealFunctionality.toProtocol, Machine.runFrom_query, hC, ↓reduceIte, StateT.run,
             bind_pure_comp, ProbOracleComp.sample_pure]
           exact hstep Sum.inl pb (fun x => cont x.1) fun x => ih x.1 x.2
-        · simp only [faultyR, idealR, corruptRouter, faultyLatch, idealLatch,
+        · simp only [faultyR, idealR, corruptRouter, routeNet, faultyLatch, idealLatch,
             IdealFunctionality.toProtocol, Machine.runFrom_query, hC, ↓reduceIte, StateT.run]
           exact (ih (.inl none) s).trans (le_add_of_nonneg_right (by positivity))
-      · simp only [faultyR, idealR, corruptRouter, faultyLatch, idealLatch,
+      · simp only [faultyR, idealR, corruptRouter, routeNet, faultyLatch, idealLatch,
           IdealFunctionality.toProtocol, Machine.runFrom_query, StateT.run,
           ProbOracleComp.sample_pure]
         exact (ih (.inr ()) s).trans (le_add_of_nonneg_right (by positivity))
@@ -301,6 +352,31 @@ theorem composeDyn_dynChooseOuter_emulatesDummyWithin :
   EmulatesDummyWithin.composeDyn dynChooseOuter_polyBounded faultyLatch_polyBounded
     idealLatch_polyBounded faultyLatch_emulatesDummyWithin
 
+/-- External caller witness for `advantage_composeDyn_le_sum` paired with
+`dynSessionHopEnv_polyBounded`: every single-hop reduction environment in the RHS is certified
+`PolyBounded` by `dynSessionHopPoly` from outside `DynamicMultiSession`. -/
+theorem composeDyn_hopEnv_caller_witness (C : Finset (Fin 2)) (p : Fin 2) (baseSid κ : ℕ)
+    (z : List Bool) :
+    let b := (absorbPoly (1 : Polynomial ℕ) 3).eval κ
+    advantage (composeDyn dynChooseOuter faultyLatch)
+        (composeDyn dynChooseOuter idealLatch.toProtocol)
+        (dummyAdversary 2 _ _) (dynHybridSim (SID := ℕ) (dummyAdversary 2 _ _))
+        C (zDyn p baseSid) κ z ≤
+      ∑ j : Fin (b + 1),
+        advantage faultyLatch idealLatch.toProtocol
+          (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) C
+          (dynSessionHopEnv C dynChooseOuter faultyLatch idealLatch.toProtocol
+            (dummyAdversary 2 _ _) (zDyn p baseSid) κ z b j) κ z ∧
+    ∀ j : Fin (b + 1),
+      (dynSessionHopEnv C dynChooseOuter faultyLatch idealLatch.toProtocol
+        (dummyAdversary 2 _ _) (zDyn p baseSid) κ z b j).PolyBounded
+        (dynSessionHopPoly 1 3 1 1 1) :=
+  ⟨advantage_composeDyn_le_sum dynChooseOuter faultyLatch idealLatch.toProtocol
+      (dummyAdversary 2 _ _) C (zDyn p baseSid) κ z
+      (absorbDynHybrid_polyBounded C dynChooseOuter_polyBounded (zDyn_polyBounded p baseSid) κ z),
+   fun j => dynSessionHopEnv_polyBounded C dynChooseOuter_polyBounded faultyLatch_polyBounded
+      idealLatch_polyBounded (dummyAdversary_polyBounded 2 _ _) (zDyn_polyBounded p baseSid) κ z j⟩
+
 /-- Non-vacuity witness at `κ = 0`, `baseSid = 500`, `C = ∅` and `C = {0}`:
 dynamically chosen sessions `1000` and `1001 + c.val` yield distinguishing advantage `3 / 4 > 0`. -/
 theorem composeDyn_nonvacuity (C : Finset (Fin 2)) (p : Fin 2) (hp : p ∉ C) (baseSid : ℕ) :
@@ -332,36 +408,29 @@ theorem composeDyn_nonvacuity (C : Finset (Fin 2)) (p : Fin 2) (hp : p ∉ C) (b
       (Bind.bind (ProbOracleComp.query (2 * baseSid + 1 + c.val, Sum.inl (p, true))))
       (funext fun x₁ => ?_)
     simp only [Option.getD_some]
-  have hlink_adv :
-      (liftAdversary (n := 2) (In := ℕ × Bool) (Out := Bool)
-        (dynHybridSimMachine (dummyAdversary 2 _ _ 0 C))).link (zDyn p baseSid 0 []) =
-        zDyn p baseSid 0 [] := by
-    dsimp only [zDyn, Machine.link, liftAdversary, Machine.liftRight, dynHybridSimMachine]
-    rw [ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
-    simp only [StateT.run_lift, Machine.runFrom_pure, bind_assoc, pure_bind, map_bind, map_pure]
   have hexec_ideal :
       (exec (composeDyn dynChooseOuter idealLatch.toProtocol)
         (dynHybridSim (SID := ℕ) (dummyAdversary 2 _ _)) C (zDyn p baseSid) 0 []).eval =
         PMF.pure false := by
-    have hrun :
-        exec (composeDyn dynChooseOuter idealLatch.toProtocol)
-          (dynHybridSim (SID := ℕ) (dummyAdversary 2 _ _)) C (zDyn p baseSid) 0 [] =
-          (dynSessionRouter (SID := ℕ) C (idealLatch.toProtocol 0 C)).run
-            (absorbDynHybrid C dynChooseOuter (zDyn p baseSid) 0 []) := by
-      dsimp only [exec, execMachine, composeDyn, dynHybridSim, absorbDynHybrid]
-      rw [corruptRouter_comp, Machine.run_comp, Machine.run_comp, hlink_adv]
-    rw [hrun, habs]
-    simp only [Machine.run, Machine.link, dynSessionRouter, dynParLazy, corruptRouter,
-      idealLatch, IdealFunctionality.toProtocol, latchStep,
-      Machine.runFrom_bind, Machine.runFrom_sample, Machine.runFrom_query, Machine.runFrom_pure,
-      ProbOracleComp.sample_pure, pure_bind, StateT.run, hp, ↓reduceIte,
-      map_bind, map_pure, Machine.closeProgram_bind, Machine.closeProgram_map,
-      Machine.closeProgram_sample, Machine.closeProgram_pure, ProbComp.eval_bind,
-      ProbComp.eval_map, ProbComp.eval_pure, ProbComp.eval_unifFin, PMF.bind_map,
-      PMF.pure_bind, Function.comp_def]
+    have habs_bd := absorbDynHybrid_polyBounded C dynChooseOuter_polyBounded
+      (zDyn_polyBounded p baseSid) 0 []
+    rw [eval_exec_composeDyn_dynHybridSim_eq_parFin _ _ _ _ _ _ _ habs_bd,
+      ← SSP.eval_run_parFinLazy_eq_parFin_alloc _ _ habs_bd, habs]
+    dsimp only [Machine.run, Machine.link, SSP.parFinLazy, execMachine, dummyAdversary,
+      liftAdversary]
+    rw [Machine.liftRight_id]
+    simp only [Machine.comp, Machine.id, corruptRouter, idealLatch,
+      IdealFunctionality.toProtocol, latchStep,
+      Machine.runFrom_bind, Machine.runFrom_sample, Machine.runFrom_query,
+      Machine.runFrom_map, ProbOracleComp.sample_pure, pure_bind, StateT.run, StateT.run_lift,
+      bind_pure_comp, hp, ↓reduceIte, map_bind, map_pure, Equiv.prodAssoc_apply,
+      Machine.closeProgram_bind, Machine.closeProgram_map, Machine.closeProgram_sample,
+      Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+      ProbComp.eval_unifFin, PMF.bind_map, PMF.pure_bind, Function.comp_def]
     refine Eq.trans (congrArg (Probability.PMF.uniformOfFintype (Fin 2)).bind (funext fun c => by
       simp only [Function.update_of_ne (hne c), Machine.closeProgram_pure, ProbComp.eval_pure,
-        PMF.pure_bind, Option.getD_some, Bool.and_self, Bool.not_true])) (PMF.bind_const _ _)
+        PMF.pure_map, Prod.map_apply, Option.getD_some, Bool.and_self, Bool.not_true]))
+      (PMF.bind_const _ _)
   have hexec_real :
       (exec (composeDyn dynChooseOuter faultyLatch)
         (dummyAdversary 2 _ _) C (zDyn p baseSid) 0 []).eval =
@@ -370,7 +439,7 @@ theorem composeDyn_nonvacuity (C : Finset (Fin 2)) (p : Fin 2) (hp : p ∉ C) (b
         (Probability.PMF.uniformOfFintype (Fin 2)).bind fun r₁ =>
           PMF.pure (!(decide (r₀.val ≠ 0) && decide (r₁.val ≠ 0))) := by
     rw [exec_composeDyn_dummy, habs]
-    simp only [Machine.run, Machine.link, dynSessionRouter, dynParLazy, corruptRouter,
+    simp only [Machine.run, Machine.link, dynSessionRouter, SSP.parFinLazy, corruptRouter,
       faultyLatch, latchStep,
       Machine.runFrom_bind, Machine.runFrom_sample, Machine.runFrom_query, Machine.runFrom_pure,
       ProbOracleComp.sample_pure, pure_bind, StateT.run, hp, ↓reduceIte,
