@@ -79,7 +79,6 @@ example : Real.exp 1 / (Real.exp 1 - 1) ≤ Real.exp 1 / (Real.exp 1 - 1) := by
   have : IsProbabilityMeasure (buyMeasure 1) := isProbabilityMeasure_buyMeasure one_pos
   exact exp_div_exp_sub_one_le_of_continuous_competitive_real one_pos (buyMeasure 1)
     (buyMeasure_Iio_zero 1)
-    (fun x _ => integrable_continuousCost_buyMeasure one_pos x)
     (fun x hx => (integral_buyMeasure_continuousCost one_pos hx).le)
 
 /-- No probability measure on `[0, ∞)` (for instance the deterministic point mass at `t = 1`) can

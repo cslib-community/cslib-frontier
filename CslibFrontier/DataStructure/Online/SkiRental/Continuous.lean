@@ -39,14 +39,15 @@ expected cost on every ski duration `x ≥ 0` is **exact**:
 `lintegral_buyMeasure_continuousCost`, `integral_buyMeasure_continuousCost`).
 
 **Lower bound.** Every Borel probability measure `μ` on `[0, ∞)` (`μ (Set.Iio 0) = 0`) has
-competitive ratio at least `e / (e - 1)` against an oblivious adversary
-(`exp_div_exp_sub_one_le_of_continuous_competitive`, stated via Lebesgue `lintegral` with no
-integrability hypothesis on `μ`; and its Bochner-integral corollary
-`exp_div_exp_sub_one_le_of_continuous_competitive_real`). The proof applies Tonelli's theorem
-(`lintegral_lintegral_swap`) against the continuous adversary distribution `advMeasure B` with
-density `(1 / B) * exp (-x / B)` on `[0, B]` plus a point mass `exp (-1)` at `2 * B`: every buy
-time `t ≥ 0` incurs expected cost at least `B` (`le_lintegral_advMeasure_continuousCost`), while
-the expected offline optimum is `B * (1 - exp (-1))` (`lintegral_advMeasure_continuousOpt`).
+competitive ratio at least `e / (e - 1)` against an oblivious adversary, stated both via Lebesgue
+`lintegral` (`exp_div_exp_sub_one_le_of_continuous_competitive`) and via real Bochner integration
+(`exp_div_exp_sub_one_le_of_continuous_competitive_real`; integrability of `continuousCost B · x`
+holds automatically for every finite measure on `[0, ∞)` by `integrable_continuousCost`). The proof
+applies Tonelli's theorem (`lintegral_lintegral_swap`) against the continuous adversary
+distribution `advMeasure B` with density `(1 / B) * exp (-x / B)` on `[0, B]` plus a point mass
+`exp (-1)` at `2 * B`: every buy time `t ≥ 0` incurs expected cost at least `B`
+(`le_lintegral_advMeasure_continuousCost`), while the expected offline optimum is
+`B * (1 - exp (-1))` (`lintegral_advMeasure_continuousOpt`).
 
 ## Main definitions
 
@@ -54,14 +55,15 @@ the expected offline optimum is `B * (1 - exp (-1))` (`lintegral_advMeasure_cont
 * `SkiRental.continuousOpt`: offline optimum `min x B`.
 * `SkiRental.buyDensity`, `SkiRental.buyMeasure`: the optimal buy-time density and probability
   measure on `[0, B]`.
-* `SkiRental.advDensity`, `SkiRental.advMeasure`: the matching oblivious adversary distribution on
-  `[0, ∞)`.
+* `SkiRental.advMeasure`: the matching oblivious adversary distribution on `[0, ∞)`.
 
 ## Main results
 
 * `continuousOpt_le_continuousCost`, `exists_continuousCost_eq_continuousOpt`: `min x B` is the
   offline optimum over all buy times `t ≥ 0`.
 * `continuousCost_breakEven_le`: deterministic break-even (`t = B`) is `2`-competitive.
+* `integrable_continuousCost`: `continuousCost B · x` is integrable under every finite measure on
+  `[0, ∞)`.
 * `integral_buyDensity`, `isProbabilityMeasure_buyMeasure`, `buyMeasure_Iio_zero`: `buyMeasure B`
   is a probability measure supported on `[0, ∞)`.
 * `integral_buyDensity_mul_continuousCost`, `lintegral_buyMeasure_continuousCost`,
@@ -102,6 +104,7 @@ rent for `x` if `x ≤ B`, or buy immediately at `t = 0` for `B` if `B ≤ x`. -
 abbrev continuousOpt (B x : ℝ) : ℝ :=
   min x B
 
+/-- Continuous-time ski-rental cost is nonnegative whenever `B`, `t`, and `x` are nonnegative. -/
 theorem continuousCost_nonneg {B t x : ℝ} (hB : 0 ≤ B) (ht : 0 ≤ t) (hx : 0 ≤ x) :
     0 ≤ continuousCost B t x := by
   unfold continuousCost
@@ -230,6 +233,7 @@ private theorem lintegral_withDensity_Icc_eq_ofReal_intervalIntegral {B : ℝ} (
 noncomputable def buyDensity (B t : ℝ) : ℝ :=
   Real.exp (t / B) / (B * (Real.exp 1 - 1))
 
+/-- `buyDensity B` is strictly positive everywhere whenever `0 < B`. -/
 theorem buyDensity_pos {B : ℝ} (hB : 0 < B) (t : ℝ) : 0 < buyDensity B t :=
   div_pos (Real.exp_pos _) (mul_pos hB (sub_pos.mpr (Real.one_lt_exp_iff.mpr one_pos)))
 
@@ -345,19 +349,22 @@ theorem buyMeasure_Iio_zero (B : ℝ) : buyMeasure B (Set.Iio 0) = 0 := by
     Set.disjoint_iff_inter_eq_empty.mp (Set.disjoint_left.mpr fun _ h1 h2 => not_lt_of_ge h2.1 h1)
   rw [hdisj, Measure.restrict_empty, lintegral_zero_measure]
 
-/-- `continuousCost B · x` is integrable under `buyMeasure B` for every `0 < B` and `x`. -/
-theorem integrable_continuousCost_buyMeasure {B : ℝ} (hB : 0 < B) (x : ℝ) :
-    Integrable (fun t => continuousCost B t x) (buyMeasure B) := by
-  rw [buyMeasure, integrable_withDensity_iff_integrable_smul'
-    (continuous_buyDensity B).measurable.ennreal_ofReal
-    (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)]
-  have h_eq : (fun t => (ENNReal.ofReal (buyDensity B t)).toReal • continuousCost B t x) =
-      fun t => buyDensity B t * continuousCost B t x := by
-    ext t
-    rw [ENNReal.toReal_ofReal (buyDensity_pos hB t).le, smul_eq_mul]
-  rw [h_eq]
-  have hint := (intervalIntegrable_buyDensity_mul_continuousCost (x := x) hB).1
-  exact hint.congr_set_ae Ioc_ae_eq_Icc.symm
+/-- For every fixed `B` and `x`, `t ↦ continuousCost B t x` is bounded by `|x| + |B|` on `[0, ∞)`,
+so it is integrable under every finite measure `μ` supported on `[0, ∞)`. -/
+theorem integrable_continuousCost {B : ℝ} {μ : Measure ℝ} [IsFiniteMeasure μ]
+    (hμ : μ (Set.Iio 0) = 0) (x : ℝ) :
+    Integrable (fun t => continuousCost B t x) μ := by
+  refine Integrable.of_bound (measurable_continuousCost_left B x).aestronglyMeasurable
+    (|x| + |B|) ((ae_nonneg_of_Iio_zero hμ).mono fun t ht => ?_)
+  rw [Real.norm_eq_abs, continuousCost]
+  split_ifs with h
+  · linarith [abs_nonneg B]
+  · have htx : t ≤ x := le_of_not_gt h
+    have hx0 : 0 ≤ x := ht.trans htx
+    calc |t + B| ≤ |t| + |B| := abs_add_le t B
+      _ = t + |B| := by rw [abs_of_nonneg ht]
+      _ ≤ x + |B| := by linarith
+      _ = |x| + |B| := by rw [abs_of_nonneg hx0]
 
 /-- Exact expected cost of `buyMeasure B` as an extended-real Lebesgue integral. -/
 theorem lintegral_buyMeasure_continuousCost {B x : ℝ} (hB : 0 < B) (hx : 0 ≤ x) :
@@ -374,10 +381,12 @@ theorem lintegral_buyMeasure_continuousCost {B x : ℝ} (hB : 0 < B) (hx : 0 ≤
 theorem integral_buyMeasure_continuousCost {B x : ℝ} (hB : 0 < B) (hx : 0 ≤ x) :
     ∫ t, continuousCost B t x ∂(buyMeasure B) =
       (Real.exp 1 / (Real.exp 1 - 1)) * continuousOpt B x := by
+  have : IsProbabilityMeasure (buyMeasure B) := isProbabilityMeasure_buyMeasure hB
   have hnn : 0 ≤ᵐ[buyMeasure B] fun t => continuousCost B t x :=
     (ae_nonneg_of_Iio_zero (buyMeasure_Iio_zero B)).mono fun t ht =>
       continuousCost_nonneg hB.le ht hx
-  have hof := ofReal_integral_eq_lintegral_ofReal (integrable_continuousCost_buyMeasure hB x) hnn
+  have hof := ofReal_integral_eq_lintegral_ofReal
+    (integrable_continuousCost (buyMeasure_Iio_zero B) x) hnn
   rw [lintegral_buyMeasure_continuousCost hB hx] at hof
   have hrhs_nn : 0 ≤ (Real.exp 1 / (Real.exp 1 - 1)) * continuousOpt B x :=
     mul_nonneg (div_nonneg (Real.exp_pos 1).le
@@ -388,8 +397,7 @@ theorem integral_buyMeasure_continuousCost {B x : ℝ} (hB : 0 < B) (hx : 0 ≤ 
 /-! ### Matching continuous Yao adversary and lower bound -/
 
 /-- Continuous adversary density `(1 / B) * exp (-x / B)` on `[0, B]`. -/
-@[expose]
-noncomputable def advDensity (B x : ℝ) : ℝ :=
+private noncomputable def advDensity (B x : ℝ) : ℝ :=
   Real.exp (-x / B) / B
 
 private theorem advDensity_nonneg {B : ℝ} (hB : 0 < B) (x : ℝ) : 0 ≤ advDensity B x :=
@@ -583,19 +591,19 @@ theorem exp_div_exp_sub_one_le_of_continuous_competitive {B : ℝ} {c : ℝ≥0�
   rw [hratio]
   exact ENNReal.div_le_of_le_mul hbound
 
-/-- Bochner-integral corollary of `exp_div_exp_sub_one_le_of_continuous_competitive`: for any
-probability measure `μ` on `[0, ∞)` with finite expected cost on every duration `x ≥ 0`, if
-`∫ t, continuousCost B t x ∂μ ≤ c * continuousOpt B x` for all `x ≥ 0`, then `e / (e - 1) ≤ c`. -/
+/-- Bochner-integral corollary of `exp_div_exp_sub_one_le_of_continuous_competitive`: for every
+purchase price `B > 0` and every Borel probability measure `μ` on `[0, ∞)` (`μ (Set.Iio 0) = 0`),
+if `∫ t, continuousCost B t x ∂μ ≤ c * continuousOpt B x` for all `x ≥ 0`, then `e / (e - 1) ≤ c`.
+Integrability of `continuousCost B · x` holds unconditionally by `integrable_continuousCost`. -/
 theorem exp_div_exp_sub_one_le_of_continuous_competitive_real {B c : ℝ} (hB : 0 < B)
     (μ : Measure ℝ) [IsProbabilityMeasure μ] (hμ : μ (Set.Iio 0) = 0)
-    (hint : ∀ x ≥ 0, Integrable (fun t => continuousCost B t x) μ)
     (hcomp : ∀ x ≥ 0, ∫ t, continuousCost B t x ∂μ ≤ c * continuousOpt B x) :
     Real.exp 1 / (Real.exp 1 - 1) ≤ c := by
   have hle := exp_div_exp_sub_one_le_of_continuous_competitive (c := ENNReal.ofReal c) hB μ hμ
     fun x hx => by
       have hnn : 0 ≤ᵐ[μ] fun t => continuousCost B t x :=
         (ae_nonneg_of_Iio_zero hμ).mono fun t ht => continuousCost_nonneg hB.le ht hx
-      rw [← ofReal_integral_eq_lintegral_ofReal (hint x hx) hnn,
+      rw [← ofReal_integral_eq_lintegral_ofReal (integrable_continuousCost hμ x) hnn,
         ← ENNReal.ofReal_mul' (le_min hx hB.le)]
       exact ENNReal.ofReal_le_ofReal (hcomp x hx)
   have he_pos : 0 < Real.exp 1 / (Real.exp 1 - 1) :=
