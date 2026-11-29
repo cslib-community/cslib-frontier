@@ -80,13 +80,8 @@ theorem exists_edge_bound_arithmeticAmplify :
     unfold arithmeticAmplify
     exact length_edges_amplifyIter _ _ _ _ _ _
   rw [ha]
-  rcases eq_or_ne g.edges.length 0 with h | h
-  · simp [h]
-  · rw [pow_succ, ← Nat.mul_assoc]
-    exact Nat.mul_le_mul
-      ((Nat.pow_clog_le_pow_clog_mul_pow_clog (by decide : 1 < 2) a h).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_succ _) d)))
-      (Nat.le_succ _)
+  exact (Nat.pow_clog_mul_le (by decide : 1 < 2) a g.edges.length).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_succ _) _))
 
 private theorem isPolyTime_arithmeticRounds {Input : Type} {input : Input ↪ List Bool}
     {graph : Input → Graph Constraint} {rounds : Input → ℕ}
