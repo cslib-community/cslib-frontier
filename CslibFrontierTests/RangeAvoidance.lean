@@ -36,6 +36,33 @@ private theorem emptyRel_mem_TFNP : emptyRel ∈ TFNP encBits :=
 example : emptyRel ∈ TFSigma2P encBits :=
   TFNP_subset_TFSigma2P emptyRel_mem_TFNP
 
+/-! ### Circuit-contract negative regressions on mismatched codes -/
+
+/-- An empty output list with declared `outputLen = 2` violates the circuit contract and is
+rejected as an invalid `RangeAvoidanceData` record. -/
+example : ¬(RangeAvoidanceData.mk 1 2 ([], [])).IsValid := by
+  intro ⟨_, hcode⟩
+  rw [Circuit.isSome_ofCode_iff] at hcode
+  simp at hcode
+
+/-- A circuit code with only one output wire for declared `outputLen = 2` is rejected. -/
+example : ¬(RangeAvoidanceData.mk 1 2 ([], [0])).IsValid := by
+  intro ⟨_, hcode⟩
+  rw [Circuit.isSome_ofCode_iff] at hcode
+  simp at hcode
+
+/-- A circuit code referencing an out-of-range output wire is rejected. -/
+example : ¬(RangeAvoidanceData.mk 1 2 ([], [0, 2])).IsValid := by
+  intro ⟨_, hcode⟩
+  rw [Circuit.isSome_ofCode_iff] at hcode
+  have hlt := hcode.2.2 2 (by simp)
+  simp at hlt
+
+/-- A non-stretching circuit (`inputLen = outputLen = 2`) is rejected. -/
+example : ¬(RangeAvoidanceData.mk 2 2 ([], [0, 1])).IsValid := by
+  intro ⟨hstretch, _⟩
+  simp at hstretch
+
 /-! ### Concrete stretching De Morgan circuit (`1` input, `2` outputs) -/
 
 /-- The stretching circuit `x ↦ (x, ¬x)` from `{0, 1} ^ 1` to `{0, 1} ^ 2`. Its range is

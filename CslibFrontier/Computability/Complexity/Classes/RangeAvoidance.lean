@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 public import CslibFrontier.Computability.Complexity.Classes.TFSigma2P
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
 
@@ -22,6 +23,13 @@ total search problem: given a stretching Boolean circuit `C : {0, 1} ^ n → {0,
 pigeonhole principle (`2 ^ n < 2 ^ m`), and verifying a candidate `y` requires checking
 `C(u) ≠ y` for all `n`-bit inputs `u`, placing `RangeAvoidance` in `TFΣ₂^P`
 [Korten, Section 2, Observation 1][Korten2021].
+
+Admitted instances (`Cslib.Complexity.RangeAvoidanceInstance`) are encoded as the validity subtype
+of `Cslib.Complexity.RangeAvoidanceData` enforcing both `inputLen < outputLen` and the exact De
+Morgan circuit contract (`Circuit.ofCode inputLen outputLen code` is `some`), so every admitted
+instance decodes to a well-formed De Morgan circuit with exactly `inputLen` inputs and `outputLen`
+outputs (`Cslib.Complexity.RangeAvoidanceInstance.toCircuit`,
+`Cslib.Complexity.RangeAvoidance_iff_toCircuit`) without silent padding of malformed codes.
 
 The class **`APEPP`** (*Abundant Polynomial Empty Pigeonhole Principle*) consists of the search
 problems polynomial-time search-reducible to `RangeAvoidance`
@@ -37,11 +45,14 @@ No algorithmic upper bound (`APEPP ⊆ FPSearch`) or circuit lower bound is clai
 
 * `Cslib.Complexity.avoidRel`: the generic range-avoidance search relation for a family of maps
   `F : α × List Bool → List Bool` from `{0, 1} ^ (n a)` to `{0, 1} ^ (m a)`.
-* `Cslib.Complexity.RangeAvoidanceInstance`: admitted stretching De Morgan circuit instances with
-  named fields `inputLen`, `outputLen`, `stretching : inputLen < outputLen`, and `code`.
-* `Cslib.Complexity.encRangeAvoidance`: explicit binary encoding of `RangeAvoidanceInstance`.
-* `Cslib.Complexity.RangeAvoidanceInstance.ofCircuit`: constructor from a typed stretching
-  De Morgan circuit `Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature n m`.
+* `Cslib.Complexity.RangeAvoidanceData`, `Cslib.Complexity.encRangeAvoidanceData`: raw named-field
+  data `(inputLen, outputLen, code)` and its `enc_structure` binary encoding.
+* `Cslib.Complexity.RangeAvoidanceData.IsValid`, `Cslib.Complexity.RangeAvoidanceInstance`,
+  `Cslib.Complexity.encRangeAvoidance`: admitted stretching De Morgan circuit instances enforcing
+  `inputLen < outputLen` and exact `Circuit.ofCode` well-formedness.
+* `Cslib.Complexity.RangeAvoidanceInstance.toCircuit`,
+  `Cslib.Complexity.RangeAvoidanceInstance.ofCircuit`: round-trip bridge with typed stretching
+  De Morgan circuits `Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature n m`.
 * `Cslib.Complexity.RangeAvoidance`: the canonical circuit-presented range-avoidance search
   problem (`Empty` in [Korten][Korten2021]).
 * `Cslib.Complexity.APEPP`: search problems polynomial-time search-reducible to `RangeAvoidance`.
@@ -55,8 +66,9 @@ No algorithmic upper bound (`APEPP ⊆ FPSearch`) or circuit lower bound is clai
 * `Cslib.Complexity.isTotalSearch_RangeAvoidance`: `RangeAvoidance` is a total search problem.
 * `Cslib.Complexity.RangeAvoidance_mem_TFSigma2P`: `RangeAvoidance ∈ TFSigma2P`
   [Korten, Section 2, Observation 1][Korten2021].
-* `Cslib.Complexity.RangeAvoidance_ofCircuit_iff`: characterization on typed stretching De Morgan
-  circuits via `Cslib.Circuits.Circuit.eval`.
+* `Cslib.Complexity.RangeAvoidance_iff_toCircuit`, `Cslib.Complexity.RangeAvoidance_ofCircuit_iff`:
+  characterization via `Cslib.Circuits.Circuit.eval` on every admitted instance and on typed
+  stretching De Morgan circuits.
 * `Cslib.Complexity.SearchReducible.mem_APEPP`, `Cslib.Complexity.RangeAvoidance_mem_APEPP`,
   `Cslib.Complexity.APEPP.isTotalSearch`, `Cslib.Complexity.RangeAvoidance_searchComplete_APEPP`:
   closure, totality, and completeness of `RangeAvoidance` for `APEPP`.
@@ -144,81 +156,103 @@ theorem avoidRel_mem_TFSigma2P {enc : α ↪ List Bool} {n m : α → ℕ}
 
 /-! ### Circuit-presented Range Avoidance (`Empty`) -/
 
-/-- An admitted instance of circuit **Range Avoidance** (`Empty` in
-[Korten, Section 2, Definition 3][Korten2021]): a stretching De Morgan circuit code with
-`inputLen < outputLen`. -/
-structure RangeAvoidanceInstance where
+/-- Raw data fields of a circuit range-avoidance instance: input width, output width, and De Morgan
+circuit code. -/
+structure RangeAvoidanceData where
   /-- The input bit-length `n`. -/
   inputLen : ℕ
   /-- The output bit-length `m`. -/
   outputLen : ℕ
-  /-- The stretching condition `n < m`. -/
-  stretching : inputLen < outputLen
-  /-- The De Morgan circuit code presenting `{0, 1} ^ inputLen → {0, 1} ^ outputLen`. -/
+  /-- The De Morgan circuit code. -/
   code : CircuitCode
 
-/-- Explicit binary encoding of `RangeAvoidanceInstance`: `inputLen` in unary, `outputLen` in
-unary, and `code` via `Cslib.Circuits.Boolean.encCode`. -/
-def encRangeAvoidance : RangeAvoidanceInstance ↪ List Bool where
-  toFun a := encPair encUnary (encPair encUnary encCode) (a.inputLen, a.outputLen, a.code)
-  inj' a b h := by
-    have h' := (encPair encUnary (encPair encUnary encCode)).injective h
-    cases a
-    cases b
-    simp only [Prod.mk.injEq] at h'
-    rcases h' with ⟨rfl, rfl, rfl⟩
-    rfl
+/-- Structure encoding of `RangeAvoidanceData`: `inputLen` in unary, `outputLen` in unary, and
+`code` via `Cslib.Circuits.Boolean.encCode`. -/
+enc_structure encRangeAvoidanceData : RangeAvoidanceData where
+  inputLen : encUnary, outputLen : encUnary, code : encCode
 
-private theorem computableInPolyTime_toTriple :
-    ComputableInPolyTime
-      (fun a : RangeAvoidanceInstance => (a.inputLen, a.outputLen, a.code))
-      encRangeAvoidance (encPair encUnary (encPair encUnary encCode)) :=
+/-- Validity contract of [Korten, Section 2, Definition 3][Korten2021]: `inputLen < outputLen` and
+`code` decodes to a well-formed De Morgan circuit with exactly `inputLen` inputs and `outputLen`
+outputs. -/
+def RangeAvoidanceData.IsValid (d : RangeAvoidanceData) : Prop :=
+  d.inputLen < d.outputLen ∧
+    (Circuit.ofCode d.inputLen d.outputLen d.code :
+      Option (Circuit signature d.inputLen d.outputLen)).isSome
+
+/-- An admitted instance of circuit **Range Avoidance** (`Empty` in
+[Korten, Section 2, Definition 3][Korten2021]): a `RangeAvoidanceData` record satisfying both
+`inputLen < outputLen` and exact `Circuit.ofCode` well-formedness. -/
+abbrev RangeAvoidanceInstance : Type := {d : RangeAvoidanceData // d.IsValid}
+
+/-- Explicit binary encoding of admitted `RangeAvoidanceInstance` values as the subtype
+restriction of `encRangeAvoidanceData`. -/
+def encRangeAvoidance : RangeAvoidanceInstance ↪ List Bool where
+  toFun a := encRangeAvoidanceData a.val
+  inj' _ _ h := Subtype.val_injective (encRangeAvoidanceData.injective h)
+
+@[fun_prop]
+theorem computableInPolyTime_RangeAvoidanceInstance_val :
+    ComputableInPolyTime (Subtype.val : RangeAvoidanceInstance → RangeAvoidanceData)
+      encRangeAvoidance encRangeAvoidanceData :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
-@[fun_prop]
-theorem computableInPolyTime_RangeAvoidanceInstance_inputLen :
-    ComputableInPolyTime RangeAvoidanceInstance.inputLen encRangeAvoidance encUnary :=
-  (ComputableInPolyTime.fst encUnary (encPair encUnary encCode)).comp
-    computableInPolyTime_toTriple
+/-- Decode an admitted `RangeAvoidanceInstance` to its typed stretching De Morgan circuit. -/
+def RangeAvoidanceInstance.toCircuit (a : RangeAvoidanceInstance) :
+    Circuit signature a.val.inputLen a.val.outputLen :=
+  (Circuit.ofCode a.val.inputLen a.val.outputLen a.val.code).get a.property.2
 
-@[fun_prop]
-theorem computableInPolyTime_RangeAvoidanceInstance_outputLen :
-    ComputableInPolyTime RangeAvoidanceInstance.outputLen encRangeAvoidance encUnary :=
-  ((ComputableInPolyTime.fst encUnary encCode).comp
-    (ComputableInPolyTime.snd encUnary (encPair encUnary encCode))).comp
-    computableInPolyTime_toTriple
+/-- The code of `a.toCircuit` recovers `a.val.code` identically. -/
+@[simp]
+theorem RangeAvoidanceInstance.code_toCircuit (a : RangeAvoidanceInstance) :
+    a.toCircuit.code = a.val.code :=
+  Circuit.code_of_ofCode_eq_some (Option.get_mem a.property.2)
 
-@[fun_prop]
-theorem computableInPolyTime_RangeAvoidanceInstance_code :
-    ComputableInPolyTime RangeAvoidanceInstance.code encRangeAvoidance encCode :=
-  ((ComputableInPolyTime.snd encUnary encCode).comp
-    (ComputableInPolyTime.snd encUnary (encPair encUnary encCode))).comp
-    computableInPolyTime_toTriple
-
-/-- Construct a `RangeAvoidanceInstance` from a typed stretching De Morgan circuit. -/
+/-- Construct an admitted `RangeAvoidanceInstance` from a typed stretching De Morgan circuit. -/
 def RangeAvoidanceInstance.ofCircuit {n m : ℕ} (h : n < m)
-    (c : Circuit signature n m) : RangeAvoidanceInstance where
-  inputLen := n
-  outputLen := m
-  stretching := h
-  code := c.code
+    (c : Circuit signature n m) : RangeAvoidanceInstance :=
+  ⟨⟨n, m, c.code⟩, h, by simp⟩
 
-/-- **Range Avoidance** (`Empty` in [Korten, Section 2, Definition 3][Korten2021]): given a
-stretching De Morgan circuit instance `a` with `a.inputLen < a.outputLen`, find an
-`a.outputLen`-bit string outside the range of `evalCircuitCode a.outputLen a.code` on
-`{0, 1} ^ a.inputLen`. -/
+@[simp]
+theorem RangeAvoidanceInstance.toCircuit_ofCircuit {n m : ℕ} (h : n < m)
+    (c : Circuit signature n m) :
+    (RangeAvoidanceInstance.ofCircuit h c).toCircuit = c := by
+  simp [RangeAvoidanceInstance.toCircuit, RangeAvoidanceInstance.ofCircuit]
+
+/-- **Range Avoidance** (`Empty` in [Korten, Section 2, Definition 3][Korten2021]): given an
+admitted stretching De Morgan circuit instance `a`, find an `a.val.outputLen`-bit string outside
+the range of `evalCircuitCode a.val.outputLen a.val.code` on `{0, 1} ^ a.val.inputLen`. -/
 def RangeAvoidance : RangeAvoidanceInstance → List Bool → Prop :=
-  avoidRel RangeAvoidanceInstance.inputLen RangeAvoidanceInstance.outputLen
-    fun p => evalCircuitCode p.1.outputLen p.1.code p.2
+  avoidRel (fun a => a.val.inputLen) (fun a => a.val.outputLen)
+    fun p => evalCircuitCode p.1.val.outputLen p.1.val.code p.2
 
 /-- `RangeAvoidance` is a total search problem. -/
 theorem isTotalSearch_RangeAvoidance : IsTotalSearch RangeAvoidance :=
-  isTotalSearch_avoidRel RangeAvoidanceInstance.stretching
+  isTotalSearch_avoidRel fun a => a.property.1
 
 /-- **Observation 1 of [Korten, Section 2][Korten2021]**: `RangeAvoidance ∈ TFΣ₂^P`. -/
 theorem RangeAvoidance_mem_TFSigma2P : RangeAvoidance ∈ TFSigma2P encRangeAvoidance :=
-  avoidRel_mem_TFSigma2P (by fun_prop) (by fun_prop) (by fun_prop)
-    RangeAvoidanceInstance.stretching
+  avoidRel_mem_TFSigma2P (by fun_prop) (by fun_prop) (by fun_prop) fun a => a.property.1
+
+/-- Every admitted `RangeAvoidanceInstance` evaluates exactly according to its decoded De Morgan
+circuit `a.toCircuit`, with no padding of mismatched output lists. -/
+theorem RangeAvoidance_iff_toCircuit (a : RangeAvoidanceInstance) (y : List Bool) :
+    RangeAvoidance a y ↔
+      y.length = a.val.outputLen ∧
+        ∀ x : Fin a.val.inputLen → Bool, List.ofFn (a.toCircuit.eval interpretation x) ≠ y := by
+  have hcode : a.val.code = a.toCircuit.code := a.code_toCircuit.symm
+  constructor
+  · rintro ⟨hlen, hne⟩
+    refine ⟨hlen, fun x => ?_⟩
+    have h' := hne (List.ofFn x) List.length_ofFn
+    simpa only [hcode, evalCircuitCode_code] using h'
+  · rintro ⟨hlen, hne⟩
+    refine ⟨hlen, fun u hu => ?_⟩
+    let x : Fin a.val.inputLen → Bool := fun i => u[i.val]'(i.isLt.trans_eq hu.symm)
+    have hx : List.ofFn x = u :=
+      List.ext_getElem (by simp [hu]) fun i _ _ => by simp [x]
+    dsimp only
+    rw [← hx, hcode, evalCircuitCode_code]
+    exact hne x
 
 /-- On a typed stretching De Morgan circuit `c : Circuit signature n m`, `RangeAvoidance` asks for
 an `m`-bit string outside the range of `c.eval interpretation`. -/
@@ -226,20 +260,8 @@ theorem RangeAvoidance_ofCircuit_iff {n m : ℕ} (h : n < m) (c : Circuit signat
     (y : List Bool) :
     RangeAvoidance (RangeAvoidanceInstance.ofCircuit h c) y ↔
       y.length = m ∧ ∀ x : Fin n → Bool, List.ofFn (c.eval interpretation x) ≠ y := by
-  constructor
-  · rintro ⟨hlen, hne⟩
-    refine ⟨hlen, fun x => ?_⟩
-    have h' := hne (List.ofFn x) List.length_ofFn
-    simpa only [RangeAvoidanceInstance.ofCircuit, evalCircuitCode, evalCircuitOutputs_code,
-      padBits_of_length_eq List.length_ofFn] using h'
-  · rintro ⟨hlen, hne⟩
-    refine ⟨hlen, fun u hu => ?_⟩
-    let x : Fin n → Bool := fun i => u[i.val]'(i.isLt.trans_eq hu.symm)
-    have hx : List.ofFn x = u :=
-      List.ext_getElem (by simp [RangeAvoidanceInstance.ofCircuit, hu]) fun i _ _ => by simp [x]
-    rw [← hx]
-    simpa only [RangeAvoidanceInstance.ofCircuit, evalCircuitCode, evalCircuitOutputs_code,
-      padBits_of_length_eq List.length_ofFn] using hne x
+  rw [RangeAvoidance_iff_toCircuit, RangeAvoidanceInstance.toCircuit_ofCircuit]
+  rfl
 
 /-! ### `APEPP` -/
 
