@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -55,14 +56,9 @@ open scoped ENNReal
 /-- A constant Boolean distribution is at statistical distance `1 / 2` from uniform on `Bool`. -/
 private theorem dist_pure_bool_uniform (b : Bool) :
     dist (PMF.pure b) (PMF.uniformOfFintype Bool) = 1 / 2 := by
-  have hsum := sum_min_toReal (PMF.pure b) (PMF.uniformOfFintype Bool)
-  have hmin : (∑ x : Bool, min ((PMF.pure b) x).toReal
-      ((PMF.uniformOfFintype Bool) x).toReal) = 1 / 2 := by
-    rw [Fintype.sum_bool]
-    cases b <;>
-      simp [PMF.pure_apply, PMF.uniformOfFintype_apply, ENNReal.toReal_inv] <;>
-      norm_num
-  linarith
+  rw [PMF.dist_pure_left, PMF.uniformOfFintype_apply, Fintype.card_bool,
+    Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  norm_num
 
 /-- Any `(k₁, k₂, ε)` two-source extractor with `ε < 1 / 2` has no monochromatic rectangle `A × B`
 of sizes `2 ^ k₁ ≤ A.card` and `2 ^ k₂ ≤ B.card`. -/
@@ -132,35 +128,23 @@ theorem ramseyGraph_of_symm_twoSourceExtractor {V : Type*} [Finite V]
           ∑ x ∈ s, ∑ y ∈ s,
             if ext x y = !b then ((K : ℝ)⁻¹ * (K : ℝ)⁻¹) else 0 := by
         dsimp only [Pout]
-        rw [PMF.bind_apply, tsum_fintype,
-          ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-            (PMF.apply_ne_top _ _))]
-        calc (∑ x : V, (pS x * (pS.map fun y => ext x y) (!b)).toReal)
-            = ∑ x ∈ s, (pS x).toReal * ((pS.map fun y => ext x y) (!b)).toReal := by
-              rw [← Finset.sum_subset (Finset.subset_univ s)]
-              · refine Finset.sum_congr rfl fun x _ => ENNReal.toReal_mul
-              · intro x _ hx
-                simp [pS, PMF.uniformOfFinset_apply, hx]
-          _ = ∑ x ∈ s, ∑ y ∈ s,
-                if ext x y = !b then ((K : ℝ)⁻¹ * (K : ℝ)⁻¹) else 0 := by
-              refine Finset.sum_congr rfl fun x hx => ?_
-              rw [PMF.map_apply, tsum_fintype,
-                ENNReal.toReal_sum (fun _ _ => by
-                  split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top]),
-                Finset.mul_sum]
-              rw [← Finset.sum_subset (Finset.subset_univ s)]
-              · refine Finset.sum_congr rfl fun y hy => ?_
-                have hpSx : (pS x).toReal = (K : ℝ)⁻¹ := by
-                  simp [pS, PMF.uniformOfFinset_apply, hx, hcard]
-                have hpSy : (pS y).toReal = (K : ℝ)⁻¹ := by
-                  simp [pS, PMF.uniformOfFinset_apply, hy, hcard]
-                by_cases he : ext x y = (!b)
-                · rw [ite_eq_left he, ite_eq_left he.symm, hpSx, hpSy]
-                · have he' : (!b) ≠ ext x y := fun h => he h.symm
-                  rw [ite_eq_right he, ite_eq_right he', ENNReal.toReal_zero, mul_zero]
-              · intro y _ hy
-                have hpSy0 : pS y = 0 := by simp [pS, PMF.uniformOfFinset_apply, hy]
-                split_ifs <;> simp [hpSy0]
+        rw [PMF.bind_apply_toReal]
+        rw [← Finset.sum_subset (Finset.subset_univ s)]
+        · refine Finset.sum_congr rfl fun x hx => ?_
+          rw [PMF.map_apply_toReal, Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ s)]
+          · refine Finset.sum_congr rfl fun y hy => ?_
+            have hpSx : (pS x).toReal = (K : ℝ)⁻¹ := by
+              simp [pS, PMF.uniformOfFinset_apply, hx, hcard]
+            have hpSy : (pS y).toReal = (K : ℝ)⁻¹ := by
+              simp [pS, PMF.uniformOfFinset_apply, hy, hcard]
+            by_cases he : ext x y = (!b)
+            · simp [he, hpSx, hpSy]
+            · simp [he, Ne.symm he]
+          · intro y _ hy
+            have hpSy0 : (pS y).toReal = 0 := by simp [pS, PMF.uniformOfFinset_apply, hy]
+            simp [hpSy0]
+        · intro x _ hx
+          simp [pS, PMF.uniformOfFinset_apply, hx]
       rw [hPout_eq]
       calc ∑ x ∈ s, ∑ y ∈ s, (if ext x y = !b then (K : ℝ)⁻¹ * (K : ℝ)⁻¹ else 0)
           ≤ ∑ x ∈ s, ((K : ℝ)⁻¹ * (K : ℝ)⁻¹) := by
@@ -178,19 +162,11 @@ theorem ramseyGraph_of_symm_twoSourceExtractor {V : Type*} [Finite V]
             simp [Finset.sum_const, nsmul_eq_mul, hcard]
         _ = 1 / (K : ℝ) := by field_simp
     have hdist_lb : 1 / 2 - (Pout (!b)).toReal ≤ dist Pout (PMF.uniformOfFintype Bool) := by
-      have hsum := sum_min_toReal Pout (PMF.uniformOfFintype Bool)
-      have hmin_le : ∑ c : Bool, min (Pout c).toReal
-          ((PMF.uniformOfFintype Bool) c).toReal ≤ (Pout (!b)).toReal + 1 / 2 := by
-        rw [Fintype.sum_bool]
-        have hu (c : Bool) : ((PMF.uniformOfFintype Bool) c).toReal = 1 / 2 := by
-          simp [PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
-        rw [hu true, hu false]
-        cases b <;> simp only [Bool.not_true, Bool.not_false]
-        · linarith [min_le_left (Pout true).toReal (1 / 2),
-            min_le_right (Pout false).toReal (1 / 2)]
-        · linarith [min_le_right (Pout true).toReal (1 / 2),
-            min_le_left (Pout false).toReal (1 / 2)]
-      linarith
+      rw [PMF.dist_uniformOfFintype_bool]
+      have hsum : (Pout true).toReal + (Pout false).toReal = 1 := by
+        simpa [Fintype.sum_bool] using sum_toReal Pout
+      cases b <;> simp only [Bool.not_true, Bool.not_false] <;>
+        cases abs_cases ((Pout true).toReal - 1 / 2) <;> linarith
     linarith
   constructor
   · intro s hs
