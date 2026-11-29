@@ -37,11 +37,12 @@ bound (5.15). For the upper half, the weight at level `k = 2j + 1` is `(π/2) n 
 its limit, with `c_a = C(2a, a)/4^a`; Wallis's product gives `c_a² ≤ 1/(πa)`, so for `k < n/2` the
 weight is at most `(1 + 2k/n)` times its limit (`BitString.levelWeight_signVal_majority_le`).
 The same Wallis bounds place the limit between `(2/π)^(3/2) k^(-3/2)` and `(1 + 1/k)` times it
-(`BitString.two_div_pi_mul_centralBinom_div_mem_Icc`, Exercise 5.27(a)), so for `n ≥ 2k²` the weight
+(`Real.two_div_pi_mul_centralBinom_div_mem_Icc`, Exercise 5.27(a)), so for `n ≥ 2k²` the weight
 is `(2/π)^(3/2) k^(-3/2) (1 ± O(1/k))` (`BitString.levelWeight_signVal_majority_mem_Icc`, the first
 statement of Corollary 5.23). The limits sum to `(2/π) arcsin 1 = 1`, and their tail above `k`
-telescopes to `(2/π)^(3/2) k^(-1/2) (1 ± O(1/k))`, which gives the weight above level `k`
-(`BitString.sum_Ioc_levelWeight_signVal_majority_le`,
+telescopes to `(2/π)^(3/2) k^(-1/2) (1 ± O(1/k))`
+(`Real.one_sub_sum_two_div_pi_mul_centralBinom_div_mem_Icc`), which gives the weight above level
+`k` (`BitString.sum_Ioc_levelWeight_signVal_majority_le`,
 `BitString.le_sum_Ioc_levelWeight_signVal_majority`, the second statement) and the concentration of
 the spectrum up to degree `8/(π³ε²) + O(1)` (`BitString.sum_fourierCoeff_sq_signVal_majority_le`).
 
@@ -67,8 +68,6 @@ proves Theorem 5.22 directly); no central limit theorem is used.
 * `Cslib.BitString.tendsto_levelWeight_signVal_majority`: the limit in Theorem 5.22.
 * `Cslib.BitString.le_levelWeight_signVal_majority`,
   `Cslib.BitString.levelWeight_signVal_majority_le`: the error bound (5.15) of Theorem 5.22.
-* `Cslib.BitString.two_div_pi_mul_centralBinom_div_mem_Icc`: the limiting weights are
-  `(2/π)^(3/2) k^(-3/2) (1 + O(1/k))` (Exercise 5.27(a)).
 * `Cslib.BitString.levelWeight_signVal_majority_mem_Icc`: the first statement of Corollary 5.23.
 * `Cslib.BitString.sum_Ioc_levelWeight_signVal_majority_le`,
   `Cslib.BitString.le_sum_Ioc_levelWeight_signVal_majority`: the second statement of
@@ -109,16 +108,10 @@ private theorem levelWeight_one_signVal_majority (m : ℕ) :
     levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) = (Real.Wallis.W m)⁻¹ := by
   have h := levelWeight_signVal_majority_of_odd m 0
   simp only [mul_zero, zero_add, Nat.choose_zero_right, Nat.cast_one, Nat.choose_one_right,
-    div_one, one_mul] at h
-  rw [h, Real.Wallis.W_eq_factorial_ratio, Nat.cast_choose ℝ (by omega : m ≤ 2 * m),
-    show 2 * m - m = m by omega]
-  have : (m.factorial : ℝ) ≠ 0 := by positivity
-  have : ((2 * m).factorial : ℝ) ≠ 0 := by positivity
-  have h4 : (4 : ℝ) ^ m = 2 ^ (2 * m) := by rw [pow_mul]; norm_num
-  rw [h4]
+    div_one, one_mul, ← Nat.centralBinom_eq_two_mul_choose] at h
+  rw [h, Real.Wallis.inv_W_eq]
   push_cast
-  field_simp
-  ring
+  rfl
 
 /-- From one odd level of majority to the next, the weight changes by the factor
 `(2m - 2j) (2j + 1)² / ((2j + 2)(2j + 3)(2m - 2j - 1))`. -/
@@ -183,13 +176,7 @@ theorem tendsto_levelWeight_signVal_majority (j : ℕ) :
       simpa using this
     have hlim : 2 / π * ((Nat.centralBinom (j + 1) : ℝ) / 4 ^ (j + 1) / (2 * (j + 1 : ℕ) + 1)) =
         2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) * c := by
-      have h' : ((j : ℝ) + 1) * Nat.centralBinom (j + 1) =
-          2 * (2 * j + 1) * Nat.centralBinom j := by
-        exact_mod_cast Nat.succ_mul_centralBinom_succ j
-      have hc' : (Nat.centralBinom (j + 1) : ℝ) =
-          2 * (2 * j + 1) * Nat.centralBinom j / (j + 1) := by
-        rw [← h']; field_simp
-      rw [hc', hc, pow_succ]
+      rw [centralBinom_div_four_pow_succ, hc]
       push_cast
       field_simp
       ring
@@ -253,36 +240,6 @@ private theorem levelWeight_signVal_majority_eq_mul (j r : ℕ) :
   have h8 : ((j + r).factorial : ℝ) ≠ 0 := by positivity
   push_cast
   field_simp
-
-/-- By Wallis's product, `(C(2a, a) / 4^a)² ≤ 1 / (π a)` for `a ≥ 1`. -/
-private theorem sq_centralBinom_div_four_pow_le {a : ℕ} (ha : 1 ≤ a) :
-    ((Nat.centralBinom a : ℝ) / 4 ^ a) ^ 2 ≤ 1 / (π * a) := by
-  have hle := Real.Wallis.le_W a
-  rw [Real.Wallis.W_eq_factorial_ratio] at hle
-  rw [Nat.centralBinom_eq_two_mul_choose, Nat.cast_choose ℝ (by omega : a ≤ 2 * a),
-    show 2 * a - a = a by omega]
-  have hf : (a.factorial : ℝ) ≠ 0 := by positivity
-  have hf2 : ((2 * a).factorial : ℝ) ≠ 0 := by positivity
-  have h4 : (4 : ℝ) ^ a = 2 ^ (2 * a) := by rw [pow_mul]; norm_num
-  rw [h4]
-  have ha' : (1 : ℝ) ≤ a := by exact_mod_cast ha
-  set X : ℝ := ((2 * a).factorial : ℝ)
-  set Y : ℝ := (a.factorial : ℝ)
-  have hX : 0 < X := by positivity
-  have hY : 0 < Y := by positivity
-  have hP : (0 : ℝ) < 2 ^ (2 * a) := by positivity
-  have h44 : (2 : ℝ) ^ (4 * a) = (2 ^ (2 * a)) ^ 2 := by rw [← pow_mul]; ring_nf
-  rw [h44] at hle
-  set P : ℝ := 2 ^ (2 * a)
-  -- cross-multiplied Wallis bound
-  have hcross : (2 * a + 1) ^ 2 * π * X ^ 2 ≤ (4 * a + 4) * P ^ 2 * Y ^ 4 := by
-    rw [div_mul_eq_mul_div, div_le_div_iff₀ (by positivity) (by positivity)] at hle
-    nlinarith [pi_pos]
-  rw [div_pow, div_pow, mul_pow, le_div_iff₀ (by positivity)]
-  rw [div_div, div_mul_eq_mul_div, div_le_one (by positivity)]
-  have hkey : a * (4 * a + 4) ≤ (2 * (a : ℝ) + 1) ^ 2 := by nlinarith
-  nlinarith [pi_pos, mul_le_mul_of_nonneg_right hkey (by positivity : (0 : ℝ) ≤ P ^ 2 * Y ^ 4),
-    mul_le_mul_of_nonneg_left hcross (by positivity : (0 : ℝ) ≤ a)]
 
 /-- [O'Donnell, Exercise 5.24][ODonnell2014]: `n⁴ ≤ (n + 2k)² (n - k)(n - 1)` for
 `1 ≤ k ≤ n/2`, that is, `n / √((n - k)(n - 1)) ≤ 1 + 2k/n`. -/
@@ -351,96 +308,13 @@ theorem levelWeight_signVal_majority_le {m j : ℕ} (h : 2 * (2 * j + 1) < 2 * m
         mul_le_mul_of_nonneg_right hA (by positivity)
     _ = _ := by rw [hn]; push_cast; ring
 
-/-- By Wallis's product, `(C(2a, a) / 4^a)² ≥ 2 / (π (2a + 1))`. -/
-private theorem two_div_le_sq_centralBinom_div_four_pow (a : ℕ) :
-    2 / (π * (2 * a + 1)) ≤ ((Nat.centralBinom a : ℝ) / 4 ^ a) ^ 2 := by
-  have hle := Real.Wallis.W_le a
-  rw [Real.Wallis.W_eq_factorial_ratio] at hle
-  rw [Nat.centralBinom_eq_two_mul_choose, Nat.cast_choose ℝ (by omega : a ≤ 2 * a),
-    show 2 * a - a = a by omega]
-  have h4 : (4 : ℝ) ^ a = 2 ^ (2 * a) := by rw [pow_mul]; norm_num
-  have h44 : (2 : ℝ) ^ (4 * a) = (2 ^ (2 * a)) ^ 2 := by rw [← pow_mul]; ring_nf
-  rw [h4]
-  rw [h44] at hle
-  have hX : (0 : ℝ) < ((2 * a).factorial : ℝ) := by positivity
-  have hY : (0 : ℝ) < (a.factorial : ℝ) := by positivity
-  have hP : (0 : ℝ) < 2 ^ (2 * a) := by positivity
-  have hpi := pi_pos
-  rw [div_le_iff₀ (by positivity)] at hle
-  have he : ((((2 * a).factorial : ℝ) / (a.factorial * a.factorial)) / 2 ^ (2 * a)) ^ 2 =
-      ((2 * a).factorial : ℝ) ^ 2 / ((a.factorial : ℝ) ^ 4 * (2 ^ (2 * a)) ^ 2) := by
-    field_simp
-  rw [he, div_le_div_iff₀ (by positivity) (by positivity)]
-  nlinarith
-
-/-- **The size of the limiting weights of majority** [O'Donnell, Exercise 5.27(a)][ODonnell2014]:
-for odd `k = 2j + 1`,
-`(2/π)^(3/2) k^(-3/2) ≤ [ρ^k] (2/π) arcsin ρ ≤ (2/π)^(3/2) k^(-3/2) (1 + 1/k)`, written with
-`(2/π)^(3/2) k^(-3/2) = (2/π) √(2/π) / (k √k)`. The book's upper factor is `1 + O(1/k)`. -/
-theorem two_div_pi_mul_centralBinom_div_mem_Icc (j : ℕ) :
-    2 / π * √(2 / π) / ((2 * j + 1) * √(2 * j + 1)) ≤
-        2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) ∧
-      2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) ≤
-        2 / π * √(2 / π) / ((2 * j + 1) * √(2 * j + 1)) * (1 + 1 / (2 * j + 1)) := by
-  set c : ℝ := (Nat.centralBinom j : ℝ) / 4 ^ j with hc
-  set k : ℝ := 2 * j + 1 with hk
-  have hpi := pi_pos
-  have hk1 : 1 ≤ k := by rw [hk]; linarith [(j.cast_nonneg : (0 : ℝ) ≤ j)]
-  have hc0 : 0 ≤ c := by positivity
-  have hsk : 0 < √k := Real.sqrt_pos.2 (by linarith)
-  have hs2 : 0 < √(2 / π) := Real.sqrt_pos.2 (by positivity)
-  -- `√(2/π) / √k ≤ c`
-  have hlow : √(2 / π) / √k ≤ c := by
-    rw [← Real.sqrt_div' _ (by linarith : (0 : ℝ) ≤ k), div_div]
-    exact Real.sqrt_le_iff.2
-      ⟨hc0, (two_div_le_sq_centralBinom_div_four_pow j).trans_eq (by rw [hc])⟩
-      |>.trans_eq' rfl
-  constructor
-  · calc 2 / π * √(2 / π) / (k * √k) = 2 / π * ((√(2 / π) / √k) / k) := by
-          field_simp
-      _ ≤ 2 / π * (c / k) := by gcongr
-  · rcases Nat.eq_zero_or_pos j with rfl | hj
-    · -- `k = 1`: `c = 1` and `1 ≤ 2 √(2/π)` since `π ≤ 8`
-      simp only [Nat.centralBinom_zero, Nat.cast_one, pow_zero, CharP.cast_eq_zero, mul_zero,
-        zero_add, div_self one_ne_zero] at hc hk
-      rw [hc, hk]
-      have h8 : 1 / 2 ≤ √(2 / π) := by
-        rw [Real.le_sqrt (by norm_num) (by positivity), le_div_iff₀ hpi]
-        nlinarith [pi_lt_four]
-      have h2 : 2 / π * 1 ≤ 2 / π * (√(2 / π) * 2) := by gcongr; linarith
-      have e1 : 2 / π * √(2 / π) / (1 * √1) * (1 + 1 / 1) = 2 / π * (√(2 / π) * 2) := by
-        rw [Real.sqrt_one]; ring
-      have e2 : 2 / π * ((1 : ℝ) / 1) = 2 / π * 1 := by ring
-      rw [e1, e2]
-      exact h2
-    · -- `c ≤ 1/√(π j) = √(2/π) / √(k - 1)`, and `√k ≤ (1 + 1/k) √(k - 1)`
-      have hj1 : (1 : ℝ) ≤ j := by exact_mod_cast hj
-      have hup : c ^ 2 ≤ 1 / (π * j) := sq_centralBinom_div_four_pow_le hj
-      have hkm : 0 < k - 1 := by rw [hk]; linarith
-      have hc' : c ≤ √(2 / π) / √(k - 1) := by
-        rw [← Real.sqrt_div' _ hkm.le]
-        refine Real.le_sqrt_of_sq_le (hup.trans_eq ?_)
-        rw [hk]; field_simp; ring
-      have hroot : √k ≤ (1 + 1 / k) * √(k - 1) := by
-        rw [← Real.sqrt_sq (by positivity : (0 : ℝ) ≤ 1 + 1 / k), ← Real.sqrt_mul (by positivity)]
-        refine Real.sqrt_le_sqrt ?_
-        have hk3 : 3 ≤ k := by rw [hk]; linarith
-        have he : (1 + 1 / k) ^ 2 * (k - 1) - k = (k ^ 2 - k - 1) / k ^ 2 := by
-          field_simp; ring
-        have : 0 ≤ (k ^ 2 - k - 1) / k ^ 2 := div_nonneg (by nlinarith) (by positivity)
-        linarith
-      have hsk1 : 0 < √(k - 1) := Real.sqrt_pos.2 hkm
-      calc 2 / π * (c / k) ≤ 2 / π * ((√(2 / π) / √(k - 1)) / k) := by gcongr
-        _ = 2 / π * √(2 / π) / (k * √k) * (√k / √(k - 1)) := by field_simp
-        _ ≤ 2 / π * √(2 / π) / (k * √k) * (1 + 1 / k) := by
-          gcongr
-          rw [div_le_iff₀ hsk1]; exact hroot
-
 /-- **The asymptotic level weights of majority** [O'Donnell, Corollary 5.23, first statement]
 [ODonnell2014]: for odd `k = 2j + 1` and `n = 2m + 1 ≥ 2k²`, the weight of majority of `n` bits at
 level `k` is `(2/π)^(3/2) k^(-3/2) (1 ± O(1/k))`: it lies between `(2/π)^(3/2) k^(-3/2)` and
-`(2/π)^(3/2) k^(-3/2) (1 + 1/k)²`. The second statement of the corollary, on `W^{>k}`, is not
-formalized. -/
+`(2/π)^(3/2) k^(-3/2) (1 + 1/k)²`. The second statement of the corollary, on `W^{>k}`, is
+`BitString.sum_Ioc_levelWeight_signVal_majority_le`,
+`BitString.le_sum_Ioc_levelWeight_signVal_majority`, and
+`BitString.sum_fourierCoeff_sq_signVal_majority_le`. -/
 theorem levelWeight_signVal_majority_mem_Icc {m j : ℕ} (h : 2 * (2 * j + 1) ^ 2 ≤ 2 * m + 1) :
     2 / π * √(2 / π) / ((2 * j + 1) * √(2 * j + 1)) ≤
         levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x)) ∧
@@ -467,69 +341,6 @@ theorem levelWeight_signVal_majority_mem_Icc {m j : ℕ} (h : 2 * (2 * j + 1) ^ 
 
 /-! ### The weight of majority above a level -/
 
-/-- `1/(x √x) ≤ 1/√(x - 2) - 1/√x` for `x ≥ 3`. -/
-private theorem inv_mul_sqrt_le_sub {x : ℝ} (hx : 3 ≤ x) :
-    1 / (x * √x) ≤ 1 / √(x - 2) - 1 / √x := by
-  have ha : 0 < √(x - 2) := Real.sqrt_pos.2 (by linarith)
-  have hb : 0 < √x := Real.sqrt_pos.2 (by linarith)
-  have ha2 : √(x - 2) ^ 2 = x - 2 := Real.sq_sqrt (by linarith)
-  have hb2 : √x ^ 2 = x := Real.sq_sqrt (by linarith)
-  have hab : √(x - 2) ≤ √x := Real.sqrt_le_sqrt (by linarith)
-  rw [div_sub_div _ _ ha.ne' hb.ne', div_le_div_iff₀ (by positivity) (by positivity)]
-  -- `a b ≤ x √x (√x - a)` where `√x - a = 2/(√x + a)`
-  have key : √(x - 2) * √x * (√x + √(x - 2)) ≤ 2 * (x * √x) := by nlinarith
-  have hdiff : (√x - √(x - 2)) * (√x + √(x - 2)) = 2 := by nlinarith
-  nlinarith [mul_pos ha hb]
-
-/-- `1/√x - 1/√(x + 2) ≤ 1/(x √x)` for `x > 0`. -/
-private theorem sub_le_inv_mul_sqrt {x : ℝ} (hx : 0 < x) :
-    1 / √x - 1 / √(x + 2) ≤ 1 / (x * √x) := by
-  have ha : 0 < √x := Real.sqrt_pos.2 hx
-  have hb : 0 < √(x + 2) := Real.sqrt_pos.2 (by linarith)
-  have ha2 : √x ^ 2 = x := Real.sq_sqrt hx.le
-  have hb2 : √(x + 2) ^ 2 = x + 2 := Real.sq_sqrt (by linarith)
-  have hab : √x ≤ √(x + 2) := Real.sqrt_le_sqrt (by linarith)
-  rw [div_sub_div _ _ ha.ne' hb.ne', div_le_div_iff₀ (by positivity) (by positivity)]
-  have hdiff : (√(x + 2) - √x) * (√(x + 2) + √x) = 2 := by nlinarith
-  have h1 : 2 * √x ^ 3 ≤ √x * √(x + 2) * (√(x + 2) + √x) := by nlinarith
-  have h2 : (√(x + 2) - √x) * √x ^ 3 * (√(x + 2) + √x) ≤
-      √x * √(x + 2) * (√(x + 2) + √x) := by
-    calc (√(x + 2) - √x) * √x ^ 3 * (√(x + 2) + √x)
-        = (√(x + 2) - √x) * (√(x + 2) + √x) * √x ^ 3 := by ring
-      _ = 2 * √x ^ 3 := by rw [hdiff]
-      _ ≤ _ := h1
-  have h3 := le_of_mul_le_mul_right h2 (by positivity)
-  rw [show x * √x = √x ^ 3 by rw [show √x ^ 3 = √x ^ 2 * √x by ring, ha2]]
-  nlinarith [h3]
-
-/-- `∑_{j ≤ J} 1/√(2j+1) ≤ √(2J+1)`. -/
-private theorem sum_one_div_sqrt_le (J : ℕ) :
-    ∑ j ∈ range (J + 1), 1 / √(2 * (j : ℝ) + 1) ≤ √(2 * J + 1) := by
-  induction J with
-  | zero => simp
-  | succ J ih =>
-    rw [sum_range_succ]
-    have hx : (0 : ℝ) < 2 * J + 1 := by positivity
-    have ha : 0 < √(2 * (J : ℝ) + 1) := Real.sqrt_pos.2 hx
-    have hb : 0 < √(2 * ((J + 1 : ℕ) : ℝ) + 1) := Real.sqrt_pos.2 (by positivity)
-    have ha2 : √(2 * (J : ℝ) + 1) ^ 2 = 2 * J + 1 := Real.sq_sqrt hx.le
-    have hb2 : √(2 * ((J + 1 : ℕ) : ℝ) + 1) ^ 2 = 2 * ((J + 1 : ℕ) : ℝ) + 1 :=
-      Real.sq_sqrt (by positivity)
-    push_cast at hb hb2 ⊢
-    have hab : √(2 * (J : ℝ) + 1) ≤ √(2 * ((J : ℝ) + 1) + 1) := Real.sqrt_le_sqrt (by linarith)
-    have hstep : 1 / √(2 * ((J : ℝ) + 1) + 1) ≤ √(2 * ((J : ℝ) + 1) + 1) - √(2 * J + 1) := by
-      rw [div_le_iff₀ hb]; nlinarith
-    linarith
-
-
-/-- The limiting weights `[ρ^k] (2/π) arcsin ρ` over the odd levels sum to `1`. -/
-private theorem hasSum_two_div_pi_mul_centralBinom_div :
-    HasSum (fun j : ℕ => 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1))) 1 := by
-  have h := (hasSum_arcsin (x := 1) (by norm_num)).mul_left (2 / π)
-  simp only [one_pow, mul_one, arcsin_one] at h
-  convert h using 1
-  field_simp
-
 /-- A sum over the levels below `2J + 2` of a function vanishing on even levels is the sum over the
 odd levels. -/
 private theorem sum_range_two_mul_add_two_of_even {g : ℕ → ℝ} (hg : ∀ i, Even i → g i = 0) (J : ℕ) :
@@ -555,110 +366,23 @@ private theorem sum_Ioc_levelWeight_signVal_majority_eq {m J : ℕ} (hJ : J ≤ 
       (fun i hi => levelWeight_signVal_majority_of_even m hi)] at htot
   linarith
 
-
-/-- The tail of the limiting weights after the level `k = 2J + 1` lies between `A / √(k + 2)` and
-`A (1 + 1/k) / √k`, for `A = (2/π)^(3/2)`. -/
-private theorem tsum_two_div_pi_mul_centralBinom_div_mem_Icc (J : ℕ) :
-    2 / π * √(2 / π) / √(2 * J + 3) ≤
-        ∑' t : ℕ, 2 / π * ((Nat.centralBinom (t + (J + 1)) : ℝ) / 4 ^ (t + (J + 1)) /
-          (2 * ((t + (J + 1) : ℕ) : ℝ) + 1)) ∧
-      ∑' t : ℕ, 2 / π * ((Nat.centralBinom (t + (J + 1)) : ℝ) / 4 ^ (t + (J + 1)) /
-          (2 * ((t + (J + 1) : ℕ) : ℝ) + 1)) ≤
-        2 / π * √(2 / π) * (1 + 1 / (2 * J + 1)) / √(2 * J + 1) := by
-  set L : ℕ → ℝ := fun j => 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) with hL
-  set A : ℝ := 2 / π * √(2 / π) with hA
-  have hpi := pi_pos
-  have hA0 : 0 ≤ A := by positivity
-  have hsum : Summable fun t : ℕ => L (t + (J + 1)) :=
-    (summable_nat_add_iff (J + 1)).2 hasSum_two_div_pi_mul_centralBinom_div.summable
-  have hL0 (j : ℕ) : 0 ≤ L j := by positivity
-  -- telescoping terms `g t = 1 / √(2J + 1 + 2t)`
-  set g : ℕ → ℝ := fun t => 1 / √(2 * J + 1 + 2 * t) with hg
-  have hk : (1 : ℝ) ≤ 2 * J + 1 := by linarith [(J.cast_nonneg : (0 : ℝ) ≤ J)]
-  have hterm_up (t : ℕ) : L (t + (J + 1)) ≤ A * (1 + 1 / (2 * J + 1)) * (g t - g (t + 1)) := by
-    obtain ⟨-, hup⟩ := two_div_pi_mul_centralBinom_div_mem_Icc (t + (J + 1))
-    set x : ℝ := 2 * ((t + (J + 1) : ℕ) : ℝ) + 1 with hx
-    have hx3 : 3 ≤ x := by rw [hx]; push_cast; linarith [(t.cast_nonneg : (0 : ℝ) ≤ t)]
-    have htel := inv_mul_sqrt_le_sub hx3
-    have hgx : g t - g (t + 1) = 1 / √(x - 2) - 1 / √x := by
-      rw [hg, hx]; push_cast; ring_nf
-    have hfac : 1 + 1 / x ≤ 1 + 1 / (2 * J + 1) := by
-      gcongr; rw [hx]; push_cast; linarith [(t.cast_nonneg : (0 : ℝ) ≤ t)]
-    calc L (t + (J + 1)) ≤ A / (x * √x) * (1 + 1 / x) := hup
-      _ = A * (1 + 1 / x) * (1 / (x * √x)) := by ring
-      _ ≤ A * (1 + 1 / (2 * J + 1)) * (1 / √(x - 2) - 1 / √x) := by
-          gcongr
-      _ = _ := by rw [hgx]
-  have hterm_low (t : ℕ) : A * (g (t + 1) - g (t + 2)) ≤ L (t + (J + 1)) := by
-    obtain ⟨hlow, -⟩ := two_div_pi_mul_centralBinom_div_mem_Icc (t + (J + 1))
-    set x : ℝ := 2 * ((t + (J + 1) : ℕ) : ℝ) + 1 with hx
-    have hx0 : 0 < x := by positivity
-    have htel := sub_le_inv_mul_sqrt hx0
-    have hgx : g (t + 1) - g (t + 2) = 1 / √x - 1 / √(x + 2) := by
-      rw [hg, hx]; push_cast; ring_nf
-    calc A * (g (t + 1) - g (t + 2)) = A * (1 / √x - 1 / √(x + 2)) := by rw [hgx]
-      _ ≤ A * (1 / (x * √x)) := by gcongr
-      _ = A / (x * √x) := by ring
-      _ ≤ _ := hlow
-  have hg0 (t : ℕ) : 0 ≤ g t := by positivity
-  constructor
-  · -- lower bound: partial sums, then `N → ∞`
-    have hpartial (N : ℕ) : A * (g 1 - g (N + 1)) ≤ ∑' t : ℕ, L (t + (J + 1)) := by
-      calc A * (g 1 - g (N + 1)) = ∑ t ∈ range N, A * (g (t + 1) - g (t + 1 + 1)) := by
-            rw [← mul_sum, sum_range_sub' (fun t => g (t + 1))]
-        _ ≤ ∑ t ∈ range N, L (t + (J + 1)) := sum_le_sum fun t _ => hterm_low t
-        _ ≤ _ := hsum.sum_le_tsum _ fun t _ => hL0 _
-    have hlim : Tendsto (fun N : ℕ => A * (g 1 - g (N + 1))) atTop (𝓝 (A * (g 1 - 0))) := by
-      refine tendsto_const_nhds.mul (tendsto_const_nhds.sub ?_)
-      have h1 : Tendsto (fun N : ℕ => (2 * J + 1 + 2 * ((N + 1 : ℕ) : ℝ))) atTop atTop := by
-        refine tendsto_atTop_add_const_left _ _ ?_
-        exact (tendsto_natCast_atTop_atTop.comp (tendsto_add_atTop_nat 1)).const_mul_atTop
-          (zero_lt_two' ℝ)
-      have h2 := tendsto_inv_atTop_zero.comp (Real.tendsto_sqrt_atTop.comp h1)
-      simpa [hg, Function.comp_def] using h2
-    have := le_of_tendsto' hlim hpartial
-    calc A / √(2 * J + 3) = A * (g 1 - 0) := by
-          rw [hg]; push_cast; ring_nf
-      _ ≤ _ := this
-  · -- upper bound
-    refine tsum_le_of_sum_range_le (fun t => hL0 _) fun N => ?_
-    calc ∑ t ∈ range N, L (t + (J + 1))
-        ≤ ∑ t ∈ range N, A * (1 + 1 / (2 * J + 1)) * (g t - g (t + 1)) :=
-          sum_le_sum fun t _ => hterm_up t
-      _ = A * (1 + 1 / (2 * J + 1)) * (g 0 - g N) := by rw [← mul_sum, sum_range_sub']
-      _ ≤ A * (1 + 1 / (2 * J + 1)) * g 0 := by
-          have := hg0 N; gcongr; linarith
-      _ = _ := by rw [hg]; simp; ring
-
-
-/-- The weight of majority above `k` is `1` minus its weights up to `k`, and the limiting weights
-above `k` are `1` minus the limiting weights up to `k`. -/
-private theorem tsum_two_div_pi_mul_centralBinom_div_eq (J : ℕ) :
-    ∑' t : ℕ, 2 / π * ((Nat.centralBinom (t + (J + 1)) : ℝ) / 4 ^ (t + (J + 1)) /
-        (2 * ((t + (J + 1) : ℕ) : ℝ) + 1)) =
-      1 - ∑ j ∈ range (J + 1), 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) := by
-  have h := hasSum_two_div_pi_mul_centralBinom_div.summable.sum_add_tsum_nat_add (J + 1)
-  rw [hasSum_two_div_pi_mul_centralBinom_div.tsum_eq] at h
-  linarith
-
 /-- **The weight of majority above level `k`, upper bound** [O'Donnell, Corollary 5.23, second
 statement][ODonnell2014]: for odd `k = 2J + 1` and every `n = 2m + 1`,
 `W^{>k}[Maj_n] ≤ (2/π)^(3/2) k^(-1/2) (1 + 1/k)`, written with
 `(2/π)^(3/2) k^(-1/2) = (2/π) √(2/π) / √k`. The weights up to `k` are at least their limits, which
-sum to `1`, and the tail of the limits telescopes against `1/√(2i - 1) - 1/√(2i + 1)`. -/
+sum to `1`, and the tail of the limits telescopes against `1/√(2i - 1) - 1/√(2i + 1)`
+(`Real.one_sub_sum_two_div_pi_mul_centralBinom_div_mem_Icc`). -/
 theorem sum_Ioc_levelWeight_signVal_majority_le (m J : ℕ) :
     ∑ i ∈ Ioc (2 * J + 1) (2 * m + 1), levelWeight i (fun x => signVal (majority (2 * m + 1) x)) ≤
       2 / π * √(2 / π) * (1 + 1 / (2 * J + 1)) / √(2 * J + 1) := by
   have hpi := pi_pos
   rcases le_or_gt J m with hJ | hJ
   · rw [sum_Ioc_levelWeight_signVal_majority_eq hJ]
-    have hW : ∑ j ∈ range (J + 1), 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) ≤
+    have hW : ∑ j ∈ range (J + 1), _ ≤
         ∑ j ∈ range (J + 1),
           levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x)) :=
-      sum_le_sum fun j hj => le_levelWeight_signVal_majority (by simp at hj; omega)
-    have := (tsum_two_div_pi_mul_centralBinom_div_mem_Icc J).2
-    rw [tsum_two_div_pi_mul_centralBinom_div_eq] at this
-    linarith
+      sum_le_sum fun j hj => le_levelWeight_signVal_majority (by have := mem_range.1 hj; omega)
+    linarith [(one_sub_sum_two_div_pi_mul_centralBinom_div_mem_Icc J).2]
   · rw [Ioc_eq_empty (by omega), sum_empty]
     positivity
 
@@ -676,6 +400,7 @@ theorem le_sum_Ioc_levelWeight_signVal_majority {m J : ℕ} (h : 2 * (2 * J + 1)
   set A : ℝ := 2 / π * √(2 / π) with hA
   set k : ℝ := 2 * J + 1 with hk
   set n : ℝ := 2 * m + 1 with hn
+  set L : ℕ → ℝ := fun j => 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) with hL
   have hA0 : 0 ≤ A := by positivity
   have hk1 : 1 ≤ k := by rw [hk]; linarith [(J.cast_nonneg : (0 : ℝ) ≤ J)]
   have hkn : 2 * k ^ 2 ≤ n := by
@@ -683,44 +408,40 @@ theorem le_sum_Ioc_levelWeight_signVal_majority {m J : ℕ} (h : 2 * (2 * J + 1)
     push_cast at this; rw [hk, hn]; linarith
   have hsk : 0 < √k := Real.sqrt_pos.2 (by linarith)
   rw [sum_Ioc_levelWeight_signVal_majority_eq (by omega)]
-  -- each low weight is at most its limit plus `(2/n) A (1 + 1/(2j+1)) / √(2j+1)`
+  -- each low weight is at most `L j + (2/n) (2/π) C(2j, j)/4^j`
   have hlow (j : ℕ) (hj : j ∈ range (J + 1)) :
       levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x)) ≤
-        2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) +
-          2 / n * (2 * A / √(2 * (j : ℝ) + 1)) := by
-    have hjJ : j ≤ J := by simp at hj; omega
+        L j + 2 / n * (2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j)) := by
+    have hjJ : j ≤ J := by have := mem_range.1 hj; omega
     have h515 := levelWeight_signVal_majority_le (m := m) (j := j) (by omega)
-    obtain ⟨-, hup⟩ := two_div_pi_mul_centralBinom_div_mem_Icc j
-    have hx : (1 : ℝ) ≤ 2 * j + 1 := by linarith [(j.cast_nonneg : (0 : ℝ) ≤ j)]
-    have hsx : 0 < √(2 * (j : ℝ) + 1) := Real.sqrt_pos.2 (by linarith)
-    have hsx2 : √(2 * (j : ℝ) + 1) ^ 2 = 2 * j + 1 := Real.sq_sqrt (by linarith)
-    set L : ℝ := 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1))
-    -- `(2j+1) L ≤ A (1 + 1/(2j+1)) / √(2j+1) ≤ 2A / √(2j+1)`
-    have hkL : (2 * j + 1) * L ≤ 2 * A / √(2 * (j : ℝ) + 1) := by
-      have h1 : (2 * j + 1) * L ≤ (2 * j + 1) * (A / ((2 * j + 1) * √(2 * (j : ℝ) + 1)) *
-          (1 + 1 / (2 * j + 1))) := mul_le_mul_of_nonneg_left hup (by linarith)
-      have h2 : (1 : ℝ) + 1 / (2 * j + 1) ≤ 2 := by
-        have : 1 / (2 * (j : ℝ) + 1) ≤ 1 := by rw [div_le_one (by linarith)]; exact hx
-        linarith
-      calc (2 * j + 1) * L ≤ _ := h1
-        _ = A / √(2 * (j : ℝ) + 1) * (1 + 1 / (2 * j + 1)) := by field_simp
-        _ ≤ A / √(2 * (j : ℝ) + 1) * 2 := by gcongr
-        _ = _ := by ring
-    have hnpos : 0 < n := by rw [hn]; positivity
-    calc levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x))
-        ≤ (1 + 2 * (2 * j + 1) / (2 * m + 1)) * L := h515
-      _ = L + 2 / n * ((2 * j + 1) * L) := by rw [hn]; ring
-      _ ≤ L + 2 / n * (2 * A / √(2 * (j : ℝ) + 1)) := by gcongr
-  have hsumW := sum_le_sum hlow
-  rw [sum_add_distrib, ← mul_sum, ← mul_sum] at hsumW
-  have hroots := sum_one_div_sqrt_le J
-  have hsum_roots : ∑ j ∈ range (J + 1), 2 * A / √(2 * (j : ℝ) + 1) ≤ 2 * A * √k := by
-    calc ∑ j ∈ range (J + 1), 2 * A / √(2 * (j : ℝ) + 1)
-        = 2 * A * ∑ j ∈ range (J + 1), 1 / √(2 * (j : ℝ) + 1) := by
-          rw [mul_sum]; exact sum_congr rfl fun j _ => by ring
-      _ ≤ 2 * A * √k := by rw [hk]; gcongr
-  have htail := (tsum_two_div_pi_mul_centralBinom_div_mem_Icc J).1
-  rw [tsum_two_div_pi_mul_centralBinom_div_eq] at htail
+    have hden : (2 * (j : ℝ) + 1) ≠ 0 := by positivity
+    refine h515.trans_eq ?_
+    rw [hL, hn]
+    field_simp
+  have hsumW : ∑ j ∈ range (J + 1),
+        levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x)) ≤
+      ∑ j ∈ range (J + 1), L j +
+        2 / n * (2 / π * ∑ j ∈ range (J + 1), (Nat.centralBinom j : ℝ) / 4 ^ j) := by
+    calc ∑ j ∈ range (J + 1),
+          levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x))
+        ≤ ∑ j ∈ range (J + 1),
+            (L j + 2 / n * (2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j))) := sum_le_sum hlow
+      _ = ∑ j ∈ range (J + 1), L j +
+            2 / n * (2 / π * ∑ j ∈ range (J + 1), (Nat.centralBinom j : ℝ) / 4 ^ j) := by
+          rw [sum_add_distrib]
+          congr 1
+          rw [← mul_sum, ← mul_sum]
+  have hsumC : 2 / n * (2 / π * ∑ j ∈ range (J + 1), (Nat.centralBinom j : ℝ) / 4 ^ j) ≤
+      2 / n * (2 * A * √k) := by
+    have h1 := sum_centralBinom_div_four_pow_le J
+    have h2 : 2 / π * ∑ j ∈ range (J + 1), (Nat.centralBinom j : ℝ) / 4 ^ j ≤ 2 * A * √k := by
+      calc 2 / π * ∑ j ∈ range (J + 1), (Nat.centralBinom j : ℝ) / 4 ^ j
+          ≤ 2 / π * (2 * √(2 / π) * √(2 * J + 1)) := by gcongr
+        _ = 2 * A * √k := by rw [hA, hk]; ring
+    have hnpos : 0 ≤ 2 / n := by rw [hn]; positivity
+    exact mul_le_mul_of_nonneg_left h2 hnpos
+  have htail : A / √(2 * J + 3) ≤ 1 - ∑ j ∈ range (J + 1), L j :=
+    (one_sub_sum_two_div_pi_mul_centralBinom_div_mem_Icc J).1
   -- `A / √(k + 2) ≥ (A / √k) (1 - 1/k)` and `(2/n) 2A √k ≤ (A / √k) (2/k)`
   have hfirst : A * (1 - 1 / k) / √k ≤ A / √(2 * J + 3) := by
     have hk3 : (2 * (J : ℝ) + 3) = k + 2 := by rw [hk]; ring
@@ -747,12 +468,6 @@ theorem le_sum_Ioc_levelWeight_signVal_majority {m J : ℕ} (h : 2 * (2 * J + 1)
     nlinarith
   have hgoal : A * (1 - 3 / k) / √k = A * (1 - 1 / k) / √k - A * (2 / k) / √k := by ring
   rw [hgoal]
-  rw [← hA] at htail
-  have hsumL : ∑ j ∈ range (J + 1), 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) =
-      2 / π * ∑ j ∈ range (J + 1), (Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1) :=
-    (mul_sum _ _ _).symm
-  have hroots' : 2 / n * ∑ j ∈ range (J + 1), 2 * A / √(2 * (j : ℝ) + 1) ≤ 2 / n * (2 * A * √k) :=
-    mul_le_mul_of_nonneg_left hsum_roots (by rw [hn]; positivity)
   linarith
 
 /-- **Majority's spectrum is concentrated up to degree `8/(π³ε²) + O(1)`** [O'Donnell,

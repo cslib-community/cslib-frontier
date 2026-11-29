@@ -29,18 +29,18 @@ namespace CslibFrontierTests.BooleanAnalysisMajorityStability
 open Cslib Cslib.BitString Filter Topology Real Finset
 
 /-- The degree-one weight of majority tends to `2/π`. -/
-theorem tendsto_levelWeight_one :
+example :
     Tendsto (fun m : ℕ => levelWeight 1 (fun x => signVal (majority (2 * m + 1) x))) atTop
       (𝓝 (2 / π)) := by
   simpa using tendsto_levelWeight_signVal_majority 0
 
 /-- The degree-three weight of majority tends to `1/(3π)`. -/
-theorem tendsto_levelWeight_three :
+example :
     Tendsto (fun m : ℕ => levelWeight 3 (fun x => signVal (majority (2 * m + 1) x))) atTop
       (𝓝 (1 / (3 * π))) := by
   have h := tendsto_levelWeight_signVal_majority 1
   convert h using 2
-  simp [Nat.centralBinom, Nat.choose]
+  simp only [Nat.centralBinom, Nat.choose]
   field_simp
   norm_num
 
@@ -76,7 +76,7 @@ example (m : ℕ) :
   linarith
 
 /-- At `ρ = 1/2` the noise stability of majority tends to `1/3`. -/
-theorem tendsto_noiseStability_half :
+example :
     Tendsto (fun m : ℕ => noiseStability (1 / 2) (fun x => signVal (majority (2 * m + 1) x)))
       atTop (𝓝 (1 / 3)) := by
   have h := tendsto_noiseStability_signVal_majority (ρ := 1 / 2) (by norm_num) (by norm_num)
@@ -93,7 +93,7 @@ example (m : ℕ) : noiseStability 0 (fun x => signVal (majority (2 * m + 1) x))
   simpa using noiseStability_signVal_majority_le le_rfl zero_lt_one m
 
 /-- At `δ = 1/2` the noise sensitivity of majority tends to `1/2`. -/
-theorem tendsto_noiseSensitivity_half :
+example :
     Tendsto (fun m : ℕ => noiseSensitivity (1 / 2) (majority (2 * m + 1))) atTop
       (𝓝 (1 / 2)) := by
   have h := tendsto_noiseSensitivity_majority (δ := 1 / 2) (by norm_num) (by norm_num)
