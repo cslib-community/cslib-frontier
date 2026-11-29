@@ -51,6 +51,11 @@ impedance of the checked realization exceeds the band's target.
 
 That `m` identical branches in parallel have the admittance of the lumped branch is **not
 formalized here** (as for `lumpText`), so the theorems are about the lumped texts.
+
+## Kernel cost (`decide +kernel`, one thread)
+
+Per witness: the reading 0.4 s, `checkText` 1.2 s, the verdict 3.0–3.1 s and the point check
+2.7–2.9 s (the rows check is under 0.2 s); about 33 s and 2.3 GB for the file.
 -/
 
 set_option linter.privateModule false
