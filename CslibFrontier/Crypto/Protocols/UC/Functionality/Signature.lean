@@ -19,14 +19,12 @@ Archive, Report 2003/239, Section 3). Party `0 : Fin 2` is the signer and party 
 verifier. The functionality does not depend on a signature scheme: public keys, signatures and
 the verdicts of fresh verifications are supplied by the simulator through the backdoor.
 
-In the source, the functionality hands control to the adversary and receives its answer within one
-activation. Messages are pulled in this library's execution model, and an activation of an honest
-party does not wake the simulator. Every operation is therefore a three-step exchange, as for
+In the source, the functionality hands control to the adversary within one activation. Messages
+are pulled in this library's execution model, so every operation is a three-step exchange, as for
 `fcom` in `CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`: the party submits a
 request (`SigInput.keyGen`, `SigInput.sign`, `SigInput.verify`), the simulator polls and answers
-it on the backdoor (`SigBackQ`), and the party polls for the result (`SigInput.pollKey`,
-`SigInput.pollSign`, `SigInput.pollVerify`). A request submitted while an earlier request of the
-same kind is unanswered is ignored.
+it on the backdoor (`SigBackQ`), and the party polls for the result. A request submitted while an
+earlier request of the same kind is unanswered is ignored.
 
 The verdict of a verification request `(pk, msg, sig)` follows the four rules of the source, in
 this order (`SigState.verdict`):
@@ -41,13 +39,8 @@ Two guards keep these rules consistent with one another across the exchange: a s
 delivered if the same triple was rejected before (`SigState.acceptsSig`), and with an honest signer
 a key is not registered if a verification under it was accepted before (`SigState.acceptsKey`).
 
-Corruptions are static, as everywhere in this execution model.
-
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.SigInput`, `Cslib.Crypto.Protocols.UC.SigOutput`,
-  `Cslib.Crypto.Protocols.UC.SigBackQ`, `Cslib.Crypto.Protocols.UC.SigBackR`: inputs, outputs,
-  backdoor queries and replies.
 * `Cslib.Crypto.Protocols.UC.SigSlots`, `Cslib.Crypto.Protocols.UC.SigState`: the request and
   result slots of the exchanges, and the state of the functionality.
 * `Cslib.Crypto.Protocols.UC.SigSlots.onInput`, `Cslib.Crypto.Protocols.UC.fsigOnInput`,
@@ -114,8 +107,7 @@ inductive SigBackR : Type
   deriving DecidableEq, Repr
 
 /-- The request and result slots of the three exchanges: the part of the state of `fsig` that the
-party inputs write. A protocol that realizes `fsig` can schedule its parties with the same slots
-(`SigSlots.onInput`). -/
+party inputs write, which a protocol can reuse to schedule its parties (`SigSlots.onInput`). -/
 structure SigSlots : Type where
   /-- Whether key generation was requested and not yet answered. -/
   keyGenPending : Bool := false
@@ -161,9 +153,8 @@ def hasSignedPair (pairs : List (List Bool × List Bool)) (msg sig : List Bool) 
   pairs.any fun (sig₀, msg₀) => sig₀ == sig && msg₀ == msg
 
 /-- Whether some verification under `pk` was accepted. -/
-def hasAcceptedPk (tbl : List (Bool × List Bool × List Bool × List Bool)) (pk : List Bool) :
-    Bool :=
-  tbl.any fun (ok, pk₀, _, _) => ok && pk₀ == pk
+def hasAcceptedPk (t : List (Bool × List Bool × List Bool × List Bool)) (pk : List Bool) : Bool :=
+  t.any fun (ok, pk₀, _, _) => ok && pk₀ == pk
 
 /-- The key `pk` is registered only if no key is registered yet and, with an honest signer, no
 verification under `pk` was accepted before: such a verdict would contradict the unforgeability
@@ -216,8 +207,7 @@ def SigSlots.onVerifier (p : SigSlots) : SigInput → Option SigOutput × SigSlo
   | .pollVerify => (p.verifyOut.map .verified, p)
   | _ => (none, p)
 
-/-- The party inputs on the slots, given the registered key `vk`: party `0` is the signer and
-party `1` is the verifier. -/
+/-- The party inputs on the slots, given the registered key `vk`: signer `0` and verifier `1`. -/
 def SigSlots.onInput (p : SigSlots) (vk : Option (List Bool)) (i : Fin 2) (x : SigInput) :
     Option SigOutput × SigSlots :=
   if i = 0 then p.onSigner vk x else p.onVerifier x
@@ -255,9 +245,8 @@ def fsigOnBackdoor (q : SigBackQ) (s : SigState) : SigBackR × SigState :=
       | none => s)
 
 /-- The ideal signature functionality for signer `0 : Fin 2` and verifier `1 : Fin 2`, after
-Canetti (2004, Cryptology ePrint Archive, Report 2003/239, Section 3), with requests and results
-pulled as described in the module documentation. It is deterministic and independent of any
-signature scheme; only the corruption status of the signer is read from the corruption set. -/
+Canetti (2004, Cryptology ePrint Archive, Report 2003/239, Section 3). It is deterministic and
+independent of any signature scheme; the corruption set only fixes the signer's status. -/
 def fsig : IdealFunctionality 2 SigInput SigOutput SigBackQ SigBackR where
   State := SigState
   init _ C := pure { signerCorrupt := decide ((0 : Fin 2) ∈ C) }

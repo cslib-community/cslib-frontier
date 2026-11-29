@@ -23,45 +23,39 @@ import CslibFrontier.Probability.PMF.Bind
 This module defines the signature protocol `sigProtocol S` of a signature scheme
 `S : Cslib.Crypto.WordSignatureScheme` and compares it with the ideal signature functionality
 `fsig` of `CslibFrontier/Crypto/Protocols/UC/Functionality/Signature.lean`, following Canetti
-(*Universally Composable Signature, Certification, and Authentication*, 2004, Cryptology ePrint
-Archive, Report 2003/239, Section 3): the protocol realizes the functionality exactly as far as
-the scheme is existentially unforgeable under chosen-message attacks.
+(2004, Cryptology ePrint Archive, Report 2003/239, Section 3): the protocol realizes `fsig` as
+far as `S` is existentially unforgeable under chosen-message attacks.
 
 The protocol is the scheduling machine `sigHybrid`, which keeps the request and result slots of
 `fsig`, over the private resource `sigResource S`, which holds a key pair of `S`. As in `fsig`,
-every operation is requested by a party, carried out when the adversary schedules it
-(`SigNetQ`), and then polled by the party. The simulator `sigSim S` samples its own key pair,
-registers the public key, signs the requested messages itself, and proposes the verdict of the
-scheme for every verification request.
+every operation is requested by a party, carried out when the adversary schedules it, and then
+polled by the party. The simulator `sigSim S` samples its own key pair, registers the public
+key, signs the requested messages itself, and proposes the verdicts of `S`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.sigResSpec`, `Cslib.Crypto.Protocols.UC.sigResource`: the interface
-  of the private resource and the resource of a scheme.
-* `Cslib.Crypto.Protocols.UC.sigHybrid`, `Cslib.Crypto.Protocols.UC.sigProtocol`: the scheduling
-  machine and the signature protocol.
+* `Cslib.Crypto.Protocols.UC.sigResource`, `Cslib.Crypto.Protocols.UC.sigHybrid`,
+  `Cslib.Crypto.Protocols.UC.sigProtocol`: the private resource, the scheduling machine and the
+  signature protocol.
 * `Cslib.Crypto.Protocols.UC.sigSim`: the simulator for the dummy adversary.
-* `Cslib.Crypto.Protocols.UC.sigForgeMachine`, `Cslib.Crypto.Protocols.UC.ucForger`: the forger
-  extracted from an environment.
+* `Cslib.Crypto.Protocols.UC.ucForger`: the forger extracted from an environment.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_sigProtocol_of_mem`: with a corrupted signer, the protocol
-  with any adversary and the functionality with the black-box simulator give every environment
-  the same output distribution.
+  with any adversary and `fsig` with the black-box simulator give every environment the same
+  output distribution.
 * `Cslib.Crypto.Protocols.UC.advantage_sigProtocol_le_eufCma`: with an honest signer, the
   distinguishing advantage of every environment and adversary is at most the success probability
   of `ucForger` in the chosen-message forgery experiment of `S`.
 
-Both results hold for arbitrary adversaries and environments. Polynomial-time certificates for
-the simulator and the forger, and with them the statement that the protocol emulates `fsig`
-whenever `S` is unforgeable, are not part of this module.
+Polynomial-time certificates for the simulator and the forger, and with them the statement that
+the protocol emulates `fsig` whenever `S` is unforgeable, are not part of this module.
 
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), Section 3: the equivalence between realizing the
-  signature functionality and unforgeability under chosen-message attacks.
+  (Cryptology ePrint Archive, Report 2003/239), Section 3.
 * [S. Goldwasser, S. Micali, R. Rivest, *A Digital Signature Scheme Secure Against Adaptive
   Chosen-Message Attacks*][GoldwasserMicaliRivest1988]: existential unforgeability.
 -/
@@ -71,19 +65,18 @@ whenever `S` is unforgeable, are not part of this module.
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability
+open OracleComp (sumHandler withBadFlag FlagBad)
 
 /-! ### The protocol -/
 
-/-- Network queries of the signature protocol: the adversary schedules key registration, the
-requested signature, or the requested verification. -/
+/-- Network queries: the adversary schedules key registration, signing, or verification. -/
 inductive SigNetQ : Type
   | tickKeyGen
   | tickSign
   | tickVerify
   deriving DecidableEq, Repr
 
-/-- Calls of the signature protocol to its private resource: read the registered key, register
-the key, sign `msg`, or verify `sig` on `msg` under `pk`. -/
+/-- Calls to the private resource: read or register the key, sign `msg`, or verify `sig`. -/
 inductive SigResQ : Type
   | getKey
   | register
@@ -129,10 +122,9 @@ def sigHybrid : HybridFunctionality 2 SigInput SigOutput SigNetQ Unit sigResSpec
         return ((), { p with pendingVerify := none, verifyOut := some ok })
       | none => pure ((), p)
 
-/-- The private resource of the signature protocol at security parameter `κ`. It samples a key
-pair of `S` when it starts; its state is the key pair and whether the key is registered. It
-releases the verification key and signs only once the key is registered, and it verifies with
-`S`. -/
+/-- The private resource of the signature protocol at security parameter `κ`. Its state is a key
+pair of `S`, sampled when it starts, and whether the key is registered. It releases the
+verification key and signs only once the key is registered, and it verifies with `S`. -/
 def sigResource (S : WordSignatureScheme) (κ : ℕ) : Machine OracleSpec.empty sigResSpec where
   State := (List Bool × List Bool) × Bool
   init := do
@@ -148,17 +140,15 @@ def sigResource (S : WordSignatureScheme) (κ : ℕ) : Machine OracleSpec.empty 
       else pure (none, ((pk, sk), reg))
     | .verify pk msg sig => fun st => pure (S.verify pk msg sig, st)
 
-/-- The signature protocol of the scheme `S`: the scheduling machine `sigHybrid` over the private
-resource `sigResource S`. -/
+/-- The signature protocol of `S`: the machine `sigHybrid` over the resource `sigResource S`. -/
 def sigProtocol (S : WordSignatureScheme) : Protocol 2 SigInput SigOutput SigNetQ Unit :=
   sigHybrid.close fun κ _ => sigResource S κ
 
 /-! ### The simulator -/
 
-/-- The simulator for the dummy adversary. It samples a key pair of `S` when it starts. An input
-to a corrupted party is forwarded to `fsig`. When the environment schedules an exchange, the
-simulator delivers its public key, signs the requested message with its secret key and delivers
-the signature, or proposes the verdict of `S` on the verification request. -/
+/-- The simulator for the dummy adversary, with a key pair of `S` sampled when it starts. It
+forwards the inputs of corrupted parties to `fsig`. When the environment schedules an exchange,
+it delivers its public key, its signature on the requested message, or the verdict of `S`. -/
 def sigSim (S : WordSignatureScheme) :
     ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR (RoutedNetQ 2 SigInput SigNetQ)
       (RoutedNetR SigOutput Unit) := fun κ _ =>
@@ -204,8 +194,7 @@ structure ForgeState : Type where
   reg : Bool := false
   /-- The messages sent to the signing oracle, newest first. -/
   signed : List (List Bool) := []
-  /-- The first accepted verification `(msg, sig)` under the challenge key of a message that was
-  not sent to the signing oracle. -/
+  /-- The first accepted `(msg, sig)` under the challenge key with `msg` never sent for signing. -/
   latch : Option (List Bool × List Bool) := none
 
 /-- The forger's machine. It answers the calls of the signature protocol as `sigResource` does,
@@ -244,15 +233,9 @@ def ucForger (S : WordSignatureScheme) (C : Finset (Fin 2))
     ((routeCorrupt C (sigHybrid.toMachine κ C)).link (Z κ z)) ({} : ForgeState)
   return out.2.latch.getD ([], [])
 
-
 /-! ### The joint run of the two resources -/
 
-section Proofs
-
-open OracleComp (sumHandler)
-
-/-- The output distribution of a program run against a closed machine: sample the initial state,
-then run the program against the activations of the machine, read as distributions. -/
+/-- A run against a closed machine: sample the initial state, then run against its kernels. -/
 private theorem eval_run_eq_runWith {ιE : Type} {E : ιE → Type} {α : Type}
     (N : Machine OracleSpec.empty E) (program : ProbOracleComp E α) :
     (N.run program).eval = N.init.eval.bind fun s =>
@@ -270,8 +253,7 @@ private theorem eval_run_eq_runWith {ιE : Type} {E : ιE → Type} {α : Type}
     rfl
   · rfl
 
-/-- The joint state of the comparison: the bookkeeping of the forger, which contains the
-registration flag of `sigResource`, and a state of `fsig`, of which the slots are not used. -/
+/-- The joint state of the comparison: the bookkeeping of the forger and the ledger of `fsig`. -/
 private structure Joint extends ForgeState where
   /-- The state of `fsig`. -/
   led : SigState
@@ -280,8 +262,7 @@ private structure Joint extends ForgeState where
 private def jointInit (c : Bool) : Joint := { led := { signerCorrupt := c } }
 
 /-- One call to the private resource in both worlds at once, for the key pair `(pk, sk)`: the
-reply of `sigResource S`, the reply that the rules of `fsig` dictate when `sigSim S` answers, and
-the next joint state. -/
+reply of `sigResource S`, the reply that `fsig` dictates to `sigSim S`, and the next state. -/
 private def sigJoint (S : WordSignatureScheme) (pk sk : List Bool) :
     (q : SigResQ) → Joint → ProbComp ((sigResSpec q × sigResSpec q) × Joint)
   | .getKey, ω => pure ((if ω.reg then some pk else none, ω.led.vk), ω)
@@ -306,8 +287,7 @@ private def sigJoint (S : WordSignatureScheme) (pk sk : List Bool) :
         latch := if ω.latch.isNone && pk' == pk && S.verify pk' msg sig &&
           !ω.signed.contains msg then some (msg, sig) else ω.latch })
 
-/-- The bookkeeping resource: it answers every call as the rules of `fsig` dictate when the
-simulator answers. Its state is a key pair and the joint state. -/
+/-- The bookkeeping resource: it answers every call as `fsig` dictates to the simulator. -/
 private def sigLedger (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2)) :
     Machine OracleSpec.empty sigResSpec where
   State := (List Bool × List Bool) × Joint
@@ -370,11 +350,7 @@ private theorem eval_run_sigResource (S : WordSignatureScheme) (κ : ℕ) (c : B
     (fun q s => Machine.closeEval (((sigResource S κ).handle q).run s))
     (fun ω : Joint => ((pk, sk), ω.reg)) step P (jointInit c)).symm).trans (PMF.map_comp _ _ _)
 
-end Proofs
-
 /-! ### The functionality with the simulator -/
-
-section Simulator
 
 private theorem stateT_pure_apply {σ α : Type} {m : Type → Type} [Monad m] (a : α) (s : σ) :
     (pure a : StateT σ m α) s = pure (a, s) := rfl
@@ -402,8 +378,7 @@ local macro "sig_step" : tactic => `(tactic|
     SigState.acceptsKey, SigState.acceptsSig, Bool.false_eq_true, Bool.true_and, Bool.false_and,
     ↓reduceIte, *])
 
-/-- The functionality with the simulator is the scheduling machine over the bookkeeping
-resource: both give every environment the same output distribution. -/
+/-- `fsig` with the simulator behaves as the scheduling machine over the bookkeeping resource. -/
 private theorem eval_exec_fsig_sigSim (S : WordSignatureScheme) (C : Finset (Fin 2))
     (Z : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
       (RoutedNetR SigOutput Unit)) (κ : ℕ) (z : List Bool) :
@@ -437,11 +412,7 @@ private theorem eval_exec_fsig_sigSim (S : WordSignatureScheme) (C : Finset (Fin
           split_ifs with h <;> simp only [h, ↓reduceIte] <;> rfl
       · rcases pv with _ | ⟨pk', msg, sig⟩ <;> sig_step <;> rfl
 
-end Simulator
-
 /-! ### Agreement of the two resources -/
-
-section Invariant
 
 private theorem mem_of_lookupVerify {tbl : List (Bool × List Bool × List Bool × List Bool)}
     {pk msg sig : List Bool} {ok : Bool} (h : lookupVerify tbl pk msg sig = some ok) :
@@ -488,11 +459,10 @@ private theorem verdict_cases (s : SigState) (pk msg sig : List Bool) (ok : Bool
     · exact Or.inr (Or.inr (Or.inr rfl))
     · exact Or.inr (Or.inr (Or.inl ⟨r, rfl, rfl⟩))
 
-/-- Consistency of a joint state with the scheme, for the public key `pk`: the registered key is
-`pk` exactly when the resource released it; delivered signatures verify; every message sent to
-the signing oracle has a delivered signature; nothing is signed before registration; recorded
-verdicts are the verdicts of the scheme; and, as long as no forgery is recorded, every accepted
-verification under `pk` is of a signed message. -/
+/-- Consistency of a joint state with the scheme and the key `pk`: `pk` is registered exactly
+when the resource released it; delivered signatures verify; signed messages have a delivered
+signature; nothing is signed before registration; recorded verdicts are those of the scheme; and,
+while no forgery is recorded, every accepted verification under `pk` is of a signed message. -/
 private structure Good (S : WordSignatureScheme) (pk : List Bool) (ω : Joint) : Prop where
   vk : ω.led.vk = if ω.reg then some pk else none
   pairs : ∀ sig msg, (sig, msg) ∈ ω.led.signedPairs → S.verify pk msg sig = true
@@ -532,9 +502,7 @@ private theorem sigJoint_mono (S : WordSignatureScheme) (pk sk : List Bool) (q :
   · rintro x rfl
     refine ⟨rfl, fun h => ?_, fun hl m σ h => ?_⟩
     · dsimp only
-      split_ifs
-      · rfl
-      · exact h
+      split_ifs <;> first | rfl | exact h
     · dsimp only at h ⊢
       by_cases hcond : (ω.latch.isNone && pk' == pk && S.verify pk' msg sig &&
         !ω.signed.contains msg) = true
@@ -569,20 +537,19 @@ private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List 
   have hgood : Good S pk ω := hω.resolve_right hbad
   have hnl : c = false → ω.latch = none := fun h =>
     Option.not_isSome_iff_eq_none.mp fun hl => hbad ⟨h, hl⟩
-  rcases q with _ | _ | msg | ⟨pk', msg, sig⟩
-  · simp only [sigJoint, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-    subst hx
+  rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;>
+    simp only [sigJoint, ProbComp.eval_pure, ProbComp.eval_bind, PMF.mem_support_pure_iff,
+      PMF.mem_support_bind_iff] at hx
+  · subst hx
     exact ⟨⟨hc, Or.inl hgood⟩, Or.inl hgood.vk.symm⟩
-  · simp only [sigJoint, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-    subst hx
+  · subst hx
     rcases Bool.eq_false_or_eq_true ω.reg with hreg | hreg
     · have hvk : ω.led.vk = some pk := hgood.vk.trans (by simp only [hreg, ↓reduceIte])
       have ha : ω.led.acceptsKey pk = false := by
         simp only [SigState.acceptsKey, hvk, Option.isNone_some, Bool.false_and]
       refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp only [ha, hreg, Bool.not_true])⟩
       simp only [ha, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨hvk, hgood.pairs, hgood.logged, fun h => absurd h htf,
-        hgood.table, hgood.latched⟩
+      exact ⟨hvk, hgood.pairs, hgood.logged, fun h => absurd h htf, hgood.table, hgood.latched⟩
     · have hvk : ω.led.vk = none :=
         hgood.vk.trans (by simp only [hreg, Bool.false_eq_true, ↓reduceIte])
       have hfresh : (ω.led.signerCorrupt || !hasAcceptedPk ω.led.verifyTable pk) = true := by
@@ -598,11 +565,8 @@ private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List 
         simp only [SigState.acceptsKey, hvk, Option.isNone_none, hfresh, Bool.and_self]
       refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp only [ha, hreg, Bool.not_false])⟩
       simp only [ha, ↓reduceIte]
-      exact ⟨rfl, hgood.pairs, hgood.logged, fun h => absurd h htf,
-        hgood.table, hgood.latched⟩
-  · simp only [sigJoint, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hx
-    obtain ⟨σ, hσ, rfl⟩ := hx
+      exact ⟨rfl, hgood.pairs, hgood.logged, fun h => absurd h htf, hgood.table, hgood.latched⟩
+  · obtain ⟨σ, hσ, rfl⟩ := hx
     have hver : S.verify pk msg σ = true := S.verify_sign κ pk sk hk msg σ hσ
     rcases Bool.eq_false_or_eq_true ω.reg with hreg | hreg
     · have hvk : ω.led.vk = some pk := hgood.vk.trans (by simp only [hreg, ↓reduceIte])
@@ -625,10 +589,8 @@ private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List 
       have hacc : ω.led.acceptsSig msg σ = false := by simp only [SigState.acceptsSig, hvk]
       refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp only [hacc, hreg])⟩
       simp only [hacc, hreg, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨hvk, hgood.pairs, hgood.logged, fun _ => hgood.fresh hreg, hgood.table,
-        hgood.latched⟩
-  · simp only [sigJoint, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-    subst hx
+      exact ⟨hvk, hgood.pairs, hgood.logged, fun _ => hgood.fresh hreg, hgood.table, hgood.latched⟩
+  · subst hx
     generalize hL : (if ω.latch.isNone && pk' == pk && S.verify pk' msg sig &&
       !ω.signed.contains msg then some (msg, sig) else ω.latch) = L
     have hL0 : L = none → ω.latch = none ∧
@@ -694,18 +656,19 @@ private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List 
     · exact key (S.verify pk' msg sig) _ (Or.inl ⟨rfl, tcons _ rfl,
         fun hLn => lcons _ hLn fun hv hpk => (hL0 hLn).2 hpk hv⟩)
 
-end Invariant
-
 /-! ### Corrupted signer -/
 
-section Corrupted
-
-/-- With a corrupted signer, `sigResource` and the bookkeeping resource give every program the
-same output distribution. -/
-private theorem eval_run_sigResource_eq_sigLedger (S : WordSignatureScheme) (κ : ℕ)
-    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) {α : Type} (P : ProbOracleComp sigResSpec α) :
-    ((sigResource S κ).run P).eval = ((sigLedger S κ C).run P).eval := by
-  rw [eval_run_sigResource S κ true, eval_run_sigLedger, decide_eq_true h0]
+/-- **Corrupted signer.** With a corrupted signer, the signature protocol with any adversary and
+`fsig` with the black-box simulator give every environment the same output distribution, for
+every signature scheme. -/
+theorem eval_exec_sigProtocol_of_mem (S : WordSignatureScheme) {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit AdvQ AdvR) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∈ C) (Z : Environment 2 SigInput SigOutput AdvQ AdvR) (κ : ℕ)
+    (z : List Bool) :
+    (exec (sigProtocol S) A C Z κ z).eval =
+      (exec fsig.toProtocol (compSim (sigSim S) A) C Z κ z).eval := by
+  rw [exec_compSim, eval_exec_fsig_sigSim, sigProtocol, HybridFunctionality.exec_close,
+    eval_run_sigResource S κ true, eval_run_sigLedger, decide_eq_true h0]
   refine Probability.PMF.bind_congr_on_support _ _ _ ?_
   rintro ⟨pk, sk⟩ hk
   have preserve : ∀ q ω, JInv S pk true ω → ∀ a ω',
@@ -723,37 +686,17 @@ private theorem eval_run_sigResource_eq_sigLedger (S : WordSignatureScheme) (κ 
     rcases (sigJoint_inv S hk true q ω hω _ hx).2 with h | ⟨⟨⟩, -⟩
     exact congrArg (fun a => PMF.pure (a, ω')) h
   exact ((congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state_of_invariant
-    (realStep S pk sk) (idealStep S pk sk) id (JInv S pk true) preserve step P (jointInit true)
+    (realStep S pk sk) (idealStep S pk sk) id (JInv S pk true) preserve step _ (jointInit true)
     (jInv_jointInit S pk true)).symm).trans (PMF.map_comp _ _ _)).symm
-
-/-- **Corrupted signer.** With a corrupted signer, the signature protocol with any adversary and
-`fsig` with the black-box simulator give every environment the same output distribution, for
-every signature scheme. -/
-theorem eval_exec_sigProtocol_of_mem (S : WordSignatureScheme) {AdvQ AdvR : Type}
-    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit AdvQ AdvR) {C : Finset (Fin 2)}
-    (h0 : (0 : Fin 2) ∈ C) (Z : Environment 2 SigInput SigOutput AdvQ AdvR) (κ : ℕ)
-    (z : List Bool) :
-    (exec (sigProtocol S) A C Z κ z).eval =
-      (exec fsig.toProtocol (compSim (sigSim S) A) C Z κ z).eval := by
-  rw [exec_compSim, eval_exec_fsig_sigSim, sigProtocol, HybridFunctionality.exec_close]
-  exact eval_run_sigResource_eq_sigLedger S κ h0 _
-
-end Corrupted
 
 /-! ### Honest signer -/
 
-section Honest
-
-open OracleComp (withBadFlag FlagBad)
-
-/-- The joint run with the replies of `sigResource`, frozen once a forgery is recorded: this is
-how `sigForgeMachine` answers. -/
+/-- The joint run with the replies of `sigResource`, frozen once a forgery is recorded. -/
 private noncomputable def frozenStep (S : WordSignatureScheme) (pk sk : List Bool) (q : SigResQ)
     (ω : Joint) : PMF (sigResSpec q × Joint) :=
   if ω.latch.isSome then PMF.pure (sigResDefault q, ω) else realStep S pk sk q ω
 
-/-- Whether the forgery recorded in `f` wins the forgery experiment, where `queried` are the
-messages sent to the signing oracle. -/
+/-- Whether the forgery recorded in `f` wins the experiment with signing queries `queried`. -/
 private def forgeWins (S : WordSignatureScheme) (pk : List Bool) (f : ForgeState)
     (queried : List (List Bool)) : Bool :=
   !queried.contains (f.latch.getD ([], [])).1 &&
@@ -913,17 +856,6 @@ theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : T
     Game.advantage (Computational.sampled (exec (sigProtocol S) A C Z) draw κ)
         (Computational.sampled (exec fsig.toProtocol (compSim (sigSim S) A) C Z) draw κ) ≤
       Game.succProbability (S.eufCmaGame (ucForger S C (absorbAdversary C A Z) draw) κ).eval := by
-  have hreal : ∀ z, (exec (sigProtocol S) A C Z κ z).eval = (S.keyGen κ).eval.bind fun keys =>
-      (ProbOracleComp.runWith (realStep S keys.1 keys.2)
-        ((routeCorrupt C (sigHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
-        (jointInit false)).map Prod.fst := fun z => by
-    rw [sigProtocol, HybridFunctionality.exec_close]
-    exact eval_run_sigResource S κ false _
-  have hideal : ∀ z, (exec fsig.toProtocol (compSim (sigSim S) A) C Z κ z).eval =
-      (S.keyGen κ).eval.bind fun keys => (ProbOracleComp.runWith (idealStep S keys.1 keys.2)
-        ((routeCorrupt C (sigHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
-        (jointInit false)).map Prod.fst := fun z => by
-    rw [exec_compSim, eval_exec_fsig_sigSim, eval_run_sigLedger, decide_eq_false h0]
   have hgame : (S.eufCmaGame (ucForger S C (absorbAdversary C A Z) draw) κ).eval =
       (draw κ).eval.bind fun z => (S.keyGen κ).eval.bind fun keys =>
         (ProbOracleComp.runWith (frozenStep S keys.1 keys.2)
@@ -943,13 +875,12 @@ theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : T
   refine NNReal.coe_le_coe.mp ?_
   rw [Game.coe_succProbability, hgame]
   refine Game.advantage_le_of_apply_le (PMF.apply_ne_top _ _) ?_ ?_ <;>
-    rw [Computational.sampled, Computational.sampled] <;> simp only [hreal, hideal]
-  · exact Probability.PMF.bind_apply_le_add_on_support _ _ fun z _ =>
-      Probability.PMF.bind_apply_le_add_on_support _ _ fun keys hk =>
-        (apply_runWith_le_add_forgeWins S hk _ true).1
-  · exact Probability.PMF.bind_apply_le_add_on_support _ _ fun z _ =>
-      Probability.PMF.bind_apply_le_add_on_support _ _ fun keys hk =>
-        (apply_runWith_le_add_forgeWins S hk _ true).2
+    simp only [Computational.sampled, sigProtocol, HybridFunctionality.exec_close, exec_compSim,
+      eval_exec_fsig_sigSim, eval_run_sigLedger, eval_run_sigResource S κ false,
+      decide_eq_false h0]
+  · exact PMF.bind_apply_le_add_on_support _ _ fun z _ => PMF.bind_apply_le_add_on_support _ _
+      fun keys hk => (apply_runWith_le_add_forgeWins S hk _ true).1
+  · exact PMF.bind_apply_le_add_on_support _ _ fun z _ => PMF.bind_apply_le_add_on_support _ _
+      fun keys hk => (apply_runWith_le_add_forgeWins S hk _ true).2
 
-end Honest
 end Cslib.Crypto.Protocols.UC
