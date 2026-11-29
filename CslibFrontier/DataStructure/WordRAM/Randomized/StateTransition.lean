@@ -1371,14 +1371,6 @@ theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀
       supp_cases ht' [ν_prep] with ⟨t, ht, rfl⟩
       have hvo : D.valid t.state o := (hv t ht).1
       exact ⟨hvo, C.prepare_rep (hrep t ht) hvo, C.prepare_argMatch o t.data⟩
-    have hpot_prep :
-        (∑' t', ν_prep t' *
-            ((C.charge t'.state o : ℝ≥0∞) + (C.potential t'.seed t'.data : ℝ≥0∞))) =
-          ∑' t, ν t * ((C.charge t.state o : ℝ≥0∞) + (C.potential t.seed t.data : ℝ≥0∞)) := by
-      rw [Cslib.Probability.PMF.tsum_map_mul]
-      refine Cslib.Probability.PMF.tsum_mul_congr_support ν fun t ht => ?_
-      dsimp only [prepMap]
-      rw [C.prepare_potential (hrep t ht)]
     obtain ⟨μ_step, T_step, hstep, hseed₁, hsingle₁, hamort₁⟩ :=
       C.step_exec o ν_prep hsingle_prep hseed_prep hsupp_prep
     let μ_op : CoupledState C.Seed D.State r_ds → PMF (CoupledState C.Seed D.State r_ds) :=
@@ -1400,20 +1392,8 @@ theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀
     refine ⟨ν₁, T₁, C₁, ⟨fun q hq => (hv₁ q hq).1, hν₁_eq ▸ hseed₁, fun q hq => (hv₁ q hq).2,
       hν₁_eq ▸ hsingle₁⟩, ?_,
       fun _ _ _ hex_rest => .cons (fun t ht => hstep (prepMap t) (hmem_prep ht)) hex_rest⟩
-    have hstep_split :
-        T₁ + (∑' q, ν₁ q * (C.potential q.seed q.data : ℝ≥0∞)) =
-          ∑' t', ν_prep t' *
-            (T_step t' + ∑' q, μ_step t' q * (C.potential q.seed q.data : ℝ≥0∞)) := by
-      rw [show T₁ = ∑' t', ν_prep t' * T_step t' from
-        (Cslib.Probability.PMF.tsum_map_mul ν prepMap T_step).symm, hν₁_eq]
-      simp only [Cslib.Probability.PMF.tsum_bind_mul, ← tsum_add, mul_add]
-    have hcharge_split :
-        (∑' t, ν t * ((C.charge t.state o : ℝ≥0∞) + (C.potential t.seed t.data : ℝ≥0∞))) =
-          C₁ + ∑' t, ν t * (C.potential t.seed t.data : ℝ≥0∞) := by
-      simp_rw [mul_add, tsum_add]
-      rfl
-    rw [hstep_split, ← hcharge_split, ← hpot_prep]
-    exact hamort₁
+    exact Cslib.DataStructure.expectedAmortizedStep_precompose ν prepMap μ_step T_step _ _
+      (fun t ht => by dsimp only [prepMap]; rw [C.prepare_potential (hrep t ht)]) hamort₁
   obtain ⟨ν_final, T_ops, C_ops, hex, hfinal, hamort⟩ :=
     Cslib.DataStructure.expectedAmortizedSequence
       (fun μ => ∑' q, μ q * (C.potential q.seed q.data : ℝ≥0∞)) inv C.ExecSteps
