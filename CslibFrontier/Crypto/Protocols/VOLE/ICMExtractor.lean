@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 public import CslibFrontier.Languages.Probabilistic.IdealCipher
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
-import CslibFrontier.Probability.PMF.Event
+public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventBind
@@ -34,8 +33,12 @@ concrete AES nor a multi-tree protocol with grinding.
 
 ## Main results
 
-* `icmMemoizeProg_perKey`, `idealCipher_fresh_answer_le`, `icmCommitLeaf_guess_le`: exact
+* `icmMemoizeProg_perKey`, `icmMemoizeProg_fresh_answer_le`, `icmCommitLeaf_guess_le`: exact
   per-key lazy semantics and a prescribed two-block opening bound, even for a partial cache hit.
+* `icmMemoizeProg_preserves`, `icmHandler_reachable_inv`: a transition and a whole run preserve
+  the partial-bijection invariant, initially supplied by `icmStateInv_nil`.
+* `icmProveLeafFS_cost`, `icmVerifyCall_cost`, `icmSingleGame_cost`: prover, verifier and
+  prover-to-composite budget bounds.
 * `icmHonestGame_eq_pure_true`, `icmVerify_agrees_with_gate`: honest acceptance and agreement
   of ordinary verification with the application gate, including its pre-verifier snapshot.
 * `icmKnowledgeSoundness_bound`, `icmMultiVerify_sound_bound`,
@@ -44,6 +47,8 @@ concrete AES nor a multi-tree protocol with grinding.
   underlying relation check and the stated query budgets. With `N` blocks, `Q < N` cipher
   probes and `F` hash probes, the bound is `Q*(Q + 2*2^d*F + 2)/(N-Q) + F*ε`.
 
+`icmTable` projects the ordered list used by the extractor to the per-key tables of
+`IdealCipher.answer`; `icmMemoizeProg_perKey` proves these transitions agree.
 A cache hit adds no edge. On a fresh forward probe, charge old ciphertexts and both coordinates
 of prior FS targets; on an inverse probe the ciphertext is adversary-selected, so charge the two
 counter inputs instead. Off these events a first-counter match identifies at most one seen key,
@@ -66,9 +71,6 @@ open scoped ENNReal NNReal
 
 variable {Key Block : Type}
 
-/-- A key paired with either a forward input or an inverse output. -/
-abbrev ICMQuery := IdealCipher.Query
-
 /-- Newest first, in input-output orientation irrespective of query direction. -/
 abbrev ICMState (K B : Type) := List (K × B × B)
 
@@ -77,8 +79,12 @@ abbrev ICMState (K B : Type) := List (K × B × B)
   t.filterMap fun (k', e) => if k' = k then some e else none
 
 /-- Each per-key table is a partial bijection. -/
-def icmStateInv (t : ICMState Key Block) [DecidableEq Key] :=
+@[expose] def icmStateInv (t : ICMState Key Block) [DecidableEq Key] :=
   ∀ k, IsPartialBijection (icmTable t k)
+
+/-- The empty trace consists of empty, consistent per-key permutation tables. -/
+theorem icmStateInv_nil [DecidableEq Key] : icmStateInv ([] : ICMState Key Block) :=
+  fun _ => isPartialBijection_nil
 
 private theorem table_cons [DecidableEq Key] (t : ICMState Key Block) (k j : Key)
     (e : Block × Block) :
@@ -90,14 +96,15 @@ variable [DecidableEq Key] [DecidableEq Block] [Fintype Block] [Nonempty Block]
 
 /-- Exact lazy bidirectional ICM kernel. A hit leaves the trace alone; a fresh edge is prepended.
 The imported permutation kernel samples uniformly without replacement on reachable states. -/
-@[expose] noncomputable def icmMemoizeProg (q : ICMQuery Key Block) :
+@[expose] noncomputable def icmMemoizeProg (q : IdealCipher.Query Key Block) :
     StateT (ICMState Key Block) PMF Block := fun t =>
   (RandomPermutation.answer q.2 (icmTable t q.1)).map fun (a, _) =>
     (a, if (cachedAnswer (icmTable t q.1) q.2).isSome then t else
       (q.1, PermQuery.toCacheEntry ⟨q.2, a⟩) :: t)
 
 /-- Consistency step: starting from partial bijections, a sample preserves them. -/
-theorem icmMemoizeProg_preserves {q : ICMQuery Key Block} {t t' : ICMState Key Block} {a : Block}
+theorem icmMemoizeProg_preserves {q : IdealCipher.Query Key Block} {t t' : ICMState Key Block}
+    {a : Block}
     (h : icmStateInv t) (ha : (a, t') ∈ (icmMemoizeProg q t).support) : icmStateInv t' := by
   rw [icmMemoizeProg, PMF.mem_support_map_iff] at ha
   obtain ⟨⟨b, c⟩, hb, he⟩ := ha
@@ -139,7 +146,7 @@ private theorem fresh_card (c : Cache Block) (p : PermQuery Block) :
 
 /-- Counting step: for either query direction, only the unsampled endpoint is random. The set
 of targets may depend on the old transcript but not on the answer to this query. -/
-theorem idealCipher_fresh_targets_le (t : ICMState Key Block) (q : ICMQuery Key Block)
+theorem icmMemoizeProg_fresh_targets_le (t : ICMState Key Block) (q : IdealCipher.Query Key Block)
     (targets : List Block) {Q : ℕ} (hQ : Q < Fintype.card Block)
     (hlen : (icmTable t q.1).length ≤ Q) (hf : cachedAnswer (icmTable t q.1) q.2 = none) :
     (icmMemoizeProg q t).toOuterMeasure {r | r.1 ∈ targets} ≤
@@ -158,16 +165,16 @@ theorem idealCipher_fresh_targets_le (t : ICMState Key Block) (q : ICMQuery Key 
       List.mem_toFinset.mpr (Finset.mem_filter.mp hx).2).trans (List.toFinset_card_le _)
 
 /-- A singleton specialization for the first fresh verifier block of a committed opening. -/
-theorem idealCipher_fresh_answer_le (t : ICMState Key Block) (q : ICMQuery Key Block)
+theorem icmMemoizeProg_fresh_answer_le (t : ICMState Key Block) (q : IdealCipher.Query Key Block)
     (target : Block) {Q : ℕ} (hQ : Q < Fintype.card Block) (hlen : (icmTable t q.1).length ≤ Q)
     (hf : cachedAnswer (icmTable t q.1) q.2 = none) :
     (icmMemoizeProg q t).toOuterMeasure {r | r.1 = target} ≤
       ((Fintype.card Block - Q : ℕ) : ℝ≥0∞)⁻¹ := by
-  simpa using idealCipher_fresh_targets_le t q [target] hQ hlen hf
+  simpa using icmMemoizeProg_fresh_targets_le t q [target] hQ hlen hf
 
 /-- The chronological sampler projects to the library's exact ideal-cipher kernel on per-key
 partial bijections (not to the forgetful random-function approximation). -/
-theorem icmMemoizeProg_perKey (q : ICMQuery Key Block) (t : ICMState Key Block)
+theorem icmMemoizeProg_perKey (q : IdealCipher.Query Key Block) (t : ICMState Key Block)
     (ht : icmStateInv t) :
     (icmMemoizeProg q t).map (fun (b, u) => (b, icmTable u)) =
       IdealCipher.answer q (icmTable t) := by
@@ -191,7 +198,7 @@ theorem icmMemoizeProg_perKey (q : ICMQuery Key Block) (t : ICMState Key Block)
 
 end Lazy
 
-/-- Two forward queries under the same key. The caller supplies distinct counter inputs. -/
+/-- Two forward queries under the same key. CTR applications choose distinct counter inputs. -/
 @[expose] def icmCommitLeaf (iv0 iv1 : Block) (k : Key) :
     OracleComp (IdealCipher.Spec Key Block) (Block × Block) := do
   let c₀ ← OracleComp.query (k, .forward iv0)
@@ -221,12 +228,12 @@ theorem icmCommitLeaf_guess_le [DecidableEq Key] [DecidableEq Block] [Fintype Bl
         cachedAnswer, h]
     rw [he, PMF.pure_bind]
     simp only [next, PMF.toOuterMeasure_map_apply]
-    refine le_trans (MeasureTheory.measure_mono ?_) (idealCipher_fresh_answer_le t
+    refine le_trans (MeasureTheory.measure_mono ?_) (icmMemoizeProg_fresh_answer_le t
       (k, .forward x₁) c.2 hQ ht h₂)
     intro v hv
     exact congrArg Prod.snd hv
   | none =>
-    have hm := idealCipher_fresh_answer_le t (k, .forward x₀) c.1 hQ ht h
+    have hm := icmMemoizeProg_fresh_answer_le t (k, .forward x₀) c.1 hQ ht h
     refine (Probability.PMF.toOuterMeasure_bind_le_add μ next {r | r.1 = c.1} _ 0 ?_).trans ?_
     · intro v _ hv
       simp only [next, PMF.toOuterMeasure_map_apply]
@@ -237,8 +244,8 @@ theorem icmCommitLeaf_guess_le [DecidableEq Key] [DecidableEq Block] [Fintype Bl
     · simpa only [add_zero] using hm
 
 /-- The two queries of a commitment are both charged, even if they hit. -/
-theorem icmCommitLeaf_cost (iv0 iv1 : Block) (k : Key) :
-    (icmCommitLeaf iv0 iv1 k).IsQueryBounded 2 :=
+theorem icmCommitLeaf_cost (iv0 iv1 : Block) (k : Key) (c : ℕ) :
+    IsCostBounded (fun _ => c) (icmCommitLeaf iv0 iv1 k) (c + c) :=
   (IsCostBounded.query _).bind fun _ =>
     (IsCostBounded.query _).bind fun _ => IsCostBounded.pure _ 0
 
@@ -247,10 +254,6 @@ No search over the (potentially exponentially large) key space is involved. -/
 @[expose] def extractKeyFromICMTrace [DecidableEq Key] [DecidableEq Block]
     (t : ICMState Key Block) (x₀ x₁ : Block) (c : Block × Block) : Option Key :=
   (t.find? fun (k, e) => decide (e = (x₀, c.1) ∧ (k, x₁, c.2) ∈ t)).map Prod.fst
-
-/-- Turn a list of raw forward/inverse queries and their answers into oriented triples. -/
-@[expose] def icmNormalize (l : List (ICMQuery Key Block × Block)) : ICMState Key Block :=
-  l.map fun (q, a) => (q.1, PermQuery.toCacheEntry ⟨q.2, a⟩)
 
 /-- Live pre-challenge data; all commitments and both correction messages enter the FS query. -/
 structure ICMRequest (d n : ℕ) (Stmt Block Msg : Type) where
@@ -297,8 +300,6 @@ structure ICMParameters (d n : ℕ) (Stmt Key Block Msg Chal Wit : Type) where
   x₀ : Block
   /-- Second counter input. -/
   x₁ : Block
-  /-- Distinctness of counter encodings. -/
-  distinct : x₀ ≠ x₁
   /-- Expand a leaf key into a VOLE row. -/
   expand : Key → BitString n
   /-- Decode the corrected row sum. -/
@@ -310,22 +311,13 @@ structure ICMParameters (d n : ℕ) (Stmt Key Block Msg Chal Wit : Type) where
   /-- Witness relation. -/
   rel : Stmt → Wit → Bool
 
-/-- Sequence a public, finite vector of oracle actions in index order. -/
-@[expose] def icmVectorQuery {ι A : Type} {S : OracleSpec ι} :
-    (m : ℕ) → (Fin m → OracleComp S A) → OracleComp S (Fin m → A)
-  | 0, _ => pure Fin.elim0
-  | m + 1, f => do
-    let a ← f 0
-    let rest ← icmVectorQuery m (fun i => f i.succ)
-    return Fin.cases a rest
-
 private theorem vector_eval {ι A : Type} {S : OracleSpec ι} (H : (i : ι) → S i)
     (m : ℕ) (f : Fin m → OracleComp S A) :
-    evalPure H (icmVectorQuery m f) = fun i => evalPure H (f i) := by
+    evalPure H (OracleComp.pi f) = fun i => evalPure H (f i) := by
   induction m with
   | zero => exact funext fun i => i.elim0
   | succ m ih =>
-    simp only [icmVectorQuery, evalPure_bind, evalPure_pure, ih]
+    simp only [pi_succ, evalPure_bind, evalPure_map, ih]
     funext i
     exact Fin.cases rfl (fun _ => rfl) i
 
@@ -359,19 +351,32 @@ private theorem check_congr (r : ICMRequest d n Stmt Block Msg) (z : Chal)
     (pre : (Fin d → BitString n) → BitString n → BitString n → Msg) (dummy : Key)
     (keys : Fin (2 ^ d) → Key) (stmt : Stmt) (w : Wit) :
     OracleComp (VOLEITHICMSpec d n Stmt Key Block Msg Chal) (ICMProof d n Stmt Key Block Msg) := do
-  let c ← liftLeft (icmVectorQuery _ fun i => icmCommitLeaf P.x₀ P.x₁ (keys i))
+  let c ← liftLeft (OracleComp.pi fun i => icmCommitLeaf P.x₀ P.x₁ (keys i))
   let v := FAEST.convertExpandedRows d (P.expand ∘ keys)
   let corr := encode w + v.u
   let r : ICMRequest d n Stmt Block Msg := ⟨stmt, c, corr, pre v.columns v.u corr⟩
   let z ← liftRight (query r)
   return ⟨r, fun i => if i = P.hide z then dummy else keys i⟩
 
+/-- The honest prover makes both counter probes per key before its sole challenge probe. -/
+theorem icmProveLeafFS_cost (encode : Wit → BitString n)
+    (pre : (Fin d → BitString n) → BitString n → BitString n → Msg) (dummy : Key)
+    (keys : Fin (2 ^ d) → Key) (stmt : Stmt) (w : Wit) (c f : ℕ) :
+    IsCostBounded (Sum.elim (fun _ => c) (fun _ => f))
+      (icmProveLeafFS P encode pre dummy keys stmt w) (2 ^ d * (c + c) + f) := by
+  unfold icmProveLeafFS
+  refine ((isCostBounded_pi fun i => icmCommitLeaf_cost P.x₀ P.x₁ (keys i) c).liftLeft
+    fun _ => le_rfl).bind fun _ => ?_
+  change IsCostBounded _ _ (f + 0)
+  exact ((IsCostBounded.query (cost := fun _ => f) _).liftRight fun _ => le_rfl).bind
+    fun _ => IsCostBounded.pure _ 0
+
 /-- Query the shared FS hash, check each disclosed pair under its opening, and check the relation.
 The hidden key is never queried. -/
 @[expose] def icmVerify [DecidableEq Block] (p : ICMProof d n Stmt Key Block Msg) :
     OracleComp (VOLEITHICMSpec d n Stmt Key Block Msg Chal) Bool := do
   let z ← liftRight (query p.request)
-  let c ← liftLeft (icmVectorQuery _ fun i => if i = P.hide z then pure (p.request.coms i)
+  let c ← liftLeft (OracleComp.pi fun i => if i = P.hide z then pure (p.request.coms i)
     else icmCommitLeaf P.x₀ P.x₁ (p.openKeys i))
   return decide (c = p.request.coms) && icmRowCheck P p.request (P.expand ∘ p.openKeys) z
 
@@ -420,11 +425,11 @@ theorem icmHonestGame_eq_pure_true [DecidableEq Block] (encode : Wit → BitStri
     exact congrArg P.expand (ite_eq_right hi)
 
 /-- First coordinates are unique among exposed keys, including still-incomplete pairs. -/
-def ICMUnique (x : Block) (t : ICMState Key Block) : Prop :=
+private def ICMUnique (x : Block) (t : ICMState Key Block) : Prop :=
   ∀ {k j y}, (k, x, y) ∈ t → (j, x, y) ∈ t → k = j
 
 /-- A complete two-edge record pins down the key on collision-free traces. -/
-theorem extractKeyFromICMTrace_of_unique [DecidableEq Key] [DecidableEq Block]
+private theorem extractKeyFromICMTrace_of_unique [DecidableEq Key] [DecidableEq Block]
     {t : ICMState Key Block} {x₀ x₁ : Block} {k : Key} {c : Block × Block}
     (hu : ICMUnique x₀ t) (h₀ : (k, x₀, c.1) ∈ t) (h₁ : (k, x₁, c.2) ∈ t) :
     extractKeyFromICMTrace t x₀ x₁ c = some k := by
@@ -458,7 +463,8 @@ variable [DecidableEq Key] [DecidableEq Block] [DecidableEq Stmt] [DecidableEq M
 variable [Fintype Block] [Nonempty Block] [Fintype Chal] [Nonempty Chal]
 
 /-- Memoized shared FS channel and the actual bidirectional cipher kernel. -/
-@[expose] noncomputable def icmHandler (q : ICMQuery Key Block ⊕ ICMRequest d n Stmt Block Msg) :
+@[expose] noncomputable def icmHandler
+(q : IdealCipher.Query Key Block ⊕ ICMRequest d n Stmt Block Msg) :
     StateT World PMF (VOLEITHICMSpec d n Stmt Key Block Msg Chal q) := fun s =>
   match q with
   | .inl a => (icmMemoizeProg a s.1).map fun (b, t) => (b, t, s.2)
@@ -498,7 +504,7 @@ private theorem targets_length (s : World) (q : PermQuery Block) :
 
 omit [DecidableEq Stmt] [DecidableEq Msg] [Fintype Block] [Nonempty Block]
   [Fintype Chal] [Nonempty Chal] in
-private theorem good_cons (s : World) (hg : good P s) (q : ICMQuery Key Block) (b : Block)
+private theorem good_cons (s : World) (hg : good P s) (q : IdealCipher.Query Key Block) (b : Block)
     (hb : b ∉ targets P s q.2) :
     good P ((q.1, PermQuery.toCacheEntry ⟨q.2, b⟩) :: s.1, s.2) := by
   let e := PermQuery.toCacheEntry ⟨q.2, b⟩
@@ -581,7 +587,7 @@ private theorem gate_sound (s : World) (p : ICMProof d n Stmt Key Block Msg)
 
 private theorem good_step (ε : ℝ≥0)
     (hsound : VOLEITHSoundnessError P.decode P.hide P.rel P.check ε) (s : World)
-    (hg : good P s) (q : ICMQuery Key Block ⊕ ICMRequest d n Stmt Block Msg) {Q F : ℕ}
+    (hg : good P s) (q : IdealCipher.Query Key Block ⊕ ICMRequest d n Stmt Block Msg) {Q F : ℕ}
     (hQ : Q < Fintype.card Block) (ht : s.1.length ≤ Q) (hf : s.2.length ≤ F) :
     (icmHandler q s).toOuterMeasure {p | ¬good P p.2} ≤
       Sum.elim (fun _ => ((Q + 2 * 2 ^ d * F + 2 : ℕ) : ℝ≥0∞) *
@@ -596,7 +602,7 @@ private theorem good_step (ε : ℝ≥0)
     | none =>
       have hl := (List.length_filterMap_le (l := s.1) (f := fun (k, e) =>
         if k = q.1 then some e else none)).trans ht
-      have hc := (idealCipher_fresh_targets_le s.1 q (targets P s q.2) hQ hl hh)
+      have hc := (icmMemoizeProg_fresh_targets_le s.1 q (targets P s q.2) hQ hl hh)
       have hne : (freshAnswers (icmTable s.1 q.1) q.2).Nonempty := Finset.card_pos.mp <|
         lt_of_lt_of_le (Nat.sub_pos_of_lt (lt_of_le_of_lt hl hQ)) (fresh_card _ _)
       simp only [icmMemoizeProg, answer_of_cachedAnswer_eq_none hh hne, hh, Option.isSome_none,
@@ -632,7 +638,8 @@ The `Q` inside the parentheses charges collisions with old queried edges, not un
 @[expose] noncomputable def icmKSBound (d N Q F : ℕ) (ε : ℝ≥0) : ℝ≥0∞ :=
   (Q : ℝ≥0∞) * (((Q + 2 * 2 ^ d * F + 2 : ℕ) : ℝ≥0∞) * ((N - Q : ℕ) : ℝ≥0∞)⁻¹) + F * ε
 
-private theorem shared_growth (s : World) (q : ICMQuery Key Block ⊕ ICMRequest d n Stmt Block Msg)
+private theorem shared_growth (s : World)
+    (q : IdealCipher.Query Key Block ⊕ ICMRequest d n Stmt Block Msg)
     (p) (hp : p ∈ (icmHandler q s).support) :
     p.2.1.length ≤ s.1.length + Sum.elim (fun _ => 1) (fun _ => 0) q ∧
     p.2.2.length ≤ s.2.length + Sum.elim (fun _ => 0) (fun _ => 1) q := by
@@ -648,23 +655,6 @@ private theorem shared_growth (s : World) (q : ICMQuery Key Block ⊕ ICMRequest
       simp only [icmHandler, h, PMF.mem_support_map_iff] at hp
       obtain ⟨_, _, rfl⟩ := hp
       simp
-
-private theorem bind_compare {α β : Type} (μ : PMF α) (f g : α → PMF β)
-    (a b : Set β) (bad : Set α) (δ : ℝ≥0∞)
-    (h : ∀ x ∈ μ.support, x ∉ bad → (f x).toOuterMeasure a ≤ (g x).toOuterMeasure b + δ) :
-    (μ.bind f).toOuterMeasure a ≤ (μ.bind g).toOuterMeasure b + δ + μ.toOuterMeasure bad := by
-  classical
-  simp only [PMF.toOuterMeasure_bind_apply]
-  calc _ ≤ ∑' x, μ x * ((g x).toOuterMeasure b + δ + if x ∈ bad then 1 else 0) := by
-          apply Probability.PMF.tsum_mul_mono_support
-          intro x hx
-          by_cases hb : x ∈ bad
-          · simp only [hb, ↓reduceIte]
-            exact (Probability.PMF.toOuterMeasure_le_one _ _).trans le_add_self
-          · simpa [hb] using h x hx hb
-       _ = _ := by
-          simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul,
-            PMF.toOuterMeasure_apply, Set.indicator_apply, mul_ite, mul_one, mul_zero]
 
 /-- Residual-budget variant of the two-cost until-bad induction: unlike a global step bound,
 the reciprocal `1/(N-Q)` only holds for states reachable within the original `Q` probes. -/
@@ -691,7 +681,8 @@ private theorem transfer {ι σ α : Type} {S : OracleSpec ι}
     obtain ⟨hle, hc'⟩ := IsCostBounded.liftBind_iff.mp hf
     simp only [OracleComp.runWith_bind, OracleComp.runWith_query]
     rw [← agree q s hg]
-    refine (bind_compare _ _ (fun x => OracleComp.runWith B (cont x.1) x.2) a b
+    refine (Probability.PMF.toOuterMeasure_bind_le_add_of_le _ _
+      (fun x => OracleComp.runWith B (cont x.1) x.2) a b
       {r | ¬G r.2} (k * δ + (l - f q : ℕ) * ε) ?_).trans ?_
     · rintro ⟨x, t⟩ hx ht
       obtain ⟨h₁, h₂⟩ := grow q s (x, t) hx
@@ -713,7 +704,8 @@ variable {Req Resp Log α : Type}
 receives the straight-line witness fixed at the first FS query (before fresh verifier edges). -/
 @[expose] noncomputable def icmVerifyGatedHandler (parse : Req → ICMProof d n Stmt Key Block Msg)
     (reject : Req → Log → Resp × Log) (accept : Wit → Req → Log → Resp × Log) :
-    (q : Req ⊕ (ICMQuery Key Block ⊕ ICMRequest d n Stmt Block Msg)) →
+    (q : Req ⊕
+      (IdealCipher.Query Key Block ⊕ ICMRequest d n Stmt Block Msg)) →
     StateT (World × Log) PMF (ICMGateSpec d n Stmt Key Block Msg Chal Req Resp q) :=
   fun q (world, log) =>
     match q with
@@ -729,14 +721,12 @@ receives the straight-line witness fixed at the first FS query (before fresh ver
       PMF.pure (ans.1, world, ans.2)
 
 /-- Charge a raw cipher probe, not private randomness, FS or a cache-only gate. -/
-@[expose] def icmCipherCost {ι ρ κ φ : Type} : ι ⊕ (ρ ⊕ (κ ⊕ φ)) → ℕ
-  | .inr (.inr (.inl _)) => 1
-  | _ => 0
+@[expose] def icmCipherCost {ι ρ κ φ : Type} : ι ⊕ (ρ ⊕ (κ ⊕ φ)) → ℕ :=
+  Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0)))
 
 /-- Charge an FS probe, not private randomness, the cipher or a cache-only gate. -/
-@[expose] def icmHashCost {ι ρ κ φ : Type} : ι ⊕ (ρ ⊕ (κ ⊕ φ)) → ℕ
-  | .inr (.inr (.inr _)) => 1
-  | _ => 0
+@[expose] def icmHashCost {ι ρ κ φ : Type} : ι ⊕ (ρ ⊕ (κ ⊕ φ)) → ℕ :=
+  Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
 
 omit [Fintype Block] [Nonempty Block] [Fintype Chal] [Nonempty Chal] in
 private theorem gate_snapshot (s : World) (p : ICMProof d n Stmt Key Block Msg) {z t}
@@ -812,15 +802,17 @@ randomness-consuming verifier actions remain visible in the client's two budgets
 
 /-- A gate flag recording whether any accepted proof failed extraction. -/
 @[expose] noncomputable def icmAuditHandler :
-    (q : ICMProof d n Stmt Key Block Msg ⊕ (ICMQuery Key Block ⊕ ICMRequest d n Stmt Block Msg)) →
+    (q : ICMProof d n Stmt Key Block Msg ⊕
+      (IdealCipher.Query Key Block ⊕ ICMRequest d n Stmt Block Msg)) →
     StateT (World × Bool) PMF
       (ICMGateSpec d n Stmt Key Block Msg Chal (ICMProof d n Stmt Key Block Msg) Bool q) :=
   icmVerifyGatedHandler P id (fun _ l => (false, l))
     (fun w p l => (true, l || !P.rel p.request.stmt w))
 
 /-- Adaptive multi-verify step toward #7068 and #4987: even if previous verification answers
-are used to choose future queries, the chance of any accepted proof with an invalid extracted
-witness is at most `icmKSBound`. Counts include the verifier's forward probes and rehashes. -/
+are used to choose future queries, the audit flag records any gate-accepted proof whose
+first-FS snapshot witness fails the relation. The probability that this flag is set is at most
+`icmKSBound`. Counts include the verifier's forward probes and rehashes. -/
 theorem icmMultiVerify_sound_bound (ε : ℝ≥0)
     (hs : VOLEITHSoundnessError P.decode P.hide P.rel P.check ε)
     (prog : ProbOracleComp
@@ -872,7 +864,8 @@ verification warms both oracle channels before checking its openings. -/
 
 /-- Single-proof conditional step toward #7068 and #4987. An unopened leaf need not exist:
 its zero candidate row is handled by the VOLE relation challenge premise, not by claiming a
-cipher preimage was sampled. -/
+cipher preimage was sampled. The audit flag records an accepted proof whose witness from
+the first-FS snapshot fails the relation. -/
 theorem icmKnowledgeSoundness_bound (ε : ℝ≥0)
     (hs : VOLEITHSoundnessError P.decode P.hide P.rel P.check ε)
     (A : ProbOracleComp (VOLEITHICMSpec d n Stmt Key Block Msg Chal)
@@ -895,10 +888,10 @@ private theorem table_mem (t : ICMState Key Block) (k : Key) (v : Block × Block
     rw [table_cons]
     by_cases h : j = k <;> simp_all [eq_comm]
 
-private noncomputable abbrev cipherOnly (q : ICMQuery Key Block) (s : World) :=
+private noncomputable abbrev cipherOnly (q : IdealCipher.Query Key Block) (s : World) :=
   icmHandler (Chal := Chal) (Stmt := Stmt) (Msg := Msg) (d := d) (n := n) (.inl q) s
 
-private theorem edge_recorded (q : ICMQuery Key Block) (s u : World) (b : Block)
+private theorem edge_recorded (q : IdealCipher.Query Key Block) (s u : World) (b : Block)
     (hinv : icmStateInv s.1) (hb : (b, u) ∈ (cipherOnly q s).support) :
     icmStateInv u.1 ∧ s.1 ⊆ u.1 ∧ u.2 = s.2 ∧
       (q.1, PermQuery.toCacheEntry ⟨q.2, b⟩) ∈ u.1 := by
@@ -927,7 +920,7 @@ theorem icmHandler_reachable_inv
     (v : α) (s : World) (h : (v, s) ∈ (ProbOracleComp.runWith icmHandler A ([], [])).support) :
     icmStateInv s.1 := by
   refine ProbOracleComp.runWith_invariant icmHandler (fun st : World => icmStateInv st.1)
-    ?_ A ([], []) (fun _ => isPartialBijection_nil) v s h
+    ?_ A ([], []) icmStateInv_nil v s h
   rintro (q | r) t ht b u hu
   · exact (edge_recorded q t u b ht hu).1
   · cases hh : t.2.lookup r with
@@ -961,17 +954,17 @@ private theorem vector_recorded {m : ℕ}
       (v, u) ∈ (OracleComp.runWith cipherOnly (act i) s).support →
       icmStateInv u.1 ∧ s.1 ⊆ u.1 ∧ u.2 = s.2 ∧ post i v u.1)
     (s u : World) (v : Fin m → Block × Block) (hs : icmStateInv s.1)
-    (hv : (v, u) ∈ (OracleComp.runWith cipherOnly (icmVectorQuery m act) s).support) :
+    (hv : (v, u) ∈ (OracleComp.runWith cipherOnly (OracleComp.pi act) s).support) :
     icmStateInv u.1 ∧ s.1 ⊆ u.1 ∧ u.2 = s.2 ∧ ∀ i, post i (v i) u.1 := by
   induction m generalizing s u with
   | zero =>
-    simp only [icmVectorQuery, OracleComp.runWith_pure, PMF.mem_support_pure_iff,
+    simp only [pi_zero, OracleComp.runWith_pure, PMF.mem_support_pure_iff,
       Prod.mk.injEq] at hv
     obtain ⟨_, rfl⟩ := hv
     exact ⟨hs, fun _ h => h, rfl, fun i => i.elim0⟩
   | succ m ih =>
-    simp only [icmVectorQuery, OracleComp.runWith_bind, OracleComp.runWith_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hv
+    simp only [pi_succ, OracleComp.runWith_bind, OracleComp.runWith_map,
+      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
     obtain ⟨⟨a, t⟩, ha, ⟨as, u'⟩, has, he⟩ := hv
     cases he
     obtain ⟨ht, hst, hft, h₀⟩ := step 0 _ _ _ hs ha
@@ -1041,15 +1034,6 @@ theorem icmVerify_agrees_with_gate (s u : World) (p : ICMProof d n Stmt Key Bloc
     exact Prod.ext (unique ((hv' i).2 hi).1 (hall i hi).1)
       (unique ((hv' i).2 hi).2 (hall i hi).2)
 
-private theorem vector_cost {ι A : Type} {S : OracleSpec ι} (c : ι → ℕ) {k m : ℕ}
-    (f : Fin m → OracleComp S A) (hf : ∀ i, IsCostBounded c (f i) k) :
-    IsCostBounded c (icmVectorQuery m f) (m * k) := by
-  induction m with
-  | zero => exact .pure _ _
-  | succ m ih =>
-    rw [Nat.succ_mul, Nat.add_comm (m * k) k]
-    exact (hf 0).bind fun _ => (ih _ (fun i => hf i.succ)).bind fun _ => .pure _ 0
-
 omit [DecidableEq Key] [DecidableEq Stmt] [DecidableEq Msg] [Fintype Block] [Nonempty Block]
   [Fintype Chal] [Nonempty Chal] in
 /-- A warmed verification costs at most `2 * 2^d` IC probes and one FS probe. The coarser
@@ -1067,12 +1051,27 @@ theorem icmVerifyCall_cost (parse : Req → ICMProof d n Stmt Key Block Msg) (re
   change IsCostBounded _ _ (((2 ^ d) * (c + c)) + 0)
   apply IsCostBounded.bind _ (fun _ => IsCostBounded.pure _ 0)
   apply IsCostBounded.liftLeft (cost₁ := fun _ => c) _ (fun _ => le_rfl)
-  apply vector_cost
+  apply isCostBounded_pi
   intro i
   split_ifs
   · exact .pure _ _
-  · exact (IsCostBounded.query _).bind fun _ =>
-      (IsCostBounded.query _).bind fun _ => IsCostBounded.pure _ 0
+  · exact icmCommitLeaf_cost _ _ _ c
+
+omit [DecidableEq Key] [DecidableEq Stmt] [DecidableEq Msg] [Fintype Block] [Nonempty Block]
+  [Fintype Chal] [Nonempty Chal] in
+/-- Lift the prover's own weighted budget into the single-proof game: private coins and the
+cache-only gate are free, and one verification adds at most `f + 2^d * (c + c)`. -/
+theorem icmSingleGame_cost
+    (A : ProbOracleComp (VOLEITHICMSpec d n Stmt Key Block Msg Chal)
+      (ICMProof d n Stmt Key Block Msg)) (c f : ℕ) {k : ℕ}
+    (hA : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => c) (fun _ => f))) A k) :
+    IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (Sum.elim (fun _ => c) (fun _ => f))))
+      (icmSingleGame P A) (k + (f + 2 ^ d * (c + c))) := by
+  unfold icmSingleGame
+  refine (IsCostBounded.interpret ?_ hA).bind fun p => ?_
+  · rintro (q | q | q) <;> exact IsCostBounded.query _
+  · exact (icmVerifyCall_cost (Resp := Bool) P id p c f).liftRight fun _ => le_rfl
 
 end Shared
 

@@ -3255,8 +3255,12 @@ The page range and DOI are from the bibliographic record and were not checked ag
 ## kimleeson2025
 
 Seongkwang Kim, Byeonghak Lee, and Mincheol Son.
-*Shorter VOLE-in-the-Head-based Signatures from Vector Semi-Commitment*, Cryptology ePrint Archive, Paper 2025/1077 (`KimLeeSon2025`), https://eprint.iacr.org/2025/1077 . Section 3.1, Lemma 1 bounds extractable semi-binding for IC-VSC, and Appendix B.1 gives the query-list extractor in its proof sketch.
-Section 5.1, Lemma 3 proves extractable binding of ChosenVOLECommit, while Section 5.2, Theorem 1 is an EUF-KO theorem for rVOLEitH.
+*Shorter VOLE-in-the-Head-based Signatures from Vector Semi-Commitment*, Cryptology ePrint Archive, Paper 2025/1077 (`KimLeeSon2025`), https://eprint.iacr.org/2025/1077 . Section 3.1, Lemma 1 (p. 11) credits its IC-VSC semi-binding bound to reference [19].
+Reference [19] is Kim, Lee, and Son, *Relaxed Vector Commitment for Shorter Signatures*.
+It is listed as [ePrint 2024/1004](https://eprint.iacr.org/2024/1004).
+Appendix B.1 restates the lemma (p. 38) and describes its query-list extractor (p. 39).
+Section 5.1, Lemma 3 (p. 20) proves extractable binding of ChosenVOLECommit.
+Section 5.2, Theorem 1 (p. 25) proves EUF-KO security for rVOLEitH.
 [ICMExtractor.lean](../CslibFrontier/Crypto/Protocols/VOLE/ICMExtractor.lean) uses the query-list idea for a different, flat two-block commitment with fixed counter inputs; its loss is not a theorem of Kim, Lee, and Son.
 The author names and title were checked against the paper's title page on 2026-11-28, and the section and theorem references were checked against the statements and Appendix B.1.
 The entry transcribes bibliographic facts rather than claiming to reproduce a publisher-generated BibTeX string byte for byte.
