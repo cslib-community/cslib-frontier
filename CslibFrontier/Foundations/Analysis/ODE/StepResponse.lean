@@ -54,10 +54,6 @@ namespace Matrix
 
 variable {n : Type*} [Fintype n]
 
-private theorem norm_toLp_sq (y : n → ℝ) : ‖WithLp.toLp 2 y‖ ^ 2 = y ⬝ᵥ y := by
-  rw [EuclideanSpace.norm_sq_eq]
-  simp [dotProduct, sq]
-
 open scoped MatrixOrder in
 /-- **A square root of a positive semidefinite quadratic form.** For a real `P ⪰ 0` there is a
 matrix `F` with `wᵀ P w = ‖F w‖₂²` for every `w`, so `w ↦ √(wᵀ P w)` is a seminorm. -/
@@ -70,7 +66,8 @@ theorem PosSemidef.exists_dotProduct_mulVec_eq_norm_sq {P : Matrix n n ℝ} (hP 
     have := hX.star_eq
     rwa [star_eq_conjTranspose, conjTranspose_eq_transpose_of_trivial] at this
   refine ⟨X, fun w => ?_⟩
-  rw [norm_toLp_sq, ← mulVec_mulVec, dotProduct_mulVec, ← mulVec_transpose, hXt]
+  rw [EuclideanSpace.norm_sq_eq, ← mulVec_mulVec, dotProduct_mulVec, ← mulVec_transpose, hXt]
+  simp [dotProduct, sq]
 
 variable [DecidableEq n] {A P : Matrix n n ℝ}
 

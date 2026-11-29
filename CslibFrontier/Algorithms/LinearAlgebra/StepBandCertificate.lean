@@ -249,6 +249,14 @@ theorem Encloses.le_of_maxLe {b : StepBand} (h : b.Encloses y) {M : ℚ} (hM : b
     simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h0
     exact enclosesRows_le_of_all rfl he hM (by rw [h0]; exact_mod_cast ht)
 
+private theorem abs_sub_le_of_row {r : BandRow} {yf ε : ℚ} {x : ℝ}
+    (h1 : yf - ε ≤ r.lo) (h2 : r.hi ≤ yf + ε) (hx : (r.lo : ℝ) ≤ x ∧ x ≤ r.hi) :
+    |x - yf| ≤ ε := by
+  have h1 : ((yf - ε : ℚ) : ℝ) ≤ r.lo := by exact_mod_cast h1
+  have h2 : (r.hi : ℝ) ≤ ((yf + ε : ℚ) : ℝ) := by exact_mod_cast h2
+  push_cast at h1 h2
+  rw [abs_le]; constructor <;> linarith [hx.1, hx.2]
+
 private theorem enclosesRows_settles : ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
     EnclosesRows y rows → ∀ {yf ε Ts : ℚ}, settlesRows yf ε Ts rows = true →
       ∀ {t : ℝ}, (r.t : ℝ) ≤ t → (Ts : ℝ) ≤ t → |y t - yf| ≤ ε
@@ -257,11 +265,7 @@ private theorem enclosesRows_settles : ∀ {rows : List BandRow} {r : BandRow}, 
     simp only [List.head?_cons, Option.some.injEq] at h
     subst h
     simp only [settlesRows, Bool.and_eq_true, decide_eq_true_eq] at hs
-    have := he t ht
-    have h1 : ((yf - ε : ℚ) : ℝ) ≤ r.lo := by exact_mod_cast hs.1
-    have h2 : (r.hi : ℝ) ≤ ((yf + ε : ℚ) : ℝ) := by exact_mod_cast hs.2
-    push_cast at h1 h2
-    rw [abs_le]; constructor <;> linarith [this.1, this.2]
+    exact abs_sub_le_of_row hs.1 hs.2 (he t ht)
   | r :: s :: rest, _, h, he, yf, ε, Ts, hs, t, ht, hTs => by
     simp only [List.head?_cons, Option.some.injEq] at h
     subst h
@@ -271,10 +275,7 @@ private theorem enclosesRows_settles : ∀ {rows : List BandRow} {r : BandRow}, 
       simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs
       rcases hs.1 with hlt | ⟨h1, h2⟩
       · exact absurd (hTs.trans hts) (not_le.2 (by exact_mod_cast hlt))
-      · have h1 : ((yf - ε : ℚ) : ℝ) ≤ r.lo := by exact_mod_cast h1
-        have h2 : (r.hi : ℝ) ≤ ((yf + ε : ℚ) : ℝ) := by exact_mod_cast h2
-        push_cast at h1 h2
-        rw [abs_le]; constructor <;> linarith [hrow.1, hrow.2]
+      · exact abs_sub_le_of_row h1 h2 hrow
     · exact enclosesRows_settles rfl he.2.2 hs.2 (le_of_lt (not_le.1 hts)) hTs
 
 /-- **Settling, from the band.** If `b` encloses `y` and `b.settles yf ε Ts`, then
@@ -469,20 +470,10 @@ accepted. -/
 
 /-! ### Soundness -/
 
-private theorem getD_add_getD_eq_zero : ∀ {k : ℕ} {a b : List ℚ}, sumIsZero k a b = true →
-    ∀ i < k, a.getD i 0 + b.getD i 0 = 0
-  | 0, _, _, _, i, hi => absurd hi (Nat.not_lt_zero i)
-  | k + 1, a, b, h, i, hi => by
-    simp only [sumIsZero, Bool.and_eq_true, beq_iff_eq] at h
-    rcases i with _ | i
-    · cases a <;> cases b <;> simp_all
-    · have := getD_add_getD_eq_zero h.2 i (by omega)
-      cases a <;> cases b <;> simp_all
-
 private theorem eq_neg_of_sumIsZero {k : ℕ} {a b : List ℚ} (h : sumIsZero k a b = true) :
     realOfList k a = -realOfList k b := by
   funext i
-  have := eq_neg_of_add_eq_zero_left (getD_add_getD_eq_zero h i i.is_lt)
+  have := eq_neg_of_add_eq_zero_left (getD_add_getD_eq_zero_of_sumIsZero h i i.is_lt)
   simp only [realOfList, ofList_apply, Pi.neg_apply]
   exact_mod_cast this
 
