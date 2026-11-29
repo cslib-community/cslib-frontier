@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+import CslibFrontier.Foundations.Data.Fin.Prod
 
 /-!
 # Workspace bounds for the balanced circuit's indices
@@ -32,21 +33,8 @@ theorem balancedGateCount_inSpace
     (hS : ComputableInSpace S enc encNat budget)
     (hR : ComputableInSpace R enc encNat budget) :
     ComputableInSpace (fun x => balancedGateCount (S x) (R x)) enc encNat budget := by
-  have h2 := budget_natMul hS hS
-  have h4 := budget_natMul h2 h2
-  have h5 := budget_natMul h4 hS
-  have h6 := budget_natMul h4 h2
-  have hr := budget_natSucc hR
-  have hstart : ComputableInSpace (fun _ : α => 1 + 1) enc encNat budget := budget_const _
-  unfold balancedGateCount
-  apply budget_natSucc
-  apply budget_natAdd _ hS
-  apply budget_natAdd _ (budget_natMul hR h5)
-  apply budget_natAdd _ (budget_natMul hR h5)
-  apply budget_natAdd _ (budget_natMul hR h6)
-  apply budget_natAdd _ (budget_natMul hR h4)
-  apply budget_natAdd _ (budget_natMul hr h4)
-  exact budget_natAdd hstart (budget_natMul hr h2)
+  simp only [balancedGateCount, balancedGateLayout]
+  fun_prop
 
 /-- The circuit's output gate occupies its final index. -/
 theorem balancedOutputGate_val (S R : ℕ) :
@@ -72,39 +60,24 @@ private theorem withIndexBlock_natAdd {m n : ℕ} (left right : ℕ → ℕ) (in
   simp only [withIndexBlock, Fin.val_natAdd, ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right _ _)),
     Nat.add_sub_cancel_left]
 
-private theorem finProdFinEquiv_val_div {m n : ℕ} (r : Fin m) (payload : Fin n) :
-    (finProdFinEquiv (r, payload)).val / n = r.val := by
-  change (finProdFinEquiv.symm (finProdFinEquiv (r, payload))).1.val = _
-  rw [Equiv.symm_apply_apply]
-
 private def balancedGateLayerAt (S R : ℕ) : ℕ → ℕ :=
-  let pairs := S * S
-  let quadruples := pairs * pairs
-  let quintuples := quadruples * S
-  let sextuples := quadruples * pairs
-  let leaves := 1 + 1
-  let orP := leaves + (R + 1) * pairs
-  let orQ := orP + (R + 1) * quadruples
-  let andP := orQ + R * quadruples
-  let andComp := andP + R * sextuples
-  let andLeft := andComp + R * quintuples
-  let andRight := andLeft + R * quintuples
-  let andAccept := andRight + S
+  let layout := balancedGateLayout S R
   let evenLayer width index := 2 * (index / width) + 2
   let oddLayer width index := 2 * (index / width) + 3
   let low := withIndexBlock 1 (fun _ => 0) (fun _ => 1)
-  let low := withIndexBlock leaves low (evenLayer pairs)
-  let low := withIndexBlock orP low (evenLayer quadruples)
-  let low := withIndexBlock orQ low (oddLayer quadruples)
-  let low := withIndexBlock andP low (oddLayer sextuples)
-  let low := withIndexBlock andComp low (oddLayer quintuples)
-  let low := withIndexBlock andLeft low (oddLayer quintuples)
-  let low := withIndexBlock andRight low (fun _ => 2 * R + 3)
-  withIndexBlock andAccept low (fun _ => 2 * R + 4)
+  let low := withIndexBlock layout.orPStart low (evenLayer layout.pairWidth)
+  let low := withIndexBlock layout.orQStart low (evenLayer layout.quadWidth)
+  let low := withIndexBlock layout.andPPlugStart low (oddLayer layout.quadWidth)
+  let low := withIndexBlock layout.andQCompStart low (oddLayer layout.sextWidth)
+  let low := withIndexBlock layout.andQLeftStart low (oddLayer layout.quintWidth)
+  let low := withIndexBlock layout.andQRightStart low (oddLayer layout.quintWidth)
+  let low := withIndexBlock layout.andAcceptStart low (fun _ => 2 * R + 3)
+  withIndexBlock layout.outputStart low (fun _ => 2 * R + 4)
 
 private theorem balancedGateLayerAt_eq (S R : ℕ) (g : BalancedGate (Fin S) R) :
     balancedGateLayerAt S R (balancedGateEquivFin S R g).val = g.layer := by
-  cases g <;> simp +instances only [balancedGateCount, balancedGateLayerAt, balancedGateEquivFin,
+  cases g <;> simp +instances only [balancedGateCount, balancedGateLayout,
+    balancedGateLayerAt, balancedGateEquivFin,
     BalancedGate.layer,
     Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.sumCongr_apply, Equiv.prodCongr_apply,
     Equiv.refl_apply, Sum.map_inl, Sum.map_inr, Prod.map_apply,
@@ -137,7 +110,7 @@ theorem balancedCircuitFin_layer_inSpace {gate : ∀ x, Fin (balancedGateCount (
     enc encNat budget
   have h : ComputableInSpace (fun x => balancedGateLayerAt (S x) (R x) (gate x).val)
       enc encNat budget := by
-    unfold balancedGateLayerAt
+    simp only [balancedGateLayerAt, balancedGateLayout]
     fun_prop
   refine h.of_enc_eq fun x => congrArg encNat ?_
   rw [← balancedGateLayerAt_eq (S x) (R x) ((balancedGateEquivFin (S x) (R x)).symm (gate x)),
