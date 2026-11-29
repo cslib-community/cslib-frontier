@@ -253,7 +253,7 @@ private theorem PadSimState.stepP_move (s : PadSimState)
           cases hb : (s.auth.slot.msg.isNone && P.ctDom s.auth.secParam w) with
           | false =>
             simpa [PadSimState.stepP, authRouted, routedPure, AuthState.input, AuthSlot.submit, h0,
-              hb] using hstay
+              -Bool.and_eq_true, hb] using hstay
           | true =>
             simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hb
             have h := PadMove.submit (P := P) (C := C) (s := s) h0 w hb.2 hb.1
@@ -308,7 +308,8 @@ private theorem PadSimState.stepP_move (s : PadSimState)
     | setKey k =>
       cases hb : (s.ke.external && s.ke.key.isNone && P.keyDom s.ke.secParam k) with
       | false =>
-        simpa [PadSimState.stepP, keRouted, routedPure, KeState.backdoor, hb] using hstay
+        simpa [PadSimState.stepP, keRouted, routedPure, KeState.backdoor,
+          -Bool.and_eq_true, hb] using hstay
       | true =>
         simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hb
         have h := PadMove.key (P := P) (C := C) (s := s) k hb.1.1 hb.1.2 hb.2

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
 # Activations of the one-time-pad execution machines
@@ -54,10 +55,10 @@ functions `onIn` (party inputs) and `onBack` (backdoor queries): an input to a c
 the party's step, an input to an honest party is refused, and a backdoor query runs the backdoor
 step. -/
 def routedPure {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) :
-    RoutedNetQ n In BackQ → S → RoutedNetR Out BackR × S
-  | .inl (i, x), s => if i ∈ C then (.inl (onIn i x s).1, (onIn i x s).2) else (.inl none, s)
-  | .inr q, s => (.inr (onBack q s).1, (onBack q s).2)
+    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
+    (q : RoutedNetQ n In BackQ) (s : S) : RoutedNetR Out BackR × S :=
+  Id.run ((routeNet (m := StateM S) C (fun i x => StateT.mk fun s => pure (onIn i x s))
+    (fun b => StateT.mk fun s => pure (onBack b s)) q).run s)
 
 /-- Library infrastructure (no cited result): if the handlers of a functionality return the step
 functions `onIn` and `onBack`, its routed step returns `routedPure`. -/
@@ -71,12 +72,14 @@ private theorem IdealFunctionality.routedStep_run_pure {n : ℕ} {In Out BackQ B
     (G.routedStep C q).run s = pure (routedPure C onIn onBack q s) := by
   rcases q with ⟨i, x⟩ | q
   · by_cases hi : i ∈ C
-    · simp only [IdealFunctionality.routedStep, routedPure, hi, ↓reduceIte]
+    · simp only [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte]
       rw [StateT.run_map, hIn, map_pure]
-    · simp only [IdealFunctionality.routedStep, routedPure, hi, ↓reduceIte]
       rfl
-  · simp only [IdealFunctionality.routedStep, routedPure]
+    · simp only [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte]
+      rfl
+  · simp only [IdealFunctionality.routedStep, routedPure, routeNet]
     rw [StateT.run_map, hBack, map_pure]
+    rfl
 
 /-- The routed step of `fauth dom` as a function of the state. -/
 abbrev authRouted (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2)) :
@@ -437,10 +440,15 @@ private theorem runFrom_padCallAll (qs : List (RoutedNetQ 2 SmtInput SmtBackdoor
   induction qs generalizing f with
   | nil => rfl
   | cons q qs ih =>
-    change (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom
-      (liftNet (queryNet q >>= fun _ => padCallAll qs)) f = _
-    refine (runFrom_liftNet_bind_of_pure _ _ (runFrom_fsmt_queryNet P κ C q f)).trans ?_
-    exact ih _
+    rw [padCallAll, List.foldlM_cons]
+    have hstep :
+        (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom
+            (liftNet ((fun _ => ()) <$> queryNet q)) f =
+          pure ((), (smtRouted P.msgDom C q f).2) := by
+      dsimp only [liftNet]
+      erw [Machine.liftRightProgram_map, Machine.runFrom_map, runFrom_fsmt_queryNet]
+      rfl
+    exact (runFrom_liftNet_bind_of_pure _ _ hstep).trans (ih _)
 
 /-- Library infrastructure (no cited result): the program of the simulator on a network query. -/
 private theorem padSimWith_handle_net (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
@@ -524,15 +532,6 @@ private theorem isQueryBounded_padFetch (b : Bool) : (padFetch b).IsQueryBounded
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ _
 
-/-- `padCallAll` makes one call for each element of the list. -/
-private theorem isQueryBounded_padCallAll {Q R : Type} (qs : List Q) :
-    (padCallAll (R := R) qs).IsQueryBounded qs.length := by
-  induction qs with
-  | nil => exact OracleComp.IsCostBounded.pure _ _
-  | cons q qs ih =>
-    rw [padCallAll, List.length_cons, Nat.add_comm]
-    exact (OracleComp.IsCostBounded.query _).bind fun _ => ih
-
 /-- Library infrastructure (no cited result): the simulator `padSimWith` makes at most
 `p.eval κ + 6` calls in each activation when its ciphertext sampler makes at most `p.eval κ`:
 one to read the status, at most two to read the message, the sampler's own, and at most three
@@ -562,7 +561,15 @@ private theorem padSimWith_polyBounded (P : PadScheme) (gen : ℕ → ProbComp (
     refine (Machine.isQueryBounded_sample ?_).bind fun y => ?_
     · rw [PadSimState.step_eq_pure]
       exact OracleComp.IsCostBounded.pure _ _
-    exact ((isQueryBounded_padCallAll _).mono (PadSimState.length_flush_le P κ C _)).bind
+    have hcall : (padCallAll (R := RoutedNetR (List Bool) SmtStatus)
+        (y.2.flush P κ C)).IsQueryBounded (y.2.flush P κ C).length := by
+      have hf : ∀ (_ : Unit) (q : RoutedNetQ 2 SmtInput SmtBackdoor),
+          ((fun _ => ()) <$> queryNet (NetR := RoutedNetR (List Bool) SmtStatus) q).IsQueryBounded
+            1 := fun _ q =>
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+      simpa only [padCallAll, Nat.mul_one] using
+        OracleComp.IsCostBounded.foldlM hf () (y.2.flush P κ C)
+    exact (hcall.mono (PadSimState.length_flush_le P κ C _)).bind
       fun _ => OracleComp.IsCostBounded.pure _ _
 
 /-- Library infrastructure (no cited result): the simulator `padSim` is polynomially bounded when

@@ -124,9 +124,8 @@ party is refused, and a backdoor query runs the backdoor step. A protocol that k
 (`IdealFunctionality.routedStep_eq_corruptRouter`). -/
 def IdealFunctionality.routedStep {n : ℕ} {In Out BackQ BackR : Type}
     (G : IdealFunctionality n In Out BackQ BackR) (C : Finset (Fin n)) :
-    RoutedNetQ n In BackQ → StateT G.State ProbComp (RoutedNetR Out BackR)
-  | .inl (i, x) => if i ∈ C then Sum.inl <$> G.onInput i x else pure (.inl none)
-  | .inr q => Sum.inr <$> G.onBackdoor q
+    RoutedNetQ n In BackQ → StateT G.State ProbComp (RoutedNetR Out BackR) :=
+  routeNet C G.onInput G.onBackdoor
 
 /-- Library infrastructure (no cited result): the routed step of a functionality is the network
 port of its ideal protocol behind `corruptRouter`, as a private sample of the caller. -/
@@ -138,14 +137,14 @@ theorem IdealFunctionality.routedStep_eq_corruptRouter {n : ℕ} {In Out BackQ B
   rcases q with ⟨i, x⟩ | q
   · by_cases hi : i ∈ C
     · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      simp only [IdealFunctionality.routedStep, hi, ↓reduceIte, StateT.run_map,
+      simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte, StateT.run_map,
         ProbOracleComp.sample_map]
       exact StateT.run_map _ _ _
     · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      simp only [IdealFunctionality.routedStep, hi, ↓reduceIte]
+      simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte]
       rfl
   · rw [corruptRouter_handle_inr_inr]
-    simp only [IdealFunctionality.routedStep, StateT.run_map, ProbOracleComp.sample_map]
+    simp only [IdealFunctionality.routedStep, routeNet, StateT.run_map, ProbOracleComp.sample_map]
     exact StateT.run_map _ _ _
 
 /-! ### The protocol -/
@@ -344,11 +343,8 @@ def padFetch (b : Bool) :
   else pure none
 
 /-- Issue the network calls of a list in order and ignore the replies. -/
-def padCallAll {Q R : Type} : List Q → ProbOracleComp (netSpec Q R) Unit
-  | [] => pure ()
-  | q :: qs => do
-    let _ ← queryNet q
-    padCallAll qs
+def padCallAll {Q R : Type} (qs : List Q) : ProbOracleComp (netSpec Q R) Unit :=
+  qs.foldlM (fun _ q => (fun _ => ()) <$> queryNet q) ()
 
 /-- The simulator for `padProtocol` over `fke` against `fsmt`, drawing its ciphertexts from
 `gen`. It keeps copies of the embedded authenticated channel and of the key exchange and answers
