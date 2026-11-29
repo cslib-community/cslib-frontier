@@ -27,8 +27,10 @@ import Mathlib.Data.Nat.Log
 
 A query runs a deterministic machine on an input split between a stored prefix and the
 physical input. The counting auxiliary pushdown automaton preserves its stack throughout
-the query. A workspace certificate gives a polynomial clock and a logarithmic bound on
-visited work cells, with the answer buffered on a rewound work tape.
+the query. `exists_prefixQuery_of_inSpace` gives a polynomial clock and a logarithmic
+visited-cell bound starting with the prefix prepared. The answer is buffered on a rewound
+work tape. Framing the register has its own linear clock and visited-cell bound. The
+composed framing and query theorem certifies the clock and unique occurrence trace.
 -/
 
 public section
