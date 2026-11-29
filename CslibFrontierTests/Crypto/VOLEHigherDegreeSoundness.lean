@@ -58,6 +58,15 @@ private theorem liftBitBlocks_betaW1_apply (bs : BitString 4) (i : Fin 2) :
     liftBitBlocks betaW1 wirePos2 bs i = boolToField (bs ⟨i.val, by omega⟩) := by
   simp [liftBitBlocks, betaW1, wirePos2]
 
+private theorem liftBitBlocks_betaW1_eq (bs : BitString 4) :
+    liftBitBlocks betaW1 wirePos2 bs =
+      fun i : Fin 2 =>
+        boolToField (R := BinaryField 4)
+          (if i = 0 then bs ⟨0, by decide⟩ else bs ⟨1, by decide⟩) := by
+  funext i
+  rw [liftBitBlocks_betaW1_apply]
+  fin_cases i <;> rfl
+
 private noncomputable def bitMatch (i : Fin 2) (b : Bool) : MvPolynomial (Fin 2) (BinaryField 4) :=
   if b then MvPolynomial.X i else 1 + MvPolynomial.X i
 
@@ -163,15 +172,7 @@ private theorem twoBitConstraints_encode :
   refine ⟨j, ?_⟩
   have hrel : twoBitRel () (bitPairOfIdx4 j) = false := by
     simpa [j, bitPairOfIdx4_idx4OfBitPair, twoBitRel, decTwoBit] using hfalse
-  have hfun :
-      liftBitBlocks betaW1 wirePos2 raw =
-        fun i : Fin 2 =>
-          boolToField (R := BinaryField 4)
-            (if i = 0 then raw ⟨0, by decide⟩ else raw ⟨1, by decide⟩) := by
-    funext i
-    rw [liftBitBlocks_betaW1_apply]
-    fin_cases i <;> rfl
-  simp only [twoBitConstraints, hrel, ↓reduceIte, hfun, eval_deg9Selector]
+  simp only [twoBitConstraints, hrel, ↓reduceIte, liftBitBlocks_betaW1_eq, eval_deg9Selector]
   rw [bitPairOfIdx4_idx4OfBitPair]
   simp
 
@@ -192,18 +193,9 @@ example (rows : Fin (2 ^ 4) → BitString 4) (dCorr : BitString 4)
         delta = true := by
   refine qsScalarBatchCheckRel_complete 9 (BinaryField.equivFin (w := 4) (by decide)) beta4 betaW1
     wirePos2 twoBitConstraints twoBitConstraints_deg () rows dCorr (fun j => ?_) delta
-  have hfun :
-      liftBitBlocks betaW1 wirePos2 (dCorr + (convertExpandedRows 4 rows).u) =
-        fun i : Fin 2 =>
-          boolToField (R := BinaryField 4)
-            (if i = 0 then (dCorr + (convertExpandedRows 4 rows).u) ⟨0, by decide⟩
-             else (dCorr + (convertExpandedRows 4 rows).u) ⟨1, by decide⟩) := by
-    funext i
-    rw [liftBitBlocks_betaW1_apply]
-    fin_cases i <;> rfl
   dsimp only [twoBitConstraints]
   split_ifs with hfalse
-  · rw [hfun, eval_deg9Selector, h11.1, h11.2]
+  · rw [liftBitBlocks_betaW1_eq, eval_deg9Selector, h11.1, h11.2]
     rcases hp : bitPairOfIdx4 j with ⟨b0, b1⟩
     cases b0 <;> cases b1 <;> simp_all [twoBitRel]
   · simp
@@ -246,9 +238,6 @@ private theorem voleithKSBound_binary4_lt_one :
     _ = 14 / 16 := by norm_num
     _ < 1 := by norm_num
 
-private noncomputable instance : DecidableEq (Fin 4 → Fin 9 → BinaryField 4) :=
-  Classical.decEq _
-
 -- Instantiates `qsScalarBatchCheckRel_voleithSoundnessError` at `d_zk = 9` over `BinaryField 4`
 -- and composes with `voleithMultiVerifyROM_sound_bound` to obtain a strict `< 1` failure bound
 -- on toy counts (`d = 4`, `m = 1`, `Q_leaf = 8`, `Q_FS = 0`).
@@ -282,8 +271,8 @@ example {α : Type}
     hm hleaf hfs
   exact lt_of_le_of_lt hle voleithKSBound_binary4_lt_one
 
--- Boundary regression: over `BinaryField 1` (`|F| = 2`), degree `9` exceeds field size and
--- `|C_qs| ≤ 2^4 = 16`, or for `d = 1` (`|C_qs| = 2`), `(t : ℝ≥0) / 2 + 9 / 2 ≥ 1` (vacuous).
+-- Boundary regression: with `|F| = |C_qs| = 2`, the bound `t / |F| + 9 / |C_qs|` is at least `1`
+-- for every `t`, so `qsScalarBatchCheckRel_voleithSoundnessError` gives a vacuous bound there.
 example (t : ℕ) :
     1 ≤ (t : ℝ≥0) / (Fintype.card (BinaryField 1) : ℝ≥0) +
       (9 : ℝ≥0) / (Fintype.card (BinaryField 1) : ℝ≥0) := by

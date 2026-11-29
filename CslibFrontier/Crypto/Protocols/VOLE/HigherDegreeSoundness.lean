@@ -66,9 +66,10 @@ degree-`≤ d_zk` polynomial circuit checks (`qsScalarBatchCheckRel`).
 
 * [C. Baum et al., *Publicly Verifiable Zero-Knowledge and Post-Quantum Signatures from
   VOLE-in-the-Head* (full version, ePrint 2023/996)][BaumBMRS2023Eprint], Section 4 (Lemma 4,
-  pp. 19–20) and Appendix B.1 (p. 46).
+  pp. 19–20; the inherited `VOLEITHSoundnessError` model) and Appendix B.1 (p. 46; degree-`d`
+  batched QuickSilver constraint checks).
 * [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST], Section 5.4,
-  Figure 5.6 and Proposition 5.2.
+  Figure 5.6 and Proposition 5.2 (`convertExpandedRows_correlation`).
 -/
 
 public section
@@ -132,28 +133,25 @@ bits `dCorr`, basis `beta`, and challenge field element `deltaF`. -/
     (beta : Fin d → F) (idx : Fin (2 ^ d)) : F :=
   ∑ j : Fin d, boolToField ((BitString.equivFin d).symm idx j) * beta j
 
-private def boolToZMod2 (b : Bool) : ZMod 2 :=
-  if b then 1 else 0
-
-private theorem boolToZMod2_inj : Function.Injective boolToZMod2 := by
+private theorem boolToField_zmod2_injective : Function.Injective (boolToField (R := ZMod 2)) := by
   intro a b h
-  cases a <;> cases b <;> simp_all [boolToZMod2]
+  cases a <;> cases b <;> simp_all [boolToField]
 
-/-- Bounded helper: when `beta : Fin d → F` is `ZMod 2`-linearly independent in a `ZMod 2`-module
-semiring `F`, the challenge map `faestChallengeF beta : Fin (2 ^ d) → F` is injective. -/
+/-- When `beta : Fin d → F` is `ZMod 2`-linearly independent in a `ZMod 2`-module semiring `F`,
+the challenge map `faestChallengeF beta : Fin (2 ^ d) → F` is injective. -/
 theorem faestChallengeF_injective_of_linearIndependent {F : Type}
     [CommSemiring F] [Module (ZMod 2) F] {d : ℕ} {beta : Fin d → F}
     (hlin : LinearIndependent (ZMod 2) beta) :
     Function.Injective (faestChallengeF beta) := by
   intro idx₁ idx₂ heq
-  let c₁ : Fin d → ZMod 2 := fun j => boolToZMod2 ((BitString.equivFin d).symm idx₁ j)
-  let c₂ : Fin d → ZMod 2 := fun j => boolToZMod2 ((BitString.equivFin d).symm idx₂ j)
+  let c₁ : Fin d → ZMod 2 := fun j => boolToField ((BitString.equivFin d).symm idx₁ j)
+  let c₂ : Fin d → ZMod 2 := fun j => boolToField ((BitString.equivFin d).symm idx₂ j)
   have hsum : ∑ j : Fin d, c₁ j • beta j = ∑ j : Fin d, c₂ j • beta j := by
     have hcoeff (x : Fin (2 ^ d)) :
         faestChallengeF beta x =
-          ∑ j : Fin d, boolToZMod2 ((BitString.equivFin d).symm x j) • beta j := by
+          ∑ j : Fin d, boolToField (R := ZMod 2) ((BitString.equivFin d).symm x j) • beta j := by
       refine Finset.sum_congr rfl fun j _ => ?_
-      cases (BitString.equivFin d).symm x j <;> simp [boolToField, boolToZMod2]
+      cases (BitString.equivFin d).symm x j <;> simp [boolToField]
     simpa only [hcoeff] using heq
   have hcomb :
       Finsupp.linearCombination (ZMod 2) beta (Finsupp.equivFunOnFinite.symm c₁) =
@@ -163,7 +161,7 @@ theorem faestChallengeF_injective_of_linearIndependent {F : Type}
   have hc : c₁ = c₂ := Finsupp.equivFunOnFinite.symm.injective hfg
   apply (BitString.equivFin d).symm.injective
   funext j
-  exact boolToZMod2_inj (congrFun hc j)
+  exact boolToField_zmod2_injective (congrFun hc j)
 
 private theorem faestAdjustedTags_eq_wire_mul_add_mask {F : Type} [CommRing F] [CharP F 2]
     {d rowLen n wBits : ℕ} (beta : Fin d → F) (betaW : Fin wBits → F)
@@ -308,7 +306,7 @@ theorem qsScalarBatchCheckRel_complete {F C_qs Stmt : Type} [Field F] [Decidable
           deltaF by
     simpa [c] using qsHomogVerifierValue_complete (hdeg stmt j) w c hc (hvanish j)
 
-/-- Bounded step proving `VOLEITHSoundnessError` for `qsScalarBatchCheckRel` from
+/-- Proves `VOLEITHSoundnessError` for `qsScalarBatchCheckRel` from
 `HigherDegreeCheck.toOuterMeasure_qsHomogScalarBatch_le` over any finite `[CharP F 2]` field `F`,
 injective leaf-challenge embedding `faestChallengeF beta ∘ idxOfC` (which requires `|C_qs| ≤ 2^d`),
 and arbitrary caller-supplied degree-`≤ d_zk` constraint system encoding `Rel` (`hEncode`). -/
