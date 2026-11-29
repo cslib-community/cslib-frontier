@@ -6868,6 +6868,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating
 public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
 public import CslibFrontier.Foundations.Analysis.Normed.FiniteNet
+public import CslibFrontier.Foundations.Combinatorics.Digraph.LowDegreePartition
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Gadget
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DoubleCount
 public import CslibFrontier.Computability.Complexity.Classes.WPP.TwoSided
@@ -8780,6 +8781,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Amplification
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Word
+public import CslibFrontier.Foundations.Combinatorics.Digraph.Superconcentrator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Decode
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeOccurrences
 public import CslibFrontier.Computability.Complexity.Problems.PlanarPositiveOneInThreeSAT
