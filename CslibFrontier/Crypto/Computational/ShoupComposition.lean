@@ -398,9 +398,9 @@ private def shoupAdvance (b s : ℕ) (step : List Bool → List Bool)
 private theorem fst_iterate_shoupIterStep (b s : ℕ) (step : List Bool → List Bool)
     (masks x : List Bool) (lo : ℕ) (initH : List Bool) (d : ℕ) :
     ((shoupIterStep b s step masks x)^[d] (lo, initH)).1 = lo + d := by
-  induction d with
-  | zero => rfl
-  | succ d ih => simp only [Function.iterate_succ_apply', shoupIterStep, ih]; omega
+  have h : Function.Semiconj Prod.fst (shoupIterStep b s step masks x) (· + 1) := fun _ => rfl
+  simpa only [add_right_iterate_apply, Nat.nsmul_eq_mul, Nat.mul_one] using
+    h.iterate_right d (lo, initH)
 
 private theorem shoupAdvance_succ (b s : ℕ) (step : List Bool → List Bool)
     (masks x : List Bool) {lo hi : ℕ} (hlo : lo < hi) (initH : List Bool) :

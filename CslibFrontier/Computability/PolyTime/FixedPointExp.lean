@@ -190,11 +190,8 @@ private def arctanInvApprox (d M L : ℕ) : ℕ :=
 
 private theorem arctanStep_fst (dSq : ℕ) (st : ℕ × (ℕ × ℕ)) (i : ℕ) :
     ((arctanStep dSq)^[i] st).1 = st.1 + i := by
-  induction i generalizing st with
-  | zero => simp
-  | succ i ih =>
-    rw [Function.iterate_succ_apply, ih]
-    simp [arctanStep]; omega
+  have h : Function.Semiconj Prod.fst (arctanStep dSq) (· + 1) := fun _ => rfl
+  simpa only [add_right_iterate_apply, Nat.nsmul_eq_mul, Nat.mul_one] using h.iterate_right i st
 
 private theorem arctanStep_inv (d M : ℕ) (i : ℕ) :
     let st := (arctanStep (d * d))^[i] (0, (2 ^ M / d, 0))
@@ -518,11 +515,8 @@ def expNegPow (qBits zFp K : ℕ) : ℕ :=
 
 private theorem expNegStep_fst (par : ℕ × ℕ) (st : ℕ × (ℕ × ℕ)) (i : ℕ) :
     ((expNegStep par)^[i] st).1 = st.1 + i := by
-  induction i generalizing st with
-  | zero => simp
-  | succ i ih =>
-    rw [Function.iterate_succ_apply, ih]
-    simp [expNegStep]; omega
+  have h : Function.Semiconj Prod.fst (expNegStep par) (· + 1) := fun _ => rfl
+  simpa only [add_right_iterate_apply, Nat.nsmul_eq_mul, Nat.mul_one] using h.iterate_right i st
 
 private theorem expNegStep_inv (S zC : ℕ) (hz : zC ≤ S) (i : ℕ) :
     let st := (expNegStep (S, zC))^[i] (0, (S, 0))

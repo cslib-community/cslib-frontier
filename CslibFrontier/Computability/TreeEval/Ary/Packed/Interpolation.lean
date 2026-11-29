@@ -65,11 +65,11 @@ def basisWeight (p s a x : ℕ) : ℕ :=
 theorem iterate_basisStep_counter (p a x : ℕ) (n : ℕ) :
     (basisStep^[n] ((p, a, x), 0, 1 % p)).1 = (p, a, x) ∧
       (basisStep^[n] ((p, a, x), 0, 1 % p)).2.1 = n := by
-  induction n with
-  | zero => exact ⟨rfl, rfl⟩
-  | succ n ih =>
-    rw [Function.iterate_succ_apply']
-    simp [basisStep, ih.1, ih.2]
+  let init := ((p, a, x), 0, 1 % p)
+  have hcounter : Function.Semiconj (fun s => s.2.1) basisStep (· + 1) := fun _ => rfl
+  refine ⟨congrFun (Function.iterate_invariant (f := basisStep) (g := Prod.fst) rfl n) init, ?_⟩
+  simpa only [add_right_iterate_apply, Nat.nsmul_eq_mul, Nat.mul_one, Nat.zero_add, init] using
+    hcounter.iterate_right n init
 
 /-- Every intermediate accumulator fits within the modulus plus one, including malformed
 zero-modulus inputs and the initial accumulator. -/
