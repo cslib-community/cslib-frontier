@@ -24,6 +24,8 @@ followed by its second component. It has the capabilities of `Turing.MultiTapeTM
 * `Turing.MultiTapeTM.encPair`: the framed encoding of pairs.
 -/
 
+attribute [simp low] Cslib.Encoding.encDelimited_apply Cslib.Encoding.encProd_apply
+
 namespace Turing.MultiTapeTM
 
 universe u v
@@ -37,13 +39,13 @@ public abbrev encFramed (enc : α ↪ List Bool) : α ↪ List Bool := Cslib.Enc
 public abbrev encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) : α × β ↪ List Bool :=
   Cslib.Encoding.encProd enc₁ enc₂
 
-@[simp high, nolint simpNF]
+@[simp, nolint simpNF]
 public lemma encFramed_apply (enc : α ↪ List Bool) (a : α) : encFramed enc a = frame (enc a) :=
   rfl
 
 variable {enc₁ : α ↪ List Bool} {enc₂ : β ↪ List Bool}
 
-@[simp high, nolint simpNF]
+@[simp, nolint simpNF]
 public lemma encPair_apply (p : α × β) : encPair enc₁ enc₂ p = frame (enc₁ p.1) ++ enc₂ p.2 :=
   rfl
 

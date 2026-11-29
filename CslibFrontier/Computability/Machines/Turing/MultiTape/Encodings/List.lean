@@ -24,6 +24,9 @@ the plain encoding `encBits`, the list itself, which is the concatenation of the
 * `Cslib.Encoding.encBits`: lists of Booleans encoded as themselves.
 -/
 
+attribute [simp low] Cslib.Encoding.encList_nil Cslib.Encoding.encList_cons
+  Cslib.Encoding.length_encList Cslib.Encoding.encBits_apply
+
 namespace Turing.MultiTapeTM
 
 universe u
@@ -34,10 +37,10 @@ export Cslib.Encoding (encList encList_append length_le_length_encList encBits)
 
 variable {enc : α ↪ List Bool}
 
-@[simp high, nolint simpNF]
+@[simp, nolint simpNF]
 public lemma encList_nil : encList enc [] = [] := rfl
 
-@[simp high, nolint simpNF]
+@[simp, nolint simpNF]
 public lemma encList_cons (a : α) (l : List α) :
     encList enc (a :: l) = frame (enc a) ++ encList enc l := rfl
 
@@ -48,7 +51,7 @@ public instance : ListEncoding enc (encList enc) where
   isEmpty := .of_isEmpty fun l => by cases l <;> simp
 
 /-- Lists of Booleans are encoded as themselves. -/
-@[simp high, nolint simpNF]
+@[simp, nolint simpNF]
 public lemma encBits_apply (l : List Bool) : encBits l = l := rfl
 
 public lemma coe_encBits : ⇑encBits = id := rfl

@@ -21,6 +21,8 @@ such as a head move, by at most one symbol, and `Turing.MultiTapeTM.encUnit` the
 word.
 -/
 
+attribute [simp low] Cslib.Encoding.encSubsingleton_apply
+
 namespace Turing.MultiTapeTM
 
 export Cslib.Encoding (encBool encBool_apply)
@@ -34,7 +36,7 @@ export Cslib.Encoding (encBool encBool_apply)
 /-- The unit type, encoded by the empty word. -/
 public abbrev encUnit : Unit ↪ List Bool := Cslib.Encoding.encSubsingleton Unit
 
-@[simp high, nolint simpNF]
+@[simp, nolint simpNF]
 public lemma encUnit_apply (u : Unit) : encUnit u = [] := rfl
 
 end Turing.MultiTapeTM
