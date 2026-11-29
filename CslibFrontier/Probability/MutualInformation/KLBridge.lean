@@ -162,18 +162,10 @@ theorem ofReal_two_mul_dist_sq_le_klDivBits [Fintype α] (p q : PMF α) :
 /-- Pinsker's inequality in bits: `dist p q ≤ √((klDivBits p q).toReal / 2)`. -/
 theorem pinsker_bits [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
     dist p q ≤ Real.sqrt ((klDivBits p q).toReal / 2) := by
-  let : MeasurableSpace α := ⊤
-  have hln2_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have hln2_le : Real.log 2 ≤ 1 := by
-    have := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 by norm_num)
-    linarith
-  have hnat := PMF.dist_le_sqrt_toReal_klDiv_div_two (p := p) (q := q) h
-  refine hnat.trans (Real.sqrt_le_sqrt ?_)
-  rw [klDivBits, ENNReal.toReal_div, ENNReal.toReal_ofReal hln2_pos.le]
-  have hdiv : (InformationTheory.klDiv p.toMeasure q.toMeasure).toReal ≤
-      (InformationTheory.klDiv p.toMeasure q.toMeasure).toReal / Real.log 2 :=
-    (le_div_iff₀ hln2_pos).mpr (mul_le_of_le_one_right ENNReal.toReal_nonneg hln2_le)
-  linarith
+  have hle := ENNReal.toReal_le_toReal ENNReal.ofReal_ne_top (klDivBits_ne_top_iff.mpr h)
+    |>.mpr (ofReal_two_mul_dist_sq_le_klDivBits p q)
+  rw [ENNReal.toReal_ofReal (by positivity)] at hle
+  exact Real.le_sqrt_of_sq_le (by linarith)
 
 /-! ### Conditional law helpers -/
 
