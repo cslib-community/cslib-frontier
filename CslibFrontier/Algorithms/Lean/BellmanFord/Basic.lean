@@ -279,10 +279,8 @@ private theorem sound_round {d : V → WithTop W} (hd : Sound adj s d) :
     Sound adj s (round adj vs d) :=
   List.foldlRecOn (motive := Sound adj s) vs _ hd fun _ hb u _ => sound_scan hb u
 
-private theorem sound_iterate (k : ℕ) : Sound adj s ((round adj vs)^[k] (init s)) := by
-  induction k with
-  | zero => exact sound_init
-  | succ k ih => rw [Function.iterate_succ_apply']; exact sound_round ih
+private theorem sound_iterate (k : ℕ) : Sound adj s ((round adj vs)^[k] (init s)) :=
+  Set.MapsTo.iterate (s := {d | Sound adj s d}) (fun _ hd => sound_round hd) k sound_init
 
 /-- **Soundness**: every finite estimate after any number of rounds is the weight of a walk from
 the source. -/
