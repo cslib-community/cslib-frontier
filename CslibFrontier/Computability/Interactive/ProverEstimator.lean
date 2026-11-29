@@ -676,8 +676,14 @@ private theorem toOuterMeasure_add_compl {α : Type} (μ : PMF α) (s : Set α) 
 /-- **Completeness, as a step.** A step toward [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.5],
 not that lemma: with `1 ≤ ρ`, if the tree is correct with probability at least `1 - γ` over
 `x ∼ μ` and `ρ`-stable with probability at least `1 - γ`, then with probability at least `1 - 2 γ`
-the honest prover's expected payoff is at least `r ^ (d + 1)` against every estimator. The
-modelling choices of the module docstring apply, as in `le_expectedPayoff_honestProver`. -/
+the honest prover's expected payoff is at least `r ^ (d + 1)` against every estimator.
+
+The modelling choices of the module docstring apply, and these are specific to the lemma: the
+prover is the explicit `honestProver` for the tree, where the lemma asserts that a prover in a
+strategy class exists; the estimator ranges over all of `Estimator`; correctness and stability of
+the tree are two events over the input distribution, each of probability at least `1 - γ`, and the
+queries visited in the debate tree are read as every query of the tree (`Visits`); `γ` is
+unrestricted; `1 ≤ ρ` is assumed; and the width is at least `1` (`NeZero q`). -/
 theorem completeness [NeZero q] (hρ : 1 ≤ G.stability) (μ : PMF Input) (γ : ℝ≥0∞)
     {T : ℕ → Input → Query → Fin q → Query} {u : Input → ProofIx → Bool}
     {g : ℕ → Input → Query → Bool}
