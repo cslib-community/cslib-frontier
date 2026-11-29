@@ -115,7 +115,8 @@ private theorem sq_sum_matrix_bilinear_le_of_rank_le [Fintype α] [Fintype β] [
     classical
     obtain rfl : M = 0 := Matrix.toLin'.injective <| by
       rw [map_zero, Matrix.toLin'_apply']
-      exact LinearMap.range_eq_bot.1 (Submodule.finrank_eq_zero.1 (Nat.eq_zero_of_le_zero hr))
+      exact LinearMap.range_eq_bot.1
+        (Submodule.finrank_eq_zero.1 (M.finrank_range_mulVecLin.trans (Nat.eq_zero_of_le_zero hr)))
     simp
   | r + 1, M, hr => by
     classical
@@ -166,7 +167,8 @@ private theorem sq_sum_matrix_bilinear_le_of_rank_le [Fintype α] [Fintype β] [
         rw [hx, show v ᵥ* N = 0 from funext horth, zero_dotProduct] at hdot
         have hvv : v ⬝ᵥ v = s := by simp [dotProduct, s, sq]
         linarith
-      have hrank_lt : N.rank < M.rank := Submodule.finrank_lt_finrank_of_lt hN_lt
+      have hrank_lt : N.rank < M.rank := by
+        simpa only [finrank_range_mulVecLin] using Submodule.finrank_lt_finrank_of_lt hN_lt
       have hNrank : N.rank ≤ r := by omega
       set S₁ := ∑ p, ∑ q, v p * c q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val
       set S₂ := ∑ p, ∑ q, N p q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val
@@ -218,12 +220,12 @@ theorem sq_sum_matrix_bilinear_mul_two_pow_rank_le [Fintype α] [Fintype β] [De
     (rank_mul_le_left _ _).trans (rank_mul_le_right _ _)
   have hnorm : ∑ p, ∑ q, M' p q ^ 2 ≤ ∑ p, ∑ q, M p q ^ 2 := by
     refine Finset.sum_le_sum fun p _ => Finset.sum_le_sum fun q _ => ?_
-    have hgh : g p ^ 2 * h q ^ 2 ≤ 1 := by
-      rw [← sq_abs, ← sq_abs (h q)]
-      exact (mul_le_mul (pow_le_one₀ (abs_nonneg _) (hg p)) (pow_le_one₀ (abs_nonneg _) (hh q))
-        (sq_nonneg _) zero_le_one).trans_eq (one_mul 1)
-    calc M' p q ^ 2 = M p q ^ 2 * (g p ^ 2 * h q ^ 2) := by rw [hM'_apply]; ring
-      _ ≤ M p q ^ 2 := mul_le_of_le_one_right (sq_nonneg _) hgh
+    have hgp := hg p
+    have hhq := hh q
+    calc M' p q ^ 2 = (|M p q| * |g p| * |h q|) ^ 2 := by
+          rw [hM'_apply, ← sq_abs (M p q * g p * h q), abs_mul, abs_mul]
+      _ ≤ (|M p q| * 1 * 1) ^ 2 := by gcongr
+      _ = M p q ^ 2 := by simp
   simp_rw [← hM'_apply]
   refine (sq_sum_matrix_bilinear_le_of_rank_le B M.rank M' hrank).trans ?_
   have := mul_le_mul_of_nonneg_left hnorm (Nat.cast_nonneg (α := ℝ) M.rank)

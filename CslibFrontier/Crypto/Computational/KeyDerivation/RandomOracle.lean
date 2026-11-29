@@ -347,9 +347,9 @@ theorem listGuessAdvantage_le_mul_guessAdvantage [DecidableEq S] [Nonempty S] (s
   · obtain ⟨m, rfl⟩ : ∃ m, Q = m + 1 := ⟨Q - 1, (Nat.sub_add_cancel hQ).symm⟩
     rw [Nat.add_sub_cancel,
       show ((uniformOfFintype (Fin (m + 1))).bind fun i =>
-        PMF.pure (decide (l.getD i.1 (Classical.arbitrary S) = s))) =
+        PMF.pure (decide (l.getD i.val (Classical.arbitrary S) = s))) =
         ((uniformOfFintype (Fin (m + 1))).map
-          (fun i : Fin (m + 1) => l.getD i.1 (Classical.arbitrary S))).bind
+          (fun i : Fin (m + 1) => l.getD i.val (Classical.arbitrary S))).bind
           fun s' => PMF.pure (decide (s' = s)) by rw [PMF.bind_map]; rfl,
       Probability.PMF.bind_pure_decide_eq_apply_true']
     by_cases hs : s ∈ l
@@ -489,12 +489,7 @@ private theorem toOuterMeasure_bad_eq_bind (s : S) (table : S → T)
         {z | s ∈ z.2.map Prod.fst} =
       ((ProbComp.eval (A.runLog fun q => pure (table q))).bind fun z =>
         PMF.pure (decide (s ∈ z.2.map Prod.fst))) true := by
-  rw [eval_runLog_pure_table, PMF.toOuterMeasure_apply, PMF.bind_apply]
-  refine tsum_congr fun z => ?_
-  rw [Set.indicator_apply]
-  split_ifs with hz
-  · simp [show s ∈ z.2.map Prod.fst from hz]
-  · simp [show s ∉ z.2.map Prod.fst from hz]
+  rw [eval_runLog_pure_table, Probability.PMF.bind_pure_decide_apply_true]
 
 end Tracking
 

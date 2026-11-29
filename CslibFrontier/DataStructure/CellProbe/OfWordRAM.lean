@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -298,7 +299,7 @@ noncomputable def toCellProbe (C : WordRAM.StateTransitionImpl P D w base params
         C_cp.initPotential = C.initPotential ∧
           ∀ s o, C_cp.charge s o = C.charge s o + 2 * persistentRegCount P } := by
   let S := C.toCellProbeLayout (standardLayout P.input base C.space w) hd₀ hfr hpar
-  refine ⟨S.1, ⟨S.2.1, S.2.2.1, fun s o => (S.2.2.2 s o).trans ?_⟩⟩
+  refine ⟨S.1, ⟨S.2.val, S.2.property.1, fun s o => (S.2.property.2 s o).trans ?_⟩⟩
   rw [standardLayout_overhead, persistentRegCount_eq_persCount]
 
 /-- Fresh-initializer cell-probe tree for `(C.toCellProbe hd₀ hfr hpar).1`: starting from zeroed
@@ -342,7 +343,7 @@ noncomputable def toCellProbeWide (C : WordRAM.StateTransitionImpl P D w base pa
           ∀ s o, C_cp.charge s o =
             C.charge s o + if persistentRegCount P = 0 then 0 else 2 } := by
   let S := C.toCellProbeLayout (wideLayout P.input base C.space w) hd₀ hfr hpar
-  refine ⟨S.1, ⟨S.2.1, S.2.2.1, fun s o => (S.2.2.2 s o).trans ?_⟩⟩
+  refine ⟨S.1, ⟨S.2.val, S.2.property.1, fun s o => (S.2.property.2 s o).trans ?_⟩⟩
   rw [wideLayout_overhead, persistentRegCount_eq_persCount]
 
 end Cslib.DataStructure.WordRAM.StateTransitionImpl
@@ -414,7 +415,7 @@ private theorem haltedOutputPMF_eq_of_execProgramDist {B : Basis} {r w : ℕ} {p
     (h : ExecProgramDist w p_op x μ T) :
     haltedOutputPMF w p_op x = μ := by
   have heq : haltedLim w p_op x = μ := funext h.haltedLim_eq
-  have hsum : HasSum (haltedLim w p_op x) 1 := heq ▸ μ.2
+  have hsum : HasSum (haltedLim w p_op x) 1 := heq ▸ μ.property
   dsimp only [haltedOutputPMF]
   cases Classical.propDecidable (HasSum (haltedLim w p_op x) 1) with
   | isTrue _ => exact PMF.ext h.haltedLim_eq
@@ -585,9 +586,10 @@ private theorem bounded_zeroOutside_bind_map {α : Type*} {β : Type*} {r w base
     ∀ a₁ ∈ (ν.bind fun a => (μ_step a).map (stepState a)).support,
       (dataOf a₁).Bounded w ∧
         ∀ addr ∉ (Block.mk base space).footprint, (dataOf a₁).mem addr = 0 := by
-  intro a₁ ha₁
-  obtain ⟨a, ha, hb_map⟩ := (PMF.mem_support_bind_iff _ _ _).mp ha₁
-  obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hb_map
+  rw [Probability.PMF.forall_mem_support_bind]
+  intro a ha
+  rw [PMF.support_map, Set.forall_mem_image]
+  intro b hb
   obtain ⟨hb_bdd, hmod⟩ := hstep_mod a ha b hb
   exact hdata a b ▸ ⟨hb_bdd, fun addr haddr => (hmod addr haddr).trans ((hsupp a ha).2 addr haddr)⟩
 
