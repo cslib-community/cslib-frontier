@@ -28,19 +28,10 @@ namespace Turing.AuxPDA
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
-private theorem ternaryPower_inSpace {α : Type} {enc : α ↪ List Bool} {exponent budget : α → ℕ}
-    (he : ComputableInSpace exponent enc encNat budget) (hBound : exponent ≼ budget) :
-    ComputableInSpace (fun x => 3 ^ exponent x) enc encNat budget := by
-  refine budget_natPow_variable (budget_const 3) he
-    (BigOLe.trans (.of_le_linear 3 3 fun x => ?_) hBound)
-  have hlen := length_encNat_le_self (exponent x)
-  change (exponent x + 1) * 2 + (encNat (exponent x)).length + 1 ≤ 3 * exponent x + 3
-  omega
-
 private theorem workTapeRadix_inSpace {α : Type} {enc : α ↪ List Bool} {s budget : α → ℕ}
     (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
     ComputableInSpace (fun x => 3 ^ (2 * s x + 1)) enc encNat budget :=
-  ternaryPower_inSpace (budget_natSucc (budget_natMul (budget_const 2) hs))
+  budget_natPow_constBase 3 (budget_natSucc (budget_natMul (budget_const 2) hs))
     (BigOLe.trans (.of_le_linear 2 1 fun _ => le_rfl) hRadius)
 
 /-- Compute the exact surface count with a budget covering the radius and the binary input
@@ -110,7 +101,7 @@ theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List B
     unfold surfaceRadixDigit
     fun_prop
   have hhead := BoundedSurfaceDigits.workHead_inSpace i hd hs
-  have hpow := ternaryPower_inSpace (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
+  have hpow := budget_natPow_constBase 3 (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
     (BigOLe.trans (.of_le_linear 2 0 fun x => by
       simpa only [Nat.add_zero] using Nat.sub_le (2 * s x) ((d x).workHead k (s x) i.val)) hRadius)
   simp only [BoundedSurfaceDigits.workSymbol, surfaceRadixDigit]
