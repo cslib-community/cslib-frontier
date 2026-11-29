@@ -57,7 +57,8 @@ theorem compiledDimensions_inSpace {α : Type} (enc : α ↪ List Bool)
       fun x => congrArg encNat (by rw [Nat.log2_eq_size_sub_one])
   have hRadius : (fun x => spaceFactor * (Nat.log2 (enc x).length + 1)) ≼
       (fun x => Nat.log2 (enc x).length + 1) := .of_le_linear spaceFactor 0 fun _ => by simp
-  have htime := budget_natMul (budget_const timeFactor) (budget_natPow (budget_natSucc hn) timeDegree)
+  have htime := budget_natMul (budget_const timeFactor)
+    (budget_natPow (budget_natSucc hn) timeDegree)
   exact budget_prod (AuxPDA.boundedSurfaceCard_inSpace stackSize (stateCount + 1) tapes hn
     hspace hRadius) (compiledRounds_inSpace htime)
 
