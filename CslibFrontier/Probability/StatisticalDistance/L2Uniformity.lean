@@ -1,0 +1,90 @@
+/-
+Copyright (c) 2026 Edward Lockhart. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Edward Lockhart
+-/
+
+module
+-- upstream: candidate
+public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
+
+/-!
+# L₂-to-L₁ near-uniformity criterion
+
+A probability vector `v : α → ℝ` on a finite nonempty `m`-element type `α` whose squared L₂
+norm satisfies `∑ i, v i ^ 2 ≤ (1 + β) ^ 2 / m` for some `β ∈ [0, 1]` has L₁ distance from the
+uniform distribution at most `√(3β)`.
+
+## Main results
+
+* `Cslib.Probability.l1_sub_uniform_le_sqrt_three_mul`: L₂-to-L₁
+  near-uniformity bound.
+-/
+
+public section
+
+namespace Cslib.Probability
+
+open Finset
+open scoped BigOperators
+
+private theorem sum_abs_mul_le_sqrt_mul_sqrt {ι : Type*} (s : Finset ι) (a b : ι → ℝ) :
+    ∑ i ∈ s, |a i * b i| ≤ Real.sqrt (∑ i ∈ s, a i ^ 2) * Real.sqrt (∑ i ∈ s, b i ^ 2) := by
+  have hsq : (∑ i ∈ s, |a i| * |b i|) ^ 2 ≤
+      (∑ i ∈ s, a i ^ 2) * (∑ i ∈ s, b i ^ 2) := by
+    have h := Finset.sum_mul_sq_le_sq_mul_sq s (fun i => |a i|) (fun i => |b i|)
+    simpa only [sq_abs] using h
+  have hle : ∑ i ∈ s, |a i| * |b i| ≤
+      Real.sqrt ((∑ i ∈ s, a i ^ 2) * (∑ i ∈ s, b i ^ 2)) :=
+    Real.le_sqrt_of_sq_le hsq
+  simpa only [← abs_mul, Real.sqrt_mul (Finset.sum_nonneg fun _ _ => sq_nonneg _)] using hle
+
+/-- **L₂-to-L₁ near-uniformity criterion**:
+If a nonnegative/normalized vector `v : α → ℝ` on a nonempty finite type `α` satisfies
+`∑ i, v i = 1` and `∑ i, v i ^ 2 ≤ (1 + β) ^ 2 / |α|` for `β ∈ [0, 1]`, then
+`∑ i, |v i - 1 / |α|| ≤ √(3β)`. -/
+theorem l1_sub_uniform_le_sqrt_three_mul {α : Type*} [Fintype α] [Nonempty α]
+    (v : α → ℝ) (hsum : ∑ i, v i = 1) {β : ℝ} (hβ0 : 0 ≤ β) (hβ1 : β ≤ 1)
+    (hl2 : ∑ i, v i ^ 2 ≤ (1 + β) ^ 2 / Fintype.card α) :
+    ∑ i, |v i - 1 / (Fintype.card α : ℝ)| ≤ Real.sqrt (3 * β) := by
+  let m : ℝ := Fintype.card α
+  have hm : 0 < m := Nat.cast_pos.mpr Fintype.card_pos
+  have hl2_diff : ∑ i : α, (v i - 1 / m) ^ 2 ≤ 3 * β / m := by
+    have hexp : ∑ i : α, (v i - 1 / m) ^ 2 = ∑ i : α, v i ^ 2 - 1 / m := by
+      simp_rw [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
+        Finset.card_univ, nsmul_eq_mul]
+      have hmid : ∑ x : α, 2 * v x * (1 / m) = 2 * (1 / m) * ∑ x : α, v x := by
+        rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl fun _ _ => by ring
+      rw [hmid, hsum]
+      change ∑ i, v i ^ 2 - 2 * (1 / m) * 1 + m * (1 / m) ^ 2 = ∑ i, v i ^ 2 - 1 / m
+      field_simp
+      ring
+    rw [hexp]
+    calc
+      ∑ i, v i ^ 2 - 1 / m ≤ (1 + β) ^ 2 / m - 1 / m := sub_le_sub_right hl2 _
+      _ = (2 * β + β ^ 2) / m := by ring
+      _ ≤ 3 * β / m := by
+          gcongr
+          nlinarith
+  have hcs : ∑ i : α, |v i - 1 / m| ≤
+      Real.sqrt (∑ i : α, (v i - 1 / m) ^ 2) * Real.sqrt m := by
+    have h := sum_abs_mul_le_sqrt_mul_sqrt Finset.univ (fun i => v i - 1 / m) (fun _ => 1)
+    simp only [mul_one, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h
+    simpa only [mul_one] using h
+  calc
+    ∑ i, |v i - 1 / m|
+      ≤ Real.sqrt (∑ i, (v i - 1 / m) ^ 2) * Real.sqrt m := hcs
+    _ ≤ Real.sqrt (3 * β / m) * Real.sqrt m := by gcongr
+    _ = Real.sqrt (3 * β / m * m) := by rw [← Real.sqrt_mul (by positivity)]
+    _ = Real.sqrt (3 * β) := by rw [div_mul_cancel₀ _ hm.ne']
+
+end Cslib.Probability
