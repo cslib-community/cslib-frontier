@@ -46,19 +46,17 @@ register_result "odonnell-majority-level-weight-asymptotics" where
   title := "The level weights of majority are (2/π)^(3/2) k^(−3/2) (1 ± O(1/k))"
   topic := "analysis of Boolean functions"
   sources := [
-    { paper := ODonnell2014, theorem := "Corollary 5.23 and Exercise 5.27(a)",
-      locator := "arXiv:2105.10386v1, §5.3, printed p. 124; §5.6, printed p. 137" }
+    { paper := ODonnell2014, theorem := "Corollary 5.23",
+      locator := "arXiv:2105.10386v1, §5.3, printed p. 124" }
   ]
-  theorems := [Cslib.BitString.two_div_pi_mul_centralBinom_div_mem_Icc,
-    Cslib.BitString.levelWeight_signVal_majority_mem_Icc,
+  theorems := [Cslib.BitString.levelWeight_signVal_majority_mem_Icc,
     Cslib.BitString.sum_Ioc_levelWeight_signVal_majority_le,
     Cslib.BitString.le_sum_Ioc_levelWeight_signVal_majority,
     Cslib.BitString.sum_fourierCoeff_sq_signVal_majority_le]
-  scope := "For odd k = 2j + 1: (2/π)^(3/2) k^(−3/2) ≤ [ρ^k] (2/π) arcsin ρ ≤ \
-    (2/π)^(3/2) k^(−3/2) (1 + 1/k); and for n = 2m + 1 ≥ 2k², W^k of majority of n bits lies \
-    between (2/π)^(3/2) k^(−3/2) and (2/π)^(3/2) k^(−3/2) (1 + 1/k)²; W^{>k} of majority lies \
-    between (2/π)^(3/2) k^(−1/2) (1 − 3/k) (for n ≥ 2k²) and (2/π)^(3/2) k^(−1/2) (1 + 1/k) (for \
-    every n); and for every ε > 0 the weight above any degree d ≥ 8/(π³ε²) + 4 is at most ε."
+  scope := "For odd k = 2j + 1 and n = 2m + 1 ≥ 2k², W^k of majority of n bits lies between \
+    (2/π)^(3/2) k^(−3/2) and (2/π)^(3/2) k^(−3/2) (1 + 1/k)²; W^{>k} of majority lies between \
+    (2/π)^(3/2) k^(−1/2) (1 − 3/k) (for n ≥ 2k²) and (2/π)^(3/2) k^(−1/2) (1 + 1/k) (for every \
+    n); and for every ε > 0 the weight above any degree d ≥ 8/(π³ε²) + 4 is at most ε."
 
 register_result "odonnell-majority-noise-stability-bounds" where
   title := "The noise stability of majority is within O(1/√((1 − ρ²) n)) above (2/π) arcsin ρ"
@@ -75,13 +73,15 @@ register_result "odonnell-majority-noise-stability-bounds" where
     (Theorem 5.18, monotonicity in n)."
 
 register_result "odonnell-arcsin-series" where
-  title := "The Maclaurin series of arcsin"
+  title := "The Maclaurin series of arcsin and its coefficient asymptotics"
   topic := "analysis of Boolean functions"
   sources := [
-    { paper := ODonnell2014, theorem := "Equation (5.9) and Exercise 5.18",
-      locator := "arXiv:2105.10386v1, §5.3, printed p. 122; §5.6, printed p. 136" }
+    { paper := ODonnell2014, theorem := "Equation (5.9), Exercise 5.18, and Exercise 5.27(a)",
+      locator := "arXiv:2105.10386v1, §5.3, printed p. 122; §5.6, printed pp. 136–137" }
   ]
-  theorems := [Real.hasSum_centralBinom_div_four_pow_mul_pow_two_mul, Real.hasSum_arcsin]
-  scope := "1/√(1 − z²) = Σ C(2n, n)/4^n z^(2n) for |z| < 1 (part (a)), and \
-    arcsin z = Σ C(2n, n)/(4^n (2n + 1)) z^(2n + 1) for |z| ≤ 1, including the endpoints \
-    (parts (b) and (c))."
+  theorems := [Real.hasSum_centralBinom_div_four_pow_mul_pow_two_mul, Real.hasSum_arcsin,
+    Real.two_div_pi_mul_centralBinom_div_mem_Icc]
+  scope := "1/√(1 − z²) = Σ C(2n, n)/4^n z^(2n) for |z| < 1 (Exercise 5.18(a)), \
+    arcsin z = Σ C(2n, n)/(4^n (2n + 1)) z^(2n + 1) for |z| ≤ 1 including the endpoints \
+    (Exercise 5.18(b), (c)), and for odd k = 2j + 1, (2/π)^(3/2) k^(−3/2) ≤ \
+    [ρ^k] (2/π) arcsin ρ ≤ (2/π)^(3/2) k^(−3/2) (1 + 1/k) (Exercise 5.27(a))."

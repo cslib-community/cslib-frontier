@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.BooleanAnalysis.DegreeOneWeight
 import CslibFrontier.Foundations.BooleanAnalysis.FriedgutKalaiNaor
+import CslibFrontier.Foundations.BooleanAnalysis.NoiseSampling
 
 /-!
 # Condorcet elections and Kalai's proof of Arrow's Theorem
@@ -33,7 +34,8 @@ reading `f` as signs `F = signVal ∘ f`, the probability of a Condorcet winner 
 all equal, and the not-all-equal predicate has Fourier expansion
 `3/4 - 1/4 (w₁ w₂ + w₁ w₃ + w₂ w₃)`. The votes of different voters in two of the elections form
 pairs of strings whose coordinate pairs are independent, with mean-zero signs of correlation
-`-1/3`, so each of the three correlations is `Stab_{-1/3}[F]`.
+`-1/3`, so each of the three correlations is `Stab_{-1/3}[F]`
+(`BitString.expect_mul_comp_eq_noiseStability`).
 
 Arrow's Theorem follows (`BitString.exists_eq_of_forall_exists_isCondorcetWinner`): if there is
 always a Condorcet winner, then `Stab_{-1/3}[F] = -1/3`, so `f` is a literal `x ↦ b ⊕ x_i`
@@ -82,8 +84,8 @@ half. Both the probability and
 (`false ↦ 1`) does not matter. The book states Corollary 2.60 for probability exactly `1 - ε` and
 closeness `O(ε)`; here the hypothesis is `1 - ε ≤ condorcetWinnerProb f`, and the constant is the
 FKN constant `1601` of `BitString.exists_hammingDist_xor_div_le_of_le_levelWeight_one` times
-`9/2`. Guilbaud's formula and Theorem 2.57, which also need the limit of `Stab_ρ[Maj_n]`
-(Theorem 2.45), are in `CslibFrontier.Foundations.BooleanAnalysis.CondorcetLimits`.
+`9/2`. Guilbaud's formula and Theorem 2.57 need Theorem 2.45, the limit of `Stab_ρ[Maj_n]`, and are
+not part of this module ([#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
 
 The checked clients in
 [CslibFrontierTests/BooleanAnalysisCondorcetElection.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisCondorcetElection.lean)
@@ -142,9 +144,29 @@ candidates by one of the six permutations, uniformly at random
 /-! ### The not-all-equal predicate -/
 
 omit [Fintype ι] [DecidableEq ι] in
-/-- There is a Condorcet winner exactly when the three outcomes are not all equal, and the
-indicator of that event is `3/4 - 1/4 (w₀ w₁ + w₀ w₂ + w₁ w₂)` in the signs `w_c` of the
-outcomes. -/
+/-- There is a Condorcet winner exactly when the three outcomes are not all equal. -/
+private theorem exists_isCondorcetWinner_iff (F : Fin 3 → (ι → Bool) → Bool)
+    (π : ι → Equiv.Perm (Fin 3)) :
+    (∃ c, IsCondorcetWinner F π c) ↔
+      ¬(F 0 (condorcetVotes π 0) = F 1 (condorcetVotes π 1) ∧
+        F 1 (condorcetVotes π 1) = F 2 (condorcetVotes π 2)) := by
+  have hex : (∃ c, IsCondorcetWinner F π c) ↔
+      (F 0 (condorcetVotes π 0) = true ∧ F 2 (condorcetVotes π 2) = false) ∨
+      (F 1 (condorcetVotes π 1) = true ∧ F 0 (condorcetVotes π 0) = false) ∨
+      (F 2 (condorcetVotes π 2) = true ∧ F 1 (condorcetVotes π 1) = false) := by
+    constructor
+    · rintro ⟨c, h₁, h₂⟩
+      fin_cases c
+      exacts [.inl ⟨h₁, h₂⟩, .inr (.inl ⟨h₁, h₂⟩), .inr (.inr ⟨h₁, h₂⟩)]
+    · rintro (⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩)
+      exacts [⟨0, h₁, h₂⟩, ⟨1, h₁, h₂⟩, ⟨2, h₁, h₂⟩]
+  rw [hex]
+  cases F 0 (condorcetVotes π 0) <;> cases F 1 (condorcetVotes π 1) <;>
+    cases F 2 (condorcetVotes π 2) <;> decide
+
+omit [Fintype ι] [DecidableEq ι] in
+/-- The indicator of having a Condorcet winner is `3/4 - 1/4 (w₀ w₁ + w₀ w₂ + w₁ w₂)` in the signs
+`w_c` of the three outcomes. -/
 private theorem ite_exists_isCondorcetWinner (f : (ι → Bool) → Bool)
     (π : ι → Equiv.Perm (Fin 3)) :
     (if ∃ c, IsCondorcetWinner (fun _ => f) π c then (1 : ℝ) else 0) =
@@ -152,71 +174,11 @@ private theorem ite_exists_isCondorcetWinner (f : (ι → Bool) → Bool)
         (signVal (f (condorcetVotes π 0)) * signVal (f (condorcetVotes π 1)) +
           signVal (f (condorcetVotes π 0)) * signVal (f (condorcetVotes π 2)) +
           signVal (f (condorcetVotes π 1)) * signVal (f (condorcetVotes π 2))) := by
-  have hex : (∃ c, IsCondorcetWinner (fun _ => f) π c) ↔
-      (f (condorcetVotes π 0) = true ∧ f (condorcetVotes π 2) = false) ∨
-      (f (condorcetVotes π 1) = true ∧ f (condorcetVotes π 0) = false) ∨
-      (f (condorcetVotes π 2) = true ∧ f (condorcetVotes π 1) = false) := by
-    constructor
-    · rintro ⟨c, h₁, h₂⟩
-      fin_cases c
-      exacts [.inl ⟨h₁, h₂⟩, .inr (.inl ⟨h₁, h₂⟩), .inr (.inr ⟨h₁, h₂⟩)]
-    · rintro (⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩)
-      exacts [⟨0, h₁, h₂⟩, ⟨1, h₁, h₂⟩, ⟨2, h₁, h₂⟩]
-  simp only [hex]
+  simp only [exists_isCondorcetWinner_iff (fun _ => f)]
   cases f (condorcetVotes π 0) <;> cases f (condorcetVotes π 1) <;>
     cases f (condorcetVotes π 2) <;> norm_num
 
-/-! ### Correlated strings with independent coordinates -/
-
-/-- The uniform average of a product of functions of the separate coordinates is the product of
-their averages. -/
-private theorem expect_prod_apply {α : Type*} [Fintype α] (g : ι → α → ℝ) :
-    𝔼 π : ι → α, ∏ i, g i (π i) = ∏ i, 𝔼 a, g i a := by
-  simp only [Fintype.expect_eq_sum_div_card, ← Fintype.prod_sum, Fintype.card_fun, Nat.cast_pow,
-    prod_div_distrib, prod_const, card_univ]
-
-/-- Two strings whose coordinate pairs `(u (π i), v (π i))` are independent draws, for a uniform
-`π i`, with mean-zero signs of correlation `ρ`, correlate `F` with itself by `Stab_ρ[F]`. -/
-private theorem expect_mul_comp_eq_noiseStability {α : Type*} [Fintype α] [Nonempty α]
-    (u v : α → Bool) {ρ : ℝ} (hu : 𝔼 a, signVal (u a) = 0) (hv : 𝔼 a, signVal (v a) = 0)
-    (huv : 𝔼 a, signVal (u a) * signVal (v a) = ρ) (F : (ι → Bool) → ℝ) :
-    𝔼 π : ι → α, F (fun i => u (π i)) * F (fun i => v (π i)) = noiseStability ρ F := by
-  -- the characters at the two strings are orthogonal across different sets
-  have hchi (S T : Finset ι) : 𝔼 π : ι → α,
-      chi ℝ S (fun i => u (π i)) * chi ℝ T (fun i => v (π i)) = if S = T then ρ ^ #S else 0 := by
-    have hfac (π : ι → α) : chi ℝ S (fun i => u (π i)) * chi ℝ T (fun i => v (π i)) =
-        ∏ i, ((if i ∈ S then signVal (u (π i)) else 1) *
-          (if i ∈ T then signVal (v (π i)) else 1)) := by
-      rw [prod_mul_distrib, prod_ite_mem, prod_ite_mem, univ_inter, univ_inter,
-        chi_eq_prod_signVal, chi_eq_prod_signVal]
-    have hcoord (i : ι) : 𝔼 a, (if i ∈ S then signVal (u a) else 1) *
-        (if i ∈ T then signVal (v a) else 1) =
-          if i ∈ S then (if i ∈ T then ρ else 0) else (if i ∈ T then 0 else 1) := by
-      by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;> simp [hS, hT, hu, hv, huv]
-    rw [expect_congr rfl fun π _ => hfac π, expect_prod_apply (fun i a =>
-      (if i ∈ S then signVal (u a) else 1) * (if i ∈ T then signVal (v a) else 1))]
-    simp only [hcoord]
-    split_ifs with hST
-    · subst hST
-      calc ∏ i, (if i ∈ S then (if i ∈ S then ρ else 0) else (if i ∈ S then 0 else 1))
-          = ∏ i, if i ∈ S then ρ else 1 := prod_congr rfl fun i _ => by split_ifs <;> rfl
-        _ = ρ ^ #S := by rw [prod_ite_mem, univ_inter, prod_const]
-    · obtain ⟨i, hi⟩ : ∃ i, ¬ (i ∈ S ↔ i ∈ T) := by
-        by_contra! h
-        exact hST (ext h)
-      refine prod_eq_zero (mem_univ i) ?_
-      by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;> simp_all
-  calc 𝔼 π : ι → α, F (fun i => u (π i)) * F (fun i => v (π i))
-      = 𝔼 π : ι → α, (∑ S, fourierCoeff F S * chi ℝ S (fun i => u (π i))) *
-          ∑ T, fourierCoeff F T * chi ℝ T (fun i => v (π i)) := by
-        simp only [sum_fourierCoeff_mul_chi]
-    _ = ∑ S, ∑ T, fourierCoeff F S * fourierCoeff F T *
-          𝔼 π : ι → α, chi ℝ S (fun i => u (π i)) * chi ℝ T (fun i => v (π i)) := by
-        simp only [sum_mul_sum, expect_sum_comm, mul_expect]
-        exact sum_congr rfl fun S _ => sum_congr rfl fun T _ => expect_congr rfl fun π _ => by ring
-    _ = noiseStability ρ F := by
-        simp only [hchi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true, noiseStability_eq_sum]
-        exact sum_congr rfl fun S _ => by ring
+/-! ### Pairwise vote correlations -/
 
 /-- In the elections of `c` and of `d` against their successors, for `c ≠ d`, a uniformly random
 ranking votes with mean-zero signs of correlation `-1/3`, and the votes of the electorate correlate
@@ -292,28 +254,8 @@ private theorem exists_condorcetVotes {x y z : ι → Bool} (h : ∀ i, ¬(x i =
       decide (σ 0 < σ 1) = a ∧ decide (σ 1 < σ 2) = b ∧ decide (σ 2 < σ 0) = c := by
     revert a b c; decide
   choose σ hσ' using fun i => hσ (x i) (y i) (z i) (h i)
-  exact ⟨σ, funext fun i => (hσ' i).1, funext fun i => (hσ' i).2.1, funext fun i => (hσ' i).2.2⟩
-
-omit [Fintype ι] [DecidableEq ι] in
-/-- There is a Condorcet winner exactly when the three outcomes are not all equal. -/
-private theorem exists_isCondorcetWinner_iff (F : Fin 3 → (ι → Bool) → Bool)
-    (π : ι → Equiv.Perm (Fin 3)) :
-    (∃ c, IsCondorcetWinner F π c) ↔
-      ¬(F 0 (condorcetVotes π 0) = F 1 (condorcetVotes π 1) ∧
-        F 1 (condorcetVotes π 1) = F 2 (condorcetVotes π 2)) := by
-  have hex : (∃ c, IsCondorcetWinner F π c) ↔
-      (F 0 (condorcetVotes π 0) = true ∧ F 2 (condorcetVotes π 2) = false) ∨
-      (F 1 (condorcetVotes π 1) = true ∧ F 0 (condorcetVotes π 0) = false) ∨
-      (F 2 (condorcetVotes π 2) = true ∧ F 1 (condorcetVotes π 1) = false) := by
-    constructor
-    · rintro ⟨c, h₁, h₂⟩
-      fin_cases c
-      exacts [.inl ⟨h₁, h₂⟩, .inr (.inl ⟨h₁, h₂⟩), .inr (.inr ⟨h₁, h₂⟩)]
-    · rintro (⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩)
-      exacts [⟨0, h₁, h₂⟩, ⟨1, h₁, h₂⟩, ⟨2, h₁, h₂⟩]
-  rw [hex]
-  cases F 0 (condorcetVotes π 0) <;> cases F 1 (condorcetVotes π 1) <;>
-    cases F 2 (condorcetVotes π 2) <;> decide
+  exact ⟨σ, funext fun i => (hσ' i).left, funext fun i => (hσ' i).right.left,
+    funext fun i => (hσ' i).right.right⟩
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- **Unanimous rules that always give a Condorcet winner agree** [O'Donnell, Exercise 2.51(a)]

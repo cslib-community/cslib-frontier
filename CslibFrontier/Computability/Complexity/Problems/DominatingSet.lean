@@ -70,9 +70,9 @@ between copies.
 * `Cslib.Complexity.DominatingSetInstance`, `Cslib.Complexity.encDominatingSet`.
 * `Cslib.Complexity.DominatingSet`.
 * `Cslib.Complexity.DominatingSet.isDominating`: the executable domination test.
-* `Cslib.Complexity.VertexCover.properEdges`, `Cslib.Complexity.VertexCover.vertexCodec`,
-  `Cslib.Complexity.VertexCover.edgeVertex`, `Cslib.Complexity.VertexCover.dominationGraph`,
-  `Cslib.Complexity.VertexCover.toDominatingSet`: the reduction from `VertexCover`.
+* `Cslib.Complexity.VertexCover.vertexCodec`, `Cslib.Complexity.VertexCover.edgeVertex`,
+  `Cslib.Complexity.VertexCover.dominationGraph`, `Cslib.Complexity.VertexCover.toDominatingSet`:
+  the reduction from `VertexCover`.
 
 ## Main results
 
@@ -133,13 +133,13 @@ theorem mem_DominatingSet_iff {G : Graph} {k : ℕ} :
   constructor
   · rintro ⟨S, hS, hcard⟩
     refine ⟨S.map (.subtype _),
-      fun v hv => by obtain ⟨u, _, rfl⟩ := Finset.mem_map.1 hv; exact u.2,
+      fun v hv => by obtain ⟨u, _, rfl⟩ := Finset.mem_map.1 hv; exact u.property,
       fun v hv => (SimpleGraph.isDominatingSet_iff.1 hS ⟨v, hv⟩).imp (Finset.mem_map_of_mem _)
-        fun ⟨s, hs, hadj⟩ => ⟨s.1, Finset.mem_map_of_mem (.subtype _) hs, hadj⟩,
+        fun ⟨s, hs, hadj⟩ => ⟨s.val, Finset.mem_map_of_mem (.subtype _) hs, hadj⟩,
       (Finset.card_map _).trans hcard⟩
   · rintro ⟨S, hSV, hS, rfl⟩
     refine ⟨S.subtype (· ∈ G.vertices), SimpleGraph.isDominatingSet_iff.2 fun v =>
-        (hS v.1 v.2).imp (fun h => Finset.mem_coe.2 (Finset.mem_subtype.2 h))
+        (hS v.val v.property).imp (fun h => Finset.mem_coe.2 (Finset.mem_subtype.2 h))
           fun ⟨s, hs, hadj⟩ => ⟨⟨s, hSV s hs⟩, Finset.mem_coe.2 (Finset.mem_subtype.2 hs), hadj⟩,
       by rw [← Finset.card_map (.subtype _), Finset.subtype_map, Finset.filter_eq_self.mpr hSV]⟩
 
@@ -204,16 +204,6 @@ end DominatingSet
 /-! ### Reduction from vertex covers -/
 
 namespace VertexCover
-
-/-- The listed edges of `G` between two distinct declared vertices. -/
-@[expose]
-def properEdges (G : Graph) : List (ℕ × ℕ) :=
-  (declaredEdges G).filter fun e => decide (e.1 ≠ e.2)
-
-/-- An edge is proper when it is listed and joins two distinct declared vertices. -/
-theorem mem_properEdges {G : Graph} {e : ℕ × ℕ} :
-    e ∈ properEdges G ↔ e ∈ G.edges ∧ e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices ∧ e.1 ≠ e.2 := by
-  simp only [properEdges, List.mem_filter, mem_declaredEdges, decide_eq_true_eq, and_assoc]
 
 /-- Codec partitioning the vertices of `dominationGraph G` into copies of declared vertices
 (`.inl v = 2 * v`), the hub and pendant (`.inr (.inl 0) = 1` and `.inr (.inl 1) = 3`), and proper
@@ -370,8 +360,9 @@ private theorem mem_DominatingSet_of_mem_VertexCover {G : Graph} {k : ℕ}
 `k` vertices: drop the hub and the pendant, and read the remaining vertices back in `G`. -/
 private theorem exists_cover_of_mem_DominatingSet {G : Graph} {k : ℕ}
     (h : (⟨dominationGraph G, k + 1⟩ : DominatingSetInstance) ∈ DominatingSet) :
-    ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ G.1) ∧
-      (∀ u ∈ G.1, ∀ v ∈ G.1, G.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) ∧ S.card ≤ k := by
+    ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ G.vertices) ∧
+      (∀ u ∈ G.vertices, ∀ v ∈ G.vertices, G.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) ∧
+      S.card ≤ k := by
   classical
   obtain ⟨D, hDV, hD, hcard⟩ := mem_DominatingSet_iff.1 h
   set S := (((D.erase 1).erase 3).image decodeVertex).filter (· ∈ G.vertices)
@@ -423,13 +414,6 @@ theorem toDominatingSet_mem_iff (x : VertexCoverInstance) :
     obtain rfl := Finset.card_eq_zero.1 hcard
     have := hD 1 (mem_dominationGraph_fst.2 (Or.inl rfl))
     simp at this
-
-/-- Listing the proper edges is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_properEdges :
-    ComputableInPolyTime properEdges encGraph (encList (encPair encNat encNat)) := by
-  unfold properEdges
-  fun_prop
 
 /-- The vertex of an edge is computable in polynomial time from the binary endpoints. -/
 @[fun_prop]
