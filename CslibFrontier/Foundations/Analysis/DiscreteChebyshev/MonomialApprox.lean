@@ -25,15 +25,14 @@ import Mathlib.Tactic.Ring
 # Discrete Uniform Polynomial Approximations of Monomials
 
 Establishes quantitative upper and lower bounds for the uniform (`L^∞`) approximation error
-of monomials (matching up to a `√(n + 1)`-scale factor rather than giving the exact minimax
-constant)
+of monomials
 `X^k` (and general degree `≤ k` polynomials) by polynomials of degree `< k` over the uniform
 discrete grids `doutSet n` and `dinSet n` on `[-1, 1]`.
 
 ## Main results
 
 * `abs_gramPoly_eval_le_sqrt`: pointwise bound `|φ_d(x)| ≤ √n` on `dinSet n`.
-* `exists_natDegree_lt_approx_X_pow_doutSet_tight`,
+* `exists_natDegree_lt_approx_X_pow_doutSet_gram`,
   `exists_natDegree_lt_approx_poly_doutSet`: degree `< k` uniform approximations to `X^k`
   and arbitrary degree `≤ k` polynomials on `doutSet n`.
 * `exists_mem_dinSet_gramCoeff_le`: discrete orthogonality lower bound showing any degree `< k`
@@ -172,7 +171,7 @@ private theorem stretch_pow_le_three {n k : ℕ} (hn : 1 ≤ n) (hk : k ≤ n) :
 /-- For `1 ≤ k < n`, there exists a polynomial `p` of degree `< k` approximating `X^k` on
 `doutSet n` with error at most
 `2 √(n + 1) * (2 n)^{-k} * √((n + k + 1)! / (n - k + 1)!)`. -/
-theorem exists_natDegree_lt_approx_X_pow_doutSet_tight {n k : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k)
+theorem exists_natDegree_lt_approx_X_pow_doutSet_gram {n k : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k)
     (hkn : k < n) :
     ∃ p : ℝ[X], p.natDegree < k ∧
       ∀ x ∈ doutSet n,
@@ -276,7 +275,7 @@ theorem exists_natDegree_lt_approx_X_pow_doutSet {n k : ℕ} (hn : 1 ≤ n) (hk 
         |p.eval x - x ^ k| ≤
           6 * Real.sqrt (n + 1 : ℝ) * (2 * (n + 1 : ℝ))⁻¹ ^ k *
             Real.sqrt (((n + k + 1).factorial : ℝ) / ((n - k + 1).factorial : ℝ)) := by
-  obtain ⟨p, hp_deg, hp_err⟩ := exists_natDegree_lt_approx_X_pow_doutSet_tight hn hk hkn
+  obtain ⟨p, hp_deg, hp_err⟩ := exists_natDegree_lt_approx_X_pow_doutSet_gram hn hk hkn
   refine ⟨p, hp_deg, fun x hx ↦ (hp_err x hx).trans ?_⟩
   have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
   have hstretch : ((n + 1 : ℝ) / (n : ℝ)) ^ k ≤ 3 := stretch_pow_le_three hn hkn.le
@@ -297,7 +296,7 @@ theorem exists_natDegree_lt_approx_X_pow_doutSet {n k : ℕ} (hn : 1 ≤ n) (hk 
     _ = 6 * Real.sqrt (n + 1 : ℝ) * (2 * (n + 1 : ℝ))⁻¹ ^ k *
           Real.sqrt (((n + k + 1).factorial : ℝ) / ((n - k + 1).factorial : ℝ)) := by ring
 
-/-- Generalization of `exists_natDegree_lt_approx_X_pow_doutSet_tight` to an arbitrary
+/-- Generalization of `exists_natDegree_lt_approx_X_pow_doutSet_gram` to an arbitrary
 polynomial `P` of degree `≤ k`. -/
 theorem exists_natDegree_lt_approx_poly_doutSet {n k : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k) (hkn : k < n)
     {P : ℝ[X]} (hP : P.natDegree ≤ k) :
@@ -306,7 +305,7 @@ theorem exists_natDegree_lt_approx_poly_doutSet {n k : ℕ} (hn : 1 ≤ n) (hk :
         |p.eval x - P.eval x| ≤
           |P.coeff k| * (2 * Real.sqrt (n + 1 : ℝ) * (2 * (n : ℝ))⁻¹ ^ k *
             Real.sqrt (((n + k + 1).factorial : ℝ) / ((n - k + 1).factorial : ℝ))) := by
-  obtain ⟨q, hq_deg, hq_err⟩ := exists_natDegree_lt_approx_X_pow_doutSet_tight hn hk hkn
+  obtain ⟨q, hq_deg, hq_err⟩ := exists_natDegree_lt_approx_X_pow_doutSet_gram hn hk hkn
   let r : ℝ[X] := P - C (P.coeff k) * X ^ k
   have hr_deg : r.natDegree < k := by
     have hcm : (C (P.coeff k) * X ^ k).natDegree ≤ k :=
