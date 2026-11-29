@@ -2911,6 +2911,14 @@ Dorit S. Hochbaum and David B. Shmoys.
 *Journal of the ACM* 33(3), 533–550, 1986 (bibliography key `HochbaumShmoys1986`). https://doi.org/10.1145/5925.5933 . Bibliographic metadata checked via DOI and secondary bibliographic records on 2026-11-29; the journal full text was not inspected firsthand, so no internal theorem, lemma or page locators are claimed.
 Cited at paper level in [KSupplier.lean](../CslibFrontier/Algorithms/Lean/KCenter/KSupplier.lean) for the metric `k`-supplier problem, its threshold `3`-approximation, and its `3 - ε` combinatorial hardness gap via Hitting Set (pure Lean function and combinatorial gap; machine-level running times remain open in [#9248](https://github.com/cslib-community/cslib-frontier/issues/9248)).
 
+<a id="hemaspaandraetal2018"></a>
+## hemaspaandraetal2018
+
+Edith Hemaspaandra, Lane A. Hemaspaandra, Holger Spakowski and Osamu Watanabe.
+"The Robustness of LWPP and WPP, with an Application to Graph Reconstruction."
+*43rd International Symposium on Mathematical Foundations of Computer Science (MFCS 2018)*, LIPIcs 117, 51:1–51:14, 2018. https://doi.org/10.4230/LIPIcs.MFCS.2018.51 ; full version https://arxiv.org/pdf/1711.01250v2 . Checked arXiv v2 §§2 and 5: Theorem 5.2 (`coCeqP_eq_expLWPP`) and Corollary 5.3 (`np_subset_expLWPP`) characterize `coCeqP = expLWPP` and `NP ⊆ expLWPP`, where the indexed nonzero target depends on unary input length and a 1-based binary index and nonmembers have gap zero.
+The formal statements in `CeqP/Collapse.lean` and `CeqP/Robustness.lean` generalize these binary-word definitions to encoded inputs and recover the cited count-class equality and inclusion at the binary identity encoding.
+
 <a id="hoeffding63"></a>
 ## hoeffding63
 
