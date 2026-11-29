@@ -23,6 +23,7 @@ import CslibFrontierResults.Entries.SaksZhouLogSpace
 import CslibFrontierResults.Entries.DeterminantalUniversality
 import CslibFrontierResults.Entries.StatisticalDifference
 import CslibFrontierResults.Entries.RoutingBeckmann
+import CslibFrontierResults.Entries.EditDistance
 import CslibFrontierResults.Entries.SponsoredSearch
 import CslibFrontierResults.Entries.AdWords
 import CslibFrontierResults.Entries.DistributedVectorClock
@@ -68,8 +69,10 @@ import CslibFrontierResults.Entries.InternalRegret
 import CslibFrontierResults.Entries.NCLBandwidth
 import CslibFrontierResults.Entries.LocalConnection
 import CslibFrontierResults.Entries.SpreadFamilies
+import CslibFrontierResults.Entries.OptimalProofSystems
 import CslibFrontierResults.Entries.SturmReduced
 import CslibFrontierResults.Entries.DominanceSymmetric
+import CslibFrontierResults.Entries.MedianFive
 import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
@@ -77,6 +80,7 @@ import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.SergeevBkSequence
 import CslibFrontierResults.Entries.PredictionMarket
+import CslibFrontierResults.Entries.LoRCPAFromSingle
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
@@ -90,6 +94,7 @@ import CslibFrontierResults.Entries.NetworkUtilityMax
 import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.ACC0Simulation
+import CslibFrontierResults.Entries.SecondSmallest
 import CslibFrontierResults.Entries.KellyMarketClearing
 import CslibFrontierResults.Entries.SelfClosingDoor
 import CslibFrontierResults.Entries.EvolutionaryRoutingDynamics
@@ -105,8 +110,11 @@ import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.LogspaceUniformNC
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.AlmostSynchronous
+import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ExternalRegret
+import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.UtilityGame
+import CslibFrontierResults.Entries.Hirschberg
 import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BalancedFlow
