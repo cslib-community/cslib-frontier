@@ -31,6 +31,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
@@ -397,10 +398,9 @@ private def shoupAdvance (b s : ℕ) (step : List Bool → List Bool)
 
 private theorem fst_iterate_shoupIterStep (b s : ℕ) (step : List Bool → List Bool)
     (masks x : List Bool) (lo : ℕ) (initH : List Bool) (d : ℕ) :
-    ((shoupIterStep b s step masks x)^[d] (lo, initH)).1 = lo + d := by
-  have h : Function.Semiconj Prod.fst (shoupIterStep b s step masks x) (· + 1) := fun _ => rfl
-  simpa only [add_right_iterate_apply, Nat.nsmul_eq_mul, Nat.mul_one] using
-    h.iterate_right d (lo, initH)
+    ((shoupIterStep b s step masks x)^[d] (lo, initH)).1 = lo + d :=
+  Function.Semiconj.iterate_right_add_one (g := Prod.fst) (f := shoupIterStep b s step masks x)
+    (fun _ => rfl) d (lo, initH)
 
 private theorem shoupAdvance_succ (b s : ℕ) (step : List Bool → List Bool)
     (masks x : List Bool) {lo hi : ℕ} (hlo : lo < hi) (initH : List Bool) :

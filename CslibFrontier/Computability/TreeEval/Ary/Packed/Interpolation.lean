@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.TreeEval.Reader.Arith
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Logic.Function.Iterate
 
 /-!
 # Modular Lagrange basis evaluation
@@ -68,8 +69,7 @@ theorem iterate_basisStep_counter (p a x : ℕ) (n : ℕ) :
   let init := ((p, a, x), 0, 1 % p)
   have hcounter : Function.Semiconj (fun s => s.2.1) basisStep (· + 1) := fun _ => rfl
   refine ⟨congrFun (Function.iterate_invariant (f := basisStep) (g := Prod.fst) rfl n) init, ?_⟩
-  simpa only [add_right_iterate_apply, Nat.nsmul_eq_mul, Nat.mul_one, Nat.zero_add, init] using
-    hcounter.iterate_right n init
+  simpa only [Nat.zero_add, init] using hcounter.iterate_right_add_one n init
 
 /-- Every intermediate accumulator fits within the modulus plus one, including malformed
 zero-modulus inputs and the initial accumulator. -/
