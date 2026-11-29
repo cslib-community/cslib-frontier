@@ -792,7 +792,7 @@ private theorem lazyInvertWord_support {sys : WordTrapdoorPreimageSystem} {n inv
 private def wordTagZero (c : List Bool) : List Bool :=
   AnonymousToken.Conservation.wordTag c 0
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_wordTagZero :
     ComputableInPolyTime wordTagZero encBits encBits := by
   unfold wordTagZero AnonymousToken.Conservation.wordTag
@@ -803,7 +803,7 @@ private theorem computableInPolyTime_wordTagZero :
     ComputableInPolyTime.id'.prod hZero
   exact (ComputableInPolyTime.encoding_comp hPair)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_spendInputNote {γ : Type} {encIn : γ ↪ List Bool}
     {g : γ → WordSpendReq}
     (hg : ComputableInPolyTime g encIn AnonymousToken.Conservation.encSpendRequest) :
@@ -833,7 +833,7 @@ private theorem computableInPolyTime_com6 {γ : Type} {encIn : γ ↪ List Bool}
   hcom.comp ((hn.prod hck).prod
     (AnonymousToken.Conservation.encComInput_mk_polyTime hnf hctx hcr hop))
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_wordCheckApp (sys : WordTrapdoorPreimageSystem) :
     ComputableInPolyTime
       (fun p : (ℕ × List Bool × List Bool) × Option (List Bool) =>
@@ -1090,23 +1090,29 @@ private theorem mkBindingHandlerPolyFacts {Cache : Type} (cacheEnc : Cache ↪ L
     dsimp only [eH]; fun_prop
   have hIsHash : ComputableInPolyTime (fun x => decide (x.2.1.1 = true)) eH encBool := by
     dsimp only [eH]; fun_prop
+  have hWordDec0 :
+      ComputableInPolyTime
+        (fun x => AnonymousToken.Conservation.wordRequestDecoder.decode x.2.1.2)
+        eH AnonymousToken.Conservation.encWordRequest := by
+    dsimp only [eH]; fun_prop
   have hIsIss :
       ComputableInPolyTime
         (fun x => decide (reqIsIssue
-          (AnonymousToken.Conservation.wordRequestDecoder.decode x.2.1.2) = true)) eH encBool := by
-    dsimp only [eH]; fun_prop
+          (AnonymousToken.Conservation.wordRequestDecoder.decode x.2.1.2) = true)) eH encBool :=
+    ComputableInPolyTime.decide_eq' (computableInPolyTime_reqIsIssue.comp hWordDec0)
+      (ComputableInPolyTime.const true)
   have hIssReq0 :
       ComputableInPolyTime
         (fun x => reqToIssueDefault
           (AnonymousToken.Conservation.wordRequestDecoder.decode x.2.1.2))
-        eH AnonymousToken.Conservation.encIssueRequest := by
-    dsimp only [eH]; fun_prop
+        eH AnonymousToken.Conservation.encIssueRequest :=
+    computableInPolyTime_reqToIssueDefault.comp hWordDec0
   have hSpdReq0 :
       ComputableInPolyTime
         (fun x => reqToSpendDefault
           (AnonymousToken.Conservation.wordRequestDecoder.decode x.2.1.2))
-        eH AnonymousToken.Conservation.encSpendRequest := by
-    dsimp only [eH]; fun_prop
+        eH AnonymousToken.Conservation.encSpendRequest :=
+    computableInPolyTime_reqToSpendDefault.comp hWordDec0
   have hIssCom :
       ComputableInPolyTime
         (fun x =>
@@ -1299,9 +1305,13 @@ private theorem mkBindingQueryPolyFacts
   have hIssMsgPoly :
       ComputableInPolyTime (fun x : BindingCaller × List Bool => (bindingIssMsg x.2).length)
         eQuery encUnary := by
-    dsimp only [eQuery, bindingCallerEnc]
-    unfold bindingIssMsg
-    exact ComputableInPolyTime.length_bits.comp (by fun_prop)
+    have hIssReq := computableInPolyTime_reqToIssueDefault.comp hCallerReq
+    have hMsg :
+        ComputableInPolyTime (fun x : BindingCaller × List Bool => bindingIssMsg x.2)
+          eQuery encBits :=
+      hTag.comp ((AnonymousToken.Conservation.encIssueRequest_commitment_polyTime hIssReq).prod
+        (ComputableInPolyTime.const 0))
+    exact ComputableInPolyTime.length_bits.comp hMsg
   have hSpdM1Poly :
       ComputableInPolyTime (fun x : BindingCaller × List Bool => (bindingSpdM1 com x).length)
         eQuery encUnary := by
@@ -1323,9 +1333,14 @@ private theorem mkBindingQueryPolyFacts
   have hSpdM2Poly :
       ComputableInPolyTime (fun x : BindingCaller × List Bool => (bindingSpdM2 x.2).length)
         eQuery encUnary := by
-    dsimp only [eQuery, bindingCallerEnc]
-    unfold bindingSpdM2
-    exact ComputableInPolyTime.length_bits.comp (by fun_prop)
+    have hSpdReq := computableInPolyTime_reqToSpendDefault.comp hCallerReq
+    have hM2 :
+        ComputableInPolyTime (fun x : BindingCaller × List Bool => bindingSpdM2 x.2)
+          eQuery encBits :=
+      hTag.comp
+        ((AnonymousToken.Conservation.encSpendRequest_changeCommitment_polyTime hSpdReq).prod
+          (AnonymousToken.Conservation.encSpendRequest_refund_polyTime hSpdReq))
+    exact ComputableInPolyTime.length_bits.comp hM2
   exact ⟨hCallerN, hCallerSk, hCallerWord, hIssWordPoly, hSpdWordPoly, hIssMsgPoly, hSpdM1Poly,
     hSpdM2Poly⟩
 
@@ -2080,9 +2095,20 @@ theorem isPPT_saltedCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSy
   have hSpdSigSaltPoly :
       ComputableInPolyTime (fun x : BindingCaller × List Bool => (spdSigSalt x).length)
         eQuery encUnary := by
-    dsimp only [eQuery, bindingCallerEnc]
-    unfold spdSigSalt
-    exact ComputableInPolyTime.length_bits.comp (by fun_prop)
+    have hCallerReq :
+        ComputableInPolyTime
+          (fun x : BindingCaller × List Bool =>
+            AnonymousToken.Conservation.wordRequestDecoder.decode x.2)
+          eQuery AnonymousToken.Conservation.encWordRequest := by
+      dsimp only [eQuery, bindingCallerEnc]; fun_prop
+    have hSpdReq := computableInPolyTime_reqToSpendDefault.comp hCallerReq
+    have hSigSalt :
+        ComputableInPolyTime spdSigSalt eQuery encBits :=
+      ComputableInPolyTime.fst'
+        (computableInPolyTime_parseSaltedSigWord.comp
+          ((hsaltLen.comp qf.hCallerN).prod
+            (AnonymousToken.Conservation.encSpendRequest_signature_polyTime hSpdReq)))
+    exact ComputableInPolyTime.length_bits.comp hSigSalt
   let growth (a : BindingCaller) (w : List Bool) : ℕ :=
     64 * (w.length + (bindingIssWord w).length + (bindingSpdWord w).length +
       (bindingIssMsg w).length + (bindingSpdM1 com (a, w)).length +

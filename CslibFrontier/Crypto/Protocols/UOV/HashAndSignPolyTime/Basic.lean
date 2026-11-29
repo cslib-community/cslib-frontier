@@ -516,10 +516,19 @@ theorem eval_wordPsGameSim_eq (sys : WordTrapdoorPreimageSystem)
 /-- Word-level preimage simulatability (`PS`, novel to this library; closest source:
 `[KosugeXagawa2022]`, Section 2.3, Figure 4 (`PS`) and Definition 7, p. 10):
 `wordPsGameReal` and `wordPsGameSim` are indistinguishable to every uniform classical
-strict oracle-PPT `WordPSDistinguisher`. Unlike `[KosugeXagawa2022]` Fig. 4, real samples
-retain `none` failures without retrying and reveal `(y, xOpt)` instead of `xOpt` alone;
-for valid preimages with negligible failure probability, it coincides asymptotically with
-Definition 7. -/
+strict oracle-PPT `WordPSDistinguisher`.
+
+This notion is strictly stronger than `[KosugeXagawa2022]` Definition 7 (`PS`):
+`WordPreimageSimulatable` implies Definition 7 (a 1-query distinguisher checking
+`xOpt.isSome` forces negligible `invert` failure probability, so retrying `none` shifts a
+`q`-query view negligibly, and dropping `y` recovers Fig. 4), whereas Definition 7 does not
+imply `WordPreimageSimulatable` when single-shot `invert` fails non-negligibly
+(`noneWordTrapdoorSys`). Unlike Fig. 4, real samples keep `none` failures without retrying and
+expose `(y, xOpt)` rather than `xOpt` alone.
+
+*Why it is plausible.* Any trapdoor sampler whose conditional `invert` law matches
+`samplePreimage` up to negligible distinguishing advantage and whose `none` failure rate is
+negligible satisfies `WordPreimageSimulatable` as well as Definition 7. -/
 @[expose] def WordPreimageSimulatable (sys : WordTrapdoorPreimageSystem) : Prop :=
   Game.Indistinguishable
     (fun D n => ProbComp.eval (wordPsGameReal sys D n))

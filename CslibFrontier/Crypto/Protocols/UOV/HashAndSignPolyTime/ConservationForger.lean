@@ -185,7 +185,7 @@ private theorem computableInPolyTime_reqElim {Out : Type} {encOut : Out ↪ List
       (encOut := AnonymousToken.Conservation.encRequestSum) fun _ => rfl)
     hL hR).of_enc_eq fun r => congrArg encOut (hg r).symm
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_reqIsIssue :
     ComputableInPolyTime reqIsIssue AnonymousToken.Conservation.encWordRequest encBool :=
   computableInPolyTime_reqElim
@@ -194,7 +194,7 @@ private theorem computableInPolyTime_reqIsIssue :
     (ComputableInPolyTime.const true) (ComputableInPolyTime.const false)
     reqIsIssue (fun r => by cases r <;> rfl)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_reqToIssueDefault :
     ComputableInPolyTime reqToIssueDefault AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encIssueRequest :=
@@ -207,7 +207,7 @@ private theorem computableInPolyTime_reqToIssueDefault :
       AnonymousToken.Conservation.encSpendRequest) defaultWordIssueReq)
     reqToIssueDefault (fun r => by cases r <;> rfl)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_reqToSpendDefault :
     ComputableInPolyTime reqToSpendDefault AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encSpendRequest :=
@@ -220,7 +220,7 @@ private theorem computableInPolyTime_reqToSpendDefault :
       AnonymousToken.Conservation.encSpendRequest)
     reqToSpendDefault (fun r => by cases r <;> rfl)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_reqOutputNote :
     ComputableInPolyTime reqOutputNote AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encCreditNote := by
