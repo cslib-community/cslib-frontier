@@ -132,6 +132,15 @@ theorem LayerTranscript.minimum_map_weight_eq_some_iff (w : G → ℕ)
     rintro ⟨q, -, -⟩
     exact hg ((C.eval_iff_nonempty_proofTree _).mpr ⟨q⟩)
 
+/-- The reference weight is absent exactly when the gate is false. -/
+theorem LayerTranscript.minimum_map_weight_eq_none_iff (w : G → ℕ)
+    (g : {g // C.layer g = k}) :
+    (LayerTranscript.minimum C k w g).map (ProofTree.weight w) = none ↔ ¬ C.Eval g.val := by
+  by_cases hg : C.Eval g.val
+  · obtain ⟨p, hp, -⟩ := LayerTranscript.minimum_apply_of_eval (w := w) g hg
+    simp [hp, hg]
+  · simp [LayerTranscript.minimum, hg]
+
 open Classical in
 /-- The expected count counts exactly the true gates of the layer. -/
 theorem LayerTranscript.selected_minimum [Fintype G] (C : LayeredSemiUnboundedCircuit G)

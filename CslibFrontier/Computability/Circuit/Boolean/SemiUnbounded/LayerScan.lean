@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerRep
 import Mathlib.Data.Finset.Card
 
 /-!
-# Running the proof-tree tally scan
+# Running the proof-tree tally and isolation scans
 
 Traverse a list of gates of one layer, carrying a count, total weight and optional weight of
 a distinguished gate. Skip gates that have no supplied certificate. Reject if a supplied
@@ -20,8 +20,9 @@ tally and the distinguished weight comes from its replay.
 
 This is the executable tally loop in van Melkebeek and Prakriya [VanMelkebeekPrakriya2019],
 preprint Appendix A, Algorithm 2, lines 1–12. The file also proves the OR-child streaming
-minimum and tie check used in Algorithm 3, lines 10–20. The accumulator records only whether
-the least finite weight is repeated, which suffices for this check.
+minimum and tie check used in Algorithm 3, lines 10–20. The accumulator records whether
+the least finite weight is repeated. The gate checker uses this result and the AND branch from
+lines 3–8 to compute each contribution to the next layer's tally.
 -/
 
 public section
@@ -41,66 +42,77 @@ structure LayerScanTally where
   /-- Weight found for the distinguished gate, if its certificate has been replayed. -/
   targetWeight : Option ℕ
 
-/-- Check the selected replays, accumulating their tally and recording the target weight. -/
-@[expose] def LayerChoices.scan [DecidableEq G] [DecidableRel C.orChild] (w : G → ℕ)
-    (branch : LayerChoices C k) (target : {g // C.layer g = k}) :
-    List {g // C.layer g = k} → LayerScanTally → Option LayerScanTally
+/-- Accumulate query weights for a list of gates and optionally record the target's weight.
+A failed query aborts the scan, and a successful query without a weight skips its gate. -/
+@[expose] def scanWeights [DecidableEq G] (query : G → Option (Option ℕ))
+    (target : Option G) : List G → LayerScanTally → Option LayerScanTally
   | [], tally => some tally
   | g :: gates, tally =>
-    match branch g with
-    | none => branch.scan w target gates tally
-    | some choices => do
-      let weight ← replayAtLayerGate w g choices
-      let targetWeight := if g = target then some weight else tally.targetWeight
-      branch.scan w target gates ⟨tally.count + 1, tally.total + weight, targetWeight⟩
+    match query g with
+    | none => none
+    | some none => scanWeights query target gates tally
+    | some (some weight) =>
+      let targetWeight := if some g = target then some weight else tally.targetWeight
+      scanWeights query target gates ⟨tally.count + 1, tally.total + weight, targetWeight⟩
+
+/-- Check the selected replays, accumulating their tally and recording the target weight. -/
+@[expose] def LayerChoices.scan [DecidableEq G] [DecidableRel C.orChild] (w : G → ℕ)
+    (branch : LayerChoices C k) (target : {g // C.layer g = k})
+    (gates : List {g // C.layer g = k}) (tally : LayerScanTally) : Option LayerScanTally :=
+  scanWeights (fun g => match branch g with
+    | none => some none
+    | some choices => (replayAtLayerGate w g choices).map some) (some target) gates tally
 
 open Classical in
-private theorem LayerChoices.scan_eq_some_iff [DecidableEq G] [DecidableRel C.orChild]
-    (w : G → ℕ) (branch : LayerChoices C k) (target : {g // C.layer g = k})
-    (gates : List {g // C.layer g = k}) (hn : gates.Nodup)
-    (start finish : LayerScanTally) :
-    let selected := gates.toFinset.filter fun g => (branch g).isSome
-    let value := fun g : {g // C.layer g = k} =>
-      (branch g).bind (replayAtLayerGate w g)
-    branch.scan w target gates start = some finish ↔
-      (∀ g ∈ selected, (value g).isSome) ∧
+private theorem scanWeights_eq_some_iff [DecidableEq G]
+    (query : G → Option (Option ℕ)) (target : Option G)
+    (gates : List G) (hn : gates.Nodup) (start finish : LayerScanTally) :
+    let weight := fun g => (query g).getD none
+    let selected := gates.toFinset.filter fun g => (weight g).isSome
+    scanWeights query target gates start = some finish ↔
+      (∀ g ∈ gates, (query g).isSome) ∧
         finish.count = start.count + selected.card ∧
-        finish.total = start.total + ∑ g ∈ selected, (value g).getD 0 ∧
-        finish.targetWeight = (if target ∈ selected then value target else start.targetWeight) := by
+        finish.total = start.total + ∑ g ∈ selected, (weight g).getD 0 ∧
+        finish.targetWeight = (match target with
+          | none => start.targetWeight
+          | some g => if g ∈ selected then weight g else start.targetWeight) := by
   induction gates generalizing start with
   | nil =>
-      cases start
-      cases finish
-      simp only [LayerChoices.scan, Option.some.injEq, List.toFinset_nil, Finset.filter_empty,
-        Finset.notMem_empty, false_implies, implies_true, Finset.card_empty, Nat.add_zero,
-        Finset.sum_empty, true_and, LayerScanTally.mk.injEq, ite_false]
+    cases start
+    cases finish
+    cases target <;>
+      simp only [scanWeights, Option.some.injEq, List.toFinset_nil, Finset.filter_empty,
+        List.not_mem_nil, Finset.notMem_empty, false_implies, implies_true, Finset.card_empty,
+        Nat.add_zero, Finset.sum_empty, true_and, LayerScanTally.mk.injEq, ite_false] <;>
       exact and_congr eq_comm (and_congr eq_comm eq_comm)
   | cons g rest ih =>
     have hnrest := (List.nodup_cons.mp hn).2
     have hg : g ∉ rest.toFinset := by
       simpa only [List.mem_toFinset] using (List.nodup_cons.mp hn).1
     simp only [List.toFinset_cons]
-    cases hbranch : branch g with
-    | none =>
-      simp [LayerChoices.scan, Finset.filter_insert, hbranch, ih hnrest]
-    | some choices =>
-      let selected := rest.toFinset.filter fun i => (branch i).isSome
-      have hnot : g ∉ selected := fun h => hg (mem_filter.mp h).1
-      have hfilter :
-          (insert g rest.toFinset).filter (fun i => (branch i).isSome) =
-            insert g selected := by simp [selected, Finset.filter_insert, hbranch]
-      rw [hfilter]
-      simp only [LayerChoices.scan, hbranch, Option.bind_some, card_insert_of_notMem hnot,
-        sum_insert hnot, forall_mem_insert]
-      cases hr : replayAtLayerGate w g choices with
-      | none => simp
+    cases hq : query g with
+    | none => simp [scanWeights, hq]
+    | some value =>
+      cases value with
+      | none => simp [scanWeights, Finset.filter_insert, hq, ih hnrest]
       | some weight =>
-        by_cases htarget : g = target
-        · subst target
-          simp [ih hnrest, selected, hnot, hbranch, hr, Nat.add_assoc, Nat.add_left_comm,
+        let selected := rest.toFinset.filter fun i => ((query i).getD none).isSome
+        have hnot : g ∉ selected := fun h => hg (mem_filter.mp h).1
+        have hfilter :
+            (insert g rest.toFinset).filter (fun i => ((query i).getD none).isSome) =
+              insert g selected := by simp [selected, Finset.filter_insert, hq]
+        rw [hfilter]
+        cases target with
+        | none =>
+          simp [scanWeights, hq, ih hnrest, selected, hnot, Nat.add_assoc, Nat.add_left_comm,
             Nat.add_comm]
-        · simp [ih hnrest, selected, htarget, Ne.symm htarget, Nat.add_assoc, Nat.add_left_comm,
-            Nat.add_comm]
+        | some target =>
+          by_cases htarget : g = target
+          · subst target
+            simp [scanWeights, hq, ih hnrest, selected, hnot, Nat.add_assoc, Nat.add_left_comm,
+              Nat.add_comm]
+          · simp [scanWeights, hq, ih hnrest, selected, hnot, htarget, Ne.symm htarget,
+              Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
 
 /-- A complete scan checks the tally and returns the target's replayed weight when selected. -/
 theorem LayerChoices.scan_eq_iff_passes [Fintype G] [DecidableEq G] [DecidableRel C.orChild]
@@ -111,15 +123,46 @@ theorem LayerChoices.scan_eq_iff_passes [Fintype G] [DecidableEq G] [DecidableRe
       branch.Passes w expected.count expected.total ∧
         expected.targetWeight = (branch target).bind (replayAtLayerGate w target) := by
   classical
+  let query (g : {g // C.layer g = k}) : Option (Option ℕ) := match branch g with
+    | none => some none
+    | some choices => (replayAtLayerGate w g choices).map some
+  let weight (g : {g // C.layer g = k}) := (branch g).bind (replayAtLayerGate w g)
+  let selected := univ.filter fun g => (branch g).isSome
   have hfull : gates.toFinset = univ := eq_univ_of_forall fun g => List.mem_toFinset.mpr (hall g)
-  have h := scan_eq_some_iff w branch target gates hn ⟨0, 0, none⟩ expected
-  dsimp only at h
-  have htarget : (if target ∈ univ.filter (fun g => (branch g).isSome) then
-      (branch target).bind (replayAtLayerGate w target) else none) =
-      (branch target).bind (replayAtLayerGate w target) := by
-    cases hc : branch target <;> simp [hc]
-  rw [hfull, htarget] at h
-  simpa only [Nat.zero_add, LayerChoices.Passes, eq_comm, and_assoc] using h
+  have hw (g : {g // C.layer g = k}) : (query g).getD none = weight g := by
+    cases hc : branch g with
+    | none => simp [query, weight, hc]
+    | some choices => cases hr : replayAtLayerGate w g choices <;> simp [query, weight, hc, hr]
+  have hvalid : (∀ g, (query g).isSome) ↔ ∀ g ∈ selected, (weight g).isSome := by
+    simp only [selected, mem_filter, mem_univ, true_and]
+    apply forall_congr'
+    intro g
+    cases hc : branch g <;> simp [query, weight, hc]
+  have hsel (h : ∀ g, (query g).isSome) :
+      (univ.filter fun g => (weight g).isSome) = selected := by
+    ext g
+    cases hc : branch g with
+    | none => simp [selected, weight, hc]
+    | some choices =>
+      have hv := h g
+      simp only [query, hc, Option.isSome_map] at hv
+      simp [selected, weight, hc, hv]
+  have htarget : (if target ∈ selected then weight target else none) = weight target := by
+    cases hc : branch target <;> simp [selected, weight, hc]
+  change scanWeights query (some target) gates ⟨0, 0, none⟩ = some expected ↔ _
+  have hs := scanWeights_eq_some_iff query (some target) gates hn ⟨0, 0, none⟩ expected
+  dsimp only at hs
+  rw [hs]
+  simp only [hfull, hw, hall, true_implies, Nat.zero_add]
+  constructor
+  · rintro ⟨hv, hc, ht, hp⟩
+    rw [hsel hv] at hc ht hp
+    rw [htarget] at hp
+    exact ⟨⟨hvalid.mp hv, hc.symm, ht.symm⟩, hp⟩
+  · rintro ⟨⟨hv, hc, ht⟩, hp⟩
+    have hv' := hvalid.mpr hv
+    rw [hsel hv', htarget]
+    exact ⟨hv', hc.symm, ht.symm, hp⟩
 
 /-- In a min-isolated layer, the reference tally admits exactly one successful scan and the
 scan returns the target's minimum weight whenever the target evaluates to true. -/
@@ -145,6 +188,67 @@ theorem existsUnique_layerScan_of_min_isolation [Fintype G] [DecidableEq G] [Dec
       ⟨h, (branch.replayAt_eq_minimum_of_passes w target hisolated h).symm⟩⟩
   exact (existsUnique_congr hscan).mpr (existsUnique_layerChoices_of_min_isolation w hisolated)
 
+/-- Given the minimum weight of each true child, add an AND gate's own weight and those
+of its children. A false child makes the result absent. -/
+@[expose] def andMinimumWeight (weight : ℕ) (query : G → Option ℕ) : AndInputs G → Option ℕ
+  | .unary child => (query child).map (weight + ·)
+  | .binary left right => do
+    let lw ← query left
+    let rw ← query right
+    pure (weight + lw + rw)
+
+/-- Exact minimum-weight queries from an isolated layer compute the minimum at an AND gate
+in the next layer. Every true AND gate obtained this way is also min-isolated. -/
+private theorem andMinimumWeight_spec (w : G → ℕ) {g : G} {inputs : AndInputs G}
+    (hkind : C.kind g = .and inputs) (hlayer : C.layer g = k + 1)
+    (query : G → Option ℕ)
+    (hquery : ∀ c, C.layer c = k → ∀ n, query c = some n ↔
+      ∃ p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p ∧ p.weight w = n)
+    (hisolated : ∀ c, C.layer c = k → C.Eval c →
+      ∃! p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p) :
+    match andMinimumWeight (w g) query inputs with
+    | none => ¬ C.Eval g
+    | some n =>
+      (∃ p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p ∧ p.weight w = n) ∧
+      (∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p) := by
+  have none_of_false (c : G) (hc : C.layer c = k) (hf : ¬ C.Eval c) : query c = none := by
+    cases h : query c with
+    | none => rfl
+    | some n =>
+      obtain ⟨p, -, -⟩ := (hquery c hc n).mp h
+      exact (hf ((C.eval_iff_nonempty_proofTree c).mpr ⟨p⟩)).elim
+  cases inputs with
+  | unary child =>
+    have hc : C.layer child = k := Nat.succ.inj ((C.layer_andUnary hkind).trans hlayer)
+    by_cases htrue : C.Eval child
+    · have hi := hisolated child hc htrue
+      have ⟨p, hp, _⟩ := hi
+      have h := (hquery child hc _).mpr ⟨p, hp, rfl⟩
+      simp only [andMinimumWeight, h, Option.map_some]
+      exact ⟨⟨.andUnary hkind p, (isMinOn_andUnary_iff w hkind p).mpr hp, rfl⟩,
+        existsUnique_isMinOn_andUnary w hkind hi⟩
+    · simpa only [andMinimumWeight, none_of_false child hc htrue, Option.map_none,
+        C.eval_andUnary hkind] using htrue
+  | binary left right =>
+    obtain ⟨hl, hr⟩ := C.layer_andBinary hkind
+    have hleft : C.layer left = k := Nat.succ.inj (hl.trans hlayer)
+    have hright : C.layer right = k := Nat.succ.inj (hr.trans hlayer)
+    by_cases hL : C.Eval left
+    · by_cases hR : C.Eval right
+      · have hiL := hisolated left hleft hL
+        have hiR := hisolated right hright hR
+        have ⟨pl, hpl, _⟩ := hiL
+        have ⟨pr, hpr, _⟩ := hiR
+        have hqL := (hquery left hleft _).mpr ⟨pl, hpl, rfl⟩
+        have hqR := (hquery right hright _).mpr ⟨pr, hpr, rfl⟩
+        simp only [andMinimumWeight, hqL, hqR, Option.pure_def]
+        exact ⟨⟨.andBinary hkind pl pr,
+          (isMinOn_andBinary_iff w hkind pl pr).mpr ⟨hpl, hpr⟩, rfl⟩,
+          existsUnique_isMinOn_andBinary w hkind hiL hiR⟩
+      · have hqR := none_of_false right hright hR
+        cases hqL : query left <;>
+          simp [andMinimumWeight, hqL, hqR, C.eval_andBinary hkind, hR]
+    · simp [andMinimumWeight, none_of_false left hleft hL, C.eval_andBinary hkind, hL]
 
 /-- The least finite child weight seen so far and whether it occurs at least twice.
 The enclosing option is absent until a true child is encountered. -/
@@ -282,7 +386,7 @@ private theorem OrMinimum.tied_iff {α : Type*} (children : List α) (hchildren 
 
 /-- With exact minimum-weight queries and min-isolated children, the OR scan determines
 whether the gate is false, or returns a minimum proof-tree weight and detects nonisolation. -/
-theorem OrMinimum.or_gate_spec (w : G → ℕ) {g : G} (hkind : C.kind g = .or)
+private theorem OrMinimum.or_gate_spec (w : G → ℕ) {g : G} (hkind : C.kind g = .or)
     (children : List G) (hnodup : children.Nodup)
     (hchildren : ∀ c, c ∈ children ↔ C.orChild g c) (query : G → Option ℕ)
     (hquery : ∀ c ∈ children, ∀ n, query c = some n ↔
@@ -349,5 +453,170 @@ theorem OrMinimum.or_gate_spec (w : G → ℕ) {g : G} (hkind : C.kind g = .or)
           exact (Nat.not_lt_of_ge (hqw.trans hpw.symm).le)
             (hstrict a ((hchildren a).mp ha) hac q)
         exact (huv ((hne u hu hqu).trans (hne v hv hqv).symm)).elim
+
+/-- Compute the next gate's contribution from the minimum weights of its children.
+The outer option rejects a tied minimum, while the inner option is absent for a false gate.
+For an OR gate, the enumeration is filtered to the gate's children. -/
+@[expose] def gateTallyWeight (C : LayeredSemiUnboundedCircuit G) [DecidableRel C.orChild]
+    (w : G → ℕ) (query : G → Option ℕ) (gates : List G) (g : G) : Option (Option ℕ) :=
+  match C.kind g with
+  | .leaf b => some (if b then some (w g) else none)
+  | .and inputs => some (andMinimumWeight (w g) query inputs)
+  | .or =>
+    let children := gates.filter fun c => decide (C.orChild g c)
+    match children.foldl (fun acc child => OrMinimum.step acc (query child)) none with
+    | none => some none
+    | some best => if best.tied then none else some (some (w g + best.weight))
+
+/-- With the exact child weights and isolation on the previous layer, the next gate's
+contribution is its reference transcript weight. The outer result is absent exactly when
+the gate has more than one minimum tree. -/
+theorem gateTallyWeight_spec [DecidableRel C.orChild] (w : G → ℕ)
+    (g : {g // C.layer g = k + 1}) (gates : List G) (hnodup : gates.Nodup) (hall : ∀ c, c ∈ gates)
+    (query : G → Option ℕ)
+    (hquery : ∀ c, C.layer c = k → ∀ n, query c = some n ↔
+      ∃ p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p ∧ p.weight w = n)
+    (hisolated : ∀ c, C.layer c = k → C.Eval c →
+      ∃! p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p) :
+    let isolated := C.Eval g.val →
+      ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p
+    match C.gateTallyWeight w query gates g.val with
+    | none => ¬ isolated
+    | some weight => weight = ((LayerTranscript.minimum C (k + 1) w g).map
+        (ProofTree.weight w)) ∧ isolated := by
+  have success_of_false (hfalse : ¬ C.Eval g.val) :
+      none = (LayerTranscript.minimum C (k + 1) w g).map (ProofTree.weight w) ∧
+        (C.Eval g.val → ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p) :=
+    ⟨((LayerTranscript.minimum_map_weight_eq_none_iff w g).mpr hfalse).symm,
+      fun h => (hfalse h).elim⟩
+  cases hkind : C.kind g.val with
+  | leaf b =>
+    cases b with
+    | false =>
+      have hfalse : ¬ C.Eval g.val := by simp [C.eval_leaf hkind]
+      simpa only [gateTallyWeight, hkind, Bool.false_eq_true, ite_false] using
+        success_of_false hfalse
+    | true =>
+      let tree : ProofTree C g.val := .leaf hkind
+      have unique (p : ProofTree C g.val) : p = tree := by
+        cases p with
+        | leaf _ => rfl
+        | _ => cases hkind.symm.trans ‹_›
+      have hmin : IsMinOn (ProofTree.weight w) Set.univ tree :=
+        isMinOn_univ_iff.mpr fun p => (congrArg (ProofTree.weight w) (unique p).symm).le
+      simp only [gateTallyWeight, hkind, ite_true]
+      exact ⟨((LayerTranscript.minimum_map_weight_eq_some_iff w g _).mpr
+        ⟨tree, hmin, rfl⟩).symm, fun _ => ⟨tree, hmin, fun p _ => unique p⟩⟩
+  | and inputs =>
+    have hspec := andMinimumWeight_spec w hkind g.property query hquery hisolated
+    cases hweight : andMinimumWeight (w g.val) query inputs with
+    | none =>
+      rw [hweight] at hspec
+      simpa only [gateTallyWeight, hkind, hweight] using success_of_false hspec
+    | some weight =>
+      rw [hweight] at hspec
+      simp only [gateTallyWeight, hkind, hweight]
+      exact ⟨((LayerTranscript.minimum_map_weight_eq_some_iff w g _).mpr hspec.1).symm,
+        fun _ => hspec.2⟩
+  | or =>
+    let children := gates.filter fun c => decide (C.orChild g.val c)
+    have hc (c : G) : c ∈ children ↔ C.orChild g.val c := by simp [children, hall]
+    have hlevel (c : G) (h : c ∈ children) : C.layer c = k :=
+      Nat.succ.inj ((C.layer_orChild hkind ((hc c).mp h)).trans g.property)
+    have hspec := OrMinimum.or_gate_spec w hkind children (hnodup.filter _) hc query
+      (fun c h => hquery c (hlevel c h)) (fun c h => hisolated c (hlevel c h))
+    cases hmin : children.foldl (fun acc child => OrMinimum.step acc (query child)) none with
+    | none =>
+      rw [hmin] at hspec
+      dsimp only [children] at hmin
+      simpa only [gateTallyWeight, hkind, hmin] using success_of_false hspec
+    | some best =>
+      rw [hmin] at hspec
+      dsimp only [children] at hmin
+      simp only [gateTallyWeight, hkind, hmin]
+      obtain ⟨hproof, htie⟩ := hspec
+      cases h : best.tied with
+      | false =>
+        simp only [Bool.false_eq_true, ite_false]
+        exact ⟨((LayerTranscript.minimum_map_weight_eq_some_iff w g _).mpr hproof).symm,
+          fun _ => htie.mp h⟩
+      | true =>
+        simp only [ite_true]
+        intro hiso
+        obtain ⟨p, -, -⟩ := hproof
+        have hfalse := htie.mpr (hiso ((C.eval_iff_nonempty_proofTree g.val).mpr ⟨p⟩))
+        rw [h] at hfalse
+        contradiction
+
+/-- Scan the next layer using the previous layer's weight query. A tied OR minimum rejects
+the scan. Successful queries supply the next count and total weight. -/
+@[expose] def checkNextLayer (C : LayeredSemiUnboundedCircuit G)
+    [DecidableEq G] [DecidableRel C.orChild] (w : G → ℕ) (query : G → Option ℕ)
+    (gates : List G) (next : List {g // C.layer g = k + 1}) : Option LayerScanTally :=
+  scanWeights (fun g => C.gateTallyWeight w query gates g.val) none next ⟨0, 0, none⟩
+
+/-- The next-layer scan succeeds exactly when that layer is isolated, returning the count of
+true gates and the sum of their minimum weights. The child query must give exact minimum
+weights on the isolated preceding layer. -/
+theorem checkNextLayer_eq_some_iff [Fintype G] [DecidableEq G] [DecidableRel C.orChild]
+    (w : G → ℕ) (query : G → Option ℕ) (gates : List G) (hnodup : gates.Nodup)
+    (hall : ∀ g, g ∈ gates) (next : List {g // C.layer g = k + 1}) (hnext : next.Nodup)
+    (hcomplete : ∀ g, g ∈ next)
+    (hquery : ∀ c, C.layer c = k → ∀ n, query c = some n ↔
+      ∃ p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p ∧ p.weight w = n)
+    (hisolated : ∀ c, C.layer c = k → C.Eval c →
+      ∃! p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p)
+    (tally : LayerScanTally) :
+    let reference := LayerTranscript.minimum C (k + 1) w
+    C.checkNextLayer w query gates next = some tally ↔
+      (∀ g : {g // C.layer g = k + 1}, C.Eval g.val →
+        ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p) ∧
+      tally =
+        ⟨reference.selected.card, ∑ g ∈ reference.selected, reference.weightAt w g, none⟩ := by
+  classical
+  let reference := LayerTranscript.minimum C (k + 1) w
+  let gateQuery (g : {g // C.layer g = k + 1}) := C.gateTallyWeight w query gates g.val
+  let isolated (g : {g // C.layer g = k + 1}) := C.Eval g.val →
+    ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p
+  have hfull : next.toFinset = univ :=
+    eq_univ_of_forall fun g => List.mem_toFinset.mpr (hcomplete g)
+  have hspec (g : {g // C.layer g = k + 1}) :
+      match gateQuery g with
+      | none => ¬ isolated g
+      | some weight => weight = (reference g).map (ProofTree.weight w) ∧ isolated g :=
+    gateTallyWeight_spec w g gates hnodup hall query hquery hisolated
+  have hgate (g : {g // C.layer g = k + 1}) :
+      (gateQuery g).isSome ↔ isolated g := by
+    have hs := hspec g
+    cases h : gateQuery g with
+    | none => simpa only [h, Option.isSome_none, Bool.false_eq_true, false_iff] using hs
+    | some weight =>
+      rw [h] at hs
+      simp [hs.2]
+  have hw (g : {g // C.layer g = k + 1}) (hgood : isolated g) :
+      (gateQuery g).getD none = (reference g).map (ProofTree.weight w) := by
+    have hs := hspec g
+    cases h : gateQuery g with
+    | none =>
+      rw [h] at hs
+      exact (hs hgood).elim
+    | some weight =>
+      rw [h] at hs
+      exact hs.1
+  change scanWeights gateQuery none next ⟨0, 0, none⟩ = some tally ↔ _
+  have hscan := scanWeights_eq_some_iff gateQuery none next hnext ⟨0, 0, none⟩ tally
+  dsimp only at hscan
+  rw [hscan]
+  simp only [hcomplete, true_implies, hgate, Nat.zero_add, hfull]
+  refine and_congr_right fun hgood => ?_
+  have hsel : (univ.filter fun g => ((gateQuery g).getD none).isSome) = reference.selected := by
+    ext g
+    simp [LayerTranscript.selected, hw g (hgood g)]
+  rw [hsel]
+  have hsum (g : {g // C.layer g = k + 1}) :
+      ((gateQuery g).getD none).getD 0 = reference.weightAt w g := by
+    rw [hw g (hgood g), LayerTranscript.weightAt]
+  cases tally
+  simp only [hsum, reference, LayerScanTally.mk.injEq]
 
 end Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
