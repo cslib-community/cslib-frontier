@@ -58,7 +58,7 @@ theorem component_size_le_encoding (encRel : Rel ↪ List Bool) (I : State Rel) 
       _ ≤ (I.body.map (fun c => 2 * (encConstraint encRel encNat c).length + 1)).sum :=
         List.sum_le_sum fun c _ => by enc_len [encConstraint_apply]
       _ = (encCSP encRel encNat I.body).length := by
-        simp only [encCSP, length_encList_eq_sum_map]
+        simp only [encCSP, length_encList]
   · intro z hz
     rw [← Nat.size_eq_bits_len]
     change (encNat z).length ≤ _

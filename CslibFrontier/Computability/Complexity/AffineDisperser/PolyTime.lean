@@ -134,7 +134,7 @@ theorem computableInPolyTime_selectBelow :
     (fun q consumed state hprefix h => by
       have hsub := ((h.2.trans hprefix.sublist).map fun a => 2 * (encUnary a).length + 1)
       have := hsub.sum_le_sum (fun _ _ => Nat.zero_le _)
-      simp only [length_encPair, length_encList_eq_sum_map, encUnary_apply,
+      simp only [length_encPair, length_encList, encUnary_apply,
         List.length_replicate] at this ⊢
       omega)).1
   simpa only [Function.comp_def, foldl_selectStep, List.nil_append] using
@@ -339,7 +339,7 @@ private theorem computableInPolyTime_esymmCoords : ComputableInPolyTime
         simp)
     (size := fun p => p.1.2 * (2 * p.1.1.length + 1)) hsize.polyBounded
     (fun p consumed state _ h => by
-      rw [length_encList_eq_sum_map, ← h.1]
+      rw [length_encList, ← h.1]
       refine (List.sum_le_length_nsmul _ (2 * p.1.1.length + 1) fun x hx => ?_).trans ?_
       · simp only [List.mem_map] at hx
         obtain ⟨e, he, rfl⟩ := hx

@@ -78,7 +78,7 @@ theorem encoded_body_le (F : CSP Table ℕ) (f : OccurrenceLabeling F Bool)
     exact ⟨hw, by simpa only [localTuple, List.length_ofFn, Fin.getElem_fin] using hl.symm⟩
   have hscope (c : Constraint Table ℕ) (hc : c ∈ F) :
       (encList encNat c.scope).length ≤ c.scope.length * (2 * B + 1) := by
-    rw [length_encList_eq_sum_map]
+    rw [length_encList]
     calc
       _ ≤ (c.scope.map fun _ => 2 * B + 1).sum := List.sum_le_sum fun v hv =>
         Nat.succ_le_succ (Nat.mul_le_mul_left 2 (hB v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)))
@@ -99,7 +99,7 @@ theorem encoded_body_le (F : CSP Table ℕ) (f : OccurrenceLabeling F Bool)
             c.rel.rows.length * (6 * F.vars.length + 1)) + 1 +
             c.scope.length * (2 * B + 1)) + 1 := by gcongr; exact ha ▸ hn
       _ = _ := by ring
-  rw [encCSP, length_encList_eq_sum_map]
+  rw [encCSP, length_encList]
   calc
     _ ≤ (F.map fun c => 7 + (4 * B + 10) * c.scope.length +
         4 * (6 * F.vars.length + 1) * c.rel.rows.length).sum := List.sum_le_sum hclause
@@ -254,7 +254,7 @@ theorem encoded_walk_le {H : CSP Table ℕ} (w : Walk H) (hw : w.IsWalk) (B : �
     simpa only [encNat_apply, Nat.size_eq_bits_len] using
       (Nat.size_le_self _).trans (EdgeAugmenting.occurrenceIndex_lt o).le
   simp only [EdgeAugmenting.encWalkCode_apply, EdgeAugmenting.encWalkCodeFields,
-    EdgeAugmenting.code, length_encPair, length_encList_eq_sum_map, List.map_map, Function.comp_def]
+    EdgeAugmenting.code, length_encPair, length_encList, List.map_map, Function.comp_def]
   have hs : (w.steps.map fun s =>
       2 * (2 * (encNat (EdgeAugmenting.occurrenceIndex s.1)).length + 1 +
         (encNat (EdgeAugmenting.occurrenceIndex s.2)).length) + 1).sum ≤

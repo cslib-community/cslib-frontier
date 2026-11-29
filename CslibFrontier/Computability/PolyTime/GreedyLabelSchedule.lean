@@ -611,7 +611,7 @@ theorem length_encEdges_le_of_lt {n m : ℕ} {edges : List (ℕ × ℕ)}
     (h : ∀ e ∈ edges, e.1 < m ∧ e.2 < n) :
     (encList (encPair encNat encNat) edges).length ≤
       edges.length * (6 * (encNat (n + m)).length + 3) := by
-  rw [length_encList_eq_sum_map]
+  rw [length_encList]
   have hle : ∀ x ∈ edges.map (fun e => 2 * (encPair encNat encNat e).length + 1),
       x ≤ 6 * (encNat (n + m)).length + 3 := by
     intro x hx; obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx; obtain ⟨hf, hv⟩ := h e he
@@ -634,7 +634,7 @@ theorem length_encPartialSchedules_le {n m Q r : ℕ}
       (hw : ∀ o ∈ L, ∀ w, o = some w → w.length = Q ∧ ∀ x ∈ w, x < max r 1) :
       (encList (encOption (encList encNat)) L).length ≤
         N * (2 * Q * (2 * (encNat r).length + 1) + 3) := by
-    rw [length_encList_eq_sum_map, ← hN]
+    rw [length_encList, ← hN]
     have hle : ∀ x ∈ L.map (fun o => 2 * (encOption (encList encNat) o).length + 1),
         x ≤ 2 * Q * (2 * (encNat r).length + 1) + 3 := by
       intro x hx; obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hx; cases o with

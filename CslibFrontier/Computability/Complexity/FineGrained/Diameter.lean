@@ -889,7 +889,7 @@ theorem length_encOV_le (p : List (List Bool) × List (List Bool)) :
     (encOV p).length + 1 ≤ 4 * (p.1.length + p.2.length) * (OV.dim p + 1) + 2 := by
   have hl (l : List (List Bool)) (hd : ∀ v ∈ l, v.length ≤ OV.dim p) :
       (encList encBits l).length ≤ l.length * (2 * OV.dim p + 1) := by
-    rw [length_encList_eq_sum_map]
+    rw [length_encList]
     calc (l.map fun a => 2 * (encBits a).length + 1).sum
         ≤ (l.map fun _ => 2 * OV.dim p + 1).sum :=
           List.sum_le_sum fun a ha => by

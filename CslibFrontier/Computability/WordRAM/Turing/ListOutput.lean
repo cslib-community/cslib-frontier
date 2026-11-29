@@ -238,7 +238,7 @@ theorem parkedOutputCertificate_isPolynomial (L : ℕ)
     have hd : (encNat (s a).default).length ≤ W a := length_encNat_le_of_lt_two_pow hsa.default_lt
     have hacc : (encList encNat ((List.range j).map fun i =>
         SparseMemory.read (s a).default (v + 1 + i) (s a).memory)).length ≤ j * (2 * W a + 1) := by
-      rw [length_encList_eq_sum_map, List.map_map]
+      rw [length_encList, List.map_map]
       refine (List.sum_le_length_nsmul _ (2 * W a + 1) fun x hx => ?_).trans (by simp)
       obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
       dsimp only [Function.comp_apply]

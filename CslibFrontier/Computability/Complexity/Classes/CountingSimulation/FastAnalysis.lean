@@ -302,7 +302,7 @@ theorem length_vertices_le (G : ExplicitTensorNetwork ℕ) :
         2 * (encPair (encList encNat) (encList encNat) v).length + 1).sum := by
     simp only [ExplicitTensorNetwork.encExplicitNetwork, encOfEquiv, Function.Embedding.trans_apply,
       Equiv.coe_toEmbedding, DescribedNetwork.equivProd, Equiv.coe_fn_mk, length_encPair,
-      encUnary_apply, List.length_replicate, length_encList_eq_sum_map]
+      encUnary_apply, List.length_replicate, length_encList]
   refine ⟨?_, fun v hv => ?_⟩
   · have := List.length_le_sum_of_one_le (G.vertices.map fun v =>
       2 * (encPair (encList encNat) (encList encNat) v).length + 1)

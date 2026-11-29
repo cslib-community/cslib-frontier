@@ -616,7 +616,7 @@ theorem Simulation.length_encConfig_le {N d : ℕ} {s : Config} (hl : s.1 ≤ P.
   have hlab := length_encNat_mono hl
   have hregs :
       (encList encNat s.2).length ≤ P.registers * (2 * (d + 1) * (Nat.log2 N + 1) + 1) := by
-    rw [length_encList_eq_sum_map, ← hn]
+    rw [length_encList, ← hn]
     refine (List.sum_le_length_nsmul (n := 2 * (d + 1) * (Nat.log2 N + 1) + 1) _
       fun x hx => ?_).trans (by simp)
     obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hx

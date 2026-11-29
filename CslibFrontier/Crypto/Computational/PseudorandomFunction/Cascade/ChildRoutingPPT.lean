@@ -193,7 +193,7 @@ private theorem route_bounds (valid : List Bool → Bool) (inLen : ℕ → ℕ)
       refine ⟨hwidth, (length_cascadeFamily hLen _ _).trans_le (List.length_take_le _ _), ?_⟩
       split
       · have h := List.length_take_le' (depth * inLen n) query
-        simp only [encRouterState_apply, length_encPair, length_encList_eq_sum_map, List.map_append,
+        simp only [encRouterState_apply, length_encPair, length_encList, List.map_append,
           List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil,
           encBits_apply]
         omega

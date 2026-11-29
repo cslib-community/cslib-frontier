@@ -239,7 +239,7 @@ theorem size_coeffNorm1_le_length_encList (a : List ℤ) :
 theorem length_encList_encIntBin_le_of_coeffNorm1 (a : List ℤ) :
     (encList encIntBin a).length ≤
       a.length * (2 * (Polynomial.ofCoeffList a).coeffNorm1.size + 3) := by
-  rw [length_encList_eq_sum_map]
+  rw [length_encList]
   refine (List.sum_le_length_nsmul _ (2 * (Polynomial.ofCoeffList a).coeffNorm1.size + 3)
     fun n hn => ?_).trans (by simp)
   rcases List.mem_map.mp hn with ⟨z, hz, rfl⟩

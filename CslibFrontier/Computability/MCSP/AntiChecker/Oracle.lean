@@ -121,7 +121,7 @@ theorem length_encQuery (q : Query) :
     simp only [encBits_apply, encBool_apply, List.length_singleton]
     ring
   simp only [encQuery_apply, encQueryFields, length_encPair, encUnary_apply,
-    List.length_replicate, length_encList_eq_sum_map, h]
+    List.length_replicate, length_encList, h]
   ring
 
 /-- **The length of a greedy query**: `2 (n + s + ℓ + u) + 4 + t (4 n + 5)` for `t` samples of a

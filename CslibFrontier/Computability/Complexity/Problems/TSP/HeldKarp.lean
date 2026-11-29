@@ -1523,7 +1523,7 @@ private theorem computableInO_hkInit :
       3 * (encTSP x).length := by
     intro x
     have hsum : (encList (encOption encNat) (noneRow x.dist.length)).length = x.dist.length := by
-      rw [noneRow, length_encList_eq_sum_map, List.map_replicate, List.sum_replicate, smul_eq_mul]
+      rw [noneRow, length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
       simp [encOption_none]
     change (encList (encOption encNat) (noneRow x.dist.length)).length ≤ 3 * (encTSP x).length
     have := length_dist_le x
@@ -1536,7 +1536,7 @@ private theorem computableInO_hkInit :
     have hsum_rep : ∀ (m : ℕ) (r : Row),
         (encList encRow (List.replicate m r)).length = m * (2 * (encRow r).length + 1) := by
       intro m r
-      rw [length_encList_eq_sum_map, List.map_replicate, List.sum_replicate, smul_eq_mul]
+      rw [length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
     have h1 : (encList encRow
         ([row0 x.dist] ++ List.replicate (2 ^ k - 1) (noneRow x.dist.length))).length =
         2 * (encRow (row0 x.dist)).length + 1 +

@@ -2788,7 +2788,7 @@ private lemma list_sum_eq_one_of_div {k : ℕ} {v : List ℚ} {num : List ℤ}
 /-- Lower bound on the framed bit-length of `encList enc l` from an elementwise lower bound. -/
 theorem length_encList_ge_mul {α : Type*} (enc : α ↪ List Bool) (l : List α) (K : ℕ)
     (hK : ∀ a ∈ l, K ≤ (enc a).length) : l.length * (2 * K + 1) ≤ (encList enc l).length := by
-  rw [length_encList_eq_sum_map]
+  rw [length_encList]
   induction l with
   | nil => simp
   | cons a l ih =>
@@ -2860,7 +2860,7 @@ private lemma size_HVal_and_dims_le {c : BimatrixCode} (hc : c.WellFormed) :
       have hsum_le :=
         hrow_p.trans (Nat.add_le_add_right (sum_length_le_length_encList encRat row) 1)
       omega
-    · rw [← length_encList_eq_sum_map (encList encRat) M]
+    · rw [← length_encList (encList encRat) M]
   have hD_size : (clearScale c).natAbs.size ≤ L := by
     have h1 := hprod_mat_le c.matA
     have h2 := hprod_mat_le c.matB

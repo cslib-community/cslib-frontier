@@ -248,7 +248,7 @@ private theorem length_encOption_bool_le (o : Option Bool) : (encOption encBool 
 private theorem length_encStackTape_eq (t : StackTape Bool) :
     (encStackTape encBool t).length =
       (t.toList.map fun a => 2 * (encOption encBool a).length + 1).sum := by
-  rw [encStackTape_apply, length_encList_eq_sum_map]
+  rw [encStackTape_apply, length_encList]
 
 private theorem length_encStackTape_tail_le (t : StackTape Bool) :
     (encStackTape encBool t.tail).length ≤ (encStackTape encBool t).length := by
@@ -304,7 +304,7 @@ private theorem length_encPi_le_add {Index Value : Type} [Fintype Index]
     (enc : Value ↪ List Bool) (f g : Index → Value) (c : ℕ)
     (h : ∀ i, (enc (g i)).length ≤ (enc (f i)).length + c) :
     (encPi enc g).length ≤ (encPi enc f).length + Fintype.card Index * (2 * c) := by
-  simp only [encPi_apply, length_encList_eq_sum_map, List.map_ofFn, List.sum_ofFn,
+  simp only [encPi_apply, length_encList, List.map_ofFn, List.sum_ofFn,
     Function.comp_def]
   calc _ ≤ ∑ i : Fin (Fintype.card Index),
         ((2 * (enc (f ((Fintype.equivFin Index).symm i))).length + 1) + 2 * c) :=

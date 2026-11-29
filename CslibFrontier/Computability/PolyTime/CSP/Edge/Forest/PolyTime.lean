@@ -275,7 +275,7 @@ private theorem step_size (input : Input) (s : State) :
         | some b =>
           have hb : (encRecord b).length ≤ 2 * B + 2 := by
             enc_len [encScanState] at hs
-          simp [encState, encEvent, -length_encList]
+          simp [encState, encEvent, -Cslib.Encoding.length_encList]
           omega
       next => simp [encState]; omega
 

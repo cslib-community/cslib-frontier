@@ -50,7 +50,7 @@ theorem Graph.length_encoding (g : Graph C) :
       (g.edges.map fun edge =>
         4 * edge.src + 4 * edge.dst + 2 * (enc edge.constraint).length + 5).sum := by
   change (encPair encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length = _
-  simp only [length_encPair, encUnary_apply, List.length_replicate, length_encList_eq_sum_map,
+  simp only [length_encPair, encUnary_apply, List.length_replicate, length_encList,
     Edge.length_encoding]
   congr 3 with edge : 1
   ring

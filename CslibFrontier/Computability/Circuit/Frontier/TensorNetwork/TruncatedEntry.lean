@@ -97,7 +97,7 @@ theorem length_encDescribed_le_specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : Des
       (G.numEdges, G.vertices)).length ≤
     (encPair encUnary (encList (encPair (encList encNat) (encSpecDesc encT)))
       (G.numEdges, G.vertices.map fun v => (v.1, (v.2, P, ℓ, fl, ζ)))).length
-  simp only [length_encPair, length_encList_eq_sum_map, List.map_map]
+  simp only [length_encPair, length_encList, List.map_map]
   refine Nat.add_le_add_left (List.sum_le_sum fun v _ => ?_) _
   simp only [Function.comp_apply]
   omega

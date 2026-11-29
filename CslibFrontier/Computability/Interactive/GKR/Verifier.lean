@@ -465,7 +465,7 @@ private lemma unary_sum_pt : ComputableInPolyTime List.sum (encList encUnary) en
           _ = l.sum := by rw [List.take_append_drop]
       have hlen : ∀ xs : List ℕ, xs.sum ≤ (encList encUnary xs).length := by
         intro xs
-        rw [length_encList_eq_sum_map]
+        rw [length_encList]
         induction xs with
         | nil => simp
         | cons a xs ih =>
@@ -763,7 +763,7 @@ private lemma evalTableMLEMod_size_le {p k : ℕ} {vals r : List ℕ} :
 private lemma length_encNatList_of_forall_size {xs : List ℕ} {B : ℕ}
     (hxs : ∀ v ∈ xs, (encNat v).length ≤ B) :
     (encNatList xs).length ≤ xs.length * (2 * B + 1) := by
-  rw [length_encList_eq_sum_map]
+  rw [length_encList]
   calc (xs.map fun a => 2 * (encNat a).length + 1).sum
       ≤ (xs.map fun _ => 2 * B + 1).sum :=
         List.sum_le_sum fun a ha => by have := hxs a ha; omega

@@ -226,7 +226,7 @@ each of at most `t` bits. -/
 private theorem length_encTranscript_le {t : ℕ} {r : List Bool} {e : History}
     (hr : r.length = t) (he : e.length ≤ t) (hshort : ∀ y ∈ e, y.1.length ≤ t ∧ y.2.length ≤ t) :
     (encPair encBits encHistory (r, e)).length ≤ 2 * t + 1 + t * (6 * t + 3) := by
-  rw [length_encPair, encBits_apply, hr, length_encList_eq_sum_map]
+  rw [length_encPair, encBits_apply, hr, length_encList]
   have hsum := List.sum_le_length_nsmul
     (e.map fun y => 2 * (encPair encBits encBits y).length + 1) (6 * t + 3) fun z hz => by
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hz

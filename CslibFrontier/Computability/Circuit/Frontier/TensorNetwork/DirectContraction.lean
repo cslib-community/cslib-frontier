@@ -463,7 +463,7 @@ private theorem sum_lt_two_pow_length (t : List ℕ) : t.sum < 2 ^ (encList encN
       Nat.pow_le_pow_right two_pos (by omega)
     have hlen : (encList encNat (e :: t)).length =
         2 * (encNat e).length + (encList encNat t).length + 1 := by
-      rw [length_encList_eq_sum_map, List.map_cons, List.sum_cons, ← length_encList_eq_sum_map]
+      rw [length_encList, List.map_cons, List.sum_cons, ← length_encList]
       omega
     rw [List.sum_cons, hlen, pow_succ]
     omega
@@ -488,7 +488,7 @@ private theorem prod_le_two_pow_length (vs : List (List ℕ × List ℕ)) (f : L
     have hlen : (encVertices (v :: vs)).length =
         2 * (2 * (encList encNat v.1).length + 1 + (encList encNat v.2).length) + 1 +
           (encVertices vs).length := by
-      rw [length_encList_eq_sum_map, List.map_cons, List.sum_cons, ← length_encList_eq_sum_map,
+      rw [length_encList, List.map_cons, List.sum_cons, ← length_encList,
         length_encPair]
     rw [List.map_cons, List.prod_cons, hlen]
     calc f v * (vs.map f).prod

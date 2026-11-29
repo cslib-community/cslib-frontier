@@ -198,8 +198,8 @@ encoded with the length of the encoded list of jobs. -/
 theorem mem_NP : JobSequencing ∈ NP encJobSequencing :=
   mem_NP_of_witness (p := Polynomial.X) (Decoder.list decoderJob)
     computableInPolyTime_check check_iff fun x σ hσ => ⟨σ, hσ, by
-      rw [Polynomial.eval_X, encJobSequencing_apply, length_encPair, length_encList_eq_sum_map,
-        (hσ.1.map _).sum_eq, ← length_encList_eq_sum_map]
+      rw [Polynomial.eval_X, encJobSequencing_apply, length_encPair, length_encList,
+        (hσ.1.map _).sum_eq, ← length_encList]
       dsimp only; omega⟩
 
 /-- A job of time and penalty `a` with deadline `t`. -/

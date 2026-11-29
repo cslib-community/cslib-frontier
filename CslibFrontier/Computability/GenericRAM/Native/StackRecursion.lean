@@ -328,7 +328,7 @@ theorem length_encState_le {Inv : Invariant X A Y} {H F : ℕ} {σ : State X A Y
     (encState encX encA encY σ).length ≤ 5 * (H + 1) * (F + 1) := by
   obtain ⟨hlen, hfr, hreg⟩ := hσ
   have hstack : (encList (encPair encX encA) σ.1).length ≤ H * (2 * F + 1) := by
-    rw [length_encList_eq_sum_map]
+    rw [length_encList]
     calc (σ.1.map fun f => 2 * (encPair encX encA f).length + 1).sum
         ≤ (σ.1.map fun f => 2 * (encPair encX encA f).length + 1).length • (2 * F + 1) :=
           List.sum_le_length_nsmul _ _ fun n hn => by

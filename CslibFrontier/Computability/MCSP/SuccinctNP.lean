@@ -269,7 +269,7 @@ private theorem length_encList_rawSamples_ofFunction {n : ℕ} (f : BooleanFunct
   have hlen : ((BitString.enum n).filter (· ∈ S)).length = S.card := by
     have h := length_rawSamples (Instance.ofFunction f S s)
     rwa [rawSamples_ofFunction, List.length_map, card_samples_ofFunction] at h
-  rw [rawSamples_ofFunction, length_encList_eq_sum_map, List.map_map]
+  rw [rawSamples_ofFunction, length_encList, List.map_map]
   have hconst : ((fun a => 2 * (encPair encBits encBool a).length + 1) ∘
       fun y : BitString n => (List.ofFn y, f y)) = fun _ => 4 * n + 5 := by
     funext y

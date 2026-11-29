@@ -20,7 +20,7 @@ certificate, in terms of the input.
 
 ## Main results
 
-* `Turing.MultiTapeTM.length_encList_eq_sum_map`: the exact length as one sum over the elements.
+* `Turing.MultiTapeTM.length_encList`: the exact length as one sum over the elements.
 * `Turing.MultiTapeTM.sum_length_le_length_encList`: the encoded elements are no longer, in total,
   than the encoded list.
 * `Turing.MultiTapeTM.length_encList_set_le`: bound on the encoded length after replacing a list
@@ -37,7 +37,7 @@ variable {α : Type*} (enc : α ↪ List Bool)
 
 /-- The length of an encoded list as one sum over its elements, the form that bounds on each
 element apply to. `Cslib.Encoding.length_encList` is the normal form used by `simp`. -/
-theorem length_encList_eq_sum_map (l : List α) :
+theorem length_encList (l : List α) :
     (encList enc l).length = (l.map fun a => 2 * (enc a).length + 1).sum := by
   simp [List.sum_map_add, List.sum_map_mul_left]
 
@@ -57,7 +57,7 @@ theorem length_encList_set_le (l : List α) (i : ℕ) (x : α) :
     (encList enc (l.set i x)).length ≤ (encList enc l).length + 2 * (enc x).length + 1 := by
   induction l generalizing i with
   | nil => simp
-  | cons a l ih => cases i <;> grind [length_encList]
+  | cons a l ih => cases i <;> grind [Cslib.Encoding.length_encList]
 
 /-- The unframed prefix and remaining suffix of any bit list satisfy
 `2 * (unframe v).length + (dropFrame v).length ≤ v.length`. -/

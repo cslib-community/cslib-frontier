@@ -30,7 +30,7 @@ universe u
 
 variable {α : Type u}
 
-export Cslib.Encoding (encList encList_append length_encList length_le_length_encList encBits)
+export Cslib.Encoding (encList encList_append length_le_length_encList encBits)
 
 variable {enc : α ↪ List Bool}
 

@@ -230,7 +230,7 @@ private theorem length_evalGateCut_le (k w : ℕ) (body : List Bool)
   obtain ⟨labels, pos⟩ := state
   simp only [evalGateCut, evalUnmasked]
   split <;>
-    simp only [length_encPair, length_encList_eq_sum_map, List.map_append, List.sum_append,
+    simp only [length_encPair, length_encList, List.map_append, List.sum_append,
       List.map_cons,
       List.map_nil, List.sum_cons, List.sum_nil, encBits_apply, encUnary_apply,
       List.length_replicate, List.length_zipWith, List.length_take] <;> omega
@@ -439,7 +439,7 @@ private theorem propagateWords_polyTime :
     (by polytime [HalfGates.inputWord, BitString.listRow]) propagateWordStep_polyTime
     (growth := fun x => 2 * (x.1 + 2) + 1) (hgrowth.polyBounded_length.mono fun x => by simp)
     fun x ws gate _ => by
-      simp only [propagateWordStep, length_encList_eq_sum_map, List.map_append, List.sum_append,
+      simp only [propagateWordStep, length_encList, List.map_append, List.sum_append,
         List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, encBits_apply]
       split
       · simp only [List.length_take]; omega

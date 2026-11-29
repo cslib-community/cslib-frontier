@@ -980,7 +980,7 @@ private theorem length_encGateLoopState_le_of_mem_support {d : GateLoopData}
     {st next : GateLoopState} (hnext : next ∈ (reductionStep hash d st).support) :
     (encGateLoopState next).length ≤ (encGateLoopState st).length + (8 * (d.param + 2) + 8) := by
   obtain ⟨label, block, rfl, hl, hb⟩ := exists_of_mem_support_reductionStep hash hnext
-  simp only [encGateLoopState_apply, length_encPair, length_encList_eq_sum_map, List.map_append,
+  simp only [encGateLoopState_apply, length_encPair, length_encList, List.map_append,
     List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, encBits_apply]
   omega
 

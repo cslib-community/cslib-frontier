@@ -122,7 +122,7 @@ theorem exists_advice_polyTime_of_mem_PSel {α : Type} {enc : α ↪ List Bool} 
       (ComputableInPolyTime.decide_or
         (ComputableInPolyTime.decide_eq' (hf.comp (hx.prod hy)) hx)
         (ComputableInPolyTime.decide_eq' (hf.comp (hy.prod hx)) hx))
-  · rw [length_encList_eq_sum_map]
+  · rw [length_encList]
     refine (List.sum_le_length_nsmul _ (2 * n + 1) fun x hx => ?_).trans
       ((List.length_map _).symm ▸ smul_eq_mul ((adv n).length) _ ▸
         Nat.mul_le_mul_right (2 * n + 1) (hadv n).1)

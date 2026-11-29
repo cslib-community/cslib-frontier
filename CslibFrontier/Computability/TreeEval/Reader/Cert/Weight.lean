@@ -68,7 +68,7 @@ private theorem sum_length_getD_le (x : List ℕ) (j : ℕ) :
     · simp
     · have := ih j
       simp only [Finset.sum_range_succ', List.getD_cons_succ, List.getD_cons_zero,
-        length_encList_eq_sum_map, List.map_cons, List.sum_cons] at this ⊢
+        length_encList, List.map_cons, List.sum_cons] at this ⊢
       omega
 
 /-- For `p = 0`, the products of half of a weight are no longer than their factors together. -/

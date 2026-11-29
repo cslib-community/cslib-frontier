@@ -445,7 +445,7 @@ theorem replicate [Inhabited ε] :
   have hlen (p : ℕ × ε) (k : ℕ) (hk : k ≤ p.1) :
       (encPair enc (encList enc) ((fun q : ε × List ε => (q.1, q.1 :: q.2))^[k] (p.2, []))).length
         ≤ 3 * ((p.1 + 1) * ((encPair encNat enc p).length + 1)) := by
-    rw [iterate_cons, List.append_nil, length_encPair, length_encList_eq_sum_map]
+    rw [iterate_cons, List.append_nil, length_encPair, length_encList]
     simp only [List.map_replicate, List.sum_replicate, smul_eq_mul, length_encPair]
     have := Nat.mul_le_mul_right (2 * (enc p.2).length + 1) hk
     nlinarith

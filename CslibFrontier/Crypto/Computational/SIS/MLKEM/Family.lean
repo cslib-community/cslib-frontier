@@ -437,7 +437,7 @@ theorem kpke_isEfficient {P : ℕ → Params} (hP : ComputableInPolyTime P encUn
 
 private theorem length_encList_encNat_le {n d : ℕ} {xs : List ℕ} (hlen : xs.length ≤ n)
     (hx : ∀ x ∈ xs, x < 2 ^ d) : (encList encNat xs).length ≤ n * (2 * d + 1) := by
-  rw [length_encList_eq_sum_map]
+  rw [length_encList]
   calc (xs.map fun x => 2 * (encNat x).length + 1).sum ≤ xs.length • (2 * d + 1) := by
         refine (List.sum_le_length_nsmul _ (2 * d + 1) ?_).trans_eq (by simp)
         simp only [List.mem_map]
@@ -477,7 +477,7 @@ theorem length_encDetWord_le (P : Params) (pk m coins : List Bool) :
         ((cbdVecResidues P.k P.n P.q P.η₂ ((coins.drop (P.k * (P.n * (2 * P.η₁)))).take
           (P.k * (P.n * (2 * P.η₂))))).getD i [])).map (compressResidues P.q P.du))).length ≤
       P.k * (2 * (P.n * (2 * P.du + 1)) + 1) := by
-    rw [encPolyVecResidues, length_encList_eq_sum_map]
+    rw [encPolyVecResidues, length_encList]
     refine (List.sum_le_length_nsmul _ (2 * (P.n * (2 * P.du + 1)) + 1) ?_).trans_eq (by simp)
     intro y hy
     simp only [List.map_map, List.mem_map, List.mem_range, Function.comp_apply] at hy

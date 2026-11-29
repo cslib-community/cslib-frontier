@@ -277,7 +277,7 @@ theorem language_mem_NP (hS : S ∈ NP encBits) (hsparse : S ∈ SPARSE encBits)
     enc_len [hc]
   have hlist : (encList (encPair encBits encBits) pairs).length ≤
       c * (m.eval n + 1) ^ d * (4 * m.eval n + 2 * pS.eval (m.eval n) + 3) := by
-    rw [length_encList_eq_sum_map]
+    rw [length_encList]
     refine (List.sum_le_length_nsmul _ _ fun z hz => ?_).trans
       (by simpa only [List.length_map, smul_eq_mul] using Nat.mul_le_mul_right _ hcount)
     obtain ⟨sc, hsc, rfl⟩ := List.mem_map.mp hz

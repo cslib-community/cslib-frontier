@@ -63,7 +63,7 @@ noncomputable def encDPi (enc : ∀ i, Value i ↪ List Bool) : (∀ i, Value i)
 /-- The dependent-table encoding is the sum of its framed entry sizes. -/
 theorem length_encDPi (enc : ∀ i, Value i ↪ List Bool) (values : ∀ i, Value i) :
     (encDPi enc values).length = ∑ i, (2 * (enc i (values i)).length + 1) := by
-  rw [encDPi_apply, encPi_apply, length_encList_eq_sum_map]
+  rw [encDPi_apply, encPi_apply, length_encList]
   simp only [List.map_ofFn, encBits_apply, Function.comp_apply, List.sum_ofFn]
   exact Fintype.sum_equiv (Fintype.equivFin Index).symm _ _ (fun _ => rfl)
 
@@ -111,7 +111,7 @@ sizes. -/
 theorem length_encFinFn (count : ℕ) {Value : Type} (enc : Value ↪ List Bool)
     (values : Fin count → Value) :
     (encFinFn count enc values).length = ∑ i : Fin count, (2 * (enc (values i)).length + 1) := by
-  rw [encFinFn_apply, length_encList_eq_sum_map]
+  rw [encFinFn_apply, length_encList]
   simp [List.map_ofFn, Function.comp_def, List.sum_ofFn]
 
 /-- The canonical-order `Fin count` table encoding charges every entry and its framing. -/

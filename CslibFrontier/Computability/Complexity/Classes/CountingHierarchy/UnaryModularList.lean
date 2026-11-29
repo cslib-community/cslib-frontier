@@ -129,7 +129,7 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
           Nat.size_le_size (hinv.2.2 v hv).le)
     have hr : (encList encNat (List.replicate (count w) (modulus w))).length =
         count w * (2 * (encNat (modulus w)).length + 1) := by
-      simp only [length_encList_eq_sum_map, List.map_replicate, List.sum_replicate, smul_eq_mul]
+      simp only [length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
     simp only [stateEncoding, length_encPair, hr, encNat_apply, Nat.size_eq_bits_len] at hl ⊢
     rw [hinv.2.1] at hl
     have hmul := Nat.mul_le_mul_right (2 * (modulus w).size + 1) hi

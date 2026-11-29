@@ -52,7 +52,7 @@ theorem InputGood.encoded_le {F : CSP Table ℕ} {D : ℕ} {input : EdgeForest.I
   have hw := chain.width_le hF
   have hlen : (encList encBool input.labels).length = 3 * (incidenceList input.body).length := by
     rw [hbits]
-    simp [length_encList_encBool, -length_encList]
+    simp [length_encList_encBool, -Cslib.Encoding.length_encList]
   enc_len [EdgeForest.encInput_apply, EdgeForest.encInputFields, hlen, inputBudget]
 
 private theorem cycle_budget {F G : CSP Table ℕ} {D : ℕ} (f : OccurrenceLabeling G Bool)
@@ -94,7 +94,7 @@ theorem StateGood.encoded_le {F : CSP Table ℕ} {D : ℕ} {state : State}
   have hc := h.clock
   have hframes : (encList encFrame state.frames).length ≤
       (F.vars.length + 1) * (2 * frameBudget F + 1) := by
-    rw [length_encList_eq_sum_map]
+    rw [length_encList]
     calc
       _ ≤ (state.frames.map fun _ => 2 * frameBudget F + 1).sum := by
         apply List.sum_le_sum
@@ -118,7 +118,7 @@ theorem StateGood.encoded_le {F : CSP Table ℕ} {D : ℕ} {state : State}
         simp only [encOption_some, List.length_cons]
         have hl : (encList encBool (buffer g)).length =
             3 * (incidenceList state.current.body).length := by
-          simp [buffer, length_encList_encBool, -length_encList]
+          simp [buffer, length_encList_encBool, -Cslib.Encoding.length_encList]
         rw [hl]
         omega
   enc_len [encState_apply, encStateFields, stateBudget]

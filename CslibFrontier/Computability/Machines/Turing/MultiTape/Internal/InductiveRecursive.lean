@@ -541,7 +541,7 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
           ($(applied eT) value).length =
             (($(ref "_tokens") value).map fun token =>
               2 * ($(ref "TokenEncoding") token).length + 1).sum :=
-        length_encList_eq_sum_map _ _))
+        length_encList _ _))
     elabCommand (← `(/-- Number of stream tokens equals the number of constructors. -/
       @[simp] public theorem $(suffix eT.getId "_tokens_length"):ident $params* (value : $T) :
           ($(ref "_tokens") value).length = $(ref "_nodes") value := by
@@ -558,7 +558,7 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
         induction value <;>
           simp_all [$(suffix eT.getId "_apply"):ident, $tokens:ident,
             $(suffix eT.getId "_nodes"):ident, $(suffix eT.getId "_leafSize"):ident,
-            $tokEnc:ident, length_encList_eq_sum_map, List.map_append, List.sum_append,
+            $tokEnc:ident, length_encList, List.map_append, List.sum_append,
             Nat.mul_add, Nat.add_mul] <;> omega))
     elabCommand (← `(/-- Parse exactly one tree from typed tokens; reject trailing tokens. -/
       @[expose, nolint defsWithUnderscore]

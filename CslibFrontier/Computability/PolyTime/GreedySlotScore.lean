@@ -227,7 +227,7 @@ theorem mem_candidateScheduleList {r : ℕ} (hr : 1 ≤ r) (Q : ℕ) (a : Fin Q 
 theorem length_encList_word_le {Q r : ℕ} {w : List ℕ} (hlen : w.length = Q)
     (hw : ∀ x ∈ w, x < max r 1) :
     (encList encNat w).length ≤ Q * (2 * (encNat r).length + 1) := by
-  rw [length_encList_eq_sum_map]
+  rw [length_encList]
   have hdom : (w.map fun a => 2 * (encNat a).length + 1).sum ≤
       (w.map fun _ => 2 * (encNat r).length + 1).sum := List.sum_le_sum fun x hx => by
     have hlt := hw x hx
@@ -1109,7 +1109,7 @@ theorem streamBestSlotCertificate_factorTimePolySpace :
     (fun _ => Nat.succ_pos _) computableInPolyTime_extractBestSlotWord).congr _
   let L := (encStreamSlotIn (((n, Q), (r, C), edges), (slot, scheds))).length
   have hed : edges.length ≤ (encList (encPair encNat encNat) edges).length := by
-    rw [length_encList_eq_sum_map]; generalize edges = l; induction l with
+    rw [length_encList]; generalize edges = l; induction l with
     | nil => simp only [List.length_nil, List.map_nil, List.sum_nil, le_rfl]
     | cons _ _ ih => simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
   have hL : n ≤ L ∧ Q ≤ L ∧ (encNat r).length ≤ L ∧ (encNat C).length ≤ L ∧ edges.length ≤ L := by

@@ -163,7 +163,7 @@ private theorem length_enc_ofSat_le (hwf : I.WellFormed Δ) (hlam : 1 ≤ lam) {
   -- the term choices: each `τ j < Δ`, so each costs at most `2 Δ`
   have hchoice : (encList encUnary ((List.range I.formulas.length).map τ)).length ≤
       I.formulas.length * (2 * Δ) := by
-    rw [length_encList_eq_sum_map, List.map_map]
+    rw [length_encList, List.map_map]
     refine (List.sum_le_length_nsmul _ (2 * Δ) fun a ha => ?_).trans (by simp)
     obtain ⟨j, hj, rfl⟩ := List.mem_map.1 ha
     have hj' := List.mem_range.1 hj
@@ -177,7 +177,7 @@ private theorem length_enc_ofSat_le (hwf : I.WellFormed Δ) (hlam : 1 ≤ lam) {
   have htables : (encList encBits (setTables f S)).length ≤
       2 * (2 * I.weight S * lam) + I.weights.length := by
     have := sum_two_pow_varLength_le_two_mul_weight hSn hwf hlam
-    rw [length_encList_eq_sum_map, setTables, List.map_map, List.sum_map_range_eq_sum_range]
+    rw [length_encList, setTables, List.map_map, List.sum_map_range_eq_sum_range]
     simp only [Function.comp_apply, encBits_apply]
     rw [Finset.sum_add_distrib, ← Finset.mul_sum, hsum]
     simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]; omega

@@ -1035,7 +1035,7 @@ theorem entryCertificate_le :
       (encEntryInput q).length := by
     obtain ⟨ctx, rows, β⟩ := q
     have hβ : (encList encNat β).length ≤ (encList encUnary β).length := by
-      simp only [length_encList_eq_sum_map]
+      simp only [length_encList]
       refine List.sum_le_sum fun k _ => ?_
       have : (encNat k).length ≤ k := by
         change k.bits.length ≤ k

@@ -66,7 +66,7 @@ section Lengths
 /-- A word list that fits `w`-bit words has encoded length at most `n (2 w + 1)`. -/
 theorem length_encList_le_of_inputFits {w : ℕ} {l : List ℕ} (h : InputFits w l) :
     (encList encNat l).length ≤ l.length * (2 * w + 1) := by
-  rw [length_encList_eq_sum_map]
+  rw [length_encList]
   have hle : ∀ x ∈ l, 2 * (encNat x).length + 1 ≤ 2 * w + 1 := fun x hx => by
     have := length_encNat_le_of_lt_two_pow (h.2 x hx)
     omega
@@ -116,7 +116,7 @@ private theorem length_encList_zipIdx_le (l : List ℕ) (k : ℕ) :
   | cons x l ih =>
     have h1 := length_encNat_le_self (k + 1)
     have h2 := ih (k + 1)
-    simp only [List.zipIdx_cons, List.map_cons, length_encList_eq_sum_map, List.sum_cons,
+    simp only [List.zipIdx_cons, List.map_cons, length_encList, List.sum_cons,
       List.length_cons, length_encPair] at h2 ⊢
     nlinarith
 
@@ -323,7 +323,7 @@ theorem bitsToNats_degree :
     (step := fun acc b => acc ++ [b.toNat]) (of_eq fun _ => rfl) (const _) hstep
     (B := fun l => 3 * (encBits l).length) (DegreeBounded.self.smul 3)
     (fun l i hi => by
-      rw [List.foldl_append_singleton_eq_append_map, List.nil_append, length_encList_eq_sum_map]
+      rw [List.foldl_append_singleton_eq_append_map, List.nil_append, length_encList]
       have hle : ∀ x ∈ (l.take i).map Bool.toNat, 2 * (encNat x).length + 1 ≤ 3 := by
         intro x hx
         obtain ⟨b, -, rfl⟩ := List.mem_map.mp hx
