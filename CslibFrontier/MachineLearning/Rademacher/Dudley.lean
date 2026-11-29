@@ -427,8 +427,7 @@ theorem rademacherAverage_le_dudley_integral {ι : Type*} {m : ℕ} (hm : 0 < m)
       calc Real.log ((T (n + 1)).card * (T n).card)
           ≤ Real.log ((N : ℝ) ^ 2) := Real.log_le_log hpos_prod <| by
             rw [sq]
-            exact mul_le_mul (Nat.cast_le.2 (hT_card (n + 1))) (Nat.cast_le.2 (hTn_card n))
-              (Nat.cast_nonneg _) (Nat.cast_nonneg _)
+            exact_mod_cast (show _ ≤ N * N from Nat.mul_le_mul (hT_card (n + 1)) (hTn_card n))
         _ = 2 * Real.log N := by rw [Real.log_pow]; norm_num
     have hsqrt : Real.sqrt (2 * Real.log ((T (n + 1)).card * (T n).card)) ≤
         2 * Real.sqrt (Real.log N) := by
@@ -493,7 +492,7 @@ theorem empiricalRademacherComplexity_le_dudley_integral {Z : Type*} {F : Set (Z
   have ha : ∀ f : F, (∑ i, ((f : Z → ℝ) (S i) - f₀ (S i)) ^ 2) / m ≤ R ^ 2 := by
     intro f
     rw [← dist_sq_empiricalL2Vec hm S f f₀]
-    exact (sq_le_sq₀ dist_nonneg hR).2 (hF f f.2)
+    exact (sq_le_sq₀ dist_nonneg hR).2 (hF f f.property)
   have hrange : (Set.range fun f : F => WithLp.toLp 2 fun i => (f : Z → ℝ) (S i) / Real.sqrt m) =
       empiricalL2Vec S '' F := by
     ext y
