@@ -93,9 +93,11 @@ private def balancedGatePayload {S R : ℕ} : BalancedGate (Fin S) R → Balance
         (finProdFinEquiv (finProdFinEquiv (u, v), finProdFinEquiv (a, b)),
           finProdFinEquiv (x, y)))).val)
   | .andQLeft r u w v x y => (.andQLeft, (finProdFinEquiv
-      (r, finProdFinEquiv (finProdFinEquiv (finProdFinEquiv (u, w), finProdFinEquiv (v, x)), y))).val)
+      (r, finProdFinEquiv
+        (finProdFinEquiv (finProdFinEquiv (u, w), finProdFinEquiv (v, x)), y))).val)
   | .andQRight r u w v x y => (.andQRight, (finProdFinEquiv
-      (r, finProdFinEquiv (finProdFinEquiv (finProdFinEquiv (u, w), finProdFinEquiv (v, x)), y))).val)
+      (r, finProdFinEquiv
+        (finProdFinEquiv (finProdFinEquiv (u, w), finProdFinEquiv (v, x)), y))).val)
   | .andAccept v => (.andAccept, v.val)
   | .output => (.output, 0)
 
@@ -103,8 +105,9 @@ private theorem balancedGateByIndex_eq {β : Type} (S R : ℕ) (query : Balanced
     (g : BalancedGate (Fin S) R) :
     balancedGateByIndex S R query (balancedGateEquivFin S R g).val =
       query (balancedGatePayload g).1 (balancedGatePayload g).2 := by
-  cases g <;> simp +instances only [balancedGateCount, balancedGateLayout, balancedGateByIndex, balancedGateEquivFin,
-    balancedGatePayload, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.sumCongr_apply,
+  cases g <;> simp +instances only [balancedGateCount, balancedGateLayout, balancedGateByIndex,
+    balancedGateEquivFin, balancedGatePayload, Equiv.trans_apply, Equiv.coe_fn_mk,
+    Equiv.sumCongr_apply,
     Equiv.prodCongr_apply, Equiv.refl_apply, Sum.map_inl, Sum.map_inr, Prod.map_apply,
     finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, withIndexBlock_castAdd,
     withIndexBlock_natAdd] <;> rfl
@@ -125,7 +128,8 @@ private def balancedGateLayerAt (S R : ℕ) : ℕ → ℕ :=
 private theorem balancedGateLayerAt_eq (S R : ℕ) (g : BalancedGate (Fin S) R) :
     balancedGateLayerAt S R (balancedGateEquivFin S R g).val = g.layer := by
   rw [balancedGateLayerAt, balancedGateByIndex_eq]
-  cases g <;> simp only [balancedGatePayload, balancedGateLayout, BalancedGate.layer, finProdFinEquiv_val_div]
+  cases g <;> simp only [balancedGatePayload, balancedGateLayout, BalancedGate.layer,
+    finProdFinEquiv_val_div]
 
 @[fun_prop]
 private theorem withIndexBlock_inSpace {β : Type} {out : β ↪ List Bool}
@@ -226,8 +230,9 @@ private theorem balancedGateKindAt_eq (S R : ℕ) (start : Fin S) (g : BalancedG
       (balancedGateEquivFin S R g).val =
     (g.kind start).map (fun c => (balancedGateEquivFin S R c).val) := by
   rw [balancedGateByIndex_eq]
-  cases g <;> simp only [balancedGatePayload, balancedGateLayout, balancedGateKindInBlock, BalancedGate.kind,
-    GateKind.map, AndInputs.map, finProdFinEquiv_val_div, finProdFinEquiv_val_mod, packIndex_fin,
+  cases g <;> simp only [balancedGatePayload, balancedGateLayout, balancedGateKindInBlock,
+    BalancedGate.kind, GateKind.map, AndInputs.map, finProdFinEquiv_val_div,
+    finProdFinEquiv_val_mod, packIndex_fin,
     andSideKindInBlock, ite_true, Bool.false_eq_true, ite_false, balancedGateEquivFin_orP_val,
     balancedGateEquivFin_orQ_val, Fin.val_castSucc, Fin.val_last]
   rfl
