@@ -86,11 +86,11 @@ characteristic does not admit ports: for some `c > 0`, every list of `L` cuts wi
 least `d / 3` coordinates writing every Vandermonde minor table over `K` as a sum of products has
 `c √d ≤ log (2 d) ^ (5 / 4) log (2 L)`, for every large even `d`. The proposition asks only that
 the Zariski closure of the sums contain every Vandermonde minor table; here the sums are exact. The
-field is infinite, as in the manuscript, so that it has distinct parameters for every `d`: over a
-finite field the list of no cuts writes every Vandermonde minor table vacuously once `d` exceeds the
-number of elements. -/
-@[expose] def NoPortsCutBound (K : Type*) [Field K] [Infinite K] : Prop :=
-  ∃ c : ℝ, 0 < c ∧ ∀ᶠ d : ℕ in atTop, Even d → ∀ L : ℕ,
+proposition includes that the field is infinite, as in the manuscript, so that it has distinct
+parameters for every `d`: over a finite field the list of no cuts writes every Vandermonde minor
+table vacuously once `d` exceeds the number of elements. -/
+@[expose] def NoPortsCutBound (K : Type*) [Field K] : Prop :=
+  Infinite K ∧ ∃ c : ℝ, 0 < c ∧ ∀ᶠ d : ℕ in atTop, Even d → ∀ L : ℕ,
     VandermondeCutRepresentable K d (d ⌈/⌉ 3) (d - d ⌈/⌉ 3) L →
       c * √(d : ℝ) ≤ log (2 * d) ^ (5 / 4 : ℝ) * log (2 * L)
 
