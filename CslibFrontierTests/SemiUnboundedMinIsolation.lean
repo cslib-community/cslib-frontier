@@ -265,14 +265,14 @@ example :
 
 open Classical in
 example :
-    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 0) (fun _ => some [3])
-      [⟨6, rfl⟩] ⟨0, 0⟩ = some ⟨1, 0⟩ := by
-  have h : exCircuit.replayProofTree (fun _ => 0) (2 ^ (2 + 1) - 1) [6] [3] = some 0 :=
-    pt6Via3.replay_choices_of_layer (fun _ => 0)
+    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => some [3])
+      [⟨6, rfl⟩] ⟨0, 0⟩ = some ⟨1, 4⟩ := by
+  have h : replayAtLayerGate (C := exCircuit) (k := 2) (fun _ => 1) ⟨6, rfl⟩ [3] = some 4 :=
+    pt6Via3.replay_choices_of_layer (fun _ => 1)
   simp only [LayerChoices.scan, h]
   rfl
 
--- The same zero-weight tally cannot count a selected gate whose certificate is missing.
+-- A selected gate whose certificate is missing fails the scan.
 open Classical in
 example :
     LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 0) (fun _ => some [])

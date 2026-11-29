@@ -45,7 +45,7 @@ structure LayerScanTally where
     match branch g with
     | none => branch.scan w gates tally
     | some choices => do
-      let weight ← C.replayProofTree w (2 ^ (k + 1) - 1) [g.val] choices
+      let weight ← replayAtLayerGate w g choices
       branch.scan w gates ⟨tally.count + 1, tally.total + weight⟩
 
 open Classical in
@@ -54,7 +54,7 @@ private theorem LayerChoices.scan_eq_some_iff [DecidableRel C.orChild] (w : G �
     (start finish : LayerScanTally) :
     let selected := gates.toFinset.filter fun g => (branch g).isSome
     let value := fun g : {g // C.layer g = k} =>
-      (branch g).bind (C.replayProofTree w (2 ^ (k + 1) - 1) [g.val])
+      (branch g).bind (replayAtLayerGate w g)
     branch.scan w gates start = some finish ↔
       (∀ g ∈ selected, (value g).isSome) ∧
         finish.count = start.count + selected.card ∧
@@ -84,7 +84,7 @@ private theorem LayerChoices.scan_eq_some_iff [DecidableRel C.orChild] (w : G �
       rw [hfilter]
       simp only [LayerChoices.scan, hbranch, Option.bind_some, card_insert_of_notMem hnot,
         sum_insert hnot, forall_mem_insert]
-      cases hr : C.replayProofTree w (2 ^ (k + 1) - 1) [g.val] choices with
+      cases hr : replayAtLayerGate w g choices with
       | none => simp
       | some weight =>
         simp [ih hnrest, selected, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
