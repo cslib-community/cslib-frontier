@@ -152,10 +152,12 @@ theorem uniformList_map_apply {β : Type*} [DecidableEq β] (f : List Bool → �
     (b : β) : ((uniformList n).map f) b =
       ((Finset.univ.filter fun r : Fin n → Bool => f (List.ofFn r) = b).card : ENNReal) /
         2 ^ n := by
-  classical
-  rw [← PMF.toOuterMeasure_apply_singleton, uniformList, PMF.map_comp, PMF.toOuterMeasure_map_apply,
-    PMF.toOuterMeasure_uniformOfFintype]
-  simp [Function.comp_def, Set.mem_preimage, div_eq_mul_inv]
+  rw [uniformList, PMF.map_comp, PMF.map_apply, tsum_fintype]
+  simp only [PMF.uniformOfFintype_apply, Function.comp_apply, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin]
+  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
+    div_eq_mul_inv]
+  simp [eq_comm]
 
 open Classical in
 /-- The real probability that a function of a uniform word of length `n` lands in `S` is the
