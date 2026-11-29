@@ -287,18 +287,21 @@ private theorem bounded_instruction (hsource : source < N) (hi : Invariant N edg
   | accept => simpa only [instruction, hp] using hb
   | reject => simpa only [instruction, hp] using hb
 
-/-- Honest next instructions pass both executable checks. -/
+/-- A running controller can make an honest choice that preserves the invariant and register
+bound and decreases the rank. -/
 private theorem exists_honest_step (hsource : source < N) (hwidth : N ≤ 2 ^ width)
     (hsafe : s.phase = .done → s.finalScan = true → Safe N source edge bad)
     (hi : Invariant N edge bad source s)
-    (hb : Bounded N width s) (hh : Honest N width edge source s) :
-    ∃ choice, Honest N width edge source (step N width source edge bad s choice) := by
-  by_cases hs : halted s = true
-  · exact ⟨false, by simpa only [step, advance_halted _ _ hs] using hh⟩
+    (hb : Bounded N width s) (hh : Honest N width edge source s) (hs : halted s = false) :
+    ∃ choice,
+      let next := step N width source edge bad s choice
+      rank N width next < rank N width s ∧ Invariant N edge bad source next ∧
+        Bounded N width next ∧ Honest N width edge source next := by
   obtain ⟨b, hh', hc⟩ := exists_honest_instruction hsource hwidth hsafe hi hh
-  refine ⟨b, ?_⟩
+  refine ⟨b, rank_advance_lt (answer edge bad s) b hs, invariant_advance hsource hi b,
+    bounded_advance _ _ hb, ?_⟩
   have hb' := bounded_instruction hsource hi hb hc
-  have hr := rank_instruction_lt (width := width) hi (Bool.eq_false_iff.mpr hs) b
+  have hr := rank_instruction_lt (width := width) hi hs b
   simpa only [step, advance, hs, Bool.false_eq_true, ↓reduceIte, hb', hr, and_self] using hh'
 
 /-- The initial controller state satisfies the uniform register bound. -/
@@ -322,12 +325,9 @@ theorem accepts_complete (hsource : source < N) (hwidth : N ≤ 2 ^ width)
     by_cases hs : halted s = true
     · refine ⟨[], ?_⟩
       cases hp : s.phase <;> simp_all [halted, Honest, replay]
-    · obtain ⟨b, hh'⟩ := exists_honest_step hsource hwidth (fun _ _ => hsafe) hi hb hh
-      have hr' := rank_advance_lt (N := N) (width := width) (source := source)
-        (answer edge bad s) b (Bool.eq_false_iff.mpr hs)
-      obtain ⟨bs, hbs⟩ := ih (step N width source edge bad s b)
-        hr' (invariant_advance hsource hi b)
-        (bounded_advance _ _ hb) hh'
+    · obtain ⟨b, hr', hi', hb', hh'⟩ :=
+        exists_honest_step hsource hwidth (fun _ _ => hsafe) hi hb hh (Bool.eq_false_iff.mpr hs)
+      obtain ⟨bs, hbs⟩ := ih _ hr' hi' hb' hh'
       exact ⟨b :: bs, hbs⟩
 
 /-- Only the final count check can accept. -/
@@ -366,13 +366,9 @@ theorem exists_replay_done_final (hsource : source < N) (hwidth : N ≤ 2 ^ widt
       exact ⟨[], hdone.1, hdone.2, fullPrefix_end hh hi.1.1 hi.2.2⟩
     by_cases hs : halted s = true
     · cases hp : s.phase <;> simp_all [halted, Honest]
-    · obtain ⟨b, hh'⟩ := exists_honest_step hsource hwidth
-        (fun hp hf => absurd ⟨hp, hf⟩ hdone) hi hb hh
-      have hr' := rank_advance_lt (N := N) (width := width) (source := source)
-        (answer edge bad s) b (Bool.eq_false_iff.mpr hs)
-      obtain ⟨bs, hbs⟩ := ih (step N width source edge bad s b)
-        hr' (invariant_advance hsource hi b)
-        (bounded_advance _ _ hb) hh' (advance_ne_accept hna hdone)
+    · obtain ⟨b, hr', hi', hb', hh'⟩ := exists_honest_step hsource hwidth
+        (fun hp hf => absurd ⟨hp, hf⟩ hdone) hi hb hh (Bool.eq_false_iff.mpr hs)
+      obtain ⟨bs, hbs⟩ := ih _ hr' hi' hb' hh' (advance_ne_accept hna hdone)
       exact ⟨b :: bs, hbs⟩
 
 /-- Correctness of the executable, binary-choice small-register controller. -/
