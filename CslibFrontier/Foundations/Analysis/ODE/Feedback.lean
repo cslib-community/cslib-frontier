@@ -49,11 +49,14 @@ gives `1 - L(s) ≠ 0` on `re s ≥ 0`, and the closed loop is internally stable
 itself, not on the product of the two peak gains, so the peaks of `|H₁|` and `|H₂|` may lie at
 different frequencies.
 
-**Robust stability** (`LTISystem.feedback_isHurwitz_of_norm_le`): if `|H₁(iω)| ≤ ρ < 1` and
-`|H₂(iω)| ≤ 1` for all `ω`, the loop is internally stable for every sign or gain `|σ| ≤ 1`. With
-`H₁ = -W₂ T` the transfer function that a multiplicative perturbation `(1 + Δ W₂) P` sees around
-`Δ`, and `H₂ = Δ`, this is the sufficiency half of Doyle, Francis and Tannenbaum's robust stability
-theorem (see the references and the docstring for the exact correspondence).
+**Small gain against a unit-bounded block** (`LTISystem.feedback_isHurwitz_of_norm_le`): if
+`|H₁(iω)| ≤ ρ < 1` and `|H₂(iω)| ≤ 1` for all `ω`, the supplied well-posed feedback realization
+has a Hurwitz state matrix for every sign or gain `|σ| ≤ 1`. This is the small-gain step used in
+the sufficiency proof of Doyle, Francis and Tannenbaum's robust stability theorem
+[DoyleFrancisTannenbaum1992], with `H₁ = -W₂ T`, the transfer function that a multiplicative
+perturbation `(1 + Δ W₂) P` sees around `Δ`, and `H₂ = Δ`. Their conclusion concerns every
+admissible perturbation of a nominal internally stabilized plant; identifying a particular
+feedback realization here with that perturbed plant–controller loop is left to clients.
 
 ## Main definitions
 
@@ -71,16 +74,17 @@ theorem (see the references and the docstring for the exact correspondence).
 
 ## References
 
-* J. C. Doyle, B. A. Francis and A. R. Tannenbaum, *Feedback Control Theory*, Macmillan, 1992
-  (authors' PDF dated 1990), §4.2, Theorem 1 (p. 51): for the multiplicative model
-  `P̃ = (1 + Δ W₂) P` with `Δ` stable and `‖Δ‖∞ ≤ 1`, a controller that stabilizes `P` provides
-  robust stability iff `‖W₂ T‖∞ < 1`. On p. 52 (Figures 4.4 and 4.5) the perturbed loop collapses
-  to `Δ` in feedback with `-W₂ T`, and the special case of the small-gain theorem stated there is
-  "if `L` is stable and `‖L‖∞ < 1`, then `(1 + L)⁻¹` is stable"; the notes (p. 53) attribute the
-  sufficiency part of Theorem 1 to the small-gain theorem of Sandberg and Zames. Only sufficiency
-  is proved here, for state-space realizations.
-* C. A. Desoer and M. Vidyasagar, *Feedback Systems: Input–Output Properties*, Academic Press,
-  1975, for the small-gain theorem (cited from memory, no locator).
+* [DoyleFrancisTannenbaum1992], §4.2. Two paginations are cited: the Caltech CDS 110 copy of
+  Chapter 4 (`dft92-ch4.pdf`) and, in brackets, the authors' full PDF (title page "Macmillan
+  Publishing Co., 1990"). Theorem 1, p. 44 [p. 51]: for the multiplicative model
+  `P̃ = (1 + Δ W₂) P` with `Δ` stable and `‖Δ‖∞ ≤ 1`, a controller that internally stabilizes the
+  nominal plant `P` provides robust stability iff `‖W₂ T‖∞ < 1`. Its sufficiency proof,
+  p. 45 [p. 51], rests on equation (4.1), `1 + (1 + Δ W₂) L = (1 + L) (1 + Δ W₂ T)`. On p. 46
+  [pp. 52–53], Figures 4.4 and 4.5 collapse the perturbed loop to `Δ` in feedback with `-W₂ T`,
+  and the special case of the small-gain theorem stated there is "if `L` is stable and
+  `‖L‖∞ < 1`, then `(1 + L)⁻¹` is stable". The chapter notes, p. 55 [p. 62], attribute the
+  sufficiency part of Theorem 1 to the small-gain theorem of Sandberg and Zames. Only the
+  small-gain step of the sufficiency proof is proved here, for state-space realizations.
 -/
 
 public section
@@ -431,16 +435,18 @@ theorem feedback_isHurwitz_of_norm_loop_le {S₁ : LTISystem n₁ m p} {S₂ : L
 
 /-- **Small gain against a unit-bounded block, for SISO loops.** If `S₁` and `S₂` have Hurwitz
 state matrices, `|H₁(iω)| ≤ ρ < 1` and `|H₂(iω)| ≤ 1` for every real `ω`, then every well-posed
-feedback loop of `S₁` and `S₂` with `|σ| ≤ 1` is internally stable.
+feedback loop of `S₁` and `S₂` with `|σ| ≤ 1` is internally stable: the supplied realization
+`S₁.feedback S₂ σ h` has a Hurwitz state matrix.
 
-This is the form robust-stability arguments use. For a multiplicative perturbation
+This is the small-gain step used in the sufficiency proof of
+[DoyleFrancisTannenbaum1992], §4.2, Theorem 1. For a multiplicative perturbation
 `P̃ = (1 + Δ W₂) P` of a plant in a loop with controller `C`, take `S₂` a realization of `Δ` and
-`S₁` one of the transfer function `-W₂ T` that `Δ` sees, `T = P C / (1 + P C)`; then
-`|W₂ T(iω)| ≤ ρ < 1` and `‖Δ‖∞ ≤ 1` give internal stability of the `Δ`-loop, which is the
-sufficiency half of Doyle, Francis and Tannenbaum, *Feedback Control Theory*, §4.2, Theorem 1.
-That the `Δ`-loop is a realization of the perturbed plant–controller loop, up to a similarity of
-state and an exchange of signals, is an assumption of this reading and is not proved here; nor
-is the converse half of the cited theorem. -/
+`S₁` one of the transfer function `-W₂ T` that `Δ` sees, `T = P C / (1 + P C)` (Figures 4.4 and
+4.5 there); then `|W₂ T(iω)| ≤ ρ < 1` and `‖Δ‖∞ ≤ 1` give internal stability of this `Δ`-loop.
+The cited theorem concludes internal stability for every admissible perturbation of a nominal
+internally stabilized plant. Identifying a particular feedback realization with that perturbed
+plant–controller loop, up to a similarity of state and an exchange of signals, is client work
+and is not done here; nor is the converse half of the cited theorem. -/
 theorem feedback_isHurwitz_of_norm_le {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p m}
     {σ ρ : ℝ} (h : S₁.WellPosed S₂ σ) (h₁ : S₁.A.IsHurwitz) (h₂ : S₂.A.IsHurwitz)
     (hσ : |σ| ≤ 1) (hρ : ρ < 1)
