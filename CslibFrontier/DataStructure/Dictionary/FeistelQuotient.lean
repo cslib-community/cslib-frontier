@@ -424,9 +424,7 @@ theorem expect_card_feistelXor_eq_on [DecidableEq Q] {U b m : ℕ} {𝕜 : Type*
       (#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} : 𝕜) =
         ∑ x ∈ S',
           if feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u then (1 : 𝕜) else 0 := by
-    rw [filter_feistelXor_eq_filter_qOf_ne hbm qOf H i S u hq, card_filter, Nat.cast_sum]
-    refine sum_congr rfl fun x _ => ?_
-    split_ifs <;> simp
+    rw [filter_feistelXor_eq_filter_qOf_ne hbm qOf H i S u hq, ← sum_boole]
   simp only [hcard]
   rw [expect_sum_comm]
   have hterm : ∀ x ∈ S',
@@ -451,7 +449,7 @@ theorem dens_filter_apply_eq_three {Y : Type*} [Fintype Y] [DecidableEq Y]
     simp [hq₁.symm, hq₂.symm]
   have hcard : #T = 3 := by grind
   have h3 := hh.dens_filter_restrict_eq (T := T) (by omega)
-    fun z => if z.1 = q then y else if z.1 = q₁ then y₁ else y₂
+    fun z => if z.val = q then y else if z.val = q₁ then y₁ else y₂
   rw [hcard] at h3
   rw [← h3]
   congr 1
