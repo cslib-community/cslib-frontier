@@ -59,6 +59,16 @@ private def unitEquivFin1 : Unit ≃ Fin 1 where
   left_inv _ := rfl
   right_inv i := by fin_cases i; rfl
 
+-- Initial work heads occupy the center cell on both radius-one tapes.
+example : boundedSurfaceStartIndex 1 1 2 1 1 = 135594 := by decide
+
+-- The same numbered layout reads a data cell and leaves both end cells blank.
+example :
+    boundedSurfaceInputSymbol 1 1 0 0 0 [true] = none ∧
+    boundedSurfaceInputSymbol 1 1 0 0 12 [true] = some true ∧
+    boundedSurfaceInputSymbol 1 1 0 0 24 [true] = none := by
+  decide
+
 -- The first head sees true and the other sees false, in tape order.
 example :
     let d : BoundedSurfaceDigits := ⟨0, 1, 2, 20 * 27 + 4, 1, 0⟩
@@ -167,6 +177,26 @@ private instance (q : Unit) (inp : Option Bool) (work : Fin 0 → Option Bool)
     Decidable (dyck1AuxPDA.Tr q inp work top act) := by
   change Decidable (act ∈ dyck1Tr inp top)
   infer_instance
+
+-- Reading the push and pop at different positions must restore the original empty top.
+example :
+    let word := [false, true]
+    let src := initBoundedSurface dyck1AuxPDA word 0
+    let mid := { src with inputPos := 2, topSym := some () }
+    let dst := { src with inputPos := 3 }
+    let index := boundedSurfaceEquivFin unitEquivFin1 unitEquivFin1 word 0
+    let pushSymbol := boundedSurfaceInputSymbol 1 1 0 0 (index src).val word
+    let popSymbol := boundedSurfaceInputSymbol 1 1 0 0 (index mid).val word
+    boundedPushPopWithSymbols unitEquivFin1 unitEquivFin1 dyck1AuxPDA word.length 0
+        (index src).val (index mid).val (index mid).val (index dst).val
+        pushSymbol popSymbol = true ∧
+    ¬ boundedPushPopWithSymbols unitEquivFin1 unitEquivFin1 dyck1AuxPDA word.length 0
+        (index src).val (index mid).val (index mid).val (index { dst with topSym := some () }).val
+        pushSymbol popSymbol = true := by
+  dsimp only
+  rw [boundedSurfaceInputSymbol_eq, boundedSurfaceInputSymbol_eq]
+  rw [boundedPushPopWithSymbols_eq_true, boundedPushPopWithSymbols_eq_true]
+  decide
 
 private def dyck1Cfg (w : List Bool) (pos : Fin (w.length + 2)) (stack : List Unit) :
     AuxPDA.Cfg 0 Bool Unit Unit w :=

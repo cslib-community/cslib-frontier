@@ -391,6 +391,58 @@ def boundedSurfaceEquivFin {k mStack mState : ℕ} {StackSym State : Type*}
   let e5 := (Equiv.prodCongr e4 outputSummaryEquivFin).trans finProdFinEquiv
   toTuple.trans e5
 
+
+private theorem finFunEquivFin_const_zero {m : ℕ} (a : Fin m) (ha : a.val = 0) (k : ℕ) :
+    (finFunEquivFin k m (fun _ => a)).val = 0 := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [finFunEquivFin_succ_val, ih, ha, Nat.mul_zero, Nat.add_zero]
+
+private theorem finFunEquivFin_center (k s : ℕ) :
+    2 * (finFunEquivFin k (2 * s + 1) (fun _ => ⟨s, by omega⟩)).val + 1 =
+      (2 * s + 1) ^ k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [finFunEquivFin_succ_val, pow_succ]
+    calc
+      _ = 2 * (finFunEquivFin k (2 * s + 1) (fun _ => ⟨s, by omega⟩)).val + 1 +
+          (2 * s + 1) ^ k * (2 * s) := by ring
+      _ = _ := by rw [ih]; ring
+
+/-- Pack the initial input head, initial state, centered work heads and blank contents.
+The parameter `stateCode` includes the positive offset of the running state. -/
+@[expose] def boundedSurfaceStartIndex (mStack mState k s stateCode : ℕ) : ℕ :=
+  let positions := (2 * s + 1) ^ k
+  let contents := (3 ^ (2 * s + 1)) ^ k
+  (((mState + 1 + stateCode) * positions + (positions - 1) / 2) * contents) * (mStack + 1) * 3
+
+/-- The numeric initial surface is the index assigned by the bounded surface equivalence. -/
+theorem boundedSurfaceStartIndex_eq {k mStack mState : ℕ} {StackSym State : Type*}
+    (M : AuxPDA k Bool StackSym State) (eStack : StackSym ≃ Fin mStack)
+    (eState : State ≃ Fin mState) (input : List Bool) (s : ℕ) :
+    boundedSurfaceStartIndex mStack mState k s (optionEquivFin eState (some M.q₀)).val =
+      (boundedSurfaceEquivFin eStack eState input s (initBoundedSurface M input s)).val := by
+  let head : Turing.window s := ⟨0, Turing.mem_window.mpr (Nat.zero_le s)⟩
+  have hhead : windowEquivFin s head = ⟨s, by omega⟩ :=
+    Fin.ext (by simp [windowEquivFin, head])
+  have hpos : (workPositionsEquivFin k s (fun _ => head)).val =
+      ((2 * s + 1) ^ k - 1) / 2 := by
+    change (finFunEquivFin k (2 * s + 1) (fun _ => windowEquivFin s head)).val = _
+    rw [hhead]
+    have h := finFunEquivFin_center k s
+    omega
+  have hblank : (workTapeEquivFin s (fun _ => none)).val = 0 :=
+    finFunEquivFin_const_zero (m := 3) ⟨0, by decide⟩ rfl _
+  have hcontents : (workContentsEquivFin k s (fun _ _ => none)).val = 0 :=
+    finFunEquivFin_const_zero (workTapeEquivFin s (fun _ => none)) hblank _
+  change _ = 0 + 3 * (0 + (mStack + 1) *
+    ((workContentsEquivFin k s (fun _ _ => none)).val + (3 ^ (2 * s + 1)) ^ k *
+      ((workPositionsEquivFin k s (fun _ => head)).val + (2 * s + 1) ^ k *
+        ((optionEquivFin eState (some M.q₀)).val + (mState + 1) * 1))))
+  rw [boundedSurfaceStartIndex, hpos, hcontents]
+  ring
+
 /-- Numeric fields of a bounded surface index, before unpacking the work tapes. -/
 structure BoundedSurfaceDigits where
   /-- Read-only input head position. -/
@@ -424,6 +476,13 @@ def BoundedSurfaceCfg.digits {k mStack mState : ℕ} {StackSym State : Type*}
   ⟨b.inputPos.val, (optionEquivFin eState b.state).val,
     (workPositionsEquivFin k s b.workTapePos).val, (workContentsEquivFin k s b.workTapes).val,
     (optionEquivFin eStack b.topSym).val, (outputSummaryEquivFin b.outputSummary).val⟩
+
+/-- The numeric input position reads exactly the bounded surface's input symbol. -/
+theorem BoundedSurfaceCfg.digits_readInput {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (u : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    Turing.inputAt input (u.digits eStack eState).inputPos = u.inputSymbol :=
+  u.toSurface.inputSymbol_eq_inputAt.symm
 
 /-- Decode the head position as an offset from the left boundary of the window. -/
 @[expose] def BoundedSurfaceDigits.workHead (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=

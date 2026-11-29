@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
@@ -18,10 +19,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 /-!
 # Native numeric queries on bounded AuxPDA surfaces
 
-The finite surface encoding has one ternary digit per work-tape cell. The binary surface count
-can therefore be computed within a budget covering the window radius and the binary input
-length for a fixed machine. The same arithmetic supports field extraction and empty-stack
-acceptance from a binary surface ID.
+The finite surface encoding has one ternary digit per work-tape cell. From the window radius
+and the binary input length, the routines compute the surface count and initial surface index.
+They also decode binary surface IDs, read the original input at a stored head position, and
+decide bounded stay and matched push-pop edges using a fixed machine's transition table.
 -/
 
 public section
@@ -59,6 +60,17 @@ theorem boundedSurfaceCard_inSpace {α : Type} {enc : α ↪ List Bool}
   unfold boundedSurfaceCard
   fun_prop
 
+/-- Compute the initial surface index within the budget of the window radius. -/
+theorem boundedSurfaceStartIndex_inSpace {α : Type} {enc : α ↪ List Bool} {s budget : α → ℕ}
+    (mStack mState k stateCode : ℕ) (hs : ComputableInSpace s enc encNat budget)
+    (hRadius : s ≼ budget) :
+    ComputableInSpace (fun x => boundedSurfaceStartIndex mStack mState k (s x) stateCode)
+      enc encNat budget := by
+  have hpositions := budget_natPow (budget_natSucc (budget_natMul (budget_const 2) hs)) k
+  have hcontents := budget_natPow (workTapeRadix_inSpace hs hRadius) k
+  simp only [boundedSurfaceStartIndex]
+  fun_prop
+
 /-- Framed binary encodings of the six surface digits. -/
 enc_structure encBoundedSurfaceDigits : BoundedSurfaceDigits where
   inputPos : encNat, state : encNat, workPositions : encNat, workContents : encNat,
@@ -74,6 +86,32 @@ theorem boundedSurfaceDigits_inSpace {α : Type} {enc : α ↪ List Bool}
   have hwords := workTapeRadix_inSpace hs hRadius
   simp only [boundedSurfaceDigits]
   apply encBoundedSurfaceDigits_mk_budget <;> fun_prop
+
+/-- Read the original input at the head position stored in a numbered bounded surface. -/
+@[expose] def boundedSurfaceInputSymbol (mStack mState k s index : ℕ)
+    (input : List Bool) : Option Bool :=
+  Turing.inputAt input (boundedSurfaceDigits mStack mState k s index).inputPos
+
+/-- Reading the original input through a valid surface ID agrees with the native input head. -/
+theorem boundedSurfaceInputSymbol_eq {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (u : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    boundedSurfaceInputSymbol mStack mState k s
+        (boundedSurfaceEquivFin eStack eState input s u).val input = u.inputSymbol := by
+  rw [boundedSurfaceInputSymbol, boundedSurfaceDigits_equivFin, u.digits_readInput]
+
+/-- A numbered surface reads the original input within the workspace for its stored ID. -/
+theorem boundedSurfaceInputSymbol_inSpace {α ρ : Type} {encA : α ↪ List Bool}
+    {encR : ρ ↪ List Bool} {s index budget : ρ × α → ℕ} (mStack mState k : ℕ)
+    (hContext : CoversContext encR encA budget)
+    (hi : ComputableInSpace index (encPair encR encA) encNat budget)
+    (hs : ComputableInSpace s (encPair encR encA) encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace (fun p => boundedSurfaceInputSymbol mStack mState k (s p) (index p)
+      (encA p.2)) (encPair encR encA) (encOption encBool) budget := by
+  have hpos := encBoundedSurfaceDigits_inputPos_budget
+    (boundedSurfaceDigits_inSpace mStack mState k hi hs hRadius)
+  have hRead := budget_inputBit (budget_natPred hpos) hContext
+  exact budget_iteProp (budget_natIsZero hpos) (budget_const none) hRead
 
 /-- Recognize an accepting empty-stack surface from its binary ID within the decoder's budget. -/
 theorem boundedSurfaceDigits_acceptsEmpty_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -379,9 +417,11 @@ noncomputable def boundedPushPopWithSymbols (M : AuxPDA k Bool StackSym State)
 /-- The push and pop use the same pushed symbol and restore the original top of the stack. -/
 theorem boundedPushPopWithSymbols_eq_true (M : AuxPDA k Bool StackSym State)
     {input : List Bool} {s : ℕ} (u u' v' v : BoundedSurfaceCfg k StackSym State input s) :
-    let index := boundedSurfaceEquivFin eStack eState input s
     boundedPushPopWithSymbols eStack eState M input.length s
-      (index u).val (index u').val (index v').val (index v).val
+      (boundedSurfaceEquivFin eStack eState input s u).val
+      (boundedSurfaceEquivFin eStack eState input s u').val
+      (boundedSurfaceEquivFin eStack eState input s v').val
+      (boundedSurfaceEquivFin eStack eState input s v).val
       u.inputSymbol v'.inputSymbol = true ↔ M.BoundedPushPopStep u u' v' v := by
   simp only [boundedPushPopWithSymbols, boundedSurfaceDigits_equivFin, List.any_eq_true,
     Finset.mem_toList, Finset.mem_univ, true_and, Bool.and_eq_true,
