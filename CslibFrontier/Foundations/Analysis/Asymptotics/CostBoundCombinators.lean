@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Nat.Log
 
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -104,34 +105,9 @@ theorem clog_two_le_self (n : ℕ) : Nat.clog 2 n ≤ n := by
 /-- For `n ≥ 2`, `(Nat.clog 2 n : ℝ) ≤ (2 / Real.log 2) * Real.log n`. -/
 theorem cast_clog_two_le_mul_log {n : ℕ} (hn : 2 ≤ n) :
     (Nat.clog 2 n : ℝ) ≤ (2 / Real.log 2) * Real.log n := by
-  set k := Nat.clog 2 n
-  have hk_pos : 1 ≤ k := by
-    have h2 : Nat.clog 2 2 = 1 := by decide
-    rw [← h2]
-    exact Nat.clog_mono_right 2 hn
-  have hpow_lt : 2 ^ (k - 1) < n := by
-    by_contra hge
-    push Not at hge
-    have hk_le : k ≤ k - 1 := (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr hge
-    omega
-  have hpow_real : ((2 : ℝ) ^ (k - 1)) ≤ (n : ℝ) := by
-    exact_mod_cast hpow_lt.le
-  have hlog2_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have hlog_pow : ((k - 1 : ℕ) : ℝ) * Real.log 2 ≤ Real.log n := by
-    rw [← Real.log_pow]
-    exact Real.log_le_log (by positivity) hpow_real
-  have hlog_two_le : Real.log 2 ≤ Real.log n :=
-    Real.log_le_log zero_lt_two (by exact_mod_cast hn)
-  have hk_cast : ((k - 1 : ℕ) : ℝ) + 1 = (k : ℝ) := by
-    exact_mod_cast Nat.sub_add_cancel hk_pos
-  have hmul : (k : ℝ) * Real.log 2 ≤ 2 * Real.log n := by
-    calc
-      (k : ℝ) * Real.log 2 = (((k - 1 : ℕ) : ℝ) + 1) * Real.log 2 := by rw [hk_cast]
-      _ = ((k - 1 : ℕ) : ℝ) * Real.log 2 + Real.log 2 := by ring
-      _ ≤ Real.log n + Real.log n := add_le_add hlog_pow hlog_two_le
-      _ = 2 * Real.log n := by ring
-  rw [div_mul_eq_mul_div, le_div_iff₀ hlog2_pos]
-  exact hmul
+  have h := Nat.clog_le_two_mul_logb one_lt_two hn
+  rw [Real.logb, mul_div_left_comm, mul_comm] at h
+  simpa using h
 
 /-- Any operation count bounded by `a + b * size x + c * (size x * Nat.clog 2 (size x))` satisfies
 `Cslib.CostIsBigO atTop (fun n : ℕ ↦ (n : ℝ) * Real.log n) size cost`. -/
@@ -139,40 +115,44 @@ theorem of_le_linear_add_mul_clog {α : Type*} {size : α → ℕ} {cost : α �
     (a b c : ℕ)
     (h : ∀ x, cost x ≤ a + b * size x + c * (size x * Nat.clog 2 (size x))) :
     CostIsBigO atTop (fun n : ℕ ↦ (n : ℝ) * Real.log n) size cost := by
-  refine CostIsBigO.of_le_nat
-    (F := fun n ↦ a + b * n + c * (n * Nat.clog 2 n))
-    (fun m n hmn ↦ Nat.add_le_add
-      (Nat.add_le_add_left (Nat.mul_le_mul_left b hmn) a)
-      (Nat.mul_le_mul_left c (Nat.mul_le_mul hmn (Nat.clog_mono_right 2 hmn)))) ?_ h
-  refine IsBigO.of_bound (((a : ℝ) + b + 2 * c) / Real.log 2) ?_
-  filter_upwards [eventually_ge_atTop 2] with n hn
-  have hlog2_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have hn_ge1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
-  have hlog_ge : Real.log 2 ≤ Real.log n :=
+  have hlog_ge : ∀ {n : ℕ}, 2 ≤ n → Real.log 2 ≤ Real.log n := fun hn ↦
     Real.log_le_log zero_lt_two (by exact_mod_cast hn)
-  have hlogn_nn : 0 ≤ Real.log n := le_trans hlog2_pos.le hlog_ge
-  have h1_le : (1 : ℝ) ≤ (1 / Real.log 2) * ((n : ℝ) * Real.log n) := by
-    rw [one_div_mul_eq_div, le_div_iff₀ hlog2_pos, one_mul]
-    calc
-      Real.log 2 ≤ 1 * Real.log n := by linarith
-      _ ≤ (n : ℝ) * Real.log n := mul_le_mul_of_nonneg_right hn_ge1 hlogn_nn
-  have hn_le : (n : ℝ) ≤ (1 / Real.log 2) * ((n : ℝ) * Real.log n) := by
-    rw [one_div_mul_eq_div, le_div_iff₀ hlog2_pos]
-    exact mul_le_mul_of_nonneg_left hlog_ge (Nat.cast_nonneg n)
-  have hclog_le : (n : ℝ) * (Nat.clog 2 n : ℝ) ≤ (2 / Real.log 2) * ((n : ℝ) * Real.log n) := by
-    calc
-      (n : ℝ) * (Nat.clog 2 n : ℝ) ≤ (n : ℝ) * ((2 / Real.log 2) * Real.log n) :=
-        mul_le_mul_of_nonneg_left (cast_clog_two_le_mul_log hn) (Nat.cast_nonneg n)
-      _ = (2 / Real.log 2) * ((n : ℝ) * Real.log n) := by ring
-  rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (by positivity)]
-  push_cast
-  have ha := mul_le_mul_of_nonneg_left h1_le (Nat.cast_nonneg a)
-  have hb := mul_le_mul_of_nonneg_left hn_le (Nat.cast_nonneg b)
-  have hc := mul_le_mul_of_nonneg_left hclog_le (Nat.cast_nonneg c)
-  linarith [show (a : ℝ) * (1 / Real.log 2 * ((n : ℝ) * Real.log n)) +
-      (b : ℝ) * (1 / Real.log 2 * ((n : ℝ) * Real.log n)) +
-      (c : ℝ) * (2 / Real.log 2 * ((n : ℝ) * Real.log n)) =
-      ((a : ℝ) + b + 2 * c) / Real.log 2 * ((n : ℝ) * Real.log n) by ring]
+  have hconst : CostIsBigO atTop (fun _ : ℕ ↦ (1 : ℝ)) size (fun _ ↦ a) :=
+    CostIsBigO.const a (fun _ ↦ le_rfl)
+  have hlin : CostIsBigO atTop (fun n : ℕ ↦ (n : ℝ)) size (fun x ↦ b * size x) :=
+    (CostIsBigO.of_le_nat (F := id) monotone_id (isBigO_refl _ _) (fun _ ↦ le_rfl)).const_mul b
+  have hclog : CostIsBigO atTop (fun n : ℕ ↦ Real.log n) size (fun x ↦ Nat.clog 2 (size x)) := by
+    refine CostIsBigO.of_le_nat (F := Nat.clog 2) (fun _ _ hmn ↦ Nat.clog_mono_right 2 hmn) ?_
+      (fun _ ↦ le_rfl)
+    refine IsBigO.of_bound (2 / Real.log 2) ?_
+    filter_upwards [eventually_ge_atTop 2] with n hn
+    have hlogn_nn : 0 ≤ Real.log n := le_trans (Real.log_pos one_lt_two).le (hlog_ge hn)
+    rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg hlogn_nn]
+    exact cast_clog_two_le_mul_log hn
+  have hterm : CostIsBigO atTop (fun n : ℕ ↦ (n : ℝ) * Real.log n) size
+      (fun x ↦ c * (size x * Nat.clog 2 (size x))) :=
+    ((CostIsBigO.of_le_nat (F := id) monotone_id (isBigO_refl _ _) (fun _ ↦ le_rfl)).mul
+      hclog).const_mul c
+  have h1O : (fun _ : ℕ ↦ (1 : ℝ)) =O[atTop] (fun n : ℕ ↦ (n : ℝ) * Real.log n) := by
+    refine IsBigO.of_bound (1 / Real.log 2) ?_
+    filter_upwards [eventually_ge_atTop 2] with n hn
+    have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+    have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
+    have hlogn_nn : 0 ≤ Real.log n := le_trans hlog2.le (hlog_ge hn)
+    rw [Real.norm_of_nonneg zero_le_one, Real.norm_of_nonneg (by positivity),
+      one_div_mul_eq_div, le_div_iff₀ hlog2, one_mul]
+    exact (hlog_ge hn).trans (le_mul_of_one_le_left hlogn_nn hn1)
+  have hnO : (fun n : ℕ ↦ (n : ℝ)) =O[atTop] (fun n : ℕ ↦ (n : ℝ) * Real.log n) := by
+    refine IsBigO.of_bound (1 / Real.log 2) ?_
+    filter_upwards [eventually_ge_atTop 2] with n hn
+    have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+    have hlogn_nn : 0 ≤ Real.log n := le_trans hlog2.le (hlog_ge hn)
+    rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (by positivity),
+      one_div_mul_eq_div, le_div_iff₀ hlog2]
+    exact mul_le_mul_of_nonneg_left (hlog_ge hn) (Nat.cast_nonneg n)
+  obtain ⟨f, hmono, hnn, hO, hle⟩ :=
+    CostIsBigO.add (CostIsBigO.add_of_isBigO hconst hlin h1O hnO) hterm
+  exact ⟨f, hmono, hnn, hO, fun x ↦ le_trans (Nat.cast_le.mpr (h x)) (hle x)⟩
 
 /-- Linearithmic growth `n * Real.log n` is dominated by quadratic growth `n ^ 2` as `n → ∞`. -/
 theorem isBigO_mul_log_sq :
