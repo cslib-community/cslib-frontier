@@ -3517,6 +3517,7 @@ public import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterMethods
+public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound.Certificate
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Caller
 public import CslibFrontier.Computability.Automata.MPDA.Holes
 public import CslibFrontier.Foundations.Data.BitString.ParityTestBounds
@@ -8887,6 +8888,7 @@ public import CslibFrontier.MachineLearning.PACBayes.Inversion
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CounterChart.Decode
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 public import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
+public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce.PolyTime
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
