@@ -141,9 +141,9 @@ of total mass `k` and 1D coordinate costs `coordCost`. Valid single-axis arcs ca
     CostNetwork (Fin (d + 1) × (Fin d → Fin L)) ℤ where
   cap u v := if IsLayerStep u v then k + 1 else 0
   cost u v :=
-    if h : u.1.val < d ∧ v.1.val = u.1.val + 1 ∧
-        (∀ j : Fin d, j.val ≠ u.1.val → u.2 j = v.2 j) then
-      (coordCost ⟨u.1.val, h.1⟩ (u.2 ⟨u.1.val, h.1⟩) (v.2 ⟨u.1.val, h.1⟩) : ℤ)
+    if h : IsLayerStep u v then
+      have hs : u.1.val < d := (isLayerStep_iff.mp h).1
+      (coordCost ⟨u.1.val, hs⟩ (u.2 ⟨u.1.val, hs⟩) (v.2 ⟨u.1.val, hs⟩) : ℤ)
     else 0
   balance u :=
     (if u.1 = 0 then (p u.2 : ℤ) else 0) - (if u.1 = Fin.last d then (q u.2 : ℤ) else 0)
@@ -154,13 +154,10 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
     (separableGridCostNetwork k p q coordCost).cost
       (s.castSucc, x) (s.succ, Function.update x s c) =
       (coordCost s (x s) c : ℤ) := by
-  have hcond : (s.castSucc).val < d ∧ (s.succ).val = (s.castSucc).val + 1 ∧
-      ∀ j : Fin d, j.val ≠ (s.castSucc).val → x j = Function.update x s c j := by
-    refine ⟨s.isLt, rfl, fun j hj => ?_⟩
-    have hjs : j ≠ s := fun h => hj (by simp [h])
-    rw [Function.update_of_ne hjs]
-  have hs_eq : (⟨(s.castSucc).val, hcond.1⟩ : Fin d) = s := Fin.ext rfl
-  simp only [separableGridCostNetwork, dite_eq_left_of_eq_true (eq_true hcond), hs_eq,
+  have hstep : IsLayerStep (s.castSucc, x) (s.succ, Function.update x s c) :=
+    ⟨s, rfl, rfl, fun j hj => (Function.update_of_ne hj c x).symm⟩
+  have hs_eq : (⟨(s.castSucc).val, (isLayerStep_iff.mp hstep).1⟩ : Fin d) = s := Fin.ext rfl
+  simp only [separableGridCostNetwork, dite_eq_left_of_eq_true (eq_true hstep), hs_eq,
     Function.update_self]
 
 /-- Project an integral transport plan `M` (with total mass `k`) to a feasible flow on
@@ -171,38 +168,31 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
     (hM : IsIntegralTransportPlan p q M) (hk : ∑ a, p a = k) :
     (separableGridCostNetwork k p q coordCost).Flow where
   toFun u v :=
-    if h : u.1.val < d ∧ v.1.val = u.1.val + 1 ∧
-        (∀ j : Fin d, j.val ≠ u.1.val → u.2 j = v.2 j) then
+    if IsLayerStep u v then
       ∑ a, ∑ b,
-        if layerHybridPoint a b ⟨u.1.val, Nat.lt_succ_of_lt h.1⟩ = u.2 ∧
-            layerHybridPoint a b ⟨v.1.val, v.1.isLt⟩ = v.2 then M a b else 0
+        if layerHybridPoint a b u.1 = u.2 ∧ layerHybridPoint a b v.1 = v.2 then M a b else 0
     else 0
   le_cap u v := by
-    by_cases h : u.1.val < d ∧ v.1.val = u.1.val + 1 ∧
-        (∀ j : Fin d, j.val ≠ u.1.val → u.2 j = v.2 j)
-    · have hstep : IsLayerStep u v := isLayerStep_iff.mpr h
-      rw [dite_eq_left_of_eq_true <| eq_true h]
-      simp only [separableGridCostNetwork, hstep, ↓reduceIte]
+    by_cases hstep : IsLayerStep u v
+    · simp only [separableGridCostNetwork, hstep, ↓reduceIte]
       calc
         (∑ a, ∑ b,
-            if layerHybridPoint a b ⟨u.1.val, Nat.lt_succ_of_lt h.1⟩ = u.2 ∧
-              layerHybridPoint a b ⟨v.1.val, v.1.isLt⟩ = v.2 then M a b else 0)
+            if layerHybridPoint a b u.1 = u.2 ∧ layerHybridPoint a b v.1 = v.2 then M a b else 0)
           ≤ ∑ a, ∑ b, M a b :=
             Finset.sum_le_sum fun a _ => Finset.sum_le_sum fun b _ => by split_ifs <;> omega
         _ = k := by simp_rw [hM.row_sum, hk]
         _ ≤ k + 1 := Nat.le_succ k
-    · rw [dite_eq_right_of_eq_false <| eq_false h]
+    · simp only [hstep, ↓reduceIte]
       exact Nat.zero_le _
   balance_eq x := by
     rcases x with ⟨t, z⟩
     have hout :
         (∑ v : Fin (d + 1) × (Fin d → Fin L),
-          ((if h : t.val < d ∧ v.1.val = t.val + 1 ∧
-              (∀ j : Fin d, j.val ≠ t.val → z j = v.2 j) then
-            ∑ a, ∑ b,
-              if layerHybridPoint a b ⟨t.val, Nat.lt_succ_of_lt h.1⟩ = z ∧
-                layerHybridPoint a b ⟨v.1.val, v.1.isLt⟩ = v.2 then M a b else 0
-          else 0 : ℕ) : ℤ)) =
+          ((if IsLayerStep (t, z) (v.1, v.2) then
+              ∑ a, ∑ b,
+                if layerHybridPoint a b t = z ∧
+                  layerHybridPoint a b v.1 = v.2 then M a b else 0
+              else 0 : ℕ) : ℤ)) =
           if t.val < d then
             ∑ a, ∑ b, if layerHybridPoint a b t = z then (M a b : ℤ) else 0
           else 0 := by
@@ -212,12 +202,11 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
         rw [Fintype.sum_prod_type]
         have hlayer : ∀ r : Fin (d + 1),
             (∑ y : Fin d → Fin L,
-              ((if h : t.val < d ∧ r.val = t.val + 1 ∧
-                  (∀ j : Fin d, j.val ≠ t.val → z j = y j) then
-                ∑ a, ∑ b,
-                  if layerHybridPoint a b ⟨t.val, Nat.lt_succ_of_lt h.1⟩ = z ∧
-                    layerHybridPoint a b ⟨r.val, r.isLt⟩ = y then M a b else 0
-              else 0 : ℕ) : ℤ)) =
+              ((if IsLayerStep (t, z) (r, y) then
+                  ∑ a, ∑ b,
+                    if layerHybridPoint a b t = z ∧
+                      layerHybridPoint a b r = y then M a b else 0
+                  else 0 : ℕ) : ℤ)) =
               if r = s.succ then
                 ∑ a, ∑ b, if layerHybridPoint a b t = z then (M a b : ℤ) else 0
               else 0 := by
@@ -226,12 +215,11 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
           · subst hr
             rw [ite_eq_left rfl]
             have hpoint : ∀ y : Fin d → Fin L,
-                ((if h : t.val < d ∧ s.succ.val = t.val + 1 ∧
-                    (∀ j : Fin d, j.val ≠ t.val → z j = y j) then
-                  ∑ a, ∑ b,
-                    if layerHybridPoint a b ⟨t.val, Nat.lt_succ_of_lt h.1⟩ = z ∧
-                      layerHybridPoint a b ⟨s.succ.val, s.succ.isLt⟩ = y then M a b else 0
-                else 0 : ℕ) : ℤ) =
+                ((if IsLayerStep (t, z) (s.succ, y) then
+                    ∑ a, ∑ b,
+                      if layerHybridPoint a b t = z ∧
+                        layerHybridPoint a b s.succ = y then M a b else 0
+                    else 0 : ℕ) : ℤ) =
                 ∑ a, ∑ b,
                   if layerHybridPoint a b s.castSucc = z ∧ layerHybridPoint a b s.succ = y then
                     (M a b : ℤ)
@@ -241,18 +229,17 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
               · have hcond : t.val < d ∧ s.succ.val = t.val + 1 ∧
                     ∀ j : Fin d, j.val ≠ t.val → z j = y j :=
                   ⟨ht, rfl, fun j hne => hj j fun heq => hne (congrArg Fin.val heq)⟩
-                rw [dite_eq_left_of_eq_true <| eq_true hcond, Nat.cast_sum]
+                rw [ite_eq_left (isLayerStep_iff.mpr hcond), Nat.cast_sum]
                 refine Finset.sum_congr rfl fun a _ => ?_
                 rw [Nat.cast_sum]
                 refine Finset.sum_congr rfl fun b _ => ?_
-                have h1 : (⟨t.val, Nat.lt_succ_of_lt ht⟩ : Fin (d + 1)) = s.castSucc := Fin.ext rfl
-                have h2 : (⟨s.succ.val, s.succ.isLt⟩ : Fin (d + 1)) = s.succ := Fin.ext rfl
-                rw [h1, h2]
+                have h1 : t = s.castSucc := Fin.ext rfl
+                rw [h1]
                 split_ifs <;> rfl
               · have hnot : ¬(t.val < d ∧ s.succ.val = t.val + 1 ∧
                     ∀ j : Fin d, j.val ≠ t.val → z j = y j) :=
                   fun hc => hj fun j hjs => hc.2.2 j (Fin.val_ne_of_ne hjs)
-                rw [dite_eq_right_of_eq_false <| eq_false hnot, Nat.cast_zero]
+                rw [ite_eq_right (mt isLayerStep_iff.mp hnot), Nat.cast_zero]
                 symm
                 refine Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => ?_
                 split_ifs with hab
@@ -277,22 +264,21 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
                 ∀ j : Fin d, j.val ≠ t.val → z j = y j) := by
               intro hc
               exact hr (Fin.ext hc.2.1)
-            simp [hnot]
+            rw [ite_eq_right (mt isLayerStep_iff.mp hnot), Nat.cast_zero]
         simp_rw [hlayer]
         simp
       · rw [ite_eq_right ht]
         refine Finset.sum_eq_zero fun v _ => ?_
         split_ifs with hc
-        · exact False.elim (ht hc.1)
+        · exact False.elim (ht (isLayerStep_iff.mp hc).1)
         · rfl
     have hin :
         (∑ u : Fin (d + 1) × (Fin d → Fin L),
-          ((if h : u.1.val < d ∧ t.val = u.1.val + 1 ∧
-              (∀ j : Fin d, j.val ≠ u.1.val → u.2 j = z j) then
-            ∑ a, ∑ b,
-              if layerHybridPoint a b ⟨u.1.val, Nat.lt_succ_of_lt h.1⟩ = u.2 ∧
-                layerHybridPoint a b ⟨t.val, t.isLt⟩ = z then M a b else 0
-          else 0 : ℕ) : ℤ)) =
+          ((if IsLayerStep (u.1, u.2) (t, z) then
+              ∑ a, ∑ b,
+                if layerHybridPoint a b u.1 = u.2 ∧
+                  layerHybridPoint a b t = z then M a b else 0
+              else 0 : ℕ) : ℤ)) =
           if 0 < t.val then
             ∑ a, ∑ b, if layerHybridPoint a b t = z then (M a b : ℤ) else 0
           else 0 := by
@@ -302,12 +288,11 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
         rw [Fintype.sum_prod_type]
         have hlayer : ∀ r : Fin (d + 1),
             (∑ y : Fin d → Fin L,
-              ((if h : r.val < d ∧ t.val = r.val + 1 ∧
-                  (∀ j : Fin d, j.val ≠ r.val → y j = z j) then
-                ∑ a, ∑ b,
-                  if layerHybridPoint a b ⟨r.val, Nat.lt_succ_of_lt h.1⟩ = y ∧
-                    layerHybridPoint a b ⟨t.val, t.isLt⟩ = z then M a b else 0
-              else 0 : ℕ) : ℤ)) =
+              ((if IsLayerStep (r, y) (t, z) then
+                  ∑ a, ∑ b,
+                    if layerHybridPoint a b r = y ∧
+                      layerHybridPoint a b t = z then M a b else 0
+                  else 0 : ℕ) : ℤ)) =
               if r = s.castSucc then
                 ∑ a, ∑ b, if layerHybridPoint a b t = z then (M a b : ℤ) else 0
               else 0 := by
@@ -317,12 +302,11 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
             rw [ite_eq_left rfl]
             have ht_succ : t = s.succ := Fin.ext (by simp [s]; omega)
             have hpoint : ∀ y : Fin d → Fin L,
-                ((if h : s.castSucc.val < d ∧ t.val = s.castSucc.val + 1 ∧
-                    (∀ j : Fin d, j.val ≠ s.castSucc.val → y j = z j) then
-                  ∑ a, ∑ b,
-                    if layerHybridPoint a b ⟨s.castSucc.val, Nat.lt_succ_of_lt h.1⟩ = y ∧
-                      layerHybridPoint a b ⟨t.val, t.isLt⟩ = z then M a b else 0
-                else 0 : ℕ) : ℤ) =
+                ((if IsLayerStep (s.castSucc, y) (t, z) then
+                    ∑ a, ∑ b,
+                      if layerHybridPoint a b s.castSucc = y ∧
+                        layerHybridPoint a b t = z then M a b else 0
+                    else 0 : ℕ) : ℤ) =
                 ∑ a, ∑ b,
                   if layerHybridPoint a b s.castSucc = y ∧ layerHybridPoint a b t = z then
                     (M a b : ℤ)
@@ -333,18 +317,15 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
                     ∀ j : Fin d, j.val ≠ s.castSucc.val → y j = z j :=
                   ⟨s.isLt, by simp [s]; omega,
                     fun j hne => hj j fun heq => hne (by simp [heq])⟩
-                rw [dite_eq_left_of_eq_true <| eq_true hcond, Nat.cast_sum]
+                rw [ite_eq_left (isLayerStep_iff.mpr hcond), Nat.cast_sum]
                 refine Finset.sum_congr rfl fun a _ => ?_
                 rw [Nat.cast_sum]
                 refine Finset.sum_congr rfl fun b _ => ?_
-                have h1 : (⟨s.castSucc.val, Nat.lt_succ_of_lt s.isLt⟩ : Fin (d + 1)) = s.castSucc :=
-                  Fin.ext rfl
-                rw [h1]
                 split_ifs <;> rfl
               · have hnot : ¬(s.castSucc.val < d ∧ t.val = s.castSucc.val + 1 ∧
                     ∀ j : Fin d, j.val ≠ s.castSucc.val → y j = z j) :=
                   fun hc => hj fun j hjs => hc.2.2 j (Fin.val_ne_of_ne hjs)
-                rw [dite_eq_right_of_eq_false <| eq_false hnot, Nat.cast_zero]
+                rw [ite_eq_right (mt isLayerStep_iff.mp hnot), Nat.cast_zero]
                 symm
                 refine Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => ?_
                 split_ifs with hab
@@ -365,6 +346,7 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
             refine Finset.sum_eq_zero fun y _ => ?_
             split_ifs with hc
             · exfalso
+              have hc' : t.val = r.val + 1 := (isLayerStep_iff.mp hc).2.1
               apply hr
               ext
               simp [s]
@@ -375,7 +357,7 @@ theorem separableGridCostNetwork_cost_step {d L : ℕ} (k : ℕ) (p q : (Fin d �
       · rw [ite_eq_right ht0]
         refine Finset.sum_eq_zero fun u _ => ?_
         split_ifs with hc
-        · omega
+        · have hc' : t.val = u.1.val + 1 := (isLayerStep_iff.mp hc).2.1; omega
         · rfl
     change _ - _ =
       (if t = 0 then (p z : ℤ) else 0) - (if t = Fin.last d then (q z : ℤ) else 0)
@@ -517,14 +499,10 @@ theorem totalCost_flowOfIntegralPlan {d L k : ℕ} {p q : (Fin d → Fin L) → 
                   simp
                 rw [hcost]
                 dsimp only [flowOfIntegralPlan]
-                rw [dite_eq_left_of_eq_true <| eq_true hcond, Nat.cast_sum, Finset.sum_mul]
+                rw [ite_eq_left (isLayerStep_iff.mpr hcond), Nat.cast_sum, Finset.sum_mul]
                 refine Finset.sum_congr rfl fun a _ => ?_
                 rw [Nat.cast_sum, Finset.sum_mul]
                 refine Finset.sum_congr rfl fun b _ => ?_
-                have h1 : (⟨s.castSucc.val, Nat.lt_succ_of_lt s.isLt⟩ : Fin (d + 1)) = s.castSucc :=
-                  Fin.ext rfl
-                have h2 : (⟨s.succ.val, s.succ.isLt⟩ : Fin (d + 1)) = s.succ := Fin.ext rfl
-                rw [h1, h2]
                 split_ifs with hab
                 · have hxs : x s = a s := by
                     rw [← hab.1]
@@ -539,7 +517,7 @@ theorem totalCost_flowOfIntegralPlan {d L k : ℕ} {p q : (Fin d → Fin L) → 
                   fun hc => hj fun j hjs => hc.2.2 j (Fin.val_ne_of_ne hjs)
                 have hf0 : flowOfIntegralPlan coordCost hM hk (s.castSucc, x) (s.succ, y) = 0 := by
                   dsimp only [flowOfIntegralPlan]
-                  rw [dite_eq_right_of_eq_false <| eq_false hnot]
+                  rw [ite_eq_right (mt isLayerStep_iff.mp hnot)]
                 rw [hf0, zero_smul]
                 symm
                 refine Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => ?_
@@ -564,7 +542,7 @@ theorem totalCost_flowOfIntegralPlan {d L k : ℕ} {p q : (Fin d → Fin L) → 
               fun hc => ht (Fin.ext hc.2.1)
             have hf0 : flowOfIntegralPlan coordCost hM hk (s.castSucc, x) (t, y) = 0 := by
               dsimp only [flowOfIntegralPlan]
-              rw [dite_eq_right_of_eq_false <| eq_false hnot]
+              rw [ite_eq_right (mt isLayerStep_iff.mp hnot)]
             rw [hf0, zero_smul]
         simp_rw [hv_layer]
         simp
@@ -579,7 +557,7 @@ theorem totalCost_flowOfIntegralPlan {d L k : ℕ} {p q : (Fin d → Fin L) → 
       have hf0 : flowOfIntegralPlan coordCost hM hk (r, x) v = 0 := by
         dsimp only [flowOfIntegralPlan]
         split_ifs with hc
-        · exact False.elim (hr hc.1)
+        · exact False.elim (hr (isLayerStep_iff.mp hc).1)
         · rfl
       rw [hf0, zero_smul]
   simp_rw [houter]
@@ -798,10 +776,7 @@ theorem totalCost_le_realCoupling_of_isMinCost {d L k : ℕ} {p q : (Fin d → F
       Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun v _ => hterm_zero u v
     have hpot_sum :
         (∑ u, ∑ v, (f u v : ℤ) * (π u - π v)) = ∑ u, N.balance u * π u := by
-      simp_rw [mul_sub, Finset.sum_sub_distrib]
-      rw [Finset.sum_comm (f := fun u v => (f u v : ℤ) * π v), ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun u _ => ?_
-      rw [← Finset.sum_mul, ← Finset.sum_mul, ← sub_mul, f.balance_eq u]
+      simpa only [nsmul_eq_mul, smul_eq_mul] using N.sum_balance_smul_potential f π
     have hexp :
         (∑ u, ∑ v, (f u v : ℤ) * (N.cost u v + π u - π v)) =
           f.totalCost + ∑ u, N.balance u * π u := by
