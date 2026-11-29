@@ -21,17 +21,26 @@ import CslibFrontier.Probability.PMF.Uniform
 /-!
 # Chosen-witness identification and unbounded PRG-leaf soundness
 
-These are different goals. For a fixed satisfiable statement an extractor can return any one
-valid witness as a constant, independently of the proof. This need not identify the witness
-actually chosen by the prover. Nor does uniqueness of a preimage imply efficient inversion.
+Chosen-witness exact-opening recovery and unbounded-extractor soundness are different goals. For a
+fixed satisfiable statement an extractor can return any one valid witness as a constant,
+independently of the proof. This need not identify the witness actually chosen by the prover. Nor
+does uniqueness of a preimage imply efficient inversion.
 
 ## Main definitions
 
 * `exactOpeningGame`: a hidden-bit game in which the extractor sees the trace, statement and proof.
+* `prgProverView`: joint `(trace, proof)` distribution of `prgLeafProver` run from empty oracle
+  tables against `voleithMemoize`.
+* `PRGTargetList`: record holding one shared `iv` and `Qout` submitted tweak/image target pairs.
+* `prgAmbiguous`, `prgBatchAmbiguous`: two-distinct-key ambiguity at a single target and
+  existentially across the entire submitted `PRGTargetList`.
 * `almostInjectiveBadProb`: finite analogue of [BaumEtAl2026FAESTer], Definition 27 (printed p. 18).
   The adversary outputs one IV and a fixed-length list of tweak/image pairs, not preimages.
 * `prgPreimage`, `prgCanonicalRows`, `prgUnboundedWitness`: choose a preimage if one exists,
   expand its seed output, and decode the corrected sum. A missing image has candidate row zero.
+* `prgTargetsOfFS`: extract the fixed-length `PRGTargetList` from a pre-challenge FS request.
+* `prgResponseProof`: attach challenge-dependent leaf openings to a fixed pre-challenge FS request.
+* `prgVerifyAt`: ordinary PRG-leaf verifier with its FS reply fixed to a given challenge.
 * `prgUnboundedFailureGame`: sample the whole FS request before an independent challenge, then
   allow randomized, challenge-dependent openings. No postchallenge change to the request is made.
 
@@ -39,12 +48,27 @@ actually chosen by the prover. Nor does uniqueness of a preimage imply efficient
 
 * `exactOpening_half_bounds`: equal visible distributions give success at most one half and
   failure at least one half for identifying one of two distinct chosen witnesses.
+* `prgProverView_eq`: characterizes `prgProverView` as the uniform-challenge pushforward of
+  `prgLeafProofOfDelta` with an empty leaf log and single FS entry; consumed by follow-up #7068
+  chosen-witness view reductions.
+* `prgExactOpening_half_bounds`: specializes `exactOpening_half_bounds` to `prgProverView` when
+  prover proofs agree across all challenges (fixed-hidden-index case for injective encodings);
+  consumed by #7068 separation witnesses contrasting identification with existential soundness.
+* `prgLeafVerify_at_recorded_challenge`: bridges the flat game's `prgVerifyAt` to `prgLeafVerify`
+  without modifying oracle logs once the FS cache records `(r, z)`; consumed by the next #7068
+  step lifting flat soundness to oracle-level Fiat-Shamir verification.
 * `prgAccepted_canonical_check`: off ambiguity across the entire submitted list, the ordinary
   verifier's accepted rows are exactly the verifier projection of the canonical rows.
 * `prgUnboundedFailure_le`: the flat one-challenge soundness error is at most the finite
   ambiguity probability plus the fixed-row VOLE relation error. This step toward #7068 and
   #4987 is not the full extractable-binding theorem of [BaumEtAl2026FAESTer], Section 3.3,
   Lemma 32 (printed pp. 25–26): no tree hashes, `H4` programming, or multi-commitment oracle game.
+
+## References
+
+* [C. Baum et al., *Shorter, Tighter, FAESTer: Optimizations and Improved (QROM) Analysis for
+  VOLE-in-the-Head Signatures* (ePrint 2026/164)][BaumEtAl2026FAESTer], Section 3 (Figure 4, p. 17;
+  Definition 27, p. 18) and Section 3.3 (p. 24; Lemmas 32–33, pp. 25–26).
 -/
 
 public section
@@ -107,7 +131,7 @@ variable (leaf : Key → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
 
 /-- Run the actual local prover from empty tables. Expose both the full leaf and FS trace as
 well as the proof, so an extractor limited to just the leaf trace is also covered. -/
-@[expose] noncomputable def prgProverView (keys : Fin (2 ^ d) → Key) (w : Wit) :
+noncomputable def prgProverView (keys : Fin (2 ^ d) → Key) (w : Wit) :
     PMF (VOLEITHTraceState d sdLen comLen rowLen Stmt Key IV Msg Chal ×
       VOLEITHProof d comLen rowLen Key IV Msg) :=
   (ProbOracleComp.runWith voleithMemoize
@@ -119,19 +143,15 @@ theorem prgProverView_eq (keys : Fin (2 ^ d) → Key) (w : Wit) :
       (PMF.uniformOfFintype Chal).map fun z =>
         let p := prgLeafProofOfDelta expand leaf encode hide pre dummy iv keys w z
         (([], [(p.fsQuery stmt, z)]), p) := by
-  unfold prgProverView prgLeafProver
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith,
-    OracleComp.runWith_sumHandler_liftRight, OracleComp.runWith_eq_run_interpret,
-    OracleComp.liftRight_query, OracleComp.run_interpret_query, voleithMemoize,
-    RandomOracle.memoizeSum_inr, Cslib.memoize_of_none _ _ _ rfl]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbOracleComp.runWith_pure,
-    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  unfold prgProverView
+  rw [prgLeafProver_runWith_eq_map, PMF.map_comp]
   rfl
 
 /-- Same-statement identification step (#7068): if the two genuine prover proofs agree for
 every challenge of the chosen experiment, even seeing both complete query logs cannot identify
-the chosen witness with probability above one half. A fixed-hidden-index experiment is one
-instance; equality at only one challenge of a larger random challenge space is insufficient. -/
+the chosen witness with probability above one half. For injective `encode`, `hp` and `hw` force
+`hide` to be constant, so this covers only the fixed-hidden-index experiment. Equality at only one
+challenge of a larger random challenge space is insufficient. -/
 theorem prgExactOpening_half_bounds [DecidableEq Wit]
     (keys : Bool → Fin (2 ^ d) → Key) (w : Bool → Wit) (hw : w false ≠ w true)
     (hp : ∀ z, prgLeafProofOfDelta expand leaf encode hide pre dummy iv (keys false) (w false) z =
@@ -149,8 +169,13 @@ end ProverView
 section Ambiguity
 variable {Key IV Tweak Image : Type}
 
-/-- Exactly `Qout` submitted tweak/image targets sharing one IV. -/
-abbrev PRGTargetList (IV Tweak Image : Type) (Qout : ℕ) := IV × Vector (Tweak × Image) Qout
+/-- Exactly `Qout` submitted tweak/image targets sharing one IV, modeling the adversary output in
+[BaumEtAl2026FAESTer], Definition 27 (printed p. 18). -/
+structure PRGTargetList (IV Tweak Image : Type) (Qout : ℕ) where
+  /-- Common initialization vector shared across all submitted targets. -/
+  iv : IV
+  /-- Fixed-length list of tweak/image target pairs submitted under `iv`. -/
+  targets : Vector (Tweak × Image) Qout
 
 /-- A target is ambiguous if two distinct keys map to it for this IV and tweak. -/
 @[expose] def prgAmbiguous (g : Key → IV → Tweak → Image) (iv : IV) (twk : Tweak) (y : Image) :=
@@ -159,7 +184,7 @@ abbrev PRGTargetList (IV Tweak Image : Type) (Qout : ℕ) := IV × Vector (Tweak
 /-- Existential winning condition over the entire submitted list, not just a hidden index. -/
 @[expose] def prgBatchAmbiguous {Qout : ℕ} (g : Key → IV → Tweak → Image)
     (out : PRGTargetList IV Tweak Image Qout) :=
-  ∃ j : Fin Qout, prgAmbiguous g out.1 out.2[j].1 out.2[j].2
+  ∃ j : Fin Qout, prgAmbiguous g out.iv out.targets[j].1 out.targets[j].2
 
 /-- Concrete output-law advantage for one finite key space and output count, following
 [BaumEtAl2026FAESTer], Definition 27, printed p. 18. No PPT or negligibility assertion. -/
@@ -169,7 +194,7 @@ abbrev PRGTargetList (IV Tweak Image : Type) (Qout : ℕ) := IV × Vector (Tweak
 
 /-- Exhaustively select a preimage from the full finite key space, returning `none` outside
 its image. No efficient running-time guarantee is intended. -/
-@[expose] noncomputable def prgPreimage [Fintype Key] [DecidableEq Image]
+noncomputable def prgPreimage [Fintype Key] [DecidableEq Image]
     (g : Key → IV → Tweak → Image) (iv : IV) (twk : Tweak) (y : Image) : Option Key :=
   let candidates := Finset.univ.filter fun k => g k iv twk = y
   if h : candidates.Nonempty then some h.choose else none
@@ -200,7 +225,7 @@ variable {d sdLen comLen rowLen : ℕ} {Key IV Stmt Msg Chal Wit Aux : Type}
 /-- Extract the fixed-length Definition 27 submission from a pre-challenge FS request. -/
 @[expose] def prgTargetsOfFS (r : FSQuery d comLen rowLen Stmt IV Msg) :
     PRGTargetList IV (Fin (2 ^ d)) (BitString comLen) (2 ^ d) :=
-  (r.iv, Vector.ofFn fun i => (i, r.coms i))
+  { iv := r.iv, targets := Vector.ofFn fun i => (i, r.coms i) }
 
 variable (leaf : Key → IV → Fin (2 ^ d) → LeafOutput sdLen comLen)
     (expand : BitString sdLen → BitString rowLen)
@@ -218,7 +243,7 @@ preimage's `seedOut` on success, or use a zero candidate row when no preimage ex
   decode (r.dCorr + (FAEST.convertExpandedRows d (prgCanonicalRows leaf expand r)).u)
 
 /-- Only the openings can depend on the challenge, not `stmt`, commitments or corrections. -/
-@[expose] def prgResponseProof (r : FSQuery d comLen rowLen Stmt IV Msg)
+def prgResponseProof (r : FSQuery d comLen rowLen Stmt IV Msg)
     (keys : Fin (2 ^ d) → Key) : VOLEITHProof d comLen rowLen Key IV Msg :=
   ⟨r.iv, r.coms, r.dCorr, r.preMsg, keys⟩
 

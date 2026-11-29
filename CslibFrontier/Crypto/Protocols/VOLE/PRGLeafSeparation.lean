@@ -51,8 +51,9 @@ extractor:
 
 ## Main results
 
-* `prgLeafProver_leafCost_zero`, `prgLeafGame_leafTrace_eq_nil`, `prgLeafGame_eq_pure_true`: zero
-  `H_leaf` queries and honest completeness for PRG-leaf proofs.
+* `prgLeafProver_leafCost_zero`, `prgLeafProver_runWith_eq_map`, `prgLeafGame_leafTrace_eq_nil`,
+  `prgLeafGame_eq_pure_true`: zero `H_leaf` queries, explicit empty-table execution distribution
+  of `prgLeafProver`, and honest completeness for PRG-leaf proofs.
 * `extractWitnessFromTrace_nil`: `extractWitnessFromTrace` reduces to `decWit prf.dCorr` on empty
   leaf traces.
 * `exists_valid_prgLeaf_queryLog_fails_Rel_eq_one`: query-log extractor separation
@@ -67,14 +68,14 @@ extractor:
 * Conditional separation step toward #7068 (#4987): demonstrates structural obstructions for
   plain-ROM `H_leaf`-trace, preimage-table, and statement-less extractors on `prgLeaf`
   instantiations. Full almost-injective PRG / post-challenge equivocation reductions
-  ([BaumEtAl2026FAESTer], Definition 27, pp. 17–18, and Lemma 32, pp. 25–26) for unbounded
-  extractors that also inspect `stmt` remain open under #7068 (#4987).
+  ([BaumEtAl2026FAESTer], Figure 4, p. 17; Definition 27, p. 18; and Lemma 32, pp. 25–26) for
+  unbounded extractors that also inspect `stmt` remain open under #7068 (#4987).
 
 ## References
 
 * [C. Baum et al., *Shorter, Tighter, FAESTer: Optimizations and Improved (QROM) Analysis for
-  VOLE-in-the-Head Signatures* (ePrint 2026/164)][BaumEtAl2026FAESTer], Section 3 (Definition 27,
-  pp. 17–18) and Section 3.3 (Lemmas 32–33, pp. 25–26).
+  VOLE-in-the-Head Signatures* (ePrint 2026/164)][BaumEtAl2026FAESTer], Section 3 (Figure 4, p. 17;
+  Definition 27, p. 18) and Section 3.3 (Lemmas 32–33, pp. 25–26).
 * [C. Patton, T. Zhang, *vole-mole* (commit `87af6871f`)][VoleMole2026], `src/act/issue.hpp:121`,
   `src/act/spend.hpp:289`, `src/ihat/circuit.hpp:33`, `src/pomfrit/redeem.hpp:75`.
 -/
@@ -195,7 +196,10 @@ theorem prgLeafProver_leafCost_zero {d sdLen comLen rowLen : ℕ}
   let openKeys := fun idx => if idx = chalToIdx delta then defaultSeed else keys idx
   ⟨iv, coms, dCorr, preMsg, openKeys⟩
 
-private theorem prgLeafProver_runWith_eq_map {d sdLen comLen rowLen : ℕ}
+/-- Running `prgLeafProver` from empty oracle tables against `voleithMemoize` samples a uniform
+challenge `delta` and pairs `prgLeafProofOfDelta` with an empty leaf trace and the single
+Fiat-Shamir entry `(prf.fsQuery stmt, delta)`. -/
+theorem prgLeafProver_runWith_eq_map {d sdLen comLen rowLen : ℕ}
     {Stmt Seed IV PreMsg Chal Wit : Type}
     [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
     [Fintype Chal] [Nonempty Chal]
@@ -581,8 +585,8 @@ cited equivocation result: conditional on two valid executions `(stmt₀, w₀, 
 `d_corr` (`hdCorrEq`), the key vectors must differ (`keys₀ ≠ keys₁`, forcing a PRG commitment
 collision; unsatisfiable for any injective `prgLeaf`) and every deterministic preimage-table seed
 extractor `extPre : coms → iv → idx → Seed` fails `Rel` with probability `1` on at least one of
-the two executions. Full post-challenge equivocation reductions ([BaumEtAl2026FAESTer],
-Definition 27, pp. 17–18, and Lemma 32, pp. 25–26) for extractors with `stmt` remain open under
+the two executions. Full post-challenge equivocation reductions ([BaumEtAl2026FAESTer], Figure 4,
+p. 17; Definition 27, p. 18; and Lemma 32, pp. 25–26) for extractors with `stmt` remain open under
 #7068 (#4987). -/
 theorem prgLeaf_preimage_extractor_fails {d sdLen comLen rowLen : ℕ}
     {Stmt Seed IV PreMsg Chal Wit : Type}

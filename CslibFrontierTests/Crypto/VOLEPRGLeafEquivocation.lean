@@ -109,6 +109,25 @@ example : prgPreimage (fun k iv i => (leaf false k iv i).com) false (0 : I) noKe
   intro k
   cases k <;> decide
 
+-- Under a recorded FS challenge, `prgLeafVerify` matches `prgVerifyAt` (accepting when the
+-- fabricated index 0 is hidden, rejecting when opened) and leaves both oracle logs unchanged.
+example (tr : LeafTrace 3 2 2 Bool Bool) :
+    ProbOracleComp.runWith voleithMemoize
+        (prgLeafVerify id (leaf false) id check missing.stmt
+          (prgResponseProof missing (fun _ => false))) (tr, [(missing, (0 : I))]) =
+      PMF.pure (true, tr, [(missing, (0 : I))]) ∧
+    ProbOracleComp.runWith voleithMemoize
+        (prgLeafVerify id (leaf false) id check missing.stmt
+          (prgResponseProof missing (fun _ => false))) (tr, [(missing, (1 : I))]) =
+      PMF.pure (false, tr, [(missing, (1 : I))]) := by
+  constructor
+  · rw [prgLeafVerify_at_recorded_challenge]
+    have h0 : prgVerifyAt (leaf false) id id check missing 0 (fun _ => false) = true := by decide
+    rw [h0]
+  · rw [prgLeafVerify_at_recorded_challenge]
+    have h1 : prgVerifyAt (leaf false) id id check missing 1 (fun _ => false) = false := by decide
+    rw [h1]
+
 -- Checking ambiguity only at the hidden index 1 would miss the two accepted openings at index 0.
 example : ¬prgAmbiguous (fun k iv i => (leaf true k iv i).com) true (1 : I) (tag false) ∧
     (prgLeafOpenRows id (leaf true) true (keys false) (request true).coms 1).isSome ∧
