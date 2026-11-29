@@ -505,17 +505,11 @@ end Bridges
 
 section Correctness
 
-private theorem nodup_of_pairwise_disjoint_nonempty {V : Type} :
-    ∀ {blocks : List (Finset V)},
-      (∀ b ∈ blocks, b.Nonempty) → blocks.Pairwise Disjoint → blocks.Nodup
-  | [], _, _ => List.nodup_nil
-  | b :: bs, hne, hp => by
-    obtain ⟨hpair, hrest⟩ := List.pairwise_cons.mp hp
-    refine List.nodup_cons.mpr ⟨fun hb => ?_, nodup_of_pairwise_disjoint_nonempty
-      (fun c hc => hne c (List.mem_cons_of_mem b hc)) hrest⟩
-    exact (Finset.not_disjoint_iff.mpr (by
-      obtain ⟨x, hx⟩ := hne b List.mem_cons_self
-      exact ⟨x, hx, hx⟩)) (hpair b hb)
+private theorem nodup_of_pairwise_disjoint_nonempty {V : Type} {blocks : List (Finset V)}
+    (hne : ∀ b ∈ blocks, b.Nonempty) (hp : blocks.Pairwise Disjoint) : blocks.Nodup :=
+  hp.imp_of_mem fun {a b} ha _ hd hab => by
+    subst b
+    exact (hne a ha).ne_empty ((Finset.disjoint_self_iff_empty a).mp hd)
 
 private structure BlockPart {V : Type} [DecidableEq V] [Fintype V]
     (blocks : List (Finset V)) : Prop where
