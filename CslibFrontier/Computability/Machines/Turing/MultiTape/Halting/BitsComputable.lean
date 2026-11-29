@@ -10,7 +10,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Comp
 public import Mathlib.Computability.Partrec
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable
@@ -61,12 +60,9 @@ private lemma poly_bitsToNat : ComputableInPolyTime bitsToNat encBits encNat := 
 private lemma poly_natToBits : ComputableInPolyTime natToBits encNat encBits := by
   have hbits : ComputableInPolyTime Nat.bits encNat encBits :=
     ComputableInPolyTime.of_eq fun _ ↦ rfl
-  have h1 : ComputableInPolyTime (fun l : List Bool ↦ l.reverse.tail.reverse) encBits encBits :=
-    ComputableInPolyTime.listToBits.comp
-      ((ComputableInPolyTime.listReverse encBool).comp
-        ((ComputableInPolyTime.listTail encBool).comp
-          ((ComputableInPolyTime.listReverse encBool).comp ComputableInPolyTime.bitsToList)))
-  exact (h1.comp hbits).of_enc_eq fun n ↦ by
+  exact (ComputableInPolyTime.bitsReverse.comp
+    (ComputableInPolyTime.bitsTail.comp
+      (ComputableInPolyTime.bitsReverse.comp hbits))).of_enc_eq fun n ↦ by
     simp [natToBits, List.tail_reverse]
 
 /-- Any function `f : α → β` whose encoded bitstring action is implemented by a Mathlib-`Computable`
