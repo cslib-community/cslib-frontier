@@ -2375,6 +2375,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Occurrence.ScopeReindex
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.EdgeDeletion
 public import CslibFrontier.Computability.Circuit.Quantum.Approximation
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Machine
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Tally
 public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.Basic
 public import CslibFrontier.Crypto.Primitives.ByteString.Blocks
