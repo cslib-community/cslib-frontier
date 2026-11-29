@@ -158,58 +158,56 @@ theorem IsEmbedding.exists_diskCuts_along_germs {P : PolygonalDrawing G} (h : P.
   refine ⟨cuts, fun d => ⟨n d.1 * endCut d,
     ⟨mul_pos (hp _) (hcut d).1,
       (mul_lt_mul_of_pos_left (hcut d).2 (hp _)).trans (hscale _)⟩, hcontact d⟩, ?_⟩
-  -- Rescale the time on each removed end portion to the unit segment parameter.
+  -- The radial segment is the image of the closed time segment cut off at this end.
   have hradial (d : G.Dart) :
-      (fun t : ℝ => (P.toContinuousDrawing.route d.1).extend
-        (Route.endTime d.2 (t * endCut d))) '' Icc 0 1 = cuts.radialSegment d := by
-    rw [ContinuousDrawing.DiskCuts.radialSegment, segment_eq_image_lineMap]
+      cuts.radialSegment d = (P.toContinuousDrawing.route d.1).extend ''
+        segment ℝ (Route.endTime d.2 0) (Route.endTime d.2 (endCut d)) := by
+    have htime (t : ℝ) :
+        AffineMap.lineMap (Route.endTime d.2 0) (Route.endTime d.2 (endCut d)) t =
+          Route.endTime d.2 (t * endCut d) := by
+      rcases d with ⟨e, b⟩
+      cases b <;> simp only [Route.endTime, ↓reduceIte, Bool.false_eq_true,
+        AffineMap.lineMap_apply_ring'] <;> ring
+    rw [ContinuousDrawing.DiskCuts.radialSegment, segment_eq_image_lineMap,
+      segment_eq_image_lineMap, Set.image_image]
     apply Set.image_congr
     intro t ht
     have hle : t * endCut d ≤ endCut d := mul_le_of_le_one_left (hcut d).1.le ht.2
-    rw [heval d ⟨mul_nonneg ht.1 (hcut d).1.le, hle.trans (hcut d).2.le⟩,
+    rw [htime, heval d ⟨mul_nonneg ht.1 (hcut d).1.le, hle.trans (hcut d).2.le⟩,
       PolygonalDrawing.toContinuousDrawing_vertex, AffineMap.lineMap_apply_module', hcontact,
       add_sub_cancel_left, smul_smul, add_comm]
     congr 2
     ring
-  rw [← P.toContinuousDrawing_support]
-  apply Subset.antisymm
-  · intro z hz
-    rcases hz with (hv | he) | hd
-    · exact Or.inl hv
-    · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp he
-      exact Or.inr (mem_iUnion.mpr ⟨e, t,
-        ⟨(cuts.start_mem e).1.le.trans ht.1, ht.2.trans (cuts.finish_mem e).2.le⟩, rfl⟩)
-    · obtain ⟨d, hd⟩ := mem_iUnion.mp hd
-      rw [← hradial d] at hd
-      obtain ⟨t, ht, rfl⟩ := hd
-      have hu : t * endCut d ∈ Icc 0 1 :=
-        ⟨mul_nonneg ht.1 (hcut d).1.le, (mul_le_of_le_one_left (hcut d).1.le ht.2).trans
-          (((hcut d).2.le.trans (hwindow d.1).2).trans (by norm_num))⟩
-      exact Or.inr (mem_iUnion.mpr ⟨d.1, _, Route.endTime_mem d.2 hu, rfl⟩)
-  · intro z hz
-    rcases hz with hv | he
-    · exact Or.inl (Or.inl hv)
-    obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp he
-    by_cases hlo : cuts.start e ≤ t
-    · by_cases hhi : t ≤ cuts.finish e
-      · exact Or.inl (Or.inr (mem_iUnion.mpr ⟨e, t, ⟨hlo, hhi⟩, rfl⟩))
-      · let d : G.Dart := (e, true)
-        have ha : (1 - t) / endCut d ∈ Icc (0 : ℝ) 1 :=
-          ⟨div_nonneg (sub_nonneg.mpr ht.2) (hcut d).1.le,
-            (div_le_one (hcut d).1).mpr (by change 1 - t ≤ 1 - cuts.finish e; linarith)⟩
-        apply Or.inr (mem_iUnion.mpr ⟨d, ?_⟩)
-        rw [← hradial d]
-        refine ⟨_, ha, ?_⟩
-        change (P.toContinuousDrawing.route e).extend (1 - ((1 - t) / endCut d * endCut d)) = _
-        rw [div_mul_cancel₀ _ (hcut d).1.ne', sub_sub_cancel]
-    · let d : G.Dart := (e, false)
-      have ha : t / endCut d ∈ Icc (0 : ℝ) 1 :=
-        ⟨div_nonneg ht.1 (hcut d).1.le,
-          (div_le_one (hcut d).1).mpr (le_of_lt (lt_of_not_ge hlo))⟩
-      apply Or.inr (mem_iUnion.mpr ⟨d, ?_⟩)
-      rw [← hradial d]
-      refine ⟨_, ha, ?_⟩
-      change (P.toContinuousDrawing.route e).extend (t / endCut d * endCut d) = _
-      rw [div_mul_cancel₀ _ (hcut d).1.ne']
+  have hstart (e : Fin G.edges.length) : cuts.radialSegment (e, false) =
+      (P.toContinuousDrawing.route e).extend '' Icc 0 (cuts.start e) := by
+    rw [hradial]
+    exact congrArg ((P.toContinuousDrawing.route e).extend '' ·)
+      (segment_eq_Icc (cuts.start_mem e).1.le)
+  have hfinish (e : Fin G.edges.length) : cuts.radialSegment (e, true) =
+      (P.toContinuousDrawing.route e).extend '' Icc (cuts.finish e) 1 := by
+    rw [hradial]
+    simp only [Route.endTime, endCut, ↓reduceIte, sub_zero, sub_sub_cancel,
+      segment_eq_Icc', min_eq_right (cuts.finish_mem e).2.le,
+      max_eq_left (cuts.finish_mem e).2.le]
+  rw [← P.toContinuousDrawing_support, ContinuousDrawing.DiskCuts.support,
+    ContinuousDrawing.support, iUnion_prod']
+  have hends (e : Fin G.edges.length) : (⋃ b : Bool, cuts.radialSegment (e, b)) =
+      cuts.radialSegment (e, true) ∪ cuts.radialSegment (e, false) := iSup_bool_eq
+  simp only [hends, hstart, hfinish]
+  rw [union_assoc, ← iUnion_union_distrib]
+  congr 1
+  apply iUnion_congr
+  intro e
+  let f := (P.toContinuousDrawing.route e).extend
+  calc
+    cuts.trimmed e ∪ (f '' Icc (cuts.finish e) 1 ∪ f '' Icc 0 (cuts.start e)) =
+        (f '' Icc 0 (cuts.start e) ∪ cuts.trimmed e) ∪ f '' Icc (cuts.finish e) 1 := by ac_rfl
+    _ = f '' Icc 0 1 := by
+      change (f '' Icc 0 (cuts.start e) ∪ f '' Icc (cuts.start e) (cuts.finish e)) ∪
+        f '' Icc (cuts.finish e) 1 = f '' Icc 0 1
+      rw [← image_union, ← image_union,
+        Icc_union_Icc_eq_Icc (cuts.start_mem e).1.le (cuts.trimmedTime_lt e).le,
+        Icc_union_Icc_eq_Icc ((cuts.start_mem e).1.le.trans (cuts.trimmedTime_lt e).le)
+          (cuts.finish_mem e).2.le]
 
 end Cslib.Complexity.Graph.PolygonalDrawing
