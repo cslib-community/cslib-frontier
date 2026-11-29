@@ -244,21 +244,21 @@ theorem uniform_discrepancy_le_half {H : ι → α → Bool}
   by_cases h4 : 4 ≤ S.card
   · have hsq_eq : (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (∑ a ∈ S, boolSign (H i a)) ^ 2 =
         (S.card : ℝ) := by
-      have hexp (i : ι) : (∑ a ∈ S, boolSign (H i a)) ^ 2 =
-          ∑ a ∈ S, ∑ b ∈ S, boolSign (H i a) * boolSign (H i b) := by
-        rw [sq, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun a _ => Finset.mul_sum _ _ _
-      simp_rw [hexp]
-      rw [Finset.sum_comm]
-      have hinner (a : α) (ha : a ∈ S) :
-          ∑ i : ι, ∑ b ∈ S, boolSign (H i a) * boolSign (H i b) = (Fintype.card ι : ℝ) := by
-        rw [Finset.sum_comm, Finset.sum_eq_single a]
-        · simp_rw [← sq, boolSign_sq, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-        · intro b _ hba
-          exact sum_boolSign_mul_eq_zero hH hba.symm
-        · intro hna; exact absurd ha hna
-      rw [Finset.sum_congr rfl hinner, Finset.sum_const, nsmul_eq_mul]
-      field_simp [hcard_pos.ne']
+      have : Nonempty S := hSne.coe_sort
+      have hH_sub : IsPairwiseIndependentHash (fun i (x : S) => H i x.val) :=
+        ⟨fun x y => hH.dens_filter_apply_eq x.val y,
+          fun hne y₁ y₂ =>
+            hH.dens_filter_apply_eq_and_apply_eq (Subtype.val_injective.ne hne) y₁ y₂⟩
+      have h1 := expect_sq_weighted_sign_sum hH_sub (fun _ => (1 : ℝ))
+      have hL (i : ι) : (∑ x : S, (1 : ℝ) * (if H i x.val = true then (-1 : ℝ) else 1)) =
+          ∑ a ∈ S, boolSign (H i a) := by
+        simp only [one_mul, boolSign]
+        exact Finset.sum_coe_sort S fun a => if H i a = true then (-1 : ℝ) else 1
+      have hR : (∑ _x : S, (1 : ℝ) ^ 2) = (S.card : ℝ) := by
+        simp only [one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_coe,
+          nsmul_eq_mul, mul_one]
+      simp_rw [hL] at h1
+      rwa [hR] at h1
     have hcs : (∑ i : ι, |∑ a ∈ S, boolSign (H i a)|) ^ 2 ≤
         (Fintype.card ι : ℝ) * ∑ i : ι, (∑ a ∈ S, boolSign (H i a)) ^ 2 := by
       have h := sq_sum_le_card_mul_sum_sq_univ (fun i : ι => |∑ a ∈ S, boolSign (H i a)|)
