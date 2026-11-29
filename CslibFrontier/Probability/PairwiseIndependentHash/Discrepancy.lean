@@ -13,8 +13,6 @@ public import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 
-import Mathlib.Data.Finset.Sort
-import Mathlib.Order.PiLex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -22,10 +20,10 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Pairwise-Independent Hash Discrepancy and Lexicographic Midpoint Bound
+# Pairwise-Independent Hash Discrepancy Bounds
 
-This module provides discrete probabilistic and combinatorial bounds for pairwise-independent
-Boolean hash families and convex integer point sets:
+This module provides discrete probabilistic discrepancy bounds for pairwise-independent
+Boolean hash families:
 
 * Exact second moment of signed sums under a pairwise-independent Boolean hash family
   (`expect_sq_weighted_sign_sum`), exact weighted discrepancy when a single weight is at least
@@ -33,15 +31,6 @@ Boolean hash families and convex integer point sets:
   `|S| ≥ 2` (`uniform_discrepancy_le_half`), and the sharp three-case weighted discrepancy bound
   `≤ 2 / 3` whenever every probability weight is at most `2 / 3`
   (`weighted_discrepancy_le_two_thirds`).
-* A lexicographic midpoint parity bound on finite integer point sets closed under dyadic
-  convex combinations: every modulo-2 parity class has cardinality at most `(F.card + 1) / 2`
-  (`lex_midpoint_int_bound`).
-* The exact `L¹` total variation distance formula between two measures defined by measurable
-
-## Main definitions
-
-* `Cslib.Probability.intParity`: coordinatewise modulo-2 parity of
-  an integer vector.
 
 ## Main results
 
@@ -441,179 +430,5 @@ theorem weighted_discrepancy_le_two_thirds [Fintype α] [Nonempty α] {H : ι �
       nlinarith
 
 end PairwiseDiscrepancy
-
-/-! ### 2. Lexicographic Midpoint Bound on Convex Integer Point Sets -/
-
-section LexMidpoint
-
-/-- Parity vector `z ∈ Boolⁿ` of an integer vector `c : Fin n → ℤ`. -/
-def intParity {n : ℕ} (c : Fin n → ℤ) : Fin n → Bool :=
-  fun i => decide (c i % 2 ≠ 0)
-
-theorem intParity_apply {n : ℕ} (c : Fin n → ℤ) (i : Fin n) :
-    intParity c i = decide (c i % 2 ≠ 0) := by rfl
-
-/-- Lexicographic midpoint bound on integer coordinates: if `F : Finset (Fin n → ℤ)` is closed
-under dyadic convex combinations `(1 - 2^{-k}) a + 2^{-k} b` that land in `ℤⁿ`, then for every
-parity class `z : Fin n → Bool`, `2 * #{c ∈ F | intParity c = z} ≤ F.card + 1`. -/
-theorem lex_midpoint_int_bound {n : ℕ} {F : Finset (Fin n → ℤ)}
-    (hconv : ∀ a ∈ F, ∀ b ∈ F, ∀ k : ℕ, 1 ≤ k →
-      (∀ i, (2 ^ k : ℤ) ∣ (b i - a i)) →
-      (fun i => a i + (b i - a i) / (2 ^ k : ℤ)) ∈ F)
-    (z : Fin n → Bool) :
-    2 * (F.filter fun c => intParity c = z).card ≤ F.card + 1 := by
-  classical
-  let A : Finset (Fin n → ℤ) := F.filter fun c => intParity c = z
-  let B : Finset (Fin n → ℤ) := F \ A
-  have hAB : A.card + B.card = F.card := by
-    have hsub : A ⊆ F := Finset.filter_subset _ _
-    have := Finset.card_sdiff_add_card_eq_card hsub
-    linarith
-  let ALex : Finset (Lex (Fin n → ℤ)) := A.image toLex
-  have hALex_card : ALex.card = A.card :=
-    Finset.card_image_of_injective A toLex.injective
-  let L : List (Lex (Fin n → ℤ)) := ALex.sort (· ≤ ·)
-  have hL_len : L.length = A.card := by
-    rw [Finset.length_sort, hALex_card]
-  have hL_le : L.Pairwise (· ≤ ·) := ALex.pairwise_sort (· ≤ ·)
-  have hL_nodup : L.Nodup := ALex.sort_nodup (· ≤ ·)
-  have hL_lt (j₁ j₂ : Fin L.length) (h12 : j₁.val < j₂.val) : L.get j₁ < L.get j₂ := by
-    have hle := List.pairwise_iff_get.mp hL_le j₁ j₂ h12
-    have hne := List.pairwise_iff_get.mp hL_nodup j₁ j₂ h12
-    exact lt_of_le_of_ne hle hne
-  have hL_mem (j : Fin L.length) : ofLex (L.get j) ∈ A := by
-    have hm : L.get j ∈ ALex := (Finset.mem_sort (· ≤ ·)).mp (List.get_mem L j)
-    rcases Finset.mem_image.mp hm with ⟨v, hvA, hvEq⟩
-    rw [← hvEq]
-    exact hvA
-  have hmid_exists (j : ℕ) (hj : j + 1 < L.length) :
-      ∃ m ∈ B, L.get ⟨j, by omega⟩ < toLex m ∧ toLex m < L.get ⟨j + 1, hj⟩ := by
-    let j0 : Fin L.length := ⟨j, by omega⟩
-    let j1 : Fin L.length := ⟨j + 1, hj⟩
-    let a : Fin n → ℤ := ofLex (L.get j0)
-    let b : Fin n → ℤ := ofLex (L.get j1)
-    have haA : a ∈ A := hL_mem j0
-    have hbA : b ∈ A := hL_mem j1
-    have hlt : toLex a < toLex b := hL_lt j0 j1 (Nat.lt_succ_self j)
-    have hab_ne : a ≠ b := fun h => ne_of_lt hlt (congrArg toLex h)
-    have heven (i : Fin n) : (2 : ℤ) ∣ (b i - a i) := by
-      have ha_z : intParity a i = z i := congrFun (Finset.mem_filter.mp haA).2 i
-      have hb_z : intParity b i = z i := congrFun (Finset.mem_filter.mp hbA).2 i
-      have hpar : decide (a i % 2 ≠ 0) = decide (b i % 2 ≠ 0) := ha_z.trans hb_z.symm
-      by_cases ha2 : a i % 2 = 0 <;> by_cases hb2 : b i % 2 = 0 <;>
-        simp [ha2, hb2] at hpar <;> omega
-    have hex_not_dvd : ∃ k : ℕ, ¬ ∀ i : Fin n, (2 ^ (k + 1) : ℤ) ∣ (b i - a i) := by
-      have hne_coord : ∃ i : Fin n, b i - a i ≠ 0 := by
-        by_contra hall
-        push Not at hall
-        apply hab_ne
-        funext i
-        linarith [hall i]
-      obtain ⟨i₀, hi₀⟩ := hne_coord
-      refine ⟨(b i₀ - a i₀).natAbs, fun hall => ?_⟩
-      have hdvd_nat : 2 ^ ((b i₀ - a i₀).natAbs + 1) ∣ (b i₀ - a i₀).natAbs := by
-        have h1 : ((2 ^ ((b i₀ - a i₀).natAbs + 1) : ℕ) : ℤ) ∣ (b i₀ - a i₀) := by
-          simpa using hall i₀
-        exact Int.natCast_dvd.mp h1
-      have hle : 2 ^ ((b i₀ - a i₀).natAbs + 1) ≤ (b i₀ - a i₀).natAbs :=
-        Nat.le_of_dvd (Int.natAbs_pos.mpr hi₀) hdvd_nat
-      have hlt2 : (b i₀ - a i₀).natAbs < 2 ^ ((b i₀ - a i₀).natAbs + 1) := by
-        have h1 := Nat.lt_two_pow_self (n := (b i₀ - a i₀).natAbs)
-        have h2 : 2 ^ (b i₀ - a i₀).natAbs ≤ 2 ^ ((b i₀ - a i₀).natAbs + 1) :=
-          Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _)
-        omega
-      omega
-    let k : ℕ := Nat.find hex_not_dvd
-    have hk_not : ¬ ∀ i : Fin n, (2 ^ (k + 1) : ℤ) ∣ (b i - a i) := Nat.find_spec hex_not_dvd
-    have hk_pos : 1 ≤ k := by
-      by_contra hk0
-      have hkz : k = 0 := by omega
-      rw [hkz] at hk_not
-      exact hk_not fun i => by simpa using heven i
-    have hk_dvd : ∀ i : Fin n, (2 ^ k : ℤ) ∣ (b i - a i) := by
-      have hkprev : k - 1 < k := by omega
-      have h := Nat.find_min hex_not_dvd hkprev
-      push Not at h
-      have heq : k - 1 + 1 = k := by omega
-      simpa only [heq] using h
-    let m : Fin n → ℤ := fun i => a i + (b i - a i) / (2 ^ k : ℤ)
-    have hmF : m ∈ F := hconv a (Finset.mem_filter.mp haA).1 b (Finset.mem_filter.mp hbA).1
-      k hk_pos hk_dvd
-    have hm_notA : m ∉ A := by
-      intro hmA
-      apply hk_not
-      intro i
-      have ha_z : intParity a i = z i := congrFun (Finset.mem_filter.mp haA).2 i
-      have hm_z : intParity m i = z i := congrFun (Finset.mem_filter.mp hmA).2 i
-      have hpar : decide (a i % 2 ≠ 0) = decide (m i % 2 ≠ 0) := ha_z.trans hm_z.symm
-      have heven_u : (2 : ℤ) ∣ (b i - a i) / (2 ^ k : ℤ) := by
-        dsimp only [m] at hpar
-        by_cases ha2 : a i % 2 = 0 <;> by_cases hm2 : (a i + (b i - a i) / (2 ^ k : ℤ)) % 2 = 0 <;>
-          simp [ha2, hm2] at hpar <;> omega
-      obtain ⟨q, hq⟩ := hk_dvd i
-      obtain ⟨r, hr⟩ := heven_u
-      have h2k_ne : (2 ^ k : ℤ) ≠ 0 := by positivity
-      have hq_eq : (b i - a i) / (2 ^ k : ℤ) = q := by rw [hq, Int.mul_ediv_cancel_left _ h2k_ne]
-      rw [hq_eq] at hr
-      refine ⟨r, ?_⟩
-      rw [hq, hr, pow_succ]
-      ring
-    have hpow_ge2 : (2 : ℤ) ≤ (2 ^ k : ℤ) := by
-      have : 2 ^ 1 ≤ 2 ^ k := Nat.pow_le_pow_right (by norm_num) hk_pos
-      exact_mod_cast this
-    obtain ⟨i₀, hi_eq, hi_lt⟩ := hlt
-    have hi_lt' : a i₀ < b i₀ := hi_lt
-    have hlt_am : toLex a < toLex m := by
-      refine ⟨i₀, fun j hj => ?_, ?_⟩
-      · have heq_j : a j = b j := hi_eq j hj
-        simp [m, heq_j]
-      · change a i₀ < m i₀
-        obtain ⟨q, hq⟩ := hk_dvd i₀
-        have h2k_pos : (0 : ℤ) < 2 ^ k := by positivity
-        have hq_pos : 0 < q := by nlinarith
-        have hdiv : (b i₀ - a i₀) / (2 ^ k : ℤ) = q := by
-          rw [hq, Int.mul_ediv_cancel_left _ h2k_pos.ne']
-        dsimp only [m]
-        linarith
-    have hlt_mb : toLex m < toLex b := by
-      refine ⟨i₀, fun j hj => ?_, ?_⟩
-      · have heq_j : a j = b j := hi_eq j hj
-        simp [m, heq_j]
-      · change m i₀ < b i₀
-        obtain ⟨q, hq⟩ := hk_dvd i₀
-        have h2k_pos : (0 : ℤ) < 2 ^ k := by positivity
-        have hq_pos : 0 < q := by nlinarith
-        have hdiv : (b i₀ - a i₀) / (2 ^ k : ℤ) = q := by
-          rw [hq, Int.mul_ediv_cancel_left _ h2k_pos.ne']
-        dsimp only [m]
-        nlinarith
-    exact ⟨m, Finset.mem_sdiff.mpr ⟨hmF, hm_notA⟩, hlt_am, hlt_mb⟩
-  let mid : Fin (L.length - 1) → Fin n → ℤ := fun j => (hmid_exists j.val (by omega)).choose
-  have hmid_mem (j : Fin (L.length - 1)) : mid j ∈ B := (hmid_exists j.val (by omega)).choose_spec.1
-  have hmid_inj : Function.Injective mid := by
-    intro j₁ j₂ hEq
-    by_contra hne
-    have hlt_ord (u v : Fin (L.length - 1)) (huv : u.val < v.val) :
-      toLex (mid u) < toLex (mid v) := by
-      have hu := (hmid_exists u.val (by omega)).choose_spec.2.2
-      have hv := (hmid_exists v.val (by omega)).choose_spec.2.1
-      have hmid_le : L.get ⟨u.val + 1, by omega⟩ ≤ L.get ⟨v.val, by omega⟩ := by
-        by_cases heq_idx : u.val + 1 = v.val
-        · exact le_of_eq (congrArg L.get (Fin.ext heq_idx))
-        · exact le_of_lt (hL_lt ⟨u.val + 1, by omega⟩ ⟨v.val, by omega⟩ (by dsimp; omega))
-      exact lt_of_lt_of_le hu (le_trans hmid_le hv.le)
-    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with hlt | hgt
-    · exact ne_of_lt (hlt_ord j₁ j₂ hlt) (congrArg toLex hEq)
-    · exact ne_of_lt (hlt_ord j₂ j₁ hgt) (congrArg toLex hEq.symm)
-  have hcard_le : L.length - 1 ≤ B.card := by
-    calc
-      L.length - 1 = (Finset.univ : Finset (Fin (L.length - 1))).card := by simp
-      _ = (Finset.univ.image mid).card := (Finset.card_image_of_injective _ hmid_inj).symm
-      _ ≤ B.card := Finset.card_le_card (Finset.image_subset_iff.mpr fun j _ => hmid_mem j)
-  rw [hL_len] at hcard_le
-  dsimp only [A] at hAB hcard_le
-  omega
-
-end LexMidpoint
 
 end Cslib.Probability
