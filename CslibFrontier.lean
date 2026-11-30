@@ -1090,6 +1090,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.B
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.Seeded
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
+public import CslibFrontier.Foundations.Analysis.HadamardPowerSeries
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpStep
 public import CslibFrontier.Logics.Propositional.CSP.Table.CyclicDifference
 public import CslibFrontier.Computability.Kolmogorov.MartinLof
