@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Normed.Module.FiniteDimension
 public import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Normed.Operator.BoundedLinearMaps
+import Mathlib.Analysis.Normed.Module.RCLike.Basic
 
 /-!
 # Positive definite bilinear forms are coercive in finite dimension
@@ -19,6 +20,10 @@ On a finite-dimensional real normed space, a continuous bilinear form `B` with `
 every `v ≠ 0` is coercive (`isCoercive_of_forall_pos`): some `C > 0` has `C ‖u‖ ‖u‖ ≤ B u u` for
 every `u`. The constant is the minimum of `v ↦ B v v` on the unit sphere, which is compact. No
 inner product is used, and the norm is arbitrary.
+
+This is coercivity of a bilinear form in the sense of Mathlib's `IsCoercive` (as in the Lax-Milgram
+theorem), not the coercivity of an objective with compact sublevel sets used in
+`CslibFrontier/Foundations/Analysis/CoerciveMinimum.lean`.
 
 ## Main results
 
@@ -50,7 +55,8 @@ theorem isCoercive_of_forall_pos [FiniteDimensional ℝ E] {B : E →L[ℝ] E �
   · simp
   have hn : 0 < ‖u‖ := norm_pos_iff.2 hu
   have hw : ‖u‖⁻¹ • u ∈ sphere (0 : E) 1 := by
-    rw [mem_sphere_zero_iff_norm, norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ hn.ne']
+    rw [mem_sphere_zero_iff_norm]
+    exact norm_smul_inv_norm (𝕜 := ℝ) hu
   have hle : B v₀ v₀ ≤ B (‖u‖⁻¹ • u) (‖u‖⁻¹ • u) := isMinOn_iff.1 hmin _ hw
   have hscale : B (‖u‖⁻¹ • u) (‖u‖⁻¹ • u) = ‖u‖⁻¹ * ‖u‖⁻¹ * B u u := by
     simp only [map_smul, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul]

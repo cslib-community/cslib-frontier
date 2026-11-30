@@ -68,7 +68,7 @@ public section
 
 namespace Cslib.MachineLearning
 
-open MeasureTheory Filter Topology Module Metric Asymptotics
+open MeasureTheory Filter Topology Module Metric
 open scoped ENNReal
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
