@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.List.FoldMax
+import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
 # Coefficient Bit-Size and Dyadic Endpoint Bounds for Real-Root Isolation
@@ -66,30 +68,17 @@ open Polynomial
 @[expose] def coeffBitBound (cs : List ℚ) : ℕ :=
   cs.foldl (fun acc q => max acc (max (Int.natAbs q.num).size q.den.size)) 0
 
-private theorem foldl_coeffBitBound_ge (cs : List ℚ) (init : ℕ) :
-    init ≤ cs.foldl (fun acc q => max acc (max (Int.natAbs q.num).size q.den.size)) init := by
-  induction cs generalizing init with
-  | nil => exact le_rfl
-  | cons q qs ih => exact (le_max_left _ _).trans (ih _)
-
 /-- Every coefficient list `cs` satisfies `HasCoeffBitBound (coeffBitBound cs) cs`. -/
 theorem hasCoeffBitBound_coeffBitBound (cs : List ℚ) :
     HasCoeffBitBound (coeffBitBound cs) cs := by
-  suffices ∀ (init : ℕ), ∀ q ∈ cs,
-      let M := cs.foldl (fun acc r => max acc (max (Int.natAbs r.num).size r.den.size)) init
-      Int.natAbs q.num ≤ 2 ^ M ∧ q.den ≤ 2 ^ M from this 0
-  induction cs with
-  | nil => simp
-  | cons a as ih =>
-    rintro init q hq
-    rcases List.mem_cons.mp hq with rfl | hmem
-    · have hle := (le_max_right init (max (Int.natAbs q.num).size q.den.size)).trans
-        (foldl_coeffBitBound_ge as _)
-      have hpow {n : ℕ} (h : n.size ≤ max (Int.natAbs q.num).size q.den.size) :
-          n ≤ 2 ^ (q :: as).foldl (fun acc r => max acc (max r.num.natAbs.size r.den.size)) init :=
-        (Nat.lt_size_self n).le.trans (Nat.pow_le_pow_right zero_lt_two (h.trans hle))
-      exact ⟨hpow (le_max_left _ _), hpow (le_max_right _ _)⟩
-    · exact ih _ q hmem
+  intro q hq
+  have hmax : max q.num.natAbs.size q.den.size ≤ coeffBitBound cs := by
+    simpa only [coeffBitBound, List.foldl_map] using
+      List.mem_le_foldl_max (a := 0)
+        (List.mem_map_of_mem (f := fun r : ℚ => max r.num.natAbs.size r.den.size) hq)
+  have hpow {n : ℕ} (hn : n.size ≤ coeffBitBound cs) : n ≤ 2 ^ coeffBitBound cs :=
+    (Nat.lt_size_self n).le.trans (Nat.pow_le_pow_right zero_lt_two hn)
+  exact ⟨hpow ((le_max_left _ _).trans hmax), hpow ((le_max_right _ _).trans hmax)⟩
 
 /-- `HasCoeffBitBound B` is preserved by `CoeffList.trim`. -/
 theorem HasCoeffBitBound.trim {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
@@ -98,18 +87,17 @@ theorem HasCoeffBitBound.trim {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B
 
 private theorem maxAbsList_le_two_pow {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     maxAbsList cs ≤ (2 : ℚ) ^ B := by
-  induction cs with
-  | nil => simp only [maxAbsList]; positivity
-  | cons q qs ih =>
-    simp only [maxAbsList]
-    refine max_le ?_ (ih fun r hr => hB r (List.mem_cons_of_mem q hr))
-    calc |q|
-        = |(q.num : ℚ) / (q.den : ℚ)| := by rw [Rat.num_div_den]
-      _ = (Int.natAbs q.num : ℚ) / q.den := by
-          rw [abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast, Nat.abs_cast]
-      _ ≤ (Int.natAbs q.num : ℚ) :=
-          div_le_self (Nat.cast_nonneg _) (Nat.one_le_cast.mpr q.den_pos)
-      _ ≤ (2 : ℚ) ^ B := by simpa using (Nat.cast_le (α := ℚ)).mpr (hB q List.mem_cons_self).1
+  rw [maxAbsList_eq_foldl]
+  apply List.foldl_max_le (by positivity)
+  rw [List.forall_mem_map]
+  intro q hq
+  calc |q|
+      = |(q.num : ℚ) / (q.den : ℚ)| := by rw [Rat.num_div_den]
+    _ = (Int.natAbs q.num : ℚ) / q.den := by
+        rw [abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast, Nat.abs_cast]
+    _ ≤ (Int.natAbs q.num : ℚ) :=
+        div_le_self (Nat.cast_nonneg _) (Nat.one_le_cast.mpr q.den_pos)
+    _ ≤ (2 : ℚ) ^ B := by simpa using (Nat.cast_le (α := ℚ)).mpr (hB q hq).1
 
 /-- Upper bound `cauchyBoundNat cs ≤ 2 ^ (2 * B) + 2` under `HasCoeffBitBound B cs`. -/
 theorem cauchyBoundNat_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
@@ -189,21 +177,6 @@ theorem lcmDens_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound 
             (ih fun r hr => hB r (List.mem_cons_of_mem q hr))
       _ = 2 ^ ((qs.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
 
-private theorem foldl_sqNorm_le_of_bound (ns : List ℤ) (M acc : ℕ)
-    (hM : ∀ z ∈ ns, Int.natAbs z ≤ M) :
-    ns.foldl (fun s a => s + Int.natAbs a ^ 2) acc ≤ acc + ns.length * M ^ 2 := by
-  induction ns generalizing acc with
-  | nil => simp
-  | cons a ns ih =>
-    simp only [List.foldl_cons, List.length_cons]
-    have ha : Int.natAbs a ^ 2 ≤ M ^ 2 :=
-      Nat.pow_le_pow_left (hM a List.mem_cons_self) 2
-    calc ns.foldl (fun s b => s + Int.natAbs b ^ 2) (acc + Int.natAbs a ^ 2)
-        ≤ (acc + Int.natAbs a ^ 2) + ns.length * M ^ 2 :=
-          ih (acc + Int.natAbs a ^ 2) fun z hz => hM z (List.mem_cons_of_mem a hz)
-      _ ≤ acc + M ^ 2 + ns.length * M ^ 2 := by omega
-      _ = acc + (ns.length + 1) * M ^ 2 := by ring
-
 /-- Upper bound on cleared-denominator `sqNormList` under `HasCoeffBitBound B cs`. -/
 theorem sqNormList_clearDenoms_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     sqNormList (Prod.snd (clearDenomsList (CoeffList.trim cs))) ≤
@@ -225,8 +198,10 @@ theorem sqNormList_clearDenoms_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : Ha
       _ = 2 ^ ((cs.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
   have h4 : (2 ^ ((cs.length + 1) * B)) ^ 2 = 4 ^ ((cs.length + 1) * B) := pow_right_comm 2 _ 2
   have hsq : sqNormList ns ≤ t.length * 4 ^ ((cs.length + 1) * B) := by
-    simpa only [sqNormList, zero_add, h4, ns, clearDenomsList, List.length_map]
-      using foldl_sqNorm_le_of_bound ns (2 ^ ((cs.length + 1) * B)) 0 hns_bound
+    rw [sqNormList, ← List.foldl_map, ← List.sum_eq_foldl]
+    simpa only [h4, ns, clearDenomsList, List.length_map, Nat.nsmul_eq_mul] using
+      List.sum_le_length_nsmul (ns.map fun a => a.natAbs ^ 2) ((2 ^ ((cs.length + 1) * B)) ^ 2)
+        (List.forall_mem_map.2 fun a ha => Nat.pow_le_pow_left (hns_bound a ha) 2)
   exact hsq.trans (Nat.mul_le_mul_right _ ht_len)
 
 /-- Logarithmic bound on `sqNormList (clearDenomsList (CoeffList.trim cs)).2`

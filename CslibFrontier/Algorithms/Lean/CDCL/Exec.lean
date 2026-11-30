@@ -81,8 +81,8 @@ on arrays has a representation lemma (`Cslib.Algorithms.Lean.CDCL.Exec.toL_propa
 Every move other than Restart and Forget is a Basic DPLL step, or Backjump followed by Learn, of
 the abstract system, and so lowers its rank (`Cslib.Algorithms.Lean.CDCL.rank`); Forget keeps it.
 Every learned clause enters the certificate as one RUP step whose hints are proved to propagate to
-a conflict, so the checker accepts the certificate by construction, with no check at run time
-(`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
+a conflict, so the LRUP checker accepts the certificate by construction, with no check at run time
+(`Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`).
 
 **Scope.** `Exec` does not choose decisions: the solver with watched literals chooses them
 (`Cslib.Algorithms.Lean.CDCL.Activity`).
@@ -511,16 +511,9 @@ theorem mem_lits_cons {e : Entry} {M : Trail} {y : Literal ℕ} :
 /-- On a trail assigning each variable once, a literal is determined by its variable. -/
 theorem eq_of_mem_lits {M : Trail} (hM : (Trail.vars M).Nodup) {a b : Literal ℕ}
     (ha : a ∈ Trail.lits M) (hb : b ∈ Trail.lits M) (h : a.1 = b.1) : a = b := by
-  induction M with
-  | nil => simp [Trail.lits] at ha
-  | cons e M ih =>
-    simp only [Trail.vars, List.map_cons, List.nodup_cons] at hM
-    rw [mem_lits_cons] at ha hb
-    rcases ha with rfl | ha <;> rcases hb with rfl | hb
-    · rfl
-    · exact absurd (by rw [show e.var = b.1 from h]; exact Trail.mem_vars_of_mem_lits hb) hM.1
-    · exact absurd (by rw [show e.var = a.1 from h.symm]; exact Trail.mem_vars_of_mem_lits ha) hM.1
-    · exact ih hM.2 ha hb
+  have hvars : ((Trail.lits M).map Prod.fst).Nodup := by
+    simpa only [Trail.lits, Trail.vars, List.map_map, Function.comp_def, Entry.var] using hM
+  exact List.inj_on_of_nodup_map hvars ha hb h
 
 /-! ### Conflict analysis with marks -/
 
@@ -1542,7 +1535,7 @@ structure ExecL.Inv (S : ExecL φ) : Prop where
 /-- The initial state: the empty trail, the clauses of `φ` with their numbers, and the empty log. -/
 def ExecL.init (φ : CNF ℕ) : ExecL φ := ⟨[], φ.lratDB, LRATLog.init φ⟩
 
-/-- In the numbering of `checkLRAT`, each number names its own clause. -/
+/-- In the numbering of `checkLRUP`, each number names its own clause. -/
 theorem find?_zipIdx_map {e : ℕ × Clause ℕ} :
     ∀ (φ : CNF ℕ) (n : ℕ), e ∈ (φ.zipIdx n).map (fun p => (p.2 + 1, p.1)) →
       ((φ.zipIdx n).map (fun p => (p.2 + 1, p.1))).find? (·.1 == e.1) = some e

@@ -13,6 +13,7 @@ public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import Mathlib.Data.Finset.Piecewise
 public import Mathlib.Logic.Relation
 public import Mathlib.Order.Bounds.Defs
+import Cslib.Foundations.Relation.Preserves
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Logic.Function.Iterate
 import Mathlib.Tactic.FieldSimp
@@ -391,11 +392,9 @@ private theorem subset_of_isWilling_of_validPruning {ξ : CostSharingScheme A}
 private theorem subset_of_isWilling_reflTransGen {ξ : CostSharingScheme A}
     (hcm : ξ.IsCrossMonotone) {b : A → ℝ} {W S₀ Q : Finset A}
     (hW : ξ.IsWilling b W) (hWS₀ : W ⊆ S₀)
-    (hpath : Relation.ReflTransGen (ξ.ValidPruningStep b) S₀ Q) :
-    W ⊆ Q := by
-  induction hpath with
-  | refl => exact hWS₀
-  | tail _ hstep ih => exact subset_of_isWilling_of_validPruning hcm hW ih hstep
+    (hpath : Relation.ReflTransGen (ξ.ValidPruningStep b) S₀ Q) : W ⊆ Q :=
+  (Relation.preserves_reflTransGen_iff (r := ξ.ValidPruningStep b) (P := (W ⊆ ·))).mpr
+    (fun _ _ hstep hWS => subset_of_isWilling_of_validPruning hcm hW hWS hstep) hpath hWS₀
 
 /-- **Proposition 15.15** ([JainMahdian2007], p. 393): if `ξ` is cross-monotone, `moulinServiced ξ
 b` is the unique largest coalition `S` satisfying `∀ i ∈ S, ξ.share S i ≤ b i`. -/
@@ -663,7 +662,7 @@ private noncomputable def nextFreezeDelta (G : CostSharingGame A) (T F : Finset 
     (hne : (T \ F).Nonempty) (α : A → ℝ) : ℝ :=
   ((T.powerset.filter (fun S => (S \ F).Nonempty)).attach).inf'
     (nonempty_attach_activeSubsets hne)
-    (fun x => (G.cost x.1 - ∑ j ∈ x.1, α j) / ((x.1 \ F).card : ℝ))
+    (fun x => (G.cost x.val - ∑ j ∈ x.val, α j) / ((x.val \ F).card : ℝ))
 
 private theorem nextFreezeDelta_le (G : CostSharingGame A) {T F S : Finset A}
     (hne : (T \ F).Nonempty) (α : A → ℝ) (hST : S ⊆ T) (hSF : (S \ F).Nonempty) :
@@ -672,7 +671,7 @@ private theorem nextFreezeDelta_le (G : CostSharingGame A) {T F S : Finset A}
     Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hST, hSF⟩
   exact Finset.inf'_le
     (fun x : {S // S ∈ T.powerset.filter (fun S => (S \ F).Nonempty)} =>
-      (G.cost x.1 - ∑ j ∈ x.1, α j) / ((x.1 \ F).card : ℝ))
+      (G.cost x.val - ∑ j ∈ x.val, α j) / ((x.val \ F).card : ℝ))
     (Finset.mem_attach _ ⟨S, hmem⟩)
 
 /-- Raising the unfrozen shares `S \ F` of a core-feasible `α` by `nextFreezeDelta` keeps the
@@ -825,7 +824,7 @@ private theorem waterFilling_step {G : CostSharingGame A} {T : Finset A} {α : A
   obtain ⟨⟨SStar, hSStar_mem⟩, _, hδ_eq⟩ :=
     Finset.exists_mem_eq_inf' (nonempty_attach_activeSubsets hne)
       (fun x : {S // S ∈ T.powerset.filter (fun S => (S \ F).Nonempty)} =>
-        (G.cost x.1 - ∑ j ∈ x.1, α j) / ((x.1 \ F).card : ℝ))
+        (G.cost x.val - ∑ j ∈ x.val, α j) / ((x.val \ F).card : ℝ))
   have hδ_val : δ = (G.cost SStar - ∑ j ∈ SStar, α j) / ((SStar \ F).card : ℝ) := hδ_eq
   obtain ⟨hSStar_T, hSStar_SF⟩ := Finset.mem_filter.1 hSStar_mem
   rw [Finset.mem_powerset] at hSStar_T

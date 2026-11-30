@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -185,10 +186,9 @@ theorem ExecSteps.bounded {B : Basis} {r_ds k_init : ℕ}
   induction h with
   | nil _ => exact hbdd
   | cons hstep _ ih =>
-    refine ih fun q_seq hq_seq => ?_
-    obtain ⟨t, ht, hq_map⟩ := (PMF.mem_support_bind_iff ..).mp hq_seq
-    obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq_map
-    exact ((hstep t ht).2.2.2.2 q hq).1
+    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => ?_)
+    rw [PMF.support_map, Set.forall_mem_image]
+    exact fun q hq => ((hstep t ht).2.2.2.2 q hq).1
 
 /-- Every operation `o ∈ ops` in an `ExecSteps` derivation has word-bounded encoded arguments on
 all input registers of `P`. -/
@@ -436,7 +436,7 @@ theorem initClear_exec (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
     exact (ExecCodeDist.of_execWithin he_span).seq_pure
       ((ExecCodeDist.of_execWithin he_zero).seq_pure he_setup)
   · obtain ⟨hbdd_t, hfr_t, hmod_t⟩ := hsupp t ht
-    exact ⟨hbdd_t, hfr_t, by simpa only [Finset.union_idempotent] using hmod₂.trans hmod_t⟩
+    exact ⟨hbdd_t, hfr_t, by simpa only [Finset.union_self] using hmod₂.trans hmod_t⟩
 
 private theorem bounded_map_ofLatentState (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
     {ν₀ : PMF (LatentState C.Latent r_ds)} (hinv : C.initInv ν₀) :
@@ -583,10 +583,9 @@ private theorem steps_toObliviousSequenceImpl (C : StateTransitionImpl P D w bas
         D.ValidTranscript s₀ u.latent.trace u.latent.state ∧
         D.ValidOpSeq u.latent.state os ∧
         C.rep u.latent.seed u.latent.state u.data := by
-      intro u hu
-      obtain ⟨t, ht, hu⟩ := (PMF.mem_support_bind_iff ..).mp hu
-      obtain ⟨_, hu', rfl⟩ := (PMF.mem_support_map_iff ..).mp hu
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hu'
+      simp only [ν₁, μ_step, Cslib.Probability.PMF.forall_mem_support_bind, PMF.support_map,
+        Set.forall_mem_image]
+      intro t ht q hq
       obtain ⟨hops_t, hlbl_t, htr_t, hv_t, _⟩ := hsupp t ht
       obtain ⟨a, hstep_a, hdec_a, hrep_q, _⟩ := (hstep _ (hmem t ht)).2 q hq
       have hout_eq : outOf q = a := by simp [outOf, hdec_a]

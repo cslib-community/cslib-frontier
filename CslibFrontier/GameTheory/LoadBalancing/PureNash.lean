@@ -12,8 +12,8 @@ public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import CslibFrontier.GameTheory.Strategic.Potential
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.Lattice
 import Mathlib.Order.WellFounded
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -165,10 +165,9 @@ theorem makespan_le_of_improves [Nonempty M] {A' A : ι → M} (h : U.toCostGame
 /-- Makespan never increases along any sequence of improvement steps. -/
 theorem makespan_le_of_reflTransGen [Nonempty M] {A B : ι → M}
     (h : Relation.ReflTransGen (flip U.toCostGame.Improves) A B) :
-    U.makespan B ≤ U.makespan A := by
-  induction h with
-  | refl => exact le_rfl
-  | tail _ hstep ih => exact (U.makespan_le_of_improves hstep).trans ih
+    U.makespan B ≤ U.makespan A :=
+  Relation.reflTransGen_le_of_le (r := fun x y => U.makespan y ≤ U.makespan x)
+    (fun _ _ hstep => U.makespan_le_of_improves hstep) A B h
 
 /-- Every unrelated load-balancing game with strictly positive processing times has the finite
 improvement property: every improving move strictly lowers the descending sorted load vector. -/
@@ -397,8 +396,8 @@ private theorem exists_snoc_of_not_isPureNash [Finite M] [Nonempty M]
     rwa [G.isPureNash_iff_forall_isSatisfied, not_forall] at hNE
   let U : Finset ι := univ.filter fun j => ¬ G.IsSatisfied (γ (Fin.last k)) j
   obtain ⟨i₀, hi₀U, hi₀max⟩ := exists_max_image U G.weight ⟨i, mem_filter.mpr ⟨mem_univ i, hi⟩⟩
-  obtain ⟨b, -, hbmin⟩ := exists_min_image univ
-    (fun m : M => G.load (γ (Fin.last k)) m + G.weight i₀ / G.speed m) univ_nonempty
+  obtain ⟨b, hbmin⟩ := Finite.exists_min
+    (fun m : M => G.load (γ (Fin.last k)) m + G.weight i₀ / G.speed m)
   refine ⟨Fin.snoc (α := fun _ => ι → M) γ (Function.update (γ (Fin.last k)) i₀ b),
     Fin.snoc (α := fun _ => ι) move i₀,
     Fin.snoc_castSucc (α := fun _ => ι → M) _ γ 0, fun t => ?_⟩
@@ -407,7 +406,7 @@ private theorem exists_snoc_of_not_isPureNash [Finite M] [Nonempty M]
     simp only [Fin.succ_last, Fin.snoc_last, Fin.snoc_castSucc]
     exact ⟨b, rfl, (mem_filter.mp hi₀U).2,
       fun j hj => hi₀max j (mem_filter.mpr ⟨mem_univ j, hj⟩),
-      fun m => hbmin m (mem_univ m)⟩
+      hbmin⟩
   | cast t => simpa only [Fin.succ_castSucc, Fin.snoc_castSucc] using hγ t
 
 /-- Starting from any assignment `A₀` on identical machines, max-weight best-response dynamics
@@ -512,8 +511,8 @@ theorem exists_isRelatedLPT [Finite M] [Nonempty M] (G : LoadBalancingGame (Fin 
         weight_nonneg := fun i => G.weight_nonneg i.castSucc
         speed_pos := G.speed_pos }
     obtain ⟨A', hA'⟩ := ih G'
-    obtain ⟨b, -, hbmin⟩ := exists_min_image univ
-      (fun k : M => G'.load A' k + G.weight (Fin.last n) / G.speed k) univ_nonempty
+    obtain ⟨b, hbmin⟩ := Finite.exists_min
+      (fun k : M => G'.load A' k + G.weight (Fin.last n) / G.speed k)
     let A : Fin (n + 1) → M := Fin.snoc (α := fun _ => M) A' b
     have hpre (k : ℕ) (hk : k ≤ n) (j : M) : G.prefixLoad A k j = G'.prefixLoad A' k j := by
       simp [prefixLoad, sum_filter, Fin.sum_univ_castSucc, A, G', Fin.init, Nat.not_lt.mpr hk]
@@ -523,7 +522,7 @@ theorem exists_isRelatedLPT [Finite M] [Nonempty M] (G : LoadBalancingGame (Fin 
     refine ⟨A, fun i k => ?_⟩
     induction i using Fin.lastCases with
     | last =>
-      simpa only [Fin.val_last, A, Fin.snoc_last, hpre_last] using hbmin k (mem_univ k)
+      simpa only [Fin.val_last, A, Fin.snoc_last, hpre_last] using hbmin k
     | cast i =>
       simpa only [Fin.val_castSucc, A, Fin.snoc_castSucc, hpre i.val i.isLt.le, G', Fin.init]
         using hA' i k
@@ -541,9 +540,8 @@ private theorem isPureNash_comp_symm (G : LoadBalancingGame (Fin n) M)
       weight_nonneg := fun i => G.weight_nonneg (e i)
       speed_pos := G.speed_pos }
   have hload_eq (j : M) : G.load (As ∘ e.symm) j = Gs.load As j := by
-    rw [G.load_eq_sum_div, Gs.load_eq_sum_div, sum_filter, sum_filter,
-      ← Equiv.sum_comp e (fun i => if (As ∘ e.symm) i = j then G.weight i else 0)]
-    exact congrArg (· / G.speed j) (sum_congr rfl fun i _ => by simp [Gs])
+    rw [G.load_eq_sum_div, Gs.load_eq_sum_div]
+    exact congrArg (· / G.speed j) (sum_equiv e.symm (fun _ => by simp) (fun _ _ => by simp [Gs]))
   exact (G.isPureNash_iff _).mpr fun i k _ => by
     simpa only [hload_eq, Gs, Function.comp_apply, Equiv.apply_symm_apply] using
       Gs.isPureNash_load_le hNE (e.symm i) k

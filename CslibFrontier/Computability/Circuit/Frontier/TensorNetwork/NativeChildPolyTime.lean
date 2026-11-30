@@ -21,6 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 
 /-!
@@ -223,8 +225,7 @@ theorem computableInPolyTime_groupsOf {r i k : δ → ℕ}
   let e := encPair encIn encUnary
   have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e encIn := ComputableInPolyTime.fst _ _
   have hv : ComputableInPolyTime (fun p : δ × ℕ => p.2) e encNat := by fun_prop
-  have hw₁ := (ComputableInPolyTime.fst _ _).comp (hwords.comp hx)
-  have hw₂ := (ComputableInPolyTime.snd _ _).comp (hwords.comp hx)
+  have hw₂ := (hwords.comp hx).snd'
   have hrow : ComputableInPolyTime (fun p : δ × ℕ =>
       (((words p.1).1.getD p.2 []).getD (i p.1) 0)) e encNat := by fun_prop
   have hcol : ComputableInPolyTime (fun p : δ × ℕ =>
@@ -312,8 +313,8 @@ private theorem packetCtx_polyTime (hfl : ComputableInPolyTime fl encIn (encList
       PacketPacking.packetSymbols (a p.1) 64 p.2 (i p.1)) e₁ (encPair encNat encNat) :=
     PacketPacking.computableInPolyTime_packetSymbols (ha.comp hx) (ComputableInPolyTime.const 64)
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)) (hi.comp hx)
-  have hs₁ := (ComputableInPolyTime.fst _ _).comp hsym
-  have hs₂ := (ComputableInPolyTime.snd _ _).comp hsym
+  have hs₁ := hsym.fst'
+  have hs₂ := hsym.snd'
   exact PacketCtx.mk_polyTime (hpt.comp hx) (hfl.comp hx) (ha.comp hx) (hL.comp hx)
     (hi.comp hx) (hT.comp hx) (ht.comp hx) (hpt.comp hx)
     (ComputableInPolyTime.decide_eq' hs₁ (hg.comp hx))
@@ -401,8 +402,7 @@ private theorem packing_parts (hpk : ComputableInPolyTime pk encIn PacketPacking
   have hpk' : ComputableInPolyTime pk encIn
       (encPair (encPair (encList (encList encNat)) (encList (encList encNat)))
         (encPair encNat (encList (encPair encNat encNat)))) := hpk
-  exact ⟨(ComputableInPolyTime.fst _ _).comp hpk',
-    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hpk')⟩
+  exact ⟨hpk'.fst', hpk'.snd'.snd'⟩
 
 /-- **The number of rows of the native child is polynomial-time.** -/
 theorem computableInPolyTime_childRows (hr : ComputableInPolyTime r encIn encNat)
@@ -462,14 +462,6 @@ end PolyTime
 
 /-! ### The child of the native parent packing -/
 
-/-- A left fold of `max` over numbers at most `n`, from at most `n`, is at most `n`. -/
-private theorem foldl_max_le {l : List ℕ} {m n : ℕ} (hm : m ≤ n) (hl : ∀ x ∈ l, x ≤ n) :
-    l.foldl max m ≤ n := by
-  induction l generalizing m with
-  | nil => exact hm
-  | cons x l ih =>
-    exact ih (max_le hm (hl x List.mem_cons_self)) fun y hy => hl y (List.mem_cons_of_mem _ hy)
-
 /-- **At most `M (2 ^ a) ^ 12` packets**: the native parent packing of a network with `M` edges
 has at most one block of `2 ^ a` slots per edge, times the `4096 ^ a` words of pairs of
 symbols. -/
@@ -482,7 +474,7 @@ theorem numPackets_nativeParentPacking_le (r a : ℕ) (D : DescribedNetwork (Ver
   have hlen : pairs.length = D.numEdges := by
     simp [hpairs, PacketPacking.edgeWordPairs, DescribedNetwork.edgeEnds]
   have hload : PacketPacking.maxLoadOf (PacketPacking.classIndices pairs) ≤ D.numEdges := by
-    refine foldl_max_le (Nat.zero_le _) fun x hx => ?_
+    refine List.foldl_max_le (Nat.zero_le _) fun x hx => ?_
     simp only [PacketPacking.classIndices, List.map_map, List.mem_map, List.mem_range,
       Function.comp_apply] at hx
     obtain ⟨j, hj, rfl⟩ := hx
@@ -544,8 +536,7 @@ theorem computableInPolyTime_numPackets_nativeParentPacking
       (encPair (encPair (encList (encList encNat)) (encList (encList encNat)))
         (encPair encNat (encList (encPair encNat encNat)))) :=
     computableInPolyTime_nativeParentPacking hr ha hD
-  exact ComputableInPolyTime.binary_to_unary_bounded
-    ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hpk))
+  exact ComputableInPolyTime.binary_to_unary_bounded hpk.snd'.fst'
     (ComputableInPolyTime.unary_mul' (DescribedNetwork.numEdges_polyTime.comp hD)
       ((ComputableInPolyTime.unary_pow 12).comp hL))
     fun x => numPackets_nativeParentPacking_le (r x) (a x) (D x)
@@ -614,14 +605,9 @@ theorem length_vertices_nativeChild :
     (nativeChild fl a i pt t ζ r D pk β g).vertices.length = childRows r i D pk g + pk.2.1 := by
   simp only [nativeChild, childRows, List.length_append, List.length_map, List.length_range]
   congr 1
-  rw [List.count_eq_countP, List.countP_eq_length_filter, groupsOf, List.filter_map,
-    List.length_map]
-  congr 1
-  refine List.filter_congr fun v hv => ?_
-  rw [List.mem_range] at hv
-  simp only [Function.comp_apply]
-  rw [List.getD_eq_getElem _ _ (by simpa using hv), List.getElem_map, List.getElem_range,
-    beq_eq_decide]
+  rw [List.count_eq_length_filter]
+  simpa only [groupsOf, List.length_map, List.length_range, Bool.beq_eq_decide_eq] using
+    List.length_filter_range_getD (groupsOf r i D.vertices.length pk.1) 0 (fun v => decide (v = g))
 
 /-- **Every vertex of the child is a parent vertex or a packet vertex.** A vertex of the child is
 either a parent vertex with renumbered ports, with the same descriptor and the same number of
