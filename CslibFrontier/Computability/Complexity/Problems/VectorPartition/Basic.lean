@@ -10,6 +10,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Data.Matrix.Basic
+public import Mathlib.Data.Set.Card
 public import CslibFrontier.Computability.Complexity.Problems.VectorPartition.PiecewiseQuasipoly
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
@@ -20,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Eval
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.List
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -30,7 +32,35 @@ import Mathlib.Tactic.Ring
 
 This module proves that for every fixed nonnegative integer matrix `A : Matrix (Fin d) (Fin m) ℕ`
 with no zero columns, the vector partition function `b ↦ #{x : Fin m → ℕ | A x = b}` is represented
-by a `PiecewiseQuasipoly d` and is computable in polynomial time in binary encoding.
+by a `PiecewiseQuasipoly d` (a finite sum of possibly overlapping `QuasiPiece`s) and is computable
+in polynomial time in binary encoding as a function of the right-hand side `b`.
+
+## Main definitions
+
+- `Cslib.Complexity.VectorPartition.vectorPartitionCount`: the exact vector partition count
+  `#{x : Fin m → ℕ | A x = b}` for a nonnegative integer matrix `A` with no zero columns.
+
+## Main results
+
+- `Cslib.Complexity.VectorPartition.vectorPartitionCount_eq_ncard`: equates
+  `vectorPartitionCount A b` with the `Set.ncard` of the unrestricted solution set
+  `{x : Fin m → ℕ | ∀ i, ∑ j, (A i j : ℤ) * (x j : ℤ) = b i}` when `A` has no zero columns.
+- `Cslib.Complexity.VectorPartition.exists_piecewiseQuasipoly_vectorPartition`: represents
+  `vectorPartitionCount A` as a `PiecewiseQuasipoly d` supported on the nonnegative orthant.
+- `Cslib.Complexity.VectorPartition.PiecewiseQuasipoly.computableInPolyTime_evalList`: evaluates
+  any fixed integer-valued `PiecewiseQuasipoly d` in binary polynomial time.
+- `Cslib.Complexity.VectorPartition.computableInPolyTime_vectorPartitionCount`: fixed-matrix
+  binary polynomial-time computability of `vectorPartitionCount A` as a function of `b` (an
+  original corollary of `exists_piecewiseQuasipoly_vectorPartition` and
+  `PiecewiseQuasipoly.computableInPolyTime_evalList`).
+
+## References
+
+Piecewise quasipolynomiality of vector partition functions is classical (e.g., Sturmfels,
+*On vector partition functions*, J. Combin. Theory Ser. A 72 (1995), 302–309, for general integer
+matrices with `ker A ∩ ℝ_{≥0}^m = {0}` and explicit chamber complexes). The formalization here is
+self-contained for nonnegative matrices with no zero columns and proves fixed-`A` binary
+polynomial-time evaluation directly from the piece-list representation.
 -/
 
 public section
@@ -44,19 +74,44 @@ open Finset MvPolynomial Turing.MultiTapeTM
 /-- Exact vector partition count `#{x : Fin m → ℕ | A x = b}` for a matrix `A` whose every column
 has a strictly positive entry (guaranteeing finiteness of the solution set). -/
 @[expose] noncomputable def vectorPartitionCount {d m : ℕ} (A : Matrix (Fin d) (Fin m) ℕ)
-    (b : Fin d → ℤ) : ℕ := by
-  classical
+    (b : Fin d → ℤ) : ℕ :=
+  open Classical in
   let B : ℕ := (Finset.univ.image fun i : Fin d => (b i).toNat).sup id
-  exact ((Fintype.piFinset fun _ : Fin m => Finset.range (B + 1)).filter fun x =>
+  ((Fintype.piFinset fun _ : Fin m => Finset.range (B + 1)).filter fun x =>
     ∀ i : Fin d, ∑ j : Fin m, (A i j : ℤ) * (x j : ℤ) = b i).card
 
-/-- Filtered-cardinality characterization of `vectorPartitionCount`. -/
-theorem vectorPartitionCount_eq_card {d m : ℕ} (A : Matrix (Fin d) (Fin m) ℕ) (b : Fin d → ℤ) :
-    vectorPartitionCount A b = by
-      classical
-      let B : ℕ := (Finset.univ.image fun i : Fin d => (b i).toNat).sup id
-      exact ((Fintype.piFinset fun _ : Fin m => Finset.range (B + 1)).filter fun x =>
-        ∀ i : Fin d, ∑ j : Fin m, (A i j : ℤ) * (x j : ℤ) = b i).card := rfl
+/-- When every column of `A` has a strictly positive entry, `vectorPartitionCount A b` equals the
+cardinality (`Set.ncard`) of the unrestricted solution set
+`{x : Fin m → ℕ | ∀ i, ∑ j, (A i j : ℤ) * (x j : ℤ) = b i}`. -/
+theorem vectorPartitionCount_eq_ncard {d m : ℕ} (A : Matrix (Fin d) (Fin m) ℕ)
+    (hcol : ∀ j : Fin m, ∃ i : Fin d, 0 < A i j) (b : Fin d → ℤ) :
+    vectorPartitionCount A b =
+      {x : Fin m → ℕ | ∀ i : Fin d, ∑ j : Fin m, (A i j : ℤ) * (x j : ℤ) = b i}.ncard := by
+  classical
+  let B : ℕ := (Finset.univ.image fun i : Fin d => (b i).toNat).sup id
+  have hset :
+      ({x : Fin m → ℕ | ∀ i : Fin d, ∑ j : Fin m, (A i j : ℤ) * (x j : ℤ) = b i} : Set _) =
+        ↑((Fintype.piFinset fun _ : Fin m => Finset.range (B + 1)).filter fun x =>
+          ∀ i : Fin d, ∑ j : Fin m, (A i j : ℤ) * (x j : ℤ) = b i) := by
+    ext x
+    simp only [Set.mem_ofPred_eq, Finset.mem_coe, Finset.mem_filter, Fintype.mem_piFinset,
+      Finset.mem_range, iff_and_self]
+    intro heq j
+    obtain ⟨i₁, hi₁⟩ := hcol j
+    have hterm : (A i₁ j : ℤ) * (x j : ℤ) ≤
+        ∑ j' : Fin m, (A i₁ j' : ℤ) * (x j' : ℤ) :=
+      Finset.single_le_sum
+        (f := fun j' : Fin m => (A i₁ j' : ℤ) * (x j' : ℤ))
+        (fun j' _ => by positivity) (Finset.mem_univ j)
+    have h1 := heq i₁
+    have hle1 : x j ≤ (b i₁).toNat := by
+      have : (x j : ℤ) ≤ (A i₁ j : ℤ) * (x j : ℤ) := by nlinarith
+      omega
+    have hleB : (b i₁).toNat ≤ B :=
+      Finset.le_sup (f := id) (Finset.mem_image.mpr ⟨i₁, Finset.mem_univ i₁, rfl⟩)
+    exact Nat.lt_succ_of_le (le_trans hle1 hleB)
+  rw [hset, Set.ncard_coe_finset]
+  rfl
 
 /-- Every fixed nonnegative integer matrix `A : Matrix (Fin d) (Fin m) ℕ` with no zero columns
 has a `PiecewiseQuasipoly d` computing `vectorPartitionCount A b` on all `b : Fin d → ℤ`, with
@@ -77,10 +132,10 @@ theorem exists_piecewiseQuasipoly_vectorPartition {d m : ℕ} (A : Matrix (Fin d
         res := fun _ => 0, poly := 1 }
     have hmatch : ∀ b : Fin d → ℤ, pc.matches b ↔ ∀ i : Fin d, b i = 0 := by
       intro b
-      simp only [QuasiPiece.matches_iff, pc, ineqs, List.mem_flatMap, Finset.mem_toList,
+      simp only [QuasiPiece.matches, pc, ineqs, List.mem_flatMap, Finset.mem_toList,
         Finset.mem_univ, true_and, List.mem_cons, List.not_mem_nil, or_false, Nat.cast_one,
-        Int.emod_one, Nat.cast_zero, implies_true, and_true, AffineIneq.holds_iff,
-          AffineIneq.eval_eq]
+        Int.emod_one, Nat.cast_zero, implies_true, and_true, AffineIneq.holds,
+        AffineIneq.eval]
       constructor
       · intro h i
         have h1 := h _ ⟨i, Or.inl rfl⟩
@@ -93,9 +148,8 @@ theorem exists_piecewiseQuasipoly_vectorPartition {d m : ℕ} (A : Matrix (Fin d
           simp [h i]
     refine ⟨[pc], fun q hq b hm i => by
       simp only [List.mem_singleton] at hq; subst hq; rw [(hmatch b).mp hm i], fun b => ?_⟩
-    simp only [PiecewiseQuasipoly.eval_eq_sum, List.map_singleton, List.sum_singleton,
-      QuasiPiece.eval_eq,
-      hmatch, vectorPartitionCount]
+    simp only [PiecewiseQuasipoly.eval, List.map_singleton, List.sum_singleton,
+      QuasiPiece.eval, hmatch, vectorPartitionCount]
     classical
     by_cases h0 : ∀ i : Fin d, b i = 0
     · simp only [h0, implies_true, ↓reduceIte, pc, map_one]
@@ -126,7 +180,7 @@ theorem exists_piecewiseQuasipoly_vectorPartition {d m : ℕ} (A : Matrix (Fin d
     have hnn_iff : ∀ b : Fin d → ℤ, (∀ q ∈ nnIneqs, q.holds b) ↔ ∀ i : Fin d, 0 ≤ b i := by
       intro b
       simp only [nnIneqs, List.mem_map, Finset.mem_toList, Finset.mem_univ, true_and,
-        forall_exists_index, forall_apply_eq_imp_iff, AffineIneq.holds_iff, AffineIneq.eval_eq,
+        forall_exists_index, forall_apply_eq_imp_iff, AffineIneq.holds, AffineIneq.eval,
         ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, add_zero]
     have hstep_each : ∀ pc ∈ Q', ∃ Qp : PiecewiseQuasipoly d,
         (∀ q ∈ Qp, ∀ b, q.matches b → ∀ i, 0 ≤ b i) ∧
@@ -145,7 +199,7 @@ theorem exists_piecewiseQuasipoly_vectorPartition {d m : ℕ} (A : Matrix (Fin d
             if ∀ i, 0 ≤ b i then PiecewiseQuasipoly.eval Qp0 b else 0 := by
           clear hQp0
           induction Qp0 with
-          | nil => simp [Qp, PiecewiseQuasipoly.eval_eq_sum]
+          | nil => simp [Qp]
           | cons q₀ tl ih_q =>
             simp only [Qp, List.map_cons, PiecewiseQuasipoly.eval_cons] at ih_q ⊢
             rw [ih_q]
@@ -154,10 +208,10 @@ theorem exists_piecewiseQuasipoly_vectorPartition {d m : ℕ} (A : Matrix (Fin d
               congr 1
               have hiff : ({ q₀ with ineqs := nnIneqs ++ q₀.ineqs } : QuasiPiece d).matches b ↔
                   q₀.matches b := by
-                simp only [QuasiPiece.matches_iff, List.mem_append]
+                simp only [QuasiPiece.matches, List.mem_append]
                 exact ⟨fun ⟨h1, h2⟩ => ⟨fun r hr => h1 r (Or.inr hr), h2⟩,
                        fun ⟨h1, h2⟩ => ⟨fun r hr => hr.elim ((hnn_iff b).mpr hnn r) (h1 r), h2⟩⟩
-              simp only [QuasiPiece.eval_eq]
+              simp only [QuasiPiece.eval]
               split_ifs with h1 h2 h2
               · rfl
               · exact absurd (hiff.mp h1) h2
@@ -166,7 +220,7 @@ theorem exists_piecewiseQuasipoly_vectorPartition {d m : ℕ} (A : Matrix (Fin d
             · simp only [hnn, ↓reduceIte, add_zero]
               have hnm : ¬ ({ q₀ with ineqs := nnIneqs ++ q₀.ineqs } : QuasiPiece d).matches b :=
                 fun hm => hnn ((hnn_iff b).mp fun r hr => hm.1 r (List.mem_append_left _ hr))
-              simp only [QuasiPiece.eval_eq, hnm, ↓reduceIte]
+              simp only [QuasiPiece.eval, hnm, ↓reduceIte]
         rw [hres, hQp0 b]
         by_cases hnn : ∀ i, 0 ≤ b i
         · simp [hnn]
@@ -403,15 +457,7 @@ theorem PiecewiseQuasipoly.computableInPolyTime_evalList {d : ℕ} (Q : Piecewis
   choose Ds Ps hDs hPs using fun pc : QuasiPiece d => exists_clear_denom_mvPoly pc.poly
   let D_all : ℕ := (Q.map Ds).prod
   have hD_all : 0 < D_all := by
-    have hprod_pos : ∀ l : List ℕ, (∀ x ∈ l, 0 < x) → 0 < l.prod := by
-      intro l
-      induction l with
-      | nil => intro _; exact Nat.zero_lt_one
-      | cons a tl ih =>
-        intro h
-        rw [List.prod_cons]
-        exact Nat.mul_pos (h a List.mem_cons_self) (ih fun x hx => h x (List.mem_cons_of_mem a hx))
-    refine hprod_pos _ fun x hx => ?_
+    refine List.prod_pos fun x hx => ?_
     rcases List.mem_map.mp hx with ⟨pc, _, rfl⟩; exact hDs pc
   -- For each piece `pc`, compute `(if pc.matches b then (D_all / Ds pc) * Ps pc b else 0) : ℤ`
   -- in binary polynomial time.
@@ -473,7 +519,7 @@ theorem PiecewiseQuasipoly.computableInPolyTime_evalList {d : ℕ} (Q : Piecewis
     have hboth := ComputableInPolyTime.bool_and' h1 h2
     refine hboth.of_enc_eq fun l => congrArg encBool ?_
     rw [Bool.eq_iff_iff, Bool.and_eq_true, List.all_eq_true, List.all_eq_true, decide_eq_true_eq]
-    simp only [QuasiPiece.matches_iff, decide_eq_true_eq, Finset.mem_toList, Finset.mem_univ,
+    simp only [QuasiPiece.matches, decide_eq_true_eq, Finset.mem_toList, Finset.mem_univ,
       true_imp_iff]
     refine and_congr Iff.rfl (forall_congr' fun i => ?_)
     have hnn := Int.emod_nonneg (l.getD i.val 0) (ne_of_gt (Nat.cast_pos.mpr pc.modulus_pos))
@@ -514,7 +560,7 @@ theorem PiecewiseQuasipoly.computableInPolyTime_evalList {d : ℕ} (Q : Piecewis
     have hQ := hf b
     have hD_ne : (D_all : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (ne_of_gt hD_all)
     have hcast : (scaledSum l : ℚ) = (D_all : ℚ) * PiecewiseQuasipoly.eval Q b := by
-      simp only [scaledSum, PiecewiseQuasipoly.eval_eq_sum]
+      simp only [scaledSum, PiecewiseQuasipoly.eval]
       have hgen : ∀ (L : List (QuasiPiece d)), (∀ pc ∈ L, Ds pc ∣ D_all) →
           (((L.map fun pc =>
               if pc.matches b then ((D_all / Ds pc : ℕ) : ℤ) * MvPolynomial.eval b (Ps pc)
@@ -527,7 +573,7 @@ theorem PiecewiseQuasipoly.computableInPolyTime_evalList {d : ℕ} (Q : Piecewis
           rw [List.map_cons, List.sum_cons, List.map_cons, List.sum_cons, Int.cast_add, mul_add,
             ih (fun q hq => hL q (List.mem_cons_of_mem _ hq))]
           congr 1
-          simp only [QuasiPiece.eval_eq]
+          simp only [QuasiPiece.eval]
           split_ifs
           · rw [hPs pc b]
             have hdvd := hL pc List.mem_cons_self
@@ -547,10 +593,10 @@ theorem PiecewiseQuasipoly.computableInPolyTime_evalList {d : ℕ} (Q : Piecewis
   rw [int_tdiv_nat_eq_of_dvd hD_all ⟨f (fun i => l.getD i.val 0), hscaled_eq l⟩,
     hscaled_eq l, Int.mul_ediv_cancel_left _ (ne_of_gt (Nat.cast_pos.mpr hD_all))]
 
-/-- **Binary polynomial-time computability of fixed-matrix vector partition functions**
-(Kahle–Michałek / Sturmfels / Barvinok): for every fixed nonnegative matrix
-`A : Matrix (Fin d) (Fin m) ℕ` with no zero columns, `vectorPartitionCount A` is computable in
-polynomial time on binary natural-number input lists (`encList encNat → encNat`). -/
+/-- **Binary polynomial-time computability of fixed-matrix vector partition functions**: for every
+fixed nonnegative matrix `A : Matrix (Fin d) (Fin m) ℕ` with no zero columns,
+`vectorPartitionCount A` is computable in polynomial time on binary natural-number input lists
+(`encList encNat → encNat`). -/
 theorem computableInPolyTime_vectorPartitionCount {d m : ℕ} (A : Matrix (Fin d) (Fin m) ℕ)
     (hcol : ∀ j : Fin m, ∃ i : Fin d, 0 < A i j) :
     ComputableInPolyTime
@@ -561,7 +607,7 @@ theorem computableInPolyTime_vectorPartitionCount {d m : ℕ} (A : Matrix (Fin d
     (fun b => by rw [hQ b]; push_cast; rfl)
   have hmap : ComputableInPolyTime (List.map (fun n : ℕ => (n : ℤ)))
       (encList encNat) (encList encIntBin) := by
-    have := ComputableInPolyTime.mapWith (f := fun p : Unit × ℕ => (p.2 : ℤ))
+    have := ComputableInPolyTime.mapWith (f := fun p : Unit × ℕ => (p.snd : ℤ))
       (ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.snd encUnit encNat))
       (.const ()) (ComputableInPolyTime.id')
     exact this

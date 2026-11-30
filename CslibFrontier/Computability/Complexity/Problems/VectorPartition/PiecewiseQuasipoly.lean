@@ -13,12 +13,14 @@ public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Algebra.BigOperators.NatAntidiagonal
 import Mathlib.Algebra.MvPolynomial.CommRing
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.List
 import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Data.Int.ModEq
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.NumberTheory.BernoulliPolynomials
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -28,9 +30,31 @@ import Mathlib.Tactic.Ring
 # Piecewise Quasipolynomials on `ℤ^d` and Closure under Ray Summation
 
 This module formalizes piecewise quasipolynomials on `ℤ^d` (`AffineIneq`, `QuasiPiece`,
-`PiecewiseQuasipoly`), proves Faulhaber's power-sum formula via binomial telescoping, and proves
-closure of piecewise quasipolynomials under scaling, linear substitution, and nonnegative ray
-summation `b ↦ ∑_{k ≥ 0} Q.eval (b - k • v)`.
+`PiecewiseQuasipoly`) as finite sums of affine-inequality / coordinate-congruence pieces, and proves
+closure under nonnegative ray summation `b ↦ ∑_{k ≥ 0} pc.eval (b - k • v)` using Mathlib's
+Bernoulli-polynomial Faulhaber formula (`Polynomial.sum_range_pow_eq_bernoulli_sub`) and
+explicit chamber refinement.
+
+## Main definitions
+
+* `Cslib.Complexity.VectorPartition.AffineIneq`: affine linear inequality
+  `∑ i, coeffs i * b i + const ≥ 0` on `ℤ^d`.
+* `Cslib.Complexity.VectorPartition.QuasiPiece`: a single quasipolynomial piece on `ℤ^d` given by
+  affine inequalities, coordinate congruences modulo `modulus > 0`, and a rational polynomial
+  `poly`.
+* `Cslib.Complexity.VectorPartition.PiecewiseQuasipoly`: a finite list of `QuasiPiece d`s evaluated
+  by summing matching piece contributions.
+
+## Main results
+
+* `Cslib.Complexity.VectorPartition.QuasiPiece.exists_raySum`: for any `pc : QuasiPiece d`
+  supported on `b i₀ ≥ 0` and any `v : Fin d → ℕ` with `0 < v i₀`, the nonnegative ray sum
+  `b ↦ ∑_{k = 0}^{(b i₀).toNat} pc.eval (b - k • v)` is represented by a `PiecewiseQuasipoly d`.
+
+## References
+
+Self-contained discrete-geometry infrastructure supporting `Basic.lean`; power-sum polynomials use
+Mathlib's `Polynomial.sum_range_pow_eq_bernoulli_sub`.
 -/
 
 public section
@@ -39,61 +63,20 @@ namespace Cslib.Complexity.VectorPartition
 
 open Finset MvPolynomial
 
-/-! ### Power-sum polynomials (Faulhaber via binomial telescoping) -/
+/-! ### Power-sum polynomials via Mathlib's Bernoulli polynomials -/
 
-/-- For every `e : ℕ`, there exists a rational polynomial `F : Polynomial ℚ` such that
-`∑ k ∈ Finset.range n, (k : ℚ) ^ e = F.eval (n : ℚ)` for all `n : ℕ`. -/
-theorem exists_powerSumPoly (e : ℕ) :
-    ∃ F : Polynomial ℚ, ∀ n : ℕ, ∑ k ∈ Finset.range n, (k : ℚ) ^ e = F.eval (n : ℚ) := by
-  induction e using Nat.strong_induction_on with
-  | ind e ih =>
-    choose G hG using fun j (hj : j < e) => ih j hj
-    let c : ℚ := (e + 1 : ℚ)
-    have hc : c ≠ 0 := by positivity
-    let F : Polynomial ℚ :=
-      c⁻¹ • (Polynomial.X ^ (e + 1) -
-        ∑ j ∈ (Finset.range e).attach, ((Nat.choose (e +
-          1) j.val : ℚ) • G j.val (Finset.mem_range.mp j.property)))
-    refine ⟨F, fun n => ?_⟩
-    -- Binomial telescoping: `n^(e+1) = ∑_{k < n} ((k+1)^(e+1) - k^(e+1)) = ∑_{j ≤ e} C(e+1, j) ∑_{k
-    -- < n} k^j`.
-    have htele : (n : ℚ) ^ (e + 1) =
-        ∑ k ∈ Finset.range n, (((k + 1 : ℕ) : ℚ) ^ (e + 1) - (k : ℚ) ^ (e + 1)) := by
-      have h := Finset.sum_range_sub (fun k : ℕ => (k : ℚ) ^ (e + 1)) n
-      simpa using h.symm
-    have hbinom : ∀ k : ℕ, (((k + 1 : ℕ) : ℚ) ^ (e + 1) - (k : ℚ) ^ (e + 1)) =
-        ∑ j ∈ Finset.range (e + 1), (Nat.choose (e + 1) j : ℚ) * (k : ℚ) ^ j := by
-      intro k
-      have hadd : (((k + 1 : ℕ) : ℚ)) ^ (e + 1) = ((k : ℚ) + 1) ^ (e + 1) := by push_cast; rfl
-      rw [hadd, add_pow, Finset.sum_range_succ]
-      simp only [one_pow, mul_one, Nat.choose_self, Nat.cast_one, add_sub_cancel_right]
-      refine Finset.sum_congr rfl fun j _ => by ring
-    have hsum : (n : ℚ) ^ (e + 1) =
-        c * (∑ k ∈ Finset.range n, (k : ℚ) ^ e) +
-        ∑ j ∈ (Finset.range e).attach,
-          (Nat.choose (e +
-            1) j.val : ℚ) * (G j.val (Finset.mem_range.mp j.property)).eval (n : ℚ) := by
-      rw [htele]
-      simp_rw [hbinom]
-      rw [Finset.sum_comm, Finset.sum_range_succ, add_comm]
-      congr 1
-      · rw [← Finset.mul_sum, Nat.choose_succ_self_right]
-        simp only [c, Nat.cast_add, Nat.cast_one]
-      · rw [← Finset.sum_attach (Finset.range e)]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [← Finset.mul_sum, hG j.val (Finset.mem_range.mp j.property) n]
-    have hFeval : F.eval (n : ℚ) =
-        c⁻¹ * ((n : ℚ) ^ (e + 1) -
-          ∑ j ∈ (Finset.range e).attach,
-            (Nat.choose (e +
-              1) j.val : ℚ) * (G j.val (Finset.mem_range.mp j.property)).eval (n : ℚ)) := by
-      change (Polynomial.evalRingHom (n : ℚ)) F = _
-      simp only [F, Algebra.smul_def, Polynomial.algebraMap_eq, map_mul, map_sub, map_pow,
-        map_sum]
-      simp only [Polynomial.coe_evalRingHom, Polynomial.eval_C, Polynomial.eval_X]
-    rw [hFeval, hsum]
-    field_simp [hc]
-    ring
+/-- Rational polynomial `F` satisfying `F.eval (n : ℚ) = ∑ k ∈ range n, (k : ℚ) ^ e`. -/
+private noncomputable def powerSumPoly (e : ℕ) : Polynomial ℚ :=
+  ((e + 1 : ℚ)⁻¹) • (Polynomial.bernoulli (e + 1) - Polynomial.C (_root_.bernoulli (e + 1)))
+
+private theorem eval_powerSumPoly (e n : ℕ) :
+    (powerSumPoly e).eval (n : ℚ) = ∑ k ∈ Finset.range n, (k : ℚ) ^ e := by
+  have h := Polynomial.sum_range_pow_eq_bernoulli_sub n e
+  have he : (e + 1 : ℚ) ≠ 0 := by positivity
+  simp only [powerSumPoly, Polynomial.eval_smul, Polynomial.eval_sub, Polynomial.eval_C,
+    smul_eq_mul]
+  rw [← h]
+  field_simp [he]
 
 /-! ### Piecewise quasipolynomial definitions -/
 
@@ -153,40 +136,25 @@ abbrev PiecewiseQuasipoly (d : ℕ) : Type := List (QuasiPiece d)
     (b : Fin d → ℤ) : ℚ :=
   (Q.map fun pc => pc.eval b).sum
 
-/-- Explicit sum formula for `AffineIneq.eval`. -/
-theorem AffineIneq.eval_eq {d : ℕ} (ineq : AffineIneq d) (b : Fin d → ℤ) :
-    ineq.eval b = (∑ i : Fin d, ineq.coeffs i * b i) + ineq.const := rfl
-
-/-- Satisfaction of an affine inequality expressed as `0 ≤ ineq.eval b`. -/
-theorem AffineIneq.holds_iff {d : ℕ} (ineq : AffineIneq d) (b : Fin d → ℤ) :
-    ineq.holds b ↔ 0 ≤ ineq.eval b := Iff.rfl
-
-/-- Characterization of `QuasiPiece.matches`. -/
-theorem QuasiPiece.matches_iff {d : ℕ} (pc : QuasiPiece d) (b : Fin d → ℤ) :
-    pc.matches b ↔
-      (∀ ineq ∈ pc.ineqs, ineq.holds b) ∧
-        ∀ i : Fin d, b i % (pc.modulus : ℤ) = (pc.res i : ℤ) := Iff.rfl
-
-/-- Piecewise evaluation formula for `QuasiPiece.eval`. -/
-theorem QuasiPiece.eval_eq {d : ℕ} (pc : QuasiPiece d) (b : Fin d → ℤ) :
-    pc.eval b = if pc.matches b then MvPolynomial.eval (fun i => (b i : ℚ)) pc.poly else 0 := rfl
-
-/-- Evaluation of a `PiecewiseQuasipoly` expressed as a list sum. -/
-theorem PiecewiseQuasipoly.eval_eq_sum {d : ℕ} (Q : PiecewiseQuasipoly d) (b : Fin d → ℤ) :
-    PiecewiseQuasipoly.eval Q b = (Q.map fun pc => pc.eval b).sum := rfl
-
+/-- Evaluation of the empty `PiecewiseQuasipoly` is `0`. -/
+@[simp]
 theorem PiecewiseQuasipoly.eval_nil {d : ℕ} (b : Fin d → ℤ) :
     PiecewiseQuasipoly.eval ([] : PiecewiseQuasipoly d) b = 0 := rfl
 
+/-- Evaluation of `pc :: Q` adds `pc.eval b` to `Q.eval b`. -/
+@[simp]
 theorem PiecewiseQuasipoly.eval_cons {d : ℕ} (pc : QuasiPiece d) (Q : PiecewiseQuasipoly d)
     (b : Fin d → ℤ) :
     PiecewiseQuasipoly.eval (pc :: Q) b = pc.eval b + PiecewiseQuasipoly.eval Q b := rfl
 
+/-- Evaluation distributes over list concatenation `++`. -/
+@[simp]
 theorem PiecewiseQuasipoly.eval_append {d : ℕ} (Q₁ Q₂ : PiecewiseQuasipoly d) (b : Fin d → ℤ) :
     PiecewiseQuasipoly.eval (Q₁ ++ Q₂) b =
       PiecewiseQuasipoly.eval Q₁ b + PiecewiseQuasipoly.eval Q₂ b := by
   simp [PiecewiseQuasipoly.eval]
 
+/-- Evaluation distributes over `List.flatMap`. -/
 theorem PiecewiseQuasipoly.eval_flatMap {α : Type*} {d : ℕ} (l : List α)
     (f : α → PiecewiseQuasipoly d) (b : Fin d → ℤ) :
     PiecewiseQuasipoly.eval (l.flatMap f) b =
@@ -195,204 +163,6 @@ theorem PiecewiseQuasipoly.eval_flatMap {α : Type*} {d : ℕ} (l : List α)
   | nil => rfl
   | cons a tl ih =>
     rw [List.flatMap_cons, PiecewiseQuasipoly.eval_append, ih, List.map_cons, List.sum_cons]
-
-/-- Scale a `PiecewiseQuasipoly d` by a rational constant `c`. -/
-@[expose] noncomputable def PiecewiseQuasipoly.scale {d : ℕ} (c : ℚ)
-    (Q : PiecewiseQuasipoly d) : PiecewiseQuasipoly d :=
-  Q.map fun pc => { pc with poly := c • pc.poly }
-
-theorem PiecewiseQuasipoly.eval_scale {d : ℕ} (c : ℚ) (Q : PiecewiseQuasipoly d)
-    (b : Fin d → ℤ) :
-    PiecewiseQuasipoly.eval (Q.scale c) b = c * PiecewiseQuasipoly.eval Q b := by
-  induction Q with
-  | nil => simp [PiecewiseQuasipoly.scale, PiecewiseQuasipoly.eval]
-  | cons pc tl ih =>
-    rw [PiecewiseQuasipoly.scale, List.map_cons, PiecewiseQuasipoly.eval_cons,
-      PiecewiseQuasipoly.eval_cons, mul_add, ← ih]
-    congr 1
-    simp only [QuasiPiece.eval]
-    split_ifs with h1 h2 h2
-    · simp only [Algebra.smul_def, MvPolynomial.algebraMap_eq, map_mul, MvPolynomial.eval_C]
-    · exact absurd h1 h2
-    · exact absurd h2 h1
-    · simp
-
-private theorem mvPoly_eval_aeval {d e : ℕ} (g : Fin e → ℚ) (f : Fin d → MvPolynomial (Fin e) ℚ)
-    (p : MvPolynomial (Fin d) ℚ) :
-    MvPolynomial.eval g (MvPolynomial.aeval f p) =
-      MvPolynomial.eval (fun i => MvPolynomial.eval g (f i)) p := by
-  induction p using MvPolynomial.induction_on with
-  | C a => simp
-  | add p₁ p₂ ih₁ ih₂ => simp [map_add, ih₁, ih₂]
-  | mul_X p i ih => simp [map_mul, ih]
-
-private theorem int_modEq_sum {ι : Type*} (s : Finset ι) (f g : ι → ℤ) (m : ℤ)
-    (h : ∀ x ∈ s, f x ≡ g x [ZMOD m]) :
-    ∑ x ∈ s, f x ≡ ∑ x ∈ s, g x [ZMOD m] := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a t ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    exact (h a (Finset.mem_insert_self a t)).add
-      (ih fun x hx => h x (Finset.mem_insert_of_mem hx))
-
-/-- Precompose a `PiecewiseQuasipoly d` with an integer linear map `A : Fin d → Fin e → ℤ`. -/
-noncomputable def PiecewiseQuasipoly.compLinear {d e : ℕ} (A : Fin d → Fin e → ℤ)
-    (Q : PiecewiseQuasipoly d) : PiecewiseQuasipoly e :=
-  Q.flatMap fun pc =>
-    let M := pc.modulus
-    -- Enumerate all residue vectors `ρ : Fin e → Fin M` satisfying `A ρ ≡ pc.res (mod M)`.
-    (Fintype.elems (α := Fin e → Fin M)).toList.filterMap fun ρ =>
-      if ∀ i : Fin d, (∑ j : Fin e, A i j * (ρ j : ℤ)) % (M : ℤ) = (pc.res i : ℤ) then
-        some
-          { ineqs := pc.ineqs.map fun ineq =>
-              { coeffs := fun j => ∑ i : Fin d, ineq.coeffs i * A i j
-                const := ineq.const }
-            modulus := M
-            modulus_pos := pc.modulus_pos
-            res := fun j => (ρ j).val
-            poly := MvPolynomial.aeval
-              (fun i : Fin d => ∑ j : Fin e, ((A i j : ℚ) • MvPolynomial.X j)) pc.poly }
-      else none
-
-theorem PiecewiseQuasipoly.eval_compLinear {d e : ℕ} (A : Fin d → Fin e → ℤ)
-    (Q : PiecewiseQuasipoly d) (b : Fin e → ℤ) :
-    PiecewiseQuasipoly.eval (Q.compLinear A) b =
-      PiecewiseQuasipoly.eval Q (fun i => ∑ j : Fin e, A i j * b j) := by
-  induction Q with
-  | nil => rfl
-  | cons pc tl ih =>
-    have hstep : PiecewiseQuasipoly.compLinear A (pc :: tl) =
-        ((Fintype.elems (α := Fin e → Fin pc.modulus)).toList.filterMap fun ρ =>
-          if ∀ i : Fin d,
-              (∑ j : Fin e, A i j * (ρ j : ℤ)) % (pc.modulus : ℤ) = (pc.res i : ℤ) then
-            some
-              { ineqs := pc.ineqs.map fun ineq =>
-                  { coeffs := fun j => ∑ i : Fin d, ineq.coeffs i * A i j
-                    const := ineq.const }
-                modulus := pc.modulus
-                modulus_pos := pc.modulus_pos
-                res := fun j => (ρ j).val
-                poly := MvPolynomial.aeval
-                  (fun i : Fin d => ∑ j : Fin e, ((A i j : ℚ) • MvPolynomial.X j)) pc.poly }
-          else none) ++ PiecewiseQuasipoly.compLinear A tl := rfl
-    rw [hstep, PiecewiseQuasipoly.eval_append, PiecewiseQuasipoly.eval_cons, ih]
-    congr 1
-    set M := pc.modulus
-    have hMpos : (0 : ℤ) < M := Nat.cast_pos.mpr pc.modulus_pos
-    let ρ₀ : Fin e → Fin M := fun j =>
-      ⟨(b j % (M : ℤ)).toNat, by
-        have hlt := Int.emod_lt_of_pos (b j) hMpos
-        have hnn := Int.emod_nonneg (b j) (ne_of_gt hMpos)
-        omega⟩
-    have hρ₀_eq : ∀ j : Fin e, ((ρ₀ j).val : ℤ) = b j % (M : ℤ) := fun j => by
-      have hnn := Int.emod_nonneg (b j) (ne_of_gt hMpos)
-      exact Int.toNat_of_nonneg hnn
-    have hmod_A : ∀ i : Fin d,
-        (∑ j : Fin e, A i j * (ρ₀ j : ℤ)) % (M : ℤ) =
-        (∑ j : Fin e, A i j * b j) % (M : ℤ) := by
-      intro i
-      have hcongr : ∀ j : Fin e, A i j * (ρ₀ j : ℤ) ≡ A i j * b j [ZMOD (M : ℤ)] := fun j =>
-        Int.ModEq.mul_left (A i j) (by rw [Int.ModEq, hρ₀_eq j, Int.emod_emod])
-      exact int_modEq_sum Finset.univ _ _ (M : ℤ) fun j _ => hcongr j
-    -- Only the unique residue vector `ρ₀` can match `b`!
-    have hfilt : ∀ l : List (Fin e → Fin M), l.Nodup →
-        PiecewiseQuasipoly.eval (l.filterMap fun ρ =>
-          if ∀ i : Fin d, (∑ j : Fin e, A i j * (ρ j : ℤ)) % (M : ℤ) = (pc.res i : ℤ) then
-            some
-              { ineqs := pc.ineqs.map fun ineq =>
-                  { coeffs := fun j => ∑ i : Fin d, ineq.coeffs i * A i j
-                    const := ineq.const }
-                modulus := M
-                modulus_pos := pc.modulus_pos
-                res := fun j => (ρ j).val
-                poly := MvPolynomial.aeval
-                  (fun i : Fin d => ∑ j : Fin e, ((A i j : ℚ) • MvPolynomial.X j)) pc.poly }
-          else none) b =
-        if ρ₀ ∈ l then pc.eval (fun i => ∑ j : Fin e, A i j * b j) else 0 := by
-      intro l hnd
-      induction l with
-      | nil => simp [PiecewiseQuasipoly.eval]
-      | cons ρ rest ih_l =>
-        rw [List.nodup_cons] at hnd
-        rw [List.filterMap_cons]
-        have hnot_eq : ∀ ρ', ρ' ≠ ρ₀ →
-            ¬(∀ j : Fin e, b j % (M : ℤ) = ((ρ' j).val : ℤ)) := by
-          intro ρ' hne hall
-          apply hne; funext j; apply Fin.ext
-          have := hall j; rw [← hρ₀_eq j] at this; omega
-        by_cases hρ : ρ = ρ₀
-        · subst hρ
-          have hnot_rest : ρ₀ ∉ rest := hnd.1
-          simp only [List.mem_cons, true_or, ↓reduceIte]
-          by_cases hres : ∀ i : Fin d, (∑ j : Fin e, A i j * (ρ₀ j : ℤ)) % (M : ℤ) = (pc.res i : ℤ)
-          · simp only [hres, implies_true, ↓reduceIte, PiecewiseQuasipoly.eval_cons, ih_l hnd.2,
-              hnot_rest, add_zero]
-            -- Evaluate this single matching piece.
-            have hineq_iff : (∀ q ∈ pc.ineqs.map (fun ineq =>
-                ({ coeffs := fun j => ∑ i : Fin d, ineq.coeffs i * A i j
-                   const := ineq.const } : AffineIneq e)), q.holds b) ↔
-                ∀ ineq ∈ pc.ineqs, ineq.holds (fun i => ∑ j : Fin e, A i j * b j) := by
-              simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂,
-                AffineIneq.holds, AffineIneq.eval]
-              refine forall₂_congr fun ineq _ => ?_
-              have hswap : ∑ j : Fin e, (∑ i : Fin d, ineq.coeffs i * A i j) * b j =
-                  ∑ i : Fin d, ineq.coeffs i * ∑ j : Fin e, A i j * b j := by
-                simp_rw [Finset.sum_mul, Finset.mul_sum, mul_assoc]
-                exact Finset.sum_comm
-              rw [hswap]
-            have hres' : ∀ i : Fin d, (∑ j : Fin e, A i j * b j) % (M : ℤ) = (pc.res i : ℤ) :=
-              fun i => (hmod_A i).symm.trans (hres i)
-            let q₀ : QuasiPiece e :=
-              { ineqs := pc.ineqs.map fun ineq =>
-                  { coeffs := fun j => ∑ i : Fin d, ineq.coeffs i * A i j
-                    const := ineq.const }
-                modulus := M
-                modulus_pos := pc.modulus_pos
-                res := fun j => (ρ₀ j).val
-                poly := MvPolynomial.aeval
-                  (fun i : Fin d => ∑ j : Fin e, ((A i j : ℚ) • MvPolynomial.X j)) pc.poly }
-            have hmatch : q₀.matches b ↔
-                pc.matches (fun i => ∑ j : Fin e, A i j * b j) := by
-              simp only [q₀, QuasiPiece.matches, hineq_iff]
-              exact ⟨fun ⟨h1, _⟩ => ⟨h1, hres'⟩, fun ⟨h1, _⟩ => ⟨h1, fun j => (hρ₀_eq j).symm⟩⟩
-            change q₀.eval b = _
-            simp only [QuasiPiece.eval, hmatch]
-            split_ifs
-            · dsimp only [q₀]
-              rw [mvPoly_eval_aeval]
-              refine congrArg (fun g => MvPolynomial.eval g pc.poly) (funext fun i => ?_)
-              simp only [map_sum, Algebra.smul_def, MvPolynomial.algebraMap_eq, map_mul,
-                MvPolynomial.eval_C, MvPolynomial.eval_X]
-              push_cast; rfl
-            · rfl
-          · simp only [hres, ↓reduceIte, ih_l hnd.2, hnot_rest]
-            have hnot_m : ¬pc.matches (fun i => ∑ j : Fin e, A i j * b j) := fun hm =>
-              hres fun i => (hmod_A i).trans (hm.2 i)
-            simp [QuasiPiece.eval, hnot_m]
-        · have hmem_iff : ρ₀ ∈ ρ :: rest ↔ ρ₀ ∈ rest := by simp [Ne.symm hρ]
-          simp only [hmem_iff]
-          by_cases hres : ∀ i : Fin d,
-              (∑ j : Fin e, A i j * (ρ j : ℤ)) % (M : ℤ) = (pc.res i : ℤ)
-          · simp only [hres, implies_true, ↓reduceIte, PiecewiseQuasipoly.eval_cons, ih_l hnd.2]
-            let q₁ : QuasiPiece e :=
-              { ineqs := pc.ineqs.map fun ineq =>
-                  { coeffs := fun j => ∑ i : Fin d, ineq.coeffs i * A i j
-                    const := ineq.const }
-                modulus := M
-                modulus_pos := pc.modulus_pos
-                res := fun j => (ρ j).val
-                poly := MvPolynomial.aeval
-                  (fun i : Fin d => ∑ j : Fin e, ((A i j : ℚ) • MvPolynomial.X j)) pc.poly }
-            have hzero : q₁.eval b = 0 := by
-              have hnm : ¬ q₁.matches b := fun hm => hnot_eq ρ hρ hm.2
-              simp only [QuasiPiece.eval, hnm, ↓reduceIte]
-            change q₁.eval b + _ = _
-            rw [hzero, zero_add]
-          · simp only [hres, ↓reduceIte, ih_l hnd.2]
-    rw [hfilt _ (Finset.nodup_toList _)]
-    simp only [Finset.mem_toList, Fintype.complete, ↓reduceIte]
 
 /-! ### Single-piece nonnegative ray summation `b ↦ ∑_{k ≥ 0} pc.eval (b - k • v)` -/
 
@@ -434,8 +204,7 @@ private noncomputable def intervalSumPoly {d : ℕ} (F : Polynomial (MvPolynomia
   let XU : MvPolynomial (Fin (d + 2)) ℚ := MvPolynomial.X ⟨d + 1, by omega⟩
   ∑ e ∈ F.support,
     liftB (F.coeff e) *
-      (Polynomial.aeval (XU + 1) (exists_powerSumPoly e).choose -
-        Polynomial.aeval XL (exists_powerSumPoly e).choose)
+      (Polynomial.aeval (XU + 1) (powerSumPoly e) - Polynomial.aeval XL (powerSumPoly e))
 
 private theorem eval_intervalSumPoly {d : ℕ} (F : Polynomial (MvPolynomial (Fin d) ℚ))
     (b : Fin d → ℤ) {L U : ℕ} (hLU : L ≤ U) :
@@ -459,17 +228,15 @@ private theorem eval_intervalSumPoly {d : ℕ} (F : Polynomial (MvPolynomial (Fi
     simp [env]
   have hpow : ∀ e : ℕ,
       ∑ q ∈ Finset.Icc L U, (q : ℚ) ^ e =
-        (exists_powerSumPoly e).choose.eval ((U : ℚ) + 1) -
-        (exists_powerSumPoly e).choose.eval (L : ℚ) := by
+        (powerSumPoly e).eval ((U : ℚ) + 1) - (powerSumPoly e).eval (L : ℚ) := by
     intro e
-    have hspec := (exists_powerSumPoly e).choose_spec
     have hsplit : Finset.range (U + 1) = Finset.range L ∪ Finset.Icc L U := by
       ext k; simp only [Finset.mem_range, Finset.mem_union, Finset.mem_Icc]; omega
     have hdisj : Disjoint (Finset.range L) (Finset.Icc L U) := by
       rw [Finset.disjoint_left]; intro k h1 h2
       simp only [Finset.mem_range, Finset.mem_Icc] at h1 h2; omega
-    have h1 := hspec (U + 1)
-    have h2 := hspec L
+    have h1 := (eval_powerSumPoly e (U + 1)).symm
+    have h2 := (eval_powerSumPoly e L).symm
     rw [hsplit, Finset.sum_union hdisj, h2] at h1
     push_cast at h1
     linarith
@@ -477,9 +244,9 @@ private theorem eval_intervalSumPoly {d : ℕ} (F : Polynomial (MvPolynomial (Fi
   have hterm : ∀ e ∈ F.support,
       MvPolynomial.eval env (MvPolynomial.rename (fun i : Fin d => ⟨i.val, by omega⟩) (F.coeff e)) *
         (MvPolynomial.eval env (Polynomial.aeval (MvPolynomial.X ⟨d + 1, by omega⟩ + 1)
-          (exists_powerSumPoly e).choose) -
+          (powerSumPoly e)) -
          MvPolynomial.eval env (Polynomial.aeval (MvPolynomial.X ⟨d, by omega⟩)
-          (exists_powerSumPoly e).choose)) =
+          (powerSumPoly e))) =
       MvPolynomial.eval (fun i => (b i : ℚ)) (F.coeff e) *
         ∑ q ∈ Finset.Icc L U, (q : ℚ) ^ e := by
     intro e _
@@ -527,55 +294,106 @@ private theorem RatAffine.eval_toPoly {d : ℕ} (L : RatAffine d) (b : Fin d →
     map_sum, MvPolynomial.eval_X, MvPolynomial.eval_C, div_eq_inv_mul]
   congr 1; push_cast; rfl
 
-/-- Compare two `RatAffine d` functions via cross-multiplied integer inequality:
-`L₁(b) ≤ L₂(b) ↔ 0 ≤ L₁.denom * (L₂.num b) - L₂.denom * (L₁.num b)`. -/
-private def RatAffine.leIneq {d : ℕ} (L₁ L₂ : RatAffine d) : AffineIneq d where
+/-- Compare two `RatAffine d` functions via cross-multiplied integer inequality with offset `k`:
+`0 ≤ L₁.denom * (L₂.num b) - L₂.denom * (L₁.num b) - k`. -/
+private def RatAffine.diffIneq {d : ℕ} (L₁ L₂ : RatAffine d) (k : ℤ) : AffineIneq d where
   coeffs := fun i => (L₁.denom : ℤ) * L₂.coeffs i - (L₂.denom : ℤ) * L₁.coeffs i
-  const := (L₁.denom : ℤ) * L₂.const - (L₂.denom : ℤ) * L₁.const
+  const := (L₁.denom : ℤ) * L₂.const - (L₂.denom : ℤ) * L₁.const - k
 
-private def RatAffine.ltIneq {d : ℕ} (L₁ L₂ : RatAffine d) : AffineIneq d where
-  coeffs := fun i => (L₁.denom : ℤ) * L₂.coeffs i - (L₂.denom : ℤ) * L₁.coeffs i
-  const := (L₁.denom : ℤ) * L₂.const - (L₂.denom : ℤ) * L₁.const - 1
+private def RatAffine.leIneq {d : ℕ} (L₁ L₂ : RatAffine d) : AffineIneq d := L₁.diffIneq L₂ 0
+
+private def RatAffine.ltIneq {d : ℕ} (L₁ L₂ : RatAffine d) : AffineIneq d := L₁.diffIneq L₂ 1
+
+private theorem RatAffine.diffIneq_eval {d : ℕ} (L₁ L₂ : RatAffine d) (k : ℤ) (b : Fin d → ℤ)
+    {v₁ v₂ : ℤ} (h1 : (L₁.denom : ℤ) * v₁ = (∑ i : Fin d, L₁.coeffs i * b i) + L₁.const)
+    (h2 : (L₂.denom : ℤ) * v₂ = (∑ i : Fin d, L₂.coeffs i * b i) + L₂.const) :
+    (L₁.diffIneq L₂ k).eval b = (L₁.denom : ℤ) * (L₂.denom : ℤ) * (v₂ - v₁) - k := by
+  simp only [RatAffine.diffIneq, AffineIneq.eval, sub_mul, Finset.sum_sub_distrib,
+    mul_assoc, ← Finset.mul_sum]
+  have h1' : (L₂.denom : ℤ) * ((∑ i : Fin d, L₁.coeffs i * b i) + L₁.const) =
+      (L₂.denom : ℤ) * ((L₁.denom : ℤ) * v₁) := congrArg _ h1.symm
+  have h2' : (L₁.denom : ℤ) * ((∑ i : Fin d, L₂.coeffs i * b i) + L₂.const) =
+      (L₁.denom : ℤ) * ((L₂.denom : ℤ) * v₂) := congrArg _ h2.symm
+  linarith
 
 private theorem RatAffine.leIneq_holds_iff {d : ℕ} (L₁ L₂ : RatAffine d) (b : Fin d → ℤ)
     {v₁ v₂ : ℤ} (h1 : (L₁.denom : ℤ) * v₁ = (∑ i : Fin d, L₁.coeffs i * b i) + L₁.const)
     (h2 : (L₂.denom : ℤ) * v₂ = (∑ i : Fin d, L₂.coeffs i * b i) + L₂.const) :
     (L₁.leIneq L₂).holds b ↔ v₁ ≤ v₂ := by
-  have hd1 : (0 : ℤ) < L₁.denom := Nat.cast_pos.mpr L₁.denom_pos
-  have hd2 : (0 : ℤ) < L₂.denom := Nat.cast_pos.mpr L₂.denom_pos
-  have hev : (L₁.leIneq L₂).eval b = (L₁.denom : ℤ) * (L₂.denom : ℤ) * (v₂ - v₁) := by
-    simp only [RatAffine.leIneq, AffineIneq.eval, sub_mul, Finset.sum_sub_distrib,
-      mul_assoc, ← Finset.mul_sum]
-    have h1' : (L₂.denom : ℤ) * ((∑ i : Fin d, L₁.coeffs i * b i) + L₁.const) =
-        (L₂.denom : ℤ) * ((L₁.denom : ℤ) * v₁) := congrArg _ h1.symm
-    have h2' : (L₁.denom : ℤ) * ((∑ i : Fin d, L₂.coeffs i * b i) + L₂.const) =
-        (L₁.denom : ℤ) * ((L₂.denom : ℤ) * v₂) := congrArg _ h2.symm
-    linarith
-  rw [AffineIneq.holds, hev]
-  have hprod : (0 : ℤ) < (L₁.denom : ℤ) * (L₂.denom : ℤ) := mul_pos hd1 hd2
-  constructor
-  · intro h; nlinarith
-  · intro h; nlinarith
+  have hprod : (0 : ℤ) < (L₁.denom : ℤ) * (L₂.denom : ℤ) :=
+    mul_pos (Nat.cast_pos.mpr L₁.denom_pos) (Nat.cast_pos.mpr L₂.denom_pos)
+  rw [AffineIneq.holds, RatAffine.leIneq, RatAffine.diffIneq_eval L₁ L₂ 0 b h1 h2, sub_zero]
+  exact ⟨fun h => by nlinarith, fun h => by nlinarith⟩
 
 private theorem RatAffine.ltIneq_holds_iff {d : ℕ} (L₁ L₂ : RatAffine d) (b : Fin d → ℤ)
     {v₁ v₂ : ℤ} (h1 : (L₁.denom : ℤ) * v₁ = (∑ i : Fin d, L₁.coeffs i * b i) + L₁.const)
     (h2 : (L₂.denom : ℤ) * v₂ = (∑ i : Fin d, L₂.coeffs i * b i) + L₂.const) :
     (L₁.ltIneq L₂).holds b ↔ v₁ < v₂ := by
-  have hd1 : (0 : ℤ) < L₁.denom := Nat.cast_pos.mpr L₁.denom_pos
-  have hd2 : (0 : ℤ) < L₂.denom := Nat.cast_pos.mpr L₂.denom_pos
-  have hev : (L₁.ltIneq L₂).eval b = (L₁.denom : ℤ) * (L₂.denom : ℤ) * (v₂ - v₁) - 1 := by
-    simp only [RatAffine.ltIneq, AffineIneq.eval, sub_mul, Finset.sum_sub_distrib,
-      mul_assoc, ← Finset.mul_sum]
-    have h1' : (L₂.denom : ℤ) * ((∑ i : Fin d, L₁.coeffs i * b i) + L₁.const) =
-        (L₂.denom : ℤ) * ((L₁.denom : ℤ) * v₁) := congrArg _ h1.symm
-    have h2' : (L₁.denom : ℤ) * ((∑ i : Fin d, L₂.coeffs i * b i) + L₂.const) =
-        (L₁.denom : ℤ) * ((L₂.denom : ℤ) * v₂) := congrArg _ h2.symm
-    linarith
-  rw [AffineIneq.holds, hev]
-  have hprod : (0 : ℤ) < (L₁.denom : ℤ) * (L₂.denom : ℤ) := mul_pos hd1 hd2
-  constructor
-  · intro h; nlinarith
-  · intro h; nlinarith
+  have hprod : (0 : ℤ) < (L₁.denom : ℤ) * (L₂.denom : ℤ) :=
+    mul_pos (Nat.cast_pos.mpr L₁.denom_pos) (Nat.cast_pos.mpr L₂.denom_pos)
+  rw [AffineIneq.holds, RatAffine.ltIneq, RatAffine.diffIneq_eval L₁ L₂ 1 b h1 h2]
+  exact ⟨fun h => by nlinarith, fun h => by nlinarith⟩
+
+/-! #### Shared ray-summation chamber construction helpers -/
+
+private def rayZeroLB (d : ℕ) : RatAffine d :=
+  { coeffs := fun _ => 0, const := 0, denom := 1, denom_pos := Nat.zero_lt_one }
+
+private def rayStaticOf {d : ℕ} (v : Fin d → ℕ) (s : ℕ) (q : AffineIneq d) : AffineIneq d :=
+  { coeffs := q.coeffs, const := q.const - (s : ℤ) * ∑ i : Fin d, q.coeffs i * (v i : ℤ) }
+
+private def rayLBOf {d L : ℕ} (v : Fin d → ℕ) (s : ℕ) (ρ : Fin d → Fin L)
+    (q : AffineIneq d) (β : ℕ) (hβ : 0 < β) : RatAffine d :=
+  let c0 : ℤ := -q.const + (s : ℤ) * (∑ i : Fin d, q.coeffs i * (v i : ℤ)) + ((β : ℤ) - 1)
+  let rem : ℤ := ((∑ i : Fin d, (-q.coeffs i) * (ρ i : ℤ)) + c0) % (β : ℤ)
+  { coeffs := fun i => -q.coeffs i, const := c0 - rem, denom := β, denom_pos := hβ }
+
+private def rayUBOf {d L : ℕ} (v : Fin d → ℕ) (s : ℕ) (ρ : Fin d → Fin L)
+    (q : AffineIneq d) (α : ℕ) (hα : 0 < α) : RatAffine d :=
+  let c0 : ℤ := q.const - (s : ℤ) * (∑ i : Fin d, q.coeffs i * (v i : ℤ))
+  let rem : ℤ := ((∑ i : Fin d, q.coeffs i * (ρ i : ℤ)) + c0) % (α : ℤ)
+  { coeffs := q.coeffs, const := c0 - rem, denom := α, denom_pos := hα }
+
+private noncomputable def rayChamberPiece {d L : ℕ} (hLpos : 0 < L)
+    (staticIneqs : List (AffineIneq d)) (LBs UBs : List (RatAffine d))
+    (ρ : Fin d → Fin L) (S : MvPolynomial (Fin (d + 2)) ℚ) (iL iU : ℕ) : QuasiPiece d :=
+  let LB := LBs.getD iL (rayZeroLB d)
+  let UB := UBs.getD iU (rayZeroLB d)
+  let lbCh := (List.range LBs.length).filterMap fun j =>
+    if j < iL then some ((LBs.getD j (rayZeroLB d)).ltIneq LB)
+    else if iL < j then some ((LBs.getD j (rayZeroLB d)).leIneq LB)
+    else none
+  let ubCh := (List.range UBs.length).filterMap fun j =>
+    if j < iU then some (UB.ltIneq (UBs.getD j (rayZeroLB d)))
+    else if iU < j then some (UB.leIneq (UBs.getD j (rayZeroLB d)))
+    else none
+  let polyCh : MvPolynomial (Fin d) ℚ :=
+    MvPolynomial.aeval (fun k : Fin (d + 2) =>
+      if h : k.val < d then MvPolynomial.X ⟨k.val, h⟩
+      else if k.val = d then LB.toPoly
+      else UB.toPoly) S
+  { ineqs := staticIneqs ++ (LB.leIneq UB :: (lbCh ++ ubCh))
+    modulus := L
+    modulus_pos := hLpos
+    res := fun i => (ρ i).val
+    poly := polyCh }
+
+/-- Unique first maximizer of `val : ℕ → ℤ` on `{0, …, n - 1}` when `0 < n`. -/
+private theorem exists_first_max {n : ℕ} (hn : 0 < n) (val : ℕ → ℤ) :
+    ∃ i₀ < n, (∀ j < i₀, val j < val i₀) ∧ (∀ j < n, val j ≤ val i₀) := by
+  classical
+  have hne : (Finset.range n).Nonempty := ⟨0, Finset.mem_range.mpr hn⟩
+  obtain ⟨m, hm_mem, hm_max⟩ := Finset.exists_max_image (Finset.range n) val hne
+  have hex_att : ∃ j, j < n ∧ val j = val m := ⟨m, Finset.mem_range.mp hm_mem, rfl⟩
+  let i₀ := Nat.find hex_att
+  have hi₀ := Nat.find_spec hex_att
+  refine ⟨i₀, hi₀.1, fun j hj => ?_, fun j hj => ?_⟩
+  · have hle : val j ≤ val i₀ := by
+      rw [hi₀.2]; exact hm_max j (Finset.mem_range.mpr (lt_trans hj hi₀.1))
+    have hne' : val j ≠ val i₀ := fun heq =>
+      Nat.find_min hex_att hj ⟨lt_trans hj hi₀.1, heq.trans hi₀.2⟩
+    omega
+  · rw [hi₀.2]; exact hm_max j (Finset.mem_range.mpr hj)
 
 /-- For a single piece `pc` whose matches are supported on `b i₀ ≥ 0` (so `k` is finitely bounded
 for `v i₀ > 0`), the nonnegative ray sum `b ↦ ∑_{k = 0}^{B(b)} pc.eval (b - k • v)` is itself
@@ -605,16 +423,7 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
   let slope (q : AffineIneq d) : ℤ := (M : ℤ) * ∑ i : Fin d, q.coeffs i * (v i : ℤ)
   let L : ℕ := M * (ineqs.map fun q => if slope q = 0 then 1 else (slope q).natAbs).prod
   have hLpos : 0 < L := by
-    refine Nat.mul_pos hMpos ?_
-    have hprod_pos : ∀ l : List ℕ, (∀ x ∈ l, 0 < x) → 0 < l.prod := by
-      intro l
-      induction l with
-      | nil => intro _; exact Nat.zero_lt_one
-      | cons a tl ih =>
-        intro h
-        rw [List.prod_cons]
-        exact Nat.mul_pos (h a List.mem_cons_self) (ih fun x hx => h x (List.mem_cons_of_mem a hx))
-    refine hprod_pos _ fun x hx => ?_
+    refine Nat.mul_pos hMpos (List.prod_pos fun x hx => ?_)
     simp only [List.mem_map] at hx
     rcases hx with ⟨q, _, rfl⟩
     split_ifs with hz
@@ -628,71 +437,31 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
       0 then 1 else (slope q).natAbs := by
       refine List.mem_map.mpr ⟨q, hq, by simp [hne]⟩
     exact List.dvd_prod hmem
+  -- Shared chamber-list builders parameterized by `(s, ρ)` so construction and proof stay in sync.
+  let mkStatic (s : Fin M) : List (AffineIneq d) :=
+    ineqs.filterMap fun q => if slope q = 0 then some (rayStaticOf v s.val q) else none
+  let mkExtraLBs (s : Fin M) (ρ : Fin d → Fin L) : List (RatAffine d) :=
+    ineqs.filterMap fun q =>
+      if hlt : slope q < 0 then
+        some (rayLBOf v s.val ρ q (-slope q).natAbs (Int.natAbs_pos.mpr (by omega)))
+      else none
+  let mkLBs (s : Fin M) (ρ : Fin d → Fin L) : List (RatAffine d) :=
+    rayZeroLB d :: mkExtraLBs s ρ
+  let mkUBs (s : Fin M) (ρ : Fin d → Fin L) : List (RatAffine d) :=
+    ineqs.filterMap fun q =>
+      if hgt : 0 < slope q then
+        some (rayUBOf v s.val ρ q (slope q).natAbs (Int.natAbs_pos.mpr (by omega)))
+      else none
   -- For each residue `s : Fin M` and each residue class `ρ : Fin d → Fin L`, construct the
   -- chamber pieces for `k = M * q + s`.
   let buildChamber (s : Fin M) (ρ : Fin d → Fin L) : PiecewiseQuasipoly d :=
     if ∀ i : Fin d, ((ρ i : ℤ) - (s.val : ℤ) * (v i : ℤ)) % (M : ℤ) = (pc.res i : ℤ) then
-      -- Static inequalities (slope = 0)
-      let staticIneqs : List (AffineIneq d) :=
-        ineqs.filterMap fun q =>
-          if slope q = 0 then
-            some { coeffs := q.coeffs, const :=
-              q.const - (s.val : ℤ) * ∑ i : Fin d, q.coeffs i * (v i : ℤ) }
-          else none
-      -- Lower-bound affine functions for `q` (starting with `0`, plus every `slope q < 0`):
-      -- `q ≥ ⌈(-q.eval(b) + s*(a·v)) / (-slope q)⌉`
-      -- On `b ≡ ρ (mod L)`, let `num(b) = (-q.eval(b) + s*(a·v)) + ((-slope q) - 1)` so
-      -- `⌈x / β⌉ = ⌊(x + β - 1) / β⌋ = ((x + β - 1) - ((x(ρ) + β - 1) % β)) / β`.
-      let zeroLB : RatAffine d := { coeffs := fun _ => 0, const := 0, denom := 1, denom_pos :=
-        Nat.zero_lt_one }
-      let extraLBs : List (RatAffine d) :=
-        ineqs.filterMap fun q =>
-          if hlt : slope q < 0 then
-            let β : ℕ := (-slope q).natAbs
-            have hβ : 0 < β := Int.natAbs_pos.mpr (by omega)
-            let c0 : ℤ := -q.const + (s.val : ℤ) * (∑ i : Fin d, q.coeffs i * (v i : ℤ)) +
-              ((β : ℤ) - 1)
-            let rem : ℤ := ((∑ i : Fin d, (-q.coeffs i) * (ρ i : ℤ)) + c0) % (β : ℤ)
-            some { coeffs := fun i => -q.coeffs i, const := c0 - rem, denom := β, denom_pos := hβ }
-          else none
-      let LBs : List (RatAffine d) := zeroLB :: extraLBs
-      -- Upper-bound affine functions for `q` (every `slope q > 0`; nonempty via `baseIneq`!):
-      -- `q ≤ ⌊(q.eval(b) - s*(a·v)) / slope q⌋ = ((q.eval(b) - s*(a·v)) - rem) / α`.
-      let UBs : List (RatAffine d) :=
-        ineqs.filterMap fun q =>
-          if hgt : 0 < slope q then
-            let α : ℕ := (slope q).natAbs
-            have hα : 0 < α := Int.natAbs_pos.mpr (by omega)
-            let c0 : ℤ := q.const - (s.val : ℤ) * (∑ i : Fin d, q.coeffs i * (v i : ℤ))
-            let rem : ℤ := ((∑ i : Fin d, q.coeffs i * (ρ i : ℤ)) + c0) % (α : ℤ)
-            some { coeffs := q.coeffs, const := c0 - rem, denom := α, denom_pos := hα }
-          else none
-      let F := substPolyVar pc.poly v M s.val
-      let S := intervalSumPoly F
-      -- Enumerate chambers `(iL, iU)` where `LBs[iL]` is the unique first-maximizer of `LBs`,
-      -- `UBs[iU]` is the unique first-minimizer of `UBs`, and `LBs[iL] ≤ UBs[iU]`.
+      let LBs := mkLBs s ρ
+      let UBs := mkUBs s ρ
+      let S := intervalSumPoly (substPolyVar pc.poly v M s.val)
       (List.range LBs.length).flatMap fun iL =>
         (List.range UBs.length).flatMap fun iU =>
-          let LB := LBs.getD iL zeroLB
-          let UB := UBs.getD iU zeroLB
-          let lbCh := (List.range LBs.length).filterMap fun j =>
-            if j < iL then some ((LBs.getD j zeroLB).ltIneq LB)
-            else if iL < j then some ((LBs.getD j zeroLB).leIneq LB)
-            else none
-          let ubCh := (List.range UBs.length).filterMap fun j =>
-            if j < iU then some (UB.ltIneq (UBs.getD j zeroLB))
-            else if iU < j then some (UB.leIneq (UBs.getD j zeroLB))
-            else none
-          let polyCh : MvPolynomial (Fin d) ℚ :=
-            MvPolynomial.aeval (fun k : Fin (d + 2) =>
-              if h : k.val < d then MvPolynomial.X ⟨k.val, h⟩
-              else if k.val = d then LB.toPoly
-              else UB.toPoly) S
-          [{ ineqs := staticIneqs ++ (LB.leIneq UB :: (lbCh ++ ubCh))
-             modulus := L
-             modulus_pos := hLpos
-             res := fun i => (ρ i).val
-             poly := polyCh }]
+          [rayChamberPiece hLpos (mkStatic s) LBs UBs ρ S iL iU]
     else []
   let Q : PiecewiseQuasipoly d :=
     (Fintype.elems (α := Fin M)).toList.flatMap fun s =>
@@ -722,7 +491,7 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
       rw [PiecewiseQuasipoly.eval_flatMap]
       refine List.sum_eq_zero fun y hy => ?_
       rcases List.mem_map.mp hy with ⟨iU, _, rfl⟩
-      simp [PiecewiseQuasipoly.eval, QuasiPiece.eval, QuasiPiece.matches, hnot]
+      simp [PiecewiseQuasipoly.eval, QuasiPiece.eval, QuasiPiece.matches, rayChamberPiece, hnot]
     · rfl
   -- Prove that for `s : Fin M`, `buildChamber s ρ₀` evaluates to the sum over `q` with `M*q + s ≤
   -- B`.
@@ -754,49 +523,23 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
         ((ρ₀ i : ℤ) - (s.val : ℤ) * (v i : ℤ)) % (M : ℤ) = (pc.res i : ℤ)
     · -- Congruences hold for every `k = M * q + s`.
       -- Identify the exact integer lower/upper bounds for `q` on `b ≡ ρ₀ (mod L)`.
-      let zeroLB : RatAffine d := { coeffs := fun _ => 0, const := 0, denom := 1, denom_pos :=
-        Nat.zero_lt_one }
-      let extraLBs : List (RatAffine d) :=
-        ineqs.filterMap fun q =>
-          if hlt : slope q < 0 then
-            let β : ℕ := (-slope q).natAbs
-            have hβ : 0 < β := Int.natAbs_pos.mpr (by omega)
-            let c0 : ℤ := -q.const + (s.val : ℤ) * (∑ i : Fin d, q.coeffs i * (v i : ℤ)) +
-              ((β : ℤ) - 1)
-            let rem : ℤ := ((∑ i : Fin d, (-q.coeffs i) * (ρ₀ i : ℤ)) + c0) % (β : ℤ)
-            some { coeffs := fun i => -q.coeffs i, const := c0 - rem, denom := β, denom_pos := hβ }
-          else none
-      let LBs : List (RatAffine d) := zeroLB :: extraLBs
-      let UBs : List (RatAffine d) :=
-        ineqs.filterMap fun q =>
-          if hgt : 0 < slope q then
-            let α : ℕ := (slope q).natAbs
-            have hα : 0 < α := Int.natAbs_pos.mpr (by omega)
-            let c0 : ℤ := q.const - (s.val : ℤ) * (∑ i : Fin d, q.coeffs i * (v i : ℤ))
-            let rem : ℤ := ((∑ i : Fin d, q.coeffs i * (ρ₀ i : ℤ)) + c0) % (α : ℤ)
-            some { coeffs := q.coeffs, const := c0 - rem, denom := α, denom_pos := hα }
-          else none
+      let zeroLB : RatAffine d := rayZeroLB d
+      let extraLBs : List (RatAffine d) := mkExtraLBs s ρ₀
+      let LBs : List (RatAffine d) := mkLBs s ρ₀
+      let UBs : List (RatAffine d) := mkUBs s ρ₀
+      let staticIneqs : List (AffineIneq d) := mkStatic s
       -- `UBs` is nonempty because `baseIneq` has `slope baseIneq = M * v i₀ > 0`.
       have hUB_ne : 0 < UBs.length := by
         have hsb : 0 < slope baseIneq := by
           simp only [slope, baseIneq, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq',
             Finset.mem_univ, ↓reduceIte]
           exact mul_pos (Nat.cast_pos.mpr hMpos) (Nat.cast_pos.mpr hv₀)
-        have hmem : baseIneq ∈ ineqs := List.mem_cons_self
-        have hne : UBs ≠ [] := by
-          intro hemp
-          have : ∃ x, x ∈ UBs := by
-            let α : ℕ := (slope baseIneq).natAbs
-            have hα : 0 < α := Int.natAbs_pos.mpr (by omega)
-            let c0 : ℤ := baseIneq.const -
-              (s.val : ℤ) * (∑ i : Fin d, baseIneq.coeffs i * (v i : ℤ))
-            let rem : ℤ := ((∑ i : Fin d, baseIneq.coeffs i * (ρ₀ i : ℤ)) + c0) % (α : ℤ)
-            let x₀ : RatAffine d :=
-              { coeffs := baseIneq.coeffs, const := c0 - rem, denom := α, denom_pos := hα }
-            refine ⟨x₀, ?_⟩
-            simp only [UBs, List.mem_filterMap]
-            exact ⟨baseIneq, hmem, by simp only [hsb, ↓reduceDIte, x₀, α, c0, rem]⟩
-          rcases this with ⟨x, hx⟩; rw [hemp] at hx; simp at hx
+        have hne : UBs ≠ [] := fun hemp => by
+          have hmem : rayUBOf v s.val ρ₀ baseIneq (slope baseIneq).natAbs
+              (Int.natAbs_pos.mpr (by omega)) ∈ UBs := by
+            simp only [UBs, mkUBs, List.mem_filterMap]
+            exact ⟨baseIneq, List.mem_cons_self, by simp [hsb]⟩
+          rw [hemp] at hmem; simp at hmem
         exact List.length_pos_iff.mpr hne
       -- Every `ra ∈ LBs` and every `ra ∈ UBs` has exact integer value `valInt ra` at `b`!
       have hdiv_exact : ∀ (ra : RatAffine d),
@@ -811,7 +554,7 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
           have hβZ : (β : ℤ) ∣ (L : ℤ) := Int.ofNat_dvd.mpr hβd
           have hcongr : (∑ i : Fin d, cs i * b i) + c0 ≡
               (∑ i : Fin d, cs i * (ρ₀ i : ℤ)) + c0 [ZMOD (β : ℤ)] := by
-            refine Int.ModEq.add_right c0 (int_modEq_sum Finset.univ _ _ (β : ℤ) fun i _ => ?_)
+            refine Int.ModEq.add_right c0 (Int.ModEq.sum fun i _ => ?_)
             refine Int.ModEq.mul_left (cs i) ?_
             rw [Int.ModEq, hρ₀ i, Int.emod_emod_of_dvd _ hβZ]
           have hdvd : (β : ℤ) ∣ ((∑ i : Fin d, cs i * b i) + c0) -
@@ -822,17 +565,16 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
           exact ⟨val, by linarith⟩
         rcases hmem with hL | hU
         · rcases List.mem_cons.mp hL with rfl | hEx
-          · exact ⟨0, by simp [zeroLB]⟩
-          · simp only [extraLBs, List.mem_filterMap] at hEx
+          · exact ⟨0, by simp [rayZeroLB]⟩
+          · simp only [mkExtraLBs, List.mem_filterMap] at hEx
             rcases hEx with ⟨q, hq, hsome⟩
             split_ifs at hsome with hlt
             simp only [Option.some.injEq] at hsome
             subst hsome
-            have hne : slope q ≠ 0 := ne_of_lt hlt
             have hdvd : (-slope q).natAbs ∣ L := by
-              rw [Int.natAbs_neg]; exact hslope_dvd_L q hq hne
+              rw [Int.natAbs_neg]; exact hslope_dvd_L q hq (ne_of_lt hlt)
             exact hmod_dvd _ hdvd _ _
-        · simp only [UBs, List.mem_filterMap] at hU
+        · simp only [UBs, mkUBs, List.mem_filterMap] at hU
           rcases hU with ⟨q, hq, hsome⟩
           split_ifs at hsome with hgt
           simp only [Option.some.injEq] at hsome
@@ -863,12 +605,6 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
           (Or.inr (by rw [List.getD_eq_getElem _ _ hj]; exact List.getElem_mem hj))).choose_spec
       -- Show `∀ q : ℕ, (∀ ineq ∈ ineqs, ineq.holds (b - (M*q+s)*v)) ↔ (static holds ∧ ∀ j, valLB j
       -- ≤ q ∧ ∀ j, q ≤ valUB j)`.
-      let staticIneqs : List (AffineIneq d) :=
-        ineqs.filterMap fun q =>
-          if slope q = 0 then
-            some { coeffs := q.coeffs, const :=
-              q.const - (s.val : ℤ) * ∑ i : Fin d, q.coeffs i * (v i : ℤ) }
-          else none
       have hq_iff : ∀ q : ℕ,
           (∀ ineq ∈ ineqs, ineq.holds (fun i => b i - ((M * q + s.val : ℕ) : ℤ) * (v i : ℤ))) ↔
           (∀ st ∈ staticIneqs, st.holds b) ∧
@@ -891,19 +627,12 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
           linarith
         -- Helper: exact floor/ceiling equivalence on `valLB` and `valUB`.
         have hLB0 : valLB 0 = 0 := by
-          have h := hvalLB 0 (by simp [LBs])
-          simp [LBs, zeroLB] at h; omega
+          have h := hvalLB 0 (by simp [LBs, mkLBs])
+          simp [LBs, mkLBs, zeroLB, rayZeroLB] at h; omega
         have hLB_eq : ∀ ineq ∈ ineqs, ∀ hlt : slope ineq < 0,
             ∀ j (hj : j < LBs.length),
               LBs.getD j zeroLB =
-                { coeffs := fun i => -ineq.coeffs i
-                  const := (-ineq.const + (s.val : ℤ) * (∑ i : Fin d, ineq.coeffs i * (v i : ℤ)) +
-                    (((-slope ineq).natAbs : ℤ) - 1)) -
-                    (((∑ i : Fin d, (-ineq.coeffs i) * (ρ₀ i : ℤ)) +
-                      (-ineq.const + (s.val : ℤ) * (∑ i : Fin d, ineq.coeffs i * (v i : ℤ)) +
-                        (((-slope ineq).natAbs : ℤ) - 1))) % ((-slope ineq).natAbs : ℤ))
-                  denom := (-slope ineq).natAbs
-                  denom_pos := Int.natAbs_pos.mpr (by omega) } →
+                rayLBOf v s.val ρ₀ ineq (-slope ineq).natAbs (Int.natAbs_pos.mpr (by omega)) →
               (valLB j ≤ (q : ℤ) ↔
                 0 ≤ ineq.eval (fun i => b i - ((M * q + s.val : ℕ) : ℤ) * (v i : ℤ))) := by
           intro ineq hmem hlt j hj hget
@@ -921,12 +650,12 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
             -∑ i : Fin d, ineq.coeffs i * b i := by
             simp [Finset.sum_neg_distrib]
           rw [hstep_eval ineq]
-          simp only [neg_mul] at hve
+          simp only [rayLBOf] at hve
           have hve' : (β : ℤ) * valLB j =
               -((∑ i : Fin d, ineq.coeffs i * b i) +
                 (ineq.const - (s.val : ℤ) * ∑ i : Fin d, ineq.coeffs i * (v i : ℤ))) +
               ((β : ℤ) - 1) - rem := by
-            have := hsum_neg; simp only [neg_mul] at this; linarith
+            rw [hsum_neg] at hve; linarith
           constructor
           · intro hle
             have : (β : ℤ) * valLB j ≤ (β : ℤ) * (q : ℤ) := mul_le_mul_of_nonneg_left hle hβpos.le
@@ -938,13 +667,7 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
         have hUB_eq : ∀ ineq ∈ ineqs, ∀ hgt : 0 < slope ineq,
             ∀ j (hj : j < UBs.length),
               UBs.getD j zeroLB =
-                { coeffs := ineq.coeffs
-                  const := (ineq.const - (s.val : ℤ) * (∑ i : Fin d, ineq.coeffs i * (v i : ℤ))) -
-                    (((∑ i : Fin d, ineq.coeffs i * (ρ₀ i : ℤ)) +
-                      (ineq.const - (s.val : ℤ) * (∑ i : Fin d, ineq.coeffs i * (v i : ℤ)))) %
-                      ((slope ineq).natAbs : ℤ))
-                  denom := (slope ineq).natAbs
-                  denom_pos := Int.natAbs_pos.mpr (by omega) } →
+                rayUBOf v s.val ρ₀ ineq (slope ineq).natAbs (Int.natAbs_pos.mpr (by omega)) →
               ((q : ℤ) ≤ valUB j ↔
                 0 ≤ ineq.eval (fun i => b i - ((M * q + s.val : ℕ) : ℤ) * (v i : ℤ))) := by
           intro ineq hmem hgt j hj hget
@@ -958,6 +681,7 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
           have hrem_nn : 0 ≤ rem := Int.emod_nonneg _ (ne_of_gt hαpos)
           have hrem_lt : rem < (α : ℤ) := Int.emod_lt_of_pos _ hαpos
           rw [hstep_eval ineq]
+          simp only [rayUBOf] at hve
           constructor
           · intro hle
             have : (α : ℤ) * (q : ℤ) ≤ (α : ℤ) * valUB j := mul_le_mul_of_nonneg_left hle hαpos.le
@@ -970,7 +694,7 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
         · intro hall
           refine ⟨?_, ?_, ?_⟩
           · intro st hst
-            simp only [staticIneqs, List.mem_filterMap] at hst
+            simp only [staticIneqs, mkStatic, List.mem_filterMap] at hst
             rcases hst with ⟨ineq, hineq, hsome⟩
             split_ifs at hsome with h0
             simp only [Option.some.injEq] at hsome; subst hsome
@@ -981,9 +705,9 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
             cases j with
             | zero => rw [hLB0]; exact Int.natCast_nonneg q
             | succ j' =>
-              have hj' : j' < extraLBs.length := by simpa [LBs] using hj
+              have hj' : j' < extraLBs.length := by simpa [LBs, mkLBs] using hj
               have hmem : extraLBs[j'] ∈ extraLBs := List.getElem_mem hj'
-              simp only [extraLBs, List.mem_filterMap] at hmem
+              simp only [extraLBs, mkExtraLBs, List.mem_filterMap] at hmem
               rcases hmem with ⟨ineq, hineq, hsome⟩
               split_ifs at hsome with hlt
               simp only [Option.some.injEq] at hsome
@@ -993,7 +717,7 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
                 1) hj (hget.trans hsome.symm)).mpr (hall ineq hineq)
           · intro j hj
             have hmem : UBs[j] ∈ UBs := List.getElem_mem hj
-            simp only [UBs, List.mem_filterMap] at hmem
+            simp only [UBs, mkUBs, List.mem_filterMap] at hmem
             rcases hmem with ⟨ineq, hineq, hsome⟩
             split_ifs at hsome with hgt
             simp only [Option.some.injEq] at hsome
@@ -1001,103 +725,62 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
             exact (hUB_eq ineq hineq hgt j hj (hget.trans hsome.symm)).mpr (hall ineq hineq)
         · rintro ⟨hstat, hlb, hub⟩ ineq hineq
           rcases lt_trichotomy (slope ineq) 0 with hlt | h0 | hgt
-          · let ra : RatAffine d :=
-              { coeffs := fun i => -ineq.coeffs i
-                const := (-ineq.const + (s.val : ℤ) * (∑ i : Fin d, ineq.coeffs i * (v i : ℤ)) +
-                  (((-slope ineq).natAbs : ℤ) - 1)) -
-                  (((∑ i : Fin d, (-ineq.coeffs i) * (ρ₀ i : ℤ)) +
-                    (-ineq.const + (s.val : ℤ) * (∑ i : Fin d, ineq.coeffs i * (v i : ℤ)) +
-                      (((-slope ineq).natAbs : ℤ) - 1))) % ((-slope ineq).natAbs : ℤ))
-                denom := (-slope ineq).natAbs
-                denom_pos := Int.natAbs_pos.mpr (by omega) }
-            have hmem : ra ∈ LBs := by
+          · have hmem : rayLBOf v s.val ρ₀ ineq (-slope ineq).natAbs
+                (Int.natAbs_pos.mpr (by omega)) ∈ LBs := by
               refine List.mem_cons_of_mem _ ?_
-              simp only [extraLBs, List.mem_filterMap]
-              exact ⟨ineq, hineq, by simp [hlt, ra]⟩
+              simp only [mkExtraLBs, List.mem_filterMap]
+              exact ⟨ineq, hineq, by simp [hlt]⟩
             obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hmem
             exact (hLB_eq ineq hineq hlt j hj
               ((List.getD_eq_getElem _ _ hj).trans hget)).mp (hlb j hj)
-          · let st : AffineIneq d :=
-              { coeffs := ineq.coeffs
-                const := ineq.const - (s.val : ℤ) * ∑ i : Fin d, ineq.coeffs i * (v i : ℤ) }
-            have hmem : st ∈ staticIneqs := by
-              simp only [staticIneqs, List.mem_filterMap]
-              exact ⟨ineq, hineq, by simp [h0, st]⟩
+          · have hmem : rayStaticOf v s.val ineq ∈ staticIneqs := by
+              simp only [staticIneqs, mkStatic, List.mem_filterMap]
+              exact ⟨ineq, hineq, by simp [h0]⟩
             have h1 := hstat _ hmem
             rw [AffineIneq.holds, hstep_eval ineq, h0, mul_zero, sub_zero]
             exact h1
-          · let ra : RatAffine d :=
-              { coeffs := ineq.coeffs
-                const := (ineq.const - (s.val : ℤ) * (∑ i : Fin d, ineq.coeffs i * (v i : ℤ))) -
-                  (((∑ i : Fin d, ineq.coeffs i * (ρ₀ i : ℤ)) +
-                    (ineq.const - (s.val : ℤ) * (∑ i : Fin d, ineq.coeffs i * (v i : ℤ)))) %
-                    ((slope ineq).natAbs : ℤ))
-                denom := (slope ineq).natAbs
-                denom_pos := Int.natAbs_pos.mpr (by omega) }
-            have hmem : ra ∈ UBs := by
-              simp only [UBs, List.mem_filterMap]
-              exact ⟨ineq, hineq, by simp [hgt, ra]⟩
+          · have hmem : rayUBOf v s.val ρ₀ ineq (slope ineq).natAbs
+                (Int.natAbs_pos.mpr (by omega)) ∈ UBs := by
+              simp only [UBs, mkUBs, List.mem_filterMap]
+              exact ⟨ineq, hineq, by simp [hgt]⟩
             obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hmem
             exact (hUB_eq ineq hineq hgt j hj
               ((List.getD_eq_getElem _ _ hj).trans hget)).mp (hub j hj)
       -- Now evaluate `buildChamber s ρ₀`: at most ONE chamber `(iL, iU)` matches `b`, namely
       -- the unique first-maximizer of `valLB` and first-minimizer of `valUB` (when `static` holds
       -- and `Lmax ≤ Umin`), and in that chamber it evaluates to the exact `Icc Lmax Umin` sum!
-      have hLBs_pos : 0 < LBs.length := by simp [LBs]
-      -- Find the unique first maximizer `iL₀` of `valLB` on `0 .. LBs.length - 1`.
-      have hex_max : ∃ iL₀ < LBs.length,
-          (∀ j < iL₀, valLB j < valLB iL₀) ∧ (∀ j < LBs.length, valLB j ≤ valLB iL₀) := by
-        have hne : (Finset.range LBs.length).Nonempty := ⟨0, Finset.mem_range.mpr hLBs_pos⟩
-        obtain ⟨m, hm_mem, hm_max⟩ := Finset.exists_max_image (Finset.range LBs.length) valLB hne
-        have hex_att : ∃ j, j < LBs.length ∧ valLB j = valLB m :=
-          ⟨m, Finset.mem_range.mp hm_mem, rfl⟩
-        let iL₀ := Nat.find hex_att
-        have hiL₀ := Nat.find_spec hex_att
-        refine ⟨iL₀, hiL₀.1, fun j hj => ?_, fun j hj => ?_⟩
-        · have hle : valLB j ≤ valLB iL₀ := by
-            rw [hiL₀.2]; exact hm_max j (Finset.mem_range.mpr (lt_trans hj hiL₀.1))
-          have hne' : valLB j ≠ valLB iL₀ := fun heq =>
-            Nat.find_min hex_att hj ⟨lt_trans hj hiL₀.1, heq.trans hiL₀.2⟩
-          omega
-        · rw [hiL₀.2]; exact hm_max j (Finset.mem_range.mpr hj)
-      obtain ⟨iL₀, hiL₀_lt, hiL₀_strict, hiL₀_max⟩ := hex_max
-      have hex_min : ∃ iU₀ < UBs.length,
-          (∀ j < iU₀, valUB iU₀ < valUB j) ∧ (∀ j < UBs.length, valUB iU₀ ≤ valUB j) := by
-        have hne : (Finset.range UBs.length).Nonempty := ⟨0, Finset.mem_range.mpr hUB_ne⟩
-        obtain ⟨m, hm_mem, hm_min⟩ := Finset.exists_min_image (Finset.range UBs.length) valUB hne
-        have hex_att : ∃ j, j < UBs.length ∧ valUB j = valUB m :=
-          ⟨m, Finset.mem_range.mp hm_mem, rfl⟩
-        let iU₀ := Nat.find hex_att
-        have hiU₀ := Nat.find_spec hex_att
-        refine ⟨iU₀, hiU₀.1, fun j hj => ?_, fun j hj => ?_⟩
-        · have hle : valUB iU₀ ≤ valUB j := by
-            rw [hiU₀.2]; exact hm_min j (Finset.mem_range.mpr (lt_trans hj hiU₀.1))
-          have hne' : valUB j ≠ valUB iU₀ := fun heq =>
-            Nat.find_min hex_att hj ⟨lt_trans hj hiU₀.1, heq.trans hiU₀.2⟩
-          omega
-        · rw [hiU₀.2]; exact hm_min j (Finset.mem_range.mpr hj)
-      obtain ⟨iU₀, hiU₀_lt, hiU₀_strict, hiU₀_min⟩ := hex_min
+      have hLBs_pos : 0 < LBs.length := by simp [LBs, mkLBs]
+      obtain ⟨iL₀, hiL₀_lt, hiL₀_strict, hiL₀_max⟩ := exists_first_max hLBs_pos valLB
+      obtain ⟨iU₀, hiU₀_lt, hiU₀_strict, hiU₀_min⟩ :
+          ∃ i₀ < UBs.length,
+            (∀ j < i₀, valUB i₀ < valUB j) ∧ ∀ j < UBs.length, valUB i₀ ≤ valUB j := by
+        obtain ⟨iU₀, hiU₀_lt, h1, h2⟩ := exists_first_max hUB_ne (fun j => -valUB j)
+        exact ⟨iU₀, hiU₀_lt, fun j hj => by have := h1 j hj; omega,
+          fun j hj => by have := h2 j hj; omega⟩
       -- Show `valLB iL₀ ≥ 0`.
       have hLB_nonneg : 0 ≤ valLB iL₀ := by
         have h0 : valLB 0 = 0 := by
-          have h := hvalLB 0 hLBs_pos; simp [LBs, zeroLB] at h; omega
+          have h := hvalLB 0 hLBs_pos; simp [LBs, mkLBs, zeroLB, rayZeroLB] at h; omega
         have := hiL₀_max 0 hLBs_pos; omega
+      let mkChamberPiece (iL iU : ℕ) : QuasiPiece d :=
+        rayChamberPiece hLpos staticIneqs LBs UBs ρ₀
+          (intervalSumPoly (substPolyVar pc.poly v M s.val)) iL iU
       -- Characterize chamber matching for `(iL, iU)`.
       have hch_match : ∀ iL < LBs.length, ∀ iU < UBs.length,
-          let LB := LBs.getD iL zeroLB
-          let UB := UBs.getD iU zeroLB
-          let lbCh := (List.range LBs.length).filterMap fun j =>
-            if j < iL then some ((LBs.getD j zeroLB).ltIneq LB)
-            else if iL < j then some ((LBs.getD j zeroLB).leIneq LB)
-            else none
-          let ubCh := (List.range UBs.length).filterMap fun j =>
-            if j < iU then some (UB.ltIneq (UBs.getD j zeroLB))
-            else if iU < j then some (UB.leIneq (UBs.getD j zeroLB))
-            else none
-          ((∀ q ∈ staticIneqs ++ (LB.leIneq UB :: (lbCh ++ ubCh)), q.holds b) ∧
-            ∀ i : Fin d, b i % (L : ℤ) = ((ρ₀ i).val : ℤ)) ↔
+          (mkChamberPiece iL iU).matches b ↔
           (iL = iL₀ ∧ iU = iU₀ ∧ (∀ st ∈ staticIneqs, st.holds b) ∧ valLB iL₀ ≤ valUB iU₀) := by
-        intro iL hiL iU hiU LB UB lbCh ubCh
+        intro iL hiL iU hiU
+        dsimp only [mkChamberPiece, rayChamberPiece, QuasiPiece.matches]
+        set LB := LBs.getD iL zeroLB
+        set UB := UBs.getD iU zeroLB
+        set lbCh := (List.range LBs.length).filterMap fun j =>
+          if j < iL then some ((LBs.getD j zeroLB).ltIneq LB)
+          else if iL < j then some ((LBs.getD j zeroLB).leIneq LB)
+          else none
+        set ubCh := (List.range UBs.length).filterMap fun j =>
+          if j < iU then some (UB.ltIneq (UBs.getD j zeroLB))
+          else if iU < j then some (UB.leIneq (UBs.getD j zeroLB))
+          else none
         have hmod_ok : ∀ i : Fin d, b i % (L : ℤ) = ((ρ₀ i).val : ℤ) := fun i => (hρ₀ i).symm
         simp only [hmod_ok, implies_true, and_true, List.mem_append, List.mem_cons]
         have hle_LU : (LB.leIneq UB).holds b ↔ valLB iL ≤ valUB iU :=
@@ -1184,27 +867,6 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
               List.sum_singleton, ih, Finset.sum_range_succ]
         rw [hsum, Finset.sum_eq_single k (fun j hj hne => hf j (Finset.mem_range.mp hj) hne)
           (fun hnot => absurd (Finset.mem_range.mpr hk) hnot)]
-      let mkChamberPiece (iL iU : ℕ) : QuasiPiece d :=
-        let LB := LBs.getD iL zeroLB
-        let UB := UBs.getD iU zeroLB
-        let lbCh := (List.range LBs.length).filterMap fun j =>
-          if j < iL then some ((LBs.getD j zeroLB).ltIneq LB)
-          else if iL < j then some ((LBs.getD j zeroLB).leIneq LB)
-          else none
-        let ubCh := (List.range UBs.length).filterMap fun j =>
-          if j < iU then some (UB.ltIneq (UBs.getD j zeroLB))
-          else if iU < j then some (UB.leIneq (UBs.getD j zeroLB))
-          else none
-        let polyCh : MvPolynomial (Fin d) ℚ :=
-          MvPolynomial.aeval (fun k : Fin (d + 2) =>
-            if h : k.val < d then MvPolynomial.X ⟨k.val, h⟩
-            else if k.val = d then LB.toPoly
-            else UB.toPoly) (intervalSumPoly (substPolyVar pc.poly v M s.val))
-        { ineqs := staticIneqs ++ (LB.leIneq UB :: (lbCh ++ ubCh))
-          modulus := L
-          modulus_pos := hLpos
-          res := fun i => (ρ₀ i).val
-          poly := polyCh }
       have hLHS : PiecewiseQuasipoly.eval (buildChamber s ρ₀) b =
           if (∀ st ∈ staticIneqs, st.holds b) ∧ valLB iL₀ ≤ valUB iU₀ then
             ∑ q ∈ Finset.Icc (valLB iL₀).toNat (valUB iU₀).toNat,
@@ -1237,28 +899,26 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
         split_ifs with hm hcond hcond
         · have hcond' := hm_iff.mp hm
           have hLU : (valLB iL₀).toNat ≤ (valUB iU₀).toNat := by omega
-          have hL_cast : ((valLB iL₀).toNat : ℚ) =
-              MvPolynomial.eval (fun i => (b i : ℚ)) (LBs.getD iL₀ zeroLB).toPoly := by
-            rw [RatAffine.eval_toPoly, ← hvalLB iL₀ hiL₀_lt]
-            have hd : ((LBs.getD iL₀ zeroLB).denom : ℚ) ≠ 0 :=
-              Nat.cast_ne_zero.mpr (ne_of_gt (LBs.getD iL₀ zeroLB).denom_pos)
-            have hnn : ((valLB iL₀).toNat : ℤ) = valLB iL₀ := Int.toNat_of_nonneg hLB_nonneg
-            have hnum : ((((LBs.getD iL₀ zeroLB).denom : ℤ) * valLB iL₀ : ℤ) : ℚ) =
-                ((LBs.getD iL₀ zeroLB).denom : ℚ) * ((valLB iL₀).toNat : ℚ) := by
+          have hcast_ra : ∀ (ra : RatAffine d) (v0 : ℤ),
+              (ra.denom : ℤ) * v0 = (∑ i : Fin d, ra.coeffs i * b i) + ra.const → 0 ≤ v0 →
+              (v0.toNat : ℚ) = MvPolynomial.eval (fun i => (b i : ℚ)) ra.toPoly := by
+            intro ra v0 hv0 hnn0
+            rw [RatAffine.eval_toPoly, ← hv0]
+            have hd : (ra.denom : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (ne_of_gt ra.denom_pos)
+            have hnn : (v0.toNat : ℤ) = v0 := Int.toNat_of_nonneg hnn0
+            have hnum : (((ra.denom : ℤ) * v0 : ℤ) : ℚ) = (ra.denom : ℚ) * (v0.toNat : ℚ) := by
               rw [← hnn]; push_cast; rfl
             rw [hnum, mul_div_cancel_left₀ _ hd]
-          have hU_cast : ((valUB iU₀).toNat : ℚ) =
-              MvPolynomial.eval (fun i => (b i : ℚ)) (UBs.getD iU₀ zeroLB).toPoly := by
-            rw [RatAffine.eval_toPoly, ← hvalUB iU₀ hiU₀_lt]
-            have hd : ((UBs.getD iU₀ zeroLB).denom : ℚ) ≠ 0 :=
-              Nat.cast_ne_zero.mpr (ne_of_gt (UBs.getD iU₀ zeroLB).denom_pos)
-            have hnn : ((valUB iU₀).toNat : ℤ) = valUB iU₀ := Int.toNat_of_nonneg (by omega)
-            have hnum : ((((UBs.getD iU₀ zeroLB).denom : ℤ) * valUB iU₀ : ℤ) : ℚ) =
-                ((UBs.getD iU₀ zeroLB).denom : ℚ) * ((valUB iU₀).toNat : ℚ) := by
-              rw [← hnn]; push_cast; rfl
-            rw [hnum, mul_div_cancel_left₀ _ hd]
-          dsimp only [mkChamberPiece]
-          rw [mvPoly_eval_aeval]
+          have hL_cast := hcast_ra (LBs.getD iL₀ zeroLB) (valLB iL₀)
+            (hvalLB iL₀ hiL₀_lt) hLB_nonneg
+          have hU_cast := hcast_ra (UBs.getD iU₀ zeroLB) (valUB iU₀)
+            (hvalUB iU₀ hiU₀_lt) (by omega)
+          dsimp only [mkChamberPiece, rayChamberPiece]
+          rw [MvPolynomial.aeval_def, MvPolynomial.eval_eval₂, MvPolynomial.algebraMap_eq]
+          have hcomp : (MvPolynomial.eval (fun i => (b i : ℚ))).comp MvPolynomial.C =
+              RingHom.id ℚ := RingHom.ext fun x => MvPolynomial.eval_C x
+          rw [hcomp]
+          change MvPolynomial.eval _ _ = _
           have henv : (fun k : Fin (d + 2) => MvPolynomial.eval (fun i => (b i : ℚ))
                 (if h : k.val < d then MvPolynomial.X ⟨k.val, h⟩
                 else if k.val = d then (LBs.getD iL₀ zeroLB).toPoly
@@ -1267,8 +927,7 @@ theorem QuasiPiece.exists_raySum {d : ℕ} (pc : QuasiPiece d) (v : Fin d → �
                 if h : k.val < d then (b ⟨k.val, h⟩ : ℚ)
                 else if k.val = d then ((valLB iL₀).toNat : ℚ) else ((valUB iU₀).toNat : ℚ)) := by
             funext k; split_ifs <;> simp [hL_cast, hU_cast]
-          rw [henv]
-          rw [eval_intervalSumPoly _ b hLU]
+          rw [henv, eval_intervalSumPoly _ b hLU]
           refine Finset.sum_congr rfl fun q _ => eval_substPolyVar pc.poly v M s.val b q
         · exact absurd (hm_iff.mp hm).2.2 hcond
         · exact absurd (hm_iff.mpr ⟨rfl, rfl, hcond.1, hcond.2⟩) hm
