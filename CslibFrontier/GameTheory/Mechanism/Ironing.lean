@@ -77,9 +77,8 @@ unconditional DSIC and Bayes–Nash / BIC irregular optimal auction theorems):
 ## Main definitions
 
 * `SingleParameter.IsIronedVirtualValue`: Myerson's ironed virtual valuation on `[0, h]`.
-* `SingleParameter.ironedAllocation`, `SingleParameter.Vickrey.singleItemSimplex`,
-  `SingleParameter.Vickrey.ironedAllocation`: randomized single-item feasibility simplex and
-  pooling-invariant allocation rules factoring through ironed virtual bids.
+* `SingleParameter.ironedAllocation`, `SingleParameter.Vickrey.ironedAllocation`: pooling-invariant
+  allocation rules factoring through ironed virtual bids.
 * `SingleParameter.digitalGoodsFeasible`, `SingleParameter.IsMonopolyPrice`,
   `SingleParameter.postedPriceDigitalGoods`: digital-goods feasibility `[0, 1]^ι`, monopoly sale
   price `opt(F)`, and fixed posted-price digital goods auction ([HartlineKarlin2007],
@@ -509,22 +508,6 @@ theorem ironedAllocation_eq_of_eq {ι : Type*} [DecidableEq ι] (φBar : ι → 
   rcases eq_or_ne j i with rfl | hj <;> simp [*]
 
 namespace Vickrey
-
-/-- Randomized single-item feasible allocations (the probability simplex
-`{y | (∀ i, 0 ≤ y i) ∧ ∑ i, y i ≤ 1}`): bidder `i` receives the item with probability `y i ≥ 0`
-and the total allocation probability is at most `1` ([Myerson1981], §3 eq. (3.3);
-[HartlineKarlin2007], §13.1.2, p. 334). -/
-@[expose] def singleItemSimplex {ι : Type*} [Fintype ι] : Set (ι → ℝ) :=
-  {y | (∀ i, 0 ≤ y i) ∧ ∑ i, y i ≤ 1}
-
-theorem singleItemFeasible_subset_singleItemSimplex {ι : Type*} [Fintype ι] :
-    (singleItemFeasible : Set (ι → ℝ)) ⊆ singleItemSimplex := fun _ hy =>
-  ⟨fun i => by rcases hy.1 i with h | h <;> simp [h], hy.2⟩
-
-theorem abs_le_one_of_mem_singleItemSimplex {ι : Type*} [Fintype ι] {y : ι → ℝ}
-    (hy : y ∈ singleItemSimplex) (i : ι) : |y i| ≤ 1 := by
-  rw [abs_of_nonneg (hy.1 i)]
-  exact (Finset.single_le_sum (fun j _ => hy.1 j) (Finset.mem_univ i)).trans hy.2
 
 section AsymmetricIroned
 
@@ -958,14 +941,13 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
         integrable_virtualValue_mul (fun _ => hμ) i (hRm i) fun v hv => hB_R v hv i).sub hc_R
     · filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv
       rw [sum_mul_sub_const_mul_sum, sum_mul_sub_const_mul_sum]
-      exact ((virtualWinnerAllocation_mem_and_max (fun j => φ₀ (v j))).2 _ (hMX v hv)).trans
-        ((isVirtualWelfareMaximizing_reserveAllocation (ι := ι) hφ₀_mono hφ₀_zero v hv).2 _
-          (virtualWinnerAllocation_mem_singleItemFeasible _))
+      exact (isVirtualWelfareMaximizing_reserveAllocation (ι := ι) hφ₀_mono hφ₀_zero v hv).2 _
+        (hMX v hv)
   · rw [integral_sub_eq_zero_of_not_integrable hc_M hp]
     refine integral_nonneg_of_ae ?_
     filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv
     have h0 := (isVirtualWelfareMaximizing_reserveAllocation (ι := ι) hφ₀_mono hφ₀_zero v hv).2 0
-      zero_mem_singleItemFeasible
+      (singleItemFeasible_subset_singleItemSimplex zero_mem_singleItemFeasible)
     simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero] at h0
     rwa [sum_mul_sub_const_mul_sum]
 

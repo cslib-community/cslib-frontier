@@ -221,13 +221,14 @@ theorem integral_sum_payment_reserve_le_vickrey_succ
 
 /-- **Bulow–Klemperer theorem (DSIC form)** ([BulowKlemperer1996]; [Roughgarden2016], Theorem 5.6;
 locators not re-verified against primary PDF): for i.i.d. regular bidders drawn from `μ`, every
-DSIC, individually rational `n`-bidder single-item mechanism has expected revenue at most that of
-the `(n + 1)`-bidder Vickrey auction with no reserve price. -/
+DSIC, individually rational (possibly randomized) `n`-bidder single-item mechanism with allocations
+in `singleItemSimplex` has expected revenue at most that of the `(n + 1)`-bidder Vickrey auction
+with no reserve price. -/
 theorem integral_sum_payment_le_vickrey_succ
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
     (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {n : ℕ}
     {M : Mechanism (Fin n)} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
+    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i : Fin n, M.payment v i ∂Measure.pi (fun _ : Fin n => μ) ≤
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
@@ -237,16 +238,16 @@ theorem integral_sum_payment_le_vickrey_succ
 
 /-- **Bulow–Klemperer theorem (Bayes–Nash / BIC form)** ([BulowKlemperer1996]; [Hartline2021],
 Theorem 5.1.1; locators not re-verified against primary PDF): for i.i.d. regular bidders drawn from
-`μ`, every Bayes–Nash equilibrium `β` of an `n`-bidder single-item mechanism with nonpositive
-zero-type interim payments has expected revenue at most that of the `(n + 1)`-bidder Vickrey
-auction with no reserve price. -/
+`μ`, every Bayes–Nash equilibrium `β` of a (possibly randomized) `n`-bidder single-item mechanism
+with allocations in `singleItemSimplex` and nonpositive zero-type interim payments has expected
+revenue at most that of the `(n + 1)`-bidder Vickrey auction with no reserve price. -/
 theorem integral_sum_payment_le_vickrey_succ_of_isBayesNash
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
     (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {n : ℕ}
     {M : Mechanism (Fin n)} {β : Fin n → ℝ → ℝ}
     (hBN : M.IsBayesNash (fun _ => μ) (fun _ => h) β)
     (h0 : ∀ i, M.interimPayment (fun _ => μ) β i (β i 0) ≤ 0)
-    (hMX : ∀ b, 0 ≤ b → M.allocation b ∈ singleItemFeasible)
+    (hMX : ∀ b, 0 ≤ b → M.allocation b ∈ singleItemSimplex)
     (hp : ∀ i, Integrable (fun v => M.payment (fun j => β j (v j)) i)
       (Measure.pi fun _ : Fin n => μ))
     (hx : ∀ i, Measurable fun v : Fin n → ℝ => M.allocation (fun j => β j (v j)) i) :
@@ -254,8 +255,8 @@ theorem integral_sum_payment_le_vickrey_succ_of_isBayesNash
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
         ∂Measure.pi (fun _ : Fin (n + 1) => μ) := by
   set φ := virtualValue μ f
-  have hB : ∀ b : Fin n → ℝ, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 := fun b hb i => by
-    rcases (hMX b hb).1 i with h | h <;> rw [h] <;> norm_num
+  have hB : ∀ b : Fin n → ℝ, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 :=
+    fun b hb => abs_le_one_of_mem_singleItemSimplex (hMX b hb)
   have hB_res : ∀ v : Fin n → ℝ, 0 ≤ v → ∀ i, |reserveAllocation φ v i| ≤ 1 := fun v _ i => by
     rcases reserveAllocation_binary φ v i with h | h <;> rw [h] <;> norm_num
   have hvw_le : ∫ v, ∑ i : Fin n, φ (v i) * M.allocation (fun j => β j (v j)) i
