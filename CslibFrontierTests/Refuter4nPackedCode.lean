@@ -331,17 +331,29 @@ def opRegs (v la ln e p q : ℕ) (i : Fin 32) : ℕ :=
   else if i = Reg.pairSnd then q else if i = Reg.passWord then 0b10110 else if i = Reg.argQ then p
   else 400 + i.val
 
+/-- The four registers of the layout `b = 10`, `N = 4`, `E = 3`, `n = 2`, which the step programs
+keep; their other registers from `14` on are scratch. -/
+def layoutRegs : List (Fin 32) := [Reg.base, Reg.argN, Reg.numE, Reg.numIn]
+
+/-- Run `code` with fuel `f` from the registers `regs` on the image of `P` at `b = 10` (with
+`N = 4`, `E = 3`, `n = 2`) and check the image of `P'`, at most `T` instructions, every register
+from `14` on that `changed` does not allow, and every cell below `70` that `touched` does not
+allow. The state operations and step programs below are all checked through it. -/
+def okRun (code : Code .standard 32) (f : ℕ) (regs : Fin 32 → ℕ) (P : PackedState) (T : ℕ)
+    (P' : PackedState) (changed : Fin 32 → Bool) (touched : ℕ → Bool) : Bool :=
+  let x : Data 32 := ⟨regs, imageMem 10 4 3 2 P⟩
+  match code.eval 16 f x with
+  | some (y, t) =>
+    t ≤ T && isImage 10 4 3 2 P' y.mem &&
+      (List.finRange 32).all (fun i => i.val < 14 || changed i || y.regs i == x.regs i) &&
+      (List.range 70).all fun c => touched c || y.mem c == x.mem c
+  | none => false
+
 /-- Run a state operation on the image of `P` and check the image of `P'`, the instruction count,
 the registers from `14` on outside `changed`, and every cell that `touched` does not allow. -/
 def okOp (P : PackedState) (code : Code .standard 32) (T : ℕ) (P' : PackedState)
     (changed : List (Fin 32)) (touched : ℕ → Bool) (v la ln e p q : ℕ) : Bool :=
-  let x : Data 32 := ⟨opRegs v la ln e p q, imageMem 10 4 3 2 P⟩
-  match code.eval 16 5 x with
-  | some (y, t) =>
-    t ≤ T && isImage 10 4 3 2 P' y.mem &&
-      (List.finRange 32).all (fun i => i.val < 14 || changed.contains i || y.regs i == x.regs i) &&
-      (List.range 70).all fun c => touched c || y.mem c == x.mem c
-  | none => false
+  okRun code 5 (opRegs v la ln e p q) P T P' changed.contains touched
 
 -- the masks are at `[10, 15)`, the gate table at `[15, 27)`, the equation table at `[27, 30)`,
 -- the parameter rows at `[30, 32)` and the one pair record at `[32, 34)`
@@ -734,13 +746,8 @@ instruction count, the registers from `14` on outside `changed`, and every cell 
 from the end `30` of the equation table on. -/
 def okStep (P : PackedState) (code : Code .standard 32) (T : ℕ) (P' : PackedState)
     (changed : List (Fin 32)) (v e K : ℕ) : Bool :=
-  let x : Data 32 := ⟨fun i => if i = Reg.tmp₁ then K else opRegs v 0 0 e 0 0 i,
-    imageMem 10 4 3 2 P⟩
-  match code.eval 16 50 x with
-  | some (y, t) => t ≤ T && isImage 10 4 3 2 P' y.mem &&
-      (List.finRange 32).all (fun i => i.val < 14 || changed.contains i || y.regs i == x.regs i) &&
-      (List.range 70).all fun c => (10 ≤ c && c < 30) || y.mem c == x.mem c
-  | none => false
+  okRun code 50 (fun i => if i = Reg.tmp₁ then K else opRegs v 0 0 e 0 0 i) P T P'
+    changed.contains fun c => 10 ≤ c && c < 30
 
 /-- The registers that `pDeleteEqnCode` may change. -/
 def chEqn : List (Fin 32) := [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.argA,
@@ -786,15 +793,10 @@ the image of `pApplyStep 4 3 P (.deleteUnitParam x e)`, the instruction count, t
 `14` on outside the changed ones, and every cell below `b = 10` or from the end `48` of the
 scratch window of the oracle on. -/
 def okUnit (P : PackedState) (x e : ℕ) : Bool :=
-  let x₀ : Data 32 := ⟨opRegs x 0 0 e 0 0, imageMem 10 4 3 2 P⟩
-  match pUnitDeleteCode.eval 16 50 x₀ with
-  | some (y, t) => t ≤ pUnitDeleteTime 4 3 2 &&
-      isImage 10 4 3 2 (pApplyStep 4 3 P (.deleteUnitParam x e)) y.mem &&
-      (List.finRange 32).all (fun i => i.val < 14 || [Reg.passBase, Reg.passLen, Reg.passWord,
-        Reg.argQ, Reg.argA, Reg.argB, Reg.argC, Reg.argD, Reg.tmp₁, Reg.tmp₂].contains i ||
-        y.regs i == x₀.regs i) &&
-      (List.range 70).all fun c => (10 ≤ c && c < 48) || y.mem c == x₀.mem c
-  | none => false
+  okRun pUnitDeleteCode 50 (opRegs x 0 0 e 0 0) P (pUnitDeleteTime 4 3 2)
+    (pApplyStep 4 3 P (.deleteUnitParam x e))
+    [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argQ, Reg.argA, Reg.argB, Reg.argC, Reg.argD,
+      Reg.tmp₁, Reg.tmp₂].contains fun c => 10 ≤ c && c < 48
 
 -- `(D4)` for every parameter and equation name, on `P₀` and on `P₃` with every auxiliary mask
 #guard (List.range 4).all fun x => (List.range 3).all fun e =>
@@ -808,15 +810,11 @@ def okUnit (P : PackedState) (x e : ℕ) : Bool :=
 changed ones, and every cell below `b = 10` or from the end `34 + 2 k` of the new pair record on,
 `k` the number of pair records of `P`. -/
 def okPC (P : PackedState) (G : ℕ) : Bool :=
-  let x₀ : Data 32 := ⟨opRegs G 0 0 0 0 0, imageMem 10 4 3 2 P⟩
-  match pairCreationCode.eval 16 50 x₀ with
-  | some (y, t) => t ≤ pairCreationTime 4 3 &&
-      isImage 10 4 3 2 (pApplyStep 4 3 P (.pairCreation G)) y.mem &&
-      (List.finRange 32).all (fun i => i.val < 14 || [Reg.passBase, Reg.passLen, Reg.passVar,
-        Reg.passWord, Reg.pairFst, Reg.pairSnd, Reg.argA, Reg.argB, Reg.argC, Reg.argD, Reg.tmp₁,
-        Reg.tmp₂].contains i || y.regs i == x₀.regs i) &&
-      (List.range 70).all fun c => (10 ≤ c && c < 34 + 2 * P.pairs.length) || y.mem c == x₀.mem c
-  | none => false
+  okRun pairCreationCode 50 (opRegs G 0 0 0 0 0) P (pairCreationTime 4 3)
+    (pApplyStep 4 3 P (.pairCreation G))
+    [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.pairFst, Reg.pairSnd, Reg.argA,
+      Reg.argB, Reg.argC, Reg.argD, Reg.tmp₁, Reg.tmp₂].contains
+    fun c => 10 ≤ c && c < 34 + 2 * P.pairs.length
 
 -- pair creation for every gate name and gate mask, with one and with four pair records
 #guard (List.range 16).all fun m => (List.range 4).all fun G =>
@@ -837,15 +835,11 @@ def okPC (P : PackedState) (G : ℕ) : Bool :=
 the changed ones, and every cell below `b = 10` or from the end `32 + 2 k` of the pair records
 on. -/
 def okDP (P : PackedState) (p : ℕ) : Bool :=
-  let x₀ : Data 32 := ⟨opRegs p 0 0 0 0 0, imageMem 10 4 3 2 P⟩
-  match degeneratePairCode.eval 16 50 x₀ with
-  | some (y, t) => t ≤ degeneratePairTime 4 3 2 P.pairs.length &&
-      isImage 10 4 3 2 (pApplyStep 4 3 P (.degeneratePair p)) y.mem &&
-      (List.finRange 32).all (fun i => i.val < 14 || [Reg.passBase, Reg.passLen, Reg.passVar,
-        Reg.passWord, Reg.eqnIdx, Reg.pairFst, Reg.pairSnd, Reg.argA, Reg.argB, Reg.argC,
-        Reg.argD, Reg.tmp₁, Reg.tmp₂].contains i || y.regs i == x₀.regs i) &&
-      (List.range 70).all fun c => (10 ≤ c && c < 32 + 2 * P.pairs.length) || y.mem c == x₀.mem c
-  | none => false
+  okRun degeneratePairCode 50 (opRegs p 0 0 0 0 0) P (degeneratePairTime 4 3 2 P.pairs.length)
+    (pApplyStep 4 3 P (.degeneratePair p))
+    [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.eqnIdx, Reg.pairFst, Reg.pairSnd,
+      Reg.argA, Reg.argB, Reg.argC, Reg.argD, Reg.tmp₁, Reg.tmp₂].contains
+    fun c => 10 ≤ c && c < 32 + 2 * P.pairs.length
 
 /-- `P₀` with every name a parameter, so its pair record `(4, 7)` pairs `2` (bias `0`) with `3`
 (bias `1`). -/
@@ -870,13 +864,8 @@ def P₆ : PackedState := { P₀ with params := 0b1111 }
 `Reg.argN`, `Reg.numE`, `Reg.numIn`, and every cell below `b = 10` or from the end `48` of the
 scratch window of the oracle on. -/
 def okPIS (P : PackedState) (p : ℕ) : Bool :=
-  let x₀ : Data 32 := ⟨opRegs p 0 0 0 0 0, imageMem 10 4 3 2 P⟩
-  match pairInSystemCode.eval 16 50 x₀ with
-  | some (y, t) => t ≤ pairInSystemTime 4 3 2 P.pairs.length &&
-      isImage 10 4 3 2 (pApplyStep 4 3 P (.pairInSystem p)) y.mem &&
-      [Reg.base, Reg.argN, Reg.numE, Reg.numIn].all (fun i => y.regs i == x₀.regs i) &&
-      (List.range 70).all fun c => (10 ≤ c && c < 48) || y.mem c == x₀.mem c
-  | none => false
+  okRun pairInSystemCode 50 (opRegs p 0 0 0 0 0) P (pairInSystemTime 4 3 2 P.pairs.length)
+    (pApplyStep 4 3 P (.pairInSystem p)) (!layoutRegs.contains ·) fun c => 10 ≤ c && c < 48
 
 -- Case 4 for every parameter and gate mask, with one pair, with four pair records, and with no
 -- pair

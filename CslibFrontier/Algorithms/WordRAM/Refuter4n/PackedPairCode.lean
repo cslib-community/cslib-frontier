@@ -63,7 +63,7 @@ for the image `Stored L P` at a layout `L`, with the addresses of `Layout`. This
 
 Supporting lemmas, not results: `pairCand_partner` (the
 partner of `p` in a candidate of the pair search, its bias and the bias of `p`, from the bits of the
-candidate), `ne_of_notMem`, `lt_of_child_inl`, and `exec_gateRowLoadCode`,
+candidate), `lt_of_child_inl`, and `exec_gateRowLoadCode`,
 `exec_pairCandSaveCode`, `exec_pairCandArgsCode`, `exec_pairCandSelCode`, `exec_pairLookupCode`
 (the shared parts with their instruction counts and frames), and `exec_restrictCode_of_codeOK`
 (`exec_restrictCode` with the bounds of the packed state from `CodeOK`).
@@ -234,27 +234,14 @@ theorem exec_gateRowLoadCode {w G : ℕ} {L : Layout} {P : PackedState} {r : Gat
         y.regs i = x.regs i := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at *
-  obtain ⟨rt, rl, rr⟩ := hrow
   have hg : GateRowAt (b + 5) G (P.gateRows.getD G ⟨0, 0, 0⟩) x.mem := hI.gateRow (by omega)
   obtain ⟨ht, hl, hrr⟩ := hg.words
   rw [hr] at ht hl hrr
-  have hN2 : Fits w (N + 2) := (fits_self w).of_le hw
-  have htt : Fits w r.tt := (Fits.mono (by decide : 15 < 2 ^ 4) h4).of_le (by omega)
-  have hfl : Fits w r.left := hN2.of_le (by omega)
-  have hfr : Fits w r.right := hN2.of_le (by omega)
-  have hf₁ : Fits w (b + 5 + (G + G + G) + 1 + 1) := haddr.of_le (by omega)
-  have hf₂ : Fits w (b + 5 + (G + G + G) + 1) := haddr.of_le (by omega)
-  have hf₃ : Fits w (b + 5 + (G + G + G)) := haddr.of_le (by omega)
-  have hf₄ : Fits w (G + G + G) := haddr.of_le (by omega)
-  have hf₅ : Fits w (G + G) := haddr.of_le (by omega)
-  have hf₆ : Fits w (b + 5) := haddr.of_le (by omega)
-  have hf₇ : Fits w 5 := haddr.of_le (by omega)
-  have hf₈ : Fits w 1 := haddr.of_le (by omega)
-  have hf₉ : Fits w 2 := haddr.of_le (by omega)
+  obtain ⟨htt, hfl, hfr, hf₁, hf₂, hf₃, hf₄, hf₅, hf₆, hf₇, hf₈, hf₉⟩ :=
+    fits_gateRowLoad (b := b) hrow hGN h4 hw (haddr.of_le (by omega))
   refine WP.exists_execWithin ?_
   wram_exec [gateRowLoadCode, hb, hv, ht, hl, hrr, htt, hfl, hfr, hf₁, hf₂, hf₃, hf₄, hf₅, hf₆, hf₇,
-      hf₈,
-    hf₉]
+    hf₈, hf₉]
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, fun i hi h₁ h₂ h₃ => by
     fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
       exact absurd rfl h₂ | exact absurd rfl h₃ | wram_simp⟩
@@ -504,11 +491,6 @@ theorem pairCand_partner (p q : ℕ) :
     by_cases h8 : q / 8 = p
     · simp [Nat.testBit_eq_decide_div_mod_eq, h4', h8]
     · simp [Nat.testBit_eq_decide_div_mod_eq, h4', h8]
-
-/-- An element outside a list differs from every element of the list. -/
-theorem ne_of_notMem {α : Type*} {L : List α} {i j : α} (hL : i ∉ L) (hj : j ∈ L) :
-    i ≠ j :=
-  (ne_of_mem_of_not_mem hj hL).symm
 
 /-- A gate child of a name is below `N`. -/
 theorem lt_of_child_inl {N E p J : ℕ} {P : PackedState}
@@ -805,9 +787,12 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     exec_pairLookupCode (b := b) (N := N) (E := E) (n := n) (k := P.pairs.length)
       dpFound x hb hN hE hn hv hpN rfl h4 h8 haddr hI hpar
   have K₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₃.regs i = x.regs i :=
-    fun i hi hL => r₃ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
+    fun i hi hL => r₃ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
   have hI₃ : Stored ⟨b, N, E, n⟩ P x₃.mem := by rw [m₃]; exact hI
   by_cases hQ8 : Q < 8 * N
   swap
@@ -830,9 +815,10 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     b₃ hpN hw (haddr.of_le (by omega)) hI₃
     hP.gateRows_length hP.eqnRows_length hgates heq
   have K₄ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₄.regs i = x.regs i :=
-    fun i hi hL => (r₄ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide))).trans (K₃ i hi hL)
+    fun i hi hL => (r₄ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₃ i hi hL)
   have hv₄ : x₄.regs Reg.passVar = p := by
     rw [r₄ Reg.passVar (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
       r₃ Reg.passVar (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -848,11 +834,13 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
   rw [← hpb] at D₆
   rw [← hbias] at A₆
   have K₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₆.regs i = x.regs i :=
-    fun i hi hL => (r₆ i (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
+    fun i hi hL => (r₆ i (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
       (fun h => by subst h; exact absurd hi (by decide))).trans
-      ((r₅ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide))).trans (K₄ i hi hL))
+      ((r₅ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₄ i hi hL))
   have hdC : x₆.regs dC = N + E := (r₆ dC (by decide) (by decide) (by decide)).trans C₅
   have hS₆ : x₆.regs Reg.wT =
       (((pGetChildren N E p P).map (childCode N)).tail.head?).getD (N + E) :=
@@ -898,8 +886,9 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
         fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact absurd rfl h₃ |
           wram_simp⟩
     have K₇ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₇.regs i = x.regs i :=
-      fun i hi hL' => (r₇ i (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))
-        (ne_of_notMem hL' (by decide))).trans (K₆ i hi hL')
+      fun i hi hL' => (r₇ i (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm).trans (K₆ i hi hL')
     have haddrL : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := haddr.of_le (by omega)
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩) x₇
       ((K₇ Reg.base (by decide) (by decide)).trans hb)
@@ -956,8 +945,8 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
       exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
         fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
     have K₇ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₇.regs i = x.regs i :=
-      fun i hi hL' => (r₇ i (ne_of_notMem hL' (by decide))
-        (ne_of_notMem hL' (by decide))).trans (K₆ i hi hL')
+      fun i hi hL' => (r₇ i (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm).trans (K₆ i hi hL')
     have hbN : ((pairCand p Q).bias p).toNat < N + 2 := (Bool.toNat_le _).trans_lt (by omega)
     have haddrL : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := haddr.of_le (by omega)
     obtain ⟨x₈, e₈, I₈, r₈, f₈⟩ := exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩) x₇
@@ -970,9 +959,11 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     dsimp only [Layout.pairAddr, Nat.add_zero] at e₈ I₈ f₈
     have hP₈ := hP.restrictAvoid hpN hbN (by omega : 0 ≤ 1)
     have K₈ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₈.regs i = x.regs i :=
-      fun i hi hL' => (r₈ i hi (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))
-        (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))
-        (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))).trans (K₇ i hi hL')
+      fun i hi hL' => (r₈ i hi (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm).trans (K₇ i hi hL')
     have ht₈ : x₈.regs Reg.tmp₁ = childCode N c₁ :=
       (r₈ Reg.tmp₁ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans ((r₇ Reg.tmp₁ (by decide) (by decide)).trans ht₆)
@@ -989,11 +980,13 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     rw [childOfCode_childCode hm₁] at I₉
     have hP₉ := hP₈.pDeleteConstraint (hgate c₁ hm₁)
     have K₉ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₉.regs i = x.regs i :=
-      fun i hi hL' => (r₉ i hi (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))
-        (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))
-        (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))
-        (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))
-        (ne_of_notMem hL' (by decide)) (ne_of_notMem hL' (by decide))).trans (K₈ i hi hL')
+      fun i hi hL' => (r₉ i hi (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm
+        (ne_of_mem_of_not_mem (by decide) hL').symm).trans (K₈ i hi hL')
     obtain ⟨x₁₀, e₁₀, m₁₀, t₁₀, r₁₀⟩ : ∃ y, ExecWithin w (ram[ Reg.tmp₁ ← Reg.pairSnd ] :
         Code .standard 32) x₉ y 1 ∧ y.mem = x₉.mem ∧ y.regs Reg.tmp₁ = childCode N c₂ ∧
         ∀ i : Fin 32, i ≠ Reg.tmp₁ → y.regs i = x₉.regs i := by
@@ -1003,7 +996,7 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
       exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [h₉],
         fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
     have K₁₀ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₁₀.regs i = x.regs i :=
-      fun i hi hL' => (r₁₀ i (ne_of_notMem hL' (by decide))).trans (K₉ i hi hL')
+      fun i hi hL' => (r₁₀ i (ne_of_mem_of_not_mem (by decide) hL').symm).trans (K₉ i hi hL')
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) x₁₀
       ((K₁₀ Reg.base (by decide) (by decide)).trans hb)
       ((K₁₀ Reg.argN (by decide) (by decide)).trans hN)
@@ -1115,9 +1108,12 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     exec_pairLookupCode (b := b) (N := N) (E := E) (n := n) (k := P.pairs.length)
       c4Found x hb hN hE hn hv hpN rfl h4 h8 (haddr.of_le (by omega)) hI hpar
   have K₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₃.regs i = x.regs i :=
-    fun i hi hL => r₃ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
+    fun i hi hL => r₃ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
   have hI₃ : Stored ⟨b, N, E, n⟩ P x₃.mem := by rw [m₃]; exact hI
   -- an unchanged state
   have hkeep : ∀ (y : Data 32), y.mem = x₃.mem → (∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged
@@ -1157,11 +1153,13 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       (by decide)).trans hv₃) D₄ A₄
   rw [← hpb] at D₅
   have K₅ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₅.regs i = x.regs i :=
-    fun i hi hL => (r₅ i (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
+    fun i hi hL => (r₅ i (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
       (fun h => by subst h; exact absurd hi (by decide))).trans
-      ((r₄ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide))).trans (K₃ i hi hL))
+      ((r₄ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₃ i hi hL))
   have hf₅ : x₅.regs Reg.pairFst = Q / 8 :=
     (r₅ Reg.pairFst (by decide) (by decide) (by decide)).trans f₄
   have hv₅ : x₅.regs Reg.passVar = p :=
@@ -1179,17 +1177,18 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
       fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
   have K₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₆.regs i = x.regs i :=
-    fun i hi hL => (r₆ i (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide))).trans (K₅ i hi hL)
+    fun i hi hL => (r₆ i (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₅ i hi hL)
   obtain ⟨x₇, e₇, m₇, c₇, -, r₇⟩ := exec_childrenCode x₆
     ((K₆ Reg.base (by decide) (by decide)).trans hb)
     ((K₆ Reg.argN (by decide) (by decide)).trans hN)
     ((K₆ Reg.numE (by decide) (by decide)).trans hE) b₆ hQN hw (haddr.of_le (by omega))
     (by rw [m₆]; exact hI₅) hP.gateRows_length hP.eqnRows_length hgates heq
   have K₇ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₇.regs i = x.regs i :=
-    fun i hi hL => (r₇ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide))).trans (K₆ i hi hL)
+    fun i hi hL => (r₇ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₆ i hi hL)
   obtain ⟨x₈, e₈, m₈, t₈, b₈, r₈⟩ : ∃ y, ExecWithin w (ram[ Reg.tmp₁ ← Reg.argC;
       Reg.argB ← Reg.passVar ] : Code .standard 32) x₇ y 2 ∧ y.mem = x₇.mem ∧
       y.regs Reg.tmp₁ =
@@ -1203,8 +1202,8 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
       fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
   have K₈ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₈.regs i = x.regs i :=
-    fun i hi hL => (r₈ i (ne_of_notMem hL (by decide))
-      (ne_of_notMem hL (by decide))).trans (K₇ i hi hL)
+    fun i hi hL => (r₈ i (ne_of_mem_of_not_mem (by decide) hL).symm
+      (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₇ i hi hL)
   obtain ⟨x₉, e₉, m₉, c₉, -, r₉⟩ := exec_childrenCode x₈
     ((K₈ Reg.base (by decide) (by decide)).trans hb)
     ((K₈ Reg.argN (by decide) (by decide)).trans hN)
@@ -1226,11 +1225,12 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
       fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
   have K₁₀ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₀.regs i = x.regs i :=
-    fun i hi hL => (r₁₀ i (ne_of_notMem hL (by decide))
+    fun i hi hL => (r₁₀ i (ne_of_mem_of_not_mem (by decide) hL).symm
       (fun h => by subst h; exact absurd hi (by decide))).trans
-      ((r₉ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide))).trans (K₈ i hi hL))
+      ((r₉ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₈ i hi hL))
   have ht₁₀ : x₁₀.regs Reg.tmp₁ =
       (((pGetChildren N E (Q / 8) P).map (childCode N)).head?).getD (N + E) :=
     (r₁₀ Reg.tmp₁ (by decide) (by decide)).trans ((r₉ Reg.tmp₁ (by decide) (by decide)
@@ -1339,8 +1339,10 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
           fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ |
             exact absurd rfl h₃ | exact absurd rfl h₄ | wram_simp⟩
     have K₁₁ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₁.regs i = x.regs i :=
-      fun i hi hL => (r₁₁ i (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))).trans (K₁₀ i hi hL)
+      fun i hi hL => (r₁₁ i (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₀ i hi hL)
     have haddrL : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := haddr.of_le (by omega)
     obtain ⟨x₁₂, e₁₂, I₁₂, r₁₂, f₁₂⟩ := exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩) x₁₁
       ((K₁₁ Reg.base (by decide) (by decide)).trans hb)
@@ -1351,9 +1353,11 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     dsimp only [Layout.pairAddr, Nat.add_zero] at e₁₂ I₁₂ f₁₂
     have hPr := hP.restrictAvoid hQN hbN (by omega : 0 ≤ 1)
     have K₁₂ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₂.regs i = x.regs i :=
-      fun i hi hL => (r₁₂ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))).trans (K₁₁ i hi hL)
+      fun i hi hL => (r₁₂ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₁ i hi hL)
     have ht₁₂ : x₁₂.regs Reg.tmp₁ = childCode N Hr :=
       (r₁₂ Reg.tmp₁ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans ((r₁₁ Reg.tmp₁ (by decide) (by decide) (by decide)
@@ -1372,11 +1376,13 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       rw [pairs_pDeleteConstraint]
       exact (List.length_filter_le _ _).trans hk
     have K₁₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₃.regs i = x.regs i :=
-      fun i hi hL => (r₁₃ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))).trans (K₁₂ i hi hL)
+      fun i hi hL => (r₁₃ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₂ i hi hL)
     obtain ⟨x₁₄, e₁₄, m₁₄, v₁₄, b₁₄, r₁₄⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.argQ;
         Reg.argB ← Reg.argQ ] : Code .standard 32) x₁₃ y 2 ∧ y.mem = x₁₃.mem ∧
         y.regs Reg.passVar = p ∧ y.regs Reg.argB = p ∧
@@ -1391,8 +1397,8 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
         fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
     have K₁₄ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₄.regs i = x.regs i :=
-      fun i hi hL => (r₁₄ i (ne_of_notMem hL (by decide))
-        (ne_of_notMem hL (by decide))).trans (K₁₃ i hi hL)
+      fun i hi hL => (r₁₄ i (ne_of_mem_of_not_mem (by decide) hL).symm
+        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₃ i hi hL)
     obtain ⟨x₁₅, e₁₅, m₁₅, c₁₅, -, r₁₅⟩ := exec_childrenCode x₁₄
       ((K₁₄ Reg.base (by decide) (by decide)).trans hb)
       ((K₁₄ Reg.argN (by decide) (by decide)).trans hN)
@@ -1414,9 +1420,10 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
         fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
     have K₁₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₆.regs i = x.regs i :=
       fun i hi hL => (r₁₆ i (fun h => by subst h; exact absurd hi (by decide))).trans
-        ((r₁₅ i hi (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-          (ne_of_notMem hL (by decide)) (ne_of_notMem hL (by decide))
-          (ne_of_notMem hL (by decide))).trans (K₁₄ i hi hL))
+        ((r₁₅ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
+          (ne_of_mem_of_not_mem (by decide) hL).symm
+          (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
+          (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₄ i hi hL))
     have hC₁₆ := (r₁₆ Reg.argC (by decide)).trans c₁₅
     have hI₁₆ : Stored ⟨b, N, E, n⟩ (pDeleteConstraint N (P.restrictAvoid N (Q / 8)
         ((pairCand p Q).partnerBias p).toNat 0) Hr) x₁₆.mem := by
@@ -1480,7 +1487,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
         exact ⟨rfl, by wram_simp, fun i h₁ => by
           fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
       have K₁₇ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₇.regs i = x.regs i :=
-        fun i hi hL => (r₁₇ i (ne_of_notMem hL (by decide))).trans (K₁₆ i hi hL)
+        fun i hi hL => (r₁₇ i (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₆ i hi hL)
       obtain ⟨y, ey, Iy, ry, my⟩ := exec_pUnitDeleteCode (L := ⟨b, N, E, n⟩) x₁₇
         ((K₁₇ Reg.base (by decide) (by decide)).trans hb)
         ((K₁₇ Reg.argN (by decide) (by decide)).trans hN)
