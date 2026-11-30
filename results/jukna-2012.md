@@ -9,10 +9,10 @@ Snapshot verified against `origin/main` commit `582296583b79fff0908c7c4756e19d84
 | Kind | Total | Formalizable | Covered | Partial | Source issue | Not located | Not reusable | Covered % (of formalizable) | Covered % (of total) | Not reusable % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 14 | 14 | 5 | 1 | 0 | 8 | 0 | 35.7% | 35.7% | 0.0% |
-| Theorem | 256 | 256 | 65 | 9 | 0 | 182 | 0 | 25.4% | 25.4% | 0.0% |
-| Lemma | 310 | 152 | 40 | 7 | 0 | 105 | 158 | 26.3% | 12.9% | 51.0% |
-| Exercise | 230 | 171 | 9 | 0 | 0 | 162 | 59 | 5.3% | 3.9% | 25.7% |
-| **Total** | **810** | **593** | **119** | **17** | **0** | **457** | **217** | **20.1%** | **14.7%** | **26.8%** |
+| Theorem | 256 | 256 | 64 | 10 | 0 | 182 | 0 | 25.0% | 25.0% | 0.0% |
+| Lemma | 310 | 152 | 40 | 7 | 0 | 105 | 158 | 26.3% | 26.3% | 51.0% |
+| Exercise | 230 | 171 | 9 | 0 | 0 | 162 | 59 | 5.3% | 5.3% | 25.7% |
+| **Total** | **810** | **593** | **118** | **18** | **0** | **457** | **217** | **19.9%** | **19.9%** | **26.8%** |
 
 ### Rationale for non-reusable items
 
@@ -38,7 +38,7 @@ Of the 810 numbered items in `bool-V7.pdf`, **217 (26.8%)** are classified as **
 | 1.3, Lemma 1.3 (Weighted tree separator node) | Lemma | 11 / 18 | **Not located.** Not located in `CslibFrontier/` on this snapshot (checked circuit, communication, decision-tree, branching-program, Boolean-analysis, and proof-complexity modules). |
 | 1.4, Lemma 1.4 (Valiant 1977 depth-reduction lemma for DAGs) | Lemma | 12 / 19 | **Covered.** `Cslib.IsGrading.exists_sdiff` in [DepthReduction.lean](../CslibFrontier/Foundations/Combinatorics/DepthReduction.lean) and `Cslib.Circuits.Program.valiantDepthReduction` in [DepthReduction.lean](../CslibFrontier/Computability/Circuit/DepthReduction.lean). |
 | 1.5, Lemma 1.5 (Majority trick / Chernoff amplification for Bernoulli variables) | Lemma | 14 / 21 | **Covered.** `Cslib.Probability.HasBoundedDifferences.pi_le_mean_sub` in [BoundedDifferences.lean](../CslibFrontier/Probability/BoundedDifferences.lean) and `Cslib.Complexity.BoundedErrorAt.repeatMajority` in [Amplification.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/Amplification.lean). |
-| 1.6, Theorem 1.6 (Adleman 1978: probabilistic circuits → deterministic circuits) | Theorem | 15 / 22 | **Covered.** `Cslib.Circuits.Boolean.complexity_le_of_boundedError` and `Cslib.Circuits.Boolean.PPoly.of_boundedError` in [BoundedError.lean](../CslibFrontier/Computability/Circuit/Boolean/BoundedError.lean) (with `O(n (C(F) + n))` vs. `8 n M` circuit-size overhead), alongside `Cslib.Circuits.Boolean.BPP_subset_PPolyOn` in [PolynomialTime.lean](../CslibFrontier/Computability/Circuit/Boolean/PolynomialTime.lean). |
+| 1.6, Theorem 1.6 (Adleman 1978: probabilistic circuits → deterministic circuits) | Theorem | 15 / 22 | **Partial.** Asymptotic polynomial-size containment (`BPP ⊆ P/poly`) and concrete amplification bounds are proved without the exact finite `8 n M` overhead of Jukna Theorem 1.6: `Cslib.Circuits.Boolean.complexity_le_of_boundedError` and `Cslib.Circuits.Boolean.PPoly.of_boundedError` in [BoundedError.lean](../CslibFrontier/Computability/Circuit/Boolean/BoundedError.lean) (with `O(n (C(F) + n))` vs. `8 n M` circuit-size overhead), alongside `Cslib.Circuits.Boolean.BPP_subset_PPolyOn` in [PolynomialTime.lean](../CslibFrontier/Computability/Circuit/Boolean/PolynomialTime.lean). |
 | 1.7, Example 1.7 (Threshold-2 function Th_2^n has size ≥ n - 1 but average time O(1)) | Lemma | 16 / 23 | **Not reusable.** Illustrative concrete example motivating a definition or lower-bound technique; not a reusable general theorem for library API. |
 | 1.8, Theorem 1.8 (Markov 1962) | Theorem | 18 / 25 | **Not located.** Not located in `CslibFrontier/` on this snapshot (checked circuit, communication, decision-tree, branching-program, Boolean-analysis, and proof-complexity modules). |
 | 1.9, Corollary 1.9 (Markov 1962) | Theorem | 18 / 25 | **Not located.** Not located in `CslibFrontier/` on this snapshot (checked circuit, communication, decision-tree, branching-program, Boolean-analysis, and proof-complexity modules). |
