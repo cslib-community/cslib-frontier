@@ -12889,12 +12889,18 @@ register_result "mpda-hole-bounded-emptiness-search-size" where
     n |S|^2 >= 2, the number of lists with at most K holes is |S| (1 + m + ... + m^K) with \
     m = n |S|^2, which is strictly less than |S| m^(K+1) = |S|^(2K+3) n^(K+1), so the printed \
     bound holds for all lists with at most K holes (not only those with exactly K). The excluded \
-    range n |S|^2 <= 1 is the only degenerate range where the printed count fails: for \
-    n = |S| = 1 there are K + 1 lists with at most K holes against the printed bound \
-    |S|^(2K+3) n^(K+1) = 1 (and for n = 0 with |S| >= 1 the printed bound is 0). Running time is \
+    range n |S|^2 <= 1 is the only degenerate range where the printed count can fail: for \
+    n = |S| = 1 and K >= 1 there are K + 1 lists with at most K holes against the printed bound \
+    |S|^(2K+3) n^(K+1) = 1, and for n = 0, |S| >= 1, and nonempty init the printed bound is 0 \
+    (it still holds when n = |S| = 1, K = 0 or |S| = 0). Running time is \
     not formalized: there is no cost model for the search, so the source's bound \
     O(|S|^(2K+3) n^(K+1) + |S|^5 + |S|^3 |Delta|), and the costs of Floyd-Warshall and of \
-    computing WR, AHS and HS that it adds up, are not stated. Source check: pending."
+    computing WR, AHS and HS that it adds up, are not stated. Source check: outside-fleet agent \
+    review (reviewer-codex-edemaine) on PR #7452 at e85698d755, against arXiv:2002.05950v2, \
+    printed pp. 8-10: \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#pullrequestreview-6106235575 \
+    (also checked by reviewer-jetski-14f0-7452 at \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#issuecomment-7267310782)."
 
 register_result "mpda-hole-bounded-witness" where
   title := "Generating a K-hole-bounded accepting run of an MPDA from the emptiness search"

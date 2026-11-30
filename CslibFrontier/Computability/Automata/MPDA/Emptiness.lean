@@ -536,17 +536,19 @@ The complexity paragraph after Theorem 1 of [AkshayGastinKrishnaRoychowdhury2020
 bounds the running time by the number of lists the search may generate, times the work per list.
 Whenever `2 ≤ n |S|²`, there are fewer than
 `|S| (n |S|²) ^ (K + 1) = |S| ^ (2 * K + 3) * n ^ (K + 1)` lists with at most `K` holes, so the
-search visits at most `|S| ^ (2 * K + 3) * n ^ (K + 1)` lists; the printed bound fails only in the
-degenerate range `n |S|² ≤ 1` (for `n = |S| = 1`, there are `K + 1` lists with at most `K` holes
-against the printed bound `1`, and for `n = 0` with `|S| ≥ 1`, the printed bound is `0`). Each
-list also has at most `n (|S|² + 2 |S|)` children under `AddHole` and `AddPop`. -/
+search visits at most `|S| ^ (2 * K + 3) * n ^ (K + 1)` lists; the printed bound can fail only in
+the degenerate range `n |S|² ≤ 1` (for `n = |S| = 1` and `K ≥ 1`, there are `K + 1` lists with at
+most `K` holes against the printed bound `1`, and for `n = 0`, `|S| ≥ 1`, and nonempty `init`, the
+printed bound is `0`; it still holds when `n = |S| = 1, K = 0` or `|S| = 0`). Each list also has at
+most `n (|S|² + 2 |S|)` children under `AddHole` and `AddPop`. -/
 
 /-- **The number of lists of the search**: whenever `2 ≤ n * |S|²`, the search visits at most
 `|S| ^ (2 * K + 3) * n ^ (K + 1)` lists, matching the list count in the complexity paragraph after
 Theorem 1 of [AkshayGastinKrishnaRoychowdhury2020] (printed p. 10). The hypothesis
-`2 ≤ n * |S|²` excludes only the degenerate range `n * |S|² ≤ 1` where the printed bound fails
-(for `n = |S| = 1`, there are `K + 1` lists with at most `K` holes against the printed bound `1`;
-for `n = 0` and `|S| ≥ 1`, the printed bound is `0`). -/
+`2 ≤ n * |S|²` excludes only the degenerate range `n * |S|² ≤ 1` where the printed bound can fail
+(for `n = |S| = 1` and `K ≥ 1`, there are `K + 1` lists with at most `K` holes against the printed
+bound `1`; for `n = 0`, `|S| ≥ 1`, and nonempty `init`, the printed bound is `0`; it still holds
+when `n = |S| = 1, K = 0` or `|S| = 0`). -/
 theorem card_explore_le {K : ℕ} {init : Finset (HoleList n State)}
     (hinit : ∀ μ ∈ init, μ.holes = []) (h : 2 ≤ n * Fintype.card State ^ 2) :
     (M.explore K (listBound n State K) init init).card ≤
