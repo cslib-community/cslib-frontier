@@ -1864,6 +1864,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothJoh
 public import CslibFrontier.Computability.WangTile.Robinson.Realization
 public import CslibFrontier.Probability.PMF.DensityBounds
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
+public import CslibFrontier.Foundations.Analysis.Normed.Coercive
 public import CslibFrontier.Foundations.Probability.Gaussian.Standard
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Initialize
 public import CslibFrontier.Foundations.Data.Nat.Prime
@@ -3027,6 +3028,7 @@ public import CslibFrontier.Algorithms.Lean.OptimalBST.Knuth
 public import CslibFrontier.Computability.Circuit.ReedMullerDecoding
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Program
 public import CslibFrontier.DataStructure.Paging.LRU
+public import CslibFrontier.Foundations.Analysis.Calculus.FDeriv.SecondOrder
 public import CslibFrontier.Algorithms.Lean.SubproductTree
 public import CslibFrontier.Computability.PCP.TwoProverGame.Linearity
 public import CslibFrontier.Computability.Program.WP
