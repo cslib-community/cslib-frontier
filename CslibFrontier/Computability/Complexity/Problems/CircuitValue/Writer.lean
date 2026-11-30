@@ -19,9 +19,9 @@ import CslibFrontier.Tactic.Space
 /-!
 # Writing circuits chunk by chunk in logarithmic space
 
-A *writer* (`Cslib.Complexity.CircuitValue.WriterSpec`) is a read machine on a framed input `frame
-w` that counts the length `n` of `w`, emitting a fixed word for each bit and another at the end,
-then emits the chunks `chunk n 0, …, chunk n (N n - 1)` and a trailer, keeping only the number of
+A *writer* (`Cslib.Complexity.CircuitValue.WriterSpec`) is a read machine on a framed input
+`delimit w` that counts the length `n` of `w`, emitting a fixed word for each bit and another at
+the end, then emits the chunks `chunk n 0, …, chunk n (N n - 1)` and a trailer, keeping only the number of
 the current chunk, and finally emits a word for each bit of `w`
 (`Cslib.Complexity.CircuitValue.WriterSpec.run_machine`). When the number of chunks is
 polynomially bounded and the chunks and the trailer are computed within work space linear in the

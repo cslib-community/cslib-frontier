@@ -18,9 +18,9 @@ import Mathlib.Tactic.Linarith
 `encPair enc₁ enc₂` encodes a pair as its framed first component (`Cslib.Encoding.delimit`)
 followed by its second component. It has the capabilities of `Turing.MultiTapeTM.PairEncoding`.
 
-The lemmas unfolding an applied encoding, here and in the modules of the other encodings, hold by
-`rfl` and also rewrite in types, which upstream's `@[simps]` lemmas do not; upstream's get low
-`simp` priority, so that the local ones apply first.
+Upstream's unfolding lemmas that `@[simps]` generates, such as `Cslib.Encoding.encProd_apply`, do
+not rewrite in types. They are restated here and in the modules of the other encodings by `rfl`,
+which does, and upstream's get low `simp` priority, so that the restatements apply first.
 
 ## Main definitions
 

@@ -38,7 +38,7 @@ encoding.
 
 * `Turing.MultiTapeTM.ComputableInO.take'`, `.drop'`: prefixes and suffixes of a list, with a unary
   count.
-* `Turing.MultiTapeTM.ComputableInO.listAppend'`, `.frame'`, `.undelimit'`, `.dropDelimited'`,
+* `Turing.MultiTapeTM.ComputableInO.listAppend'`, `.delimit'`, `.undelimit'`, `.dropDelimited'`,
   `.bitsAppend'`: list concatenation, framing and bit-string concatenation preserving producer
   bounds.
 * `Turing.MultiTapeTM.ComputableInO.optionToList`, `.optionToList'`: option-to-list conversion

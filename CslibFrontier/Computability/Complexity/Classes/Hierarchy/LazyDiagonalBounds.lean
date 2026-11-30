@@ -37,7 +37,7 @@ public section
 namespace Cslib.Complexity.LazyDiagonal
 
 /-- The numeric core of the resources of the simulation: for an encoded input of length `N`, a
-decoding time `A`, a word `W = frame y ++ v`, a decoded description of encoded length `Dl`, encoded
+decoding time `A`, a word `W = delimit y ++ v`, a decoded description of encoded length `Dl`, encoded
 symbols of length `Nl`, a clock `Y` of `Ll` binary digits and a result of encoded length `E`,
 everything is within `K * X ^ 4 * Y ^ 2`. -/
 theorem accBound_aux (d cD cO : ℕ) : ∃ K, ∀ {N A W Dl Nl Ll X Y E : ℕ},

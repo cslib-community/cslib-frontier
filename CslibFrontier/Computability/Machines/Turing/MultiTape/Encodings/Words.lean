@@ -30,7 +30,7 @@ word marks its own end, so it can be followed by any word and still be read back
 
 ## Main results
 
-* `Turing.MultiTapeTM.delimit_append_inj`: a framed word followed by another word determines both.
+* `Cslib.Encoding.delimit_append_inj`: a framed word followed by another word determines both.
 * Functions that act on encoded values by `delimit`, `undelimit`, `dropDelimited`, `List.cons true`,
   `List.tail` or `List.take 1`, or that test the encoded value for emptiness, are computable
   in linear time and space.
