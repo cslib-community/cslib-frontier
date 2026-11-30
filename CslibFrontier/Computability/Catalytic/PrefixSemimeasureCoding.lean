@@ -28,6 +28,13 @@ the functional arithmetic-coding round-trip model in `InPlaceArithmeticCoding.le
   resolving bits (`resolvingBit`, `resolvedPrefix`), and termination (`finalBlock_spec`).
 * Final compression records (`HasFCR`) and the constant-overhead suffix length bound
   (`suffix_length_le_of_hasFCR`).
+
+## References
+
+* Marcussen, Pyne, and Rubinfeld [MarcussenPyneRubinfeld2026], *Graph Spectral Sparsification is in
+  Catalytic Logspace*, arXiv:2608.21594v1, §5 (Lemma 5.3 for `pendingLength_mem_Ioc`, Claim 5.5
+  for `prefix_extend_dichotomy`, Lemma 5.8 for `finalBlock_spec`, Definition 5.9 for `HasFCR`,
+  and Proposition 5.10 for `suffix_length_le_of_hasFCR`).
 -/
 
 public section

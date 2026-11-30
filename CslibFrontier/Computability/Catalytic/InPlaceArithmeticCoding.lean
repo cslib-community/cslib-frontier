@@ -31,10 +31,21 @@ of binary strings with respect to a prefix semimeasure:
   bound at loop boundaries (`readCodeSuffix` builds a list of the remaining code and
   `decodeNextBit` concatenates it with the resolved prefix).
 * `fullEncodePayload`, `fullEncode`, `fullDecode`, and `fullEncode_decode_correct`: functional
-  round-trip and payload-length theorem using a fixed-width little-endian split-index header
+  correctness and payload-length part of Theorem 1.7 of Marcussen, Pyne, and Rubinfeld
+  [MarcussenPyneRubinfeld2026], using a fixed-width little-endian split-index header
   (`fullEncodePayload` constructs a fresh list from `arithCode` and the suffix rather than calling
-  `reverseEncode`). Realizing these functional models within a concrete machine-space bound and
-  true in-place mutation remains an open objective.
+  `reverseEncode`). Compared with the paper's prose, the Lean model fixes rounded widths
+  (`w = Nat.clog 2 t`, `headerWidth t = 2 * w`, `freedBits C t = C * Nat.log 2 t`), little-endian
+  header fields (`Cslib.BitString.lowBits`), and the `0`-based header index `t' - 1`. Realizing
+  these functional models within a concrete catalytic machine-space bound and true in-place
+  mutation remains an open objective.
+
+## References
+
+* Marcussen, Pyne, and Rubinfeld [MarcussenPyneRubinfeld2026], *Graph Spectral Sparsification is in
+  Catalytic Logspace*, arXiv:2608.21594v1, Theorem 1.7 and §5 (Algorithms 1–2 for the reverse
+  loops; §5.2 Algorithms 3–4 for the first prefix crossing `(C + 3) log₂ t` and the
+  header/code/raw-suffix/padding layout).
 -/
 
 public section
