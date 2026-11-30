@@ -2086,6 +2086,7 @@ public import CslibFrontier.Algorithms.ShortestPaths.Tripartite
 public import CslibFrontier.DataStructure.VanEmdeBoas.Predecessor
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.CRT
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Completeness
 public import CslibFrontier.Foundations.Data.MvPolynomial.Bihomogeneous
@@ -3087,6 +3088,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Size
 public import CslibFrontier.Computability.PCP.Encoded.Witness
 public import CslibFrontier.Algorithms.Lean.Query.Select.Cost
+public import CslibFrontier.Algorithms.WordRAM.MergeSort.Local
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 public import CslibFrontier.Crypto.Computational.MLDSA.Signing
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
@@ -3754,6 +3756,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
 public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Fooling
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
+public import CslibFrontier.Computability.Circuit.Tropical
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 public import CslibFrontier.Computability.Distributed.RoundRobin
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.BitMap
@@ -11264,6 +11267,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andr
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 public import CslibFrontier.Computability.Circuit.Rational.Deformation
+public import CslibFrontier.Algorithms.PointerMachine.MergeSort
 public import CslibFrontier.Computability.Circuit.Boolean.PUniform
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Request
