@@ -156,6 +156,27 @@ theorem exists_of_sameComponent {G : Graph} (d : Dart G) (v : ℕ)
   obtain ⟨e, he, -⟩ := exists_of_adj hw
   exact ⟨e, he⟩
 
+/-- A vertex reachable from `v` and distinct from it lies in the component of some
+neighbor of `v` after deleting `v`. The neighbor is given by an actual indexed dart. -/
+theorem exists_of_reachable_away {G : Graph} {v x : ℕ} (hx : x ≠ v)
+    (h : G.toSimpleGraph.Reachable v x) :
+    ∃ (d : Dart G), d.vertex = v ∧ ∃ hd : d.reverse.vertex ≠ v,
+      (G.toSimpleGraph.induce {u | u ≠ v}).Reachable ⟨d.reverse.vertex, hd⟩ ⟨x, hx⟩ := by
+  obtain ⟨p, hp⟩ := h.exists_isPath
+  cases p with
+  | nil => exact (hx rfl).elim
+  | @cons _ w _ hadj q =>
+    have hn : v ∉ q.support := (List.nodup_cons.mp hp.support_nodup).1
+    have haway (u : ℕ) (hu : u ∈ q.support) : u ∈ {a | a ≠ v} :=
+      fun he => hn (he ▸ hu)
+    obtain ⟨d, hd, hw⟩ := exists_of_adj hadj
+    have hd' : d.reverse.vertex ≠ v := hw.symm ▸ hadj.ne.symm
+    refine ⟨d, hd, hd', ?_⟩
+    have hstart : (⟨d.reverse.vertex, hd'⟩ : {a : ℕ // a ≠ v}) =
+        ⟨w, haway _ q.start_mem_support⟩ := Subtype.ext hw
+    rw [hstart]
+    exact ⟨q.induce _ haway⟩
+
 end Dart
 
 end Cslib.Complexity.Graph
