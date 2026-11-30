@@ -647,7 +647,11 @@ private theorem isOraclePPTOn_simNet (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
 private theorem isOraclePPTOn_simWord_of (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
     IsOraclePPTOn encCall (encSimOut m)
       (fun x : CallArg => simWord m C x.1.replyBound (callState x) (callReq m x)) := by
-  have : Finite (JucNetQ m) := Finite.of_equiv _ (jucNetQEquiv m).symm
+  have : Finite (JucNetQ m) := by
+    refine Finite.of_surjective
+      (fun s : Fin m ⊕ Fin 2 × Fin m => s.elim JucNetQ.key fun p => JucNetQ.submit p.1 p.2) ?_
+    rintro (j | ⟨i, j⟩)
+    exacts [⟨.inl j, rfl⟩, ⟨.inr (i, j), rfl⟩]
   have branches : ∀ tag : SimTag m, IsOraclePPTOn encCall (encSimOut m) (fun x : CallArg =>
       simWord m C x.1.replyBound (callState x) (simRequest m tag (callReq m x))) := by
     rintro (_ | t | _)
