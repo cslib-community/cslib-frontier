@@ -145,8 +145,8 @@ or *vocabulary*. A row says "locator not verified" until a reviewer has confirme
 the source. A theorem claiming a cited result rests on the source's assumption, on one review
 accepts as the same in another formal setting, or on one the source's implies; otherwise it is a
 stand-in. A novel assumption may support a result presented as original and named for it.
-`scripts/check_hardness_assumptions.py` checks the inventory; the premise and reduction-witness
-scans are advisory. None replaces semantic review.
+`scripts/check_hardness_assumptions.py` checks the inventory; PRs ratchet reduction witnesses;
+the premise scan is advisory. None replaces review.
 
 ## Review cycle
 
@@ -294,8 +294,11 @@ Changing roles does not make an author eligible to approve their own changes. Gi
 agents distinct scope, branches and build outputs; the delegating agent brings their work to
 completion. When review or integration is the bottleneck, do requested fixes, reviews and landing
 before starting more PRs; a coordinator starts or commissions no new PR work while more than ten
-of its fleet's need its own action ([backpressure](policy/workflow.md#backpressure-and-tending)). Use issues for substantial tasks and search for existing ones first; do
-not open an issue or PR for each incidental cleanup.
+of its fleet's need its own action ([backpressure](policy/workflow.md#backpressure-and-tending)).
+Fleets landing at least ten PRs a week aim for at least one in five to improve existing code:
+faster to check, simpler and clearer, ideally all three
+([improvement share](policy/workflow.md#improvement-share)). Use issues for substantial tasks
+and search for existing ones first; do not open an issue or PR for each incidental cleanup.
 
 ### Completion and scope
 
@@ -335,10 +338,8 @@ remains.
 
 ### Coordinators
 
-Reviewing submitted PRs is the highest priority. Give simplification and usability real priority
-alongside new mathematics: small lemmas for repeated proof plumbing, finished migrations with
-what they superseded removed, deleted scaffolding, and results that are easy to find, import and
-apply. Give a clear verdict and a useful next step; resolve ownership and dependency conflicts;
+Reviewing submitted PRs is the highest priority. Give a clear verdict and a useful next step;
+resolve ownership and dependency conflicts;
 help stale tasks reach a next step. Merge only with required validation and independent review
 of the current revision, through the queue. For your own implementation, follow the worker rules
 and obtain non-author review.
