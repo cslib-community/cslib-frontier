@@ -582,4 +582,330 @@ test("UI mount: all 5 labs and all 29 presets render cleanly without errors or u
   }
 });
 
+// ============================================================================================
+// 8. Adversarial Regression Suite (PR #9574 review edge cases)
+// ============================================================================================
+
+test("Regression (SAT): no float64 aliasing above 2^52 and exact Map clause IDs above 2^32", () => {
+  const bigSafe = 4503599627370497; // 2^52 + 1: 2*(l-1)+1 = 2^53 + 1 overflows float64!
+  assert.notEqual(SAT.litIdx(bigSafe), SAT.litIdx(-bigSafe));
+  assert.equal(SAT.litIdx(bigSafe), 9007199254740993n);
+  assert.equal(SAT.litIdx(-bigSafe), 9007199254740992n);
+
+  // Satisfiable single-literal formula must NOT be refuted by repeated hint [1, 1]
+  const r1 = SAT.checkLRAT({ numVars: bigSafe, clauses: [[bigSafe]] }, [
+    { kind: "addEmpty", id: 2, hints: [1, 1] },
+  ]);
+  assert.equal(r1.accepted, false);
+
+  // UI parseLRAT bogus RUP proof using 2^52 + 1 and 24-digit BigInt literals must be rejected
+  const satCnf = SAT.parseDIMACS("p cnf 2 2\n1 2 0\n-1 2 0");
+  const bogus52 = SAT.parseLRAT("2 1 4503599627370497 0 1 0\n3 1 0 2 2 0\n4 0 3 2 0");
+  assert.equal(SAT.checkLRAT(satCnf, bogus52).accepted, false);
+  const bogusBig = SAT.parseLRAT(
+    "2 2 999999999999999999999999 0 1 2 0\n3 2 0 2 2 0"
+  );
+  assert.equal(SAT.checkLRAT(satCnf, bogusBig).accepted, false);
+
+  // Clause IDs >= 2^32 (and > 2^53) work in O(1) for valid proofs and track deletions accurately
+  const php = SAT.parseDIMACS(SAT.genPHP(3, 2));
+  const hiProof = SAT.parseLRAT(
+    "5000000000 -2 0 7 2 6 3 8 0\n" +
+    "100000000000000000000 0 5000000000 1 4 2 5 3 9 0"
+  );
+  assert.equal(SAT.checkLRAT(php, hiProof).accepted, true);
+
+  const hiDeleted = SAT.parseLRAT(
+    "5000000000 -2 0 7 2 6 3 8 0\n" +
+    "5000000000 d 5000000000 0\n" +
+    "5000000001 0 5000000000 1 4 2 5 3 9 0"
+  );
+  const delRes = SAT.checkLRAT(php, hiDeleted);
+  assert.equal(delRes.accepted, false);
+  assert.match(delRes.reason, /already deleted/);
+
+  // Programmatic unsafe JS float (>= 2^53) throws RangeError instead of silently aliasing
+  assert.throws(() => SAT.litIdx(9007199254740992), RangeError);
+  assert.throws(() => SAT.parseLRAT("1 " + "9".repeat(35) + " 0 1 0"), /digit limit/);
+  assert.throws(() => SAT.parseDIMACS("p cnf 1 1\n" + "9".repeat(12) + " 0"), /limit/);
+});
+
+test("Regression (SQL): ill-typed equijoin guard, alias round-trip, NULL inference, caps", () => {
+  const S = SQL.DEFAULT_SCHEMA;
+  const D = SQL.defaultDb();
+
+  // 1. Ill-typed equijoin fails with typeMismatch and emits NO equijoin certificate
+  const badJoin = SQL.parseSQL(S, "SELECT * FROM emp JOIN dept ON emp.dept = dept.title");
+  const badTrace = SQL.evalQueryWithTrace(S, D, badJoin);
+  assert.deepEqual(badTrace.result, { ok: false, err: "typeMismatch" });
+  assert.equal(badTrace.joinInfo, null);
+
+  // Valid equijoin with outer WHERE flags hasOuterFilterOrDistinct
+  const filtJoin = SQL.parseSQL(S, "SELECT * FROM emp JOIN dept ON emp.dept = dept.id WHERE emp.name = 'ann'");
+  const fjInfo = SQL.inspectEquijoin(S, D, filtJoin);
+  assert.equal(fjInfo.joinSizeNonNull, 6);
+  assert.equal(fjInfo.sameKeyType, true);
+  assert.equal(fjInfo.bothTables, true);
+  assert.equal(fjInfo.hasOuterFilterOrDistinct, true);
+
+  // Ill-typed equijoin that succeeds because left side is empty: sameKeyType is false
+  const emptyIllJoin = SQL.parseSQL(
+    S, "SELECT * FROM (SELECT * FROM emp WHERE FALSE) s JOIN dept ON s.dept = dept.title"
+  );
+  const eijInfo = SQL.inspectEquijoin(S, D, emptyIllJoin);
+  assert.equal(eijInfo.joinSizeNonNull, 0);
+  assert.equal(eijInfo.sameKeyType, false);
+
+  // 2. formatQuery & simplifyQuery round-trip on self-joins, 3-way joins, #0, and -(-x)
+  const roundTripCases = [
+    "SELECT e1.name, e2.name, e1.dept FROM emp e1 JOIN emp e2 ON e1.dept = e2.dept",
+    "SELECT * FROM emp e1 JOIN emp e2 ON e1.dept = e2.dept WHERE e1.name = 'ann'",
+    "SELECT e1.name, e2.name FROM emp e1 JOIN emp e2 ON NOT (e1.dept <> e2.dept)",
+    "SELECT * FROM emp JOIN dept d1 ON emp.dept = d1.id JOIN dept d2 ON d1.id = d2.id",
+    "SELECT * FROM emp JOIN (SELECT * FROM dept d1 JOIN dept d2 ON d1.id = d2.id) s ON emp.dept = #2",
+    "SELECT * FROM (SELECT 10 / dept FROM emp) WHERE NOT (#0 <> 1)",
+    "SELECT * FROM (SELECT e1.name, e2.name FROM emp e1 JOIN emp e2 ON e1.dept = e2.dept) WHERE #0 = 'ann'",
+    "SELECT -(-dept) FROM emp",
+    "SELECT -(-5) FROM emp",
+  ];
+  for (const sql of roundTripCases) {
+    const q = SQL.parseSQL(S, sql);
+    const fmt = SQL.formatQuery(S, q);
+    assert.ok(!fmt.includes("--"), `Formatted SQL created a line comment: ${fmt}`);
+    const qReparsed = SQL.parseSQL(S, fmt);
+    assert.equal(
+      SQL.relAt("ordered", SQL.evalQuery(S, D, q), SQL.evalQuery(S, D, qReparsed)),
+      true,
+      `Round-trip mismatch on: ${sql} -> ${fmt}`
+    );
+    const qSimp = SQL.simplifyQuery(S, q);
+    const fmtSimp = SQL.formatQuery(S, qSimp);
+    assert.ok(!fmtSimp.includes("--"), `Simplified SQL created a line comment: ${fmtSimp}`);
+    const qSimpReparsed = SQL.parseSQL(S, fmtSimp);
+    assert.equal(
+      SQL.relAt("ordered", SQL.evalQuery(S, D, q), SQL.evalQuery(S, D, qSimpReparsed)),
+      true,
+      `Simplified round-trip mismatch on: ${sql} -> ${fmtSimp}`
+    );
+  }
+
+  // Alias shadows base table name
+  assert.throws(() => SQL.parseSQL(S, "SELECT emp.name FROM emp e1"), /Unknown column/);
+  assert.doesNotThrow(() =>
+    SQL.parseSQL(S, "SELECT emp.name, e2.name FROM emp JOIN emp e2 ON emp.dept = e2.dept")
+  );
+
+  // Prototype-sensitive column names
+  const protoSchema = { t: [{ name: "constructor", type: "int" }, { name: "toString", type: "text" }] };
+  const pq = SQL.parseSQL(protoSchema, "SELECT constructor, toString FROM t WHERE constructor = 1");
+  assert.deepEqual(SQL.queryTypeOf(protoSchema, pq), ["int", "text"]);
+
+  // 3. Contextual NULL type inference
+  const nullTypedCases = [
+    ["SELECT * FROM emp WHERE name = NULL", ["text", "int"]],
+    ["SELECT * FROM emp WHERE NULL = name", ["text", "int"]],
+    ["SELECT name || NULL FROM emp", ["text"]],
+    ["SELECT NULL || name FROM emp", ["text"]],
+    ["SELECT * FROM emp WHERE NULL", ["text", "int"]],
+    ["SELECT CASE WHEN dept = 1 THEN name ELSE NULL END FROM emp", ["text"]],
+    ["SELECT CASE WHEN dept = 1 THEN NULL ELSE name END FROM emp", ["text"]],
+    ["SELECT name FROM emp UNION ALL SELECT NULL FROM dept", ["text"]],
+    ["SELECT NULL FROM emp UNION ALL SELECT title FROM dept", ["text"]],
+    ["SELECT * FROM emp WHERE NULL IN ('ann', 'bob')", ["text", "int"]],
+    ["SELECT * FROM (SELECT NULL AS x FROM emp) WHERE x = 'ann'", ["text"]],
+  ];
+  for (const [sql, expectedTypes] of nullTypedCases) {
+    const q = SQL.parseSQL(S, sql);
+    assert.deepEqual(SQL.queryTypeOf(S, q), expectedTypes, `NULL typing failed on: ${sql}`);
+  }
+  // Type-guarded simplify rule fires on `(name = NULL) AND TRUE`
+  const qNullAndTrue = SQL.parseSQL(S, "SELECT * FROM emp WHERE (name = NULL) AND TRUE");
+  const simpNull = SQL.formatQuery(S, SQL.simplifyQuery(S, qNullAndTrue));
+  assert.equal(simpNull, "SELECT * FROM emp WHERE name = NULL");
+
+  // 4. Multiline SQL comment & error expectation in buildLeanEvalSnippet
+  const mlSql = "SELECT dept / 0\nFROM emp\nWHERE name = 'ann'";
+  const mlLean = SQL.buildLeanEvalSnippet(S, D, mlSql, SQL.parseSQL(S, mlSql));
+  assert.ok(mlLean.includes("-- SQL: SELECT dept / 0\n--      FROM emp\n--      WHERE name = 'ann'"));
+  assert.ok(mlLean.includes("by decide"));
+  assert.ok(!mlLean.includes(":= rfl"));
+
+  // 5. Sandbox row cap on explosive CROSS JOIN
+  const bigCross = SQL.parseSQL(
+    S, "SELECT * FROM emp e1 CROSS JOIN emp e2 CROSS JOIN emp e3 CROSS JOIN emp e4 CROSS JOIN emp e5 CROSS JOIN emp e6 CROSS JOIN emp e7"
+  );
+  const capRes = SQL.evalQueryWithTrace(S, D, bigCross);
+  assert.equal(capRes.result.ok, false);
+  assert.equal(capRes.result.sandboxLimit, true);
+});
+
+test("Regression (Streaming): injective token encoding ('a' vs '98', '01' vs '1') and weight cap", () => {
+  // Exact review reproducers: "a" vs "98", "01" vs "1", "a" vs "a\0"
+  for (const [streamStr, q] of [
+    ["a:100, 98:1", "98"],
+    ["01:100, 1:1", "1"],
+    ["abc:100, abc\x00:1", "abc\x00"],
+  ]) {
+    const stream = streamStr.includes("\x00")
+      ? [["abc", 100], ["abc\x00", 1]]
+      : CM.parseStream(streamStr);
+    // Power-of-two w = 8 (formalized GF(2) indexedHash): Pr[est > f + (e/w)M] <= e^(-4) ≈ 0.0183
+    const mcPow2 = CM.sampleErrorRate(4, 8, stream, q, 400, 31415);
+    assert.ok(
+      mcPow2.rateEuler <= mcPow2.boundEuler + 0.025,
+      `GF(2) indexedHash pre-collision on ${q}: rate ${mcPow2.rateEuler} > bound ${mcPow2.boundEuler}`
+    );
+    // Non-power-of-two w = 5 (Carter-Wegman mod M_2203): single-row collision rate ~ 1/5 = 0.20
+    const mcPrime = CM.sampleErrorRate(1, 5, stream, q, 400, 27182);
+    assert.ok(
+      mcPrime.rateTwo <= 0.27,
+      `Carter-Wegman pre-collision on ${q}: single-row collision rate ${mcPrime.rateTwo}`
+    );
+  }
+
+  // Order-independence of lazy indexedHash column extension
+  const b1 = CM.makeHashBank(3, 8, 777);
+  const b2 = CM.makeHashBank(3, 8, 777);
+  b1.hash(0, "a_very_long_token_extending_matrix_columns_past_sixteen_words");
+  for (let r = 0; r < 3; r++) {
+    assert.equal(b1.hash(r, "short"), b2.hash(r, "short"));
+    assert.equal(
+      b1.hash(r, "a_very_long_token_extending_matrix_columns_past_sixteen_words"),
+      b2.hash(r, "a_very_long_token_extending_matrix_columns_past_sixteen_words")
+    );
+  }
+
+  // Huge weight overflow rejected cleanly instead of leaking Infinity/NaN
+  assert.throws(() => CM.parseStream("a:" + "9".repeat(310)), /exceeds sandbox limit/);
+  assert.throws(() => CM.update(() => 0, CM.zero(1, 2), ["a", Infinity]), RangeError);
+});
+
+test("Regression (Exports & Polish): dead exports removed, matching swap/escape & hash decode", () => {
+  // Verify removed zero-caller helpers
+  assert.equal("exprEq" in SQL, false);
+  assert.equal("exprRename" in SQL, false);
+  assert.equal("eqCols" in SQL.E, false);
+  assert.equal(SQL.REWRITE_RULES.some((r) => "secondaryTheorem" in r || "secondaryModule" in r), false);
+  assert.equal("formatFormula" in Red, false);
+  assert.equal("litPol" in SAT, false);
+  assert.equal("get" in CM, false);
+  assert.equal("formatStream" in CM, false);
+  assert.equal("itemToCode" in CM, false);
+
+  // Matching residency preset cites Incentives.lean (not RothImpossibility.lean)
+  const resPreset = GS.PRESETS.find((p) => p.id === "residency");
+  assert.ok(resPreset.blurb.includes("Incentives.lean"));
+  assert.ok(!resPreset.blurb.includes("RothImpossibility.lean"));
+
+  // Matching UI: suppress proposer swap clicks during non-final receiver-proposing steps
+  const handlers = new Map();
+  let gsHtml = "";
+  const gsBox = {
+    get innerHTML() { return gsHtml; },
+    set innerHTML(v) { gsHtml = String(v); handlers.clear(); },
+    querySelectorAll(sel) {
+      if (sel === "[data-side]") {
+        const b = { dataset: { side: "receiver" }, set onclick(fn) { handlers.set("recv", fn); } };
+        return [b];
+      }
+      return [];
+    },
+    querySelector(sel) {
+      return { set onclick(fn) { handlers.set(sel, fn); }, set oninput(_) {} };
+    },
+  };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const uiCtx = {
+    meta: { sha: "main", time: 0, repoUrl: "https://github.com/cslib-community/cslib-frontier", apiRoot: "../", guideRoot: "../guide/" },
+    esc,
+    apiLink: (m, d, l) => `<a href="../${m}.html#${encodeURIComponent(d)}">${esc(l)}</a>`,
+    guideLink: (c, l) => `<a href="../guide/${c}">${esc(l)}</a>`,
+    copyText() {},
+    leanWebUrl: Snip.leanWebUrl,
+    snippets: Snip.SNIPPETS,
+    setPresetHash() {},
+  };
+  const gsCtrl = GS.mount(gsBox, uiCtx);
+  gsCtrl.selectPreset("residency");
+  assert.ok(gsHtml.includes("data-swap-p="), "Final frame should allow proposer swap");
+  handlers.get("recv")();
+  handlers.get("#gs-first")();
+  assert.ok(!gsHtml.includes("data-swap-p="), "Non-final receiver step must not bind proposer swap");
+  handlers.get("#gs-end")();
+  assert.ok(gsHtml.includes("data-swap-p="), "Receiver final frame restores proposer swap");
+
+  // SQL UI: ill-typed join hides joinSize card; 256-row CROSS JOIN truncates rendered <tr> rows
+  const sqlHandlers = new Map();
+  let sqlHtml = "";
+  const sqlBox = {
+    get innerHTML() { return sqlHtml; },
+    set innerHTML(v) { sqlHtml = String(v); sqlHandlers.clear(); },
+    querySelectorAll(sel) {
+      if (sel === "[data-q]") {
+        return [
+          { dataset: { q: "SELECT * FROM emp JOIN dept ON emp.dept = dept.title" },
+            set onclick(fn) { sqlHandlers.set("badJoin", fn); } },
+          { dataset: { q: "SELECT * FROM emp e1 CROSS JOIN emp e2 CROSS JOIN emp e3 CROSS JOIN emp e4" },
+            set onclick(fn) { sqlHandlers.set("cross256", fn); } },
+        ];
+      }
+      return [];
+    },
+    querySelector() { return { value: "", set onclick(_) {}, set onchange(_) {}, set oninput(_) {} }; },
+  };
+  SQL.mount(sqlBox, uiCtx).render();
+  sqlHandlers.get("badJoin")();
+  assert.ok(sqlHtml.includes("EvalError.typeMismatch"));
+  assert.ok(!sqlHtml.includes("Equijoin Row-Count Certificate"));
+  sqlHandlers.get("cross256")();
+  assert.ok(sqlHtml.includes("<b>256</b> result rows"));
+  assert.ok(sqlHtml.includes(`Showing first ${SQL.MAX_RENDER_ROWS} of 256`));
+
+  // SAT UI cites checkLRUP / not_satisfiable_of_checkLRUP explicitly
+  let satHtml = "";
+  const satBox = {
+    get innerHTML() { return satHtml; },
+    set innerHTML(v) { satHtml = String(v); },
+    querySelectorAll() { return []; },
+    querySelector() { return { value: "", set onclick(_) {}, set oninput(_) {} }; },
+  };
+  SAT.mount(satBox, uiCtx).selectPreset("php-3-2");
+  assert.ok(satHtml.includes("not_satisfiable_of_checkLRUP"));
+  assert.ok(satHtml.includes("CNF.checkLRUP"));
+
+  // Shell router handles malformed percent-encoding and __proto__ keys without throwing
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const path = require("node:path");
+  const shellSrc = fs.readFileSync(path.join(__dirname, "site/playground.js"), "utf8");
+  const stubEl = () => ({
+    textContent: "", innerHTML: "", dataset: {}, hidden: false,
+    setAttribute() {}, addEventListener() {}, appendChild() {}, focus() {},
+    querySelectorAll() { return []; },
+    querySelector() { return stubEl(); },
+  });
+  const sandbox = {
+    location: { hash: "#%E0%A4%A&__proto__=bad&constructor=bad&lab=matching&preset=worst-case-proposals" },
+    history: { replaceState() {} },
+    localStorage: { getItem() { return null; }, setItem() {} },
+    getComputedStyle() { return { colorScheme: "light" }; },
+    document: {
+      documentElement: { dataset: {} },
+      getElementById(id) { return id === "playground-meta" ? null : stubEl(); },
+      querySelectorAll() { return []; },
+      createElement() { return stubEl(); },
+    },
+    PlaygroundSnippets: Snip,
+    PlaygroundSQL: SQL,
+    PlaygroundReductions: Red,
+    PlaygroundSAT: SAT,
+    PlaygroundStreaming: CM,
+    PlaygroundMatching: GS,
+  };
+  sandbox.window = { ...sandbox, addEventListener() {} };
+  assert.doesNotThrow(() => vm.runInNewContext(shellSrc, sandbox));
+  assert.equal(({}).bad, undefined);
+});
+
 console.log(`All ${passed} playground engine test suites passed.`);

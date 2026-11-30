@@ -18,7 +18,8 @@ the documentation site:
    `CslibFrontier/Algorithms/Lean/CDCL/{System,Exec,Watched}.lean` and
    `CslibFrontier/Logics/Propositional/CNF/{LRAT,LRATFast,LRATFile}.lean`: DIMACS CDCL with 1-UIP
    clause learning, backjumping, certified clause deletions, model checking for SAT, and an
-   independent step-by-step LRUP/LRAT checker with tamper controls for UNSAT.
+   independent step-by-step RUP-only LRAT checker (`CNF.checkLRUP`, using `checkLRATFast`'s
+   `2v + b` literal-mark layout) with tamper controls for UNSAT.
 4. **Count-Min Sketch & Join-Size Estimator (`#lab=streaming`)** — mirrors
    `CslibFrontier/DataStructure/CountMin/{Basic,Probability,LinearHash}.lean`,
    `CslibFrontier/Computability/Streaming/{Frequency,JoinSize}.lean`, and

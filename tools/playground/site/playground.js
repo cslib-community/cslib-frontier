@@ -77,14 +77,19 @@
     { id: "matching", title: "Stable Matching", mod: window.PlaygroundMatching },
   ];
 
+  function safeDecode(s) {
+    try { return decodeURIComponent(s); } catch (_e) { return null; }
+  }
+
   function parseHash() {
-    const out = {};
+    const out = Object.create(null);
     const raw = location.hash.replace(/^#/, "");
     for (const part of raw.split("&")) {
       if (!part) continue;
       const eq = part.indexOf("=");
-      if (eq < 0) out[decodeURIComponent(part)] = "";
-      else out[decodeURIComponent(part.slice(0, eq))] = decodeURIComponent(part.slice(eq + 1));
+      const k = safeDecode(eq < 0 ? part : part.slice(0, eq));
+      const v = eq < 0 ? "" : safeDecode(part.slice(eq + 1));
+      if (k !== null && v !== null) out[k] = v;
     }
     return out;
   }

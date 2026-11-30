@@ -214,27 +214,7 @@
     concat: (e1, e2) => ({ kind: "binary", op: { kind: "concat" }, e1, e2 }),
     inList: (e, vs) => ({ kind: "inList", e, vs }),
     caseWhen: (c, a, b) => ({ kind: "caseWhen", c, a, b }),
-    eqCols: (n, i, j) => ({ kind: "binary", op: { kind: "cmp", op: "eq" },
-      e1: { kind: "col", i }, e2: { kind: "col", i: n + j } }),
   };
-
-  function exprEq(a, b) {
-    if (a.kind !== b.kind) return false;
-    switch (a.kind) {
-      case "lit": return datumEq(a.v, b.v);
-      case "null": return a.tau === b.tau;
-      case "col": return a.i === b.i;
-      case "unary": return a.op === b.op && exprEq(a.e, b.e);
-      case "binary":
-        return a.op.kind === b.op.kind && a.op.op === b.op.op &&
-          exprEq(a.e1, b.e1) && exprEq(a.e2, b.e2);
-      case "inList":
-        return exprEq(a.e, b.e) && rowEq(a.vs, b.vs);
-      case "caseWhen":
-        return exprEq(a.c, b.c) && exprEq(a.a, b.a) && exprEq(a.b, b.b);
-      default: return false;
-    }
-  }
 
   function evalExpr(row, e) {
     switch (e.kind) {
@@ -383,19 +363,7 @@
   const exprIsSafe = (ctx, e) => exprTypeOf(ctx, e) !== null && exprDivSafe(e);
   const exprIsSafePredicate = (ctx, e) => exprTypeOf(ctx, e) === "bool" && exprDivSafe(e);
 
-  // Renaming, substitution, lowering (Cslib.SQL.Expr)
-  function exprRename(rho, e) {
-    switch (e.kind) {
-      case "lit": case "null": return e;
-      case "col": return E.col(rho(e.i));
-      case "unary": return E.unary(e.op, exprRename(rho, e.e));
-      case "binary": return E.binary(e.op, exprRename(rho, e.e1), exprRename(rho, e.e2));
-      case "inList": return E.inList(exprRename(rho, e.e), e.vs);
-      case "caseWhen": return E.caseWhen(exprRename(rho, e.c), exprRename(rho, e.a), exprRename(rho, e.b));
-      default: return e;
-    }
-  }
-
+  // Substitution and lowering across join scopes (Cslib.SQL.Expr)
   function exprSubst(sigma, e) {
     switch (e.kind) {
       case "lit": case "null": return e;
@@ -551,10 +519,16 @@
     }
   }
 
+  const MAX_SANDBOX_ROWS = 5000;
+  const MAX_RENDER_ROWS = 100;
+  const MAX_TRACE_ROWS = 16;
+
   function queryColMeta(schema, q) {
     switch (q.kind) {
       case "table":
-        return schema[q.name].map((c) => ({ table: q.name, name: c.name, type: c.type }));
+        return schema[q.name].map((c) => ({
+          table: q.name, name: c.name, ident: c.name, type: c.type,
+        }));
       case "select": case "distinct": return queryColMeta(schema, q.q);
       case "project": {
         const inner = queryColMeta(schema, q.q);
@@ -562,9 +536,11 @@
         const ctx = queryTypeOf(schema, q.q);
         return q.es.map((e, idx) => {
           const alias = q.aliases && q.aliases[idx];
-          const nm = alias || (e.kind === "col" && inner[e.i] ? inner[e.i].name : formatExpr(e, innerNames));
-          const tbl = !alias && e.kind === "col" && inner[e.i] ? inner[e.i].table : null;
-          return { table: tbl, name: nm, type: ctx ? exprTypeOf(ctx, e) : null };
+          const fromCol = !alias && e.kind === "col" && inner[e.i] ? inner[e.i] : null;
+          const ident = alias || (fromCol ? fromCol.ident : null);
+          const nm = alias || (fromCol ? fromCol.name : formatExpr(e, innerNames));
+          const tbl = fromCol ? fromCol.table : null;
+          return { table: tbl, name: nm, ident, type: ctx ? exprTypeOf(ctx, e) : null };
         });
       }
       case "join": return queryColMeta(schema, q.q1).concat(queryColMeta(schema, q.q2));
@@ -574,10 +550,11 @@
   }
 
   function formatColNames(meta) {
-    const counts = {};
+    const counts = Object.create(null);
     meta.forEach((c) => { counts[c.name] = (counts[c.name] || 0) + 1; });
+    const multiTable = meta.some((m) => m.table !== (meta[0] && meta[0].table));
     return meta.map((c, idx) => {
-      if (c.table && (counts[c.name] > 1 || meta.some((m) => m.table !== c.table))) {
+      if (c.table && (counts[c.name] > 1 || multiTable)) {
         return `${c.table}.${c.name}`;
       }
       return c.name || `#${idx}`;
@@ -668,15 +645,24 @@
     return ok(out);
   }
 
-  function evalQuery(schema, db, q) {
+  const sandboxLimitErr = (count, limit) => ({
+    ok: false, sandboxLimit: true, err: "sandboxLimit", count, limit,
+  });
+
+  function evalQuery(schema, db, q, opts) {
+    const maxRows = opts && opts.maxRows !== undefined ? opts.maxRows : MAX_SANDBOX_ROWS;
     switch (q.kind) {
-      case "table": return ok((db[q.name] || []).map((r) => r.slice()));
+      case "table": {
+        const src = db[q.name] || [];
+        if (src.length > maxRows) return sandboxLimitErr(src.length, maxRows);
+        return ok(src.map((r) => r.slice()));
+      }
       case "select": {
-        const rs = evalQuery(schema, db, q.q);
+        const rs = evalQuery(schema, db, q.q, opts);
         return rs.ok ? filterRows(q.p, rs.val) : rs;
       }
       case "project": {
-        const rs = evalQuery(schema, db, q.q);
+        const rs = evalQuery(schema, db, q.q, opts);
         if (!rs.ok) return rs;
         const out = [];
         for (const r of rs.val) {
@@ -687,21 +673,25 @@
         return ok(out);
       }
       case "join": {
-        const rs = evalQuery(schema, db, q.q1);
+        const rs = evalQuery(schema, db, q.q1, opts);
         if (!rs.ok) return rs;
-        const ss = evalQuery(schema, db, q.q2);
+        const ss = evalQuery(schema, db, q.q2, opts);
         if (!ss.ok) return ss;
+        const pairCount = rs.val.length * ss.val.length;
+        if (pairCount > maxRows) return sandboxLimitErr(pairCount, maxRows);
         return filterRows(q.theta, rowProduct(rs.val, ss.val));
       }
       case "unionAll": {
-        const rs = evalQuery(schema, db, q.q1);
+        const rs = evalQuery(schema, db, q.q1, opts);
         if (!rs.ok) return rs;
-        const ss = evalQuery(schema, db, q.q2);
+        const ss = evalQuery(schema, db, q.q2, opts);
         if (!ss.ok) return ss;
+        const total = rs.val.length + ss.val.length;
+        if (total > maxRows) return sandboxLimitErr(total, maxRows);
         return ok(rs.val.concat(ss.val));
       }
       case "distinct": {
-        const rs = evalQuery(schema, db, q.q);
+        const rs = evalQuery(schema, db, q.q, opts);
         return rs.ok ? ok(listDedup(rs.val)) : rs;
       }
       default: throw new Error("unknown query: " + q.kind);
@@ -709,41 +699,54 @@
   }
 
   // Evaluate with Kleene row-by-row predicate trace on the outermost WHERE or JOIN ON.
-  function evalQueryWithTrace(schema, db, q) {
-    const result = evalQuery(schema, db, q);
+  function evalQueryWithTrace(schema, db, q, opts) {
+    const maxRows = opts && opts.maxRows !== undefined ? opts.maxRows : MAX_SANDBOX_ROWS;
+    const result = evalQuery(schema, db, q, opts);
     let traceNode = q;
     while (traceNode.kind === "project" || traceNode.kind === "distinct") traceNode = traceNode.q;
     let rowTraces = null;
+    let traceTotal = 0;
     let traceLabel = null;
-    if (traceNode.kind === "select") {
-      const inner = evalQuery(schema, db, traceNode.q);
+    if (!result.sandboxLimit && traceNode.kind === "select") {
+      const inner = evalQuery(schema, db, traceNode.q, opts);
       const colNames = formatColNames(queryColMeta(schema, traceNode.q));
       traceLabel = `WHERE ${formatExpr(traceNode.p, colNames)}`;
       if (inner.ok) {
-        rowTraces = inner.val.map((r) => ({
+        traceTotal = inner.val.length;
+        rowTraces = inner.val.slice(0, MAX_TRACE_ROWS).map((r) => ({
           row: r, colNames, ...tracePredicate(r, traceNode.p, colNames),
         }));
       }
-    } else if (traceNode.kind === "join") {
-      const rs = evalQuery(schema, db, traceNode.q1);
-      const ss = evalQuery(schema, db, traceNode.q2);
-      const colNames = formatColNames(queryColMeta(schema, traceNode));
+    } else if (!result.sandboxLimit && traceNode.kind === "join") {
+      const rs = evalQuery(schema, db, traceNode.q1, opts);
+      const ss = evalQuery(schema, db, traceNode.q2, opts);
+      const colNames = formatJoinColNames(schema, traceNode);
       traceLabel = `ON ${formatExpr(traceNode.theta, colNames)}`;
-      if (rs.ok && ss.ok) {
-        const prod = rowProduct(rs.val, ss.val);
-        rowTraces = prod.map((r) => ({
-          row: r, colNames, ...tracePredicate(r, traceNode.theta, colNames),
-        }));
+      if (rs.ok && ss.ok && rs.val.length * ss.val.length <= maxRows) {
+        traceTotal = rs.val.length * ss.val.length;
+        rowTraces = [];
+        for (let i = 0; i < rs.val.length && rowTraces.length < MAX_TRACE_ROWS; i++) {
+          for (let j = 0; j < ss.val.length && rowTraces.length < MAX_TRACE_ROWS; j++) {
+            const r = rs.val[i].concat(ss.val[j]);
+            rowTraces.push({ row: r, colNames, ...tracePredicate(r, traceNode.theta, colNames) });
+          }
+        }
       }
     }
-    const joinInfo = inspectEquijoin(schema, db, q);
-    return { result, rowTraces, traceLabel, joinInfo, colMeta: queryColMeta(schema, q) };
+    const joinInfo = result.sandboxLimit ? null : inspectEquijoin(schema, db, q, opts);
+    return { result, rowTraces, traceTotal, traceLabel, joinInfo, colMeta: queryColMeta(schema, q) };
   }
 
-  // Cslib.SQL.Query.eval_join_eqCols_length_eq_joinSize_filterMap
-  function inspectEquijoin(schema, db, q) {
+  // Cslib.SQL.Query.{length_eq_joinSize_filterMap_of_eval_join_eqCols_eq_ok,
+  // eval_join_eqCols_length_eq_joinSize_filterMap_of_typeOf,
+  // eval_join_table_eqCols_length_eq_joinSize_filterMap}
+  function inspectEquijoin(schema, db, q, opts) {
     let node = q;
-    while (node.kind === "project" || node.kind === "select" || node.kind === "distinct") node = node.q;
+    let hasOuterFilterOrDistinct = false;
+    while (node.kind === "project" || node.kind === "select" || node.kind === "distinct") {
+      if (node.kind === "select" || node.kind === "distinct") hasOuterFilterOrDistinct = true;
+      node = node.q;
+    }
     if (node.kind !== "join") return null;
     const th = node.theta;
     if (!(th.kind === "binary" && th.op.kind === "cmp" && th.op.op === "eq" &&
@@ -754,10 +757,18 @@
     else if (th.e2.i < n1 && th.e1.i >= n1) { leftIdx = th.e2.i; rightIdx = th.e1.i - n1; }
     else return null;
 
-    const r1 = evalQuery(schema, db, node.q1), r2 = evalQuery(schema, db, node.q2);
-    if (!r1.ok || !r2.ok) return null;
-    const m1 = formatColNames(queryColMeta(schema, node.q1));
-    const m2 = formatColNames(queryColMeta(schema, node.q2));
+    // The join node itself must succeed (e.g. rejects emp.dept = dept.title typeMismatch!).
+    const r1 = evalQuery(schema, db, node.q1, opts);
+    const r2 = evalQuery(schema, db, node.q2, opts);
+    const rJoin = evalQuery(schema, db, node, opts);
+    if (!r1.ok || !r2.ok || !rJoin.ok) return null;
+
+    const t1 = queryTypeOf(schema, node.q1);
+    const t2 = queryTypeOf(schema, node.q2);
+    const sameKeyType = Boolean(t1 && t2 && t1[leftIdx] === t2[rightIdx]);
+    const bothTables = node.q1.kind === "table" && node.q2.kind === "table";
+
+    const jCols = formatJoinColNames(schema, node);
     const buckets = new Map();
     let leftNulls = 0, rightNulls = 0;
     const keyOf = (d) => `${d.tag}:${d.tag === "int" ? d.val.toString() : JSON.stringify(d.val)}`;
@@ -781,11 +792,14 @@
     const joinSizeNonNull = entries.reduce((acc, e) => acc + e.prod, 0);
     const joinSizeWithNull = joinSizeNonNull + leftNulls * rightNulls;
     return {
-      leftCol: m1[leftIdx], rightCol: m2[rightIdx],
+      leftCol: jCols[leftIdx], rightCol: jCols[n1 + rightIdx],
       leftLen: r1.val.length, rightLen: r2.val.length,
       entries, leftNulls, rightNulls,
       joinSizeNonNull, joinSizeWithNull,
       nullWouldInflate: leftNulls > 0 && rightNulls > 0,
+      sameKeyType,
+      bothTables,
+      hasOuterFilterOrDistinct,
     };
   }
 
@@ -800,6 +814,9 @@
   }
 
   function relAt(level, r1, r2) {
+    if ((r1 && r1.sandboxLimit) || (r2 && r2.sandboxLimit)) {
+      throw new Error("Cannot compare queries when an evaluation hit the sandbox row cap");
+    }
     // Query.Equiv compares Except.toOption: both fail, or both succeed and satisfy ℓ.Rel.
     if (!r1.ok && !r2.ok) return true;
     if (r1.ok !== r2.ok) return false;
@@ -910,7 +927,11 @@
           }
           return wrap(3, `NOT ${formatExpr(e.e, colNames, 3)}`);
         }
-        if (e.op === "neg") return wrap(7, `-${formatExpr(e.e, colNames, 7)}`);
+        if (e.op === "neg") {
+          const inner = formatExpr(e.e, colNames, 8);
+          // Always parenthesize a leading `-` so `-(-x)` never prints as SQL comment `--x`!
+          return wrap(7, inner.startsWith("-") ? `-(${inner})` : `-${inner}`);
+        }
         if (e.op === "isNull") return wrap(4, `${formatExpr(e.e, colNames, 5)} IS NULL`);
         return wrap(4, `${formatExpr(e.e, colNames, 5)} IS NOT NULL`);
       case "binary":
@@ -935,44 +956,136 @@
     }
   }
 
-  function formatFrom(schema, q) {
-    if (q.kind === "table") return q.name;
-    return `(${formatQuery(schema, q)})`;
+  // Build unambiguous column reference strings for a FROM/JOIN tree, synthesizing table/subquery
+  // aliases whenever a base table appears more than once (self-joins, repeated joins) or a
+  // subquery joins another source, and falling back to `#idx` for unaliased computed or duplicate
+  // subquery columns so `parseSQL(schema, formatQuery(schema, q))` always round-trips cleanly.
+  function buildFromFormat(schema, fromNode) {
+    const tableFreq = Object.create(null);
+    let sourceCount = 0;
+    (function countLeaves(n) {
+      if (n.kind === "join") { countLeaves(n.q1); countLeaves(n.q2); }
+      else {
+        sourceCount++;
+        if (n.kind === "table") tableFreq[n.name] = (tableFreq[n.name] || 0) + 1;
+      }
+    })(fromNode);
+
+    const usedQuals = new Set(Object.keys(schema).map((k) => k.toLowerCase()));
+    const tableSeq = Object.create(null);
+    let subSeq = 0;
+
+    function freshAlias(base) {
+      let idx = (tableSeq[base] || 0) + 1;
+      let cand = `${base}_${idx}`;
+      while (usedQuals.has(cand.toLowerCase()) || KEYWORDS.has(cand.toUpperCase())) {
+        idx++;
+        cand = `${base}_${idx}`;
+      }
+      tableSeq[base] = idx;
+      usedQuals.add(cand.toLowerCase());
+      return cand;
+    }
+
+    function colsForLeaf(node, qual) {
+      const meta = queryColMeta(schema, node);
+      const localCounts = Object.create(null);
+      meta.forEach((c) => {
+        if (c.ident) {
+          const k = c.ident.toLowerCase();
+          localCounts[k] = (localCounts[k] || 0) + 1;
+        }
+      });
+      return meta.map((c) => {
+        const usable = c.ident && /^[A-Za-z_][A-Za-z0-9_]*$/.test(c.ident) &&
+          !KEYWORDS.has(c.ident.toUpperCase()) && localCounts[c.ident.toLowerCase()] === 1;
+        return { qual, ident: usable ? c.ident : null };
+      });
+    }
+
+    function refsForCols(cols, forceQual) {
+      const nameCounts = Object.create(null);
+      cols.forEach((c) => {
+        if (c.ident) {
+          const k = c.ident.toLowerCase();
+          nameCounts[k] = (nameCounts[k] || 0) + 1;
+        }
+      });
+      return cols.map((c, idx) => {
+        if (!c.ident) return `#${idx}`;
+        if (c.qual && (forceQual || nameCounts[c.ident.toLowerCase()] > 1)) {
+          return `${c.qual}.${c.ident}`;
+        }
+        return c.ident;
+      });
+    }
+
+    function emit(node, isRightChildOfJoin) {
+      if (node.kind === "table") {
+        const needsAlias = tableFreq[node.name] > 1;
+        const alias = needsAlias ? freshAlias(node.name) : null;
+        const qual = alias || node.name;
+        return { sql: alias ? `${node.name} ${alias}` : node.name, cols: colsForLeaf(node, qual) };
+      }
+      if (node.kind === "join" && !isRightChildOfJoin) {
+        const left = emit(node.q1, false);
+        const right = emit(node.q2, true);
+        const cols = left.cols.concat(right.cols);
+        const refs = refsForCols(cols, true);
+        const sql = isBoolLit(node.theta, true)
+          ? `${left.sql} CROSS JOIN ${right.sql}`
+          : `${left.sql} JOIN ${right.sql} ON ${formatExpr(node.theta, refs, 0)}`;
+        return { sql, cols };
+      }
+      // Subquery (or right-nested join wrapped as subquery)
+      let alias = null;
+      if (sourceCount > 1) {
+        subSeq++;
+        alias = `s${subSeq}`;
+        while (usedQuals.has(alias.toLowerCase()) || KEYWORDS.has(alias.toUpperCase())) {
+          subSeq++;
+          alias = `s${subSeq}`;
+        }
+        usedQuals.add(alias.toLowerCase());
+      }
+      const innerSql = `(${formatQuery(schema, node)})`;
+      return { sql: alias ? `${innerSql} ${alias}` : innerSql, cols: colsForLeaf(node, alias) };
+    }
+
+    const built = emit(fromNode, false);
+    return { fromSql: built.sql, refs: refsForCols(built.cols, sourceCount > 1) };
+  }
+
+  function formatJoinColNames(schema, joinNode) {
+    return buildFromFormat(schema, joinNode).refs;
   }
 
   function formatQuery(schema, q) {
     if (q.kind === "table") return `SELECT * FROM ${q.name}`;
-    if (q.kind === "unionAll") return `${formatQuery(schema, q.q1)} UNION ALL ${formatQuery(schema, q.q2)}`;
+    if (q.kind === "unionAll") {
+      // Parenthesize right branch if it is itself a unionAll to keep left-associative structure clear.
+      return `${formatQuery(schema, q.q1)} UNION ALL ${formatQuery(schema, q.q2)}`;
+    }
     let distinct = false;
     let cur = q;
     if (cur.kind === "distinct") { distinct = true; cur = cur.q; }
+    let projNode = null;
+    if (cur.kind === "project") { projNode = cur; cur = cur.q; }
+    let whereNode = null;
+    if (cur.kind === "select") { whereNode = cur; cur = cur.q; }
+
+    const { fromSql, refs } = buildFromFormat(schema, cur);
+    const whereStr = whereNode ? ` WHERE ${formatExpr(whereNode.p, refs, 0)}` : "";
     let proj = "*";
-    if (cur.kind === "project") {
-      const innerNames = formatColNames(queryColMeta(schema, cur.q));
-      proj = cur.es.map((e, i) => {
-        const s = formatExpr(e, innerNames, 0);
-        const al = cur.aliases && cur.aliases[i];
-        return al && al !== s ? `${s} AS ${al}` : s;
+    if (projNode) {
+      proj = projNode.es.map((e, i) => {
+        const s = formatExpr(e, refs, 0);
+        const al = projNode.aliases && projNode.aliases[i];
+        return al && al !== s && /^[A-Za-z_][A-Za-z0-9_]*$/.test(al) && !KEYWORDS.has(al.toUpperCase())
+          ? `${s} AS ${al}` : s;
       }).join(", ");
-      cur = cur.q;
     }
-    let whereStr = "";
-    if (cur.kind === "select") {
-      const innerNames = formatColNames(queryColMeta(schema, cur.q));
-      whereStr = ` WHERE ${formatExpr(cur.p, innerNames, 0)}`;
-      cur = cur.q;
-    }
-    let fromStr;
-    if (cur.kind === "join") {
-      const jNames = formatColNames(queryColMeta(schema, cur));
-      const left = formatFrom(schema, cur.q1);
-      const right = formatFrom(schema, cur.q2);
-      if (isBoolLit(cur.theta, true)) fromStr = `${left} CROSS JOIN ${right}`;
-      else fromStr = `${left} JOIN ${right} ON ${formatExpr(cur.theta, jNames, 0)}`;
-    } else {
-      fromStr = formatFrom(schema, cur);
-    }
-    return `SELECT ${distinct ? "DISTINCT " : ""}${proj} FROM ${fromStr}${whereStr}`;
+    return `SELECT ${distinct ? "DISTINCT " : ""}${proj} FROM ${fromSql}${whereStr}`;
   }
 
   // Tokenizer & recursive-descent SQL parser for the exact Cslib.SQL fragment.
@@ -1067,15 +1180,21 @@
     function resolveCol(scope, tbl, name) {
       const matches = [];
       scope.forEach((c, idx) => {
-        const tblOk = !tbl || (c.alias && c.alias.toLowerCase() === tbl.toLowerCase()) ||
-          (c.table && c.table.toLowerCase() === tbl.toLowerCase());
-        if (tblOk && c.name.toLowerCase() === name.toLowerCase()) matches.push(idx);
+        if (!c.ident) return;
+        // Per SQL scoping, an explicit FROM alias shadows the underlying base table name.
+        const effTbl = c.hasAlias ? c.alias : c.table;
+        const tblOk = !tbl || (effTbl && effTbl.toLowerCase() === tbl.toLowerCase());
+        if (tblOk && c.ident.toLowerCase() === name.toLowerCase()) matches.push(idx);
       });
       if (matches.length === 1) return matches[0];
       if (matches.length > 1) {
         throw new Error(`Ambiguous column '${tbl ? tbl + "." : ""}${name}' — qualify it with a table or alias`);
       }
-      const avail = scope.map((c) => (c.alias || c.table ? `${c.alias || c.table}.${c.name}` : c.name)).join(", ");
+      const avail = scope.map((c, idx) => {
+        if (!c.ident) return `#${idx}`;
+        const q = c.hasAlias ? c.alias : c.table;
+        return q ? `${q}.${c.ident}` : c.ident;
+      }).join(", ");
       throw new Error(`Unknown column '${tbl ? tbl + "." : ""}${name}' (available: ${avail})`);
     }
 
@@ -1183,7 +1302,7 @@
         }
         return parseBranches();
       }
-      if (eatKw("NULL")) return E.null("int");
+      if (eatKw("NULL")) return { kind: "null", tau: "int", untyped: true };
       if (eatKw("TRUE")) return E.lit(vBool(true));
       if (eatKw("FALSE")) return E.lit(vBool(false));
       const t = peek();
@@ -1227,7 +1346,9 @@
         const sub = parseUnion();
         needOp(")");
         const alias = parseOptAlias();
-        const meta = queryColMeta(schema, sub).map((c) => ({ ...c, alias }));
+        const meta = queryColMeta(schema, sub).map((c) => ({
+          ...c, alias, hasAlias: alias !== null,
+        }));
         return { q: sub, scope: meta };
       }
       const t = peek();
@@ -1239,7 +1360,8 @@
       }
       const alias = parseOptAlias();
       const scope = schema[matchedName].map((c) => ({
-        table: matchedName, alias, name: c.name, type: c.type,
+        table: matchedName, alias, hasAlias: alias !== null,
+        name: c.name, ident: c.name, type: c.type,
       }));
       return { q: Q.table(matchedName), scope };
     }
@@ -1324,7 +1446,165 @@
 
     const res = parseUnion();
     if (pos < toks.length) throw new Error(`Unexpected trailing token '${peek().val}'`);
-    return res;
+    return inferQueryNulls(schema, res, null);
+  }
+
+  // Contextual type inference for bare SQL `NULL` literals (`Expr.null τ`): propagates types from
+  // comparisons (`name = NULL`), `||`, arithmetic, boolean connectives, `IN`, `CASE WHEN`, `WHERE`,
+  // `JOIN ON`, and `UNION ALL` peers, defaulting unconstrained `NULL`s to `SqlType.int`.
+  function knownExprType(ctx, e) {
+    switch (e.kind) {
+      case "lit": return e.v.tag;
+      case "null": return e.untyped ? null : e.tau;
+      case "col": return ctx && e.i >= 0 && e.i < ctx.length ? ctx[e.i] : null;
+      case "unary":
+        if (e.op === "neg") return "int";
+        return "bool";
+      case "binary":
+        if (e.op.kind === "arith") return "int";
+        if (e.op.kind === "concat") return "text";
+        return "bool";
+      case "inList": return "bool";
+      case "caseWhen": return knownExprType(ctx, e.a) || knownExprType(ctx, e.b);
+      default: return null;
+    }
+  }
+
+  function knownQueryTypes(schema, q) {
+    switch (q.kind) {
+      case "table": return schema[q.name].map((c) => c.type);
+      case "select": case "distinct": return knownQueryTypes(schema, q.q);
+      case "join": return knownQueryTypes(schema, q.q1).concat(knownQueryTypes(schema, q.q2));
+      case "project": {
+        const inner = knownQueryTypes(schema, q.q);
+        return q.es.map((e) => knownExprType(inner, e));
+      }
+      case "unionAll": {
+        const a = knownQueryTypes(schema, q.q1), b = knownQueryTypes(schema, q.q2);
+        return a.map((t, i) => t || b[i] || null);
+      }
+      default: return [];
+    }
+  }
+
+  function collectColTypeHints(e, arity, out) {
+    if (!e) return;
+    const set = (idx, t) => { if (t && idx >= 0 && idx < arity && !out[idx]) out[idx] = t; };
+    switch (e.kind) {
+      case "unary":
+        if (e.op === "not" && e.e.kind === "col") set(e.e.i, "bool");
+        if (e.op === "neg" && e.e.kind === "col") set(e.e.i, "int");
+        collectColTypeHints(e.e, arity, out);
+        break;
+      case "binary":
+        if (e.op.kind === "cmp") {
+          const t1 = knownExprType(out, e.e1), t2 = knownExprType(out, e.e2);
+          if (e.e1.kind === "col" && t2) set(e.e1.i, t2);
+          if (e.e2.kind === "col" && t1) set(e.e2.i, t1);
+        } else {
+          const req = e.op.kind === "arith" ? "int" : e.op.kind === "concat" ? "text" : "bool";
+          if (e.e1.kind === "col") set(e.e1.i, req);
+          if (e.e2.kind === "col") set(e.e2.i, req);
+        }
+        collectColTypeHints(e.e1, arity, out);
+        collectColTypeHints(e.e2, arity, out);
+        break;
+      case "inList": {
+        const fv = e.vs.find((d) => d !== null);
+        if (e.e.kind === "col" && fv) set(e.e.i, fv.tag);
+        collectColTypeHints(e.e, arity, out);
+        break;
+      }
+      case "caseWhen":
+        if (e.c.kind === "col") set(e.c.i, "bool");
+        collectColTypeHints(e.c, arity, out);
+        collectColTypeHints(e.a, arity, out);
+        collectColTypeHints(e.b, arity, out);
+        break;
+      default: break;
+    }
+  }
+
+  function inferExprNulls(ctx, e, hint) {
+    switch (e.kind) {
+      case "lit": case "col": return e;
+      case "null": return E.null(e.untyped ? (hint || "int") : e.tau);
+      case "unary": {
+        const h = e.op === "not" ? "bool" : e.op === "neg" ? "int" : null;
+        return E.unary(e.op, inferExprNulls(ctx, e.e, h));
+      }
+      case "binary": {
+        if (e.op.kind === "arith") {
+          return E.binary(e.op, inferExprNulls(ctx, e.e1, "int"), inferExprNulls(ctx, e.e2, "int"));
+        }
+        if (e.op.kind === "concat") {
+          return E.binary(e.op, inferExprNulls(ctx, e.e1, "text"), inferExprNulls(ctx, e.e2, "text"));
+        }
+        if (e.op.kind === "and" || e.op.kind === "or") {
+          return E.binary(e.op, inferExprNulls(ctx, e.e1, "bool"), inferExprNulls(ctx, e.e2, "bool"));
+        }
+        // Comparison: unify operand types if either side is known.
+        const h = knownExprType(ctx, e.e1) || knownExprType(ctx, e.e2) || "int";
+        return E.binary(e.op, inferExprNulls(ctx, e.e1, h), inferExprNulls(ctx, e.e2, h));
+      }
+      case "inList": {
+        const fv = e.vs.find((d) => d !== null);
+        const h = (fv ? fv.tag : null) || knownExprType(ctx, e.e) || "int";
+        return E.inList(inferExprNulls(ctx, e.e, h), e.vs);
+      }
+      case "caseWhen": {
+        const br = knownExprType(ctx, e.a) || knownExprType(ctx, e.b) || hint || "int";
+        return E.caseWhen(
+          inferExprNulls(ctx, e.c, "bool"),
+          inferExprNulls(ctx, e.a, br),
+          inferExprNulls(ctx, e.b, br)
+        );
+      }
+      default: return e;
+    }
+  }
+
+  function inferQueryNulls(schema, q, colHints) {
+    switch (q.kind) {
+      case "table": return q;
+      case "distinct": return Q.distinct(inferQueryNulls(schema, q.q, colHints));
+      case "select": {
+        const base = knownQueryTypes(schema, q.q);
+        const merged = base.map((t, i) => t || (colHints && colHints[i]) || null);
+        collectColTypeHints(q.p, merged.length, merged);
+        const inner = inferQueryNulls(schema, q.q, merged);
+        const ctx = knownQueryTypes(schema, inner).map((t) => t || "int");
+        return Q.select(inferExprNulls(ctx, q.p, "bool"), inner);
+      }
+      case "project": {
+        const base = knownQueryTypes(schema, q.q);
+        const inHints = base.slice();
+        q.es.forEach((e) => collectColTypeHints(e, inHints.length, inHints));
+        const inner = inferQueryNulls(schema, q.q, inHints);
+        const ctx = knownQueryTypes(schema, inner).map((t) => t || "int");
+        const es = q.es.map((e, i) => inferExprNulls(ctx, e, colHints ? colHints[i] : null));
+        return Q.project(es, inner, q.aliases);
+      }
+      case "join": {
+        const k1 = knownQueryTypes(schema, q.q1), k2 = knownQueryTypes(schema, q.q2);
+        const n1 = k1.length;
+        const merged = k1.concat(k2).map((t, i) => t || (colHints && colHints[i]) || null);
+        collectColTypeHints(q.theta, merged.length, merged);
+        const l = inferQueryNulls(schema, q.q1, merged.slice(0, n1));
+        const r = inferQueryNulls(schema, q.q2, merged.slice(n1));
+        const ctx = knownQueryTypes(schema, l).concat(knownQueryTypes(schema, r)).map((t) => t || "int");
+        return Q.join(inferExprNulls(ctx, q.theta, "bool"), l, r);
+      }
+      case "unionAll": {
+        const k1 = knownQueryTypes(schema, q.q1), k2 = knownQueryTypes(schema, q.q2);
+        const merged = k1.map((t, i) => (colHints && colHints[i]) || t || k2[i] || "int");
+        return Q.unionAll(
+          inferQueryNulls(schema, q.q1, merged),
+          inferQueryNulls(schema, q.q2, merged)
+        );
+      }
+      default: return q;
+    }
   }
 
   // ---- Verified & Unsound Rewrite Catalog + Counterexample Finder ----------------------------
@@ -1452,8 +1732,6 @@
       title: "Selection pushdown into JOIN + NOT folding",
       theorem: "Cslib.SQL.Query.equiv_simplify",
       module: "CslibFrontier/Languages/SQL/Simplify",
-      secondaryTheorem: "Cslib.SQL.Query.select_join_left",
-      secondaryModule: "CslibFrontier/Languages/SQL/QueryLaws",
       guard: "Expr.IsSafePredicate on θ and lowered WHERE predicate",
       beforeSql: "SELECT * FROM emp JOIN dept ON emp.dept = dept.id WHERE NOT (emp.name <> 'ann')",
       afterSql: "SELECT * FROM (SELECT * FROM emp WHERE name = 'ann') JOIN dept ON emp.dept = dept.id",
@@ -1719,9 +1997,13 @@
     };
     const res = evalQuery(schema, db, q);
     const arity = queryArity(schema, q);
+    const sqlComment = String(sqlStr).split(/\r?\n/).map((ln, i) =>
+      i === 0 ? `-- SQL: ${ln}` : `--      ${ln}`).join("\n");
     const expect = res.ok
       ? `example : ((q.eval D).toOption.map List.length) = some ${res.val.length} := by decide`
-      : `example : q.eval D = .error .${res.err} := rfl`;
+      : res.sandboxLimit
+        ? `-- Sandbox row limit exceeded (${res.count} > ${res.limit}); evaluate directly in Lean:`
+        : `example : (q.eval D).toOption = none := by decide -- EvalError.${res.err}`;
     return [
       `import CslibFrontier.Languages.SQL.JoinSize`,
       `import CslibFrontier.Languages.SQL.Simplify`,
@@ -1741,7 +2023,7 @@
       `  | .emp  => [${empRows}]`,
       `  | .dept => [${deptRows}]`,
       ``,
-      `-- SQL: ${sqlStr}`,
+      sqlComment,
       `abbrev q : Query S ${arity} := ${queryLean(q)}`,
       expect,
       `example : Query.Equiv .ordered q q.simplify := Query.equiv_simplify q`,
@@ -1854,6 +2136,8 @@
       let resultHtml = "";
       if (parseErr) {
         resultHtml = `<div class="callout callout-bad"><b>Parse error:</b> ${esc(parseErr)}</div>`;
+      } else if (evalOut.result.sandboxLimit) {
+        resultHtml = `<div class="callout callout-warn"><b>Interactive row cap:</b> intermediate result would materialize <b>${evalOut.result.count.toLocaleString("en-US")}</b> rows (browser sandbox cap: ${evalOut.result.limit.toLocaleString("en-US")}). This is a UI responsiveness guard, not a <code>Cslib.SQL.EvalError</code>.</div>`;
       } else if (!evalOut.result.ok) {
         resultHtml = `<div class="callout callout-bad"><b>Strict evaluation error:</b> <code>EvalError.${esc(evalOut.result.err)}</code> — ` +
           `in ${apiLink("CslibFrontier/Languages/SQL/Query", "Cslib.SQL.Query.eval", "Query.eval")}, the first row error fails the entire query (division by zero is never coerced to <code>NULL</code>).</div>`;
@@ -1864,7 +2148,8 @@
         const dupTotal = rows.length - dupMap.size;
         const head = colNames.map((n, i) =>
           `<th scope="col">${esc(n)}${qType ? ` <span class="muted mono">${esc(qType[i])}</span>` : ""}</th>`).join("");
-        const body = rows.map((r) => {
+        const shownRows = rows.slice(0, MAX_RENDER_ROWS);
+        const body = shownRows.map((r) => {
           const mult = dupMap.get(rowKey(r));
           return `<tr>${r.map((d) => `<td>${datumCellHtml(esc, d)}</td>`).join("")}` +
             `<td class="r">${mult > 1 ? `<span class="pill">×${mult} in bag</span>` : `<span class="muted small">×1</span>`}</td></tr>`;
@@ -1876,7 +2161,8 @@
         <div class="table-scroll"><table class="compact">
           <thead><tr>${head}<th scope="col" class="r">Bag mult.</th></tr></thead>
           <tbody>${body || `<tr><td colspan="${colNames.length + 1}" class="empty">0 rows returned</td></tr>`}</tbody>
-        </table></div>`;
+        </table></div>
+        ${rows.length > MAX_RENDER_ROWS ? `<p class="small muted">Showing first ${MAX_RENDER_ROWS} of ${rows.length} result rows (counts above cover the full bag).</p>` : ""}`;
       }
 
       // Join-size frequency breakdown panel
@@ -1898,17 +2184,27 @@
               <td class="small muted"><code>NULL = NULL → unknown</code> (dropped)</td></tr>`
           : "";
         const formula = ji.entries.map((e) => `${e.cL}·${e.cR}`).join(" + ") || "0";
+        const thmLink = ji.sameKeyType
+          ? (ji.bothTables
+            ? apiLink("CslibFrontier/Languages/SQL/JoinSize", "Cslib.SQL.Query.eval_join_table_eqCols_length_eq_joinSize_filterMap", "eval_join_table_eqCols_length_eq_joinSize_filterMap")
+            : apiLink("CslibFrontier/Languages/SQL/JoinSize", "Cslib.SQL.Query.eval_join_eqCols_length_eq_joinSize_filterMap_of_typeOf", "eval_join_eqCols_length_eq_joinSize_filterMap_of_typeOf"))
+          : apiLink("CslibFrontier/Languages/SQL/JoinSize", "Cslib.SQL.Query.length_eq_joinSize_filterMap_of_eval_join_eqCols_eq_ok", "length_eq_joinSize_filterMap_of_eval_join_eqCols_eq_ok");
+        const outerNote = ji.hasOuterFilterOrDistinct
+          ? ` <b>(counts the inner <code>JOIN</code> output before outer <code>WHERE</code> / <code>DISTINCT</code>)</b>`
+          : "";
+        const nullThmNote = !ji.sameKeyType
+          ? ""
+          : ji.nullWouldInflate
+            ? ` Counting <code>NULL = NULL</code> would wrongly predict <b>${ji.joinSizeWithNull}</b>; ${apiLink("CslibFrontier/Languages/SQL/JoinSize", "Cslib.SQL.Query.eval_join_eqCols_length_eq_joinSize", "eval_join_eqCols_length_eq_joinSize")} requires at least one side to have no <code>NULL</code> key.`
+            : ` At most one side has a <code>NULL</code> key, so ${apiLink("CslibFrontier/Languages/SQL/JoinSize", "Cslib.SQL.Query.eval_join_eqCols_length_eq_joinSize", "eval_join_eqCols_length_eq_joinSize")} agrees.`;
         joinHtml = `<div class="card subcard">
           <div class="card-head">
             <h3>Equijoin Row-Count Certificate: <code>∑ count_L(k) · count_R(k) = ${ji.joinSizeNonNull}</code></h3>
-            <span class="small">${apiLink("CslibFrontier/Languages/SQL/JoinSize", "Cslib.SQL.Query.eval_join_table_eqCols_length_eq_joinSize_filterMap", "eval_join_table_eqCols_length_eq_joinSize_filterMap")}</span>
+            <span class="small">${thmLink}</span>
           </div>
-          <p class="small">Joining <code>${esc(ji.leftCol)}</code> (${ji.leftLen} rows) = <code>${esc(ji.rightCol)}</code> (${ji.rightLen} rows):
+          <p class="small">Joining <code>${esc(ji.leftCol)}</code> (${ji.leftLen} rows) = <code>${esc(ji.rightCol)}</code> (${ji.rightLen} rows)${outerNote}:
             non-null key inner product is <code>${esc(formula)} = ${ji.joinSizeNonNull}</code>
-            (${apiLink("CslibFrontier/Computability/Streaming/Frequency", "Cslib.Streaming.joinSize", "Cslib.Streaming.joinSize")}).
-            ${ji.nullWouldInflate
-              ? `Counting <code>NULL = NULL</code> would wrongly predict <b>${ji.joinSizeWithNull}</b>; ${apiLink("CslibFrontier/Languages/SQL/JoinSize", "Cslib.SQL.Query.eval_join_eqCols_length_eq_joinSize", "eval_join_eqCols_length_eq_joinSize")} requires at least one side to have no <code>NULL</code> key.`
-              : `At most one side has a <code>NULL</code> key, so ${apiLink("CslibFrontier/Languages/SQL/JoinSize", "Cslib.SQL.Query.eval_join_eqCols_length_eq_joinSize", "eval_join_eqCols_length_eq_joinSize")} agrees.`}</p>
+            (${apiLink("CslibFrontier/Computability/Streaming/Frequency", "Cslib.Streaming.joinSize", "Cslib.Streaming.joinSize")}).${nullThmNote}</p>
           <div class="table-scroll"><table class="compact">
             <thead><tr><th>Key <code>k</code></th><th class="r">count<sub>L</sub>(k)</th><th class="r">count<sub>R</sub>(k)</th><th class="r">Matches</th><th>Contribution</th></tr></thead>
             <tbody>${rows}${nullRow}</tbody>
@@ -1919,8 +2215,7 @@
       // Per-row Kleene predicate trace
       let traceHtml = "";
       if (evalOut && evalOut.rowTraces) {
-        const cap = evalOut.rowTraces.slice(0, 16);
-        const rows = cap.map((t) => {
+        const rows = evalOut.rowTraces.map((t) => {
           const rowSummary = `(${t.row.map(formatDatum).join(", ")})`;
           const why = t.atoms.map((a) => `<code>${esc(a.detail)} → ${esc(a.outcome)}</code>`).join(", ") ||
             `<code>→ ${esc(t.verdict.toUpperCase())}</code>`;
@@ -1935,7 +2230,7 @@
             <thead><tr><th>Candidate row</th><th>3-valued verdict</th><th>Sub-expression evaluation</th></tr></thead>
             <tbody>${rows || `<tr><td colspan="3" class="empty">No input rows evaluated</td></tr>`}</tbody>
           </table></div>
-          ${evalOut.rowTraces.length > 16 ? `<p class="small muted">Showing first 16 of ${evalOut.rowTraces.length} candidate rows.</p>` : ""}
+          ${evalOut.traceTotal > MAX_TRACE_ROWS ? `<p class="small muted">Showing first ${MAX_TRACE_ROWS} of ${evalOut.traceTotal} candidate rows.</p>` : ""}
         </div>`;
       }
 
@@ -2084,6 +2379,8 @@
       container.querySelectorAll("[data-add-tbl]").forEach((b) => {
         b.onclick = () => {
           const t = b.dataset.addTbl;
+          if (state.db[t].length >= 200) { state.cellError = `${t}: max 200 editable rows`; render(); return; }
+          state.cellError = null;
           state.db[t].push(t === "emp" ? [vText("eve"), vInt(1n)] : [vInt(2n), vText("qa")]);
           render();
         };
@@ -2091,6 +2388,8 @@
       container.querySelectorAll("[data-null-tbl]").forEach((b) => {
         b.onclick = () => {
           const t = b.dataset.nullTbl;
+          if (state.db[t].length >= 200) { state.cellError = `${t}: max 200 editable rows`; render(); return; }
+          state.cellError = null;
           state.db[t].push(t === "emp" ? [vText("nil"), null] : [null, vText("unk")]);
           render();
         };
@@ -2158,9 +2457,10 @@
     TRUTH_VALUES, truthRank, truthAnd, truthOr, truthNot, truthOfBool, truthIsTrue,
     vInt, vText, vBool, truthToDatum, hasType, datumEq, rowEq, formatDatum,
     datumToTruth, evalCmp, evalArith, evalUnOp, evalBinOp, datumInList, CMP_NEGATE, CMP_SWAP,
-    E, Q, exprEq, evalExpr, evalTruth, tracePredicate,
+    E, Q, evalExpr, evalTruth, tracePredicate,
     exprTypeOf, exprDivSafe, exprIsSafe, exprIsSafePredicate,
-    exprRename, exprSubst, exprLowerLeft, exprLowerRight, simplifyExpr,
+    exprSubst, exprLowerLeft, exprLowerRight, simplifyExpr,
+    MAX_SANDBOX_ROWS, MAX_RENDER_ROWS,
     queryArity, queryTypeOf, dbConforms, listDedup, evalQuery, evalQueryWithTrace,
     inspectEquijoin, relAt, simplifyQuery, parseSQL, formatQuery, formatExpr,
     findCounterexample, DEFAULT_SCHEMA, defaultDb, REWRITE_RULES, PRESETS,

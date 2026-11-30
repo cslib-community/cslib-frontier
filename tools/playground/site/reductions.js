@@ -135,11 +135,6 @@
     return `${lit[1] ? "" : "¬"}x${lit[0] + 1}`;
   }
 
-  function formatFormula(phi) {
-    if (phi.length === 0) return "⊤";
-    return phi.map((c) => c.length === 0 ? "()" : `(${c.map(formatLit).join(" ∨ ")})`).join(" ∧ ");
-  }
-
   // Parse flexible 3-CNF input:
   //   "(x1 | ~x2 | x3) & (~x1 | x2 | x3)"  OR  "(x1 ∨ ¬x2 ∨ x3) ∧ ..."  OR  DIMACS "1 -2 3 0".
   function parseFormula(text) {
@@ -176,8 +171,10 @@
       return parts.map((tok) => {
         const m = tok.trim().match(/^(?:(¬|~|!|-|\bnot\s+)\s*)?(?:x_?)?([1-9][0-9]*)$/i);
         if (!m) throw new Error(`Cannot parse literal '${tok}' in clause ${idx + 1} (try x1, ¬x2, ~x3)`);
+        if (m[2].length > 3 || Number(m[2]) - 1 > 11) {
+          throw new Error(`Variable x${m[2].slice(0, 6)} too large (use x1..x12)`);
+        }
         const v = Number(m[2]) - 1;
-        if (v > 11) throw new Error(`Variable x${v + 1} too large (use x1..x12)`);
         return [v, !m[1]];
       });
     });
@@ -835,7 +832,7 @@
     natPair, natUnpair, encBool, encNat, frame, unframe, encPair, encList,
     encLit, encClause, encCNF, encGraph, encSizedGraph, encGraphLen, encSizedGraphLen,
     bitsToString, explainEncPairNatBool,
-    evalLit, evalClause, evalCNF, cnfVars, isThreeCNF, parseFormula, formatFormula, formatLit,
+    evalLit, evalClause, evalCNF, cnfVars, isThreeCNF, parseFormula, formatLit,
     occurrences, occConflict, graphCompl, compileReduction,
     witnessFromAssignment, verifySelection, analyzeOptimum, PRESETS, mount,
   };

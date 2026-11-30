@@ -146,9 +146,9 @@ LAB_CATALOG = (
 
 _API_LINK_RE = re.compile(r'apiLink\(\s*"(CslibFrontier/[A-Za-z0-9_/]+)"\s*,\s*"([^"]*)"')
 _RULE_DECL_RE = re.compile(
-    r'\b(secondaryT|t)heorem:\s*"([^"]+)"\s*,\s*\n\s*(?:secondaryM|m)odule:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"'
+    r'\btheorem:\s*"([^"]+)"\s*,\s*\n\s*module:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"'
 )
-_MOD_FIELD_RE = re.compile(r'\b(?:secondaryM|m)odule:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"')
+_MOD_FIELD_RE = re.compile(r'\bmodule:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"')
 _IMPORT_RE = re.compile(r'import\s+(CslibFrontier\.[A-Za-z0-9_.]+)')
 _GUIDE_LINK_RE = re.compile(r'guideLink\(\s*"([A-Za-z0-9_/-]+)"')
 _DOC_TITLE_RE = re.compile(r'^#doc\s+\(Manual\)\s+"([^"]+)"', re.MULTILINE)
@@ -214,7 +214,7 @@ def validate_repo_links(repo: Path, sources: dict[str, str] | None = None) -> tu
     file_cache: dict[str, str] = {}
     for src_name, text in sources.items():
         pairs = [(m.group(1) + ".lean", m.group(2)) for m in _API_LINK_RE.finditer(text)]
-        pairs += [(m.group(3) + ".lean", m.group(2)) for m in _RULE_DECL_RE.finditer(text)]
+        pairs += [(m.group(2) + ".lean", m.group(1)) for m in _RULE_DECL_RE.finditer(text)]
         for rel, decl in pairs:
             if not decl:
                 continue

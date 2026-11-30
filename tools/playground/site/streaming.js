@@ -8,35 +8,67 @@
 "use strict";
 
 (function (root) {
+  const MAX_EVENTS = 400;
+  const MAX_EVENT_WEIGHT = 1_000_000_000;
+  const MAX_TOKEN_LEN = 128;
+  // Proven Mersenne prime M_2203 = 2^2203 - 1 > 2^(16 * (MAX_TOKEN_LEN + 1)) = 2^2064,
+  // so every token of length <= 128 embeds injectively into F_P with zero pre-hash collisions.
+  const CW_PRIME_BITS = 2203;
+  const CW_PRIME = (1n << 2203n) - 1n;
+
   // ---- Deterministic PRNG (Mulberry32) for reproducible uniform seed sampling ----------------
-  function mulberry32(seed) {
+  function mulberry32U32(seed) {
     let a = seed >>> 0;
     return function () {
       a = (a + 0x6d2b79f5) >>> 0;
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      return (t ^ (t >>> 14)) >>> 0;
     };
   }
 
-  // Encode arbitrary string/numeric tokens injectively (for printable short tokens) into 16-bit code
-  // for binary-matrix linear hashing (Cslib.DataStructure.CountMin.indexedHash) and prime hashing.
-  function itemToCode(item) {
+  // Injective bit-string encoding of any string into finitely supported 16-bit words:
+  // `[c_0, c_1, ..., c_{k-1}, 1]`. Appending the sentinel `1` guarantees that zero-extending any
+  // two encodings to a common width `n = 16 * (L + 1)` is injective on ALL strings (including
+  // "a" vs "98", "01" vs "1", and trailing NUL characters).
+  function encodeTokenWords(item) {
     const s = String(item);
-    if (/^\d+$/.test(s)) {
-      const n = Number(s);
-      if (n >= 0 && n < 65536) return n;
+    if (s.length > MAX_TOKEN_LEN) {
+      throw new RangeError(`Token exceeds ${MAX_TOKEN_LEN}-character sandbox limit`);
     }
-    // Polynomial rolling hash modulo prime 65521 for arbitrary text tokens (injective on short ASCII
-    // presets; explicitly mapped into BitString 16).
-    let h = 0;
-    for (let i = 0; i < s.length; i++) {
-      h = (h * 131 + s.charCodeAt(i) + 1) % 65521;
-    }
-    return h;
+    const words = new Uint16Array(s.length + 1);
+    for (let i = 0; i < s.length; i++) words[i] = s.charCodeAt(i);
+    words[s.length] = 1;
+    return words;
   }
 
-  const isPowerOfTwo = (w) => w >= 1 && (w & (w - 1)) === 0;
+  // Matching injective integer encoding `sum_{i<k} c_i * 2^(16 i) + 2^(16 k)` in [1, CW_PRIME - 1].
+  function encodeTokenBigInt(item) {
+    const s = String(item);
+    if (s.length > MAX_TOKEN_LEN) {
+      throw new RangeError(`Token exceeds ${MAX_TOKEN_LEN}-character sandbox limit`);
+    }
+    let acc = 1n;
+    for (let i = s.length - 1; i >= 0; i--) {
+      acc = (acc << 16n) | BigInt(s.charCodeAt(i));
+    }
+    return acc;
+  }
+
+  function sampleUniformModMersenne(nextU32, minVal) {
+    const fullWords = Math.floor(CW_PRIME_BITS / 32);
+    const remBits = CW_PRIME_BITS % 32;
+    const remMask = (1 << remBits) - 1;
+    while (true) {
+      let x = BigInt(nextU32() & remMask);
+      for (let i = 0; i < fullWords; i++) {
+        x = (x << 32n) | BigInt(nextU32());
+      }
+      if (x >= minVal && x < CW_PRIME) return x;
+    }
+  }
+
+  const isPowerOfTwo = (w) => Number.isInteger(w) && w >= 1 && (w & (w - 1)) === 0;
 
   function parity16(x) {
     let v = x ^ (x >>> 8);
@@ -46,58 +78,66 @@
     return v & 1;
   }
 
-  // Build `d` independent hash rows into `Fin w`:
+  // Build `d` independent 2-universal hash rows into `Fin w`:
   // - mode === "guide": exact `exampleHash` from guide/CslibFrontierGuide/Streaming.lean (d=2, w=2)
-  // - w = 2^m: exact GF(2) binary-matrix family `indexedHash` (isTwoUniversal_indexedHash, m×16 bits)
-  // - general w: Carter–Wegman 2-universal affine hash `((a * x + b) mod 65537) mod w` (a in 1..p-1)
+  // - w = 2^m: exact GF(2) binary-matrix family `indexedHash` (isTwoUniversal_indexedHash) over
+  //   injectively encoded `BitString n` (columns lazily extended per row/bit, order-independent)
+  // - general w: Carter–Wegman 2-universal affine hash `((a * x + b) mod M_2203) mod w`
+  //   (unformalized helper for non-power-of-two widths)
   function makeHashBank(d, w, seed, mode = "auto") {
-    if (d < 1 || w < 1) throw new Error("Depth d and width w must be positive");
+    if (!Number.isInteger(d) || !Number.isInteger(w) || d < 1 || w < 1) {
+      throw new Error("Depth d and width w must be positive integers");
+    }
     if (mode === "guide" && d === 2 && w === 2) {
       return {
         family: "guide-exampleHash (low bit / high bit on Fin 4)",
         isFormalizedMatrix: false,
-        seedBitsPerRow: 0,
         hash(r, x) {
           const n = Number(x) & 3;
           return r === 0 ? n % 2 : Math.floor(n / 2);
         },
       };
     }
-    const rng = mulberry32(seed);
+    const master = mulberry32U32(seed);
     if (isPowerOfTwo(w)) {
       const m = Math.round(Math.log2(w));
-      // d independent matrices, each m rows of 16-bit vectors over GF(2)
-      const matrices = Array.from({ length: d }, () =>
-        Array.from({ length: m }, () => Math.floor(rng() * 65536)));
+      // Each (row, output-bit) owns an independent uniform bit stream, so extending width `n`
+      // for longer tokens never depends on query order and matches `indexedHash {n m}` exactly.
+      const bitRows = Array.from({ length: d }, () =>
+        Array.from({ length: m }, () => {
+          const gen = mulberry32U32(master());
+          return { gen, cols: [] };
+        }));
       return {
-        family: m === 0 ? "trivial Fin 1" : `indexedHash (GF(2) ${m}×16 binary matrix, w = 2^${m})`,
+        family: m === 0 ? "trivial Fin 1" : `indexedHash (GF(2) ${m}×n binary matrix, w = 2^${m})`,
         isFormalizedMatrix: true,
-        seedBitsPerRow: m * 16,
-        matrices,
         hash(r, x) {
-          const code = itemToCode(x);
+          const words = encodeTokenWords(x);
           let out = 0;
-          const mat = matrices[r];
+          const row = bitRows[r];
           for (let bit = 0; bit < m; bit++) {
-            out |= parity16(mat[bit] & code) << bit;
+            const br = row[bit];
+            while (br.cols.length < words.length) br.cols.push(br.gen() & 0xffff);
+            let p = 0;
+            for (let i = 0; i < words.length; i++) p ^= parity16(br.cols[i] & words[i]);
+            out |= p << bit;
           }
           return out;
         },
       };
     }
-    const P = 65537; // Fermat prime
+    const wBig = BigInt(w);
     const params = Array.from({ length: d }, () => ({
-      a: 1 + Math.floor(rng() * (P - 1)),
-      b: Math.floor(rng() * P),
+      a: sampleUniformModMersenne(master, 1n),
+      b: sampleUniformModMersenne(master, 0n),
     }));
     return {
-      family: `Carter–Wegman ((a·x + b) mod ${P}) mod ${w}`,
+      family: `Carter–Wegman ((a·x + b) mod (2^2203−1)) mod ${w} (non-2^m helper)`,
       isFormalizedMatrix: false,
-      seedBitsPerRow: 32,
-      params,
       hash(r, x) {
         const { a, b } = params[r];
-        return ((a * itemToCode(x) + b) % P) % w;
+        const code = encodeTokenBigInt(x);
+        return Number(((a * code + b) % CW_PRIME) % wBig);
       },
     };
   }
@@ -135,15 +175,18 @@
     return Array.from({ length: d }, () => new Array(w).fill(0));
   }
 
-  function get(table, r, b) {
-    return table[r][b];
-  }
-
   function update(hashFn, table, [x, c]) {
+    if (!Number.isSafeInteger(c) || c < 0) {
+      throw new RangeError(`Update weight must be a non-negative safe integer, got ${c}`);
+    }
     return table.map((row, r) => {
       const next = row.slice();
       const col = hashFn(r, String(x));
-      next[col] += c;
+      const sum = next[col] + c;
+      if (!Number.isSafeInteger(sum)) {
+        throw new RangeError("Stream total mass exceeds safe integer precision");
+      }
+      next[col] = sum;
       return next;
     });
   }
@@ -255,21 +298,28 @@
     const raw = String(text).trim();
     if (!raw) return [];
     const items = raw.split(/[\s,;]+/).filter(Boolean);
-    if (items.length > 400) throw new Error("Keep streams under 400 events for interactive inspection");
+    if (items.length > MAX_EVENTS) {
+      throw new Error(`Keep streams under ${MAX_EVENTS} events for interactive inspection`);
+    }
     return items.map((tok) => {
       const colon = tok.lastIndexOf(":");
+      let key = tok;
+      let weight = 1;
       if (colon > 0) {
-        const key = tok.slice(0, colon);
+        key = tok.slice(0, colon);
         const wStr = tok.slice(colon + 1);
         if (!/^\d+$/.test(wStr)) throw new Error(`Invalid natural-number weight in '${tok}'`);
-        return [key, Number(wStr)];
+        const norm = wStr.replace(/^0+/, "") || "0";
+        if (norm.length > 10 || Number(norm) > MAX_EVENT_WEIGHT) {
+          throw new Error(`Weight in '${key}:${wStr.slice(0, 12)}…' exceeds sandbox limit (${MAX_EVENT_WEIGHT.toLocaleString("en-US")})`);
+        }
+        weight = Number(norm);
       }
-      return [tok, 1];
+      if (key.length > MAX_TOKEN_LEN) {
+        throw new Error(`Token '${key.slice(0, 20)}…' exceeds ${MAX_TOKEN_LEN}-character limit`);
+      }
+      return [key, weight];
     });
-  }
-
-  function formatStream(stream) {
-    return stream.map(([x, c]) => (c === 1 ? String(x) : `${x}:${c}`)).join(", ");
   }
 
   function distinctItems(stream, extra = []) {
@@ -295,7 +345,7 @@
       stream: "api:18, auth:9, sql:6, cache:4, log:3, dns:2, metrics:2, cron:1, mail:1, cdn:1, tls:1, ssh:1, ghost:0",
       secondStream: "api:5, sql:8, cache:3, jobs:4",
       query: "cache",
-      blurb: "Power-of-two width w = 8 uses the exact formalized GF(2) 3×16 binary-matrix family (indexedHash). Click any item below to see its d = 4 addressed buckets decomposed into true frequency + collision noise.",
+      blurb: "Power-of-two width w = 8 uses the formalized GF(2) 3×n binary-matrix family (indexedHash) over injectively framed token bit strings. Click any item below to see its d = 4 addressed buckets decomposed into true frequency + collision noise.",
     },
     {
       id: "guide-fin4",
@@ -527,6 +577,7 @@
               <b>•</b> marks other rows' addressed buckets.
               Deterministic checks: <code>∀ x, frequency ≤ estimate</code>: <span class="badge badge-good">${allNoUnder ? "✓ holds" : "✗"}</span> ·
               <code>∀ r b, get t r b ≤ mass (${M})</code>: <span class="badge badge-good">${allLeMass ? "✓ holds" : "✗"}</span>.
+              ${!bank.isFormalizedMatrix && effMode !== "guide" ? ` Non-<code>2^m</code> width <code>w = ${state.w}</code> uses an unformalized Carter–Wegman 2-universal prime hash; select <code>w ∈ {2, 4, 8, 16}</code> for the formalized GF(2) <code>indexedHash</code>.` : ""}
             </p>
           </div>
 
@@ -682,11 +733,11 @@
   }
 
   const exported = {
-    isPowerOfTwo, itemToCode, makeHashBank,
+    isPowerOfTwo, encodeTokenWords, encodeTokenBigInt, makeHashBank,
     mass, frequency, bucket, noise,
-    zero, get, update, run, merge, tableEq, estimate, rowBreakdown,
+    zero, update, run, merge, tableEq, estimate, rowBreakdown,
     accuracyBounds, sampleErrorRate, exactJoinSize, sketchJoinEstimate,
-    parseStream, formatStream, distinctItems, PRESETS, mount,
+    parseStream, distinctItems, PRESETS, mount,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = exported;

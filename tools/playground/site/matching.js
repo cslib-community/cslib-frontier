@@ -293,7 +293,7 @@
         propPref: [[0, 1, 2, 3], [0, 2, 1, 3], [1, 0, 3, 2], [1, 2, 0, 3]],
         recvPref: [[2, 1, 0, 3], [0, 3, 2, 1], [0, 1, 3, 2], [3, 2, 1, 0]],
       },
-      blurb: "NRMP residency framing (unit quotas): resident-proposing DA yields the unique resident-optimal outcome (and is strategy-proof for residents, RothImpossibility.lean; general hospital quotas & Roth's Rural Hospitals theorem live in ManyToOne.lean).",
+      blurb: "NRMP residency framing (unit quotas): resident-proposing DA yields the unique resident-optimal outcome (strategy-proof for residents, Incentives.lean; general hospital quotas & Roth's Rural Hospitals theorem live in ManyToOne.lean).",
     },
   ];
 
@@ -349,7 +349,7 @@
       state.prefError = null;
     }
 
-    function renderBipartiteSVG(inst, frame, activeMu, pairCheck, isStepping) {
+    function renderBipartiteSVG(inst, frame, activeMu, pairCheck, isStepping, allowSwap) {
       const { n } = inst;
       const W = 460, H = Math.max(210, n * 58 + 30);
       const lx = 104, rx = W - 104;
@@ -387,10 +387,15 @@
 
       for (let i = 0; i < n; i++) {
         const y = yOf(i);
-        const isSwapSel = state.swapFirst === i;
-        svg += `<g class="svg-node" tabindex="0" role="button" data-swap-p="${i}" aria-label="Click two proposers to swap their partners: ${esc(pName(inst, i))}">` +
-          `<rect x="${lx - 58}" y="${y - 14}" width="76" height="28" rx="7" fill="${isSwapSel ? "var(--s4)" : "var(--raised)"}" stroke="${isSwapSel ? "var(--ink)" : "var(--axis)"}" stroke-width="1.6"/>` +
-          `<text x="${lx - 20}" y="${y + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="${isSwapSel ? "#0b0b0b" : "var(--ink)"}">${esc(pName(inst, i))}</text></g>`;
+        const isSwapSel = allowSwap && state.swapFirst === i;
+        if (allowSwap) {
+          svg += `<g class="svg-node" tabindex="0" role="button" data-swap-p="${i}" aria-label="Click two proposers to swap their partners: ${esc(pName(inst, i))}">` +
+            `<rect x="${lx - 58}" y="${y - 14}" width="76" height="28" rx="7" fill="${isSwapSel ? "var(--s4)" : "var(--raised)"}" stroke="${isSwapSel ? "var(--ink)" : "var(--axis)"}" stroke-width="1.6"/>` +
+            `<text x="${lx - 20}" y="${y + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="${isSwapSel ? "#0b0b0b" : "var(--ink)"}">${esc(pName(inst, i))}</text></g>`;
+        } else {
+          svg += `<rect x="${lx - 58}" y="${y - 14}" width="76" height="28" rx="7" fill="var(--raised)" stroke="var(--axis)" stroke-width="1.6"/>` +
+            `<text x="${lx - 20}" y="${y + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">${esc(pName(inst, i))}</text>`;
+        }
         svg += `<rect x="${rx - 18}" y="${y - 14}" width="76" height="28" rx="7" fill="var(--raised)" stroke="var(--axis)" stroke-width="1.6"/>` +
           `<text x="${rx + 20}" y="${y + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">${esc(rName(inst, i))}</text>`;
       }
@@ -485,7 +490,7 @@
         <div class="tiles" style="margin:12px 0">
           <div class="card tile"><span class="label">Blocking Pairs (of ${n * n})</span>
             <span class="value num" style="color:${pairCheck.isStable ? "var(--good)" : "var(--critical)"}">${pairCheck.blocking.length}</span>
-            <span class="note">${pairCheck.isStable ? "✓ IsStable holds" : `✗ ${pName(inst, pairCheck.blocking[0].p)} & ${rName(inst, pairCheck.blocking[0].r)} block!`}</span></div>
+            <span class="note">${pairCheck.isStable ? "✓ IsStable holds" : `✗ ${esc(pName(inst, pairCheck.blocking[0].p))} &amp; ${esc(rName(inst, pairCheck.blocking[0].r))} block!`}</span></div>
           <div class="card tile"><span class="label">Proposals / Bound</span>
             <span class="value num">${activeRun.proposals} / ${activeRun.maxProposals}</span>
             <span class="note"><code>proposals_le</code>: n²−n+1 = ${activeRun.maxProposals}</span></div>
@@ -514,14 +519,18 @@
               <button class="chip" type="button" id="gs-end" ${fIdx >= activeRun.frames.length - 1 && !state.customMu ? "disabled" : ""}>Final ⏭</button>
             </div>
             <p class="small" style="margin:0 0 8px">${state.customMu
-              ? `<span class="badge badge-info">Manual perturbation</span> Inspecting custom bijection <code>[${activeMu.map((r, p) => `${pNames[p]}↦${rNames[r]}`).join(", ")}]</code>. Click two proposers or press Reset.`
+              ? `<span class="badge badge-info">Manual perturbation</span> Inspecting custom bijection <code>[${esc(activeMu.map((r, p) => `${pNames[p]}↦${rNames[r]}`).join(", "))}]</code>. Click two proposers or press Reset.`
               : stepSentence}</p>
             ${!state.customMu && !frame.isFinal
-              ? renderBipartiteSVG(displayInst, frame, activeMu, pairCheck, true)
-              : renderBipartiteSVG(inst, frame, activeMu, pairCheck, false)}
+              ? renderBipartiteSVG(displayInst, frame, activeMu, pairCheck, true, state.proposingSide === "proposer")
+              : renderBipartiteSVG(inst, frame, activeMu, pairCheck, false, true)}
             <div class="btn-row" style="margin-top:6px">
               <button class="chip" type="button" id="gs-perturb">⚡ Swap ${esc(pNames[0])} &amp; ${esc(pNames[1])}'s partners</button>
-              ${state.customMu ? `<button class="chip" type="button" id="gs-reset-mu">Restore DA matching</button>` : `<span class="small muted">Or click any two left nodes to swap their partners</span>`}
+              ${state.customMu
+                ? `<button class="chip" type="button" id="gs-reset-mu">Restore DA matching</button>`
+                : (state.proposingSide === "proposer" || frame.isFinal
+                  ? `<span class="small muted">Or click any two proposer nodes to swap their partners</span>`
+                  : `<span class="small muted">Jump to Final to click-swap proposer partners</span>`)}
             </div>
           </div>
 

@@ -9,20 +9,64 @@
 
 (function (root) {
   // ---- Literals, Clauses, and DIMACS (Cslib.Logic.PL.LRAT) -----------------------------------
-  // A literal is an integer in DIMACS representation (`v + 1` positive, `-(v + 1)` negative),
-  // directly corresponding to `(v, true)` and `(v, false)` via Literal.ofDIMACS / toDIMACS.
+  // A literal is a nonzero integer in DIMACS representation (`v + 1` positive, `-(v + 1)`
+  // negative), matching `(v, true)` and `(v, false)` via Literal.ofDIMACS / Literal.toDIMACS.
+  const MAX_DIMACS_VARS = 120;
+  const MAX_DIMACS_CLAUSES = 500;
+  const MAX_LRAT_STEPS = 5000;
+  const MAX_LRAT_TOKENS = 50000;
+  const MAX_INT_DIGITS = 30;
+
   const litVar = (l) => Math.abs(l) - 1;
-  const litPol = (l) => l > 0;
   const litNeg = (l) => -l;
-  // Exact literal-array index from Cslib.Logic.PL.CNF.checkLRATFast: `2 * v + b.toNat`.
-  const litIdx = (l) => 2 * litVar(l) + (l > 0 ? 1 : 0);
+
+  function toExactBigInt(x, kind) {
+    if (typeof x === "bigint") return x;
+    if (typeof x === "number" && Number.isSafeInteger(x)) return BigInt(x);
+    throw new RangeError(`Invalid or non-exact ${kind}: ${String(x)} (must be a safe integer or BigInt)`);
+  }
+
+  function toPosIdBig(id) {
+    const b = toExactBigInt(id, "clause ID");
+    if (b <= 0n) throw new RangeError(`Clause ID must be positive, got ${b}`);
+    return b;
+  }
+
+  function toLitBig(l) {
+    const b = toExactBigInt(l, "literal");
+    if (b === 0n) throw new RangeError("Literal must be nonzero");
+    return b;
+  }
+
+  // Exact arbitrary-precision literal index matching Cslib.Logic.PL.CNF.checkLRATFast:
+  // `2 * v + b.toNat` (never overflows Number.MAX_SAFE_INTEGER, even above 2^52).
+  function litIdx(l) {
+    const b = toLitBig(l);
+    const v = (b > 0n ? b : -b) - 1n;
+    return 2n * v + (b > 0n ? 1n : 0n);
+  }
 
   function fmtLit(l) {
-    return l > 0 ? `x${l}` : `¬x${-l}`;
+    const b = typeof l === "bigint" ? l : BigInt(l);
+    return b > 0n ? `x${b}` : `¬x${-b}`;
   }
 
   function fmtClause(lits) {
     return lits.length === 0 ? "⊥ (empty)" : `(${lits.map(fmtLit).join(" ∨ ")})`;
+  }
+
+  function parseExactIntToken(tok, ctxLabel) {
+    if (!/^-?\d+$/.test(tok)) throw new Error(`${ctxLabel}: unexpected token '${tok}'`);
+    const digits = tok.startsWith("-") ? tok.slice(1) : tok;
+    const trimmed = digits.replace(/^0+/, "") || "0";
+    if (trimmed.length > MAX_INT_DIGITS) {
+      throw new Error(`${ctxLabel}: integer '${tok.slice(0, 18)}…' exceeds ${MAX_INT_DIGITS}-digit limit`);
+    }
+    const b = BigInt(tok);
+    if (b >= BigInt(Number.MIN_SAFE_INTEGER) && b <= BigInt(Number.MAX_SAFE_INTEGER)) {
+      return Number(b);
+    }
+    return b;
   }
 
   function parseDIMACS(text) {
@@ -35,12 +79,25 @@
       if (line.startsWith("p")) {
         const m = line.match(/^p\s+cnf\s+(\d+)\s+(\d+)/i);
         if (!m) throw new Error(`Invalid DIMACS header: '${line}'`);
+        if (m[1].length > 6 || m[2].length > 6) {
+          throw new Error(`Formula exceeds interactive sandbox limit (max ${MAX_DIMACS_VARS} vars, ${MAX_DIMACS_CLAUSES} clauses)`);
+        }
         declaredVars = Number(m[1]);
+        if (declaredVars > MAX_DIMACS_VARS) {
+          throw new Error(`Formula exceeds interactive sandbox limit (max ${MAX_DIMACS_VARS} vars, ${MAX_DIMACS_CLAUSES} clauses)`);
+        }
         continue;
       }
       for (const part of line.split(/\s+/)) {
         if (!/^-?\d+$/.test(part)) throw new Error(`Invalid DIMACS token '${part}'`);
+        const digits = part.startsWith("-") ? part.slice(1) : part;
+        if (digits.replace(/^0+/, "").length > 6) {
+          throw new Error(`Literal '${part}' exceeds sandbox limit (max ${MAX_DIMACS_VARS} vars)`);
+        }
         tokens.push(Number(part));
+        if (tokens.length > 20000) {
+          throw new Error(`Formula exceeds interactive sandbox limit (max ${MAX_DIMACS_CLAUSES} clauses)`);
+        }
       }
     }
     const clauses = [];
@@ -57,8 +114,8 @@
     }
     if (cur.length > 0) clauses.push(cur);
     if (clauses.length === 0) throw new Error("DIMACS formula has no clauses");
-    if (maxVar > 120 || clauses.length > 500) {
-      throw new Error("Formula exceeds interactive sandbox limit (max 120 vars, 500 clauses)");
+    if (maxVar > MAX_DIMACS_VARS || clauses.length > MAX_DIMACS_CLAUSES) {
+      throw new Error(`Formula exceeds interactive sandbox limit (max ${MAX_DIMACS_VARS} vars, ${MAX_DIMACS_CLAUSES} clauses)`);
     }
     return { numVars: maxVar, clauses };
   }
@@ -442,45 +499,55 @@
   function parseLRAT(text) {
     const lines = String(text).split(/\r?\n/);
     const actions = [];
+    let totalTokens = 0;
+    const isZero = (v) => v === 0 || v === 0n;
+    const isNonPos = (v) => (typeof v === "bigint" ? v <= 0n : v <= 0);
+    const isNeg = (v) => (typeof v === "bigint" ? v < 0n : v < 0);
+
     for (let li = 0; li < lines.length; li++) {
       const line = lines[li].trim();
       if (!line || line.startsWith("c")) continue;
+      if (actions.length >= MAX_LRAT_STEPS) {
+        throw new Error(`Certificate exceeds interactive limit (${MAX_LRAT_STEPS} steps)`);
+      }
       const parts = line.split(/\s+/);
+      totalTokens += parts.length;
+      if (totalTokens > MAX_LRAT_TOKENS) {
+        throw new Error(`Certificate exceeds interactive limit (${MAX_LRAT_TOKENS} tokens)`);
+      }
+      const lbl = `Line ${li + 1}`;
       // Deletion line: `<anchor> d <id1> <id2> ... 0` or `d <id1> ... 0`
       if (parts[0] === "d" || parts[1] === "d") {
         const start = parts[0] === "d" ? 1 : 2;
-        const anchor = parts[0] === "d" ? 0 : Number(parts[0]);
-        if (!Number.isInteger(anchor) || anchor < 0) {
-          throw new Error(`Line ${li + 1}: invalid deletion prefix '${parts[0]}'`);
-        }
+        const anchor = parts[0] === "d" ? 0 : parseExactIntToken(parts[0], lbl);
+        if (isNeg(anchor)) throw new Error(`${lbl}: invalid deletion prefix '${parts[0]}'`);
         const ids = [];
         let sawZero = false;
         for (let i = start; i < parts.length; i++) {
-          if (!/^\d+$/.test(parts[i])) throw new Error(`Line ${li + 1}: invalid clause ID '${parts[i]}'`);
-          const v = Number(parts[i]);
-          if (v === 0) { sawZero = true; break; }
+          if (!/^\d+$/.test(parts[i])) throw new Error(`${lbl}: invalid clause ID '${parts[i]}'`);
+          const v = parseExactIntToken(parts[i], lbl);
+          if (isZero(v)) { sawZero = true; break; }
           ids.push(v);
         }
-        if (!sawZero) throw new Error(`Line ${li + 1}: deletion step must end with 0`);
+        if (!sawZero) throw new Error(`${lbl}: deletion step must end with 0`);
         actions.push({ kind: "del", anchorId: anchor, ids, line: li + 1 });
         continue;
       }
       // Addition line: `<id> <lits...> 0 <hints...> 0`
-      const nums = parts.map((p) => {
-        if (!/^-?\d+$/.test(p)) throw new Error(`Line ${li + 1}: unexpected token '${p}'`);
-        return Number(p);
-      });
+      const nums = parts.map((p) => parseExactIntToken(p, lbl));
       const id = nums[0];
-      if (!id || id <= 0) throw new Error(`Line ${li + 1}: step ID must be a positive integer`);
-      const firstZero = nums.indexOf(0, 1);
-      if (firstZero < 0) throw new Error(`Line ${li + 1}: missing 0 after clause literals`);
+      if (id === undefined || isNonPos(id)) {
+        throw new Error(`${lbl}: step ID must be a positive integer`);
+      }
+      const firstZero = nums.findIndex((x, i) => i >= 1 && isZero(x));
+      if (firstZero < 0) throw new Error(`${lbl}: missing 0 after clause literals`);
       const lits = nums.slice(1, firstZero);
-      const secondZero = nums.indexOf(0, firstZero + 1);
-      if (secondZero < 0) throw new Error(`Line ${li + 1}: missing 0 after RUP hints`);
+      const secondZero = nums.findIndex((x, i) => i >= firstZero + 1 && isZero(x));
+      if (secondZero < 0) throw new Error(`${lbl}: missing 0 after RUP hints`);
       const hints = nums.slice(firstZero + 1, secondZero);
       for (const h of hints) {
-        if (h <= 0) {
-          throw new Error(`Line ${li + 1}: negative hint ${h} (RAT steps are rejected by checkLRUP; supply positive RUP hint IDs)`);
+        if (isNonPos(h)) {
+          throw new Error(`${lbl}: negative hint ${h} (RAT steps are rejected by checkLRUP; supply positive RUP hint IDs)`);
         }
       }
       if (lits.length === 0) actions.push({ kind: "addEmpty", id, hints, line: li + 1 });
@@ -489,69 +556,90 @@
     return actions;
   }
 
-  // ---- Independent LRUP/LRAT Checker (Cslib.Logic.PL.CNF.checkLRUP & checkLRATFast) ----------
-  // Completely decoupled from `solveCDCL`: maintains its own clause array and literal mark array
-  // indexed by `2 * v + b.toNat` (matching LRATFast.lean, including tautological clauses!).
+  // ---- Independent LRUP Checker (Cslib.Logic.PL.CNF.checkLRUP + LRATFast mark layout) --------
+  // Completely decoupled from `solveCDCL`: checks the RUP-only (LRUP) fragment of LRAT (addRup,
+  // addEmpty, del; RAT steps rejected) using a Map<bigint, Clause> for exact unbounded clause IDs
+  // and a Set<bigint> indexed by `2 * v + b.toNat` (as in LRATFast.lean, so tautological clauses
+  // mark both polarities false without float64 precision loss at any variable magnitude).
+  function isMarked(asg, key) {
+    return asg instanceof Set ? asg.has(key) : Boolean(asg[key]);
+  }
+
   function clauseResidual(clause, asg) {
     // Keep literals whose negation is NOT marked true in `asg` (Cslib.Logic.PL.Clause.residual).
-    let first = 0;
+    let hasFirst = false;
+    let firstBig = 0n;
+    let firstRaw = 0;
     for (let i = 0; i < clause.length; i++) {
-      const l = clause[i];
-      const negMarked = Boolean(asg[litIdx(litNeg(l))]);
-      if (!negMarked) {
-        if (first === 0) first = l;
-        else if (l !== first) {
-          const rem = clause.filter((m) => !asg[litIdx(litNeg(m))]);
+      const raw = clause[i];
+      const lb = toLitBig(raw);
+      if (!isMarked(asg, litIdx(-lb))) {
+        if (!hasFirst) {
+          hasFirst = true;
+          firstBig = lb;
+          firstRaw = raw;
+        } else if (lb !== firstBig) {
+          const rem = clause.filter((m) => !isMarked(asg, litIdx(-toLitBig(m))));
           return { kind: "other", remaining: rem };
         }
       }
     }
-    return first === 0 ? { kind: "empty" } : { kind: "unit", lit: first };
+    return !hasFirst ? { kind: "empty" } : { kind: "unit", lit: firstRaw };
   }
 
   function checkLRAT(cnf, actions) {
-    // Database indexed by clause ID (`db[id] = Clause | null`); `deleted` tracks deletions purely
-    // for human-readable error diagnostics (semantics identical to db[id] === undefined/null).
-    const db = [];
+    // Database keyed by exact BigInt clause ID (avoids JS Array 2^32 index limit and sparse
+    // allocation); `everDeleted` tracks prior deletions solely for human-readable diagnostics.
+    const db = new Map();
     const everDeleted = new Set();
-    cnf.clauses.forEach((c, i) => { db[i + 1] = c.slice(); });
+    cnf.clauses.forEach((c, i) => {
+      c.forEach(toLitBig); // validate every input literal is exact and nonzero
+      db.set(BigInt(i + 1), c.slice());
+    });
 
-    const asg = [];
-    const mark = (l, trail) => { asg[litIdx(l)] = true; trail.push(l); };
-    const unmarkAll = (trail) => { for (const l of trail) asg[litIdx(l)] = false; };
+    const asg = new Set();
+    const mark = (lb, trail) => { const k = litIdx(lb); asg.add(k); trail.push(k); };
+    const unmarkAll = (trail) => { for (const k of trail) asg.delete(k); };
 
     function runPropagate(initialAssumptions, hints) {
       const trail = [];
-      for (const l of initialAssumptions) mark(l, trail);
+      for (const l of initialAssumptions) mark(toLitBig(l), trail);
       const hintTrace = [];
       for (let i = 0; i < hints.length; i++) {
-        const h = hints[i];
-        const c = h >= 0 && h < db.length ? db[h] : null;
+        const hRaw = hints[i];
+        let hKey;
+        try {
+          hKey = toPosIdBig(hRaw);
+        } catch (e) {
+          unmarkAll(trail);
+          return { ok: false, reason: e.message, hintTrace };
+        }
+        const c = db.get(hKey) || null;
         if (!c) {
           unmarkAll(trail);
           return {
             ok: false,
-            reason: everDeleted.has(h)
-              ? `Hint clause #${h} was already deleted from the active database`
-              : `Hint clause #${h} does not exist in the active database`,
+            reason: everDeleted.has(hKey)
+              ? `Hint clause #${hKey} was already deleted from the active database`
+              : `Hint clause #${hKey} does not exist in the active database`,
             hintTrace,
           };
         }
         const res = clauseResidual(c, asg);
         if (res.kind === "empty") {
-          hintTrace.push({ hintId: h, clause: c, outcome: "empty" });
+          hintTrace.push({ hintId: hRaw, clause: c, outcome: "empty" });
           unmarkAll(trail);
           return { ok: true, hintTrace };
         }
         if (res.kind === "unit") {
-          hintTrace.push({ hintId: h, clause: c, outcome: "unit", propagated: res.lit });
-          mark(res.lit, trail);
+          hintTrace.push({ hintId: hRaw, clause: c, outcome: "unit", propagated: res.lit });
+          mark(toLitBig(res.lit), trail);
         } else {
-          hintTrace.push({ hintId: h, clause: c, outcome: "other", remaining: res.remaining });
+          hintTrace.push({ hintId: hRaw, clause: c, outcome: "other", remaining: res.remaining });
           unmarkAll(trail);
           return {
             ok: false,
-            reason: `Hint clause #${h} ${fmtClause(c)} is NOT unit: multiple non-falsified literals [${res.remaining.map(fmtLit).join(", ")}]`,
+            reason: `Hint clause #${hKey} ${fmtClause(c)} is NOT unit: multiple non-falsified literals [${res.remaining.map(fmtLit).join(", ")}]`,
             hintTrace,
           };
         }
@@ -573,12 +661,13 @@
       const act = actions[si];
       if (act.kind === "del") {
         const removed = [];
-        for (const id of act.ids) {
-          if (id >= 0 && id < db.length && db[id]) {
-            db[id] = null;
-            everDeleted.add(id);
+        for (const idRaw of act.ids) {
+          const idKey = toPosIdBig(idRaw);
+          if (db.has(idKey)) {
+            db.delete(idKey);
+            everDeleted.add(idKey);
             activeCount--;
-            removed.push(id);
+            removed.push(idRaw);
           }
         }
         stepReports.push({
@@ -587,7 +676,11 @@
         continue;
       }
       if (act.kind === "addRup") {
-        const assumed = act.lits.map(litNeg);
+        const idKey = toPosIdBig(act.id);
+        const assumed = act.lits.map((l) => {
+          const b = toLitBig(l);
+          return typeof l === "bigint" ? -b : -l;
+        });
         const prop = runPropagate(assumed, act.hints);
         if (!prop.ok) {
           stepReports.push({
@@ -597,13 +690,13 @@
           return {
             accepted: false,
             failedStep: si,
-            reason: `Step #${act.id} failed RUP check: ${prop.reason}`,
+            reason: `Step #${idKey} failed RUP check: ${prop.reason}`,
             stepReports,
           };
         }
-        const wasPresent = Boolean(db[act.id]);
-        db[act.id] = act.lits.slice();
-        everDeleted.delete(act.id);
+        const wasPresent = db.has(idKey);
+        db.set(idKey, act.lits.slice());
+        everDeleted.delete(idKey);
         if (!wasPresent) activeCount++;
         stepReports.push({
           stepIndex: si, kind: "addRup", id: act.id, lits: act.lits, assumed,
@@ -612,6 +705,7 @@
         continue;
       }
       if (act.kind === "addEmpty") {
+        const idKey = toPosIdBig(act.id);
         const prop = runPropagate([], act.hints);
         stepReports.push({
           stepIndex: si, kind: "addEmpty", id: act.id, assumed: [],
@@ -629,7 +723,7 @@
         return {
           accepted: false,
           failedStep: si,
-          reason: `Final empty-clause step #${act.id} rejected: ${prop.reason}`,
+          reason: `Final empty-clause step #${idKey} rejected: ${prop.reason}`,
           stepReports,
         };
       }
@@ -815,7 +909,7 @@
         lines[i] = parts.join(" ");
         return lines.join("\n");
       } else if (z1 === 2) {
-        parts[1] = String(-Number(parts[1])); // flip polarity of unit learned clause!
+        parts[1] = parts[1].startsWith("-") ? parts[1].slice(1) : `-${parts[1]}`; // flip polarity!
         lines[i] = parts.join(" ");
         return lines.join("\n");
       }
@@ -961,12 +1055,12 @@
         verdictHtml = `<div class="callout callout-bad small"><b>LRAT parse error:</b> ${esc(lratErr)}</div>`;
       } else if (!check.accepted) {
         state.lratStepIdx = Math.min(check.failedStep, Math.max(0, check.stepReports.length - 1));
-        verdictHtml = `<div class="callout callout-bad small"><b>✗ REJECTED by checkLRATFast mirror:</b> ${esc(check.reason)}</div>`;
+        verdictHtml = `<div class="callout callout-bad small"><b>✗ REJECTED by checkLRUP mirror:</b> ${esc(check.reason)}</div>`;
       } else {
         verdictHtml = `<div class="callout callout-good small">
-          <b>✓ VERIFIED UNSAT by independent LRAT checker!</b> Derived empty clause <code>#${check.derivedEmptyId}: ⊥</code>
+          <b>✓ VERIFIED UNSAT by independent LRUP checker!</b> Derived empty clause <code>#${esc(check.derivedEmptyId)}: ⊥</code>
           across <b>${check.stepReports.length}</b> proof step(s) and <b>${check.totalHints}</b> checked unit-propagation hints
-          (${apiLink("CslibFrontier/Logics/Propositional/CNF/LRATFast", "Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRATFast", "not_satisfiable_of_checkLRATFast")}).
+          (${apiLink("CslibFrontier/Logics/Propositional/CNF/LRAT", "Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRUP", "not_satisfiable_of_checkLRUP")}).
           The solver itself need not be trusted.</div>`;
       }
 
@@ -1012,7 +1106,7 @@
           <h3>Independent LRAT Proof Certificate &amp; Tamper Test</h3>
           <span class="small">${apiLink("CslibFrontier/Logics/Propositional/CNF/LRAT", "Cslib.Logic.PL.CNF.checkLRUP", "checkLRUP")} · ${apiLink("CslibFrontier/Logics/Propositional/CNF/LRATFast", "Cslib.Logic.PL.CNF.checkLRATFast", "checkLRATFast")} · ${apiLink("CslibFrontier/Logics/Propositional/CNF/LRATFile", "Cslib.Logic.PL.CNF.checkDIMACSLRAT", "checkDIMACSLRAT")}</span>
         </div>
-        <p class="small muted">Format: <code>&lt;id&gt; &lt;lits…&gt; 0 &lt;hint_ids…&gt; 0</code> (input clauses are numbered <code>1..${res.numInputClauses}</code>; <code>&lt;id&gt; d &lt;ids…&gt; 0</code> deletes clauses). Edit the proof or click a tamper button to verify soundness:</p>
+        <p class="small muted">RUP-only LRAT (<code>CNF.checkLRUP</code>, using <code>checkLRATFast</code>'s <code>2v + b</code> literal marks; full RAT steps live in <code>checkLRATFast</code>): <code>&lt;id&gt; &lt;lits…&gt; 0 &lt;hint_ids…&gt; 0</code> (input clauses <code>1..${res.numInputClauses}</code>; <code>&lt;id&gt; d &lt;ids…&gt; 0</code> deletes). Edit or tamper to test soundness:</p>
         <div class="btn-row" style="margin-bottom:8px">
           <button class="chip" type="button" id="lrat-tamper-hint">Tamper: drop a RUP hint</button>
           <button class="chip" type="button" id="lrat-tamper-lit">Tamper: strengthen learned clause</button>
@@ -1079,7 +1173,7 @@
           <div>
             <h2>CDCL SAT Solver &amp; Verified LRAT Certificate Stepper</h2>
             <p class="sub">Run Conflict-Driven Clause Learning with 1-UIP conflict analysis and non-chronological
-              backjumping, then verify UNSAT refutations step-by-step with an independent mirror of <code>CNF.checkLRATFast</code>.</p>
+              backjumping, then verify UNSAT refutations step-by-step with an independent RUP-only LRAT checker mirroring <code>CNF.checkLRUP</code> (with <code>checkLRATFast</code>'s literal-mark layout).</p>
           </div>
           <div class="links">
             ${apiLink("CslibFrontier/Algorithms/Lean/CDCL/System", "Cslib.Algorithms.Lean.CDCL.BasicStep", "CDCL.System")}
@@ -1174,7 +1268,7 @@
   }
 
   const exported = {
-    litVar, litPol, litNeg, litIdx, fmtLit, fmtClause,
+    litVar, litNeg, litIdx, fmtLit, fmtClause,
     parseDIMACS, formatDIMACS, verifyModel,
     solveCDCL, formatLRAT, parseLRAT, clauseResidual, checkLRAT,
     tamperDropHint, tamperStrengthenClause, tamperPrematureDelete,
