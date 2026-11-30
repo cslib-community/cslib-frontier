@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
@@ -1093,9 +1094,8 @@ private theorem extractSlots_insertSlotMem {base c_exp U n_max : ℕ} {mem : ℕ
     extractSlots base c_exp U n_max (insertSlotMem base c_exp n_max mem slot u.val v) =
       Function.update (extractSlots base c_exp U n_max mem) slot (some (u, v)) := by
   funext j
-  by_cases hjs : j = slot
-  · subst hjs
-    rw [Function.update_self, extractSlots_eq_some_iff (slotArrayWF_insertSlotMem hwf j u v)]
+  rcases eq_or_ne j slot with rfl | hjs
+  · rw [Function.update_self, extractSlots_eq_some_iff (slotArrayWF_insertSlotMem hwf j u v)]
     exact insertSlotMem_self
   · have ⟨h0, h1, h2⟩ := insertSlotMem_eq_self_of_ne (base := base) (c_exp := c_exp) (mem := mem)
       (u := u.val) (v := v) hjs
@@ -1316,13 +1316,7 @@ def decodeOp {U V n_max : ℕ} : (op : Dictionary.Op U) → (Fin 16 → ℕ) →
 theorem encode_matches {c_exp U n_max : ℕ} (op : Dictionary.Op U) (regs : Fin 16 → ℕ) :
     argMatch op
       (fun i => if (subroutineCode c_exp n_max).input i then encodeOp op i else regs i) := by
-  cases op with
-  | query u =>
-    exact ⟨rfl, by simp +decide [subroutineCode, encodeOp, opKey], fun _ _ h => nomatch h⟩
-  | insert u v =>
-    refine ⟨rfl, by simp +decide [subroutineCode, encodeOp, opKey], ?_⟩
-    rintro _ _ ⟨⟩
-    simp +decide [subroutineCode, encodeOp]
+  cases op <;> simp +decide [argMatch, subroutineCode, encodeOp, opTag, opKey]
 
 theorem arguments_fit {w base c_exp U V n_max : ℕ}
     (hS : Fits w (base + space c_exp n_max))
@@ -1441,12 +1435,8 @@ private theorem expect_probeLinear_le {α : Type*} {c_exp : ℕ} (μ : PMF α)
     (f : α → ℕ) (B : ℝ≥0∞) (hB : (∑' a, μ a * (f a : ℝ≥0∞)) ≤ B) :
     (∑' a, μ a * ((13 * f a + hashEvalSteps c_exp + 8 : ℕ) : ℝ≥0∞)) ≤
       13 * B + (hashEvalSteps c_exp + 8 : ℝ≥0∞) := by
-  have hterm (a : α) :
-      μ a * ((13 * f a + hashEvalSteps c_exp + 8 : ℕ) : ℝ≥0∞) =
-        13 * (μ a * (f a : ℝ≥0∞)) + μ a * (hashEvalSteps c_exp + 8 : ℝ≥0∞) := by
-    push_cast; ring
-  simp_rw [hterm]
-  rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, add_assoc]
+  rw [Cslib.Probability.PMF.tsum_mul_affine]
   gcongr
 
 private theorem tsum_probeCount_le {α : Type*} {c_exp U n_max : ℕ}
@@ -1468,15 +1458,11 @@ private theorem tsum_probeCount_le {α : Type*} {c_exp U n_max : ℕ}
   have hrep_max : ∀ θ : Seed c_exp n_max,
       DoubleHashing.OrderedTableRep (probePerm θ) s (T_max θ) :=
     fun θ => orderedTableRep_maxOrderedTable (probePerm θ) s hdom u
-  have hpt : ∀ p, ν p * (T_probe p : ℝ≥0∞) ≤
-      ν p * (probeCount (T_max p.1) u (probePerm p.1 u) : ℝ≥0∞) := fun p => by
-    by_cases hp : p ∈ ν.support
-    · obtain ⟨_, T, hrep_T, hle⟩ := hT p hp
-      exact mul_le_mul_of_nonneg_left
-        (Nat.cast_le.mpr (hle.trans (probeCount_le_maxOrderedTable _ hdom u hrep_T))) zero_le
-    · simp [(PMF.apply_eq_zero_iff _ _).mpr hp]
   calc (∑' p, ν p * (T_probe p : ℝ≥0∞))
-      ≤ ∑' p, ν p * (probeCount (T_max p.1) u (probePerm p.1 u) : ℝ≥0∞) := tsum_le_tsum hpt
+      ≤ ∑' p, ν p * (probeCount (T_max p.1) u (probePerm p.1 u) : ℝ≥0∞) := by
+        refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
+        obtain ⟨_, T, hrep_T, hle⟩ := hT p hp
+        exact Nat.cast_le.mpr (hle.trans (probeCount_le_maxOrderedTable _ hdom u hrep_T))
     _ = ∑' θ, (ν.map Prod.fst) θ * (probeCount (T_max θ) u (probePerm θ u) : ℝ≥0∞) :=
         (Cslib.Probability.PMF.tsum_map_mul ν Prod.fst
           (fun θ => (probeCount (T_max θ) u (probePerm θ u) : ℝ≥0∞))).symm
