@@ -8,15 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.RingTheory.RootsOfUnity.Complex
 
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 import Mathlib.Data.ZMod.Units
 import Mathlib.FieldTheory.Galois.Basic
 import Mathlib.FieldTheory.IntermediateField.Adjoin.Basic
@@ -41,10 +40,8 @@ bounds and bounded granularity over prime cyclotomic rings.
 
 - `Cslib.Fourier.omega`: the canonical primitive $n$-th root of unity
   $\omega_n = e^{2\pi i / n}$.
-- `Cslib.Fourier.polyL1Norm`: the $\ell_1$-norm $|g|_1 = \sum_j |g_j|$ of
-  $g \in \mathbb{Z}[X]$.
 - `Cslib.Fourier.IsBoundedGranularZp`: bounded $k$-granularity over a prime cyclotomic ring,
-  $v = g(\omega_p) / p^k$ with $|g|_1 \le p^k$.
+  $v = g(\omega_p) / p^k$ with `g.coeffNorm1 ≤ p ^ k`.
 
 ## Main results
 
@@ -77,13 +74,6 @@ open scoped BigOperators Polynomial
 /-- `omega n` is a primitive $n$-th root of unity for $n \ne 0$. -/
 lemma isPrimitiveRoot_omega {n : ℕ} (hn : n ≠ 0) : IsPrimitiveRoot (omega n) n :=
   Complex.isPrimitiveRoot_exp n hn
-
-/-- Relationship between `ZMod.stdAddChar` and powers of `omega`. -/
-lemma stdAddChar_eq_omega_pow {N : ℕ} [NeZero N] (x : ZMod N) :
-    ZMod.stdAddChar x = omega N ^ x.val := by
-  rw [ZMod.stdAddChar_apply, ZMod.toCircle_apply, omega, ← Complex.exp_natCast_mul]
-  congr 1
-  ring
 
 /-- Norm of `omega n` is `1`. -/
 lemma norm_omega (n : ℕ) : ‖omega n‖ = 1 := by
@@ -323,13 +313,9 @@ theorem multivariate_cyclotomic_roots_norm_ge_one {t : ℕ} {p : Fin t → ℕ} 
 
 /-! ### Polynomial $\ell_1$-Norm and Cyclotomic Granularity -/
 
-/-- The $\ell_1$-norm $|g|_1 = \sum_i |g_i|$ of an integer polynomial $g \in \mathbb{Z}[X]$. -/
-@[expose] def polyL1Norm (g : ℤ[X]) : ℕ :=
-  ∑ i ∈ g.support, (g.coeff i).natAbs
-
-/-- Evaluation of $g \in \mathbb{Z}[X]$ on the unit circle is bounded by `polyL1Norm g`. -/
-lemma norm_aeval_le_polyL1Norm (g : ℤ[X]) {z : ℂ} (hz : ‖z‖ = 1) :
-    ‖Polynomial.aeval z g‖ ≤ (polyL1Norm g : ℝ) := by
+/-- Evaluation of $g \in \mathbb{Z}[X]$ on the unit circle is bounded by `g.coeffNorm1`. -/
+lemma norm_aeval_le_coeffNorm1 (g : ℤ[X]) {z : ℂ} (hz : ‖z‖ = 1) :
+    ‖Polynomial.aeval z g‖ ≤ (g.coeffNorm1 : ℝ) := by
   rw [Polynomial.aeval_def, Polynomial.eval₂_eq_sum]
   calc ‖∑ i ∈ g.support, (g.coeff i : ℂ) * z ^ i‖
       ≤ ∑ i ∈ g.support, ‖(g.coeff i : ℂ) * z ^ i‖ := norm_sum_le _ _
@@ -337,12 +323,12 @@ lemma norm_aeval_le_polyL1Norm (g : ℤ[X]) {z : ℂ} (hz : ‖z‖ = 1) :
         refine Finset.sum_congr rfl fun i _ => ?_
         rw [norm_mul, norm_pow, hz, one_pow, mul_one, Complex.norm_intCast,
           ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
-    _ = (polyL1Norm g : ℝ) := by unfold polyL1Norm; push_cast; rfl
+    _ = (g.coeffNorm1 : ℝ) := by rw [Polynomial.coeffNorm1, Nat.cast_sum]
 
 /-- A complex number $v$ is bounded $k$-granular over $\mathbb{Z}_p$ if
-$v = g(\omega_p) / p^k$ for some $g \in \mathbb{Z}[X]$ with $\ell_1$-norm $|g|_1 \le p^k$. -/
+$v = g(\omega_p) / p^k$ for some $g \in \mathbb{Z}[X]$ with $\ell_1$-norm `g.coeffNorm1 ≤ p ^ k`. -/
 @[expose] def IsBoundedGranularZp (p k : ℕ) (v : ℂ) : Prop :=
-  ∃ g : ℤ[X], polyL1Norm g ≤ p ^ k ∧ v = Polynomial.aeval (omega p) g / ((p : ℂ) ^ k)
+  ∃ g : ℤ[X], g.coeffNorm1 ≤ p ^ k ∧ v = Polynomial.aeval (omega p) g / ((p : ℂ) ^ k)
 
 /-- Lower bound on a nonzero bounded $k$-granular number over $\mathbb{Z}_p$:
 if $v = g(\omega_p) / p^k \ne 0$ with $|g|_1 \le p^k$, then
@@ -391,7 +377,7 @@ theorem norm_ge_of_isBoundedGranularZp {p k : ℕ} [Fact p.Prime] {v : ℂ}
       rw [div_le_one hp_pos]
       have hnorm : ‖omega p ^ (i : ZMod p).val‖ = 1 := by rw [norm_pow, norm_omega, one_pow]
       calc ‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖
-          ≤ (polyL1Norm g : ℝ) := norm_aeval_le_polyL1Norm g hnorm
+          ≤ (g.coeffNorm1 : ℝ) := norm_aeval_le_coeffNorm1 g hnorm
         _ ≤ ((p ^ k : ℕ) : ℝ) := by exact_mod_cast hl1
         _ = (p : ℝ) ^ k := by push_cast; rfl
     have h1ne : (1 : (ZMod p)ˣ) ≠ (-1 : (ZMod p)ˣ) := by

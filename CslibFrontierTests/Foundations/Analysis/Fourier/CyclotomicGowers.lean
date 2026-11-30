@@ -104,27 +104,19 @@ theorem multivariate_cyclotomic_roots_norm_ge_one_two_three :
 theorem norm_ge_of_isBoundedGranularZp_two :
     (1 : ℝ) / ((2 : ℝ) ^ 1) ^ (2 / 2) ≤ ‖((1 : ℂ) / 2)‖ := by
   have : Fact (Nat.Prime 2) := ⟨by decide⟩
-  have hv : IsBoundedGranularZp 2 1 ((1 : ℂ) / 2) := by
-    refine ⟨1, ?_, by simp⟩
-    have hsupp : (1 : ℤ[X]).support = {0} := by
-      ext n
-      simp only [Polynomial.mem_support_iff, Polynomial.coeff_one, Finset.mem_singleton]
-      by_cases hn : n = 0 <;> simp [hn]
-    rw [polyL1Norm, hsupp, Finset.sum_singleton, Polynomial.coeff_one]
-    simp
+  have hv : IsBoundedGranularZp 2 1 ((1 : ℂ) / 2) :=
+    ⟨1, by rw [Polynomial.coeffNorm1_one]; decide, by simp⟩
   exact norm_ge_of_isBoundedGranularZp (p := 2) (k := 1) hv (by norm_num)
 
 theorem norm_ge_of_isBoundedGranularZp_three :
     (1 : ℝ) / ((3 : ℝ) ^ 1) ^ (3 / 2) ≤ ‖((1 + omega 3) / 3 : ℂ)‖ := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
-  have hpoly : polyL1Norm (1 + Polynomial.X : ℤ[X]) ≤ 3 ^ 1 := by
-    have hsupp : (1 + Polynomial.X : ℤ[X]).support = {0, 1} := by
-      ext n
-      simp only [Polynomial.mem_support_iff, Polynomial.coeff_add, Polynomial.coeff_one,
-        Polynomial.coeff_X, Finset.mem_insert, Finset.mem_singleton]
-      rcases n with _ | _ | n <;> simp
-    rw [polyL1Norm, hsupp, Finset.sum_pair (by decide)]
-    simp [Polynomial.coeff_one]
+  have hpoly : (1 + Polynomial.X : ℤ[X]).coeffNorm1 ≤ 3 ^ 1 := by
+    calc (1 + Polynomial.X : ℤ[X]).coeffNorm1
+        ≤ (1 : ℤ[X]).coeffNorm1 + (Polynomial.X : ℤ[X]).coeffNorm1 :=
+          Polynomial.coeffNorm1_add_le 1 Polynomial.X
+      _ = 2 := by rw [Polynomial.coeffNorm1_one, Polynomial.coeffNorm1_X]
+      _ ≤ 3 ^ 1 := by decide
   have hne : ((1 + omega 3) / 3 : ℂ) ≠ 0 := by
     intro h0
     have h1 : 1 + omega 3 = 0 := by
@@ -139,7 +131,7 @@ theorem norm_ge_of_isBoundedGranularZp_three :
   exact norm_ge_of_isBoundedGranularZp (p := 3) (k := 1) hv hne
 
 theorem isBoundedGranularZp_zero_boundary : IsBoundedGranularZp 3 1 0 :=
-  ⟨0, by simp [polyL1Norm], by simp⟩
+  ⟨0, by rw [Polynomial.coeffNorm1_zero]; exact Nat.zero_le _, by simp⟩
 
 end CyclotomicNormTests
 
