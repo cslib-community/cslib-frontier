@@ -1848,6 +1848,14 @@ def resolve_verified_decl_url(
     return None
 
 
+def base_class_label(title: str) -> str:
+    """Strip an optional trailing `' (decl)'` suffix from a complexity-class search title."""
+    cleaned = " ".join(title.split())
+    if cleaned.endswith(")") and " (" in cleaned:
+        return cleaned.rsplit(" (", 1)[0].strip()
+    return cleaned
+
+
 def parse_class_inclusions(docs: Path) -> dict[str, object]:
     """Extract complexity class names and theorem links from `class-inclusions/`."""
     page = docs / "class-inclusions/index.html"
@@ -1885,10 +1893,10 @@ def parse_class_inclusions(docs: Path) -> dict[str, object]:
                 if not isinstance(row, dict):
                     continue
                 rkind = str(row.get("kind", "")).strip().lower()
-                title = " ".join(str(row.get("title", "")).split())
-                if rkind in ("class", "complexity-class") and title and title not in seen:
-                    seen.add(title)
-                    classes.append(title)
+                base = base_class_label(str(row.get("title", "")))
+                if rkind in ("class", "complexity-class") and base and base not in seen:
+                    seen.add(base)
+                    classes.append(base)
     return {"classes": classes, "theorems": theorems}
 
 
@@ -3005,6 +3013,7 @@ def build_search_index(
             )
             if canonical_kind == "Class" and len(items) > before_len:
                 dropin_class_titles.add(row_title)
+                dropin_class_titles.add(base_class_label(row_title))
 
     # 5. Sibling pages in `maps/` and `playground/` (fallback when no search-index.json entry)
     for sub, kind in (("maps", "Map"), ("playground", "Playground")):

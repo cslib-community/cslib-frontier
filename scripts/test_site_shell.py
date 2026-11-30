@@ -628,23 +628,31 @@ class SiteShellTests(unittest.TestCase):
             '<table><tbody>'
             '<tr><th scope="row" data-cls="P" data-fam="uniform">P</th></tr>'
             '<tr><th scope="row" data-cls="NP" data-fam="uniform">NP</th></tr>'
+            '<tr><th scope="row" data-cls="P^#P" data-fam="counting">P^#P</th></tr>'
             "</tbody></table></body></html>",
         )
         self.write(
             self.docs / "class-inclusions/search-index.json",
             json.dumps([
                 {
-                    "title": "NP",
+                    "title": "NP (NP)",
                     "kind": "complexity-class",
                     "subtitle": "Nondeterministic polynomial time",
-                    "url": "/class-inclusions/#cls=NP",
+                    "url": "/class-inclusions/index.html#tab=uniform&cls=NP",
                     "keywords": ["uniform", "karp"],
                 },
                 {
-                    "title": "Σ₂ᵖ",
+                    "title": "P^#P (PWithSharpPOracle)",
+                    "kind": "complexity-class",
+                    "subtitle": "Polynomial time with a #P oracle",
+                    "url": "/class-inclusions/index.html#tab=counting&cls=PWithSharpPOracle",
+                    "keywords": ["counting"],
+                },
+                {
+                    "title": "Σ₂ᵖ (Sigma2P)",
                     "kind": "complexity-class",
                     "subtitle": "Second level of PH",
-                    "url": "/class-inclusions/#cls=Sigma2P",
+                    "url": "/class-inclusions/index.html#tab=ph&cls=Sigma2P",
                     "keywords": ["ph"],
                 },
                 {
@@ -711,9 +719,10 @@ class SiteShellTests(unittest.TestCase):
 
         site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
 
-        # All 3 complexity classes (P, NP from <th scope="row" data-*>, Σ₂ᵖ from JSON) counted once.
+        # All 4 classes (P, NP, P^#P from <th scope="row">, Σ₂ᵖ from JSON) counted once without
+        # double-counting `"NP (NP)"` or `"P^#P (PWithSharpPOracle)"`.
         home = (self.docs / "index.html").read_text(encoding="utf-8")
-        self.assertIn('<span class="csf-metric-val">3</span><span class="csf-metric-lbl">Complexity classes mapped</span>', home)
+        self.assertIn('<span class="csf-metric-val">4</span><span class="csf-metric-lbl">Complexity classes mapped</span>', home)
 
         entries = json.loads((self.docs / "site-search.json").read_text(encoding="utf-8"))
         by_title: dict[str, list[dict[str, str]]] = {}
@@ -721,13 +730,17 @@ class SiteShellTests(unittest.TestCase):
             by_title.setdefault(row["title"], []).append(row)
             self.assertNotIn("['", row["keywords"], row)
 
-        # NP keeps the deep-linked search-index.json entry without duplicating a bare table entry.
-        self.assertEqual(len(by_title["NP"]), 1)
-        self.assertEqual(by_title["NP"][0]["kind"], "Class")
-        self.assertEqual(by_title["NP"][0]["url"], "class-inclusions/#cls=NP")
-        self.assertIn("uniform karp complexity-class complexity class", by_title["NP"][0]["keywords"])
+        # `"NP (NP)"` and `"P^#P (PWithSharpPOracle)"` keep their deep-linked JSON entries and
+        # suppress redundant bare `"NP"` / `"P^#P"` rows, while un-indexed `"P"` still falls back.
+        self.assertNotIn("NP", by_title)
+        self.assertNotIn("P^#P", by_title)
+        self.assertEqual(len(by_title["NP (NP)"]), 1)
+        self.assertEqual(by_title["NP (NP)"][0]["kind"], "Class")
+        self.assertEqual(by_title["NP (NP)"][0]["url"], "class-inclusions/index.html#tab=uniform&cls=NP")
+        self.assertIn("uniform karp complexity-class complexity class", by_title["NP (NP)"][0]["keywords"])
+        self.assertEqual(by_title["P^#P (PWithSharpPOracle)"][0]["kind"], "Class")
         self.assertEqual(by_title["P"][0]["kind"], "Class")
-        self.assertEqual(by_title["Σ₂ᵖ"][0]["kind"], "Class")
+        self.assertEqual(by_title["Σ₂ᵖ (Sigma2P)"][0]["kind"], "Class")
         self.assertEqual(by_title["P ⊊ EXP"][0]["kind"], "Class")
         self.assertIn("separation", by_title["P ⊊ EXP"][0]["keywords"])
 
