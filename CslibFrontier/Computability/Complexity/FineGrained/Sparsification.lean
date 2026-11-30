@@ -146,12 +146,10 @@ private theorem iterate_step_map (g : CNF ℕ → Bool) (n : ℕ)
     (step K α g)^[n] (stk.map Subtype.val, acc) =
       Prod.map (List.map Subtype.val) id
         (((rule hK hα).tree.searchStep (fun acc t => acc || g t.val))^[n] (stk, acc)) := by
-  induction n generalizing stk acc with
-  | zero => rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, step_map hK hα]
-    obtain ⟨stk', acc'⟩ := (rule hK hα).tree.searchStep (fun acc t => acc || g t.val) (stk, acc)
-    exact ih stk' acc'
+  have h : Function.Semiconj (Prod.map (List.map Subtype.val) id)
+      ((rule hK hα).tree.searchStep (fun acc t => acc || g t.val)) (step K α g) :=
+    fun (stk, acc) => (step_map hK hα g stk acc).symm
+  exact (h.iterate_right n (stk, acc)).symm
 
 private theorem iterate_step_nil (g : CNF ℕ → Bool) (n : ℕ) (acc : Bool) :
     (step K α g)^[n] ([], acc) = ([], acc) :=
@@ -171,10 +169,7 @@ private theorem exists_of_mem_root {k : ℕ} {φ : CNF ℕ} {C : Clause ℕ} (hC
     ∃ D ∈ φ, C.toFinset = D.toFinset := by
   unfold root at hC
   split_ifs at hC
-  · have hsub : normalize φ <+ φ.map dedup :=
-      (reduce_sublist _).trans (dedupClauses_sublist _)
-    obtain ⟨D, hD, rfl⟩ := List.mem_map.mp (hsub.subset hC)
-    exact ⟨D, hD, toFinset_dedup D⟩
+  · exact exists_of_mem_normalize hC
   · simp at hC
 
 private theorem length_root_le (k : ℕ) (φ : CNF ℕ) : (root k φ).length ≤ φ.length := by

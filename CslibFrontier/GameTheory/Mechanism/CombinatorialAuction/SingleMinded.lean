@@ -539,26 +539,6 @@ private theorem losLe_antisymm {N M : Type*} [LinearOrder N] (b : N → SingleMi
     · exact ((losLe_iff_eq_or_losLt b j i).1 hji).elim Eq.symm
         fun h2 => (losLt_asymm b h1 h2).elim⟩
 
-private theorem list_eq_of_perm_of_pairwise_losLt {N M : Type*} [LinearOrder N]
-    {b : N → SingleMindedBid M} {l₁ l₂ : List N}
-    (hp : l₁.Perm l₂) (h₁ : l₁.Pairwise (losLt b)) (h₂ : l₂.Pairwise (losLt b)) :
-    l₁ = l₂ := by
-  induction l₁ generalizing l₂ with
-  | nil => exact hp.nil_eq
-  | cons a t₁ ih =>
-    cases l₂ with
-    | nil => exact (hp.symm.nil_eq ▸ rfl)
-    | cons c t₂ =>
-      rcases List.pairwise_cons.1 h₁ with ⟨ha, ht₁⟩
-      rcases List.pairwise_cons.1 h₂ with ⟨hc, ht₂⟩
-      obtain rfl : a = c := by
-        by_contra hne
-        have hac := (List.mem_cons.1 (hp.subset (List.mem_cons_self ..))).resolve_left hne
-        have hca :=
-          (List.mem_cons.1 (hp.symm.subset (List.mem_cons_self ..))).resolve_left (Ne.symm hne)
-        exact losLt_asymm b (ha c hca) (hc a hac)
-      rw [ih (hp.cons_inv) ht₁ ht₂]
-
 /-- Single step of the greedy loop: add `i` to `W` if its bundle is disjoint from all bundles
 already in `W`. -/
 @[expose] def greedyStep {N M : Type*} [DecidableEq N] [DecidableEq M]
@@ -575,27 +555,21 @@ p. 274). -/
 private theorem subset_foldl_greedyStep {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) :
     W ⊆ l.foldl (greedyStep b) W := by
-  induction l generalizing W with
-  | nil => exact Finset.Subset.rfl
-  | cons a t ih =>
-    simp only [List.foldl_cons]
-    refine Finset.Subset.trans ?_ (ih _)
-    unfold greedyStep
-    split_ifs
-    exacts [Finset.subset_insert _ _, Finset.Subset.rfl]
+  refine l.foldlRecOn (motive := (W ⊆ ·)) _ Finset.Subset.rfl fun _ hT _ _ => ?_
+  unfold greedyStep
+  split_ifs
+  · exact hT.trans (Finset.subset_insert _ _)
+  · exact hT
 
 private theorem foldl_greedyStep_subset_union {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) {x : N}
     (hx : x ∈ l.foldl (greedyStep b) W) : x ∈ W ∨ x ∈ l := by
-  induction l generalizing W with
-  | nil => exact Or.inl hx
-  | cons a t ih =>
-    rcases ih _ hx with h | h
-    · unfold greedyStep at h
-      split_ifs at h
-      · exact (Finset.mem_insert.mp h).elim (fun h => .inr (h ▸ List.mem_cons_self ..)) .inl
-      · exact .inl h
-    · exact .inr (List.mem_cons_of_mem a h)
+  refine l.foldlRecOn (motive := fun T => x ∈ T → x ∈ W ∨ x ∈ l) _ Or.inl ?_ hx
+  intro T hT a ha hmem
+  unfold greedyStep at hmem
+  split_ifs at hmem
+  · exact (Finset.mem_insert.mp hmem).elim (fun h => .inr (h ▸ ha)) hT
+  · exact hT hmem
 
 private theorem mem_foldl_greedyStep_of_not_mem {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) {x : N} (hxl : x ∉ l) :
@@ -610,18 +584,14 @@ private theorem mem_of_mem_greedySelect {N M : Type*} [DecidableEq N] [Decidable
 private theorem isCompatible_foldl_greedyStep {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) {W : Finset N} (hW : IsCompatible b W) :
     IsCompatible b (l.foldl (greedyStep b) W) := by
-  induction l generalizing W with
-  | nil => exact hW
-  | cons a t ih =>
-    simp only [List.foldl_cons]
-    refine ih ?_
-    unfold greedyStep
-    split_ifs with hdisj
-    · intro x hx y hy hxy
-      rcases Finset.mem_insert.mp hx with rfl | hxW <;>
-        rcases Finset.mem_insert.mp hy with rfl | hyW
-      exacts [(hxy rfl).elim, hdisj y hyW, (hdisj x hxW).symm, hW hxW hyW hxy]
-    · exact hW
+  refine l.foldlRecOn (motive := IsCompatible b) _ hW fun _ ht _ _ => ?_
+  unfold greedyStep
+  split_ifs with hdisj
+  · intro x hx y hy hxy
+    rcases Finset.mem_insert.mp hx with rfl | hxT <;>
+      rcases Finset.mem_insert.mp hy with rfl | hyT
+    exacts [(hxy rfl).elim, hdisj y hyT, (hdisj x hxT).symm, ht hxT hyT hxy]
+  · exact ht
 
 private theorem greedySelect_congr {N M : Type*} [DecidableEq N] [DecidableEq M]
     {b b' : N → SingleMindedBid M} {l : List N} (h : ∀ k ∈ l, b k = b' k) :
@@ -690,7 +660,8 @@ private theorem losSort_eq_of_pairwise {N M : Type*} [LinearOrder N]
     {b : N → SingleMindedBid M} {s : Finset N} {l : List N}
     (hnd : l.Nodup) (hmem : ∀ i, i ∈ l ↔ i ∈ s) (hsort : l.Pairwise (losLt b)) :
     losSort b s = l := by
-  refine list_eq_of_perm_of_pairwise_losLt ?_ (losSort_pairwise_losLt b s) hsort
+  refine List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => (losLt_asymm b h1 h2).elim)
+    (losSort_pairwise_losLt b s) hsort ?_
   exact (List.perm_ext_iff_of_nodup (losSort_nodup b s) hnd).2 fun i =>
     (mem_losSort b s i).trans (hmem i).symm
 

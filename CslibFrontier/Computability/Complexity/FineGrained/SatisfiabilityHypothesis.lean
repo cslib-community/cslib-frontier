@@ -73,12 +73,7 @@ theorem SAT.exists_linear_size_reduction_toKSAT {k : ℕ} (hk : 3 ≤ k) :
       fun hφ => (mem_ThreeSAT_toThreeSAT_iff φ).mp ⟨width_toThreeSAT φ, hφ.2⟩⟩
   · rw [Real.rpow_one]
     have hclauses : (toThreeSAT φ).length ≤ φ.length + φ.vars.length := by
-      rw [toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF, CNF.length_vars]
-      induction φ with
-      | nil => simp
-      | cons c φ ih =>
-        simp only [List.map_cons, List.sum_cons, List.length_cons]
-        omega
+      simpa only [toThreeSAT, CNF.relabel, List.length_map] using φ.length_to3CNF_le
     have hn := CNF.numVars_le_mul_length (width_toThreeSAT φ)
     exact_mod_cast (by omega : (toThreeSAT φ).numVars + (toThreeSAT φ).length + 1 ≤
       (3 + 1) * (φ.numVars + φ.length + φ.vars.length + 1))
@@ -89,6 +84,7 @@ linear in the source variable-plus-clause size. -/
 theorem KSAT.exists_linear_size_reduction_toSAT (k : ℕ) :
     ∃ (f : CNF ℕ → CNF ℕ) (K : ℕ), ComputableInPolyTime f encCNF encCNF ∧
       (∀ φ, φ ∈ KSAT k ↔ f φ ∈ SAT) ∧
+      (∀ φ, (∀ c ∈ φ, c.length ≤ k) → f φ = φ) ∧
       (∀ φ, (((f φ).numVars + (f φ).length + (f φ).vars.length : ℕ) + 1 : ℝ) ≤
         (K + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ)) := by
   let reduce (φ : CNF ℕ) : CNF ℕ :=
@@ -113,7 +109,10 @@ theorem KSAT.exists_linear_size_reduction_toSAT (k : ℕ) :
     · nlinarith [CNF.length_vars_le_mul_length (show ∀ c ∈ φ, c.length ≤ k by simpa using hw)]
     · change 1 + 1 ≤ _
       nlinarith
-  exact ⟨reduce, k + 1, hcomp, hmem, hsize⟩
+  have hkeep (φ : CNF ℕ) (hw : ∀ c ∈ φ, c.length ≤ k) : reduce φ = φ := by
+    have hall : φ.all (fun c => decide (c.length ≤ k)) = true := by simpa using hw
+    simp only [reduce, hall, ↓reduceIte]
+  exact ⟨reduce, k + 1, hcomp, hmem, hkeep, hsize⟩
 
 /-- The size formulation of SH [MITHardnessGroup2026SH, Lemma 2.1, decision case].
 For any fixed width `k ≥ 3`, SH holds exactly when `k`-SAT admits no fixed power saving in the
@@ -123,7 +122,7 @@ theorem SH_iff_KSAT {k : ℕ} (hk : 3 ≤ k) :
     SH ↔ ∀ p : ℝ, 0 < p → p < 1 →
       ¬DecidableInPowerExpTime (KSAT k) encCNF (fun φ => φ.numVars + φ.length) p := by
   obtain ⟨f, K, hf, hmem, hsize⟩ := SAT.exists_linear_size_reduction_toKSAT hk
-  obtain ⟨g, L, hg, hmem', hsize'⟩ := KSAT.exists_linear_size_reduction_toSAT k
+  obtain ⟨g, L, hg, hmem', _, hsize'⟩ := KSAT.exists_linear_size_reduction_toSAT k
   constructor
   · intro h p hp hp₁ hsolver
     apply h p hp hp₁

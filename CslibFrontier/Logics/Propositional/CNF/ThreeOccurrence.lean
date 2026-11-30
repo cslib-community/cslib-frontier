@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF.ImplicationCycle
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Logics.Propositional.CNF.Vars
 import Mathlib.Data.List.Dedup
 import Mathlib.Data.List.Enum
@@ -182,20 +184,8 @@ theorem nodup_vars_occurrenceClauses (φ : CNF V) : φ.occurrenceClauses.vars.No
       (fun c => c.1.zipIdx.map fun l => (l.1.1, c.2, l.2)) := by
     simp [occurrenceClauses, vars, List.map_flatten, List.flatMap, List.map_map,
       Function.comp_def]
-  rw [he, List.nodup_flatMap]
-  constructor
-  · intro c _
-    apply List.Nodup.of_map (f := fun x : V × ℕ × ℕ => x.2.2)
-    simpa only [List.map_map, Function.comp_def] using List.nodup_zipIdx_map_snd c.1
-  · have h : φ.zipIdx.Pairwise (fun a b => a.2 ≠ b.2) := by
-      simpa only [List.Nodup, List.pairwise_map] using List.nodup_zipIdx_map_snd φ
-    apply h.imp
-    intro a b hab
-    rw [Function.onFun, List.disjoint_left]
-    intro x hx hy
-    obtain ⟨i, _, hi⟩ := List.mem_map.1 hx
-    obtain ⟨j, _, hj⟩ := List.mem_map.1 hy
-    exact hab (congrArg (fun x : V × ℕ × ℕ => x.2.1) (hi.trans hj.symm))
+  rw [he]
+  exact List.nodup_flatMap_zipIdx φ id (fun x : V × ℕ × ℕ => x.2) fun _ _ => rfl
 
 /-- A copy occurs exactly three times in the output: once in a source clause, once as the
 antecedent of an implication, and once as its consequent. -/
@@ -271,8 +261,7 @@ theorem length_vars_toThreeOccurrence [DecidableEq V] (φ : CNF V) :
     · intro n hn
       obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hn
       exact length_of_mem_implicationCycle vs hc
-  simp only [List.flatMap, List.map_flatten, List.sum_flatten, List.map_map,
-    Function.comp_def]
+  simp only [List.sum_map_flatMap]
   simp_rw [hc, length_occurrenceCopies]
   rw [List.sum_map_mul_left, sum_count_distinctVars]
   omega

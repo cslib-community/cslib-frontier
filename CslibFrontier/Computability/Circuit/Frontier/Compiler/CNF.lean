@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 public import CslibFrontier.Logics.Propositional.CSP.ToCNF
 import CslibFrontier.Computability.Circuit.Program
+import Mathlib.Data.List.Sigma
 
 /-!
 # Exact-multiplicity CSP and CNF compilation of circuits via the frontier compiler
@@ -201,14 +202,11 @@ private theorem eval_gateConstraint_eq_true_iff {σ : Signature} {m : ℕ}
 private theorem mem_foldl_reachStep_of_mem {σ : Signature} (n : ℕ)
     (l : List ((σ.Op × List ℕ) × ℕ)) (seen : List ℕ) {i : ℕ} (hi : i ∈ seen) :
     i ∈ l.foldl (reachStep n) seen := by
-  induction l generalizing seen with
-  | nil => exact hi
-  | cons gj l ih =>
-    apply ih
-    unfold reachStep
-    split_ifs
-    · exact List.mem_append_right _ hi
-    · exact hi
+  refine l.foldlRecOn (motive := fun seen => i ∈ seen) _ hi fun seen h gj _ => ?_
+  unfold reachStep
+  split_ifs
+  · exact List.mem_append_right _ h
+  · exact h
 
 private theorem zipIdx_code {σ : Signature} {n m : ℕ} (c : Circuit σ n m) :
     c.code.1.zipIdx = (List.finRange c.size).map fun j => ((c.program.lines j).code, j.val) := by
@@ -433,13 +431,11 @@ theorem reachGateCountCode_le_numVars_toCNFCode (I : Interpretation σ Bool)
   set L := code.1.zipIdx.filter P
   have hcount : reachGateCountCode n code = L.length := List.countP_eq_length_filter
   have hnodup : (L.map fun gj => n + gj.2).Nodup := by
-    have hidx : (code.1.zipIdx.map Prod.snd).Nodup := by
-      rw [List.zipIdx_map_snd]
-      exact List.nodup_range'
     have hsub : (L.map Prod.snd).Sublist (code.1.zipIdx.map Prod.snd) :=
       List.filter_sublist.map _
-    have := (hsub.nodup hidx).map (f := (n + ·)) fun a b h => by simpa using h
-    simpa [List.map_map, Function.comp_def] using this
+    simpa only [List.map_map, Function.comp_def] using
+      (hsub.nodup (List.nodup_zipIdx_map_snd code.1)).map (f := (n + ·))
+        (fun _ _ h => Nat.add_left_cancel h)
   rw [hcount, ← List.length_map (f := fun gj => n + gj.2), ← List.toFinset_card_of_nodup hnodup]
   refine Finset.card_le_card fun w hw => ?_
   simp only [List.mem_toFinset, List.mem_map] at hw
@@ -496,13 +492,8 @@ private theorem reachGateCountCode_eq_card_filter (c : Circuit σ n m) :
       (Finset.univ.filter fun j : Fin c.size => p j = true).card := by
     rw [reachGateCountCode, zipIdx_code, List.countP_map, Function.comp_def]
     change (List.finRange c.size).countP p = _
-    rw [List.countP_eq_length_filter]
-    have hnodup : ((List.finRange c.size).filter p).Nodup :=
-      (List.nodup_finRange c.size).filter p
-    rw [← List.toFinset_card_of_nodup hnodup]
-    congr 1
-    ext j
-    simp
+    rw [← List.ofFn_id, List.countP_ofFn]
+    rfl
   rw [hcount]
   refine Finset.card_bij (fun (j : Fin c.size) _ => n + j.val)
     (fun j hj => ?_) (fun j₁ _ j₂ _ h => Fin.ext (by omega)) (fun i hi => ?_)

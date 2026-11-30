@@ -256,9 +256,8 @@ variable {n : ℕ}
 
 @[simp] theorem maskCard_eq_card_maskSet (n k : ℕ) :
     maskCard n k = #(maskSet n k) := by
-  rw [maskCard, maskSet, ← List.toFinset_finRange, ← List.toFinset_filter,
-    List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _),
-    List.countP_eq_length_filter]
+  rw [maskCard, maskSet, ← List.ofFn_id, List.countP_ofFn]
+  rfl
 
 /-- Initial walk-count vector for bitmask `k`: `1` at vertices in `maskSet n k`, `0` outside. -/
 @[expose] def initVec (k : ℕ) : Vector ℕ n :=
@@ -351,10 +350,7 @@ theorem rounds_eq (adj : Fin n → Fin n → Bool) (k r : ℕ) :
 /-- Accumulating `+ f i` over `Fin.foldl m` starting from `0` equals the finite sum `∑ i, f i`. -/
 theorem fin_foldl_eq_sum {M : Type*} [AddCommMonoid M] (m : ℕ) (f : Fin m → M) :
     Fin.foldl m (fun acc i => acc + f i) 0 = ∑ i : Fin m, f i := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [Fin.foldl_succ_last, ih, Fin.sum_univ_castSucc]
+  rw [Fin.foldl_eq_finRange_foldl, ← List.foldl_map, ← List.sum_eq_foldl, ← Fin.sum_univ_def]
 
 /-- **Correctness of `countHamPaths`** [Karp1982] [Bax1993]: `countHamPaths adj` equals the
 number of Hamiltonian paths of `adj`. -/

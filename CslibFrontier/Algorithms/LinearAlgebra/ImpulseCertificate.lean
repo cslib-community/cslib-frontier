@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
-public import CslibFrontier.Foundations.Analysis.ODE.ImpulseBounds
+public import CslibFrontier.Foundations.Analysis.ODE.PulseContamination
 import Mathlib.Data.List.GetD
 
 /-!
@@ -26,7 +26,10 @@ theorems turn acceptance into statements about the impulse response
 
 * `Cslib.LinearAlgebra.EnergyCert` (exact energy): a Lyapunov certificate for stability, a
   Gramian `W` with `Aᵀ W + W A + Cᵀ C = 0` exactly, and the energy `tr (Bᵀ W B)`. Acceptance
-  proves `∫₀^∞ ‖h t‖_F² dt = energy`, with integrability. `W` may be singular.
+  proves `∫₀^∞ ‖h t‖_F² dt = energy`, with integrability. `W` may be singular. The checker is
+  complete: a well-formed model without feedthrough has an accepted certificate iff `A` is
+  Hurwitz (`Cslib.LinearAlgebra.EnergyCert.exists_check_iff_isHurwitz`), since the Gramian of
+  rational data is rational.
 * `Cslib.LinearAlgebra.EnergyBoundCert` (energy upper bound): `W ⪰ 0` with
   `Aᵀ W + W A + Cᵀ C ⪯ 0`, so inexact rational reconstructions are accepted. Acceptance proves
   `∫₀^∞ ‖h t‖_F² dt ≤ bound`. It proves nothing about internal stability.
@@ -76,7 +79,8 @@ settling check `γ β vmax² ≤ ε² expLower N (2 α T)` therefore certifies
 ## Main results
 
 * `Cslib.LinearAlgebra.EnergyCert.integrableOn_Ioi_and_integral_eq`,
-  `Cslib.LinearAlgebra.EnergyCert.isExponentiallyStable`.
+  `Cslib.LinearAlgebra.EnergyCert.isExponentiallyStable`,
+  `Cslib.LinearAlgebra.EnergyCert.exists_check_iff_isHurwitz`.
 * `Cslib.LinearAlgebra.EnergyBoundCert.integrableOn_Ioi_and_integral_le`.
 * `Cslib.LinearAlgebra.EnergyLowerCert.integrableOn_Ioi_and_le_integral`,
   `Cslib.LinearAlgebra.EnergyLowerCert.integrableOn_Ioi_and_integral_mem_Icc`.
@@ -88,7 +92,9 @@ settling check `γ β vmax² ≤ ε² expLower N (2 α T)` therefore certifies
   `DecayInequalities.responseKernel_mulVec_sq_le_peak`, `DecayInequalities.frobeniusSq_le`,
   `DecayInequalities.integrableOn_Ioi_and_integral_Ioi_frobeniusSq_le`,
   `DecayInequalities.responseKernel_mulVec_sq_le_of_impulseSettles`,
-  `DecayInequalities.dotProduct_self_le_of_stateSettles`.
+  `DecayInequalities.dotProduct_self_le_of_stateSettles`,
+  `DecayInequalities.sq_window_integral_le_of_tailBelow` (inter-pulse contamination of a later
+  measurement window, from `CslibFrontier.Foundations.Analysis.ODE.PulseContamination`).
 
 ## References
 
@@ -128,6 +134,17 @@ theorem ofLists_eq_zero_of_allZero {k l : ℕ} {rows : List (List ℚ)} (h : all
     · exact List.getD_eq_getElem _ _ hj ▸ h _ (List.getElem_mem hi) _ (List.getElem_mem hj)
     · exact List.getD_eq_default _ _ (not_lt.1 hj)
   · rw [List.getD_eq_default _ _ (not_lt.1 hi), List.getD_nil]
+
+/-- For `k` rows of `l` entries, the converse of `ofLists_eq_zero_of_allZero`. -/
+theorem allZero_of_ofLists_eq_zero {k l : ℕ} {rows : List (List ℚ)}
+    (hs : isShape k l rows = true) (h : ofLists k l rows = 0) : allZero rows = true := by
+  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hs
+  simp only [allZero, List.all_eq_true, beq_iff_eq, List.mem_iff_getElem]
+  rintro _ ⟨i, hi, rfl⟩ _ ⟨j, hj, rfl⟩
+  have hl := hs.2 _ (List.getElem_mem hi)
+  have := congrFun (congrFun h ⟨i, hs.1 ▸ hi⟩) ⟨j, hl ▸ hj⟩
+  rwa [ofLists_apply, ofList_apply, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj]
+    at this
 
 /-- The rows of `Cᵀ * C` for `C` with rows `C`, read as `p × n`. -/
 @[expose] def rowsGram (n p : ℕ) (C : List (List ℚ)) : List (List ℚ) :=
@@ -465,6 +482,42 @@ theorem integral_Ioi_frobeniusSq_le_of_tailBelow (h : DecayInequalities S P k τ
   refine le_of_eq_of_le ?_ (mul_exp_neg_le (by positivity) htail hs)
   push_cast; ring_nf
 
+/-- **Certified inter-pulse contamination bound.** For a single-input, single-output system
+with decay inequalities and a numerical tail `k.tailBelow τ tail T N`, an integrable input `p`
+that vanishes after time `a`, and the zero-state output `y t = ∫ s, h⁺ (t - s) * p s` with
+`h⁺ = (Set.Ici 0).indicator h`, every window `[a + T, a + T + W]` with `W ≥ 0` satisfies
+`(∫_{a+T}^{a+T+W} |y|)² ≤ ‖p‖₁² W tail` and `(∫_{a+T}^{a+T+W} y)² ≤ ‖p‖₁² W tail`, where
+`‖p‖₁ = ∫ s, |p s|`. With rational `‖p‖₁` and `W` the right-hand side is rational. This is
+`LTISystem.window_integral_bounds_of_tail` with the certified tail; it answers how much a pulse
+that ended at `a` can bias a gated or integrating reading taken `T` later, for a model at rest
+before the pulse and with no direct feedthrough (which `RatLTI.check` enforces). -/
+theorem sq_window_integral_le_of_tailBelow {n : ℕ} {S : LTISystem (Fin n) (Fin 1) (Fin 1)}
+    {P : Matrix (Fin n) (Fin n) ℝ} {k : DecayConstants} {τ : ℚ} (h : DecayInequalities S P k τ)
+    {tail T : ℚ} {N : ℕ} (hs : k.tailBelow τ tail T N = true) {p : ℝ → ℝ} {a W : ℝ}
+    (hp : Integrable p) (hpa : ∀ s, a < s → p s = 0) (hW : 0 ≤ W) :
+    (∫ t in (a + T)..(a + T + W),
+        |∫ s, (Ici 0).indicator (fun t => S.responseKernel t 0 0) (t - s) * p s|) ^ 2 ≤
+        (∫ s, |p s|) ^ 2 * (W * tail) ∧
+      (∫ t in (a + T)..(a + T + W),
+        ∫ s, (Ici 0).indicator (fun t => S.responseKernel t 0 0) (t - s) * p s) ^ 2 ≤
+        (∫ s, |p s|) ^ 2 * (W * tail) := by
+  have hs' := hs
+  simp only [DecayConstants.tailBelow, Bool.and_eq_true, decide_eq_true_eq] at hs'
+  obtain ⟨⟨hT, htail⟩, -⟩ := hs'
+  have hT' : (0 : ℝ) ≤ T := by exact_mod_cast hT
+  have hb := LTISystem.window_integral_bounds_of_tail hT'
+    (h.integrableOn_Ioi_and_integral_Ioi_frobeniusSq_le hT').1
+    (h.integral_Ioi_frobeniusSq_le_of_tailBelow hs) hp hpa hW
+  have hWt : (0 : ℝ) ≤ W * tail := mul_nonneg hW (by exact_mod_cast htail)
+  have hsq : ((∫ s, |p s|) * √(W * tail)) ^ 2 = (∫ s, |p s|) ^ 2 * (W * tail) := by
+    rw [mul_pow, Real.sq_sqrt hWt]
+  refine ⟨?_, ?_⟩
+  · rw [← hsq]
+    exact pow_le_pow_left₀ (intervalIntegral.integral_nonneg (by linarith)
+      fun _ _ => abs_nonneg _) hb.2.1 2
+  · rw [← hsq, ← sq_abs]
+    exact pow_le_pow_left₀ (abs_nonneg _) hb.2.2 2
+
 end DecayInequalities
 
 /-! ### Dense decay certificates -/
@@ -592,6 +645,37 @@ theorem integrableOn_Ioi_and_integral_eq (h : c.check G = true) :
     Rat.cast_zero, neg_eq_zero] at hR
   have := LTISystem.integrableOn_Ioi_and_integral_frobeniusSq_eq hR hA
   rwa [trace_toSystem, h.2] at this
+
+/-- **Completeness.** A rational model has an accepted exact energy certificate exactly when it
+is well formed without direct feedthrough (`RatLTI.check`) and `A` is Hurwitz. The observability
+Gramian, the solution `W` of `Aᵀ W + W A = -Cᵀ C`, is rational
+(`Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`), so it meets the exact residual check,
+the stability part comes from `LyapunovCert.exists_check_iff_isHurwitz`, and the energy is
+`tr (Bᵀ W B)`, which `integrableOn_Ioi_and_integral_eq` identifies with `∫₀^∞ ‖h t‖_F² dt`. -/
+theorem exists_check_iff_isHurwitz :
+    (∃ c : EnergyCert, c.check G = true) ↔ G.check = true ∧ G.toSystem.A.IsHurwitz := by
+  constructor
+  · rintro ⟨c, h⟩
+    refine ⟨?_, isHurwitz_of_isExponentiallyStable (isExponentiallyStable h)⟩
+    simp only [check, Bool.and_eq_true] at h
+    exact h.1.1.1.1
+  · rintro ⟨hG, hH⟩
+    have hH' : ((ofLists n n G.A).map ((↑) : ℚ → ℝ)).IsHurwitz := hH
+    have hA : isShape n n G.A = true := by
+      simp only [RatLTI.check, Bool.and_eq_true] at hG
+      exact hG.1.1.1.1
+    obtain ⟨P, c, hc⟩ := LyapunovCert.exists_check_iff_isHurwitz.2 ⟨hA, hH'⟩
+    obtain ⟨W, hW⟩ := hH'.exists_lyapunov_eq_of_map_ratCast ((ofLists p n G.C)ᵀ * ofLists p n G.C)
+    obtain ⟨rows, hshape, rfl⟩ := exists_isShape_ofLists_eq W
+    have hR : ofLists n n (gramianResidual G rows) = 0 := by
+      rw [gramianResidual, rowsLin, ofLists_rowsMap₂]
+      ext i j
+      simp only [of_apply, ofLists_lyapunovResidual, hW, ofLists_rowsGram, neg_neg, one_mul,
+        sub_self, Matrix.zero_apply]
+    refine ⟨⟨P, c, rows, rowsTrace m (rowsCongr n m G.B rows)⟩, ?_⟩
+    simp only [check, hG, hc, hshape, beq_self_eq_true, Bool.and_true, Bool.true_and]
+    exact allZero_of_ofLists_eq_zero (by rw [gramianResidual, rowsLin]; exact isShape_rowsMap₂ ..)
+      hR
 
 end EnergyCert
 
