@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Data.Finset.Card
@@ -29,11 +28,10 @@ Report UU-CS-2003-027, §2 Definition 4 and Lemma 5).
 * `treewidth_le_sup_inducedPlusClique` formalizes the clique-separator gluing upper bound
   (UU-CS-2003-027, §2 Lemma 5).
 * `isSafeForTreewidth_of_card_le_one` proves every separator of size `0` or `1` is safe.
-* `isSafeForTreewidth_of_card_eq_two` proves every 2-separator is safe under the global assumption
-  that `G` has no 1-separator (`∀ x, ¬ IsGraphSeparator G {x}`); Bodlaender–Koster §3 Corollary 14
-  states this under inclusion-minimality of the chosen separator. The helper
-  `exists_path_across_component` uses only the local conditions `¬ IsGraphSeparator G {a}` and
-  `¬ IsGraphSeparator G {b}`.
+* `isSafeForTreewidth_of_card_eq_two` proves every inclusion-minimal 2-separator
+  (`∀ x ∈ S, ¬ IsGraphSeparator G {x}`, which for a 2-separator also excludes `∅`) is safe for
+  treewidth (Bodlaender–Koster UU-CS-2003-027, §3 Corollary 14), via the helper
+  `exists_path_across_component`.
 
 ## Main definitions
 
@@ -47,8 +45,8 @@ Report UU-CS-2003-027, §2 Definition 4 and Lemma 5).
 * `treewidth_le_sup_inducedPlusClique`: gluing clique-separator tree decompositions bounds
   `G.treewidth` by the maximum treewidth of `inducedPlusClique G S C` over components `C`.
 * `isSafeForTreewidth_of_card_le_one`: every separator of size `0` or `1` is safe for treewidth.
-* `isSafeForTreewidth_of_card_eq_two`: if `G` has no separator of size `1`, then every separator
-  of size `2` is safe for treewidth.
+* `isSafeForTreewidth_of_card_eq_two`: every inclusion-minimal separator of size `2` is safe for
+  treewidth.
 -/
 public section
 
@@ -175,27 +173,20 @@ theorem treewidth_le_sup_inducedPlusClique (G : SimpleGraph V) (S : Finset V)
           exact T.mem_edgeSet.mpr ⟨rfl, (D C).tree.mem_edgeSet.mp (hab ▸ e.property)⟩⟩
     have hbij : Function.Bijective fE := by
       refine ⟨?_, ?_⟩
-      · rintro (C₁ | ⟨C₁, e₁⟩) (C₂ | ⟨C₂, e₂⟩) h
+      · have hnot_inl : ∀ {x : Idx} {C : Comp} {e : Sym2 (Fin (n C))},
+            s((Sum.inl () : Idx), x) ≠ Sym2.map (fun t => (Sum.inr ⟨C, t⟩ : Idx)) e := by
+          intro x C e heq
+          rcases Sym2.mem_map.mp (heq ▸ Sym2.mem_mk_left _ _) with ⟨_, _, habs⟩
+          cases habs
+        rintro (C₁ | ⟨C₁, e₁⟩) (C₂ | ⟨C₂, e₂⟩) h
         · have h1 := congrArg Subtype.val h
           dsimp only [fE] at h1
           rw [Sym2.eq_iff] at h1
           rcases h1 with ⟨_, h2⟩ | ⟨h1', _⟩
           · exact congrArg Sum.inl (congrArg Sigma.fst (Sum.inr.inj h2))
           · cases h1'
-        · have h1 := congrArg Subtype.val h
-          dsimp only [fE] at h1
-          have hmem : (Sum.inl () : Idx) ∈
-              Sym2.map (fun t => (Sum.inr ⟨C₂, t⟩ : Idx)) e₂.val :=
-            h1 ▸ Sym2.mem_mk_left _ _
-          rcases Sym2.mem_map.mp hmem with ⟨_, _, habs⟩
-          cases habs
-        · have h1 := congrArg Subtype.val h
-          dsimp only [fE] at h1
-          have hmem : (Sum.inl () : Idx) ∈
-              Sym2.map (fun t => (Sum.inr ⟨C₁, t⟩ : Idx)) e₁.val :=
-            h1.symm ▸ Sym2.mem_mk_left _ _
-          rcases Sym2.mem_map.mp hmem with ⟨_, _, habs⟩
-          cases habs
+        · exact (hnot_inl (congrArg Subtype.val h)).elim
+        · exact (hnot_inl (congrArg Subtype.val h).symm).elim
         · have h1 := congrArg Subtype.val h
           dsimp only [fE] at h1
           obtain ⟨a₁, b₁, h₁⟩ : ∃ a b, e₁.val = s(a, b) :=
@@ -413,9 +404,9 @@ private theorem mem_supp_of_mem_support_walk {W : Type*} {H : SimpleGraph W}
     (SimpleGraph.Walk.reachable_of_mem_support w.start_mem_support hz).symm
 
 omit [Finite V] in
-/-- Given a 2-separator `S = {a, b}` in a graph `G` with no 1-separator and any connected component
-`C` of `G \ S`, there exists a path in `G` from `a` to `b` whose internal vertices all lie in `C`.
--/
+/-- Given distinct vertices `a, b` with `S = {a, b}` such that neither `{a}` nor `{b}` is a
+separator of `G`, and any connected component `C` of `G \ S`, there exists a path in `G` from `a`
+to `b` whose internal vertices all lie in `C`. -/
 theorem exists_path_across_component [DecidableEq V] (G : SimpleGraph V) (S : Finset V) {a b : V}
     (hab : a ≠ b) (hS : S = {a, b}) (C : (G.induce (S : Set V)ᶜ).ConnectedComponent)
     (hno_a : ¬ IsGraphSeparator G {a}) (hno_b : ¬ IsGraphSeparator G {b}) :
@@ -544,10 +535,11 @@ private theorem tree_induce_union_walk_preconnected {TIdx : Type*}
         exact (p.map emb).reachable
     exact (hto t₁ ht₁).trans (hto t₂ ht₂).symm
 
-/-- If `G` has no separator of size `1`, every separator of size `2` is safe for treewidth. -/
+/-- Every inclusion-minimal separator of size `2` (a 2-separator `S` containing no 1-separator) is
+safe for treewidth (Bodlaender–Koster UU-CS-2003-027, §3 Corollary 14). -/
 theorem isSafeForTreewidth_of_card_eq_two (G : SimpleGraph V) (S : Finset V)
     (hcard : S.card = 2) (hsep : IsGraphSeparator G (S : Set V))
-    (hno1 : ∀ x : V, ¬ IsGraphSeparator G {x}) :
+    (hmin : ∀ x ∈ S, ¬ IsGraphSeparator G {x}) :
     IsSafeForTreewidth G (S : Set V) := by
   classical
   have := Fintype.ofFinite V
@@ -573,7 +565,7 @@ theorem isSafeForTreewidth_of_card_eq_two (G : SimpleGraph V) (S : Finset V)
       · exact ⟨Cv, fun h => hne_uv (hCu.trans h.symm)⟩
       · exact ⟨Cu, hCu⟩
     obtain ⟨p, hp_path, hp_supp⟩ := exists_path_across_component G {a, b} hab rfl C₁
-        (hno1 a) (hno1 b)
+        (hmin a (by simp)) (hmin b (by simp))
     have hex_split : ∃ (u : V) (hbu : G.Adj b u) (r : G.Walk u a),
         p.reverse = .cons hbu r := by
       have hba : b ≠ a := hab.symm
