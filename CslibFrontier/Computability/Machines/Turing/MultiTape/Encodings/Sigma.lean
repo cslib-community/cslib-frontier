@@ -37,15 +37,22 @@ as a plain pair that machines use.
 * `Turing.MultiTapeTM.encPair_eq_encSigma`: a plain pair is a dependent pair with a constant family.
 -/
 
+attribute [simp low] Cslib.Encoding.encSigma_apply
+
 namespace Turing.MultiTapeTM
 
 universe u v w
 
 variable {ι : Type u} {β : ι → Type v}
 
-export Cslib.Encoding (encSigma encSigma_apply length_encSigma)
+export Cslib.Encoding (encSigma length_encSigma)
 
 variable {encI : ι ↪ List Bool} {enc : ∀ i, β i ↪ List Bool}
+
+@[simp, nolint simpNF]
+public lemma encSigma_apply (x : Σ i, β i) :
+    encSigma encI enc x = frame (encI x.1) ++ enc x.1 x.2 :=
+  rfl
 
 public lemma length_le_encSigma_fst (encI : ι ↪ List Bool) (enc : ∀ i, β i ↪ List Bool)
     (x : Σ i, β i) : (encI x.1).length ≤ (encSigma encI enc x).length := by

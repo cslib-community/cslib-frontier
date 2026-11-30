@@ -69,6 +69,38 @@ example (u : Unit) : encUnit u = [] := rfl
 
 end FormerDefinitions
 
+/-! ### The applied encodings rewrite definitionally, also in types -/
+
+section Definitional
+
+variable {α β : Type} {γ : α → Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
+  (e : ∀ a, γ a ↪ List Bool)
+
+example (b : Bool) : encBool b = [b] := by dsimp only [encBool_apply]
+
+example (n : ℕ) : encNat n = n.bits := by dsimp only [encNat_apply]
+
+example (w : List Bool) : encBits w = w := by dsimp only [encBits_apply]
+
+example (u : Unit) : encUnit u = [] := by dsimp only [encUnit_apply]
+
+example (a : α) (b : β) : encPair e₁ e₂ (a, b) = frame (e₁ a) ++ e₂ b := by
+  dsimp only [encPair_apply]
+
+example (a : α) : encFramed e₁ a = frame (e₁ a) := by dsimp only [encFramed_apply]
+
+example (a : α) (c : γ a) : encSigma e₁ e ⟨a, c⟩ = frame (e₁ a) ++ e a c := by
+  dsimp only [encSigma_apply]
+
+example (a : α) : encSum e₁ e₂ (.inl a) = false :: e₁ a := by dsimp only [encSum_inl]
+
+example (b : β) : encSum e₁ e₂ (.inr b) = true :: e₂ b := by dsimp only [encSum_inr]
+
+example (a : α) (l : List α) : encList e₁ (a :: l) = frame (e₁ a) ++ encList e₁ l := by
+  dsimp only [encList_cons]
+
+end Definitional
+
 example : frame [true, false] = [true, true, true, false, false] := rfl
 
 example : encPair encNat encBool (2, true) = [true, false, true, true, false, true] := by

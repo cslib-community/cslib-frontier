@@ -34,9 +34,15 @@ binary successor, independent of machine resource certificates.
 
 public section
 
+attribute [simp low] Cslib.Encoding.encNat_apply
+
 namespace Turing.MultiTapeTM
 
-export Cslib.Encoding (encNat encNat_apply)
+export Cslib.Encoding (encNat)
+
+/-- `encNat n` is the little-endian binary digit list `n.bits`. -/
+@[simp, nolint simpNF]
+public lemma encNat_apply (n : ℕ) : encNat n = n.bits := rfl
 
 namespace NatSucc
 

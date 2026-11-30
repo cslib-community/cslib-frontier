@@ -21,11 +21,14 @@ such as a head move, by at most one symbol, and `Turing.MultiTapeTM.encUnit` the
 word.
 -/
 
-attribute [simp low] Cslib.Encoding.encSubsingleton_apply
+attribute [simp low] Cslib.Encoding.encBool_apply Cslib.Encoding.encSubsingleton_apply
 
 namespace Turing.MultiTapeTM
 
-export Cslib.Encoding (encBool encBool_apply)
+export Cslib.Encoding (encBool)
+
+@[simp, nolint simpNF]
+public lemma encBool_apply (b : Bool) : encBool b = [b] := rfl
 
 /-- Signs: `0 ↦ []`, `-1 ↦ [false]` and `1 ↦ [true]`. -/
 @[expose] public def encSign : SignType ↪ List Bool :=
