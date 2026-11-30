@@ -409,6 +409,35 @@ private theorem pairwise_le_avoids_quadrant {L : List (Fin 2 → ℝ)}
           · exact hB
           · exact hnoB p hrest
 
+/-- Helper: splicing an oracle `o₀` on `queriedPrices o₀ prog` with an auxiliary valid oracle `o₁`
+yields a valid oracle whenever `o₀`'s answers on the trace remain valid for the target valuation. -/
+private theorem eval_eq_of_avoids_region
+    {prog : FreeM (DemandQuery (Fin 2)) (Allocation (Fin 2) (Fin 2))}
+    {o₀ : {ι : Type} → DemandQuery (Fin 2) ι → ι}
+    {α β : ℝ}
+    (hvalid_trace : ∀ p ∈ queriedPrices o₀ prog, IsDemand (aliceImpossVal α β) p (o₀ (.demand p)))
+    (hopt : ∀ (oracle : {ι : Type} → DemandQuery (Fin 2) ι → ι),
+      DemandQuery.IsValidOracle (aliceImpossVal α β) oracle →
+      ∀ b : Allocation (Fin 2) (Fin 2),
+        welfare (itemPriceImpossProfile α β) b ≤
+          welfare (itemPriceImpossProfile α β) (prog.eval oracle)) :
+    ∀ b : Allocation (Fin 2) (Fin 2),
+      welfare (itemPriceImpossProfile α β) b ≤
+        welfare (itemPriceImpossProfile α β) (prog.eval o₀) := by
+  classical
+  obtain ⟨o₁, ho₁⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal α β)
+  let o' : {ι : Type} → DemandQuery (Fin 2) ι → ι := fun
+    | .demand p => if p ∈ queriedPrices o₀ prog then o₀ (.demand p) else o₁ (.demand p)
+  have hvalid' : DemandQuery.IsValidOracle (aliceImpossVal α β) o' := fun p => by
+    dsimp only [o']
+    split_ifs with hp
+    · exact hvalid_trace p hp
+    · exact ho₁ p
+  have heq : prog.eval o₀ = prog.eval o' :=
+    eval_eq_of_oracle_eq_on_queried fun p hp => by simp [o', hp]
+  rw [heq]
+  exact hopt o' hvalid'
+
 /-- **Impossibility of ascending item-price auctions for complementary valuations**
 ([BlumrosenNisan2007], Exercise 11.8, p. 299): no ascending item-price demand-query auction
 (even with full knowledge of Bob's fixed valuation) can output a welfare-maximizing allocation for
@@ -424,75 +453,35 @@ theorem not_exists_ascendingDemandProg_optimal :
               welfare (itemPriceImpossProfile α β) (prog.eval oracle) := by
   rintro ⟨prog, hasc, hopt⟩
   obtain ⟨o₀, ho₀⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal (1 / 2) (1 / 2))
-  have hpw := isAscendingFrom_pairwise o₀ hasc
-  rcases pairwise_le_avoids_quadrant hpw with hnoA | hnoB
-  · -- Never enters region A: Alice's demand on the trace is independent of α ∈ (0, 1).
-    obtain ⟨oLo, hoLo⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal (1 / 4) (1 / 2))
-    obtain ⟨oHi, hoHi⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal (3 / 4) (1 / 2))
-    let oLo' : {ι : Type} → DemandQuery (Fin 2) ι → ι := fun
-      | .demand p => if p ∈ queriedPrices o₀ prog then o₀ (.demand p) else oLo (.demand p)
-    let oHi' : {ι : Type} → DemandQuery (Fin 2) ι → ι := fun
-      | .demand p => if p ∈ queriedPrices o₀ prog then o₀ (.demand p) else oHi (.demand p)
-    have hvalidLo : DemandQuery.IsValidOracle (aliceImpossVal (1 / 4) (1 / 2)) oLo' := by
-      intro p
-      dsimp only [oLo']
-      split_ifs with hp
-      · exact (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by norm_num)
-          (hnoA p hp) (o₀ (.demand p))).1 (ho₀ p)
-      · exact hoLo p
-    have hvalidHi : DemandQuery.IsValidOracle (aliceImpossVal (3 / 4) (1 / 2)) oHi' := by
-      intro p
-      dsimp only [oHi']
-      split_ifs with hp
-      · exact (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by norm_num)
-          (hnoA p hp) (o₀ (.demand p))).1 (ho₀ p)
-      · exact hoHi p
-    have heqLo : prog.eval o₀ = prog.eval oLo' :=
-      eval_eq_of_oracle_eq_on_queried fun p hp => by simp [oLo', hp]
-    have heqHi : prog.eval o₀ = prog.eval oHi' :=
-      eval_eq_of_oracle_eq_on_queried fun p hp => by simp [oHi', hp]
-    have hB : prog.eval oLo' = allocAliceB :=
-      optimal_itemPriceImposs_of_lt (by norm_num) (by norm_num)
-        (hopt (1 / 4) (1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num) oLo' hvalidLo)
-    have hA : prog.eval oHi' = allocAliceA :=
-      optimal_itemPriceImposs_of_gt (by norm_num) (by norm_num)
-        (hopt (3 / 4) (1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num) oHi' hvalidHi)
-    have hAB : allocAliceA = allocAliceB := hA.symm.trans (heqHi.symm.trans (heqLo.trans hB))
-    have h0 : ({0} : Finset (Fin 2)) = {1} := congrArg (fun a => a.bundle 0) hAB
-    exact absurd h0 (by decide)
-  · -- Never enters region B: Alice's demand on the trace is independent of β ∈ (0, 1).
-    obtain ⟨oLo, hoLo⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal (1 / 2) (1 / 4))
-    obtain ⟨oHi, hoHi⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal (1 / 2) (3 / 4))
-    let oLo' : {ι : Type} → DemandQuery (Fin 2) ι → ι := fun
-      | .demand p => if p ∈ queriedPrices o₀ prog then o₀ (.demand p) else oLo (.demand p)
-    let oHi' : {ι : Type} → DemandQuery (Fin 2) ι → ι := fun
-      | .demand p => if p ∈ queriedPrices o₀ prog then o₀ (.demand p) else oHi (.demand p)
-    have hvalidLo : DemandQuery.IsValidOracle (aliceImpossVal (1 / 2) (1 / 4)) oLo' := by
-      intro p
-      dsimp only [oLo']
-      split_ifs with hp
-      · exact (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by norm_num)
-          (hnoB p hp) (o₀ (.demand p))).1 (ho₀ p)
-      · exact hoLo p
-    have hvalidHi : DemandQuery.IsValidOracle (aliceImpossVal (1 / 2) (3 / 4)) oHi' := by
-      intro p
-      dsimp only [oHi']
-      split_ifs with hp
-      · exact (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by norm_num)
-          (hnoB p hp) (o₀ (.demand p))).1 (ho₀ p)
-      · exact hoHi p
-    have heqLo : prog.eval o₀ = prog.eval oLo' :=
-      eval_eq_of_oracle_eq_on_queried fun p hp => by simp [oLo', hp]
-    have heqHi : prog.eval o₀ = prog.eval oHi' :=
-      eval_eq_of_oracle_eq_on_queried fun p hp => by simp [oHi', hp]
-    have hA : prog.eval oLo' = allocAliceA :=
-      optimal_itemPriceImposs_of_gt (by norm_num) (by norm_num)
-        (hopt (1 / 2) (1 / 4) (by norm_num) (by norm_num) (by norm_num) (by norm_num) oLo' hvalidLo)
-    have hB : prog.eval oHi' = allocAliceB :=
-      optimal_itemPriceImposs_of_lt (by norm_num) (by norm_num)
-        (hopt (1 / 2) (3 / 4) (by norm_num) (by norm_num) (by norm_num) (by norm_num) oHi' hvalidHi)
-    have hAB : allocAliceA = allocAliceB := hA.symm.trans (heqLo.symm.trans (heqHi.trans hB))
-    have h0 : ({0} : Finset (Fin 2)) = {1} := congrArg (fun a => a.bundle 0) hAB
-    exact absurd h0 (by decide)
+  have hAB : allocAliceA = allocAliceB := by
+    rcases pairwise_le_avoids_quadrant (isAscendingFrom_pairwise o₀ hasc) with hnoA | hnoB
+    · have hB : prog.eval o₀ = allocAliceB :=
+        optimal_itemPriceImposs_of_lt (by norm_num) (by norm_num)
+          (eval_eq_of_avoids_region
+            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by norm_num)
+              (hnoA p hp) (o₀ (.demand p))).1 (ho₀ p))
+            (hopt (1 / 4) (1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num)))
+      have hA : prog.eval o₀ = allocAliceA :=
+        optimal_itemPriceImposs_of_gt (by norm_num) (by norm_num)
+          (eval_eq_of_avoids_region
+            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by norm_num)
+              (hnoA p hp) (o₀ (.demand p))).1 (ho₀ p))
+            (hopt (3 / 4) (1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num)))
+      exact hA.symm.trans hB
+    · have hA : prog.eval o₀ = allocAliceA :=
+        optimal_itemPriceImposs_of_gt (by norm_num) (by norm_num)
+          (eval_eq_of_avoids_region
+            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by norm_num)
+              (hnoB p hp) (o₀ (.demand p))).1 (ho₀ p))
+            (hopt (1 / 2) (1 / 4) (by norm_num) (by norm_num) (by norm_num) (by norm_num)))
+      have hB : prog.eval o₀ = allocAliceB :=
+        optimal_itemPriceImposs_of_lt (by norm_num) (by norm_num)
+          (eval_eq_of_avoids_region
+            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by norm_num)
+              (hnoB p hp) (o₀ (.demand p))).1 (ho₀ p))
+            (hopt (1 / 2) (3 / 4) (by norm_num) (by norm_num) (by norm_num) (by norm_num)))
+      exact hA.symm.trans hB
+  have h0 : ({0} : Finset (Fin 2)) = {1} := congrArg (fun a => a.bundle 0) hAB
+  exact absurd h0 (by decide)
 
 end Cslib.GameTheory.CombinatorialAuction

@@ -19,9 +19,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Greedy set-cover procurement mechanism for single-minded suppliers
 
-This module formalizes Exercise 11.9(b) of [BlumrosenNisan2007] (p. 299), building directly on the
-weighted set-cover greedy algorithm in `Cslib.Algorithms.Lean.SetCover` (which covers part (a),
-the `(1 + log m)`-approximation bound) and the procurement mechanism framework in
+This module formalizes the mechanism-design and approximation step of Exercise 11.9(b) of
+[BlumrosenNisan2007] (Chapter 11, p. 299); it is **not** a machine-level polynomial-time theorem
+(the polynomial-time clause of Exercise 11.9(b) remains open under issue `#7789`). It builds
+directly on the weighted set-cover greedy algorithm in `Cslib.Algorithms.Lean.SetCover` (which
+covers part (a), the `(1 + log m)`-approximation bound) and the procurement mechanism framework in
 `Cslib.GameTheory.Mechanism.Frugality`.
 
 ## Precision notes on the printed source
@@ -36,8 +38,7 @@ the `(1 + log m)`-approximation bound) and the procurement mechanism framework i
    `IsMonopolyFree (setCoverFamily S U)` (every `N \ {i}` still covers `U`), every winning
    supplier has a finite, explicitly computable critical payment `greedyCriticalValue`.
 3. **No machine-level running-time claim:** the greedy allocation and critical-payment rules are
-   pure Lean functions; the polynomial-time clause of Exercise 11.9(b) remains open under issue
-   `#7789`.
+   pure Lean functions; machine polynomial-time complexity remains open under issue `#7789`.
 
 ## Main definitions
 
@@ -332,7 +333,7 @@ variable {N M : Type*} [DecidableEq N] [DecidableEq M]
 p. 299): if candidate `i` is selected by `SetCover.greedyLoop`, then weakly decreasing `i`'s cost
 (while keeping it nonnegative) and weakly enlarging `i`'s bundle `S i ⊆ S'` preserves `i`'s
 selection. -/
-theorem mem_greedyLoop_of_le_of_subset {S : N → Finset M} {w : N → ℝ} {J : List N}
+private theorem mem_greedyLoop_of_le_of_subset {S : N → Finset M} {w : N → ℝ} {J : List N}
     (hnd : J.Nodup) {i : N} {S' : Finset M} {c' : ℝ}
     (hc' : 0 ≤ c') (hle : c' ≤ w i) (hsub : S i ⊆ S') :
     ∀ {k : ℕ} {R : Finset M},
@@ -460,8 +461,8 @@ greedy run without `i` in some round before all of `S i` is covered. -/
   greedyCriticalValueLoop S w J i U.card U
 
 /-- `greedyCriticalValueLoop` does not depend on supplier `i`'s own cost bid `w i`. -/
-theorem greedyCriticalValueLoop_update_cost (S : N → Finset M) (w : N → ℝ) (J : List N) (i : N)
-    (z : ℝ) :
+private theorem greedyCriticalValueLoop_update_cost (S : N → Finset M) (w : N → ℝ) (J : List N)
+    (i : N) (z : ℝ) :
     ∀ k R, greedyCriticalValueLoop S (Function.update w i z) J i k R =
       greedyCriticalValueLoop S w J i k R := by
   intro k
@@ -485,7 +486,7 @@ theorem greedyCriticalValue_update_cost (S : N → Finset M) (w : N → ℝ) (J 
   greedyCriticalValueLoop_update_cost S w J i z U.card U
 
 /-- `greedyCriticalValueLoop` is nonnegative whenever all other candidates have nonnegative cost. -/
-theorem greedyCriticalValueLoop_nonneg {S : N → Finset M} {w : N → ℝ} {J : List N} {i : N}
+private theorem greedyCriticalValueLoop_nonneg {S : N → Finset M} {w : N → ℝ} {J : List N} {i : N}
     (hw : ∀ j ∈ J, j ≠ i → 0 ≤ w j) :
     ∀ k R, 0 ≤ greedyCriticalValueLoop S w J i k R := by
   intro k
@@ -512,7 +513,8 @@ theorem greedyCriticalValue_nonneg {S : N → Finset M} {w : N → ℝ} {J : Lis
   greedyCriticalValueLoop_nonneg hw U.card U
 
 /-- `greedyCriticalValueLoop` is monotone in supplier `i`'s declared bundle `S i`. -/
-theorem greedyCriticalValueLoop_mono_bundle {S : N → Finset M} {w : N → ℝ} {J : List N} {i : N}
+private theorem greedyCriticalValueLoop_mono_bundle {S : N → Finset M} {w : N → ℝ} {J : List N}
+    {i : N}
     (hw : ∀ j ∈ J, j ≠ i → 0 ≤ w j) {S' : Finset M} (hsub : S' ⊆ S i) :
     ∀ k R, greedyCriticalValueLoop (Function.update S i S') w J i k R ≤
       greedyCriticalValueLoop S w J i k R := by
@@ -614,10 +616,9 @@ private theorem bestSet_update_eq_of_gt {S : N → Finset M} {w : N → ℝ} {J 
     linarith [hgt hiR]
   · exact h_eq.trans hbest
 
-/-- **Below-threshold winning** ([BlumrosenNisan2007], Exercise 11.9(b), p. 299): if `0 ≤ z` and
-`z < greedyCriticalValueLoop S w J i k R`, then supplier `i` is selected by `greedyLoop` at bid
-`z`. -/
-theorem mem_greedyLoop_of_lt_greedyCriticalValueLoop {S : N → Finset M} {w : N → ℝ} {J : List N}
+/-- Below-threshold winning for `greedyLoop`. -/
+private theorem mem_greedyLoop_of_lt_greedyCriticalValueLoop {S : N → Finset M} {w : N → ℝ}
+    {J : List N}
     {i : N} (hiJ : i ∈ J) {z : ℝ} (hz : 0 ≤ z) :
     ∀ {k : ℕ} {R : Finset M},
       z < greedyCriticalValueLoop S w J i k R →
@@ -652,10 +653,9 @@ theorem mem_greedyLoop_of_lt_greedyCriticalValueLoop {S : N → Finset M} {w : N
         · rw [h_eq.trans hno]
           exact List.mem_cons_of_mem j (ih hlt_later)
 
-/-- **Above-threshold losing** ([BlumrosenNisan2007], Exercise 11.9(b), p. 299): if the other
-candidates `J \ {i}` cover `R` within `k` rounds (`R.card ≤ k`) and
-`greedyCriticalValueLoop S w J i k R < z`, then supplier `i` is not selected at bid `z`. -/
-theorem notMem_greedyLoop_of_greedyCriticalValueLoop_lt {S : N → Finset M} {w : N → ℝ} {J : List N}
+/-- Above-threshold losing for `greedyLoop`. -/
+private theorem notMem_greedyLoop_of_greedyCriticalValueLoop_lt {S : N → Finset M} {w : N → ℝ}
+    {J : List N}
     {i : N} {z : ℝ} :
     ∀ {k : ℕ} {R : Finset M},
       R.card ≤ k →

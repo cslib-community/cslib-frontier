@@ -21,13 +21,12 @@ import Mathlib.Tactic.NormNum
 Non-vacuous client examples and boundary witnesses for:
 
 * `CslibFrontier.Algorithms.Lean.CombinatorialAuction.DynamicProgramming`
-  ([BlumrosenNisan2007], Exercises 11.1–11.2, p. 298):
+  ([BlumrosenNisan2007], Exercises 11.1–11.2, p. 298, optimality steps):
   - interval-bidder DP picking `{0, 2}` (welfare `7`) over overlapping bidder `1` (welfare `6`),
     plus a negative-value bid that the DP skips;
-  - subset DP on 2 bidders and 2 items with complementary valuations, exact transition count
-    `2 * 3 ^ 2 = 18 ≤ (2 * 2 ^ 2) ^ 2 = 64`.
+  - subset DP on 2 bidders and 2 items with complementary valuations.
 * `CslibFrontier.Algorithms.Lean.CombinatorialAuction.SingleMindedProcurement`
-  ([BlumrosenNisan2007], Exercise 11.9(b), p. 299):
+  ([BlumrosenNisan2007], Exercise 11.9(b), p. 299, mechanism-design and approximation step):
   - a monopoly-free 3-supplier, 2-item procurement instance verifying `IsMonopolyFree`,
     `greedyCriticalValue`, exact critical payment vs. `sSup` of winning bids, DSIC/IR,
     bundle-and-cost monotonicity, and `(1 + log 2)` approximation;
@@ -37,7 +36,9 @@ Non-vacuous client examples and boundary witnesses for:
   ([BlumrosenNisan2007], Exercise 11.8, p. 299):
   - optimal allocation switching between `allocAliceA` and `allocAliceB` across `α > β` vs. `α < β`;
   - concrete ascending demand-query witness checking `IsAscendingDemandProg` nonvacuity, alongside
-    a non-ascending (non-monotone) 2-query program that separates `(3/4, 1/4)` from `(1/4, 3/4)`.
+    a genuinely 2-query non-ascending contrast program `nonAscendingProbe` querying `(3/8, 15/8)`
+    then `(15/8, 3/8)` that fails `IsAscendingDemandProg` and separates `(1/2, 1/4)` from both
+    `(1/2, 3/4)` and `(1/4, 1/2)`.
 -/
 
 set_option linter.privateModule false
@@ -82,18 +83,7 @@ example :
     IsCompatible (fun i => (sampleIntervals i).toSingleMindedBid) (intervalDP sampleIntervals) :=
   intervalDP_isCompatible sampleIntervals
 
-/-! ### Exercise 11.2: Subset DP & `n * 3 ^ m` transition count -/
-
-example : subsetDPTransitionCount 2 (Fin 2) = 18 := by
-  rw [subsetDPTransitionCount_eq]
-  norm_num
-
-example : subsetDPTransitionCount 3 (Fin 4) = 243 := by
-  rw [subsetDPTransitionCount_eq]
-  norm_num
-
-example : subsetDPTransitionCount 2 (Fin 2) ≤ (2 * 2 ^ Fintype.card (Fin 2)) ^ 2 :=
-  subsetDPTransitionCount_le_sq_tableSize 2 (Fin 2)
+/-! ### Exercise 11.2: Subset DP optimality -/
 
 example : 2 + (3 / 4 : ℝ) ≤
     welfare (itemPriceImpossProfile (3 / 4) (1 / 4))
@@ -239,44 +229,106 @@ example : IsAscendingDemandProg sampleAscendingProg := by
   rw [← hq]
   fin_cases j <;> norm_num
 
-/-- Contrast witness: dropping the ascending requirement allows a non-monotone program querying
-`(1 / 2, 3 / 2)` then `(3 / 2, 1 / 2)` (which violates `IsAscendingDemandProg`) to separate
-`(3 / 4, 1 / 4)` from `(1 / 4, 3 / 4)`. -/
+/-- Contrast witness: dropping the ascending requirement allows a genuine 2-query non-monotone
+program querying `(3 / 8, 15 / 8)` (Region A) and then `(15 / 8, 3 / 8)` (Region B). -/
 private noncomputable def nonAscendingProbe :
     FreeM (DemandQuery (Fin 2)) (Allocation (Fin 2) (Fin 2)) :=
-  FreeM.liftBind (.demand ![1 / 2, 3 / 2]) fun S₁ =>
-    if S₁ = {0} then .pure allocAliceA else .pure allocAliceB
+  FreeM.liftBind (.demand ![3 / 8, 15 / 8]) fun S₁ =>
+    FreeM.liftBind (.demand ![15 / 8, 3 / 8]) fun S₂ =>
+      if S₁ = {0} ∧ S₂ = ∅ then .pure allocAliceA else .pure allocAliceB
 
-example : ¬ IsAscendingDemandProg
-    (FreeM.liftBind (.demand ![1 / 2, 3 / 2]) fun _ =>
-      FreeM.liftBind (.demand ![3 / 2, 1 / 2]) fun _ => .pure allocAliceA) := by
+/-- `nonAscendingProbe` itself violates `IsAscendingDemandProg` because item `1`'s price drops
+from `15 / 8` to `3 / 8`. -/
+example : ¬ IsAscendingDemandProg nonAscendingProbe := by
   rintro ⟨_, hnext⟩
   have hle := (hnext ∅).1 _ rfl 1
   norm_num at hle
 
-/-- At `(1 / 2, 3 / 2)`, Alice with `(α, β) = (3 / 4, 1 / 4)` uniquely demands `{0}`, so
-`nonAscendingProbe` outputs `allocAliceA`. -/
+private theorem finset_fin2_dichotomy (S : Finset (Fin 2)) :
+    S = ∅ ∨ S = {0} ∨ S = {1} ∨ S = Finset.univ := by
+  by_cases ha : (0 : Fin 2) ∈ S <;> by_cases hb : (1 : Fin 2) ∈ S
+  · right; right; right; ext x; fin_cases x <;> simp [ha, hb]
+  · right; left; ext x; fin_cases x <;> simp [ha, hb]
+  · right; right; left; ext x; fin_cases x <;> simp [ha, hb]
+  · left; ext x; fin_cases x <;> simp [ha, hb]
+
+private theorem demand_probeA_of_gt {α β : ℝ} (hα : 3 / 8 < α) (hβ : β < 1)
+    {S : Finset (Fin 2)} (hdem : IsDemand (aliceImpossVal α β) ![3 / 8, 15 / 8] S) :
+    S = {0} := by
+  have h0 := hdem {0}
+  rcases finset_fin2_dichotomy S with rfl | rfl | rfl | rfl
+  · simp at h0; linarith
+  · rfl
+  · simp at h0; linarith
+  · simp [Fin.sum_univ_two] at h0; linarith
+
+private theorem demand_probeA_of_lt {α β : ℝ} (hα : α < 3 / 8) (hβ : β < 1)
+    {S : Finset (Fin 2)} (hdem : IsDemand (aliceImpossVal α β) ![3 / 8, 15 / 8] S) :
+    S = ∅ := by
+  have h0 := hdem ∅
+  rcases finset_fin2_dichotomy S with rfl | rfl | rfl | rfl
+  · rfl
+  · simp at h0; linarith
+  · simp at h0; linarith
+  · simp [Fin.sum_univ_two] at h0; linarith
+
+private theorem demand_probeB_of_gt {α β : ℝ} (hα : α < 1) (hβ : 3 / 8 < β)
+    {S : Finset (Fin 2)} (hdem : IsDemand (aliceImpossVal α β) ![15 / 8, 3 / 8] S) :
+    S = {1} := by
+  have h0 := hdem {1}
+  rcases finset_fin2_dichotomy S with rfl | rfl | rfl | rfl
+  · simp at h0; linarith
+  · simp at h0; linarith
+  · rfl
+  · simp [Fin.sum_univ_two] at h0; linarith
+
+private theorem demand_probeB_of_lt {α β : ℝ} (hα : α < 1) (hβ : β < 3 / 8)
+    {S : Finset (Fin 2)} (hdem : IsDemand (aliceImpossVal α β) ![15 / 8, 3 / 8] S) :
+    S = ∅ := by
+  have h0 := hdem ∅
+  rcases finset_fin2_dichotomy S with rfl | rfl | rfl | rfl
+  · rfl
+  · simp at h0; linarith
+  · simp at h0; linarith
+  · simp [Fin.sum_univ_two] at h0; linarith
+
+/-- On `(1 / 2, 1 / 4)`, `nonAscendingProbe` receives `S₁ = {0}` and `S₂ = ∅`, outputting the
+optimal allocation `allocAliceA`. -/
 example (o : {ι : Type} → DemandQuery (Fin 2) ι → ι)
-    (ho : DemandQuery.IsValidOracle (aliceImpossVal (3 / 4) (1 / 4)) o) :
+    (ho : DemandQuery.IsValidOracle (aliceImpossVal (1 / 2) (1 / 4)) o) :
     nonAscendingProbe.eval o = allocAliceA := by
-  set p : Fin 2 → ℝ := ![1 / 2, 3 / 2]
-  set S : Finset (Fin 2) := o (.demand p)
-  have h0 : aliceImpossVal (3 / 4) (1 / 4) {0} - ∑ j ∈ ({0} : Finset (Fin 2)), p j ≤
-      aliceImpossVal (3 / 4) (1 / 4) S - ∑ j ∈ S, p j := ho p {0}
-  have hcases : S = ∅ ∨ S = {0} ∨ S = {1} ∨ S = Finset.univ := by
-    by_cases ha : (0 : Fin 2) ∈ S <;> by_cases hb : (1 : Fin 2) ∈ S
-    · right; right; right; ext x; fin_cases x <;> simp [ha, hb]
-    · right; left; ext x; fin_cases x <;> simp [ha, hb]
-    · right; right; left; ext x; fin_cases x <;> simp [ha, hb]
-    · left; ext x; fin_cases x <;> simp [ha, hb]
-  have hS : S = {0} := by
-    rcases hcases with h | h | h | h
-    · rw [h] at h0; simp [p] at h0; linarith
-    · exact h
-    · rw [h] at h0; simp [p] at h0; linarith
-    · rw [h] at h0; simp [p, Fin.sum_univ_two] at h0; linarith
-  simp only [nonAscendingProbe]
-  change (if S = {0} then FreeM.pure allocAliceA else FreeM.pure allocAliceB).eval o = allocAliceA
-  simp [hS]
+  have h1 : o (.demand ![3 / 8, 15 / 8]) = {0} :=
+    demand_probeA_of_gt (by norm_num) (by norm_num) (ho _)
+  have h2 : o (.demand ![15 / 8, 3 / 8]) = ∅ :=
+    demand_probeB_of_lt (by norm_num) (by norm_num) (ho _)
+  change (if o (.demand ![3 / 8, 15 / 8]) = {0} ∧ o (.demand ![15 / 8, 3 / 8]) = ∅ then
+    FreeM.pure allocAliceA else FreeM.pure allocAliceB).eval o = allocAliceA
+  simp [h1, h2]
+
+/-- Varying only `β` to `(1 / 2, 3 / 4)`, `nonAscendingProbe` receives `S₁ = {0}` and `S₂ = {1}`,
+outputting the optimal allocation `allocAliceB`. -/
+example (o : {ι : Type} → DemandQuery (Fin 2) ι → ι)
+    (ho : DemandQuery.IsValidOracle (aliceImpossVal (1 / 2) (3 / 4)) o) :
+    nonAscendingProbe.eval o = allocAliceB := by
+  have h1 : o (.demand ![3 / 8, 15 / 8]) = {0} :=
+    demand_probeA_of_gt (by norm_num) (by norm_num) (ho _)
+  have h2 : o (.demand ![15 / 8, 3 / 8]) = {1} :=
+    demand_probeB_of_gt (by norm_num) (by norm_num) (ho _)
+  change (if o (.demand ![3 / 8, 15 / 8]) = {0} ∧ o (.demand ![15 / 8, 3 / 8]) = ∅ then
+    FreeM.pure allocAliceA else FreeM.pure allocAliceB).eval o = allocAliceB
+  simp [h1, h2]
+
+/-- On `(1 / 4, 1 / 2)`, `nonAscendingProbe` receives `S₁ = ∅` and `S₂ = {1}`, outputting the
+optimal allocation `allocAliceB`. -/
+example (o : {ι : Type} → DemandQuery (Fin 2) ι → ι)
+    (ho : DemandQuery.IsValidOracle (aliceImpossVal (1 / 4) (1 / 2)) o) :
+    nonAscendingProbe.eval o = allocAliceB := by
+  have h1 : o (.demand ![3 / 8, 15 / 8]) = ∅ :=
+    demand_probeA_of_lt (by norm_num) (by norm_num) (ho _)
+  have h2 : o (.demand ![15 / 8, 3 / 8]) = {1} :=
+    demand_probeB_of_gt (by norm_num) (by norm_num) (ho _)
+  change (if o (.demand ![3 / 8, 15 / 8]) = {0} ∧ o (.demand ![15 / 8, 3 / 8]) = ∅ then
+    FreeM.pure allocAliceA else FreeM.pure allocAliceB).eval o = allocAliceB
+  simp [h1, h2]
 
 end CslibFrontierTests.GameTheory.CombinatorialAuctionExercises

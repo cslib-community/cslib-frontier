@@ -16,60 +16,47 @@ import Mathlib.Data.Finset.Interval
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
-# Dynamic programming for combinatorial auction winner determination
+# Dynamic programming optimality steps for combinatorial auction winner determination
 
-This module formalizes two exact dynamic-programming algorithms for winner determination in
-combinatorial auctions from [BlumrosenNisan2007], Chapter 11, Exercises 11.1 and 11.2 (p. 298):
+This module formalizes the exact algorithmic optimality steps of Exercises 11.1 and 11.2 of
+[BlumrosenNisan2007] (Chapter 11, p. 298); it is **not** a machine-level polynomial-time theorem
+(the polynomial-time clauses of Exercises 11.1 and 11.2 remain open under issue `#7789`).
 
-1. **Single-minded interval bidders (Exercise 11.1, p. 298; cf. §11.2.1, p. 272):**
+1. **Single-minded interval bidders (optimality step of Exercise 11.1, p. 298; cf. §11.2.1,
+   p. 272):**
    when `m` items are linearly ordered as `Fin m` and each single-minded bidder `i : N` desires a
    nonempty consecutive interval `Finset.Icc lo hi` (`lo ≤ hi`) with value `value : ℝ`
    (`IntervalBid m`), dynamic programming over prefixes `{0, ..., t - 1}` (`intervalDP`) returns a
    compatible (`SingleMinded.IsCompatible`) set of winning bidders maximizing total social welfare
-   `∑ i ∈ W, (b i).value` (`intervalDP_isCompatible`, `sum_le_intervalDP`). The table has `m + 1`
-   prefix states and inspects each bidder once (at its right endpoint `hi`).
-2. **Explicit-vector combinatorial auctions (Exercise 11.2, p. 298):**
+   `∑ i ∈ W, (b i).value` (`intervalDP_isCompatible`, `sum_le_intervalDP`).
+2. **Explicit-vector combinatorial auctions (optimality step of Exercise 11.2, p. 298):**
    for `n` bidders (`Fin n`) and a finite item set `M` with arbitrary real valuations
-   `v : Fin n → Finset M → ℝ` (explicitly indexed by all subsets `S : Finset M`), subset dynamic
-   programming (`subsetDP`) computes an `Allocation (Fin n) M` maximizing social welfare
-   `CombinatorialAuction.welfare v a` (`welfare_le_subsetDP`, requiring neither monotonicity nor
-   normalization). Across `n` bidders, the number of subproblem transitions `(k, S, T)` with
-   `T ⊆ S ⊆ Finset.univ` is exactly `n * 3 ^ Fintype.card M` (`subsetDPTransitionCount_eq`),
-   which is at most `(n * 2 ^ Fintype.card M) ^ 2` (`subsetDPTransitionCount_le_sq_tableSize`).
-
-No machine-level running-time theorem (Word-RAM or Turing machine polynomial time) is certified in
-this module; the polynomial-time clauses of Exercises 11.1–11.2 remain open under issue `#7789`.
+   `v : Fin n → Finset M → ℝ`, subset dynamic programming (`subsetDPAllocation`) computes an
+   `Allocation (Fin n) M` maximizing social welfare `CombinatorialAuction.welfare v a`
+   (`welfare_le_subsetDP`, requiring neither monotonicity nor normalization).
 
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.CombinatorialAuction.IntervalBid`: a single-minded bid for a nonempty
   contiguous interval `Finset.Icc lo hi` of items in `Fin m` ([BlumrosenNisan2007], Exercise 11.1,
   p. 298).
-* `Cslib.Algorithms.Lean.CombinatorialAuction.intervalDPTable`,
-  `Cslib.Algorithms.Lean.CombinatorialAuction.intervalDP`: prefix dynamic program for single-minded
+* `Cslib.Algorithms.Lean.CombinatorialAuction.intervalDP`: prefix dynamic program for single-minded
   interval bidders.
-* `Cslib.Algorithms.Lean.CombinatorialAuction.subsetDP`,
-  `Cslib.Algorithms.Lean.CombinatorialAuction.subsetDPAllocation`: subset dynamic program over
+* `Cslib.Algorithms.Lean.CombinatorialAuction.subsetDPAllocation`: subset dynamic program over
   prefixes of bidders and available item subsets ([BlumrosenNisan2007], Exercise 11.2, p. 298).
-* `Cslib.Algorithms.Lean.CombinatorialAuction.subsetDPTransitionCount`: exact number of `(k, S, T)`
-  subproblem transitions with `T ⊆ S`.
 
 ## Main results
 
 * `Cslib.Algorithms.Lean.CombinatorialAuction.intervalDP_isCompatible`,
   `Cslib.Algorithms.Lean.CombinatorialAuction.sum_le_intervalDP`: feasibility and optimality of
-  `intervalDP` over all compatible winner sets (Exercise 11.1).
+  `intervalDP` over all compatible winner sets (optimality step of Exercise 11.1; polynomial time
+  open under `#7789`).
 * `Cslib.Algorithms.Lean.CombinatorialAuction.welfare_le_subsetDP`: optimality of
-  `subsetDPAllocation` over all `Allocation (Fin n) M` (Exercise 11.2).
-* `Cslib.Algorithms.Lean.CombinatorialAuction.subsetDPTransitionCount_eq`,
-  `Cslib.Algorithms.Lean.CombinatorialAuction.subsetDPTransitionCount_le_sq_tableSize`: exact
-  `n * 3 ^ |M|` transition count and quadratic bound in the explicit input table size `n * 2 ^ |M|`
-  (Exercise 11.2).
+  `subsetDPAllocation` over all `Allocation (Fin n) M` (optimality step of Exercise 11.2;
+  polynomial time open under `#7789`).
 
 ## References
 
@@ -134,7 +121,7 @@ end IntervalBid
 variable {N : Type*} {m : ℕ}
 
 /-- Total value of a winner set `W` under interval-bid profile `b`. -/
-@[expose] def intervalWelfare (b : N → IntervalBid m) (W : Finset N) : ℝ :=
+private def intervalWelfare (b : N → IntervalBid m) (W : Finset N) : ℝ :=
   ∑ i ∈ W, (b i).value
 
 /-- Choose the candidate winner set in `cands` maximizing `intervalWelfare b`, preferring `base` on
@@ -190,7 +177,7 @@ private theorem pickBestWinnerSet_spec (b : N → IntervalBid m)
 ([BlumrosenNisan2007], Exercise 11.1, p. 298). For each prefix length `t : ℕ`, `intervalDPTable b t`
 is a list of length `t + 1` whose `r`-th entry (`r ≤ t`) is an optimal compatible winner set among
 bidders whose intervals lie inside `{0, ..., r - 1}` (`(b i).hi.val < r`). -/
-noncomputable def intervalDPTable [Fintype N] [DecidableEq N]
+private noncomputable def intervalDPTable [Fintype N] [DecidableEq N]
     (b : N → IntervalBid m) : ℕ → List (Finset N)
   | 0 => [∅]
   | t + 1 =>
@@ -354,7 +341,7 @@ variable {M : Type*}
 
 /-- Social welfare of a raw bundle assignment `f : Fin n → Finset M` restricted to the first `k`
 bidders (`i.val < k`). -/
-@[expose] def partialWelfare {n : ℕ} (k : ℕ) (v : Fin n → Finset M → ℝ)
+private def partialWelfare {n : ℕ} (k : ℕ) (v : Fin n → Finset M → ℝ)
     (f : Fin n → Finset M) : ℝ :=
   ∑ i : Fin n with i.val < k, v i (f i)
 
@@ -435,10 +422,10 @@ private theorem score_le_argmaxSubset (S : Finset M) (score : Finset M → ℝ)
         · exact ih base hrest
   exact hmem_le _ ∅ (Finset.mem_toList.mpr (Finset.mem_powerset.mpr hTS))
 
-/-- **Subset dynamic program** ([BlumrosenNisan2007], Exercise 11.2, p. 298): for `k ≤ n` and an
+/-- Subset dynamic program ([BlumrosenNisan2007], Exercise 11.2, p. 298): for `k ≤ n` and an
 available item subset `S`, computes a bundle assignment `Fin n → Finset M` on the first `k`
 bidders maximizing `partialWelfare k v` over all pairwise-disjoint assignments inside `S`. -/
-noncomputable def subsetDP [DecidableEq M] {n : ℕ} (v : Fin n → Finset M → ℝ) :
+private noncomputable def subsetDP [DecidableEq M] {n : ℕ} (v : Fin n → Finset M → ℝ) :
     (k : ℕ) → k ≤ n → Finset M → (Fin n → Finset M)
   | 0, _, _ => fun _ => ∅
   | k + 1, hk, S =>
@@ -555,70 +542,6 @@ theorem welfare_le_subsetDP [DecidableEq M] [Fintype M] {n : ℕ} (v : Fin n →
   exact hopt a.bundle
     (fun _ _ => Finset.subset_univ _)
     (fun _ _ _ _ hij => a.disjoint hij)
-
-/-- Exact count of subproblem transitions `(k, S, T)` with `k < n` and `T ⊆ S ⊆ Finset.univ`
-examined by the subset dynamic program of [BlumrosenNisan2007], Exercise 11.2 (p. 298). -/
-@[expose] def subsetDPTransitionCount (n : ℕ) (M : Type*) [Fintype M] : ℕ :=
-  n * ∑ S : Finset M, S.powerset.card
-
-/-- **Exact `n * 3 ^ |M|` transition count** ([BlumrosenNisan2007], Exercise 11.2, p. 298):
-summing `|2^S| = 2^|S|` over all `S ⊆ M` yields `3 ^ |M|` transitions per bidder, hence
-`n * 3 ^ |M|` transitions in total. -/
-theorem subsetDPTransitionCount_eq (n : ℕ) (M : Type*) [Fintype M] :
-    subsetDPTransitionCount n M = n * 3 ^ Fintype.card M := by
-  classical
-  unfold subsetDPTransitionCount
-  congr 1
-  have hpow : ∑ S : Finset M, S.powerset.card = ∑ S : Finset M, 2 ^ S.card :=
-    Finset.sum_congr rfl fun S _ => Finset.card_powerset S
-  rw [hpow]
-  have hgroup : ∑ S : Finset M, 2 ^ S.card =
-      ∑ k ∈ Finset.range (Fintype.card M + 1),
-        (Fintype.card M).choose k * 2 ^ k := by
-    have hpart :
-        ∑ S : Finset M, 2 ^ S.card =
-          ∑ k ∈ Finset.range (Fintype.card M + 1),
-            ∑ S ∈ (Finset.univ : Finset (Finset M)).filter (fun S => S.card = k), 2 ^ S.card := by
-      rw [← Finset.sum_fiberwise_of_maps_to
-        (g := fun S : Finset M => S.card)
-        (t := Finset.range (Fintype.card M + 1))
-        (fun S _ => Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.card_le_univ S)))]
-    rw [hpart]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    calc ∑ S ∈ (Finset.univ : Finset (Finset M)).filter (fun S => S.card = k), 2 ^ S.card
-        = ∑ _S ∈ (Finset.univ : Finset (Finset M)).filter (fun S => S.card = k), 2 ^ k :=
-          Finset.sum_congr rfl fun S hS => by rw [(Finset.mem_filter.mp hS).2]
-      _ = ((Finset.univ : Finset (Finset M)).filter (fun S => S.card = k)).card * 2 ^ k := by
-          rw [Finset.sum_const, smul_eq_mul]
-      _ = (Fintype.card M).choose k * 2 ^ k := by
-          have hcard : ((Finset.univ : Finset (Finset M)).filter (fun S => S.card = k)).card =
-              ((Finset.univ : Finset M).powersetCard k).card := by
-            congr 1
-            ext S
-            simp [Finset.mem_powersetCard]
-          rw [hcard, Finset.card_powersetCard, Finset.card_univ]
-  rw [hgroup]
-  have hbinom : 3 ^ Fintype.card M =
-      ∑ k ∈ Finset.range (Fintype.card M + 1), 2 ^ k * (Fintype.card M).choose k := by
-    simpa [one_pow, mul_one] using add_pow (2 : ℕ) 1 (Fintype.card M)
-  rw [hbinom]
-  refine Finset.sum_congr rfl fun k _ => mul_comm _ _
-
-/-- The subset DP transition count `n * 3 ^ |M|` is at most `(n * 2 ^ |M|) ^ 2`, quadratic in the
-explicit-vector table size `n * 2 ^ |M|` ([BlumrosenNisan2007], Exercise 11.2, p. 298). -/
-theorem subsetDPTransitionCount_le_sq_tableSize (n : ℕ) (M : Type*) [Fintype M] :
-    subsetDPTransitionCount n M ≤ (n * 2 ^ Fintype.card M) ^ 2 := by
-  rw [subsetDPTransitionCount_eq]
-  have h34 : 3 ^ Fintype.card M ≤ 4 ^ Fintype.card M := Nat.pow_le_pow_left (by omega) _
-  have h4 : 4 ^ Fintype.card M = (2 ^ Fintype.card M) ^ 2 := by
-    rw [← pow_mul, mul_comm, pow_mul]
-    norm_num
-  have hn : n ≤ n ^ 2 := by
-    rw [sq]
-    exact Nat.le_mul_self n
-  calc n * 3 ^ Fintype.card M
-      ≤ n ^ 2 * 4 ^ Fintype.card M := Nat.mul_le_mul hn h34
-    _ = (n * 2 ^ Fintype.card M) ^ 2 := by rw [h4, mul_pow]
 
 end SubsetDP
 
