@@ -138,13 +138,6 @@ private theorem fin_pi_apply_eq {m : ℕ} (f : ∀ j : Fin m, (Fin j.val → Boo
   funext t
   exact hv t
 
-private theorem prod_two_pow_eq {m : ℕ} (f : Fin m → ℕ) :
-    (∏ j : Fin m, 2 ^ f j) = 2 ^ ∑ j : Fin m, f j := by
-  induction m with
-  | zero => simp
-  | succ n ih =>
-    rw [Fin.prod_univ_castSucc, Fin.sum_univ_castSucc, ih (fun j => f j.castSucc), pow_add]
-
 /-- Information sets of player `i` in the depth-`L` alternating delayed-information binary game
 ([vonStengel2007], Exercise 3.12, p. 78): a decision depth `depth < L` belonging to player `i`
 (`decide (depth % 2 = 1) = i`) together with the visible prefix of the first `depth - 1` moves
@@ -625,7 +618,7 @@ private theorem card_canonicalPlanTrue (L : ℕ) :
   dsimp only [CanonicalPlanTrue]
   rw [Fintype.card_pi]
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  rw [prod_two_pow_eq, sum_pow_two_fin]
+  rw [Finset.prod_pow_eq_pow_sum, sum_pow_two_fin]
 
 /-- Reconstruct player `true`'s unique reachable visible history of length `2 * j` under pure
 strategy `s` given opponent's first `j` moves `opp : Fin j → Bool`. -/
@@ -638,8 +631,6 @@ private def reachVisTrue {L : ℕ} (s : PureStrategy (DelayedInfoSet L) (Delayed
         ⟨2 * j + 1, by omega, by simp, fun k => prev ⟨k.val, by have := k.isLt; omega⟩⟩
       snocBool (snocBool prev (opp ⟨j, Nat.lt_succ_self j⟩)) (s h_j)
 
-private theorem nat_mul_eq (a b : ℕ) : Nat.mul a b = a * b := rfl
-
 private theorem reachVisTrue_even {L : ℕ}
     (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) :
     ∀ (j : ℕ) (hj : 2 * j ≤ L) (opp : Fin j → Bool) (t : Fin j),
@@ -648,7 +639,7 @@ private theorem reachVisTrue_even {L : ℕ}
   | j + 1, hj, opp, t => by
       rw [reachVisTrue]
       dsimp only [snocBool]
-      simp only [nat_mul_eq]
+      simp only [Nat.mul_eq]
       by_cases ht : t.val < j
       · split_ifs <;> try omega
         exact reachVisTrue_even s j (by omega)
@@ -672,7 +663,7 @@ private theorem reachVisTrue_prefix {L : ℕ}
         have hklt : k.val < 2 * r := k.isLt
         rw [reachVisTrue]
         dsimp only [snocBool]
-        simp only [nat_mul_eq]
+        simp only [Nat.mul_eq]
         split_ifs <;> try omega
         exact reachVisTrue_prefix s j (by omega)
           (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) r hr' k
@@ -688,7 +679,7 @@ private theorem reachVisTrue_odd {L : ℕ} (s : PureStrategy (DelayedInfoSet L) 
   | j + 1, hj, opp, t => by
       rw [reachVisTrue]
       dsimp only [snocBool]
-      simp only [nat_mul_eq]
+      simp only [Nat.mul_eq]
       by_cases ht : t.val < j
       · split_ifs <;> try omega
         exact reachVisTrue_odd s j (by omega)
@@ -866,7 +857,7 @@ private theorem card_canonicalPlanFalse (L' : ℕ) :
   dsimp only [CanonicalPlanFalse]
   rw [Fintype.card_prod, Fintype.card_bool, Fintype.card_pi]
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  rw [prod_two_pow_eq, sum_pow_two_fin, ← pow_succ', Nat.sub_add_cancel hpos]
+  rw [Finset.prod_pow_eq_pow_sum, sum_pow_two_fin, ← pow_succ', Nat.sub_add_cancel hpos]
 
 /-- Reconstruct player `false`'s unique reachable visible history of length `2 * j + 1` (for depth
 `2 * j + 2`) under pure strategy `s` given opponent's first `j` moves `opp : Fin j → Bool`. -/
@@ -889,7 +880,7 @@ private theorem reachVisFalse_zero {L' : ℕ}
   | j + 1, hj, opp => by
       rw [reachVisFalse]
       dsimp only [snocBool]
-      simp only [nat_mul_eq]
+      simp only [Nat.mul_eq]
       split_ifs <;> try omega
       exact reachVisFalse_zero s j (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
 
@@ -901,7 +892,7 @@ private theorem reachVisFalse_odd {L' : ℕ}
   | j + 1, hj, opp, t => by
       rw [reachVisFalse]
       dsimp only [snocBool]
-      simp only [nat_mul_eq]
+      simp only [Nat.mul_eq]
       by_cases ht : t.val < j
       · split_ifs <;> try omega
         exact reachVisFalse_odd s j (by omega)
@@ -926,7 +917,7 @@ private theorem reachVisFalse_prefix {L' : ℕ}
         have hklt : k.val < 2 * r + 1 := k.isLt
         rw [reachVisFalse]
         dsimp only [snocBool]
-        simp only [nat_mul_eq]
+        simp only [Nat.mul_eq]
         split_ifs <;> try omega
         exact reachVisFalse_prefix s j (by omega)
           (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) r hr' k
@@ -943,7 +934,7 @@ private theorem reachVisFalse_even_succ {L' : ℕ}
   | j + 1, hj, opp, t => by
       rw [reachVisFalse]
       dsimp only [snocBool]
-      simp only [nat_mul_eq]
+      simp only [Nat.mul_eq]
       by_cases ht : t.val < j
       · split_ifs <;> try omega
         exact reachVisFalse_even_succ s j (by omega)
