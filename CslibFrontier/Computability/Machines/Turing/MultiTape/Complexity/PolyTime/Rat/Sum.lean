@@ -6,12 +6,13 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+public import CslibFrontier.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -19,56 +20,60 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.BinarySize
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Rat.Basic
+import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Rational decoders, unary rational encodings, and polynomial-time rational list aggregation
+# Rational decoder, unary rational encoding, and polynomial-time rational list aggregation
 
-Total polynomial-time decoders for `encIntBin` and `encRat`, a Garey–Johnson unary numerical
-encoding `encRatUnary` of `ℚ` (for strong `NP`-completeness reductions and pseudo-polynomial-time
-algorithms on rational inputs), and certified multi-tape Turing-machine polynomial-time certificates
-for exact binary rational list summation `List.sum : List ℚ → ℚ` and list extrema.
+A total polynomial-time decoder for `Turing.MultiTapeTM.encRat`, a unary sign-magnitude encoding
+`Turing.MultiTapeTM.encRatUnary` of `ℚ` with polynomial-time unary-to-binary conversion and reduced
+quotient construction, and multi-tape Turing-machine polynomial-time certificates for binary
+rational list summation `List.sum : List ℚ → ℚ` and binary/list extrema over `encRat`.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.Decoder.rat`: total polynomial-time decoder for `encRat`.
+* `Turing.MultiTapeTM.Decoder.rat`: total polynomial-time decoder for `encRat` built from
+  `Decoder.intBin`, `Decoder.nat`, and `Rat.divInt`.
+* `Turing.MultiTapeTM.encRatUnaryData`: raw unary pair layout `((q.num < 0, q.num.natAbs), q.den)`.
 * `Turing.MultiTapeTM.encRatUnary`: unary sign-magnitude numerator and unary denominator encoding
   of `ℚ`.
 
 ## Main results
 
-* `Turing.MultiTapeTM.length_encRatUnary`, `Turing.MultiTapeTM.den_le_length_encRatUnary`: exact
-  encoded bit length and denominator bound for `encRatUnary`.
+* `Turing.MultiTapeTM.length_encRatUnary`, `Turing.MultiTapeTM.den_le_length_encRatUnary`,
+  `Turing.MultiTapeTM.length_encRat_le_encRatUnary`: exact encoded bit length, denominator bound,
+  and binary-vs-unary length comparison for `encRatUnary`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.ratUnary_den`,
   `Turing.MultiTapeTM.ComputableInPolyTime.ratUnary_to_rat`,
   `Turing.MultiTapeTM.ComputableInPolyTime.ratUnary_divNat`,
   `Turing.MultiTapeTM.ComputableInPolyTime.ratUnary_divNat'`: polynomial-time denominator
-  projection, unary-to-binary conversion, and reduced unary quotient formation.
-* `Turing.MultiTapeTM.ComputableInPolyTime.rat_sum`,
-  `Turing.MultiTapeTM.ComputableInPolyTime.rat_sum'`: exact binary rational list summation
-  `List.sum : List ℚ → ℚ` is computable in polynomial time (bounding intermediate unreduced
-  numerator and denominator bit-lengths quadratically in input bit-length).
-* `Turing.MultiTapeTM.ComputableInPolyTime.rat_listMaxD`,
-  `Turing.MultiTapeTM.ComputableInPolyTime.rat_listMinD`: polynomial-time maximum and minimum of a
-  rational list with a fallback value.
+  projection, unary-to-binary conversion, and reduced nonnegative unary quotient formation.
+* `Turing.MultiTapeTM.ComputableInPolyTime.rat_sum`: exact binary rational list summation
+  `List.sum : List ℚ → ℚ` is computable in polynomial time under `encRat`, via common-denominator
+  scaling using `binary_prod` and `intBin_sum`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.rat_max`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.rat_min`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.rat_listMaxD`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.rat_listMinD`: polynomial-time binary and list extrema
+  on `ℚ` under `encRat`.
 -/
 
 public section
 
 namespace Turing.MultiTapeTM
 
-open Cslib Turing.MultiTapeTM.ComputableInPolyTime
+open Turing.MultiTapeTM.ComputableInPolyTime
 
-/-- Total polynomial-time decoder for binary-encoded rationals `encRat`. -/
-def Decoder.rat : Decoder encRat where
+/-- Total polynomial-time decoder for binary-encoded rationals `encRat`. Decodes the framed
+`(ℤ, ℕ)` pair via `Decoder.intBin` and `Decoder.nat` and normalizes with `Rat.divInt`; malformed
+or zero-denominator words still decode totally (with denominator `0` mapping to `0`). -/
+@[expose] def Decoder.rat : Decoder encRat where
   decode w :=
     let p := (Decoder.intBin.pair Decoder.nat).decode w
     Rat.divInt p.1 (p.2 : ℤ)
@@ -81,14 +86,15 @@ def Decoder.rat : Decoder encRat where
     have hp := (Decoder.intBin.pair Decoder.nat).computableInPolyTime
     exact (rat_divInt' hp.fst' (intBin_natCast.comp hp.snd')).exists_degree
 
-/-- Raw unary representation `((q < 0, |q.num|), q.den)` of a rational number `q : ℚ`. -/
+/-- Raw unary rational layout `((isNeg, natAbsNum), den)`: the first component is a framed pair of
+the framed sign bit (`encBool`) and unary numerator magnitude (`encUnary`), framed before the unary
+denominator (`encUnary`). -/
 abbrev encRatUnaryData : (Bool × ℕ) × ℕ ↪ List Bool :=
   encPair (encPair encBool encUnary) encUnary
 
-/-- Garey–Johnson unary numerical encoding of `ℚ`: framed sign bit, unary `|q.num|`, and unary
-`q.den`.
--/
-def encRatUnary : ℚ ↪ List Bool where
+/-- Unary sign-magnitude encoding of `ℚ`: framed sign bit `q.num < 0` and unary numerator
+magnitude `q.num.natAbs`, paired with unary denominator `q.den` via `encRatUnaryData`. -/
+@[expose] def encRatUnary : ℚ ↪ List Bool where
   toFun q := encRatUnaryData ((decide (q.num < 0), q.num.natAbs), q.den)
   inj' q₁ q₂ h := by
     have hp := encRatUnaryData.injective h
@@ -99,8 +105,9 @@ def encRatUnary : ℚ ↪ List Bool where
     exact Rat.ext (by omega) hden
 
 /-- Unfolding of `encRatUnary`. -/
+@[simp]
 theorem encRatUnary_apply (q : ℚ) :
-    encRatUnary q = encRatUnaryData ((decide (q.num < 0), q.num.natAbs), q.den) := by
+    encRatUnary q = encRatUnaryData ((decide (q.num < 0), q.num.natAbs), q.den) :=
   rfl
 
 /-- Exact bit length of `encRatUnary q`. -/
@@ -114,12 +121,10 @@ theorem length_encRatUnary (q : ℚ) :
 theorem den_le_length_encRatUnary (q : ℚ) : q.den ≤ (encRatUnary q).length := by
   rw [length_encRatUnary]; omega
 
-/-- The binary encoding length of `q : ℚ` is linearly bounded by its unary encoding length. -/
+/-- The binary encoding length of `q : ℚ` is at most its unary encoding length. -/
 theorem length_encRat_le_encRatUnary (q : ℚ) :
-    (encRat q).length ≤ 2 * (encRatUnary q).length + 4 := by
-  have hsz : ∀ k : ℕ, k.size ≤ k := by
-    intro k
-    exact Nat.size_le.mpr (Nat.lt_two_pow_self (n := k))
+    (encRat q).length ≤ (encRatUnary q).length := by
+  have hsz : ∀ k : ℕ, k.size ≤ k := fun k => Nat.size_le.mpr (Nat.lt_two_pow_self (n := k))
   have h1 := hsz q.num.natAbs
   have h2 := hsz q.den
   rw [length_encRat, length_encRatUnary]
@@ -151,6 +156,7 @@ theorem ratUnary_to_rat : ComputableInPolyTime (fun q : ℚ => q) encRatUnary en
 
 /-- Forming the reduced nonnegative rational quotient `(a : ℚ) / (b : ℚ)` from two unary natural
 numbers `(a, b)` is computable in polynomial time with output in `encRatUnary`. -/
+@[fun_prop]
 theorem ratUnary_divNat :
     ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 : ℚ) / (p.2 : ℚ))
       (encPair encUnary encUnary) encRatUnary := by
@@ -177,160 +183,114 @@ theorem ratUnary_divNat :
     rw [Rat.divInt_eq_div, Int.cast_natCast, Int.cast_natCast]
   by_cases hb0 : b = 0
   · subst hb0; simp
-  · refine congrArg encRatUnaryData (Prod.ext (Prod.ext (decide_eq_false hnn) ?_) ?_)
-    · have hb0' : (b : ℤ) ≠ 0 := Nat.cast_ne_zero.mpr hb0
-      simp only [beq_iff_eq, hb0, ↓reduceIte, hdiv, Rat.natAbs_num_divInt, Int.natAbs_natCast,
+  · have hb0' : (b : ℤ) ≠ 0 := Nat.cast_ne_zero.mpr hb0
+    refine congrArg encRatUnaryData (Prod.ext (Prod.ext (decide_eq_false hnn) ?_) ?_)
+    · simp only [beq_iff_eq, hb0, ↓reduceIte, hdiv, Rat.natAbs_num_divInt, Int.natAbs_natCast,
         hb0', Nat.min_eq_right (Nat.div_le_self _ _)]
-    · have hb0' : (b : ℤ) ≠ 0 := Nat.cast_ne_zero.mpr hb0
-      simp only [beq_iff_eq, hb0, ↓reduceIte, hdiv, Rat.den_divInt, Int.natAbs_natCast, hb0',
+    · simp only [beq_iff_eq, hb0, ↓reduceIte, hdiv, Rat.den_divInt, Int.natAbs_natCast, hb0',
         Int.gcd, Nat.gcd_comm a b, Nat.min_eq_right (Nat.div_le_self _ _)]
 
 /-- Compositional form of `ratUnary_divNat`. -/
+@[fun_prop]
 theorem ratUnary_divNat' {α : Type} {enc : α ↪ List Bool} {a b : α → ℕ}
     (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary) :
-    ComputableInPolyTime (fun x => (a x : ℚ) / (b x : ℚ)) enc encRatUnary := by
-  exact (ComputableInPolyTime.comp
-    (f := fun p : ℕ × ℕ => (p.1 : ℚ) / (p.2 : ℚ)) (g := fun x => (a x, b x))
-    ratUnary_divNat (ha.prod hb)).of_enc_eq fun _ => rfl
-
-private lemma rat_foldl_add_bounds {M : ℕ} (hM : 1 ≤ M) :
-    ∀ (ys : List ℚ) (acc : ℚ) (k : ℕ),
-      acc.num.natAbs ≤ k * M ^ k → acc.den ≤ M ^ k →
-      (∀ q ∈ ys, q.num.natAbs ≤ M ∧ q.den ≤ M) →
-      let s := ys.foldl (· + ·) acc
-      s.num.natAbs ≤ (k + ys.length) * M ^ (k + ys.length) ∧
-        s.den ≤ M ^ (k + ys.length)
-  | [], _, _, hn, hd, _ => by simpa using ⟨hn, hd⟩
-  | q :: ys, acc, k, hn, hd, hys => by
-    have ⟨hqn, hqd⟩ := hys q List.mem_cons_self
-    have hacc_n : (acc + q).num.natAbs ≤ (k + 1) * M ^ (k + 1) := by
-      calc (acc + q).num.natAbs
-          ≤ acc.num.natAbs * q.den + q.num.natAbs * acc.den := Rat.natAbs_num_add_le acc q
-        _ ≤ (k * M ^ k) * M + M * M ^ k :=
-          Nat.add_le_add (Nat.mul_le_mul hn hqd) (Nat.mul_le_mul hqn hd)
-        _ = (k + 1) * M ^ (k + 1) := by rw [pow_succ]; ring
-    have hacc_d : (acc + q).den ≤ M ^ (k + 1) := by
-      calc (acc + q).den ≤ acc.den * q.den := Rat.den_add_le acc q
-        _ ≤ M ^ k * M := Nat.mul_le_mul hd hqd
-        _ = M ^ (k + 1) := (pow_succ M k).symm
-    have ih := rat_foldl_add_bounds hM ys (acc + q) (k + 1) hacc_n hacc_d
-      (fun r hr => hys r (List.mem_cons_of_mem _ hr))
-    simpa [List.foldl_cons, Nat.add_assoc, Nat.add_comm 1 ys.length] using ih
+    ComputableInPolyTime (fun x => (a x : ℚ) / (b x : ℚ)) enc encRatUnary :=
+  ratUnary_divNat.comp (ha.prod hb)
 
 /-- Exact summation `List.sum : List ℚ → ℚ` of binary-encoded rationals is computable in
 polynomial time on a multi-tape Turing machine. -/
 @[fun_prop]
-theorem rat_sum : ComputableInPolyTime (fun xs : List ℚ => xs.sum) (encList encRat) encRat := by
-  have hfold : ComputableInPolyTime
-      (fun xs : List ℚ => xs.foldl (· + ·) (0 : ℚ)) (encList encRat) encRat := by
-    refine foldl' (encA := encRat) (encL := encList encRat) (encB := encRat)
-      (list := id) (init := fun _ => (0 : ℚ)) (step := (· + ·)) id' (const 0) rat_add
-      (B := fun xs =>
-        let L := (encList encRat xs).length
-        3 * L * L + 2 * L + 9)
-      ((((((PolyBounded.const 3).mul .self).mul .self).add
-        ((PolyBounded.const 2).mul .self)).add (.const 9)))
-      fun xs i _ => ?_
-    dsimp only
-    set L := (encList encRat xs).length
-    have helem : ∀ q ∈ xs.take i, q.num.natAbs ≤ 2 ^ L ∧ q.den ≤ 2 ^ L := fun q hq => by
-      have hqL : (encRat q).length ≤ L :=
-        SizedListEncoding.length_elem_le (encA := encRat) (encL := encList encRat)
-          xs q (List.mem_of_mem_take hq)
-      have hpow : 2 ^ (encRat q).length ≤ 2 ^ L := Nat.pow_le_pow_right (by decide) hqL
-      exact ⟨(natAbs_num_lt_two_pow_length_encRat q).le.trans hpow,
-        (den_lt_two_pow_length_encRat q).le.trans hpow⟩
-    have ⟨hsn, hsd⟩ := rat_foldl_add_bounds (M := 2 ^ L) Nat.one_le_two_pow
-      (xs.take i) 0 0 (by simp) (by simp) helem
-    simp only [zero_add] at hsn hsd
-    have hlen_le : (xs.take i).length ≤ L :=
-      (List.length_take_le' i xs).trans
-        (SizedListEncoding.length_le (encA := encRat) (encL := encList encRat) xs)
-    have hnum_pow : ((xs.take i).foldl (· + ·) 0).num.natAbs < 2 ^ ((L + 1) * L) := by
-      by_cases h0 : (xs.take i).length = 0
-      · rw [List.eq_nil_of_length_eq_zero h0]; simp
-      · have hk_lt : (xs.take i).length < 2 ^ L :=
-          (Nat.lt_two_pow_self (n := (xs.take i).length)).trans_le
-            (Nat.pow_le_pow_right (by decide) hlen_le)
-        calc ((xs.take i).foldl (· + ·) 0).num.natAbs
-            ≤ (xs.take i).length * (2 ^ L) ^ (xs.take i).length := hsn
-          _ < 2 ^ L * (2 ^ L) ^ (xs.take i).length :=
-            Nat.mul_lt_mul_of_pos_right hk_lt (by positivity)
-          _ ≤ 2 ^ L * (2 ^ L) ^ L :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_right Nat.one_le_two_pow hlen_le)
-          _ = 2 ^ ((L + 1) * L) := by rw [← pow_mul, ← pow_add]; congr 1; ring
-    have hden_pow : ((xs.take i).foldl (· + ·) 0).den ≤ 2 ^ (L * L) :=
-      hsd.trans ((Nat.pow_le_pow_right Nat.one_le_two_pow hlen_le).trans_eq (pow_mul 2 L L).symm)
-    have hnum_sz := Nat.size_le.mpr hnum_pow
-    have hden_sz :=
-      Nat.size_le.mpr (hden_pow.trans_lt (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _)))
-    dsimp only [id]
-    rw [length_encRat]
-    linarith
-  exact hfold.of_enc_eq fun _ => congrArg encRat List.sum_eq_foldl
+theorem rat_sum : ComputableInPolyTime List.sum (encList encRat) encRat := by
+  have hD : ComputableInPolyTime (fun xs : List ℚ => (xs.map Rat.den).prod)
+      (encList encRat) encNat :=
+    binary_prod.comp (.map rat_den)
+  have hscale : ComputableInPolyTime
+      (fun p : ℕ × ℚ => p.2.num * ((p.1 / p.2.den : ℕ) : ℤ))
+      (encPair encNat encRat) encIntBin := by
+    fun_prop
+  have hscaled := mapWith hscale hD (id' (encIn := encList encRat))
+  have hnum := intBin_sum.comp hscaled
+  refine (rat_divInt' hnum (intBin_natCast.comp hD)).of_enc_eq fun xs => congrArg encRat ?_
+  set D := (xs.map Rat.den).prod
+  have hDpos : 0 < D := by
+    change 0 < (xs.map Rat.den).prod
+    induction xs with
+    | nil => simp
+    | cons q rest ih => exact Nat.mul_pos q.den_pos ih
+  have hDne : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hDpos.ne'
+  change xs.sum = Rat.divInt ((xs.map fun q => q.num * ((D / q.den : ℕ) : ℤ)).sum) (D : ℤ)
+  rw [Rat.divInt_eq_div, Int.cast_natCast, eq_div_iff hDne]
+  have hsum : ∀ sub : List ℚ, (∀ q ∈ sub, q.den ∣ D) →
+      (((sub.map fun q => q.num * ((D / q.den : ℕ) : ℤ)).sum : ℤ) : ℚ) =
+        sub.sum * (D : ℚ) := by
+    intro sub hsub
+    induction sub with
+    | nil => simp
+    | cons q rest ih =>
+      have hmul : ((D / q.den : ℕ) : ℚ) * (q.den : ℚ) = (D : ℚ) := by
+        exact_mod_cast Nat.div_mul_cancel (hsub q List.mem_cons_self)
+      have hq : (q.num : ℚ) * ((D / q.den : ℕ) : ℚ) = q * (D : ℚ) := by
+        have hdz : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
+        have hqn : q * (q.den : ℚ) = (q.num : ℚ) :=
+          (eq_div_iff hdz).mp (Rat.num_div_den q).symm
+        calc
+          (q.num : ℚ) * ((D / q.den : ℕ) : ℚ)
+              = q * (q.den : ℚ) * ((D / q.den : ℕ) : ℚ) := by rw [hqn]
+          _ = q * (((D / q.den : ℕ) : ℚ) * (q.den : ℚ)) := by ring
+          _ = q * (D : ℚ) := by rw [hmul]
+      simp only [List.map_cons, List.sum_cons, Int.cast_add, Int.cast_mul, Int.cast_natCast]
+      rw [hq, ih fun r hr => hsub r (List.mem_cons_of_mem q hr)]
+      ring
+  exact (hsum xs fun q hq => List.dvd_prod (List.mem_map_of_mem hq)).symm
 
-/-- Compositional rule for `rat_sum`. -/
+/-- Binary maximum on `ℚ` is computable in polynomial time under `encRat`. -/
 @[fun_prop]
-theorem rat_sum' {α : Type} {enc : α ↪ List Bool} {f : α → List ℚ}
-    (hf : ComputableInPolyTime f enc (encList encRat)) :
-    ComputableInPolyTime (fun x => (f x).sum) enc encRat :=
-  rat_sum.comp hf
+theorem rat_max :
+    ComputableInPolyTime (fun p : ℚ × ℚ => max p.1 p.2) (encPair encRat encRat) encRat :=
+  (ite (rat_le' (fst _ _) (snd _ _)) (snd _ _) (fst _ _)).of_enc_eq fun p =>
+    congrArg encRat (by simp only [max_def, decide_eq_true_eq])
+
+/-- Binary minimum on `ℚ` is computable in polynomial time under `encRat`. -/
+@[fun_prop]
+theorem rat_min :
+    ComputableInPolyTime (fun p : ℚ × ℚ => min p.1 p.2) (encPair encRat encRat) encRat :=
+  (ite (rat_le' (fst _ _) (snd _ _)) (fst _ _) (snd _ _)).of_enc_eq fun p =>
+    congrArg encRat (by simp only [min_def, decide_eq_true_eq])
+
+/-- Folding any polynomial-time binary selector that always returns one of its inputs runs in
+polynomial time, since every intermediate accumulator is the seed or an input list element. -/
+private theorem foldl_selector {α : Type} {encA : α ↪ List Bool} {encL : List α ↪ List Bool}
+    [ListEncoding encA encL] [SizedListEncoding encA encL]
+    {sel : α → α → α}
+    (hsel : ComputableInPolyTime (fun p : α × α => sel p.1 p.2) (encPair encA encA) encA)
+    (hchoice : ∀ a b, sel a b = a ∨ sel a b = b) :
+    ComputableInPolyTime (fun p : α × List α => p.2.foldl sel p.1)
+      (encPair encA encL) encA := by
+  refine (foldl_spec (snd encA encL) (fst encA encL) hsel
+    (invariant := fun p _ acc => acc = p.1 ∨ acc ∈ p.2)
+    (fun _ => Or.inl rfl)
+    (fun p consumed acc a hpre hacc => ?_)
+    (size := fun p => (encPair encA encL p).length) .self
+    (fun p _ acc _ hacc => ?_)).1
+  · rcases hchoice acc a with h | h
+    · rwa [h]
+    · rw [h]; exact Or.inr (hpre.subset (by simp))
+  · rcases hacc with rfl | hmem
+    · exact length_le_encPair_left encA encL p
+    · exact (SizedListEncoding.length_elem_le (encA := encA) (encL := encL) p.2 _ hmem).trans
+        (length_le_encPair_right encA encL p)
 
 /-- Computing `xs.foldl max d` on a binary-encoded rational list runs in polynomial time. -/
 theorem rat_listMaxD :
     ComputableInPolyTime (fun p : ℚ × List ℚ => p.2.foldl max p.1)
-      (encPair encRat (encList encRat)) encRat := by
-  have hstep : ComputableInPolyTime (fun p : ℚ × ℚ => max p.1 p.2)
-      (encPair encRat encRat) encRat :=
-    (ite (rat_le' (fst _ _) (snd _ _)) (snd _ _) (fst _ _)).of_enc_eq fun p => by
-      simp only [decide_eq_true_eq]
-      split_ifs with h
-      · rw [max_eq_right h]
-      · rw [max_eq_left (not_le.mp h).le]
-  refine foldl' (snd encRat (encList encRat)) (fst encRat (encList encRat)) hstep
-    (B := fun p => (encPair encRat (encList encRat) p).length) .self fun p i _ => ?_
-  have haux : ∀ (l : List ℚ) (acc : ℚ), acc = p.1 ∨ acc ∈ p.2 →
-      (∀ q ∈ l, q ∈ p.2) → l.foldl max acc = p.1 ∨ l.foldl max acc ∈ p.2 := by
-    intro l; induction l with
-    | nil => intro acc ha _; exact ha
-    | cons x xs ih =>
-      intro acc ha hl
-      refine ih (max acc x) ?_ (fun u hu => hl u (List.mem_cons_of_mem _ hu))
-      rcases max_choice acc x with h1 | h2
-      · rwa [h1]
-      · rw [h2]; exact Or.inr (hl x List.mem_cons_self)
-  rcases haux (p.2.take i) p.1 (Or.inl rfl) (fun q hq => List.mem_of_mem_take hq) with heq | hmem
-  · rw [heq]; simp [encPair_apply, length_frame]; omega
-  · exact (SizedListEncoding.length_elem_le (encA := encRat) (encL := encList encRat)
-      p.2 _ hmem).trans (by simp only [encPair_apply, List.length_append]; omega)
+      (encPair encRat (encList encRat)) encRat :=
+  foldl_selector rat_max max_choice
 
 /-- Computing `xs.foldl min d` on a binary-encoded rational list runs in polynomial time. -/
 theorem rat_listMinD :
     ComputableInPolyTime (fun p : ℚ × List ℚ => p.2.foldl min p.1)
-      (encPair encRat (encList encRat)) encRat := by
-  have hstep : ComputableInPolyTime (fun p : ℚ × ℚ => min p.1 p.2)
-      (encPair encRat encRat) encRat :=
-    (ite (rat_le' (fst _ _) (snd _ _)) (fst _ _) (snd _ _)).of_enc_eq fun p => by
-      simp only [decide_eq_true_eq]
-      split_ifs with h
-      · rw [min_eq_left h]
-      · rw [min_eq_right (not_le.mp h).le]
-  refine foldl' (snd encRat (encList encRat)) (fst encRat (encList encRat)) hstep
-    (B := fun p => (encPair encRat (encList encRat) p).length) .self fun p i _ => ?_
-  have haux : ∀ (l : List ℚ) (acc : ℚ), acc = p.1 ∨ acc ∈ p.2 →
-      (∀ q ∈ l, q ∈ p.2) → l.foldl min acc = p.1 ∨ l.foldl min acc ∈ p.2 := by
-    intro l; induction l with
-    | nil => intro acc ha _; exact ha
-    | cons x xs ih =>
-      intro acc ha hl
-      refine ih (min acc x) ?_ (fun u hu => hl u (List.mem_cons_of_mem _ hu))
-      rcases min_choice acc x with h1 | h2
-      · rwa [h1]
-      · rw [h2]; exact Or.inr (hl x List.mem_cons_self)
-  rcases haux (p.2.take i) p.1 (Or.inl rfl) (fun q hq => List.mem_of_mem_take hq) with heq | hmem
-  · rw [heq]; simp [encPair_apply, length_frame]; omega
-  · exact (SizedListEncoding.length_elem_le (encA := encRat) (encL := encList encRat)
-      p.2 _ hmem).trans (by simp only [encPair_apply, List.length_append]; omega)
+      (encPair encRat (encList encRat)) encRat :=
+  foldl_selector rat_min min_choice
 
 end ComputableInPolyTime
 
