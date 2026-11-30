@@ -156,13 +156,22 @@ def ratWith (lookup : ℕ → Option (Clause ℕ)) (all : (ℕ → Clause ℕ �
           isTautClause r ||
             propagateWith lookup (r.map Std.Sat.Literal.negate) (rup ++ (rat.lookup n).getD [])
 
+/-- **Two clause enumerations of one database are equal** if each tells whether `f n d` holds for
+every clause `d` that `lookup` gives the number `n`. The RAT and PR checks (`ratWith`, `prWith`)
+read the stored clauses only through such an enumeration, so a checker may substitute its own. -/
+theorem all_eq_of_forall_lookup {lookup : ℕ → Option (Clause ℕ)}
+    {all all' : (ℕ → Clause ℕ → Bool) → Bool}
+    (h : ∀ f, all f = true ↔ ∀ n d, lookup n = some d → f n d = true)
+    (h' : ∀ f, all' f = true ↔ ∀ n d, lookup n = some d → f n d = true) : all = all' :=
+  funext fun f => Bool.eq_iff_iff.2 ((h f).trans (h' f).symm)
+
 /-- The RAT check reads the stored clauses only through what `all` tells about them. -/
 theorem ratWith_congr {lookup : ℕ → Option (Clause ℕ)} {all all' : (ℕ → Clause ℕ → Bool) → Bool}
     (h : ∀ f, all f = true ↔ ∀ n d, lookup n = some d → f n d = true)
     (h' : ∀ f, all' f = true ↔ ∀ n d, lookup n = some d → f n d = true)
     (c : Clause ℕ) (rup : List ℕ) (rat : List (ℕ × List ℕ)) :
     ratWith lookup all c rup rat = ratWith lookup all' c rup rat := by
-  rw [show all = all' from funext fun f => Bool.eq_iff_iff.2 ((h f).trans (h' f).symm)]
+  rw [all_eq_of_forall_lookup h h']
 
 /-- The negations of the literals of a false clause are true. -/
 private theorem eval_of_mem_map_negate {σ : ℕ → Bool} {r : Clause ℕ} (hr : r.eval σ = false)
@@ -248,14 +257,6 @@ def prWith (lookup : ℕ → Option (Clause ℕ)) (all : (ℕ → Clause ℕ →
           let r := c ++ d.filter (fun l => !w.contains (Std.Sat.Literal.negate l))
           isTautClause r ||
             propagateWith lookup (r.map Std.Sat.Literal.negate) (rup ++ (rat.lookup n).getD []))
-
-/-- The PR check reads the stored clauses only through what `all` tells about them. -/
-theorem prWith_congr {lookup : ℕ → Option (Clause ℕ)} {all all' : (ℕ → Clause ℕ → Bool) → Bool}
-    (h : ∀ f, all f = true ↔ ∀ n d, lookup n = some d → f n d = true)
-    (h' : ∀ f, all' f = true ↔ ∀ n d, lookup n = some d → f n d = true)
-    (c : Clause ℕ) (w : List (Literal ℕ)) (rup : List ℕ) (rat : List (ℕ × List ℕ)) :
-    prWith lookup all c w rup rat = prWith lookup all' c w rup rat := by
-  rw [show all = all' from funext fun f => Bool.eq_iff_iff.2 ((h f).trans (h' f).symm)]
 
 /-- **A PR step keeps a database satisfiable**: if the PR check of `c` with the witness `w`
 succeeds and `σ` satisfies every clause that `lookup` returns, some assignment satisfies them and

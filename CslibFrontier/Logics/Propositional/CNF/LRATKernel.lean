@@ -389,10 +389,7 @@ private theorem checkLRATKernelAux_eq (lpr : Bool) {db : ClauseTrie} {L : List (
     have hins (id : ℕ) (cl : Clause ℕ) (n : ℕ) :
         (db.insert id (some cl)).get n = ((id, cl) :: L).lookup n := by
       rw [ClauseTrie.get_insert, hdb, List.lookup_cons_eq_ite]
-    have hall := ratWith_congr (lookup := (L.lookup ·))
-      (fun f => (ClauseTrie.all_eq_true db f).trans (by simp only [hdb]))
-      (fun _ => allLookup_eq_true)
-    have hallPR := prWith_congr (lookup := (L.lookup ·))
+    have hall : db.all = allLookup L := all_eq_of_forall_lookup (lookup := (L.lookup ·))
       (fun f => (ClauseTrie.all_eq_true db f).trans (by simp only [hdb]))
       (fun _ => allLookup_eq_true)
     cases a with
@@ -404,7 +401,7 @@ private theorem checkLRATKernelAux_eq (lpr : Bool) {db : ClauseTrie} {L : List (
       cases readWitness lpr (Clause.ofDIMACS c.toList) with
       | some p =>
         dsimp only
-        rw [ih (hins _ _), show db.get = (L.lookup ·) from funext hdb, hallPR]
+        rw [ih (hins _ _), show db.get = (L.lookup ·) from funext hdb, hall]
       | none =>
         dsimp only
         simp only [← hp, propagateKernel_eq db _ (testBit_litMask _)]
@@ -414,7 +411,7 @@ private theorem checkLRATKernelAux_eq (lpr : Bool) {db : ClauseTrie} {L : List (
       cases readWitness lpr (Clause.ofDIMACS c.toList) with
       | some p =>
         dsimp only
-        rw [ih (hins _ _), show db.get = (L.lookup ·) from funext hdb, hallPR]
+        rw [ih (hins _ _), show db.get = (L.lookup ·) from funext hdb, hall]
       | none =>
         dsimp only
         rw [ih (hins _ _), show db.get = (L.lookup ·) from funext hdb, hall]

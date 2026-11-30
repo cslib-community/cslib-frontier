@@ -38,8 +38,12 @@ and keeps its trail in a list; solvers emit few RAT steps.
 
 `Cslib.Logic.PL.CNF.checkLPRFast` checks LPR certificates [Tan et al.][TanHeuleMyreen2021] on the
 same arrays, as `Cslib.Logic.PL.CNF.checkLPR` does (`Cslib.Logic.PL.CNF.checkLPRFast_eq_checkLPR`):
-a PR step runs `Cslib.Logic.PL.CNF.prWith` on the array, as a RAT step runs `ratWith`, so it too
-takes time proportional to the size of the database.
+a PR step runs `Cslib.Logic.PL.CNF.prWith` on the array, as a RAT step runs `ratWith`. If unit
+propagation along its RUP hints does not refute the clause, it scans the array once, testing each
+stored clause against the witness, and for each clause that the witness reduces but does not
+satisfy it may run unit propagation along the RUP hints and that clause's RAT hints. Its work thus
+depends on the witness, the lengths of the hints and these propagation runs, as well as on the
+size of the database.
 
 The checker agrees with `checkLRATRat` on every formula and certificate
 (`Cslib.Logic.PL.CNF.checkLRATFast_eq_checkLRATRat`), so it is sound
@@ -302,20 +306,15 @@ private theorem checkLRATFastAux_eq (lpr : Bool) {db : Array (Option (Clause ℕ
       (Array.setGrow db id none (some cl)).getD n none = ((id, cl) :: L).lookup n := by
     rw [Array.getD_setGrow, hdb, List.lookup_cons_eq_ite]
   have hall {db : Array (Option (Clause ℕ))} {L : List (ℕ × Clause ℕ)}
-      (hdb : ∀ n, db.getD n none = L.lookup n) :=
-    ratWith_congr (lookup := (L.lookup ·))
-      (fun f => (allArray_eq_true db f).trans (by simp only [hdb])) (fun _ => allLookup_eq_true)
-  have hallPR {db : Array (Option (Clause ℕ))} {L : List (ℕ × Clause ℕ)}
-      (hdb : ∀ n, db.getD n none = L.lookup n) :=
-    prWith_congr (lookup := (L.lookup ·))
+      (hdb : ∀ n, db.getD n none = L.lookup n) : allArray db = allLookup L :=
+    all_eq_of_forall_lookup (lookup := (L.lookup ·))
       (fun f => (allArray_eq_true db f).trans (by simp only [hdb])) (fun _ => allLookup_eq_true)
   fun_induction checkLRATFastAux lpr db asg cert generalizing L with
   | case1 => rfl -- no actions
   | case2 db asg => exact (propagateFast_eq hdb _ asg [] (by simp [hasg])).1 -- addEmpty
   | case3 db asg id c hints rest cl w hw ih => -- addRup, PR step
     simp only [checkLRATRatAux, hw]
-    rw [ih (hset hdb _ _) hasg, show (db.getD · none) = (L.lookup ·) from funext hdb,
-      hallPR hdb]
+    rw [ih (hset hdb _ _) hasg, show (db.getD · none) = (L.lookup ·) from funext hdb, hall hdb]
   | case4 db asg id c hints rest hw cl neg r ih => -- addRup
     simp only [checkLRATRatAux, hw]
     have hp := propagateFast_eq hdb hints.toList (assignAll asg neg) neg
@@ -323,8 +322,7 @@ private theorem checkLRATFastAux_eq (lpr : Bool) {db : Array (Option (Clause ℕ
     exact congrArg₂ (· && ·) hp.1 (ih (hset hdb _ _) hp.2)
   | case5 db asg id c _ rup rat rest cl w hw ih => -- addRat, PR step
     simp only [checkLRATRatAux, hw]
-    rw [ih (hset hdb _ _) hasg, show (db.getD · none) = (L.lookup ·) from funext hdb,
-      hallPR hdb]
+    rw [ih (hset hdb _ _) hasg, show (db.getD · none) = (L.lookup ·) from funext hdb, hall hdb]
   | case6 db asg id c _ rup rat rest hw cl ih => -- addRat
     simp only [checkLRATRatAux, hw]
     rw [ih (hset hdb _ _) hasg, show (db.getD · none) = (L.lookup ·) from funext hdb, hall hdb]
