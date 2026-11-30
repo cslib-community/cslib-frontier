@@ -132,14 +132,12 @@ theorem length_powBits (input : Byte × ℕ) :
     apply Prod.ext (encoding.injective hleft)
     simpa using congrArg lsbValue hright
 
-/-- The lower eight coefficients of the source modulus `0x11b`. -/
-@[expose] def modulusLow : List Bool := [true, true, false, true, true, false, false, false]
-
 /-- Coefficients of `X⁸ + X⁴ + X³ + X + 1`, constant term first. -/
-@[expose] def modulusBits : List Bool := modulusLow ++ [true]
+@[expose] def modulusBits : List Bool :=
+  [true, true, false, true, true, false, false, false, true]
 
-@[simp]
-theorem length_modulusLow : modulusLow.length = 8 := rfl
+/-- The lower eight coefficients of the source modulus `0x11b`. -/
+private def modulusLow : List Bool := [true, true, false, true, true, false, false, false]
 
 /-- Byte addition is coefficient-wise XOR. -/
 @[expose] def add (input : Byte × Byte) : Byte :=
@@ -154,23 +152,16 @@ theorem bits_add (input : Byte × Byte) :
 /-- Byte multiplication: shift-and-reduce the first operand once for every coefficient of the
 second, accumulating the selected powers by XOR. -/
 @[expose] def mul (input : Byte × Byte) : Byte :=
-  ofBits ((bits input.2).foldl (modStep modulusBits)
-    (bits input.1, List.replicate 8 false)).2
+  ofBits (modMulBits modulusBits (bits input.1) (bits input.2))
 
 private theorem length_mulWord (input : Byte × Byte) :
-    ((bits input.2).foldl (modStep modulusBits)
-      (bits input.1, List.replicate 8 false)).2.length = 8 := by
-  have h := (length_foldl_modStep modulusLow (bits input.2) (bits input.1)
-    (List.replicate 8 false) (by simp) (by simp)).2
-  rw [length_modulusLow] at h
-  simpa only [modulusBits] using h
+    (modMulBits modulusBits (bits input.1) (bits input.2)).length = 8 :=
+  length_modMulBits modulusBits (bits input.1) (bits input.2) (by simp [modulusBits])
 
-/-- The byte representation of multiplication is the `modStep` remainder accumulator. -/
+/-- The byte representation of multiplication is `modMulBits` modulo `modulusBits`. -/
 theorem bits_mul (input : Byte × Byte) :
-    bits (mul input) =
-      ((bits input.2).foldl (modStep modulusBits)
-        (bits input.1, List.replicate 8 false)).2 := by
-  exact bits_ofBits (length_mulWord input)
+    bits (mul input) = modMulBits modulusBits (bits input.1) (bits input.2) :=
+  bits_ofBits (length_mulWord input)
 
 /-- One little-endian square-and-multiply round: square the current power and optionally multiply
 it into the accumulator. -/
@@ -189,100 +180,11 @@ it into the accumulator. -/
 
 /-! ### The source modulus and semantic field refinement -/
 
-private theorem leastIrreducibleCode_eight : leastIrreducibleCode 512 8 = 283 := by
-  have hlow :
-      (List.range 256).find? (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by
-    rw [List.find?_eq_none]
-    intro m hm hpred
-    have hm_lt : m < 256 := List.mem_range.mp hm
-    have hlog : Nat.log 2 m ≠ 8 := by
-      rcases eq_or_ne m 0 with rfl | hm0
-      · norm_num
-      · exact ne_of_lt (Nat.log_lt_of_lt_pow hm0 (by simpa using hm_lt))
-    have hpred' : Nat.log 2 m = 8 ∧ isIrreducibleCode m = true := by
-      simpa only [Bool.and_eq_true, beq_iff_eq] using hpred
-    exact hlog hpred'.1
-  have h256 : (List.range' 256 4).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h260 : (List.range' 260 4).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h264 : (List.range' 264 4).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h268 : (List.range' 268 4).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h272 : (List.range' 272 4).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h276 : (List.range' 276 4).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h280 : (List.range' 280 1).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h281 : (List.range' 281 1).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h282 : (List.range' 282 1).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = none := by decide
-  have h283_log : Nat.log 2 283 = 8 := by decide
-  have h283_irreducible : isIrreducibleCode 283 = true := by
-    unfold isIrreducibleCode divisorPasses
-    rw [Bool.and_eq_true]
-    refine ⟨by decide, ?_⟩
-    rw [List.all_eq_true]
-    intro d _
-    by_cases hd32 : d < 32
-    · interval_cases d <;> decide
-    · simp only [Bool.or_eq_true, decide_eq_true_eq]
-      left
-      right
-      rw [h283_log]
-      have hlog : 5 ≤ Nat.log 2 d :=
-        Nat.le_log_of_pow_le one_lt_two (by norm_num; omega)
-      norm_num
-      omega
-  have h283 : (List.range' 283 1).find?
-      (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = some 283 := by
-    simp [h283_irreducible, h283_log]
-  have hwindow :
-      (List.range' 256 28).find?
-          (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = some 283 := by
-    rw [← List.range'_append_1 (s := 256) (m := 4) (n := 24), List.find?_append,
-      h256, Option.none_or,
-      ← List.range'_append_1 (s := 260) (m := 4) (n := 20), List.find?_append,
-      h260, Option.none_or,
-      ← List.range'_append_1 (s := 264) (m := 4) (n := 16), List.find?_append,
-      h264, Option.none_or,
-      ← List.range'_append_1 (s := 268) (m := 4) (n := 12), List.find?_append,
-      h268, Option.none_or,
-      ← List.range'_append_1 (s := 272) (m := 4) (n := 8), List.find?_append,
-      h272, Option.none_or,
-      ← List.range'_append_1 (s := 276) (m := 4) (n := 4), List.find?_append,
-      h276, Option.none_or,
-      ← List.range'_append_1 (s := 280) (m := 1) (n := 3), List.find?_append,
-      h280, Option.none_or,
-      ← List.range'_append_1 (s := 281) (m := 1) (n := 2), List.find?_append,
-      h281, Option.none_or,
-      ← List.range'_append_1 (s := 282) (m := 1) (n := 1), List.find?_append,
-      h282, Option.none_or, h283]
-  have hhigh :
-      (List.range' 256 256).find?
-          (fun m => Nat.log 2 m == 8 && isIrreducibleCode m) = some 283 := by
-    rw [← List.range'_append_1 (s := 256) (m := 28) (n := 228), List.find?_append,
-      hwindow, Option.some_or]
-  unfold leastIrreducibleCode
-  rw [show List.range 512 =
-      List.range 256 ++ List.range' 256 256 by
-        rw [List.range'_eq_map_range]
-        simpa using (List.range_add (n := 256) (m := 256)),
-    List.find?_append, hlow, Option.none_or, hhigh, Option.getD_some]
-
-/-- The existing `BinaryField 8` uses the source modulus code `0x11b`. -/
-theorem modulus_code : leastIrreducible 8 = polyOfCode 283 := by
-  rw [← polyOfCode_leastIrreducibleCode (B := 512) (by norm_num) (by norm_num),
-    leastIrreducibleCode_eight]
-
 /-- The executable coefficient list is the modulus of `BinaryField 8`. -/
 theorem polyOfBits_modulusBits : polyOfBits modulusBits = leastIrreducible 8 := by
-  rw [modulusBits, modulusLow, show
-      [true, true, false, true, true, false, false, false] ++ [true] = lowBits 9 283 by decide,
-    polyOfBits_lowBits (by norm_num), ← modulus_code]
+  rw [modulusBits, show
+      [true, true, false, true, true, false, false, false, true] = lowBits 9 283 by decide,
+    polyOfBits_lowBits (by norm_num), ← leastIrreducible_eight]
 
 /-- The existing power-basis numbering of `BinaryField 8` by bytes. -/
 @[expose] noncomputable def equivBinaryField : BinaryField 8 ≃ Byte :=
@@ -307,13 +209,10 @@ theorem field_add (input : Byte × Byte) :
 theorem field_mul (input : Byte × Byte) :
     field (mul input) = field input.1 * field input.2 := by
   rw [field_eq_mk, bits_mul, field_eq_mk, field_eq_mk, ← map_mul]
-  have h := mk_polyOfBits_foldl_modStep modulusLow (bits input.2) (bits input.1)
-    (List.replicate 8 false) (by simp) (by simp)
-  have hmod : polyOfBits (modulusLow ++ [true]) = leastIrreducible 8 := by
-    simpa only [modulusBits] using polyOfBits_modulusBits
+  have h := (modMulBits_spec modulusLow (bits input.1) (bits input.2) (by simp [modulusLow])).2.2
+  have hmod : polyOfBits (modulusLow ++ [true]) = leastIrreducible 8 := polyOfBits_modulusBits
   rw [AdjoinRoot.mk_eq_mk] at h ⊢
-  rw [← hmod]
-  simpa only [modulusBits, polyOfBits_replicate_false, zero_add] using h
+  rwa [← hmod]
 
 private theorem field_powFold (word : List Bool) (power accumulator : Byte) :
     field (word.foldl powStep (power, accumulator)).2 =
@@ -359,7 +258,7 @@ namespace Native
 open Turing MultiTapeTM MultiTapeTM.Internal
 
 /-- Constructive numeric encoding of an eight-bit finite-control word. -/
-def wordStateEncoding : BitString 8 ↪ ℕ :=
+private def wordStateEncoding : BitString 8 ↪ ℕ :=
   (BitString.equivFin 8).toEmbedding.trans Fin.valEmbedding
 
 /-- The three phases of a fixed-width binary byte operation: read the left word, read the right
@@ -392,7 +291,7 @@ def binaryControlEncoding : BinaryControl ↪ ℕ := by
         (NativeCompiler.prodStateEncoding wordStateEncoding Fin.valEmbedding)))
 
 /-- Transition table for a fixed-width binary byte operation. -/
-def binaryAction (f : Byte × Byte → Byte) (state : BinaryControl)
+private def binaryAction (f : Byte × Byte → Byte) (state : BinaryControl)
     (symbol : Option Bool) : Action 0 Bool BinaryControl :=
   match state with
   | .left index word =>
@@ -435,7 +334,7 @@ def binaryAction (f : Byte × Byte → Byte) (state : BinaryControl)
 
 /-- Direct zero-work-tape table for a fixed-width binary byte operation.  Its transition function
 contains the operation at the unique point where both eight-bit operands have been read. -/
-def binaryCoreTable (f : Byte × Byte → Byte) :
+private def binaryCoreTable (f : Byte × Byte → Byte) :
     MultiTapeMachine 0 Bool BinaryControl Empty Id :=
   MultiTapeMachine.ofTr (.left ⟨0, by omega⟩ (fun _ => false)) fun state symbol _ =>
     binaryAction f state symbol
@@ -621,7 +520,7 @@ def unaryControlEncoding : UnaryControl ↪ ℕ :=
       (NativeCompiler.prodStateEncoding wordStateEncoding Fin.valEmbedding))
 
 /-- Transition table for a fixed-width unary byte operation. -/
-def unaryAction (f : Byte → Byte) (state : UnaryControl)
+private def unaryAction (f : Byte → Byte) (state : UnaryControl)
     (symbol : Option Bool) : Action 0 Bool UnaryControl :=
   match state with
   | .read index word =>
@@ -650,7 +549,7 @@ def unaryAction (f : Byte → Byte) (state : UnaryControl)
           state := none }
 
 /-- Direct zero-work-tape table for a fixed-width unary byte operation. -/
-def unaryCoreTable (f : Byte → Byte) :
+private def unaryCoreTable (f : Byte → Byte) :
     MultiTapeMachine 0 Bool UnaryControl Empty Id :=
   MultiTapeMachine.ofTr (.read ⟨0, by omega⟩ (fun _ => false)) fun state symbol _ =>
     unaryAction f state symbol
@@ -796,7 +695,7 @@ def powControlEncoding : PowControl ↪ ℕ :=
         (NativeCompiler.prodStateEncoding wordStateEncoding Fin.valEmbedding)))
 
 /-- Transition table for streaming exponentiation. -/
-def powAction (state : PowControl) (symbol : Option Bool) :
+private def powAction (state : PowControl) (symbol : Option Bool) :
     Action 0 Bool PowControl :=
   match state with
   | .base index word =>
@@ -837,7 +736,7 @@ def powAction (state : PowControl) (symbol : Option Bool) :
           state := none }
 
 /-- Direct zero-work-tape table for streaming exponentiation. -/
-def powCoreTable : MultiTapeMachine 0 Bool PowControl Empty Id :=
+private def powCoreTable : MultiTapeMachine 0 Bool PowControl Empty Id :=
   MultiTapeMachine.ofTr (.base ⟨0, by omega⟩ (fun _ => false)) fun state symbol _ =>
     powAction state symbol
 
