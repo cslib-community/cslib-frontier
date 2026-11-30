@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
 public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
+public import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -31,7 +32,7 @@ of the transfer are proved here:
 * the component of degree `m` of the multilinear representative of `B_m` is `HC_m`
   (`Cslib.Circuits.IncidenceCNF.homogeneousComponent_cycleFn`): each accepted matrix has `m` ones,
   and the lowest component of an indicator polynomial is the product of its positive literals
-  (`Cslib.Circuits.IncidenceCNF.homogeneousComponent_indicatorPoly`);
+  (`Cslib.BitString.homogeneousComponent_indicatorPoly`);
 * homogenization keeps a circuit syntactically multilinear
   (`Cslib.Circuits.Circuit.IsSyntacticallyMultilinear.exists_homogeneousComponent`);
 * splitting a vertex pads a projection with one variable per arc to every larger order
@@ -83,46 +84,6 @@ open Classical in
 permutation matrix of one cycle through all of `Fin m`. -/
 @[expose] noncomputable def cycleFn (m : ℕ) (z : Fin (m * m) → Bool) : Bool :=
   decide (∃ σ : Perm (Fin m), σ.IsCycleOn Set.univ ∧ σ.matrixBits = z)
-
-/-- The component of degree `d` of `p * q`, for `p` homogeneous of degree `d`, is `p` times the
-constant term of `q`. -/
-private theorem homogeneousComponent_mul_of_isHomogeneous {ι R : Type*} [CommRing R]
-    {p : MvPolynomial ι R} {d : ℕ} (hp : p.IsHomogeneous d) (q : MvPolynomial ι R) :
-    homogeneousComponent d (p * q) = p * C (constantCoeff q) := by
-  conv_lhs => rw [← sum_homogeneousComponent q, Finset.mul_sum, map_sum]
-  rw [Finset.sum_eq_single 0]
-  · rw [homogeneousComponent_of_mem (hp.mul (homogeneousComponent_isHomogeneous 0 q)),
-      homogeneousComponent_zero, constantCoeff_eq]
-    simp
-  · intro j _ hj
-    rw [homogeneousComponent_of_mem (hp.mul (homogeneousComponent_isHomogeneous j q))]
-    exact ite_eq_right_iff.2 fun h => absurd h (by omega)
-  · intro h
-    exact absurd (Finset.mem_range.2 (Nat.succ_pos _)) h
-
-/-- **The lowest component of an indicator polynomial.** The indicator polynomial of a point `a`
-of the cube has no monomial of degree below the number of ones of `a`, and its component of that
-degree is the product of the variables where `a` is one. -/
-theorem homogeneousComponent_indicatorPoly {ι R : Type*} [Fintype ι] [CommRing R]
-    (a : ι → Bool) :
-    homogeneousComponent #{i | a i = true} (indicatorPoly a : MvPolynomial ι R) =
-      ∏ i, if a i then X i else 1 := by
-  have hsplit : (indicatorPoly a : MvPolynomial ι R) =
-      (∏ i, if a i then X i else 1) * ∏ i, if a i then 1 else 1 - X i := by
-    rw [indicatorPoly, ← Finset.prod_mul_distrib]
-    refine Finset.prod_congr rfl fun i _ => ?_
-    cases a i <;> simp
-  have hp : (∏ i, if a i then X i else 1 : MvPolynomial ι R).IsHomogeneous
-      #{i | a i = true} := by
-    rw [Finset.card_filter]
-    refine IsHomogeneous.prod _ _ _ fun i _ => ?_
-    cases a i
-    · exact isHomogeneous_one ι R
-    · exact isHomogeneous_X R i
-  rw [hsplit, homogeneousComponent_mul_of_isHomogeneous hp, map_prod]
-  have : ∏ i, constantCoeff (if a i then 1 else 1 - X i : MvPolynomial ι R) = 1 :=
-    Finset.prod_eq_one fun i _ => by cases a i <;> simp
-  rw [this, C_1, mul_one]
 
 /-- The monomial of the permutation matrix of `σ` is the product of its entries of the generic
 matrix. -/

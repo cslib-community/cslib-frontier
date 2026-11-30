@@ -8,9 +8,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
 
-/-! Tests for the single-cycle predicate: a permutation matrix in row-major order, the lowest
-component of an indicator polynomial, a split vertex, homogenization of a syntactically
-multilinear product, and a caller of the Section 11 transfer, conditional on its hypotheses. -/
+/-! Tests for the single-cycle predicate: a permutation matrix in row-major order, a split vertex,
+homogenization of a syntactically multilinear product, and a caller of the Section 11 transfer,
+conditional on its hypotheses. -/
 
 public section
 
@@ -25,15 +25,6 @@ example : #{z | (finRotate 3).matrixBits z = true} = 3 := Equiv.Perm.card_matrix
 example :
     (finRotate 3).matrixBits = ![false, true, false, false, false, true, true, false, false] := by
   decide
-
--- The lowest component of the indicator polynomial `x₀ (1 - x₁)` is `x₀`.
-example : homogeneousComponent 1 (BitString.indicatorPoly ![true, false] : MvPolynomial (Fin 2) ℚ) =
-    X 0 := by
-  have h := homogeneousComponent_indicatorPoly (R := ℚ) ![true, false]
-  have hc : #{i | (![true, false] : Fin 2 → Bool) i = true} = 1 := by decide
-  rw [hc] at h
-  rw [h, Fin.prod_univ_two]
-  simp
 
 -- Splitting vertex `0`: the only arc leaving `0` is the forced arc to the new vertex, which takes
 -- over the arcs that left `0`.
