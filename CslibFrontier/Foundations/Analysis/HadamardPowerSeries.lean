@@ -1,3 +1,9 @@
+/-
+Copyright (c) 2026 Edward Lockhart. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Edward Lockhart
+-/
+
 module
 -- upstream: candidate
 
