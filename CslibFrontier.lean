@@ -3197,6 +3197,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.E
 public import CslibFrontier.Crypto.Computational.MLDSA.Basic
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.StateLinearCutBounds
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Reflection
 public import CslibFrontier.Crypto.Computational.TrapdoorFunction.RSA
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.LabelingEvents
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotBase
