@@ -335,6 +335,227 @@ register_result "widget-original-note" where
         self.assertEqual(cm.exception.code, 1)
         self.assertIn("Unknown result id", err.getvalue())
 
+    def test_arrow_splitter_respects_binders_iff_morphism_arrows_and_big_operators(self):
+        unsplit_cases = [
+            "¬ ∃ L : (E ⊗[ℂ] E) ⊗[ℂ] A →ₗ[ℂ] (E ⊗[ℂ] E) ⊗[ℂ] A, ∀ ψ : E, ‖ψ‖ = 1 → ∃ aψ : A, P L ψ aψ",
+            "∃ g : List Bool → List Bool, Computable g ∧ ∀ x, g x = x",
+            "∃! x : ℕ → ℕ, P x → Q x",
+            "∃ᶠ n in Filter.atTop, P n → Q n",
+            "∀ᶠ n in Filter.atTop, P n → Q n",
+            "P ↔ Q → R",
+            "A → B ↔ C",
+            "A <-> B -> C",
+            "f = fun x : ℕ → ℕ => x",
+            "let g : ℕ → ℕ := id; P g → Q g",
+            "have h : P → Q := h0; R h",
+            "∑' h : Fin n → α, w h ≤ 1",
+            "𝔼 x : ι → Bool, f x = 0",
+        ]
+        for expr in unsplit_cases:
+            with self.subTest(expr=expr):
+                self.assertEqual(ap._split_top_level_arrows(expr), [expr])
+
+        # Morphism arrows in a genuine premise stay intact while the outer `→` splits cleanly.
+        for morph in ("→ₗ[ℂ]", "→ₛₗ[σ]", "→ₗᵢ[ℂ]", "→+*", "→*", "→+", "→ₐ[K]", "→L[ℝ]", "→₀"):
+            expr = f"Nonempty (A {morph} B) → P → Q"
+            with self.subTest(morph=morph):
+                self.assertEqual(
+                    ap._split_top_level_arrows(expr),
+                    [f"Nonempty (A {morph} B)", "P", "Q"],
+                )
+
+        # Genuine premise before a right-extending conclusion or parenthesized iff still splits.
+        self.assertEqual(
+            ap._split_top_level_arrows("0 < ε → ∃ f : A →ₗ[ℝ] B, P f ↔ Q f"),
+            ["0 < ε", "∃ f : A →ₗ[ℝ] B, P f ↔ Q f"],
+        )
+        self.assertEqual(
+            ap._split_top_level_arrows("H → (P ↔ Q)"),
+            ["H", "(P ↔ Q)"],
+        )
+
+    def test_section_variables_capture_dot_calls_transitive_types_and_respect_omit(self):
+        (self.root / "CslibFrontier/Social.lean").write_text(
+            """namespace Cslib.Social
+
+variable {A : Type*}
+variable {V : Type*} (F : Rule V A)
+variable {F}
+
+theorem dictatorial [Finite V] (hP : F.IsPareto) : F.IsDict := by trivial
+
+section Metric
+variable {ι : Type*} [Fintype ι] [DecidableEq ι] [UnusedClass V]
+
+omit [DecidableEq ι] in
+/-- Docstring between `omit ... in` and declaration. -/
+theorem embed (p : Fin n → Space ι) : ∃ f : Space ι →ₗ[ℝ] Space (Fin k), True := by trivial
+end Metric
+
+end Cslib.Social
+""",
+            encoding="utf-8",
+        )
+        pm = ap.parse_lean_module("CslibFrontier.Social", self.root)
+        self.assertIsNotNone(pm)
+        d1 = pm.by_full["Cslib.Social.dictatorial"]
+        _, _, vars1 = ap.extract_hypotheses(d1)
+        # Captures dot-applied `(F : Rule V A)` and transitive `{A : Type*}`, `{V : Type*}`,
+        # ignoring bare `variable {F}` restatement.
+        self.assertEqual(vars1, ["{A : Type*}", "{V : Type*}", "(F : Rule V A)"])
+
+        d2 = pm.by_full["Cslib.Social.embed"]
+        hyps2, conc2, vars2 = ap.extract_hypotheses(d2)
+        # Keeps `{ι : Type*}` and `[Fintype ι]`, drops omitted `[DecidableEq ι]` and unrelated `[UnusedClass V]`.
+        self.assertEqual(vars2, ["{ι : Type*}", "[Fintype ι]"])
+        self.assertTrue(all(h["kind"] != "arrow_premise" for h in hyps2))
+        self.assertEqual(conc2, "∃ f : Space ι →ₗ[ℝ] Space (Fin k), True")
+
+    def test_ambiguous_assumption_stems_and_masked_matching(self):
+        (self.root / "manual/programs-crypto-and-probability/assumptions.md").write_text(
+            """# Assumptions inventory
+
+| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |
+|---|---|---|---|---|
+| `Protocols.ROMSignature.EUFCMA` | standard | [Alice2026] Def 1 | — | — |
+| `MACScheme.EUFCMA` | standard | [Alice2026] Def 2 | — | — |
+| `SignatureScheme.EUFCMA` | standard | [Alice2026] Def 3 | — | — |
+| `PrimeOrderGroupFamily.DDH` | standard | [Alice2026] Def 4 | — | — |
+| `CyclicGroupFamily.DDH` | standard | [Alice2026] Def 5 | — | — |
+| `SecretNovel` | novel | — | Novel test assumption. | — |
+""",
+            encoding="utf-8",
+        )
+        (self.root / "CslibFrontier/Crypto/Sig.lean").write_text(
+            """namespace Cslib.Crypto
+/-- Comment mentions MACScheme.EUFCMA and SecretNovel, which are NOT used in code! -/
+theorem sig_euf (F : PrimeOrderGroupFamily) (h : F.DDH setup) :
+    ROMSignature.EUFCMA enc scheme := by trivial
+end Cslib.Crypto
+""",
+            encoding="utf-8",
+        )
+        ctx = ap.AssuranceContext(self.root)
+        self.assertIn("EUFCMA", ctx.ambiguous_stems)
+        self.assertIn("DDH", ctx.ambiguous_stems)
+        code = (self.root / "CslibFrontier/Crypto/Sig.lean").read_text(encoding="utf-8")
+        matched = [a["name"] for a in ctx.match_assumptions("CslibFrontier.Crypto.Sig", code, set())]
+        self.assertEqual(
+            matched,
+            [
+                "Cslib.Crypto.Protocols.ROMSignature.EUFCMA",
+                "Cslib.Crypto.PrimeOrderGroupFamily.DDH",
+            ],
+        )
+        # Queue ranker also uses masked token matching: does NOT flag `SecretNovel` from comment.
+        q = ap.rank_audit_queue(
+            [
+                {
+                    "id": "sig-euf",
+                    "title": "Sig",
+                    "area": "cryptography",
+                    "canonical_topic": "cryptography",
+                    "topic": "cryptography",
+                    "module": "CslibFrontier.Crypto.Sig",
+                    "theorems": ["Cslib.Crypto.sig_euf"],
+                    "sources": [{"bib_key": "Alice2026", "source_theorem": "T1", "locator": "p.1"}],
+                    "review_status": "recorded",
+                    "locators_verified": True,
+                }
+            ],
+            ctx,
+            top=5,
+        )
+        self.assertFalse(any("novel" in r for r in q[0]["reasons"]), q[0]["reasons"])
+
+    def test_url_source_lookup_preprint_years_multi_import_resolution_and_open_names(self):
+        # Add URL-matched source entry, 2025 paper, and undated entry with 2026 access note.
+        with (self.root / "references.bib").open("a", encoding="utf-8") as fh:
+            fh.write(
+                """
+@misc{BonehShoup2023,
+  author = {Dan Boneh and Victor Shoup},
+  title = {Applied Cryptography},
+  year = {2023},
+  url = {https://crypto.example.org/book_0_6.pdf}
+}
+@misc{Sergeev2025Depth,
+  author = {I. S. Sergeev},
+  title = {Prefix depth},
+  year = {2025},
+  eprint = {2501.00001},
+  archivePrefix = {arXiv}
+}
+@misc{UndatedClassic,
+  author = {C. Classic},
+  title = {Old notes},
+  note = {Accessed 2026-11-01}
+}
+"""
+            )
+        with (self.root / "manual/sources.md").open("a", encoding="utf-8") as fh:
+            fh.write(
+                """
+<a id="bs23"></a>
+## bs23
+
+Dan Boneh and Victor Shoup. https://crypto.example.org/book_0_6.pdf . Checked Theorem 15.1.
+"""
+            )
+        ctx = ap.AssuranceContext(self.root)
+        sn = ctx.sources.lookup("BonehShoup2023", ctx.bib["BonehShoup2023"])
+        self.assertIsNotNone(sn)
+        self.assertEqual(sn.heading, "bs23")
+        self.assertEqual(ctx.bib["Sergeev2025Depth"].year, 2025)
+        self.assertFalse(ctx.bib["Sergeev2025Depth"].is_frontier_preprint())
+        self.assertIsNone(ctx.bib["UndatedClassic"].year)
+        self.assertFalse(ctx.bib["UndatedClassic"].is_frontier_preprint())
+
+        # Multi-import resolution maps each entry to its true owner and leaves missing empty
+        # (never falling back to `candidate_modules[0]`).
+        cands = ["CslibFrontier.Crypto.Base", "CslibFrontier.Crypto.Client", "CslibFrontier.Crypto.Widget"]
+        self.assertEqual(
+            ctx.resolve_entry_module(
+                {"module": "", "candidate_modules": cands, "theorems": ["Crypto.widget_client_cor"]}
+            ),
+            "CslibFrontier.Crypto.Client",
+        )
+        self.assertEqual(
+            ctx.resolve_entry_module(
+                {"module": "", "candidate_modules": cands, "theorems": ["Nonexistent.thm"]}
+            ),
+            "",
+        )
+        # Dotted short name under `open Cslib in` resolves to full `Cslib.Crypto.widget_client_cor`.
+        pkt = ap.build_packet(
+            {
+                "id": "open-short",
+                "title": "Short dotted name",
+                "area": "cryptography",
+                "canonical_topic": "cryptography",
+                "topic": "cryptography",
+                "module": "",
+                "candidate_modules": cands,
+                "theorems": ["Crypto.widget_client_cor"],
+                "corollaries": [],
+                "sources": [],
+                "original": True,
+                "source_review": "recorded",
+                "review_status": "recorded",
+                "review_note": "",
+                "registry_file": None,
+                "registry_line": None,
+                "scope": "Test.",
+                "locators_verified": True,
+            },
+            ctx,
+            {},
+            depth=1,
+            registry_mode="source_fallback",
+        )
+        self.assertEqual(pkt["theorems"][0]["name"], "Cslib.Crypto.widget_client_cor")
+        self.assertEqual(pkt["location"]["module"], "CslibFrontier.Crypto.Client")
+
     def test_real_repository_packet_smoke(self):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):

@@ -9,13 +9,9 @@ Initial collection: Christian Reitwiessner, with Codex assistance.
 The collection includes the headline results that the curated formal abstracts selected until
 they were retired on 2026-11-08, registered against the library theorems that the abstracts'
 bridges applied, except the depth-two threshold bounds for Andreev's function (an original result
-not yet registered). Their bibliography
-keys come from the library modules' citations; their source theorem numbers and locators are left
-`unverified`. Additional backfilled flagship entries and initial library-original entries live in
-[Flagships.lean](../CslibFrontierResults/Entries/Flagships.lean), recorded at `review := .recorded`
-with `unverified` locators where the pinned primary source has not yet been inspected directly.
-The bibliography remains [references.bib](../references.bib); it is not copied
-into another authored manifest.
+not yet registered). Their bibliography keys come from the library modules' citations; their source
+theorem numbers and locators are left `unverified`. The bibliography remains
+[references.bib](../references.bib); it is not copied into another authored manifest.
 
 The [Arora–Barak 2007 draft audit](arora-barak-2007.md) records a source-pinned chapter-level
 coverage comparison, including missing endpoints, partial matches and source/model problems.
@@ -95,9 +91,9 @@ Four optional clauses extend `register_result` while keeping existing entries un
   headline (such as cross-module optimality or scheme-correctness theorems), validated as public
   theorems without relaxing the single-module ownership invariant on primary `theorems`.
 - **`review := .recorded | .agentReviewed | .externalAgentReviewed | .humanReviewed`** (default
-  `.recorded`) and **`reviewNote := "..."`**: explicit source-review provenance. `.humanReviewed`
-  requires a non-empty `reviewNote` naming the human reviewer and pinned source; agent reviews are
-  never recorded as `.humanReviewed`.
+  `.recorded`) and **`reviewNote := "..."`**: explicit source-review provenance. Every tier above
+  `.recorded` requires a non-empty `reviewNote` naming who checked the statement and what source
+  version was read; agent reviews are never recorded as `.humanReviewed`.
 
 Elaboration also records the declaring registry file and 1-based line (`registry_file`,
 `registry_line`) so rendered catalogues and audit packets link straight to the entry.
@@ -145,8 +141,8 @@ against its primary source without chasing definitions across modules:
 
 ```bash
 python3 scripts/audit_packet.py --queue --top 15             # highest-impact unverified headlines
-python3 scripts/audit_packet.py --id vp-ne-vnp-all-fields    # packet by registry slug
-python3 scripts/audit_packet.py --theorem degree_le_sensitivity_sq --depth 2
+python3 scripts/audit_packet.py --id subexponential-sat      # packet by registry slug
+python3 scripts/audit_packet.py --theorem PH_eq_SigmaP_two_of_SAT --depth 2
 python3 scripts/audit_packet.py --module CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 python3 scripts/audit_packet.py --id bls-signature-rom-eufcma --compiled  # include .olean types
 ```

@@ -132,22 +132,39 @@ class RegistryTests(unittest.TestCase):
         )
         self.assertEqual(registry.enrich_entry(pending)["review_status"], "recorded")
 
-        # Explicit human_reviewed requires nonempty human note and rejects agent notes.
-        with self.assertRaisesRegex(ValueError, "review_note"):
-            registry.validate(
-                [dict(self.entry, source_review="human_reviewed", review_note="")], self.root
-            )
-        with self.assertRaisesRegex(ValueError, "Agent review must not"):
-            registry.validate(
-                [
-                    dict(
-                        self.entry,
-                        source_review="human_reviewed",
-                        review_note="outside-fleet agent review (reviewer-codex-1) on PR #9",
-                    )
-                ],
-                self.root,
-            )
+        # Every explicit non-recorded tier requires a nonempty review_note.
+        for tier in ("agent_reviewed", "external_agent_reviewed", "human_reviewed"):
+            with self.subTest(tier=tier), self.assertRaisesRegex(ValueError, "review_note"):
+                registry.validate([dict(self.entry, source_review=tier, review_note="")], self.root)
+
+        # Agent-attributed notes are always rejected on `human_reviewed`.
+        for agent_note in (
+            "outside-fleet agent review (reviewer-codex) on PR #9",
+            "Checked by reviewer-agy at abc123",
+            "Verified by reviewer-jetski on PR #12",
+            "Checked by gemini_w3 against v1 PDF",
+            "codex_20261130 source check",
+            "claude-rev-1 checked Theorem 2",
+            "agent-reviewed on PR #5",
+            "Independent AI review of section 3",
+        ):
+            with self.subTest(note=agent_note), self.assertRaisesRegex(
+                ValueError, "Agent review must not"
+            ):
+                registry.validate(
+                    [dict(self.entry, source_review="human_reviewed", review_note=agent_note)],
+                    self.root,
+                )
+
+        # Valid explicit agent_reviewed and human_reviewed entries validate cleanly.
+        explicit_agent = dict(
+            self.entry,
+            source_review="agent_reviewed",
+            review_note="Non-author agent reviewer-jetski on PR #10 against Example2026 p. 3.",
+        )
+        registry.validate([explicit_agent], self.root)
+        self.assertEqual(registry.enrich_entry(explicit_agent)["review_status"], "agent_reviewed")
+
         human = dict(
             self.entry,
             source_review="human_reviewed",
@@ -155,6 +172,48 @@ class RegistryTests(unittest.TestCase):
         )
         registry.validate([human], self.root)
         self.assertEqual(registry.enrich_entry(human)["review_status"], "human_reviewed")
+
+    def test_parse_source_registry_ignores_keywords_inside_scope_strings_and_comments(self):
+        entries_dir = self.root / "CslibFrontierResults/Entries"
+        entries_dir.mkdir(parents=True)
+        (entries_dir / "Spoof.lean").write_text(
+            """import CslibFrontierResults.Registry
+import CslibFrontier.Example
+
+-- original := true review := .humanReviewed reviewNote := "comment spoof"
+register_result "no-spoof" where
+  title := "Plain recorded entry"
+  topic := "counting classes"
+  sources := [{ paper := Example2026, theorem := "Theorem [1]", locator := "pp. [2, 3]" }]
+  theorems := [Cslib.example]
+  scope := "Mentions original := true and review := .humanReviewed and reviewNote := \\"fake\\" \
+    and corollaries := [Fake.cor] inside prose without setting them."
+""",
+            encoding="utf-8",
+        )
+        parsed = registry.parse_source_registry(self.root)
+        self.assertEqual(len(parsed), 1)
+        got = parsed[0]
+        self.assertFalse(got["original"])
+        self.assertEqual(got["source_review"], "recorded")
+        self.assertEqual(got["review_status"], "recorded")
+        self.assertEqual(got["review_note"], "")
+        self.assertEqual(got["corollaries"], [])
+        self.assertEqual(got["sources"][0]["source_theorem"], "Theorem [1]")
+        self.assertEqual(got["sources"][0]["locator"], "pp. [2, 3]")
+
+        # `collect()` skips scanning registry files when `registry_file` is already present.
+        present = dict(
+            self.entry,
+            registry_file="CslibFrontierResults/Entries/Spoof.lean",
+            registry_line=5,
+        )
+        with patch.object(
+            registry, "load_lean_registry", return_value={"schema_version": 1, "results": [present]}
+        ), patch.object(registry, "resolve_registry_locations") as loc_scan:
+            collected = registry.collect(self.root)
+        loc_scan.assert_not_called()
+        self.assertEqual(collected[0]["registry_line"], 5)
 
     def test_corollaries_allow_cross_module_public_theorems(self):
         entry = dict(

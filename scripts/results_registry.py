@@ -214,8 +214,13 @@ _PENDING_CHECK_RE = re.compile(
     re.I,
 )
 _AGENT_NOTE_RE = re.compile(
-    r"\b(?:outside-fleet\s+agent|agent\s+review|agent\s+check|agent\s+source\s+check"
-    r"|reviewer-codex|codex-[a-z0-9-]+|jetski-[a-z0-9-]+|claude-[a-z0-9-]+)\b",
+    r"(?:"
+    r"\b(?:outside-fleet\s+agent|non-author\s+agent|independent\s+agent)\b"
+    r"|\bagent[\s-]+(?:review(?:ed|er|s)?|check(?:ed|s)?|source\s+checks?|audit(?:ed|s)?)\b"
+    r"|\bai\s+(?:agent|review(?:er|s)?|check(?:s)?|audit(?:s)?)\b"
+    r"|\breviewer-(?:agy|jetski|claude|gemini|codex)\b"
+    r"|\b(?:codex|jetski|claude|gemini)[_-][a-z0-9_-]+"
+    r")",
     re.I,
 )
 _UNVERIFIED_LOCATOR_RE = re.compile(r"\b(?:unverified|not\s+verified)\b", re.I)
@@ -396,7 +401,8 @@ def collect(root: Path = ROOT) -> list[dict]:
             )
         raw_entries.append(entry)
     validate(raw_entries, root)
-    locations = resolve_registry_locations(root)
+    needs_locations = any(not entry.get("registry_file") for entry in raw_entries)
+    locations = resolve_registry_locations(root) if needs_locations else None
     return [enrich_entry(entry, locations) for entry in raw_entries]
 
 
@@ -434,15 +440,17 @@ def validate(entries: list[dict], root: Path) -> None:
             raise ValueError(f"Result review_note must be a string: {entry['id']}")
         if review_note and not review_note.strip():
             raise ValueError(f"Result review_note must not be whitespace-only: {entry['id']}")
-        if "human_reviewed" in (source_review, review_status):
+        if source_review != "recorded" or review_status != "recorded":
             if not review_note.strip():
                 raise ValueError(
-                    f"human_reviewed requires a nonempty review_note: {entry['id']}"
+                    f"Non-recorded review status requires a nonempty review_note: {entry['id']}"
                 )
-            if _AGENT_NOTE_RE.search(review_note):
-                raise ValueError(
-                    f"Agent review must not be recorded as human_reviewed: {entry['id']}"
-                )
+        if "human_reviewed" in (source_review, review_status) and _AGENT_NOTE_RE.search(
+            review_note
+        ):
+            raise ValueError(
+                f"Agent review must not be recorded as human_reviewed: {entry['id']}"
+            )
         if not isinstance(entry.get("theorems"), list) or not entry["theorems"]:
             raise ValueError(f"No theorems for {entry['id']}")
         primary_names: set[str] = set()
@@ -571,53 +579,80 @@ def _unescape_lean_str(token: str) -> str:
     return "".join(out)
 
 
+_LEAN_STR_TOKEN_RE = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
+
+
+def mask_comments_and_strings(text: str) -> str:
+    """Blank Lean comments and string interiors (keeping quote delimiters and exact offsets)."""
+    comment_masked = check_hygiene.masks(text)[0]
+    return _LEAN_STR_TOKEN_RE.sub(
+        lambda m: '"' + "".join("\n" if ch == "\n" else " " for ch in m.group(0)[1:-1]) + '"',
+        comment_masked,
+    )
+
+
+def _extract_str_field(field: str, block: str, masked: str) -> str | None:
+    """Read `field := "..."` at syntax level (ignoring matches inside comments or strings)."""
+    m = re.search(rf"\b{field}\s*:=\s*", masked)
+    if not m:
+        return None
+    sm = _LEAN_STR_TOKEN_RE.match(block, m.end())
+    return _unescape_lean_str(sm.group(0)) if sm else None
+
+
 def parse_source_registry(root: Path = ROOT) -> list[dict]:
     """Parse `register_result` entries directly from `CslibFrontierResults/` source text.
 
-    Used by offline inspection tools (such as `scripts/audit_packet.py`) when a built
-    `CslibFrontierResults` library is unavailable; CI validation always uses `collect()`.
+    Comments and string literals are masked via `mask_comments_and_strings` before matching field
+    keywords so prose inside `scope` cannot spoof optional clauses. Used by offline tools when a
+    built `CslibFrontierResults` library is unavailable; CI validation always uses `collect()`.
     """
     entries: list[dict] = []
     for path in registry_source_files(root):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
+        masked_file = mask_comments_and_strings(text)
         imports = [
             m.group(1)
             for m in re.finditer(
-                r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.]+)", text, re.M
+                r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.]+)", masked_file, re.M
             )
         ]
-        matches = list(REGISTER_CMD_RE.finditer(text))
+        matches = list(re.finditer(r'^register_result\s+"[^"]*"\s+where\b', masked_file, re.M))
         for idx, match in enumerate(matches):
-            slug = match.group(1)
             start = match.start()
             end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-            block = text[start:end]
-            line = text.count("\n", 0, start) + 1
-            title_m = re.search(r'\btitle\s*:=\s*("(?:[^"\\]|\\.)*")', block, re.S)
-            topic_m = re.search(r'\btopic\s*:=\s*("(?:[^"\\]|\\.)*")', block, re.S)
-            scope_m = re.search(r'\bscope\s*:=\s*("(?:[^"\\]|\\.)*")', block, re.S)
-            thms_m = re.search(r"\btheorems\s*:=\s*\[([^\]]*)\]", block, re.S)
-            if not (title_m and topic_m and scope_m and thms_m):
+            id_m = REGISTER_CMD_RE.match(text, start)
+            if not id_m:
                 continue
-            cors_m = re.search(r"\bcorollaries\s*:=\s*\[([^\]]*)\]", block, re.S)
-            srcs_m = re.search(r"\bsources\s*:=\s*\[(.*?)\]\s*(?:theorems\b)", block, re.S)
-            orig_m = re.search(r"\boriginal\s*:=\s*(true|false)\b", block)
+            slug = id_m.group(1)
+            block = text[start:end]
+            masked = masked_file[start:end]
+            line = text.count("\n", 0, start) + 1
+            title = _extract_str_field("title", block, masked)
+            topic = _extract_str_field("topic", block, masked)
+            scope = _extract_str_field("scope", block, masked)
+            thms_m = re.search(r"\btheorems\s*:=\s*\[([^\]]*)\]", masked, re.S)
+            if title is None or topic is None or scope is None or not thms_m:
+                continue
+            cors_m = re.search(r"\bcorollaries\s*:=\s*\[([^\]]*)\]", masked, re.S)
+            srcs_m = re.search(r"\bsources\s*:=\s*\[(.*?)\]\s*theorems\b", masked, re.S)
+            orig_m = re.search(r"\boriginal\s*:=\s*(true|false)\b", masked)
             rev_m = re.search(
                 r"\breview\s*:=\s*(\.?(?:recorded|agentReviewed|externalAgentReviewed|humanReviewed))\b",
-                block,
+                masked,
             )
-            note_m = re.search(r'\breviewNote\s*:=\s*("(?:[^"\\]|\\.)*")', block, re.S)
+            review_note = _extract_str_field("reviewNote", block, masked) or ""
 
             def parse_idents(raw: str) -> list[str]:
-                cleaned = re.sub(r"--[^\n]*", "", raw)
-                return [tok.strip() for tok in cleaned.split(",") if tok.strip()]
+                return [tok.strip() for tok in raw.split(",") if tok.strip()]
 
             theorems = parse_idents(thms_m.group(1))
             corollaries = parse_idents(cors_m.group(1)) if cors_m else []
             sources = []
             if srcs_m:
-                for sm in _SOURCE_ITEM_RE.finditer(srcs_m.group(1)):
+                raw_srcs = block[srcs_m.start(1) : srcs_m.end(1)]
+                for sm in _SOURCE_ITEM_RE.finditer(raw_srcs):
                     key, raw_thm, raw_loc = sm.groups()
                     sources.append(
                         {
@@ -634,8 +669,8 @@ def parse_source_registry(root: Path = ROOT) -> list[dict]:
             owner = imports[0] if len(imports) == 1 else ""
             raw_entry = {
                 "id": slug,
-                "title": _unescape_lean_str(title_m.group(1)),
-                "topic": _unescape_lean_str(topic_m.group(1)),
+                "title": title,
+                "topic": topic,
                 "module": owner,
                 "candidate_modules": imports,
                 "theorems": theorems,
@@ -643,10 +678,10 @@ def parse_source_registry(root: Path = ROOT) -> list[dict]:
                 "sources": sources,
                 "original": bool(orig_m and orig_m.group(1) == "true"),
                 "source_review": source_review,
-                "review_note": _unescape_lean_str(note_m.group(1)) if note_m else "",
+                "review_note": review_note,
                 "registry_file": rel,
                 "registry_line": line,
-                "scope": _unescape_lean_str(scope_m.group(1)),
+                "scope": scope,
             }
             entries.append(enrich_entry(raw_entry))
     return entries

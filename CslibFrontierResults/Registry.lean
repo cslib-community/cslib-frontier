@@ -176,14 +176,15 @@ private def parseReviewStatus : Syntax → CommandElabM ReviewStatus
 
 private def normalizeRegistryFile (raw : String) : String :=
   let posix := (raw.replace "\\" "/").dropPrefix "./" |>.toString
-  match posix.splitOn "CslibFrontierResults/" with
-  | _ :: tail :: rest =>
-    "CslibFrontierResults/" ++ String.intercalate "CslibFrontierResults/" (tail :: rest)
-  | _ =>
-    match posix.splitOn "CslibFrontierTests/" with
-    | _ :: tail :: rest =>
-      "CslibFrontierTests/" ++ String.intercalate "CslibFrontierTests/" (tail :: rest)
-    | _ => posix
+  let byResults := posix.splitOn "CslibFrontierResults/"
+  if byResults.length > 1 then
+    "CslibFrontierResults/" ++ byResults.getLast!
+  else
+    let byTests := posix.splitOn "CslibFrontierTests/"
+    if byTests.length > 1 then
+      "CslibFrontierTests/" ++ byTests.getLast!
+    else
+      posix
 
 private def resolveImportedProp (env : Environment) (decl : TSyntax `ident) :
     CommandElabM (Name × Name) := do
@@ -250,8 +251,8 @@ private def resolveImportedProp (env : Environment) (decl : TSyntax `ident) :
         revNoteVal := note.getString
         noteSeen := true
       | _ => throwUnsupportedSyntax
-    if reviewStatus == .humanReviewed && revNoteVal.trimAscii.isEmpty then
-      throwError "humanReviewed requires a nonempty reviewNote identifying the human reviewer"
+    if reviewStatus != .recorded && revNoteVal.trimAscii.isEmpty then
+      throwError "non-recorded review status requires a nonempty reviewNote naming the reviewer"
     if declList.getElems.isEmpty then
       throwError "a result needs at least one theorem"
     let mut names : Array Name := #[]
@@ -312,7 +313,6 @@ def Entry.json (entry : Entry) : Json := Json.mkObj [
   ("sources", Json.arr (entry.sources.map Source.json)),
   ("original", toJson entry.original),
   ("source_review", toJson entry.review.asString),
-  ("review_status", toJson entry.review.asString),
   ("review_note", toJson entry.reviewNote),
   ("registry_file", toJson entry.registryFile),
   ("registry_line", toJson entry.registryLine),

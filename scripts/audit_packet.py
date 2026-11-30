@@ -32,7 +32,7 @@ a headline against its primary source without hunting across files:
 from __future__ import annotations
 
 import argparse
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 import json
 import math
@@ -47,7 +47,6 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 import check_hardness_assumptions as cha  # noqa: E402
-from proof_lengths import masks as mask_lean_source  # noqa: E402
 import results_registry as rr  # noqa: E402
 
 REPOSITORY = rr.REPOSITORY
@@ -107,11 +106,18 @@ _IDENT_RE = re.compile(r"[A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*(?:\.[
 _DOI_RE = re.compile(r"10\.\d{4,9}/[^\s,;)}\]>\"']+", re.I)
 _ARXIV_RE = re.compile(r"(?:arxiv[:/\s]+(?:abs/|pdf/)?)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+/\d{7}(?:v\d+)?)", re.I)
 _EPRINT_RE = re.compile(r"(?:eprint\.iacr\.org/|eprint\s+(?:report\s+)?)(\d{4}/\d{3,5})", re.I)
+_URL_RE = re.compile(r"https?://[^\s<>()\[\]{}\"']+", re.I)
 _YEAR_RE = re.compile(r"\b(19\d\d|20\d\d)\b")
-_PREPRINT_KEY_YEAR_RE = re.compile(r"(?:202[56]|(?<![0-9])2[56])(?=[A-Za-z]*$)")
+_PREPRINT_2026_KEY_RE = re.compile(r"(?:202[6-9]|(?<![0-9])2[6-9])(?=[A-Za-z]*$)")
 _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 _BIB_START_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.M)
+
+
+def _normalize_url(url: str) -> str:
+    cleaned = url.strip().rstrip(".,;:)")
+    cleaned = re.sub(r"^https?://(?:www\.)?", "", cleaned, flags=re.I)
+    return cleaned.rstrip("/").lower()
 
 
 # ---------------------------------------------------------------------------
@@ -134,10 +140,13 @@ class BibEntry:
         match = _YEAR_RE.search(raw_year)
         if match:
             return int(match.group(1))
-        for fld in ("note", "howpublished", "eprint"):
-            m = re.search(r"\b(20\d\d)\b", self.fields.get(fld, ""))
-            if m:
-                return int(m.group(1))
+        # Fall back to new-style arXiv YYMM.NNNNN identifier only (never `note`/`howpublished`,
+        # which can contain retrieval/access dates on older or undated works).
+        eprint = self.fields.get("eprint", "").strip()
+        em = re.match(r"^(\d\d)(?:0[1-9]|1[0-2])\.\d{4,5}(?:v\d+)?$", eprint)
+        if em:
+            yy = int(em.group(1))
+            return 2000 + yy if yy <= 79 else 1900 + yy
         return None
 
     def links(self) -> dict[str, str]:
@@ -171,12 +180,12 @@ class BibEntry:
         return out
 
     def is_frontier_preprint(self) -> bool:
+        """Whether this bibliography entry is a 2026+ frontier work/preprint."""
         yr = self.year
-        if yr is not None and yr >= 2026:
-            return True
-        if _PREPRINT_KEY_YEAR_RE.search(self.key) and (yr is None or yr >= 2025):
-            if self.entry_type in {"misc", "unpublished", "techreport"} or "arxiv" in self.links():
-                return True
+        if yr is not None:
+            return yr >= 2026
+        if _PREPRINT_2026_KEY_RE.search(self.key):
+            return self.entry_type in {"misc", "unpublished", "techreport"} or "arxiv" in self.links()
         return False
 
 
@@ -264,13 +273,14 @@ class SourceNote:
 
 
 class SourcesIndex:
-    """Fast lookup into `manual/sources.md` by key, inline backtick/key alias, DOI, or arXiv/ePrint."""
+    """Fast lookup into `manual/sources.md` by key, alias, DOI, arXiv/ePrint, or URL."""
 
     def __init__(self, root: Path):
         self.by_key: dict[str, SourceNote] = {}
         self.by_doi: dict[str, SourceNote] = {}
         self.by_arxiv: dict[str, SourceNote] = {}
         self.by_eprint: dict[str, SourceNote] = {}
+        self.by_url: dict[str, SourceNote] = {}
         path = root / "manual/sources.md"
         if not path.is_file():
             return
@@ -300,6 +310,10 @@ class SourcesIndex:
                 self.by_arxiv.setdefault(base, note)
             for em in _EPRINT_RE.finditer(body):
                 self.by_eprint.setdefault(em.group(1).lower(), note)
+            for um in _URL_RE.finditer(body):
+                norm_u = _normalize_url(um.group(0))
+                if norm_u and not norm_u.startswith("github.com/cslib-community/cslib-frontier/"):
+                    self.by_url.setdefault(norm_u, note)
 
     def lookup(self, bib_key: str, bib: BibEntry | None) -> SourceNote | None:
         lower = bib_key.lower()
@@ -328,6 +342,10 @@ class SourcesIndex:
                 eid = links["eprint"].removeprefix("https://eprint.iacr.org/").lower()
                 if eid in self.by_eprint:
                     return self.by_eprint[eid]
+            for raw_url in links.values():
+                norm_u = _normalize_url(raw_url)
+                if norm_u in self.by_url:
+                    return self.by_url[norm_u]
         return None
 
 
@@ -451,6 +469,7 @@ class LeanDecl:
     is_private: bool
     is_noncomputable: bool
     section_vars: tuple[str, ...]
+    omits: tuple[str, ...]
     open_namespaces: tuple[str, ...]
 
 
@@ -465,8 +484,8 @@ class ParsedModule:
 
 
 def _strip_comments_and_strings(text: str) -> str:
-    """Mask comments and string/char literals using the repository's shared Lean lexer."""
-    return mask_lean_source(text)[0]
+    """Mask comments and string literals using `results_registry.mask_comments_and_strings`."""
+    return rr.mask_comments_and_strings(text)
 
 
 def _split_signature(raw_decl: str, masked_decl: str, kind: str) -> tuple[str, int]:
@@ -547,12 +566,14 @@ def parse_lean_module(module: str, root: Path) -> ParsedModule | None:
     imports = tuple(dict.fromkeys(_IMPORT_RE.findall(masked)))
     parsed = ParsedModule(module=module, file=rel, imports=imports)
 
-    # Scope stack: list of (kind, segment_names, saved_vars_len, saved_opens_len)
-    scope_stack: list[tuple[str, list[str], int, int]] = []
+    # Scope stack: list of (kind, segment_names, saved_vars_len, saved_omits_len, saved_opens_len)
+    scope_stack: list[tuple[str, list[str], int, int, int]] = []
     ns_parts: list[str] = []
     section_vars: list[str] = []
+    section_omits: list[str] = []
     open_ns: list[str] = []
     pending_doc: str = ""
+    pending_omits: list[str] = []
 
     i = 0
     while i < total:
@@ -584,8 +605,11 @@ def parse_lean_module(module: str, root: Path) -> ParsedModule | None:
         ns_m = re.match(r"^(?:noncomputable\s+)?namespace\s+([A-Za-z0-9_.'₀-ₜ]+)", m_line)
         if ns_m:
             pending_doc = ""
+            pending_omits.clear()
             segs = [s for s in ns_m.group(1).split(".") if s and s != "_root_"]
-            scope_stack.append(("namespace", segs, len(section_vars), len(open_ns)))
+            scope_stack.append(
+                ("namespace", segs, len(section_vars), len(section_omits), len(open_ns))
+            )
             ns_parts.extend(segs)
             i += 1
             continue
@@ -593,26 +617,36 @@ def parse_lean_module(module: str, root: Path) -> ParsedModule | None:
         sec_m = re.match(r"^(?:public\s+|noncomputable\s+)*section(?:\s+([A-Za-z0-9_.'₀-ₜ]+))?\s*$", m_line)
         if sec_m:
             pending_doc = ""
+            pending_omits.clear()
             name = sec_m.group(1) or ""
-            scope_stack.append(("section", [name] if name else [], len(section_vars), len(open_ns)))
+            scope_stack.append((
+                "section",
+                [name] if name else [],
+                len(section_vars),
+                len(section_omits),
+                len(open_ns),
+            ))
             i += 1
             continue
 
         end_m = re.match(r"^end(?:\s+([A-Za-z0-9_.'₀-ₜ]+))?\s*$", m_line)
         if end_m:
             pending_doc = ""
+            pending_omits.clear()
             target = [s for s in (end_m.group(1) or "").split(".") if s]
             if not target and scope_stack:
-                kind, segs, vlen, olen = scope_stack.pop()
+                kind, segs, vlen, omlen, olen = scope_stack.pop()
                 if kind == "namespace" and segs:
                     del ns_parts[-len(segs) :]
                 del section_vars[vlen:]
+                del section_omits[omlen:]
                 del open_ns[olen:]
             elif target:
                 rem = list(target)
                 while rem and scope_stack:
-                    kind, segs, vlen, olen = scope_stack.pop()
+                    kind, segs, vlen, omlen, olen = scope_stack.pop()
                     del section_vars[vlen:]
+                    del section_omits[omlen:]
                     del open_ns[olen:]
                     if kind == "namespace" and segs:
                         del ns_parts[-len(segs) :]
@@ -628,24 +662,55 @@ def parse_lean_module(module: str, root: Path) -> ParsedModule | None:
         var_m = re.match(r"^variable\b", m_line)
         if var_m:
             pending_doc = ""
+            pending_omits.clear()
             j = i + 1
             while j < total and masked_lines[j].startswith((" ", "\t")) and masked_lines[j].strip():
                 j += 1
-            var_text = " ".join(l.strip() for l in raw_lines[i:j])
+            var_text = " ".join(l.strip() for l in masked_lines[i:j])
             section_vars.append(re.sub(r"^variable\s+", "", var_text))
             i = j
             continue
 
-        open_m = re.match(r"^open\s+(?:scoped\s+)?([^\n]+)$", m_line)
-        if open_m and " in" not in m_line and not m_line.rstrip().endswith(" in"):
-            pending_doc = ""
-            clause = re.sub(r"\([^)]*\)", " ", open_m.group(1))
-            clause = re.split(r"\bhiding\b|\brenaming\b", clause)[0]
-            for tok in clause.split():
-                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.']*", tok):
-                    open_ns.append(tok)
-            i += 1
+        omit_m = re.match(r"^omit\b", m_line)
+        if omit_m:
+            j = i + 1
+            while j < total and masked_lines[j].startswith((" ", "\t")) and masked_lines[j].strip():
+                j += 1
+            omit_text = " ".join(l.strip() for l in masked_lines[i:j])
+            body = re.sub(r"^omit\s+", "", omit_text).strip()
+            in_m = re.match(r"^(.*?)\s+in(?:\s+(.*))?$", body)
+            if in_m:
+                pending_omits.append(in_m.group(1).strip())
+                trailing = (in_m.group(2) or "").strip()
+                if trailing and _DECL_HEADER_RE.match(trailing):
+                    # Single-line `omit ... in theorem foo ...`: peel prefix in place.
+                    prefix_end = masked_lines[i].find(trailing)
+                    masked_lines[i] = masked_lines[i][prefix_end:]
+                    raw_lines[i] = raw_lines[i][prefix_end:]
+                    continue
+            else:
+                pending_doc = ""
+                pending_omits.clear()
+                section_omits.append(body)
+            i = j
             continue
+
+        open_m = re.match(r"^open\s+(?:scoped\s+)?([^\n]+)$", m_line)
+        if open_m:
+            in_tail = re.match(r"^open\s+(?:scoped\s+)?.*?\bin\s*$", m_line.rstrip())
+            if in_tail:
+                i += 1
+                continue
+            if " in " not in m_line:
+                pending_doc = ""
+                pending_omits.clear()
+                clause = re.sub(r"\([^)]*\)", " ", open_m.group(1))
+                clause = re.split(r"\bhiding\b|\brenaming\b", clause)[0]
+                for tok in clause.split():
+                    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.']*", tok):
+                        open_ns.append(tok)
+                i += 1
+                continue
 
         # Multi-line attribute prefix before a declaration header.
         if m_line.startswith("@["):
@@ -664,6 +729,7 @@ def parse_lean_module(module: str, root: Path) -> ParsedModule | None:
             hm = _DECL_HEADER_RE.match(probe)
             if not hm:
                 pending_doc = ""
+                pending_omits.clear()
                 i += 1
                 continue
         else:
@@ -714,6 +780,7 @@ def parse_lean_module(module: str, root: Path) -> ParsedModule | None:
                 is_private=bool(re.search(r"\bprivate\b", mods)),
                 is_noncomputable=bool(re.search(r"\bnoncomputable\b", mods)),
                 section_vars=tuple(section_vars),
+                omits=tuple([*section_omits, *pending_omits]),
                 open_namespaces=tuple(dict.fromkeys(open_ns)),
             )
             parsed.decls.append(decl)
@@ -721,12 +788,14 @@ def parse_lean_module(module: str, root: Path) -> ParsedModule | None:
             short = full_name.rsplit(".", 1)[-1]
             parsed.by_short.setdefault(short, []).append(decl)
             pending_doc = ""
+            pending_omits.clear()
             i = j
             continue
 
-        # Any other column-0 command clears a stale docstring.
+        # Any other column-0 command clears stale declaration modifiers.
         if not m_line[0].isspace():
             pending_doc = ""
+            pending_omits.clear()
         i += 1
 
     return parsed
@@ -756,12 +825,14 @@ def _parse_top_level_binders(text: str) -> tuple[list[dict], str]:
         raw = " ".join(text[i:j].split())
         inner = " ".join(text[i + 1 : max(i + 1, j - 1)].split())
         names_part, sep, type_part = inner.partition(":")
-        names = names_part.split() if sep and _looks_like_binder_names(names_part) else []
+        has_named_type = bool(sep) and _looks_like_binder_names(names_part)
+        names = names_part.split() if has_named_type else []
         binders.append({
             "binder": raw,
             "kind": bkind,
             "names": names,
-            "type": type_part.strip() if names else inner,
+            "has_type": has_named_type,
+            "type": type_part.strip() if has_named_type else inner,
         })
         i = j
     return binders, text[i:].strip()
@@ -774,10 +845,34 @@ def _looks_like_binder_names(text: str) -> bool:
     )
 
 
+_RIGHT_EXTENDING_RE = re.compile(
+    r"^(?:∃(?:!|ᶠ)?|∀ᶠ?|λ|∑'?|∏'?|∫⁻?|∮|⨆|⨅|⋃₀?|⋂₀?|⨍|𝔼|⨂|⨁|∐|⋀|⋁"
+    r"|(?:forall|exists|fun|let|letI|have|haveI|if|match|do|by|show|suffices|calc)\b)"
+)
+_MORPHISM_SUFFIX_RE = re.compile(r"^[A-Za-z0-9_₀-ₜᵢ-ᵪₛₗₐₙₘₚᵤᵇᶜᶠ+*≃•≤≥⋆'!?.\[-]")
+_LEADING_FORALL_RE = re.compile(r"^(?:∀(?![ᶠ!])|forall\b)\s+")
+
+
+def _is_word_char(ch: str) -> bool:
+    return ch.isalnum() or ch in "_'!?₀-ₜᵢ-ᵪ"
+
+
 def _split_top_level_arrows(expr: str) -> list[str]:
-    """Split `A → B → C` at bracket depth 0 (without splitting inside `∀ x, …`)."""
+    """Split non-dependent `A → B → C` premises at bracket depth 0.
+
+    Respects Lean 4 operator precedence and binder scope:
+    * Aborts if a lower-precedence `↔` / `<->` occurs at depth 0 (`A → B ↔ C` is `(A → B) ↔ C`).
+    * Stops splitting upon entering a right-extending construct (`∃`, `∃!`, `∃ᶠ`, `∀`, `∀ᶠ`,
+      `fun`/`λ`, `let`/`letI`, `have`/`haveI`, `if`, `match`, `do`, `by`, `show`, `suffices`,
+      `calc`), whose body absorbs all subsequent depth-0 arrows.
+    * Skips bundled morphism arrows (`→ₗ`, `→ₛₗ`, `→ₗᵢ`, `→+*`, `→*`, `→+`, `→ₐ`, `→L`, `→₀`, …).
+    """
+    whole = " ".join(expr.split())
+    if not whole:
+        return []
     parts: list[str] = []
     depth = 0
+    saw_colon_at_depth0 = False
     start = 0
     i = 0
     n = len(expr)
@@ -788,13 +883,29 @@ def _split_top_level_arrows(expr: str) -> list[str]:
         elif ch in ")]}⦄⟩":
             depth = max(0, depth - 1)
         elif depth == 0:
-            if ch == "→":
-                parts.append(" ".join(expr[start:i].split()))
-                start = i + 1
-            elif ch == "-" and i + 1 < n and expr[i + 1] == ">":
-                parts.append(" ".join(expr[start:i].split()))
-                start = i + 2
-                i += 1
+            if ch == "↔" or expr.startswith("<->", i):
+                return [whole]
+            if ch == ":" and (i + 1 >= n or expr[i + 1] != "="):
+                saw_colon_at_depth0 = True
+            if (i == 0 or not _is_word_char(expr[i - 1])) and _RIGHT_EXTENDING_RE.match(expr[i:]):
+                break
+            if ch == "→" and not saw_colon_at_depth0:
+                prev = expr[i - 1] if i > 0 else " "
+                nxt = expr[i + 1] if i + 1 < n else ""
+                if prev not in "←↔=" and not (nxt and _MORPHISM_SUFFIX_RE.match(nxt)):
+                    head = " ".join(expr[start:i].split())
+                    if head:
+                        parts.append(head)
+                    start = i + 1
+            elif ch == "-" and i + 1 < n and expr[i + 1] == ">" and not saw_colon_at_depth0:
+                prev = expr[i - 1] if i > 0 else " "
+                nxt = expr[i + 2] if i + 2 < n else ""
+                if prev not in "<-=" and not (nxt and _MORPHISM_SUFFIX_RE.match(nxt)):
+                    head = " ".join(expr[start:i].split())
+                    if head:
+                        parts.append(head)
+                    start = i + 2
+                    i += 1
         i += 1
     tail = " ".join(expr[start:].split())
     if tail:
@@ -803,11 +914,11 @@ def _split_top_level_arrows(expr: str) -> list[str]:
 
 
 def _strip_leading_foralls(expr: str) -> tuple[list[dict], str]:
-    """Peel leading `∀ <binders>, <body>` quantifiers into explicit binder records."""
+    """Peel leading `∀ <binders>, <body>` quantifiers (excluding `∀ᶠ`) into binder records."""
     out: list[dict] = []
     cur = expr.strip()
     while True:
-        m = re.match(r"^(?:∀|forall)\s+", cur)
+        m = _LEADING_FORALL_RE.match(cur)
         if not m:
             break
         rest = cur[m.end() :]
@@ -831,51 +942,171 @@ def _strip_leading_foralls(expr: str) -> tuple[list[dict], str]:
             out.append(b)
         if leftover:
             names_part, sep, type_part = leftover.partition(":")
-            names = names_part.split() if sep and _looks_like_binder_names(names_part) else leftover.split()
+            has_named = bool(sep) and _looks_like_binder_names(names_part)
+            names = (
+                names_part.split()
+                if has_named
+                else [t for t in _IDENT_RE.findall(leftover)[:1] if _looks_like_binder_names(t)]
+            )
             out.append({
                 "binder": f"∀ {leftover}",
                 "kind": "forall",
                 "names": names,
-                "type": type_part.strip() if sep else "(inferred)",
+                "type": type_part.strip() if has_named else leftover,
             })
     return out, cur
+
+
+def _atom_names(text: str) -> set[str]:
+    """Atomic identifier components in `text`, splitting dotted projections like `F.IsPareto`."""
+    return {part for tok in _IDENT_RE.findall(text) for part in tok.split(".") if part}
+
+
+def _parse_omits(omit_clauses: tuple[str, ...]) -> tuple[set[str], set[str]]:
+    """Return `(omitted_var_names, omitted_instance_types)` from active `omit` commands."""
+    names: set[str] = set()
+    inst_types: set[str] = set()
+    for clause in omit_clauses:
+        i = 0
+        n = len(clause)
+        outside: list[str] = []
+        while i < n:
+            if clause[i] == "[":
+                depth = 1
+                j = i + 1
+                while j < n and depth > 0:
+                    if clause[j] == "[":
+                        depth += 1
+                    elif clause[j] == "]":
+                        depth -= 1
+                    j += 1
+                inner = " ".join(clause[i + 1 : max(i + 1, j - 1)].split())
+                lhs, sep, rhs = inner.partition(":")
+                if sep and _looks_like_binder_names(lhs):
+                    names.update(lhs.split())
+                    inst_types.add(rhs.strip())
+                elif inner:
+                    inst_types.add(inner)
+                i = j
+            else:
+                outside.append(clause[i])
+                i += 1
+        for tok in "".join(outside).split():
+            if _looks_like_binder_names(tok):
+                names.add(tok)
+    return names, inst_types
+
+
+def _format_filtered_binder(vb: dict, kept_names: list[str]) -> str:
+    if len(kept_names) == len(vb["names"]):
+        return vb["binder"]
+    open_ch, close_ch = {
+        "explicit": ("(", ")"),
+        "implicit": ("{", "}"),
+        "strict_implicit": ("⦃", "⦄"),
+        "instance": ("[", "]"),
+    }.get(vb["kind"], ("(", ")"))
+    return f"{open_ch}{' '.join(kept_names)} : {vb['type']}{close_ch}"
 
 
 def extract_hypotheses(decl: LeanDecl) -> tuple[list[dict], str, list[str]]:
     """Decompose a theorem declaration into `(hypotheses, conclusion, active_section_vars)`.
 
-    Returns structured binder/premise items ready for a reviewer's `AGENTS.md` (i)/(ii)/(iii)/(iv)
-    classification, plus any enclosing `variable` binders referenced in the theorem signature.
+    Splits dotted names, computes a backward fixpoint over typed enclosing `variable` binders
+    (ignoring bare `variable {x}` restatements and respecting `omit`), and peels leading `∀`
+    quantifiers and top-level `→` premises.
     """
     masked_sig = _strip_comments_and_strings(decl.signature)
     hm = _DECL_HEADER_RE.match(masked_sig)
-    after_name = decl.signature[hm.end() :].strip() if hm else decl.signature
-    # Strip optional universe params `.{u, v}`.
+    after_name = masked_sig[hm.end() :].strip() if hm else masked_sig
     after_name = re.sub(r"^\.\{[^}]*\}\s*", "", after_name)
-    # Remove line comments inside signature before structural splitting.
-    clean_after = re.sub(r"--[^\n]*", "", after_name)
-    binders, rest = _parse_top_level_binders(clean_after)
+    binders, rest = _parse_top_level_binders(after_name)
     ret_type = rest[1:].strip() if rest.startswith(":") else rest
 
-    # Identify active enclosing `variable` binders whose declared names occur in the signature.
-    sig_tokens = set(_IDENT_RE.findall(clean_after))
     explicitly_bound = {n for b in binders for n in b["names"]}
-    active_vars: list[str] = []
-    hyps: list[dict] = []
+    omitted_names, omitted_insts = _parse_omits(decl.omits)
+
+    # Collect typed section binders (skipping bare `variable {F}` binder-kind updates and `omit`s).
+    sec_binders: list[dict] = []
     for var_clause in decl.section_vars:
         vbinders, _ = _parse_top_level_binders(var_clause)
         for vb in vbinders:
-            used = [n for n in vb["names"] if n in sig_tokens and n not in explicitly_bound]
-            if used or (vb["kind"] == "instance" and any(
-                t in sig_tokens for t in _IDENT_RE.findall(vb["type"]) if len(t) <= 3
-            )):
-                active_vars.append(vb["binder"])
-                hyps.append({
-                    "source": "section_variable",
-                    "kind": vb["kind"],
-                    "binder": vb["binder"],
-                    "role_hint": _binder_role_hint(vb),
-                })
+            if vb["kind"] == "instance":
+                norm_type = " ".join(vb["type"].split())
+                if norm_type in omitted_insts:
+                    continue
+                if vb["names"] and all(
+                    n in omitted_names or n in explicitly_bound for n in vb["names"]
+                ):
+                    continue
+                sec_binders.append(vb)
+            elif vb["has_type"]:
+                kept = [
+                    n for n in vb["names"] if n not in omitted_names and n not in explicitly_bound
+                ]
+                if kept:
+                    sec_binders.append({
+                        **vb,
+                        "names": kept,
+                        "binder": _format_filtered_binder(vb, kept),
+                    })
+
+    # If a variable name is re-declared later in the same scope, keep only its latest declaration.
+    seen_later: set[str] = set()
+    dedup_rev: list[dict] = []
+    for vb in reversed(sec_binders):
+        if vb["kind"] == "instance":
+            dedup_rev.append(vb)
+            continue
+        kept = [n for n in vb["names"] if n not in seen_later]
+        if kept:
+            seen_later.update(kept)
+            dedup_rev.append({**vb, "names": kept, "binder": _format_filtered_binder(vb, kept)})
+    sec_binders = list(reversed(dedup_rev))
+    declared_sec_names = {n for vb in sec_binders if vb["kind"] != "instance" for n in vb["names"]}
+
+    # Backward fixpoint over section variables so transitive type parameters (e.g. `{α : Type}`
+    # used in `{enc : α ↪ List Bool}`) and dot-applied variables (`F.IsPareto`) are all retained.
+    used_atoms = _atom_names(after_name) - explicitly_bound
+    active_indices: set[int] = set()
+    changed = True
+    while changed:
+        changed = False
+        for idx in range(len(sec_binders) - 1, -1, -1):
+            if idx in active_indices:
+                continue
+            vb = sec_binders[idx]
+            if vb["kind"] == "instance":
+                if vb["names"] and any(n in used_atoms for n in vb["names"]):
+                    hit = True
+                else:
+                    t_atoms = _atom_names(vb["type"])
+                    sec_refs = t_atoms & declared_sec_names
+                    if sec_refs:
+                        hit = sec_refs.issubset(used_atoms)
+                    else:
+                        hit = any(
+                            a in used_atoms and len(a) <= 3 and a not in _STOP_TOKENS
+                            for a in t_atoms
+                        )
+            else:
+                hit = any(n in used_atoms for n in vb["names"])
+            if hit:
+                active_indices.add(idx)
+                used_atoms |= _atom_names(vb["type"]) - explicitly_bound
+                changed = True
+
+    active_vars: list[str] = []
+    hyps: list[dict] = []
+    for idx in sorted(active_indices):
+        vb = sec_binders[idx]
+        active_vars.append(vb["binder"])
+        hyps.append({
+            "source": "section_variable",
+            "kind": vb["kind"],
+            "binder": vb["binder"],
+            "role_hint": _binder_role_hint(vb),
+        })
 
     for b in binders:
         hyps.append({
@@ -908,7 +1139,7 @@ def extract_hypotheses(decl: LeanDecl) -> tuple[list[dict], str, list[str]]:
                 "role_hint": _premise_role_hint(prem),
             })
         cur = arrows[-1]
-        if not re.match(r"^(?:∀|forall)\s+", cur):
+        if not _LEADING_FORALL_RE.match(cur):
             break
 
     conclusion = " ".join(cur.split())
@@ -1076,7 +1307,7 @@ def open_definitions(
     max_defs: int,
     cache: dict[str, ParsedModule | None],
     root: Path,
-    compiled_Graph: dict[str, tuple[str, list[str]]] | None = None,
+    compiled_graph: dict[str, tuple[str, list[str]]] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Recursively open referenced definitions up to `depth`.
 
@@ -1097,10 +1328,10 @@ def open_definitions(
             continue
         next_decls: list[LeanDecl] = []
         # If `--compiled` provided exact `Expr.getUsedConstants` edges, add them first.
-        if compiled_Graph and ctx_decl.full_name in compiled_Graph:
-            _, used = compiled_Graph[ctx_decl.full_name]
+        if compiled_graph and ctx_decl.full_name in compiled_graph:
+            _, used = compiled_graph[ctx_decl.full_name]
             for cname in used:
-                cinfo = compiled_Graph.get(cname)
+                cinfo = compiled_graph.get(cname)
                 if not cinfo:
                     continue
                 cmod = cinfo[0]
@@ -1212,9 +1443,10 @@ unsafe def main : IO Unit := do
         ("module", toJson (modOf env t)),
         ("type", toJson fmt.pretty)
       ]) :: types
-  while !frontier.isEmpty do
-    let (d, cur) := frontier.back!
-    frontier := frontier.pop
+  let mut head : Nat := 0
+  while head < frontier.size do
+    let (d, cur) := frontier[head]!
+    head := head + 1
     if seen.contains cur then continue
     seen := seen.insert cur
     let some info := env.find? cur | continue
@@ -1328,6 +1560,26 @@ class AssuranceContext:
         self.sources = SourcesIndex(root)
         self.textbook_rows = index_textbook_audits(root)
         self.assumptions = load_assumptions_inventory(root)
+        stem_counts = Counter(row["stem"] for row in self.assumptions)
+        self.ambiguous_stems: frozenset[str] = frozenset(
+            {s for s, cnt in stem_counts.items() if cnt > 1}
+            | {"Secure", "Indistinguishable", "Hard", "CDH", "SIS"}
+        )
+        qual2_counts = Counter(
+            ".".join(row["short_name"].split(".")[-2:])
+            for row in self.assumptions
+            if "." in row["short_name"]
+        )
+        self.ambiguous_qual2: frozenset[str] = frozenset(
+            q for q, cnt in qual2_counts.items() if cnt > 1
+        )
+        owners: dict[str, set[str]] = {}
+        for row in self.assumptions:
+            if "." in row["short_name"]:
+                owners.setdefault(row["stem"], set()).add(row["short_name"].split(".")[-2])
+        self.stem_owners: dict[str, frozenset[str]] = {
+            k: frozenset(v) for k, v in owners.items()
+        }
         self.security_premises = _load_json_if_exists(root / "scripts/security_premises_baseline.json")
         self.reduction_witnesses = _load_json_if_exists(root / "scripts/reduction_witnesses_baseline.json")
         self.projection_chains = _load_json_if_exists(root / "scripts/projection_chains_baseline.json")
@@ -1335,6 +1587,10 @@ class AssuranceContext:
         self._reverse_imports: dict[str, list[str]] | None = None
         self._reach_cache: dict[str, int] = {}
         self._test_imports: dict[str, list[str]] | None = None
+        self._indexed_decl_mods: set[str] = set()
+        self._thm_full_to_mod: dict[str, str] = {}
+        self._thm_short_to_mods: dict[str, list[str]] = {}
+        self._mod_tokens_cache: dict[str, tuple[set[str], set[str], set[str]]] = {}
 
     def _scan_imports(self, top_dir: str) -> list[tuple[str, str]]:
         """Return `(rel_lean_path, imported_module)` pairs under `top_dir`."""
@@ -1428,32 +1684,134 @@ class AssuranceContext:
             out.append({"file": rel, "mentions": mentions})
         return out
 
+    def resolve_entry_module(self, entry: dict) -> str:
+        """Resolve an entry's defining module without guessing `cands[0]` on multi-import files."""
+        mod = entry.get("module") or ""
+        if mod:
+            return mod
+        cands = entry.get("candidate_modules") or []
+        if len(cands) == 1:
+            return cands[0]
+        thms = entry.get("theorems") or []
+        if not cands or not thms:
+            return ""
+        cand_set = set(cands)
+        for cm in cands:
+            if cm in self._indexed_decl_mods:
+                continue
+            self._indexed_decl_mods.add(cm)
+            pm = parse_lean_module(cm, self.root)
+            if not pm:
+                continue
+            for decl in pm.decls:
+                if decl.kind in {"theorem", "lemma"} and not decl.is_private:
+                    self._thm_full_to_mod.setdefault(decl.full_name, cm)
+                    short = decl.full_name.rsplit(".", 1)[-1]
+                    bucket = self._thm_short_to_mods.setdefault(short, [])
+                    if cm not in bucket:
+                        bucket.append(cm)
+        thm0 = thms[0]
+        direct = self._thm_full_to_mod.get(thm0)
+        if direct in cand_set:
+            return direct
+        short = thm0.rsplit(".", 1)[-1]
+        short_mods = [m for m in self._thm_short_to_mods.get(short, ()) if m in cand_set]
+        if len(short_mods) == 1:
+            return short_mods[0]
+        if "." in thm0:
+            suffix = "." + thm0
+            suf_mods = {
+                m for fn, m in self._thm_full_to_mod.items() if m in cand_set and fn.endswith(suffix)
+            }
+            if len(suf_mods) == 1:
+                return next(iter(suf_mods))
+        return ""
+
+    @staticmethod
+    def _tokenize_masked_lean(text: str) -> tuple[set[str], set[str], set[str]]:
+        """Return `(dotted_tokens, tail_tokens, atom_parts)` from comment/string-masked Lean text."""
+        masked = _strip_comments_and_strings(text)
+        tokens = set(_IDENT_RE.findall(masked))
+        tails = {t.rsplit(".", 1)[-1] for t in tokens}
+        atoms = {p for t in tokens for p in t.split(".") if p}
+        return tokens, tails, atoms
+
+    def _module_tokens(self, mod_file: str) -> tuple[set[str], set[str], set[str]]:
+        cached = self._mod_tokens_cache.get(mod_file)
+        if cached is not None:
+            return cached
+        path = self.root / mod_file
+        raw = path.read_text(encoding="utf-8") if path.is_file() else ""
+        result = self._tokenize_masked_lean(raw)
+        self._mod_tokens_cache[mod_file] = result
+        return result
+
+    def _assumption_row_matches(
+        self,
+        row: dict,
+        tokens: set[str],
+        tail_tokens: set[str],
+        atom_parts: set[str],
+        referenced_constants: set[str],
+        is_crypto: bool,
+    ) -> bool:
+        """Token-exact assumption matching with dynamic disambiguation of shared stems."""
+        full = row["name"]
+        short = row["short_name"]
+        stem = row["stem"]
+        if full in referenced_constants or full in tokens:
+            return True
+        if "." in short:
+            if short in tokens or any(t.endswith("." + short) for t in tokens):
+                return True
+            qual2 = ".".join(short.split(".")[-2:])
+            if qual2 not in self.ambiguous_qual2 and (
+                qual2 in tokens or any(t.endswith("." + qual2) for t in tokens)
+            ):
+                return True
+            if not is_crypto or stem not in tail_tokens:
+                return False
+            if stem not in self.ambiguous_stems:
+                return True
+            # Shared stem (e.g. `DDH`, `EUFCMA`, `Secure`): match variable dot-projection
+            # `x.<stem>` only when the declaring owner type itself appears in scope and `x` is
+            # not a competing assumption owner.
+            owner = short.split(".")[-2]
+            if owner not in atom_parts:
+                return False
+            known_owners = self.stem_owners.get(stem, frozenset())
+            for tok in tokens:
+                if tok.endswith("." + stem):
+                    prev = tok.split(".")[-2]
+                    if prev == owner or prev not in known_owners:
+                        return True
+            return False
+        # Top-level `Cslib.Crypto.<Name>`: match bare `<Name>` in crypto context only (never
+        # an unrelated `<Other>.<Name>` sharing the same stem).
+        return is_crypto and short in tokens
+
     def match_assumptions(
-        self, module: str, combined_text: str, referenced_constants: set[str]
+        self,
+        module: str,
+        combined_text: str,
+        referenced_constants: set[str],
+        rows: list[dict] | None = None,
     ) -> list[dict]:
-        """Match rows of `assumptions.md` used in a theorem's statement or opened definitions."""
-        is_crypto = ".Crypto." in module or "Cslib.Crypto" in combined_text or "PRG." in combined_text
-        tokens = set(_IDENT_RE.findall(combined_text))
-        tail_tokens = {t.rsplit(".", 1)[-1] for t in tokens}
-        # Generic short stems that require a qualified match outside Crypto.
-        ambiguous_stems = {"Secure", "Indistinguishable", "DDH", "CDH", "SIS"}
+        """Match rows of `assumptions.md` referenced in masked Lean code or kernel constants."""
+        tokens, tail_tokens, atom_parts = self._tokenize_masked_lean(combined_text)
+        is_crypto = (
+            ".Crypto." in module
+            or "Crypto" in atom_parts
+            or "PRG" in atom_parts
+            or any(c.startswith("Cslib.Crypto.") for c in referenced_constants)
+        )
         matched: list[dict] = []
         hb_loc = self.hardness_baseline.get("locators", {})
         hb_doc = self.hardness_baseline.get("docstrings", {})
-        for row in self.assumptions:
-            hit = False
-            if row["name"] in referenced_constants or row["name"] in tokens or row["short_name"] in tokens:
-                hit = True
-            elif any(t.endswith("." + row["short_name"]) for t in tokens):
-                hit = True
-            elif is_crypto and row["stem"] in tail_tokens:
-                if row["stem"] not in ambiguous_stems:
-                    hit = True
-                elif "." in row["short_name"]:
-                    parent_tail = ".".join(row["short_name"].split(".")[-2:])
-                    if parent_tail in combined_text or row["stem"] in tokens:
-                        hit = True
-            if hit:
+        for row in self.assumptions if rows is None else rows:
+            if self._assumption_row_matches(
+                row, tokens, tail_tokens, atom_parts, referenced_constants, is_crypto
+            ):
                 enriched = dict(row)
                 baseline_notes: list[str] = []
                 if row["name"] in hb_loc:
@@ -1496,7 +1854,7 @@ def build_packet(
     """Assemble a complete structured audit packet for `entry`."""
     root = ctx.root
     cand_modules = list(entry.get("candidate_modules") or [])
-    primary_mod = entry.get("module") or ""
+    primary_mod = ctx.resolve_entry_module(entry)
 
     # Resolve primary theorem declarations from Lean source.
     seed_decls: list[LeanDecl] = []
@@ -1509,7 +1867,7 @@ def build_packet(
             seed_decls.append(decl)
             hyps, conclusion, active_vars = extract_hypotheses(decl)
             theorem_blocks.append({
-                "name": decl.full_name if "." not in thm else thm,
+                "name": decl.full_name,
                 "declared_as": thm,
                 "role": "primary",
                 "module": decl.module,
@@ -1556,7 +1914,7 @@ def build_packet(
         if cdecl:
             hyps, conclusion, active_vars = extract_hypotheses(cdecl)
             corollary_blocks.append({
-                "name": cdecl.full_name if "." not in cor else cor,
+                "name": cdecl.full_name,
                 "role": "corollary",
                 "module": cdecl.module,
                 "file": cdecl.file,
@@ -1850,13 +2208,6 @@ def rank_audit_queue(
     }
     novel_assumptions = [a for a in ctx.assumptions if a["status"] == "novel" or a["status_pending"]]
     unver_assumptions = [a for a in ctx.assumptions if not a["locator_verified"]]
-    mod_text_cache: dict[str, str] = {}
-
-    def mod_head(mod_file: str) -> str:
-        if mod_file not in mod_text_cache:
-            p = ctx.root / mod_file
-            mod_text_cache[mod_file] = p.read_text(encoding="utf-8") if p.is_file() else ""
-        return mod_text_cache[mod_file]
 
     ranked: list[dict] = []
     for entry in entries:
@@ -1886,10 +2237,7 @@ def rank_audit_queue(
 
         score = 0
         reasons: list[str] = []
-        mod = entry.get("module") or ""
-        if not mod:
-            cands = entry.get("candidate_modules") or []
-            mod = cands[0] if cands else ""
+        mod = ctx.resolve_entry_module(entry)
         mod_file = mod.replace(".", "/") + ".lean" if mod else ""
 
         direct, reach = ctx.module_reach(mod)
@@ -1898,14 +2246,14 @@ def rank_audit_queue(
             score += pts
             reasons.append(f"downstream reach={reach} module(s) ({direct} direct)")
 
-        # Crypto assumption & advisory-baseline risk signals.
+        # Crypto assumption & advisory-baseline risk signals (token-matched on masked Lean code).
         is_crypto = entry["area"] == "cryptography" or ".Crypto." in mod
         if is_crypto and mod_file:
-            src_txt = mod_head(mod_file) + "\n" + entry.get("scope", "")
+            tokens, tails, atoms = ctx._module_tokens(mod_file)
             hit_novel = [
                 a["short_name"]
                 for a in novel_assumptions
-                if a["short_name"] in src_txt or (len(a["stem"]) >= 6 and a["stem"] in src_txt)
+                if ctx._assumption_row_matches(a, tokens, tails, atoms, set(), True)
             ]
             if hit_novel:
                 score += 38
@@ -1913,7 +2261,7 @@ def rank_audit_queue(
             hit_unver = [
                 a["short_name"]
                 for a in unver_assumptions
-                if a["short_name"] in src_txt or (len(a["stem"]) >= 6 and a["stem"] in src_txt)
+                if ctx._assumption_row_matches(a, tokens, tails, atoms, set(), True)
             ]
             if hit_unver:
                 score += 24
