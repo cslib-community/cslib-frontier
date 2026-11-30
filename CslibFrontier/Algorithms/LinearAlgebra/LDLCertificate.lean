@@ -128,7 +128,8 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
   `Cslib.LinearAlgebra.LyapunovCert.exists_check_iff`: the residual check and the Lyapunov
   checker are complete, for a given `P`.
 * `Cslib.LinearAlgebra.exists_isShape_ofLists_eq`, `Cslib.LinearAlgebra.isShape_rowsMap₂`: every
-  matrix has rows of the right shape, and `rowsMap₂` returns them.
+  matrix has rows of the right shape (`Cslib.LinearAlgebra.rowsOfMatrix`), and `rowsMap₂`
+  returns them.
 * `Cslib.LinearAlgebra.LDLCert.posDef_of_factorsLyapunovResidual`,
   `Cslib.LinearAlgebra.LDLCert.posSemidef_of_factorsLyapunovResidual`: residual soundness for a
   symmetric `P`.
@@ -271,11 +272,26 @@ theorem getD_zipWith_mul [MulZeroClass α] (a b : List α) (k : ℕ) :
 @[expose] def isShape (m n : ℕ) (rows : List (List α)) : Bool :=
   rows.length == m && rows.all (·.length == n)
 
+/-- The rows of an `m × n` matrix, as `m` lists of `n` entries. -/
+@[expose] def rowsOfMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) : List (List α) :=
+  List.ofFn fun i => List.ofFn (M i)
+
+/-- `rowsOfMatrix M` has `m` rows of `n` entries. -/
+theorem isShape_rowsOfMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
+    isShape m n (rowsOfMatrix M) = true := by
+  simp [isShape, rowsOfMatrix]
+
+/-- `rowsOfMatrix M` is read back as `M`. -/
+@[simp]
+theorem ofLists_rowsOfMatrix [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
+    ofLists m n (rowsOfMatrix M) = M := by
+  ext i j
+  simp [rowsOfMatrix, ofLists_apply, ofList_apply, List.getD_eq_getElem?_getD]
+
 /-- Every matrix is read from some list of `m` rows of `n` entries. -/
 theorem exists_isShape_ofLists_eq [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
     ∃ rows : List (List α), isShape m n rows = true ∧ ofLists m n rows = M :=
-  ⟨List.ofFn fun i => List.ofFn (M i), by simp [isShape],
-    by ext i j; simp [ofLists_apply, ofList_apply, List.getD_eq_getElem?_getD]⟩
+  ⟨rowsOfMatrix M, isShape_rowsOfMatrix M, ofLists_rowsOfMatrix M⟩
 
 private theorem length_rowMap₂ [Zero α] [Zero β] (f : α → β → γ) :
     ∀ (n : ℕ) (r : List α) (s : List β), (rowMap₂ f n r s).length = n

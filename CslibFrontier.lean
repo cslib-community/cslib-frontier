@@ -823,6 +823,7 @@ public import CslibFrontier.Computability.QueryComplexity.Monotone
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
+public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexOrientation
@@ -5549,6 +5550,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.UniversalMap
 public import CslibFrontier.Crypto.Computational.Kilian.Succinct
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Setup
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Step
+public import CslibFrontier.Algorithms.LinearAlgebra.RatLTIInterconnection
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Numbered
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Triangle
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
