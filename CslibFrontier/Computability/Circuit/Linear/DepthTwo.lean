@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -39,9 +40,14 @@ It also defines the `2 × 2` disjointness matrix and its Kronecker powers (`disj
 
 This module provides depth-2 linear circuit and degree-polynomial infrastructure: combinators,
 Kronecker powers of the disjointness matrix, the Bernoulli-weighted degree-polynomial tensor
-identity, and attainment of the maximum objective on `[0, 1]`. It does **not** prove a size lower
-bound over all depth-2 circuits computing a matrix, nor does it connect the real-valued degree
-objective to minimum wire count; those remaining lower-bound steps are out of scope here.
+identity, and attainment of the maximum objective on `[0, 1]`. The degree polynomials
+`leftDegreePoly` / `rightDegreePoly` and the entropy objective `sizeExponent` follow Lixi Ye,
+*Improved Depth-2 Linear Circuit Lower Bounds for Disjointness* (arXiv:2603.15565v1, §1.3,
+Definition 1 and the formula for `σ` in Theorem 2, https://arxiv.org/html/2603.15565v1), using
+the `Matrix α β R` convention where `α` indexes outputs (rows) and `β` indexes inputs (columns).
+Here the Lean tensor identity concerns positive dimensions and disjointness-computing integer
+circuits, and the attainment lemma concerns the objective of a supplied circuit; the link from `σ`
+to an asymptotic size bound over all circuits computing a matrix remains open here.
 
 ## Main definitions
 
@@ -98,23 +104,14 @@ theorem disjointnessPow_zero_left {R : Type*} [Zero R] [One R] {n : ℕ}
     disjointnessPow R n (fun _ ↦ false) y = 1 := by
   simp [disjointnessPow_apply]
 
-/-- Head-tail equivalence `(Fin (n + 1) → Bool) ≃ Bool × (Fin n → Bool)`. -/
-def headTailFinBool (n : ℕ) : (Fin (n + 1) → Bool) ≃ Bool × (Fin n → Bool) where
-  toFun x := (x 0, fun i ↦ x i.succ)
-  invFun p := Fin.cons p.1 p.2
-  left_inv x := by
-    ext i
-    exact Fin.cases rfl (fun _ ↦ rfl) i
-  right_inv p := by
-    ext <;> rfl
-
 theorem disjointnessPow_succ_eq_kronecker {R : Type*} [Semiring R] (n : ℕ) :
     disjointnessPow R (n + 1) =
-      Matrix.reindex (headTailFinBool n).symm (headTailFinBool n).symm
+      Matrix.reindex (Fin.consEquiv fun _ : Fin (n + 1) ↦ Bool)
+        (Fin.consEquiv fun _ : Fin (n + 1) ↦ Bool)
         (disjointnessMatrix R ⊗ₖ disjointnessPow R n) := by
   ext x y
   simp only [disjointnessPow_apply, Matrix.reindex_apply, Matrix.submatrix_apply,
-    Matrix.kroneckerMap_apply, disjointnessMatrix_apply, Equiv.symm_symm]
+    Matrix.kroneckerMap_apply, disjointnessMatrix_apply, Fin.consEquiv_symm_apply]
   change (if ∀ i : Fin (n + 1), !(x i && y i) then (1 : R) else 0) =
     (if x 0 && y 0 then (0 : R) else 1) *
       (if ∀ i : Fin n, !(x i.succ && y i.succ) then 1 else 0)
@@ -170,16 +167,20 @@ theorem disjointnessPow_add_eq_kronecker {R : Type*} [Semiring R] (n₁ n₂ : �
   rw [if_congr hiff rfl rfl]
   exact hite _ _
 
-/-- Hamming weight of a binary vector `x : Fin n → Bool`. -/
-@[expose] def hammingWeight {n : ℕ} (x : Fin n → Bool) : ℕ :=
-  (Finset.univ.filter fun i : Fin n ↦ x i = true).card
+/-- Hamming weight of a binary vector `x : Fin n → Bool` via Mathlib's `hammingDist`. -/
+private abbrev hammingWeight {n : ℕ} (x : Fin n → Bool) : ℕ :=
+  hammingDist x (fun _ ↦ false)
 
-theorem hammingWeight_le {n : ℕ} (x : Fin n → Bool) : hammingWeight x ≤ n := by
-  simpa [hammingWeight] using Finset.card_filter_le (Finset.univ : Finset (Fin n)) _
+private theorem hammingWeight_eq_card_filter {n : ℕ} (x : Fin n → Bool) :
+    hammingWeight x = (Finset.univ.filter fun i : Fin n ↦ x i = true).card := by
+  simp [hammingWeight, hammingDist]
 
-theorem hammingWeight_perm {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → Bool) :
+private theorem hammingWeight_le {n : ℕ} (x : Fin n → Bool) : hammingWeight x ≤ n := by
+  simpa [hammingWeight] using hammingDist_le_card_fintype (x := x) (y := fun _ ↦ false)
+
+private theorem hammingWeight_perm {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → Bool) :
     hammingWeight (x ∘ π) = hammingWeight x := by
-  unfold hammingWeight
+  rw [hammingWeight_eq_card_filter, hammingWeight_eq_card_filter]
   refine Finset.card_bij (fun i _ ↦ π i) (fun i hi ↦ ?_) (fun _ _ _ _ h ↦ π.injective h) ?_
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply] at hi ⊢
     exact hi
@@ -188,10 +189,10 @@ theorem hammingWeight_perm {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → Bo
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply] at hj ⊢
     simpa using hj
 
-theorem hammingWeight_splitFinBool {n₁ n₂ : ℕ} (x : Fin (n₁ + n₂) → Bool) :
+private theorem hammingWeight_splitFinBool {n₁ n₂ : ℕ} (x : Fin (n₁ + n₂) → Bool) :
     hammingWeight x =
       hammingWeight (splitFinBool n₁ n₂ x).1 + hammingWeight (splitFinBool n₁ n₂ x).2 := by
-  unfold hammingWeight
+  simp only [hammingWeight_eq_card_filter]
   have h1 : (Finset.univ.filter fun i : Fin (n₁ + n₂) ↦ x i = true).card =
       (Finset.univ.filter fun i : Fin n₁ ⊕ Fin n₂ ↦ x (finSumFinEquiv i) = true).card := by
     refine Finset.card_bij (fun i _ ↦ finSumFinEquiv.symm i) (fun i hi ↦ ?_)
@@ -231,18 +232,20 @@ theorem hammingWeight_splitFinBool {n₁ n₂ : ℕ} (x : Fin (n₁ + n₂) → 
     exact Sum.inl_ne_inr h.symm
 
 theorem sum_bernoulli_weight (n : ℕ) (p : ℝ) :
-    ∑ x : Fin n → Bool, p ^ hammingWeight x * (1 - p) ^ (n - hammingWeight x) = 1 := by
+    ∑ x : Fin n → Bool,
+      p ^ hammingDist x (fun _ ↦ false) * (1 - p) ^ (n - hammingDist x (fun _ ↦ false)) = 1 := by
   induction n with
   | zero =>
     have : Unique (Fin 0 → Bool) := inferInstance
-    simp [hammingWeight]
+    simp [hammingDist]
   | succ n ih =>
-    let e := (headTailFinBool n).symm
+    let e := Fin.consEquiv (fun _ : Fin (n + 1) ↦ Bool)
     rw [← Equiv.sum_comp e, Fintype.sum_prod_type]
     have hw : ∀ (b : Bool) (y : Fin n → Bool),
-        hammingWeight (e (b, y)) = (if b = true then 1 else 0) + hammingWeight y := by
+        hammingDist (e (b, y)) (fun _ ↦ false) =
+          (if b = true then 1 else 0) + hammingDist y (fun _ ↦ false) := by
       intro b y
-      unfold hammingWeight
+      simp only [hammingWeight_eq_card_filter]
       have hcard : (Finset.univ.filter fun i : Fin (n + 1) ↦ e (b, y) i = true).card =
           (Finset.univ.filter fun i : Fin (n + 1) ↦ i = 0 ∧ b = true).card +
           (Finset.univ.filter fun i : Fin (n + 1) ↦ i ≠ 0 ∧ e (b, y) i = true).card := by
@@ -252,7 +255,7 @@ theorem sum_bernoulli_weight (n : ℕ) (p : ℝ) :
           rw [Finset.mem_union, Finset.mem_filter, Finset.mem_filter, Finset.mem_filter]
           by_cases hi : i = 0
           · subst hi
-            simp [e, headTailFinBool]
+            simp [e]
           · simp [hi]
         · rw [Finset.disjoint_left]
           intro a ha hb
@@ -745,14 +748,16 @@ theorem continuous_binEntropyBits : Continuous binEntropyBits :=
 @[expose] noncomputable def leftDegreePoly {n : ℕ}
     (C : Depth2LinearCircuit ℤ (Fin n → Bool) (Fin n → Bool)) (p : ℝ) : ℝ :=
   (1 / (n : ℝ)) * ∑ x : Fin n → Bool,
-    Real.logb 2 (C.leftDegree x : ℝ) * p ^ hammingWeight x * (1 - p) ^ (n - hammingWeight x)
+    Real.logb 2 (C.leftDegree x : ℝ) *
+      p ^ hammingDist x (fun _ ↦ false) * (1 - p) ^ (n - hammingDist x (fun _ ↦ false))
 
 /-- Bernoulli-weighted logarithmic right degree polynomial of a depth-2 linear circuit on
 `Fin n → Bool`. -/
 @[expose] noncomputable def rightDegreePoly {n : ℕ}
     (C : Depth2LinearCircuit ℤ (Fin n → Bool) (Fin n → Bool)) (q : ℝ) : ℝ :=
   (1 / (n : ℝ)) * ∑ y : Fin n → Bool,
-    Real.logb 2 (C.rightDegree y : ℝ) * q ^ hammingWeight y * (1 - q) ^ (n - hammingWeight y)
+    Real.logb 2 (C.rightDegree y : ℝ) *
+      q ^ hammingDist y (fun _ ↦ false) * (1 - q) ^ (n - hammingDist y (fun _ ↦ false))
 
 @[simp]
 theorem leftDegreePoly_transpose {n : ℕ}
