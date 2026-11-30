@@ -301,11 +301,13 @@ theorem satisfiedWeight_toLogicMaxSAT_assignment (F : Instance) (x : BitString F
 
 private theorem satisfiedWeight_toLogicMaxSAT_eq_score (F : Instance) {σ : ℕ → Bool}
     (hσ : (toLogicMaxSAT F).feasible σ) :
-    (toLogicMaxSAT F).satisfiedWeight σ = score F (fun i => σ i.1) := by
-  have hagree : ∀ v ∈ F.2.vars, σ v = assignment F.1 (fun i => σ i.1) v := by
+    let x : BitString F.1 := fun i => σ i.val
+    (toLogicMaxSAT F).satisfiedWeight σ = score F x := by
+  intro x
+  have hagree : ∀ v ∈ F.2.vars, σ v = assignment F.1 x v := by
     intro v hv
     by_cases hlt : v < F.1
-    · simp [assignment, hlt]
+    · simp [assignment, hlt, x]
     · have hle : F.1 ≤ v := Nat.le_of_not_lt hlt
       have hunit : Clause.eval σ [(v, false)] = true := by
         refine (CNF.eval_eq_true_iff σ (toLogicMaxSAT F).hard).1 hσ [(v, false)] ?_
@@ -313,7 +315,7 @@ private theorem satisfiedWeight_toLogicMaxSAT_eq_score (F : Instance) {σ : ℕ 
       have hfalse : σ v = false := by
         simpa [Clause.eval_cons, Literal.eval_mk, Clause.eval_nil] using hunit
       simp [assignment, hlt, hfalse]
-  change (Cslib.Logic.PL.MaxSAT.unweighted F.2).satisfiedWeight σ = score F (fun i => σ i.1)
+  change (Cslib.Logic.PL.MaxSAT.unweighted F.2).satisfiedWeight σ = score F x
   rw [Cslib.Logic.PL.MaxSAT.satisfiedWeight_unweighted, CNF.countP_eval_congr hagree]
   rfl
 
