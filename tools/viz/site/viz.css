@@ -65,7 +65,7 @@ code, .mono { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 
 /* Header and navigation */
 header.top {
-  position: sticky; top: 0; z-index: 20; background: var(--surface);
+  position: sticky; top: var(--csf-bar-h, 0px); z-index: 20; background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 header.top .bar {
@@ -150,7 +150,10 @@ input[type="search"] { flex: 1; min-width: 220px; }
 .explorer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; align-items: start; }
 @media (max-width: 900px) { .explorer { grid-template-columns: minmax(0, 1fr); } }
 .list { max-height: 78vh; overflow: auto; padding: 0; }
-.detail { position: sticky; top: 72px; max-height: calc(100vh - 90px); overflow: auto; }
+.detail {
+  position: sticky; top: calc(72px + var(--csf-bar-h, 0px));
+  max-height: calc(100vh - 90px - var(--csf-bar-h, 0px)); overflow: auto;
+}
 @media (max-width: 900px) { .detail { position: static; max-height: none; } }
 
 table { width: 100%; border-collapse: collapse; }
@@ -296,7 +299,10 @@ footer.page { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; color: va
 .bk-nr-badge .dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 
 /* Per-book card */
-.bk-card { margin-bottom: 20px; scroll-margin-top: 68px; transition: box-shadow 0.25s ease; }
+.bk-card {
+  margin-bottom: 20px; scroll-margin-top: calc(68px + var(--csf-bar-h, 0px));
+  transition: box-shadow 0.25s ease;
+}
 .bk-card.bk-flash { box-shadow: 0 0 0 2px var(--focus), var(--shadow); }
 .bk-head {
   display: flex; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap;
@@ -654,7 +660,7 @@ pre.stmt-code .ty { color: var(--s7); }
 .mod-doc { font-size: 13.5px; color: var(--ink2); margin: 6px 0 10px; line-height: 1.45; max-width: 75ch; }
 
 /* Area card upgrades */
-.area-card { scroll-margin-top: 68px; transition: box-shadow 0.25s ease; }
+.area-card { scroll-margin-top: calc(68px + var(--csf-bar-h, 0px)); transition: box-shadow 0.25s ease; }
 .area-card.area-flash { box-shadow: 0 0 0 2px var(--focus), var(--shadow); }
 .subarea-list { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
 .subarea-row {
@@ -701,5 +707,8 @@ pre.stmt-code .ty { color: var(--s7); }
 }
 .atlas-scale:empty { display: none; }
 .atlas-ramp { width: 110px; height: 8px; border-radius: 4px; border: 1px solid var(--line); flex: none; }
-.atlas-inspector { position: sticky; top: 68px; max-height: calc(100vh - 86px); overflow: auto; }
+.atlas-inspector {
+  position: sticky; top: calc(68px + var(--csf-bar-h, 0px));
+  max-height: calc(100vh - 86px - var(--csf-bar-h, 0px)); overflow: auto;
+}
 @media (max-width: 960px) { .atlas-inspector { position: static; max-height: none; } }

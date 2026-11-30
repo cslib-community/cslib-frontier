@@ -68,8 +68,9 @@
       const shown = all ? subs : subs.slice(0, 7);
       const rowsHtml = shown.map((s) => {
         const isRoot = s.sb === a || s.sb === "(root)";
-        const label = isRoot ? "(top-level)" : s.sb.split("/", 1)[1];
-        const href = isRoot
+        const slash = s.sb.indexOf("/");
+        const label = isRoot || slash < 0 ? "(top-level)" : s.sb.slice(slash + 1);
+        const href = isRoot || slash < 0
           ? `modules.html#area=${encodeURIComponent(a)}`
           : `modules.html#area=${encodeURIComponent(a)}&q=${encodeURIComponent(a + "." + label)}`;
         const w = (100 * s.code / maxSubCode).toFixed(1);

@@ -907,6 +907,56 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertIn("–", g["title"])
             self.assertEqual(g["iacr"], "2020/123")
 
+    def test_bib_corporate_authors_tex_math_boundaries_and_live_bib(self):
+        import repo_meta as rm
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / "references.bib").write_text(
+                "@techreport{NIST203,\n"
+                "  author = {{National Institute of Standards and Technology}},\n"
+                "  title = {Module-Lattice {KEM} \\texttt{ML-KEM}},\n"
+                "  year = {2024}\n}\n"
+                "@article{MITHardness,\n"
+                "  author = {{MIT Hardness Group} and Brunner, Josh and Demaine, Erik D. and Frei, Fabian},\n"
+                "  title = {Tree Evaluation in {$O(\\log n \\cdot \\log\\log n)$} and {$\\omega \\le 9/4$}},\n"
+                "  year = {2026}\n}\n"
+                "@article{BoruvkaLupanov,\n"
+                "  author = {Bor{\\r{u}}vka, Otakar and {\\L}ukasiewicz, Jan and Erd{\\H{o}}s, P{\\'a}l},\n"
+                "  title = {Basis $\\wedge$, $\\vee$, $\\neg$, {NP}$^A \\cap$ co{NP}$^A$, "
+                "$\\exists\\mathbb{R}$, $\\{0, \\ldots, n\\}$, and \\mathcal{P}\\textsubscript{2}\\textsuperscript{n}},\n"
+                "  year = {1926}\n}\n"
+            )
+            bib = rm.parse_bib(repo)
+            self.assertEqual(
+                bib["NIST203"]["authors"],
+                "National Institute of Standards and Technology",
+            )
+            self.assertEqual(bib["NIST203"]["title"], "Module-Lattice KEM ML-KEM")
+            self.assertEqual(
+                bib["MITHardness"]["authors"],
+                "MIT Hardness Group, Brunner, Demaine et al.",
+            )
+            self.assertEqual(
+                bib["MITHardness"]["title"],
+                "Tree Evaluation in O(log n · log log n) and ω ≤ 9/4",
+            )
+            self.assertEqual(bib["BoruvkaLupanov"]["authors"], "Borůvka, Łukasiewicz & Erdős")
+            self.assertEqual(
+                bib["BoruvkaLupanov"]["title"],
+                "Basis ∧, ∨, ¬, NP^A ∩ coNP^A, ∃ℝ, {0, …, n}, and P₂ⁿ",
+            )
+        # Verify the repository's entire `references.bib` parses with zero corrupted macros.
+        live_repo = Path(__file__).resolve().parents[2]
+        if (live_repo / "references.bib").is_file():
+            live_bib = rm.parse_bib(live_repo)
+            self.assertGreater(len(live_bib), 100)
+            for key, entry in live_bib.items():
+                for fld in ("authors", "title", "venue", "note"):
+                    val = entry.get(fld, "")
+                    self.assertNotIn("\\", val, f"uncleaned TeX command in {key}.{fld}: {val!r}")
+                    for bad in ("łog", "ømega", "łdots", "łambda", "Standards & Technology"):
+                        self.assertNotIn(bad, val, f"corrupted TeX in {key}.{fld}: {val!r}")
+
     def test_registry_source_scan_assumptions_and_honest_badges(self):
         import repo_meta as rm
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1065,18 +1115,25 @@ class RepoMetadataAndTrust(unittest.TestCase):
                 "  theorems := [Cslib.Algorithms.WordRAM.bidSort_spec]\n"
                 '  scope := "WordRAM linear time."\n'
             )
+            # Add an ambiguous short name `gap_pos` across both modules to test disambiguation.
+            with (repo / "CslibFrontier" / "GameTheory" / "Auction" / "VCG.lean").open("a") as fh:
+                fh.write("\ntheorem gap_pos : 0 < 1 := Nat.zero_lt_one\n")
+            with (repo / "CslibFrontier" / "Algorithms" / "WordRAM" / "BidSort.lean").open("a") as fh:
+                fh.write("\ntheorem gap_pos : 0 < 2 := Nat.zero_lt_succ 1\n")
             (repo / "results" / "nrtv-2007.md").write_text(
                 "## Chapter 9: Mechanism Design\n\n"
                 "| Item | Kind | Page | Disposition & Lean Mapping |\n|---|---|---|---|\n"
-                "| 9.18, VCG | Theorem | 217 | **Covered.** `vcg_truthful`. |\n"
+                "| 9.18, VCG | Theorem | 217 | **Covered.** `vcg_truthful`, `gap_pos`. |\n"
+                "| 9.19, Ambiguous | Lemma | 218 | **Covered.** `gap_pos`. |\n"
             )
             git("add", ".")
             git("commit", "-q", "-m", "feat: add VCG and BidSort (#1)")
 
             # Optional read-only `api-docs.db` with a docstring override check.
+            from contextlib import closing
             db_path = repo / "docbuild" / ".lake" / "build" / "api-docs.db"
             db_path.parent.mkdir(parents=True)
-            with sqlite3.connect(db_path) as db:
+            with closing(sqlite3.connect(db_path)) as db, db:
                 db.executescript(
                     "CREATE TABLE modules (name TEXT PRIMARY KEY, source_url TEXT);"
                     "CREATE TABLE name_info (module_name TEXT, position INT, kind TEXT, name TEXT, render INT);"
@@ -1148,11 +1205,19 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(bs["review"], "recorded_unverified")
             self.assertEqual(bs["deps"], ["vcg-truthful"])
 
-            # Verify textbooks declaration link mapping.
+            # Verify textbooks declaration link mapping: unique global link works, ambiguous
+            # short name `gap_pos` is NOT globally guessed (so 9.19 stays safely unlinked), while
+            # 9.18 disambiguates `gap_pos` through its linked VCG result module!
             tb_p = load_payload("textbooks.html")["textbooks"]
             self.assertEqual(
                 tb_p["decl_links"]["vcg_truthful"],
                 ["CslibFrontier.GameTheory.Auction.VCG", "Cslib.GameTheory.vcg_truthful"],
+            )
+            self.assertNotIn("gap_pos", tb_p["decl_links"])
+            self.assertNotIn("nrtv:9.19:gap_pos", tb_p["decl_links"])
+            self.assertEqual(
+                tb_p["decl_links"]["nrtv:9.18:gap_pos"],
+                ["CslibFrontier.GameTheory.Auction.VCG", "gap_pos"],
             )
 
             # Verify atlas compact representation round-trips module names and cross-subarea arcs.
@@ -1160,11 +1225,14 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(len(at_p["mods"]), 2)
             self.assertEqual(len(at_p["arcs"]), 1)
 
-            # Verify search-index.json root-relative `viz/...` URLs.
+            # Verify search-index.json uses root-relative `viz/...` URLs and supported kinds
+            # (area entries emit `"kind": "Page"`, never `"Area"`).
             sidx = json.loads((out / "search-index.json").read_text())
             self.assertTrue(all(row["url"].startswith("viz/") for row in sidx))
+            self.assertNotIn("Area", {row["kind"] for row in sidx})
+            gt_entry = next(r for r in sidx if r["url"] == "viz/areas.html#area=GameTheory")
+            self.assertEqual(gt_entry["kind"], "Page")
             self.assertIn("viz/atlas.html", {row["url"] for row in sidx})
-            self.assertIn("viz/areas.html#area=GameTheory", {row["url"] for row in sidx})
             self.assertIn("viz/textbooks.html#book=nrtv", {row["url"] for row in sidx})
 
 
@@ -1190,8 +1258,12 @@ class ResultDependencyDAG(unittest.TestCase):
         self.assertEqual(d_used["c"], ["d"])
         self.assertEqual(d_used["d"], [])
         self.assertEqual((t_deps["d"], t_used["a"]), (3, 3))
-        # Mutual cycle keeps both edges rather than deleting both.
+        # Mutual cycle keeps both edges; long 6-cycle also reaches full transitive closure.
         self.assertEqual((d_deps["x"], d_deps["y"]), (["y"], ["x"]))
+        cyc6 = {f"c{i}": [f"c{(i + 1) % 6}"] for i in range(6)}
+        _, _, t6_deps, t6_used = sd.transitive_reduction(cyc6)
+        self.assertTrue(all(v == 5 for v in t6_deps.values()))
+        self.assertTrue(all(v == 5 for v in t6_used.values()))
 
     def test_lean_decls_records_depends_on_results(self):
         import os

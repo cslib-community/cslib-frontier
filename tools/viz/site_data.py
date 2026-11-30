@@ -328,15 +328,13 @@ def transitive_reduction(
     idx = {u: i for i, u in enumerate(nodes)}
     adj = {u: sorted({v for v in raw_deps[u] if v in idx and v != u}) for u in nodes}
 
-    # Compute transitive closure with iterative DFS in post-order (converges in 1 pass on DAGs;
-    # fixed-point handles any incidental cycle cleanly).
+    # Compute transitive closure with iterative post-order relaxation (converges in 1 pass on
+    # DAGs; bounded by `len(nodes)` passes on any cycle of arbitrary length).
     order = h.topo_order({u: set(vs) for u, vs in adj.items()})
     reach: dict[str, int] = {u: 0 for u in nodes}
     changed = True
-    passes = 0
-    while changed and passes < 4:
+    while changed:
         changed = False
-        passes += 1
         for u in order:
             bits = 0
             for v in adj[u]:
@@ -489,6 +487,8 @@ def modules(H: h.History, census, ctx: dict | None = None,
     guide_mods: dict[str, list[int]] = (ctx or {}).get("guide_mods") or {}
     tests_map: dict[str, list[str]] = (ctx or {}).get("tests") or {}
     guides_list: list[dict] = (ctx or {}).get("guides") or []
+    model_names = [m for m, _ in rm.MODELS]
+    model_idx = {m: i for i, m in enumerate(model_names)}
 
     rows = []
     for m in names:
@@ -515,7 +515,8 @@ def modules(H: h.History, census, ctx: dict | None = None,
             thm, dfn, types, inst, len(graph.get(m, ())), len(importers[m]), rch.get(m, 0),
             depth.get(m, 0), touches[m], first.get(m, 0), last.get(m, 0), last_pr.get(m),
             unused.get(m, []), resting_count[m], sorted(declared.get(m, [])),
-            doc, hl, r_ids, u_imps, guide_mods.get(sm, []), short_tests, model,
+            doc, hl, r_ids, u_imps, guide_mods.get(sm, []), short_tests,
+            model_idx.get(model, len(model_names) - 1),
         ])
     return {
         "fields": [
@@ -524,6 +525,7 @@ def modules(H: h.History, census, ctx: dict | None = None,
             "last", "last_pr", "unused", "results_resting", "results_declared",
             "doc", "headlines", "resting_ids", "unused_imports", "guides", "tests", "model",
         ],
+        "models": model_names,
         "rows": rows,
         "imports": [sorted(idx[d] for d in graph.get(m, ()) if d in idx) for m in names],
         "lean": bool(report),
@@ -659,12 +661,18 @@ def results(H: h.History, census, rows_by_book, ctx: dict | None = None) -> dict
         short_mod = inferred_mod.removeprefix("CslibFrontier.")
         area = _area(f"CslibFrontier.{short_mod}") if short_mod else h.OTHER
 
-        # Textbook audit rows referencing any headline theorem (O(1) tail-indexed lookup).
+        # Textbook audit rows referencing any headline theorem (O(1) tail-indexed lookup; bare
+        # single-segment names require library-wide uniqueness so generic names like `gap_pos` or
+        # `computableInPolyTime_verifier` never attach to unrelated modules).
         matched_audits = []
         for t_name, _ in resolved_thms:
-            for an, x in audit_by_tail.get(t_name.rsplit(".", 1)[-1], ()):
-                if _matches(an, t_name):
-                    matched_audits.append([x.book, x.id, x.cls, x.line, x.source_path])
+            tail = t_name.rsplit(".", 1)[-1]
+            for an, x in audit_by_tail.get(tail, ()):
+                if not _matches(an, t_name):
+                    continue
+                if "." not in an and lib_meta and len(set(lib_meta.tail_map.get(an, ()))) > 1:
+                    continue
+                matched_audits.append([x.book, x.id, x.cls, x.line, x.source_path])
 
         sources = [
             [s.get("bib_key") or "", s.get("source_theorem") or "", s.get("locator") or ""]
@@ -734,6 +742,12 @@ def results(H: h.History, census, rows_by_book, ctx: dict | None = None) -> dict
             if nv and nv not in test_files and len(test_files) < 6:
                 test_files.append(nv)
 
+        # Keep `theorem_details` parallel to `theorems` without duplicating `name`/`module` strings.
+        slim_details = [
+            {k: v for k, v in d.items() if k in ("line", "sig", "doc") and v}
+            for d in thm_details
+        ]
+
         entry: dict = {
             "id": rid,
             "title": r.get("title", rid),
@@ -746,7 +760,7 @@ def results(H: h.History, census, rows_by_book, ctx: dict | None = None) -> dict
             "registry_line": reg_line,
             "sources": sources,
             "theorems": resolved_thms,
-            "theorem_details": thm_details,
+            "theorem_details": slim_details,
             "audit": sorted({tuple(x) for x in matched_audits}),
             "kernel": kernel,
             "model": model,
@@ -875,29 +889,69 @@ def textbooks(
 ) -> dict:
     by_tail: dict[str, list[tuple[str, str]]] = defaultdict(list)
     thm_to_mod: dict[str, str] = {}
+    res_mods: dict[str, set[str]] = defaultdict(set)
     for r in results_payload["results"]:
+        rid = r["id"]
+        if r.get("module"):
+            res_mods[rid].add("CslibFrontier." + r["module"])
         for t, mod in r["theorems"]:
-            by_tail[t.rsplit(".", 1)[-1]].append((t, r["id"]))
-            if mod and t not in thm_to_mod:
-                thm_to_mod[t] = mod
+            by_tail[t.rsplit(".", 1)[-1]].append((t, rid))
+            if mod:
+                res_mods[rid].add(mod)
+                thm_to_mod.setdefault(t, mod)
     lib_meta: rm.LibraryIndex | None = (ctx or {}).get("lib")
     decl_links: dict[str, list[str]] = {}
+    global_cache: dict[str, list[str] | None] = {}
 
-    def _link_for(ident: str) -> None:
-        if ident in decl_links:
-            return
-        if ident in thm_to_mod:
-            decl_links[ident] = [thm_to_mod[ident], ident]
-            return
-        if lib_meta:
-            res = lib_meta.resolve_decl(ident)
+    def _unique_global(ident: str) -> list[str] | None:
+        if ident in global_cache:
+            return global_cache[ident]
+        hit: list[str] | None = None
+        if ident in thm_to_mod and thm_to_mod[ident].startswith("CslibFrontier."):
+            hit = [thm_to_mod[ident], ident]
+        elif lib_meta:
+            res = lib_meta.resolve_decl(ident, require_unique=True)
             if res and res[0].startswith("CslibFrontier."):
-                decl_links[ident] = [res[0], res[1]]
-                return
-        for full_t, mod in thm_to_mod.items():
-            if mod.startswith("CslibFrontier.") and _matches(ident, full_t):
-                decl_links[ident] = [mod, full_t]
-                return
+                hit = [res[0], res[1]]
+        else:
+            cands = list(dict.fromkeys(
+                (thm_to_mod[t], t)
+                for t, _ in by_tail.get(ident.rsplit(".", 1)[-1], ())
+                if t in thm_to_mod and thm_to_mod[t].startswith("CslibFrontier.") and _matches(ident, t)
+            ))
+            if len(cands) == 1:
+                hit = [cands[0][0], cands[0][1]]
+        global_cache[ident] = hit
+        if hit is not None:
+            decl_links[ident] = hit
+        return hit
+
+    def _resolve_row_decls(book_key: str, row_id: str, idents: tuple[str, ...],
+                           linked_rids: list[str]) -> None:
+        if not idents:
+            return
+        unresolved: list[str] = []
+        row_hints: list[str] = sorted({m for rid in linked_rids for m in res_mods.get(rid, ())})
+        sibling_mods: list[str] = []
+        for ident in idents:
+            hit = _unique_global(ident)
+            if hit is not None:
+                if hit[0] not in sibling_mods:
+                    sibling_mods.append(hit[0])
+            else:
+                unresolved.append(ident)
+        if not unresolved or not lib_meta:
+            return
+        # Disambiguate ambiguous short names using linked registered-result modules first, then
+        # uniquely-resolved sibling modules on the exact same audit row; leave unlinked otherwise.
+        for ident in unresolved:
+            for hints in (row_hints, sibling_mods):
+                if not hints:
+                    continue
+                res = lib_meta.resolve_decl(ident, hint_modules=hints, require_unique=True)
+                if res and res[0].startswith("CslibFrontier."):
+                    decl_links[f"{book_key}:{row_id}:{ident}"] = [res[0], res[1]]
+                    break
 
     titles_map = chapter_titles_by_book or {}
     books = []
@@ -919,14 +973,19 @@ def textbooks(
         by_ch: dict[int | str, list[audits.Row]] = defaultdict(list)
         for r in sorted_rows:
             by_ch[r.chapter].append(r)
+            # Only match against registered results unambiguously (full name or unique tail match
+            # unless global library index confirms uniqueness).
+            linked_set: set[str] = set()
             for an in r.theorems:
-                _link_for(an)
-            linked = sorted({
-                rid
-                for an in r.theorems
-                for t, rid in by_tail.get(an.rsplit(".", 1)[-1], ())
-                if _matches(an, t)
-            })
+                tail_hits = [(t, rid) for t, rid in by_tail.get(an.rsplit(".", 1)[-1], ())
+                             if _matches(an, t)]
+                if not tail_hits:
+                    continue
+                if "." in an or len({t for t, _ in tail_hits}) == 1:
+                    if "." in an or not lib_meta or _unique_global(an) is not None:
+                        linked_set.update(rid for _, rid in tail_hits)
+            linked = sorted(linked_set)
+            _resolve_row_decls(book.key, r.id, r.theorems, linked)
             rows.append([
                 r.id,
                 r.chapter,
@@ -1082,7 +1141,7 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
         res_part = f" · {n_ar} results" if n_ar else ""
         items.append({
             "title": f"{area} (Area)",
-            "kind": "Area",
+            "kind": "Page",
             "subtitle": f"{len(amods):,} modules · {code:,} LOC · {thms:,} theorems{res_part}",
             "url": f"viz/areas.html#area={area}",
             "keywords": f"area {area.lower()} " + " ".join(s.lower() for s in subs[:20]),

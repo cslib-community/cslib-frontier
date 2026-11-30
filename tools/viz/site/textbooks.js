@@ -986,7 +986,7 @@
               `<a href="${safeHref("results.html#r=" + encodeURIComponent(rid))}">${esc(resultTitle.get(rid) || rid)}</a>`).join("")}</div>`
           : "";
         const renderDeclCode = (t) => {
-          const hit = DECL_LINKS[t];
+          const hit = DECL_LINKS[`${book.key}:${r.id}:${t}`] || DECL_LINKS[t];
           if (!hit || !hit[0]) return `<code>${esc(t)}</code>`;
           const [mod, full] = hit;
           const shortM = mod.replace(/^CslibFrontier\./, "");

@@ -361,7 +361,7 @@
 
     return `<div class="section-title">Result dependency graph</div>` +
       `<div class="dag-meta"><span>${esc(modeLabel)}</span>${toggleBtn}</div>` +
-      `<div class="dag-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Result dependency graph for ${esc(r.title)}">` +
+      `<div class="dag-wrap"><svg data-dag="1" viewBox="0 0 ${W} ${H}" role="img" aria-label="Result dependency graph for ${esc(r.title)}">` +
       `<defs>` +
       `<marker id="dag-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="var(--axis)"/></marker>` +
       `<marker id="dag-arrow-out" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="var(--s1)"/></marker>` +
@@ -371,7 +371,6 @@
   // ---- Formatted Bibliography Citation Card -------------------------------------------------
   function renderCitation([bibKey, srcThm, locator]) {
     const b = BIB[bibKey];
-    const hasUnver = !srcThm || !locator || /unverified|not verified/i.test(`${srcThm} ${locator}`);
     const pinParts = [];
     if (srcThm) pinParts.push(`<span class="cite-pin">${esc(srcThm)}</span>`);
     else pinParts.push(`<span class="muted">theorem number unverified</span>`);
@@ -390,7 +389,9 @@
       if (b.doi) links.push(`<a href="https://doi.org/${encodeURI(b.doi)}" target="_blank" rel="noopener">DOI ↗</a>`);
       if (b.arxiv) links.push(`<a href="https://arxiv.org/abs/${encodeURIComponent(b.arxiv)}" target="_blank" rel="noopener">arXiv:${esc(b.arxiv)} ↗</a>`);
       if (b.iacr) links.push(`<a href="https://eprint.iacr.org/${encodeURI(b.iacr)}" target="_blank" rel="noopener">ePrint ${esc(b.iacr)} ↗</a>`);
-      if (b.url) links.push(`<a href="${esc(b.url)}" target="_blank" rel="noopener">Paper ↗</a>`);
+      if (b.url && /^https?:\/\//i.test(b.url)) {
+        links.push(`<a href="${esc(b.url)}" target="_blank" rel="noopener">Paper ↗</a>`);
+      }
       if (bibKey) links.push(`<a href="${esc(V.apiRef(bibKey))}"><code>[${esc(bibKey)}]</code></a>`);
       if (b.line && meta.repoUrl) links.push(`<a href="${esc(V.source("references.bib", b.line))}">bib#L${int(b.line)}</a>`);
     } else if (bibKey) {
@@ -399,7 +400,7 @@
     }
 
     return `<li class="cite-item">` +
-      `<div>${pinParts.join(" · ")}${hasUnver ? "" : ""}</div>` +
+      `<div>${pinParts.join(" · ")}</div>` +
       `${workHtml}` +
       (links.length ? `<div class="cite-links">${links.join("")}</div>` : "") +
       `</li>`;
@@ -451,9 +452,20 @@
     html += `<div class="links">${navLinks.filter(Boolean).join("")}</div>`;
 
     // 3. Statement-first Lean headline theorem signatures & docstrings
-    const details = (r.theorem_details && r.theorem_details.length)
-      ? r.theorem_details
-      : (r.theorems || []).map(([n, m]) => ({ name: n, module: m }));
+    const thms = r.theorems || [];
+    const rawDetails = r.theorem_details || [];
+    const details = thms.length
+      ? thms.map(([n, m], ti) => {
+          const extra = rawDetails[ti] || {};
+          return {
+            name: extra.name || n,
+            module: extra.module || m,
+            line: extra.line,
+            sig: extra.sig,
+            doc: extra.doc,
+          };
+        })
+      : rawDetails;
     html += `<div class="section-title">Formalized statement${details.length === 1 ? "" : "s"} (${int(details.length)})</div>`;
     html += `<div class="stmt-list">` + details.map((d) => {
       const mod = d.module || (r.module ? `CslibFrontier.${r.module}` : "");

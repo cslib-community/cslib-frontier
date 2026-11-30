@@ -27,28 +27,97 @@ import history as h
 _TEX_ACCENTS: dict[tuple[str, str], str] = {
     ("'", "a"): "á", ("'", "e"): "é", ("'", "i"): "í", ("'", "o"): "ó", ("'", "u"): "ú",
     ("'", "y"): "ý", ("'", "c"): "ć", ("'", "n"): "ń", ("'", "s"): "ś", ("'", "z"): "ź",
+    ("'", "r"): "ŕ", ("'", "l"): "ĺ", ("'", "g"): "ǵ",
     ("'", "A"): "Á", ("'", "E"): "É", ("'", "I"): "Í", ("'", "O"): "Ó", ("'", "U"): "Ú",
-    ("'", "S"): "Ś", ("'", "Z"): "Ź", ("'", "C"): "Ć", ("'", "N"): "Ń",
+    ("'", "Y"): "Ý", ("'", "S"): "Ś", ("'", "Z"): "Ź", ("'", "C"): "Ć", ("'", "N"): "Ń",
+    ("'", "\\i"): "í", ("`", "\\i"): "ì", ('"', "\\i"): "ï", ("^", "\\i"): "î", ("=", "\\i"): "ī",
     ("`", "a"): "à", ("`", "e"): "è", ("`", "i"): "ì", ("`", "o"): "ò", ("`", "u"): "ù",
+    ("`", "A"): "À", ("`", "E"): "È", ("`", "I"): "Ì", ("`", "O"): "Ò", ("`", "U"): "Ù",
     ('"', "a"): "ä", ('"', "e"): "ë", ('"', "i"): "ï", ('"', "o"): "ö", ('"', "u"): "ü",
-    ('"', "A"): "Ä", ('"', "O"): "Ö", ('"', "U"): "Ü", ("'", "\\i"): "í", ('"', "\\i"): "ï",
+    ('"', "y"): "ÿ", ('"', "A"): "Ä", ('"', "E"): "Ë", ('"', "I"): "Ï", ('"', "O"): "Ö",
+    ('"', "U"): "Ü",
     ("^", "a"): "â", ("^", "e"): "ê", ("^", "i"): "î", ("^", "o"): "ô", ("^", "u"): "û",
-    ("~", "a"): "ã", ("~", "n"): "ñ", ("~", "o"): "õ", ("~", "N"): "Ñ",
-    ("c", "c"): "ç", ("c", "C"): "Ç", ("c", "s"): "ş", ("c", "t"): "ţ",
+    ("^", "c"): "ĉ", ("^", "g"): "ĝ", ("^", "s"): "ŝ", ("^", "w"): "ŵ", ("^", "y"): "ŷ",
+    ("^", "A"): "Â", ("^", "E"): "Ê", ("^", "I"): "Î", ("^", "O"): "Ô", ("^", "U"): "Û",
+    ("~", "a"): "ã", ("~", "n"): "ñ", ("~", "o"): "õ", ("~", "i"): "ĩ", ("~", "u"): "ũ",
+    ("~", "A"): "Ã", ("~", "N"): "Ñ", ("~", "O"): "Õ",
+    ("c", "c"): "ç", ("c", "C"): "Ç", ("c", "s"): "ş", ("c", "S"): "Ş",
+    ("c", "t"): "ţ", ("c", "T"): "Ţ", ("c", "e"): "ȩ", ("c", "k"): "ķ", ("c", "l"): "ļ",
+    ("c", "n"): "ņ", ("c", "r"): "ŗ",
     ("v", "c"): "č", ("v", "C"): "Č", ("v", "s"): "š", ("v", "S"): "Š",
-    ("v", "z"): "ž", ("v", "Z"): "Ž", ("v", "r"): "ř", ("v", "e"): "ě", ("v", "a"): "ǎ",
-    ("u", "a"): "ă", ("u", "g"): "ğ", ("H", "o"): "ő", ("H", "u"): "ű",
-    ("k", "a"): "ą", ("k", "e"): "ę", ("=", "a"): "ā", ("=", "e"): "ē", ("=", "i"): "ī",
-    ("=", "o"): "ō", ("=", "u"): "ū", (".", "z"): "ż", (".", "Z"): "Ż", (".", "I"): "İ",
+    ("v", "z"): "ž", ("v", "Z"): "Ž", ("v", "r"): "ř", ("v", "R"): "Ř",
+    ("v", "e"): "ě", ("v", "E"): "Ě", ("v", "n"): "ň", ("v", "N"): "Ň",
+    ("v", "d"): "ď", ("v", "D"): "Ď", ("v", "t"): "ť", ("v", "T"): "Ť",
+    ("v", "a"): "ǎ", ("v", "i"): "ǐ", ("v", "o"): "ǒ", ("v", "u"): "ǔ", ("v", "\\i"): "ǐ",
+    ("u", "a"): "ă", ("u", "A"): "Ă", ("u", "e"): "ĕ", ("u", "g"): "ğ", ("u", "G"): "Ğ",
+    ("u", "i"): "ĭ", ("u", "\\i"): "ĭ", ("u", "o"): "ŏ", ("u", "u"): "ŭ",
+    ("H", "o"): "ő", ("H", "O"): "Ő", ("H", "u"): "ű", ("H", "U"): "Ű",
+    ("k", "a"): "ą", ("k", "A"): "Ą", ("k", "e"): "ę", ("k", "E"): "Ę",
+    ("r", "u"): "ů", ("r", "U"): "Ů", ("r", "a"): "å", ("r", "A"): "Å",
+    ("=", "a"): "ā", ("=", "A"): "Ā", ("=", "e"): "ē", ("=", "E"): "Ē",
+    ("=", "i"): "ī", ("=", "I"): "Ī", ("=", "o"): "ō", ("=", "O"): "Ō",
+    ("=", "u"): "ū", ("=", "U"): "Ū",
+    (".", "z"): "ż", (".", "Z"): "Ż", (".", "I"): "İ", (".", "c"): "ċ", (".", "e"): "ė",
+    (".", "g"): "ġ",
 }
-_TEX_SPECIALS = {
-    r"\l": "ł", r"\L": "Ł", r"\o": "ø", r"\O": "Ø", r"\ss": "ß",
-    r"\aa": "å", r"\AA": "Å", r"\ae": "æ", r"\AE": "Æ", r"\oe": "œ", r"\OE": "Œ",
-    r"\&": "&", r"\%": "%", r"\_": "_", r"\#": "#", r"\$": "$",
+_TEX_ESCAPED_PUNCT = {
+    r"\&": "&", r"\%": "%", r"\_": "_", r"\#": "#",
 }
-_ACCENT_RE = re.compile(
-    r"\\(['`\"^~=.]|[cvuHk])\s*(?:\{(\\i|[A-Za-z])\}|(\\i|[A-Za-z]))"
+# Exact control-word replacements (matched ONLY on full command name `\<word>(?![A-Za-z])`, so
+# `\l` and `\o` never corrupt `\log`, `\le`, `\lambda`, `\ln`, `\lor`, `\ldots`, or `\omega`).
+_TEX_LETTER_CMDS: dict[str, str] = {
+    "l": "ł", "L": "Ł", "o": "ø", "O": "Ø", "i": "ı", "j": "ȷ",
+    "ss": "ß", "aa": "å", "AA": "Å", "ae": "æ", "AE": "Æ", "oe": "œ", "OE": "Œ",
+    "dh": "ð", "DH": "Ð", "th": "þ", "TH": "Þ", "ng": "ŋ", "NG": "Ŋ",
+}
+_TEX_MATH_WORDS: set[str] = {
+    "log", "ln", "exp", "sin", "cos", "tan", "min", "max", "sup", "inf",
+    "det", "dim", "deg", "gcd", "lcm", "Pr", "poly", "polylog", "mod",
+}
+_TEX_MATH_SYMBOLS: dict[str, str] = {
+    "cdot": "·", "times": "×", "le": "≤", "leq": "≤", "ge": "≥", "geq": "≥",
+    "neq": "≠", "ne": "≠", "approx": "≈", "equiv": "≡", "sim": "∼", "simeq": "≃",
+    "cong": "≅", "propto": "∝", "ll": "≪", "gg": "≫", "prec": "≺", "preceq": "≼",
+    "succ": "≻", "succeq": "≽",
+    "to": "→", "rightarrow": "→", "leftarrow": "←", "leftrightarrow": "↔",
+    "Rightarrow": "⇒", "Leftarrow": "⇐", "Leftrightarrow": "⇔", "mapsto": "↦",
+    "in": "∈", "notin": "∉", "subset": "⊂", "subseteq": "⊆", "subsetneq": "⊊",
+    "supset": "⊃", "supseteq": "⊇", "cup": "∪", "cap": "∩", "setminus": "∖",
+    "emptyset": "∅", "varnothing": "∅",
+    "wedge": "∧", "land": "∧", "vee": "∨", "lor": "∨", "neg": "¬", "lnot": "¬",
+    "oplus": "⊕", "otimes": "⊗", "vdash": "⊢", "models": "⊨", "perp": "⊥", "top": "⊤",
+    "forall": "∀", "exists": "∃", "infty": "∞", "pm": "±", "mp": "∓", "partial": "∂",
+    "ldots": "…", "cdots": "⋯", "dots": "…", "ell": "ℓ",
+    "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε",
+    "varepsilon": "ε", "zeta": "ζ", "eta": "η", "theta": "θ", "vartheta": "ϑ",
+    "iota": "ι", "kappa": "κ", "lambda": "λ", "mu": "μ", "nu": "ν", "xi": "ξ",
+    "pi": "π", "rho": "ρ", "sigma": "σ", "tau": "τ", "upsilon": "υ", "phi": "φ",
+    "varphi": "φ", "chi": "χ", "psi": "ψ", "omega": "ω",
+    "Gamma": "Γ", "Delta": "Δ", "Theta": "Θ", "Lambda": "Λ", "Xi": "Ξ", "Pi": "Π",
+    "Sigma": "Σ", "Upsilon": "Υ", "Phi": "Φ", "Psi": "Ψ", "Omega": "Ω",
+}
+_SUBSCRIPT_MAP = str.maketrans("0123456789+-=()aehijklmnoprstuvx", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ")
+_SUPERSCRIPT_MAP = str.maketrans("0123456789+-=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ")
+# Punctuation accents (`\'e`, `\"o`, `\'{\i}`) vs. letter accents (`\v{s}`, `\r{u}`, `\c c`):
+# letter accents require either `{...}` or explicit whitespace + single letter, never matching
+# multi-letter commands such as `\cdot`, `\cap`, or `\vee`.
+_PUNCT_ACCENT_RE = re.compile(
+    r"\\(['`\"^~=.])\s*(?:\{\s*(\\[ij]|[A-Za-z])\s*\}|(\\[ij]|[A-Za-z]))"
 )
+_LETTER_ACCENT_RE = re.compile(
+    r"\\([cvuHkr])(?:\s*\{\s*(\\[ij]|[A-Za-z])\s*\}|\s+(\\[ij]|[A-Za-z])(?![A-Za-z]))"
+)
+_BLACKBOARD_MAP = {
+    "R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ", "F": "𝔽", "E": "𝔼", "P": "ℙ", "B": "𝔹",
+}
+_MATHBB_RE = re.compile(r"\\mathbb\s*\{([A-Z])\}")
+_STYLE_CMD_RE = re.compile(
+    r"\\(?:emph|textit|textbf|textrm|textsc|texttt|textsf|textnormal|text|"
+    r"mathrm|mathsf|mathbf|mathit|mathtt|mathcal|mathbb|mathfrak|operatorname|mbox)\s*\{([^{}]*)\}"
+)
+_SUB_CMD_RE = re.compile(r"\\textsubscript\s*\{([^{}]*)\}")
+_SUP_CMD_RE = re.compile(r"\\textsuperscript\s*\{([^{}]*)\}")
+_CTRL_WORD_RE = re.compile(r"\\([A-Za-z]+)(?![A-Za-z])")
 _BIB_ENTRY_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s,}<>\"')]+")
 _ARXIV_IN_TEXT_RE = re.compile(
@@ -57,40 +126,164 @@ _ARXIV_IN_TEXT_RE = re.compile(
 _IACR_IN_TEXT_RE = re.compile(r"\bePrint\s+(?:Archive,?\s*(?:Report\s*)?)?(\d{4}/\d{3,5})\b", re.I)
 
 
+def _fmt_sub(m: re.Match) -> str:
+    txt = m.group(1).strip()
+    return txt.translate(_SUBSCRIPT_MAP) if all(c in "0123456789+-=()aehijklmnoprstuvx" for c in txt) else f"_{txt}"
+
+
+def _fmt_sup(m: re.Match) -> str:
+    txt = m.group(1).strip()
+    return txt.translate(_SUPERSCRIPT_MAP) if all(c in "0123456789+-=()ni" for c in txt) else f"^{txt}"
+
+
 def clean_tex(raw: str) -> str:
-    """Convert common BibTeX markup and accents to plain readable Unicode."""
+    """Convert BibTeX accents, formatting commands, and inline math into clean readable Unicode."""
+    if not raw:
+        return ""
     s = re.sub(r"\\url\{([^}]*)\}", r"\1", raw)
     s = re.sub(r"\\href\{[^}]*\}\{([^}]*)\}", r"\1", s)
-    s = re.sub(r"\\(?:emph|textit|textbf|textrm|textsc|text|mathrm|mathsf)\{([^{}]*)\}", r"\1", s)
+    # Protect literal URLs so `~`, `--`, `_`, and `#` inside links stay intact.
+    urls: list[str] = []
+
+    def _stash_url(m: re.Match) -> str:
+        idx = len(urls)
+        urls.append(m.group(0))
+        return f"\x00URL{idx}\x00"
+
+    s = _URL_IN_TEXT_RE.sub(_stash_url, s)
+    s = (s.replace(r"\$", "\x00DOLLAR\x00")
+          .replace(r"\{", "\x00LBRACE\x00")
+          .replace(r"\}", "\x00RBRACE\x00"))
+    for k, v in _TEX_ESCAPED_PUNCT.items():
+        s = s.replace(k, v)
 
     def _rep_acc(m: re.Match) -> str:
         cmd = m.group(1)
         ch = m.group(2) or m.group(3) or ""
         return _TEX_ACCENTS.get((cmd, ch), ch.lstrip("\\"))
 
-    s = _ACCENT_RE.sub(_rep_acc, s)
-    for k, v in _TEX_SPECIALS.items():
-        s = s.replace(k, v)
+    s = _PUNCT_ACCENT_RE.sub(_rep_acc, s)
+    s = _LETTER_ACCENT_RE.sub(_rep_acc, s)
+    s = _SUB_CMD_RE.sub(_fmt_sub, s)
+    s = _SUP_CMD_RE.sub(_fmt_sup, s)
+    s = _MATHBB_RE.sub(lambda m: _BLACKBOARD_MAP.get(m.group(1), m.group(1)), s)
+    # Unwrap styling commands while keeping `{...}` temporarily as a boundary so `\exists\mathcal{X}`
+    # never fuses into `\existsX` before control-word substitution.
+    for _ in range(3):
+        nxt = _STYLE_CMD_RE.sub(r"{\1}", s)
+        if nxt == s:
+            break
+        s = nxt
+
+    # Replace remaining control words on exact word boundaries (`\l` != `\log`, `\o` != `\omega`).
+    def _rep_ctrl(m: re.Match) -> str:
+        w = m.group(1)
+        if w in _TEX_LETTER_CMDS:
+            # Consume `{}` immediately following `{\l}` / `\aa{}` via later brace removal;
+            # keep surrounding letters intact (e.g. `{\L}ukasiewicz` -> `Łukasiewicz`).
+            return _TEX_LETTER_CMDS[w]
+        if w in _TEX_MATH_WORDS:
+            end = m.end()
+            # Separate adjacent commands like `\log\log` -> `log log`.
+            sep = " " if (end < len(s) and s[end] == "\\") else ""
+            return w + sep
+        if w in _TEX_MATH_SYMBOLS:
+            sym = _TEX_MATH_SYMBOLS[w]
+            end = m.end()
+            sep = " " if (end < len(s) and s[end] == "\\") else ""
+            return sym + sep
+        return m.group(0)
+
+    s = _CTRL_WORD_RE.sub(_rep_ctrl, s)
+    # Remove spaces swallowed after letter commands when written `\l a` inside `{\l}` (braces fix it),
+    # decode TeX dashes, non-breaking spaces, inline math `$`, and grouping braces.
+    s = s.replace(r"\,", " ").replace(r"\;", " ").replace(r"\ ", " ")
     s = s.replace("---", "—").replace("--", "–").replace("~", " ")
-    s = s.replace("{", "").replace("}", "")
+    s = s.replace("$", "").replace("{", "").replace("}", "")
+    s = (s.replace("\x00DOLLAR\x00", "$")
+          .replace("\x00LBRACE\x00", "{")
+          .replace("\x00RBRACE\x00", "}"))
+    for idx, u in enumerate(urls):
+        s = s.replace(f"\x00URL{idx}\x00", u)
     return re.sub(r"\s+", " ", s).strip()
 
 
+def _is_corporate_author(part: str) -> bool:
+    """True when a single author token is wholly enclosed in protective `{...}` (e.g. `{NIST}`,
+    `{National Institute of Standards and Technology}`, `{MIT Hardness Group}`), as opposed to
+    an accented initial like `{\\v{S}}tefankovi{\\v{c}}`."""
+    p = part.strip()
+    if len(p) < 3 or p[0] != "{" or p[-1] != "}":
+        return False
+    depth = 0
+    for idx, ch in enumerate(p):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return idx == len(p) - 1
+    return False
+
+
+def _split_bibtex_authors(raw: str) -> list[str]:
+    """Split a BibTeX `author` field on whitespace-bounded `and` at brace depth 0 only."""
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    i, n = 0, len(raw)
+    while i < n:
+        ch = raw[i]
+        if ch == "{":
+            depth += 1
+            i += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+            i += 1
+        elif (
+            depth == 0
+            and ch in " \t\r\n"
+            and i + 4 < n
+        ):
+            m = re.match(r"\s+and\s+", raw[i:], flags=re.IGNORECASE)
+            if m:
+                seg = raw[start:i].strip()
+                if seg:
+                    parts.append(seg)
+                i += m.end()
+                start = i
+                continue
+            i += 1
+        else:
+            i += 1
+    tail = raw[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
 def _format_authors(raw: str) -> str:
-    parts = [p.strip() for p in re.split(r"\s+and\s+", raw) if p.strip()]
+    parts = _split_bibtex_authors(raw)
     if not parts:
         return ""
     cleaned: list[tuple[str, str]] = []
     for p in parts:
+        corp = _is_corporate_author(p)
         cp = clean_tex(p)
-        if "," in cp:
+        if not cp:
+            continue
+        if corp:
+            cleaned.append((cp, cp))
+        elif "," in cp:
             last, first = [x.strip() for x in cp.split(",", 1)]
             full = f"{first} {last}".strip()
+            cleaned.append((full, last or full))
         else:
-            full = cp
             toks = cp.split()
             last = toks[-1] if toks else cp
-        cleaned.append((full, last))
+            cleaned.append((cp, last))
+    if not cleaned:
+        return ""
     if len(cleaned) == 1:
         return cleaned[0][0]
     if len(cleaned) == 2:
@@ -1079,6 +1272,7 @@ class LibraryIndex:
         self.mod_hints: dict[str, int] = {}
         # full_name -> (full_module, kind_code, line_1based)
         self.decl_map: dict[str, tuple[str, str, int]] = {}
+        self.ambiguous_full: set[str] = set()
         self.db_docs: dict[str, str] = {}
         # tail_name -> list[(full_module, full_name)]
         self.tail_map: dict[str, list[tuple[str, str]]] = defaultdict(list)
@@ -1122,9 +1316,13 @@ class LibraryIndex:
                 if is_priv:
                     continue
                 pub_decls.append((fname, kc, line_no))
-                if fname not in self.decl_map:
+                tail = fname.rsplit(".", 1)[-1]
+                prev = self.decl_map.get(fname)
+                if prev is None:
                     self.decl_map[fname] = (full_mod, kc, line_no)
-                    tail = fname.rsplit(".", 1)[-1]
+                    self.tail_map[tail].append((full_mod, fname))
+                elif prev[0] != full_mod:
+                    self.ambiguous_full.add(fname)
                     self.tail_map[tail].append((full_mod, fname))
 
             source_for_headlines = db_by_mod.get(short_mod) or pub_decls
@@ -1149,40 +1347,61 @@ class LibraryIndex:
                 tail = name.rsplit(".", 1)[-1]
                 self.tail_map[tail].append((mname, name))
 
-    def resolve_decl(self, ident: str, hint_modules: list[str] | None = None,
-                     opens: list[str] | None = None) -> tuple[str, str, int] | None:
-        """Resolve a full or partially-qualified Lean identifier to `(full_module, full_name, line)`."""
-        if ident in self.decl_map:
+    def resolve_decl(
+        self,
+        ident: str,
+        hint_modules: list[str] | None = None,
+        opens: list[str] | None = None,
+        *,
+        require_unique: bool = False,
+    ) -> tuple[str, str, int] | None:
+        """Resolve a full or partially-qualified Lean identifier to `(full_module, full_name, line)`.
+
+        When `require_unique` is set (used by textbook audit backtick linking), ambiguous short
+        or colliding identifiers return `None` unless `hint_modules` pins them down to one module."""
+        if ident in self.decl_map and ident not in self.ambiguous_full:
             m, _, ln = self.decl_map[ident]
             return m, ident, ln
-        for ns in (opens or ()):
-            cand = f"{ns}.{ident}"
-            if cand in self.decl_map:
-                m, _, ln = self.decl_map[cand]
-                return m, cand, ln
-        for pfx in ("Cslib.", "Cslib.Complexity.", "Cslib.Crypto.", "Cslib.Algorithms.",
-                    "Cslib.GameTheory.", "Turing."):
-            cand = pfx + ident
-            if cand in self.decl_map:
-                m, _, ln = self.decl_map[cand]
-                return m, cand, ln
+        if ident in self.decl_map and not require_unique and not hint_modules:
+            m, _, ln = self.decl_map[ident]
+            return m, ident, ln
+        if not require_unique:
+            for ns in (opens or ()):
+                cand = f"{ns}.{ident}"
+                if cand in self.decl_map:
+                    m, _, ln = self.decl_map[cand]
+                    return m, cand, ln
+            for pfx in ("Cslib.", "Cslib.Complexity.", "Cslib.Crypto.", "Cslib.Algorithms.",
+                        "Cslib.GameTheory.", "Turing."):
+                cand = pfx + ident
+                if cand in self.decl_map:
+                    m, _, ln = self.decl_map[cand]
+                    return m, cand, ln
         tail = ident.rsplit(".", 1)[-1]
         cands = self.tail_map.get(tail, [])
         if not cands:
             return None
         suffix = "." + ident
-        matching = [(m, fn) for m, fn in cands if fn == ident or fn.endswith(suffix)]
+        # Deduplicate `(module, full_name)` pairs preserving order.
+        matching = list(dict.fromkeys(
+            (m, fn) for m, fn in cands if fn == ident or fn.endswith(suffix)
+        ))
         if not matching:
             return None
         if hint_modules:
             hset = set(hint_modules)
             in_hint = [(m, fn) for m, fn in matching if m in hset]
-            if in_hint:
+            if len(in_hint) == 1:
+                m, fn = in_hint[0]
+                return m, fn, self.decl_map[fn][2]
+            if in_hint and not require_unique:
                 m, fn = in_hint[0]
                 return m, fn, self.decl_map[fn][2]
         if len(matching) == 1:
             m, fn = matching[0]
             return m, fn, self.decl_map[fn][2]
+        if require_unique:
+            return None
         # Prefer exact match on fewer extra namespace segments.
         matching.sort(key=lambda pair: (pair[1].count("."), pair[0], pair[1]))
         m, fn = matching[0]

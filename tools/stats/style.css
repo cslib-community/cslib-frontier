@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. Apache-2.0. Authors: Christian Reitwiessner, Samuel Schlesinger. */
 /* Unified with tools/viz/site/viz.css tokens and localStorage("viz-theme"). */
-:root {
+:root,
+html[data-theme="light"],
+html[data-csf-surface="stats"][data-theme="light"]:root {
   color-scheme: light;
   --plane: #f9f9f7; --surface: #fcfcfb; --raised: #ffffff;
   --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
@@ -16,7 +18,8 @@
     --link: #86b6ef; --focus: #3987e5; --accent: #3987e5;
   }
 }
-:root[data-theme="dark"] {
+html[data-theme="dark"],
+html[data-csf-surface="stats"][data-theme="dark"]:root {
   color-scheme: dark;
   --plane: #0d0d0d; --surface: #1a1a19; --raised: #222221;
   --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
@@ -31,7 +34,7 @@ a:hover { text-decoration: underline; }
 code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 
-header.top { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
+header.top { position: sticky; top: var(--csf-bar-h, 0px); z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
 header.top .bar { max-width: 1240px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
 header.top .brand { font-weight: 650; color: var(--ink); white-space: nowrap; }
 header.top nav { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; flex: 1; }

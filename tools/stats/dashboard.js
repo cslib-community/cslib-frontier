@@ -51,6 +51,7 @@ function initTheme() {
     const next = dark ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem('viz-theme', next); } catch (e) { /* ignore */ }
+    document.dispatchEvent(new Event('themechange'));
   });
 }
 async function start() {

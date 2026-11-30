@@ -8,6 +8,7 @@
   M.fields.forEach((f, i) => { F[f] = i; });
   const rows = M.rows, N = rows.length;
   const GUIDES = M.guides || [];
+  const MODELS = M.models || [];
   const RESTING_MODE = M.resting_mode || (M.lean ? "cone" : "none");
   const resultsArr = data.results || [];
   const resultsTitle = new Map(resultsArr.map((r) => [r[0], r[1]]));
@@ -220,7 +221,7 @@
     }
 
     return `<div class="section-title">Local import neighbourhood <span class="muted" style="text-transform:none;font-weight:400">· click a module to hop</span></div>` +
-      `<div class="dag-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Local import neighbourhood of ${esc(rows[i][F.name])}">` +
+      `<div class="dag-wrap"><svg data-dag="1" viewBox="0 0 ${W} ${H}" role="img" aria-label="Local import neighbourhood of ${esc(rows[i][F.name])}">` +
       `<defs>` +
       `<marker id="m-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="var(--axis)"/></marker>` +
       `<marker id="m-arr-out" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="var(--s1)"/></marker>` +
@@ -253,7 +254,8 @@
     const unusedImps = F.unused_imports != null ? (r[F.unused_imports] || []) : [];
     const modGuides = F.guides != null ? (r[F.guides] || []) : [];
     const modTests = F.tests != null ? (r[F.tests] || []) : [];
-    const model = F.model != null ? r[F.model] : "";
+    const rawModel = F.model != null ? r[F.model] : "";
+    const model = typeof rawModel === "number" ? (MODELS[rawModel] || "") : rawModel;
 
     const actionLinks = [
       `<a href="${esc(V.apiModule(m))}">API documentation</a>`,
@@ -285,18 +287,29 @@
     if (restingIds.length) {
       const cap = state.showAllResting ? restingIds.length : 20;
       const shownR = restingIds.slice(0, cap);
-      const restLabel = RESTING_MODE === "cone"
-        ? `Results resting on this module (${int(restingIds.length)})`
-        : `Results importing this module (${int(restingIds.length)})`;
-      const moreBtn = restingIds.length > cap
-        ? ` <button type="button" class="bk-clear-btn" id="show-all-resting">Show all ${int(restingIds.length)}</button>`
-        : "";
-      restingHtml = `<div class="section-title">${restLabel}</div>` +
+      const totalRest = Math.max(restingCount, restingIds.length);
+      const isCapped = totalRest > restingIds.length;
+      const baseTitle = RESTING_MODE === "cone"
+        ? "Results resting on this module"
+        : "Results importing this module";
+      const countSuffix = shownR.length < totalRest
+        ? `(first ${int(shownR.length)} of ${int(totalRest)})`
+        : `(${int(totalRest)})`;
+      let tailCtrl = "";
+      if (restingIds.length > cap) {
+        const btnText = isCapped
+          ? `Show first ${int(restingIds.length)} of ${int(totalRest)}`
+          : `Show all ${int(restingIds.length)}`;
+        tailCtrl = ` <button type="button" class="bk-clear-btn" id="show-all-resting">${btnText}</button>`;
+      } else if (isCapped) {
+        tailCtrl = ` <span class="small muted">and ${int(totalRest - shownR.length)} more (<a href="results.html">browse all results</a>)</span>`;
+      }
+      restingHtml = `<div class="section-title">${baseTitle} ${countSuffix}</div>` +
         `<div class="namelist">${shownR.map((ri) => {
           const pair = resultsArr[ri];
           if (!pair) return "";
           return `<a href="results.html#r=${encodeURIComponent(pair[0])}">${esc(pair[1] || pair[0])}</a>`;
-        }).join("")}${moreBtn}</div>`;
+        }).join("")}${tailCtrl}</div>`;
     }
 
     let unusedImpsHtml = "";

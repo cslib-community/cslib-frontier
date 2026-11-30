@@ -180,7 +180,7 @@ const V = (() => {
   document.addEventListener("mousemove", (ev) => {
     const t = ev.target.closest && ev.target.closest("[data-tip]");
     if (t) showTip(esc(t.dataset.tip), ev.clientX, ev.clientY);
-    else if (!ev.target.closest || !ev.target.closest("svg, canvas")) hideTip();
+    else if (!ev.target.closest || !ev.target.closest("svg:not([data-dag]), canvas")) hideTip();
   });
 
   // ---- header: Explore vs. Observatory split + sibling links + theme toggle -----------------
