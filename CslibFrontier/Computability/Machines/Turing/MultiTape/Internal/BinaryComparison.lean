@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrim
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySubtraction
 import Mathlib.Tactic.Linarith
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
@@ -79,8 +80,6 @@ theorem BinaryCompare.run_zipTransducer (q₀ c : Bool) (u v : List Bool) :
         List.nil_append,
         List.cons.injEq, and_true, decide_eq_decide]
       cases a <;> cases b <;> cases c <;> simp <;> omega
-
-private lemma ofBits_bits (n : ℕ) : ofBits n.bits = n := Nat.foldr_bit_bits n
 
 private lemma encBool_natLt (p : ℕ × ℕ) :
     encBool (decide (p.1 < p.2)) =
