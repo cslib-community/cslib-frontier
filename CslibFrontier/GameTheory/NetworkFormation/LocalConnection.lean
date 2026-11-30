@@ -819,6 +819,168 @@ private theorem sum_range_shortcut_savings (k d : ℕ) (hkd : 2 * k ≤ d) :
   congr 1
   omega
 
+/-- In any finite connected graph `G`, summing all pairwise distances yields at most
+`G.diam * n * (n - 1)`. -/
+theorem sum_sum_dist_le_diam_mul {V : Type*} [Fintype V] {G : SimpleGraph V} (hc : G.Connected) :
+    (∑ u : V, ∑ v : V, (G.dist u v : ℝ)) ≤
+      (G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
+  classical
+  have : Nonempty V := hc.nonempty
+  have hediam : G.ediam ≠ ⊤ := connected_iff_ediam_ne_top.mp hc
+  have hu : ∀ u : V, (∑ v : V, G.dist u v) ≤ G.diam * (Fintype.card V - 1) := fun u => by
+    rw [← sum_erase_add _ _ (mem_univ u), SimpleGraph.dist_self, add_zero]
+    calc (∑ v ∈ univ.erase u, G.dist u v)
+        ≤ ∑ _v ∈ univ.erase u, G.diam := sum_le_sum fun v _ => dist_le_diam hediam
+      _ = G.diam * (Fintype.card V - 1) := by
+        simp only [sum_const, card_erase_of_mem (mem_univ u), card_univ, smul_eq_mul,
+          mul_comm G.diam]
+  have htot : (∑ u : V, ∑ v : V, G.dist u v) ≤
+      Fintype.card V * (G.diam * (Fintype.card V - 1)) :=
+    (sum_le_sum fun u _ => hu u).trans (by simp only [sum_const, card_univ, smul_eq_mul, le_refl])
+  have : (∑ u : V, ∑ v : V, (G.dist u v : ℝ)) ≤
+      (Fintype.card V : ℝ) * ((G.diam : ℝ) * (Fintype.card V - 1 : ℕ)) := by exact_mod_cast htot
+  linarith
+
+/-- Deleting a non-bridge edge `s(u, v)` from a finite connected graph `G` increases `u`'s total
+distance sum by at most `2 * G.diam * #W`, where `W` is the set of vertices whose distance from `u`
+strictly increases ([TardosWexler2007], Proof of Lemma 19.4, p. 492). -/
+theorem sum_dist_deleteEdges_le_add_two_mul_diam {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hc : G.Connected) {u v : V} (hadj : G.Adj u v) (hnot_br : ¬ G.IsBridge s(u, v)) :
+    (∑ w : V, (G.deleteEdges {s(u, v)}).dist u w) ≤
+      (∑ w : V, G.dist u w) +
+        2 * G.diam * (open scoped Classical in
+          #(univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w)) := by
+  classical
+  have huv : u ≠ v := hadj.ne
+  have : Nontrivial V := ⟨⟨u, v, huv⟩⟩
+  have hediam : G.ediam ≠ ⊤ := connected_iff_ediam_ne_top.mp hc
+  let d := G.diam
+  have hd_pos : 1 ≤ d := Nat.pos_of_ne_zero (diam_ne_zero_of_ediam_ne_top hediam)
+  let Gv := G.deleteEdges {s(u, v)}
+  let Wv : Finset V := univ.filter fun w => G.dist u w < Gv.dist u w
+  have hGv_conn : Gv.Connected := hc.preconnected.connected_deleteEdges_of_not_isBridge hnot_br
+  have hu_not_W : u ∉ Wv := by simp [Wv]
+  have hv_in_W : v ∈ Wv := mem_filter.mpr ⟨mem_univ v, by
+    rw [dist_eq_one_iff_adj.mpr hadj]
+    exact (hGv_conn u v).one_lt_dist_of_ne_of_not_adj huv (by simp [Gv, deleteEdges_adj])⟩
+  obtain ⟨q_uv⟩ := hGv_conn u v
+  obtain ⟨⟨⟨u', v'⟩, hadj_uv'⟩, -, hu'_not, hv'_in⟩ :=
+    q_uv.exists_boundary_dart (↑Wv : Set V)ᶜ hu_not_W (not_not_intro hv_in_W)
+  have hv'_in : v' ∈ Wv := not_not.mp hv'_in
+  have hdu' : Gv.dist u u' ≤ d := by
+    have : ¬ G.dist u u' < Gv.dist u u' := fun h => hu'_not (mem_filter.mpr ⟨mem_univ u', h⟩)
+    have : G.dist u u' ≤ d := dist_le_diam hediam
+    omega
+  have hdv' : Gv.dist v v' ≤ d - 1 := by
+    obtain ⟨p_uv', hp_uv'⟩ := hc.exists_walk_length_eq_dist u v'
+    have h1 : Gv.dist v v' ≤ G.dist u v' - 1 :=
+      (getVert_one_and_dist_deleteEdges_of_lt p_uv' hp_uv' huv (mem_filter.mp hv'_in).2).2
+    have h2 : G.dist u v' ≤ d := dist_le_diam hediam
+    omega
+  have hGv_uv : Gv.dist u v ≤ 2 * d := by
+    have htri1 : Gv.dist u v' ≤ Gv.dist u u' + Gv.dist u' v' := hGv_conn.dist_triangle
+    have htri2 : Gv.dist u v ≤ Gv.dist u v' + Gv.dist v' v := hGv_conn.dist_triangle
+    rw [dist_eq_one_iff_adj.mpr hadj_uv'] at htri1
+    rw [dist_comm (u := v')] at htri2
+    omega
+  calc (∑ w : V, Gv.dist u w)
+      ≤ ∑ w : V, (G.dist u w + if w ∈ Wv then 2 * d else 0) := sum_le_sum fun w _ => by
+        by_cases hw : w ∈ Wv
+        · simp only [hw, ↓reduceIte]
+          obtain ⟨p_uw, hp_uw⟩ := hc.exists_walk_length_eq_dist u w
+          have h1 : Gv.dist v w ≤ G.dist u w - 1 :=
+            (getVert_one_and_dist_deleteEdges_of_lt p_uw hp_uw huv (mem_filter.mp hw).2).2
+          have htri : Gv.dist u w ≤ Gv.dist u v + Gv.dist v w := hGv_conn.dist_triangle
+          omega
+        · simp only [hw, ↓reduceIte, add_zero]
+          have : ¬ G.dist u w < Gv.dist u w := fun h => hw (mem_filter.mpr ⟨mem_univ w, h⟩)
+          omega
+    _ = (∑ w : V, G.dist u w) + 2 * d * #Wv := by
+      rw [sum_add_distrib]
+      simp only [sum_ite_mem, univ_inter, sum_const, smul_eq_mul]
+      ring
+    _ = _ := by congr
+
+/-- The critical distance-increase sets `{w | G.dist u w < (G.deleteEdges {s(u, v)}).dist u w}`
+indexed by vertices `v ≠ u` are pairwise disjoint. -/
+theorem pairwiseDisjoint_criticalDistSet {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hc : G.Connected) (u : V) (S : Finset V) (hS : ∀ v ∈ S, v ≠ u) :
+    (S : Set V).PairwiseDisjoint fun v => open scoped Classical in
+      univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w := by
+  classical
+  intro v₁ hv₁ v₂ hv₂ hv12
+  refine Finset.disjoint_left.mpr fun w hw₁ hw₂ => ?_
+  obtain ⟨p, hp⟩ := hc.exists_walk_length_eq_dist u w
+  have h1 := (getVert_one_and_dist_deleteEdges_of_lt p hp (hS v₁ hv₁).symm (mem_filter.mp hw₁).2).1
+  have h2 := (getVert_one_and_dist_deleteEdges_of_lt p hp (hS v₂ hv₂).symm (mem_filter.mp hw₂).2).1
+  exact hv12 (h1.symm.trans h2)
+
+/-- Adding an edge `(x, y)` to a connected graph `G` (giving `G ≤ G'` with `G'.Adj x y`) reduces
+`x`'s total distance sum by at least `k * (d - k)`, where `d = G.dist x y` and `k = d / 2`
+([TardosWexler2007], Proof of Theorem 19.5, pp. 492–493). -/
+theorem sum_dist_sub_le_of_shortcut {V : Type*} [Fintype V] {G G' : SimpleGraph V}
+    (hc : G.Connected) (hle : G ≤ G') {x y : V} (hadj' : G'.Adj x y) :
+    let d := G.dist x y
+    let k := d / 2
+    k * (d - k) ≤ ∑ w : V, (G.dist x w - G'.dist x w) := by
+  classical
+  dsimp only
+  set d := G.dist x y
+  set k := d / 2
+  obtain ⟨p, hp⟩ := hc.exists_walk_length_eq_dist x y
+  let target : ℕ → V := fun j => p.getVert (d - j)
+  have hinj_on : ∀ i ∈ range k, ∀ j ∈ range k, target i = target j → i = j := by
+    intro i hi j hj h_eq
+    rw [mem_range] at hi hj
+    have hd₁ := (dist_getVert_of_shortest hc p hp (m := d - i) (by omega)).1
+    have hd₂ := (dist_getVert_of_shortest hc p hp (m := d - j) (by omega)).1
+    change G.dist x (target i) = d - i at hd₁
+    change G.dist x (target j) = d - j at hd₂
+    rw [h_eq] at hd₁; omega
+  have hsave_j : ∀ j ∈ range k, d - 1 - 2 * j ≤ G.dist x (target j) - G'.dist x (target j) := by
+    intro j hj
+    rw [mem_range] at hj
+    obtain ⟨hdx, hdy⟩ := dist_getVert_of_shortest hc p hp (m := d - j) (by omega)
+    have hG_yt : G.dist y (target j) = j := by
+      calc G.dist y (target j) = G.dist (p.getVert (d - j)) y := dist_comm
+        _ = p.length - (d - j) := hdy
+        _ = j := by omega
+    have hG'_xt : G'.dist x (target j) ≤ 1 + j := by
+      have htri := (hc.mono hle).dist_triangle (u := x) (v := y) (w := target j)
+      have h1 : G'.dist x y = 1 := dist_eq_one_iff_adj.mpr hadj'
+      have h2 : G'.dist y (target j) ≤ G.dist y (target j) := (hc y (target j)).dist_anti hle
+      omega
+    change G.dist x (target j) = d - j at hdx
+    omega
+  calc k * (d - k)
+      = ∑ j ∈ range k, (d - 1 - 2 * j) := (sum_range_shortcut_savings k d (by omega)).symm
+    _ ≤ ∑ j ∈ range k, (G.dist x (target j) - G'.dist x (target j)) := sum_le_sum hsave_j
+    _ = ∑ w ∈ (range k).image target, (G.dist x w - G'.dist x w) :=
+        (sum_image (f := fun w => G.dist x w - G'.dist x w) hinj_on).symm
+    _ ≤ ∑ w : V, (G.dist x w - G'.dist x w) := sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+
+/-- Arithmetic step turning the half-path shortcut bound `(d / 2) * (d - d / 2) ≤ α` (when `d ≥ 2`)
+into the sharp diameter bound `d ≤ √(4α + 1)`. -/
+theorem nat_le_sqrt_four_mul_add_one_of_half_mul_le {d : ℕ} {α : ℝ} (hα₀ : 0 ≤ α)
+    (hsave : 2 ≤ d → (((d / 2) * (d - d / 2) : ℕ) : ℝ) ≤ α) :
+    (d : ℝ) ≤ Real.sqrt (4 * α + 1) := by
+  by_cases hd1 : d ≤ 1
+  · calc (d : ℝ) ≤ 1 := by exact_mod_cast hd1
+      _ = Real.sqrt 1 := Real.sqrt_one.symm
+      _ ≤ Real.sqrt (4 * α + 1) := Real.sqrt_le_sqrt (by linarith)
+  · have hsave_le := hsave (by omega)
+    let k := d / 2
+    have hd_sq_nat : d ^ 2 ≤ 4 * (k * (d - k)) + 1 := by
+      rcases Nat.mod_two_eq_zero_or_one d with h0 | h1
+      · rw [show d - k = k by omega, show d = 2 * k by omega]; nlinarith
+      · rw [show d - k = k + 1 by omega, show d = 2 * k + 1 by omega]; nlinarith
+    have hd_sq : (d : ℝ) ^ 2 ≤ 4 * α + 1 := by
+      have hcast : ((d ^ 2 : ℕ) : ℝ) ≤ ((4 * (k * (d - k)) + 1 : ℕ) : ℝ) := by
+        exact_mod_cast hd_sq_nat
+      push_cast at hcast hsave_le; linarith
+    rw [← Real.sqrt_sq (Nat.cast_nonneg d)]
+    exact Real.sqrt_le_sqrt hd_sq
+
 
 private theorem sum_ge_of_subset {α : Type*} [DecidableEq α] {S T : Finset α} (hT : T ⊆ S)
     (f : α → ℕ) (c₁ c₂ : ℕ) (h₁ : ∀ x ∈ T, c₁ ≤ f x) (h₂ : ∀ x ∈ S \ T, c₂ ≤ f x) :
@@ -1463,72 +1625,25 @@ private theorem mul_nonBridge_neighbors_le {α : ℝ} (hα₀ : 0 ≤ α) {s : P
     have hediam : G.ediam ≠ ⊤ := connected_iff_ediam_ne_top.mp hc
     let d := G.diam
     let NB := { v ∈ (s u).neighbors | ¬ G.IsBridge s(u, v) }
-    let W : V → Finset V := fun v =>
+    let W : V → Finset V := fun v => open scoped Classical in
       univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w
     have hW_sub : ∀ v, W v ⊆ univ.erase u := fun v w hw =>
       mem_erase.mpr ⟨by
         rintro rfl
         simp only [W, mem_filter, SimpleGraph.dist_self, lt_self_iff_false, and_false] at hw,
         mem_univ w⟩
-    have hW_disj : (NB : Set V).PairwiseDisjoint W := fun v₁ hv₁ v₂ hv₂ hv12 =>
-      Finset.disjoint_left.mpr fun w hw₁ hw₂ => by
-        obtain ⟨p, hp⟩ := hc.exists_walk_length_eq_dist u w
-        have h1 := (getVert_one_and_dist_deleteEdges_of_lt p hp
-          (LinkSet.ne_of_mem (mem_filter.mp (mem_coe.mp hv₁)).1).symm (mem_filter.mp hw₁).2).1
-        have h2 := (getVert_one_and_dist_deleteEdges_of_lt p hp
-          (LinkSet.ne_of_mem (mem_filter.mp (mem_coe.mp hv₂)).1).symm (mem_filter.mp hw₂).2).1
-        exact hv12 (h1.symm.trans h2)
+    have hW_disj : (NB : Set V).PairwiseDisjoint W :=
+      pairwiseDisjoint_criticalDistSet hc u NB fun v hv =>
+        LinkSet.ne_of_mem (mem_filter.mp hv).1
     have hbound_v : ∀ v ∈ NB, α ≤ (2 * d : ℝ) * (#(W v) : ℝ) := by
       intro v hv_nb
       obtain ⟨hv_s, hnot_br⟩ := mem_filter.mp hv_nb
-      have huv : u ≠ v := (LinkSet.ne_of_mem hv_s).symm
-      have : Nontrivial V := ⟨⟨u, v, huv⟩⟩
-      have hd_pos : 1 ≤ d := Nat.pos_of_ne_zero (diam_ne_zero_of_ediam_ne_top hediam)
       let Gv := G.deleteEdges {s(u, v)}
       have hGv_conn : Gv.Connected := hc.preconnected.connected_deleteEdges_of_not_isBridge hnot_br
       have hGv_eq : formedGraph (Function.update s u ((s u).erase v)) = Gv :=
         formedGraph_update_erase_eq_deleteEdges hnd hv_s
-      have hv_in_W : v ∈ W v := mem_filter.mpr ⟨mem_univ v, by
-        rw [dist_eq_one_iff_adj.mpr (formedGraph_adj.mpr (Or.inl hv_s))]
-        exact (hGv_conn u v).one_lt_dist_of_ne_of_not_adj huv (by simp [Gv, deleteEdges_adj])⟩
-      obtain ⟨q_uv⟩ := hGv_conn u v
-      obtain ⟨⟨⟨u', v'⟩, hadj_uv'⟩, -, hu'_not, hv'_in⟩ :=
-        q_uv.exists_boundary_dart (↑(W v) : Set V)ᶜ
-          (fun h => (mem_erase.mp (hW_sub v h)).1 rfl) (not_not_intro hv_in_W)
-      have hv'_in : v' ∈ W v := not_not.mp hv'_in
-      have hdu' : Gv.dist u u' ≤ d := by
-        have : ¬ G.dist u u' < Gv.dist u u' := fun h => hu'_not (mem_filter.mpr ⟨mem_univ u', h⟩)
-        have : G.dist u u' ≤ d := dist_le_diam hediam
-        omega
-      have hdv' : Gv.dist v v' ≤ d - 1 := by
-        obtain ⟨p_uv', hp_uv'⟩ := hc.exists_walk_length_eq_dist u v'
-        have : Gv.dist v v' ≤ G.dist u v' - 1 :=
-          (getVert_one_and_dist_deleteEdges_of_lt p_uv' hp_uv' huv (mem_filter.mp hv'_in).2).2
-        have : G.dist u v' ≤ d := dist_le_diam hediam
-        omega
-      have hGv_uv : Gv.dist u v ≤ 2 * d := by
-        have htri1 : Gv.dist u v' ≤ Gv.dist u u' + Gv.dist u' v' := hGv_conn.dist_triangle
-        have htri2 : Gv.dist u v ≤ Gv.dist u v' + Gv.dist v' v := hGv_conn.dist_triangle
-        rw [dist_eq_one_iff_adj.mpr hadj_uv'] at htri1
-        rw [dist_comm (u := v')] at htri2
-        omega
-      have hsum_Gv : (∑ w : V, Gv.dist u w) ≤ (∑ w : V, G.dist u w) + 2 * d * #(W v) := by
-        calc (∑ w : V, Gv.dist u w)
-            ≤ ∑ w : V, (G.dist u w + if w ∈ W v then 2 * d else 0) := sum_le_sum fun w _ => by
-              by_cases hw : w ∈ W v
-              · simp only [hw, ↓reduceIte]
-                obtain ⟨p_uw, hp_uw⟩ := hc.exists_walk_length_eq_dist u w
-                have : Gv.dist v w ≤ G.dist u w - 1 :=
-                  (getVert_one_and_dist_deleteEdges_of_lt p_uw hp_uw huv (mem_filter.mp hw).2).2
-                have : Gv.dist u w ≤ Gv.dist u v + Gv.dist v w := hGv_conn.dist_triangle
-                omega
-              · simp only [hw, ↓reduceIte, add_zero]
-                have : ¬ G.dist u w < Gv.dist u w := fun h => hw (mem_filter.mpr ⟨mem_univ w, h⟩)
-                omega
-          _ = (∑ w : V, G.dist u w) + 2 * d * #(W v) := by
-            rw [sum_add_distrib]
-            simp only [sum_ite_mem, univ_inter, sum_const, smul_eq_mul]
-            ring
+      have hsum_Gv :=
+        sum_dist_deleteEdges_le_add_two_mul_diam hc (formedGraph_adj.mpr (Or.inl hv_s)) hnot_br
       have hne_le := hs.playerCost_le hα₀ <| by
         rw [hGv_eq]
         exact hGv_conn u
@@ -1582,23 +1697,8 @@ theorem IsPureNash.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0 ≤ �
   by_cases hnt : Nontrivial V
   · have hd_pos : 1 ≤ G.diam := Nat.pos_of_ne_zero (diam_ne_zero_of_ediam_ne_top hediam)
     have hdist_le : (∑ u : V, ∑ v : V, (G.dist u v : ℝ)) ≤
-        (G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-      have hu : ∀ u : V, (∑ v : V, G.dist u v) ≤ G.diam * (Fintype.card V - 1) := fun u => by
-        rw [← sum_erase_add _ _ (mem_univ u), SimpleGraph.dist_self, add_zero]
-        calc (∑ v ∈ univ.erase u, G.dist u v)
-            ≤ ∑ _v ∈ univ.erase u, G.diam := sum_le_sum fun v _ => dist_le_diam hediam
-          _ = G.diam * (Fintype.card V - 1) := by
-            simp only [sum_const, card_erase_of_mem (mem_univ u), card_univ, smul_eq_mul,
-              mul_comm G.diam]
-      have htot : (∑ u : V, ∑ v : V, G.dist u v) ≤
-          Fintype.card V * (G.diam * (Fintype.card V - 1)) :=
-        calc (∑ u : V, ∑ v : V, G.dist u v)
-            ≤ ∑ _u : V, (G.diam * (Fintype.card V - 1)) := sum_le_sum fun u _ => hu u
-          _ = Fintype.card V * (G.diam * (Fintype.card V - 1)) := by
-            simp only [sum_const, card_univ, smul_eq_mul]
-      have : (∑ u : V, ∑ v : V, (G.dist u v : ℝ)) ≤
-          (Fintype.card V : ℝ) * ((G.diam : ℝ) * (Fintype.card V - 1 : ℕ)) := by exact_mod_cast htot
-      linarith
+        (G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) :=
+      sum_sum_dist_le_diam_mul hc
     have hedge_cost : α * (G.edgeSet.ncard : ℝ) ≤
         α * (Fintype.card V - 1 : ℕ) +
           (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
@@ -1791,57 +1891,11 @@ p. 492): every pure Nash equilibrium for `0 ≤ α` has diameter at most `√(4�
 theorem IsPureNash.diam_le_sqrt_four_mul_add_one {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) :
     ((formedGraph s).diam : ℝ) ≤ Real.sqrt (4 * α + 1) := by
-  let G := formedGraph s
-  let d := G.diam
-  by_cases hd1 : d ≤ 1
-  · calc (d : ℝ) ≤ 1 := by exact_mod_cast hd1
-      _ = Real.sqrt 1 := Real.sqrt_one.symm
-      _ ≤ Real.sqrt (4 * α + 1) := Real.sqrt_le_sqrt (by linarith)
-  · obtain ⟨hc, u, v, huv, huv_dist⟩ := exists_diam_pair_of_ne_zero hs (by change d ≠ 0; omega)
-    obtain ⟨p, hp⟩ := hc.exists_walk_length_eq_dist u v
-    have hp_d : p.length = d := hp.trans huv_dist
-    let k := d / 2
-    let target : ℕ → V := fun j => p.getVert (d - j)
-    have hinj_on : ∀ i ∈ range k, ∀ j ∈ range k, target i = target j → i = j := by
-      intro i hi j hj h_eq
-      rw [mem_range] at hi hj
-      have hd₁ := (dist_getVert_of_shortest hc p hp (m := d - i) (by omega)).1
-      have hd₂ := (dist_getVert_of_shortest hc p hp (m := d - j) (by omega)).1
-      change G.dist u (target i) = d - i at hd₁
-      change G.dist u (target j) = d - j at hd₂
-      rw [h_eq] at hd₁; omega
-    let G' := formedGraph (addLink s u v)
-    have hsave_j : ∀ j ∈ range k,
-        d - 1 - 2 * j ≤ G.dist u (target j) - G'.dist u (target j) := by
-      intro j hj
-      rw [mem_range] at hj
-      obtain ⟨hdu, hdv⟩ := dist_getVert_of_shortest hc p hp (m := d - j) (by omega)
-      have hG'_vw : G.dist v (target j) = j := by
-        calc G.dist v (target j)
-            = G.dist (p.getVert (d - j)) v := dist_comm
-          _ = p.length - (d - j) := hdv
-          _ = j := by omega
-      have hG'_uw : G'.dist u (target j) ≤ 1 + j :=
-        calc G'.dist u (target j)
-            ≤ 1 + G.dist v (target j) := dist_addLink_le_one_add hc huv (target j)
-          _ = 1 + j := by rw [hG'_vw]
-      change G.dist u (target j) = d - j at hdu
-      omega
-    have hsum_save : k * (d - k) ≤ ∑ w ∈ (range k).image target, (G.dist u w - G'.dist u w) := by
-      rw [sum_image hinj_on, ← sum_range_shortcut_savings k d (by omega)]
-      exact sum_le_sum hsave_j
-    have hsave_le_α : ((k * (d - k) : ℕ) : ℝ) ≤ α :=
-      (Nat.cast_le.mpr hsum_save).trans (sum_dist_sub_addLink_le hα₀ hs u v _)
-    have hd_sq_nat : d ^ 2 ≤ 4 * (k * (d - k)) + 1 := by
-      rcases Nat.mod_two_eq_zero_or_one d with h0 | h1
-      · rw [show d - k = k by omega, show d = 2 * k by omega]; nlinarith
-      · rw [show d - k = k + 1 by omega, show d = 2 * k + 1 by omega]; nlinarith
-    have hd_sq : (d : ℝ) ^ 2 ≤ 4 * α + 1 := by
-      have hcast : ((d ^ 2 : ℕ) : ℝ) ≤ ((4 * (k * (d - k)) + 1 : ℕ) : ℝ) := by
-        exact_mod_cast hd_sq_nat
-      push_cast at hcast hsave_le_α; linarith
-    rw [← Real.sqrt_sq (Nat.cast_nonneg d)]
-    exact Real.sqrt_le_sqrt hd_sq
+  refine nat_le_sqrt_four_mul_add_one_of_half_mul_le hα₀ fun hd2 => ?_
+  obtain ⟨hc, u, v, huv, huv_dist⟩ := exists_diam_pair_of_ne_zero hs (by omega)
+  have hsum := sum_dist_sub_le_of_shortcut hc (formedGraph_le_addLink s u v) (adj_addLink huv)
+  rw [huv_dist] at hsum
+  exact (Nat.cast_le.mpr hsum).trans (sum_dist_sub_addLink_le hα₀ hs u v univ)
 
 /-- **Diameter bound `2√α + 1` at Nash equilibrium**
 ([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5,
