@@ -564,20 +564,20 @@ theorem IsOraclePPTOn.isOraclePPTWithAux_take
   obtain ⟨_, kL, ControlL, hfiniteL, tmLimit, cL, dL, htmLimit⟩ :=
     IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Operation) hlimit
   obtain ⟨_, kP, ControlP, hfiniteP, tmProg, cP, dP, htmProg⟩ := h.oraclePhase
-  let tmUnframe : MultiTapePTM 0 Bool (Bool ⊕ RewindState) Operation :=
+  let tmUndelimit : MultiTapePTM 0 Bool (Bool ⊕ RewindState) Operation :=
     ofDeterministic undelimitPrefixTM
-  let tmBudget := tmLimit.tidyComp tmUnframe true
+  let tmBudget := tmLimit.tidyComp tmUndelimit true
   let tmTrunc := takePrefixPTM tmBudget
   let tmFull := tmProg.tidyComp tmTrunc true
-  let tUnframe (n : ℕ) : ℕ := 4 * n + 3
+  let tUndelimit (n : ℕ) : ℕ := 4 * n + 3
   let tLimit (n : ℕ) : ℕ := cL * (n + 1) ^ dL
-  let tBudget (n : ℕ) : ℕ := tUnframe n + tLimit n + 4 * n + 9
+  let tBudget (n : ℕ) : ℕ := tUndelimit n + tLimit n + 4 * n + 9
   let K (n : ℕ) : ℕ := 2 * n + 1 + c * (n + 1) ^ d
   let tTrunc (n : ℕ) : ℕ := tBudget n + 7 * K n + 10
   let tProg (n : ℕ) : ℕ := cP * (K n + 1) ^ dP
   let tFull (n : ℕ) : ℕ := tTrunc n + tProg n + 4 * K n + 9
   have hpoly : Cslib.PolynomiallyBounded tFull := by
-    dsimp only [tFull, tTrunc, tProg, tBudget, tUnframe, tLimit, K]
+    dsimp only [tFull, tTrunc, tProg, tBudget, tUndelimit, tLimit, K]
     fun_prop
   obtain ⟨cF, dF, hleF⟩ :=
     (PolyBounded.of_polynomiallyBounded (fun a : α => (input a).length) hpoly).exists_le
@@ -586,7 +586,7 @@ theorem IsOraclePPTOn.isOraclePPTWithAux_take
   let n := u.length
   let x := encPair input encBits (a, z)
   have hx : x = frame u ++ z := rfl
-  have hundelimit : tmUnframe.ComputesTidily x (tUnframe n) (pure u) :=
+  have hundelimit : tmUndelimit.ComputesTidily x (tUndelimit n) (pure u) :=
     computesTidily_undelimitPrefixTM u z
   have hbudget : tmBudget.ComputesTidily x (tBudget n) (pure (List.replicate (K n) true)) := by
     have hcomp := hundelimit.comp_of_le (prog₂ := fun w => pure (encUnary (limitFn w)))

@@ -62,8 +62,8 @@ public theorem frame_injective : Function.Injective frame := Cslib.Encoding.deli
 @[simp, nolint simpNF]
 public lemma frame_ne_nil (w : List Bool) : frame w ≠ [] := Cslib.Encoding.delimit_ne_nil w
 
-/-! The former names of the readers and of their round-trip lemmas. Nothing here uses them; they are
-kept for changes in preparation and removed by the next part of #7738. -/
+/-! Former names of the readers and their round-trip lemmas. Nothing here uses them; they are kept
+for changes in preparation that use only these, and removed by the next part of #7738. -/
 
 /-- The former name of `Cslib.Encoding.undelimit`. -/
 public abbrev unframe : List Bool → List Bool := Cslib.Encoding.undelimit

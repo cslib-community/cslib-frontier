@@ -270,7 +270,7 @@ theorem computableInPolyTime_tableauCode :
     fun n => ?_
   simp [tableauCode, tableauInstance, encCircuitValue_apply, encPair_apply,
     undelimit_delimit_append, dropDelimited_delimit_append, Tableau.code_circuit,
-      List.length_replicate]
+    List.length_replicate]
 
 /-- **Correctness of the tableau.** If `tm` decides `f` within time `t ≤ C (n + 1) ^ d` on inputs
 of length `n`, the tableau circuit for `timeBound C d |enc a|` steps evaluates to `f a` on the

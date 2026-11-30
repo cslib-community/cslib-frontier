@@ -31,8 +31,8 @@ private def pipeline :
 
 /-- Decode the first frame using the total malformed-input convention, then frame that raw result.
 The composition therefore exercises an input outside the image of `encDelimited encBits`. -/
-private def malformedReframe : NativeCompiler (fun word => frame (undelimit word)) encBits
-    encBits :=
+private def malformedReframe : NativeCompiler (fun word => frame (undelimit word))
+    encBits encBits :=
   (NativeCompiler.encodeFrame encBits).comp NativeCompiler.undelimitDecoder
 
 -- State labels are composed constructively along with the machine terms.

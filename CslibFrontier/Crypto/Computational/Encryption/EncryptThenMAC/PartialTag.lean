@@ -214,9 +214,9 @@ private theorem malleate_prfCipherPartialTag_ciphertext
   rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   refine ⟨?_, ?_⟩
   · intro hEq
-    have hUnframe := congrArg undelimit hEq
-    rw [undelimit_encPair_encBits, undelimit_encPair_encBits] at hUnframe
-    exact flipHeadBit_ne_self cFull hUnframe
+    have hUndelimit := congrArg undelimit hEq
+    rw [undelimit_encPair_encBits, undelimit_encPair_encBits] at hUndelimit
+    exact flipHeadBit_ne_self cFull hUndelimit
   · have hLenFlip : (flipHeadBit cFull).length = 2 * n := by
       rw [length_flipHeadBit (List.ne_nil_of_length_pos (by omega)), hcFullLen]
     simp [prfCipherPartialTag, encryptThenMAC, partialTagMAC, prfCipher, hLenFlip,

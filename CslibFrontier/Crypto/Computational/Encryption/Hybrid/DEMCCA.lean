@@ -172,7 +172,7 @@ theorem run_hybridDEMHandler_after (E : SymmetricCipher)
           (fun n sk ct => if ct == ctK then some k else decaps n sk ct)
           E.decrypt n sk request.2), [ctD]) := by
   by_cases hc : (encPair encBits encBits (undelimit request.2, dropDelimited request.2) ==
-    request.2 &&
+      request.2 &&
       ctSpace n (undelimit request.2)) = true
   · have hc' := hc
     simp only [Bool.and_eq_true, beq_iff_eq] at hc'

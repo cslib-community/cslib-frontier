@@ -540,7 +540,7 @@ theorem succProbability_encForgeGame_encryptThenMAC_le (E : SymmetricCipher) (M 
       split_ifs at hwin with hcond
       · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwin hcond
         have hpairCond : ((encPair encBits encBits (undelimit out.1, dropDelimited out.1) ==
-          out.1) &&
+            out.1) &&
             (E.decrypt n ke (undelimit out.1)).isSome) = true :=
           (Bool.and_eq_true _ _).mpr ⟨hcond.1.1, hwin.1⟩
         simp only [hpairCond, ↓reduceIte, hcond.1.2, hcond.2, Bool.true_and, Bool.and_true,

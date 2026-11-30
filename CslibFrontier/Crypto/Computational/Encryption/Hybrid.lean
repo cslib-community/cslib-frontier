@@ -561,7 +561,7 @@ def hybridDecrypt {Msg : Type} (ctSpace : ℕ → List Bool → Bool)
     (decryptSym : ℕ → List Bool → List Bool → Option Msg)
     (n : ℕ) (sk ct : List Bool) : Option Msg :=
   if encPair encBits encBits (undelimit ct, dropDelimited ct) == ct &&
-    ctSpace n (undelimit ct) then do
+      ctSpace n (undelimit ct) then do
     let k ← decaps n sk (undelimit ct)
     decryptSym n k (dropDelimited ct)
   else
@@ -880,8 +880,8 @@ theorem eval_hybridToKEMHiddenBitDistinguisher_encKEMChallenge
   simp only [hybridToKEMHiddenBitDistinguisher, KEM.hybridHiddenBitDistinguisher,
     KEM.hybridDistinguisher, wordCipher, AdversaryOf.toHybridTwoStage, AdversaryOf.toTwoStage,
     encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
-      ↓reduceIte,
-    eval_lrExperiment, ProbComp.eval_uniform, MessagePair.select, Bool.cond_eq_ite, pmf_norm]
+    ↓reduceIte, eval_lrExperiment, ProbComp.eval_uniform, MessagePair.select, Bool.cond_eq_ite,
+    pmf_norm]
   pmf_swap
 
 /-- The one-time experiment of `hybridToDEMAdversary` is the typed one-time experiment of the

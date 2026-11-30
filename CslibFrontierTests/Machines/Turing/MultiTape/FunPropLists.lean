@@ -65,8 +65,8 @@ example : ComputableInO (fun p : List Empty × Option Empty => p.1 ++ p.2.toList
 /-- `frame'`, `undelimit'`, `dropDelimited'`, `bitsAppend'` and `bitsLengthUnary'` assemble
 bit-string and unary-length pipelines within linear bounds. -/
 example : ComputableInO
-    (fun p : List Bool × List Bool => (frame (undelimit p.1) ++
-      dropDelimited p.2, (undelimit p.1).length))
+    (fun p : List Bool × List Bool =>
+      (frame (undelimit p.1) ++ dropDelimited p.2, (undelimit p.1).length))
     (encPair encBits encBits) (encPair encBits encUnary)
     (fun p => (encPair encBits encBits p).length)
     fun p => (encPair encBits encBits p).length :=

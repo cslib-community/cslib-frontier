@@ -264,9 +264,9 @@ theorem isPPT_ddhWordToElGamalAdversary {d : ℕ → F.Desc}
   have hpk := (ComputableInPolyTime.fst encBits encBits).comp hrest
   have hct := (ComputableInPolyTime.snd encBits encBits).comp hrest
   have hprep : ComputableInPolyTime _ encGuessInput _ := hn.prod ((hd.comp hn).prod
-    ((ComputableInPolyTime.dropDelimited.comp hpk).prod ((ComputableInPolyTime.undelimit.comp
-      hct).prod
-      (ComputableInPolyTime.dropDelimited.comp hct))))
+    ((ComputableInPolyTime.dropDelimited.comp hpk).prod
+      ((ComputableInPolyTime.undelimit.comp hct).prod
+        (ComputableInPolyTime.dropDelimited.comp hct))))
   exact ⟨IsPPTOn.isPPT (h0.congr fun _ => congrArg ProbComp.eval (bind_map_left _ _ _)),
     (hW.preprocess hprep).congr fun _ => congrArg ProbComp.eval rfl⟩
 
