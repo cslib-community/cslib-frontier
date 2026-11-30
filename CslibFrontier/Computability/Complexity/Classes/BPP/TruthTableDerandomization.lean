@@ -30,22 +30,38 @@ import Mathlib.Tactic.Ring
 /-!
 # Truth-Table Derandomization of `BPP` from Exponential Circuit Lower Bounds
 
-Establishes oracle/truth-table Impagliazzo–Wigderson derandomization for arbitrary languages:
-if a binary language `B : Language Bool` requires De Morgan circuits of size `2 ^ (γ * n)` for all
-sufficiently large slice lengths `n` (for some `γ > 0`), then every language in `BPP enc` is
-polynomial-time truth-table reducible to `B`.
+Establishes a polynomial-time truth-table adaptation of Impagliazzo–Wigderson derandomization
+([ImpagliazzoWigderson1997], §2.2, Theorem 2) for arbitrary languages: if a binary language
+`B : Language Bool` requires De Morgan circuits of size `2 ^ (γ * n)` for all sufficiently large
+slice lengths `n` (for some `γ > 0`), then every language in `BPP enc` is polynomial-time
+truth-table reducible to `B`.
 
-Unlike uniform `E`-based derandomization (`BPP_subset_P_of_isAverageCaseHard`), `B` need not be
-decidable or lie in `E`: the reduction queries `B` non-adaptively on all `2 ^ (M * b)` bit strings
+Whereas [ImpagliazzoWigderson1997] (Theorem 2) assumes a worst-case hard language in `E` and
+concludes `BPP = P`, this adaptation drops the uniformity hypothesis on `B` (`B` need not be
+decidable or lie in `E`): the reduction queries `B` non-adaptively on all `2 ^ (M * b)` bit strings
 of logarithmic length `M * b = O(log |x|)`, reconstructs the Sudan–Trevisan–Vadhan low-degree
-extension encoding from the oracle answer vector in polynomial time, and evaluates the
-Nisan–Wigderson seed-enumeration decider over the greedy combinatorial design.
+extension encoding ([SudanTrevisanVadhan2001]) from the oracle answer vector in polynomial time,
+and evaluates the Nisan–Wigderson seed-enumeration decider ([NisanWigderson1994]) over the greedy
+combinatorial design.
 
 ## Main results
 
-* `Cslib.Complexity.BPP_subset_polyTimeTruthTableReducible_of_expCircuitHard`: exponential
-  worst-case De Morgan circuit lower bounds on `B` imply
-  `PolyTimeTruthTableReducible enc encBits A B` for every `A ∈ BPP enc`.
+* `Cslib.Complexity.BPP_subset_polyTimeTruthTableReducible_of_expCircuitHard`: truth-table
+  adaptation of [ImpagliazzoWigderson1997] (§2.2, Theorem 2): exponential worst-case De Morgan
+  circuit lower bounds on `B` imply `PolyTimeTruthTableReducible enc encBits A B` for every
+  `A ∈ BPP enc`.
+
+## References
+
+* [ImpagliazzoWigderson1997] §2.2, Theorem 2 (`BPP = P` from worst-case exponential circuit lower
+  bounds in `E`; adapted here to non-adaptive polynomial-time truth-table reductions for arbitrary
+  hard languages `B`).
+* [SudanTrevisanVadhan2001] (low-degree extension worst-case-to-average-case hardness amplification,
+  reused via `CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification` and
+  `CslibFrontier.Computability.Complexity.HardnessEncoding`).
+* [NisanWigderson1994] (Nisan–Wigderson PRG over greedy designs and seed-enumeration
+  derandomization, reused via `BPP.Derandomization.Generator` and
+  `BPP.Derandomization.SeedEnumeration`).
 -/
 
 public section
@@ -74,42 +90,6 @@ private lemma two_pow_affine_log_le (A K N : ℕ) :
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (two_pow_log_add_one_le N) K)
     _ = 2 ^ A * (2 ^ K * (N + 1) ^ K) := by rw [Nat.mul_pow]
     _ = 2 ^ (A + K) * (N + 1) ^ K := by rw [← mul_assoc, ← pow_add]
-
-private theorem nw_design_bounds {c m Tc τ : ℕ} (hc : 0 < c) (hτ3 : 3 ≤ τ)
-    (hBτ : 8 * (m + Tc + 5) ≤ 2 ^ τ) :
-    m ≤ (greedyMasks ((2 ^ (8 * c + 1) + 1) * τ) (c * (4 * τ)) (τ - 1)).length ∧
-    Tc + 2 + 1 + m * (2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1) + 1 ≤ 2 ^ (4 * τ) ∧
-    (m : ℝ) < 1 / 6 * ((2 ^ (4 * τ) : ℕ) : ℝ) := by
-  set b := 2 ^ (8 * c + 1) with hb
-  set P := 2 ^ τ with hP
-  have hP8 : 8 ≤ P := (Nat.pow_le_pow_right two_pos hτ3).trans_eq' rfl
-  have hc4 : c * 4 ≤ b + 1 := by
-    have h₁ : c < 2 ^ c := Nat.lt_two_pow_self
-    have h₂ : 2 ^ c * 4 ≤ b := by
-      rw [hb, show 2 ^ c * 4 = 2 ^ (c + 2) by rw [pow_add]; rfl]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    omega
-  have hlen : m ≤ (greedyMasks ((b + 1) * τ) (c * (4 * τ)) (τ - 1)).length := by
-    refine le_length_greedyMasks (by omega) (by nlinarith) (by nlinarith) ?_
-    calc 4 ^ (c * (4 * τ)) * m ≤ 4 ^ (c * (4 * τ)) * P := Nat.mul_le_mul_left _ (by omega)
-      _ = b ^ τ := by
-        rw [hb, hP, ← pow_mul, show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul, ← pow_add]; ring_nf
-  have hY : 2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1 ≤ P ^ 2 := by
-    have hQ : 2 ^ (τ - 1) * 2 = P := by rw [hP, ← pow_succ, Nat.sub_add_cancel (by omega)]
-    have := Nat.lt_two_pow_self (n := τ - 1); have := @Nat.one_le_two_pow (τ - 1)
-    rw [← hQ]; nlinarith
-  have h₂ : 8 * (m * P ^ 2) ≤ P ^ 3 :=
-    calc 8 * (m * P ^ 2) = 8 * m * P ^ 2 := by ring
-      _ ≤ P * P ^ 2 := Nat.mul_le_mul_right _ (by omega)
-      _ = P ^ 3 := by ring
-  have h₃ : 8 * P ^ 3 ≤ P ^ 4 := by
-    rw [pow_succ P 3, mul_comm (P ^ 3)]; exact Nat.mul_le_mul_right _ hP8
-  have h₄ : P ≤ P ^ 4 := Nat.le_self_pow (by norm_num) P
-  have h₁ := Nat.mul_le_mul_left m hY
-  have h6m : 6 * m < 2 ^ (4 * τ) := by rw [mul_comm 4 τ, pow_mul, ← hP]; omega
-  refine ⟨hlen, by rw [mul_comm 4 τ, pow_mul, ← hP]; omega, ?_⟩
-  have h6m' : (6 * m : ℝ) < ((2 ^ (4 * τ) : ℕ) : ℝ) := by exact_mod_cast h6m
-  linarith
 
 /-! ### Oracle-table evaluation of the Sudan–Trevisan–Vadhan hardness encoding -/
 
@@ -151,8 +131,8 @@ private lemma encodedFromTable_eq_encodedSlice (B : Language Bool) (M ℓ : ℕ)
     encodedFromTable M b ans (List.ofFn y) = encodedSlice B M ℓ y := by
   classical
   intro b ans
-  have henum_len : (BitString.enumList (M * b)).length = 2 ^ (M * b) := by
-    simp [BitString.enumList]
+  have henum_len : (BitString.enumList (M * b)).length = 2 ^ (M * b) :=
+    BitString.length_enumList (M * b)
   have hpts :
       (((List.range (2 ^ (M * b))).filter fun i => ans.getD i false).map fun i =>
         (BitString.enumList (M * b)).getD i []) =
@@ -274,10 +254,11 @@ private theorem computableInPolyTime_encodedFromTable {γ : Type} {encIn : γ �
 
 /-! ### Main truth-table Impagliazzo–Wigderson derandomization theorem -/
 
-/-- **Non-uniform / truth-table Impagliazzo–Wigderson derandomization**: if a language
-`B : Language Bool` requires De Morgan circuits of size `2 ^ (γ * n)` for all sufficiently large
-`n` (for some `γ > 0`), then every language `A ∈ BPP enc` polynomial-time truth-table reduces to
-`B`. -/
+/-- **Truth-table adaptation of Impagliazzo–Wigderson derandomization**
+([ImpagliazzoWigderson1997], §2.2, Theorem 2): if an arbitrary language `B : Language Bool`
+(not necessarily in `E`) requires De Morgan circuits of size `2 ^ (γ * n)` for all sufficiently
+large `n` (for some `γ > 0`), then every language `A ∈ BPP enc` polynomial-time truth-table
+reduces to `B`. -/
 theorem BPP_subset_polyTimeTruthTableReducible_of_expCircuitHard
     {B : Language Bool} {γ : ℝ} (hγ : 0 < γ)
     (hard : ∀ᶠ n : ℕ in atTop,
@@ -453,7 +434,7 @@ theorem BPP_subset_polyTimeTruthTableReducible_of_expCircuitHard
     rw [htVal, hτ_def, pow_add]
     exact Nat.mul_le_mul (by rw [pow_add]; exact Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _))
       ((Nat.le_pow_clog one_lt_two _).trans (Nat.pow_le_pow_right two_pos (he N)))
-  obtain ⟨hlen, hs, hεs⟩ := nw_design_bounds hc (by omega) hBτ
+  obtain ⟨hlen, hs, hεs⟩ := nw_design_and_size_bounds hc (by omega) hBτ
   have hhard : IsAverageCaseHard (encodedSlice B M (c * (4 * tVal))) (2 ^ (4 * tVal)) := by
     have hle_n0 : n₀ ≤ c * (4 * tVal) :=
       calc n₀ ≤ tVal := by omega

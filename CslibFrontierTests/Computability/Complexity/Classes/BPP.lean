@@ -4,6 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Edward Lockhart
 -/
 
+module
+
 import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 import CslibFrontier.Computability.Complexity.Classes.BPP.PHCollapse
 import CslibFrontier.Computability.Complexity.Classes.BPP.TruthTableDerandomization
