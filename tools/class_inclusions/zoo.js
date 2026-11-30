@@ -37,6 +37,8 @@
 
   const state = { tab: "all", filter: "all", q: "", cls: "", cell: "" };
 
+  const has = (obj, k) => obj != null && Object.hasOwn(obj, k);
+
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
@@ -222,9 +224,9 @@
   }
 
   function highlightCone(tabId, cls) {
-    const tab = TABS[tabId];
-    const h = hasseIndex[tabId];
-    if (!tab || !h || !tab.classes[cls]) return;
+    const tab = has(TABS, tabId) ? TABS[tabId] : null;
+    const h = has(hasseIndex, tabId) ? hasseIndex[tabId] : null;
+    if (!tab || !h || !has(tab.classes, cls)) return;
     const info = tab.classes[cls];
     const active = new Set([cls, ...info.up, ...info.down]);
     const activeClusters = new Set([...active].map((m) => h.memberToCluster[m]));
@@ -247,7 +249,7 @@
   }
 
   function clearCone(tabId) {
-    const h = hasseIndex[tabId];
+    const h = has(hasseIndex, tabId) ? hasseIndex[tabId] : null;
     if (h) {
       h.host.classList.remove("dimmed");
       h.host.querySelectorAll(".hi,.selected").forEach((el) => el.classList.remove("hi", "selected"));
@@ -304,9 +306,10 @@
   }
 
   function openCellDrawer(tabId, a, b) {
-    const tab = TABS[tabId];
+    const tab = has(TABS, tabId) ? TABS[tabId] : null;
     if (!tab || !drawer) return;
-    const cell = tab.cells[`${a}:${b}`];
+    const key = `${a}:${b}`;
+    const cell = has(tab.cells, key) ? tab.cells[key] : null;
     if (!cell) return;
     const [label, css] = STATUS_INFO[cell.s] || [cell.s, "open"];
     const relSym = cell.s === "eq" ? "=" : (cell.s === "refuted" || cell.s === "refuted_chained" || cell.s === "false")
@@ -362,8 +365,8 @@
   }
 
   function openClassDrawer(tabId, cls) {
-    const tab = TABS[tabId];
-    if (!tab || !drawer || !tab.classes[cls]) return;
+    const tab = has(TABS, tabId) ? TABS[tabId] : null;
+    if (!tab || !drawer || !has(tab.classes, cls)) return;
     const c = tab.classes[cls];
     const declHtml = c.href
       ? `<a href="${esc(c.href)}"><code>${esc(c.decl)}</code></a>`
@@ -410,7 +413,7 @@
 
   // ---- Interactions & filtering -----------------------------------------------------------
   function setTab(tabId) {
-    if (!TABS[tabId]) tabId = DATA.tabs[0].id;
+    if (!has(TABS, tabId)) tabId = DATA.tabs[0].id;
     state.tab = tabId;
     document.querySelectorAll("[data-tab-btn]").forEach((btn) => {
       btn.setAttribute("aria-selected", String(btn.dataset.tabBtn === tabId));
@@ -460,9 +463,10 @@
 
   function selectCell(tabId, a, b) {
     if (state.tab !== tabId) setTab(tabId);
-    const tab = TABS[tabId];
-    if (!tab || a === b || !tab.cells[`${a}:${b}`]) return;
-    state.cell = `${a}:${b}`;
+    const tab = has(TABS, tabId) ? TABS[tabId] : null;
+    const key = `${a}:${b}`;
+    if (!tab || a === b || !has(tab.cells, key)) return;
+    state.cell = key;
     state.cls = "";
     clearCone(tabId);
     document.querySelectorAll(".cell-selected").forEach((el) => el.classList.remove("cell-selected"));
@@ -476,9 +480,11 @@
     writeHash();
   }
 
-  function selectClass(tabId, cls) {
+  function selectClass(tabId, cls, forceOpen = false) {
     if (state.tab !== tabId) setTab(tabId);
-    if (state.cls === cls) { closeDrawer(); return; }
+    const tab = has(TABS, tabId) ? TABS[tabId] : null;
+    if (!tab || !has(tab.classes, cls)) return;
+    if (!forceOpen && state.cls === cls) { closeDrawer(); return; }
     state.cls = cls;
     state.cell = "";
     document.querySelectorAll(".cell-selected").forEach((el) => el.classList.remove("cell-selected"));
@@ -541,7 +547,7 @@
   // Restore state from URL hash.
   function applyHash() {
     const h = parseHash();
-    const tabId = TABS[h.tab] ? h.tab : DATA.tabs[0].id;
+    const tabId = Object.hasOwn(TABS, h.tab) ? h.tab : DATA.tabs[0].id;
     state.filter = ["all", "proved", "open-targets", "separations", "open"].includes(h.filter)
       ? h.filter : "all";
     state.q = h.q || "";
@@ -552,10 +558,20 @@
     setTab(tabId);
     if (h.cell && h.cell.includes(":")) {
       const [a, b] = h.cell.split(":", 2);
-      selectCell(tabId, a, b);
-    } else if (h.cls && TABS[tabId].classes[h.cls]) {
-      selectClass(tabId, h.cls);
+      if (Object.hasOwn(TABS[tabId].cells, `${a}:${b}`)) {
+        selectCell(tabId, a, b);
+        return;
+      }
+    } else if (h.cls && Object.hasOwn(TABS[tabId].classes, h.cls)) {
+      selectClass(tabId, h.cls, true);
+      return;
     }
+    // Clear any previously open drawer/selection when the hash omits `cell` and `cls`.
+    state.cell = "";
+    state.cls = "";
+    if (drawer) drawer.hidden = true;
+    document.querySelectorAll(".cell-selected").forEach((el) => el.classList.remove("cell-selected"));
+    Object.keys(TABS).forEach(clearCone);
   }
 
   window.addEventListener("hashchange", applyHash);

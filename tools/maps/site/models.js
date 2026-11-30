@@ -211,7 +211,7 @@
   qInput.oninput = () => { state.q = qInput.value; render(); syncHash(); };
 
   const h = M.getHash();
-  if (h.id && byId[h.id]) state.id = h.id;
+  if (h.id && M.has(byId, h.id)) state.id = h.id;
   if (h.family && families.includes(h.family)) state.family = h.family;
   if (h.q) { state.q = h.q; qInput.value = h.q; }
 

@@ -55,27 +55,24 @@ _REDUCTION_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 _LEVIN_RED_RE = re.compile(r"\bLevinReduction\s+([A-Za-z0-9_.']+)\s+([A-Za-z0-9_.']+)")
 # Reduction call inside proof body: e.g. `ThreeSAT_npHard.mono ...` or `polyTimeReducible_X_Y`.
 _PROOF_HARD_CALL_RE = re.compile(r"\b([A-Z][A-Za-z0-9_']*?)_(npHard|coNPHard|pspaceHard|nlHard|pHard|sharpPHard|sharpPMetricHard)\b")
-_REDUCE_FN_RE = re.compile(
-    r"^(?:public\s+)?(?:noncomputable\s+)?def\s+(?:reduce|to)([A-Z][A-Za-z0-9_]*)\b.*?:\s*"
-    r"([A-Z][A-Za-z0-9_.']*)\s*→\s*([A-Z][A-Za-z0-9_.']*)",
-    re.MULTILINE,
-)
 
 _THM_HEADER_RE = re.compile(
     r"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?(?:noncomputable\s+)?(theorem|def)\s+"
     r"([A-Za-z_][A-Za-z0-9_.']*)((?:(?!:=)[\s\S]){0,420}?):\s*((?:(?!:=|\bwhere\b)[\s\S]){1,360}?)(?::=|\bwhere\b)",
     re.MULTILINE,
 )
-_ENC_STRUCT_RE = re.compile(
-    r"(?:/--\s*(.*?)\s*-/\s*)?^enc_structure\s+([A-Za-z0-9_']+)([^:\n]*):\s*([A-Za-z0-9_.']+)\s+where\s*\n"
-    r"((?:[ \t]+[^\n]+\n?)+)",
-    re.MULTILINE | re.DOTALL,
-)
+_ENC_START_RE = re.compile(r"^enc_structure\s+([A-Za-z_][A-Za-z0-9_.']*)", re.MULTILINE)
 _STRUCT_DEF_RE = re.compile(
     r"^structure\s+([A-Za-z0-9_']+)[^\n]*\bwhere\b\n((?:(?:[ \t]+.*|)\n)*?)(?=^(?:deriving|end|section|namespace|/--|@|public|private|def|abbrev|theorem|structure|enc_structure|\Z))",
     re.MULTILINE,
 )
-_FIELD_PAIR_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_']*)\s*:\s*(\([^)\n]+\)|[^,\n]+)")
+
+# Generic bare encoding identifiers that should always carry their enclosing namespace.
+_BARE_ENC_NAMES = frozenset({"enc", "encoding"})
+# Generic leaf problem names that retain their parent qualifier (`SelfClosingDoor.Reachability`).
+_QUALIFIED_PROBLEM_LEAVES = frozenset({
+    "Reachability", "Satisfiable", "Acceptance", "Decision", "Evaluation", "Solvable",
+})
 
 # Generic type/set variables to exclude when matching concrete named problems.
 _GENERIC_VARS = frozenset({
@@ -85,16 +82,157 @@ _GENERIC_VARS = frozenset({
 })
 
 
-def _clean_problem_token(raw: str, mod_hint: str = "") -> str | None:
-    s = raw.strip()
-    if s.startswith("(") and s.endswith(")"):
-        s = s[1:-1].strip()
-    # Strip trailing simple parameter like `KColoring k` -> `KColoring`, `KSAT 3` -> `KSAT 3`.
+def _strip_outer_parens(s: str) -> str:
+    """Strip one pair of outer parentheses only if they match each other around the whole string."""
+    s = s.strip()
+    if not (s.startswith("(") and s.endswith(")")):
+        return s
+    depth = 0
+    for i, ch in enumerate(s):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0 and i < len(s) - 1:
+                return s
+    return s[1:-1].strip() if depth == 0 else s
+
+
+def _split_top_level_header(rest: str) -> tuple[str, str, int] | None:
+    """Parse `params : TargetType where` respecting nested `()`, `{}`, `[]`.
+    Returns `(params, target_type, end_offset_after_where)` or `None`."""
+    depth = 0
+    colon_pos: int | None = None
+    i = 0
+    n = len(rest)
+    while i < n:
+        ch = rest[i]
+        if ch in "({[":
+            depth += 1
+        elif ch in ")}]":
+            depth = max(0, depth - 1)
+        elif ch == ":" and depth == 0 and colon_pos is None:
+            # Ignore `:=`.
+            if i + 1 < n and rest[i + 1] == "=":
+                return None
+            colon_pos = i
+        elif depth == 0 and colon_pos is not None and rest.startswith("where", i):
+            before_ok = i == 0 or not (rest[i - 1].isalnum() or rest[i - 1] == "_")
+            after_pos = i + 5
+            after_ok = after_pos == n or not (rest[after_pos].isalnum() or rest[after_pos] == "_")
+            if before_ok and after_ok:
+                params = re.sub(r"\s+", " ", rest[:colon_pos]).strip()
+                stype = re.sub(r"\s+", " ", rest[colon_pos + 1:i]).strip()
+                # Strip optional universe/type annotations or trailing tactic tags like `logspace`.
+                stype_toks = stype.split()
+                if len(stype_toks) >= 2 and stype_toks[-1] in ("logspace", "polytime"):
+                    stype = " ".join(stype_toks[:-1])
+                return params, stype, after_pos
+        i += 1
+    return None
+
+
+def _parse_balanced_fields(block: str) -> list[tuple[str, str]]:
+    """Parse `f₁ : enc₁, f₂ : (encList (encPair a b))` across one or more lines without dropping `)`."""
+    # Remove `--` line comments first.
+    cleaned_lines = [re.sub(r"--.*$", "", ln) for ln in block.splitlines()]
+    src = "\n".join(cleaned_lines)
+    items: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in src:
+        if ch in "({[":
+            depth += 1
+            buf.append(ch)
+        elif ch in ")}]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif (ch == "," or ch == "\n") and depth == 0:
+            piece = "".join(buf).strip()
+            if piece:
+                items.append(piece)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        items.append(tail)
+
+    fields: list[tuple[str, str]] = []
+    for item in items:
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_']*)\s*:\s*(.+)$", item, re.DOTALL)
+        if m:
+            fields.append((m.group(1), _clean_enc(m.group(2))))
+    return fields
+
+
+def _preceding_docstring(text: str, start: int) -> str:
+    """Extract an immediately preceding `/-- ... -/` docstring above position `start`, if any."""
+    prefix = text[max(0, start - 1200):start].rstrip()
+    if not prefix.endswith("-/"):
+        return ""
+    open_idx = prefix.rfind("/--")
+    if open_idx < 0:
+        return ""
+    # Ensure no intervening declaration sits between `-/` and `start` (already guaranteed by rstrip).
+    return re.sub(r"\s+", " ", prefix[open_idx + 3:-2]).strip()
+
+
+def _parse_enc_structures(text: str, lidx: common.LineIndex) -> list[tuple[int, str, str, str, str, str, list[tuple[str, str]]]]:
+    """Return `(line, raw_name, ns, params, struct_type, doc, [(field, enc), ...])` for every `enc_structure`."""
+    out = []
+    n = len(text)
+    for m in _ENC_START_RE.finditer(text):
+        ename = m.group(1)
+        doc = _preceding_docstring(text, m.start())
+        hdr = _split_top_level_header(text[m.end(): min(n, m.end() + 600)])
+        if hdr is None:
+            continue
+        params, stype, rel_after_where = hdr
+        pos = m.end() + rel_after_where
+        # Collect rest of the `where` line plus any subsequent indented continuation lines.
+        nl = text.find("\n", pos)
+        if nl < 0:
+            nl = n
+        first_line = text[pos:nl]
+        block_lines: list[str] = []
+        if first_line.strip():
+            block_lines.append(first_line)
+        cur = nl + 1
+        while cur < n:
+            nxt = text.find("\n", cur)
+            if nxt < 0:
+                nxt = n
+            line = text[cur:nxt]
+            if line.startswith((" ", "\t")) and line.strip():
+                block_lines.append(line)
+                cur = nxt + 1
+            elif not line.strip() and not block_lines:
+                cur = nxt + 1
+            else:
+                break
+        fields = _parse_balanced_fields("\n".join(block_lines))
+        if fields:
+            out.append((
+                lidx.line_at(m.start()),
+                ename,
+                lidx.namespace_at(m.start()),
+                params,
+                stype,
+                doc,
+                fields,
+            ))
+    return out
+
+
+def _clean_problem_token(raw: str, mod_hint: str = "", ns_hint: str = "") -> str | None:
+    s = _strip_outer_parens(raw.strip())
+    # Strip trailing simple parameter like `KColoring k` -> `KColoring`, `KSAT 3` -> `KSAT(3)`.
     parts = s.split()
     if len(parts) == 2 and re.fullmatch(r"\d+", parts[1]):
         head = parts[0]
         suffix = f"({parts[1]})"
-    elif len(parts) >= 2 and re.fullmatch(r"[a-zκδϵε0-9_']+", parts[1]) and len(parts) == 2:
+    elif len(parts) == 2 and re.fullmatch(r"[a-zκδϵε0-9_']+", parts[1]):
         head = parts[0]
         suffix = ""
     elif len(parts) == 1:
@@ -114,23 +252,27 @@ def _clean_problem_token(raw: str, mod_hint: str = "") -> str | None:
         segs = head.split(".")
         if segs[-1] in ("language", "set", "problem", "decision"):
             head = segs[-2]
+        elif segs[-1] in _QUALIFIED_PROBLEM_LEAVES and len(segs) >= 2 and segs[-2][0].isupper():
+            head = f"{segs[-2]}.{segs[-1]}"
         else:
             head = segs[-1]
+    elif head in _QUALIFIED_PROBLEM_LEAVES:
+        # Recover domain qualifier from active namespace or module hint (`SelfClosingDoor.Reachability`).
+        ns_segs = [x for x in ns_hint.split(".") if x and x not in ("Cslib", "Complexity", "Problems")]
+        qual = ns_segs[-1] if ns_segs and ns_segs[-1][0].isupper() else mod_hint
+        if qual and qual != head:
+            head = f"{qual}.{head}"
     if not head or head in _GENERIC_VARS or len(head) < 2:
         return None
     if not (head[0].isupper() or head.startswith(("co", "zeroOne", "int", "bipartite", "sharp"))):
         return None
     if any(ch in head for ch in ("(", ")", "{", "}", "↦", "→", "⁻¹", "[", "]")):
         return None
-    # Normalize `zeroOnePermanent` etc.
     return head + suffix + comp
 
 
 def _clean_enc(raw: str) -> str:
-    s = re.sub(r"\s+", " ", raw.strip())
-    if s.startswith("(") and s.endswith(")"):
-        s = s[1:-1].strip()
-    return s
+    return _strip_outer_parens(re.sub(r"\s+", " ", raw.strip()))
 
 
 def _module_problem_hint(rel: str) -> str:
@@ -192,6 +334,30 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
     # standalone `polyTimeReducible_A_B` theorem.
     inferred_candidates: list[tuple[str, str, str, str, int, str]] = []
 
+    def _module_rank(name: str, rel: str) -> int:
+        base = name.rstrip("ᶜ").split("(", 1)[0]
+        short = base.rsplit(".", 1)[-1]
+        parent = base.split(".", 1)[0] if "." in base else base
+        if rel.endswith(f"/Problems/{parent}.lean") or rel.endswith(f"/Problems/{short}.lean"):
+            return 0
+        if f"/Problems/{parent}/" in rel:
+            return 1
+        if name == "SAT" and "/CookLevin/" in rel:
+            return 1
+        if "/Problems/" in rel:
+            return 2
+        return 3
+
+    def _qualify_enc_name(raw_name: str, ns: str, rel: str) -> str:
+        ns_tail = [x for x in ns.split(".")
+                   if x and x not in ("Cslib", "Complexity", "Turing", "MultiTapeTM", "Encoding")]
+        if raw_name in _BARE_ENC_NAMES:
+            if ns_tail:
+                return f"{'.'.join(ns_tail[-2:])}.{raw_name}"
+            stem = Path(rel).stem
+            return f"{stem}.{raw_name}"
+        return raw_name
+
     def ensure_problem(name: str, rel: str, title: str, summary: str, enc: str = "") -> dict:
         p = problems.get(name)
         if p is None:
@@ -207,18 +373,20 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                 "completeness": [],
                 "levinHard": False,
                 "guide": guide,
+                "_rank": _module_rank(name, rel),
             }
             problems[name] = p
         else:
-            # Prefer canonical `Problems/<Name>.lean` metadata over helper submodules.
-            if f"/Problems/{name}.lean" in rel:
+            new_rank = _module_rank(name, rel)
+            if new_rank < p["_rank"]:
+                p["_rank"] = new_rank
                 p["module"] = rel
                 p["apiHref"] = common.module_api_href(rel)
                 if title:
                     p["title"] = title
                 if summary:
                     p["summary"] = summary
-            if enc and not p["encoding"]:
+            if enc and (not p["encoding"] or (new_rank == 0 and p["encoding"] in _BARE_ENC_NAMES)):
                 p["encoding"] = enc
             if not p["guide"] and guide_links.get(rel):
                 p["guide"] = guide_links[rel]
@@ -232,63 +400,48 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
             text = path.read_text(encoding="utf-8", errors="replace")
             mod_title, mod_summary, _ = common.parse_module_header(text)
             hint = _module_problem_hint(rel)
+            has_enc = "enc_structure " in text
+            has_comp = any(k in text for k in (
+                "Complete", "Hard", "Reducible", "LevinReduction",
+            ))
+            if not has_enc and not has_comp:
+                continue
 
-            # 1. Extract `enc_structure` records and field layouts.
-            if "enc_structure " in text:
+            lidx = common.LineIndex(text, track_namespaces=True)
+
+            # 1. Extract `enc_structure` records and field layouts (single-line, multiline, parameterized).
+            if has_enc:
                 struct_fields = _parse_struct_field_types(text)
-                for em in _ENC_STRUCT_RE.finditer(text):
-                    edoc, ename, eparams, stype, fblock = em.groups()
-                    line_no = text.count("\n", 0, em.start(2)) + 1
-                    short_struct = stype.rsplit(".", 1)[-1]
-                    sfields = struct_fields.get(short_struct, {})
+                for line_no, raw_ename, ns, eparams, stype, edoc, raw_fields in _parse_enc_structures(text, lidx):
+                    base_struct = stype.split()[0].rsplit(".", 1)[-1]
+                    sfields = struct_fields.get(base_struct, {})
                     fields = []
-                    for fm in _FIELD_PAIR_RE.finditer(fblock):
-                        fname = fm.group(1)
-                        fenc = _clean_enc(fm.group(2).rstrip(","))
+                    for i, (fname, fenc) in enumerate(raw_fields):
                         ftype, fdoc = sfields.get(fname, ("", ""))
                         fields.append({
                             "name": fname,
                             "enc": fenc,
                             "type": ftype,
                             "doc": fdoc,
+                            "framed": i < len(raw_fields) - 1,
                         })
-                    if fields:
-                        # `enc_structure` frames every field except the last.
-                        for i, fld in enumerate(fields):
-                            fld["framed"] = i < len(fields) - 1
-                        _, api_href = doc_index.resolve(rel, ename)
-                        rec = {
-                            "name": ename,
-                            "params": re.sub(r"\s+", " ", eparams).strip(),
-                            "struct": stype,
-                            "doc": re.sub(r"\s+", " ", (edoc or "")).strip(),
-                            "fields": fields,
-                            "module": rel,
-                            "line": line_no,
-                            "apiHref": api_href,
-                        }
-                        encodings.append(rec)
-                        enc_by_name.setdefault(ename, rec)
+                    qname = _qualify_enc_name(raw_ename, ns, rel)
+                    _, api_href = doc_index.resolve(rel, qname if "." in qname else raw_ename)
+                    encodings.append({
+                        "name": qname,
+                        "rawName": raw_ename,
+                        "ns": ns,
+                        "params": eparams,
+                        "struct": stype,
+                        "doc": edoc,
+                        "fields": fields,
+                        "module": rel,
+                        "line": line_no,
+                        "apiHref": api_href,
+                    })
 
-            # Fast pre-filter before running multiline theorem header regex.
-            has_comp = any(k in text for k in (
-                "Complete", "Hard", "Reducible", "LevinReduction",
-            ))
             if not has_comp:
                 continue
-
-            # Precompute line offsets for O(log n) line number lookup.
-            newlines = [i for i, ch in enumerate(text) if ch == "\n"]
-
-            def line_at(pos: int) -> int:
-                lo, hi = 0, len(newlines)
-                while lo < hi:
-                    mid = (lo + hi) // 2
-                    if newlines[mid] < pos:
-                        lo = mid + 1
-                    else:
-                        hi = mid
-                return lo + 1
 
             for tm in _THM_HEADER_RE.finditer(text):
                 # Skip private declarations.
@@ -302,15 +455,20 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                     continue
                 if any(k in dparams for k in ("Hard", "Complete", "Reducible", "Reduction", "⊆")):
                     continue
-                lno = line_at(tm.start(2))
+                lno = lidx.line_at(tm.start(2))
+                ns = lidx.namespace_at(tm.start())
+
+                def _qualify_sig_enc(e: str) -> str:
+                    ec = _clean_enc(e)
+                    return _qualify_enc_name(ec, ns, rel) if ec in _BARE_ENC_NAMES else ec
 
                 # 2a. Completeness / hardness theorems.
                 for pat, cls_label, is_complete in _COMPLETE_PATTERNS:
                     cm = pat.search(dtype_flat)
                     if not cm:
                         continue
-                    enc_s = _clean_enc(cm.group(1))
-                    prob = _clean_problem_token(cm.group(2), hint)
+                    enc_s = _qualify_sig_enc(cm.group(1))
+                    prob = _clean_problem_token(cm.group(2), hint, ns)
                     if not prob:
                         continue
                     p = ensure_problem(prob, rel, mod_title, mod_summary, enc_s)
@@ -349,7 +507,7 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                 # 2b. LevinHard certificates.
                 lm = _LEVIN_HARD_RE.search(dtype_flat)
                 if lm:
-                    prob = _clean_problem_token(lm.group(1), hint)
+                    prob = _clean_problem_token(lm.group(1), hint, ns)
                     if prob:
                         p = ensure_problem(prob, rel, mod_title, mod_summary)
                         p["levinHard"] = True
@@ -372,16 +530,17 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                     if not rm:
                         continue
                     enc_a, enc_b, raw_a, raw_b = rm.groups()
-                    pa = _clean_problem_token(raw_a, hint)
-                    pb = _clean_problem_token(raw_b, hint)
+                    pa = _clean_problem_token(raw_a, hint, ns)
+                    pb = _clean_problem_token(raw_b, hint, ns)
                     if not pa or not pb or pa == pb:
                         continue
                     key = (pa, pb, rkind, dname)
                     if key in seen_edges:
                         break
                     seen_edges.add(key)
-                    ensure_problem(pa, rel, "", "", _clean_enc(enc_a))
-                    ensure_problem(pb, rel, mod_title, mod_summary, _clean_enc(enc_b))
+                    qa, qb = _qualify_sig_enc(enc_a), _qualify_sig_enc(enc_b)
+                    ensure_problem(pa, rel, "", "", qa)
+                    ensure_problem(pb, rel, mod_title, mod_summary, qb)
                     full_d, api_href = doc_index.resolve(rel, dname)
                     edges.append({
                         "from": pa,
@@ -389,8 +548,8 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                         "kind": rkind,
                         "decl": full_d,
                         "short": dname,
-                        "encFrom": _clean_enc(enc_a),
-                        "encTo": _clean_enc(enc_b),
+                        "encFrom": qa,
+                        "encTo": qb,
                         "module": rel,
                         "line": lno,
                         "apiHref": api_href,
@@ -401,8 +560,8 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                 # 2d. Explicit Levin search reductions.
                 lrm = _LEVIN_RED_RE.search(dtype_flat)
                 if lrm:
-                    pa = _clean_problem_token(lrm.group(1), hint)
-                    pb = _clean_problem_token(lrm.group(2), hint)
+                    pa = _clean_problem_token(lrm.group(1), hint, ns)
+                    pb = _clean_problem_token(lrm.group(2), hint, ns)
                     if pa and pb and pa != pb:
                         rkind = "≤_Levin (witness-preserving)"
                         key = (pa, pb, rkind, dname)
@@ -448,21 +607,62 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
             "explicit": False,
         })
 
-    # Also record Cook–Levin root entry on `SAT` if present.
-    cook_rel = "CslibFrontier/Computability/Complexity/CookLevin/Completeness.lean"
-    if (repo / cook_rel).is_file() and "SAT" in problems:
-        cook_txt = (repo / cook_rel).read_text(encoding="utf-8", errors="replace")
-        ct, cs, _ = common.parse_module_header(cook_txt)
-        if not problems["SAT"]["summary"]:
-            problems["SAT"]["title"] = ct or "SAT (Cook–Levin)"
-            problems["SAT"]["summary"] = cs
-        if not problems["SAT"]["guide"] and guide_links.get(cook_rel):
-            problems["SAT"]["guide"] = guide_links[cook_rel]
+    # Disambiguate any duplicate `enc_structure` names (e.g. two submodules both defining `encItem`)
+    # using their enclosing namespace or module stem, and clean internal fields.
+    name_freq: dict[str, int] = {}
+    for rec in encodings:
+        name_freq[rec["name"]] = name_freq.get(rec["name"], 0) + 1
+    enc_aliases: dict[str, str] = {}
+    for rec in encodings:
+        raw_n = rec.pop("rawName")
+        ns = rec.pop("ns")
+        if name_freq[rec["name"]] > 1:
+            ns_tail = [x for x in ns.split(".")
+                       if x and x not in ("Cslib", "Complexity", "Turing", "MultiTapeTM")]
+            stem = Path(rec["module"]).stem
+            qual = ns_tail[-1] if ns_tail and ns_tail[-1] != raw_n else stem
+            cand = f"{qual}.{raw_n}"
+            if cand in enc_by_name:
+                rel_mod = rec["module"].removeprefix("CslibFrontier/Computability/Complexity/").removesuffix(".lean")
+                cand = f"{rel_mod.replace('/', '.')}.{raw_n}"
+            rec["name"] = cand
+        enc_by_name[rec["name"]] = rec
+        # Allow `QUADEQ.encoding` or unique short `encCliqueInstance` to link straight to `rec`.
+        if ns:
+            last_ns = ns.rsplit(".", 1)[-1]
+            enc_aliases.setdefault(f"{last_ns}.{raw_n}", rec["name"])
+        if name_freq.get(raw_n, 0) == 1:
+            enc_aliases.setdefault(raw_n, rec["name"])
 
-    # Attach matching `enc_structure` metadata name onto each problem when its encoding references one.
+    # Attach canonical `Problems/SAT.lean` or `CookLevin/Completeness.lean` metadata onto `SAT`.
+    for sat_rel in (
+        "CslibFrontier/Computability/Complexity/Problems/SAT.lean",
+        "CslibFrontier/Computability/Complexity/CookLevin/Completeness.lean",
+    ):
+        if (repo / sat_rel).is_file() and "SAT" in problems:
+            stxt = (repo / sat_rel).read_text(encoding="utf-8", errors="replace")
+            ct, cs, _ = common.parse_module_header(stxt)
+            if sat_rel.endswith("/Problems/SAT.lean") or problems["SAT"]["_rank"] > 1:
+                problems["SAT"]["module"] = sat_rel
+                problems["SAT"]["apiHref"] = common.module_api_href(sat_rel)
+                problems["SAT"]["_rank"] = 0
+                if ct:
+                    problems["SAT"]["title"] = ct
+                if cs:
+                    problems["SAT"]["summary"] = cs
+            if not problems["SAT"]["guide"] and guide_links.get(sat_rel):
+                problems["SAT"]["guide"] = guide_links[sat_rel]
+
+    # Attach matching `enc_structure` record name onto each problem and strip internal fields.
     for p in problems.values():
+        p.pop("_rank", None)
         enc_tok = p["encoding"].split()[0] if p["encoding"] else ""
-        p["encStruct"] = enc_tok if enc_tok in enc_by_name else ""
+        if enc_tok in enc_by_name:
+            p["encStruct"] = enc_tok
+        elif enc_tok in enc_aliases:
+            p["encStruct"] = enc_aliases[enc_tok]
+        else:
+            p["encStruct"] = ""
         # Deduplicate completeness records by `(kind, short)`.
         dedup = []
         seen_c = set()

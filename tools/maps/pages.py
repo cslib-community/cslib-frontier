@@ -9,6 +9,7 @@ import html
 import json
 import shutil
 from pathlib import Path
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE / "site"
@@ -261,28 +262,31 @@ def build_search_index(red: dict, cry: dict, alg: dict, mod: dict, bp: dict, err
             "keywords": keywords[:260],
         })
 
+    def qfrag(val: object) -> str:
+        return quote(str(val), safe="")
+
     # Problems & key encodings
     for p in red["problems"]:
         cls = ", ".join(p["classes"][:3]) or "Reduction node"
         add(p["id"], "problem", f"{cls} · {p['title']}",
-            f"maps/reductions.html#prob={p['id']}",
+            f"maps/reductions.html#prob={qfrag(p['id'])}",
             f"{p['id']} {cls} {p['encoding']} {p['module']}")
     for enc in red["encodings"]:
         fnames = ", ".join(f["name"] for f in enc["fields"][:5])
         add(enc["name"], "encoding", f"enc_structure for {enc['struct']} ({fnames})",
-            f"maps/reductions.html#mode=encodings&enc={enc['name']}",
+            f"maps/reductions.html#mode=encodings&enc={qfrag(enc['name'])}",
             f"{enc['name']} {enc['struct']} {fnames} {enc['doc']}")
 
     # Crypto assumptions & flagships
     for f in cry["flagships"]:
         add(f["name"], "crypto-scheme",
             f"{f['desc']} · {len(f['assumptions'])} assumptions, {f['theoremCount']} theorems",
-            f"maps/crypto.html#mode=flagships&id={f['id']}",
+            f"maps/crypto.html#mode=flagships&id={qfrag(f['id'])}",
             f"{f['name']} {f['desc']} {' '.join(f['assumptions'][:10])}")
     for a in cry["assumptions"]:
         add(a["id"], "crypto-assumption",
             f"{a['status']} · {a['section']} ({a['theoremCount']} theorems)",
-            f"maps/crypto.html#mode=assumptions&id={a['id']}",
+            f"maps/crypto.html#mode=assumptions&id={qfrag(a['id'])}",
             f"{a['id']} {a['status']} {a['section']} {' '.join(a['citations'])}")
 
     # Algorithms & data structures
@@ -290,14 +294,14 @@ def build_search_index(red: dict, cry: dict, alg: dict, mod: dict, bp: dict, err
         cli_tag = f" · CLI: {e['cli']['exe']}" if e["cli"] else ""
         add(e["title"], "algorithm",
             f"{e['model']}{cli_tag} · {e['modules']} modules, {e['theorems']} theorems",
-            f"maps/algorithms.html#id={e['id']}",
+            f"maps/algorithms.html#id={qfrag(e['id'])}",
             f"{e['name']} {e['title']} {e['model']} {e['domain']} {' '.join(e['citations'])}")
 
     # Computation models
     for m in mod["models"]:
         add(m["name"], "model",
             f"{m['family']} · {m['modules']} modules, {m['theorems']} theorems · {m['classes']}",
-            f"maps/models.html#id={m['id']}",
+            f"maps/models.html#id={qfrag(m['id'])}",
             f"{m['name']} {m['family']} {m['costModel']} {m['classes']}")
 
     # Landmarks & programs
@@ -305,7 +309,7 @@ def build_search_index(red: dict, cry: dict, alg: dict, mod: dict, bp: dict, err
         iss = " ".join(f"#{i}" for i in lm["issues"])
         add(f"Landmark #{lm['rank']}: {lm['title']}", "blueprint",
             f"Priority roadmap landmark ({iss}) · {lm['modules']} related modules",
-            f"maps/blueprints.html#landmark={lm['rank']}",
+            f"maps/blueprints.html#landmark={qfrag(lm['rank'])}",
             f"{lm['title']} {iss} {lm.get('scope', '')}")
     for p in bp["programs"]:
         iss = " ".join(f"#{i}" for i in p["issues"])
@@ -317,7 +321,7 @@ def build_search_index(red: dict, cry: dict, alg: dict, mod: dict, bp: dict, err
     for er in err["entries"]:
         add(f"{er['bookTitle']}: {er['id']} ({er['itemTitle']})", "errata",
             f"{er['disposition']} · {er['defectKind']}",
-            f"maps/errata.html#id={er['book']}:{er['id']}",
+            f"maps/errata.html#id={qfrag(er['book'] + ':' + er['id'])}",
             f"{er['id']} {er['itemTitle']} {er['defectKind']} {' '.join(t['name'] for t in er['theorems'])}")
 
     return items

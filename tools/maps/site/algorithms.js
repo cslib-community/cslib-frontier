@@ -93,9 +93,11 @@
     if (e.citations.length) {
       html += `<div class="section-title">Cited literature (${e.citations.length})</div><ul class="step-list">` +
         e.citations.map((ck) => {
-          const b = bib[ck];
+          const b = M.has(bib, ck) ? bib[ck] : null;
           if (!b) return `<li><code>[${M.esc(ck)}]</code></li>`;
-          const title = b.url ? `<a href="${M.esc(b.url)}">${M.esc(b.title)}</a>` : M.esc(b.title);
+          const title = M.safeHttpUrl(b.url)
+            ? `<a href="${M.esc(b.url)}" rel="noopener noreferrer">${M.esc(b.title)}</a>`
+            : M.esc(b.title);
           const note = b.note && (b.note.toLowerCase().includes("not peer") || b.note.toLowerCase().includes("not checked"))
             ? ` <span class="pill warn">${M.esc(b.note)}</span>` : "";
           return `<li><code>[${M.esc(ck)}]</code> ${M.esc(b.author)}${b.year ? ` (${M.esc(b.year)})` : ""}: <em>${title}</em>${note}</li>`;

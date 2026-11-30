@@ -34,13 +34,14 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 LOCAL_PREFIXES = ("./CslibFrontier/", "./Cslib/")
 # Top-level namespaces holding unconditional class inclusion theorems (excludes predicate/structure
 # dot-notation helpers such as `IsVNPComplete.VNP_subset_VP` or `GridComplete.VP_ssubset_VNP`).
 ALLOWED_PARENTS = frozenset({
-    "Cslib", "Complexity", "Boolean", "Arithmetic", "Smolensky",
+    "Cslib", "Complexity", "Boolean", "Arithmetic",
 })
 
 # Grid label -> token used in Lean theorem names.
@@ -202,7 +203,6 @@ CO_CLOSED: dict[str, str] = {
     "P": "deterministic; swap accepting and rejecting states",
     "ZPP": "swap the two definite answers",
     "BPP": "the two-sided error bound is symmetric",
-    "NISZK": "Goldreich–Sahai–Vadhan 1999 (NISZK = coNISZK)",
     "PH": "each level Σₖᵖ has complement Πₖᵖ ⊆ Σₖ₊₁ᵖ",
     "⊕P": "add one accepting path to flip the witness parity (Papadimitriou–Zachos 1983)",
     "BQP": "the two-sided error bound is symmetric",
@@ -285,9 +285,16 @@ LITERATURE: list[tuple[str, str, str, str]] = [
     ("BPP", "subset", "NIPZK",
      "the common random string serves directly as the BPP verifier's coins, with an empty proof"),
     ("NIPZK", "subset", "NISZK", "by definition (zero statistical distance is negligible)"),
+    ("NIPZK", "subset", "PP",
+     "NIPZK ⊆ coSBP (Dixon–Gayen–Pavan–Vinodchandran, TCC 2020 Theorem 1) ⊆ coPP "
+     "(Böhler–Glaßer–Meister, J. CSS 72(6), 2006) = PP (Gill 1977)"),
     ("NISZK", "subset", "AM",
      "the common random string is Arthur's public coin and the proof is Merlin's message "
      "(Goldreich–Sahai–Vadhan 1999)"),
+    ("NISZK", "subset", "Σ₂ᵖ",
+     "NISZK ⊆ SZK (Goldreich–Sahai–Vadhan 1999) ⊆ AM ∩ coAM (Fortnow 1987; Aiello–Håstad 1991) "
+     "⊆ Π₂ᵖ ∩ Σ₂ᵖ (Babai 1985); note NISZK = coNISZK itself is open (GSV99 Thm. 1.3; "
+     "Bouland–Chen–Holden–Thaler–Vasudevan 2017)"),
     ("NP", "subset", "MA", "by definition"),
     ("BPP", "subset", "MA", "by definition"),
     ("MA", "subset", "AM", "Babai 1985"),
@@ -1065,7 +1072,10 @@ def build_search_index(index: dict) -> list[dict]:
                 "title": f"{cls} ({full_decl.rsplit('.', 1)[-1] if full_decl else token})",
                 "kind": "complexity-class",
                 "subtitle": f"{tab_title} · {desc}",
-                "url": f"class-inclusions/index.html#tab={tab_id}&cls={cls}",
+                "url": (
+                    f"class-inclusions/index.html#tab={quote(tab_id, safe='')}"
+                    f"&cls={quote(cls, safe='')}"
+                ),
                 "keywords": " ".join(filter(None, [cls, token, full_decl, FAMILY_LABELS.get(fam, ""), desc])),
             })
     for group, headline, full_decl, scope, source in FRONTIER_HIGHLIGHTS:

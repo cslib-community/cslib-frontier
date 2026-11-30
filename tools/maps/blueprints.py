@@ -18,7 +18,7 @@ _CODE_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_.₀-₉']*)`")
 # alongside the open roadmap directions (explicitly labeled as landed codebase subtrees, NOT a
 # claim that an open roadmap issue is closed!).
 LANDMARK_SUBTREES: dict[int, list[str]] = {
-    1212: ["CslibFrontier/Crypto/Computational/ObliviousTransfer",
+    1212: ["CslibFrontier/Crypto/Protocols/OT",
            "CslibFrontier/Crypto/Protocols/MPC",
            "CslibFrontier/Crypto/Computational/GMW"],
     8364: ["CslibFrontier/Computability/PCP"],
@@ -333,14 +333,83 @@ def extract_blueprints(repo: Path) -> dict:
 
 # ---- Textbook & draft errata parser (`results/*.md`) --------------------------------------------
 
-_MAIN_AUDIT_ROW = re.compile(
-    r"^\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*\*\*([^*]+)\*\*\s*(.*?)\s*\|\s*$"
+_BOLD_LEAD_RE = re.compile(r"^\*\*([^*]+)\*\*\s*(.*)$", re.DOTALL)
+_PROSE_S_BULLET = re.compile(
+    r"^-\s+\*\*((?:[A-Za-z.]+\s*)?(?:\d+|[A-Z])(?:\s*§[^\s*]+|\.\d+[^\s*]*)(?:\([^)]+\))?)\*\*"
+    r"\s*(?:\(([^)]+)\))?:\s*(.+)$"
 )
-_EX_AUDIT_ROW = re.compile(
-    r"^\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*\*\*S\*\*\s*\|\s*(.*?)\s*\|\s*$"
-)
-_PROSE_S_BULLET = re.compile(r"^-\s+\*\*(\d+\s*§[^\s*]+(?:\([^)]+\))?)\*\*\s*(?:\(([^)]+)\))?:\s*(.+)$")
 _LEAN_LINK_RE = re.compile(r"\[([^\]]+)\]\(\.\./((?:CslibFrontier|CslibFrontierTests)/[^)#]+\.lean)(?:#[^)]*)?\)")
+_CHAPTER_NUM_RE = re.compile(r"(?:^|[\s§])(\d+)(?:[.\s§(]|$)")
+_SOURCE_DEFECT_RE = re.compile(
+    r"(?:source[\s-]+issue|source[\s-]+corrected|corrected\s+(?:definition|statement|endpoint|formula|bound|range|claim|version))",
+    re.IGNORECASE,
+)
+
+
+def _split_table_row(line: str) -> list[str] | None:
+    """Split a Markdown pipe row on top-level unescaped `|` (ignoring `|` inside `` `...` `` or `$...$`)."""
+    if not (line.startswith("|") and line.endswith("|")):
+        return None
+    inner = line[1:-1]
+    cells: list[str] = []
+    buf: list[str] = []
+    in_code = False
+    in_math = False
+    escaped = False
+    for ch in inner:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+        elif ch == "\\":
+            buf.append(ch)
+            escaped = True
+        elif ch == "`" and not in_math:
+            in_code = not in_code
+            buf.append(ch)
+        elif ch == "$" and not in_code:
+            in_math = not in_math
+            buf.append(ch)
+        elif ch == "|" and not in_code and not in_math:
+            cells.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    cells.append("".join(buf).strip())
+    if not cells or all(re.fullmatch(r":?-{2,}:?", c) for c in cells):
+        return None
+    return cells
+
+
+def _extract_chapter(rid: str) -> int:
+    m = _CHAPTER_NUM_RE.search(rid)
+    return int(m.group(1)) if m else 0
+
+
+def _classify_table_header(cells: list[str]) -> str:
+    """Identify audit table schema (`main3`, `main4`, `exercise4`, or `skip` for scorecards)."""
+    low = [c.lower() for c in cells]
+    # Skip summary/scorecard tables (`| Kind | Total | Covered | ...`, `| Chapter | ... |`).
+    if any(k in low[0] for k in ("kind", "status", "disposition", "total", "chapter", "area", "summary")):
+        return "skip"
+    if len(low) >= 2 and "total" in low[1]:
+        return "skip"
+    if len(low) == 4 and low[2] in ("class", "tier", "category"):
+        return "exercise4"
+    if len(low) == 4 and any("disposition" in c or "status" in c or "endpoint" in c for c in low[3:]):
+        return "main4"
+    if len(low) == 3 and any("disposition" in c or "status" in c or "endpoint" in c or "coverage" in c for c in low[2:]):
+        return "main3"
+    return "unknown"
+
+
+def _classify_errata_disposition(status: str) -> str | None:
+    """Return `'Covered, source corrected'`, `'Source issue'`, or `None` for a bold lead status."""
+    st = status.strip().rstrip(".").lower()
+    if not _SOURCE_DEFECT_RE.search(st):
+        return None
+    if "covered" in st and "not covered" not in st:
+        return "Covered, source corrected"
+    return "Source issue"
 
 
 def _book_title(stem: str, text: str) -> tuple[str, bool]:
@@ -427,11 +496,15 @@ def parse_errata_file(rel: str, stem: str, text: str, doc_index: common.DocIndex
             tracking_issues.insert(0, ledger)
     entries_by_id: dict[str, dict] = {}
     in_prose_s = False
+    table_mode = "unknown"
+    saw_header = False
 
     for ln, line in enumerate(text.splitlines(), 1):
         s = line.strip()
         if s.startswith("## ") or s.startswith("### "):
             in_prose_s = False
+            table_mode = "unknown"
+            saw_header = False
         low_s = s.lower()
         if low_s.startswith(("source issues (s):", "source issue (s):")):
             in_prose_s = True
@@ -441,7 +514,7 @@ def parse_errata_file(rel: str, stem: str, text: str, doc_index: common.DocIndex
                 rid_clean, note = im.group(1), im.group(2)
                 entries_by_id[rid_clean] = {
                     "book": stem, "bookTitle": title, "file": rel, "line": ln,
-                    "id": rid_clean, "chapter": int(rid_clean.split(".", 1)[0]),
+                    "id": rid_clean, "chapter": _extract_chapter(rid_clean),
                     "itemTitle": f"Exercise {rid_clean}", "pages": "",
                     "disposition": "Source issue", "statusRaw": "S (exercise source issue)",
                     "defectKind": _defect_kind(note), "hasCounterexample": False,
@@ -449,72 +522,73 @@ def parse_errata_file(rel: str, stem: str, text: str, doc_index: common.DocIndex
                 }
             continue
 
-        # 1. Exercise table row with disposition `**S**`.
-        em = _EX_AUDIT_ROW.match(s)
-        if em:
-            rid, pages, note = em.groups()
-            rid_clean = rid.strip()
-            ch_m = re.match(r"(\d+)", rid_clean)
-            ch = int(ch_m.group(1)) if ch_m else 0
-            note_low = note.lower()
-            corrected = ("covered" in note_low and "not covered" not in note_low)
-            cls = "Covered, source corrected" if corrected else "Source issue"
-            files, thms, row_issues = _extract_row_artifacts(note, doc_index)
-            has_counterex = any(f["isTest"] for f in files) or "counterexample" in note_low
-            entries_by_id[rid_clean] = {
-                "book": stem,
-                "bookTitle": title,
-                "file": rel,
-                "line": ln,
-                "id": rid_clean,
-                "chapter": ch,
-                "itemTitle": f"Exercise {rid_clean}",
-                "pages": pages.strip(),
-                "disposition": cls,
-                "statusRaw": "S (exercise source issue)",
-                "defectKind": _defect_kind(note),
-                "hasCounterexample": has_counterex,
-                "note": _clean_errata_note(note),
-                "files": files,
-                "theorems": thms,
-                "issues": row_issues,
-            }
-            continue
+        if s.startswith("|") and s.endswith("|"):
+            cells = _split_table_row(s)
+            if cells is None:
+                # Separator row `|---|---|` right after header row.
+                continue
+            if not saw_header:
+                table_mode = _classify_table_header(cells)
+                saw_header = True
+                continue
+            if table_mode == "skip":
+                continue
 
-        # 2. Main textbook table row (`| 7.41, expander Chernoff | 145 / 161 | **Covered ...; source issue.** ... |`).
-        mm = _MAIN_AUDIT_ROW.match(s)
-        if mm:
-            col1, pages, status, rest = mm.groups()
-            st_low = status.strip().rstrip(".").lower()
-            if "source issue" not in st_low:
+            # 1. 4-column exercise table (`| Exercise | Page | **S** | Endpoint |`).
+            if (table_mode == "exercise4" or (table_mode == "unknown" and len(cells) == 4)) and cells[2] == "**S**":
+                rid_clean, pages, note = cells[0].strip(), cells[1].strip(), cells[3]
+                if not rid_clean or rid_clean.lower() == "total":
+                    continue
+                note_low = note.lower()
+                corrected = ("covered" in note_low and "not covered" not in note_low)
+                cls = "Covered, source corrected" if corrected else "Source issue"
+                files, thms, row_issues = _extract_row_artifacts(note, doc_index)
+                entries_by_id[rid_clean] = {
+                    "book": stem, "bookTitle": title, "file": rel, "line": ln,
+                    "id": rid_clean, "chapter": _extract_chapter(rid_clean),
+                    "itemTitle": f"Exercise {rid_clean}", "pages": pages,
+                    "disposition": cls, "statusRaw": "S (exercise source issue)",
+                    "defectKind": _defect_kind(note),
+                    "hasCounterexample": any(f["isTest"] for f in files) or "counterexample" in note_low,
+                    "note": _clean_errata_note(note),
+                    "files": files, "theorems": thms, "issues": row_issues,
+                }
                 continue
-            cls = "Covered, source corrected" if "covered" in st_low else "Source issue"
-            rid_part, _, ititle = col1.partition(",")
-            rid_clean = rid_part.strip()
-            ch_m = re.match(r"(\d+)", rid_clean)
-            if not ch_m:
-                continue
-            files, thms, row_issues = _extract_row_artifacts(rest, doc_index)
-            has_counterex = any(f["isTest"] for f in files) or "counterexample" in rest.lower()
-            entries_by_id[rid_clean] = {
-                "book": stem,
-                "bookTitle": title,
-                "file": rel,
-                "line": ln,
-                "id": rid_clean,
-                "chapter": int(ch_m.group(1)),
-                "itemTitle": ititle.strip() or f"Result {rid_clean}",
-                "pages": pages.strip(),
-                "disposition": cls,
-                "statusRaw": status.strip().rstrip("."),
-                "defectKind": _defect_kind(rest),
-                "hasCounterexample": has_counterex,
-                "note": _clean_errata_note(rest),
-                "files": files,
-                "theorems": thms,
-                "issues": row_issues,
-            }
+
+            # 2. Main audit row: 3-column `| Item | Page | Disposition |` or
+            #    4-column `| Item | Kind | Page | Disposition |`.
+            item_cell = kind_cell = pages = disp_cell = ""
+            if len(cells) == 3 and table_mode in ("main3", "unknown"):
+                item_cell, pages, disp_cell = cells
+            elif len(cells) == 4 and table_mode in ("main4", "unknown"):
+                item_cell, kind_cell, pages, disp_cell = cells
+            if disp_cell:
+                bm = _BOLD_LEAD_RE.match(disp_cell)
+                if bm:
+                    status, rest = bm.group(1), bm.group(2)
+                    cls = _classify_errata_disposition(status)
+                    if cls is not None:
+                        rid_part, _, ititle = item_cell.partition(",")
+                        rid_clean = rid_part.strip()
+                        if not rid_clean or rid_clean.lower() in ("total", "overall", "all"):
+                            continue
+                        label = ititle.strip() or (f"{kind_cell.strip()} {rid_clean}".strip() if kind_cell.strip() else rid_clean)
+                        full_note = rest if rest.strip() else status
+                        files, thms, row_issues = _extract_row_artifacts(full_note, doc_index)
+                        entries_by_id[rid_clean] = {
+                            "book": stem, "bookTitle": title, "file": rel, "line": ln,
+                            "id": rid_clean, "chapter": _extract_chapter(rid_clean),
+                            "itemTitle": label, "pages": pages.strip().strip("`"),
+                            "disposition": cls, "statusRaw": status.strip().rstrip("."),
+                            "defectKind": _defect_kind(status + " " + rest),
+                            "hasCounterexample": any(f["isTest"] for f in files) or "counterexample" in full_note.lower(),
+                            "note": _clean_errata_note(full_note),
+                            "files": files, "theorems": thms, "issues": row_issues,
+                        }
             continue
+        else:
+            saw_header = False
+            table_mode = "unknown"
 
         # 3. Prose `Source issues (S):` bullet list in exercise audits.
         if in_prose_s:
@@ -523,8 +597,7 @@ def parse_errata_file(rel: str, stem: str, text: str, doc_index: common.DocIndex
                 if pm:
                     rid_clean, pages, note = pm.group(1).strip(), (pm.group(2) or "").strip(), pm.group(3)
                     pages = pages.removeprefix("printed ").strip()
-                    ch_m = re.match(r"(\d+)", rid_clean)
-                    ch = int(ch_m.group(1)) if ch_m else 0
+                    ch = _extract_chapter(rid_clean)
                     note_low = note.lower()
                     corrected = ("**covered" in note_low or "corrected endpoint, covered" in note_low
                                  or "covered by" in note_low)

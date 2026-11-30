@@ -70,7 +70,8 @@
   function findPath(src, dst, onlyExplicit) {
     if (!src || !dst) return null;
     if (src === dst) return [];
-    const prev = { [src]: null };
+    const prev = Object.create(null);
+    prev[src] = null;
     const queue = [src];
     while (queue.length) {
       const cur = queue.shift();
@@ -517,7 +518,7 @@
   }
 
   function pickProblem(id) {
-    if (!probById[id]) return;
+    if (!M.has(probById, id)) return;
     state.prob = id;
     if (state.mode !== "problems") { state.mode = "problems"; syncModeButtons(); }
     renderList();
@@ -551,8 +552,8 @@
   // Restore hash state.
   const h = M.getHash();
   if (h.mode === "encodings") state.mode = "encodings";
-  if (h.prob && probById[h.prob]) state.prob = h.prob;
-  if (h.enc && encByName[h.enc]) state.enc = h.enc;
+  if (h.prob && M.has(probById, h.prob)) state.prob = h.prob;
+  if (h.enc && M.has(encByName, h.enc)) state.enc = h.enc;
   if (h.from && connectedIds.includes(h.from)) state.from = h.from;
   if (h.to && connectedIds.includes(h.to)) state.to = h.to;
   if (h.cls) state.cls = h.cls;

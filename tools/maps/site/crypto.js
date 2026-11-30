@@ -390,8 +390,8 @@
 
   const h = M.getHash();
   if (["assumptions", "flagships", "baselines"].includes(h.mode)) state.mode = h.mode;
-  if (state.mode === "flagships" && h.id && flagById[h.id]) state.flagId = h.id;
-  else if (h.id && assumpById[h.id]) state.id = h.id;
+  if (state.mode === "flagships" && h.id && M.has(flagById, h.id)) state.flagId = h.id;
+  else if (h.id && M.has(assumpById, h.id)) state.id = h.id;
   if (h.section) state.section = h.section;
   if (h.status) state.status = h.status;
   if (h.q) { state.q = h.q; qInput.value = h.q; }

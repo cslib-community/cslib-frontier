@@ -18,6 +18,8 @@ const M = (() => {
   ];
   const colorAt = (i) => PALETTE[((i % PALETTE.length) + PALETTE.length) % PALETTE.length];
 
+  const has = (obj, k) => obj != null && Object.hasOwn(obj, k);
+  const safeHttpUrl = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
   const int = (v) => Math.round(v || 0).toLocaleString("en-US");
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -144,7 +146,7 @@ const M = (() => {
   });
 
   return {
-    data, meta, colorAt, int, esc, when, source, tree, issue, resultHref,
+    data, meta, colorAt, has, safeHttpUrl, int, esc, when, source, tree, issue, resultHref,
     tiles, pill, header, getHash, setHash, showTip, hideTip,
   };
 })();

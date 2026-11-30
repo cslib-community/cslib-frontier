@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import bisect
 import dataclasses
 import json
 import re
@@ -25,7 +26,7 @@ _DECL_LINE_RE = re.compile(
     re.MULTILINE,
 )
 _PRIVATE_RE = re.compile(r"^\s*private\s+")
-_NS_RE = re.compile(r"^(namespace|section|end)(?:\s+([A-Za-z0-9_.']+))?\s*$")
+_NS_STMT_RE = re.compile(r"^(namespace|section|end)(?:\s+([A-Za-z0-9_.']+))?\s*$", re.MULTILINE)
 _IMPORT_RE = re.compile(r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.']+)", re.MULTILINE)
 _GUIDE_TITLE_RE = re.compile(r'#doc\s*\(Manual\)\s*"([^"]+)"')
 _GUIDE_TAG_RE = re.compile(r'tag\s*:=\s*"([^"]+)"')
@@ -72,17 +73,19 @@ class DocIndex:
         """Return `(best_name, api_href)` for `decl` declared in `rel_path` (if known)."""
         if decl in self.exact:
             return decl, self.exact[decl]
-        for prefix in ("Cslib.Complexity.", "Cslib.Crypto.", "Cslib.Circuits.", "Cslib.WordRAM.",
-                       "Cslib.Algorithms.", "Cslib.", "Turing.MultiTapeTM."):
-            cand = prefix + decl
-            if cand in self.exact:
-                return cand, self.exact[cand]
         mod = path_to_module(rel_path) if rel_path else ""
+        # Check the known defining module first so overloaded names (e.g. `computableInPolyTime_evalCode`)
+        # bind to this module's declaration rather than another namespace's namesake.
         if mod:
             for key in (decl, decl.rsplit(".", 1)[-1]):
                 hit = self.by_module_short.get((mod, key))
                 if hit:
                     return hit
+        for prefix in ("Cslib.Complexity.", "Cslib.Crypto.", "Cslib.Circuits.", "Cslib.WordRAM.",
+                       "Cslib.Algorithms.", "Cslib.", "Turing.MultiTapeTM."):
+            cand = prefix + decl
+            if cand in self.exact:
+                return cand, self.exact[cand]
         if not self.loaded and mod:
             return decl, module_api_href(rel_path or "")
         for key in (decl, decl.rsplit(".", 1)[-1]):
@@ -255,6 +258,49 @@ def count_public_decls(text: str) -> tuple[int, int]:
         else:
             defs += 1
     return thms, defs
+
+
+class LineIndex:
+    """Fast character-offset to 1-based line-number and active Lean namespace lookup."""
+
+    __slots__ = ("_nl", "_ns_pos", "_ns_val")
+
+    def __init__(self, text: str, track_namespaces: bool = False) -> None:
+        self._nl = [i for i, ch in enumerate(text) if ch == "\n"]
+        self._ns_pos: list[int] = []
+        self._ns_val: list[str] = []
+        if track_namespaces:
+            stack: list[tuple[str, list[str]]] = []
+            for m in _NS_STMT_RE.finditer(text):
+                kw, arg = m.group(1), (m.group(2) or "").strip()
+                if kw == "namespace" and arg:
+                    segs = arg.split(".")
+                    stack.append(("ns", segs))
+                elif kw == "section":
+                    stack.append(("sec", arg.split(".") if arg else []))
+                elif kw == "end":
+                    if not arg and stack:
+                        stack.pop()
+                    elif arg:
+                        rem = arg.split(".")
+                        while stack and rem:
+                            kind, segs = stack[-1]
+                            if segs == rem[-len(segs):]:
+                                rem = rem[: -len(segs)]
+                                stack.pop()
+                            else:
+                                stack.pop()
+                                break
+                cur = ".".join(seg for kind, segs in stack if kind == "ns" for seg in segs)
+                self._ns_pos.append(m.start())
+                self._ns_val.append(cur)
+
+    def line_at(self, pos: int) -> int:
+        return bisect.bisect_left(self._nl, pos) + 1
+
+    def namespace_at(self, pos: int) -> str:
+        idx = bisect.bisect_right(self._ns_pos, pos) - 1
+        return self._ns_val[idx] if idx >= 0 else ""
 
 
 def find_decl_line(text: str, short_or_qual: str) -> int | None:

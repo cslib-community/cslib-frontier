@@ -14,7 +14,12 @@ import common
 ASSUMPTIONS_REL = "manual/programs-crypto-and-probability/assumptions.md"
 PREMISES_BASELINE_REL = "scripts/security_premises_baseline.json"
 REDUCTIONS_BASELINE_REL = "scripts/reduction_witnesses_baseline.json"
-HARDNESS_BASELINE_REL = "scripts/hardness_assumptions_baseline.json"
+
+# Generic bare identifiers that must only match in qualified form (never e.g. `(Witness : Type)`).
+_QUALIFIED_ONLY_SHORTS = frozenset({
+    "Witness", "Secure", "Valid", "Sound", "Private", "Correct", "Complete", "Uniform",
+    "Scheme", "Instance", "Oracle", "Program", "State",
+})
 
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _CODE_SPAN_RE = re.compile(r"`([^`]+)`")
@@ -213,49 +218,119 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
         if rec["headline"]:
             red_by_headline.setdefault(rec["headline"].rsplit(".", 1)[-1], []).append(rec)
 
-    # Build fast token lookup for assumption names. Distinguish unique short names from qualified
-    # names like `Encryption.INDCPA` vs `KEM.INDCPA` so we never misattribute ambiguous tokens.
+    # Build token lookups for assumption names. Distinguish unique short names from overloaded
+    # short names (`Encryption.INDCPA` vs `SymmetricCipher.INDCPA`, `Protocols.ROMSignature.EUFCMA`
+    # vs `SignatureScheme.EUFCMA`, `PrimeOrderGroupFamily.DDH` vs `CyclicGroupFamily.DDH`) using
+    # the innermost namespace segment rather than broad prefixes like `Protocols`.
     short_counts: dict[str, int] = {}
+    suf2_counts: dict[str, int] = {}
     for aid in by_id:
-        sh = aid.rsplit(".", 1)[-1]
+        parts = aid.split(".")
+        sh = parts[-1]
         short_counts[sh] = short_counts.get(sh, 0) + 1
+        if len(parts) >= 2:
+            s2 = ".".join(parts[-2:])
+            suf2_counts[s2] = suf2_counts.get(s2, 0) + 1
 
-    exact_tokens: list[tuple[str, str]] = []  # (search_token, assumption_id)
-    ambig_shorts: dict[str, list[tuple[str, str]]] = {}  # short -> [(qualifier_hint, aid)]
+    exact_map: dict[str, str] = {}
+    unique_proj_shorts: dict[str, str] = {}  # `F.CDH` / `E.PRP` -> assumption_id
+    ambig_shorts: dict[str, list[tuple[str, str]]] = {}  # short -> [(innermost_qual, aid)]
     for aid in by_id:
-        sh = aid.rsplit(".", 1)[-1]
-        if "." in aid:
-            exact_tokens.append((aid, aid))
-            if short_counts[sh] == 1 and len(sh) >= 4:
-                exact_tokens.append((sh, aid))
-            else:
-                qual = aid.split(".")[0]
-                ambig_shorts.setdefault(sh, []).append((qual, aid))
+        parts = aid.split(".")
+        sh = parts[-1]
+        exact_map[aid] = aid
+        if len(parts) >= 2:
+            s2 = ".".join(parts[-2:])
+            if suf2_counts[s2] == 1:
+                exact_map.setdefault(s2, aid)
+            if short_counts[sh] == 1 and len(sh) >= 2 and sh not in _QUALIFIED_ONLY_SHORTS:
+                exact_map.setdefault(sh, aid)
+                unique_proj_shorts[sh] = aid
+            elif short_counts[sh] > 1:
+                # Innermost namespace qualifier (e.g. `ROMSignature`, `WordPKE`, `SymmetricCipher`).
+                ambig_shorts.setdefault(sh, []).append((parts[-2], aid))
         else:
-            exact_tokens.append((aid, aid))
+            if short_counts[sh] > 1:
+                # Top-level assumption sharing its short name with a namespaced variant (`OneWay`).
+                ambig_shorts.setdefault(sh, []).append(("", aid))
 
     all_word_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*)\b")
-    exact_map: dict[str, str] = dict(exact_tokens)
+    type_binder_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)\s*:\s*(?:Type|Sort)\b")
 
-    def find_referenced_assumptions(sig: str, rel: str) -> list[str]:
+    def _strip_crypto_prefix(qname: str) -> str:
+        for pref in ("Cslib.Crypto.", "Cslib."):
+            if qname.startswith(pref):
+                return qname[len(pref):]
+        return qname
+
+    def _resolve_ambig(sh: str, tok_parts: list[str], ns_segs: list[str],
+                       sig: str, file_quals: set[str]) -> str | None:
+        cands = ambig_shorts.get(sh, [])
+        # 1. Explicit qualifier inside the token itself (`ROMSignature.EUFCMA`).
+        if len(tok_parts) >= 2:
+            parent = tok_parts[-2]
+            for qual, cid in cands:
+                if qual and parent == qual:
+                    return cid
+        # 2. Enclosing Lean namespace (`namespace Cslib.Crypto.SymmetricCipher`).
+        for qual, cid in cands:
+            if qual and qual in ns_segs:
+                return cid
+        # 3. Dot-projection on a typed variable (`F.DDH`, `S.EUFCMA`, `M.SUFCMA`): disambiguate
+        #    only when a unique candidate's innermost qualifier occurs in the signature or file.
+        if len(tok_parts) >= 2:
+            sig_hits = [cid for qual, cid in cands if qual and re.search(rf"\b{re.escape(qual)}\b", sig)]
+            if len(sig_hits) == 1:
+                return sig_hits[0]
+            file_hits = [cid for qual, cid in cands if qual and qual in file_quals]
+            if len(file_hits) == 1:
+                return file_hits[0]
+            return None
+        # 4. Bare unqualified token (`OneWay`, `ComputationallyIndistinguishable`): match the
+        #    top-level assumption if one exists, else a unique qualifier present in `sig`.
+        for qual, cid in cands:
+            if qual == "":
+                return cid
+        sig_hits = [cid for qual, cid in cands if qual and re.search(rf"\b{re.escape(qual)}\b", sig)]
+        return sig_hits[0] if len(sig_hits) == 1 else None
+
+    all_ambig_quals = {q for lst in ambig_shorts.values() for q, _ in lst if q}
+    ambig_qual_re = (
+        re.compile(r"\b(" + "|".join(sorted(map(re.escape, all_ambig_quals))) + r")\b")
+        if all_ambig_quals else None
+    )
+
+    def find_referenced_assumptions(sig: str, ns_segs: list[str], file_quals: set[str]) -> list[str]:
         hits: list[str] = []
+        type_params = set(type_binder_re.findall(sig))
         for tok in all_word_re.findall(sig):
-            aid = exact_map.get(tok)
-            if aid and aid not in hits:
-                hits.append(aid)
+            if tok in type_params:
                 continue
-            # Try 2-component suffix: e.g. `Cslib.Crypto.Encryption.INDCPA` -> `Encryption.INDCPA`.
-            if "." in tok:
-                suf2 = ".".join(tok.split(".")[-2:])
-                aid2 = exact_map.get(suf2)
-                if aid2 and aid2 not in hits:
-                    hits.append(aid2)
-                    continue
-            last = tok.rsplit(".", 1)[-1]
-            if last in ambig_shorts:
-                for qual, cand_id in ambig_shorts[last]:
-                    if (qual in tok or f"/{qual}" in rel) and cand_id not in hits:
-                        hits.append(cand_id)
+            stripped = _strip_crypto_prefix(tok)
+            if stripped in by_id:
+                if stripped not in hits:
+                    hits.append(stripped)
+                continue
+            parts = stripped.split(".")
+            # Check exact 3- and 2-segment suffixes before bare short names.
+            matched: str | None = None
+            for k in (3, 2):
+                if len(parts) >= k:
+                    suf = ".".join(parts[-k:])
+                    if suf in exact_map:
+                        matched = exact_map[suf]
+                        break
+            if matched is None:
+                last = parts[-1]
+                if len(parts) == 1 and last in exact_map and last not in ambig_shorts:
+                    matched = exact_map[last]
+                elif len(parts) >= 2 and last in unique_proj_shorts:
+                    # Dot projection such as `F.CDH` or `E.PRP`.
+                    matched = unique_proj_shorts[last]
+                elif last in ambig_shorts:
+                    matched = _resolve_ambig(last, parts, ns_segs, sig, file_quals)
+            if matched and matched not in hits:
+                hits.append(matched)
         return hits
 
     # Resolve assumption API links and scan `CslibFrontier/Crypto/` for definitions + security theorems.
@@ -289,31 +364,35 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
                     elif r["kind"] == "via_certified_program":
                         flagship_data[fid]["certifiedReductions"] += 1
 
-            newlines = [i for i, ch in enumerate(text) if ch == "\n"]
+            lidx = common.LineIndex(text, track_namespaces=True)
+            file_quals = set(ambig_qual_re.findall(text)) if ambig_qual_re else set()
 
-            def line_at(pos: int) -> int:
-                lo, hi = 0, len(newlines)
-                while lo < hi:
-                    mid = (lo + hi) // 2
-                    if newlines[mid] < pos:
-                        lo = mid + 1
-                    else:
-                        hi = mid
-                return lo + 1
-
-            # Locate assumption definitions when not yet assigned.
+            # Locate assumption definitions using their exact active namespace.
             for dm in def_re.finditer(text):
+                line_start = text.rfind("\n", 0, dm.start()) + 1
+                if "private " in text[line_start:dm.start() + 20]:
+                    continue
                 dname = dm.group(1)
-                cand = exact_map.get(dname)
-                if cand and not by_id[cand]["module"]:
-                    by_id[cand]["module"] = rel
-                    by_id[cand]["defLine"] = line_at(dm.start(1))
+                ns = lidx.namespace_at(dm.start())
+                qname = _strip_crypto_prefix(f"{ns}.{dname}" if ns else dname)
+                target_id: str | None = None
+                if qname in by_id:
+                    target_id = qname
                 else:
-                    last = dname.rsplit(".", 1)[-1]
-                    for qual, cid in ambig_shorts.get(last, []):
-                        if not by_id[cid]["module"] and (qual in dname or qual in rel):
-                            by_id[cid]["module"] = rel
-                            by_id[cid]["defLine"] = line_at(dm.start(1))
+                    # Fallback for deeper module namespaces ending with the exact assumption ID.
+                    for k in (3, 2):
+                        qparts = qname.split(".")
+                        if len(qparts) >= k:
+                            suf = ".".join(qparts[-k:])
+                            if suf in by_id:
+                                target_id = suf
+                                break
+                if target_id and (not by_id[target_id]["module"] or qname == target_id):
+                    # Prefer exact canonical `qname == target_id` match over suffix fallback.
+                    if not by_id[target_id]["module"] or by_id[target_id].get("_fallback"):
+                        by_id[target_id]["module"] = rel
+                        by_id[target_id]["defLine"] = lidx.line_at(dm.start(1))
+                        by_id[target_id]["_fallback"] = (qname != target_id)
 
             # Scan public security theorems referencing inventory assumptions.
             for tm in _CRYPTO_THM_RE.finditer(text):
@@ -328,7 +407,9 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
                 prem_flag = premise_by_mod_short.get((rel, short))
                 if not _SECURITY_NAME_RE.search(tname) and not prem_flag:
                     continue
-                refs = find_referenced_assumptions(tsig, rel)
+                ns = lidx.namespace_at(tm.start())
+                ns_segs = _strip_crypto_prefix(ns).split(".") if ns else []
+                refs = find_referenced_assumptions(tsig, ns_segs, file_quals)
                 # Also surface flagship ROM/ICM soundness & EUF headline theorems even when they
                 # are unconditional/information-theoretic (explicitly recording `assumptions: []`).
                 is_flagship_sound = bool(fships) and bool(
@@ -336,10 +417,8 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
                 )
                 if not refs and not prem_flag and not is_flagship_sound:
                     continue
-                # Distinguish premises from the conclusion: split on last `:` at top level roughly,
-                # keeping all referenced assumptions (both premises assumed and security notion proved).
                 is_step = ("_of_reduction" in short or "Ideal" in short or "ideal" in short)
-                lno = line_at(tm.start(1))
+                lno = lidx.line_at(tm.start(1))
                 full_t, api_href = doc_index.resolve(rel, tname)
                 red_notes = red_by_headline.get(short, [])
                 has_red_gap = any(r["kind"] == "gap" for r in red_notes)
@@ -370,8 +449,9 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
                     if prem_flag:
                         flagship_data[fid]["premiseFlags"] += 1
 
-    # Finalize assumption API links and deduplicate flagship tags.
+    # Finalize assumption API links, clean internal marker, and deduplicate flagship tags.
     for a in assumptions:
+        a.pop("_fallback", None)
         a["flagships"] = sorted(set(a["flagships"]))
         a["theoremCount"] = len(a["theorems"])
         full_a, href = doc_index.resolve(a["module"] or None, f"Cslib.Crypto.{a['id']}")

@@ -93,13 +93,16 @@ class LiteratureTests(unittest.TestCase):
             self.assertEqual(known & false, set())
 
     def test_key_uniform_relations_and_open_problems(self) -> None:
+        # NISZK = coNISZK is open (GSV99 Thm. 1.3; Bouland et al. 2017) and must not be assumed.
+        self.assertNotIn("NISZK", ci.CO_CLOSED)
         lit = [f for f in ci.LITERATURE if f[0] in ci.UNIFORM and f[2] in ci.UNIFORM]
         known, false = ci.close(list(ci.UNIFORM), lit, complements=True)
-        # Confirmed inclusions and equalities.
+        # Confirmed inclusions and equalities (including NIPZK ⊆ coSBP ⊆ PP = PostBQP).
         for pair in [
             ("NP", "EXPSPACE"), ("SL", "L"), ("L", "SL"), ("RL", "BPL"), ("RL", "NL"),
             ("BPL", "P"), ("NP", "PCP[log,1]"), ("PCP[log,1]", "NP"), ("PCP[log,1]", "Π₂ᵖ"),
-            ("NISZK", "Σ₂ᵖ"), ("NISZK", "Π₂ᵖ"), ("MA", "Σ₂ᵖ"), ("AM", "Π₂ᵖ"),
+            ("NIPZK", "PP"), ("NIPZK", "PostBQP"),
+            ("NISZK", "AM"), ("NISZK", "Σ₂ᵖ"), ("NISZK", "Π₂ᵖ"), ("MA", "Σ₂ᵖ"), ("AM", "Π₂ᵖ"),
             ("UP", "⊕P"), ("⊕P", "P^#P"), ("PP", "PostBQP"), ("PostBQP", "PP"),
             ("NEXP", "MIP"), ("MIP", "NEXP"),
         ]:
@@ -110,12 +113,13 @@ class LiteratureTests(unittest.TestCase):
             ("MIP", "PCP[log,1]"), ("MIP", "coNP"), ("NEXP", "UP"),
         ]:
             self.assertIn(pair, false, f"expected {pair} in false")
-        # Famous open problems must remain undecided.
+        # Famous open problems must remain undecided (including NISZK ⊆ PP and NISZK ⊆ PostBQP).
         for pair in [
             ("EXPSPACE", "EXP"), ("EXPSPACE", "NEXP"), ("EXPSPACE", "MIP"),
             ("NP", "P"), ("BPP", "P"), ("BPL", "NL"), ("NL", "BPL"),
             ("AM", "Σ₂ᵖ"), ("BQP", "PH"), ("PH", "BQP"), ("⊕P", "PP"), ("PP", "⊕P"),
-            ("NEXP", "BPP"), ("NEXP", "⊕P"), ("NISZK", "PP"), ("ZPP", "⊕P"),
+            ("NEXP", "BPP"), ("NEXP", "⊕P"), ("NISZK", "PP"), ("NISZK", "PostBQP"),
+            ("NISZK", "NIPZK"), ("ZPP", "⊕P"),
         ]:
             self.assertNotIn(pair, known | false, f"expected {pair} to stay open")
 
@@ -217,6 +221,10 @@ class IndexTests(unittest.TestCase):
             for e in entries:
                 self.assertEqual(set(e), {"title", "kind", "subtitle", "url", "keywords"})
                 self.assertTrue(e["url"].startswith("class-inclusions/index.html#"))
+                self.assertEqual(e["url"].count("#"), 1, f"unescaped '#' in {e['url']}")
+                self.assertNotIn(" ", e["url"], f"unescaped space in {e['url']}")
+            psharp = next(e for e in entries if e["title"].startswith("P^#P "))
+            self.assertIn("cls=P%5E%23P", psharp["url"])
 
 
 if __name__ == "__main__":

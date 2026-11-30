@@ -83,7 +83,7 @@
       href: "errata.html",
       title: "Textbook Errata Caught in Lean",
       color: "var(--s8)",
-      desc: "Educational catalogue of false printed corollaries, flipped signs, impossible constants, and missing hypotheses uncovered in Arora–Barak and Goldreich (2007 drafts) during Lean 4 formalization.",
+      desc: `Educational catalogue of false printed corollaries, flipped signs, impossible constants, and missing hypotheses uncovered across the ${d.errata.books} source-pinned textbook and paper audits under results/.`,
       pills: [
         `${M.int(d.errata.total)} source defects`,
         `${M.int(d.errata.corrected)} corrected & proved`,
