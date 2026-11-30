@@ -28,8 +28,9 @@ quadratically by its `ε`-approximate degree for every error parameter `0 ≤ ε
 
 The proof proceeds in three steps:
 1. Establish M. Riesz's trigonometric interpolation identity for trigonometric polynomials of
-   degree at most `D` (M. Riesz, 1914; see e.g. Zygmund, *Trigonometric Series*, Vol. II, Ch. X,
-   §3), giving an explicit `ℓ¹`-norm-`D` quadrature representation of the derivative.
+   degree at most `D` (M. Riesz, "Formule d'interpolation pour la dérivée d'un polynôme
+   trigonométrique", *C. R. Acad. Sci. Paris* 158 (1914), pp. 1152–1154), giving an explicit
+   `ℓ¹`-norm-`D` quadrature representation of the derivative.
 2. Apply Riesz's identity to the one-parameter family of single-coordinate hypercube rotations to
    bound the bilinear commutator form of the hypercube adjacency operator with any degree-`D`
    polynomial `p` by `2 D ‖p‖_∞`, giving `λ(f) ≤ ((1 + 2 ε) / (1 - 2 ε)) · adeg_ε(f)`.
@@ -42,10 +43,11 @@ The proof proceeds in three steps:
 `Cslib.QueryComplexity.approxDegree` approximates `{0, 1}`-valued Boolean functions with
 symmetric error `ε` (`|p₀(x) - bitVal f x| ≤ ε`), whereas [AaronsonBenDavidKothariRaoTal2021]
 (§4.3, Theorem 18) uses signed approximants bounded in `[-1, 1]` with one-sided error at each
-output. Passing to `p(x) = 1 - 2 p₀(x)` yields `|p(x)| ≤ 1 + 2ε` and
-`|signVal (f x) - p(x)| ≤ 2ε`; negating and dividing by `1 + 2ε` gives the paper's signed
-approximant with error `2ε / (1 + 2ε)`, which accounts for the factor `(1 + 2ε) / (1 - 2ε)`
-(and `4` at `ε = 1/6`, matching `1/3` error in `{±1}` scaling).
+output. Setting `q(x) = (2 p₀(x) - 1) / (1 + 2ε)` produces a signed approximant bounded in
+`[-1, 1]` with parameter `η = 2ε / (1 + 2ε)`, whose signed deviation from `2f - 1` is at most
+`2η` (i.e., `q(x) ∈ [1 - 2η, 1]` when `f(x) = true` and `q(x) ∈ [-1, -1 + 2η]` when
+`f(x) = false`). The resulting factor `(1 - 2η)⁻¹ = (1 + 2ε) / (1 - 2ε)` accounts for the
+displayed constant (and for `ε = 1/6`, `η = 1/4`, so the squared factor is `4`).
 
 ## Main results
 
@@ -1363,7 +1365,8 @@ theorem degree_le_approxDegree_sq {n : ℕ} (f : BooleanFunction n)
           (Cslib.QueryComplexity.approxDegree ε f : ℝ) ^ 2 := by ring
 
 /-- Concrete constant-error specialization: for every Boolean function `f : BooleanFunction n`,
-`deg(f) ≤ 4 · adeg_{1/6}(f)²` (corresponding to `1/3` error in `{±1}` scaling). -/
+`deg(f) ≤ 4 · adeg_{1/6}(f)²` (corresponding to `η = 2ε / (1 + 2ε) = 1/4` in the normalized
+signed convention of [AaronsonBenDavidKothariRaoTal2021], §4.3). -/
 theorem degree_le_four_mul_approxDegree_sq {n : ℕ} (f : BooleanFunction n) :
     Cslib.QueryComplexity.degree f ≤
       4 * Cslib.QueryComplexity.approxDegree (1 / 6 : ℝ≥0) f ^ 2 := by
