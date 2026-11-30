@@ -66,6 +66,16 @@ example (p : ((ℕ × List Bool) × List Bool × List Bool) × List Bool) :
     encVerifyCheckInput p = encPair encVerifyQueryInput encBits p :=
   rfl
 
+-- `wordDetScheme` and `wordSaltedScheme` bodies are exposed cleanly to ordinary-import clients.
+example (sys : WordTrapdoorPreimageSystem) (n : ℕ) :
+    (wordDetScheme sys n).SignCoins = Unit :=
+  rfl
+
+example (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) :
+    (wordSaltedScheme sys saltLen n).SignCoins =
+      (BitString (saltLen n) × (BitString (sys.targetLen n) → Option (List Bool))) :=
+  rfl
+
 example (xOpt : Option (List Bool)) :
     decodePreimageWord (encOption encBits xOpt) = xOpt := by
   cases xOpt <;> rfl
@@ -326,6 +336,11 @@ example (sys : WordTrapdoorPreimageSystem)
     (negligible_geometric (by norm_num)) hPR hPS
 
 -- Deterministic & salted word commitment-binding reductions inherit `IsPPTOn`.
+example (sys : WordTrapdoorPreimageSystem)
+    (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) :
+    (wordDetScheme sys n).Correct ∧ (wordSaltedScheme sys id n).Correct :=
+  ⟨wordDetScheme_correct sys hcorr n, wordSaltedScheme_correct sys id hcorr n⟩
+
 example (sys : WordTrapdoorPreimageSystem)
     {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
     (hcom : ComputableInPolyTime

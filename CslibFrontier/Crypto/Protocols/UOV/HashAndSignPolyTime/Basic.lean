@@ -21,7 +21,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Foundations.Data.BitString.List
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
@@ -36,6 +35,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -518,13 +518,15 @@ theorem eval_wordPsGameSim_eq (sys : WordTrapdoorPreimageSystem)
 `wordPsGameReal` and `wordPsGameSim` are indistinguishable to every uniform classical
 strict oracle-PPT `WordPSDistinguisher`.
 
-This notion is strictly stronger than `[KosugeXagawa2022]` Definition 7 (`PS`):
-`WordPreimageSimulatable` implies Definition 7 (a 1-query distinguisher checking
+Implies `[KosugeXagawa2022]` Definition 7 (`PS`): a 1-query distinguisher checking
 `xOpt.isSome` forces negligible `invert` failure probability, so retrying `none` shifts a
-`q`-query view negligibly, and dropping `y` recovers Fig. 4), whereas Definition 7 does not
-imply `WordPreimageSimulatable` when single-shot `invert` fails non-negligibly
-(`noneWordTrapdoorSys`). Unlike Fig. 4, real samples keep `none` failures without retrying and
-expose `(y, xOpt)` rather than `xOpt` alone.
+`q`-query view negligibly, and dropping `y` recovers Fig. 4. The converse fails for samplers
+that fail non-negligibly on valid conditional distributions (for instance, a sampler returning
+`none` with probability `1 / 2` and otherwise sampling accurately: Fig. 4's retry hides the
+failures, while `xOpt.isSome` separates the no-retry games). Unlike Fig. 4, real samples keep
+`none` failures without retrying and expose `(y, xOpt)` rather than `xOpt` alone. The
+accompanying test suite exhibits both a satisfiable identity system and a constant-`none`
+failing instance.
 
 *Why it is plausible.* Any trapdoor sampler whose conditional `invert` law matches
 `samplePreimage` up to negligible distinguishing advantage and whose `none` failure rate is
@@ -781,11 +783,12 @@ private theorem invTable_len_of_keyGen {sys : WordTrapdoorPreimageSystem} :
   simp only [encUnary_apply, List.length_replicate, length_encPair, encBits_apply] at hle
   omega
 
-/-- Finite subtype of bit words of length at most `m`, used to keep `PMF.pi` over finite
-preimage spaces at fixed security parameter `n`. -/
-private abbrev BoundedWord (m : ℕ) := { w : List Bool // w.length ≤ m }
+/-- Finite subtype of bit words of length at most `m`, used to restrict preimage spaces at fixed
+security parameter `n`. -/
+abbrev BoundedWord (m : ℕ) := { w : List Bool // w.length ≤ m }
 
-private instance instFiniteBoundedWord (m : ℕ) : Finite (BoundedWord m) :=
+/-- Finiteness of `BoundedWord m` via its injection into `BitString m × Fin (m + 1)`. -/
+instance instFiniteBoundedWord (m : ℕ) : Finite (BoundedWord m) :=
   Finite.of_injective
     (fun w : BoundedWord m =>
       (BitString.ofList m w.val, (⟨w.val.length, Nat.lt_succ_of_le w.property⟩ : Fin (m + 1))))
@@ -897,7 +900,8 @@ private theorem exists_preimageLengthBounds (sys : WordTrapdoorPreimageSystem) :
     exact hsp.trans (Nat.mul_le_mul_left cs
       (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) ds))
 
-private noncomputable def sysInvBound (sys : WordTrapdoorPreimageSystem) (n : ℕ) : ℕ :=
+/-- Polynomial upper bound on preimage lengths produced by `sys.invert n`. -/
+noncomputable def sysInvBound (sys : WordTrapdoorPreimageSystem) (n : ℕ) : ℕ :=
   (exists_preimageLengthBounds sys).choose n
 
 private theorem sysInvBound_spec (sys : WordTrapdoorPreimageSystem) (n : ℕ)
@@ -908,12 +912,15 @@ private theorem sysInvBound_spec (sys : WordTrapdoorPreimageSystem) (n : ℕ)
     s.length ≤ sysInvBound sys n :=
   (exists_preimageLengthBounds sys).choose_spec.choose_spec.2.2.1 n keys hkeys y s hs
 
-private noncomputable def clipPreimageWord (bound : ℕ) :
+/-- Clip an optional word preimage to `BoundedWord bound`, rejecting longer words as `none`. -/
+@[expose] noncomputable def clipPreimageWord (bound : ℕ) :
     Option (List Bool) → Option (BoundedWord bound)
   | none => none
   | some s => if h : s.length ≤ bound then some ⟨s, h⟩ else none
 
-private noncomputable def wordInvTable (sys : WordTrapdoorPreimageSystem) (n : ℕ)
+/-- Idealized per-target random inversion table sampled from `sys.invert` and clipped at
+`sysInvBound sys n`. -/
+@[expose] noncomputable def wordInvTable (sys : WordTrapdoorPreimageSystem) (n : ℕ)
     (sk : List Bool) : PMF (BitString (sys.targetLen n) → Option (List Bool)) :=
   (PMF.pi fun y : BitString (sys.targetLen n) =>
     (sys.invert n sk (encBitString (sys.targetLen n) y)).eval.map
@@ -937,8 +944,10 @@ private noncomputable def toBoundedTyped (sys : WordTrapdoorPreimageSystem) (n b
 target words to optional preimages. -/
 abbrev WordDetSK := List Bool × (List Bool → Option (List Bool))
 
-/-- Deterministic unsalted word-level ROM hash-and-sign scheme backed by `sys`. -/
-noncomputable def wordDetScheme (sys : WordTrapdoorPreimageSystem) (n : ℕ) :
+/-- Deterministic unsalted word-level ROM hash-and-sign scheme backed by `sys`.
+The secret key carries a truly random preimage-inversion table (`wordInvTable`, with no PRF
+derandomization and no retry on `none`), so signing is idealized rather than polynomial-time. -/
+@[expose] noncomputable def wordDetScheme (sys : WordTrapdoorPreimageSystem) (n : ℕ) :
     ROMSignature.Scheme (List Bool) WordDetSK (List Bool) (List Bool) (List Bool)
       (BitString (sys.targetLen n)) where
   keyGen := do
@@ -954,8 +963,11 @@ noncomputable def wordDetScheme (sys : WordTrapdoorPreimageSystem) (n : ℕ) :
     let y ← OracleComp.query m
     pure (sys.wordCheck n pk (encBitString (sys.targetLen n) y) (decodePreimageWord sigWord))
 
-/-- Salted word-level ROM hash-and-sign scheme backed by `sys` and salt bit width `saltLen n`. -/
-noncomputable def wordSaltedScheme (sys : WordTrapdoorPreimageSystem)
+/-- Salted word-level ROM hash-and-sign scheme backed by `sys` and salt bit width `saltLen n`.
+Per-signature signing coins carry a uniform salt and a truly random preimage-inversion table
+(`wordInvTable`, with no PRF derandomization and no retry on `none`), so signing is idealized
+rather than polynomial-time. -/
+@[expose] noncomputable def wordSaltedScheme (sys : WordTrapdoorPreimageSystem)
     (saltLen : ℕ → ℕ) (n : ℕ) :
     ROMSignature.Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
       (BitString (sys.targetLen n)) where
@@ -973,6 +985,93 @@ noncomputable def wordSaltedScheme (sys : WordTrapdoorPreimageSystem)
     do
       let y ← OracleComp.query (encPair encBits encBits (m, encBitString (saltLen n) d.1))
       pure (sys.wordCheck n pk (encBitString (sys.targetLen n) y) d.2)
+
+/-- Completeness of `wordDetScheme`: when `(sys.toTyped n).InvertCorrect` holds, every signature
+produced by `wordDetScheme sys n` verifies under the same random-oracle cache. -/
+theorem wordDetScheme_correct (sys : WordTrapdoorPreimageSystem)
+    (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) :
+    (wordDetScheme sys n).Correct := by
+  intro keys hkeys m _ _ cache signed hsigned verified hverified
+  simp only [wordDetScheme, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
+  obtain ⟨⟨pk, sk⟩, hks, invTable, htable, rfl⟩ := hkeys
+  simp only [wordInvTable, PMF.mem_support_map_iff, PMF.mem_support_pi_iff] at htable
+  obtain ⟨tbl, htbl, rfl⟩ := htable
+  simp only [wordDetScheme, interp_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsigned hverified
+  obtain ⟨y₁, hy, rfl⟩ := hsigned
+  obtain ⟨y₂, hy', rfl⟩ := hverified
+  have hlookup := ROMSignature.lookup_of_mem_support_oracle hy
+  have hor := ROMSignature.run_oracle_of_lookup_eq_some hlookup
+  change y₂ ∈ ((ROMSignature.oracle (BitString (sys.targetLen n)) m).run y₁.2).support at hy'
+  rw [hor, PMF.mem_support_pure_iff] at hy'
+  rw [hy']
+  rcases y₁ with ⟨y, cache₁⟩
+  have hmem := htbl y
+  obtain ⟨opt, hopt, hclip⟩ := hmem
+  have hopt' : opt ∈ (ProbComp.eval ((sys.toTyped n).invert sk y)).support := hopt
+  obtain ⟨s, rfl, heval⟩ := hcorr n (pk, sk) hks y opt hopt'
+  have hbound : s.length ≤ sysInvBound sys n := sysInvBound_spec sys n hks y hopt
+  have hclip_eq : clipPreimageWord (sysInvBound sys n) (some s) = some ⟨s, hbound⟩ := by
+    simp [clipPreimageWord, hbound]
+  have heval_bits : sys.eval n pk s = encBitString (sys.targetLen n) y := by
+    have hof := congrArg List.ofFn heval
+    simpa only [WordTrapdoorPreimageSystem.toTyped, encBitString_apply,
+      BitString.ofFn_ofList (sys.eval_length n pk s)] using hof
+  have htbl_arg : BitString.ofList (sys.targetLen n) (encBitString (sys.targetLen n) y) = y := by
+    simp [encBitString_apply, BitString.ofList_ofFn]
+  dsimp only
+  rw [htbl_arg, ← hclip, hclip_eq, Option.map_some, decodePreimageWord_encOption]
+  simp [WordTrapdoorPreimageSystem.wordCheck, heval_bits]
+
+/-- Completeness of `wordSaltedScheme`: when `(sys.toTyped n).InvertCorrect` holds, every
+signature produced by `wordSaltedScheme sys saltLen n` verifies under the same random-oracle
+cache. -/
+theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ)
+    (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) :
+    (wordSaltedScheme sys saltLen n).Correct := by
+  intro keys hkeys m coins hcoins cache signed hsigned verified hverified
+  simp only [wordSaltedScheme] at hkeys
+  dsimp only [wordSaltedScheme] at coins hcoins
+  replace hcoins := (PMF.mem_support_iff _ coins).mpr hcoins
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcoins
+  obtain ⟨r, -, f, hf, rfl⟩ := hcoins
+  simp only [wordInvTable, PMF.mem_support_map_iff, PMF.mem_support_pi_iff] at hf
+  obtain ⟨tbl, htbl, rfl⟩ := hf
+  simp only [wordSaltedScheme, interp_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsigned hverified
+  obtain ⟨⟨y, cache₁⟩, hy, rfl⟩ := hsigned
+  obtain ⟨y₂, hy', rfl⟩ := hverified
+  have hlookup := ROMSignature.lookup_of_mem_support_oracle hy
+  have hdec_eq :
+      decodeSaltedSig (saltLen n) (encPair encBits (encOption encBits)
+        (encBitString (saltLen n) r, (tbl y).map Subtype.val)) =
+        (r, (tbl y).map Subtype.val) :=
+    decodeSaltedSig_encPair (saltLen n) r ((tbl y).map Subtype.val)
+  rw [hdec_eq] at hy'
+  have hor := ROMSignature.run_oracle_of_lookup_eq_some hlookup
+  change y₂ ∈
+      ((ROMSignature.oracle (BitString (sys.targetLen n))
+        (encPair encBits encBits (m, encBitString (saltLen n) r))).run cache₁).support at hy'
+  rw [hor, PMF.mem_support_pure_iff] at hy'
+  rw [hy']
+  have hmem := htbl y
+  obtain ⟨opt, hopt, hclip⟩ := hmem
+  have hopt' : opt ∈ (ProbComp.eval ((sys.toTyped n).invert keys.2 y)).support := hopt
+  obtain ⟨s, rfl, heval⟩ := hcorr n keys hkeys y opt hopt'
+  have hbound : s.length ≤ sysInvBound sys n := sysInvBound_spec sys n hkeys y hopt
+  have hclip_eq : clipPreimageWord (sysInvBound sys n) (some s) = some ⟨s, hbound⟩ := by
+    simp [clipPreimageWord, hbound]
+  have heval_bits : sys.eval n keys.1 s = encBitString (sys.targetLen n) y := by
+    have hof := congrArg List.ofFn heval
+    simpa only [WordTrapdoorPreimageSystem.toTyped, encBitString_apply,
+      BitString.ofFn_ofList (sys.eval_length n keys.1 s)] using hof
+  change sys.wordCheck n keys.1 (encBitString (sys.targetLen n) y)
+      (decodeSaltedSig (saltLen n) (encPair encBits (encOption encBits)
+        (encBitString (saltLen n) r, (tbl y).map Subtype.val))).2 = true
+  rw [hdec_eq, ← hclip, hclip_eq, Option.map_some]
+  simp [WordTrapdoorPreimageSystem.wordCheck, heval_bits]
 
 private theorem isCostBounded_sample_zero {Query : Type} {spec : Query → Type}
     {cost : _ → ℕ} {α : Type} (p : ProbComp α) :
@@ -1170,42 +1269,21 @@ private theorem clipPreimageWord_map_val_self (bound : ℕ) (xOpt : Option (Boun
 private theorem list_contains_instBEq_eq_dec {α : Type} [BEq α] [LawfulBEq α] [DecidableEq α]
     (l : List α) (x : α) :
     @List.contains α (@instBEqOfDecidableEq α inferInstance) l x =
-      @List.contains α inferInstance l x := by
-  induction l with
-  | nil => rfl
-  | cons a tl ih =>
-    have hbeq :
-        (@BEq.beq α (@instBEqOfDecidableEq α inferInstance) x a) =
-          (@BEq.beq α inferInstance x a) := by
-      simp
-    simp only [List.contains_cons, hbeq, ih]
+      @List.contains α inferInstance l x :=
+  List.contains_beq_congr (@instBEqOfDecidableEq α inferInstance) inferInstance l x
 
 private theorem list_lookup_instBEq_eq_dec {α γ : Type} [BEq α] [LawfulBEq α] [DecidableEq α]
     (l : List (α × γ)) (k : α) :
     @List.lookup α γ (@instBEqOfDecidableEq α inferInstance) k l =
-      @List.lookup α γ inferInstance k l := by
-  induction l with
-  | nil => rfl
-  | cons p tl ih =>
-    have hbeq :
-        (@BEq.beq α (@instBEqOfDecidableEq α inferInstance) k p.1) =
-          (@BEq.beq α inferInstance k p.1) := by
-      simp
-    simp only [List.lookup, hbeq, ih]
+      @List.lookup α γ inferInstance k l :=
+  List.lookup_beq_congr (@instBEqOfDecidableEq α inferInstance) inferInstance k l
 
 private theorem list_lookup_instBEqOfDecidableEq {α β γ : Type}
     [BEq α] [LawfulBEq α] [DecidableEq α] [BEq β] [LawfulBEq β] [DecidableEq β]
     (l : List ((α × β) × γ)) (k : α × β) :
     @List.lookup (α × β) γ (@instBEqOfDecidableEq (α × β) instDecidableEqProd) k l =
-      @List.lookup (α × β) γ instBEqProd k l := by
-  induction l with
-  | nil => rfl
-  | cons p tl ih =>
-    have hbeq :
-        (@BEq.beq (α × β) (@instBEqOfDecidableEq (α × β) instDecidableEqProd) k p.1) =
-          (@BEq.beq (α × β) instBEqProd k p.1) := by
-      simp [Prod.ext_iff]
-    simp only [List.lookup, hbeq, ih]
+      @List.lookup (α × β) γ instBEqProd k l :=
+  List.lookup_beq_congr (@instBEqOfDecidableEq (α × β) instDecidableEqProd) instBEqProd k l
 
 private theorem oracleRunWith_liftOracleForger {M Query Sig Digest : Type}
     {State α : Type}
@@ -1366,12 +1444,6 @@ private theorem length_encList_cons_eq {α : Type} (enc : α ↪ List Bool) (a :
     (encList enc (a :: l)).length = (encList enc l).length + (2 * (enc a).length + 1) := by
   simp only [encList_cons, List.length_append, length_frame]
   omega
-
-private theorem length_encList_append_singleton_eq {α : Type} (enc : α ↪ List Bool)
-    (l : List α) (a : α) :
-    (encList enc (l ++ [a])).length = (encList enc l).length + (2 * (enc a).length + 1) := by
-  simp only [encList_append, encList_cons, encList_nil, List.append_nil,
-    List.length_append, length_frame]
 
 private def filterGoodCache {Q V V' : Type} (parse : List Bool → Option Q) (g : V → V')
     (cache : List (List Bool × V)) : List (Q × V') :=

@@ -8,8 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.DetPrograms
+-- Reads private `HashAndSign.eval_run_run_interpret` while keeping `HashAndSign.lean` unchanged.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSign
+-- Reads internal `Basic.lean` bounded-word, inversion-table, and oracle-simulation helpers.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
+-- Reads private `DetPrograms.lean` handlers and typed-forger adapters (`detAdaptHandler`,
+-- `wordDetDecodeSig`, `wordDetProbForgerToTyped`, `wordDetProbForgerToTyped_callBounded`).
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.DetPrograms
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -904,6 +908,12 @@ private theorem eval_detPSOneDistinguisher_of_oracle
       dsimp only [repR, DetPSOneState.cache]
       exact list_lookup_map_snd_inst inferInstance repEntry cacheT q.2
     have hrep_snd : (repR (cacheT, signedT, hCount)).2 = (signedT, hCount) := rfl
+    have hEntryLookup : ∀ entry, cacheT.lookup q.2 = some entry →
+        (repR (cacheT, signedT, hCount)).cache.lookup q.2 = some (repEntry entry) ∧
+        @List.lookup (List Bool) TypedCacheEntry
+          (@instBEqOfDecidableEq (List Bool) inferInstance) q.2 cacheT = some entry := by
+      intro entry hl
+      exact ⟨by rw [hlu_rep, hl, Option.map_some], by rw [list_lookup_instBEq_eq_dec]; exact hl⟩
     cases hop : q.1 with
     | true =>
       simp only [hop, ↓reduceIte] at hle
@@ -916,16 +926,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
       cases hlook : cacheT.lookup q.2 with
       | some entry =>
         rcases entry with ⟨y, optX, idxOpt⟩
-        have hlookW :
-            (repR (cacheT, signedT, hCount)).cache.lookup q.2 =
-              some (repEntry (y, optX, idxOpt)) := by
-          rw [hlu_rep, hlook, Option.map_some]
-        have hlookT :
-            @List.lookup (List Bool) TypedCacheEntry
-              (@instBEqOfDecidableEq (List Bool) inferInstance) q.2 cacheT =
-                some (y, optX, idxOpt) := by
-          rw [list_lookup_instBEq_eq_dec]
-          exact hlook
+        obtain ⟨hlookW, hlookT⟩ := hEntryLookup (y, optX, idxOpt) hlook
         have hR :
             stepR q (cacheT, signedT, hCount) =
               PMF.pure (encBitString (sys.targetLen n) y, (cacheT, signedT, hCount)) := by
@@ -1012,16 +1013,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
       cases hlook : cacheT.lookup q.2 with
       | some entry =>
         rcases entry with ⟨y, optX, idxOpt⟩
-        have hlookW :
-            (repR (cacheT, signedT, hCount)).cache.lookup q.2 =
-              some (repEntry (y, optX, idxOpt)) := by
-          rw [hlu_rep, hlook, Option.map_some]
-        have hlookT :
-            @List.lookup (List Bool) TypedCacheEntry
-              (@instBEqOfDecidableEq (List Bool) inferInstance) q.2 cacheT =
-                some (y, optX, idxOpt) := by
-          rw [list_lookup_instBEq_eq_dec]
-          exact hlook
+        obtain ⟨hlookW, hlookT⟩ := hEntryLookup (y, optX, idxOpt) hlook
         cases optX with
         | some x =>
           have hR :
@@ -1607,8 +1599,9 @@ private theorem eval_wordTargetGame_detInverterWord_eq
   simp only [wordDetDecodeSig, PMF.pure_bind, toBoundedTyped_check_eq, hclip]
 
 /-- Classical ROM EUF-CMA reduction step for `wordDetScheme` under `WordPreimageResistant` and
-the novel no-retry `WordPreimageSimulatable` assumption (specialized from `[BonehShoup2023]`,
-Section 13.3 without retry or PRF-table derandomization; uniform oracle-PPT forgers). -/
+the novel no-retry `WordPreimageSimulatable` assumption (original to this library, adapting the
+`(q_H + 1)` programming argument after `[KosugeXagawa2022]` Theorem 1 with no retry and a random
+inversion table instead of a PRF; uniform classical oracle-PPT forgers). -/
 theorem wordDetScheme_eufCma_of_wordPreimageSimulatable (sys : WordTrapdoorPreimageSystem)
     (hInv : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys) :
     ROMSignature.EUFCMA (fun n => encBitString (sys.targetLen n)) (wordDetScheme sys) := by

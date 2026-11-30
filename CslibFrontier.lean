@@ -5860,6 +5860,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.PackingParameters
 public import CslibFrontier.Computability.QueryComplexity.BernsteinVazirani
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.OraclePartrec
 public import CslibFrontier.Computability.Circuit.Boolean.XorLemma
+public import CslibFrontier.Foundations.Data.List.LookupBEq
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.MatrixResidue
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyEstimatedMean
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.AfterRecordProduct

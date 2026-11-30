@@ -10,13 +10,15 @@ module
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Salted
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Det
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.BindingPrograms
+-- Reads unexposed target-sampling and binding-experiment bodies (`lookupOrSampleTarget`,
+-- `detBindingProg`, `saltedBindingHandler`, `romBindingExperiment_detScheme_eq`,
+-- `romBindingExperiment_saltedScheme_eq`) from the unmodified `HashAndSign.lean`.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSign
+-- Reads internal `Basic.lean` bounded-word, clipping, and inversion-table lemmas.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.SaltedPrograms
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Salted
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.DetPrograms
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Det
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
+-- Reads private `BindingPrograms.lean` cache-splitting, adversary-lifting, and binding lemmas
+-- (`WordRoCacheInv`, `WordInvCacheInv`, `lookupOrSampleTarget_map_split`,
+-- `exists_wordAdv_spendSig_bound`, `eval_runWith_wordAdversaryToTyped`).
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.BindingPrograms
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition

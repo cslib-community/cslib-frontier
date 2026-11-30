@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
+-- Uses internal `Basic.lean` bounded-preimage adapters (`BoundedWord`, `clipPreimageWord`,
+-- `toBoundedTyped`), list-lookup PPT certificates, and `PS` replay encoding helpers.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition

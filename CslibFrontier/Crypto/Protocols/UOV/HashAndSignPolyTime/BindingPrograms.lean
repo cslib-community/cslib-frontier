@@ -8,8 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
+-- Reads unexposed target-sampling and binding-reduction bodies (`lookupOrSampleTarget`,
+-- `detCommitmentBindingReduction`, `saltedCommitmentBindingReduction`, `romFindBindingCollision`)
+-- from the unmodified typed `HashAndSign.lean` module.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSign
+-- Reads internal `Basic.lean` bounded-word, cache-splitting, and length-bound helpers.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
+-- Reads private `ConservationForger.lean` request extractors (`reqIsIssue`, `reqToIssueDefault`,
+-- `reqOutputNote`) and private polytime certificates (`computableInPolyTime_req*`,
+-- `computableInPolyTime_romFindNoteForgery`, `computableInPolyTime_romHasSpentNullifier`).
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -25,6 +32,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -1710,7 +1718,7 @@ theorem isPPT_detCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSyste
                     (AnonymousToken.Conservation.wordRequestDecoder.decode word))])).length =
                 (encList AnonymousToken.Conservation.encWordRequest accepted).length +
                   (2 * (bindingIssWord word).length + 1) :=
-            length_encList_append_singleton_eq _ _ _
+            AnonymousToken.length_encList_append_singleton _ _ _
           refine ⟨hro_inv, ?_⟩
           have hStep := hPairGrowth roCache invCache ro₁ inv₁ accepted
             (accepted ++ [.issue (reqToIssueDefault
@@ -1749,7 +1757,7 @@ theorem isPPT_detCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSyste
                       (AnonymousToken.Conservation.wordRequestDecoder.decode word))])).length =
                   (encList AnonymousToken.Conservation.encWordRequest accepted).length +
                     (2 * (bindingSpdWord word).length + 1) :=
-              length_encList_append_singleton_eq _ _ _
+              AnonymousToken.length_encList_append_singleton _ _ _
             refine ⟨hro₂_inv, ?_⟩
             have hro_tot :
                 (encList (encPair encBits encBits) ro₂).length ≤
@@ -2176,7 +2184,7 @@ theorem isPPT_saltedCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSy
             (stateEnc (ro₁, accepted ++ [req])).length ≤
               (stateEnc (roCache, accepted)).length + growth ((n, ck), (pk, sk)) word := by
       intro req ro₁ Δr hro_inv hro_len hΔ
-      have hacc_len := length_encList_append_singleton_eq
+      have hacc_len := AnonymousToken.length_encList_append_singleton
         AnonymousToken.Conservation.encWordRequest accepted req
       exact ⟨hro_inv, (hPairGrowth roCache ro₁ accepted (accepted ++ [req]) _ _ hro_len
         (le_of_eq hacc_len)).trans (Nat.add_le_add_left hΔ _)⟩
@@ -2829,22 +2837,6 @@ private theorem lookup_filterBadBitCache {Q : Type} {tLen : ℕ}
     (filterBadBitCache parse cache).lookup w = cache.lookup w := by
   simpa [filterBadBitCache] using lookup_filterBadCache parse id cache hw
 
-private theorem list_lookup_eq_of_lawfulBEq {α β : Type} (i₁ i₂ : BEq α)
-    [hl₁ : @LawfulBEq α i₁] [hl₂ : @LawfulBEq α i₂] (a : α) (l : List (α × β)) :
-    @List.lookup _ _ i₁ a l = @List.lookup _ _ i₂ a l := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    have hbeq : @BEq.beq α i₁ a hd.1 = @BEq.beq α i₂ a hd.1 := by
-      rw [Bool.eq_iff_iff, @beq_iff_eq α i₁ hl₁, @beq_iff_eq α i₂ hl₂]
-    change (match @BEq.beq α i₁ a hd.1 with
-        | true => some hd.2
-        | false => @List.lookup _ _ i₁ a tl) =
-      match @BEq.beq α i₂ a hd.1 with
-      | true => some hd.2
-      | false => @List.lookup _ _ i₂ a tl
-    rw [hbeq, ih]
-
 private theorem lookupOrSampleTarget_map_split {Q : Type} [DecidableEq Q] (tLen : ℕ)
     (parse : List Bool → Option Q) (embed : Q ↪ List Bool)
     (hiff : ∀ w q, parse w = some q ↔ w = embed q)
@@ -2867,7 +2859,7 @@ private theorem lookupOrSampleTarget_map_split {Q : Type} [DecidableEq Q] (tLen 
              (w, y) :: filterBadBitCache parse roCache))) := by
   have hluEq :
       @List.lookup _ _ (@instBEqOfDecidableEq _ inferInstance) w roCache = roCache.lookup w :=
-    list_lookup_eq_of_lawfulBEq (@instBEqOfDecidableEq (List Bool) inferInstance)
+    List.lookup_beq_congr (@instBEqOfDecidableEq (List Bool) inferInstance)
       List.instBEq w roCache
   cases hp : parse w with
   | some q =>

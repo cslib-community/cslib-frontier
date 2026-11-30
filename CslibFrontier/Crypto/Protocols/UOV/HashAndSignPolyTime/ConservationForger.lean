@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSign
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
@@ -138,7 +136,8 @@ abbrev WordConservationRequest : Type :=
   AnonymousToken.Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
 private abbrev WordIssueReq :=
   AnonymousToken.Conservation.IssueRequest (List Bool) (List Bool) (List Bool) (List Bool)
-private abbrev WordSpendReq :=
+/-- Word-level spend request type over `List Bool` fields. -/
+abbrev WordSpendReq :=
   AnonymousToken.Conservation.SpendRequest (List Bool) (List Bool) (List Bool) (List Bool)
     (List Bool)
 private abbrev WordNoteToken :=
@@ -147,7 +146,8 @@ private abbrev WordNoteToken :=
 private def defaultWordIssueReq : WordIssueReq :=
   { ctx := [], amount := 0, commitment := [], nullifier := [], opening := [] }
 
-private def defaultWordSpendReq : WordSpendReq :=
+/-- Default empty spend request used when projecting malformed or non-spend word requests. -/
+@[expose] def defaultWordSpendReq : WordSpendReq :=
   { ctx := [], nullifier := [], debit := 0, refund := 0, changeCommitment := [],
     oldCredit := 0, oldOpening := [], oldRefund := 0, signature := [],
     newNullifier := [], newCredit := 0, newOpening := [] }
@@ -160,7 +160,8 @@ private def reqToIssueDefault : WordConservationRequest → WordIssueReq
   | .issue ir => ir
   | .spend _ => defaultWordIssueReq
 
-private def reqToSpendDefault : WordConservationRequest → WordSpendReq
+/-- Extract the underlying `WordSpendReq`, falling back to `defaultWordSpendReq` on `.issue`. -/
+@[expose] def reqToSpendDefault : WordConservationRequest → WordSpendReq
   | .issue _ => defaultWordSpendReq
   | .spend sr => sr
 
@@ -1244,7 +1245,9 @@ private theorem runWith_forgerWorldImpl_runLoggedForger {PK SK M Sig Query Diges
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, ROMSignature.forgerWorldImpl,
       OracleComp.sumHandler, StateT.run, PMF.map_bind, PMF.pure_map]
 
-private theorem eval_wordEufCmaGame_romTargetForgerWord_eq {SK Digest : Type}
+/-- Exact `PMF` bridge equating the typed `romTargetForger` world game (over `pairROMScheme`) with
+the word-level `wordEufCmaGame` of `romTargetForgerWord`. -/
+theorem eval_wordEufCmaGame_romTargetForgerWord_eq {SK Digest : Type}
     [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
     (scheme : ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
@@ -1682,7 +1685,9 @@ private theorem eval_wordEufCmaGame_romTargetForgerWord_eq {SK Digest : Type}
       (hcontains (AnonymousToken.Credit.target (com n ck) Prod.mk tok.payload.message
         tok.payload.opening))
 
-private theorem eval_wordEufCmaGame_sampledRomTargetForgerWord_eq {SK Digest : Type}
+/-- Exact `PMF` equality equating the `wordEufCmaGame` of `sampledRomTargetForgerWord` with
+drawing `ck ← BitString.sampleList n` and running `romTargetForgerWord` at `ck`. -/
+theorem eval_wordEufCmaGame_sampledRomTargetForgerWord_eq {SK Digest : Type}
     [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
     (scheme : ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
