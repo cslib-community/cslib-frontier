@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Convex.Segment
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
+import Mathlib.Topology.Algebra.Affine
 
 /-!
 # Finite polygonal routes in the plane
@@ -72,6 +73,17 @@ abbrev segments : ℕ := p.bends + 1
 @[expose] noncomputable def support : Set ℂ :=
   ⋃ i : Fin p.segments, segment ℝ (p.point i.castSucc) (p.point i.succ)
 
+/-- The support of a finite polygonal route is compact. -/
+theorem isCompact_support : IsCompact p.support := by
+  unfold support
+  apply isCompact_iUnion
+  intro i
+  rw [segment_eq_image_lineMap]
+  exact isCompact_Icc.image AffineMap.lineMap_continuous
+
+/-- The support of a finite polygonal route is closed. -/
+theorem isClosed_support : IsClosed p.support := p.isCompact_support.isClosed
+
 /-- Every segment parameter belongs to the continuous support. -/
 theorem at_mem_support (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
     p.eval i t ∈ p.support :=
@@ -95,6 +107,25 @@ theorem position_mem (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
     p.position i t ∈ Set.Icc 0 (p.segments : ℝ) := by
   have hi : (i.val : ℝ) + 1 ≤ p.segments := by exact_mod_cast i.isLt
   exact ⟨add_nonneg (Nat.cast_nonneg _) ht.1, (add_le_add_right ht.2 _).trans hi⟩
+
+/-- Closed segment parameters at the same chain position evaluate to the same point. -/
+theorem eval_eq_of_position_eq (i j : Fin p.segments) {s t : ℝ}
+    (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
+    (h : p.position i s = p.position j t) : p.eval i s = p.eval j t := by
+  have equalOfEarlier (a b : Fin p.segments) {u v : ℝ} (hu : u ∈ Set.Icc 0 1)
+      (hv : v ∈ Set.Icc 0 1) (hab : a < b)
+      (hpos : p.position a u = p.position b v) : p.eval a u = p.eval b v := by
+    have hstep : (a.val : ℝ) + 1 ≤ b.val := by exact_mod_cast hab
+    dsimp only [position] at hpos
+    have hu1 : u = 1 := by linarith [hu.2, hv.1]
+    have hv0 : v = 0 := by linarith [hu.2, hv.1]
+    have hk : a.succ = b.castSucc :=
+      Fin.ext (by exact_mod_cast (by linarith : (a.val : ℝ) + 1 = b.val))
+    simp only [hu1, hv0, eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one, hk]
+  rcases lt_trichotomy i j with hij | rfl | hji
+  · exact equalOfEarlier i j hs ht hij h
+  · rw [add_left_cancel h]
+  · exact (equalOfEarlier j i ht hs hji h.symm).symm
 
 /-- At the first chain parameter the segment point is the first listed point. -/
 theorem at_eq_start (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)

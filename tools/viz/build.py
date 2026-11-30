@@ -79,8 +79,8 @@ CHARTS = [
           "area's \"other\".", streams.streamgraph, wide=True),
     Chart("growth-by-area", "Growth", "Code by area", "Which areas drove the growth?",
           "Stacked lines of code, excluding comments and blank lines, in each top-level area of "
-          "CslibFrontier/ at the end of every UTC day. Areas past the seventh largest share the "
-          "grey band.", plots_growth.growth_by_area),
+          "CslibFrontier/ at the end of every UTC day. Root files and any uncategorized "
+          "directories share the grey fallback band.", plots_growth.growth_by_area),
     Chart("declarations", "Growth", "Declarations", "How many results are there, and how big?",
           "Top-level declaration headers counted from source text: theorems and lemmas, "
           "definitions and abbreviations, and types and instances. The lower panel divides code "
@@ -93,11 +93,13 @@ CHARTS = [
           "the series, which is exact from its first night onward; the chart above estimates the "
           "earlier history from source text.", plots_lean.declarations, lean=True),
     Chart("textbook-coverage", "Growth", "Textbook coverage",
-          "How much of Arora–Barak and Goldreich does the library cover?",
-          "Each numbered result of the 2007 drafts that the audits under results/ have checked, by "
-          "the audit's disposition: covered, covered after correcting a source defect, partial, a "
-          "source issue, or no endpoint located. Below, the same counts at every revision of the "
-          "audit.", plots_results.coverage),
+          "How much of each audited textbook does the library cover, by kind and formalizable scope?",
+          "Source-pinned audits under results/ classify every audited definition, theorem, lemma, "
+          "and exercise: covered, covered after correcting a source defect, partial, source issue, "
+          "not located, or explicitly not reusable (routine drills and remarks excluded from the "
+          "formalizable denominator). Top panels show per-book composition and per-kind coverage "
+          "percentages; bottom panels show the aggregate kind breakdown and covered items over time.",
+          plots_results.coverage),
     Chart("churn", "Growth", "Daily churn", "Was a given day growth or rework?",
           "Lines added above the axis and removed below, per UTC day, for library files. A tall "
           "orange bar is a cleanup or a rewrite; a day with both tall is a migration.",
@@ -204,6 +206,8 @@ def main() -> int:
                     help="URL or file of the previously published lean-history.json to extend")
     ap.add_argument("--require-registry", action="store_true",
                     help="fail if the results registry cannot be exported (implied by --lean-history)")
+    ap.add_argument("--stats-json", type=Path, default=None,
+                    help="Tokei source-history data.json from tools/stats (auto-discovered when present)")
     ap.add_argument("--repo-url", default="https://github.com/cslib-community/cslib-frontier",
                     help="links the commit in the report; empty to omit")
     args = ap.parse_args()
@@ -264,6 +268,30 @@ def main() -> int:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "agent-activity.json").write_text(json.dumps(agents, separators=(",", ":")))
 
+    stats_data = None
+    stats_path = args.stats_json
+    if stats_path is None:
+        for cand in (args.out.resolve().parent / "stats" / "data.json",
+                     H.repo / "tools" / "stats" / "_site" / "data.json"):
+            if cand.is_file():
+                stats_path = cand
+                break
+    if stats_path is not None:
+        try:
+            loaded = json.loads(stats_path.read_text())
+            if isinstance(loaded, dict) and loaded.get("snapshots"):
+                if args.stats_json is not None or args.ref == "HEAD" or (
+                    H.commits and loaded.get("head") == H.commits[-1].sha
+                ):
+                    stats_data = loaded
+                    print(f"stats: loaded {len(loaded['snapshots'])} Tokei snapshots from "
+                          f"{stats_path}", flush=True)
+        except (OSError, json.JSONDecodeError) as exc:
+            if args.stats_json is not None:
+                ap.error(f"cannot read --stats-json {stats_path}: {exc}")
+            print(f"warning: ignoring unreadable stats file {stats_path}: {exc}",
+                  file=sys.stderr, flush=True)
+
     videos = {"atlas", "evolution"}
     names = args.only or [c.name for c in CHARTS if not (args.no_video and c.name in videos)]
     built: dict[str, list[Path]] = {}
@@ -298,7 +326,8 @@ def main() -> int:
                "reading": c.reading, "files": _files(c.name, built[c.name]), "wide": c.wide}
               for c in CHARTS if c.name in built]
     t = time.time()
-    written = pages.build(args.out, H, census, charts, SECTIONS, args.repo_url, pr_recs, agents)
+    written = pages.build(args.out, H, census, charts, SECTIONS, args.repo_url, pr_recs, agents,
+                          stats_data=stats_data)
     print(f"pages: {', '.join(p.name for p in written)} ({time.time() - t:.1f}s)", flush=True)
     return 0
 

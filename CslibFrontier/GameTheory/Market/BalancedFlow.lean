@@ -16,7 +16,6 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
 import Mathlib.Topology.Order.Compact
-import Mathlib.Topology.Order.IntermediateValue
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -43,8 +42,10 @@ Saberi–Vazirani (DPSV) algorithm for linear Fisher markets ([Vazirani2007], Ch
   characterization via Property 1 in the residual graph `R(f) - {s, t}`).
 * **Divide-and-conquer balanced-flow algorithm** ([Vazirani2007], Section 5.7.1, pp. 113–115):
   `MaxFlowQuery`, `IsValidMaxFlowOracle`, `canonicalMaxFlowOracle`, `balancedFlowProgram` in
-  `Cslib.FreeM`, and **Lemmas 5.6–5.7 / Theorem 5.8** (`balancedFlowProgram_spec`: outputs a
-  balanced max-flow in at most `Fintype.card G` max-flow oracle calls via batched level execution).
+  `Cslib.FreeM` (computing each piece's uniform buyer-capacity shift explicitly as the maximum
+  sorted-prefix average), and **Lemmas 5.6–5.7 / Theorem 5.8** (`balancedFlowProgram_spec`: outputs
+  a balanced max-flow in at most `Fintype.card G` max-flow oracle calls via batched level
+  execution).
 * **Finding tight sets** ([Vazirani2007], Section 5.9, pp. 117–118): `scaledSubnetwork`,
   `minTightRatio`, `tightSetAtMinRatio`, **Lemma 5.9**
   (`minCut_scaledSubnetwork_of_le_minTightRatio`, `not_minCut_and_subset_of_minTightRatio_lt`),
@@ -1103,18 +1104,18 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
   let w : I × I → G := fun e =>
     if h : ∃ g : G, 0 < f g e.1 ∧ E g e.2 then h.choose else
       (show Nonempty G from by
-        have hne_arcs := pathArcs_ne_nil_of_head?_ne_getLast? hne_ji hhead hlast
-        rcases hpa : pathArcs path with _ | ⟨e₀, _⟩
+        have hne_arcs := List.consecutivePairs_ne_nil_of_head?_ne_getLast? hne_ji hhead hlast
+        rcases hpa : path.consecutivePairs with _ | ⟨e₀, _⟩
         · exact absurd hpa hne_arcs
         · obtain ⟨g₀, -, -⟩ := harcs e₀ (by rw [hpa]; exact List.mem_cons_self)
           exact ⟨g₀⟩).some
-  have hw_spec : ∀ e ∈ pathArcs path, 0 < f (w e) e.1 ∧ E (w e) e.2 := by
+  have hw_spec : ∀ e ∈ path.consecutivePairs, 0 < f (w e) e.1 ∧ E (w e) e.2 := by
     intro e he
     have hex : ∃ g : G, 0 < f g e.1 ∧ E g e.2 := harcs e he
     simp only [w, hex, ↓reduceDIte]
     exact hex.choose_spec
   let d : G → I → ℝ := fun g x =>
-    ((pathArcs path).map fun e =>
+    ((path.consecutivePairs).map fun e =>
       if w e = g then (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0).sum
   have hd_good (g : G) : ∑ x : I, d g x = 0 := by
     have hswap : ∀ L : List (I × I),
@@ -1129,7 +1130,7 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
         split_ifs
         · simp [Finset.sum_sub_distrib]
         · simp
-    exact hswap (pathArcs path)
+    exact hswap (path.consecutivePairs)
   have hd_buyer (x : I) : ∑ g : G, d g x =
       (if x = i then (1 : ℝ) else 0) - (if x = j then 1 else 0) := by
     have hsum_g : ∀ L : List (I × I),
@@ -1147,7 +1148,7 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
         simp
     rw [hsum_g]
     have htele : ∀ (L : List I) (a₀ b₀ : I), L.head? = some a₀ → L.getLast? = some b₀ →
-        ((pathArcs L).map fun e =>
+        ((L.consecutivePairs).map fun e =>
           (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0)).sum =
         (if x = b₀ then (1 : ℝ) else 0) - (if x = a₀ then 1 else 0) := by
       intro L
@@ -1161,15 +1162,15 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
         | nil =>
           simp only [List.getLast?_singleton, Option.some.injEq] at hl
           subst hl
-          simp [pathArcs_singleton]
+          simp [List.consecutivePairs_singleton]
         | cons v tl =>
           have hl' : (v :: tl).getLast? = some b₀ := by simpa using hl
-          rw [pathArcs_cons_cons, List.map_cons, List.sum_cons, ih v b₀ rfl hl']
+          rw [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons, ih v b₀ rfl hl']
           ring
     exact htele path j i hhead hlast
-  have hcard_fst (x : I) : ((pathArcs path).filter fun e => e.1 = x).length ≤ 1 := by
-    have hnodup_fst : ((pathArcs path).map Prod.fst).Nodup :=
-      hnodup.sublist (map_fst_pathArcs_sublist path)
+  have hcard_fst (x : I) : ((path.consecutivePairs).filter fun e => e.1 = x).length ≤ 1 := by
+    have hnodup_fst : ((path.consecutivePairs).map Prod.fst).Nodup :=
+      hnodup.sublist (List.map_fst_consecutivePairs path ▸ List.dropLast_sublist path)
     have hcount := List.nodup_iff_count_le_one.mp hnodup_fst x
     rw [List.count_eq_length_filter, List.filter_map, List.length_map] at hcount
     simpa only [Function.comp_def, Bool.beq_eq_decide_eq] using hcount
@@ -1177,7 +1178,7 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
     intro g x hpos
     by_contra hnotE
     have hle : d g x ≤ 0 := by
-      have hterm : ∀ e ∈ pathArcs path,
+      have hterm : ∀ e ∈ path.consecutivePairs,
           (if w e = g then (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0)
             ≤ 0 := by
         intro e he
@@ -1204,7 +1205,7 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
     linarith
   have hd_neg_lower : ∀ g x, d g x < 0 → -1 ≤ d g x ∧ 0 < f g x := by
     intro g x hneg
-    have hex : ∃ e ∈ pathArcs path, w e = g ∧ e.1 = x := by
+    have hex : ∃ e ∈ path.consecutivePairs, w e = g ∧ e.1 = x := by
       by_contra hall
       push Not at hall
       have hge : 0 ≤ d g x := by
@@ -1254,9 +1255,9 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
             simp only [hne1, ↓reduceIte, sub_zero]
             split_ifs <;> linarith
           linarith
-    have hcard_r : (((pathArcs path).filter fun e => e.1 = x).length : ℝ) ≤ 1 := by
+    have hcard_r : (((path.consecutivePairs).filter fun e => e.1 = x).length : ℝ) ≤ 1 := by
       exact_mod_cast hcard_fst x
-    linarith [hlb (pathArcs path)]
+    linarith [hlb (path.consecutivePairs)]
   let negPairs : Finset (G × I) := Finset.univ.filter fun p => d p.1 p.2 < 0
   have hneg_pos : ∀ p ∈ negPairs, 0 < f p.1 p.2 := fun p hp =>
     (hd_neg_lower p.1 p.2 (Finset.mem_filter.1 hp).2).2
@@ -1393,18 +1394,18 @@ theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G →
     | good g => rcases hu with h | h <;> simp [F, W, equalityNetwork, toRealFlow, bipCap] at h
     | sink => rcases hu with h | h <;> simp [F, W, equalityNetwork, toRealFlow, bipCap] at h
   let d : FlowVertex I G × FlowVertex I G → ℝ := fun e =>
-    if e ∈ pathArcs path ∧ F e < W e.1 e.2 then 1
-    else if (e.2, e.1) ∈ pathArcs path ∧ ¬ (F (e.2, e.1) < W e.2 e.1) then -1
+    if e ∈ path.consecutivePairs ∧ F e < W e.1 e.2 then 1
+    else if (e.2, e.1) ∈ path.consecutivePairs ∧ ¬ (F (e.2, e.1) < W e.2 e.1) then -1
     else 0
   have hd_antisym (u v : FlowVertex I G) : d (u, v) - d (v, u) =
-      (if (u, v) ∈ pathArcs path then (1 : ℝ) else 0) -
-        (if (v, u) ∈ pathArcs path then 1 else 0) := by
-    by_cases huv : (u, v) ∈ pathArcs path
-    · have hvu : (v, u) ∉ pathArcs path := not_swap_mem_pathArcs hnodup huv
+      (if (u, v) ∈ path.consecutivePairs then (1 : ℝ) else 0) -
+        (if (v, u) ∈ path.consecutivePairs then 1 else 0) := by
+    by_cases huv : (u, v) ∈ path.consecutivePairs
+    · have hvu : (v, u) ∉ path.consecutivePairs := List.not_swap_mem_consecutivePairs hnodup huv
       by_cases hfwd : F (u, v) < W u v
       · simp [d, huv, hvu, hfwd]
       · simp [d, huv, hvu, hfwd, not_lt.1 hfwd]
-    · by_cases hvu : (v, u) ∈ pathArcs path
+    · by_cases hvu : (v, u) ∈ path.consecutivePairs
       · by_cases hfwd : F (v, u) < W v u
         · simp [d, huv, hvu, hfwd]
         · simp [d, huv, hvu, hfwd]
@@ -1415,11 +1416,11 @@ theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G →
     simp_rw [hd_antisym]
     have hZ := sum_pathArcs_sign hnodup hhead hlast v
     have hR : (∑ w : FlowVertex I G,
-        ((if (v, w) ∈ pathArcs path then (1 : ℝ) else 0) -
-          (if (w, v) ∈ pathArcs path then 1 else 0))) =
+        ((if (v, w) ∈ path.consecutivePairs then (1 : ℝ) else 0) -
+          (if (w, v) ∈ path.consecutivePairs then 1 else 0))) =
         ((∑ w : FlowVertex I G,
-          ((if (v, w) ∈ pathArcs path then (1 : ℤ) else 0) -
-            (if (w, v) ∈ pathArcs path then 1 else 0)) : ℤ) : ℝ) := by
+          ((if (v, w) ∈ path.consecutivePairs then (1 : ℤ) else 0) -
+            (if (w, v) ∈ path.consecutivePairs then 1 else 0)) : ℤ) : ℝ) := by
       push_cast
       refine Finset.sum_congr rfl fun w _ => ?_
       split_ifs <;> simp
@@ -1433,24 +1434,25 @@ theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G →
         simp [hs, ht, hs', ht']
   let margin : FlowVertex I G × FlowVertex I G → ℝ := fun e =>
     if F e < W e.1 e.2 then W e.1 e.2 - F e else F (e.2, e.1)
-  have hmargin_pos : ∀ e ∈ pathArcs path, 0 < margin e := by
+  have hmargin_pos : ∀ e ∈ path.consecutivePairs, 0 < margin e := by
     intro e he
     dsimp only [margin]
     split_ifs with hfwd
     · exact sub_pos.2 hfwd
     · exact (harcs e he).resolve_left hfwd
-  have harcs_ne : (pathArcs path).toFinset.Nonempty := by
-    have hne := pathArcs_ne_nil_of_head?_ne_getLast? (by simp : FlowVertex.source ≠ .sink)
+  have harcs_ne : (path.consecutivePairs).toFinset.Nonempty := by
+    have hne := List.consecutivePairs_ne_nil_of_head?_ne_getLast?
+      (by simp : FlowVertex.source ≠ .sink)
       hhead hlast
-    rcases hpa : pathArcs path with _ | ⟨e₀, _⟩
+    rcases hpa : path.consecutivePairs with _ | ⟨e₀, _⟩
     · exact absurd hpa hne
     · exact ⟨e₀, List.mem_toFinset.2 List.mem_cons_self⟩
-  set ε : ℝ := (pathArcs path).toFinset.inf' harcs_ne margin
+  set ε : ℝ := (path.consecutivePairs).toFinset.inf' harcs_ne margin
   have hε_pos : 0 < ε := by
     rw [Finset.lt_inf'_iff]
     intro e he
     exact hmargin_pos e (List.mem_toFinset.1 he)
-  have hε_le : ∀ e ∈ pathArcs path, ε ≤ margin e := fun e he =>
+  have hε_le : ∀ e ∈ path.consecutivePairs, ε ≤ margin e := fun e he =>
     Finset.inf'_le margin (List.mem_toFinset.2 he)
   let F' : FlowVertex I G × FlowVertex I G → ℝ := F + ε • d
   have hF'_feas : IsFeasibleRealFlow W .source .sink F' := by
@@ -1473,69 +1475,25 @@ theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G →
       · linarith [hF.2.1 u v]
     · rw [eq_comm, ← sub_eq_zero, ← realNetOut]
       simp [F', realNetOut_add, realNetOut_smul, hd_net, hF.realNetOut_eq_zero hvs hvt, hvs, hvt]
-  obtain ⟨u₀, hu₀_mem⟩ := exists_mem_pathArcs_snd_eq (List.mem_of_getLast? hlast)
+  obtain ⟨u₀, hu₀_mem⟩ := List.exists_mem_consecutivePairs_snd_eq (List.mem_of_getLast? hlast)
     (by rw [hhead]; simp)
   obtain ⟨i₀, rfl, hi₀_lt⟩ := hsink_in u₀ (harcs (u₀, .sink) hu₀_mem)
-  have hno_sink_fst : ∀ v, (FlowVertex.sink, v) ∉ pathArcs path := by
+  have hno_sink_fst : ∀ v, (FlowVertex.sink, v) ∉ path.consecutivePairs := by
     intro v hv
-    have haux : ∀ L : List (FlowVertex I G), L.Nodup → L.getLast? = some .sink →
-        (FlowVertex.sink, v) ∉ pathArcs L := by
-      intro L
-      induction L with
-      | nil => intro _ _ h; simp [pathArcs] at h
-      | cons a rest ih =>
-        intro hnd hl hmem
-        cases rest with
-        | nil => simp [pathArcs] at hmem
-        | cons b tl =>
-          rw [pathArcs_cons_cons, List.mem_cons] at hmem
-          rw [List.nodup_cons] at hnd
-          have hl' : (b :: tl).getLast? = some .sink := by simpa using hl
-          rcases hmem with hhead_eq | htl
-          · injection hhead_eq with ha _
-            subst ha
-            exact hnd.1 (List.mem_of_getLast? hl')
-          · exact ih hnd.2 hl' htl
-    exact haux path hnodup hlast hv
-  have huniq_sink_in : ∀ i : I, (.buyer i, FlowVertex.sink) ∈ pathArcs path → i = i₀ := by
+    have hnd : (path.dropLast ++ [FlowVertex.sink]).Nodup := by
+      rw [List.dropLast_append_getLast? (l := path) FlowVertex.sink hlast]
+      exact hnodup
+    have hmem : FlowVertex.sink ∈ path.dropLast := by
+      rw [← List.map_fst_consecutivePairs]
+      exact List.mem_map_of_mem hv
+    exact (List.nodup_append.mp hnd).2.2 _ hmem _ List.mem_cons_self rfl
+  have huniq_sink_in : ∀ i : I, (.buyer i, FlowVertex.sink) ∈ path.consecutivePairs → i = i₀ := by
     intro i hi
-    have haux : ∀ L : List (FlowVertex I G), L.Nodup →
-        ∀ a b, (a, FlowVertex.sink) ∈ pathArcs L → (b, FlowVertex.sink) ∈ pathArcs L → a = b := by
-      intro L
-      induction L with
-      | nil => intro _ _ _ h; simp [pathArcs] at h
-      | cons x rest ih =>
-        intro hnd a b ha hb
-        cases rest with
-        | nil => simp [pathArcs] at ha
-        | cons y tl =>
-          rw [pathArcs_cons_cons, List.mem_cons] at ha hb
-          rw [List.nodup_cons] at hnd
-          rcases ha with ha | ha <;> rcases hb with hb | hb
-          · injection ha with h1 _; injection hb with h2 _; exact h1.trans h2.symm
-          · injection ha with _ hy; subst hy
-            exfalso
-            cases tl with
-            | nil => simp [pathArcs] at hb
-            | cons z zs =>
-              rw [pathArcs_cons_cons, List.mem_cons] at hb
-              rcases hb with hb | hb
-              · injection hb with _ hz
-                exact (List.nodup_cons.1 hnd.2).1 (hz ▸ List.mem_cons_self)
-              · exact (List.nodup_cons.1 hnd.2).1 (snd_mem_of_mem_pathArcs hb)
-          · injection hb with _ hy; subst hy
-            exfalso
-            cases tl with
-            | nil => simp [pathArcs] at ha
-            | cons z zs =>
-              rw [pathArcs_cons_cons, List.mem_cons] at ha
-              rcases ha with ha | ha
-              · injection ha with _ hz
-                exact (List.nodup_cons.1 hnd.2).1 (hz ▸ List.mem_cons_self)
-              · exact (List.nodup_cons.1 hnd.2).1 (snd_mem_of_mem_pathArcs ha)
-          · exact ih hnd.2 a b ha hb
-    have heq := haux path hnodup (.buyer i) (.buyer i₀) hi hu₀_mem
-    injection heq
+    have hnd : (path.consecutivePairs.map Prod.snd).Nodup := by
+      rw [List.map_snd_consecutivePairs]
+      exact hnodup.tail
+    have heq := List.inj_on_of_nodup_map hnd hi hu₀_mem rfl
+    exact FlowVertex.buyer.inj (congrArg Prod.fst heq)
   obtain ⟨hf2_bip, -, hsink2, -⟩ := isBipFlow_ofRealFlow hF'_feas
   set f₂ := ofRealFlow F'
   have hf2 : M.IsEqualityFlow p f₂ := (isEqualityFlow_iff_isBipFlow M p f₂).2 hf2_bip
@@ -1550,7 +1508,7 @@ theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G →
         simpa [W, equalityNetwork, bipCap] using hi₀_lt
       simp only [d, hu₀_mem, hfwd, and_self, ↓reduceIte, mul_one]
       ring
-    · have hnot : (FlowVertex.buyer i, FlowVertex.sink) ∉ pathArcs path :=
+    · have hnot : (FlowVertex.buyer i, FlowVertex.sink) ∉ path.consecutivePairs :=
         fun h => hi (huniq_sink_in i h)
       simp only [d, hnot, false_and, hno_sink_fst, ↓reduceIte, mul_zero, add_zero, hi, sub_zero]
   have hε_le_surp : ε ≤ M.surplus f i₀ := by
@@ -2027,45 +1985,135 @@ section DivideAndConquerBalancedFlow
 
 variable {I G : Type u}
 
-/-- Existence of the uniform buyer-capacity shift `X ≥ 0` making `∑ i ∈ B, max 0 (b i - X) = t`
-([Vazirani2007], Section 5.7.1, p. 113). -/
-private theorem exists_uniformShift {B : Finset I} {b : I → ℝ} {t : ℝ}
-    (hb : ∀ i ∈ B, 0 ≤ b i) (ht0 : 0 ≤ t) (htB : t ≤ ∑ i ∈ B, b i) :
-    ∃ X : ℝ, 0 ≤ X ∧ ∑ i ∈ B, max 0 (b i - X) = t := by
-  let φ : ℝ → ℝ := fun x => ∑ i ∈ B, max 0 (b i - x)
-  set M : ℝ := ∑ i ∈ B, b i
-  have hM : 0 ≤ M := Finset.sum_nonneg hb
-  have hφ_cont : ContinuousOn φ (Set.Icc 0 M) := by
-    have : Continuous φ := by
-      dsimp only [φ]
-      fun_prop
-    exact this.continuousOn
-  have hφ0 : φ 0 = M := by
-    dsimp only [φ, M]
-    refine Finset.sum_congr rfl fun i hi => ?_
-    simp [max_eq_right (hb i hi)]
-  have hφM : φ M = 0 := by
-    dsimp only [φ]
-    refine Finset.sum_eq_zero fun i hi => ?_
-    have hle : b i ≤ M := Finset.single_le_sum hb hi
-    exact max_eq_left (sub_nonpos.2 hle)
-  have hmem : t ∈ Set.Icc (φ M) (φ 0) := by rw [hφM, hφ0]; exact ⟨ht0, htB⟩
-  obtain ⟨X, hX_mem, hX_eq⟩ := intermediate_value_Icc' hM hφ_cont hmem
-  exact ⟨X, hX_mem.1, hX_eq⟩
+private theorem exists_take_gt_of_pairwise_ge :
+    ∀ {vs : List ℝ}, vs.Pairwise (fun a b => b ≤ a) → ∀ X : ℝ,
+      ∃ k ≤ vs.length, (∀ v ∈ vs.take k, X < v) ∧ (∀ v ∈ vs.drop k, v ≤ X)
+  | [], _, _ => ⟨0, le_rfl, by simp, by simp⟩
+  | a :: tl, hpw, X => by
+    rw [List.pairwise_cons] at hpw
+    by_cases hXa : X < a
+    · obtain ⟨k, hk, htake, hdrop⟩ := exists_take_gt_of_pairwise_ge hpw.2 X
+      refine ⟨k + 1, Nat.succ_le_succ hk, ?_, ?_⟩
+      · intro v hv
+        rcases List.mem_cons.1 hv with rfl | hv'
+        · exact hXa
+        · exact htake v hv'
+      · simpa using hdrop
+    · refine ⟨0, Nat.zero_le _, by simp, fun v hv => ?_⟩
+      have haX : a ≤ X := not_lt.1 hXa
+      rcases List.mem_cons.1 (by simpa using hv) with rfl | hv'
+      · exact haX
+      · exact (hpw.1 v hv').trans haX
 
-/-- The uniform capacity shift `X ≥ 0` reducing buyer capacities on `B` so total buyer capacity
-matches `t`. -/
+private theorem list_sum_map_sub_const (l : List ℝ) (X : ℝ) :
+    (l.map fun v => v - X).sum = l.sum - (l.length : ℝ) * X := by
+  induction l with
+  | nil => simp
+  | cons a tl ih =>
+    simp only [List.map_cons, List.sum_cons, List.length_cons, ih]
+    push_cast
+    ring
+
+private theorem foldr_max_zero_spec (xs : List ℝ) :
+    0 ≤ xs.foldr max 0 ∧
+      (∀ x ∈ xs, x ≤ xs.foldr max 0) ∧
+      (xs.foldr max 0 = 0 ∨ ∃ x ∈ xs, xs.foldr max 0 = x) := by
+  induction xs with
+  | nil => exact ⟨le_rfl, by simp, Or.inl rfl⟩
+  | cons a tl ih =>
+    refine ⟨le_max_of_le_right ih.1, fun x hx => ?_, ?_⟩
+    · rcases List.mem_cons.1 hx with rfl | htl
+      · exact le_max_left _ _
+      · exact le_max_of_le_right (ih.2.1 x htl)
+    · rcases max_choice a (tl.foldr max 0) with hmax | hmax
+      · exact Or.inr ⟨a, List.mem_cons_self, hmax⟩
+      · rcases ih.2.2 with h0 | ⟨x, hx, heq⟩
+        · exact Or.inl (hmax.trans h0)
+        · exact Or.inr ⟨x, List.mem_cons_of_mem _ hx, hmax.trans heq⟩
+
+/-- The uniform capacity shift `X ≥ 0` reducing buyer capacities on `B` so total reduced capacity
+`∑ i ∈ B, max 0 (b i - X)` matches `t` ([Vazirani2007], Section 5.7.1, p. 113): sorts the buyer
+capacities `{b i | i ∈ B}` in nonincreasing order `v₁ ≥ ⋯ ≥ v_m` and evaluates the prefix-average
+shift `max_{1 ≤ k ≤ m} ((∑_{r=1}^k v_r - t) / k)` (with `0` when `B = ∅` or `t = ∑ i ∈ B, b i`). -/
 private noncomputable def uniformShift (B : Finset I) (b : I → ℝ) (t : ℝ) : ℝ :=
   open scoped Classical in
-  if h : ∃ X : ℝ, 0 ≤ X ∧ ∑ i ∈ B, max 0 (b i - X) = t then h.choose else 0
+  let vs := ((B.val.map b).sort (· ≤ ·)).reverse
+  ((List.range vs.length).map fun j =>
+    ((vs.take (j + 1)).sum - t) / ((j + 1 : ℕ) : ℝ)).foldr max 0
 
 private theorem uniformShift_spec {B : Finset I} {b : I → ℝ} {t : ℝ}
     (hb : ∀ i ∈ B, 0 ≤ b i) (ht0 : 0 ≤ t) (htB : t ≤ ∑ i ∈ B, b i) :
     0 ≤ uniformShift B b t ∧ ∑ i ∈ B, max 0 (b i - uniformShift B b t) = t := by
   classical
-  have hex := exists_uniformShift hb ht0 htB
-  simp only [uniformShift, hex, ↓reduceDIte]
-  exact hex.choose_spec
+  set vs : List ℝ := ((B.val.map b).sort (· ≤ ·)).reverse
+  let xs : List ℝ := (List.range vs.length).map fun j =>
+    ((vs.take (j + 1)).sum - t) / ((j + 1 : ℕ) : ℝ)
+  set X : ℝ := xs.foldr max 0
+  change 0 ≤ X ∧ ∑ i ∈ B, max 0 (b i - X) = t
+  obtain ⟨hX_nn, hX_ub, hX_att⟩ := foldr_max_zero_spec xs
+  have hvs_coe : (vs : Multiset ℝ) = B.val.map b := by
+    simp [vs]
+  have hvs_map_sum : (vs.map fun v => max 0 (v - X)).sum = ∑ i ∈ B, max 0 (b i - X) := by
+    rw [← Multiset.sum_coe, ← Multiset.map_coe, hvs_coe, Multiset.map_map]
+    rfl
+  refine ⟨hX_nn, le_antisymm ?_ ?_⟩
+  · -- Upper bound: split `vs` at the threshold `k` between `> X` and `≤ X`.
+    have hpw : vs.Pairwise (fun a c => c ≤ a) :=
+      List.pairwise_reverse.2 (Multiset.pairwise_sort _ (· ≤ ·))
+    obtain ⟨k, hk_le, htake, hdrop⟩ := exists_take_gt_of_pairwise_ge hpw X
+    rw [← hvs_map_sum]
+    have hsplit : (vs.map fun v => max 0 (v - X)).sum = (vs.take k).sum - (k : ℝ) * X := by
+      conv_lhs => rw [← List.take_append_drop k vs]
+      rw [List.map_append, List.sum_append]
+      have h1 : ((vs.take k).map fun v => max 0 (v - X)).sum =
+          ((vs.take k).map fun v => v - X).sum := by
+        congr 1
+        exact List.map_congr_left fun v hv => max_eq_right (sub_nonneg.2 (htake v hv).le)
+      have h2 : ((vs.drop k).map fun v => max 0 (v - X)).sum = 0 := by
+        refine List.sum_eq_zero fun y hy => ?_
+        obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hy
+        exact max_eq_left (sub_nonpos.2 (hdrop v hv))
+      rw [h1, h2, add_zero, list_sum_map_sub_const, List.length_take_of_le hk_le]
+    rw [hsplit]
+    cases k with
+    | zero => simpa using ht0
+    | succ j =>
+      have hj_lt : j < vs.length := hk_le
+      have hmem : ((vs.take (j + 1)).sum - t) / ((j + 1 : ℕ) : ℝ) ∈ xs :=
+        List.mem_map.2 ⟨j, List.mem_range.2 hj_lt, rfl⟩
+      have hle := hX_ub _ hmem
+      have hpos : (0 : ℝ) < ((j + 1 : ℕ) : ℝ) := by positivity
+      have hmul := (div_le_iff₀ hpos).1 hle
+      linarith
+  · -- Lower bound: either `X = 0` or `X` is attained at some prefix `j + 1`.
+    rcases hX_att with hX0 | ⟨_, hmem, hXeq⟩
+    · have hX0' : X = 0 := hX0
+      rw [hX0']
+      refine htB.trans_eq (Finset.sum_congr rfl fun i hi => ?_)
+      simp [max_eq_right (hb i hi)]
+    · rw [← hvs_map_sum]
+      obtain ⟨j, hj_mem, hfj⟩ := List.mem_map.1 hmem
+      have hj_lt : j < vs.length := List.mem_range.1 hj_mem
+      have hj_le : j + 1 ≤ vs.length := Nat.succ_le_of_lt hj_lt
+      have hpos : (0 : ℝ) < ((j + 1 : ℕ) : ℝ) := by positivity
+      have hX_div : ((vs.take (j + 1)).sum - t) / ((j + 1 : ℕ) : ℝ) = X := hfj.trans hXeq.symm
+      have ht_eq : t = ((vs.take (j + 1)).map fun v => v - X).sum := by
+        rw [list_sum_map_sub_const, List.length_take_of_le hj_le]
+        have := (div_eq_iff hpos.ne').1 hX_div
+        linarith
+      rw [ht_eq]
+      calc
+        ((vs.take (j + 1)).map fun v => v - X).sum
+          ≤ ((vs.take (j + 1)).map fun v => max 0 (v - X)).sum :=
+              List.sum_le_sum fun v _ => le_max_right 0 (v - X)
+        _ ≤ (vs.map fun v => max 0 (v - X)).sum := by
+              conv_rhs => rw [← List.take_append_drop (j + 1) vs]
+              rw [List.map_append, List.sum_append]
+              have hnn : 0 ≤ ((vs.drop (j + 1)).map fun v => max 0 (v - X)).sum := by
+                refine List.sum_nonneg fun y hy => ?_
+                obtain ⟨_, _, rfl⟩ := List.mem_map.1 hy
+                exact le_max_left 0 _
+              linarith
 
 /-- One active bipartite subnetwork `(goods, buyers)` in the divide-and-conquer recursion of
 [Vazirani2007], Section 5.7.1, pp. 113–115. -/
@@ -3220,7 +3268,8 @@ private noncomputable def balancedFlowLoop (a : G → ℝ) (b : I → ℝ) (E : 
               g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0
 
 /-- **Divide-and-conquer balanced-flow program** ([Vazirani2007], Section 5.7.1, pp. 113–115):
-runs `balancedFlowLoop` for at most `Fintype.card G` max-flow oracle queries on `N(p)`. -/
+runs `balancedFlowLoop` for at most `Fintype.card G` max-flow oracle queries on `N(p)`, computing
+each active piece's uniform buyer-capacity shift explicitly from its sorted buyer capacities. -/
 noncomputable def balancedFlowProgram (M : LinearFisherMarket I G) (p : G → ℝ) :
     FreeM (MaxFlowQuery I G) (G → I → ℝ) :=
   if (Finset.univ : Finset G).Nonempty then

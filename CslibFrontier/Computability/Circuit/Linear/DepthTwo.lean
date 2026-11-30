@@ -40,14 +40,16 @@ It also defines the `2 × 2` disjointness matrix and its Kronecker powers (`disj
 
 This module provides depth-2 linear circuit and degree-polynomial infrastructure: combinators,
 Kronecker powers of the disjointness matrix, the Bernoulli-weighted degree-polynomial tensor
-identity, and attainment of the maximum objective on `[0, 1]`. The degree polynomials
-`leftDegreePoly` / `rightDegreePoly` and the entropy objective `sizeExponent` follow Lixi Ye,
-*Improved Depth-2 Linear Circuit Lower Bounds for Disjointness* (arXiv:2603.15565v1, §1.3,
-Definition 1 and the formula for `σ` in Theorem 2, https://arxiv.org/html/2603.15565v1), using
-the `Matrix α β R` convention where `α` indexes outputs (rows) and `β` indexes inputs (columns).
-Here the Lean tensor identity concerns positive dimensions and disjointness-computing integer
-circuits, and the attainment lemma concerns the objective of a supplied circuit; the link from `σ`
-to an asymptotic size bound over all circuits computing a matrix remains open here.
+identity, and attainment of the maximum objective on `[0, 1]`. The degree polynomials and the
+entropy objective `sizeExponent` follow [Ye2026] (§1.3, Definition 1 and the formula for `σ` in
+Theorem 2, pinned to `arXiv:2603.15565v1`). Because `Depth2LinearCircuit R α β` uses the
+`Matrix α β R` convention where `α` indexes outputs (rows) and `β` indexes inputs (columns),
+Definition 1's input-side polynomial `f` corresponds to Lean's `rightDegreePoly` and its
+output-side polynomial `g` corresponds to Lean's `leftDegreePoly`. Theorem 2 in [Ye2026] gives a
+size upper bound for a circuit family constructed from a supplied circuit; here the Lean tensor
+identity covers positive dimensions and disjointness-computing integer circuits, and the
+attainment lemma formalizes the objective and its attainment on `[0, 1]`, leaving the link from
+`σ` to the asymptotic size upper bound open.
 
 ## Main definitions
 

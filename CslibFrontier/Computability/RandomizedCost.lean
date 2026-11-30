@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -328,8 +329,9 @@ theorem maxCost_amplify_le
       (∀ i, C.cost (ms i) ≤ d) → C.cost (runAll ms g) ≤ k * d)
     {c : ℕ} (hμ : PMF.maxCost C.cost μ ≤ c) (r : ℕ) :
     PMF.maxCost C.cost (C.amplify runAll μ r) ≤ 2 * r * c := by
-  refine PMF.maxCost_le_iff.mpr fun m hm => ?_
-  obtain ⟨ms, hms, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+  refine PMF.maxCost_le_iff.mpr ?_
+  rw [amplify, PMF.support_map, Set.forall_mem_image]
+  intro ms hms
   exact_mod_cast hcost fun i => by
     exact_mod_cast (PMF.le_maxCost ((PMF.mem_support_iid_iff _ _).mp hms i)).trans hμ
 
@@ -559,11 +561,7 @@ theorem exists_mem_support_tsum_mul_le_of_coinFixing (μ : PMF M) (ν : PMF X)
       (∑' x, ν x * (costAt m x : ℝ≥0∞)) ≤ ε := by
   obtain ⟨m, hm, hgood, hle⟩ :=
     exists_mem_support_of_coinFixing μ ν run evalOut costAt A Good hcorr hlawA hlawν
-  refine ⟨m, hm, hgood, hle.trans ((tsum_le_tsum (g := fun x => ν x * ε) fun x => ?_).trans ?_)⟩
-  · by_cases hx : x ∈ ν.support
-    · exact mul_le_mul_right (hε x hx) (ν x)
-    · simp [(PMF.apply_eq_zero_iff ν x).mpr hx]
-  · rw [ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
+  exact ⟨m, hm, hgood, hle.trans (Probability.PMF.tsum_mul_le_of_support ν hε)⟩
 
 end CoinFixing
 
