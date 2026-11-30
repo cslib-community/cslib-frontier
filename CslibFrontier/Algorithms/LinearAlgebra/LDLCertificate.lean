@@ -125,8 +125,10 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 * `Cslib.LinearAlgebra.LyapunovCert.posDef_of_check`: an accepted Lyapunov witness gives
   `P ≻ 0` and `-(Aᵀ * P + P * A) ≻ 0` over `ℝ`.
 * `Cslib.LinearAlgebra.LDLCert.exists_factorsLyapunovResidual_iff`,
-  `Cslib.LinearAlgebra.LyapunovCert.exists_check_iff`: the residual check and the Lyapunov
-  checker are complete, for a given `P`.
+  `Cslib.LinearAlgebra.LDLCert.exists_factorsLyapunovResidual_iff_posSemidef`,
+  `Cslib.LinearAlgebra.LyapunovCert.exists_check_iff`: the residual check, for `≻ 0` and for
+  `⪰ 0`, and the Lyapunov checker are complete, for a given `P`.
+* `Cslib.LinearAlgebra.transpose_eq_self_iff`: the list symmetry check is matrix symmetry.
 * `Cslib.LinearAlgebra.exists_isShape_ofLists_eq`, `Cslib.LinearAlgebra.isShape_rowsMap₂`: every
   matrix has rows of the right shape, and `rowsMap₂` returns them.
 * `Cslib.LinearAlgebra.LDLCert.posDef_of_factorsLyapunovResidual`,
@@ -685,6 +687,14 @@ private theorem eq_of_ofLists_eq {α : Type*} [Zero α] {m k : ℕ} {A B : List 
   rwa [List.getD_eq_getElem _ _ hiA, List.getD_eq_getElem _ _ hiB, List.getD_eq_getElem _ _ hjA,
     List.getD_eq_getElem _ _ hjB] at this
 
+/-- The transpose of `n` rows of `n` entries has `n` rows of `n` entries. -/
+private theorem isShape_transpose {α : Type*} [Zero α] {rows : List (List α)}
+    (hshape : isShape n n rows = true) : isShape n n (ListMatrix.transpose n rows) = true := by
+  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hshape
+  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+    ListMatrix.length_transpose, true_and]
+  exact fun r hr => (length_of_mem_transpose n rows r hr).trans hshape.1
+
 /-- A well-formed witness whose product is the matrix `v` given by `n` rows of `n` entries `x`
 standing for `num x / den x` passes the lower-triangle check: the converse of
 `LDLCert.eq_of_factorsLower`. -/
@@ -707,13 +717,8 @@ the converse of `LDLCert.eq_of_factors`. -/
 private theorem factors_of_eq {rows : List (List ℚ)} (hshape : isShape n n rows = true)
     (hlen : c.lower.length = n) (hdlen : c.diag.length = n) (hl : unitLowerFrom 0 c.lower = true)
     (hM : ofLists n n rows = c.L n * diagonal (c.d n) * (c.L n)ᵀ) : c.factors n rows = true := by
-  have hs := hshape
-  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hs
-  have hT : isShape n n (ListMatrix.transpose n rows) = true := by
-    simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-      ListMatrix.length_transpose, true_and]
-    exact fun r hr => (length_of_mem_transpose n rows r hr).trans hs.1
-  refine Bool.and_eq_true_iff.2 ⟨beq_iff_eq.2 (eq_of_ofLists_eq hT hshape ?_),
+  refine Bool.and_eq_true_iff.2 ⟨beq_iff_eq.2
+    (eq_of_ofLists_eq (isShape_transpose hshape) hshape ?_),
     c.factorsLower_of_eq (v := ofLists n n rows) (fun i j => ?_) (fun _ _ => Rat.den_pos _)
       hshape hlen hdlen hl hM⟩
   · rw [ofLists_transpose, hM, c.transpose_LDLt]
@@ -757,6 +762,16 @@ private theorem exists_wellFormed_of_posDef {M : Matrix (Fin n) (Fin n) ℚ} (hM
   obtain ⟨hlen, hdlen, hl, hLL, hdd⟩ := ofFactors_spec (d := d) hL h1
   exact ⟨ofFactors L d, ⟨hlen, hdlen, hl⟩, by simp [ofFactors, hd], by rw [hLL, hdd, hLd]⟩
 
+/-- A positive semidefinite rational matrix has a well-formed witness with nonnegative diagonal
+that factors it (`Matrix.exists_LDL_of_posSemidef`). -/
+private theorem exists_wellFormed_of_posSemidef {M : Matrix (Fin n) (Fin n) ℚ}
+    (hM : M.PosSemidef) :
+    ∃ c : LDLCert, (c.lower.length = n ∧ c.diag.length = n ∧ unitLowerFrom 0 c.lower = true) ∧
+      c.diag.all (0 ≤ ·) = true ∧ M = c.L n * diagonal (c.d n) * (c.L n)ᵀ := by
+  obtain ⟨L, d, hL, h1, hd, hLd⟩ := exists_LDL_of_posSemidef hM
+  obtain ⟨hlen, hdlen, hl, hLL, hdd⟩ := ofFactors_spec (d := d) hL h1
+  exact ⟨ofFactors L d, ⟨hlen, hdlen, hl⟩, by simp [ofFactors, hd], by rw [hLL, hdd, hLd]⟩
+
 /-- **Completeness for `⪰ 0`.** Some witness is accepted exactly when `rows` lists `n` rows of
 `n` entries and the matrix is positive semidefinite over `ℝ`, singular or not
 (`Matrix.exists_LDL_of_posSemidef`). A rejected witness therefore says nothing about the matrix,
@@ -771,11 +786,9 @@ theorem exists_checkPosSemidef_iff {rows : List (List ℚ)} :
     obtain ⟨⟨-, ⟨⟨⟨⟨hshape, -⟩, -⟩, -⟩, -⟩⟩, -⟩ := h
     exact hshape
   · rintro ⟨hshape, hM⟩
-    obtain ⟨L, d, hL, h1, hd, hLd⟩ := exists_LDL_of_posSemidef (posSemidef_of_map_ratCast hM)
-    obtain ⟨hlen, hdlen, hl, hLL, hdd⟩ := ofFactors_spec (d := d) hL h1
-    exact ⟨ofFactors L d, Bool.and_eq_true_iff.2
-      ⟨(ofFactors L d).factors_of_eq hshape hlen hdlen hl (by rw [hLL, hdd, hLd]),
-        by simp [ofFactors, hd]⟩⟩
+    obtain ⟨c, ⟨hlen, hdlen, hl⟩, hd, hLd⟩ :=
+      exists_wellFormed_of_posSemidef (posSemidef_of_map_ratCast hM)
+    exact ⟨c, Bool.and_eq_true_iff.2 ⟨c.factors_of_eq hshape hlen hdlen hl hLd, hd⟩⟩
 
 /-- **Completeness for `≻ 0`.** Some witness is accepted exactly when `rows` lists `n` rows of
 `n` entries and the matrix is positive definite over `ℝ` (`Matrix.exists_LDL_of_posDef`). -/
@@ -794,6 +807,14 @@ theorem exists_checkPosDef_iff {rows : List (List ℚ)} :
     exact ⟨c, Bool.and_eq_true_iff.2 ⟨c.factors_of_eq hshape hlen hdlen hl hLd, hd⟩⟩
 
 end LDLCert
+
+/-- For `n` rows of `n` entries, the list check `ListMatrix.transpose n rows = rows` of
+`InstabilityCert.check` is the symmetry of the matrix. -/
+theorem transpose_eq_self_iff {n : ℕ} {rows : List (List ℚ)} (hshape : isShape n n rows = true) :
+    ListMatrix.transpose n rows = rows ↔ (ofLists n n rows)ᵀ = ofLists n n rows :=
+  ⟨fun h => by rw [← ofLists_transpose, h], fun h =>
+    LDLCert.eq_of_ofLists_eq (LDLCert.isShape_transpose hshape) hshape
+      (by rw [ofLists_transpose, h])⟩
 
 /-! ### Lyapunov residuals -/
 
@@ -891,6 +912,20 @@ theorem posSemidef_of_factorsLyapunovResidual (hPs : (ofLists n n P)ᵀ = ofList
   rw [← map_lyapunovResidual]
   exact c.posSemidef_of_eq hl hdl hu hd hM
 
+/-- A well-formed witness that factors the residual `-(Aᵀ * P + P * A)` passes the integer
+residual check. -/
+private theorem factorsLyapunovResidual_of_eq (hlen : c.lower.length = n)
+    (hdlen : c.diag.length = n) (hl : unitLowerFrom 0 c.lower = true)
+    (hLd : ofLists n n (lyapunovResidual n A P) = c.L n * diagonal (c.d n) * (c.L n)ᵀ) :
+    c.factorsLyapunovResidual n A P = true := by
+  have hshape : isShape n n (scaledLyapunovResidual n A P) = true := by
+    rw [scaledLyapunovResidual, lyapunovResidual]
+    exact isShape_rowsMap₂ _ _ _ _ _
+  refine c.factorsLower_of_eq (v := ofLists n n (lyapunovResidual n A P)) (fun i j => ?_)
+    (fun _ _ => Nat.mul_pos (denLcm_pos _) (denLcm_pos _)) hshape hlen hdlen hl hLd
+  simpa only [id_eq, map_apply, Matrix.smul_apply, smul_eq_mul, ofLists_apply, ofList_apply,
+    mul_comm] using congrFun (congrFun (map_ofLists_scaledLyapunovResidual n A P) i) j
+
 /-- **Residual completeness for `≻ 0`.** For a symmetric `P`, some witness with positive
 diagonal passes the residual check exactly when `-(Aᵀ * P + P * A) ≻ 0` over `ℝ`: the exact
 `LDLᵀ` factors of the rational residual (`Matrix.exists_LDL_of_posDef`) pass the integer check. -/
@@ -901,13 +936,21 @@ theorem exists_factorsLyapunovResidual_iff (hPs : (ofLists n n P)ᵀ = ofLists n
   refine ⟨fun ⟨c, h, hd⟩ => posDef_of_factorsLyapunovResidual hPs h hd, fun hR => ?_⟩
   rw [← map_lyapunovResidual] at hR
   obtain ⟨c, ⟨hlen, hdlen, hl⟩, hd, hLd⟩ := exists_wellFormed_of_posDef (posDef_of_map_ratCast hR)
-  have hshape : isShape n n (scaledLyapunovResidual n A P) = true := by
-    rw [scaledLyapunovResidual, lyapunovResidual]
-    exact isShape_rowsMap₂ _ _ _ _ _
-  refine ⟨c, c.factorsLower_of_eq (v := ofLists n n (lyapunovResidual n A P)) (fun i j => ?_)
-    (fun _ _ => Nat.mul_pos (denLcm_pos _) (denLcm_pos _)) hshape hlen hdlen hl hLd, hd⟩
-  simpa only [id_eq, map_apply, Matrix.smul_apply, smul_eq_mul, ofLists_apply, ofList_apply,
-    mul_comm] using congrFun (congrFun (map_ofLists_scaledLyapunovResidual n A P) i) j
+  exact ⟨c, c.factorsLyapunovResidual_of_eq hlen hdlen hl hLd, hd⟩
+
+/-- **Residual completeness for `⪰ 0`.** For a symmetric `P`, some witness with nonnegative
+diagonal passes the residual check exactly when `-(Aᵀ * P + P * A) ⪰ 0` over `ℝ`, singular or not:
+the exact `LDLᵀ` factors of the rational residual (`Matrix.exists_LDL_of_posSemidef`) pass the
+integer check. This is the residual check of `InstabilityCert.check`. -/
+theorem exists_factorsLyapunovResidual_iff_posSemidef (hPs : (ofLists n n P)ᵀ = ofLists n n P) :
+    (∃ c : LDLCert, c.factorsLyapunovResidual n A P = true ∧ c.diag.all (0 ≤ ·) = true) ↔
+      (-(((ofLists n n A).map ((↑) : ℚ → ℝ))ᵀ * (ofLists n n P).map ((↑) : ℚ → ℝ) +
+        (ofLists n n P).map ((↑) : ℚ → ℝ) * (ofLists n n A).map ((↑) : ℚ → ℝ))).PosSemidef := by
+  refine ⟨fun ⟨c, h, hd⟩ => posSemidef_of_factorsLyapunovResidual hPs h hd, fun hR => ?_⟩
+  rw [← map_lyapunovResidual] at hR
+  obtain ⟨c, ⟨hlen, hdlen, hl⟩, hd, hLd⟩ :=
+    exists_wellFormed_of_posSemidef (posSemidef_of_map_ratCast hR)
+  exact ⟨c, c.factorsLyapunovResidual_of_eq hlen hdlen hl hLd, hd⟩
 
 end LDLCert
 
