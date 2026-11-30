@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ConnectedPaths
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpaceConverse
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FiberOrder
 
 /-!
@@ -315,7 +316,7 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_isVertexConnected
     simp only [order_same, u, v, w]
   obtain ⟨color, hroute, hsector⟩ := hreg.exists_dart_colors hsimple hR hG x hx
   let corrected (d : Dart G) := color d + D.incidentCrossingSum (fun b => x b.1) d
-  apply faceColors_of_route_and_sector_colors x corrected
+  apply r'.exists_faceColors_of_route_and_sector_colors x corrected
   · intro e
     have hsum : (∑ f, (if f = e then 0 else x f) *
         (D.route f).intersectionParity (D.route e)) = ∑ f, x f * D.edgeCrossingBit e f := by
