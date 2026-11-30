@@ -6,27 +6,28 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Probabilistic.Sampling
-public import CslibFrontier.Languages.Probabilistic.UniformNat
+public import Mathlib.GroupTheory.Perm.Basic
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Languages.Probabilistic.BoundedUniform
 import CslibFrontier.Probability.BitString
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Nat.Log
-import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Tactic.FunProp
 import Mathlib.Tactic.Ring
 
@@ -34,46 +35,44 @@ import Mathlib.Tactic.Ring
 # Exact Fisher–Yates Uniform Permutation Batch Sampler
 
 This module implements a strict probabilistic polynomial-time (`Cslib.Probability.IsPPTOn`)
-`4 * n + 4`-step Fisher–Yates rejection batch `fyBatch n (i, perm)` and proves:
+`4 * n + 4`-step Fisher–Yates rejection batch `fyBatch n i perm` and proves:
 
 1. **Exact uniformity target** (`fisherYatesTarget_zero`): running Fisher–Yates from `(0, 1)`
    yields `PMF.uniformOfFintype (Equiv.Perm (Fin n))`.
-2. **Exact harmonicity** (`fyBatch_harmonic`): `fisherYatesTarget n` is harmonic under `fyBatch n`,
+2. **Support preservation** (`fyBatch_support`): every supported output of `fyBatch n i
+   (permOfEquiv π)` is a valid permutation state `(i', permOfEquiv π')` with `i' ≤ n`.
+3. **Exact harmonicity** (`fyBatch_harmonic`): `fisherYatesTarget n` is harmonic under `fyBatch n`,
    so repeating `fyBatch` in a Las Vegas loop preserves exact uniformity without bias.
-3. **Constant-probability completion** (`fyBatch_retry_le_half`): from any partial state `i ≤ n`,
+4. **Constant-probability completion** (`fyBatch_retry_le_half`): from any partial state `i ≤ n`,
    a single `4 * n + 4`-step batch fails to complete (`i' < n`) with probability at most `1 / 2`
    (proved via the potential function $\Phi(i) = 2^{n - i} \cdot \mathbf{1}_{i < n}$).
-4. **Strict PPT certificate** (`isPPTOn_fyBatch`): `fyBatch` is realized in strict probabilistic
+5. **Strict PPT certificate** (`isPPTOn_fyBatch`): `fyBatch` is realized in strict probabilistic
    polynomial time on native multi-tape fair-coin Turing machines.
 
 ## Main definitions
 
-* `Cslib.Computability.Sampling.permOfEquiv`: list representation `List.ofFn
-  (fun u => (π u).1)` of
+* `Cslib.Probability.permOfEquiv`: list representation `List.ofFn (fun u => (π u).val)` of
   `π : Equiv.Perm (Fin n)`.
-* `Cslib.Computability.Sampling.listSwap`: computable index swap on `List ℕ`.
-* `Cslib.Computability.Sampling.fisherYatesTarget`: exact Fisher–Yates
-  continuation distribution.
-* `Cslib.Computability.Sampling.fyBatch`: `4 * n + 4`-step strict-PPT
-  Fisher–Yates batch.
+* `Cslib.Probability.listSwap`: computable index swap on `List ℕ`.
+* `Cslib.Probability.encPermList`: list of unary-encoded natural numbers.
+* `Cslib.Probability.fisherYatesTarget`: exact Fisher–Yates continuation distribution.
+* `Cslib.Probability.fyBatch`: `4 * n + 4`-step strict-PPT Fisher–Yates batch.
 
 ## Main results
 
-* `Cslib.Computability.Sampling.fisherYatesTarget_zero`: exact uniformity on
-  `Equiv.Perm (Fin n)`.
-* `Cslib.Computability.Sampling.fyBatch_harmonic`: harmonicity of
-  `fisherYatesTarget` under `fyBatch`.
-* `Cslib.Computability.Sampling.fyBatch_retry_le_half`: probability of `i' < n`
-  is at most `2⁻¹`.
-* `Cslib.Computability.Sampling.isPPTOn_fyBatch`: `IsPPTOn` certificate for
-  `fyBatch`.
+* `Cslib.Probability.fisherYatesTarget_zero`: exact uniformity on `Equiv.Perm (Fin n)`.
+* `Cslib.Probability.fyBatch_support`: preservation of valid permutation states
+  `(i, permOfEquiv π)`.
+* `Cslib.Probability.fyBatch_harmonic`: harmonicity of `fisherYatesTarget` under `fyBatch`.
+* `Cslib.Probability.fyBatch_retry_le_half`: probability of `i' < n` is at most `2⁻¹`.
+* `Cslib.Probability.isPPTOn_fyBatch`: `IsPPTOn` certificate for `fyBatch`.
 -/
 
 public section
 
-namespace Cslib.Computability.Sampling
+namespace Cslib.Probability
 
-open Cslib Cslib.Probability Turing.MultiTapeTM
+open Cslib Turing.MultiTapeTM
 open scoped ENNReal
 
 /-! ### 1. List representation of permutations and computable swaps -/
@@ -132,52 +131,6 @@ theorem listSwap_permOfEquiv {n : ℕ} (π : Equiv.Perm (Fin n)) (i j : Fin n) :
       · have hui : (⟨k, hk1⟩ : Fin n) ≠ i := fun h => hki (congrArg Fin.val h)
         have huj : (⟨k, hk1⟩ : Fin n) ≠ j := fun h => hkj (congrArg Fin.val h)
         simp [hki, hkj, Equiv.swap_apply_of_ne_of_ne hui huj]
-
-/-- `listSwap` preserves the `encList encUnary` encoding length whenever `i, j < l.length`. -/
-theorem length_encList_unary_listSwap {l : List ℕ} {i j : ℕ}
-    (hi : i < l.length) (hj : j < l.length) :
-    (encList encUnary (listSwap l i j)).length = (encList encUnary l).length := by
-  have hsum_enc (xs : List ℕ) :
-      (encList encUnary xs).length = ∑ k : Fin xs.length, (2 * xs[k.val] + 1) := by
-    induction xs with
-    | nil => simp [encList_nil]
-    | cons a t ih =>
-      rw [encList_cons, List.length_append, length_frame, encUnary_apply,
-        List.length_replicate, ih]
-      have hsplit : ∑ k : Fin (a :: t).length, (2 * (a :: t)[k.val] + 1) =
-          (2 * a + 1) + ∑ k : Fin t.length, (2 * t[k.val] + 1) := by
-        change ∑ k : Fin (t.length + 1), (2 * (a :: t)[k.val] + 1) = _
-        rw [Fin.sum_univ_succ]
-        rfl
-      rw [hsplit]
-  rw [hsum_enc (listSwap l i j), hsum_enc l]
-  let σ : Fin (listSwap l i j).length ≃ Fin l.length :=
-    (finCongr (length_listSwap l i j)).trans (Equiv.swap ⟨i, hi⟩ ⟨j, hj⟩)
-  refine Fintype.sum_equiv σ _ _ fun k => ?_
-  have hk : k.val < l.length := by simpa using k.isLt
-  simp only [listSwap, List.getElem_map, List.getElem_range, List.getElem?_eq_getElem hi,
-    List.getElem?_eq_getElem hj, List.getElem?_eq_getElem hk, Option.getD_some]
-  congr 2
-  by_cases hki : k.val = i
-  · have hσ : σ k = ⟨j, hj⟩ := by
-      have hk_eq : finCongr (length_listSwap l i j) k = ⟨i, hi⟩ := Fin.ext hki
-      simp [σ, Equiv.trans_apply, hk_eq]
-    simp only [hki, decide_true, ↓reduceIte]
-    exact (congrArg (fun u : Fin l.length => l[u.val]) hσ).symm
-  · by_cases hkj : k.val = j
-    · have hσ : σ k = ⟨i, hi⟩ := by
-        simp [σ, Equiv.trans_apply,
-          show finCongr (length_listSwap l i j) k = ⟨j, hj⟩ from Fin.ext hkj]
-      have hji : j ≠ i := fun h => hki (hkj.trans h)
-      simp only [hkj, hji, decide_false, decide_true, Bool.false_eq_true, ↓reduceIte]
-      exact (congrArg (fun u : Fin l.length => l[u.val]) hσ).symm
-    · have hni : finCongr (length_listSwap l i j) k ≠ ⟨i, hi⟩ := fun h => hki (congrArg Fin.val h)
-      have hnj : finCongr (length_listSwap l i j) k ≠ ⟨j, hj⟩ := fun h => hkj (congrArg Fin.val h)
-      have hσ : σ k = ⟨k.val, hk⟩ := by
-        simp only [σ, Equiv.trans_apply, Equiv.swap_apply_of_ne_of_ne hni hnj]
-        exact Fin.ext rfl
-      simp only [hki, hkj, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact (congrArg (fun u : Fin l.length => l[u.val]) hσ).symm
 
 /-! ### 2. Exact Fisher–Yates continuation target and uniformity -/
 
@@ -323,7 +276,7 @@ theorem fisherYatesTarget_zero (n : ℕ) :
 
 /-- State of the deterministic `4 * n + 4`-step Fisher–Yates batch fold: current position `step`,
 current permutation list `perm`, and remaining random coins `coins`. -/
-@[ext] structure FYBatchState where
+private structure FYBatchState where
   /-- Current Fisher–Yates index `0 ≤ step ≤ n`. -/
   step : ℕ
   /-- Current permutation list of length `n`. -/
@@ -332,7 +285,7 @@ current permutation list `perm`, and remaining random coins `coins`. -/
   coins : List Bool
   deriving DecidableEq
 
-/-- Framing of `List ℕ` with unary entries. -/
+/-- List of unary-encoded natural numbers (representing a permutation of `Fin n`). -/
 abbrev encPermList : List ℕ ↪ List Bool := encList encUnary
 
 private theorem length_encPermList_cons (a : ℕ) (t : List ℕ) :
@@ -341,12 +294,12 @@ private theorem length_encPermList_cons (a : ℕ) (t : List ℕ) :
   rw [encList_cons, List.length_append, length_frame, encUnary_apply, List.length_replicate]
 
 /-- Framing of `FYBatchState`. -/
-enc_structure encFYBatchState : FYBatchState where
+private enc_structure encFYBatchState : FYBatchState where
   step : encUnary, perm : encPermList, coins : encBits
 
 /-- One deterministic sub-step consuming `w` random bits from `st.coins` to attempt position
 `st.step` of Fisher–Yates on length `n`. -/
-@[expose] def fyBatchStep (n w : ℕ) (st : FYBatchState) : FYBatchState :=
+private def fyBatchStep (n w : ℕ) (st : FYBatchState) : FYBatchState :=
   let chunk := st.coins.take w
   let rest := st.coins.drop w
   if decide (st.step < n) then
@@ -361,17 +314,17 @@ enc_structure encFYBatchState : FYBatchState where
     ⟨st.step, st.perm, rest⟩
 
 /-- Run `k` sub-steps of `fyBatchStep n (Nat.log 2 n + 1)` on supplied random coins. -/
-@[expose] def fyBatchRun (n k i : ℕ) (perm : List ℕ) (coins : List Bool) : ℕ × List ℕ :=
+private def fyBatchRun (n k i : ℕ) (perm : List ℕ) (coins : List Bool) : ℕ × List ℕ :=
   let res := (fyBatchStep n (Nat.log 2 n + 1))^[k] ⟨i, perm, coins⟩
   (res.step, res.perm)
 
 /-- The `4 * n + 4`-step probabilistic Fisher–Yates batch sampler. -/
-@[expose] noncomputable def fyBatch (n i : ℕ) (perm : List ℕ) : ProbComp (ℕ × List ℕ) :=
+noncomputable def fyBatch (n i : ℕ) (perm : List ℕ) : ProbComp (ℕ × List ℕ) :=
   (fun coins => fyBatchRun n (4 * n + 4) i perm coins) <$>
     Cslib.BitString.sampleList ((4 * n + 4) * (Nat.log 2 n + 1))
 
 /-- Single-step exact Fisher–Yates rejection kernel. -/
-noncomputable def fyOneStep (n : ℕ) (st : ℕ × List ℕ) : PMF (ℕ × List ℕ) :=
+private noncomputable def fyOneStep (n : ℕ) (st : ℕ × List ℕ) : PMF (ℕ × List ℕ) :=
   if st.1 < n then
     (ProbComp.eval (ProbComp.sampleBoundedIndex (n - st.1))).map fun j =>
       if j < n - st.1 then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st
@@ -379,18 +332,9 @@ noncomputable def fyOneStep (n : ℕ) (st : ℕ × List ℕ) : PMF (ℕ × List 
     PMF.pure st
 
 /-- `k`-fold Markov iterate of `fyOneStep n`. -/
-noncomputable def fyIter (n : ℕ) : ℕ → ℕ × List ℕ → PMF (ℕ × List ℕ)
+private noncomputable def fyIter (n : ℕ) : ℕ → ℕ × List ℕ → PMF (ℕ × List ℕ)
   | 0, st => PMF.pure st
   | k + 1, st => (fyOneStep n st).bind (fyIter n k)
-
-private theorem pmf_bind_congr_support {α β : Type*} (p : PMF α) (f g : α → PMF β)
-    (h : ∀ a ∈ p.support, f a = g a) : p.bind f = p.bind g := by
-  ext b
-  rw [PMF.bind_apply, PMF.bind_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [h a ha]
-  · rw [(PMF.apply_eq_zero_iff p a).mpr ha, zero_mul, zero_mul]
 
 private theorem eval_fyBatchRun_eq_fyIter (n k i : ℕ) (perm : List ℕ) :
     (Cslib.BitString.uniformList (k * (Nat.log 2 n + 1))).map (fyBatchRun n k i perm) =
@@ -436,7 +380,7 @@ private theorem eval_fyBatchRun_eq_fyIter (n k i : ℕ) (perm : List ℕ) :
               if j < rem then (i + 1, listSwap perm i (i + j)) else (i, perm)
             else (i, perm)
           fyIter n k next := by
-      refine pmf_bind_congr_support _ _ _ fun chunk hchunk => ?_
+      refine PMF.bind_congr_on_support _ _ _ fun chunk hchunk => ?_
       have hlen : chunk.length = w := Cslib.BitString.mem_support_uniformList_iff.mp hchunk
       have hfun : (fyBatchRun n (k + 1) i perm ∘ (chunk ++ ·)) =
           fun rest =>
@@ -477,7 +421,7 @@ private theorem eval_fyBatchRun_eq_fyIter (n k i : ℕ) (perm : List ℕ) :
     · simp only [hi, ↓reduceIte, PMF.pure_bind, PMF.bind_const]
 
 /-- Exact law of `fyBatch` equals `4 * n + 4` iterations of `fyOneStep n`. -/
-theorem eval_fyBatch_eq_fyIter (n i : ℕ) (perm : List ℕ) :
+private theorem eval_fyBatch_eq_fyIter (n i : ℕ) (perm : List ℕ) :
     ProbComp.eval (fyBatch n i perm) = fyIter n (4 * n + 4) (i, perm) := by
   rw [fyBatch, ProbComp.eval_map, Cslib.BitString.eval_sampleList]
   exact eval_fyBatchRun_eq_fyIter n (4 * n + 4) i perm
@@ -504,7 +448,7 @@ private theorem fyOneStep_support {n i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (F
     exact ⟨i, π, hi, rfl⟩
 
 /-- `fyIter` preserves valid permutation states `(i, permOfEquiv π)` with `i ≤ n`. -/
-theorem fyIter_support {n k i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fin n)) :
+private theorem fyIter_support {n k i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fin n)) :
     ∀ st' ∈ (fyIter n k (i, permOfEquiv π)).support,
       ∃ (i' : ℕ) (π' : Equiv.Perm (Fin n)), i' ≤ n ∧ st' = (i', permOfEquiv π') := by
   induction k generalizing i π with
@@ -519,61 +463,41 @@ theorem fyIter_support {n k i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fin n)) :
     obtain ⟨i₁, π₁, hi₁, rfl⟩ := fyOneStep_support hi π mid hmid
     exact ih hi₁ π₁ st' hst'
 
-/-- Helper: exact evaluation of `sampleBoundedIndex m` on indices `< m` and on the sentinel `m`. -/
-private theorem eval_sampleBoundedIndex_lt {m j : ℕ} (hj : j < m) :
-    ProbComp.eval (ProbComp.sampleBoundedIndex m) j =
-      ((2 ^ (Nat.log 2 m + 1) : ℝ≥0∞))⁻¹ := by
-  rw [ProbComp.eval_sampleBoundedIndex, PMF.map_apply, tsum_fintype]
-  have hlt_pow : m < 2 ^ (Nat.log 2 m + 1) := Nat.lt_pow_succ_log_self (by norm_num) m
-  have hj_pow : j < 2 ^ (Nat.log 2 m + 1) := lt_trans hj hlt_pow
-  rw [Finset.sum_eq_single (⟨j, hj_pow⟩ : Fin (2 ^ (Nat.log 2 m + 1)))]
-  · simp [Nat.min_eq_right hj.le, PMF.uniformOfFintype_apply]
-  · intro x _ hne
-    have hneq : j ≠ min m x.val := by
-      intro h
-      by_cases hxm : x.val ≤ m
-      · rw [Nat.min_eq_right hxm] at h
-        exact hne (Fin.ext h.symm)
-      · rw [Nat.min_eq_left (le_of_not_ge hxm)] at h
-        omega
-    simp [hneq]
-  · intro h; exact absurd (Finset.mem_univ _) h
+/-- **`fyBatch` support invariant**: applying `fyBatch n` to a valid state `(i, permOfEquiv π)`
+with `i ≤ n` only produces valid states `(i', permOfEquiv π')` with `i' ≤ n`. -/
+theorem fyBatch_support {n i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fin n)) :
+    ∀ st' ∈ (ProbComp.eval (fyBatch n i (permOfEquiv π))).support,
+      ∃ (i' : ℕ) (π' : Equiv.Perm (Fin n)), i' ≤ n ∧ st' = (i', permOfEquiv π') := by
+  rw [eval_fyBatch_eq_fyIter]
+  exact fyIter_support hi π
 
-private theorem eval_sampleBoundedIndex_sentinel (m : ℕ) :
-    ProbComp.eval (ProbComp.sampleBoundedIndex m) m =
-      ((2 ^ (Nat.log 2 m + 1) - m : ℕ) : ℝ≥0∞) / (2 ^ (Nat.log 2 m + 1) : ℝ≥0∞) := by
-  rw [ProbComp.eval_sampleBoundedIndex, PMF.map_apply, tsum_fintype]
-  have hlt_pow : m < 2 ^ (Nat.log 2 m + 1) := Nat.lt_pow_succ_log_self (by norm_num) m
-  simp_rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
-  have hcard :
-      (Finset.univ.filter fun a : Fin (2 ^ (Nat.log 2 m + 1)) => m = min m a.val).card =
-        2 ^ (Nat.log 2 m + 1) - m := by
-    have hsplit := Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (Fin (2 ^ (Nat.log 2 m + 1)))))
-      (fun a => m ≤ a.val)
-    have hfilt1 : (Finset.univ.filter fun a : Fin (2 ^ (Nat.log 2 m + 1)) => m = min m a.val) =
-        Finset.univ.filter fun a : Fin (2 ^ (Nat.log 2 m + 1)) => m ≤ a.val := by
-      ext a
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      constructor
-      · intro h; exact le_of_eq_of_le h (Nat.min_le_right _ _)
-      · intro h; exact (Nat.min_eq_left h).symm
-    have hfilt2 : (Finset.univ.filter fun a : Fin (2 ^ (Nat.log 2 m + 1)) => ¬ m ≤ a.val).card =
-        m := by
-      trans (Finset.range m).card
-      · refine Finset.card_bij (fun a _ => a.val)
-          (fun a ha => Finset.mem_range.mpr (by have := (Finset.mem_filter.mp ha).2; omega))
-          (fun _ _ _ _ h => Fin.ext h)
-          (fun k hk => ⟨⟨k, lt_trans (Finset.mem_range.mp hk) hlt_pow⟩,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
-              have := Finset.mem_range.mp hk; dsimp; omega⟩, rfl⟩)
-      · exact Finset.card_range m
-    rw [hfilt1]
-    simp only [Finset.card_univ, Fintype.card_fin, hfilt2] at hsplit
-    omega
-  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard, ENNReal.div_eq_inv_mul,
-    mul_comm]
-  simp
+/-- Split a `tsum` weighted by `ProbComp.sampleBoundedIndex m` into the `m` accepted indices
+and the rejection sentinel `m`, using `BoundedUniform` support and mass lemmas. -/
+private theorem tsum_sampleBoundedIndex_mul (m : ℕ) (f : ℕ → ℝ≥0∞) :
+    ∑' j, ProbComp.eval (ProbComp.sampleBoundedIndex m) j * f j =
+      (dyadicSize m : ℝ≥0∞)⁻¹ * (∑ j ∈ Finset.range m, f j) +
+        (ProbComp.intervalFailure m : ℝ≥0∞) * f m := by
+  rw [tsum_eq_sum (s := Finset.range (m + 1)) fun j hj => by
+    have hgt : m < j := by simp only [Finset.mem_range] at hj; omega
+    have hz : ProbComp.eval (ProbComp.sampleBoundedIndex m) j = 0 :=
+      (PMF.apply_eq_zero_iff _ _).mpr fun hm =>
+        (not_le_of_gt hgt) (ProbComp.le_bound_of_mem_support_sampleBoundedIndex hm)
+    rw [hz, zero_mul]]
+  rw [Finset.sum_range_succ, ProbComp.eval_sampleBoundedIndex_sentinel, Finset.mul_sum]
+  congr 1
+  refine Finset.sum_congr rfl fun j hj => ?_
+  rw [ProbComp.eval_sampleBoundedIndex_lt m j (Finset.mem_range.mp hj)]
+
+private theorem div_dyadicSize_add_intervalFailure (m : ℕ) :
+    (m : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞) + (ProbComp.intervalFailure m : ℝ≥0∞) = 1 := by
+  have hpos : (dyadicSize m : ℝ≥0∞) ≠ 0 := by exact_mod_cast (dyadicSize_pos m).ne'
+  have htop : (dyadicSize m : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  have hfail : (ProbComp.intervalFailure m : ℝ≥0∞) =
+      ((dyadicSize m - m : ℕ) : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞) := by
+    have hD_nn : (dyadicSize m : NNReal) ≠ 0 := by exact_mod_cast (dyadicSize_pos m).ne'
+    simp [ProbComp.intervalFailure, ENNReal.coe_div hD_nn]
+  rw [hfail, ← ENNReal.add_div, ← Nat.cast_add, Nat.add_sub_of_le (lt_dyadicSize m).le,
+    ENNReal.div_self hpos htop]
 
 /-- Exact harmonicity of `fisherYatesTarget` under one step `fyOneStep n`. -/
 private theorem fyOneStep_harmonic {n i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fin n))
@@ -584,63 +508,38 @@ private theorem fyOneStep_harmonic {n i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (
   rw [fyOneStep]
   by_cases hlt : i < n
   · simp only [hlt, ↓reduceIte, PMF.bind_map]
-    set m := n - i with hm_def
-    set D := 2 ^ (Nat.log 2 m + 1) with hD_def
+    set m := n - i
     have hm_pos : 0 < m := by omega
-    have hm_lt_D : m < D := Nat.lt_pow_succ_log_self (by norm_num) m
-    have hD_pos : 0 < D := lt_trans hm_pos hm_lt_D
-    have hD_ne0 : (D : ℝ≥0∞) ≠ 0 := by exact_mod_cast hD_pos.ne'
-    have hD_top : (D : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top D
-    have hD_cast : (2 : ℝ≥0∞) ^ (Nat.log 2 m + 1) = (D : ℝ≥0∞) := by simp [hD_def]
     ext τ
     rw [PMF.bind_apply]
-    have hsupp_sub : ∀ j : ℕ, j ∉ Finset.range (m + 1) →
-        ProbComp.eval (ProbComp.sampleBoundedIndex m) j *
-          target (if j < m then (i + 1, listSwap (permOfEquiv π) i (i + j))
-            else (i, permOfEquiv π)) τ = 0 := by
-      intro j hj
-      have hgt : m < j := by simp only [Finset.mem_range] at hj; omega
-      have hz : ProbComp.eval (ProbComp.sampleBoundedIndex m) j = 0 := by
-        rw [ProbComp.eval_sampleBoundedIndex, PMF.map_apply, tsum_fintype]
-        refine Finset.sum_eq_zero fun a _ => ?_
-        have : j ≠ min m a.val := by have := Nat.min_le_left m a.val; omega
-        simp [this]
-      rw [hz, zero_mul]
     simp only [Function.comp_def]
-    rw [tsum_eq_sum hsupp_sub, Finset.sum_range_succ]
-    simp only [lt_irrefl, ↓reduceIte, htarget i π hi, eval_sampleBoundedIndex_sentinel, hD_cast,
-      ← hD_def]
+    rw [tsum_sampleBoundedIndex_mul]
+    simp only [lt_irrefl, ↓reduceIte, htarget i π hi]
     have hsum_lt :
-        ∑ j ∈ Finset.range m,
-          ProbComp.eval (ProbComp.sampleBoundedIndex m) j *
+        (dyadicSize m : ℝ≥0∞)⁻¹ *
+          (∑ j ∈ Finset.range m,
             target (if j < m then (i + 1, listSwap (permOfEquiv π) i (i + j))
-              else (i, permOfEquiv π)) τ =
-        ((m : ℝ≥0∞) / (D : ℝ≥0∞)) * fisherYatesTarget n i π τ := by
+              else (i, permOfEquiv π)) τ) =
+        ((m : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞)) * fisherYatesTarget n i π τ := by
       have h1 :
           ∑ j ∈ Finset.range m,
-            ProbComp.eval (ProbComp.sampleBoundedIndex m) j *
-              target (if j < m then (i + 1, listSwap (permOfEquiv π) i (i + j))
-                else (i, permOfEquiv π)) τ =
-          ∑ j : Fin m, (D : ℝ≥0∞)⁻¹ *
+            target (if j < m then (i + 1, listSwap (permOfEquiv π) i (i + j))
+              else (i, permOfEquiv π)) τ =
+          ∑ j : Fin m,
             fisherYatesTarget n (i + 1) (π * Equiv.swap ⟨i, hlt⟩ ⟨i + j.val, by omega⟩) τ := by
         rw [← Fin.sum_univ_eq_sum_range]
         refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [j.isLt, ↓reduceIte, eval_sampleBoundedIndex_lt j.isLt, hD_cast]
-        congr 1
+        simp only [j.isLt, ↓reduceIte]
         have hsw := listSwap_permOfEquiv π ⟨i, hlt⟩ ⟨i + j.val, by omega⟩
         rw [hsw, htarget (i + 1) _ (by omega)]
       have : Nonempty (Fin (n - i)) := ⟨⟨0, by omega⟩⟩
-      rw [h1, ← Finset.mul_sum, fisherYatesTarget_of_lt hlt, PMF.bind_apply, tsum_fintype]
+      rw [h1, fisherYatesTarget_of_lt hlt, PMF.bind_apply, tsum_fintype]
       simp_rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
       have hm_inv : (m : ℝ≥0∞) * ((n - i : ℕ) : ℝ≥0∞)⁻¹ = 1 :=
         ENNReal.mul_inv_cancel (by exact_mod_cast hm_pos.ne') (ENNReal.natCast_ne_top m)
-      rw [← Finset.mul_sum, ENNReal.div_eq_inv_mul, mul_assoc (D : ℝ≥0∞)⁻¹,
+      rw [← Finset.mul_sum, ENNReal.div_eq_inv_mul, mul_assoc (dyadicSize m : ℝ≥0∞)⁻¹,
         ← mul_assoc (m : ℝ≥0∞), hm_inv, one_mul]
-    rw [hsum_lt, ← add_mul]
-    have hfrac : (m : ℝ≥0∞) / (D : ℝ≥0∞) + ((D - m : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞) = 1 := by
-      rw [← ENNReal.add_div, ← Nat.cast_add, Nat.add_sub_of_le hm_lt_D.le,
-        ENNReal.div_self hD_ne0 hD_top]
-    rw [hfrac, one_mul]
+    rw [hsum_lt, ← add_mul, div_dyadicSize_add_intervalFailure, one_mul]
   · simp only [hlt, ↓reduceIte, PMF.pure_bind]
     exact htarget i π hi
 
@@ -666,7 +565,7 @@ theorem fyBatch_harmonic {n i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fin n))
       have hcongr :
           (fyOneStep n (j, permOfEquiv σ)).bind (fun mid => (fyIter n k mid).bind target) =
           (fyOneStep n (j, permOfEquiv σ)).bind target := by
-        refine pmf_bind_congr_support _ _ _ fun mid hmid => ?_
+        refine PMF.bind_congr_on_support _ _ _ fun mid hmid => ?_
         obtain ⟨j', σ', hj', rfl⟩ := fyOneStep_support hj σ mid hmid
         rw [ih j' σ' hj', htarget j' σ' hj']
       rw [hcongr]
@@ -684,18 +583,7 @@ private theorem fyOneStep_pot_le (n : ℕ) (st : ℕ × List ℕ) :
   by_cases hlt : st.1 < n
   · simp only [hlt, ↓reduceIte]
     set m := n - st.1
-    set D := 2 ^ (Nat.log 2 m + 1) with hD_def
     have hm_pos : 0 < m := by omega
-    have hm_lt_D : m < D := Nat.lt_pow_succ_log_self (by norm_num) m
-    have hD_le_2m : D ≤ 2 * m := by
-      have hpow : 2 ^ Nat.log 2 m ≤ m := Nat.pow_log_le_self 2 hm_pos.ne'
-      dsimp only [D]
-      rw [pow_succ']
-      omega
-    have hD_pos : 0 < D := lt_trans hm_pos hm_lt_D
-    have hD_ne0 : (D : ℝ≥0∞) ≠ 0 := by exact_mod_cast hD_pos.ne'
-    have hD_top : (D : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top D
-    have hD_cast : (2 : ℝ≥0∞) ^ (Nat.log 2 m + 1) = (D : ℝ≥0∞) := by simp [hD_def]
     have htsum_map : ∑' st', ((ProbComp.eval (ProbComp.sampleBoundedIndex m)).map
           (fun j => if j < m then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st)) st' *
             fyPot n st'.1 =
@@ -707,20 +595,8 @@ private theorem fyOneStep_pot_le (n : ℕ) (st : ℕ × List ℕ) :
       rw [tsum_eq_single (if j < m then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st)
         (fun st' hst' => by simp [hst'])]
       simp
-    rw [htsum_map]
-    have hsupp : ∀ j : ℕ, j ∉ Finset.range (m + 1) →
-        ProbComp.eval (ProbComp.sampleBoundedIndex m) j *
-          fyPot n (if j < m then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st).1 = 0 := by
-      intro j hj
-      have hgt : m < j := by simp only [Finset.mem_range] at hj; omega
-      have hz : ProbComp.eval (ProbComp.sampleBoundedIndex m) j = 0 := by
-        rw [ProbComp.eval_sampleBoundedIndex, PMF.map_apply, tsum_fintype]
-        refine Finset.sum_eq_zero fun a _ => ?_
-        have : j ≠ min m a.val := by have := Nat.min_le_left m a.val; omega
-        simp [this]
-      rw [hz, zero_mul]
-    rw [tsum_eq_sum hsupp, Finset.sum_range_succ]
-    simp only [lt_irrefl, ↓reduceIte, eval_sampleBoundedIndex_sentinel, hD_cast, ← hD_def]
+    rw [htsum_map, tsum_sampleBoundedIndex_mul]
+    simp only [lt_irrefl, ↓reduceIte]
     have hnext_le : fyPot n (st.1 + 1) ≤ (2 : ℝ≥0∞)⁻¹ * fyPot n st.1 := by
       dsimp only [fyPot]
       simp only [hlt, ↓reduceIte]
@@ -730,59 +606,45 @@ private theorem fyOneStep_pot_le (n : ℕ) (st : ℕ × List ℕ) :
         rw [hsub, pow_succ', ← mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num),
           one_mul]
       · simp [hlt1]
-    have hsum_lt :
-        ∑ j ∈ Finset.range m,
-          ProbComp.eval (ProbComp.sampleBoundedIndex m) j *
-            fyPot n (if j < m then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st).1 ≤
-        ((m : ℝ≥0∞) / (D : ℝ≥0∞)) * ((2 : ℝ≥0∞)⁻¹ * fyPot n st.1) := by
-      have hterm :
-          ∑ j ∈ Finset.range m,
-            ProbComp.eval (ProbComp.sampleBoundedIndex m) j *
-              fyPot n (if j < m then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st).1 =
-          ((m : ℝ≥0∞) / (D : ℝ≥0∞)) * fyPot n (st.1 + 1) := by
-        have h1 : ∀ j ∈ Finset.range m,
-            ProbComp.eval (ProbComp.sampleBoundedIndex m) j *
-              fyPot n (if j < m then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st).1 =
-            (D : ℝ≥0∞)⁻¹ * fyPot n (st.1 + 1) := by
-          intro j hj
-          have hjm : j < m := Finset.mem_range.mp hj
-          simp [hjm, eval_sampleBoundedIndex_lt hjm, hD_cast]
-        rw [Finset.sum_congr rfl h1, Finset.sum_const, Finset.card_range, nsmul_eq_mul,
-          ← mul_assoc, ENNReal.div_eq_inv_mul, mul_comm (m : ℝ≥0∞)]
-      rw [hterm]
-      exact mul_le_mul_of_nonneg_left hnext_le zero_le
-    calc _ ≤ ((m : ℝ≥0∞) / (D : ℝ≥0∞)) * ((2 : ℝ≥0∞)⁻¹ * fyPot n st.1) +
-              (((D - m : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞)) * fyPot n st.1 :=
-            add_le_add hsum_lt le_rfl
-      _ = (((m : ℝ≥0∞) / (D : ℝ≥0∞)) * (2 : ℝ≥0∞)⁻¹ +
-            (((D - m : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞))) * fyPot n st.1 := by ring
-      _ ≤ (3 / 4 : ℝ≥0∞) * fyPot n st.1 := by
-            refine mul_le_mul_of_nonneg_right ?_ zero_le
-            have hnat : 4 * (m + 2 * (D - m)) ≤ 3 * (2 * D) := by omega
-            have hR : ((4 * (m + 2 * (D - m)) : ℕ) : ℝ≥0∞) ≤ ((3 * (2 * D) : ℕ) : ℝ≥0∞) := by
-              exact_mod_cast hnat
-            have hlhs : ((m : ℝ≥0∞) / (D : ℝ≥0∞)) * (2 : ℝ≥0∞)⁻¹ +
-                (((D - m : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞)) =
-                ((m + 2 * (D - m) : ℕ) : ℝ≥0∞) / ((2 * D : ℕ) : ℝ≥0∞) := by
-              rw [ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul,
-                Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_mul, Nat.cast_ofNat,
-                ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
-              have hcancel : (2 : ℝ≥0∞)⁻¹ * 2 = 1 :=
-                ENNReal.inv_mul_cancel (by norm_num) (by norm_num)
-              calc (D : ℝ≥0∞)⁻¹ * m * 2⁻¹ + (D : ℝ≥0∞)⁻¹ * ((D - m : ℕ) : ℝ≥0∞)
-                  = (D : ℝ≥0∞)⁻¹ * m * 2⁻¹ +
-                      (D : ℝ≥0∞)⁻¹ * ((2 : ℝ≥0∞)⁻¹ * 2 * ((D - m : ℕ) : ℝ≥0∞)) := by
-                    rw [hcancel, one_mul]
-                _ = 2⁻¹ * (D : ℝ≥0∞)⁻¹ * (m + 2 * ((D - m : ℕ) : ℝ≥0∞)) := by ring
-            have h2D_ne0 : ((2 * D : ℕ) : ℝ≥0∞) ≠ 0 := by exact_mod_cast (show 2 * D ≠ 0 by omega)
-            rw [hlhs, ENNReal.div_le_iff_le_mul (Or.inl h2D_ne0)
-              (Or.inl (ENNReal.natCast_ne_top _)),
-              show (3 / 4 : ℝ≥0∞) * ((2 * D : ℕ) : ℝ≥0∞) =
-                ((3 * (2 * D) : ℕ) : ℝ≥0∞) / (4 : ℝ≥0∞) by
-                rw [ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul]; push_cast; ring,
-              ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-              mul_comm _ (4 : ℝ≥0∞)]
-            simpa [Nat.cast_mul] using hR
+    have hsum_eq :
+        (dyadicSize m : ℝ≥0∞)⁻¹ *
+          (∑ j ∈ Finset.range m,
+            fyPot n (if j < m then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st).1) =
+        ((m : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞)) * fyPot n (st.1 + 1) := by
+      have h1 : ∀ j ∈ Finset.range m,
+          fyPot n (if j < m then (st.1 + 1, listSwap st.2 st.1 (st.1 + j)) else st).1 =
+            fyPot n (st.1 + 1) := fun j hj => by simp [Finset.mem_range.mp hj]
+      rw [Finset.sum_congr rfl h1, Finset.sum_const, Finset.card_range, nsmul_eq_mul,
+        ← mul_assoc, ENNReal.div_eq_inv_mul]
+    have hhalf_add : (2 : ℝ≥0∞)⁻¹ + (2 : ℝ≥0∞)⁻¹ = 1 := by
+      rw [← two_mul, ENNReal.mul_inv_cancel (by norm_num) (by norm_num)]
+    have hfail_le : (ProbComp.intervalFailure m : ℝ≥0∞) ≤ (2 : ℝ≥0∞)⁻¹ := by
+      simpa [one_div] using ENNReal.coe_le_coe.mpr (ProbComp.intervalFailure_le_half hm_pos)
+    have hcoeff :
+        ((m : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞)) * (2 : ℝ≥0∞)⁻¹ +
+          (ProbComp.intervalFailure m : ℝ≥0∞) ≤ 3 / 4 := by
+      calc ((m : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞)) * (2 : ℝ≥0∞)⁻¹ +
+              (ProbComp.intervalFailure m : ℝ≥0∞)
+          = ((m : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞) + (ProbComp.intervalFailure m : ℝ≥0∞)) *
+              (2 : ℝ≥0∞)⁻¹ + (ProbComp.intervalFailure m : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ := by
+            rw [add_mul, add_assoc, ← mul_add, hhalf_add, mul_one]
+        _ = (2 : ℝ≥0∞)⁻¹ + (ProbComp.intervalFailure m : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ := by
+            rw [div_dyadicSize_add_intervalFailure, one_mul]
+        _ ≤ (2 : ℝ≥0∞)⁻¹ + (2 : ℝ≥0∞)⁻¹ * (2 : ℝ≥0∞)⁻¹ :=
+            add_le_add_right (mul_le_mul_of_nonneg_right hfail_le zero_le) _
+        _ = 3 / 4 := by
+            rw [show (3 / 4 : ℝ≥0∞) = (2 + 1) * (4 : ℝ≥0∞)⁻¹ by
+              rw [ENNReal.div_eq_inv_mul, mul_comm]; norm_num,
+              add_mul, one_mul, show (4 : ℝ≥0∞) = 2 * 2 by norm_num,
+              ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
+              ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
+    rw [hsum_eq]
+    calc _ ≤ ((m : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞)) * ((2 : ℝ≥0∞)⁻¹ * fyPot n st.1) +
+              (ProbComp.intervalFailure m : ℝ≥0∞) * fyPot n st.1 :=
+            add_le_add (mul_le_mul_of_nonneg_left hnext_le zero_le) le_rfl
+      _ = (((m : ℝ≥0∞) / (dyadicSize m : ℝ≥0∞)) * (2 : ℝ≥0∞)⁻¹ +
+            (ProbComp.intervalFailure m : ℝ≥0∞)) * fyPot n st.1 := by ring
+      _ ≤ (3 / 4 : ℝ≥0∞) * fyPot n st.1 := mul_le_mul_of_nonneg_right hcoeff zero_le
   · simp only [hlt, ↓reduceIte]
     rw [tsum_eq_single st (fun st' h => by simp [PMF.pure_apply, h])]
     simp [fyPot, hlt]
@@ -1147,4 +1009,4 @@ theorem isPPTOn_fyBatch :
     dsimp only [fyBatch]
   exact hfy_eq ▸ hseed
 
-end Cslib.Computability.Sampling
+end Cslib.Probability
