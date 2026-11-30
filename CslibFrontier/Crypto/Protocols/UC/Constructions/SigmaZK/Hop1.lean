@@ -21,8 +21,9 @@ Internal proof machinery for `CslibFrontier/Crypto/Protocols/UC/Constructions/Si
 * Protocol-independent one-shot bounds on `ProbOracleComp.runWith`: subsingleton outer-measure cap
   `toOuterMeasure_subsingleton_le`, one-shot approximate state simulation
   `closeTo_runWith_oneShot`, and query-count-independent bad-event bound `oneShotBad_le`.
-* Consistency invariant `fcomValid` on `ValComState`, preserved by `valComStepInput`,
-  `valComStepRouted`, and `valComApplyOpen` (with private `fcomRecDel`/`fcomChallenge` plumbing).
+* Consistency invariant `fcomValid` on `ValComState`, preserved by `ValComState.stepInput`,
+  `ValComState.stepRouted`, and `ValComState.applyOpen` (with private
+  `fcomRecDel`/`fcomChallenge` plumbing).
 * Shared Hop 1 (`Real → RealNorm`, exact `0` error): pre-commits the Sigma response using the
   committed challenge stored inside `fcomVal`, yielding `runWith_real_eq_realNorm`.
 
@@ -243,54 +244,55 @@ commitment is opened and the commit receipt is delivered. -/
   | .idle => True
   | .active _ ph => ph.openDelivered = true → ph.opened = true ∧ ph.recDelivered = true
 
-/-- `valComApplyOpen` preserves `fcomValid`. -/
-theorem fcomValid_valComApplyOpen {E : Type} {fc : ValComState E} (h : fcomValid fc) :
-    fcomValid (valComApplyOpen fc) := by
+/-- `ValComState.applyOpen` preserves `fcomValid`. -/
+theorem fcomValid_applyOpen {E : Type} {fc : ValComState E} (h : fcomValid fc) :
+    fcomValid (ValComState.applyOpen fc) := by
   cases fc with
   | idle => trivial
   | active e ph =>
-    simp only [valComApplyOpen, fcomValid] at h ⊢
+    simp only [ValComState.applyOpen, fcomValid] at h ⊢
     intro hop; exact ⟨trivial, (h hop).2⟩
 
-/-- `valComStepInput` preserves `fcomValid`. -/
-theorem fcomValid_valComStepInput {E : Type} (sender i : Fin 2) (cx : ValComInput E)
-    {fc : ValComState E} (h : fcomValid fc) : fcomValid (valComStepInput sender i cx fc).2 := by
-  dsimp only [valComStepInput]
+/-- `ValComState.stepInput` preserves `fcomValid`. -/
+theorem fcomValid_stepInput {E : Type} (sender i : Fin 2) (cx : ValComInput E)
+    {fc : ValComState E} (h : fcomValid fc) :
+    fcomValid (ValComState.stepInput sender i cx fc).2 := by
+  dsimp only [ValComState.stepInput]
   split_ifs
   · cases cx with
     | commit v => cases fc <;> [simp [ValComState.committed, fcomValid]; exact h]
-    | openCom => exact fcomValid_valComApplyOpen h
+    | openCom => exact fcomValid_applyOpen h
     | query => exact h
   · cases cx <;> exact h
 
-private theorem fcomValid_valComStepBackdoor {E : Type} (bq : CommitmentBackdoor)
-    {fc : ValComState E} (h : fcomValid fc) : fcomValid (valComStepBackdoor bq fc).2 := by
+private theorem fcomValid_stepBackdoor {E : Type} (bq : CommitmentBackdoor)
+    {fc : ValComState E} (h : fcomValid fc) : fcomValid (ValComState.stepBackdoor bq fc).2 := by
   cases fc with
-  | idle => cases bq <;> simp [valComStepBackdoor, valComApplyDeliverCommit,
-      valComApplyDeliverOpen, fcomValid]
+  | idle => cases bq <;> simp [ValComState.stepBackdoor, ValComState.applyDeliverCommit,
+      ValComState.applyDeliverOpen, fcomValid]
   | active e ph =>
     cases bq with
     | query => exact h
     | deliverCommit =>
-      simp only [valComStepBackdoor, valComApplyDeliverCommit, fcomValid] at h ⊢
+      simp only [ValComState.stepBackdoor, ValComState.applyDeliverCommit, fcomValid] at h ⊢
       intro hop; exact ⟨(h hop).1, trivial⟩
     | deliverOpen =>
-      simp only [valComStepBackdoor, valComApplyDeliverOpen]
+      simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen]
       by_cases hbo : (ph.opened && ph.recDelivered) = true
       · simp only [hbo, ↓reduceIte, fcomValid]
         intro _; exact Bool.and_eq_true _ _ |>.mp hbo
       · simp only [hbo, Bool.false_eq_true, ↓reduceIte]; exact h
 
-/-- `valComStepRouted` preserves `fcomValid`. -/
-theorem fcomValid_valComStepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
+/-- `ValComState.stepRouted` preserves `fcomValid`. -/
+theorem fcomValid_stepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
     (rq : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor) {fc : ValComState E}
-    (h : fcomValid fc) : fcomValid (valComStepRouted sender C rq fc).2 := by
+    (h : fcomValid fc) : fcomValid (ValComState.stepRouted sender C rq fc).2 := by
   rcases rq with ⟨i, cx⟩ | bq
-  · dsimp only [valComStepRouted]
+  · dsimp only [ValComState.stepRouted]
     split_ifs
-    · exact fcomValid_valComStepInput sender i cx h
+    · exact fcomValid_stepInput sender i cx h
     · exact h
-  · exact fcomValid_valComStepBackdoor bq h
+  · exact fcomValid_stepBackdoor bq h
 
 /-- Exhaustive dichotomy for `Fin 2`. -/
 theorem fin2_eq (i : Fin 2) : i = 0 ∨ i = 1 := by
@@ -384,7 +386,7 @@ delivered its opening. -/
     if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), s)
     else match v with
       | .idle => (cfg.sampleChallenge κ).eval.map fun e =>
-          (.inr (.inl .ack), ((p, .committed e), (valComStepInput 1 1 (.commit e) fc).2))
+          (.inr (.inl .ack), ((p, .committed e), (ValComState.stepInput 1 1 (.commit e) fc).2))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl .readCommit)) =>
     if (0 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.commitMsg none)), s)
@@ -395,10 +397,10 @@ delivered its opening. -/
     else match v with
       | .committed e =>
         if (0 : Fin 2) ∈ C then
-          PMF.pure (.inr (.inl .ack), ((p, .opened e x t), valComApplyOpen fc))
+          PMF.pure (.inr (.inl .ack), ((p, .opened e x t), ValComState.applyOpen fc))
         else (ensureProverCommitNormPMF cfg κ p fc).map fun mp =>
           if mp.1 = some (x, t) then
-            (.inr (.inl .ack), ((mp.2, .opened e x t), valComApplyOpen fc))
+            (.inr (.inl .ack), ((mp.2, .opened e x t), ValComState.applyOpen fc))
           else (.inr (.inl .ack), ((mp.2, .committed e), fc))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl .readResp)) =>
@@ -419,7 +421,7 @@ delivered its opening. -/
           else PMF.pure (.inr (.inl .ack), ((mp.2, .opened e x t), fc))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inr rq)) =>
-    let res := valComStepRouted 1 C rq fc
+    let res := ValComState.stepRouted 1 C rq fc
     PMF.pure (.inr (.inr res.1), ((p, v), res.2))
 
 end
@@ -432,75 +434,80 @@ private def fcomChallenge {E : Type} (e₀ : E) : ValComState E → E
   | .idle => e₀
   | .active e _ => e
 
-private theorem fcomRecDel_valComApplyOpen {E : Type} {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomRecDel (valComApplyOpen fc) := by
-  cases fc <;> simp_all [valComApplyOpen, fcomRecDel]
+private theorem fcomRecDel_applyOpen {E : Type} {fc : ValComState E} (h : fcomRecDel fc) :
+    fcomRecDel (ValComState.applyOpen fc) := by
+  cases fc <;> simp_all [ValComState.applyOpen, fcomRecDel]
 
-private theorem fcomRecDel_valComStepInput {E : Type} (sender i : Fin 2) (cx : ValComInput E)
-    {fc : ValComState E} (h : fcomRecDel fc) : fcomRecDel (valComStepInput sender i cx fc).2 := by
-  dsimp only [valComStepInput]
+private theorem fcomRecDel_stepInput {E : Type} (sender i : Fin 2) (cx : ValComInput E)
+    {fc : ValComState E} (h : fcomRecDel fc) :
+    fcomRecDel (ValComState.stepInput sender i cx fc).2 := by
+  dsimp only [ValComState.stepInput]
   split_ifs
   · cases cx with
     | commit _ => cases fc <;> [exact h.elim; exact h]
-    | openCom => exact fcomRecDel_valComApplyOpen h
+    | openCom => exact fcomRecDel_applyOpen h
     | query => exact h
   · cases cx <;> exact h
 
-private theorem fcomRecDel_valComStepBackdoor {E : Type} (bq : CommitmentBackdoor)
-    {fc : ValComState E} (h : fcomRecDel fc) : fcomRecDel (valComStepBackdoor bq fc).2 := by
+private theorem fcomRecDel_stepBackdoor {E : Type} (bq : CommitmentBackdoor)
+    {fc : ValComState E} (h : fcomRecDel fc) : fcomRecDel (ValComState.stepBackdoor bq fc).2 := by
   cases fc with
   | idle => exact h.elim
   | active _ _ =>
     cases bq with
     | query => exact h
     | deliverCommit => rfl
-    | deliverOpen => simp only [valComStepBackdoor, valComApplyDeliverOpen]; split_ifs <;> exact h
+    | deliverOpen =>
+      simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen]
+      split_ifs <;> exact h
 
-private theorem fcomRecDel_valComStepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
+private theorem fcomRecDel_stepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
     (rq : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor) {fc : ValComState E}
-    (h : fcomRecDel fc) : fcomRecDel (valComStepRouted sender C rq fc).2 := by
+    (h : fcomRecDel fc) : fcomRecDel (ValComState.stepRouted sender C rq fc).2 := by
   rcases rq with ⟨i, cx⟩ | bq
-  · dsimp only [valComStepRouted]
+  · dsimp only [ValComState.stepRouted]
     split_ifs
-    · exact fcomRecDel_valComStepInput sender i cx h
+    · exact fcomRecDel_stepInput sender i cx h
     · exact h
-  · exact fcomRecDel_valComStepBackdoor bq h
+  · exact fcomRecDel_stepBackdoor bq h
 
-private theorem fcomChallenge_valComApplyOpen {E : Type} (e₀ : E) {fc : ValComState E}
-    (h : fcomRecDel fc) : fcomChallenge e₀ (valComApplyOpen fc) = fcomChallenge e₀ fc := by
-  cases fc <;> simp_all [valComApplyOpen, fcomRecDel, fcomChallenge]
+private theorem fcomChallenge_applyOpen {E : Type} (e₀ : E) {fc : ValComState E}
+    (h : fcomRecDel fc) : fcomChallenge e₀ (ValComState.applyOpen fc) = fcomChallenge e₀ fc := by
+  cases fc <;> simp_all [ValComState.applyOpen, fcomRecDel, fcomChallenge]
 
-private theorem fcomChallenge_valComStepInput {E : Type} (e₀ : E) (sender i : Fin 2)
+private theorem fcomChallenge_stepInput {E : Type} (e₀ : E) (sender i : Fin 2)
     (cx : ValComInput E) {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomChallenge e₀ (valComStepInput sender i cx fc).2 = fcomChallenge e₀ fc := by
-  dsimp only [valComStepInput]
+    fcomChallenge e₀ (ValComState.stepInput sender i cx fc).2 = fcomChallenge e₀ fc := by
+  dsimp only [ValComState.stepInput]
   split_ifs
   · cases cx with
     | commit _ => cases fc <;> [exact h.elim; rfl]
-    | openCom => exact fcomChallenge_valComApplyOpen e₀ h
+    | openCom => exact fcomChallenge_applyOpen e₀ h
     | query => rfl
   · cases cx <;> rfl
 
-private theorem fcomChallenge_valComStepBackdoor {E : Type} (e₀ : E) (bq : CommitmentBackdoor)
+private theorem fcomChallenge_stepBackdoor {E : Type} (e₀ : E) (bq : CommitmentBackdoor)
     {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomChallenge e₀ (valComStepBackdoor bq fc).2 = fcomChallenge e₀ fc := by
+    fcomChallenge e₀ (ValComState.stepBackdoor bq fc).2 = fcomChallenge e₀ fc := by
   cases fc with
   | idle => exact h.elim
   | active _ _ =>
     cases bq with
     | query | deliverCommit => rfl
-    | deliverOpen => simp only [valComStepBackdoor, valComApplyDeliverOpen]; split_ifs <;> rfl
+    | deliverOpen =>
+      simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen]
+      split_ifs <;> rfl
 
-private theorem fcomChallenge_valComStepRouted {E : Type} (e₀ : E) (sender : Fin 2)
+private theorem fcomChallenge_stepRouted {E : Type} (e₀ : E) (sender : Fin 2)
     (C : Finset (Fin 2)) (rq : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
     {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomChallenge e₀ (valComStepRouted sender C rq fc).2 = fcomChallenge e₀ fc := by
+    fcomChallenge e₀ (ValComState.stepRouted sender C rq fc).2 = fcomChallenge e₀ fc := by
   rcases rq with ⟨i, cx⟩ | bq
-  · dsimp only [valComStepRouted]
+  · dsimp only [ValComState.stepRouted]
     split_ifs
-    · exact fcomChallenge_valComStepInput e₀ sender i cx h
+    · exact fcomChallenge_stepInput e₀ sender i cx h
     · rfl
-  · exact fcomChallenge_valComStepBackdoor e₀ bq h
+  · exact fcomChallenge_stepBackdoor e₀ bq h
 
 variable {W X T E Z : Type} (cfg : SigmaZKParams W X T E Z)
 
@@ -543,7 +550,7 @@ private theorem ensureProverCommitPMF_norm (κ : ℕ) (e₀ : E)
   | ready x w =>
     cases fc with
     | idle =>
-      simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver, valComReceiverView]
+      simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver, ValComState.receiverView]
     | active e ph =>
       rcases ph with ⟨op, recDel, openDel⟩
       cases recDel
@@ -552,10 +559,12 @@ private theorem ensureProverCommitPMF_norm (κ : ℕ) (e₀ : E)
           | false => rfl
           | true => exact (Bool.false_ne_true (hfc rfl).2).elim
         subst hop
-        simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver, valComReceiverView]
+        simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver,
+          ValComState.receiverView]
       · cases openDel <;>
-          simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver, valComReceiverView,
-            PMF.map_comp, Function.comp_def, SigmaProtocol.transcript, hcom w x, fcomChallenge]
+          simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver,
+            ValComState.receiverView, PMF.map_comp, Function.comp_def, SigmaProtocol.transcript,
+            hcom w x, fcomChallenge]
 
 private theorem ensureProverCommitPMF_support_inv (κ : ℕ)
     {p : ZKProverState W X T (cfg.proto κ).State Z} {fc : ValComState E}
@@ -575,18 +584,18 @@ private theorem ensureProverCommitPMF_support_inv (κ : ℕ)
     simp only [ensureProverCommitPMF] at hmem
     cases fc with
     | idle =>
-      simp only [valComReceiverView, PMF.mem_support_pure_iff] at hmem
+      simp only [ValComState.receiverView, PMF.mem_support_pure_iff] at hmem
       subst hmem; trivial
     | active e ph =>
       cases hop : ph.openDelivered <;> cases hrec : ph.recDelivered
-      · simp only [valComReceiverView, hop, hrec, Bool.false_eq_true, ↓reduceIte,
+      · simp only [ValComState.receiverView, hop, hrec, Bool.false_eq_true, ↓reduceIte,
           PMF.mem_support_pure_iff] at hmem
         subst hmem; trivial
-      · simp only [valComReceiverView, hop, hrec, Bool.false_eq_true, ↓reduceIte,
+      · simp only [ValComState.receiverView, hop, hrec, Bool.false_eq_true, ↓reduceIte,
           PMF.mem_support_map_iff] at hmem
         rcases hmem with ⟨ts, _, rfl⟩; exact hrec
       · exact (Bool.false_ne_true (hrec ▸ (hfc hop).2)).elim
-      · simp only [valComReceiverView, hop, ↓reduceIte, PMF.mem_support_map_iff] at hmem
+      · simp only [ValComState.receiverView, hop, ↓reduceIte, PMF.mem_support_map_iff] at hmem
         rcases hmem with ⟨ts, _, rfl⟩; exact hrec
 
 private theorem ensureProverRespVal_norm (κ : ℕ) (e₀ : E)
@@ -599,13 +608,13 @@ private theorem ensureProverRespVal_norm (κ : ℕ) (e₀ : E)
   | sentCommit x w t st =>
     cases fc with
     | idle =>
-      simp [ensureProverRespVal, ensureProverRespNormVal, normProver, valComReceiverView]
+      simp [ensureProverRespVal, ensureProverRespNormVal, normProver, ValComState.receiverView]
     | active e ph =>
       cases hop : ph.openDelivered
       · cases hrec : ph.recDelivered <;>
-          simp [ensureProverRespVal, ensureProverRespNormVal, normProver, valComReceiverView,
+          simp [ensureProverRespVal, ensureProverRespNormVal, normProver, ValComState.receiverView,
             hop, hrec]
-      · simp [ensureProverRespVal, ensureProverRespNormVal, normProver, valComReceiverView,
+      · simp [ensureProverRespVal, ensureProverRespNormVal, normProver, ValComState.receiverView,
           hop, fcomChallenge]
 
 private theorem ensureProverRespVal_norm_fst (κ : ℕ) (e₀ : E)
@@ -630,7 +639,7 @@ private theorem ensureProverRespVal_inv (κ : ℕ)
   | idle | ready _ _ | sentResp _ _ _ => trivial
   | sentCommit _ _ _ _ =>
     simp only [ensureProverRespVal]
-    cases valComReceiverView fc <;> try exact hp
+    cases ValComState.receiverView fc <;> try exact hp
     rename_i rv; cases rv <;> [exact hp; trivial]
 
 /-- Shared Hop 1 (`Real → RealNorm`): for every static corruption set `C` and any fallback
@@ -689,13 +698,13 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
           · refine ⟨fun x hx => ?_, ?_⟩
             · rw [PMF.mem_support_map_iff] at hx
               rcases hx with ⟨e, _, rfl⟩
-              refine ⟨fcomValid_valComStepInput 1 1 (.commit e) hfc, ?_⟩
+              refine ⟨fcomValid_stepInput 1 1 (.commit e) hfc, ?_⟩
               cases p <;> try trivial
-              exact fcomRecDel_valComStepInput 1 1 (.commit e) hp
+              exact fcomRecDel_stepInput 1 1 (.commit e) hp
             · simp only [PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
               congr 1; funext e
               have hnp := normProver_of_eq_fcomChallenge cfg κ e₀ hp
-                (fun hr => fcomChallenge_valComStepInput e₀ 1 1 (.commit e) hr)
+                (fun hr => fcomChallenge_stepInput e₀ 1 1 (.commit e) hr)
               simp only [normRealState, hnp]
           all_goals exact ⟨fun _ hx => by
             rw [PMF.mem_support_pure_iff] at hx; subst hx; exact ⟨hfc, hp⟩,
@@ -725,11 +734,11 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
             · simp only [h0, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
               refine ⟨fun _ hx => ?_, ?_⟩
               · subst hx
-                refine ⟨fcomValid_valComApplyOpen hfc, ?_⟩
+                refine ⟨fcomValid_applyOpen hfc, ?_⟩
                 cases p <;> try trivial
-                exact fcomRecDel_valComApplyOpen hp
+                exact fcomRecDel_applyOpen hp
               · have hnp := normProver_of_eq_fcomChallenge cfg κ e₀ hp
-                  (fun hr => fcomChallenge_valComApplyOpen e₀ hr)
+                  (fun hr => fcomChallenge_applyOpen e₀ hr)
                 simp only [Prod.map_apply, id_eq, normRealState, hnp]
             · simp only [h0, ↓reduceIte]
               refine ⟨fun y hy => ?_, ?_⟩
@@ -737,8 +746,8 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
                 rcases hy with ⟨mp, hmp, rfl⟩
                 have hmp' := ensureProverCommitPMF_support_inv cfg κ hfc hp hmp
                 split_ifs
-                · refine ⟨fcomValid_valComApplyOpen hfc, ?_⟩
-                  cases hmp2 : mp.2 <;> simp_all [fcomRecDel_valComApplyOpen]
+                · refine ⟨fcomValid_applyOpen hfc, ?_⟩
+                  cases hmp2 : mp.2 <;> simp_all [fcomRecDel_applyOpen]
                 · exact ⟨hfc, hmp'⟩
               · rw [← ensureProverCommitPMF_norm cfg κ e₀ hcom p hfc]
                 rw [PMF.map_comp, PMF.map_comp]
@@ -746,7 +755,7 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
                 intro ⟨mo, p'⟩ hmp
                 have hmp' := ensureProverCommitPMF_support_inv cfg κ hfc hp hmp
                 have hnp := normProver_of_eq_fcomChallenge cfg κ e₀ hmp'
-                  (fun hr => fcomChallenge_valComApplyOpen e₀ hr)
+                  (fun hr => fcomChallenge_applyOpen e₀ hr)
                 dsimp only [Function.comp_def, Prod.map_apply, id_eq]
                 split_ifs <;> simp [normRealState, hnp]
           | idle | opened _ _ _ | done _ =>
@@ -788,11 +797,11 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
       simp only [PMF.mem_support_pure_iff, PMF.pure_map]
       refine ⟨fun _ hx => ?_, ?_⟩
       · subst hx
-        refine ⟨fcomValid_valComStepRouted 1 C rq hfc, ?_⟩
+        refine ⟨fcomValid_stepRouted 1 C rq hfc, ?_⟩
         cases p <;> try trivial
-        exact fcomRecDel_valComStepRouted 1 C rq hp
+        exact fcomRecDel_stepRouted 1 C rq hp
       · have hnp := normProver_of_eq_fcomChallenge cfg κ e₀ hp
-          (fun hr => fcomChallenge_valComStepRouted e₀ 1 C rq hr)
+          (fun hr => fcomChallenge_stepRouted e₀ 1 C rq hr)
         simp only [Prod.map_apply, id_eq, normRealState, hnp]
   have hmap := ProbOracleComp.runWith_map_state_of_invariant
     (oracle := realStep cfg κ C) (oracle' := realNormStep cfg κ C)

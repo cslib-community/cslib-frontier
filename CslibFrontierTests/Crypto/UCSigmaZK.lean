@@ -13,11 +13,15 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 We exercise concrete instantiations of `fzkMembership`, `fcomVal`, and `sigmaZKProtocol`:
 
-1. **Ideal functionality `fzkMembership` unit tests** on a non-trivial relation
-   `testRel : Bool → Fin 3 → Prop` (`w = true ∧ x = 1`) where `1` is in the language and `0` is
-   not: verifying honest-prover acceptance of a valid `(x, w)` pair, honest-prover rejection of an
-   invalid witness, and corrupted-prover acceptance iff `∃ w, testRel w x`, plus end-to-end
-   `fzkMembership` UC execution tests.
+1. **Ideal functionality `fzkMembership` and `fcomVal` unit/delivery-order tests** on a non-trivial
+   relation `testRel : Bool → Fin 3 → Prop` (`w = true ∧ x = 1`) where `1` is in the language and
+   `0` is not (honest-prover acceptance/rejection, corrupted-prover membership test, end-to-end
+   `fzkMembership` execution), plus `fcomValReceiptOrderEnv` verifying the receipt-before-open
+   delivery order on both `fcomVal 1 (ZMod 7)` (`eval_exec_fcomVal_zmod7_receiptBeforeOpen`) and
+   its bit-commitment specialization `fcom = fcomVal 0 Bool` (`eval_exec_fcom_receiptBeforeOpen`):
+   premature `deliverOpen` before `deliverCommit` leaves the state unchanged (`none`),
+   `deliverCommit` releases `some .receipt`, and subsequent `deliverOpen` releases
+   `some (.opened v)`.
 2. **Concrete Schnorr instantiation over `ZMod 7`**: explicit `ProbComp` commit sampler
    `schnorr7Commit` and HVZK simulator `schnorr7Sim` in `do`-notation, yielding:
    * concrete `RealizesWithin` with advantage at most `(7 : ℝ≥0)⁻¹` (matching the uniform
@@ -117,6 +121,52 @@ theorem eval_exec_fzkMembership_invalid (κ : ℕ) (z : List Bool) :
   rw [exec_dummyAdversary]
   simp [Machine.run, Machine.link, fzkMembershipHonestEnv, IdealFunctionality.toProtocol,
     fzkMembership, testRel, corruptRouter, StateT.run, stateT_run_map]
+
+/-- Environment exercising the receipt-before-open delivery order on `fcomVal sender E`:
+committer `sender` commits `v` and immediately opens; the adversary sends a premature `deliverOpen`
+before `deliverCommit` (receiver `recv` still reads `none`), then sends `deliverCommit` (receiver
+reads `some .receipt`), then sends `deliverOpen` (receiver reads `some (.opened v)`). -/
+def fcomValReceiptOrderEnv {E : Type} [DecidableEq E] (sender recv : Fin 2) (v : E) :
+    Environment 2 (ValComInput E) (ValComOutput E)
+      (RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
+      (RoutedNetR (ValComOutput E) (Option (ValComOutput E))) :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (Sum.inl (sender, ValComInput.commit v))
+    let _ ← ProbOracleComp.query (Sum.inl (sender, ValComInput.openCom))
+    let _ ← ProbOracleComp.query (Sum.inr (Sum.inr CommitmentBackdoor.deliverOpen))
+    let rPremature ← ProbOracleComp.query (Sum.inl (recv, ValComInput.query))
+    let _ ← ProbOracleComp.query (Sum.inr (Sum.inr CommitmentBackdoor.deliverCommit))
+    let rReceipt ← ProbOracleComp.query (Sum.inl (recv, ValComInput.query))
+    let _ ← ProbOracleComp.query (Sum.inr (Sum.inr CommitmentBackdoor.deliverOpen))
+    let rOpened ← ProbOracleComp.query (Sum.inl (recv, ValComInput.query))
+    return decide (rPremature = none ∧ rReceipt = some .receipt ∧ rOpened = some (.opened v))
+
+/-- Premature `deliverOpen` leaves `fcomVal sender E` unchanged until `deliverCommit` is sent,
+after which `deliverOpen` releases `some (.opened v)` to receiver `recv`. -/
+theorem eval_exec_fcomVal_receiptBeforeOpen {E : Type} [DecidableEq E]
+    (sender recv : Fin 2) (hne : recv ≠ sender) (v : E) (κ : ℕ) (z : List Bool) :
+    (exec (fcomVal sender E).toProtocol (dummyAdversary 2 _ _) ∅
+      (fcomValReceiptOrderEnv sender recv v) κ z).eval = PMF.pure true := by
+  rw [exec_dummyAdversary]
+  simp [Machine.run, Machine.link, fcomValReceiptOrderEnv, IdealFunctionality.toProtocol,
+    fcomVal, ValComState.stepInput, ValComState.stepBackdoor, ValComState.committed,
+    ValComState.applyOpen, ValComState.applyDeliverCommit, ValComState.applyDeliverOpen,
+    ValComState.receiverView, corruptRouter, hne, StateT.run, stateT_run_map]
+
+/-- Concrete receipt-before-open check for `fcomVal 1 (ZMod 7)` (challenge commitment in
+`sigmaZKProtocol`). -/
+theorem eval_exec_fcomVal_zmod7_receiptBeforeOpen (v : ZMod 7) (κ : ℕ) (z : List Bool) :
+    (exec (fcomVal 1 (ZMod 7)).toProtocol (dummyAdversary 2 _ _) ∅
+      (fcomValReceiptOrderEnv 1 0 v) κ z).eval = PMF.pure true :=
+  eval_exec_fcomVal_receiptBeforeOpen 1 0 (by decide) v κ z
+
+/-- Specializing `fcomVal` to `sender = 0` and `E = Bool` (`fcom`) obeys the exact same
+receipt-before-open delivery order: premature `deliverOpen` leaves the state unchanged until
+`deliverCommit` is delivered. -/
+theorem eval_exec_fcom_receiptBeforeOpen (b : Bool) (κ : ℕ) (z : List Bool) :
+    (exec fcom.toProtocol (dummyAdversary 2 _ _) ∅
+      (fcomValReceiptOrderEnv 0 1 b) κ z).eval = PMF.pure true :=
+  eval_exec_fcomVal_receiptBeforeOpen 0 1 (by decide) b κ z
 
 /-! ### 2. Concrete Schnorr Sigma protocol over `ZMod 7` -/
 
@@ -267,10 +317,10 @@ theorem eval_exec_honestRunEnv_schnorr7 (κ : ℕ) (z : List Bool) :
   rw [SigmaZKInternal.exec_real_eq_runWith]
   simp [honestRunEnv, SigmaZKInternal.realStep, SigmaZKInternal.ensureProverCommitPMF,
     SigmaZKInternal.ensureProverRespVal, constParams, schnorr7, schnorr, linear, schnorr7Commit,
-    schnorr7GroupCommit, schnorr7Rel, valComStepRouted, valComStepInput, valComStepBackdoor,
-    valComApplyOpen, valComApplyDeliverCommit, valComApplyDeliverOpen, valComReceiverView,
-    ValComState.committed, Function.comp_def, smul_eq_mul, mul_one, PMF.map_bind,
-    PMF.bind_const]
+    schnorr7GroupCommit, schnorr7Rel, ValComState.stepRouted, ValComState.stepInput,
+    ValComState.stepBackdoor, ValComState.applyOpen, ValComState.applyDeliverCommit,
+    ValComState.applyDeliverOpen, ValComState.receiverView, ValComState.committed,
+    Function.comp_def, smul_eq_mul, mul_one, PMF.map_bind, PMF.bind_const]
 
 /-! ### 4. Non-surjective linear Schnorr regression over `ZMod 7 × ZMod 7` -/
 

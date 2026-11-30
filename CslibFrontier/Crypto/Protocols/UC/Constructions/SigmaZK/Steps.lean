@@ -125,7 +125,7 @@ private theorem closeEval_runFrom_ensureProverCommit {κ : ℕ} {C : Finset (Fin
       (liftParty (ensureProverCommit cfg κ p)) fc) =
       match p with
       | .ready x w =>
-        match valComReceiverView fc with
+        match ValComState.receiverView fc with
         | some _ => (cfg.sampleCommit κ w x).eval.map fun ts =>
             ((some (x, ts.1), .sentCommit x w ts.1 ts.2), fc)
         | none => PMF.pure ((none, .ready x w), fc)
@@ -138,10 +138,11 @@ private theorem closeEval_runFrom_ensureProverCommit {κ : ℕ} {C : Finset (Fin
     simp only [ensureProverCommit, liftParty_bind]
     erw [Machine.runFrom_bind]
     have hq := fcomVal_runFrom_liftParty_query (E := E) (κ := κ) (C := C) 0 .query fc
-    have h0q : ((fcomVal 1 E).onInput 0 .query).run fc = pure (valComReceiverView fc, fc) := rfl
+    have h0q :
+        ((fcomVal 1 E).onInput 0 .query).run fc = pure (ValComState.receiverView fc, fc) := rfl
     simp only [h0, ↓reduceIte, h0q] at hq
     erw [hq, pure_bind]
-    cases valComReceiverView fc with
+    cases ValComState.receiverView fc with
     | none => rfl
     | some _ =>
       simp only [liftParty_bind, liftParty_sample]
@@ -156,7 +157,7 @@ private theorem runFrom_ensureProverResp {κ : ℕ} {C : Finset (Fin 2)}
       (liftParty (ensureProverResp cfg κ p)) fc =
       match p with
       | .sentCommit x w t st =>
-        match valComReceiverView fc with
+        match ValComState.receiverView fc with
         | some (.opened e) =>
           let z := (cfg.proto κ).respond w x st e
           pure ((some z, .sentResp x t z), fc)
@@ -170,10 +171,11 @@ private theorem runFrom_ensureProverResp {κ : ℕ} {C : Finset (Fin 2)}
     simp only [ensureProverResp, liftParty, OracleComp.interpret_bind]
     erw [Machine.runFrom_bind]
     have hq := fcomVal_runFrom_liftParty_query (E := E) (κ := κ) (C := C) 0 .query fc
-    have h0q : ((fcomVal 1 E).onInput 0 .query).run fc = pure (valComReceiverView fc, fc) := rfl
+    have h0q :
+        ((fcomVal 1 E).onInput 0 .query).run fc = pure (ValComState.receiverView fc, fc) := rfl
     simp only [liftParty, h0, ↓reduceIte, h0q] at hq
     erw [hq, pure_bind]
-    cases valComReceiverView fc with
+    cases ValComState.receiverView fc with
     | none => rfl
     | some o => cases o <;> rfl
 
@@ -244,7 +246,7 @@ noncomputable def ensureProverCommitPMF (κ : ℕ)
     PMF (Option (X × T) × ZKProverState W X T (cfg.proto κ).State Z) :=
   match p with
   | .ready x w =>
-    match valComReceiverView fc with
+    match ValComState.receiverView fc with
     | some _ => (cfg.sampleCommit κ w x).eval.map fun ts =>
         (some (x, ts.1), .sentCommit x w ts.1 ts.2)
     | none => PMF.pure (none, .ready x w)
@@ -258,7 +260,7 @@ def ensureProverRespVal (κ : ℕ)
     Option Z × ZKProverState W X T (cfg.proto κ).State Z :=
   match p with
   | .sentCommit x w t st =>
-    match valComReceiverView fc with
+    match ValComState.receiverView fc with
     | some (.opened e) =>
       let z := (cfg.proto κ).respond w x st e
       (some z, .sentResp x t z)
@@ -289,7 +291,7 @@ noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T
     if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), s)
     else match v with
       | .idle => (cfg.sampleChallenge κ).eval.map fun e =>
-          (.inr (.inl .ack), ((p, .committed e), (valComStepInput 1 1 (.commit e) fc).2))
+          (.inr (.inl .ack), ((p, .committed e), (ValComState.stepInput 1 1 (.commit e) fc).2))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl .readCommit)) =>
     if (0 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.commitMsg none)), s)
@@ -300,10 +302,10 @@ noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T
     else match v with
       | .committed e =>
         if (0 : Fin 2) ∈ C then
-          PMF.pure (.inr (.inl .ack), ((p, .opened e x t), valComApplyOpen fc))
+          PMF.pure (.inr (.inl .ack), ((p, .opened e x t), ValComState.applyOpen fc))
         else (ensureProverCommitPMF cfg κ p fc).map fun mp =>
           if mp.1 = some (x, t) then
-            (.inr (.inl .ack), ((mp.2, .opened e x t), valComApplyOpen fc))
+            (.inr (.inl .ack), ((mp.2, .opened e x t), ValComState.applyOpen fc))
           else (.inr (.inl .ack), ((mp.2, .committed e), fc))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl .readResp)) =>
@@ -324,16 +326,16 @@ noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T
           else PMF.pure (.inr (.inl .ack), ((mp.2, .opened e x t), fc))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inr rq)) =>
-    let res := valComStepRouted 1 C rq fc
+    let res := ValComState.stepRouted 1 C rq fc
     PMF.pure (.inr (.inr res.1), ((p, v), res.2))
 
 private theorem fcomVal_onInput_one_openCom (fc : ValComState E) :
-    ((fcomVal 1 E).onInput 1 .openCom).run fc = pure (none, valComApplyOpen fc) :=
+    ((fcomVal 1 E).onInput 1 .openCom).run fc = pure (none, ValComState.applyOpen fc) :=
   rfl
 
 private theorem fcomVal_onInput_one_commit (e : E) (fc : ValComState E) :
     ((fcomVal 1 E).onInput 1 (.commit e)).run fc =
-      pure (none, (valComStepInput 1 1 (.commit e) fc).2) := by
+      pure (none, (ValComState.stepInput 1 1 (.commit e) fc).2) := by
   cases fc <;> rfl
 
 private theorem closeEval_ensureProverCommitPMF {κ : ℕ} {C : Finset (Fin 2)}
@@ -348,7 +350,7 @@ private theorem closeEval_ensureProverCommitPMF {κ : ℕ} {C : Finset (Fin 2)}
     rfl
   | ready x w =>
     dsimp only [ensureProverCommitPMF]
-    cases valComReceiverView fc with
+    cases ValComState.receiverView fc with
     | none => dsimp only; rw [PMF.pure_map]; rfl
     | some _ => dsimp only; rw [PMF.map_comp]; rfl
 
@@ -498,7 +500,7 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
         | idle | ready _ _ | sentResp _ _ _ => exact PMF.pure_map _ _
         | sentCommit x w t st =>
           dsimp only [ensureProverRespVal]
-          cases valComReceiverView fc with
+          cases ValComState.receiverView fc with
           | none => exact PMF.pure_map _ _
           | some o => cases o <;> exact PMF.pure_map _ _
     | deliverResp z =>
@@ -523,19 +525,19 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
             | sentCommit x' w' t' st' =>
               dsimp only [ensureProverRespVal]
               rcases fc with _ | ⟨e', ⟨op, recDel, openDel⟩⟩
-              · dsimp only [valComReceiverView]; erw [pure_bind]; exact PMF.pure_map _ _
+              · dsimp only [ValComState.receiverView]; erw [pure_bind]; exact PMF.pure_map _ _
               · cases openDel
                 · cases recDel
-                  · simp only [valComReceiverView, Bool.false_eq_true, ↓reduceIte]
+                  · simp only [ValComState.receiverView, Bool.false_eq_true, ↓reduceIte]
                     erw [pure_bind]; exact PMF.pure_map _ _
-                  · simp only [valComReceiverView, Bool.false_eq_true, ↓reduceIte]
+                  · simp only [ValComState.receiverView, Bool.false_eq_true, ↓reduceIte]
                     erw [pure_bind]; exact PMF.pure_map _ _
-                · simp only [valComReceiverView, ↓reduceIte]
+                · simp only [ValComState.receiverView, ↓reduceIte]
                   erw [pure_bind]
                   by_cases hz : some ((cfg.proto κ).respond w' x' st' e') = some z <;>
                     simp only [hz, ↓reduceIte] <;> exact PMF.pure_map _ _
   · rw [realOracle_inner]
-    dsimp only [realStep, valComStepRouted]
+    dsimp only [realStep, ValComState.stepRouted]
     rcases rq with ⟨i, cx⟩ | bq
     · by_cases hi : i ∈ C
       · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_mem _ _ hi]
@@ -599,7 +601,7 @@ noncomputable def idealStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq 
     if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), s)
     else match ss.verifier with
       | .idle => (cfg.sampleChallenge κ).eval.map fun e =>
-          let fc' := (valComStepInput 1 1 (.commit e) ss.fcom).2
+          let fc' := (ValComState.stepInput 1 1 (.commit e) ss.fcom).2
           (.inr (.inl .ack), ({ ss with fcom := fc', verifier := .committed e }, sf))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl .readCommit)) =>
@@ -612,11 +614,12 @@ noncomputable def idealStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq 
       | .committed e =>
         if (0 : Fin 2) ∈ C then
           PMF.pure (.inr (.inl .ack),
-            ({ ss with fcom := valComApplyOpen ss.fcom, verifier := .opened e x t }, sf))
+            ({ ss with fcom := ValComState.applyOpen ss.fcom, verifier := .opened e x t }, sf))
         else (simEnsureTranscriptPMF simComp κ ss sf).map fun ms =>
           if ms.1 = some (x, t) then
             (.inr (.inl .ack),
-              ({ ms.2 with fcom := valComApplyOpen ms.2.fcom, verifier := .opened e x t }, sf))
+              ({ ms.2 with fcom := ValComState.applyOpen ms.2.fcom, verifier := .opened e x t },
+                sf))
           else (.inr (.inl .ack), (ms.2, sf))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl .readResp)) =>
@@ -641,7 +644,7 @@ noncomputable def idealStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq 
           else PMF.pure (.inr (.inl .ack), (ms.2, sf))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inr rq)) =>
-    let res := valComStepRouted 1 C rq ss.fcom
+    let res := ValComState.stepRouted 1 C rq ss.fcom
     PMF.pure (.inr (.inr res.1), ({ ss with fcom := res.2 }, sf))
 
 private theorem closeEval_simEnsureTranscriptPMF {simComp : ℕ → X → E → ProbComp (T × Z)}

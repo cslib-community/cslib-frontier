@@ -249,8 +249,8 @@ theorem eval_exec_sigmaZKHonestEnv [DecidableRel cfg.rel] [DecidableEq X] [Decid
   simp only [sigmaZKHonestEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, SigmaZKInternal.realStep,
     SigmaZKInternal.ensureProverCommitPMF, SigmaZKInternal.ensureProverRespVal,
-    valComStepRouted, valComStepInput, valComStepBackdoor, valComApplyOpen,
-    valComApplyDeliverCommit, valComApplyDeliverOpen, valComReceiverView,
+    ValComState.stepRouted, ValComState.stepInput, ValComState.stepBackdoor, ValComState.applyOpen,
+    ValComState.applyDeliverCommit, ValComState.applyDeliverOpen, ValComState.receiverView,
     ValComState.committed, Finset.notMem_empty, ↓reduceIte, Fin.reduceEq, hR,
     Bool.false_eq_true, Bool.and_self, PMF.pure_bind, PMF.bind_map, PMF.map_bind, PMF.pure_map,
     Function.comp_apply]

@@ -209,12 +209,13 @@ private theorem runWith_midC0_dispatch {S : Type} (κ : ℕ) (isIdeal : Bool)
       | .initChallenge =>
         match v with
         | .idle => (cfg.sampleChallenge κ).eval.map fun e =>
-            (.inr (.inl .ack), wrap (.committed e) (valComStepInput 1 1 (.commit e) fc).2)
+            (.inr (.inl .ack), wrap (.committed e) (ValComState.stepInput 1 1 (.commit e) fc).2)
         | _ => PMF.pure (.inr (.inl .ack), wrap v fc)
       | .readCommit => PMF.pure (.inr (.inl (.commitMsg none)), wrap v fc)
       | .deliverCommit x t =>
         match v with
-        | .committed e => PMF.pure (.inr (.inl .ack), wrap (.opened e x t) (valComApplyOpen fc))
+        | .committed e =>
+          PMF.pure (.inr (.inl .ack), wrap (.opened e x t) (ValComState.applyOpen fc))
         | _ => PMF.pure (.inr (.inl .ack), wrap v fc)
       | .readResp => PMF.pure (.inr (.inl (.respMsg none)), wrap v fc)
       | .deliverResp z =>
@@ -224,7 +225,7 @@ private theorem runWith_midC0_dispatch {S : Type} (κ : ℕ) (isIdeal : Bool)
           PMF.pure (.inr (.inl .ack), wrap (.done out) fc)
         | _ => PMF.pure (.inr (.inl .ack), wrap v fc))
     (hRouted : ∀ rq v fc, o' (.inr (.inr (.inr rq))) (wrap v fc) =
-      let res := valComStepRouted 1 {0} rq fc
+      let res := ValComState.stepRouted 1 {0} rq fc
       PMF.pure (.inr (.inr res.1), wrap v res.2))
     (prog : ProbOracleComp (ExecSpec W X T E Z) Bool) :
     (ProbOracleComp.runWith (midC0Step cfg κ isIdeal) prog .idle).map Prod.fst =
@@ -253,33 +254,34 @@ private theorem runWith_midC0_dispatch {S : Type} (κ : ℕ) (isIdeal : Bool)
     · cases s <;> simp [midC0Step, midC0Relate, hInrInl, PMF.map, Function.comp_def]
     · cases oq with
       | initChallenge =>
-        cases s <;> simp [midC0Step, midC0Relate, hOuter, valComStepInput, ValComState.committed,
-          PMF.map, Function.comp_def]
+        cases s <;> simp [midC0Step, midC0Relate, hOuter, ValComState.stepInput,
+          ValComState.committed, PMF.map, Function.comp_def]
       | readCommit | readResp =>
         cases s <;> simp [midC0Step, midC0Relate, hOuter, PMF.map, Function.comp_def]
       | deliverCommit x t =>
-        cases s <;> simp [midC0Step, midC0Relate, hOuter, valComApplyOpen, PMF.map,
+        cases s <;> simp [midC0Step, midC0Relate, hOuter, ValComState.applyOpen, PMF.map,
           Function.comp_def]
       | deliverResp z =>
         cases s <;> simp [midC0Step, midC0Relate, hOuter, PMF.map, Function.comp_def]
     · rcases fin2_eq i with rfl | rfl
       · cases cx <;> cases s <;>
-          simp [midC0Step, midC0Relate, hRouted, valComStepRouted, h0, valComStepInput,
-            valComReceiverView, PMF.map, Function.comp_def]
-      · cases s <;> simp [midC0Step, midC0Relate, hRouted, valComStepRouted, h1, PMF.map,
+          simp [midC0Step, midC0Relate, hRouted, ValComState.stepRouted, h0, ValComState.stepInput,
+            ValComState.receiverView, PMF.map, Function.comp_def]
+      · cases s <;> simp [midC0Step, midC0Relate, hRouted, ValComState.stepRouted, h1, PMF.map,
           Function.comp_def]
     · cases bq with
       | query | deliverCommit =>
-        cases s <;> simp [midC0Step, midC0Relate, hRouted, valComStepRouted, valComStepBackdoor,
-          valComBackdoorView, valComApplyDeliverCommit, PMF.map, Function.comp_def]
+        cases s <;> simp [midC0Step, midC0Relate, hRouted, ValComState.stepRouted,
+          ValComState.stepBackdoor, ValComState.backdoorView, ValComState.applyDeliverCommit,
+          PMF.map, Function.comp_def]
       | deliverOpen =>
         cases s with
         | idle | pending _ =>
-          simp [midC0Step, midC0Relate, hRouted, valComStepRouted, valComStepBackdoor,
-            valComApplyDeliverOpen, PMF.map, Function.comp_def]
+          simp [midC0Step, midC0Relate, hRouted, ValComState.stepRouted, ValComState.stepBackdoor,
+            ValComState.applyDeliverOpen, PMF.map, Function.comp_def]
         | opened _ _ _ rd _ | done _ _ rd _ =>
-          cases rd <;> simp [midC0Step, midC0Relate, hRouted, valComStepRouted, valComStepBackdoor,
-            valComApplyDeliverOpen, PMF.map, Function.comp_def]
+          cases rd <;> simp [midC0Step, midC0Relate, hRouted, ValComState.stepRouted,
+            ValComState.stepBackdoor, ValComState.applyDeliverOpen, PMF.map, Function.comp_def]
 
 private theorem runWith_midC0_real [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     [DecidableEq Z] (κ : ℕ) (prog : ProbOracleComp (ExecSpec W X T E Z) Bool) :

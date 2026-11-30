@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
@@ -473,7 +474,7 @@ def sigmaZKSim [DecidableEq X] [DecidableEq T] [DecidableEq Z]
           else match s.verifier with
             | .idle => do
               let e ← ProbOracleComp.sample (cfg.sampleChallenge κ)
-              let fc' := (valComStepInput 1 1 (.commit e) s.fcom).2
+              let fc' := (ValComState.stepInput 1 1 (.commit e) s.fcom).2
               return (.inr (.inl .ack), { s with fcom := fc', verifier := .committed e })
             | _ => pure (.inr (.inl .ack), s)
         | .inr (.inl .readCommit) =>
@@ -487,12 +488,13 @@ def sigmaZKSim [DecidableEq X] [DecidableEq T] [DecidableEq Z]
             | .committed e =>
               if (0 : Fin 2) ∈ C then
                 pure (.inr (.inl .ack),
-                  { s with fcom := valComApplyOpen s.fcom, verifier := .opened e x t })
+                  { s with fcom := ValComState.applyOpen s.fcom, verifier := .opened e x t })
               else do
                 let ms ← simEnsureTranscript (W := W) simComp κ s
                 if ms.1 = some (x, t) then
                   return (.inr (.inl .ack),
-                    { ms.2 with fcom := valComApplyOpen ms.2.fcom, verifier := .opened e x t })
+                    { ms.2 with
+                      fcom := ValComState.applyOpen ms.2.fcom, verifier := .opened e x t })
                 else return (.inr (.inl .ack), ms.2)
             | _ => pure (.inr (.inl .ack), s)
         | .inr (.inl .readResp) =>
@@ -521,7 +523,7 @@ def sigmaZKSim [DecidableEq X] [DecidableEq T] [DecidableEq Z]
                 else pure (.inr (.inl .ack), ms.2)
             | _ => pure (.inr (.inl .ack), s)
         | .inr (.inr rq) =>
-          let res := valComStepRouted 1 C rq s.fcom
+          let res := ValComState.stepRouted 1 C rq s.fcom
           pure (.inr (.inr res.1), { s with fcom := res.2 }) }
 
 /-- Call budget of `sigmaZKSim` over all states (including unreachable ones). -/

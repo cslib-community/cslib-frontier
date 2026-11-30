@@ -147,7 +147,7 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
               by_cases hop : ph.openDelivered = true <;>
                 simp [ensureProverRespNormVal, hop, invC1Norm, hfc]
       · simp only [realNormStep, PMF.mem_support_pure_iff] at hy
-        subst hy; exact ⟨rfl, fcomValid_valComStepRouted 1 {1} rq hfc, hp⟩
+        subst hy; exact ⟨rfl, fcomValid_stepRouted 1 {1} rq hfc, hp⟩
     · intro q ⟨⟨p, v⟩, fc⟩ ⟨hv, _, _⟩ hsp y hy
       subst hv
       rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
@@ -385,7 +385,7 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
           | idle =>
             rw [PMF.mem_support_map_iff] at hy
             rcases hy with ⟨e, _, rfl⟩
-            exact ⟨fcomValid_valComStepInput 1 1 (.commit e) hfc, hp, trivial⟩
+            exact ⟨fcomValid_stepInput 1 1 (.commit e) hfc, hp, trivial⟩
           | committed _ | opened _ _ _ | done _ =>
             rw [PMF.mem_support_pure_iff] at hy; subst hy; exact ⟨hfc, hp, hv⟩
         | readCommit =>
@@ -435,7 +435,7 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
                   rcases hmp with ⟨tz, _, rfl⟩
                   split_ifs with heq
                   · simp only [Option.some.injEq, Prod.mk.injEq] at heq
-                    exact ⟨fcomValid_valComApplyOpen hfc, trivial,
+                    exact ⟨fcomValid_applyOpen hfc, trivial,
                       by simp [proverStmtNorm, heq.1]⟩
                   · exact ⟨hfc, trivial, trivial⟩
             | sentCommitNorm x₀ t₀ z₀ =>
@@ -443,14 +443,14 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
               subst hmp
               split_ifs with heq
               · simp only [Option.some.injEq, Prod.mk.injEq] at heq
-                exact ⟨fcomValid_valComApplyOpen hfc, trivial, by simp [proverStmtNorm, heq.1]⟩
+                exact ⟨fcomValid_applyOpen hfc, trivial, by simp [proverStmtNorm, heq.1]⟩
               · exact ⟨hfc, trivial, trivial⟩
             | sentResp x₀ t₀ z₀ =>
               simp only [ensureProverCommitNormPMF, PMF.mem_support_pure_iff] at hmp
               subst hmp
               split_ifs with heq
               · simp only [Option.some.injEq, Prod.mk.injEq] at heq
-                exact ⟨fcomValid_valComApplyOpen hfc, trivial, by simp [proverStmtNorm, heq.1]⟩
+                exact ⟨fcomValid_applyOpen hfc, trivial, by simp [proverStmtNorm, heq.1]⟩
               · exact ⟨hfc, trivial, trivial⟩
           | idle | opened _ _ _ | done _ =>
             rw [PMF.mem_support_pure_iff] at hy; subst hy; exact ⟨hfc, hp, hv⟩
@@ -502,7 +502,7 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
           | idle | committed _ | done _ =>
             rw [PMF.mem_support_pure_iff] at hy; subst hy; exact ⟨hfc, hp, hv⟩
       · simp only [realNormStep, PMF.mem_support_pure_iff] at hy
-        subst hy; exact ⟨fcomValid_valComStepRouted 1 ∅ rq hfc, hp, hv⟩
+        subst hy; exact ⟨fcomValid_stepRouted 1 ∅ rq hfc, hp, hv⟩
     · intro q ⟨⟨p, v⟩, fc⟩ _ hsp y hy
       rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
       · rcases fin2_eq i with rfl | rfl
@@ -791,7 +791,7 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
                         IdealState X T E Z := fun tz =>
                       if some (x, tz.1) = some (x', t') then
                         (.inr (.inl .ack),
-                          ({ fcom := valComApplyOpen (.active e' ph),
+                          ({ fcom := ValComState.applyOpen (.active e' ph),
                              verifier := .opened e x' t',
                              simTranscript := some (x, tz.1, tz.2), respSent := false },
                            { corrupt0 := false, stmt := some x, delivered := false }))
@@ -806,7 +806,7 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
                             ((.inr (.inl .ack) : ExecSpec W X T E Z
                               (.inr (.inr (.inl (.deliverCommit x' t'))))),
                               ((.sentCommitNorm x tz.1 tz.2, .opened e x' t'),
-                                valComApplyOpen (.active e' ph)))
+                                ValComState.applyOpen (.active e' ph)))
                            else
                             ((.inr (.inl .ack) : ExecSpec W X T E Z
                               (.inr (.inr (.inl (.deliverCommit x' t'))))),
