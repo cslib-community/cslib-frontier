@@ -6,9 +6,13 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
-public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Circuit
+
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
+public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Circuit
+public import CslibFrontier.MachineLearning.UniformLearning.CIKK.PPoly
+import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Complexity
@@ -19,25 +23,46 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Support Compression and Influence-Based Lifting for Circuit Learners
 
-This module proves that every Boolean function of De Morgan circuit complexity `≤ s` depends on at
-most `2 * s + 1` input coordinates, constructs deterministic heavy-influence coordinate detection
-samples, and builds a non-adaptive support-compressed wrapper around `cikkCircuitLearner` that
-hashes active high-influence coordinates into `m₀ = O(s ^ 2)` buckets.
+This module proves that every Boolean function of De Morgan circuit complexity at most `s` depends
+on at most `s + 1` input coordinates
+(`Cslib.MachineLearning.UniformLearning.exists_dependsOn_card_le_of_mem_computableFunctions`),
+constructs deterministic heavy-influence coordinate detection samples
+(`Cslib.MachineLearning.UniformLearning.exists_heavy_influence_samples`), and builds a
+non-adaptive support-compressed wrapper around `cikkLearner` that hashes active high-influence
+coordinates into `m₀ = O(s ^ 2)` buckets
+(`Cslib.MachineLearning.UniformLearning.cikkCompressedBase`).
+
+The influence-based support-compression and bucket-hashing construction here is original to this
+library, built atop the library's `cikkLearner` steps after
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] and the non-adaptive circuit model
+`QueryLearner.HasCircuit` after [Chen et al., Definition 3, p. 12]
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020].
+
+Model boundaries and open gaps:
+* **Non-uniform detector `xs`.** `exists_heavy_influence_samples` proves the existence of a
+  deterministic sample family `xs` by the probabilistic method; `cikkCompressedBase` takes `xs` as
+  a fixed parameter rather than sampling it uniformly.
+* **Noncomputable learner and per-seed evaluation circuit.** `cikkCompressedBase` is noncomputable;
+  `hasCircuit_cikkCompressedBase` produces a per-seed De Morgan evaluation circuit with no depth
+  or uniform running-time (`IsOraclePPTOn`) certification (open on
+  [#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+  [#4634](https://github.com/cslib-community/cslib-frontier/issues/4634)).
+* **Constant confidence on a single slice.** `learns_cikkCompressedBase` gives error `ε / 2` and
+  failure at most `3 / 4` (success probability at least `1 / 4`) on a single input length `n` from
+  a single dense hard slice `D` on `ℓ` bits; confidence boosting and asymptotic natural-property
+  corollaries stay open on
+  [#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+  [#4635](https://github.com/cslib-community/cslib-frontier/issues/4635).
 
 ## Main definitions
 
-* `Cslib.MachineLearning.UniformLearning.liftInput`: bucket lifting map routing active
-  coordinates via a hash and filling empty buckets with random padding bits.
-* `Cslib.MachineLearning.UniformLearning.CikkSeedType`: seed type of `cikkCircuitLearner`.
+* `Cslib.MachineLearning.UniformLearning.CikkCompressedSeed`: seed record for
+  `cikkCompressedBase`, bundling the bucket hash, padding bits, and inner `cikkLearner` seed.
 * `Cslib.MachineLearning.UniformLearning.cikkCompressedBase`: single-run non-adaptive
   support-compressed CIKK learner.
 * `Cslib.MachineLearning.UniformLearning.cikkCompressedSeed`: seed distribution for
@@ -45,14 +70,22 @@ hashes active high-influence coordinates into `m₀ = O(s ^ 2)` buckets.
 
 ## Main results
 
-* `exists_dependsOn_card_le_of_mem_computableFunctions`: every function of De Morgan circuit
-  complexity `≤ s` depends on at most `2 * s + 1` variables.
+* `Cslib.MachineLearning.UniformLearning.exists_dependsOn_card_le_of_mem_computableFunctions`:
+  every function of De Morgan circuit complexity `≤ s` depends on at most `s + 1` variables.
 * `Cslib.MachineLearning.UniformLearning.exists_heavy_influence_samples`: deterministic
   sample set detecting all coordinates of influence `≥ τ` across bounded-size circuits.
 * `Cslib.MachineLearning.UniformLearning.hasCircuit_cikkCompressedBase`: non-adaptive
   circuit bound for `cikkCompressedBase`.
 * `Cslib.MachineLearning.UniformLearning.learns_cikkCompressedBase`: constant-confidence
   (`1 / 4`) learning guarantee for `cikkCompressedBase`.
+
+## References
+
+* [M. L. Carmosino, R. Impagliazzo, V. Kabanets and A. Kolokolova,
+  *Learning Algorithms from Natural Proofs*][CarmosinoImpagliazzoKabanetsKolokolova2016]
+* [L. Chen, S. Hirahara, I. C. Oliveira, J. Pich, N. Rajgopal and R. Santhanam,
+  *Beyond Natural Proofs: Hardness Magnification and Locality*]
+  [ChenHiraharaOliveiraPichRajgopalSanthanam2020]
 -/
 
 public section
@@ -64,76 +97,17 @@ open Cslib.Probability Finset
 
 /-! ### Coordinate support bound for De Morgan circuits -/
 
-private def allGateInputs {n : ℕ} : {g : ℕ} → Program signature n g → Finset (Fin n)
-  | 0, .empty => ∅
-  | _ + 1, .gate p line =>
-    allGateInputs p ∪
-      Finset.univ.biUnion fun a : Fin (signature.Arity line.op) =>
-        match line.wires a with
-        | .input i => {i}
-        | .gate _ => ∅
-
-private theorem card_allGateInputs_le {n : ℕ} :
-    ∀ {g : ℕ} (p : Program signature n g), #(allGateInputs p) ≤ 2 * g
-  | 0, .empty => by simp [allGateInputs]
-  | g + 1, .gate p line => by
-    simp only [allGateInputs]
-    have h1 := card_allGateInputs_le p
-    have h2 : #(Finset.univ.biUnion fun a : Fin (signature.Arity line.op) =>
-        match line.wires a with | .input i => ({i} : Finset (Fin n)) | .gate _ => ∅) ≤ 2 := by
-      have har : signature.Arity line.op ≤ 2 := by cases line.op <;> simp
-      calc _ ≤ ∑ a : Fin (signature.Arity line.op),
-              #(match line.wires a with | .input i => ({i} : Finset (Fin n)) | .gate _ => ∅) :=
-            Finset.card_biUnion_le
-        _ ≤ ∑ _a : Fin (signature.Arity line.op), 1 :=
-            Finset.sum_le_sum fun a _ => by cases line.wires a <;> simp
-        _ = signature.Arity line.op := by simp
-        _ ≤ 2 := har
-    exact (Finset.card_union_le _ _).trans (Nat.add_le_add h1 h2)
-
-private theorem wireSupport_gate_subset_allGateInputs {n : ℕ} :
-    ∀ {g : ℕ} (p : Program signature n g) (k : Fin g),
-      p.wireSupport (.gate k) ⊆ allGateInputs p
-  | 0, .empty, k => Fin.elim0 k
-  | g + 1, .gate p line, k => by
-    refine Fin.lastCases ?_ (fun k' => ?_) k
-    · rw [Program.wireSupport_gate_last]
-      intro i hi
-      obtain ⟨a, ha⟩ := Line.mem_inputSupport.1 hi
-      simp only [allGateInputs, Finset.mem_union, Finset.mem_biUnion, Finset.mem_univ, true_and]
-      cases hw : line.wires a with
-      | input j =>
-        rw [hw, Program.wireSupport_input, Finset.mem_singleton] at ha
-        exact Or.inr ⟨a, by rw [hw]; simp [ha]⟩
-      | gate j =>
-        rw [hw] at ha
-        exact Or.inl (wireSupport_gate_subset_allGateInputs p j ha)
-    · change (p.gate line).wireSupport (Wire.castSucc (.gate k')) ⊆ allGateInputs (p.gate line)
-      rw [Program.wireSupport_gate_castSucc]
-      exact (wireSupport_gate_subset_allGateInputs p k').trans Finset.subset_union_left
-
 /-- Every `n`-bit Boolean function of De Morgan circuit complexity `≤ s` depends on at most
-`2 * s + 1` input coordinates. -/
+`s + 1` input coordinates. -/
 theorem exists_dependsOn_card_le_of_mem_computableFunctions {n s : ℕ} {f : BooleanFunction n}
     (hf : f ∈ Boolean.computableFunctions n s) :
-    ∃ S : Finset (Fin n), #S ≤ 2 * s + 1 ∧ DependsOn f (S : Set (Fin n)) := by
+    ∃ S : Finset (Fin n), #S ≤ s + 1 ∧ DependsOn f (S : Set (Fin n)) := by
   obtain ⟨c, hc_comp, hc_size⟩ := Boolean.mem_computableFunctions.1 hf
-  refine ⟨c.inputSupport, ?_, ?_⟩
-  · have hsup : c.inputSupport = c.program.wireSupport (c.outputs 0) := by
-      ext i
-      simp [Circuit.mem_inputSupport]
-    rw [hsup]
-    cases hout : c.outputs 0 with
-    | input j =>
-      rw [Program.wireSupport_input, Finset.card_singleton]
-      omega
-    | gate k =>
-      have h1 := Finset.card_le_card (wireSupport_gate_subset_allGateInputs c.program k)
-      have h2 := card_allGateInputs_le c.program
-      have h3 : c.size = _ := rfl
-      omega
-  · intro x y hxy
-    exact congrFun (hc_comp.dependsOn hxy) 0
+  refine ⟨c.inputSupport, ?_, fun x y hxy => congrFun (hc_comp.dependsOn hxy) 0⟩
+  have h1 := c.card_inputSupport_le_cost_binaryCost
+  have h2 := c.program.cost_binaryCost_le
+  have h3 : c.size = _ := rfl
+  omega
 
 /-! ### Hybrid influence bound, collision probability, and heavy-influence detection -/
 
@@ -147,18 +121,10 @@ private theorem uniformError_eq_card_div {n : ℕ} (f g : BooleanFunction n) :
 
 private theorem uniformError_tri {n : ℕ} (f g h : BooleanFunction n) :
     uniformError f h ≤ uniformError f g + uniformError g h := by
-  simp only [uniformError_eq_card_div, ← add_div]
-  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
-  norm_cast
-  have hsub : (Finset.univ.filter fun x : BitString n => f x ≠ h x) ⊆
-      (Finset.univ.filter fun x : BitString n => f x ≠ g x) ∪
-      (Finset.univ.filter fun x : BitString n => g x ≠ h x) := by
-    intro x hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at hx ⊢
-    by_cases hfg : f x = g x
-    · exact Or.inr (hfg ▸ hx)
-    · exact Or.inl hfg
-  exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+  simp only [uniformError, ← add_div]
+  refine div_le_div_of_nonneg_right ?_ (by positivity)
+  rw [← Nat.cast_add, Nat.cast_le, add_comm]
+  exact hammingDist_triangle h g f
 
 private def restrictCoords {n : ℕ} (f : BooleanFunction n) (T : Finset (Fin n))
     (r : BitString n) : BooleanFunction n :=
@@ -363,7 +329,7 @@ private theorem card_not_injOn_le {n m₀ J : ℕ} (S : Finset (Fin n)) (hSJ : #
   exact_mod_cast hnat
 
 /-- Existence of a deterministic influence-estimation sample set `xs : Fin M → BitString n`
-catching every coordinate with influence `≥ τ` for every `f ∈ Circuit[s]`. -/
+catching every coordinate with influence `≥ τ` for every `f ∈ Boolean.computableFunctions n s`. -/
 theorem exists_heavy_influence_samples (n s : ℕ) {τ : ℝ} (hτ0 : 0 < τ) (hτ1 : τ ≤ 1) :
     let M := ⌈((computableFunctionsLogBound n s : ℝ) + (n : ℝ) + 2) / τ⌉₊
     ∃ xs : Fin M → BitString n,
@@ -516,7 +482,7 @@ theorem exists_heavy_influence_samples (n s : ℕ) {τ : ℝ} (hτ0 : 0 < τ) (h
 
 /-- Bucket lifting map: maps `x : BitString n` to `BitString m₀` by routing each active coordinate
 `i` (`inT i = true`) to bucket `h i`, filling empty buckets with `r b`. -/
-@[expose] def liftInput {n m₀ : ℕ} (h : Fin n → Fin m₀) (inT : BitString n) (r : BitString m₀)
+private def liftInput {n m₀ : ℕ} (h : Fin n → Fin m₀) (inT : BitString n) (r : BitString m₀)
     (x : BitString n) : BitString m₀ :=
   fun b =>
     if ∃ i : Fin n, h i = b ∧ inT i = true then
@@ -727,27 +693,28 @@ private theorem expect_uniformError_liftInput_le {n m₀ : ℕ} (f : BooleanFunc
           ∑ i ∈ S \ T, BitString.influence i (fun x => BitString.signVal (f x)) :=
         add_le_add le_rfl (expect_uniformError_restrictCoords_le f S T hdep)
 
-/-- Seed type of `cikkCircuitLearner` with parameters `m₀, ℓ, e', g, h`. -/
-abbrev CikkSeedType (m₀ ℓ e' g h : ℕ) :=
-  (Fin (cikkRuns e' g h) →
-      Crypto.PRG.NisanWigderson.Trial
-        ((cikkK e' g * m₀ + cikkK e' g) *
-          2 ^ Crypto.PRG.NisanWigderson.binaryFieldDegree (cikkK e' g * m₀ + cikkK e' g))
-        (2 ^ ℓ) ×
-      AmpSeed m₀ (cikkK e' g) (cikkFixed e' g) (cikkTrials e' g) (cikkMasks e' g)) ×
-    (Fin (cikkSamples e' g h) → BitString m₀)
+/-- Seed for `cikkCompressedBase`: a bucket hash routing each of the `n` input coordinates into
+`m₀` buckets, random padding bits for empty buckets, and an inner seed for `cikkLearner` on `m₀`
+bits at confidence parameter `3`. -/
+structure CikkCompressedSeed (n m₀ ℓ e' g : ℕ) where
+  /-- Bucket hash assigning each input coordinate to one of `m₀` buckets. -/
+  hash : Fin n → Fin m₀
+  /-- Padding bits used for empty buckets. -/
+  pad : BitString m₀
+  /-- Inner seed for `cikkLearner m₀ ℓ e' g 3`. -/
+  inner : CikkSeedType m₀ ℓ e' g 3
 
 private noncomputable def cikkQueryPts (m₀ ℓ e' g : ℕ) (test : BitString (2 ^ ℓ) → Bool)
     (ω : CikkSeedType m₀ ℓ e' g 3) : List (BitString m₀) :=
-  List.ofFn (hasCircuit_cikkCircuitLearner_two_pow m₀ ℓ e' g 3 test ω).choose
+  List.ofFn (hasCircuit_cikkLearner_two_pow m₀ ℓ e' g 3 test ω).choose
 
-private theorem eval_cikkCircuitLearner_congr {m₀ ℓ e' g : ℕ}
+private theorem eval_cikkLearner_congr {m₀ ℓ e' g : ℕ}
     (test : BitString (2 ^ ℓ) → Bool) (ω : CikkSeedType m₀ ℓ e' g 3)
     {f₁ f₂ : BooleanFunction m₀}
     (h : ∀ y ∈ cikkQueryPts m₀ ℓ e' g test ω, f₁ y = f₂ y) :
-    (cikkCircuitLearner m₀ ℓ e' g 3 test ω).eval f₁ =
-      (cikkCircuitLearner m₀ ℓ e' g 3 test ω).eval f₂ := by
-  obtain ⟨Fc, _, hFc⟩ := (hasCircuit_cikkCircuitLearner_two_pow m₀ ℓ e' g 3 test ω).choose_spec
+    (cikkLearner m₀ ℓ e' g 3 test ω).eval f₁ =
+      (cikkLearner m₀ ℓ e' g 3 test ω).eval f₂ := by
+  obtain ⟨Fc, _, hFc⟩ := (hasCircuit_cikkLearner_two_pow m₀ ℓ e' g 3 test ω).choose_spec
   funext x
   rw [hFc, hFc]
   congr 2; funext a
@@ -757,38 +724,38 @@ private theorem eval_cikkCircuitLearner_congr {m₀ ℓ e' g : ℕ}
 `h_inner = 3`, failure `≤ 1 / 8`). -/
 noncomputable def cikkCompressedBase {n m₀ M ℓ e' g : ℕ}
     (xs : Fin M → BitString n) (test : BitString (2 ^ ℓ) → Bool) :
-    QueryLearner (Fin n) ((Fin n → Fin m₀) × BitString m₀ × CikkSeedType m₀ ℓ e' g 3) :=
+    QueryLearner (Fin n) (CikkCompressedSeed n m₀ ℓ e' g) :=
   QueryLearner.ofNonadaptive
-    (fun ⟨h, _, ω_cikk⟩ =>
+    (fun seed =>
       let pts_est : List (BitString n) :=
         List.ofFn xs ++
           (List.finRange M).flatMap fun t =>
             (List.finRange n).map fun i => Function.update (xs t) i (!(xs t i))
-      pts_est ++ (cikkQueryPts m₀ ℓ e' g test ω_cikk).map (· ∘ h))
-    (fun f ⟨h, r, ω_cikk⟩ =>
+      pts_est ++ (cikkQueryPts m₀ ℓ e' g test seed.inner).map (· ∘ seed.hash))
+    (fun f seed =>
       let inT : BitString n := fun i =>
         decide (∃ t : Fin M, f (Function.update (xs t) i (!(xs t i))) ≠ f (xs t))
       let g_hyp : BooleanFunction m₀ :=
-        (cikkCircuitLearner m₀ ℓ e' g 3 test ω_cikk).eval (fun y => f (y ∘ h))
-      fun x => g_hyp (liftInput h inT r x))
+        (cikkLearner m₀ ℓ e' g 3 test seed.inner).eval (fun y => f (y ∘ seed.hash))
+      fun x => g_hyp (liftInput seed.hash inT seed.pad x))
 
 /-- Seed distribution for `cikkCompressedBase`. -/
 noncomputable def cikkCompressedSeed (n m₀ ℓ e' g : ℕ) [NeZero m₀] :
-    PMF ((Fin n → Fin m₀) × BitString m₀ × CikkSeedType m₀ ℓ e' g 3) :=
+    PMF (CikkCompressedSeed n m₀ ℓ e' g) :=
   (PMF.uniformOfFintype (Fin n → Fin m₀)).bind fun h =>
-    (cikkCircuitSeed m₀ ℓ e' g 3).bind fun ω =>
-      (PMF.uniformOfFintype (BitString m₀)).map fun r => (h, r, ω)
+    (cikkSeed m₀ ℓ e' g 3).bind fun ω =>
+      (PMF.uniformOfFintype (BitString m₀)).map fun r => ⟨h, r, ω⟩
 
 private theorem eval_cikkCompressedBase {n m₀ M ℓ e' g : ℕ}
     (xs : Fin M → BitString n) (test : BitString (2 ^ ℓ) → Bool)
-    (f : BooleanFunction n) (seed) :
+    (f : BooleanFunction n) (seed : CikkCompressedSeed n m₀ ℓ e' g) :
     (cikkCompressedBase (m₀ := m₀) (ℓ := ℓ) (e' := e') (g := g) xs test seed).eval f =
       let inT : BitString n := fun i =>
         decide (∃ t : Fin M, f (Function.update (xs t) i (!(xs t i))) ≠ f (xs t))
       let g_hyp : BooleanFunction m₀ :=
-        (cikkCircuitLearner m₀ ℓ e' g 3 test seed.2.2).eval (fun y => f (y ∘ seed.1))
-      fun x => g_hyp (liftInput seed.1 inT seed.2.1 x) := by
-  refine QueryLearner.eval_ofNonadaptive (fun ⟨h, r, ω_cikk⟩ f₁ f₂ hEq => ?_) f seed
+        (cikkLearner m₀ ℓ e' g 3 test seed.inner).eval (fun y => f (y ∘ seed.hash))
+      fun x => g_hyp (liftInput seed.hash inT seed.pad x) := by
+  refine QueryLearner.eval_ofNonadaptive (fun s f₁ f₂ hEq => ?_) f seed
   have h1 : ∀ t : Fin M, f₁ (xs t) = f₂ (xs t) := fun t =>
     hEq (xs t) (List.mem_append_left _ (List.mem_append_left _ (List.mem_ofFn.2 ⟨t, rfl⟩)))
   have h2 : ∀ (t : Fin M) (i : Fin n),
@@ -801,16 +768,16 @@ private theorem eval_cikkCompressedBase {n m₀ M ℓ e' g : ℕ}
       (fun i : Fin n =>
         decide (∃ t : Fin M, f₂ (Function.update (xs t) i (!(xs t i))) ≠ f₂ (xs t))) := by
     funext i; simp only [h1, h2]
-  have hg : (cikkCircuitLearner m₀ ℓ e' g 3 test ω_cikk).eval (fun y => f₁ (y ∘ h)) =
-      (cikkCircuitLearner m₀ ℓ e' g 3 test ω_cikk).eval (fun y => f₂ (y ∘ h)) :=
-    eval_cikkCircuitLearner_congr test ω_cikk fun y hy =>
+  have hg : (cikkLearner m₀ ℓ e' g 3 test s.inner).eval (fun y => f₁ (y ∘ s.hash)) =
+      (cikkLearner m₀ ℓ e' g 3 test s.inner).eval (fun y => f₂ (y ∘ s.hash)) :=
+    eval_cikkLearner_congr test s.inner fun y hy =>
       hEq _ (List.mem_append_right _ (List.mem_map.2 ⟨y, hy, rfl⟩))
   funext x
   simp only [hinT, hg]
 
 private theorem hasCircuit_cikkCompressedBase_of {n m₀ M ℓ e' g qC SC : ℕ}
     (xs : Fin M → BitString n) (test : BitString (2 ^ ℓ) → Bool)
-    (hC : (cikkCircuitLearner m₀ ℓ e' g 3 test).HasCircuit qC SC) :
+    (hC : (cikkLearner m₀ ℓ e' g 3 test).HasCircuit qC SC) :
     (cikkCompressedBase (m₀ := m₀) (ℓ := ℓ) (e' := e') (g := g) xs test).HasCircuit
       (M + M * n + qC)
       (SC + m₀ * (2 * (n * (M * 6 + 4) + 1) + 5)) := by
@@ -954,42 +921,32 @@ private theorem hasCircuit_cikkCompressedBase_of {n m₀ M ℓ e' g qC SC : ℕ}
       simp only [decide_eq_true_eq, Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true]
     · simp
 
-/-- `cikkCompressedBase` has a small non-adaptive evaluation circuit. -/
+/-- `cikkCompressedBase` has a small per-seed non-adaptive De Morgan evaluation circuit. -/
 theorem hasCircuit_cikkCompressedBase {n m₀ M ℓ e' g : ℕ}
     (xs : Fin M → BitString n) (test : BitString (2 ^ ℓ) → Bool) :
-    let qC := (3 + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e' + 59)
-    let SC := (3 + 1) ^ 5 * 2 ^ (58 * g + 38 * e' + 3 * ℓ + 344) *
-      (complexity interpretation (single test) + 1)
     (cikkCompressedBase (m₀ := m₀) (ℓ := ℓ) (e' := e') (g := g) xs test).HasCircuit
-      (M + M * n + qC)
-      (SC + m₀ * (2 * (n * (M * 6 + 4) + 1) + 5)) :=
-  hasCircuit_cikkCompressedBase_of xs test (hasCircuit_cikkCircuitLearner_two_pow m₀ ℓ e' g 3 test)
-
-private theorem toOuterMeasure_uniformOfFintype_setOf {α : Type*} [Fintype α] [Nonempty α]
-    (P : α → Prop) [DecidablePred P] :
-    (PMF.uniformOfFintype α).toOuterMeasure {a | P a} =
-      ENNReal.ofReal ((#{a : α | P a} : ℝ) / (Fintype.card α : ℝ)) := by
-  rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)]
-  congr 1
-  rw [PMF.toOuterMeasure_apply_toReal]
-  trans (∑ _a ∈ Finset.univ.filter P, ((Fintype.card α : ℝ)⁻¹))
-  · rw [Finset.sum_filter]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    by_cases h : P a <;>
-      simp [Set.mem_ofPred_eq, h, PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
-  · rw [Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+      (M + M * n + 2 ^ (2 * ℓ + 10 * g + 6 * e' + 61))
+      (2 ^ (58 * g + 38 * e' + 3 * ℓ + 354) * (complexity interpretation (single test) + 1) +
+        m₀ * (2 * (n * (M * 6 + 4) + 1) + 5)) := by
+  have h := hasCircuit_cikkCompressedBase_of xs test
+    (hasCircuit_cikkLearner_two_pow m₀ ℓ e' g 3 test)
+  refine (h.pad (le_of_eq ?_)).mono (le_of_eq ?_)
+  · rw [show (3 + 1 : ℕ) = 2 ^ 2 by norm_num, ← pow_add,
+      show 2 + (2 * ℓ + 10 * g + 6 * e' + 59) = 2 * ℓ + 10 * g + 6 * e' + 61 by omega]
+  · rw [show (3 + 1 : ℕ) ^ 5 = 2 ^ 10 by norm_num, ← pow_add,
+      show 10 + (58 * g + 38 * e' + 3 * ℓ + 344) = 58 * g + 38 * e' + 3 * ℓ + 354 by omega]
 
 /-- **Constant-confidence learning guarantee for `cikkCompressedBase`**:
-given a heavy-influence detector `xs` catching all coordinates of influence `≥ τ` with
-`(2 * s_tgt + 1) * τ ≤ ε / 8`, bucket count `m₀ ≥ 8 * (2 * s_tgt + 1) ^ 2`, inner error
+given a fixed heavy-influence detector `xs` catching all coordinates of influence `≥ τ` with
+`(s_tgt + 1) * τ ≤ ε / 8`, bucket count `m₀ ≥ 8 * (s_tgt + 1) ^ 2`, inner error
 `1 / 2 ^ e' ≤ ε / 8`, and a dense slice `D` useful against `cikkPPolyBound m₀ ℓ e' g s_tgt`,
-`cikkCompressedBase` learns `Circuit[s_tgt]` up to error `ε / 2` with failure probability `≤ 3 / 4`
-(success probability `≥ 1 / 4`). -/
+the noncomputable learner `cikkCompressedBase` learns `Boolean.computableFunctions n s_tgt` up to
+error `ε / 2` with failure probability `≤ 3 / 4` (success probability `≥ 1 / 4`). -/
 theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
     {xs : Fin M → BitString n} {D : Set (BooleanFunction ℓ)} {ε τ : ℝ}
     (hε0 : 0 < ε) (hτ0 : 0 ≤ τ)
-    (hm₀_big : 8 * (2 * s_tgt + 1) ^ 2 ≤ m₀)
-    (hJτ : ((2 * s_tgt + 1 : ℕ) : ℝ) * τ ≤ ε / 8)
+    (hm₀_big : 8 * (s_tgt + 1) ^ 2 ≤ m₀)
+    (hJτ : ((s_tgt + 1 : ℕ) : ℝ) * τ ≤ ε / 8)
     (he' : (1 : ℝ) / 2 ^ e' ≤ ε / 8)
     (hxs : ∀ f ∈ Boolean.computableFunctions n s_tgt, ∀ i : Fin n,
       τ ≤ BitString.influence i (fun x => BitString.signVal (f x)) →
@@ -1027,31 +984,32 @@ theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
     calc ∑ i ∈ S \ T, BitString.influence i (fun x => BitString.signVal (f x))
         ≤ ∑ _i ∈ S \ T, τ := Finset.sum_le_sum hlt
       _ = (#(S \ T) : ℝ) * τ := by simp
-      _ ≤ ((2 * s_tgt + 1 : ℕ) : ℝ) * τ := by
+      _ ≤ ((s_tgt + 1 : ℕ) : ℝ) * τ := by
           gcongr
           exact_mod_cast (Finset.card_le_card Finset.sdiff_subset).trans hSJ
       _ ≤ ε / 8 := hJτ
-  let Ev : Set ((Fin n → Fin m₀) × BitString m₀ × CikkSeedType m₀ ℓ e' g 3) :=
+  let Ev : Set (CikkCompressedSeed n m₀ ℓ e' g) :=
     {seed | ε / 2 < uniformError f
       ((cikkCompressedBase (m₀ := m₀) (ℓ := ℓ) (e' := e') (g := g)
         xs (truthTableTest D) seed).eval f)}
   let goodH : Set (Fin n → Fin m₀) := {h | Set.InjOn h (S : Set (Fin n))}
   have hbadH : (PMF.uniformOfFintype (Fin n → Fin m₀)).toOuterMeasure goodHᶜ ≤
       ENNReal.ofReal (1 / 8) := by
-    have heq : goodHᶜ = {h : Fin n → Fin m₀ | ¬Set.InjOn h (S : Set (Fin n))} := rfl
-    rw [heq, toOuterMeasure_uniformOfFintype_setOf]
-    refine ENNReal.ofReal_le_ofReal ?_
+    rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by norm_num),
+      PMF.toOuterMeasure_uniformOfFintype_toReal]
+    simp only [goodH, Set.mem_compl_iff, Set.mem_ofPred_eq]
     have hm0_pos : (0 : ℝ) < m₀ := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne m₀))
     have hcard_pos : (0 : ℝ) < Fintype.card (Fin n → Fin m₀) := Nat.cast_pos.2 Fintype.card_pos
     have hcoll := card_not_injOn_le (m₀ := m₀) S hSJ
-    have hm0_R : 8 * ((2 * s_tgt + 1 : ℕ) : ℝ) ^ 2 ≤ (m₀ : ℝ) := by exact_mod_cast hm₀_big
+    have hm0_R : 8 * ((s_tgt + 1 : ℕ) : ℝ) ^ 2 ≤ (m₀ : ℝ) := by exact_mod_cast hm₀_big
     rw [div_le_div_iff₀ hcard_pos (by norm_num)]
     nlinarith
   have hinner_learns :=
-    learns_cikkCircuitLearner_of_lt_complexity (n := m₀) s_tgt e' g 3 hdense huse
+    learns_cikkLearner_of_lt_complexity (n := m₀) s_tgt e' g 3 hdense huse
   have hstep1 : ∀ h ∈ (PMF.uniformOfFintype (Fin n → Fin m₀)).support, h ∈ goodH →
-      ((cikkCircuitSeed m₀ ℓ e' g 3).bind fun ω =>
-        (PMF.uniformOfFintype (BitString m₀)).map fun r => (h, r, ω)).toOuterMeasure Ev ≤
+      ((cikkSeed m₀ ℓ e' g 3).bind fun ω =>
+        (PMF.uniformOfFintype (BitString m₀)).map fun r =>
+          (⟨h, r, ω⟩ : CikkCompressedSeed n m₀ ℓ e' g)).toOuterMeasure Ev ≤
       ENNReal.ofReal (1 / 8) + ENNReal.ofReal (1 / 2) := by
     intro h _ hh
     let fh : BooleanFunction m₀ := fun y => f (y ∘ h)
@@ -1062,31 +1020,33 @@ theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
       rw [complexity_wiring, zero_add]
       exact mem_computableFunctions_iff_complexity_le.1 hf
     let goodΩ : Set (CikkSeedType m₀ ℓ e' g 3) :=
-      {ω | uniformError fh ((cikkCircuitLearner m₀ ℓ e' g 3 (truthTableTest D) ω).eval fh) ≤
+      {ω | uniformError fh ((cikkLearner m₀ ℓ e' g 3 (truthTableTest D) ω).eval fh) ≤
         1 / 2 ^ e'}
-    have hbadΩ : (cikkCircuitSeed m₀ ℓ e' g 3).toOuterMeasure goodΩᶜ ≤ ENNReal.ofReal (1 / 8) := by
+    have hbadΩ : (cikkSeed m₀ ℓ e' g 3).toOuterMeasure goodΩᶜ ≤ ENNReal.ofReal (1 / 8) := by
       have hcompl : goodΩᶜ =
           {ω | (1 : ℝ) / 2 ^ e' <
-            uniformError fh ((cikkCircuitLearner m₀ ℓ e' g 3 (truthTableTest D) ω).eval fh)} := by
+            uniformError fh ((cikkLearner m₀ ℓ e' g 3 (truthTableTest D) ω).eval fh)} := by
         ext ω; simp [goodΩ]
       rw [hcompl]
       have h1 := QueryLearner.learns_iff.1 hinner_learns fh hfh_comp
       norm_num at h1 ⊢
       exact h1
-    have hstep2 : ∀ ω ∈ (cikkCircuitSeed m₀ ℓ e' g 3).support, ω ∈ goodΩ →
-        ((PMF.uniformOfFintype (BitString m₀)).map fun r => (h, r, ω)).toOuterMeasure Ev ≤
+    have hstep2 : ∀ ω ∈ (cikkSeed m₀ ℓ e' g 3).support, ω ∈ goodΩ →
+        ((PMF.uniformOfFintype (BitString m₀)).map fun r =>
+          (⟨h, r, ω⟩ : CikkCompressedSeed n m₀ ℓ e' g)).toOuterMeasure Ev ≤
         ENNReal.ofReal (1 / 2) := by
       intro ω _ hω
       rw [PMF.toOuterMeasure_map_apply]
       let g_hyp : BooleanFunction m₀ :=
-        (cikkCircuitLearner m₀ ℓ e' g 3 (truthTableTest D) ω).eval fh
-      have hpre : (fun r => (h, r, ω)) ⁻¹' Ev =
+        (cikkLearner m₀ ℓ e' g 3 (truthTableTest D) ω).eval fh
+      have hpre : (fun r => (⟨h, r, ω⟩ : CikkCompressedSeed n m₀ ℓ e' g)) ⁻¹' Ev =
           {r : BitString m₀ | ε / 2 < uniformError f (fun x => g_hyp (liftInput h inT r x))} := by
         ext r
         simp only [Set.mem_preimage, Ev, Set.mem_ofPred_eq, eval_cikkCompressedBase]
         rfl
-      rw [hpre, toOuterMeasure_uniformOfFintype_setOf]
-      refine ENNReal.ofReal_le_ofReal ?_
+      rw [hpre, ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by norm_num),
+        PMF.toOuterMeasure_uniformOfFintype_toReal]
+      simp only [Set.mem_ofPred_eq]
       have hexp := expect_uniformError_liftInput_le f g_hyp S hdep h hh inT hTsub
       have havg : (∑ r : BitString m₀, uniformError f (fun x => g_hyp (liftInput h inT r x))) /
           (Fintype.card (BitString m₀) : ℝ) ≤ ε / 4 := by
