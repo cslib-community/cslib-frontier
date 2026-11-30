@@ -237,10 +237,10 @@ labels, not their quality.
 **Do not ask for tests by default.** The proof checks the statement, and a library caller is the best
 client. Request a test only for a specific risk that neither covers: whether a definition means what
 it should at a boundary, what an executable program, tactic or instance does, or whether clients can
-use an API that no library module uses yet. Name that risk, and ask for one test. No test is needed
-for a refactor, a migrated client, a removed declaration or a certificate that a machine or bound
-exists. Checks the reviewer makes for this record, such as a degenerate witness, stay in the review.
-Absence of tests alone does not block approval.
+use an API that no library module uses yet and whose access is in doubt. Name that risk, and ask for
+one test. No test is needed for a refactor, a migrated client, a removed declaration or a certificate
+that a machine or bound exists. Checks the reviewer makes for this record, such as a degenerate witness, stay in the review.
+Absence of a test that no rule requires does not block approval.
 
 Say what was not read. While a new statement or proof is unread, the verdict is not an approval.
 Read one PR per review context, and post the claim before reading, not with the verdict.
@@ -248,8 +248,8 @@ Read one PR per review context, and post the claim before reading, not with the 
 ### Fresh review after substantial change
 
 A change made after a review began is *substantial* when it adds or strengthens, weakens or
-otherwise changes a public statement or definition, replaces a construction, adds or replaces a
-proof of more than 30 lines. The next review then covers the PR's
+otherwise changes a public statement or definition, replaces a construction, or adds or replaces
+a proof of more than 30 lines. The next review then covers the PR's
 whole contribution against its actual base: `main`, or for a stacked layer the verified lower head,
 so lower layers keep their own reviews. It is done by a reviewer who took no part in earlier rounds
 or in the change, in a context that has not seen them. Before starting, that reviewer checks the
