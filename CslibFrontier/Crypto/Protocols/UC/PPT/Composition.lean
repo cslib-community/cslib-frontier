@@ -62,11 +62,12 @@ private abbrev joined (A : ℕ → Finset (Fin n) → Machine J E)
     {D : ℕ → Finset (Fin n) → Machine I J} (ca : StateCodec A) (cd : StateCodec D) :
     StateCodec (fun κ C => (A κ C).comp (D κ C)) := fun κ C => {
   enc := encPair (ca κ C).enc (cd κ C).enc
-  decode := fun w => ((ca κ C).decode (unframe w), (cd κ C).decode (dropFrame w))
+  decode := fun w => ((ca κ C).decode (undelimit w), (cd κ C).decode (dropDelimited w))
   decode_enc := fun ⟨a, d⟩ => by
-    change ((ca κ C).decode (unframe (encPair _ _ (a, d))),
-      (cd κ C).decode (dropFrame (encPair _ _ (a, d)))) = (a, d)
-    simp [unframe_frame_append, dropFrame_frame_append, (ca κ C).decode_enc, (cd κ C).decode_enc] }
+    change ((ca κ C).decode (undelimit (encPair _ _ (a, d))),
+      (cd κ C).decode (dropDelimited (encPair _ _ (a, d)))) = (a, d)
+    simp [undelimit_delimit_append, dropDelimited_delimit_append, (ca κ C).decode_enc,
+      (cd κ C).decode_enc] }
 
 variable {A : ℕ → Finset (Fin n) → Machine J E} {D : ℕ → Finset (Fin n) → Machine I J}
 
@@ -125,14 +126,14 @@ private theorem paired_norm (a : PPTCertificate A iJ iE) (d : PPTCertificate D i
   let e := encPPTParam n
   have hp := ComputableInPolyTime.fst e encBits
   have hw := ComputableInPolyTime.snd e encBits
-  exact pack_poly.comp ((a.normalize.comp (hp.prod (ComputableInPolyTime.unframe.comp hw))).prod
-    (d.normalize.comp (hp.prod (ComputableInPolyTime.dropFrame.comp hw))))
+  exact pack_poly.comp ((a.normalize.comp (hp.prod (ComputableInPolyTime.undelimit.comp hw))).prod
+    (d.normalize.comp (hp.prod (ComputableInPolyTime.dropDelimited.comp hw))))
 
 private abbrev withCap (p : PPTParam n) (b : ℕ) : PPTParam n := ⟨p.secParam, b, p.corrupted⟩
 
 private def initialWord (cd : StateCodec D) (x : Call n iE.Channel) : List Bool :=
   let c := cd x.1.secParam x.1.corrupted
-  c.enc (c.decode (dropFrame x.2.2))
+  c.enc (c.decode (dropDelimited x.2.2))
 
 private theorem initialWord_poly (d : PPTCertificate D iI iJ) :
     ComputableInPolyTime (initialWord (iE := iE) d.codec) (callEnc n iE) encBits := by
@@ -142,7 +143,7 @@ private theorem initialWord_poly (d : PPTCertificate D iI iJ) :
   have hw : ComputableInPolyTime (fun x : Call n iE.Channel => x.2.2)
       (callEnc n iE) encBits := by
     unfold callEnc encHandlerCall; fun_prop
-  exact d.normalize.comp (hp.prod (ComputableInPolyTime.dropFrame.comp hw))
+  exact d.normalize.comp (hp.prod (ComputableInPolyTime.dropDelimited.comp hw))
 
 /-- The caller uses the internal cap. The callee keeps the original prefix bound for
 its own imported oracle. Its initializer here recovers the supplied encoded state. -/
@@ -152,7 +153,7 @@ private def wordSimulation (iI : WordInterface I) (iJ : WordInterface J) (iE : W
   (OracleComp.interpret (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (wordHandle D iI iJ cd x.1))
-    (wordHandle A iJ iE ca (withCap x.1 (cap x)) x.2.1 (unframe x.2.2))).run
+    (wordHandle A iJ iE ca (withCap x.1 (cap x)) x.2.1 (undelimit x.2.2))).run
       (initialWord (iE := iE) cd x)
 
 private theorem simulation_poly (a : PPTCertificate A iJ iE) (d : PPTCertificate D iI iJ)
@@ -162,7 +163,7 @@ private theorem simulation_poly (a : PPTCertificate A iJ iE) (d : PPTCertificate
   let W := callEnc n iE
   let P := encPPTParam n
   let prepare := fun x : Call n iE.Channel =>
-    (withCap x.1 (cap x), x.2.1, unframe x.2.2)
+    (withCap x.1 (cap x), x.2.1, undelimit x.2.2)
   have hp : ComputableInPolyTime (fun x : Call n iE.Channel => x.1) W P := by
     unfold W P callEnc encHandlerCall; fun_prop
   have hprep : ComputableInPolyTime prepare W (callEnc n iE) := by
@@ -202,8 +203,8 @@ private theorem link_handle (a : PPTCertificate A iJ iE) (d : PPTCertificate D i
   refine ((simulation_poly a d cap hc).map finish_poly).congr fun x σ o t => ?_
   let p := x.1
   let q := iE.decodeQuery x.2.1.1 x.2.1.2
-  let sa := (a.codec p.secParam p.corrupted).decode (unframe x.2.2)
-  let sd := (d.codec p.secParam p.corrupted).decode (dropFrame x.2.2)
+  let sa := (a.codec p.secParam p.corrupted).decode (undelimit x.2.2)
+  let sd := (d.codec p.secParam p.corrupted).decode (dropDelimited x.2.2)
   let prog := ((A p.secParam p.corrupted).handle q).run sa
   have hstep := runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
     D iI iJ d.codec p (cap x) prog o sd t (fits x σ o t)

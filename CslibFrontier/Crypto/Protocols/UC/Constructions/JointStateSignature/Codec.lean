@@ -105,8 +105,8 @@ private example (w : List Bool) :
       (Decoder.pair Decoder.bool (Decoder.pair (Decoder.option Decoder.bits)
         (Decoder.pair (Decoder.option Decoder.bits) (Decoder.pair
           (Decoder.option (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)))
-          (Decoder.option Decoder.bool))))).decode (unframe w)
-    let ledger := ledgerDecoder.decode (dropFrame w)
+          (Decoder.option Decoder.bool))))).decode (undelimit w)
+    let ledger := ledgerDecoder.decode (dropDelimited w)
     jucSigSimCodec.decode w =
       { keyGenPending := slots.1
         pendingSign := slots.2.1
