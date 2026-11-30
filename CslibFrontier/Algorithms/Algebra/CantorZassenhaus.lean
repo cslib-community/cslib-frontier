@@ -774,31 +774,23 @@ theorem findRootsCZ_complete [Fintype F] {d : ℕ} (rounds : ℕ)
     have hle := Multiset.card_le_card ((Multiset.le_iff_subset Rset.nodup).mpr hsub)
     have hcr := Polynomial.card_roots' (ofCoeffList p)
     rw [Finset.card_val] at hle; omega
-  have hxq_eq : (Polynomial.X ^ q - Polynomial.X : Polynomial F) =
-      ∏ a : F, (Polynomial.X - Polynomial.C a) := by
+  have hxq_ne : (Polynomial.X ^ q - Polynomial.X : Polynomial F) ≠ 0 :=
+    Polynomial.X_pow_sub_X_ne_zero Fintype.one_lt_card
+  have hxq_splits : (Polynomial.X ^ q - Polynomial.X : Polynomial F).Splits := by
+    rw [Polynomial.splits_iff_card_roots, FiniteField.roots_X_pow_card_sub_X, Finset.card_val,
+      Finset.card_univ]
     have hq2 : 2 ≤ q := Fintype.one_lt_card
-    have hmon : (Polynomial.X ^ q - Polynomial.X : Polynomial F).Monic :=
-      Polynomial.monic_X_pow_sub (by rw [Polynomial.degree_X]; exact_mod_cast hq2)
-    have hdeg1 : (Polynomial.X ^ q - Polynomial.X : Polynomial F).natDegree = q := by
-      rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt] <;> simp
-      omega
-    have h := Polynomial.prod_multiset_X_sub_C_of_monic_of_roots_card_eq hmon (by
-      rw [FiniteField.roots_X_pow_card_sub_X, hdeg1]; simp [q])
-    rw [FiniteField.roots_X_pow_card_sub_X] at h
-    exact h.symm
+    rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt (by simp; omega)]
+    simp [q]
   have hxq_sqfree : ∀ r : F, ¬ (Polynomial.X - Polynomial.C r) ^ 2 ∣
       (Polynomial.X ^ q - Polynomial.X : Polynomial F) := by
     intro r hdvd
-    rw [hxq_eq, ← Finset.mul_prod_erase _ _ (Finset.mem_univ r), sq] at hdvd
-    have hd2 : Polynomial.X - Polynomial.C r ∣
-        ∏ a ∈ Finset.univ.erase r, (Polynomial.X - Polynomial.C a) :=
-      (mul_dvd_mul_iff_left (Polynomial.X_sub_C_ne_zero r)).mp hdvd
-    have hev := congr_arg (Polynomial.eval r) hd2.choose_spec
-    rw [Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C,
-      sub_self, zero_mul, Polynomial.eval_prod] at hev
-    obtain ⟨a, ha, ha0⟩ := Finset.prod_eq_zero_iff.mp hev
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at ha0
-    exact Finset.ne_of_mem_erase ha ha0.symm
+    have h2 : 2 ≤ Multiset.count r (Polynomial.X ^ q - Polynomial.X : Polynomial F).roots := by
+      rw [Polynomial.count_roots]
+      exact (Polynomial.le_rootMultiplicity_iff hxq_ne).mpr hdvd
+    rw [FiniteField.roots_X_pow_card_sub_X,
+      Multiset.count_eq_one_of_mem Finset.univ.nodup (Finset.mem_univ r)] at h2
+    omega
   dsimp only [findRootsCZ]
   split_ifs with hlen0
   · have hR_emp : ∀ r : F, (ofCoeffList p).eval r ≠ 0 := by
@@ -894,25 +886,33 @@ theorem findRootsCZ_complete [Fintype F] {d : ℕ} (rounds : ℕ)
       have hg_dvd_xq : ofCoeffList g ∣ (Polynomial.X ^ q - Polynomial.X : Polynomial F) :=
         dvd_trans hg_dvd (linearPartCL_spec p).2.1
       have hg_ne0 : ofCoeffList g ≠ 0 := hg_trim.ofCoeffList_ne_zero hg_ne
-      have hg_dvd_lin : ofCoeffList g ∣ Polynomial.X - Polynomial.C r := by
-        rw [hxq_eq, ← Finset.mul_prod_erase _ _ (Finset.mem_univ r)] at hg_dvd_xq
-        have hcop : IsCoprime (ofCoeffList g)
-            (∏ a ∈ Finset.univ.erase r, (Polynomial.X - Polynomial.C a)) := by
-          refine IsCoprime.prod_right fun a ha => ?_
-          have har : a ≠ r := Finset.ne_of_mem_erase ha
-          refine ((Polynomial.irreducible_X_sub_C a).coprime_iff_not_dvd.mpr fun hdvd_a => ?_).symm
-          have ha_root : (ofCoeffList p).eval a = 0 :=
-            Polynomial.dvd_iff_isRoot.mp
-              (dvd_trans hdvd_a (dvd_trans hg_dvd (linearPartCL_spec p).1))
-          exact hnosep r hr a (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ha_root⟩) har.symm
-            ⟨g, hg_mem, hr_dvd, hdvd_a⟩
-        exact hcop.dvd_of_dvd_mul_right hg_dvd_xq
       have hdeg_g : (ofCoeffList g).natDegree = 1 := by
-        apply le_antisymm
-        · exact (Polynomial.natDegree_le_of_dvd hg_dvd_lin (Polynomial.X_sub_C_ne_zero r)).trans
-            (by rw [Polynomial.natDegree_X_sub_C])
-        · exact (by rw [Polynomial.natDegree_X_sub_C] : 1 = _).trans_le
-            (Polynomial.natDegree_le_of_dvd hr_dvd hg_ne0)
+        have hg_splits : (ofCoeffList g).Splits := hxq_splits.of_dvd hxq_ne hg_dvd_xq
+        have hle_univ : (ofCoeffList g).roots ≤ (Finset.univ : Finset F).val := by
+          rw [← FiniteField.roots_X_pow_card_sub_X]
+          exact Polynomial.roots.le_of_dvd hxq_ne hg_dvd_xq
+        have hroots_eq : (ofCoeffList g).roots = {r} := by
+          ext a
+          by_cases har : a = r
+          · subst har
+            have hge1 : 1 ≤ Multiset.count a (ofCoeffList g).roots := by
+              rw [Polynomial.count_roots, Polynomial.le_rootMultiplicity_iff hg_ne0, pow_one]
+              exact hr_dvd
+            have hle1 : Multiset.count a (ofCoeffList g).roots ≤ 1 := by
+              simpa [Multiset.count_eq_one_of_mem Finset.univ.nodup (Finset.mem_univ a)] using
+                Multiset.le_iff_count.mp hle_univ a
+            rw [Multiset.count_singleton_self]
+            omega
+          · have hnot : a ∉ (ofCoeffList g).roots := by
+              rw [Polynomial.mem_roots hg_ne0, ← Polynomial.dvd_iff_isRoot]
+              intro hdvd_a
+              have ha_root : (ofCoeffList p).eval a = 0 :=
+                Polynomial.dvd_iff_isRoot.mp
+                  (dvd_trans hdvd_a (dvd_trans hg_dvd (linearPartCL_spec p).1))
+              exact hnosep r hr a (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ha_root⟩)
+                (Ne.symm har) ⟨g, hg_mem, hr_dvd, hdvd_a⟩
+            simp [Multiset.count_eq_zero.mpr hnot, har]
+        rw [hg_splits.natDegree_eq_card_roots, hroots_eq, Multiset.card_singleton]
       have hlen_g : g.length = 2 := by
         have := hg_trim.natDegree_ofCoeffList hg_ne
         have := List.length_pos_of_ne_nil hg_ne; omega
