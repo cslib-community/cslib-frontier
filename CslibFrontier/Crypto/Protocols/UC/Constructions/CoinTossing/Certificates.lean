@@ -151,40 +151,6 @@ private theorem length_realNetReply_le (r : RealNetR) :
   rcases r with (_ | (_ | _) | _) | ((_ | (_ | _)) | _) | (_ | _ | (_ | _)) | (_ | _ | (_ | _)) <;>
     decide
 
-private theorem finite_coinTossInput : Finite CoinTossInput :=
-  Finite.of_injective (fun | .toss => false | .query => true)
-    (by rintro (_ | _) (_ | _) h <;> simp_all)
-
-private theorem finite_coinTossOutput : Finite CoinTossOutput :=
-  Finite.of_injective (fun | .abort => none | .coin b => some b)
-    (by rintro (_ | _) (_ | _) h <;> simp_all)
-
-private theorem finite_coinTossStatus : Finite CoinTossStatus :=
-  Finite.of_injective (fun st => (st.started0, st.started1, st.coin))
-    (by rintro ⟨_, _, _⟩ ⟨_, _, _⟩ h; cases h; rfl)
-
-private theorem finite_coinTossNetQ : Finite CoinTossNetQ :=
-  Finite.of_injective (fun
-    | .readBit => (none : Option (Bool ⊕ Bool))
-    | .deliverBit b => some (.inl b)
-    | .abort0 => some (.inr false)
-    | .abort1 => some (.inr true))
-    (by rintro (_ | _ | _ | _) (_ | _ | _ | _) h <;> simp_all)
-
-private theorem finite_commitmentInput : Finite CommitmentInput :=
-  Finite.of_injective (fun
-    | .commit b => (Sum.inl b : Bool ⊕ Bool)
-    | .openCom => .inr false
-    | .query => .inr true)
-    (by rintro (_ | _ | _) (_ | _ | _) h <;> simp_all)
-
-private theorem finite_commitmentBackdoor : Finite CommitmentBackdoor :=
-  Finite.of_injective (fun
-    | .query => (none : Option Bool)
-    | .deliverCommit => some false
-    | .deliverOpen => some true)
-    (by rintro (_ | _ | _) (_ | _ | _) h <;> simp_all)
-
 private theorem finite_simState : Finite CoinTossSimState :=
   Finite.of_injective simStateToRep simStateToRep_injective
 
