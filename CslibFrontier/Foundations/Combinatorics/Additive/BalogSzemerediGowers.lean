@@ -199,26 +199,16 @@ theorem test_to_additive_nat {A B : Type*} [AddCommGroup A] [Fintype A] [Decidab
   let cnt₁ : A → ℕ := fun y ↦
     (Finset.univ.filter fun x : A ↦ F x + G y + H (-(x + y)) = 0).card
   have hM_sum : M = ∑ y : A, cnt₁ y := by
-    have h := Finset.card_eq_sum_card_fiberwise
-      (s := Finset.univ.filter fun p : A × A ↦ F p.1 + G p.2 + H (-(p.1 + p.2)) = 0)
-      (t := (Finset.univ : Finset A)) (f := Prod.snd)
-      (fun _ _ ↦ Finset.mem_coe.mpr (Finset.mem_univ _))
-    dsimp only [M]
-    rw [h]
-    refine Finset.sum_congr rfl fun y _ ↦ ?_
-    refine Finset.card_bij (fun p _ ↦ p.1) ?_ ?_ ?_
+    rw [← card_filter_prod_eq_sum_fst (fun y x ↦ F x + G y + H (-(x + y)) = 0)]
+    refine Finset.card_bij (fun p _ ↦ (p.2, p.1)) ?_ ?_ ?_
     · intro p hp
-      rw [Finset.mem_filter, Finset.mem_filter] at hp
-      rw [Finset.mem_filter]
-      exact ⟨Finset.mem_univ _, by simpa [hp.2] using hp.1.2⟩
-    · intro p₁ hp₁ p₂ hp₂ heq
-      rw [Finset.mem_filter] at hp₁ hp₂
-      exact Prod.ext heq (hp₁.2.trans hp₂.2.symm)
-    · intro x hx
-      rw [Finset.mem_filter] at hx
-      refine ⟨(x, y), ?_, rfl⟩
-      rw [Finset.mem_filter, Finset.mem_filter]
-      exact ⟨⟨Finset.mem_univ _, hx.2⟩, rfl⟩
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
+      exact hp
+    · intro p₁ _ p₂ _ h
+      simp only [Prod.mk.injEq] at h
+      exact Prod.ext h.2 h.1
+    · intro p hp
+      exact ⟨(p.2, p.1), by simpa using hp, rfl⟩
   have hcs1 : M ^ 2 ≤ N * ∑ y : A, (cnt₁ y) ^ 2 := by
     rw [hM_sum]
     simpa [N, Finset.card_univ] using sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := cnt₁)
@@ -501,26 +491,18 @@ private lemma sum_bad_pairs_eq (Γ : Finset G) (B : Finset (G × G)) (hB : B ⊆
     exact sub_right_injective h1
   · intro q hq
     rw [Finset.mem_filter, Finset.mem_product] at hq
+    have hq2 : p.2 - (p.1 - q.1) = q.2 := by
+      have hadd : q.1 + p.2 = p.1 + q.2 := sub_eq_sub_iff_add_eq_add.mp hq.2
+      calc
+        p.2 - (p.1 - q.1) = q.1 + p.2 - p.1 := by abel
+        _ = p.1 + q.2 - p.1 := by rw [hadd]
+        _ = q.2 := by abel
     refine ⟨p.1 - q.1, ?_, ?_⟩
     · simp only [Finset.mem_filter, Finset.mem_product, diffSlice]
-      have hq2 : p.2 - (p.1 - q.1) = q.2 := by
-        have hdiff : q.1 - q.2 = p.1 - p.2 := hq.2
-        have hadd : q.1 + p.2 = p.1 + q.2 := sub_eq_sub_iff_add_eq_add.mp hdiff
-        calc
-          p.2 - (p.1 - q.1) = q.1 + p.2 - p.1 := by abel
-          _ = p.1 + q.2 - p.1 := by rw [hadd]
-          _ = q.2 := by abel
       refine ⟨Finset.sub_mem_sub hpΓ.1 hq.1.1,
         ⟨hpΓ.1, by rw [sub_sub_cancel]; exact hq.1.1⟩,
         ⟨hpΓ.2, by rw [hq2]; exact hq.1.2⟩⟩
-    · ext
-      · dsimp; exact sub_sub_cancel p.1 q.1
-      · dsimp
-        have hadd : q.1 + p.2 = p.1 + q.2 := sub_eq_sub_iff_add_eq_add.mp hq.2
-        calc
-          p.2 - (p.1 - q.1) = q.1 + p.2 - p.1 := by abel
-          _ = p.1 + q.2 - p.1 := by rw [hadd]
-          _ = q.2 := by abel
+    · exact Prod.ext (sub_sub_cancel p.1 q.1) hq2
 
 private lemma bsg_final_algebra {n u g d ξ : ℝ} (hn : 0 < n) (hu : 0 < u) (hξ : 0 < ξ)
     (hu_low : (ξ / 2) * n < u) (hg_low : (1 / 2 : ℝ) * u < g)

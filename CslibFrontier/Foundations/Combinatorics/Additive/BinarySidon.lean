@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Data.Nat.BitIndices
+import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.Degree.Defs
@@ -63,15 +64,6 @@ private theorem binaryField_coord_eq_repr {t : ℕ} (ht : t ≠ 0) (z : BinaryFi
     bitEquiv.symm (equivBits ht z j) = (BinaryField.basis ht).repr z j := by
   rw [BinaryField.equivBits_apply, bitEquiv.symm_apply_apply]
 
-/-- Coordinate evaluation of a finite sum of `Finsupp`s. -/
-private theorem finsupp_sum_apply {α β : Type*} [AddCommMonoid β]
-    (s : Finset α) (g : α → (α →₀ β)) (i : α) :
-    (∑ j ∈ s, g j) i = ∑ j ∈ s, g j i := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih => simp [Finset.sum_insert ha]
-
 /-- Applying a `ZMod 2`-linear map to a tuple of degree-`≤ w` Boolean functions produces
 degree-`≤ w` coordinates. -/
 private theorem linear_comp_mem_lowDegree {m t w : ℕ}
@@ -87,7 +79,7 @@ private theorem linear_comp_mem_lowDegree {m t w : ℕ}
     rw [binaryField_coord_eq_repr]
     have hfy : f y = ∑ j : Fin t, b.repr (f y) j • b j := (b.sum_repr (f y)).symm
     conv_lhs => rw [hfy]
-    rw [map_sum, map_sum, finsupp_sum_apply]
+    rw [map_sum, map_sum, Finset.sum_apply']
     refine Finset.sum_congr rfl fun j _ ↦ ?_
     rw [map_smul, map_smul, Finsupp.smul_apply, smul_eq_mul, binaryField_coord_eq_repr, mul_comm]
   have hfun : (fun y ↦ bitEquiv.symm (equivBits ht (T (f y)) i)) =
@@ -119,9 +111,9 @@ private theorem mul_field_mem_lowDegree {m t w₁ w₂ : ℕ} {ht : t ≠ 0}
     have hfy : f y = ∑ j : Fin t, b.repr (f y) j • b j := (b.sum_repr (f y)).symm
     have hgy : g y = ∑ l : Fin t, b.repr (g y) l • b l := (b.sum_repr (g y)).symm
     conv_lhs => rw [hfy, hgy]
-    rw [Finset.sum_mul, map_sum, finsupp_sum_apply]
+    rw [Finset.sum_mul, map_sum, Finset.sum_apply']
     refine Finset.sum_congr rfl fun j _ ↦ ?_
-    rw [Finset.mul_sum, map_sum, finsupp_sum_apply]
+    rw [Finset.mul_sum, map_sum, Finset.sum_apply']
     refine Finset.sum_congr rfl fun l _ ↦ ?_
     rw [smul_mul_smul_comm, map_smul, Finsupp.smul_apply, smul_eq_mul,
       binaryField_coord_eq_repr, binaryField_coord_eq_repr, mul_comm]
