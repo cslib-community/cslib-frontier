@@ -23,16 +23,25 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 /-!
 # Strict-PPT and Reply-Bounded Certificates for the UC PKE Simulator
 
-This module certifies uniform strict polynomial time and reply-boundedness for the canonical
-black-box UC public-key encryption simulator `pkeSim E` (Canetti 2001, Section 6.1;
-[Canetti2020], Section 7.2) and lifts that certificate to every composed simulator
-`compSim (pkeSim E) A` for an arbitrary strict-PPT adversary `A`.
+This module certifies uniform strict polynomial time for `pkeSim E`—the canonical black-box
+simulator for `fpke`, the `cslib-frontier` single-session, pull-port variant of plain
+$\mathcal{F}_{\mathrm{pke}}$ (see `CslibFrontier.Crypto.Protocols.UC.Functionality.PKE` for the
+observable differences from Canetti–Herzog, Appendix B.2, Figure 14: first-write-wins ciphertext
+collisions, recording only honest-owner encryptions matching the current registered key, and
+per-request backdoor delivery where `pkeSim E` answers unrecorded decryption misses with its saved
+secret key)—together with global reply-boundedness for `pkeSim E` only and a strict-PPT lift to
+`compSim (pkeSim E) A` for every strict-PPT adversary `A`.
 
-Because `pkeSim E` stores at most a single key pair drawn from `E.keyGen κ`, its encoded state
-has a public polynomial capacity independent of the activation count. Combining its explicit
-`PPTCertificate` with `pkeSim_isReplyBounded` via
+Each activation of `pkeSim E` leaves its typed state `Option (List Bool × List Bool)` unchanged or
+replaces it with a newly sampled key pair from `E.keyGen κ`. Hence arbitrary (possibly unreachable)
+states preserve `max(old_len, keyGen_cap(κ))`, while all *reachable* states starting from initial
+`none` satisfy a `κ`-only polynomial length cap independent of the activation count. Combining
+`pkeSimCertificate` with `pkeSim_isReplyBounded` via
 `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` yields `(compSim (pkeSim E) A).IsPPT`
-with no extra state-growth assumption on `A`.
+with no extra state-growth assumption on `A`. Note that `pkeSim_isReplyBounded` holds for any
+`WordPKEScheme` (without `E.IsPPT`) and bounds exported replies of `pkeSim E` only—it does not
+bound arbitrary traffic on `fpke`, and `compSim_pkeSim_isPPT` proves strict PPT (not a global reply
+bound) for `compSim (pkeSim E) A`.
 
 ## Main definitions
 
@@ -42,16 +51,18 @@ with no extra state-growth assumption on `A`.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.pkeSim_isReplyBounded`: `pkeSim E` is globally reply-bounded across
-  `pkeIdealNetPort` and `pkeRealNetPort`.
+  `pkeIdealNetPort` and `pkeRealNetPort` (for `pkeSim E` only, without `E.IsPPT`).
 * `Cslib.Crypto.Protocols.UC.pkeSim_isPPT`: `pkeSim E` is strict PPT whenever `E.IsPPT`.
 * `Cslib.Crypto.Protocols.UC.compSim_pkeSim_isPPT`: `compSim (pkeSim E) A` is strict PPT for
   every strict-PPT adversary `A` whenever `E.IsPPT`.
 
 ## References
 
-* Ran Canetti, *Universally Composable Security: A New Paradigm for Cryptographic Protocols*,
-  FOCS 2001, Section 6.1 ($\mathcal{F}_{\mathrm{pke}}$ simulator).
-* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 7.2.
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 7.2 (p. 28:74), for the UC
+  framework and delayed-output conventions.
+* Ran Canetti and Jonathan Herzog, *Universally Composable Symbolic Security Analysis*,
+  J. Cryptol. 24(1):83–147, 2011 (full manuscript, Appendix B.2, Figure 14), for the plain
+  $\mathcal{F}_{\mathrm{pke}}$ comparison.
 -/
 
 public section
@@ -243,37 +254,79 @@ theorem pkeSim_isReplyBounded (E : WordPKEScheme) :
       encUnit_apply, List.length_cons, List.length_nil, bound]
     omega
 
+private abbrev PKESimCall : Type := PPTParam 2 × (Unit × List Bool) × List Bool
+
+private abbrev pkeSimDecS : Decoder (encOption (encPair encBits encBits)) :=
+  Decoder.option (Decoder.pair Decoder.bits Decoder.bits)
+
+private def pkeSimWordAsk {α : Type} (q : α → RoutedNetQ 2 PKEInput PKEBackQ) (rb : α → ℕ)
+    (a : α) : WordOracleComp Unit (RoutedNetR PKEOutput PKEBackR) :=
+  pkeIdealNetPort.replyDecoder.decode <$> (List.take (rb a) <$>
+    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+      ((), pkeIdealNetPort.query (q a)))
+
+private def pkeSimWordBr0 (x : PKESimCall) : WordOracleComp Unit (List Bool × List Bool) :=
+  let q0 := match pkeRealNetPort.queryDecoder.decode x.2.1.2 with
+            | .inl ix => Sum.inl ix | .inr _ => Sum.inr .readPending0
+  (fun r => (pkeRealNetPort.reply (match r with | .inl o? => .inl o? | .inr _ => .inl none),
+    pkeSimStateCodec.enc (pkeSimDecS.decode x.2.2))) <$>
+    pkeSimWordAsk (fun _ => q0) (fun _ => x.1.replyBound) x
+
+private def pkeSimWordBr1 (E : WordPKEScheme) (x : PKESimCall) :
+    WordOracleComp Unit (List Bool × List Bool) := do
+  let r ← pkeSimWordAsk (fun _ => Sum.inr .readPending0) (fun _ => x.1.replyBound) x
+  match r with
+  | .inr (.pending0 (some .keyGen)) => do
+    let keys ← ProbOracleComp.sample (E.keyGen x.1.secParam)
+    let _ ← pkeSimWordAsk (fun _ => Sum.inr (.deliverKeyGen keys.1)) (fun _ => x.1.replyBound) x
+    pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (some keys))
+  | .inr (.pending0 (some .decryptRecorded)) => do
+    let _ ← pkeSimWordAsk (fun _ => Sum.inr (.deliverDecrypt none)) (fun _ => x.1.replyBound) x
+    pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (pkeSimDecS.decode x.2.2))
+  | .inr (.pending0 (some (.decrypt c))) =>
+    let m? := match pkeSimDecS.decode x.2.2 with
+              | some (_, sk) => E.decrypt x.1.secParam sk c | none => none
+    do
+      let _ ← pkeSimWordAsk (fun _ => Sum.inr (.deliverDecrypt m?)) (fun _ => x.1.replyBound) x
+      pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (pkeSimDecS.decode x.2.2))
+  | _ => pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (pkeSimDecS.decode x.2.2))
+
+private def pkeSimWordBr2 (E : WordPKEScheme) (x : PKESimCall) :
+    WordOracleComp Unit (List Bool × List Bool) := do
+  let r ← pkeSimWordAsk (fun _ => Sum.inr .readPending1) (fun _ => x.1.replyBound) x
+  match r with
+  | .inr (.pending1 (some (pk', m'))) => do
+    let c ← ProbOracleComp.sample (E.encrypt x.1.secParam pk' m')
+    let _ ← pkeSimWordAsk (fun _ => Sum.inr (.deliverEncrypt c)) (fun _ => x.1.replyBound) x
+    pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (pkeSimDecS.decode x.2.2))
+  | _ => pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (pkeSimDecS.decode x.2.2))
+
 private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPPT) :
     IsOraclePPTOn
       (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits)
       (encPair encBits encBits)
       (fun x => wordHandle (pkeSim E) (WordInterface.net pkeIdealNetPort)
         (WordInterface.net pkeRealNetPort) (fun _ _ => pkeSimStateCodec) x.1 x.2.1 x.2.2) := by
-  let T := PPTParam 2 × (Unit × List Bool) × List Bool
+  let T := PKESimCall
   let EIn := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
   let Out := encPair encBits encBits
-  let decS := Decoder.option (Decoder.pair Decoder.bits Decoder.bits)
+  let decS := pkeSimDecS
   have hSec : ComputableInPolyTime (fun x : T => x.1.secParam) EIn encUnary := by
-    unfold EIn T encHandlerCall; fun_prop
+    unfold EIn T PKESimCall encHandlerCall; fun_prop
   have hRb : ComputableInPolyTime (fun x : T => x.1.replyBound) EIn encUnary := by
-    unfold EIn T encHandlerCall; fun_prop
+    unfold EIn T PKESimCall encHandlerCall; fun_prop
   have hReq : ComputableInPolyTime (fun x : T => x.2.1.2) EIn encBits := by
-    unfold EIn T encHandlerCall; fun_prop
+    unfold EIn T PKESimCall encHandlerCall; fun_prop
   have hQ : ComputableInPolyTime (fun x : T => pkeRealNetPort.queryDecoder.decode x.2.1.2)
       EIn pkeRealNetPort.query := pkeRealNetPort.queryDecoder.computableInPolyTime.comp hReq
   have hSt : ComputableInPolyTime (fun x : T => decS.decode x.2.2) EIn
       (encOption (encPair encBits encBits)) :=
-    decS.computableInPolyTime.comp (by unfold EIn T encHandlerCall; fun_prop)
-  let ask {α : Type} (q : α → RoutedNetQ 2 PKEInput PKEBackQ)
-      (rb : α → ℕ) (a : α) : WordOracleComp Unit (RoutedNetR PKEOutput PKEBackR) :=
-    pkeIdealNetPort.replyDecoder.decode <$> (List.take (rb a) <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-        ((), pkeIdealNetPort.query (q a)))
+    decS.computableInPolyTime.comp (by unfold EIn T PKESimCall encHandlerCall; fun_prop)
   have hask : ∀ {α : Type} {encA : α ↪ List Bool}
       {q : α → RoutedNetQ 2 PKEInput PKEBackQ} {rb : α → ℕ},
       ComputableInPolyTime q encA pkeIdealNetPort.query →
       ComputableInPolyTime rb encA encUnary →
-      IsOraclePPTOn encA pkeIdealNetPort.reply (ask q rb) := fun hq hrb =>
+      IsOraclePPTOn encA pkeIdealNetPort.reply (pkeSimWordAsk q rb) := fun hq hrb =>
     (IsOraclePPTOn.query_take () hq.encoding_comp hrb).map
       pkeIdealNetPort.replyDecoder.computableInPolyTime
   let topTag : T → Fin 3 := fun x =>
@@ -291,12 +344,7 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
       fun x => by
         rcases h : pkeRealNetPort.queryDecoder.decode x.2.1.2 with _ | (_ | _) <;>
           simp [topTag, h]
-  have hBr0 : IsOraclePPTOn EIn Out (fun x =>
-      let q0 := match pkeRealNetPort.queryDecoder.decode x.2.1.2 with
-                | .inl ix => Sum.inl ix | .inr _ => Sum.inr .readPending0
-      (fun r => (pkeRealNetPort.reply (match r with | .inl o? => .inl o? | .inr _ => .inl none),
-        pkeSimStateCodec.enc (decS.decode x.2.2))) <$> ask (fun _ => q0)
-        (fun _ => x.1.replyBound) x) := by
+  have hBr0 : IsOraclePPTOn EIn Out pkeSimWordBr0 := by
     have hq0 : ComputableInPolyTime
         (fun x : T => match pkeRealNetPort.queryDecoder.decode x.2.1.2 with
           | .inl ix => (Sum.inl ix : RoutedNetQ 2 PKEInput PKEBackQ)
@@ -318,24 +366,7 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
     exact (hask hq0 hRb).map_with
       ((hreply.comp (ComputableInPolyTime.snd EIn pkeIdealNetPort.reply)).prod
         ((hSt.encoding_comp).comp (ComputableInPolyTime.fst EIn pkeIdealNetPort.reply)))
-  have hBr1 : IsOraclePPTOn EIn Out (fun x => do
-      let r ← ask (fun _ => Sum.inr .readPending0) (fun y => y.1.replyBound) x
-      match r with
-      | .inr (.pending0 (some .keyGen)) => do
-        let keys ← ProbOracleComp.sample (E.keyGen x.1.secParam)
-        let _ ← ask (fun _ => Sum.inr (.deliverKeyGen keys.1))
-          (fun _ => x.1.replyBound) x
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (some keys))
-      | .inr (.pending0 (some .decryptRecorded)) => do
-        let _ ← ask (fun _ => Sum.inr (.deliverDecrypt none)) (fun _ => x.1.replyBound) x
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))
-      | .inr (.pending0 (some (.decrypt c))) =>
-        let m? := match decS.decode x.2.2 with
-                  | some (_, sk) => E.decrypt x.1.secParam sk c | none => none
-        do
-          let _ ← ask (fun _ => Sum.inr (.deliverDecrypt m?)) (fun _ => x.1.replyBound) x
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))
-      | _ => pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))) := by
+  have hBr1 : IsOraclePPTOn EIn Out (pkeSimWordBr1 E) := by
     have hAsk0 := hask (ComputableInPolyTime.const (Sum.inr PKEBackQ.readPending0)) hRb
     let E1 := encPair EIn pkeIdealNetPort.reply
     let encP0 := pkeBackPending0Equiv.toEmbedding.trans (encSum encUnit (encSum encBits encUnit))
@@ -404,17 +435,32 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
     have hSec1 := hSec.comp (ComputableInPolyTime.fst EIn pkeIdealNetPort.reply)
     have hRb1 := hRb.comp (ComputableInPolyTime.fst EIn pkeIdealNetPort.reply)
     have hSt1 := hSt.comp (ComputableInPolyTime.fst EIn pkeIdealNetPort.reply)
-    have hSub0 : IsOraclePPTOn E1 Out (fun p => do
+    let deliverDec (ans : T × RoutedNetR PKEOutput PKEBackR → Option (List Bool))
+        (p : T × RoutedNetR PKEOutput PKEBackR) : WordOracleComp Unit (List Bool × List Bool) := do
+      let _ ← pkeSimWordAsk (fun _ => Sum.inr (.deliverDecrypt (ans p)))
+        (fun _ => p.1.1.replyBound) p
+      pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))
+    let decAns (p : T × RoutedNetR PKEOutput PKEBackR) : Option (List Bool) :=
+      let c := match p.2 with | .inr (.pending0 (some (.decrypt c))) => c | _ => []
+      match decS.decode p.1.2.2 with
+      | some (_, sk) => E.decrypt p.1.1.secParam sk c | none => none
+    let sub0 : T × RoutedNetR PKEOutput PKEBackR → WordOracleComp Unit (List Bool × List Bool) :=
+      fun p => do
         let keys ← ProbOracleComp.sample (E.keyGen p.1.1.secParam)
-        let _ ← ask (fun _ => Sum.inr (.deliverKeyGen keys.1))
+        let _ ← pkeSimWordAsk (fun _ => Sum.inr (.deliverKeyGen keys.1))
           (fun _ => p.1.1.replyBound) p
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (some keys))) := by
+        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (some keys))
+    let sub1 := deliverDec (fun _ => none)
+    let sub2 := deliverDec decAns
+    let sub3 : T × RoutedNetR PKEOutput PKEBackR → WordOracleComp Unit (List Bool × List Bool) :=
+      fun p => pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))
+    have hSub0 : IsOraclePPTOn E1 Out sub0 := by
       have hkg : IsOraclePPTOn E1 (encPair encBits encBits)
           (fun p => ProbOracleComp.sample (E.keyGen p.1.1.secParam)) :=
         (hE.keyGen.preprocess hSec1).isOraclePPTOn (Operation := Unit)
       have hcont : IsOraclePPTOn (encPair E1 (encPair encBits encBits)) Out (fun q =>
           (fun _ => (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (some q.2))) <$>
-            ask (fun y => Sum.inr (.deliverKeyGen y.2.1))
+            pkeSimWordAsk (fun y => Sum.inr (.deliverKeyGen y.2.1))
               (fun y => y.1.1.1.replyBound) q) := by
         have hqkg : ComputableInPolyTime
             (fun q : (T × RoutedNetR PKEOutput PKEBackR) × (List Bool × List Bool) =>
@@ -438,29 +484,21 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
               ((ComputableInPolyTime.snd E1 (encPair encBits encBits)).comp
                 (ComputableInPolyTime.fst _ pkeIdealNetPort.reply))).encoding_comp)
         exact (hask hqkg hrb2).map_with hret
-      exact (hkg.bind_with hcont).congr fun p _ _ _ => by simp only [ask, map_eq_pure_bind]; rfl
-    have hSub1 : IsOraclePPTOn E1 Out (fun p => do
-        let _ ← ask (fun _ => Sum.inr (.deliverDecrypt none))
-          (fun _ => p.1.1.replyBound) p
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))) :=
-      ((hask (ComputableInPolyTime.const (Sum.inr (.deliverDecrypt none))) hRb1).map_with
+      exact (hkg.bind_with hcont).congr fun p _ _ _ => by
+        simp only [sub0, pkeSimWordAsk, map_eq_pure_bind]; rfl
+    have hDeliverDec : ∀ {ans : T × RoutedNetR PKEOutput PKEBackR → Option (List Bool)},
+        ComputableInPolyTime
+          (fun p => (Sum.inr (.deliverDecrypt (ans p)) : RoutedNetQ 2 PKEInput PKEBackQ))
+          E1 pkeIdealNetPort.query →
+        IsOraclePPTOn E1 Out (deliverDec ans) := fun hq =>
+      ((hask hq hRb1).map_with
         ((ComputableInPolyTime.const (encOut := encBits) (pkeRealNetPort.reply (.inr ()))).prod
           (hSt1.encoding_comp.comp (ComputableInPolyTime.fst E1 pkeIdealNetPort.reply)))).congr
-        fun p _ _ _ => by simp only [ask, map_eq_pure_bind]; rfl
-    have hSub2 : IsOraclePPTOn E1 Out (fun p =>
-        let c := match p.2 with | .inr (.pending0 (some (.decrypt c))) => c | _ => []
-        let m? := match decS.decode p.1.2.2 with
-                  | some (_, sk) => E.decrypt p.1.1.secParam sk c | none => none
-        do
-          let _ ← ask (fun _ => Sum.inr (.deliverDecrypt m?))
-            (fun _ => p.1.1.replyBound) p
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))) := by
-      have hm? : ComputableInPolyTime
-          (fun p : T × RoutedNetR PKEOutput PKEBackR =>
-            let c := match p.2 with | .inr (.pending0 (some (.decrypt c))) => c | _ => []
-            match decS.decode p.1.2.2 with
-            | some (_, sk) => E.decrypt p.1.1.secParam sk c | none => none)
-          E1 (encOption encBits) := by
+        fun p _ _ _ => by simp only [deliverDec, pkeSimWordAsk, map_eq_pure_bind]; rfl
+    have hSub1 : IsOraclePPTOn E1 Out sub1 :=
+      hDeliverDec (ComputableInPolyTime.const (Sum.inr (PKEBackQ.deliverDecrypt none)))
+    have hSub2 : IsOraclePPTOn E1 Out sub2 := by
+      have hm? : ComputableInPolyTime decAns E1 (encOption encBits) := by
         have hbody : ComputableInPolyTime
             (fun q : (T × RoutedNetR PKEOutput PKEBackR) × (List Bool × List Bool) =>
               E.decrypt q.1.1.1.secParam q.2.2
@@ -472,13 +510,9 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
                   (ComputableInPolyTime.snd _ _)).prod
                 (hGetC.comp (ComputableInPolyTime.fst _ _))))
         exact (optionElimWithInput' hSt1 (.const none) hbody).congr_fn fun p => by
-          cases h : decS.decode p.1.2.2 <;> simp [h]
+          cases h : decS.decode p.1.2.2 <;> simp [decAns, h]
       have hqdec : ComputableInPolyTime
-          (fun p : T × RoutedNetR PKEOutput PKEBackR =>
-            let c := match p.2 with | .inr (.pending0 (some (.decrypt c))) => c | _ => []
-            let m? := match decS.decode p.1.2.2 with
-                      | some (_, sk) => E.decrypt p.1.1.secParam sk c | none => none
-            (Sum.inr (.deliverDecrypt m?) : RoutedNetQ 2 PKEInput PKEBackQ))
+          (fun p => (Sum.inr (.deliverDecrypt (decAns p)) : RoutedNetQ 2 PKEInput PKEBackQ))
           E1 pkeIdealNetPort.query :=
         (ComputableInPolyTime.sumInr pkePartyPort.query pkeBackPort.query).comp
           ((equiv_poly_symm pkeBackQEquiv).comp
@@ -486,74 +520,24 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
               ((ComputableInPolyTime.sumInr encUnit _).comp
                 ((ComputableInPolyTime.sumInr encBits _).comp
                   ((ComputableInPolyTime.sumInr encBits (encOption encBits)).comp hm?)))))
-      exact ((hask hqdec hRb1).map_with
-        ((ComputableInPolyTime.const (encOut := encBits) (pkeRealNetPort.reply (.inr ()))).prod
-          (hSt1.encoding_comp.comp (ComputableInPolyTime.fst E1 pkeIdealNetPort.reply)))).congr
-        fun p _ _ _ => by simp only [ask, map_eq_pure_bind]; rfl
-    have hSub3 : IsOraclePPTOn E1 Out (fun p =>
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))) :=
+      exact hDeliverDec hqdec
+    have hSub3 : IsOraclePPTOn E1 Out sub3 :=
       ((ComputableInPolyTime.const (encOut := encBits) (pkeRealNetPort.reply (.inr ()))).prod
         hSt1.encoding_comp).isOraclePPTOn (Operation := Unit)
-    have hCont : IsOraclePPTOn E1 Out (fun p =>
-        match p.2 with
-        | .inr (.pending0 (some .keyGen)) => do
-          let keys ← ProbOracleComp.sample (E.keyGen p.1.1.secParam)
-          let _ ← ask (fun _ => Sum.inr (.deliverKeyGen keys.1))
-            (fun _ => p.1.1.replyBound) p
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (some keys))
-        | .inr (.pending0 (some .decryptRecorded)) => do
-          let _ ← ask (fun _ => Sum.inr (.deliverDecrypt none))
-            (fun _ => p.1.1.replyBound) p
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))
-        | .inr (.pending0 (some (.decrypt c))) =>
-          let m? := match decS.decode p.1.2.2 with
-                    | some (_, sk) => E.decrypt p.1.1.secParam sk c | none => none
-          do
-            let _ ← ask (fun _ => Sum.inr (.deliverDecrypt m?))
-              (fun _ => p.1.1.replyBound) p
-            pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))
-        | _ => pure (pkeRealNetPort.reply (.inr ()),
-          pkeSimStateCodec.enc (decS.decode p.1.2.2))) := by
-      let br : Fin 4 → (T × RoutedNetR PKEOutput PKEBackR) →
-          WordOracleComp Unit (List Bool × List Bool)
-        | 0 => fun p => do
-          let keys ← ProbOracleComp.sample (E.keyGen p.1.1.secParam)
-          let _ ← ask (fun _ => Sum.inr (.deliverKeyGen keys.1))
-            (fun _ => p.1.1.replyBound) p
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (some keys))
-        | 1 => fun p => do
-          let _ ← ask (fun _ => Sum.inr (.deliverDecrypt none))
-            (fun _ => p.1.1.replyBound) p
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))
-        | 2 => fun p =>
-          let c := match p.2 with | .inr (.pending0 (some (.decrypt c))) => c | _ => []
-          let m? := match decS.decode p.1.2.2 with
-                    | some (_, sk) => E.decrypt p.1.1.secParam sk c | none => none
-          do
-            let _ ← ask (fun _ => Sum.inr (.deliverDecrypt m?))
-              (fun _ => p.1.1.replyBound) p
-            pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))
-        | 3 => fun p =>
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))
-      have hCases : IsOraclePPTOn E1 Out (fun p => br (rTag p) p) := by
-        refine IsOraclePPTOn.finite_cases hRTag ?_
-        intro t; fin_cases t
-        · exact hSub0
-        · exact hSub1
-        · exact hSub2
-        · exact hSub3
-      refine hCases.congr fun p _ _ _ => ?_
-      rcases p with ⟨x, r⟩
-      rcases r with _ | ((_ | (_ | c | _)) | _ | _) <;> rfl
-    exact hAsk0.bind_with hCont
-  have hBr2 : IsOraclePPTOn EIn Out (fun x => do
-      let r ← ask (fun _ => Sum.inr .readPending1) (fun y => y.1.replyBound) x
-      match r with
-      | .inr (.pending1 (some (pk', m'))) => do
-        let c ← ProbOracleComp.sample (E.encrypt x.1.secParam pk' m')
-        let _ ← ask (fun _ => Sum.inr (.deliverEncrypt c)) (fun _ => x.1.replyBound) x
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))
-      | _ => pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))) := by
+    let br : Fin 4 → (T × RoutedNetR PKEOutput PKEBackR) →
+        WordOracleComp Unit (List Bool × List Bool)
+      | 0 => sub0 | 1 => sub1 | 2 => sub2 | 3 => sub3
+    have hCases : IsOraclePPTOn E1 Out (fun p => br (rTag p) p) := by
+      refine IsOraclePPTOn.finite_cases hRTag ?_
+      intro t; fin_cases t
+      · exact hSub0
+      · exact hSub1
+      · exact hSub2
+      · exact hSub3
+    refine hAsk0.bind_with (hCases.congr fun p _ _ _ => ?_)
+    rcases p with ⟨x, r⟩
+    rcases r with _ | ((_ | (_ | c | _)) | _ | _) <;> rfl
+  have hBr2 : IsOraclePPTOn EIn Out (pkeSimWordBr2 E) := by
     have hAsk1 := hask (ComputableInPolyTime.const (Sum.inr PKEBackQ.readPending1)) hRb
     let E1 := encPair EIn pkeIdealNetPort.reply
     have hSec1 := hSec.comp (ComputableInPolyTime.fst EIn pkeIdealNetPort.reply)
@@ -587,7 +571,8 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
     have hThen : IsOraclePPTOn E1 Out (fun p => do
         let pm := (match p.2 with | .inr (.pending1 o) => o | _ => none).getD ([], [])
         let c ← ProbOracleComp.sample (E.encrypt p.1.1.secParam pm.1 pm.2)
-        let _ ← ask (fun _ => Sum.inr (.deliverEncrypt c)) (fun _ => p.1.1.replyBound) p
+        let _ ← pkeSimWordAsk (fun _ => Sum.inr (.deliverEncrypt c))
+          (fun _ => p.1.1.replyBound) p
         pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))) := by
       have henc : IsOraclePPTOn E1 encBits (fun p =>
           let pm := (match p.2 with | .inr (.pending1 o) => o | _ => none).getD ([], [])
@@ -595,7 +580,7 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
         (hE.encrypt.preprocess (hSec1.prod hP1Val)).isOraclePPTOn (Operation := Unit)
       have hcont : IsOraclePPTOn (encPair E1 encBits) Out (fun q =>
           (fun _ => (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode q.1.1.2.2)))
-            <$> ask (fun y => Sum.inr (.deliverEncrypt y.2))
+            <$> pkeSimWordAsk (fun y => Sum.inr (.deliverEncrypt y.2))
               (fun y => y.1.1.1.replyBound) q) := by
         have hqenc : ComputableInPolyTime
             (fun q : (T × RoutedNetR PKEOutput PKEBackR) × List Bool =>
@@ -612,57 +597,17 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
           ((ComputableInPolyTime.const (encOut := encBits) (pkeRealNetPort.reply (.inr ()))).prod
             ((hSt1.encoding_comp.comp (ComputableInPolyTime.fst E1 encBits)).comp
               (ComputableInPolyTime.fst _ pkeIdealNetPort.reply)))
-      exact (henc.bind_with hcont).congr fun p _ _ _ => by simp only [ask, map_eq_pure_bind]; rfl
+      exact (henc.bind_with hcont).congr fun p _ _ _ => by
+        simp only [pkeSimWordAsk, map_eq_pure_bind]; rfl
     have hElse : IsOraclePPTOn E1 Out (fun p =>
         pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))) :=
       ((ComputableInPolyTime.const (encOut := encBits) (pkeRealNetPort.reply (.inr ()))).prod
         hSt1.encoding_comp).isOraclePPTOn (Operation := Unit)
-    have hCont : IsOraclePPTOn E1 Out (fun p =>
-        match p.2 with
-        | .inr (.pending1 (some (pk', m'))) => do
-          let c ← ProbOracleComp.sample (E.encrypt p.1.1.secParam pk' m')
-          let _ ← ask (fun _ => Sum.inr (.deliverEncrypt c))
-            (fun _ => p.1.1.replyBound) p
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode p.1.2.2))
-        | _ => pure (pkeRealNetPort.reply (.inr ()),
-          pkeSimStateCodec.enc (decS.decode p.1.2.2))) := by
-      refine (IsOraclePPTOn.ite hHasP1 hThen hElse).congr fun p _ _ _ => ?_
-      rcases p with ⟨x, r⟩
-      rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> simp
-    exact hAsk1.bind_with hCont
+    refine hAsk1.bind_with ((IsOraclePPTOn.ite hHasP1 hThen hElse).congr fun p _ _ _ => ?_)
+    rcases p with ⟨x, r⟩
+    rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> simp [decS, pkeSimWordAsk]
   let topBr : Fin 3 → T → WordOracleComp Unit (List Bool × List Bool)
-    | 0 => fun x =>
-      let q0 := match pkeRealNetPort.queryDecoder.decode x.2.1.2 with
-                | .inl ix => Sum.inl ix | .inr _ => Sum.inr .readPending0
-      (fun r => (pkeRealNetPort.reply (match r with | .inl o? => .inl o? | .inr _ => .inl none),
-        pkeSimStateCodec.enc (decS.decode x.2.2))) <$> ask (fun _ => q0)
-        (fun _ => x.1.replyBound) x
-    | 1 => fun x => do
-      let r ← ask (fun _ => Sum.inr .readPending0) (fun y => y.1.replyBound) x
-      match r with
-      | .inr (.pending0 (some .keyGen)) => do
-        let keys ← ProbOracleComp.sample (E.keyGen x.1.secParam)
-        let _ ← ask (fun _ => Sum.inr (.deliverKeyGen keys.1))
-          (fun _ => x.1.replyBound) x
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (some keys))
-      | .inr (.pending0 (some .decryptRecorded)) => do
-        let _ ← ask (fun _ => Sum.inr (.deliverDecrypt none)) (fun _ => x.1.replyBound) x
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))
-      | .inr (.pending0 (some (.decrypt c))) =>
-        let m? := match decS.decode x.2.2 with
-                  | some (_, sk) => E.decrypt x.1.secParam sk c | none => none
-        do
-          let _ ← ask (fun _ => Sum.inr (.deliverDecrypt m?)) (fun _ => x.1.replyBound) x
-          pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))
-      | _ => pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))
-    | 2 => fun x => do
-      let r ← ask (fun _ => Sum.inr .readPending1) (fun y => y.1.replyBound) x
-      match r with
-      | .inr (.pending1 (some (pk', m'))) => do
-        let c ← ProbOracleComp.sample (E.encrypt x.1.secParam pk' m')
-        let _ ← ask (fun _ => Sum.inr (.deliverEncrypt c)) (fun _ => x.1.replyBound) x
-        pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))
-      | _ => pure (pkeRealNetPort.reply (.inr ()), pkeSimStateCodec.enc (decS.decode x.2.2))
+    | 0 => pkeSimWordBr0 | 1 => pkeSimWordBr1 E | 2 => pkeSimWordBr2 E
   have hHandle : IsOraclePPTOn EIn Out (fun x => topBr (topTag x) x) := by
     refine IsOraclePPTOn.finite_cases hTopTag ?_
     intro t; fin_cases t
@@ -673,7 +618,7 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
   rcases x with ⟨p, ⟨⟨⟩, req⟩, st⟩
   have hAsk (q : RoutedNetQ 2 PKEInput PKEBackQ) (s : State) :
       ProbOracleComp.runWith oracle
-          (ask (fun _ => q) (fun _ => p.replyBound) (p, ((), req), st)) s =
+          (pkeSimWordAsk (fun _ => q) (fun _ => p.replyBound) (p, ((), req), st)) s =
         ProbOracleComp.runWith oracle
           ((WordInterface.net pkeIdealNetPort).lowerQuery p.replyBound q) s := rfl
   dsimp only [wordHandle, WordInterface.net] at hAsk ⊢
@@ -681,14 +626,15 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
     ProbOracleComp.runWith_simulate, topTag, topBr, pkeSim, StateT.run, queryNet]
   generalize hq : pkeRealNetPort.queryDecoder.decode req = q
   rcases q with ⟨i, x⟩ | (_ | _)
-  · simp only [hq, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+  · simp only [pkeSimWordBr0, hq, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_query, PMF.map_bind]
     rw [hAsk, PMF.map]
     refine congrArg (PMF.bind _) (funext fun ⟨r, t'⟩ => ?_)
     cases r <;>
       (simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Function.comp_def, Prod.map_apply,
         id_eq]; rfl)
-  · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
+  · simp only [pkeSimWordBr1, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      PMF.map_bind]
     rw [hAsk]
     refine congrArg (PMF.bind _) (funext fun ⟨r, t'⟩ => ?_)
     cases r with
@@ -714,7 +660,8 @@ private theorem pkeSim_wordHandle_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPP
             rfl
       | pending1 _ | ack =>
         simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map_apply, id_eq]; rfl
-  · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
+  · simp only [pkeSimWordBr2, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      PMF.map_bind]
     rw [hAsk]
     refine congrArg (PMF.bind _) (funext fun ⟨r, t'⟩ => ?_)
     cases r with

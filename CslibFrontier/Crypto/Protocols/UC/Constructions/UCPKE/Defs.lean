@@ -18,25 +18,35 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 # UC Public-Key Encryption: Scheme Interface, Protocol, and Simulator
 
 This module defines the asymptotic word-level public-key encryption interface `WordPKEScheme`, the
-canonical two-party UC protocol `pkeProtocol` (Canetti 2001, Section 6.1; [Canetti2020],
-Section 7.2), the canonical black-box simulator `pkeSim`, query-budget bounds for `pkeSim`, and
-exact real/ideal execution equality when the decryptor party `0 : Fin 2` is statically corrupted
-(`eval_exec_pkeProtocol_of_mem`).
+two-party protocol `pkeProtocol` and black-box simulator `pkeSim` for `fpke` (the `cslib-frontier`
+single-session, pull-port variant of plain $\mathcal{F}_{\mathrm{pke}}$), query-budget bounds for
+`pkeSim`, and exact real/ideal execution equality when the decryptor `0 : Fin 2` is statically
+corrupted (`eval_exec_pkeProtocol_of_mem`).
 
 ## Scope and design notes
 
-* `WordPKEScheme` is an asymptotic (`ℕ`-indexed) bit-word interface carrying message validity
-  `validMsg` and leakage representative `dummy`, matching `fpke` and `Encryption.INDCCA2On`.
-  `Cslib.Crypto.PKE` fixes a single security parameter with arbitrary carrier types and does not
-  bundle `validMsg`/`dummy`, so `WordPKEScheme` provides the word-level family needed for UC.
-* Both `pkeProtocol` and `fpke` use pull-based delayed output delivery (`PKENetQ` / `PKEInput.poll`)
-  because `Cslib.Crypto.Protocols.UC.Execution` is pull-based. Party `0` runs `E.keyGen` and
-  defers `E.decrypt` to `poll` (keeping `deliver0` state growth independent of state size), while
-  party `1` runs `E.encrypt`.
-* Honest-decryptor realization (`0 ∉ C`, via a saved-coin hybrid reduction from IND-CCA2 security)
-  and concrete instantiations are left to follow-up work. Strict-PPT and reply-bounded certificates
-  for `pkeSim` and `compSim (pkeSim E) A` live in
-  `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
+* **Variant fidelity vs. Canetti–Herzog (Appendix B.2, Figure 14)**: `fpke` follows the UC
+  framework and delayed-output conventions of [Canetti2020] (Section 7.2, p. 28:74), while
+  differing observably from Canetti–Herzog Figure 14 in three respects (detailed in
+  `CslibFrontier.Crypto.Protocols.UC.Functionality.PKE`): (1) first-write-wins ciphertext
+  collisions retain the first plaintext instead of returning an ambiguity error; (2) `(c, m)` is
+  recorded only for honest-owner (`0 ∉ C`) encryptions matching the *current* registered key
+  (`pk = some pk'` at read/delivery time), while pre-registration, wrong-key, and corrupt-owner
+  requests reveal `(pk', m)` on `readPending1` without recording; and (3) the backdoor answers
+  pending requests individually rather than fixing formal algorithms once (arbitrary answers on
+  unrecorded decryption misses, whereas `pkeSim` decrypts misses with its saved secret key).
+* `WordPKEScheme` is an asymptotic (`ℕ`-indexed) bit-word interface carrying `validMsg` and `dummy`
+  (matching `fpke` and `Encryption.INDCCA2On`), unlike single-parameter `Cslib.Crypto.PKE`.
+* Pull-based delayed delivery (`PKENetQ` / `PKEInput.poll`) fits
+  `Cslib.Crypto.Protocols.UC.Execution`. Party `0` runs `E.keyGen`, stores the marker
+  `RealReady0.keyReady` (so `.deliver0` moves `keys` without copying `pk`, and `.poll` reads `pk`
+  from `keys`), and defers `E.decrypt` to `.poll`; party `1` runs `E.encrypt`.
+* `eval_exec_pkeProtocol_of_mem` holds for `C = {0}` and `C = {0, 1}` (the router moves party-`0`
+  port access to the adversary without exposing secret keys or coins) for arbitrary `E`, needing
+  neither IND-CCA nor correctness. Honest-decryptor realization (`0 ∉ C`) is left to follow-up
+  work. Strict-PPT certificates for `pkeSim` and `compSim (pkeSim E) A` (with a `κ`-only state cap
+  on reachable states and `max(old_len, keyGen_cap)` on all states) and a global reply bound for
+  `pkeSim` only live in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
 
 ## Main definitions
 
@@ -45,25 +55,24 @@ exact real/ideal execution equality when the decryptor party `0 : Fin 2` is stat
   `Cslib.Crypto.Protocols.UC.WordPKEScheme.Correct`: word-level PKE family, challenge-pair
   admissibility, uniform strict-PPT efficiency, and perfect decryption correctness.
 * `Cslib.Crypto.Protocols.UC.RealPending0`, `Cslib.Crypto.Protocols.UC.RealReady0`,
-  `Cslib.Crypto.Protocols.UC.RealPKEState`, `Cslib.Crypto.Protocols.UC.pkeProtocol`: canonical
-  two-party UC public-key encryption protocol.
+  `Cslib.Crypto.Protocols.UC.RealPKEState`, `Cslib.Crypto.Protocols.UC.pkeProtocol`: two-party UC
+  public-key encryption protocol for the pull-port variant.
 * `Cslib.Crypto.Protocols.UC.pkeSim`: canonical black-box ideal-world simulator for `fpke`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.pkeSim_isQueryBounded`: each activation of `pkeSim E` makes at most
-  `2` external ideal-network calls.
-* `Cslib.Crypto.Protocols.UC.pkeSim_isBounded`, `Cslib.Crypto.Protocols.UC.pkeSim_polyBounded`:
-  total call budgets for `pkeSim E` given coin-draw budgets for `E.keyGen` and `E.encrypt`.
+* `Cslib.Crypto.Protocols.UC.pkeSim_isQueryBounded`, `Cslib.Crypto.Protocols.UC.pkeSim_isBounded`,
+  `Cslib.Crypto.Protocols.UC.pkeSim_polyBounded`: external (`≤ 2`) and total call budgets for
+  `pkeSim E`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_pkeProtocol_of_mem`: exact distribution equality between
   `exec (pkeProtocol E) A C Z` and
   `exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z` whenever `(0 : Fin 2) ∈ C`.
 
 ## References
 
-* Ran Canetti, *Universally Composable Security: A New Paradigm for Cryptographic Protocols*,
-  FOCS 2001, Section 6.1 ($\mathcal{F}_{\mathrm{pke}}$ and canonical PKE protocol).
-* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 7.2.
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 7.2 (p. 28:74).
+* Ran Canetti and Jonathan Herzog, *Universally Composable Symbolic Security Analysis*,
+  J. Cryptol. 24(1):83–147, 2011 (full manuscript, Appendix B.2, Figure 14).
 -/
 
 public section
@@ -133,10 +142,11 @@ inductive RealPending0 : Type
   | decrypt (c : List Bool)
   deriving DecidableEq, Repr
 
-/-- Delivered result stored at the decryptor (party `0`) in `pkeProtocol`. -/
+/-- Delivered result stored at the decryptor (party `0`) in `pkeProtocol`. Storing the marker
+`keyReady` instead of copying `pk` lets `.deliver0` move `keys` without duplicating `pk`. -/
 inductive RealReady0 : Type
-  /-- The public key `pk` has been delivered. -/
-  | publicKey (pk : List Bool)
+  /-- Key generation has been delivered; `.poll` reads `pk` from `RealPKEState.keys`. -/
+  | keyReady
   /-- A decryption request for `c` has been delivered; `.poll` computes `E.decrypt κ sk c`. -/
   | decrypt (c : List Bool)
   deriving DecidableEq, Repr
@@ -155,9 +165,9 @@ structure RealPKEState : Type where
   ready1 : Option PKEOutput
   deriving DecidableEq, Repr
 
-/-- Canonical two-party UC public-key encryption protocol built from `E` (Canetti 2001,
-Section 6.1; [Canetti2020], Section 7.2). Party `0` runs `E.keyGen` and `E.decrypt`; party `1`
-runs `E.encrypt`. Each operation buffers its result until delivery is scheduled via `PKENetQ`. -/
+/-- Two-party pull-port UC public-key encryption protocol built from `E`, targeting the
+`cslib-frontier` variant `fpke` ([Canetti2020], Section 7.2, p. 28:74). Party `0` runs `E.keyGen`
+and `E.decrypt`; party `1` runs `E.encrypt`. Results wait until delivery via `PKENetQ`. -/
 @[expose] def pkeProtocol (E : WordPKEScheme) : Protocol 2 PKEInput PKEOutput PKENetQ Unit :=
   fun κ _ =>
   { State := RealPKEState
@@ -179,7 +189,7 @@ runs `E.encrypt`. Each operation buffers its result until delivery is scheduled 
           | .poll =>
             match s.ready0 with
             | none => pure (none, s)
-            | some (.publicKey pk) => pure (some (.publicKey pk), s)
+            | some .keyReady => pure ((s.keys.map Prod.fst).map .publicKey, s)
             | some (.decrypt c) =>
               match s.keys with
               | some (_, sk) => pure (some (.plaintext (E.decrypt κ sk c)), s)
@@ -197,8 +207,7 @@ runs `E.encrypt`. Each operation buffers its result until delivery is scheduled 
       | .inr .deliver0 =>
         match s.pending0 with
         | some (.keyGen keys) =>
-          pure ((), { s with keys := some keys, pending0 := none,
-                             ready0 := some (.publicKey keys.1) })
+          pure ((), { s with keys := some keys, pending0 := none, ready0 := some .keyReady })
         | some (.decrypt c) =>
           pure ((), { s with pending0 := none, ready0 := some (.decrypt c) })
         | none => pure ((), s)
@@ -210,8 +219,10 @@ runs `E.encrypt`. Each operation buffers its result until delivery is scheduled 
 
 /-! ### Canonical ideal-world simulator and call budgets -/
 
-/-- Canonical black-box ideal-world simulator for `fpke` (Canetti 2001, Section 6.1; [Canetti2020],
-Section 7.2). It holds at most one generated key pair `Option (List Bool × List Bool)`. -/
+/-- Canonical black-box ideal-world simulator for the `cslib-frontier` pull-port functionality
+`fpke` ([Canetti2020], Section 7.2, p. 28:74). Holds at most one sampled key pair
+`Option (List Bool × List Bool)` and answers unrecorded decryption misses using its saved secret
+key. -/
 @[expose] def pkeSim (E : WordPKEScheme) :
     ExecAdversary 2 PKEInput PKEOutput PKEBackQ PKEBackR
       (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit) := fun κ _ =>
@@ -390,7 +401,7 @@ private abbrev deferredPkeMachine (E : WordPKEScheme) (κ : ℕ) :
         | .poll =>
           match s.ready0 with
           | none => pure (none, s)
-          | some (.publicKey pk) => pure (some (.publicKey pk), s)
+          | some .keyReady => pure ((s.keys.map Prod.fst).map .publicKey, s)
           | some (.decrypt c) =>
             match s.keys with
             | some (_, sk) => pure (some (.plaintext (E.decrypt κ sk c)), s)
@@ -408,8 +419,7 @@ private abbrev deferredPkeMachine (E : WordPKEScheme) (κ : ℕ) :
       match s.pending0 with
       | some .keyGen => do
         let keys ← ProbOracleComp.sample (E.keyGen κ)
-        pure ((), { s with keys := some keys, pending0 := none,
-                           ready0 := some (.publicKey keys.1) })
+        pure ((), { s with keys := some keys, pending0 := none, ready0 := some .keyReady })
       | some (.decrypt c) =>
         pure ((), { s with pending0 := none, ready0 := some (.decrypt c) })
       | none => pure ((), s)
@@ -566,7 +576,7 @@ private def deferredInv (d : DeferredPKEState) : Prop :=
 private def deferredReady0ToIdeal (E : WordPKEScheme) (κ : ℕ)
     (keys : Option (List Bool × List Bool)) : Option RealReady0 → Option PKEReady0
   | none => none
-  | some (.publicKey pk) => some (.publicKey pk)
+  | some .keyReady => (keys.map Prod.fst).map .publicKey
   | some (.decrypt c) =>
     match keys with
     | some (_, sk) => some (.plaintext (E.decrypt κ sk c))

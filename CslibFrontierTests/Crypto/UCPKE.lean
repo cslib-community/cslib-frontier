@@ -26,16 +26,21 @@ This test suite exercises concrete behavior and non-vacuous instantiations acros
    `pkeInputPort`, `pkePartyPort`, `pkeNetPort`, `pkeBackPort`, `pkeRealNetPort`, and
    `pkeIdealNetPort`, explicit separation of `PKEOutput.plaintext none` from
    `PKEOutput.plaintext (some [])`, and total decoding of malformed bit words.
-2. **First-write-wins ciphertext table**: concrete evaluation of `insertTableIfAbsent` showing
-   immutability of prior entries and insertion of new ciphertexts.
+2. **Ideal functionality disclosures and collision rule**: concrete evaluation of
+   `insertTableIfAbsent` plus full `fpkeWord` executions verifying wrong-key vs. registered-key
+   `readPending1` leakage (and non-recording of wrong-key ciphertexts) and first-write-wins
+   ciphertext collision behavior (ignoring arbitrary `deliverDecrypt` answers on recorded keys).
 3. **Concrete randomized toy `WordPKEScheme` (`toyPKE`)**: draws a uniform 1-bit key and a uniform
    1-bit encryption nonce, uses standard length-leakage `dummy`, and satisfies `toyPKE.Correct` and
-   `toyPKE.IsPPT`.
+   `toyPKE.IsPPT` (it is a toy scheme whose ciphertext exposes the plaintext as a suffix, not an
+   IND-CCA witness).
 4. **Multi-step real and ideal executions**: an explicit environment drives `keyGen → deliver0 →
    poll → encrypt → deliver1 → poll → decrypt → deliver0 → poll` and evaluates to `PMF.pure true`
    in both the real `pkeProtocol toyPKE` execution and the ideal `fpke` + `pkeSim toyPKE`
    execution; a second environment checks unrecorded-ciphertext decryption (`plaintext none`), and
-   a corrupted-decryptor (`0 ∈ C`) environment exercises `eval_exec_pkeProtocol_of_mem`.
+   a corrupted-decryptor (`C = {0}`) environment drives party `0` through the adversary-routed
+   party port `Sum.inl (0, ...)`, verifying both real and ideal (via `eval_exec_pkeProtocol_of_mem`)
+   keygen/encrypt/decrypt round-trips evaluate to `PMF.pure true`.
 5. **Non-vacuous PPT, reply-cap, and `Computational.Witness` instantiations**: instantiates
    `pkeSim_isPPT`, `compSim_pkeSim_isPPT` on `dummyAdversary`, `Computational.ReplyCap.of_global`
    via `(pkeSim_isReplyBounded toyPKE).liftRight`, and `Computational.Witness` for corrupted
@@ -123,7 +128,7 @@ example :
     ?_, ?_⟩ <;>
     decide
 
-/-! ### 2. First-write-wins ciphertext table -/
+/-! ### 2. Ideal `fpkeWord` leakage and first-write-wins collision tests -/
 
 example :
     let t₁ := insertTableIfAbsent [] [true] [false]
@@ -133,6 +138,81 @@ example :
     t₃.lookup [true] = some [false] ∧
     t₃.lookup [false] = some [true] := by
   decide
+
+private def fpkeLeakageEnv :
+    Environment 2 PKEInput PKEOutput
+      (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) :=
+  fun _ _ => do
+    let _ ← queryParty 0 .keyGen
+    let _ ← queryAdv (.inr (.deliverKeyGen [true]))
+    let _ ← queryParty 1 (.encrypt [false] [true, true])
+    let leakWrong ← queryAdv (.inr .readPending1)
+    let _ ← queryAdv (.inr (.deliverEncrypt [false, false]))
+    let _ ← queryParty 0 (.decrypt [false, false])
+    let pendWrong ← queryAdv (.inr .readPending0)
+    let _ ← queryAdv (.inr (.deliverDecrypt none))
+    let _ ← queryParty 1 (.encrypt [true] [true, true])
+    let leakReg ← queryAdv (.inr .readPending1)
+    let _ ← queryAdv (.inr (.deliverEncrypt [true, false]))
+    let _ ← queryParty 0 (.decrypt [true, false])
+    let pendReg ← queryAdv (.inr .readPending0)
+    pure (decide (
+      leakWrong = .inr (.pending1 (some ([false], [true, true]))) ∧
+      pendWrong = .inr (.pending0 (some (.decrypt [false, false]))) ∧
+      leakReg = .inr (.pending1 (some ([true], [false, false]))) ∧
+      pendReg = .inr (.pending0 (some .decryptRecorded))))
+
+/-- Through the full `fpkeWord` functionality, a wrong-key encryption exposes the full plaintext on
+`readPending1` and is not recorded in `table`, whereas a matching registered-key encryption exposes
+only the length-preserving dummy `[false, false]` and hides recorded decryption behind
+`decryptRecorded`. -/
+example (κ : ℕ) (z : List Bool) :
+    (exec fpkeWord.toProtocol (dummyAdversary 2 _ _) ∅ fpkeLeakageEnv κ z).eval =
+      PMF.pure true := by
+  have hprog :
+      exec fpkeWord.toProtocol (dummyAdversary 2 _ _) ∅ fpkeLeakageEnv κ z = pure true := by
+    rw [exec_dummyAdversary]
+    simp only [Machine.run, Machine.link, fpkeLeakageEnv, queryParty, queryAdv,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+      Machine.closeProgram_bind, Machine.closeProgram_sample,
+      Machine.closeProgram_pure, map_bind, map_pure]
+    rfl
+  rw [hprog, ProbComp.eval_pure]
+
+private def fpkeCollisionEnv :
+    Environment 2 PKEInput PKEOutput
+      (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) :=
+  fun _ _ => do
+    let _ ← queryParty 0 .keyGen
+    let _ ← queryAdv (.inr (.deliverKeyGen [true]))
+    let _ ← queryParty 1 (.encrypt [true] [false])
+    let _ ← queryAdv (.inr (.deliverEncrypt [true]))
+    let _ ← queryParty 1 (.encrypt [true] [true])
+    let _ ← queryAdv (.inr (.deliverEncrypt [true]))
+    let _ ← queryParty 0 (.decrypt [true])
+    let seen0 ← queryAdv (.inr .readPending0)
+    let _ ← queryAdv (.inr (.deliverDecrypt (some [true, true])))
+    let decOut ← queryParty 0 .poll
+    pure (decide (
+      seen0 = .inr (.pending0 (some .decryptRecorded)) ∧
+      decOut = some (.plaintext (some [false]))))
+
+/-- Through the full `fpkeWord` functionality, delivering the same ciphertext `[true]` for two
+distinct honest-key messages `[false]` and `[true]` retains the first plaintext `[false]`
+(first-write-wins), hides the decryption behind `decryptRecorded`, and ignores the backdoor's
+supplied decryption answer. -/
+example (κ : ℕ) (z : List Bool) :
+    (exec fpkeWord.toProtocol (dummyAdversary 2 _ _) ∅ fpkeCollisionEnv κ z).eval =
+      PMF.pure true := by
+  have hprog :
+      exec fpkeWord.toProtocol (dummyAdversary 2 _ _) ∅ fpkeCollisionEnv κ z = pure true := by
+    rw [exec_dummyAdversary]
+    simp only [Machine.run, Machine.link, fpkeCollisionEnv, queryParty, queryAdv,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+      Machine.closeProgram_bind, Machine.closeProgram_sample,
+      Machine.closeProgram_pure, map_bind, map_pure]
+    rfl
+  rw [hprog, ProbComp.eval_pure]
 
 /-! ### 3. Concrete randomized toy `WordPKEScheme` -/
 
@@ -234,37 +314,80 @@ private def emptyCiphertextEnv :
     let decOut ← queryParty 0 .poll
     pure (decide (decOut = some (.plaintext none)))
 
-private def toyRealState (κ : ℕ) (s : RealPKEState) :
-    (corruptRouter (∅ : Finset (Fin 2)) (pkeProtocol toyPKE κ ∅)).State := s
+/-- Concrete environment under `C = {0}` driving corrupted party `0` through the adversary-routed
+party port `Sum.inl (0, ...)` and honest party `1` directly, checking both the delivered public key
+and decrypted plaintext. -/
+private def corruptOwnerRoundTripEnv (m : List Bool) :
+    Environment 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit) :=
+  fun _ _ => do
+    let _ ← queryAdv (.inl (0, .keyGen))
+    let _ ← queryAdv (.inr .deliver0)
+    let pkOut ← queryAdv (.inl (0, .poll))
+    let pk := match pkOut with | .inl (some (.publicKey pk)) => pk | _ => []
+    let _ ← queryParty 1 (.encrypt pk m)
+    let _ ← queryAdv (.inr .deliver1)
+    let ctOut ← queryParty 1 .poll
+    let c := match ctOut with | some (.ciphertext c) => c | _ => []
+    let _ ← queryAdv (.inl (0, .decrypt c))
+    let _ ← queryAdv (.inr .deliver0)
+    let decOut ← queryAdv (.inl (0, .poll))
+    pure (decide (
+      pkOut = .inl (some (.publicKey pk)) ∧
+      decOut = .inl (some (.plaintext (some m)))))
+
+private def toyRealState (C : Finset (Fin 2)) (κ : ℕ) (s : RealPKEState) :
+    (corruptRouter C (pkeProtocol toyPKE κ C)).State := s
 
 private def toyRealPartyReply (i : Fin 2) (x : PKEInput) (o : Option PKEOutput) :
     protocolSpec 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
       (.inl (i, x)) := o
 
+private def toyRealNetReply (q : RoutedNetQ 2 PKEInput PKENetQ) (r : RoutedNetR PKEOutput Unit) :
+    protocolSpec 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
+      (.inr q) := r
+
 private theorem handle_toyReal_keyGen (κ : ℕ) :
     ((corruptRouter (∅ : Finset (Fin 2)) (pkeProtocol toyPKE κ ∅)).handle (.inl (0, .keyGen))).run
-      (toyRealState κ ⟨none, none, none, none, none⟩) =
+      (toyRealState ∅ κ ⟨none, none, none, none, none⟩) =
       (fun b : Bool =>
         (toyRealPartyReply 0 .keyGen none,
-          toyRealState κ ⟨none, some (.keyGen ([b], [b])), none, none, none⟩)) <$>
+          toyRealState ∅ κ ⟨none, some (.keyGen ([b], [b])), none, none, none⟩)) <$>
         ProbOracleComp.sample (ProbComp.uniform Bool) := by
   change (ProbOracleComp.sample (toyPKE.keyGen κ) >>= fun keys =>
     pure (toyRealPartyReply 0 .keyGen none,
-      toyRealState κ ⟨none, some (.keyGen keys), none, none, none⟩)) = _
+      toyRealState ∅ κ ⟨none, some (.keyGen keys), none, none, none⟩)) = _
   simp only [toyPKE, ProbOracleComp.sample_map, bind_pure_comp]
   rfl
 
-private theorem handle_toyReal_encrypt (κ : ℕ) (b : Bool) (m : List Bool) :
-    ((corruptRouter (∅ : Finset (Fin 2)) (pkeProtocol toyPKE κ ∅)).handle
+private theorem handle_toyReal_corrupt0_keyGen (κ : ℕ) :
+    ((corruptRouter ({0} : Finset (Fin 2)) (pkeProtocol toyPKE κ {0})).handle
+      (.inr (.inl (0, .keyGen)))).run
+      (toyRealState {0} κ ⟨none, none, none, none, none⟩) =
+      (fun b : Bool =>
+        (toyRealNetReply (.inl (0, .keyGen)) (.inl none),
+          toyRealState {0} κ ⟨none, some (.keyGen ([b], [b])), none, none, none⟩)) <$>
+        ProbOracleComp.sample (ProbComp.uniform Bool) := by
+  rw [corruptRouter_handle_inr_inl_of_mem _ _ (by simp)]
+  change (fun p : Option PKEOutput × RealPKEState =>
+    (toyRealNetReply (.inl (0, .keyGen)) (.inl p.1), p.2)) <$>
+      (ProbOracleComp.sample (toyPKE.keyGen κ) >>= fun keys =>
+        pure (none, (⟨none, some (.keyGen keys), none, none, none⟩ : RealPKEState))) = _
+  simp only [toyPKE, ProbOracleComp.sample_map, bind_pure_comp]
+  rfl
+
+private theorem handle_toyReal_encrypt (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C)
+    (κ : ℕ) (b : Bool) (m : List Bool) :
+    ((corruptRouter C (pkeProtocol toyPKE κ C)).handle
       (.inl (1, .encrypt [b] m))).run
-      (toyRealState κ ⟨some ([b], [b]), none, some (.publicKey [b]), none, none⟩) =
+      (toyRealState C κ ⟨some ([b], [b]), none, some .keyReady, none, none⟩) =
       (fun r : Bool =>
         (toyRealPartyReply 1 (.encrypt [b] m) none,
-          toyRealState κ ⟨some ([b], [b]), none, some (.publicKey [b]), some (r :: m), none⟩)) <$>
+          toyRealState C κ ⟨some ([b], [b]), none, some .keyReady, some (r :: m), none⟩)) <$>
         ProbOracleComp.sample (ProbComp.uniform Bool) := by
+  rw [corruptRouter_handle_inl_of_notMem _ _ h1]
   change (ProbOracleComp.sample (toyPKE.encrypt κ [b] m) >>= fun c =>
     pure (toyRealPartyReply 1 (.encrypt [b] m) none,
-      toyRealState κ ⟨some ([b], [b]), none, some (.publicKey [b]), some c, none⟩)) = _
+      toyRealState C κ ⟨some ([b], [b]), none, some .keyReady, some c, none⟩)) = _
   simp only [toyPKE, ProbOracleComp.sample_map, bind_pure_comp]
   rfl
 
@@ -413,14 +536,14 @@ example (m : List Bool) (κ : ℕ) (z : List Bool) :
       Machine.closeProgram_map, Machine.closeProgram_sample, map_bind]
     change (Machine.closeProgram (((corruptRouter (∅ : Finset (Fin 2))
       (pkeProtocol toyPKE κ ∅)).handle (.inl (0, .keyGen))).run
-      (toyRealState κ ⟨none, none, none, none, none⟩))) >>= _ = _
+      (toyRealState ∅ κ ⟨none, none, none, none, none⟩))) >>= _ = _
     rw [handle_toyReal_keyGen]
     simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
     refine bind_congr fun b => ?_
     change (Machine.closeProgram (((corruptRouter (∅ : Finset (Fin 2))
       (pkeProtocol toyPKE κ ∅)).handle (.inl (1, .encrypt [b] m))).run
-      (toyRealState κ ⟨some ([b], [b]), none, some (.publicKey [b]), none, none⟩))) >>= _ = _
-    rw [handle_toyReal_encrypt]
+      (toyRealState ∅ κ ⟨some ([b], [b]), none, some .keyReady, none, none⟩))) >>= _ = _
+    rw [handle_toyReal_encrypt ∅ (by simp)]
     simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
     refine bind_congr fun r => ?_
     simp only [Machine.runFrom_pure, Machine.closeProgram_pure, map_pure]
@@ -493,7 +616,7 @@ example (κ : ℕ) (z : List Bool) :
         Machine.closeProgram_map, Machine.closeProgram_sample, map_bind]
       change (Machine.closeProgram (((corruptRouter (∅ : Finset (Fin 2))
         (pkeProtocol toyPKE κ ∅)).handle (.inl (0, .keyGen))).run
-        (toyRealState κ ⟨none, none, none, none, none⟩))) >>= _ = _
+        (toyRealState ∅ κ ⟨none, none, none, none, none⟩))) >>= _ = _
       rw [handle_toyReal_keyGen]
       simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
       refine bind_congr fun b => ?_
@@ -518,14 +641,48 @@ example (κ : ℕ) (z : List Bool) :
     rw [hprog]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
 
-/-- Corrupted-decryptor (`0 ∈ {0}`) execution equality between `pkeProtocol toyPKE` and
-`fpke` + `compSim (pkeSim toyPKE) (dummyAdversary 2 _ _)` on `roundTripEnv`. -/
+/-- Corrupted-decryptor (`C = {0}`) full keygen/encrypt/decrypt round-trip driving party `0`
+through the adversary-routed party port `Sum.inl (0, ...)`: both the real execution and the ideal
+execution (via `eval_exec_pkeProtocol_of_mem`) evaluate to `PMF.pure true`. -/
 example (m : List Bool) (κ : ℕ) (z : List Bool) :
-    (exec (pkeProtocol toyPKE) (dummyAdversary 2 _ _) {0} (roundTripEnv m) κ z).eval =
-      (exec (fpke toyPKE.validMsg toyPKE.dummy).toProtocol
-        (compSim (pkeSim toyPKE) (dummyAdversary 2 _ _)) {0} (roundTripEnv m) κ z).eval :=
-  eval_exec_pkeProtocol_of_mem toyPKE (dummyAdversary 2 _ _) (C := {0}) (by simp)
-    (roundTripEnv m) κ z
+    (exec (pkeProtocol toyPKE) (dummyAdversary 2 _ _) {0}
+      (corruptOwnerRoundTripEnv m) κ z).eval = PMF.pure true ∧
+    (exec (fpke toyPKE.validMsg toyPKE.dummy).toProtocol
+      (compSim (pkeSim toyPKE) (dummyAdversary 2 _ _)) {0}
+      (corruptOwnerRoundTripEnv m) κ z).eval = PMF.pure true := by
+  have hreal : (exec (pkeProtocol toyPKE) (dummyAdversary 2 _ _) {0}
+      (corruptOwnerRoundTripEnv m) κ z).eval = PMF.pure true := by
+    have hprog : exec (pkeProtocol toyPKE) (dummyAdversary 2 _ _) {0}
+        (corruptOwnerRoundTripEnv m) κ z =
+        (ProbComp.uniform Bool >>= fun _ => ProbComp.uniform Bool >>= fun _ => pure true) := by
+      rw [exec_dummyAdversary]
+      simp only [Machine.run, Machine.link, corruptOwnerRoundTripEnv, queryParty, queryAdv,
+        Machine.runFrom_bind, Machine.runFrom_query, Machine.closeProgram_bind,
+        Machine.closeProgram_map, Machine.closeProgram_sample, map_bind]
+      change (Machine.closeProgram (((corruptRouter ({0} : Finset (Fin 2))
+        (pkeProtocol toyPKE κ {0})).handle (.inr (.inl (0, .keyGen)))).run
+        (toyRealState {0} κ ⟨none, none, none, none, none⟩))) >>= _ = _
+      rw [handle_toyReal_corrupt0_keyGen]
+      simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
+      refine bind_congr fun b => ?_
+      change (Machine.closeProgram (((corruptRouter ({0} : Finset (Fin 2))
+        (pkeProtocol toyPKE κ {0})).handle (.inl (1, .encrypt [b] m))).run
+        (toyRealState {0} κ ⟨some ([b], [b]), none, some .keyReady, none, none⟩))) >>= _ = _
+      rw [handle_toyReal_encrypt {0} (by decide)]
+      simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
+      refine bind_congr fun r => ?_
+      simp only [Machine.runFrom_pure, Machine.closeProgram_pure, map_pure]
+      change pure (f := ProbComp) (decide (
+        (Sum.inl (β := Unit) (some (PKEOutput.publicKey [b])) =
+          Sum.inl (some (PKEOutput.publicKey [b]))) ∧
+        (Sum.inl (β := Unit) (some (PKEOutput.plaintext (some m))) =
+          Sum.inl (some (PKEOutput.plaintext (some m)))))) = pure true
+      simp
+    rw [hprog]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+  exact ⟨hreal,
+    (eval_exec_pkeProtocol_of_mem toyPKE (dummyAdversary 2 _ _) (C := {0}) (by simp)
+      (corruptOwnerRoundTripEnv m) κ z).symm.trans hreal⟩
 
 /-! ### 5. Non-vacuous PPT, ReplyCap, and Computational UC instantiations -/
 

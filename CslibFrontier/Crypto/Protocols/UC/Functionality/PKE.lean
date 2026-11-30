@@ -13,24 +13,54 @@ public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 /-!
 # Ideal UC Public-Key Encryption Functionality
 
-This module defines the two-party ideal public-key encryption functionality `fpke`
-($\mathcal{F}_{\mathrm{pke}}$, Canetti 2001, Section 6.1; [Canetti2020], Section 7.2) together with
-its total binary word-port codecs for `Cslib.Crypto.Protocols.UC.Computational`.
+This module defines `fpke`, a `cslib-frontier` single-session, pull-port variant of the plain
+(unauthenticated) ideal two-party public-key encryption functionality $\mathcal{F}_{\mathrm{pke}}$,
+together with its total binary word-port codecs for `Cslib.Crypto.Protocols.UC.Computational`. The
+UC framework and delayed-output conventions follow [Canetti2020] (Section 7.2, p. 28:74), which
+points elsewhere for encryption; for the closest plain-$\mathcal{F}_{\mathrm{pke}}$ source
+comparison, see Ran Canetti and Jonathan Herzog, *Universally Composable Symbolic Security
+Analysis* (J. Cryptol. 24(1), 2011; full manuscript Appendix B.2, Figure 14). No equivalence or
+negligible-gap theorem between `fpke` and Canetti–Herzog Figure 14 is proved here.
 
-Party `0 : Fin 2` is the decryptor (key owner) and party `1 : Fin 2` is the encryptor. Because
-`Cslib.Crypto.Protocols.UC.Execution` is pull-based (`IdealFunctionality.onInput` returns
-synchronously without activating the simulator), both `fpke` and `pkeProtocol` use pull-based
-delayed output delivery: party `0` submits `PKEInput.keyGen` or `PKEInput.decrypt c` and retrieves
-its delivered output via `PKEInput.poll`, while party `1` submits `PKEInput.encrypt pk m` and
-retrieves its delivered ciphertext via `PKEInput.poll`. This keeps `fpke` scheme-independent,
-parameterized only by message validity `validMsg` and leakage function `dummy`.
+Party `0 : Fin 2` is the decryptor (key owner) and party `1 : Fin 2` is the encryptor. Party `1`
+supplies its own target public key on every request (there is no authenticated public-key
+directory). Because `Cslib.Crypto.Protocols.UC.Execution` is pull-based
+(`IdealFunctionality.onInput` returns synchronously without activating the simulator), both `fpke`
+and `pkeProtocol` use pull-based delayed output delivery: party `0` submits `PKEInput.keyGen` or
+`PKEInput.decrypt c` and reads delivered outputs via `PKEInput.poll`, while party `1` submits
+`PKEInput.encrypt pk m` and reads ciphertexts via `PKEInput.poll`. Each role has one pending slot
+(new inputs while pending are ignored), `poll` is nonconsuming, and later deliveries replace the
+previous ready output. Invalid messages (`validMsg κ m = false`) are ignored rather than returning
+an error (unlike Figure 14). This keeps `fpke` scheme-independent, parameterized only by message
+validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`) are captured in
+`PKEState.decryptorCorrupt` at `init κ C`.
 
-Static corruptions (`0 ∈ C`) are recorded in `PKEState.decryptorCorrupt` at `init κ C`. When
-`0 ∉ C`, `fpke` replaces messages encrypted under the honest key `pk` with `dummy κ m` on
-`readPending1`, records `(c, m)` via first-write-wins `insertTableIfAbsent`, and defers table
-lookup to `poll` via `PKEReady0.decryptTable c` so `onBackdoor .deliverDecrypt` has `O(1)` state
-growth beyond the pending ciphertext. When `0 ∈ C`, `fpke` exposes the real plaintext on
-`readPending1`, never populates `table`, and forwards every decryption request to the simulator.
+## Observable differences from Canetti–Herzog (Appendix B.2, Figure 14)
+
+* **First-write-wins collision rule**: if the backdoor delivers the same ciphertext `c` for two
+  distinct honest-key encryptions, `fpke` retains and returns the first plaintext via
+  `insertTableIfAbsent` (unlike Canetti–Herzog Figure 14, which outputs an ambiguity error when
+  multiple distinct messages correspond to `c`).
+* **Recording conditions and current-key predicates**: `fpke` records `(c, m)` in `table` only for
+  encryptions under an honest owner (`0 ∉ C`) matching the currently registered public key
+  (`s.pk == some pk'`), whereas Figure 14 records `(m, c)` for every valid encryption. Before key
+  registration, on a wrong key, or for a corrupt owner (`0 ∈ C`), `readPending1` reveals `(pk', m)`
+  and nothing is recorded in `table`. Under an honest owner and matching registered key,
+  `readPending1` reveals `(pk', dummy s.secParam m)`. These predicates inspect the *current* `s.pk`
+  at read and delivery time rather than freezing a classification on submission (an arbitrary
+  backdoor may read a pending message before registration and deliver its ciphertext after
+  registering a matching key). Generic `fpke validMsg dummy` makes no length-only leakage promise;
+  `fpkeWord` specializes `validMsg` to accept all bit strings and `dummy` to leak only `m.length`.
+* **Per-request backdoor powers**: the backdoor answers individual pending requests
+  (`deliverKeyGen`, `deliverEncrypt`, `deliverDecrypt`) rather than registering fixed formal
+  encryption and decryption algorithms once. For an honest owner's recorded ciphertext,
+  `readPending0` returns `decryptRecorded` (hiding both ciphertext and plaintext), `deliverDecrypt`
+  ignores its supplied answer, and `poll` defers table lookup via `PKEReady0.decryptTable c` (so
+  `onBackdoor .deliverDecrypt` has `O(1)` state growth beyond the pending ciphertext). On
+  unrecorded decryption misses (or when `0 ∈ C`), the backdoor sees `c` and may supply an arbitrary
+  answer (`none` or `some m`, not forced to match across repeated calls), whereas the canonical
+  simulator `pkeSim` decrypts misses with its saved secret key. The zero call budget below counts
+  deterministic oracle calls, not constant running time for `table` lookup.
 
 ## Main definitions
 
@@ -58,9 +88,11 @@ growth beyond the pending ciphertext. When `0 ∈ C`, `fpke` exposes the real pl
 
 ## References
 
-* Ran Canetti, *Universally Composable Security: A New Paradigm for Cryptographic Protocols*,
-  FOCS 2001, Section 6.1 ($\mathcal{F}_{\mathrm{pke}}$).
-* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 7.2.
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 7.2 (p. 28:74), for the UC
+  framework and delayed-output conventions.
+* Ran Canetti and Jonathan Herzog, *Universally Composable Symbolic Security Analysis*,
+  J. Cryptol. 24(1):83–147, 2011 (full manuscript, Appendix B.2, Figure 14), for the plain
+  $\mathcal{F}_{\mathrm{pke}}$ comparison.
 -/
 
 @[expose] public section
@@ -166,9 +198,11 @@ structure PKEState : Type where
 
 /-! ### Ideal public-key encryption functionality `fpke` -/
 
-/-- Scheme-independent ideal two-party public-key encryption functionality
-($\mathcal{F}_{\mathrm{pke}}$, Canetti 2001, Section 6.1; [Canetti2020], Section 7.2) with
-pull-based delayed output delivery, parameterized by `validMsg` and leakage function `dummy`. -/
+/-- `cslib-frontier` single-session, pull-port variant of the plain ideal two-party public-key
+encryption functionality $\mathcal{F}_{\mathrm{pke}}$ (UC delayed-output conventions:
+[Canetti2020], Section 7.2, p. 28:74; observable differences from Canetti–Herzog, Appendix B.2,
+Figure 14 are documented in the module docstring), parameterized by `validMsg` and leakage
+function `dummy`. -/
 def fpke (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool) :
     IdealFunctionality 2 PKEInput PKEOutput PKEBackQ PKEBackR where
   State := PKEState
@@ -274,13 +308,16 @@ theorem fpke_polyBounded (validMsg : ℕ → List Bool → Bool) (dummy : ℕ �
 
 /-! ### Total `WordPort` codecs -/
 
-/-- Total decoder for `encUnit`. -/
+/-- Internal total decoder for `encUnit` (exposed solely because the `@[expose]` port definitions
+below reference it; local wrapper isolated for swap to `Decoder.unit`). -/
 def pkeUnitDecoder : Decoder encUnit where
   decode _ := ()
   decode_enc _ := rfl
   computable := ⟨1, 0, ComputableInDegree.const ()⟩
 
-/-- Transport a `Decoder` across an equivalence `e : α ≃ β` to `e.toEmbedding.trans enc`. -/
+/-- Internal transport of a `Decoder` across `e : α ≃ β` to `e.toEmbedding.trans enc` (exposed
+solely because the `@[expose]` port definitions below reference it; local wrapper isolated for swap
+to `Decoder.mapEquiv`). -/
 def pkeDecoderOfEquiv {α β : Type} {enc : β ↪ List Bool} (e : α ≃ β) (D : Decoder enc) :
     Decoder (e.toEmbedding.trans enc) :=
   D.map e.symm e e.left_inv (fun b => congrArg enc (e.apply_symm_apply b))
