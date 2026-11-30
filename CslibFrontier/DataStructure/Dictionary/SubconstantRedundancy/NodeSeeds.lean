@@ -259,12 +259,10 @@ theorem routerRound_trinomial_eq_padded (hcr : P.ConcentrationReady) {ℓ : ℕ}
     rw [dite_eq_right (mem_filter.mp hi).2, TrinomialField.equivFin_symm_eq_mk_polyOfCode]
     simp
   rw [htail, add_zero]
-  refine Finset.sum_bij (fun (j : Fin k) _ => (⟨j.val, j.isLt.trans_le hkM⟩ : Fin M))
-    (fun j _ => mem_filter.mpr ⟨mem_univ _, j.isLt⟩)
-    (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
-    (fun i hi => ⟨⟨i.val, (mem_filter.mp hi).2⟩, mem_univ _, rfl⟩)
-    fun j _ => ?_
-  simp only [padSmallRouterSeed, j.isLt, ↓reduceDIte]
+  rw [Finset.sum_subtype (p := fun i : Fin M => i.val < k) _
+    (fun _ => by simp only [mem_filter, mem_univ, true_and])]
+  refine Fintype.sum_equiv (Fin.castLEquiv hkM) _ _ fun j => ?_
+  simp only [Fin.castLEquiv_apply, Fin.val_castLE, padSmallRouterSeed, j.isLt, ↓reduceDIte]
 
 /-- Regime-switched child-router Feistel involution on
 `Fin (2 ^ branchBits ℓ) × Fin (routerRightUniv ℓ)`. -/
@@ -336,8 +334,8 @@ theorem dens_routerRound_outside_bounds_le (hcr : P.ConcentrationReady) {ℓ : �
       have hc := Nat.clog_mono_right 2 (max_le_max_right 2 hhi)
       omega
     have hconc : 2 ^ s * (150 * FeistelPerm.childRouterHalfInd #S) ^ 3 ≤ #S :=
-      (Nat.mul_le_mul_left (2 ^ s) (Nat.pow_le_pow_left (by omega) 3)).trans
-        ((hcr.conc_bound ℓ hℓ).trans hlo)
+      calc _ ≤ 2 ^ s * (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3 := by gcongr
+        _ ≤ #S := (hcr.conc_bound ℓ hℓ).trans hlo
     have h4S : (P.nFloor ℓ : ℝ) ^ 2 ≤ 4 * (#S : ℝ) ^ 2 := by
       have : (P.nFloor ℓ : ℝ) ≤ 2 * #S := by exact_mod_cast h2m
       nlinarith
@@ -396,7 +394,7 @@ theorem dens_routerRound_outside_bounds_le (hcr : P.ConcentrationReady) {ℓ : �
       calc 2 ^ (s + 1) * (P.nFloor ℓ) ^ 2
           ≤ 2 * 2 ^ L_hi * (2 ^ L_hi) ^ 2 := by
             rw [Nat.pow_succ']
-            exact Nat.mul_le_mul (Nat.mul_le_mul_left 2 h2s_le) (Nat.pow_le_pow_left hnF_le 2)
+            gcongr
         _ = 2 ^ (3 * L_hi + 1) := by
             rw [← Nat.pow_mul, ← Nat.pow_succ', ← Nat.pow_add]
             congr 1; omega
