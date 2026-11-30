@@ -74,6 +74,24 @@ def seq (first : CountingAuxPDA k Symbol StackSym First)
 variable (first : CountingAuxPDA k Symbol StackSym First)
   (second : CountingAuxPDA k Symbol StackSym Second)
 
+/-- A sequence enters the first machine's initial state. -/
+@[simp] theorem seq_q₀ : (first.seq second).q₀ = .inl first.q₀ := by simp [seq]
+
+/-- Sequencing preserves the property that at most one occurrence is offered at each step. -/
+theorem seq_actions_length_le_one
+    (hfirst : ∀ cfg : AuxPDA.Cfg k Symbol StackSym First input, (first.actions cfg).length ≤ 1)
+    (hsecond : ∀ cfg : AuxPDA.Cfg k Symbol StackSym Second input, (second.actions cfg).length ≤ 1)
+    (cfg : AuxPDA.Cfg k Symbol StackSym (First ⊕ Second) input) :
+    ((first.seq second).actions cfg).length ≤ 1 := by
+  rcases hs : cfg.tapes.state with _ | (q | q)
+  · simp [actions, hs]
+  · have h := hfirst ⟨cfg.tapes.withState (some q), cfg.stack⟩
+    simp only [actions, hs, seq, Cfg.withState, List.length_map] at h ⊢
+    exact h
+  · have h := hsecond ⟨cfg.tapes.withState (some q), cfg.stack⟩
+    simp only [actions, hs, seq, Cfg.withState, List.length_map] at h ⊢
+    exact h
+
 namespace Sequential
 
 private theorem actions_left (cfg : AuxPDA.Cfg k Symbol StackSym First input)
