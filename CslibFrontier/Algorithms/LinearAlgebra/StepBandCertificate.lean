@@ -18,11 +18,11 @@ import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 A *band* (`Cslib.LinearAlgebra.StepBand`) is a list of rows `(tₖ, loₖ, hiₖ)` with rational
 entries and `t₀ = 0`. Row `k < N` claims `loₖ ≤ y t ≤ hiₖ` on `[tₖ, tₖ₊₁]`, and the last row
 claims it on `[t_N, ∞)` (`Cslib.LinearAlgebra.StepBand.Encloses`). Read as piecewise-constant
-functions (`StepBand.lo`, `StepBand.hi`), it encloses `y` on `[0, ∞)`
-(`StepBand.Encloses.lo_le_and_le_hi`). Claims an engineer reads from a step response are checked
-on the band alone: a bound on the response (`StepBand.maxLe`, for overshoot), settling within
-`ε` of a value from a stated time on (`StepBand.settles`), and the enclosure at each row's time
-(`StepBand.Encloses.mem_rows`, for a lower bound on the peak).
+functions (`StepBand.lo`, `StepBand.hi`: the bounds of the row in force, `StepBand.rowOf`), it
+encloses `y` on `[0, ∞)` (`StepBand.Encloses.lo_le_and_le_hi`). Claims an engineer reads from a
+step response are checked on the band alone: a bound on the response (`StepBand.maxLe`, for
+overshoot), settling within `ε` of a value from a stated time on (`StepBand.settles`), and the
+enclosure at each row's time (`StepBand.Encloses.mem_rows`, for a lower bound on the peak).
 
 `Cslib.LinearAlgebra.StepBandCert.check` checks a band for the step response
 `LTISystem.stepResponse` of a rational model `G` (`Cslib.LinearAlgebra.RatLTI`, no direct
@@ -56,8 +56,9 @@ response tends to the rational final value `C x∞`. A rejected certificate prov
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.BandRow`, `Cslib.LinearAlgebra.StepBand`, `StepBand.lo`, `StepBand.hi`,
-  `StepBand.Encloses`, `StepBand.maxLe`, `StepBand.settles`.
+* `Cslib.LinearAlgebra.BandRow`, `Cslib.LinearAlgebra.StepBand`, `StepBand.rowOf`,
+  `StepBand.spans`, `StepBand.lo`, `StepBand.hi`, `StepBand.Encloses`, `StepBand.maxLe`,
+  `StepBand.settles`.
 * `Cslib.LinearAlgebra.StepBandCert`, `Cslib.LinearAlgebra.StepBandCert.check`.
 
 ## Main results
@@ -96,24 +97,25 @@ structure StepBand where
 
 namespace StepBand
 
-/-- The lower envelope of rows at time `t`: the bound of the first row whose interval ends at or
-after `t`, and of the last row after that. -/
-noncomputable def loOf : List BandRow → ℝ → ℝ
-  | [], _ => 0
-  | [r], _ => r.lo
-  | r :: s :: rest, t => if t ≤ (s.t : ℝ) then r.lo else loOf (s :: rest) t
+/-- The row in force at time `t`: the first row whose interval ends at or after `t` (at the time
+shared by two rows, the earlier one), and the last row after the last row's time. -/
+noncomputable def rowOf : List BandRow → ℝ → BandRow
+  | [], _ => ⟨0, 0, 0⟩
+  | [r], _ => r
+  | r :: s :: rest, t => if t ≤ (s.t : ℝ) then r else rowOf (s :: rest) t
 
-/-- The upper envelope of rows at time `t`, as `StepBand.loOf`. -/
-noncomputable def hiOf : List BandRow → ℝ → ℝ
-  | [], _ => 0
-  | [r], _ => r.hi
-  | r :: s :: rest, t => if t ≤ (s.t : ℝ) then r.hi else hiOf (s :: rest) t
+/-- Each row paired with the time at which its interval ends, `none` for the last row. -/
+@[expose] def spans : List BandRow → List (BandRow × Option ℚ)
+  | [] => []
+  | [r] => [(r, none)]
+  | r :: s :: rest => (r, some s.t) :: spans (s :: rest)
 
-/-- The lower envelope of a band, a piecewise-constant function with rational values. -/
-noncomputable def lo (b : StepBand) : ℝ → ℝ := loOf b.rows
+/-- The lower envelope of a band, a piecewise-constant function with rational values: the lower
+bound of the row in force (`StepBand.rowOf`). -/
+noncomputable def lo (b : StepBand) (t : ℝ) : ℝ := (rowOf b.rows t).lo
 
-/-- The upper envelope of a band, a piecewise-constant function with rational values. -/
-noncomputable def hi (b : StepBand) : ℝ → ℝ := hiOf b.rows
+/-- The upper envelope of a band, as `StepBand.lo`. -/
+noncomputable def hi (b : StepBand) (t : ℝ) : ℝ := (rowOf b.rows t).hi
 
 /-- Rows enclose `y`: the times increase, every row but the last bounds `y` on `[tₖ, tₖ₊₁]`,
 and the last row bounds it on `[t_N, ∞)`. An empty list of rows encloses nothing. -/
@@ -131,47 +133,61 @@ def Encloses (b : StepBand) (y : ℝ → ℝ) : Prop :=
 /-- Whether every upper bound of the band is at most `M`. -/
 @[expose] def maxLe (b : StepBand) (M : ℚ) : Bool := b.rows.all (·.hi ≤ M)
 
-/-- Whether the rows settle within `ε` of `yf` from time `Ts` on: every row whose interval
-reaches `Ts` has `yf - ε ≤ lo` and `hi ≤ yf + ε`. -/
-@[expose] def settlesRows (yf ε Ts : ℚ) : List BandRow → Bool
-  | [] => false
-  | [r] => decide (yf - ε ≤ r.lo) && decide (r.hi ≤ yf + ε)
-  | r :: s :: rest => (decide (s.t < Ts) || (decide (yf - ε ≤ r.lo) && decide (r.hi ≤ yf + ε))) &&
-      settlesRows yf ε Ts (s :: rest)
-
-/-- Whether the band settles within `ε` of `yf` from time `Ts ≥ 0` on. -/
+/-- Whether the band settles within `ε` of `yf` from time `Ts ≥ 0` on: every row whose interval
+reaches `Ts` (`StepBand.spans`) has `yf - ε ≤ lo` and `hi ≤ yf + ε`. -/
 @[expose] def settles (b : StepBand) (yf ε Ts : ℚ) : Bool :=
-  decide (0 ≤ Ts) && settlesRows yf ε Ts b.rows
+  decide (0 ≤ Ts) && (spans b.rows).all fun p =>
+    p.2.any (· < Ts) || (decide (yf - ε ≤ p.1.lo) && decide (p.1.hi ≤ yf + ε))
+
+private theorem map_fst_spans : ∀ rows : List BandRow, (spans rows).map Prod.fst = rows
+  | [] => rfl
+  | [_] => rfl
+  | r :: s :: rest => by rw [spans, List.map_cons, map_fst_spans (s :: rest)]
 
 variable {y : ℝ → ℝ}
 
-private theorem enclosesRows_lo_le : ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
-    EnclosesRows y rows → ∀ {t : ℝ}, (r.t : ℝ) ≤ t → loOf rows t ≤ y t ∧ y t ≤ hiOf rows t
+/-- **Coverage.** From the first row's time on, the row in force at `t` (`StepBand.rowOf`) is
+listed in `StepBand.spans` with an end time, if any, at or after `t`, and it bounds `y t`. -/
+private theorem enclosesRows_rowOf : ∀ {rows : List BandRow} {r : BandRow},
+    rows.head? = some r → EnclosesRows y rows → ∀ {t : ℝ}, (r.t : ℝ) ≤ t →
+      (∃ e, (rowOf rows t, e) ∈ spans rows ∧ ∀ u ∈ e, t ≤ u) ∧
+        ((rowOf rows t).lo : ℝ) ≤ y t ∧ y t ≤ (rowOf rows t).hi
   | [], _, h, _, _, _ => by simp at h
   | [r], _, h, he, t, ht => by
     simp only [List.head?_cons, Option.some.injEq] at h
     subst h
-    exact he t ht
+    exact ⟨⟨none, by simp [rowOf, spans]⟩, he t ht⟩
   | r :: s :: rest, _, h, he, t, ht => by
     simp only [List.head?_cons, Option.some.injEq] at h
     subst h
-    simp only [loOf, hiOf]
+    rw [rowOf]
     split_ifs with hts
-    · exact he.2.1 t ⟨ht, hts⟩
-    · exact enclosesRows_lo_le rfl he.2.2 (le_of_lt (not_le.1 hts))
+    · exact ⟨⟨some s.t, by simp [spans], by simpa using hts⟩, he.2.1 t ⟨ht, hts⟩⟩
+    · obtain ⟨⟨e, hm, hu⟩, hy⟩ := enclosesRows_rowOf rfl he.2.2 (le_of_lt (not_le.1 hts))
+      exact ⟨⟨e, by rw [spans]; exact List.mem_cons_of_mem _ hm, hu⟩, hy⟩
 
-/-- **A band encloses on `[0, ∞)`.** If `b` encloses `y`, then `lo b t ≤ y t ≤ hi b t` for
-every `t ≥ 0`. -/
-theorem Encloses.lo_le_and_le_hi {b : StepBand} (h : b.Encloses y) {t : ℝ} (ht : 0 ≤ t) :
-    b.lo t ≤ y t ∧ y t ≤ b.hi t := by
+/-- The row in force at `t ≥ 0` in a band that encloses `y`. -/
+private theorem Encloses.rowOf {b : StepBand} (h : b.Encloses y) {t : ℝ} (ht : 0 ≤ t) :
+    (∃ e, (rowOf b.rows t, e) ∈ spans b.rows ∧ ∀ u ∈ e, t ≤ u) ∧
+      ((rowOf b.rows t).lo : ℝ) ≤ y t ∧ y t ≤ (rowOf b.rows t).hi := by
   obtain ⟨h0, he⟩ := h
   cases hb : b.rows with
   | nil => rw [hb] at he; exact he.elim
   | cons r rest =>
     rw [hb] at h0 he
     simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h0
-    exact enclosesRows_lo_le rfl he (t := t) (by rw [h0]; exact_mod_cast ht) |>.imp
-      (by rw [lo, hb]; exact id) (by rw [hi, hb]; exact id)
+    exact enclosesRows_rowOf rfl he (by rw [h0]; exact_mod_cast ht)
+
+/-- **A band encloses on `[0, ∞)`.** If `b` encloses `y`, then `lo b t ≤ y t ≤ hi b t` for
+every `t ≥ 0`. -/
+theorem Encloses.lo_le_and_le_hi {b : StepBand} (h : b.Encloses y) {t : ℝ} (ht : 0 ≤ t) :
+    b.lo t ≤ y t ∧ y t ≤ b.hi t :=
+  (h.rowOf ht).2
+
+private theorem mem_of_mem_spans {rows : List BandRow} {r : BandRow} {e : Option ℚ}
+    (h : (r, e) ∈ spans rows) : r ∈ rows := by
+  have := List.mem_map_of_mem (f := Prod.fst) h
+  rwa [map_fst_spans] at this
 
 private theorem enclosesRows_mem : ∀ {rows : List BandRow}, EnclosesRows y rows →
     ∀ r ∈ rows, (r.lo : ℝ) ≤ y r.t ∧ y r.t ≤ r.hi
@@ -217,37 +233,14 @@ theorem Encloses.mem_rows {b : StepBand} (h : b.Encloses y) :
     have := enclosesRows_head_le rfl he r hr
     rwa [h0, Rat.cast_zero] at this
 
-private theorem enclosesRows_le_of_all :
-    ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
-    EnclosesRows y rows → ∀ {M : ℚ}, rows.all (·.hi ≤ M) = true →
-      ∀ {t : ℝ}, (r.t : ℝ) ≤ t → y t ≤ M
-  | [], _, h, _, _, _, _, _ => by simp at h
-  | [r], _, h, he, M, hM, t, ht => by
-    simp only [List.head?_cons, Option.some.injEq] at h
-    subst h
-    simp only [List.all_cons, List.all_nil, Bool.and_true, decide_eq_true_eq] at hM
-    exact (he t ht).2.trans (by exact_mod_cast hM)
-  | r :: s :: rest, _, h, he, M, hM, t, ht => by
-    simp only [List.head?_cons, Option.some.injEq] at h
-    subst h
-    rw [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at hM
-    by_cases hts : t ≤ s.t
-    · exact (he.2.1 t ⟨ht, hts⟩).2.trans (by exact_mod_cast hM.1)
-    · exact enclosesRows_le_of_all rfl he.2.2 hM.2 (le_of_lt (not_le.1 hts))
-
 /-- **A bound on the response, from the band.** If `b` encloses `y` and `b.maxLe M`, then
 `y t ≤ M` for every `t ≥ 0`. With `M = (1 + θ) y∞` for the final value `y∞ > 0`, this bounds
 the overshoot by `θ`. -/
 theorem Encloses.le_of_maxLe {b : StepBand} (h : b.Encloses y) {M : ℚ} (hM : b.maxLe M = true)
     {t : ℝ} (ht : 0 ≤ t) : y t ≤ M := by
-  obtain ⟨h0, he⟩ := h
-  cases hb : b.rows with
-  | nil => rw [hb] at he; exact he.elim
-  | cons r rest =>
-    rw [hb] at h0 he
-    rw [maxLe, hb] at hM
-    simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h0
-    exact enclosesRows_le_of_all rfl he hM (by rw [h0]; exact_mod_cast ht)
+  obtain ⟨⟨_, hm, -⟩, -, hy⟩ := h.rowOf ht
+  have hr := of_decide_eq_true (List.all_eq_true.1 hM _ (mem_of_mem_spans hm))
+  exact hy.trans (by exact_mod_cast hr)
 
 private theorem abs_sub_le_of_row {r : BandRow} {yf ε : ℚ} {x : ℝ}
     (h1 : yf - ε ≤ r.lo) (h2 : r.hi ≤ yf + ε) (hx : (r.lo : ℝ) ≤ x ∧ x ≤ r.hi) :
@@ -257,40 +250,22 @@ private theorem abs_sub_le_of_row {r : BandRow} {yf ε : ℚ} {x : ℝ}
   push_cast at h1 h2
   rw [abs_le]; constructor <;> linarith [hx.1, hx.2]
 
-private theorem enclosesRows_settles : ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r →
-    EnclosesRows y rows → ∀ {yf ε Ts : ℚ}, settlesRows yf ε Ts rows = true →
-      ∀ {t : ℝ}, (r.t : ℝ) ≤ t → (Ts : ℝ) ≤ t → |y t - yf| ≤ ε
-  | [], _, h, _, _, _, _, _, _, _, _ => by simp at h
-  | [r], _, h, he, yf, ε, Ts, hs, t, ht, _ => by
-    simp only [List.head?_cons, Option.some.injEq] at h
-    subst h
-    simp only [settlesRows, Bool.and_eq_true, decide_eq_true_eq] at hs
-    exact abs_sub_le_of_row hs.1 hs.2 (he t ht)
-  | r :: s :: rest, _, h, he, yf, ε, Ts, hs, t, ht, hTs => by
-    simp only [List.head?_cons, Option.some.injEq] at h
-    subst h
-    rw [settlesRows, Bool.and_eq_true] at hs
-    by_cases hts : t ≤ s.t
-    · have hrow := he.2.1 t ⟨ht, hts⟩
-      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs
-      rcases hs.1 with hlt | ⟨h1, h2⟩
-      · exact absurd (hTs.trans hts) (not_le.2 (by exact_mod_cast hlt))
-      · exact abs_sub_le_of_row h1 h2 hrow
-    · exact enclosesRows_settles rfl he.2.2 hs.2 (le_of_lt (not_le.1 hts)) hTs
-
 /-- **Settling, from the band.** If `b` encloses `y` and `b.settles yf ε Ts`, then
 `|y t - yf| ≤ ε` for every `t ≥ Ts`. -/
 theorem Encloses.abs_sub_le_of_settles {b : StepBand} (h : b.Encloses y) {yf ε Ts : ℚ}
     (hs : b.settles yf ε Ts = true) {t : ℝ} (ht : (Ts : ℝ) ≤ t) : |y t - yf| ≤ ε := by
-  obtain ⟨h0, he⟩ := h
-  rw [settles, Bool.and_eq_true, decide_eq_true_eq] at hs
-  cases hb : b.rows with
-  | nil => rw [hb] at he; exact he.elim
-  | cons r rest =>
-    rw [hb] at h0 he hs
-    simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h0
-    have hT : (0 : ℝ) ≤ Ts := by exact_mod_cast hs.1
-    exact enclosesRows_settles rfl he hs.2 (by rw [h0]; push_cast; linarith) ht
+  rw [settles, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hs
+  have hT : (0 : ℝ) ≤ Ts := by exact_mod_cast hs.1
+  obtain ⟨⟨e, hm, hu⟩, hy⟩ := h.rowOf (hT.trans ht)
+  have hr := hs.2 _ hm
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hr
+  rcases hr with hlt | ⟨h1, h2⟩
+  · cases e with
+    | none => simp at hlt
+    | some u =>
+      simp only [Option.any_some, decide_eq_true_eq] at hlt
+      exact absurd (ht.trans (hu u rfl)) (not_le.2 (by exact_mod_cast hlt))
+  · exact abs_sub_le_of_row h1 h2 hy
 
 /-- Rows that enclose `y` enclose every `y'` that agrees with `y` from the first row's time on. -/
 theorem enclosesRows_congr {y' : ℝ → ℝ} {t₀ : ℝ} (hy : ∀ t, t₀ ≤ t → y t = y' t) :
