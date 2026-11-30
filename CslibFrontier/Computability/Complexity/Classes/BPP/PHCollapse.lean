@@ -12,8 +12,10 @@ public import CslibFrontier.Computability.Complexity.Classes.PH
 import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.BPP.Reduction
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
+import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
 # Collapse of the Polynomial Hierarchy into `BPP`
@@ -36,10 +38,14 @@ algorithm for `A` with error strictly below `1 / 3`.
   encoding stays in `BPP`.
 * `Cslib.Complexity.NP_subset_BPP_of_encBits`: `NP encBits ⊆ BPP encBits` transfers to
   every instance encoding.
+* `Cslib.Complexity.NP_encBits_subset_BPP_iff`: equivalence between `NP encBits ⊆ BPP encBits`
+  and `NP enc ⊆ BPP enc` for all encodings.
 * `Cslib.Complexity.SigmaP_subset_BPP_of_NP_subset_BPP`: `NP ⊆ BPP` implies
   `SigmaP k enc ⊆ BPP enc` for every `k` and every encoding `enc`.
 * `Cslib.Complexity.PH_subset_BPP_of_NP_subset_BPP`: `NP ⊆ BPP` implies `PH enc ⊆ BPP enc`
   for every encoding `enc`.
+* `Cslib.Complexity.PH_eq_BPP_of_NP_encBits_subset_BPP`: `NP encBits ⊆ BPP encBits` implies
+  `PH enc = BPP enc` for every encoding `enc` (via `BPP_subset_PH`).
 -/
 
 public section
@@ -48,11 +54,6 @@ namespace Cslib.Complexity
 
 open Turing Turing.MultiTapeTM Cslib.BitString Cslib.Complexity
 open scoped BigOperators
-
-private theorem polynomial_eval_mono (p : Polynomial ℕ) {a b : ℕ} (hab : a ≤ b) :
-    p.eval a ≤ p.eval b := by
-  rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
-  exact Finset.sum_le_sum fun k _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hab k)
 
 /-- Pulling a `BPP` language on `encBits` back along any encoding `enc` stays in `BPP`. -/
 theorem preimage_enc_mem_BPP {α : Type} {enc : α ↪ List Bool} {B : Set (List Bool)}
@@ -178,7 +179,7 @@ theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
             (ComputableInPolyTime.snd enc encBits).comp (ComputableInPolyTime.fst _ _)
           exact hV.comp ((ha.prod hw).prod hr)
         · have hle : p.eval (enc ar.1).length ≤ p.eval (encPair enc encBits ar).length :=
-            polynomial_eval_mono p (by simp; omega)
+            p.monotone_eval (length_le_encPair_left enc encBits ar)
           constructor
           · rintro ⟨w, hw, hVw⟩
             refine ⟨w ++ List.replicate (p.eval (encPair enc encBits ar).length - w.length) false,
@@ -385,6 +386,12 @@ theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
         simp only [Bool.false_eq_true, ↓reduceIte]
         omega
 
+/-- `NP encBits ⊆ BPP encBits` holds iff `NP enc ⊆ BPP enc` holds for every encoding `enc`. -/
+theorem NP_encBits_subset_BPP_iff :
+    NP encBits ⊆ BPP encBits ↔
+      ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ BPP encB :=
+  ⟨fun h _ encB => NP_subset_BPP_of_encBits h encB, fun h => h encBits⟩
+
 /-- If `NP ⊆ BPP`, then the entire polynomial hierarchy is contained in `BPP` for every instance
 encoding `enc`. -/
 theorem PH_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits)
@@ -392,5 +399,10 @@ theorem PH_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits)
   intro A hA
   obtain ⟨k, hk⟩ := mem_PH.mp hA
   exact SigmaP_subset_BPP_of_NP_subset_BPP hNP k enc hk
+
+/-- If `NP encBits ⊆ BPP encBits`, then `PH enc = BPP enc` for every instance encoding `enc`. -/
+theorem PH_eq_BPP_of_NP_encBits_subset_BPP {α : Type} {enc : α ↪ List Bool}
+    (hNP : NP encBits ⊆ BPP encBits) : PH enc = BPP enc :=
+  Set.Subset.antisymm (PH_subset_BPP_of_NP_subset_BPP hNP enc) BPP_subset_PH
 
 end Cslib.Complexity
