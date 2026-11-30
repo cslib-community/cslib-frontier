@@ -36,7 +36,8 @@ function
 
 with instantaneous price vector `dpmPrice κ q ω = κ * q ω / Real.sqrt (∑ j, q j ^ 2)` satisfies:
 
-* **Share-ratio proportionality** (`dpmPrice_ratio`): `p_j / p_k = q_j / q_k` for all `j, k`.
+* **Share-ratio proportionality** (`dpmPrice_mul_eq`, `dpmPrice_div_dpmPrice`):
+  `p_j / p_k = q_j / q_k` for all `j, k`.
 * **PDE uniqueness** (`dpmCost_unique_of_shareRatio`, `dpmCost_unique_of_homog`,
   `dpmCost_unique_of_impliedProb_sum`): `dpmCost κ` is the unique differentiable cost function on
   the positive orthant satisfying the share-ratio constraint `p_j / p_k = q_j / q_k` together with
@@ -76,7 +77,8 @@ with instantaneous price vector `dpmPrice κ q ω = κ * q ω / Real.sqrt (∑ j
 * `Cslib.GameTheory.PredictionMarket.hasFDerivAt_dpmCost`,
   `Cslib.GameTheory.PredictionMarket.hasDerivAt_dpmCost_update`: gradient and coordinate partial
   derivatives of `dpmCost κ` [PennockSami2007, §26.4.2, p. 665].
-* `Cslib.GameTheory.PredictionMarket.dpmPrice_ratio`,
+* `Cslib.GameTheory.PredictionMarket.dpmPrice_mul_eq`,
+  `Cslib.GameTheory.PredictionMarket.dpmPrice_div_dpmPrice`,
   `Cslib.GameTheory.PredictionMarket.sum_mul_dpmPrice`,
   `Cslib.GameTheory.PredictionMarket.dpmImpliedProb_mem_probSimplex`: share-ratio identity, Euler
   identity, and unit-sum implied probabilities.
