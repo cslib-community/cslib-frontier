@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.MultiStructural.Basic
+import CslibFrontier.Logics.FirstOrder.QuantifierFree
 import Mathlib.Data.Set.Finite.Range
 
 /-!
@@ -22,40 +23,66 @@ quantifier prefix `P`.
 
 ## Main definitions
 
-* `Cslib.Logics.FirstOrder.MultiStructural.Separates`: a formula holds on every board in
+* `Cslib.Logic.FO.MultiStructural.Separates`: a formula holds on every board in
   `𝒜` and fails on every board in `ℬ`.
-* `Cslib.Logics.FirstOrder.MultiStructural.obliviousExtend`: all one-pebble extensions of
+* `Cslib.Logic.FO.MultiStructural.obliviousExtend`: all one-pebble extensions of
   a set of pebbled structures (Duplicator's oblivious response).
-* `Cslib.Logics.FirstOrder.MultiStructural.PatternStrategy`, `SpoilerWinsWithPattern`:
+* `Cslib.Logic.FO.MultiStructural.PatternStrategy`, `SpoilerWinsWithPattern`:
   explicit fixed-pattern Spoiler strategies against Duplicator's oblivious strategy.
-* `Cslib.Logics.FirstOrder.MultiStructural.MSGameWins`: recursive winning condition for
+* `Cslib.Logic.FO.MultiStructural.MSGameWins`: recursive winning condition for
   Spoiler in the adaptive two-player `r`-round multi-structural game.
-* `Cslib.Logics.FirstOrder.MultiStructural.PatternStrategy.restrict`, `pullback`,
+* `Cslib.Logic.FO.MultiStructural.PatternStrategy.restrict`, `pullback`,
   `extend`, `combine`: structural operations on fixed-pattern strategies.
 
 ## Main results
 
-* `Cslib.Logics.FirstOrder.MultiStructural.msGameWins_iff_exists_pattern`: Spoiler wins
+* `Cslib.Logic.FO.MultiStructural.msGameWins_iff_exists_pattern`: Spoiler wins
   the adaptive `r`-round game iff Spoiler wins with some fixed pattern of length `r` against the
   oblivious Duplicator strategy.
-* `Cslib.Logics.FirstOrder.MultiStructural.spoilerWinsWithPattern_discard_left`,
-  `spoilerWinsWithPattern_discard_right`, `msGameWins_discard_left`, `msGameWins_discard_right`:
+* `Cslib.Logic.FO.MultiStructural.spoilerWinsWithPattern_discard_left_set`,
+  `spoilerWinsWithPattern_discard_right_set`, `msGameWins_discard_left`, `msGameWins_discard_right`:
   boards matching no board on the opposite side can be discarded without affecting the outcome.
-* `Cslib.Logics.FirstOrder.MultiStructural.spoilerWinsWithPattern_iff_exists_hasPrefix`:
+* `Cslib.Logic.FO.MultiStructural.spoilerWinsWithPattern_iff_exists_hasPrefix`:
   over finite relational-and-constant vocabularies, winning with pattern `P` is equivalent to
   separability by a prenex formula with quantifier prefix `P`.
-* `Cslib.Logics.FirstOrder.MultiStructural.msGameWins_iff_exists_quantifierCount_le`:
+* `Cslib.Logic.FO.MultiStructural.msGameWins_iff_exists_quantifierCount_le`:
   over finite relational-and-constant vocabularies, Spoiler wins the `r`-round multi-structural
   game iff there is a separating first-order formula with at most `r` quantifiers.
-* `Cslib.Logics.FirstOrder.MultiStructural.parallelPlay`,
-  `generalizedParallelPlay_of_extended`, `generalizedParallelPlay`, `parallelPlay_preseparated`:
-  Parallel Play Lemmas combining winning strategies across partitioned board sets.
+* `Cslib.Logic.FO.MultiStructural.parallelPlay`, `parallelPlay_family`,
+  `generalizedParallelPlay_of_extended`, `generalizedParallelPlay`:
+  Parallel Play Lemmas combining winning strategies across unions of board sets.
 
 ## References and Source Mapping
 
-* Fagin, Lenchner, Regan, and Vyas, *Parallel Play Saves Quantifiers*
-  (https://arxiv.org/abs/2402.10293): `parallelPlay_family` generalizes the same-pattern parallel
-  play lemma to an indexed family of subgames, separating final cross-subgame boards.
+* [R. Fagin, J. Lenchner, K. W. Regan, and N. Vyas, *Multi-Structural Games and Number of
+  Quantifiers*][FaginLenchnerReganVyas2025] (LMCS 21(1), 2025, pp. 10:1–10:37; historically noting
+  the separability game of [N. Immerman][Immerman1981]):
+  - `msGameWins_iff_exists_quantifierCount_le`: Theorem 1.2 (p. 10:3; proof in Section 2,
+    pp. 10:8–10:9), generalized from `k = 0` sentences to bounded formulas with `k` initial pebbles
+    over arbitrary (finite or infinite) nonempty `L`-structures in a shared carrier universe `w`.
+  - `spoilerWinsWithPattern_iff_exists_hasPrefix`: Theorem 1.3 (p. 10:3; proof p. 10:9),
+    formulated via fixed-pattern strategies against Duplicator's oblivious strategy (equivalent to
+    the adaptive game by `msGameWins_iff_exists_pattern`).
+* [M. Carmosino, R. Fagin, N. Immerman, P. Kolaitis, J. Lenchner, R. Sengupta, and R. Williams,
+  *Parallel Play Saves Quantifiers*][CarmosinoEtAl2024] (`arXiv:2402.10293v2`, 4 Apr 2024):
+  - `msGameWins_iff_exists_quantifierCount_le`: Theorem 1 (Section 2.2, p. XX:4, with `k` initial
+    pebbles, finite relational-and-constant vocabularies, and nonempty structures).
+  - `spoilerWinsWithPattern_iff_exists_hasPrefix`: Definition 3 and Lemma 4 (Section 3, p. XX:6),
+    matching the oblivious-Duplicator fixed-pattern definition directly.
+  - `msGameWins_discard_left`, `msGameWins_discard_right`,
+    `spoilerWinsWithPattern_discard_left_set`, `spoilerWinsWithPattern_discard_right_set`:
+    Observation 2 (Section 2.2, p. XX:4), with the `_set` lemmas generalizing single-board removal
+    to arbitrary non-matching subsets.
+  - `parallelPlay`: Lemma 5 (Parallel Play Lemma — Baby Version, Section 3, p. XX:6), without
+    requiring the unions `𝒜₁ ∪ 𝒜₂`, `ℬ₁ ∪ ℬ₂` to be disjoint.
+  - `parallelPlay_family`: indexed-family generalization of Lemma 5 over an arbitrary index type
+    `ι`, combining same-pattern strategies on `(⋃ i, 𝒜 i, ⋃ i, ℬ i)` without disjointness when
+    final cross-subgame boards have no matching pairs.
+  - `generalizedParallelPlay_of_extended`, `generalizedParallelPlay`: Lemma 6 (Section 3, p. XX:7)
+    and Lemma 20 (Generalized Parallel Play Lemma, Section 5.2, p. XX:16), without requiring
+    disjointness; `generalizedParallelPlay_of_extended` checks cross-matching on final boards after
+    `PatternStrategy.extend`, while `generalizedParallelPlay` discharges that condition from
+    initial pre-separation.
 -/
 
 public section
@@ -64,7 +91,7 @@ universe u v w
 
 open FirstOrder Language
 
-namespace Cslib.Logics.FirstOrder.MultiStructural
+namespace Cslib.Logic.FO.MultiStructural
 
 variable {L : Language.{u, v}}
 
@@ -96,6 +123,7 @@ def obliviousExtend {k : ℕ} (𝒜 : Set (PebbledStructure.{u, v, w} L k)) :
     Set (PebbledStructure.{u, v, w} L (k + 1)) :=
   { A' | ∃ A ∈ 𝒜, ∃ a : A.carrier, A' = A.addPebble a }
 
+@[simp]
 theorem mem_obliviousExtend_iff {k : ℕ} {𝒜 : Set (PebbledStructure.{u, v, w} L k)}
     {A' : PebbledStructure.{u, v, w} L (k + 1)} :
     A' ∈ obliviousExtend 𝒜 ↔ ∃ A ∈ 𝒜, ∃ a : A.carrier, A' = A.addPebble a := Iff.rfl
@@ -143,12 +171,69 @@ def PatternStrategy.finalRight : ∀ {k : ℕ} {P : List Quantifier}
   | _, .all :: _, _, _, .all _ next =>
       PebbledStructure.castCount (by simp; omega) '' next.finalRight
 
+@[simp]
+theorem PatternStrategy.finalLeft_nil {k : ℕ}
+    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} :
+    (PatternStrategy.nil (L := L) (𝒜 := 𝒜) (ℬ := ℬ)).finalLeft = 𝒜 := by
+  rw [PatternStrategy.finalLeft]
+
+@[simp]
+theorem PatternStrategy.finalLeft_ex {k : ℕ} {P : List Quantifier}
+    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
+    (move : ∀ A : 𝒜, A.val.carrier)
+    (next : PatternStrategy L P
+      { A' | ∃ A : 𝒜, A' = A.val.addPebble (move A) } (obliviousExtend ℬ)) :
+    (PatternStrategy.ex move next).finalLeft =
+      PebbledStructure.castCount (by simp; omega) '' next.finalLeft := by
+  rw [PatternStrategy.finalLeft]
+
+@[simp]
+theorem PatternStrategy.finalLeft_all {k : ℕ} {P : List Quantifier}
+    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
+    (move : ∀ B : ℬ, B.val.carrier)
+    (next : PatternStrategy L P
+      (obliviousExtend 𝒜) { B' | ∃ B : ℬ, B' = B.val.addPebble (move B) }) :
+    (PatternStrategy.all move next).finalLeft =
+      PebbledStructure.castCount (by simp; omega) '' next.finalLeft := by
+  rw [PatternStrategy.finalLeft]
+
+@[simp]
+theorem PatternStrategy.finalRight_nil {k : ℕ}
+    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} :
+    (PatternStrategy.nil (L := L) (𝒜 := 𝒜) (ℬ := ℬ)).finalRight = ℬ := by
+  rw [PatternStrategy.finalRight]
+
+@[simp]
+theorem PatternStrategy.finalRight_ex {k : ℕ} {P : List Quantifier}
+    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
+    (move : ∀ A : 𝒜, A.val.carrier)
+    (next : PatternStrategy L P
+      { A' | ∃ A : 𝒜, A' = A.val.addPebble (move A) } (obliviousExtend ℬ)) :
+    (PatternStrategy.ex move next).finalRight =
+      PebbledStructure.castCount (by simp; omega) '' next.finalRight := by
+  rw [PatternStrategy.finalRight]
+
+@[simp]
+theorem PatternStrategy.finalRight_all {k : ℕ} {P : List Quantifier}
+    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
+    (move : ∀ B : ℬ, B.val.carrier)
+    (next : PatternStrategy L P
+      (obliviousExtend 𝒜) { B' | ∃ B : ℬ, B' = B.val.addPebble (move B) }) :
+    (PatternStrategy.all move next).finalRight =
+      PebbledStructure.castCount (by simp; omega) '' next.finalRight := by
+  rw [PatternStrategy.finalRight]
+
 /-- A fixed-pattern strategy `𝒮` is winning for Spoiler if no left-side final board forms a
 matching pair with any right-side final board. -/
 def PatternStrategy.IsWinning {k : ℕ} {P : List Quantifier}
     {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
     (𝒮 : PatternStrategy L P 𝒜 ℬ) : Prop :=
   ∀ A ∈ 𝒮.finalLeft, ∀ B ∈ 𝒮.finalRight, ¬ MatchingPair A B
+
+theorem PatternStrategy.isWinning_iff {k : ℕ} {P : List Quantifier}
+    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
+    (𝒮 : PatternStrategy L P 𝒜 ℬ) :
+    𝒮.IsWinning ↔ ∀ A ∈ 𝒮.finalLeft, ∀ B ∈ 𝒮.finalRight, ¬ MatchingPair A B := Iff.rfl
 
 theorem PatternStrategy.isWinning_nil_iff {k : ℕ}
     {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} :
@@ -179,6 +264,11 @@ theorem PatternStrategy.isWinning_all_iff {k : ℕ} {P : List Quantifier}
 def SpoilerWinsWithPattern (L : Language.{u, v}) (P : List Quantifier) {k : ℕ}
     (𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)) : Prop :=
   Nonempty { 𝒮 : PatternStrategy L P 𝒜 ℬ // 𝒮.IsWinning }
+
+theorem spoilerWinsWithPattern_iff {k : ℕ} {P : List Quantifier}
+    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} :
+    SpoilerWinsWithPattern L P 𝒜 ℬ ↔ ∃ 𝒮 : PatternStrategy L P 𝒜 ℬ, 𝒮.IsWinning :=
+  ⟨fun ⟨⟨𝒮, h⟩⟩ => ⟨𝒮, h⟩, fun ⟨𝒮, h⟩ => ⟨⟨𝒮, h⟩⟩⟩
 
 theorem spoilerWinsWithPattern_nil_iff {k : ℕ} {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} :
     SpoilerWinsWithPattern L [] 𝒜 ℬ ↔ ∀ A ∈ 𝒜, ∀ B ∈ ℬ, ¬ MatchingPair A B := by
@@ -302,6 +392,18 @@ def MSGameWins (L : Language.{u, v}) :
         ∀ 𝒜' ⊆ obliviousExtend 𝒜,
           MSGameWins L r 𝒜' { B' | ∃ B : ℬ, B' = B.val.addPebble (move B) })
 
+theorem msGameWins_zero_iff {k : ℕ} {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} :
+    MSGameWins L 0 𝒜 ℬ ↔ ∀ A ∈ 𝒜, ∀ B ∈ ℬ, ¬ MatchingPair A B := Iff.rfl
+
+theorem msGameWins_succ_iff {r k : ℕ} {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} :
+    MSGameWins L (r + 1) 𝒜 ℬ ↔
+      (∃ move : ∀ A : 𝒜, A.val.carrier,
+        ∀ ℬ' ⊆ obliviousExtend ℬ,
+          MSGameWins L r { A' | ∃ A : 𝒜, A' = A.val.addPebble (move A) } ℬ') ∨
+      (∃ move : ∀ B : ℬ, B.val.carrier,
+        ∀ 𝒜' ⊆ obliviousExtend 𝒜,
+          MSGameWins L r 𝒜' { B' | ∃ B : ℬ, B' = B.val.addPebble (move B) }) := Iff.rfl
+
 theorem MSGameWins.mono : ∀ {r k : ℕ} {𝒜₁ 𝒜₂ ℬ₁ ℬ₂ : Set (PebbledStructure.{u, v, w} L k)},
     𝒜₁ ⊆ 𝒜₂ → ℬ₁ ⊆ ℬ₂ → MSGameWins L r 𝒜₂ ℬ₂ → MSGameWins L r 𝒜₁ ℬ₁
   | 0, _, _, _, _, _, hA, hB, h => fun A hAm B hBm => h A (hA hAm) B (hB hBm)
@@ -354,74 +456,79 @@ theorem msGameWins_iff_exists_pattern {r k : ℕ}
           right
           refine ⟨move, fun 𝒜' h𝒜' => (ih.2 ⟨P, hlen, hnext⟩).mono h𝒜' Set.Subset.rfl⟩
 
-/-! ### Descendants and discarding non-matching boards -/
+/-! ### Initial-pebble projections and discarding non-matching boards -/
 
-/-- `IsDescendant A A'` records that `A'` is obtained from `A` by appending `r` pebbles. -/
-private def IsDescendant {k : ℕ} :
-    ∀ {r : ℕ}, PebbledStructure.{u, v, w} L k → PebbledStructure.{u, v, w} L (k + r) → Prop
-  | 0, A, A' => A' = A
-  | r + 1, A, A' => ∃ (A₁ : PebbledStructure.{u, v, w} L (k + r)) (a : A₁.carrier),
-      IsDescendant A A₁ ∧ A' = A₁.addPebble a
+private theorem reind_castAdd_zero {k : ℕ} (A : PebbledStructure.{u, v, w} L k) :
+    A.reind (Fin.castAdd 0) = A := by
+  cases A
+  rfl
 
-private theorem IsDescendant.matchingPair_of_descendant {k : ℕ} :
-    ∀ {r : ℕ} {A B : PebbledStructure.{u, v, w} L k}
-      {A' B' : PebbledStructure.{u, v, w} L (k + r)},
-      IsDescendant A A' → IsDescendant B B' → MatchingPair A' B' → MatchingPair A B
-  | 0, _, _, _, _, rfl, rfl, h => h
-  | _ + 1, _, _, _, _, ⟨_, _, hA, rfl⟩, ⟨_, _, hB, rfl⟩, h =>
-      IsDescendant.matchingPair_of_descendant hA hB h.of_addPebble
+private theorem reind_castAdd_succ {k r : ℕ} (h : k + 1 + r = k + (r + 1))
+    (A : PebbledStructure.{u, v, w} L (k + 1 + r)) :
+    (A.castCount h).reind (Fin.castAdd (r + 1)) =
+      (A.reind (Fin.castAdd r)).reind Fin.castSucc := by
+  cases A
+  rfl
 
-private theorem isDescendant_cast {k r : ℕ} (h : k + 1 + r = k + (r + 1))
-    {A : PebbledStructure.{u, v, w} L k} {a : A.carrier}
-    {A' : PebbledStructure.{u, v, w} L (k + 1 + r)}
-    (hdesc : IsDescendant (A.addPebble a) A') :
-    IsDescendant A (A'.castCount h) := by
-  induction r with
-  | zero =>
-    obtain rfl : A' = A.addPebble a := hdesc
-    rw [PebbledStructure.castCount_rfl]
-    exact ⟨A, a, rfl, rfl⟩
-  | succ r ih =>
-    rcases hdesc with ⟨A₁, b, hA₁, rfl⟩
-    have h1 : k + 1 + r = k + (r + 1) := by omega
-    rw [PebbledStructure.castCount_addPebble h1 h A₁ b]
-    exact ⟨A₁.castCount h1, b, ih h1 hA₁, rfl⟩
+private theorem reind_castAdd_step {k r : ℕ} {h : k + 1 + r = k + (r + 1)}
+    {𝒜 : Set (PebbledStructure.{u, v, w} L k)}
+    {S : Set (PebbledStructure.{u, v, w} L (k + 1 + r))}
+    (hS : ∀ A₁ ∈ S, (A₁.reind (Fin.castAdd r)).reind Fin.castSucc ∈ 𝒜)
+    {A' : PebbledStructure.{u, v, w} L (k + (r + 1))}
+    (hmem : A' ∈ PebbledStructure.castCount h '' S) :
+    A'.reind (Fin.castAdd (r + 1)) ∈ 𝒜 := by
+  obtain ⟨A₁, hA₁, rfl⟩ := hmem
+  rw [reind_castAdd_succ]
+  exact hS A₁ hA₁
 
-private theorem PatternStrategy.finalLeft_isDescendant :
+private theorem reind_castSucc_of_mem_move {k : ℕ} {𝒜 : Set (PebbledStructure.{u, v, w} L k)}
+    {move : ∀ A : 𝒜, A.val.carrier} {A₁ : PebbledStructure.{u, v, w} L (k + 1)}
+    (h : A₁ ∈ { A' | ∃ A : 𝒜, A' = A.val.addPebble (move A) }) :
+    A₁.reind Fin.castSucc ∈ 𝒜 := by
+  obtain ⟨A, rfl⟩ := h
+  rw [PebbledStructure.reind_castSucc_addPebble]
+  exact A.property
+
+private theorem reind_castSucc_of_mem_obliviousExtend {k : ℕ}
+    {𝒜 : Set (PebbledStructure.{u, v, w} L k)} {A₁ : PebbledStructure.{u, v, w} L (k + 1)}
+    (h : A₁ ∈ obliviousExtend 𝒜) : A₁.reind Fin.castSucc ∈ 𝒜 := by
+  obtain ⟨A, hA, _, rfl⟩ := h
+  rw [PebbledStructure.reind_castSucc_addPebble]
+  exact hA
+
+/-- Restricting any final left-side board of `𝒮` back to its initial `k` pebbles yields a board
+from the initial left-side set `𝒜`. -/
+theorem PatternStrategy.reind_castAdd_mem_of_mem_finalLeft :
     ∀ {k : ℕ} {P : List Quantifier} {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
       (𝒮 : PatternStrategy L P 𝒜 ℬ) {A' : PebbledStructure.{u, v, w} L (k + P.length)},
-      A' ∈ 𝒮.finalLeft → ∃ A ∈ 𝒜, IsDescendant A A'
-  | _, [], _, _, .nil, A', h => ⟨A', h, rfl⟩
-  | _, .ex :: _, _, _, .ex _ next, _, h => by
-    rw [PatternStrategy.finalLeft] at h
-    obtain ⟨A', hA', rfl⟩ := h
-    obtain ⟨A₁, ⟨⟨A, hA⟩, rfl⟩, hdesc⟩ := next.finalLeft_isDescendant hA'
-    exact ⟨A, hA, isDescendant_cast _ hdesc⟩
-  | _, .all :: _, _, _, .all _ next, _, h => by
-    rw [PatternStrategy.finalLeft] at h
-    obtain ⟨A', hA', rfl⟩ := h
-    obtain ⟨A₁, ⟨A, hA, _, rfl⟩, hdesc⟩ := next.finalLeft_isDescendant hA'
-    exact ⟨A, hA, isDescendant_cast _ hdesc⟩
+      A' ∈ 𝒮.finalLeft → A'.reind (Fin.castAdd P.length) ∈ 𝒜
+  | _, [], _, _, .nil, A', h => by
+      simpa only [List.length_nil, reind_castAdd_zero, PatternStrategy.finalLeft_nil] using h
+  | _, .ex :: _, _, _, .ex _ next, _, h =>
+      reind_castAdd_step (fun _ h₁ =>
+        reind_castSucc_of_mem_move (next.reind_castAdd_mem_of_mem_finalLeft h₁)) h
+  | _, .all :: _, _, _, .all _ next, _, h =>
+      reind_castAdd_step (fun _ h₁ =>
+        reind_castSucc_of_mem_obliviousExtend (next.reind_castAdd_mem_of_mem_finalLeft h₁)) h
 
-private theorem PatternStrategy.finalRight_isDescendant :
+/-- Restricting any final right-side board of `𝒮` back to its initial `k` pebbles yields a board
+from the initial right-side set `ℬ`. -/
+theorem PatternStrategy.reind_castAdd_mem_of_mem_finalRight :
     ∀ {k : ℕ} {P : List Quantifier} {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
       (𝒮 : PatternStrategy L P 𝒜 ℬ) {B' : PebbledStructure.{u, v, w} L (k + P.length)},
-      B' ∈ 𝒮.finalRight → ∃ B ∈ ℬ, IsDescendant B B'
-  | _, [], _, _, .nil, B', h => ⟨B', h, rfl⟩
-  | _, .ex :: _, _, _, .ex _ next, _, h => by
-    rw [PatternStrategy.finalRight] at h
-    obtain ⟨B', hB', rfl⟩ := h
-    obtain ⟨B₁, ⟨B, hB, _, rfl⟩, hdesc⟩ := next.finalRight_isDescendant hB'
-    exact ⟨B, hB, isDescendant_cast _ hdesc⟩
-  | _, .all :: _, _, _, .all _ next, _, h => by
-    rw [PatternStrategy.finalRight] at h
-    obtain ⟨B', hB', rfl⟩ := h
-    obtain ⟨B₁, ⟨⟨B, hB⟩, rfl⟩, hdesc⟩ := next.finalRight_isDescendant hB'
-    exact ⟨B, hB, isDescendant_cast _ hdesc⟩
+      B' ∈ 𝒮.finalRight → B'.reind (Fin.castAdd P.length) ∈ ℬ
+  | _, [], _, _, .nil, B', h => by
+      simpa only [List.length_nil, reind_castAdd_zero, PatternStrategy.finalRight_nil] using h
+  | _, .ex :: _, _, _, .ex _ next, _, h =>
+      reind_castAdd_step (fun _ h₁ =>
+        reind_castSucc_of_mem_obliviousExtend (next.reind_castAdd_mem_of_mem_finalRight h₁)) h
+  | _, .all :: _, _, _, .all _ next, _, h =>
+      reind_castAdd_step (fun _ h₁ =>
+        reind_castSucc_of_mem_move (next.reind_castAdd_mem_of_mem_finalRight h₁)) h
 
 /-- Any strategy on `(𝒜, ℬ)` can be augmented with dummy moves on an extra left-side set `𝒜_dead`
 whose boards match no board in `ℬ`. -/
-theorem spoilerWinsWithPattern_union_dead_left {k : ℕ} {P : List Quantifier}
+private theorem spoilerWinsWithPattern_union_dead_left {k : ℕ} {P : List Quantifier}
     {𝒜 𝒜_dead ℬ : Set (PebbledStructure.{u, v, w} L k)}
     (hdead : ∀ A ∈ 𝒜_dead, ∀ B ∈ ℬ, ¬ MatchingPair A B)
     (hwin : SpoilerWinsWithPattern L P 𝒜 ℬ) :
@@ -480,14 +587,6 @@ theorem spoilerWinsWithPattern_discard_left_set {k : ℕ} {P : List Quantifier}
     · exact Or.inr hAd
     · exact Or.inl ⟨hA, hAd⟩
 
-/-- Removing a single board `A₀ ∈ 𝒜` that matches no board in `ℬ` does not affect whether Spoiler
-wins with pattern `P`. -/
-theorem spoilerWinsWithPattern_discard_left {k : ℕ} {P : List Quantifier}
-    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} {A₀ : PebbledStructure.{u, v, w} L k}
-    (hdead : ∀ B ∈ ℬ, ¬ MatchingPair A₀ B) :
-    SpoilerWinsWithPattern L P 𝒜 ℬ ↔ SpoilerWinsWithPattern L P (𝒜 \ {A₀}) ℬ :=
-  spoilerWinsWithPattern_discard_left_set fun _ hA B hB => (Set.mem_singleton_iff.1 hA) ▸ hdead B hB
-
 /-- Boards in `ℬ` that form no matching pair with any board in `𝒜` can be discarded without
 changing whether Spoiler wins with pattern `P`. -/
 theorem spoilerWinsWithPattern_discard_right_set {k : ℕ} {P : List Quantifier}
@@ -502,44 +601,15 @@ theorem spoilerWinsWithPattern_discard_right_set {k : ℕ} {P : List Quantifier}
   rw [hswap, hswap]
   exact spoilerWinsWithPattern_discard_left_set fun B hB A hA hm => hdead A hA B hB hm.symm
 
-/-- Removing a single board `B₀ ∈ ℬ` that matches no board in `𝒜` does not affect whether Spoiler
-wins with pattern `P`. -/
-theorem spoilerWinsWithPattern_discard_right {k : ℕ} {P : List Quantifier}
-    {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} {B₀ : PebbledStructure.{u, v, w} L k}
-    (hdead : ∀ A ∈ 𝒜, ¬ MatchingPair A B₀) :
-    SpoilerWinsWithPattern L P 𝒜 ℬ ↔ SpoilerWinsWithPattern L P 𝒜 (ℬ \ {B₀}) :=
-  spoilerWinsWithPattern_discard_right_set fun A hA _ hB =>
-    (Set.mem_singleton_iff.1 hB) ▸ hdead A hA
-
-/-- Restricting `𝒜` to `𝒜' ⊆ 𝒜` preserves winning when every discarded board in `𝒜 \ 𝒜'` matches
-no board in `ℬ`. -/
-theorem spoilerWinsWithPattern_filter_left {k : ℕ} {P : List Quantifier}
-    {𝒜 𝒜' ℬ : Set (PebbledStructure.{u, v, w} L k)}
-    (hdead : ∀ A ∈ 𝒜, A ∉ 𝒜' → ∀ B ∈ ℬ, ¬ MatchingPair A B)
-    (hwin : SpoilerWinsWithPattern L P 𝒜' ℬ) :
-    SpoilerWinsWithPattern L P 𝒜 ℬ :=
-  (spoilerWinsWithPattern_discard_left_set (𝒜_dead := 𝒜 \ 𝒜')
-    (fun A hA B hB => hdead A hA.1 hA.2 B hB)).2
-    (hwin.mono (fun _ ⟨hA, hnot⟩ => by_contra fun hnot' => hnot ⟨hA, hnot'⟩) Set.Subset.rfl)
-
-/-- Restricting `ℬ` to `ℬ' ⊆ ℬ` preserves winning when every discarded board in `ℬ \ ℬ'` matches
-no board in `𝒜`. -/
-theorem spoilerWinsWithPattern_filter_right {k : ℕ} {P : List Quantifier}
-    {𝒜 ℬ ℬ' : Set (PebbledStructure.{u, v, w} L k)}
-    (hdead : ∀ B ∈ ℬ, B ∉ ℬ' → ∀ A ∈ 𝒜, ¬ MatchingPair A B)
-    (hwin : SpoilerWinsWithPattern L P 𝒜 ℬ') :
-    SpoilerWinsWithPattern L P 𝒜 ℬ :=
-  (spoilerWinsWithPattern_discard_right_set (ℬ_dead := ℬ \ ℬ')
-    (fun A hA B hB => hdead B hB.1 hB.2 A hA)).2
-    (hwin.mono Set.Subset.rfl (fun _ ⟨hB, hnot⟩ => by_contra fun hnot' => hnot ⟨hB, hnot'⟩))
-
 /-- Discarding a non-matching left board does not affect the two-player `r`-round game. -/
 theorem msGameWins_discard_left {r k : ℕ}
     {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)} {A₀ : PebbledStructure.{u, v, w} L k}
     (hdead : ∀ B ∈ ℬ, ¬ MatchingPair A₀ B) :
     MSGameWins L r 𝒜 ℬ ↔ MSGameWins L r (𝒜 \ {A₀}) ℬ := by
   simp only [msGameWins_iff_exists_pattern]
-  exact exists_congr fun _ => and_congr Iff.rfl (spoilerWinsWithPattern_discard_left hdead)
+  exact exists_congr fun _ => and_congr Iff.rfl
+    (spoilerWinsWithPattern_discard_left_set fun _ hA B hB =>
+      (Set.mem_singleton_iff.1 hA) ▸ hdead B hB)
 
 /-- Discarding a non-matching right board does not affect the two-player `r`-round game. -/
 theorem msGameWins_discard_right {r k : ℕ}
@@ -547,7 +617,9 @@ theorem msGameWins_discard_right {r k : ℕ}
     (hdead : ∀ A ∈ 𝒜, ¬ MatchingPair A B₀) :
     MSGameWins L r 𝒜 ℬ ↔ MSGameWins L r 𝒜 (ℬ \ {B₀}) := by
   simp only [msGameWins_iff_exists_pattern]
-  exact exists_congr fun _ => and_congr Iff.rfl (spoilerWinsWithPattern_discard_right hdead)
+  exact exists_congr fun _ => and_congr Iff.rfl
+    (spoilerWinsWithPattern_discard_right_set fun A hA _ hB =>
+      (Set.mem_singleton_iff.1 hB) ▸ hdead A hA)
 
 /-! ### Prefix characterization, strategy extension, and the Fundamental Theorem -/
 
@@ -568,7 +640,7 @@ theorem spoilerWinsWithPattern_iff_exists_hasPrefix
       have : Finite S := inferInstance
       let φ : L.BoundedFormula Empty k :=
         BoundedFormula.iSup fun T : S => atomicDiagramFormula T.val
-      refine ⟨φ, .qf (isQF_iSup _ fun T => isQF_atomicDiagramFormula T.val), ?_, ?_⟩
+      refine ⟨φ, .qf (BoundedFormula.IsQF.iSup _ fun T => isQF_atomicDiagramFormula T.val), ?_, ?_⟩
       · intro A hA
         rw [PebbledStructure.satisfies_iSup_iff]
         refine ⟨⟨atomicType A, ⟨⟨A, hA⟩, rfl⟩⟩, ?_⟩
@@ -711,6 +783,17 @@ private theorem castCount_reind_liftIndexMap {k k' r : ℕ} (σ : Fin k → Fin 
     have hi : Fin.cast h1 (Fin.cast h1.symm i) = i := by ext; simp
     simpa only [hi] using h.symm) A
 
+private theorem mem_castCount_reind_of_pullback {k k' r : ℕ} (σ : Fin k → Fin k')
+    {h1 : k + 1 + r = k + (r + 1)} {h2 : k' + 1 + r = k' + (r + 1)}
+    {S : Set (PebbledStructure.{u, v, w} L (k + 1 + r))}
+    {S' : Set (PebbledStructure.{u, v, w} L (k' + 1 + r))}
+    (hrec : ∀ A₁ ∈ S', A₁.reind (liftIndexMapIter (PebbledStructure.liftIndexMap σ) r) ∈ S)
+    {A' : PebbledStructure.{u, v, w} L (k' + (r + 1))}
+    (hmem : A' ∈ PebbledStructure.castCount h2 '' S') :
+    A'.reind (liftIndexMapIter σ (r + 1)) ∈ PebbledStructure.castCount h1 '' S := by
+  obtain ⟨A₁, hA₁, rfl⟩ := hmem
+  exact ⟨_, hrec A₁ hA₁, (castCount_reind_liftIndexMap σ h1 h2 A₁).symm⟩
+
 private theorem PatternStrategy.finalLeft_pullback_reind :
     ∀ {k k' : ℕ} {P : List Quantifier} (σ : Fin k → Fin k')
       {𝒜 ℬ : Set (PebbledStructure.{u, v, w} L k)}
@@ -721,18 +804,10 @@ private theorem PatternStrategy.finalLeft_pullback_reind :
       A' ∈ (𝒮.pullback σ hA hB).finalLeft →
         A'.reind (liftIndexMapIter σ P.length) ∈ 𝒮.finalLeft
   | _, _, [], _, _, _, _, _, hA, _, .nil, _, hmem => hA _ hmem
-  | _, _, .ex :: P, σ, _, _, _, _, hA, hB, .ex _ next, _, hmem => by
-    change _ ∈ PebbledStructure.castCount _ '' _ at hmem
-    obtain ⟨A₁, hA₁, rfl⟩ := hmem
-    have hrec := next.finalLeft_pullback_reind (PebbledStructure.liftIndexMap σ) _ _ hA₁
-    have hstep := castCount_reind_liftIndexMap (r := P.length) σ (by omega) (by omega) A₁
-    exact ⟨_, hrec, hstep.symm⟩
-  | _, _, .all :: P, σ, _, _, _, _, hA, hB, .all _ next, _, hmem => by
-    change _ ∈ PebbledStructure.castCount _ '' _ at hmem
-    obtain ⟨A₁, hA₁, rfl⟩ := hmem
-    have hrec := next.finalLeft_pullback_reind (PebbledStructure.liftIndexMap σ) _ _ hA₁
-    have hstep := castCount_reind_liftIndexMap (r := P.length) σ (by omega) (by omega) A₁
-    exact ⟨_, hrec, hstep.symm⟩
+  | _, _, .ex :: _, σ, _, _, _, _, _, _, .ex _ next, _, hmem =>
+      mem_castCount_reind_of_pullback σ (fun _ => next.finalLeft_pullback_reind _ _ _) hmem
+  | _, _, .all :: _, σ, _, _, _, _, _, _, .all _ next, _, hmem =>
+      mem_castCount_reind_of_pullback σ (fun _ => next.finalLeft_pullback_reind _ _ _) hmem
 
 private theorem PatternStrategy.finalRight_pullback_reind :
     ∀ {k k' : ℕ} {P : List Quantifier} (σ : Fin k → Fin k')
@@ -744,18 +819,10 @@ private theorem PatternStrategy.finalRight_pullback_reind :
       B' ∈ (𝒮.pullback σ hA hB).finalRight →
         B'.reind (liftIndexMapIter σ P.length) ∈ 𝒮.finalRight
   | _, _, [], _, _, _, _, _, _, hB, .nil, _, hmem => hB _ hmem
-  | _, _, .ex :: P, σ, _, _, _, _, hA, hB, .ex _ next, _, hmem => by
-    change _ ∈ PebbledStructure.castCount _ '' _ at hmem
-    obtain ⟨B₁, hB₁, rfl⟩ := hmem
-    have hrec := next.finalRight_pullback_reind (PebbledStructure.liftIndexMap σ) _ _ hB₁
-    have hstep := castCount_reind_liftIndexMap (r := P.length) σ (by omega) (by omega) B₁
-    exact ⟨_, hrec, hstep.symm⟩
-  | _, _, .all :: P, σ, _, _, _, _, hA, hB, .all _ next, _, hmem => by
-    change _ ∈ PebbledStructure.castCount _ '' _ at hmem
-    obtain ⟨B₁, hB₁, rfl⟩ := hmem
-    have hrec := next.finalRight_pullback_reind (PebbledStructure.liftIndexMap σ) _ _ hB₁
-    have hstep := castCount_reind_liftIndexMap (r := P.length) σ (by omega) (by omega) B₁
-    exact ⟨_, hrec, hstep.symm⟩
+  | _, _, .ex :: _, σ, _, _, _, _, _, _, .ex _ next, _, hmem =>
+      mem_castCount_reind_of_pullback σ (fun _ => next.finalRight_pullback_reind _ _ _) hmem
+  | _, _, .all :: _, σ, _, _, _, _, _, _, .all _ next, _, hmem =>
+      mem_castCount_reind_of_pullback σ (fun _ => next.finalRight_pullback_reind _ _ _) hmem
 
 /-- Pulling back a winning strategy along any pebble-reindexing map preserves winning. -/
 theorem PatternStrategy.isWinning_pullback {k k' : ℕ} {P : List Quantifier} (σ : Fin k → Fin k')
@@ -984,69 +1051,57 @@ noncomputable def PatternStrategy.combine {ι : Type*} :
       exact Set.mem_iUnion.2 ⟨i, ⟨B.val, hBi⟩, rfl⟩
     .all move ((PatternStrategy.combine fun i => (𝒮 i).allNext).restrict hAsub hBsub)
 
-private theorem PatternStrategy.finalLeft_combine_subset {ι : Type*} :
+private theorem castCount_image_subset_iUnion {ι : Type*} {m m' : ℕ} (h : m = m')
+    {S : Set (PebbledStructure.{u, v, w} L m)}
+    {T : ι → Set (PebbledStructure.{u, v, w} L m)}
+    {U : ι → Set (PebbledStructure.{u, v, w} L m')}
+    (hST : S ⊆ ⋃ i, T i) (hU : ∀ i, U i = PebbledStructure.castCount h '' T i) :
+    PebbledStructure.castCount h '' S ⊆ ⋃ i, U i := by
+  rintro _ ⟨A₁, hA₁, rfl⟩
+  obtain ⟨i, hi⟩ := Set.mem_iUnion.1 (hST hA₁)
+  exact Set.mem_iUnion.2 ⟨i, (hU i).symm ▸ ⟨A₁, hi, rfl⟩⟩
+
+/-- Every final left-side board of `PatternStrategy.combine 𝒮` belongs to the final left-side
+boards of some constituent strategy `𝒮 i`. -/
+theorem PatternStrategy.finalLeft_combine_subset {ι : Type*} :
     ∀ {k : ℕ} {P : List Quantifier}
       {𝒜 ℬ : ι → Set (PebbledStructure.{u, v, w} L k)}
       (𝒮 : ∀ i, PatternStrategy L P (𝒜 i) (ℬ i)),
       (PatternStrategy.combine 𝒮).finalLeft ⊆ ⋃ i, (𝒮 i).finalLeft
-  | _, [], _, _, 𝒮 => by
-    intro A hA
-    obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hA
-    refine Set.mem_iUnion.2 ⟨i, ?_⟩
-    cases 𝒮 i
-    exact hi
-  | _, .ex :: _, _, _, 𝒮 => by
-    intro A' hA'
-    change A' ∈ PebbledStructure.castCount _ '' _ at hA'
-    obtain ⟨A₁, hA₁, rfl⟩ := hA'
-    have hsub := PatternStrategy.finalLeft_restrict_subset _ _ _ hA₁
-    have hrec := PatternStrategy.finalLeft_combine_subset (fun i => (𝒮 i).exNext) hsub
-    obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hrec
-    refine Set.mem_iUnion.2 ⟨i, ?_⟩
-    rw [(𝒮 i).finalLeft_exNext]
-    exact ⟨A₁, hi, rfl⟩
-  | _, .all :: _, _, _, 𝒮 => by
-    intro A' hA'
-    change A' ∈ PebbledStructure.castCount _ '' _ at hA'
-    obtain ⟨A₁, hA₁, rfl⟩ := hA'
-    have hsub := PatternStrategy.finalLeft_restrict_subset _ _ _ hA₁
-    have hrec := PatternStrategy.finalLeft_combine_subset (fun i => (𝒮 i).allNext) hsub
-    obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hrec
-    refine Set.mem_iUnion.2 ⟨i, ?_⟩
-    rw [(𝒮 i).finalLeft_allNext]
-    exact ⟨A₁, hi, rfl⟩
+  | _, [], _, _, 𝒮 => fun _ hA => by
+      obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hA
+      exact Set.mem_iUnion.2 ⟨i, by cases 𝒮 i; exact hi⟩
+  | _, .ex :: _, _, _, 𝒮 =>
+      castCount_image_subset_iUnion _
+        ((PatternStrategy.finalLeft_restrict_subset _ _ _).trans
+          (PatternStrategy.finalLeft_combine_subset fun i => (𝒮 i).exNext))
+        (fun i => (𝒮 i).finalLeft_exNext)
+  | _, .all :: _, _, _, 𝒮 =>
+      castCount_image_subset_iUnion _
+        ((PatternStrategy.finalLeft_restrict_subset _ _ _).trans
+          (PatternStrategy.finalLeft_combine_subset fun i => (𝒮 i).allNext))
+        (fun i => (𝒮 i).finalLeft_allNext)
 
-private theorem PatternStrategy.finalRight_combine_subset {ι : Type*} :
+/-- Every final right-side board of `PatternStrategy.combine 𝒮` belongs to the final right-side
+boards of some constituent strategy `𝒮 i`. -/
+theorem PatternStrategy.finalRight_combine_subset {ι : Type*} :
     ∀ {k : ℕ} {P : List Quantifier}
       {𝒜 ℬ : ι → Set (PebbledStructure.{u, v, w} L k)}
       (𝒮 : ∀ i, PatternStrategy L P (𝒜 i) (ℬ i)),
       (PatternStrategy.combine 𝒮).finalRight ⊆ ⋃ i, (𝒮 i).finalRight
-  | _, [], _, _, 𝒮 => by
-    intro B hB
-    obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hB
-    refine Set.mem_iUnion.2 ⟨i, ?_⟩
-    cases 𝒮 i
-    exact hi
-  | _, .ex :: _, _, _, 𝒮 => by
-    intro B' hB'
-    change B' ∈ PebbledStructure.castCount _ '' _ at hB'
-    obtain ⟨B₁, hB₁, rfl⟩ := hB'
-    have hsub := PatternStrategy.finalRight_restrict_subset _ _ _ hB₁
-    have hrec := PatternStrategy.finalRight_combine_subset (fun i => (𝒮 i).exNext) hsub
-    obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hrec
-    refine Set.mem_iUnion.2 ⟨i, ?_⟩
-    rw [(𝒮 i).finalRight_exNext]
-    exact ⟨B₁, hi, rfl⟩
-  | _, .all :: _, _, _, 𝒮 => by
-    intro B' hB'
-    change B' ∈ PebbledStructure.castCount _ '' _ at hB'
-    obtain ⟨B₁, hB₁, rfl⟩ := hB'
-    have hsub := PatternStrategy.finalRight_restrict_subset _ _ _ hB₁
-    have hrec := PatternStrategy.finalRight_combine_subset (fun i => (𝒮 i).allNext) hsub
-    obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hrec
-    refine Set.mem_iUnion.2 ⟨i, ?_⟩
-    rw [(𝒮 i).finalRight_allNext]
-    exact ⟨B₁, hi, rfl⟩
+  | _, [], _, _, 𝒮 => fun _ hB => by
+      obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hB
+      exact Set.mem_iUnion.2 ⟨i, by cases 𝒮 i; exact hi⟩
+  | _, .ex :: _, _, _, 𝒮 =>
+      castCount_image_subset_iUnion _
+        ((PatternStrategy.finalRight_restrict_subset _ _ _).trans
+          (PatternStrategy.finalRight_combine_subset fun i => (𝒮 i).exNext))
+        (fun i => (𝒮 i).finalRight_exNext)
+  | _, .all :: _, _, _, 𝒮 =>
+      castCount_image_subset_iUnion _
+        ((PatternStrategy.finalRight_restrict_subset _ _ _).trans
+          (PatternStrategy.finalRight_combine_subset fun i => (𝒮 i).allNext))
+        (fun i => (𝒮 i).finalRight_allNext)
 
 /-- Combining a family of winning same-pattern strategies wins whenever no cross-subgame final
 boards form a matching pair. -/
@@ -1120,41 +1175,10 @@ theorem generalizedParallelPlay {ι : Type*} {k : ℕ} {P : List Quantifier}
     SpoilerWinsWithPattern L P (⋃ i, 𝒜 i) (⋃ i, ℬ i) := by
   choose Pᵢ hPsub hwin using hsub
   have h𝒮 : ∀ i, ∃ 𝒮 : PatternStrategy L (Pᵢ i) (𝒜 i) (ℬ i), 𝒮.IsWinning := fun i =>
-    let ⟨⟨𝒮, h⟩⟩ := hwin i; ⟨𝒮, h⟩
+    spoilerWinsWithPattern_iff.1 (hwin i)
   choose 𝒮 h𝒮win using h𝒮
-  refine generalizedParallelPlay_of_extended hPsub 𝒮 h𝒮win fun i j hij A' hA' B' hB' hm => ?_
-  obtain ⟨A, hA, hdescA⟩ := ((𝒮 i).extend (hPsub i)).finalLeft_isDescendant hA'
-  obtain ⟨B, hB, hdescB⟩ := ((𝒮 j).extend (hPsub j)).finalRight_isDescendant hB'
-  exact hcross i j hij A hA B hB (hdescA.matchingPair_of_descendant hdescB hm)
+  refine generalizedParallelPlay_of_extended hPsub 𝒮 h𝒮win fun i j hij A' hA' B' hB' hm =>
+    hcross i j hij _ (((𝒮 i).extend (hPsub i)).reind_castAdd_mem_of_mem_finalLeft hA')
+      _ (((𝒮 j).extend (hPsub j)).reind_castAdd_mem_of_mem_finalRight hB') (hm.reind _)
 
-/-- Two-way pre-separated parallel play with a common pattern `P`: if `(𝒜₁, ℬ₁)` and `(𝒜₂, ℬ₂)`
-are cross-non-matching and both winnable with pattern `P`, then `(𝒜₁ ∪ 𝒜₂, ℬ₁ ∪ ℬ₂)` is winnable
-with pattern `P`. -/
-theorem parallelPlay_preseparated {k : ℕ} {P : List Quantifier}
-    {𝒜₁ 𝒜₂ ℬ₁ ℬ₂ : Set (PebbledStructure.{u, v, w} L k)}
-    (hwin₁ : SpoilerWinsWithPattern L P 𝒜₁ ℬ₁)
-    (hwin₂ : SpoilerWinsWithPattern L P 𝒜₂ ℬ₂)
-    (h12 : ∀ A ∈ 𝒜₁, ∀ B ∈ ℬ₂, ¬ MatchingPair A B)
-    (h21 : ∀ A ∈ 𝒜₂, ∀ B ∈ ℬ₁, ¬ MatchingPair A B) :
-    SpoilerWinsWithPattern L P (𝒜₁ ∪ 𝒜₂) (ℬ₁ ∪ ℬ₂) := by
-  let 𝒜f : Bool → Set (PebbledStructure L k) := fun b => cond b 𝒜₁ 𝒜₂
-  let ℬf : Bool → Set (PebbledStructure L k) := fun b => cond b ℬ₁ ℬ₂
-  have hA : 𝒜₁ ∪ 𝒜₂ ⊆ ⋃ i, 𝒜f i := by
-    rintro A (h | h)
-    · exact Set.mem_iUnion.2 ⟨true, h⟩
-    · exact Set.mem_iUnion.2 ⟨false, h⟩
-  have hB : ℬ₁ ∪ ℬ₂ ⊆ ⋃ i, ℬf i := by
-    rintro B (h | h)
-    · exact Set.mem_iUnion.2 ⟨true, h⟩
-    · exact Set.mem_iUnion.2 ⟨false, h⟩
-  refine (generalizedParallelPlay (𝒜 := 𝒜f) (ℬ := ℬf) (P := P)
-    (fun i => by cases i with | true => exact ⟨P, List.Sublist.refl _, hwin₁⟩
-                              | false => exact ⟨P, List.Sublist.refl _, hwin₂⟩)
-    (fun i j hij A hA' B hB' => by
-      cases i <;> cases j
-      · exact (hij rfl).elim
-      · exact h21 A hA' B hB'
-      · exact h12 A hA' B hB'
-      · exact (hij rfl).elim)).mono hA hB
-
-end Cslib.Logics.FirstOrder.MultiStructural
+end Cslib.Logic.FO.MultiStructural

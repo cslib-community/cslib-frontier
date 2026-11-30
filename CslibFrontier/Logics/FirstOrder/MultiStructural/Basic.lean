@@ -7,69 +7,70 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Logics.FirstOrder.QuantifierRank
 public import Mathlib.ModelTheory.Complexity
 public import Mathlib.ModelTheory.Semantics
+import CslibFrontier.Logics.FirstOrder.QuantifierFree
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Basic.Finite.Sigma
 import Mathlib.Basic.Finite.Sum
-import Mathlib.Data.Set.Finite.Basic
-import Mathlib.Data.Set.Finite.Range
 
 /-!
 # Quantifier Number, Prenex Prefixes, and Pebbled Structures
 
 This module develops syntactic and model-theoretic foundations for studying the total number of
 quantifiers in first-order formulas and multi-structural games over relational-and-constant
-vocabularies:
+vocabularies. The multi-structural game characterizations and parallel-play lemmas themselves
+live in `CslibFrontier.Logics.FirstOrder.MultiStructural.ParallelPlay`.
 
 ## Main definitions
 
-* `Cslib.Logics.FirstOrder.MultiStructural.quantifierCount`: total number of quantifiers
+* `Cslib.Logic.FO.MultiStructural.quantifierCount`: total number of quantifiers
   occurring in a bounded first-order formula.
-* `Cslib.Logics.FirstOrder.MultiStructural.Quantifier`, `HasPrefix`, `applyPrefix`,
-  `RealizePrefix`: existential/universal quantifier prefixes of prenex formulas and their
-  semantics.
-* `Cslib.Logics.FirstOrder.MultiStructural.HasNoHigherFunctions`: class of first-order
+* `Cslib.Logic.FO.MultiStructural.Quantifier`, `HasPrefix`: existential/universal quantifier
+  prefixes of prenex formulas.
+* `Cslib.Logic.FO.MultiStructural.HasNoHigherFunctions`: class of first-order
   languages with no function symbols of arity at least `1` (relations and constants only).
-* `Cslib.Logics.FirstOrder.MultiStructural.PebbledStructure`, `MatchingPair`: nonempty
+* `Cslib.Logic.FO.MultiStructural.PebbledStructure`, `MatchingPair`: nonempty
   `L`-structures equipped with `k` pebbles and partial isomorphisms preserving equality, constants,
   and relations.
-* `Cslib.Logics.FirstOrder.MultiStructural.AtomFact`, `atomicType`, `atomicDiagramFormula`:
+* `Cslib.Logic.FO.MultiStructural.AtomFact`, `atomicType`, `atomicDiagramFormula`:
   atomic types and characterizing quantifier-free formulas over finite relational-and-constant
   vocabularies.
 
 ## Main results
 
-* `Cslib.Logics.FirstOrder.MultiStructural.quantifierRank_le_quantifierCount`: quantifier
+* `Cslib.Logic.FO.MultiStructural.quantifierRank_le_quantifierCount`: quantifier
   rank never exceeds total quantifier count.
-* `Cslib.Logics.FirstOrder.MultiStructural.quantifierCount_toPrenex`: Mathlib's prenex
+* `Cslib.Logic.FO.MultiStructural.quantifierCount_toPrenex`: Mathlib's prenex
   conversion preserves exact quantifier count.
-* `Cslib.Logics.FirstOrder.MultiStructural.exists_hasPrefix_toPrenex`: every bounded
+* `Cslib.Logic.FO.MultiStructural.exists_hasPrefix_toPrenex`: every bounded
   formula has an equivalent prenex normal form whose prefix length equals its quantifier count.
-* `Cslib.Logics.FirstOrder.MultiStructural.MatchingPair.satisfies_iff_of_isQF`: matching
+* `Cslib.Logic.FO.MultiStructural.MatchingPair.satisfies_iff_of_isQF`: matching
   pairs satisfy the same quantifier-free formulas over languages without higher-arity functions.
-* `Cslib.Logics.FirstOrder.MultiStructural.satisfies_atomicDiagramFormula`: over finite
+* `Cslib.Logic.FO.MultiStructural.satisfies_atomicDiagramFormula`: over finite
   relational-and-constant vocabularies, atomic diagrams characterize atomic types up to
   quantifier-free satisfaction.
 
-## References and Source Mapping
+## References
 
-* Fagin, Lenchner, Regan, and Vyas, *Multi-structural games and number of quantifiers*, LMCS
-  (https://lmcs.episciences.org/15161/pdf):
-  - `msGameWins_iff_exists_quantifierCount_le`: Theorem 1.2 (quantifier-number equivalence for
-    bounded formulas with an initial pebble assignment over finite relational-and-constant
-    vocabularies).
-  - `spoilerWinsWithPattern_iff_exists_hasPrefix`: Theorem 1.3 (fixed-prefix equivalence).
+* [R. Fagin, J. Lenchner, K. W. Regan, and N. Vyas, *Multi-Structural Games and Number of
+  Quantifiers*][FaginLenchnerReganVyas2025], Sections 1–3 (pp. 10:1–10:3, 10:8–10:10):
+  relational-and-constant vocabularies, nonempty structures, labeled/pebbled partial isomorphisms,
+  and quantifier-free atomic diagrams.
+* [M. Carmosino, R. Fagin, N. Immerman, P. Kolaitis, J. Lenchner, R. Sengupta, and R. Williams,
+  *Parallel Play Saves Quantifiers*][CarmosinoEtAl2024], Section 2.1–2.2 (pp. XX:3–XX:4):
+  pebbled structures and matching pairs.
 -/
 
 public section
 
-universe u v w w'
+universe u v w w' w''
 
 open FirstOrder Language Structure
 
-namespace Cslib.Logics.FirstOrder.MultiStructural
+namespace Cslib.Logic.FO.MultiStructural
 
 /-! ### Quantifier count and prenex prefixes -/
 
@@ -190,16 +191,16 @@ theorem quantifierCount_relabel {n k : ℕ} (g : α → β ⊕ Fin n) (φ : L.Bo
 
 /-- Quantifier rank is always at most the total quantifier count. -/
 theorem quantifierRank_le_quantifierCount {n : ℕ} (φ : L.BoundedFormula α n) :
-    Cslib.Logic.FO.quantifierRank φ ≤ quantifierCount φ := by
+    quantifierRank φ ≤ quantifierCount φ := by
   induction φ with
-  | falsum => simp only [Cslib.Logic.FO.quantifierRank_falsum, quantifierCount_falsum, le_refl]
-  | equal => simp only [Cslib.Logic.FO.quantifierRank_equal, quantifierCount_equal, le_refl]
-  | rel => simp only [Cslib.Logic.FO.quantifierRank_rel, quantifierCount_rel, le_refl]
+  | falsum => simp only [quantifierRank_falsum, quantifierCount_falsum, le_refl]
+  | equal => simp only [quantifierRank_equal, quantifierCount_equal, le_refl]
+  | rel => simp only [quantifierRank_rel, quantifierCount_rel, le_refl]
   | imp _ _ ih₁ ih₂ =>
-    simp only [Cslib.Logic.FO.quantifierRank_imp, quantifierCount_imp, max_le_iff]
+    simp only [quantifierRank_imp, quantifierCount_imp, max_le_iff]
     omega
   | all _ ih =>
-    simp only [Cslib.Logic.FO.quantifierRank_all, quantifierCount_all]
+    simp only [quantifierRank_all, quantifierCount_all]
     omega
 
 /-- A quantifier-free formula has quantifier count `0`. -/
@@ -279,23 +280,12 @@ theorem Quantifier.dual_all : Quantifier.all.dual = .ex := rfl
 theorem Quantifier.dual_dual (q : Quantifier) : q.dual.dual = q := by
   cases q <;> rfl
 
-/-- Equivalence between `Quantifier` and `Bool` for finite counting arguments. -/
-def Quantifier.equivBool : Quantifier ≃ Bool where
-  toFun
-    | .ex => true
-    | .all => false
-  invFun
-    | true => .ex
-    | false => .all
-  left_inv q := by cases q <;> rfl
-  right_inv b := by cases b <;> rfl
-
-instance instFintypeQuantifier : Fintype Quantifier :=
-  Fintype.ofEquiv Bool Quantifier.equivBool.symm
+instance instFintypeQuantifier : Fintype Quantifier where
+  elems := {.ex, .all}
+  complete q := by cases q <;> simp
 
 @[simp]
-theorem Fintype.card_quantifier : Fintype.card Quantifier = 2 := by
-  rw [Fintype.card_congr Quantifier.equivBool, Fintype.card_bool]
+theorem Fintype.card_quantifier : Fintype.card Quantifier = 2 := rfl
 
 /-- `HasPrefix P φ` asserts that `φ` is a prenex formula whose quantifier prefix is `P`. -/
 inductive HasPrefix : List Quantifier → ∀ {k : ℕ}, L.BoundedFormula α k → Prop
@@ -320,18 +310,13 @@ theorem HasPrefix.quantifierCount_eq {P : List Quantifier} {k : ℕ} {φ : L.Bou
   | all _ ih => simp only [quantifierCount_all, ih, List.length_cons]
 
 theorem HasPrefix.quantifierRank_eq {P : List Quantifier} {k : ℕ} {φ : L.BoundedFormula α k}
-    (h : HasPrefix P φ) : Cslib.Logic.FO.quantifierRank φ = P.length := by
+    (h : HasPrefix P φ) : quantifierRank φ = P.length := by
   induction h with
   | qf hqf =>
-    induction hqf with
-    | falsum => exact Cslib.Logic.FO.quantifierRank_falsum
-    | of_isAtomic hA =>
-      cases hA with
-      | equal => exact Cslib.Logic.FO.quantifierRank_bdEqual _ _
-      | rel => exact Cslib.Logic.FO.quantifierRank_relations_boundedFormula _ _
-    | imp _ _ ih₁ ih₂ => simp only [Cslib.Logic.FO.quantifierRank_imp, ih₁, ih₂, max_self]
-  | ex _ ih => simp only [Cslib.Logic.FO.quantifierRank_ex, ih, List.length_cons]
-  | all _ ih => simp only [Cslib.Logic.FO.quantifierRank_all, ih, List.length_cons]
+    exact Nat.eq_zero_of_le_zero
+      ((quantifierRank_le_quantifierCount _).trans_eq (quantifierCount_eq_zero_of_isQF hqf))
+  | ex _ ih => simp only [quantifierRank_ex, ih, List.length_cons]
+  | all _ ih => simp only [quantifierRank_all, ih, List.length_cons]
 
 theorem isPrenex_iff_exists_hasPrefix {k : ℕ} {φ : L.BoundedFormula α k} :
     φ.IsPrenex ↔ ∃ P : List Quantifier, HasPrefix P φ := by
@@ -355,104 +340,6 @@ theorem exists_hasPrefix_toPrenex {k : ℕ} (φ : L.BoundedFormula α k) :
   obtain ⟨P, hP⟩ := isPrenex_iff_exists_hasPrefix.1 φ.toPrenex_isPrenex
   exact ⟨P, hP, by rw [← hP.quantifierCount_eq, quantifierCount_toPrenex]⟩
 
-/-- Apply a quantifier prefix `P` to a matrix formula `ψ`. -/
-def applyPrefix : ∀ (P : List Quantifier) {k : ℕ},
-    L.BoundedFormula α (k + P.length) → L.BoundedFormula α k
-  | [], _, ψ => ψ
-  | .ex :: P, k, ψ => (applyPrefix P (k := k + 1) (ψ.castLE (by simp; omega))).ex
-  | .all :: P, k, ψ => (applyPrefix P (k := k + 1) (ψ.castLE (by simp; omega))).all
-
-theorem hasPrefix_applyPrefix {P : List Quantifier} {k : ℕ}
-    {ψ : L.BoundedFormula α (k + P.length)} (hψ : ψ.IsQF) :
-    HasPrefix P (applyPrefix P ψ) := by
-  induction P generalizing k with
-  | nil => exact .qf hψ
-  | cons q P ih =>
-    cases q with
-    | ex =>
-      simp only [applyPrefix]
-      exact .ex (ih hψ.castLE)
-    | all =>
-      simp only [applyPrefix]
-      exact .all (ih hψ.castLE)
-
-/-- Realization of a quantifier prefix `P` applied to a predicate `R` on `(k + P.length)`-tuples. -/
-def RealizePrefix {M : Type w} :
-    ∀ (P : List Quantifier) {k : ℕ}, ((Fin (k + P.length) → M) → Prop) → (Fin k → M) → Prop
-  | [], _, R, xs => R xs
-  | .ex :: P, k, R, xs =>
-      ∃ a : M, RealizePrefix P (fun ys => R (ys ∘ Fin.cast (by simp; omega))) (Fin.snoc xs a)
-  | .all :: P, k, R, xs =>
-      ∀ a : M, RealizePrefix P (fun ys => R (ys ∘ Fin.cast (by simp; omega))) (Fin.snoc xs a)
-
-theorem realize_applyPrefix {M : Type w} [L.Structure M] (P : List Quantifier) {k : ℕ}
-    (ψ : L.BoundedFormula α (k + P.length)) (v : α → M) (xs : Fin k → M) :
-    (applyPrefix P ψ).Realize v xs ↔
-      RealizePrefix P (fun ys => ψ.Realize v ys) xs := by
-  induction P generalizing k with
-  | nil => rfl
-  | cons q P ih =>
-    have hlen : k + 1 + P.length = k + (q :: P).length := by simp only [List.length_cons]; omega
-    cases q with
-    | ex =>
-      simp only [applyPrefix, RealizePrefix, BoundedFormula.realize_ex]
-      refine exists_congr fun a => (ih (ψ.castLE hlen.symm.le) (Fin.snoc xs a)).trans ?_
-      have hfun : (fun ys : Fin (k + 1 + P.length) → M => (ψ.castLE hlen.symm.le).Realize v ys) =
-          (fun ys => ψ.Realize v (ys ∘ Fin.cast hlen.symm)) := by
-        funext ys
-        exact propext (BoundedFormula.realize_castLE_of_eq hlen.symm)
-      rw [hfun]
-    | all =>
-      simp only [applyPrefix, RealizePrefix, BoundedFormula.realize_all]
-      refine forall_congr' fun a => (ih (ψ.castLE hlen.symm.le) (Fin.snoc xs a)).trans ?_
-      have hfun : (fun ys : Fin (k + 1 + P.length) → M => (ψ.castLE hlen.symm.le).Realize v ys) =
-          (fun ys => ψ.Realize v (ys ∘ Fin.cast hlen.symm)) := by
-        funext ys
-        exact propext (BoundedFormula.realize_castLE_of_eq hlen.symm)
-      rw [hfun]
-
-theorem HasPrefix.exists_realizePrefix {P : List Quantifier} {k : ℕ} {φ : L.BoundedFormula α k}
-    (h : HasPrefix P φ) :
-    ∃ ψ : L.BoundedFormula α (k + P.length), ψ.IsQF ∧
-      ∀ {M : Type w} [L.Structure M] (v : α → M) (xs : Fin k → M),
-        φ.Realize v xs ↔ RealizePrefix P (fun ys => ψ.Realize v ys) xs := by
-  induction h with
-  | qf hqf => exact ⟨_, hqf, fun _ _ => Iff.rfl⟩
-  | @ex P k φ _ ih =>
-    obtain ⟨ψ, hψ, hiff⟩ := ih
-    have hlen : k + 1 + P.length = k + (Quantifier.ex :: P).length := by
-      simp only [List.length_cons]; omega
-    refine ⟨ψ.castLE hlen.le, hψ.castLE, fun {M} _ v xs => ?_⟩
-    simp only [RealizePrefix, BoundedFormula.realize_ex]
-    refine exists_congr fun a => (hiff v (Fin.snoc xs a)).trans ?_
-    have hfun : (fun ys : Fin (k + 1 + P.length) → M =>
-        (ψ.castLE hlen.le).Realize v (ys ∘ Fin.cast hlen.symm)) =
-        (fun ys => ψ.Realize v ys) := by
-      funext ys
-      exact propext (by
-        rw [BoundedFormula.realize_castLE_of_eq hlen]
-        have hcomp : (ys ∘ Fin.cast hlen.symm) ∘ Fin.cast hlen = ys := by
-          funext i; simp
-        rw [hcomp])
-    rw [hfun]
-  | @all P k φ _ ih =>
-    obtain ⟨ψ, hψ, hiff⟩ := ih
-    have hlen : k + 1 + P.length = k + (Quantifier.all :: P).length := by
-      simp only [List.length_cons]; omega
-    refine ⟨ψ.castLE hlen.le, hψ.castLE, fun {M} _ v xs => ?_⟩
-    simp only [RealizePrefix, BoundedFormula.realize_all]
-    refine forall_congr' fun a => (hiff v (Fin.snoc xs a)).trans ?_
-    have hfun : (fun ys : Fin (k + 1 + P.length) → M =>
-        (ψ.castLE hlen.le).Realize v (ys ∘ Fin.cast hlen.symm)) =
-        (fun ys => ψ.Realize v ys) := by
-      funext ys
-      exact propext (by
-        rw [BoundedFormula.realize_castLE_of_eq hlen]
-        have hcomp : (ys ∘ Fin.cast hlen.symm) ∘ Fin.cast hlen = ys := by
-          funext i; simp
-        rw [hcomp])
-    rw [hfun]
-
 end QuantifierCount
 
 /-! ### Pebbled structures and matching pairs -/
@@ -463,6 +350,10 @@ section PebbledStructures
 class HasNoHigherFunctions (L : Language.{u, v}) : Prop where
   /-- No function symbols of positive arity exist. -/
   isEmpty_functions : ∀ n : ℕ, IsEmpty (L.Functions (n + 1))
+
+instance instHasNoHigherFunctionsOfIsRelational (L : Language.{u, v}) [h : L.IsRelational] :
+    HasNoHigherFunctions L :=
+  ⟨fun n => h (n + 1)⟩
 
 /-- A nonempty `L`-structure equipped with `k` pebbles. -/
 structure PebbledStructure (L : Language.{u, v}) (k : ℕ) : Type (max u v (w + 1)) where
@@ -505,20 +396,6 @@ and `(A.addPebble a).struct = A.struct` hold definitionally. -/
   struct := A.struct
   nonempty := A.nonempty
   pebbles := A.pebbles ∘ Fin.cast h.symm
-
-theorem eq_of_pebbles_eq {k : ℕ} {A B : PebbledStructure.{u, v, w} L k}
-    (hc : A.carrier = B.carrier) (hs : HEq A.struct B.struct)
-    (hp : HEq A.pebbles B.pebbles) : A = B := by
-  cases A; cases B; dsimp at hc; subst hc; cases hs; cases hp; rfl
-
-theorem addPebble_pebbles {k : ℕ} (A : PebbledStructure.{u, v, w} L k) (a : A.carrier) :
-    (A.addPebble a).pebbles = Fin.snoc A.pebbles a := rfl
-
-theorem reind_pebbles {k k' : ℕ} (σ : Fin k → Fin k') (A : PebbledStructure.{u, v, w} L k') :
-    (A.reind σ).pebbles = A.pebbles ∘ σ := rfl
-
-theorem castCount_pebbles {k k' : ℕ} (h : k = k') (A : PebbledStructure.{u, v, w} L k) :
-    (A.castCount h).pebbles = A.pebbles ∘ Fin.cast h.symm := rfl
 
 theorem castCount_rfl {k : ℕ} (A : PebbledStructure.{u, v, w} L k) :
     A.castCount rfl = A := by
@@ -571,18 +448,6 @@ theorem evalAtom_inr {k : ℕ} (A : PebbledStructure.{u, v, w} L k) (c : L.Const
     A.evalAtom (.inr c) = A.struct.funMap c Fin.elim0 := by
   rw [evalAtom]
 
-theorem evalAtom_addPebble_castSucc {k : ℕ} (A : PebbledStructure.{u, v, w} L k) (a : A.carrier)
-    (i : Fin k) : (A.addPebble a).evalAtom (.inl i.castSucc) = A.evalAtom (.inl i) := by
-  simp [evalAtom, addPebble]
-
-theorem evalAtom_addPebble_last {k : ℕ} (A : PebbledStructure.{u, v, w} L k) (a : A.carrier) :
-    (A.addPebble a).evalAtom (.inl (Fin.last k)) = a := by
-  simp [evalAtom, addPebble]
-
-theorem evalAtom_addPebble_inr {k : ℕ} (A : PebbledStructure.{u, v, w} L k) (a : A.carrier)
-    (c : L.Constants) : (A.addPebble a).evalAtom (.inr c) = A.evalAtom (.inr c) := by
-  cases A; rw [evalAtom_inr, evalAtom_inr]; rfl
-
 /-- Satisfaction of a bounded formula with `k` bound variables on a `k`-pebbled structure. -/
 def Satisfies {k : ℕ} (A : PebbledStructure.{u, v, w} L k)
     (φ : L.BoundedFormula Empty k) : Prop :=
@@ -616,13 +481,6 @@ theorem satisfies_imp_iff {k : ℕ} (A : PebbledStructure.{u, v, w} L k)
     A.Satisfies (φ.imp ψ) ↔ (A.Satisfies φ → A.Satisfies ψ) := by
   let _ := A.struct
   exact BoundedFormula.realize_imp
-
-theorem satisfies_liftAt_one {k : ℕ} (A : PebbledStructure.{u, v, w} L k) (a : A.carrier)
-    (φ : L.BoundedFormula Empty k) :
-    (A.addPebble a).Satisfies (φ.liftAt 1 k) ↔ A.Satisfies φ := by
-  let _ := A.struct
-  change (φ.liftAt 1 k).Realize Empty.elim (Fin.snoc A.pebbles a) ↔ φ.Realize Empty.elim A.pebbles
-  rw [BoundedFormula.realize_liftAt_one_self, Fin.snoc_comp_castSucc]
 
 theorem satisfies_iSup_iff {k : ℕ} {ι : Type*} [Finite ι] (A : PebbledStructure.{u, v, w} L k)
     (f : ι → L.BoundedFormula Empty k) :
@@ -697,7 +555,7 @@ theorem MatchingPair.symm {L : Language.{u, v}} {k : ℕ}
 
 theorem MatchingPair.trans {L : Language.{u, v}} {k : ℕ}
     {A : PebbledStructure.{u, v, w} L k} {B : PebbledStructure.{u, v, w'} L k}
-    {C : PebbledStructure.{u, v, w} L k}
+    {C : PebbledStructure.{u, v, w''} L k}
     (h₁ : MatchingPair A B) (h₂ : MatchingPair B C) : MatchingPair A C :=
   ⟨fun x y => (h₁.eq_iff x y).trans (h₂.eq_iff x y),
     fun R f => (h₁.rel_iff R f).trans (h₂.rel_iff R f)⟩
@@ -821,7 +679,7 @@ instance instFiniteAtomFact (L : Language.{u, v})
   exact inferInstanceAs (Finite (_ ⊕ _))
 
 /-- Term representing a pebble index or constant symbol. -/
-def atomTerm {L : Language.{u, v}} {k : ℕ} :
+private def atomTerm {L : Language.{u, v}} {k : ℕ} :
     Fin k ⊕ L.Constants → L.Term (Empty ⊕ Fin k)
   | .inl i => .var (.inr i)
   | .inr c => .func c Fin.elim0
@@ -856,6 +714,17 @@ def AtomFact.Holds {L : Language.{u, v}} {k : ℕ}
   | .inl ⟨(x, y)⟩ => A.evalAtom x = A.evalAtom y
   | .inr ⟨⟨_, R⟩, f⟩ => A.struct.RelMap R (A.evalAtom ∘ f)
 
+@[simp]
+theorem AtomFact.holds_inl {L : Language.{u, v}} {k : ℕ}
+    (A : PebbledStructure.{u, v, w} L k) (x y : Fin k ⊕ L.Constants) :
+    AtomFact.Holds A (Sum.inl ⟨(x, y)⟩ : AtomFact L k) ↔ A.evalAtom x = A.evalAtom y := Iff.rfl
+
+@[simp]
+theorem AtomFact.holds_inr {L : Language.{u, v}} {k l : ℕ}
+    (A : PebbledStructure.{u, v, w} L k) (R : L.Relations l) (f : Fin l → Fin k ⊕ L.Constants) :
+    AtomFact.Holds A (Sum.inr ⟨⟨l, R⟩, f⟩ : AtomFact L k) ↔
+      A.struct.RelMap R (A.evalAtom ∘ f) := Iff.rfl
+
 theorem AtomFact.satisfies_formula {L : Language.{u, v}} {k : ℕ}
     (A : PebbledStructure.{u, v, w} L k) (a : AtomFact L k) :
     A.Satisfies a.formula ↔ a.Holds A := by
@@ -871,6 +740,11 @@ def atomicType {L : Language.{u, v}} {k : ℕ}
     (A : PebbledStructure.{u, v, w} L k) : Set (AtomFact L k) :=
   { a | a.Holds A }
 
+@[simp]
+theorem mem_atomicType_iff {L : Language.{u, v}} {k : ℕ}
+    (A : PebbledStructure.{u, v, w} L k) (a : AtomFact L k) :
+    a ∈ atomicType A ↔ a.Holds A := Iff.rfl
+
 theorem matchingPair_iff_atomicType_eq {L : Language.{u, v}} {k : ℕ}
     {A : PebbledStructure.{u, v, w} L k} {B : PebbledStructure.{u, v, w'} L k} :
     MatchingPair A B ↔ atomicType A = atomicType B := by
@@ -882,28 +756,6 @@ theorem matchingPair_iff_atomicType_eq {L : Language.{u, v}} {k : ℕ}
   · intro h
     exact ⟨fun x y => h (.inl ⟨(x, y)⟩), fun R f => h (.inr ⟨⟨_, R⟩, f⟩)⟩
 
-/-- A finite conjunction of quantifier-free formulas is quantifier-free. -/
-theorem isQF_iInf {L : Language.{u, v}} {ι : Type*} [Finite ι] {k : ℕ}
-    (f : ι → L.BoundedFormula Empty k) (h : ∀ i, (f i).IsQF) :
-    (BoundedFormula.iInf f).IsQF := by
-  unfold BoundedFormula.iInf
-  suffices ∀ l : List ι, ((l.map f).foldr (· ⊓ ·) ⊤).IsQF from this _
-  intro l
-  induction l with
-  | nil => exact .top
-  | cons a l ih => exact (h a).inf ih
-
-/-- A finite disjunction of quantifier-free formulas is quantifier-free. -/
-theorem isQF_iSup {L : Language.{u, v}} {ι : Type*} [Finite ι] {k : ℕ}
-    (f : ι → L.BoundedFormula Empty k) (h : ∀ i, (f i).IsQF) :
-    (BoundedFormula.iSup f).IsQF := by
-  unfold BoundedFormula.iSup
-  suffices ∀ l : List ι, ((l.map f).foldr (· ⊔ ·) ⊥).IsQF from this _
-  intro l
-  induction l with
-  | nil => exact BoundedFormula.isQF_bot
-  | cons a l ih => exact (h a).sup ih
-
 /-- The quantifier-free formula characterizing an atomic type `T : Set (AtomFact L k)`. -/
 noncomputable def atomicDiagramFormula {L : Language.{u, v}}
     [Finite (Σ l, L.Relations l)] [Finite L.Constants] {k : ℕ}
@@ -914,7 +766,7 @@ noncomputable def atomicDiagramFormula {L : Language.{u, v}}
 theorem isQF_atomicDiagramFormula {L : Language.{u, v}}
     [Finite (Σ l, L.Relations l)] [Finite L.Constants] {k : ℕ}
     (T : Set (AtomFact L k)) : (atomicDiagramFormula T).IsQF := by
-  refine isQF_iInf _ fun a => ?_
+  refine BoundedFormula.IsQF.iInf _ fun a => ?_
   split_ifs
   · exact a.isAtomic.isQF
   · exact a.isAtomic.isQF.not
@@ -937,4 +789,4 @@ end AtomicDiagram
 
 end PebbledStructures
 
-end Cslib.Logics.FirstOrder.MultiStructural
+end Cslib.Logic.FO.MultiStructural
