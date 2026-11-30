@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCompile
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathBounds
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -81,7 +83,7 @@ theorem length_links (sites : List Point) (r : Route) :
   have hsum : (links sites r).length = 2 * r.dropLast.consecutivePairs.length := by
     simp [links, List.length_flatMap, Nat.mul_comm]
   rw [hsum]
-  simp only [List.consecutivePairs, List.length_zip, List.length_dropLast, List.length_tail]
+  simp only [List.length_consecutivePairs, List.length_dropLast]
   omega
 
 /-- Exact clause count of the emitted structured formula. -/
@@ -126,21 +128,18 @@ theorem width_crossingClauses (p : Point) :
 theorem width_links (sites : List Point) (r : Route) :
     ∀ c ∈ links sites r, c.1.length = 2 := by
   intro c hc
-  obtain ⟨e, _, hc⟩ := List.mem_flatMap.mp hc
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl <;> rfl
+  obtain ⟨e, _, rfl | rfl⟩ := mem_links.mp hc <;> rfl
 
 /-- Width-three inputs produce structured formulas of width at most three. -/
 theorem width_rawFormula {φ : CNF ℕ} (h : ∀ c ∈ φ, c.length ≤ 3) :
     ∀ c ∈ rawFormula φ, c.length ≤ 3 := by
   intro c hc
   obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc
-  simp only [placedClauses, List.mem_append, List.mem_flatMap] at hd
-  rcases hd with ((hd | ⟨p, _, hd⟩) | ⟨p, _, hd⟩) | ⟨o, _, hd⟩
+  rcases mem_placedClauses.mp hd with hd | ⟨p, _, hd⟩ | ⟨p, _, hd⟩ | ⟨o, _, hd⟩
   · exact width_originalClauses h _ d hd
   · exact (width_ordinaryClauses p d hd).le.trans (by decide)
   · exact width_crossingClauses p d hd
-  · exact (width_links _ _ d hd).le.trans (by decide)
+  · exact (width_links _ _ d (mem_links.mpr hd)).le.trans (by decide)
 
 /-- Compaction preserves the width-three guarantee. -/
 theorem width_formula {φ : CNF ℕ} (h : ∀ c ∈ φ, c.length ≤ 3) :
@@ -172,12 +171,8 @@ private theorem crossing_literal_count (p : Point) :
 
 private theorem links_literal_count (sites : List Point) (r : Route) :
     ((links sites r).map fun c => c.1.length).sum = 4 * (r.length - 2) := by
-  have hmap : (links sites r).map (fun c => c.1.length) = (links sites r).map (fun _ => 2) :=
-    List.map_congr_left fun c hc => width_links sites r c hc
-  rw [hmap]
-  have hsum : ((links sites r).map fun _ => 2).sum = 2 * (links sites r).length := by
-    simp [Nat.mul_comm]
-  rw [hsum, length_links]
+  rw [List.map_congr_left (width_links sites r)]
+  simp only [List.map_const', List.sum_replicate, smul_eq_mul, length_links]
   omega
 
 /-- Exact literal count, including repetitions and all ordinary ring ports. -/
@@ -187,8 +182,7 @@ theorem length_vars_rawFormula (φ : CNF ℕ) :
   rw [CNF.length_vars]
   simp only [rawFormula, List.map_map]
   change ((placedClauses φ).map fun c => c.1.length).sum = _
-  simp only [placedClauses, List.map_append, List.sum_append, List.flatMap,
-    List.map_flatten, List.sum_flatten, List.map_map, Function.comp_def]
+  simp only [placedClauses, List.map_append, List.sum_append, List.sum_map_flatMap]
   simp_rw [original_literal_count, ordinary_literal_count, crossing_literal_count,
     links_literal_count]
   simp [PlanarCompile.linkCount, List.sum_map_mul_left, Nat.mul_comm, Nat.add_assoc]
@@ -205,10 +199,9 @@ theorem length_formula_le (φ : CNF ℕ) :
   have ho := ordinaryCells_length_le φ
   have hc := crossingSites_length_le φ
   have hl := PlanarCompile.linkCount_le φ
+  simp only [PlanarCompile.budget, SAT.length_vertices_incidenceGraph,
+    SAT.length_edges_incidenceGraph] at ho hl
   rw [length_formula]
-  have hb : PlanarCompile.budget φ = 80 * (φ.numVars + φ.length) + 10 * φ.vars.length := by
-    simp [PlanarCompile.budget, SAT.length_vertices_incidenceGraph, SAT.length_edges_incidenceGraph]
-  rw [hb] at ho hl
   nlinarith
 
 /-- A generous explicit quadratic bound on output literal occurrences. -/
@@ -217,10 +210,9 @@ theorem length_vars_formula_le (φ : CNF ℕ) :
   have ho := ordinaryCells_length_le φ
   have hc := crossingSites_length_le φ
   have hl := PlanarCompile.linkCount_le φ
+  simp only [PlanarCompile.budget, SAT.length_vertices_incidenceGraph,
+    SAT.length_edges_incidenceGraph] at ho hl
   rw [length_vars_formula]
-  have hb : PlanarCompile.budget φ = 80 * (φ.numVars + φ.length) + 10 * φ.vars.length := by
-    simp [PlanarCompile.budget, SAT.length_vertices_incidenceGraph, SAT.length_edges_incidenceGraph]
-  rw [hb] at ho hl
   nlinarith
 
 end Cslib.Complexity.SAT.ParsimoniousPlanar

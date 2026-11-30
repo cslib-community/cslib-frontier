@@ -47,7 +47,7 @@ example : UniformPolynomialTime .arithmetic (Language.ofSlices parity : Set (Lis
 open Cslib.Algorithms.WordRAM.ElementDistinctness in
 /-- Element distinctness, in `P` from a word-RAM algorithm on its words, has an additive word-RAM
 decider on the bits of its encoding. -/
-example : UniformPolynomialTime .additive {l : Input | l.1.Nodup}
+example : UniformPolynomialTime .additive {l : Input | l.val.Nodup}
     (fun _ l => (inputEncoding l).map Bool.toNat) (fun l => (inputEncoding l).length) :=
   uniformPolynomialTime_of_mem_P nodup_mem_P
 
@@ -58,7 +58,7 @@ instance fits. -/
 example {α : Type} {encIn : α ↪ List Bool} {A : Set α} (h : A ∈ Complexity.P encIn) :
     ∃ (r : ℕ) (p : Program .additive r) (T : ℕ → ℕ), PolynomiallyBounded T ∧
       ∀ a, ∃ w, p.Answers w ((encIn a).map Bool.toNat) (a ∈ A) (T (encIn a).length) := by
-  obtain ⟨T, hT, k, -, r, p, hp⟩ := uniformPolynomialTime_of_mem_P h
+  obtain ⟨T, hT, k, -, r, p, hp, _⟩ := uniformPolynomialTime_of_mem_P h
   refine ⟨r, p, T, hT, fun a => ⟨logWidth k (encIn a).length + (encIn a).length + 1,
     hp a _ (by dsimp only; omega) ⟨?_, fun v hv => ?_⟩⟩⟩
   · rw [List.length_map]

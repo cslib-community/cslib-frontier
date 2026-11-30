@@ -63,7 +63,7 @@ private theorem div_one_sub_le_div_one_sub {a b : ℝ} (_ha : 0 ≤ a) (hab : a 
   have ha1 : 0 < 1 - a := by linarith
   have hb1 : 0 < 1 - b := by linarith
   rw [div_le_div_iff₀ ha1 hb1]
-  nlinarith
+  linarith [show a * (1 - b) - b * (1 - a) = a - b by ring]
 
 /-- Convert the symmetric Local Lemma hypothesis `Real.exp 1 * q * (d + 1) ≤ 1` into asymmetric
 weights `x i ∈ [0, 1)`: constant `1 / (d + 1)` when `1 ≤ d` (using
@@ -85,26 +85,18 @@ theorem exists_weights_of_symmetric {ι : Type*} (Γ : ι → Finset ι) {d : �
     have hexp_lt : (Real.exp 1)⁻¹ < 1 := inv_lt_one_of_one_lt₀ hexp
     refine ⟨b, fun i => ⟨hb0 i, (hq i).trans_lt (hq_exp.trans_lt hexp_lt)⟩, fun i => ?_,
       fun h => absurd h (by omega), fun _ i => ⟨?_, ?_⟩⟩
-    · have hempty : Γ i = ∅ := card_eq_zero.1 (Nat.eq_zero_of_le_zero (hd i))
-      simp [hempty]
+    · simp [card_eq_zero.1 (Nat.eq_zero_of_le_zero (hd i))]
     · exact div_one_sub_le_div_one_sub (hb0 i) (hq i) (hq_exp.trans_lt hexp_lt)
-    · have hle := div_one_sub_le_div_one_sub (hb0 i) ((hq i).trans hq_exp) hexp_lt
-      refine hle.trans_eq ?_
-      have he0 : Real.exp 1 ≠ 0 := by positivity
+    · refine (div_one_sub_le_div_one_sub (hb0 i) ((hq i).trans hq_exp) hexp_lt).trans_eq ?_
       have he1 : Real.exp 1 - 1 ≠ 0 := by linarith
       field_simp
   · refine ⟨fun _ => 1 / ((d : ℝ) + 1), fun _ => ⟨by positivity, ?_⟩, fun i => ?_,
       fun _ _ => ?_, fun h => absurd h (by omega)⟩
-    · have hd1 : (1 : ℝ) < (d : ℝ) + 1 := by
-        exact_mod_cast Nat.lt_succ_of_le hdpos
-      exact (div_lt_one (by positivity)).2 hd1
+    · exact (div_lt_one (by positivity)).2 (by exact_mod_cast Nat.lt_succ_of_le hdpos)
     · simpa only [prod_const] using
         (hq i).trans (Cslib.Probability.le_inv_add_one_mul_one_sub_pow (hd i) hlll)
-    · have hd1 : (d : ℝ) + 1 ≠ 0 := by positivity
-      have hsub : 1 - 1 / ((d : ℝ) + 1) = d / (d + 1) := by
-        field_simp
-        ring
-      rw [hsub, div_div_div_cancel_right₀ hd1]
+    · have hsub : 1 - 1 / ((d : ℝ) + 1) = d / (d + 1) := by field_simp; ring
+      rw [hsub, div_div_div_cancel_right₀ (by positivity)]
 
 end Weights
 
@@ -123,6 +115,56 @@ private theorem symNbhd_card_le (vbl : ι → Finset V) {d : ℕ}
     (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d) (i : ι) :
     #(symNbhd vbl i) ≤ d := by
   simpa [symNbhd] using hd i
+
+/-- Convert the slack symmetric Local Lemma hypothesis `Real.exp 1 * q * (d + 1) ≤ 1 - ε`
+(`ε ∈ (0, 1]`) into a dependency neighborhood `Γ` and asymmetric weights `x i ∈ [0, 1)` with total
+weight `∑ i, x i / (1 - x i)` bounded by `card ι / d` (when `1 ≤ d`) and `card ι`. -/
+theorem exists_slack_weights_of_symmetric (vbl : ι → Finset V)
+    {d : ℕ} (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
+    {b : ι → ℝ} (hb0 : ∀ i, 0 ≤ b i) {q ε : ℝ} (hq : ∀ i, b i ≤ q)
+    (hε : ε ∈ Set.Ioc 0 1) (hlll : Real.exp 1 * q * (d + 1) ≤ 1 - ε) :
+    ∃ (Γ : ι → Finset ι) (x : ι → ℝ),
+      (∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i) ∧
+      (∀ i, x i ∈ Set.Ico 0 1) ∧
+      (∀ i, b i ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j))) ∧
+      (1 ≤ d → ∑ i : ι, x i / (1 - x i) ≤ (Fintype.card ι : ℝ) / d) ∧
+      (∑ i : ι, x i / (1 - x i) ≤ (Fintype.card ι : ℝ)) := by
+  rcases eq_or_lt_of_le hε.2 with rfl | hε_lt
+  · have hq0 : q ≤ 0 := by
+      have hexp : (0 : ℝ) < Real.exp 1 * ((d : ℝ) + 1) := by positivity
+      have hmul : q * (Real.exp 1 * ((d : ℝ) + 1)) ≤ 0 := by linarith
+      exact nonpos_of_mul_nonpos_left hmul hexp
+    refine ⟨symNbhd vbl, fun _ => 0, mem_symNbhd vbl, fun _ => ⟨le_rfl, zero_lt_one⟩,
+      fun i => ?_, fun _ => ?_, ?_⟩
+    · have hbi : b i = 0 := le_antisymm ((hq i).trans hq0) (hb0 i)
+      simp [hbi]
+    · simp only [sub_zero, div_one, sum_const_zero]
+      positivity
+    · simp
+  · have hr_pos : 0 < 1 - ε := sub_pos.2 hε_lt
+    let q' := q / (1 - ε)
+    have hlll' : Real.exp 1 * q' * (d + 1) ≤ 1 := by
+      have heq : Real.exp 1 * q' * ((d : ℝ) + 1) = (Real.exp 1 * q * ((d : ℝ) + 1)) / (1 - ε) := by
+        dsimp [q']; ring
+      rw [heq]
+      exact (div_le_one hr_pos).2 hlll
+    obtain ⟨x, hx, hP', hx1, hx0⟩ := exists_weights_of_symmetric (symNbhd vbl)
+      (symNbhd_card_le vbl hd) (fun i => div_nonneg (hb0 i) hr_pos.le)
+      (fun i => div_le_div_of_nonneg_right (hq i) hr_pos.le) hlll'
+    have hsum_pos (hdpos : 1 ≤ d) : ∑ i : ι, x i / (1 - x i) = (Fintype.card ι : ℝ) / d := by
+      simp_rw [hx1 hdpos, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one_div]
+    refine ⟨symNbhd vbl, x, mem_symNbhd vbl, hx, fun i => ?_, fun hdpos => (hsum_pos hdpos).le, ?_⟩
+    · have := mul_le_mul_of_nonneg_left (hP' i) hr_pos.le
+      rwa [mul_div_cancel₀ _ hr_pos.ne'] at this
+    · rcases Nat.eq_zero_or_pos d with rfl | hdpos
+      · have hle1 : ∀ i, x i / (1 - x i) ≤ 1 := fun i => by
+          have hexp : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+          have hinv : 1 / (Real.exp 1 - 1) ≤ 1 := div_le_self zero_le_one (by linarith)
+          exact (hx0 rfl i).2.trans hinv
+        calc ∑ i : ι, x i / (1 - x i) ≤ ∑ _i : ι, (1 : ℝ) := Finset.sum_le_sum fun i _ => hle1 i
+          _ = (Fintype.card ι : ℝ) := by simp
+      · rw [hsum_pos hdpos]
+        exact div_le_self (by positivity) (by exact_mod_cast hdpos)
 
 variable [Fintype V] {α : V → Type*} [∀ v, MeasurableSpace (α v)]
   (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)] (vbl : ι → Finset V)
@@ -312,8 +354,7 @@ theorem lintegral_resamplings_le_pmfPi [DecidableEq V] [DecidableEq ι] [Finite 
     ∫⁻ T, resamplings sel i T ∂table (fun v => (p v).toMeasure) ≤
       ENNReal.ofReal (x i / (1 - x i)) :=
   lintegral_resamplings_le (fun v => (p v).toMeasure) vbl A hAm hA Γ hΓ hx
-    (fun j => by
-      simpa only [toReal_toOuterMeasure_pi_eq_measureReal p (hAm j)] using hAx j)
+    (fun j => toReal_toOuterMeasure_pi_eq_measureReal p (hAm j) ▸ hAx j)
     hsel i
 
 /-- Almost sure termination and avoidance for `table (fun v => (p v).toMeasure)` directly from the
@@ -332,8 +373,7 @@ theorem ae_exists_forall_notMem_run_pmfPi [DecidableEq V] [Finite ι]
     ∀ᵐ T ∂table (fun v => (p v).toMeasure),
       ∃ n, ∀ i, current vbl T (run sel T n) ∉ A i :=
   ae_exists_forall_notMem_run (fun v => (p v).toMeasure) vbl A hAm hA Γ hΓ hx
-    (fun j => by
-      simpa only [toReal_toOuterMeasure_pi_eq_measureReal p (hAm j)] using hAx j)
+    (fun j => toReal_toOuterMeasure_pi_eq_measureReal p (hAm j) ▸ hAx j)
     hsel hstop
 
 /-- Symmetric `PMF.pi` Moser–Tardos resampling bound (`1 ≤ d`): expected resamplings of `A i`
@@ -350,8 +390,7 @@ theorem lintegral_resamplings_le_pmfPi_symmetric [DecidableEq V] [DecidableEq ι
     ∫⁻ T, resamplings sel i T ∂table (fun v => (p v).toMeasure) ≤
       ENNReal.ofReal (1 / (d : ℝ)) :=
   lintegral_resamplings_le_symmetric (fun v => (p v).toMeasure) vbl A hAm hA hdpos hd
-    (fun j => by
-      simpa only [toReal_toOuterMeasure_pi_eq_measureReal p (hAm j)] using hq j)
+    (fun j => toReal_toOuterMeasure_pi_eq_measureReal p (hAm j) ▸ hq j)
     hlll hsel i
 
 /-- Almost sure termination and avoidance for `table (fun v => (p v).toMeasure)` directly from the
@@ -368,8 +407,7 @@ theorem ae_exists_forall_notMem_run_pmfPi_symmetric [DecidableEq V] [DecidableEq
     ∀ᵐ T ∂table (fun v => (p v).toMeasure),
       ∃ n, ∀ i, current vbl T (run sel T n) ∉ A i :=
   ae_exists_forall_notMem_run_symmetric (fun v => (p v).toMeasure) vbl A hAm hA hd
-    (fun j => by
-      simpa only [toReal_toOuterMeasure_pi_eq_measureReal p (hAm j)] using hq j)
+    (fun j => toReal_toOuterMeasure_pi_eq_measureReal p (hAm j) ▸ hq j)
     hlll hsel hstop
 
 end PMFBridge

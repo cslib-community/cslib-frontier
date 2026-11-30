@@ -15,7 +15,7 @@ namespace CslibFrontierTests.RotationDisjoint
 
 open Cslib.Complexity Graph.RotationSystem
 
-private abbrev G : Graph := ([1000, 100000, 7, 9, 9], [(1000, 100000), (7, 7)])
+private abbrev G : Graph := ⟨[1000, 100000, 7, 9, 9], [(1000, 100000), (7, 7)]⟩
 private abbrev c : Graph.RotationCertificate := ⟨[0, 1, 3, 2]⟩
 private noncomputable def r : Graph.RotationSystem G :=
   Graph.RotationCertificate.decode G c (by decide)
@@ -25,10 +25,10 @@ private theorem genus : r.NumericalGenusZero :=
     Graph.RotationCertificate.verifyRotation G c = true)).mp (by decide)
 
 -- Two copies with equal old names occupy disjoint parity-tagged blocks, without deduplication.
-example : (G.disjointUnion G).1 =
+example : (G.disjointUnion G).vertices =
     [2000, 200000, 14, 18, 18, 2001, 200001, 15, 19, 19] := rfl
 
-example : (G.disjointUnion G).2 =
+example : (G.disjointUnion G).edges =
     [(2000, 200000), (14, 14), (2001, 200001), (15, 15)] := rfl
 
 example : Graph.RotationCertificate.ofRotation (r.disjointUnion r) =
@@ -64,7 +64,7 @@ example : Graph.RotationCertificate.ofRotation
 example : Graph.RotationCertificate.verifyGenusZero (mergeGraph h k)
     ⟨[4, 1, 3, 2, 0, 5, 7, 6]⟩ = true := by decide
 
-private def emptyRotation : Graph.RotationSystem (([99, 99], []) : Graph) where
+private def emptyRotation : Graph.RotationSystem (⟨[99, 99], []⟩ : Graph) where
   rotate := Equiv.refl _
   sameCycle_iff d := Fin.elim0 d.1
 

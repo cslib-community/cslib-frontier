@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Tactic.PositivityLemma
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -170,10 +172,10 @@ theorem interedges_empty_right (S : Finset V) : G.interedges S ∅ = ∅ := by
 
 /-- Reversing the darts matches the edges from `S` to `T` with those from `T` to `S`. -/
 theorem card_interedges_comm (S T : Finset V) : #(G.interedges S T) = #(G.interedges T S) := by
-  refine card_nbij' G.rot G.rot (fun p hp ↦ ?_) (fun p hp ↦ ?_) (fun p _ ↦ G.rot_rot p)
-    (fun p _ ↦ G.rot_rot p) <;>
-  · rw [mem_coe, mem_interedges] at hp ⊢
-    simpa [neighbor] using hp.symm
+  refine card_equiv (Function.Involutive.toPerm G.rot G.rot_rot) fun p => ?_
+  change p ∈ G.interedges S T ↔ G.rot p ∈ G.interedges T S
+  rw [mem_interedges, mem_interedges]
+  simp only [neighbor, Prod.mk.eta, G.rot_rot, and_comm]
 
 /-- Every edge at a vertex of `S` leads into `T` or into its complement. -/
 theorem card_interedges_add_card_interedges_compl [Fintype V] (S T : Finset V) :
@@ -262,7 +264,7 @@ theorem walk_const [Nonempty D] (c : ℝ) : G.walk (fun _ ↦ c) = fun _ ↦ c :
 theorem walk_pow_const [Nonempty D] (t : ℕ) (c : ℝ) : (G.walk ^ t) (fun _ ↦ c) = fun _ ↦ c := by
   induction t with
   | zero => rfl
-  | succ t ih => rw [pow_succ, Module.End.mul_apply, walk_const, ih]
+  | succ t ih => rw [pow_succ, mul_apply_eq_comp, walk_const, ih]
 
 /-- **Jensen's inequality for the walk**: the square of an average of neighbors is at most the
 average of the squares. -/
@@ -284,7 +286,7 @@ theorem expect_walk [Nonempty D] (f : V → ℝ) : 𝔼 v, G.walk f v = 𝔼 v, 
 theorem expect_walk_pow [Nonempty D] (t : ℕ) (f : V → ℝ) : 𝔼 v, (G.walk ^ t) f v = 𝔼 v, f v := by
   induction t with
   | zero => rfl
-  | succ t ih => rw [pow_succ', Module.End.mul_apply, expect_walk, ih]
+  | succ t ih => rw [pow_succ', mul_apply_eq_comp, expect_walk, ih]
 
 /-- The walk operator preserves expectation zero. -/
 theorem expect_walk_eq_zero {f : V → ℝ} (hf : 𝔼 v, f v = 0) : 𝔼 v, G.walk f v = 0 := by
@@ -297,7 +299,7 @@ theorem expect_walk_pow_eq_zero {f : V → ℝ} (hf : 𝔼 v, f v = 0) (t : ℕ)
     𝔼 v, (G.walk ^ t) f v = 0 := by
   induction t with
   | zero => exact hf
-  | succ t ih => rw [pow_succ', Module.End.mul_apply, G.expect_walk_eq_zero ih]
+  | succ t ih => rw [pow_succ', mul_apply_eq_comp, G.expect_walk_eq_zero ih]
 
 /-- The walk operator is self-adjoint for the uniform inner product. -/
 theorem expect_mul_walk_comm (f g : V → ℝ) :
@@ -337,6 +339,7 @@ noncomputable def spectralExpansion : ℝ :=
     (orthogonalSubmodule V).subtypeL‖
 
 /-- The spectral expansion is nonnegative. -/
+@[positivity_lemma]
 theorem spectralExpansion_nonneg : 0 ≤ G.spectralExpansion := by
   rw [spectralExpansion]
   positivity
@@ -398,7 +401,6 @@ theorem spectralExpansion_le_iff {c : ℝ} (hc : 0 ≤ c) :
       ∀ f : V → ℝ, 𝔼 v, f v = 0 → 𝔼 v, G.walk f v ^ 2 ≤ c ^ 2 * 𝔼 v, f v ^ 2 := by
   refine ⟨fun hG f hf ↦ (expect_walk_sq_le_spectralExpansion_sq_mul hf).trans ?_,
     spectralExpansion_le hc⟩
-  have := G.spectralExpansion_nonneg
   gcongr
 
 /-- Polarization identity for the walk quadratic form on `t • f ± G.walk f`: the difference of the
@@ -470,7 +472,6 @@ theorem spectralExpansion_le_of_abs_expect_mul_walk_le {c : ℝ} (hc : 0 ≤ c)
 the second moment of `f` in absolute value. -/
 theorem abs_expect_mul_walk_le {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
     |𝔼 v, f v * G.walk f v| ≤ G.spectralExpansion * 𝔼 v, f v ^ 2 := by
-  have := G.spectralExpansion_nonneg
   refine abs_le_of_sq_le_sq ?_ (by positivity)
   calc
     _ ≤ (𝔼 v, f v ^ 2) * 𝔼 v, G.walk f v ^ 2 := expect_mul_sq_le_sq_mul_sq _ _ _
@@ -494,20 +495,18 @@ variable (G)
 `|𝔼 v, f v * G.walk f v| / 𝔼 v, f v ^ 2` over the nonzero functions `f` of expectation zero. -/
 theorem spectralExpansion_eq_ciSup :
     G.spectralExpansion =
-      ⨆ f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0}, |𝔼 v, f.1 v * G.walk f.1 v| / 𝔼 v, f.1 v ^ 2 := by
+      ⨆ f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0},
+        |𝔼 v, f.val v * G.walk f.val v| / 𝔼 v, f.val v ^ 2 := by
   have hle (f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0}) :
-      |𝔼 v, f.1 v * G.walk f.1 v| / 𝔼 v, f.1 v ^ 2 ≤ G.spectralExpansion :=
+      |𝔼 v, f.val v * G.walk f.val v| / 𝔼 v, f.val v ^ 2 ≤ G.spectralExpansion :=
     div_le_of_le_mul₀ (expect_nonneg fun _ _ ↦ sq_nonneg _) G.spectralExpansion_nonneg
-      (abs_expect_mul_walk_le f.2.1)
+      (abs_expect_mul_walk_le f.property.1)
   refine le_antisymm ?_ (Real.iSup_le hle G.spectralExpansion_nonneg)
   refine spectralExpansion_le_of_abs_expect_mul_walk_le (Real.iSup_nonneg fun _ ↦ by positivity)
     fun f hf ↦ ?_
   rcases eq_or_ne f 0 with rfl | hf0
   · simp
-  obtain ⟨v, hv⟩ := Function.ne_iff.1 hf0
-  have hpos : 0 < 𝔼 w, f w ^ 2 :=
-    expect_pos' (fun _ _ ↦ sq_nonneg _) ⟨v, mem_univ v, sq_pos_iff.2 hv⟩
-  rw [← div_le_iff₀ hpos]
+  rw [← div_le_iff₀ (Fintype.expect_sq_pos hf0)]
   exact le_ciSup ⟨G.spectralExpansion, Set.forall_mem_range.2 hle⟩ ⟨f, hf, hf0⟩
 
 /-- The spectral expansion is at most one. -/
@@ -522,10 +521,9 @@ theorem expect_walk_pow_sq_le_spectralExpansion_pow_mul {f : V → ℝ}
   induction t with
   | zero => simp
   | succ t ih =>
-    have := G.spectralExpansion_nonneg
     calc
       _ ≤ G.spectralExpansion ^ 2 * 𝔼 v, (G.walk ^ t) f v ^ 2 := by
-        rw [pow_succ', Module.End.mul_apply]
+        rw [pow_succ', mul_apply_eq_comp]
         exact expect_walk_sq_le_spectralExpansion_sq_mul (G.expect_walk_pow_eq_zero hf t)
       _ ≤ G.spectralExpansion ^ 2 * (G.spectralExpansion ^ (2 * t) * 𝔼 v, f v ^ 2) := by gcongr
       _ = G.spectralExpansion ^ (2 * (t + 1)) * 𝔼 v, f v ^ 2 := by ring

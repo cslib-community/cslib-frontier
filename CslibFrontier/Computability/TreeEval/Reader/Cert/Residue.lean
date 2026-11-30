@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.TreeEval.Reader.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Residues within linear work space
@@ -81,7 +82,7 @@ theorem unitInv_inSpace :
   have hstep : ComputableInSpace powStep encNat3 encNat3 fun q => (encNat3 q).length := by
     space [powStep, mulMod]
   have hinit := budget_prod hp (budget_prod (budget_comp_lin natSucc linear_succ (snd _ _))
-    (budget_comp_lin natMod (linear_mul _) (budget_prod (budget_const 1 (.refl _)) hp)))
+    (budget_comp_lin natMod (linear_mul _) (budget_prod (budget_const 1) hp)))
   have hn := budget_comp_lin natPred linear_succ (budget_comp_lin natPred linear_succ hp)
   refine (snd' (snd' (budget_iterate hn hinit hstep (fun q k hk => ?_)
     (.of_le_linear 4 8 fun q => le_rfl)))).of_enc_eq fun q => by rw [iterate_powStep]; rfl
@@ -91,8 +92,7 @@ theorem unitInv_inSpace :
   have h₂ := length_encNat_add_le_add q.1 1
   have h₃ := length_encNat_add_le_add q.2 1
   have h₄ : (encNat 1).length = 1 := rfl
-  simp only [length_encPair] at h₁ h₂ h₃ ⊢
-  omega
+  enc_len at h₁ h₂ h₃ ⊢
 
 end Reader
 

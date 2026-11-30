@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ77Count
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.NormNum
 
@@ -43,15 +44,22 @@ example : parse 17 "ABBABBABBBAABABAA".toList =
     ["A", "B", "BA", "BBABBB", "AA", "BABA", "A"].map String.toList := by
   decide +kernel
 
-/-- Its (distance, length, symbol) triples. A literal has distance and length `0`. -/
+/-- Its `(offset, length, next)` `Phrase` codewords. A literal has offset and length `0`. -/
 example : encode 17 "ABBABBABBBAABABAA".toList =
-    [(0, 0, 'A'), (0, 0, 'B'), (1, 1, 'A'), (3, 5, 'B'), (4, 1, 'A'), (7, 3, 'A'),
-      (0, 0, 'A')] := by
+    [⟨0, 0, 'A'⟩, ⟨0, 0, 'B'⟩, ⟨1, 1, 'A'⟩, ⟨3, 5, 'B'⟩, ⟨4, 1, 'A'⟩, ⟨7, 3, 'A'⟩,
+      ⟨0, 0, 'A'⟩] := by
   decide +kernel
 
-/-- Decoding the triples gives the input back. -/
-example : decode [(0, 0, 'A'), (0, 0, 'B'), (1, 1, 'A'), (3, 5, 'B'), (4, 1, 'A'), (7, 3, 'A'),
-    (0, 0, 'A')] = "ABBABBABBBAABABAA".toList := by
+/-- Named field access on the overlapping fourth codeword `BBABBB`: offset `3`, length `5`, next
+`'B'`. -/
+example :
+    ((encode 17 "ABBABBABBBAABABAA".toList)[3]?).map (fun p => (p.offset, p.length, p.next)) =
+      some (3, 5, 'B') := by
+  decide +kernel
+
+/-- Decoding the codewords gives the input back. -/
+example : decode [⟨0, 0, 'A'⟩, ⟨0, 0, 'B'⟩, ⟨1, 1, 'A'⟩, ⟨3, 5, 'B'⟩, ⟨4, 1, 'A'⟩, ⟨7, 3, 'A'⟩,
+    ⟨0, 0, 'A'⟩] = "ABBABBABBBAABABAA".toList := by
   decide +kernel
 
 /-- The last phrase `A` is reproducible: only the phrases before the last must be new. -/
@@ -68,11 +76,11 @@ example : complexity "ABBABBABBBAABABAA".toList = 7 ∧
 
 /-- `a ^ 8` is `a` followed by six symbols copied from distance `1` and a final `a`. -/
 example : parse 8 (List.replicate 8 'a') = [['a'], List.replicate 7 'a'] ∧
-    encode 8 (List.replicate 8 'a') = [(0, 0, 'a'), (1, 6, 'a')] := by
+    encode 8 (List.replicate 8 'a') = [⟨0, 0, 'a'⟩, ⟨1, 6, 'a'⟩] := by
   decide +kernel
 
 /-- The decoder copies symbol by symbol, so the overlapping copy decodes correctly. -/
-example : decode [(0, 0, 'a'), (1, 6, 'a')] = List.replicate 8 'a' := by
+example : decode [⟨0, 0, 'a'⟩, ⟨1, 6, 'a'⟩] = List.replicate 8 'a' := by
   decide +kernel
 
 /-- LZ78 parses `a ^ 8` as `a, aa, aaa, aa`: four phrases against two. -/
@@ -92,7 +100,7 @@ example : (parse 2 "abcabcabc".toList).length = 9 := by
 
 /-- ... while with window `3` one copy from distance `3` covers the rest. -/
 example : parse 3 "abcabcabc".toList = ["a", "b", "c", "abcabc"].map String.toList ∧
-    encode 3 "abcabcabc".toList = [(0, 0, 'a'), (0, 0, 'b'), (0, 0, 'c'), (3, 5, 'c')] := by
+    encode 3 "abcabcabc".toList = [⟨0, 0, 'a'⟩, ⟨0, 0, 'b'⟩, ⟨0, 0, 'c'⟩, ⟨3, 5, 'c'⟩] := by
   decide +kernel
 
 /-! ### Histories -/
@@ -121,13 +129,11 @@ bounds the Lempel–Ziv complexity of every input of length `256` by
 example (x : List Bool) (hx : x.length = 256) :
     (complexity x : ℝ) ≤ 256 / ((1 - DistinctParsing.epsilon 2 256) * Real.logb 2 256) := by
   have h8 : Real.logb 2 (256 : ℕ) = 8 := by
-    rw [show ((256 : ℕ) : ℝ) = 2 ^ (8 : ℕ) by norm_num, Real.logb_pow, Real.logb_self_eq_one]
-    · norm_num
-    · norm_num
+    rw [show ((256 : ℕ) : ℝ) = 2 ^ (8 : ℕ) by norm_num, Real.logb_two_pow]
+    norm_num
   have h3 : Real.logb 2 8 = 3 := by
-    rw [show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.logb_pow, Real.logb_self_eq_one]
-    · norm_num
-    · norm_num
+    rw [show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.logb_two_pow]
+    norm_num
   have hε : DistinctParsing.epsilon 2 256 < 1 := by
     rw [DistinctParsing.epsilon_def, Nat.cast_ofNat, h8, h3]
     norm_num

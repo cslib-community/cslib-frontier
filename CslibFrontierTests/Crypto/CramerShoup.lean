@@ -4,8 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.CramerShoup
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.CramerShoup.Decodable
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -15,11 +15,14 @@ Concrete two-sided checks on the Schnorr group `d23` of prime order `11` in `(ZM
 by `2` for algebraic and word-level Multiplicative Cramer–Shoup (`cramerShoupEncrypt`,
 `cramerShoupDecrypt`, `encodeCramerShoupEncrypt`, `decodeCramerShoup`), tampered-ciphertext and
 out-of-group rejection, DH-restricted decryption (`decodeCramerShoupDH`), non-DH bad-event
-detection (`isCramerShoupBadDH`), hash-collision detection (`isCramerShoupCollision`), framing
+detection (`isCramerShoupBadDH`), hash-collision detection (`isCramerShoupCollision`), the hash
+domain $\mathbb{G}^3 \times \mathcal{D}$ (`isCramerShoupHashInput`), framing
 roundtrips (`decodeCramerShoupSK_encCramerShoupSK`), challenge admissibility (`cramerShoupValid`),
-and concrete `example` instantiations of the polynomial-time certificates, Games 3–5 transition
-theorems, and end-to-end IND-CCA2 theorems (`advantage_cramerShoupGroupCCA2Game_le`,
-`DDH.cramerShoupGroupINDCCA2`, `DDH.indcca2On_cramerShoup`, `DDH.indcca2MultiOn_cramerShoup`).
+a keyed native roundtrip showing that the hash key travels from the public key to encryption and
+from the secret key to decryption, and concrete `example` instantiations of the polynomial-time
+certificates, Games 3–5 transition theorems, and end-to-end IND-CCA2 theorems
+(`advantage_cramerShoupGroupCCA2Game_le_ideal`, `DDH.indcca2On_cramerShoup`,
+`DDH.indcca2MultiOn_cramerShoup`).
 -/
 
 namespace CslibFrontierTests.Crypto.CramerShoup
@@ -35,22 +38,40 @@ def d23 : schnorrGroups.Desc :=
 the payload word. -/
 def testHash (p : schnorrGroups.Desc × List Bool) : List Bool := p.2.take 3
 
-/-- Group-membership predicate for `schnorrGroups` on encoded bit strings: `x` is the canonical
-`Nat.bits` encoding of a residue `0 < a < p` with `a ^ q % p = 1`. -/
-def isSchnorrElem (p : schnorrGroups.Desc × List Bool) : Bool :=
-  let a := ofBits p.2
-  (encNat a == p.2) && decide (0 < a ∧ a < p.1.1.1 ∧ a ^ p.1.1.2.1 % p.1.1.1 = 1)
+/-- Simple keyed test hash on `schnorrGroups.withKey`: a 3-bit prefix of the hash key followed by
+the payload word. -/
+def testKeyedHash : schnorrGroups.withKey.Desc × List Bool → List Bool :=
+  fun ((_, hk), x) => (hk ++ x).take 3
+
+/-- Group-membership predicate for `schnorrGroups` on encoded bit strings, backed by
+`SchnorrGroup.isElem`. -/
+abbrev isSchnorrElem : schnorrGroups.Desc × List Bool → Bool :=
+  SchnorrGroup.isElem
+
+/-- Checked `rfl` layout-equality witnesses verifying that the record encodings `encADChoiceOut`,
+`encCramerShoupSK`, `encCramerShoupPublicKeyWords`, `encCramerShoupCiphertextWords`, and
+`encCramerShoupTripleExponents` preserve the exact encoded words of the tuples they migrated. -/
+example {Msg AD : Type} (encMsg : Msg ↪ List Bool) (encAD : AD ↪ List Bool)
+    (m₀ m₁ : Msg) (ad : AD) (st : List Bool)
+    (s t s₁ t₁ s₂ t₂ a b c : ℕ) (u h h₁ h₂ v w e z' : List Bool) :
+    encADChoiceOut encMsg encAD ⟨m₀, m₁, ad, st⟩ =
+      encPair (encPair (encPair encMsg encMsg) encAD) encBits (((m₀, m₁), ad), st) ∧
+    encCramerShoupSK ⟨s, t, s₁, t₁, s₂, t₂⟩ =
+      encPair (encPair encNat encNat) (encPair (encPair encNat encNat) (encPair encNat encNat))
+        ((s, t), ((s₁, t₁), (s₂, t₂))) ∧
+    encCramerShoupPublicKeyWords ⟨u, h, h₁, h₂⟩ = encBits4 (u, h, h₁, h₂) ∧
+    encCramerShoupCiphertextWords ⟨v, w, e, z'⟩ = encBits4 (v, w, e, z') ∧
+    encCramerShoupTripleExponents ⟨a, b, c⟩ = encPair encNat (encPair encNat encNat) (a, b, c) :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Concrete algebraic encryption/decryption roundtrip on `d23` (with and without associated data):
-decrypting an honest encryption of `m = 3 • g` under `α = 2`, `sk = ((1, 2), ((3, 4), (5, 6)))`,
+decrypting an honest encryption of `m = 3 • g` under `α = 2`, `sk = ⟨1, 2, 3, 4, 5, 6⟩`,
 associated data `ad`, and randomness `β = 7` recovers `some m`. -/
 example [∀ d, DecidableEq (schnorrGroups.Carrier d)] :
     let g := schnorrGroups.generator d23
     let m := (3 : ZMod (schnorrGroups.order d23)) • g
     let pk := schnorrGroups.cramerShoupPublicKey d23 2 1 2 3 4 5 6
-    let sk := (((1 : ZMod (schnorrGroups.order d23)), (2 : ZMod (schnorrGroups.order d23))),
-      (((3 : ZMod (schnorrGroups.order d23)), (4 : ZMod (schnorrGroups.order d23))),
-        ((5 : ZMod (schnorrGroups.order d23)), (6 : ZMod (schnorrGroups.order d23)))))
+    let sk : CramerShoupSK (ZMod (schnorrGroups.order d23)) := ⟨1, 2, 3, 4, 5, 6⟩
     let ct := schnorrGroups.cramerShoupEncrypt testHash d23 pk m [true, false] 7
     schnorrGroups.cramerShoupDecrypt testHash d23 sk ct [true, false] = some m :=
   schnorrGroups.cramerShoupDecrypt_cramerShoupEncrypt testHash d23 2 1 2 3 4 5 6 7 _ [true, false]
@@ -61,32 +82,34 @@ example [∀ d, DecidableEq (schnorrGroups.Carrier d)] :
     let g := schnorrGroups.generator d23
     let m := (3 : ZMod (schnorrGroups.order d23)) • g
     let pk := schnorrGroups.cramerShoupPublicKey d23 2 1 2 3 4 5 6
-    let sk := (((1 : ZMod (schnorrGroups.order d23)), (2 : ZMod (schnorrGroups.order d23))),
-      (((3 : ZMod (schnorrGroups.order d23)), (4 : ZMod (schnorrGroups.order d23))),
-        ((5 : ZMod (schnorrGroups.order d23)), (6 : ZMod (schnorrGroups.order d23)))))
+    let sk : CramerShoupSK (ZMod (schnorrGroups.order d23)) := ⟨1, 2, 3, 4, 5, 6⟩
     let ct := schnorrGroups.cramerShoupEncrypt testHash d23 pk m [] 7
-    let badCt := (ct.1, ct.2.1, ct.2.2.1, ct.2.2.2 + g)
+    let badCt := { ct with z' := ct.z' + g }
     schnorrGroups.cramerShoupDecrypt testHash d23 sk badCt [] = none := by
   simp [PrimeOrderGroupFamily.cramerShoupDecrypt, PrimeOrderGroupFamily.cramerShoupEncrypt,
     PrimeOrderGroupFamily.cramerShoupPublicKey, ProjectiveHash.projHash2Aux,
-    csPkU, csPkH, csPkH₁, csPkH₂, csSkS₁, csSkT₁, csSkS₂, csSkT₂, csCtV, csCtW, csCtE, csCtZ,
     ProjectiveHash.projHash2_smul_generator, schnorrGroups.generator_ne_zero d23]
 
-/-- Framing roundtrips for `encBits3`, `encBits4`, `extractCramerShoupTuple`, and
-`splitCramerShoupQuery`, and randomised word-level encryption (`b = 1` vs `b = 2` produce distinct
-ciphertexts on `d23`). -/
+/-- Framing roundtrips for `encBits4`, `decodeCramerShoupPublicKeyWords`,
+`decodeCramerShoupCiphertextWords`, `extractCramerShoupTuple`, and `splitCramerShoupQuery`, and
+randomised word-level encryption (`b = 1` vs `b = 2` produce distinct ciphertexts on `d23`). -/
 example :
-    decodeBits3 (encBits3 ([true], [false], [true, false])) =
-      ([true], [false], [true, false]) ∧
     decodeBits4 (encBits4 ([true], [false], [true, false], [])) =
       ([true], [false], [true, false], []) ∧
+    decodeCramerShoupPublicKeyWords
+      (encCramerShoupPublicKeyWords ⟨[true], [false], [true, false], []⟩) =
+      ⟨[true], [false], [true, false], []⟩ ∧
+    decodeCramerShoupCiphertextWords
+      (encCramerShoupCiphertextWords ⟨[true], [false], [true, false], []⟩) =
+      ⟨[true], [false], [true, false], []⟩ ∧
     extractCramerShoupTuple (encBits4 ([true], [false], [true, false], [])) [true, true] =
       encBits4 ([true], [false], [true, false], [true, true]) ∧
     splitCramerShoupQuery false [true, false] = ([true, false], []) ∧
     splitCramerShoupQuery true (encPair encBits encBits ([true], [false])) = ([true], [false]) ∧
-    schnorrGroups.encodeCramerShoupEncrypt testHash d23 ([], [], [], []) [] [] 1 ≠
-      schnorrGroups.encodeCramerShoupEncrypt testHash d23 ([], [], [], []) [] [] 2 := by
-  refine ⟨decodeBits3_encBits3 _, decodeBits4_encBits4 _,
+    schnorrGroups.encodeCramerShoupEncrypt testHash d23 ⟨[], [], [], []⟩ [] [] 1 ≠
+      schnorrGroups.encodeCramerShoupEncrypt testHash d23 ⟨[], [], [], []⟩ [] [] 2 := by
+  refine ⟨decodeBits4_encBits4 _, decodeCramerShoupPublicKeyWords_encCramerShoupPublicKeyWords _,
+    decodeCramerShoupCiphertextWords_encCramerShoupCiphertextWords _,
     extractCramerShoupTuple_encBits4 _ _ _ _ _, rfl, ?_, ?_⟩
   · decide
   · decide
@@ -95,16 +118,17 @@ example :
 without associated data, together with rejection (`= none`) on mismatched associated data, a
 tampered confirmation tag, malformed framing, and an out-of-group component. -/
 example :
-    let sk := ((1, 2), ((3, 4), (5, 6)))
+    let sk : CramerShoupSK ℕ := ⟨1, 2, 3, 4, 5, 6⟩
     let u := (4 : ℕ).bits
-    let pk := decodeBits4 (dropFrame (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
+    let pk := decodeCramerShoupPublicKeyWords
+      (dropFrame (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
     let m := (3 : ℕ).bits
     let ct := schnorrGroups.encodeCramerShoupEncrypt testHash d23 pk m [] 7
     let adHash (p : schnorrGroups.Desc × List Bool) : List Bool := p.2.reverse.take 3
     let adCt := schnorrGroups.encodeCramerShoupEncrypt adHash d23 pk m [true] 7
-    let parts := decodeBits4 ct
-    let tamperedCt := encBits4 (parts.1, parts.2.1, parts.2.2.1, (1 : ℕ).bits)
-    let nonGroupCt := encBits4 ([false], parts.2.1, parts.2.2.1, parts.2.2.2)
+    let parts := decodeCramerShoupCiphertextWords ct
+    let tamperedCt := encCramerShoupCiphertextWords { parts with z' := (1 : ℕ).bits }
+    let nonGroupCt := encCramerShoupCiphertextWords { parts with v := [false] }
     schnorrGroups.decodeCramerShoup testHash isSchnorrElem d23 sk ct [] = some m ∧
     schnorrGroups.decodeCramerShoup adHash isSchnorrElem d23 sk adCt [true] = some m ∧
     schnorrGroups.decodeCramerShoup adHash isSchnorrElem d23 sk adCt [false] = none ∧
@@ -119,9 +143,10 @@ an honest DH ciphertext is accepted by `decodeCramerShoupDH` and satisfies
 confirmation tag is rejected by `decodeCramerShoupDH` (`= none`) and triggers
 `isCramerShoupBadDH = true`. -/
 example :
-    let sk := ((1, 0), ((3, 0), (5, 0)))
+    let sk : CramerShoupSK ℕ := ⟨1, 0, 3, 0, 5, 0⟩
     let u := (4 : ℕ).bits
-    let pk := decodeBits4 (dropFrame (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
+    let pk := decodeCramerShoupPublicKeyWords
+      (dropFrame (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
     let m := (3 : ℕ).bits
     let dhCt := schnorrGroups.encodeCramerShoupEncrypt testHash d23 pk m [] 1
     let nonDH_v := (2 : ℕ).bits
@@ -146,15 +171,57 @@ example :
     schnorrGroups.isCramerShoupCollision (fun _ => []) d23 ct₁ [true] ct₁ [false] = true := by
   decide
 
+/-- Concrete two-sided check of the hash domain `isCramerShoupHashInput` on `d23`: it accepts the
+framed tuple of group elements `(2, 4, 3)` with associated data `[true]` when `hasAD = true` and
+only with `ad = []` when `hasAD = false`, and it rejects a tuple containing the non-element `5` and
+the word `[true]`, which is not a canonical 4-tuple frame. -/
+example :
+    let v := (2 : ℕ).bits
+    let w := (4 : ℕ).bits
+    let e := (3 : ℕ).bits
+    schnorrGroups.isCramerShoupHashInput true isSchnorrElem d23 (encBits4 (v, w, e, [true])) =
+      true ∧
+    schnorrGroups.isCramerShoupHashInput false isSchnorrElem d23 (encBits4 (v, w, e, [])) = true ∧
+    schnorrGroups.isCramerShoupHashInput false isSchnorrElem d23 (encBits4 (v, w, e, [true])) =
+      false ∧
+    schnorrGroups.isCramerShoupHashInput true isSchnorrElem d23
+      (encBits4 (v, (5 : ℕ).bits, e, [])) = false ∧
+    schnorrGroups.isCramerShoupHashInput true isSchnorrElem d23 [true] = false := by
+  decide
+
+/-- Keyed native roundtrip on `d23` with hash key `hk = [true, false]`: the public key word
+carries `hk` (`cramerShoupPkHashKey`), decryption with the secret key word
+`encPair encBits encCramerShoupSK (hk, sk)` recovers an encryption made under `hk` (with and
+without associated data), and decryption with a secret key word carrying a different hash key
+rejects the same ciphertext, so the key reaches the hash on both sides. -/
+example :
+    let hk := [true, false]
+    let sk : CramerShoupSK ℕ := ⟨1, 2, 3, 4, 5, 6⟩
+    let u := (4 : ℕ).bits
+    let pkWord := schnorrGroups.withKey.encodeCramerShoupPublicKey (d23, hk) u sk
+    let pk := decodeCramerShoupPublicKeyWords (dropFrame pkWord)
+    let m := (3 : ℕ).bits
+    let ct := schnorrGroups.withKey.encodeCramerShoupEncrypt testKeyedHash
+      (d23, cramerShoupPkHashKey pkWord) pk m [] 7
+    let adCt := schnorrGroups.withKey.encodeCramerShoupEncrypt testKeyedHash
+      (d23, cramerShoupPkHashKey pkWord) pk m [true] 7
+    cramerShoupPkHashKey pkWord = hk ∧
+    schnorrGroups.cramerShoupDecryptOpt testKeyedHash isSchnorrElem (fun _ => d23) 0
+      (encPair encBits encCramerShoupSK (hk, sk)) ct = some m ∧
+    schnorrGroups.cramerShoupADDecryptOpt testKeyedHash isSchnorrElem (fun _ => d23) 0
+      (encPair encBits encCramerShoupSK (hk, sk)) adCt [true] = some m ∧
+    schnorrGroups.cramerShoupDecryptOpt testKeyedHash isSchnorrElem (fun _ => d23) 0
+      (encPair encBits encCramerShoupSK ([false, true], sk)) ct = none := by
+  decide
+
 open scoped NNReal
 
 /-- Concrete two-sided checks for `decodeCramerShoupSK` and `cramerShoupValid` on `d23`:
-`decodeCramerShoupSK` recovers the 6-tuple secret key from its canonical framing, and
+`decodeCramerShoupSK` recovers the 6-exponent secret key from its canonical framing, and
 `cramerShoupValid` accepts a pair of in-group challenge words (`2, 3 ∈ G`) while rejecting when
 either challenge word is out of group (`5 ∉ G`, since `5^11 % 23 = 22 ≠ 1`). -/
 example :
-    decodeCramerShoupSK (encCramerShoupSK ((1, 2), ((3, 4), (5, 6)))) =
-      ((1, 2), ((3, 4), (5, 6))) ∧
+    decodeCramerShoupSK (encCramerShoupSK ⟨1, 2, 3, 4, 5, 6⟩) = ⟨1, 2, 3, 4, 5, 6⟩ ∧
     schnorrGroups.cramerShoupValid isSchnorrElem (fun _ => d23) 0 []
       (2 : ℕ).bits (3 : ℕ).bits = true ∧
     schnorrGroups.cramerShoupValid isSchnorrElem (fun _ => d23) 0 []
@@ -169,23 +236,27 @@ example :
 `cramerShoupKeyGenProb`, `cramerShoupADEncryptProb`, `cramerShoupADDecryptOpt`,
 `cramerShoupEncryptProb`, and `cramerShoupDecryptOpt` instantiated on `schnorrGroups`. -/
 example {H : schnorrGroups.Desc × List Bool → List Bool}
+    {HK : schnorrGroups.withKey.Desc × List Bool → List Bool}
     {isElem : schnorrGroups.Desc × List Bool → Bool}
-    {d : ℕ → schnorrGroups.Desc}
+    {d : ℕ → schnorrGroups.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encPair schnorrGroups.encDesc encBits) encBits)
+    (hHK : ComputableInPolyTime HK (encPair schnorrGroups.withKey.encDesc encBits) encBits)
     (hisElem : ComputableInPolyTime isElem (encPair schnorrGroups.encDesc encBits) encBool)
-    (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc) :
+    (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc)
+    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     ComputableInPolyTime
-      (fun p : schnorrGroups.Desc × List Bool × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) =>
+      (fun p : schnorrGroups.Desc × List Bool × CramerShoupSK ℕ =>
         schnorrGroups.encodeCramerShoupPublicKey p.1 p.2.1 p.2.2)
       (encPair schnorrGroups.encDesc (encPair encBits encCramerShoupSK)) encBits ∧
     ComputableInPolyTime
-      (fun p : schnorrGroups.Desc × (List Bool × List Bool × List Bool × List Bool) ×
+      (fun p : schnorrGroups.Desc × CramerShoupPublicKey (List Bool) ×
           List Bool × List Bool × ℕ =>
         schnorrGroups.encodeCramerShoupEncrypt H p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
       (encPair schnorrGroups.encDesc
-        (encPair encBits4 (encPair encBits (encPair encBits encNat)))) encBits ∧
+        (encPair encCramerShoupPublicKeyWords (encPair encBits (encPair encBits encNat))))
+      encBits ∧
     ComputableInPolyTime
-      (fun p : schnorrGroups.Desc × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) ×
+      (fun p : schnorrGroups.Desc × CramerShoupSK ℕ ×
           List Bool × List Bool × List Bool × List Bool =>
         schnorrGroups.encodeCramerShoupChallenge H p.1 p.2.1 p.2.2.1 p.2.2.2.1
           p.2.2.2.2.1 p.2.2.2.2.2)
@@ -193,8 +264,7 @@ example {H : schnorrGroups.Desc × List Bool → List Bool}
         (encPair encCramerShoupSK
           (encPair encBits (encPair encBits (encPair encBits encBits))))) encBits ∧
     ComputableInPolyTime
-      (fun p : schnorrGroups.Desc × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) ×
-          List Bool × List Bool =>
+      (fun p : schnorrGroups.Desc × CramerShoupSK ℕ × List Bool × List Bool =>
         schnorrGroups.decodeCramerShoup H isElem p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encPair schnorrGroups.encDesc
         (encPair encCramerShoupSK (encPair encBits encBits))) (encOption encBits) ∧
@@ -202,37 +272,35 @@ example {H : schnorrGroups.Desc × List Bool → List Bool}
       (fun p : ℕ × List Bool × List Bool × List Bool =>
         schnorrGroups.cramerShoupValid isElem d p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encPair encUnary (encPair encBits (encPair encBits encBits))) encBool ∧
-    IsPPTOn encUnary (encPair encBits encBits) (schnorrGroups.cramerShoupKeyGenProb d) ∧
+    IsPPTOn encUnary (encPair encBits encBits) (schnorrGroups.cramerShoupKeyGenProb d keyLen) ∧
     IsPPTOn (encPair encUnary (encPair encBits (encPair encBits encBits))) encBits
       (fun p =>
-        schnorrGroups.cramerShoupADEncryptProb encBits H d p.1 p.2.1 p.2.2.1 p.2.2.2) ∧
+        schnorrGroups.cramerShoupADEncryptProb encBits HK d p.1 p.2.1 p.2.2.1 p.2.2.2) ∧
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool =>
-        schnorrGroups.cramerShoupADDecryptOpt H isElem d p.1 p.2.1 p.2.2.1 p.2.2.2)
+        schnorrGroups.cramerShoupADDecryptOpt HK isElem d p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encPair encUnary (encPair encBits (encPair encBits encBits))) (encOption encBits) ∧
     IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
-      (fun p => schnorrGroups.cramerShoupEncryptProb H d p.1 p.2.1 p.2.2) ∧
+      (fun p => schnorrGroups.cramerShoupEncryptProb HK d p.1 p.2.1 p.2.2) ∧
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool =>
-        schnorrGroups.cramerShoupDecryptOpt H isElem d p.1 p.2.1 p.2.2)
+        schnorrGroups.cramerShoupDecryptOpt HK isElem d p.1 p.2.1 p.2.2)
       (encPair encUnary (encPair encBits encBits)) (encOption encBits) :=
   ⟨schnorrGroups.computableInPolyTime_encodeCramerShoupPublicKey,
    schnorrGroups.computableInPolyTime_encodeCramerShoupEncrypt hH,
    schnorrGroups.computableInPolyTime_encodeCramerShoupChallenge hH,
    schnorrGroups.computableInPolyTime_decodeCramerShoup hH hisElem,
    schnorrGroups.computableInPolyTime_cramerShoupValid hisElem hd,
-   schnorrGroups.isPPTOn_cramerShoupKeyGenProb hd,
-   schnorrGroups.isPPTOn_cramerShoupADEncryptProb encBits hH hd,
-   schnorrGroups.computableInPolyTime_cramerShoupADDecryptOpt hH hisElem hd,
-   schnorrGroups.isPPTOn_cramerShoupEncryptProb hH hd,
-   schnorrGroups.computableInPolyTime_cramerShoupDecryptOpt hH hisElem hd⟩
+   schnorrGroups.isPPTOn_cramerShoupKeyGenProb hd hkeyLen,
+   schnorrGroups.isPPTOn_cramerShoupADEncryptProb encBits hHK hd,
+   schnorrGroups.computableInPolyTime_cramerShoupADDecryptOpt hHK hisElem hd,
+   schnorrGroups.isPPTOn_cramerShoupEncryptProb hHK hd,
+   schnorrGroups.computableInPolyTime_cramerShoupDecryptOpt hHK hisElem hd⟩
 
 /-- Concrete instantiation of the adaptive Lemma 12.8 (`advantage_cramerShoupGame3_game4_le`) and
 Lemma 12.6 (`advantage_cramerShoupGame4_game5_le` and `cramerShoupGame5_false_eq_true`) consumers
 on `schnorrGroups` at `d23` (`q = 11`). -/
-example (hmem : ∀ (d : schnorrGroups.Desc) (x : List Bool),
-      isSchnorrElem (d, x) = true ↔ x ∈ Set.range (schnorrGroups.encode d))
-    (adversary : Encryption.WordADCCA2Adversary (List Bool)) (bit : Bool) (n Q₁ Q₂ : ℕ)
+example (adversary : Encryption.WordADCCA2Adversary (List Bool)) (bit : Bool) (n Q₁ Q₂ : ℕ)
     (hq1 : schnorrGroups.HonestPhase1QueryBound (fun _ => PMF.pure d23) adversary n Q₁)
     (hq2 : schnorrGroups.HonestPhase2QueryBound true (fun p => p.2) (fun _ => PMF.pure d23)
       testHash isSchnorrElem adversary n Q₂) :
@@ -255,16 +323,15 @@ example (hmem : ∀ (d : schnorrGroups.Desc) (x : List Bool),
     decide
   refine ⟨?_, ?_, schnorrGroups.cramerShoupGame5_false_eq_true _ _ _ _ _ _ _ _⟩
   · exact schnorrGroups.advantage_cramerShoupGame3_game4_le true (fun p => p.2) (fun p => p.2)
-      (fun _ => PMF.pure d23) testHash isSchnorrElem hmem adversary bit n Q₁ Q₂ 11
-      (by decide) hm hq1 hq2
+      (fun _ => PMF.pure d23) testHash isSchnorrElem SchnorrGroup.isElem_eq_true_iff adversary bit n
+      Q₁ Q₂ 11 (by decide) hm hq1 hq2
   · exact schnorrGroups.advantage_cramerShoupGame4_game5_le true (fun p => p.2) (fun p => p.2)
-      (fun _ => PMF.pure d23) testHash isSchnorrElem hmem adversary bit n 11
-      (by decide) hm
+      (fun _ => PMF.pure d23) testHash isSchnorrElem SchnorrGroup.isElem_eq_true_iff adversary bit n
+      11 (by decide) hm
 
 /-- Concrete `decodeCramerShoupSK` round-trip test. -/
 example :
-    decodeCramerShoupSK (encCramerShoupSK ((2, 3), ((4, 5), (6, 7)))) =
-      ((2, 3), ((4, 5), (6, 7))) := by
+    decodeCramerShoupSK (encCramerShoupSK ⟨2, 3, 4, 5, 6, 7⟩) = ⟨2, 3, 4, 5, 6, 7⟩ := by
   decide
 
 /-- Concrete `cramerShoupValid` acceptance on two valid subgroup elements of `d23` (`q = 11`). -/
@@ -286,18 +353,16 @@ challenge `(ct, ad)` pair (and decryption when the same ciphertext is queried wi
 associated data `ad' ≠ ad`). -/
 example :
     let pk := schnorrGroups.cramerShoupPublicKey d23 4 2 3 4 5 6 7
-    let pkWords :=
-      (schnorrGroups.encode d23 pk.1, schnorrGroups.encode d23 pk.2.1,
-        schnorrGroups.encode d23 pk.2.2.1, schnorrGroups.encode d23 pk.2.2.2)
+    let pkWords := pk.map (schnorrGroups.encode d23)
     let m := schnorrGroups.encode d23 ((5 : ℕ) • schnorrGroups.generator d23)
     let adCt := schnorrGroups.encodeCramerShoupEncrypt testHash d23 pkWords m [true] 8
     schnorrGroups.cramerShoupPhase2Reply false testHash isSchnorrElem d23
-      ((2, 3), ((4, 5), (6, 7))) [true] [] [true] = [] ∧
+      ⟨2, 3, 4, 5, 6, 7⟩ [true] [] [true] = [] ∧
     schnorrGroups.cramerShoupPhase2Reply true testHash isSchnorrElem d23
-      ((2, 3), ((4, 5), (6, 7))) adCt [true]
+      ⟨2, 3, 4, 5, 6, 7⟩ adCt [true]
       (encPair encBits encBits (adCt, [true])) = [] ∧
     schnorrGroups.cramerShoupPhase2Reply true testHash isSchnorrElem d23
-      ((2, 3), ((4, 5), (6, 7))) adCt [false]
+      ⟨2, 3, 4, 5, 6, 7⟩ adCt [false]
       (encPair encBits encBits (adCt, [true])) = encOption encBits (some m) := by
   decide
 
@@ -305,59 +370,45 @@ example :
 ciphertext on `d23`. -/
 example :
     let pk := schnorrGroups.cramerShoupPublicKey d23 4 2 3 4 5 6 7
-    let pkWords :=
-      (schnorrGroups.encode d23 pk.1, schnorrGroups.encode d23 pk.2.1,
-        schnorrGroups.encode d23 pk.2.2.1, schnorrGroups.encode d23 pk.2.2.2)
+    let pkWords := pk.map (schnorrGroups.encode d23)
     let m := schnorrGroups.encode d23 ((5 : ℕ) • schnorrGroups.generator d23)
     let ct := schnorrGroups.encodeCramerShoupEncrypt testHash d23 pkWords m [] 8
     schnorrGroups.cramerShoupPhase2Reply false testHash isSchnorrElem d23
-      ((2, 3), ((4, 5), (6, 7))) [true] [] ct = encOption encBits (some m) := by
+      ⟨2, 3, 4, 5, 6, 7⟩ [true] [] ct = encOption encBits (some m) := by
   decide
 
 /-- Uniform strict-PPT certificates for `cramerShoupADToDDHDistinguisher`,
-`cramerShoupADToCollisionFinder`, `cramerShoupToDDHDistinguisher`,
-`cramerShoupToCollisionFinder`, `cramerShoupKeyGenProb`, `cramerShoupEncryptProb`, and
-`cramerShoupDecryptOpt` on `schnorrGroups`. -/
+`cramerShoupADToCollisionFinder`, `cramerShoupToDDHDistinguisher`, and
+`cramerShoupToCollisionFinder` on `schnorrGroups`, and for the key-sampling DDH reduction
+`ddhSampleKey`. -/
 example {H : schnorrGroups.Desc × List Bool → List Bool}
     {isElem : schnorrGroups.Desc × List Bool → Bool}
-    {d : ℕ → schnorrGroups.Desc}
     {adAdversary : Encryption.WordADCCA2Adversary (List Bool)}
     {adversary : Encryption.WordCCA2Adversary}
+    {keyLen : ℕ → ℕ} {D : schnorrGroups.withKey.DDHDistinguisher}
     (hH : ComputableInPolyTime H (encPair schnorrGroups.encDesc encBits) encBits)
     (hisElem : ComputableInPolyTime isElem (encPair schnorrGroups.encDesc encBits) encBool)
-    (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc)
+    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) (hD : D.IsPPT)
     (hADA : adAdversary.IsPPT encBits)
     (hA : adversary.IsPPT) (bit : Bool) :
-    IsPPTOn schnorrGroups.encDDHInput encBool
-      (fun p =>
-        schnorrGroups.cramerShoupADToDDHDistinguisher encBits H isElem adAdversary bit p.1 p.2) ∧
+    (schnorrGroups.cramerShoupADToDDHDistinguisher encBits H isElem adAdversary bit).IsPPT ∧
     IsPPTOn (encPair encUnary schnorrGroups.encDesc) (encPair encBits encBits)
       (fun p =>
         schnorrGroups.cramerShoupADToCollisionFinder encBits H isElem adAdversary bit p.1 p.2) ∧
-    IsPPTOn schnorrGroups.encDDHInput encBool
-      (fun p => schnorrGroups.cramerShoupToDDHDistinguisher H isElem adversary bit p.1 p.2) ∧
+    (schnorrGroups.cramerShoupToDDHDistinguisher H isElem adversary bit).IsPPT ∧
     IsPPTOn (encPair encUnary schnorrGroups.encDesc) (encPair encBits encBits)
       (fun p => schnorrGroups.cramerShoupToCollisionFinder H isElem adversary bit p.1 p.2) ∧
-    IsPPTOn encUnary (encPair encBits encBits) (schnorrGroups.cramerShoupKeyGenProb d) ∧
-    IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
-      (fun p => schnorrGroups.cramerShoupEncryptProb H d p.1 p.2.1 p.2.2) ∧
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool =>
-        schnorrGroups.cramerShoupDecryptOpt H isElem d p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits encBits)) (encOption encBits) :=
-  ⟨schnorrGroups.isPPTOn_cramerShoupADToDDHDistinguisher hH hisElem hADA bit,
+    (schnorrGroups.ddhSampleKey keyLen D).IsPPT :=
+  ⟨schnorrGroups.isPPT_cramerShoupADToDDHDistinguisher hH hisElem hADA bit,
    schnorrGroups.isPPTOn_cramerShoupADToCollisionFinder hH hisElem hADA bit,
-   schnorrGroups.isPPTOn_cramerShoupToDDHDistinguisher hH hisElem hA bit,
+   schnorrGroups.isPPT_cramerShoupToDDHDistinguisher hH hisElem hA bit,
    schnorrGroups.isPPTOn_cramerShoupToCollisionFinder hH hisElem hA bit,
-   schnorrGroups.isPPTOn_cramerShoupKeyGenProb hd,
-   schnorrGroups.isPPTOn_cramerShoupEncryptProb hH hd,
-   schnorrGroups.computableInPolyTime_cramerShoupDecryptOpt hH hisElem hd⟩
+   isPPT_ddhSampleKey hkeyLen hD⟩
 
-/-- Concrete instantiation of Theorem 12.9 / Exercise 12.27 with associated data
-(`advantage_cramerShoupADGroupCCA2Game_le`) on `schnorrGroups` at `d23` (`q = 11`). -/
-example (hmem : ∀ (d : schnorrGroups.Desc) (x : List Bool),
-      isSchnorrElem (d, x) = true ↔ x ∈ Set.range (schnorrGroups.encode d))
-    (adversary : Encryption.WordADCCA2Adversary (List Bool)) (Q₁ Q₂ : ℕ → ℕ)
+/-- Concrete instantiation of the ideal-sampling step toward Theorem 12.9 / Exercise 12.27 with
+associated data (`advantage_cramerShoupADGroupCCA2Game_le_ideal`) on `schnorrGroups` at `d23`
+(`q = 11`); not the cited result. -/
+example (adversary : Encryption.WordADCCA2Adversary (List Bool)) (Q₁ Q₂ : ℕ → ℕ)
     (hQ : adversary.IsQueryBounded Q₁ Q₂) (n : ℕ) :
     Game.advantage
       (schnorrGroups.cramerShoupADGroupCCA2Game encBits (fun _ => PMF.pure d23) testHash
@@ -368,24 +419,24 @@ example (hmem : ∀ (d : schnorrGroups.Desc) (x : List Bool),
         (schnorrGroups.ddhRealGame (fun _ => PMF.pure d23)
           (schnorrGroups.cramerShoupADToDDHDistinguisher encBits testHash isSchnorrElem
             adversary false) n)
-        (schnorrGroups.ddhIdealGame (fun _ => PMF.pure d23)
+        (schnorrGroups.ddhRandomGame (fun _ => PMF.pure d23)
           (schnorrGroups.cramerShoupADToDDHDistinguisher encBits testHash isSchnorrElem
             adversary false) n) +
       Game.advantage
         (schnorrGroups.ddhRealGame (fun _ => PMF.pure d23)
           (schnorrGroups.cramerShoupADToDDHDistinguisher encBits testHash isSchnorrElem
             adversary true) n)
-        (schnorrGroups.ddhIdealGame (fun _ => PMF.pure d23)
+        (schnorrGroups.ddhRandomGame (fun _ => PMF.pure d23)
           (schnorrGroups.cramerShoupADToDDHDistinguisher encBits testHash isSchnorrElem
             adversary true) n) +
       Game.succProbability
         (collisionGameFor (fun _ => PMF.pure d23) (schnorrGroups.cramerShoupHashMod testHash)
-          (fun _ _ _ => true)
+          (fun _ => schnorrGroups.isCramerShoupHashInput true isSchnorrElem)
           (schnorrGroups.cramerShoupADToCollisionFinder encBits testHash isSchnorrElem
             adversary false) n) +
       Game.succProbability
         (collisionGameFor (fun _ => PMF.pure d23) (schnorrGroups.cramerShoupHashMod testHash)
-          (fun _ _ _ => true)
+          (fun _ => schnorrGroups.isCramerShoupHashInput true isSchnorrElem)
           (schnorrGroups.cramerShoupADToCollisionFinder encBits testHash isSchnorrElem
             adversary true) n) +
       ((2 * Q₁ n + 2 * Q₂ n + 2 : ℕ) : ℝ≥0) / (11 : ℕ) +
@@ -395,14 +446,13 @@ example (hmem : ∀ (d : schnorrGroups.Desc) (x : List Bool),
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
     subst hd
     decide
-  exact schnorrGroups.advantage_cramerShoupADGroupCCA2Game_le encBits (fun _ => PMF.pure d23)
-    testHash isSchnorrElem hmem adversary Q₁ Q₂ hQ n 11 (by decide) hm
+  exact schnorrGroups.advantage_cramerShoupADGroupCCA2Game_le_ideal encBits (fun _ => PMF.pure d23)
+    testHash isSchnorrElem SchnorrGroup.isElem_eq_true_iff adversary Q₁ Q₂ hQ n 11 (by decide) hm
 
-/-- Concrete instantiation of Theorem 12.9 / Exercise 12.27
-(`advantage_cramerShoupGroupCCA2Game_le`) on `schnorrGroups` at `d23` (`q = 11`). -/
-example (hmem : ∀ (d : schnorrGroups.Desc) (x : List Bool),
-      isSchnorrElem (d, x) = true ↔ x ∈ Set.range (schnorrGroups.encode d))
-    (adversary : Encryption.WordCCA2Adversary) (Q₁ Q₂ : ℕ → ℕ)
+/-- Concrete instantiation of the ideal-sampling step toward Theorem 12.9 / Exercise 12.27
+(`advantage_cramerShoupGroupCCA2Game_le_ideal`) on `schnorrGroups` at `d23` (`q = 11`); not the
+cited result. -/
+example (adversary : Encryption.WordCCA2Adversary) (Q₁ Q₂ : ℕ → ℕ)
     (hQ : adversary.IsQueryBounded Q₁ Q₂) (n : ℕ) :
     Game.advantage
       (schnorrGroups.cramerShoupGroupCCA2Game (fun _ => PMF.pure d23) testHash isSchnorrElem
@@ -412,20 +462,20 @@ example (hmem : ∀ (d : schnorrGroups.Desc) (x : List Bool),
       Game.advantage
         (schnorrGroups.ddhRealGame (fun _ => PMF.pure d23)
           (schnorrGroups.cramerShoupToDDHDistinguisher testHash isSchnorrElem adversary false) n)
-        (schnorrGroups.ddhIdealGame (fun _ => PMF.pure d23)
+        (schnorrGroups.ddhRandomGame (fun _ => PMF.pure d23)
           (schnorrGroups.cramerShoupToDDHDistinguisher testHash isSchnorrElem adversary false) n) +
       Game.advantage
         (schnorrGroups.ddhRealGame (fun _ => PMF.pure d23)
           (schnorrGroups.cramerShoupToDDHDistinguisher testHash isSchnorrElem adversary true) n)
-        (schnorrGroups.ddhIdealGame (fun _ => PMF.pure d23)
+        (schnorrGroups.ddhRandomGame (fun _ => PMF.pure d23)
           (schnorrGroups.cramerShoupToDDHDistinguisher testHash isSchnorrElem adversary true) n) +
       Game.succProbability
         (collisionGameFor (fun _ => PMF.pure d23) (schnorrGroups.cramerShoupHashMod testHash)
-          (fun _ _ _ => true)
+          (fun _ => schnorrGroups.isCramerShoupHashInput false isSchnorrElem)
           (schnorrGroups.cramerShoupToCollisionFinder testHash isSchnorrElem adversary false) n) +
       Game.succProbability
         (collisionGameFor (fun _ => PMF.pure d23) (schnorrGroups.cramerShoupHashMod testHash)
-          (fun _ _ _ => true)
+          (fun _ => schnorrGroups.isCramerShoupHashInput false isSchnorrElem)
           (schnorrGroups.cramerShoupToCollisionFinder testHash isSchnorrElem adversary true) n) +
       ((2 * Q₁ n + 2 * Q₂ n + 2 : ℕ) : ℝ≥0) / (11 : ℕ) +
       42 / 2 ^ n := by
@@ -434,37 +484,101 @@ example (hmem : ∀ (d : schnorrGroups.Desc) (x : List Bool),
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
     subst hd
     decide
-  exact schnorrGroups.advantage_cramerShoupGroupCCA2Game_le (fun _ => PMF.pure d23)
-    testHash isSchnorrElem hmem adversary Q₁ Q₂ hQ n 11 (by decide) hm
+  exact schnorrGroups.advantage_cramerShoupGroupCCA2Game_le_ideal (fun _ => PMF.pure d23)
+    testHash isSchnorrElem SchnorrGroup.isElem_eq_true_iff adversary Q₁ Q₂ hQ n 11 (by decide) hm
+
+/-- Conditional API client over `schnorrDecodableGroups` (`INDCCA2ADOn` with associated data in
+`{0,1}*`, `INDCCA2On` without associated data, `INDCCA2MultiOn`, and `INDCCA2InterleavedOn`) without
+supplying an external `isElem`, `hisElem`, or `hmem` parameter. -/
+example
+    {H : schnorrDecodableGroups.withKey.Desc × List Bool → List Bool}
+    {d : ℕ → schnorrDecodableGroups.Desc} {keyLen : ℕ → ℕ}
+    (hH : ComputableInPolyTime H (encPair schnorrDecodableGroups.withKey.encDesc encBits) encBits)
+    (hd : ComputableInPolyTime d encUnary schnorrDecodableGroups.encDesc)
+    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
+    (hDDH : schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
+    (hCRAD : CollisionResistantForOn schnorrDecodableGroups.withKey.encDesc
+      (schnorrDecodableGroups.withKeySetup (fun n => PMF.pure (d n)) keyLen)
+      (schnorrDecodableGroups.withKey.cramerShoupHashMod H)
+      (fun _ => schnorrDecodableGroups.withKey.isCramerShoupHashInput true
+        (schnorrDecodableGroups.isElemWithKey schnorrDecodableGroups.isElem)))
+    (hCR : CollisionResistantForOn schnorrDecodableGroups.withKey.encDesc
+      (schnorrDecodableGroups.withKeySetup (fun n => PMF.pure (d n)) keyLen)
+      (schnorrDecodableGroups.withKey.cramerShoupHashMod H)
+      (fun _ => schnorrDecodableGroups.withKey.isCramerShoupHashInput false
+        (schnorrDecodableGroups.isElemWithKey schnorrDecodableGroups.isElem)))
+    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ schnorrDecodableGroups.order (d n))
+    (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
+    INDCCA2ADOn (schnorrDecodableGroups.cramerShoupValid d) encBits encBits encBits
+      (schnorrDecodableGroups.cramerShoupKeyGenProb d keyLen)
+      (schnorrDecodableGroups.cramerShoupADEncryptProb encBits H d)
+      (schnorrDecodableGroups.cramerShoupADDecryptOpt H d) ∧
+    INDCCA2On (schnorrDecodableGroups.cramerShoupValid d) encBits encBits
+      (schnorrDecodableGroups.cramerShoupKeyGenProb d keyLen)
+      (schnorrDecodableGroups.cramerShoupEncryptProb H d)
+      (schnorrDecodableGroups.cramerShoupDecryptOpt H d) ∧
+    INDCCA2MultiOn (schnorrDecodableGroups.cramerShoupValid d) encBits encBits
+      (schnorrDecodableGroups.cramerShoupKeyGenProb d keyLen)
+      (schnorrDecodableGroups.cramerShoupEncryptProb H d)
+      (schnorrDecodableGroups.cramerShoupDecryptOpt H d) ∧
+    INDCCA2InterleavedOn (schnorrDecodableGroups.cramerShoupValid d) encBits encBits
+      (schnorrDecodableGroups.cramerShoupKeyGenProb d keyLen)
+      (schnorrDecodableGroups.cramerShoupEncryptProb H d)
+      (schnorrDecodableGroups.cramerShoupDecryptOpt H d) :=
+  ⟨DecodablePrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD hH hd hkeyLen hDDH hCRAD
+     hm0 hm hinv,
+   DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup hH hd hkeyLen hDDH hCR hm0 hm hinv,
+   DecodablePrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup hH hd hkeyLen hDDH hCR hm0 hm hinv,
+   DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup hH hd hkeyLen hDDH hCR hm0 hm
+     hinv⟩
 
 /-- Conditional API client over a parameterized group family (both `INDCCA2ADOn` with associated
-data and `INDCCA2On` without associated data). This does not assert DDH security for the fixed
-finite fixture `d23`; the group-order lower bound must grow with the parameter. -/
-example {AD : Type} (encAD : AD ↪ List Bool)
-    {H : schnorrGroups.Desc × List Bool → List Bool}
+data in `{0,1}*` and `INDCCA2On` without associated data). Key generation draws a uniform
+`keyLen n`-bit hash key; the hash premises are collision resistance of the keyed family under
+`withKeySetup` on its well-formed inputs, with and without associated data. This does not assert
+DDH security for the fixed finite fixture `d23`; the group-order lower bound must grow with the
+parameter. -/
+example
+    {H : schnorrGroups.withKey.Desc × List Bool → List Bool}
     {isElem : schnorrGroups.Desc × List Bool → Bool}
-    {d : ℕ → schnorrGroups.Desc}
-    (hH : ComputableInPolyTime H (encPair schnorrGroups.encDesc encBits) encBits)
+    {d : ℕ → schnorrGroups.Desc} {keyLen : ℕ → ℕ}
+    (hH : ComputableInPolyTime H (encPair schnorrGroups.withKey.encDesc encBits) encBits)
     (hisElem : ComputableInPolyTime isElem (encPair schnorrGroups.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc)
+    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (schnorrGroups.encode d))
     (hDDH : schnorrGroups.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantFor schnorrGroups.encDesc (fun n => PMF.pure (d n))
-      (schnorrGroups.cramerShoupHashMod H))
+    (hCRAD : CollisionResistantForOn schnorrGroups.withKey.encDesc
+      (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) keyLen)
+      (schnorrGroups.withKey.cramerShoupHashMod H)
+      (fun _ => schnorrGroups.withKey.isCramerShoupHashInput true
+        (schnorrGroups.isElemWithKey isElem)))
+    (hCR : CollisionResistantForOn schnorrGroups.withKey.encDesc
+      (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) keyLen)
+      (schnorrGroups.withKey.cramerShoupHashMod H)
+      (fun _ => schnorrGroups.withKey.isCramerShoupHashInput false
+        (schnorrGroups.isElemWithKey isElem)))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ schnorrGroups.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
-    INDCCA2ADOn (schnorrGroups.cramerShoupValid isElem d) encBits encAD encBits
-      (schnorrGroups.cramerShoupKeyGenProb d) (schnorrGroups.cramerShoupADEncryptProb encAD H d)
+    INDCCA2ADOn (schnorrGroups.cramerShoupValid isElem d) encBits encBits encBits
+      (schnorrGroups.cramerShoupKeyGenProb d keyLen)
+      (schnorrGroups.cramerShoupADEncryptProb encBits H d)
       (schnorrGroups.cramerShoupADDecryptOpt H isElem d) ∧
     INDCCA2On (schnorrGroups.cramerShoupValid isElem d) encBits encBits
-      (schnorrGroups.cramerShoupKeyGenProb d) (schnorrGroups.cramerShoupEncryptProb H d)
+      (schnorrGroups.cramerShoupKeyGenProb d keyLen) (schnorrGroups.cramerShoupEncryptProb H d)
       (schnorrGroups.cramerShoupDecryptOpt H isElem d) ∧
     INDCCA2MultiOn (schnorrGroups.cramerShoupValid isElem d) encBits encBits
-      (schnorrGroups.cramerShoupKeyGenProb d) (schnorrGroups.cramerShoupEncryptProb H d)
+      (schnorrGroups.cramerShoupKeyGenProb d keyLen) (schnorrGroups.cramerShoupEncryptProb H d)
       (schnorrGroups.cramerShoupDecryptOpt H isElem d) :=
-  ⟨hDDH.indcca2ADOn_cramerShoup encAD hH hisElem hd hmem hCR hm0 hm hinv,
-   hDDH.indcca2On_cramerShoup hH hisElem hd hmem hCR hm0 hm hinv,
-   hDDH.indcca2MultiOn_cramerShoup hH hisElem hd hmem hCR hm0 hm hinv⟩
+  ⟨hDDH.indcca2ADOn_cramerShoup_bitStringAD hH hisElem hd hkeyLen hmem hCRAD hm0 hm hinv,
+   hDDH.indcca2On_cramerShoup hH hisElem hd hkeyLen hmem hCR hm0 hm hinv,
+   hDDH.indcca2MultiOn_cramerShoup hH hisElem hd hkeyLen hmem hCR hm0 hm hinv⟩
+
+/-- DDH for a fixed group family gives DDH for the same groups with a uniform `n`-bit key
+attached (`DDH.withKey`). -/
+example {d : ℕ → schnorrGroups.Desc} (hDDH : schnorrGroups.DDH (fun n => PMF.pure (d n))) :
+    schnorrGroups.withKey.DDH (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) id) :=
+  hDDH.withKey (ComputableInPolyTime.id' (encIn := encUnary))
 
 -- A fixed nonzero inverse-order bound cannot supply the asymptotic security premise.
 example : ¬ Negligible (fun _ : ℕ => (1 / 11 : ℝ≥0)) :=

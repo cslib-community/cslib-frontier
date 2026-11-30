@@ -6,7 +6,9 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.GameTheory.Mechanism.Knapsack
 import CslibFrontier.GameTheory.Mechanism.VCG
+import CslibFrontier.GameTheory.Mechanism.VCGLimits
 import CslibFrontier.GameTheory.Mechanism.Vickrey
+import CslibFrontier.GameTheory.Mechanism.VickreyVCG
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
@@ -15,7 +17,8 @@ import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
 Concrete Vickrey auctions (a strict winner and a tie), a non-monotone rule that is not
 implementable, Myerson's payments for a continuous (linear) allocation rule, VCG payments in a
-two-agent public project, knapsack feasibility, and nonvacuity of the existence theorems.
+two-agent public project, VCG on single-item outcomes as the Vickrey auction, knapsack feasibility,
+and nonvacuity of the existence theorems.
 -/
 
 namespace CslibFrontierTests.GameTheory.MechanismDesign
@@ -30,7 +33,7 @@ open SingleParameter.Vickrey
 
 /-- On bids `(3, 5, 4)` bidder `1` wins, pays the second-highest bid `4`, and the others pay
 nothing. -/
-example :
+theorem vickrey_three_bids :
     Wins ![(3 : ℝ), 5, 4] 1 ∧ mechanism.payment ![(3 : ℝ), 5, 4] 1 = 4 ∧
       mechanism.payment ![(3 : ℝ), 5, 4] 0 = 0 ∧ mechanism.payment ![(3 : ℝ), 5, 4] 2 = 0 := by
   have hw : Wins ![(3 : ℝ), 5, 4] 1 := by
@@ -170,6 +173,76 @@ outcomes. -/
 example : ∃ M : Mechanism (Fin 3) (Fin 3), M.IsDSIC ∧ Mechanism.IsWelfareMaximizing M.outcome ∧
     M.IsIR ∧ ∀ b i, 0 ≤ M.payment b i :=
   Mechanism.exists_isDSIC_isWelfareMaximizing
+
+/-- **Failure of VCG revenue monotonicity** (checked witness): there exist welfare-maximizing
+two- and three-bidder VCG mechanisms on two items whose total revenue drops from `2` to `0` when a
+third bidder with a nonnegative, normalized, monotone valuation is added. -/
+example : ∃ (f₂ : (Fin 2 → (Fin 2 → Option (Fin 2)) → ℝ) → Fin 2 → Option (Fin 2))
+    (f₃ : (Fin 3 → (Fin 2 → Option (Fin 3)) → ℝ) → Fin 2 → Option (Fin 3)),
+    Mechanism.IsWelfareMaximizing f₂ ∧ Mechanism.IsWelfareMaximizing f₃ ∧
+      ∑ i : Fin 2, (Mechanism.vcg f₂).payment Mechanism.revMonoVal2 i = 2 ∧
+      ∑ i : Fin 3, (Mechanism.vcg f₃).payment Mechanism.revMonoVal3 i = 0 ∧
+      ∑ i : Fin 3, (Mechanism.vcg f₃).payment Mechanism.revMonoVal3 i <
+        ∑ i : Fin 2, (Mechanism.vcg f₂).payment Mechanism.revMonoVal2 i := by
+  obtain ⟨f₂, hf₂⟩ := Mechanism.exists_isWelfareMaximizing
+    (ι := Fin 2) (Ω := Fin 2 → Option (Fin 2))
+  obtain ⟨f₃, hf₃⟩ := Mechanism.exists_isWelfareMaximizing
+    (ι := Fin 3) (Ω := Fin 2 → Option (Fin 3))
+  exact ⟨f₂, f₃, hf₂, hf₃, Mechanism.vcg_revenue_revMonoVal2 hf₂,
+    Mechanism.vcg_revenue_revMonoVal3 hf₃, Mechanism.vcg_not_revenue_monotone hf₂ hf₃⟩
+
+/-- **Vulnerability of VCG to bidder collusion** (checked witness): there exists a
+welfare-maximizing VCG mechanism on two items where losing bidders `1` and `2` jointly overbidding
+strictly increase both of their true utilities (`0 → 1`) and drop seller revenue (`2 → 0`). -/
+example : ∃ f : (Fin 3 → (Fin 2 → Option (Fin 3)) → ℝ) → Fin 2 → Option (Fin 3),
+    Mechanism.IsWelfareMaximizing f ∧
+      Mechanism.collusionReport 0 = Mechanism.collusionTrueVal 0 ∧
+      (Mechanism.vcg f).utility 1 (Mechanism.collusionTrueVal 1) Mechanism.collusionTrueVal = 0 ∧
+      (Mechanism.vcg f).utility 1 (Mechanism.collusionTrueVal 1) Mechanism.collusionReport = 1 ∧
+      (Mechanism.vcg f).utility 2 (Mechanism.collusionTrueVal 2) Mechanism.collusionTrueVal = 0 ∧
+      (Mechanism.vcg f).utility 2 (Mechanism.collusionTrueVal 2) Mechanism.collusionReport = 1 ∧
+      ∑ i : Fin 3, (Mechanism.vcg f).payment Mechanism.collusionTrueVal i = 2 ∧
+      ∑ i : Fin 3, (Mechanism.vcg f).payment Mechanism.collusionReport i = 0 := by
+  obtain ⟨f, hf⟩ := Mechanism.exists_isWelfareMaximizing
+    (ι := Fin 3) (Ω := Fin 2 → Option (Fin 3))
+  obtain ⟨ht1, ht2, htrev⟩ := Mechanism.vcg_collusion_truthful hf
+  obtain ⟨hr1, hr2, hrrev⟩ := Mechanism.vcg_collusion_report hf
+  exact ⟨f, hf, rfl, ht1, hr1, ht2, hr2, htrev, hrrev⟩
+
+/-! ### VCG on single-item outcomes is the Vickrey auction -/
+
+section VickreyVCG
+
+open SingleParameter.Vickrey
+
+/-- Run on linear valuations, VCG on single-item outcomes is a DSIC and individually rational
+single-parameter mechanism, whatever its welfare-maximizing rule. -/
+example {f : (Fin 3 → Option (Fin 3) → ℝ) → Option (Fin 3)}
+    (hf : Mechanism.IsWelfareMaximizing f) :
+    ((Mechanism.vcg f).toSingleParameter singleItem).IsDSIC ∧
+      ((Mechanism.vcg f).toSingleParameter singleItem).IsIR :=
+  ⟨(Mechanism.vcg_isDSIC hf).toSingleParameter _,
+    (Mechanism.vcg_isIR hf).toSingleParameter singleItem_nonneg⟩
+
+/-- With Vickrey's tie-breaking, VCG charges bidder `1` the second price `4` on bids `(3, 5, 4)`,
+as the Vickrey auction does (`vickrey_three_bids`). -/
+example : ∃ f : (Fin 3 → Option (Fin 3) → ℝ) → Option (Fin 3), Mechanism.IsWelfareMaximizing f ∧
+    ((Mechanism.vcg f).toSingleParameter singleItem).payment ![(3 : ℝ), 5, 4] 1 = 4 := by
+  obtain ⟨f, hf, h⟩ := exists_vcg_toSingleParameter_eq (ι := Fin 3)
+  refine ⟨f, hf, ?_⟩
+  rw [(h _ fun i => by fin_cases i <;> norm_num).2]
+  exact vickrey_three_bids.2.1
+
+/-- On bids `(3, 5, 4)` the Vickrey outcome gives the item to bidder `1`. -/
+example : winner ![(3 : ℝ), 5, 4] = some 1 :=
+  winner_eq_some vickrey_three_bids.1
+
+/-- A single-parameter mechanism is its general form on linear valuations of allocation
+vectors. -/
+example : (mechanism (ι := Fin 3)).toMechanism.toSingleParameter id = mechanism :=
+  Mechanism.toSingleParameter_toMechanism _
+
+end VickreyVCG
 
 /-! ### Knapsack auctions -/
 

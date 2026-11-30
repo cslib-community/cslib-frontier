@@ -304,22 +304,22 @@ theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] 
   let sides : SolvableRectangle R D → Set X × Set Y := fun r => (r.alice, r.bob)
   let I := Set.range sides
   have : Fintype I := Fintype.ofFinite I
-  let rep : I → SolvableRectangle R D := fun i => i.2.choose
-  have hrep (i : I) : sides (rep i) = i.1 := i.2.choose_spec
+  let rep : I → SolvableRectangle R D := fun i => i.property.choose
+  have hrep (i : I) : sides (rep i) = i.val := i.property.choose_spec
   let Λ' : PMF I := Λ.map fun r => ⟨sides r, r, rfl⟩
   let w : I → ℝ := fun i => (Λ' i).toReal
   -- The weight of the leaves outside `{i | P (sides i)}` is one minus the covered mass.
   have hmiss (P : Set X × Set Y → Prop) [DecidablePred P] :
-      ∑ i with ¬ P i.1, w i = 1 - (Λ.toOuterMeasure {r | P (sides r)}).toReal := by
-    have hc := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl Λ' {i | P i.1}
+      ∑ i with ¬ P i.val, w i = 1 - (Λ.toOuterMeasure {r | P (sides r)}).toReal := by
+    have hc := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl Λ' {i | P i.val}
     rw [PMF.toOuterMeasure_map_apply] at hc
-    have hsum : (Λ'.toOuterMeasure {i | P i.1}ᶜ).toReal = ∑ i with ¬ P i.1, w i := by
+    have hsum : (Λ'.toOuterMeasure {i | P i.val}ᶜ).toReal = ∑ i with ¬ P i.val, w i := by
       rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_filter]
       exact Finset.sum_congr rfl fun i _ => by unfold w; split_ifs <;> simp_all
     rw [← hsum]
     exact eq_sub_of_add_eq' hc
-  let a : X → I → Bool := fun x i => decide (x ∈ i.1.1)
-  let b : Y → I → Bool := fun y i => decide (y ∉ i.1.2)
+  let a : X → I → Bool := fun x i => decide (x ∈ i.val.fst)
+  let b : Y → I → Bool := fun y i => decide (y ∉ i.val.snd)
   let val : X ⊕ Y → I → Bool := Sum.elim a b
   let f : X ⊕ Y → Bool := Sum.elim (fun _ => true) (fun _ => false)
   set m₁ := 3 * Nat.clog 2 (k ^ 2)
@@ -353,8 +353,9 @@ theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] 
       R x y ((rep i).protocol.run x y) := by
     simp only [a, b, decide_eq_true_eq, decide_eq_false_iff_not, not_not] at hx hy
     have h := hrep i
-    exact (rep i).solves x (by rw [show (rep i).alice = i.1.1 from congrArg Prod.fst h]; exact hx)
-      y (by rw [show (rep i).bob = i.1.2 from congrArg Prod.snd h]; exact hy)
+    have ha : (rep i).alice = i.val.fst := congrArg Prod.fst h
+    have hb : (rep i).bob = i.val.snd := congrArg Prod.snd h
+    exact (rep i).solves x (ha.symm ▸ hx) y (hb.symm ▸ hy)
   let inner : (Fin (3 ^ (m₁ + 1)) → I) → Protocol X Y Z := walk (fun i => (rep i).protocol) a b
     (m₁ + 1)
   refine ⟨walk inner (fun x U => majTree (m₁ + 1) (a x ∘ U))

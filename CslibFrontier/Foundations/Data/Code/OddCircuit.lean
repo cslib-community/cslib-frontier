@@ -103,24 +103,23 @@ subset is a circuit: removing a nonempty zero-sum proper subset would leave a sm
 theorem exists_isZeroSumCircuit_odd {T : Finset G} (hT : ∑ x ∈ T, x = 0) (hodd : Odd #T) :
     ∃ S ⊆ T, IsZeroSumCircuit S ∧ Odd #S := by
   classical
-  induction hn : #T using Nat.strong_induction_on generalizing T with
-  | _ n ih =>
-    subst hn
-    by_cases hc : ∀ U ⊂ T, U.Nonempty → ∑ x ∈ U, x ≠ 0
-    · exact ⟨T, Subset.rfl, ⟨card_pos.1 hodd.pos, hT, hc⟩, hodd⟩
-    push Not at hc
-    obtain ⟨U, hUT, hU, hU0⟩ := hc
-    rcases Nat.even_or_odd #U with heven | hUodd
-    · -- The complement of an even zero-sum subset is a smaller odd zero-sum subset.
-      have hsub : T \ U ⊂ T := sdiff_ssubset hUT.subset hU
-      have hsum : ∑ x ∈ T \ U, x = 0 := by rw [sum_sdiff_eq_sub hUT.subset, hT, hU0, sub_zero]
-      have hcard : Odd #(T \ U) := by
-        rw [card_sdiff_of_subset hUT.subset]
-        exact Nat.Odd.sub_even (card_le_card hUT.subset) hodd heven
-      obtain ⟨S, hS, hSc, hSodd⟩ := ih _ (card_lt_card hsub) hsum hcard rfl
-      exact ⟨S, hS.trans hsub.subset, hSc, hSodd⟩
-    · obtain ⟨S, hS, hSc, hSodd⟩ := ih _ (card_lt_card hUT) hU0 hUodd rfl
-      exact ⟨S, hS.trans hUT.subset, hSc, hSodd⟩
+  induction T using (_root_.measure Finset.card).wf.induction
+  rename_i T ih
+  by_cases hc : ∀ U ⊂ T, U.Nonempty → ∑ x ∈ U, x ≠ 0
+  · exact ⟨T, Subset.rfl, ⟨card_pos.1 hodd.pos, hT, hc⟩, hodd⟩
+  push Not at hc
+  obtain ⟨U, hUT, hU, hU0⟩ := hc
+  rcases Nat.even_or_odd #U with heven | hUodd
+  · -- The complement of an even zero-sum subset is a smaller odd zero-sum subset.
+    have hsub : T \ U ⊂ T := sdiff_ssubset hUT.subset hU
+    have hsum : ∑ x ∈ T \ U, x = 0 := by rw [sum_sdiff_eq_sub hUT.subset, hT, hU0, sub_zero]
+    have hcard : Odd #(T \ U) := by
+      rw [card_sdiff_of_subset hUT.subset]
+      exact Nat.Odd.sub_even (card_le_card hUT.subset) hodd heven
+    obtain ⟨S, hS, hSc, hSodd⟩ := ih _ (card_lt_card hsub) hsum hcard
+    exact ⟨S, hS.trans hsub.subset, hSc, hSodd⟩
+  · obtain ⟨S, hS, hSc, hSodd⟩ := ih _ (card_lt_card hUT) hU0 hUodd
+    exact ⟨S, hS.trans hUT.subset, hSc, hSodd⟩
 
 end Circuit
 
@@ -202,7 +201,7 @@ theorem exists_dotProduct_eq_one_of_even {K : Finset (ι → ZMod 2)}
       simpa [comb, Fintype.linearCombination_apply] using ha i
     rw [sum_zmodTwo_smul_eq_sum_filter] at hsum
     have heven := hK ((univ.filter fun x : K => a x ≠ 0).map (Function.Embedding.subtype _))
-      (by intro y hy; obtain ⟨x, -, rfl⟩ := mem_map.1 hy; exact x.2)
+      (by intro y hy; obtain ⟨x, -, rfl⟩ := mem_map.1 hy; exact x.property)
       (by rwa [sum_map])
     rw [card_map] at heven
     simp only [LinearMap.mem_ker, ones, Fintype.linearCombination_apply, smul_eq_mul, mul_one]
@@ -212,24 +211,6 @@ theorem exists_dotProduct_eq_one_of_even {K : Finset (ι → ZMod 2)}
   refine ⟨c, fun x hx => ?_⟩
   have := LinearMap.congr_fun hc (Pi.single ⟨x, hx⟩ 1)
   simpa [L, comb, ones, Fintype.linearCombination_apply_single, dotProduct] using this
-
-/-- The matrices with `m` rows that kill every vector of `S` are the tuples of rows orthogonal
-to `S`. -/
-theorem card_filter_forall_mulVec_eq_zero (S : Finset (ι → ZMod 2)) (m : ℕ) :
-    #{M : Matrix (Fin m) ι (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} =
-      #{r : ι → ZMod 2 | ∀ x ∈ S, r ⬝ᵥ x = 0} ^ m := by
-  classical
-  rw [← Fintype.card_piFinset_const]
-  congr 1
-  ext M
-  simp only [mem_filter, mem_univ, true_and]
-  constructor
-  · intro h
-    exact Fintype.mem_piFinset.2 fun i =>
-      mem_filter.2 ⟨mem_univ _, fun x hx => congr_fun (h x hx) i⟩
-  · intro h x hx
-    ext i
-    exact (mem_filter.1 (Fintype.mem_piFinset.1 h i)).2 x hx
 
 /-- **Few matrices kill a circuit** [Saglam2027, Section 2]. At most a `2 ^ (-m (|S| - 1))`
 fraction of the matrices with `m` rows over `𝔽₂` kill every vector of a zero-sum circuit `S`. -/
@@ -244,14 +225,14 @@ theorem card_filter_forall_mulVec_eq_zero_mul_le {S : Finset (ι → ZMod 2)} (h
     congr 1
     ext r
     simp only [mem_filter, mem_univ, true_and, funext_iff, Pi.zero_apply]
-    exact ⟨fun h x => by simpa [B, mulVec, dotProduct_comm] using h x x.2,
+    exact ⟨fun h x => by simpa [B, mulVec, dotProduct_comm] using h x x.property,
       fun h x hx => by simpa [B, mulVec, dotProduct_comm] using h ⟨x, hx⟩⟩
   have hrank :
       B.rank = Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (↑S : Set (ι → ZMod 2))) := by
     have hrange : Set.range B.row = (↑S : Set (ι → ZMod 2)) := by
       ext x
-      exact ⟨fun ⟨y, hy⟩ => hy ▸ y.2, fun hx => ⟨⟨x, hx⟩, rfl⟩⟩
-    rw [rank_eq_finrank_span_row, hrange]
+      exact ⟨fun ⟨y, hy⟩ => hy ▸ y.property, fun hx => ⟨⟨x, hx⟩, rfl⟩⟩
+    rw [← finrank_span_range_row, hrange]
   have hker := card_ker_mul_two_pow_rank B
   rw [hrank, ← hrows] at hker
   have hle := card_sub_one_le_finrank_span hS

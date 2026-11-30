@@ -54,7 +54,8 @@ runs within time `C 2 ^ (D k) (L + 1) ^ (D k + D)`. Closing `XP` under fpt-reduc
 ## Main definitions
 
 * `Cslib.Complexity.WP`: the library's reduction-closure convention for `W[P]`.
-* `Cslib.Complexity.WPHard`: `W[P]`-hardness under fpt-reductions.
+* `Cslib.Complexity.WPHard`: `W[P]`-hardness under fpt-reductions, the instance `FPTHard WP` of
+  `Cslib.Complexity.FPTHard`.
 
 ## Main results
 
@@ -92,10 +93,10 @@ equivalence with the effective literature class is not claimed. -/
   {A | FPTReducible enc encWeightedCircuitSAT κ WeightedCircuitSATInstance.weight
     A WeightedCircuitSAT}
 
-/-- **`W[P]`-hardness**: every problem of `W[P]` fpt-reduces to `B`. -/
-@[expose] def WPHard {β : Type} (enc : β ↪ List Bool) (κ : β → ℕ) (B : Set β) : Prop :=
-  ∀ ⦃α : Type⦄ (encA : α ↪ List Bool) (κA : α → ℕ) (A : Set α), A ∈ WP encA κA →
-    FPTReducible encA enc κA κ A B
+/-- **`W[P]`-hardness**: every problem of `W[P]` fpt-reduces to `B`. The general lemmas, such as
+`FPTHard.trans` and `FPTHard.subset_FPT`, apply through dot notation. -/
+abbrev WPHard {β : Type} (enc : β ↪ List Bool) (κ : β → ℕ) (B : Set β) : Prop :=
+  FPTHard @WP enc κ B
 
 section WPBasic
 
@@ -150,19 +151,9 @@ theorem WeightedCircuitSAT_wPHard :
     WPHard encWeightedCircuitSAT WeightedCircuitSATInstance.weight WeightedCircuitSAT :=
   wPHard_iff.2 (FPTReducible.refl _ _ _)
 
-/-- `W[P]`-hardness transfers along fpt-reductions. -/
-theorem WPHard.fptReducible (hB : WPHard encB κB B) (h : FPTReducible encB encA κB κA B A) :
-    WPHard encA κA A :=
-  fun _ _ _ _ hC => (hB _ _ _ hC).trans h
-
 /-- Every `W[P]`-hard problem is `W[t]`-hard for every `t`. -/
 theorem WPHard.wHard (hB : WPHard encB κB B) (t : ℕ) : WHard t encB κB B :=
-  fun _ _ _ _ hC => hB _ _ _ (W_subset_WP t hC)
-
-/-- **A `W[P]`-hard problem in `FPT` puts `W[P]` in `FPT`.** -/
-theorem WPHard.subset_FPT (hB : WPHard encB κB B) (hFPT : B ∈ FPT encB κB) :
-    WP encA κA ⊆ FPT encA κA :=
-  fun _ hA => (hB _ _ _ hA).mem_FPT hFPT
+  hB.mono fun _ _ => W_subset_WP t
 
 /-- **`W[P] = FPT` iff `WeightedCircuitSAT ∈ FPT`.** -/
 theorem WP_eq_FPT_iff :
@@ -279,17 +270,14 @@ private theorem searchPadded_eq_true_iff {n : ℕ} (c : Circuit Unbounded.signat
         rw [List.filter_map]
         simp [Function.comp_def]
       rw [← hcnt, BitString.count_true_ofFn, hwt]
-    have hpos0_lt : ∀ j ∈ pos0, j < n := by
-      intro j hj
-      obtain ⟨i, -, rfl⟩ := List.mem_map.1 hj
-      exact i.isLt
+    have hpos0_lt : ∀ j ∈ pos0, j < n := fun j hj => by
+      obtain ⟨i, -, rfl⟩ := List.mem_map.1 hj; exact i.isLt
     have hpos0_mem : ∀ i : Fin n, i.val ∈ pos0 ↔ v i = true := by
       intro i
       simp only [pos0, List.mem_map, List.mem_filter, List.mem_finRange, true_and]
       exact ⟨fun ⟨i', hi', heq⟩ => Fin.ext heq ▸ hi', fun hi => ⟨i, hi, rfl⟩⟩
     let words : List (List Bool) := pos0.map (BitString.binaryWord n.size)
-    have hwords_len : ∀ w ∈ words, w.length = n.size := by
-      intro w hw
+    have hwords_len : ∀ w ∈ words, w.length = n.size := fun w hw => by
       obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hw
       exact BitString.length_binaryWord ((hpos0_lt j hj).trans (Nat.lt_size_self n))
     let bs : List Bool := words.flatten
@@ -395,7 +383,7 @@ private theorem computableInPolyTime_checkCand_state :
       (fun q : CandState => (candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
       encCandState (encList (encOption encBool)) :=
     (ComputableInPolyTime.map
-      (ComputableInPolyTime.of_tidy (ComputableTidilyInPolyTime.optionSome encBool))).comp
+      (ComputableInPolyTime.optionSome encBool)).comp
       (ComputableInPolyTime.bitsToList.comp hx_bits)
   have hkleene := computableInPolyTime_kleeneEval hx_some hg
   have hout_opt : ComputableInPolyTime
@@ -472,23 +460,14 @@ theorem WeightedCircuitSAT_mem_XP :
     have h2s : 2 ^ a.circuit.1.size ≤ 2 * (L + 1) :=
       (Nat.two_pow_size_le a.circuit.1).trans (by omega)
     have hexp : 2 ^ (D * WeightedCircuitSAT.searchBits a.circuit.1 a.weight) ≤
-        2 ^ (D * a.weight) * (L + 1) ^ (D * a.weight) := by
+        (2 * (L + 1)) ^ (D * a.weight) :=
       calc 2 ^ (D * (min a.circuit.1 a.weight * a.circuit.1.size))
-          = 2 ^ (a.circuit.1.size * (D * min a.circuit.1 a.weight)) := by
-            rw [← Nat.mul_assoc, Nat.mul_comm (D * min a.circuit.1 a.weight) a.circuit.1.size]
-        _ = (2 ^ a.circuit.1.size) ^ (D * min a.circuit.1 a.weight) :=
-            Nat.pow_mul 2 a.circuit.1.size (D * min a.circuit.1 a.weight)
-        _ ≤ (2 * (L + 1)) ^ (D * min a.circuit.1 a.weight) :=
-            Nat.pow_le_pow_left h2s _
-        _ ≤ (2 * (L + 1)) ^ (D * a.weight) :=
-            Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left D (Nat.min_le_right _ _))
-        _ = 2 ^ (D * a.weight) * (L + 1) ^ (D * a.weight) :=
-            Nat.mul_pow 2 (L + 1) (D * a.weight)
+          = (2 ^ a.circuit.1.size) ^ (D * min a.circuit.1 a.weight) := by rw [← pow_mul]; ring
+        _ ≤ (2 * (L + 1)) ^ (D * a.weight) := (Nat.pow_le_pow_left h2s _).trans
+            (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left D (Nat.min_le_right _ _)))
     calc C * 2 ^ (D * WeightedCircuitSAT.searchBits a.circuit.1 a.weight) * (L + 1) ^ D
-        ≤ C * (2 ^ (D * a.weight) * (L + 1) ^ (D * a.weight)) * (L + 1) ^ D :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C hexp)
-      _ = C * 2 ^ (D * a.weight) * ((L + 1) ^ (D * a.weight) * (L + 1) ^ D) := by ring
-      _ = C * 2 ^ (D * a.weight) * (L + 1) ^ (D * a.weight + D) := by rw [← Nat.pow_add]
+        ≤ C * (2 * (L + 1)) ^ (D * a.weight) * (L + 1) ^ D := by gcongr
+      _ = C * 2 ^ (D * a.weight) * (L + 1) ^ (D * a.weight + D) := by rw [mul_pow, pow_add]; ring
   refine mem_XP_iff_exists_computableInO.mpr
     ⟨_, fun k => C * 2 ^ (D * k), fun k => D * k + D, hO.mono_le hbound hbound, fun ⟨⟨n, c⟩, k⟩ =>
       (WeightedCircuitSAT.searchPadded_eq_true_iff c k).symm⟩
@@ -511,11 +490,12 @@ theorem WCS_mem_XP (t d : ℕ) : WCS t d ∈ XP (encWCS t d) WCSInstance.weight 
   W_subset_XP t (WCS_mem_W t d)
 
 /-- **`IndependentSet ∈ XP`** for the target size parameter `k`. -/
-theorem IndependentSet_mem_XP : IndependentSet ∈ XP (encPair encGraph encNat) Prod.snd :=
+theorem IndependentSet_mem_XP :
+    IndependentSet ∈ XP encIndependentSetInstance IndependentSetInstance.m :=
   W_subset_XP 1 IndependentSet_mem_W
 
 /-- **`Clique ∈ XP`** for the target size parameter `k`. -/
-theorem Clique_mem_XP : Clique ∈ XP (encPair encGraph encNat) Prod.snd :=
+theorem Clique_mem_XP : Clique ∈ XP encCliqueInstance CliqueInstance.m :=
   W_subset_XP 1 Clique_mem_W
 
 end XPConsequences

@@ -25,10 +25,15 @@ inductive FrameState
   | marker
   | bit
   | done
+  deriving DecidableEq
 
 instance : Finite FrameState :=
   Finite.of_surjective (fun b : Option Bool => b.elim .done fun b => if b then .marker else .bit)
     fun q => by cases q; exacts [⟨some true, rfl⟩, ⟨some false, rfl⟩, ⟨none, rfl⟩]
+
+/-- Constructive enumeration of the three frame-parser states. -/
+instance : Fintype FrameState :=
+  ⟨{FrameState.marker, FrameState.bit, FrameState.done}, fun state => by cases state <;> simp⟩
 
 /-- Emits the word framed at the start of its input (`keep = true`), or what follows the frame
 (`keep = false`). -/
@@ -50,13 +55,13 @@ lemma readFrameT_run_done (keep : Bool) (v : List Bool) :
 
 lemma readFrameT_run_true : ∀ v, (readFrameT true).run .marker v = unframe v
   | [] | [true] => rfl
-  | false :: v => by simp [unframe, readFrameT_run_done]
-  | true :: b :: v => by simp [unframe, readFrameT_run_true v]
+  | false :: v => by simp [readFrameT_run_done]
+  | true :: b :: v => by simp [readFrameT_run_true v]
 
 lemma readFrameT_run_false : ∀ v, (readFrameT false).run .marker v = dropFrame v
   | [] | [true] => rfl
-  | false :: v => by simp [dropFrame, readFrameT_run_done]
-  | true :: b :: v => by simp [dropFrame, readFrameT_run_false v]
+  | false :: v => by simp [readFrameT_run_done]
+  | true :: b :: v => by simp [readFrameT_run_false v]
 
 end Turing.MultiTapeTM.Internal.FrameMachines
 

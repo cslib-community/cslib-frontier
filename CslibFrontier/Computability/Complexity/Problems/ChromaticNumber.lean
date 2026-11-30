@@ -70,7 +70,7 @@ structure ChromaticNumberInstance where
   graph : Graph
   /-- The maximum number of colors allowed. -/
   colors : ℕ
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Encoding of `ChromaticNumberInstance` as a pair `(graph, colors)`. -/
 enc_structure encChromaticNumber : ChromaticNumberInstance where
@@ -104,40 +104,36 @@ namespace ChromaticNumber
 /-- The check of a list of colors: every declared vertex gets a color below the bound, and
 adjacent declared vertices get different colors. -/
 private def check (x : ChromaticNumberInstance × List ℕ) : Bool :=
-  x.1.graph.1.all fun u => decide (colorOf x.1.graph x.2 u < x.1.colors) &&
-    x.1.graph.1.all fun v =>
+  x.1.graph.vertices.all fun u => decide (colorOf x.1.graph x.2 u < x.1.colors) &&
+    x.1.graph.vertices.all fun v =>
       !(x.1.graph.adjBool u v && decide (colorOf x.1.graph x.2 u = colorOf x.1.graph x.2 v))
 
 private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encPair encChromaticNumber (encList encNat)) encBool := by
   unfold check
-  fun_prop [Graph.computableInPolyTime_fst]
+  fun_prop
 
 private theorem check_iff (x : ChromaticNumberInstance × List ℕ) :
-    check x = true ↔ (∀ v ∈ x.1.graph.1, colorOf x.1.graph x.2 v < x.1.colors) ∧
-      ∀ u ∈ x.1.graph.1, ∀ v ∈ x.1.graph.1, x.1.graph.toSimpleGraph.Adj u v →
+    check x = true ↔ (∀ v ∈ x.1.graph.vertices, colorOf x.1.graph x.2 v < x.1.colors) ∧
+      ∀ u ∈ x.1.graph.vertices, ∀ v ∈ x.1.graph.vertices, x.1.graph.toSimpleGraph.Adj u v →
         colorOf x.1.graph x.2 u ≠ colorOf x.1.graph x.2 v := by
   simp only [check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
     Bool.and_eq_false_iff, Graph.adjBool_eq_false_iff, decide_eq_false_iff_not]
-  constructor
-  · intro h
-    exact ⟨fun v hv => (h v hv).1, fun u hu v hv huv =>
-      ((h u hu).2 v hv).resolve_left (not_not.2 huv)⟩
-  · rintro ⟨hlt, hadj⟩ u hu
-    refine ⟨hlt u hu, fun v hv => ?_⟩
-    by_cases huv : x.1.graph.toSimpleGraph.Adj u v
-    · exact Or.inr (hadj u hu v hv huv)
-    · exact Or.inl huv
+  exact ⟨fun h => ⟨fun v hv => (h v hv).1, fun u hu v hv huv =>
+      ((h u hu).2 v hv).resolve_left (not_not.2 huv)⟩,
+    fun ⟨hlt, hadj⟩ u hu => ⟨hlt u hu, fun v hv =>
+      or_iff_not_imp_left.2 fun h => hadj u hu v hv (not_not.1 h)⟩⟩
 
 /-- `ChromaticNumber` belongs to `NP`, with a list of colors as the witness. Colors are taken
 below the number of declared vertices, so witnesses stay polynomial although the number of colors
 is written in binary. -/
 theorem mem_NP : ChromaticNumber ∈ NP encChromaticNumber := by
   have hcert : ∀ (G : Graph) (k : ℕ), (⟨G, k⟩ : ChromaticNumberInstance) ∈ ChromaticNumber →
-      ∃ g : ℕ → ℕ, (∀ v ∈ G.1, g v ≤ G.1.length) ∧ check (⟨G, k⟩, G.1.map g) = true := by
+      ∃ g : ℕ → ℕ, (∀ v ∈ G.vertices, g v ≤ G.vertices.length) ∧
+        check (⟨G, k⟩, G.vertices.map g) = true := by
     intro G k h
     obtain ⟨c, hc, hadj⟩ := mem_KColoring_iff.1 h
-    refine ⟨fun v => if k ≤ G.1.length then c v else G.1.idxOf v, fun v hv => ?_,
+    refine ⟨fun v => if k ≤ G.vertices.length then c v else G.vertices.idxOf v, fun v hv => ?_,
       (check_iff _).2 ⟨fun v hv => ?_, fun u hu v hv huv => ?_⟩⟩
     · split
       · exact (hc v hv).le.trans ‹_›
@@ -151,12 +147,10 @@ theorem mem_NP : ChromaticNumber ∈ NP encChromaticNumber := by
       · exact hadj u hu v hv huv
       · exact fun heq => huv.ne ((List.idxOf_inj hu).1 heq)
   refine mem_NP_of_colorOf ChromaticNumberInstance.graph computableInPolyTime_check
-    (fun ⟨G, k⟩ => by
-      rw [encChromaticNumber_apply]
-      exact G.length_vertices_le_encGraph.trans (length_le_encPair_left _ _ (G, k)))
-    (fun ⟨G, k⟩ cs h => ?_) (fun ⟨G, k⟩ h => hcert G k h)
-  obtain ⟨hlt, hadj⟩ := (check_iff (⟨G, k⟩, cs)).1 h
-  exact mem_KColoring_iff.2 ⟨colorOf G cs, hlt, hadj⟩
+    (fun ⟨G, k⟩ => (encChromaticNumber_apply ⟨G, k⟩).symm ▸
+      G.length_vertices_le_encGraph.trans (length_le_encPair_left _ _ (G, k)))
+    (fun ⟨G, k⟩ cs h => mem_KColoring_iff.2 ⟨colorOf G cs, (check_iff (⟨G, k⟩, cs)).1 h⟩)
+    fun ⟨G, k⟩ => hcert G k
 
 end ChromaticNumber
 

@@ -82,11 +82,9 @@ theorem two_ne_of_maj3_ne {a b c y : α} (h : maj3 a b c ≠ y) :
     (a ≠ y ∧ b ≠ y) ∨ (a ≠ y ∧ c ≠ y) ∨ (b ≠ y ∧ c ≠ y) := by
   unfold maj3 at h
   split_ifs at h with hab
-  · subst hab
-    exact Or.inl ⟨h, h⟩
+  · exact Or.inl ⟨h, hab ▸ h⟩
   · by_cases ha : a = y
-    · subst ha
-      exact Or.inr (Or.inr ⟨Ne.symm hab, h⟩)
+    · exact Or.inr (Or.inr ⟨ha ▸ Ne.symm hab, h⟩)
     · exact Or.inr (Or.inl ⟨ha, h⟩)
 
 /-- The splitting of `3 ^ (L + 1)` leaves into three blocks of `3 ^ L`. -/

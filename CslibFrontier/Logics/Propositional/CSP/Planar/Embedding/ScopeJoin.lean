@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Disjoint
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ConstraintJoin
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Joining the two structural probe centers
@@ -33,7 +34,8 @@ variable {Rel V : Type} {m n : ℕ}
 @[expose] noncomputable def scopeJoinSourceEquiv (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V) :
     (F.Occurrence ⊕ Fin m) ⊕ (H.Occurrence ⊕ Fin n) ≃
-      ((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])).Occurrence :=
+      ((F ++ [Constraint.mk r (List.ofFn x)]) ++
+        (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence :=
   (Equiv.sumCongr (appendOfFnOccurrenceEquiv F r x) (appendOfFnOccurrenceEquiv H r y)).trans
     (appendOccurrenceEquiv _ _)
 
@@ -42,7 +44,7 @@ The concatenated scope has the same positive cyclic orientation after the center
 @[expose] noncomputable def scopeJoinTargetEquiv (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V) :
     (F.Occurrence ⊕ Fin m) ⊕ (H.Occurrence ⊕ Fin n) ≃
-      ((F ++ H) ++ [(r, List.ofFn (Fin.addCases y x))]).Occurrence :=
+      ((F ++ H) ++ [Constraint.mk r (List.ofFn (Fin.addCases y x))]).Occurrence :=
   (Equiv.sumSumSumComm F.Occurrence (Fin m) H.Occurrence (Fin n)).trans
     ((Equiv.sumCongr (appendOccurrenceEquiv F H)
       ((Equiv.sumComm (Fin m) (Fin n)).trans finSumFinEquiv)).trans
@@ -51,8 +53,8 @@ The concatenated scope has the same positive cyclic orientation after the center
 /-- Every source edge occurrence has its exact target occurrence in the joined-scope body. -/
 @[expose] noncomputable def scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V) :
-    ((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])).Occurrence ≃
-      ((F ++ H) ++ [(r, List.ofFn (Fin.addCases y x))]).Occurrence :=
+    ((F ++ [Constraint.mk r (List.ofFn x)]) ++ (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence ≃
+      ((F ++ H) ++ [Constraint.mk r (List.ofFn (Fin.addCases y x))]).Occurrence :=
   (scopeJoinSourceEquiv F H r x y).symm.trans (scopeJoinTargetEquiv F H r x y)
 
 private theorem source_left (F H : CSP Rel V) (r : Rel) (x : Fin m → V) (y : Fin n → V)
@@ -97,30 +99,14 @@ theorem record_scopeJoinSourceEquiv (F H : CSP Rel V) (r : Rel)
       | Sum.inr (Sum.inl o) => (F.length + 1 + o.1.val, o.2.val, o.var)
       | Sum.inr (Sum.inr i) => (F.length + 1 + H.length, i.val, y i) := by
   rcases a with (o | i) | (o | i)
-  · change (appendOccurrenceEquiv _ _ (Sum.inl (appendOfFnOccurrenceEquiv F r x
-      (Sum.inl o)))).record = _
-    rw [record_appendOccurrenceEquiv_inl, record_appendOfFnOccurrenceEquiv_inl]
-  · change (appendOccurrenceEquiv _ _ (Sum.inl (appendOfFnOccurrenceEquiv F r x
-      (Sum.inr i)))).record = _
-    rw [record_appendOccurrenceEquiv_inl, record_appendOfFnOccurrenceEquiv_inr]
-  · change (appendOccurrenceEquiv _ _ (Sum.inr (appendOfFnOccurrenceEquiv H r y
-      (Sum.inl o)))).record = _
-    rw [record_appendOccurrenceEquiv_inr]
-    have he := record_appendOfFnOccurrenceEquiv_inl H r y o
-    have hc := congrArg Prod.fst he
-    have hj := congrArg (fun record => record.2.1) he
-    have hv := congrArg (fun record => record.2.2) he
-    simp only [CSP.Occurrence.record] at hc hj hv
-    simp only [List.length_append, List.length_singleton, hc, hj, hv]
-  · change (appendOccurrenceEquiv _ _ (Sum.inr (appendOfFnOccurrenceEquiv H r y
-      (Sum.inr i)))).record = _
-    rw [record_appendOccurrenceEquiv_inr]
-    have he := record_appendOfFnOccurrenceEquiv_inr H r y i
-    have hc := congrArg Prod.fst he
-    have hj := congrArg (fun record => record.2.1) he
-    have hv := congrArg (fun record => record.2.2) he
-    simp only [CSP.Occurrence.record] at hc hj hv
-    simp only [List.length_append, List.length_singleton, hc, hj, hv]
+  · rw [source_left, record_appendOccurrenceEquiv_inl, record_appendOfFnOccurrenceEquiv_inl]
+  · rw [source_left, record_appendOccurrenceEquiv_inl, record_appendOfFnOccurrenceEquiv_inr]
+  · rw [source_right, record_appendOccurrenceEquiv_inr]
+    simpa [CSP.Occurrence.record, Nat.add_assoc] using
+      record_appendOfFnOccurrenceEquiv_inl H r y o
+  · rw [source_right, record_appendOccurrenceEquiv_inr]
+    simpa [CSP.Occurrence.record, Nat.add_assoc] using
+      record_appendOfFnOccurrenceEquiv_inr H r y i
 
 /-- Full target records retain original body order and the specified right-then-left probe. -/
 theorem record_scopeJoinTargetEquiv (F H : CSP Rel V) (r : Rel)
@@ -132,39 +118,31 @@ theorem record_scopeJoinTargetEquiv (F H : CSP Rel V) (r : Rel)
       | Sum.inr (Sum.inl o) => (F.length + o.1.val, o.2.val, o.var)
       | Sum.inr (Sum.inr i) => (F.length + H.length, i.val, y i) := by
   rcases a with (o | i) | (o | i)
-  · change (appendOfFnOccurrenceEquiv _ r (Fin.addCases y x)
-      (Sum.inl (appendOccurrenceEquiv F H (Sum.inl o)))).record = _
-    rw [record_appendOfFnOccurrenceEquiv_inl, record_appendOccurrenceEquiv_inl]
-  · change (appendOfFnOccurrenceEquiv _ r (Fin.addCases y x)
-      (Sum.inr (Fin.natAdd n i))).record = _
-    rw [record_appendOfFnOccurrenceEquiv_inr]
+  · rw [target_body_left, record_appendOfFnOccurrenceEquiv_inl, record_appendOccurrenceEquiv_inl]
+  · rw [target_probe_left, record_appendOfFnOccurrenceEquiv_inr]
     simp only [List.length_append, Fin.val_natAdd, Fin.addCases_right]
-  · change (appendOfFnOccurrenceEquiv _ r (Fin.addCases y x)
-      (Sum.inl (appendOccurrenceEquiv F H (Sum.inr o)))).record = _
-    rw [record_appendOfFnOccurrenceEquiv_inl, record_appendOccurrenceEquiv_inr]
-  · change (appendOfFnOccurrenceEquiv _ r (Fin.addCases y x)
-      (Sum.inr (Fin.castAdd m i))).record = _
-    rw [record_appendOfFnOccurrenceEquiv_inr]
+  · rw [target_body_right, record_appendOfFnOccurrenceEquiv_inl, record_appendOccurrenceEquiv_inr]
+  · rw [target_probe_right, record_appendOfFnOccurrenceEquiv_inr]
     simp only [List.length_append, Fin.val_castAdd, Fin.addCases_left]
 
 /-- The occurrence map leaves every actual variable label unchanged. -/
 theorem var_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V)
-    (o : ((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])).Occurrence) :
+    (o : ((F ++ [Constraint.mk r (List.ofFn x)]) ++
+      (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
     (scopeJoinOccurrenceEquiv F H r x y o).var = o.var := by
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
   have hs := congrArg (fun record => record.2.2) (record_scopeJoinSourceEquiv F H r x y a)
   have ht := congrArg (fun record => record.2.2) (record_scopeJoinTargetEquiv F H r x y a)
-  change (scopeJoinTargetEquiv F H r x y
-    ((scopeJoinSourceEquiv F H r x y).symm (scopeJoinSourceEquiv F H r x y a))).var = _
-  rw [Equiv.symm_apply_apply]
+  simp only [scopeJoinOccurrenceEquiv, Equiv.trans_apply, Equiv.symm_apply_apply]
   rcases a with (o | i) | (o | i) <;> exact ht.trans hs.symm
 
 /-- The target constraint fibers are exactly the source fibers with the two probe centers
 identified. This guard is about positions, including list-identical rows and nullaries. -/
 theorem constraint_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V)
-    (o p : ((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])).Occurrence) :
+    (o p : ((F ++ [Constraint.mk r (List.ofFn x)]) ++
+      (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
     (scopeJoinOccurrenceEquiv F H r x y o).1 = (scopeJoinOccurrenceEquiv F H r x y p).1 ↔
       Function.update id (F.length + 1 + H.length) F.length o.1.val =
         Function.update id (F.length + 1 + H.length) F.length p.1.val := by
@@ -174,41 +152,26 @@ theorem constraint_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
   have hsb := congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y b)
   have hta := congrArg Prod.fst (record_scopeJoinTargetEquiv F H r x y a)
   have htb := congrArg Prod.fst (record_scopeJoinTargetEquiv F H r x y b)
-  change (scopeJoinTargetEquiv F H r x y
-      ((scopeJoinSourceEquiv F H r x y).symm (scopeJoinSourceEquiv F H r x y a))).1 =
-    (scopeJoinTargetEquiv F H r x y
-      ((scopeJoinSourceEquiv F H r x y).symm (scopeJoinSourceEquiv F H r x y b))).1 ↔ _
-  rw [Equiv.symm_apply_apply, Equiv.symm_apply_apply, Fin.ext_iff]
+  simp only [scopeJoinOccurrenceEquiv, Equiv.trans_apply, Equiv.symm_apply_apply, Fin.ext_iff]
   rw [Function.update_id_apply_eq_iff]
   rcases a with (a | i) | (a | i) <;> rcases b with (b | j) | (b | j) <;>
     simp only [CSP.Occurrence.record] at hsa hsb hta htb <;>
     try { have := a.1.isLt; have := b.1.isLt; omega } <;>
     try { have := a.1.isLt; omega } <;> try { have := b.1.isLt; omega } <;> omega
 
-private theorem argumentSuccessor_source (F H : CSP Rel V) (r : Rel)
+/-- The source body/probe coordinates retain each original directed argument successor. -/
+theorem argumentSuccessor_scopeJoinSourceEquiv (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V)
     (a : (F.Occurrence ⊕ Fin m) ⊕ (H.Occurrence ⊕ Fin n)) :
     argumentSuccessor (scopeJoinSourceEquiv F H r x y a) =
       scopeJoinSourceEquiv F H r x y (Sum.map
         (Sum.map argumentSuccessor (finRotate m))
         (Sum.map argumentSuccessor (finRotate n)) a) := by
-  rcases a with (o | i) | (o | i)
-  · rw [source_left, argumentSuccessor_appendOccurrenceEquiv]
-    simp only [Sum.map_inl]
-    rw [argumentSuccessor_appendOfFnOccurrenceEquiv_inl]
-    rfl
-  · rw [source_left, argumentSuccessor_appendOccurrenceEquiv]
-    simp only [Sum.map_inl]
-    rw [argumentSuccessor_appendOfFnOccurrenceEquiv_inr]
-    rfl
-  · rw [source_right, argumentSuccessor_appendOccurrenceEquiv]
-    simp only [Sum.map_inr]
-    rw [argumentSuccessor_appendOfFnOccurrenceEquiv_inl]
-    rfl
-  · rw [source_right, argumentSuccessor_appendOccurrenceEquiv]
-    simp only [Sum.map_inr]
-    rw [argumentSuccessor_appendOfFnOccurrenceEquiv_inr]
-    rfl
+  rcases a with (o | i) | (o | i) <;>
+    simp only [source_left, source_right, argumentSuccessor_appendOccurrenceEquiv,
+      Sum.map_inl, Sum.map_inr,
+      argumentSuccessor_appendOfFnOccurrenceEquiv_inl,
+      argumentSuccessor_appendOfFnOccurrenceEquiv_inr]
 
 private theorem argumentSuccessor_target_splice (F H : CSP Rel V) (r : Rel)
     (x : Fin (m + 1) → V) (y : Fin (n + 1) → V)
@@ -221,60 +184,35 @@ private theorem argumentSuccessor_target_splice (F H : CSP Rel V) (r : Rel)
           (Sum.inr (Sum.inr (Fin.last n))) a)) := by
   classical
   rcases a with (o | i) | (o | i)
-  · rw [Equiv.swap_apply_of_ne_of_ne (by simp) (by simp)]
-    rw [target_body_left, argumentSuccessor_appendOfFnOccurrenceEquiv_inl,
-      argumentSuccessor_appendOccurrenceEquiv]
-    rfl
+  · simp [Equiv.swap_apply_of_ne_of_ne, target_body_left,
+      argumentSuccessor_appendOfFnOccurrenceEquiv_inl, argumentSuccessor_appendOccurrenceEquiv]
   · by_cases hi : i = Fin.last m
     · subst i
-      rw [Equiv.swap_apply_left]
-      simp only [Sum.map_inr, finRotate_last]
-      rw [target_probe_left, argumentSuccessor_appendOfFnOccurrenceEquiv_inr, target_probe_right]
-      apply congrArg (fun j => appendOfFnOccurrenceEquiv _ r (Fin.addCases y x) (Sum.inr j))
-      apply Fin.ext
-      rw [val_finRotate]
-      simp only [Fin.val_natAdd, Fin.val_last, Fin.val_castAdd, Fin.val_zero]
-      split_ifs <;> omega
+      simp only [Equiv.swap_apply_left, Sum.map_inr, finRotate_last,
+        target_probe_left, argumentSuccessor_appendOfFnOccurrenceEquiv_inr, target_probe_right]
+      congr 2; fin_index [val_finRotate]
     · rw [Equiv.swap_apply_of_ne_of_ne (by simpa using hi) (by simp)]
-      simp only [Sum.map_inl, Sum.map_inr]
-      rw [target_probe_left, argumentSuccessor_appendOfFnOccurrenceEquiv_inr, target_probe_left]
-      apply congrArg (fun j => appendOfFnOccurrenceEquiv _ r (Fin.addCases y x) (Sum.inr j))
-      apply Fin.ext
-      have hib := i.isLt
-      have hin : i.val ≠ m := fun he => hi (Fin.ext he)
-      rw [val_finRotate]
-      simp only [Fin.val_natAdd, val_finRotate]
-      split_ifs <;> omega
-  · rw [Equiv.swap_apply_of_ne_of_ne (by simp) (by simp)]
-    rw [target_body_right, argumentSuccessor_appendOfFnOccurrenceEquiv_inl,
-      argumentSuccessor_appendOccurrenceEquiv]
-    rfl
+      simp only [Sum.map_inl, Sum.map_inr,
+        target_probe_left, argumentSuccessor_appendOfFnOccurrenceEquiv_inr]
+      congr 2; fin_index [val_finRotate]
+  · simp [Equiv.swap_apply_of_ne_of_ne, target_body_right,
+      argumentSuccessor_appendOfFnOccurrenceEquiv_inl, argumentSuccessor_appendOccurrenceEquiv]
   · by_cases hi : i = Fin.last n
     · subst i
-      rw [Equiv.swap_apply_right]
-      simp only [Sum.map_inl, Sum.map_inr, finRotate_last]
-      rw [target_probe_right, argumentSuccessor_appendOfFnOccurrenceEquiv_inr, target_probe_left]
-      apply congrArg (fun j => appendOfFnOccurrenceEquiv _ r (Fin.addCases y x) (Sum.inr j))
-      apply Fin.ext
-      rw [val_finRotate]
-      simp only [Fin.val_natAdd, Fin.val_last, Fin.val_castAdd, Fin.val_zero]
-      split_ifs <;> omega
+      simp only [Equiv.swap_apply_right, Sum.map_inl, Sum.map_inr, finRotate_last,
+        target_probe_right, argumentSuccessor_appendOfFnOccurrenceEquiv_inr, target_probe_left]
+      congr 2; fin_index [val_finRotate]
     · rw [Equiv.swap_apply_of_ne_of_ne (by simp) (by simpa using hi)]
-      simp only [Sum.map_inr]
-      rw [target_probe_right, argumentSuccessor_appendOfFnOccurrenceEquiv_inr, target_probe_right]
-      apply congrArg (fun j => appendOfFnOccurrenceEquiv _ r (Fin.addCases y x) (Sum.inr j))
-      apply Fin.ext
-      have hib := i.isLt
-      have hin : i.val ≠ n := fun he => hi (Fin.ext he)
-      rw [val_finRotate]
-      simp only [Fin.val_castAdd, val_finRotate]
-      split_ifs <;> omega
+      simp only [Sum.map_inr,
+        target_probe_right, argumentSuccessor_appendOfFnOccurrenceEquiv_inr]
+      congr 2; fin_index [val_finRotate]
 
 /-- Joining the last outgoing corner at each probe center gives exactly the target positive
 argument cycles, with no reflected scope or arbitrary all-port conjunction principle. -/
 theorem argumentSuccessor_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
     (x : Fin (m + 1) → V) (y : Fin (n + 1) → V)
-    (o : ((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])).Occurrence) :
+    (o : ((F ++ [Constraint.mk r (List.ofFn x)]) ++
+      (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
     scopeJoinOccurrenceEquiv F H r x y (argumentSuccessor (Equiv.swap
       (scopeJoinSourceEquiv F H r x y (Sum.inl (Sum.inr (Fin.last m))))
       (scopeJoinSourceEquiv F H r x y (Sum.inr (Sum.inr (Fin.last n)))) o)) =
@@ -282,7 +220,7 @@ theorem argumentSuccessor_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
   classical
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
   rw [← (scopeJoinSourceEquiv F H r x y).injective.map_swap]
-  rw [argumentSuccessor_source]
+  rw [argumentSuccessor_scopeJoinSourceEquiv]
   simp only [scopeJoinOccurrenceEquiv, Equiv.trans_apply, Equiv.symm_apply_apply]
   exact (argumentSuccessor_target_splice F H r x y a).symm
 
@@ -291,33 +229,33 @@ variable [DecidableEq V]
 private theorem source_probe_left_vertex (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V) (i : Fin m) :
     (incidenceDart (scopeJoinSourceEquiv F H r x y (Sum.inl (Sum.inr i))) true).vertex =
-      (((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])) : CSP Rel V).numVars +
+      (((F ++ [Constraint.mk r (List.ofFn x)]) ++ (H ++ [Constraint.mk r (List.ofFn y)])) :
+        CSP Rel V).numVars +
         F.length := by
   rw [vertex_incidenceDart]
-  simp only [ite_true]
-  exact congrArg (fun record =>
-    (((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])) : CSP Rel V).numVars + record.1)
-      (record_scopeJoinSourceEquiv F H r x y (Sum.inl (Sum.inr i)))
+  exact congrArg (_ + ·)
+    (congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y (Sum.inl (Sum.inr i))))
 
 private theorem source_probe_right_vertex (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V) (i : Fin n) :
     (incidenceDart (scopeJoinSourceEquiv F H r x y (Sum.inr (Sum.inr i))) true).vertex =
-      (((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])) : CSP Rel V).numVars +
+      (((F ++ [Constraint.mk r (List.ofFn x)]) ++ (H ++ [Constraint.mk r (List.ofFn y)])) :
+        CSP Rel V).numVars +
         (F.length + 1 + H.length) := by
   rw [vertex_incidenceDart]
-  simp only [ite_true]
-  exact congrArg (fun record =>
-    (((F ++ [(r, List.ofFn x)]) ++ (H ++ [(r, List.ofFn y)])) : CSP Rel V).numVars + record.1)
-      (record_scopeJoinSourceEquiv F H r x y (Sum.inr (Sum.inr i)))
+  exact congrArg (_ + ·)
+    (congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y (Sum.inr (Sum.inr i))))
 
 /-- Join the two actual probe centers at their last outgoing corners. Both probe scopes
 are nonempty, so their actual constraint darts supply the corners even for empty bodies. -/
 @[expose] noncomputable def scopeJoinRotation (F H : CSP Rel V) (r : Rel)
     (x : Fin (m + 1) → V) (y : Fin (n + 1) → V)
-    (hd : List.Disjoint (F ++ [(r, List.ofFn x)]).vars (H ++ [(r, List.ofFn y)]).vars)
-    (rho : RotationSystem (incidenceGraph (F ++ [(r, List.ofFn x)])))
-    (tau : RotationSystem (incidenceGraph (H ++ [(r, List.ofFn y)]))) :
-    RotationSystem (incidenceGraph ((F ++ H) ++ [(r, List.ofFn (Fin.addCases y x))])) :=
+    (hd : List.Disjoint (F ++ [Constraint.mk r (List.ofFn x)]).vars
+      (H ++ [Constraint.mk r (List.ofFn y)]).vars)
+    (rho : RotationSystem (incidenceGraph (F ++ [Constraint.mk r (List.ofFn x)])))
+    (tau : RotationSystem (incidenceGraph (H ++ [Constraint.mk r (List.ofFn y)]))) :
+    RotationSystem
+      (incidenceGraph ((F ++ H) ++ [Constraint.mk r (List.ofFn (Fin.addCases y x))])) :=
   constraintJoinRotation (scopeJoinOccurrenceEquiv F H r x y)
     F.length (F.length + 1 + H.length) (by omega)
     (incidenceDart (scopeJoinSourceEquiv F H r x y (Sum.inl (Sum.inr (Fin.last m)))) true)
@@ -332,9 +270,10 @@ are nonempty, so their actual constraint darts supply the corners even for empty
 genus is proved from the two source genera and the literal center splice. -/
 theorem numericalGenusZero_scopeJoinRotation (F H : CSP Rel V) (r : Rel)
     (x : Fin (m + 1) → V) (y : Fin (n + 1) → V)
-    (hd : List.Disjoint (F ++ [(r, List.ofFn x)]).vars (H ++ [(r, List.ofFn y)]).vars)
-    (rho : RotationSystem (incidenceGraph (F ++ [(r, List.ofFn x)])))
-    (tau : RotationSystem (incidenceGraph (H ++ [(r, List.ofFn y)])))
+    (hd : List.Disjoint (F ++ [Constraint.mk r (List.ofFn x)]).vars
+      (H ++ [Constraint.mk r (List.ofFn y)]).vars)
+    (rho : RotationSystem (incidenceGraph (F ++ [Constraint.mk r (List.ofFn x)])))
+    (tau : RotationSystem (incidenceGraph (H ++ [Constraint.mk r (List.ofFn y)])))
     (hr : rho.NumericalGenusZero) (hs : tau.NumericalGenusZero) :
     (scopeJoinRotation F H r x y hd rho tau).NumericalGenusZero := by
   unfold scopeJoinRotation
@@ -353,29 +292,30 @@ theorem numericalGenusZero_scopeJoinRotation (F H : CSP Rel V) (r : Rel)
 become the precise positive cyclic concatenation specified by the target scope. -/
 theorem respectsArgumentOrder_scopeJoinRotation (F H : CSP Rel V) (r : Rel)
     (x : Fin (m + 1) → V) (y : Fin (n + 1) → V)
-    (hd : List.Disjoint (F ++ [(r, List.ofFn x)]).vars (H ++ [(r, List.ofFn y)]).vars)
-    (rho : RotationSystem (incidenceGraph (F ++ [(r, List.ofFn x)])))
-    (tau : RotationSystem (incidenceGraph (H ++ [(r, List.ofFn y)])))
+    (hd : List.Disjoint (F ++ [Constraint.mk r (List.ofFn x)]).vars
+      (H ++ [Constraint.mk r (List.ofFn y)]).vars)
+    (rho : RotationSystem (incidenceGraph (F ++ [Constraint.mk r (List.ofFn x)])))
+    (tau : RotationSystem (incidenceGraph (H ++ [Constraint.mk r (List.ofFn y)])))
     (hr : RespectsArgumentOrder rho) (hs : RespectsArgumentOrder tau) :
     RespectsArgumentOrder (scopeJoinRotation F H r x y hd rho tau) := by
   intro p
   obtain ⟨o, rfl⟩ := (scopeJoinOccurrenceEquiv F H r x y).surjective p
-  rw [← occurrenceDartEquiv_apply]
-  unfold scopeJoinRotation
-  rw [rotate_constraintJoinRotation, ← (incidenceDart_injective true).map_swap]
-  rw [(respectsArgumentOrder_appendRotation _ _ hd rho tau hr hs) _,
+  rw [← occurrenceDartEquiv_apply, scopeJoinRotation, rotate_constraintJoinRotation,
+    ← (incidenceDart_injective true).map_swap,
+    (respectsArgumentOrder_appendRotation _ _ hd rho tau hr hs) _,
     occurrenceDartEquiv_apply, argumentSuccessor_scopeJoinOccurrenceEquiv]
 
 /-- The full target checker accepts the actual joined-scope table from source ordered
 numerical rotations, without a target certificate or genus premise. -/
 theorem verifyRotationCertificate_scopeJoinRotation (F H : CSP Rel V) (r : Rel)
     (x : Fin (m + 1) → V) (y : Fin (n + 1) → V)
-    (hd : List.Disjoint (F ++ [(r, List.ofFn x)]).vars (H ++ [(r, List.ofFn y)]).vars)
-    (rho : RotationSystem (incidenceGraph (F ++ [(r, List.ofFn x)])))
-    (tau : RotationSystem (incidenceGraph (H ++ [(r, List.ofFn y)])))
+    (hd : List.Disjoint (F ++ [Constraint.mk r (List.ofFn x)]).vars
+      (H ++ [Constraint.mk r (List.ofFn y)]).vars)
+    (rho : RotationSystem (incidenceGraph (F ++ [Constraint.mk r (List.ofFn x)])))
+    (tau : RotationSystem (incidenceGraph (H ++ [Constraint.mk r (List.ofFn y)])))
     (hr : rho.NumericalGenusZero) (hs : tau.NumericalGenusZero)
     (hor : RespectsArgumentOrder rho) (hos : RespectsArgumentOrder tau) :
-    verifyRotationCertificate ((F ++ H) ++ [(r, List.ofFn (Fin.addCases y x))])
+    verifyRotationCertificate ((F ++ H) ++ [Constraint.mk r (List.ofFn (Fin.addCases y x))])
       (RotationCertificate.ofRotation (scopeJoinRotation F H r x y hd rho tau)) = true :=
   verifyRotationCertificate_ofRotation _
     (numericalGenusZero_scopeJoinRotation F H r x y hd rho tau hr hs)

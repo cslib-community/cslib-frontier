@@ -8,47 +8,65 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Coarse-grained adaptive privacy for garbling schemes
+# Fixed-parameter `Prv1` adaptive privacy game and advantage steps
+
+This module defines the coarse-grained adaptive privacy game `Prv1` after Bellare, Hoang and
+Rogaway [BellareHoangRogaway2012b], Section 3.1, Figure 2, at a fixed security parameter `k`,
+together with fixed-parameter concrete advantage steps relating `prv1Advantage` to selective
+`prvSimAdvantage` and `prvIndAdvantage`. These advantage equalities and bounds are fixed-parameter
+steps, not asymptotic `prv1 ⇒ prv.sim` or `prv1 ⇒ prv.ind` security theorems (#5293): the library
+defines no asymptotic `prv1` security notion against polynomial-time adversaries, and running time /
+strict-PPT efficiency is not tracked for `prv1SimulatorToPrv` or `prvSimToPrv1`.
 
 In the selective privacy game `PrvSim` of [BellareHoangRogaway2012], Section 3.4, the adversary
 submits the function description `f` and the input `x` together before seeing the garbled circuit.
-Bellare, Hoang and Rogaway [BellareHoangRogaway2012b], Section 3.1, Figure 2, introduce the
-coarse-grained adaptive privacy game `Prv1`, in which the adversary first queries `Garble(f)` to
-obtain the garbled function and decoding information `(F, d)`, and only then adaptively chooses
-the input `x` in a second query `Input(x)` to obtain the garbled input `X`.
+In `Prv1` ([BellareHoangRogaway2012b], Section 3.1, Figure 2), the adversary first queries
+`Garble(f)` to obtain the garbled function and decoding information `(F, d)`, and only then
+adaptively chooses the input `x` in a second query `Input(x)` to obtain the garbled input `X`.
 
-In the simulated world (`b = false`), a two-stage stateful simulator `Prv1Simulator` first
-produces `(F, d)` and a simulator state from `(1^k, Φ(f))`, and then produces `X` from the saved
-state and the output `y = ev(f, x)` once `x` is chosen. Every stateful `prv1` simulator `S`
-induces a selective `prv.sim` simulator `prv1SimulatorToPrv S` that runs the two simulator stages
-back to back, and every selective `prv.sim` adversary `B` embeds into an adaptive `prv1`
-adversary `prvSimToPrv1 B` that commits to `x` in its first-stage state. This embedding preserves
-the experiment distribution on the nose in both worlds (`eval_prv1Exp_prvSimToPrv1`), so adaptive
-`prv1` simulation security implies selective `prv.sim` security with exact advantage equality
-(`prvSimAdvantage_prv1SimulatorToPrv_eq`) and selective `prv.ind` security with a factor of two
-(`prvIndAdvantage_eq_two_mul_prv1Advantage`).
+In the simulated world (`b = false`), a two-stage stateful simulator `Prv1Simulator` first produces
+`(F, d)` and a simulator state from `Φ(f)`, and then produces `X` from the saved state and the
+output `y = ev(f, x)` once `x` is chosen. The adversary has three stages—choosing `f`, choosing `x`
+and guessing—so unlike the selective games it is not a `TwoStage` adversary. Every stateful `prv1`
+simulator `S` induces a selective `prv.sim` simulator `prv1SimulatorToPrv S` that runs the two
+simulator stages back to back, and every selective `prv.sim` adversary `B` embeds into an adaptive
+`prv1` adversary `prvSimToPrv1 B` that commits to `x` in its first-stage state. At each fixed
+parameter `k`, this embedding preserves the experiment distribution on the nose in both worlds
+(`eval_prv1Experiment_prvSimToPrv1`), giving exact advantage equality
+`prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B = prv1Advantage G Φ k S (prvSimToPrv1 B)`
+(`prvSimAdvantage_prv1SimulatorToPrv_eq`) and the factor-of-two relation
+`prvIndAdvantage G Φ k A = 2 * prv1Advantage G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A))`
+(`prvIndAdvantage_eq_two_mul_prv1Advantage`); lifting these concrete steps to asymptotic security
+implications remains open (#5293).
 
 ## Main definitions
 
-* `Cslib.Crypto.Garbling.Prv1Adversary`: a two-stage adaptive privacy adversary.
-* `Cslib.Crypto.Garbling.Prv1Simulator`: a two-stage stateful simulator for `Prv1`.
-* `Cslib.Crypto.Garbling.prv1Exp`, `Cslib.Crypto.Garbling.prv1Advantage`,
-  `Cslib.Crypto.Garbling.prv1BitGame`: the `Prv1` game and its advantage.
-* `Cslib.Crypto.Garbling.prv1SimulatorToPrv`, `Cslib.Crypto.Garbling.prvSimToPrv1`: the
-  reduction from selective `prv.sim` to adaptive `prv1`.
+* `Cslib.Crypto.Garbling.GarbledFn`: the answer `(F, d)` to the `Garble` query.
+* `Cslib.Crypto.Garbling.Prv1Adversary`: a fixed-parameter three-stage adaptive privacy adversary.
+* `Cslib.Crypto.Garbling.Prv1Simulator`: a fixed-parameter two-stage stateful simulator for `Prv1`.
+* `Cslib.Crypto.Garbling.prv1Experiment`, `Cslib.Crypto.Garbling.prv1Advantage`: the fixed-parameter
+  `Prv1` game and its advantage at parameter `k`.
+* `Cslib.Crypto.Garbling.prv1SimulatorToPrv`, `Cslib.Crypto.Garbling.prvSimToPrv1`: fixed-parameter
+  simulator projection and adversary embedding between selective `prv.sim` and adaptive `prv1`
+  (running time / PPT efficiency not tracked; #5293).
 
 ## Main results
 
-* `Cslib.Crypto.Garbling.prv1Advantage_eq_two_mul_guessingAdvantage`: the `prv1` advantage is
-  twice the bias of the hidden-bit game `prv1BitGame`.
-* `Cslib.Crypto.Garbling.eval_prv1Exp_prvSimToPrv1`,
-  `Cslib.Crypto.Garbling.prvSimAdvantage_prv1SimulatorToPrv_eq`: adaptive `prv1` simulation
-  security implies selective `prv.sim` security with exact advantage preservation.
-* `Cslib.Crypto.Garbling.prvIndAdvantage_eq_two_mul_prv1Advantage`: adaptive `prv1` simulation
-  security implies selective `prv.ind` security with a factor of two.
+* `Cslib.Crypto.Garbling.prv1Advantage_eq_two_mul_guessingAdvantage`: at fixed parameter `k`, the
+  `prv1` advantage is twice the bias of the bit-guessing experiment `Experiment.guessBit`.
+* `Cslib.Crypto.Garbling.eval_prv1Experiment_prvSimToPrv1`,
+  `Cslib.Crypto.Garbling.prvSimAdvantage_prv1SimulatorToPrv_eq`,
+  `Cslib.Crypto.Garbling.prvSimAdvantage_prv1SimulatorToPrv_le`: fixed-parameter concrete reduction
+  steps (not asymptotic `prv1 ⇒ prv.sim` security theorems; #5293) equating and bounding the
+  selective `prv.sim` advantage of `B` against `prv1SimulatorToPrv S` by the `prv1` advantage of
+  `prvSimToPrv1 B` against `S`.
+* `Cslib.Crypto.Garbling.prvIndAdvantage_eq_two_mul_prv1Advantage`,
+  `Cslib.Crypto.Garbling.prvIndAdvantage_le_two_mul_prv1Advantage`: fixed-parameter concrete
+  reduction steps (not asymptotic `prv1 ⇒ prv.ind` security theorems; #5293) equating and bounding
+  the selective `prv.ind` advantage of `A` by twice the `prv1` advantage of
+  `prvSimToPrv1 (prvIndToSim G Φ A)` against every stateful `prv1` simulator `S`.
 
 ## References
 
@@ -68,174 +86,176 @@ variable {Fn Λ σ τ ρ : Type}
 
 /-! ## The `Prv1` adaptive privacy game -/
 
-/-- A coarse-grained adaptive privacy (`prv1`) adversary ([BellareHoangRogaway2012b], Section 3.1,
-Figure 2): in stage 1 (`Garble`) it chooses a function `f` and saves a state `st`; given `(F, d)`,
-in stage 2 (`Input`) it adaptively chooses an input `x` and saves a state `st'`; finally it
-guesses whether the view is real or simulated from the garbled input `X` (or `none` when `x` has
-the wrong length). -/
+/-- The answer `(F, d)` to the `Garble(f)` query of `Prv1`: a garbled function and decoding
+information, without the garbled input. -/
+structure GarbledFn where
+  /-- The garbled function `F`. -/
+  fn : List Bool
+  /-- The decoding information `d`. -/
+  decInfo : List Bool
+  deriving DecidableEq
+
+/-- A coarse-grained adaptive privacy (`prv1`) adversary at a fixed security parameter (after
+[BellareHoangRogaway2012b], Section 3.1, Figure 2): in stage 1 (`Garble`) it chooses a function `f`
+and saves a state; given `(F, d)`, in stage 2 (`Input`) it adaptively chooses an input `x` and
+saves a state; finally it guesses whether the view is real or simulated from the garbled input `X`
+(or `none` when `x` has the wrong length). It has three stages, so it is not a `TwoStage`
+adversary, and running time is not tracked. -/
 structure Prv1Adversary (Fn σ τ : Type) where
   /-- Stage 1 (`Garble`): choose the function `f` and save a stage-1 state. -/
-  chooseFn : ℕ → ProbComp (Fn × σ)
+  chooseFn : ProbComp (Fn × σ)
   /-- Stage 2 (`Input`): from `(F, d)`, adaptively choose the input `x` and save a stage-2
   state. -/
-  chooseInput : ℕ → σ → List Bool × List Bool → ProbComp (List Bool × τ)
+  chooseInput : σ → GarbledFn → ProbComp (List Bool × τ)
   /-- Guess whether the experiment is real or simulated from the garbled input `X` (or `⊥`). -/
-  guess : ℕ → τ → Option (List Bool) → ProbComp Bool
+  guess : τ → Option (List Bool) → ProbComp Bool
 
-/-- A stateful `prv1` simulator ([BellareHoangRogaway2012b], Section 3.1, Figure 2): in the first
-stage `garble` produces a simulated pair `(F, d)` together with a simulator state from
-`(1^k, Φ(f))`; in the second stage `input` produces a simulated garbled input `X` from the saved
-simulator state and the output `y = ev(f, x)`. -/
+/-- A stateful `prv1` simulator at a fixed security parameter (after [BellareHoangRogaway2012b],
+Section 3.1, Figure 2): in the first stage `garble` produces a simulated `(F, d)` together with a
+simulator state from `Φ(f)`; in the second stage `input` produces a simulated garbled input `X`
+from the saved simulator state and the output `y = ev(f, x)`. Running time is not tracked. -/
 structure Prv1Simulator (Λ ρ : Type) where
-  /-- Stage 1 (`S(1^k, φ, 0)`): simulate `(F, d)` from `(1^k, Φ(f))` and save a state. -/
-  garble : ℕ → Λ → ProbComp ((List Bool × List Bool) × ρ)
+  /-- Stage 1 (`S(1^k, φ, 0)`): simulate `(F, d)` from `Φ(f)` and save a state. -/
+  garble : Λ → ProbComp (GarbledFn × ρ)
   /-- Stage 2 (`S(y, 1)`): simulate `X` from the saved state and `y = ev(f, x)`. -/
   input : ρ → List Bool → ProbComp (List Bool)
 
-/-- Experiment `b` of the coarse-grained adaptive privacy game `Prv1`
-([BellareHoangRogaway2012b], Section 3.1, Figure 2): for `b = true` the adversary interacts with
-the real garbling `G.garble k f` and encoding `G.encode g.encInfo x`; for `b = false` it interacts
-with the two-stage stateful simulator `S` on `Φ(f)` and `G.ev f x`. An input `x` of length
-different from `G.inLen f` is answered with `none` (`⊥`). -/
-noncomputable def prv1Exp (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : Prv1Simulator Λ ρ) (b : Bool)
-    (A : Prv1Adversary Fn σ τ) (k : ℕ) : ProbComp Bool := do
-  let (f, st) ← A.chooseFn k
+/-- Fixed-parameter experiment `b` of the coarse-grained adaptive privacy game `Prv1` (after
+[BellareHoangRogaway2012b], Section 3.1, Figure 2): at parameter `k`, for `b = true` the adversary
+interacts with the real garbling `G.garble k f` and encoding `G.encode g.encInfo x`; for `b = false`
+it interacts with the two-stage stateful simulator `S` on `Φ(f)` and `G.ev f x`. An input `x` of
+length different from `G.inLen f` is answered with `none` (`⊥`). -/
+noncomputable def prv1Experiment (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
+    (S : Prv1Simulator Λ ρ) (A : Prv1Adversary Fn σ τ) (b : Bool) : Experiment := do
+  let (f, st) ← A.chooseFn
   if b then
     let g ← G.garble k f
-    let (x, st') ← A.chooseInput k st (g.fn, g.decInfo)
+    let (x, st') ← A.chooseInput st ⟨g.fn, g.decInfo⟩
     if x.length = G.inLen f then
-      A.guess k st' (some (G.encode g.encInfo x))
+      A.guess st' (some (G.encode g.encInfo x))
     else
-      A.guess k st' none
+      A.guess st' none
   else
-    let (fd, stSim) ← S.garble k (Φ.phi f)
-    let (x, st') ← A.chooseInput k st fd
+    let (garbled, stSim) ← S.garble (Φ.phi f)
+    let (x, st') ← A.chooseInput st garbled
     if x.length = G.inLen f then
       let X ← S.input stSim (G.ev f x)
-      A.guess k st' (some X)
+      A.guess st' (some X)
     else
-      A.guess k st' none
+      A.guess st' none
 
-/-- The `prv1` advantage of an adaptive adversary `A` against a stateful simulator `S`: the
-distinguishing advantage between the simulated (`b = false`) and real (`b = true`) experiments of
-`Prv1`. -/
-noncomputable def prv1Advantage (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : Prv1Simulator Λ ρ)
-    (A : Prv1Adversary Fn σ τ) (k : ℕ) : ℝ≥0 :=
-  Game.advantage (ProbComp.eval (prv1Exp G Φ S false A k))
-    (ProbComp.eval (prv1Exp G Φ S true A k))
+/-- The fixed-parameter `prv1` advantage of an adaptive adversary `A` against a stateful simulator
+`S` at parameter `k`: the distinguishing advantage between the simulated (`b = false`) and real
+(`b = true`) experiments of `Prv1`. -/
+noncomputable def prv1Advantage (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
+    (S : Prv1Simulator Λ ρ) (A : Prv1Adversary Fn σ τ) : ℝ≥0 :=
+  Experiment.advantage (prv1Experiment G Φ k S A false) (prv1Experiment G Φ k S A true)
 
-/-- The game `Prv1` with a hidden uniform bit: it outputs whether the adversary guessed the
-bit. -/
-noncomputable def prv1BitGame (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : Prv1Simulator Λ ρ)
-    (A : Prv1Adversary Fn σ τ) (k : ℕ) : ProbComp Bool := do
-  let b ← ProbComp.uniform Bool
-  let b' ← prv1Exp G Φ S b A k
-  return b' == b
-
-theorem prv1Advantage_le_one (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : Prv1Simulator Λ ρ)
-    (A : Prv1Adversary Fn σ τ) (k : ℕ) :
-    prv1Advantage G Φ S A k ≤ 1 :=
+/-- At a fixed security parameter `k`, the `prv1` advantage is at most `1`. -/
+theorem prv1Advantage_le_one (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ) (S : Prv1Simulator Λ ρ)
+    (A : Prv1Adversary Fn σ τ) :
+    prv1Advantage G Φ k S A ≤ 1 :=
   Game.advantage_le_one _ _
 
-/-- The `prv1` advantage is twice the bias of the hidden-bit game `prv1BitGame`, matching
-`2 Pr[Prv1 = 1] - 1` in [BellareHoangRogaway2012b], Section 3.1. -/
-theorem prv1Advantage_eq_two_mul_guessingAdvantage (G : Scheme Fn) (Φ : SideInfo Fn Λ)
-    (S : Prv1Simulator Λ ρ) (A : Prv1Adversary Fn σ τ) (k : ℕ) :
-    prv1Advantage G Φ S A k =
-      2 * Game.guessingAdvantage (ProbComp.eval (prv1BitGame G Φ S A k)) := by
-  have hbit : ProbComp.eval (prv1BitGame G Φ S A k) =
-      (PMF.uniformOfFintype Bool).bind fun bit =>
-        (ProbComp.eval (prv1Exp G Φ S bit A k)).map (fun guess => guess == bit) := by
-    simp only [prv1BitGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    rfl
-  have key : ∀ a b : ℝ, |a - b| = 2 * |(1 - a + b) / 2 - 1 / 2| := fun a b => by
-    rw [show (1 - a + b) / 2 - 1 / 2 = (b - a) / 2 by ring, abs_div, Nat.abs_ofNat, abs_sub_comm]
-    ring
-  apply NNReal.coe_injective
-  rw [NNReal.coe_mul, NNReal.coe_ofNat, Game.coe_guessingAdvantage, hbit,
-    Game.succProbability_uniform_bool_beq, prv1Advantage, Game.coe_advantage]
-  exact key _ _
+/-- At a fixed security parameter `k`, the `prv1` advantage is twice the bias of the bit-guessing
+experiment, matching `|2 Pr[Prv1 = 1] - 1|` for the game of [BellareHoangRogaway2012b], Section
+3.1. -/
+theorem prv1Advantage_eq_two_mul_guessingAdvantage (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
+    (S : Prv1Simulator Λ ρ) (A : Prv1Adversary Fn σ τ) :
+    prv1Advantage G Φ k S A =
+      2 * Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit (prv1Experiment G Φ k S A))) :=
+  Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit _
 
-/-! ## Reduction from selective `prv.sim` and `prv.ind` to adaptive `prv1` -/
+/-! ## Fixed-parameter advantage steps from selective `prv.sim` and `prv.ind` to `prv1` -/
 
-/-- The selective `prv.sim` simulator induced by a stateful `prv1` simulator `S`: it runs stage 1
-of `S` on `(1^k, φ)` to obtain `((F, d), stSim)`, runs stage 2 of `S` on `(stSim, y)` to obtain
-`X`, and returns `(F, X, d)`. -/
+/-- The fixed-parameter selective `prv.sim` simulator induced by a stateful `prv1` simulator `S`
+(running time / PPT efficiency not tracked; #5293): it runs stage 1 of `S` on `φ` to obtain
+`(F, d)` and a state, runs stage 2 of `S` on the state and `y` to obtain `X`, and returns
+`(F, X, d)`. -/
 noncomputable def prv1SimulatorToPrv (S : Prv1Simulator Λ ρ) : PrvSimulator Λ :=
-  fun k y φ => do
-    let ((F, d), stSim) ← S.garble k φ
+  fun y φ => do
+    let (garbled, stSim) ← S.garble φ
     let X ← S.input stSim y
-    pure (F, X, d)
+    pure ⟨garbled.fn, X, garbled.decInfo⟩
 
 /-- The stage-2 state saved by `prvSimToPrv1`: the selective adversary's state together with the
-garbled function `F` and decoding information `d` received in stage 1. -/
+answer `(F, d)` received in stage 1. -/
 structure PrvSimToPrv1State (σ : Type) where
   /-- The state of the selective `prv.sim` adversary. -/
   state : σ
-  /-- The garbled function `F` received from `Garble(f)`. -/
-  fn : List Bool
-  /-- The decoding information `d` received from `Garble(f)`. -/
-  decInfo : List Bool
+  /-- The garbled function `F` and decoding information `d` received from `Garble(f)`. -/
+  garbled : GarbledFn
 
-/-- Embed a selective `prv.sim` adversary `B` into an adaptive `prv1` adversary: stage 1 runs
-`B.choose` to obtain `((f, x), st)` and saves `(x, st)`; stage 2 outputs the pre-selected input
-`x` and saves `(st, F, d)`; stage 3 reassembles `(F, X, d)` for `B.guess`. -/
+/-- Fixed-parameter embedding of a selective `prv.sim` adversary `B` into an adaptive `prv1`
+adversary (running time / PPT efficiency not tracked; #5293): stage 1 runs `B.choose` to obtain a
+query `(f, x)` and a state `st` and saves `(x, st)`; stage 2 outputs the pre-selected input `x` and
+saves `st` with `(F, d)`; stage 3 hands `(F, X, d)` to `B.guess`. -/
 def prvSimToPrv1 (B : PrvSimAdversary Fn σ) :
     Prv1Adversary Fn (List Bool × σ) (PrvSimToPrv1State σ) where
-  chooseFn k := do
-    let ((f, x), st) ← B.choose k
-    pure (f, (x, st))
-  chooseInput _ st fd := pure (st.1, ⟨st.2, fd.1, fd.2⟩)
-  guess k s ans :=
-    match ans with
-    | some X => B.guess k s.state (some (s.fn, X, s.decInfo))
-    | none => B.guess k s.state none
+  chooseFn := do
+    let (q, st) ← B.choose ()
+    pure (q.fn, (q.input, st))
+  chooseInput := fun (x, st) garbled => pure (x, ⟨st, garbled⟩)
+  guess s X := B.guess s.state (X.map fun X => ⟨s.garbled.fn, X, s.garbled.decInfo⟩)
 
-/-- Running `prv1Exp` on `prvSimToPrv1 B` against `S` has the exact same output distribution as
-running `prvSimExp` on `B` against `prv1SimulatorToPrv S`, in both the real (`b = true`) and
-simulated (`b = false`) worlds. -/
-theorem eval_prv1Exp_prvSimToPrv1 (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : Prv1Simulator Λ ρ)
-    (b : Bool) (B : PrvSimAdversary Fn σ) (k : ℕ) :
-    ProbComp.eval (prv1Exp G Φ S b (prvSimToPrv1 B) k) =
-      ProbComp.eval (prvSimExp G Φ (prv1SimulatorToPrv S) b B k) := by
-  simp only [prv1Exp, prvSimExp, prvSimToPrv1, prv1SimulatorToPrv, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  congr 1
-  funext ⟨⟨f, x⟩, st⟩
-  by_cases hx : x.length = G.inLen f
+/-- Fixed-parameter distribution identity (a concrete step toward relating `prv1` and `prv.sim`
+after [BellareHoangRogaway2012b], Section 3.1, not an asymptotic security theorem; #5293): at a
+fixed security parameter `k`, running `prv1Experiment` on `prvSimToPrv1 B` against `S` has the same
+output distribution as running `prvSimExperiment` on `B` against `prv1SimulatorToPrv S`, in both the
+real (`b = true`) and simulated (`b = false`) worlds. -/
+theorem eval_prv1Experiment_prvSimToPrv1 (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
+    (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) (b : Bool) :
+    ProbComp.eval (prv1Experiment G Φ k S (prvSimToPrv1 B) b) =
+      ProbComp.eval (prvSimExperiment G Φ k (prv1SimulatorToPrv S) B b) := by
+  simp only [prv1Experiment, prvSimExperiment, prvSimToPrv1, prv1SimulatorToPrv,
+    Scheme.prvView, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  congr 1 with ⟨q, st⟩ : 1
+  by_cases hx : q.input.length = G.inLen q.fn
   · cases b <;> simp [hx, ProbComp.eval_bind]
   · cases b <;> simp [hx, PMF.bind_const]
 
-/-- Adaptive `prv1` simulation security implies selective `prv.sim` security with exact advantage
-preservation: the `prv.sim` advantage of `B` against `prv1SimulatorToPrv S` equals the `prv1`
-advantage of `prvSimToPrv1 B` against `S`. -/
-theorem prvSimAdvantage_prv1SimulatorToPrv_eq (G : Scheme Fn) (Φ : SideInfo Fn Λ)
-    (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) (k : ℕ) :
-    prvSimAdvantage G Φ (prv1SimulatorToPrv S) B k =
-      prv1Advantage G Φ S (prvSimToPrv1 B) k := by
-  rw [prvSimAdvantage, prv1Advantage, ← eval_prv1Exp_prvSimToPrv1, ← eval_prv1Exp_prvSimToPrv1]
+/-- Fixed-parameter concrete reduction identity between `prv.sim` and `prv1` (a step after
+[BellareHoangRogaway2012b], Section 3.1, not an asymptotic `prv1 ⇒ prv.sim` security theorem;
+#5293): at a fixed security parameter `k`, with running time / PPT efficiency untracked and no
+asymptotic `prv1` notion applied, the `prv.sim` advantage of `B` against `prv1SimulatorToPrv S`
+equals the `prv1` advantage of `prvSimToPrv1 B` against `S`. -/
+theorem prvSimAdvantage_prv1SimulatorToPrv_eq (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
+    (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) :
+    prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B = prv1Advantage G Φ k S (prvSimToPrv1 B) := by
+  simp only [prvSimAdvantage, prv1Advantage, Experiment.advantage,
+    eval_prv1Experiment_prvSimToPrv1]
 
-theorem prvSimAdvantage_prv1SimulatorToPrv_le (G : Scheme Fn) (Φ : SideInfo Fn Λ)
-    (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) (k : ℕ) :
-    prvSimAdvantage G Φ (prv1SimulatorToPrv S) B k ≤
-      prv1Advantage G Φ S (prvSimToPrv1 B) k :=
-  (prvSimAdvantage_prv1SimulatorToPrv_eq G Φ S B k).le
+/-- Fixed-parameter concrete advantage bound between `prv.sim` and `prv1` (a step after
+[BellareHoangRogaway2012b], Section 3.1, not an asymptotic `prv1 ⇒ prv.sim` security theorem;
+#5293): at a fixed security parameter `k`, the `prv.sim` advantage of `B` against
+`prv1SimulatorToPrv S` is at most the `prv1` advantage of `prvSimToPrv1 B` against `S`. -/
+theorem prvSimAdvantage_prv1SimulatorToPrv_le (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
+    (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) :
+    prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B ≤ prv1Advantage G Φ k S (prvSimToPrv1 B) :=
+  (prvSimAdvantage_prv1SimulatorToPrv_eq G Φ k S B).le
 
-/-- Adaptive `prv1` simulation security implies selective `prv.ind` indistinguishability security
-with a factor of two against every stateful `prv1` simulator. -/
+/-- Fixed-parameter concrete reduction identity between `prv.ind` and `prv1` (a step combining
+[BellareHoangRogaway2012], Proposition 2(1) with [BellareHoangRogaway2012b], Section 3.1, not an
+asymptotic `prv1 ⇒ prv.ind` security theorem; #5293): at a fixed security parameter `k`, with
+running time / PPT efficiency untracked and no asymptotic `prv1` notion applied, the `prv.ind`
+advantage of `A` equals twice the `prv1` advantage of `prvSimToPrv1 (prvIndToSim G Φ A)` against
+every stateful `prv1` simulator `S`. -/
 theorem prvIndAdvantage_eq_two_mul_prv1Advantage [DecidableEq Λ] (G : Scheme Fn)
-    (Φ : SideInfo Fn Λ) (hCompat : Φ.Compatible G) (A : PrvIndAdversary Fn σ)
-    (S : Prv1Simulator Λ ρ) (k : ℕ) :
-    prvIndAdvantage G Φ A k =
-      2 * prv1Advantage G Φ S (prvSimToPrv1 (prvIndToSim G Φ A)) k := by
-  rw [prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G Φ hCompat A (prv1SimulatorToPrv S) k,
+    (Φ : SideInfo Fn Λ) (hCompat : Φ.Compatible G) (k : ℕ) (S : Prv1Simulator Λ ρ)
+    (A : PrvIndAdversary Fn σ) :
+    prvIndAdvantage G Φ k A = 2 * prv1Advantage G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A)) := by
+  rw [prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G Φ hCompat k (prv1SimulatorToPrv S),
     prvSimAdvantage_prv1SimulatorToPrv_eq]
 
+/-- Fixed-parameter concrete advantage bound between `prv.ind` and `prv1` (a step combining
+[BellareHoangRogaway2012], Proposition 2(1) with [BellareHoangRogaway2012b], Section 3.1, not an
+asymptotic `prv1 ⇒ prv.ind` security theorem; #5293): at a fixed security parameter `k`, the
+`prv.ind` advantage of `A` is at most twice the `prv1` advantage of
+`prvSimToPrv1 (prvIndToSim G Φ A)` against every stateful `prv1` simulator `S`. -/
 theorem prvIndAdvantage_le_two_mul_prv1Advantage [DecidableEq Λ] (G : Scheme Fn)
-    (Φ : SideInfo Fn Λ) (hCompat : Φ.Compatible G) (A : PrvIndAdversary Fn σ)
-    (S : Prv1Simulator Λ ρ) (k : ℕ) :
-    prvIndAdvantage G Φ A k ≤
-      2 * prv1Advantage G Φ S (prvSimToPrv1 (prvIndToSim G Φ A)) k :=
-  (prvIndAdvantage_eq_two_mul_prv1Advantage G Φ hCompat A S k).le
+    (Φ : SideInfo Fn Λ) (hCompat : Φ.Compatible G) (k : ℕ) (S : Prv1Simulator Λ ρ)
+    (A : PrvIndAdversary Fn σ) :
+    prvIndAdvantage G Φ k A ≤ 2 * prv1Advantage G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A)) :=
+  (prvIndAdvantage_eq_two_mul_prv1Advantage G Φ hCompat k S A).le
 
 end Cslib.Crypto.Garbling

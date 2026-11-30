@@ -87,7 +87,7 @@ structure FeedbackArcSetInstance where
   graph : Graph
   /-- The maximum number of arcs to remove. -/
   bound : ℕ
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Encoding of `FeedbackArcSetInstance` as a pair `(graph, bound)`. -/
 enc_structure encFeedbackArcSet : FeedbackArcSetInstance where
@@ -102,12 +102,12 @@ directed graphs with a number `k` such that removing some set of at most `k` arc
 directed cycle. -/
 @[expose]
 def FeedbackArcSet : Set FeedbackArcSetInstance :=
-  {x | ∃ S : Finset (ℕ × ℕ), (∀ e ∈ S, e ∈ x.graph.2) ∧ S.card ≤ x.bound ∧
+  {x | ∃ S : Finset (ℕ × ℕ), (∀ e ∈ S, e ∈ x.graph.edges) ∧ S.card ≤ x.bound ∧
     (x.graph.deleteArcs S).IsDirAcyclic}
 
 theorem mem_FeedbackArcSet_iff {G : Graph} {k : ℕ} :
     (⟨G, k⟩ : FeedbackArcSetInstance) ∈ FeedbackArcSet ↔
-      ∃ S : Finset (ℕ × ℕ), (∀ e ∈ S, e ∈ G.2) ∧ S.card ≤ k ∧ (G.deleteArcs S).IsDirAcyclic :=
+      ∃ S : Finset (ℕ × ℕ), (∀ e ∈ S, e ∈ G.edges) ∧ S.card ≤ k ∧ (G.deleteArcs S).IsDirAcyclic :=
   Iff.rfl
 
 namespace FeedbackArcSet
@@ -117,11 +117,13 @@ namespace FeedbackArcSet
 /-- The arcs between declared vertices that the listed numbering `ρ` does not increase. -/
 @[expose]
 def backArcs (G : Graph) (ρ : List ℕ) : List (ℕ × ℕ) :=
-  G.2.filter fun e =>
-    decide (e.1 ∈ G.1) && decide (e.2 ∈ G.1) && decide (colorOf G ρ e.2 ≤ colorOf G ρ e.1)
+  G.edges.filter fun e =>
+    decide (e.1 ∈ G.vertices) && decide (e.2 ∈ G.vertices) &&
+      decide (colorOf G ρ e.2 ≤ colorOf G ρ e.1)
 
 theorem mem_backArcs {G : Graph} {ρ : List ℕ} {e : ℕ × ℕ} :
-    e ∈ backArcs G ρ ↔ e ∈ G.2 ∧ e.1 ∈ G.1 ∧ e.2 ∈ G.1 ∧ colorOf G ρ e.2 ≤ colorOf G ρ e.1 := by
+    e ∈ backArcs G ρ ↔ e ∈ G.edges ∧ e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices ∧
+      colorOf G ρ e.2 ≤ colorOf G ρ e.1 := by
   simp only [backArcs, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
 /-- The check of a listed numbering: at most `k` distinct arcs are back arcs. -/
@@ -132,23 +134,14 @@ private def check (x : FeedbackArcSetInstance × List ℕ) : Bool :=
 private theorem computableInPolyTime_backArcs :
     ComputableInPolyTime (fun x : FeedbackArcSetInstance × List ℕ => backArcs x.1.graph x.2)
       (encPair encFeedbackArcSet (encList encNat)) (encList (encPair encNat encNat)) := by
-  unfold backArcs
-  exact filterWithInput (Graph.computableInPolyTime_snd (by fun_prop))
-    (by fun_prop [Graph.computableInPolyTime_fst])
+  fun_prop [backArcs]
 
 private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encPair encFeedbackArcSet (encList encNat)) encBool := by
   have hb := computableInPolyTime_backArcs
-  have hl : ComputableInPolyTime (fun x : FeedbackArcSetInstance × List ℕ =>
-      (selectDistinct (backArcs x.1.graph x.2)
-        (List.replicate (backArcs x.1.graph x.2).length true)).length)
-      (encPair encFeedbackArcSet (encList encNat)) encUnary :=
-    (length_list _).comp ((computableInPolyTime_selectDistinct _).comp
-      (hb.prod ((bitsReplicate true).comp ((length_list _).comp hb))))
-  have hk : ComputableInPolyTime (fun x : FeedbackArcSetInstance × List ℕ => x.1.bound)
-      (encPair encFeedbackArcSet (encList encNat)) encNat := by
-    fun_prop
-  exact binary_le' (unary_to_binary.comp hl) hk
+  exact binary_le' (unary_to_binary.comp ((length_list _).comp
+    ((computableInPolyTime_selectDistinct _).comp
+      (hb.prod ((bitsReplicate true).comp ((length_list _).comp hb)))))) (by fun_prop)
 
 private theorem check_iff (x : FeedbackArcSetInstance × List ℕ) :
     check x = true ↔ (backArcs x.1.graph x.2).toFinset.card ≤ x.1.bound := by
@@ -165,26 +158,24 @@ private theorem mem_of_certifies {G : Graph} {k : ℕ} {ρ : List ℕ} (h : Cert
   classical
   refine ⟨(backArcs G ρ).toFinset, fun e he => (mem_backArcs.1 (List.mem_toFinset.1 he)).1, h,
     isDirAcyclic_of_rank (f := colorOf G ρ) fun u v huv => ?_⟩
-  rw [dirAdj_deleteArcs, List.mem_toFinset, mem_backArcs] at huv
-  obtain ⟨⟨hu, hv, huv⟩, hback⟩ := huv
-  by_contra hlt
-  exact hback ⟨huv, hu, hv, Nat.le_of_not_lt hlt⟩
+  obtain ⟨⟨hu, hv, huv⟩, hback⟩ := by
+    rwa [dirAdj_deleteArcs, List.mem_toFinset, mem_backArcs] at huv
+  exact Nat.lt_of_not_ge fun hle => hback ⟨huv, hu, hv, hle⟩
 
 /-- A member has a numbering, at most the number of distinct declared vertices, listed along the
 vertex list, whose back arcs lie in a feedback arc set. -/
 private theorem exists_certifies {G : Graph} {k : ℕ}
     (h : (⟨G, k⟩ : FeedbackArcSetInstance) ∈ FeedbackArcSet) :
-    ∃ g : ℕ → ℕ, (∀ v ∈ G.1, g v ≤ G.1.toFinset.card) ∧ Certifies ⟨G, k⟩ (G.1.map g) := by
+    ∃ g : ℕ → ℕ, (∀ v ∈ G.vertices, g v ≤ G.vertices.toFinset.card) ∧
+      Certifies ⟨G, k⟩ (G.vertices.map g) := by
   classical
   obtain ⟨S, -, hcard, hacyc⟩ := h
   obtain ⟨f, hflt, hf⟩ := exists_rank_of_isDirAcyclic hacyc
   refine ⟨f, fun v hv => (hflt v hv).le, (Finset.card_le_card fun e he => ?_).trans hcard⟩
-  rw [List.mem_toFinset, mem_backArcs] at he
-  obtain ⟨he, h1, h2, hle⟩ := he
+  obtain ⟨he, h1, h2, hle⟩ := mem_backArcs.1 (List.mem_toFinset.1 he)
   rw [colorOf_map h1, colorOf_map h2] at hle
   by_contra hS
-  have := hf e.1 e.2 (dirAdj_deleteArcs.2 ⟨⟨h1, h2, he⟩, hS⟩)
-  omega
+  exact not_lt_of_ge hle (hf e.1 e.2 (dirAdj_deleteArcs.2 ⟨⟨h1, h2, he⟩, hS⟩))
 
 /-- `FeedbackArcSet` belongs to `NP`, with a listed numbering as the witness. -/
 theorem mem_NP : FeedbackArcSet ∈ NP encFeedbackArcSet := by
@@ -194,7 +185,8 @@ theorem mem_NP : FeedbackArcSet ∈ NP encFeedbackArcSet := by
       exact G.length_vertices_le_encGraph.trans (length_le_encPair_left _ _ (G, k)))
     (fun ⟨G, k⟩ ρ h => mem_of_certifies ((check_iff (⟨G, k⟩, ρ)).1 h)) fun ⟨G, k⟩ h => ?_
   obtain ⟨g, hgle, hg⟩ := exists_certifies h
-  exact ⟨g, fun v hv => (hgle v hv).trans G.1.toFinset_card_le, (check_iff (⟨G, k⟩, _)).2 hg⟩
+  exact ⟨g, fun v hv => (hgle v hv).trans G.vertices.toFinset_card_le,
+    (check_iff (⟨G, k⟩, _)).2 hg⟩
 
 end FeedbackArcSet
 
@@ -206,27 +198,25 @@ namespace FeedbackVertexSet
 becomes the arc `2u + 1 → 2v`. -/
 @[expose]
 def splitVertices (G : Graph) : Graph :=
-  (G.1.map (2 * ·) ++ G.1.map (2 * · + 1),
-    G.1.map (fun v => (2 * v, 2 * v + 1)) ++ G.2.map fun e => (2 * e.1 + 1, 2 * e.2))
+  ⟨G.vertices.map (2 * ·) ++ G.vertices.map (2 * · + 1),
+    G.vertices.map (fun v => (2 * v, 2 * v + 1)) ++ G.edges.map fun e => (2 * e.1 + 1, 2 * e.2)⟩
 
 /-- The arcs of the split graph: the arc `2v → 2v + 1` of a declared vertex `v`, and the arc
 `2u + 1 → 2v` of an arc `u → v` between declared vertices. -/
 theorem dirAdj_splitVertices {G : Graph} {a b : ℕ} :
     (splitVertices G).DirAdj a b ↔
-      (∃ v ∈ G.1, a = 2 * v ∧ b = 2 * v + 1) ∨
+      (∃ v ∈ G.vertices, a = 2 * v ∧ b = 2 * v + 1) ∨
         ∃ u v, G.DirAdj u v ∧ a = 2 * u + 1 ∧ b = 2 * v := by
   simp only [DirAdj, splitVertices, List.mem_append, List.mem_map, Prod.mk.injEq, Prod.exists]
-  constructor
+  refine ⟨?_, ?_⟩
   · rintro ⟨ha, hb, ⟨v, hv, rfl, rfl⟩ | ⟨u, v, he, rfl, rfl⟩⟩
     · exact Or.inl ⟨v, hv, rfl, rfl⟩
     · refine Or.inr ⟨u, v, ⟨?_, ?_, he⟩, rfl, rfl⟩
-      · obtain ⟨w, hw, h⟩ | ⟨w, hw, h⟩ := ha
+      · rcases ha with ⟨w, _, h⟩ | ⟨w, hw, h⟩
         · omega
-        · obtain rfl : w = u := by omega
-          exact hw
-      · obtain ⟨w, hw, h⟩ | ⟨w, hw, h⟩ := hb
-        · obtain rfl : w = v := by omega
-          exact hw
+        · exact (by omega : w = u) ▸ hw
+      · rcases hb with ⟨w, hw, h⟩ | ⟨w, _, h⟩
+        · exact (by omega : w = v) ▸ hw
         · omega
   · rintro (⟨v, hv, rfl, rfl⟩ | ⟨u, v, ⟨hu, hv, he⟩, rfl, rfl⟩)
     · exact ⟨Or.inl ⟨v, hv, rfl⟩, Or.inr ⟨v, hv, rfl⟩, Or.inl ⟨v, hv, rfl, rfl⟩⟩
@@ -242,15 +232,12 @@ private def splitRank (R : Finset ℕ) (f : ℕ → ℕ) (M w : ℕ) : ℕ :=
 
 private theorem splitRank_even (R : Finset ℕ) (f : ℕ → ℕ) (M v : ℕ) :
     splitRank R f M (2 * v) = if v ∈ R then 2 * M + 1 else 2 * f v + 1 := by
-  have h1 : 2 * v / 2 = v := by omega
-  have h2 : 2 * v % 2 = 0 := by omega
-  simp only [splitRank, h1, h2, ↓reduceIte]
+  simp only [splitRank, show 2 * v / 2 = v by omega, show 2 * v % 2 = 0 by omega, ↓reduceIte]
 
 private theorem splitRank_odd (R : Finset ℕ) (f : ℕ → ℕ) (M v : ℕ) :
     splitRank R f M (2 * v + 1) = if v ∈ R then 0 else 2 * f v + 2 := by
-  have h1 : (2 * v + 1) / 2 = v := by omega
-  have h2 : ¬(2 * v + 1) % 2 = 0 := by omega
-  simp only [splitRank, h1, h2, ↓reduceIte]
+  simp only [splitRank, show (2 * v + 1) / 2 = v by omega,
+    show ¬(2 * v + 1) % 2 = 0 by omega, ↓reduceIte]
 
 /-- The vertex-splitting reduction: the split graph with the same `k`. -/
 @[expose]
@@ -267,53 +254,45 @@ theorem toFeedbackArcSet_mem_iff (x : FeedbackVertexSetInstance) :
   · rintro ⟨S, -, hcard, hacyc⟩
     obtain ⟨g, -, hg⟩ := exists_rank_of_isDirAcyclic hacyc
     -- Remove the vertices whose arcs `2v → 2v + 1` or `2v + 1 → 2w` were removed.
-    refine ⟨(S.image fun e => e.1 / 2).filter (· ∈ G.1), fun v hv => (Finset.mem_filter.1 hv).2,
+    refine ⟨(S.image fun e => e.1 / 2).filter (· ∈ G.vertices),
+      fun v hv => (Finset.mem_filter.1 hv).2,
       (Finset.card_filter_le _ _).trans (Finset.card_image_le.trans hcard),
       isDirAcyclic_of_rank (f := fun v => g (2 * v + 1)) fun u v huv => ?_⟩
-    rw [dirAdj_deleteVerts] at huv
-    obtain ⟨⟨hu, hv, he⟩, huR, hvR⟩ := huv
+    obtain ⟨⟨hu, hv, he⟩, huR, hvR⟩ := dirAdj_deleteVerts.1 huv
     simp only [Finset.mem_filter, Finset.mem_image, not_and] at huR hvR
-    have h1 : (2 * u + 1, 2 * v) ∉ S := fun h => huR ⟨_, h, by simp only; omega⟩ hu
-    have h2 : (2 * v, 2 * v + 1) ∉ S := fun h => hvR ⟨_, h, by simp only; omega⟩ hv
     have := hg _ _ (dirAdj_deleteArcs.2 ⟨dirAdj_splitVertices.2 (Or.inr ⟨u, v, ⟨hu, hv, he⟩,
-      rfl, rfl⟩), h1⟩)
-    have := hg _ _ (dirAdj_deleteArcs.2 ⟨dirAdj_splitVertices.2 (Or.inl ⟨v, hv, rfl, rfl⟩), h2⟩)
+      rfl, rfl⟩), fun h => huR ⟨_, h, by simp only; omega⟩ hu⟩)
+    have := hg _ _ (dirAdj_deleteArcs.2 ⟨dirAdj_splitVertices.2 (Or.inl ⟨v, hv, rfl, rfl⟩),
+      fun h => hvR ⟨_, h, by simp only; omega⟩ hv⟩)
     omega
   · rintro ⟨R, hRV, hcard, hacyc⟩
     obtain ⟨f, hflt, hf⟩ := exists_rank_of_isDirAcyclic hacyc
     -- Remove the arcs `2v → 2v + 1` of the removed vertices.
     refine ⟨R.image fun v => (2 * v, 2 * v + 1), fun e he => ?_,
       Finset.card_image_le.trans hcard, isDirAcyclic_of_rank
-        (f := splitRank R f (G.deleteVerts R).1.toFinset.card) fun a b hab => ?_⟩
+        (f := splitRank R f (G.deleteVerts R).vertices.toFinset.card) fun a b hab => ?_⟩
     · obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 he
       exact List.mem_append_left _ (List.mem_map.2 ⟨v, hRV v hv, rfl⟩)
-    · rw [dirAdj_deleteArcs, dirAdj_splitVertices] at hab
-      obtain ⟨⟨v, hv, rfl, rfl⟩ | ⟨u, v, huv, rfl, rfl⟩, hS⟩ := hab
-      · have hvR : v ∉ R := fun h => hS (Finset.mem_image.2 ⟨v, h, rfl⟩)
-        simp only [splitRank_even, splitRank_odd, hvR, ↓reduceIte]
+    · obtain ⟨⟨v, hv, rfl, rfl⟩ | ⟨u, v, huv, rfl, rfl⟩, hS⟩ := by
+        rwa [dirAdj_deleteArcs, dirAdj_splitVertices] at hab
+      · simp only [splitRank_even, splitRank_odd,
+          show v ∉ R from fun h => hS (Finset.mem_image.2 ⟨v, h, rfl⟩), ↓reduceIte]
         omega
       · rw [splitRank_even, splitRank_odd]
         by_cases huR : u ∈ R
         · simp only [huR, ↓reduceIte]
           split <;> omega
-        · have hu := hflt u (mem_deleteVerts_fst.2 ⟨huv.1, huR⟩)
+        · have := hflt u (mem_deleteVerts_vertices.2 ⟨huv.1, huR⟩)
           by_cases hvR : v ∈ R
-          · simp only [huR, hvR, ↓reduceIte]
-            omega
+          · simp only [huR, hvR, ↓reduceIte]; omega
           · have := hf u v (dirAdj_deleteVerts.2 ⟨huv, huR, hvR⟩)
-            simp only [huR, hvR, ↓reduceIte]
-            omega
+            simp only [huR, hvR, ↓reduceIte]; omega
 
 /-- The vertex-splitting reduction is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_toFeedbackArcSet :
     ComputableInPolyTime toFeedbackArcSet encFeedbackVertexSet encFeedbackArcSet := by
-  have hs : ComputableInPolyTime (fun x : FeedbackVertexSetInstance => splitVertices x.graph)
-      encFeedbackVertexSet encGraph := by
-    unfold splitVertices encGraph
-    fun_prop
-  unfold toFeedbackArcSet
-  fun_prop
+  fun_prop [splitVertices, toFeedbackArcSet]
 
 end FeedbackVertexSet
 

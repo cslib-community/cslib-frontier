@@ -51,7 +51,7 @@ example :
     Copositive ∈ coNP encSymRatMatrix ∧
     coNPHard encSymRatMatrix Copositive ∧
     coNPComplete encSymRatMatrix Copositive ∧
-    PolyTimeReducible encClique encSymRatMatrix Clique NonCopositive :=
+    PolyTimeReducible encCliqueInstance encSymRatMatrix Clique NonCopositive :=
   ⟨NonCopositive_npComplete.1, NonCopositive_npComplete.2, NonCopositive_npComplete,
     Copositive_coNPComplete.1, Copositive_coNPComplete.2, Copositive_coNPComplete,
     polyTimeReducible_Clique_NonCopositive⟩
@@ -94,7 +94,7 @@ example :
     omega
 
 private def c4Adj (i j : Fin 4) : Bool :=
-  (i.1 + 1) % 4 == j.1 || (j.1 + 1) % 4 == i.1
+  (i.val + 1) % 4 == j.val || (j.val + 1) % 4 == i.val
 
 private def c4Graph : SimpleGraph (Fin 4) where
   Adj i j := c4Adj i j = true
@@ -210,8 +210,8 @@ example : posMat2 ∈ Copositive := by
   rw [Fin.sum_univ_two]
   have hrow : ∀ i : Fin 2,
       (∑ j : Fin posMat2.rows.length,
-        (posMat2.rows.getD (e.symm i).1 []).getD j.1 0 * x j) =
-      ∑ j : Fin 2, (posMat2.rows.getD i.1 []).getD j.1 0 * x (e.symm j) := by
+        (posMat2.rows.getD (e.symm i).val []).getD j.val 0 * x j) =
+      ∑ j : Fin 2, (posMat2.rows.getD i.val []).getD j.val 0 * x (e.symm j) := by
     intro i
     rw [← Equiv.sum_comp e.symm]
     rfl
@@ -266,8 +266,8 @@ example : negMat2 ∈ NonCopositive := by
   rw [Fin.sum_univ_two] at h
   have hrow : ∀ i : Fin 2,
       (∑ j : Fin negMat2.rows.length,
-        (negMat2.rows.getD (e.symm i).1 []).getD j.1 0 * 1) =
-      ∑ j : Fin 2, (negMat2.rows.getD i.1 []).getD j.1 0 * (1 : ℚ) := fun i => by
+        (negMat2.rows.getD (e.symm i).val []).getD j.val 0 * 1) =
+      ∑ j : Fin 2, (negMat2.rows.getD i.val []).getD j.val 0 * (1 : ℚ) := fun i => by
     rw [← Equiv.sum_comp e.symm]
     rfl
   rw [hrow 0, hrow 1, Fin.sum_univ_two, Fin.sum_univ_two] at h
@@ -340,13 +340,13 @@ example :
 
 /-! ### Reduction instances (`cliqueToSymRatMatrix`) -/
 
-private def triangleG : Graph := ([0, 1, 2], [(0, 1), (1, 2), (2, 0)])
+private def triangleG : Graph := ⟨[0, 1, 2], [(0, 1), (1, 2), (2, 0)]⟩
 
-private def path3G : Graph := ([0, 1, 2], [(0, 1), (1, 2)])
+private def path3G : Graph := ⟨[0, 1, 2], [(0, 1), (1, 2)]⟩
 
-private def emptyG : Graph := ([], [])
+private def emptyG : Graph := ⟨[], []⟩
 
-example : cliqueToSymRatMatrix (triangleG, 3) ∈ NonCopositive := by
+example : cliqueToSymRatMatrix ⟨triangleG, 3⟩ ∈ NonCopositive := by
   rw [← cliqueToSymRatMatrix_mem_iff, mem_Clique_iff]
   refine ⟨{0, 1, 2}, fun v hv => by
     simp only [triangleG, List.mem_cons, List.not_mem_nil, or_false]
@@ -361,7 +361,7 @@ example : cliqueToSymRatMatrix (triangleG, 3) ∈ NonCopositive := by
   rcases hu with rfl | rfl | rfl <;> rcases hv with rfl | rfl | rfl <;>
     first | exact absurd rfl huv | decide
 
-example : cliqueToSymRatMatrix (path3G, 3) ∈ Copositive := by
+example : cliqueToSymRatMatrix ⟨path3G, 3⟩ ∈ Copositive := by
   rw [Copositive_eq_compl, Set.mem_compl_iff, ← cliqueToSymRatMatrix_mem_iff, mem_Clique_iff]
   rintro ⟨S, hSG, hS⟩
   have hsub : S ⊆ ({0, 1, 2} : Finset ℕ) := by
@@ -380,16 +380,19 @@ example : cliqueToSymRatMatrix (path3G, 3) ∈ Copositive := by
   revert hadj
   decide
 
-example : cliqueToSymRatMatrix (emptyG, 0) ∈ NonCopositive := by
+example : cliqueToSymRatMatrix ⟨emptyG, 0⟩ ∈ NonCopositive := by
   rw [← cliqueToSymRatMatrix_mem_iff, mem_Clique_iff]
   refine ⟨∅, fun _ h => absurd h (Finset.notMem_empty _), ?_⟩
   simp only [SimpleGraph.isNClique_iff, Finset.coe_empty, SimpleGraph.isClique_empty,
     Finset.card_empty, and_self]
 
-example : cliqueToSymRatMatrix (emptyG, 1) ∈ Copositive := by
+example : cliqueToSymRatMatrix ⟨emptyG, 1⟩ ∈ Copositive := by
   rw [Copositive_eq_compl, Set.mem_compl_iff, ← cliqueToSymRatMatrix_mem_iff, mem_Clique_iff]
   rintro ⟨S, hSG, hS⟩
-  have hpos : 0 < S.card := by rw [hS.card_eq]; omega
+  have hpos : 0 < S.card := by
+    have hc := hS.card_eq
+    dsimp only at hc
+    omega
   obtain ⟨v, hv⟩ := Finset.card_pos.1 hpos
   have hv0 := hSG v hv
   simp only [emptyG, List.not_mem_nil] at hv0

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Constructions.SimpleGraph
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Probability.Combinatorics.BinomialRandomGraph.Defs
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
@@ -93,11 +94,8 @@ theorem binomialRandom_real_forall_not_adj [Fintype V] (p : I) (S : Finset V) :
     ext G
     simp only [Set.mem_ofPred_eq, Set.disjoint_left, Finset.mem_coe, t, Finset.mem_image,
       Finset.mem_product, Finset.mem_compl]
-    constructor
-    · rintro h _ ⟨⟨u, v⟩, ⟨hu, hv⟩, rfl⟩
-      exact h u hu v hv
-    · intro h u hu v hv huv
-      exact h ⟨(u, v), ⟨hu, hv⟩, rfl⟩ huv
+    exact ⟨by rintro h _ ⟨⟨u, v⟩, ⟨hu, hv⟩, rfl⟩; exact h u hu v hv,
+      fun h u hu v hv => h ⟨(u, v), ⟨hu, hv⟩, rfl⟩⟩
   have hdiag : ∀ e ∈ t, ¬e.IsDiag := by
     simp only [t, Finset.mem_image, Finset.mem_product, Finset.mem_compl]
     rintro _ ⟨⟨u, v⟩, ⟨hu, hv⟩, rfl⟩ huv
@@ -108,8 +106,7 @@ theorem binomialRandom_real_forall_not_adj [Fintype V] (p : I) (S : Finset V) :
       simp only [Finset.mem_coe, Finset.mem_product, Finset.mem_compl] at huv huv'
       have heq : s(u, v) = s(u', v') := h
       rcases Sym2.eq_iff.1 heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · rfl
-      · exact absurd huv.1 huv'.2
+      exacts [rfl, absurd huv.1 huv'.2]
     rw [Finset.card_image_of_injOn hinj, Finset.card_product, Finset.card_compl]
   rw [hset, binomialRandom_real_disjoint_edgeSet p t hdiag, hcard]
 
@@ -143,21 +140,6 @@ private theorem one_sub_pow_le_exp (p : I) (m : ℕ) :
     (1 - p : ℝ) ^ m ≤ Real.exp (-(p * m)) :=
   Real.one_sub_pow_le_exp (unitInterval.le_one p) (by rw [mul_comm])
 
-/-- Upper bound on binomial coefficients: `C(n, k) ≤ (n e / k) ^ k`. -/
-theorem choose_le_mul_exp_div_pow (k n : ℕ) :
-    (n.choose k : ℝ) ≤ ((n : ℝ) * Real.exp 1 / k) ^ k := by
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simp
-  have hk0 : (0 : ℝ) < k := by exact_mod_cast hk
-  have hfact : (k : ℝ) ^ k / k.factorial ≤ Real.exp 1 ^ k := by
-    rw [← Real.exp_nat_mul, mul_one]
-    exact Real.pow_div_factorial_le_exp (x := (k : ℝ)) (hx := by positivity) (n := k)
-  calc (n.choose k : ℝ) ≤ (n : ℝ) ^ k / k.factorial := Nat.choose_le_pow_div k n
-    _ = ((n : ℝ) / k) ^ k * ((k : ℝ) ^ k / k.factorial) := by
-        rw [div_pow, div_mul_div_cancel₀ (by positivity)]
-    _ ≤ ((n : ℝ) / k) ^ k * Real.exp 1 ^ k := by gcongr
-    _ = ((n : ℝ) * Real.exp 1 / k) ^ k := by rw [← mul_pow, div_mul_eq_mul_div]
-
 /-- The `k`-th term of the union bound is at most `(n e exp (-(p (n - k))) / k) ^ k`. -/
 private theorem choose_mul_pow_le {n k : ℕ} (hkn : k ≤ n) (p : I) :
     (n.choose k : ℝ) * (1 - p : ℝ) ^ (k * (n - k)) ≤
@@ -169,7 +151,9 @@ private theorem choose_mul_pow_le {n k : ℕ} (hkn : k ≤ n) (p : I) :
   calc (n.choose k : ℝ) * (1 - p : ℝ) ^ (k * (n - k))
       ≤ ((n : ℝ) * Real.exp 1 / k) ^ k * ((1 - p : ℝ) ^ (n - k)) ^ k := by
         rw [← pow_mul, mul_comm (n - k) k]
-        exact mul_le_mul_of_nonneg_right (choose_le_mul_exp_div_pow k n) (by positivity)
+        exact mul_le_mul_of_nonneg_right
+          (by simpa only [mul_comm (n : ℝ)] using Nat.choose_le_exp_mul_div_pow n k)
+          (by positivity)
     _ ≤ ((n : ℝ) * Real.exp 1 / k) ^ k * Real.exp (-(p * ((n : ℝ) - k))) ^ k := by
         gcongr
     _ = ((n : ℝ) * Real.exp 1 * Real.exp (-(p * ((n : ℝ) - k))) / k) ^ k := by
@@ -247,24 +231,19 @@ theorem binomialRandom_real_not_connected_le {n : ℕ} (hn : 0 < n) (p : I)
     have hNK : 2 * (k : ℝ) ≤ n := by exact_mod_cast (by omega : 2 * k ≤ n)
     have key := mul_exp_two_mul_exp_le hK hNK hL
     have hk0 : (0 : ℝ) < k := by linarith
-    have e1 : Real.exp 1 ^ 2 = Real.exp 2 := by rw [← Real.exp_nat_mul]; norm_num
+    have e1 : Real.exp 1 ^ 2 = Real.exp 2 := by rw [← Real.exp_natCast_mul]; norm_num
     have e2 : Real.exp (-(p * ((n : ℝ) - k))) ^ 2 =
         Real.exp (-(n * p)) * Real.exp (-(p * (n - 2 * k))) := by
-      rw [← Real.exp_nat_mul, ← Real.exp_add]; congr 1; push_cast; ring
+      rw [← Real.exp_natCast_mul, ← Real.exp_add]; congr 1; push_cast; ring
     change ((n : ℝ) * Real.exp 1 * Real.exp (-(p * ((n : ℝ) - k))) / k) ^ 2 ≤ 16 * y
     rw [div_pow, div_le_iff₀ (by positivity)]
-    calc ((n : ℝ) * Real.exp 1 * Real.exp (-(p * ((n : ℝ) - k)))) ^ 2
-        = y * (n * Real.exp 2 * Real.exp (-(p * (n - 2 * k)))) := by
+    calc _ = y * (n * Real.exp 2 * Real.exp (-(p * (n - 2 * k)))) := by
           rw [mul_pow, mul_pow, e1, e2, hydef]; ring
-      _ ≤ y * (16 * k ^ 2) := mul_le_mul_of_nonneg_left key hy0
-      _ = 16 * y * k ^ 2 := by ring
+      _ ≤ 16 * y * k ^ 2 := by linarith [mul_le_mul_of_nonneg_left key hy0]
   rcases Nat.eq_zero_or_pos m with hm0 | hm0
   · rw [hm0, Icc_eq_empty (by norm_num), sum_empty]; positivity
   have h1mem : 1 ∈ Icc 1 m := mem_Icc.2 ⟨le_rfl, hm0⟩
-  have hrest : (Icc 1 m).erase 1 = Icc 2 m := by
-    ext k
-    simp only [mem_erase, mem_Icc]
-    omega
+  have hrest : (Icc 1 m).erase 1 = Icc 2 m := by ext k; simp only [mem_erase, mem_Icc]; omega
   rw [← add_sum_erase _ _ h1mem, hrest]
   -- the term `k = 1`
   have hone : (n.choose 1 : ℝ) * (1 - p : ℝ) ^ (1 * (n - 1)) ≤ Real.exp 1 * y := by
@@ -272,8 +251,7 @@ theorem binomialRandom_real_not_connected_le {n : ℕ} (hn : 0 < n) (p : I)
     have h := one_sub_pow_le_exp p (n - 1)
     rw [Nat.cast_sub (by omega : 1 ≤ n), Nat.cast_one] at h
     have hp1 : (p : ℝ) ≤ 1 := unitInterval.le_one p
-    calc (n : ℝ) * (1 - p : ℝ) ^ (n - 1) ≤ n * Real.exp (-(p * ((n : ℝ) - 1))) :=
-          mul_le_mul_of_nonneg_left h hn0.le
+    calc (n : ℝ) * (1 - p : ℝ) ^ (n - 1) ≤ n * Real.exp (-(p * ((n : ℝ) - 1))) := by gcongr
       _ = Real.exp p * y := by
           rw [hydef, ← mul_assoc, mul_comm (Real.exp _) (n : ℝ), mul_assoc, ← Real.exp_add]
           congr 2; ring
