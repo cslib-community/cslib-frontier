@@ -43,21 +43,31 @@ bounds for distinguishing a family of distributions from a reference distributio
   validity condition `|v - E_D[f]| ≤ max(1 / N, √(Var_D[f] / N))`.
 * `Cslib.MachineLearning.StatisticalQuery.vstatBernoulliValid`: the Bernoulli-variance
   `VSTAT(N)` validity condition using `μ (1 - μ)` in place of `Var_D[f]`.
-* `Cslib.MachineLearning.StatisticalQuery.avgCorr` and
-  `Cslib.MachineLearning.StatisticalQuery.sda`: average pairwise correlation and
-  statistical dimension with average correlation.
+* `Cslib.MachineLearning.StatisticalQuery.signedAvgCorr` and
+  `Cslib.MachineLearning.StatisticalQuery.signedSda`: signed average pairwise correlation
+  (squared $L^2(\mathcal{D}_0)$ norm of the mean relative density) and the resulting signed
+  statistical dimension.
+* `Cslib.MachineLearning.StatisticalQuery.absAvgCorr` and
+  `Cslib.MachineLearning.StatisticalQuery.sda`: the published absolute-value average pairwise
+  correlation and statistical dimension $\mathrm{SDA}(\mathcal{F}, \mathcal{D}_0; \bar{\gamma})$
+  of Feldman–Grigorescu–Reyzin–Vempala–Xiao (2017, Definition 3.6).
 * `Cslib.MachineLearning.StatisticalQuery.DistinguishesVStat`: randomized `VSTAT(N)`
   distinguishing with success probability at least `2 / 3`.
 
 ## Main results
 
-* `Cslib.MachineLearning.StatisticalQuery.sq_vstat_lower_bound_of_sda`: whenever
-  `d ≤ sda D₀ F γ` and `2 (N + 1) γ + (N γ)^2 ≤ 1`, any randomized `q`-query algorithm
+* `Cslib.MachineLearning.StatisticalQuery.sq_vstat_lower_bound_of_signedSda` and
+  `Cslib.MachineLearning.StatisticalQuery.sq_vstat_lower_bound_of_sda`: whenever
+  `d ≤ signedSda D₀ F γ` (in particular whenever `d ≤ sda D₀ F γ` by the triangle inequality
+  `sda_le_signedSda`) and `2 (N + 1) γ + (N γ)^2 ≤ 1`, any randomized `q`-query algorithm
   distinguishing `F` from `D₀` via `VSTAT(N)` satisfies `d ≤ 12 q`.
-* `Cslib.MachineLearning.StatisticalQuery.sq_vstat_lower_bound_of_sda_fifth`:
+* `Cslib.MachineLearning.StatisticalQuery.sq_vstat_lower_bound_of_signedSda_fifth` and
+  `Cslib.MachineLearning.StatisticalQuery.sq_vstat_lower_bound_of_sda_fifth`:
   specialization at `N = 1 / (5 γ)` for `0 < γ ≤ 1 / 10`.
-* `Cslib.MachineLearning.StatisticalQuery.sq_vstatBernoulli_lower_bound_of_sda`:
-  companion bound `d ≤ 6 q` for Bernoulli-variance `VSTAT(N)` when `2 N γ ≤ 1`.
+* `Cslib.MachineLearning.StatisticalQuery.sq_vstatBernoulli_lower_bound_of_signedSda` and
+  `Cslib.MachineLearning.StatisticalQuery.sq_vstatBernoulli_lower_bound_of_sda`:
+  companion bound `d ≤ 6 q` for Bernoulli-variance `VSTAT(N)` when `2 N γ ≤ 1`
+  (Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Theorem 3.7).
 
 ## Provenance, Variance Convention, and Oracle Quantification
 
@@ -217,32 +227,118 @@ theorem innerD0_apply (D₀ : PMF X) (f g : X → ℝ) :
     innerD0 D₀ f g = ∑ x, (D₀ x).toReal * (f x * g x) := by
   unfold innerD0; rfl
 
-/-- Average pairwise correlation of a subfamily `A` under reference distribution `D₀`. -/
-noncomputable def avgCorr {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) : ℝ :=
+/-- Signed average pairwise correlation of a subfamily `A` under reference distribution `D₀`:
+$$\frac{1}{|A|^2} \sum_{i, j \in A} \langle \widehat{D}_i, \widehat{D}_j \rangle_{\mathcal{D}_0}
+  = \left\| \frac{1}{|A|} \sum_{i \in A} \widehat{D}_i \right\|_{L^2(\mathcal{D}_0)}^2.$$
+Unlike the published absolute-value average correlation `absAvgCorr`, opposite deviations can
+cancel (for example, for uniform `D₀` on two points and the two point masses as alternatives,
+`signedAvgCorr = 0` whereas `absAvgCorr = 1`). -/
+noncomputable def signedAvgCorr {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) : ℝ :=
   (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) / (A.card : ℝ) ^ 2
 
-/-- Evaluation of `avgCorr`. -/
-theorem avgCorr_apply {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) :
-    avgCorr D₀ F A =
+/-- Evaluation of `signedAvgCorr`. -/
+theorem signedAvgCorr_apply {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) :
+    signedAvgCorr D₀ F A =
       (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 := by
-  unfold avgCorr; rfl
+  unfold signedAvgCorr; rfl
 
-/-- Predicate asserting that every nonempty subfamily `A` of size at least `|ι| / d` has
-average correlation at most `γ`. -/
+/-- Published absolute-value average pairwise correlation of a subfamily `A` under `D₀`
+(Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Definition 3.6):
+$$\frac{1}{|A|^2} \sum_{i, j \in A}
+  \bigl|\langle \widehat{D}_i, \widehat{D}_j \rangle_{\mathcal{D}_0}\bigr|.$$ -/
+noncomputable def absAvgCorr {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) : ℝ :=
+  (∑ i ∈ A, ∑ j ∈ A, |innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))|) / (A.card : ℝ) ^ 2
+
+/-- Evaluation of `absAvgCorr`. -/
+theorem absAvgCorr_apply {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) :
+    absAvgCorr D₀ F A =
+      (∑ i ∈ A, ∑ j ∈ A, |innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))|) /
+        (A.card : ℝ) ^ 2 := by
+  unfold absAvgCorr; rfl
+
+/-- By the triangle inequality, the signed average correlation is at most the published
+absolute-value average correlation on every subfamily `A`. -/
+theorem signedAvgCorr_le_absAvgCorr {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) :
+    signedAvgCorr D₀ F A ≤ absAvgCorr D₀ F A := by
+  unfold signedAvgCorr absAvgCorr
+  exact div_le_div_of_nonneg_right
+    (sum_le_sum fun i _ => sum_le_sum fun j _ => le_abs_self _) (sq_nonneg _)
+
+/-- Signed-correlation variant of `HasSDA`: every nonempty subfamily `A` of size at least
+`|ι| / d` has `signedAvgCorr D₀ F A ≤ γ`. -/
+def HasSignedSDA {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) : Prop :=
+  ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
+    signedAvgCorr D₀ F A ≤ γ
+
+/-- Characterization of `HasSignedSDA`. -/
+theorem hasSignedSDA_iff {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) :
+    HasSignedSDA D₀ F γ d ↔
+      ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
+        signedAvgCorr D₀ F A ≤ γ := by
+  unfold HasSignedSDA; rfl
+
+/-- Signed statistical dimension with average correlation for a family `F` against `D₀`,
+capped at `|ι|` so that the supremum is always attained. -/
+noncomputable def signedSda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) : ℕ :=
+  sSup {d : ℕ | d ≤ Fintype.card ι ∧ HasSignedSDA D₀ F γ d}
+
+/-- Any `d ≤ |ι|` witnessing `HasSignedSDA D₀ F γ d` gives `d ≤ signedSda D₀ F γ`. -/
+theorem le_signedSda {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ} {d : ℕ}
+    (hdm : d ≤ Fintype.card ι) (hd : HasSignedSDA D₀ F γ d) : d ≤ signedSda D₀ F γ :=
+  le_csSup ⟨Fintype.card ι, fun _ hk => hk.1⟩ ⟨hdm, hd⟩
+
+/-- Monotonicity: `HasSignedSDA` is preserved when shrinking `d`. -/
+theorem HasSignedSDA.mono {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ}
+    {d d' : ℕ} (hd : HasSignedSDA D₀ F γ d) (hdd' : d' ≤ d) : HasSignedSDA D₀ F γ d' := by
+  intro A hA hAne
+  apply hd A _ hAne
+  have : (d' : ℝ) ≤ d := Nat.cast_le.mpr hdd'
+  nlinarith [Nat.cast_nonneg (α := ℝ) A.card]
+
+/-- `signedSda` satisfies `HasSignedSDA` (attained supremum). -/
+theorem hasSignedSDA_signedSda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) :
+    HasSignedSDA D₀ F γ (signedSda D₀ F γ) := by
+  by_cases hne : {d : ℕ | d ≤ Fintype.card ι ∧ HasSignedSDA D₀ F γ d}.Nonempty
+  · exact (Nat.sSup_mem hne ⟨Fintype.card ι, fun _ hk => hk.1⟩).2
+  · have hzero : signedSda D₀ F γ = 0 := by
+      simp only [signedSda, Set.not_nonempty_iff_eq_empty.mp hne, csSup_empty, Nat.bot_eq_zero]
+    rw [hzero]
+    intro A hA hAne
+    have hcard0 : Fintype.card ι = 0 := by
+      have : (Fintype.card ι : ℝ) ≤ 0 := by simpa using hA
+      exact_mod_cast le_antisymm this (Nat.cast_nonneg _)
+    have : IsEmpty ι := Fintype.card_eq_zero_iff.mp hcard0
+    exact False.elim (IsEmpty.false hAne.choose)
+
+/-- Every `d ≤ signedSda D₀ F γ` satisfies `HasSignedSDA D₀ F γ d`. -/
+theorem hasSignedSDA_of_le_signedSda {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X}
+    {γ : ℝ} {d : ℕ} (hd : d ≤ signedSda D₀ F γ) : HasSignedSDA D₀ F γ d :=
+  (hasSignedSDA_signedSda D₀ F γ).mono hd
+
+/-- Published statistical dimension predicate (Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017,
+Definition 3.6): every nonempty subfamily `A` of size at least `|ι| / d` has absolute-value
+average correlation `absAvgCorr D₀ F A ≤ γ`. -/
 def HasSDA {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) : Prop :=
   ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
-    avgCorr D₀ F A ≤ γ
+    absAvgCorr D₀ F A ≤ γ
 
 /-- Characterization of `HasSDA`. -/
 theorem hasSDA_iff {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) :
     HasSDA D₀ F γ d ↔
       ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
-        avgCorr D₀ F A ≤ γ := by
+        absAvgCorr D₀ F A ≤ γ := by
   unfold HasSDA; rfl
 
-/-- Statistical dimension with average correlation `SDA(F, D₀; γ)` for a family `F` against
-`D₀`, capped at `|ι|` so that the supremum is always attained. -/
+/-- The published absolute-value SDA bound implies the signed-correlation bound on every
+subfamily. -/
+theorem HasSDA.toSigned {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ} {d : ℕ}
+    (h : HasSDA D₀ F γ d) : HasSignedSDA D₀ F γ d := fun A hA hAne =>
+  (signedAvgCorr_le_absAvgCorr D₀ F A).trans (h A hA hAne)
+
+/-- Published statistical dimension with average correlation `SDA(F, D₀; γ)`
+(Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Definition 3.6), capped at `|ι|` so that the
+supremum is always attained. -/
 noncomputable def sda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) : ℕ :=
   sSup {d : ℕ | d ≤ Fintype.card ι ∧ HasSDA D₀ F γ d}
 
@@ -279,6 +375,18 @@ theorem hasSDA_of_le_sda {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PM
     (hd : d ≤ sda D₀ F γ) : HasSDA D₀ F γ d :=
   (hasSDA_sda D₀ F γ).mono hd
 
+/-- The published statistical dimension `sda` is at most the signed statistical dimension
+`signedSda`. -/
+theorem sda_le_signedSda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) :
+    sda D₀ F γ ≤ signedSda D₀ F γ := by
+  by_cases hne : {d : ℕ | d ≤ Fintype.card ι ∧ HasSDA D₀ F γ d}.Nonempty
+  · have hmem := Nat.sSup_mem hne ⟨Fintype.card ι, fun _ hk => hk.1⟩
+    exact le_signedSda hmem.1 hmem.2.toSigned
+  · have hzero : sda D₀ F γ = 0 := by
+      simp only [sda, Set.not_nonempty_iff_eq_empty.mp hne, csSup_empty, Nat.bot_eq_zero]
+    rw [hzero]
+    exact Nat.zero_le _
+
 /-- Acceptance probability of a randomized VSTAT algorithm against a deterministic oracle
 answering each query `f` by `answer f`. -/
 noncomputable def acceptProbVStat (answer : VStatQuery X → ℝ)
@@ -305,13 +413,13 @@ def DistinguishesVStatBernoulli {ι : Type*} (A : VStatAlgorithm X) (D₀ : PMF 
   (∀ i : ι, ∀ answer : VStatQuery X → ℝ, (∀ f, vstatBernoulliValid (F i) N f (answer f)) →
       2 / 3 ≤ acceptProbVStat answer A)
 
-/-- Average correlation equals the `L²(D₀)` squared norm of the average relative density. -/
-private theorem avgCorr_eq_expect_sq {ι : Type*} (D₀ : PMF X) (F : ι → PMF X)
+/-- Signed average correlation equals the `L²(D₀)` squared norm of the average relative density. -/
+private theorem signedAvgCorr_eq_expect_sq {ι : Type*} (D₀ : PMF X) (F : ι → PMF X)
     {A : Finset ι} (hA : A.Nonempty) :
-    avgCorr D₀ F A =
+    signedAvgCorr D₀ F A =
       ∑ x, (D₀ x).toReal * ((∑ i ∈ A, relDensity D₀ (F i) x) / (A.card : ℝ)) ^ 2 := by
   have hcard : (A.card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hA.card_pos.ne'
-  simp only [avgCorr, innerD0, div_pow, ← mul_div_assoc, ← sum_div]
+  simp only [signedAvgCorr, innerD0, div_pow, ← mul_div_assoc, ← sum_div]
   congr 1
   calc
     ∑ i ∈ A, ∑ j ∈ A, ∑ x, (D₀ x).toReal * (relDensity D₀ (F i) x * relDensity D₀ (F j) x)
@@ -363,7 +471,7 @@ subfamily `A`. -/
 private theorem avg_pmfExpect_sub_sq_le {ι : Type*} {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0)
     (F : ι → PMF X) {A : Finset ι} (hA : A.Nonempty) (g : X → ℝ) :
     ((∑ i ∈ A, (pmfExpect (F i) g - pmfExpect D₀ g)) / (A.card : ℝ)) ^ 2 ≤
-      innerD0 D₀ g g * avgCorr D₀ F A := by
+      innerD0 D₀ g g * signedAvgCorr D₀ F A := by
   have hcard : (A.card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hA.card_pos.ne'
   let h : X → ℝ := fun x => (∑ i ∈ A, relDensity D₀ (F i) x) / (A.card : ℝ)
   have hmean :
@@ -372,8 +480,8 @@ private theorem avg_pmfExpect_sub_sq_le {ι : Type*} {D₀ : PMF X} (hD₀ : ∀
     rw [sum_comm, sum_div]
     refine sum_congr rfl fun x _ => ?_
     rw [← mul_sum, ← mul_sum, mul_div_assoc, mul_div_assoc]
-  have hhh : innerD0 D₀ h h = avgCorr D₀ F A := by
-    rw [avgCorr_eq_expect_sq D₀ F hA]
+  have hhh : innerD0 D₀ h h = signedAvgCorr D₀ F A := by
+    rw [signedAvgCorr_eq_expect_sq D₀ F hA]
     refine sum_congr rfl fun x _ => ?_
     simp [h, sq]
   rw [hmean, ← hhh]
@@ -440,7 +548,7 @@ at most `2 m / d` distributions in `F` reject `pmfExpect D₀ f` on the upper si
 private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d : ℕ}
     (hγ : 0 ≤ γ) (hN : 0 < N) (hcond : 2 * (N + 1) * γ + (N * γ) ^ 2 ≤ 1)
-    (hsda : HasSDA D₀ F γ d) (f : VStatQuery X) :
+    (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
     (((univ : Finset ι).filter fun i =>
         max (1 / N) (Real.sqrt (varPMF (F i) f / N)) <
           pmfExpect (F i) f - pmfExpect D₀ f).card : ℝ) * (d : ℝ) ≤
@@ -471,8 +579,8 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
   have hTsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (T.card : ℝ) := by
     have h1 : (S.card : ℝ) ≤ 2 * (T.card : ℝ) := by exact_mod_cast hTcard
     nlinarith
-  have hcorrB : avgCorr D₀ F B ≤ γ := hsda B hBsize hBne
-  have hcorrT : avgCorr D₀ F T ≤ γ := hsda T hTsize hTne
+  have hcorrB : signedAvgCorr D₀ F B ≤ γ := hsda B hBsize hBne
+  have hcorrT : signedAvgCorr D₀ F T ≤ γ := hsda T hTsize hTne
   have hmemS : ∀ i ∈ S,
       1 / N < pmfExpect (F i) f - pmfExpect D₀ f ∧
         varPMF (F i) f < N * (pmfExpect (F i) f - pmfExpect D₀ f) ^ 2 := by
@@ -535,9 +643,9 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     have hcs := avg_pmfExpect_sub_sq_le hD₀ F hBne g2
     calc
       ((∑ i ∈ B, (pmfExpect (F i) g2 - pmfExpect D₀ g2)) / (B.card : ℝ)) ^ 2
-          ≤ innerD0 D₀ g2 g2 * avgCorr D₀ F B := hcs
+          ≤ innerD0 D₀ g2 g2 * signedAvgCorr D₀ F B := hcs
       _ ≤ σ₀ * γ := mul_le_mul hg2_norm hcorrB
-          (by rw [avgCorr_eq_expect_sq D₀ F hBne]; exact sum_nonneg fun _ _ => by positivity)
+          (by rw [signedAvgCorr_eq_expect_sq D₀ F hBne]; exact sum_nonneg fun _ _ => by positivity)
           hσ₀_nn
   have hσ₀_le : σ₀ < 2 * (N + 1) * M ^ 2 + γ := by
     set UB := (∑ i ∈ B, pmfExpect (F i) g2) / (B.card : ℝ)
@@ -574,7 +682,7 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     calc
       M ^ 2 ≤ ((∑ i ∈ T, (pmfExpect (F i) g1 - pmfExpect D₀ g1)) / (T.card : ℝ)) ^ 2 :=
         pow_le_pow_left₀ hMpos.le hM_le_T 2
-      _ ≤ σ₀ * avgCorr D₀ F T := hcs
+      _ ≤ σ₀ * signedAvgCorr D₀ F T := hcs
       _ ≤ σ₀ * γ := mul_le_mul_of_nonneg_left hcorrT hσ₀_nn
   -- Step 4: Combine Steps 2 and 3 to obtain `M^2 < (2 (N + 1) γ + (N γ)^2) M^2 ≤ M^2`
   have h1_lt_NM : 1 < N * M := by
@@ -613,7 +721,7 @@ distributions in `F` reject `pmfExpect D₀ f`. -/
 theorem card_vstat_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d : ℕ}
     (hγ : 0 ≤ γ) (hN : 0 < N) (hcond : 2 * (N + 1) * γ + (N * γ) ^ 2 ≤ 1)
-    (hsda : HasSDA D₀ F γ d) (f : VStatQuery X) :
+    (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
     ((@Finset.filter ι (fun i => ¬ vstatValid (F i) N f (pmfExpect D₀ f))
         (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ 4 * (Fintype.card ι : ℝ) := by
   classical
@@ -652,7 +760,7 @@ in `F` reject `pmfExpect D₀ f` whenever `2 N γ ≤ 1`. -/
 theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * N * γ ≤ 1)
-    (hsda : HasSDA D₀ F γ d) (f : VStatQuery X) :
+    (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
     ((@Finset.filter ι (fun i => ¬ vstatBernoulliValid (F i) N f (pmfExpect D₀ f))
         (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ 2 * (Fintype.card ι : ℝ) := by
   classical
@@ -674,7 +782,7 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
       rw [hS0, Nat.cast_zero, zero_mul] at hgt
       linarith
     have hSsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (S.card : ℝ) := by linarith
-    have hcorr : avgCorr D₀ F S ≤ γ := hsda S hSsize hSne
+    have hcorr : signedAvgCorr D₀ F S ≤ γ := hsda S hSsize hSne
     set μ₀ := pmfExpect D₀ g
     have hμ₀ := pmfExpect_mem_Icc D₀ g
     have hμ₀_prod_nn : 0 ≤ μ₀ * (1 - μ₀) := mul_nonneg hμ₀.1 (sub_nonneg.mpr hμ₀.2)
@@ -759,7 +867,7 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     have hupper :
         ((∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 ≤ μ₀ * (1 - μ₀) * γ :=
       hcs.trans (mul_le_mul hnorm hcorr
-        (by rw [avgCorr_eq_expect_sq D₀ F hSne]; exact sum_nonneg fun _ _ => by positivity)
+        (by rw [signedAvgCorr_eq_expect_sq D₀ F hSne]; exact sum_nonneg fun _ _ => by positivity)
         hμ₀_prod_nn)
     have hlt_prod : μ₀ * (1 - μ₀) / (2 * N) < μ₀ * (1 - μ₀) * γ := lt_of_lt_of_le hsq_lt hupper
     have hdiv_le : μ₀ * (1 - μ₀) * γ ≤ μ₀ * (1 - μ₀) / (2 * N) := by
@@ -996,31 +1104,47 @@ private theorem sq_lower_bound_of_ref_oracle {ι : Type*} [Fintype ι] [Nonempty
     linarith
   nlinarith
 
-/-- Randomized query lower bound for variance-based `VSTAT(N)` from statistical dimension:
-if $\mathrm{SDA}(\mathcal{F}, \mathcal{D}_0; \bar{\gamma}) \ge d$ and
+/-- Randomized query lower bound for variance-based `VSTAT(N)` from the signed statistical
+dimension `signedSda`: if `d ≤ signedSda D₀ F γ` and
 $2(N + 1)\bar{\gamma} + (N\bar{\gamma})^2 \le 1$ (for instance $N = 1/(5\bar{\gamma})$
 when $0 < \bar{\gamma} \le 1/10$), then any randomized SQ algorithm distinguishing $\mathcal{F}$
 from $\mathcal{D}_0$ with success probability at least `2/3` using at most `q` queries to
-`VSTAT(N)` must satisfy `(d : ℝ) ≤ 12 * (q : ℝ)`. -/
-theorem sq_vstat_lower_bound_of_sda {ι : Type*} [Fintype ι] [Nonempty ι]
+`VSTAT(N)` must satisfy `(d : ℝ) ≤ 12 * (q : ℝ)`.
+
+Because `signedAvgCorr ≤ absAvgCorr` (and thus `sda ≤ signedSda`), this hypothesis is strictly
+weaker than the published absolute-value SDA of Feldman–Grigorescu–Reyzin–Vempala–Xiao (2017,
+Definition 3.6); see `sq_vstat_lower_bound_of_sda` for the corollary under `sda`. -/
+theorem sq_vstat_lower_bound_of_signedSda {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d q : ℕ}
     (hγ : 0 ≤ γ) (hN : 0 < N) (hcond : 2 * (N + 1) * γ + (N * γ) ^ 2 ≤ 1)
-    (hsda : d ≤ sda D₀ F γ) {A : VStatAlgorithm X}
+    (hsda : d ≤ signedSda D₀ F γ) {A : VStatAlgorithm X}
     (hdist : DistinguishesVStat A D₀ F N) (hq : A.IsQueryBounded q) :
     (d : ℝ) ≤ 12 * (q : ℝ) := by
   have h := sq_lower_bound_of_ref_oracle F (by norm_num : (0 : ℝ) ≤ 4)
     (fun D f v => vstatValid D N f v)
     (fun D => vstatValid_pmfExpect D hN.le)
-    (fun f => card_vstat_bad_le hD₀ F hγ hN hcond (hasSDA_of_le_sda hsda) f)
+    (fun f => card_vstat_bad_le hD₀ F hγ hN hcond (hasSignedSDA_of_le_signedSda hsda) f)
     hdist hq
   linarith
 
-/-- Convenient parameter specialization of `sq_vstat_lower_bound_of_sda`: when
+/-- Randomized query lower bound for variance-based `VSTAT(N)` from the published
+absolute-value statistical dimension `sda` (corollary of `sq_vstat_lower_bound_of_signedSda`
+via `sda_le_signedSda`). -/
+theorem sq_vstat_lower_bound_of_sda {ι : Type*} [Fintype ι] [Nonempty ι]
+    {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d q : ℕ}
+    (hγ : 0 ≤ γ) (hN : 0 < N) (hcond : 2 * (N + 1) * γ + (N * γ) ^ 2 ≤ 1)
+    (hsda : d ≤ sda D₀ F γ) {A : VStatAlgorithm X}
+    (hdist : DistinguishesVStat A D₀ F N) (hq : A.IsQueryBounded q) :
+    (d : ℝ) ≤ 12 * (q : ℝ) :=
+  sq_vstat_lower_bound_of_signedSda hD₀ F hγ hN hcond
+    (hsda.trans (sda_le_signedSda D₀ F γ)) hdist hq
+
+/-- Convenient parameter specialization of `sq_vstat_lower_bound_of_signedSda`: when
 `0 < γ ≤ 1 / 10` and `N = 1 / (5 * γ)`, any `q`-query randomized `VSTAT(N)` distinguisher
 satisfies `(d : ℝ) ≤ 12 * (q : ℝ)`. -/
-theorem sq_vstat_lower_bound_of_sda_fifth {ι : Type*} [Fintype ι] [Nonempty ι]
+theorem sq_vstat_lower_bound_of_signedSda_fifth {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ : ℝ} {d q : ℕ}
-    (hγpos : 0 < γ) (hγle : γ ≤ 1 / 10) (hsda : d ≤ sda D₀ F γ) {A : VStatAlgorithm X}
+    (hγpos : 0 < γ) (hγle : γ ≤ 1 / 10) (hsda : d ≤ signedSda D₀ F γ) {A : VStatAlgorithm X}
     (hdist : DistinguishesVStat A D₀ F (1 / (5 * γ))) (hq : A.IsQueryBounded q) :
     (d : ℝ) ≤ 12 * (q : ℝ) := by
   have hN : 0 < 1 / (5 * γ) := by positivity
@@ -1031,23 +1155,50 @@ theorem sq_vstat_lower_bound_of_sda_fifth {ι : Type*} [Fintype ι] [Nonempty ι
       field_simp [hγpos.ne']
     rw [h1]
     linarith
-  exact sq_vstat_lower_bound_of_sda hD₀ F hγpos.le hN hcond hsda hdist hq
+  exact sq_vstat_lower_bound_of_signedSda hD₀ F hγpos.le hN hcond hsda hdist hq
 
-/-- Companion randomized query lower bound for Bernoulli-variance `VSTAT(N)`:
-if $\mathrm{SDA}(\mathcal{F}, \mathcal{D}_0; \bar{\gamma}) \ge d$ and $2 N \bar{\gamma} \le 1$,
-then any randomized `q`-query distinguisher satisfies `(d : ℝ) ≤ 6 * (q : ℝ)`. -/
-theorem sq_vstatBernoulli_lower_bound_of_sda {ι : Type*} [Fintype ι] [Nonempty ι]
+/-- Parameter specialization of `sq_vstat_lower_bound_of_sda` at `N = 1 / (5 * γ)` for
+`0 < γ ≤ 1 / 10`. -/
+theorem sq_vstat_lower_bound_of_sda_fifth {ι : Type*} [Fintype ι] [Nonempty ι]
+    {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ : ℝ} {d q : ℕ}
+    (hγpos : 0 < γ) (hγle : γ ≤ 1 / 10) (hsda : d ≤ sda D₀ F γ) {A : VStatAlgorithm X}
+    (hdist : DistinguishesVStat A D₀ F (1 / (5 * γ))) (hq : A.IsQueryBounded q) :
+    (d : ℝ) ≤ 12 * (q : ℝ) :=
+  sq_vstat_lower_bound_of_signedSda_fifth hD₀ F hγpos hγle
+    (hsda.trans (sda_le_signedSda D₀ F γ)) hdist hq
+
+/-- Companion randomized query lower bound for Bernoulli-variance `VSTAT(N)` from the signed
+statistical dimension `signedSda`: if `d ≤ signedSda D₀ F γ` and `2 N γ ≤ 1`, then any
+randomized `q`-query distinguisher satisfies `(d : ℝ) ≤ 6 * (q : ℝ)`.
+
+Because `sda ≤ signedSda`, this strictly strengthens the hypothesis of
+Feldman–Grigorescu–Reyzin–Vempala–Xiao (2017, Theorem 3.7); see
+`sq_vstatBernoulli_lower_bound_of_sda` for the corollary under the published `sda`. -/
+theorem sq_vstatBernoulli_lower_bound_of_signedSda {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d q : ℕ}
     (hN : 0 < N) (hcond : 2 * N * γ ≤ 1)
-    (hsda : d ≤ sda D₀ F γ) {A : VStatAlgorithm X}
+    (hsda : d ≤ signedSda D₀ F γ) {A : VStatAlgorithm X}
     (hdist : DistinguishesVStatBernoulli A D₀ F N) (hq : A.IsQueryBounded q) :
     (d : ℝ) ≤ 6 * (q : ℝ) := by
   have h := sq_lower_bound_of_ref_oracle F (by norm_num : (0 : ℝ) ≤ 2)
     (fun D f v => vstatBernoulliValid D N f v)
     (fun D f => (vstatValid_pmfExpect D hN.le f).toBernoulli hN.le)
-    (fun f => card_vstatBernoulli_bad_le hD₀ F hN hcond (hasSDA_of_le_sda hsda) f)
+    (fun f => card_vstatBernoulli_bad_le hD₀ F hN hcond (hasSignedSDA_of_le_signedSda hsda) f)
     hdist hq
   linarith
+
+/-- Randomized query lower bound for Bernoulli-variance `VSTAT(N)` from the published
+absolute-value statistical dimension `sda` (Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017,
+Theorem 3.7; corollary of `sq_vstatBernoulli_lower_bound_of_signedSda` via
+`sda_le_signedSda`). -/
+theorem sq_vstatBernoulli_lower_bound_of_sda {ι : Type*} [Fintype ι] [Nonempty ι]
+    {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d q : ℕ}
+    (hN : 0 < N) (hcond : 2 * N * γ ≤ 1)
+    (hsda : d ≤ sda D₀ F γ) {A : VStatAlgorithm X}
+    (hdist : DistinguishesVStatBernoulli A D₀ F N) (hq : A.IsQueryBounded q) :
+    (d : ℝ) ≤ 6 * (q : ℝ) :=
+  sq_vstatBernoulli_lower_bound_of_signedSda hD₀ F hN hcond
+    (hsda.trans (sda_le_signedSda D₀ F γ)) hdist hq
 
 end FiniteDomain
 

@@ -321,6 +321,15 @@ distribution `D`. -/
     (𝒮 : Finset (Finset (Fin L))) (v : Fin L → ℝ) : Prop :=
   ∀ Z ∈ 𝒮, |(∑ ℓ ∈ Z, v ℓ) - mvstatProb L D h Z| ≤ vstatTol (mvstatProb L D h Z) t
 
+/-- The vector of exact singleton probabilities `ℓ ↦ mvstatProb L D h {ℓ}` is a valid
+`MVSTAT(t, L)` response for its own distribution `D` whenever `0 ≤ t`. -/
+theorem mvstatValid_self {X : Type*} [Fintype X] {t : ℝ} (ht : 0 ≤ t) (L : ℕ) (D : PMF X)
+    (h : X → Fin L) (𝒮 : Finset (Finset (Fin L))) :
+    MVStatValid t L D h 𝒮 (fun ℓ ↦ mvstatProb L D h {ℓ}) := by
+  intro Z _
+  rw [← mvstatProb_eq_sum_singleton L D h Z, sub_self, abs_zero]
+  exact le_trans (by positivity : (0 : ℝ) ≤ 1 / t) (le_max_left _ _)
+
 /-- An `MVSTAT(t, L)` oracle is valid for `D` if it returns a valid vector for every query
 `(h, 𝒮)`. -/
 @[expose] def IsValidMVStatOracle {X : Type*} [Fintype X] (t : ℝ) (L : ℕ) (D : PMF X)
@@ -684,11 +693,9 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
   let t : ℝ := 1 / (12 * κ ^ 2 * (L : ℝ))
   let O_ref : (X → Fin L) → Finset (Finset (Fin L)) → (Fin L → ℝ) :=
     fun h _ ℓ ↦ mvstatProb L D h {ℓ}
-  have hO_ref_valid : IsValidMVStatOracle t L D O_ref := by
-    intro h 𝒮 Z _
-    rw [show (∑ ℓ ∈ Z, O_ref h 𝒮 ℓ) = mvstatProb L D h Z from
-      (mvstatProb_eq_sum_singleton L D h Z).symm, sub_self, abs_zero]
-    exact le_trans (by positivity : (0 : ℝ) ≤ 1 / t) (le_max_left _ _)
+  have ht : 0 ≤ t := by positivity
+  have hO_ref_valid : IsValidMVStatOracle t L D O_ref := fun h 𝒮 ↦
+    mvstatValid_self ht L D h 𝒮
   let O_adv (D' : PMF X) : (X → Fin L) → Finset (Finset (Fin L)) → (Fin L → ℝ) :=
     fun h _ ↦ if D' ∈ queryBadSet 𝒟₀ D κ h then fun ℓ ↦ mvstatProb L D' h {ℓ}
       else fun ℓ ↦ mvstatProb L D h {ℓ}
@@ -696,10 +703,7 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
     intro h 𝒮
     dsimp only [O_adv]
     split_ifs with hbad
-    · intro Z _
-      rw [show (∑ ℓ ∈ Z, mvstatProb L D' h {ℓ}) = mvstatProb L D' h Z from
-        (mvstatProb_eq_sum_singleton L D' h Z).symm, sub_self, abs_zero]
-      exact le_trans (by positivity : (0 : ℝ) ≤ 1 / t) (le_max_left _ _)
+    · exact mvstatValid_self ht L D' h 𝒮
     · exact mvstatValid_ref_of_notMem_bad hL hκ hD' (hsupp0 D' hD') h hbad 𝒮
   have href_true_le : (∑ ω : Ω, if (A ω).run O_ref = true then (μ ω).toReal else 0) ≤ 1 / 3 := by
     have hsum1 : (∑ ω : Ω, if (A ω).run O_ref = true then (μ ω).toReal else 0) +
@@ -809,13 +813,6 @@ private noncomputable def DetOneMStatAlg.hitsBad {X : Type*} [Fintype X] [Decida
     Decidable.decide (D' ∈ queryBadSet 𝒟₀ D κ h) ||
       (next (y 0)).hitsBad 𝒟₀ D D' κ (fun i ↦ y i.succ)
 
-/-- Equivalence splitting `Fin (m + 1) → Fin L` into head `(y 0)` and tail `(fun i ↦ y i.succ)`. -/
-private def finSuccFunEquiv (L m : ℕ) : (Fin (m + 1) → Fin L) ≃ Fin L × (Fin m → Fin L) where
-  toFun y := (y 0, fun i ↦ y i.succ)
-  invFun p := Fin.cons p.1 p.2
-  left_inv y := by ext i; refine Fin.cases ?_ (fun j ↦ ?_) i <;> simp
-  right_inv p := by ext <;> simp
-
 private theorem DetOneMStatAlg.transcriptProb_nonneg {X : Type*} {L : ℕ}
     {K : (X → Fin L) → Fin L → ℝ} (hK : ∀ h ℓ, 0 ≤ K h ℓ) :
     ∀ {m : ℕ} (alg : DetOneMStatAlg X L m) (y : Fin m → Fin L),
@@ -831,7 +828,7 @@ private theorem DetOneMStatAlg.sum_transcriptProb {X : Type*} {L : ℕ}
   | 0, .decide _ => by simp [DetOneMStatAlg.transcriptProb]
   | m + 1, .query h next => by
     simp only [DetOneMStatAlg.transcriptProb]
-    rw [Fintype.sum_equiv (finSuccFunEquiv L m)
+    rw [Fintype.sum_equiv (Fin.consEquiv (fun _ : Fin (m + 1) ↦ Fin L)).symm
       (fun x ↦ K h (x 0) * (next (x 0)).transcriptProb K (fun i ↦ x i.succ))
       (fun p ↦ K h p.1 * (next p.1).transcriptProb K p.2) (fun _ ↦ rfl)]
     rw [Fintype.sum_prod_type]
@@ -851,7 +848,7 @@ private theorem DetOneMStatAlg.acceptProb_eq_sum_transcriptProb {X : Type*} [Fin
     cases b <;> simp [DetOneMStatAlg.acceptProb, DetOneMStatAlg.eval, DetOneMStatAlg.transcriptProb]
   | m + 1, .query h next => by
     simp only [DetOneMStatAlg.acceptProb, DetOneMStatAlg.eval, DetOneMStatAlg.transcriptProb]
-    rw [Fintype.sum_equiv (finSuccFunEquiv L m)
+    rw [Fintype.sum_equiv (Fin.consEquiv (fun _ : Fin (m + 1) ↦ Fin L)).symm
       (fun x ↦ if (next (x 0)).eval (fun i ↦ x i.succ) = true then
         mvstatProb L D h {x 0} *
           (next (x 0)).transcriptProb (fun h ℓ ↦ mvstatProb L D h {ℓ}) (fun i ↦ x i.succ)
@@ -876,7 +873,7 @@ private theorem DetOneMStatAlg.bhattacharyya_ge {X : Type*} {L : ℕ}
   | 0, .decide _ => by simp [DetOneMStatAlg.transcriptProb]
   | m + 1, .query h next => by
     simp only [DetOneMStatAlg.transcriptProb]
-    rw [Fintype.sum_equiv (finSuccFunEquiv L m)
+    rw [Fintype.sum_equiv (Fin.consEquiv (fun _ : Fin (m + 1) ↦ Fin L)).symm
       (fun x ↦ Real.sqrt (K₁ h (x 0) * (next (x 0)).transcriptProb K₁ (fun i ↦ x i.succ) *
         (K₂ h (x 0) * (next (x 0)).transcriptProb K₂ (fun i ↦ x i.succ))))
       (fun p ↦ Real.sqrt (K₁ h p.1 * (next p.1).transcriptProb K₁ p.2 *
@@ -1102,7 +1099,7 @@ private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [Deci
               else 0 := by
       simp only [DetOneMStatAlg.hitsBad, Bool.or_eq_true, decide_eq_true_eq,
         DetOneMStatAlg.transcriptProb]
-      rw [Fintype.sum_equiv (finSuccFunEquiv L m)
+      rw [Fintype.sum_equiv (Fin.consEquiv (fun _ : Fin (m + 1) ↦ Fin L)).symm
         (fun x ↦ if D' ∈ queryBadSet 𝒟₀ D κ h ∨
             (next (x 0)).hitsBad 𝒟₀ D D' κ (fun i ↦ x i.succ) = true then
           mvstatProb L D h {x 0} *
@@ -1201,17 +1198,6 @@ private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [Deci
       _ ≤ (L : ℝ) / (d : ℝ) + (m : ℝ) * (L : ℝ) / (d : ℝ) := add_le_add hbad_avg hih_avg
       _ = ((m + 1 : ℕ) : ℝ) * (L : ℝ) / (d : ℝ) := by push_cast; ring
 
-/-- Bernoulli's inequality: for `0 ≤ x ≤ 1`, `1 - m * x ≤ (1 - x) ^ m`. -/
-private theorem one_sub_mul_le_one_sub_pow {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
-    ∀ m : ℕ, 1 - (m : ℝ) * x ≤ (1 - x) ^ m
-  | 0 => by simp
-  | m + 1 => by
-    have ih := one_sub_mul_le_one_sub_pow hx0 hx1 m
-    have hmx2 : 0 ≤ (m : ℝ) * x ^ 2 := mul_nonneg (Nat.cast_nonneg m) (sq_nonneg x)
-    calc 1 - ((m + 1 : ℕ) : ℝ) * x ≤ (1 - (m : ℝ) * x) * (1 - x) := by push_cast; nlinarith
-      _ ≤ (1 - x) ^ m * (1 - x) := mul_le_mul_of_nonneg_right ih (by linarith)
-      _ = (1 - x) ^ (m + 1) := (pow_succ _ _).symm
-
 /-- Per-tree average distinguishing advantage bound for `1-MSTAT(L)`:
 $$\frac{1}{|\mathcal{D}_0|} \sum_{D' \in \mathcal{D}_0}
   \bigl|\mathrm{acceptProb}_{D'}(\mathrm{alg}) - \mathrm{acceptProb}_D(\mathrm{alg})\bigr|
@@ -1274,8 +1260,10 @@ private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L 
       have hR1 := DetOneMStatAlg.sum_transcriptProb hKD'_sum alg
       have hBC := DetOneMStatAlg.bhattacharyya_ge hKt_nn hKD_nn (by linarith)
         (fun h ↦ single_step_bhattacharyya_ge hD' (hsupp D' hD') h) alg
-      have hbern := one_sub_mul_le_one_sub_pow (by positivity : (0 : ℝ) ≤ (1 / 2) * (L : ℝ) * κ ^ 2)
-        hsmall m
+      have hbern : 1 - (m : ℝ) * ((1 / 2 : ℝ) * (L : ℝ) * κ ^ 2) ≤
+          (1 - (1 / 2 : ℝ) * (L : ℝ) * κ ^ 2) ^ m := by
+        have h := one_add_mul_le_pow (a := -((1 / 2 : ℝ) * (L : ℝ) * κ ^ 2)) (by linarith) m
+        simpa [sub_eq_add_neg, mul_neg] using h
       have hhel_le : Real.sqrt (2 * (1 - ∑ y : Fin m → Fin L,
             Real.sqrt (alg.transcriptProb K_t y * alg.transcriptProb K_D y))) ≤
           Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
