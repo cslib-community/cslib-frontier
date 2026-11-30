@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
 
 /-!
-# Ports of a characteristic
+# Library ports of a characteristic
 
 [OpenAI, Section 2.2][OpenAI2026HamiltonianPermanent] defines ports for a characteristic `χ`: the
 class `𝒳_χ` of Hadamard spaces that carry spectral prices over a field of characteristic `χ`
@@ -19,41 +19,48 @@ admits ports when regular multigraphs of one fixed degree and unbounded orders h
 distance of two independent uniform vertices by `C` times the mean squared length of a uniform arc.
 Every bound of [Anonymous][Anonymous2026MonotoneCNF] is a proof by cases on this property.
 
-The library had two predicates for ports. `Cslib.RotationMap.HasPorts` is the definition above for
-any indexed family of metric spaces. `Cslib.PartyTensor.HasPorts K` fixes one field `K`, and is
-`Cslib.RotationMap.HasPorts` of the complete CAT(0) price spaces over `K`
-(`Cslib.PartyTensor.hasPorts_iff_metricPorts`). This module adds the predicate of the papers,
-for a characteristic, and relates the three:
+The library tests ports with its own prices. `Cslib.PartyTensor.HasPorts K` fixes one field `K`,
+and is `Cslib.RotationMap.HasPorts` of the complete CAT(0) spaces whose distances are prices over
+`K` in the library's sense (`Cslib.PartyTensor.hasPorts_iff_metricPorts`), prices given by
+multiplicative upper functionals (`Cslib.PartyTensor.SpectralPoint`). This module states the same
+test uniformly over a characteristic:
 
-* `Cslib.PartyTensor.CharPriceSpace p` is the class `𝒳_p`, modelled as the complete CAT(0) spaces
-  whose distances are prices over some field of characteristic `p`
-  (`Cslib.PartyTensor.HadamardPriceSpace`);
-* `Cslib.PartyTensor.AdmitsPorts p` is `Cslib.RotationMap.HasPorts` of that class, the definition
-  of [OpenAI, Section 2.2];
-* the characteristic admits ports exactly when the fields of characteristic `p` have field ports
-  with the same graphs and constant (`Cslib.PartyTensor.admitsPorts_iff`), so it gives field ports
-  over every field of characteristic `p` (`Cslib.PartyTensor.AdmitsPorts.hasPorts`); so a field
-  without ports shows that its characteristic has none.
+* `Cslib.PartyTensor.CharPriceSpace p`: the complete CAT(0) spaces whose distances are library
+  prices over some field of characteristic `p`;
+* `Cslib.PartyTensor.HasCharPorts p`: the **library ports predicate of the characteristic**, that
+  this class admits ports (`Cslib.RotationMap.HasPorts`);
+* it holds exactly when the fields of characteristic `p` have library ports with one degree, one
+  constant and the same graphs (`Cslib.PartyTensor.hasCharPorts_iff`), so it gives
+  `Cslib.PartyTensor.HasPorts K` for every field of characteristic `p`
+  (`Cslib.PartyTensor.HasCharPorts.hasPorts`), and a field without library ports shows that the
+  characteristic has none.
 
-[OpenAI, Section 2.2] also proves that `𝒳_χ` depends only on `χ`, which would make field ports of
-one field imply those of its characteristic. That is not formalized, so the converse of
-`Cslib.PartyTensor.AdmitsPorts.hasPorts` for a single field is open here.
+**This is not the predicate of [OpenAI, Section 2.2].** The paper's spectral points are additive on
+direct sums (its Section 2.1), and its class `𝒳_χ` is defined with them. Additive points satisfy
+the covering inequality of the library's multiplicative upper functionals, as
+`CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/SpectralPorts.lean` records, so graphs
+passing the library's test also pass the paper's: library ports give the paper's ports. The
+converse is not known here: failure of the library test does not show that the characteristic has
+no ports in the paper's sense, so the no-ports branch of [Anonymous][Anonymous2026MonotoneCNF]
+cannot be entered from `¬HasCharPorts p` without that comparison, which stays open in #8623. The
+paper also proves that `𝒳_χ` depends only on `χ`; the analogous converse of
+`Cslib.PartyTensor.HasCharPorts.hasPorts` for a single field is not formalized either.
 
 ## Main definitions
 
-* `Cslib.PartyTensor.CharPriceSpace`: a complete CAT(0) price space over a field of
+* `Cslib.PartyTensor.CharPriceSpace`: a complete CAT(0) library price space over a field of
   characteristic `p`.
-* `Cslib.PartyTensor.AdmitsPorts`: the characteristic `p` admits ports.
+* `Cslib.PartyTensor.HasCharPorts`: the library ports predicate of the characteristic `p`.
 
 ## Main results
 
-* `Cslib.PartyTensor.admitsPorts_iff`: ports of a characteristic are uniform field ports.
-* `Cslib.PartyTensor.AdmitsPorts.hasPorts`: ports of a characteristic give field ports.
+* `Cslib.PartyTensor.hasCharPorts_iff`: library ports of a characteristic are uniform field ports.
+* `Cslib.PartyTensor.HasCharPorts.hasPorts`: they give library field ports.
 
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  Section 2.2][OpenAI2026HamiltonianPermanent]
+  Sections 2.1 and 2.2][OpenAI2026HamiltonianPermanent]
 * [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
   Circuits*, Section 4.2][Anonymous2026MonotoneCNF]
 -/
@@ -64,8 +71,10 @@ namespace Cslib
 
 namespace PartyTensor
 
-/-- The class `𝒳_p` of [OpenAI, Section 2.2][OpenAI2026HamiltonianPermanent]: a complete CAT(0)
-space whose distances are prices over some field of characteristic `p`. -/
+/-- A complete CAT(0) space whose distances are library prices (`Cslib.PartyTensor.IsPrice`) over
+some field of characteristic `p`: the library's counterpart of the class `𝒳_p` of
+[OpenAI, Section 2.2][OpenAI2026HamiltonianPermanent], which is defined with additive spectral
+points. -/
 structure CharPriceSpace (p : ℕ) where
   /-- The field. -/
   K : Type
@@ -76,16 +85,18 @@ structure CharPriceSpace (p : ℕ) where
 
 attribute [instance] CharPriceSpace.field CharPriceSpace.charP
 
-/-- **The characteristic `p` admits ports** [OpenAI, Section 2.2][OpenAI2026HamiltonianPermanent]:
-the class of complete CAT(0) price spaces over fields of characteristic `p` admits ports. -/
-@[expose] def AdmitsPorts (p : ℕ) : Prop :=
+/-- **The library ports predicate of the characteristic `p`**: the complete CAT(0) library price
+spaces over fields of characteristic `p` admit ports. It implies, but is not known to be equivalent
+to, ports of the characteristic in the sense of [OpenAI, Section 2.2]
+[OpenAI2026HamiltonianPermanent]; see the module documentation. -/
+@[expose] def HasCharPorts (p : ℕ) : Prop :=
   RotationMap.HasPorts fun X : CharPriceSpace p => X.space.Carrier
 
-/-- **Ports of a characteristic are uniform field ports**: one degree, one constant and regular
-graphs of unbounded order pass the finite spectral-point test over every field of
-characteristic `p`. -/
-theorem admitsPorts_iff (p : ℕ) :
-    AdmitsPorts p ↔ ∃ (D : Type) (_ : Fintype D) (_ : Nonempty D) (b : ℝ), 0 ≤ b ∧
+/-- **Library ports of a characteristic are uniform field ports**: one degree, one constant and
+regular graphs of unbounded order pass the library's finite spectral-point test over every field
+of characteristic `p`. -/
+theorem hasCharPorts_iff (p : ℕ) :
+    HasCharPorts p ↔ ∃ (D : Type) (_ : Fintype D) (_ : Nonempty D) (b : ℝ), 0 ≤ b ∧
       ∀ n : ℕ, ∃ (V : Type) (_ : Fintype V) (_ : Nonempty V) (G : RotationMap V D),
         n ≤ Fintype.card V ∧
           ∀ (K : Type) [Field K] [CharP K p], G.HasWirePoincareBound K b := by
@@ -97,11 +108,11 @@ theorem admitsPorts_iff (p : ℕ) :
     exact ⟨V, fV, nV, G, hv, fun X =>
       (G.hasWirePoincareBound_iff.{0} X.K).1 (hG X.K) X.space⟩
 
-/-- **Ports of a characteristic give field ports** over every field of that characteristic, with
-the same graphs and constant. -/
-theorem AdmitsPorts.hasPorts {p : ℕ} (h : AdmitsPorts p) (K : Type) [Field K] [CharP K p] :
+/-- **Library ports of a characteristic give library field ports** over every field of that
+characteristic, with the same graphs and constant. -/
+theorem HasCharPorts.hasPorts {p : ℕ} (h : HasCharPorts p) (K : Type) [Field K] [CharP K p] :
     HasPorts K := by
-  obtain ⟨D, dD, nD, b, hb, h⟩ := (admitsPorts_iff p).1 h
+  obtain ⟨D, dD, nD, b, hb, h⟩ := (hasCharPorts_iff p).1 h
   refine ⟨D, dD, nD, b, hb, fun n => ?_⟩
   obtain ⟨V, fV, nV, G, hv, hG⟩ := h n
   exact ⟨V, fV, nV, G, hv, hG K⟩
