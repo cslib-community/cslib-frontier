@@ -149,4 +149,29 @@ theorem test_pyd_welfare_optimality_witnesses :
       have hnn := congrArg PureAnonymousNewcomerNorm.actNN h
       simp [altNorm, PureAnonymousNewcomerNorm.pyd] at hnn)
 
+/-- Transition-consistent stationary newcomer share witness: at `α = 1/5, ε = 1/2`, the exact
+fixed point of `pydDynamicMDP`'s transition dynamics is `q = 1/2` (strictly below
+`α + (1 - α) * ε = 3/5`), and at `ε = 0` dynamic PYD optimality matches `purePYD.IsWhitewashIC`
+and the value-gap bound. -/
+theorem test_stationaryNewcomerShare_and_mdp_bridge :
+    stationaryNewcomerShare (1 / 5) (1 / 2) = 1 / 2 ∧
+    (pydDynamicMDP (q := 1 / 4) (ε := 0) (by norm_num) (by norm_num) le_rfl
+        zero_le_one).IsOptimalPolicy (4 / 5) (stationaryPolicy pydDynamicAct) ∧
+    (1 - (4 / 5 : ℝ)) / (4 / 5) ≤
+      pydVetValue (4 / 5) (1 / 4) 0 - pydNewValue (4 / 5) (1 / 4) 0 := by
+  have hbal :
+      (1 / 2 : ℝ) = 1 / 5 + (1 - 1 / 5) * ((1 / 2) * (1 / 2) + (1 - 1 / 2) ^ 2 * (1 / 2)) := by
+    norm_num
+  have hq : stationaryNewcomerShare (1 / 5) (1 / 2) = 1 / 2 :=
+    (eq_stationaryNewcomerShare_of_balance (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+      (by norm_num) hbal).symm
+  have hbridge := isOptimalPolicy_pydDynamic_zero_iff_isWhitewashIC (δ := 4 / 5) (q := 1 / 4)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  have hic : AnonymousNewcomerNorm.purePYD.IsWhitewashIC (1 / 4) (4 / 5) :=
+    (AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff (by norm_num)).2 (by norm_num)
+  have hgap : (1 - (4 / 5 : ℝ)) / (4 / 5) ≤
+      pydVetValue (4 / 5) (1 / 4) 0 - pydNewValue (4 / 5) (1 / 4) 0 := by
+    rw [pydVetValue_sub_pydNewValue]; norm_num
+  exact ⟨hq, hbridge.2 ⟨hgap, hic⟩, hgap⟩
+
 end CslibFrontierTests.GameTheory.WhitewashingWelfare

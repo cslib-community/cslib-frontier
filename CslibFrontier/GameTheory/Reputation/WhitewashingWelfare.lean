@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.MixedStrategy
 public import CslibFrontier.GameTheory.Reputation.RepeatedPD
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Topology.Algebra.InfiniteSum.Order
@@ -62,9 +63,18 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
     specializing to `1 / 2 ≤ δ` at `q = 0, ε = 0`.
 * **Social cost of cheap pseudonyms and Pay-Your-Dues welfare optimality (§27.3–27.3.1,
   pp. 682–683; [FriedmanResnick2001]):**
-  * **Newcomer-penalty lower bound (`whitewashing_valueGap_ge`):** any stationary
-    anonymous-newcomer equilibrium sustaining veteran cooperation against defect-and-whitewash must
-    satisfy `V_vet - V_new ≥ (1 - δ) / δ`.
+  * **Transition-consistent stationary newcomer share (`pydDynamicMDP_nextNewcomerProb`,
+    `stationaryNewcomerShare`, `stationaryNewcomerShare_bounds_and_eq`,
+    `eq_stationaryNewcomerShare_of_balance`):** under `pydDynamicMDP`'s transition kernel with
+    exogenous turnover `α ∈ [0, 1)` and execution noise `ε ∈ [0, 1)`, a surviving good veteran
+    slips to newcomer only when matched with another good veteran, giving exact stationary balance
+    `q = α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε)` with unique solution
+    `stationaryNewcomerShare α ε ∈ [0, 1)` bounded above by `α + (1 - α) * ε`.
+  * **Dynamic MDP to 1-round probation bridge
+    (`isOptimalPolicy_pydDynamic_zero_iff_isWhitewashIC`):**
+    at zero noise (`ε = 0`), `pydDynamicMDP` optimality holds iff
+    `(1 - δ) / δ ≤ pydVetValue δ q 0 - pydNewValue δ q 0` iff `AnonymousNewcomerNorm.purePYD`
+    satisfies `IsWhitewashIC q δ`.
   * **Mixed-norm welfare-loss identity and upper bound
     (`AnonymousNewcomerNorm.welfare_loss_identity`,
     `AnonymousNewcomerNorm.socialWelfare_le_of_isWhitewashIC`,
@@ -85,7 +95,7 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
   `StationaryMDP.IsOptimalPolicy`, `StationaryMDP.NoOneShotDevMDP`
 * `Cslib.GameTheory.Reputation.repGrimMDP`, `persGrimMDP`, `entryFeeMDP`,
   `excludePostInitialMDP`, `pydDynamicMDP`
-* `Cslib.GameTheory.Reputation.stationaryNewcomerShare`, `pydCoopFraction`, `pydSocialWelfare`,
+* `Cslib.GameTheory.Reputation.stationaryNewcomerShare`, `pydSocialWelfare`,
   `AnonymousNewcomerNorm`, `PureAnonymousNewcomerNorm`
 
 ## Main results
@@ -102,10 +112,13 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
   `1 / 2 ≤ δ ∧ 1 / δ ≤ f`.
 * `Cslib.GameTheory.Reputation.isOptimalPolicy_pydDynamic_iff`: Pay-Your-Dues SPNE threshold
   `1 ≤ δ * (2 - q - 2 * ε + 2 * q * ε)` with turnover `q` and execution noise `ε`.
-* `Cslib.GameTheory.Reputation.whitewashing_valueGap_ge`,
+* `Cslib.GameTheory.Reputation.pydDynamicMDP_nextNewcomerProb`,
+  `stationaryNewcomerShare_bounds_and_eq`, `eq_stationaryNewcomerShare_of_balance`:
+  exact stationary newcomer-share fixed point of `pydDynamicMDP`'s transition dynamics.
+* `Cslib.GameTheory.Reputation.isOptimalPolicy_pydDynamic_zero_iff_isWhitewashIC`,
   `AnonymousNewcomerNorm.socialWelfare_le_of_isWhitewashIC`, and
-  `PureAnonymousNewcomerNorm.socialWelfare_le_pyd_and_eq_iff`: unavoidable newcomer penalty and
-  social-welfare optimality of Pay-Your-Dues among stationary anonymous-newcomer norms.
+  `PureAnonymousNewcomerNorm.socialWelfare_le_pyd_and_eq_iff`: MDP-to-probation bridge and
+  social-welfare optimality of Pay-Your-Dues among 1-round stationary anonymous-newcomer norms.
 
 ## References
 
@@ -121,21 +134,6 @@ open Finset
 namespace Cslib.GameTheory.Reputation
 
 open Cslib.GameTheory
-
-/-! ### Donation-game identities for NRTV's stage Prisoner's Dilemma -/
-
-/-- Additive donation-game form of NRTV's stage Prisoner's Dilemma
-[FriedmanResnickSami2007, §27.2, p. 680]: cooperating costs `1` and grants `+2` to the partner. -/
-theorem pdPayoff_eq_donation (a b : PDAction) :
-    pdPayoff a b = (if b = .cooperate then (2 : ℝ) else 0) - (if a = .cooperate then 1 else 0) := by
-  cases a <;> cases b <;> norm_num [pdPayoff]
-
-/-- Stage welfare equals the number of cooperating players in the pair
-[FriedmanResnickSami2007, §27.3, p. 682]. -/
-theorem pdWelfare_eq_coop_count (a b : PDAction) :
-    pdWelfare a b =
-      (if a = .cooperate then (1 : ℝ) else 0) + (if b = .cooperate then 1 else 0) := by
-  cases a <;> cases b <;> norm_num [pdWelfare, pdPayoff]
 
 /-! ### Finite-period punishment (`grimK`, §27.2, p. 681) -/
 
@@ -1315,52 +1313,132 @@ theorem isOptimalPolicy_pydDynamic_iff {δ q ε : ℝ} (hδ₀ : 0 < δ) (hδ₁
         simp only [pydDynamicMDP, pydDynamicAct, Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
           hsum_single, V] <;> linarith
 
-/-! ### Stationary turnover/noise welfare and Friedman–Resnick optimality (§27.3.1, p. 683) -/
+/-! ### Stationary newcomer share and Friedman–Resnick optimality (§27.3.1, p. 683) -/
 
-/-- Stationary newcomer fraction `q(α, ε) = α + (1 - α) * ε` when fraction `α` are exogenous
-new arrivals and fraction `ε` of surviving players accidentally defect and whitewash
-[FriedmanResnickSami2007, §27.3.1, p. 683]. -/
-@[expose] def stationaryNewcomerShare (α ε : ℝ) : ℝ :=
-  α + (1 - α) * ε
+/-- Expected newcomer-transition probability of a stationary `(q, 1 - q)` population of
+`(newcomer, goodVeteran)` players under `pydDynamicMDP` and `pydDynamicAct`:
+newcomers always intend `C` and slip to `.newcomer` with probability `ε`, whereas good veterans
+intend `D` against newcomers (staying `.goodVeteran` with probability `1`) and intend `C` only
+against good veterans (slipping with probability `(1 - q) * ε`), giving total surviving-player
+newcomer rate `q * ε + (1 - q) ^ 2 * ε`. -/
+theorem pydDynamicMDP_nextNewcomerProb {q ε : ℝ} (hq₀ : 0 ≤ q) (hq₁ : q ≤ 1)
+    (hε₀ : 0 ≤ ε) (hε₁ : ε ≤ 1) :
+    let M := pydDynamicMDP hq₀ hq₁ hε₀ hε₁
+    q * (∑ p : Bool, M.partnerDist p *
+        M.nextDist .newcomer p (pydDynamicAct .newcomer p) .newcomer) +
+      (1 - q) * (∑ p : Bool, M.partnerDist p *
+        M.nextDist .goodVeteran p (pydDynamicAct .goodVeteran p) .newcomer) =
+      q * ε + (1 - q) ^ 2 * ε := by
+  simp only [pydDynamicMDP, pydDynamicAct, Fintype.sum_bool, Bool.false_eq_true, ↓reduceIte,
+    reduceCtorEq]
+  ring
 
-theorem stationaryNewcomerShare_lt_one {α ε : ℝ} (hα : α < 1) (hε : ε < 1) :
-    stationaryNewcomerShare α ε < 1 := by
-  simp only [stationaryNewcomerShare]
-  nlinarith
+/-- Unique stationary newcomer share `q ∈ [0, 1)` solving the transition-consistent balance
+equation `q = α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε)` for exogenous arrival rate `α ∈ [0, 1)`
+and execution-noise probability `ε ∈ [0, 1)` under `pydDynamicMDP`
+([FriedmanResnickSami2007, §27.3.1, p. 683]). -/
+noncomputable def stationaryNewcomerShare (α ε : ℝ) : ℝ :=
+  let c := (1 - α) * ε
+  if c = 0 then α
+  else ((1 + c) - Real.sqrt ((1 - c) ^ 2 + 4 * c * (1 - α) * (1 - ε))) / (2 * c)
 
-/-- Stationary fraction of mutually cooperative `(C, C)` interactions under Pay-Your-Dues at
-newcomer fraction `q` and execution-noise probability `ε` [FriedmanResnickSami2007, §27.3.1,
-p. 683]. -/
-@[expose] def pydCoopFraction (q ε : ℝ) : ℝ :=
-  (1 - 2 * q * (1 - q)) * (1 - ε) ^ 2
+/-- Existence, bounds, and exact balance for `stationaryNewcomerShare α ε`: for `0 ≤ α < 1` and
+`0 ≤ ε < 1`, `q = stationaryNewcomerShare α ε` lies in `[0, 1)`, satisfies the exact
+`pydDynamicMDP` stationary newcomer balance `q = α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε)`, and
+satisfies `q ≤ α + (1 - α) * ε`. -/
+theorem stationaryNewcomerShare_bounds_and_eq {α ε : ℝ} (hα₀ : 0 ≤ α) (hα₁ : α < 1)
+    (hε₀ : 0 ≤ ε) (hε₁ : ε < 1) :
+    let q := stationaryNewcomerShare α ε
+    0 ≤ q ∧ q < 1 ∧
+      q = α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε) ∧
+      q ≤ α + (1 - α) * ε := by
+  dsimp only [stationaryNewcomerShare]
+  set c : ℝ := (1 - α) * ε with hc_def
+  have hc₀ : 0 ≤ c := mul_nonneg (by linarith) hε₀
+  have hc₁ : c < 1 := by nlinarith
+  by_cases hc : c = 0
+  · rw [ite_eq_left hc]
+    have hε0 : ε = 0 := (mul_eq_zero.mp hc).resolve_left (by linarith)
+    subst hε0
+    refine ⟨hα₀, hα₁, ?_, by linarith⟩
+    ring
+  · rw [ite_eq_right hc]
+    have hc_pos : 0 < c := lt_of_le_of_ne hc₀ (Ne.symm hc)
+    set Δ : ℝ := (1 - c) ^ 2 + 4 * c * (1 - α) * (1 - ε)
+    have hΔ_eq : Δ = (1 + c) ^ 2 - 4 * c * (α + c) := by
+      dsimp only [Δ, c]; ring
+    have hΔ_pos : 0 < Δ := by
+      have h1 : 0 ≤ (1 - c) ^ 2 := sq_nonneg _
+      have h2 : 0 < 4 * c * (1 - α) * (1 - ε) := by positivity
+      linarith
+    have hsqrt_gt : 1 - c < Real.sqrt Δ := by
+      rw [Real.lt_sqrt (by linarith)]
+      have h2 : 0 < 4 * c * (1 - α) * (1 - ε) := by positivity
+      linarith
+    have hsqrt_lt : Real.sqrt Δ < 1 + c := by
+      rw [Real.sqrt_lt' (by linarith), hΔ_eq]
+      have hpos : 0 < 4 * c * (α + c) := by positivity
+      linarith
+    set q : ℝ := ((1 + c) - Real.sqrt Δ) / (2 * c)
+    have hq₀ : 0 ≤ q := div_nonneg (by linarith) (by positivity)
+    have hq₁ : q < 1 := by
+      rw [div_lt_one (by positivity)]
+      linarith
+    have hq_sq : c * q ^ 2 - (1 + c) * q + (α + c) = 0 := by
+      have hsq : Real.sqrt Δ ^ 2 = Δ := Real.sq_sqrt hΔ_pos.le
+      have h2c : (2 * c : ℝ) ≠ 0 := by positivity
+      dsimp only [q]
+      field_simp [h2c]
+      have hexp :
+          (1 + c - Real.sqrt Δ) * (1 + c - Real.sqrt Δ - (1 + c) * 2) + c * 2 ^ 2 * (α + c) =
+            Real.sqrt Δ ^ 2 - ((1 + c) ^ 2 - 4 * c * (α + c)) := by ring
+      rw [hexp, hsq, hΔ_eq]
+      ring
+    have hbal : q = α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε) := by
+      have hr : α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε) - q =
+          c * q ^ 2 - (1 + c) * q + (α + c) := by
+        rw [hc_def]; ring
+      linarith
+    have hle : q ≤ α + (1 - α) * ε := by
+      have hprod : 0 ≤ (1 - α) * (q * (1 - q) * ε) :=
+        mul_nonneg (by linarith) (mul_nonneg (mul_nonneg hq₀ (by linarith)) hε₀)
+      have hdiff : α + (1 - α) * ε - (α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε)) =
+          (1 - α) * (q * (1 - q) * ε) := by ring
+      linarith
+    exact ⟨hq₀, hq₁, hbal, hle⟩
+
+/-- Uniqueness on `(-∞, 1]` of the stationary newcomer share solving `pydDynamicMDP`'s balance
+equation: any `q ≤ 1` with `q = α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε)` equals
+`stationaryNewcomerShare α ε`. -/
+theorem eq_stationaryNewcomerShare_of_balance {α ε q : ℝ} (hα₀ : 0 ≤ α) (hα₁ : α < 1)
+    (hε₀ : 0 ≤ ε) (hε₁ : ε < 1) (hq₁ : q ≤ 1)
+    (hbal : q = α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε)) :
+    q = stationaryNewcomerShare α ε := by
+  obtain ⟨hq'₀, hq'₁, hbal', -⟩ := stationaryNewcomerShare_bounds_and_eq hα₀ hα₁ hε₀ hε₁
+  set q' := stationaryNewcomerShare α ε
+  set c : ℝ := (1 - α) * ε
+  have hc₁ : c < 1 := by nlinarith
+  have hfac : (q - q') * (c * (q + q') - (1 + c)) = 0 := by
+    have h1 : c * q ^ 2 - (1 + c) * q + (α + c) = 0 := by
+      have : α + (1 - α) * (q * ε + (1 - q) ^ 2 * ε) - q =
+          c * q ^ 2 - (1 + c) * q + (α + c) := by dsimp only [c]; ring
+      linarith
+    have h2 : c * q' ^ 2 - (1 + c) * q' + (α + c) = 0 := by
+      have : α + (1 - α) * (q' * ε + (1 - q') ^ 2 * ε) - q' =
+          c * q' ^ 2 - (1 + c) * q' + (α + c) := by dsimp only [c]; ring
+      linarith
+    have hid : (q - q') * (c * (q + q') - (1 + c)) =
+        (c * q ^ 2 - (1 + c) * q + (α + c)) - (c * q' ^ 2 - (1 + c) * q' + (α + c)) := by ring
+    rw [hid, h1, h2, sub_self]
+  have hneg : c * (q + q') - (1 + c) < 0 := by
+    have hc₀ : 0 ≤ c := mul_nonneg (by linarith) hε₀
+    nlinarith
+  exact sub_eq_zero.mp ((mul_eq_zero.mp hfac).resolve_right hneg.ne)
 
 /-- Stationary expected per-pair social welfare under Pay-Your-Dues at newcomer fraction `q` and
 execution-noise probability `ε` [FriedmanResnickSami2007, §27.3–27.3.1, pp. 682–683]. -/
 @[expose] def pydSocialWelfare (q ε : ℝ) : ℝ :=
   (2 - 2 * q * (1 - q)) * (1 - ε)
-
-/-- **Whitewashing newcomer-penalty lower bound** ([FriedmanResnickSami2007, §27.3.1, p. 683];
-[FriedmanResnick2001]): in any stationary anonymous-newcomer equilibrium with discount factor
-`0 < δ < 1` and execution-noise probability `0 ≤ ε < 1` where a good veteran is deterred from
-deviating to `D` (gaining stage cost `1 - ε`) and immediately whitewashing to enter next period
-with newcomer continuation value `V_new`, the equilibrium value gap satisfies
-`(1 - δ) / δ ≤ V_vet - V_new`. -/
-theorem whitewashing_valueGap_ge {δ ε V_vet V_new : ℝ} (hδ₀ : 0 < δ) (hε₁ : ε < 1)
-    (hIC : (1 - δ) * (2 * (1 - ε)) + δ * V_new ≤
-      (1 - δ) * ((2 * (1 - ε)) - (1 - ε)) + δ * ((1 - ε) * V_vet + ε * V_new)) :
-    (1 - δ) / δ ≤ V_vet - V_new := by
-  rw [div_le_iff₀ hδ₀]
-  have hmul : (1 - ε) * (1 - δ) ≤ (1 - ε) * ((V_vet - V_new) * δ) := by linarith
-  exact le_of_mul_le_mul_left hmul (by linarith)
-
-/-- Per-encounter welfare-loss lower bound: in any `(newcomer, veteran)` stage outcome
-`(a_new, a_vet)`, the welfare loss `2 - pdWelfare a_new a_vet` is at least half the newcomer's
-payoff penalty `1 - pdPayoff a_new a_vet`, with equality iff the newcomer cooperates
-(`(C, C)` or Pay-Your-Dues `(C, D)`). -/
-theorem pdWelfare_loss_ge_half_newcomer_penalty (a_new a_vet : PDAction) :
-    1 - pdPayoff a_new a_vet ≤ 2 * (2 - pdWelfare a_new a_vet) ∧
-      (1 - pdPayoff a_new a_vet = 2 * (2 - pdWelfare a_new a_vet) ↔ a_new = .cooperate) := by
-  cases a_new <;> cases a_vet <;> norm_num [pdPayoff, pdWelfare]
 
 /-- A general mixed **1-round stationary anonymous-newcomer norm** at newcomer fraction `q ∈ (0, 1)`
 ([FriedmanResnickSami2007, §27.3–27.3.1, pp. 682–683]; [FriedmanResnick2001]):
@@ -1482,6 +1560,28 @@ theorem purePYD_isWhitewashIC_iff {q δ : ℝ} (hδ₀ : 0 < δ) :
   simp only [IsWhitewashIC, vetStagePayoff, newStagePayoff, vetPayoffNV, newPayoffNV, purePYD,
     div_le_iff₀ hδ₀]
   constructor <;> intro h <;> nlinarith
+
+/-- **Bridge between dynamic `pydDynamicMDP` optimality and 1-round stationary `IsWhitewashIC`**
+([FriedmanResnickSami2007, §27.3–27.3.1, pp. 682–683]; [FriedmanResnick2001]):
+at zero execution noise (`ε = 0`), `pydDynamicMDP` optimality is equivalent to the continuation
+value-gap lower bound `(1 - δ) / δ ≤ pydVetValue δ q 0 - pydNewValue δ q 0` and to
+`AnonymousNewcomerNorm.purePYD.IsWhitewashIC q δ`. -/
+theorem _root_.Cslib.GameTheory.Reputation.isOptimalPolicy_pydDynamic_zero_iff_isWhitewashIC
+    {δ q : ℝ} (hδ₀ : 0 < δ) (hδ₁ : δ < 1) (hq₀ : 0 ≤ q) (hq₁ : q < 1) :
+    (pydDynamicMDP hq₀ hq₁.le le_rfl zero_le_one).IsOptimalPolicy δ
+      (stationaryPolicy pydDynamicAct) ↔
+      ((1 - δ) / δ ≤ pydVetValue δ q 0 - pydNewValue δ q 0 ∧ purePYD.IsWhitewashIC q δ) := by
+  rw [isOptimalPolicy_pydDynamic_iff hδ₀ hδ₁ hq₀ hq₁ le_rfl zero_lt_one,
+    pydVetValue_sub_pydNewValue, purePYD_isWhitewashIC_iff hδ₀, div_le_iff₀ hδ₀]
+  have h1 : (1 - δ) * (2 - q) * (1 - 0) / (1 - δ * q * 0) = (1 - δ) * (2 - q) := by ring
+  rw [h1]
+  constructor
+  · intro h
+    have h2 : 1 ≤ δ * (2 - q) := by linarith
+    refine ⟨?_, h2⟩
+    nlinarith
+  · rintro ⟨_, h2⟩
+    linarith
 
 /-- **Exact Friedman–Resnick welfare-loss identity** ([FriedmanResnickSami2007, §27.3–27.3.1,
 pp. 682–683]; [FriedmanResnick2001]): for every stationary anonymous-newcomer norm `N`,
