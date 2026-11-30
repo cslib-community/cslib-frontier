@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -125,7 +126,7 @@ theorem hasDerivWithinAt_powerElasticityModifiedUtility {c C : ℝ} {u : ℝ →
     (hc : 1 ≤ c) (hC : 0 < C) (hu : IsAdmissibleUtility u) {x : ℝ} (hx : 0 ≤ x) :
     HasDerivWithinAt (powerElasticityModifiedUtility c C u)
       (((1 - x / C) / (1 + (c - 1) * (x / C))) * derivWithin u (Ici 0) x) (Ici 0) x :=
-  KellyGame.hasDerivWithinAt_integral_Ici_of_continuousOn
+  hasDerivWithinAt_integral_Ici_of_continuousOn
     (continuousOn_powerElasticityIntegrand hc hC hu) hx
 
 /-- Derivative formula for `powerElasticityModifiedUtility` within `[0, ∞)` at every `x ≥ 0`. -/

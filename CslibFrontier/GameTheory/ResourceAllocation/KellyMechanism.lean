@@ -18,6 +18,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -27,7 +28,6 @@ import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.FDeriv.Basic
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -739,26 +739,6 @@ end CompetitiveEquilibrium
 /-! ### Properties of the modified utility `Û_i` -/
 
 section ModifiedUtility
-
-/-- Fundamental theorem of calculus on `[0, ∞)` for a function continuous on `[0, ∞)`: the
-integral `t ↦ ∫ z in 0..t, u z` has derivative `u x` within `[0, ∞)` at every `x ≥ 0`. -/
-theorem hasDerivWithinAt_integral_Ici_of_continuousOn {u : ℝ → ℝ} {x : ℝ}
-    (hu : ContinuousOn u (Ici 0)) (hx : 0 ≤ x) :
-    HasDerivWithinAt (fun t => ∫ z in (0 : ℝ)..t, u z) (u x) (Ici 0) x := by
-  have hint : IntervalIntegrable u volume 0 x :=
-    (hu.mono (by rw [uIcc_of_le hx]; exact fun _ hz => hz.1)).intervalIntegrable
-  rcases eq_or_lt_of_le hx with rfl | hx_pos
-  · have hmeas : StronglyMeasurableAtFilter u (𝓝[>] (0 : ℝ)) :=
-      (hu.stronglyMeasurableAtFilter_nhdsWithin measurableSet_Ici 0).filter_mono
-        (nhdsWithin_mono 0 Ioi_subset_Ici_self)
-    have hcont : ContinuousWithinAt u (Ioi 0) 0 := (hu 0 le_rfl).mono Ioi_subset_Ici_self
-    exact intervalIntegral.integral_hasDerivWithinAt_right (s := Ici 0) (t := Ioi 0)
-      hint hmeas hcont
-  · have hmeas : StronglyMeasurableAtFilter u (𝓝 x) :=
-      nhdsWithin_eq_nhds.mpr (Ici_mem_nhds hx_pos) ▸
-        hu.stronglyMeasurableAtFilter_nhdsWithin measurableSet_Ici x
-    have hcont : ContinuousAt u x := hu.continuousAt (Ici_mem_nhds hx_pos)
-    exact (intervalIntegral.integral_hasDerivAt_right hint hmeas hcont).hasDerivWithinAt
 
 /-- Derivative of `modifiedUtility G i` on `[0, C]`: `Û_i'(x) = (1 - x / C) U_i'(x)`. -/
 theorem hasDerivWithinAt_modifiedUtility {G : KellyGame ι} {i : ι}
