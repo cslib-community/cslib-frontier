@@ -76,8 +76,12 @@ theorem accepted : checkRed inst.toPBConstrs (some inst.toObjective) proof = tru
   decide +kernel
 
 /-- **The optimum is `6`.** -/
-theorem isLeast_cost : IsLeast ((fun σ => (inst.cost σ : ℤ)) '' {σ | inst.feasible σ}) 6 :=
-  isLeast_cost_of_checkRed accepted rfl
+theorem optimum_eq : inst.optimum = 6 :=
+  optimum_eq_of_checkRed accepted rfl
+
+-- The verified enumeration `MaxSAT.computeOptimum` agrees.
+example : inst.computeOptimum = 6 := by
+  decide +kernel
 
 /-- A proof claiming the optimum `7`, with the same steps, is rejected. -/
 example : checkRed inst.toPBConstrs (some inst.toObjective)
@@ -103,6 +107,10 @@ theorem infeasible_accepted :
 /-- **The hard clauses are unsatisfiable.** -/
 theorem not_satisfiable : ¬ infeasible.hard.Satisfiable :=
   not_satisfiable_of_checkRed_bounds infeasible_accepted rfl
+
+/-- **The optimum is `⊤`.** -/
+theorem optimum_eq_top : infeasible.optimum = ⊤ :=
+  optimum_eq_top_of_checkRed infeasible_accepted rfl
 
 /-! ### Text
 

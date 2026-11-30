@@ -42,16 +42,22 @@ the relaxation variables of those soft clauses
 (`Cslib.Logic.PL.MaxSAT.mem_vars_toPBConstrs`, `Cslib.Logic.PL.MaxSAT.mem_lin_toObjective`).
 
 **Certified optima.** Through the encoding, the soundness of the VeriPB kernel checker
-`Cslib.Logic.PL.VeriPB.checkRed` for `BOUNDS` certifies bounds on the MaxSAT optimum: an accepted
-`conclusion BOUNDS lb : q ub` bounds every feasible cost below by `lb` and gives a feasible
-assignment of cost at most `ub` (`Cslib.Logic.PL.MaxSAT.le_cost_of_checkRed`,
-`Cslib.Logic.PL.MaxSAT.exists_cost_le_of_checkRed`), and an accepted `BOUNDS INF` shows the hard
-clauses unsatisfiable (`Cslib.Logic.PL.MaxSAT.not_satisfiable_of_checkRed_bounds`). Conversely,
-by the completeness of the checker, `v` is the optimum iff some proof of `BOUNDS v : q v` is
-accepted (`Cslib.Logic.PL.MaxSAT.isLeast_cost_iff_exists_checkRed_bounds`), every instance with
+`Cslib.Logic.PL.VeriPB.checkRed` for `BOUNDS` certifies bounds on the MaxSAT optimum
+`Cslib.Logic.PL.MaxSAT.optimum`: an accepted `conclusion BOUNDS lb : q ub` bounds every feasible
+cost below by `lb` and gives a feasible assignment of cost at most `ub`
+(`Cslib.Logic.PL.MaxSAT.le_cost_of_checkRed`, `Cslib.Logic.PL.MaxSAT.exists_cost_le_of_checkRed`),
+so `lb ≤ φ.optimum ≤ ub` (`Cslib.Logic.PL.MaxSAT.le_optimum_of_checkRed`,
+`Cslib.Logic.PL.MaxSAT.optimum_le_of_checkRed`, `Cslib.Logic.PL.MaxSAT.optimum_eq_of_checkRed`),
+and an accepted `BOUNDS INF` shows the hard clauses unsatisfiable, that is `φ.optimum = ⊤`
+(`Cslib.Logic.PL.MaxSAT.not_satisfiable_of_checkRed_bounds`,
+`Cslib.Logic.PL.MaxSAT.optimum_eq_top_of_checkRed`). Conversely, by the completeness of the
+checker, `φ.optimum = k` iff some proof of `BOUNDS k : q k` is accepted
+(`Cslib.Logic.PL.MaxSAT.optimum_eq_coe_iff_exists_checkRed_bounds`), every instance with
 satisfiable hard clauses has such a proof (`Cslib.Logic.PL.MaxSAT.exists_checkRed_bounds`), and
-the hard clauses are unsatisfiable iff some proof of `BOUNDS INF` is accepted
-(`Cslib.Logic.PL.MaxSAT.not_satisfiable_iff_exists_checkRed_boundsInf`).
+`φ.optimum = ⊤` iff some proof of `BOUNDS INF` is accepted
+(`Cslib.Logic.PL.MaxSAT.optimum_eq_top_iff_exists_checkRed_boundsInf`). The checker's results
+are stated with `IsLeast` over `ℤ`; `Cslib.Logic.PL.MaxSAT.isLeast_cost_iff_optimum_eq` translates
+them to `φ.optimum`.
 
 The instances are over the variables `ℕ`, as the checker's are.
 
@@ -367,52 +373,77 @@ theorem not_satisfiable_of_checkRed_bounds {ub : Option ℤ}
     (hc : P.conclusion = .bounds none q ub asg) : ¬ φ.hard.Satisfiable := fun ⟨_, hσ⟩ =>
   VeriPB.not_satisfiable_of_checkRed_bounds h hc _ (holds_toPBConstrs_extend hσ)
 
-/-- **Soundness for the optimum**: if the checker accepts `conclusion BOUNDS v : q v` for the
-encoding, then `v` is the least cost of a feasible assignment. -/
-theorem isLeast_cost_of_checkRed {v : ℤ}
+/-- **Soundness for the lower bound, as an optimum bound**: if the checker accepts
+`conclusion BOUNDS lb : q ub` for the encoding, then `lb` bounds `φ.optimum` below. -/
+theorem le_optimum_of_checkRed {lb : ℤ} {ub : Option ℤ}
     (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
-    (hc : P.conclusion = .bounds (some v) q (some v) asg) :
-    IsLeast ((fun σ => (φ.cost σ : ℤ)) '' {σ | φ.feasible σ}) v := by
-  obtain ⟨σ, hσ, hle⟩ := exists_cost_le_of_checkRed h hc
-  refine ⟨⟨σ, hσ, le_antisymm hle (le_cost_of_checkRed h hc hσ)⟩, ?_⟩
-  rintro _ ⟨τ, hτ, rfl⟩
-  exact le_cost_of_checkRed h hc hτ
+    (hc : P.conclusion = .bounds (some lb) q ub asg) : (lb.toNat : WithTop ℕ) ≤ φ.optimum :=
+  le_optimum_iff.2 fun _ hσ => by have := le_cost_of_checkRed h hc hσ; omega
 
-/-- **`v` is the MaxSAT optimum iff the checker accepts some proof of `BOUNDS v : q v` for the
+/-- **Soundness for the upper bound, as an optimum bound**: if the checker accepts
+`conclusion BOUNDS lb : q ub` with a finite `ub` for the encoding, then `ub` bounds `φ.optimum`
+above. -/
+theorem optimum_le_of_checkRed {lb : Option ℤ} {ub : ℤ}
+    (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
+    (hc : P.conclusion = .bounds lb q (some ub) asg) : φ.optimum ≤ (ub.toNat : WithTop ℕ) := by
+  obtain ⟨σ, hσ, hle⟩ := exists_cost_le_of_checkRed h hc
+  exact optimum_le_iff.2 ⟨σ, hσ, by omega⟩
+
+/-- **Soundness for `BOUNDS INF`, as an optimum**: if the checker accepts
+`conclusion BOUNDS INF : q ub` for the encoding, then `φ.optimum = ⊤`. -/
+theorem optimum_eq_top_of_checkRed {ub : Option ℤ}
+    (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
+    (hc : P.conclusion = .bounds none q ub asg) : φ.optimum = ⊤ :=
+  φ.optimum_eq_top_iff.2 (not_satisfiable_of_checkRed_bounds h hc)
+
+/-- **Soundness for the optimum**: if the checker accepts `conclusion BOUNDS v : q v` for the
+encoding, then `φ.optimum = v`. -/
+theorem optimum_eq_of_checkRed {v : ℤ}
+    (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
+    (hc : P.conclusion = .bounds (some v) q (some v) asg) : φ.optimum = (v.toNat : WithTop ℕ) :=
+  le_antisymm (optimum_le_of_checkRed h hc) (le_optimum_of_checkRed h hc)
+
+/-- The least cost of a feasible assignment, over `ℤ` as in the checker's results, is
+`φ.optimum`. -/
+theorem isLeast_cost_iff_optimum_eq {k : ℕ} :
+    IsLeast ((fun σ => (φ.cost σ : ℤ)) '' {σ | φ.feasible σ}) k ↔ φ.optimum = (k : WithTop ℕ) := by
+  rw [optimum_eq_coe_iff]
+  constructor
+  · rintro ⟨⟨σ, hσ, hk⟩, hlb⟩
+    exact ⟨⟨σ, hσ, Nat.cast_inj.1 hk⟩, fun τ hτ => Nat.cast_le.1 (hlb ⟨τ, hτ, rfl⟩)⟩
+  · rintro ⟨⟨σ, hσ, hk⟩, hlb⟩
+    refine ⟨⟨σ, hσ, by simp [hk]⟩, ?_⟩
+    rintro _ ⟨τ, hτ, rfl⟩
+    exact Nat.cast_le.2 (hlb τ hτ)
+
+/-- **`k` is the MaxSAT optimum iff the checker accepts some proof of `BOUNDS k : q k` for the
 encoding**, for every preserved set: soundness, and the completeness of the checker
 (`Cslib.Logic.PL.VeriPB.isLeast_iff_exists_checkRed_bounds`). -/
-theorem isLeast_cost_iff_exists_checkRed_bounds {v : ℤ} :
-    IsLeast ((fun σ => (φ.cost σ : ℤ)) '' {σ | φ.feasible σ}) v ↔
-      ∃ (P : RedProof) (q : ℕ), P.conclusion = .bounds (some v) q (some v) none ∧
+theorem optimum_eq_coe_iff_exists_checkRed_bounds {k : ℕ} :
+    φ.optimum = (k : WithTop ℕ) ↔
+      ∃ (P : RedProof) (q : ℕ), P.conclusion = .bounds (some k) q (some k) none ∧
         checkRed φ.toPBConstrs (some φ.toObjective) P pres = true :=
-  isLeast_eval_iff.symm.trans isLeast_iff_exists_checkRed_bounds
+  isLeast_cost_iff_optimum_eq.symm.trans
+    (isLeast_eval_iff.symm.trans isLeast_iff_exists_checkRed_bounds)
 
-/-- **Completeness for the optimum**: if the hard clauses are satisfiable, there is a least cost
-`v` of a feasible assignment, and the checker accepts some proof of `BOUNDS v : q v` for the
-encoding, for every preserved set. -/
+/-- **Completeness for the optimum**: if the hard clauses are satisfiable, `φ.optimum` is some
+`k : ℕ`, and the checker accepts some proof of `BOUNDS k : q k` for the encoding, for every
+preserved set. -/
 theorem exists_checkRed_bounds (hφ : φ.hard.Satisfiable) :
-    ∃ v : ℕ, IsLeast ((fun σ => (φ.cost σ : ℤ)) '' {σ | φ.feasible σ}) v ∧
-      ∃ (P : RedProof) (q : ℕ), P.conclusion = .bounds (some v) q (some v) none ∧
+    ∃ k : ℕ, φ.optimum = (k : WithTop ℕ) ∧
+      ∃ (P : RedProof) (q : ℕ), P.conclusion = .bounds (some k) q (some k) none ∧
         checkRed φ.toPBConstrs (some φ.toObjective) P pres = true := by
-  classical
-  obtain ⟨σ, hσ⟩ := hφ
-  have hex : ∃ k, ∃ σ, φ.feasible σ ∧ φ.cost σ = k := ⟨_, σ, hσ, rfl⟩
-  obtain ⟨τ, hτ, hk⟩ := Nat.find_spec hex
-  have hleast : IsLeast ((fun σ => (φ.cost σ : ℤ)) '' {σ | φ.feasible σ}) (Nat.find hex) :=
-    ⟨⟨τ, hτ, by simp [hk]⟩, by
-      rintro _ ⟨ρ, hρ, rfl⟩
-      change (Nat.find hex : ℤ) ≤ φ.cost ρ
-      exact_mod_cast Nat.find_min' hex ⟨ρ, hρ, rfl⟩⟩
-  exact ⟨_, hleast, isLeast_cost_iff_exists_checkRed_bounds.1 hleast⟩
+  obtain ⟨σ, -, hσ⟩ := exists_feasible_cost_eq_optimum hφ
+  exact ⟨_, hσ.symm, optimum_eq_coe_iff_exists_checkRed_bounds.1 hσ.symm⟩
 
-/-- **The hard clauses are unsatisfiable iff the checker accepts some proof of `BOUNDS INF` for
-the encoding**, for every preserved set: soundness, and the completeness of the checker
+/-- **`φ.optimum = ⊤` iff the checker accepts some proof of `BOUNDS INF` for the encoding**, for
+every preserved set: soundness, and the completeness of the checker
 (`Cslib.Logic.PL.VeriPB.not_satisfiable_iff_exists_checkRed_boundsInf`). -/
-theorem not_satisfiable_iff_exists_checkRed_boundsInf :
-    ¬ φ.hard.Satisfiable ↔
+theorem optimum_eq_top_iff_exists_checkRed_boundsInf :
+    φ.optimum = ⊤ ↔
       ∃ (P : RedProof) (q : ℕ), P.conclusion = .bounds none q none none ∧
         checkRed φ.toPBConstrs (some φ.toObjective) P pres = true := by
-  rw [← exists_holds_toPBConstrs_iff]
+  rw [optimum_eq_top_iff, ← exists_holds_toPBConstrs_iff]
   exact VeriPB.not_satisfiable_iff_exists_checkRed_boundsInf
 
 end Cslib.Logic.PL.MaxSAT
