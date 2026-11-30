@@ -17,7 +17,7 @@ Concrete round-trip evaluations for every port equivalence and binary word decod
 `CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports`, concrete state
 sanitization checks on off-invariant `PadSimState` values, a running deterministic boundary test
 of `padSimClean` at `κ = 1` with party `0` corrupt, and instantiations of `xorPad_efficient`,
-`padSimCertificate`, `padSimCleanCertificate`, `padSimCleanWith_isReplyBounded`,
+`not_isReplyBounded_padSimWith`, `padSimCleanCertificate`, `padSimCleanWith_isReplyBounded`,
 `padSimCleanWith_boundedState`, `eval_exec_padProtocol_eq_padSimClean`, and `xorPad_emulatesOn`.
 After this module, every hypothesis of the one-time-pad computational emulation stack is discharged
 at `PadScheme.xor` for all security parameters `κ`.
@@ -185,10 +185,10 @@ example : PadScheme.xor.Efficient PadScheme.xor.ctGen :=
   xorPad_efficient
 
 example :
-    Nonempty (PPTCertificate (padSimWith .xor PadScheme.xor.ctGen)
+    ¬ Machine.IsReplyBounded (padSimWith .xor PadScheme.xor.ctGen)
       (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack))) :=
-  ⟨padSimCertificate .xor xorPad_efficient⟩
+      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) :=
+  not_isReplyBounded_padSimWith .xor PadScheme.xor.ctGen
 
 example :
     Nonempty (PPTCertificate (padSimCleanWith .xor PadScheme.xor.ctGen)
