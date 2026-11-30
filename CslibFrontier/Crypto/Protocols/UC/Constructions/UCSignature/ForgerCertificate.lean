@@ -160,6 +160,19 @@ def sigForgeCodec : WordCodec (SigSlots × (List Bool × ForgeState)) where
   decode := decForgeFull.decode
   decode_enc := decForgeFull.decode_enc
 
+/-- Library infrastructure (no cited result): `sigForgeCodec.enc` agrees with the framed
+slots-and-bookkeeping tuple encoding on every state. -/
+theorem sigForgeCodec_enc (slots : SigSlots) (pk : List Bool) (forge : ForgeState) :
+    sigForgeCodec.enc (slots, (pk, forge)) =
+      encPair
+        (encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
+          (encPair (encOption (encPair encBits (encPair encBits encBits))) (encOption encBool)))))
+        (encPair encBits (encPair encBool (encPair (encList encBits)
+          (encOption (encPair encBits encBits)))))
+        ((slots.keyGenPending, slots.pendingSign, slots.sigOut, slots.pendingVerify,
+          slots.verifyOut), (pk, forge.reg, forge.signed, forge.latch)) := by
+  rfl
+
 /-! ### Named-field transitions and bounded word-level activation -/
 
 private abbrev InputSum : Type :=
@@ -238,32 +251,25 @@ private theorem computable_optionIsNone {α β : Type} {encIn : α ↪ List Bool
     cases h : o a <;> simp [h]
 
 @[local fun_prop]
-private theorem computable_optionMap {α β γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {ec : γ ↪ List Bool} {o : α → Option β} {f : β → γ}
-    (ho : ComputableInPolyTime o ea (encOption eb)) (hf : ComputableInPolyTime f eb ec) :
-    ComputableInPolyTime (fun a => (o a).map f) ea (encOption ec) :=
-  (ho.optionElimWithInput (body := fun _ b => some (f b))
-    (ComputableInPolyTime.const (encOut := encOption ec) none)
-    ((ComputableInPolyTime.optionSome ec).comp
-      (hf.comp (ComputableInPolyTime.snd ea eb)))).of_enc_eq fun a => by
-    cases o a <;> rfl
+private theorem computable_sigOutput_key {α : Type} {encIn : α ↪ List Bool}
+    {f : α → List Bool} (hf : ComputableInPolyTime f encIn encBits) :
+    ComputableInPolyTime (fun a => SigOutput.key (f a)) encIn sigIOPort.reply :=
+  ((ComputableInPolyTime.sumInl encBits (encSum encBits encBool)).comp hf).of_enc_eq
+    fun _ => rfl
 
 @[local fun_prop]
-private theorem computable_sigOutput_key :
-    ComputableInPolyTime SigOutput.key encBits sigIOPort.reply :=
-  (ComputableInPolyTime.sumInl encBits (encSum encBits encBool)).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_sigOutput_signature :
-    ComputableInPolyTime SigOutput.signature encBits sigIOPort.reply :=
+private theorem computable_sigOutput_signature {α : Type} {encIn : α ↪ List Bool}
+    {f : α → List Bool} (hf : ComputableInPolyTime f encIn encBits) :
+    ComputableInPolyTime (fun a => SigOutput.signature (f a)) encIn sigIOPort.reply :=
   ((ComputableInPolyTime.sumInr encBits (encSum encBits encBool)).comp
-    (ComputableInPolyTime.sumInl encBits encBool)).of_enc_eq fun _ => rfl
+    ((ComputableInPolyTime.sumInl encBits encBool).comp hf)).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
-private theorem computable_sigOutput_verified :
-    ComputableInPolyTime SigOutput.verified encBool sigIOPort.reply :=
+private theorem computable_sigOutput_verified {α : Type} {encIn : α ↪ List Bool}
+    {f : α → Bool} (hf : ComputableInPolyTime f encIn encBool) :
+    ComputableInPolyTime (fun a => SigOutput.verified (f a)) encIn sigIOPort.reply :=
   ((ComputableInPolyTime.sumInr encBits (encSum encBits encBool)).comp
-    (ComputableInPolyTime.sumInr encBits encBool)).of_enc_eq fun _ => rfl
+    ((ComputableInPolyTime.sumInr encBits encBool).comp hf)).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
 private theorem computable_forgeState_getKey :

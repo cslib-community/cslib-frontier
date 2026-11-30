@@ -69,6 +69,21 @@ example (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2)) (pk msg sig : 
         (pk, ({ reg := true, latch := some forgery } : ForgeState)))) :=
   rfl
 
+/-! ### The state codec -/
+
+/-- The `enc_structure` forger state codec keeps the framed slots-and-bookkeeping tuple layout on
+every state. -/
+example (slots : SigSlots) (pk : List Bool) (forge : ForgeState) :
+    sigForgeCodec.enc (slots, (pk, forge)) =
+      encPair
+        (encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
+          (encPair (encOption (encPair encBits (encPair encBits encBits))) (encOption encBool)))))
+        (encPair encBits (encPair encBool (encPair (encList encBits)
+          (encOption (encPair encBits encBits)))))
+        ((slots.keyGenPending, slots.pendingSign, slots.sigOut, slots.pendingVerify,
+          slots.verifyOut), (pk, forge.reg, forge.signed, forge.latch)) :=
+  sigForgeCodec_enc slots pk forge
+
 /-! ### The forger -/
 
 /-- An environment that stops at once gives the forger nothing: it outputs the empty pair. -/
