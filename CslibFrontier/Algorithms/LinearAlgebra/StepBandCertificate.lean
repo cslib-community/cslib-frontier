@@ -133,10 +133,10 @@ def Encloses (b : StepBand) (y : ℝ → ℝ) : Prop :=
 /-- Whether every upper bound of the band is at most `M`. -/
 @[expose] def maxLe (b : StepBand) (M : ℚ) : Bool := b.rows.all (·.hi ≤ M)
 
-/-- Whether the band settles within `ε` of `yf` from time `Ts ≥ 0` on: every row whose interval
-reaches `Ts` (`StepBand.spans`) has `yf - ε ≤ lo` and `hi ≤ yf + ε`. -/
+/-- Whether the band settles within `ε` of `yf` from time `Ts ≥ 0` on: the band has a row, and
+every row whose interval reaches `Ts` (`StepBand.spans`) has `yf - ε ≤ lo` and `hi ≤ yf + ε`. -/
 @[expose] def settles (b : StepBand) (yf ε Ts : ℚ) : Bool :=
-  decide (0 ≤ Ts) && (spans b.rows).all fun p =>
+  decide (0 ≤ Ts) && !b.rows.isEmpty && (spans b.rows).all fun p =>
     p.2.any (· < Ts) || (decide (yf - ε ≤ p.1.lo) && decide (p.1.hi ≤ yf + ε))
 
 private theorem map_fst_spans : ∀ rows : List BandRow, (spans rows).map Prod.fst = rows
@@ -254,8 +254,8 @@ private theorem abs_sub_le_of_row {r : BandRow} {yf ε : ℚ} {x : ℝ}
 `|y t - yf| ≤ ε` for every `t ≥ Ts`. -/
 theorem Encloses.abs_sub_le_of_settles {b : StepBand} (h : b.Encloses y) {yf ε Ts : ℚ}
     (hs : b.settles yf ε Ts = true) {t : ℝ} (ht : (Ts : ℝ) ≤ t) : |y t - yf| ≤ ε := by
-  rw [settles, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hs
-  have hT : (0 : ℝ) ≤ Ts := by exact_mod_cast hs.1
+  rw [settles, Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hs
+  have hT : (0 : ℝ) ≤ Ts := by exact_mod_cast hs.1.1
   obtain ⟨⟨e, hm, hu⟩, hy⟩ := h.rowOf (hT.trans ht)
   have hr := hs.2 _ hm
   simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hr

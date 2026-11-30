@@ -845,6 +845,9 @@ example : rlcBand.maxLe (116/100) = false := by decide +kernel
 /-- An earlier settling time is not accepted on the band. -/
 example : rlcBand.settles 1 (1/50) (6/10000) = false := by decide +kernel
 
+/-- A band with no rows encloses nothing, and settles nowhere. -/
+example : ({ rows := [] } : StepBand).settles 1 0 0 = false := by decide +kernel
+
 /-- A model with another resistance (`R = 200 Ω`): the band is not accepted. -/
 example : rlcCert.check ({ rlcG with A := [[-20000, -100], [1000000, 0]] } : RatLTI 2 1 1) [1] 0
     rlcBand =
