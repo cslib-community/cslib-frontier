@@ -172,17 +172,6 @@ theorem IsSymmetric.eq_zero_of_matP_mulVec_nonpos {G : BimatrixGame M M} (hG : G
     hsum0 j (mem_univ j)
   exact (mul_eq_zero.1 hterm).resolve_left hij.ne'
 
-/-- The origin `0` is a vertex of `G.matP *ᵥ z ≤ rhsP M M`, with tight rows `{.inl i | i : M}`. -/
-theorem isVertex_zero_matP (G : BimatrixGame M M) :
-    IsVertex G.matP (rhsP M M) 0 := by
-  refine isVertex_iff.2 ⟨?_, fun v hv => ?_⟩
-  · rw [BimatrixGame.matP_mulVec_le_iff]
-    exact ⟨fun _ => le_rfl, fun _ => by simp⟩
-  · funext i
-    have htight : .inl i ∈ tightRows G.matP (rhsP M M) 0 := by
-      rw [inl_mem_tightRows_matP]; rfl
-    simpa [matP_mulVec_inl] using hv (.inl i) htight
-
 /-! ### Strategy representation and bijection with symmetric Nash equilibria -/
 
 /-- Strategy `i : M` is **represented** at `z` in the single polytope `P` ([Papadimitriou2007],
@@ -300,7 +289,7 @@ theorem IsSymmetric.setOf_symCompletelyLabeled_eq {G : BimatrixGame M M} (hG : G
         hG.isSymmetricNash_of_symCompletelyLabeled hv.mulVec_le hz0 hcl,
         hG.symToPolytope_inv_sum_smul hv.mulVec_le hz0 hcl⟩
   · rintro (rfl | ⟨x, hx, rfl⟩)
-    · exact ⟨isVertex_zero_matP G, symCompletelyLabeled_zero G⟩
+    · exact ⟨G.isVertex_matP_zero, symCompletelyLabeled_zero G⟩
     · obtain ⟨hfeas, -, hcl⟩ := hG.symCompletelyLabeled_symToPolytope hnn hcol hx
       exact ⟨isVertex_of_symCompletelyLabeled hnd hrec hfeas hcl, hcl⟩
 
@@ -336,7 +325,7 @@ theorem finite_symLHNode (G : BimatrixGame M M) (k : M) : Finite (SymLHNode G k)
 /-- The origin `0` as a node of `SymLHNode G k`. -/
 def symLHOrigin (G : BimatrixGame M M) (k : M) : SymLHNode G k where
   z := 0
-  isVertex := isVertex_zero_matP G
+  isVertex := G.isVertex_matP_zero
   almostCompletelyLabeled i _ := symCompletelyLabeled_zero G i
 
 @[simp]
