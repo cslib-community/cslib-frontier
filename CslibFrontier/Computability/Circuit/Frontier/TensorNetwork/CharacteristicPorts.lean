@@ -32,9 +32,8 @@ for a characteristic, and relates the three:
   of [OpenAI, Section 2.2];
 * the characteristic admits ports exactly when the fields of characteristic `p` have field ports
   with the same graphs and constant (`Cslib.PartyTensor.admitsPorts_iff`), so it gives field ports
-  over every field of characteristic `p` (`Cslib.PartyTensor.AdmitsPorts.hasPorts`), and a field
-  without ports shows that its characteristic has none
-  (`Cslib.PartyTensor.not_admitsPorts_of_not_hasPorts`).
+  over every field of characteristic `p` (`Cslib.PartyTensor.AdmitsPorts.hasPorts`); so a field
+  without ports shows that its characteristic has none.
 
 [OpenAI, Section 2.2] also proves that `𝒳_χ` depends only on `χ`, which would make field ports of
 one field imply those of its characteristic. That is not formalized, so the converse of
@@ -48,11 +47,8 @@ one field imply those of its characteristic. That is not formalized, so the conv
 
 ## Main results
 
-* `Cslib.RotationMap.HasPorts.of_isometry`: ports pass to a family whose members embed
-  isometrically into members of a family with ports.
 * `Cslib.PartyTensor.admitsPorts_iff`: ports of a characteristic are uniform field ports.
-* `Cslib.PartyTensor.AdmitsPorts.hasPorts`, `Cslib.PartyTensor.not_admitsPorts_of_not_hasPorts`:
-  the relation to field ports.
+* `Cslib.PartyTensor.AdmitsPorts.hasPorts`: ports of a characteristic give field ports.
 
 ## References
 
@@ -65,28 +61,6 @@ one field imply those of its characteristic. That is not formalized, so the conv
 public section
 
 namespace Cslib
-
-namespace RotationMap
-
-/-- A Poincaré bound passes to a space that embeds isometrically. -/
-theorem HasPoincareBound.of_isometry {V D : Type*} [Fintype V] [Fintype D] {G : RotationMap V D}
-    {X Y : Type*} [PseudoMetricSpace X] [PseudoMetricSpace Y] {b : ℝ} (h : G.HasPoincareBound X b)
-    {e : Y → X} (he : Isometry e) : G.HasPoincareBound Y b := fun f => by
-  simpa only [Function.comp_apply, he.dist_eq] using h (e ∘ f)
-
-/-- **Ports pass to isometric subspaces.** If every member of `Y` embeds isometrically into some
-member of `X` and `X` admits ports, then `Y` admits ports, with the same graphs and constant. -/
-theorem HasPorts.of_isometry {ι κ : Type*} {X : ι → Type*} [∀ i, MetricSpace (X i)]
-    {Y : κ → Type*} [∀ j, MetricSpace (Y j)] (h : HasPorts X)
-    (hY : ∀ j, ∃ i, ∃ e : Y j → X i, Isometry e) : HasPorts Y := by
-  obtain ⟨D, dD, nD, b, hb, hG⟩ := h
-  refine ⟨D, dD, nD, b, hb, fun n => ?_⟩
-  obtain ⟨V, fV, nV, G, hv, hG⟩ := hG n
-  refine ⟨V, fV, nV, G, hv, fun j => ?_⟩
-  obtain ⟨i, e, he⟩ := hY j
-  exact (hG i).of_isometry he
-
-end RotationMap
 
 namespace PartyTensor
 
@@ -131,11 +105,6 @@ theorem AdmitsPorts.hasPorts {p : ℕ} (h : AdmitsPorts p) (K : Type) [Field K] 
   refine ⟨D, dD, nD, b, hb, fun n => ?_⟩
   obtain ⟨V, fV, nV, G, hv, hG⟩ := h n
   exact ⟨V, fV, nV, G, hv, hG K⟩
-
-/-- A field without ports shows that its characteristic admits no ports. -/
-theorem not_admitsPorts_of_not_hasPorts {p : ℕ} {K : Type} [Field K] [CharP K p]
-    (h : ¬HasPorts K) : ¬AdmitsPorts p :=
-  fun hp => h (hp.hasPorts K)
 
 end PartyTensor
 

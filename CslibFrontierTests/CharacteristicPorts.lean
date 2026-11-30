@@ -26,6 +26,6 @@ example (h : AdmitsPorts 0) : HasPorts ℚ := h.hasPorts ℚ
 example (h : AdmitsPorts 2) : HasPorts (ZMod 2) := h.hasPorts (ZMod 2)
 
 -- A field of characteristic two without ports rules out ports of characteristic two.
-example (h : ¬HasPorts (ZMod 2)) : ¬AdmitsPorts 2 := not_admitsPorts_of_not_hasPorts h
+example (h : ¬HasPorts (ZMod 2)) : ¬AdmitsPorts 2 := fun hp => h (hp.hasPorts (ZMod 2))
 
 end CslibFrontierTests.CharacteristicPorts
