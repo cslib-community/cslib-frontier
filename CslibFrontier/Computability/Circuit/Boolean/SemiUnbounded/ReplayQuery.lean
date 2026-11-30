@@ -17,11 +17,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 
 /-!
 # Bounded queries for online proof-tree replay
@@ -40,31 +39,6 @@ open _root_.Turing
 open Cslib.BitString
 
 variable {N : ℕ}
-
-open MultiTapeTM MultiTapeTM.ComputableInSpace in
-/-- Decode a guessed replay word within the workspace for its bits and gate count.
-Malformed widths and unused values yield an absent result. Successful results are binary IDs
-that can be passed directly to the indexed edge query. -/
-theorem decodeFinWord_inSpace {α : Type} {enc : α ↪ List Bool} {budget count : α → ℕ}
-    {bits : α → List Bool} (hcount : ComputableInSpace count enc encNat budget)
-    (hbits : ComputableInSpace bits enc encBits budget) :
-    ComputableInSpace (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
-      enc (encOption encNat) budget := by
-  have hvalue : ComputableInSpace (fun x => Cslib.BitString.binaryValue (bits x))
-      enc encNat budget :=
-    (budget_ofBits (budget_comp_linear bitsReverse hbits)).of_enc_eq fun x =>
-      congrArg encNat (by rw [ofBits_eq_lsbValue, lsbValue_eq_binaryValue_reverse,
-        List.reverse_reverse])
-  have hlength := (inputLength encBits).mono_le fun w => Nat.log2_le_self (encBits w).length
-  have hwidth := budget_natEq (budget_comp_linear hlength hbits)
-    (budget_comp_linear natSize hcount)
-  refine (budget_ite hwidth (budget_ite (budget_natLt hvalue hcount)
-    (budget_optionSome hvalue) (budget_const none)) (budget_const none)).of_enc_eq fun x =>
-      congrArg (encOption encNat) ?_
-  by_cases hw : (bits x).length = (count x).size
-  · by_cases hv : Cslib.BitString.binaryValue (bits x) < count x <;>
-      simp [decodeFinWord, hw, hv]
-  · simp [decodeFinWord, hw]
 
 /-- Decode the guessed word and retain its gate ID exactly when it is an OR child. -/
 def replayOrChild (C : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel C.orChild]
@@ -134,14 +108,12 @@ private theorem compileAuxPDA_replayOrFrame_inSpace {α ρ : Type} {encA : α �
       (encPair encR encA) (encOption encBits) budget := by
   let count (p : ρ × α) := compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let checked (p : ρ × α) := decodeFinWord (N := count p) (bits p)
-  let fallback (p : ρ × α) : Fin (count p) := ⟨0, Nat.zero_lt_succ _⟩
-  let child (p : ρ × α) : Fin (count p) := (checked p).getD (fallback p)
+  let child (p : ρ × α) : Fin (count p) := (checked p).getD ⟨0, Nat.zero_lt_succ _⟩
   have hcount : ComputableInSpace count (encPair encR encA) encNat budget :=
     compiledGateCount_inSpace mStack mState k (budget_inputLength hContext) hs hRadius ht
   have hdecode := decodeFinWord_inSpace hcount hb
   have hchild : ComputableInSpace (fun p => (child p).val) (encPair encR encA) encNat budget :=
-    (budget_optionGetD 0 hdecode).of_enc_eq fun p => congrArg encNat (by
-      cases h : checked p <;> simp [child, checked, h, fallback])
+    decodeFinWord_getD_inSpace (fun _ => Nat.zero_lt_succ _) hdecode
   have hedge := compileAuxPDA_orChild_inSpace M eStack eState hContext hs hRadius ht hg hchild
   have hframe := budget_comp_linear bitsReverse hb
   refine (budget_ite ((budget_optionIsSome hdecode).of_enc_eq
@@ -190,8 +162,7 @@ theorem compileAuxPDA_replayOrWords_inSpace {α : Type} {encA : α ↪ List Bool
   let count (p : (List Bool × List Bool) × α) :=
     compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let checked (p : (List Bool × List Bool) × α) := decodeFinWord (N := count p) p.1.1
-  let fallback (p : (List Bool × List Bool) × α) : Fin (count p) := ⟨0, Nat.zero_lt_succ _⟩
-  let parent (p : (List Bool × List Bool) × α) := (checked p).getD (fallback p)
+  let parent (p : (List Bool × List Bool) × α) := (checked p).getD ⟨0, Nat.zero_lt_succ _⟩
   have hcount : ComputableInSpace count _ encNat budget :=
     compiledGateCount_inSpace mStack mState k (budget_inputLength hContext) hs hRadius ht
   have hregisters := budget_registers hContext
@@ -199,8 +170,7 @@ theorem compileAuxPDA_replayOrWords_inSpace {α : Type} {encA : α ↪ List Bool
   have hguess := budget_comp_linear (snd encBits encBits) hregisters
   have hdecode := decodeFinWord_inSpace hcount hfirst
   have hparent : ComputableInSpace (fun p => (parent p).val) _ encNat budget :=
-    (budget_optionGetD 0 hdecode).of_enc_eq fun p => congrArg encNat (by
-      cases h : checked p <;> simp [parent, checked, h, fallback])
+    decodeFinWord_getD_inSpace (fun _ => Nat.zero_lt_succ _) hdecode
   have hcheck := compileAuxPDA_replayOrFrame_inSpace M eStack eState
     hContext hs hRadius ht hparent hguess
   refine (budget_ite (budget_optionIsSome hdecode) hcheck (budget_const none)).of_enc_eq
@@ -321,15 +291,13 @@ theorem compileAuxPDA_replayGateKind_inSpace {α : Type} {encA : α ↪ List Boo
       (encPair encBits encA) (encGateKind encBits) budget := by
   let count (p : List Bool × α) := compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let decoded (p : List Bool × α) := decodeFinWord (N := count p) p.1
-  let fallback (p : List Bool × α) : Fin (count p) := ⟨0, Nat.zero_lt_succ _⟩
-  let gate (p : List Bool × α) : Fin (count p) := (decoded p).getD (fallback p)
+  let gate (p : List Bool × α) : Fin (count p) := (decoded p).getD ⟨0, Nat.zero_lt_succ _⟩
   have hn := budget_inputLength hContext
   have hcount : ComputableInSpace count (encPair encBits encA) encNat budget :=
     compiledGateCount_inSpace mStack mState k hn hs hRadius ht
   have hdecode := decodeFinWord_inSpace hcount (budget_registers hContext)
   have hgate : ComputableInSpace (fun p => (gate p).val) (encPair encBits encA) encNat budget :=
-    (budget_optionGetD 0 hdecode).of_enc_eq fun p => congrArg encNat (by
-      cases h : decoded p <;> simp [gate, decoded, h, fallback])
+    decodeFinWord_getD_inSpace (fun _ => Nat.zero_lt_succ _) hdecode
   have hkind := compileAuxPDA_replayKind_inSpace M eStack eState hn hs hRadius ht hgate
   refine (budget_ite (budget_optionIsSome hdecode) hkind (budget_const (.leaf false))).of_enc_eq
     fun p => congrArg (encGateKind encBits) ?_
@@ -461,9 +429,7 @@ theorem compileAuxPDA_replayWeightAdvance_inSpace {α : Type} {encA : α ↪ Lis
   let count (p : (List Bool × ReplayWeightState) × α) :=
     compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let decoded (p : (List Bool × ReplayWeightState) × α) := decodeFinWord (N := count p) p.1.1
-  let fallback (p : (List Bool × ReplayWeightState) × α) : Fin (count p) :=
-    ⟨0, Nat.zero_lt_succ _⟩
-  let gate (p : (List Bool × ReplayWeightState) × α) := (decoded p).getD (fallback p)
+  let gate (p : (List Bool × ReplayWeightState) × α) := (decoded p).getD ⟨0, Nat.zero_lt_succ _⟩
   have hn := budget_inputLength hContext
   have hr := budget_registers hContext
   have hcount : ComputableInSpace count (encPair encReplayWeightQuery encA) encNat budget :=
@@ -474,8 +440,7 @@ theorem compileAuxPDA_replayWeightAdvance_inSpace {α : Type} {encA : α ↪ Lis
   have htotal := encReplayWeightState_total_budget hstate
   have hdecode := decodeFinWord_inSpace hcount hword
   have hgate : ComputableInSpace (fun p => (gate p).val) _ encNat budget :=
-    (budget_optionGetD 0 hdecode).of_enc_eq fun p => congrArg encNat (by
-      cases h : decoded p <;> simp [gate, decoded, h, fallback])
+    decodeFinWord_getD_inSpace (fun _ => Nat.zero_lt_succ _) hdecode
   have hweight := compileAuxPDA_weightAt_inSpace M eStack eState hn hs hRadius ht hgate hseed
   have hnext := encReplayWeightState_mk_budget hseed (budget_natAdd htotal hweight)
   apply (budget_ite (budget_optionIsSome hdecode) hnext hstate).of_enc_eq

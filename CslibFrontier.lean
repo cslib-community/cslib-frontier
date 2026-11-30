@@ -9793,6 +9793,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Active
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Model
 public import CslibFrontier.Foundations.Data.BitString.OpenSpherePartition
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FinWord
 public import CslibFrontier.Logics.RealArithmetic.TermTokenDecoding
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Advantage
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
