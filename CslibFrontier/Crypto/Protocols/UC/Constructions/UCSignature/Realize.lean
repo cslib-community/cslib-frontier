@@ -15,15 +15,21 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCompari
 
 Let `S` be a signature scheme over bit strings that is existentially unforgeable under
 chosen-message attack (`Cslib.Crypto.WordSignatureScheme.EUFCMA`). Then the signature protocol
-`sigProtocol S` emulates the signature functionality `fsig`, in the computational sense of
-`Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`, with the simulator `sigSim S` composed with
-the adversary. Unforgeability is the only assumption on `S`.
+`sigProtocol S` emulates the signature functionality `fsig.toProtocol` from `sigSource S ctl` to
+`sigTarget Q R`, in the computational sense of `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`,
+with the simulator `sigSim S` composed with the adversary. Every tester admitted by
+`sigSource S ctl` carries a polynomial-time adversary reply cap (`Computational.ReplyCap`) and
+`SigReplyFit` for the absorbed environment `absorbAdversary C A Z`. Unforgeability is the only
+assumption on `S`.
 
-This is the direction from unforgeability to realization of the equivalence between the
-signature functionality and unforgeability under chosen-message attack (Canetti 2004, August 15
+This is the direction from unforgeability to realization of the equivalence between the signature
+functionality and unforgeability under chosen-message attack ([Canetti2004], August 15, 2004
 revision, Sections 2.2 and 2.3, Theorem 2), stated for the execution model of this library:
-two parties, static corruption, strict polynomial time on words. It is a construction of this
-library and is not presented as the cited theorem in its original model.
+two parties, static corruption, strict polynomial time on words, and the additional tester
+predicate above. Section 2.3, Theorem 2 of [Canetti2004] uses the paper's interactive Turing
+machine model and does not impose that tester predicate; the library's converse for the same
+profiles has already landed in #9445, while the original-model equivalence remains open
+(#5293, #8377).
 
 ## Main results
 
@@ -54,13 +60,16 @@ beyond unforgeability.
 
 ## Scope
 
-The converse, from the emulation statement to unforgeability, is not proved here. It is a
-separate pull request; see #5293 and #8377.
+The library's converse for the same `sigSource` and `sigTarget` profiles (from emulation to
+unforgeability) has already landed in #9445
+(`CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Converse`).
+The equivalence in the interactive Turing machine model of [Canetti2004], without the additional
+`sigSource` tester predicate, remains open (#5293, #8377).
 
 ## References
 
-* R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), August 15 revision, Sections 2.2 and 2.3,
+* [R. Canetti, *Universally Composable Signature, Certification, and Authentication*][Canetti2004],
+  August 15, 2004 revision (Cryptology ePrint Archive, Report 2003/239), Sections 2.2 and 2.3,
   Theorem 2: a signature scheme realizes the signature functionality if and only if it is
   existentially unforgeable under chosen-message attack.
 -/
@@ -101,9 +110,10 @@ composed with `A` is a witness that `sigProtocol S` emulates `fsig.toProtocol`. 
 for `sigTarget Q R`, every accepted test of `A` is an accepted test of it, and on every accepted
 test the two executions are computationally close. Unforgeability is the only assumption on `S`.
 
-This is the direction from unforgeability to realization of Theorem 2 of Canetti (2004), August
-15 revision, in the execution model of this library. The cap on protocol replies that an accepted
-test carries (`SigReplyFit`) is the cut and the cap of the strict polynomial-time forger. -/
+This is the direction from unforgeability to realization of [Canetti2004] (August 15, 2004
+revision, Section 2.3, Theorem 2) in the execution model of this library; the paper's ITM model
+does not use the additional `sigSource` tester predicate (an adversary reply cap and
+`SigReplyFit` for the absorbed environment). -/
 theorem sig_witness (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type} (ctl : WordPort Q R)
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R)
     (hA : (sigSource S ctl).Eligible ctl A) :
@@ -119,9 +129,15 @@ theorem sig_witness (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type} (ctl 
 /-- Library construction (not the cited theorem, which is stated in another model): for a
 signature scheme `S` that is existentially unforgeable under chosen-message attack, the signature
 protocol `sigProtocol S` emulates the signature functionality `fsig.toProtocol`, from the profile
-`sigSource S ctl` to the profile `sigTarget Q R`, at every control port `ctl`. Every eligible
-adversary has a simulator, namely `sigSim S` composed with it (`sig_witness`). Unforgeability is
-the only assumption on `S`. The converse is not proved here (#5293, #8377). -/
+`sigSource S ctl` to the profile `sigTarget Q R`, at every control port `ctl`. Every tester
+admitted by `sigSource S ctl` carries a polynomial-time adversary reply cap and `SigReplyFit` for
+the absorbed environment `absorbAdversary C A Z`. Every eligible adversary has a simulator, namely
+`sigSim S` composed with it (`sig_witness`), with unforgeability as the only assumption on `S`.
+
+Corresponds to the sufficiency direction of [Canetti2004] (August 15, 2004 revision, Section 2.3,
+Theorem 2), which uses the paper's ITM model without this additional tester predicate. The
+library's converse for the same profiles landed in #9445; the original-model equivalence remains
+open (#5293, #8377). -/
 theorem sig_emulatesOn (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
     (ctl : WordPort Q R) :
     Computational.EmulatesOn sigPartyPort ctl (sigSource S ctl) (sigTarget Q R)

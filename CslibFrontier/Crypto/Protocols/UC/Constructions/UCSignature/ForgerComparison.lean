@@ -258,37 +258,6 @@ private theorem comp_handle_of_query {ιI ιJ ιE : Type} {I : ιI → Type} {J 
   simp only [Machine.runFrom_pure, map_bind, map_pure]
   rfl
 
-/-- Routing in front of a composition routes the outer machine, activation by activation. -/
-private theorem routeCorrupt_comp_handle {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
-    {n : ℕ} {In Out NetQ NetR : Type} (C : Finset (Fin n))
-    (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine I J)
-    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : M.State × P.State) :
-    ((routeCorrupt C (M.comp P)).handle q).run s =
-      (((routeCorrupt C M).comp P).handle q).run s := by
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | t
-  · by_cases hi : i ∈ C
-    · simp only [routeCorrupt, Machine.comp, hi, ↓reduceIte]
-      rfl
-    · simp only [routeCorrupt, Machine.comp, hi, ↓reduceIte]
-  · by_cases hi : i ∈ C
-    · simp only [routeCorrupt, routeNet, Machine.comp, hi, ↓reduceIte, StateT.run_map,
-        Machine.runFrom_map, Functor.map_map]
-      simp only [StateT.run, Functor.map_map]
-      rfl
-    · simp only [routeCorrupt, routeNet, Machine.comp, hi, ↓reduceIte]
-      rfl
-  · simp only [routeCorrupt, routeNet, Machine.comp, StateT.run_map, Machine.runFrom_map,
-      Functor.map_map]
-    simp only [StateT.run, Functor.map_map]
-    rfl
-
-/-- Routing a closed machine is routing it as an open machine, activation by activation. -/
-private theorem corruptRouter_handle {n : ℕ} {In Out NetQ NetR : Type} (C : Finset (Fin n))
-    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : P.State) :
-    ((corruptRouter C P).handle q).run s = ((routeCorrupt C P).handle q).run s := by
-  rcases q with ⟨i, x⟩ | q <;> rfl
-
 /-! ### The resources: cut replies, the real resource, frozen states -/
 
 /-- An activation of the forger's resource, with its state type spelled out. -/
@@ -310,8 +279,9 @@ private theorem lowerWith_forgeRes (S : WordSignatureScheme) (b : ℕ) (rq : Sig
       (fun y => (cutRes b rq y.1, y.2)) <$> forgeRes S rq s := by
   obtain ⟨pk, ⟨reg, signed, latch⟩⟩ := s
   rcases latch with _ | l <;> rcases rq with _ | _ | msg | ⟨pk', msg, sig⟩ <;> cases reg <;>
-    simp only [forgeRes, sigForgeResource, sigForgeMachine, sigResDefault, StateT.run,
-      Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte,
+    simp only [forgeRes, sigForgeResource, sigForgeMachine, ForgeState.getKey, ForgeState.register,
+      ForgeState.verify, StateT.run, Option.isSome_none, Option.isSome_some,
+      Bool.not_false, Bool.not_true, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_query, WordInterface.lowerQuery,
       map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def] <;> rfl
@@ -321,7 +291,10 @@ not change its state. -/
 private theorem forgeRes_frozen (S : WordSignatureScheme) (rq : SigResQ) (pk : List Bool)
     (f : ForgeState) (hf : f.latch.isSome) :
     forgeRes S rq (pk, f) = pure (sigResDefault rq, (pk, f)) := by
-  simp only [forgeRes, sigForgeResource, sigForgeMachine, StateT.run, hf, ↓reduceIte, map_pure]
+  rcases rq with _ | _ | msg | ⟨pk', msg, sig⟩ <;>
+    simp only [forgeRes, sigForgeResource, sigForgeMachine, ForgeState.getKey, ForgeState.register,
+      ForgeState.verify, sigResDefault, StateT.run, hf, Bool.not_true, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, map_pure]
 
 /-- Answer a call to the signing oracle by signing with `sk`. -/
 private abbrev signCall (S : WordSignatureScheme) (sk : List Bool) (q : Unit × List Bool) :
@@ -338,10 +311,11 @@ private theorem simulate_sign_forgeRes (S : WordSignatureScheme) (κ : ℕ) (sk 
   obtain ⟨reg, signed, latch⟩ := f
   obtain rfl : latch = none := hf
   rcases rq with _ | _ | msg | ⟨pk', msg, sig⟩ <;> cases reg <;>
-    simp only [forgeRes, realRes, sigForgeResource, sigForgeMachine, sigResource, signCall,
-      StateT.run, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-      ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def] <;>
+    simp only [forgeRes, realRes, sigForgeResource, sigForgeMachine, ForgeState.getKey,
+      ForgeState.register, ForgeState.verify, sigResource, signCall, StateT.run, Option.isSome_none,
+      Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.simulate_pure,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, map_eq_bind_pure_comp,
+      bind_assoc, pure_bind, Function.comp_def] <;>
     split_ifs <;> rfl
 
 /-! ### Activations of the scheduling machine over a resource -/
@@ -374,8 +348,7 @@ private theorem realAct_eq (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin
     (q : SigExecQ) (p : SigSlots) (sR : (List Bool × List Bool) × Bool) :
     realAct S κ C q (p, sR) =
       (((sigRouted κ C).comp (sigResource S κ)).handle q).run (p, sR) :=
-  (corruptRouter_handle C ((sigHybrid.toMachine κ C).comp (sigResource S κ)) q (p, sR)).trans
-    (routeCorrupt_comp_handle C (sigHybrid.toMachine κ C) (sigResource S κ) q (p, sR))
+  routeCorrupt_comp_handle C (sigHybrid.toMachine κ C) (sigResource S κ) q (p, sR)
 
 private theorem forgeAct_of_pure (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
     {q : SigExecQ} {p : SigSlots} {x : sigExecSpec q × SigSlots} (h : hybAct κ C q p = pure x)
