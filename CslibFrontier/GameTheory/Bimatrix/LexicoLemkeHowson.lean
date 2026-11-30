@@ -523,6 +523,51 @@ private theorem almostCL_inter_pivot {r : ℕ} {ι : Type*} [DecidableEq ι]
   · exact Finset.mem_singleton.2 (hok.resolve_right fun h => h hxQ)
   · exact halmost (Finset.mem_inter.2 ⟨(Finset.mem_erase.1 hxE).2, hxQ⟩)
 
+/-- Parametric single-side lexicographic pivot existence and uniqueness: given a lexicographically
+feasible basis set `S` and an entering nonbasic variable `enter ∉ S`, there is a unique basis set
+`S'` reachable by a single lexicographic minimum-ratio pivot from `S` with `enter ∈ S'`, and it is
+itself lexicographically feasible and preserves the almost-completely-labelled intersection
+condition. -/
+private theorem existsUnique_lexPivot_basisSet {r : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {A : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ} {slack : Fin r → ι}
+    (hslack : A.submatrix id slack = 1)
+    (hbounded : ∀ z : ι → ℚ, (∀ j, 0 ≤ z j) → A.map (Int.cast : ℤ → ℚ) *ᵥ z = 0 → z = 0)
+    {S other : Finset ι} {enter k : ι}
+    (hS : ∃ T : IntegerTableau r ι, T.IsValid A b ∧ T.IsLexFeasible slack ∧ T.basisSet = S)
+    (henter : enter ∉ S) (halmost : S ∩ other ⊆ {k}) (hok : enter = k ∨ enter ∉ other) :
+    ∃ S' : Finset ι,
+      (∃ T : IntegerTableau r ι, T.IsValid A b ∧ T.IsLexFeasible slack ∧ T.basisSet = S') ∧
+      (S' ∩ other ⊆ {k}) ∧
+      (∃ (T : IntegerTableau r ι) (pRow : Fin r) (e : ι),
+        T.IsValid A b ∧ T.IsLexFeasible slack ∧ T.basisSet = S ∧ e ∉ S ∧
+        T.lexMinRatioRow? slack e = some pRow ∧ (T.pivot pRow e).basisSet = S') ∧
+      enter ∈ S' ∧
+      (∀ (S₂ : Finset ι) (T₂ : IntegerTableau r ι) (pRow₂ : Fin r) (e₂ : ι),
+        T₂.IsValid A b → T₂.basisSet = S → e₂ ∉ S →
+        T₂.lexMinRatioRow? slack e₂ = some pRow₂ →
+        (T₂.pivot pRow₂ e₂).basisSet = S₂ → enter ∈ S₂ → S₂ = S') := by
+  obtain ⟨T, hT, hlex, hset⟩ := hS
+  obtain ⟨pRow, hrow⟩ := hT.exists_lexMinRatioRow?_of_bounded hslack hbounded (hset ▸ henter)
+  obtain ⟨hp, -⟩ := (hT.lexMinRatioRow?_eq_some_iff hslack enter pRow).1 hrow
+  let T' := T.pivot pRow enter
+  refine ⟨T'.basisSet,
+    ⟨T', hT.pivot pRow enter hp, hT.isLexFeasible_pivot hslack hlex enter hrow, rfl⟩,
+    almostCL_inter_pivot hT pRow hset halmost hok,
+    ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, rfl⟩, ?_, ?_⟩
+  · rw [basisSet_pivot hT pRow enter]
+    exact Finset.mem_insert_self _ _
+  · intro S₂ T₂ pRow₂ e₂ hT₂ hset₂ he₂ hrow₂ hnext₂ henter₂
+    have hdiff := (sdiff_basisSet_pivot hT₂ pRow₂ (hset₂ ▸ he₂)).1
+    have hent_eq : enter = e₂ := by
+      have hmem : enter ∈ (T₂.pivot pRow₂ e₂).basisSet \ T₂.basisSet :=
+        Finset.mem_sdiff.2 ⟨hnext₂.symm ▸ henter₂, hset₂ ▸ henter⟩
+      rw [hdiff, Finset.mem_singleton] at hmem
+      exact hmem
+    subst hent_eq
+    have hnext_eq := (pivot_basisSet_eq_of_basisSet_eq hslack hT hT₂
+      (hset.trans hset₂.symm) hrow hrow₂).2
+    exact hnext₂.symm.trans hnext_eq.symm
+
 /-- Constructing the unique `P`-neighbor of `u` when entering `enter ∉ u.basisP` with
 `enter = k ∨ enter ∉ u.basisQ`. -/
 private theorem existsUnique_adjP {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
@@ -531,30 +576,13 @@ private theorem existsUnique_adjP {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     (hok : enter = k ∨ enter ∉ u.basisQ) :
     ∃! v : LexNode A B k, u.basisQ = v.basisQ ∧ LexBasisAdjP B u.basisP v.basisP ∧
       enter ∈ v.basisP := by
-  obtain ⟨T, hT, hlex, hset⟩ := u.isLexP
-  obtain ⟨pRow, hrow⟩ := hT.exists_lexMinRatioRow?_of_bounded (lexLHMatP_submatrix_inr B)
-    (fun _ hz hAz => eq_zero_of_lexLHMatP_mulVec_eq_zero hBnn hBcol hz hAz) (hset ▸ henter)
-  obtain ⟨hp, -⟩ := (hT.lexMinRatioRow?_eq_some_iff (lexLHMatP_submatrix_inr B) enter pRow).1 hrow
-  let T' := T.pivot pRow enter
-  let v₀ : LexNode A B k := ⟨T'.basisSet, u.basisQ,
-    ⟨T', hT.pivot pRow enter hp, hT.isLexFeasible_pivot (lexLHMatP_submatrix_inr B) hlex enter hrow,
-      rfl⟩,
-    u.isLexQ, almostCL_inter_pivot hT pRow hset u.almostCL hok⟩
-  refine ⟨v₀, ⟨rfl, ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, rfl⟩, ?_⟩, ?_⟩
-  · change enter ∈ T'.basisSet
-    rw [basisSet_pivot hT pRow enter]
-    exact Finset.mem_insert_self _ _
-  · rintro v ⟨hQ, ⟨T₂, pRow₂, enter₂, hT₂, -, hset₂, henter₂, hrow₂, hnext₂⟩, henterV⟩
-    have hdiff := (sdiff_basisSet_pivot hT₂ pRow₂ (hset₂ ▸ henter₂)).1
-    have hent_eq : enter = enter₂ := by
-      have hmem : enter ∈ (T₂.pivot pRow₂ enter₂).basisSet \ T₂.basisSet :=
-        Finset.mem_sdiff.2 ⟨hnext₂.symm ▸ henterV, hset₂ ▸ henter⟩
-      rw [hdiff, Finset.mem_singleton] at hmem
-      exact hmem
-    subst hent_eq
-    have hnext_eq := (pivot_basisSet_eq_of_basisSet_eq (lexLHMatP_submatrix_inr B) hT hT₂
-      (hset.trans hset₂.symm) hrow hrow₂).2
-    exact LexNode.ext (hnext₂.symm.trans hnext_eq.symm) hQ.symm
+  obtain ⟨S', hlex', halm', hadj', henter', huniq⟩ := existsUnique_lexPivot_basisSet
+    (lexLHMatP_submatrix_inr B)
+    (fun _ hz hAz => eq_zero_of_lexLHMatP_mulVec_eq_zero hBnn hBcol hz hAz)
+    u.isLexP henter u.almostCL hok
+  exact ⟨⟨S', u.basisQ, hlex', u.isLexQ, halm'⟩, ⟨rfl, hadj', henter'⟩,
+    fun v ⟨hQ, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, he₂, hrow₂, hnext₂⟩, henterV⟩ =>
+      LexNode.ext (huniq v.basisP T₂ pRow₂ e₂ hT₂ hset₂ he₂ hrow₂ hnext₂ henterV) hQ.symm⟩
 
 /-- Constructing the unique `Q`-neighbor of `u` when entering `enter ∉ u.basisQ` with
 `enter = k ∨ enter ∉ u.basisP`. -/
@@ -564,31 +592,14 @@ private theorem existsUnique_adjQ {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     (hok : enter = k ∨ enter ∉ u.basisP) :
     ∃! v : LexNode A B k, u.basisP = v.basisP ∧ LexBasisAdjQ A u.basisQ v.basisQ ∧
       enter ∈ v.basisQ := by
-  obtain ⟨T, hT, hlex, hset⟩ := u.isLexQ
-  obtain ⟨pRow, hrow⟩ := hT.exists_lexMinRatioRow?_of_bounded (lexLHMatQ_submatrix_inl A)
-    (fun _ hz hAz => eq_zero_of_lexLHMatQ_mulVec_eq_zero hAnn hAcol hz hAz) (hset ▸ henter)
-  obtain ⟨hp, -⟩ := (hT.lexMinRatioRow?_eq_some_iff (lexLHMatQ_submatrix_inl A) enter pRow).1 hrow
-  let T' := T.pivot pRow enter
-  let v₀ : LexNode A B k := ⟨u.basisP, T'.basisSet, u.isLexP,
-    ⟨T', hT.pivot pRow enter hp, hT.isLexFeasible_pivot (lexLHMatQ_submatrix_inl A) hlex enter hrow,
-      rfl⟩,
-    Finset.inter_comm u.basisP T'.basisSet ▸
-      almostCL_inter_pivot hT pRow hset (Finset.inter_comm u.basisQ u.basisP ▸ u.almostCL) hok⟩
-  refine ⟨v₀, ⟨rfl, ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, rfl⟩, ?_⟩, ?_⟩
-  · change enter ∈ T'.basisSet
-    rw [basisSet_pivot hT pRow enter]
-    exact Finset.mem_insert_self _ _
-  · rintro v ⟨hP, ⟨T₂, pRow₂, enter₂, hT₂, -, hset₂, henter₂, hrow₂, hnext₂⟩, henterV⟩
-    have hdiff := (sdiff_basisSet_pivot hT₂ pRow₂ (hset₂ ▸ henter₂)).1
-    have hent_eq : enter = enter₂ := by
-      have hmem : enter ∈ (T₂.pivot pRow₂ enter₂).basisSet \ T₂.basisSet :=
-        Finset.mem_sdiff.2 ⟨hnext₂.symm ▸ henterV, hset₂ ▸ henter⟩
-      rw [hdiff, Finset.mem_singleton] at hmem
-      exact hmem
-    subst hent_eq
-    have hnext_eq := (pivot_basisSet_eq_of_basisSet_eq (lexLHMatQ_submatrix_inl A) hT hT₂
-      (hset.trans hset₂.symm) hrow hrow₂).2
-    exact LexNode.ext hP.symm (hnext₂.symm.trans hnext_eq.symm)
+  obtain ⟨S', hlex', halm', hadj', henter', huniq⟩ := existsUnique_lexPivot_basisSet
+    (lexLHMatQ_submatrix_inl A)
+    (fun _ hz hAz => eq_zero_of_lexLHMatQ_mulVec_eq_zero hAnn hAcol hz hAz)
+    u.isLexQ henter (Finset.inter_comm u.basisQ u.basisP ▸ u.almostCL) hok
+  exact ⟨⟨u.basisP, S', u.isLexP, hlex', Finset.inter_comm u.basisP S' ▸ halm'⟩,
+    ⟨rfl, hadj', henter'⟩,
+    fun v ⟨hP, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, he₂, hrow₂, hnext₂⟩, henterV⟩ =>
+      LexNode.ext hP.symm (huniq v.basisQ T₂ pRow₂ e₂ hT₂ hset₂ he₂ hrow₂ hnext₂ henterV)⟩
 
 /-- Under condition (3.5), every completely labelled node of `lexGraph A B k` has a unique
 neighbor (degree `1`). -/

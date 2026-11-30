@@ -228,17 +228,6 @@ private theorem int_sign_sq_of_ne_zero {z : ℤ} (hz : z ≠ 0) : z.sign * z.sig
   · simp [Int.sign_eq_neg_one_of_neg h]
   · simp [Int.sign_eq_one_of_pos h]
 
-private theorem int_abs_sign_of_ne_zero {z : ℤ} (hz : z ≠ 0) : |z.sign| = 1 := by
-  rcases lt_or_gt_of_ne hz with h | h
-  · simp [Int.sign_eq_neg_one_of_neg h]
-  · simp [Int.sign_eq_one_of_pos h]
-
-private theorem int_sign_mul_self_eq_abs (z : ℤ) : z.sign * z = |z| := by
-  rcases lt_trichotomy z 0 with h | rfl | h
-  · rw [Int.sign_eq_neg_one_of_neg h, abs_of_neg h]; ring
-  · simp
-  · rw [Int.sign_eq_one_of_pos h, abs_of_pos h, one_mul]
-
 /-- An exact integer pivoting tableau for `A z = b` with `r` rows and variable index type `ι`
 ([vonStengel2007], Sections 3.5–3.6, eqs. (3.17) and (3.19), Exercise 3.10). -/
 @[ext]
@@ -400,7 +389,7 @@ theorem of_basis_comp_perm {T₁ T₂ : IntegerTableau r ι} (h₁ : T₁.IsVali
   have hB₂ : B₂ = B₁.submatrix id π := by
     ext i j; simp [B₁, B₂, hb]
   have hdetVal : T₂.detVal = T₁.detVal := by
-    rw [h₂.detVal_eq, h₁.detVal_eq, int_sign_mul_self_eq_abs, int_sign_mul_self_eq_abs]
+    rw [h₂.detVal_eq, h₁.detVal_eq, Int.sign_mul_self_eq_abs, Int.sign_mul_self_eq_abs]
     change |B₂.det| = |B₁.det|
     rw [hB₂, Matrix.det_permute', abs_mul]
     rcases Int.units_eq_one_or (Equiv.Perm.sign π) with h | h <;> simp [h]
@@ -676,7 +665,7 @@ absolute value at most `r! * H ^ r`. -/
 theorem abs_mat_le (hT : T.IsValid A b) {H : ℕ} (hA : ∀ i j, |A i j| ≤ H) (i : Fin r) (j : ι) :
     |T.mat i j| ≤ (Nat.factorial r * H ^ r : ℕ) := by
   rw [hT.mat_eq, Matrix.smul_mul, Matrix.smul_apply, smul_eq_mul, abs_mul,
-    int_abs_sign_of_ne_zero hT.det_basis_ne_zero, one_mul]
+    Int.abs_sign_of_ne_zero hT.det_basis_ne_zero, one_mul]
   have hcr : ((A.submatrix id T.basis).adjugate * A) i j =
       Matrix.cramer (A.submatrix id T.basis) (fun k => A k j) i := by
     rw [Matrix.cramer_eq_adjugate_mulVec]
@@ -691,7 +680,7 @@ Section 3.5, p. 65). -/
 theorem abs_rhs_le (hT : T.IsValid A b) {H : ℕ} (hA : ∀ i j, |A i j| ≤ H) (hb : ∀ i, |b i| ≤ H)
     (i : Fin r) : |T.rhs i| ≤ (Nat.factorial r * H ^ r : ℕ) := by
   rw [hT.rhs_eq, Matrix.smul_mulVec, Pi.smul_apply, smul_eq_mul, abs_mul,
-    int_abs_sign_of_ne_zero hT.det_basis_ne_zero, one_mul, ← Matrix.cramer_eq_adjugate_mulVec]
+    Int.abs_sign_of_ne_zero hT.det_basis_ne_zero, one_mul, ← Matrix.cramer_eq_adjugate_mulVec]
   simpa [Fintype.card_fin] using
     Matrix.abs_cramer_le (A := A.submatrix id T.basis) (b := b)
       (fun a c => hA a (T.basis c)) hb i
