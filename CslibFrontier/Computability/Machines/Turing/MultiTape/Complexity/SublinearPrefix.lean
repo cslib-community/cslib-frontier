@@ -274,6 +274,7 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
   obtain ⟨c, ⟨k, Q, hfin, tmL, htmL⟩, hlen⟩ := Internal.NormalForm.inO hcompL
   let tm := tmL.outputToWord.seq (copyLenAfterFrameTM.extendTapes (tapeEmb (Fin.last k)))
   let C : ℕ := 6 * c + 2 * k + 20
+  have hC (n : ℕ) : C * n = 6 * (c * n) + 2 * k * n + 20 * n := by dsimp only [C]; ring
   refine ⟨C, ⟨k + 1, _, inferInstance, tm, fun ⟨a, v⟩ => ?_⟩, fun ⟨a, v⟩ => ?_⟩
   · simp only [encPair_apply, encBits, Function.Embedding.refl_apply]
     set u := encA a
@@ -319,9 +320,7 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
       have hL1 := (htmL (a, v)).length_output_le
       rw [hlen_u] at hL1
       change L a ≤ c * (u.length + T_L a + 1) at hL1
-      have hCeq : C * (u.length + T_L a + 1) =
-          6 * (c * (u.length + T_L a + 1)) + 2 * k * (u.length + T_L a + 1) +
-            20 * (u.length + T_L a + 1) := by dsimp only [C]; ring
+      have hCeq := hC (u.length + T_L a + 1)
       omega
     have hS_le : q.space ≤ C * (u.length + S_L a + 1) := by
       have hp₁_s : p₁_ext.space ≤ p₁.space + ((k + 1) - 1) := space_map_embedHom_le ..
@@ -333,9 +332,7 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
       change L a ≤ c * (u.length + S_L a + 1) at hL1
       have hmulk : 2 * k ≤ 2 * k * (u.length + S_L a + 1) :=
         Nat.le_mul_of_pos_right (2 * k) (by omega)
-      have hCeq : C * (u.length + S_L a + 1) =
-          6 * (c * (u.length + S_L a + 1)) + 2 * k * (u.length + S_L a + 1) +
-            20 * (u.length + S_L a + 1) := by dsimp only [C]; ring
+      have hCeq := hC (u.length + S_L a + 1)
       omega
     have hq_run : tm.runFrom (tm.initCfg (frame u ++ v)) q.time = q.last := by
       rw [← hq_init]; exact (runPath_last_eq_runFrom q).symm

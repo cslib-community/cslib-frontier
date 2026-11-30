@@ -173,7 +173,7 @@ public theorem ComputableInDegree.natEq :
 namespace ComputableInDegree
 
 /-- **Truncated binary subtraction in linear time.** One zip transducer subtracts digit by digit,
-`bitsToNat` drops the leading zeros, and `natLe` guards against underflow. -/
+`bitsToNat` drops the leading zeros, and `natLt` guards against underflow. -/
 public theorem natSub : ComputableInDegree (fun p : ℕ × ℕ => p.1 - p.2) (encPair encNat encNat)
     encNat 1 1 := by
   have hdiff := (ComputableInO.bitsToNat.computableInDegree (d := 1) (e := 1) ⟨1, fun _ => by simp⟩
@@ -181,14 +181,8 @@ public theorem natSub : ComputableInDegree (fun p : ℕ × ℕ => p.1 - p.2) (en
     (BinarySub.zipTransducer.computableInDegree
       (f := fun p : ℕ × ℕ => BinarySub.zipTransducer.run false p.1.bits p.2.bits)
       (enc₁ := encNat) (enc₂ := encNat) (encOut := encBits) fun _ => rfl)
-  have hle : ComputableInDegree (fun p : ℕ × ℕ => decide (p.2 ≤ p.1)) (encPair encNat encNat)
-      encBool 1 1 := (natLe.comp ((snd encNat encNat).prod (fst encNat encNat))).mono
-  refine ((ite hle ((hdiff.mono (d' := 1) (e' := 1)).restrict _) ((const 0).restrict _)).mono
-    (d' := 1) (e' := 1)).of_enc_eq fun p => congrArg encNat ?_
-  have := BinarySub.ofBits_run_zipTransducer_of_le p.1.bits p.2.bits
-  by_cases h : p.2 ≤ p.1
-  · simp_all [ofBits]
-  · simp [h]; omega
+  exact ((ite natLt ((const 0).restrict _) ((hdiff.mono (d' := 1) (e' := 1)).restrict _)).mono
+    (d' := 1) (e' := 1)).of_enc_eq fun p => congrArg encNat (BinarySub.sub_eq_ite_zipTransducer ..)
 
 end ComputableInDegree
 

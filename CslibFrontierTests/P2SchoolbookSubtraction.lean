@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySubtraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
@@ -30,6 +31,21 @@ example :
     run 7 7 = (false, List.replicate 6 false) ∧
     (run 0 9).1 = true ∧ (run 3 10).1 = true ∧
     (run 10 3).1 = false ∧ (run 10 3).2.foldr Nat.bit 0 = 7 := by
+  decide +kernel
+
+-- The zip transducer itself, on the digits of 65536 and 1: the borrow passes sixteen zeros, the
+-- missing subtrahend digits read as zero, and canonical output drops the leading zero.
+example :
+    let run := BinarySub.zipTransducer.run false (65536 : ℕ).bits (1 : ℕ).bits;
+    run = List.replicate 16 true ++ [false] ∧ encNat (ofBits run) = List.replicate 16 true := by
+  have h₁ : (65536 : ℕ).bits = List.replicate 16 false ++ [true] := by decide +kernel
+  have h₂ : (1 : ℕ).bits = [true] := by decide +kernel
+  have hrun : BinarySub.zipTransducer.run false (65536 : ℕ).bits (1 : ℕ).bits =
+      List.replicate 16 true ++ [false] := by
+    rw [h₁, h₂]
+    simp [List.replicate, BinarySub.zipTransducer, BinarySub.subStep, BinarySub.borrow]
+  refine ⟨hrun, ?_⟩
+  rw [hrun, encNat_apply, bits_ofBits]
   decide +kernel
 
 -- Reuse the retained correctness law for the two decoded boundary results.
