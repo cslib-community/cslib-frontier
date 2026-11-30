@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.PartialDerivatives
 public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
@@ -26,8 +27,6 @@ polynomial that starts in degree `e` gives a multiple of `c ^ e`.
 
 ## Main results
 
-* `MvPolynomial.homogeneousComponent_mul_eq_sum`: the product rule expressing the degree-`e`
-  homogeneous component of `P * Q` as the antidiagonal sum of component products.
 * `MvPolynomial.homogeneousComponent_mul_eq_zero`, `MvPolynomial.homogeneousComponent_mul`: the
   product `r * q` starts where `q` does, with the constant coefficient of `r` as a factor.
 * `MvPolynomial.homogeneousComponent_pderiv`, `MvPolynomial.homogeneousComponent_iteratedPDeriv`:
@@ -65,60 +64,30 @@ theorem eq_zero_of_homogeneousComponent_eq_zero {q : MvPolynomial σ R}
   rw [← sum_homogeneousComponent q]
   exact Finset.sum_eq_zero fun j _ => hq j
 
-/-- The component of degree `e` of a product is the sum of the products of the components of
-degrees adding up to `e`. -/
-theorem homogeneousComponent_mul_eq_sum (P Q : MvPolynomial σ R) (e : ℕ) :
-    homogeneousComponent e (P * Q) =
-      ∑ ab ∈ Finset.antidiagonal e, homogeneousComponent ab.1 P * homogeneousComponent ab.2 Q := by
-  classical
-  let _ := MvPolynomial.gradedAlgebra (σ := σ) (R := R)
-  have key (φ : MvPolynomial σ R) (i : ℕ) :
-      ((DirectSum.decompose (homogeneousSubmodule σ R) φ i : MvPolynomial σ R)) =
-        homogeneousComponent i φ :=
-    decomposition.decompose'_apply φ i
-  have h := DirectSum.coe_mul_apply_eq_sum_antidiagonal (homogeneousSubmodule σ R)
-    (DirectSum.decompose (homogeneousSubmodule σ R) P)
-    (DirectSum.decompose (homogeneousSubmodule σ R) Q) e
-  rw [← DirectSum.decompose_mul] at h
-  simpa only [key] using h
-
 /-- If the homogeneous components of `q` of degree less than `e` vanish, so do those of a
 multiple of `q`. -/
 theorem homogeneousComponent_mul_eq_zero {q : MvPolynomial σ R} {e : ℕ}
     (hq : ∀ j < e, homogeneousComponent j q = 0) (r : MvPolynomial σ R) {j : ℕ} (hj : j < e) :
     homogeneousComponent j (r * q) = 0 := by
-  classical
-  ext d
-  rw [coeff_homogeneousComponent]
-  change _ = 0
-  split_ifs with hd
-  · rw [coeff_mul]
-    refine Finset.sum_eq_zero fun x hx => ?_
-    have h := congrArg Finsupp.degree (Finset.mem_antidiagonal.1 hx)
-    rw [map_add] at h
-    rw [coeff_eq_zero_of_homogeneousComponent_eq_zero hq (by omega), mul_zero]
-  · rfl
+  rw [homogeneousComponent_mul_eq_sum]
+  refine Finset.sum_eq_zero fun x hx => ?_
+  have hsum := Finset.mem_antidiagonal.1 hx
+  rw [hq x.2 (by omega), mul_zero]
 
 /-- If the homogeneous components of `q` of degree less than `e` vanish, the component of degree
 `e` of `r * q` is the constant coefficient of `r` times the component of degree `e` of `q`. -/
 theorem homogeneousComponent_mul {q : MvPolynomial σ R} {e : ℕ}
     (hq : ∀ j < e, homogeneousComponent j q = 0) (r : MvPolynomial σ R) :
     homogeneousComponent e (r * q) = r.coeff 0 • homogeneousComponent e q := by
-  classical
-  ext d
-  rw [AddMonoidAlgebra.coeff_smul_apply, coeff_homogeneousComponent, coeff_homogeneousComponent]
-  split_ifs with hd
-  · rw [coeff_mul, Finset.sum_eq_single (0, d)]
-    · rfl
-    · intro x hx hne
-      have hx' := Finset.mem_antidiagonal.1 hx
-      have h := congrArg Finsupp.degree hx'
-      rw [map_add] at h
-      have hx1 : x.1.degree ≠ 0 := fun h0 => hne (Prod.ext ((Finsupp.degree_eq_zero_iff _).1 h0)
-        (by rwa [(Finsupp.degree_eq_zero_iff _).1 h0, zero_add] at hx'))
-      rw [coeff_eq_zero_of_homogeneousComponent_eq_zero hq (by omega), mul_zero]
-    · exact fun h => absurd (Finset.mem_antidiagonal.2 (zero_add d)) h
-  · rw [smul_zero]
+  rw [homogeneousComponent_mul_eq_sum, Finset.sum_eq_single (0, e)]
+  · rw [homogeneousComponent_zero, C_mul']
+  · intro x hx hne
+    have hsum := Finset.mem_antidiagonal.1 hx
+    have hx2 : x.2 < e := by
+      have : x.1 ≠ 0 := fun h0 => hne (Prod.ext h0 (by omega))
+      omega
+    rw [hq x.2 hx2, mul_zero]
+  · exact fun h => absurd (Finset.mem_antidiagonal.2 (zero_add e)) h
 
 /-- The component of degree `j` of a partial derivative is the partial derivative of the
 component of degree `j + 1`. -/

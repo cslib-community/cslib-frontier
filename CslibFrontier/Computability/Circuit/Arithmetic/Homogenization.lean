@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Pi
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
-import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 
 /-!
 # Homogeneous components of arithmetic circuits
