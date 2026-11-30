@@ -207,11 +207,12 @@ example :
       Disjoint q.support (cuts.innerSegment (f, false)) := by
   have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
   obtain ⟨cuts⟩ := drawing_embedding.exists_diskCuts hdecl
-  obtain ⟨q, hends, _, _, _, hstub⟩ := cuts.exists_simple_middle_routes drawing_embedding hdecl
+  obtain ⟨q, hends, hsimple, _, _, _, hstub⟩ :=
+    cuts.exists_simple_middle_routes drawing_embedding hdecl
     (fun _ => isOpen_univ) (fun _ => subset_univ _)
   let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
   let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
-  refine ⟨cuts, q e, (hends e).1, (hends e).2.2, Set.disjoint_left.mpr ?_⟩
+  refine ⟨cuts, q e, hsimple e, hends e true, Set.disjoint_left.mpr ?_⟩
   intro z hz hseg
   exact (by decide : f ≠ e) (hstub e (f, false) z hseg hz).1
 
@@ -379,11 +380,11 @@ example :
   have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
   obtain ⟨cuts, hc, _⟩ :=
     loopDrawing_embedding.exists_diskCuts_preserving_joins_on_closed hdecl hK hdisj
-  obtain ⟨q, ends, hH, _, _, _⟩ := cuts.exists_simple_middle_routes loopDrawing_embedding hdecl
+  obtain ⟨q, ends, _, hH, _, _, _⟩ := cuts.exists_simple_middle_routes loopDrawing_embedding hdecl
     (U := fun _ => Kᶜ) (fun _ => hK.isOpen_compl) (fun f _ hz hk =>
       Set.disjoint_left.mp hc (cuts.range_middlePath_subset_support f hz) hk)
   obtain ⟨H, havoid⟩ := hH e
-  exact ⟨cuts, q e, (ends e).2.1, (ends e).2.2, H, fun st he =>
+  exact ⟨cuts, q e, ends e false, ends e true, H, fun st he =>
     havoid st (mem_singleton_iff.mpr he)⟩
 
 -- Both ends of the loop contact the same sphere at distinct points.

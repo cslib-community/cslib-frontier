@@ -269,10 +269,10 @@ theorem DiskCuts.exists_simple_middle_routes (cuts : D.DiskCuts) (h : D.IsEmbedd
     {U : Fin G.edges.length → Set ℂ} (hU : ∀ e, IsOpen (U e))
     (hsub : ∀ e, range (cuts.middlePath e) ⊆ U e) :
     ∃ q : Fin G.edges.length → Route,
-      ∃ ends : ∀ e, (q e).IsSimple ∧
-        (q e).start = cuts.innerContact (e, false) ∧ (q e).finish = cuts.innerContact (e, true),
+      ∃ ends : ∀ e b, (q e).endpoint b = cuts.innerContact (e, b),
+      (∀ e, (q e).IsSimple) ∧
       (∀ e, ∃ H : (cuts.middlePath e).Homotopy
-        ((q e).toPath.cast (ends e).2.1.symm (ends e).2.2.symm), ∀ st, H st ∈ U e) ∧
+        ((q e).toPath.cast (ends e false).symm (ends e true).symm), ∀ st, H st ∈ U e) ∧
       Pairwise (fun e f => Disjoint (q e).support (q f).support) ∧
       (∀ e v, v ∈ G.vertices → D.vertex v ∉ (q e).support) ∧
       ∀ e (d : G.Dart) z, z ∈ cuts.innerSegment d → z ∈ (q e).support →
@@ -300,17 +300,20 @@ theorem DiskCuts.exists_simple_middle_routes (cuts : D.DiskCuts) (h : D.IsEmbedd
     obtain ⟨q, hq, he, hg, hw⟩ :=
       (extendMiddle cuts p e).exists_simple_replacement_subset_support hne
     exact ⟨q, hq, he.trans hs, hg.trans hf, hw⟩
-  choose q hs using replacements
+  choose q hsimple hstart hfinish hsupport using replacements
   have support (e : Fin G.edges.length) {z : ℂ} (hz : z ∈ (q e).support) :
       z ∈ (p e).support ∨ ∃ b : Bool,
         z ∈ segment ℝ (cuts.innerContact (e, b)) (cuts.contact (e, b)) :=
-    extendMiddle_mem cuts p ends e ((hs e).2.2.2 hz)
-  let endpoint (e : Fin G.edges.length) := And.intro (hs e).1
-    (And.intro (hs e).2.1 (hs e).2.2.1)
-  refine ⟨q, endpoint, ?_, ?_, ?_, ?_⟩
+    extendMiddle_mem cuts p ends e (hsupport e hz)
+  have endpoint (e : Fin G.edges.length) (b : Bool) :
+      (q e).endpoint b = cuts.innerContact (e, b) := by
+    cases b
+    · exact hstart e
+    · exact hfinish e
+  refine ⟨q, endpoint, hsimple, ?_, ?_, ?_, ?_⟩
   · intro e
     apply hhomotopy e
-    rw [show range ((q e).toPath.cast (endpoint e).2.1.symm (endpoint e).2.2.symm) =
+    rw [show range ((q e).toPath.cast (endpoint e false).symm (endpoint e true).symm) =
         (q e).support by
       change range (q e).toPath = (q e).support
       rw [← (q e).image_toPath_extend]
