@@ -32,9 +32,12 @@ example : ¬∃ g : C(↥(sphere (0 : ℂ) 1), ℂ),
     ((Cslib.joinedIn_compl_iff_exists_log_ratio (isCompact_sphere (0 : ℂ) 1) ha hb).mpr
       (by simpa only [sub_zero] using hg))
 
--- Translating the unit circle by less than its radius preserves this separation.
+-- Translating the unit circle by less than its radius preserves this separation,
+-- including when paths are confined to a ball containing both circles.
 example (c : ℂ) (hc : ‖c‖ < 1) :
-    ¬ JoinedIn ((fun z : ℂ => z + c) '' sphere (0 : ℂ) 1)ᶜ 0 2 := by
+    let B := (fun z : ℂ => z + c) '' sphere (0 : ℂ) 1
+    (¬ JoinedIn Bᶜ 0 2) ∧ ¬ JoinedIn (ball (0 : ℂ) 4 \ B) 0 2 := by
+  dsimp only
   let A := sphere (0 : ℂ) 1
   let E := (Homeomorph.addRight c).isEmbedding.homeomorphImage A
   let F : C(unitInterval × ↥A, ℂ) :=
@@ -48,18 +51,33 @@ example (c : ℂ) (hc : ‖c‖ < 1) :
     have he : (p.2 : ℂ) = -((p.1 : ℝ) • c) := eq_neg_of_add_eq_zero_left h
     rw [he, norm_neg] at hz
     exact (hshift p.1).ne hz
-  have hb (p : unitInterval × ↥A) : F p ≠ 2 := by
-    intro h
+  have hF (p : unitInterval × ↥A) : ‖F p‖ < 2 := by
     have hz : ‖(p.2 : ℂ)‖ = 1 := mem_sphere_zero_iff_norm.mp p.2.property
     have hlt := (norm_add_le (p.2 : ℂ) ((p.1 : ℝ) • c)).trans_lt
       (add_lt_add_of_le_of_lt hz.le (hshift p.1))
-    change (p.2 : ℂ) + (p.1 : ℝ) • c = 2 at h
+    exact hlt.trans_le (by norm_num)
+  have hb (p : unitInterval × ↥A) : F p ≠ 2 := by
+    intro h
+    have hlt := hF p
     rw [h] at hlt
     norm_num at hlt
   have h0 (z : ↥A) : F (0, z) = z := by change (z : ℂ) + (0 : ℝ) • c = z; simp
   have h1 (z : ↥A) : F (1, z) = (E z).val := by
     change (z : ℂ) + (1 : ℝ) • c = (z : ℂ) + c
     rw [one_smul]
-  exact fun h => not_joinedIn_unitCircle_compl
+  refine ⟨fun h => not_joinedIn_unitCircle_compl
     ((Cslib.joinedIn_compl_iff_of_homotopy_homeomorph
-      (isCompact_sphere (0 : ℂ) 1) E F h0 h1 ha hb).mpr h)
+      (isCompact_sphere (0 : ℂ) 1) E F h0 h1 ha hb).mpr h), ?_⟩
+  have hfixed (t : unitInterval) (z : ↥A) :
+      F (t, z) = z ∨ z.val ∉ sphere (0 : ℂ) 4 ∧ F (t, z) ∉ sphere (0 : ℂ) 4 := by
+    refine Or.inr ⟨fun hz => ?_, fun hz => ?_⟩
+    · have h₁ := mem_sphere_zero_iff_norm.mp z.property
+      have h₄ := mem_sphere_zero_iff_norm.mp hz
+      linarith
+    · have h₄ := mem_sphere_zero_iff_norm.mp hz
+      linarith [hF (t, z)]
+  have hbounded := Cslib.joinedIn_ball_sdiff_iff_of_homotopy_homeomorph
+    (isCompact_sphere (0 : ℂ) 1) E F h0 h1 hfixed
+    (show (0 : ℂ) ∈ ball 0 4 by norm_num [mem_ball])
+    (show (2 : ℂ) ∈ ball 0 4 by norm_num [mem_ball, dist_zero_right]) ha hb
+  exact fun h => not_joinedIn_unitCircle_compl ((hbounded.mpr h).mono fun _ hz => hz.2)
