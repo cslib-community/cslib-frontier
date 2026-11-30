@@ -24,6 +24,39 @@ namespace Turing.CountingAuxPDA
 
 variable {k : ℕ} {Symbol StackSym First Second : Type*} {input : List Symbol}
 
+private theorem step?_map_actions
+    (source : CountingAuxPDA k Symbol StackSym First)
+    (target : CountingAuxPDA k Symbol StackSym Second)
+    (embed : AuxPDA.Cfg k Symbol StackSym First input → AuxPDA.Cfg k Symbol StackSym Second input)
+    (lift : AuxPDA.Action k Symbol StackSym First → AuxPDA.Action k Symbol StackSym Second)
+    (cfg : AuxPDA.Cfg k Symbol StackSym First input)
+    (actions_eq : target.actions (embed cfg) = (source.actions cfg).map lift)
+    (apply_eq : ∀ act, (lift act).apply? (embed cfg) = (act.apply? cfg).map embed)
+    (i : ℕ) :
+    target.step? (embed cfg) i = (source.step? cfg i).map embed := by
+  simp only [step?, actions_eq, List.getElem?_map, Option.bind_map]
+  cases (source.actions cfg)[i]? with
+  | none => rfl
+  | some act => exact apply_eq act
+
+private theorem runBranch_map_of_live
+    (source : CountingAuxPDA k Symbol StackSym First)
+    (target : CountingAuxPDA k Symbol StackSym Second)
+    (embed : AuxPDA.Cfg k Symbol StackSym First input → AuxPDA.Cfg k Symbol StackSym Second input)
+    (step_eq : ∀ cfg, ¬ cfg.Halted → ∀ i, target.step? (embed cfg) i =
+      (source.step? cfg i).map embed)
+    {cfg out : AuxPDA.Cfg k Symbol StackSym First input} {indices : List ℕ}
+    (hr : source.runBranch cfg indices = some out) :
+    target.runBranch (embed cfg) indices = some (embed out) := by
+  induction indices generalizing cfg with
+  | nil =>
+    exact congrArg (some ∘ embed) (Option.some.inj hr)
+  | cons i rest ih =>
+    obtain ⟨next, hs, ht⟩ := Option.bind_eq_some_iff.mp hr
+    have live : ¬ cfg.Halted := fun hh => by simp [source.step?_of_halted hh] at hs
+    simp only [runBranch_cons, step_eq cfg live, hs, Option.map_some, Option.bind_some]
+    exact ih ht
+
 private theorem haltsWithin_map_actions
     (source : CountingAuxPDA k Symbol StackSym First)
     (target : CountingAuxPDA k Symbol StackSym Second)
@@ -210,31 +243,19 @@ private theorem apply_rightAction (cfg : AuxPDA.Cfg k Symbol StackSym Second inp
 private theorem step_left (cfg : AuxPDA.Cfg k Symbol StackSym First input)
     (h : ¬ cfg.Halted) (i : ℕ) :
     (first.seq second).step? (left second cfg) i =
-      (first.step? cfg i).map (left second) := by
-  simp only [step?, actions_left first second cfg h, List.getElem?_map, Option.bind_map]
-  cases (first.actions cfg)[i]? with
-  | none => rfl
-  | some act => exact apply_leftAction second cfg act
+      (first.step? cfg i).map (left second) :=
+  step?_map_actions first (first.seq second) (left second) (leftAction second.q₀)
+    cfg (actions_left first second cfg h) (apply_leftAction second cfg) i
 
 private theorem step_right (cfg : AuxPDA.Cfg k Symbol StackSym Second input) (i : ℕ) :
-    (first.seq second).step? (right cfg) i = (second.step? cfg i).map right := by
-  simp only [step?, actions_right first second cfg, List.getElem?_map, Option.bind_map]
-  cases (second.actions cfg)[i]? with
-  | none => rfl
-  | some act => exact apply_rightAction cfg act
+    (first.seq second).step? (right cfg) i = (second.step? cfg i).map right :=
+  step?_map_actions second (first.seq second) right (rightAction (First := First))
+    cfg (actions_right first second cfg) (apply_rightAction cfg) i
 
 private theorem runBranch_left {cfg final : AuxPDA.Cfg k Symbol StackSym First input}
     {indices : List ℕ} (h : first.runBranch cfg indices = some final) :
-    (first.seq second).runBranch (left second cfg) indices = some (left second final) := by
-  induction indices generalizing cfg with
-  | nil =>
-    exact congrArg (some ∘ left second) (Option.some.inj h)
-  | cons i rest ih =>
-    obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp h
-    have hlive : ¬ cfg.Halted := fun hh => by simp [first.step?_of_halted hh] at hstep
-    simp only [runBranch_cons, step_left first second cfg hlive, hstep, Option.map_some,
-      Option.bind_some]
-    exact ih hrest
+    (first.seq second).runBranch (left second cfg) indices = some (left second final) :=
+  runBranch_map_of_live first (first.seq second) (left second) (step_left first second) h
 
 /-- A trace in the right phase has the same effect as running the second machine alone. -/
 theorem runBranch_right (cfg : AuxPDA.Cfg k Symbol StackSym Second input) (indices : List ℕ) :
@@ -409,11 +430,9 @@ private theorem apply_liftAction (act : AuxPDA.Action k Symbol StackSym State)
 
 private theorem step_embed (cfg : AuxPDA.Cfg k Symbol StackSym State input)
     (live : ¬ cfg.Halted) (i : ℕ) :
-    (body.repeatWhile guard).step? (embed cfg) i = (body.step? cfg i).map embed := by
-  simp only [step?, actions_embed body guard cfg live, List.getElem?_map, Option.bind_map]
-  cases (body.actions cfg)[i]? with
-  | none => rfl
-  | some act => exact apply_liftAction act cfg
+    (body.repeatWhile guard).step? (embed cfg) i = (body.step? cfg i).map embed :=
+  step?_map_actions body (body.repeatWhile guard) embed liftAction cfg
+    (actions_embed body guard cfg live) (fun act => apply_liftAction act cfg) i
 
 private theorem step_check (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
     (body.repeatWhile guard).step? (check cfg) 0 =
@@ -429,16 +448,8 @@ private theorem embed_halted (cfg : AuxPDA.Cfg k Symbol StackSym State input) (h
 
 private theorem runBranch_embed {cfg out : AuxPDA.Cfg k Symbol StackSym State input}
     {indices : List ℕ} (hr : body.runBranch cfg indices = some out) :
-    (body.repeatWhile guard).runBranch (embed cfg) indices = some (embed out) := by
-  induction indices generalizing cfg with
-  | nil =>
-    exact congrArg (some ∘ embed) (Option.some.inj hr)
-  | cons i rest ih =>
-    obtain ⟨next, hs, ht⟩ := Option.bind_eq_some_iff.mp hr
-    have live : ¬ cfg.Halted := fun hh => by simp [body.step?_of_halted hh] at hs
-    simp only [runBranch_cons, step_embed body guard cfg live, hs, Option.map_some,
-      Option.bind_some]
-    exact ih ht
+    (body.repeatWhile guard).runBranch (embed cfg) indices = some (embed out) :=
+  runBranch_map_of_live body (body.repeatWhile guard) embed (step_embed body guard) hr
 
 /-- A true guard, one complete body trace, and a suffix execute as consecutive portions of
 the loop trace. The guard uses occurrence zero and body occurrence indices are unchanged. -/
@@ -560,14 +571,14 @@ private theorem haltsWithin_embed {cfg : AuxPDA.Cfg k Symbol StackSym State inpu
   rw [embed_halted out hh]
   exact hcontinuation indices out hr hh
 
-/-- If every complete iteration decreases a natural rank, the loop halts within its initial
-rank times the body clock plus one per guard visit. The invariant holds at each new guard
-visit, including those reached along branches that eventually reject. -/
+/-- If every complete iteration decreases a natural rank, the loop halts within
+`rank cfg * (bound + 1) + 1` steps. Each iteration is charged one guard transition,
+and the last step checks the false guard. The invariant holds at every guard visit. -/
 theorem haltsWithin_of_rank
     (valid : AuxPDA.Cfg k Symbol StackSym State input → Prop)
     (rank : AuxPDA.Cfg k Symbol StackSym State input → ℕ) (bound : ℕ)
     (hbody : ∀ cfg, valid cfg → test guard cfg = true →
-      0 < rank cfg ∧ body.HaltsWithin bound (enter body cfg))
+      body.HaltsWithin bound (enter body cfg))
     (hdecrease : ∀ cfg, valid cfg → test guard cfg = true → ∀ indices out,
       body.runBranch (enter body cfg) indices = some out → out.Halted →
         valid out ∧ rank out < rank cfg)
@@ -582,8 +593,11 @@ theorem haltsWithin_of_rank
       exact (haltsWithin_check body guard cfg 0 (by simpa only [ht, Bool.false_eq_true,
         ite_false] using hh)).mono (Nat.le_add_left _ _)
     | true =>
-      obtain ⟨hpos, hclock⟩ := hbody cfg hcfg ht
-      have hnonzero : 0 < n := hn ▸ hpos
+      have hclock := hbody cfg hcfg ht
+      obtain ⟨trace, hTrace⟩ := hclock.branches_nonempty
+      obtain ⟨_, out, hRun, hHalt⟩ := (mem_branches_iff _ _ _ _).mp hTrace
+      have hDecrease := (hdecrease cfg hcfg ht trace out hRun hHalt).2
+      have hnonzero : 0 < n := hn ▸ (Nat.zero_le (rank out)).trans_lt hDecrease
       have hnext (indices : List ℕ) (out : AuxPDA.Cfg k Symbol StackSym State input)
           (hr : body.runBranch (enter body cfg) indices = some out) (hh : out.Halted) :
           (body.repeatWhile guard).HaltsWithin ((n - 1) * (bound + 1) + 1) (check out) := by

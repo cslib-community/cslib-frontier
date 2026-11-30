@@ -603,7 +603,6 @@ example : (underflowMachine.repeatWhile drainGuard).HaltsWithin 7 (Loop.check dr
     cases hs : cfg.stack with
     | nil => simp [Loop.test, drainGuard, Cfg.topSym, hs] at htest
     | cons bit rest =>
-      refine ⟨by simp [rank, hs], ?_⟩
       exact underflowMachine.haltsWithin_of_runBranch_of_actions_length_le_one
         drain_body_deterministic (drain_body_run cfg bit rest hs) rfl
   · intro cfg _ htest indices out hrun hh
