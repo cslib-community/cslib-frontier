@@ -324,14 +324,6 @@ theorem numPaths_mul_numPaths_le [DecidableEq V] (C : LinearCircuit α β V) (u 
               Nat.le_add_left _ _
   exact hgen (C.rank v) v rfl
 
-private theorem sum_nsmul_right {ι R : Type*} [AddCommMonoid R] (s : Finset ι) (f : ι → ℕ)
-    (a : R) : ∑ i ∈ s, f i • a = (∑ i ∈ s, f i) • a := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert x s hx ih =>
-    rw [Finset.sum_insert hx, Finset.sum_insert hx, ih, add_nsmul]
-
 /-- Algebraic evaluation of a circuit over any `AddCommMonoid R` (instantiated for `ℕ` and
 `ZMod 2`). Input gates evaluate to `x j`; all other gates evaluate to the sum of their
 predecessors. -/
@@ -389,7 +381,7 @@ theorem evalAdd_eq [Fintype β] {R : Type*} [AddCommMonoid R] [DecidableEq V]
           _ = ∑ j : β, ∑ w ∈ C.preds v, C.numPaths (C.inp j) w • x j :=
               Finset.sum_comm
           _ = ∑ j : β, (∑ w ∈ C.preds v, C.numPaths (C.inp j) w) • x j :=
-              Finset.sum_congr rfl fun j _ => sum_nsmul_right _ _ _
+              Finset.sum_congr rfl fun j _ => Finset.sum_nsmul_assoc _ _ _
           _ = ∑ j : β, C.numPaths (C.inp j) v • x j := by
               refine Finset.sum_congr rfl fun j _ => ?_
               have hne : C.inp j ≠ v := fun h => hv ⟨j, h⟩

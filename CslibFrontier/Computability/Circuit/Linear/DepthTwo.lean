@@ -381,37 +381,24 @@ theorem maxDegree_le_iff {R α β : Type*} [Zero R] [DecidableEq R]
     C.maxDegree ≤ d ↔ (∀ i, C.leftDegree i ≤ d) ∧ (∀ j, C.rightDegree j ≤ d) := by
   simp [maxDegree, Finset.sup_le_iff]
 
+private theorem exists_mid_ne_zero_of_evalMatrix_ne_zero {R α β : Type*} [Semiring R]
+    {C : Depth2LinearCircuit R α β} {i : α} {j : β} (h : C.evalMatrix i j ≠ 0) :
+    ∃ k : Fin C.mid, C.left k i ≠ 0 ∧ C.right k j ≠ 0 := by
+  rw [evalMatrix_apply] at h
+  obtain ⟨k, _, hk⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
+  exact ⟨k, fun h0 ↦ hk (by rw [h0, zero_mul]), fun h0 ↦ hk (by rw [h0, mul_zero])⟩
+
 theorem leftDegree_pos_of_evalMatrix_ne_zero {R α β : Type*} [Semiring R] [DecidableEq R]
     {C : Depth2LinearCircuit R α β} {i : α} {j : β} (h : C.evalMatrix i j ≠ 0) :
     0 < C.leftDegree i := by
-  rw [leftDegree, Finset.card_pos]
-  by_contra hempty
-  rw [Finset.not_nonempty_iff_eq_empty] at hempty
-  apply h
-  rw [evalMatrix_apply]
-  refine Finset.sum_eq_zero fun k _ ↦ ?_
-  have hk : C.left k i = 0 := by
-    by_contra hne
-    have : k ∈ Finset.univ.filter (fun k : Fin C.mid ↦ C.left k i ≠ 0) := by simp [hne]
-    rw [hempty] at this
-    exact Finset.notMem_empty k this
-  simp [hk]
+  obtain ⟨k, hk, _⟩ := exists_mid_ne_zero_of_evalMatrix_ne_zero h
+  exact Finset.card_pos.mpr ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk⟩⟩
 
 theorem rightDegree_pos_of_evalMatrix_ne_zero {R α β : Type*} [Semiring R] [DecidableEq R]
     {C : Depth2LinearCircuit R α β} {i : α} {j : β} (h : C.evalMatrix i j ≠ 0) :
     0 < C.rightDegree j := by
-  rw [rightDegree, Finset.card_pos]
-  by_contra hempty
-  rw [Finset.not_nonempty_iff_eq_empty] at hempty
-  apply h
-  rw [evalMatrix_apply]
-  refine Finset.sum_eq_zero fun k _ ↦ ?_
-  have hk : C.right k j = 0 := by
-    by_contra hne
-    have : k ∈ Finset.univ.filter (fun k : Fin C.mid ↦ C.right k j ≠ 0) := by simp [hne]
-    rw [hempty] at this
-    exact Finset.notMem_empty k this
-  simp [hk]
+  obtain ⟨k, _, hk⟩ := exists_mid_ne_zero_of_evalMatrix_ne_zero h
+  exact Finset.card_pos.mpr ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk⟩⟩
 
 theorem leftDegree_pos_of_computes_disjointness {n : ℕ}
     {C : Depth2LinearCircuit ℤ (Fin n → Bool) (Fin n → Bool)}
