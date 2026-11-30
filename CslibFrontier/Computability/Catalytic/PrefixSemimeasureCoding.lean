@@ -18,7 +18,7 @@ import Mathlib.Tactic.Ring
 # Dyadic Interval Coding for Binary Prefix Semimeasures
 
 Develops the dyadic interval and midpoint-chain theory for binary prefix semimeasures supporting
-in-place arithmetic coding:
+the functional arithmetic-coding round-trip model in `InPlaceArithmeticCoding.lean`:
 
 * Prefix semimeasures (`IsSemimeasure`) and their subintervals `I_x = [a_x, a_x + f(x))`.
 * Dyadic intervals `D_y`, midpoints `μ_p`, centered shrunken intervals `D_p^(S)`, and midpoint
@@ -424,6 +424,39 @@ private theorem maxDyadicPrefixAux_spec (k : ℕ) (p : List Bool) {a b : ℝ} (h
         push Not at h1 h2
         exact ⟨List.prefix_refl p, hsub, h2, h1⟩
 
+/-- Logarithmic fuel bound: `2^{-m} < r` whenever `m ≥ ⌈-log₂ r⌉ + 1` and `r > 0`. -/
+private theorem inv_two_pow_lt_of_ceil_logb {r : ℝ} (hr : 0 < r) {m : ℕ}
+    (hm : Nat.ceil (-Real.logb 2 r) + 1 ≤ m) :
+    ((2 : ℝ)⁻¹) ^ m < r := by
+  have hm' : -Real.logb 2 r < (m : ℝ) := by
+    have hc : -Real.logb 2 r ≤ (Nat.ceil (-Real.logb 2 r) : ℝ) := Nat.le_ceil _
+    have hm_ge : (Nat.ceil (-Real.logb 2 r) : ℝ) + 1 ≤ (m : ℝ) := by exact_mod_cast hm
+    linarith
+  have hpow : (2 : ℝ) ^ (-(m : ℝ)) < (2 : ℝ) ^ (Real.logb 2 r) :=
+    Real.rpow_lt_rpow_of_exponent_lt (by norm_num) (by linarith)
+  rw [Real.rpow_logb (by norm_num) (by norm_num) hr] at hpow
+  have heq : ((2 : ℝ)⁻¹) ^ m = (2 : ℝ) ^ (-(m : ℝ)) := by
+    rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, inv_pow]
+  rwa [heq]
+
+/-- An interval `[a, b)` straddling `dyadicMid p` cannot be contained in either child dyadic
+interval `D_{p ++ bit :: rest}`. -/
+private theorem not_subset_dyadicInterval_child_of_mid_mem {a b : ℝ} {p : List Bool}
+    (hma : a < dyadicMid p) (hmb : dyadicMid p < b) (bit : Bool) (rest : List Bool)
+    (hsub : Set.Ico a b ⊆ dyadicInterval (p ++ bit :: rest)) : False := by
+  have hI : Set.Ico a b ⊆ dyadicInterval (p ++ [bit]) := by
+    refine hsub.trans ?_
+    have : p ++ bit :: rest = (p ++ [bit]) ++ rest := by simp
+    rw [this]
+    exact dyadicInterval_append_subset _ _
+  cases bit
+  · rw [dyadicInterval_append_false] at hI
+    have hm : (dyadicMid p + b) / 2 ∈ Set.Ico a b := ⟨by linarith, by linarith⟩
+    linarith [(hI hm).2]
+  · rw [dyadicInterval_append_true] at hI
+    have hm : (a + dyadicMid p) / 2 ∈ Set.Ico a b := ⟨by linarith, by linarith⟩
+    linarith [(hI hm).1]
+
 /-- The unique longest dyadic prefix `p` whose dyadic interval `D_p` contains `[a, b)`. -/
 noncomputable def maxDyadicPrefix (a b : ℝ) : List Bool :=
   maxDyadicPrefixAux (Nat.ceil (-Real.logb 2 (b - a)) + 1) [] a b
@@ -436,21 +469,10 @@ theorem maxDyadicPrefix_spec {a b : ℝ} (ha0 : 0 ≤ a) (hab : a < b) (hb1 : b 
     simp only [dyadicInterval, dyadicLeft, dyadicLen, List.length_nil, pow_zero, zero_add,
       Set.mem_Ico]
     exact ⟨le_trans ha0 hx.1, lt_of_lt_of_le hx.2 hb1⟩
-  have hpos : 0 < b - a := sub_pos.mpr hab
   have hfuel : ((2 : ℝ)⁻¹) ^ (([] : List Bool).length + (Nat.ceil (-Real.logb 2 (b - a)) + 1)) <
       b - a := by
     simp only [List.length_nil, zero_add]
-    set m : ℕ := Nat.ceil (-Real.logb 2 (b - a)) + 1
-    have hm : -Real.logb 2 (b - a) < (m : ℝ) := by
-      have hc : -Real.logb 2 (b - a) ≤ (Nat.ceil (-Real.logb 2 (b - a)) : ℝ) := Nat.le_ceil _
-      simp only [m, Nat.cast_add, Nat.cast_one]
-      linarith
-    have hpow : (2 : ℝ) ^ (-(m : ℝ)) < (2 : ℝ) ^ (Real.logb 2 (b - a)) :=
-      Real.rpow_lt_rpow_of_exponent_lt (by norm_num) (by linarith)
-    rw [Real.rpow_logb (by norm_num) (by norm_num) hpos] at hpow
-    have heq : ((2 : ℝ)⁻¹) ^ m = (2 : ℝ) ^ (-(m : ℝ)) := by
-      rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, inv_pow]
-    rwa [heq]
+    exact inv_two_pow_lt_of_ceil_logb (sub_pos.mpr hab) le_rfl
   have h := maxDyadicPrefixAux_spec (Nat.ceil (-Real.logb 2 (b - a)) + 1) [] hab hsub0 hfuel
   exact ⟨h.2.1, h.2.2.1, h.2.2.2⟩
 
@@ -467,18 +489,7 @@ theorem prefix_maxDyadicPrefix {a b : ℝ} (ha0 : 0 ≤ a) (hab : a < b) (hb1 : 
     cases r with
     | nil => simp
     | cons bit rest =>
-      exfalso
-      have hsub : dyadicInterval (p ++ bit :: rest) ⊆ dyadicInterval (p ++ [bit]) := by
-        have : p ++ bit :: rest = (p ++ [bit]) ++ rest := by simp
-        rw [this]; exact dyadicInterval_append_subset _ _
-      have hI : Set.Ico a b ⊆ dyadicInterval (p ++ [bit]) := hq.trans hsub
-      cases bit
-      · rw [dyadicInterval_append_false] at hI
-        have hmid_mem : (dyadicMid p + b) / 2 ∈ Set.Ico a b := ⟨by linarith, by linarith⟩
-        linarith [(hI hmid_mem).2]
-      · rw [dyadicInterval_append_true] at hI
-        have hmid_mem : (a + dyadicMid p) / 2 ∈ Set.Ico a b := ⟨by linarith, by linarith⟩
-        linarith [(hI hmid_mem).1]
+      exact absurd hq (not_subset_dyadicInterval_child_of_mid_mem hma hmb bit rest)
   · exfalso
     have hmem : a ∈ Set.Ico a b := ⟨le_rfl, hab⟩
     exact Set.disjoint_left.mp hdisj (hq hmem) (hp hmem)
@@ -493,20 +504,9 @@ theorem maxDyadicPrefix_eq_of_spec {a b : ℝ} (ha0 : 0 ≤ a) (hab : a < b) (hb
   cases r with
   | nil => simpa using hr.symm
   | cons bit rest =>
-    exfalso
     obtain ⟨hp', _, _⟩ := maxDyadicPrefix_spec ha0 hab hb1
     rw [← hr] at hp'
-    have hsub' : Set.Ico a b ⊆ dyadicInterval (p ++ [bit]) := by
-      refine hp'.trans ?_
-      have : p ++ bit :: rest = (p ++ [bit]) ++ rest := by simp
-      rw [this]; exact dyadicInterval_append_subset _ _
-    cases bit
-    · rw [dyadicInterval_append_false] at hsub'
-      have hm : (dyadicMid p + b) / 2 ∈ Set.Ico a b := ⟨by linarith, by linarith⟩
-      linarith [(hsub' hm).2]
-    · rw [dyadicInterval_append_true] at hsub'
-      have hm : (a + dyadicMid p) / 2 ∈ Set.Ico a b := ⟨by linarith, by linarith⟩
-      linarith [(hsub' hm).1]
+    exact absurd hp' (not_subset_dyadicInterval_child_of_mid_mem hma hmb bit rest)
 
 private noncomputable def centerDepthAux : ℕ → ℕ → ℕ → ℝ → ℕ
   | 0, S, _, _ => S
@@ -560,19 +560,8 @@ theorem centerDepth_spec {a b : ℝ} (ha0 : 0 ≤ a) (hab : a < b) (hb1 : b ≤ 
     have hlen : dyadicLen p = 2 * ((2 : ℝ)⁻¹) ^ (p.length + 1) := by
       simp only [dyadicLen, pow_succ]; ring
     constructor <;> linarith
-  have hfuel : ((2 : ℝ)⁻¹) ^ (p.length + 0 + (Nat.ceil (-Real.logb 2 M) + 1) + 1) < M := by
-    set m : ℕ := p.length + 0 + (Nat.ceil (-Real.logb 2 M) + 1) + 1
-    have hm : -Real.logb 2 M < (m : ℝ) := by
-      have hc : -Real.logb 2 M ≤ (Nat.ceil (-Real.logb 2 M) : ℝ) := Nat.le_ceil _
-      have hm_ge : (Nat.ceil (-Real.logb 2 M) : ℝ) + 1 ≤ (m : ℝ) := by
-        exact_mod_cast (show Nat.ceil (-Real.logb 2 M) + 1 ≤ m by omega)
-      linarith
-    have hpow : (2 : ℝ) ^ (-(m : ℝ)) < (2 : ℝ) ^ (Real.logb 2 M) :=
-      Real.rpow_lt_rpow_of_exponent_lt (by norm_num) (by linarith)
-    rw [Real.rpow_logb (by norm_num) (by norm_num) hMpos] at hpow
-    have heq : ((2 : ℝ)⁻¹) ^ m = (2 : ℝ) ^ (-(m : ℝ)) := by
-      rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, inv_pow]
-    rwa [heq]
+  have hfuel : ((2 : ℝ)⁻¹) ^ (p.length + 0 + (Nat.ceil (-Real.logb 2 M) + 1) + 1) < M :=
+    inv_two_pow_lt_of_ceil_logb hMpos (by omega)
   exact centerDepthAux_spec (Nat.ceil (-Real.logb 2 M) + 1) 0 p.length hle0 hfuel
 
 theorem subset_dyadicShrunk_iff {a b : ℝ} (_ha0 : 0 ≤ a) (hab : a < b) (_hb1 : b ≤ 1) (S' : ℕ) :
@@ -666,7 +655,25 @@ theorem pendingLength_mem_Ioc {f : List Bool → ℝ} (hf : IsSemimeasure f)
 
 /-! ### 4. Extension Dichotomy, Resolution, and Termination -/
 
-/-- Prefix extension dichotomy: for every `i`, either `p_{i+1} = p_i`, or there is a unique
+/-- Shared interval-bounds and inclusion setup for adjacent prefixes `x.take i` and
+`x.take (i + 1)`. -/
+private theorem adjacent_prefix_interval_setup {f : List Bool → ℝ} (hf : IsSemimeasure f)
+    {x : List Bool} {i : ℕ} (hpos : 0 < f (x.take (i + 1))) :
+    let a := intervalLeft f (x.take i)
+    let b := a + f (x.take i)
+    let a' := intervalLeft f (x.take (i + 1))
+    let b' := a' + f (x.take (i + 1))
+    0 ≤ a ∧ a < b ∧ b ≤ 1 ∧ 0 ≤ a' ∧ a' < b' ∧ b' ≤ 1 ∧
+      semiInterval f (x.take (i + 1)) ⊆ semiInterval f (x.take i) := by
+  have htake_pref : x.take i <+: x.take (i + 1) :=
+    List.take_prefix_take_left (l := x) (Nat.le_succ i)
+  have hpos_i : 0 < f (x.take i) := lt_of_lt_of_le hpos (semimeasure_anti_prefix hf htake_pref)
+  exact ⟨intervalLeft_nonneg hf _, by linarith, intervalLeft_add_le_one hf _,
+    intervalLeft_nonneg hf _, by linarith, intervalLeft_add_le_one hf _,
+    semiInterval_prefix_subset hf htake_pref⟩
+
+/-- **Prefix Extension Dichotomy**: when appending bit `x[i]` to `x.take i`, either the maximal
+containing dyadic prefix stays equal (`p_{i+1} = p_i`), or there is a unique next
 bit `σ : Bool` with `I_{x_{\le i+1}} ⊆ D_{p_i || σ}` and
 `p_i || σ || (!σ)^{S(i)}` is a prefix of `p_{i+1}` (hence `p_{i+1}` properly extends
 `p_i || σ || (!σ)^{S(i)-1}` when `S(i) ≥ 1`, and properly extends `p_i` when `S(i) = 0`). -/
@@ -677,21 +684,9 @@ theorem prefix_extend_dichotomy {f : List Bool → ℝ} (hf : IsSemimeasure f)
         semiInterval f (x.take (i + 1)) ⊆ dyadicInterval (prefixCode f x i ++ [σ]) ∧
         (prefixCode f x i ++ [σ] ++ List.replicate (prefixDepth f x i) (!σ)) <+:
           prefixCode f x (i + 1) := by
-  have htake_pref : x.take i <+: x.take (i + 1) :=
-    List.take_prefix_take_left (l := x) (Nat.le_succ i)
-  have hpos_i : 0 < f (x.take i) := lt_of_lt_of_le hpos (semimeasure_anti_prefix hf htake_pref)
-  have hI_sub : semiInterval f (x.take (i + 1)) ⊆ semiInterval f (x.take i) :=
-    semiInterval_prefix_subset hf htake_pref
-  set a := intervalLeft f (x.take i)
-  set b := a + f (x.take i)
+  obtain ⟨ha0, hab, hb1, ha0', hab', hb1', hI_sub⟩ := adjacent_prefix_interval_setup hf hpos
   set a' := intervalLeft f (x.take (i + 1))
   set b' := a' + f (x.take (i + 1))
-  have ha0 : 0 ≤ a := intervalLeft_nonneg hf _
-  have hab : a < b := by linarith
-  have hb1 : b ≤ 1 := intervalLeft_add_le_one hf _
-  have ha0' : 0 ≤ a' := intervalLeft_nonneg hf _
-  have hab' : a' < b' := by linarith
-  have hb1' : b' ≤ 1 := intervalLeft_add_le_one hf _
   set p := prefixCode f x i
   set p' := prefixCode f x (i + 1)
   set S := prefixDepth f x i
@@ -861,21 +856,9 @@ theorem prefixDepth_mono_of_prefixCode_eq {f : List Bool → ℝ} (hf : IsSemime
     {x : List Bool} {i : ℕ} (hpos : 0 < f (x.take (i + 1)))
     (heq : prefixCode f x (i + 1) = prefixCode f x i) :
     prefixDepth f x i ≤ prefixDepth f x (i + 1) := by
-  have htake_pref : x.take i <+: x.take (i + 1) :=
-    List.take_prefix_take_left (l := x) (Nat.le_succ i)
-  have hpos_i : 0 < f (x.take i) := lt_of_lt_of_le hpos (semimeasure_anti_prefix hf htake_pref)
-  have hI_sub : semiInterval f (x.take (i + 1)) ⊆ semiInterval f (x.take i) :=
-    semiInterval_prefix_subset hf htake_pref
-  set a := intervalLeft f (x.take i)
-  set b := a + f (x.take i)
+  obtain ⟨ha0, hab, hb1, ha0', hab', hb1', hI_sub⟩ := adjacent_prefix_interval_setup hf hpos
   set a' := intervalLeft f (x.take (i + 1))
   set b' := a' + f (x.take (i + 1))
-  have ha0 : 0 ≤ a := intervalLeft_nonneg hf _
-  have hab : a < b := by linarith
-  have hb1 : b ≤ 1 := intervalLeft_add_le_one hf _
-  have ha0' : 0 ≤ a' := intervalLeft_nonneg hf _
-  have hab' : a' < b' := by linarith
-  have hb1' : b' ≤ 1 := intervalLeft_add_le_one hf _
   have hshr : semiInterval f (x.take i) ⊆ dyadicShrunk (prefixCode f x i) (prefixDepth f x i) :=
     (subset_dyadicShrunk_iff ha0 hab hb1 _).mpr (centerDepth_spec ha0 hab hb1).2
   have hshr' : semiInterval f (x.take (i + 1)) ⊆

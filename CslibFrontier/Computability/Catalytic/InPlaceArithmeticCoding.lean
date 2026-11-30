@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.Catalytic.PrefixSemimeasureCoding
+public import CslibFrontier.Foundations.Data.BitString.Binary
 
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Data.Nat.Log
@@ -17,18 +18,23 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# In-Place Arithmetic Encoding and Decoding for Prefix Semimeasures
+# Functional Arithmetic Encoding and Decoding for Prefix Semimeasures
 
-Functional models and loop-invariant correctness proofs for constant-buffer in-place arithmetic
-coding of binary strings with respect to a prefix semimeasure:
+Functional models and loop-invariant correctness proofs for constant-buffer arithmetic coding
+of binary strings with respect to a prefix semimeasure:
 
-* `reverseEncode` and `reverseEncode_correct`: right-to-left in-place arithmetic encoder using a
-  five-bit lookahead buffer on inputs satisfying a final compression record (FCR).
+* `reverseEncode` and `reverseEncode_correct`: right-to-left functional arithmetic encoder whose
+  loop invariant bounds the stored lookahead buffer to at most `5` bits on inputs satisfying a
+  final compression record (`HasFCR`).
 * `decodeNextBit`, `decodeNextBit_correct`, `reverseDecode`, and `reverseDecode_correct`:
-  left-to-right in-place decoder recovering the original string with a four-bit live buffer bound.
-* `fullEncode`, `fullDecode`, and `fullEncode_decode_correct`: length-preserving encoder and
-  decoder using a fixed-width split-index header to compress any high-probability string and
-  invert cleanly.
+  left-to-right functional decoder recovering the original string with a `≤ 4`-bit stored buffer
+  bound at loop boundaries (`readCodeSuffix` builds a list of the remaining code and
+  `decodeNextBit` concatenates it with the resolved prefix).
+* `fullEncodePayload`, `fullEncode`, `fullDecode`, and `fullEncode_decode_correct`: functional
+  round-trip and payload-length theorem using a fixed-width little-endian split-index header
+  (`fullEncodePayload` constructs a fresh list from `arithCode` and the suffix rather than calling
+  `reverseEncode`). Realizing these functional models within a concrete machine-space bound and
+  true in-place mutation remains an open objective.
 -/
 
 public section
@@ -52,10 +58,6 @@ structure ReverseEncodeState where
   /-- Resolving bit of `U_{\le i}`. -/
   sigma : Bool
 
-/-- Write a bit `b` at position `pos` of `tape` (0-indexed). -/
-@[expose] def writeTapeBit (tape : List Bool) (pos : ℕ) (b : Bool) : List Bool :=
-  tape.set pos b
-
 /-- Prepend a single bit `b` to the `(buf, on-tape)` code block of total length `w`
 right-aligned in `tape`. -/
 @[expose] def prependCodeBit (st : ReverseEncodeState) (b : Bool) : ReverseEncodeState :=
@@ -65,7 +67,7 @@ right-aligned in `tape`. -/
   else
     let spill := newBuf.getLast (by simp [newBuf])
     let pos := st.tape.length - (st.emitted + 1 - 5)
-    { tape := writeTapeBit st.tape pos spill
+    { tape := st.tape.set pos spill
       buf := newBuf.take 5
       emitted := st.emitted + 1
       sigma := st.sigma }
@@ -141,13 +143,13 @@ private theorem prependCodeBit_preserves {x : List Bool} {i : ℕ} {st : Reverse
         simp [hbufl]
       rw [h1]
       simp [hbl]
-    refine ⟨by simp [writeTapeBit, hlen], ?_, by simp [hem], ?_, ?_⟩
-    · rw [writeTapeBit, List.take_set_of_le hpos_ge, hpref]
+    refine ⟨by simp [hlen], ?_, by simp [hem], ?_, ?_⟩
+    · rw [List.take_set_of_le hpos_ge, hpref]
     · rw [hbuf, List.take_succ_cons, List.take_succ_cons, List.take_take]
       simp
     · have hdrop_pos : x.length - (st.emitted + 1 - ((b :: st.buf).take 5).length) = pos := by
         rw [hnewbufl]; simp [pos, hlen]
-      rw [hdrop_pos, writeTapeBit]
+      rw [hdrop_pos]
       have hsplit : (st.tape.set pos ((b :: st.buf).getLast (by simp))).drop pos =
           (b :: st.buf).getLast (by simp) :: st.tape.drop (pos + 1) := by
         rw [List.drop_eq_getElem_cons (by simp [hpos_lt]),
@@ -439,7 +441,7 @@ structure ReverseDecodeState where
     if g ≤ i ∧ i - g < codeLen ∧ prevLen ≤ i - g then
       st.buf ++ [(i - g, st.tape.getD i false)]
     else st.buf
-  let tape1 := writeTapeBit st.tape i xi
+  let tape1 := st.tape.set i xi
   let xCur := tape1.take (i + 1)
   let p_i := prefixCode f xCur (i + 1)
   let S_i := prefixDepth f xCur (i + 1)
@@ -548,8 +550,8 @@ theorem reverseDecode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
         exact decodeNextBit_correct hf hpos hi
       · rw [hsig (Nat.pos_of_ne_zero hS0)]
         exact decodeNextBit_correct hf hpos hi
-    set tape1 := writeTapeBit st.tape i (x[i])
-    have htape1_len : tape1.length = x.length := by simp [tape1, writeTapeBit, hlen]
+    set tape1 := st.tape.set i (x[i])
+    have htape1_len : tape1.length = x.length := by simp [tape1, hlen]
     have htape1_take : tape1.take (i + 1) = x.take (i + 1) := by
       apply List.ext_getElem
       · simp [htape1_len]
@@ -557,9 +559,9 @@ theorem reverseDecode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
         simp only [List.length_take, htape1_len] at hk1
         rw [List.getElem_take, List.getElem_take]
         by_cases hki : k = i
-        · subst hki; simp [tape1, writeTapeBit]
+        · subst hki; simp [tape1]
         · have hklt : k < i := by omega
-          simp only [tape1, writeTapeBit, List.getElem_set_ne (Ne.symm hki)]
+          simp only [tape1, List.getElem_set_ne (Ne.symm hki)]
           have h1 := congrArg (fun l => l[k]?) hpref
           simp only [List.getElem?_take_of_lt hklt,
             List.getElem?_eq_getElem (by omega : k < st.tape.length),
@@ -608,7 +610,7 @@ theorem reverseDecode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
               simp [hne]
           · rfl
         have htape_eq : tape1.getD (g + j) false = st.tape.getD (g + j) false := by
-          simp [tape1, writeTapeBit, List.getD_eq_getElem?_getD,
+          simp [tape1, List.getD_eq_getElem?_getD,
             List.getElem?_set_ne (Ne.symm hgj)]
         have hr := hread j hj1 hj2
         unfold readCodeBit at hr ⊢
@@ -734,30 +736,9 @@ theorem reverseDecode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
       have hIco : (Finset.Ico curLen (i + 1 - g)).card = (i + 1 - g) - curLen := Nat.card_Ico _ _
       rw [hIco] at hcard_le
       have hbound : (i + 1 - g) - curLen ≤ 4 := by
-        have hpos_i1' : 0 < f (x.take (i + 1)) := hpos_i1
-        have hlen_t := (pendingLength_mem_Ioc hf x.length (by rwa [List.take_length])).2
-        have hlen_i1 := (pendingLength_mem_Ioc hf (i + 1) hpos_i1').1
-        have hA_len : code.length =
-            (prefixCode f x x.length).length + prefixDepth f x x.length + 2 :=
-          (finalBlock_spec hf hpos).2
-        have hcur_len : curLen = (prefixCode f x (i + 1)).length + prefixDepth f x (i + 1) :=
-          resolvedPrefix_length f x (i + 1)
-        have hsav : savings f x (i + 1) ≤ savings f x x.length := hfcr (i + 1) (by omega)
-        simp only [savings] at hsav
-        by_cases hgt : curLen ≤ i + 1 - g
-        · have hreal : (((i + 1 - g) - curLen : ℕ) : ℝ) < 5 := by
-            by_cases hgi : g ≤ i + 1
-            · rw [Nat.cast_sub hgt, Nat.cast_sub hgi]
-              have hg_cast : (g : ℝ) = (x.length : ℝ) - (code.length : ℝ) := by
-                simp only [g]; rw [Nat.cast_sub hcomp]
-              rw [hg_cast, hA_len, hcur_len]
-              push_cast at hsav ⊢
-              linarith
-            · have : i + 1 - g = 0 := by omega
-              rw [this]; norm_num
-          have hnat : (i + 1 - g) - curLen < 5 := by exact_mod_cast hreal
-          omega
-        · omega
+        have hsuf := suffix_length_le_of_hasFCR hf hpos hfcr (show i + 1 ≤ x.length by omega)
+        have hsuf_eq : (codeSuffix f x (i + 1)).length = code.length - curLen := List.length_drop
+        omega
       exact hcard_le.trans hbound
     -- Verify `readCodeBit` on `buf2`
     have hread2 : ∀ (σ' : Bool) (j : ℕ), curLen ≤ j → (hj2 : j < code.length) →
@@ -801,7 +782,7 @@ theorem reverseDecode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
     · intro j hj1 hj2
       have hne : g + j ≠ i := by omega
       have h1 := htape_live j (by omega) hj2
-      simpa [tape1, writeTapeBit, List.getD_eq_getElem?_getD,
+      simpa [tape1, List.getD_eq_getElem?_getD,
         List.getElem?_set_ne (Ne.symm hne)] using h1
     · intro j hj1 hj2
       have h1 := hread2 false j hj1 hj2
@@ -838,41 +819,7 @@ theorem reverseDecode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
   rw [List.take_length, ← hlenF, List.take_length] at htake_all
   exact htake_all
 
-/-! ### 2. Full In-Place Encoder and Decoder with Split-Index Header -/
-
-/-- Fixed-width binary encoding of a natural number `n` in `w` bits (LSB first). -/
-@[expose] def natToFixedBits (w n : ℕ) : List Bool :=
-  (List.range w).map fun i => n.testBit i
-
-/-- Decode a fixed-width binary list (LSB first) back to `ℕ`. -/
-@[expose] def fixedBitsToNat : List Bool → ℕ
-  | [] => 0
-  | b :: bs => (if b then 1 else 0) + 2 * fixedBitsToNat bs
-
-theorem natToFixedBits_length (w n : ℕ) : (natToFixedBits w n).length = w := by
-  simp [natToFixedBits]
-
-theorem fixedBitsToNat_natToFixedBits {w n : ℕ} (hn : n < 2 ^ w) :
-    fixedBitsToNat (natToFixedBits w n) = n := by
-  induction w generalizing n with
-  | zero =>
-    simp only [pow_zero] at hn
-    have : n = 0 := by omega
-    subst this; simp [natToFixedBits, fixedBitsToNat]
-  | succ w ih =>
-    have hrange : List.range (w + 1) = 0 :: (List.range w).map (· + 1) :=
-      List.range_succ_eq_map (n := w)
-    unfold natToFixedBits
-    rw [hrange, List.map_cons, List.map_map, fixedBitsToNat]
-    have htail : (List.range w).map (fun i => n.testBit (i + 1)) = natToFixedBits w (n / 2) := by
-      unfold natToFixedBits
-      refine List.map_congr_left fun i _ => ?_
-      exact Nat.testBit_succ n i
-    rw [show (fun x => n.testBit x) ∘ (· + 1) = fun i => n.testBit (i + 1) from rfl, htail,
-      ih (by rw [pow_succ'] at hn; omega)]
-    rw [Nat.testBit_zero]
-    have hmod : n % 2 = 0 ∨ n % 2 = 1 := Nat.mod_two_eq_zero_or_one n
-    rcases hmod with h | h <;> simp [h] <;> omega
+/-! ### 2. Functional Split-Index Header Encoder and Decoder -/
 
 /-- Least prefix index `t' ≤ |x|` achieving `s(t') ≥ (C + 3) * log₂ |x|`. -/
 @[expose] noncomputable def fcrSplitIndex (f : List Bool → ℝ) (C : ℕ) (x : List Bool) : ℕ :=
@@ -894,21 +841,22 @@ theorem fixedBitsToNat_natToFixedBits {w n : ℕ} (hn : n < 2 ^ w) :
   let code := arithCode f xPref
   let l := code.length
   let w := Nat.clog 2 t
-  let h := 2 * w
+  let h := headerWidth t
   let pad := t' - l - h - freedBits C t
-  natToFixedBits w (t' - 1) ++ natToFixedBits w l ++ code ++ x.drop t' ++ List.replicate pad false
+  Cslib.BitString.lowBits w (t' - 1) ++ Cslib.BitString.lowBits w l ++ code ++ x.drop t' ++
+    List.replicate pad false
 
-/-- Full in-place encoder appending `C * Nat.log 2 t` freed zero bits. -/
+/-- Functional encoder appending `C * Nat.log 2 t` trailing zero bits to `fullEncodePayload`. -/
 @[expose] noncomputable def fullEncode (f : List Bool → ℝ) (C : ℕ) (x : List Bool) : List Bool :=
   fullEncodePayload f C x ++ List.replicate (freedBits C x.length) false
 
-/-- Full in-place decoder inverting `fullEncode`. -/
+/-- Functional decoder inverting `fullEncode`. -/
 @[expose] noncomputable def fullDecode (f : List Bool → ℝ) (y : List Bool) : List Bool :=
   let t := y.length
   let w := Nat.clog 2 t
-  let h := 2 * w
-  let t' := fixedBitsToNat (y.take w) + 1
-  let l := fixedBitsToNat ((y.drop w).take w)
+  let h := headerWidth t
+  let t' := Cslib.BitString.lsbValue (y.take w) + 1
+  let l := Cslib.BitString.lsbValue ((y.drop w).take w)
   let code := (y.drop h).take l
   let rawSuffix := (y.drop (h + l)).take (t - t')
   let g' := t' - l
@@ -1086,8 +1034,9 @@ theorem fullEncode_decode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
     unfold fullEncodePayload
     dsimp only
     rw [ht'_eq]
-    simp only [List.length_append, natToFixedBits_length, List.length_drop, List.length_replicate]
-    change w + w + l + (t - t') + (t' - l - h - freedBits C t) = t - freedBits C t
+    simp only [List.length_append, Cslib.BitString.length_lowBits, List.length_drop,
+      List.length_replicate, headerWidth]
+    change w + w + l + (t - t') + (t' - l - (2 * w) - freedBits C t) = t - freedBits C t
     omega
   have henc_len : (fullEncode f C x).length = t := by
     simp only [fullEncode, List.length_append, hpayload_len, List.length_replicate]
@@ -1101,16 +1050,16 @@ theorem fullEncode_decode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
     unfold fullDecode
     dsimp only
     rw [henc_len]
-    set B1 := natToFixedBits w (t' - 1)
-    set B2 := natToFixedBits w l
+    set B1 := Cslib.BitString.lowBits w (t' - 1)
+    set B2 := Cslib.BitString.lowBits w l
     set B4 := x.drop t'
     set pad := t' - l - h - freedBits C t
     set B5 := List.replicate pad false ++ List.replicate (freedBits C t) false
     have hy_eq : fullEncode f C x = B1 ++ B2 ++ code ++ B4 ++ B5 := by
-      simp [fullEncode, fullEncodePayload, ht'_eq, B1, B2, code, l, w, h, B4, pad, B5, t,
-        List.append_assoc]
-    have hB1 : B1.length = w := natToFixedBits_length w (t' - 1)
-    have hB2 : B2.length = w := natToFixedBits_length w l
+      simp [fullEncode, fullEncodePayload, headerWidth, ht'_eq, B1, B2, code, l, w, h, B4, pad,
+        B5, t, List.append_assoc]
+    have hB1 : B1.length = w := Cslib.BitString.length_lowBits w (t' - 1)
+    have hB2 : B2.length = w := Cslib.BitString.length_lowBits w l
     have hB4 : B4.length = t - t' := List.length_drop
     have htake1 : (fullEncode f C x).take w = B1 := by
       rw [hy_eq, List.append_assoc, List.append_assoc, List.append_assoc, ← hB1]
@@ -1119,24 +1068,25 @@ theorem fullEncode_decode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
       rw [hy_eq, List.append_assoc, List.append_assoc, List.append_assoc,
         ← hB1, List.drop_left, hB1, ← hB2]
       exact List.take_left
-    have ht'_rec : fixedBitsToNat ((fullEncode f C x).take w) + 1 = t' := by
-      rw [htake1, fixedBitsToNat_natToFixedBits ht'_lt]; omega
-    have hl_rec : fixedBitsToNat (((fullEncode f C x).drop w).take w) = l := by
-      rw [htake2, fixedBitsToNat_natToFixedBits hl_lt]
-    have hcode_rec : ((fullEncode f C x).drop h).take l = code := by
-      have h12 : (B1 ++ B2).length = h := by simp [hB1, hB2, h]; omega
+    have ht'_rec : Cslib.BitString.lsbValue ((fullEncode f C x).take w) + 1 = t' := by
+      rw [htake1, Cslib.BitString.lsbValue_lowBits ht'_lt]; omega
+    have hl_rec : Cslib.BitString.lsbValue (((fullEncode f C x).drop w).take w) = l := by
+      rw [htake2, Cslib.BitString.lsbValue_lowBits hl_lt]
+    have hcode_rec : ((fullEncode f C x).drop (headerWidth t)).take l = code := by
+      have h12 : (B1 ++ B2).length = headerWidth t := by simp [hB1, hB2, headerWidth, w]; omega
       rw [hy_eq, List.append_assoc (B1 ++ B2), List.append_assoc (B1 ++ B2),
         ← h12, List.drop_left, List.append_assoc code]
       exact List.take_left (l₁ := code)
-    have hsuf_rec : ((fullEncode f C x).drop (h + l)).take (t - t') = B4 := by
-      have h123 : (B1 ++ B2 ++ code).length = h + l := by simp [hB1, hB2, h, l]; omega
+    have hsuf_rec : ((fullEncode f C x).drop (headerWidth t + l)).take (t - t') = B4 := by
+      have h123 : (B1 ++ B2 ++ code).length = headerWidth t + l := by
+        simp [hB1, hB2, headerWidth, w, l]; omega
       rw [hy_eq, List.append_assoc (B1 ++ B2 ++ code),
         ← h123, List.drop_left, ← hB4]
       exact List.take_left
     rw [ht'_rec, hl_rec]
     change reverseDecode f (t' - l) l
-      (List.replicate (t' - l) false ++ ((fullEncode f C x).drop h).take l) ++
-      ((fullEncode f C x).drop (h + l)).take (t - t') = x
+      (List.replicate (t' - l) false ++ ((fullEncode f C x).drop (headerWidth t)).take l) ++
+      ((fullEncode f C x).drop (headerWidth t + l)).take (t - t') = x
     rw [hcode_rec, hsuf_rec]
     have hrev := reverseDecode_correct hf hpos_t' hFCR
       (by simpa [List.length_take_of_le ht'_le] using hl_le_t')
