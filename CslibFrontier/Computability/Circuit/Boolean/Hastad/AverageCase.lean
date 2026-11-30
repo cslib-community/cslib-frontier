@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Pi
-import CslibFrontier.Computability.DecisionTree.Parity
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Probability.PMF.Bool
 import Mathlib.Tactic.Linarith

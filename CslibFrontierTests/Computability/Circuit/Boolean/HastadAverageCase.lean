@@ -21,8 +21,8 @@ import Mathlib.Tactic.NormNum
 Ordinary-import client checks and non-vacuity witnesses for
 `Cslib.Circuits.Boolean.Hastad.abs_parity_agree_sub_half_le`,
 `Cslib.Circuits.Boolean.Hastad.nw_unbounded_advantage_le`,
-`Cslib.two_pow_mul_parity_bias_le_size`, and
-`Cslib.cai_parity_circuit_error_lower_bound`.
+`Cslib.Circuits.Boolean.Hastad.cai_parity_circuit_error_lower_bound`, and
+`Cslib.Circuits.Boolean.Hastad.cai_parity_altFormula_error_lower_bound`.
 -/
 
 public section
@@ -35,7 +35,7 @@ open Cslib.Circuits.Boolean.Unbounded Cslib.Circuits.Boolean.Hastad
 open Cslib.Crypto.PRG Cslib.Crypto.PRG.NisanWigderson
 open scoped Topology
 
-/-! ### Finite parity bounds with free negations (`depthWith andOrCost < depth`) -/
+/-! ### Finite parity bound with free negations (`depthWith andOrCost < depth`) -/
 
 /-- A circuit with a negated constant gate has `depth = 2` yet `depthWith andOrCost = 1`. -/
 private def negatedFalseCircuit (n : ℕ) : Circuit Unbounded.signature n 1 :=
@@ -63,17 +63,7 @@ example :
     abs_parity_agree_sub_half_le (n := 34) (s := 2) (e := 0) (negatedFalseCircuit 34)
       (by decide) (depthWith_negatedFalseCircuit 34) (by decide)
 
-/-- Non-vacuous witness for `two_pow_mul_parity_bias_le_size` at `N = 34`, `s = 2`, `d = 1`. -/
-example :
-    2 ^ 2 * 2 ^ 34 ≤
-      2 ^ 2 * (2 * #{x : BitString 34 |
-        (negatedFalseCircuit 34).eval Unbounded.interpretation x 0 ≠ parity 34 x}) +
-        2 * 2 ^ 34 := by
-  simpa only [size_negatedFalseCircuit] using
-    two_pow_mul_parity_bias_le_size (N := 34) (s := 2) (d := 1) (negatedFalseCircuit 34)
-      (by decide) (depthWith_negatedFalseCircuit 34) (by decide) (by decide)
-
-/-! ### Cai's asymptotic bound on general widths, `C.depth ≤ k`, and base-2 thresholds -/
+/-! ### Cai's asymptotic bound for DAG circuits (`C.depth ≤ k`, base-2 thresholds) -/
 
 /-- `cai_parity_circuit_error_lower_bound` applies to arbitrary input widths (not only powers of
 two) and directly implies the specialization to `C.depth ≤ k` and base-2 size thresholds. -/
@@ -116,6 +106,72 @@ example :
     simp only [size_constCircuit, Nat.cast_one]
     exact Real.one_le_exp (by positivity)
   exact ⟨α, hα, hbound 3 _ (hdw 3) (hsz 3), hbound (2 ^ 3) _ (hdw (2 ^ 3)) (hsz (2 ^ 3))⟩
+
+/-! ### Cai (1989) Theorem 2.1 on alternating formulas with negated literals -/
+
+/-- Depth-2 alternating DNF `(x₀ ∧ ¬x₁) ∨ (¬x₀ ∧ x₂)` on `n ≥ 3` bits, with negated literals. -/
+private def negLitDNF (n : ℕ) (hn : 3 ≤ n) : AltFormula n 2 :=
+  [[(⟨0, by omega⟩, true), (⟨1, by omega⟩, false)],
+   [(⟨0, by omega⟩, false), (⟨2, by omega⟩, true)]]
+
+/-- Depth-2 alternating formula with a zero-leaf empty subtree alongside negated literals. -/
+private def paddedNegLitCNF (n : ℕ) (hn : 2 ≤ n) : AltFormula n 2 :=
+  [[], [(⟨0, by omega⟩, false), (⟨1, by omega⟩, true)]]
+
+example : AltFormula.eval .or (negLitDNF 3 (by decide)) ![true, false, false] = true := by decide
+example : AltFormula.eval .or (negLitDNF 3 (by decide)) ![true, true, true] = false := by decide
+example : AltFormula.eval .or (negLitDNF 3 (by decide)) ![false, true, true] = true := by decide
+example : (AltFormula.toFormula .or (negLitDNF 3 (by decide))).leafSize = 4 := by decide
+example : (AltFormula.toFormula .and (paddedNegLitCNF 3 (by decide))).leafSize = 2 := by decide
+
+/-- Checked witness for `cai_parity_altFormula_error_lower_bound` on alternating formulas
+containing negated literals: depth 2 with 4 literal occurrences at `n = 2 ^ 12`, padded depth 2
+with an empty constant subtree at odd width `n = 3`, and a depth-0 negated literal `¬x₀` at
+`n = 3` (exercising `d ≤ k`). -/
+example :
+    ∃ α : ℕ → ℝ, Tendsto α atTop (𝓝 (1 / 2 : ℝ)) ∧
+      α (2 ^ 12) * (2 : ℝ) ^ (2 ^ 12) <
+        (#{x : BitString (2 ^ 12) |
+          AltFormula.eval .or (negLitDNF (2 ^ 12) (by decide)) x ≠ parity (2 ^ 12) x} : ℝ) ∧
+      α 3 * (2 : ℝ) ^ 3 <
+        (#{x : BitString 3 |
+          AltFormula.eval .and (paddedNegLitCNF 3 (by decide)) x ≠ parity 3 x} : ℝ) ∧
+      α 3 * (2 : ℝ) ^ 3 <
+        (#{x : BitString 3 |
+          AltFormula.eval (d := 0) .and ((0 : Fin 3), false) x ≠ parity 3 x} : ℝ) := by
+  obtain ⟨α, hα, hbound⟩ := cai_parity_altFormula_error_lower_bound 2 (by decide)
+  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  have hnegLit_lf :
+      ((AltFormula.toFormula .or (negLitDNF (2 ^ 12) (by decide))).leafSize : ℝ) ≤
+        Real.exp (((2 ^ 12 : ℕ) : ℝ) ^ ((1 : ℝ) / (4 * ((2 : ℕ) + 1 : ℝ)))) := by
+    have hlf : (AltFormula.toFormula .or (negLitDNF (2 ^ 12) (by decide))).leafSize = 4 := by
+      decide
+    rw [hlf, Nat.cast_ofNat]
+    have hpow : (((2 ^ 12 : ℕ) : ℝ) ^ ((1 : ℝ) / (4 * ((2 : ℕ) + 1 : ℝ)))) = 2 := by
+      rw [show (1 : ℝ) / (4 * ((2 : ℕ) + 1 : ℝ)) = ((12 : ℕ) : ℝ)⁻¹ by norm_num,
+        Nat.cast_pow, Nat.cast_ofNat]
+      exact Real.pow_rpow_inv_natCast (by norm_num) (by decide)
+    rw [hpow]
+    have hsq : (4 : ℝ) ≤ Real.exp 1 * Real.exp 1 := by nlinarith
+    rwa [← Real.exp_add, show (1 : ℝ) + 1 = 2 by norm_num] at hsq
+  have hpadded_lf :
+      ((AltFormula.toFormula .and (paddedNegLitCNF 3 (by decide))).leafSize : ℝ) ≤
+        Real.exp ((3 : ℝ) ^ ((1 : ℝ) / (4 * ((2 : ℕ) + 1 : ℝ)))) := by
+    have hlf : (AltFormula.toFormula .and (paddedNegLitCNF 3 (by decide))).leafSize = 2 := by
+      decide
+    rw [hlf, Nat.cast_ofNat]
+    have h1 : (1 : ℝ) ≤ (3 : ℝ) ^ ((1 : ℝ) / (4 * ((2 : ℕ) + 1 : ℝ))) :=
+      Real.one_le_rpow (by norm_num) (by positivity)
+    exact h2e.trans (Real.exp_le_exp.mpr h1)
+  have hlit_lf :
+      ((AltFormula.toFormula (d := 0) .and ((0 : Fin 3), false)).leafSize : ℝ) ≤
+        Real.exp ((3 : ℝ) ^ ((1 : ℝ) / (4 * ((2 : ℕ) + 1 : ℝ)))) := by
+    simp only [AltFormula.toFormula, Formula.leafSize_input, Nat.cast_one]
+    exact Real.one_le_exp (by positivity)
+  exact ⟨α, hα,
+    hbound (2 ^ 12) 2 le_rfl .or _ hnegLit_lf,
+    hbound 3 2 le_rfl .and _ hpadded_lf,
+    hbound 3 0 (by decide) .and _ hlit_lf⟩
 
 /-! ### Non-vacuous witness for `nw_unbounded_advantage_le` -/
 
