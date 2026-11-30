@@ -38,9 +38,9 @@ as `ZMod 6` and quotient algebras `AdjoinRoot h` for reducible monic polynomials
 ## Scope and model boundaries
 
 The polynomial-valued and evaluation definitions (`SubproductTree.rootPoly`, `SubproductTree.map`,
-`buildSubproductTree`, `remainderTreeEval`, `fastMultipointEval`, `fastBivariateDiffProd`, and
-`buildSubproductTreeDegSum`) are `noncomputable`, using Mathlib's abstract polynomial operations
-and `Polynomial.modByMonic`. The results proved here are:
+`buildSubproductTree`, `remainderTreeEval`, `fastMultipointEval`, and `fastBivariateDiffProd`) are
+`noncomputable`, using Mathlib's abstract polynomial operations and `Polynomial.modByMonic`. The
+results proved here are:
 
 * algebraic correctness of ordered multipoint evaluation (`fastMultipointEval_eq_map_eval`) and
   bivariate difference products (`fastBivariateDiffProd_eq_prod`,
@@ -48,8 +48,7 @@ and `Polynomial.modByMonic`. The results proved here are:
   homomorphisms (`map_buildSubproductTree`, `map_fastMultipointEval`);
 * structural tree-depth bounds (`depth_buildSubproductTree_le`,
   `depth_buildSubproductTree_eq_of_length_eq_pow`) and total internal node degree-weight sums
-  (`buildSubproductTreeDegSum_le_mul_clog`, `remainderTreeDegSum_buildSubproductTree_le_mul_clog`,
-  `buildSubproductTreeDegSum_eq_of_length_eq_pow`).
+  (`degSum_buildSubproductTree_le_mul_clog`, `degSum_buildSubproductTree_eq_of_length_eq_pow`).
 
 Multiplication and division costs are unmodeled; in particular, this module does not formalize the
 arithmetic-operation bounds derived from fast polynomial multiplication and division in
@@ -59,8 +58,9 @@ p. 295).
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.SubproductTree`: binary tree storing monic subproduct polynomials
-  over a commutative ring `R`, with projections `rootPoly`, `points`, `depth`, functorial
-  pushforward `map`, and multiplicative consistency invariant `IsMultiplicative`.
+  over a commutative ring `R`, with projections `rootPoly`, `points`, `depth`, internal-node
+  degree-weight sum `degSum`, functorial pushforward `map`, and multiplicative consistency
+  invariant `IsMultiplicative`.
 * `Cslib.Algorithms.Lean.buildSubproductTree`: balanced divide-and-conquer subproduct tree
   construction over `pts : List R`.
 * `Cslib.Algorithms.Lean.remainderTreeEval`,
@@ -68,9 +68,6 @@ p. 295).
   multipoint evaluation computing `[p.eval a | a ← pts]`.
 * `Cslib.Algorithms.Lean.fastBivariateDiffProd`: bivariate pairwise difference product
   `∏_{s ∈ sPts} ∏_{t ∈ tPts} (s - t)` via `buildSubproductTree` and `fastMultipointEval`.
-* `Cslib.Algorithms.Lean.buildSubproductTreeDegSum`,
-  `Cslib.Algorithms.Lean.remainderTreeDegSum`: total degree weights of internal nodes across the
-  tree.
 
 ## Main results
 
@@ -88,9 +85,8 @@ p. 295).
   vanishing characterization for `fastBivariateDiffProd`.
 * `Cslib.Algorithms.Lean.depth_buildSubproductTree_le`,
   `Cslib.Algorithms.Lean.depth_buildSubproductTree_eq_of_length_eq_pow`,
-  `Cslib.Algorithms.Lean.buildSubproductTreeDegSum_le_mul_clog`,
-  `Cslib.Algorithms.Lean.remainderTreeDegSum_buildSubproductTree_le_mul_clog`,
-  `Cslib.Algorithms.Lean.buildSubproductTreeDegSum_eq_of_length_eq_pow`: logarithmic tree
+  `Cslib.Algorithms.Lean.degSum_buildSubproductTree_le_mul_clog`,
+  `Cslib.Algorithms.Lean.degSum_buildSubproductTree_eq_of_length_eq_pow`: logarithmic tree
   depth and sharp `|pts| * ⌈log₂ |pts|⌉` internal degree-weight bounds.
 
 ## References
@@ -615,87 +611,32 @@ theorem depth_buildSubproductTree_eq_of_length_eq_pow {R : Type*} [CommRing R] :
     simp [depth_buildSubproductTree_eq_of_length_eq_pow htake,
       depth_buildSubproductTree_eq_of_length_eq_pow hdrop]
 
-/-- Total degree weight of internal nodes across `buildSubproductTree pts`, summing
-`tl.points.length + tr.points.length` over all internal `.node`s (node-weight sum only; arithmetic
-multiplication cost is unmodeled). -/
-noncomputable def buildSubproductTreeDegSum {R : Type*} [CommRing R] : List R → ℕ
-  | [] => 0
-  | [_] => 0
-  | a :: b :: rest =>
-    let pts := a :: b :: rest
-    let m := pts.length / 2
-    let tl := buildSubproductTree (pts.take m)
-    let tr := buildSubproductTree (pts.drop m)
-    tl.points.length + tr.points.length +
-      buildSubproductTreeDegSum (pts.take m) + buildSubproductTreeDegSum (pts.drop m)
-termination_by pts => pts.length
-decreasing_by
-  all_goals
-    simp only [List.length_cons, List.length_take, List.length_drop]
-    omega
-
-@[simp, grind =]
-theorem buildSubproductTreeDegSum_nil {R : Type*} [CommRing R] :
-    buildSubproductTreeDegSum ([] : List R) = 0 := by
-  rw [buildSubproductTreeDegSum]
-
-@[simp, grind =]
-theorem buildSubproductTreeDegSum_singleton {R : Type*} [CommRing R] (a : R) :
-    buildSubproductTreeDegSum [a] = 0 := by
-  rw [buildSubproductTreeDegSum]
-
-private theorem buildSubproductTreeDegSum_of_two_le_length {R : Type*} [CommRing R] (pts : List R)
-    (h : 2 ≤ pts.length) :
-    buildSubproductTreeDegSum pts =
-      let m := pts.length / 2
-      (buildSubproductTree (pts.take m)).points.length +
-        (buildSubproductTree (pts.drop m)).points.length +
-        buildSubproductTreeDegSum (pts.take m) +
-        buildSubproductTreeDegSum (pts.drop m) := by
-  match pts, h with
-  | a :: b :: rest, _ => rw [buildSubproductTreeDegSum]
-
 /-- Total degree weight of internal nodes across a `SubproductTree R`, summing
 `l.points.length + r.points.length` over all internal `.node`s (node-weight sum only; arithmetic
-division cost is unmodeled). -/
-def remainderTreeDegSum {R : Type*} [CommRing R] : SubproductTree R → ℕ
+multiplication and division costs are unmodeled). -/
+def SubproductTree.degSum {R : Type*} [CommRing R] : SubproductTree R → ℕ
   | .empty => 0
   | .leaf _ => 0
-  | .node _ l r => l.points.length + r.points.length + remainderTreeDegSum l + remainderTreeDegSum r
+  | .node _ l r => l.points.length + r.points.length + l.degSum + r.degSum
 
 @[simp, grind =]
-theorem remainderTreeDegSum_empty {R : Type*} [CommRing R] :
-    remainderTreeDegSum (.empty : SubproductTree R) = 0 := by rfl
+theorem SubproductTree.degSum_empty {R : Type*} [CommRing R] :
+    (SubproductTree.empty : SubproductTree R).degSum = 0 := by rfl
 
 @[simp, grind =]
-theorem remainderTreeDegSum_leaf {R : Type*} [CommRing R] (a : R) :
-    remainderTreeDegSum (.leaf a) = 0 := by rfl
+theorem SubproductTree.degSum_leaf {R : Type*} [CommRing R] (a : R) :
+    (SubproductTree.leaf a).degSum = 0 := by rfl
 
 @[simp, grind =]
-theorem remainderTreeDegSum_node {R : Type*} [CommRing R] (p : R[X]) (l r : SubproductTree R) :
-    remainderTreeDegSum (.node p l r) =
-      l.points.length + r.points.length + remainderTreeDegSum l + remainderTreeDegSum r := by rfl
+theorem SubproductTree.degSum_node {R : Type*} [CommRing R] (p : R[X])
+    (l r : SubproductTree R) :
+    (SubproductTree.node p l r).degSum =
+      l.points.length + r.points.length + l.degSum + r.degSum := by rfl
 
-/-- The top-down remainder degree-weight sum on `buildSubproductTree pts` coincides identically
-with the bottom-up degree-weight sum `buildSubproductTreeDegSum pts`. -/
-@[simp, grind =]
-theorem remainderTreeDegSum_buildSubproductTree {R : Type*} [CommRing R] (pts : List R) :
-    remainderTreeDegSum (buildSubproductTree pts) = buildSubproductTreeDegSum pts := by
-  induction pts using buildSubproductTree.induct with
-  | case1 => simp
-  | case2 a => simp
-  | case3 a b rest all m ihl ihr =>
-    have hn : 2 ≤ all.length := by simp [all]
-    rw [show a :: b :: rest = all from rfl,
-      buildSubproductTree_of_two_le_length all hn,
-      buildSubproductTreeDegSum_of_two_le_length all hn]
-    dsimp only
-    rw [remainderTreeDegSum_node, ihl, ihr]
-
-/-- Sharp bound on the total internal degree weight in `buildSubproductTree pts`: at most
+/-- Sharp bound on the total internal degree weight `(buildSubproductTree pts).degSum`: at most
 `|pts| * ⌈log₂ |pts|⌉`. -/
-theorem buildSubproductTreeDegSum_le_mul_clog {R : Type*} [CommRing R] (pts : List R) :
-    buildSubproductTreeDegSum pts ≤ pts.length * Nat.clog 2 pts.length := by
+theorem degSum_buildSubproductTree_le_mul_clog {R : Type*} [CommRing R] (pts : List R) :
+    (buildSubproductTree pts).degSum ≤ pts.length * Nat.clog 2 pts.length := by
   induction pts using buildSubproductTree.induct with
   | case1 => simp
   | case2 a => simp
@@ -712,21 +653,21 @@ theorem buildSubproductTreeDegSum_le_mul_clog {R : Type*} [CommRing R] (pts : Li
     have hcl_r : Nat.clog 2 (all.length - all.length / 2) ≤ Nat.clog 2 ((all.length + 1) / 2) :=
       Nat.clog_mono_right 2 (by omega)
     have hsum_len : all.length / 2 + (all.length - all.length / 2) = all.length := by omega
-    rw [show a :: b :: rest = all from rfl, buildSubproductTreeDegSum_of_two_le_length all hn]
-    dsimp only
-    rw [points_buildSubproductTree, points_buildSubproductTree, htl_len, htr_len]
-    have ihl' : buildSubproductTreeDegSum (all.take m) ≤
+    rw [show a :: b :: rest = all from rfl, buildSubproductTree_of_two_le_length all hn]
+    simp only [SubproductTree.degSum_node, points_buildSubproductTree]
+    rw [show all.length / 2 = m from rfl, htl_len, htr_len]
+    have ihl' : (buildSubproductTree (all.take m)).degSum ≤
         (all.length / 2) * Nat.clog 2 ((all.length + 1) / 2) := by
       rw [htl_len] at ihl
       exact ihl.trans (Nat.mul_le_mul_left _ hcl_l)
-    have ihr' : buildSubproductTreeDegSum (all.drop m) ≤
+    have ihr' : (buildSubproductTree (all.drop m)).degSum ≤
         (all.length - all.length / 2) * Nat.clog 2 ((all.length + 1) / 2) := by
       rw [htr_len] at ihr
       exact ihr.trans (Nat.mul_le_mul_left _ hcl_r)
     calc
       all.length / 2 + (all.length - all.length / 2) +
-          buildSubproductTreeDegSum (all.take m) +
-          buildSubproductTreeDegSum (all.drop m)
+          (buildSubproductTree (all.take m)).degSum +
+          (buildSubproductTree (all.drop m)).degSum
         ≤ all.length +
             ((all.length / 2) * Nat.clog 2 ((all.length + 1) / 2) +
               (all.length - all.length / 2) * Nat.clog 2 ((all.length + 1) / 2)) := by
@@ -736,29 +677,19 @@ theorem buildSubproductTreeDegSum_le_mul_clog {R : Type*} [CommRing R] (pts : Li
       _ = all.length * (Nat.clog 2 ((all.length + 1) / 2) + 1) := by ring
       _ = all.length * Nat.clog 2 all.length := by rw [← hrec]
 
-/-- Sharp bound on the total internal degree weight across `remainderTreeDegSum` on
-`buildSubproductTree pts`: at most `|pts| * ⌈log₂ |pts|⌉`. -/
-theorem remainderTreeDegSum_buildSubproductTree_le_mul_clog {R : Type*} [CommRing R]
-    (pts : List R) :
-    remainderTreeDegSum (buildSubproductTree pts) ≤
-      pts.length * Nat.clog 2 pts.length := by
-  rw [remainderTreeDegSum_buildSubproductTree]
-  exact buildSubproductTreeDegSum_le_mul_clog pts
-
-/-- When `pts.length = 2 ^ k`, the total internal degree weight `buildSubproductTreeDegSum pts`
-equals `k * 2 ^ k` identically, showing tightness of `buildSubproductTreeDegSum_le_mul_clog`. -/
-theorem buildSubproductTreeDegSum_eq_of_length_eq_pow {R : Type*} [CommRing R] :
-    ∀ {k : ℕ} {pts : List R}, pts.length = 2 ^ k → buildSubproductTreeDegSum pts = k * 2 ^ k
+/-- When `pts.length = 2 ^ k`, the total internal degree weight `(buildSubproductTree pts).degSum`
+equals `k * 2 ^ k` identically, showing tightness of `degSum_buildSubproductTree_le_mul_clog`. -/
+theorem degSum_buildSubproductTree_eq_of_length_eq_pow {R : Type*} [CommRing R] :
+    ∀ {k : ℕ} {pts : List R}, pts.length = 2 ^ k → (buildSubproductTree pts).degSum = k * 2 ^ k
   | 0, pts, h => by
     rcases List.length_eq_one_iff.mp (by simpa using h) with ⟨a, rfl⟩
     simp
   | k + 1, pts, h => by
     obtain ⟨h2, htake, hdrop⟩ := length_split_of_length_eq_pow_succ h
-    rw [buildSubproductTreeDegSum_of_two_le_length pts h2]
-    dsimp only
-    rw [points_buildSubproductTree, points_buildSubproductTree, htake, hdrop,
-      buildSubproductTreeDegSum_eq_of_length_eq_pow htake,
-      buildSubproductTreeDegSum_eq_of_length_eq_pow hdrop, pow_succ]
+    rw [buildSubproductTree_of_two_le_length pts h2]
+    simp only [SubproductTree.degSum_node, points_buildSubproductTree, htake, hdrop,
+      degSum_buildSubproductTree_eq_of_length_eq_pow htake,
+      degSum_buildSubproductTree_eq_of_length_eq_pow hdrop, pow_succ]
     ring
 
 end Cslib.Algorithms.Lean

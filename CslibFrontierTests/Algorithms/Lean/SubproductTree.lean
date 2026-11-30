@@ -97,21 +97,18 @@ example :
 
 /-! ### Exact power-of-two bounds and small-list boundaries -/
 
-/-- For `length = 4 = 2 ^ 2`, tree depth is `3` and both degree-weight sums equal `8`. -/
+/-- For `length = 4 = 2 ^ 2`, tree depth is `3` and internal degree-weight sum equals `8`. -/
 example :
     (buildSubproductTree ([0, 1, 2, 3] : List (ZMod 6))).depth = 3 ∧
-      buildSubproductTreeDegSum ([0, 1, 2, 3] : List (ZMod 6)) = 8 ∧
-      remainderTreeDegSum (buildSubproductTree ([0, 1, 2, 3] : List (ZMod 6))) = 8 := by
+      (buildSubproductTree ([0, 1, 2, 3] : List (ZMod 6))).degSum = 8 := by
   have hlen : ([0, 1, 2, 3] : List (ZMod 6)).length = 2 ^ 2 := by decide
-  refine ⟨depth_buildSubproductTree_eq_of_length_eq_pow hlen, ?_, ?_⟩
-  · simpa using buildSubproductTreeDegSum_eq_of_length_eq_pow hlen
-  · rw [remainderTreeDegSum_buildSubproductTree]
-    simpa using buildSubproductTreeDegSum_eq_of_length_eq_pow hlen
+  refine ⟨depth_buildSubproductTree_eq_of_length_eq_pow hlen, ?_⟩
+  simpa using degSum_buildSubproductTree_eq_of_length_eq_pow hlen
 
 /-- Empty and singleton boundary cases for depth, degree sum, evaluation, and difference product. -/
 example (p : (ZMod 6)[X]) (a : ZMod 6) :
     (buildSubproductTree ([] : List (ZMod 6))).depth = 0 ∧
-      buildSubproductTreeDegSum ([] : List (ZMod 6)) = 0 ∧
+      (buildSubproductTree ([] : List (ZMod 6))).degSum = 0 ∧
       fastMultipointEval ([] : List (ZMod 6)) p = [] ∧
       fastMultipointEval [a] p = [p.eval a] ∧
       fastBivariateDiffProd ([] : List (ZMod 6)) [a] = 1 := by
