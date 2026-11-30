@@ -49,7 +49,7 @@ DATA_CHECKS = {
 # files under these roots (its default selection), the ratchets the modules under `RATCHET_ROOT`.
 # Each takes seconds; the post-build audits need whole-library outputs that quick mode does not
 # build, so they stay in the full check.
-HYGIENE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/")
+HYGIENE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/")
 RATCHET_ROOT = "CslibFrontier/"
 
 
