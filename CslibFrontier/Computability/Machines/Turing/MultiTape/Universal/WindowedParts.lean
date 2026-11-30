@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDro
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.UnaryDivision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
