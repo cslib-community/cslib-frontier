@@ -46,7 +46,6 @@ exact-equivalence proof for `C = {0, 1}` (`eval_exec_roCommit_corruptBoth`).
   `Cslib.Crypto.Protocols.UC.closeEval_real_inl_commit`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`,
   `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`,
-  `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inl`,
   `Cslib.Crypto.Protocols.UC.closeEval_fcom_queryNet_inr`: single-step evaluation laws of the
   real and of the ideal execution, shared by the proofs for the corruption sets.
 * `Cslib.Crypto.Protocols.UC.eval_exec_roCommit_corruptBoth`: exact equivalence for `C = {0, 1}`.
@@ -671,7 +670,7 @@ theorem closeEval_statePure {σ α : Type} (a : α) (s : σ) :
       PMF.pure (a, s) := rfl
 
 /-- `Machine.closeEval` of a `StateT` `Functor.map` maps the `PMF`. -/
-theorem closeEval_stateMap {σ α β : Type} (f : α → β)
+private theorem closeEval_stateMap {σ α β : Type} (f : α → β)
     (p : StateT σ (ProbOracleComp OracleSpec.empty) α) (s : σ) :
     Machine.closeEval ((f <$> p).run s) =
       (Machine.closeEval (p.run s)).map (Prod.map f id) := by
@@ -680,7 +679,7 @@ theorem closeEval_stateMap {σ α β : Type} (f : α → β)
 
 /-- Evaluating one activation of `IdealFunctionality.toProtocol` on a party input reduces to
 `onInput`. -/
-theorem closeEval_toProtocol_inl {n : ℕ} {In Out BackQ BackR : Type}
+private theorem closeEval_toProtocol_inl {n : ℕ} {In Out BackQ BackR : Type}
     (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
     (i : Fin n) (x : In) (s : F.State) :
     Machine.closeEval (((F.toProtocol κ C).handle (.inl (i, x))).run s) =
@@ -1143,30 +1142,6 @@ theorem closeEval_ideal_inl (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Fin
   erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_map]
   erw [closeEval_toProtocol_inl]
   rfl
-
-/-- Evaluating an adversary-routed party input `queryNet (.inl (i, x))` against
-`corruptRouter C (F.toProtocol κ C)`. -/
-theorem closeEval_ideal_queryNet_inl {n : ℕ} {In Out BackQ BackR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-    (i : Fin n) (x : In) (sF : F.State) :
-    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-      (Machine.liftRightProgram (partySpec n In Out)
-        (queryNet (NetQ := RoutedNetQ n In BackQ) (NetR := RoutedNetR Out BackR)
-          (.inl (i, x)))) sF) =
-      if i ∈ C then
-        (((F.onInput i x).run sF).eval).map fun (r, sF') => ((.inl r), sF')
-      else
-        PMF.pure (.inl none, sF) := by
-  change Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-    (ProbOracleComp.query (.inr (.inl (i, x)))) sF) = _
-  erw [Machine.runFrom_query]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
-    erw [closeEval_stateMap, closeEval_toProtocol_inl]; rfl
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-    erw [closeEval_statePure]; rfl
 
 /-- Evaluating a backdoor `queryNet (.inr q)` against `corruptRouter C fcom`. -/
 theorem closeEval_fcom_queryNet_inr (κ : ℕ) (C : Finset (Fin 2))
