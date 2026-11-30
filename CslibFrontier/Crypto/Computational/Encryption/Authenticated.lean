@@ -1727,7 +1727,7 @@ record `ProbOracleComp.PlantedState (List Bool)`.
   `(undelimit req).length == n && (dropDelimited req).length == n` queries the external CI
   encryption oracle on `if bit then dropDelimited req else undelimit req` (truncating the reply to
   its first `ctBound` bits), and any other encryption query returns `[]`; neither changes `state`.
-  -/
+-/
 noncomputable def ccaToCIHandler (n ctBound : ℕ) (bit : Bool) (request : Bool × List Bool) :
     StateT (ProbOracleComp.PlantedState (List Bool)) (WordOracleComp Unit) (List Bool) :=
   fun state =>
@@ -1743,8 +1743,8 @@ noncomputable def ccaToCIHandler (n ctBound : ℕ) (bit : Bool) (request : Bool 
         if ((undelimit request.2).length == n) && ((dropDelimited request.2).length == n) then
           (fun ct => (ct, state)) <$>
             (List.take ctBound <$>
-              ProbOracleComp.query ((), if bit then dropDelimited request.2 else undelimit
-                request.2))
+              ProbOracleComp.query
+                ((), if bit then dropDelimited request.2 else undelimit request.2))
         else
           pure ([], state)
 

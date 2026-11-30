@@ -141,10 +141,12 @@ theorem schnorrGroups_encode_zero (d : schnorrGroups.Desc) :
   rw [Subgroup.coe_one, Units.val_one, ZMod.val_one_eq_one_mod,
     Nat.mod_eq_of_lt d.property.prime_modulus.one_lt]
 
-/-- From an encoded public key `encPair schnorrGroups.encDesc encBits (d, u)`, `dropDelimited (dropDelimited
-(undelimit pk))` extracts the encoded generator `d.1.2.2.bits = schnorrGroups.encode d (generator d)`.
+/-- From an encoded public key `encPair schnorrGroups.encDesc encBits (d, u)`,
+`dropDelimited (dropDelimited (undelimit pk))` extracts the encoded generator
+`d.1.2.2.bits = schnorrGroups.encode d (generator d)`.
 -/
-theorem dropDelimited_dropDelimited_undelimit_encPair_encDesc (d : schnorrGroups.Desc) (u : List Bool) :
+theorem dropDelimited_dropDelimited_undelimit_encPair_encDesc (d : schnorrGroups.Desc)
+    (u : List Bool) :
     dropDelimited (dropDelimited (undelimit (encPair schnorrGroups.encDesc encBits (d, u)))) =
       schnorrGroups.encode d (schnorrGroups.generator d) := by
   change dropDelimited (dropDelimited (undelimit
@@ -167,7 +169,8 @@ theorem admitsGroupElements_twoElements :
   have hg := dropDelimited_dropDelimited_undelimit_encPair_encDesc d u
   have hmem (m : List Bool)
       (hm : decide (m = (1 : ℕ).bits) ||
-        decide (m = dropDelimited (dropDelimited (undelimit (encPair schnorrGroups.encDesc encBits (d, u)))))
+        decide (m = dropDelimited (dropDelimited
+          (undelimit (encPair schnorrGroups.encDesc encBits (d, u)))))
           = true) :
       ∃ x : schnorrGroups.Carrier d, m = schnorrGroups.encode d x := by
     rw [hg] at hm
@@ -218,8 +221,8 @@ theorem groupWordAdversary_isPPT : groupWordAdversary.IsPPT where
 
 /-- Under DDH for any setup law `setup`, `groupWordAdversary` has negligible advantage in the
 group-element ElGamal IND-CPA game with admissibility predicate `twoElements`. The adversary's pair
-`((1 : ℕ).bits, dropDelimited (dropDelimited (undelimit pk)))` is admissible, so the game does not reduce to
-the constant `false`. -/
+`((1 : ℕ).bits, dropDelimited (dropDelimited (undelimit pk)))` is admissible, so the game does not
+reduce to the constant `false`. -/
 example (setup : ℕ → PMF schnorrGroups.Desc) (hDDH : schnorrGroups.DDH setup) :
     Negligible fun n =>
       Game.advantage

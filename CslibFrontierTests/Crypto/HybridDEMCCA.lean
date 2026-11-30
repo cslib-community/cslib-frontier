@@ -69,7 +69,8 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
   obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
   have he := BitString.length_of_mem_support_uniformList hke
   have hm := BitString.length_of_mem_support_uniformList hkm
-  simp [encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, he, hm]
+  simp [encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, he,
+    hm]
   omega
 
 def headAdversary : WordCCA2Adversary where

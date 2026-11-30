@@ -282,7 +282,8 @@ theorem computableInPolyTime_sumStatementWord :
   have hw : ComputableInPolyTime (fun p : (ℕ × F.Desc) × List Bool => p.2)
       (encPair (encPair encUnary F.encDesc) encBits) encBits := by fun_prop
   exact F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.undelimit.comp hw).prod (ComputableInPolyTime.dropDelimited.comp hw)))
+    (hd.prod ((ComputableInPolyTime.undelimit.comp hw).prod (ComputableInPolyTime.dropDelimited.comp
+      hw)))
 
 theorem sumStatementWord_encSumStatement (i : ℕ × F.Desc)
     (y : F.Carrier i.2 × F.Carrier i.2) :

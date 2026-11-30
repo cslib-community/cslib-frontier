@@ -291,7 +291,8 @@ def view (s : Challenger) : VisibleView :=
 def overLong (b : ℕ) (q : Op × List Bool) : Bool :=
   match q.1 with
   | .registerHonest => decide (b < q.2.length)
-  | .registerCorrupt => decide (b < (undelimit q.2).length) || decide (b < (dropDelimited q.2).length)
+  | .registerCorrupt => decide (b < (undelimit q.2).length) ||
+    decide (b < (dropDelimited q.2).length)
   | .init _ => false
   | .deliver => decide (b < (dropDelimited q.2).length)
   | .deliverTTP => decide (b < q.2.length)

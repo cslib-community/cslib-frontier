@@ -46,6 +46,7 @@ example (k : ℕ) (v : List Bool) : ExpLazyDiagonal.verifier k ([], v) = false :
   simp [ExpLazyDiagonal.verifier, Diagonal.lazyVerifier, Diagonal.shortDesc, undelimit]
 
 example (k : ℕ) : [] ∉ expLazyDiagonal k := by
-  simp [expLazyDiagonal, Diagonal.lazyLanguage, Diagonal.lazyVerifier, Diagonal.shortDesc, undelimit]
+  simp [expLazyDiagonal, Diagonal.lazyLanguage, Diagonal.lazyVerifier, Diagonal.shortDesc,
+    undelimit]
 
 end CslibFrontierTests.NondeterministicExponentialTimeHierarchy

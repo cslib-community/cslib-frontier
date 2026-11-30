@@ -170,7 +170,8 @@ example (B : OracleDistinguisher) :
           pure [] := by
     funext k bit request
     unfold symmetricCPAReplyOn
-    by_cases hv : ((undelimit request.2).length == 0 && (dropDelimited request.2).length == 0) = true
+    by_cases hv : ((undelimit request.2).length == 0 && (dropDelimited request.2).length == 0) =
+      true
     · simp only [hv, ↓reduceIte]
       simp only [Bool.and_eq_true, beq_iff_eq, List.length_eq_zero_iff] at hv
       rcases hv with ⟨hm0, hm1⟩
