@@ -264,187 +264,30 @@ end PolyWeakDesign
 
 section TrinomialRSHadamard
 
-/-- Number of `2 * 3 ^ s`-bit chunks needed to cover `BitString n`. -/
-@[expose] def triDeg (n s : ℕ) : ℕ :=
-  (n + 2 * 3 ^ s - 1) / (2 * 3 ^ s)
+/-- Number of `(2 * 3 ^ s)`-bit chunks needed to cover an `n`-bit message. -/
+abbrev triDeg (n s : ℕ) : ℕ := rsDeg n (2 * 3 ^ s)
 
-theorem triDeg_le (n s : ℕ) : triDeg n s ≤ n := by
-  have hw : 1 ≤ 2 * 3 ^ s := by
-    have : 0 < 3 ^ s := by positivity
-    omega
-  unfold triDeg
-  rcases eq_or_ne n 0 with rfl | hn
-  · simp
-  · rw [Nat.div_le_iff_le_mul_add_pred (by omega : 0 < 2 * 3 ^ s)]
-    have hmul : n ≤ (2 * 3 ^ s) * n := Nat.le_mul_of_pos_left n (by omega)
-    omega
+theorem triDeg_le (n s : ℕ) : triDeg n s ≤ n :=
+  rsDeg_le n (2 * 3 ^ s) (Nat.pos_of_ne_zero (TrinomialField.deg_ne_zero s))
 
-/-- The `c`-th `(2 * 3 ^ s)`-bit chunk of `x : BitString n`, viewed in `TrinomialField s`. -/
-private noncomputable def triChunk (n s : ℕ) (x : BitString n)
-    (c : Fin (triDeg n s)) : TrinomialField s :=
-  (TrinomialField.equivBits s).symm fun j : Fin (2 * 3 ^ s) =>
-    if h : c.val * (2 * 3 ^ s) + j.val < n then x ⟨c.val * (2 * 3 ^ s) + j.val, h⟩ else false
-
-private theorem triChunk_add (n s : ℕ) (x y : BitString n) (c : Fin (triDeg n s)) :
-    triChunk n s (x + y) c = triChunk n s x c + triChunk n s y c := by
-  unfold triChunk
-  rw [← map_add]
-  congr 1
-  funext j
-  by_cases h : c.val * (2 * 3 ^ s) + j.val < n
-  · simp [h]
-  · simp [h, ← Bool.zero_eq_false]
-
-private theorem triChunk_injective (n s : ℕ) : Function.Injective (triChunk n s) := by
-  intro x y h
-  funext i
-  let w := 2 * 3 ^ s
-  have hw0 : 0 < w := Nat.pos_of_ne_zero (TrinomialField.deg_ne_zero s)
-  have hlt : i.val / w < triDeg n s := by
-    change i.val / w < (n + w - 1) / w
-    rw [Nat.div_lt_iff_lt_mul hw0]
-    have hrem : i.val / w * w ≤ i.val := by rw [mul_comm]; exact Nat.mul_div_le i.val w
-    have hdiv : n ≤ (n + w - 1) / w * w := by
-      have h1 := Nat.div_add_mod (n + w - 1) w
-      have h2 := Nat.mod_lt (n + w - 1) hw0
-      have h3 : w * ((n + w - 1) / w) = (n + w - 1) / w * w := mul_comm _ _
-      omega
-    have hi : i.val < n := i.isLt
-    omega
-  have hc := congrArg (TrinomialField.equivBits s) (congrFun h ⟨i.val / w, hlt⟩)
-  simp only [triChunk, AddEquiv.apply_symm_apply] at hc
-  have hj := congrFun hc ⟨i.val % w, Nat.mod_lt i.val hw0⟩
-  have hidx : i.val / w * w + i.val % w = i.val := by rw [mul_comm]; exact Nat.div_add_mod i.val w
-  have hbound : i.val / w * (2 * 3 ^ s) + i.val % w < n := hidx.symm ▸ i.isLt
-  simp only [hbound, ↓reduceDIte] at hj
-  have hfin : (⟨i.val / w * (2 * 3 ^ s) + i.val % w, hbound⟩ : Fin n) = i := Fin.ext hidx
-  rwa [hfin] at hj
-
-/-- Reed–Solomon polynomial evaluation over `TrinomialField s`. -/
-private noncomputable def triEval (n s : ℕ) (x : BitString n) (a : TrinomialField s) :
-    TrinomialField s :=
-  ∑ c : Fin (triDeg n s), triChunk n s x c * a ^ c.val
-
-private theorem triEval_add (n s : ℕ) (x y : BitString n) (a : TrinomialField s) :
-    triEval n s (x + y) a = triEval n s x a + triEval n s y a := by
-  simp only [triEval, triChunk_add, add_mul, Finset.sum_add_distrib]
-
-/-- **Explicit `𝔽₂`-linear concatenated Reed–Solomon + Hadamard code over `TrinomialField s`**. -/
-noncomputable def trinomialRSHadamardCode (n s : ℕ) (x : BitString n)
-    (idx : BitString (2 * 3 ^ s + 2 * 3 ^ s)) : Bool :=
-  let p := (Fin.appendEquiv (2 * 3 ^ s) (2 * 3 ^ s)).symm idx
-  TrinomialField.equivBits s (triEval n s x ((TrinomialField.equivBits s).symm p.1)) ⬝ᵥ p.2
+/-- **Explicit `𝔽₂`-linear concatenated Reed–Solomon + Hadamard code over `TrinomialField s`**,
+instantiating the generic `rsHadamardCodeOf` layer. -/
+noncomputable def trinomialRSHadamardCode (n s : ℕ) :
+    BitString n → BitString (2 * 3 ^ s + 2 * 3 ^ s) → Bool :=
+  rsHadamardCodeOf (TrinomialField.equivBits s) n
 
 theorem trinomialRSHadamardCode_add (n s : ℕ) (x y : BitString n)
     (idx : BitString (2 * 3 ^ s + 2 * 3 ^ s)) :
     trinomialRSHadamardCode n s (x + y) idx =
-      trinomialRSHadamardCode n s x idx + trinomialRSHadamardCode n s y idx := by
-  simp only [trinomialRSHadamardCode, triEval_add, map_add, add_dotProduct]
+      trinomialRSHadamardCode n s x idx + trinomialRSHadamardCode n s y idx :=
+  rsHadamardCodeOf_add (TrinomialField.equivBits s) n x y idx
 
 /-- Minimum Hamming distance of `trinomialRSHadamardCode`. -/
 theorem hammingDist_trinomialRSHadamardCode_ge (n s : ℕ) {x y : BitString n} (hxy : x ≠ y) :
     ((1 / 2 : ℝ) - (triDeg n s : ℝ) / (2 * (2 : ℝ) ^ (2 * 3 ^ s))) *
         (2 : ℝ) ^ (2 * 3 ^ s + 2 * 3 ^ s) ≤
-      (hammingDist (trinomialRSHadamardCode n s x) (trinomialRSHadamardCode n s y) : ℝ) := by
-  let w := 2 * 3 ^ s
-  have hw : w ≠ 0 := TrinomialField.deg_ne_zero s
-  let e : TrinomialField s × BitString w ≃ BitString (w + w) :=
-    (Equiv.prodCongr (TrinomialField.equivBits s).toEquiv (Equiv.refl _)).trans
-      (Fin.appendEquiv w w)
-  have hcode (m : BitString n) (p : TrinomialField s × BitString w) :
-      trinomialRSHadamardCode n s m (e p) =
-        hadamardCode (TrinomialField.equivBits s (triEval n s m p.1)) p.2 := by
-    rcases p with ⟨a, b⟩
-    dsimp only [trinomialRSHadamardCode, e]
-    rw [Equiv.trans_apply]
-    change TrinomialField.equivBits s
-      (triEval n s m ((TrinomialField.equivBits s).symm
-        ((Fin.appendEquiv w w).symm ((Fin.appendEquiv w w) _)).1)) ⬝ᵥ
-      ((Fin.appendEquiv w w).symm ((Fin.appendEquiv w w) _)).2 = _
-    rw [Equiv.symm_apply_apply]
-    simp only [Equiv.prodCongr_apply, Prod.map_apply, AddEquiv.toEquiv_eq_coe, AddEquiv.coe_toEquiv,
-      Equiv.refl_apply, AddEquiv.symm_apply_apply, hadamardCode_apply]
-  have hdist_eq : hammingDist (trinomialRSHadamardCode n s x) (trinomialRSHadamardCode n s y) =
-      hammingDist (Code.concat (fun a : TrinomialField s =>
-          hadamardCode (TrinomialField.equivBits s a)) (triEval n s x))
-        (Code.concat (fun a : TrinomialField s =>
-          hadamardCode (TrinomialField.equivBits s a)) (triEval n s y)) := by
-    unfold hammingDist
-    refine Finset.card_equiv e.symm fun idx => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    change trinomialRSHadamardCode n s x idx ≠ trinomialRSHadamardCode n s y idx ↔
-      hadamardCode (TrinomialField.equivBits s (triEval n s x (e.symm idx).1)) (e.symm idx).2 ≠
-        hadamardCode (TrinomialField.equivBits s (triEval n s y (e.symm idx).1)) (e.symm idx).2
-    rw [← hcode x (e.symm idx), ← hcode y (e.symm idx), e.apply_symm_apply]
-  rw [hdist_eq]
-  have hinner : ∀ a b : TrinomialField s, a ≠ b →
-      2 ^ (w - 1) ≤ hammingDist (hadamardCode (TrinomialField.equivBits s a))
-        (hadamardCode (TrinomialField.equivBits s b)) := by
-    intro a b hab
-    have hne : TrinomialField.equivBits s a ≠ TrinomialField.equivBits s b :=
-      fun h => hab ((TrinomialField.equivBits s).injective h)
-    have h2 := BitString.two_mul_hammingDist_hadamardCode hne
-    rw [Fintype.card_fin] at h2
-    have hpow : 2 ^ w = 2 * 2 ^ (w - 1) := by
-      conv_lhs => rw [show w = (w - 1) + 1 by omega, pow_succ']
-    change 2 * hammingDist _ _ = 2 ^ w at h2
-    omega
-  have hconcat := Code.mul_hammingDist_le_hammingDist_concat hinner (triEval n s x) (triEval n s y)
-  have houter : 2 ^ w - triDeg n s ≤ hammingDist (triEval n s x) (triEval n s y) := by
-    by_cases hdeg : triDeg n s ≤ 2 ^ w
-    · have heval (m : BitString n) (a : TrinomialField s) :
-          (((Polynomial.degreeLTEquiv (TrinomialField s) (triDeg n s)).symm (triChunk n s m) :
-            Polynomial (TrinomialField s))).eval a = triEval n s m a := by
-        rw [Polynomial.eval_eq_sum_degreeLTEquiv
-          ((Polynomial.degreeLTEquiv (TrinomialField s) (triDeg n s)).symm
-            (triChunk n s m)).property,
-          Subtype.coe_eta, LinearEquiv.apply_symm_apply]
-        rfl
-      have hmem (m : BitString n) :
-          triEval n s m ∈
-            Code.reedSolomon (id : TrinomialField s → TrinomialField s) (triDeg n s) := by
-        refine Code.mem_reedSolomon.mpr ?_
-        let P := (Polynomial.degreeLTEquiv (TrinomialField s) (triDeg n s)).symm (triChunk n s m)
-        exact ⟨P.val, Polynomial.mem_degreeLT.mp P.property, funext fun a => heval m a⟩
-      have hne_eval : triEval n s x ≠ triEval n s y := by
-        intro heq
-        let P := (Polynomial.degreeLTEquiv (TrinomialField s) (triDeg n s)).symm (triChunk n s x)
-        let Q := (Polynomial.degreeLTEquiv (TrinomialField s) (triDeg n s)).symm (triChunk n s y)
-        have hPQ : P.val = Q.val := by
-          refine Polynomial.eq_of_degree_sub_lt_of_eval_finset_eq Finset.univ ?_ fun a _ => ?_
-          · have hsub : (P.val - Q.val).degree < triDeg n s :=
-              Polynomial.mem_degreeLT.mp (Submodule.sub_mem _ P.property Q.property)
-            refine hsub.trans_le ?_
-            rw [Finset.card_univ, TrinomialField.card s]
-            exact_mod_cast hdeg
-          · rw [heval x a, heval y a, heq]
-        apply hxy
-        exact triChunk_injective n s
-          ((Polynomial.degreeLTEquiv (TrinomialField s) (triDeg n s)).symm.injective
-            (Subtype.ext hPQ))
-      have hmin := Code.le_minDist_reedSolomon (F := TrinomialField s) Function.injective_id
-        (triDeg n s)
-      have hdist := Nat.cast_le.mp (Code.le_minDist_iff.mp hmin _ (hmem x) _ (hmem y) hne_eval)
-      rw [TrinomialField.card s] at hdist
-      have hdist' : 2 ^ w - triDeg n s + 1 ≤ hammingDist (triEval n s x) (triEval n s y) := hdist
-      omega
-    · omega
-  have h2w : (2 : ℝ) ^ (w - 1) * 2 = (2 : ℝ) ^ w := by
-    conv_rhs => rw [show w = (w - 1) + 1 by omega, pow_succ]
-  have hsub_le : (2 : ℝ) ^ w - (triDeg n s : ℝ) ≤ ((2 ^ w - triDeg n s : ℕ) : ℝ) := by
-    rcases le_total (triDeg n s) (2 ^ w) with hle | hle
-    · rw [Nat.cast_sub hle]; push_cast; rfl
-    · rw [Nat.sub_eq_zero_of_le hle]; push_cast
-      linarith [show (2 : ℝ) ^ w ≤ (triDeg n s : ℝ) by exact_mod_cast hle]
-  calc ((1 / 2 : ℝ) - (triDeg n s : ℝ) / (2 * (2 : ℝ) ^ w)) * (2 : ℝ) ^ (w + w)
-      = (2 : ℝ) ^ (w - 1) * ((2 : ℝ) ^ w - (triDeg n s : ℝ)) := by
-        rw [pow_add]
-        have hpos : (2 : ℝ) ^ w ≠ 0 := by positivity
-        field_simp
-        nlinarith [h2w]
-    _ ≤ (2 : ℝ) ^ (w - 1) * ((2 ^ w - triDeg n s : ℕ) : ℝ) :=
-        mul_le_mul_of_nonneg_left hsub_le (by positivity)
-    _ ≤ _ := by exact_mod_cast (Nat.mul_le_mul_left _ houter).trans hconcat
+      (hammingDist (trinomialRSHadamardCode n s x) (trinomialRSHadamardCode n s y) : ℝ) :=
+  hammingDist_rsHadamardCodeOf_ge (TrinomialField.deg_ne_zero s) (TrinomialField.equivBits s) n hxy
 
 /-- Binary Johnson list-decoding bound for `trinomialRSHadamardCode`. -/
 theorem card_filter_trinomialRSHadamardCode_agree_mul_lt_one (n s : ℕ) {δ : ℝ} (hδ : 0 ≤ δ)
@@ -454,25 +297,9 @@ theorem card_filter_trinomialRSHadamardCode_agree_mul_lt_one (n s : ℕ) {δ : �
         (1 / 2 + δ) * (2 : ℝ) ^ (2 * 3 ^ s + 2 * 3 ^ s) ≤
           #{idx : BitString (2 * 3 ^ s + 2 * 3 ^ s) |
             trinomialRSHadamardCode n s x idx = recv idx}} :
-        Finset (BitString n)) : ℝ) * (2 * δ ^ 2) < 1 := by
-  let w := 2 * 3 ^ s
-  have hcard : (Fintype.card (BitString (w + w)) : ℝ) = (2 : ℝ) ^ (w + w) := by
-    simp [Fintype.card_bool, Fintype.card_fin]
-  have hcorr : ∀ x y : BitString n, x ≠ y →
-      ∑ idx : BitString (w + w),
-        signVal (trinomialRSHadamardCode n s x idx) *
-          signVal (trinomialRSHadamardCode n s y idx) ≤
-      2 * δ ^ 2 * Fintype.card (BitString (w + w)) := by
-    intro x y hxy
-    rw [BitString.sum_signVal_mul_signVal_eq_card_sub, hcard]
-    have hd := hammingDist_trinomialRSHadamardCode_ge n s hxy
-    have hmul : ((1 / 2 : ℝ) - δ ^ 2) * (2 : ℝ) ^ (w + w) ≤
-        ((1 / 2 : ℝ) - (triDeg n s : ℝ) / (2 * (2 : ℝ) ^ w)) * (2 : ℝ) ^ (w + w) :=
-      mul_le_mul_of_nonneg_right (by linarith) (by positivity)
-    linarith
-  exact Code.card_mul_two_mul_sq_lt_one (trinomialRSHadamardCode n s) recv hδ
-    (fun x _ y _ hxy => hcorr x y hxy)
-    (fun x hx => by rw [hcard]; exact (Finset.mem_filter.mp hx).2)
+        Finset (BitString n)) : ℝ) * (2 * δ ^ 2) < 1 :=
+  card_filter_rsHadamardCodeOf_agree_mul_lt_one (TrinomialField.deg_ne_zero s)
+    (TrinomialField.equivBits s) n hδ hparam recv
 
 /-! ### 3. Computable carryless-multiplication evaluator for `trinomialRSHadamardCode` -/
 
@@ -485,7 +312,8 @@ theorem card_filter_trinomialRSHadamardCode_agree_mul_lt_one (n s : ℕ) {δ : �
 @[expose] def triMulCode (s a b : ℕ) : ℕ :=
   reduceTrinomialCode s (clmul a b)
 
-/-- Computable Horner evaluation of `triEval n s x` on integer codes in `TrinomialField s`. -/
+/-- Computable Horner evaluation of `rsEvalOf (TrinomialField.equivBits s) n x` on integer codes
+in `TrinomialField s`. -/
 @[expose] def triEvalCodeAux (n s : ℕ) (x : BitString n) (a : ℕ) : ℕ → ℕ
   | 0 => 0
   | k + 1 =>
@@ -529,7 +357,8 @@ private theorem triPowCode_eq (s : ℕ) (a : TrinomialField s) :
 
 private theorem triEvalCodeAux_eq (n s : ℕ) (x : BitString n) (a : TrinomialField s) :
     ∀ k (hk : k ≤ triDeg n s),
-      (TrinomialField.equivFin s (∑ c : Fin k, triChunk n s x ⟨c.val, lt_of_lt_of_le c.isLt hk⟩ *
+      (TrinomialField.equivFin s (∑ c : Fin k,
+        rsChunkOf (TrinomialField.equivBits s) n x ⟨c.val, lt_of_lt_of_le c.isLt hk⟩ *
         a ^ c.val)).val =
         triEvalCodeAux n s x (TrinomialField.equivFin s a).val k
   | 0, _ => by
@@ -542,7 +371,7 @@ private theorem triEvalCodeAux_eq (n s : ℕ) (x : BitString n) (a : TrinomialFi
       simp only [Fin.val_castSucc, Fin.val_last]
       rw [triEvalCodeAux_eq n s x a k (Nat.le_of_succ_le hk), TrinomialField.val_equivFin_mul,
         triPowCode_eq s a k]
-      dsimp only [triEvalCodeAux, triMulCode, bitsToCode, triChunk, TrinomialField.equivFin]
+      dsimp only [triEvalCodeAux, triMulCode, bitsToCode, rsChunkOf, TrinomialField.equivFin]
       simp only [Equiv.trans_apply, AddEquiv.toEquiv_eq_coe, AddEquiv.coe_toEquiv,
         AddEquiv.apply_symm_apply]
 
@@ -557,21 +386,22 @@ theorem trinomialRSHadamardCodeFast_eq (n s : ℕ) (x : BitString n)
     simp only [a, bitsToCode, TrinomialField.equivFin, Equiv.trans_apply, AddEquiv.toEquiv_eq_coe,
       AddEquiv.coe_toEquiv, AddEquiv.apply_symm_apply]
     rfl
-  have hev : (TrinomialField.equivFin s (triEval n s x a)).val =
+  have hev : (TrinomialField.equivFin s (rsEvalOf (TrinomialField.equivBits s) n x a)).val =
       triEvalCodeAux n s x (bitsToCode p.1) (triDeg n s) := by
     rw [← ha, ← triEvalCodeAux_eq n s x a (triDeg n s) le_rfl]
     rfl
   have hbit (j : Fin w) :
       (triEvalCodeAux n s x (bitsToCode p.1) (triDeg n s)).testBit j.val =
-        TrinomialField.equivBits s (triEval n s x a) j := by
+        TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a) j := by
     rw [← hev]
     dsimp only [TrinomialField.equivFin, Equiv.trans_apply, AddEquiv.toEquiv_eq_coe,
       AddEquiv.coe_toEquiv]
-    exact BitString.testBit_equivFin (TrinomialField.equivBits s (triEval n s x a)) j
+    exact BitString.testBit_equivFin
+      (TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a)) j
   dsimp only [trinomialRSHadamardCodeFast, trinomialRSHadamardCode]
   change ((Finset.univ.filter fun j : Fin w =>
       (triEvalCodeAux n s x (bitsToCode p.1) (triDeg n s)).testBit j.val && p.2 j).card % 2 == 1) =
-    TrinomialField.equivBits s (triEval n s x a) ⬝ᵥ p.2
+    TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a) ⬝ᵥ p.2
   simp_rw [hbit]
   -- Over `Bool` (with `add = xor`, `mul = and`), `u ⬝ᵥ v` equals parity of `{j | u j && v j}`.
   have hdot (u v : BitString w) :
@@ -598,7 +428,7 @@ theorem trinomialRSHadamardCodeFast_eq (n s : ℕ) (x : BitString n)
             cases hu : u i <;> cases hv : v i <;> simp_all <;> rfl
           rw [hm0]; cases ((S.filter fun j => u j && v j).card % 2 == 1) <;> decide
     simpa only [dotProduct] using hsum Finset.univ
-  exact hdot (TrinomialField.equivBits s (triEval n s x a)) p.2
+  exact hdot (TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a)) p.2
 
 end TrinomialRSHadamard
 
