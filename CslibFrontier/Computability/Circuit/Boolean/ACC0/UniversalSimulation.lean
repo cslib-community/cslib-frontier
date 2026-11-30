@@ -95,7 +95,7 @@ private theorem toNat_opOfNat (n : ℕ) : (opOfNat n).toNat = min n 4 := by
   rcases n with _ | _ | _ | _ | n <;> simp only [opOfNat, Op.toNat] <;> omega
 
 /-- Total polynomial-time decoder for `Boolean.encOp`. -/
-private def decOp : Decoder encOp where
+def decOp : Decoder encOp where
   decode w := opOfNat w.length
   decode_enc op := by
     simp only [encOp, Function.Embedding.coeFn_mk, encUnary_apply, List.length_replicate,
@@ -110,7 +110,7 @@ private def decOp : Decoder encOp where
       simp only [encOp, Function.Embedding.coeFn_mk, toNat_opOfNat]).exists_degree
 
 /-- Total polynomial-time decoder for `(gates, outputWire)` pairs. -/
-private def decGatesOutput : Decoder (encPair (encList encGate) encNat) :=
+def decGatesOutput : Decoder (encPair (encList encGate) encNat) :=
   Decoder.pair (Decoder.list (Decoder.pair decOp (Decoder.list Decoder.nat))) Decoder.nat
 
 /-! ### The `CircuitEval` language in `P` -/
