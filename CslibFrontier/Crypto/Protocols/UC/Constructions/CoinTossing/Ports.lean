@@ -21,7 +21,7 @@ claimed).
 
 Each finite message type is mapped bijectively onto a nested combination of `Bool`, `Option`,
 `Sum`, and `Prod` words through one explicit `Equiv`, deriving its encoder by composition with the
-representation encoding and its total decoder by passing both directions to `Decoder.map`. Every
+representation encoding and its total decoder via `Decoder.mapEquiv`. Every
 sub-port uses `WordPort.party` and `WordPort.sum`, so `coinTossRealNetPort` matches the sum layout
 of `Computational.outerNetPort` and `coinTossPartyPort` exposes the decoded party index in
 polynomial time via `WordPort.computable_partyIndex`.
@@ -74,10 +74,9 @@ and `some (.coin b) ↦ [true, true, b]`. -/
   }
   WordPort.party {
     query := eqIn.toEmbedding.trans encBool
-    queryDecoder := Decoder.bool.map eqIn.symm eqIn eqIn.symm_apply_apply (fun _ => by simp)
+    queryDecoder := Decoder.bool.mapEquiv eqIn
     reply := eqOut.toEmbedding.trans (encOption encBool)
-    replyDecoder :=
-      (Decoder.option Decoder.bool).map eqOut.symm eqOut eqOut.symm_apply_apply (fun _ => by simp)
+    replyDecoder := (Decoder.option Decoder.bool).mapEquiv eqOut
   }
 
 /-- Certified binary word presentation of the pull-based `fcoin` backdoor port
@@ -109,11 +108,10 @@ and `some (.coin b) ↦ [true, true, b]`. -/
   }
   let encSt := eqSt.toEmbedding.trans (encPair encBool (encPair encBool (encOption encBool)))
   let decSt : Decoder encSt :=
-    (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool (Decoder.option Decoder.bool))).map
-      eqSt.symm eqSt eqSt.symm_apply_apply (fun _ => by simp [encSt])
+    (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool (Decoder.option Decoder.bool))).mapEquiv
+      eqSt
   { query := eqQ.toEmbedding.trans (encOption (encSum encBool encBool))
-    queryDecoder := (Decoder.option (Decoder.sum Decoder.bool Decoder.bool)).map
-      eqQ.symm eqQ eqQ.symm_apply_apply (fun _ => by simp)
+    queryDecoder := (Decoder.option (Decoder.sum Decoder.bool Decoder.bool)).mapEquiv eqQ
     reply := encOption encSt
     replyDecoder := Decoder.option decSt }
 
@@ -159,11 +157,9 @@ backdoor ports. Every encoded reply has length at most `6` bits. -/
   }
   let rawPort : WordPort CoinTossNetQ CoinTossNetR := {
     query := eqRawQ.toEmbedding.trans (encOption (encSum encBool encBool))
-    queryDecoder := (Decoder.option (Decoder.sum Decoder.bool Decoder.bool)).map
-      eqRawQ.symm eqRawQ eqRawQ.symm_apply_apply (fun _ => by simp)
+    queryDecoder := (Decoder.option (Decoder.sum Decoder.bool Decoder.bool)).mapEquiv eqRawQ
     reply := eqRawR.toEmbedding.trans (encOption (encOption encBool))
-    replyDecoder := (Decoder.option (Decoder.option Decoder.bool)).map
-      eqRawR.symm eqRawR eqRawR.symm_apply_apply (fun _ => by simp)
+    replyDecoder := (Decoder.option (Decoder.option Decoder.bool)).mapEquiv eqRawR
   }
   let eqComIn : CommitmentInput ≃ Bool ⊕ Bool := {
     toFun := fun
@@ -188,14 +184,11 @@ backdoor ports. Every encoded reply has length at most `6` bits. -/
     right_inv := by rintro (_ | _) <;> rfl
   }
   let encComOut := eqComOut.toEmbedding.trans (encOption encBool)
-  let decComOut : Decoder encComOut :=
-    (Decoder.option Decoder.bool).map eqComOut.symm eqComOut eqComOut.symm_apply_apply
-      (fun _ => by simp [encComOut])
+  let decComOut : Decoder encComOut := (Decoder.option Decoder.bool).mapEquiv eqComOut
   let comPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
     WordPort.party {
       query := eqComIn.toEmbedding.trans (encSum encBool encBool)
-      queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).map
-        eqComIn.symm eqComIn eqComIn.symm_apply_apply (fun _ => by simp)
+      queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).mapEquiv eqComIn
       reply := encComOut
       replyDecoder := decComOut
     }
@@ -213,8 +206,7 @@ backdoor ports. Every encoded reply has length at most `6` bits. -/
   }
   let comBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) := {
     query := eqComBack.toEmbedding.trans (encOption encBool)
-    queryDecoder := (Decoder.option Decoder.bool).map
-      eqComBack.symm eqComBack eqComBack.symm_apply_apply (fun _ => by simp)
+    queryDecoder := (Decoder.option Decoder.bool).mapEquiv eqComBack
     reply := encOption encComOut
     replyDecoder := Decoder.option decComOut
   }

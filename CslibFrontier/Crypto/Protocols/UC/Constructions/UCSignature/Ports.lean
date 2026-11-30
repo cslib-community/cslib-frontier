@@ -151,12 +151,10 @@ def sigIOPort : WordPort SigInput SigOutput where
     (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits
       (Decoder.sum Decoder.unit (Decoder.sum
         (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits))
-        Decoder.unit))))).map sigInputEquiv.symm sigInputEquiv sigInputEquiv.symm_apply_apply
-      (fun _ => by simp)
+        Decoder.unit))))).mapEquiv sigInputEquiv
   reply := sigOutputEquiv.toEmbedding.trans (encSum encBits (encSum encBits encBool))
   replyDecoder :=
-    (Decoder.sum Decoder.bits (Decoder.sum Decoder.bits Decoder.bool)).map
-      sigOutputEquiv.symm sigOutputEquiv sigOutputEquiv.symm_apply_apply (fun _ => by simp)
+    (Decoder.sum Decoder.bits (Decoder.sum Decoder.bits Decoder.bool)).mapEquiv sigOutputEquiv
 
 /-- The word port of the party interface for the signer `0` and the verifier `1`: an input with
 the index of its party, and an optional output. -/
@@ -167,8 +165,7 @@ the reply `()`. -/
 def sigTickPort : WordPort SigNetQ Unit where
   query := sigNetQEquiv.toEmbedding.trans (encSum encUnit (encSum encUnit encUnit))
   queryDecoder :=
-    (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit Decoder.unit)).map
-      sigNetQEquiv.symm sigNetQEquiv sigNetQEquiv.symm_apply_apply (fun _ => by simp)
+    (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit Decoder.unit)).mapEquiv sigNetQEquiv
   reply := encUnit
   replyDecoder := Decoder.unit
 
@@ -184,8 +181,7 @@ def sigBackPort : WordPort SigBackQ SigBackR where
     (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
   queryDecoder :=
     (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit
-      (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit Decoder.bool))))).map
-      sigBackQEquiv.symm sigBackQEquiv sigBackQEquiv.symm_apply_apply (fun _ => by simp)
+      (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit Decoder.bool))))).mapEquiv sigBackQEquiv
   reply := sigBackREquiv.toEmbedding.trans
     (encSum encBool (encSum (encOption encBits)
       (encSum (encOption (encPair encBits (encPair encBits encBits))) encUnit)))
@@ -193,8 +189,7 @@ def sigBackPort : WordPort SigBackQ SigBackR where
     (Decoder.sum Decoder.bool (Decoder.sum (Decoder.option Decoder.bits)
       (Decoder.sum (Decoder.option
         (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)))
-        Decoder.unit))).map
-      sigBackREquiv.symm sigBackREquiv sigBackREquiv.symm_apply_apply (fun _ => by simp)
+        Decoder.unit))).mapEquiv sigBackREquiv
 
 /-- The word port of the network port of `fsig` behind static-corruption routing: an input of a
 corrupted party or a backdoor query. -/
