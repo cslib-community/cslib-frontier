@@ -105,7 +105,6 @@ import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Sound
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
 import CslibFrontier.Computability.Complexity.ProofSystem
-import CslibFrontier.Computability.Circuit.Arithmetic.BitBlast
 import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.UpperBound
@@ -121,9 +120,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Sparse
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseOrbit
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Computability.Circuit.Boolean.ArithmeticRing
-import CslibFrontier.Computability.Circuit.Boolean.Arithmetic
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched
-import CslibFrontier.Computability.Circuit.Boolean.BitBlastCompiler
 import CslibFrontier.Computability.Circuit.Boolean.FiniteSimulation
 import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.AgreementLimit
@@ -384,8 +381,6 @@ import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.StableSet
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TSP
 import CslibFrontier.DataStructure.BTree.Comparisons.LowerBound
 import CslibFrontier.DataStructure.Dictionary.UniformProbing
-import CslibFrontier.DataStructure.NearNeighbor.Angular
-import CslibFrontier.DataStructure.NearNeighbor.PStable
 import CslibFrontier.DataStructure.Paging.Marking
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Sturm
@@ -1536,23 +1531,6 @@ register_result "adjacent-pair-block-bounds" where
     adjacent true bits: sensitivity is at most max(3k, M) for k blocks of at most M bits, and \
     the sum over blocks of half their sizes (rounded down) is at most the block sensitivity."
 
-register_result "boolean-two-element-arithmetic-simulation" where
-  title := "Boolean and two-element arithmetic circuits have linearly related sizes"
-  topic := "circuit complexity"
-  sources := [
-    { paper := AroraBarak07, theorem := "Chapter 14, Exercise 1 (two-element case)",
-      locator := "Web draft 2007-01-08, printed p. 265; PDF p. 281" }
-  ]
-  theorems := [
-    Cslib.Circuits.Boolean.exists_arithmetic_simulation,
-    Cslib.Circuits.Boolean.exists_boolean_simulation
-  ]
-  scope := "Bool's Boolean ring, with XOR addition and AND multiplication. All outputs and \
-    all inputs are preserved; arithmetic simulates De Morgan circuits with size factor 3, \
-    and De Morgan circuits simulate arithmetic with factor 4. Constants count as gates; \
-    input/output wires are free. Nonuniform existence, not compiler runtime or formal \
-    polynomial equality. This does not complete the arbitrary fixed finite-field exercise."
-
 register_result "von-neumann-fair-bit-extraction" where
   title := "Von Neumann extraction: an exact fair bit from a biased coin"
   topic := "randomized complexity"
@@ -1744,34 +1722,6 @@ register_result "boolean-ring-arithmetic-simulation" where
     The zero/one representation is injective for nontrivial rings. No arbitrary ring-input \
     agreement, reverse simulation, formal polynomial identity or compiler-runtime claim."
 
-register_result "arithmetic-bit-synthesis-injective-encoding" where
-  title := "Arithmetic bit-synthesis with injective fixed-width encodings"
-  topic := "circuit complexity"
-  sources := [
-    { paper := AroraBarak07, theorem := "Chapter 14, Exercise 1 (synthesis-direction milestone)",
-      locator := "Web draft 2007-01-08, printed p. 265; PDF p. 281" }
-  ]
-  theorems := [Cslib.Circuits.Synthesis.bitBlast_arithmetic]
-  scope := "Arithmetic circuits on a semiring with supplied w-bit encoding and total decoder \
-    satisfying a left-inverse law. Given already-available encoded input functions, all output \
-    bits cost at most size * bitBlastCost w additional De Morgan gates. The encoding need not \
-    be surjective, admitting odd fields. No free-input compiler, reverse simulation, encoding \
-    construction or runtime claim; the full finite-field exercise remains open."
-
-register_result "encoded-circuit-boolean-simulation" where
-  title := "Boolean circuits for left-invertibly encoded bounded-arity computations"
-  topic := "circuit complexity"
-  sources := [
-    { paper := AroraBarak07, theorem := "Chapter 14, Exercise 1 (forward circuit milestone)",
-      locator := "Web draft 2007-01-08, printed p. 265; PDF p. 281" }
-  ]
-  theorems := [Cslib.Circuits.Circuit.exists_encoded_boolean]
-  scope := "Any interpreted circuit of arity at most two, with a supplied w-bit encoding and \
-    decoder left inverse, has a Boolean circuit on N*w free inputs with M*w outputs, costing \
-    at most size * bitBlastCost w gates. Correctness holds on valid encoded inputs, packed \
-    wire-major by blocksEquiv.symm. Constants count as gates and wiring is free. No encoding \
-    construction, reverse general-field simulation or compiler-runtime claim."
-
 register_result "exact-advice-strict-hierarchy" where
   title := "Strict exact-advice hierarchy"
   topic := "complexity theory"
@@ -1817,10 +1767,12 @@ register_result "finite-carrier-boolean-simulation" where
   theorems := [Cslib.Circuits.Circuit.exists_finite_boolean]
   scope := "Any arity-at-most-two interpreted circuit over finite nonempty F is simulated \
     on valid encoded inputs by a Boolean circuit with all outputs and at most \
-    size * bitBlastCost (Nat.clog 2 (Fintype.card F)) gates. The fixed encoding \
-    fintypeEncoding uses a finite enumeration and least-significant-bit-first indexBits. \
-    Constants count; wiring is free. No supplied encoding hypothesis, reverse simulation, \
-    formal polynomial identity or uniform runtime claim; the enumeration is noncomputable."
+    size * bitBlastCost (Nat.clog 2 (Fintype.card F)) gates: a constant per gate for a fixed \
+    finite carrier F (Θ(|F|² log² |F|) in carrier size via fintypeEncoding, rather than \
+    poly(log |F|) finite-field arithmetic). The fixed encoding fintypeEncoding uses a finite \
+    enumeration and least-significant-bit-first indexBits. Constants count; wiring is free. \
+    No supplied encoding hypothesis, reverse simulation, formal polynomial identity or \
+    uniform runtime claim; the enumeration is noncomputable."
 
 register_result "exact-advice-length-comparison-qualification" where
   title := "Unbounded nonnegative gaps do not imply exact-advice containment"
@@ -5329,23 +5281,6 @@ register_result "simhash" where
     Proves exact collision probability `1 - angle u v / pi` on nonzero vectors, cosine-similarity \
     sensitivity on unit vectors, and Charikar's triangle inequality for measurable collision laws."
 
-register_result "angular-near-neighbor" where
-  title := "Approximate near neighbours in angular distance via SimHash"
-  topic := "algorithms"
-  sources := [
-    { paper := Charikar2002, theorem := unverified, locator := unverified },
-    { paper := IndykMotwani1998, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.DataStructure.NearNeighbor.rho_simHash_le,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_simHash_eq_none_le
-  ]
-  scope := "Static `(c, theta)`-approximate near-neighbour query bound over `Measure.pi` tables of \
-    `k = numHashes` AND-composed SimHash bits (`L = numTables`, stopping rule `T = 3 * L`). \
-    Proves exponent `rho <= 1 / c` and failure probability at most `exp (-1) + 1 / 3` whenever \
-    `0 < theta`, `1 < c`, and `c * theta < pi`. Probabilistic query failure only; word-RAM hash \
-    buckets, seed storage, dynamic updates, and query runtime are not formalized."
-
 register_result "p-stable-lsh" where
   title := "p-stable LSH collision probabilities for p = 1 and p = 2"
   topic := "algorithms"
@@ -5364,25 +5299,6 @@ register_result "p-stable-lsh" where
     Cauchy) collision formulas including Datar et al.'s integral representation and closed \
     forms, strict positivity, and strict monotonicity. General `p` in `(0, 2) \\ {1, 2}` is \
     not formalized."
-
-register_result "p-stable-near-neighbor" where
-  title := "Approximate near neighbours in l_2 and l_1 via p-stable LSH"
-  topic := "algorithms"
-  sources := [
-    { paper := DatarImmorlicaIndykMirrokni2004, theorem := unverified, locator := unverified },
-    { paper := HarPeledIndykMotwani2012, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.DataStructure.NearNeighbor.rho_p2Stable_lt_one,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_p2Stable_eq_none_le,
-    Cslib.DataStructure.NearNeighbor.rho_p1Stable_lt_one,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_p1Stable_eq_none_le
-  ]
-  scope := "Static `(c, d)`-approximate near-neighbour guarantees over `Measure.pi` AND tables \
-    for Euclidean distance (`p = 2`, `stdGaussian E`) and `l_1` distance (`p = 1`, product \
-    `cauchyMeasure 0 1`), proving sublinear `rho < 1` and query failure at most `exp (-1) + 1 / 3` \
-    when `0 < w`, `0 < d`, and `1 < c`. Probabilistic query failure only; word-RAM hash buckets, \
-    seed storage, dynamic updates, and query runtime are not formalized."
 
 register_result "goemans-williamson-max2sat" where
   title := "Goemans–Williamson α-approximation rounding for MAX-2SAT (α > 0.87856)"
@@ -12866,11 +12782,43 @@ register_result "mpda-hole-bounded-emptiness" where
     printed-start variant answers true and repaired Algorithm 1 false. There the initial state \
     has no push and no pop, so the variant only opens empty holes there, and the well-nested \
     acceptance check of line 3 cannot pass the crossing pushes and pops. Theorem 1 states \
-    termination and correctness; the complexity bound given in the paragraph after it is \
-    not formalized, and witness generation is the entry mpda-hole-bounded-witness. Source \
+    termination and correctness; the list count behind the complexity bound given in the \
+    paragraph after it is the entry mpda-hole-bounded-emptiness-search-size, and witness \
+    generation is the entry mpda-hole-bounded-witness. Source \
     check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6748 at 884b0de71e, \
     against arXiv:2002.05950v2, printed pp. 5, 8, 10 and 22-23: \
     https://github.com/cslib-community/cslib-frontier/pull/6748#pullrequestreview-5998692474."
+
+register_result "mpda-hole-bounded-emptiness-search-size" where
+  title := "The emptiness search for K-hole-bounded MPDAs visits at most |S|^(2K+3) n^(K+1) lists"
+  topic := "automata theory"
+  sources := [
+    { paper := AkshayGastinKrishnaRoychowdhury2020,
+      theorem := "Complexity of the Algorithm (paragraph after Theorem 1, unnumbered)",
+      locator := "arXiv:2002.05950v2, Section 3, paragraph \"Complexity of the Algorithm\", \
+        printed p. 10" }
+  ]
+  theorems := [Cslib.Automata.MPDA.card_explore_le]
+  scope := "For every MPDA with n stacks and finitely many control states S, input letters and \
+    stack symbols, with decidable transitions, every K, and every set of initial lists without \
+    holes, provided 2 <= n |S|^2: the worklist loop of repaired Algorithm 1 (the \
+    mpda-hole-bounded-emptiness entry), run with its fuel, returns at most |S|^(2K+3) n^(K+1) \
+    lists, matching the list count in the complexity paragraph after Theorem 1. Whenever \
+    n |S|^2 >= 2, the number of lists with at most K holes is |S| (1 + m + ... + m^K) with \
+    m = n |S|^2, which is strictly less than |S| m^(K+1) = |S|^(2K+3) n^(K+1), so the printed \
+    bound holds for all lists with at most K holes (not only those with exactly K). The excluded \
+    range n |S|^2 <= 1 is the only degenerate range where the printed count can fail: for \
+    n = |S| = 1 and K >= 1 there are K + 1 lists with at most K holes against the printed bound \
+    |S|^(2K+3) n^(K+1) = 1, and for n = 0, |S| >= 1, and nonempty init the printed bound is 0 \
+    (it still holds when n = |S| = 1, K = 0 or |S| = 0). Running time is \
+    not formalized: there is no cost model for the search, so the source's bound \
+    O(|S|^(2K+3) n^(K+1) + |S|^5 + |S|^3 |Delta|), and the costs of Floyd-Warshall and of \
+    computing WR, AHS and HS that it adds up, are not stated. Source check: outside-fleet agent \
+    review (reviewer-codex-edemaine) on PR #7452 at e85698d755, against arXiv:2002.05950v2, \
+    printed pp. 8-10: \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#pullrequestreview-6106235575 \
+    (also checked by reviewer-jetski-14f0-7452 at \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#issuecomment-7267310782)."
 
 register_result "mpda-hole-bounded-witness" where
   title := "Generating a K-hole-bounded accepting run of an MPDA from the emptiness search"
