@@ -809,7 +809,7 @@ private def batchRatBitWords (encB : β ↪ List Bool) (qs : List β) (K : ℕ) 
   qs.flatMap fun b ↦ ratBitWords encB b K
 
 private def decodeRatBatch (count K : ℕ) (bits : List Bool) : List ℚ :=
-  (List.range count).map fun j ↦ decodeRat (unframe ((bits.drop (j * K)).take K))
+  (List.range count).map fun j ↦ decodeRat (undelimit ((bits.drop (j * K)).take K))
 
 private theorem map_range_getD_eq_append (u : List Bool) {K : ℕ} (hu : u.length ≤ K) :
     ((List.range K).map fun i ↦ u.getD i false) = u ++ List.replicate (K - u.length) false := by
@@ -856,7 +856,7 @@ theorem polyTimeOracleProgram_of_batchRat
       (snd _ _).comp ((fst _ _).comp (fst _ _))
     exact mapWithInput (by fun_prop) <|
       computableInPolyTime_decodeRat.comp <|
-        ComputableInPolyTime.unframe.comp <|
+        ComputableInPolyTime.undelimit.comp <|
           bitsTakeWithInput
             (bitsDropWithInput ((snd _ _).comp (fst _ _))
               (unary_mul.comp ((snd _ _).prod hk))) hk
@@ -902,7 +902,7 @@ theorem polyTimeOracleProgram_of_batchRat
         (fun b ↦ (List.range (bound a)).map fun i ↦ (frame (encRat (g b))).getD i false)
         (bound a) (fun _ _ ↦ by simp) hj]
       rw [map_range_getD_eq_append _ (hsize a _ (List.getElem_mem hj)),
-        unframe_frame_append, decodeRat_encRat]
+        undelimit_delimit_append, decodeRat_encRat]
     change combine (a, decodeRatBatch (queries a).length (bound a) _) = f a
     rw [hbatch_map, hdec_eq, hspec a]
 
