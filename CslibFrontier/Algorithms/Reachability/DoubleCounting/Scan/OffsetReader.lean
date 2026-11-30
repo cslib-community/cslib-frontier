@@ -113,20 +113,20 @@ theorem halted_loaded_iff (r : Request) (s : Context) (h : load r = some s)
 missing bits remain rejection, without wrapping a rank into `Fin`. -/
 theorem result_loaded (r : Request) (s : Context) (h : load r = some s) (w : List Bool) :
     result (callee.runFrom w s r.parameters.dimension.size).inner =
-      (Cslib.DoubleCounting.Scan.Binary.decodeVertex (N := r.parameters.dimension)
+      (Cslib.BitString.decodeFinWord (N := r.parameters.dimension)
         ((w.drop r.offset).take r.parameters.dimension.size)).map Fin.val := by
   rw [runFrom_loaded r s h]
-  exact result_eq_decodeVertex r.parameters.dimension (w.drop r.offset)
+  exact result_eq_decodeFinWord r.parameters.dimension (w.drop r.offset)
 
 /-- The untouched suffix begins at offset plus measured width. This is exactly the existing
 prefix decoder's suffix, including when decoding fails. No suffix is stored in the callee. -/
 theorem suffix_loaded (r : Request) (s : Context) (h : load r = some s) (w : List Bool) :
     (result (callee.runFrom w s r.parameters.dimension.size).inner).map
       (fun n => (n, w.drop (r.offset + r.parameters.dimension.size))) =
-    (Cslib.DoubleCounting.Scan.Binary.readVertex (N := r.parameters.dimension)
+    (Cslib.BitString.readFinWord (N := r.parameters.dimension)
       (w.drop r.offset)).map (fun p => (p.1.val, p.2)) := by
   rw [result_loaded r s h]
-  simp only [Cslib.DoubleCounting.Scan.Binary.readVertex, Option.map_map, List.drop_drop]
+  simp only [Cslib.BitString.readFinWord, Option.map_map, List.drop_drop]
   rfl
 
 /-- All clocks charge the binary offset and retained parameters, even after halting. -/
@@ -151,7 +151,9 @@ theorem load_inSpace : ComputableInSpace load encRequest (encOption encContext)
   have ho := encRequest_offset_budget (fst encRequest encState)
   have hs := snd encRequest encState
   have hsome := budget_optionSome (QueryMachine.encLocated_mk_budget State encState ho hs)
-  have hnone := budget_const (encIn := encRequest) (encB := encOption encContext) none (.refl _)
+  have hnone :=
+    budget_const (Bs := fun a => (encRequest a).length) (encIn := encRequest)
+      (encB := encOption encContext) none
   exact (budget_comp_linear (optionElimSnd hnone hsome) (budget_prod hid hp)).of_enc_eq
     fun r => by cases hp : prepare r.parameters <;> simp [load, hp]
 
