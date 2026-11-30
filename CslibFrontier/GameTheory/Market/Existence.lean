@@ -15,7 +15,6 @@ public import Mathlib.Analysis.Convex.Quasiconvex
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Topology.Algebra.Order.Field
@@ -25,19 +24,27 @@ import Mathlib.Topology.MetricSpace.Pseudo.Pi
 /-!
 # Existence of competitive equilibria in exchange economies
 
-This module proves special cases of **Arrow–Debreu competitive equilibrium existence** for finite
-pure-exchange economies `ExchangeMarket I G` ([ArrowDebreu1954], §1.5.1 Theorem I, with
-Conditions 1–4 in §1), specializing the Arrow–Debreu framework to:
+This module proves **pure-exchange variants of Arrow–Debreu competitive equilibrium existence**
+for finite exchange economies `ExchangeMarket I G` ([ArrowDebreu1954], §§1.3–1.5, Theorem I in
+§1.5.1), highlighting both the exact alignments and the points where the Lean hypotheses differ from
+[ArrowDebreu1954]:
 
-1. the nonnegative consumption domain `ℝ_+^G = {b : G → ℝ | ∀ g, 0 ≤ b g}` (closed, convex, and
-   bounded below by `0`),
-2. pure exchange with no production sector,
-3. strictly positive endowments `∀ i g, 0 < E.endowment i g` (interior to `ℝ_+^G`, ensuring positive
-   income everywhere on the unit price simplex `{p | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}`),
-4. continuous utilities on `ℝ_+^G`, local nonsatiation (`IsLocallyNonsatiated`), and convex
-   preferences (`HasConvexPreferences`, or strict quasiconcavity on `ℝ_+^G`),
-5. free-disposal market clearing (`∀ g, E.excessDemand x g ≤ 0`) with complementary slackness
-   (`∀ g, p g * E.excessDemand x g = 0`).
+1. **Consumption domain (`ℝ_+^G`):** fixed to `{b : G → ℝ | ∀ g, 0 ≤ b g}` (closed, convex, and
+   bounded below by `0`), with no production sector.
+2. **Endowments:** strictly positive (`∀ i g, 0 < E.endowment i g`), placing endowments in the
+   interior of `ℝ_+^G` and guaranteeing positive income on `priceSimplex G`.
+3. **Preference convexity vs. Assumption III.c (§1.3.1, p. 269):** `HasConvexPreferences` requires
+   convex strictly-preferred upper contour sets (yielding weak quasiconcavity `QuasiconcaveOn`),
+   which [ArrowDebreu1954], §1.3.1 (p. 269) notes is strictly weaker than Assumption III.c's strict
+   improvement when endpoint utilities differ; the corollary
+   `ExchangeMarket.exists_isCompetitiveEquilibrium_of_strictQuasiconcaveOn` assumes strict
+   quasiconcavity, which implies Assumption III.c.
+4. **Nonsatiation vs. Assumption III.b:** Lean states local nonsatiation (`IsLocallyNonsatiated`)
+   directly, whereas Arrow–Debreu Assumption III.b states global nonsaturation.
+5. **Prices and clearing (§1.4, Conditions 3–4):** prices lie in `priceSimplex G` (`p ≥ 0`,
+   `∑ g, p g = 1`) and market clearing allows free disposal (`∀ g, E.excessDemand x g ≤ 0`) with
+   complementary slackness (`∀ g, p g * E.excessDemand x g = 0`), matching Conditions 3 and 4 in
+   [ArrowDebreu1954], §1.4.
 
 The proofs route through McKenzie's bounded-box truncation `Set.Icc (0 : G → ℝ) (fun _ => B)`,
 Berge's maximum theorem (`Cslib.Berge`), and the Lean Gale–Nikaido–Debreu variants in
@@ -57,20 +64,20 @@ Berge's maximum theorem (`Cslib.Berge`), and the Lean Gale–Nikaido–Debreu va
 * `Cslib.GameTheory.Market.mem_demandSet_of_mem_truncatedDemand`: McKenzie truncation removal when
   clearing bundles lie strictly inside `Set.Icc (0 : G → ℝ) (fun _ => B)` under positive income,
   continuous utilities, convex preferences, and local nonsatiation.
-* `Cslib.GameTheory.Market.ExchangeMarket.exists_isCompetitiveEquilibrium`: competitive equilibrium
-  existence for `ExchangeMarket I G` (`∀ i g, 0 < E.endowment i g`, continuous utility on `ℝ_+^G`,
-  `HasConvexPreferences`, `IsLocallyNonsatiated`) with simplex prices
-  `{p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}`.
+* `Cslib.GameTheory.Market.ExchangeMarket.exists_isCompetitiveEquilibrium`: pure-exchange
+  Arrow–Debreu variant (`∀ i g, 0 < E.endowment i g`, continuous utility on `ℝ_+^G`,
+  `HasConvexPreferences`, `IsLocallyNonsatiated`) yielding `p ∈ priceSimplex G` and
+  `E.IsCompetitiveEquilibrium x p`.
 * `Cslib.GameTheory.Market.ExchangeMarket.exists_isCompetitiveEquilibrium_of_strictQuasiconcaveOn`:
-  single-valued continuous-demand specialization under strict quasiconcavity on `ℝ_+^G`, routed
-  through `Cslib.Berge.exists_unique_continuousOn_argmaxSet` and
+  single-valued continuous-demand corollary under strict quasiconcavity on `ℝ_+^G` (which implies
+  [ArrowDebreu1954] Assumption III.c), routed through
+  `Cslib.Berge.exists_unique_continuousOn_argmaxSet` and
   `exists_excessDemand_le_zero_of_continuousOn`.
 
 ## References
 
 * [K. J. Arrow and G. Debreu,
-  *Existence of an Equilibrium for a Competitive Economy*][ArrowDebreu1954], §1.5.1, Conditions 1–4
-  in §1
+  *Existence of an Equilibrium for a Competitive Economy*][ArrowDebreu1954], §§1.3–1.5
 * [D. Gale, *The Law of Supply and Demand*][Gale1955] (primary source mapping unverified)
 * [H. Nikaido, *On the Classical Multilateral Exchange Problem*][Nikaido1956]
   (primary source mapping unverified)
@@ -108,16 +115,6 @@ section TruncatedMarket
 
 variable {I G : Type*} [Fintype G]
 
-private lemma isClosed_simplex :
-    IsClosed {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1} := by
-  have hEq : {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1} =
-      Set.range (fun t : Convexity.StdSimplex ℝ G => (t.weights : G → ℝ)) := by
-    rw [Convexity.StdSimplex.range_toFun_comp_weights]
-    ext p
-    simp
-  rw [hEq]
-  exact (Convexity.StdSimplex.isClosedEmbedding_toFun_comp_weights ℝ G).isClosed_range
-
 /-- The truncated budget set of trader `i` at prices `p` inside `Set.Icc (0 : G → ℝ) (fun _ => B)`.
 -/
 @[expose] def truncatedBudget (E : ExchangeMarket I G) (B : ℝ) (p : G → ℝ) (i : I) :
@@ -130,8 +127,7 @@ private lemma continuous_income (E : ExchangeMarket I G) (i : I) :
   exact continuous_expenditure_left (E.endowment i)
 
 private lemma income_pos_of_endowment_pos (E : ExchangeMarket I G)
-    (hend : ∀ i g, 0 < E.endowment i g) {p : G → ℝ}
-    (hp : p ∈ {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}) (i : I) :
+    (hend : ∀ i g, 0 < E.endowment i g) {p : G → ℝ} (hp : p ∈ priceSimplex G) (i : I) :
     0 < E.income p i := by
   have hex : ∃ g : G, 0 < p g := by
     by_contra! hall
@@ -170,29 +166,24 @@ private lemma truncatedBudget_convex (E : ExchangeMarket I G) (B : ℝ) (p : G �
     _ = E.income p i := by rw [← add_mul, hab, one_mul]
 
 private lemma truncatedBudget_uhc (E : ExchangeMarket I G) (B : ℝ) (i : I) :
-    UpperHemicontinuousOn (fun p => truncatedBudget E B p i)
-      {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1} := by
+    UpperHemicontinuousOn (fun p => truncatedBudget E B p i) (priceSimplex G) := by
   refine Cslib.Berge.upperHemicontinuousOn_of_isClosed_graph
     isCompact_Icc.isSeqCompact (fun _ _ _ hx => hx.1) ?_
   have hEq :
-      {pq : (G → ℝ) × (G → ℝ) |
-          pq.1 ∈ {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1} ∧
-            pq.2 ∈ truncatedBudget E B pq.1 i} =
-      {pq | pq.1 ∈ {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}} ∩
-      {pq | pq.2 ∈ Icc (0 : G → ℝ) (fun _ => B)} ∩
+      {pq : (G → ℝ) × (G → ℝ) | pq.1 ∈ priceSimplex G ∧ pq.2 ∈ truncatedBudget E B pq.1 i} =
+      {pq | pq.1 ∈ priceSimplex G} ∩ {pq | pq.2 ∈ Icc (0 : G → ℝ) (fun _ => B)} ∩
       {pq | expenditure pq.1 pq.2 ≤ E.income pq.1 i} := by
     ext ⟨p, x⟩
     simp [truncatedBudget]
     tauto
   rw [hEq]
-  refine ((isClosed_simplex.preimage continuous_fst).inter
+  refine (((isCompact_priceSimplex G).isClosed.preimage continuous_fst).inter
     (isCompact_Icc.isClosed.preimage continuous_snd)).inter ?_
   exact isClosed_le continuous_expenditure ((continuous_income E i).comp continuous_fst)
 
 private lemma truncatedBudget_lhc (E : ExchangeMarket I G)
     (hend : ∀ i g, 0 < E.endowment i g) (B : ℝ) (i : I) :
-    LowerHemicontinuousOn (fun p => truncatedBudget E B p i)
-      {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1} := by
+    LowerHemicontinuousOn (fun p => truncatedBudget E B p i) (priceSimplex G) := by
   rw [lowerHemicontinuousOn_iff]
   intro p₀ hp₀
   rw [lowerHemicontinuousWithinAt_iff]
@@ -235,8 +226,7 @@ private lemma truncatedBudget_lhc (E : ExchangeMarket I G)
       simp [sub_pos]
     rw [hEq]
     exact isOpen_Ioi.preimage hcont_slack
-  have hp_ev : ∀ᶠ p in 𝓝[{p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}] p₀,
-      expenditure p y < E.income p i :=
+  have hp_ev : ∀ᶠ p in 𝓝[priceSimplex G] p₀, expenditure p y < E.income p i :=
     nhdsWithin_le_nhds (h_open_p.mem_nhds hy_strict)
   filter_upwards [hp_ev] with p hp_lt
   exact ⟨y, ⟨hy_box, hp_lt.le⟩, hyU⟩
@@ -247,39 +237,52 @@ private lemma truncatedBudget_lhc (E : ExchangeMarket I G)
     (p : G → ℝ) : Set (G → ℝ) :=
   Cslib.Berge.argmaxSet (fun q => truncatedBudget E B q i) (fun _ => E.utility i) p
 
+private lemma mem_Icc_of_mem_truncatedDemand {E : ExchangeMarket I G} {B : ℝ} {i : I}
+    {p x : G → ℝ} (hx : x ∈ truncatedDemand E B i p) :
+    x ∈ Icc (0 : G → ℝ) (fun _ => B) :=
+  let ⟨hx_box, _⟩ := hx.1
+  hx_box
+
+private lemma isBudgetFeasible_of_mem_truncatedDemand {E : ExchangeMarket I G} {B : ℝ} {i : I}
+    {p x : G → ℝ} (hx : x ∈ truncatedDemand E B i p) :
+    E.IsBudgetFeasible p i x :=
+  let ⟨⟨hx_nn, _⟩, hx_exp⟩ := hx.1
+  ⟨hx_nn, hx_exp⟩
+
 private lemma truncatedDemand_nonempty (E : ExchangeMarket I G) {B : ℝ} (hB : 0 ≤ B) (i : I)
     (hcont : ContinuousOn (E.utility i) {x | ∀ g, 0 ≤ x g})
     {p : G → ℝ} (hp : ∀ g, 0 ≤ p g) :
     (truncatedDemand E B i p).Nonempty :=
   Cslib.Berge.argmaxSet_nonempty (truncatedBudget_nonempty E hB hp i)
     (truncatedBudget_isCompact E B p i)
-    (hcont.mono fun _ hx => hx.1.1)
+    (hcont.mono fun _ ⟨⟨hx_nn, _⟩, _⟩ => hx_nn)
 
 private lemma truncatedDemand_isCompact (E : ExchangeMarket I G) (B : ℝ) (i : I)
     (hcont : ContinuousOn (E.utility i) {x | ∀ g, 0 ≤ x g}) (p : G → ℝ) :
     IsCompact (truncatedDemand E B i p) :=
   Cslib.Berge.argmaxSet_isCompact (truncatedBudget_isCompact E B p i)
-    (hcont.mono fun _ hx => hx.1.1)
+    (hcont.mono fun _ ⟨⟨hx_nn, _⟩, _⟩ => hx_nn)
 
 private lemma truncatedDemand_convex (E : ExchangeMarket I G) (B : ℝ) (i : I)
     (hconv : HasConvexPreferences (E.utility i)) (p : G → ℝ) :
     Convex ℝ (truncatedDemand E B i p) := by
   refine Cslib.Berge.convex_argmaxSet (truncatedBudget_convex E B p i) ?_
-  intro c x hx y hy a b ha hb hab
-  exact ⟨truncatedBudget_convex E B p i hx.1 hy.1 ha hb hab,
-    (hconv.quasiconcaveOn c ⟨hx.1.1.1, hx.2⟩ ⟨hy.1.1.1, hy.2⟩ ha hb hab).2⟩
+  rintro c x ⟨hx_bud, hx_u⟩ y ⟨hy_bud, hy_u⟩ a b ha hb hab
+  have ⟨⟨hx_nn, _⟩, _⟩ := hx_bud
+  have ⟨⟨hy_nn, _⟩, _⟩ := hy_bud
+  exact ⟨truncatedBudget_convex E B p i hx_bud hy_bud ha hb hab,
+    (hconv.quasiconcaveOn c ⟨hx_nn, hx_u⟩ ⟨hy_nn, hy_u⟩ ha hb hab).2⟩
 
 private lemma truncatedDemand_uhc (E : ExchangeMarket I G)
     (hend : ∀ i g, 0 < E.endowment i g) {B : ℝ} (hB : 0 ≤ B)
     (hcont : ∀ i, ContinuousOn (E.utility i) {x | ∀ g, 0 ≤ x g}) (i : I) :
-    UpperHemicontinuousOn (truncatedDemand E B i)
-      {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1} := by
+    UpperHemicontinuousOn (truncatedDemand E B i) (priceSimplex G) := by
   refine Cslib.Berge.upperHemicontinuousOn_argmaxSet
     (fun p hp => truncatedBudget_nonempty E hB hp.1 i)
     (fun p _ => truncatedBudget_isCompact E B p i)
     (truncatedBudget_uhc E B i)
     (truncatedBudget_lhc E hend B i) ?_
-  exact (hcont i).comp continuousOn_snd fun _ hp => hp.2.1.1
+  exact (hcont i).comp continuousOn_snd fun _ ⟨_, ⟨⟨hx_nn, _⟩, _⟩⟩ => hx_nn
 
 end TruncatedMarket
 
@@ -310,7 +313,7 @@ theorem mem_demandSet_of_mem_truncatedDemand (E : ExchangeMarket I G) [Nonempty 
     (hclear : ∀ g, E.excessDemand x g ≤ 0) (i : I) :
     x i ∈ E.demandSet p i := by
   have hx_feas : E.IsBudgetFeasible p i (x i) :=
-    ⟨(hdem i).1.1.1, (hdem i).1.2⟩
+    isBudgetFeasible_of_mem_truncatedDemand (hdem i)
   refine E.mem_demandSet.mpr (Market.mem_demandSet.mpr ⟨hx_feas, fun y hy => ?_⟩)
   by_contra! hlt
   -- Step 1: Shrink `y` slightly to `y'` with strictly slack budget and `u (x i) < u y'`.
@@ -344,7 +347,8 @@ theorem mem_demandSet_of_mem_truncatedDemand (E : ExchangeMarket I G) [Nonempty 
   -- Step 2: Move strictly inside `Set.Icc (0 : G → ℝ) (fun _ => B)` along the segment `[x i, y']`.
   have hxi_ltB : ∀ g, x i g < B := fun g => by
     have hle_sum : x i g ≤ ∑ j : I, x j g :=
-      Finset.single_le_sum (fun j _ => (hdem j).1.1.1 g) (Finset.mem_univ i)
+      Finset.single_le_sum (fun j _ => (isBudgetFeasible_of_mem_truncatedDemand (hdem j)).1 g)
+        (Finset.mem_univ i)
     have hsum_le : ∑ j : I, x j g ≤ E.totalSupply g :=
       sub_nonpos.mp (E.excessDemand_eq x g ▸ hclear g)
     exact (hle_sum.trans hsum_le).trans_lt (hB g)
@@ -359,7 +363,7 @@ theorem mem_demandSet_of_mem_truncatedDemand (E : ExchangeMarket I G) [Nonempty 
   have ht_lt : t < 1 := (min_le_left _ _).trans_lt (by norm_num)
   let z : G → ℝ := (1 - t) • x i + t • y'
   have hz_nn : ∀ g, 0 ≤ z g := fun g =>
-    add_nonneg (mul_nonneg (by linarith) ((hdem i).1.1.1 g)) (mul_nonneg ht_pos.le (hy'_nn g))
+    add_nonneg (mul_nonneg (by linarith) (hx_feas.1 g)) (mul_nonneg ht_pos.le (hy'_nn g))
   have hz_ltB : ∀ g, z g < B := fun g => by
     have ht_le_g : t ≤ (B - x i g) / (2 * (|y' g - x i g| + 1)) :=
       (min_le_right _ _).trans (Finset.inf'_le _ (Finset.mem_univ g))
@@ -439,33 +443,31 @@ private lemma totalSupply_lt_box (E : ExchangeMarket I G) (g : G) :
     Finset.single_le_sum (fun k _ => E.totalSupply_nonneg k) (Finset.mem_univ g)
   linarith
 
-/-- **Arrow–Debreu competitive equilibrium existence in pure-exchange economies**
-([ArrowDebreu1954], §1.5.1, specializing Conditions 1–4 in §1 to nonnegative consumption sets
-`ℝ_+^G` bounded below by `0` and no production): in a finite exchange economy over nonempty goods
-`G`, if every trader has strictly positive endowments (`∀ i g, 0 < E.endowment i g`), continuous
-utility on `ℝ_+^G`, convex preferences (`HasConvexPreferences`), and local nonsatiation
-(`IsLocallyNonsatiated`), then there exist unit-simplex prices
-`p ∈ {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}` and an allocation `x` forming a free-disposal
-competitive equilibrium `E.IsCompetitiveEquilibrium x p`. -/
+/-- **Pure-exchange variant of Arrow–Debreu equilibrium existence** ([ArrowDebreu1954], §§1.3–1.5,
+Theorem I in §1.5.1): specializes the Arrow–Debreu model to the nonnegative consumption domain
+`ℝ_+^G` with no production and strictly positive endowments (`∀ i g, 0 < E.endowment i g`). Under
+continuous utilities on `ℝ_+^G`, `HasConvexPreferences` (which is weaker than Assumption III.c in
+§1.3.1, p. 269, since it does not require strict improvement when endpoint utilities differ), and
+`IsLocallyNonsatiated` (local nonsatiation, where Assumption III.b states global nonsaturation),
+there exist `p ∈ priceSimplex G` and `x` forming a free-disposal complementary-slack competitive
+equilibrium `E.IsCompetitiveEquilibrium x p` (matching Conditions 3 and 4 in §1.4). -/
 theorem ExchangeMarket.exists_isCompetitiveEquilibrium (E : ExchangeMarket I G)
     (hend : ∀ i g, 0 < E.endowment i g)
     (hcont : ∀ i, ContinuousOn (E.utility i) {x | ∀ g, 0 ≤ x g})
     (hconv : ∀ i, HasConvexPreferences (E.utility i))
     (hlns : ∀ i, IsLocallyNonsatiated (E.utility i)) :
-    ∃ x : I → G → ℝ,
-      ∃ p ∈ {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}, E.IsCompetitiveEquilibrium x p := by
-  let Δ : Set (G → ℝ) := {p | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}
+    ∃ x : I → G → ℝ, ∃ p ∈ priceSimplex G, E.IsCompetitiveEquilibrium x p := by
   let B : ℝ := 1 + ∑ g : G, E.totalSupply g
   have hB_nn : 0 ≤ B := nonempty_box_of_endowment E
   have hB_gt : ∀ g : G, E.totalSupply g < B := totalSupply_lt_box E
   let D := truncatedDemand E B
   let Z : (G → ℝ) → Set (G → ℝ) := fun p =>
     {z | ∃ x : I → G → ℝ, (∀ i, x i ∈ D i p) ∧ z = E.excessDemand x}
-  have hZ_ne : ∀ p ∈ Δ, (Z p).Nonempty := by
+  have hZ_ne : ∀ p ∈ priceSimplex G, (Z p).Nonempty := by
     intro p hp
     choose x hx using fun i => truncatedDemand_nonempty E hB_nn i (hcont i) hp.1
     exact ⟨E.excessDemand x, x, hx, rfl⟩
-  have hZ_comp : ∀ p ∈ Δ, IsCompact (Z p) := by
+  have hZ_comp : ∀ p ∈ priceSimplex G, IsCompact (Z p) := by
     intro p _
     have hEq : Z p = E.excessDemand '' (univ.pi fun i => D i p) := by
       ext z
@@ -474,7 +476,7 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium (E : ExchangeMarket I G)
     rw [hEq]
     exact (isCompact_univ_pi fun i => truncatedDemand_isCompact E B i (hcont i) p).image
       (continuous_excessDemand E)
-  have hZ_conv : ∀ p ∈ Δ, Convex ℝ (Z p) := by
+  have hZ_conv : ∀ p ∈ priceSimplex G, Convex ℝ (Z p) := by
     intro p _ z₁ hz₁ z₂ hz₂ a b ha hb hab
     obtain ⟨x₁, hx₁, rfl⟩ := hz₁
     obtain ⟨x₂, hx₂, rfl⟩ := hz₂
@@ -491,25 +493,27 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium (E : ExchangeMarket I G)
   have hBoxI_comp : IsCompact BoxI := isCompact_univ_pi fun _ => isCompact_Icc
   have hKZ_comp : IsCompact (E.excessDemand '' BoxI) :=
     hBoxI_comp.image (continuous_excessDemand E)
-  have hZ_sub_KZ : ∀ p ∈ Δ, Z p ⊆ E.excessDemand '' BoxI := by
+  have hZ_sub_KZ : ∀ p ∈ priceSimplex G, Z p ⊆ E.excessDemand '' BoxI := by
     rintro p _ z ⟨x, hx, rfl⟩
-    exact ⟨x, fun i _ => (hx i).1.1, rfl⟩
+    exact ⟨x, fun i _ => mem_Icc_of_mem_truncatedDemand (hx i), rfl⟩
   have hD_graph : ∀ i : I,
-      IsClosed {pq : (G → ℝ) × (G → ℝ) | pq.1 ∈ Δ ∧ pq.2 ∈ D i pq.1} := fun i =>
-    Cslib.Berge.isClosed_graph_of_upperHemicontinuousOn isClosed_simplex
+      IsClosed {pq : (G → ℝ) × (G → ℝ) | pq.1 ∈ priceSimplex G ∧ pq.2 ∈ D i pq.1} := fun i =>
+    Cslib.Berge.isClosed_graph_of_upperHemicontinuousOn (isCompact_priceSimplex G).isClosed
       (fun p _ => (truncatedDemand_isCompact E B i (hcont i) p).isClosed)
       (truncatedDemand_uhc E hend hB_nn hcont i)
-  have hZ_graph : IsClosed {pz : (G → ℝ) × (G → ℝ) | pz.1 ∈ Δ ∧ pz.2 ∈ Z pz.1} := by
+  have hZ_graph :
+      IsClosed {pz : (G → ℝ) × (G → ℝ) | pz.1 ∈ priceSimplex G ∧ pz.2 ∈ Z pz.1} := by
     rw [← isSeqClosed_iff_isClosed]
     intro pz_seq ⟨p₀, z₀⟩ hmem hlim
-    have hp_mem : ∀ n, (pz_seq n).1 ∈ Δ := fun n => (hmem n).1
+    have hp_mem : ∀ n, (pz_seq n).1 ∈ priceSimplex G := fun n => (hmem n).1
     have hp₀_lim : Tendsto (fun n => (pz_seq n).1) atTop (𝓝 p₀) :=
       continuous_fst.continuousAt.tendsto.comp hlim
     have hz₀_lim : Tendsto (fun n => (pz_seq n).2) atTop (𝓝 z₀) :=
       continuous_snd.continuousAt.tendsto.comp hlim
-    have hp₀ : p₀ ∈ Δ := isClosed_simplex.mem_of_tendsto hp₀_lim (Eventually.of_forall hp_mem)
+    have hp₀ : p₀ ∈ priceSimplex G :=
+      (isCompact_priceSimplex G).isClosed.mem_of_tendsto hp₀_lim (Eventually.of_forall hp_mem)
     choose x_seq hx_dem hx_eq using fun n => (hmem n).2
-    have hx_box : ∀ n, x_seq n ∈ BoxI := fun n i _ => (hx_dem n i).1.1
+    have hx_box : ∀ n, x_seq n ∈ BoxI := fun n i _ => mem_Icc_of_mem_truncatedDemand (hx_dem n i)
     obtain ⟨x₀, _, φ, hφ, hlim_x⟩ := hBoxI_comp.isSeqCompact hx_box
     have hx₀_dem : ∀ i, x₀ i ∈ D i p₀ := by
       intro i
@@ -527,11 +531,11 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium (E : ExchangeMarket I G)
     have hz₀_eq : z₀ = E.excessDemand x₀ :=
       tendsto_nhds_unique (hz₀_lim.comp hφ.tendsto_atTop) hz_eq_x
     exact ⟨hp₀, x₀, hx₀_dem, hz₀_eq⟩
-  have hZ_uhc : UpperHemicontinuousOn Z Δ :=
+  have hZ_uhc : UpperHemicontinuousOn Z (priceSimplex G) :=
     Cslib.Berge.upperHemicontinuousOn_of_isClosed_graph hKZ_comp.isSeqCompact hZ_sub_KZ hZ_graph
-  have hZ_walras : ∀ p ∈ Δ, ∀ z ∈ Z p, expenditure p z ≤ 0 := by
+  have hZ_walras : ∀ p ∈ priceSimplex G, ∀ z ∈ Z p, expenditure p z ≤ 0 := by
     rintro p _ z ⟨x, hx, rfl⟩
-    exact E.expenditure_excessDemand_le_zero fun i => ⟨(hx i).1.1.1, (hx i).1.2⟩
+    exact E.expenditure_excessDemand_le_zero fun i => isBudgetFeasible_of_mem_truncatedDemand (hx i)
   obtain ⟨p, hp, z, ⟨x, hx_dem, rfl⟩, hclear⟩ :=
     exists_excessDemand_le_zero_of_upperHemicontinuousOn hZ_ne hZ_comp hZ_conv hZ_uhc hZ_walras
   have hdem_full : ∀ i, x i ∈ E.demandSet p i :=
@@ -540,11 +544,15 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium (E : ExchangeMarket I G)
   exact ⟨x, p, hp,
     ExchangeMarket.IsCompetitiveEquilibrium.of_locallyNonsatiated hlns hp.1 hdem_full hclear⟩
 
-/-- Strictly quasiconcave pure-exchange specialization of Arrow–Debreu existence ([ArrowDebreu1954],
-§1.5.1, Conditions 1–4 in §1; unit-simplex prices, nonnegative consumption domain `ℝ_+^G`, no
-production, positive endowments, local nonsatiation, free-disposal clearing), routed through
-`Cslib.Berge.exists_unique_continuousOn_argmaxSet` and
-`exists_excessDemand_le_zero_of_continuousOn`. -/
+/-- Strictly quasiconcave pure-exchange specialization of Arrow–Debreu existence
+([ArrowDebreu1954], §§1.3–1.5): here strict quasiconcavity (`min (u x) (u y) < u (a • x + b • y)`
+for `x ≠ y`, `0 < a, b`, `a + b = 1`) **implies** Assumption III.c in §1.3.1 (p. 269) — since
+`u x < u y` implies `x ≠ y` and `u x = min (u x) (u y) < u (a • x + b • y)` — while yielding a
+unique continuous truncated demand via
+`Cslib.Berge.exists_unique_continuousOn_argmaxSet` and routing through
+`exists_excessDemand_le_zero_of_continuousOn`. Local nonsatiation (`IsLocallyNonsatiated`)
+still differs from Arrow–Debreu Assumption III.b's global nonsaturation; consumption is restricted
+to `ℝ_+^G` without production, and clearing matches §1.4 Conditions 3–4. -/
 theorem ExchangeMarket.exists_isCompetitiveEquilibrium_of_strictQuasiconcaveOn
     (E : ExchangeMarket I G)
     (hend : ∀ i g, 0 < E.endowment i g)
@@ -553,9 +561,7 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium_of_strictQuasiconcaveOn
       ∀ ⦃a b : ℝ⦄, 0 < a → 0 < b → a + b = 1 →
         min (E.utility i x) (E.utility i y) < E.utility i (a • x + b • y))
     (hlns : ∀ i, IsLocallyNonsatiated (E.utility i)) :
-    ∃ x : I → G → ℝ,
-      ∃ p ∈ {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}, E.IsCompetitiveEquilibrium x p := by
-  let Δ : Set (G → ℝ) := {p | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}
+    ∃ x : I → G → ℝ, ∃ p ∈ priceSimplex G, E.IsCompetitiveEquilibrium x p := by
   let B : ℝ := 1 + ∑ g : G, E.totalSupply g
   have hB_nn : 0 ≤ B := nonempty_box_of_endowment E
   have hB_gt : ∀ g : G, E.totalSupply g < B := totalSupply_lt_box E
@@ -575,27 +581,28 @@ theorem ExchangeMarket.exists_isCompetitiveEquilibrium_of_strictQuasiconcaveOn
         · exact (lt_min hy₁.2 hy₂.2).trans (hsqc i hy₁.1 hy₂.1 heq ha_pos hb_pos hab)
   let D := truncatedDemand E B
   have hd_ex : ∀ i : I, ∃ d : (G → ℝ) → (G → ℝ),
-      ContinuousOn d Δ ∧ ∀ p ∈ Δ, D i p = {d p} := by
+      ContinuousOn d (priceSimplex G) ∧ ∀ p ∈ priceSimplex G, D i p = {d p} := by
     intro i
     refine Cslib.Berge.exists_unique_continuousOn_argmaxSet
-      (fun p (hp : p ∈ Δ) => truncatedBudget_nonempty E hB_nn hp.1 i)
+      (fun p (hp : p ∈ priceSimplex G) => truncatedBudget_nonempty E hB_nn hp.1 i)
       (fun p _ => truncatedBudget_isCompact E B p i)
       (fun p _ => truncatedBudget_convex E B p i)
       (truncatedBudget_uhc E B i)
       (truncatedBudget_lhc E hend B i)
-      ((hcont i).comp continuousOn_snd fun _ hp => hp.2.1.1)
-      fun _ _ _ _ hx hy hne _ _ ha hb hab =>
-        hsqc i hx.1.1 hy.1.1 hne ha hb hab
+      ((hcont i).comp continuousOn_snd fun _ ⟨_, ⟨⟨hx_nn, _⟩, _⟩⟩ => hx_nn)
+      fun _ _ _ _ ⟨⟨hx_nn, _⟩, _⟩ ⟨⟨hy_nn, _⟩, _⟩ hne _ _ ha hb hab =>
+        hsqc i hx_nn hy_nn hne ha hb hab
   choose d hd_cont hd_sing using hd_ex
-  have hd_mem : ∀ i, ∀ p ∈ Δ, d i p ∈ D i p := fun i p hp => by
+  have hd_mem : ∀ i, ∀ p ∈ priceSimplex G, d i p ∈ D i p := fun i p hp => by
     rw [hd_sing i p hp]
     exact rfl
   let z : (G → ℝ) → (G → ℝ) := fun p => E.excessDemand (fun i => d i p)
-  have hz_cont : ContinuousOn z Δ :=
+  have hz_cont : ContinuousOn z (priceSimplex G) :=
     (continuous_excessDemand E).continuousOn.comp (continuousOn_pi.mpr hd_cont)
       (fun _ _ => mem_univ _)
-  have hz_walras : ∀ p ∈ Δ, expenditure p (z p) ≤ 0 := fun p hp =>
-    E.expenditure_excessDemand_le_zero fun i => ⟨(hd_mem i p hp).1.1.1, (hd_mem i p hp).1.2⟩
+  have hz_walras : ∀ p ∈ priceSimplex G, expenditure p (z p) ≤ 0 := fun p hp =>
+    E.expenditure_excessDemand_le_zero fun i =>
+      isBudgetFeasible_of_mem_truncatedDemand (hd_mem i p hp)
   obtain ⟨p, hp, hclear⟩ := exists_excessDemand_le_zero_of_continuousOn hz_cont hz_walras
   have hdem_full : ∀ i, d i p ∈ E.demandSet p i :=
     mem_demandSet_of_mem_truncatedDemand E hB_gt hp.1

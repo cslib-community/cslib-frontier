@@ -25,8 +25,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Tests for the Gale–Nikaido–Debreu lemma and competitive equilibrium existence
 
-* `isFixedPt_priceRaisingMap_iff` characterization on the unit price simplex
-  `{p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}`.
+* `isFixedPt_priceRaisingMap_iff` characterization on `priceSimplex (Fin 2)`.
 * Direct test of single-valued GND (`exists_excessDemand_le_zero_of_continuousOn`) on a smooth
   Walras-law excess demand field `z p = ![p 1 - p 0, p 0 - p 1]`.
 * Direct test of set-valued GND (`exists_excessDemand_le_zero_of_upperHemicontinuousOn`).
@@ -63,16 +62,14 @@ theorem priceRaisingMap_fixed_test :
   exact (isFixedPt_priceRaisingMap_iff hwalras).mpr fun g => by fin_cases g <;> norm_num [z]
 
 theorem gnd_continuous_test :
-    ∃ p ∈ {p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1},
-      ∀ g, (![p 1 - p 0, p 0 - p 1] : Fin 2 → ℝ) g ≤ 0 := by
+    ∃ p ∈ priceSimplex (Fin 2), ∀ g, (![p 1 - p 0, p 0 - p 1] : Fin 2 → ℝ) g ≤ 0 := by
   let z : (Fin 2 → ℝ) → Fin 2 → ℝ := fun p => ![p 1 - p 0, p 0 - p 1]
-  have hz_cont : ContinuousOn z {p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1} := by
+  have hz_cont : ContinuousOn z (priceSimplex (Fin 2)) := by
     refine Continuous.continuousOn (continuous_pi fun g => ?_)
     fin_cases g
     · exact (continuous_apply 1).sub (continuous_apply 0)
     · exact (continuous_apply 0).sub (continuous_apply 1)
-  have hz_walras :
-      ∀ p ∈ {p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}, expenditure p (z p) ≤ 0 := by
+  have hz_walras : ∀ p ∈ priceSimplex (Fin 2), expenditure p (z p) ≤ 0 := by
     intro p _
     simp only [expenditure_eq_sum, Fin.sum_univ_two, Matrix.cons_val_zero,
       Matrix.cons_val_one, z]
@@ -80,10 +77,9 @@ theorem gnd_continuous_test :
   exact exists_excessDemand_le_zero_of_continuousOn hz_cont hz_walras
 
 theorem gnd_correspondence_test :
-    ∃ p ∈ {p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1},
-      ∃ z ∈ ({0} : Set (Fin 2 → ℝ)), ∀ g, z g ≤ 0 := by
+    ∃ p ∈ priceSimplex (Fin 2), ∃ z ∈ ({0} : Set (Fin 2 → ℝ)), ∀ g, z g ≤ 0 := by
   let Z : (Fin 2 → ℝ) → Set (Fin 2 → ℝ) := fun _ => {0}
-  have hZ_uhc : UpperHemicontinuousOn Z {p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1} :=
+  have hZ_uhc : UpperHemicontinuousOn Z (priceSimplex (Fin 2)) :=
     upperHemicontinuousOn_iff_forall_isOpen.mpr fun _ _ _ _ h =>
       Filter.Eventually.of_forall fun _ => h
   exact exists_excessDemand_le_zero_of_upperHemicontinuousOn (Z := Z)
@@ -101,9 +97,8 @@ def linearMarket2x2 : ExchangeMarket (Fin 2) (Fin 2) where
   endowment_nonneg i g := by fin_cases i <;> fin_cases g <;> norm_num
 
 theorem linearMarket2x2_exists_equilibrium :
-    ∃ x : Fin 2 → Fin 2 → ℝ,
-      ∃ p ∈ {p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1},
-        linearMarket2x2.IsCompetitiveEquilibrium x p := by
+    ∃ x : Fin 2 → Fin 2 → ℝ, ∃ p ∈ priceSimplex (Fin 2),
+      linearMarket2x2.IsCompetitiveEquilibrium x p := by
   refine linearMarket2x2.exists_isCompetitiveEquilibrium ?_ ?_ ?_ ?_
   · intro i g
     fin_cases i <;> fin_cases g <;> norm_num [linearMarket2x2]
@@ -244,9 +239,8 @@ private lemma locallyNonsatiated_cobbDouglasUtility {α : Fin 2 → ℝ} (hα : 
   exact half_lt_self hε
 
 theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
-    ∃ x : Fin 2 → Fin 2 → ℝ,
-      ∃ p ∈ {p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1},
-        cd2x2.toExchangeMarket.IsCompetitiveEquilibrium x p ∧
+    ∃ x : Fin 2 → Fin 2 → ℝ, ∃ p ∈ priceSimplex (Fin 2),
+      cd2x2.toExchangeMarket.IsCompetitiveEquilibrium x p ∧
       p = ![7 / 17, 10 / 17] ∧
       (∀ i, x i = cobbDouglasDemand (cd2x2.weight i) p (cd2x2.toExchangeMarket.income p i)) ∧
       x 0 = ![12 / 7, 6 / 5] ∧ x 1 = ![9 / 7, 9 / 5] := by
@@ -536,9 +530,8 @@ private lemma shiftedProduct_strictQuasiconcave {x y : Fin 2 → ℝ}
     nlinarith
 
 theorem shiftedProductMarket2x2_exists_equilibrium :
-    ∃ x : Fin 2 → Fin 2 → ℝ,
-      ∃ p ∈ {p : Fin 2 → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1},
-        shiftedProductMarket2x2.IsCompetitiveEquilibrium x p := by
+    ∃ x : Fin 2 → Fin 2 → ℝ, ∃ p ∈ priceSimplex (Fin 2),
+      shiftedProductMarket2x2.IsCompetitiveEquilibrium x p := by
   refine shiftedProductMarket2x2.exists_isCompetitiveEquilibrium_of_strictQuasiconcaveOn
     ?_ ?_ ?_ ?_
   · intro i g
