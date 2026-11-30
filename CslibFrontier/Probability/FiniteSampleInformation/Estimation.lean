@@ -17,10 +17,14 @@ import Mathlib.Tactic.Ring
 /-!
 # Fixed-sample unbiased estimation
 
-[Kong2027], Proposition 2.4 (PDF p. 7). Statistics are arbitrary real-valued
-functions on a fixed finite vector of independent samples. No positivity is
-required of a statistic. Equality of its expectation to a polynomial is required
-on the whole probability simplex, including its boundary.
+[Kong2027], Proposition 2.4 (PDF p. 7), credits the characterization to [Hoeffding1984].
+Statistics are arbitrary real-valued functions on a fixed finite vector of independent samples.
+Equality of their expectations to a polynomial is required on the whole probability simplex,
+including its boundary.
+
+The planned finite-sample DPI continuation uses `expectation_comp_equiv` in `Payments` to
+rename outcomes and `expectation_channel` in `QuadraticBridge` to compute the product law
+after independent channel randomization.
 
 ## Main definitions
 
@@ -34,7 +38,8 @@ on the whole probability simplex, including its boundary.
 
 ## References
 
-* [Kong2027], Proposition 2.4.
+* [Kong2027], Definition 2.3 and Proposition 2.4.
+* [Hoeffding1984], as cited by [Kong2027] for the multinomial characterization.
 -/
 
 public section
@@ -154,13 +159,6 @@ private theorem expectation_add (p : α → ℝ) (d : ℕ)
   | zero => rfl
   | succ d ih => simp [expectation, ih, mul_add, Finset.sum_add_distrib]
 
-private theorem expectation_mul_const (p : α → ℝ) (d : ℕ)
-    (g : (Fin d → α) → ℝ) (c : ℝ) :
-    expectation p d (fun v => g v * c) = expectation p d g * c := by
-  induction d with
-  | zero => rfl
-  | succ d ih => simp [expectation, ih, mul_assoc, Finset.sum_mul]
-
 /-- The same statistic may ignore an initial sample. -/
 private theorem expectation_tail (p : Convexity.StdSimplex ℝ α)
     (d : ℕ) (g : (Fin d → α) → ℝ) :
@@ -205,19 +203,15 @@ theorem polynomial_unbiased (P : MvPolynomial α ℝ) :
   | monomial_add a b f ha hb ihf ihm =>
     intro d hd
     change a ∉ f.support at ha
-    have hfs : f.support ⊆ (MvPolynomial.monomial a b + f).support := by
-      intro v hv
-      have hva : v ≠ a := fun h => ha (h ▸ hv)
-      simpa [MvPolynomial.mem_support_iff, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
-        MvPolynomial.coeff_monomial, hva.symm] using hv
-    have hms : (MvPolynomial.monomial a b : MvPolynomial α ℝ).support ⊆
-        (MvPolynomial.monomial a b + f).support := by
-      intro v hv
-      have hva : v = a := by simpa [MvPolynomial.support_monomial, hb] using hv
-      subst v
-      have hfzero : f.coeff a = 0 := by simpa [MvPolynomial.mem_support_iff] using ha
-      simpa [MvPolynomial.mem_support_iff, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
-        MvPolynomial.coeff_monomial, hfzero] using hb
+    let m : MvPolynomial α ℝ := MvPolynomial.monomial a b
+    have hdisj : Disjoint m.support f.support := by
+      simpa [m, MvPolynomial.support_monomial, hb] using ha
+    have hfs : f.support ⊆ (m + f).support := by
+      simpa only [sdiff_eq_left.mpr hdisj.symm, add_comm f m] using
+        MvPolynomial.support_sdiff_support_subset_support_add f m
+    have hms : m.support ⊆ (m + f).support := by
+      simpa only [sdiff_eq_left.mpr hdisj] using
+        MvPolynomial.support_sdiff_support_subset_support_add m f
     obtain ⟨g, hg⟩ := ihf d ((MvPolynomial.totalDegree_le_of_support_subset hfs).trans hd)
     obtain ⟨h, hh⟩ := ihm d ((MvPolynomial.totalDegree_le_of_support_subset hms).trans hd)
     refine ⟨fun v => h v + g v, fun p => ?_⟩
