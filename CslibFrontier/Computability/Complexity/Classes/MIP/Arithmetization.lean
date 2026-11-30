@@ -43,7 +43,7 @@ two-prover simulation:
 
 1. **Unconditional `NEXP` to succinct tableau CNF reduction** (`exists_succinctCNF_of_mem_NEXP`):
    every language `A ∈ NEXP enc` reduces to satisfiability of the uniform bit-field tableau CNF
-   `Cslib.Circuits.Boolean.Tableau.succinctCNF tm (frame (enc a)) (n a) (T a)` for a fixed
+   `Cslib.Circuits.Boolean.Tableau.succinctCNF tm (delimit (enc a)) (n a) (T a)` for a fixed
    deterministic multi-tape machine `tm` and binary polynomial-time functions `n, T : α → ℕ` whose
    bit widths `colBits (T a)` and `timeBits (T a)` are polynomially bounded in `(enc a).length`.
 2. **Uniform polynomial-time decoder construction** (`computableInPolyTime_decoderCode`,
@@ -110,7 +110,7 @@ open scoped BigOperators ENNReal
 /-! ### Reduction from `NEXP` to succinct tableau CNF -/
 
 /-- **Unconditional `NEXP` to succinct tableau CNF reduction**: every `A ∈ NEXP enc` is decided
-by satisfiability of `Tableau.succinctCNF tm (frame (enc a)) (n a) (T a)` for one deterministic
+by satisfiability of `Tableau.succinctCNF tm (delimit (enc a)) (n a) (T a)` for one deterministic
 multi-tape machine `tm` and binary polynomial-time bounds `n, T : α → ℕ` whose bit-widths are
 polynomially bounded in `(enc a).length`. This is the tableau step from the proof of
 [Babai, Fortnow and Lund, §4.2, Proposition 4.2][BabaiFortnowLund1991]. -/
@@ -121,8 +121,8 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
       ComputableInPolyTime n enc encNat ∧
       ComputableInPolyTime T enc encNat ∧
       PolyBounded (fun a => (enc a).length) (fun a => colBits (T a) + timeBits (T a)) ∧
-      ∀ a : α, (frame (enc a)).length ≤ n a ∧ n a < 2 * T a ∧
-        (a ∈ A ↔ (Tableau.succinctCNF tm (frame (enc a)) (n a) (T a)).Satisfiable) := by
+      ∀ a : α, (delimit (enc a)).length ≤ n a ∧ n a < 2 * T a ∧
+        (a ∈ A ↔ (Tableau.succinctCNF tm (delimit (enc a)) (n a) (T a)).Satisfiable) := by
   obtain ⟨d, c₁, c₂, m, State₀, hfin₀, ntm, hdec⟩ := mem_NEXP_iff.mp hA
   obtain ⟨C, hbigO, -⟩ := MultiTapePTM.computableInO_decide_runClosedCoins (enc := enc)
     ntm.choiceTable
@@ -132,8 +132,8 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
   let M : ℕ := Nat.card (Turing.Action m Bool State₀)
   let n : α → ℕ := fun a => 2 * (enc a).length + 1 + M * (c₁ * 2 ^ (enc a).length ^ d + c₂)
   let T : α → ℕ := fun a => C * (n a + 1) + n a + 1
-  have hn_len (a : α) : (frame (enc a)).length ≤ n a := by
-    simp only [n, length_frame]
+  have hn_len (a : α) : (delimit (enc a)).length ≤ n a := by
+    simp only [n, length_delimit]
     omega
   have hn_T (a : α) : n a < 2 * T a := by
     simp only [T]
@@ -161,14 +161,14 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
   refine ⟨k, State, hF, hD, tm, n, T, hn_pt, hT_pt, hbits_poly, fun a =>
     ⟨hn_len a, hn_T a, ?_⟩⟩
   rw [@Tableau.satisfiable_succinctCNF_iff k State hF hD tm (n a) (T a) (hn_T a)
-    (frame (enc a)) (hn_len a), hdec.mem_iff_exists_checkChoices le_rfl]
+    (delimit (enc a)) (hn_len a), hdec.mem_iff_exists_checkChoices le_rfl]
   constructor
   · rintro ⟨w, hw, hcheck⟩
     have hw_len : w.length = M * (c₁ * 2 ^ (enc a).length ^ d + c₂) := hw
-    refine ⟨frame (enc a) ++ w, ?_, List.prefix_append _ _, ?_⟩
-    · simp only [n, List.length_append, length_frame, hw_len]
+    refine ⟨delimit (enc a) ++ w, ?_, List.prefix_append _ _, ?_⟩
+    · simp only [n, List.length_append, length_delimit, hw_len]
     · have hrun := (htm (a, w)).runFrom_of_le (J := T a) (by
-        simp only [T, n, encPair_apply, List.length_append, length_frame, encBits_apply, hw_len]
+        simp only [T, n, encPair_apply, List.length_append, length_delimit, encBits_apply, hw_len]
         omega)
       simp only [encPair_apply, encBits_apply] at hrun
       rw [hrun.2,
@@ -177,11 +177,11 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
   · rintro ⟨y, hy, ⟨w, hw⟩, hout⟩
     have hw_len : w.length = M * (c₁ * 2 ^ (enc a).length ^ d + c₂) := by
       have hlen := congrArg List.length hw
-      simp only [n, List.length_append, length_frame, hy] at hlen
+      simp only [n, List.length_append, length_delimit, hy] at hlen
       omega
     refine ⟨w, hw_len, ?_⟩
     have hrun := (htm (a, w)).runFrom_of_le (J := T a) (by
-      simp only [T, n, encPair_apply, List.length_append, length_frame, encBits_apply, hw_len]
+      simp only [T, n, encPair_apply, List.length_append, length_delimit, encBits_apply, hw_len]
       omega)
     have heq : encPair enc encBits (a, w) = y := by
       simpa [encPair_apply, encBits_apply] using hw
@@ -805,26 +805,26 @@ theorem exists_succinctDecoder_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} 
     (hA : A ∈ NEXP enc) :
     ∃ (k : ℕ) (State : Type) (_ : Fintype State) (_ : DecidableEq State)
       (tm : MultiTapeTM k Bool State) (n T : α → ℕ),
-      ComputableInPolyTime (fun a => Decoder.decoderCode tm (frame (enc a), n a, T a))
+      ComputableInPolyTime (fun a => Decoder.decoderCode tm (delimit (enc a), n a, T a))
         enc encCode ∧
       ComputableInPolyTime (fun a => Tableau.clauseBits k State (T a)) enc encUnary ∧
       ComputableInPolyTime (fun a => Tableau.labelBits k State (T a)) enc encUnary ∧
-      ∀ a : α, (frame (enc a)).length ≤ n a ∧ n a < 2 * T a ∧
-        (a ∈ A ↔ (Tableau.succinctCNF tm (frame (enc a)) (n a) (T a)).Satisfiable) ∧
+      ∀ a : α, (delimit (enc a)).length ≤ n a ∧ n a < 2 * T a ∧
+        (a ∈ A ↔ (Tableau.succinctCNF tm (delimit (enc a)) (n a) (T a)).Satisfiable) ∧
         ∃ c : Circuit signature (Tableau.clauseBits k State (T a))
           (3 * (Tableau.labelBits k State (T a) + 1)),
-          c.code = Decoder.decoderCode tm (frame (enc a), n a, T a) ∧
+          c.code = Decoder.decoderCode tm (delimit (enc a), n a, T a) ∧
           c.size ≤ Decoder.sizeConst tm *
-            (colBits (T a) + timeBits (T a) + (frame (enc a)).length + 1) ∧
+            (colBits (T a) + timeBits (T a) + (delimit (enc a)).length + 1) ∧
           ∀ idx < 2 ^ Tableau.clauseBits k State (T a),
             List.ofFn (c.eval interpretation fun i => idx.testBit i) =
-              (Tableau.clauseAt tm (frame (enc a)) (n a) (T a) idx).flatMap
+              (Tableau.clauseAt tm (delimit (enc a)) (n a) (T a) idx).flatMap
                 (Decoder.litBits (Tableau.labelBits k State (T a))) := by
   obtain ⟨k, State, hfin, hdecEq, tm, n, T, hn_pt, hT_pt, _, hmem⟩ :=
     exists_succinctCNF_of_mem_NEXP hA
   have henc : ComputableInPolyTime enc enc encBits := of_eq fun _ => rfl
-  have hframe : ComputableInPolyTime (fun a => frame (enc a)) enc encBits := by fun_prop
-  have harg : ComputableInPolyTime (fun a => (frame (enc a), n a, T a)) enc
+  have hframe : ComputableInPolyTime (fun a => delimit (enc a)) enc encBits := by fun_prop
+  have harg : ComputableInPolyTime (fun a => (delimit (enc a), n a, T a)) enc
       (encPair encBits (encPair encNat encNat)) :=
     hframe.prod (hn_pt.prod hT_pt)
   have hp := unary_add' (unary_add' (const (slotBits k State)) (computableInPolyTime_colBits hT_pt))
@@ -839,7 +839,7 @@ theorem exists_succinctDecoder_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} 
     (@computableInPolyTime_decoderCode k State hfin hdecEq tm).comp harg, hQ, hL, fun a => ?_⟩
   obtain ⟨hle, hlt, hsat⟩ := hmem a
   exact ⟨hle, hlt, hsat,
-    @Decoder.exists_decoder k State hfin hdecEq tm (frame (enc a)) (n a) (T a) hlt hle⟩
+    @Decoder.exists_decoder k State hfin hdecEq tm (delimit (enc a)) (n a) (T a) hlt hle⟩
 
 end DecoderPolyTime
 

@@ -489,14 +489,14 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
                 (encPair encMsg encMsg (ChoiceOut.msgs choice)).length := by
             cases bit a <;>
               simp only [ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, encPair_apply,
-                List.length_append, length_frame, Bool.false_eq_true, ↓reduceIte] <;> omega
+                List.length_append, length_delimit, Bool.false_eq_true, ↓reduceIte] <;> omega
           exact hm_pair.trans hmsg_pair
         have hkeyed : (encKeyedInput encMsg
             (security a, pk a,
               if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length + 1 ≤
             2 * security a + 2 * (pk a).length + msgMax a + 3 := by
           simp only [encKeyedInput, encPair_apply, encUnary_apply, encBits_apply,
-            List.length_append, List.length_replicate, length_frame]
+            List.length_append, List.length_replicate, length_delimit]
           omega
         exact (hencLen (security a, pk a, _) c hc_supp).trans
           (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left hkeyed de))
@@ -507,12 +507,12 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
         Nat.succ_mul i (stBound (security a))
       omega
     · dsimp only
-      simp only [encList_cons, encBits_apply, List.length_append, length_frame]
+      simp only [encList_cons, encBits_apply, List.length_append, length_delimit]
       have hmul : (i + 1) * (2 * ctMax a + 1) = i * (2 * ctMax a + 1) + (2 * ctMax a + 1) :=
         Nat.succ_mul i (2 * ctMax a + 1)
       omega
   · intro a i loopState hi hinv
-    simp only [encLoRLoopState, encPair_apply, encBits_apply, List.length_append, length_frame,
+    simp only [encLoRLoopState, encPair_apply, encBits_apply, List.length_append, length_delimit,
       size, stMax]
     have h1 := Nat.mul_le_mul_right (stBound (security a)) hi
     have h2 := Nat.mul_le_mul_right (2 * ctMax a + 1) hi

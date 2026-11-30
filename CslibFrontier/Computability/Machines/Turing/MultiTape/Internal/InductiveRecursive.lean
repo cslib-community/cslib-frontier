@@ -116,7 +116,7 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
         $params* $bs* : ($(applied eT) ($value : $T)).length =
           2 * ($(ref "TokenEncoding") $token).length + 1 + ($tail : List Bool).length := by
       rw [$equation:ident]
-      simp only [List.length_append, length_frame]))
+      simp only [List.length_append, length_delimit]))
     let fn (j : Nat) := binder (Name.mkSimple s!"f{j}")
     let hn (j : Nat) := binder (Name.mkSimple s!"h{j}")
     let tn (j : Nat) := binder (Name.mkSimple s!"T{j}")

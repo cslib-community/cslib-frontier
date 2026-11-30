@@ -175,13 +175,13 @@ theorem exists_complexity_restriction_le {family : List Bool → List Bool → L
   obtain ⟨c, hc⟩ := mem_PPoly_iff_exists_mem_SIZE.1 hL
   refine ⟨c, fun key m hm => ?_⟩
   set t : List (Fin m ⊕ Bool) :=
-    (frame key ++ List.replicate (key.length - m) false).map Sum.inr ++ List.ofFn Sum.inl
+    (delimit key ++ List.replicate (key.length - m) false).map Sum.inr ++ List.ofFn Sum.inl
   have hlen : t.length = 3 * key.length + 1 := by
     enc_len [t, List.length_map, List.length_ofFn]
   have hfun : restriction (family key) key.length m =
       fun z => L.slice t.length (substitute (fun j => t[j]) z) := funext fun z => by
     have hsub : List.ofFn (substitute (fun j : Fin t.length => t[j]) z) =
-        frame key ++ (List.replicate (key.length - m) false ++ List.ofFn z) :=
+        delimit key ++ (List.replicate (key.length - m) false ++ List.ofFn z) :=
       (show List.ofFn (substitute (fun j : Fin t.length => t[j]) z) =
           t.map (fun e => e.elim z id) from
         List.ext_getElem (by simp) fun _ _ _ => by simp [substitute]).trans

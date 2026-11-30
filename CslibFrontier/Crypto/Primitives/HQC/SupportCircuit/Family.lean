@@ -159,7 +159,7 @@ private theorem classicalRun_clearInput {s width : ℕ} (hwidth : 2 * s + 1 ≤ 
       (fun j hj => Nat.lt_of_lt_of_le (List.mem_range.mp hj) (by omega)),
     readBit_inputState (by simp [encUnary_apply]; omega), readBit_inputState (Nat.zero_le width)]
   simp only [encPair_apply, encUnary_apply, encBits_apply, List.append_nil,
-    frame_replicate_true]
+    delimit_replicate_true]
   by_cases hc : c ≤ 2 * s
   · rw [List.getD_replicate_true_append_false_of_le [] hc]
     by_cases hlt : c < 2 * s <;> simp [hlt]

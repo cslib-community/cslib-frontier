@@ -40,7 +40,7 @@ noncomputable def andCoinFamily : UniformCircuitFamily :=
   (exists_uniformCircuitFamily computableInPolyTime_andCoin).choose
 
 theorem acceptProb_andCoinFamily (w : List Bool) :
-    andCoinFamily.acceptProb (frame [] ++ w) = if andCoin ([], w) then 1 else 0 :=
+    andCoinFamily.acceptProb (delimit [] ++ w) = if andCoin ([], w) then 1 else 0 :=
   (exists_uniformCircuitFamily computableInPolyTime_andCoin).choose_spec ([], w)
 
 /-- The quantum verifier of `andCoin`, with a one-qubit proof and one coin. -/

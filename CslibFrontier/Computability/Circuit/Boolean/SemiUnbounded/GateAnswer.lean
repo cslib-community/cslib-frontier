@@ -114,14 +114,14 @@ private theorem answerProjection_run (part : GateAnswerPart) (kind : GateKind (L
         rw [answerProjection_raw]
         rfl
     | binary l r =>
-      change (answerProjection part).run (.inl 0) (true :: false :: true :: (frame l ++ r)) = _
+      change (answerProjection part).run (.inl 0) (true :: false :: true :: (delimit l ++ r)) = _
       cases part with
       | inl i =>
         fin_cases i <;>
-          change _ :: (answerProjection _).run (.inr (.inl false)) (frame l ++ r) = _ <;>
+          change _ :: (answerProjection _).run (.inr (.inl false)) (delimit l ++ r) = _ <;>
           rw [answerProjection_raw] <;> rfl
       | inr left =>
-        change (answerProjection (.inr left)).run (.inr (.inr .marker)) (frame l ++ r) = _
+        change (answerProjection (.inr left)).run (.inr (.inr .marker)) (delimit l ++ r) = _
         rw [answerProjection_frame]
         cases left
         · exact (readFrameT_run_false _).trans (dropDelimited_delimit_append l r)

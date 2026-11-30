@@ -37,7 +37,7 @@ time-bounded, and Levin Kolmogorov complexities:
   Given an auxiliary (condition) string `y : List Bool`, a binary program `p : List Bool` is parsed
   into its machine description `undelimit p` and program argument `dropDelimited p`, and executed
   under `universalTM` on the re-framed program
-  `frame (undelimit p) ++ encPair encBits encBits (dropDelimited p, y)`. By
+  `delimit (undelimit p) ++ encPair encBits encBits (dropDelimited p, y)`. By
   `undelimit_delimit_append` and `dropDelimited_delimit_append`, at step budget `t` this runs the
   described multi-tape machine `decodeDesc (undelimit p)` on the paired input
   `encPair encBits encBits (dropDelimited p, y)` for `t` steps of the described machine (the
@@ -109,7 +109,7 @@ namespace DescriptionMethod
 `universalTM` whose machine description is `undelimit p` and whose input is
 `encPair encBits encBits (dropDelimited p, y)`. -/
 def condUniversalTMProgram (p y : List Bool) : List Bool :=
-  frame (undelimit p) ++ encPair encBits encBits (dropDelimited p, y)
+  delimit (undelimit p) ++ encPair encBits encBits (dropDelimited p, y)
 
 @[simp]
 theorem undelimit_condUniversalTMProgram (p y : List Bool) :
@@ -165,15 +165,15 @@ theorem computableInPolyTime_condUniversalTMProgram :
     ComputableInPolyTime (fun py : List Bool × List Bool => condUniversalTMProgram py.1 py.2)
       (encPair encBits encBits) encBits := by
   have heq : (fun py : List Bool × List Bool => condUniversalTMProgram py.1 py.2) =
-      fun py => frame (undelimit py.1) ++ (frame (dropDelimited py.1) ++ py.2) := by
+      fun py => delimit (undelimit py.1) ++ (delimit (dropDelimited py.1) ++ py.2) := by
     funext ⟨p, y⟩
     simp [condUniversalTMProgram, encPair_apply]
   rw [heq]
   exact ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.frame.comp
+    (ComputableInPolyTime.delimit.comp
       (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst encBits encBits)))
     (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.frame.comp
+      (ComputableInPolyTime.delimit.comp
         (ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst encBits encBits)))
       (ComputableInPolyTime.snd encBits encBits))
 
@@ -201,7 +201,7 @@ theorem exists_etimeBoundedComplexity_condUniversalTM_le_ofMultiTapeTM {k : ℕ}
           (condUniversalTM y).etimeBoundedComplexity t x ≤ (w.length + c : ℕ) := by
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let hdr := frame (eDesc (desc eS eBit tm))
+  let hdr := delimit (eDesc (desc eS eBit tm))
   refine ⟨hdr.length, fun t w y x htime hcomp => ?_⟩
   have hmem : x ∈ ((ofMultiTapeTM tm).run (encPair encBits encBits (w, y))).runFor t :=
     mem_ofMultiTapeTM_runFor_iff.mpr ⟨htime, hcomp⟩
@@ -210,7 +210,7 @@ theorem exists_etimeBoundedComplexity_condUniversalTM_le_ofMultiTapeTM {k : ℕ}
     have hprog : condUniversalTMProgram (hdr ++ w) y = hdr ++ encPair encBits encBits (w, y) := by
       simp [condUniversalTMProgram, hdr]
     rw [condUniversalTM_runFor, condUniversalTMRunFor, hprog,
-      universalTMRunFor_frame_eDesc_append]
+      universalTMRunFor_delimit_eDesc_append]
     rfl
   rw [← hrun] at hmem
   refine (etimeBoundedComplexity_le_length hmem).trans ?_

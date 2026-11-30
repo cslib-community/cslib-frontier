@@ -24,7 +24,7 @@ from them. Source memory addresses are unchanged; each stored integer is encoded
 ## Main results
 
 * `ToWordRAM.Represents.set`, `ToWordRAM.Represents.write`: representation after writes.
-* `ToWordRAM.Represents.of_frame`: arithmetic blocks preserve represented source data.
+* `ToWordRAM.Represents.of_delimit`: arithmetic blocks preserve represented source data.
 
 ## References
 

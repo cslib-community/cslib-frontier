@@ -317,7 +317,7 @@ private theorem computableInPolyTime_flatKruskalEdges :
       have helem := SizedListEncoding.length_elem_le (encA := encFlatEdge)
         (encL := encList encFlatEdge) (flatSortEdges D) e he
       simp only [encScanState_apply, length_encPair, encList_append, encList_cons, encList_nil,
-        List.append_nil, List.length_append, length_frame]
+        List.append_nil, List.length_append, length_delimit]
       omega
   exact (by fun_prop :
     ComputableInPolyTime ScanState.forest encScanState (encList encFlatEdge)).comp hfold
@@ -407,11 +407,11 @@ private theorem insertAfter_eq_takeWhile (u v : ℕ) (t : List ℕ) :
 private theorem length_encList_unary_insertAfter (u v : ℕ) (t : List ℕ) :
     (encList encUnary (insertAfter u v t)).length =
       2 * v + 1 + (encList encUnary t).length := by
-  have h := (List.Perm.flatMap_right (Turing.MultiTapeTM.frame ∘ encUnary)
+  have h := (List.Perm.flatMap_right (Cslib.Encoding.delimit ∘ encUnary)
     (insertAfter_perm u v t)).length_eq
   change (encList encUnary (insertAfter u v t)).length =
     (encList encUnary (v :: t)).length at h
-  simpa only [encList_cons, List.length_append, length_frame, encUnary_apply,
+  simpa only [encList_cons, List.length_append, length_delimit, encUnary_apply,
     List.length_replicate] using h
 
 private theorem computableInPolyTime_insertAfter_unary :

@@ -306,7 +306,7 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
         obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, by lia, ?_⟩
-        simp only [encList_cons, List.length_append, length_frame, encBits_apply]
+        simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
         lia
       · simp only [hreq, Bool.false_eq_true, hlenEq, ↓reduceIte] at hresult
         rw [OracleComp.eq_of_mem_supportWith_pure hresult]

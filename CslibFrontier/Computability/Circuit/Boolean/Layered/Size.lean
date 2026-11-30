@@ -81,7 +81,7 @@ theorem WellFormed.length_encList_le {inputCount width : ℕ} {layers : List (Li
         _ ≤ layer.length * (2 * (10 + 3 * (Nat.log2 width + 1)) + 1) := hhead
         _ ≤ width * (2 * (10 + 3 * (Nat.log2 width + 1)) + 1) := by gcongr
         _ = _ := by ring
-    simp only [encList_cons, List.length_append, length_frame, List.length_cons]
+    simp only [encList_cons, List.length_append, length_delimit, List.length_cons]
     nlinarith
 
 end Cslib.Circuits.Boolean.Layered

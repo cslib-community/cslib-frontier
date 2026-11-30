@@ -838,7 +838,7 @@ private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
         exact ⟨hsdLen, hcomLen⟩
       · exact hinv q' sd' com' he'
     · simp only [encWordLeafTrace, encWordLeafEntry, encWordPair, encList_cons,
-        List.length_append, length_frame, length_encPair, encBits_apply, hsdLen, hcomLen]
+        List.length_append, length_delimit, length_encPair, encBits_apply, hsdLen, hcomLen]
       omega
 
 private theorem memoizeFSWord_support (d : ℕ) (comLen rowLen chalLen : ℕ → ℕ)
@@ -874,7 +874,7 @@ private theorem memoizeFSWord_support (d : ℕ) (comLen rowLen chalLen : ℕ →
         exact ⟨hcanId, hdLen⟩
       · exact hinv q' d' he'
     · simp only [encWordFSTrace, encWordFSEntry, encList_cons, List.length_append,
-        length_frame, length_encPair, encBits_apply]
+        length_delimit, length_encPair, encBits_apply]
       omega
 
 private theorem computableInPolyTime_update_const {k : ℕ} {α β : Type}

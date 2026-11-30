@@ -354,7 +354,7 @@ theorem ColorCoding.computableInPolyTime_table :
     (growth := fun x => 2 * (encList encNat x.graph.distinctVertices).length + 1)
     ⟨((PolyBounded.const 2).mul hV.polyBounded_length).add (.const 1), fun x T m _ => ?_⟩
   simp only [encTable, encList_append, List.length_append, encList_cons, encList_nil,
-    List.append_nil, length_frame]
+    List.append_nil, length_delimit]
   have := length_encList_sublist encNat
     (l₁ := entryCapped x.graph (colorOf x.graph x.colors) T m) List.filter_sublist
   omega

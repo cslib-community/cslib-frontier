@@ -76,7 +76,7 @@ example (w xs d : List Bool) (enc : Empty ↪ List Bool) :
       (fun w => c * ((encPair encBits encBits (w, w)).length + 1))) ∧
     encOption encBits (some w) = true :: w ∧
     encOption encBits none = [] ∧
-    encPair encBits encBits (xs, []) = frame xs ++ [] ∧
+    encPair encBits encBits (xs, []) = delimit xs ++ [] ∧
     encList encBits [] = [] ∧
     undelimit [true] = [] ∧
     dropDelimited [true] = [] ∧
