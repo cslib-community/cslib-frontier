@@ -12,6 +12,9 @@ public import CslibFrontier.Computability.QueryComplexity.FractionalBlockSensiti
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Basic.Sign.Defs
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
 
 /-!
 # Prover-estimator debate: the game
@@ -496,18 +499,13 @@ theorem expectedPayoff_honestProver_ofAnswers [NeZero q] {T : ℕ → Input → 
 
 /-- `prob` lies in `[0, 1]`. -/
 private theorem prob_mem_Icc (p : PMF Bool) : prob p ∈ Set.Icc (0 : ℝ) 1 :=
-  ⟨ENNReal.toReal_nonneg, ENNReal.toReal_le_of_le_ofReal zero_le_one
-    (by simpa using p.coe_le_one true)⟩
+  ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one p true⟩
 
 /-- The mass of a bit, from the mass of `true`. -/
 private theorem toReal_apply_bool (p : PMF Bool) (b : Bool) :
     (p b).toReal = if b then prob p else 1 - prob p := by
-  have hsum : p true + p false = 1 := by simpa [tsum_bool] using p.tsum_coe
-  have hf : p false = 1 - p true :=
-    ENNReal.eq_sub_of_add_eq (p.apply_ne_top true) (by rw [add_comm]; exact hsum)
   cases b
-  · simp only [Bool.false_eq_true, ite_false, prob, hf]
-    rw [ENNReal.toReal_sub_of_le (p.coe_le_one true) ENNReal.one_ne_top, ENNReal.toReal_one]
+  · simpa [prob] using Probability.PMF.toReal_false_eq_one_sub p
   · simp [prob]
 
 /-- The probability that `f` disagrees with its value at `w` is the distance between the
@@ -526,12 +524,6 @@ private theorem toReal_toOuterMeasure_ne {α : Type} (P : PMF α) (f : α → Bo
   · simp only [Bool.not_true, Bool.false_eq_true, ite_false, ite_true]
     rw [abs_of_nonpos (by linarith)]
     ring
-
-/-- The mass of a set is at most `1`. -/
-private theorem toOuterMeasure_le_one {α : Type} (p : PMF α) (s : Set α) :
-    p.toOuterMeasure s ≤ 1 := by
-  rw [PMF.toOuterMeasure_apply]
-  exact (tsum_le_tsum (Set.indicator_le_self s p)).trans_eq p.tsum_coe
 
 /-- With `1 ≤ ρ`, along the honest prover's run the rounds from a level `k` pay at least `r ^ k`
 times the error of the current estimate. -/
@@ -595,8 +587,7 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     have hstep : |prob (P.map F) - (if F zs then 1 else 0)| ≤ G.stability * ε := by
       have hclose : QueryComplexity.IsMarginallyClose zs (ENNReal.ofReal ε) P := by
         intro i
-        rw [← ENNReal.ofReal_toReal (ne_top_of_le_ne_top ENNReal.one_ne_top
-          (toOuterMeasure_le_one P _))]
+        rw [← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top P _)]
         refine ENNReal.ofReal_le_ofReal ?_
         rw [toReal_toOuterMeasure_ne P (fun z => z i) zs]
         exact hj i
@@ -668,13 +659,6 @@ theorem le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     rw [abs_of_nonpos (by linarith)] at hrounds
     nlinarith [mul_le_mul_of_nonneg_right hd (by linarith : (0 : ℝ) ≤ 1 - prob (B.init x true))]
 
-/-- The mass of a set and of its complement add up to `1`. -/
-private theorem toOuterMeasure_add_compl {α : Type} (μ : PMF α) (s : Set α) :
-    μ.toOuterMeasure s + μ.toOuterMeasure sᶜ = 1 := by
-  rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← tsum_add]
-  simp only [Set.indicator_self_add_compl_apply]
-  exact μ.tsum_coe
-
 /-- **Completeness, as a step.** A step toward [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.5],
 not that lemma: with `1 ≤ ρ`, if the tree is correct with probability at least `1 - γ` over
 `x ∼ μ` and `ρ`-stable with probability at least `1 - γ`, then with probability at least `1 - 2 γ`
@@ -700,19 +684,13 @@ theorem completeness [NeZero q] (hρ : 1 ≤ G.stability) (μ : PMF Input) (γ :
       G.ratio ^ (G.depth + 1) ≤ G.expectedPayoff (G.honestProver T u g) B x} :=
     fun x hx B => G.le_expectedPayoff_honestProver hρ hx.1 hx.2 B
   -- each complement has mass at most `γ`
-  have hcompl (s : Set Input) (hs : 1 - γ ≤ μ.toOuterMeasure s) : μ.toOuterMeasure sᶜ ≤ γ := by
-    have h1 := toOuterMeasure_add_compl μ s
-    have hne : μ.toOuterMeasure s ≠ ⊤ :=
-      ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one μ s)
-    have hc : μ.toOuterMeasure sᶜ = 1 - μ.toOuterMeasure s :=
-      ENNReal.eq_sub_of_add_eq hne (by rw [add_comm]; exact h1)
-    rw [hc]
-    exact tsub_le_iff_right.2 (by rw [add_comm]; exact tsub_le_iff_right.1 hs)
+  have hcompl (s : Set Input) (hs : 1 - γ ≤ μ.toOuterMeasure s) : μ.toOuterMeasure sᶜ ≤ γ :=
+    (Probability.PMF.toOuterMeasure_compl_le_one_sub μ s hs).trans tsub_tsub_le
   have hAS : μ.toOuterMeasure (A ∩ S)ᶜ ≤ 2 * γ := by
     rw [Set.compl_inter, two_mul]
     exact (MeasureTheory.measure_union_le _ _).trans
       (add_le_add (hcompl A hprov) (hcompl S hstab))
-  have h1 := toOuterMeasure_add_compl μ (A ∩ S)
+  have h1 := Probability.PMF.toOuterMeasure_add_compl_ennreal μ (A ∩ S)
   have hle : 1 - 2 * γ ≤ μ.toOuterMeasure (A ∩ S) := by
     rw [tsub_le_iff_right, ← h1]
     exact add_le_add le_rfl hAS
