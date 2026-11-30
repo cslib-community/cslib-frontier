@@ -20,36 +20,40 @@ model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`):
   ([CanettiFischlin2001], Figure 2), parameterized by committer `sender : Fin 2` and reusing
   `CommitmentBackdoor` and `CommitmentPhase`. Setting `sender = 1` lets verifier `1` commit to
   challenges under the same static corruption set `C : Finset (Fin 2)` in `UC.compose`.
-* `fzk R`: ideal single-session two-party UC zero-knowledge functionality
-  $\mathcal{F}_{\mathrm{zk}}^R$ for language membership $L_R = \{x \mid \exists w,\, R\, w\, x\}$
-  (Canetti 2001, Section 6.2; [Canetti2020]), with prover `0` and verifier `1`. An honest prover
-  submits `(x, w)` and is ignored unless `R w x` holds; a corrupted prover's simulator submits
-  `ZKBackdoor.corruptProve x`, which records `some x` iff `∃ w, R w x`. The witness is never
-  stored in `ZKState`. This models UC zero-knowledge for language membership rather than
-  straight-line UC proof of knowledge.
+* `fzkMembership R`: ideal single-session two-party language-membership UC zero-knowledge
+  functionality for $L_R = \{x \mid \exists w,\, R\, w\, x\}$ in the UC framework of [Canetti2020],
+  with prover `0` and verifier `1`. An honest prover submits `(x, w)` and is ignored unless `R w x`
+  holds; a corrupted prover's simulator submits `ZKBackdoor.corruptProve x`, which records `some x`
+  iff `∃ w, R w x`. The witness is never stored in `ZKState`. Unlike Canetti's witness-submission
+  $\mathcal{F}_{\mathrm{zk}}$ (where a corrupted prover's simulator must supply a witness `w` with
+  `R w x`, requiring straight-line witness extraction), `fzkMembership` is this library's
+  membership-only variant; witness-submission $\mathcal{F}_{\mathrm{zk}}$ remains open.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.ValComInput`, `Cslib.Crypto.Protocols.UC.ValComOutput`,
-  `Cslib.Crypto.Protocols.UC.ValComState`, `Cslib.Crypto.Protocols.UC.fcomVal`,
-  `Cslib.Crypto.Protocols.UC.FcomValAdversary`.
+  `Cslib.Crypto.Protocols.UC.ValComState`, `Cslib.Crypto.Protocols.UC.valComStepInput`,
+  `Cslib.Crypto.Protocols.UC.valComStepBackdoor`, `Cslib.Crypto.Protocols.UC.valComStepRouted`,
+  `Cslib.Crypto.Protocols.UC.fcomVal`, `Cslib.Crypto.Protocols.UC.FcomValAdversary`.
 * `Cslib.Crypto.Protocols.UC.ZKInput`, `Cslib.Crypto.Protocols.UC.ZKOutput`,
   `Cslib.Crypto.Protocols.UC.ZKBackdoor`, `Cslib.Crypto.Protocols.UC.ZKState`,
-  `Cslib.Crypto.Protocols.UC.fzk`, `Cslib.Crypto.Protocols.UC.FzkAdversary`.
+  `Cslib.Crypto.Protocols.UC.fzkMembership`, `Cslib.Crypto.Protocols.UC.FzkMembershipAdversary`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.fcomVal_isBounded`, `Cslib.Crypto.Protocols.UC.fcomVal_polyBounded`,
   `Cslib.Crypto.Protocols.UC.corruptRouter_fcomVal_isBounded`.
-* `Cslib.Crypto.Protocols.UC.fzk_isBounded`, `Cslib.Crypto.Protocols.UC.fzk_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.corruptRouter_fzk_isBounded`,
-  `Cslib.Crypto.Protocols.UC.fzk_soundness_invariant`.
+* `Cslib.Crypto.Protocols.UC.fzkMembership_isBounded`,
+  `Cslib.Crypto.Protocols.UC.fzkMembership_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.corruptRouter_fzkMembership_isBounded`,
+  `Cslib.Crypto.Protocols.UC.fzkMembership_soundness_invariant`.
 
 ## References
 
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: Figure 2.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and ideal
-  functionalities; $\mathcal{F}_{\mathrm{zk}}$ follows Canetti (2001), Section 6.2.
+  functionalities; `fzkMembership` is a language-membership-only variant distinct from Canetti's
+  witness-submission $\mathcal{F}_{\mathrm{zk}}$.
 -/
 
 @[expose] public section
@@ -132,6 +136,44 @@ def valComApplyDeliverOpen {E : Type} : ValComState E → ValComState E
     if ph.opened && ph.recDelivered then .active v { ph with openDelivered := true }
     else .active v ph
 
+/-- Pure party-port transition of `fcomVal sender E`, shared with simulators that emulate it
+internally. -/
+def valComStepInput {E : Type} (sender i : Fin 2) (x : ValComInput E) (s : ValComState E) :
+    Option (ValComOutput E) × ValComState E :=
+  if i = sender then
+    match x, s with
+    | .commit v, .idle => (none, .committed v false)
+    | .openCom, s => (none, valComApplyOpen s)
+    | _, _ => (none, s)
+  else
+    match x with
+    | .query => (valComReceiverView s, s)
+    | _ => (none, s)
+
+/-- Pure backdoor transition of `fcomVal sender E`, shared with simulators that emulate it
+internally. -/
+def valComStepBackdoor {E : Type} (q : CommitmentBackdoor) (s : ValComState E) :
+    Option (ValComOutput E) × ValComState E :=
+  match q with
+  | .query => (valComBackdoorView s, s)
+  | .deliverCommit => (none, valComApplyDeliverCommit s)
+  | .deliverOpen => (none, valComApplyDeliverOpen s)
+
+/-- Pure routed-network transition of `corruptRouter C (fcomVal sender E)`: party-port inputs act
+via `valComStepInput` only for `i ∈ C`, and backdoor queries act via `valComStepBackdoor`. -/
+def valComStepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
+    (q : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor) (s : ValComState E) :
+    RoutedNetR (ValComOutput E) (Option (ValComOutput E)) × ValComState E :=
+  match q with
+  | .inl (i, cx) =>
+    if i ∈ C then
+      let res := valComStepInput sender i cx s
+      (.inl res.1, res.2)
+    else (.inl none, s)
+  | .inr bq =>
+    let res := valComStepBackdoor bq s
+    (.inr res.1, res.2)
+
 /-- Ideal two-party value-commitment functionality $\mathcal{F}_{\mathrm{com}}$ over values in `E`
 ([CanettiFischlin2001], Figure 2), parameterized by committer `sender : Fin 2`. -/
 def fcomVal (sender : Fin 2) (E : Type) :
@@ -139,31 +181,14 @@ def fcomVal (sender : Fin 2) (E : Type) :
       CommitmentBackdoor (Option (ValComOutput E)) where
   State := ValComState E
   init _ _ := pure .idle
-  onInput i x s :=
-    if i = sender then
-      match x, s with
-      | .commit v, .idle => pure (none, .committed v false)
-      | .openCom, .active v ph => pure (none, .active v { ph with opened := true })
-      | _, _ => pure (none, s)
-    else
-      match x with
-      | .query => pure (valComReceiverView s, s)
-      | _ => pure (none, s)
-  onBackdoor q s :=
-    match q with
-    | .query => pure (valComBackdoorView s, s)
-    | .deliverCommit => pure (none, valComApplyDeliverCommit s)
-    | .deliverOpen => pure (none, valComApplyDeliverOpen s)
+  onInput i x s := pure (valComStepInput sender i x s)
+  onBackdoor q s := pure (valComStepBackdoor q s)
 
 /-- `fcomVal` is deterministic and makes zero oracle calls per activation. -/
 theorem fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ) (C : Finset (Fin 2)) :
     ((fcomVal sender E).toProtocol κ C).IsBounded 0 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | q
-  · dsimp only [IdealFunctionality.toProtocol, fcomVal, StateT.run]
-    split_ifs <;> cases x <;> cases s <;> exact OracleComp.IsCostBounded.pure _ 0
-  · dsimp only [IdealFunctionality.toProtocol, fcomVal, StateT.run]
-    cases q <;> exact OracleComp.IsCostBounded.pure _ 0
+  rcases q with ⟨i, x⟩ | q <;> exact OracleComp.IsCostBounded.pure _ 0
 
 /-- `fcomVal` has polynomial call budget `0`. -/
 theorem fcomVal_polyBounded (sender : Fin 2) (E : Type) :
@@ -181,28 +206,31 @@ abbrev FcomValAdversary (E AdvQ AdvR : Type) : Type 1 :=
   ExecAdversary 2 (ValComInput E) (ValComOutput E) CommitmentBackdoor (Option (ValComOutput E))
     AdvQ AdvR
 
-/-! ### Ideal two-party zero-knowledge functionality `fzk` -/
+/-! ### Ideal two-party language-membership zero-knowledge functionality `fzkMembership` -/
 
-/-- Party inputs to `fzk`: prover `0` submits `prove x w`, verifier `1` polls `query`. -/
+/-- Party inputs to `fzkMembership`: prover `0` submits `prove x w`, verifier `1` polls `query`. -/
 inductive ZKInput (X W : Type) : Type
   | prove (x : X) (w : W)
   | query
   deriving DecidableEq, Repr
 
-/-- Party output of `fzk`: verifier `1` receives `verified x` once `x` is proved and delivered. -/
+/-- Party output of `fzkMembership`: verifier `1` receives `verified x` once `x` is proved and
+delivered. -/
 inductive ZKOutput (X : Type) : Type
   | verified (x : X)
   deriving DecidableEq, Repr
 
-/-- Backdoor queries of `fzk`: `query` leaks `stmt`, `corruptProve x` lets corrupted prover `0`
-record `x` iff `∃ w, R w x`, and `deliver` authorizes output delivery to verifier `1`. -/
+/-- Backdoor queries of `fzkMembership`: `query` leaks `stmt`, `corruptProve x` lets corrupted
+prover `0` record `x` iff `∃ w, R w x` (language membership, without submitting a witness), and
+`deliver` authorizes output delivery to verifier `1`. -/
 inductive ZKBackdoor (X : Type) : Type
   | query
   | corruptProve (x : X)
   | deliver
   deriving DecidableEq, Repr
 
-/-- Internal state of `fzk`. The witness `w : W` is never stored (structural witness hiding). -/
+/-- Internal state of `fzkMembership`. The witness `w : W` is never stored (structural witness
+hiding). -/
 structure ZKState (X : Type) : Type where
   /-- Whether prover `0` is statically corrupted (`0 ∈ C`). -/
   corrupt0 : Bool := false
@@ -213,12 +241,17 @@ structure ZKState (X : Type) : Type where
   deriving DecidableEq, Repr
 
 open Classical in
-/-- Ideal single-session two-party UC Zero-Knowledge functionality for language membership
-$L_R = \{x \mid \exists w,\, R\, w\, x\}$ (Canetti 2001, Section 6.2; [Canetti2020]). Honest prover
-`0` records `some x` on `prove x w` iff `stmt = none ∧ R w x`; corrupted prover `0` records `some x`
-via `corruptProve x` iff `stmt = none ∧ ∃ w, R w x`; verifier `1` reads `some (.verified x)` on
-`query` once `deliver` has been sent. -/
-noncomputable def fzk {W X : Type} (R : W → X → Prop) :
+/-- Ideal single-session two-party language-membership UC zero-knowledge functionality for
+$L_R = \{x \mid \exists w,\, R\, w\, x\}$ in the static-corruption UC model ([Canetti2020]).
+Honest prover `0` records `some x` on `prove x w` iff `stmt = none ∧ R w x`; corrupted prover `0`
+records `some x` via `corruptProve x` iff `stmt = none ∧ ∃ w, R w x` (classically checking
+membership rather than requiring the simulator to submit a witness); verifier `1` reads
+`some (.verified x)` on `query` once `deliver` has been sent.
+
+Unlike Canetti's witness-submission $\mathcal{F}_{\mathrm{zk}}$ (which demands straight-line
+witness extraction for a corrupted prover), `fzkMembership` is this library's membership-only
+variant. -/
+noncomputable def fzkMembership {W X : Type} (R : W → X → Prop) :
     IdealFunctionality 2 (ZKInput X W) (ZKOutput X) (ZKBackdoor X) (Option X) where
   State := ZKState X
   init _ C := pure { corrupt0 := decide ((0 : Fin 2) ∈ C) }
@@ -244,35 +277,39 @@ noncomputable def fzk {W X : Type} (R : W → X → Prop) :
     | .deliver =>
       if s.stmt.isSome then pure (none, { s with delivered := true }) else pure (none, s)
 
-/-- `fzk R` makes zero oracle calls per activation. -/
-theorem fzk_isBounded {W X : Type} (R : W → X → Prop) (κ : ℕ) (C : Finset (Fin 2)) :
-    ((fzk R).toProtocol κ C).IsBounded 0 := by
+/-- `fzkMembership R` makes zero oracle calls per activation. -/
+theorem fzkMembership_isBounded {W X : Type} (R : W → X → Prop) (κ : ℕ) (C : Finset (Fin 2)) :
+    ((fzkMembership R).toProtocol κ C).IsBounded 0 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
-  rcases q with ⟨i, inp⟩ | q <;> dsimp only [IdealFunctionality.toProtocol, fzk, StateT.run]
+  rcases q with ⟨i, inp⟩ | q <;>
+    dsimp only [IdealFunctionality.toProtocol, fzkMembership, StateT.run]
   · by_cases hi : i = 0 <;> cases inp <;> simp only [hi, ↓reduceIte] <;>
       (try split_ifs) <;> exact OracleComp.IsCostBounded.pure _ 0
   · cases q <;> dsimp only <;> (try split_ifs) <;> exact OracleComp.IsCostBounded.pure _ 0
 
-/-- `fzk R` has polynomial call budget `0`. -/
-theorem fzk_polyBounded {W X : Type} (R : W → X → Prop) : (fzk R).toProtocol.PolyBounded 0 :=
-  fun κ C => by rw [Polynomial.eval_zero]; exact fzk_isBounded R κ C
+/-- `fzkMembership R` has polynomial call budget `0`. -/
+theorem fzkMembership_polyBounded {W X : Type} (R : W → X → Prop) :
+    (fzkMembership R).toProtocol.PolyBounded 0 :=
+  fun κ C => by rw [Polynomial.eval_zero]; exact fzkMembership_isBounded R κ C
 
-/-- Routing static corruptions around `fzk R` still makes zero oracle calls per activation. -/
-theorem corruptRouter_fzk_isBounded {W X : Type} (R : W → X → Prop)
+/-- Routing static corruptions around `fzkMembership R` still makes zero oracle calls per
+activation. -/
+theorem corruptRouter_fzkMembership_isBounded {W X : Type} (R : W → X → Prop)
     (κ : ℕ) (C : Finset (Fin 2)) :
-    (corruptRouter C ((fzk R).toProtocol κ C)).IsBounded 0 :=
-  corruptRouter_isBounded_zero C _ (fzk_isBounded R κ C)
+    (corruptRouter C ((fzkMembership R).toProtocol κ C)).IsBounded 0 :=
+  corruptRouter_isBounded_zero C _ (fzkMembership_isBounded R κ C)
 
-/-- Every activation of `fzk R` preserves language membership of any recorded statement
+/-- Every activation of `fzkMembership R` preserves language membership of any recorded statement
 (`s.stmt = some x → ∃ w, R w x`). -/
-theorem fzk_soundness_invariant {W X : Type} (R : W → X → Prop) (κ : ℕ) (C : Finset (Fin 2))
-    (q : (Fin 2 × ZKInput X W) ⊕ ZKBackdoor X) (s : ZKState X)
+theorem fzkMembership_soundness_invariant {W X : Type} (R : W → X → Prop)
+    (κ : ℕ) (C : Finset (Fin 2)) (q : (Fin 2 × ZKInput X W) ⊕ ZKBackdoor X) (s : ZKState X)
     (hs : ∀ x, s.stmt = some x → ∃ w, R w x)
     {r : protocolSpec 2 (ZKInput X W) (ZKOutput X) (ZKBackdoor X) (Option X) q} {s' : ZKState X}
     (hmem : (r, s') ∈
-      (Machine.closeEval ((((fzk R).toProtocol κ C).handle q).run s)).support) :
+      (Machine.closeEval ((((fzkMembership R).toProtocol κ C).handle q).run s)).support) :
     ∀ x, s'.stmt = some x → ∃ w, R w x := by
-  rcases q with ⟨i, inp⟩ | q <;> dsimp only [IdealFunctionality.toProtocol, fzk, StateT.run] at hmem
+  rcases q with ⟨i, inp⟩ | q <;>
+    dsimp only [IdealFunctionality.toProtocol, fzkMembership, StateT.run] at hmem
   · by_cases hi : i = 0 <;> cases inp <;> simp only [hi, ↓reduceIte] at hmem
     · split_ifs at hmem with h1 h2
       all_goals
@@ -304,16 +341,16 @@ theorem fzk_soundness_invariant {W X : Type} (R : W → X → Prop) (κ : ℕ) (
           Prod.mk.injEq] at hmem
         rcases hmem with ⟨_, rfl⟩; exact hs
 
-/-- When prover `0` is honest (`s.corrupt0 = false`), `ZKBackdoor.corruptProve` leaves `fzk`'s
-state unchanged. -/
-theorem fzk_onBackdoor_corruptProve_of_false {W X : Type} (R : W → X → Prop)
+/-- When prover `0` is honest (`s.corrupt0 = false`), `ZKBackdoor.corruptProve` leaves
+`fzkMembership`'s state unchanged. -/
+theorem fzkMembership_onBackdoor_corruptProve_of_false {W X : Type} (R : W → X → Prop)
     (x : X) (s : ZKState X) (h0 : s.corrupt0 = false) :
-    ((fzk R).onBackdoor (.corruptProve x)).run s = pure (none, s) := by
-  dsimp only [fzk, StateT.run]
+    ((fzkMembership R).onBackdoor (.corruptProve x)).run s = pure (none, s) := by
+  dsimp only [fzkMembership, StateT.run]
   simp only [h0, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
-/-- Adversaries (and simulators) facing `fzk`. -/
-abbrev FzkAdversary (X W AdvQ AdvR : Type) : Type 1 :=
+/-- Adversaries (and simulators) facing `fzkMembership`. -/
+abbrev FzkMembershipAdversary (X W AdvQ AdvR : Type) : Type 1 :=
   ExecAdversary 2 (ZKInput X W) (ZKOutput X) (ZKBackdoor X) (Option X) AdvQ AdvR
 
 end Cslib.Crypto.Protocols.UC

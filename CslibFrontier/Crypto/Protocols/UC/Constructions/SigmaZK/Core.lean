@@ -17,13 +17,14 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 This module defines the parameter bundle, security hypotheses, `fcomVal 1 E`-hybrid protocol
 `sigmaZKHybrid`, composed protocol `sigmaZKProtocol`, straight-line computable simulator
-`sigmaZKSim`, and call-budget theorems for UC zero-knowledge from Sigma protocols
+`sigmaZKSim`, and call-budget theorems for language-membership UC zero-knowledge (`fzkMembership`,
+distinct from witness-submission $\mathcal{F}_{\mathrm{zk}}$) from Sigma protocols
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/SigmaZK.lean`).
 
 All definitions and budgets live in `cslib-frontier`'s call-bounded, static-corruption UC port
 model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`); local computation is unbounded and no
-implication to or from polynomial-time ITM UC definitions ([Canetti2020]) is claimed (computational
-PPT UC extensions are tracked under #6043).
+implication to or from polynomial-time ITM UC definitions ([Canetti2020]) is claimed (UC and
+cryptography tracking issues: #8377, #5293).
 
 ## Main definitions
 
@@ -69,10 +70,12 @@ structure SigmaZKParams (W X T E Z : Type) : Type 1 where
   /-- Honest verifier's `ProbComp` challenge sampler. -/
   sampleChallenge : ℕ → ProbComp E
 
-/-- Standard component hypotheses on `cfg` and a challenge-conditioned simulator `simComp`:
-`ProbComp` realization, polynomial call budgets, 2-special soundness, statistical special HVZK
-within `δ κ`, and challenge max-atom bound `α κ`. Completeness is not required for UC realization
-because `sigmaZKSim` runs `(proto κ).verify` explicitly on simulated transcripts. -/
+/-- Standard component hypotheses on `cfg` and a challenge-conditioned simulator `simComp` for
+UC emulation against `fzkMembership cfg.rel`: `ProbComp` realization, polynomial call budgets,
+2-special soundness, statistical special HVZK within `δ κ`, and challenge max-atom bound `α κ`.
+Honest completeness is intentionally omitted here because weak pull-based emulation does not
+require it (`sigmaZKSim` runs `(proto κ).verify` explicitly and may withhold `deliver`); honest-run
+completeness is proved separately in `SigmaZK.lean` (`eval_exec_sigmaZKHonestEnv`). -/
 structure SigmaZKSecurity {W X T E Z : Type} (cfg : SigmaZKParams W X T E Z)
     (simComp : ℕ → X → E → ProbComp (T × Z))
     (pCom pCh pSim : Polynomial ℕ) (δ α : ℕ → ℝ≥0) : Prop where
@@ -373,9 +376,9 @@ section Simulator
 
 variable {W X T E Z : Type} (cfg : SigmaZKParams W X T E Z)
 
-/-- Type of the dummy-adversary simulator for `sigmaZKProtocol`. -/
+/-- Type of the dummy-adversary simulator for `sigmaZKProtocol` facing `fzkMembership`. -/
 abbrev SigmaZKSim (W X T E Z : Type) : Type 1 :=
-  FzkAdversary X W (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
+  FzkMembershipAdversary X W (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
     (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z))
 
 /-- Private state of `sigmaZKSim`. -/
@@ -390,50 +393,30 @@ structure SigmaZKSimState (X T E Z : Type) : Type where
   respSent : Bool := false
   deriving DecidableEq, Repr
 
-/-- Pure mirror of `(fcomVal 1 E).onInput` on the simulator's local `ValComState`. -/
-def valComStepInput {E : Type} (i : Fin 2) (cx : ValComInput E) (fc : ValComState E) :
-    Option (ValComOutput E) × ValComState E :=
-  if i = 1 then
-    match cx, fc with
-    | .commit v, .idle => (none, .committed v false)
-    | .openCom, .active v ph => (none, .active v { ph with opened := true })
-    | _, _ => (none, fc)
-  else
-    match cx with
-    | .query => (valComReceiverView fc, fc)
-    | _ => (none, fc)
-
-/-- Pure mirror of `(fcomVal 1 E).onBackdoor` on the simulator's local `ValComState`. -/
-def valComStepBackdoor {E : Type} (bq : CommitmentBackdoor) (fc : ValComState E) :
-    Option (ValComOutput E) × ValComState E :=
-  match bq with
-  | .query => (valComBackdoorView fc, fc)
-  | .deliverCommit => (none, valComApplyDeliverCommit fc)
-  | .deliverOpen => (none, valComApplyDeliverOpen fc)
-
-/-- Network port type of `fzk` behind `corruptRouter`. -/
-abbrev FzkNetSpec (X W : Type) :=
+/-- Network port type of `fzkMembership` behind `corruptRouter`. -/
+abbrev FzkMembershipNetSpec (X W : Type) :=
   netSpec (RoutedNetQ 2 (ZKInput X W) (ZKBackdoor X)) (RoutedNetR (ZKOutput X) (Option X))
 
-/-- Query `fzk`'s backdoor for the recorded statement `stmt`. -/
-def pollFzk {W X : Type} : ProbOracleComp (FzkNetSpec X W) (Option X) := do
-  let r ← ProbOracleComp.query (spec := FzkNetSpec X W) (.inr .query)
+/-- Query `fzkMembership`'s backdoor for the recorded statement `stmt`. -/
+def pollFzkMembership {W X : Type} : ProbOracleComp (FzkMembershipNetSpec X W) (Option X) := do
+  let r ← ProbOracleComp.query (spec := FzkMembershipNetSpec X W) (.inr .query)
   match r with
   | .inr ox => return ox
   | .inl _ => return none
 
 /-- Simulator helper (used when `0 ∉ C`): once `fcom` holds an active commitment with
-`recDelivered = true`, poll `fzk` for `x` and run `simComp κ x e` once to cache `(x, t, z)`. -/
+`recDelivered = true`, poll `fzkMembership` for `x` and run `simComp κ x e` once to cache
+`(x, t, z)`. -/
 def simEnsureTranscript (simComp : ℕ → X → E → ProbComp (T × Z)) (κ : ℕ)
     (s : SigmaZKSimState X T E Z) :
-    ProbOracleComp (FzkNetSpec X W) (Option (X × T) × SigmaZKSimState X T E Z) :=
+    ProbOracleComp (FzkMembershipNetSpec X W) (Option (X × T) × SigmaZKSimState X T E Z) :=
   match s.simTranscript with
   | some (x, t, _) => pure (some (x, t), s)
   | none =>
     match s.fcom with
     | .active e ph =>
       if ph.recDelivered then do
-        let ox ← pollFzk
+        let ox ← pollFzkMembership
         match ox with
         | some x => do
           let tz ← ProbOracleComp.sample (simComp κ x e)
@@ -464,7 +447,7 @@ private theorem simEnsureTranscript_isQueryBounded (simComp : ℕ → X → E �
     | active e ph =>
       dsimp only
       split_ifs; swap; · exact OracleComp.IsCostBounded.pure _ _
-      have hpoll : OracleComp.IsQueryBounded (pollFzk (W := W) (X := X)) 1 :=
+      have hpoll : OracleComp.IsQueryBounded (pollFzkMembership (W := W) (X := X)) 1 :=
         ((isQueryBounded_extQuery _).bind (m := 0) fun r => by
           cases r <;> exact OracleComp.IsCostBounded.pure _ 0).mono (by omega)
       refine (hpoll.bind (m := b) fun ox => ?_).mono (by omega)
@@ -474,8 +457,9 @@ private theorem simEnsureTranscript_isQueryBounded (simComp : ℕ → X → E �
         exact ((Machine.isQueryBounded_sample (hb x e)).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
-/-- Unified straight-line computable simulator for `sigmaZKProtocol` across all four static
-corruption sets `C ⊆ Fin 2`. Requires no witness type inhabitant and no `Classical`. -/
+/-- Unified straight-line computable simulator for `sigmaZKProtocol` against `fzkMembership` across
+all four static corruption sets `C ⊆ Fin 2`. Requires no witness type inhabitant and no `Classical`.
+-/
 def sigmaZKSim [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     (simComp : ℕ → X → E → ProbComp (T × Z)) : SigmaZKSim W X T E Z :=
   fun κ C =>
@@ -489,7 +473,7 @@ def sigmaZKSim [DecidableEq X] [DecidableEq T] [DecidableEq Z]
           else match s.verifier with
             | .idle => do
               let e ← ProbOracleComp.sample (cfg.sampleChallenge κ)
-              let fc' := match s.fcom with | .idle => .committed e false | other => other
+              let fc' := (valComStepInput 1 1 (.commit e) s.fcom).2
               return (.inr (.inl .ack), { s with fcom := fc', verifier := .committed e })
             | _ => pure (.inr (.inl .ack), s)
         | .inr (.inl .readCommit) =>
@@ -522,27 +506,23 @@ def sigmaZKSim [DecidableEq X] [DecidableEq T] [DecidableEq Z]
             | .opened e x t =>
               if (0 : Fin 2) ∈ C then
                 if (cfg.proto κ).verify x t e z = true then do
-                  let _ ← ProbOracleComp.query (spec := FzkNetSpec X W) (.inr (.corruptProve x))
-                  let _ ← ProbOracleComp.query (spec := FzkNetSpec X W) (.inr .deliver)
+                  let _ ← ProbOracleComp.query
+                    (spec := FzkMembershipNetSpec X W) (.inr (.corruptProve x))
+                  let _ ← ProbOracleComp.query (spec := FzkMembershipNetSpec X W) (.inr .deliver)
                   return (.inr (.inl .ack), { s with verifier := .done (some x) })
                 else pure (.inr (.inl .ack), { s with verifier := .done none })
               else
                 let ms := simEnsureResp s
                 if ms.1 = some z then
                   if (cfg.proto κ).verify x t e z = true then do
-                    let _ ← ProbOracleComp.query (spec := FzkNetSpec X W) (.inr .deliver)
+                    let _ ← ProbOracleComp.query (spec := FzkMembershipNetSpec X W) (.inr .deliver)
                     return (.inr (.inl .ack), { ms.2 with verifier := .done (some x) })
                   else pure (.inr (.inl .ack), { ms.2 with verifier := .done none })
                 else pure (.inr (.inl .ack), ms.2)
             | _ => pure (.inr (.inl .ack), s)
-        | .inr (.inr (.inl (i, cx))) =>
-          if i ∈ C then
-            let res := valComStepInput i cx s.fcom
-            pure (.inr (.inr (.inl res.1)), { s with fcom := res.2 })
-          else pure (.inr (.inr (.inl none)), s)
-        | .inr (.inr (.inr bq)) =>
-          let res := valComStepBackdoor bq s.fcom
-          pure (.inr (.inr (.inr res.1)), { s with fcom := res.2 }) }
+        | .inr (.inr rq) =>
+          let res := valComStepRouted 1 C rq s.fcom
+          pure (.inr (.inr res.1), { s with fcom := res.2 }) }
 
 /-- Call budget of `sigmaZKSim` over all states (including unreachable ones). -/
 theorem sigmaZKSim_polyBounded [DecidableEq X] [DecidableEq T] [DecidableEq Z]
@@ -555,7 +535,7 @@ theorem sigmaZKSim_polyBounded [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     simp only [Polynomial.eval_add, Polynomial.eval_ofNat]
   rw [hbd]
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
-  rcases q with ⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq))
+  rcases q with ⟨_, _⟩ | (oq | rq)
   · exact OracleComp.IsCostBounded.pure _ _
   · cases oq with
     | initChallenge =>
@@ -603,7 +583,6 @@ theorem sigmaZKSim_polyBounded [DecidableEq X] [DecidableEq T] [DecidableEq Z]
               OracleComp.IsCostBounded.pure _ 0).mono (by omega)
           · exact OracleComp.IsCostBounded.pure _ _
           · exact OracleComp.IsCostBounded.pure _ _
-  · dsimp only [sigmaZKSim, StateT.run]; split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
   · exact OracleComp.IsCostBounded.pure _ _
 
 end Simulator

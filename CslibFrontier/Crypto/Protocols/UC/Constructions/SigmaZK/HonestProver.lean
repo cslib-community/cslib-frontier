@@ -24,7 +24,7 @@ proving the two honest-prover cases (`0 ∉ C`) with distinguishing advantage at
 * `Cslib.Crypto.Protocols.UC.SigmaZKInternal.advantage_sigmaZK_CE`: both parties honest (`C = ∅`).
 
 Both cases factor through Shared Hop 1 (`runWith_real_eq_realNorm`) followed by one-shot
-approximate simulation (`closeTo_runWith_oneShot_pair`) consuming the HVZK budget `δ κ` at most
+approximate simulation (`closeTo_runWith_oneShot`) consuming the HVZK budget `δ κ` at most
 once.
 -/
 
@@ -73,7 +73,7 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
       (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
       (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)))
     (z : List Bool) :
-    advantage (sigmaZKProtocol cfg) (fzk cfg.rel).toProtocol
+    advantage (sigmaZKProtocol cfg) (fzkMembership cfg.rel).toProtocol
       (dummyAdversary 2 (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
         (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)))
       (sigmaZKSim cfg simComp) ({1} : Finset (Fin 2)) Env κ z ≤ δ κ := by
@@ -89,7 +89,7 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
         Prod.fst)
       ((ProbOracleComp.runWith (idealStep cfg simComp κ {1}) (Env κ z)
         ({}, { corrupt0 := false })).map Prod.fst) (δ κ) := by
-    have h := closeTo_runWith_oneShot_pair
+    have h := closeTo_runWith_oneShot
       (o₁ := realNormStep cfg κ {1}) (o₂ := idealStep cfg simComp κ {1})
       (rep := repC1) (inv := invC1Norm cfg) (spent := spentNorm) (ε := (δ κ : ℝ≥0∞))
       (hpres := ?_) (hmono := ?_) (hspent := ?_) (hunspent := ?_)
@@ -97,7 +97,7 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
     · simpa [spentNorm, repC1] using h
     · intro q ⟨⟨p, v⟩, fc⟩ ⟨hv, hfc, hp⟩ y hy
       subst hv
-      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
       · rcases fin2_eq i with rfl | rfl
         · simp only [realNormStep, h0, ↓reduceIte] at hy
           cases inp <;> cases p <;> simp only [PMF.mem_support_pure_iff] at hy
@@ -146,16 +146,11 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
             | active e ph =>
               by_cases hop : ph.openDelivered = true <;>
                 simp [ensureProverRespNormVal, hop, invC1Norm, hfc]
-      · by_cases hi : i ∈ ({1} : Finset (Fin 2))
-        · simp only [realNormStep, hi, ↓reduceIte, PMF.mem_support_pure_iff] at hy
-          subst hy; exact ⟨rfl, fcomValid_valComStepInput i cx hfc, hp⟩
-        · simp only [realNormStep, hi, ↓reduceIte, PMF.mem_support_pure_iff] at hy
-          subst hy; exact ⟨rfl, hfc, hp⟩
       · simp only [realNormStep, PMF.mem_support_pure_iff] at hy
-        subst hy; exact ⟨rfl, fcomValid_valComStepBackdoor bq hfc, hp⟩
+        subst hy; exact ⟨rfl, fcomValid_valComStepRouted 1 {1} rq hfc, hp⟩
     · intro q ⟨⟨p, v⟩, fc⟩ ⟨hv, _, _⟩ hsp y hy
       subst hv
-      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
       · rcases fin2_eq i with rfl | rfl
         · cases p <;> simp_all [spentNorm, realNormStep]
         · simp only [realNormStep, h1, ↓reduceIte, PMF.mem_support_pure_iff] at hy
@@ -181,16 +176,13 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
           | sentResp _ _ _ =>
             simp only [realNormStep, h0, ↓reduceIte, PMF.mem_support_pure_iff] at hy
             subst hy; rfl
-      · by_cases hi : i ∈ ({1} : Finset (Fin 2)) <;>
-          (simp only [realNormStep, hi, ↓reduceIte, PMF.mem_support_pure_iff] at hy;
-           subst hy; cases p <;> exact hsp)
       · simp only [realNormStep, PMF.mem_support_pure_iff] at hy; subst hy; cases p <;> exact hsp
     · intro q ⟨⟨p, v⟩, fc⟩ ⟨hv, _, _⟩ hsp
       subst hv
       cases p with
       | idle | ready _ _ => simp [spentNorm] at hsp
       | sentCommitNorm x t z =>
-        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
         · rcases fin2_eq i with rfl | rfl
           · cases inp <;> simp [realNormStep, idealStep, h0, repC1]
           · simp [realNormStep, idealStep, h1, repC1]
@@ -209,11 +201,9 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
               by_cases hop : ph.openDelivered = true <;>
                 simp [realNormStep, idealStep, h0, repC1, ensureProverRespNormVal, simEnsureResp,
                   hop]
-        · by_cases hi : i ∈ ({1} : Finset (Fin 2)) <;>
-            simp [realNormStep, idealStep, hi, repC1]
         · simp [realNormStep, idealStep, repC1]
       | sentResp x t z =>
-        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
         · rcases fin2_eq i with rfl | rfl
           · cases inp <;> simp [realNormStep, idealStep, h0, repC1]
           · simp [realNormStep, idealStep, h1, repC1]
@@ -226,8 +216,6 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
               simEnsureTranscriptPMF]
           | readResp =>
             simp [realNormStep, idealStep, h0, repC1, ensureProverRespNormVal, simEnsureResp]
-        · by_cases hi : i ∈ ({1} : Finset (Fin 2)) <;>
-            simp [realNormStep, idealStep, hi, repC1]
         · simp [realNormStep, idealStep, repC1]
     · intro q ⟨⟨p, v⟩, fc⟩ ⟨hv, hfc, hp⟩ hsp
       subst hv
@@ -235,7 +223,7 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
       | sentCommitNorm _ _ _ | sentResp _ _ _ => simp [spentNorm] at hsp
       | idle =>
         left
-        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
         · rcases fin2_eq i with rfl | rfl
           · cases inp with
             | query =>
@@ -254,11 +242,9 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
           | readResp =>
             simp [realNormStep, idealStep, h0, repC1, spentNorm, ensureProverRespNormVal,
               simEnsureResp]
-        · by_cases hi : i ∈ ({1} : Finset (Fin 2)) <;>
-            simp [realNormStep, idealStep, hi, repC1, spentNorm]
         · simp [realNormStep, idealStep, repC1, spentNorm]
       | ready x w =>
-        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
         · left
           rcases fin2_eq i with rfl | rfl
           · cases inp <;> simp [realNormStep, idealStep, h0, repC1, spentNorm]
@@ -292,9 +278,6 @@ theorem advantage_sigmaZK_C1 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
               · left
                 simp [realNormStep, idealStep, h0, repC1, spentNorm, ensureProverCommitNormPMF,
                   simEnsureTranscriptPMF, hrec]
-        · left
-          by_cases hi : i ∈ ({1} : Finset (Fin 2)) <;>
-            simp [realNormStep, idealStep, hi, repC1, spentNorm]
         · left; simp [realNormStep, idealStep, repC1, spentNorm]
   unfold advantage
   rw [← Game.closeTo_iff_advantage_le]
@@ -347,7 +330,7 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
       (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
       (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)))
     (z : List Bool) :
-    advantage (sigmaZKProtocol cfg) (fzk cfg.rel).toProtocol
+    advantage (sigmaZKProtocol cfg) (fzkMembership cfg.rel).toProtocol
       (dummyAdversary 2 (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
         (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)))
       (sigmaZKSim cfg simComp) (∅ : Finset (Fin 2)) Env κ z ≤ δ κ := by
@@ -361,14 +344,14 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
         Prod.fst)
       ((ProbOracleComp.runWith (idealStep cfg simComp κ ∅) (Env κ z)
         ({}, { corrupt0 := false })).map Prod.fst) (δ κ) := by
-    have h := closeTo_runWith_oneShot_pair
+    have h := closeTo_runWith_oneShot
       (o₁ := realNormStep cfg κ ∅) (o₂ := idealStep cfg simComp κ ∅)
       (rep := repCE) (inv := invCENorm cfg) (spent := spentNorm) (ε := (δ κ : ℝ≥0∞))
       (hpres := ?_) (hmono := ?_) (hspent := ?_) (hunspent := ?_)
       (Env κ z) ((.idle, .idle), .idle) ⟨trivial, trivial, trivial⟩
     · simpa [spentNorm, repCE] using h
     · intro q ⟨⟨p, v⟩, fc⟩ ⟨hfc, hp, hv⟩ y hy
-      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
       · rcases fin2_eq i with rfl | rfl
         · simp only [realNormStep, Finset.notMem_empty, ↓reduceIte] at hy
           cases inp <;> cases p <;> simp only [PMF.mem_support_pure_iff] at hy
@@ -402,7 +385,7 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
           | idle =>
             rw [PMF.mem_support_map_iff] at hy
             rcases hy with ⟨e, _, rfl⟩
-            exact ⟨fcomValid_valComStepInput 1 (.commit e) hfc, hp, trivial⟩
+            exact ⟨fcomValid_valComStepInput 1 1 (.commit e) hfc, hp, trivial⟩
           | committed _ | opened _ _ _ | done _ =>
             rw [PMF.mem_support_pure_iff] at hy; subst hy; exact ⟨hfc, hp, hv⟩
         | readCommit =>
@@ -518,12 +501,10 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
               subst hy; exact ⟨hfc, hp', hstmt⟩
           | idle | committed _ | done _ =>
             rw [PMF.mem_support_pure_iff] at hy; subst hy; exact ⟨hfc, hp, hv⟩
-      · simp only [realNormStep, Finset.notMem_empty, ↓reduceIte, PMF.mem_support_pure_iff] at hy
-        subst hy; exact ⟨hfc, hp, hv⟩
       · simp only [realNormStep, PMF.mem_support_pure_iff] at hy
-        subst hy; exact ⟨fcomValid_valComStepBackdoor bq hfc, hp, hv⟩
+        subst hy; exact ⟨fcomValid_valComStepRouted 1 ∅ rq hfc, hp, hv⟩
     · intro q ⟨⟨p, v⟩, fc⟩ _ hsp y hy
-      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
       · rcases fin2_eq i with rfl | rfl
         · cases p <;> simp_all [spentNorm, realNormStep]
         · simp only [realNormStep, Finset.notMem_empty, Fin.reduceEq, ↓reduceIte] at hy
@@ -605,51 +586,72 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
             simp only [realNormStep, Finset.notMem_empty, ↓reduceIte,
               PMF.mem_support_pure_iff] at hy
             subst hy; exact hsp
-      · simp only [realNormStep, Finset.notMem_empty, ↓reduceIte, PMF.mem_support_pure_iff] at hy
-        subst hy; exact hsp
       · simp only [realNormStep, PMF.mem_support_pure_iff] at hy; subst hy; cases p <;> exact hsp
     · intro q ⟨⟨p, v⟩, fc⟩ ⟨_, _, hv⟩ hsp
-      cases p with
-      | idle | ready _ _ => simp [spentNorm] at hsp
-      | sentCommitNorm x t z =>
-        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
-        · rcases fin2_eq i with rfl | rfl
-          · cases inp <;> simp [realNormStep, idealStep, repCE]
-          · cases inp with
-            | prove _ _ => simp [realNormStep, idealStep, repCE]
-            | query =>
-              cases v with
-              | done ox =>
-                cases ox with
-                | none => simp [realNormStep, idealStep, repCE]
-                | some x' =>
+      rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
+      · rcases fin2_eq i with rfl | rfl
+        · cases p with
+          | idle | ready _ _ => simp [spentNorm] at hsp
+          | sentCommitNorm _ _ _ | sentResp _ _ _ =>
+            cases inp <;> simp [realNormStep, idealStep, repCE]
+        · cases inp with
+          | prove _ _ =>
+            cases p <;> simp [spentNorm, realNormStep, idealStep, repCE] at hsp ⊢
+          | query =>
+            cases v with
+            | done ox =>
+              cases ox with
+              | none =>
+                cases p <;> simp [spentNorm, realNormStep, idealStep, repCE] at hsp ⊢
+              | some x' =>
+                cases p with
+                | idle | ready _ _ => simp [spentNorm] at hsp
+                | sentCommitNorm _ _ _ | sentResp _ _ _ =>
                   simp only [proverStmtNorm, Option.some.injEq] at hv
                   simp [realNormStep, idealStep, repCE, hv]
-              | idle | committed _ | opened _ _ _ => simp [realNormStep, idealStep, repCE]
-        · simp [realNormStep, idealStep, repCE]
-        · cases oq with
-          | initChallenge =>
+            | idle | committed _ | opened _ _ _ =>
+              cases p <;> simp [spentNorm, realNormStep, idealStep, repCE] at hsp ⊢
+      · cases p <;> simp [spentNorm, realNormStep, idealStep, repCE] at hsp ⊢
+      · cases oq with
+        | initChallenge =>
+          cases p with
+          | idle | ready _ _ => simp [spentNorm] at hsp
+          | sentCommitNorm _ _ _ | sentResp _ _ _ =>
             cases v <;> simp [realNormStep, idealStep, repCE, PMF.map_comp, Function.comp_def]
-          | readCommit =>
-            simp [realNormStep, idealStep, repCE, ensureProverCommitNormPMF,
-              simEnsureTranscriptPMF]
-          | deliverCommit x' t' =>
-            cases v with
-            | committed e =>
+        | readCommit =>
+          cases p with
+          | idle | ready _ _ => simp [spentNorm] at hsp
+          | sentCommitNorm _ _ _ | sentResp _ _ _ =>
+            simp [realNormStep, idealStep, repCE, ensureProverCommitNormPMF, simEnsureTranscriptPMF]
+        | deliverCommit x' t' =>
+          cases v with
+          | committed e =>
+            cases p with
+            | idle | ready _ _ => simp [spentNorm] at hsp
+            | sentCommitNorm x t _ | sentResp x t _ =>
               by_cases heq : some (x, t) = some (x', t') <;>
                 simp [realNormStep, idealStep, repCE, ensureProverCommitNormPMF,
                   simEnsureTranscriptPMF, heq]
-            | idle | opened _ _ _ | done _ => simp [realNormStep, idealStep, repCE]
-          | readResp =>
+          | idle | opened _ _ _ | done _ =>
+            cases p <;> simp [spentNorm, realNormStep, idealStep, repCE] at hsp ⊢
+        | readResp =>
+          cases p with
+          | idle | ready _ _ => simp [spentNorm] at hsp
+          | sentCommitNorm x t z =>
             cases fc with
             | idle =>
               simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp]
             | active _ ph =>
               by_cases hop : ph.openDelivered = true <;>
                 simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp, hop]
-          | deliverResp z' =>
-            cases v with
-            | opened e x' t' =>
+          | sentResp x t z =>
+            simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp]
+        | deliverResp z' =>
+          cases v with
+          | opened e x' t' =>
+            cases p with
+            | idle | ready _ _ => simp [spentNorm] at hsp
+            | sentCommitNorm x t z =>
               cases fc with
               | idle =>
                 simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp]
@@ -658,62 +660,26 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
                 · by_cases hz : some z = some z'
                   · by_cases hvf : (cfg.proto κ).verify x' t' e z' = true <;>
                       simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp,
-                        hop, hz, hvf, fzkStepDeliver]
+                        hop, hz, hvf, fzkMembershipStepDeliver]
                   · simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp,
                       hop, hz]
                 · simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp,
                     hop]
-            | idle | committed _ | done _ => simp [realNormStep, idealStep, repCE]
-        · simp [realNormStep, idealStep, repCE]
-        · simp [realNormStep, idealStep, repCE]
-      | sentResp x t z =>
-        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
-        · rcases fin2_eq i with rfl | rfl
-          · cases inp <;> simp [realNormStep, idealStep, repCE]
-          · cases inp with
-            | prove _ _ => simp [realNormStep, idealStep, repCE]
-            | query =>
-              cases v with
-              | done ox =>
-                cases ox with
-                | none => simp [realNormStep, idealStep, repCE]
-                | some x' =>
-                  simp only [proverStmtNorm, Option.some.injEq] at hv
-                  simp [realNormStep, idealStep, repCE, hv]
-              | idle | committed _ | opened _ _ _ => simp [realNormStep, idealStep, repCE]
-        · simp [realNormStep, idealStep, repCE]
-        · cases oq with
-          | initChallenge =>
-            cases v <;> simp [realNormStep, idealStep, repCE, PMF.map_comp, Function.comp_def]
-          | readCommit =>
-            simp [realNormStep, idealStep, repCE, ensureProverCommitNormPMF,
-              simEnsureTranscriptPMF]
-          | deliverCommit x' t' =>
-            cases v with
-            | committed e =>
-              by_cases heq : some (x, t) = some (x', t') <;>
-                simp [realNormStep, idealStep, repCE, ensureProverCommitNormPMF,
-                  simEnsureTranscriptPMF, heq]
-            | idle | opened _ _ _ | done _ => simp [realNormStep, idealStep, repCE]
-          | readResp =>
-            simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp]
-          | deliverResp z' =>
-            cases v with
-            | opened e x' t' =>
+            | sentResp x t z =>
               by_cases hz : some z = some z'
               · by_cases hvf : (cfg.proto κ).verify x' t' e z' = true <;>
                   simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp,
-                    hz, hvf, fzkStepDeliver]
+                    hz, hvf, fzkMembershipStepDeliver]
               · simp [realNormStep, idealStep, repCE, ensureProverRespNormVal, simEnsureResp, hz]
-            | idle | committed _ | done _ => simp [realNormStep, idealStep, repCE]
-        · simp [realNormStep, idealStep, repCE]
-        · simp [realNormStep, idealStep, repCE]
+          | idle | committed _ | done _ =>
+            cases p <;> simp [spentNorm, realNormStep, idealStep, repCE] at hsp ⊢
+      · cases p <;> simp [spentNorm, realNormStep, idealStep, repCE] at hsp ⊢
     · intro q ⟨⟨p, v⟩, fc⟩ ⟨_, hp, hv⟩ hsp
       cases p with
       | sentCommitNorm _ _ _ | sentResp _ _ _ => simp [spentNorm] at hsp
       | idle =>
         left
-        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
         · rcases fin2_eq i with rfl | rfl
           · cases inp with
             | query => simp [realNormStep, idealStep, repCE, spentNorm]
@@ -748,9 +714,8 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
             cases v <;> simp [realNormStep, idealStep, repCE, spentNorm,
               ensureProverRespNormVal, simEnsureResp]
         · simp [realNormStep, idealStep, repCE, spentNorm]
-        · simp [realNormStep, idealStep, repCE, spentNorm]
       | ready x w =>
-        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
+        rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
         · left
           rcases fin2_eq i with rfl | rfl
           · cases inp <;> simp [realNormStep, idealStep, repCE, spentNorm]
@@ -855,7 +820,6 @@ theorem advantage_sigmaZK_CE [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
                     simEnsureTranscriptPMF, hrec]
             | idle | opened _ _ _ | done _ =>
               left; simp [realNormStep, idealStep, repCE, spentNorm]
-        · left; simp [realNormStep, idealStep, repCE, spentNorm]
         · left; simp [realNormStep, idealStep, repCE, spentNorm]
   unfold advantage
   rw [← Game.closeTo_iff_advantage_le]
