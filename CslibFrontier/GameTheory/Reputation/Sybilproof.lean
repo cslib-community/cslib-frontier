@@ -156,7 +156,7 @@ theorem relabel_weight {V V' : Type*} (e : V ≃ V') (G : TrustGraph V) (u' v' :
   rfl
 
 /-- Disjoint union `G₁ ⊔ G₂` of two trust graphs on `V₁ ⊕ V₂`, with zero cross-component edges. -/
-def disjointUnion {V₁ V₂ : Type*} (G₁ : TrustGraph V₁) (G₂ : TrustGraph V₂) :
+@[expose] def disjointUnion {V₁ V₂ : Type*} (G₁ : TrustGraph V₁) (G₂ : TrustGraph V₂) :
     TrustGraph (V₁ ⊕ V₂) where
   weight
     | Sum.inl u₁, Sum.inl v₁ => G₁.weight u₁ v₁
@@ -322,7 +322,7 @@ theorem sybils_nonempty : S.sybils.Nonempty := by
   exact ⟨u, S.mem_sybils.mpr hu⟩
 
 /-- Image of an honest user `w ≠ v` in `S.Vertex`. -/
-def honest (w : V) (hw : w ≠ v) : S.Vertex :=
+@[expose] def honest (w : V) (hw : w ≠ v) : S.Vertex :=
   S.honestEmbed ⟨w, hw⟩
 
 @[simp]
@@ -671,6 +671,11 @@ feasible real `s`–`v` flow whenever `s ≠ v` (`isMaxRealFlow_maxFlowRep`). -/
 noncomputable def maxFlowRep {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V)
     (s v : V) : ℝ :=
   minRealCutBetween G.weight s v
+
+@[simp]
+theorem maxFlowRep_eq_minRealCutBetween {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V)
+    (s v : V) : maxFlowRep G s v = minRealCutBetween G.weight s v := by
+  rfl
 
 /-- For every non-seed vertex `v ≠ s`, `maxFlowRep G s v` is the maximum value of a feasible real
 `s`–`v` flow in `G` (via `isMaxRealFlow_minRealCutBetween`). -/
