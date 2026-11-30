@@ -44,10 +44,12 @@ Checked non-vacuous witnesses exercising `CslibFrontier.GameTheory.Mechanism.Iro
      (`not_isImplementable_iid_of_virtualValue_gt`);
    * the constructed `ironedVirtualValue bimodal 3` agrees pointwise on `(0, 3)` with
      `bimodalIroned` (pooling `[1, 2]` strictly at `+1/2 > 0`, verifying strict ironing pooling);
-   * unconditional single-item DSIC and Bayes–Nash / BIC optimality
-     (`Vickrey.integral_sum_payment_le_ironed`,
+   * unconditional single-item DSIC and Bayes–Nash / BIC optimality over the probability simplex
+     `Vickrey.singleItemSimplex` (`Vickrey.integral_sum_payment_le_ironed`,
      `Vickrey.IsBayesNash.integral_sum_payment_le_ironed`),
-     a strictly interim-IR (non-ex-post-IR) BIC side-payment Vickrey witness, and irregular
+     a strictly interim-IR (non-ex-post-IR) BIC side-payment Vickrey witness, a strictly randomized
+     1-bidder `halfLottery` (`x = 1/2`, zero payment) comparator witness excluded from
+     `Vickrey.singleItemFeasible` yet admitted by `Vickrey.singleItemSimplex`, and irregular
      digital-goods monopoly pricing `IsMonopolyPrice bimodal (3 / 4)`
      (`integral_sum_payment_le_postedPriceDigitalGoods`).
 3. **Seller reservation value `v₀ = 1/3`** (Exercise 13.1): shifted reserve `2/3` on `U[0, 1]`
@@ -838,7 +840,8 @@ example :
     Vickrey.myerson_ironedSellerReserve_isBayesNash_id (fun _ => hasValueDensity_bimodal) 0,
     Vickrey.myerson_ironedSellerReserve_isInterimIR_id (fun _ => hasValueDensity_bimodal) 0,
     Vickrey.integral_sum_payment_le_ironed (fun _ => hasValueDensity_bimodal)
-      mechanism_isDSIC mechanism_isIR (fun v _ => allocation_mem_singleItemFeasible v)
+      mechanism_isDSIC mechanism_isIR
+      (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
       measurable_allocation⟩
 
 /-- **Monopoly sale price for irregular `bimodal`:** `opt(bimodal) = 3 / 4` (with single-buyer
@@ -939,7 +942,8 @@ example :
       hthresh23
   exact ⟨hr, Vickrey.integral_profit_le_sellerReserve (ι := Fin 2) hasValueDensity_uniform
     isRegular_uniform (by norm_num) mechanism_isDSIC mechanism_isIR
-    (fun v _ => allocation_mem_singleItemFeasible v) measurable_allocation⟩
+    (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
+    measurable_allocation⟩
 
 /-- **Unconditional irregular Exercise 13.1 witness on `bimodal` with seller value `v₀ = 1 / 3`:**
 instantiating `Vickrey.integral_profit_le_ironed_sellerReserve` with zero caller-supplied `φBar`. -/
@@ -954,7 +958,8 @@ example :
         ∂Measure.pi (fun _ => bimodal) :=
   Vickrey.integral_profit_le_ironed_sellerReserve (fun _ => hasValueDensity_bimodal)
     (by norm_num) mechanism_isDSIC mechanism_isIR
-    (fun v _ => allocation_mem_singleItemFeasible v) measurable_allocation
+    (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
+    measurable_allocation
 
 /-- **Strictly interim-IR (non-ex-post-IR) BIC witness:** adding the zero-mean opponent transfer
 `b (1 - i) - 1 / 2` to 2-bidder `U[0, 1]` Vickrey preserves `IsBayesNash` and `IsInterimIR` while
@@ -1105,8 +1110,72 @@ example :
     exact h1.add h2
   exact ⟨hnotIR, hs_bne, hs_iir,
     Vickrey.IsBayesNash.integral_sum_payment_le_ironed (fun _ => hasValueDensity_uniform)
-      hs_bne hs_iir (fun b _ => allocation_mem_singleItemFeasible b) hs_pay_int
-      measurable_allocation⟩
+      hs_bne hs_iir
+      (fun b _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible b))
+      hs_pay_int measurable_allocation⟩
+
+/-- Strictly randomized single-item mechanism for `1` bidder allocating with probability `1 / 2`
+at zero payment: excluded from deterministic `Vickrey.singleItemFeasible` yet admitted by the
+probability simplex `Vickrey.singleItemSimplex`. -/
+noncomputable def halfLottery : Mechanism (Fin 1) where
+  allocation _ _ := 1 / 2
+  payment _ _ := 0
+
+/-- **Randomized-comparator witness (`halfLottery`):** confirms that the `1`-bidder lottery
+allocating with probability `1 / 2` at zero payment lies outside `Vickrey.singleItemFeasible`,
+lies in `Vickrey.singleItemSimplex`, satisfies DSIC, IR, Bayes–Nash (`β = id`), and interim IR on
+`U[0, 1]`, and is directly bounded by the DSIC, BIC, and seller-reserve single-item optimality
+theorems. -/
+example :
+    halfLottery.allocation 0 ∉ Vickrey.singleItemFeasible ∧
+      (∀ b, 0 ≤ b → halfLottery.allocation b ∈ Vickrey.singleItemSimplex) ∧
+      halfLottery.IsDSIC ∧ halfLottery.IsIR ∧
+      halfLottery.IsBayesNash (fun _ => unif) (fun _ => 1) (fun _ v => v) ∧
+      halfLottery.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) ∧
+      (∫ v, ∑ i, halfLottery.payment v i ∂Measure.pi (fun _ => unif) ≤
+        ∫ v, ∑ i, (myerson (Vickrey.ironedOptimalAllocation (fun _ : Fin 1 => unif)
+          (fun _ => 1))).payment v i ∂Measure.pi (fun _ => unif)) ∧
+      (∫ v, ((∑ i, halfLottery.payment v i) - (1 / 3) * ∑ i, halfLottery.allocation v i)
+          ∂Measure.pi (fun _ => unif) ≤
+        ∫ v, ((∑ i, (myerson (Vickrey.ironedSellerReserveAllocation (fun _ : Fin 1 => unif)
+              (fun _ => 1) (1 / 3))).payment v i) -
+          (1 / 3) * ∑ i, Vickrey.ironedSellerReserveAllocation (fun _ : Fin 1 => unif)
+            (fun _ => 1) (1 / 3) v i) ∂Measure.pi (fun _ => unif)) ∧
+      (∫ v, ((∑ i, halfLottery.payment v i) - (1 / 3) * ∑ i, halfLottery.allocation v i)
+          ∂Measure.pi (fun _ => unif) ≤
+        ∫ v : Fin 1 → ℝ, ((∑ i, max (reservePrice fun z => virtualValue unif (fun _ => 1) z - 1 / 3)
+            (highestOtherBid v i) *
+          reserveAllocation (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) v i) -
+          (1 / 3) * ∑ i, reserveAllocation (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) v i)
+          ∂Measure.pi (fun _ => unif)) := by
+  have hnot_det : halfLottery.allocation 0 ∉ Vickrey.singleItemFeasible := fun h => by
+    rcases h.1 0 with h0 | h1
+    · norm_num [halfLottery] at h0
+    · norm_num [halfLottery] at h1
+  have hsimplex : ∀ b, 0 ≤ b → halfLottery.allocation b ∈ Vickrey.singleItemSimplex :=
+    fun _ _ => ⟨fun _ => by norm_num [halfLottery], by simp [halfLottery]; norm_num⟩
+  have hdsic : halfLottery.IsDSIC := fun _ _ _ _ _ => le_rfl
+  have hir : halfLottery.IsIR := fun i b hb => by
+    simp only [halfLottery, Mechanism.utility, sub_zero]
+    exact mul_nonneg (hb i) (by norm_num)
+  have hbn : halfLottery.IsBayesNash (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
+    fun _ _ hv => ⟨hv.1, fun _ _ => le_rfl⟩
+  have hiir : halfLottery.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
+    fun _ _ hv => by
+      simp only [Mechanism.interimAllocation, Mechanism.interimPayment, halfLottery,
+        integral_zero, sub_zero]
+      exact mul_nonneg hv.1 (integral_nonneg fun _ => by norm_num)
+  have hpay_int : ∀ i : Fin 1, Integrable (fun v : Fin 1 → ℝ => halfLottery.payment v i)
+      (Measure.pi fun _ => unif) := fun _ => integrable_zero _ _ _
+  have hm : ∀ i : Fin 1, Measurable fun v : Fin 1 → ℝ => halfLottery.allocation v i :=
+    fun _ => measurable_const
+  exact ⟨hnot_det, hsimplex, hdsic, hir, hbn, hiir,
+    Vickrey.IsBayesNash.integral_sum_payment_le_ironed (fun _ => hasValueDensity_uniform)
+      hbn hiir hsimplex hpay_int hm,
+    Vickrey.IsBayesNash.integral_profit_le_ironed_sellerReserve (fun _ => hasValueDensity_uniform)
+      (by norm_num) hbn hiir hsimplex hpay_int hm,
+    Vickrey.integral_profit_le_sellerReserve (ι := Fin 1) hasValueDensity_uniform
+      isRegular_uniform (by norm_num) hdsic hir hsimplex hm⟩
 
 /-! ### 4. Empirical Myerson: `DOP` (Example 13.23) and single-item `EM` (Exercise 13.4) -/
 
