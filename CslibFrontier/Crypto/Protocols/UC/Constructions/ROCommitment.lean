@@ -1,0 +1,135 @@
+/-
+Copyright (c) 2026 Karn Seth. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Karn Seth
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestCommitter
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+
+/-!
+# UC Bit Commitment in the Local Random-Oracle Hybrid Model
+
+This module assembles the UC realization proofs for the single-session random-oracle bit
+commitment protocol `roCommitProtocol` (`h = H(b, r)`, opening `(b, r)`) in the local
+$\mathcal{F}_{\mathrm{ro}}$-hybrid model against the existing ideal commitment functionality
+`fcom` (`CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment`). This provides a positive
+counterpart to the plain-model impossibility results `not_realizesWithin_fcom` and
+`not_realizes_fcom` (`CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment`) on the same
+two-party interface `(n := 2, In := CommitmentInput, Out := CommitmentOutput)`.
+
+## Scope and model notes
+
+* **Call-bounded statistical UC model**: The results are proved in this library's call-bounded,
+  static-corruption, single-session, pull-based port model (`UC.Execution`, `UC.Emulation`,
+  `UC.Composition`). Budgets (`PolyBounded`) count oracle calls and private coin draws only; local
+  computation is unbounded. As documented in `EmulatesWithin` and `Emulates`, these notions are
+  novel to this library and no implication to or from [Canetti2020]'s polynomial-time ITM
+  definitions (Definitions 9, 15, 20) is claimed.
+* **Authenticated channel**: Matching `PlainCommitmentScheme.toProtocol`, when committer `0` is
+  honest (`0 ∉ C`), `deliverCommit` and `deliverOpen` accept only the exact message posted by `0`,
+  modeling an authenticated channel from `0` to `1`.
+* **Local vs. global random oracle**: `froDyadic` is composed as a local subroutine inside
+  `roCommitProtocol` via `compose (roCommitHybrid saltBits) (froDyadic 2 _ outBits).toProtocol`.
+  Hence in the ideal world against `fcom`, the simulator `roCommitSim` owns and programs the
+  random-oracle cache internally (unlike a global non-programmable random oracle
+  $\mathcal{G}_{\mathrm{ro}}$ as in [CanettiDPW2007]).
+* **Single session**: Each `Protocol` models one fixed session, matching `fcom`. Callers needing
+  explicit session identifiers can tag queries directly on `fro`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_roCommit`: dummy-adversary UC emulation of `fcom`
+  by `roCommitProtocol` with simulator budget `3` and concrete error `roCommitDummyError`.
+* `Cslib.Crypto.Protocols.UC.emulatesBlackBoxWithin_roCommit`: black-box UC emulation of `fcom`
+  with concrete error `roCommitError`.
+* `Cslib.Crypto.Protocols.UC.realizesWithin_roCommit`: concrete UC realization of `fcom` with
+  simulator overhead `compSimPoly 3` and error `roCommitError`.
+* `Cslib.Crypto.Protocols.UC.realizes_roCommit`: asymptotic UC realization of `fcom` whenever
+  `κ ≤ saltBits κ` and `κ ≤ outBits κ` eventually.
+
+## References
+
+* [R. Canetti, *Universally Composable Security*][Canetti2020]: UC emulation, black-box
+  simulation, and composition.
+* [R. Canetti and M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]:
+  plain-model impossibility and setup-based UC commitment.
+* [R. Canetti, Y. Dodis, R. Pass, and S. Walfish, *Universally Composable Security with Global
+  Setup*][CanettiDPW2007]: contrast between local programmable and global random oracles.
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open scoped NNReal
+
+/-- Concrete dummy-adversary UC emulation of `fcom` by `roCommitProtocol` across all four static
+corruption sets `C ⊆ Fin 2`, with simulator budget `3` and concrete distinguishing error
+`roCommitDummyError saltBits outBits`. -/
+theorem emulatesDummyWithin_roCommit (saltBits outBits : ℕ → ℕ) :
+    EmulatesDummyWithin (roCommitProtocol saltBits outBits) fcom.toProtocol 3
+      (roCommitDummyError saltBits outBits) := by
+  refine ⟨roCommitSim saltBits outBits, roCommitSim_polyBounded saltBits outBits,
+    fun C Z pZ hZ κ z => ?_⟩
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · by_cases h1 : (1 : Fin 2) ∈ C
+    · have hC : C = {0, 1} := by
+        ext i
+        fin_cases i <;> simp [h0, h1]
+      subst hC
+      have heq := eval_exec_roCommit_corruptBoth saltBits outBits Z κ z
+      have hadv : advantage (roCommitProtocol saltBits outBits) fcom.toProtocol
+          (dummyAdversary 2 _ _) (roCommitSim saltBits outBits) {0, 1} Z κ z = 0 := by
+        rw [advantage, Game.advantage, heq, nndist_self]
+      rw [hadv]
+      exact zero_le
+    · have hC : C = {0} := by
+        ext i
+        fin_cases i <;> simp [h0, h1]
+      subst hC
+      exact (advantage_roCommit_corruptCommitter saltBits outBits hZ κ z).trans (le_max_right _ _)
+  · exact (advantage_roCommit_honestCommitter saltBits outBits h0 hZ κ z).trans (le_max_left _ _)
+
+/-- Concrete black-box UC emulation of `fcom` by `roCommitProtocol` with dummy simulator budget
+`3` and concrete error `roCommitError saltBits outBits`. -/
+theorem emulatesBlackBoxWithin_roCommit (saltBits outBits : ℕ → ℕ) :
+    EmulatesBlackBoxWithin (roCommitProtocol saltBits outBits) fcom.toProtocol 3
+      (roCommitError saltBits outBits) :=
+  (emulatesDummyWithin_roCommit saltBits outBits).emulatesBlackBoxWithin
+
+/-- Concrete UC realization of `fcom` by `roCommitProtocol` with simulator overhead `compSimPoly 3`
+and concrete error `roCommitError saltBits outBits`. -/
+theorem realizesWithin_roCommit (saltBits outBits : ℕ → ℕ) :
+    RealizesWithin (roCommitProtocol saltBits outBits) fcom
+      (compSimPoly 3) (roCommitError saltBits outBits) :=
+  (emulatesBlackBoxWithin_roCommit saltBits outBits).emulatesWithin
+
+/-- Asymptotic UC realization of `fcom` by `roCommitProtocol` in the local random-oracle hybrid
+model whenever both the salt length `saltBits κ` and digest length `outBits κ` grow at least as
+fast as `κ`. -/
+theorem realizes_roCommit {saltBits outBits : ℕ → ℕ}
+    (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ)
+    (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) :
+    Realizes (roCommitProtocol saltBits outBits) fcom := by
+  refine (realizesWithin_roCommit saltBits outBits).emulates fun pA pZ => ?_
+  set q := absorbPoly pZ pA
+  have hq : PolynomiallyBounded (fun κ => q.eval κ) := PolynomiallyBounded.polynomial_eval q
+  have h1 : Negligible (fun κ => ((q.eval κ - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltBits κ) :=
+    Negligible.polynomiallyBounded_div (hq.tsub fun _ => 1)
+      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hSalt)
+  have h2 : Negligible (fun κ => ((q.eval κ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outBits κ) :=
+    Negligible.polynomiallyBounded_div hq.choose_two
+      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hOut)
+  exact negligible_of_le (h1.add h2) fun κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+
+end Cslib.Crypto.Protocols.UC
+
+end
