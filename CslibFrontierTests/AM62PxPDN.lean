@@ -103,8 +103,9 @@ Measured on this file: the reading of `pdnText` 4.0 s, the structural checks of 
 7.1 s, the sparse Lyapunov check 2.6 s (the dense `LyapunovCert` route through `checkText` takes
 19.9 s in all); each band check of a lumped instance 4–7 s. The parallel-sum route for
 `pdnText` adds the realization rows `pdn_rows` (0.5 s) and the two group checks
-`pdn_groupCheck` and `lump_groupCheck` (each under 0.1 s); it reuses the band checks of
-`lumpText`. About 50 s and 2.9 GB for the file.
+`pdn_groupCheck` (0.5 s) and `lump_groupCheck` (under 0.05 s); it reuses the band checks of
+`lumpText`. The rejected partition `pdn_mispaired_rejected` takes 0.13 s. About 50 s and
+3.1 GB for the file.
 
 The monolithic band check on flattened netlists, one band, by the number of states `n` (the
 Sturm checks see polynomials of degree `n` in `ω²`):
