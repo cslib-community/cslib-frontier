@@ -7,6 +7,7 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate (Mathlib, homogeneous components of products)
 
+public import CslibFrontier.Init
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
 /-!
