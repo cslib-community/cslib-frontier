@@ -14,14 +14,18 @@ public import CslibFrontier.DataStructure.Rope.Join
 
 `Rope.splitAt t i` splits `t` into the ropes for the first `i` elements and the rest. It descends
 the one root-to-leaf path that leads to position `i`, cuts at most one leaf, and rebuilds both
-sides with `Rope.join` on the way back up, as in the split of
-[Blelloch, Ferizovic and Sun][BlellochFerizovicSun2016], Figure 2, with positions in place of
-keys. An empty half of the cut leaf is `empty`, so leaves stay non-empty.
+sides with `Rope.join` on the way back up. An empty half of the cut leaf is `empty`, so leaves
+stay non-empty.
+
+This adapts the split of [Blelloch, Ferizovic and Sun][BlellochFerizovicSun2016], Figure 1 and
+Section 4. The paper splits a search tree at a key and also returns whether the key is present.
+Here the split is at a position, and it cuts a leaf chunk instead of removing a key.
 
 The outputs represent `t.toList.take i` and `t.toList.drop i`. For a well-formed `t`, both are
 well-formed, their lengths are `min i t.length` and `t.length - i`, and neither is taller than `t`.
-At the ends nothing is rebuilt: a split at `0` is `(empty, t)`, and a split at or past the length
-is `(t, empty)`.
+At the ends the result is the input tree itself: a split at `0` is `(empty, t)`, and a split at
+or past the length is `(t, empty)`. These are equalities of trees. The descent and the joins still
+run, and no bound on their work is proved here.
 
 ## Main definitions
 
@@ -170,7 +174,7 @@ private theorem join_eq_of_isWF_node {n h : ℕ} {l r : Rope α} (hw : IsWF B (n
   obtain ⟨-, -, hl0, hr0, rfl, rfl, h₁, h₂⟩ := isWF_node_iff.1 hw
   rw [join_eq_mkNode h₁ h₂, mkNode_of_isEmpty_eq_false hl0 hr0]
 
-/-- A split of a well-formed rope at `0` is `(empty, t)`, with nothing rebuilt. -/
+/-- A split of a well-formed rope at `0` is `(empty, t)`, with `t` the input tree itself. -/
 theorem splitAt_zero {t : Rope α} (hw : IsWF B t) : splitAt t 0 = (.empty, t) := by
   induction t with
   | empty => rfl
@@ -179,7 +183,8 @@ theorem splitAt_zero {t : Rope α} (hw : IsWF B t) : splitAt t 0 = (.empty, t) :
     obtain ⟨hl, -, hl0, -⟩ := isWF_node_iff.1 hw
     simp [splitAt, length_pos hl.cacheCorrect hl.chunked hl0, ihl hl, join_eq_of_isWF_node hw]
 
-/-- A split of a well-formed rope at or past its length is `(t, empty)`, with nothing rebuilt. -/
+/-- A split of a well-formed rope at or past its length is `(t, empty)`, with `t` the input tree
+itself. -/
 theorem splitAt_of_length_le {t : Rope α} (hw : IsWF B t) {i : ℕ} (hi : t.length ≤ i) :
     splitAt t i = (t, .empty) := by
   induction t generalizing i with

@@ -201,7 +201,7 @@ example : (splitAt fiveInPairs 1).1.chunks = [[1]] ∧
     (splitAt fiveInPairs 1).2.chunks = [[2], [3, 4], [5]] ∧
     IsWF 2 (splitAt fiveInPairs 1).2 := by decide +kernel
 
-/-- The ends: at `0`, at the length and past the length, nothing is rebuilt. -/
+/-- The ends: at `0`, at the length and past the length, the split returns the input tree. -/
 example : splitAt rightSpine 0 = (.empty, rightSpine) := rfl
 example : splitAt rightSpine 5 = (rightSpine, .empty) := rfl
 example : splitAt rightSpine 9 = (rightSpine, .empty) := rfl
