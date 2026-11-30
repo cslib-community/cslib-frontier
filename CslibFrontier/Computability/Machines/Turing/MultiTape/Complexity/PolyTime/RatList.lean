@@ -48,11 +48,10 @@ import Mathlib.Algebra.BigOperators.Group.List.Basic
 This module extends the multi-tape Turing machine polynomial-time library over `ℕ`, `ℤ`, and `ℚ`
 with five general building blocks:
 
-1. **Unary list sums, binary list products, and multinomial coefficients**:
-   `Cslib.Complexity.PolyTime.RatList.unary_list_sum`,
-   `Cslib.Complexity.PolyTime.RatList.binary_list_prod`, and
+1. **Multinomial coefficients**:
    `Cslib.Complexity.PolyTime.RatList.binary_multinomial` (`encList encUnary → encNat` for
-   `List.multinomial`).
+   `List.multinomial`, built on `ComputableInPolyTime.unary_sum` and
+   `ComputableInPolyTime.binary_prod` from `PolyTime.Nat.ListProd`).
 2. **Polynomial-time sums and products over `ℚ`**:
    `Cslib.Complexity.PolyTime.RatList.rat_list_prod` and
      `Cslib.Complexity.PolyTime.RatList.rat_list_sum`
