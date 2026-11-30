@@ -25,9 +25,10 @@ functional of the actual inverse-matrix least-squares estimate is monotone or
 antitone. No sign hypothesis on the response or target is required.
 
 The module also proves successive rounding with a positive definite fixed backbone,
-including strict retained-mass loss below the number of fractional weights. The full
-Theorem 3.3 remains unproved: sparse optimal weights, attainment and the construction
-of the backbone from general position are not provided here.
+including a strict bound on retained-mass loss in terms of the number of weights
+being rounded. The remaining parts of [XuGaoHu2027], Theorem 3.3 (PDF pp. 6–7),
+are tracked in [#2527](https://github.com/cslib-community/cslib-frontier/issues/2527):
+sparse optimal weights, attainment, and construction of the backbone from general position.
 
 ## Main definitions
 
@@ -71,7 +72,7 @@ theorem rankOneGram_posDef {G : Matrix d d ℝ} (hG : G.PosDef)
   exact hG.add_posSemidef (hx.smul ha)
 
 /-- The leverage of an observation relative to a positive definite Gram matrix is nonnegative. -/
-theorem leverage_nonneg {G : Matrix d d ℝ} (hG : G.PosDef) (x : d → ℝ) :
+private theorem leverage_nonneg {G : Matrix d d ℝ} (hG : G.PosDef) (x : d → ℝ) :
     0 ≤ x ⬝ᵥ (G⁻¹ *ᵥ x) := by
   simpa using hG.inv.posSemidef.dotProduct_mulVec_nonneg x
 
@@ -106,7 +107,8 @@ private theorem monotoneOn_weightFraction {η : ℝ} (hη : 0 ≤ η) :
   nlinarith
 
 /-- Every linear functional of the actual estimate is monotone or antitone as
-one nonnegative observation weight varies. This is Lemma 3.1 of STOC submission 1326. -/
+one nonnegative observation weight varies. This generalizes [XuGaoHu2027],
+Lemma 3.1 (PDF p. 6). -/
 theorem rankOneEstimate_monotone_or_antitone {G : Matrix d d ℝ} (hG : G.PosDef)
     (g x e : d → ℝ) (y : ℝ) :
     MonotoneOn (fun a => e ⬝ᵥ rankOneEstimate G g x y a) (Set.Ici 0) ∨
@@ -133,7 +135,7 @@ theorem rankOneEstimate_monotone_or_antitone {G : Matrix d d ℝ} (hG : G.PosDef
 
 /-- A feasible weight in `[0,1]` can be moved to an endpoint without increasing
 any specified linear target of the estimate. The base observations are unchanged. -/
-theorem exists_rankOneEstimate_endpoint {G : Matrix d d ℝ} (hG : G.PosDef)
+private theorem exists_rankOneEstimate_endpoint {G : Matrix d d ℝ} (hG : G.PosDef)
     (g x e : d → ℝ) (y : ℝ) {a : ℝ} (ha : a ∈ Set.Icc (0 : ℝ) 1) :
     ∃ b : ℝ, (b = 0 ∨ b = 1) ∧
       e ⬝ᵥ rankOneEstimate G g x y b ≤ e ⬝ᵥ rankOneEstimate G g x y a := by
@@ -163,14 +165,8 @@ omit [Fintype d] [DecidableEq d] in
 theorem weightedGram_posDef {G : Matrix d d ℝ} (hG : G.PosDef)
     (s : Finset ι) (x : ι → d → ℝ) (w : ι → ℝ)
     (hw : ∀ i ∈ s, 0 ≤ w i) : (weightedGram G s x w).PosDef := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa [weightedGram] using hG
-  | @insert i s hi ih =>
-    have hs := ih (fun j hj => hw j (Finset.mem_insert_of_mem hj))
-    have hp := rankOneGram_posDef hs (x i) (hw i (Finset.mem_insert_self _ _))
-    simpa [weightedGram, rankOneGram, Finset.sum_insert hi,
-      add_assoc, add_left_comm, add_comm] using hp
+  exact hG.add_posSemidef (posSemidef_sum s fun i hi => by
+    simpa using (posSemidef_vecMulVec_self_star (x i)).smul (hw i hi))
 
 private theorem weightedEstimate_insert [DecidableEq ι]
     (G : Matrix d d ℝ) (g : d → ℝ) (s : Finset ι) {i : ι} (hi : i ∉ s)
@@ -190,10 +186,10 @@ private theorem weightedEstimate_base_insert [DecidableEq ι]
   simp [weightedEstimate, weightedGram, weightedResponse, rankOneGram,
     Finset.sum_insert hi, add_assoc]
 
-/-- Round all weights to endpoints without increasing a linear target, provided
-that fixed base observations already have a positive definite Gram matrix.
-This proves the successive-rounding step of Theorem 3.3 and the spanning-backbone
-extension in Remark 3.5 of STOC submission 1326. It does not assume monotonicity. -/
+/-- Fixed positive definite backbone rounding step for [XuGaoHu2027],
+Theorem 3.3 (PDF pp. 6–7). A positive definite base Gram matrix allows rounding to
+endpoints without increasing the target. The construction of such a backbone from
+the spanning-set hypothesis of Remark 3.5 is a separate step. -/
 theorem exists_round_weights {G : Matrix d d ℝ} (hG : G.PosDef) (g e : d → ℝ)
     (s : Finset ι) (x : ι → d → ℝ) (y w : ι → ℝ)
     (hw : ∀ i ∈ s, w i ∈ Set.Icc (0 : ℝ) 1) :
@@ -246,21 +242,20 @@ theorem exists_round_weights {G : Matrix d d ℝ} (hG : G.PosDef) (g e : d → �
         exact hlast
       exact hsecond.trans hfirst
 
-/-- With at most `k` genuinely fractional weights and `k > 0`, the rounding
-loses strictly less than `k` units of retained mass. The fixed base observations
-are retained throughout. This is the quantitative rounding step in
-[XuGaoHu2027], Theorem 3.3, after sparse weights and a spanning backbone
-have been obtained. -/
+/-- Quantitative fixed positive definite backbone rounding step for [XuGaoHu2027],
+Theorem 3.3 (PDF pp. 6–7). For at most `k` weights in `[0, 1)` and `k > 0`,
+rounding loses strictly less than `k` units of retained mass. The positive definite
+backbone is supplied directly; Remark 3.5 starts from a spanning set. -/
 theorem exists_round_weights_loss_lt {G : Matrix d d ℝ} (hG : G.PosDef) (g e : d → ℝ)
     (s : Finset ι) (x : ι → d → ℝ) (y w : ι → ℝ) {k : ℕ}
     (hk : 0 < k) (hcard : s.card ≤ k)
-    (hw : ∀ i ∈ s, w i ∈ Set.Ioo (0 : ℝ) 1) :
+    (hw : ∀ i ∈ s, w i ∈ Set.Ico (0 : ℝ) 1) :
     ∃ u : ι → ℝ, (∀ i ∈ s, u i = 0 ∨ u i = 1) ∧
       (∀ i, i ∉ s → u i = w i) ∧
       e ⬝ᵥ weightedEstimate G g s x y u ≤ e ⬝ᵥ weightedEstimate G g s x y w ∧
       (∑ i ∈ s, w i) - (∑ i ∈ s, u i) < k := by
   obtain ⟨u, hu, hout, hcost⟩ := exists_round_weights hG g e s x y w
-    (fun i hi => ⟨(hw i hi).1.le, (hw i hi).2.le⟩)
+    (fun i hi => ⟨(hw i hi).1, (hw i hi).2.le⟩)
   refine ⟨u, hu, hout, hcost, ?_⟩
   have hsum : 0 ≤ ∑ i ∈ s, u i := Finset.sum_nonneg fun i hi => by
     rcases hu i hi with h | h <;> simp [h]

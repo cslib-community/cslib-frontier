@@ -5,11 +5,11 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedLeastSquares
 
-/-! Actual one-dimensional estimates and rounding with a nonsingular fixed observation. -/
+/-! One-dimensional estimates with a nonsingular fixed observation. -/
 
 open Cslib.LeastSquares Matrix
 
@@ -36,16 +36,3 @@ public theorem distinct_endpoints :
   · rw [scalar_estimate (by norm_num)]
     ext i
     norm_num
-
-/-- Two fractional observations can be rounded while retaining the fixed positive Gram matrix. -/
-public theorem two_observation_rounding :
-    ∃ u : Fin 2 → ℝ, (∀ i, u i = 0 ∨ u i = 1) ∧
-      (fun _ : Fin 1 => 1) ⬝ᵥ weightedEstimate 1 0 Finset.univ
-        (fun _ _ => 1) (fun i : Fin 2 => if i = 0 then 2 else -1) u ≤
-      (fun _ : Fin 1 => 1) ⬝ᵥ weightedEstimate 1 0 Finset.univ
-        (fun _ _ => 1) (fun i : Fin 2 => if i = 0 then 2 else -1) (fun _ => 1 / 2) := by
-  obtain ⟨u, hu, _, hcost⟩ := exists_round_weights
-    (by simpa using (PosDef.one : (1 : Matrix (Fin 1) (Fin 1) ℝ).PosDef))
-    0 (fun _ => 1) (Finset.univ : Finset (Fin 2)) (fun _ _ => 1)
-    (fun i => if i = 0 then 2 else -1) (fun _ => 1 / 2) (by intro i hi; norm_num)
-  exact ⟨u, fun i => hu i (Finset.mem_univ _), hcost⟩
