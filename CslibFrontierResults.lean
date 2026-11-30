@@ -127,6 +127,7 @@ import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
+import CslibFrontierResults.Entries.Flagships
 import CslibFrontierResults.Entries.MatrixRigidity
 import CslibFrontierResults.Entries.HardTruthTable
 import CslibFrontierResults.Entries.ODonnellLevelK
