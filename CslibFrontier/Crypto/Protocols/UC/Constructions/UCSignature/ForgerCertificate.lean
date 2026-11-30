@@ -117,25 +117,10 @@ the forger's bookkeeping. -/
 
 /-! ### The state as a word -/
 
-private enc_structure encSigSlots : SigSlots where
-  keyGenPending : encBool,
-  pendingSign : (encOption encBits),
-  sigOut : (encOption encBits),
-  pendingVerify : (encOption (encPair encBits (encPair encBits encBits))),
-  verifyOut : (encOption encBool)
-
 private enc_structure encForgeState : ForgeState where
   reg : encBool,
   signed : (encList encBits),
   latch : (encOption (encPair encBits encBits))
-
-private def decSigSlots : Decoder encSigSlots :=
-  (Decoder.bool.pair ((Decoder.option Decoder.bits).pair ((Decoder.option Decoder.bits).pair
-    ((Decoder.option (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).pair
-      (Decoder.option Decoder.bool))))).map
-    (fun p => ⟨p.1, p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩)
-    (fun s => (s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut))
-    (fun _ => rfl) fun _ => rfl
 
 private def decForgeState : Decoder encForgeState :=
   (Decoder.bool.pair ((Decoder.list Decoder.bits).pair
@@ -150,7 +135,7 @@ private abbrev encForgeFull : ForgeFull ↪ List Bool :=
   encPair encSigSlots (encPair encBits encForgeState)
 
 private def decForgeFull : Decoder encForgeFull :=
-  decSigSlots.pair (Decoder.bits.pair decForgeState)
+  sigSlotsDecoder.pair (Decoder.bits.pair decForgeState)
 
 /-- Library construction (no cited definition): the state codec of `sigForgeFamily`. The slots
 come first and are framed; the signed messages and the pending message are framed alike, so that
