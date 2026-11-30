@@ -8,14 +8,13 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Bayesian.Mediated
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for Finite Bayesian Games, Mediated Equilibria, and Cheap-Talk Extended Games
+# Tests for Finite Bayesian Games and Mediated Correlated Equilibria
 
 Concrete nonvacuous witnesses exercising `CslibFrontier.GameTheory.Bayesian.Basic` and
 `CslibFrontier.GameTheory.Bayesian.Mediated`:
@@ -33,18 +32,13 @@ Concrete nonvacuous witnesses exercising `CslibFrontier.GameTheory.Bayesian.Basi
    - In `safeParityAntiCoordGame`, all-`none` is a `2`-resilient interim CE (payoff `0`), every
      `2`-resilient interim CE gives payoff `0`, and `evenParityUniform` lifted by `some` is a
      `2`-resilient ex-ante CE giving payoff `3 / 2 > 0` to every player.
-3. **Footnote 5 converse and computational `k`-resilient NE**: a concrete `CheapTalkGame` over
-   the correlated Bayesian game verifies `isInterimKResilientCE_inducedMediator`, and a concrete
-   `ExtendedGameFamily` with negligible slack `1 / 2 ^ n` witnesses
-   `IsComputationalKResilientNE`.
 -/
 
 public section
 
 namespace CslibFrontierTests.GameTheory.BayesianMediated
 
-open Cslib.GameTheory Cslib.GameTheory.Bayesian Cslib.Probability Cslib.Crypto
-open scoped NNReal
+open Cslib.GameTheory Cslib.GameTheory.Bayesian Cslib.Probability
 
 /-! ### 1. Correlated-prior interdependent-value Bayesian coordination game -/
 
@@ -141,65 +135,5 @@ theorem safeParityAntiCoord_strict_dominance_witness :
   rw [expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityAntiCoordGame hf i,
     evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame.2 i]
   norm_num
-
-/-! ### 3. Footnote 5 converse and computational `k`-resilient NE witnesses -/
-
-/-- Trivial cheap-talk game over `correlatedCoordGame` whose honest preamble directly outputs
-the true type profile (with no extra protocol deviations). -/
-noncomputable def coordCheapTalk : CheapTalkGame.{0, 0, 0, 0} correlatedCoordGame where
-  defaultType _ := false
-  honestPreamble t := PMF.pure t
-  ProtocolDev _ := PEmpty
-  runProtocolDev _ pdev := pdev.elim
-
-/-- Footnote 5 witness: `coordCheapTalk` is a `2`-resilient NE and its induced mediator is an
-interim `2`-resilient CE with expected payoff `1`. -/
-theorem coordCheapTalk_converse_witness :
-    correlatedCoordGame.IsInterimKResilientCE 2 coordCheapTalk.inducedMediator ∧
-      ∀ i : Fin 2, correlatedCoordGame.expectedPayoff
-        coordCheapTalk.inducedMediator.honestKernel i = 1 := by
-  have hne : coordCheapTalk.toExtendedGame.IsKResilientNE 2 := by
-    intro C _ σC i _
-    cases σC with
-    | inr pdev => exact pdev.elim
-    | inl dev =>
-      have hhonest :
-          correlatedCoordGame.expectedPayoff coordCheapTalk.toExtendedGame.honestOutcome i = 1 := by
-        rw [← correlatedCoordGame.expectedPayoff_congr
-          (fun t _ => coordCheapTalk.inducedMediator_honestKernel_eq t) i]
-        rw [Game.expectedPayoff_eq, sum_correlatedCoordPrior]
-        simp only [Mediator.honestKernel, CheapTalkGame.inducedMediator, coordCheapTalk,
-          Option.getD_some, PMF.sum_pure_toReal_mul (Finset.mem_univ _), correlatedCoordGame]
-        norm_num
-      rw [hhonest, Game.expectedPayoff_eq, sum_correlatedCoordPrior]
-      have hle (b : Bool) :
-          ∑ s : Fin 2 → Bool,
-              (coordCheapTalk.toExtendedGame.run C (Sum.inl dev) (fun _ => b) s).toReal *
-                correlatedCoordGame.payoff i (fun _ => b) s ≤ 1 :=
-        PMF.sum_mul_le _ _ 1 fun s => by
-          simp only [correlatedCoordGame]; split_ifs <;> norm_num
-      linarith [hle false, hle true]
-  obtain ⟨hce, heq⟩ := coordCheapTalk.isInterimKResilientCE_inducedMediator hne
-  refine ⟨hce, fun i => ?_⟩
-  rw [Game.expectedPayoff_eq, sum_correlatedCoordPrior]
-  simp only [Mediator.honestKernel, CheapTalkGame.inducedMediator, coordCheapTalk,
-    Option.getD_some, PMF.sum_pure_toReal_mul (Finset.mem_univ _), correlatedCoordGame]
-  norm_num
-
-/-- Computational `2`-resilient NE witness with explicit negligible error `(1 : ℝ≥0) / 2 ^ n`. -/
-theorem coordExtendedFamily_computational_witness :
-    (ExtendedGameFamily.mk (fun _ => coordCheapTalk.toExtendedGame)
-        (fun _ _ => True) (fun _ => trivial)).IsComputationalKResilientNE 2 := by
-  refine ExtendedGameFamily.isComputationalKResilientNE_of_negligible_approx _
-    negligible_one_div_two_pow fun n C hC σC i hi => ?_
-  have hle := coordCheapTalk_converse_witness.1
-  cases σC with
-  | inr pdev => exact pdev.elim
-  | inl dev =>
-    have h1 := hle C hC dev i hi
-    rw [correlatedCoordGame.expectedPayoff_congr
-      (fun t _ => coordCheapTalk.inducedMediator_honestKernel_eq t) i] at h1
-    have hnn : (0 : ℝ) ≤ (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ) := NNReal.coe_nonneg _
-    exact h1.trans (by linarith)
 
 end CslibFrontierTests.GameTheory.BayesianMediated

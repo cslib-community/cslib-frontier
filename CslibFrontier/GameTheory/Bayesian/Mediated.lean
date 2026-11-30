@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.GameTheory.Bayesian.Basic
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.Probability.Minimax
@@ -22,11 +21,10 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Mediated games, `k`-resilient correlated equilibria, and cheap-talk extended games
+# Mediated games and `k`-resilient correlated equilibria
 
-This module formalizes mediated Bayesian games, interim versus ex-ante `k`-resilient correlated
-equilibria, cheap-talk extended games, and computational `k`-resilient Nash equilibria following
-[DodisRabin2007], Sections 8.2 and 8.4.1 (pp. 187–189, 191–193):
+This module formalizes mediated Bayesian games and interim versus ex-ante `k`-resilient correlated
+equilibria following [DodisRabin2007], Sections 8.2 and 8.4.1 (pp. 187–189, 191–192):
 
 * **Mediated games** ([DodisRabin2007], Section 8.2, p. 188): a mediator
   `f : Mediator ι T S := (∀ i, Option (T i)) → PMF (∀ i, S i)` receives reported types in
@@ -59,17 +57,6 @@ equilibria, cheap-talk extended games, and computational `k`-resilient Nash equi
     `expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityAntiCoordGame`), while a
     `2`-resilient ex-ante CE achieves payoff `3 / 2 > 0` for every player
     (`evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame`).
-* **Cheap-talk extended games, computational `k`-resilient NE, and Footnote 5 converse**
-  ([DodisRabin2007], Section 8.2, pp. 188–189; Section 8.4.1, pp. 191–192; Section 8.4.2,
-  Footnote 5, p. 193):
-  - `ExtendedGame G` and `ExtendedGameFamily G` formalize regular, `ε`-approximate, and
-    computational (`Cslib.Crypto.Negligible`) `k`-resilient Nash equilibria of extended games
-    `G*`.
-  - For any two-phase cheap-talk game `CheapTalkGame G` (in which coalitions may substitute types
-    into the honest preamble and post-process their recommended actions, in addition to arbitrary
-    protocol deviations), every `k`-resilient Nash equilibrium induces a payoff-equivalent interim
-    `k`-resilient correlated equilibrium of `G`
-    (`CheapTalkGame.isInterimKResilientCE_inducedMediator`, Footnote 5, p. 193).
 
 ## Main definitions
 
@@ -84,12 +71,6 @@ equilibria, cheap-talk extended games, and computational `k`-resilient Nash equi
 * `Cslib.GameTheory.Bayesian.parityAntiCoordGame`, `evenParityUniform`,
   `safeParityAntiCoordGame`: 3-player finite witness games separating `2`-resilient ex-ante and
   interim correlated equilibria.
-* `Cslib.GameTheory.Bayesian.ExtendedGame`, `ExtendedGame.IsKResilientNE`,
-  `ExtendedGame.IsApproxKResilientNE`, `ExtendedGameFamily`,
-  `ExtendedGameFamily.IsComputationalKResilientNE`: cheap-talk extended games and computational
-  `k`-resilient Nash equilibria.
-* `Cslib.GameTheory.Bayesian.CheapTalkGame`, `CheapTalkGame.toExtendedGame`,
-  `CheapTalkGame.inducedMediator`: two-phase cheap-talk games and their induced mediators.
 
 ## Main results
 
@@ -109,24 +90,19 @@ equilibria, cheap-talk extended games, and computational `k`-resilient Nash equi
   `evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame`:
   strict Pareto payoff dominance of a `2`-resilient ex-ante CE over every `2`-resilient interim
   CE.
-* `Cslib.GameTheory.Bayesian.CheapTalkGame.isInterimKResilientCE_inducedMediator`,
-  `Cslib.GameTheory.Bayesian.CheapTalkGame.inducedMediator_honestKernel_eq`: **Footnote 5**
-  ([DodisRabin2007], p. 193) — every `k`-resilient Nash equilibrium of a cheap-talk extended game
-  is achieved with identical payoffs by an interim `k`-resilient correlated equilibrium of `G`.
 
 ## References
 
 * [Y. Dodis and T. Rabin, *Cryptography and Game Theory*][DodisRabin2007], Section 8.2
-  (pp. 187–189), Section 8.4.1 (pp. 191–192), and Section 8.4.2 Footnote 5 (p. 193)
+  (pp. 187–189) and Section 8.4.1 (pp. 191–192)
 -/
 
 public section
 
 namespace Cslib.GameTheory.Bayesian
 
-open Cslib.GameTheory Cslib.Probability Cslib.Probability.PMF Cslib.Crypto
+open Cslib.GameTheory Cslib.Probability Cslib.Probability.PMF
 open Finset Function
-open scoped NNReal
 
 /-! ### Mediators and `k`-resilient correlated equilibria (§8.2, §8.4.1) -/
 
@@ -1236,232 +1212,5 @@ theorem evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame :
   exact le_of_eq (congrArg (parityAntiCoordGame.payoff i) (by funext j; fin_cases j <;> rfl))
 
 end Separation
-
-/-! ### Cheap-talk extended games, computational `k`-resilient NE, and Footnote 5 converse -/
-
-section ExtendedGames
-
-universe u v w cs
-
-variable {ι : Type u} {T : ι → Type v} {S : ι → Type w}
-
-/-- A **cheap-talk extended game** `G*` induced by a base Bayesian game `G` ([DodisRabin2007],
-Section 8.2, pp. 188–189): parties execute a communication preamble followed by playing `G`, with
-payoffs determined solely by the actions played in `G`. For each coalition `C`,
-`CoalitionStrategy C` records the coalition's joint preamble-and-game deviation strategies,
-`honestStrategy C` is the prescribed honest strategy on `C`, and `run C σC t` is the resulting
-action-profile distribution in `G` on true type profile `t`. -/
-structure ExtendedGame (G : Game ι T S) where
-  /-- Joint preamble-and-game strategy space for coalition `C`. -/
-  CoalitionStrategy : Finset ι → Type cs
-  /-- Prescribed (honest) strategy for coalition `C`. -/
-  honestStrategy : ∀ C, CoalitionStrategy C
-  /-- Resulting distribution over action profiles in `G` when coalition `C` plays `σC` and
-  outsiders `j ∉ C` follow the prescribed protocol, given true type profile `t`. -/
-  run : ∀ C, CoalitionStrategy C → (∀ j, T j) → PMF (∀ j, S j)
-  /-- Playing the prescribed strategy on any coalition `C` agrees with the all-honest execution. -/
-  run_honest : ∀ C t, run C (honestStrategy C) t = run ∅ (honestStrategy ∅) t
-
-namespace ExtendedGame
-
-/-- The all-honest action-profile kernel of the extended game `E`. -/
-@[expose] def honestOutcome {G : Game ι T S} (E : ExtendedGame.{u, v, w, cs} G) :
-    (∀ j, T j) → PMF (∀ j, S j) :=
-  E.run ∅ (E.honestStrategy ∅)
-
-variable [Fintype ι] [DecidableEq ι] [∀ j, Fintype (T j)] [∀ j, Fintype (S j)]
-
-/-- The prescribed strategy profile of `E` is an **`ε`-approximate `k`-resilient Nash equilibrium**
-of the extended game `G*`: no coalition `C` of size at most `k` can improve any member's expected
-payoff by more than `ε`. -/
-@[expose] def IsApproxKResilientNE {G : Game ι T S} (E : ExtendedGame.{u, v, w, cs} G)
-    (k : ℕ) (ε : ℝ) : Prop :=
-  ∀ (C : Finset ι), C.card ≤ k → ∀ (σC : E.CoalitionStrategy C), ∀ i ∈ C,
-    G.expectedPayoff (E.run C σC) i ≤ G.expectedPayoff E.honestOutcome i + ε
-
-/-- The prescribed strategy profile of `E` is a **`k`-resilient Nash equilibrium** of the extended
-game `G*` ([DodisRabin2007], Section 8.4.1, p. 192): no coalition `C` of size at most `k` can
-strictly improve any member's expected payoff. -/
-@[expose] def IsKResilientNE {G : Game ι T S} (E : ExtendedGame.{u, v, w, cs} G) (k : ℕ) : Prop :=
-  ∀ (C : Finset ι), C.card ≤ k → ∀ (σC : E.CoalitionStrategy C), ∀ i ∈ C,
-    G.expectedPayoff (E.run C σC) i ≤ G.expectedPayoff E.honestOutcome i
-
-theorem isApproxKResilientNE_zero_iff {G : Game ι T S} {E : ExtendedGame.{u, v, w, cs} G} {k : ℕ} :
-    E.IsApproxKResilientNE k 0 ↔ E.IsKResilientNE k := by
-  simp only [IsApproxKResilientNE, IsKResilientNE, add_zero]
-
-theorem IsKResilientNE.anti {G : Game ι T S} {E : ExtendedGame.{u, v, w, cs} G} {k₁ k₂ : ℕ}
-    (h : E.IsKResilientNE k₂) (hk : k₁ ≤ k₂) : E.IsKResilientNE k₁ :=
-  fun C hC σC i hi => h C (hC.trans hk) σC i hi
-
-theorem IsApproxKResilientNE.mono_error {G : Game ι T S} {E : ExtendedGame.{u, v, w, cs} G}
-    {k : ℕ} {ε₁ ε₂ : ℝ} (h : E.IsApproxKResilientNE k ε₁) (hε : ε₁ ≤ ε₂) :
-    E.IsApproxKResilientNE k ε₂ :=
-  fun C hC σC i hi => (h C hC σC i hi).trans (add_le_add le_rfl hε)
-
-end ExtendedGame
-
-/-- A **parameterized family of cheap-talk extended games** over a fixed constant-size base game
-`G`, indexed by security parameter `λ : ℕ`, equipped with an admitted efficient strategy class
-`Admissible` (e.g., polynomial-time strategies; [DodisRabin2007], Section 8.4.1, pp. 191–192). -/
-structure ExtendedGameFamily (G : Game ι T S) where
-  /-- The extended game at security parameter `n`. -/
-  game : ℕ → ExtendedGame.{u, v, w, cs} G
-  /-- Admitted (e.g., efficient / polynomial-time) coalition strategy families. -/
-  Admissible : ∀ C : Finset ι, (∀ n, (game n).CoalitionStrategy C) → Prop
-  /-- The prescribed honest strategy family is admissible for every coalition. -/
-  admissible_honest : ∀ C, Admissible C fun n => (game n).honestStrategy C
-
-namespace ExtendedGameFamily
-
-variable [Fintype ι] [DecidableEq ι] [∀ j, Fintype (T j)] [∀ j, Fintype (S j)]
-
-/-- The prescribed strategy family of `E` is a **computational `k`-resilient Nash equilibrium**
-([DodisRabin2007], Section 8.4.1, pp. 191–192): for every coalition `C` of cardinality at most
-`k`, every admissible (efficient) coalition deviation family `σC`, and every `i ∈ C`, there exists
-a negligible function `ε : ℕ → ℝ≥0` (`Cslib.Crypto.Negligible ε`) bounding player `i`'s gain at
-every security parameter `n`. -/
-@[expose] def IsComputationalKResilientNE {G : Game ι T S}
-    (E : ExtendedGameFamily.{u, v, w, cs} G) (k : ℕ) : Prop :=
-  ∀ (C : Finset ι), C.card ≤ k →
-    ∀ (σC : ∀ n, (E.game n).CoalitionStrategy C), E.Admissible C σC →
-      ∀ i ∈ C, ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
-        ∀ n : ℕ,
-          G.expectedPayoff ((E.game n).run C (σC n)) i ≤
-            G.expectedPayoff (E.game n).honestOutcome i + (ε n : ℝ)
-
-theorem IsComputationalKResilientNE.anti {G : Game ι T S}
-    {E : ExtendedGameFamily.{u, v, w, cs} G} {k₁ k₂ : ℕ}
-    (h : E.IsComputationalKResilientNE k₂) (hk : k₁ ≤ k₂) : E.IsComputationalKResilientNE k₁ :=
-  fun C hC σC hA i hi => h C (hC.trans hk) σC hA i hi
-
-/-- A family whose `n`-th game is an `ε n`-approximate `k`-resilient Nash equilibrium with
-negligible `ε` is a computational `k`-resilient Nash equilibrium. -/
-theorem isComputationalKResilientNE_of_negligible_approx {G : Game ι T S}
-    (E : ExtendedGameFamily.{u, v, w, cs} G) {k : ℕ} {ε : ℕ → ℝ≥0} (hε : Negligible ε)
-    (happrox : ∀ n, (E.game n).IsApproxKResilientNE k (ε n : ℝ)) :
-    E.IsComputationalKResilientNE k :=
-  fun C hC σC _ i hi => ⟨ε, hε, fun n => happrox n C hC (σC n) i hi⟩
-
-/-- Any constant family of an exact `k`-resilient Nash equilibrium is a computational
-`k`-resilient Nash equilibrium (with zero error `ε = 0`). -/
-theorem isComputationalKResilientNE_const {G : Game ι T S} (E : ExtendedGame.{u, v, w, cs} G)
-    (Admissible : ∀ C, (ℕ → E.CoalitionStrategy C) → Prop)
-    (hAd : ∀ C, Admissible C fun _ => E.honestStrategy C) {k : ℕ}
-    (h : E.IsKResilientNE k) :
-    (ExtendedGameFamily.mk (fun _ => E) Admissible hAd).IsComputationalKResilientNE k :=
-  isComputationalKResilientNE_of_negligible_approx
-    ⟨fun _ => E, Admissible, hAd⟩ (ε := 0) negligible_zero
-    fun _ => ExtendedGame.isApproxKResilientNE_zero_iff.mpr h
-
-end ExtendedGameFamily
-
-/-! ### Footnote 5 converse: every `k`-resilient NE of a cheap-talk game is a CE of `G` -/
-
-/-- A **two-phase cheap-talk game** over `G` ([DodisRabin2007], Section 8.2, pp. 188–189;
-Section 8.4.2, Footnote 5, p. 193):
-* `honestPreamble t` samples the joint action profile recommended/played by the honest cheap-talk
-  protocol on input types `t`;
-* `ProtocolDev C` models arbitrary extra protocol-message deviations during cheap talk (beyond
-  running the honest preamble on substituted inputs and post-processing the resulting
-  recommendations).
-Any coalition `C` may either execute an input-substitution + post-action strategy (modeled by
-`InterimCoalitionDev`, replacing `⊥` with `defaultType`) or an arbitrary extra protocol deviation
-in `ProtocolDev C`. -/
-structure CheapTalkGame (G : Game ι T S) where
-  /-- Default fallback type used when a coalition simulates refusal `⊥` in the honest preamble. -/
-  defaultType : ∀ i, T i
-  /-- Action-profile distribution produced by running the honest cheap-talk preamble on inputs
-  `t`. -/
-  honestPreamble : (∀ j, T j) → PMF (∀ j, S j)
-  /-- Additional interactive preamble-and-game deviations available to coalition `C`. -/
-  ProtocolDev : Finset ι → Type cs
-  /-- Outcome distribution of an additional protocol deviation in `ProtocolDev C`. -/
-  runProtocolDev : ∀ C, ProtocolDev C → (∀ j, T j) → PMF (∀ j, S j)
-
-namespace CheapTalkGame
-
-variable [DecidableEq ι]
-
-/-- The **induced mediator** of a two-phase cheap-talk game `P` ([DodisRabin2007], Section 8.4.2,
-Footnote 5, p. 193): the mediator runs `P.honestPreamble` internally on the reported types
-(substituting `P.defaultType j` for any refusal `none`) and privately sends each player its
-resulting action. -/
-@[expose] def inducedMediator {G : Game ι T S} (P : CheapTalkGame.{u, v, w, cs} G) :
-    Mediator ι T S :=
-  fun r => P.honestPreamble fun j => (r j).getD (P.defaultType j)
-
-/-- View a two-phase cheap-talk game as an `ExtendedGame G` whose coalition strategies include both
-honest-preamble input substitution + post-action remapping and arbitrary protocol deviations. -/
-@[expose] noncomputable def toExtendedGame {G : Game ι T S} (P : CheapTalkGame.{u, v, w, cs} G) :
-    ExtendedGame G where
-  CoalitionStrategy C := InterimCoalitionDev T S C ⊕ P.ProtocolDev C
-  honestStrategy C :=
-    Sum.inl
-      { report := fun tC j => some (tC j)
-        play := fun _ sC => PMF.pure sC }
-  run C σC t :=
-    match σC with
-    | Sum.inl dev => P.inducedMediator.interimDeviateKernel C dev t
-    | Sum.inr pdev => P.runProtocolDev C pdev t
-  run_honest C t := by
-    simp only [Mediator.interimDeviateKernel, inducedMediator]
-    have hrep (D : Finset ι) :
-        (fun j => (patchCoalition D (fun m : D => some (t m.val)) (fun m => some (t m)) j).getD
-            (P.defaultType j)) = t := by
-      funext j
-      by_cases hj : j ∈ D <;> simp [patchCoalition, hj]
-    rw [hrep C, hrep ∅]
-    have hbind (D : Finset ι) :
-        (P.honestPreamble t).bind (fun s =>
-            (PMF.pure fun j : D => s j.val).map fun aC => patchCoalition D aC s) =
-          P.honestPreamble t := by
-      have hinner (s : ∀ j, S j) :
-          (PMF.pure fun j : D => s j.val).map (fun aC => patchCoalition D aC s) = PMF.pure s := by
-        rw [PMF.pure_map, patchCoalition_self]
-      simp_rw [hinner]
-      exact PMF.bind_pure _
-    rw [hbind C, hbind ∅]
-
-/-- The induced mediator achieves the exact same honest action-profile distribution as `P`. -/
-theorem inducedMediator_honestKernel_eq {G : Game ι T S} (P : CheapTalkGame.{u, v, w, cs} G)
-    (t : ∀ j, T j) :
-    P.inducedMediator.honestKernel t = P.toExtendedGame.honestOutcome t := by
-  simp only [ExtendedGame.honestOutcome, toExtendedGame, Mediator.interimDeviateKernel,
-    Mediator.honestKernel, inducedMediator]
-  have hrep : (fun j => (patchCoalition (∅ : Finset ι) (fun m => some (t m.val))
-      (fun m => some (t m)) j).getD (P.defaultType j)) = t := by
-    funext j; simp [patchCoalition]
-  have hrep' : (fun j => (some (t j)).getD (P.defaultType j)) = t := by
-    funext j; rfl
-  rw [hrep, hrep']
-  have hinner (s : ∀ j, S j) :
-      (PMF.pure fun j : (∅ : Finset ι) => s j.val).map
-          (fun aC => patchCoalition (∅ : Finset ι) aC s) = PMF.pure s := by
-    rw [PMF.pure_map, patchCoalition_self]
-  simp_rw [hinner]
-  exact (PMF.bind_pure _).symm
-
-/-- **Converse of Theorem 8.3** ([DodisRabin2007], Section 8.4.2, Footnote 5, p. 193): if the
-prescribed profile of a cheap-talk extended game `P` is a `k`-resilient Nash equilibrium, then its
-induced mediator `P.inducedMediator` is an interim `k`-resilient correlated equilibrium of `G`
-achieving the exact same expected payoff for every player. -/
-theorem isInterimKResilientCE_inducedMediator [Fintype ι] [∀ j, Fintype (T j)]
-    [∀ j, Fintype (S j)] {G : Game ι T S} (P : CheapTalkGame.{u, v, w, cs} G) {k : ℕ}
-    (hne : P.toExtendedGame.IsKResilientNE k) :
-    G.IsInterimKResilientCE k P.inducedMediator ∧
-      ∀ i : ι, G.expectedPayoff P.inducedMediator.honestKernel i =
-        G.expectedPayoff P.toExtendedGame.honestOutcome i := by
-  have heq (i : ι) :
-      G.expectedPayoff P.inducedMediator.honestKernel i =
-        G.expectedPayoff P.toExtendedGame.honestOutcome i :=
-    G.expectedPayoff_congr (fun t _ => P.inducedMediator_honestKernel_eq t) i
-  refine ⟨fun C hC dev i hi => ?_, heq⟩
-  rw [heq i]
-  exact hne C hC (Sum.inl dev) i hi
-
-end CheapTalkGame
-
-end ExtendedGames
 
 end Cslib.GameTheory.Bayesian
