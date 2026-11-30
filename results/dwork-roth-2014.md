@@ -10,18 +10,18 @@ Every cited Lean declaration was checked directly in source; model differences (
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered % (of formalizable) | Covered % (of total) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 71 | 3 | 4.2% | 68 | 14 | 0 | 18 | 0 | 36 | 20.6% | 19.7% |
+| Definition | 71 | 3 | 4.2% | 68 | 13 | 0 | 19 | 0 | 36 | 19.1% | 18.3% |
 | Theorem | 86 | 2 | 2.3% | 84 | 17 | 3 | 6 | 0 | 58 | 23.8% | 23.3% |
 | Lemma | 38 | 16 | 42.1% | 22 | 6 | 0 | 5 | 0 | 11 | 27.3% | 15.8% |
 | Exercise | 0 | 0 | — | 0 | 0 | 0 | 0 | 0 | 0 | — | — |
-| **Total** | **195** | **21** | **10.8%** | **174** | **37** | **3** | **29** | **0** | **105** | **23.0%** | **20.5%** |
+| **Total** | **195** | **21** | **10.8%** | **174** | **36** | **3** | **30** | **0** | **105** | **22.4%** | **20.0%** |
 
 ### Rationale for `Not reusable` classifications
 
 Of the 195 numbered items in the monograph, 21 (10.8%) are classified as **Not reusable** and excluded from the 174-item formalizable denominator (note that Dwork & Roth contains no end-of-chapter exercise sets, so `Exercise` has 0 items and narrative Examples are bucketed under `Lemma`):
 
 - **Motivating narrative examples (9 items: Examples 3.3–3.7, 4.1, 7.1–7.3):** Concrete pedagogical anecdotes (census first names, four-bidder pumpkin pricing, Bob's lifetime privacy budget, LASSO feature selection, and trusted-analyst policy scenarios) that motivate general definitions or instantiate a theorem on fixed numbers without introducing reusable abstractions or theorems. Concrete sanity checks like Example 3.6 and Example 3.7 belong in `CslibFrontierTests/`, where they are already checked.
-- **Informal prose remarks (6 items: Remarks 2.1, 3.1, 5.1, 5.2, 11.1, 12.1, plus Claim 8.6):** Floating-point engineering caveats, folklore pointers without proof (Gumbel Max Trick), cross-chapter analogies, and Claim 8.6 (explicitly titled *Informal Restatement of Corollary 8.5*).
+- **Informal prose remarks and restatements (7 items: Remarks 2.1, 3.1, 5.1, 5.2, 11.1, 12.1, and Claim 8.6):** Floating-point engineering caveats, folklore pointers without proof (Gumbel Max Trick), cross-chapter analogies, and Claim 8.6 (explicitly titled *Informal Restatement of Corollary 8.5*).
 - **Verbatim cross-chapter duplicate restatements (5 items: Theorem 6.9 = Theorem 6.1; Definitions 12.4, 12.5, 12.7 = Definitions 11.4, 11.5, 11.3; Theorem A.1 = Theorem 3.22):** The monograph reprints earlier definitions and theorem statements verbatim for local self-containment; each is tracked once at its first appearance and marked `Not reusable` at its duplicate to prevent double-counting.
 
 ## Chapter 1: The Promise of Differential Privacy
@@ -241,7 +241,7 @@ Prose motivation, privacy-preserving data analysis background, and bibliographic
 | Definition 11.4, Statistical query and SQ oracle | Definition | 218 / 222 | **Covered.** `Cslib.MachineLearning.StatisticalQuery.Query`, `Cslib.MachineLearning.StatisticalQuery.expect`, and `Cslib.MachineLearning.StatisticalQuery.valid` in [Basic.lean](../CslibFrontier/MachineLearning/StatisticalQuery/Basic.lean) (for `[-1, 1]`-valued queries, generalizing `[0, 1]`). |
 | Definition 11.5, SQ-learning a concept class | Definition | 218 / 222 | **Partial.** `Cslib.MachineLearning.StatisticalQuery.Learns` in [Basic.lean](../CslibFrontier/MachineLearning/StatisticalQuery/Basic.lean) formalizes deterministic distribution-specific SQ learning with tolerance `τ` and error `ε`, without polynomial-in-`d` query/runtime bounds. |
 | Remark 11.1, RWM is the Chapter 4 MW update rule in another guise | Lemma | 223 / 227 | **Not reusable.** Expository cross-reference remark noting Algorithm 15 coincides with Algorithm 5; no independent mathematical claim. |
-| Algorithm 15, Multiplicative Weights / Randomized Weighted Majority (version 1) | Definition | 223 / 227 | **Covered.** `Cslib.MachineLearning.OnlineLearning.Experts.hedgeFactor` (`exp(-η x)` weights in [Hedge.lean](../CslibFrontier/MachineLearning/OnlineLearning/Hedge.lean)) and `Cslib.MachineLearning.OnlineLearning.Experts.mwFactor` ([MultiplicativeWeights.lean](../CslibFrontier/MachineLearning/OnlineLearning/MultiplicativeWeights.lean)). |
+| Algorithm 15, Multiplicative Weights / Randomized Weighted Majority (version 1) | Definition | 223 / 227 | **Partial.** Specializing `Cslib.MachineLearning.OnlineLearning.Experts.weight_zero`, `Cslib.MachineLearning.OnlineLearning.Experts.weight_succ`, and `Cslib.MachineLearning.OnlineLearning.Experts.prob` in [MultiplicativeUpdate.lean](../CslibFrontier/MachineLearning/OnlineLearning/MultiplicativeUpdate.lean) to `Cslib.MachineLearning.OnlineLearning.Experts.hedgeFactor` in [Hedge.lean](../CslibFrontier/MachineLearning/OnlineLearning/Hedge.lean) formalizes the unit-initialized weights, exponential update `exp(-η ℓ t i)`, and per-round normalized distribution, but does not construct a sampled action stream outputting actions `a₁, a₂, …`. |
 | Theorem 11.1, RWM expected regret bound | Theorem | 224 / 228 | **Covered.** `Cslib.MachineLearning.OnlineLearning.Experts.hedge_regret_le` in [Hedge.lean](../CslibFrontier/MachineLearning/OnlineLearning/Hedge.lean) (proving total regret `≤ η T + ln(card ι) / η` for `abs(ℓ t i) ≤ 1` and `0 < η ≤ 1`, dividing by `T` gives `η + ln k / (η T)`). |
 | Algorithm 16, RWM rephrased via the exponential mechanism | Definition | 225 / 229 | **Partial.** Both `Cslib.MachineLearning.OnlineLearning.Experts.hedgeFactor` ([Hedge.lean](../CslibFrontier/MachineLearning/OnlineLearning/Hedge.lean)) and `Cslib.Privacy.exponentialMechanism` ([ExponentialMechanism.lean](../CslibFrontier/Privacy/DifferentialPrivacy/ExponentialMechanism.lean)) exist separately, without the bridge equating them as an online mechanism. |
 | Theorem 11.2, RWM(η) with η = ε / √(32 T ln(1/δ)) is (ε, δ)-DP | Theorem | 225 / 229 | **Not located.** Not yet formalized in `CslibFrontier/Privacy/`. |
