@@ -296,51 +296,6 @@ private lemma parity_update_not {n : ℕ} (x : Fin n → Bool) (i : Fin n) :
   rw [hcong, Function.update_self]
   cases x i <;> cases parityOn (Finset.univ.erase i) x <;> rfl
 
-/-- For `n ≥ 1`, exactly `2 ^ (n - 1)` inputs have `parity n x = true`. -/
-theorem card_parity_true {n : ℕ} (hn : 1 ≤ n) :
-    #(Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = true) = 2 ^ (n - 1) := by
-  let i0 : Fin n := ⟨0, hn⟩
-  let flip : (Fin n → Bool) → (Fin n → Bool) := fun x ↦ Function.update x i0 (!x i0)
-  have hflip_inv : ∀ x, flip (flip x) = x := by
-    intro x
-    funext j
-    by_cases hj : j = i0
-    · subst hj; simp [flip]
-    · simp [flip, hj]
-  have hbij :
-      #(Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = true) =
-        #(Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = false) := by
-    refine Finset.card_bij (fun x _ ↦ flip x) ?_ ?_ ?_
-    · intro x hx
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-      rw [parity_update_not, hx]; rfl
-    · intro x₁ _ x₂ _ h
-      have := congrArg flip h
-      simpa [hflip_inv] using this
-    · intro y hy
-      refine ⟨flip y, ?_, hflip_inv y⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
-      rw [parity_update_not, hy]; rfl
-  have hsum :
-      #(Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = true) +
-        #(Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = false) = 2 ^ n := by
-    have hdisj : Disjoint
-        (Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = true)
-        (Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = false) := by
-      rw [Finset.disjoint_filter]
-      intro x _ h1 h2; rw [h1] at h2; cases h2
-    rw [← Finset.card_union_of_disjoint hdisj]
-    have hunion :
-        (Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = true) ∪
-          (Finset.univ.filter fun x : Fin n → Bool ↦ parity n x = false) = Finset.univ := by
-      ext x
-      simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-      cases parity n x <;> simp
-    rw [hunion, Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  have hpow : 2 ^ n = 2 * 2 ^ (n - 1) := by
-    conv_lhs => rw [← Nat.sub_add_cancel hn, pow_succ, mul_comm]
-  omega
-
 /-- **Paturi–Pudlák–Zane lower bound for parity**: any $\Sigma_3^k$ circuit ($k \ge 1$) computing
 the $n$-bit parity function ($n \ge 1$) has top fan-in at least $2^{n / k - 1}$. -/
 theorem sigma3k_parity_lower_bound {n k : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k)
@@ -362,7 +317,13 @@ theorem sigma3k_parity_lower_bound {n k : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k)
       simp [parity_update_not, hσ]
     rw [hfilt, Finset.card_univ, Fintype.card_fin]
   dsimp only at hbase
-  rw [hall, card_parity_true hn] at hbase
+  have hcard : #(Finset.univ.filter fun σ : Fin n → Bool ↦ parity n σ = true) = 2 ^ (n - 1) := by
+    have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn⟩, Finset.mem_univ _⟩
+    have h := Cslib.card_filter_parityOn_eq hne true
+    rw [Fintype.card_fin] at h
+    rw [← h]
+    congr 1
+  rw [hall, hcard] at hbase
   have hnat : ((2 ^ (n - 1) : ℕ) : ℝ) = (2 : ℝ) ^ ((n : ℝ) - 1) := by
     rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, Nat.cast_sub hn, Nat.cast_one]
   rw [hnat] at hbase
