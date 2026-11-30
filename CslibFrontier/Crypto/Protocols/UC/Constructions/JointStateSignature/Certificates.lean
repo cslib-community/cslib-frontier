@@ -353,35 +353,28 @@ private theorem lowerWith_jucSigSim_handle (m : ℕ) [NeZero m] (κ : ℕ) (C : 
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
       map_eq_bind_pure_comp, Function.comp_def]
     rfl
-  · cases hk : sigKeyOf
-        (sigRoutedCall C 0 SigInput.pollKey (sigRoutedCall C 0 SigInput.keyGen e).2).1 with
-    | none =>
-      simp only [jucSigSim, simWord, keyOf, keyState, hk, StateT.run, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, Option.isSome_none,
-        Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-      refine bind_congr fun r => ?_
-      by_cases hr : r = Sum.inr (SigBackR.keyGenPending true)
-      · subst hr
+  · simp only [jucSigSim, ProbOracleComp.lowerWith, StateT.run, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, simWord]
+    refine bind_congr fun r => ?_
+    by_cases hr : r = Sum.inr (SigBackR.keyGenPending true)
+    · subst hr
+      cases hk : sigKeyOf
+          (sigRoutedCall C 0 SigInput.pollKey (sigRoutedCall C 0 SigInput.keyGen e).2).1 with
+      | none =>
         simp only [↓reduceIte, Fin.isValue, bind_pure_comp, map_pure,
-          ProbOracleComp.simulate_pure, reportsKeyGen]
+          ProbOracleComp.simulate_pure, reportsKeyGen, keyOf, keyState, hk, Option.isSome_none,
+          Bool.and_false, Bool.false_eq_true]
         rfl
-      · have h1 : reportsKeyGen r = false := by rw [reportsKeyGen_eq]; exact decide_eq_false hr
-        simp only [hr, ↓reduceIte, ProbOracleComp.simulate_pure, h1, Bool.false_eq_true]
-        rfl
-    | some pk =>
-      simp only [jucSigSim, simWord, keyOf, keyState, hk, StateT.run, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, Option.isSome_some,
-        Bool.and_true, Option.getD_some]
-      refine bind_congr fun r => ?_
-      by_cases hr : r = Sum.inr (SigBackR.keyGenPending true)
-      · subst hr
+      | some pk =>
         simp only [↓reduceIte, bind_pure_comp, map_eq_bind_pure_comp, Fin.isValue, bind_assoc,
           Function.comp_apply, pure_bind, ProbOracleComp.simulate_bind,
-          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, reportsKeyGen]
+          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, reportsKeyGen, keyOf,
+          keyState, hk, Option.isSome_some, Bool.and_true, Option.getD_some]
         rfl
-      · have h1 : reportsKeyGen r = false := by rw [reportsKeyGen_eq]; exact decide_eq_false hr
-        simp only [hr, ↓reduceIte, ProbOracleComp.simulate_pure, h1, Bool.false_eq_true]
-        rfl
+    · have h1 : reportsKeyGen r = false := by rw [reportsKeyGen_eq]; exact decide_eq_false hr
+      simp only [hr, ↓reduceIte, ProbOracleComp.simulate_pure, h1, Bool.false_and,
+        Bool.false_eq_true]
+      rfl
   · by_cases hu : (e.unanswered i).isSome = true
     · simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hu, ↓reduceIte,
         ProbOracleComp.simulate_pure, simWord]
@@ -445,6 +438,23 @@ private theorem computable_callLimit' :
       (encPair encCall sigIdealNetPort.reply) encUnary :=
   computable_callLimit.comp (ComputableInPolyTime.fst encCall sigIdealNetPort.reply)
 
+private theorem computable_reportsKeyGen' :
+    ComputableInPolyTime (fun a : CallArg × RoutedNetR SigOutput SigBackR => reportsKeyGen a.2)
+      (encPair encCall sigIdealNetPort.reply) encBool :=
+  computable_reportsKeyGen_aux.comp (ComputableInPolyTime.snd encCall sigIdealNetPort.reply)
+
+private theorem computable_keyState' (C : Finset (Fin 2)) :
+    ComputableInPolyTime
+      (fun a : CallArg × RoutedNetR SigOutput SigBackR => keyState C (callState a.1))
+      (encPair encCall sigIdealNetPort.reply) jucSigSimCodec.enc :=
+  (computable_keyState C).comp computable_callState'
+
+private theorem computable_keyOf' (C : Finset (Fin 2)) :
+    ComputableInPolyTime
+      (fun a : CallArg × RoutedNetR SigOutput SigBackR => keyOf C (callState a.1))
+      (encPair encCall sigIdealNetPort.reply) (encOption encBits) :=
+  (computable_keyOf C).comp computable_callState'
+
 /-- One lowered call to the multi-session functionality is strict oracle polynomial time when its
 query and its reply limit are computed in polynomial time. -/
 private theorem isOraclePPTOn_idealCall (m : ℕ) [NeZero m] {β : Type} {input : β ↪ List Bool}
@@ -482,15 +492,9 @@ private theorem computable_keyStay (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
         ((Sum.inr (Sum.inl ()) : JucRoutedR),
           if reportsKeyGen a.2 then keyState C (callState a.1) else callState a.1))
       (encPair encCall sigIdealNetPort.reply) (encSimOut m) := by
-  have hrep : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR => reportsKeyGen a.2)
-      (encPair encCall sigIdealNetPort.reply) encBool :=
-    computable_reportsKeyGen_aux.comp (ComputableInPolyTime.snd encCall sigIdealNetPort.reply)
+  have hrep := computable_reportsKeyGen'
   have hst := computable_callState'
-  have hks : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR => keyState C (callState a.1))
-      (encPair encCall sigIdealNetPort.reply) jucSigSimCodec.enc :=
-    (computable_keyState C).comp computable_callState'
+  have hks := computable_keyState' C
   have hstate : ComputableInPolyTime
       (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
         if reportsKeyGen a.2 then keyState C (callState a.1) else callState a.1)
@@ -506,14 +510,8 @@ private theorem isOraclePPTOn_keyDeliver (m : ℕ) [NeZero m] (C : Finset (Fin 2
           ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState a.1))) <$>
           idealCall m a.1.1.replyBound
             (Sum.inr ⟨j, .deliverKeyGen ((keyOf C (callState a.1)).getD [])⟩)) := by
-  have hks : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR => keyState C (callState a.1))
-      (encPair encCall sigIdealNetPort.reply) jucSigSimCodec.enc :=
-    (computable_keyState C).comp computable_callState'
-  have hko : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR => keyOf C (callState a.1))
-      (encPair encCall sigIdealNetPort.reply) (encOption encBits) :=
-    (computable_keyOf C).comp computable_callState'
+  have hks := computable_keyState' C
+  have hko := computable_keyOf' C
   have hq : ComputableInPolyTime
       (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
         (Sum.inr ⟨j, .deliverKeyGen ((keyOf C (callState a.1)).getD [])⟩ : JucIdealQ m))
@@ -539,14 +537,8 @@ private theorem isOraclePPTOn_keyDeliver (m : ℕ) [NeZero m] (C : Finset (Fin 2
 private theorem isOraclePPTOn_simKey (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (j : Fin m) :
     IsOraclePPTOn encCall (encSimOut m) (fun x : CallArg =>
       simWord m C x.1.replyBound (callState x) (Sum.inr (Sum.inl (JucNetQ.key j)))) := by
-  have hrep : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR => reportsKeyGen a.2)
-      (encPair encCall sigIdealNetPort.reply) encBool :=
-    computable_reportsKeyGen_aux.comp (ComputableInPolyTime.snd encCall sigIdealNetPort.reply)
-  have hko : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR => keyOf C (callState a.1))
-      (encPair encCall sigIdealNetPort.reply) (encOption encBits) :=
-    (computable_keyOf C).comp computable_callState'
+  have hrep := computable_reportsKeyGen'
+  have hko := computable_keyOf' C
   have hc : ComputableInPolyTime
       (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
         reportsKeyGen a.2 && (keyOf C (callState a.1)).isSome)
@@ -750,6 +742,14 @@ private theorem length_reply_idealCall_le (m : ℕ) [NeZero m] (p : PPTParam 2) 
   obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
   exact (Classical.choose_spec (exists_replyCap m)).2 p w
 
+/-- The two bounds of `simWord_bounds` for the reply to a scheduling query, which has two bits,
+from a bound on the next state word. -/
+private theorem tick_bounds (m : ℕ) [NeZero m] (s' : SigState) {a b u : ℕ}
+    (h : (jucSigSimCodec.enc s').length ≤ u) :
+    ((jucRealNetPort m).reply (Sum.inr (Sum.inl ()))).length ≤ a + b + 3 ∧
+      (jucSigSimCodec.enc s').length ≤ u :=
+  ⟨(length_realReply_tick m).trans_le (by omega), h⟩
+
 /-- Every supported word-level activation: the reply is not longer than the state word plus the
 bound on the replies read, and the state word grows by at most twelve times the request word,
 eight times the bound on the replies read, and eight times the number of sessions. -/
@@ -770,37 +770,19 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
     · change (jucSigSimCodec.enc s).length ≤ _
       omega
   · have hks := length_enc_sigRoutedCall_keyGen_le p.corrupted s
-    have ht := length_realReply_tick m
     simp only [simWord] at hy
     obtain ⟨r, -, hy⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
     split_ifs at hy with hc hrep
     · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-      refine ⟨?_, ?_⟩
-      · change ((jucRealNetPort m).reply (Sum.inr (Sum.inl ()))).length ≤ _
-        omega
-      · change (jucSigSimCodec.enc (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2).length ≤ _
-        omega
+      exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-      refine ⟨?_, ?_⟩
-      · change ((jucRealNetPort m).reply (Sum.inr (Sum.inl ()))).length ≤ _
-        omega
-      · change (jucSigSimCodec.enc (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2).length ≤ _
-        omega
+      exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-      refine ⟨?_, ?_⟩
-      · change ((jucRealNetPort m).reply (Sum.inr (Sum.inl ()))).length ≤ _
-        omega
-      · change (jucSigSimCodec.enc s).length ≤ _
-        omega
-  · have ht := length_realReply_tick m
-    simp only [simWord] at hy
+      exact tick_bounds m s (by omega)
+  · simp only [simWord] at hy
     split_ifs at hy with hu
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-      refine ⟨?_, ?_⟩
-      · change ((jucRealNetPort m).reply (Sum.inr (Sum.inl ()))).length ≤ _
-        omega
-      · change (jucSigSimCodec.enc s).length ≤ _
-        omega
+      exact tick_bounds m s (by omega)
     · obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
       have h := length_reply_idealCall_le m p _ hr
       have h2 : (jucSigSimCodec.enc (submitState p.corrupted i j s r)).length ≤
@@ -811,11 +793,7 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
           change (jucSigSimCodec.enc s).length ≤ _
           omega
         | some x => exact length_enc_sigRoutedCall_tagInput_le p.corrupted i j s r x hx
-      refine ⟨?_, ?_⟩
-      · change ((jucRealNetPort m).reply (Sum.inr (Sum.inl ()))).length ≤ _
-        omega
-      · change (jucSigSimCodec.enc (submitState p.corrupted i j s r)).length ≤ _
-        omega
+      exact tick_bounds m (submitState p.corrupted i j s r) (by omega)
   · obtain ⟨h1, h2⟩ := length_sigRoutedNet_le m p.corrupted nq s
     have hy' : y = (Sum.inr (Sum.inr (sigRoutedNet p.corrupted nq s).1),
         (sigRoutedNet p.corrupted nq s).2) := by
