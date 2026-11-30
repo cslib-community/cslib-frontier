@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 import Mathlib.Algebra.BigOperators.NatAntidiagonal
+import Mathlib.Algebra.Polynomial.OfFn
 
 /-!
 # Linear Vector Convolution via FFT and Algebraic Reduction of Boolean Convolution
@@ -131,33 +132,6 @@ theorem two_pow_fftConvExp_le {n : ℕ} (hn : 0 < n) : 2 ^ (fftConvExp n + 1) �
   return fun i =>
     res ⟨i.val, lt_of_lt_of_le i.isLt (two_pow_fftConvExp_ge (by have := i.isLt; omega))⟩
 
-private noncomputable def finPoly {α : Type*} [Semiring α] {n : ℕ} (p : Fin n → α) :
-    Polynomial α :=
-  ∑ l : Fin n, Polynomial.monomial l.val (p l)
-
-private theorem coeff_finPoly {α : Type*} [Semiring α] {n : ℕ} (p : Fin n → α) (m : ℕ) :
-    (finPoly p).coeff m = if h : m < n then p ⟨m, h⟩ else 0 := by
-  have hsum : (finPoly p).coeff m = ∑ l : Fin n, (Polynomial.monomial l.val (p l)).coeff m :=
-    map_sum (Polynomial.lcoeff α m) _ _
-  rw [hsum]
-  simp only [Polynomial.coeff_monomial]
-  split_ifs with h
-  · rw [Finset.sum_eq_single ⟨m, h⟩]
-    · simp
-    · intro l _ hl
-      have : l.val ≠ m := fun heq => hl (Fin.ext heq)
-      simp [this]
-    · intro hm; exact absurd (Finset.mem_univ _) hm
-  · refine Finset.sum_eq_zero fun l _ => ?_
-    have : l.val ≠ m := fun heq => h (heq ▸ l.isLt)
-    simp [this]
-
-private theorem natDegree_finPoly_le {α : Type*} [Semiring α] {n : ℕ} (hn : 0 < n)
-    (p : Fin n → α) :
-    (finPoly p).natDegree ≤ n - 1 :=
-  Polynomial.natDegree_sum_le_of_forall_le Finset.univ _ fun l _ =>
-    (Polynomial.natDegree_monomial_le _).trans (by omega)
-
 /-- **Exact correctness of `arithConvViaFFT`**: over any commutative ring `α`, when
 `ω ^ 2 ^ fftConvExp n = -1` and `nInv * 2 ^ (fftConvExp n + 1) = 1`, `arithConvViaFFT` computes
 `arithConv p q` under `ArithQuery.honest`. -/
@@ -165,30 +139,37 @@ theorem eval_arithConvViaFFT {α : Type} [CommRing α] {n : ℕ} {ω nInv : α}
     (hω : ω ^ 2 ^ fftConvExp n = -1) (hnInv : nInv * 2 ^ (fftConvExp n + 1) = 1)
     (p q : Fin n → α) :
     (arithConvViaFFT n ω nInv p q).eval ArithQuery.honest = arithConv p q := by
+  classical
   funext i
-  have hn : 0 < n := by have := i.isLt; omega
-  have hdeg : (finPoly p).natDegree + (finPoly q).natDegree < 2 ^ (fftConvExp n + 1) := by
-    have h1 := natDegree_finPoly_le hn p
-    have h2 := natDegree_finPoly_le hn q
+  have hn : 1 ≤ n := by have := i.isLt; omega
+  have hdeg : (Polynomial.ofFn n p).natDegree + (Polynomial.ofFn n q).natDegree <
+      2 ^ (fftConvExp n + 1) := by
+    have h1 := Polynomial.ofFn_natDegree_lt hn p
+    have h2 := Polynomial.ofFn_natDegree_lt hn q
     have hN := two_pow_fftConvExp_ge hn
     omega
   have hpad : ∀ (r : Fin n → α),
       zeroPad (2 ^ (fftConvExp n + 1)) r =
-        fun j : Fin (2 ^ (fftConvExp n + 1)) => (finPoly r).coeff j.val := by
+        fun j : Fin (2 ^ (fftConvExp n + 1)) => (Polynomial.ofFn n r).coeff j.val := by
     intro r
     funext j
-    simp [zeroPad, coeff_finPoly]
+    by_cases hj : j.val < n
+    · simp [zeroPad, hj, Polynomial.ofFn_coeff_eq_val_of_lt]
+    · simp [zeroPad, hj, Polynomial.ofFn_coeff_eq_zero_of_ge r (Nat.le_of_not_lt hj)]
   simp only [arithConvViaFFT, FreeM.eval_bind, FreeM.eval_pure, hpad,
     eval_fftMul_coeff hω hnInv hdeg]
   rw [Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
-    (fun a b => (finPoly p).coeff a * (finPoly q).coeff b) i.val, arithConv]
+    (fun a b => (Polynomial.ofFn n p).coeff a * (Polynomial.ofFn n q).coeff b) i.val, arithConv]
   have hrange : ∑ l ∈ Finset.range (i.val + 1),
-        (finPoly p).coeff l * (finPoly q).coeff (i.val - l) =
+        (Polynomial.ofFn n p).coeff l * (Polynomial.ofFn n q).coeff (i.val - l) =
       ∑ l ∈ Finset.range (i.val + 1),
         if h : l < n ∧ i.val - l < n then p ⟨l, h.left⟩ * q ⟨i.val - l, h.right⟩ else 0 := by
     refine Finset.sum_congr rfl fun l _ => ?_
-    simp only [coeff_finPoly]
-    split_ifs <;> simp_all
+    by_cases hl : l < n
+    · by_cases hsub : i.val - l < n
+      · simp [hl, hsub, Polynomial.ofFn_coeff_eq_val_of_lt]
+      · simp [hl, hsub, Polynomial.ofFn_coeff_eq_zero_of_ge q (Nat.le_of_not_lt hsub)]
+    · simp [hl, Polynomial.ofFn_coeff_eq_zero_of_ge p (Nat.le_of_not_lt hl)]
   rw [hrange]
   have hfilt : ∑ l ∈ Finset.range (i.val + 1),
       (if h : l < n ∧ i.val - l < n then p ⟨l, h.left⟩ * q ⟨i.val - l, h.right⟩ else 0) =

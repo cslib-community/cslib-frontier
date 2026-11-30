@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Edward Lockhart
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.BoolConvolution
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Toeplitz
 import Mathlib.Data.ZMod.Basic
@@ -22,11 +25,13 @@ Checks:
    (`arithConv = 2`, `boolConv = true`), distinguishing Boolean OR from parity.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.FFTClients
 
 open Cslib Cslib.Query
 
-private def asymKernel {α : Type*} [OfNat α 0] [OfNat α 2] [OfNat α 3] [OfNat α 5] : ℤ → α
+def asymKernel {α : Type*} [OfNat α 0] [OfNat α 2] [OfNat α 3] [OfNat α 5] : ℤ → α
   | 0 => 2
   | 1 => 3
   | -1 => 5
