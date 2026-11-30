@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Foundations.Analysis.Convex.BoxVertices
 public import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
-public import CslibFrontier.Foundations.Data.BitString.List.AllLists
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Tactic.Module
 
@@ -46,7 +46,7 @@ A matrix that depends **multi-affinely** on `k` real parameters,
 bounds are a box (`Cslib.LinearAlgebra.isBox`: `lo` and `hi` have `k` entries each and
 `lo j ≤ hi j` for every `j`, so the box is not empty, `PolytopeLyapunovCert.le_of_checkBox`),
 that the monomials are duplicate-free, computes the corner matrices in exact arithmetic, in the
-order of `Cslib.BitString.allLists`, and runs the vertex checker on them. Acceptance gives both
+order of `Cslib.BitString.enumList`, and runs the vertex checker on them. Acceptance gives both
 kinds of stability for every parameter value in the box
 (`PolytopeLyapunovCert.exists_norm_le_exp_of_checkBox`,
 `PolytopeLyapunovCert.isExponentiallyStable_of_checkBox`).
@@ -322,19 +322,19 @@ theorem toMatrix_update (F : MultiaffineRows k) (hF : F.isMultiaffine = true) (n
 
 /-- **The box enclosure.** For a multi-affine `F` and every real `θ` in the box
 `lo ≤ θ ≤ hi`, the matrix `A (θ)` lies in the convex hull of the corner matrices, computed as
-`evalRows` at the vertices `vertexAt lo hi v` for `v` in `BitString.allLists k`. The box may be
+`evalRows` at the vertices `vertexAt lo hi v` for `v` in `BitString.enumList k`. The box may be
 empty; `PolytopeLyapunovCert.checkBox` also checks that it is not. -/
 theorem toMatrix_mem_convexHull (F : MultiaffineRows k) (hF : F.isMultiaffine = true) (n : ℕ)
     (lo hi : List ℚ) {θ : Fin k → ℝ}
     (hθ : θ ∈ Icc (fun j : Fin k => (lo.getD j 0 : ℝ)) (fun j => (hi.getD j 0 : ℝ))) :
-    F.toMatrix n θ ∈ convexHull ℝ {B | ∃ V ∈ (BitString.allLists k).map
+    F.toMatrix n θ ∈ convexHull ℝ {B | ∃ V ∈ (BitString.enumList k).map
       (fun v => F.evalRows n (vertexAt lo hi v)), B = (ofLists n n V).map ((↑) : ℚ → ℝ)} := by
   classical
   refine convexHull_mono ?_ (mem_convexHull_image_of_update_affine
     (fun θ i a b s t _ _ hst => F.toMatrix_update hF n θ i a b s t hst) hθ)
   rintro _ ⟨v, hv, rfl⟩
   refine ⟨_, List.mem_map.2 ⟨List.ofFn fun j => decide (v j = hi.getD j 0), ?_, rfl⟩, ?_⟩
-  · exact BitString.mem_allLists.2 List.length_ofFn
+  · exact BitString.mem_enumList.2 List.length_ofFn
   · rw [map_ofLists_evalRows]
     congr 1
     funext j
@@ -356,11 +356,11 @@ variable {c : PolytopeLyapunovCert} {n k : ℕ} {F : MultiaffineRows k} {lo hi :
 /-- Whether `c` certifies the multi-affine matrix `F` on the box `[lo, hi]`: `lo` and `hi` are
 the ends of a nonempty box in `k` parameters (`isBox`), the monomials of `F` repeat no
 parameter, and `check` accepts the `2 ^ k` corner matrices, in the order of
-`BitString.allLists k`. -/
+`BitString.enumList k`. -/
 @[expose] def checkBox (c : PolytopeLyapunovCert) (n : ℕ) (F : MultiaffineRows k)
     (lo hi : List ℚ) (P : List (List ℚ)) : Bool :=
   isBox k lo hi && F.isMultiaffine &&
-    c.check n ((BitString.allLists k).map fun v => F.evalRows n (vertexAt lo hi v)) P
+    c.check n ((BitString.enumList k).map fun v => F.evalRows n (vertexAt lo hi v)) P
 
 /-- **An accepted box is not empty.** If `checkBox` accepts, `lo` and `hi` have `k` entries and
 `lo j ≤ hi j` for every `j`; in particular `lo` is a parameter of the box. -/

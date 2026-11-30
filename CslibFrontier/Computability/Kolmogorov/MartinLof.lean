@@ -185,7 +185,8 @@ private theorem coinFlips_biUnion_list (L : List (List Bool)) :
         rw [Finset.sum_const, nsmul_eq_mul]
     _ = (prefixUnionCount L : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ prefixUnionMaxLen L := by
         have hcount : F.card = prefixUnionCount L := by
-          simpa only [F, M, prefixUnionCount, Cslib.BitString.enumList, Bool.decide_eq_true] using
+          simpa only [F, M, prefixUnionCount, Cslib.BitString.enumList_eq_map_ofFn,
+            Bool.decide_eq_true] using
             ((Cslib.BitString.nodup_enum M).map List.ofFn_injective).card_eq_countP
               (P := fun v => L.any fun w => decide (w <+: v))
         rw [hcount]

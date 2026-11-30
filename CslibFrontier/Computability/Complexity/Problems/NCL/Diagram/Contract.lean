@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Implements
-public import CslibFrontier.Foundations.Data.BitString.List.AllLists
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 
 /-!
 # Static contracts of diagrams
@@ -180,11 +180,11 @@ end Holds
 /-- **The contract of a gadget, checked on its boundary**: every boundary configuration either
 satisfies the contract or is refuted by `n` rounds of propagation. -/
 theorem Holds.of_check {D : Diagram Γ a b} {C : List Bool → List Bool → Prop} (n : ℕ)
-    (h : ∀ x ∈ BitString.allLists a.length, ∀ y ∈ BitString.allLists b.length, C x y ∨
+    (h : ∀ x ∈ BitString.enumList a.length, ∀ y ∈ BitString.enumList b.length, C x y ∨
       Refutation.conflict.check (numVertexList I D) n (D.numOrient (D.boundaryOf x y)) = true) :
     Holds I D C := fun t ht => by
-  refine (h _ (BitString.mem_allLists.2 (length_topList ..)) _
-    (BitString.mem_allLists.2 (length_botList ..))).resolve_right
+  refine (h _ (BitString.mem_enumList.2 (length_topList ..)) _
+    (BitString.mem_enumList.2 (length_botList ..))).resolve_right
     fun hr => not_extends_of_refutes ((Refutation.conflict).refutes hr) ht fun p hp => ?_
   simp only [boundaryOf, List.mem_append, List.mem_map, List.mem_finRange, true_and] at hp
   rcases hp with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp [topList, botList]

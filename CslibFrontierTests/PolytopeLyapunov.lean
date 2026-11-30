@@ -372,7 +372,7 @@ def constCert : PolytopeLyapunovCert where
 example : constCert.checkBox 1 constF [0] [1] [[1]] = true := by decide +kernel
 
 /-- The vertex check alone accepts the corners of the reversed bounds. -/
-example : constCert.check 1 ((Cslib.BitString.allLists 1).map fun v =>
+example : constCert.check 1 ((Cslib.BitString.enumList 1).map fun v =>
     constF.evalRows 1 (vertexAt [1] [0] v)) [[1]] = true := by decide +kernel
 
 /-- **Reversed bounds are rejected.** -/
