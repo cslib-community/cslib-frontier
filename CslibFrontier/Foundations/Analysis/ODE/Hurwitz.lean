@@ -509,6 +509,7 @@ theorem eq_zero_of_lyapunov_eq_zero_of_map_ratCast {A X : Matrix n n ℚ}
     (hA : ∀ X : Matrix n n ℝ,
       (A.map ((↑) : ℚ → ℝ))ᵀ * X + X * A.map ((↑) : ℚ → ℝ) = 0 → X = 0)
     (hX : Aᵀ * X + X * A = 0) : X = 0 := by
+  classical
   have hX' := congrArg (Rat.castHom ℝ).mapMatrix hX
   simp only [map_add, map_mul, map_zero, RingHom.mapMatrix_apply, Rat.coe_castHom,
     transpose_map] at hX'
