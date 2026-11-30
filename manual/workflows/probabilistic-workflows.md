@@ -435,17 +435,18 @@ On `PMF.coin ρ` with `0 < ρ < 1`, `vonNeumann_generatesWith_coin` gives an exa
 `expectedFlipsWith_coin_vonNeumann` gives exactly `ENNReal.ofReal (ρ * (1 - ρ))⁻¹` flips.
 `exists_generatesWith_coin_iff` shows that `0 < ρ < 1` is necessary: at bias `0` or `1` the coin is
 deterministic (`runWith_pure`). In the other direction, import
-[DDGTree/Digits.lean](../../CslibFrontier/Probability/DDGTree/Digits.lean) for Lemma 7.14.
+[DDGTree/Digits.lean](../../CslibFrontier/Probability/DDGTree/Digits.lean) for the coin-reading
+tree steps after Lemma 7.14 (not the full probabilistic Turing-machine running-time bound, which
+remains open under [#9192](https://github.com/cslib-community/cslib-frontier/issues/9192)).
 `coinOfDigits d` compares fair bits with a binary expansion `d` of `ρ`, stated as
 `HasSum (fun i => if d i then 2⁻¹ ^ (i + 1) else 0) ρ`. Use the expansion `0.111⋯` for `ρ = 1`.
 It generates `PMF.coin ρ` (`coinOfDigits_generates`) and reads exactly two fair bits in expectation
-(`expectedFlips_coinOfDigits`). Its expected digit cost is `∑ₙ w n 2⁻ⁿ`
-(`expectedCostWith_coinOfDigits`), which is finite for polynomially bounded `w`.
-[Computability/Probabilistic/CoinOfDigits.lean](../../CslibFrontier/Computability/Probabilistic/CoinOfDigits.lean)
-instantiates `w` with the time bound of a multitape machine computing the digits from `encUnary`.
-The comparison loop itself is charged one unit per flip, not compiled to a machine. The
+(`expectedFlips_coinOfDigits`). For any caller-supplied weight function `w`, its expected weighted
+sum is `∑ₙ w n 2⁻ⁿ` (`expectedCostWith_coinOfDigits`), which is finite for polynomially bounded
+`w` (`expectedCostWith_coinOfDigits_lt_top`); this is an analytic weight series rather than a
+Turing-machine step count. The
 [checked clients](../../CslibFrontierTests/BiasedCoinSamplers.lean) cover bias `1/3` (`9/2` flips),
-the impossible bias `0`, `ρ = 1` and a constant digit machine; run
+the impossible bias `0`, `ρ = 1`, `ρ = 1/2`, polynomial weights and the zero-weight boundary; run
 `scripts/build.sh CslibFrontierTests.BiasedCoinSamplers`.
 
 When an exact sampler instead repeats a fixed-width `width`-bit decoder `attempt : List Bool → Option α`,
@@ -626,28 +627,28 @@ tensorization and comparison inequalities ([Tsybakov](../sources.md#tsybakov09),
   [`hellingerDist_map_le`](../../CslibFrontier/Probability/Hellinger.lean#L587).
 - **Pearson `χ²` divergence and Ingster / Le Cam mixture bounds (finite types).** Import
   [ChiSquare.lean](../../CslibFrontier/Probability/ChiSquare.lean).
-  [`echiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L118) (`ℝ≥0∞`-valued
+  [`echiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L122) (`ℝ≥0∞`-valued
   `∑' a, ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a`, with reference distribution `q`
   as the **second** argument matching `klDiv p.toMeasure q.toMeasure`) and real-valued
-  [`chiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L124) (`(echiSquare p q).toReal`)
+  [`chiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L128) (`(echiSquare p q).toReal`)
   are defined on any `PMF α`, together with nonnegativity and self-vanishing. All remaining
   theorems require `[Finite α]` / `[Fintype α]` (on countably infinite types, `p.support ⊆ q.support`
   alone does not imply finite divergence):
-  [`echiSquare_ne_top_iff`](../../CslibFrontier/Probability/ChiSquare.lean#L145) equates finiteness
+  [`echiSquare_ne_top_iff`](../../CslibFrontier/Probability/ChiSquare.lean#L146) equates finiteness
   to `p.support ⊆ q.support`, and real-valued theorems state `p.support ⊆ q.support` explicitly so
   `x / 0 = 0` never hides off-support mass. These cover tensorization
-  ([`one_add_chiSquare_pi`](../../CslibFrontier/Probability/ChiSquare.lean#L246),
-  [`one_add_chiSquare_iid`](../../CslibFrontier/Probability/ChiSquare.lean#L274)), TV upper bounds
-  ([`dist_le_sqrt_chiSquare_div_two`](../../CslibFrontier/Probability/ChiSquare.lean#L299),
-  [`tvDist_le_sqrt_chiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L315)), data
-  processing ([`chiSquare_bind_le`](../../CslibFrontier/Probability/ChiSquare.lean#L336)), the
+  ([`one_add_chiSquare_pi`](../../CslibFrontier/Probability/ChiSquare.lean#L249),
+  [`one_add_chiSquare_iid`](../../CslibFrontier/Probability/ChiSquare.lean#L277)), TV upper bounds
+  ([`dist_le_sqrt_chiSquare_div_two`](../../CslibFrontier/Probability/ChiSquare.lean#L302),
+  [`tvDist_le_sqrt_chiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L318)), data
+  processing ([`chiSquare_bind_le`](../../CslibFrontier/Probability/ChiSquare.lean#L338)), the
   mixture second-moment identity
   ([`one_add_chiSquare_bind_eq`](../../CslibFrontier/Probability/ChiSquare.lean#L361),
-  [`one_add_chiSquare_bind_iid_eq`](../../CslibFrontier/Probability/ChiSquare.lean#L395)), and the
+  [`one_add_chiSquare_bind_iid_eq`](../../CslibFrontier/Probability/ChiSquare.lean#L392)), and the
   comparison hierarchy `2 h² ≤ KL ≤ log (1 + χ²) ≤ χ²`
-  ([`two_mul_hellingerSq_le_toReal_klDiv`](../../CslibFrontier/Probability/ChiSquare.lean#L443),
-  [`toReal_klDiv_le_log_one_add_chiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L453),
-  [`two_mul_hellingerSq_le_chiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L487)).
+  ([`two_mul_hellingerSq_le_toReal_klDiv`](../../CslibFrontier/Probability/ChiSquare.lean#L439),
+  [`toReal_klDiv_le_log_one_add_chiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L449),
+  [`two_mul_hellingerSq_le_chiSquare`](../../CslibFrontier/Probability/ChiSquare.lean#L483)).
 - **Rényi moments and Rényi divergence (arbitrary discrete types).** Import
   [Renyi.lean](../../CslibFrontier/Probability/Renyi.lean). `renyiMoment α p q` defines
   `∑' x, p x * (p x / q x) ^ (α - 1)` on nonnegative weight functions `X → ℝ≥0∞` (so off-support
@@ -1600,8 +1601,20 @@ substituted and maps pushed into the continuations: the shape that `PMF.bind_con
 `PMF.bind_apply` and the support lemmas expect. The set is curated, so later steps may rely on its
 normal form; it does not unfold support membership or probability masses. The checked examples in
 [PMFNorm.lean](../../CslibFrontierTests/PMFNorm.lean) show the normal form of each kind of term.
-To prove that two normal forms differ only in the order of independent samples, use `pmf_swap`
-([Reorder independent samples](../design-and-assurance/automation.md#reorder-independent-samples)).
+To prove that two sampling chains differ only in the order of independent samples, use `pmf_swap`.
+It normalizes visible monadic notation, nested binds, maps, and `ProbComp.eval` itself, along the
+path to each sample it strips, and leaves the rest of each chain as written; named programs still
+need to be unfolded explicitly. `peel_binds` uses the same normalization and can
+align an independent draw from anywhere in the opposite chain, keeping its support witness for
+the remaining equality or game bound. Matching leading draws keep their original order.
+To select a different coupling explicitly, use `pmf_hoist q`, or
+`pmf_hoist [commutation_rule] sampler` for a custom sampler. For example,
+`pmf_hoist [Game.bind_runStatelessOracle_comm] (Game.runStatelessOracle _ _)` moves an independent
+stateless-oracle run ahead of the PMF draws in
+[CramerShoup/Scheme.lean](../../CslibFrontier/Crypto/Computational/CramerShoup/Scheme.lean).
+The checked interfaces and failure cases are in
+[PMFSwap.lean](../../CslibFrontierTests/PMFSwap.lean) and
+[GameHopTactic.lean](../../CslibFrontierTests/GameHopTactic.lean).
 
 ## Bind a program inside a distribution
 

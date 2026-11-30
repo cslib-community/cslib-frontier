@@ -102,6 +102,13 @@ theorem MSFTree.mapLeaves_eval {e : ℕ} {α β : Type} (f : α → β) (T : MSF
     simp only [MSFTree.mapLeaves, MSFTree.eval]
     split_ifs <;> assumption
 
+@[simp]
+theorem MSFTree.mapLeaves_id {e : ℕ} {α : Type} (T : MSFTree e α) :
+    T.mapLeaves id = T := by
+  induction T with
+  | leaf _ => rfl
+  | node _ _ _ _ ihl ihr => simp [MSFTree.mapLeaves, ihl, ihr]
+
 /-- Lift edge comparisons of a decision tree along an edge index map `ι : Fin e₁ → Fin e₂`. -/
 @[expose] def MSFTree.liftEmb {e₁ e₂ : ℕ} {α : Type} (ι : Fin e₁ → Fin e₂) :
     MSFTree e₁ α → MSFTree e₂ α
@@ -123,6 +130,13 @@ theorem MSFTree.liftEmb_eval {e₁ e₂ : ℕ} {α : Type} (ι : Fin e₁ → Fi
   | leaf _ => rfl
   | node a b l r ihl ihr =>
     simp only [MSFTree.liftEmb, MSFTree.eval, ← hord a b, ihl, ihr]
+
+@[simp]
+theorem MSFTree.liftEmb_id {e : ℕ} {α : Type} (T : MSFTree e α) :
+    T.liftEmb id = T := by
+  induction T with
+  | leaf _ => rfl
+  | node _ _ _ _ ihl ihr => simp [MSFTree.liftEmb, ihl, ihr]
 
 /-- Correctness of `T : MSFTree e α` computing `f : Equiv.Perm (Fin e) → α` on `P`. -/
 def MSFTree.AgreesOn {e : ℕ} {α : Type} (f : Equiv.Perm (Fin e) → α)
@@ -418,29 +432,15 @@ def IsSimple {e n : ℕ} (ends : Fin e → Sym2 (Fin n)) : Prop :=
 theorem isSimple_iff {e n : ℕ} (ends : Fin e → Sym2 (Fin n)) :
     IsSimple ends ↔ (∀ i : Fin e, ¬ (ends i).IsDiag) ∧ Function.Injective ends := Iff.rfl
 
-private theorem filterMaskAux_subset {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ) :
-    ∀ {x : α}, x ∈ filterMaskAux mask xs idx → x ∈ xs := by
+private theorem filterMaskAux_sublist {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ) :
+    (filterMaskAux mask xs idx).Sublist xs := by
   induction xs generalizing idx with
-  | nil => simp [filterMaskAux]
+  | nil => exact .slnil
   | cons y ys ih =>
-    intro x hx
-    dsimp only [filterMaskAux] at hx
-    split_ifs at hx
-    · rcases List.mem_cons.mp hx with rfl | hmem
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih _ hmem)
-    · exact List.mem_cons_of_mem _ (ih _ hx)
-
-private theorem filterMaskAux_nodup {α : Type} (mask : ℕ) {xs : List α} (hn : xs.Nodup) (idx : ℕ) :
-    (filterMaskAux mask xs idx).Nodup := by
-  induction xs generalizing idx with
-  | nil => simp [filterMaskAux]
-  | cons y ys ih =>
-    obtain ⟨hy, hys⟩ := List.nodup_cons.mp hn
     dsimp only [filterMaskAux]
     split_ifs
-    · exact List.nodup_cons.mpr ⟨fun hm => hy (filterMaskAux_subset mask ys _ hm), ih hys _⟩
-    · exact ih hys _
+    · exact (ih _).cons_cons y
+    · exact (ih _).cons y
 
 private theorem filterMaskAux_zero_length {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ)
     (h0 : mask = 0) :
@@ -569,7 +569,7 @@ private theorem filterMaskAux_bij {α : Type} (mask : ℕ) (xs : List α) (hnd :
 
 theorem maskEdgePairs_nodup (r mask : ℕ) : (maskEdgePairs r mask).Nodup := by
   rw [maskEdgePairs_eq_filterMaskAux]
-  exact filterMaskAux_nodup mask (nodup_allPairs r) 0
+  exact (filterMaskAux_sublist mask (allPairs r) 0).nodup (nodup_allPairs r)
 
 theorem length_maskEdgePairs (r mask : ℕ) :
     (maskEdgePairs r mask).length =
@@ -625,7 +625,7 @@ theorem maskEdgePairs_cast {r₁ r₂ mask : ℕ} (hrr : r₁ ≤ r₂)
 theorem endsOfMask_isSimple (r mask : ℕ) : IsSimple (endsOfMask r mask) := by
   have hlt (i : Fin (maskEdgePairs r mask).length) :
       (maskEdgePairs r mask)[i].1.val < (maskEdgePairs r mask)[i].2.val :=
-    allPairs_lt (filterMaskAux_subset mask (allPairs r) 0
+    allPairs_lt ((filterMaskAux_sublist mask (allPairs r) 0).subset
       (maskEdgePairs_eq_filterMaskAux r mask ▸ List.getElem_mem i.isLt))
   refine ⟨fun i => ?_, fun i₁ i₂ he => ?_⟩
   · simp only [endsOfMask, Sym2.mk_isDiag_iff]
@@ -856,6 +856,29 @@ def MSFTree.IsComplete {e : ℕ} {α : Type} : ℕ → MSFTree e α → Prop
   | _ + 1, .leaf _ => False
   | 0, .node _ _ _ _ => False
   | d + 1, .node i j l r => i.val < j.val ∧ l.IsComplete d ∧ r.IsComplete d
+
+/-- Characterization of `MSFTree.IsComplete` at a leaf of depth `0`. -/
+@[simp] theorem MSFTree.isComplete_leaf {e : ℕ} {α : Type} {ans : α} :
+    (MSFTree.leaf ans : MSFTree e α).IsComplete 0 :=
+  trivial
+
+/-- Characterization of `MSFTree.IsComplete` at depth `0` on an internal node. -/
+@[simp] theorem MSFTree.isComplete_zero_node {e : ℕ} {α : Type} {i j : Fin e}
+    {l r : MSFTree e α} :
+    ¬ (MSFTree.node i j l r).IsComplete 0 := by
+  simp [MSFTree.IsComplete]
+
+/-- Characterization of `MSFTree.IsComplete` at positive depth on a leaf. -/
+@[simp] theorem MSFTree.isComplete_succ_leaf {e d : ℕ} {α : Type} {ans : α} :
+    ¬ (MSFTree.leaf ans : MSFTree e α).IsComplete (d + 1) := by
+  simp [MSFTree.IsComplete]
+
+/-- Characterization of `MSFTree.IsComplete` at depth `d + 1` on an internal node. -/
+@[simp] theorem MSFTree.isComplete_node {e d : ℕ} {α : Type} {i j : Fin e}
+    {l r : MSFTree e α} :
+    (MSFTree.node i j l r).IsComplete (d + 1) ↔
+      i.val < j.val ∧ l.IsComplete d ∧ r.IsComplete d :=
+  Iff.rfl
 
 theorem MSFTree.depth_of_isComplete {e : ℕ} {α : Type} :
     ∀ {d : ℕ} {T : MSFTree e α}, T.IsComplete d → T.depth = d
@@ -1096,13 +1119,13 @@ theorem msfTreeOfFreeM_depth_le {e : ℕ} {α : Type} :
     · obtain ⟨p0, hp0⟩ := hP
       have hq0 := hstep p0 ▸ hD p0 hp0
       have hL := msfTreeOfFreeM_depth_le (cont true) (permFilterLt P a b) (D - 1)
-        (Finset.nonempty_iff_ne_empty.mpr hPl) fun p hp => by
+        (Finset.ne_empty_iff_nonempty.mp hPl) fun p hp => by
           obtain ⟨hpP, hlt⟩ := Finset.mem_filter.mp hp
           have hq := hD p hpP
           rw [hstep, keyOracle_perm_iff p hab, decide_eq_true hlt] at hq
           omega
       have hR := msfTreeOfFreeM_depth_le (cont false) (permFilterGe P a b) (D - 1)
-        (Finset.nonempty_iff_ne_empty.mpr hPr) fun p hp => by
+        (Finset.ne_empty_iff_nonempty.mp hPr) fun p hp => by
           obtain ⟨hpP, hnotlt⟩ := Finset.mem_filter.mp hp
           have hq := hD p hpP
           rw [hstep, keyOracle_perm_iff p hab, decide_eq_false hnotlt] at hq

@@ -111,13 +111,12 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
   obtain ⟨w, hwdeg, hW⟩ := exists_wronskian_eq_C hV g
   set Ψ : MvPolynomial (Fin n) F →ₐ[F] F⟦X⟧ := MvPolynomial.aeval (logSeries F n) with hΨ
   set h : Fin r → F⟦X⟧ := fun j => Ψ (g j : MvPolynomial (Fin n) F) with hh
+  have hstep : Function.Semiconj (MvPolynomial.aeval (logSeries F n)) (logDeriv F n)
+      (logDelta F n) := fun x => by rw [logDelta_apply, aeval_logDeriv]
   have hiter (m : ℕ) (x : MvPolynomial (Fin n) F[X]) :
       MvPolynomial.aeval (logSeries F n) ((logDeriv F n)^[m] x) =
-        (logDelta F n)^[m] (MvPolynomial.aeval (logSeries F n) x) := by
-    induction m with
-    | zero => rfl
-    | succ m ih => rw [Function.iterate_succ_apply', aeval_logDeriv, ih,
-        Function.iterate_succ_apply', logDelta_apply]
+        (logDelta F n)^[m] (MvPolynomial.aeval (logSeries F n) x) :=
+    hstep.iterate_right m x
   -- the Wronskian of the series is the polynomial `w`
   have hWh : (logDelta F n).wronskian h = (w : F⟦X⟧) := by
     have h₁ := congrArg (MvPolynomial.aeval (logSeries F n)) hW
@@ -153,7 +152,7 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
   set k := n * r ^ 2 + 1 with hk
   have hcol (m : Fin r) : PowerSeries.X ^ k ∣ (logDelta F n)^[m] (Ψ f) := by
     refine (pow_dvd_pow _ ?_).trans (X_pow_dvd_iterate_logDelta m hdvd)
-    have := m.2
+    have := m.isLt
     omega
   choose c hc using hcol
   have hlin (m : Fin r) : (logDelta F n)^[m] (Ψ f) =
