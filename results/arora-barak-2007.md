@@ -30,11 +30,11 @@ Snapshot: `979cf21b13` (`origin/main`, 2026-11-29). Exact counts parsed across `
 
 | Kind | Total | Formalizable | Covered | Source-corrected | Partial | Source issue | Not located | Not reusable | Covered (% formalizable) | Not reusable (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 124 | 123 | 101 | 3 | 11 | 0 | 8 | 1 | 84.6% | 0.8% |
-| Theorem | 154 | 154 | 76 | 12 | 42 | 5 | 18 | 0 | 57.1% | 0.0% |
-| Lemma | 97 | 97 | 47 | 3 | 33 | 5 | 9 | 0 | 51.5% | 0.0% |
-| Exercise | 265 | 226 | 118 | 0 | 24 | 41 | 43 | 39 | 52.2% | 14.7% |
-| **All** | **640** | **600** | **342** | **18** | **110** | **51** | **78** | **40** | **60.0%** | **6.2%** |
+| Definition | 124 | 123 | 102 | 13 | 0 | 8 | 0 | 1 | 82.9% | 0.8% |
+| Theorem | 154 | 154 | 88 | 42 | 5 | 18 | 1 | 0 | 57.1% | 0.0% |
+| Lemma | 97 | 97 | 50 | 33 | 5 | 9 | 0 | 0 | 51.5% | 0.0% |
+| Exercise | 265 | 226 | 118 | 24 | 41 | 43 | 0 | 39 | 52.2% | 14.7% |
+| **All** | **640** | **600** | **342** | **18** | **110** | **51** | **78** | **40** | **59.7%** | **6.2%** |
 
 *(Note: 1 item is classified `Other` / `Unverified` — row 21.2, whose draft statement is literally "To be written.")*
 
@@ -1141,7 +1141,7 @@ apply; a missing packaged corollary is not a claim that its finite mathematics i
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
-| 17.1, Definition 17.1 (average-case hardness H_avg^ρ) | Definition | 321 / 337 | **Covered.** `Cslib.Circuits.Boolean.IsAverageCaseHard` in [HardnessAmplification.lean](../CslibFrontier/Computability/Circuit/Boolean/HardnessAmplification.lean). |
+| 17.1, Definition 17.1 (average-case hardness H_avg^ρ) | Definition | 321 / 337 | **Partial.** Two-parameter `(S, ρ)` average-case hardness is specialized to the linked `ε = 1/s` predicate: `Cslib.Circuits.Boolean.IsAverageCaseHard` in [HardnessAmplification.lean](../CslibFrontier/Computability/Circuit/Boolean/HardnessAmplification.lean). |
 | 17.3, Definition 17.3 (δ-density distribution) | Definition | 323 / 339 | **Covered.** `Cslib.Circuits.Boolean.IsHardCoreMeasure` in [HardCore.lean](../CslibFrontier/Computability/Circuit/Boolean/HardCore.lean) and `Cslib.Circuits.Boolean.IsHardCoreSet` in [HardCore/Set.lean](../CslibFrontier/Computability/Circuit/Boolean/HardCore/Set.lean). |
 | 17.8, Definition 17.8 (binary error-correcting codes and fractional Hamming distance) | Definition | 328 / 344 | **Covered.** `Cslib.Code.minDist` in [Code/Basic.lean](../CslibFrontier/Foundations/Data/Code/Basic.lean) together with Mathlib `hammingDist`. |
 | 17.12, Definition 17.12 (local decoder) | Definition | 330 / 346 | **Covered.** `Cslib.Code.LocalDecoder` in [LocallyDecodable/Basic.lean](../CslibFrontier/Computability/LocallyDecodable/Basic.lean). |
@@ -1215,7 +1215,7 @@ construction with a polynomial-time reduction. In the table, library `unsatVal` 
 | 18.10, Definition 18.10 (NP-hardness of ρ-GAP 3SAT) | Definition | 357 / 373 | **Covered.** `Cslib.Complexity.PromiseProblem.NPHard` in [Promise/Reduction.lean](../CslibFrontier/Computability/Complexity/Classes/Promise/Reduction.lean) applied to `Cslib.Complexity.GapThreeSAT` in [MaxThreeSAT.lean](../CslibFrontier/Computability/PCP/Approximation/MaxThreeSAT.lean). |
 | 18.11, Definition 18.11 (qCSP_W instances) | Definition | 357 / 373 | **Partial.** `Cslib.PCP.ConstraintGraph` in [ConstraintGraph.lean](../CslibFrontier/Computability/PCP/ConstraintGraph.lean) and `Cslib.Complexity.GapTwoCSP` in [MaxCSP.lean](../CslibFrontier/Computability/PCP/Approximation/MaxCSP.lean) formalize binary (`q = 2`) CSPs over finite alphabets; general arity `q` CSPs are not unified into one type. |
 | 18.22, Definition 18.22 (ρ-close to a linear function) | Definition | 364 / 380 | **Covered.** Fractional agreement and BLR linearity testing in [PCP/AssignmentTester.lean](../CslibFrontier/Computability/PCP/AssignmentTester.lean) and [DerandomizedBLR.lean](../CslibFrontier/Foundations/BooleanAnalysis/DerandomizedBLR.lean). |
-| 18.27, Definition 18.27 (complete linear-blowup CL-reduction) | Definition | 369 / 385 | **Covered.** Dinur's gap amplification transformations `Cslib.PCP.Encoded.Graph.amplify` and `Cslib.PCP.Encoded.Graph.amplifyIter` in [Amplification.lean](../CslibFrontier/Computability/PCP/Encoded/Amplification.lean) and [Amplification/Iteration.lean](../CslibFrontier/Computability/PCP/Encoded/Amplification/Iteration.lean). |
+| 18.27, Definition 18.27 (complete linear-blowup CL-reduction) | Definition | 369 / 385 | **Partial.** Concrete binary-graph amplification functions exist without a generic `IsCLReduction` predicate: Dinur's gap amplification transformations `Cslib.PCP.Encoded.Graph.amplify` and `Cslib.PCP.Encoded.Graph.amplifyIter` in [Amplification.lean](../CslibFrontier/Computability/PCP/Encoded/Amplification.lean) and [Amplification/Iteration.lean](../CslibFrontier/Computability/PCP/Encoded/Amplification/Iteration.lean). |
 
 
 ### What the existing PCP API establishes
