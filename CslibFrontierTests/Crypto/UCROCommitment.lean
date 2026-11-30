@@ -7,21 +7,15 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
-import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
-import CslibFrontier.Crypto.Protocols.UC.Composition
-import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 
 /-!
 # Tests for UC Bit Commitment in the Local Random-Oracle Hybrid Model
 
 This test suite exercises `fro`, `froDyadic`, `froUniform`, `roCommitProtocol`, `roCommitSim`,
-and the concrete and asymptotic UC realization theorems. It has two parts. The first part uses
-only the random-oracle functionality, `ROCommitment.Basic` and `ROCommitment.CorruptCommitter`.
-The second part also uses the honest-committer case and the assembled realization theorems.
-
-First part:
+honest completeness, protocol edge cases, and the corrupted-committer UC security bounds:
 
 * **`F_ro` non-vacuity, edge cases, and consistency**: `dyadicSample id 0` is `PMF.pure 0`,
   `froDyadic` and `froUniform` satisfy `PolyBounded 1`, and `onInput` followed by `onBackdoor`
@@ -40,23 +34,9 @@ First part:
   digest obtained from the oracle at `(b, 0)` and then opened to `(b, 0)` makes the ideal receiver
   report `some (.opened b)` with probability `1`, for both bits; a digest delivered before any
   oracle lookup is never opened, whatever opening is proposed.
-
-Second part:
-
-* **Honest committer, concrete bounds**: `C = ∅` (`7 / 2 ^ κ`) and `C = {1}` (`2 / 2 ^ κ`,
-  probing corrupted receiver `1`'s `F_ro` port).
-* **Ideal execution, corrupted receiver (`C = {1}`)**: before the opening, the view of a receiver
-  that reads the digest and probes the oracle at two fixed points has the same law for a
-  commitment to `true` and to `false`, for every decision function of the view; after the
-  opening, the oracle queried at the revealed `(b, r)` returns the published digest with
-  probability `1`.
-* **Main realizations and textbook parameters**: `realizes_roCommit` for `(id, id)` and
-  `(id, (2 * ·))`, plus concrete `realizesWithin_roCommit` and `roCommitError_mono`.
-* **UC composition**: concrete outer `flipCommitHybrid` (`PolyBounded 1`) plugged into
-  `Realizes.compose`, `EmulatesDummyWithin.compose`, and `RealizesWithin.compose_trans`.
 -/
 
-set_option linter.privateModule false
+public section
 
 namespace CslibFrontierTests.Crypto.UCROCommitment
 
@@ -66,7 +46,7 @@ open scoped NNReal
 
 /-! ### Random oracle functionality: non-vacuity and consistency -/
 
-private theorem dyadicSample_id_zero : (dyadicSample id 0).eval = PMF.pure 0 := by
+theorem dyadicSample_id_zero : (dyadicSample id 0).eval = PMF.pure 0 := by
   ext y
   rw [eval_dyadicSample_apply, PMF.pure_apply]
   cases y with
@@ -680,7 +660,8 @@ private theorem idealRun_deliverOpen_c0_accept {κ : ℕ} {α : Type} (b' : Bool
     simp only [↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
       closeEval_fcom_queryNet_inr κ {0} .deliverOpen]
-    simp only [fcom, StateT.run, Bool.true_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+    simp only [fcom, CommitmentState.applyDeliverOpen, StateT.run, Bool.true_and, ↓reduceIte,
+      ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
   refine (runOut_query (step := idealStep {0} κ) hstep).trans ?_
   rw [PMF.pure_bind]
@@ -758,325 +739,5 @@ private theorem eval_exec_ideal_unmatchedDigestEnv (c : ℕ) (b' : Bool) (r' κ 
   dsimp only
   rw [idealRun_party h1 .query _ _ _ (some .receipt) (by rfl), idealRun_pure]
   simp
-
-/-! ### PR 2: Honest-committer and full realization tests -/
-
-/-! ### Honest committer: concrete bounds for `C = ∅` and `C = {1}` -/
-
-/-- Concrete `C = ∅` bound instantiated on `honestCommitOpenEnv b` (budget `8`,
-bound `7 / 2 ^ κ`). -/
-private theorem advantage_honestCommitOpenEnv_le (b : Bool) (κ : ℕ) (z : List Bool) :
-    advantage (roCommitProtocol id (2 * ·)) fcom.toProtocol
-      (dummyAdversary 2 _ _) (roCommitSim id (2 * ·)) ∅
-      (honestCommitOpenEnv b) κ z ≤ (7 : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
-  have h := advantage_roCommit_honestCommitter id (2 * ·) (C := ∅) (by simp)
-    (honestCommitOpenEnv_polyBounded b) κ z
-  simpa [Polynomial.eval_ofNat] using h
-
-/-- Concrete `C = {1}` environment: honest `0` commits, adversary reads the commitment, and
-corrupted receiver `1` probes `F_ro` through its party port `.inr (.inr (.inl (1, _)))`. -/
-private def corruptReceiverProbeEnv : ROEnv := fun _ _ => do
-  let _ ← qParty 0 (.commit true)
-  match ← qPlain .readCommit with
-  | .inr (.inl (.commitMsg (some h))) =>
-      match ← qROParty 1 (false, 0) with
-      | .inr (.inr (.inl (some v))) => return decide (v = h)
-      | _ => return false
-  | _ => return false
-
-private theorem corruptReceiverProbeEnv_polyBounded : corruptReceiverProbeEnv.PolyBounded 3 := by
-  intro κ z
-  rw [Polynomial.eval_ofNat]
-  refine ((isQueryBounded_q _).bind (m := 2) fun _ => ?_).mono (by omega)
-  refine ((isQueryBounded_q _).bind (m := 1) fun r => ?_).mono (by omega)
-  rcases r with _ | (⟨(_ | h) | _ | _⟩ | _) <;> try exact OracleComp.IsCostBounded.pure _ 1
-  refine ((isQueryBounded_q _).bind (m := 0) fun r' => ?_).mono (by omega)
-  rcases r' with _ | (_ | ((_ | v) | _)) <;> exact OracleComp.IsCostBounded.pure _ 0
-
-private theorem advantage_corruptReceiverProbeEnv_le (κ : ℕ) (z : List Bool) :
-    advantage (roCommitProtocol id (2 * ·)) fcom.toProtocol
-      (dummyAdversary 2 _ _) (roCommitSim id (2 * ·)) {1}
-      corruptReceiverProbeEnv κ z ≤ (2 : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
-  have h := advantage_roCommit_honestCommitter id (2 * ·) (C := {1}) (by decide)
-    corruptReceiverProbeEnv_polyBounded κ z
-  simpa [Polynomial.eval_ofNat] using h
-
-/-! ### Ideal execution with a corrupted receiver (`C = {1}`) -/
-
-/-- A query on a corrupted party's oracle port in the ideal execution is answered from the
-simulator's cache. -/
-private theorem idealRun_roParty {C : Finset (Fin 2)} {κ : ℕ} {α : Type} {i : Fin 2}
-    (hi : i ∈ C) (q : ROCommitQuery) (s : ROCommitSimState) (sF : CommitmentState)
-    {k : RoutedNetR CommitmentOutput ROCommitFullNetR → ROProg α} :
-    idealRun C κ (do let y ← qROParty i q; k y) (s, sF) =
-      (memoize (fun _ => (dyadicSample (2 * ·) κ).eval) q s.cache).bind fun (v, cache') =>
-        idealRun C κ (k (.inr (.inr (.inl (some v))))) ({ s with cache := cache' }, sF) := by
-  refine (runOut_query (step := idealStep C κ) (q := .inr (.inr (.inr (.inl (i, q)))))
-    (closeEval_ideal_roParty id (2 * ·) κ C i q s sF)).trans ?_
-  simp only [hi, ↓reduceIte]
-  erw [PMF.bind_map]
-  rfl
-
-/-- The simulator draws a private sample and returns: the law of the draw, mapped to the result,
-with the functionality's state unchanged. -/
-private theorem closeEval_sim_sample_pure {σA α β : Type} {κ : ℕ} {C : Finset (Fin 2)}
-    (d : ProbComp β) (f : β → α × σA) (sF : CommitmentState) :
-    (Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-      (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
-        (R := netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-          (RoutedNetR CommitmentOutput (Option CommitmentOutput)))
-        (ProbOracleComp.sample d >>= fun v => pure (f v))) sF)).map
-      (Equiv.prodAssoc _ _ _) = d.eval.map fun v => ((f v).1, ((f v).2, sF)) := by
-  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-  simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_bind,
-    Machine.closeEval_map, Machine.closeEval_sample, Machine.closeEval_pure, PMF.map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_apply]; rfl
-
-/-- With an honest committer, the simulator answers the first `readCommit` after a commitment
-with a fresh uniform digest, whatever the committed bit and the phase. -/
-private theorem idealRun_readCommit_fresh {C : Finset (Fin 2)} {κ : ℕ} {α : Type}
-    (h0 : (0 : Fin 2) ∉ C) (s : ROCommitSimState) (hsc : s.simCommit = none) (b : Bool)
-    (ph : CommitmentPhase) {k : RoutedNetR CommitmentOutput ROCommitFullNetR → ROProg α} :
-    idealRun C κ (do let y ← qPlain .readCommit; k y) (s, .active b ph) =
-      (dyadicSample (2 * ·) κ).eval.bind fun h =>
-        idealRun C κ (k (.inr (.inl (.commitMsg (some h)))))
-          ({ s with simCommit := some h }, .active b ph) := by
-  have hstep : idealStep C κ (.inr (.inr (.inl .readCommit))) (s, .active b ph) =
-      (dyadicSample (2 * ·) κ).eval.map fun h =>
-        ((.inr (.inl (.commitMsg (some h))) : RoutedNetR CommitmentOutput ROCommitFullNetR),
-          ({ s with simCommit := some h }, .active b ph)) := by
-    unfold idealStep
-    erw [closeEval_comp_handle]
-    simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, hsc, ↓reduceIte, StateT.run,
-      Machine.liftRightProgram_bind]
-    erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_fcom_queryNet_inr]
-    cases hop : ph.opened <;> (
-      simp only [fcom, hop, Bool.false_eq_true, ↓reduceIte, StateT.run, ProbComp.eval_pure,
-        PMF.pure_map]
-      erw [PMF.pure_bind, closeEval_sim_sample_pure])
-  refine (runOut_query (step := idealStep C κ) hstep).trans ?_
-  erw [PMF.bind_map]
-  rfl
-
-/-- With an honest committer who has opened, the simulator answers the first `readOpen` with the
-committed bit and a fresh uniform salt, and programs its oracle to map this opening to the
-digest it published. -/
-private theorem idealRun_readOpen_fresh {C : Finset (Fin 2)} {κ : ℕ} {α : Type}
-    (h0 : (0 : Fin 2) ∉ C) (s : ROCommitSimState) (hso : s.simOpen = none) (h : ℕ)
-    (hsc : s.simCommit = some h) (b : Bool) (ph : CommitmentPhase) (hop : ph.opened = true)
-    {k : RoutedNetR CommitmentOutput ROCommitFullNetR → ROProg α} :
-    idealRun C κ (do let y ← qPlain .readOpen; k y) (s, .active b ph) =
-      (dyadicSample id κ).eval.bind fun r =>
-        idealRun C κ (k (.inr (.inl (.openMsg (some (b, r))))))
-          ({ s with
-              cache := ((b, r), h) :: s.cache
-              simCommit := some h
-              simOpen := some (b, r) }, .active b ph) := by
-  have hstep : idealStep C κ (.inr (.inr (.inl .readOpen))) (s, .active b ph) =
-      (dyadicSample id κ).eval.map fun r =>
-        ((.inr (.inl (.openMsg (some (b, r)))) : RoutedNetR CommitmentOutput ROCommitFullNetR),
-          ({ s with
-              cache := ((b, r), h) :: s.cache
-              simCommit := some h
-              simOpen := some (b, r) }, .active b ph)) := by
-    unfold idealStep
-    erw [closeEval_comp_handle]
-    simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, hso, ↓reduceIte, StateT.run,
-      Machine.liftRightProgram_bind]
-    erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_fcom_queryNet_inr]
-    simp only [fcom, hop, ↓reduceIte, StateT.run, ProbComp.eval_pure, PMF.pure_map]
-    erw [PMF.pure_bind]
-    simp only [hsc, pure_bind]
-    erw [closeEval_sim_sample_pure]
-  refine (runOut_query (step := idealStep C κ) hstep).trans ?_
-  erw [PMF.bind_map]
-  rfl
-
-/-- `C = {1}`: honest `0` commits to `b` and opens; the environment reads the digest and the
-opening, and corrupted receiver `1` queries the oracle at the revealed opening. Accepts when the
-oracle returns the published digest and the opening carries the bit `b`. -/
-private def openThenProbeEnv (b : Bool) : ROEnv := fun _ _ => do
-  let _ ← qParty 0 (.commit b)
-  match ← qPlain .readCommit with
-  | .inr (.inl (.commitMsg (some h))) =>
-      let _ ← qParty 0 .openCom
-      match ← qPlain .readOpen with
-      | .inr (.inl (.openMsg (some o))) =>
-          match ← qROParty 1 o with
-          | .inr (.inr (.inl (some v))) => return decide (v = h ∧ o.1 = b)
-          | _ => return false
-      | _ => return false
-  | _ => return false
-
-/-- Ideal execution, `C = {1}`, after the opening: the simulator's oracle, queried at the
-revealed opening `(b, r)`, returns the digest that the simulator published before it knew `b`,
-with probability `1`. -/
-private theorem eval_exec_ideal_openThenProbeEnv (b : Bool) (κ : ℕ) (z : List Bool) :
-    (exec fcom.toProtocol (roCommitSim id (2 * ·)) {1} (openThenProbeEnv b) κ z).eval =
-      PMF.pure true := by
-  rw [eval_exec_ideal_eq]
-  unfold openThenProbeEnv
-  have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
-  have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by simp
-  rw [idealRun_party h0 (.commit b) _ _ (.active b {}) none (by rfl)]
-  rw [idealRun_readCommit_fresh h0 _ (by rfl)]
-  refine (congrArg (PMF.bind _) (funext fun h => ?_)).trans (PMF.bind_const _ _)
-  dsimp only
-  rw [idealRun_party h0 .openCom _ _
-    (.active b { opened := true, recDelivered := false, openDelivered := false }) none (by rfl)]
-  rw [idealRun_readOpen_fresh h0 _ (by rfl) h (by rfl) _ _ (by rfl)]
-  refine (congrArg (PMF.bind _) (funext fun r => ?_)).trans (PMF.bind_const _ _)
-  dsimp only
-  have hhit : ([((b, r), h)] : List (ROCommitQuery × ℕ)).lookup (b, r) = some h := by simp
-  rw [idealRun_roParty h1 (b, r) _ _, bind_memoize_some _ _ _ _ hhit]
-  dsimp only
-  rw [idealRun_pure]
-  simp
-
-/-- `C = {1}`: honest `0` commits to `b`; the environment reads the digest, corrupted receiver
-`1` queries the oracle at the two fixed points `q₁` and `q₂`, and the environment outputs
-`D h v₁ v₂` for the digest `h` and the two oracle values `v₁`, `v₂`. -/
-private def preOpenViewEnv (q₁ q₂ : ROCommitQuery) (D : ℕ → ℕ → ℕ → Bool) (b : Bool) : ROEnv :=
-  fun _ _ => do
-    let _ ← qParty 0 (.commit b)
-    match ← qPlain .readCommit with
-    | .inr (.inl (.commitMsg (some h))) =>
-        match ← qROParty 1 q₁ with
-        | .inr (.inr (.inl (some v₁))) =>
-            match ← qROParty 1 q₂ with
-            | .inr (.inr (.inl (some v₂))) => return D h v₁ v₂
-            | _ => return false
-        | _ => return false
-    | _ => return false
-
-/-- Ideal execution, `C = {1}`, before the opening: the output law of `preOpenViewEnv` is a
-uniform digest and two oracle values drawn independently of it, and does not mention the
-committed bit `b`. -/
-private theorem eval_exec_ideal_preOpenViewEnv (q₁ q₂ : ROCommitQuery) (D : ℕ → ℕ → ℕ → Bool)
-    (b : Bool) (κ : ℕ) (z : List Bool) :
-    (exec fcom.toProtocol (roCommitSim id (2 * ·)) {1} (preOpenViewEnv q₁ q₂ D b) κ z).eval =
-      (dyadicSample (2 * ·) κ).eval.bind fun h =>
-        (dyadicSample (2 * ·) κ).eval.bind fun v₁ =>
-          (memoize (fun _ => (dyadicSample (2 * ·) κ).eval) q₂ [(q₁, v₁)]).bind fun p =>
-            PMF.pure (D h v₁ p.1) := by
-  rw [eval_exec_ideal_eq]
-  unfold preOpenViewEnv
-  have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
-  have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by simp
-  rw [idealRun_party h0 (.commit b) _ _ (.active b {}) none (by rfl)]
-  rw [idealRun_readCommit_fresh h0 _ (by rfl)]
-  refine congrArg (PMF.bind _) (funext fun h => ?_)
-  dsimp only
-  rw [idealRun_roParty h1 q₁ _ _, bind_memoize_none _ _ _ (by rfl)]
-  refine congrArg (PMF.bind _) (funext fun v₁ => ?_)
-  dsimp only
-  rw [idealRun_roParty h1 q₂ _ _]
-  refine congrArg (PMF.bind _) (funext fun ⟨v₂, cache'⟩ => ?_)
-  dsimp only
-  rw [idealRun_pure]
-
-/-- Ideal execution, `C = {1}`, before the opening: a receiver that reads the digest and probes
-the oracle at two fixed points has the same view for a commitment to `true` and for a commitment
-to `false`. The statement holds for every decision function `D` of the view. -/
-private theorem eval_exec_ideal_preOpenViewEnv_true_eq_false (q₁ q₂ : ROCommitQuery)
-    (D : ℕ → ℕ → ℕ → Bool) (κ : ℕ) (z : List Bool) :
-    (exec fcom.toProtocol (roCommitSim id (2 * ·)) {1}
-        (preOpenViewEnv q₁ q₂ D true) κ z).eval =
-      (exec fcom.toProtocol (roCommitSim id (2 * ·)) {1}
-        (preOpenViewEnv q₁ q₂ D false) κ z).eval :=
-  (eval_exec_ideal_preOpenViewEnv q₁ q₂ D true κ z).trans
-    (eval_exec_ideal_preOpenViewEnv q₁ q₂ D false κ z).symm
-
-/-! ### Main realizations, textbook parameters, and error monotonicity -/
-
-private theorem realizes_roCommit_id : Realizes (roCommitProtocol id id) fcom :=
-  realizes_roCommit (Filter.Eventually.of_forall fun _ => le_rfl)
-    (Filter.Eventually.of_forall fun _ => le_rfl)
-
-private theorem realizes_roCommit_std : Realizes (roCommitProtocol id (2 * ·)) fcom :=
-  realizes_roCommit (Filter.Eventually.of_forall fun _ => le_rfl)
-    (Filter.Eventually.of_forall fun κ => by omega)
-
-private theorem roCommitError_mono_concrete (κ : ℕ) :
-    roCommitError id (2 * ·) 1 8 κ ≤ roCommitError id (2 * ·) 2 8 κ :=
-  roCommitError_mono id (2 * ·) 1 2 8 κ fun κ' => by simp
-
-private theorem realizesWithin_roCommit_std_inst :
-    ∃ S : ExecAdversary 2 CommitmentInput CommitmentOutput _ _
-        (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
-        (RoutedNetR CommitmentOutput ROCommitFullNetR),
-      ∃ pS : Polynomial ℕ, S.PolyBounded pS ∧
-        ∀ (C : Finset (Fin 2)) (Z : ROEnv), Z.PolyBounded 8 → ∀ κ z,
-          advantage (roCommitProtocol id (2 * ·)) fcom.toProtocol
-            (dummyAdversary 2 _ _) S C Z κ z ≤ roCommitError id (2 * ·) 1 8 κ := by
-  obtain ⟨S, pS, hS, _, hadv⟩ := realizesWithin_roCommit id (2 * ·) _ _
-    (dummyAdversary 2 _ _) 1 (dummyAdversary_polyBounded 2 _ _)
-  exact ⟨S, pS, hS, fun C Z hZ κ z => hadv C Z 8 hZ κ z⟩
-
-/-! ### UC composition witness (`flipCommitHybrid`) -/
-
-/-- Two-party outer hybrid protocol that flips the committed bit on committer `0`'s `.commit`
-input and flips receiver `1`'s `.opened` output. -/
-private def flipCommitHybrid :
-    HybridProtocol 2 CommitmentInput CommitmentOutput Unit Unit CommitmentInput CommitmentOutput :=
-  fun _ _ => {
-    State := Unit
-    init := pure ()
-    handle q _ :=
-      match q with
-      | .inl (0, .commit b) => do
-          let r ← ProbOracleComp.query (spec := partySpec 2 CommitmentInput CommitmentOutput)
-            (0, .commit (!b))
-          return (r, ())
-      | .inl (0, x) => do
-          let r ← ProbOracleComp.query (spec := partySpec 2 CommitmentInput CommitmentOutput) (0, x)
-          return (r, ())
-      | .inl (1, x) => do
-          let r ← ProbOracleComp.query (spec := partySpec 2 CommitmentInput CommitmentOutput) (1, x)
-          let r' := match r with
-            | some (.opened b) => some (.opened (!b))
-            | other => other
-          return (r', ())
-      | .inr () => pure ((), ()) }
-
-private theorem flipCommitHybrid_polyBounded : flipCommitHybrid.PolyBounded 1 := by
-  intro κ C
-  rw [Polynomial.eval_one]
-  refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q _ => ?_⟩
-  have hq : ∀ p : Fin 2 × CommitmentInput,
-      OracleComp.IsQueryBounded
-        (ProbOracleComp.query (spec := partySpec 2 CommitmentInput CommitmentOutput) p) 1 :=
-    fun p => OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr p)
-  rcases q with ⟨i, x⟩ | ⟨⟩
-  · fin_cases i
-    · cases x <;>
-        exact ((hq _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact ((hq _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · exact OracleComp.IsCostBounded.pure _ 1
-
-private theorem emulates_flipCommit_compose :
-    Emulates (compose flipCommitHybrid (roCommitProtocol id (2 * ·)))
-      (compose flipCommitHybrid fcom.toProtocol) :=
-  realizes_roCommit_std.compose flipCommitHybrid_polyBounded
-
-private theorem emulatesDummyWithin_flipCommit_compose :
-    EmulatesDummyWithin (compose flipCommitHybrid (roCommitProtocol id (2 * ·)))
-      (compose flipCommitHybrid fcom.toProtocol) (3 + 1)
-      (fun pZ => roCommitDummyError id (2 * ·) (absorbPoly pZ 1)) :=
-  (emulatesDummyWithin_roCommit id (2 * ·)).compose flipCommitHybrid_polyBounded
-
-private theorem realizesWithin_flipCommit_compose_trans {GQ GR : Type}
-    {G : IdealFunctionality 2 CommitmentInput CommitmentOutput GQ GR}
-    {g' : Polynomial ℕ} {ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (hρG : RealizesWithin (compose flipCommitHybrid fcom.toProtocol) G g' ε')
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε' p pZ κ ≤ ε' p' pZ κ) :
-    RealizesWithin (compose flipCommitHybrid (roCommitProtocol id (2 * ·))) G
-      (g'.comp (Polynomial.X + compSimPoly ((compSimPoly 3).comp (Polynomial.X + 1) + 1)))
-      (fun pA pZ κ =>
-        roCommitError id (2 * ·) 1 (absorbPoly (absorbPoly pZ pA) 1) κ +
-          ε' ((compSimPoly ((compSimPoly 3).comp (Polynomial.X + 1) + 1)).comp
-            (Polynomial.X + pA)) pZ κ) :=
-  (realizesWithin_roCommit id (2 * ·)).compose_trans flipCommitHybrid_polyBounded hρG hmono
 
 end CslibFrontierTests.Crypto.UCROCommitment

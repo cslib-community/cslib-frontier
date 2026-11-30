@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Crypto.Protocols.SSP.Basic
 
 /-!
 # Random-Oracle UC Commitment: Protocol, Simulator, and Shared Infrastructure
@@ -532,27 +533,6 @@ theorem roCommitError_mono (saltBits outBits : ℕ → ℕ)
 
 /-! ### Shared execution-to-`runWith`, until-bad, and step-evaluation lemmas -/
 
-/-- Closed execution of `M.runFrom` equals `ProbOracleComp.runWith` of the closed step handler. -/
-private theorem closeEval_runFrom_eq_runWith {ιE α : Type} {E : ιE → Type}
-    (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) (s : M.State) :
-    Machine.closeEval (M.runFrom prog s) =
-      ProbOracleComp.runWith (fun q st => Machine.closeEval ((M.handle q).run st)) prog s := by
-  induction prog generalizing s with
-  | pure a => rfl
-  | liftBind q cont ih =>
-    rcases q with n | q
-    · have hprog : PFunctor.FreeM.liftBind (Sum.inl n) cont =
-          ProbOracleComp.sample (ProbComp.unifFin n) >>= cont := rfl
-      rw [hprog, Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
-        Machine.closeEval_map, Machine.closeEval_sample, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_map]
-      exact congrArg (PMF.bind _) (funext fun x => ih x s)
-    · have hprog : PFunctor.FreeM.liftBind (Sum.inr q) cont =
-          ProbOracleComp.query q >>= cont := rfl
-      rw [hprog, Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      exact congrArg (PMF.bind _) (funext fun p => ih p.1 p.2)
-
 /-- Closed execution of `M.run` when `M.init` is deterministic at `s₀`. -/
 theorem eval_machine_run_of_pure_init {ιE α : Type} {E : ιE → Type}
     (M : Machine OracleSpec.empty E) (s₀ : M.State) (hinit : M.init.eval = PMF.pure s₀)
@@ -560,9 +540,7 @@ theorem eval_machine_run_of_pure_init {ιE α : Type} {E : ιE → Type}
     (M.run prog).eval =
       (ProbOracleComp.runWith (fun q st => Machine.closeEval ((M.handle q).run st)) prog s₀).map
         Prod.fst := by
-  change Machine.closeEval (M.link prog) = _
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_map,
-    Machine.closeEval_sample, hinit, PMF.pure_bind, closeEval_runFrom_eq_runWith]
+  rw [SSP.eval_run_eq_runWith, hinit, PMF.pure_bind]
 
 /-- Output marginal of `ProbOracleComp.runWith_map_state_of_invariant`: if a state map `rep`
 carries every step of `h₁` from a state that satisfies the invariant to the step of `h₂` from

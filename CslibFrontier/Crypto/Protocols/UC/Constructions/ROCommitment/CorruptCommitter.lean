@@ -428,8 +428,8 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
             simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
             erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
               closeEval_fcom_queryNet_inr κ {0} .deliverOpen]
-            simp only [fcom, StateT.run, Bool.true_and, ↓reduceIte, ProbComp.eval_pure,
-              PMF.pure_map]
+            simp only [fcom, CommitmentState.applyDeliverOpen, StateT.run, Bool.true_and,
+              ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
             erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
           · simp only [hcond, decide_false, Bool.false_eq_true, ↓reduceIte,
               Machine.liftRightProgram_pure]
