@@ -49,41 +49,8 @@ private theorem eq_of_nodup_map_snd {α β : Type} {l : List (α × β)}
 
 private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
     {l : List (α × β)} {k : α} {v : β} (h : l.lookup k = some v) : (k, v) ∈ l := by
-  induction l with
-  | nil => simp [List.lookup] at h
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    simp only [List.lookup] at h
-    cases hk : (k == k') with
-    | true =>
-      rw [hk] at h
-      obtain ⟨rfl⟩ := Option.some.inj h
-      obtain rfl := eq_of_beq hk
-      exact List.mem_cons_self
-    | false =>
-      rw [hk] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
-/-- Evaluating a corrupted-party `queryNet (.inl (i, x))` against `corruptRouter C fcom`. -/
-private theorem closeEval_fcom_queryNet_inl (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2) (x : CommitmentInput) (sF : CommitmentState) :
-    Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-      (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
-        (queryNet (.inl (i, x)))) sF) =
-      if i ∈ C then
-        (((fcom.onInput i x).run sF).eval).map fun (r, sF') => ((.inl r), sF')
-      else
-        PMF.pure (.inl none, sF) := by
-  change Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-    (ProbOracleComp.query (.inr (.inl (i, x)))) sF) = _
-  erw [Machine.runFrom_query]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
-    erw [closeEval_stateMap, closeEval_toProtocol_inl]; rfl
-  · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-    erw [closeEval_statePure]; rfl
+  obtain ⟨l₁, l₂, rfl, _⟩ := List.lookup_eq_some_iff.mp h
+  exact List.mem_append.mpr (Or.inr List.mem_cons_self)
 
 /-! ### Case `C = {0}`: corrupted committer (straight-line extraction) -/
 
@@ -393,7 +360,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
           simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
             StateT.run, c0Step, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
           erw [Machine.runFrom_bind, Machine.closeEval_bind,
-            closeEval_fcom_queryNet_inl κ {0} 0 _ .idle]
+            closeEval_ideal_queryNet_inl fcom κ {0} 0 _ .idle]
           simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
           erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
             closeEval_fcom_queryNet_inr κ {0} .deliverCommit]
@@ -424,7 +391,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
           · simp only [hcond.1, hcond.2, and_self, decide_true, ↓reduceIte,
               Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
             erw [Machine.runFrom_bind, Machine.closeEval_bind,
-              closeEval_fcom_queryNet_inl κ {0} 0 .openCom]
+              closeEval_ideal_queryNet_inl fcom κ {0} 0 .openCom]
             simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
             erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
               closeEval_fcom_queryNet_inr κ {0} .deliverOpen]

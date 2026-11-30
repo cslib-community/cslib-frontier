@@ -582,20 +582,6 @@ private theorem idealRun_roBack {C : Finset (Fin 2)} {κ : ℕ} {α : Type} (q :
   erw [PMF.bind_map]
   rfl
 
-/-- A message that the simulator sends for a corrupted party reaches the functionality as that
-party's input. -/
-private theorem closeEval_fcom_queryNet_corrupt (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2}
-    (hi : i ∈ C) (x : CommitmentInput) (sF : CommitmentState) :
-    Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-      (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
-        (queryNet (.inl (i, x)))) sF) =
-      (((fcom.onInput i x).run sF).eval).map fun (r, sF') => ((.inl r), sF') := by
-  change Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-    (ProbOracleComp.query (.inr (.inl (i, x)))) sF) = _
-  erw [Machine.runFrom_query]
-  rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
-  erw [closeEval_stateMap, closeEval_toProtocol_inl]; rfl
-
 /-- `C = {0}`: on the first delivered digest `c`, the simulator looks for a preimage of `c` in
 its oracle cache, commits the bit it finds (`false` if there is none) to the functionality, and
 delivers the receipt. -/
@@ -619,8 +605,8 @@ private theorem idealRun_deliverCommit_c0 {κ : ℕ} {α : Type} (c : ℕ) (s : 
     simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hs, ↓reduceIte, StateT.run,
       Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
     erw [Machine.runFrom_bind, Machine.closeEval_bind,
-      closeEval_fcom_queryNet_corrupt κ h0 _ .idle]
-    simp only [↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
+      closeEval_ideal_queryNet_inl fcom κ {0} 0 _ .idle]
+    simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
       closeEval_fcom_queryNet_inr κ {0} .deliverCommit]
     simp only [fcom, CommitmentState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
@@ -656,8 +642,8 @@ private theorem idealRun_deliverOpen_c0_accept {κ : ℕ} {α : Type} (b' : Bool
     simp only [Function.comp_apply, hext, and_self, ↓reduceIte,
       Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
     erw [Machine.runFrom_bind, Machine.closeEval_bind,
-      closeEval_fcom_queryNet_corrupt κ h0 .openCom]
-    simp only [↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
+      closeEval_ideal_queryNet_inl fcom κ {0} 0 .openCom]
+    simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
       closeEval_fcom_queryNet_inr κ {0} .deliverOpen]
     simp only [fcom, CommitmentState.applyDeliverOpen, StateT.run, Bool.true_and, ↓reduceIte,

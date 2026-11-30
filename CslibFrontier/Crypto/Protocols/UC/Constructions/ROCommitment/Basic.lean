@@ -46,6 +46,7 @@ exact-equivalence proof for `C = {0, 1}` (`eval_exec_roCommit_corruptBoth`).
   `Cslib.Crypto.Protocols.UC.closeEval_real_inl_commit`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`,
   `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`,
+  `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inl`,
   `Cslib.Crypto.Protocols.UC.closeEval_fcom_queryNet_inr`: single-step evaluation laws of the
   real and of the ideal execution, shared by the proofs for the corruption sets.
 * `Cslib.Crypto.Protocols.UC.eval_exec_roCommit_corruptBoth`: exact equivalence for `C = {0, 1}`.
@@ -384,121 +385,71 @@ theorem roCommitSim_polyBounded (saltBits outBits : ℕ → ℕ) :
       (queryNet (NetQ := RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
         (NetR := RoutedNetR CommitmentOutput (Option CommitmentOutput)) q') 1 :=
     fun q' => OracleComp.IsCostBounded.query (cost := fun _ => 1) _
+  have hoptNet : ∀ (P : Prop) [Decidable P]
+      (q' : RoutedNetQ 2 CommitmentInput CommitmentBackdoor) {α : Type} (a₁ a₂ : α),
+      OracleComp.IsQueryBounded (if P then
+        queryNet (NetQ := RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+          (NetR := RoutedNetR CommitmentOutput (Option CommitmentOutput)) q' >>=
+            fun _ => pure a₁ else pure a₂) 1 := by
+    intro P _ q' α a₁ a₂
+    split_ifs
+    · exact ((hqNet q').bind (m := 0) fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    · exact OracleComp.IsCostBounded.pure _ 1
   rcases q with _ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩
   · exact OracleComp.IsCostBounded.pure _ 3
-  · cases q with
-    | readCommit =>
-      dsimp only [roCommitSim, StateT.run]
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 3
-      · simp only [h0, ↓reduceIte]
-        cases s.simCommit with
-        | some _ => exact OracleComp.IsCostBounded.pure _ 3
-        | none =>
-          refine ((hqNet _).bind (m := 1) fun r => ?_).mono (by omega)
-          rcases r with _ | (_ | _)
-          · exact OracleComp.IsCostBounded.pure _ 1
-          · exact OracleComp.IsCostBounded.pure _ 1
-          · exact ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind
-              (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | readOpen =>
-      dsimp only [roCommitSim, StateT.run]
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 3
-      · simp only [h0, ↓reduceIte]
-        cases s.simOpen with
-        | some _ => exact OracleComp.IsCostBounded.pure _ 3
-        | none =>
-          refine ((hqNet _).bind (m := 2) fun r => ?_).mono (by omega)
-          rcases r with _ | (_ | (_ | b))
-          · exact OracleComp.IsCostBounded.pure _ 2
-          · exact OracleComp.IsCostBounded.pure _ 2
-          · exact OracleComp.IsCostBounded.pure _ 2
-          · have hcont : ∀ h : ℕ, OracleComp.IsQueryBounded
-                (ProbOracleComp.sample (spec := netSpec
-                    (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-                    (RoutedNetR CommitmentOutput (Option CommitmentOutput)))
-                  (dyadicSample saltBits κ) >>= fun r =>
-                  pure ((.inr (.inl (.openMsg (some (b, r)))) :
-                      RoutedNetR CommitmentOutput ROCommitFullNetR),
-                    { s with
-                        cache := ((b, r), h) :: s.cache
-                        simCommit := some h
-                        simOpen := some (b, r) })) 1 :=
-              fun _ =>
-                ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded saltBits κ)).bind
-                  (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-            cases s.simCommit with
-            | some h =>
-              exact ((OracleComp.IsCostBounded.pure h 0).bind hcont).mono (by omega)
-            | none =>
-              exact ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind
-                hcont).mono (by omega)
-    | deliverCommit c =>
-      dsimp only [roCommitSim, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 3
-      · simp only [h1, ↓reduceIte]
-        cases s.recState <;> try exact OracleComp.IsCostBounded.pure _ 3
-        dsimp only
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]
-          exact ((hqNet _).bind (m := 1) fun _ => ((hqNet _).bind (m := 0) fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
-        · simp only [h0, ↓reduceIte]
-          cases s.simCommit with
-          | some h =>
-            dsimp only
-            split_ifs
-            · exact ((hqNet _).bind (m := 0) fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-            · exact OracleComp.IsCostBounded.pure _ 3
-          | none =>
-            refine ((hqNet _).bind (m := 2) fun r => ?_).mono (by omega)
-            rcases r with _ | (_ | _)
-            · exact OracleComp.IsCostBounded.pure _ 2
-            · exact OracleComp.IsCostBounded.pure _ 2
-            · refine ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind
-                (m := 1) fun h => ?_).mono (by omega)
-              split_ifs
-              · exact ((hqNet _).bind (m := 0) fun _ =>
-                  OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-              · exact OracleComp.IsCostBounded.pure _ 1
-    | deliverOpen o =>
-      dsimp only [roCommitSim, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 3
-      · simp only [h1, ↓reduceIte]
-        cases s.recState <;> try exact OracleComp.IsCostBounded.pure _ 3
-        dsimp only
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]
-          refine ((simROEval_isQueryBounded outBits κ o s).bind (m := 2) fun p => ?_).mono
-            (by omega)
-          split_ifs
-          · exact ((hqNet _).bind (m := 1) fun _ => ((hqNet _).bind (m := 0) fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
-          · exact OracleComp.IsCostBounded.pure _ 2
-        · simp only [h0, ↓reduceIte]
-          cases s.simOpen with
-          | some o' =>
-            dsimp only
-            split_ifs
-            · exact ((hqNet _).bind (m := 0) fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-            · exact OracleComp.IsCostBounded.pure _ 3
-          | none =>
-            refine ((hqNet _).bind (m := 2) fun r => ?_).mono (by omega)
-            rcases r with _ | (_ | (_ | b))
-            · exact OracleComp.IsCostBounded.pure _ 2
-            · exact OracleComp.IsCostBounded.pure _ 2
-            · exact OracleComp.IsCostBounded.pure _ 2
-            · refine ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded saltBits κ)).bind
-                (m := 1) fun r => ?_).mono (by omega)
-              split_ifs
-              · exact ((hqNet _).bind (m := 0) fun _ =>
-                  OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-              · exact OracleComp.IsCostBounded.pure _ 1
+  · cases q <;> dsimp only [roCommitSim, StateT.run] <;>
+      split_ifs <;> try exact OracleComp.IsCostBounded.pure _ 3
+    · cases s.simCommit <;> try exact OracleComp.IsCostBounded.pure _ 3
+      refine ((hqNet _).bind (m := 1) fun r => ?_).mono (by omega)
+      rcases r with _ | (_ | _) <;> try exact OracleComp.IsCostBounded.pure _ 1
+      exact ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind
+        (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    · cases s.simOpen <;> try exact OracleComp.IsCostBounded.pure _ 3
+      refine ((hqNet _).bind (m := 2) fun r => ?_).mono (by omega)
+      rcases r with _ | (_ | (_ | b)) <;> try exact OracleComp.IsCostBounded.pure _ 2
+      have hcont : ∀ h : ℕ, OracleComp.IsQueryBounded
+          (ProbOracleComp.sample (spec := netSpec
+              (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+              (RoutedNetR CommitmentOutput (Option CommitmentOutput)))
+            (dyadicSample saltBits κ) >>= fun r =>
+            pure ((.inr (.inl (.openMsg (some (b, r)))) :
+                RoutedNetR CommitmentOutput ROCommitFullNetR),
+              { s with
+                  cache := ((b, r), h) :: s.cache
+                  simCommit := some h
+                  simOpen := some (b, r) })) 1 :=
+        fun _ =>
+          ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded saltBits κ)).bind
+            (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+      cases s.simCommit with
+      | some h =>
+        exact ((OracleComp.IsCostBounded.pure h 0).bind hcont).mono (by omega)
+      | none =>
+        exact ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind
+          hcont).mono (by omega)
+    · cases s.recState <;> try exact OracleComp.IsCostBounded.pure _ 3
+      exact ((hqNet _).bind (m := 1) fun _ => ((hqNet _).bind (m := 0) fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
+    · cases s.recState <;> try exact OracleComp.IsCostBounded.pure _ 3
+      cases s.simCommit <;> try exact (hoptNet _ _ _ _).mono (by omega)
+      refine ((hqNet _).bind (m := 2) fun r => ?_).mono (by omega)
+      rcases r with _ | (_ | _) <;> try exact OracleComp.IsCostBounded.pure _ 2
+      exact ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded outBits κ)).bind
+        (m := 1) fun _ => hoptNet _ _ _ _).mono (by omega)
+    · cases s.recState <;> try exact OracleComp.IsCostBounded.pure _ 3
+      refine ((simROEval_isQueryBounded outBits κ _ s).bind (m := 2) fun p => ?_).mono
+        (by omega)
+      split_ifs
+      · exact ((hqNet _).bind (m := 1) fun _ => ((hqNet _).bind (m := 0) fun _ =>
+          OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
+      · exact OracleComp.IsCostBounded.pure _ 2
+    · cases s.recState <;> try exact OracleComp.IsCostBounded.pure _ 3
+      cases s.simOpen <;> try exact (hoptNet _ _ _ _).mono (by omega)
+      refine ((hqNet _).bind (m := 2) fun r => ?_).mono (by omega)
+      rcases r with _ | (_ | (_ | b)) <;> try exact OracleComp.IsCostBounded.pure _ 2
+      exact ((Machine.isQueryBounded_sample (dyadicSample_isQueryBounded saltBits κ)).bind
+        (m := 1) fun _ => hoptNet _ _ _ _).mono (by omega)
   · dsimp only [roCommitSim, StateT.run]
     split_ifs
     · exact ((simROEval_isQueryBounded outBits κ q s).bind fun _ =>
@@ -1192,6 +1143,30 @@ theorem closeEval_ideal_inl (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Fin
   erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_map]
   erw [closeEval_toProtocol_inl]
   rfl
+
+/-- Evaluating an adversary-routed party input `queryNet (.inl (i, x))` against
+`corruptRouter C (F.toProtocol κ C)`. -/
+theorem closeEval_ideal_queryNet_inl {n : ℕ} {In Out BackQ BackR : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    (i : Fin n) (x : In) (sF : F.State) :
+    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+      (Machine.liftRightProgram (partySpec n In Out)
+        (queryNet (NetQ := RoutedNetQ n In BackQ) (NetR := RoutedNetR Out BackR)
+          (.inl (i, x)))) sF) =
+      if i ∈ C then
+        (((F.onInput i x).run sF).eval).map fun (r, sF') => ((.inl r), sF')
+      else
+        PMF.pure (.inl none, sF) := by
+  change Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+    (ProbOracleComp.query (.inr (.inl (i, x)))) sF) = _
+  erw [Machine.runFrom_query]
+  by_cases hi : i ∈ C
+  · simp only [hi, ↓reduceIte]
+    rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
+    erw [closeEval_stateMap, closeEval_toProtocol_inl]; rfl
+  · simp only [hi, ↓reduceIte]
+    rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
+    erw [closeEval_statePure]; rfl
 
 /-- Evaluating a backdoor `queryNet (.inr q)` against `corruptRouter C fcom`. -/
 theorem closeEval_fcom_queryNet_inr (κ : ℕ) (C : Finset (Fin 2))
