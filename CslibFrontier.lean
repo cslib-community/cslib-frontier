@@ -1157,6 +1157,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit
 public import CslibFrontier.Foundations.BooleanAnalysis.HammingBallWeight
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Repetition
+public import CslibFrontier.GameTheory.Cooperative.VertexCoverCostSharing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ToeplitzHash
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Logics.Propositional.Parity.DepthThree
