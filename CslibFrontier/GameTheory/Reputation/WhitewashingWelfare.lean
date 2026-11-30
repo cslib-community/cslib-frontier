@@ -65,15 +65,18 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
   * **Newcomer-penalty lower bound (`whitewashing_valueGap_ge`):** any stationary
     anonymous-newcomer equilibrium sustaining veteran cooperation against defect-and-whitewash must
     satisfy `V_vet - V_new ≥ (1 - δ) / δ`.
-  * **Mixed-norm welfare-loss identity and upper bound (`anonymousNewcomerNorm_welfare_identity`,
-    `anonymousNewcomerNorm_welfare_le`):** every whitewashing-deterrent 1-round stationary
-    anonymous-newcomer norm with newcomer fraction `q ∈ (0, 1)` satisfies
+  * **Mixed-norm welfare-loss identity and upper bound
+    (`AnonymousNewcomerNorm.welfare_loss_identity`,
+    `AnonymousNewcomerNorm.socialWelfare_le_of_isWhitewashIC`,
+    `AnonymousNewcomerNorm.socialWelfare_eq_bound_iff`,
+    `AnonymousNewcomerNorm.partialPYD_attains_welfare_bound`):** every whitewashing-deterrent
+    1-round stationary anonymous-newcomer norm with newcomer fraction `q ∈ (0, 1)` satisfies
     `W ≤ 2 - 2 * q * (1 - q) / ((2 - q) * δ)`, with equality iff `(vet, vet)` and `(new, new)`
     achieve full cooperation `2` and `(new, vet)` puts zero mass on `(D, C)` and `(D, D)`.
-  * **Unique optimality of pure Pay-Your-Dues (`pure_anonymousNewcomerNorm_welfare_le_pyd`,
-    `pure_anonymousNewcomerNorm_welfare_eq_pyd_iff`):** for `0 < q < 1` and `1 / (2 - q) ≤ δ < 1`,
-    pure PYD uniquely maximizes social welfare among all pure 1-round anonymous-newcomer norms
-    deterring whitewashing, attaining `2 - 2 * q * (1 - q)`.
+  * **Unique optimality of pure Pay-Your-Dues
+    (`PureAnonymousNewcomerNorm.socialWelfare_le_pyd_and_eq_iff`):** for `0 < q < 1` and
+    `1 / (2 - q) ≤ δ < 1`, pure PYD uniquely maximizes social welfare among all pure 1-round
+    anonymous-newcomer norms deterring whitewashing, attaining `2 - 2 * q * (1 - q)`.
 
 ## Main definitions
 
@@ -100,9 +103,9 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
 * `Cslib.GameTheory.Reputation.isOptimalPolicy_pydDynamic_iff`: Pay-Your-Dues SPNE threshold
   `1 ≤ δ * (2 - q - 2 * ε + 2 * q * ε)` with turnover `q` and execution noise `ε`.
 * `Cslib.GameTheory.Reputation.whitewashing_valueGap_ge`,
-  `anonymousNewcomerNorm_welfare_le`, and `pure_anonymousNewcomerNorm_welfare_eq_pyd_iff`:
-  unavoidable newcomer penalty and social-welfare optimality of Pay-Your-Dues among stationary
-  anonymous-newcomer norms.
+  `AnonymousNewcomerNorm.socialWelfare_le_of_isWhitewashIC`, and
+  `PureAnonymousNewcomerNorm.socialWelfare_le_pyd_and_eq_iff`: unavoidable newcomer penalty and
+  social-welfare optimality of Pay-Your-Dues among stationary anonymous-newcomer norms.
 
 ## References
 
