@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Cert
 import CslibFrontier.Foundations.Geometry.ArcHomotopy
 import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
+import CslibFrontier.Foundations.Topology.Path
 import Mathlib.Analysis.Convex.Basic
 
 /-!
@@ -173,31 +174,6 @@ private theorem outerSegments_disjoint (cuts : D.DiskCuts) (h : D.IsEmbedding)
     (outer_subset_radial cuts _ hd) (outer_subset_radial cuts _ hf)
   exact outer_ne_vertex cuts d (vertex_mem hG d) hd hv
 
-private theorem trans_injective_of_contact {X : Type*} [TopologicalSpace X] {x y z : X}
-    {p : Path x y} {q : Path y z} (hp : Function.Injective p) (hq : Function.Injective q)
-    (hcontact : ∀ w ∈ range p, w ∈ range q → w = y) :
-    Function.Injective (p.trans q) := by
-  have ordered (s t : unitInterval) (hst : (s : ℝ) ≤ t) (he : (p.trans q) s = (p.trans q) t) :
-      s = t := by
-    rw [Path.trans_apply, Path.trans_apply] at he
-    split_ifs at he with hs ht ht
-    · have ht' := congrArg Subtype.val (hp he)
-      apply Subtype.ext
-      change 2 * (s : ℝ) = 2 * (t : ℝ) at ht'
-      linarith
-    · have hw := hcontact _ ⟨_, he⟩ ⟨_, rfl⟩
-      have ht' := congrArg Subtype.val (hq (hw.trans q.source.symm))
-      change 2 * (t : ℝ) - 1 = 0 at ht'
-      linarith [not_le.mp ht]
-    · exact (hs (hst.trans ht)).elim
-    · have ht' := congrArg Subtype.val (hq he)
-      apply Subtype.ext
-      change 2 * (s : ℝ) - 1 = 2 * (t : ℝ) - 1 at ht'
-      linarith
-  intro s t he
-  exact (le_total (s : ℝ) t).elim (fun hst => ordered s t hst he)
-    (fun hts => (ordered t s hts he.symm).symm)
-
 /-- The continuous middle path between the protected inner contacts, with the outer
 parts of both radial segments attached. -/
 @[expose] noncomputable def DiskCuts.middlePath (cuts : D.DiskCuts) (e : Fin G.edges.length) :
@@ -234,8 +210,8 @@ theorem DiskCuts.middlePath_injective (cuts : D.DiskCuts) (h : D.IsEmbedding)
       (he.trans (AffineMap.lineMap_apply_one _ _).symm)
     norm_num at ht
   unfold DiskCuts.middlePath
-  apply trans_injective_of_contact
-  · apply trans_injective_of_contact
+  apply Path.trans_injective_of_contact
+  · apply Path.trans_injective_of_contact
       (Path.segment_injective_of_ne (hinner_ne (e, false))) (cuts.trimmedPath_injective h e)
     intro w hw htrim
     rw [Path.range_segment] at hw

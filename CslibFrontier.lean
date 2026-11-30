@@ -7478,6 +7478,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.NumericB
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
+public import CslibFrontier.Foundations.Topology.Path
 public import CslibFrontier.Computability.StreamArithmetic.EstimatorRecipes
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Input
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
