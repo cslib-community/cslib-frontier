@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import Mathlib.Data.Finset.Sum
+import Mathlib.Data.List.Fold
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
@@ -160,24 +161,20 @@ disjoint bundles `S` and `T` ([BlumrosenNisan2007], §11.4.1, p. 280). -/
 @[expose] def IsSuperadditive [DecidableEq M] (v : Finset M → ℝ) : Prop :=
   ∀ ⦃S T : Finset M⦄, Disjoint S T → v S + v T ≤ v (S ∪ T)
 
-private theorem sum_le_of_isSuperadditive [DecidableEq M] {ι : Type*}
-    {v : Finset M → ℝ} (hv0 : v ∅ = 0) (hsup : IsSuperadditive v)
-    (W : Finset ι) {f : ι → Finset M} (hdisj : (W : Set ι).PairwiseDisjoint f) :
+/-- A superadditive valuation with `0 ≤ v ∅` (equivalently `v ∅ = 0`, since superadditivity forces
+`v ∅ ≤ 0`) is superadditive over finite families of pairwise disjoint bundles. -/
+theorem IsSuperadditive.sum_le_biUnion [DecidableEq M] {ι : Type*} {v : Finset M → ℝ}
+    (hsup : IsSuperadditive v) (hv0 : 0 ≤ v ∅) (W : Finset ι) {f : ι → Finset M}
+    (hdisj : (W : Set ι).PairwiseDisjoint f) :
     ∑ i ∈ W, v (f i) ≤ v (W.biUnion f) := by
   classical
   induction W using Finset.induction with
-  | empty => simp [hv0]
+  | empty => simpa using hv0
   | insert i W hiW ih =>
-    have hW_disj : (W : Set ι).PairwiseDisjoint f :=
-      hdisj.subset (Finset.coe_subset.mpr (subset_insert i W))
-    have hi_disj : Disjoint (f i) (W.biUnion f) := by
-      rw [Finset.disjoint_left]
-      intro x hxi hxW
-      obtain ⟨j, hjW, hxj⟩ := mem_biUnion.mp hxW
-      exact Finset.disjoint_left.mp
-        (hdisj (mem_insert_self i W) (mem_insert_of_mem hjW) (fun h => hiW (h ▸ hjW))) hxi hxj
     rw [sum_insert hiW, biUnion_insert]
-    exact (add_le_add le_rfl (ih hW_disj)).trans (hsup hi_disj)
+    refine (add_le_add le_rfl (ih (hdisj.subset (by simp)))).trans (hsup ?_)
+    exact (disjoint_biUnion_right _ _ _).2 fun j hj =>
+      hdisj (mem_insert_self i W) (mem_insert_of_mem hj) (ne_of_mem_of_not_mem hj hiW).symm
 
 /-- Evaluation of an `XOR` bid `(S₁, p₁) XOR ⋯ XOR (Sₖ, pₖ)` at bundle `S`: the maximum of `0`
 and all atomic bid valuations `b.eval S` for `b ∈ bids` ([BlumrosenNisan2007], §11.4.1, p. 280).
@@ -192,47 +189,41 @@ For nonnegative atomic bids, this equals `max_{i | Sᵢ ⊆ S} pᵢ` (and `0` if
     (bids : List (SingleMindedBid M)) (S : Finset M) :
     xorBidEval (bid :: bids) S = max (bid.eval S) (xorBidEval bids S) := rfl
 
+private theorem xorBidEval_eq_max [DecidableEq M] (bids : List (SingleMindedBid M))
+    (S : Finset M) :
+    xorBidEval bids S = (0 :: bids.map fun b => b.eval S).max (List.cons_ne_nil _ _) := by
+  change xorBidEval bids S = (bids.map fun b => b.eval S).foldl max 0
+  rw [xorBidEval, List.foldl_eq_foldr, List.foldr_map]
+
 /-- Every `XOR` bid evaluation is nonnegative. -/
 theorem xorBidEval_nonneg [DecidableEq M] (bids : List (SingleMindedBid M)) (S : Finset M) :
     0 ≤ xorBidEval bids S := by
-  induction bids with
-  | nil => exact le_rfl
-  | cons b bs ih => exact ih.trans (le_max_right _ _)
+  rw [xorBidEval_eq_max]
+  exact List.le_max_of_mem List.mem_cons_self
 
 /-- Every atomic bid in `bids` lower-bounds `xorBidEval bids S`. -/
 theorem le_xorBidEval_of_mem [DecidableEq M] {bids : List (SingleMindedBid M)}
     {b : SingleMindedBid M} (hb : b ∈ bids) (S : Finset M) :
     b.eval S ≤ xorBidEval bids S := by
-  induction bids with
-  | nil => exact (List.not_mem_nil hb).elim
-  | cons a bs ih =>
-    rcases List.mem_cons.mp hb with rfl | hb'
-    · exact le_max_left _ _
-    · exact (ih hb').trans (le_max_right _ _)
+  rw [xorBidEval_eq_max]
+  exact List.le_max_of_mem
+    (List.mem_cons_of_mem _ (List.mem_map_of_mem (f := fun b => b.eval S) hb))
 
 /-- Characterization of upper bounds on `xorBidEval bids S`. -/
 theorem xorBidEval_le_iff [DecidableEq M] {bids : List (SingleMindedBid M)} {S : Finset M}
     {c : ℝ} :
     xorBidEval bids S ≤ c ↔ 0 ≤ c ∧ ∀ b ∈ bids, b.eval S ≤ c := by
-  induction bids with
-  | nil => simp
-  | cons a bs ih =>
-    simp only [xorBidEval_cons, max_le_iff, ih, List.mem_cons, forall_eq_or_imp]
-    tauto
+  rw [xorBidEval_eq_max, List.max_le_iff, List.forall_mem_cons, List.forall_mem_map]
 
 /-- If `xorBidEval bids S > 0`, some atomic bid in `bids` attains it. -/
 private theorem exists_mem_xorBidEval_eq_of_pos [DecidableEq M] {bids : List (SingleMindedBid M)}
     {S : Finset M} (hpos : 0 < xorBidEval bids S) :
     ∃ b ∈ bids, b.eval S = xorBidEval bids S := by
-  induction bids with
-  | nil => simp at hpos
-  | cons a bs ih =>
-    rw [xorBidEval_cons] at hpos ⊢
-    rcases max_choice (a.eval S) (xorBidEval bs S) with h | h
-    · exact ⟨a, List.mem_cons_self .., h.symm⟩
-    · rw [h] at hpos ⊢
-      obtain ⟨b, hb, hbeq⟩ := ih hpos
-      exact ⟨b, List.mem_cons_of_mem a hb, hbeq⟩
+  rw [xorBidEval_eq_max] at hpos ⊢
+  rcases List.mem_cons.mp (List.max_mem (l := 0 :: bids.map fun b => b.eval S)
+    (List.cons_ne_nil _ _)) with hzero | hb
+  · exact (ne_of_gt hpos hzero).elim
+  · exact List.mem_map.mp hb
 
 /-- Every `XOR` bid defines a monotone valuation ("free disposal"). -/
 theorem xorBidEval_monotone [DecidableEq M] (bids : List (SingleMindedBid M)) :
@@ -472,7 +463,7 @@ theorem exists_orBid_of_isSuperadditive [Fintype M] [DecidableEq M] {v : Finset 
       have hrewrite : ∑ i ∈ W, (bids[i]).value = ∑ i ∈ W, v (bids[i]).bundle :=
         sum_congr rfl fun i _ => hval_eq _ (List.getElem_mem i.isLt)
       rw [hrewrite]
-      exact (sum_le_of_isSuperadditive hv0 hsup W hW.1).trans
+      exact (hsup.sum_le_biUnion hv0.ge W hW.1).trans
         (hmono (biUnion_subset.mpr hW.2))
     · rcases S.eq_empty_or_nonempty with rfl | hSne
       · rw [hv0]

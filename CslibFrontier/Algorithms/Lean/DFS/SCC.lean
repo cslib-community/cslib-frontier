@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Cslib.Foundations.Relation.Preserves
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
 # Strongly connected components
@@ -149,13 +150,8 @@ omit [DecidableEq V] in
 theorem sum_length_update_cons {α β : Type*} [DecidableEq α] [Fintype α] (f : α → List β)
     (u : α) (v : β) :
     (∑ w, (Function.update f u (v :: f u) w).length) = (∑ w, (f w).length) + 1 := by
-  change (∑ w, (List.length ∘ Function.update f u (v :: f u)) w) = _
-  rw [Function.comp_update List.length f u (v :: f u)]
-  change (∑ w, Function.update (fun w => (f w).length) u (v :: f u).length w) = _
-  rw [Finset.sum_update_of_mem (Finset.mem_univ u)]
-  rw [← Finset.add_sum_erase _ (fun w => (f w).length) (Finset.mem_univ u)]
-  rw [List.length_cons]
-  rw [Finset.erase_eq]
+  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ u) (fun _ => List.length),
+    ← Finset.add_sum_erase _ (fun w => (f w).length) (Finset.mem_univ u), List.length_cons]
   omega
 
 private theorem sum_length_foldl_update [Fintype V] (u : V) :
@@ -213,10 +209,9 @@ variable [DecidableEq V] {adj : V → List V}
 omit [DecidableEq V] in
 private theorem reach_of_closed {g : V → List V} {vis : Finset V}
     (hcl : ∀ u ∈ vis, ∀ v ∈ g u, v ∈ vis) {u w : V} (hu : u ∈ vis)
-    (h : Relation.ReflTransGen (Edge g) u w) : w ∈ vis := by
-  induction h with
-  | refl => exact hu
-  | tail _ hbc ih => exact hcl _ ih _ hbc
+    (h : Relation.ReflTransGen (Edge g) u w) : w ∈ vis :=
+  (Relation.preserves_reflTransGen_iff (r := Edge g) (P := (· ∈ vis))).mpr
+    (fun v x hvx hv => hcl v hv x hvx) h hu
 
 private theorem dfs_visited_of_closed [Fintype V] {g : V → List V} {k : ℕ}
     (hk : Fintype.card V ≤ k) {vis : Finset V} (hcl : ∀ u ∈ vis, ∀ v ∈ g u, v ∈ vis) :
@@ -529,9 +524,8 @@ theorem indexComponents_le_of_edge {comps : List (List V)} (h : IsSCCCondensatio
 theorem indexComponents_le_of_reach {comps : List (List V)} (h : IsSCCCondensation adj comps)
     {u v : V} (huv : Relation.ReflTransGen (Edge adj) u v) :
     indexComponents comps u ≤ indexComponents comps v := by
-  induction huv with
-  | refl => exact le_rfl
-  | tail _ hbc ih => exact ih.trans (h.indexComponents_le_of_edge hbc)
+  simpa only [Relation.reflTransGen_eq_self] using
+    huv.lift (p := (· ≤ ·)) (indexComponents comps) (fun _ _ he => h.indexComponents_le_of_edge he)
 
 theorem indexComponents_lt_of_edge {comps : List (List V)} (h : IsSCCCondensation adj comps)
     {u v : V} (huv : Edge adj u v) (hn : ¬ StronglyConnected adj u v) :
