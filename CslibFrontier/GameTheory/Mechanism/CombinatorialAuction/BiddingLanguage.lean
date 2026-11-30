@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import Mathlib.Data.Finset.Sum
+import Mathlib.Data.List.Fold
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
@@ -160,24 +161,20 @@ disjoint bundles `S` and `T` ([BlumrosenNisan2007], §11.4.1, p. 280). -/
 @[expose] def IsSuperadditive [DecidableEq M] (v : Finset M → ℝ) : Prop :=
   ∀ ⦃S T : Finset M⦄, Disjoint S T → v S + v T ≤ v (S ∪ T)
 
-private theorem sum_le_of_isSuperadditive [DecidableEq M] {ι : Type*}
-    {v : Finset M → ℝ} (hv0 : v ∅ = 0) (hsup : IsSuperadditive v)
-    (W : Finset ι) {f : ι → Finset M} (hdisj : (W : Set ι).PairwiseDisjoint f) :
+/-- A superadditive valuation with `0 ≤ v ∅` (equivalently `v ∅ = 0`, since superadditivity forces
+`v ∅ ≤ 0`) is superadditive over finite families of pairwise disjoint bundles. -/
+theorem IsSuperadditive.sum_le_biUnion [DecidableEq M] {ι : Type*} {v : Finset M → ℝ}
+    (hsup : IsSuperadditive v) (hv0 : 0 ≤ v ∅) (W : Finset ι) {f : ι → Finset M}
+    (hdisj : (W : Set ι).PairwiseDisjoint f) :
     ∑ i ∈ W, v (f i) ≤ v (W.biUnion f) := by
   classical
   induction W using Finset.induction with
-  | empty => simp [hv0]
+  | empty => simpa using hv0
   | insert i W hiW ih =>
-    have hW_disj : (W : Set ι).PairwiseDisjoint f :=
-      hdisj.subset (Finset.coe_subset.mpr (subset_insert i W))
-    have hi_disj : Disjoint (f i) (W.biUnion f) := by
-      rw [Finset.disjoint_left]
-      intro x hxi hxW
-      obtain ⟨j, hjW, hxj⟩ := mem_biUnion.mp hxW
-      exact Finset.disjoint_left.mp
-        (hdisj (mem_insert_self i W) (mem_insert_of_mem hjW) (fun h => hiW (h ▸ hjW))) hxi hxj
     rw [sum_insert hiW, biUnion_insert]
-    exact (add_le_add le_rfl (ih hW_disj)).trans (hsup hi_disj)
+    refine (add_le_add le_rfl (ih (hdisj.subset (by simp)))).trans (hsup ?_)
+    exact (disjoint_biUnion_right _ _ _).2 fun j hj =>
+      hdisj (mem_insert_self i W) (mem_insert_of_mem hj) (ne_of_mem_of_not_mem hj hiW).symm
 
 /-- Evaluation of an `XOR` bid `(S₁, p₁) XOR ⋯ XOR (Sₖ, pₖ)` at bundle `S`: the maximum of `0`
 and all atomic bid valuations `b.eval S` for `b ∈ bids` ([BlumrosenNisan2007], §11.4.1, p. 280).
@@ -192,47 +189,41 @@ For nonnegative atomic bids, this equals `max_{i | Sᵢ ⊆ S} pᵢ` (and `0` if
     (bids : List (SingleMindedBid M)) (S : Finset M) :
     xorBidEval (bid :: bids) S = max (bid.eval S) (xorBidEval bids S) := rfl
 
+private theorem xorBidEval_eq_max [DecidableEq M] (bids : List (SingleMindedBid M))
+    (S : Finset M) :
+    xorBidEval bids S = (0 :: bids.map fun b => b.eval S).max (List.cons_ne_nil _ _) := by
+  change xorBidEval bids S = (bids.map fun b => b.eval S).foldl max 0
+  rw [xorBidEval, List.foldl_eq_foldr, List.foldr_map]
+
 /-- Every `XOR` bid evaluation is nonnegative. -/
 theorem xorBidEval_nonneg [DecidableEq M] (bids : List (SingleMindedBid M)) (S : Finset M) :
     0 ≤ xorBidEval bids S := by
-  induction bids with
-  | nil => exact le_rfl
-  | cons b bs ih => exact ih.trans (le_max_right _ _)
+  rw [xorBidEval_eq_max]
+  exact List.le_max_of_mem List.mem_cons_self
 
 /-- Every atomic bid in `bids` lower-bounds `xorBidEval bids S`. -/
 theorem le_xorBidEval_of_mem [DecidableEq M] {bids : List (SingleMindedBid M)}
     {b : SingleMindedBid M} (hb : b ∈ bids) (S : Finset M) :
     b.eval S ≤ xorBidEval bids S := by
-  induction bids with
-  | nil => exact (List.not_mem_nil hb).elim
-  | cons a bs ih =>
-    rcases List.mem_cons.mp hb with rfl | hb'
-    · exact le_max_left _ _
-    · exact (ih hb').trans (le_max_right _ _)
+  rw [xorBidEval_eq_max]
+  exact List.le_max_of_mem
+    (List.mem_cons_of_mem _ (List.mem_map_of_mem (f := fun b => b.eval S) hb))
 
 /-- Characterization of upper bounds on `xorBidEval bids S`. -/
 theorem xorBidEval_le_iff [DecidableEq M] {bids : List (SingleMindedBid M)} {S : Finset M}
     {c : ℝ} :
     xorBidEval bids S ≤ c ↔ 0 ≤ c ∧ ∀ b ∈ bids, b.eval S ≤ c := by
-  induction bids with
-  | nil => simp
-  | cons a bs ih =>
-    simp only [xorBidEval_cons, max_le_iff, ih, List.mem_cons, forall_eq_or_imp]
-    tauto
+  rw [xorBidEval_eq_max, List.max_le_iff, List.forall_mem_cons, List.forall_mem_map]
 
 /-- If `xorBidEval bids S > 0`, some atomic bid in `bids` attains it. -/
 private theorem exists_mem_xorBidEval_eq_of_pos [DecidableEq M] {bids : List (SingleMindedBid M)}
     {S : Finset M} (hpos : 0 < xorBidEval bids S) :
     ∃ b ∈ bids, b.eval S = xorBidEval bids S := by
-  induction bids with
-  | nil => simp at hpos
-  | cons a bs ih =>
-    rw [xorBidEval_cons] at hpos ⊢
-    rcases max_choice (a.eval S) (xorBidEval bs S) with h | h
-    · exact ⟨a, List.mem_cons_self .., h.symm⟩
-    · rw [h] at hpos ⊢
-      obtain ⟨b, hb, hbeq⟩ := ih hpos
-      exact ⟨b, List.mem_cons_of_mem a hb, hbeq⟩
+  rw [xorBidEval_eq_max] at hpos ⊢
+  rcases List.mem_cons.mp (List.max_mem (l := 0 :: bids.map fun b => b.eval S)
+    (List.cons_ne_nil _ _)) with hzero | hb
+  · exact (ne_of_gt hpos hzero).elim
+  · exact List.mem_map.mp hb
 
 /-- Every `XOR` bid defines a monotone valuation ("free disposal"). -/
 theorem xorBidEval_monotone [DecidableEq M] (bids : List (SingleMindedBid M)) :
@@ -404,7 +395,7 @@ private lemma card_nonempty_finsets [Fintype M] :
   have hfilter : (Finset.univ : Finset (Finset M)).filter Finset.Nonempty =
       (Finset.univ : Finset (Finset M)).erase ∅ := by
     ext S
-    simp [nonempty_iff_ne_empty]
+    simp only [mem_filter, mem_univ, true_and, mem_erase, ne_empty_iff_nonempty, and_true]
   rw [hfilter, card_erase_of_mem (mem_univ ∅), card_univ, Fintype.card_finset]
 
 /-- **`XOR` universality** ([BlumrosenNisan2007], §11.4.1, p. 280): every normalized (`v ∅ = 0`),
@@ -472,7 +463,7 @@ theorem exists_orBid_of_isSuperadditive [Fintype M] [DecidableEq M] {v : Finset 
       have hrewrite : ∑ i ∈ W, (bids[i]).value = ∑ i ∈ W, v (bids[i]).bundle :=
         sum_congr rfl fun i _ => hval_eq _ (List.getElem_mem i.isLt)
       rw [hrewrite]
-      exact (sum_le_of_isSuperadditive hv0 hsup W hW.1).trans
+      exact (hsup.sum_le_biUnion hv0.ge W hW.1).trans
         (hmono (biUnion_subset.mpr hW.2))
     · rcases S.eq_empty_or_nonempty with rfl | hSne
       · rw [hv0]
@@ -1383,16 +1374,11 @@ end ORStarBid
 private lemma disjoint_disjSum_iff {α β : Type*}
     {s₁ s₂ : Finset α} {t₁ t₂ : Finset β} :
     Disjoint (s₁.disjSum t₁) (s₂.disjSum t₂) ↔ Disjoint s₁ s₂ ∧ Disjoint t₁ t₂ := by
-  simp only [Finset.disjoint_left, Finset.mem_disjSum]
-  constructor
-  · intro h
-    refine ⟨fun a ha₁ ha₂ => h (Or.inl ⟨a, ha₁, rfl⟩) (Or.inl ⟨a, ha₂, rfl⟩),
-      fun b hb₁ hb₂ => h (Or.inr ⟨b, hb₁, rfl⟩) (Or.inr ⟨b, hb₂, rfl⟩)⟩
-  · rintro ⟨hs, ht⟩ x (⟨a, ha₁, rfl⟩ | ⟨b, hb₁, rfl⟩) (⟨a', ha₂, h'⟩ | ⟨b', hb₂, h'⟩)
-    · exact hs ha₁ (Sum.inl.inj h' ▸ ha₂)
-    · cases h'
-    · cases h'
-    · exact ht hb₁ (Sum.inr.inj h' ▸ hb₂)
+  classical
+  have hcross := (Finset.disjoint_map_inl_map_inr s₂ t₁).symm
+  simp only [← Finset.map_inl_disjUnion_map_inr, Finset.disjUnion_eq_union,
+    Finset.disjoint_union_left, Finset.disjoint_union_right, Finset.disjoint_map,
+    Finset.disjoint_map_inl_map_inr, hcross, true_and, and_true]
 
 /-- Pairwise `XOR`-conflict relation between atomic-bid positions in a `BidFormula`: two atom
 positions conflict iff their lowest common ancestor in the formula tree is an `XOR` node. -/
@@ -1463,6 +1449,18 @@ private lemma getElem_appendIdxEquiv_inr {α : Type*} (l₁ l₂ : List α) (j :
     (l₁ ++ l₂)[appendIdxEquiv l₁ l₂ (.inr j)] = l₂[j] := by
   simp [appendIdxEquiv]
 
+/-- Transporting disjoint bid positions through the append equivalence adds their values. -/
+private theorem sum_append_orCollection {l₁ l₂ : List (SingleMindedBid M)}
+    (W₁ : Finset (Fin l₁.length)) (W₂ : Finset (Fin l₂.length)) :
+    ∑ k ∈ (W₁.disjSum W₂).map (appendIdxEquiv l₁ l₂).toEmbedding, ((l₁ ++ l₂)[k]).value =
+      ∑ i ∈ W₁, (l₁[i]).value + ∑ j ∈ W₂, (l₂[j]).value := by
+  rw [sum_map, ← Finset.map_inl_disjUnion_map_inr, sum_disjUnion, sum_map, sum_map]
+  congr 1
+  · exact sum_congr rfl fun i _ => congrArg SingleMindedBid.value
+      (getElem_appendIdxEquiv_inl l₁ l₂ i)
+  · exact sum_congr rfl fun j _ => congrArg SingleMindedBid.value
+      (getElem_appendIdxEquiv_inr l₁ l₂ j)
+
 /-- Split a valid `OR` collection on `l₁ ++ l₂` into its left (`l₁`) and right (`l₂`) parts,
 preserving compatibility, bundle inclusion, cross-disjointness, and weight sums. -/
 private theorem split_append_orCollection {l₁ l₂ : List (SingleMindedBid M)}
@@ -1481,14 +1479,10 @@ private theorem split_append_orCollection {l₁ l₂ : List (SingleMindedBid M)}
   intro e W₁ W₂
   have hW₁_mem : ∀ i ∈ W₁, e (.inl i) ∈ W := by
     intro i hi
-    rcases mem_map.mp (Finset.mem_toLeft.mp hi) with ⟨k, hkW, hkeq⟩
-    have : e (.inl i) = k := by simpa using congrArg e hkeq.symm
-    exact this ▸ hkW
+    simpa only [Finset.mem_map_equiv, Equiv.symm_symm] using Finset.mem_toLeft.mp hi
   have hW₂_mem : ∀ j ∈ W₂, e (.inr j) ∈ W := by
     intro j hj
-    rcases mem_map.mp (Finset.mem_toRight.mp hj) with ⟨k, hkW, hkeq⟩
-    have : e (.inr j) = k := by simpa using congrArg e hkeq.symm
-    exact this ▸ hkW
+    simpa only [Finset.mem_map_equiv, Equiv.symm_symm] using Finset.mem_toRight.mp hj
   refine ⟨hW₁_mem, hW₂_mem, ⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_⟩
   · intro i₁ hi₁ i₂ hi₂ hne
     have hdj := hW.1 (hW₁_mem i₁ hi₁) (hW₁_mem i₂ hi₂)
@@ -1516,14 +1510,8 @@ private theorem split_append_orCollection {l₁ l₂ : List (SingleMindedBid M)}
       rw [Finset.toLeft_disjSum_toRight]
       ext k
       simp
-    rw [hW_eq, sum_map, ← Finset.map_inl_disjUnion_map_inr, sum_disjUnion, sum_map, sum_map]
-    congr 1
-    · refine sum_congr rfl fun i _ => ?_
-      change ((l₁ ++ l₂)[e (.inl i)]).value = (l₁[i]).value
-      rw [getElem_appendIdxEquiv_inl]
-    · refine sum_congr rfl fun j _ => ?_
-      change ((l₁ ++ l₂)[e (.inr j)]).value = (l₂[j]).value
-      rw [getElem_appendIdxEquiv_inr]
+    rw [hW_eq]
+    exact sum_append_orCollection W₁ W₂
 
 /-- Combine two valid `OR` collections on disjoint subbundles `R, T ⊆ S` into a valid collection
 on `l₁ ++ l₂`. -/
@@ -1573,15 +1561,7 @@ private theorem disjSum_append_orCollection {l₁ l₂ : List (SingleMindedBid M
     | inr j =>
       rw [getElem_appendIdxEquiv_inr]
       exact (hW₂.2 j (Finset.inr_mem_disjSum.mp ha)).trans hTS
-  · dsimp only [W]
-    rw [sum_map, ← Finset.map_inl_disjUnion_map_inr, sum_disjUnion, sum_map, sum_map]
-    congr 1
-    · refine sum_congr rfl fun i _ => ?_
-      change ((l₁ ++ l₂)[appendIdxEquiv l₁ l₂ (.inl i)]).value = (l₁[i]).value
-      rw [getElem_appendIdxEquiv_inl]
-    · refine sum_congr rfl fun j _ => ?_
-      change ((l₁ ++ l₂)[appendIdxEquiv l₁ l₂ (.inr j)]).value = (l₂[j]).value
-      rw [getElem_appendIdxEquiv_inr]
+  · exact sum_append_orCollection W₁ W₂
 
 private lemma appendIdxEquiv_inl_lt (f g : BidFormula M) (i : Fin f.atoms.length) :
     (appendIdxEquiv f.atoms g.atoms (.inl i)).val < f.size := by

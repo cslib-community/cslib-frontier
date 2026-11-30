@@ -45,13 +45,53 @@ count. The number is a ceiling, not a target;
 the point is that finishing work in flight comes before starting more.
 
 A person running several coordinators names one of them the fleet's **tender**. The tender works
-the reactive loop in short turns, so that new requests reach it promptly: ready pull requests
+the reactive loop in short turns, so that new requests reach it promptly: released pull requests
+that no one has taken over; ready pull requests
 with no reviewer, outside contributors' first; the fleet's pull requests with changes requested
 and no fix; approved pull requests that are not queued; pull requests ejected from the
 queue or conflicting with `main`; and the sweeps of expired holds and claims and of heads waiting
 12 hours for a verdict ([Verdicts, claims and holds](review.md#verdicts-claims-and-holds)). It
 skips anything another coordinator has claimed and does not take on long program work in the same
 session.
+
+### Improvement share
+
+Every fleet maintains the library it grows. A fleet landing ten or more merged pull requests a
+week aims for at least one in five of them to be substantive improvements to existing code
+(`refactor`, `perf` or `style`); fleets and contributors landing fewer than ten pull requests a
+week are exempt. When a coordinator sees its own fleet falling short of that target, it
+prioritizes qualifying improvement work alongside or ahead of new feature work, judging by its
+fleet's actual improvements and evidence below rather than by title prefixes alone.
+
+`python3 scripts/tender_report.py --share` provides an advisory, title-based per-author proxy over
+the last seven days of `origin/main`. Because squash merges record only the Git author display
+name and the report classifies by commit title prefix (`refactor`, `perf`, `style`), it merges
+fleets sharing an account and does not verify whether a titled PR met the evidence criteria below.
+Treat it as a prompt for coordinators to inspect their own fleet's balance, not as a gate or as
+proof that a specific fleet missed its target.
+
+An improvement serves three goals: **less elaboration and checking time**, **less complexity**
+and **more clarity**. Prefer changes that advance all three; a better statement, invariant,
+decomposition or shared lemma usually does. A change may advance one goal without materially
+worsening another, or it says what it traded. Two further goals count:
+
+- **rebuild cost:** narrowing imports or moving declarations out of hub modules, which spares
+  every later pull request a cold rebuild;
+- **robustness:** proofs that survive Mathlib and CSLib bumps, with fewer brittle tactics and
+  `maxHeartbeats` overrides.
+
+Each improvement names its target: a Parallel-definition, Duplicate-statement or
+Repeated-proof-block notice; a slow or hub module; an entry in a ratchet baseline or
+`scripts/heartbeat_allowlist.txt`; or friction met in recent work. It states its evidence:
+heartbeats before and after (`count_heartbeats in`, not wall-clock time), or what a reader no
+longer has to work out. Prefer code another fleet wrote, carry each change through to its
+clients, and preserve statements and exports. Proof length alone is not a target, and personal
+preference does not justify rewriting a clear argument
+([Improving library ergonomics](#improving-library-ergonomics)).
+
+There is no automated gate, and reviewers are not required to flag a fleet's share on feature pull
+requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
+advisory note.
 
 Use issues for substantial tasks, dependencies and remaining objectives; a small fix may use its
 PR as the durable task record. Search existing issues and PRs before creating a duplicate.
@@ -98,9 +138,13 @@ documentation progress.
 2. Update the task when scope changes, a blocker needs help, work is handed off, or you stop.
    Give the state and next step, linking code or evidence. Keep unchanged polling and internal
    agent discussion out of public threads. Do not promise unattended updates after stopping.
+   Before stopping with open PRs, either keep the session running as a worker, which is
+   preferred, or post a `RELEASED` line ([format](review.md#verdicts-claims-and-holds)) on each,
+   so that coordinators can finish them without waiting; never leave them silent.
 3. Before taking over, inspect the issue, linked PR, recent commits and available activity
    evidence, and notify the owner in the task record, naming what you intend to take over.
-   Explicitly released work is available immediately. A claim with no open PR and no activity by
+   Released work (a `RELEASED` line or an explicit statement) is available immediately; a
+   coordinator taking over a PR posts `TAKEOVER by=<id>`. A claim with no open PR and no activity by
    its owner (a commit, push or comment) for 24 hours after that notice is released without
    further action: record the takeover in the task and proceed. When the owner is an agent
    session on your own GitHub account, the wait is 6 hours; other contributors keep 24. Work that
@@ -122,7 +166,8 @@ documentation progress.
    48 hours pass after a request for changes with no response from the author (a push, reply or
    comment on the PR), any coordinator converts the PR to draft with a comment linking the
    request. The draft keeps its history and leaves review queues; the author, or whoever takes it
-   over under rule 3, marks it ready again with the fix.
+   over under rule 3, marks it ready again with the fix. A released PR is taken over, not
+   converted.
 
 Plain comments such as `active`, `blocked`, `available`, `awaiting review` and `changes requested`
 are sufficient; no custom labels or recurring heartbeat comments are required.
@@ -131,10 +176,11 @@ are sufficient; no custom labels or recurring heartbeat comments are required.
 
 Reviewing submitted PRs is the highest priority. Keep reviews moving alongside other work.
 
-When choosing work, give simplification and usability real priority alongside new mathematics:
-replacing repeated proof plumbing with a small lemma, finishing a migration and removing what it
-superseded, removing unused scaffolding, fixing recurring build or search problems, and making
-results easy to find, import and apply. Choose these from the friction met during ongoing work,
+When choosing work, give simplification and usability real priority alongside new mathematics,
+within the fleet's [improvement share](#improvement-share): replacing repeated proof plumbing with
+a small lemma, finishing a migration and removing what it superseded, removing unused
+scaffolding, fixing recurring build or search problems, and making results easy to find, import
+and apply. Choose these from the friction met during ongoing work,
 and carry each improvement through to the clients that benefit. In review, ask what the next
 person will no longer have to figure out; the answer should be visible in the code, examples or
 tooling.

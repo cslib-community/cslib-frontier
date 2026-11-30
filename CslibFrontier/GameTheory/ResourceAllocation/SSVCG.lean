@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -39,18 +40,21 @@ declared parameters `θ : ι → ℝ` (`θ_i > 0`), the mechanism chooses the un
 `d(θ)` maximizing `∑_i U(d_i; θ_i)` and charges each user `i` the Clarke-pivot Groves payment
 `t_i(θ) = h_i(θ_{-i}) - ∑_{j ≠ i} U(d_j(θ); θ_j)`.
 
-This module formalizes §21.4 of [Johari2007]:
+This module formalizes §21.4.2 of [Johari2007] (pp. 560–564):
 
-* **Lemma 21.11** (`SSVCGMechanism.isNashEquilibrium_iff`): `θ` is a Nash equilibrium iff for
-  every user `i`, `d(θ)` maximizes `U_i(x_i) + ∑_{j ≠ i} U(x_j; θ_j)` over feasible allocations.
-* **Corollary 21.12** (`SSVCGMechanism.exists_efficient_isNashEquilibrium`): every SSVCG mechanism
-  admits a socially optimal Nash equilibrium (price of stability `1`).
-* **Example 21.13** (`exists_bluff_isNashEquilibrium`): with finite marginal utility at `0`,
-  inefficient "bluff" Nash equilibria exist (demonstrated explicitly on two identical users with
-  `U(x) = log (1 + x)` and surrogate family `U(x; θ) = θ log (1 + x)`).
-* **Proposition 21.14** (`SSVCGMechanism.isSocialOptimum_of_isNashEquilibrium_of_infiniteSlope`):
-  when every user's marginal utility diverges to `+∞` as `x → 0⁺` (`HasInfiniteInitialSlope`),
-  *every* Nash equilibrium of an SSVCG mechanism is socially optimal (price of anarchy `1`).
+* **Assumption 2** (`IsSSVCGSurrogateFamily`, p. 561): single-parameter family of strictly concave
+  admissible surrogates whose marginal utilities cover `(0, ∞)` at every `d ≥ 0`.
+* **Lemma 21.11** (`SSVCGMechanism.isNashEquilibrium_iff`, p. 562): `θ` is a Nash equilibrium iff
+  for every user `i`, `d(θ)` maximizes `U_i(x_i) + ∑_{j ≠ i} U(x_j; θ_j)` over feasible allocations.
+* **Corollary 21.12** (`SSVCGMechanism.exists_efficient_isNashEquilibrium`, pp. 562–563): every
+  SSVCG mechanism admits a socially optimal Nash equilibrium (price of stability `1`).
+* **Example 21.13** (`exists_bluff_isNashEquilibrium`, pp. 563–564): with finite marginal utility at
+  `0`, inefficient "bluff" Nash equilibria exist (demonstrated explicitly on two identical users
+  with `U(x) = log (1 + x)` and surrogate family `U(x; θ) = θ log (1 + x)`).
+* **Proposition 21.14** (`SSVCGMechanism.isSocialOptimum_of_isNashEquilibrium_of_infiniteSlope`,
+  p. 564): when every user's marginal utility diverges to `+∞` as `x → 0⁺`
+  (`HasInfiniteInitialSlope`), *every* Nash equilibrium of an SSVCG mechanism is socially optimal
+  (price of anarchy `1`).
 
 `SSVCGMechanism` and its `clarkePivot`, `payment`, and `IsNashEquilibrium` operate directly on
 positive scalar bids `θ : ι → ℝ` and `sSup` over the continuous feasible simplex rather than
@@ -206,8 +210,9 @@ theorem allocation_eq_of_isSocialOptimum {M : SSVCGMechanism ι} (hC : 0 ≤ M.c
 
 theorem clarkePivot_update_self [DecidableEq ι] (θ : ι → ℝ) (i : ι) (t : ℝ) :
     M.clarkePivot (Function.update θ i t) i = M.clarkePivot θ i :=
-  congrArg sSup (image_congr fun _ _ => Finset.sum_congr rfl fun j hj => by
-    rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)])
+  congrArg sSup (image_congr fun x _ =>
+    Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+      (fun j r => M.surrogate r (x j)) θ t)
 
 /-- Clarke-pivot SSVCG payments are always nonnegative for admissible surrogate families. -/
 theorem payment_nonneg [DecidableEq ι] {M : SSVCGMechanism ι} (hC : 0 ≤ M.capacity)
@@ -242,10 +247,9 @@ private theorem hybridGame_welfare_eq (M : SSVCGMechanism ι) (U : ι → ℝ �
     (x : ι → ℝ) :
     (M.hybridGame U θ i).welfare x =
       U i (x i) + ∑ j ∈ Finset.univ.erase i, M.surrogate (θ j) (x j) := by
-  simp only [KellyGame.welfare, hybridGame, ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-    Function.update_self]
-  exact congrArg (U i (x i) + ·) (Finset.sum_congr rfl fun j hj => by
-    rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)])
+  simpa only [KellyGame.welfare, hybridGame] using
+    Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j (u : ℝ → ℝ) => u (x j))
+      (fun j => M.surrogate (θ j)) (U i)
 
 private theorem payoff_eq_hybridWelfare_sub_pivot (M : SSVCGMechanism ι) (U : ι → ℝ → ℝ)
     (θ : ι → ℝ) (i : ι) :

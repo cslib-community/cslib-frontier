@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Probability.Uniform
 
 /-!
-# Privacy of half-gates garbling
+# Per-instance reduction step for half-gates garbling
 
 The evaluator of a half-gates garbled circuit sees a `View`: the two ciphertexts of each AND gate,
 one label per input wire and the output decoding bits. Privacy in the simulation sense of
@@ -24,15 +24,16 @@ one label per input wire and the output decoding bits. Privacy in the simulation
 circuit and its output alone. The simulator `simulate` samples uniform input labels and a uniform
 table, and sets the decoding bits so that the evaluated output labels decode to the output.
 
-Security rests on *circular correlation robustness* of the hash `H` [ZahurRosulekEvans2015]: for
-a uniform offset `Δ = (R, true)`, the oracle `(a, t, b) ↦ H(a + Δ, t) + bΔ` must be
-indistinguishable from a random function by adversaries that never query both `(a, t, 0)` and
-`(a, t, 1)`. This is `Cslib.Crypto.Garbling.CCR` with a hash that reads the whole label and both
-offsets `CCR.offset R`: the oracle is `CCR.keyed H CCR.offset CCR.offset R` and the advantage is
+The reduction targets *circular correlation robustness* of the hash `H` [ZahurRosulekEvans2015]:
+for a uniform offset `Δ = (R, true)`, the oracle `(a, t, b) ↦ H(a + Δ, t) + bΔ` is compared
+against a random function for adversaries that never query both `(a, t, 0)` and `(a, t, 1)`. This
+is `Cslib.Crypto.Garbling.CCR` with a hash that reads the whole label and both offsets
+`CCR.offset R`: the oracle is `CCR.keyed H CCR.offset CCR.offset R` and the advantage is
 `CCR.advantage H CCR.offset CCR.offset`.
 
-The main theorem `advantage_realGame_simGame` states that the advantage of every distinguisher `D`
-between the real and the simulated view, for a circuit `C` and an input `x`, *equals* the advantage
+The per-instance concrete reduction identity `advantage_realGame_simGame` (a step, not an
+asymptotic privacy theorem) states that the advantage of every distinguisher `D` between the real
+and the simulated view, for a fixed circuit `C` and input `x`, *equals* the advantage
 `CCR.advantage H CCR.offset CCR.offset` of an explicit reduction `reduction C H tw x D`, provided
 the tweaks of distinct slots are distinct. The reduction knows `x`, so it knows the bit `v_w` every
 wire carries; it samples the input labels the evaluator holds and builds the table gate by gate in
@@ -45,9 +46,15 @@ slot is queried once (`isQueryBounded_reduction`), at its own tweak, so when dis
 distinct tweaks the reduction never queries both `(a, t, 0)` and `(a, t, 1)`
 (`isTweakUnique_reduction`).
 
-This is the single-instance form of simulation privacy: the circuit, the input and the
-distinguisher are fixed, and the simulator receives the whole circuit `C`, the side information
-`Φ(C)` of [ZahurRosulekEvans2015]. Running time is not tracked.
+This is a fixed-instance concrete reduction step, not the `prv.sim` theorem of
+[ZahurRosulekEvans2015]: the circuit, the input, the hash and the distinguisher are fixed, the
+simulator receives the whole circuit `C` (the side information `Φ(C)` of [ZahurRosulekEvans2015]),
+no hardness assumption is applied, and running time is not tracked. For the word-level reduction
+(which reuses `realGame_reduction` and `simGame_reduction`) and the asymptotic `prv.sim` theorem
+under `CircularCorrelationRobust`, see
+`CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Reduction` and
+`Cslib.Crypto.CircularCorrelationRobust.prvSim_halfGates` in
+`CslibFrontier.Crypto.Primitives.Garbling.HalfGates.PrvSim`.
 
 ## Main definitions
 
@@ -66,8 +73,11 @@ distinguisher are fixed, and the simulator receives the whole circuit `C`, the s
   the reduction.
 * `Cslib.Crypto.Garbling.HalfGates.map_oracleTable`: against a random function the reduction's
   table is uniform.
-* `Cslib.Crypto.Garbling.HalfGates.advantage_realGame_simGame`: privacy, as an equality with the
-  CCR advantage of the reduction.
+* `Cslib.Crypto.Garbling.HalfGates.advantage_realGame_simGame`: the per-instance concrete reduction
+  identity (a step, not an asymptotic privacy theorem; see
+  `Cslib.Crypto.CircularCorrelationRobust.prvSim_halfGates` in
+  `CslibFrontier.Crypto.Primitives.Garbling.HalfGates.PrvSim`), equating distinguishing advantage
+  with the CCR advantage of the reduction.
 
 ## References
 
@@ -214,18 +224,15 @@ theorem oracleTable_eq_iff (f : CCR.Query (K × Bool) T → K × Bool) (X : Fin 
     (ct : Slot C → K × Bool) :
     oracleTable C H tw x f X = ct ↔ (fun s => f (slotQuery C tw x (evalLabels C H tw ct X) s)) =
       fun s => ct s - slotKnown C H tw (evalLabels C H tw ct X) s := by
-  constructor
-  · rintro rfl
-    funext s
-    rw [evalLabels_oracleTable, oracleTable, entry, add_sub_cancel_left]
-  · intro hf
-    have hent : entry C H tw x f (evalLabels C H tw ct X) = ct :=
-      funext fun s => by rw [entry, congrFun hf s, add_sub_cancel]
-    have hL : oracleLabels C H tw x f X = evalLabels C H tw ct X :=
-      (isLocal_entry C H tw x f X).iterate_eq_of_isFixed 0 (by
-        rw [hent]
-        exact (isLocal_evalStep_const C H tw ct X).isFixed_iterate 0)
-    rw [oracleTable, hL, hent]
+  refine ⟨fun h => funext fun s => by
+    rw [← h, evalLabels_oracleTable, oracleTable, entry, add_sub_cancel_left], fun hf => ?_⟩
+  have hent : entry C H tw x f (evalLabels C H tw ct X) = ct :=
+    funext fun s => by rw [entry, congrFun hf s, add_sub_cancel]
+  have hL : oracleLabels C H tw x f X = evalLabels C H tw ct X :=
+    (isLocal_entry C H tw x f X).iterate_eq_of_isFixed 0 (by
+      rw [hent]
+      exact (isLocal_evalStep_const C H tw ct X).isFixed_iterate 0)
+  rw [oracleTable, hL, hent]
 
 end Oracle
 
@@ -268,9 +275,8 @@ theorem oracleTable_keyed (H : K × Bool → T → K × Bool) (tw : Slot C → T
   have hL : oracleLabels C H tw x (CCR.keyed H CCR.offset CCR.offset R)
       (fun i => Z i + bitOffset (CCR.offset R) (x i)) =
       activeLabel C (zeroLabels C H tw (CCR.offset R) Z) (CCR.offset R) x :=
-    (isLocal_entry C H tw x _ _).iterate_eq_of_isFixed 0 (by
-      rw [hent]
-      exact evalStep_activeLabel C hK H tw R Z x _ (zeroLabels_isFixed C H tw (CCR.offset R) Z))
+    (isLocal_entry C H tw x _ _).iterate_eq_of_isFixed 0
+      (hent ▸ evalStep_activeLabel C hK H tw R Z x _ (zeroLabels_isFixed C H tw (CCR.offset R) Z))
   rw [oracleTable, hL, hent]
 
 /-- The real view is the simulated view built from the evaluator's input labels and the
@@ -330,9 +336,7 @@ theorem run_tableRun (f : CCR.Query (K × Bool) T → K × Bool) (X : Fin n → 
   | succ k ih =>
     simp only [tableRun, gateStep, OracleComp.interpret_bind, ih, pure_bind,
       ProbOracleComp.interpret_tabulate, OracleComp.interpret_pure]
-    congr 1
-    funext s
-    by_cases h : (s.gate : ℕ) = k <;> simp [detRun, entry, h]
+    exact congrArg _ (funext fun s => by by_cases h : (s.gate : ℕ) = k <;> simp [detRun, entry, h])
 
 theorem detRun_eq (f : CCR.Query (K × Bool) T → K × Bool) (X : Fin n → K × Bool) :
     detRun C H tw x f X C.size = oracleTable C H tw x f X := by
@@ -532,7 +536,12 @@ theorem simGame_reduction (htw : Function.Injective tw) (D : View C K → ProbCo
   exact congrArg (PMF.bind _ ·)
     (funext fun X => by simp [← map_oracleTable C H tw x htw X, PMF.bind_map, Function.comp_def])
 
-/-- **Simulation privacy of half-gates garbling.** For every circuit `C`, input `x` and
+/-- **Per-instance concrete reduction identity for half-gates garbling**: a step, not the
+`prv.sim` theorem of [ZahurRosulekEvans2015], since the circuit `C`, input `x`, hash `H` and
+distinguisher `D` are fixed, no hardness assumption is applied, and running time is not tracked;
+for the asymptotic `prv.sim` security of half-gates garbling under `CircularCorrelationRobust`,
+see `Cslib.Crypto.CircularCorrelationRobust.prvSim_halfGates` in
+`CslibFrontier.Crypto.Primitives.Garbling.HalfGates.PrvSim`. For every circuit `C`, input `x` and
 distinguisher `D`, if distinct slots have distinct tweaks and every element of `K` is its own
 negative, the advantage of `D` between the real and the simulated view equals the circular
 correlation robustness advantage `CCR.advantage H CCR.offset CCR.offset` of the reduction. The

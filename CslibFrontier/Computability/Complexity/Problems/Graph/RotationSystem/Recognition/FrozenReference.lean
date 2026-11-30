@@ -74,8 +74,7 @@ private theorem centerBlocks_pairwise {I : FixedRotationInput} (hI : Valid I) :
   have hn := (referenceOrder_enumerates hI).1
   have ho : (referenceOrder I).Pairwise
       (fun x y => (referenceOrder I).idxOf x < (referenceOrder I).idxOf y) := by
-    apply List.pairwise_iff_getElem.mpr
-    intro i j hi hj hij
+    refine List.pairwise_iff_getElem.mpr fun i j hi hj hij => ?_
     simpa only [hn.idxOf_getElem i hi, hn.idxOf_getElem j hj] using hij
   exact (List.pairwise_append.mp ho).1
 
@@ -94,8 +93,7 @@ private theorem centerBlocks_separated {I : FixedRotationInput} (hI : Valid I) {
     (hx : x ∈ centerBlock I u) (hy : y ∈ centerBlock I v) :
     (referenceOrder I).idxOf x < (referenceOrder I).idxOf y := by
   have hp := (List.pairwise_flatMap.mp (centerBlocks_pairwise hI)).2
-  have h := List.pairwise_iff_getElem.mp hp u v (by simpa using hu)
-    (by simpa using hv) huv
+  have h := hp.rel_getElem_of_lt (by simpa using hu) (by simpa using hv) huv
   simp only [List.getElem_range] at h
   exact h x hx y hy
 
@@ -616,8 +614,8 @@ private theorem same_center_contacts {I : FixedRotationInput} (hI : Valid I)
     rw [← hzero', zero_smul] at hvec
     exact hzero ((smul_eq_zero.mp hvec).resolve_right hva)
   have harg := congrArg Complex.arg hvec
-  simp only [Complex.real_smul, Complex.arg_real_mul _ hσpos,
-    Complex.arg_real_mul _ hτpos] at harg
+  simp only [Complex.real_smul, Complex.arg_ofReal_mul hσpos _,
+    Complex.arg_ofReal_mul hτpos _] at harg
   obtain ⟨word, hw, ham⟩ := fixed_end_word hI a ha
   have hbm : b.index ∈ word :=
     ((hI.2.2.2 a.vertex word hw).2 b.index).mpr (by simpa only [hv] using index_mem_fiber b)

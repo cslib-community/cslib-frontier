@@ -22,17 +22,17 @@ public meta import Lean.Elab.Tactic.ElabTerm
 propositions, the *atoms*, from an LRAT certificate `cert : Array LRAT.IntAction`: one generated
 at elaboration time by the CDCL solver, or one supplied as `lrat_tauto using cert`. The kernel
 checks the certificate; the proof uses no native evaluation, and its axioms are those of
-`Cslib.Logic.PL.Proposition.eval_prop_of_checkLRAT`.
+`Cslib.Logic.PL.Proposition.eval_prop_of_checkLRATRat`.
 
 The tactic reads the goal `P` as a proposition `A : Proposition (Fin n)` and a valuation
 `v : Fin n → Prop` of its atoms, with `A.eval v ↔ P`. It then applies
-`Cslib.Logic.PL.Proposition.eval_prop_of_checkLRAT` to `A` and `v`. Its hypothesis, that
-`Cslib.Logic.PL.CNF.checkLRAT` accepts `cert` on `(imp A falsum).plaistedGreenbaumNumberedCNF`,
+`Cslib.Logic.PL.Proposition.eval_prop_of_checkLRATRat` to `A` and `v`. Its hypothesis, that
+`Cslib.Logic.PL.CNF.checkLRATRat` accepts `cert` on `(imp A falsum).plaistedGreenbaumNumberedCNF`,
 is proved by `decide` for the checker built for kernel reduction,
 `Cslib.Logic.PL.CNF.checkLRATKernel`, and rewritten with
-`Cslib.Logic.PL.CNF.checkLRATKernel_eq_checkLRAT`. So the kernel runs that checker, and only that
-run is trusted; where the certificate came from does not matter. The goals proved are the
-classical tautologies, since `eval_prop_of_checkLRAT` decides each atom classically. Without
+`Cslib.Logic.PL.CNF.checkLRATKernel_eq_checkLRATRat`. So the kernel runs that checker, and only
+that run is trusted; where the certificate came from does not matter. The goals proved are the
+classical tautologies, since `eval_prop_of_checkLRATRat` decides each atom classically. Without
 `using`, `P` is `P₁ → ⋯ → Pₖ → G` for the goal `G` and the premises `Pᵢ` that the tactic finds
 in the context or is given as `lrat_tauto [t₁, …, tₙ]` (see "Hypotheses and leaves"); the trusted
 step is the same, on a larger formula.
@@ -137,7 +137,7 @@ trimmed to the steps that the empty clause depends on, without the deletions
 (`Cslib.Logic.PL.CNF.trimCert`), and the clauses it adds are renumbered `n + 1, n + 2, …` after
 the `n` clauses of the formula (`Cslib.Logic.PL.CNF.renumberCert`), which keeps the kernel
 checker's trie shallow. Both are proved to preserve acceptance
-(`Cslib.Logic.PL.CNF.checkLRAT_renumberCert_trimCert`), so the result is not checked before the
+(`Cslib.Logic.PL.CNF.checkLRUP_renumberCert_trimCert`), so the result is not checked before the
 kernel checks it.
 `set_option trace.lrat_tauto true` reports the sizes of the formula and of the certificate and
 the times taken.
@@ -148,8 +148,9 @@ must meet this contract on each formula `φ` it is given:
 
 * a result `.sat σ` has `σ` satisfying `φ`, since the error shows `σ` on the atoms as the
   assignment under which the goal is false;
-* a result `.unsat cert` has `Cslib.Logic.PL.CNF.checkLRAT φ cert = true`: `cert` reaches an
-  empty-clause step through RUP additions and deletions, since that checker rejects RAT additions.
+* a result `.unsat cert` has `Cslib.Logic.PL.CNF.checkLRUP φ cert = true`: `cert` reaches an
+  empty-clause step through RUP additions and deletions, since `trimCert` and `renumberCert` are
+  proved for the RUP-only checker `checkLRUP`.
 
 The CDCL solver meets it (`Cslib.Algorithms.Lean.CDCL.solveCompact_sat`,
 `Cslib.Algorithms.Lean.CDCL.solveCompact_unsat`), and so does the DPLL solver
@@ -584,7 +585,7 @@ private def arrayLit (ty : Expr) (xs : List Expr) : Expr :=
 for a formula. It is the CDCL solver `Cslib.Algorithms.Lean.CDCL.solveCompact`, run in the
 elaborator. It is not trusted, since the kernel checks the certificate it returns. A replacement,
 such as `Cslib.Algorithms.Lean.DPLL.solve`, must return on `φ` either `.sat σ` with `φ.eval σ`
-true, or `.unsat cert` with `CNF.checkLRAT φ cert` true (RUP additions and deletions only); the
+true, or `.unsat cert` with `CNF.checkLRUP φ cert` true (RUP additions and deletions only); the
 module docstring states this contract. -/
 private def generateCert (φ : CNF ℕ) : Cslib.Algorithms.Lean.DPLL.Result :=
   Cslib.Algorithms.Lean.CDCL.solveCompact φ
@@ -617,7 +618,7 @@ private def certToExpr (cert : Array LRAT.IntAction) : Expr :=
 /-- The certificate for the numbered Plaisted–Greenbaum transformation `φ` of a negated formula,
 from the generator (`generateCert`), trimmed and renumbered; or, if `φ` is satisfiable, the
 assignment the generator found. The trimmed certificate is accepted whenever the generator's is
-(`Cslib.Logic.PL.CNF.checkLRAT_renumberCert_trimCert`), so it is not checked here. -/
+(`Cslib.Logic.PL.CNF.checkLRUP_renumberCert_trimCert`), so it is not checked here. -/
 private def certFor (φ : CNF ℕ) : MetaM (Except (ℕ → Bool) (Array LRAT.IntAction)) := do
   let start ← IO.monoMsNow
   match ← IO.lazyPure fun _ => generateCert φ with
@@ -720,10 +721,10 @@ private def closeGoal (g : MVarId) (cert : Option Expr) (hyps : Bool) (terms : A
     catch ex => throwError (← explainRejection checkE cert ex)
   trace[lrat_tauto] "the kernel checked the certificate in {(← IO.monoMsNow) - start} ms"
   let v := valuation atoms
-  -- `checkLRATKernel φ cert = true`, rewritten to `checkLRAT φ cert = true`
-  let hcheck ← mkEqTrans (← mkEqSymm (← mkAppM ``CNF.checkLRATKernel_eq_checkLRAT #[φE, cert]))
-    hcheck
-  let hA ← mkAppM ``Proposition.eval_prop_of_checkLRAT #[hcheck, v]
+  -- `checkLRATKernel φ cert = true`, rewritten to `checkLRATRat φ cert = true`
+  let hcheck ← mkEqTrans
+    (← mkEqSymm (← mkAppM ``CNF.checkLRATKernel_eq_checkLRATRat #[φE, cert])) hcheck
+  let hA ← mkAppM ``Proposition.eval_prop_of_checkLRATRat #[hcheck, v]
   let (_, p, hiff) ← s.iffGoal
   -- `hiff : X ↔ P`, where `X` is `A.eval v` up to unfolding `eval` and the valuation, and `P` is
   -- `P₁ → ⋯ → Pₖ → G` for the premises `Pᵢ`.

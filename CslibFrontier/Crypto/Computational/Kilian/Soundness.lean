@@ -465,8 +465,7 @@ theorem succProbability_kilianSoundnessGame_le (L : Set α) (P : KilianProver α
           ∀ j b, kilianOpens V s r j b = true → b = π j} ≤
           (kilianRun V P n s).toOuterMeasure (Prod.fst ⁻¹'
             {ρs | ∀ ρ ∈ ρs, V.accepts s.2.stmt (kilianProof V s.2.stmt π) ρ = true}) := by
-        rw [← PMF.toOuterMeasure_apply_inter_support]
-        refine MeasureTheory.measure_mono fun r ⟨⟨hwin, hcons⟩, hr⟩ => ?_
+        refine PMF.toOuterMeasure_mono _ fun r ⟨⟨hwin, hcons⟩, hr⟩ => ?_
         simp only [kilianWins, Bool.and_eq_true] at hwin
         intro ρ hρ
         refine accepts_kilianProof hwin.2 (fun o ho => ?_) hρ
@@ -525,9 +524,6 @@ theorem computableInPolyTime_kilianOpenings (hV : V.PolyTime enc) :
       (hρs.prod hresponse))
     ((ComputableInPolyTime.zip encNat encKilianOpening).comp (hqueries.prod hanswers))
 
--- Keeping `ComputableInPolyTime` folded stops the final `exact` from checking defeq by unfolding
--- it and evaluating the conflict search under the grouped output encoding.
-attribute [local irreducible] ComputableInPolyTime in
 private theorem computableInPolyTime_kilianBindingOutput (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime
