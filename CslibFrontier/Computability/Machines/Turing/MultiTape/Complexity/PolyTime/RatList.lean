@@ -20,6 +20,7 @@ public import Mathlib.Algebra.Polynomial.Roots
 
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
+import CslibFrontier.Computability.Complexity.Reduction.CountingTuring
 import CslibFrontier.Computability.Complexity.Reduction.Turing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
@@ -30,8 +31,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RatSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
@@ -116,54 +119,19 @@ open Cslib Cslib.Complexity
 
 section Multinomial
 
-/-- Sum of a list of unary natural numbers in unary. -/
-@[fun_prop]
-theorem unary_list_sum :
-    ComputableInPolyTime (fun l : List ℕ ↦ l.sum) (encList encUnary) encUnary := by
-  have hq := fst (encPair (encList encUnary) encUnary) encUnary
-  have h := foldlWith_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
-    (encB := encUnary) (par := fun l : List ℕ ↦ l) (list := fun l ↦ l)
-    (init := fun _ ↦ 0) (step := fun _ s a ↦ s + a)
-    id' id' (const 0) (unary_add.comp (hq.snd'.prod (snd _ _)))
-    (growth := fun l ↦ (encList encUnary l).length) .self
-    (fun l s a ha ↦ by
-      have hmem := SizedListEncoding.length_elem_le (encA := encUnary)
-        (encL := encList encUnary) l a ha
-      simp only [encUnary_apply, List.length_replicate] at hmem ⊢
-      omega)
-  simpa only [← List.sum_eq_foldl] using h
-
 /-- Sum of a computed list of unary naturals. -/
 @[fun_prop]
 theorem unary_list_sum' {α : Type} {encIn : α ↪ List Bool} {f : α → List ℕ}
     (hf : ComputableInPolyTime f encIn (encList encUnary)) :
     ComputableInPolyTime (fun x ↦ (f x).sum) encIn encUnary :=
-  unary_list_sum.comp hf
-
-/-- Product of a list of binary natural numbers in binary. -/
-@[fun_prop]
-theorem binary_list_prod :
-    ComputableInPolyTime (fun l : List ℕ ↦ l.prod) (encList encNat) encNat := by
-  have hq := fst (encPair (encList encNat) encNat) encNat
-  have h := foldlWith_of_bounded_growth (encA := encNat) (encL := encList encNat)
-    (encB := encNat) (par := fun l : List ℕ ↦ l) (list := fun l ↦ l)
-    (init := fun _ ↦ 1) (step := fun _ s a ↦ s * a)
-    id' id' (const 1) (binary_mul' hq.snd' (snd _ _))
-    (growth := fun l ↦ (encList encNat l).length) .self
-    (fun l s a ha ↦ by
-      have hmem := SizedListEncoding.length_elem_le (encA := encNat)
-        (encL := encList encNat) l a ha
-      have hmul := Nat.size_mul_le s a
-      simp only [encNat_apply, Nat.size_eq_bits_len] at hmem hmul ⊢
-      omega)
-  simpa only [← List.prod_eq_foldl] using h
+  unary_sum.comp hf
 
 /-- Product of a computed list of binary naturals. -/
 @[fun_prop]
 theorem binary_list_prod' {α : Type} {encIn : α ↪ List Bool} {f : α → List ℕ}
     (hf : ComputableInPolyTime f encIn (encList encNat)) :
     ComputableInPolyTime (fun x ↦ (f x).prod) encIn encNat :=
-  binary_list_prod.comp hf
+  binary_prod.comp hf
 
 private theorem prod_factorial_mul_multinomial (l : List ℕ) :
     (l.map Nat.factorial).prod * l.multinomial = l.sum.factorial := by
@@ -203,9 +171,9 @@ theorem binary_multinomial :
       (fun l : List ℕ ↦ l.sum.factorial / (l.map Nat.factorial).prod)
       (encList encUnary) encNat := by
     have hnum : ComputableInPolyTime (fun l : List ℕ ↦ l.sum.factorial)
-        (encList encUnary) encNat := binary_factorial.comp unary_list_sum
+        (encList encUnary) encNat := binary_factorial.comp unary_sum
     have hden : ComputableInPolyTime (fun l : List ℕ ↦ (l.map Nat.factorial).prod)
-        (encList encUnary) encNat := binary_list_prod.comp hmap
+        (encList encUnary) encNat := binary_prod.comp hmap
     fun_prop
   exact hdiv.of_enc_eq fun l ↦ congrArg encNat (list_multinomial_eq_div l)
 
@@ -245,67 +213,11 @@ theorem rat_list_prod' {α : Type} {encIn : α ↪ List Bool} {f : α → List �
     ComputableInPolyTime (fun x ↦ (f x).prod) encIn encRat :=
   rat_list_prod.comp hf
 
-private theorem size_le_of_le_two_pow {a m : ℕ} (ha : a ≤ 2 ^ m) : a.size ≤ m + 1 := by
-  refine Nat.size_le.mpr ?_
-  have := Nat.two_pow_pos m
-  rw [Nat.pow_succ]
-  omega
-
-/-- Sum of a list of rational numbers in polynomial time. -/
+/-- Sum of a list of rational numbers in polynomial time (re-exported from `RatSum`). -/
 @[fun_prop]
 theorem rat_list_sum :
-    ComputableInPolyTime (fun l : List ℚ ↦ l.sum) (encList encRat) encRat := by
-  have hspec := foldl_spec (encIn := encList encRat) (encA := encRat) (encB := encRat)
-    (encL := encList encRat) (list := fun l : List ℚ ↦ l) (init := fun _ ↦ (0 : ℚ))
-    (step := (· + ·)) id' (const 0) rat_add
-    (fun l consumed s ↦
-      s.den ≤ 2 ^ (consumed.length * (encList encRat l).length) ∧
-        s.num.natAbs ≤ consumed.length * 2 ^ (consumed.length * (encList encRat l).length))
-    (fun _ ↦ by simp)
-    (fun l consumed s q hpre ⟨hsden, hsnum⟩ ↦ by
-      let L := (encList encRat l).length
-      have hqmem : q ∈ l := hpre.subset (by simp)
-      have hqL : (encRat q).length ≤ L :=
-        SizedListEncoding.length_elem_le (encA := encRat) (encL := encList encRat) l q hqmem
-      have hqden : q.den ≤ 2 ^ L :=
-        (den_lt_two_pow_length_encRat q).le.trans (Nat.pow_le_pow_right (by omega) hqL)
-      have hqnum : q.num.natAbs ≤ 2 ^ L :=
-        (natAbs_num_lt_two_pow_length_encRat q).le.trans (Nat.pow_le_pow_right (by omega) hqL)
-      have hpow : 2 ^ ((consumed ++ [q]).length * L) =
-          2 ^ (consumed.length * L) * 2 ^ L := by
-        simp only [List.length_append, List.length_singleton, Nat.add_mul, Nat.one_mul, pow_add]
-      refine ⟨?_, ?_⟩
-      · rw [hpow]
-        exact (Rat.den_add_le s q).trans (Nat.mul_le_mul hsden hqden)
-      · rw [hpow, List.length_append, List.length_singleton]
-        calc (s + q).num.natAbs
-            ≤ s.num.natAbs * q.den + q.num.natAbs * s.den := Rat.natAbs_num_add_le s q
-          _ ≤ (consumed.length * 2 ^ (consumed.length * L)) * 2 ^ L +
-                2 ^ L * 2 ^ (consumed.length * L) :=
-              Nat.add_le_add (Nat.mul_le_mul hsnum hqden) (Nat.mul_le_mul hqnum hsden)
-          _ = (consumed.length + 1) * (2 ^ (consumed.length * L) * 2 ^ L) := by ring)
-    (size := fun l ↦
-      3 * ((encList encRat l).length * (encList encRat l).length) +
-        2 * (encList encRat l).length + 6)
-    (PolyBounded.of_forall_le 6 2 fun l ↦ by nlinarith)
-    (fun l consumed s hpre ⟨hsden, hsnum⟩ ↦ by
-      let L := (encList encRat l).length
-      have hkL : consumed.length ≤ L :=
-        hpre.length_le.trans
-          (SizedListEncoding.length_le (encA := encRat) (encL := encList encRat) l)
-      have hden_le : s.den ≤ 2 ^ (L * L) :=
-        hsden.trans (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_right L hkL))
-      have hnum_le : s.num.natAbs ≤ 2 ^ (L + L * L) := by
-        rw [pow_add]
-        exact hsnum.trans <| Nat.mul_le_mul
-          (hkL.trans Nat.lt_two_pow_self.le)
-          (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_right L hkL))
-      have hsd := size_le_of_le_two_pow hden_le
-      have hsn := size_le_of_le_two_pow hnum_le
-      rw [length_encRat]
-      change 2 * s.num.natAbs.size + s.den.size + 3 ≤ 3 * (L * L) + 2 * L + 6
-      omega)
-  simpa only [← List.sum_eq_foldl] using hspec.1
+    ComputableInPolyTime (fun l : List ℚ ↦ l.sum) (encList encRat) encRat :=
+  rat_listSum
 
 /-- Sum of a computed list of rational numbers. -/
 @[fun_prop]
@@ -574,8 +486,11 @@ private theorem lagrangeBasisNumCoeffs_spec :
           List.prod_singleton, mul_comm])
     (size := fun par ↦
       let L := (encPair encUnary encUnary par).length
-      (L + 1) * (2 * (2 * ((L + 1) * L + 1) + 4) + 1))
-    (PolyBounded.of_forall_le 40 3 fun par ↦ by dsimp only; ring_nf; nlinarith)
+      (L + 1) * (2 * (2 * (L * (L + 1)) + 6) + 1))
+    ((PolyBounded.self.add (.const 1)).mul
+      ((((PolyBounded.const 2).mul
+        (((PolyBounded.const 2).mul (PolyBounded.self.mul (PolyBounded.self.add (.const 1)))).add
+          (.const 6))).add (.const 1))))
     (fun par consumed p hpre ⟨hlen, hmem, _⟩ ↦ by
       let L := (encPair encUnary encUnary par).length
       have hdL : par.1 ≤ L := by
@@ -585,22 +500,15 @@ private theorem lagrangeBasisNumCoeffs_spec :
       have hclen : consumed.length ≤ par.1 :=
         hpre.length_le.trans ((List.length_filter_le _ _).trans (by simp))
       have hplen : p.length ≤ L + 1 := by omega
-      have helem : ∀ q ∈ p, (encRat q).length ≤ 2 * ((L + 1) * L + 1) + 4 := by
+      have helem : ∀ q ∈ p, (encRat q).length ≤ 2 * (L * (L + 1)) + 6 := by
         intro q hq
         obtain ⟨hqden, hqnum⟩ := hmem q hq
-        have hpow_le : q.num.natAbs ≤ 2 ^ ((L + 1) * L) := by
-          calc q.num.natAbs
-              ≤ (par.1 + 1) ^ consumed.length := hqnum
-            _ ≤ (L + 1) ^ L :=
-                (Nat.pow_le_pow_left (Nat.add_le_add_right hdL 1) _).trans
-                  (Nat.pow_le_pow_right (by omega) (hclen.trans hdL))
-            _ ≤ (2 ^ (L + 1)) ^ L :=
-                Nat.pow_le_pow_left Nat.lt_two_pow_self.le L
-            _ = 2 ^ ((L + 1) * L) := (pow_mul 2 (L + 1) L).symm
-        have hnsize := size_le_of_le_two_pow hpow_le
-        rw [length_encRat, hqden]
-        have hs1 : (1 : ℕ).size = 1 := by decide
-        rw [hs1]
+        have hsz : ((par.1 + 1) ^ consumed.length).size ≤ L * (L + 1) + 1 :=
+          (Nat.size_pow_le _ _).trans <| Nat.add_le_add_right
+            (Nat.mul_le_mul (hclen.trans hdL)
+              ((Nat.size_le_self _).trans (Nat.add_le_add_right hdL 1))) 1
+        have hden1 : (1 : ℕ).size = 1 := by decide
+        have hlenq := length_encRat_le q hqnum (by omega : q.den ≤ 1)
         omega
       exact (length_encList_le encRat p helem).trans
         (Nat.mul_le_mul_right _ hplen))
@@ -849,10 +757,6 @@ private theorem computableInPolyTime_frameRat :
     (f := fun p : ℚ × List Bool ↦ frame (encRat p.1) ++ p.2) fun _ ↦ rfl).comp
     (id'.prod (const [])) |>.of_enc_eq fun q ↦ by simp
 
-private theorem computableInPolyTime_unframe :
-    ComputableInPolyTime unframe encBits encBits :=
-  (fst encBits encBits).comp (Decoder.bits.pair Decoder.bits).computableInPolyTime
-
 /-- If `g : β → ℚ` is computable in polynomial time and `encB` admits a total polynomial-time
 decoder, then `ratBitGraph encB g` lies in `P`. -/
 theorem ratBitGraph_mem_P {encB : β ↪ List Bool} {g : β → ℚ} (D : Decoder encB)
@@ -908,19 +812,6 @@ private def batchRatBitWords (encB : β ↪ List Bool) (qs : List β) (K : ℕ) 
 private def decodeRatBatch (count K : ℕ) (bits : List Bool) : List ℚ :=
   (List.range count).map fun j ↦ decodeRat (unframe ((bits.drop (j * K)).take K))
 
-private theorem drop_take_flatMap_eq {δ ε : Type*} (l : List δ) (f : δ → List ε) (K : ℕ)
-    (hlen : ∀ x ∈ l, (f x).length = K) {j : ℕ} (hj : j < l.length) :
-    ((l.flatMap f).drop (j * K)).take K = f l[j] := by
-  induction l generalizing j with
-  | nil => simp at hj
-  | cons a l ih =>
-    cases j with
-    | zero => simpa using List.take_left' (hlen a (List.mem_cons_self ..))
-    | succ j =>
-      rw [List.flatMap_cons, show (j + 1) * K = K + j * K by ring, ← List.drop_drop,
-        List.drop_left' (hlen a (List.mem_cons_self ..)), List.getElem_cons_succ]
-      exact ih (fun x hx ↦ hlen x (List.mem_cons_of_mem _ hx)) (Nat.lt_of_succ_lt_succ hj)
-
 private theorem map_range_getD_eq_append (u : List Bool) {K : ℕ} (hu : u.length ≤ K) :
     ((List.range K).map fun i ↦ u.getD i false) = u ++ List.replicate (K - u.length) false := by
   refine List.ext_getElem (by simp; omega) fun i hi1 hi2 ↦ ?_
@@ -966,7 +857,7 @@ theorem polyTimeOracleProgram_of_batchRat
       (snd _ _).comp ((fst _ _).comp (fst _ _))
     exact mapWithInput (by fun_prop) <|
       computableInPolyTime_decodeRat.comp <|
-        computableInPolyTime_unframe.comp <|
+        ComputableInPolyTime.unframe.comp <|
           bitsTakeWithInput
             (bitsDropWithInput ((snd _ _).comp (fst _ _))
               (unary_mul.comp ((snd _ _).prod hk))) hk
@@ -1008,7 +899,7 @@ theorem polyTimeOracleProgram_of_batchRat
       refine List.ext_getElem (by simp [decodeRatBatch]) fun j hj1 hj2 ↦ ?_
       have hj : j < (queries a).length := by simpa [decodeRatBatch] using hj1
       simp only [decodeRatBatch, List.getElem_map, List.getElem_range]
-      rw [drop_take_flatMap_eq (queries a)
+      rw [Cslib.Complexity.drop_take_flatMap_eq (queries a)
         (fun b ↦ (List.range (bound a)).map fun i ↦ (frame (encRat (g b))).getD i false)
         (bound a) (fun _ _ ↦ by simp) hj]
       rw [map_range_getD_eq_append _ (hsize a _ (List.getElem_mem hj)),
@@ -1032,22 +923,20 @@ theorem computableInPolyTimeWithOracle_of_batchRat
       hsize hspec).exists_computableInPolyTimeWithOracle (answersRatBits_ratBitGraph encB g)
   exact hf
 
-/-- When the rational oracle `g : β → ℚ` is itself computable in polynomial time and `encB` admits
-a total polynomial-time decoder, any batch rational oracle reduction collapses to plain
-`ComputableInPolyTime`. -/
+/-- When the rational oracle `g : β → ℚ` is itself computable in polynomial time, any batch
+rational oracle reduction collapses directly to plain `ComputableInPolyTime` without needing an
+answer-length bound or input decoder. -/
 theorem computableInPolyTime_of_batchRat
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
-    (D : Decoder encB) {f : α → γ} {g : β → ℚ}
+    {f : α → γ} {g : β → ℚ}
     (hg : ComputableInPolyTime g encB encRat)
-    (queries : α → List β) (bound : α → ℕ) (combine : α × List ℚ → γ)
+    (queries : α → List β) (combine : α × List ℚ → γ)
     (hqueries : ComputableInPolyTime queries encA (encList encB))
-    (hbound : ComputableInPolyTime bound encA encUnary)
     (hcombine : ComputableInPolyTime combine (encWithRatList encA) encC)
-    (hsize : ∀ a, ∀ b ∈ queries a, (frame (encRat (g b))).length ≤ bound a)
     (hspec : ∀ a, combine (a, (queries a).map g) = f a) :
     ComputableInPolyTime f encA encC :=
-  (computableInPolyTimeWithOracle_of_batchRat queries bound combine hqueries hbound hcombine
-    hsize hspec).computableInPolyTime (ratBitGraph_mem_P D hg)
+  (hcombine.comp (id'.prod ((ComputableInPolyTime.map hg).comp hqueries))).of_enc_eq
+    fun a ↦ congrArg encC (hspec a).symm
 
 end RatOracle
 

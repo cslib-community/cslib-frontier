@@ -435,5 +435,19 @@ theorem binary_modInv' {α : Type} {input : α ↪ List Bool} {left right : α �
     ComputableInPolyTime (fun a => BinaryGcd.modInv (left a) (right a)) input encNat :=
   binary_modInv.comp (hleft.prod hright)
 
+/-- Least common multiple `Nat.lcm` of binary naturals, computed as `a * b / Nat.gcd a b`. -/
+@[fun_prop, program_certificate]
+theorem binary_lcm :
+    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.lcm p.1 p.2) (encPair encNat encNat) encNat :=
+  binary_div' (binary_mul' (fst _ _) (snd _ _)) (binary_gcd' (fst _ _) (snd _ _))
+
+/-- Least common multiple of computed binary naturals. -/
+@[fun_prop, program_certificate]
+theorem binary_lcm' {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
+    (hleft : ComputableInPolyTime left input encNat)
+    (hright : ComputableInPolyTime right input encNat) :
+    ComputableInPolyTime (fun a => Nat.lcm (left a) (right a)) input encNat :=
+  binary_lcm.comp (hleft.prod hright)
+
 end Turing.MultiTapeTM.ComputableInPolyTime
 

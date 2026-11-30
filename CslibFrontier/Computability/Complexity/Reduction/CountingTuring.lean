@@ -165,7 +165,8 @@ private theorem computableInPolyTime_decodeNatBatch :
         (ComputableInPolyTime.bitsDropWithInput
           (ComputableInPolyTime.fst _ _).snd' hstart) hk
 
-private theorem drop_take_flatMap_eq {γ δ : Type*} (l : List γ) (f : γ → List δ) (K : ℕ)
+/-- Extracting the `j`-th fixed-width chunk of length `K` from a flat-mapped list. -/
+theorem drop_take_flatMap_eq {γ δ : Type*} (l : List γ) (f : γ → List δ) (K : ℕ)
     (hlen : ∀ x ∈ l, (f x).length = K) {j : ℕ} (hj : j < l.length) :
     ((l.flatMap f).drop (j * K)).take K = f l[j] := by
   induction l generalizing j with

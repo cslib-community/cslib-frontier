@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
 /-!
 # Products of lists of binary naturals
@@ -47,5 +49,19 @@ theorem binary_prod : ComputableInPolyTime List.prod (encList encNat) encNat := 
       have := Nat.size_mul_le s a
       lia)
   simpa only [← List.prod_eq_foldl] using h
+
+/-- The sum of a list of unary naturals in unary, by a left fold of unary additions. -/
+@[fun_prop]
+theorem unary_sum : ComputableInPolyTime List.sum (encList encUnary) encUnary := by
+  have h := foldl' (encA := encUnary) (encL := encList encUnary) (encB := encUnary)
+    (list := fun l : List ℕ => l) (init := fun _ => 0) (step := (· + ·))
+    id' (const 0) unary_add (B := fun l => (encList encUnary l).length) .self
+    (fun l i _ => by
+      have hlen := sum_length_le_length_encList encUnary (l.take i)
+      have hsub := length_encList_sublist encUnary (List.take_sublist i l)
+      simp only [encUnary_apply, List.length_replicate, List.map_id_fun', id_eq,
+        List.sum_eq_foldl] at hlen ⊢
+      omega)
+  simpa only [← List.sum_eq_foldl] using h
 
 end Turing.MultiTapeTM.ComputableInPolyTime

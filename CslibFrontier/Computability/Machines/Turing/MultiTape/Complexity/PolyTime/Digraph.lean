@@ -7,14 +7,20 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Relation.RelatesInSteps
 public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
+import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 import Mathlib.Algebra.Ring.Basic
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Nat.Log
@@ -28,39 +34,38 @@ import Mathlib.Tactic.Ring
 
 Reusable polynomial-time combinators for `Cslib.Complexity.DigraphInstance` (`encDigraph`),
 raw bit-string Boolean matrix algebra and repeated squaring, transitive reachability,
-Bellman–Ford shortest-path distance vectors, list GCD/LCM/sum/product, and unary prime
+unweighted Bellman–Ford relaxation with sentinel `n + 1`, list GCD/LCM, and unary prime
 enumeration under `Turing.MultiTapeTM.ComputableInPolyTime`.
 
 ## Main definitions
 
-* `Cslib.Complexity.PolyTime.Digraph.WalkLen`: fixed-length directed walks.
 * `Cslib.Complexity.PolyTime.Digraph.boolMatGet`, `boolMatId`, `boolMatOr`,
   `boolMatMul`, `matPowStep`, `boolMatPow`: raw bit-string Boolean matrix algebra and
   repeated squaring.
 * `Cslib.Complexity.PolyTime.Digraph.reachStep`, `reachMat`, `reachMatPos`:
   reflexive-transitive and transitive reachability matrices.
-* `Cslib.Complexity.PolyTime.Digraph.bfStep`, `distVec`: Bellman–Ford
-  shortest-path distance vector.
-* `Cslib.Complexity.PolyTime.Digraph.listGcd`, `listLcm`, `listSumUnary`,
-  `listProd`, `isPrimeBool`, `firstNPrimes`: polynomial-time list arithmetic and prime
-  enumeration.
+* `Cslib.Complexity.PolyTime.Digraph.bfStep`, `distVec`: unweighted Bellman–Ford
+  relaxation with sentinel `n + 1` (runtime certificate; no shortest-path semantic theorem
+  is claimed here).
+* `Cslib.Complexity.PolyTime.Digraph.listGcd`, `listLcm`, `isPrimeBool`, `firstNPrimes`:
+  polynomial-time list GCD/LCM and prime enumeration.
 
 ## Main results
 
 * `computableInPolyTime_encDigraph_n`, `computableInPolyTime_encDigraph_matrix`,
   `computableInPolyTime_encDigraph_mk`: polynomial-time accessors and constructors for
   `Cslib.Complexity.encDigraph`.
-* `boolMatGet_boolMatPow`, `computableInPolyTime_boolMatPow`: correctness and polynomial-time
-  computability of Boolean matrix repeated squaring.
+* `boolMatGet_boolMatPow`, `computableInPolyTime_boolMatPow`: exact-length walk correctness
+  (via `Relation.RelatesInSteps`) and polynomial-time computability of Boolean matrix repeated
+  squaring.
 * `boolMatGet_reachMat`, `boolMatGet_reachMatPos`, `computableInPolyTime_reachMat`,
-  `computableInPolyTime_reachMatPos`: correctness and polynomial-time computability of
-  directed reachability.
-* `computableInPolyTime_distVec`: polynomial-time computability of Bellman–Ford.
-* `computableInPolyTime_binary_lcm`, `computableInPolyTime_listGcd`,
-  `computableInPolyTime_listLcm`, `computableInPolyTime_listSumUnary`,
-  `computableInPolyTime_listProd`, `isPrimeBool_eq_true_iff`,
-  `computableInPolyTime_isPrimeBool`, `firstNPrimes_spec`,
-  `computableInPolyTime_firstNPrimes`: polynomial-time list arithmetic and prime generation.
+  `computableInPolyTime_reachMatPos`: correctness (via `Relation.RelatesWithinSteps`) and
+  polynomial-time computability of directed reachability.
+* `computableInPolyTime_distVec`: polynomial-time computability of the unweighted Bellman–Ford
+  relaxation with sentinel `n + 1`.
+* `computableInPolyTime_listGcd`, `computableInPolyTime_listLcm`,
+  `isPrimeBool_eq_true_iff`, `computableInPolyTime_isPrimeBool`, `firstNPrimes_spec`,
+  `computableInPolyTime_firstNPrimes`: polynomial-time list GCD/LCM and prime generation.
 -/
 
 public section
@@ -69,66 +74,7 @@ namespace Cslib.Complexity.PolyTime.Digraph
 
 open Cslib.Complexity Turing.MultiTapeTM ComputableInPolyTime
 
-/-! ### Fixed-length walks -/
-
-/-- A directed walk of exact length `k` from `u` to `v` along relation `R`. -/
-inductive WalkLen {V : Type*} (R : V → V → Prop) : V → V → ℕ → Prop where
-  | nil (u : V) : WalkLen R u u 0
-  | cons {u v w : V} {k : ℕ} : R u v → WalkLen R v w k → WalkLen R u w (k + 1)
-
-theorem WalkLen.trans {V : Type*} {R : V → V → Prop} {u v w : V} {k₁ k₂ : ℕ}
-    (h₁ : WalkLen R u v k₁) (h₂ : WalkLen R v w k₂) : WalkLen R u w (k₁ + k₂) := by
-  induction h₁ with
-  | nil _ => simpa using h₂
-  | cons hr _ ih =>
-    rw [Nat.succ_add]
-    exact .cons hr (ih h₂)
-
-theorem WalkLen.snoc {V : Type*} {R : V → V → Prop} {u v w : V} {k : ℕ}
-    (h : WalkLen R u v k) (hr : R v w) : WalkLen R u w (k + 1) :=
-  h.trans (.cons hr (.nil w))
-
-private theorem walkLen_succ_right {V : Type*} {R : V → V → Prop} {u v : V} {k : ℕ} :
-    WalkLen R u v (k + 1) ↔ ∃ w : V, WalkLen R u w k ∧ R w v := by
-  constructor
-  · intro hw
-    induction k generalizing u with
-    | zero =>
-      cases hw with
-      | cons h1 h2 =>
-        cases h2
-        exact ⟨u, .nil u, h1⟩
-    | succ k ih =>
-      cases hw with
-      | cons h1 h2 =>
-        obtain ⟨w, hw1, hw2⟩ := ih h2
-        exact ⟨w, .cons h1 hw1, hw2⟩
-  · rintro ⟨w, hw1, hw2⟩
-    exact hw1.snoc hw2
-
-private theorem reflTransGen_iff_exists_walkLen {V : Type*} {R : V → V → Prop} {u v : V} :
-    Relation.ReflTransGen R u v ↔ ∃ k : ℕ, WalkLen R u v k := by
-  constructor
-  · intro h
-    induction h with
-    | refl => exact ⟨0, .nil u⟩
-    | tail _ hstep ih =>
-      obtain ⟨k, hk⟩ := ih
-      exact ⟨k + 1, hk.snoc hstep⟩
-  · rintro ⟨k, hk⟩
-    induction hk with
-    | nil _ => exact .refl
-    | cons hr _ ih => exact .head hr ih
-
 /-! ### Polynomial-time accessors and constructor for `encDigraph` -/
-
-private theorem idxOf_false_replicate_true_append_false (n : ℕ) (tail : List Bool) :
-    (List.replicate n true ++ false :: tail).idxOf false = n := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    simp only [List.replicate_succ, List.cons_append, List.idxOf_cons]
-    simp [ih]
 
 /-- Extracting the vertex count `G.n` in unary from `encDigraph` takes polynomial time. -/
 @[fun_prop]
@@ -141,8 +87,7 @@ theorem computableInPolyTime_encDigraph_n :
   have hidx : ComputableInPolyTime (fun G : DigraphInstance => (encDigraph G).idxOf false)
       encDigraph encUnary := (idxOf (enc := encBool)).comp (hlist.prod (const false))
   refine hidx.of_enc_eq fun G => ?_
-  simp only [encDigraph_apply, DigraphInstance.encode,
-    idxOf_false_replicate_true_append_false]
+  simp only [encDigraph_apply, DigraphInstance.encode, List.idxOf_false_replicate_append]
 
 /-- Extracting the row-major `adjacencyMatrix G.adj` from `encDigraph` takes polynomial time. -/
 @[fun_prop]
@@ -298,63 +243,46 @@ theorem computableInPolyTime_boolMatMul :
 theorem boolMatGet_walkLen_iff {G : DigraphInstance} :
     ∀ {t : ℕ} {M : List Bool},
       (∀ i j : Fin G.n, boolMatGet G.n M i.val j.val = true ↔
-        WalkLen (fun a b => G.adj a b = true) i j t) →
+        Relation.RelatesInSteps (fun a b => G.adj a b = true) i j t) →
       ∀ {t' : ℕ} {M' : List Bool},
       (∀ i j : Fin G.n, boolMatGet G.n M' i.val j.val = true ↔
-        WalkLen (fun a b => G.adj a b = true) i j t') →
+        Relation.RelatesInSteps (fun a b => G.adj a b = true) i j t') →
       ∀ i j : Fin G.n, boolMatGet G.n (boolMatMul G.n M M') i.val j.val = true ↔
-        WalkLen (fun a b => G.adj a b = true) i j (t + t') := by
+        Relation.RelatesInSteps (fun a b => G.adj a b = true) i j (t + t') := by
   intro t M hM t' M' hM' i j
-  rw [boolMatGet_boolMatMul M M' i.isLt j.isLt, List.any_eq_true]
+  rw [boolMatGet_boolMatMul M M' i.isLt j.isLt, List.any_eq_true, Relation.RelatesInSteps.add_iff]
   constructor
   · rintro ⟨k, hk, hboth⟩
     rw [List.mem_range] at hk
     rw [Bool.and_eq_true] at hboth
-    exact ((hM i ⟨k, hk⟩).mp hboth.1).trans ((hM' ⟨k, hk⟩ j).mp hboth.2)
-  · intro hw
-    have hsplit : ∀ {a b : Fin G.n} {p q : ℕ},
-        WalkLen (fun x y => G.adj x y = true) a b (p + q) →
-        ∃ z : Fin G.n, WalkLen (fun x y => G.adj x y = true) a z p ∧
-          WalkLen (fun x y => G.adj x y = true) z b q := by
-      intro a b p q h
-      induction p generalizing a with
-      | zero => simp only [Nat.zero_add] at h; exact ⟨a, .nil a, h⟩
-      | succ p ih =>
-        rw [Nat.succ_add] at h
-        cases h with
-        | cons h1 h2 =>
-          obtain ⟨z, hz1, hz2⟩ := ih h2
-          exact ⟨z, .cons h1 hz1, hz2⟩
-    obtain ⟨z, hz1, hz2⟩ := hsplit hw
+    exact ⟨⟨k, hk⟩, (hM i ⟨k, hk⟩).mp hboth.1, (hM' ⟨k, hk⟩ j).mp hboth.2⟩
+  · rintro ⟨z, hz1, hz2⟩
     exact ⟨z.val, List.mem_range.mpr z.isLt,
       (Bool.and_eq_true _ _).mpr ⟨(hM i z).mpr hz1, (hM' z j).mpr hz2⟩⟩
 
 theorem boolMatGet_boolMatPow (G : DigraphInstance) (k : ℕ) (i j : Fin G.n) :
     boolMatGet G.n (boolMatPow G.n (adjacencyMatrix G.adj) k) i.val j.val = true ↔
-      WalkLen (fun a b => G.adj a b = true) i j k := by
+      Relation.RelatesInSteps (fun a b => G.adj a b = true) i j k := by
   have hA : ∀ a b : Fin G.n, boolMatGet G.n (adjacencyMatrix G.adj) a.val b.val = G.adj a b :=
     fun a b => getD_adjacencyMatrix G.adj a b
   have hId : ∀ a b : Fin G.n,
       boolMatGet G.n (boolMatId G.n) a.val b.val = true ↔
-        WalkLen (fun x y => G.adj x y = true) a b 0 := by
+        Relation.RelatesInSteps (fun x y => G.adj x y = true) a b 0 := by
     intro a b
-    rw [boolMatGet_boolMatId a.isLt b.isLt]
+    rw [boolMatGet_boolMatId a.isLt b.isLt, Relation.RelatesInSteps.zero_iff]
     simp only [beq_iff_eq, Fin.val_eq_val]
-    exact ⟨fun h => h ▸ .nil a, fun h => by cases h; rfl⟩
   have hA_walk : ∀ a b : Fin G.n,
       boolMatGet G.n (adjacencyMatrix G.adj) a.val b.val = true ↔
-        WalkLen (fun x y => G.adj x y = true) a b 1 := by
+        Relation.RelatesInSteps (fun x y => G.adj x y = true) a b 1 := by
     intro a b
-    rw [hA a b]
-    constructor
-    · intro h; exact .cons h (.nil b)
-    · intro h; cases h with | cons h1 h2 => cases h2; exact h1
+    rw [hA a b, show (1 : ℕ) = 0 + 1 from rfl, Relation.RelatesInSteps.succ_iff]
+    simp [Relation.RelatesInSteps.zero_iff]
   have hinv : ∀ (l : List Bool),
       let st := l.foldl (matPowStep G.n) (boolMatId G.n, adjacencyMatrix G.adj)
       (∀ a b : Fin G.n, boolMatGet G.n st.1 a.val b.val = true ↔
-        WalkLen (fun x y => G.adj x y = true) a b (ofBits l)) ∧
+        Relation.RelatesInSteps (fun x y => G.adj x y = true) a b (ofBits l)) ∧
       (∀ a b : Fin G.n, boolMatGet G.n st.2 a.val b.val = true ↔
-        WalkLen (fun x y => G.adj x y = true) a b (2 ^ l.length)) := by
+        Relation.RelatesInSteps (fun x y => G.adj x y = true) a b (2 ^ l.length)) := by
     intro l
     induction l using List.reverseRecOn with
     | nil =>
@@ -364,18 +292,7 @@ theorem boolMatGet_boolMatPow (G : DigraphInstance) (k : ℕ) (i j : Fin G.n) :
       obtain ⟨h1, h2⟩ := ih
       simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, matPowStep]
       have hof : ofBits (l ++ [bit]) = ofBits l + if bit then 2 ^ l.length else 0 := by
-        have hlen : ∀ (w : List Bool) (acc : ℕ),
-            w.foldr (fun b n => Nat.bit b n) acc = ofBits w + 2 ^ w.length * acc := by
-          intro w
-          induction w with
-          | nil => intro acc; simp [ofBits]
-          | cons b w ihw =>
-            intro acc
-            simp only [ofBits, List.foldr_cons, List.length_cons] at ihw ⊢
-            rw [ihw, ihw 0, Nat.add_zero]
-            cases b <;> simp [Nat.bit, pow_succ] <;> ring
-        simp only [ofBits, List.foldr_append, List.foldr_cons, List.foldr_nil]
-        rw [hlen l (Nat.bit bit 0)]
+        rw [ofBits_append]
         cases bit <;> simp [ofBits, Nat.bit_val]
       constructor
       · intro a b
@@ -389,7 +306,7 @@ theorem boolMatGet_boolMatPow (G : DigraphInstance) (k : ℕ) (i j : Fin G.n) :
         simp only [List.length_append, List.length_singleton, pow_succ, mul_two]
         exact boolMatGet_walkLen_iff h2 h2 a b
   have h := (hinv k.bits).1 i j
-  simpa [boolMatPow, ofBits] using h
+  simpa [boolMatPow, ofBits_bits] using h
 
 theorem computableInPolyTime_boolMatPow {α : Type} {encIn : α ↪ List Bool}
     {n k : α → ℕ} {A : α → List Bool}
@@ -472,91 +389,34 @@ theorem boolMatGet_reachMat (G : DigraphInstance) (i j : Fin G.n) :
     fun a b => getD_adjacencyMatrix G.adj a b
   have hstep : ∀ (t : ℕ) (a b : Fin G.n),
       boolMatGet G.n ((reachStep G.n (adjacencyMatrix G.adj))^[t] (boolMatId G.n)) a.val b.val =
-        true ↔ ∃ r ≤ t, WalkLen (fun x y => G.adj x y = true) a b r := by
+        true ↔ Relation.RelatesWithinSteps (fun x y => G.adj x y = true) a b t := by
     intro t
     induction t with
     | zero =>
       intro a b
-      rw [Function.iterate_zero, id_eq, boolMatGet_boolMatId a.isLt b.isLt]
-      simp only [beq_iff_eq, Fin.val_eq_val, Nat.le_zero, exists_eq_left]
-      exact ⟨fun h => h ▸ .nil a, fun h => by cases h; rfl⟩
+      rw [Function.iterate_zero, id_eq, boolMatGet_boolMatId a.isLt b.isLt,
+        Relation.RelatesWithinSteps.zero_iff]
+      simp only [beq_iff_eq, Fin.val_eq_val]
     | succ t ih =>
       intro a b
       rw [Function.iterate_succ_apply', reachStep, boolMatGet_boolMatOr _ _ a.isLt b.isLt,
-          Bool.or_eq_true, ih a b, boolMatGet_boolMatMul _ _ a.isLt b.isLt, List.any_eq_true]
+        Bool.or_eq_true, ih a b, boolMatGet_boolMatMul _ _ a.isLt b.isLt, List.any_eq_true,
+        Relation.RelatesWithinSteps.succ_iff]
       constructor
-      · rintro (⟨r, hr, hw⟩ | ⟨k, hk, hboth⟩)
-        · exact ⟨r, by omega, hw⟩
+      · rintro (h | ⟨k, hk, hboth⟩)
+        · exact ⟨b, h, .refl⟩
         · rw [List.mem_range] at hk
           rw [Bool.and_eq_true] at hboth
-          obtain ⟨r, hr, hw⟩ := (ih a ⟨k, hk⟩).mp hboth.1
-          have hadj : G.adj ⟨k, hk⟩ b = true := by
-            have := hA ⟨k, hk⟩ b; rw [hboth.2] at this; exact this.symm
-          exact ⟨r + 1, by omega, hw.snoc hadj⟩
-      · rintro ⟨r, hr, hw⟩
-        by_cases hle : r ≤ t
-        · exact Or.inl ⟨r, hle, hw⟩
-        · have hreq : r = t + 1 := by omega
-          subst hreq
-          obtain ⟨w, hw1, hw2⟩ := walkLen_succ_right.mp hw
-          refine Or.inr ⟨w.val, List.mem_range.mpr w.isLt, (Bool.and_eq_true _ _).mpr ⟨?_, ?_⟩⟩
-          · exact (ih a w).mpr ⟨t, le_rfl, hw1⟩
-          · rw [hA w b]; exact hw2
-  rw [reachMat, hstep G.n i j, reflTransGen_iff_exists_walkLen]
-  constructor
-  · rintro ⟨r, -, hw⟩; exact ⟨r, hw⟩
-  · rintro ⟨r, hw⟩
-    have hex : ∃ m, WalkLen (fun a b => G.adj a b = true) i j m := ⟨r, hw⟩
-    classical
-    let d := Nat.find hex
-    have hd : WalkLen (fun a b => G.adj a b = true) i j d := Nat.find_spec hex
-    refine ⟨d, ?_, hd⟩
-    by_contra hgt
-    have hge : G.n ≤ d := by omega
-    have hshort : ∃ d' < d, WalkLen (fun a b => G.adj a b = true) i j d' := by
-      have hlist : ∀ {m : ℕ} {a b : Fin G.n}, WalkLen (fun x y => G.adj x y = true) a b m →
-          ∃ (l : List (Fin G.n)) (hlen : l.length = m + 1), l[0]'(by omega) = a ∧
-            l[m]'(by omega) = b ∧
-            ∀ k : ℕ, (hk : k + 1 < l.length) → G.adj l[k] l[k + 1] = true := by
-        intro m a b h
-        induction h with
-        | nil u => exact ⟨[u], rfl, rfl, rfl, fun _ hk => by simp at hk⟩
-        | @cons x y z n hxy hyz ih =>
-          obtain ⟨l, hlen, h0, hlast, hadj⟩ := ih
-          refine ⟨x :: l, by simp [hlen], rfl, by simpa using hlast, fun k hk => ?_⟩
-          cases k with
-          | zero => simp only [List.getElem_cons_zero, List.getElem_cons_succ]; rw [h0]; exact hxy
-          | succ k' =>
-            simp only [List.getElem_cons_succ]
-            exact hadj k' (by simp only [List.length_cons] at hk; omega)
-      have hsub : ∀ {l : List (Fin G.n)},
-          (∀ k : ℕ, (hk : k + 1 < l.length) → G.adj l[k] l[k + 1] = true) →
-          ∀ {p q : ℕ} (hp : p ≤ q) (hq : q < l.length),
-            WalkLen (fun x y => G.adj x y = true) (l[p]'(by omega)) (l[q]'hq) (q - p) := by
-        intro l hadj p q hpq hq
-        obtain ⟨s, rfl⟩ := Nat.exists_eq_add_of_le hpq
-        induction s with
-        | zero => simp only [add_zero, tsub_self]; exact .nil _
-        | succ s ihs =>
-          simpa [Nat.add_assoc] using (ihs (by omega) (by omega)).snoc (hadj (p + s) (by omega))
-      obtain ⟨l, hlen, hl0, hld, hadj⟩ := hlist hd
-      have hni : ¬Function.Injective (fun k : Fin (G.n + 1) => l[k.val]'(by omega)) :=
-        fun hinj => by
-          have := Fintype.card_le_of_injective _ hinj; simp at this
-      rw [Function.Injective] at hni; push Not at hni
-      obtain ⟨a, b, hab, hne⟩ := hni
-      have hpair : ∃ (p q : ℕ) (_ : p < q) (_ : q ≤ d), l[p]'(by omega) = l[q]'(by omega) := by
-        rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with h | h
-        · exact ⟨a.val, b.val, h, by omega, hab⟩
-        · exact ⟨b.val, a.val, h, by omega, hab.symm⟩
-      obtain ⟨p, q, hpq, hqd, hlpq⟩ := hpair
-      have h1 : WalkLen (fun x y => G.adj x y = true) i (l[p]'(by omega)) p := by
-        simpa [hl0] using hsub hadj (Nat.zero_le p) (by omega)
-      have h2 : WalkLen (fun x y => G.adj x y = true) (l[p]'(by omega)) j (d - q) := by
-        rw [hlpq]; simpa [hld] using hsub hadj hqd (by omega)
-      exact ⟨p + (d - q), by omega, h1.trans h2⟩
-    obtain ⟨d', hd'lt, hd'w⟩ := hshort
-    exact Nat.find_min hex hd'lt hd'w
+          exact ⟨⟨k, hk⟩, (ih a ⟨k, hk⟩).mp hboth.1,
+            .single (by have := hA ⟨k, hk⟩ b; rw [hboth.2] at this; exact this.symm)⟩
+      · rintro ⟨w, hw1, hw2⟩
+        cases hw2 with
+        | refl => exact Or.inl hw1
+        | single hadj =>
+          exact Or.inr ⟨w.val, List.mem_range.mpr w.isLt,
+            (Bool.and_eq_true _ _).mpr ⟨(ih a w).mpr hw1, by rw [hA w b]; exact hadj⟩⟩
+  rw [reachMat, hstep G.n i j,
+    ← Relation.reflTransGen_iff_relatesWithinSteps (N := G.n) (by simp)]
 
 theorem boolMatGet_reachMatPos (G : DigraphInstance) (i j : Fin G.n) :
     boolMatGet G.n (reachMatPos G.n (adjacencyMatrix G.adj)) i.val j.val = true ↔
@@ -893,15 +753,6 @@ theorem listProd_eq_prod (l : List ℕ) : listProd l = l.prod := by
     rw [ih (acc * a), mul_assoc]
 
 @[fun_prop]
-theorem computableInPolyTime_binary_lcm :
-    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.lcm p.1 p.2) (encPair encNat encNat) encNat := by
-  have heq : (fun p : ℕ × ℕ => Nat.lcm p.1 p.2) = fun p => (p.1 * p.2) / Nat.gcd p.1 p.2 := by
-    funext p; exact Nat.lcm_eq_mul_div p.1 p.2
-  rw [heq]
-  exact binary_div' (binary_mul' (fst encNat encNat) (snd encNat encNat))
-    (binary_gcd' (fst encNat encNat) (snd encNat encNat))
-
-@[fun_prop]
 theorem computableInPolyTime_listGcd :
     ComputableInPolyTime listGcd (encList encNat) encNat := by
   unfold listGcd
@@ -934,11 +785,7 @@ theorem computableInPolyTime_listGcd :
   have h1 := hbound (l.take i) 0
   have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
   rw [h0, Nat.zero_max] at h1
-  exact h1.trans (by
-    have htake : (encList encNat (l.take i)).length ≤ (encList encNat l).length := by
-      conv_rhs => rw [← List.take_append_drop i l, encList_append, List.length_append]
-      exact Nat.le_add_right _ _
-    exact htake)
+  exact h1.trans (length_encList_sublist encNat (List.take_sublist i l))
 
 @[fun_prop]
 theorem computableInPolyTime_listLcm :
@@ -960,7 +807,7 @@ theorem computableInPolyTime_listLcm :
       have h2 := hstep acc a
       omega
   refine foldl' (encA := encNat) (encL := encList encNat) (encB := encNat)
-    id' (const 1) computableInPolyTime_binary_lcm
+    id' (const 1) binary_lcm
     (B := fun l => 1 + (encList encNat l).length)
     ((PolyBounded.const 1).add .self) ?_
   intro l i _
@@ -968,66 +815,18 @@ theorem computableInPolyTime_listLcm :
   have h1 := hbound (l.take i) 1
   have hsz1 : (1 : ℕ).size = 1 := by decide
   rw [hsz1] at h1
-  refine h1.trans ?_
-  have htake : (encList encNat (l.take i)).length ≤ (encList encNat l).length := by
-    conv_rhs => rw [← List.take_append_drop i l, encList_append, List.length_append]
-    exact Nat.le_add_right _ _
+  have htake := length_encList_sublist encNat (List.take_sublist i l)
   omega
 
 @[fun_prop]
 theorem computableInPolyTime_listSumUnary :
-    ComputableInPolyTime listSumUnary (encList encUnary) encUnary := by
-  unfold listSumUnary
-  have hbound : ∀ (l : List ℕ) (acc : ℕ),
-      l.foldl (· + ·) acc ≤ acc + (encList encUnary l).length := by
-    intro l
-    induction l with
-    | nil => intro acc; simp
-    | cons a l ih =>
-      intro acc
-      simp only [List.foldl_cons, encList_cons, List.length_append, length_frame,
-        encUnary_apply, List.length_replicate]
-      have := ih (acc + a)
-      omega
-  refine foldl' (encA := encUnary) (encL := encList encUnary) (encB := encUnary)
-    id' (const 0) unary_add (B := fun l => (encList encUnary l).length) PolyBounded.self ?_
-  intro l i _
-  simp only [encUnary_apply, List.length_replicate]
-  have h1 := hbound (l.take i) 0
-  rw [Nat.zero_add] at h1
-  refine h1.trans ?_
-  conv_rhs => rw [← List.take_append_drop i l, encList_append, List.length_append]
-  exact Nat.le_add_right _ _
+    ComputableInPolyTime listSumUnary (encList encUnary) encUnary :=
+  unary_sum.of_enc_eq fun l => congrArg encUnary (by simp [listSumUnary, List.sum_eq_foldl])
 
 @[fun_prop]
 theorem computableInPolyTime_listProd :
-    ComputableInPolyTime listProd (encList encNat) encNat := by
-  unfold listProd
-  have hbound : ∀ (l : List ℕ) (acc : ℕ),
-      (l.foldl (· * ·) acc).size ≤ acc.size + (encList encNat l).length := by
-    intro l
-    induction l with
-    | nil => intro acc; simp
-    | cons a l ih =>
-      intro acc
-      simp only [List.foldl_cons, encList_cons, List.length_append, length_frame,
-        encNat_apply, Nat.size_eq_bits_len]
-      have h1 := ih (acc * a)
-      have h2 := Nat.size_mul_le acc a
-      omega
-  refine foldl' (encA := encNat) (encL := encList encNat) (encB := encNat)
-    id' (const 1) binary_mul (B := fun l => 1 + (encList encNat l).length)
-    ((PolyBounded.const 1).add .self) ?_
-  intro l i _
-  simp only [encNat_apply, Nat.size_eq_bits_len]
-  have h1 := hbound (l.take i) 1
-  have hsz1 : (1 : ℕ).size = 1 := by decide
-  rw [hsz1] at h1
-  refine h1.trans ?_
-  have htake : (encList encNat (l.take i)).length ≤ (encList encNat l).length := by
-    conv_rhs => rw [← List.take_append_drop i l, encList_append, List.length_append]
-    exact Nat.le_add_right _ _
-  omega
+    ComputableInPolyTime listProd (encList encNat) encNat :=
+  binary_prod.of_enc_eq fun l => congrArg encNat (by simp [listProd, List.prod_eq_foldl])
 
 /-- Unary trial-division primality test (via multiplication, avoiding division). -/
 @[expose] def isPrimeBool (p : ℕ) : Bool :=
