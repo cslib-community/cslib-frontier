@@ -40,7 +40,10 @@
   }));
   if (auditBooks.length > 3) {
     const combined = dates.map((_, i) => auditBooks.reduce((s, b) => s + ((data.audit_daily[b.key] || [])[i] || 0), 0));
-    const now = combined[last] || 0;
+    const hasSummaryCovered = auditBooks.every((b) => b.summary && typeof b.summary.covered === "number");
+    const now = hasSummaryCovered
+      ? auditBooks.reduce((s, b) => s + b.summary.covered, 0)
+      : (combined[last] || 0);
     const at1 = auditBooks.reduce((s, b) => s + (data.audit_at[`${b.key}@1`] || 0), 0);
     const at7 = auditBooks.reduce((s, b) => s + (data.audit_at[`${b.key}@7`] || 0), 0);
     const form = auditBooks.reduce((s, b) => s + (b.summary ? b.summary.formalizable : 0), 0);
@@ -52,8 +55,8 @@
   } else {
     auditBooks.forEach((b) => {
       const series = data.audit_daily[b.key] || [];
-      const now = series[last] || 0;
       const sm = b.summary;
+      const now = sm && typeof sm.covered === "number" ? sm.covered : (series[last] || 0);
       const note = sm && sm.formalizable > 0
         ? `of ${int(sm.formalizable)} formalizable (${sm.covered_of_formalizable_pct != null ? sm.covered_of_formalizable_pct.toFixed(1) + "%" : "—"})${sm.not_reusable ? ` · ${int(sm.not_reusable)} not reusable` : ""}`
         : `of ${int(data.audit_totals[b.key] || 0)} audited`;

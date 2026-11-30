@@ -655,10 +655,6 @@ def _parse_routine_inline(
             seg_note,
             flags=re.IGNORECASE,
         ).strip()
-        seg_plain = _MD_LINK.sub(r"\1", seg_note)
-        seg_plain = _strip_outer_parens(seg_plain)
-        if seg_plain.startswith("(") and ")." in seg_plain:
-            seg_plain = seg_plain[1:].replace(").", ".", 1).strip()
         ids = pending_ids + [tok]
         pending_ids = []
         groups.append((ids, seg_note))
@@ -1096,11 +1092,12 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
         return list(_HISTORY_CACHE[cache_key])
 
     paths = [book.path]
-    if book.exercises_path and (repo / book.exercises_path).exists():
+    if book.exercises_path:
         paths.append(book.exercises_path)
     log_proc = subprocess.run(
-        ["git", "-C", str(repo), "log", "--first-parent", "--reverse",
-         "--format=COMMIT %H %ct", "--raw", "--no-abbrev", "--", *paths],
+        ["git", "-C", str(repo), "log", "--first-parent", "--diff-merges=first-parent",
+         "--no-renames", "--reverse", "--format=COMMIT %H %ct", "--raw", "--no-abbrev",
+         ref, "--", *paths],
         capture_output=True, text=True,
     )
     if log_proc.returncode != 0:

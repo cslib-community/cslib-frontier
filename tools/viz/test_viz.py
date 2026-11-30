@@ -466,6 +466,44 @@ Routine (R): 5.6(2) string equality, 5.6(3) pattern occurrences (see §5.4 and T
             H_empty.commits = []
             self.assertTrue(all(p.exists() for p in plots_results.coverage(H_empty, tmp / "out_empty")))
 
+    def test_covered_history_respects_ref(self):
+        import audits
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            repo = tmp / "repo"
+            (repo / "results").mkdir(parents=True)
+            git = lambda *args: subprocess.run(
+                ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
+                env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e",
+                     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e",
+                     "HOME": tmpdir, "PATH": "/usr/bin:/bin"}).stdout.strip()
+            git("init", "-q")
+            (repo / "results/nrtv-2007.md").write_text(
+                "## Chapter 1: Games\n\n"
+                "| Item | Kind | Page | Disposition & Lean Mapping |\n|---|---|---|---|\n"
+                "| 1.1, Game | Definition | 4 | **Covered.** `Cslib.Game`. |\n"
+                "| 1.2, Nash | Theorem | 6 | **Not located.** Open. |\n"
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "doc: initial audit")
+            sha1 = git("rev-parse", "HEAD")
+
+            (repo / "results/nrtv-2007.md").write_text(
+                "## Chapter 1: Games\n\n"
+                "| Item | Kind | Page | Disposition & Lean Mapping |\n|---|---|---|---|\n"
+                "| 1.1, Game | Definition | 4 | **Covered.** `Cslib.Game`. |\n"
+                "| 1.2, Nash | Theorem | 6 | **Covered.** `Cslib.Nash`. |\n"
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "doc: cover Nash")
+            sha2 = git("rev-parse", "HEAD")
+
+            book = audits.BOOKS_BY_KEY["nrtv"]
+            hist_earlier = audits.covered_history(repo, book, ref=sha1)
+            hist_head = audits.covered_history(repo, book, ref=sha2)
+            self.assertEqual([n for _, n in hist_earlier], [1])
+            self.assertEqual([n for _, n in hist_head], [1, 2])
+
 
 class UnusedImports(unittest.TestCase):
     def test_imports_through_dependencies_count_as_used(self):

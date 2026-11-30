@@ -88,12 +88,12 @@ def coverage(H: h.History, out):
             csv_rows.append([book.title, str(ch), kind, cls, count])
 
     n_books = len(book_stats)
-    fig_h = max(9.8, 6.0 + 0.62 * max(n_books, 2))
+    fig_h = max(9.9, 6.1 + 0.62 * max(n_books, 2))
     fig = plt.figure(figsize=(15.0, fig_h))
 
     # Proportional vertical layout: header + legend at top, dynamic top row for N books,
     # fixed bottom row for aggregate per-kind breakdown + coverage-over-time trend.
-    header_frac = 1.82 / fig_h
+    header_frac = 1.98 / fig_h
     bottom_h = 3.2 / fig_h
     gap_v = 0.85 / fig_h
     bottom_y = 0.62 / fig_h
@@ -101,8 +101,8 @@ def coverage(H: h.History, out):
     top_h = max(0.18, 1.0 - header_frac - top_y)
 
     # ---- Top-left: per-book 100%-stacked horizontal bars -------------------------------------
-    ax_books = fig.add_axes([0.16, top_y, 0.45, top_h])
-    ax_mat = fig.add_axes([0.74, top_y, 0.24, top_h])
+    ax_books = fig.add_axes([0.15, top_y, 0.36, top_h])
+    ax_mat = fig.add_axes([0.72, top_y, 0.26, top_h])
 
     if n_books == 0:
         for ax in (ax_books, ax_mat):
@@ -111,8 +111,7 @@ def coverage(H: h.History, out):
             ax.set_axis_off()
     else:
         ys = np.arange(n_books)[::-1]
-        bar_h = min(0.62, 0.82)
-        used_classes: set[str] = set()
+        bar_h = 0.62
         for row_idx, (book, st) in enumerate(book_stats):
             y = ys[row_idx]
             sm = st["summary"]
@@ -123,7 +122,6 @@ def coverage(H: h.History, out):
                     cnt = sm["counts"][cl]
                     if not cnt:
                         continue
-                    used_classes.add(cl)
                     w = 100.0 * cnt / tot
                     hatch = "////" if cl == "Not reusable" else None
                     edge = T.surface if cl != "Not reusable" else T.ink2
@@ -190,7 +188,7 @@ def coverage(H: h.History, out):
         ax_mat.set_yticks([])
         for side in ("top", "right", "bottom", "left"):
             ax_mat.spines[side].set_visible(False)
-        ax_mat.set_title("Covered % by kind (of formalizable)", loc="left", fontsize=10.5, pad=18)
+        ax_mat.set_title("Covered % by kind (of formalizable)", loc="left", fontsize=10.5, pad=24)
 
     # ---- Bottom-left: aggregate 4-kind breakdown across all books ----------------------------
     ax_kind = fig.add_axes([0.10, bottom_y, 0.37, bottom_h])
@@ -239,18 +237,18 @@ def coverage(H: h.History, out):
     # Sort by latest covered count so top books get distinct primary series colors.
     series_list.sort(key=lambda item: -(item[2][-1] if item[2] else 0))
     if series_list:
-        for idx, (book, dts, covs) in enumerate(series_list[:8]):
+        plotted = series_list[:8]
+        for idx, (book, dts, covs) in enumerate(plotted):
             col = T.series[idx % len(T.series)]
             ax_hist.step(dts, covs, where="post", color=col, linewidth=2.0, label=book.short_title)
-        all_dts = [d for _, dts, _ in series_list for d in dts]
+        all_dts = [d for _, dts, _ in plotted for d in dts]
         span_days = max(1, (max(all_dts) - min(all_dts)).days)
         interval = max(1, span_days // 5)
         ax_hist.xaxis.set_major_locator(mdates.DayLocator(interval=interval))
         ax_hist.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
         ax_hist.yaxis.set_major_locator(MaxNLocator(integer=True))
         ax_hist.set_ylabel("Covered items", fontsize=9.5)
-        if len(series_list) <= 8:
-            ax_hist.legend(loc="upper left", fontsize=8.5, frameon=False, ncol=min(2, len(series_list)))
+        ax_hist.legend(loc="upper left", fontsize=8.5, frameon=False, ncol=min(2, len(plotted)))
     else:
         ax_hist.text(0.5, 0.5, "No audit git history available", ha="center", va="center",
                      color=T.ink2, transform=ax_hist.transAxes)
