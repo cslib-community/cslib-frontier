@@ -166,6 +166,72 @@ class QuickCheckTests(unittest.TestCase):
         with self.assertRaises(quick.FullCheck):
             self.plan()
 
+    def test_nondefault_domain_slice_libraries_preserve_quick_plan(self):
+        self.write("Demo/Sub/Leaf.lean", "import Demo.Base\ndef leaf := value\n")
+        self.write("Demo/Umbrella.lean", "import Demo.Base\n")
+        self.write("Demo/Umbrella/Part.lean", "import Demo.Umbrella\n")
+        self.write("Demo.lean",
+                   "import Demo.Base\nimport Demo.Middle\nimport Demo.Sub.Leaf\n"
+                   "import Demo.Umbrella\nimport Demo.Umbrella.Part\n")
+        self.write("lakefile.toml",
+                   'name = "quickfixture"\n'
+                   'defaultTargets = ["Demo"]\n'
+                   '[[lean_lib]]\nname = "Demo"\n'
+                   '[[lean_lib]]\nname = "DemoTests"\n'
+                   '[[lean_lib]]\nname = "DemoSlice"\nroots = []\n'
+                   'globs = ["Demo.Sub.+", "Demo.Umbrella.*"]\n')
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("Demo/Sub/Leaf.lean", "import Demo.Base\ndef leaf := value + 1\n")
+        plan = self.plan()
+        self.assertEqual(plan.targets, ["Demo.Sub.Leaf", "DemoTests.AllClient"])
+
+    def test_unsafe_slice_library_variants_fall_back(self):
+        self.write("Demo/Sub/Leaf.lean", "import Demo.Base\n")
+        self.write("Demo.lean", "import Demo.Base\nimport Demo.Middle\nimport Demo.Sub.Leaf\n")
+        base_libs = '[[lean_lib]]\nname = "Demo"\n[[lean_lib]]\nname = "DemoTests"\n'
+        cases = [
+            ("in defaultTargets",
+             'defaultTargets = ["Demo", "DemoSlice"]\n' + base_libs
+             + '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["Demo.Sub.+"]\n'),
+            ("missing defaultTargets",
+             base_libs
+             + '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["Demo.Sub.+"]\n'),
+            ("declared before covering root",
+             'defaultTargets = ["Demo"]\n'
+             '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["Demo.Sub.+"]\n' + base_libs),
+            ("custom leanOptions",
+             'defaultTargets = ["Demo"]\n' + base_libs
+             + '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["Demo.Sub.+"]\n'
+             'leanOptions = {autoImplicit = true}\n'),
+            ("allowNonModules override",
+             'defaultTargets = ["Demo"]\n' + base_libs
+             + '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["Demo.Sub.+"]\n'
+             'allowNonModules = true\n'),
+            ("nondefault covering root",
+             'defaultTargets = ["Demo"]\n' + base_libs
+             + '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["DemoTests.+"]\n'),
+            ("star glob without umbrella file",
+             'defaultTargets = ["Demo"]\n' + base_libs
+             + '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["Demo.Sub.*"]\n'),
+            ("missing slice subdirectory",
+             'defaultTargets = ["Demo"]\n' + base_libs
+             + '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["Demo.Missing.+"]\n'),
+            # Lake rebuilds a library needing an input file by its own modules, which a slice
+            # does not have under its name (`library_inputs`).
+            ("slice needing an input file",
+             'defaultTargets = ["Demo"]\n' + base_libs
+             + '[[lean_lib]]\nname = "DemoSlice"\nroots = []\nglobs = ["Demo.Sub.+"]\n'
+             'needs = ["@/fixture"]\n'
+             '[[input_file]]\nname = "fixture"\npath = "DemoTests/Data/f.txt"\ntext = true\n'),
+        ]
+        self.write("DemoTests/Data/f.txt", "first\n")
+        for label, body in cases:
+            with self.subTest(label=label):
+                self.write("lakefile.toml", 'name = "quickfixture"\n' + body)
+                with self.assertRaises(quick.FullCheck):
+                    quick.source_modules(self.root)
+
     def test_test_helper_and_diamond(self):
         self.write("DemoTests/Helper.lean", "import Demo.Middle\n")
         self.write("DemoTests/Client.lean", "import Demo.Base\nimport DemoTests.Helper\n")
@@ -959,15 +1025,14 @@ class RepositoryLayoutTests(unittest.TestCase):
         # An unsupported library layout in the real lakefile sends every quick check to the full
         # check; #1729's `defaultFacets = []` once did so unnoticed.
         modules, aggregates, roots = quick.source_modules(REPO)
-        self.assertIn("CslibFrontier", aggregates)
-        self.assertIn("CslibFrontierResults", aggregates)
-        self.assertIn("CslibFrontierTests", roots)
+        self.assertEqual(aggregates, {"CslibFrontier", "CslibFrontierResults"})
+        self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests",
+                                 "CslibFrontierKiCadTests"})
         self.assertIn("CslibFrontierTests.Axioms", modules)
+        self.assertIn("CslibFrontier.Languages.SQL.Query", modules)
         # The KiCad exports read with `include_str` are input files of their own small test
         # library, so editing one rebuilds that library only (and `CslibFrontierTests.KiCad`,
         # which imports it), not every test.
-        self.assertIn("CslibFrontierKiCadTests", roots)
-        self.assertNotIn("CslibFrontierKiCadTests", aggregates)
         self.assertIn("CslibFrontierKiCadTests.NetlistSubckt", modules)
         inputs = quick.library_inputs(REPO)
         self.assertEqual(set(inputs), {"CslibFrontierKiCadTests"})

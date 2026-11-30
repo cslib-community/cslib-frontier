@@ -52,8 +52,9 @@ reduction are original to this library. Modeling choices relative to the draft p
 
 This bridge stays in the extracted-witness model and bounds oracle queries rather than runtime:
 VOLEitH proof extraction, zero-knowledge, random-oracle or ideal-permutation arguments for `Com`
-and `Tag`, multi-issuer selection, and polynomial-time machine certificates remain tracked under
-#7068.
+and `Tag`, and multi-issuer selection remain tracked under #7068; the certified uniform strict
+oracle-PPT realization `bridgeAdversaryWord` and its word-level game theorem live in
+`IssuerBridgePolyTime`.
 
 It also establishes the standalone arithmetic carry-bit boundary explaining why `(V3)` uses full
 integer equality rather than equality modulo `2 ^ w`: for `w`-bit sums `< 2 ^ (w + 1)` (as implied
@@ -74,6 +75,8 @@ collision between sums under `2 * bound` forces an exact `bound`-credit wraparou
   `ExtractedDraftConservationExecution`, `runExtractedDraftConservation`,
   `extractedDraftConservationAccept`, `extractedDraftConservationExperiment`: draft-style
   stateful issuer oracle and extracted conservation game with range and policy rejections.
+* `agreeIssueTransition`, `commitDraftIssue`, `acceptedSpendRefund`, `commitDraftSpend`:
+  reusable draft-transition helpers shared with sibling issuer games.
 * `bridgeAdversary` (with verification cost weight `draftVerifyCost`): explicit simulation
   reduction to `Conservation.ExtractedAdversary`.
 
@@ -272,9 +275,9 @@ def acceptDraftSpendPre [DecidableEq Nullifier] [DecidableEq Context] [Decidable
   req.withinRange bound &&
     Conservation.acceptRequest com tag S pk st.accepted (.spend (req.toSpendRequest 0))
 
-end
-
-private def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : PolicyState)
+/-- Apply an `agreeIssue` policy decision `amt?` under `ctx`, returning `none` when declined or a
+sequential ticket `IssueAgreement` appended to `st.pending` while updating `st.policyState`. -/
+def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : PolicyState)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option IssueAgreement × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   match amt? with
@@ -283,22 +286,30 @@ private def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : Pol
       (some ⟨st.pending.length, amt⟩,
         { st with policyState := pst', pending := st.pending ++ [⟨ctx, amt⟩] })
 
-private def commitDraftIssue (ticket : ℕ)
+/-- Commit an accepted `.issue` request `creq` with signature `σ`, marking `ticket` consumed and
+appending `creq` to `st.accepted`. -/
+def commitDraftIssue (ticket : ℕ)
     (creq : Conservation.Request Nullifier Context Opening Commitment Sig) (σ : Sig)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option Sig × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   (some σ, { st with consumed := ticket :: st.consumed, accepted := st.accepted ++ [creq] })
 
-private def acceptedSpendRefund (bound : ℕ) (refund? : Option ℕ) : Option ℕ :=
+/-- Filter a policy-chosen spend refund `refund?` by the `SpendResponse` range bound `< bound`
+(representing `x' < 2^(8*L)`), returning `none` when declined or out of range. -/
+def acceptedSpendRefund (bound : ℕ) (refund? : Option ℕ) : Option ℕ :=
   match refund? with
   | none => none
   | some refund => if refund < bound then some refund else none
 
-private def commitDraftSpend (refund : ℕ)
+/-- Commit an accepted `.spend` request `creq` with refund `refund` and signature `σ`, appending
+`creq` to `st.accepted`. -/
+def commitDraftSpend (refund : ℕ)
     (creq : Conservation.Request Nullifier Context Opening Commitment Sig) (σ : Sig)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option (SpendReply Sig) × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   (some ⟨refund, σ⟩, { st with accepted := st.accepted ++ [creq] })
+
+end
 
 private def draftQueryStep {ι : Type} {qspec : ι → Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -524,8 +535,9 @@ private def bridgeHandler [DecidableEq Nullifier] [DecidableEq Context] [Decidab
 
 /-- Explicit simulation reduction from `DraftAdversary` to `Conservation.ExtractedAdversary`.
 Encapsulates `policy`, ticket tracking, and `(V4)` range rejections while forwarding only accepted
-issuances and spends to `Conservation.extractedIssuerOracle`. No runtime certificate is established
-for this program; query bounds are proved in `bridgeAdversary_queryBound` (#7068). -/
+issuances and spends to `Conservation.extractedIssuerOracle`. Query bounds are proved in
+`bridgeAdversary_queryBound`; the certified uniform strict oracle-PPT bit-string realization
+`bridgeAdversaryWord` and its `PMF` law equality live in `IssuerBridgePolyTime` (#7068). -/
 def bridgeAdversary [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     (com : Nullifier → Context → ℕ → Opening → Commitment)
     (tag : Commitment → ℕ → Target)
@@ -734,7 +746,8 @@ private theorem acceptRequest_toSpendRequest
       Conservation.acceptRequest com tag S pk accepted (.spend (req.toSpendRequest 0)) := by
   rfl
 
-private theorem acceptRequest_of_acceptDraftIssue
+/-- Every request produced by `acceptDraftIssue` passes `Conservation.acceptRequest`. -/
+theorem acceptRequest_of_acceptDraftIssue
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     {com : Nullifier → Context → ℕ → Opening → Commitment}
     {tag : Commitment → ℕ → Target}
@@ -752,7 +765,9 @@ private theorem acceptRequest_of_acceptDraftIssue
     simpa only [Conservation.acceptRequest, Conservation.acceptLocal, decide_eq_true_eq] using
       hcond.2.2.2
 
-private theorem acceptRequest_of_acceptDraftSpendPre
+/-- Any request satisfying `acceptDraftSpendPre` passes `Conservation.acceptRequest` for every
+`refund`. -/
+theorem acceptRequest_of_acceptDraftSpendPre
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     {com : Nullifier → Context → ℕ → Opening → Commitment}
     {tag : Commitment → ℕ → Target}
