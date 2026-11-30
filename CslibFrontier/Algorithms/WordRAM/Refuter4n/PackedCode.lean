@@ -36,7 +36,9 @@ predicate `Stored` of `InputLayout`, the one that `exec_initCode` establishes. `
 relate the sizes of the layout to the table lengths of the state, so the execution theorems take
 the lengths they need as separate hypotheses. `Stored.gateRow`, `Stored.eqnRow`, `Stored.phiRow`
 and `Stored.pair` read the words of a stored state, row by row; `Stored.of_words` of `InputLayout`
-is the other direction.
+is the other direction. `Stored.of_eq_below` keeps a stored state with at most `L.N` gate rows,
+`L.E` equation words, `L.n` parameter rows and `L.N` pair records over a memory that agrees with
+it below `L.top`.
 
 **Row substitution.** Substituting the name `v` by the row `u` in a row `r` (`substWord v u r`) is
 the elimination step `elimWord v (2 ^ v ^^^ u) r` with pivot word `2 ^ v ^^^ u`
@@ -58,7 +60,9 @@ call of `XORSATDense.elimPass`, after six instructions that set its arguments.
 * `Cslib.Algorithms.WordRAM.Refuter4n.clearBitCode`, `setBitCode`, `argWordCode`, `litWordCode`,
   `substOutCode`: the word primitives `clearBit`, `setBit`, `argWord`, `litWordOf` and
   `substOut` of `PackedOps`, fixed `Code .standard 32`.
-* `Cslib.Algorithms.WordRAM.Refuter4n.GateRowAt`: a gate row in memory, as a row of a window.
+* `Cslib.Algorithms.WordRAM.Refuter4n.GateRowAt`: a gate row in memory, as a row of a window;
+  `GateRowAt.words` reads its three words at the addresses `G + (J + J + J)`, `+ 1`, `+ 1 + 1`
+  that the routines compute.
 * `Cslib.Algorithms.WordRAM.Refuter4n.substStateCode`: the packed substitution step
   `PackedState.subst` on the memory image, a fixed `Code .standard 32`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.gatePass`: rerouting of a name to a literal in every gate
@@ -462,6 +466,17 @@ def gatePass : Code .standard 32 := .seq gatePrep (.loop (.lt gK Reg.passLen) ga
 @[expose] def GateRowAt (G J : ℕ) (r : GateRow) (mem : ℕ → ℕ) : Prop :=
   mem (G + 3 * J) = r.tt ∧ mem (G + 3 * J + 1) = r.left ∧ mem (G + 3 * J + 2) = r.right
 
+/-- The three words of a gate row at the addresses `G + (J + J + J)`, `+ 1` and `+ 1 + 1` that the
+routines reading a row compute. -/
+theorem GateRowAt.words {G J : ℕ} {r : GateRow} {mem : ℕ → ℕ} (h : GateRowAt G J r mem) :
+    mem (G + (J + J + J)) = r.tt ∧ mem (G + (J + J + J) + 1) = r.left ∧
+      mem (G + (J + J + J) + 1 + 1) = r.right := by
+  obtain ⟨h₁, h₂, h₃⟩ := h
+  refine ⟨?_, ?_, ?_⟩
+  · rw [show G + (J + J + J) = G + 3 * J by omega]; exact h₁
+  · rw [show G + (J + J + J) + 1 = G + 3 * J + 1 by omega]; exact h₂
+  · rw [show G + (J + J + J) + 1 + 1 = G + 3 * J + 2 by omega]; exact h₃
+
 private theorem fits_15 {w : ℕ} (h4 : 4 ≤ w) : Fits w 15 :=
   Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h4)
 
@@ -746,6 +761,22 @@ theorem Stored.pair (h : Stored L P mem) {k : ℕ} (hk : k < P.pairs.length) :
     (congrArg mem (by unfold Layout.pairAddr; omega)).trans
       (cell_of_holdsRecords h.pairs hk (0, 0) c)
   exact ⟨key 0, key 1⟩
+
+/-- The image of a state with at most `L.N` gate rows, `L.E` equation words, `L.n` parameter rows
+and `L.N` pair records reads only the cells below `L.top`. -/
+theorem Stored.of_eq_below {mem' : ℕ → ℕ} (h : Stored L P mem) (hgl : P.gateRows.length ≤ L.N)
+    (hel : P.eqnRows.length ≤ L.E) (hpl : P.phiRows.length ≤ L.n) (hk : P.pairs.length ≤ L.N)
+    (hm : ∀ c < L.top, mem' c = mem c) : Stored L P mem' := by
+  have hb : ∀ k < 5, L.base + k < L.top := fun k hk => by unfold Layout.top; omega
+  refine ⟨(hm _ (by simpa using hb 0 (by omega))).trans h.params,
+    (hm _ (hb 1 (by omega))).trans h.aux, (hm _ (hb 2 (by omega))).trans h.gates,
+    (hm _ (hb 3 (by omega))).trans h.out, (hm _ (hb 4 (by omega))).trans h.pairCount,
+    h.gateRows.congr fun a _ ha => hm a ?_, h.eqnRows.congr fun a _ ha => hm a ?_,
+    h.phiRows.congr fun a _ ha => hm a ?_, h.pairs.congr fun a _ ha => hm a ?_⟩
+  · simp only [Layout.rowAddr, List.length_map] at ha; unfold Layout.top; omega
+  · simp only [Layout.eqnAddr, List.length_map] at ha; unfold Layout.top; omega
+  · simp only [Layout.phiAddr, List.length_map] at ha; unfold Layout.top; omega
+  · simp only [Layout.pairAddr, List.length_map] at ha; unfold Layout.top; omega
 
 /-- Substitution in the gate and equation tables and the output code gives the image of
 `PackedState.subst`, when every other cell is kept. -/
