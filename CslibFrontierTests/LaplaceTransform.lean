@@ -40,9 +40,9 @@ A `module` client using the public statements only.
   measure cutoffs over `[0, R]` tend to it. `ℒ[δ_a] = exp (-a s)`; convolution with `δ_a` delays,
   `ℒ[δ_a ⋆ g] = exp (-a s) ℒ[g]`.
 * Impulse responses as measures: a pure gain `y = 2 u` has `h = 2 δ₀` and `ℒ[h] = H = 2`, while
-  the function transform of its response kernel is `0 = H - D`; for the RC circuit
-  `ℒ[h] = 1 / (τ s + 1)`, and the response to an impulse input at `a ≥ 0` has transform
-  `exp (-a s) / (τ s + 1)`.
+  the function transform of its response kernel is `0 = H - D`; for the RC circuit with `τ > 0`,
+  `ℒ[h] = 1 / (τ s + 1)` on `re s > -1/τ`, and on the same half-plane the response to an impulse
+  input at `a ≥ 0` has transform `exp (-a s) / (τ s + 1)`.
 * Uniqueness (Lerch's theorem), reusing the fixtures above: `exp (-t) ∗ exp (-t) = t exp (-t)`
   a.e. on `(0, ∞)`, since both have transform `1 / (s + 1) ^ 2` on `re s > -1`; the continuous
   form identifies `exp (-t)` with any continuous function of exponential order with transform

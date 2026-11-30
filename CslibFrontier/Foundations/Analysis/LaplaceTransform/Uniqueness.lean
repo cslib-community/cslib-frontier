@@ -29,8 +29,8 @@ polynomial `p`, and by the Weierstrass approximation theorem
 replaced by any function `φ` continuous on `[0, 1]`. A smooth test function `ψ` with compact
 support in `(0, ∞)` is of this form, `ψ t = φ (exp (-l t))` with `φ x = ψ (-log x / l)`, so
 `∫ ψ t • g t = 0` for all such `ψ`, and `g = 0` a.e. on `(0, ∞)` by Mathlib's
-`IsOpen.ae_eq_zero_of_integral_contDiff_smul_eq_zero`. This is the substitution `u = e^{-lt}`
-of Widder's proof of Theorem 6.2 (below).
+`IsOpen.ae_eq_zero_of_integral_contDiff_smul_eq_zero`. This is Lerch's substitution
+`z = e^{-lt}` and his use of the Weierstrass theorem ([Lerch1903], §II, pp. 345–347, below).
 
 The other classical route, Fourier injectivity on a vertical line `re s = c`, needs the
 transform on a whole vertical line, which the values on a real ray give only after an analytic
@@ -53,23 +53,40 @@ stronger statement with the shorter proof.
 
 ## References
 
+* [Lerch1903]: M. Lerch, "Sur un point de la théorie des fonctions génératrices d'Abel",
+  *Acta Mathematica* 27 (1903), 339–351, §II, pp. 345–347 (checked against the open DML-CZ scan,
+  https://dml.cz/handle/10338.dmlcz/501554). Lerch takes a real function `φ` on `(0, ∞)` whose
+  integral `J(a) = ∫₀^∞ e^{-ax} φ(x) dx` (equation (5)) exists, as an improper integral, at a
+  real `a = c`, and shows by parts that it exists for every `a > c` (equation (5°)). If `J`
+  vanishes at the positive terms `a = b + μα`, `μ = 1, 2, 3, …`, of an arithmetic progression,
+  the substitution `e^{-αx} = z` turns this into vanishing moments
+  `∫₀¹ z^{μ-1} χ(z) dz = 0` (equation (6), p. 346), where `χ` is continuous on `[0, 1]` and built
+  from the primitive `ψ(x) = ∫₀^x e^{-cz} φ(z) dz`; approximating `χ` by a polynomial (the
+  Weierstrass theorem of his §I) gives `χ = 0`, so `ψ = 0`. The theorem on p. 347 states: if
+  `J(a)` exists for some `a`, it exists for every larger value, and it cannot vanish at infinitely
+  many positive `a` forming an arithmetic progression unless `J ≡ 0` and, "en général",
+  `φ(x) = 0`; the proof concludes `φ = 0` except at most on "un certain ensemble intégrable".
+
+  `ae_eq_zero_of_laplace_add_nat_mul_eq_zero` differs as follows: it assumes absolute (Bochner)
+  convergence (`LaplaceConvergent`) at the first term `s₀` of the progression `s₀ + n l`,
+  `n = 0, 1, …`, `l > 0`, where `s₀` may be complex; `f` takes values in a complex Banach space;
+  and the conclusion is `f = 0` almost everywhere on `(0, ∞)` for Lebesgue measure. Lerch's use
+  of the primitive `ψ` allows conditionally convergent integrals; the proof here takes the
+  moments of `e^{-s₀ t} f t` itself, which needs absolute convergence, and tests them against
+  smooth compactly supported functions instead of approximating `χ`.
 * [Widder1941]: D. V. Widder, *The Laplace Transform*, Princeton Mathematical Series 6,
-  Princeton University Press, 1941, Chapter II, §6, pp. 61–63 (pages of the second printing,
-  1946):
-  * Theorem 6.2, pp. 61–62 (due to Lerch): if `s₀` is in the region of convergence of
+  Princeton University Press, 1941, Chapter II, §6, as background for the Stieltjes-integral
+  form. The detailed locators below (pages of the second printing, 1946) await verification
+  against a publicly accessible copy:
+  * Theorem 6.2, pp. 61–62 (attributed to Lerch): if `s₀` is in the region of convergence of
     `∫₀^∞ e^{-st} dα(t)`, `l > 0`, `α` is normalized and the integral vanishes at `s₀ + n l` for
     `n = 0, 1, 2, …`, then `α = 0` on `[0, ∞)`. Corollary 6.2b, p. 62: if `φ` is in `L` on every
     `(0, R)` and `∫₀^∞ e^{-(s₀ + n l) t} φ(t) dt = 0` for `n = 0, 1, …`, then `φ = 0` almost
-    everywhere (`ae_eq_zero_of_laplace_add_nat_mul_eq_zero`).
+    everywhere.
   * Theorem 6.3, p. 63: two functions whose transforms agree for all `s` in a common region of
-    convergence agree for almost all `t > 0` (`ae_eq_of_laplace_eq`).
-
-  Widder's integrals are improper Riemann–Stieltjes integrals that may converge conditionally;
-  here the hypothesis is absolute convergence (`LaplaceConvergent`) at `s₀`, `s₀` may be
-  complex, and `f` takes values in a complex Banach space. The proof follows Widder's
-  substitution; in place of his moment theorem for Stieltjes integrals on `[0, 1]`
-  (Theorem 6.1, pp. 60–61, also proved by Weierstrass approximation) it tests against smooth
-  compactly supported functions.
+    convergence agree for almost all `t > 0` (compare `ae_eq_of_laplace_eq`).
+  * Theorem 6.1, pp. 60–61: the moment theorem for Stieltjes integrals on `[0, 1]`, also proved
+    by Weierstrass approximation.
 -/
 
 public section
@@ -170,9 +187,11 @@ private theorem cexp_smul_eq (s₀ : ℂ) (n : ℕ) (t : ℝ) (v : E) :
   rw [← Complex.exp_natCast_mul, ← Complex.exp_add]
   ring_nf
 
-/-- **Lerch's theorem.** If the Laplace transform of `f` converges absolutely at `s₀` and vanishes
-at every point `s₀ + n l` of an arithmetic progression with step `l > 0`, `n : ℕ`, then `f = 0`
-almost everywhere on `(0, ∞)`. -/
+/-- **Lerch's theorem** ([Lerch1903], §II, p. 347). If the Laplace transform of `f` converges
+absolutely at `s₀` and vanishes at every point `s₀ + n l` of an arithmetic progression with step
+`l > 0`, `n : ℕ`, then `f = 0` almost everywhere on `(0, ∞)`. Lerch assumes only that the
+real integral exists, possibly conditionally, at a real point; here `s₀` may be complex and `f`
+Banach-valued (see the module docstring). -/
 theorem ae_eq_zero_of_laplace_add_nat_mul_eq_zero [CompleteSpace E] {s₀ : ℂ} (hl : 0 < l)
     (hf : LaplaceConvergent f s₀) (h : ∀ n : ℕ, laplace f (s₀ + n * l) = 0) :
     f =ᵐ[volume.restrict (Ioi 0)] 0 := by
