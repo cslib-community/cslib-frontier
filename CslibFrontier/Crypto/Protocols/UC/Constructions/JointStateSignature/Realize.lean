@@ -28,13 +28,25 @@ identically distributed.
 For the dummy adversary the simulator is `jucSigSim m` itself, with the certificate
 `jucSigSimCertificate`. For another adversary `A` the simulator is `compSim (jucSigSim m) A`, and
 it has to be strict polynomial time as well. This does not follow from the certificates of `A`
-and of `jucSigSim m` alone: `jucSigSim m` stores what `A` sends, and its replies to network
-queries repeat stored words, so an adversary that sends its whole state and stores the reply
-doubles the joint state in every activation. `JucSigAdversaryAdmissible` is a condition on `A`
-alone that excludes this: the growth bound of some certificate of `A` does not depend on the
-reply bound, and what `A` sends in one activation is polynomial in the security parameter and in
-the request that it received. The dummy adversary satisfies it. Whether the condition can be
-weakened to strict polynomial time alone is not settled here.
+and of `jucSigSim m` alone. A certificate bounds the growth of the state word in one activation
+by an additive term, which may depend on the reply bound: the replies that a machine reads from
+its network are cut at that bound. Inside `compSim (jucSigSim m) A` the replies of `jucSigSim m`
+reach `A` uncut, and `jucSigSim m` stores what `A` sends and repeats stored words in its replies.
+
+For example (an informal remark; nothing about this adversary is proved here), let the signer be
+corrupted and a key be registered. In one activation `A` can deliver a signature for the pending
+signing request, send its whole state `s` to the shared copy as the next signing request, read
+`s` back with the backdoor poll for that request, and append the reply to its state. Read through
+the cut, the reply adds a number of bits that the reply bound limits. Inside the composed
+simulator the reply is `s` in full, and the state doubles in every activation.
+
+`JucSigAdversaryAdmissible` is a condition on `A` alone that excludes this: the growth bound of
+some certificate of `A` does not depend on the reply bound, and what `A` sends in one activation
+is polynomial in the security parameter and in the request that it received. The dummy adversary
+satisfies it. Removing the restriction to admissible adversaries is tracked in #5293. As the
+example indicates, the growth bound of a certificate, which is additive per activation, is not
+kept when an adversary is composed with a simulator that returns stored words uncut, so some
+condition of this kind is needed as long as certificates have this form.
 
 The model is that of the library: a fixed number `m ≥ 1` of sessions, static corruption and
 pulled messages (#8377), and polynomial time on word interfaces (#5293), not on the interactive
@@ -78,7 +90,9 @@ call costs the length of its request word plus one. -/
 private abbrev requestCost (iJ : WordInterface J) : ℕ ⊕ ιJ → ℕ :=
   Sum.elim (fun _ => 0) fun q => (iJ.request q).length + 1
 
-/-- A reply whose encoding fits the prefix is among the outcomes of the lowered query. -/
+/-- A reply whose encoding fits the prefix is among the outcomes of the lowered query.
+`CslibFrontier/Crypto/Protocols/UC/PPT/Composition.lean` proves the same fact as a private lemma,
+which another module cannot use. -/
 private theorem mem_support_lowerWith_query (iJ : WordInterface J) (q : ιJ) (r : J q) (L : ℕ)
     (hr : (iJ.reply q r).length ≤ L) :
     r ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L (ProbOracleComp.query q)) := by
@@ -434,7 +448,9 @@ polynomial-time simulators, for every number `m ≥ 1` of sessions and every con
 hardness assumption is used. This is the joint-state theorem for signatures of [CanettiRabin2003]
 in the model of this library: a fixed number of sessions, static corruption, pulled messages and
 polynomial time on word interfaces (#8377, #5293). The restriction to admissible adversaries is
-a limitation of this statement, not of the cited theorem. -/
+a limitation of this statement, not of the cited theorem. Removing it is tracked in #5293: the
+growth bound of a certificate is additive per activation, and the module docstring describes,
+informally, an adversary whose composed simulator does not keep such a bound. -/
 theorem jucSig_emulatesOn (m : ℕ) [NeZero m] {Q R : Type} (control : WordPort Q R) :
     Computational.EmulatesOn (jucPartyPort m) control (jucSigSource m control)
       (jucSigTarget m Q R) (jucSigProtocol m) (fsig.multiSession (Fin m)).toProtocol :=
