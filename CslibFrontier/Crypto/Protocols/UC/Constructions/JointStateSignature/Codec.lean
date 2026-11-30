@@ -446,14 +446,6 @@ private theorem computable_onSigBackQ {γ δ : Type} {eg : γ ↪ List Bool} {ed
 
 /-! ### The transitions of `fsig` in polynomial time -/
 
-private theorem fsigOnInput_zero (x : SigInput) (s : SigState) :
-    fsigOnInput 0 x s = ((s.toSigSlots.onSigner s.vk x).1,
-      { s with toSigSlots := (s.toSigSlots.onSigner s.vk x).2 }) := rfl
-
-private theorem fsigOnInput_one (x : SigInput) (s : SigState) :
-    fsigOnInput 1 x s = ((s.toSigSlots.onVerifier x).1,
-      { s with toSigSlots := (s.toSigSlots.onVerifier x).2 }) := rfl
-
 /-- The party port of `fsig` for a fixed party is polynomial time on encoded states. -/
 private theorem computable_fsigOnInput (i : Fin 2) :
     ComputableInPolyTime (fun p : SigState × SigInput => fsigOnInput i p.2 p.1)
@@ -668,12 +660,6 @@ private theorem computable_tagIndex (m : ℕ) [NeZero m] {w : α → List Bool}
 
 /-! ### Backdoor queries -/
 
-private theorem computable_sigBackQEquiv_symm :
-    ComputableInPolyTime (sigBackQEquiv.symm : _ → SigBackQ)
-      (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
-      sigBackPort.query :=
-  ComputableInPolyTime.of_eq fun a => by simp [sigBackPort]
-
 @[local fun_prop]
 private theorem computable_deliverSignQ {f : α → List Bool}
     (hf : ComputableInPolyTime f encIn encBits) :
@@ -726,11 +712,6 @@ theorem computable_sigRoutedCall (C : Finset (Fin 2)) (i : Fin 2) :
     fun_prop
   · simp only [sigRoutedCall, h, ↓reduceIte]
     exact computable_fsigOnInput i
-
-private theorem sigRoutedNet_inl (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput) (e : SigState) :
-    sigRoutedNet C (.inl (i, x)) e =
-      if i ∈ C then (.inl (fsigOnInput i x e).1, (fsigOnInput i x e).2) else (.inl none, e) := by
-  by_cases h : i ∈ C <;> simp only [sigRoutedNet, routeNet, h, ↓reduceIte] <;> rfl
 
 /-- Library infrastructure (no cited result): a network query to the shared copy of `fsig`
 behind the routing for `C` is polynomial time in the state word and the query. -/

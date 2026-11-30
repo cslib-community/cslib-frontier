@@ -202,4 +202,13 @@ abbrev sigIdealNetPort :
     WordPort (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR) :=
   WordPort.sum sigPartyPort sigBackPort
 
+/-- Converting the sum presentation back to `SigBackQ` is polynomial time against
+`sigBackPort.query`. -/
+theorem computable_sigBackQEquiv_symm :
+    ComputableInPolyTime (sigBackQEquiv.symm : _ → SigBackQ)
+      (encSum encUnit
+        (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
+      sigBackPort.query :=
+  ComputableInPolyTime.of_eq fun a => by simp [sigBackPort]
+
 end Cslib.Crypto.Protocols.UC

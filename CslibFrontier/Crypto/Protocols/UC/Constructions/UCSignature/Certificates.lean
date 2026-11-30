@@ -189,12 +189,6 @@ private theorem computable_sigBackREquiv :
         (encSum (encOption (encPair encBits (encPair encBits encBits))) encUnit))) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
-private theorem computable_sigBackQEquiv_symm :
-    ComputableInPolyTime (sigBackQEquiv.symm : _ → SigBackQ)
-      (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
-      sigBackPort.query :=
-  ComputableInPolyTime.of_eq fun a => by simp [sigBackPort]
-
 private theorem computable_simPartyReply :
     ComputableInPolyTime simPartyReply sigIdealNetPort.reply sigRealNetPort.reply :=
   (ComputableInPolyTime.sumElim

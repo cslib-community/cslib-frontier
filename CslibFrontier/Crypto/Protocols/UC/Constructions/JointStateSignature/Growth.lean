@@ -150,14 +150,6 @@ private theorem inSize_reported_le (r : RoutedNetR SigOutput SigBackR) (x : SigI
 
 /-! ### Transitions of the shared copy -/
 
-private theorem fsigOnInput_zero (x : SigInput) (s : SigState) :
-    fsigOnInput 0 x s = ((s.toSigSlots.onSigner s.vk x).1,
-      { s with toSigSlots := (s.toSigSlots.onSigner s.vk x).2 }) := rfl
-
-private theorem fsigOnInput_one (x : SigInput) (s : SigState) :
-    fsigOnInput 1 x s = ((s.toSigSlots.onVerifier x).1,
-      { s with toSigSlots := (s.toSigSlots.onVerifier x).2 }) := rfl
-
 /-- A party input lengthens the state word by at most eight times its words. -/
 private theorem length_enc_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
     (jucSigSimCodec.enc (fsigOnInput i x e).2).length ≤
@@ -273,14 +265,6 @@ private theorem length_reply_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     simp only [fsigOnBackdoor, length_back_keyGenPending, length_back_signPending,
       length_back_verifyPending, length_back_ack, hb] <;>
     omega
-
-private theorem sigRoutedNet_inl (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput) (e : SigState) :
-    sigRoutedNet C (.inl (i, x)) e =
-      if i ∈ C then (.inl (fsigOnInput i x e).1, (fsigOnInput i x e).2) else (.inl none, e) := by
-  by_cases h : i ∈ C <;> simp only [sigRoutedNet, routeNet, h, ↓reduceIte] <;> rfl
-
-private theorem sigRoutedNet_inr (C : Finset (Fin 2)) (b : SigBackQ) (e : SigState) :
-    sigRoutedNet C (.inr b) e = (.inr (fsigOnBackdoor b e).1, (fsigOnBackdoor b e).2) := rfl
 
 private theorem sigRoutedNet_bounds (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigInput SigBackQ)
     (e : SigState) :

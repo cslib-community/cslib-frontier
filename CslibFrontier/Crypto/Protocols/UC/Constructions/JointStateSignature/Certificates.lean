@@ -200,12 +200,6 @@ private theorem computable_routedCall (C : Finset (Fin 2)) (i : Fin 2) {x : α �
       (encPair (encOption sigIOPort.reply) jucSigSimCodec.enc) :=
   (computable_sigRoutedCall C i).comp (he.prod hx)
 
-private theorem computable_sigBackQEquiv_symm :
-    ComputableInPolyTime (sigBackQEquiv.symm : _ → SigBackQ)
-      (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
-      sigBackPort.query :=
-  ComputableInPolyTime.of_eq fun a => by simp [sigBackPort]
-
 private theorem computable_deliverKeyGenQ {f : α → List Bool}
     (hf : ComputableInPolyTime f encIn encBits) :
     ComputableInPolyTime (fun a => SigBackQ.deliverKeyGen (f a)) encIn sigBackPort.query :=
