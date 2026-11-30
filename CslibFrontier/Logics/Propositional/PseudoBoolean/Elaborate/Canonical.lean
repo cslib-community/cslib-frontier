@@ -522,7 +522,7 @@ private theorem mergeTerms_spec (x y : Array KTerm) (i j : ℕ) (out : Array KTe
     have hY := (List.pairwise_cons.1 h.2.2.1)
     obtain ⟨r1, r2, r3, r4⟩ := ih (by
       rw [toList_drop_of_le hi, Array.toList_push]
-      refine h.push (List.Subset.refl _) sub h.2.1 hY.2 
+      refine h.push (List.Subset.refl _) sub h.2.1 hY.2
         (h.2.2.2.1 _ (List.mem_append_right _ List.mem_cons_self)) ?_ ?_
       · exact fun a ha => h.2.2.2.2 a ha _ (List.mem_append_right _ List.mem_cons_self)
       · intro b hb
@@ -757,15 +757,13 @@ private theorem forIn_array_id {α β : Type} (l : Array α) (init : β)
   subst this
   exact Array.forIn_pure_yield_eq_foldl _ _
 
-/-- The first loop of `keyOf`: the linear form, with the positions of its variables, and the
-degree less the constants of the negative literals. -/
+/-- The first loop of `keyOf`: the linear form with the positions of its variables
+(`Cslib.Logic.PL.PBConstr.linStep`), and the degree less the constants of the negative
+literals. -/
 private def keyStep (t : ℕ × Literal ℕ) (s : Std.HashMap ℕ ℕ × Array (ℕ × ℤ) × ℤ) :
     Std.HashMap ℕ ℕ × Array (ℕ × ℤ) × ℤ :=
-  match s.1[termVar t]? with
-  | some i => (s.1, s.2.1.modify i fun e => (e.1, e.2 + termCoeff t),
-      if termPos t then s.2.2 else s.2.2 - t.1)
-  | none => (s.1.insert (termVar t) s.2.1.size, s.2.1.push (termVar t, termCoeff t),
-      if termPos t then s.2.2 else s.2.2 - t.1)
+  let a := PBConstr.linStep t ⟨s.1, s.2.1⟩
+  (a.pos, a.entries, if termPos t then s.2.2 else s.2.2 - t.1)
 
 /-- The second loop of `keyOf`: the terms of the linear form, and the degree. -/
 private def keyStep2 (e : ℕ × ℤ) (s : ℤ × Array KTerm) : ℤ × Array KTerm :=
@@ -780,7 +778,7 @@ private theorem keyOf_eq_foldl (c : PBConstr) : keyOf c =
   unfold keyOf
   simp only [Id.run]
   rw [forIn_list_id _ _ _ keyStep (fun t s => by
-    unfold keyStep termCoeff
+    unfold keyStep PBConstr.linStep termCoeff
     cases ht : termPos t <;> cases s.1[termVar t]? <;> simp)]
   generalize List.foldl (fun b a => keyStep a b) (∅, #[], ↑c.degree) c.terms = s
   rw [pure_bind]
@@ -793,15 +791,6 @@ private theorem keyOf_eq_foldl (c : PBConstr) : keyOf c =
       · simp [h1, h2])]
   rfl
 
-/-- `Cslib.Logic.PL.VeriPB.Elab.keyOf` computes a well-formed canonical form of the normal form. -/
-private theorem keyStep_eq (t : ℕ × Literal ℕ) (s : Std.HashMap ℕ ℕ × Array (ℕ × ℤ) × ℤ) :
-    (keyStep t s).1 = (PBConstr.linStep t ⟨s.1, s.2.1⟩).pos ∧
-      (keyStep t s).2.1 = (PBConstr.linStep t ⟨s.1, s.2.1⟩).entries ∧
-      (keyStep t s).2.2 = s.2.2 - (if termPos t then 0 else t.1) := by
-  unfold keyStep PBConstr.linStep
-  dsimp only
-  cases h : s.1[termVar t]? <;> simp only [true_and] <;> split <;> simp
-
 /-- The first loop of `keyOf` builds the linear form of `Cslib.Logic.PL.PBConstr.insertCoeff`, in
 the order of the terms. -/
 private theorem keyStep_foldl (ts : List (ℕ × Literal ℕ)) (s : Std.HashMap ℕ ℕ × Array (ℕ × ℤ) × ℤ)
@@ -813,14 +802,10 @@ private theorem keyStep_foldl (ts : List (ℕ × Literal ℕ)) (s : Std.HashMap 
   induction ts generalizing s L with
   | nil => exact ⟨h, by simp [negSum]⟩
   | cons t ts ih =>
-    obtain ⟨e1, e2, e3⟩ := keyStep_eq t s
-    have hr : PBConstr.LinAcc.Rep ⟨(keyStep t s).1, (keyStep t s).2.1⟩
-        (insertCoeff (termVar t) (termCoeff t) L) := by
-      rw [e1, e2]; exact h.linStep t
-    obtain ⟨ih1, ih2⟩ := ih (keyStep t s) _ hr
+    obtain ⟨ih1, ih2⟩ := ih (keyStep t s) _ (h.linStep t)
     refine ⟨ih1, ?_⟩
-    rw [List.foldl_cons, ih2, e3]
-    simp only [negSum, List.map_cons, List.sum_cons, Nat.cast_add]
+    rw [List.foldl_cons, ih2]
+    simp only [keyStep, negSum, List.map_cons, List.sum_cons, Nat.cast_add]
     split <;> push_cast <;> ring
 
 private theorem insertCoeff_foldl (ts : List (ℕ × Literal ℕ)) (L : List (ℕ × ℤ))
@@ -887,17 +872,14 @@ private theorem keyOf_spec (c : PBConstr) : (keyOf c).WF ∧ (keyOf c).Rep c.nor
     rfl
   rw [hkey]
   obtain ⟨hw, hr⟩ := sortKey_spec hE
-  refine ⟨hw, hr.perm (hE.perm_of_sc (normal_normalize c) fun v => ?_) ?_⟩
-  · simp only [fromLinear]
+  have hp := hE.perm_of_sc (normal_normalize c) fun v => by
+    simp only [fromLinear]
     rw [sc_filterMap_entryTerm, hlc, sc_normalize]
     simp [lc]
-  · have hp := hE.perm_of_sc (normal_normalize c) fun v => by
-      simp only [fromLinear]
-      rw [sc_filterMap_entryTerm, hlc, sc_normalize]
-      simp [lc]
-    rw [degree_normalize, ← hp.negSum_eq]
-    simp only [fromLinear]
-    rw [negSum_filterMap_entryTerm]
+  refine ⟨hw, hr.perm hp ?_⟩
+  rw [degree_normalize, ← hp.negSum_eq]
+  simp only [fromLinear]
+  rw [negSum_filterMap_entryTerm]
 
 /-- A well-formed canonical form of a constraint is the one `keyOf` computes. -/
 private theorem eq_keyOf {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) : k = keyOf c := by
