@@ -99,7 +99,7 @@ private theorem sum_filter_mem_eq_sum_card_mul (w : Block n → ℝ) :
   rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Finset.filter_mem_eq_inter,
     Finset.univ_inter]
 
-/-- The packings have bounded total weight, so the supremum is attained as a real number. -/
+/-- A packing has total weight at most `n`, so the supremum that defines `fbs_x(f)` is finite. -/
 theorem sum_le_card_of_isFractionalBlockPacking {f : BooleanFunction n} {x : BitString n}
     {w : Block n → ℝ} (hw : IsFractionalBlockPacking f x w) : ∑ B, w B ≤ n := by
   calc ∑ B, w B ≤ ∑ B, (B.card : ℝ) * w B := by
