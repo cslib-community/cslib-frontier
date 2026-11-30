@@ -522,8 +522,7 @@ theorem sparseCompletenessProjection (F : Type*) [Field F] : SparseCompletenessP
     rcases hlp : lab p.1 p.2 with j | e <;> rw [hlp] at hp
     · rcases hlq : lab q.1 q.2 with j' | e' <;> rw [hlq] at hq
       · obtain rfl := V.injective j j' v hp hq
-        obtain ⟨h1, h2⟩ := hinj _ _ _ _ j hlp hlq
-        exact Prod.ext h1 h2
+        exact (hinj j).unique hlp hlq
       · cases hq
     · cases hp
   · rw [show (ArcLabels.matrix ⟨label, _⟩ : Matrix (Fin m) (Fin m) (MvPolynomial (Fin N) F)) =
