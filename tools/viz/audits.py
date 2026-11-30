@@ -158,6 +158,14 @@ BOOKS: tuple[Book, ...] = (
         authors="Guruswami–Rudra–Sudan",
         edition="2025 draft",
     ),
+    Book(
+        key="katz-lindell",
+        path="results/katz-lindell-2020.md",
+        title="Katz–Lindell (3rd ed., 2020), Introduction to Modern Cryptography",
+        short_title="Katz–Lindell (2020)",
+        authors="Katz–Lindell",
+        edition="3rd ed. (2020, CRC Press)",
+    ),
 )
 
 BOOKS_BY_KEY: dict[str, Book] = {b.key: b for b in BOOKS}
