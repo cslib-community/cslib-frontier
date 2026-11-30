@@ -15,7 +15,6 @@ public import Mathlib.Order.Filter.Extr
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -190,15 +189,6 @@ theorem redBlueUtility_system_le_preferred {r R B T : ℝ} (hRB : R + B ≠ 0) (
       redBlueUtility r (r * T) ((1 - r) * T) :=
   redBlueUtility_le_preferred (by field_simp) hT
 
-/-- **Homogeneity characterization** ([AndersonMooreNagarajaOzment2007], §25.4.1, p. 641): for
-positive capacity `T > 0`, random storage at mixture `(p, q)` (`p + q = 1`) matches every node's
-discretionary utility if and only if all nodes share the identical preference `p`. -/
-theorem all_redBlueUtility_eq_preferred_iff {ι : Type*} (r : ι → ℝ) {p q T : ℝ}
-    (hpq : p + q = 1) (hT : 0 < T) :
-    (∀ i, redBlueUtility (r i) (p * T) (q * T) =
-      redBlueUtility (r i) (r i * T) ((1 - r i) * T)) ↔ ∀ i, r i = p := by
-  simp only [redBlueUtility_eq_preferred_iff hpq hT, eq_comm]
-
 /-! ### General censorship-resistance expected utility and concave comparative statics -/
 
 /-- **Expected utility under censorship** ([AndersonMooreNagarajaOzment2007], §25.4.2, Eqs. (25.4)
@@ -222,39 +212,9 @@ theorem censorshipUtility_eq (P : ℝ → ℝ) (T r_i r_keep r_c t : ℝ) :
     redBlueUtility_homog r_i r_c (1 - r_c) (T - t) (by ring)]
   ring
 
-/-- For any concave nondecreasing survival curve `P` on `[0, T]`, the expected surviving volume
-`t ↦ (T - t) * P t` is concave on `[0, T]` (original helper for general survival probabilities
-noted in [AndersonMooreNagarajaOzment2007], §25.4.2, p. 641). -/
-theorem concaveOn_remainingSurvival {P : ℝ → ℝ} {T : ℝ}
-    (hConc : ConcaveOn ℝ (Set.Icc 0 T) P) (hMono : MonotoneOn P (Set.Icc 0 T)) :
-    ConcaveOn ℝ (Set.Icc 0 T) (fun t => (T - t) * P t) := by
-  refine ⟨convex_Icc 0 T, fun x hx y hy a b ha hb hab => ?_⟩
-  have hP := hConc.2 hx hy ha hb hab
-  simp only [smul_eq_mul] at hP ⊢
-  have hcomb : 0 ≤ T - (a * x + b * y) := by
-    have h1 : a * x + b * y ≤ a * T + b * T :=
-      add_le_add (mul_le_mul_of_nonneg_left hx.2 ha) (mul_le_mul_of_nonneg_left hy.2 hb)
-    have h2 : a * T + b * T = T := by rw [← add_mul, hab, one_mul]
-    linarith
-  have hprod : 0 ≤ (y - x) * (P y - P x) := by
-    rcases le_total x y with hxy | hyx
-    · exact mul_nonneg (sub_nonneg.mpr hxy) (sub_nonneg.mpr (hMono hx hy hxy))
-    · exact mul_nonneg_of_nonpos_of_nonpos (sub_nonpos.mpr hyx)
-        (sub_nonpos.mpr (hMono hy hx hyx))
-  have hmul : (T - (a * x + b * y)) * (a * P x + b * P y) ≤
-      (T - (a * x + b * y)) * P (a * x + b * y) :=
-    mul_le_mul_of_nonneg_left hP hcomb
-  have hident : (T - (a * x + b * y)) * (a * P x + b * P y) -
-      (a * ((T - x) * P x) + b * ((T - y) * P y)) =
-      a * b * ((y - x) * (P y - P x)) := by
-    have hb_eq : b = 1 - a := by linarith
-    subst hb_eq
-    ring
-  nlinarith [mul_nonneg (mul_nonneg ha hb) hprod]
-
 /-- For any concave strictly increasing survival curve `P` on `[0, T]`, the expected surviving
 volume `t ↦ (T - t) * P t` is strictly concave on `[0, T]`. -/
-theorem strictConcaveOn_remainingSurvival {P : ℝ → ℝ} {T : ℝ}
+private theorem strictConcaveOn_remainingSurvival {P : ℝ → ℝ} {T : ℝ}
     (hConc : ConcaveOn ℝ (Set.Icc 0 T) P) (hMono : StrictMonoOn P (Set.Icc 0 T)) :
     StrictConcaveOn ℝ (Set.Icc 0 T) (fun t => (T - t) * P t) := by
   refine ⟨convex_Icc 0 T, fun x hx y hy hxy a b ha hb hab => ?_⟩
@@ -304,23 +264,10 @@ theorem strictConcaveOn_censorshipUtility {P : ℝ → ℝ} {T r_i r_keep r_c : 
   have hdiff : 0 < uK - uC := sub_pos.mpr hHarm
   nlinarith [mul_lt_mul_of_pos_left hgx hdiff]
 
-private theorem eq_of_isMaxOn_strictConcaveOn {f : ℝ → ℝ} {s : Set ℝ} {x y : ℝ}
-    (hConc : StrictConcaveOn ℝ s f) (hx : x ∈ s) (hy : y ∈ s)
-    (hmaxX : IsMaxOn f s x) (hmaxY : IsMaxOn f s y) : x = y := by
-  by_contra hne
-  have hmid_mem : (1 / 2 : ℝ) * x + (1 / 2 : ℝ) * y ∈ s := by
-    simpa only [smul_eq_mul] using hConc.1 hx hy (by norm_num) (by norm_num) (by norm_num)
-  have hsc := @hConc.2 x hx y hy hne (1 / 2 : ℝ) (1 / 2 : ℝ)
-    (by norm_num) (by norm_num) (by norm_num)
-  simp only [smul_eq_mul] at hsc
-  have hX : f ((1 / 2 : ℝ) * x + (1 / 2 : ℝ) * y) ≤ f x := hmaxX hmid_mem
-  have hY : f ((1 / 2 : ℝ) * x + (1 / 2 : ℝ) * y) ≤ f y := hmaxY hmid_mem
-  linarith
-
 /-- **Pro-censor / indifferent nodes do not resist** ([AndersonMooreNagarajaOzment2007], §25.4.2,
 p. 642): when `P 0 = 0`, `0 ≤ P t` on `[0, T]`, `0 ≤ U_i(r_c, b_c)`, and censorship does not reduce
 the node's unit utility (`U_i(r_keep, b_keep) ≤ U_i(r_c, b_c)`), zero defense effort `t = 0`
-maximizes expected utility on `[0, T]`, and is the unique maximizer whenever `0 < U_i(r_c, b_c)`. -/
+maximizes expected utility on `[0, T]`. -/
 theorem isMaxOn_censorshipUtility_zero_of_le {P : ℝ → ℝ} {T r_i r_keep r_c : ℝ}
     (hP0 : P 0 = 0) (hPnn : ∀ t ∈ Set.Icc 0 T, 0 ≤ P t)
     (huC : 0 ≤ redBlueUtility r_i r_c (1 - r_c))
@@ -388,8 +335,7 @@ theorem defense_le_of_isMaxOn_censorshipUtility {P : ℝ → ℝ} {T r_i r_s r_c
         rw [censorshipUtility_eq, censorshipUtility_eq]
         change (T - t) * (P t * uS + (1 - P t) * uC) = (T - t) * (P t * uD + (1 - P t) * uC)
         rw [heq]
-      exact (eq_of_isMaxOn_strictConcaveOn hScS hts_mem htd_mem hts_max
-        (hsame ▸ htd_max)).le
+      exact (hScS.eq_of_isMaxOn hts_max (hsame ▸ htd_max) hts_mem htd_mem).le
     · -- Strictly greater discretionary utility (`uS < uD`): optimality implies `g t_s ≤ g t_d`,
       -- which would contradict `t_d < t_s` by strict concavity of `U_s`.
       by_contra hnotle
@@ -409,7 +355,7 @@ theorem defense_le_of_isMaxOn_censorshipUtility {P : ℝ → ℝ} {T r_i r_s r_c
         nlinarith [sub_pos.mpr hHarm]
       have htd_isMaxS : IsMaxOn (censorshipUtility P T r_i r_s r_c) (Set.Icc 0 T) t_d :=
         fun t ht => (hts_max ht).trans hUs_le
-      exact hgt.ne' (eq_of_isMaxOn_strictConcaveOn hScS hts_mem htd_mem hts_max htd_isMaxS)
+      exact hgt.ne' (hScS.eq_of_isMaxOn hts_max htd_isMaxS hts_mem htd_mem)
 
 /-! ### Linear survival model and closed-form optimal defense budgets (Eqs. (25.5)–(25.11)) -/
 
@@ -490,8 +436,7 @@ theorem linearDefenseBudget_pos_iff {T u_keep u_c : ℝ} (hT : 0 < T) (huC : 0 �
   · exact iff_of_false (lt_irrefl 0) h
 
 /-- **Global optimality of `linearDefenseBudget` on `[0, T]`** ([AndersonMooreNagarajaOzment2007],
-§25.4.2, Eqs. (25.5)–(25.8), p. 642): for `0 < T` and nonnegative unit utilities
-`0 ≤ U_i(r_keep, 1 - r_keep)` and `0 ≤ U_i(r_c, 1 - r_c)`,
+§25.4.2, Eqs. (25.5)–(25.8), p. 642): for `0 < T` and `0 ≤ U_i(r_c, 1 - r_c)`,
 `linearDefenseBudget T (U_i(r_keep, 1 - r_keep)) (U_i(r_c, 1 - r_c))` maximizes
 `censorshipUtility (linearSurvival T) T r_i r_keep r_c` over `[0, T]`. -/
 theorem isMaxOn_censorshipUtility_linear {T r_i r_keep r_c : ℝ} (hT : 0 < T)
