@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -18,13 +17,15 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 This module defines the intermediate games `RealFn`, `G₀`, `G₁`, and `G₂` used to prove
 honest-committer UC security (`0 ∉ C`) of `roCommitProtocol` against `fcom` and `roCommitSim`:
 
-1. `real_to_realFn`: replaces the association-list random oracle cache with its lookup function.
-2. `g0_to_realFn`: holds the honest committer's pair `((b, r), h)` in a side slot
-   (`HonestStatus.pending`) until the first reveal (`readOpen` or honest-receiver `deliverOpen`
-   after `openCom`), while still answering random-oracle queries at `(b, r)` with `h`.
-3. `g1_g0_identicalUntilBad`: proves `G₁` (`honestStep false`) and `G₀` (`honestStep true`) are
+1. `real_to_g0`: the real execution has the output distribution of the game `G₀`. The proof
+   goes through a private game `RealFn`, which replaces the association-list random oracle
+   cache with its lookup function. `G₀` holds the honest committer's pair `((b, r), h)` in a
+   side slot (`HonestStatus.pending`) until the first reveal (`readOpen` or honest-receiver
+   `deliverOpen` after `openCom`), while still answering random-oracle queries at `(b, r)`
+   with `h`.
+2. `g1_g0_identicalUntilBad`: proves `G₁` (`honestStep false`) and `G₀` (`honestStep true`) are
    `ProbOracleComp.IdenticalUntilBad` with respect to `badG`.
-4. `G2State`, `g2Step`, `G2Inv`, `g2Relate`: ghost-instrumented ideal game and lazy-sampling
+3. `G2State`, `g2Step`, `G2Inv`, `g2Relate`: ghost-instrumented ideal game and lazy-sampling
    relation.
 
 The `G₂`-to-ideal equivalence, `G₂`-to-`G₁` simulation, bad-event bound, and main honest-committer
@@ -37,9 +38,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Polynomial Probability
 open scoped ENNReal NNReal
-
-/-- Every index in `Fin 2` is either `0` (committer) or `1` (receiver). -/
-theorem fin2_cases (i : Fin 2) : i = 0 ∨ i = 1 := by omega
 
 private theorem lookup_cons_fn (q : ROCommitQuery) (v : ℕ) (l : List (ROCommitQuery × ℕ)) :
     (fun q' => ((q, v) :: l).lookup q') = fun q' => if q' = q then some v else l.lookup q' := by
@@ -66,11 +64,11 @@ theorem mem_map_snd_of_lookup_isSome {b : Bool} {r : ℕ}
 /-! ### Hop 1: Function-table random oracle `RealFn` -/
 
 /-- State of the function-table real game `RealFn`. -/
-abbrev RealFnState : Type :=
+private abbrev RealFnState : Type :=
   (CommitterState ℕ ROCommitQuery × ROReceiverState) × (ROCommitQuery → Option ℕ)
 
 /-- Lookup-function random-oracle memoization step for `RealFn`. -/
-noncomputable def memoizeFn (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCommitQuery)
+private noncomputable def memoizeFn (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCommitQuery)
     (roFn : ROCommitQuery → Option ℕ) : PMF (ℕ × (ROCommitQuery → Option ℕ)) :=
   match roFn q with
   | some v => PMF.pure (v, roFn)
@@ -96,7 +94,7 @@ private theorem memoize_map_lookup (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCom
     exact Prod.ext rfl (lookup_cons_fn q v cache)
 
 /-- One-step transition of the function-table real game `RealFn`. -/
-noncomputable def realFnStep (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private noncomputable def realFnStep (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
     (s : RealFnState) : PMF (ROExecSpec q × RealFnState) :=
   let (party, roFn) := s
@@ -160,7 +158,7 @@ noncomputable def realFnStep (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Fi
 
 /-- Replacing the random-oracle association list by its lookup function preserves the environment's
 output distribution in the real execution when the committer is honest (`0 ∉ C`). -/
-theorem real_to_realFn (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
+private theorem real_to_realFn (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C)
     (Z : Environment 2 CommitmentInput CommitmentOutput
       (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
@@ -191,7 +189,7 @@ theorem real_to_realFn (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
     dsimp only [inv] at hsec
     subst secP
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases fin2_cases i with rfl | rfl
+    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · cases x with
         | commit b =>
           cases sC with
@@ -371,16 +369,11 @@ theorem real_to_realFn (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
     · erw [closeEval_real_roBackdoor]
       simp only [realFnStep, rep]
       rw [← memoize_map_lookup]; erw [PMF.map_comp, PMF.map_comp]; rfl
-  have hmap := ProbOracleComp.runWith_map_state_of_invariant
+  exact runWith_map_fst_of_invariant
     (fun q st => Machine.closeEval (((corruptRouter C
       (roCommitProtocol saltBits outBits κ C)).handle q).run st))
     (realFnStep saltBits outBits κ C) rep inv hpres hstep (Z κ z)
     ((.idle, .waiting), { secParam := κ, cache := [] }) rfl
-  have hfst := congrArg (PMF.map Prod.fst) hmap
-  have hcomp : Prod.fst ∘ (fun (x : Bool × _) => match x with | (a, s') => (a, rep s')) =
-      Prod.fst := funext fun ⟨_, _⟩ => rfl
-  erw [PMF.map_comp, hcomp] at hfst
-  exact hfst
 
 /-! ### Hops 2 & 3: Parameterized games `G₀` (`useSecret = true`) and `G₁` (`useSecret = false`) -/
 
@@ -632,7 +625,7 @@ private theorem honestROEval_true_map_repG0 (outBits : ℕ → ℕ) (κ : ℕ) (
 
 /-- Game `G₀` (`honestStep true`) produces the same output distribution as `RealFn` on every
 program. -/
-theorem g0_to_realFn {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem g0_to_realFn {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (prog : ProbOracleComp ROExecSpec α) :
     (ProbOracleComp.runWith (honestStep true saltBits outBits κ C) prog {}).map Prod.fst =
       (ProbOracleComp.runWith (realFnStep saltBits outBits κ C) prog
@@ -641,7 +634,7 @@ theorem g0_to_realFn {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C 
       ∀ a s', (a, s') ∈ (honestStep true saltBits outBits κ C q s).support → G0Inv s' := by
     intro q s hinv a s' hm
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases fin2_cases i with rfl | rfl
+    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · cases x with
         | commit b =>
           cases hst : s.status with
@@ -801,7 +794,7 @@ theorem g0_to_realFn {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C 
         realFnStep saltBits outBits κ C q (repG0 s) := by
     intro q s hinv
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases fin2_cases i with rfl | rfl
+    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · cases x with
         | commit b =>
           cases hst : s.status with
@@ -914,6 +907,21 @@ theorem g0_to_realFn {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C 
   erw [PMF.map_comp, hcomp] at hfst
   exact hfst
 
+/-- **Bridge from the real execution to `G₀`.** When the committer is honest (`0 ∉ C`), the
+output of the environment in the real execution of `roCommitProtocol` with the dummy adversary
+has the distribution of its output in the game `G₀` (`honestStep true`) started in the initial
+state. -/
+theorem real_to_g0 (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C)
+    (Z : Environment 2 CommitmentInput CommitmentOutput
+      (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
+      (RoutedNetR CommitmentOutput ROCommitFullNetR))
+    (κ : ℕ) (z : List Bool) :
+    (exec (roCommitProtocol saltBits outBits) (dummyAdversary 2 _ _) C Z κ z).eval =
+      (ProbOracleComp.runWith (honestStep true saltBits outBits κ C) (Z κ z) {}).map Prod.fst :=
+  (real_to_realFn saltBits outBits h0 Z κ z).trans
+    (g0_to_realFn saltBits outBits κ C (Z κ z)).symm
+
 private theorem honestROEval_absorb (useSecret : Bool) (outBits : ℕ → ℕ) (κ : ℕ)
     (q : ROCommitQuery) (s : HonestState) (hs : badG s) :
     ∀ x ∈ (honestROEval useSecret outBits κ q s).support, badG x.2 := by
@@ -946,7 +954,7 @@ private theorem honestStep_absorb (useSecret : Bool) (saltBits outBits : ℕ →
     ∀ x ∈ (honestStep useSecret saltBits outBits κ C q s).support, badG x.2 := by
   intro ⟨a, s'⟩ hm
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-  · rcases fin2_cases i with rfl | rfl
+  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
     · cases x with
       | commit b =>
         cases hst : s.status with
@@ -1076,7 +1084,7 @@ theorem g1_g0_identicalUntilBad (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C :
     honestStep_absorb true saltBits outBits κ C⟩
   intro q s _ a s' hs'
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-  · rcases fin2_cases i with rfl | rfl
+  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
     · cases x with
       | commit b =>
         cases hst : s.status with

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
@@ -25,7 +24,7 @@ this module proves:
 1. `g2Step_preserves_inv`: reachability invariant `G2Inv C` for `G₂`.
 2. `g2_to_ideal`: exact equivalence between `G₂` and the ideal execution `(fcom, roCommitSim)`.
 3. `g2_simulates_g1`: lazy-sampling simulation coupling `G₂` to `G₁` via `g2Relate`.
-4. `g2_badProb_le`: exact query-bounded bad-event probability bound `(q - 1) / 2 ^ saltBits κ`.
+4. `g2_badProb_le`: query-bounded bad-event probability upper bound `(q - 1) / 2 ^ saltBits κ`.
 5. `advantage_roCommit_honestCommitter`: main honest-committer UC advantage theorem.
 
 ## Main results
@@ -44,6 +43,24 @@ open scoped ENNReal NNReal
 
 /-! ### Invariant and ideal-world projection of `G₂` -/
 
+/-- The invariant of `G₂` in a state in which the receiver has just accepted the digest `c`:
+the functionality is active with the receipt delivered and the opening not delivered, and the
+simulator has recorded the commitment `c` and the receiver status `.committed c`. -/
+private theorem g2Inv_of_accept {C : Finset (Fin 2)} (h1c : (1 : Fin 2) ∉ C) {s : G2State}
+    {b : Bool} {ph : CommitmentPhase} {c : ℕ} (hf : s.fcomState = .active b ph)
+    (hrec : s.sim.recState = .committed c) (hsc : s.sim.simCommit = some c)
+    (hdel : ph.recDelivered = true) (hopenD : ph.openDelivered = false)
+    (h1 : ph.opened = false → s.sim.simOpen = none)
+    (h2 : ∀ o, s.sim.simOpen = some o → o.1 = b) : G2Inv C s := by
+  refine ⟨fun h => by simp [hf] at h, fun b' ph' h' => ?_⟩
+  obtain ⟨rfl, rfl⟩ := CommitmentState.active.inj (hf.symm.trans h')
+  refine ⟨h1, fun o ho => ⟨h2 o ho, by simp [hsc]⟩, fun h => by simp [hrec] at h,
+    fun h => absurd h h1c, fun _ => ?_⟩
+  refine ⟨by simp [hrec, hdel], fun hRec hr => ?_, fun h => by simp [hrec] at h⟩
+  rw [hrec] at hr
+  obtain rfl := ROCommitSimRec.committed.inj hr
+  exact ⟨hsc, hdel, hopenD⟩
+
 private theorem g2Step_preserves_inv (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
     (s : G2State) (hinv : G2Inv C s) :
@@ -52,7 +69,7 @@ private theorem g2Step_preserves_inv (saltBits outBits : ℕ → ℕ) (κ : ℕ)
   intro ⟨a, s'⟩ hm
   have hsame : s' = s → G2Inv C s' := fun h => h ▸ ⟨hidle, hact⟩
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-  · rcases fin2_cases i with rfl | rfl
+  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
     · cases x with
       | commit b =>
         cases hf : s.fcomState with
@@ -176,14 +193,7 @@ private theorem g2Step_preserves_inv (saltBits outBits : ℕ → ℕ) (κ : ℕ)
                 simp only [g2Step, h1c, hrec, hsc, hch, hf, ↓reduceIte,
                   PMF.mem_support_pure_iff] at hm
                 obtain ⟨_, rfl⟩ := Prod.mk.inj hm
-                refine ⟨by simp, fun b' ph' h' => ?_⟩
-                obtain ⟨rfl, rfl⟩ := CommitmentState.active.inj h'
-                refine ⟨h1, fun o ho => ⟨(h2 o ho).1, by simp⟩, by simp,
-                  fun h => absurd h h1c, fun _ => ?_⟩
-                exact ⟨by simp, fun hRec hr => by
-                    simp only [ROCommitSimRec.committed.injEq] at hr; subst hr
-                    exact ⟨by simp, rfl, hopenD⟩,
-                  by simp⟩
+                exact g2Inv_of_accept h1c rfl rfl rfl rfl hopenD h1 fun o ho => (h2 o ho).1
             · simp only [g2Step, h1c, hrec, hsc, hch, ↓reduceIte, PMF.mem_support_pure_iff] at hm
               obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
           | none =>
@@ -199,14 +209,7 @@ private theorem g2Step_preserves_inv (saltBits outBits : ℕ → ℕ) (κ : ℕ)
               obtain ⟨h, _, heq⟩ := hm
               by_cases hch : c = h
               · simp only [hch, ↓reduceIte] at heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-                refine ⟨by simp, fun b' ph' h' => ?_⟩
-                obtain ⟨rfl, rfl⟩ := CommitmentState.active.inj h'
-                refine ⟨h1, fun o ho => ⟨(h2 o ho).1, by simp⟩, by simp,
-                  fun hc' => absurd hc' h1c, fun _ => ?_⟩
-                exact ⟨by simp, fun hRec hr => by
-                    simp only [ROCommitSimRec.committed.injEq] at hr; subst hr
-                    exact ⟨by simp, rfl, hopenD⟩,
-                  by simp⟩
+                exact g2Inv_of_accept h1c rfl rfl rfl rfl hopenD h1 fun o ho => (h2 o ho).1
               · simp only [hch, ↓reduceIte] at heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
                 refine ⟨by simp, fun b' ph' h' => ?_⟩
                 obtain ⟨rfl, rfl⟩ := CommitmentState.active.inj h'
@@ -320,7 +323,7 @@ private theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)
           (roCommitSim saltBits outBits) κ C).handle q).run (rep s)) := by
     intro q s
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases fin2_cases i with rfl | rfl
+    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · erw [closeEval_ideal_inl saltBits outBits κ C h0]
         simp only [g2Step, ↓reduceIte, rep]
         cases x <;> cases hf : s.fcomState <;>
@@ -504,15 +507,10 @@ private theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)
       · simp only [g2Step, hi, ↓reduceIte, rep, PMF.pure_map]; rfl
     · erw [closeEval_ideal_roBackdoor]
       simp only [g2Step, rep, PMF.map_comp]; rfl
-  have hmap := ProbOracleComp.runWith_map_state (g2Step saltBits outBits κ C)
+  exact runWith_map_fst_of_invariant (g2Step saltBits outBits κ C)
     (fun q st => Machine.closeEval (((execMachine fcom.toProtocol
       (roCommitSim saltBits outBits) κ C).handle q).run st))
-    rep hstep (Z κ z) {}
-  have hfst := congrArg (PMF.map Prod.fst) hmap
-  have hcomp : Prod.fst ∘ (fun (x : Bool × G2State) => match x with | (a, s') => (a, rep s')) =
-      Prod.fst := funext fun ⟨_, _⟩ => rfl
-  erw [PMF.map_comp, hcomp] at hfst
-  exact hfst
+    rep (fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun q s _ => hstep q s) (Z κ z) {} trivial
 
 private theorem g2_simulates_g1 {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (prog : ProbOracleComp ROExecSpec α) :
@@ -526,7 +524,7 @@ private theorem g2_simulates_g1 {α : Type} (saltBits outBits : ℕ → ℕ) (κ
     intro q s hinv
     have ⟨hidle, hact⟩ := hinv
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases fin2_cases i with rfl | rfl
+    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · cases x with
         | commit b =>
           cases hf : s.fcomState with
@@ -852,7 +850,7 @@ private theorem g2Step_preserves_revealed {saltBits outBits : ℕ → ℕ} {κ :
       x.2.sim.simOpen = some o ∧ x.2.badAtReveal = s.badAtReveal := by
   intro ⟨a, s'⟩ hm
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-  · rcases fin2_cases i with rfl | rfl
+  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
     · cases x <;> cases hf : s.fcomState <;> (
         simp only [g2Step, ↓reduceIte, hf, PMF.mem_support_pure_iff] at hm
         obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, rfl⟩)
@@ -1001,11 +999,8 @@ private theorem g2_step_unrev_bound {α : Type} (saltBits outBits : ℕ → ℕ)
           obtain ⟨hso', hpot'⟩ := hdom a s' hx
           gcongr; exact (ih a s' hinv' hso').trans (by gcongr)
         · simp only [PMF.mem_support_iff, not_not] at hx; rw [hx, zero_mul, zero_mul]
-    _ = (∑' x, (g2Step saltBits outBits κ C q s) x) *
-          ((g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹) :=
-        ENNReal.tsum_mul_right
     _ = (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-        rw [PMF.tsum_coe, one_mul]
+        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 private theorem g2_reveal_r_bound {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2))
@@ -1181,11 +1176,8 @@ private theorem g2_step_readOpen {α : Type} (saltBits outBits : ℕ → ℕ) (�
                   PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
                 exact ⟨h, hh, r, hr, rfl⟩
               · simp only [PMF.mem_support_iff, not_not] at hh; rw [hh, zero_mul, zero_mul]
-          _ = (∑' h, (dyadicSample outBits κ).eval h) *
-                ((g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹) :=
-              ENNReal.tsum_mul_right
           _ = (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-              rw [PMF.tsum_coe, one_mul]
+              rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 private theorem g2_step_deliverOpen {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (o : ROCommitQuery)
@@ -1253,7 +1245,7 @@ private theorem g2_step_nonReveal_bound {α : Type} (saltBits outBits : ℕ → 
         {y | badG y.2} ≤ (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
   · refine g2_step_unrev_bound saltBits outBits κ C (.inl (i, x)) k hinv ih fun a s' hm => ?_
-    rcases fin2_cases i with rfl | rfl
+    rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
     · cases x <;> cases hf : s.fcomState <;> (
         simp only [g2Step, ↓reduceIte, hf, PMF.mem_support_pure_iff] at hm
         obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩)
@@ -1418,7 +1410,7 @@ theorem advantage_roCommit_honestCommitter (saltBits outBits : ℕ → ℕ)
   have hreal : PMF.map Prod.fst
       (ProbOracleComp.runWith (honestStep true saltBits outBits κ C) (Z κ z) {}) =
       (exec (roCommitProtocol saltBits outBits) (dummyAdversary 2 _ _) C Z κ z).eval := by
-    rw [g0_to_realFn, ← real_to_realFn saltBits outBits h0]
+    rw [real_to_g0 saltBits outBits h0]
   have hideal : PMF.map Prod.fst
       (ProbOracleComp.runWith (honestStep false saltBits outBits κ C) (Z κ z) {}) =
       (exec fcom.toProtocol (roCommitSim saltBits outBits) C Z κ z).eval := by

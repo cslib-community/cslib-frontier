@@ -39,8 +39,8 @@ two-party interface `(n := 2, In := CommitmentInput, Out := CommitmentOutput)`.
 * **Local vs. global random oracle**: `froDyadic` is composed as a local subroutine inside
   `roCommitProtocol` via `compose (roCommitHybrid saltBits) (froDyadic 2 _ outBits).toProtocol`.
   Hence in the ideal world against `fcom`, the simulator `roCommitSim` owns and programs the
-  random-oracle cache internally (unlike a global non-programmable random oracle
-  $\mathcal{G}_{\mathrm{ro}}$ as in [CanettiDPW2007]).
+  random-oracle cache internally. A setup that the environment can also access directly, the
+  global-setup setting of [CanettiDPW2007], is not modeled here.
 * **Single session**: Each `Protocol` models one fixed session, matching `fcom`. Callers needing
   explicit session identifiers can tag queries directly on `fro`.
 
@@ -57,12 +57,15 @@ two-party interface `(n := 2, In := CommitmentInput, Out := CommitmentOutput)`.
 
 ## References
 
-* [R. Canetti, *Universally Composable Security*][Canetti2020]: UC emulation, black-box
-  simulation, and composition.
-* [R. Canetti and M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]:
-  plain-model impossibility and setup-based UC commitment.
+These works are background for the framework and for the ideal functionality. The simulator and
+the concrete bounds proved here are specific to this library's model and are not taken from them.
+
+* [R. Canetti, *Universally Composable Security*][Canetti2020]: the UC framework (emulation,
+  black-box simulation, and composition).
+* [R. Canetti and M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: the
+  ideal commitment functionality, and the impossibility of realizing it without setup.
 * [R. Canetti, Y. Dodis, R. Pass, and S. Walfish, *Universally Composable Security with Global
-  Setup*][CanettiDPW2007]: contrast between local programmable and global random oracles.
+  Setup*][CanettiDPW2007]: UC security with global setup, as context for the local oracle here.
 -/
 
 public section
