@@ -298,7 +298,7 @@ lemma IsUnitResStep.to_isResStep {Φ : ClauseSet V} {C : Finset (Literal V)}
 private lemma clauseDerivation_invariant
     {step : ClauseSet V → Finset (Literal V) → Prop} {P : ClauseSet V → Prop}
     {Γ : ClauseSet V} {cs : List (Finset (Literal V))}
-    (hderiv : ∀ (i : ℕ) (hi : i < cs.length), step (Γ ∪ (cs.take i).toFinset) cs[i])
+    (hderiv : IsClauseDerivation step Γ cs)
     (h0 : P Γ)
     (hstep : ∀ Φ C, step Φ C → P Φ → P (insert C Φ)) :
     P (Γ ∪ cs.toFinset) := by
@@ -598,21 +598,8 @@ lemma IsBlockedExtension.equisatisfiable {Γ Λ : ClauseSet V} (hΓ : IsNontautF
           (mem_insert.mp hD).elim (fun h => h ▸ (isBC_iff.mp hbc).1)
             (isNontautFormula_iff.mp hnt D),
           hbc.formulaSat_insert hnt hs⟩).2
-    rw [hcs_set] at hfinal
-    have heq_union : Γ' ∪ (Λ ∪ (Γ \ Γ')) = Γ ∪ Λ := by
-      ext D
-      simp only [mem_union, mem_sdiff]
-      constructor
-      · rintro (h | h | ⟨h, -⟩)
-        · exact Or.inl (hΓ'Γ h)
-        · exact Or.inr h
-        · exact Or.inl h
-      · rintro (h | h)
-        · by_cases h' : D ∈ Γ'
-          · exact Or.inl h'
-          · exact Or.inr (Or.inr ⟨h, h'⟩)
-        · exact Or.inr (Or.inl h)
-    rwa [heq_union] at hfinal
+    rwa [hcs_set, Finset.union_comm Λ (Γ \ Γ'), ← Finset.union_assoc,
+      Finset.union_sdiff_of_subset hΓ'Γ] at hfinal
   · intro hsat
     obtain ⟨σ, hσ⟩ := hsat
     exact ⟨σ, fun D hD => hσ D (mem_union_left _ hD)⟩
