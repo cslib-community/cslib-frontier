@@ -205,7 +205,8 @@ theorem DiskCuts.exists_polygonal_embedding {D : ContinuousDrawing G} (cuts : D.
     (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) :
     ∃ P : PolygonalDrawing G, P.IsEmbedding ∧ P.vertex = D.vertex ∧
       ∀ d, P.germ d = (1 / 4 : ℝ) • (cuts.contact d - D.vertex d.vertex) := by
-  obtain ⟨p, ends, sep, avoid, radial⟩ := cuts.exists_simple_middle_routes h hG
+  obtain ⟨p, ends, _, sep, avoid, radial⟩ := cuts.exists_simple_middle_routes h hG
+    (fun _ => isOpen_univ) (fun _ => subset_univ _)
   let P := attach (D := D) p
   have ep e := And.intro (ends e).2.1 (ends e).2.2
   have vertexContacts (e : Fin G.edges.length) (i : Fin (P.route e).segments)
