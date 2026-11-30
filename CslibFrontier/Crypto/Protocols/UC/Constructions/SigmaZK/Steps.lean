@@ -42,26 +42,6 @@ open scoped NNReal ENNReal
 
 section SharedLemmas
 
-/-- Private bridge from `(M.run prog).eval` to `ProbOracleComp.runWith` via `SSP.eval_run`. -/
-private theorem eval_machine_run_eq_runWith {ιE : Type} {E : ιE → Type} {α : Type}
-    (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) :
-    (M.run prog).eval =
-      M.init.eval.bind fun s =>
-        (ProbOracleComp.runWith (fun q st => Machine.closeEval ((M.handle q).run st)) prog s).map
-          Prod.fst := by
-  rw [SSP.eval_run]
-  refine congrArg M.init.eval.bind (funext fun s => congrArg (PMF.map Prod.fst) ?_)
-  rw [ProbOracleComp.runWith_eq_run_interpret]
-  refine congrArg (fun h => (OracleComp.interpret (m := StateT M.State PMF) h prog).run s) ?_
-  funext q st
-  cases q with
-  | inl n =>
-    simp only [Machine.handler, OracleComp.sumHandler, StateT.lift, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, Machine.closeProgram_pure, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_unifFin]
-    rfl
-  | inr q => rfl
-
 /-- Exhaustive 4-way case split on static corruption subsets of `Fin 2`. -/
 theorem finset_fin2_cases (C : Finset (Fin 2)) : C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
   by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C
@@ -828,7 +808,7 @@ theorem exec_real_eq_runWith [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
     (exec (sigmaZKProtocol cfg) (dummyAdversary 2 _ _) C Env κ z).eval =
       (ProbOracleComp.runWith (realStep cfg κ C) (Env κ z)
         (((.idle, .idle), .idle) : RealState cfg κ)).map Prod.fst := by
-  rw [exec_dummyAdversary, eval_machine_run_eq_runWith]
+  rw [exec_dummyAdversary, SSP.eval_run_eq_runWith]
   have hor : (fun q st => Machine.closeEval (((corruptRouter C (sigmaZKProtocol cfg κ C)).handle
       q).run st)) = realStep cfg κ C :=
     funext fun q => funext fun s => realOracle_eq_realStep cfg κ C q s
@@ -847,7 +827,7 @@ theorem exec_ideal_eq_runWith [DecidableRel cfg.rel] [DecidableEq X] [DecidableE
     (exec (fzkMembership cfg.rel).toProtocol (sigmaZKSim cfg simComp) C Env κ z).eval =
       (ProbOracleComp.runWith (idealStep cfg simComp κ C) (Env κ z)
         (({}, { corrupt0 := decide ((0 : Fin 2) ∈ C) }) : IdealState X T E Z)).map Prod.fst := by
-  rw [exec, eval_machine_run_eq_runWith]
+  rw [exec, SSP.eval_run_eq_runWith]
   have hor : (fun q st => Machine.closeEval
       (((execMachine (fzkMembership cfg.rel).toProtocol
         (sigmaZKSim cfg simComp) κ C).handle q).run st)) =
