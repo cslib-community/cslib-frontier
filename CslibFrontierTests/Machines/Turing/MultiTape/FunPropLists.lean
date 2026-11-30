@@ -28,8 +28,8 @@ example : ComputableInO (fun l : List ℕ => if l.isEmpty then [] else l.headD 0
   · cases l with
     | nil => simp
     | cons a l =>
-      simp only [encList_cons, List.length_append, length_delimit, List.isEmpty_cons, List.headD_cons,
-        List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encPair]
+      simp only [encList_cons, List.length_append, length_delimit, List.isEmpty_cons,
+        List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encPair]
       omega
 
 /-- Connectives and a test against a constant of a finite type, within the bounds of the pair. -/

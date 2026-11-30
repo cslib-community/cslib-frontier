@@ -57,7 +57,8 @@ example : encUnary '' {n | ∃ m, m + m = n} ∈ NP encBits :=
 -- the framed witness are ignored.
 example :
     (delimit (encUnary 2) ++ List.replicate 4 false).length = 2 * 4 + 1 ∧
-    witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ List.replicate 4 false) = true ∧
+    witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ List.replicate 4 false) =
+      true ∧
     witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ [true, true, false, true]) =
       true :=
   ⟨rfl, rfl, rfl⟩

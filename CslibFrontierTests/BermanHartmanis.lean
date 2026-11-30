@@ -73,8 +73,8 @@ example : ∃ e : List Bool ≃ List Bool, e [] = [true] := by
 
 /-! ### Paddability: a positive and a negative instance -/
 
-/-- The words of even length are paddable: append the doubled framed padding, `delimit y ++ delimit y`,
-whose length is even. -/
+/-- The words of even length are paddable: append the doubled framed padding,
+`delimit y ++ delimit y`, whose length is even. -/
 theorem evenWords_paddable : Paddable encBits EvenWords := by
   refine ⟨fun w y => delimit y ++ delimit y ++ w, fun w => undelimit w, ?_,
     ComputableInPolyTime.undelimit, fun w y => by simp only [List.append_assoc,

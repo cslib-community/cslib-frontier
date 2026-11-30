@@ -110,7 +110,7 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
       bs := bs.push (← `(bracketedBinder| ($(xs[j]!) : $((checked.fieldTypes[i]!)[j]!))))
     let equation := suffix eT.getId s!"_{cs[i]!.getId}_apply"
     elabCommand (← `(@[simp] public theorem $equation:ident $params* $bs* :
-        $(applied eT) ($value : $T) = frame ($(ref "TokenEncoding") $token) ++ $tail := by
+        $(applied eT) ($value : $T) = delimit ($(ref "TokenEncoding") $token) ++ $tail := by
       simp [$(suffix eT.getId "_apply"):ident, $tokens:ident]))
     elabCommand (← `(public theorem $(suffix eT.getId s!"_{cs[i]!.getId}_length"):ident
         $params* $bs* : ($(applied eT) ($value : $T)).length =
