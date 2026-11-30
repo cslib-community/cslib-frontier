@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import Cslib.Init
 public import Mathlib.Analysis.Complex.Hadamard
 
 import Mathlib.Analysis.Analytic.Basic
