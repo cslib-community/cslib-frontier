@@ -48,9 +48,11 @@ bounds for distinguishing a family of distributions from a reference distributio
   (squared $L^2(\mathcal{D}_0)$ norm of the mean relative density) and the resulting signed
   statistical dimension.
 * `Cslib.MachineLearning.StatisticalQuery.absAvgCorr` and
-  `Cslib.MachineLearning.StatisticalQuery.sda`: the published absolute-value average pairwise
-  correlation and statistical dimension $\mathrm{SDA}(\mathcal{F}, \mathcal{D}_0; \bar{\gamma})$
-  of Feldman–Grigorescu–Reyzin–Vempala–Xiao (2017, Definition 3.6).
+  `Cslib.MachineLearning.StatisticalQuery.sda`: absolute-value average pairwise correlation and
+  the resulting finite indexed-family statistical dimension (adapting
+  Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Definition 2.5 for a fixed family and Definition 3.6
+  for average correlation, with a fixed indexed family `F : ι → PMF X` that may repeat
+  distributions and dimension capped at `|ι|`).
 * `Cslib.MachineLearning.StatisticalQuery.DistinguishesVStat`: randomized `VSTAT(N)`
   distinguishing with success probability at least `2 / 3`.
 
@@ -66,17 +68,24 @@ bounds for distinguishing a family of distributions from a reference distributio
   specialization at `N = 1 / (5 γ)` for `0 < γ ≤ 1 / 10`.
 * `Cslib.MachineLearning.StatisticalQuery.sq_vstatBernoulli_lower_bound_of_signedSda` and
   `Cslib.MachineLearning.StatisticalQuery.sq_vstatBernoulli_lower_bound_of_sda`:
-  companion bound `d ≤ 6 q` for Bernoulli-variance `VSTAT(N)` when `2 N γ ≤ 1`
-  (Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Theorem 3.7).
+  companion bound `d ≤ 6 q` for Bernoulli-variance `VSTAT(N)` when `2 N γ ≤ 1`, a finite
+  indexed-family adaptation of Feldman–Grigorescu–Reyzin–Vempala–Xiao (2017, Theorem 3.7).
 
 ## Provenance, Variance Convention, and Oracle Quantification
 
-* **Sources**: follows Feldman, Grigorescu, Reyzin, Vempala, and Xiao
+* **Sources**: adapts Feldman, Grigorescu, Reyzin, Vempala, and Xiao
   [FeldmanGrigorescuReyzinVempalaXiao2017], *Statistical Algorithms and a Lower Bound for Detecting
-  Planted Cliques* (J. ACM 64(2), Article 8, 2017, §2–3): the Bernoulli-variance decision lower
-  bound `sq_vstatBernoulli_lower_bound_of_sda` formalizes the JACM Theorem 3.7 decision bound,
-  while the true-variance bound `sq_vstat_lower_bound_of_sda` is an adaptation using `Var_D[f]`
-  with different hypotheses (`2 (N + 1) γ + (N γ)² ≤ 1`) and constant (`12 q` in place of `6 q`).
+  Planted Cliques* (J. ACM 64(2), Article 8, 2017, §2–3):
+  - For the fixed-family SDA threshold (Definition 2.5) and average-correlation statistical
+    dimension (Definition 3.6, which in the paper optimizes over finite sets of alternatives),
+    this module fixes an indexed family `F : ι → PMF X` (which may repeat distributions) and caps
+    the dimension at `|ι|`.
+  - The Bernoulli-variance decision lower bound `sq_vstatBernoulli_lower_bound_of_sda` is a finite
+    indexed-family adaptation of Theorem 3.7: Theorem 3.7 gives `q ≥ (2 α - 1) d` at `N = 1/(3 γ)`
+    (`d / 3` at `α = 2 / 3`), whereas Lean establishes `d ≤ 6 q` (`q ≥ d / 6`) under per-input
+    distinguishing guarantees, full support `∀ x, D₀ x ≠ 0`, and `2 N γ ≤ 1`.
+  - The true-variance bound `sq_vstat_lower_bound_of_sda` is an adaptation using `Var_D[f]` with
+    `2 (N + 1) γ + (N γ)² ≤ 1` and constant `12 q` in place of `6 q`.
 * **Variance convention**: keeps both the true-variance predicate `vstatValid` (using
   `Var_D[f]`) and the standard Bernoulli-variance predicate `vstatBernoulliValid` (defined
   directly from `pmfExpect` and the shared `vstatTol` in `VStatValid.lean`), together with the
@@ -265,127 +274,132 @@ theorem signedAvgCorr_le_absAvgCorr {ι : Type*} (D₀ : PMF X) (F : ι → PMF 
   exact div_le_div_of_nonneg_right
     (sum_le_sum fun i _ => sum_le_sum fun j _ => le_abs_self _) (sq_nonneg _)
 
-/-- Signed-correlation variant of `HasSDA`: every nonempty subfamily `A` of size at least
-`|ι| / d` has `signedAvgCorr D₀ F A ≤ γ`. -/
-def HasSignedSDA {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) : Prop :=
-  ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
-    signedAvgCorr D₀ F A ≤ γ
+/-- Shared threshold predicate for a subfamily score `score : Finset ι → ℝ`. -/
+private def HasScoreSDA {ι : Type*} [Fintype ι] (score : Finset ι → ℝ) (γ : ℝ) (d : ℕ) : Prop :=
+  ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty → score A ≤ γ
 
-/-- Characterization of `HasSignedSDA`. -/
-theorem hasSignedSDA_iff {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) :
-    HasSignedSDA D₀ F γ d ↔
-      ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
-        signedAvgCorr D₀ F A ≤ γ := by
-  unfold HasSignedSDA; rfl
+/-- Shared capped supremum for a subfamily score `score : Finset ι → ℝ`. -/
+private noncomputable def scoreSda {ι : Type*} [Fintype ι] (score : Finset ι → ℝ) (γ : ℝ) : ℕ :=
+  sSup {d : ℕ | d ≤ Fintype.card ι ∧ HasScoreSDA score γ d}
 
-/-- Signed statistical dimension with average correlation for a family `F` against `D₀`,
-capped at `|ι|` so that the supremum is always attained. -/
-noncomputable def signedSda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) : ℕ :=
-  sSup {d : ℕ | d ≤ Fintype.card ι ∧ HasSignedSDA D₀ F γ d}
+/-- `0` always satisfies `HasScoreSDA`, since a nonempty subfamily forces `|ι| > 0`. -/
+private theorem hasScoreSDA_zero {ι : Type*} [Fintype ι] (score : Finset ι → ℝ) (γ : ℝ) :
+    HasScoreSDA score γ 0 := by
+  intro A hA hAne
+  have hcard0 : Fintype.card ι = 0 := by
+    have : (Fintype.card ι : ℝ) ≤ 0 := by simpa using hA
+    exact_mod_cast le_antisymm this (Nat.cast_nonneg _)
+  have : IsEmpty ι := Fintype.card_eq_zero_iff.mp hcard0
+  exact False.elim (IsEmpty.false hAne.choose)
 
-/-- Any `d ≤ |ι|` witnessing `HasSignedSDA D₀ F γ d` gives `d ≤ signedSda D₀ F γ`. -/
-theorem le_signedSda {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ} {d : ℕ}
-    (hdm : d ≤ Fintype.card ι) (hd : HasSignedSDA D₀ F γ d) : d ≤ signedSda D₀ F γ :=
+private theorem le_scoreSda {ι : Type*} [Fintype ι] {score : Finset ι → ℝ} {γ : ℝ} {d : ℕ}
+    (hdm : d ≤ Fintype.card ι) (hd : HasScoreSDA score γ d) : d ≤ scoreSda score γ :=
   le_csSup ⟨Fintype.card ι, fun _ hk => hk.1⟩ ⟨hdm, hd⟩
 
-/-- Monotonicity: `HasSignedSDA` is preserved when shrinking `d`. -/
-theorem HasSignedSDA.mono {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ}
-    {d d' : ℕ} (hd : HasSignedSDA D₀ F γ d) (hdd' : d' ≤ d) : HasSignedSDA D₀ F γ d' := by
+private theorem HasScoreSDA.mono {ι : Type*} [Fintype ι] {score : Finset ι → ℝ} {γ : ℝ}
+    {d d' : ℕ} (hd : HasScoreSDA score γ d) (hdd' : d' ≤ d) : HasScoreSDA score γ d' := by
   intro A hA hAne
   apply hd A _ hAne
   have : (d' : ℝ) ≤ d := Nat.cast_le.mpr hdd'
   nlinarith [Nat.cast_nonneg (α := ℝ) A.card]
 
+private theorem hasScoreSDA_scoreSda {ι : Type*} [Fintype ι] (score : Finset ι → ℝ) (γ : ℝ) :
+    HasScoreSDA score γ (scoreSda score γ) :=
+  (Nat.sSup_mem (s := {d : ℕ | d ≤ Fintype.card ι ∧ HasScoreSDA score γ d})
+    ⟨0, Nat.zero_le _, hasScoreSDA_zero score γ⟩
+    ⟨Fintype.card ι, fun _ hk => hk.1⟩).2
+
+private theorem scoreSda_mono {ι : Type*} [Fintype ι] {score₁ score₂ : Finset ι → ℝ}
+    (h : ∀ A : Finset ι, score₁ A ≤ score₂ A) (γ : ℝ) :
+    scoreSda score₂ γ ≤ scoreSda score₁ γ :=
+  csSup_le_csSup ⟨Fintype.card ι, fun _ hk => hk.1⟩
+    ⟨0, Nat.zero_le _, hasScoreSDA_zero score₂ γ⟩
+    fun _ ⟨hdm, hd⟩ => ⟨hdm, fun A hA hAne => (h A).trans (hd A hA hAne)⟩
+
+/-- Signed-correlation variant of `HasSDA`: every nonempty subfamily `A` of size at least
+`|ι| / d` has `signedAvgCorr D₀ F A ≤ γ`. -/
+def HasSignedSDA {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) : Prop :=
+  HasScoreSDA (signedAvgCorr D₀ F) γ d
+
+/-- Characterization of `HasSignedSDA`. -/
+theorem hasSignedSDA_iff {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) :
+    HasSignedSDA D₀ F γ d ↔
+      ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
+        signedAvgCorr D₀ F A ≤ γ := Iff.rfl
+
+/-- Signed statistical dimension with average correlation for a family `F` against `D₀`,
+capped at `|ι|` so that the supremum is always attained. -/
+noncomputable def signedSda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) : ℕ :=
+  scoreSda (signedAvgCorr D₀ F) γ
+
+/-- Any `d ≤ |ι|` witnessing `HasSignedSDA D₀ F γ d` gives `d ≤ signedSda D₀ F γ`. -/
+theorem le_signedSda {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ} {d : ℕ}
+    (hdm : d ≤ Fintype.card ι) (hd : HasSignedSDA D₀ F γ d) : d ≤ signedSda D₀ F γ :=
+  le_scoreSda hdm hd
+
+/-- Monotonicity: `HasSignedSDA` is preserved when shrinking `d`. -/
+theorem HasSignedSDA.mono {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ}
+    {d d' : ℕ} (hd : HasSignedSDA D₀ F γ d) (hdd' : d' ≤ d) : HasSignedSDA D₀ F γ d' :=
+  HasScoreSDA.mono hd hdd'
+
 /-- `signedSda` satisfies `HasSignedSDA` (attained supremum). -/
 theorem hasSignedSDA_signedSda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) :
-    HasSignedSDA D₀ F γ (signedSda D₀ F γ) := by
-  by_cases hne : {d : ℕ | d ≤ Fintype.card ι ∧ HasSignedSDA D₀ F γ d}.Nonempty
-  · exact (Nat.sSup_mem hne ⟨Fintype.card ι, fun _ hk => hk.1⟩).2
-  · have hzero : signedSda D₀ F γ = 0 := by
-      simp only [signedSda, Set.not_nonempty_iff_eq_empty.mp hne, csSup_empty, Nat.bot_eq_zero]
-    rw [hzero]
-    intro A hA hAne
-    have hcard0 : Fintype.card ι = 0 := by
-      have : (Fintype.card ι : ℝ) ≤ 0 := by simpa using hA
-      exact_mod_cast le_antisymm this (Nat.cast_nonneg _)
-    have : IsEmpty ι := Fintype.card_eq_zero_iff.mp hcard0
-    exact False.elim (IsEmpty.false hAne.choose)
+    HasSignedSDA D₀ F γ (signedSda D₀ F γ) :=
+  hasScoreSDA_scoreSda (signedAvgCorr D₀ F) γ
 
 /-- Every `d ≤ signedSda D₀ F γ` satisfies `HasSignedSDA D₀ F γ d`. -/
 theorem hasSignedSDA_of_le_signedSda {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X}
     {γ : ℝ} {d : ℕ} (hd : d ≤ signedSda D₀ F γ) : HasSignedSDA D₀ F γ d :=
   (hasSignedSDA_signedSda D₀ F γ).mono hd
 
-/-- Published statistical dimension predicate (Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017,
-Definition 3.6): every nonempty subfamily `A` of size at least `|ι| / d` has absolute-value
-average correlation `absAvgCorr D₀ F A ≤ γ`. -/
+/-- Finite indexed-family statistical dimension predicate (adapting
+Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Definitions 2.5 and 3.6): every nonempty subfamily `A`
+of size at least `|ι| / d` has absolute-value average correlation `absAvgCorr D₀ F A ≤ γ`. -/
 def HasSDA {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) : Prop :=
-  ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
-    absAvgCorr D₀ F A ≤ γ
+  HasScoreSDA (absAvgCorr D₀ F) γ d
 
 /-- Characterization of `HasSDA`. -/
 theorem hasSDA_iff {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) (d : ℕ) :
     HasSDA D₀ F γ d ↔
       ∀ A : Finset ι, (Fintype.card ι : ℝ) ≤ (d : ℝ) * (A.card : ℝ) → A.Nonempty →
-        absAvgCorr D₀ F A ≤ γ := by
-  unfold HasSDA; rfl
+        absAvgCorr D₀ F A ≤ γ := Iff.rfl
 
-/-- The published absolute-value SDA bound implies the signed-correlation bound on every
-subfamily. -/
+/-- The absolute-value SDA bound implies the signed-correlation bound on every subfamily. -/
 theorem HasSDA.toSigned {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ} {d : ℕ}
     (h : HasSDA D₀ F γ d) : HasSignedSDA D₀ F γ d := fun A hA hAne =>
   (signedAvgCorr_le_absAvgCorr D₀ F A).trans (h A hA hAne)
 
-/-- Published statistical dimension with average correlation `SDA(F, D₀; γ)`
-(Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Definition 3.6), capped at `|ι|` so that the
+/-- Finite indexed-family statistical dimension with average correlation `sda D₀ F γ` (adapting
+Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Definitions 2.5 and 3.6), capped at `|ι|` so that the
 supremum is always attained. -/
 noncomputable def sda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) : ℕ :=
-  sSup {d : ℕ | d ≤ Fintype.card ι ∧ HasSDA D₀ F γ d}
+  scoreSda (absAvgCorr D₀ F) γ
 
 /-- Any `d ≤ |ι|` witnessing `HasSDA D₀ F γ d` gives a lower bound `d ≤ sda D₀ F γ`. -/
 theorem le_sda {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ} {d : ℕ}
     (hdm : d ≤ Fintype.card ι) (hd : HasSDA D₀ F γ d) : d ≤ sda D₀ F γ :=
-  le_csSup ⟨Fintype.card ι, fun _ hk => hk.1⟩ ⟨hdm, hd⟩
+  le_scoreSda hdm hd
 
 /-- Monotonicity: `HasSDA` is preserved when shrinking `d`. -/
 theorem HasSDA.mono {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ} {d d' : ℕ}
-    (hd : HasSDA D₀ F γ d) (hdd' : d' ≤ d) : HasSDA D₀ F γ d' := by
-  intro A hA hAne
-  apply hd A _ hAne
-  have : (d' : ℝ) ≤ d := Nat.cast_le.mpr hdd'
-  nlinarith [Nat.cast_nonneg (α := ℝ) A.card]
+    (hd : HasSDA D₀ F γ d) (hdd' : d' ≤ d) : HasSDA D₀ F γ d' :=
+  HasScoreSDA.mono hd hdd'
 
 /-- `sda` satisfies `HasSDA` (attained supremum). -/
 theorem hasSDA_sda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) :
-    HasSDA D₀ F γ (sda D₀ F γ) := by
-  by_cases hne : {d : ℕ | d ≤ Fintype.card ι ∧ HasSDA D₀ F γ d}.Nonempty
-  · exact (Nat.sSup_mem hne ⟨Fintype.card ι, fun _ hk => hk.1⟩).2
-  · have hzero : sda D₀ F γ = 0 := by
-      simp only [sda, Set.not_nonempty_iff_eq_empty.mp hne, csSup_empty, Nat.bot_eq_zero]
-    rw [hzero]
-    intro A hA hAne
-    have hcard0 : Fintype.card ι = 0 := by
-      have : (Fintype.card ι : ℝ) ≤ 0 := by simpa using hA
-      exact_mod_cast le_antisymm this (Nat.cast_nonneg _)
-    have : IsEmpty ι := Fintype.card_eq_zero_iff.mp hcard0
-    exact False.elim (IsEmpty.false hAne.choose)
+    HasSDA D₀ F γ (sda D₀ F γ) :=
+  hasScoreSDA_scoreSda (absAvgCorr D₀ F) γ
 
 /-- Every `d ≤ sda D₀ F γ` satisfies `HasSDA D₀ F γ d`. -/
 theorem hasSDA_of_le_sda {ι : Type*} [Fintype ι] {D₀ : PMF X} {F : ι → PMF X} {γ : ℝ} {d : ℕ}
     (hd : d ≤ sda D₀ F γ) : HasSDA D₀ F γ d :=
   (hasSDA_sda D₀ F γ).mono hd
 
-/-- The published statistical dimension `sda` is at most the signed statistical dimension
+/-- The absolute-value statistical dimension `sda` is at most the signed statistical dimension
 `signedSda`. -/
 theorem sda_le_signedSda {ι : Type*} [Fintype ι] (D₀ : PMF X) (F : ι → PMF X) (γ : ℝ) :
-    sda D₀ F γ ≤ signedSda D₀ F γ := by
-  by_cases hne : {d : ℕ | d ≤ Fintype.card ι ∧ HasSDA D₀ F γ d}.Nonempty
-  · have hmem := Nat.sSup_mem hne ⟨Fintype.card ι, fun _ hk => hk.1⟩
-    exact le_signedSda hmem.1 hmem.2.toSigned
-  · have hzero : sda D₀ F γ = 0 := by
-      simp only [sda, Set.not_nonempty_iff_eq_empty.mp hne, csSup_empty, Nat.bot_eq_zero]
-    rw [hzero]
-    exact Nat.zero_le _
+    sda D₀ F γ ≤ signedSda D₀ F γ :=
+  scoreSda_mono (signedAvgCorr_le_absAvgCorr D₀ F) γ
 
 /-- Acceptance probability of a randomized VSTAT algorithm against a deterministic oracle
 answering each query `f` by `answer f`. -/
@@ -1171,9 +1185,9 @@ theorem sq_vstat_lower_bound_of_sda_fifth {ι : Type*} [Fintype ι] [Nonempty ι
 statistical dimension `signedSda`: if `d ≤ signedSda D₀ F γ` and `2 N γ ≤ 1`, then any
 randomized `q`-query distinguisher satisfies `(d : ℝ) ≤ 6 * (q : ℝ)`.
 
-Because `sda ≤ signedSda`, this strictly strengthens the hypothesis of
-Feldman–Grigorescu–Reyzin–Vempala–Xiao (2017, Theorem 3.7); see
-`sq_vstatBernoulli_lower_bound_of_sda` for the corollary under the published `sda`. -/
+Because `sda ≤ signedSda`, this strictly weakens the SDA hypothesis relative to the
+absolute-value corollary `sq_vstatBernoulli_lower_bound_of_sda` (a finite indexed-family adaptation
+of Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Theorem 3.7). -/
 theorem sq_vstatBernoulli_lower_bound_of_signedSda {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d q : ℕ}
     (hN : 0 < N) (hcond : 2 * N * γ ≤ 1)
@@ -1187,9 +1201,10 @@ theorem sq_vstatBernoulli_lower_bound_of_signedSda {ι : Type*} [Fintype ι] [No
     hdist hq
   linarith
 
-/-- Randomized query lower bound for Bernoulli-variance `VSTAT(N)` from the published
-absolute-value statistical dimension `sda` (Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017,
-Theorem 3.7; corollary of `sq_vstatBernoulli_lower_bound_of_signedSda` via
+/-- Randomized query lower bound for Bernoulli-variance `VSTAT(N)` from the finite indexed-family
+absolute-value statistical dimension `sda` (a finite indexed-family adaptation of
+Feldman–Grigorescu–Reyzin–Vempala–Xiao 2017, Theorem 3.7, under per-input guarantees, full support,
+and `2 N γ ≤ 1`; corollary of `sq_vstatBernoulli_lower_bound_of_signedSda` via
 `sda_le_signedSda`). -/
 theorem sq_vstatBernoulli_lower_bound_of_sda {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (hD₀ : ∀ x, D₀ x ≠ 0) (F : ι → PMF X) {γ N : ℝ} {d q : ℕ}
