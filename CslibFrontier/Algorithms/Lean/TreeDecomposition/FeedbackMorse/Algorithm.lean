@@ -32,10 +32,11 @@ transitions.
 Original formalization of the tree-decomposition dynamic-programming algorithm for Feedback
 Morse (weighted directed feedback / Morse edge selection). `fmo_tw_algorithm` selects a
 width-bounded tree decomposition, proves the two optimum equalities, and bounds
-`totalTransitions` on the refined tree; the resource bound counts DP transitions only and
-does not claim a running-time bound for finding a tree decomposition, comparing real weights,
-or executing a transition. Unlike undirected edge-nice decompositions, the ordered-arc
-refinement here distinguishes opposite directed arcs `(u, v)` and `(v, u)`.
+`totalTransitions` on the refined tree; the resource bound is a candidate-transition budget
+(counting one pair of child lookups per join split as one join transition, and not claiming a
+running-time bound for finding a tree decomposition, comparing real weights, or executing a
+transition). Unlike undirected edge-nice decompositions, the ordered-arc refinement here
+distinguishes opposite directed arcs `(u, v)` and `(v, u)`.
 -/
 
 public section
@@ -109,6 +110,29 @@ noncomputable def dpTable (ω : V → ℝ) : EdgeNiceTree V → List V → Finse
   | .introduceEdge u v c => dpIntroEdge u v (dpTable ω c)
   | .forgetVertex v c => dpForgetVertex ω v (dpTable ω c)
   | .join l r => dpJoin l.processedGraph l.bag (dpTable ω l) (dpTable ω r)
+
+private theorem listBackwardArcs_sup_singleArc {V : Type*} [DecidableEq V]
+    (G : _root_.Digraph V) (u v : V) (π : List V) :
+    listBackwardArcs (G ⊔ EdgeNiceTree.singleArc u v) π =
+      if π.idxOf v < π.idxOf u then
+        listBackwardArcs G π ⊔ EdgeNiceTree.singleArc u v
+      else listBackwardArcs G π := by
+  ext a b
+  split_ifs with hvu
+  · simp only [listBackwardArcs_adj, Digraph.sup_adj, EdgeNiceTree.singleArc_adj]
+    constructor
+    · rintro ⟨hab | ⟨rfl, rfl⟩, hlt⟩
+      · exact Or.inl ⟨hab, hlt⟩
+      · exact Or.inr ⟨rfl, rfl⟩
+    · rintro (⟨hab, hlt⟩ | ⟨rfl, rfl⟩)
+      · exact ⟨Or.inl hab, hlt⟩
+      · exact ⟨Or.inr ⟨rfl, rfl⟩, hvu⟩
+  · simp only [listBackwardArcs_adj, Digraph.sup_adj, EdgeNiceTree.singleArc_adj]
+    constructor
+    · rintro ⟨hab | ⟨rfl, rfl⟩, hlt⟩
+      · exact ⟨hab, hlt⟩
+      · exact absurd hlt hvu
+    · exact fun ⟨hab, hlt⟩ => ⟨Or.inl hab, hlt⟩
 
 /-- **Main DP Invariant**: for every valid
 `EdgeNiceTree` `t`, every bag ordering `g` of `t.bag`, and every subset `U ⊆ t.bag`, the dynamic
@@ -242,31 +266,24 @@ theorem dpTable_eq_rfmoOpt (ω : V → ℝ) {t : EdgeNiceTree V} (ht : t.Valid)
       EdgeNiceTree.processedGraph_introduceEdge, EdgeNiceTree.bag_introduceEdge]
     have hu_g : u ∈ g := (hg.2 u).mpr hu_bag
     have hv_g : v ∈ g := (hg.2 v).mpr hv_bag
-    have hidx_ne : g.idxOf u ≠ g.idxOf v := by
-      intro heq
-      have h1 := List.getElem_idxOf (List.idxOf_lt_length_of_mem hu_g)
-      have h2 := List.getElem_idxOf (List.idxOf_lt_length_of_mem hv_g)
-      exact hne_uv (h1.symm.trans ((congrArg (fun i : Fin g.length => g[i.val])
-        (Fin.ext (a := ⟨g.idxOf u, List.idxOf_lt_length_of_mem hu_g⟩)
-          (b := ⟨g.idxOf v, List.idxOf_lt_length_of_mem hv_g⟩) heq)).trans h2))
+    have hidx_ne : g.idxOf u ≠ g.idxOf v := fun heq =>
+      hne_uv ((List.idxOf_inj hu_g).mp heq)
+    have hback_update : ∀ {π : List V}, IsVertexOrder c.subtreeVerts π →
+        π.filter (· ∈ c.bag) = g →
+        listBackwardArcs (c.processedGraph ⊔ EdgeNiceTree.singleArc u v) π =
+          if g.idxOf v < g.idxOf u then
+            listBackwardArcs c.processedGraph π ⊔ EdgeNiceTree.singleArc u v
+          else listBackwardArcs c.processedGraph π := fun hvo hfil => by
+      simp only [listBackwardArcs_sup_singleArc,
+        sublist_idxOf_lt_iff (hfil ▸ List.filter_sublist) hvo.1 hv_g hu_g]
     by_cases hfwd : g.idxOf u < g.idxOf v
     · simp only [hfwd, ↓reduceIte]
       rw [ih hc_val hg hU]
       have hback_same : ∀ {π : List V} (_hvo : IsVertexOrder c.subtreeVerts π)
           (_hfil : π.filter (· ∈ c.bag) = g),
           listBackwardArcs (c.processedGraph ⊔ EdgeNiceTree.singleArc u v) π =
-            listBackwardArcs c.processedGraph π := by
-        intro π hvo hfil
-        have hsub : g.Sublist π := hfil ▸ List.filter_sublist
-        have huv_π : π.idxOf u < π.idxOf v :=
-          (sublist_idxOf_lt_iff hsub hvo.1 hu_g hv_g).mp hfwd
-        ext a b
-        simp only [listBackwardArcs_adj, Digraph.sup_adj, EdgeNiceTree.singleArc_adj]
-        constructor
-        · rintro ⟨hab | ⟨rfl, rfl⟩, hlt⟩
-          · exact ⟨hab, hlt⟩
-          · omega
-        · exact fun ⟨hab, hlt⟩ => ⟨Or.inl hab, hlt⟩
+            listBackwardArcs c.processedGraph π := fun hvo hfil => by
+        simpa [not_lt.mpr hfwd.le] using hback_update hvo hfil
       apply le_antisymm
       · refine le_rfmoOpt_iff.mpr fun π hπ => ?_
         obtain ⟨⟨hvo, hmatch⟩, hfil, hmask⟩ := hπ
@@ -303,20 +320,8 @@ theorem dpTable_eq_rfmoOpt (ω : V → ℝ) {t : EdgeNiceTree V} (ht : t.Valid)
         have hback_add : ∀ {π : List V} (_hvo : IsVertexOrder c.subtreeVerts π)
             (_hfil : π.filter (· ∈ c.bag) = g),
             listBackwardArcs (c.processedGraph ⊔ EdgeNiceTree.singleArc u v) π =
-              listBackwardArcs c.processedGraph π ⊔ EdgeNiceTree.singleArc u v := by
-          intro π hvo hfil
-          have hsub : g.Sublist π := hfil ▸ List.filter_sublist
-          have hvu_π : π.idxOf v < π.idxOf u :=
-            (sublist_idxOf_lt_iff hsub hvo.1 hv_g hu_g).mp hv_lt_u
-          ext a b
-          simp only [listBackwardArcs_adj, Digraph.sup_adj, EdgeNiceTree.singleArc_adj]
-          constructor
-          · rintro ⟨hab | ⟨rfl, rfl⟩, hlt⟩
-            · exact Or.inl ⟨hab, hlt⟩
-            · exact Or.inr ⟨rfl, rfl⟩
-          · rintro (⟨hab, hlt⟩ | ⟨rfl, rfl⟩)
-            · exact ⟨Or.inl hab, hlt⟩
-            · exact ⟨Or.inr ⟨rfl, rfl⟩, hvu_π⟩
+              listBackwardArcs c.processedGraph π ⊔ EdgeNiceTree.singleArc u v := fun hvo hfil => by
+          simpa [hv_lt_u] using hback_update hvo hfil
         have hcost_same : ∀ π : List V,
             rfmoCost ω c.subtreeVerts c.bag c.processedGraph π =
               rfmoCost ω c.subtreeVerts c.bag
@@ -1139,7 +1144,9 @@ theorem bagStateCount_le {V : Type*} [DecidableEq V] {X : Finset V} {k : ℕ}
   exact Nat.mul_le_mul ((card_vertexOrders_le X).trans (Nat.factorial_le hcard))
     (Nat.pow_le_pow_right (by omega) hcard)
 
-/-- Number of child-state evaluations performed at the root node of an `EdgeNiceTree`. -/
+/-- Candidate-transition budget at the root node of an `EdgeNiceTree` (counting one pair of child
+lookups per join split as one join transition, and using a uniform upper bound on splits per
+state). -/
 noncomputable def nodeTransitions {V : Type*} [DecidableEq V] : EdgeNiceTree V → ℕ
   | .leaf => 1
   | .introduceVertex v c => bagStateCount (insert v c.bag)
@@ -1147,7 +1154,7 @@ noncomputable def nodeTransitions {V : Type*} [DecidableEq V] : EdgeNiceTree V �
   | .forgetVertex v c => 2 * ((c.bag.erase v).card + 1) * bagStateCount (c.bag.erase v)
   | .join l _ => 2 ^ l.bag.card * bagStateCount l.bag
 
-/-- Total DP transitions summed over all nodes of an `EdgeNiceTree`. -/
+/-- Total candidate-transition budget summed over all nodes of an `EdgeNiceTree`. -/
 noncomputable def totalTransitions {V : Type*} [DecidableEq V] : EdgeNiceTree V → ℕ
   | .leaf => 1
   | .introduceVertex v c => nodeTransitions (.introduceVertex v c) + totalTransitions c
@@ -1292,11 +1299,12 @@ private theorem factorial_exp_bound (k : ℕ) :
         nlinarith
 
 /-- For any finite loopless digraph `D = (V, E)` whose underlying undirected graph has treewidth
-`≤ k`
-and any real vertex weights `ω : V → ℝ`, there exists a nice tree decomposition `N` of
+`≤ k` and any real vertex weights `ω : V → ℝ`, there exists a nice tree decomposition `N` of
 `underlyingGraph D` of width `≤ k` on which `solveFMM D ω N` computes the exact optimum of
-**Feedback Morse Matching** (`fmmOpt D ω`) and **Feedback Morse Order** (`fmoOpt D ω`) in at most
-`2 ^ (12 * (k + 2) * (log_2 (k + 2) + 1)) * (|V| + 1)` DP transitions (`2^{O(k log k)} * n`). -/
+**Feedback Morse Matching** (`fmmOpt D ω`) and **Feedback Morse Order** (`fmoOpt D ω`) with
+candidate-transition budget `totalTransitions` at most
+`2 ^ (12 * (k + 2) * (log_2 (k + 2) + 1)) * (|V| + 1)` (`2^{O(k log k)} * n`, counting one pair of
+child lookups per join split as one join transition). -/
 theorem fmo_tw_algorithm {V : Type*} [Fintype V] [DecidableEq V] {D : _root_.Digraph V}
     (hD : MorseDigraph.IsLoopless D) {k : ℕ} (htw : digraphTreewidth D ≤ k) (ω : V → ℝ) :
     ∃ N : (underlyingGraph D).NiceTreeDecomposition,

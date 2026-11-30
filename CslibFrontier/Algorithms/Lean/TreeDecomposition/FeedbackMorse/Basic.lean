@@ -474,14 +474,7 @@ private theorem exists_vertexOrder_of_strictTotalOrder {V : Type*} [Fintype V] [
     by_contra hnot
     have hle_idx : π.idxOf u ≤ π.idxOf v := not_lt.mp hnot
     rcases eq_or_lt_of_le hle_idx with heq | hlt_idx
-    · have huv_eq : u = v := by
-        have h1 : π[π.idxOf u] = u := List.getElem_idxOf hu_lt
-        have h2 : π[π.idxOf v] = v := List.getElem_idxOf hv_lt
-        rw [← h1, ← h2]
-        exact congrArg (fun i : Fin π.length => π[i.val])
-          (Fin.ext (a := ⟨π.idxOf u, hu_lt⟩) (b := ⟨π.idxOf v, hv_lt⟩) heq)
-      subst huv_eq
-      exact irrefl_of lt u hvu
+    · exact irrefl_of lt u (((List.idxOf_inj hu).mp heq) ▸ hvu)
     · have hrel : r π[π.idxOf u] π[π.idxOf v] :=
         List.Pairwise.rel_get_of_lt hpair (a := ⟨π.idxOf u, hu_lt⟩) (b :=
           ⟨π.idxOf v, hv_lt⟩) hlt_idx
@@ -509,18 +502,8 @@ theorem fmmOpt_eq_fmoOpt {V : Type*} [Fintype V] [DecidableEq V] {D : _root_.Dig
   apply le_antisymm
   · refine Finset.le_inf fun π hπ => ?_
     obtain ⟨_, ⟨_, hmem⟩, hmatch⟩ := Finset.mem_filter.mp hπ
-    have hinj : Function.Injective (fun v : V => π.idxOf v) := by
-      intro a b hab
-      change π.idxOf a = π.idxOf b at hab
-      have ha : π.idxOf a < π.length :=
-        List.idxOf_lt_length_of_mem ((hmem a).mpr (Finset.mem_univ a))
-      have hb : π.idxOf b < π.length :=
-        List.idxOf_lt_length_of_mem ((hmem b).mpr (Finset.mem_univ b))
-      have h1 : π[π.idxOf a] = a := List.getElem_idxOf ha
-      have h2 : π[π.idxOf b] = b := List.getElem_idxOf hb
-      rw [← h1, ← h2]
-      exact congrArg (fun i : Fin π.length => π[i.val])
-        (Fin.ext (a := ⟨π.idxOf a, ha⟩) (b := ⟨π.idxOf b, hb⟩) hab)
+    have hinj : Function.Injective (fun v : V => π.idxOf v) := fun a b hab =>
+      (List.idxOf_inj ((hmem a).mpr (Finset.mem_univ a))).mp hab
     let lt : V → V → Prop := fun a b => π.idxOf a < π.idxOf b
     have hsto : IsStrictTotalOrder V lt := hinj.isStrictTotalOrder_onFun (· < ·)
     have hback_lt : MorseDigraph.backwardArcs D lt = listBackwardArcs D π := by
