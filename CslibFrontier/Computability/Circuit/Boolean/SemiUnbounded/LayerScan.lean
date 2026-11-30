@@ -498,15 +498,12 @@ theorem gateTallyWeight_spec [DecidableRel C.orChild] (w : G → ℕ)
         success_of_false hfalse
     | true =>
       let tree : ProofTree C g.val := .leaf hkind
-      have unique (p : ProofTree C g.val) : p = tree := by
-        cases p with
-        | leaf _ => rfl
-        | _ => cases hkind.symm.trans ‹_›
+      let _ := ProofTree.subsingleton_of_leaf hkind
       have hmin : IsMinOn (ProofTree.weight w) Set.univ tree :=
-        isMinOn_univ_iff.mpr fun p => (congrArg (ProofTree.weight w) (unique p).symm).le
+        isMinOn_univ_iff.mpr fun p => (congrArg (ProofTree.weight w) (Subsingleton.elim tree p)).le
       simp only [gateTallyWeight, hkind, ite_true]
       exact ⟨((LayerTranscript.minimum_map_weight_eq_some_iff w g _).mpr
-        ⟨tree, hmin, rfl⟩).symm, fun _ => ⟨tree, hmin, fun p _ => unique p⟩⟩
+        ⟨tree, hmin, rfl⟩).symm, fun _ => ⟨tree, hmin, fun p _ => Subsingleton.elim p tree⟩⟩
   | and inputs =>
     have hspec := andMinimumWeight_spec w hkind g.property query hquery hisolated
     cases hweight : andMinimumWeight (w g.val) query inputs with

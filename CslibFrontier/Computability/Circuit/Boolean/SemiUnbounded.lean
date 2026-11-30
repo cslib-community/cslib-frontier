@@ -488,6 +488,18 @@ theorem isMinOn_andBinary_iff {g l r : G} (hkind : C.kind g = .and (.binary l r)
       exact Nat.add_le_add (Nat.add_le_add_left (hl tl') _) (hr tr')
     | _ => cases hkind.symm.trans ‹_›
 
+/-- A leaf gate has at most one proof tree. -/
+theorem ProofTree.subsingleton_of_leaf {g : G} {b : Bool} (hkind : C.kind g = .leaf b) :
+    Subsingleton (ProofTree C g) := by
+  constructor
+  intro p q
+  cases p with
+  | leaf _ =>
+    cases q with
+    | leaf _ => rfl
+    | _ => cases hkind.symm.trans ‹_›
+  | _ => cases hkind.symm.trans ‹_›
+
 /-- A unary AND gate is min-isolated whenever its child has a unique minimum tree. -/
 theorem existsUnique_isMinOn_andUnary {g c : G} (hkind : C.kind g = .and (.unary c))
     (h : ∃! p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p) :
@@ -591,10 +603,7 @@ theorem isMinIsolating_of_separated (C : LayeredSemiUnboundedCircuit G)
     obtain ⟨p, hp⟩ := existsMin g hg
     refine ⟨p, hp, fun q hq => ?_⟩
     cases p with
-    | leaf h₁ =>
-      cases q with
-      | leaf _ => rfl
-      | _ => cases h₁.symm.trans ‹_›
+    | leaf hk => exact (ProofTree.subsingleton_of_leaf hk).elim q _
     | @andUnary _ c hkind sub =>
       have hchild := ih c (Nat.lt_of_succ_le (C.layer_andUnary hkind).le)
         ((C.eval_andUnary hkind).mp hg)
