@@ -21,14 +21,14 @@ import CslibFrontier.Tactic.Space
 
 A *writer* (`Cslib.Complexity.CircuitValue.WriterSpec`) is a read machine on a framed input
 `delimit w` that counts the length `n` of `w`, emitting a fixed word for each bit and another at
-the end, then emits the chunks `chunk n 0, …, chunk n (N n - 1)` and a trailer, keeping only the number of
-the current chunk, and finally emits a word for each bit of `w`
-(`Cslib.Complexity.CircuitValue.WriterSpec.run_machine`). When the number of chunks is
-polynomially bounded and the chunks and the trailer are computed within work space linear in the
-binary lengths of `n` and of the number of the chunk, the writer runs in logarithmic space
+the end, then emits the chunks `chunk n 0, …, chunk n (N n - 1)` and a trailer, keeping only the
+number of the current chunk, and finally emits a word for each bit of `w`
+(`Cslib.Complexity.CircuitValue.WriterSpec.run_machine`). When the number of chunks is polynomially
+bounded and the chunks and the trailer are computed within work space linear in the binary lengths
+of `n` and of the number of the chunk, the writer runs in logarithmic space
 (`Cslib.Complexity.CircuitValue.WriterSpec.computableInLogSpace`). This is how encoded instances of
-circuit value problems built from uniform circuits, such as the tableau of a machine, are written
-in logarithmic space.
+circuit value problems built from uniform circuits, such as the tableau of a machine, are written in
+logarithmic space.
 
 ## Main definitions
 
