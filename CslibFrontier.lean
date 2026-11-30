@@ -58,6 +58,8 @@ public import CslibFrontier.Algorithms.Lean.CDCL.Watched
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 public import CslibFrontier.Algorithms.Lean.CSP.WeightCost
 public import CslibFrontier.Algorithms.Lean.CYK.Basic
+public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.DynamicProgramming
+public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.SingleMindedProcurement
 public import CslibFrontier.Algorithms.Lean.DFS.Basic
 public import CslibFrontier.Algorithms.Lean.DFS.Dominance
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
@@ -4125,6 +4127,8 @@ public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Memb
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Oracle
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Parsing
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Tableau
+public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.TableauDNF
+public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.WidthThree
 public import CslibFrontier.Computability.Complexity.Problems.RationalIntegerProgramming
 public import CslibFrontier.Computability.Complexity.Problems.RealArithmetic
 public import CslibFrontier.Computability.Complexity.Problems.SAT
@@ -7678,7 +7682,6 @@ public import CslibFrontier.DataStructure.BPlusTree.OfSortedList
 public import CslibFrontier.DataStructure.BPlusTree.PredSucc
 public import CslibFrontier.DataStructure.BPlusTree.Range
 public import CslibFrontier.DataStructure.BPlusTree.Rank
-public import CslibFrontier.DataStructure.BPlusTree.TreeMap
 public import CslibFrontier.DataStructure.BTree.Basic
 public import CslibFrontier.DataStructure.BTree.BinarySearch
 public import CslibFrontier.DataStructure.BTree.Comparisons.BinarySearch
@@ -7702,7 +7705,6 @@ public import CslibFrontier.DataStructure.BTree.OfSortedList
 public import CslibFrontier.DataStructure.BTree.PredSucc
 public import CslibFrontier.DataStructure.BTree.Range
 public import CslibFrontier.DataStructure.BTree.Rank
-public import CslibFrontier.DataStructure.BTree.TreeMap
 public import CslibFrontier.DataStructure.BTree.WordRAM
 public import CslibFrontier.DataStructure.BTree.WordRAM.Arena
 public import CslibFrontier.DataStructure.BTree.WordRAM.CopyUpper
@@ -8710,7 +8712,10 @@ public import CslibFrontier.Foundations.Combinatorics.GreedySchedules
 public import CslibFrontier.Foundations.Combinatorics.Hoeffding
 public import CslibFrontier.Foundations.Combinatorics.HybridPrediction
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric
+public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Chernoff
+public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.IntersectionTail
+public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.LowerTail
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Superset
 public import CslibFrontier.Foundations.Combinatorics.HypergraphCut
@@ -9994,6 +9999,7 @@ public import CslibFrontier.GameTheory.Congestion.BeckmannPotential
 public import CslibFrontier.GameTheory.Congestion.CapacityAugmentation
 public import CslibFrontier.GameTheory.Congestion.CostSharing
 public import CslibFrontier.GameTheory.Congestion.Hedge
+public import CslibFrontier.GameTheory.Congestion.InhomogeneousPigou
 public import CslibFrontier.GameTheory.Congestion.MarginalCostPricing
 public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import CslibFrontier.GameTheory.Congestion.PLS
@@ -10050,6 +10056,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedLower
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedPoA
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedPureLower
+public import CslibFrontier.GameTheory.Market.Auction
 public import CslibFrontier.GameTheory.Market.BalancedFlow
 public import CslibFrontier.GameTheory.Market.Basic
 public import CslibFrontier.GameTheory.Market.ConvexExchange
@@ -10076,6 +10083,7 @@ public import CslibFrontier.GameTheory.Mechanism.BulowKlemperer
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.BiddingLanguage
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Communication
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
+public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.ItemPriceImpossibility
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.QueryComplexity
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
