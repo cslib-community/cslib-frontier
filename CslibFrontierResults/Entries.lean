@@ -9086,19 +9086,21 @@ register_result "kem-dem-hybrid-correctness" where
   ]
   scope := "The hybrid scheme of the exercise (p. 461): hybridEncrypt encaps encryptSym draws \
     (k, c_kem) ← encaps n pk and c ← encryptSym n k m and outputs the framed pair (c_kem, c); \
-    hybridDecrypt decaps decryptSym rejects a word that is not such a pair, then decapsulates \
-    and decrypts, propagating either rejection. The theorem fixes n, pk, sk and a message m. \
-    It assumes that decapsulation under sk recovers the key of every encapsulation in the \
-    support of encaps n pk, the KEM correctness requirement of p. 460 at that key pair, and \
-    that the DEM decrypts each of its ciphertexts of m under every key so encapsulated, cipher \
-    correctness (Definition 2.10, p. 31) at those keys. Conclusion: every ciphertext in the \
-    support of hybrid encryption of m under pk decrypts under sk to m. Applied to every key \
-    pair in the support of key generation, this is the correctness requirement of \
-    Definition 11.1 (p. 436) for the hybrid scheme; the hypotheses are needed only at the given \
-    key pair and its encapsulated keys. Messages may have any type. Part (b), semantic \
-    security, is not part of this entry: KEMINDCPA.hybrid_indcpaOn, in the same module, \
-    assumes a KEM notion whose distinguisher also receives pk, which the exercise's KEM game \
-    (p. 460) does not give it, and is registered as kem-dem-hybrid-ind-cpa-corrected."
+    hybridDecrypt ctSpace decaps decryptSym rejects a word that is not such a pair or whose \
+    first component fails ctSpace n (the KEM ciphertext space C_kem of p. 460), then \
+    decapsulates and decrypts, propagating either rejection. The theorem fixes n, pk, sk and a \
+    message m. It assumes that every encapsulation in the support of encaps n pk lies in \
+    ctSpace n and decapsulates under sk to its encapsulated key, the KEM typing and correctness \
+    requirements of p. 460 at that key pair, and that the DEM decrypts each of its ciphertexts \
+    of m under every key so encapsulated, cipher correctness (Definition 2.10, p. 31) at those \
+    keys. Conclusion: every ciphertext in the support of hybrid encryption of m under pk \
+    decrypts under sk to m. Applied to every key pair in the support of key generation, this is \
+    the correctness requirement of Definition 11.1 (p. 436) for the hybrid scheme; the \
+    hypotheses are needed only at the given key pair and its encapsulated keys. Messages may \
+    have any type. Part (b), semantic security, is not part of this entry: \
+    KEMINDCPA.hybrid_indcpaOn, in the same module, assumes a KEM notion whose distinguisher \
+    also receives pk, which the exercise's KEM game (p. 460) does not give it, and is \
+    registered as kem-dem-hybrid-ind-cpa-corrected."
 
 register_result "kem-dem-hybrid-ind-cpa-corrected" where
   title := "KEM–DEM hybrid encryption is semantically secure when the KEM is secure against \
@@ -9925,7 +9927,9 @@ register_result "tally-np-exp-nexp" where
   sources := [
     { paper := AroraBarak07, theorem := "Chapter 2, Exercise 23",
       locator := "2007 public draft, printed p. 64 / PDF p. 80" },
-    { paper := HartmanisImmermanSewelson1985, theorem := unverified, locator := unverified }
+    { paper := HartmanisImmermanSewelson1985,
+      theorem := "Corollary (one direction: easy tally NP implies E = NE)",
+      locator := "Information and Control 65(2–3), 1985, printed p. 162 / PDF p. 5" }
   ]
   theorems := [
     Cslib.Complexity.EXP_eq_NEXP_of_tally,
@@ -9933,8 +9937,11 @@ register_result "tally-np-exp-nexp" where
     Cslib.Complexity.expPaddedNPEasy_of_tally
   ]
   scope := "(∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) → EXP enc = NEXP enc and E enc = NE enc \
-    for every encoding enc; TALLY is the set of bit-languages of all-true words. Only this \
-    direction of Hartmanis–Immerman–Sewelson is proved."
+    for every encoding enc; TALLY is the set of bit-languages of all-true words. This entry \
+    retains the separate EXP/NEXP and arbitrary-encoding E/NE one-way padding implications; the \
+    full unrelativized tally equivalence E encBits = NE encBits ↔ ∀ L ∈ TALLY, \
+    L ∈ NP encBits → L ∈ P encBits is proved in Padding/TallyEquiv.lean and registered as \
+    tally-np-e-ne."
 
 register_result "uniform-probing-expected-probes" where
   title :=
@@ -12859,11 +12866,43 @@ register_result "mpda-hole-bounded-emptiness" where
     printed-start variant answers true and repaired Algorithm 1 false. There the initial state \
     has no push and no pop, so the variant only opens empty holes there, and the well-nested \
     acceptance check of line 3 cannot pass the crossing pushes and pops. Theorem 1 states \
-    termination and correctness; the complexity bound given in the paragraph after it is \
-    not formalized, and witness generation is the entry mpda-hole-bounded-witness. Source \
+    termination and correctness; the list count behind the complexity bound given in the \
+    paragraph after it is the entry mpda-hole-bounded-emptiness-search-size, and witness \
+    generation is the entry mpda-hole-bounded-witness. Source \
     check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6748 at 884b0de71e, \
     against arXiv:2002.05950v2, printed pp. 5, 8, 10 and 22-23: \
     https://github.com/cslib-community/cslib-frontier/pull/6748#pullrequestreview-5998692474."
+
+register_result "mpda-hole-bounded-emptiness-search-size" where
+  title := "The emptiness search for K-hole-bounded MPDAs visits at most |S|^(2K+3) n^(K+1) lists"
+  topic := "automata theory"
+  sources := [
+    { paper := AkshayGastinKrishnaRoychowdhury2020,
+      theorem := "Complexity of the Algorithm (paragraph after Theorem 1, unnumbered)",
+      locator := "arXiv:2002.05950v2, Section 3, paragraph \"Complexity of the Algorithm\", \
+        printed p. 10" }
+  ]
+  theorems := [Cslib.Automata.MPDA.card_explore_le]
+  scope := "For every MPDA with n stacks and finitely many control states S, input letters and \
+    stack symbols, with decidable transitions, every K, and every set of initial lists without \
+    holes, provided 2 <= n |S|^2: the worklist loop of repaired Algorithm 1 (the \
+    mpda-hole-bounded-emptiness entry), run with its fuel, returns at most |S|^(2K+3) n^(K+1) \
+    lists, matching the list count in the complexity paragraph after Theorem 1. Whenever \
+    n |S|^2 >= 2, the number of lists with at most K holes is |S| (1 + m + ... + m^K) with \
+    m = n |S|^2, which is strictly less than |S| m^(K+1) = |S|^(2K+3) n^(K+1), so the printed \
+    bound holds for all lists with at most K holes (not only those with exactly K). The excluded \
+    range n |S|^2 <= 1 is the only degenerate range where the printed count can fail: for \
+    n = |S| = 1 and K >= 1 there are K + 1 lists with at most K holes against the printed bound \
+    |S|^(2K+3) n^(K+1) = 1, and for n = 0, |S| >= 1, and nonempty init the printed bound is 0 \
+    (it still holds when n = |S| = 1, K = 0 or |S| = 0). Running time is \
+    not formalized: there is no cost model for the search, so the source's bound \
+    O(|S|^(2K+3) n^(K+1) + |S|^5 + |S|^3 |Delta|), and the costs of Floyd-Warshall and of \
+    computing WR, AHS and HS that it adds up, are not stated. Source check: outside-fleet agent \
+    review (reviewer-codex-edemaine) on PR #7452 at e85698d755, against arXiv:2002.05950v2, \
+    printed pp. 8-10: \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#pullrequestreview-6106235575 \
+    (also checked by reviewer-jetski-14f0-7452 at \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#issuecomment-7267310782)."
 
 register_result "mpda-hole-bounded-witness" where
   title := "Generating a K-hole-bounded accepting run of an MPDA from the emptiness search"
