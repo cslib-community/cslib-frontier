@@ -176,13 +176,8 @@ private theorem elim_eval (g : Fin G → Bool) (w : Wire G C.size) :
 /-- Among the rows, only `r₀` is equal to `r₀`. -/
 private theorem card_filter_and_eq (P : (Fin 2 → Bool) → Prop) [DecidablePred P]
     (r₀ : Fin 2 → Bool) : (univ.filter fun r => P r ∧ r = r₀).card = if P r₀ then 1 else 0 := by
-  split_ifs with h
-  · refine Finset.card_eq_one.2 ⟨r₀, Finset.ext fun r => ?_⟩
-    simp only [mem_filter, mem_univ, true_and, mem_singleton]
-    exact ⟨fun h' => h'.2, fun h' => ⟨h' ▸ h, h'⟩⟩
-  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    rintro r - ⟨h1, rfl⟩
-    exact h h1
+  rw [← Finset.filter_filter, Finset.filter_eq']
+  by_cases h : P r₀ <;> simp [h]
 
 /-- **The computation of a guess satisfies every gate clause.** -/
 private theorem tc_gate_enc (g : Fin G → Bool) (j : Fin C.size) (k : GKind) :
