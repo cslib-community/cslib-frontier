@@ -383,9 +383,8 @@ private theorem exec_copyArgB {w : ℕ} (src : Fin 32) (x : Data 32) :
     ∃ y, ExecWithin w (.op (.copy Reg.argB src) : Code .standard 32) x y 1 ∧ y.mem = x.mem ∧
       y.regs Reg.argB = x.regs src ∧
       ∀ j : Fin 32, j ≠ Reg.argB → y.regs j = x.regs j := by
-  refine ⟨x.set Reg.argB (x.regs src), ⟨1, le_rfl, .op rfl⟩, rfl, ?_, fun j hj => ?_⟩
-  · simp [Data.set]
-  · simp [Data.set, Function.update_of_ne hj]
+  exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp,
+    fun j hj => by rw [Data.set_regs, Function.update_of_ne hj]⟩
 
 open Reg in
 /-- `PackedState.dropTrivialEqn` on the image: the equation word `Reg.eqnIdx` becomes `0`
