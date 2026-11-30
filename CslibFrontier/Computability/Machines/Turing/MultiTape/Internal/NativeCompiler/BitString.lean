@@ -46,7 +46,7 @@ noncomputable def bitsGetDNatCompiler (fallback : Bool) :
   let listedInput := frameBits.comp bits
   exact (listGetDNatCompiler fallback encBool).comp (listedInput.pair index)
 
-private noncomputable def unframeBits :
+private noncomputable def undelimitBits :
     NativeCompiler (id : List Bool → List Bool) (encList encBool) encBits :=
   ofTransducer listBitsT Fin.valEmbedding fun word => listBitsT_run word
 
@@ -67,13 +67,13 @@ uses the direct unary encoded-list prefix machine, then removes the frames. -/
 noncomputable def takeBits :
     NativeCompiler (fun input : List Bool × ℕ => input.1.take input.2)
       (encPair encBits encUnary) encBits :=
-  unframeBits.comp takeBitsFramed
+  undelimitBits.comp takeBitsFramed
 
 /-- Fully expanded exact clock in the raw-word length, unary count and emitted-prefix length. -/
 theorem time_takeBits_expanded (input : List Bool × ℕ) :
     takeBits.time input =
       124 * input.1.length + 21 * input.2 + 24 * (input.1.take input.2).length + 135 := by
-  simp only [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, unframeBits,
+  simp only [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, undelimitBits,
     NativeCompiler.comp, NativeCompiler.pair, first, second,
     ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_frame,
     length_encList_encBool,
@@ -84,7 +84,7 @@ theorem time_takeBits_expanded (input : List Bool × ℕ) :
 theorem workspace_takeBits_expanded (input : List Bool × ℕ) :
     takeBits.workspace input =
       60 * input.1.length + 13 * input.2 + 15 * (input.1.take input.2).length + 268 := by
-  simp only [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, unframeBits,
+  simp only [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, undelimitBits,
     NativeCompiler.comp, NativeCompiler.pair, first, second,
     ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_frame,
     length_encList_encBool,

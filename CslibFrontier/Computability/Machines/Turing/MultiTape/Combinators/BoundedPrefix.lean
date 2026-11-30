@@ -498,11 +498,11 @@ theorem computableInTimeAndSpace_boundedPrefix
       tm.ComputesFunInTimeAndSpace (encPair encA encBits) encB f
         (fun p => t (encA p.1).length)
         (fun p => s (encA p.1).length) := by
-  have hunframe : ComputableInPolyTime unframe encBits encBits :=
-    Internal.DecoderWords.unframe_degree.computableInPolyTime
+  have hundelimit : ComputableInPolyTime undelimit encBits encBits :=
+    Internal.DecoderWords.undelimit_degree.computableInPolyTime
   have hcapSucc : ComputableInPolyTime (fun a => cap a + 1) encA encUnary :=
     ComputableInPolyTime.unary_add' hcap (ComputableInPolyTime.const 1)
-  obtain ⟨cU, dU, kU, SU, hfinU, tmU, htmU⟩ := Internal.NormalForm.polyTime hunframe
+  obtain ⟨cU, dU, kU, SU, hfinU, tmU, htmU⟩ := Internal.NormalForm.polyTime hundelimit
   obtain ⟨cC, dC, kC, SC, hfinC, tmC, htmC⟩ := Internal.NormalForm.polyTime hcapSucc
   obtain ⟨cV, dV, kV, SV, hfinV, tmV, htmV⟩ := Internal.NormalForm.polyTime hf
   let K : ℕ := 3 + (kU + 1) + (kC + 1) + (kV + 1)
@@ -569,7 +569,7 @@ theorem computableInTimeAndSpace_boundedPrefix
         (cU * ((frame u).length + 1) ^ dU + 2 * (frame u).length + 2 * L + 3 * kU + 18 +
           (K - (kU + 1 + 2))) := by
       have hslice := onWords_onSlice true (tm := tmU) (input := frame u) (output := u)
-        (by simpa [unframe_frame] using htmU (frame u)) (embU kU kC kV) (ws := ws₁)
+        (by simpa [undelimit_delimit] using htmU (frame u)) (embU kU kC kV) (ws := ws₁)
         (fun j hj => by simp [ws₁, ws₀,
           Function.update_of_ne (Fin.ne_of_val_ne (embU_val_ne_zero kU kC kV j hj) : _ ≠ tV)])
         (by simp [embU_input, ws₁, tV])

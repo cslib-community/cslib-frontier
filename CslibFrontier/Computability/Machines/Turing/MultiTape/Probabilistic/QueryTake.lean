@@ -99,7 +99,7 @@ instance : Finite QueryTakeState :=
       | .copyReply => 3)
     (fun a b h => by cases a <;> cases b <;> simp_all)
 
-/-- Unframe the query word from the input into channel `op`, submit the query, and copy at most
+/-- Undelimit the query word from the input into channel `op`, submit the query, and copy at most
 `limit` reply bits while scanning the unary suffix. -/
 def queryTakeCore (op : Operation) : MultiTapePTM 0 Bool QueryTakeState Operation where
   initial := .marker
