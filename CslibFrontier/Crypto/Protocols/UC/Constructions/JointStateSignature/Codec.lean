@@ -65,28 +65,14 @@ open Turing.MultiTapeTM Cslib.Probability
 private abbrev encTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
   encPair encBits (encPair encBits encBits)
 
-/-- The encoding of the slots of `fsig`: the tuple of their fields. -/
-private enc_structure encSigSlots : SigSlots where
-  keyGenPending : encBool,
-  pendingSign : (encOption encBits),
-  sigOut : (encOption encBits),
-  pendingVerify : (encOption encTriple),
-  verifyOut : (encOption encBool)
-
-/-- The encoding of a state of `fsig`: the framed slots, then the corruption flag, the key and
-the ledger. -/
+/-- The encoding of a state of `fsig`: the framed slots (`encSigSlots`), then the corruption flag,
+the key and the ledger. -/
 private enc_structure encSigState : SigState where
   toSigSlots : encSigSlots,
   signerCorrupt : encBool,
   vk : (encOption encBits),
   signedPairs : (encList (encPair encBits encBits)),
   verifyTable : (encList (encPair encBool encTriple))
-
-private def slotsDecoder : Decoder encSigSlotsFields :=
-  Decoder.pair Decoder.bool (Decoder.pair (Decoder.option Decoder.bits)
-    (Decoder.pair (Decoder.option Decoder.bits) (Decoder.pair
-      (Decoder.option (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)))
-      (Decoder.option Decoder.bool))))
 
 private def ledgerDecoder :
     Decoder (encPair encBool (encPair (encOption encBits)
@@ -96,15 +82,8 @@ private def ledgerDecoder :
       (Decoder.list (Decoder.pair Decoder.bool
         (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits))))))
 
-private def decSigSlots : Decoder encSigSlots :=
-  slotsDecoder.map
-    (fun (keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut) =>
-      { keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut })
-    (fun p => (p.keyGenPending, p.pendingSign, p.sigOut, p.pendingVerify, p.verifyOut))
-    (fun _ => rfl) (fun _ => rfl)
-
 private def decSigState : Decoder encSigState :=
-  (Decoder.pair decSigSlots ledgerDecoder).map
+  (Decoder.pair sigSlotsDecoder ledgerDecoder).map
     (fun (toSigSlots, signerCorrupt, vk, signedPairs, verifyTable) =>
       { toSigSlots, signerCorrupt, vk, signedPairs, verifyTable })
     (fun s => (s.toSigSlots, s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable))
@@ -122,7 +101,11 @@ def jucSigSimCodec : WordCodec SigState where
 
 -- Total decoding matches the former framed slots-and-ledger tuple decoder on every word.
 private example (w : List Bool) :
-    let slots := slotsDecoder.decode (unframe w)
+    let slots :=
+      (Decoder.pair Decoder.bool (Decoder.pair (Decoder.option Decoder.bits)
+        (Decoder.pair (Decoder.option Decoder.bits) (Decoder.pair
+          (Decoder.option (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)))
+          (Decoder.option Decoder.bool))))).decode (unframe w)
     let ledger := ledgerDecoder.decode (dropFrame w)
     jucSigSimCodec.decode w =
       { keyGenPending := slots.1
