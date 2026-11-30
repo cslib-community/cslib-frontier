@@ -23,9 +23,7 @@ import Mathlib.Tactic.Ring
 
 This module extends `CslibFrontier.GameTheory.Reputation.PeerPrediction` using the general scoring
 rule API of `CslibFrontier.GameTheory.PredictionMarket.ScoringRules`, formalizing three results
-from [FriedmanResnickSami2007], §27.4.2 (pp. 686–688) and Exercise 27.6 (p. 697), verified against
-rendered pages of the 2007 Cambridge University Press PDF (SHA-256
-`83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`):
+from [FriedmanResnickSami2007], §27.4.2 (pp. 686–688) and Exercise 27.6 (p. 697):
 
 1. **General strictly proper scoring-rule peer prediction (§27.4.2, Proposition 1 & extensions,
    pp. 686–688):** for *any* scoring rule `T : ScoringRule S` that is strictly proper on
@@ -363,12 +361,6 @@ profile `s_prof : I → S` given rater `i`'s private signal `s_i` and truthful r
   if s_prof i = s_i ∧ ∀ j ∈ obs, s_prof j = h j then
     M.jointSignalProb s_prof / M.subsetProb (insert i obs) (Function.update h i s_i)
   else 0
-
-private theorem sum_prod_likelihood_sub {I : Type*} [Fintype I] [DecidableEq I] (P : I → Prop)
-    [DecidablePred P] (θ : Θ) :
-    ∑ g : {j : I // P j} → S, ∏ j : {j : I // P j}, M.likelihood θ (g j) = 1 := by
-  rw [← Fintype.prod_sum fun (_ : {j : I // P j}) s => M.likelihood θ s]
-  exact prod_eq_one fun _ _ => (M.isMixedStrategy_likelihood θ).sum_eq_one
 
 /-- **Exact marginalization under public history**: for any observed set `obs : Finset I`, rater
 `i ∉ obs`, and unobserved reference rater `r` (`r ≠ i`, `r ∉ obs`), marginalizing

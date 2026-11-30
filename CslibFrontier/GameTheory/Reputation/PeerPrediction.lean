@@ -66,11 +66,6 @@ Richard Zeckhauser, *"Eliciting Informative Feedback: The Peer-Prediction Method
     and §27.4.2 history-conditioned sequential peer prediction (p. 688) are formalized in
     `CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction`.
 
-All locators in [FriedmanResnickSami2007] (§27.4.1–27.4.2, Eqs. `(27.1)`–`(27.3)`, Proposition 1,
-Footnote 2, pp. 685–688, and Exercise 27.6, p. 697) were verified against rendered pages of the
-2007 Cambridge University Press PDF (SHA-256
-`83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`).
-
 ## Main definitions
 
 * `Cslib.GameTheory.Reputation.PeerPredictionModel`,
@@ -244,7 +239,9 @@ noncomputable def condSignalProb [DecidableEq S] {I : Type*} [Fintype I] (i : I)
     (s_prof : I → S) : ℝ :=
   if s_prof i = s_i then M.jointSignalProb s_prof / M.signalProb s_i else 0
 
-private theorem sum_prod_likelihood_compl {I : Type*} [Fintype I] [DecidableEq I]
+/-- Under fixed type `θ`, the product likelihood over any subset `{j : I // P j}` of raters sums to
+`1` over all signal profiles on that subset. -/
+theorem sum_prod_likelihood_sub {I : Type*} [Fintype I] [DecidableEq I]
     (P : I → Prop) [DecidablePred P] (θ : Θ) :
     ∑ g : {j : I // P j} → S, ∏ j : {j : I // P j}, M.likelihood θ (g j) = 1 := by
   rw [← Fintype.prod_sum fun (_ : {j : I // P j}) s => M.likelihood θ s]
@@ -303,7 +300,7 @@ theorem sum_condSignalProb_mul_ref [DecidableEq S] {I : Type*} [Fintype I]
             ∑ x : Rest → S, ∏ j : Rest, M.likelihood θ (x j) := by
           simp only [← mul_assoc, ← mul_sum]
       _ = M.prior θ * M.likelihood θ s_i * M.likelihood θ s_r := by
-          rw [M.sum_prod_likelihood_compl (fun j => j ≠ i ∧ j ≠ r) θ, mul_one]
+          rw [M.sum_prod_likelihood_sub (fun j => j ≠ i ∧ j ≠ r) θ, mul_one]
   simp only [div_eq_mul_inv, ← sum_mul, hsum_joint, ← M.signalProb_mul_peerPosterior s_i s_r]
   field_simp [(M.signalProb_pos s_i).ne']
 
