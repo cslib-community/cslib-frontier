@@ -22,6 +22,13 @@ differences of the rotation whose comparisons were flipped by anchored parity.
 In the 3-connected case the two ends of each edge account for all of its
 crossing terms. The corrected rotation then has numerical genus zero.
 At marked vertices its successor agrees with the original clockwise successor.
+
+This is the rotation-system step for the 3-connected case of
+[FulekKynclPalvolgyi2017], §3, Case 3. The regular polygonal drawing and its
+realized rotation supply the input drawing and its clockwise orders. The
+marked vertices supply the set at which incident pairs must cross evenly.
+The proof corrects the dart colors algebraically and concludes numerical
+genus zero with the marked successors preserved.
 -/
 
 public section
