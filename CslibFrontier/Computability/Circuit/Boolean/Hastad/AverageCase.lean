@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson
 public import CslibFrontier.Foundations.Data.BitString.Parity
@@ -18,33 +19,55 @@ import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.DecisionTree.Parity
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
-
 /-!
 # Average-Case Håstad Parity Bound and AC⁰ Nisan–Wigderson Reconstruction
 
-This module establishes:
+This module establishes two quantitative library derivations over `Circuit Unbounded.signature`
+(DAG circuits of `.not` and unbounded fan-in `.and` / `.or` gates, with nullary `.and 0` and
+`.or 0` as Boolean constants), where depth is measured as AND/OR depth with free negations
+(`Circuit.depthWith Unbounded.andOrCost`, bounded above by `Circuit.depth`) and size is the total
+gate count `Circuit.size` (counting `.not`, `.and`, `.or`, and nullary gates, excluding input
+wires):
 
-1. **Average-case Håstad parity bound** (`abs_parity_agree_sub_half_le`): any unbounded fan-in
-   circuit `C` of AND/OR depth at most `e + 1` on `n` bits with `s ≥ 2` and
-   `s (16 s + 1)^e ≤ n / 17` agrees with `parity n` on a fraction of inputs within
-   `C.size / 2^(s + 1)` of `1 / 2`.
-2. **Nisan–Wigderson reconstruction for unbounded fan-in circuits** (`nw_unbounded_advantage_le`):
-   lifting next-bit prediction reconstruction to `Circuit Unbounded.signature` with free negations
-   (`andOrCost`).
+1. **Finite average-case parity correlation bound** (`abs_parity_agree_sub_half_le`): a library
+   derivation with explicit constants adapting the random-restriction parity correlation argument
+   ([Hastad1986]; [Jukna2012], Chapter 12; [AroraBarak09], Section 14.1) on top of
+   `Unbounded.two_pow_mul_card_filter_exists_not_shallow_le_depthWith`. Any `Unbounded.signature`
+   circuit `C` on `n` bits of AND/OR depth at most `e + 1` (negations free) satisfies
+   `|#{x | C x = parity n x} / 2^n - 1/2| ≤ C.size / 2^(s + 1)` whenever `s ≥ 2` and
+   `s * (16 * s + 1) ^ e ≤ n / 17`.
+2. **Nisan–Wigderson distinguishing bound for unbounded fan-in circuits**
+   (`nw_unbounded_advantage_le`): a library derivation with explicit constants combining the
+   deterministic-test reconstruction
+   `Cslib.Crypto.PRG.NisanWigderson.exists_dependsOn_half_add_div_le_card_nextBitGuess_eq`
+   (adapting [NisanWigderson1994]; [AroraBarak09], Chapter 20) with depth-2 DNF circuits for
+   `a`-junta functions (AND/OR depth at most `2`, total gate count at most `2^a * (a + 1) + 1`)
+   and `abs_parity_agree_sub_half_le` (adapting [Hastad1986]). A deterministic distinguisher `G`
+   of AND/OR depth at most `d` (negations free) lifts to a parity predictor of AND/OR depth at
+   most `d + 2 = (d + 1) + 1` (with negations free in depth, adding at most `1` gate one-sided and
+   `2` gates two-sided).
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.Hastad.abs_parity_agree_sub_half_le`:
-  average-case Håstad correlation bound for parity.
+  finite average-case correlation bound for parity against unbounded fan-in circuits of bounded
+  AND/OR depth (free negations).
 * `Cslib.Circuits.Boolean.Hastad.nw_unbounded_advantage_le`:
-  two-sided Nisan–Wigderson distinguishing advantage bound for unbounded fan-in circuits.
+  two-sided Nisan–Wigderson distinguishing advantage bound for unbounded fan-in circuits of
+  bounded AND/OR depth (free negations) using `parity q` as the hard function.
+
+## References
+
+* [J. Håstad, *Almost Optimal Lower Bounds for Small Depth Circuits*][Hastad1986]
+* [N. Nisan, A. Wigderson, *Hardness vs Randomness*][NisanWigderson1994]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Section 14.1
+  and Chapter 20
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012], Chapter 12
 -/
 
 public section
@@ -77,11 +100,9 @@ private theorem two_mul_card_agree_parity_of_decisionTree {n : ℕ}
       · subst hj; simp [flip]
       · simp [flip, hj]
     have hflip_agrees (y : BitString n) : σ.Agrees (flip y) ↔ σ.Agrees y := by
-      constructor <;> intro h j c hjc
-      · have hji : j ≠ i := fun heq => by subst heq; rw [hσi] at hjc; cases hjc
-        simpa [flip, hji] using h j c hjc
-      · have hji : j ≠ i := fun heq => by subst heq; rw [hσi] at hjc; cases hjc
-        simpa [flip, hji] using h j c hjc
+      constructor <;> intro h j c hjc <;>
+        (have hji : j ≠ i := fun heq => by subst heq; rw [hσi] at hjc; cases hjc;
+         simpa [flip, hji] using h j c hjc)
     have hflip_par (y : BitString n) :
         parity n (ρ.fill (flip y)) = !parity n (ρ.fill y) := by
       have hfill : ρ.fill (flip y) = Function.update (ρ.fill y) i (!(ρ.fill y i)) := by
@@ -122,35 +143,20 @@ private theorem two_mul_card_agree_parity_of_decisionTree {n : ℕ}
     simp only [DecisionTree.depth_node] at ht
     cases hσ : σ i with
     | some c =>
+      have heq :
+          (Finset.univ.filter fun y : BitString n =>
+            σ.Agrees y ∧ (DecisionTree.node i t₀ t₁).eval y = parity n (ρ.fill y)) =
+          (Finset.univ.filter fun y : BitString n =>
+            σ.Agrees y ∧ (if c then t₁ else t₀).eval y = parity n (ρ.fill y)) := by
+        ext y
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+        constructor <;> rintro ⟨hy, he⟩ <;> refine ⟨hy, ?_⟩ <;>
+          (have hyi : y i = c := hy i c hσ;
+           cases c <;> simpa [DecisionTree.eval_node, hyi] using he)
+      rw [heq]
       cases c
-      · have heq :
-            (Finset.univ.filter fun y : BitString n =>
-              σ.Agrees y ∧ (DecisionTree.node i t₀ t₁).eval y = parity n (ρ.fill y)) =
-            (Finset.univ.filter fun y : BitString n =>
-              σ.Agrees y ∧ t₀.eval y = parity n (ρ.fill y)) := by
-          ext y
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          constructor <;> rintro ⟨hy, he⟩ <;> refine ⟨hy, ?_⟩
-          · have hyi : y i = false := hy i false hσ
-            simpa [DecisionTree.eval_node, hyi] using he
-          · have hyi : y i = false := hy i false hσ
-            simpa [DecisionTree.eval_node, hyi] using he
-        rw [heq]
-        exact ih₀ σ (by omega)
-      · have heq :
-            (Finset.univ.filter fun y : BitString n =>
-              σ.Agrees y ∧ (DecisionTree.node i t₀ t₁).eval y = parity n (ρ.fill y)) =
-            (Finset.univ.filter fun y : BitString n =>
-              σ.Agrees y ∧ t₁.eval y = parity n (ρ.fill y)) := by
-          ext y
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          constructor <;> rintro ⟨hy, he⟩ <;> refine ⟨hy, ?_⟩
-          · have hyi : y i = true := hy i true hσ
-            simpa [DecisionTree.eval_node, hyi] using he
-          · have hyi : y i = true := hy i true hσ
-            simpa [DecisionTree.eval_node, hyi] using he
-        rw [heq]
-        exact ih₁ σ (by omega)
+      · exact ih₀ σ (by omega)
+      · exact ih₁ σ (by omega)
     | none =>
       let upd (b : Bool) : PartialAssignment (Fin n) := Function.update σ i (some b)
       let σ₀ : PartialAssignment (Fin n) := upd false
@@ -253,17 +259,12 @@ private theorem sum_withFree_fill {n ℓ : ℕ} (f : BitString n → ℝ) :
         cases hpi : p.1 i <;> simp [hpi]
       rw [hfr, hp.1]
     · simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_univ, and_true] at hp₁ hp₂
-      refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-      · have hi := congrFun h i
-        cases h1 : p₁.1 i <;> cases h2 : p₂.1 i <;> simp_all
-        · have hx1 : p₁.1.fill p₁.2 i = x i := congrFun hp₁.2 i
-          have hx2 : p₂.1.fill p₂.2 i = x i := congrFun hp₂.2 i
-          simpa [h1, h2] using hx1.trans hx2.symm
-      · have hi := congrFun h i
-        cases h1 : p₁.1 i <;> cases h2 : p₂.1 i <;> simp_all
-        · have hx1 : p₁.1.fill p₁.2 i = x i := congrFun hp₁.2 i
-          have hx2 : p₂.1.fill p₂.2 i = x i := congrFun hp₂.2 i
-          simpa [h1, h2] using hx1.trans hx2.symm
+      have hpair (i : Fin n) : p₁.1 i = p₂.1 i ∧ p₁.2 i = p₂.2 i := by
+        have hi := congrFun h i
+        have hx : p₁.1.fill p₁.2 i = p₂.1.fill p₂.2 i :=
+          (congrFun hp₁.2 i).trans (congrFun hp₂.2 i).symm
+        cases h1 : p₁.1 i <;> cases h2 : p₂.1 i <;> simp_all [PartialAssignment.fill]
+      exact Prod.ext (funext fun i => (hpair i).1) (funext fun i => (hpair i).2)
     · let ρ : PartialAssignment (Fin n) := fun i => if (ρ' i).isNone then none else some (x i)
       let y : BitString n := fun i => match ρ' i with | none => x i | some b => b
       refine ⟨(ρ, y), ?_, ?_⟩
@@ -289,9 +290,15 @@ private theorem sum_withFree_fill {n ℓ : ℕ} (f : BitString n → ℝ) :
         rw [hcon, Finset.sum_const, nsmul_eq_mul, hfib x]
     _ = (#W : ℝ) * ∑ x : BitString n, f x := (Finset.mul_sum _ _ _).symm
 
-/-- **Average-case Håstad parity bound:** any unbounded fan-in circuit `C` of AND/OR depth at most
-`e + 1` on `n` bits with `s ≥ 2` and `s * (16 * s + 1) ^ e ≤ n / 17` agrees with `parity n` on a
-fraction of inputs within `C.size / 2 ^ (s + 1)` of `1 / 2`. -/
+/-- **Finite average-case parity correlation bound** (library derivation with explicit constants,
+adapting the switching-lemma random-restriction argument of [Hastad1986], [Jukna2012] Chapter 12,
+and [AroraBarak09] Section 14.1 on top of
+`Unbounded.two_pow_mul_card_filter_exists_not_shallow_le_depthWith`).
+
+For any `Circuit Unbounded.signature n 1` of AND/OR depth at most `e + 1` (negations free:
+`C.depthWith Unbounded.andOrCost ≤ e + 1`) and total gate count `C.size` (including `.not` and
+nullary gates, excluding input wires), whenever `s ≥ 2` and `s * (16 * s + 1) ^ e ≤ n / 17`, `C`
+agrees with `parity n` on a fraction of inputs within `C.size / 2 ^ (s + 1)` of `1 / 2`. -/
 theorem abs_parity_agree_sub_half_le {n s e : ℕ} (C : Circuit Unbounded.signature n 1)
     (hs : 2 ≤ s) (hd : C.depthWith Unbounded.andOrCost ≤ e + 1)
     (hn : s * (16 * s + 1) ^ e ≤ n / 17) :
@@ -316,6 +323,17 @@ theorem abs_parity_agree_sub_half_le {n s e : ℕ} (C : Circuit Unbounded.signat
     if C.eval Unbounded.interpretation x 0 = parity n x then 1 else -1
   have hcard_bs : Fintype.card (BitString n) = 2 ^ n := by
     simp [BitString]
+  have hsum_sign (P : BitString n → Prop) [DecidablePred P] :
+      (∑ x : BitString n, if P x then (1 : ℝ) else -1) =
+        2 * (#{x : BitString n | P x} : ℝ) - (2 : ℝ) ^ n := by
+    calc (∑ x : BitString n, if P x then (1 : ℝ) else -1)
+        = ∑ x : BitString n, ((if P x then (2 : ℝ) else 0) - 1) :=
+          Finset.sum_congr rfl fun x _ => by split_ifs <;> norm_num
+      _ = (∑ x : BitString n, if P x then (2 : ℝ) else 0) - (2 : ℝ) ^ n := by
+          rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, hcard_bs,
+            nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
+      _ = 2 * (#{x : BitString n | P x} : ℝ) - (2 : ℝ) ^ n := by
+          rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]
   have hsum_good (ρ : PartialAssignment (Fin n)) (hρW : ρ ∈ W) (hρGood : ρ ∉ Bad) :
       ∑ y : BitString n, f (ρ.fill y) = 0 := by
     have hsh_out : Shallow s ρ fun x => C.eval Unbounded.interpretation x 0 := by
@@ -342,28 +360,14 @@ theorem abs_parity_agree_sub_half_le {n s e : ℕ} (C : Circuit Unbounded.signat
           Finset.univ := by ext y; simp
       rw [h1, h2, Finset.card_univ, hcard_bs] at htwo
       exact htwo
-    have hsum_eq : ∑ y : BitString n, f (ρ.fill y) =
-        2 * (#{y : BitString n |
-          C.eval Unbounded.interpretation (ρ.fill y) 0 = parity n (ρ.fill y)} : ℝ) -
-        (2 : ℝ) ^ n := by
-      calc ∑ y : BitString n, f (ρ.fill y)
-          = ∑ y : BitString n,
-              ((if C.eval Unbounded.interpretation (ρ.fill y) 0 = parity n (ρ.fill y)
-                then (2 : ℝ) else 0) - 1) :=
-            Finset.sum_congr rfl fun y _ => by dsimp [f]; split_ifs <;> norm_num
-        _ = (∑ y : BitString n,
-              if C.eval Unbounded.interpretation (ρ.fill y) 0 = parity n (ρ.fill y)
-              then (2 : ℝ) else 0) - (2 : ℝ) ^ n := by
-            rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, hcard_bs,
-              nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
-        _ = 2 * (#{y : BitString n |
-              C.eval Unbounded.interpretation (ρ.fill y) 0 = parity n (ρ.fill y)} : ℝ) -
-            (2 : ℝ) ^ n := by
-            rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]
-    rw [hsum_eq]
+    have hsum_eq := hsum_sign (fun y =>
+      C.eval Unbounded.interpretation (ρ.fill y) 0 = parity n (ρ.fill y))
     have hcard_r : 2 * (#{y : BitString n |
         C.eval Unbounded.interpretation (ρ.fill y) 0 = parity n (ρ.fill y)} : ℝ) =
         (2 : ℝ) ^ n := by exact_mod_cast hcard_ag
+    change (∑ y : BitString n,
+      if C.eval Unbounded.interpretation (ρ.fill y) 0 = parity n (ρ.fill y)
+      then (1 : ℝ) else -1) = 0
     linarith
   have hsum_abs_le : |∑ ρ ∈ W, ∑ y : BitString n, f (ρ.fill y)| ≤ (#Bad : ℝ) * (2 : ℝ) ^ n := by
     have hsplit : ∑ ρ ∈ W, ∑ y : BitString n, f (ρ.fill y) =
@@ -387,19 +391,8 @@ theorem abs_parity_agree_sub_half_le {n s e : ℕ} (C : Circuit Unbounded.signat
   have hdouble := sum_withFree_fill (ℓ := ℓ) f
   have hsum_f : ∑ x : BitString n, f x =
       2 * (#{x : BitString n | C.eval Unbounded.interpretation x 0 = parity n x} : ℝ) -
-      (2 : ℝ) ^ n := by
-    calc ∑ x : BitString n, f x
-        = ∑ x : BitString n,
-            ((if C.eval Unbounded.interpretation x 0 = parity n x then (2 : ℝ) else 0) - 1) :=
-          Finset.sum_congr rfl fun x _ => by dsimp [f]; split_ifs <;> norm_num
-      _ = (∑ x : BitString n,
-            if C.eval Unbounded.interpretation x 0 = parity n x then (2 : ℝ) else 0) -
-          (2 : ℝ) ^ n := by
-          rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, hcard_bs,
-            nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
-      _ = 2 * (#{x : BitString n | C.eval Unbounded.interpretation x 0 = parity n x} : ℝ) -
-          (2 : ℝ) ^ n := by
-          rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]
+      (2 : ℝ) ^ n :=
+    hsum_sign (fun x => C.eval Unbounded.interpretation x 0 = parity n x)
   have hW_pos_r : (0 : ℝ) < (#W : ℝ) := by exact_mod_cast hW_pos
   have h2n_pos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
   have hbad_r : (2 : ℝ) ^ s * (#Bad : ℝ) ≤ (C.size : ℝ) * (#W : ℝ) := by exact_mod_cast hbad_bound
@@ -610,7 +603,19 @@ private theorem nw_unbounded_one_sided_le {L q a M s d : ℕ} (D : Design L q a 
     _ ≤ (M : ℝ) * ((G.size + M * (2 ^ a * (a + 1) + 1) + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (s + 1) := by
         gcongr
 
-/-- Two-sided Nisan–Wigderson distinguishing bound for unbounded fan-in circuits. -/
+/-- **Two-sided Nisan–Wigderson distinguishing bound for unbounded fan-in circuits** (library
+derivation with explicit constants, combining
+`Cslib.Crypto.PRG.NisanWigderson.exists_dependsOn_half_add_div_le_card_nextBitGuess_eq` — adapting
+[NisanWigderson1994] and [AroraBarak09] Chapter 20 — with a depth-2 DNF implementation of
+`a`-junta bits and `abs_parity_agree_sub_half_le`, adapting [Hastad1986]).
+
+Here `G : Circuit Unbounded.signature M 1` is a deterministic distinguisher of AND/OR depth at
+most `d` (negations free: `G.depthWith Unbounded.andOrCost ≤ d`) and total gate count `G.size`
+(counting `.not`, `.and`, `.or`, and nullary gates, excluding input wires). Composing `G` with `M`
+depth-2 DNF circuits (`≤ 2 ^ a * (a + 1) + 1` gates each) and free output negations produces a
+parity predictor of AND/OR depth at most `d + 2 = (d + 1) + 1`, so `s ≥ 2` and
+`s * (16 * s + 1) ^ (d + 1) ≤ q / 17` bound the two-sided distinguishing advantage of `G` against
+`generator D (parity q)`. -/
 theorem nw_unbounded_advantage_le {L q a M s d : ℕ} (D : Design L q a M) (hM : 0 < M)
     (G : Circuit Unbounded.signature M 1) (hs : 2 ≤ s)
     (hd : G.depthWith Unbounded.andOrCost ≤ d)
@@ -630,58 +635,33 @@ theorem nw_unbounded_advantage_le {L q a M s d : ℕ} (D : Design L q a M) (hM :
       simp only [Fin.isValue, Circuit.mapOp_id, Circuit.depthWith_oneGate, andOrCost_not, zero_add]
       exact hd
     have h1 := nw_unbounded_one_sided_le D hM G' hs hG'_dw hq
-    have hneg_real :
-        ((generator D (parity q)).realExperiment
-          (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true).toReal =
-        1 - ((generator D (parity q)).realExperiment
-          (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) true).toReal := by
+    have hneg (μ : _root_.PMF (BitString M)) :
+        (μ.bind (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true).toReal =
+        1 - (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0))
+          true).toReal := by
       have hsum :
-          ((generator D (parity q)).realExperiment
-            (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) true).toReal +
-          ((generator D (parity q)).realExperiment
-            (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false).toReal = 1 := by
-        have h := apply_true_add_apply_false ((generator D (parity q)).realExperiment
-          (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)))
-        have h' := congrArg ENNReal.toReal h
+          (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) true).toReal +
+          (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false).toReal =
+            1 := by
+        have h' := congrArg ENNReal.toReal
+          (apply_true_add_apply_false
+            (μ.bind fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)))
         rw [ENNReal.toReal_add (_root_.PMF.apply_ne_top _ _) (_root_.PMF.apply_ne_top _ _),
           ENNReal.toReal_one] at h'
         exact h'
       have hflip :
-          ((generator D (parity q)).realExperiment
-            (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true) =
-          ((generator D (parity q)).realExperiment
-            (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false) := by
-        simp only [Generator.realExperiment, _root_.PMF.bind_apply, _root_.PMF.pure_apply,
-          G', eval_notCircuit]
+          (μ.bind (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true) =
+          (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false) := by
+        simp only [_root_.PMF.bind_apply, _root_.PMF.pure_apply, G', eval_notCircuit]
         refine tsum_congr fun y => ?_
         cases G.eval Unbounded.interpretation y 0 <;> simp
       rw [hflip]; linarith
-    have hneg_ideal :
-        (Generator.idealExperiment
-          (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true).toReal =
-        1 - (Generator.idealExperiment
-          (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) true).toReal := by
-      have hsum :
-          (Generator.idealExperiment
-            (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) true).toReal +
-          (Generator.idealExperiment
-            (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false).toReal = 1 := by
-        have h := apply_true_add_apply_false (Generator.idealExperiment
-          (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)))
-        have h' := congrArg ENNReal.toReal h
-        rw [ENNReal.toReal_add (_root_.PMF.apply_ne_top _ _) (_root_.PMF.apply_ne_top _ _),
-          ENNReal.toReal_one] at h'
-        exact h'
-      have hflip :
-          (Generator.idealExperiment
-            (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true) =
-          (Generator.idealExperiment
-            (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false) := by
-        simp only [Generator.idealExperiment, _root_.PMF.bind_apply, _root_.PMF.pure_apply,
-          G', eval_notCircuit]
-        refine tsum_congr fun y => ?_
-        cases G.eval Unbounded.interpretation y 0 <;> simp
-      rw [hflip]; linarith
+    have hneg_real := hneg (generator D (parity q)).outputDist
+    have hneg_ideal := hneg (uniformOfFintype (BitString M))
+    change ((generator D (parity q)).outputDist.bind _ true).toReal -
+        ((uniformOfFintype (BitString M)).bind _ true).toReal ≤ _ at h1
+    change -_ ≤ ((generator D (parity q)).outputDist.bind _ true).toReal -
+        ((uniformOfFintype (BitString M)).bind _ true).toReal
     rw [hneg_real, hneg_ideal] at h1
     have hG'sz : G'.size = G.size + 1 := size_notCircuit (φ := .id _) G
     rw [hG'sz] at h1
@@ -693,7 +673,5 @@ theorem nw_unbounded_advantage_le {L q a M s d : ℕ} (D : Design L q a M) (hM :
   · refine (nw_unbounded_one_sided_le D hM G hs hd hq).trans ?_
     gcongr
     omega
-
-
 
 end Cslib.Circuits.Boolean.Hastad
