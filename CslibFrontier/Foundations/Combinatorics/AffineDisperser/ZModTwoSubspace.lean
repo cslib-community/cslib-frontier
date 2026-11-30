@@ -148,18 +148,14 @@ theorem isAffineDisperser_iff_forall_affineSubspace_zmod2 {n d : ℕ} (f : BitSt
           have : w - c + c = w := sub_add_cancel w c
           simpa [vsub_eq_sub, add_comm] using (congrArg (· + c) ht).trans this
         have h2 : L t + c = bitStringEquivZMod2 n (g ((bitStringEquivZMod2 d).symm t)) := by
-          change bitStringEquivZMod2 n (g ((bitStringEquivZMod2 d).symm t)) + c + c = _
-          rw [add_assoc]
-          have hc2 : c + c = 0 := funext fun i ↦ CharTwo.add_self_eq_zero (c i)
-          rw [hc2, add_zero]
+          funext i
+          exact CharTwo.add_cancel_right _ (c i)
         exact h2.symm.trans h1
       · rintro ⟨x, rfl⟩
         refine ⟨bitStringEquivZMod2 d x, ?_⟩
         simp only [L, LinearMap.coe_mk, AddHom.coe_mk, RingEquiv.symm_apply_apply, vsub_eq_sub]
         funext i
-        simp only [Pi.add_apply, Pi.sub_apply]
-        have hsub : -(c i) = c i := neg_eq_iff_add_eq_zero.mpr (CharTwo.add_self_eq_zero (c i))
-        rw [sub_eq_add_neg, hsub]
+        exact (CharTwo.sub_eq_add _ _).symm
     obtain ⟨x, hx⟩ := (hmem_iff u).mp huA
     obtain ⟨y, hy⟩ := (hmem_iff v).mp hvA
     refine ⟨x, y, ?_⟩

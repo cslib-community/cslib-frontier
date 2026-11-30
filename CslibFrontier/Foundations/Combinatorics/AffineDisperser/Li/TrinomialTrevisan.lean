@@ -7,8 +7,10 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
+public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Code.BinaryJohnson
 import CslibFrontier.Foundations.Data.Code.Concatenation
@@ -294,7 +296,7 @@ codes in `TrinomialField s`, summing each chunk coefficient times the separately
     (idx : BitString (2 * 3 ^ s + 2 * 3 ^ s)) : Bool :=
   let w := 2 * 3 ^ s
   let val := triEvalCodeAux n s x (BitString.equivFin w (BitString.fstBits idx)).val (triDeg n s)
-  (Finset.univ.filter fun j : Fin w => val.testBit j.val && BitString.sndBits idx j).card % 2 == 1
+  Cslib.parityOn {j : Fin w | BitString.sndBits idx j = true} (fun j => val.testBit j.val)
 
 private theorem triPowCode_eq (s : ℕ) (a : TrinomialField s) :
     ∀ k : ℕ, (TrinomialField.equivFin s (a ^ k)).val =
@@ -364,40 +366,11 @@ theorem trinomialRSHadamardCodeFast_eq (n s : ℕ) (x : BitString n)
       AddEquiv.coe_toEquiv]
     exact BitString.testBit_equivFin
       (TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a)) j
-  dsimp only [trinomialRSHadamardCodeFast, trinomialRSHadamardCode]
-  change ((Finset.univ.filter fun j : Fin w =>
-      (triEvalCodeAux n s x (BitString.equivFin w (BitString.fstBits idx)).val
-        (triDeg n s)).testBit j.val && BitString.sndBits idx j).card % 2 == 1) =
-    TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a) ⬝ᵥ
-      BitString.sndBits idx
-  simp_rw [hbit]
-  -- Over `Bool` (with `add = xor`, `mul = and`), `u ⬝ᵥ v` equals parity of `{j | u j && v j}`.
-  have hdot (u v : BitString w) :
-      ((Finset.univ.filter fun j : Fin w => u j && v j).card % 2 == 1) = (u ⬝ᵥ v) := by
-    have hsum : ∀ S : Finset (Fin w),
-        ((S.filter fun j => u j && v j).card % 2 == 1) = ∑ j ∈ S, u j * v j := by
-      intro S
-      induction S using Finset.cons_induction with
-      | empty => simp; rfl
-      | cons i S hi ih =>
-        rw [Finset.filter_cons, Finset.sum_cons, ← ih]
-        by_cases h : u i && v i
-        · rw [ite_eq_left h, Finset.card_cons]
-          have hui : u i = true := (Bool.and_eq_true _ _).mp h |>.1
-          have hvi : v i = true := (Bool.and_eq_true _ _).mp h |>.2
-          rw [hui, hvi]
-          rcases Nat.mod_two_eq_zero_or_one (S.filter fun j => u j && v j).card with hm | hm
-          · have h1 : ((S.filter fun j => u j && v j).card + 1) % 2 = 1 := by omega
-            rw [h1, hm]; decide
-          · have h1 : ((S.filter fun j => u j && v j).card + 1) % 2 = 0 := by omega
-            rw [h1, hm]; decide
-        · rw [ite_eq_right h]
-          have hm0 : u i * v i = false := by
-            cases hu : u i <;> cases hv : v i <;> simp_all <;> rfl
-          rw [hm0]; cases ((S.filter fun j => u j && v j).card % 2 == 1) <;> decide
-    simpa only [dotProduct] using hsum Finset.univ
-  exact hdot (TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a))
-    (BitString.sndBits idx)
+  dsimp only [trinomialRSHadamardCodeFast, trinomialRSHadamardCode, rsHadamardCodeOf]
+  rw [BitString.dotProduct_eq_parityOn]
+  congr 1
+  funext j
+  exact hbit j
 
 end TrinomialRSHadamard
 
