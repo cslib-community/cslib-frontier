@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSubgraph
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import CslibFrontier.GameTheory.Mechanism.VCG
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
@@ -16,7 +17,6 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Antichain
-import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Combinatorics.Hall.Basic
 import Mathlib.Combinatorics.Matroid.Circuit
@@ -137,11 +137,10 @@ private theorem sum_update_eq_add_ite {E : Type*} [DecidableEq E] (A : Finset E)
     ∑ x ∈ A, Function.update b e z x = (∑ x ∈ A, b x) + if e ∈ A then z - b e else 0 := by
   by_cases heA : e ∈ A
   · simp only [heA, ↓reduceIte]
-    rw [Finset.sum_apply_update_of_mem heA (fun _ v => v) b z, Finset.sum_erase_eq_sub heA]
+    rw [Finset.sum_update_of_mem heA, Finset.sdiff_singleton_eq_erase, Finset.sum_erase_eq_sub heA]
     ring
   · simp only [heA, ↓reduceIte, add_zero]
-    exact Finset.sum_congr rfl fun x hx =>
-      Function.update_of_ne (fun (h : x = e) => heA (h ▸ hx)) _ _
+    exact Finset.sum_update_of_notMem heA b z
 
 /-! ### Set-system procurement environments and mechanisms -/
 
@@ -365,7 +364,7 @@ agent `e` values outcome `S` at `-c e` if `e ∈ S` and `0` otherwise ([Hartline
 p. 351). -/
 @[expose] def negCostValuation [DecidableEq E] (F : Finset (Finset E)) (c : E → ℝ) (e : E)
     (S : {S // S ∈ F}) : ℝ :=
-  if e ∈ S.1 then -c e else 0
+  if e ∈ S.val then -c e else 0
 
 /-- The outside-option Groves pivot for procurement: `max_{T ∈ F, e ∉ T} ∑_{j ≠ e} v_j(T)`,
 which restricts the economy to feasible sets not requiring agent `e`. -/
@@ -374,7 +373,7 @@ which restricts the economy to feasible sets not requiring agent `e`. -/
     (v : E → {S // S ∈ F} → ℝ) : ℝ :=
   (F.filter fun T => e ∉ T).attach.sup'
     ((hmono.filter_notMem_nonempty e).attach)
-    fun T => ∑ j ∈ Finset.univ.erase e, v j ⟨T.1, (Finset.mem_filter.1 T.2).1⟩
+    fun T => ∑ j ∈ Finset.univ.erase e, v j ⟨T.val, (Finset.mem_filter.1 T.property).1⟩
 
 /-- Bridge to `Cslib.GameTheory.Mechanism.groves` (`VCG.lean`): on negative-cost valuations,
 `vcgMechanism` pays each agent the negation of the Groves payment with the outside-option pivot
@@ -382,7 +381,7 @@ which restricts the economy to feasible sets not requiring agent `e`. -/
 theorem vcgMechanism_pay_eq_neg_groves [Fintype E] [DecidableEq E] (F : Finset (Finset E))
     (hF : F.Nonempty) (hmono : IsMonopolyFree F)
     (f : (E → {S // S ∈ F} → ℝ) → {S // S ∈ F})
-    (c : E → ℝ) (hf : (f (negCostValuation F c)).1 = vcgAlloc F hF c) (e : E) :
+    (c : E → ℝ) (hf : (f (negCostValuation F c)).val = vcgAlloc F hF c) (e : E) :
     (vcgMechanism F hF hmono).pay c e =
       -(Cslib.GameTheory.Mechanism.groves f (procurementGrovesPivot F hmono)).payment
         (negCostValuation F c) e := by
@@ -410,20 +409,21 @@ theorem vcgMechanism_pay_eq_neg_groves [Fintype E] [DecidableEq E] (F : Finset (
   have hsup :
       (F.filter fun T => e ∉ T).attach.sup' ((hmono.filter_notMem_nonempty e).attach)
         (fun T => ∑ j ∈ Finset.univ.erase e, negCostValuation F c j
-          ⟨T.1, (Finset.mem_filter.1 T.2).1⟩) =
+          ⟨T.val, (Finset.mem_filter.1 T.property).1⟩) =
       -((F.filter fun T => e ∉ T).inf' (hmono.filter_notMem_nonempty e)
         (fun T => ∑ x ∈ T, c x)) := by
     refine le_antisymm ?_ ?_
     · refine Finset.sup'_le _ _ fun T _ => ?_
-      rw [hsum T.1 (Finset.mem_filter.1 T.2).1,
-        Finset.erase_eq_of_notMem (Finset.mem_filter.1 T.2).2, neg_le_neg_iff]
-      exact Finset.inf'_le (fun R => ∑ x ∈ R, c x) T.2
+      rw [hsum T.val (Finset.mem_filter.1 T.property).1,
+        Finset.erase_eq_of_notMem (Finset.mem_filter.1 T.property).2, neg_le_neg_iff]
+      exact Finset.inf'_le (fun R => ∑ x ∈ R, c x) T.property
     · rw [neg_le]
       refine Finset.le_inf' _ _ fun T hT => ?_
       rw [neg_le]
       have hle := Finset.le_sup'
         (f := fun T : {T // T ∈ F.filter fun T => e ∉ T} =>
-          ∑ j ∈ Finset.univ.erase e, negCostValuation F c j ⟨T.1, (Finset.mem_filter.1 T.2).1⟩)
+          ∑ j ∈ Finset.univ.erase e,
+            negCostValuation F c j ⟨T.val, (Finset.mem_filter.1 T.property).1⟩)
         (Finset.mem_attach _ ⟨T, hT⟩)
       rwa [hsum T (Finset.mem_filter.1 hT).1,
         Finset.erase_eq_of_notMem (Finset.mem_filter.1 hT).2] at hle
@@ -442,12 +442,11 @@ theorem vcgMechanism_isDSIC [DecidableEq E] (F : Finset (Finset E)) (hF : F.None
       (F.filter fun T => e ∉ T).inf' (hmono.filter_notMem_nonempty e)
         (fun T => ∑ x ∈ T, Function.update b e cₑ x) =
       (F.filter fun T => e ∉ T).inf' (hmono.filter_notMem_nonempty e) (fun T => ∑ x ∈ T, b x) :=
-    Finset.inf'_congr _ rfl fun T hT => Finset.sum_congr rfl fun x hx =>
-      Function.update_of_ne (fun (hxe : x = e) => (Finset.mem_filter.1 hT).2 (hxe ▸ hx)) _ _
+    Finset.inf'_congr _ rfl fun _ hT => Finset.sum_update_of_notMem (Finset.mem_filter.1 hT).2 b cₑ
   have hmin : ∑ x ∈ S', Function.update b e cₑ x ≤ ∑ x ∈ S, Function.update b e cₑ x :=
     hS'.2 S (vcgAlloc_isMinCostSet F hF b).1
   have hsumS' : ∑ x ∈ S'.erase e, Function.update b e cₑ x = ∑ x ∈ S'.erase e, b x :=
-    Finset.sum_congr rfl fun x hx => Function.update_of_ne (Finset.ne_of_mem_erase hx) _ _
+    Finset.sum_update_of_notMem (Finset.notMem_erase e S') b cₑ
   rw [hpivot, hsumS']
   rw [sum_update_eq_add_ite S' b e cₑ, sum_update_eq_add_ite S b e cₑ] at hmin
   dsimp only [S, S'] at hmin ⊢
@@ -932,20 +931,20 @@ theorem IsMatroidBaseFamily.exists_exchange_bijection [Finite E] [DecidableEq E]
     {F : Finset (Finset E)} (h : IsMatroidBaseFamily F) {S T : Finset E}
     (hS : S ∈ F) (hT : T ∈ F) :
     ∃ φ : {x // x ∈ S \ T} → {y // y ∈ T \ S},
-      Function.Bijective φ ∧ ∀ x : {x // x ∈ S \ T}, insert (φ x).1 (S.erase x.1) ∈ F := by
+      Function.Bijective φ ∧ ∀ x : {x // x ∈ S \ T}, insert (φ x).val (S.erase x.val) ∈ F := by
   have := Fintype.ofFinite E
   obtain ⟨M, hME, hM⟩ := (isMatroidBaseFamily_iff_exists_matroid F).1 h
   have hSB : M.IsBase (S : Set E) := (hM S).1 hS
   have hTB : M.IsBase (T : Set E) := (hM T).1 hT
   let N : {x // x ∈ S \ T} → Finset E := fun x =>
-    (T \ S).filter fun y => insert y (S.erase x.1) ∈ F
+    (T \ S).filter fun y => insert y (S.erase x.val) ∈ F
   have hhall : ∀ A : Finset {x // x ∈ S \ T}, A.card ≤ (A.biUnion N).card := by
     intro A
     let A' : Finset E := A.map ⟨Subtype.val, Subtype.val_injective⟩
     have hA'_sub_sdiff : A' ⊆ S \ T := by
       intro x hx
       obtain ⟨a, _, rfl⟩ := Finset.mem_map.1 hx
-      exact a.2
+      exact a.property
     have hA'_sub_S : A' ⊆ S := hA'_sub_sdiff.trans Finset.sdiff_subset
     have hI_ind : M.Indep ((S \ A' : Finset E) : Set E) :=
       hSB.indep.subset (Finset.coe_subset.2 Finset.sdiff_subset)
@@ -988,16 +987,16 @@ theorem IsMatroidBaseFamily.exists_exchange_bijection [Finite E] [DecidableEq E]
         by_contra hxA'
         exact hx_not (Set.mem_insert_of_mem y (Finset.mem_coe.2 (Finset.mem_sdiff.2 ⟨hxS, hxA'⟩)))
       obtain ⟨a, haA, rfl⟩ := Finset.mem_map.1 hxA'
-      have hind_swap : M.Indep (insert y (S : Set E) \ {a.1}) :=
+      have hind_swap : M.Indep (insert y (S : Set E) \ {a.val}) :=
         (hSB.indep.mem_fundCircuit_iff (by rw [hSB.closure_eq, hME]; trivial)
           (by simpa using hy_not_S)).1 hxC
-      have hbase_swap' : M.IsBase (insert y (S : Set E) \ {a.1}) :=
+      have hbase_swap' : M.IsBase (insert y (S : Set E) \ {a.val}) :=
         hSB.exchange_isBase_of_indep' (Finset.mem_coe.2 hxS)
           (by simpa using hy_not_S) hind_swap
-      have hay : a.1 ≠ y := hxy
-      have hbase_swap : M.IsBase (insert y ((S : Set E) \ {a.1})) := by
+      have hay : a.val ≠ y := hxy
+      have hbase_swap : M.IsBase (insert y ((S : Set E) \ {a.val})) := by
         rwa [← Set.insert_sdiff_singleton_comm hay.symm] at hbase_swap'
-      have hmem_swap : insert y (S.erase a.1) ∈ F := (hM _).2 (by
+      have hmem_swap : insert y (S.erase a.val) ∈ F := (hM _).2 (by
         simpa only [Finset.coe_insert, Finset.coe_erase] using hbase_swap)
       exact Finset.mem_biUnion.2 ⟨a, haA, Finset.mem_filter.2 ⟨Finset.mem_sdiff.2 ⟨hyT, hy_not_S⟩,
         hmem_swap⟩⟩
@@ -1027,7 +1026,7 @@ theorem IsMatroidBaseFamily.exists_exchange_bijection [Finite E] [DecidableEq E]
 
 private theorem sum_sdiff_eq_sum_bijective {α : Type*} [DecidableEq α] {S T : Finset α}
     {φ : {x // x ∈ S \ T} → {y // y ∈ T \ S}} (hφ : Function.Bijective φ) (f : α → ℝ) :
-    ∑ y ∈ T \ S, f y = ∑ x : {x // x ∈ S \ T}, f (φ x).1 := by
+    ∑ y ∈ T \ S, f y = ∑ x : {x // x ∈ S \ T}, f (φ x).val := by
   rw [← Finset.sum_coe_sort (T \ S) f]
   exact (Fintype.sum_bijective φ hφ _ _ fun _ => rfl).symm
 
@@ -1057,25 +1056,25 @@ private theorem vcgPayOfSet_eq_inf_exchange [Finite E] [DecidableEq E] {F : Fins
   have hge : c f₀ ≤ vcgPayOfSet F hmono c S e := by
     refine le_vcgPayOfSet hmono c S fun T hTF heT => ?_
     obtain ⟨φ, hφbij, hφmem⟩ := hmat.exists_exchange_bijection hS.1 hTF
-    have hterm : ∀ x : {x // x ∈ S \ T}, c x.1 ≤ c (φ x).1 := by
+    have hterm : ∀ x : {x // x ∈ S \ T}, c x.val ≤ c (φ x).val := by
       intro x
-      have hxS : x.1 ∈ S := (Finset.mem_sdiff.1 x.2).1
-      have hφ_notS : (φ x).1 ∉ S := (Finset.mem_sdiff.1 (φ x).2).2
+      have hxS : x.val ∈ S := (Finset.mem_sdiff.1 x.property).1
+      have hφ_notS : (φ x).val ∉ S := (Finset.mem_sdiff.1 (φ x).property).2
       have hle' := hS.2 _ (hφmem x)
-      have hφ_not_er : (φ x).1 ∉ S.erase x.1 := fun h => hφ_notS (Finset.mem_of_mem_erase h)
+      have hφ_not_er : (φ x).val ∉ S.erase x.val := fun h => hφ_notS (Finset.mem_of_mem_erase h)
       rw [Finset.sum_insert hφ_not_er, Finset.sum_erase_eq_sub hxS] at hle'
       linarith
     have heST : e ∈ S \ T := Finset.mem_sdiff.2 ⟨he, heT⟩
     let e' : {x // x ∈ S \ T} := ⟨e, heST⟩
-    have hcf₀ : c f₀ ≤ c (φ e').1 := hf₀_min (φ e').1
-      (Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_sdiff.1 (φ e').2).2, hφmem e'⟩)
+    have hcf₀ : c f₀ ≤ c (φ e').val := hf₀_min (φ e').val
+      (Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_sdiff.1 (φ e').property).2, hφmem e'⟩)
     have hsum_diff :
         (∑ y ∈ T \ S, c y) - (∑ x ∈ S \ T, c x) =
-          ∑ x : {x // x ∈ S \ T}, (c (φ x).1 - c x.1) := by
+          ∑ x : {x // x ∈ S \ T}, (c (φ x).val - c x.val) := by
       rw [sum_sdiff_eq_sum_bijective hφbij c, ← Finset.sum_coe_sort (S \ T) c,
         Finset.sum_sub_distrib]
-    have hsum_ge : c (φ e').1 - c e ≤ ∑ x : {x // x ∈ S \ T}, (c (φ x).1 - c x.1) :=
-      Finset.single_le_sum (f := fun x : {x // x ∈ S \ T} => c (φ x).1 - c x.1)
+    have hsum_ge : c (φ e').val - c e ≤ ∑ x : {x // x ∈ S \ T}, (c (φ x).val - c x.val) :=
+      Finset.single_le_sum (f := fun x : {x // x ∈ S \ T} => c (φ x).val - c x.val)
         (fun x _ => sub_nonneg.2 (hterm x)) (Finset.mem_univ e')
     have hSc : ∑ x ∈ S, c x = (∑ x ∈ S ∩ T, c x) + ∑ x ∈ S \ T, c x :=
       (sum_inter_add_sum_sdiff S T c).symm
@@ -1103,11 +1102,11 @@ theorem isPayYourBidNash_vcg [Finite E] [DecidableEq E] {F : Finset (Finset E)}
     have hle_sum : ∑ x ∈ S \ T, b x ≤ ∑ y ∈ T \ S, b y := by
       rw [← Finset.sum_coe_sort (S \ T) b, sum_sdiff_eq_sum_bijective hφbij b]
       refine Finset.sum_le_sum fun x _ => ?_
-      have hxS : x.1 ∈ S := (Finset.mem_sdiff.1 x.2).1
-      have hφS : (φ x).1 ∉ S := (Finset.mem_sdiff.1 (φ x).2).2
+      have hxS : x.val ∈ S := (Finset.mem_sdiff.1 x.property).1
+      have hφS : (φ x).val ∉ S := (Finset.mem_sdiff.1 (φ x).property).2
       simp only [b, hxS, hφS, ↓reduceIte]
       obtain ⟨_, _, _, _, hmin⟩ := vcgPayOfSet_eq_inf_exchange hmat hmono hS hxS
-      exact hmin (φ x).1 hφS (hφmem x)
+      exact hmin (φ x).val hφS (hφmem x)
     have hSb : ∑ x ∈ S, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ S \ T, b x :=
       (sum_inter_add_sum_sdiff S T b).symm
     have hTb : ∑ x ∈ T, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ T \ S, b x := by
@@ -1137,30 +1136,30 @@ theorem sum_eq_vcgTotalPay_of_isPayYourBidNash [Fintype E] [DecidableEq E]
     refine le_antisymm (h.bid_le_vcgPayOfSet hmono he) ?_
     obtain ⟨T, hTF, heT, hTeq⟩ := h.winner_tight e he
     obtain ⟨φ, hφbij, hφmem⟩ := hmat.exists_exchange_bijection hS'_min.1 hTF
-    have hterm_le : ∀ x : {x // x ∈ S' \ T}, b x.1 ≤ b (φ x).1 := by
+    have hterm_le : ∀ x : {x // x ∈ S' \ T}, b x.val ≤ b (φ x).val := by
       intro x
-      have hxS' : x.1 ∈ S' := (Finset.mem_sdiff.1 x.2).1
-      have hφS' : (φ x).1 ∉ S' := (Finset.mem_sdiff.1 (φ x).2).2
+      have hxS' : x.val ∈ S' := (Finset.mem_sdiff.1 x.property).1
+      have hφS' : (φ x).val ∉ S' := (Finset.mem_sdiff.1 (φ x).property).2
       rw [h.loser_truthful _ hφS']
       obtain ⟨_, _, _, _, hmin⟩ := vcgPayOfSet_eq_inf_exchange hmat hmono hS'_min hxS'
-      exact (h.bid_le_vcgPayOfSet hmono hxS').trans (hmin (φ x).1 hφS' (hφmem x))
-    have hsum_eq : ∑ x : {x // x ∈ S' \ T}, b x.1 = ∑ x : {x // x ∈ S' \ T}, b (φ x).1 := by
+      exact (h.bid_le_vcgPayOfSet hmono hxS').trans (hmin (φ x).val hφS' (hφmem x))
+    have hsum_eq : ∑ x : {x // x ∈ S' \ T}, b x.val = ∑ x : {x // x ∈ S' \ T}, b (φ x).val := by
       have hS'b : ∑ x ∈ S', b x = (∑ x ∈ S' ∩ T, b x) + ∑ x ∈ S' \ T, b x :=
         (sum_inter_add_sum_sdiff S' T b).symm
       have hTb : ∑ x ∈ T, b x = (∑ x ∈ S' ∩ T, b x) + ∑ x ∈ T \ S', b x := by
         rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S' b]
       have hdiff : ∑ x ∈ S' \ T, b x = ∑ x ∈ T \ S', b x := by linarith
       rw [Finset.sum_coe_sort (S' \ T) b, hdiff, sum_sdiff_eq_sum_bijective hφbij b]
-    have hall_eq : ∀ x : {x // x ∈ S' \ T}, b x.1 = b (φ x).1 := fun x =>
+    have hall_eq : ∀ x : {x // x ∈ S' \ T}, b x.val = b (φ x).val := fun x =>
       (Finset.sum_eq_sum_iff_of_le (fun y _ => hterm_le y)).1 hsum_eq x (Finset.mem_univ x)
     let e' : {x // x ∈ S' \ T} := ⟨e, Finset.mem_sdiff.2 ⟨he, heT⟩⟩
-    have hφeS' : (φ e').1 ∉ S' := (Finset.mem_sdiff.1 (φ e').2).2
-    have hbe_eq : b e = c (φ e').1 := by
+    have hφeS' : (φ e').val ∉ S' := (Finset.mem_sdiff.1 (φ e').property).2
+    have hbe_eq : b e = c (φ e').val := by
       rw [← h.loser_truthful _ hφeS']
       exact hall_eq e'
     obtain ⟨_, _, _, _, hmin⟩ := vcgPayOfSet_eq_inf_exchange hmat hmono hS'_min he
     rw [hbe_eq]
-    exact hmin (φ e').1 hφeS' (hφmem e')
+    exact hmin (φ e').val hφeS' (hφmem e')
   set S := vcgAlloc F hmat.nonempty c
   have hS_min : IsMinCostSet F c S := vcgAlloc_isMinCostSet F hmat.nonempty c
   have hc_eq : ∑ x ∈ S', c x = ∑ x ∈ S, c x :=
@@ -1451,51 +1450,31 @@ section SpanningTree
 
 variable {V : Type*}
 
-/-- The spanning subgraph of `G` formed by a subset `S` of edges of `G`. -/
-@[expose] def spanningTreeSubgraph {G : SimpleGraph V} (S : Finset G.edgeSet) : SimpleGraph V :=
-  SimpleGraph.fromEdgeSet (Subtype.val '' (S : Set G.edgeSet))
-
-private theorem spanningTreeSubgraph_le {G : SimpleGraph V} (S : Finset G.edgeSet) :
-    spanningTreeSubgraph S ≤ G := by
-  intro u v huv
-  rw [spanningTreeSubgraph, SimpleGraph.fromEdgeSet_adj] at huv
-  obtain ⟨⟨⟨e, heG⟩, _, heq⟩, _⟩ := huv
-  exact G.mem_edgeSet.1 (heq ▸ heG)
-
-private theorem spanningTreeSubgraph_edgeSet {G : SimpleGraph V} (S : Finset G.edgeSet) :
-    (spanningTreeSubgraph S).edgeSet = Subtype.val '' (S : Set G.edgeSet) := by
-  unfold spanningTreeSubgraph
-  rw [SimpleGraph.edgeSet_fromEdgeSet]
-  ext e
-  simp only [Set.mem_sdiff, Set.mem_image, Finset.mem_coe, and_iff_left_iff_imp]
-  rintro ⟨⟨e', heG⟩, _, rfl⟩
-  exact G.not_isDiag_of_mem_edgeSet heG
-
 /-- The feasible family of spanning trees of a finite simple graph `G`, represented as subsets of
 its edge set `G.edgeSet` ([HartlineKarlin2007], Example 13.51, p. 351; Exercise 13.12, p. 361). -/
 @[expose] noncomputable def spanningTreeFamily (G : SimpleGraph V) [Fintype G.edgeSet] :
     Finset (Finset G.edgeSet) := by
   classical
-  exact Finset.univ.filter fun S => (spanningTreeSubgraph S).IsTree
+  exact Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
 
 theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
     (S : Finset G.edgeSet) :
-    S ∈ spanningTreeFamily G ↔ SimpleGraph.IsSpanningTree G (spanningTreeSubgraph S) := by
+    S ∈ spanningTreeFamily G ↔ SimpleGraph.IsSpanningTree G (G.edgeSubgraph S) := by
   classical
   simp only [spanningTreeFamily, Finset.mem_filter, Finset.mem_univ, true_and,
-    SimpleGraph.IsSpanningTree, spanningTreeSubgraph_le, true_and]
+    SimpleGraph.IsSpanningTree, SimpleGraph.edgeSubgraph_le, true_and]
 
 private noncomputable def edgeFinsetOfSubgraph {G H : SimpleGraph V} [Fintype G.edgeSet] :
     Finset G.edgeSet := by
   classical
-  exact Finset.univ.filter fun e : G.edgeSet => e.1 ∈ H.edgeSet
+  exact Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
 
-private theorem spanningTreeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
+private theorem edgeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
     [Fintype G.edgeSet] :
-    spanningTreeSubgraph (edgeFinsetOfSubgraph (G := G) (H := H)) = H := by
+    G.edgeSubgraph (edgeFinsetOfSubgraph (G := G) (H := H)) = H := by
   classical
   apply SimpleGraph.edgeSet_inj.1
-  rw [spanningTreeSubgraph_edgeSet]
+  rw [SimpleGraph.edgeSet_edgeSubgraph]
   ext e
   simp only [Set.mem_image, Finset.mem_coe, edgeFinsetOfSubgraph, Finset.mem_filter,
     Finset.mem_univ, true_and]
@@ -1510,7 +1489,7 @@ theorem spanningTreeFamily_nonempty {G : SimpleGraph V} [Fintype G.edgeSet] (hco
     (spanningTreeFamily G).Nonempty := by
   obtain ⟨T, hTG, hT⟩ := hconn.exists_isTree_le
   refine ⟨edgeFinsetOfSubgraph (G := G) (H := T), (mem_spanningTreeFamily_iff _).2 ?_⟩
-  rw [spanningTreeSubgraph_edgeFinsetOfSubgraph hTG]
+  rw [edgeSubgraph_edgeFinsetOfSubgraph hTG]
   exact ⟨hTG, hT⟩
 
 /-- A connected graph's spanning-tree family is monopoly-free if and only if `G` is bridgeless
@@ -1526,24 +1505,21 @@ theorem isMonopolyFree_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edg
       have heG : s(u, v) ∈ G.edgeSet := G.mem_edgeSet.2 (hbr.reachable_iff_adj.1 (hconn u v))
       obtain ⟨S, hSF, heS⟩ := hmono ⟨s(u, v), heG⟩
       have hST := (mem_spanningTreeFamily_iff S).1 hSF
-      have hsub : spanningTreeSubgraph S ≤ G.deleteEdges {s(u, v)} := by
+      have hsub : G.edgeSubgraph S ≤ G.deleteEdges {s(u, v)} := by
         intro x y hxy
         rw [SimpleGraph.deleteEdges_adj]
-        refine ⟨hST.1 hxy, fun heq => heS ?_⟩
-        have hmem : s(x, y) ∈ (spanningTreeSubgraph S).edgeSet :=
-          (spanningTreeSubgraph S).mem_edgeSet.2 hxy
-        rw [spanningTreeSubgraph_edgeSet] at hmem
-        obtain ⟨e', he'S, he'eq⟩ := hmem
-        have : e' = ⟨s(u, v), heG⟩ := Subtype.ext (he'eq.trans heq)
-        exact this ▸ he'S
+        refine ⟨hST.1 hxy, fun heq => heS ((G.mem_edgeSet_edgeSubgraph S ⟨s(u, v), heG⟩).1 ?_)⟩
+        change s(u, v) ∈ (G.edgeSubgraph S).edgeSet
+        rw [← heq]
+        exact (G.edgeSubgraph S).mem_edgeSet.2 hxy
       exact (SimpleGraph.isBridge_iff.1 hbr) ((hST.2.connected u v).mono hsub)
   · intro hnobridge e
-    have hconn' : (G.deleteEdges {e.1}).Connected :=
-      hconn.preconnected.connected_deleteEdges_of_not_isBridge (hnobridge e.1)
+    have hconn' : (G.deleteEdges {e.val}).Connected :=
+      hconn.preconnected.connected_deleteEdges_of_not_isBridge (hnobridge e.val)
     obtain ⟨T, hTle, hTree⟩ := hconn'.exists_isTree_le
     have hTG : T ≤ G := hTle.trans (SimpleGraph.deleteEdges_le _)
     refine ⟨edgeFinsetOfSubgraph (G := G) (H := T), (mem_spanningTreeFamily_iff _).2 ?_, ?_⟩
-    · rw [spanningTreeSubgraph_edgeFinsetOfSubgraph hTG]
+    · rw [edgeSubgraph_edgeFinsetOfSubgraph hTG]
       exact ⟨hTG, hTree⟩
     · simp only [edgeFinsetOfSubgraph, Finset.mem_filter, Finset.mem_univ, true_and]
       intro heT
@@ -1560,17 +1536,12 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
   classical
   refine ⟨spanningTreeFamily_nonempty hconn, fun S₁ hS₁ S₂ hS₂ e he => ?_⟩
   obtain ⟨he₁, he₂⟩ := Finset.mem_sdiff.1 he
-  set T₁ := spanningTreeSubgraph S₁
-  set T₂ := spanningTreeSubgraph S₂
+  set T₁ := G.edgeSubgraph S₁
+  set T₂ := G.edgeSubgraph S₂
   have hT₁ : SimpleGraph.IsSpanningTree G T₁ := (mem_spanningTreeFamily_iff S₁).1 hS₁
   have hT₂ : SimpleGraph.IsSpanningTree G T₂ := (mem_spanningTreeFamily_iff S₂).1 hS₂
-  have heT₁ : e.1 ∈ T₁.edgeSet := by
-    rw [spanningTreeSubgraph_edgeSet]; exact ⟨e, he₁, rfl⟩
-  have heT₂ : e.1 ∉ T₂.edgeSet := by
-    rw [spanningTreeSubgraph_edgeSet]
-    rintro ⟨e', he'S₂, he'eq⟩
-    have : e' = e := Subtype.ext he'eq
-    exact he₂ (this ▸ he'S₂)
+  have heT₁ : e.val ∈ T₁.edgeSet := (G.mem_edgeSet_edgeSubgraph S₁ e).2 he₁
+  have heT₂ : e.val ∉ T₂.edgeSet := mt (G.mem_edgeSet_edgeSubgraph S₂ e).1 he₂
   rcases e with ⟨e₀, he₀G⟩
   induction e₀ using Sym2.ind with
   | _ u v =>
@@ -1586,12 +1557,7 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
       SimpleGraph.exists_isOutgoingEdge hT₂.2.connected ⟨u, huC⟩ hCproper
     have hf₀G : s(a, b) ∈ G.edgeSet := SimpleGraph.edgeSet_mono hT₂.1 hf₀T₂
     let f : G.edgeSet := ⟨s(a, b), hf₀G⟩
-    have hfS₂ : f ∈ S₂ := by
-      have hf₀T₂' : s(a, b) ∈ T₂.edgeSet := hf₀T₂
-      rw [spanningTreeSubgraph_edgeSet] at hf₀T₂'
-      obtain ⟨f', hf'S₂, hf'eq⟩ := hf₀T₂'
-      have hEq : f' = f := Subtype.ext hf'eq
-      exact hEq ▸ hf'S₂
+    have hfS₂ : f ∈ S₂ := (G.mem_edgeSet_edgeSubgraph S₂ f).1 hf₀T₂
     have hf_not_T₁ : s(a, b) ∉ T₁.edgeSet := by
       intro hfT₁
       have hne_ef : s(a, b) ≠ s(u, v) := fun hEq =>
@@ -1599,16 +1565,16 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
       have hadj' : T₁'.Adj a b := (SimpleGraph.deleteEdges_adj).2 ⟨T₁.mem_edgeSet.1 hfT₁, hne_ef⟩
       exact hbC (Finset.mem_filter.2 ⟨Finset.mem_univ _,
         (Finset.mem_filter.1 haC).2.trans hadj'.reachable⟩)
-    have hfS₁ : f ∉ S₁ := fun hf₁ => hf_not_T₁ (by
-      rw [spanningTreeSubgraph_edgeSet]; exact ⟨f, hf₁, rfl⟩)
+    have hfS₁ : f ∉ S₁ := mt (G.mem_edgeSet_edgeSubgraph S₁ f).2 hf_not_T₁
     refine ⟨f, Finset.mem_sdiff.2 ⟨hfS₂, hfS₁⟩, (mem_spanningTreeFamily_iff _).2 ?_⟩
     set S₃ := insert f (S₁.erase ⟨s(u, v), he₀G⟩)
-    set T₃ := spanningTreeSubgraph S₃
+    set T₃ := G.edgeSubgraph S₃
     have hT₃_eq : T₃ = T₁' ⊔ SimpleGraph.edge a b := by
       apply SimpleGraph.edgeSet_inj.1
       have hab : a ≠ b := (T₂.mem_edgeSet.1 hf₀T₂).ne
-      rw [spanningTreeSubgraph_edgeSet, SimpleGraph.edgeSet_sup, SimpleGraph.edgeSet_deleteEdges,
-        SimpleGraph.edgeSet_edge, spanningTreeSubgraph_edgeSet]
+      rw [SimpleGraph.edgeSet_edgeSubgraph, SimpleGraph.edgeSet_sup,
+        SimpleGraph.edgeSet_deleteEdges, SimpleGraph.edgeSet_edge,
+        SimpleGraph.edgeSet_edgeSubgraph]
       ext z
       simp only [S₃, Finset.coe_insert, Finset.coe_erase, Set.image_insert_eq, Set.mem_insert_iff,
         Set.mem_image, Set.mem_sdiff, Set.mem_singleton_iff, Set.mem_union]
@@ -1654,21 +1620,13 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
           (fun h => huv_T₃.trans (h.mono le_sup_left))
       exact ⟨fun x y => (hall x).symm.trans (hall y)⟩
     have hT₃_card : T₃.edgeFinset.card + 1 = Fintype.card V := by
-      have hcard_fn : ∀ S : Finset G.edgeSet,
-          (spanningTreeSubgraph S).edgeFinset.card = S.card := by
-        intro S
-        have hEq : (spanningTreeSubgraph S).edgeFinset = S.image Subtype.val := by
-          ext z
-          simp only [SimpleGraph.mem_edgeFinset, spanningTreeSubgraph_edgeSet, Finset.mem_image,
-            Set.mem_image, Finset.mem_coe]
-        rw [hEq, Finset.card_image_of_injective _ Subtype.val_injective]
-      rw [hcard_fn S₃]
+      rw [SimpleGraph.card_edgeFinset_edgeSubgraph]
       have hf_not_er : f ∉ S₁.erase ⟨s(u, v), he₀G⟩ := fun h => hfS₁ (Finset.mem_of_mem_erase h)
       have hS₃card : S₃.card = S₁.card := by
         rw [Finset.card_insert_of_notMem hf_not_er, Finset.card_erase_of_mem he₁,
           Nat.sub_add_cancel (Finset.card_pos.2 ⟨_, he₁⟩)]
-      rw [hS₃card, ← hcard_fn S₁, hT₁.2.card_edgeFinset]
-    refine ⟨spanningTreeSubgraph_le S₃, ?_⟩
+      rw [hS₃card, ← SimpleGraph.card_edgeFinset_edgeSubgraph G S₁, hT₁.2.card_edgeFinset]
+    refine ⟨SimpleGraph.edgeSubgraph_le G S₃, ?_⟩
     rw [SimpleGraph.isTree_iff_connected_and_card, Nat.card_eq_fintype_card,
       Nat.card_eq_fintype_card, ← SimpleGraph.edgeFinset_card]
     exact ⟨hT₃_conn, hT₃_card⟩

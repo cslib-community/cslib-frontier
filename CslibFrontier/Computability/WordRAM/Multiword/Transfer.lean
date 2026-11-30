@@ -69,7 +69,8 @@ theorem exec_copy {w : ℕ} (as ds : List (Fin (r + 4)))
   induction as generalizing ds x with
   | nil =>
     obtain rfl : ds = [] := by simpa using hlen.symm
-    exact ⟨x.set carry (x.regs carry), Exec.copy, rfl, frame_set_carry x _ [], fun _ _ => by simp⟩
+    exact ⟨x, Exec.copy_self, rfl,
+      by simpa only [Data.set_eq_self] using frame_set_carry x (x.regs carry) [], fun _ _ => rfl⟩
   | cons a as ih =>
     cases ds with
     | nil => simp_all
@@ -124,8 +125,8 @@ theorem exec_constants {w : ℕ} (ds : List (Fin (r + 4))) (cs : List ℕ)
     cases cs with
     | cons => simp_all
     | nil =>
-      exact ⟨x.set carry (x.regs carry), Exec.copy, rfl,
-        frame_set_carry x (x.regs carry) [], fun i _ => by simp⟩
+      exact ⟨x, Exec.copy_self, rfl,
+        by simpa only [Data.set_eq_self] using frame_set_carry x (x.regs carry) [], fun _ _ => rfl⟩
   | cons d ds ih =>
     cases cs with
     | nil => simp_all
@@ -175,8 +176,7 @@ private theorem exec_accumulate {w : ℕ} (hw : 2 ≤ w) (as : List (Fin (r + 4)
   induction as generalizing x with
   | nil =>
     refine WP.Exact.exists_exec ?_
-    unfold accumulate
-    wram_exec [List.length_nil]
+    wram_exec [accumulate, List.length_nil]
     exact ⟨by simp [value], rfl, fun _ _ => by wram_simp⟩
   | cons a as ih =>
     have hv : value (radix w) x as ≤ value (radix w) x (a :: as) := by
@@ -255,14 +255,12 @@ private theorem exec_extract {w : ℕ} (ds : List (Fin (r + 4)))
   induction ds generalizing x with
   | nil =>
     refine WP.Exact.exists_exec ?_
-    unfold extract
-    wram_exec [List.length_nil]
+    wram_exec [extract, List.length_nil]
     exact ⟨by simp [Bounded], by simp [value], hfit, rfl, fun _ _ _ => by simp⟩
   | cons d ds ih =>
     obtain ⟨hdt, _, hdb, _⟩ := digit_ne (hout d List.mem_cons_self)
     refine WP.Exact.exists_exec ?_
-    unfold extract
-    wram_exec [hbase, hfit]
+    wram_exec [extract, hbase, hfit]
     wram_call (ih (fun i hi => hout i (List.mem_cons_of_mem d hi))
       (List.nodup_cons.mp hnd).2 _ (by wram_simp [hbase])
       (by wram_simp; exact hfit.of_le (Nat.div_le_self _ _)))
