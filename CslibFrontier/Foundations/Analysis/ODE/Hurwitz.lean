@@ -79,6 +79,8 @@ semigroup property gives the rate `log 2 / T`
   indefinite `P` puts an eigenvalue in `re μ ≥ ε`
 * `Matrix.IsHurwitz.re_lt_of_sub`: if `A - σ • 1` is Hurwitz, the spectrum lies in `re μ < σ`
 * `Matrix.IsHurwitz.existsUnique_lyapunov_eq`, `Matrix.IsHurwitz.posDef_of_lyapunov_eq`
+* `Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`: for rational `A` and `Q` the solution is
+  rational
 * `Matrix.IsHurwitz.existsUnique_isHermitian_lyapunov_eq`,
   `Matrix.IsHurwitz.existsUnique_posDef_lyapunov_eq`
 * `Matrix.isHurwitz_iff_forall_posDef_exists_posDef`,
@@ -474,6 +476,31 @@ theorem IsHurwitz.existsUnique_lyapunov_eq {A : Matrix n n ℝ} (hA : A.IsHurwit
     exact fun X hX => hA.eq_zero_of_lyapunov_eq_zero hX
   obtain ⟨P, hP⟩ := LinearMap.injective_iff_surjective.1 hinj (-Q)
   exact ⟨P, hP, fun P' hP' => hinj (hP'.trans hP.symm)⟩
+
+/-- **Rational data give a rational Lyapunov solution.** If a rational matrix `A` is Hurwitz over
+`ℝ`, then for every rational `Q` the Lyapunov equation `Aᵀ P + P A = -Q` has a rational solution
+`P`: the `ℚ`-linear map `P ↦ Aᵀ P + P A` is injective, because its real form is
+(`Matrix.IsHurwitz.eq_zero_of_lyapunov_eq_zero`), hence bijective. Read over `ℝ`, `P` is the
+unique real solution of `Matrix.IsHurwitz.existsUnique_lyapunov_eq`. -/
+theorem IsHurwitz.exists_lyapunov_eq_of_map_ratCast {A : Matrix n n ℚ}
+    (hA : (A.map ((↑) : ℚ → ℝ)).IsHurwitz) (Q : Matrix n n ℚ) :
+    ∃ P : Matrix n n ℚ, Aᵀ * P + P * A = -Q := by
+  let L : Matrix n n ℚ →ₗ[ℚ] Matrix n n ℚ :=
+    { toFun := fun P => Aᵀ * P + P * A
+      map_add' := fun P P' => by rw [mul_add, add_mul]; abel
+      map_smul' := fun c P => by
+        rw [RingHom.id_apply, mul_smul_comm, smul_mul_assoc, smul_add] }
+  have hinj : Function.Injective L := by
+    rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
+    intro X hX
+    have hX' := congrArg (Rat.castHom ℝ).mapMatrix (show Aᵀ * X + X * A = 0 from hX)
+    simp only [map_add, map_mul, map_zero, RingHom.mapMatrix_apply, Rat.coe_castHom,
+      transpose_map] at hX'
+    have h0 := hA.eq_zero_of_lyapunov_eq_zero hX'
+    ext i j
+    simpa using congrFun (congrFun h0 i) j
+  obtain ⟨P, hP⟩ := LinearMap.injective_iff_surjective.1 hinj (-Q)
+  exact ⟨P, hP⟩
 
 /-- If `A` is Hurwitz and `Q` is symmetric, the solution of `Aᵀ P + P A = -Q` is symmetric: `Pᵀ`
 solves the same equation. -/
