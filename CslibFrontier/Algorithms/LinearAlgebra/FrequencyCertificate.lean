@@ -89,7 +89,8 @@ inverse in `H` is a junk value, so no witness is reported there. `GainVerdict.Ho
 each outcome means. A bound attained exactly, like the `0 dB` bound of a low-pass at `ω = 0`, has
 no witness and is reported `inconclusive`. The multichannel witnesses
 `Cslib.LinearAlgebra.GainWitness` (in
-`CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate`) generalize these to the operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
+`CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate`) generalize these to the
+operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
 (`Cslib.LinearAlgebra.GainWitness.check_single_of_gainLeVerdict`).
 
 ## DC gain
