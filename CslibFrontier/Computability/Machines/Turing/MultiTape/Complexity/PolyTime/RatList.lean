@@ -86,8 +86,8 @@ with five general building blocks:
 
 ## Main results
 
-* `Cslib.Complexity.PolyTime.RatList.unary_list_sum`,
-  `Cslib.Complexity.PolyTime.RatList.binary_list_prod`,
+* `Cslib.Complexity.PolyTime.RatList.unary_list_sum'`,
+  `Cslib.Complexity.PolyTime.RatList.binary_list_prod'`,
   `Cslib.Complexity.PolyTime.RatList.binary_multinomial`
 * `Cslib.Complexity.PolyTime.RatList.rat_list_prod`,
   `Cslib.Complexity.PolyTime.RatList.rat_list_sum`,
