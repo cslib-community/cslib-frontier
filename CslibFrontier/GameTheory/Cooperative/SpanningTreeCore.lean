@@ -435,7 +435,7 @@ to `S` is at most the edge weight of `T_S`. -/
 theorem sum_birdShare_le_of_isTree [Finite V] {w : Sym2 (Option V) → ℝ}
     {T : SimpleGraph (Option V)} (hMST : IsMST (⊤ : SimpleGraph (Option V)) w T)
     (S : Finset V) {T_S : SimpleGraph (Option S)} (hTS : T_S.IsTree) :
-    ∑ i ∈ S, birdShare hMST.1.2 w i ≤ edgeWeightSum T_S (coalitionWeight w S) := by
+    ∑ i ∈ S, birdShare hMST.left.right w i ≤ edgeWeightSum T_S (coalitionWeight w S) := by
   have := Fintype.ofFinite V
   classical
   have hT : T.IsTree := hMST.1.2
@@ -541,9 +541,9 @@ theorem sum_birdShare_le_of_isTree [Finite V] {w : Sym2 (Option V) → ℝ}
 /-- Bird's cost-sharing allocation on any minimum spanning tree satisfies every core inequality. -/
 theorem birdShare_isCoreFeasible [Finite V] {w : Sym2 (Option V) → ℝ}
     {T : SimpleGraph (Option V)} (hMST : IsMST (⊤ : SimpleGraph (Option V)) w T) :
-    (spanningTreeGame w).IsCoreFeasible (birdShare hMST.1.2 w) := by
+    (spanningTreeGame w).IsCoreFeasible (birdShare hMST.left.right w) := by
   intro S
-  exact sum_birdShare_le_of_isTree hMST S (exists_isMST_coalition w S).choose_spec.1.2
+  exact sum_birdShare_le_of_isTree hMST S (exists_isMST_coalition w S).choose_spec.left.right
 
 /-- **Bird's theorem (NRTV Exercise 1.8)** ([TardosVazirani2007], Exercise 1.8, p. 28):
 for any minimum spanning tree `T` of the complete graph on `Option V` with edge costs `w`, charging
@@ -551,8 +551,8 @@ each agent `i : V` the cost of the first edge on the unique path from `some i` t
 in `T` is a budget-balanced allocation in the core of `spanningTreeGame w`. -/
 theorem birdShare_inCore [Fintype V] {w : Sym2 (Option V) → ℝ}
     {T : SimpleGraph (Option V)} (hMST : IsMST (⊤ : SimpleGraph (Option V)) w T) :
-    (spanningTreeGame w).InCore (birdShare hMST.1.2 w) :=
-  ⟨(sum_birdShare_eq_edgeWeightSum hMST.1.2 w).trans
+    (spanningTreeGame w).InCore (birdShare hMST.left.right w) :=
+  ⟨(sum_birdShare_eq_edgeWeightSum hMST.left.right w).trans
       (coalitionMstCost_univ_eq_of_isMST hMST).symm,
     birdShare_isCoreFeasible hMST⟩
 
