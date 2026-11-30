@@ -8044,6 +8044,7 @@ public import CslibFrontier.Probability.Option
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BitBudget
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Circuit
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
+public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.GeneralCycle
 public import CslibFrontier.Logics.SecondOrder.Projection
 public import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
 public import CslibFrontier.Foundations.Probability.Gaussian.Convolution
