@@ -14,24 +14,28 @@ import Mathlib.Tactic.Linarith
 /-!
 # Words of trees, tests and prefixes of lists
 
-The brackets of a tree in preorder (`Interpreter.wordT`, computed by `Interpreter.wordF`), the
-test whether a binary number is nonzero (`Interpreter.nzB`), and the program `Interpreter.takeB`
-that splits off a prefix of a list whose length is a binary number.
+The brackets of a tree in preorder (`Interpreter.wordT`, computed by `Interpreter.wordF`, and as
+bits `Interpreter.tbits`), the test whether a binary number is nonzero (`Interpreter.nzB`), and the
+program `Interpreter.takeB` that splits off a prefix of a list whose length is a binary number.
 
 From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `NS1.Util`.
 
 ## Main definitions
 
-* `Interpreter.wordT`, `Interpreter.wordF`, `Interpreter.nzB`, `Interpreter.takeB`.
+* `Interpreter.wordT`, `Interpreter.tbits`, `Interpreter.wordF`, `Interpreter.nzB`,
+  `Interpreter.takeB`.
 
 ## Main results
 
+* `Interpreter.wordT_eq_map_tbits`: the brackets of a tree are the letters of its bits.
 * `Interpreter.wordF_gives`, `Interpreter.nzB_gives`, `Interpreter.takeB_gives`.
 -/
 
 public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
+
+open Cslib.BitString (lsbValue)
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 
@@ -49,6 +53,24 @@ theorem length_wordT (t0 t1 z : Tree) : (wordT t0 t1 z).length = z.size := by
   | nil => rfl
   | cons a b iha ihb =>
     simp only [wordT, List.length_cons, List.length_append, iha, ihb, Tree.size]
+
+/-- The brackets of a tree, in preorder: 0 = empty, 1 = a node. -/
+@[expose] def tbits : Tree → List Bool
+  | .nil => [false]
+  | .cons a b => true :: (tbits a ++ tbits b)
+
+theorem length_tbits (z : Tree) : (tbits z).length = z.size := by
+  induction z with
+  | nil => rfl
+  | cons a b iha ihb =>
+    simp only [tbits, List.length_cons, List.length_append, iha, ihb, Tree.size]
+
+/-- The brackets of a tree with the letters `t false` and `t true` are the letters of its bits. -/
+theorem wordT_eq_map_tbits (t : Bool → Tree) (z : Tree) :
+    wordT (t false) (t true) z = (tbits z).map t := by
+  induction z with
+  | nil => rfl
+  | cons a b iha ihb => simp only [wordT, tbits, List.map_cons, List.map_append, iha, ihb]
 
 /-- Write the brackets of a tree in front of a list. The argument is (this program, (tree, list)).
 -/
@@ -109,14 +131,15 @@ section Take
   (.quote .nil)
 
 theorem nzB_gives (w : List Bool) :
-    Gives θ nzB (.cons nzB.code (ofBits w)) (bit (decide (KT.val w ≠ 0))) (20 * w.length + 10) := by
+    Gives θ nzB (.cons nzB.code (ofBits w)) (bit (decide (lsbValue w ≠ 0)))
+      (20 * w.length + 10) := by
   induction w with
   | nil => exact ((Gives.id _).tl.ite_false (Gives.quote .nil _)).mono (by simp)
   | cons b w ih =>
     cases b with
     | true =>
-      have e : bit (decide (KT.val (true :: w) ≠ 0)) = one := by
-        have : KT.val (true :: w) ≠ 0 := by simp [KT.val]
+      have e : bit (decide (lsbValue (true :: w) ≠ 0)) = one := by
+        have : lsbValue (true :: w) ≠ 0 := by simp [lsbValue]
         simp [this, bit]
       rw [e]
       refine ((Gives.id _).tl.ite_true (by simp [ofBits])
@@ -126,12 +149,12 @@ theorem nzB_gives (w : List Bool) :
       omega
     | false =>
       have ih' : Gives θ (Fm.ofTree nzB.code) (.cons nzB.code (ofBits w))
-          (bit (decide (KT.val w ≠ 0)))
+          (bit (decide (lsbValue w ≠ 0)))
           (20 * w.length + 10) := by rw [Fm.ofTree_code]; exact ih
       have r := Gives.run (Gives.id (θ := θ) (.cons nzB.code (ofBits (false :: w)))).hd
         (Gives.cons (Gives.id _).hd (Gives.id _).tl.tl) ih'
-      have e : decide (KT.val (false :: w) ≠ 0) = decide (KT.val w ≠ 0) := by
-        simp [KT.val]
+      have e : decide (lsbValue (false :: w) ≠ 0) = decide (lsbValue w ≠ 0) := by
+        simp [lsbValue]
       rw [e]
       refine ((Gives.id _).tl.ite_true (by simp [ofBits]) ((Gives.id _).tl.hd.ite_false r)).mono ?_
       simp only [List.length_cons]
@@ -150,8 +173,8 @@ taken, in reversed order, list))); the value is (elements taken, rest). -/
 
 theorem takeB_gives (w : List Bool) (acc l : List Tree) :
     Gives θ takeB (.cons takeB.code (.cons (ofBits w) (.cons (listT acc) (listT l))))
-      (.cons (listT ((l.take (KT.val w)).reverse ++ acc)) (listT (l.drop (KT.val w))))
-      (((l.take (KT.val w)).length + 1) * (60 * w.length + 100)) := by
+      (.cons (listT ((l.take (lsbValue w)).reverse ++ acc)) (listT (l.drop (lsbValue w))))
+      (((l.take (lsbValue w)).length + 1) * (60 * w.length + 100)) := by
   induction l generalizing w acc with
   | nil =>
     have h : Gives θ takeB (.cons takeB.code (.cons (ofBits w) (.cons (listT acc) (listT []))))
@@ -165,10 +188,10 @@ theorem takeB_gives (w : List Bool) (acc l : List Tree) :
     have hnz := Gives.app (p := nzB.code) (Gives.cons (Gives.quote (θ := θ) nzB.code
       (.cons takeB.code (.cons (ofBits w) (.cons (listT acc) (listT (a :: l))))))
           (Gives.id _).tl.hd)
-      (o' := bit (decide (KT.val w ≠ 0))) (d := 20 * w.length + 10)
+      (o' := bit (decide (lsbValue w ≠ 0))) (d := 20 * w.length + 10)
           (by rw [Fm.ofTree_code]; exact nzB_gives w)
     rcases decw_val w with ⟨h1, h2⟩ | ⟨w', h1, h2⟩
-    · have e : bit (decide (KT.val w ≠ 0)) = .nil := by simp [h2, bit]
+    · have e : bit (decide (lsbValue w ≠ 0)) = .nil := by simp [h2, bit]
       rw [e] at hnz
       have h : Gives θ takeB
           (.cons takeB.code (.cons (ofBits w) (.cons (listT acc) (listT (a :: l)))))
@@ -179,8 +202,8 @@ theorem takeB_gives (w : List Bool) (acc l : List Tree) :
       refine h.mono ?_
       simp only [List.length_nil, zero_add, one_mul]
       omega
-    · have e : bit (decide (KT.val w ≠ 0)) ≠ .nil := by
-        have : KT.val w ≠ 0 := by omega
+    · have e : bit (decide (lsbValue w ≠ 0)) ≠ .nil := by
+        have : lsbValue w ≠ 0 := by omega
         simp [this, bit, one]
       obtain ⟨k, hk, hdw⟩ := DW_some (θ := θ) h1
       have hd : Gives θ (app DW.code (.cons (.quote DW.code) (.hd (.tl .id))))
@@ -192,8 +215,9 @@ theorem takeB_gives (w : List Bool) (acc l : List Tree) :
       have hl : w'.length = w.length := length_decw h1
       have ih' : Gives θ (Fm.ofTree takeB.code)
           (.cons takeB.code (.cons (ofBits w') (.cons (listT (a :: acc)) (listT l))))
-          (.cons (listT ((l.take (KT.val w')).reverse ++ (a :: acc))) (listT (l.drop (KT.val w'))))
-          (((l.take (KT.val w')).length + 1) * (60 * w.length + 100)) := by
+          (.cons (listT ((l.take (lsbValue w')).reverse ++ (a :: acc)))
+            (listT (l.drop (lsbValue w'))))
+          (((l.take (lsbValue w')).length + 1) * (60 * w.length + 100)) := by
         rw [Fm.ofTree_code, ← hl]
         exact ih w' (a :: acc)
       have r :=
