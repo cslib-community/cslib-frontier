@@ -141,8 +141,7 @@ theorem exists_agree_of_mem_HeurP {L : DistProblem} (hL : L ∈ HeurP) (q : Poly
   obtain ⟨A, hA⟩ := hL
   have hpt := hA.polyTime
   refine ⟨fun x => A (x, q.eval x.length), by polytime, fun x hx => hA.correct_of_lt ?_⟩
-  refine lt_of_lt_of_le (ENNReal.inv_lt_inv' ?_) hx
-  exact_mod_cast Nat.lt_succ_self _
+  exact lt_of_lt_of_le (ENNReal.inv_lt_inv' (by exact_mod_cast Nat.lt_succ_self _)) hx
 
 /-- **Exact decision on the support.** If `L ∈ HeurP` and every instance in the support of the
 ensemble has probability at least `1/q(|x|)`, then a polynomial-time decider agrees with `L` on
@@ -153,9 +152,7 @@ theorem exists_agree_on_support_of_mem_HeurP {L : DistProblem} (hL : L ∈ HeurP
     ∃ f : List Bool → Bool, ComputableInPolyTime f encBits encBool ∧
       ∀ n x, x ∈ (L.ens.dist n).support → (f x = true ↔ x ∈ L.lang) := by
   obtain ⟨f, hf, hagree⟩ := exists_agree_of_mem_HeurP hL q
-  refine ⟨f, hf, fun n x hx => hagree x ?_⟩
-  rw [L.ens.length_eq n x hx]
-  exact hq n x hx
+  exact ⟨f, hf, fun n x hx => hagree x (L.ens.length_eq n x hx ▸ hq n x hx)⟩
 
 /-- **`(L, U) ∈ HeurP` implies `L ∈ E`.** A word `x` has probability `2^{-|x|}` under the uniform
 ensemble, so the heuristic scheme run with confidence parameter `2^{|x|}` decides `L` exactly, in
@@ -168,8 +165,7 @@ theorem mem_E_of_mem_HeurP_uniform {L : Set (List Bool)}
   refine (hA.correct_of_lt (x := x) (k := 2 ^ x.length) ?_).symm
   change _ < Ensemble.uniform.dist x.length x
   rw [Ensemble.uniform_apply]
-  refine ENNReal.inv_lt_inv' ?_
-  exact_mod_cast Nat.lt_succ_self _
+  exact ENNReal.inv_lt_inv' (by exact_mod_cast Nat.lt_succ_self _)
 
 /-- **`(L, U) ∈ AvgP` implies `L ∈ E`.** -/
 theorem mem_E_of_mem_AvgP_uniform {L : Set (List Bool)}
@@ -180,8 +176,8 @@ theorem mem_E_of_mem_AvgP_uniform {L : Set (List Bool)}
 
 namespace PaddedFrame
 
-/-- The framed word at the start of `r`, framed again: `frame (unframe r)`. -/
-def header (r : List Bool) : List Bool := frame (unframe r)
+/-- The framed word at the start of `r`, framed again: `frame (undelimit r)`. -/
+def header (r : List Bool) : List Bool := frame (undelimit r)
 
 /-- A word **begins with a framed word** if `header r` is a prefix of it. -/
 def valid (r : List Bool) : Bool := decide (r.take (header r).length = header r)
@@ -190,7 +186,7 @@ theorem valid_iff (r : List Bool) : valid r = true ↔ header r <+: r := by
   rw [valid, decide_eq_true_eq, List.prefix_iff_eq_take, eq_comm]
 
 theorem header_frame_append (u s : List Bool) : header (frame u ++ s) = frame u := by
-  rw [header, unframe_frame_append]
+  rw [header, undelimit_delimit_append]
 
 theorem valid_frame_append (u s : List Bool) : valid (frame u ++ s) = true := by
   rw [valid_iff, header_frame_append]
@@ -200,7 +196,7 @@ theorem valid_frame_append (u s : List Bool) : valid (frame u ++ s) = true := by
 theorem valid_iff_exists (r : List Bool) : valid r = true ↔ ∃ u s, r = frame u ++ s := by
   refine ⟨fun h => ?_, fun ⟨u, s, h⟩ => h ▸ valid_frame_append u s⟩
   obtain ⟨s, hs⟩ := (valid_iff r).mp h
-  exact ⟨unframe r, s, hs.symm⟩
+  exact ⟨undelimit r, s, hs.symm⟩
 
 /-- The prefix code of framed words. -/
 def parser : HeaderParser where
@@ -212,7 +208,7 @@ def parser : HeaderParser where
     exact ⟨valid_frame_append _ _, header_frame_append _ _⟩
 
 theorem header_polyTime : ComputableInPolyTime header encBits encBits :=
-  ComputableInPolyTime.frame.comp ComputableInPolyTime.unframe
+  ComputableInPolyTime.frame.comp ComputableInPolyTime.undelimit
 
 theorem valid_polyTime : ComputableInPolyTime valid encBits encBool := by
   have hh := header_polyTime
@@ -235,9 +231,7 @@ theorem ensemble_dist_frame_append (u : List Bool) (m : ℕ) :
   have hv : parser.valid (frame u ++ List.replicate m true) = true := valid_frame_append _ _
   have h := parser.ensemble_dist_collapse hv
   rw [HeaderParser.collapse_of_valid _ hv] at h
-  change parser.ensemble.dist _ (header _ ++ List.replicate (_ - (header _).length) true) =
-    (2 ^ (header _).length : ℝ≥0∞)⁻¹ at h
-  simpa only [ensemble, header_frame_append, List.length_append, List.length_replicate,
+  simpa only [ensemble, parser, header_frame_append, List.length_append, List.length_replicate,
     Nat.add_sub_cancel_left, length_frame] using h
 
 end PaddedFrame

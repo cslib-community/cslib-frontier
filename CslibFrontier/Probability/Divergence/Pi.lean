@@ -16,6 +16,8 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -121,8 +123,7 @@ theorem toReal_klDiv_pi [∀ i, Finite (α i)] [∀ i, MeasurableSpace (α i)]
   classical
   let (i : ι) := Fintype.ofFinite (α i)
   rw [toReal_klDiv_toMeasure (support_pi_subset_iff.mpr h), sum_mul_log_div_pi h]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [toReal_klDiv_toMeasure (h i)]
+  exact Finset.sum_congr rfl fun i _ => (toReal_klDiv_toMeasure (h i)).symm
 
 /-- **Tensorization of Kullback–Leibler divergence** for `n`-fold i.i.d. distributions:
 `D(p^{⊗ n} ‖ q^{⊗ n}) = n · D(p ‖ q)`, in nats. -/
@@ -176,18 +177,10 @@ theorem map_snd_bind_prodMk (μ : PMF V) (P : V → PMF X) :
 `(x, v)`. -/
 theorem toReal_bind_map_prodMk_apply (μ : PMF V) (P : V → PMF X) (x : X) (v : V) :
     ((μ.bind fun v => (P v).map (·, v)) (x, v)).toReal = (μ v).toReal * (P v x).toReal := by
-  classical
-  simp only [_root_.PMF.bind_apply, _root_.PMF.map_apply, Prod.mk.injEq]
-  have hsingle (w : V) : (μ w * ∑' x' : X, if x = x' ∧ v = w then P w x' else 0) =
-      if w = v then μ v * P v x else 0 := by
-    by_cases hwv : w = v <;> simp [hwv, Ne.symm]
-  rw [tsum_congr hsingle, tsum_ite_eq, ENNReal.toReal_mul]
-
-private theorem support_bind_subset_of_forall {μ : PMF V} {P : V → PMF X} {Q : PMF X}
-    (hQ : ∀ v ∈ μ.support, (P v).support ⊆ Q.support) :
-    (μ.bind P).support ⊆ Q.support := fun x hx =>
-  let ⟨v, hv, hxv⟩ := (_root_.PMF.mem_support_bind_iff μ P x).1 hx
-  hQ v hv hxv
+  have h := congrArg ENNReal.toReal
+    (map_equiv_apply (μ.bind fun w => (P w).map (w, ·)) (Equiv.prodComm V X) (x, v))
+  simpa only [_root_.PMF.map_bind, _root_.PMF.map_comp, Function.comp_def, Equiv.prodComm_apply,
+    Equiv.prodComm_symm, Prod.swap_prod_mk, bind_map_prodMk_apply, ENNReal.toReal_mul] using h
 
 /-- **Golden mixture identity for mutual information**: for a prior `μ : PMF V`, channel
 `P : V → PMF X`, and any reference distribution `Q : PMF X` dominating `P v` on `μ.support`,
@@ -212,17 +205,17 @@ theorem mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub [Fintype V] [Finite X]
     have hdiv := entropy_map_fst_add_entropy_map_snd_sub_entropy joint
     rw [← toMeasure_bind_pair,
       toReal_klDiv_toMeasure (support_subset_bind_map_prodMk joint)] at hdiv
-    have hid : joint.map (fun ab : X × V => (ab.1, ab.2)) = joint := _root_.PMF.map_id joint
     have h1 : mutualInfo joint =
         entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) - entropy joint := by
-      simpa only [hid] using mutualInfo_map joint Prod.fst Prod.snd
+      simpa only [Prod.mk.eta, ← Function.id_def, _root_.PMF.map_id] using
+        mutualInfo_map joint Prod.fst Prod.snd
     rw [h1, hdiv, div_mul_cancel₀ _ hlog]
     refine Finset.sum_congr rfl fun p _ => ?_
     by_cases hp : joint p = 0
     · simp [hp]
     · rw [bind_map_prodMk_apply, ENNReal.toReal_mul]
   rw [hmi, map_fst_bind_prodMk, map_snd_bind_prodMk,
-    toReal_klDiv_toMeasure (support_bind_subset_of_forall hQ)]
+    toReal_klDiv_toMeasure (forall_mem_support_bind.mpr hQ)]
   have hbar_apply (x : X) : ((μ.bind P) x).toReal = ∑ v, (μ v).toReal * (P v x).toReal := by
     rw [_root_.PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum fun v _ =>
       ENNReal.mul_ne_top (μ.apply_ne_top v) ((P v).apply_ne_top x)]
@@ -246,19 +239,14 @@ theorem mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub [Fintype V] [Finite X]
       ennreal_to_real using (_root_.PMF.mem_support_iff Q x).mp (hQ v hμv hPvx)
     have hbar_r : ((μ.bind P) x).toReal ≠ 0 := by ennreal_to_real using hx_bar
     have hratio : ((μ v).toReal * (P v x).toReal) / (((μ.bind P) x).toReal * (μ v).toReal) =
-        ((P v x).toReal / (Q x).toReal) / (((μ.bind P) x).toReal / (Q x).toReal) := by
-      field_simp
-    rw [hratio, Real.log_div (div_ne_zero hPvx_r hQx_r) (div_ne_zero hbar_r hQx_r)]
-    ring
+        ((P v x).toReal / (Q x).toReal) / (((μ.bind P) x).toReal / (Q x).toReal) := by field_simp
+    rw [hratio, Real.log_div (div_ne_zero hPvx_r hQx_r) (div_ne_zero hbar_r hQx_r)]; ring
   simp only [hsplit, Finset.sum_sub_distrib]
   congr 1
   · rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    by_cases hv : v ∈ μ.support
-    · rw [← Finset.mul_sum, toReal_klDiv_toMeasure (hQ v hv)]
-    · simp [(_root_.PMF.apply_eq_zero_iff μ v).mpr hv]
-  · refine Finset.sum_congr rfl fun x _ => ?_
-    rw [← Finset.sum_mul, hbar_apply x]
+    simp only [← Finset.mul_sum]
+    exact sum_toReal_mul_congr_support μ fun v hv => (toReal_klDiv_toMeasure (hQ v hv)).symm
+  · exact Finset.sum_congr rfl fun x _ => by rw [← Finset.sum_mul, hbar_apply x]
 
 /-- **KL-center upper bound on mutual information** (Yang–Barron / [Tsybakov2009], Section 2.6):
 for any reference law `Q` dominating `P v` on `μ.support`,
@@ -283,11 +271,7 @@ theorem mutualInfo_bind_mul_log_two_le_of_klDiv_le [Finite V] [Finite X]
   let _ := Fintype.ofFinite V
   refine (mutualInfo_bind_mul_log_two_le_sum_klDiv μ P hQ).trans ?_
   calc ∑ v, (μ v).toReal * (klDiv (P v).toMeasure Q.toMeasure).toReal
-      ≤ ∑ v, (μ v).toReal * β := by
-        refine Finset.sum_le_sum fun v _ => ?_
-        by_cases hv : v ∈ μ.support
-        · exact mul_le_mul_of_nonneg_left (hβ v hv) ENNReal.toReal_nonneg
-        · simp [(_root_.PMF.apply_eq_zero_iff μ v).mpr hv]
+      ≤ ∑ v, (μ v).toReal * β := sum_toReal_mul_mono_support μ hβ
     _ = β := by rw [← Finset.sum_mul, sum_toReal, one_mul]
 
 /-- **Pairwise-KL upper bound on mutual information**: when `P v` and `P w` have matching supports
@@ -313,8 +297,7 @@ theorem mutualInfo_bind_mul_log_two_le_sum_sum_klDiv [Fintype V] [Finite X]
             exact Finset.sum_congr rfl fun v _ => by ring
     · simp [(_root_.PMF.apply_eq_zero_iff μ w).mpr hw]
   have hsum := Finset.sum_le_sum fun w (_ : w ∈ Finset.univ) => hper_w w
-  rw [← Finset.sum_mul, sum_toReal, one_mul] at hsum
-  rwa [Finset.sum_comm] at hsum
+  rwa [← Finset.sum_mul, sum_toReal, one_mul, Finset.sum_comm] at hsum
 
 end MixtureKL
 

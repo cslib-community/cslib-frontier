@@ -112,8 +112,7 @@ of its marginals. -/
 theorem mutualInfo_eq_zero_iff [Finite α] [Finite β] (joint : PMF (α × β)) :
     mutualInfo joint = 0 ↔
       joint = (joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·) := by
-  rw [← entropy_eq_entropy_map_fst_add_entropy_map_snd_iff, mutualInfo]
-  constructor <;> intro h <;> linarith
+  rw [← entropy_eq_entropy_map_fst_add_entropy_map_snd_iff, mutualInfo, sub_eq_zero, eq_comm]
 
 /-- Entropy does not see an injective re-encoding `G = e ∘ F` that holds on the support. -/
 theorem entropy_map_eq_of_comp [Finite α] [Finite β] (ν : PMF Ω) {F : Ω → α} {G : Ω → β}
@@ -145,9 +144,7 @@ theorem condMutualInfo_nonneg [Finite γ] [Finite α] [Finite β] (joint : PMF (
   have e1 : entropy (joint.map fun t => ((t.1, t.2.1), t.2.2)) = entropy joint :=
     entropy_map_of_injective joint (Equiv.prodAssoc γ α β).symm.injective
   simp only [conditionalEntropy, PMF.map_comp, Function.comp_def, e1] at h
-  change 0 ≤ entropy (joint.map fun x => (x.1, x.2.1)) + entropy (joint.map fun x => (x.1, x.2.2)) -
-    entropy joint - entropy (joint.map fun x => x.1)
-  linarith
+  simp only [condMutualInfo, Prod.map_def, id_eq]; linarith only [h]
 
 /-- `I(A; B | C) ≤ H(A | C)`. -/
 theorem condMutualInfo_le_conditionalEntropy_fst [Finite γ] [Finite α] [Finite β]
@@ -155,8 +152,7 @@ theorem condMutualInfo_le_conditionalEntropy_fst [Finite γ] [Finite α] [Finite
     condMutualInfo joint ≤ conditionalEntropy (joint.map (Prod.map id Prod.fst)) := by
   have h := entropy_map_le joint (Prod.map id Prod.snd)
   rw [condMutualInfo, conditionalEntropy, PMF.map_comp]
-  change _ ≤ _ - entropy (joint.map Prod.fst)
-  linarith
+  dsimp only [Function.comp_def, Prod.map, id]; linarith only [h]
 
 /-- `I(A; B | C) ≤ H(B | C)`. -/
 theorem condMutualInfo_le_conditionalEntropy_snd [Finite γ] [Finite α] [Finite β]
@@ -164,8 +160,7 @@ theorem condMutualInfo_le_conditionalEntropy_snd [Finite γ] [Finite α] [Finite
     condMutualInfo joint ≤ conditionalEntropy (joint.map (Prod.map id Prod.snd)) := by
   have h := entropy_map_le joint (Prod.map id Prod.fst)
   rw [condMutualInfo, conditionalEntropy, PMF.map_comp]
-  change _ ≤ _ - entropy (joint.map Prod.fst)
-  linarith
+  dsimp only [Function.comp_def, Prod.map, id]; linarith only [h]
 
 /-- Revealing `B`, the joint entropy of `(B, F)` splits into that of `B` and the average entropy
 of `F` given each value of `B`. -/
@@ -203,45 +198,35 @@ theorem condMutualInfo_eq_zero_of_apply_eq_mul [Finite γ] [Finite α] [Finite �
   let := Fintype.ofFinite α
   let := Fintype.ofFinite β
   have hCA (c : γ) (a : α) :
-      joint.map (Prod.map id Prod.fst) (c, a) = f c a * ∑' b, g c b := by
-    have : joint.map (Prod.map id Prod.fst) =
-        (joint.map (Equiv.prodAssoc γ α β).symm).map Prod.fst := by rw [PMF.map_comp]; rfl
-    rw [this, map_fst_apply, ← ENNReal.tsum_mul_left]
-    exact tsum_congr fun b => by rw [map_equiv_apply]; simp [h]
+      joint.map (Prod.map id Prod.fst) (c, a) = f c a * ∑ b, g c b := by
+    simp only [Prod.map_apply, id_eq, PMF.map_apply, tsum_fintype, Fintype.sum_prod_type,
+      Prod.mk.injEq, ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq,
+      Finset.mem_univ, ↓reduceIte, Finset.mul_sum, h]
   have hCB (c : γ) (b : β) :
-      joint.map (Prod.map id Prod.snd) (c, b) = (∑' a, f c a) * g c b := by
-    let e : γ × α × β ≃ (γ × β) × α :=
-      ((Equiv.refl γ).prodCongr (Equiv.prodComm α β)).trans (Equiv.prodAssoc γ β α).symm
-    have : joint.map (Prod.map id Prod.snd) = (joint.map e).map Prod.fst := by
-      rw [PMF.map_comp]; rfl
-    rw [this, map_fst_apply, ← ENNReal.tsum_mul_right]
-    exact tsum_congr fun a => by rw [map_equiv_apply]; simp [e, h]
-  have hC (c : γ) : joint.map Prod.fst c = (∑' a, f c a) * ∑' b, g c b := by
-    rw [map_fst_apply, tsum_fintype, Fintype.sum_prod_type, tsum_fintype, tsum_fintype,
-      Finset.sum_mul_sum]
-    simp [h]
+      joint.map (Prod.map id Prod.snd) (c, b) = (∑ a, f c a) * g c b := by
+    simp only [Prod.map_apply, id_eq, PMF.map_apply, tsum_fintype, Fintype.sum_prod_type,
+      Prod.mk.injEq, ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq,
+      Finset.mem_univ, ↓reduceIte, Finset.sum_mul, h]
+  have hC (c : γ) : joint.map Prod.fst c = (∑ a, f c a) * ∑ b, g c b := by
+    simp only [map_fst_apply, tsum_fintype, Fintype.sum_prod_type, Finset.sum_mul_sum, h]
   have hid (c : γ) (a : α) (b : β) :
       (joint (c, a, b)).toReal * (joint.map Prod.fst c).toReal =
         (joint.map (Prod.map id Prod.fst) (c, a)).toReal *
           (joint.map (Prod.map id Prod.snd) (c, b)).toReal := by
     rw [← ENNReal.toReal_mul, ← ENNReal.toReal_mul, h, hC, hCA, hCB]
-    congr 1
-    ring
+    exact congrArg ENNReal.toReal (by ring)
   rw [condMutualInfo, entropy_map_eq_sum, entropy_map_eq_sum, entropy_eq_sum_surprisal,
     entropy_map_eq_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib,
     ← Finset.sum_sub_distrib]
-  refine Finset.sum_eq_zero fun t _ => ?_
-  obtain ⟨c, a, b⟩ := t
+  refine Finset.sum_eq_zero fun ⟨c, a, b⟩ _ => ?_
   by_cases hm : joint (c, a, b) = 0
   · simp [hm]
-  have hm' : (joint (c, a, b)).toReal ≠ 0 :=
-    ENNReal.toReal_ne_zero.mpr ⟨hm, PMF.apply_ne_top _ _⟩
   have h1 := toReal_map_apply_ne_zero joint (Prod.map id Prod.fst) hm
   have h2 := toReal_map_apply_ne_zero joint (Prod.map id Prod.snd) hm
-  have h3 := toReal_map_apply_ne_zero joint Prod.fst hm
-  simp only [Prod.map_apply, id] at h1 h2 h3 ⊢
+  simp only [Prod.map_apply, id] at h1 h2 ⊢
   have hlog := congrArg (Real.logb 2) (hid c a b)
-  rw [Real.logb_mul hm' h3, Real.logb_mul h1 h2] at hlog
+  rw [Real.logb_mul (ENNReal.toReal_ne_zero.mpr ⟨hm, PMF.apply_ne_top _ _⟩)
+    (toReal_map_apply_ne_zero joint Prod.fst hm), Real.logb_mul h1 h2] at hlog
   simp only [surprisal]
   linear_combination (joint (c, a, b)).toReal * hlog
 
@@ -375,10 +360,10 @@ theorem map_fst_map_prodMk (ν : PMF Ω) (f : Ω → β) :
 theorem eq_of_mem_support_conditionalSnd_map (ν : PMF Ω) (f : Ω → β) {c : β}
     (hc : ν.map f c ≠ 0) {ω : Ω}
     (hω : ω ∈ (conditionalSnd (ν.map fun ω => (f ω, ω)) c).support) : f ω = c := by
-  have hc' : c ∈ ((ν.map fun ω => (f ω, ω)).map Prod.fst).support := by rwa [map_fst_map_prodMk]
-  rw [mem_support_conditionalSnd_iff _ _ hc', PMF.mem_support_map_iff] at hω
-  obtain ⟨ω', -, h⟩ := hω
-  exact (Prod.mk.inj h).2 ▸ (Prod.mk.inj h).1
+  rw [mem_support_conditionalSnd_iff _ _ (by rwa [map_fst_map_prodMk]),
+    PMF.mem_support_map_iff] at hω
+  obtain ⟨_, -, rfl, rfl⟩ := hω
+  rfl
 
 /-- Conditioning on `f = c` restricts to `f ω = c` and renormalizes. -/
 theorem conditionalSnd_map_prodMk_apply [DecidableEq β] (ν : PMF Ω) (f : Ω → β) {c : β}
@@ -388,10 +373,7 @@ theorem conditionalSnd_map_prodMk_apply [DecidableEq β] (ν : PMF Ω) (f : Ω �
   have hc' : c ∈ ((ν.map fun ω => (f ω, ω)).map Prod.fst).support := by rwa [map_fst_map_prodMk]
   rw [conditionalSnd_apply _ _ hc', map_fst_map_prodMk, PMF.map_apply]
   congr 1
-  rw [tsum_eq_single ω fun ω' hω' => ?_]
-  · by_cases h : f ω = c
-    · simp [h]
-    · simp [h, Ne.symm h]
-  · simp [Ne.symm hω']
+  rw [tsum_eq_single ω fun ω' hω' => by simp [Ne.symm hω']]
+  simp only [Prod.mk.injEq, eq_self, and_true, eq_comm (a := c) (b := f ω)]
 
 end Cslib.Probability.PMF

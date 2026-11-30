@@ -12,22 +12,30 @@ public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
-public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
+public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
 /-!
 # Monotone Memory Predicates, `memScan`, and `writeDesc`
 
-Core Word-RAM heap invariants (`PreservesBelow`, `HoldsIn`, `HoldsFactor`, `HoldsFactorList`,
-`AllDataBelow`) together with the shared linear membership scanner `memScan` and 4-word descriptor
-writer `writeDesc`.
+Factor descriptor invariants over allocated Word-RAM list blocks, together with the shared linear
+membership scanner `memScan` and 4-word descriptor writer `writeDesc`.
 
 ## Main definitions
 
-* `Cslib.Algorithms.WordRAM.VariableElimination.PreservesBelow`, `HoldsIn`, `HoldsFactor`,
-  `HoldsFactorList`, `AllDataBelow`: append-only memory layout predicates.
+* `Cslib.Algorithms.WordRAM.VariableElimination.HoldsFactor`, `HoldsFactorList`, `AllDataBelow`:
+  append-only memory layout predicates for factor descriptors.
 * `Cslib.Algorithms.WordRAM.VariableElimination.memScan`: linear array membership scan.
 * `Cslib.Algorithms.WordRAM.VariableElimination.writeDesc`: 4-word factor descriptor writer.
+
+## Main results
+
+* `Cslib.Algorithms.WordRAM.VariableElimination.preservesBelow_of_modifies`: a frame
+  `Memory.Modifies (Set.Ici F)` extends a prefix frame below `F`.
+* `Cslib.Algorithms.WordRAM.VariableElimination.memScan_framed`,
+  `Cslib.Algorithms.WordRAM.VariableElimination.writeDesc_framed`: framed triples fixing the result
+  and final state of `memScan` and `writeDesc`, for `Memory.FramedTriple.call_eq`.
 -/
 
 public section
@@ -40,38 +48,13 @@ open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-/-! ### Monotone append-only memory preservation and descriptors -/
+/-- A step that changes only cells at or above `F` extends a prefix frame below `F`. -/
+theorem preservesBelow_of_modifies {F : ℕ} {s s₁ t : Memory.State}
+    (h : Memory.Modifies (Set.Ici F) s₁ t) (h₁ : PreservesBelow F s s₁) : PreservesBelow F s t :=
+  ⟨h₁.1, h₁.2.1.trans h.1, fun a ha =>
+    (h.2 a (by have := h₁.1; have := h₁.2.1; omega) (by simpa using ha)).trans (h₁.2.2 a ha)⟩
 
-/-- Append-only frame predicate: `s₁` agrees with `s₀` strictly below `F`. -/
-@[expose] def PreservesBelow (F : ℕ) (s₀ s₁ : Memory.State) : Prop :=
-  F ≤ s₀.frontier ∧ s₀.frontier ≤ s₁.frontier ∧ ∀ a < F, s₁.mem a = s₀.mem a
-
-theorem PreservesBelow.refl {F : ℕ} {s : Memory.State} (hF : F ≤ s.frontier) :
-    PreservesBelow F s s :=
-  ⟨hF, le_rfl, fun _ _ => rfl⟩
-
-theorem PreservesBelow.mono_bound {F₁ F₂ : ℕ} {s₀ s₁ : Memory.State}
-    (h : PreservesBelow F₂ s₀ s₁) (hle : F₁ ≤ F₂) : PreservesBelow F₁ s₀ s₁ :=
-  ⟨hle.trans h.1, h.2.1, fun a ha => h.2.2 a (lt_of_lt_of_le ha hle)⟩
-
-theorem PreservesBelow.trans {F : ℕ} {s₀ s₁ s₂ : Memory.State}
-    (h₁ : PreservesBelow F s₀ s₁) (h₂ : PreservesBelow F s₁ s₂) :
-    PreservesBelow F s₀ s₂ :=
-  ⟨h₁.1, h₁.2.1.trans h₂.2.1, fun a ha => (h₂.2.2 a ha).trans (h₁.2.2 a ha)⟩
-
-/-- Word-array slice `xs` sits contiguously starting at `base` inside `s`. -/
-@[expose] def HoldsIn (base : ℕ) (xs : List ℕ) (s : Memory.State) : Prop :=
-  base + xs.length ≤ s.frontier ∧ Block.HoldsList base xs s.mem
-
-theorem HoldsIn.mono {base : ℕ} {xs : List ℕ} {F : ℕ} {s₀ s₁ : Memory.State}
-    (h : HoldsIn base xs s₀) (hF : base + xs.length ≤ F) (hp : PreservesBelow F s₀ s₁) :
-    HoldsIn base xs s₁ :=
-  ⟨h.1.trans hp.2.1, h.2.frame fun a _ hhi => hp.2.2 a (lt_of_lt_of_le hhi hF)⟩
-
-theorem HoldsIn.mono_frontier {base : ℕ} {xs : List ℕ} {s₀ s₁ : Memory.State}
-    (h : HoldsIn base xs s₀) (hp : PreservesBelow s₀.frontier s₀ s₁) :
-    HoldsIn base xs s₁ :=
-  h.mono h.1 hp
+/-! ### Factor descriptors -/
 
 /-- A 4-word factor descriptor at `descAddr` points to `f`'s scope and entries. -/
 @[expose] def HoldsFactor (descAddr : ℕ) (f : FactorTable ℕ ℕ) (s : Memory.State) : Prop :=
@@ -242,21 +225,15 @@ theorem memScan_realizes :
   · change (st.cur + 1) + j = d.base + d.len
     omega
 
-theorem holdsIn_cons_shift {base : ℕ} {x : ℕ} {xs : List ℕ} {s : Memory.State}
-    (h : HoldsIn base (x :: xs) s) :
-    base < s.frontier ∧ s.mem base = x ∧ HoldsIn (base + 1) xs s := by
-  obtain ⟨hb, hl⟩ := h
-  simp only [List.length_cons] at hb
-  obtain ⟨hx, hxs⟩ := Block.holdsList_cons_iff.mp hl
-  exact ⟨by omega, hx, by omega, hxs⟩
-
-theorem holdsIn_append_split {base : ℕ} {xs ys : List ℕ} {s : Memory.State}
-    (h : HoldsIn base (xs ++ ys) s) :
-    HoldsIn base xs s ∧ HoldsIn (base + xs.length) ys s := by
-  obtain ⟨hb, hl⟩ := h
-  simp only [List.length_append] at hb
-  obtain ⟨hx, hy⟩ := Block.holdsList_append_iff.mp hl
-  exact ⟨⟨by omega, hx⟩, ⟨by omega, hy⟩⟩
+/-- `memScan` reading a list `xs` below the frontier meets a framed triple that modifies nothing
+and fixes its result, `1` exactly when the key occurs in `xs`, and its final state. -/
+theorem memScan_framed {w : ℕ} (args : MemScanArgs) {xs : List ℕ} {s : Memory.State}
+    (hxs : Block.HoldsList args.base xs s.mem) (hlen : xs.length = args.len)
+    (hb : args.base + args.len ≤ s.frontier) :
+    Memory.FramedTriple w s (memScan args) args.len ∅ fun r t =>
+      r = (if args.target ∈ xs then 1 else 0) ∧ t = s :=
+  Memory.FramedTriple.of_readOnly (memScan_valid (w := w) args hb) (memScan_state args s)
+    (memScan_result hxs hlen) (memScan_cost args s)
 
 /-! ### Descriptor writer (`writeDesc`), live partitioning (`partitionLive`), and `buildOutScope` -/
 
@@ -402,6 +379,18 @@ theorem writeDesc_frame (args : WriteDescArgs) (t : Memory.State) :
     (args.dst + 3) args.enLen a = t.mem a
   rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
     Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+
+/-- An admissible `writeDesc` meets a framed triple of cost `4` that changes only cells at or
+above any `F ≤ args.dst` and fixes its result and final state. -/
+theorem writeDesc_framed {w : ℕ} (args : WriteDescArgs) {F : ℕ} {s : Memory.State}
+    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeDesc args)))
+    (hFdst : F ≤ args.dst) :
+    Memory.FramedTriple w s (writeDesc args) 4 (Set.Ici F) fun r t =>
+      r = (Memory.spec 0).clientResult s (writeDesc args) ∧
+        t = (Memory.spec 0).clientState s (writeDesc args) :=
+  (Memory.FramedTriple.of_realization hv (writeDesc_frame args s).1 fun a ha => by_contra fun h =>
+    ha ((writeDesc_frame args s).2 a (Or.inl (by simp at h; omega)))).mono
+    (writeDesc_cost args s).le fun _ _ => id
 
 theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ} {F : ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s)

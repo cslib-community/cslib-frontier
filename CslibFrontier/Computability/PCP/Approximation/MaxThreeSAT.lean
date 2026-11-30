@@ -45,8 +45,10 @@ Arora, Lund, Motwani, Sudan and Szegedy [AroraLundMotwaniSudanSzegedy1998].
 ## Main results
 
 * `Cslib.PCP.Encoded.Graph.div_le_unsatVal_toThreeSAT_toCNF`: the gap-preserving bound.
-* `Cslib.Complexity.polyTimeReducible_GapTwoCSP_GapThreeSAT`: MAX-2CSP reduces to MAX-3SAT in
-  polynomial time, preserving a gap.
+* `Cslib.Complexity.exists_linear_clause_reduction_GapTwoCSP_GapThreeSAT`: the gap reduction
+  runs in polynomial time and produces at most a constant number of clauses per edge.
+* `Cslib.Complexity.exists_polynomial_clause_reduction_SAT_GapThreeSAT`: the full arithmetic
+  gap construction with a polynomial bound on its output clause count.
 * `Cslib.Complexity.GapThreeSAT_npHard`: distinguishing satisfiable 3CNF formulas from those in
   which every assignment satisfies at most the proportion `1 - 1 / (3 * 2 ^ 77)` of the clauses is
   NP-hard.
@@ -101,13 +103,7 @@ private theorem exists_eq_not_iff {τ : ℕ → Bool} {u : ℕ} {a : α} :
 at `u` and `v`. -/
 theorem eval_excludeClause_eq_true_iff (τ : ℕ → Bool) (u v : ℕ) (p : α × α) :
     (excludeClause e u v p).eval τ = true ↔ readLabel e τ u ≠ p.1 ∨ readLabel e τ v ≠ p.2 := by
-  simp only [excludeClause, Clause.eval_eq_true_iff, List.mem_append, List.mem_map,
-    List.mem_finRange, true_and, ← exists_eq_not_iff]
-  refine ⟨?_, fun h => h.elim (fun ⟨i, hi⟩ => ⟨_, Or.inl ⟨i, rfl⟩, hi⟩)
-    fun ⟨i, hi⟩ => ⟨_, Or.inr ⟨i, rfl⟩, hi⟩⟩
-  rintro ⟨_, ⟨i, rfl⟩ | ⟨i, rfl⟩, hl⟩
-  · exact Or.inl ⟨i, hl⟩
-  · exact Or.inr ⟨i, hl⟩
+  simp [excludeClause, Clause.eval_eq_true_iff, ← exists_eq_not_iff, or_and_right, exists_or]
 
 /-- Every clause of `toCNF` has width `2 k`. -/
 theorem length_of_mem_toCNF {g : Graph (α → α → Bool)} {c : Clause ℕ}
@@ -115,8 +111,7 @@ theorem length_of_mem_toCNF {g : Graph (α → α → Bool)} {c : Clause ℕ}
     c.length = 2 * k := by
   obtain ⟨d, -, hc⟩ := List.mem_flatMap.1 hc
   obtain ⟨p, -, rfl⟩ := List.mem_map.1 hc
-  simp only [excludeClause, List.length_append, List.length_map, List.length_finRange]
-  omega
+  simp only [excludeClause, List.length_append, List.length_map, List.length_finRange]; omega
 
 /-- Each edge produces at most `pairs.length` clauses. -/
 private theorem length_toCNF_le (g : Graph (α → α → Bool)) :
@@ -149,12 +144,10 @@ private theorem card_unsatEdges_le_countUnsat (hpairs : ∀ p, p ∈ pairs) (g :
     (τ : ℕ → Bool) :
     #((g.toGraph id).unsatEdges (readLabel e τ)) ≤ (toCNF e pairs g).countUnsat τ := by
   rw [card_unsatEdges_toGraph, CNF.countUnsat, toCNF, List.countP_flatMap]
-  simp only [id_eq]
   refine List.countP_le_sum_map fun d _ hd => List.countP_pos_iff.2
     ⟨excludeClause e d.src d.dst (readLabel e τ d.src, readLabel e τ d.dst),
-      List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hpairs _, hd⟩, rfl⟩, ?_⟩
-  rw [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, eval_excludeClause_eq_true_iff]
-  simp
+      List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hpairs _, by simpa using hd⟩, rfl⟩, ?_⟩
+  simp [Bool.eq_false_iff, eval_excludeClause_eq_true_iff]
 
 /-- When `pairs` lists every pair of labels, the formula of a constraint graph is satisfiable
 exactly when the graph is. An assignment satisfying the formula writes a labelling that violates
@@ -162,9 +155,8 @@ no edge. -/
 theorem satisfiable_toCNF_iff (hpairs : ∀ p, p ∈ pairs) {g : Graph (α → α → Bool)} :
     (toCNF e pairs g).Satisfiable ↔ (g.toGraph id).Satisfiable := by
   refine ⟨fun ⟨τ, hτ⟩ => ⟨readLabel e τ, ?_⟩, satisfiable_toCNF e pairs⟩
-  have h := card_unsatEdges_le_countUnsat e pairs hpairs g τ
-  rwa [CNF.countUnsat_eq_zero_iff.2 hτ, Nat.le_zero, Finset.card_eq_zero,
-    ConstraintGraph.unsatEdges_eq_empty_iff] at h
+  simpa only [CNF.countUnsat_eq_zero_iff.2 hτ, Nat.le_zero, Finset.card_eq_zero,
+    ConstraintGraph.unsatEdges_eq_empty_iff] using card_unsatEdges_le_countUnsat e pairs hpairs g τ
 
 /-- Splitting the clauses of `toCNF`, all of width `2 k`, gives `2 k - 2` clauses for each, and at
 least one. -/
@@ -173,6 +165,12 @@ private theorem length_toThreeSAT_toCNF (g : Graph (α → α → Bool)) :
   rw [toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF,
     List.map_congr_left fun c hc => by rw [length_of_mem_toCNF e pairs hc], List.map_const',
     List.sum_replicate, smul_eq_mul]
+
+private theorem length_toThreeSAT_toCNF_le (g : Graph (α → α → Bool)) :
+    (toThreeSAT (toCNF e pairs g)).length ≤
+      g.edges.length * (pairs.length * max 1 (2 * k - 2)) := by
+  rw [length_toThreeSAT_toCNF, ← Nat.mul_assoc]
+  exact Nat.mul_le_mul_right _ (length_toCNF_le e pairs g)
 
 /-- **MAX-2CSP reduces to MAX-3SAT, preserving the gap**: if every labelling of the constraint graph
 violates the proportion `ε` of its edges, every assignment falsifies the proportion
@@ -199,10 +197,8 @@ theorem div_le_unsatVal_toThreeSAT_toCNF (hpairs : ∀ p, p ∈ pairs) (g : Grap
     rw [hL, Nat.cast_zero, div_zero]
     exact div_nonpos_of_nonpos_of_nonneg (by simpa [hU] using hval) (Nat.cast_nonneg _)
   · have hφ : 0 < φ.length := Nat.pos_of_mul_pos_right (hlen ▸ hL)
-    have hφle : φ.length ≤ g.edges.length * pairs.length := length_toCNF_le e pairs g
     have hLle : ((toThreeSAT φ).length : ℝ) ≤ g.edges.length * (pairs.length * m : ℕ) := by
-      rw [hlen, ← Nat.cast_mul, Nat.cast_le, ← Nat.mul_assoc]
-      exact Nat.mul_le_mul_right m hφle
+      exact_mod_cast length_toThreeSAT_toCNF_le e pairs g
     calc (g.toGraph id).unsatVal / (pairs.length * m : ℕ)
         ≤ #((g.toGraph id).unsatEdges σ) / g.edges.length / (pairs.length * m : ℕ) := by gcongr
       _ = #((g.toGraph id).unsatEdges σ) / (g.edges.length * (pairs.length * m : ℕ)) := by
@@ -274,18 +270,20 @@ theorem mem_no_GapThreeSAT (hs : s < 1) :
     φ ∈ (GapThreeSAT s).no ↔ (∀ c ∈ φ, c.length ≤ 3) ∧ 1 - s ≤ φ.unsatVal := by
   simp only [GapThreeSAT, PromiseProblem.no_restrict, Set.mem_inter_iff,
     PromiseProblem.mem_no_gapMax_of_lt (c := fun _ => (1 : ℝ)) (s := fun _ => s) hs,
-    Set.mem_ofPred_eq]
-  exact ⟨fun ⟨h, h3⟩ => ⟨h3, by linarith⟩, fun ⟨h3, h⟩ => ⟨by linarith, h3⟩⟩
+    Set.mem_ofPred_eq, sub_le_comm, and_comm]
 
-/-- **MAX-2CSP reduces to MAX-3SAT**: for labels written in `k` bits along an equivalence `e`, the
-gap problem of MAX-2CSP with soundness `s < 1` reduces in polynomial time to that of MAX-3SAT with
-soundness `1 - (1 - s) / (|α| ^ 2 * max 1 (2 k - 2))`, through `Cslib.PCP.Encoded.Graph.toCNF`
-and splitting to width three. -/
-theorem polyTimeReducible_GapTwoCSP_GapThreeSAT {α : Type} [Fintype α] {k : ℕ}
+/-- The polynomial-time gap reduction from MAX-2CSP to MAX-3SAT produces at most
+`|α| ^ 2 * max 1 (2 k - 2)` clauses per edge. It writes labels in `k` bits along `e`,
+uses `Cslib.PCP.Encoded.Graph.toCNF`, and splits the clauses to width three. -/
+theorem exists_linear_clause_reduction_GapTwoCSP_GapThreeSAT {α : Type} [Fintype α] {k : ℕ}
     (e : α ≃ (Fin k → Bool)) (hs : s < 1) :
-    PromiseProblem.PolyTimeReducible (Graph.encoding encConstraintTable) encCNF
-      (GapTwoCSP α s)
-      (GapThreeSAT (1 - (1 - s) / (Fintype.card α ^ 2 * max 1 (2 * k - 2) : ℕ))) := by
+    ∃ f : Graph (α → α → Bool) → CNF ℕ,
+      ComputableInPolyTime f (Graph.encoding encConstraintTable) encCNF ∧
+      Set.MapsTo f (GapTwoCSP α s).yes (GapThreeSAT
+        (1 - (1 - s) / (Fintype.card α ^ 2 * max 1 (2 * k - 2) : ℕ))).yes ∧
+      Set.MapsTo f (GapTwoCSP α s).no (GapThreeSAT
+        (1 - (1 - s) / (Fintype.card α ^ 2 * max 1 (2 * k - 2) : ℕ))).no ∧
+      ∀ g, (f g).length ≤ g.edges.length * (Fintype.card α ^ 2 * max 1 (2 * k - 2)) := by
   have : Nonempty α := ⟨e.symm fun _ => false⟩
   let pairs := (Finset.univ : Finset (α × α)).toList
   have hpairs : ∀ p, p ∈ pairs := fun p => Finset.mem_toList.2 (Finset.mem_univ p)
@@ -293,7 +291,7 @@ theorem polyTimeReducible_GapTwoCSP_GapThreeSAT {α : Type} [Fintype α] {k : �
     simp [pairs, Fintype.card_prod, sq]
   refine ⟨fun g => toThreeSAT (Graph.toCNF e pairs g),
     computableInPolyTime_toThreeSAT.comp (Graph.isPolyTime_toCNF e pairs),
-    fun g hg => ?_, fun g hg => ?_⟩
+    fun g hg => ?_, fun g hg => ?_, fun g => ?_⟩
   · rw [yes_GapThreeSAT, mem_ThreeSAT_toThreeSAT_iff]
     exact Graph.satisfiable_toCNF e pairs (mem_yes_GapTwoCSP.1 hg)
   · have hK : (0 : ℝ) < (Fintype.card α ^ 2 * max 1 (2 * k - 2) : ℕ) := by
@@ -306,20 +304,41 @@ theorem polyTimeReducible_GapTwoCSP_GapThreeSAT {α : Type} [Fintype α] {k : �
     · rw [sub_sub_cancel, ← hlen]
       exact (div_le_div_of_nonneg_right ((mem_no_GapTwoCSP hs).1 hg) (by rw [hlen]; positivity))
         |>.trans (Graph.div_le_unsatVal_toThreeSAT_toCNF e pairs hpairs g)
+  · rw [← hlen]
+    exact Graph.length_toThreeSAT_toCNF_le e pairs g
+
+/-- The arithmetic construction reduces SAT to constant-gap MAX-3SAT with polynomial clause
+growth in the clause count after width-three splitting. -/
+theorem exists_polynomial_clause_reduction_SAT_GapThreeSAT :
+    ∃ (f : CNF ℕ → CNF ℕ) (C d : ℕ),
+      ComputableInPolyTime f encCNF encCNF ∧
+      Set.MapsTo f SAT (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).yes ∧
+      Set.MapsTo f SATᶜ (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).no ∧
+      ∀ φ, (f φ).length ≤ C * (φ.to3CNF.length + 1) ^ d := by
+  have hred := exists_linear_clause_reduction_GapTwoCSP_GapThreeSAT
+    (Fin.consEquiv fun _ : Fin 7 => Bool)
+    (by norm_num : (1 - 1 / 2 ^ 61 : ℝ) < 1)
+  rw [show Fintype.card (Bool × (Fin 6 → Bool)) = 128 by simp [Fintype.card_prod],
+    show 1 - (1 - (1 - 1 / 2 ^ 61 : ℝ)) / (128 ^ 2 * max 1 (2 * (6 + 1) - 2) : ℕ) =
+      1 - 1 / (3 * 2 ^ 77) by norm_num] at hred
+  obtain ⟨f, hf, hyes, hno, hlen⟩ := hred
+  obtain ⟨C, d, hsize⟩ := exists_edge_bound_gapGraph
+  let K := 128 ^ 2 * max 1 (2 * (6 + 1) - 2)
+  refine ⟨f ∘ gapGraph, K * C, d, hf.comp (isPolyTime_gapGraph .id'),
+    hyes.comp gapGraph_mapsTo_GapTwoCSP.1, hno.comp gapGraph_mapsTo_GapTwoCSP.2, fun φ => ?_⟩
+  calc (f (gapGraph φ)).length ≤ (gapGraph φ).edges.length * K := hlen _
+    _ ≤ K * (C * (φ.to3CNF.length + 1) ^ d) :=
+      (Nat.mul_comm _ _).le.trans (Nat.mul_le_mul_left _ (hsize φ))
+    _ = (K * C) * (φ.to3CNF.length + 1) ^ d := (Nat.mul_assoc _ _ _).symm
 
 /-- **MAX-3SAT is NP-hard to approximate** [AroraLundMotwaniSudanSzegedy1998], [Arora and Barak,
 Chapter 11][AroraBarak09]: distinguishing satisfiable formulas with at most three literals per
 clause from those in which every assignment satisfies at most the proportion
 `1 - 1 / (3 * 2 ^ 77)` of the clauses is NP-hard. The constant comes from Dinur's gap `2 ^ (-61)`
-over `128 = 2 ^ 7` symbols (`GapTwoCSP_npHard`), divided by `128 ^ 2 * 12 = 3 * 2 ^ 16` clauses per
-edge. -/
+over `128 = 2 ^ 7` symbols, divided by `128 ^ 2 * 12 = 3 * 2 ^ 16` clauses per edge. -/
 theorem GapThreeSAT_npHard : PromiseProblem.NPHard encCNF (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))) := by
-  have hred := polyTimeReducible_GapTwoCSP_GapThreeSAT (Fin.consEquiv fun _ : Fin 7 => Bool)
-    (by norm_num : (1 - 1 / 2 ^ 61 : ℝ) < 1)
-  rw [show Fintype.card (Bool × (Fin 6 → Bool)) = 128 by simp [Fintype.card_prod],
-    show 1 - (1 - (1 - 1 / 2 ^ 61 : ℝ)) / (128 ^ 2 * max 1 (2 * (6 + 1) - 2) : ℕ) =
-      1 - 1 / (3 * 2 ^ 77) by norm_num] at hred
-  exact fun _ enc A hA => (GapTwoCSP_npHard enc A hA).trans hred
+  obtain ⟨f, -, -, hf, hyes, hno, -⟩ := exists_polynomial_clause_reduction_SAT_GapThreeSAT
+  exact PromiseProblem.npHard_of_polyTimeReducible_SAT ⟨f, hf, hyes, hno⟩
 
 /-- Unless `P = NP`, no polynomial-time algorithm distinguishes satisfiable 3CNF formulas from
 those in which every assignment satisfies at most the proportion `1 - 1 / (3 * 2 ^ 77)` of the
