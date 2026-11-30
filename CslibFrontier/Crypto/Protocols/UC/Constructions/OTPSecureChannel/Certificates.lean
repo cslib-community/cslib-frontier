@@ -26,19 +26,38 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 /-!
 # Strict-PPT simulator and exact computational emulation for the one-time-pad channel
 
-Upgrades `pad_close` (`CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security`)
-to uniform strict-PPT `Computational.EmulatesOn`, with zero distinguishing advantage, no hardness
-assumption, and unrestricted adversary and tester profiles. Scope (#6043, #8377): two parties
+Certifies the one-time-pad channel simulator in the uniform strict-PPT model, exports pointwise
+exact `PMF Bool` output-law equality (`eval_exec_padProtocol_eq_padSimClean`) for every adversary,
+and derives uniform strict-PPT `Computational.EmulatesOn` (`pad_emulatesOn_exact`,
+`xorPad_emulatesOn`) via `Computational.Close.of_eval_eq`. Scope (#8377, #5293): two fixed parties
 (`Fin 2`), static corruption, pull-based backdoors, fixed per-`κ` word domains, and uniform
-strict-PPT per-activation certificates (original statements; not ITM UC [Canetti2020]).
+strict-PPT per-activation certificates. Generic `P` relies on the information-theoretic pad law
+(`PadScheme.secrecy`), not a computational hardness assumption; `pad_emulatesOn_exact` does not
+certify `P.keyGen` or the honest protocol. Original statements; no equivalence to the interactive
+Turing machine formulation of [Canetti2020] is claimed.
 
 In `CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel`, `padSimWith` omits
 activation-entry sanitization, so universal `Machine.IsReplyBounded` fails on off-invariant states
 (`not_isReplyBounded_padSimWith`). We certify `padSimWith` (`padSimCertificate`) and define
-`padSimCleanWith`, which applies `PadSimState.clean` at each activation, matches `padSimWith` on
-every run (`eval_exec_padSimCleanWith_eq`), and satisfies `Machine.IsReplyBounded`
-(`padSimCleanWith_isReplyBounded`) and global polynomial state capacity
-(`padSimCleanWith_boundedState`).
+`padSimCleanWith`, which applies `PadSimState.clean` at each activation.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.PadScheme.Efficient`: minimal polytime simulator bundle.
+* `Cslib.Crypto.Protocols.UC.PadSimState.clean`, `Cslib.Crypto.Protocols.UC.padSimCleanWith`,
+  `Cslib.Crypto.Protocols.UC.padSimClean`: activation-entry state sanitization.
+* `Cslib.Crypto.Protocols.UC.padSimCertificate`,
+  `Cslib.Crypto.Protocols.UC.not_isReplyBounded_padSimWith`: raw certificate and boundary failure.
+* `Cslib.Crypto.Protocols.UC.padSimCleanCertificate`,
+  `Cslib.Crypto.Protocols.UC.padSimCleanWith_isReplyBounded`,
+  `Cslib.Crypto.Protocols.UC.padSimCleanWith_boundedState`: sanitized certificate and global bounds.
+* `Cslib.Crypto.Protocols.UC.eval_exec_padSimCleanWith_eq`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_padProtocol_eq_padSimClean`: pointwise exact output-law
+  equalities (zero advantage).
+* `Cslib.Crypto.Protocols.UC.padSource`, `Cslib.Crypto.Protocols.UC.padTarget`: profiles with no
+  restrictions beyond the framework's PPT conditions.
+* `Cslib.Crypto.Protocols.UC.pad_emulatesOn_exact`, `Cslib.Crypto.Protocols.UC.xorPad_efficient`,
+  `Cslib.Crypto.Protocols.UC.xorPad_emulatesOn`: uniform strict-PPT `Computational.EmulatesOn`.
 
 ## References
 
@@ -55,15 +74,11 @@ open Cslib.Probability Turing.MultiTapeTM
 
 /-! ### Efficiency data and sanitized simulator -/
 
-/-- Polynomial-time data of `PadScheme` paired with a ciphertext sampler `gen` (#6043, #8377; two
-parties, static corruption, pull-based backdoors, uniform strict-PPT; not ITM UC [Canetti2020]).
-`msgDom_poly` serves parent-protocol layers and `gen_dom` serves sampler-replacement layers. -/
+/-- Minimal polynomial-time simulator data of `PadScheme` paired with a ciphertext sampler `gen`
+(uniform strict-PPT model; see module header for scope). -/
 structure PadScheme.Efficient (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) : Prop where
   /-- Key-domain membership is polytime in unary `κ` and the word. -/
   keyDom_poly : ComputableInPolyTime (fun x : ℕ × List Bool => P.keyDom x.1 x.2)
-    (encPair encUnary encBits) encBool
-  /-- Message-domain membership is polytime (downstream parent-protocol layers). -/
-  msgDom_poly : ComputableInPolyTime (fun x : ℕ × List Bool => P.msgDom x.1 x.2)
     (encPair encUnary encBits) encBool
   /-- Ciphertext-domain membership is polytime in unary `κ` and the word. -/
   ctDom_poly : ComputableInPolyTime (fun x : ℕ × List Bool => P.ctDom x.1 x.2)
@@ -74,18 +89,14 @@ structure PadScheme.Efficient (P : PadScheme) (gen : ℕ → ProbComp (List Bool
   /-- Unmasking is polytime in unary `κ`, key, and ciphertext. -/
   unmask_poly : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
     P.unmask x.1 x.2.1 x.2.2) (encPair encUnary (encPair encBits encBits)) encBits
-  /-- Every valid key, message, or ciphertext at `κ` has length at most `ℓ.eval κ`. -/
-  dom_length : ∃ ℓ : Polynomial ℕ,
-    ∀ κ w, P.keyDom κ w ∨ P.msgDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ
+  /-- Every valid key or ciphertext at `κ` has length at most `ℓ.eval κ`. -/
+  dom_length : ∃ ℓ : Polynomial ℕ, ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ
   /-- The ciphertext sampler `gen` is uniform strict PPT in unary `κ`. -/
   gen_ppt : IsPPTOn encUnary encBits gen
-  /-- Every word in `(gen κ).eval.support` lies in `P.ctDom κ` (replacement layers). -/
-  gen_dom : ∀ κ c, c ∈ (gen κ).eval.support → P.ctDom κ c
 
 /-- Normal form of `PadSimState` at `(κ, C)`: resets both security parameters to `κ`, resets
 `ke.external` to `decide (C ≠ ∅)`, clears the slot unless its word lies in `P.ctDom κ`, and resets
-`ke.key` to `some []` when `C = ∅` or filters it by `P.keyDom κ` otherwise (two parties, static
-corruption, pull-based backdoors; #6043, #8377; not ITM UC [Canetti2020]). -/
+`ke.key` to `some []` when `C = ∅` or filters it by `P.keyDom κ` otherwise. -/
 @[expose] def PadSimState.clean (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2)) (s : PadSimState) :
     PadSimState where
   auth := { secParam := κ, slot := if s.auth.slot.msg.all (P.ctDom κ) then s.auth.slot else {} }
@@ -93,16 +104,14 @@ corruption, pull-based backdoors; #6043, #8377; not ITM UC [Canetti2020]). -/
                     key := if C = ∅ then some [] else s.ke.key.filter (P.keyDom κ) }
 
 /-- Sanitized variant of `padSimWith` normalizing `PadSimState` with `PadSimState.clean` at each
-activation (two parties, static corruption, pull-based backdoors; #6043, #8377; not ITM UC
-[Canetti2020]). Matches `padSimWith` on every run (`eval_exec_padSimCleanWith_eq`). -/
+activation. Matches `padSimWith` on every run (`eval_exec_padSimCleanWith_eq`). -/
 @[expose] def padSimCleanWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) :
     Adversary 2 PadRealQ PadRealR (RoutedNetQ 2 SmtInput SmtBackdoor)
       (RoutedNetR (List Bool) SmtStatus) := fun κ C =>
   { State := PadSimState, init := pure (PadSimState.initial κ C)
     handle q s := ((padSimWith P gen κ C).handle q).run (s.clean P κ C) }
 
-/-- Sanitized simulator for `padProtocol` drawing ciphertexts from `P.ctGen` (#6043, #8377; two
-parties, static corruption, pull-based backdoors; not ITM UC [Canetti2020]). -/
+/-- Sanitized simulator for `padProtocol` drawing ciphertexts from `P.ctGen`. -/
 abbrev padSimClean (P : PadScheme) : Adversary 2 PadRealQ PadRealR
     (RoutedNetQ 2 SmtInput SmtBackdoor) (RoutedNetR (List Bool) SmtStatus) :=
   padSimCleanWith P P.ctGen
@@ -111,7 +120,7 @@ abbrev padSimClean (P : PadScheme) : Adversary 2 PadRealQ PadRealR
 
 section Helpers
 open ComputableInPolyTime (fst snd const id' sumInl sumInr sumElim sumGetLeft? sumGetRight?
-  optionSome optionGetD optionIsSome of_finite)
+  optionSome optionGetD optionIsSome of_finite bool_and' bool_not ite_decide)
 private enc_structure encAuthSlot : AuthSlot where msg : (encOption encBits), released : encBool
 private enc_structure encAuthState : AuthState where secParam : encUnary, slot : encAuthSlot
 private enc_structure encKeState : KeState where
@@ -163,35 +172,20 @@ private theorem length_encPadSimState (s : PadSimState) :
 private theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
     (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
     (i : Fin n) (x : In) (s : S) : routedPure C onIn onBack (.inl (i, x)) s =
-      if i ∈ C then (.inl (onIn i x s).1, (onIn i x s).2) else (.inl none, s) := by
+      if i ∈ C then let (reply, next) := onIn i x s; (.inl reply, next) else (.inl none, s) := by
   by_cases hi : i ∈ C <;> simp only [routedPure, routeNet, hi, ↓reduceIte] <;> rfl
 private theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
     (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) (b : BackQ) (s : S) :
-    routedPure C onIn onBack (.inr b) s = (.inr (onBack b s).1, (onBack b s).2) := rfl
-private theorem step_eq_pure (P : PadScheme) (C : F2) (s : PadSimState) (a : SubQ) :
-    s.step P C a = pure (s.stepP P C a) := by
-  rcases a with (⟨i, _⟩ | _) | (⟨i, _⟩ | _) <;> try rfl
-  · by_cases hi : i ∈ C <;> simp only [PadSimState.step, PadSimState.stepP,
-      IdealFunctionality.routedStep, routedPure_inl, routeNet, fauth, hi, ↓reduceIte] <;> rfl
-  · by_cases hi : i ∈ C <;> simp only [PadSimState.step, PadSimState.stepP,
-      IdealFunctionality.routedStep, routedPure_inl, routeNet, fke, hi, ↓reduceIte] <;> rfl
+    routedPure C onIn onBack (.inr b) s = let (reply, next) := onBack b s; (.inr reply, next) := rfl
 section Comb
 variable {α β γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
   {ec : γ ↪ List Bool} {ed : δ ↪ List Bool}
-private theorem poly_and {f g : α → Bool} (hf : PTime f ea encBool) (hg : PTime g ea encBool) :
-    PTime (fun x => f x && g x) ea encBool := (of_finite (encIn := encPair encBool encBool)
-  (encOut := encBool) fun p : Bool × Bool => p.1 && p.2).comp (hf.prod hg)
 private theorem poly_isNone {f : α → Option β} (hf : PTime f ea (encOption eb)) :
-    PTime (fun x => (f x).isNone) ea encBool := ((of_finite (encIn := encBool) (encOut := encBool)
-  Bool.not).comp (optionIsSome hf)).of_enc_eq fun x => by
-    cases h : f x <;> simp only [Function.comp_apply, h, Option.isNone_none, Option.isNone_some,
-      Option.isSome_none, Option.isSome_some, Bool.not_false, Bool.not_true]
+    PTime (fun x => (f x).isNone) ea encBool := (bool_not.comp (optionIsSome hf)).of_enc_eq
+  fun x => by cases h : f x <;> simp only [Function.comp_apply, h, Option.isNone_none,
+    Option.isNone_some, Option.isSome_none, Option.isSome_some, Bool.not_false, Bool.not_true]
 private theorem poly_fin [Finite β] (p : β → Bool) {f : α → β} (hf : PTime f ea eb) :
     PTime (fun x => p (f x)) ea encBool := (of_finite (encIn := eb) (encOut := encBool) p).comp hf
-private theorem poly_iteP {c : α → Prop} [∀ x, Decidable (c x)] {f g : α → β}
-    (hc : PTime (fun x => decide (c x)) ea encBool) (hf : PTime f ea eb) (hg : PTime g ea eb) :
-    PTime (fun x => if c x then f x else g x) ea eb := (hc.ite' hf hg).of_enc_eq fun x => by
-  by_cases h : c x <;> simp only [h, decide_true, decide_false, ↓reduceIte, Bool.false_eq_true]
 private theorem poly_optElim {o : α → Option β} {g : α → γ} {k : α × β → γ}
     (ho : PTime o ea (encOption eb)) (hg : PTime g ea ec) (hk : PTime k (encPair ea eb) ec) :
     PTime (fun x => (o x).elim (g x) (fun b => k (x, b))) ea ec :=
@@ -233,14 +227,14 @@ private theorem poly_clean (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} 
           ↓reduceIte, Bool.false_eq_true, Function.comp_apply]
   exact encPadSimState_mk_polyTime (encAuthState_mk_polyTime hκ (hall.ite' (by unfold E; fun_prop)
       (const (encOut := encAuthSlot) {}))) (encKeState_mk_polyTime hκ
-    (poly_fin (fun C : F2 => decide (C ≠ ∅)) hC) (poly_iteP (poly_fin (fun C : F2 =>
+    (poly_fin (fun C : F2 => decide (C ≠ ∅)) hC) (ite_decide (poly_fin (fun C : F2 =>
       decide (C = ∅)) hC) (const (encOut := encOB) (some [])) hfilt)
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
 private theorem poly_submit {dom : ℕ → List Bool → Bool}
     (hdom : PTime (fun x : ℕ × List Bool => dom x.1 x.2) (encPair encUnary encBits) encBool) :
     PTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.submit (dom x.1.1) x.1.2)
       (encPair (encPair encUnary encBits) encAuthSlot) encAuthSlot :=
-  (poly_and (poly_isNone (by fun_prop : PTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.msg) _
+  (bool_and' (poly_isNone (by fun_prop : PTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.msg) _
     encOB)) (hdom.comp (fst _ _))).ite' (by fun_prop) (snd _ _)
 private theorem poly_authRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) :
@@ -258,16 +252,17 @@ private theorem poly_authRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bo
     have hopt := (ComputableInPolyTime.of_eq (fun _ => rfl) :
       PTime AuthInput.equivOption authIn.query encOB).comp ((snd _ _).comp (snd G pIn.query))
     have hrecv : PTime _ E (encPair padRaw.reply encAuthState) :=
-      ((sumInl pIn.reply authBack.reply).comp (poly_iteP (poly_fin (fun i : Fin 2 => decide (i = 1))
-        hi) ((encAuthSlot_released_polyTime (encAuthState_slot_polyTime hst)).ite'
+      ((sumInl pIn.reply authBack.reply).comp (ite_decide
+        (poly_fin (fun i : Fin 2 => decide (i = 1)) hi)
+        ((encAuthSlot_released_polyTime (encAuthState_slot_polyTime hst)).ite'
           (encAuthSlot_msg_polyTime (encAuthState_slot_polyTime hst))
           (const (encOut := encOB) none)) (const (encOut := encOB) none))).prod hst
     have hsend := (const (encOut := padRaw.reply) (Sum.inl none)).prod
-      (poly_iteP (poly_fin (fun i : Fin 2 => decide (i = 0)) (hi.comp (fst E encBits)))
+      (ite_decide (poly_fin (fun i : Fin 2 => decide (i = 0)) (hi.comp (fst E encBits)))
         (encAuthState_mk_polyTime (encAuthState_secParam_polyTime hst')
           ((poly_submit h.ctDom_poly).comp (((encAuthState_secParam_polyTime hst').prod
             (snd E encBits)).prod (encAuthState_slot_polyTime hst')))) hst')
-    exact poly_iteP (poly_fin (fun q : F2 × Fin 2 => decide (q.2 ∈ q.1)) (hC.prod hi))
+    exact ite_decide (poly_fin (fun q : F2 × Fin 2 => decide (q.2 ∈ q.1)) (hC.prod hi))
       ((poly_optElim hopt hrecv hsend).of_enc_eq fun p => by rcases p with ⟨⟨_, _⟩, ⟨_, _ | _⟩⟩ <;>
         rfl) ((const (encOut := _) (Sum.inl none)).prod hst)
   have hBack : PTime (fun p : (F2 × AuthState) × AuthBackdoor => ((Sum.inr (AuthState.backdoor p.2
@@ -303,7 +298,7 @@ private theorem poly_keRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool
         p.1.2.key else none) : KeR), ({ p.1.2 with req1 := true } : KeState))) E (encPair
           keNet.reply encKeState) := by
       unfold E G keNet WordPort.sum keParty WordPort.party keIn; fun_prop
-    exact poly_iteP (poly_fin (fun q : F2 × Fin 2 => decide (q.2 ∈ q.1)) (hC.prod hi))
+    exact ite_decide (poly_fin (fun q : F2 × Fin 2 => decide (q.2 ∈ q.1)) (hC.prod hi))
       (((poly_fin (fun i : Fin 2 => decide (i = 0)) hi).ite' h0 h1).of_enc_eq fun p => by
         rcases p with ⟨⟨_, _⟩, ⟨i, _⟩⟩; fin_cases i <;> rfl)
       ((const (encOut := _) (Sum.inl none)).prod hst)
@@ -318,7 +313,7 @@ private theorem poly_keRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool
     have hdel : PTime (fun q : ((F2 × KeState) × KeBackdoor) × Bool => if q.1.1.2.key.isSome then
         if q.2 then { q.1.1.2 with out1 := true } else { q.1.1.2 with out0 := true }
         else q.1.1.2) (encPair E encBool) encKeState := by unfold E G; fun_prop
-    have hset := (poly_and (poly_and (encKeState_external_polyTime hst') (poly_isNone
+    have hset := (bool_and' (bool_and' (encKeState_external_polyTime hst') (poly_isNone
         (encKeState_key_polyTime hst'))) (h.keyDom_poly.comp ((encKeState_secParam_polyTime
         hst').prod (snd E encBits)))).ite' ((by unfold E G; fun_prop) : PTime (fun q :
         ((F2 × KeState) × KeBackdoor) × List Bool => ({ q.1.1.2 with key := some q.2 } : KeState))
@@ -366,7 +361,7 @@ private theorem poly_materialise (P : PadScheme) {gen : ℕ → ProbComp (List B
     ((hκ'.prod (h.mask_poly.comp (hκ'.prod ((snd _ _).prod ((snd E encBits).comp (fst _ _)))))).prod
     (hst.comp ((fst E encBits).comp (fst _ _))))))).of_enc_eq fun x => by
       dsimp only [Function.comp_apply]; cases x.1.2.2.1 <;> cases x.2.ke.key <;> rfl
-  exact hr.fst'.ite' (poly_iteP (poly_fin (fun C : F2 => decide ((1 : Fin 2) ∈ C))
+  exact hr.fst'.ite' (ite_decide (poly_fin (fun C : F2 => decide ((1 : Fin 2) ∈ C))
     (poly_corrupted.comp hp)) hcorrupt (hput.comp ((hκ.prod hr.snd'.snd').prod hst))) hst
 private theorem poly_observe : PTime (fun z : SimCtx × SmtStatus =>
     z.1.2.2.observe z.1.1.corrupted z.2) (encPair encSimCtx smtBack.reply) encPadSimState := by
@@ -376,13 +371,13 @@ private theorem poly_observe : PTime (fun z : SimCtx × SmtStatus =>
   have hst := poly_statusProd.comp (snd encSimCtx smtBack.reply)
   exact encPadSimState_mk_polyTime (encPadSimState_auth_polyTime hs) (encKeState_mk_polyTime
     (encKeState_secParam_polyTime hke) (encKeState_external_polyTime hke)
-    (encKeState_key_polyTime hke) (poly_iteP (poly_fin (fun C : F2 => decide ((0 : Fin 2) ∈ C)) hC)
-      (encKeState_req0_polyTime hke) hst.fst') (poly_iteP (poly_fin (fun C : F2 =>
+    (encKeState_key_polyTime hke) (ite_decide (poly_fin (fun C : F2 => decide ((0 : Fin 2) ∈ C)) hC)
+      (encKeState_req0_polyTime hke) hst.fst') (ite_decide (poly_fin (fun C : F2 =>
       decide ((1 : Fin 2) ∈ C)) hC) (encKeState_req1_polyTime hke) hst.snd'.snd')
     (encKeState_out0_polyTime hke) (encKeState_out1_polyTime hke))
 private theorem poly_needsCt : PTime (fun z : SimCtx × SmtStatus => (z.1.2.2.observe
     z.1.1.corrupted z.2).needsCt z.1.1.corrupted z.2) (encPair encSimCtx smtBack.reply) encBool :=
-  poly_and (poly_and (poly_fin (fun C : F2 => decide ((0 : Fin 2) ∉ C)) (poly_corrupted.comp
+  bool_and' (bool_and' (poly_fin (fun C : F2 => decide ((0 : Fin 2) ∉ C)) (poly_corrupted.comp
     ((fst encP _).comp (fst _ _)))) (poly_statusProd.comp (snd _ _)).snd'.fst') (poly_isNone
     (encAuthSlot_msg_polyTime (encAuthState_slot_polyTime (encPadSimState_auth_polyTime
       poly_observe))))
@@ -424,12 +419,12 @@ private theorem isOraclePPTOn_flush (P : PadScheme) {gen : ℕ → ProbComp (Lis
   have htriple := oppt_bind (hcallU (const (encOut := _) (.inr .arm))) (oppt_bind ((hcallU
     hsendQ).preprocess (fst E encUnit)) ((hcallU (const (encOut := _) (.inr .deliver))).preprocess
       ((fst E encUnit).comp (fst _ _))))
-  refine (oppt_bind (IsOraclePPTOn.cond (poly_and h0n (encKeState_out0_polyTime
+  refine (oppt_bind (IsOraclePPTOn.cond (bool_and' h0n (encKeState_out0_polyTime
       (encPadSimState_ke_polyTime hs))) (hcallU (const (encOut := _) (.inr .arm))) hunit)
-    ((IsOraclePPTOn.cond (poly_and h1n (poly_and (encKeState_out1_polyTime
+    ((IsOraclePPTOn.cond (bool_and' h1n (bool_and' (encKeState_out1_polyTime
       (encPadSimState_ke_polyTime hs)) (encAuthSlot_released_polyTime (encAuthState_slot_polyTime
         (encPadSimState_auth_polyTime hs))))) (IsOraclePPTOn.cond h0n (hcallU (const (encOut := _)
-      (.inr .deliver))) (IsOraclePPTOn.cond (poly_and (optionIsSome hkey) (optionIsSome hmsg))
+      (.inr .deliver))) (IsOraclePPTOn.cond (bool_and' (optionIsSome hkey) (optionIsSome hmsg))
       htriple hunit)) hunit).preprocess (fst E encUnit))).congr fun ⟨p, s⟩ _ o t => ?_
   apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
   rcases s with ⟨⟨_, ⟨am, ar⟩⟩, ⟨_, _, key, _, _, o0, o1⟩⟩; unfold PadSimState.flush padCallAll
@@ -449,7 +444,7 @@ private theorem isOraclePPTOn_fetch : OPPT (encPair encSimCtx smtBack.reply) enc
   have hp := (fst encP _).comp (fst encSimCtx smtBack.reply)
   have hout : PTime padOutput smtNet.reply encOB :=
     (sumElim id' (const (encOut := encOB) none)).of_enc_eq fun r => by cases r <;> rfl
-  refine (IsOraclePPTOn.cond (poly_and poly_needsCt (poly_fin (fun C : F2 =>
+  refine (IsOraclePPTOn.cond (bool_and' poly_needsCt (poly_fin (fun C : F2 =>
       decide ((1 : Fin 2) ∈ C)) (poly_corrupted.comp hp)))
     (oppt_bind (isOraclePPTOn_netCall hp (const (encOut := smtNet.query) (.inr .deliver)))
       ((isOraclePPTOn_netCall (hp.comp (fst E smtNet.reply))
@@ -471,7 +466,7 @@ private theorem isOraclePPTOn_simNet (P : PadScheme) {gen : ℕ → ProbComp (Li
   have hdraw : OPPT eGot encBits (fun w => ProbOracleComp.sample (if (w.1.1.2.2.observe
       w.1.1.1.corrupted w.1.2).needsCt w.1.1.1.corrupted w.1.2 && decide ((1 : Fin 2) ∉
         w.1.1.1.corrupted) then gen w.1.1.1.secParam else pure [])) :=
-    (IsOraclePPTOn.cond (poly_and (poly_needsCt.comp (fst eSt encOB)) (poly_fin (fun C : F2 =>
+    (IsOraclePPTOn.cond (bool_and' (poly_needsCt.comp (fst eSt encOB)) (poly_fin (fun C : F2 =>
       decide ((1 : Fin 2) ∉ C)) (poly_corrupted.comp hpG)))
       (h.gen_ppt.preprocess (poly_secParam.comp hpG)).isOraclePPTOn (oppt_pure (const (encOut := _)
         []))).congr fun _ _ o t => by
@@ -491,7 +486,8 @@ private theorem isOraclePPTOn_simNet (P : PadScheme) {gen : ℕ → ProbComp (Li
   apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
   simp only [padSimWith, StateT.run, netCall, ProbOracleComp.lowerWith,
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_map, ProbOracleComp.simulate_sample,
-    ProbOracleComp.simulate_pure, step_eq_pure, ProbOracleComp.sample_pure, pure_bind]; rfl
+    ProbOracleComp.simulate_pure, PadSimState.step_eq_pure, ProbOracleComp.sample_pure,
+    pure_bind]; rfl
 private theorem isOraclePPTOn_simHandle (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) (prep : PPTParam 2 → PadSimState → PadSimState)
     (hprep : PTime (fun x : PPTParam 2 × PadSimState => prep x.1 x.2)
@@ -526,7 +522,7 @@ private theorem poly_initial : IsPPTOn encP encBits (fun p => encPadSimState <$>
     (pure (PadSimState.initial p.secParam p.corrupted) : ProbComp PadSimState)) := by
   have hF := const (encIn := encP) (encOut := encBool) false
   exact (encPadSimState_mk_polyTime (encAuthState_mk_polyTime poly_secParam
-    (const (encOut := encAuthSlot) {})) (poly_iteP (poly_fin (fun C : F2 => decide (C = ∅))
+    (const (encOut := encAuthSlot) {})) (ite_decide (poly_fin (fun C : F2 => decide (C = ∅))
       poly_corrupted) (encKeState_mk_polyTime poly_secParam hF (const (encOut := encOB) (some []))
         hF hF hF hF) (encKeState_mk_polyTime poly_secParam (const (encOut := encBool) true)
         (const (encOut := encOB) none) hF hF hF hF))).encoding_comp.isPPTOn
@@ -547,7 +543,8 @@ private theorem support_padSimWith_handle {P : PadScheme} {gen : ℕ → ProbCom
         p.corrupted a; y = (.inr r.1, r.2) := by
   rcases q with _ | a; · exact .inl (OracleComp.eq_of_mem_supportWith_pure hy)
   simp only [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_sample, step_eq_pure, ProbOracleComp.sample_pure, pure_bind] at hy
+    ProbOracleComp.simulate_sample, PadSimState.step_eq_pure, ProbOracleComp.sample_pure,
+    pure_bind] at hy
   obtain ⟨st, _, h1⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
   obtain ⟨got, _, h2⟩ := OracleComp.mem_supportWith_bind_iff.mp h1
   obtain ⟨c, _, h3⟩ := OracleComp.mem_supportWith_bind_iff.mp h2
@@ -656,17 +653,17 @@ private theorem polyBounded_polyEval_secParam (ℓ : Polynomial ℕ) :
   PolyBounded.of_polynomiallyBounded_comp (Cslib.PolynomiallyBounded.polynomial_eval ℓ)
     polyBounded_secParam
 private theorem clean_words_le {P : PadScheme} {ℓ : Polynomial ℕ}
-    (hℓ : ∀ κ w, P.keyDom κ w ∨ P.msgDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
+    (hℓ : ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
     {κ : ℕ} {C : F2} {s : PadSimState} (hs : s.clean P κ C = s) :
     (∀ c, s.auth.slot.msg = some c → c.length ≤ ℓ.eval κ) ∧
     (∀ k, s.ke.key = some k → k.length ≤ ℓ.eval κ) := by
   obtain ⟨-, h2, -, -, h5⟩ := clean_eq_iff.mp hs
-  refine ⟨fun c hc => hℓ κ c (.inr (.inr (by rw [hc] at h2; exact h2))), fun k hk => ?_⟩
+  refine ⟨fun c hc => hℓ κ c (.inr (by rw [hc] at h2; exact h2)), fun k hk => ?_⟩
   rw [hk] at h5; by_cases hC : C = ∅ <;> simp only [hC, ↓reduceIte] at h5
   · rw [← Option.some.inj h5]; exact Nat.zero_le _
   · rw [Option.filter_some] at h5; split_ifs at h5 with hd; exact hℓ κ k (.inl hd)
 private theorem clean_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
-    (hℓ : ∀ κ w, P.keyDom κ w ∨ P.msgDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
+    (hℓ : ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
     {κ : ℕ} {C : F2} {s : PadSimState} (hs : s.clean P κ C = s) :
     (encPadSimState s).length ≤ 6 * κ + 6 * ℓ.eval κ + 28 := by
   obtain ⟨h1, -, h3, -, -⟩ := clean_eq_iff.mp hs; obtain ⟨hc, hk⟩ := clean_words_le hℓ hs
@@ -675,7 +672,7 @@ private theorem clean_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
     cases o <;> [exact Nat.zero_le _; exact Nat.succ_le_succ (ho _ rfl)]
   have := hopt _ hc; have := hopt _ hk; rw [length_encPadSimState, h1, h3]; omega
 private theorem clean_reply_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
-    (hℓ : ∀ κ w, P.keyDom κ w ∨ P.msgDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
+    (hℓ : ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
     {κ : ℕ} {C : F2} {s : PadSimState} (hs : s.clean P κ C = s) (a : SubQ) :
     (padRealPort.reply (.inr (s.stepP P C a).1)).length ≤ ℓ.eval κ + 9 := by
   obtain ⟨hc, hk⟩ := clean_words_le hℓ hs
@@ -707,10 +704,9 @@ end Helpers
 
 /-! ### Strict-PPT certificates and global bounds -/
 
-/-- Uniform strict-PPT certificate for the unsanitized simulator `padSimWith P gen` (#6043, #8377;
-two parties, static corruption, pull-based backdoors; not ITM UC [Canetti2020]). Fails universal
-`Machine.IsReplyBounded` (`not_isReplyBounded_padSimWith`); use `padSimCleanCertificate` to
-compose. -/
+/-- Uniform strict-PPT certificate for the unsanitized simulator `padSimWith P gen`. Fails
+universal `Machine.IsReplyBounded` (`not_isReplyBounded_padSimWith`); use `padSimCleanCertificate`
+to compose. -/
 noncomputable def padSimCertificate (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : PPTCertificate (padSimWith P gen) (WordInterface.net smtNet)
       (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) where
@@ -733,7 +729,7 @@ noncomputable def padSimCertificate (P : PadScheme) {gen : ℕ → ProbComp (Lis
       have htriv : ∀ x y z : ℕ, x ≤ x + y + z := fun _ _ _ => by omega
       have hsub : ∀ w, optWordLen (s.auth.slot.submit (P.ctDom p.secParam) w).msg ≤
           optWordLen s.auth.slot.msg + ℓ.eval p.secParam + 1 :=
-        fun w => optWordLen_submit_le _ w _ _ fun hw => hℓ p.secParam w (.inr (.inr hw))
+        fun w => optWordLen_submit_le _ w _ _ fun hw => hℓ p.secParam w (.inr hw)
       have hs₂ : s₂.auth.secParam = s.auth.secParam ∧ s₂.ke.secParam = s.ke.secParam ∧
           s₂.ke.key = s.ke.key ∧ optWordLen s₂.auth.slot.msg ≤ optWordLen s.auth.slot.msg +
             ℓ.eval p.secParam + 1 := by
@@ -772,8 +768,7 @@ noncomputable def padSimCertificate (P : PadScheme) {gen : ℕ → ProbComp (Lis
         (encPadSimState s).length + (4 * ℓ.eval p.secParam + 6 * request.2.length + 10); omega
 /-- Universal-state `Machine.IsReplyBounded` fails for the unsanitized `padSimWith P gen` for every
 `P` and `gen`: querying `.inr (.inl (.inr .leak))` from an off-invariant state storing an
-arbitrarily long word in `auth.slot.msg` returns it verbatim (#6043, #8377; not ITM UC
-[Canetti2020]). -/
+arbitrarily long word in `auth.slot.msg` returns it verbatim. -/
 theorem not_isReplyBounded_padSimWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) :
     ¬ Machine.IsReplyBounded (padSimWith P gen) (WordInterface.net smtNet)
         (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) := by
@@ -786,7 +781,7 @@ theorem not_isReplyBounded_padSimWith (P : PadScheme) (gen : ℕ → ProbComp (L
         (((padSimWith P gen 0 ∅).handle (.inr (.inl (.inr .leak)))).run s)) := by
     simp only [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, ProbOracleComp.simulate_sample,
-      WordInterface.lowerQuery, smtIf, WordInterface.net, queryNet, step_eq_pure,
+      WordInterface.lowerQuery, smtIf, WordInterface.net, queryNet, PadSimState.step_eq_pure,
       ProbOracleComp.sample_pure, pure_bind]
     refine OracleComp.mem_supportWith_bind_iff.mpr ⟨st, OracleComp.mem_supportWith_map_iff.mpr
       ⟨_, OracleComp.mem_supportWith_map_iff.mpr ⟨_, OracleComp.mem_supportWith_map_iff.mpr ⟨[],
@@ -800,8 +795,7 @@ theorem not_isReplyBounded_padSimWith (P : PadScheme) (gen : ℕ → ProbComp (L
   simp only [WordInterface.net, Computational.outerNetPort, padRaw, WordPort.sum, authBack,
     encSum_inr, encSum_inl, List.length_cons, length_encOption_bits, optWordLen, w,
     List.length_replicate] at hlen; omega
-/-- Uniform strict-PPT certificate for the sanitized simulator `padSimCleanWith P gen` (#6043,
-#8377; two parties, static corruption, pull-based backdoors; not ITM UC [Canetti2020]). -/
+/-- Uniform strict-PPT certificate for the sanitized simulator `padSimCleanWith P gen`. -/
 noncomputable def padSimCleanCertificate (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : PPTCertificate (padSimCleanWith P gen) (WordInterface.net smtNet)
       (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) where
@@ -818,8 +812,7 @@ noncomputable def padSimCleanCertificate (P : PadScheme) {gen : ℕ → ProbComp
     exact (clean_length_le (Classical.choose_spec h.dom_length)
       (clean_after_cleanHandle hy)).trans (Nat.le_add_left _ _)
 /-- Global reply-length bound (`Machine.IsReplyBounded`) for `padSimCleanWith P gen` from every
-state (#6043, #8377; two parties, static corruption, pull-based backdoors; not ITM UC
-[Canetti2020]). -/
+state. -/
 theorem padSimCleanWith_isReplyBounded (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : Machine.IsReplyBounded (padSimCleanWith P gen) (WordInterface.net
       smtNet) (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) := by
@@ -832,8 +825,7 @@ theorem padSimCleanWith_isReplyBounded (P : PadScheme) {gen : ℕ → ProbComp (
   · exact clean_reply_length_le hℓ (clean_materialise (clean_idem P p.secParam p.corrupted s) st
       got c) a
 /-- Global polynomial encoded-state capacity bound for `padSimCleanWith P gen` under
-`padSimCleanCertificate`, matching `PPTCertificate.isPPT_comp_of_replyBounded_boundedState`
-(#6043, #8377; two parties, static corruption, pull-based backdoors; not ITM UC [Canetti2020]). -/
+`padSimCleanCertificate`, matching `PPTCertificate.isPPT_comp_of_replyBounded_boundedState`. -/
 theorem padSimCleanWith_boundedState (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : ∃ B : PPTParam 2 → ℕ, PolyBounded (fun p => (encPPTParam 2 p).length)
       B ∧ ∀ (p : PPTParam 2) (q : PadRealQ) (s : PadSimState) (y : PadRealR × PadSimState),
@@ -849,9 +841,9 @@ theorem padSimCleanWith_boundedState (P : PadScheme) {gen : ℕ → ProbComp (Li
 
 /-! ### Exact equivalence, computational UC profiles, and XOR instantiation -/
 
-/-- Exact output-law agreement between `padSimCleanWith P gen` and `padSimWith P gen` against
-`fsmt`, for every pad scheme, sampler, static corruption set, environment, `κ`, and auxiliary word
-(#6043, #8377; two parties, pull-based backdoors; not ITM UC [Canetti2020]). -/
+/-- Pointwise exact output-law agreement between `padSimCleanWith P gen` and `padSimWith P gen`
+against `fsmt`, for every pad scheme, sampler, static corruption set, environment, `κ`, and
+auxiliary word. -/
 theorem eval_exec_padSimCleanWith_eq (P : PadScheme) (gen : ℕ → ProbComp (List Bool))
     (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR)
     (κ : ℕ) (z : List Bool) :
@@ -887,43 +879,47 @@ theorem eval_exec_padSimCleanWith_eq (P : PadScheme) (gen : ℕ → ProbComp (Li
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hx
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx; exact clean_initial P κ C
 
-/-- Exact run closeness between `padProtocol` over `fke` with an arbitrary adversary `A` and `fsmt`
-with `compSim (padSimClean P) A` (#6043, #8377; two parties, static corruption, pull-based
-backdoors; not ITM UC [Canetti2020]). -/
-theorem padSimClean_close (P : PadScheme) {Q R : Type}
+/-- **Pointwise exact output-law equality for every adversary.** For every `P`, arbitrary adversary
+`A`, static corruption set `C`, environment `Z`, security parameter `κ`, and auxiliary word `z`,
+the real execution of `padProtocol P` over `fke` with `A` and the ideal execution of `fsmt` with
+`compSim (padSimClean P) A` yield the exact same `PMF Bool` distribution (zero distinguishing
+advantage, using `PadScheme.secrecy` with no efficiency or hardness assumption). -/
+theorem eval_exec_padProtocol_eq_padSimClean (P : PadScheme) {Q R : Type}
     (A : ExecAdversary 2 SmtInput (List Bool) (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
       (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R)
-    (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) Q R) :
-    Computational.Close (exec (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) A C Z)
-      (exec (fsmt P.msgDom).toProtocol (compSim (padSimClean P) A) C Z) :=
-  Game.Indistinguishable.trans (pad_close P A C Z) (Computational.Close.of_eval_eq fun κ z => by
-    rw [exec_compSim, exec_compSim]
-    exact (eval_exec_padSimCleanWith_eq P P.ctGen C (absorbAdversary C A Z) κ z).symm)
-/-- Unrestricted real-side profile for `compose (padProtocol P) (fke ..).toProtocol` (two parties,
-static corruption, pull-based backdoors; #6043, #8377; not ITM UC [Canetti2020]). -/
+    (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) Q R) (κ : ℕ) (z : List Bool) :
+    (exec (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) A C Z κ z).eval =
+      (exec (fsmt P.msgDom).toProtocol (compSim (padSimClean P) A) C Z κ z).eval :=
+  (congrArg ProbComp.eval (exec_eq_exec_dummy _ A C Z κ z)).trans
+    ((eval_exec_pad_eq P C (absorbAdversary C A Z) κ z).trans
+      ((eval_exec_padSimCleanWith_eq P P.ctGen C (absorbAdversary C A Z) κ z).symm.trans
+        (congrArg ProbComp.eval (exec_compSim _ (padSimClean P) A C Z κ z)).symm))
+/-- Real-side profile for `compose (padProtocol P) (fke ..).toProtocol` with no extra restrictions
+beyond the framework's PPT conditions. -/
 @[expose] def padSource (Q R : Type) : Computational.Profile 2 SmtInput (List Bool)
     (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R :=
   ⟨Computational.outerNetPort smtParty padRaw keParty keBack, fun _ => True, fun _ _ _ => True⟩
-/-- Unrestricted ideal-side profile for `(fsmt P.msgDom).toProtocol` (two parties, static
-corruption, pull-based backdoors; #6043, #8377; not ITM UC [Canetti2020]). -/
+/-- Ideal-side profile for `(fsmt P.msgDom).toProtocol` with no extra restrictions beyond the
+framework's PPT conditions. -/
 @[expose] def padTarget (Q R : Type) :
     Computational.Profile 2 SmtInput (List Bool) SmtBackdoor SmtStatus Q R :=
   ⟨smtNet, fun _ => True, fun _ _ _ => True⟩
-/-- **Exact computational UC emulation for the one-time-pad channel.** For every `P` with
-`P.Efficient P.ctGen`, `padProtocol P` over `fke` computationally emulates
-`(fsmt P.msgDom).toProtocol` with zero distinguishing advantage, no hardness assumption, and
-unrestricted uniform strict-PPT adversaries and testers (two parties, static corruption, pull-based
-backdoors; #6043, #8377; not equivalent to ITM UC [Canetti2020]). -/
+/-- **Uniform strict-PPT computational UC emulation for the one-time-pad channel.** For every `P`
+with `P.Efficient P.ctGen`, exports ordinary `Computational.EmulatesOn` (discharged from the
+pointwise equality `eval_exec_padProtocol_eq_padSimClean` via `Computational.Close.of_eval_eq`),
+with no profile restrictions beyond the framework's PPT conditions and no computational hardness
+assumption (relying on `PadScheme.secrecy`). Does not certify `P.keyGen` or the honest protocol;
+no equivalence to ITM UC [Canetti2020] is claimed. -/
 theorem pad_emulatesOn_exact (P : PadScheme) (h : P.Efficient P.ctGen) {Q R : Type}
     (ctl : WordPort Q R) : Computational.EmulatesOn smtParty ctl (padSource Q R) (padTarget Q R)
       (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) (fsmt P.msgDom).toProtocol := by
   intro A ha; obtain ⟨certA⟩ := ha.1; obtain ⟨B, hB, hbound⟩ := padSimCleanWith_boundedState P h
   exact ⟨compSim (padSimClean P) A, ⟨⟨certA.isPPT_comp_of_replyBounded_boundedState
       (padSimCleanCertificate P h) (padSimCleanWith_isReplyBounded P h) B hB hbound, trivial⟩,
-    fun _ _ hz => ⟨hz.1, trivial⟩, fun C Z _ => padSimClean_close P A C Z⟩⟩
+    fun _ _ hz => ⟨hz.1, trivial⟩,
+    fun C Z _ => Computational.Close.of_eval_eq (eval_exec_padProtocol_eq_padSimClean P A C Z)⟩⟩
 /-- `PadScheme.xor` satisfies `PadScheme.Efficient` with `PadScheme.xor.ctGen`
-(`BitString.sampleList`) for all `κ` (two parties, static corruption, pull-based backdoors;
-#6043, #8377; not ITM UC [Canetti2020]). -/
+(`BitString.sampleList`) for all `κ`. -/
 theorem xorPad_efficient : PadScheme.xor.Efficient PadScheme.xor.ctGen :=
   let hdom := ComputableInPolyTime.unary_eq'
     (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits))
@@ -931,14 +927,13 @@ theorem xorPad_efficient : PadScheme.xor.Efficient PadScheme.xor.ctGen :=
   let hxor : PTime (fun x : ℕ × List Bool × List Bool => List.zipWith Bool.xor x.2.1 x.2.2)
       (encPair encUnary (encPair encBits encBits)) encBits :=
     ComputableInPolyTime.bitsZipWithInput Bool.xor (by fun_prop) (by fun_prop)
-  { keyDom_poly := hdom, msgDom_poly := hdom, ctDom_poly := hdom, mask_poly := hxor
-    unmask_poly := hxor, gen_ppt := isPPTOn_sampleList, gen_dom := PadScheme.xor.ctGen_dom
-    dom_length := ⟨Polynomial.X, fun κ w hw => by rcases hw with h | h | h <;>
+  { keyDom_poly := hdom, ctDom_poly := hdom, mask_poly := hxor, unmask_poly := hxor
+    gen_ppt := isPPTOn_sampleList
+    dom_length := ⟨Polynomial.X, fun κ w hw => by rcases hw with h | h <;>
       (simp only [PadScheme.xor, decide_eq_true_eq] at h; rw [Polynomial.eval_X, h])⟩ }
-/-- **Concrete computational UC emulation for the XOR one-time-pad channel** for all `κ`, with zero
-distinguishing advantage, no hardness assumption, and unrestricted uniform strict-PPT adversaries
-and testers (two parties, static corruption, pull-based backdoors; #6043, #8377; not ITM UC
-[Canetti2020]). -/
+/-- **Concrete computational UC emulation for the XOR one-time-pad channel** for all `κ` (discharged
+from `eval_exec_padProtocol_eq_padSimClean` via `pad_emulatesOn_exact`; see module header for
+scope). -/
 theorem xorPad_emulatesOn {Q R : Type} (ctl : WordPort Q R) :
     Computational.EmulatesOn smtParty ctl (padSource Q R) (padTarget Q R)
       (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)

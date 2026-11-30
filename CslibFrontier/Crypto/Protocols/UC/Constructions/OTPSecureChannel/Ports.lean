@@ -18,7 +18,7 @@ This module defines total polynomial-time binary encodings and decoders (`WordPo
 and reply types of the one-time-pad secure channel construction (`padProtocol`, `fauth`, `fke`, and
 `fsmt`): two fixed parties (`Fin 2`), static corruption, pull-based queried backdoors, and
 word-level messages. These definitions are library infrastructure for the uniform strict-PPT
-execution model of `CslibFrontier/Crypto/Protocols/UC/Computational.lean` (#6043, #8377); no
+execution model of `CslibFrontier/Crypto/Protocols/UC/Computational.lean` (#8377, #5293); no
 equivalence to the interactive Turing machine formulation of [Canetti2020] is claimed.
 
 ## Main definitions
@@ -152,8 +152,7 @@ def KeBackdoor.equivOptionSum : KeBackdoor ≃ Option (Bool ⊕ List Bool) where
 
 /-! ### Primitive word ports -/
 
-/-- Word port for `fsmt` and `padProtocol` per-party inputs and word outputs in the uniform
-strict-PPT model (#6043, #8377; not ITM UC [Canetti2020]). -/
+/-- Word port for `fsmt` and `padProtocol` per-party inputs and word outputs. -/
 def smtIn : WordPort SmtInput (List Bool) where
   query := encOfEquiv SmtInput.equivOption (encOption encBits)
   queryDecoder := (Decoder.option Decoder.bits).map SmtInput.equivOption.symm SmtInput.equivOption
@@ -162,8 +161,7 @@ def smtIn : WordPort SmtInput (List Bool) where
   reply := encBits
   replyDecoder := Decoder.bits
 
-/-- Word port for `fauth` per-party inputs and word outputs in the uniform strict-PPT model
-(#6043, #8377; not ITM UC [Canetti2020]). -/
+/-- Word port for `fauth` per-party inputs and word outputs. -/
 def authIn : WordPort AuthInput (List Bool) where
   query := encOfEquiv AuthInput.equivOption (encOption encBits)
   queryDecoder := (Decoder.option Decoder.bits).map AuthInput.equivOption.symm AuthInput.equivOption
@@ -172,8 +170,7 @@ def authIn : WordPort AuthInput (List Bool) where
   reply := encBits
   replyDecoder := Decoder.bits
 
-/-- Word port for pull-based `fauth` backdoor queries and optional word replies in the uniform
-strict-PPT model (#6043, #8377; not ITM UC [Canetti2020]). -/
+/-- Word port for pull-based `fauth` backdoor queries and optional word replies. -/
 def authBack : WordPort AuthBackdoor (Option (List Bool)) where
   query := encOfEquiv AuthBackdoor.equivBool encBool
   queryDecoder := Decoder.bool.map AuthBackdoor.equivBool.symm AuthBackdoor.equivBool
@@ -182,8 +179,7 @@ def authBack : WordPort AuthBackdoor (Option (List Bool)) where
   reply := encOption encBits
   replyDecoder := Decoder.option Decoder.bits
 
-/-- Word port for pull-based `fsmt` backdoor queries and `SmtStatus` replies in the uniform
-strict-PPT model (#6043, #8377; not ITM UC [Canetti2020]). -/
+/-- Word port for pull-based `fsmt` backdoor queries and `SmtStatus` replies. -/
 def smtBack : WordPort SmtBackdoor SmtStatus where
   query := encOfEquiv SmtBackdoor.equivOptionBool (encOption encBool)
   queryDecoder := (Decoder.option Decoder.bool).map SmtBackdoor.equivOptionBool.symm
@@ -194,8 +190,7 @@ def smtBack : WordPort SmtBackdoor SmtStatus where
     SmtStatus.equivProd.symm SmtStatus.equivProd SmtStatus.equivProd.symm_apply_apply
     (fun _ => by simp only [encOfEquiv_apply, Equiv.apply_symm_apply])
 
-/-- Word port for `fke` per-party `Unit` polling queries and key-word outputs in the uniform
-strict-PPT model (#6043, #8377; not ITM UC [Canetti2020]). -/
+/-- Word port for `fke` per-party `Unit` polling queries and key-word outputs. -/
 def keIn : WordPort Unit (List Bool) where
   query := encUnit
   queryDecoder :=
@@ -206,8 +201,7 @@ def keIn : WordPort Unit (List Bool) where
   reply := encBits
   replyDecoder := Decoder.bits
 
-/-- Word port for pull-based `fke` backdoor queries and request-flag replies in the uniform
-strict-PPT model (#6043, #8377; not ITM UC [Canetti2020]). -/
+/-- Word port for pull-based `fke` backdoor queries and request-flag replies. -/
 def keBack : WordPort KeBackdoor (Bool × Bool) where
   query := encOfEquiv KeBackdoor.equivOptionSum (encOption (encSum encBool encBits))
   queryDecoder := (Decoder.option (Decoder.sum Decoder.bool Decoder.bits)).map
@@ -219,28 +213,24 @@ def keBack : WordPort KeBackdoor (Bool × Bool) where
 
 /-! ### Composite party and network word ports -/
 
-/-- Two-party word port for `fsmt` and `padProtocol` (static corruption, two parties, pull-based
-outputs; #6043, #8377). -/
+/-- Two-party word port for `fsmt` and `padProtocol` (static corruption, pull-based outputs). -/
 def smtParty : WordPort (Fin 2 × SmtInput) (Option (List Bool)) :=
   WordPort.party smtIn
 
-/-- Two-party word port for `fke` (static corruption, two parties, pull-based outputs; #6043,
-#8377). -/
+/-- Two-party word port for `fke` (static corruption, pull-based outputs). -/
 def keParty : WordPort (Fin 2 × Unit) (Option (List Bool)) :=
   WordPort.party keIn
 
 /-- Raw network word port of `padProtocol`: the statically routed port of its embedded `fauth`
-channel (two parties, pull-based backdoor; #6043, #8377). -/
+channel. -/
 def padRaw : WordPort PadNetQ PadNetR :=
   WordPort.sum (WordPort.party authIn) authBack
 
-/-- Statically routed network word port of `fsmt` (two parties, pull-based backdoor; #6043,
-#8377). -/
+/-- Statically routed network word port of `fsmt`. -/
 def smtNet : WordPort (RoutedNetQ 2 SmtInput SmtBackdoor) (RoutedNetR (List Bool) SmtStatus) :=
   WordPort.sum smtParty smtBack
 
-/-- Statically routed network word port of `fke` (two parties, pull-based backdoor; #6043,
-#8377). -/
+/-- Statically routed network word port of `fke`. -/
 def keNet : WordPort (RoutedNetQ 2 Unit KeBackdoor) (RoutedNetR (List Bool) (Bool × Bool)) :=
   WordPort.sum keParty keBack
 

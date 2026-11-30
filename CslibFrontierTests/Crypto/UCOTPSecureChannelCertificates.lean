@@ -15,9 +15,10 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports
 
 Concrete round-trip evaluations for every port equivalence and binary word decoder in
 `CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports`, concrete state
-sanitization checks on off-invariant `PadSimState` values, and instantiations of
-`xorPad_efficient`, `padSimCertificate`, `padSimCleanCertificate`,
-`padSimCleanWith_isReplyBounded`, `padSimCleanWith_boundedState`, and `xorPad_emulatesOn`.
+sanitization checks on off-invariant `PadSimState` values, a running deterministic boundary test
+of `padSimClean` at `κ = 1` with party `0` corrupt, and instantiations of `xorPad_efficient`,
+`padSimCertificate`, `padSimCleanCertificate`, `padSimCleanWith_isReplyBounded`,
+`padSimCleanWith_boundedState`, `eval_exec_padProtocol_eq_padSimClean`, and `xorPad_emulatesOn`.
 After this module, every hypothesis of the one-time-pad computational emulation stack is discharged
 at `PadScheme.xor` for all security parameters `κ`.
 -/
@@ -123,7 +124,62 @@ example :
         ke := { secParam := 2, external := true, key := some [false, true] } } := by
   simp only [PadSimState.clean, PadScheme.xor]; decide
 
+/-! ### Running deterministic boundary regression test (`κ = 1`, `C = {0}`) -/
+
+example :
+    let Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR := fun _ _ => do
+      let _ ← queryAdv (.inr (.inl (.inl (0, .send [true, false]))))
+      let r0 ← queryAdv (.inr (.inl (.inr .leak)))
+      let _ ← queryAdv (.inr (.inl (.inl (0, .send [true]))))
+      let r1 ← queryAdv (.inr (.inl (.inr .leak)))
+      pure (match r0, r1 with
+        | .inr (.inl (.inr none)), .inr (.inl (.inr (some [true]))) => true
+        | _, _ => false)
+    (exec (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor) {0} Z 1 []).eval =
+      PMF.pure true := by
+  intro Z
+  have hstep : ∀ (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
+      (x : (execMachine (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor) 1 {0}).State),
+      Machine.closeEval (((execMachine (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor)
+        1 {0}).handle (.inr (.inr a))).run x) =
+        PMF.pure ((Sum.inr (padIdealNet .xor 1 {0} [] a (x.1.clean .xor 1 {0}, x.2)).1 : PadRealR),
+          (padIdealNet .xor 1 {0} [] a (x.1.clean .xor 1 {0}, x.2)).2) := by
+    rintro a ⟨s, f⟩
+    change PadSimState at s; change SmtState at f
+    have hdraw : padDraws ({0} : Finset (Fin 2)) (s.clean .xor 1 {0}, f) = false := by
+      simp only [padDraws, PadSimState.needsCt, Finset.mem_singleton, not_true_eq_false,
+        decide_false, Bool.false_and]
+    change Machine.closeEval (((padIdealMachine .xor PadScheme.xor.ctGen 1 {0}).handle
+      (.inr (.inr a))).run (s.clean .xor 1 {0}, f)) = _
+    rw [padIdealMachine_handle_net]
+    simp only [hdraw, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]; rfl
+  change Machine.closeEval ((execMachine (fsmt PadScheme.xor.msgDom).toProtocol
+    (padSimClean .xor) 1 {0}).link (Z 1 [])) = PMF.pure true
+  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample,
+    Machine.closeEval_map, Z, queryAdv, Machine.runFrom_bind, Machine.runFrom_query,
+    Machine.runFrom_pure, Machine.closeEval_pure, hstep]
+  change (ProbComp.eval ((pure ({ secParam := 1 } : SmtState) : ProbComp SmtState) >>=
+    fun sP => (pure (PadSimState.initial 1 {0}) : ProbComp PadSimState) >>=
+      fun sA => pure (sA, sP))).bind _ = PMF.pure true
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  erw [PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_map]
+  refine congrArg PMF.pure ?_
+  simp only [padIdealNet, padFetchP, PadSimState.initial, PadSimState.clean, PadSimState.observe,
+    PadSimState.needsCt, PadSimState.materialise, PadSimState.stepP, PadSimState.flush,
+    PadSimState.due, authRouted, smtRouted, routedPure, routeNet, SmtState.backdoor,
+    AuthState.input, AuthState.backdoor, AuthSlot.submit, PadScheme.xor]
+  decide
+
 /-! ### Certificates, bounds, and headline emulation at `PadScheme.xor` -/
+
+example {Q R : Type}
+    (A : ExecAdversary 2 SmtInput (List Bool) (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
+      (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R)
+    (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) Q R) (κ : ℕ) (z : List Bool) :
+    (exec (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
+        A C Z κ z).eval =
+      (exec (fsmt PadScheme.xor.msgDom).toProtocol (compSim (padSimClean .xor) A) C Z κ z).eval :=
+  eval_exec_padProtocol_eq_padSimClean .xor A C Z κ z
 
 example : PadScheme.xor.Efficient PadScheme.xor.ctGen :=
   xorPad_efficient
