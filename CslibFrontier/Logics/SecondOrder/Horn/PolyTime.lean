@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Init
 public import CslibFrontier.Logics.SecondOrder.Horn
 public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.P
@@ -21,16 +22,25 @@ Every existential second-order Horn (`ESO.Horn.Sentence`) sentence over a finite
 vocabulary defines a query in polynomial time (`Cslib.Complexity.P encStructure`) over all finite
 structures, including domains of cardinality `0` and `1`.
 
+The input vocabulary and sentence are fixed (data complexity): polynomial degrees may depend on the
+sentence and vocabulary, and no combined-complexity claim is made when the sentence itself is part
+of the input.
+
 The proof combines the ordered-structure translation from `ESO.Horn.Sentence` to `FO(LFP)` and its
 polynomial-time evaluation on structures of cardinality at least `2` with the finiteness of the set
 of well-formed encodings of structures of cardinality `< 2`.
 
 ## Main results
 
-* `Cslib.Logics.SecondOrder.Horn.hornSentence_queryLanguage_mem_P`: the query language of
-  any `ESO.Horn.Sentence L` over a finite relational vocabulary `v` belongs to `P encStructure`.
-* `Cslib.Logics.SecondOrder.Horn.hornSentences_disjunction_queryLanguage_mem_P`: the query
-  language of any finite disjunction of `ESO.Horn.Sentence L` sentences belongs to `P encStructure`.
+* `Cslib.Logic.ESO.Horn.hornSentence_queryLanguage_mem_P`: the query language of any
+  `ESO.Horn.Sentence L` over a finite relational vocabulary `v` belongs to `P encStructure`.
+
+## References
+
+* [E. Grädel, *Finite Model Theory and Descriptive Complexity*][Gradel2007], Theorem 3.2.17
+  (pp. 147–148), for the polynomial-time upper bound of SO∃-Horn queries.
+* [N. Immerman, *Relational queries computable in polynomial time*][Immerman1986], Section 2, for
+  polynomial-time evaluation of ordered FO(LFP).
 -/
 
 public section
@@ -38,11 +48,12 @@ public section
 open FirstOrder Language CategoryTheory
 open Cslib.Logic Cslib.Complexity
 
-namespace Cslib.Logics.SecondOrder.Horn
+namespace Cslib.Logic.ESO.Horn
 
-/-- Every `ESO.Horn.Sentence L` over a finite relational vocabulary `v : Vocabulary L` has its
-query language (over all finite structures, including universe sizes `0` and `1`) in the native
-Turing-machine complexity class `Cslib.Complexity.P encStructure`. -/
+/-- For a fixed finite relational vocabulary `v : Vocabulary L` and a fixed sentence
+`Ψ : ESO.Horn.Sentence L` (data complexity), the query language of `Ψ` over all finite structures
+(including universe sizes `0` and `1`) belongs to the native Turing-machine complexity class
+`Cslib.Complexity.P encStructure`. -/
 theorem hornSentence_queryLanguage_mem_P {L : Language.{0, 0}} [L.IsRelational]
     (v : Vocabulary L) (Ψ : ESO.Horn.Sentence L) :
     v.queryLanguage {M : Bundled.{0} L.Structure | Ψ.Realize M} ∈ P encStructure := by
@@ -70,18 +81,13 @@ theorem hornSentence_queryLanguage_mem_P {L : Language.{0, 0}} [L.IsRelational]
       congrFun (congrArg Prod.snd hab) i
     refine Prod.ext hfst (List.ext_getElem (ha.1.1.trans hb.1.1.symm) fun idx hia hib => ?_)
     have hi : idx < v.count := ha.1.1 ▸ hia
-    have hlen_a : a.2[idx].length ≤ 1 := by
-      have h := ha.1.2 ⟨idx, hi⟩
-      rw [List.getD_eq_getElem _ _ hia] at h
+    have hlen : ∀ (c : EncodedStructure) (hc : c ∈ Ssmall) (hic : idx < c.2.length),
+        c.2[idx].length ≤ 1 := fun c hc hic => by
+      have h := hc.1.2 ⟨idx, hi⟩
+      rw [List.getD_eq_getElem _ _ hic] at h
       rw [h]
-      have : a.1 ≤ 1 := by omega
-      exact (Nat.pow_le_pow_left this _).trans (by simp)
-    have hlen_b : b.2[idx].length ≤ 1 := by
-      have h := hb.1.2 ⟨idx, hi⟩
-      rw [List.getD_eq_getElem _ _ hib] at h
-      rw [h]
-      have : b.1 ≤ 1 := by omega
-      exact (Nat.pow_le_pow_left this _).trans (by simp)
+      have hc1 : c.1 ≤ 1 := Nat.lt_succ_iff.mp hc.2.1
+      exact (Nat.pow_le_pow_left hc1 _).trans (by simp)
     have hhead : a.2[idx].head? = b.2[idx].head? := by
       have h := hsnd ⟨idx, hi⟩
       rwa [List.getD_eq_getElem _ _ hia, List.getD_eq_getElem _ _ hib] at h
@@ -92,7 +98,7 @@ theorem hornSentence_queryLanguage_mem_P {L : Language.{0, 0}} [L.IsRelational]
         cases xs with
         | nil => rfl
         | cons _ _ => simp at hl
-    rw [htoList a.2[idx] hlen_a, htoList b.2[idx] hlen_b, hhead]
+    rw [htoList a.2[idx] (hlen a ha hia), htoList b.2[idx] (hlen b hb hib), hhead]
   have hSmall : Ssmall ∈ P encStructure := hSsmall_fin.mem_P
   have hEq : v.queryLanguage {M : Bundled.{0} L.Structure | Ψ.Realize M} =
       Ssmall ∪ K.encodedLanguage v := by
@@ -108,28 +114,4 @@ theorem hornSentence_queryLanguage_mem_P {L : Language.{0, 0}} [L.IsRelational]
   rw [hEq]
   exact union_mem_P hSmall hLarge
 
-/-- Any finite disjunction of `ESO.Horn.Sentence L` sentences defines a query in
-`P encStructure`. -/
-theorem hornSentences_disjunction_queryLanguage_mem_P {L : Language.{0, 0}} [L.IsRelational]
-    (v : Vocabulary L) (Ψs : List (ESO.Horn.Sentence L)) :
-    v.queryLanguage {M : Bundled.{0} L.Structure | ∃ Ψ ∈ Ψs, Ψ.Realize M} ∈ P encStructure := by
-  induction Ψs with
-  | nil =>
-    have hEq : v.queryLanguage
-        {M : Bundled.{0} L.Structure | ∃ Ψ ∈ ([] : List (ESO.Horn.Sentence L)), Ψ.Realize M} =
-        ∅ := by
-      ext a
-      simp [Vocabulary.mem_queryLanguage]
-    rw [hEq]
-    exact Set.finite_empty.mem_P
-  | cons Ψ rest ih =>
-    have hEq : v.queryLanguage {M : Bundled.{0} L.Structure | ∃ φ ∈ Ψ :: rest, φ.Realize M} =
-        v.queryLanguage {M : Bundled.{0} L.Structure | Ψ.Realize M} ∪
-          v.queryLanguage {M : Bundled.{0} L.Structure | ∃ φ ∈ rest, φ.Realize M} := by
-      ext a
-      simp only [Vocabulary.mem_queryLanguage, Set.mem_union, Set.mem_ofPred_eq,
-        List.mem_cons, exists_eq_or_imp, and_or_left]
-    rw [hEq]
-    exact union_mem_P (hornSentence_queryLanguage_mem_P v Ψ) ih
-
-end Cslib.Logics.SecondOrder.Horn
+end Cslib.Logic.ESO.Horn

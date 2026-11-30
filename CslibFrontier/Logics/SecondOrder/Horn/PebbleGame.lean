@@ -6,10 +6,10 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Init
 public import Mathlib.ModelTheory.Syntax
 public import Mathlib.ModelTheory.Semantics
 public import Mathlib.ModelTheory.Substructures
-public import Mathlib.ModelTheory.Bundled
 public import CslibFrontier.Logics.SecondOrder.Horn
 import Mathlib.Data.Finset.Card
 
@@ -32,31 +32,37 @@ This module establishes two general semantic properties of Datalog programs:
 
 ## Main definitions
 
-* `Cslib.Logics.SecondOrder.Horn.PebbleGame.DatalogAtom`, `DatalogRule`,
-  `DatalogProgram`: syntax and Horn-SNP semantics of relational Datalog programs, together with
-  embedding `DatalogProgram.toHornSentence` into `Cslib.Logic.ESO.Horn.Sentence`.
-* `Cslib.Logics.SecondOrder.Horn.PebbleGame.InDatalog`, `CSPInDatalog`: Datalog
-  definability predicates for classes of finite structures.
-* `Cslib.Logics.SecondOrder.Horn.PebbleGame.PebbleFamily`: existential `W`-pebble
-  winning family of partial homomorphisms.
+* `Cslib.Logic.ESO.Horn.PebbleGame.DatalogAtom`, `DatalogRule`, `DatalogProgram`: syntax and
+  Horn-SNP semantics of relational Datalog programs, together with the embedding
+  `DatalogProgram.toHornSentence` into `Cslib.Logic.ESO.Horn.Sentence`.
+* `Cslib.Logic.ESO.Horn.PebbleGame.PebbleFamily`: existential `W`-pebble winning family of partial
+  homomorphisms.
 
 ## Main results
 
-* `Cslib.Logics.SecondOrder.Horn.PebbleGame.DatalogProgram.realize_toHornSentence`:
-  agreement between Datalog Horn-SNP semantics and `Cslib.Logic.ESO.Horn.Sentence.Realize`.
-* `Cslib.Logics.SecondOrder.Horn.PebbleGame.datalog_realizeSNP_of_finite_substructures`:
-  finite-substructure transfer for Datalog satisfaction.
-* `Cslib.Logics.SecondOrder.Horn.PebbleGame.datalog_realizeSNP_of_pebbleFamily`:
-  existential `W`-pebble game preservation for width-`W` Datalog programs.
+* `Cslib.Logic.ESO.Horn.PebbleGame.DatalogProgram.realize_toHornSentence`: agreement between
+  Datalog Horn-SNP semantics and `Cslib.Logic.ESO.Horn.Sentence.Realize`.
+* `Cslib.Logic.ESO.Horn.PebbleGame.datalog_realizeSNP_of_finite_substructures`: finite-substructure
+  transfer for Datalog satisfaction.
+* `Cslib.Logic.ESO.Horn.PebbleGame.datalog_realizeSNP_of_pebbleFamily`: existential `W`-pebble game
+  preservation for width-`W` Datalog programs.
+
+## References
+
+* [E. Grädel, *Finite Model Theory and Descriptive Complexity*][Gradel2007], §3.2.3 (Definition
+  3.2.12, p. 145), for the `Cslib.Logic.ESO.Horn.Sentence` target syntax.
+* [L. Libkin, *Elements of Finite Model Theory*][Libkin2004], for finite-model-theoretic Datalog
+  and pebble games (self-contained formalization; specific section and theorem locators are
+  unverified).
 -/
 
 public section
 
 universe u v w
 
-namespace Cslib.Logics.SecondOrder.Horn.PebbleGame
+namespace Cslib.Logic.ESO.Horn.PebbleGame
 
-open _root_.FirstOrder Language Structure CategoryTheory Cslib.Logic
+open _root_.FirstOrder Language Structure Cslib.Logic
 
 section DatalogSyntax
 
@@ -76,6 +82,8 @@ def DatalogAtom.Holds {k : ℕ} (a : DatalogAtom L k)
     {M : Type w} [L.Structure M] (v : Fin k → M) : Prop :=
   RelMap a.rel (v ∘ a.args)
 
+/-- A positive relational atom holds iff its relation holds on the substituted tuple. -/
+@[simp]
 theorem DatalogAtom.holds_iff {k : ℕ} (a : DatalogAtom L k)
     {M : Type w} [L.Structure M] (v : Fin k → M) :
     a.Holds v ↔ RelMap a.rel (v ∘ a.args) :=
@@ -85,6 +93,8 @@ theorem DatalogAtom.holds_iff {k : ℕ} (a : DatalogAtom L k)
 def DatalogAtom.toFormula {k : ℕ} (a : DatalogAtom L k) : L.Formula (Fin k) :=
   BoundedFormula.rel a.rel fun i => Term.var (Sum.inl (a.args i))
 
+/-- Realizing `a.toFormula` agrees with `a.Holds`. -/
+@[simp]
 theorem DatalogAtom.realize_toFormula {k : ℕ} (a : DatalogAtom L k)
     {M : Type w} [L.Structure M] (v : Fin k → M) :
     a.toFormula.Realize v ↔ a.Holds v := by
@@ -112,6 +122,9 @@ def DatalogRule.Holds {V : Type} {arity : V → ℕ}
     (∀ b ∈ C.idbBody, b.Holds R v) →
     C.head.elim False fun h => h.Holds R v
 
+/-- A Datalog rule holds under `R` iff every assignment satisfying its EDB and IDB body atoms
+satisfies its head. -/
+@[simp]
 theorem DatalogRule.holds_iff {V : Type} {arity : V → ℕ}
     (C : DatalogRule L arity) {M : Type w} [L.Structure M]
     (R : ∀ i, Set (Fin (arity i) → M)) :
@@ -139,6 +152,9 @@ def DatalogProgram.RealizeSNP (prog : DatalogProgram L)
     (M : Type w) [L.Structure M] : Prop :=
   ∃ R : ∀ i, Set (Fin (prog.arity i) → M), ∀ C ∈ prog.rules, C.Holds R
 
+/-- A Datalog program holds in `M` iff some interpretation of its IDB predicates satisfies every
+rule. -/
+@[simp]
 theorem DatalogProgram.realizeSNP_iff (prog : DatalogProgram L)
     (M : Type w) [L.Structure M] :
     prog.RealizeSNP M ↔
@@ -155,6 +171,7 @@ def DatalogProgram.toHornSentence (prog : DatalogProgram L) : ESO.Horn.Sentence 
       body := C.idbBody
       head := C.head }
 
+/-- Translating a `DatalogProgram` to an `ESO.Horn.Sentence` preserves satisfaction. -/
 theorem DatalogProgram.realize_toHornSentence (prog : DatalogProgram L)
     (M : Type w) [L.Structure M] :
     prog.toHornSentence.Realize M ↔ prog.RealizeSNP M := by
@@ -184,23 +201,12 @@ theorem DatalogProgram.realize_toHornSentence (prog : DatalogProgram L)
     obtain ⟨C, hC, rfl⟩ := List.mem_map.1 hC'
     exact hR C hC v ((hfold C.edbBody v).1 hg) hid
 
-/-- A class `𝒞` of finite nonempty structures is accepted by a Datalog program (standard
-acceptance convention `M ∈ 𝒞 ↔ ¬prog.RealizeSNP M`). -/
-def InDatalog (𝒞 : Set (Bundled.{w} L.Structure)) : Prop :=
-  ∃ prog : DatalogProgram L, ∀ (M : Bundled.{w} L.Structure) [Finite M] [Nonempty M],
-    M ∈ 𝒞 ↔ ¬prog.RealizeSNP M
-
-/-- A class `𝒞` of finite nonempty structures has its complement accepted by a Datalog program
-(`M ∈ 𝒞 ↔ prog.RealizeSNP M`). -/
-def CSPInDatalog (𝒞 : Set (Bundled.{w} L.Structure)) : Prop :=
-  ∃ prog : DatalogProgram L, ∀ (M : Bundled.{w} L.Structure) [Finite M] [Nonempty M],
-    M ∈ 𝒞 ↔ prog.RealizeSNP M
-
 /-- Maximum rule width over all rules of a Datalog program. -/
 @[expose]
 def DatalogProgram.maxWidth (prog : DatalogProgram L) : ℕ :=
   prog.rules.foldr (fun C acc => max C.width acc) 0
 
+/-- Every rule of a Datalog program has width at most `prog.maxWidth`. -/
 theorem DatalogProgram.width_le_maxWidth (prog : DatalogProgram L) {C} (hC : C ∈ prog.rules) :
     C.width ≤ prog.maxWidth := by
   have aux : ∀ rs : List (DatalogRule L prog.arity), C ∈ rs →
@@ -262,9 +268,8 @@ private theorem datalogStage_sub_of_holds (prog : DatalogProgram L) (M : Type w)
 /-- If every finite nonempty substructure of `B` satisfies `prog.RealizeSNP`, then `B` itself
 satisfies `prog.RealizeSNP`. -/
 theorem datalog_realizeSNP_of_finite_substructures [L.IsRelational]
-    (prog : DatalogProgram L) (B : Type 0) [L.Structure B] [Nonempty B]
-    (hFin : ∀ (M : Bundled.{0} L.Structure) [Finite M] [Nonempty M],
-      Nonempty (M →[L] @Bundled.of L.Structure B ‹_›) → prog.RealizeSNP M) :
+    (prog : DatalogProgram L) (B : Type w) [L.Structure B] [Nonempty B]
+    (hFin : ∀ (S : L.Substructure B) [Finite S] [Nonempty S], prog.RealizeSNP S) :
     prog.RealizeSNP B := by
   let R : ∀ i : prog.Var, Set (Fin (prog.arity i) → B) :=
     fun i => ⋃ t : ℕ, datalogStage prog B t i
@@ -308,6 +313,35 @@ theorem datalog_realizeSNP_of_finite_substructures [L.IsRelational]
             fun e he => (DatalogAtom.holds_iff e _).2 ((DatalogAtom.holds_iff e v'').1 (he'' e he)),
             fun b'' hb'' => ihk (hi'' b'' hb''), ?_⟩
           ext r; rfl
+    have hfinList : ∀ {t k : ℕ} {v' : Fin k → B}
+        (hStep : ∀ (i : prog.Var) (x : Fin (prog.arity i) → B),
+          x ∈ datalogStage prog B t i →
+          ∃ (S : Finset B) (hSx : ∀ j, x j ∈ S),
+            (fun j => (⟨x j, hSx j⟩ : relSub (L := L) (S : Set B))) ∈
+              datalogStage prog (relSub (L := L) (S : Set B)) t i)
+        (bs : List (ESO.Horn.Atom prog.arity (Fin k))),
+        (∀ b ∈ bs, b.Holds (datalogStage prog B t) v') →
+        ∃ (S : Finset B) (hSv : ∀ j : Fin k, v' j ∈ S),
+          ∀ b ∈ bs, b.Holds (datalogStage prog (relSub (L := L) (S : Set B)) t)
+            (fun j => ⟨v' j, hSv j⟩) := by
+      intro t k v' hStep bs
+      induction bs with
+      | nil =>
+        intro _; classical
+        exact ⟨Finset.univ.image v', fun j => Finset.mem_image_of_mem v' (Finset.mem_univ j),
+          fun _ h => (List.not_mem_nil h).elim⟩
+      | cons b bs ihbs =>
+        intro hall
+        obtain ⟨S₁, _, hS₁d⟩ := hStep b.rel (v' ∘ b.args) (hall b (List.mem_cons_self ..))
+        obtain ⟨S₂, hS₂v, hS₂d⟩ := ihbs fun b' hb' => hall b' (List.mem_cons_of_mem _ hb')
+        classical
+        let S := S₁ ∪ S₂
+        refine ⟨S, fun j => Finset.mem_union_right S₁ (hS₂v j), fun b' hb' => ?_⟩
+        rcases List.mem_cons.1 hb' with rfl | hb'
+        · have hl := hLift (Finset.subset_union_left (s₁ := S₁) (s₂ := S₂)) hS₁d
+          simpa [ESO.Horn.Atom.Holds, S, Function.comp_def] using hl
+        · have hl := hLift (Finset.subset_union_right (s₁ := S₁) (s₂ := S₂)) (hS₂d b' hb')
+          simpa [ESO.Horn.Atom.Holds, S, Function.comp_def] using hl
     have hfinDer : ∀ (t : ℕ) (i : prog.Var) (x : Fin (prog.arity i) → B),
         x ∈ datalogStage prog B t i →
         ∃ (S : Finset B) (hSx : ∀ j, x j ∈ S),
@@ -321,69 +355,28 @@ theorem datalog_realizeSNP_of_finite_substructures [L.IsRelational]
         rcases hx with hxPrev | ⟨C', hC', a, hhead', rfl, v', hed', hid', rfl⟩
         · obtain ⟨S, hSx, hDer⟩ := ih i x hxPrev
           exact ⟨S, hSx, Or.inl hDer⟩
-        · have hsubList : ∀ bs : List (ESO.Horn.Atom prog.arity (Fin C'.width)),
-              (∀ b ∈ bs, b.Holds (datalogStage prog B t) v') →
-              ∃ (S : Finset B) (hSv : ∀ j : Fin C'.width, v' j ∈ S),
-                ∀ b ∈ bs, b.Holds (datalogStage prog (relSub (L := L) (S : Set B)) t)
-                  (fun j => ⟨v' j, hSv j⟩) := by
-            intro bs
-            induction bs with
-            | nil =>
-              intro _; classical
-              exact ⟨Finset.univ.image v', fun j => Finset.mem_image_of_mem v' (Finset.mem_univ j),
-                fun _ h => (List.not_mem_nil h).elim⟩
-            | cons b bs ihbs =>
-              intro hall
-              obtain ⟨S₁, _, hS₁d⟩ := ih b.rel (v' ∘ b.args) (hall b (List.mem_cons_self ..))
-              obtain ⟨S₂, hS₂v, hS₂d⟩ := ihbs fun b' hb' => hall b' (List.mem_cons_of_mem _ hb')
-              classical
-              let S := S₁ ∪ S₂
-              refine ⟨S, fun j => Finset.mem_union_right S₁ (hS₂v j), fun b' hb' => ?_⟩
-              rcases List.mem_cons.1 hb' with rfl | hb'
-              · have hl := hLift (Finset.subset_union_left (s₁ := S₁) (s₂ := S₂)) hS₁d
-                simpa [ESO.Horn.Atom.Holds, S, Function.comp_def] using hl
-              · have hl := hLift (Finset.subset_union_right (s₁ := S₁) (s₂ := S₂)) (hS₂d b' hb')
-                simpa [ESO.Horn.Atom.Holds, S, Function.comp_def] using hl
-          obtain ⟨S, hSv, hSd⟩ := hsubList C'.idbBody hid'
+        · obtain ⟨S, hSv, hSd⟩ := hfinList ih C'.idbBody hid'
           refine ⟨S, fun j => hSv (a.args j),
             Or.inr ⟨C', hC', a, hhead', rfl, fun j => ⟨v' j, hSv j⟩,
               fun e he =>
                 (DatalogAtom.holds_iff e _).2 ((DatalogAtom.holds_iff e v').1 (hed' e he)),
               hSd, ?_⟩⟩
           ext j; rfl
-    have hgoalFin : ∀ bs : List (ESO.Horn.Atom prog.arity (Fin C.width)),
-        (∀ b ∈ bs, b.Holds (datalogStage prog B T) v) →
-        ∃ (S : Finset B), S.Nonempty ∧ ∃ (hSv : ∀ j : Fin C.width, v j ∈ S),
-          ∀ b ∈ bs, b.Holds (datalogStage prog (relSub (L := L) (S : Set B)) T)
-            (fun j => ⟨v j, hSv j⟩) := by
-      intro bs
-      induction bs with
-      | nil =>
-        intro _; classical
-        obtain ⟨b₀⟩ := ‹Nonempty B›
-        let S : Finset B := insert b₀ (Finset.univ.image v)
-        exact ⟨S, ⟨b₀, Finset.mem_insert_self _ _⟩,
-          fun j => Finset.mem_insert_of_mem (Finset.mem_image_of_mem v (Finset.mem_univ j)),
-          fun _ h => (List.not_mem_nil h).elim⟩
-      | cons b bs ihbs =>
-        intro hall
-        obtain ⟨S₁, _, hS₁d⟩ := hfinDer T b.rel (v ∘ b.args) (hall b (List.mem_cons_self ..))
-        obtain ⟨S₂, hS₂ne, hS₂v, hS₂d⟩ := ihbs fun b' hb' => hall b' (List.mem_cons_of_mem _ hb')
-        classical
-        let S := S₁ ∪ S₂
-        refine ⟨S, hS₂ne.mono Finset.subset_union_right,
-          fun j => Finset.mem_union_right S₁ (hS₂v j), fun b' hb' => ?_⟩
-        rcases List.mem_cons.1 hb' with rfl | hb'
-        · have hl := hLift (Finset.subset_union_left (s₁ := S₁) (s₂ := S₂)) hS₁d
-          simpa [ESO.Horn.Atom.Holds, S, Function.comp_def] using hl
-        · have hl := hLift (Finset.subset_union_right (s₁ := S₁) (s₂ := S₂)) (hS₂d b' hb')
-          simpa [ESO.Horn.Atom.Holds, S, Function.comp_def] using hl
-    obtain ⟨S, hSne, hSv, hSd⟩ := hgoalFin C.idbBody hT
-    have hNeSub : Nonempty (relSub (L := L) (S : Set B)) := hSne.to_subtype
-    have hFinSub : Finite (relSub (L := L) (S : Set B)) := S.finite_toSet.to_subtype
+    classical
+    obtain ⟨S₀, hS₀v, hS₀d⟩ := hfinList (hfinDer T) C.idbBody hT
+    obtain ⟨b₀⟩ := ‹Nonempty B›
+    let S : Finset B := insert b₀ S₀
+    have hSub : S₀ ⊆ S := Finset.subset_insert b₀ S₀
+    have hSne : S.Nonempty := ⟨b₀, Finset.mem_insert_self b₀ S₀⟩
+    have hSv : ∀ j : Fin C.width, v j ∈ S := fun j => hSub (hS₀v j)
+    have hSd : ∀ b ∈ C.idbBody,
+        b.Holds (datalogStage prog (relSub (L := L) (S : Set B)) T)
+          (fun j => ⟨v j, hSv j⟩) := fun b hb => by
+      simpa [ESO.Horn.Atom.Holds, Function.comp_def] using hLift hSub (hS₀d b hb)
+    have : Nonempty (relSub (L := L) (S : Set B)) := hSne.to_subtype
+    have : Finite (relSub (L := L) (S : Set B)) := S.finite_toSet.to_subtype
     have hRealS : prog.RealizeSNP (relSub (L := L) (S : Set B)) :=
-      @hFin (Bundled.of (relSub (L := L) (S : Set B))) hFinSub hNeSub
-        ⟨(relSub (L := L) (S : Set B)).subtype.toHom⟩
+      hFin (relSub (L := L) (S : Set B))
     obtain ⟨RS, hRS⟩ := (DatalogProgram.realizeSNP_iff prog _).1 hRealS
     have hCfail := (DatalogRule.holds_iff C RS).1 (hRS C hC)
       (fun j => ⟨v j, hSv j⟩)
@@ -462,41 +455,36 @@ theorem datalog_realizeSNP_of_pebbleFamily {W : ℕ} {M B : Type*} [L.Structure 
       _ = C.width := Fintype.card_fin C.width
       _ ≤ prog.maxWidth := prog.width_le_maxWidth hC
       _ ≤ W := hW
+  have hHeadB : ∀ {S' : Finset M} {h' : M → B},
+      H.mem S' h' → (∀ j : Fin C.width, v j ∈ S') →
+      C.head.elim False fun h => h.Holds RB (h' ∘ v) := fun {S' h'} h'Mem hSub => by
+    have hedB : ∀ e ∈ C.edbBody, e.Holds (h' ∘ v) := fun e he => by
+      have hrel := H.isPartialHom h'Mem e.rel (v ∘ e.args) (fun j => hSub (e.args j))
+        ((DatalogAtom.holds_iff e v).1 (hed e he))
+      exact (DatalogAtom.holds_iff e (h' ∘ v)).2 (by simpa [Function.comp_assoc] using hrel)
+    have hidB : ∀ b ∈ C.idbBody, b.Holds RB (h' ∘ v) := fun b hb => by
+      have hbM := hid b hb S' h' h'Mem (fun j => hSub (b.args j))
+      simpa [ESO.Horn.Atom.Holds, Function.comp_assoc] using hbM
+    exact (DatalogRule.holds_iff C RB).1 (hRB C hC) (h' ∘ v) hedB hidB
   cases hhead : C.head with
   | none =>
     simp only [Option.elim_none]
     obtain ⟨h₀, h₀Mem⟩ := H.empty_mem
     obtain ⟨h', _, h'Mem⟩ := H.forth_finset h₀Mem (by simpa using hTcard)
-    have hTsub : ∀ j : Fin C.width, v j ∈ (∅ ∪ T) := fun j =>
+    have hfail := hHeadB h'Mem fun j =>
       Finset.mem_union_right ∅ (Finset.mem_image_of_mem v (Finset.mem_univ j))
-    have hedB : ∀ a ∈ C.edbBody, a.Holds (h' ∘ v) := fun a ha => by
-      have hrel := H.isPartialHom h'Mem a.rel (v ∘ a.args) (fun j => hTsub (a.args j))
-        ((DatalogAtom.holds_iff a v).1 (hed a ha))
-      exact (DatalogAtom.holds_iff a (h' ∘ v)).2 (by simpa [Function.comp_assoc] using hrel)
-    have hidB : ∀ b ∈ C.idbBody, b.Holds RB (h' ∘ v) := fun b hb => by
-      have hbM := hid b hb (∅ ∪ T) h' h'Mem (fun j => hTsub (b.args j))
-      simpa [ESO.Horn.Atom.Holds, Function.comp_assoc] using hbM
-    have hfail := (DatalogRule.holds_iff C RB).1 (hRB C hC) (h' ∘ v) hedB hidB
-    rw [hhead] at hfail
-    exact hfail
+    rwa [hhead] at hfail
   | some a =>
     simp only [Option.elim_some, ESO.Horn.Atom.Holds, RM, Set.mem_ofPred_eq]
     intro S h hS haSub
     let S₀ : Finset M := S ∩ T
-    have hS₀ : H.mem S₀ h := H.down hS Finset.inter_subset_left
     have hUnion : S₀ ∪ T = T := Finset.union_eq_right.2 Finset.inter_subset_right
-    obtain ⟨h', h'Eq, h'Mem⟩ := H.forth_finset hS₀ (by rw [hUnion]; exact hTcard)
+    obtain ⟨h', h'Eq, h'Mem⟩ :=
+      H.forth_finset (H.down hS Finset.inter_subset_left) (by rw [hUnion]; exact hTcard)
     rw [hUnion] at h'Mem
     have hTsub : ∀ j : Fin C.width, v j ∈ T := fun j =>
       Finset.mem_image_of_mem v (Finset.mem_univ j)
-    have hedB : ∀ e ∈ C.edbBody, e.Holds (h' ∘ v) := fun e he => by
-      have hrel := H.isPartialHom h'Mem e.rel (v ∘ e.args) (fun j => hTsub (e.args j))
-        ((DatalogAtom.holds_iff e v).1 (hed e he))
-      exact (DatalogAtom.holds_iff e (h' ∘ v)).2 (by simpa [Function.comp_assoc] using hrel)
-    have hidB : ∀ b ∈ C.idbBody, b.Holds RB (h' ∘ v) := fun b hb => by
-      have hbM := hid b hb T h' h'Mem (fun j => hTsub (b.args j))
-      simpa [ESO.Horn.Atom.Holds, Function.comp_assoc] using hbM
-    have hres := (DatalogRule.holds_iff C RB).1 (hRB C hC) (h' ∘ v) hedB hidB
+    have hres := hHeadB h'Mem hTsub
     rw [hhead] at hres
     simp only [Option.elim_some, ESO.Horn.Atom.Holds] at hres
     have hEqComp : h ∘ (v ∘ a.args) = (h' ∘ v) ∘ a.args := by
@@ -506,4 +494,4 @@ theorem datalog_realizeSNP_of_pebbleFamily {W : ℕ} {M B : Type*} [L.Structure 
 
 end PebblePreservation
 
-end Cslib.Logics.SecondOrder.Horn.PebbleGame
+end Cslib.Logic.ESO.Horn.PebbleGame

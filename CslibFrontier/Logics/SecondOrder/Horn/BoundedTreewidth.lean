@@ -6,12 +6,14 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Init
 public import Mathlib.ModelTheory.Syntax
 public import Mathlib.ModelTheory.Semantics
-public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.CategoryTheory.ConcreteCategory.Bundled
+public import CslibFrontier.Logics.FirstOrder.Locality.Gaifman
 public import CslibFrontier.Logics.SecondOrder.Horn
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Rooted
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Rooted
 
 /-!
 # Canonical `(k + 1)`-Consistency Datalog for Oligomorphic Structures
@@ -21,55 +23,64 @@ treewidth bound `k : ℕ`, the canonical `(k + 1)`-consistency Datalog program
 `canonicalDatalog C holig k` is a quantifier-free positive-guarded `ESO.Horn.Sentence L` whose
 predicates index finite sets of `Aut(C)`-orbits of tuples of length at most `k + 1`.
 
-## Main definitions and results
+## Main definitions
 
-* `Cslib.Logics.SecondOrder.Horn.gaifmanGraph`: the Gaifman graph of a relational structure.
-* `Cslib.Logics.SecondOrder.Horn.structTreewidth`: the treewidth of a relational structure
-  (the treewidth of its Gaifman graph).
-* `Cslib.Logics.SecondOrder.Horn.sameOrbitSetoid` and
-  `Cslib.Logics.SecondOrder.Horn.IsOligomorphic`: automorphism-orbit equivalence on
-  `n`-tuples and oligomorphicity.
-* `Cslib.Logics.SecondOrder.Horn.CSP`: the finite-domain constraint satisfaction problem
-  parametrized by a template structure `C`.
-* `Cslib.Logics.SecondOrder.Horn.canonicalDatalog`: the canonical `(k + 1)`-consistency
-  Datalog program as a quantifier-free `ESO.Horn.Sentence L`.
-* `Cslib.Logics.SecondOrder.Horn.canonicalDatalog_isQF`: every guard is quantifier-free.
-* `Cslib.Logics.SecondOrder.Horn.canonicalDatalog_of_hom`: inverse homomorphism
-  preservation.
-* `Cslib.Logics.SecondOrder.Horn.canonicalDatalog_sound`: soundness on all structures
-  homomorphic to `C`.
-* `Cslib.Logics.SecondOrder.Horn.canonicalDatalog_complete_of_treewidth_le`: completeness
+* `Cslib.Logic.ESO.Horn.structTreewidth`: the treewidth of a relational structure (the treewidth
+  of its Gaifman graph `Cslib.Logic.FO.Locality.gaifmanGraph`, truncating to `0` on infinite
+  structures).
+* `Cslib.Logic.ESO.Horn.sameOrbitSetoid` and `Cslib.Logic.ESO.Horn.IsOligomorphic`:
+  automorphism-orbit equivalence on `n`-tuples and oligomorphicity.
+* `Cslib.Logic.ESO.Horn.CSP`: the constraint satisfaction problem parametrized by a template
+  structure `C`.
+* `Cslib.Logic.ESO.Horn.canonicalDatalog`: the canonical `(k + 1)`-consistency Datalog program as
+  a quantifier-free `ESO.Horn.Sentence L`.
+
+## Main results
+
+* `Cslib.Logic.ESO.Horn.canonicalDatalog_isQF`: every guard is quantifier-free.
+* `Cslib.Logic.ESO.Horn.canonicalDatalog_of_hom`: inverse homomorphism preservation.
+* `Cslib.Logic.ESO.Horn.canonicalDatalog_sound`: soundness on all structures homomorphic to `C`.
+* `Cslib.Logic.ESO.Horn.canonicalDatalog_complete_of_treewidth_le`: completeness on finite
+  structures of treewidth at most `k`.
+* `Cslib.Logic.ESO.Horn.canonicalDatalog_iff_of_homEquiv_treewidth_le`: exact characterization of
+  `CSP L C` on finite structures homomorphically equivalent to a finite structure of treewidth at
+  most `k`.
+* `Cslib.Logic.ESO.Horn.canonicalDatalog_iff_of_treewidth_le`: exact characterization of `CSP L C`
   on finite structures of treewidth at most `k`.
-* `Cslib.Logics.SecondOrder.Horn.canonicalDatalog_iff_of_homEquiv_treewidth_le`: exact
-  characterization of `CSP L C` on finite structures homomorphically equivalent to a finite
-  structure of treewidth at most `k`.
+
+## References
+
+* [L. Libkin, *Elements of Finite Model Theory*][Libkin2004], §4.1 (Definition 4.1), for the
+  Gaifman graph (`Cslib.Logic.FO.Locality.gaifmanGraph`).
+* [N. Robertson and P. D. Seymour, *Graph Minors. II. Algorithmic Aspects of
+  Tree-Width*][RobertsonSeymour1986] and [M. Cygan et al., *Parameterized Algorithms*, Section
+  7.2][CyganEtAl2015], for tree decompositions and treewidth.
+* [E. Grädel, *Finite Model Theory and Descriptive Complexity*][Gradel2007], §3.2.3, for the
+  quantifier-free `Cslib.Logic.ESO.Horn.Sentence` target representation.
+* The canonical `(k + 1)`-consistency Datalog completeness argument for oligomorphic templates via
+  rooted tree decompositions is a self-contained formalization (specific primary-paper theorem
+  locators are not cited here).
 -/
 
 public section
 
+universe u v
+
 open FirstOrder Language Structure CategoryTheory
 open Cslib.Logic
 
-namespace Cslib.Logics.SecondOrder.Horn
+namespace Cslib.Logic.ESO.Horn
 
-/-- The Gaifman graph of a relational `L`-structure `M`: two distinct elements are adjacent if they
-co-occur in some tuple of some relation of `M`. -/
+/-- The treewidth of a relational structure `M` is the treewidth of its Gaifman graph
+(`Cslib.Logic.FO.Locality.gaifmanGraph`). Matching `SimpleGraph.treewidth`, this gives the
+textbook treewidth on finite structures and truncates to `0` on infinite structures. -/
 @[expose]
-def gaifmanGraph {L : Language.{0, 0}} (M : Type*) [L.Structure M] : SimpleGraph M where
-  Adj u v :=
-    u ≠ v ∧ ∃ (k : ℕ) (r : L.Relations k) (x : Fin k → M),
-      RelMap r x ∧ (∃ i, x i = u) ∧ (∃ j, x j = v)
-  symm := ⟨fun _ _ ⟨hne, k, r, x, hrx, hu, hv⟩ => ⟨hne.symm, k, r, x, hrx, hv, hu⟩⟩
-  loopless := ⟨fun _ h => h.1 rfl⟩
-
-/-- The treewidth of a relational structure `M` is the treewidth of its Gaifman graph. -/
-@[expose]
-noncomputable def structTreewidth {L : Language.{0, 0}} (M : Type*) [L.Structure M] : ℕ :=
-  (gaifmanGraph (L := L) M).treewidth
+noncomputable def structTreewidth {L : Language.{u, v}} (M : Type*) [L.Structure M] : ℕ :=
+  (FO.Locality.gaifmanGraph L M).treewidth
 
 /-- The equivalence relation of lying in the same `Aut(M)`-orbit on `n`-tuples `Fin n → M`. -/
 @[expose]
-def sameOrbitSetoid (L : Language.{0, 0}) (M : Type*) [L.Structure M] (n : ℕ) :
+def sameOrbitSetoid (L : Language.{u, v}) (M : Type*) [L.Structure M] (n : ℕ) :
     Setoid (Fin n → M) where
   r a b := ∃ g : M ≃[L] M, g ∘ a = b
   iseqv :=
@@ -84,20 +95,20 @@ def sameOrbitSetoid (L : Language.{0, 0}) (M : Type*) [L.Structure M] (n : ℕ) 
 /-- An `L`-structure `M` is oligomorphic if `Aut(M)` has finitely many orbits on `M^n` for every
 `n : ℕ`. -/
 @[expose]
-def IsOligomorphic (L : Language.{0, 0}) (M : Type*) [L.Structure M] : Prop :=
+def IsOligomorphic (L : Language.{u, v}) (M : Type*) [L.Structure M] : Prop :=
   ∀ n : ℕ, Finite (Quotient (sameOrbitSetoid L M n))
 
 /-- The constraint satisfaction problem `CSP L C`: the class of all finite `L`-structures admitting
 an `L`-homomorphism to `C`. -/
 @[expose]
-def CSP (L : Language.{0, 0}) (C : Type) [L.Structure C] : Set (Bundled.{0} L.Structure) :=
+def CSP (L : Language.{u, v}) (C : Type) [L.Structure C] : Set (Bundled.{0} L.Structure) :=
   { A | Finite A ∧ Nonempty (A →[L] C) }
 
 section CanonicalDatalog
 
-variable {L : Language.{0, 0}} [L.IsRelational] [Finite (Σ n, L.Relations n)]
+variable {L : Language.{u, v}} [L.IsRelational] [Finite (Σ n, L.Relations n)]
 
-private abbrev OrbitSpace (L : Language.{0, 0}) (C : Type) [L.Structure C] (m : ℕ) : Type :=
+private abbrev OrbitSpace (L : Language.{u, v}) (C : Type) [L.Structure C] (m : ℕ) : Type :=
   Quotient (sameOrbitSetoid L C m)
 
 private def orbitComp {C : Type} [L.Structure C] {m₁ m₂ : ℕ} (f : Fin m₁ → Fin m₂) :
@@ -123,10 +134,10 @@ private def orbitRel {C : Type} [L.Structure C] {m n : ℕ} (r : L.Relations n)
     change RelMap r (c₁ ∘ π) ↔ RelMap r (g ∘ (c₁ ∘ π))
     exact (g.map_rel r (c₁ ∘ π)).symm
 
-private abbrev DatalogVar (L : Language.{0, 0}) (C : Type) [L.Structure C] (k : ℕ) : Type :=
+private abbrev DatalogVar (L : Language.{u, v}) (C : Type) [L.Structure C] (k : ℕ) : Type :=
   Σ m : Fin (k + 2), Finset (OrbitSpace L C m.val)
 
-private abbrev datalogArity (L : Language.{0, 0}) (C : Type) [L.Structure C] (k : ℕ) :
+private abbrev datalogArity (L : Language.{u, v}) (C : Type) [L.Structure C] (k : ℕ) :
     DatalogVar L C k → ℕ :=
   fun p => p.1.val
 
@@ -142,28 +153,28 @@ private def datalogAtomId (C : Type) [L.Structure C] (k : ℕ)
 
 private noncomputable def initUnivClauses (C : Type) [L.Structure C]
     (holig : IsOligomorphic L C) (k : ℕ) :
-    List (ESO.Horn.Clause L (datalogArity L C k)) := by
-  let _ := orbitFintype C holig
-  exact (Finset.univ : Finset (Fin (k + 2))).toList.map fun m =>
+    List (ESO.Horn.Clause L (datalogArity L C k)) :=
+  letI := orbitFintype C holig
+  (Finset.univ : Finset (Fin (k + 2))).toList.map fun m =>
     ⟨m.val, ⊤, [], some (datalogAtomId C k m Finset.univ)⟩
 
 private noncomputable def initEqClauses (C : Type) [L.Structure C]
     (holig : IsOligomorphic L C) (k : ℕ) :
-    List (ESO.Horn.Clause L (datalogArity L C k)) := by
-  let _ := Classical.propDecidable
-  let _ := orbitFintype C holig
-  exact ((Finset.univ : Finset (Fin (k + 2))).toList).flatMap fun m =>
+    List (ESO.Horn.Clause L (datalogArity L C k)) :=
+  letI := Classical.propDecidable
+  letI := orbitFintype C holig
+  ((Finset.univ : Finset (Fin (k + 2))).toList).flatMap fun m =>
     ((Finset.univ : Finset (Fin m.val × Fin m.val)).toList).map fun ij =>
       ⟨m.val, (Term.var ij.1).equal (Term.var ij.2), [],
         some (datalogAtomId C k m (Finset.univ.filter (orbitEq ij.1 ij.2)))⟩
 
 private noncomputable def initRelClauses (C : Type) [L.Structure C]
     (holig : IsOligomorphic L C) (k : ℕ) :
-    List (ESO.Horn.Clause L (datalogArity L C k)) := by
-  let _ := Classical.propDecidable
-  let _ := orbitFintype C holig
-  let _ : Fintype (Σ n, L.Relations n) := Fintype.ofFinite _
-  exact ((Finset.univ : Finset (Fin (k + 2))).toList).flatMap fun m =>
+    List (ESO.Horn.Clause L (datalogArity L C k)) :=
+  letI := Classical.propDecidable
+  letI := orbitFintype C holig
+  letI : Fintype (Σ n, L.Relations n) := Fintype.ofFinite _
+  ((Finset.univ : Finset (Fin (k + 2))).toList).flatMap fun m =>
     ((Finset.univ : Finset (Σ n, L.Relations n)).toList).flatMap fun r =>
       ((Finset.univ : Finset (Fin r.1 → Fin m.val)).toList).map fun π =>
         ⟨m.val, Relations.formula r.2 (Term.var ∘ π), [],
@@ -171,10 +182,10 @@ private noncomputable def initRelClauses (C : Type) [L.Structure C]
 
 private noncomputable def meetClauses (C : Type) [L.Structure C]
     (holig : IsOligomorphic L C) (k : ℕ) :
-    List (ESO.Horn.Clause L (datalogArity L C k)) := by
-  let _ := Classical.propDecidable
-  let _ := orbitFintype C holig
-  exact ((Finset.univ : Finset (Fin (k + 2))).toList).flatMap fun m =>
+    List (ESO.Horn.Clause L (datalogArity L C k)) :=
+  letI := Classical.propDecidable
+  letI := orbitFintype C holig
+  ((Finset.univ : Finset (Fin (k + 2))).toList).flatMap fun m =>
     ((Finset.univ : Finset (Finset (OrbitSpace L C m.val) ×
         Finset (OrbitSpace L C m.val))).toList).map fun p =>
       ⟨m.val, ⊤, [datalogAtomId C k m p.1, datalogAtomId C k m p.2],
@@ -182,10 +193,10 @@ private noncomputable def meetClauses (C : Type) [L.Structure C]
 
 private noncomputable def pullClauses (C : Type) [L.Structure C]
     (holig : IsOligomorphic L C) (k : ℕ) :
-    List (ESO.Horn.Clause L (datalogArity L C k)) := by
-  let _ := Classical.propDecidable
-  let _ := orbitFintype C holig
-  exact ((Finset.univ : Finset (Fin (k + 2) × Fin (k + 2))).toList).flatMap fun mm =>
+    List (ESO.Horn.Clause L (datalogArity L C k)) :=
+  letI := Classical.propDecidable
+  letI := orbitFintype C holig
+  ((Finset.univ : Finset (Fin (k + 2) × Fin (k + 2))).toList).flatMap fun mm =>
     ((Finset.univ : Finset ((Fin mm.1.val → Fin mm.2.val) ×
         Finset (OrbitSpace L C mm.1.val))).toList).map fun p =>
       ⟨mm.2.val, ⊤, [⟨⟨mm.1, p.2⟩, p.1⟩],
@@ -193,10 +204,10 @@ private noncomputable def pullClauses (C : Type) [L.Structure C]
 
 private noncomputable def pushClauses (C : Type) [L.Structure C]
     (holig : IsOligomorphic L C) (k : ℕ) :
-    List (ESO.Horn.Clause L (datalogArity L C k)) := by
-  let _ := Classical.propDecidable
-  let _ := orbitFintype C holig
-  exact ((Finset.univ : Finset (Fin (k + 2) × Fin (k + 2))).toList).flatMap fun mm =>
+    List (ESO.Horn.Clause L (datalogArity L C k)) :=
+  letI := Classical.propDecidable
+  letI := orbitFintype C holig
+  ((Finset.univ : Finset (Fin (k + 2) × Fin (k + 2))).toList).flatMap fun mm =>
     ((Finset.univ : Finset ((Fin mm.1.val → Fin mm.2.val) ×
         Finset (OrbitSpace L C mm.2.val))).toList).map fun p =>
       ⟨mm.2.val, ⊤, [datalogAtomId C k mm.2 p.2],
@@ -705,12 +716,12 @@ theorem canonicalDatalog_complete_of_treewidth_le (C : Type) [L.Structure C]
     rfl
   refine ⟨{ toFun := hFun, map_fun' := fun fn => isEmptyElim fn, map_rel' := fun {n} r x hx => ?_ }⟩
   let K : Finset A := Finset.univ.image x
-  have hKclique : (gaifmanGraph (L := L) A).IsClique (K : Set A) := by
+  have hKclique : (FO.Locality.gaifmanGraph L A).IsClique (K : Set A) := by
     intro u hu v hv huv
     rw [Finset.mem_coe, Finset.mem_image] at hu hv
     obtain ⟨t₁, _, rfl⟩ := hu
     obtain ⟨t₂, _, rfl⟩ := hv
-    exact ⟨huv, n, r, x, hx, ⟨t₁, rfl⟩, ⟨t₂, rfl⟩⟩
+    exact FO.Locality.gaifmanGraph_adj.mpr ⟨huv, n, r, x, hx, ⟨t₁, rfl⟩, ⟨t₂, rfl⟩⟩
   obtain ⟨i, hiK⟩ := T.exists_subset_bag_of_isClique hKclique
   have hx_mem : ∀ t : Fin n, x t ∈ T.bag i := fun t =>
     hiK (Finset.mem_image.mpr ⟨t, Finset.mem_univ t, rfl⟩)
@@ -756,4 +767,4 @@ theorem canonicalDatalog_iff_of_treewidth_le (C : Type) [L.Structure C]
 
 end CanonicalDatalog
 
-end Cslib.Logics.SecondOrder.Horn
+end Cslib.Logic.ESO.Horn
