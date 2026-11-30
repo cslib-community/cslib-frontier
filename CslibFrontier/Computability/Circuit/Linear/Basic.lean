@@ -45,7 +45,8 @@ implementations.
 * `Cslib.Circuits.Linear.LinearCircuit.evalOR_eq`, `evalSUM_eq`, `evalXOR_eq`:
   gate evaluation equals the path-count linear transformation.
 * `Cslib.Circuits.Linear.LinearCircuit.computes_or_iff_rectifier`:
-  equivalence between acyclic `OR`-circuits and `Cslib.Circuits.RectifierCircuit`.
+  comparison of the `OR` path-count predicate and `Cslib.Circuits.RectifierCircuit.Computes` on
+  the same underlying graph.
 * `Cslib.Circuits.Linear.LinearCircuit.Computes.toOR`, `Computes.toXOR`:
   every `SUM`-circuit directly yields equivalent `OR`- and `XOR`-circuits of the same size.
 * `Cslib.Circuits.Linear.LinearCircuit.computes_direct`: every Boolean
@@ -125,18 +126,10 @@ theorem toZMod2_xorMul {α β γ : Type*} [Fintype γ] (B : Matrix α γ Bool) (
     toZMod2 (xorMul B A) = toZMod2 B * toZMod2 A := by
   simp only [xorMul, toZMod2_ofZMod2]
 
-/-- A finite directed acyclic linear circuit with inputs indexed by `β`, outputs indexed by `α`,
-and vertices in `V`. Input gates have in-degree zero, output gates are distinct from input gates,
-and `rank` certifies acyclicity. -/
-structure LinearCircuit (α β V : Type*) where
-  /-- Directed wires `(u, v)` from gate `u` to gate `v`. -/
-  edges : Finset (V × V)
-  /-- Injective embedding of input indices as input gates. -/
-  inp : β ↪ V
-  /-- Injective embedding of output indices as output gates. -/
-  out : α ↪ V
-  /-- Input gates and output gates are disjoint. -/
-  disjoint_poles : Disjoint (Set.range inp) (Set.range out)
+/-- A finite directed acyclic linear circuit extending `RectifierCircuit α β V` with inputs
+indexed by `β`, outputs indexed by `α`, and vertices in `V`. Input gates have in-degree zero,
+output gates are distinct from input gates, and `rank` certifies acyclicity. -/
+structure LinearCircuit (α β V : Type*) extends RectifierCircuit α β V where
   /-- Input gates have in-degree zero (no incoming wires). -/
   inp_inDeg_zero : ∀ (j : β) (u : V), (u, inp j) ∉ edges
   /-- Topological rank certifying that the circuit is a DAG. -/
@@ -149,33 +142,13 @@ namespace LinearCircuit
 variable {α β γ α' β' V V' : Type*}
 
 /-- The size `|C|` of a circuit is its number of wires (directed edges). -/
-@[expose] def size (C : LinearCircuit α β V) : ℕ := #C.edges
-
-/-- Underlying rectifier circuit obtained by forgetting acyclicity and input-degree constraints. -/
-def toRectifierCircuit (C : LinearCircuit α β V) : RectifierCircuit α β V where
-  edges := C.edges
-  inp := C.inp
-  out := C.out
-  disjoint_poles := C.disjoint_poles
-
-@[simp] theorem edges_toRectifierCircuit (C : LinearCircuit α β V) :
-    C.toRectifierCircuit.edges = C.edges := by
-  simp only [toRectifierCircuit]
-
-@[simp] theorem inp_toRectifierCircuit (C : LinearCircuit α β V) :
-    C.toRectifierCircuit.inp = C.inp := by
-  simp only [toRectifierCircuit]
-
-@[simp] theorem out_toRectifierCircuit (C : LinearCircuit α β V) :
-    C.toRectifierCircuit.out = C.out := by
-  simp only [toRectifierCircuit]
+@[expose] def size (C : LinearCircuit α β V) : ℕ := C.toRectifierCircuit.size
 
 @[simp] theorem size_toRectifierCircuit (C : LinearCircuit α β V) :
-    C.toRectifierCircuit.size = C.size := by
-  simp only [toRectifierCircuit, RectifierCircuit.size, size]
+    C.toRectifierCircuit.size = C.size := rfl
 
 theorem inp_ne_out (C : LinearCircuit α β V) (j : β) (i : α) : C.inp j ≠ C.out i :=
-  Set.disjoint_iff_forall_ne.mp C.disjoint_poles ⟨j, rfl⟩ ⟨i, rfl⟩
+  C.toRectifierCircuit.inp_ne_out j i
 
 theorem rank_lt_of_mem_edges {C : LinearCircuit α β V} {u v : V} (h : (u, v) ∈ C.edges) :
     C.rank u < C.rank v :=
@@ -509,10 +482,12 @@ theorem evalXOR_eq [Fintype β] [DecidableEq V] (C : LinearCircuit α β V) (x :
   | .sum => ∀ i j, C.numPaths (C.inp j) (C.out i) = (A i j).toNat
   | .xor => ∀ i j, (C.numPaths (C.inp j) (C.out i) : ZMod 2) = if A i j then 1 else 0
 
+/-- Compares `C.Computes .or A` and `C.toRectifierCircuit.Computes A` on the same underlying
+directed graph. -/
 theorem computes_or_iff_rectifier [DecidableEq V] (C : LinearCircuit α β V)
     (A : Matrix α β Bool) :
     C.Computes .or A ↔ C.toRectifierCircuit.Computes A := by
-  simp only [Computes, RectifierCircuit.Computes, numPaths_pos_iff_walk, toRectifierCircuit]
+  simp only [Computes, RectifierCircuit.Computes, numPaths_pos_iff_walk]
 
 /-- Algebraic characterization of `Computes .or`: for every Boolean input `x`, output `i` equals
 `⋁_j (A i j ∧ x j)`. -/
@@ -623,33 +598,27 @@ theorem Computes.exists_succ_inp [DecidableEq V] {m : CircuitModel} {C : LinearC
   exact ⟨v, hb ▸ ha ▸ hab⟩
 
 /-- Reindex the vertices of a linear circuit along an equivalence `e : V ≃ V'`. -/
-def reindexVertices (C : LinearCircuit α β V) (e : V ≃ V') : LinearCircuit α β V' where
-  edges := C.edges.map (Equiv.prodCongr e e).toEmbedding
-  inp := C.inp.trans e.toEmbedding
-  out := C.out.trans e.toEmbedding
-  disjoint_poles := by
-    refine Set.disjoint_iff_forall_ne.mpr ?_
-    rintro _ ⟨j, rfl⟩ _ ⟨i, rfl⟩ h
-    exact C.inp_ne_out j i (e.injective h)
-  inp_inDeg_zero := by
-    intro j u hu
-    obtain ⟨⟨a, b⟩, hab, heq⟩ := mem_map.mp hu
-    simp only [Equiv.coe_toEmbedding, Equiv.prodCongr_apply, Prod.map_apply,
-      Prod.mk.injEq, Embedding.trans_apply] at heq
-    have hb : b = C.inp j := e.injective heq.2
-    exact C.inp_inDeg_zero j a (hb ▸ hab)
-  rank := fun v => C.rank (e.symm v)
-  acyclic := by
-    intro u v huv
-    obtain ⟨⟨a, b⟩, hab, heq⟩ := mem_map.mp huv
-    simp only [Equiv.coe_toEmbedding, Equiv.prodCongr_apply, Prod.map_apply,
-      Prod.mk.injEq] at heq
-    rw [← heq.1, ← heq.2, e.symm_apply_apply, e.symm_apply_apply]
-    exact C.acyclic hab
+def reindexVertices (C : LinearCircuit α β V) (e : V ≃ V') : LinearCircuit α β V' :=
+  { C.toRectifierCircuit.reindexVertices e with
+    inp_inDeg_zero := by
+      intro j u hu
+      obtain ⟨⟨a, b⟩, hab, heq⟩ := mem_map.mp hu
+      simp only [Equiv.coe_toEmbedding, Equiv.prodCongr_apply, Prod.map_apply,
+        Prod.mk.injEq] at heq
+      have hb : b = C.inp j := e.injective heq.2
+      exact C.inp_inDeg_zero j a (hb ▸ hab)
+    rank := fun v => C.rank (e.symm v)
+    acyclic := by
+      intro u v huv
+      obtain ⟨⟨a, b⟩, hab, heq⟩ := mem_map.mp huv
+      simp only [Equiv.coe_toEmbedding, Equiv.prodCongr_apply, Prod.map_apply,
+        Prod.mk.injEq] at heq
+      rw [← heq.1, ← heq.2, e.symm_apply_apply, e.symm_apply_apply]
+      exact C.acyclic hab }
 
 @[simp] theorem size_reindexVertices (C : LinearCircuit α β V) (e : V ≃ V') :
     (C.reindexVertices e).size = C.size :=
-  card_map _
+  C.toRectifierCircuit.size_reindexVertices e
 
 theorem numPaths_reindexVertices [DecidableEq V] [DecidableEq V'] (C : LinearCircuit α β V)
     (e : V ≃ V') (u v : V) :
@@ -664,8 +633,9 @@ theorem numPaths_reindexVertices [DecidableEq V] [DecidableEq V'] (C : LinearCir
       congr 1
       have hpreds : (C.reindexVertices e).preds (e v) = (C.preds v).image e := by
         ext x
-        simp only [mem_preds, reindexVertices, mem_map, Equiv.coe_toEmbedding,
-          Equiv.prodCongr_apply, Prod.map_apply, Prod.mk.injEq, mem_image, Prod.exists]
+        simp only [mem_preds, reindexVertices, RectifierCircuit.reindexVertices, mem_map,
+          Equiv.coe_toEmbedding, Equiv.prodCongr_apply, Prod.map_apply, Prod.mk.injEq,
+          mem_image, Prod.exists]
         constructor
         · rintro ⟨a, b, hab, rfl, hbv⟩
           exact ⟨a, (e.injective hbv) ▸ hab, rfl⟩
@@ -688,21 +658,15 @@ theorem Computes.reindexVertices [DecidableEq V] [DecidableEq V'] {m : CircuitMo
 
 /-- Reindex the input and output pole types of a linear circuit along equivalences. -/
 def reindexPoles (C : LinearCircuit α β V) (eα : α ≃ α') (eβ : β ≃ β') :
-    LinearCircuit α' β' V where
-  edges := C.edges
-  inp := eβ.symm.toEmbedding.trans C.inp
-  out := eα.symm.toEmbedding.trans C.out
-  disjoint_poles := by
-    refine Set.disjoint_iff_forall_ne.mpr ?_
-    rintro _ ⟨j', rfl⟩ _ ⟨i', rfl⟩ h
-    exact C.inp_ne_out (eβ.symm j') (eα.symm i') h
-  inp_inDeg_zero := fun j' u => C.inp_inDeg_zero (eβ.symm j') u
-  rank := C.rank
-  acyclic := C.acyclic
+    LinearCircuit α' β' V :=
+  { C.toRectifierCircuit.reindexPoles eα eβ with
+    inp_inDeg_zero := fun j' u => C.inp_inDeg_zero (eβ.symm j') u
+    rank := C.rank
+    acyclic := C.acyclic }
 
 @[simp] theorem size_reindexPoles (C : LinearCircuit α β V) (eα : α ≃ α') (eβ : β ≃ β') :
-    (C.reindexPoles eα eβ).size = C.size := by
-  simp only [size, reindexPoles]
+    (C.reindexPoles eα eβ).size = C.size :=
+  C.toRectifierCircuit.size_reindexPoles eα eβ
 
 theorem numPaths_reindexPoles [DecidableEq V] (C : LinearCircuit α β V)
     (eα : α ≃ α') (eβ : β ≃ β') (u v : V) :
@@ -751,31 +715,22 @@ theorem Computes.reindexPoles [DecidableEq V] {m : CircuitModel}
     exact hC (eα.symm i') (eβ.symm j')
 
 /-- The trivial depth-`1` circuit computing `A` in all three models, with size `|A|`. -/
-def direct [Fintype α] [Fintype β] (A : Matrix α β Bool) : LinearCircuit α β (β ⊕ α) where
-  edges := ((univ : Finset (α × β)).filter fun p => A p.1 p.2 = true).map
-    ⟨fun p => (Sum.inl p.2, Sum.inr p.1), fun p₁ p₂ h => by
-      simp only [Prod.mk.injEq, Sum.inl.injEq, Sum.inr.injEq] at h
-      exact Prod.ext h.2 h.1⟩
-  inp := Embedding.inl
-  out := Embedding.inr
-  disjoint_poles := by
-    refine Set.disjoint_iff_forall_ne.mpr ?_
-    rintro _ ⟨j, rfl⟩ _ ⟨i, rfl⟩ h
-    nomatch h
-  inp_inDeg_zero := by
-    intro j u hu
-    obtain ⟨_, -, heq⟩ := mem_map.mp hu
-    exact nomatch (Prod.mk.inj heq).2
-  rank := Sum.elim (fun _ => 0) (fun _ => 1)
-  acyclic := by
-    intro u v huv
-    obtain ⟨_, -, heq⟩ := mem_map.mp huv
-    rw [← (Prod.mk.inj heq).1, ← (Prod.mk.inj heq).2]
-    simp
+def direct [Fintype α] [Fintype β] (A : Matrix α β Bool) : LinearCircuit α β (β ⊕ α) :=
+  { RectifierCircuit.direct A with
+    inp_inDeg_zero := by
+      intro j u hu
+      obtain ⟨_, -, heq⟩ := mem_map.mp hu
+      exact nomatch (Prod.mk.inj heq).2
+    rank := Sum.elim (fun _ => 0) (fun _ => 1)
+    acyclic := by
+      intro u v huv
+      obtain ⟨_, -, heq⟩ := mem_map.mp huv
+      rw [← (Prod.mk.inj heq).1, ← (Prod.mk.inj heq).2]
+      simp }
 
 @[simp] theorem size_direct [Fintype α] [Fintype β] (A : Matrix α β Bool) :
-    (direct A).size = boolMatrixWeight A := by
-  simp only [size, direct, card_map, boolMatrixWeight]
+    (direct A).size = boolMatrixWeight A :=
+  RectifierCircuit.size_direct A
 
 theorem computes_direct_sum [Fintype α] [Fintype β] [DecidableEq α] [DecidableEq β]
     (A : Matrix α β Bool) : (direct A).Computes .sum A := by
@@ -785,7 +740,8 @@ theorem computes_direct_sum [Fintype α] [Fintype β] [DecidableEq α] [Decidabl
   have hpreds : (direct A).preds (Sum.inr i) =
       ((univ : Finset β).filter fun j' => A i j' = true).image Sum.inl := by
     ext v
-    simp only [mem_preds, direct, mem_map, mem_filter, mem_univ, true_and, mem_image, Prod.exists]
+    simp only [mem_preds, direct, RectifierCircuit.direct, mem_map, mem_filter, mem_univ,
+      true_and, mem_image, Prod.exists]
     constructor
     · rintro ⟨i', j', hij', heq⟩
       have h1 : Sum.inl j' = v := (Prod.mk.inj heq).1
@@ -798,7 +754,7 @@ theorem computes_direct_sum [Fintype α] [Fintype β] [DecidableEq α] [Decidabl
   rw [hpreds, Finset.sum_image (fun _ _ _ _ h => Sum.inl.inj h)]
   have hterm : ∀ j' : β, (direct A).numPaths (Sum.inl j) (Sum.inl j') = if j = j' then 1 else 0 :=
     fun j' => by
-      simpa only [direct, Embedding.inl_apply, Sum.inl.injEq] using
+      simpa only [direct, RectifierCircuit.direct, Embedding.inl_apply, Sum.inl.injEq] using
         (direct A).numPaths_inp (Sum.inl j) j'
   simp_rw [hterm]
   simp only [Finset.sum_ite_eq, mem_filter, mem_univ, true_and]

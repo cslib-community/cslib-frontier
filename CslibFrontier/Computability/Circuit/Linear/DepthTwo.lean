@@ -35,10 +35,19 @@ It also defines the `2 × 2` disjointness matrix and its Kronecker powers (`disj
 (`leftDegreePoly`, `rightDegreePoly`), their additivity under Kronecker products
 (`leftDegreePoly_tensorDisj`), and the asymptotic size exponent (`sizeExponent`).
 
+## Scope and Provenance
+
+This module provides depth-2 linear circuit and degree-polynomial infrastructure: combinators,
+Kronecker powers of the disjointness matrix, the Bernoulli-weighted degree-polynomial tensor
+identity, and attainment of the maximum objective on `[0, 1]`. It does **not** prove a size lower
+bound over all depth-2 circuits computing a matrix, nor does it connect the real-valued degree
+objective to minimum wire count; those remaining lower-bound steps are out of scope here.
+
 ## Main definitions
 
 - `Cslib.Circuits.Linear.Depth2LinearCircuit`: depth-2 linear circuit over
-  a semiring `R` with input layer `α`, output layer `β`, and `mid` middle-layer nodes.
+  a semiring `R` with output (row) layer `α`, input (column) layer `β`, and `mid` middle-layer
+  nodes, evaluating to `Matrix α β R`.
 - `Cslib.Circuits.Linear.disjointnessPow`: the `n`-th Kronecker power
   `D^{⊗ n}` of the `2 × 2` disjointness matrix `[[1, 1], [1, 0]]`.
 - `Cslib.Circuits.Linear.leftDegreePoly`, `rightDegreePoly`,
@@ -293,16 +302,16 @@ theorem sum_bernoulli_weight (n : ℕ) (p : ℝ) :
     rw [htrue, hfalse, ih]
     ring
 
-/-- A depth-2 linear circuit over a semiring `R` with input layer `α`, output layer `β`,
-and `mid` middle-layer nodes, represented by left weights `left` and right weights `right`
-(equivalently a sum of `mid` rank-1 matrices). -/
+/-- A depth-2 linear circuit over a semiring `R` with output (row) layer `α`, input (column) layer
+`β`, and `mid` middle-layer nodes, represented by left (output-side) weights `left` and right
+(input-side) weights `right` (equivalently a sum of `mid` rank-1 matrices in `Matrix α β R`). -/
 @[ext]
 public structure Depth2LinearCircuit (R : Type*) (α β : Type*) where
   /-- Number of middle-layer nodes (rank-1 terms). -/
   mid : ℕ
-  /-- Left-layer edge weights from input `i` to middle node `k`. -/
+  /-- Left-layer edge weights from middle node `k` to output (row) `i`. -/
   left : Fin mid → α → R
-  /-- Right-layer edge weights from middle node `k` to output `j`. -/
+  /-- Right-layer edge weights from input (column) `j` to middle node `k`. -/
   right : Fin mid → β → R
 
 namespace Depth2LinearCircuit
@@ -337,12 +346,12 @@ theorem IsZeroOne.isZeroPMOne {R α β : Type*} [Zero R] [One R] [Neg R]
     {C : Depth2LinearCircuit R α β} (h : C.IsZeroOne) : C.IsZeroPMOne :=
   ⟨fun k i ↦ (h.1 k i).imp id Or.inl, fun k j ↦ (h.2 k j).imp id Or.inl⟩
 
-/-- Number of nonzero wires incident to input node `i`. -/
+/-- Number of nonzero wires incident to output (row) node `i`. -/
 @[expose] def leftDegree {R α β : Type*} [Zero R] [DecidableEq R]
     (C : Depth2LinearCircuit R α β) (i : α) : ℕ :=
   (Finset.univ.filter fun k : Fin C.mid ↦ C.left k i ≠ 0).card
 
-/-- Number of nonzero wires incident to output node `j`. -/
+/-- Number of nonzero wires incident to input (column) node `j`. -/
 @[expose] def rightDegree {R α β : Type*} [Zero R] [DecidableEq R]
     (C : Depth2LinearCircuit R α β) (j : β) : ℕ :=
   (Finset.univ.filter fun k : Fin C.mid ↦ C.right k j ≠ 0).card
