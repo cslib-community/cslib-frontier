@@ -306,6 +306,27 @@ private def c3Found : Code .standard 32 :=
   .seq childrenCode (.seq (ram[ dC ← argN + numE ])
     (.branch (.eq argC dC) keepCode (.branch (.lt argC argN) c3Gate c3Eqn)))
 
+/-- The scratch of the Case 3 decision at the state `z`, for the members `f`, `s` with biases
+`fb`, `sb` and the gate `G` with row `r`: the memory of `z₀`, the constants, the members, their
+biases and the negated second bias, the indicators of the arguments equal to the first member,
+the truth table, the gate, and the registers from `14` on outside `pairInSystemChanged` as in
+`x`. -/
+private structure C3Scratch (z₀ x : Data 32) (f s G : ℕ) (fb sb : Bool) (r : GateRow)
+    (z : Data 32) : Prop where
+  mem : z.mem = z₀.mem
+  zero : z.regs kZ = 0
+  one : z.regs kO = 1
+  fst : z.regs kF = f
+  fstBias : z.regs kFB = fb.toNat
+  snd : z.regs kS = s
+  sndBias : z.regs kSB = sb.toNat
+  negSndBias : z.regs kNS = (!sb).toNat
+  leftIsFst : z.regs kLa = (decide (r.left = f + 2)).toNat
+  rightIsFst : z.regs kRa = (decide (r.right = f + 2)).toNat
+  tt : z.regs Reg.argD = r.tt
+  gate : z.regs Reg.argQ = G
+  frame : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → z.regs i = x.regs i
+
 /-- The step `.partnersShareChild p` for the parameter `Reg.passVar`
 (`exec_partnersShareChildCode`): the pair lookup of `p` (`pairLookupCode`) and, on a pair, the
 first child of `p` (`childrenCode`); then `pPartnersShareChildStep` at that child, for a gate
@@ -574,25 +595,18 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
       l₇ r₇' hfN' hsN' hw
     have hft : Fits w r.tt := Fits.mono (w := 4) hrow.1 h4
     -- the scratch of the decision, kept by every `phiCode` call into `kV1` or `kV2`
-    let Sc (z : Data 32) : Prop :=
-      z.mem = x₈.mem ∧ z.regs kZ = 0 ∧ z.regs kO = 1 ∧ z.regs kF = f ∧ z.regs kFB = fb.toNat ∧
-        z.regs kS = s ∧ z.regs kSB = sb.toNat ∧ z.regs kNS = (!sb).toNat ∧
-        z.regs kLa = (decide (r.left = f + 2)).toNat ∧
-        z.regs kRa = (decide (r.right = f + 2)).toNat ∧ z.regs Reg.argD = r.tt ∧
-        z.regs Reg.argQ = G ∧ ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → z.regs i = x.regs
-            i
-    have hS₈ : Sc x₈ := ⟨rfl, z₈, o₈, f₈, fb₈, s₈, sb₈, ns₈, la₈, ra₈,
+    have hS₈ : C3Scratch x₈ x f s G fb sb r x₈ := ⟨rfl, z₈, o₈, f₈, fb₈, s₈, sb₈, ns₈, la₈, ra₈,
       (k₈ Reg.argD (by decide)).trans t₇,
       (k₈ Reg.argQ (by decide)).trans ((k₇ Reg.argQ (by decide) (by decide) (by decide)
         (by decide)).trans g₆),
       fun i hi hL => (k₈ i hi).trans ((k₇ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
         (ne_of_mem_of_not_mem (by decide) hL).symm
         (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₆ i hi hL))⟩
-    -- `Sc` survives a block that writes only the gate values, the temporaries and the four
-    -- registers that `c3Tail` reads
-    have hSc : ∀ z z' : Data 32, Sc z → z'.mem = z.mem →
+    -- the scratch survives a block that writes only the gate values, the temporaries and the
+    -- four registers that `c3Tail` reads
+    have hSc : ∀ z z' : Data 32, C3Scratch x₈ x f s G fb sb r z → z'.mem = z.mem →
         (∀ i : Fin 32, i ∉ [kTa, kT1, kT2, kV1, kV2, Reg.tmp₂, Reg.passVar, Reg.argB, Reg.argC] →
-          z'.regs i = z.regs i) → Sc z' := by
+          z'.regs i = z.regs i) → C3Scratch x₈ x f s G fb sb r z' := by
       intro z z' hz hm hr
       obtain ⟨hm₀, hZ, hO, hF, hFB, hS, hSB, hNS, hLa, hRa, hD, hQ', hk⟩ := hz
       refine ⟨hm.trans hm₀, (hr kZ (by decide)).trans hZ, (hr kO (by decide)).trans hO,
@@ -605,14 +619,15 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
       rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
         first | exact absurd hi (by decide) | exact hL (by decide)
-    have hphi : ∀ (z : Data 32) (A B : Bool) (a b o : Fin 32), Sc z → z.regs a = A.toNat →
-        z.regs b = B.toNat → b ≠ kTa → b ≠ kT1 → b ≠ kT2 → (o = kV1 ∨ o = kV2) →
-        ∃ z', ExecWithin w (phiCode a b o) z z' 9 ∧ Sc z' ∧ z'.regs o = (rowPhi r f A B).toNat ∧
+    have hphi : ∀ (z : Data 32) (A B : Bool) (a b o : Fin 32), C3Scratch x₈ x f s G fb sb r z →
+        z.regs a = A.toNat → z.regs b = B.toNat → b ≠ kTa → b ≠ kT1 → b ≠ kT2 →
+        (o = kV1 ∨ o = kV2) →
+        ∃ z', ExecWithin w (phiCode a b o) z z' 9 ∧ C3Scratch x₈ x f s G fb sb r z' ∧
+          z'.regs o = (rowPhi r f A B).toNat ∧
           ∀ i : Fin 32, i ≠ o → (i = kV1 ∨ i = kV2) → z'.regs i = z.regs i := by
       intro z A B a b o hz ha hb' hb₁ hb₂ hb₃ ho
-      obtain ⟨-, -, hO, -, -, -, -, -, hLa, hRa, hD, -, -⟩ := id hz
       obtain ⟨z', e', m', v', r'⟩ := exec_phiCode (t := f) (r := r) (A := A) (B := B) a b o z ha
-        hb' hD hLa hRa hO hb₁ hb₂ hb₃ hft h4
+        hb' hz.tt hz.leftIsFst hz.rightIsFst hz.one hb₁ hb₂ hb₃ hft h4
       refine ⟨z', e', hSc z z' hz m' fun i hi => r' i ?_
           (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
           (ne_of_mem_of_not_mem (by decide) hi).symm,
@@ -620,7 +635,7 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
           (by rcases h₂ with rfl | rfl <;> decide) (by rcases h₂ with rfl | rfl <;> decide)⟩
       rcases ho with rfl | rfl <;> exact (ne_of_mem_of_not_mem (by decide) hi).symm
     -- the common tail
-    have htail : ∀ (z : Data 32) (xv la ln c : ℕ), Sc z →
+    have htail : ∀ (z : Data 32) (xv la ln c : ℕ), C3Scratch x₈ x f s G fb sb r z →
         z.regs Reg.passVar = xv → z.regs Reg.argB = la → z.regs Reg.argC = ln →
         z.regs Reg.tmp₂ = c → xv < N → la < N + 2 → ln ≤ 1 → c ≤ 1 →
         ∃ y, ExecWithin w c3Tail z y (74 * N + 28 * E + 14 * n + 20 * P.pairs.length + 156) ∧
@@ -630,7 +645,9 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
           ∀ c', (c' < b ∨ b + 5 + 3 * N + E + n + 2 * P.pairs.length ≤ c') →
             y.mem c' = x.mem c' := by
       intro z xv la ln c hz hx hla hln hc hxN haN hln1 hc1
-      obtain ⟨hm, -, -, -, -, -, -, -, -, -, -, hQ', hk⟩ := hz
+      have hm := hz.mem
+      have hQ' := hz.gate
+      have hk := hz.frame
       obtain ⟨y, ey, Iy, ry, my⟩ := exec_c3Tail z
         ((hk Reg.base (by decide) (by decide)).trans hb)
         ((hk Reg.argN (by decide) (by decide)).trans hN)
@@ -659,10 +676,39 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
           (8 * N * (12 * P.pairs.length + 32) + (N + E) * 61 + T + 90) := fun h =>
       (hpre (ExecWithin.branch_neg hc₁ (ExecWithin.branch_pos hc₂ (e₆.seq (e₇.seq h))))).mono
         (by omega)
+    -- a member `m` fixed to its bias `mb` (`c3Br1` for the first member, `c3Br2` for the
+    -- second): the value of the gate at both biases into `kV1`, the literal of the member, the
+    -- tail
+    have hfix : ∀ (z : Data 32) (m mb : Fin 32) (M : ℕ) (MB : Bool),
+        (m = kF ∧ mb = kFB ∧ M = f ∧ MB = fb ∨ m = kS ∧ mb = kSB ∧ M = s ∧ MB = sb) →
+        C3Scratch x₈ x f s G fb sb r z →
+        ∃ y, ExecWithin w (.seq (phiCode kFB kSB kV1) (.seq (c3Fix m mb) c3Tail)) z y
+            (74 * N + 28 * E + 14 * n + 20 * P.pairs.length + 169) ∧
+          Stored ⟨b, N, E, n⟩
+            ((P.restrictAvoid N M MB.toNat 0).deleteGate N G (rowPhi r f fb sb).toNat 0) y.mem ∧
+          y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧
+          y.regs Reg.numIn = n ∧
+          ∀ c', (c' < b ∨ b + 5 + 3 * N + E + n + 2 * P.pairs.length ≤ c') →
+            y.mem c' = x.mem c' := by
+      intro z m mb M MB hm hz
+      obtain ⟨z₁, e₁, S₁, v₁, -⟩ := hphi z fb sb kFB kSB kV1 hz hz.fstBias hz.sndBias
+        (by decide) (by decide) (by decide) (.inl rfl)
+      obtain ⟨z₂, e₂, m₂, c₂, p₂, b₂, a₂, r₂⟩ := exec_c3Fix (w := w) m mb
+        (hm.imp (fun h => ⟨h.1, h.2.1⟩) (fun h => ⟨h.1, h.2.1⟩)) z₁ v₁
+        (by rcases hm with ⟨rfl, -, rfl, -⟩ | ⟨rfl, -, rfl, -⟩; exacts [S₁.fst, S₁.snd])
+        (by rcases hm with ⟨-, rfl, -, rfl⟩ | ⟨-, rfl, -, rfl⟩; exacts [S₁.fstBias, S₁.sndBias])
+        S₁.zero
+      have S₂ := hSc z₁ z₂ S₁ m₂ fun i hi => r₂ i
+        (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
+        (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
+      obtain ⟨y, ey, Iy, hy⟩ := htail z₂ M MB.toNat 0 (rowPhi r f fb sb).toNat S₂ p₂ b₂ a₂ c₂
+        (by rcases hm with ⟨-, -, rfl, -⟩ | ⟨-, -, rfl, -⟩; exacts [hfN', hsN'])
+        ((Bool.toNat_le _).trans_lt (by omega)) (by omega) (Bool.toNat_le _)
+      exact ⟨y, (e₁.seq (e₂.seq ey)).mono (by omega), Iy, hy⟩
     -- the first two values
     obtain ⟨x₉, e₉, S₉, v₉, -⟩ := hphi x₈ fb false kFB kZ kV1 hS₈ fb₈ z₈ (by decide) (by decide)
       (by decide) (.inl rfl)
-    obtain ⟨x₁₀, e₁₀, S₁₀, v₁₀, q₁₀⟩ := hphi x₉ fb true kFB kO kV2 S₉ S₉.2.2.2.2.1 S₉.2.2.1
+    obtain ⟨x₁₀, e₁₀, S₁₀, v₁₀, q₁₀⟩ := hphi x₉ fb true kFB kO kV2 S₉ S₉.fstBias S₉.one
       (by decide) (by decide) (by decide) (.inr rfl)
     rw [← q₁₀ kV1 (by decide) (.inl rfl)] at v₉
     have hpd₀ : pApplyStep N E P (.partnersShareChild p) =
@@ -671,55 +717,38 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
     by_cases hd₁ : rowPhi r f fb false = rowPhi r f fb true
     · -- the first member is fixed to its bias
       have hc₃ : (Cond.eq kV1 kV2).Holds x₁₀ := by rw [Cond.holds_eq, v₉, v₁₀, hd₁]
-      obtain ⟨x₁₁, e₁₁, S₁₁, v₁₁, -⟩ := hphi x₁₀ fb sb kFB kSB kV1 S₁₀ S₁₀.2.2.2.2.1
-        S₁₀.2.2.2.2.2.2.1 (by decide) (by decide) (by decide) (.inl rfl)
-      obtain ⟨x₁₂, e₁₂, m₁₂, c₁₂, p₁₂, b₁₂, a₁₂, r₁₂⟩ := exec_c3Fix (w := w) kF kFB
-        (.inl ⟨rfl, rfl⟩) x₁₁ v₁₁ S₁₁.2.2.2.1 S₁₁.2.2.2.2.1 S₁₁.2.1
-      have S₁₂ : Sc x₁₂ := hSc x₁₁ x₁₂ S₁₁ m₁₂ fun i hi => r₁₂ i
-        (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
-        (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
-      obtain ⟨y, ey, Iy, hy⟩ := htail x₁₂ f fb.toNat 0 (rowPhi r f fb sb).toNat S₁₂ p₁₂ b₁₂ a₁₂
-        c₁₂ hfN' ((Bool.toNat_le _).trans_lt (by omega)) (by omega) (Bool.toNat_le _)
+      obtain ⟨y, ey, Iy, hy⟩ := hfix x₁₀ kF kFB f fb (.inl ⟨rfl, rfl, rfl, rfl⟩) S₁₀
       have hpd : pApplyStep N E P (.partnersShareChild p) =
           (P.restrictAvoid N f fb.toNat 0).deleteGate N G (rowPhi r f fb sb).toNat 0 := by
         rw [hpd₀]
         simp only [pPartnersShareChildStep, hr, hf, hfb, hsb, hd₁, eq_self, ↓reduceIte]
-      refine ⟨y, (hpre₁ (e₈.seq (e₉.seq (e₁₀.seq (ExecWithin.branch_pos hc₃ (e₁₁.seq
-        (e₁₂.seq ey))))))).mono ?_, by rw [hpd]; exact Iy, hy⟩
+      refine ⟨y, (hpre₁ (e₈.seq (e₉.seq (e₁₀.seq (ExecWithin.branch_pos hc₃ ey))))).mono ?_,
+        by rw [hpd]; exact Iy, hy⟩
       unfold partnersShareChildTime; omega
     · have hc₃ : ¬ (Cond.eq kV1 kV2).Holds x₁₀ := by
         rw [Cond.holds_eq, v₉, v₁₀]; exact fun h => hd₁ (Bool.toNat_inj.1 h)
-      obtain ⟨x₁₁, e₁₁, S₁₁, v₁₁, -⟩ := hphi x₁₀ false sb kZ kSB kV1 S₁₀ S₁₀.2.1
-        S₁₀.2.2.2.2.2.2.1 (by decide) (by decide) (by decide) (.inl rfl)
-      obtain ⟨x₁₂, e₁₂, S₁₂, v₁₂, q₁₂⟩ := hphi x₁₁ true sb kO kSB kV2 S₁₁ S₁₁.2.2.1
-        S₁₁.2.2.2.2.2.2.1 (by decide) (by decide) (by decide) (.inr rfl)
+      obtain ⟨x₁₁, e₁₁, S₁₁, v₁₁, -⟩ := hphi x₁₀ false sb kZ kSB kV1 S₁₀ S₁₀.zero S₁₀.sndBias
+        (by decide) (by decide) (by decide) (.inl rfl)
+      obtain ⟨x₁₂, e₁₂, S₁₂, v₁₂, q₁₂⟩ := hphi x₁₁ true sb kO kSB kV2 S₁₁ S₁₁.one S₁₁.sndBias
+        (by decide) (by decide) (by decide) (.inr rfl)
       rw [← q₁₂ kV1 (by decide) (.inl rfl)] at v₁₁
       by_cases hd₂ : rowPhi r f false sb = rowPhi r f true sb
       · -- the second member is fixed to its bias
         have hc₄ : (Cond.eq kV1 kV2).Holds x₁₂ := by rw [Cond.holds_eq, v₁₁, v₁₂, hd₂]
-        obtain ⟨x₁₃, e₁₃, S₁₃, v₁₃, -⟩ := hphi x₁₂ fb sb kFB kSB kV1 S₁₂ S₁₂.2.2.2.2.1
-          S₁₂.2.2.2.2.2.2.1 (by decide) (by decide) (by decide) (.inl rfl)
-        obtain ⟨x₁₄, e₁₄, m₁₄, c₁₄, p₁₄, b₁₄, a₁₄, r₁₄⟩ := exec_c3Fix (w := w) kS kSB
-          (.inr ⟨rfl, rfl⟩) x₁₃ v₁₃ S₁₃.2.2.2.2.2.1 S₁₃.2.2.2.2.2.2.1 S₁₃.2.1
-        have S₁₄ : Sc x₁₄ := hSc x₁₃ x₁₄ S₁₃ m₁₄ fun i hi => r₁₄ i
-          (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
-          (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
-        obtain ⟨y, ey, Iy, hy⟩ := htail x₁₄ s sb.toNat 0 (rowPhi r f fb sb).toNat S₁₄ p₁₄ b₁₄
-          a₁₄ c₁₄ hsN' ((Bool.toNat_le _).trans_lt (by omega)) (by omega) (Bool.toNat_le _)
+        obtain ⟨y, ey, Iy, hy⟩ := hfix x₁₂ kS kSB s sb (.inr ⟨rfl, rfl, rfl, rfl⟩) S₁₂
         have hpd : pApplyStep N E P (.partnersShareChild p) =
             (P.restrictAvoid N s sb.toNat 0).deleteGate N G (rowPhi r f fb sb).toNat 0 := by
           rw [hpd₀]
           simp only [pPartnersShareChildStep, hr, hf, hfb, hs, hsb, hd₁, hd₂, eq_self,
             ↓reduceIte]
         refine ⟨y, (hpre₁ (e₈.seq (e₉.seq (e₁₀.seq (ExecWithin.branch_neg hc₃ (e₁₁.seq
-          (e₁₂.seq (ExecWithin.branch_pos hc₄ (e₁₃.seq (e₁₄.seq ey)))))))))).mono ?_,
-          by rw [hpd]; exact Iy, hy⟩
+          (e₁₂.seq (ExecWithin.branch_pos hc₄ ey)))))))).mono ?_, by rw [hpd]; exact Iy, hy⟩
         unfold partnersShareChildTime; omega
       · -- the first member is rerouted to the second
         have hc₄ : ¬ (Cond.eq kV1 kV2).Holds x₁₂ := by
           rw [Cond.holds_eq, v₁₁, v₁₂]; exact fun h => hd₂ (Bool.toNat_inj.1 h)
-        obtain ⟨x₁₃, e₁₃, S₁₃, v₁₃, -⟩ := hphi x₁₂ fb (!sb) kFB kNS kV1 S₁₂ S₁₂.2.2.2.2.1
-          S₁₂.2.2.2.2.2.2.2.1 (by decide) (by decide) (by decide) (.inl rfl)
+        obtain ⟨x₁₃, e₁₃, S₁₃, v₁₃, -⟩ := hphi x₁₂ fb (!sb) kFB kNS kV1 S₁₂ S₁₂.fstBias
+          S₁₂.negSndBias (by decide) (by decide) (by decide) (.inl rfl)
         obtain ⟨x₁₄, e₁₄, m₁₄, c₁₄, p₁₄, b₁₄, a₁₄, r₁₄⟩ : ∃ y, ExecWithin w (ram[
             Reg.tmp₂ ← kV1; Reg.passVar ← kF; kT1 ← #2; Reg.argB ← kS + kT1;
             kT2 ← kFB ^^^ kSB; Reg.argC ← kT2 ^^^ kO ] : Code .standard 32) x₁₃ y 6 ∧
@@ -728,11 +757,11 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
             y.regs Reg.argC = (!(fb ^^ sb)).toNat ∧
             ∀ i : Fin 32, i ≠ Reg.tmp₂ → i ≠ Reg.passVar → i ≠ Reg.argB → i ≠ Reg.argC →
               i ≠ kT1 → i ≠ kT2 → y.regs i = x₁₃.regs i := by
-          have hF := S₁₃.2.2.2.1
-          have hFB := S₁₃.2.2.2.2.1
-          have hS := S₁₃.2.2.2.2.2.1
-          have hSB := S₁₃.2.2.2.2.2.2.1
-          have hO := S₁₃.2.2.1
+          have hF := S₁₃.fst
+          have hFB := S₁₃.fstBias
+          have hS := S₁₃.snd
+          have hSB := S₁₃.sndBias
+          have hO := S₁₃.one
           have hNw : Fits w (N + 2) := (fits_self w).of_le hw
           have h1 : Fits w 1 := hNw.of_le (by omega)
           have h2 : Fits w 2 := hNw.of_le (by omega)
@@ -749,7 +778,7 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
               fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ |
                 exact absurd rfl h₃ | exact absurd rfl h₄ | exact absurd rfl h₅ |
                 exact absurd rfl h₆ | wram_simp⟩
-        have S₁₄ : Sc x₁₄ := hSc x₁₃ x₁₄ S₁₃ m₁₄ fun i hi => r₁₄ i
+        have S₁₄ := hSc x₁₃ x₁₄ S₁₃ m₁₄ fun i hi => r₁₄ i
           (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
           (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
           (ne_of_mem_of_not_mem (by decide) hi).symm (ne_of_mem_of_not_mem (by decide) hi).symm
