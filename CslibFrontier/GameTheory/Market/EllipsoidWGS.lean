@@ -52,9 +52,11 @@ module formalizes two remaining algorithmic and dynamical results from [Codenott
    around any regularized equilibrium `pStar ∈ Δ`, the Euclidean ball of radius
    `r = min(δ / (2 L), ε η / (20 |G|))` (`wgsEllipsoidRadius`) is strictly separated from every
    non-approximate-equilibrium query `p ∈ Δ⁺` by `- Z p` and from every `p ∉ Δ⁺` by a violated
-   box-constraint normal (`wgsEllipsoidOracle`), so `ellipsoid_center_mem_of_inner_ball_subset`
-   certifies termination at a weak `(1 + ε)`-approximate equilibrium within
-   `N > 2 |G| (|G| + 1) log (√|G| / r)` oracle steps
+   box-constraint normal (`wgsEllipsoidOracle`, which queries only the regularized excess demand
+   `Z` and returns `none` solely when `Z p = 0`), so
+   `Cslib.Algorithms.Ellipsoid.exists_center_mem_of_inner_ball_subset` certifies that some iterate
+   `k ≤ N` hits a weak `(1 + ε)`-approximate equilibrium for any
+   `N > 2 |G| (|G| + 1) log (√|G| / r)`
    (`exists_ellipsoid_isWeakApproxEquilibrium_phantom`,
    `exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle`, and the direct Cobb–Douglas
    instantiation `CobbDouglasExchangeMarket.exists_ellipsoid_weakApproxEquilibrium`).
@@ -63,15 +65,14 @@ module formalizes two remaining algorithmic and dynamical results from [Codenott
 
 ## Main definitions
 
-* `Cslib.GameTheory.Market.IsSignPreserving`,
-  `Cslib.GameTheory.Market.IsContinuousTatonnementOn`,
+* `Cslib.GameTheory.Market.IsContinuousTatonnementOn`,
   `Cslib.GameTheory.Market.tatonnementLyapunov`: continuous Walrasian tâtonnement ODE `(6.1)`
   and weighted Euclidean Lyapunov potential ([CodenottiVaradarajan2007], Section 6.1.2,
   pp. 137–138).
 * `Cslib.GameTheory.Market.wgsEllipsoidRadius`,
-  `Cslib.GameTheory.Market.wgsEllipsoidOracle`: inner-ball radius and separation oracle combining
-  box cuts on `Δ⁺` with excess-demand cuts `- Z p` ([CodenottiVaradarajan2007], Section 6.7,
-  p. 156).
+  `Cslib.GameTheory.Market.wgsEllipsoidOracle`: inner-ball radius and pure excess-demand
+  separation oracle combining box cuts on `Δ⁺` with excess-demand cuts `- Z p`
+  ([CodenottiVaradarajan2007], Section 6.7, p. 156).
 
 ## Main results
 
@@ -79,9 +80,6 @@ module formalizes two remaining algorithmic and dynamical results from [Codenott
   `Cslib.GameTheory.Market.tatonnementLyapunov_antitone`,
   `Cslib.GameTheory.Market.tatonnementLyapunov_strictAnti_of_not_isWalrasianEquilibrium`: exact
   Lyapunov derivative and monotone/strict decay along continuous WGS tâtonnement trajectories.
-* `Cslib.GameTheory.Market.ellipsoid_center_mem_of_inner_ball_subset`: central-cut ellipsoid
-  termination for asymmetric target/inner-ball separation oracles over
-  `Cslib.Algorithms.Ellipsoid.run`.
 * `Cslib.GameTheory.Market.exists_ellipsoid_isWeakApproxEquilibrium_phantom`,
   `Cslib.GameTheory.Market.exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle`,
   `Cslib.GameTheory.Market.CobbDouglasExchangeMarket.exists_ellipsoid_weakApproxEquilibrium`:
@@ -99,7 +97,7 @@ public section
 
 namespace Cslib.GameTheory.Market
 
-open Cslib.Algorithms Finset Matrix MeasureTheory Set
+open Cslib.Algorithms Finset Matrix Set
 open scoped BigOperators
 
 /-! ### Continuous Walrasian tâtonnement ODE (`§6.1.2`, Eq. `(6.1)`) and WGS Lyapunov decay -/
@@ -107,11 +105,6 @@ open scoped BigOperators
 section ContinuousTatonnement
 
 variable {G : Type*}
-
-/-- A scalar adjustment function `f : ℝ → ℝ` is **sign-preserving** ([CodenottiVaradarajan2007],
-Section 6.1.2, p. 138) if `f z` has the same sign as `z` and vanishes at `0`. -/
-@[expose] def IsSignPreserving (f : ℝ → ℝ) : Prop :=
-  (∀ z, 0 < z → 0 < f z) ∧ (∀ z, z < 0 → f z < 0) ∧ f 0 = 0
 
 /-- **Continuous Walrasian tâtonnement ODE (Equation `(6.1)`) on `s : Set ℝ`**
 ([CodenottiVaradarajan2007], Section 6.1.2, pp. 137–138): price trajectory `p : ℝ → G → ℝ`
@@ -210,86 +203,6 @@ theorem tatonnementLyapunov_strictAnti_of_not_isWalrasianEquilibrium [Fintype G]
 
 end ContinuousTatonnement
 
-/-! ### Central-cut ellipsoid termination for asymmetric target/inner-ball separation oracles -/
-
-section EllipsoidPromise
-
-variable {G : Type*} [Fintype G] [DecidableEq G]
-
-/-- **Central-cut ellipsoid method with an asymmetric target/inner-ball separation oracle**:
-if `sep z = none` certifies `z ∈ Target`, while `sep z = some a` returns a nonzero hyperplane
-strictly separating `z` from a set `Inner ⊆ B(c₀, R)` containing a ball `B(z₀, r)`, then running
-`Cslib.Algorithms.Ellipsoid.run` from `B(c₀, R)` reaches `Target` within any
-`N > 2 |G| (|G| + 1) log (R / r)` iterations. -/
-theorem ellipsoid_center_mem_of_inner_ball_subset
-    {Target Inner : Set (G → ℝ)} {sep : (G → ℝ) → Option (G → ℝ)}
-    (hnone : ∀ {z : G → ℝ}, sep z = none → z ∈ Target)
-    (hne : ∀ {z a : G → ℝ}, sep z = some a → a ≠ 0)
-    (hsep : ∀ {z a : G → ℝ}, sep z = some a → ∀ x ∈ Inner, a ⬝ᵥ x < a ⬝ᵥ z)
-    {r R : ℝ} (hr : 0 < r) (hR : 0 < R) {z₀ c₀ : G → ℝ}
-    (hz : {x : G → ℝ | (x - z₀) ⬝ᵥ (x - z₀) ≤ r ^ 2} ⊆ Inner)
-    (hIc : Inner ⊆ {x : G → ℝ | (x - c₀) ⬝ᵥ (x - c₀) ≤ R ^ 2})
-    {N : ℕ} (hN : 2 * (Fintype.card G : ℝ) * ((Fintype.card G : ℝ) + 1) * Real.log (R / r) < N) :
-    (Ellipsoid.run sep ((R ^ 2) • (1 : Matrix G G ℝ)) c₀ N).center ∈ Target := by
-  set A₀ : Matrix G G ℝ := (R ^ 2) • (1 : Matrix G G ℝ)
-  have hA₀ : A₀.PosDef := PosDef.sq_smul_one hR.ne'
-  have hpos : ∀ k : ℕ, (Ellipsoid.run sep A₀ c₀ k).shape.PosDef := by
-    intro k
-    induction k with
-    | zero => simpa only [Ellipsoid.run_zero] using hA₀
-    | succ k ih =>
-      rw [Ellipsoid.run_succ]
-      cases hs : sep (Ellipsoid.run sep A₀ c₀ k).center with
-      | none => rwa [Ellipsoid.step_of_eq_none hs]
-      | some a => rw [Ellipsoid.step_of_eq_some hs]; exact ih.centralCutShape (hne hs)
-  have hinv' : ∀ k : ℕ, sep (Ellipsoid.run sep A₀ c₀ k).center = none ∨
-      (Inner ⊆ ellipsoid (Ellipsoid.run sep A₀ c₀ k).shape (Ellipsoid.run sep A₀ c₀ k).center ∧
-       volume (ellipsoid (Ellipsoid.run sep A₀ c₀ k).shape (Ellipsoid.run sep A₀ c₀ k).center) ≤
-         ENNReal.ofReal (Real.exp (-(k : ℝ) / (2 * ((Fintype.card G : ℝ) + 1)))) *
-           volume (ellipsoid A₀ c₀)) := by
-    intro k
-    induction k with
-    | zero =>
-      right
-      rw [Ellipsoid.run_zero]
-      refine ⟨by rwa [ellipsoid_sq_smul_one hR.ne'], by simp⟩
-    | succ k ih =>
-      rw [Ellipsoid.run_succ]
-      cases hs : sep (Ellipsoid.run sep A₀ c₀ k).center with
-      | none =>
-        left
-        rw [Ellipsoid.step_of_eq_none hs]
-        exact hs
-      | some a =>
-        rcases ih with hnone_k | ⟨hsub_k, hvol_k⟩
-        · rw [hnone_k] at hs; cases hs
-        · right
-          rw [Ellipsoid.step_of_eq_some hs]
-          refine ⟨fun x hx => ellipsoid_inter_halfspace_subset (hpos k) (hne hs) _
-              ⟨hsub_k hx, (hsep hs x hx).le⟩, ?_⟩
-          refine (volume_ellipsoid_centralCut_lt (hpos k) (hne hs) _).le.trans ?_
-          refine (mul_le_mul_right hvol_k _).trans_eq ?_
-          rw [← mul_assoc, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
-          congr 3; push_cast; ring
-  rcases hinv' N with hdone | ⟨hsub_N, hvol_N⟩
-  · exact hnone hdone
-  · exfalso
-    rw [← ellipsoid_sq_smul_one hr.ne'] at hz
-    have h1 := (measure_mono (hz.trans hsub_N)).trans hvol_N
-    rw [volume_ellipsoid_sq_smul_one hr, volume_ellipsoid_sq_smul_one hR, ← mul_assoc,
-      ← ENNReal.ofReal_mul (Real.exp_pos _).le] at h1
-    have h2 := Real.log_le_log (by positivity) <|
-      (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp <|
-        (ENNReal.mul_le_mul_iff_left volume_ellipsoid_one_zero_pos.ne'
-          volume_ellipsoid_one_zero_lt_top.ne).mp h1
-    rw [Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_pow, Real.log_pow,
-      neg_div, ← sub_eq_neg_add, le_sub_iff_add_le, ← le_sub_iff_add_le',
-      div_le_iff₀ (by positivity)] at h2
-    rw [Real.log_div hR.ne' hr.ne'] at hN
-    linarith
-
-end EllipsoidPromise
-
 /-! ### Ellipsoid method for WGS exchange economies (`§6.7`, p. 156) -/
 
 section EllipsoidWGS
@@ -335,18 +248,19 @@ theorem wgsEllipsoidRadius_ge {n : ℕ} (hn : 0 < n) {ε η : ℝ}
       exact mul_le_mul h1 h2 hnr_pos.le (by positivity)
     linarith
 
-/-- **Separation oracle for the WGS ellipsoid method** ([CodenottiVaradarajan2007], Section 6.7,
-p. 156): returns a violated box-constraint normal outside `Δ⁺ = tatonnementOuterBox G η`; inside
-`Δ⁺`, returns `none` if `p` is a weak `(1 + ε)`-approximate equilibrium of `M̂`, and returns the
+/-- **Pure excess-demand separation oracle for the WGS ellipsoid method**
+([CodenottiVaradarajan2007], Section 6.7, p. 156): returns a violated box-constraint normal
+outside `Δ⁺ = tatonnementOuterBox G η`; inside `Δ⁺`, queries only the regularized excess-demand
+map `phantomExcessDemand Z' η p`, returning `none` when it vanishes and returning the
 excess-demand cut `- phantomExcessDemand Z' η p` otherwise. -/
-noncomputable def wgsEllipsoidOracle (E : ExchangeMarket I G) (Z' : (G → ℝ) → G → ℝ)
-    (η ε : ℝ) (hη : 0 ≤ η) (p : G → ℝ) : Option (G → ℝ) :=
+noncomputable def wgsEllipsoidOracle (Z' : (G → ℝ) → G → ℝ) (η : ℝ) (p : G → ℝ) :
+    Option (G → ℝ) :=
   open Classical in
   if hlow : ∃ g : G, p g < η / (4 * (Fintype.card G : ℝ)) then
     some (-Pi.single (Classical.choose hlow) (1 : ℝ))
   else if hhigh : ∃ g : G, 1 + η / (4 * (Fintype.card G : ℝ)) < p g then
     some (Pi.single (Classical.choose hhigh) (1 : ℝ))
-  else if (E.withPhantomTrader η hη).IsWeakApproxEquilibrium (1 + ε) p then
+  else if phantomExcessDemand Z' η p = 0 then
     none
   else
     some (-phantomExcessDemand Z' η p)
@@ -361,9 +275,10 @@ private theorem sq_dotProduct_le (u v : G → ℝ) :
 /-- **Ellipsoid method on the regularized WGS market `M̂`** ([CodenottiVaradarajan2007],
 Section 6.7, p. 156): for a unit-supply WGS exchange economy `E` with continuous Marshallian
 demands, `0 < η ≤ 1`, `0 < ε ≤ 1`, initial center `c₀ = fun _ => 1 / 2`, initial radius
-`R = √|G|`, and inner radius `r = wgsEllipsoidRadius |G| ε η`, after any
-`N > 2 |G| (|G| + 1) log (R / r)` exact-arithmetic ellipsoid iterations, the center lies in `Δ⁺`
-and is a weak `(1 + ε)`-approximate equilibrium of `E.withPhantomTrader η hη0.le`. -/
+`R = √|G|`, and inner radius `r = wgsEllipsoidRadius |G| ε η`, for any
+`N > 2 |G| (|G| + 1) log (R / r)` some exact-arithmetic ellipsoid iterate `k ≤ N` under the pure
+excess-demand oracle `wgsEllipsoidOracle Z' η` lies in `Δ⁺` and is a weak `(1 + ε)`-approximate
+equilibrium of `E.withPhantomTrader η hη0.le`. -/
 theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
     {E : ExchangeMarket I G} (hray : ∀ i, IsRayConcave (E.utility i))
     (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
@@ -382,12 +297,13 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
       Real.log (Real.sqrt (Fintype.card G : ℝ) / wgsEllipsoidRadius (Fintype.card G) ε η) < N) :
     let R : ℝ := Real.sqrt (Fintype.card G : ℝ)
     let c₀ : G → ℝ := fun _ => 1 / 2
-    let pN : G → ℝ :=
-      (Ellipsoid.run (wgsEllipsoidOracle E Z' η ε hη0.le)
-        ((R ^ 2) • (1 : Matrix G G ℝ)) c₀ N).center
-    pN ∈ tatonnementOuterBox G η ∧
-      (E.withPhantomTrader η hη0.le).IsWeakApproxEquilibrium (1 + ε) pN := by
-  intro R c₀ pN
+    ∃ k ≤ N,
+      let pk : G → ℝ :=
+        (Ellipsoid.run (wgsEllipsoidOracle Z' η)
+          ((R ^ 2) • (1 : Matrix G G ℝ)) c₀ k).center
+      pk ∈ tatonnementOuterBox G η ∧
+        (E.withPhantomTrader η hη0.le).IsWeakApproxEquilibrium (1 + ε) pk := by
+  intro R c₀
   set n : ℕ := Fintype.card G
   have hn_pos : 0 < n := Fintype.card_pos
   have hnr_pos : (0 : ℝ) < n := Nat.cast_pos.2 hn_pos
@@ -449,16 +365,23 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
           simp only [Pi.sub_apply, c₀]
           nlinarith
       _ = (n : ℝ) := by simp [n]
-  refine ellipsoid_center_mem_of_inner_ball_subset (Target := Target) (Inner := Ball)
-    (sep := wgsEllipsoidOracle E Z' η ε hη0.le) ?_ ?_ ?_ hr_pos hR_pos Subset.rfl hBall_in_R hN
+  refine Ellipsoid.exists_center_mem_of_inner_ball_subset (Target := Target) (Inner := Ball)
+    (sep := wgsEllipsoidOracle Z' η) ?_ ?_ ?_ hr_pos hR_pos Subset.rfl hBall_in_R hN
   · intro z hz
     dsimp only [wgsEllipsoidOracle] at hz
-    split_ifs at hz with hlow hhigh hwk
-    · exact ⟨mem_tatonnementOuterBox.2 fun g =>
-        ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩, hwk⟩
-  · intro z a hz
+    split_ifs at hz with hlow hhigh hZ0
+    have hz_box : z ∈ tatonnementOuterBox G η :=
+      mem_tatonnementOuterBox.2 fun g =>
+        ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩
+    refine ⟨hz_box, ?_⟩
+    by_contra hnot
+    have hsep := expenditure_phantomExcessDemand_ge_delta hray hu_nn hd hZ'_eq hH' hW' hWGS'
+      hη0 hε0 hε1 hpStar_box hpStar_eq hz_box hnot
+    rw [hZ0, expenditure_zero_right] at hsep
+    linarith
+  · intro z a _ hz
     dsimp only [wgsEllipsoidOracle] at hz
-    split_ifs at hz with hlow hhigh hwk
+    split_ifs at hz with hlow hhigh hZ0
     · cases hz
       intro h0
       have := congrFun h0 (Classical.choose hlow)
@@ -468,18 +391,10 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
       have := congrFun h0 (Classical.choose hhigh)
       simp at this
     · cases hz
-      intro h0
-      have hZ0 : Z z = 0 := neg_eq_zero.1 h0
-      have hz_box : z ∈ tatonnementOuterBox G η :=
-        mem_tatonnementOuterBox.2 fun g =>
-          ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩
-      have hsep := expenditure_phantomExcessDemand_ge_delta hray hu_nn hd hZ'_eq hH' hW' hWGS'
-        hη0 hε0 hε1 hpStar_box hpStar_eq hz_box hwk
-      rw [show phantomExcessDemand Z' η z = 0 from hZ0, expenditure_zero_right] at hsep
-      linarith
-  · intro z a hz x hx
+      exact neg_ne_zero.2 hZ0
+  · intro z a hz_not hz x hx
     dsimp only [wgsEllipsoidOracle] at hz
-    split_ifs at hz with hlow hhigh hwk
+    split_ifs at hz with hlow hhigh hZ0
     · cases hz
       set g₀ := Classical.choose hlow
       have hzg₀ : z g₀ < η / (4 * (n : ℝ)) := Classical.choose_spec hlow
@@ -509,6 +424,8 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
       have hz_box : z ∈ tatonnementOuterBox G η :=
         mem_tatonnementOuterBox.2 fun g =>
           ⟨not_lt.1 fun h => hlow ⟨g, h⟩, not_lt.1 fun h => hhigh ⟨g, h⟩⟩
+      have hwk : ¬ (E.withPhantomTrader η hη0.le).IsWeakApproxEquilibrium (1 + ε) z :=
+        fun h => hz_not ⟨hz_box, h⟩
       have hz_pos : ∀ g, 0 < z g := fun g =>
         (by positivity : 0 < η / (4 * (n : ℝ))).trans_le (mem_tatonnementOuterBox.1 hz_box g).1
       have hsep := expenditure_phantomExcessDemand_ge_delta hray hu_nn hd hZ'_eq hH' hW' hWGS'
@@ -549,9 +466,10 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
 equilibria for WGS exchange markets** ([CodenottiVaradarajan2007], Section 6.7, p. 156):
 for any positively supplied WGS exchange economy `E` with continuous Marshallian demands and
 `0 < ε ≤ 1`, rescaling by total supplies (`Lemma 6.5`) and regularizing with `η = ε / 3`
-(`Lemma 6.6`), running `Ellipsoid.run` for any `N > 2 |G| (|G| + 1) log (√|G| / r)` steps
-(`r = wgsEllipsoidRadius |G| (ε / 3) (ε / 3)`) returns a weak `(1 + ε)`-approximate equilibrium of
-`E`. -/
+(`Lemma 6.6`), for any `N > 2 |G| (|G| + 1) log (√|G| / r)`
+(`r = wgsEllipsoidRadius |G| (ε / 3) (ε / 3)`), some iterate `k ≤ N` of `Ellipsoid.run` with the
+pure excess-demand oracle `wgsEllipsoidOracle Z' η` un-rescales to a weak `(1 + ε)`-approximate
+equilibrium of `E`. -/
 theorem exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     {E : ExchangeMarket I G} (hW : ∀ g, 0 < E.totalSupply g)
     (hray : ∀ i, IsRayConcave (E.utility i))
@@ -571,18 +489,21 @@ theorem exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     let Z' : (G → ℝ) → G → ℝ := fun p g => Z (fun l => p l / E.totalSupply l) g / E.totalSupply g
     let η : ℝ := ε / 3
     let R : ℝ := Real.sqrt (Fintype.card G : ℝ)
-    let pN : G → ℝ :=
-      (Ellipsoid.run (wgsEllipsoidOracle E.unitRescale Z' η η (by positivity))
-        ((R ^ 2) • (1 : Matrix G G ℝ)) (fun _ => 1 / 2) N).center
-    E.IsWeakApproxEquilibrium (1 + ε) (fun g => pN g / E.totalSupply g) := by
-  intro Z' η R pN
+    ∃ k ≤ N,
+      let pk : G → ℝ :=
+        (Ellipsoid.run (wgsEllipsoidOracle Z' η)
+          ((R ^ 2) • (1 : Matrix G G ℝ)) (fun _ => 1 / 2) k).center
+      E.IsWeakApproxEquilibrium (1 + ε) (fun g => pk g / E.totalSupply g) := by
+  intro Z' η R
   have hη0 : 0 < η := by dsimp only [η]; positivity
   have hη1 : η ≤ 1 := by dsimp only [η]; linarith
   obtain ⟨hray', hu_nn', hd', hZ'_eq, hsup', hH', hW', hWGS', hcont'⟩ :=
     E.unitRescale_wgs_transfer hW hray hu_nn hd hZ_eq hH hWalras hWGS hcont
-  have hph := exists_ellipsoid_isWeakApproxEquilibrium_phantom hray' hu_nn' hd' hZ'_eq hsup'
-    hH' hW' hWGS' hcont' hη0 hη1 hη0 hη1 hN
-  have hM' := E.unitRescale.isWeakApproxEquilibrium_of_withPhantomTrader hsup' hu_nn' hη0.le hph.2
+  obtain ⟨k, hk_le, -, hk_approx⟩ := exists_ellipsoid_isWeakApproxEquilibrium_phantom
+    hray' hu_nn' hd' hZ'_eq hsup' hH' hW' hWGS' hcont' hη0 hη1 hη0 hη1 hN
+  refine ⟨k, hk_le, ?_⟩
+  have hM' := E.unitRescale.isWeakApproxEquilibrium_of_withPhantomTrader hsup' hu_nn' hη0.le
+    hk_approx
   exact ((E.isWeakApproxEquilibrium_unitRescale_iff hW ((1 + η) * (1 + η)) _).1 hM').mono
     (by dsimp only [η]; nlinarith) hu_nn
 
@@ -599,10 +520,11 @@ theorem CobbDouglasExchangeMarket.exists_ellipsoid_weakApproxEquilibrium [Nonemp
     let Z' : (G → ℝ) → G → ℝ := fun p g => E.excessDemandFn (fun l => p l / W l) g / W g
     let η : ℝ := ε / 3
     let R : ℝ := Real.sqrt (Fintype.card G : ℝ)
-    let pN : G → ℝ :=
-      (Ellipsoid.run (wgsEllipsoidOracle E.toExchangeMarket.unitRescale Z' η η (by positivity))
-        ((R ^ 2) • (1 : Matrix G G ℝ)) (fun _ => 1 / 2) N).center
-    E.toExchangeMarket.IsWeakApproxEquilibrium (1 + ε) (fun g => pN g / W g) :=
+    ∃ k ≤ N,
+      let pk : G → ℝ :=
+        (Ellipsoid.run (wgsEllipsoidOracle Z' η)
+          ((R ^ 2) • (1 : Matrix G G ℝ)) (fun _ => 1 / 2) k).center
+      E.toExchangeMarket.IsWeakApproxEquilibrium (1 + ε) (fun g => pk g / W g) :=
   exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle hW
     E.isRayConcave_toExchangeMarket_utility
     (fun i _ hb => E.toExchangeMarket_utility_nonneg i hb)

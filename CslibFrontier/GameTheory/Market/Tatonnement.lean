@@ -1392,11 +1392,10 @@ theorem exists_le_tatonnementIter_isWeakApproxEquilibrium [Nonempty G]
   linarith [expenditure_phantomExcessDemand_ge_delta hray hu_nn hd hZ'_eq hH' hW' hWGS'
     hη0 hε0 hε1 hpStar_box hpStar_eq hk_in hnot]
 
-/-- Shared unit-supply rescaling transfer for any WGS oracle solver: given a positively supplied
-WGS exchange market `E` with continuous Marshallian demands `d` and excess-demand map `Z`, any
-weak `(1 + ε / 3)`-approximate equilibrium `pHat` of the regularized unit-rescaled market
-`E.unitRescale.withPhantomTrader (ε / 3)` un-rescales to a weak `(1 + ε)`-approximate equilibrium
-of `E`, and all WGS/regularity hypotheses transfer to `E.unitRescale`. -/
+/-- Shared unit-supply rescaling transfer for WGS excess-demand solvers: given a positively
+supplied exchange market `E` with ray-concave nonnegative utilities, Marshallian demands `d`, and
+continuous degree-`0` homogeneous Walrasian WGS excess demand `Z`, transfers all nine demand,
+unit-supply, homogeneity, Walras's law, WGS, and continuity hypotheses to `E.unitRescale`. -/
 theorem ExchangeMarket.unitRescale_wgs_transfer
     {E : ExchangeMarket I G} (hW : ∀ g, 0 < E.totalSupply g)
     (hray : ∀ i, IsRayConcave (E.utility i))

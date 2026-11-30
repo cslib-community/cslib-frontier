@@ -208,12 +208,12 @@ theorem asymCDMarket_ellipsoid_approx_equilibrium {N : ℕ}
       asymCDMarket.excessDemandFn (fun l => p l / W l) g / W g
     let η : ℝ := (1 / 2 : ℝ) / 3
     let R : ℝ := Real.sqrt (Fintype.card (Fin 2) : ℝ)
-    let pN : Fin 2 → ℝ :=
-      (Cslib.Algorithms.Ellipsoid.run
-        (wgsEllipsoidOracle asymCDMarket.toExchangeMarket.unitRescale Z' η η (by positivity))
-        ((R ^ 2) • (1 : Matrix (Fin 2) (Fin 2) ℝ)) (fun _ => 1 / 2) N).center
-    asymCDMarket.toExchangeMarket.IsWeakApproxEquilibrium (1 + (1 / 2 : ℝ))
-      (fun g => pN g / W g) :=
+    ∃ k ≤ N,
+      let pk : Fin 2 → ℝ :=
+        (Cslib.Algorithms.Ellipsoid.run (wgsEllipsoidOracle Z' η)
+          ((R ^ 2) • (1 : Matrix (Fin 2) (Fin 2) ℝ)) (fun _ => 1 / 2) k).center
+      asymCDMarket.toExchangeMarket.IsWeakApproxEquilibrium (1 + (1 / 2 : ℝ))
+        (fun g => pk g / W g) :=
   asymCDMarket.exists_ellipsoid_weakApproxEquilibrium
     (fun g => by
       fin_cases g <;>
