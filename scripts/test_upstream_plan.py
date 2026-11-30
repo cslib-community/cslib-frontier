@@ -732,6 +732,348 @@ class MathlibExportAndOutputTests(RepoFixtureTestCase):
             by_mod["CslibFrontier.Foundations.ExistsMl"]["mathlib_dest_status"], "existing-file"
         )
 
+    def test_path_traversal_and_symlink_escape_rejected(self) -> None:
+        self.write(
+            "CslibFrontier/Foundations/Bare.lean",
+            APACHE + "module\n-- upstream: candidate (Mathlib)\npublic import CslibFrontier.Init\n",
+        )
+        outside = self.base / "escaped.lean"
+        for bad_dest in (
+            "Mathlib/../../escaped.lean",
+            "../escaped.lean",
+            "Mathlib/./Bad.lean",
+            "Mathlib//Bad.lean",
+            r"Mathlib\Data\Bad.lean",
+            "Mathlib/Foo.Bar/Bad.lean",
+            "Mathlib/Foo/..",
+            "/tmp/escaped.lean",
+            "Mathlib.lean",
+        ):
+            with self.subTest(dest=bad_dest):
+                code, out, err = self.run_cli(
+                    "prepare-mathlib",
+                    "--out-dir",
+                    str(self.base / "stage"),
+                    "--dest",
+                    bad_dest,
+                    "CslibFrontier.Foundations.Bare",
+                )
+                self.assertNotEqual(code, 0, out + err)
+                self.assertFalse(outside.exists())
+
+        # Marker-embedded traversal path must also be rejected and excluded from module map.
+        self.write(
+            "CslibFrontier/Foundations/EvilMarker.lean",
+            APACHE
+            + "module\n-- upstream: candidate (Mathlib, a new file `Mathlib/../../escaped.lean`)\n"
+            + "public import CslibFrontier.Init\n",
+        )
+        self.write(
+            "CslibFrontier/Foundations/EvilClient.lean",
+            APACHE
+            + "module\n-- upstream: candidate (Mathlib, a new file `Mathlib/Data/Client.lean`)\n"
+            + "public import CslibFrontier.Foundations.EvilMarker\n",
+        )
+        stage = self.base / "stage2"
+        code_m, out_m, err_m = self.run_cli(
+            "prepare-mathlib",
+            "--out-dir",
+            str(stage),
+            "--closure",
+            "CslibFrontier.Foundations.EvilClient",
+        )
+        self.assertNotEqual(code_m, 0, out_m + err_m)
+        self.assertFalse(outside.exists())
+        self.assertFalse((stage / "Mathlib/Data/Client.lean").exists())
+
+        # Symlinked ancestor directory inside Mathlib/ escaping checkout must be rejected.
+        ext_dir = self.base / "outside_dir"
+        ext_dir.mkdir()
+        (self.mathlib / "Mathlib/Escape").symlink_to(ext_dir)
+        code_sym, out_sym, err_sym = self.run_cli(
+            "prepare-mathlib",
+            "--mathlib",
+            str(self.mathlib),
+            "--dest",
+            "Mathlib/Escape/Leak.lean",
+            "CslibFrontier.Foundations.Bare",
+        )
+        self.assertNotEqual(code_sym, 0, out_sym + err_sym)
+        self.assertIn("escapes", out_sym + err_sym)
+        self.assertFalse((ext_dir / "Leak.lean").exists())
+
+        # Symlinked Mathlib root directory itself is also rejected.
+        sym_stage = self.base / "sym_stage"
+        sym_stage.mkdir()
+        (sym_stage / "Mathlib").symlink_to(ext_dir)
+        code_root, out_root, err_root = self.run_cli(
+            "prepare-mathlib",
+            "--out-dir",
+            str(sym_stage),
+            "--dest",
+            "Mathlib/Data/Leak.lean",
+            "CslibFrontier.Foundations.Bare",
+        )
+        self.assertNotEqual(code_root, 0, out_root + err_root)
+        self.assertFalse((ext_dir / "Data/Leak.lean").exists())
+
+    def test_merged_shim_and_missing_local_imports_blocked_everywhere(self) -> None:
+        self.write(
+            "CslibFrontier/Foundations/Shim.lean",
+            APACHE
+            + "module -- shake: keep-all\n-- upstream: merged @deadbeef\n"
+            + "public import Cslib.Foundations.Shim\n",
+        )
+        self.write(
+            "CslibFrontier/Foundations/MlUsesShim.lean",
+            APACHE
+            + "module\n-- upstream: candidate (Mathlib, a new file `Mathlib/Data/UsesShim.lean`)\n"
+            + "public import CslibFrontier.Init\n"
+            + "public import CslibFrontier.Foundations.Shim\n",
+        )
+        self.write(
+            "CslibFrontier/Foundations/MlMissing.lean",
+            APACHE
+            + "module\n-- upstream: candidate (Mathlib, a new file `Mathlib/Data/Missing.lean`)\n"
+            + "public import CslibFrontier.NoSuch.Dep\n",
+        )
+        self.write(
+            "CslibFrontier/Foundations/CsMissing.lean",
+            APACHE + "module\n-- upstream: candidate\nimport CslibFrontier.NoSuch.Dep\n",
+        )
+        self.write(
+            "CslibFrontier/Foundations/CsChildOfMissing.lean",
+            APACHE + "module\n-- upstream: candidate\nimport CslibFrontier.Foundations.CsMissing\n",
+        )
+
+        graph = upstream_plan.scan_repository(self.repo)
+        shim_rec = graph.modules["CslibFrontier.Foundations.MlUsesShim"]
+        self.assertIn("imports-cslib:Cslib.Foundations.Shim", shim_rec.warnings)
+        self.assertIn("imports-merged-shim:CslibFrontier.Foundations.Shim", shim_rec.warnings)
+
+        summary = graph.compute_summary(top=5)
+        cs_r = summary["readiness"]["cslib"]
+        ml_r = summary["readiness"]["mathlib"]
+        self.assertEqual(cs_r["ready_leaves"], 0)
+        self.assertEqual(cs_r["pure_candidate_closure"], 0)
+        self.assertEqual(cs_r["stackable_on_submitted_only"], 0)
+        # MlMissing excluded from ready_leaves & closures; MlUsesShim flagged as importing Cslib.
+        self.assertEqual(ml_r["ready_leaves"], 1)
+        self.assertEqual(ml_r["cslib_import_free_leaves"], 0)
+        self.assertEqual(ml_r["clean_leaves"], 0)
+        self.assertEqual(ml_r["directly_imports_non_init_cslib"], 1)
+        self.assertEqual(ml_r["pure_mathlib_closure"], 0)
+        self.assertEqual(ml_r["pure_mathlib_and_cslib_free_closure"], 0)
+
+        sl = graph.compute_slice(["CslibFrontier.Foundations.MlUsesShim"])
+        self.assertFalse(sl["pure_mathlib_slice"])
+        self.assertFalse(sl["mathlib_cslib_import_free"])
+        self.assertEqual(sl["cslib_non_init_imports"], ["Cslib.Foundations.Shim"])
+
+        # Both MlUsesShim and MlMissing refuse export even under --out-dir --allow-cslib-imports.
+        stage = self.base / "stage"
+        for mod in (
+            "CslibFrontier.Foundations.MlUsesShim",
+            "CslibFrontier.Foundations.MlMissing",
+        ):
+            with self.subTest(mod=mod):
+                code, out, err = self.run_cli(
+                    "prepare-mathlib",
+                    "--out-dir",
+                    str(stage),
+                    "--allow-cslib-imports",
+                    mod,
+                )
+                self.assertNotEqual(code, 0, out + err)
+        self.assertFalse(stage.exists())
+
+    def test_rewrite_for_mathlib_skips_comments_overlapping_dropped_imports(self) -> None:
+        src_trailing = (
+            APACHE
+            + "module\n"
+            + "-- upstream: candidate (Mathlib, a new file `Mathlib/Data/B.lean`)\n"
+            + "public import CslibFrontier.Init -- see `CslibFrontier.Foundations.A`\n"
+            + "public import CslibFrontier.Foundations.A\n"
+            + "import Mathlib.Data.Nat.Basic\n"
+        )
+        out1, unmapped1, blockers1, dropped1 = upstream_plan.rewrite_for_mathlib(
+            src_trailing, {"CslibFrontier.Foundations.A": "Mathlib.Data.A"}
+        )
+        self.assertEqual((unmapped1, blockers1, dropped1), ([], [], ["CslibFrontier.Init"]))
+        self.assertIn("public import Mathlib.Data.A\nimport Mathlib.Data.Nat.Basic\n", out1)
+        self.assertNotIn("CslibFrontier", out1)
+
+        src_inline_block = (
+            APACHE
+            + "module\n"
+            + "public /- ref `CslibFrontier.Foundations.A` -/ import CslibFrontier.Init\n"
+            + "public import CslibFrontier.Foundations.A\n"
+            + "/-!\nSee `CslibFrontier.Foundations.A`.\n-/\n"
+        )
+        out2, _, _, dropped2 = upstream_plan.rewrite_for_mathlib(
+            src_inline_block, {"CslibFrontier.Foundations.A": "Mathlib.Data.A"}
+        )
+        self.assertEqual(dropped2, ["CslibFrontier.Init"])
+        self.assertIn("public import Mathlib.Data.A\n", out2)
+        self.assertIn("See `Mathlib.Data.A`.", out2)
+        self.assertNotIn("CslibFrontier", out2)
+
+        # Explicit guard rejects overlapping edit spans.
+        with self.assertRaises(ValueError):
+            upstream_plan._apply_non_overlapping_edits("abcdef", [(0, 4, "x"), (2, 5, "y")])
+
+    def test_brace_expanded_mathlib_marker_and_dest_override_with_closure(self) -> None:
+        self.write(
+            "CslibFrontier/Foundations/Expect.lean",
+            APACHE
+            + "module\n"
+            + "-- upstream: candidate (Mathlib, `Mathlib/Algebra/{,Order/}BigOperators/Expect.lean`)\n"
+            + "public import CslibFrontier.Init\n",
+        )
+        self.write(
+            "CslibFrontier/Foundations/BadBrace.lean",
+            APACHE
+            + "module\n"
+            + "-- upstream: candidate (Mathlib, `Mathlib/Algebra/{Unclosed/Foo.lean`)\n"
+            + "public import CslibFrontier.Init\n",
+        )
+        graph = upstream_plan.scan_repository(self.repo)
+        exp_rec = graph.modules["CslibFrontier.Foundations.Expect"]
+        self.assertEqual(
+            exp_rec.marker.all_dests,
+            (
+                "Mathlib/Algebra/BigOperators/Expect.lean",
+                "Mathlib/Algebra/Order/BigOperators/Expect.lean",
+            ),
+        )
+        self.assertIn("multi-dest", exp_rec.warnings)
+        code, out, err = self.run_cli(
+            "prepare-mathlib", "--mathlib", str(self.mathlib), "CslibFrontier.Foundations.Expect"
+        )
+        self.assertNotEqual(code, 0)
+        self.assertIn("multiple destinations", out + err)
+
+        bad_rec = graph.modules["CslibFrontier.Foundations.BadBrace"]
+        self.assertEqual(bad_rec.marker.dest_kind, "invalid")
+        self.assertIn("invalid-mathlib-dest", bad_rec.warnings)
+
+        # `--dest` works together with `--closure` for a single target expanding to >= 2 modules.
+        self.write(
+            "CslibFrontier/Foundations/DepNew.lean",
+            APACHE
+            + "module\n-- upstream: candidate (Mathlib, a new file `Mathlib/Data/DepNew.lean`)\n"
+            + "public import CslibFrontier.Init\n",
+        )
+        self.write(
+            "CslibFrontier/Foundations/BareTop.lean",
+            APACHE
+            + "module\n-- upstream: candidate (Mathlib)\n"
+            + "public import CslibFrontier.Foundations.DepNew\n",
+        )
+        code_cl, out_cl, err_cl = self.run_cli(
+            "prepare-mathlib",
+            "--mathlib",
+            str(self.mathlib),
+            "--closure",
+            "--dest",
+            "Mathlib/Data/BareTop.lean",
+            "CslibFrontier.Foundations.BareTop",
+        )
+        self.assertEqual(code_cl, 0, out_cl + err_cl)
+        self.assertTrue((self.mathlib / "Mathlib/Data/DepNew.lean").is_file())
+        top_written = (self.mathlib / "Mathlib/Data/BareTop.lean").read_text(encoding="utf-8")
+        self.assertIn("public import Mathlib.Data.DepNew\n", top_written)
+
+    def test_opaque_submitted_boundary_filters_offsets_header_and_cli(self) -> None:
+        # Submitted module locally imports both a vendored module and a candidate helper.
+        self.write(
+            "CslibFrontier/Core/Vend.lean",
+            APACHE + "module\n-- upstream: vendored crei:crei/tidy @7f7c0696\n",
+        )
+        self.write(
+            "CslibFrontier/Core/BehindSub.lean",
+            APACHE + "module\n-- upstream: candidate\npublic import CslibFrontier.Init\n",
+        )
+        self.write(
+            "CslibFrontier/Core/Sub.lean",
+            APACHE
+            + "module\n-- upstream: submitted #1111 @3441fa81\n"
+            + "import CslibFrontier.Core.Vend\n"
+            + "import CslibFrontier.Core.BehindSub\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/StackClient.lean",
+            APACHE + "module\n-- upstream: candidate\npublic import CslibFrontier.Core.Sub\n",
+        )
+        # Unrelated Privacy leaf with zero downstream importers.
+        self.write(
+            "CslibFrontier/Privacy/Solo.lean",
+            APACHE + "module\n-- upstream: candidate\npublic import CslibFrontier.Init\n",
+        )
+        # Mathlib leaf with 2500 header comment lines, multiline docstring spans, and `open ... in`.
+        deep_comments = "-- header comment\n" * 2500
+        self.write(
+            "CslibFrontier/Foundations/DeepDoc.lean",
+            APACHE
+            + "module\n"
+            + "-- upstream: candidate (Mathlib, a new file `Mathlib/Data/DeepDoc.lean`)\n"
+            + deep_comments
+            + "public import CslibFrontier.Init\n\n"
+            + "/-!\n# Deep Doc\n\n"
+            + "```lean\ndef exampleBlock : Nat :=\n  1 + 2 + 3\n```\n\n"
+            + "> Quoted line 1\n> Quoted line 2\n\n"
+            + "$$\n\\sum_{i=1}^{n} x_i = y\n$$\n\n"
+            + "See `multi\nline_code_identifier` and earlier note (#8100). "
+            + "General case remains open in #7502.\n-/\n\n"
+            + "public section\n"
+            + "open Nat in theorem prefixedPub : True := trivial\n",
+        )
+
+        graph = upstream_plan.scan_repository(self.repo)
+
+        # Opaque submitted boundary: only StackClient is exported, never BehindSub or Vend.
+        self.assertEqual(
+            graph.expand_cslib_export_closure(["CslibFrontier.Crypto.StackClient"]),
+            ["CslibFrontier.Crypto.StackClient"],
+        )
+        sl = graph.compute_slice(["CslibFrontier.Crypto.StackClient"])
+        self.assertEqual(sl["total_modules"], 4)  # Full slice still inspected.
+        self.assertTrue(sl["directly_exportable_cslib"])
+        self.assertEqual(
+            sl["suggested_command"],
+            "python3 scripts/upstream.py --dry-run CslibFrontier.Crypto.StackClient",
+        )
+        sub_batches = graph.compute_batches(
+            target="cslib", allow_submitted=True, area="Crypto", allow_overlap=True
+        )
+        self.assertEqual(
+            [b["modules"] for b in sub_batches["batches"]],
+            [["CslibFrontier.Crypto.StackClient"]],
+        )
+        summary = graph.compute_summary(top=5)
+        self.assertEqual(summary["readiness"]["cslib"]["stackable_on_submitted_only"], 1)
+
+        # `frontier_direct_unblocks` respects `--area` and excludes pure-submitted dependents.
+        priv = graph.compute_leaves(target="cslib", area="Privacy", clean_only=True)
+        self.assertEqual(priv["total_leaves"], 1)
+        self.assertEqual(priv["frontier_direct_unblocks"], 0)
+        ml_sub = graph.compute_leaves(target="mathlib", allow_submitted=True)
+        self.assertEqual(ml_sub["frontier_direct_unblocks"], 0)  # StackClient NOT counted!
+
+        # Deep header comments, exact docstring offsets, and `open ... in` public declaration count.
+        deep = graph.modules["CslibFrontier.Foundations.DeepDoc"]
+        self.assertTrue(deep.imports_init)
+        self.assertEqual(deep.open_gap_refs, (7502,))
+        self.assertEqual(deep.issue_refs, (7502, 8100))
+        self.assertIn("docstring-open-gap:#7502", deep.warnings)
+        self.assertIn("docstring-issue-ref:#8100", deep.warnings)
+        self.assertEqual(deep.public_decls, 1)
+
+        # Mistyped subcommand fails as an invalid subcommand choice, not a `summary` flag error.
+        bad_code, _, bad_err = self.run_cli("not-a-subcommand")
+        self.assertNotEqual(bad_code, 0)
+        self.assertIn("invalid choice", bad_err)
+
 
 if __name__ == "__main__":
     unittest.main()

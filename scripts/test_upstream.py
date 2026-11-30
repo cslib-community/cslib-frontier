@@ -460,6 +460,40 @@ class UpstreamExportTests(unittest.TestCase):
         self.assertIn("public import Mathlib.Data.Finset.Basic\n", exported)
         self.assertNotIn("CslibFrontier", exported)
 
+    def test_closure_stops_at_submitted_boundary_and_emit_bib_handles_missing_bib(self) -> None:
+        # SubmittedDep locally imports both a vendored module and a candidate helper.
+        self.write_local(
+            "CslibFrontier/Foundations/VendoredUnderSub.lean",
+            "module\n-- upstream: vendored crei:crei/tidy @7f7c0696\n",
+        )
+        self.write_local(
+            "CslibFrontier/Foundations/SubmittedDep.lean",
+            "module\n-- upstream: submitted #999 @deadbeef\n\n"
+            "public import CslibFrontier.Init\n"
+            "import CslibFrontier.Foundations.VendoredUnderSub\n"
+            "import CslibFrontier.Foundations.CandidateDep\n",
+        )
+        self.write_local(
+            "CslibFrontier/Crypto/Inversion.lean",
+            "module\n-- upstream: candidate\n\n"
+            "public import CslibFrontier.Foundations.SubmittedDep\n\n"
+            "/-!\n# Inversion\n\nCites [AroraBarak09] without a references.bib file.\n-/\n",
+        )
+        bib_out = self.base / "empty.bib"
+        code, out, err = self.run_upstream(
+            "--no-mk-all",
+            "--closure",
+            "--emit-bib",
+            str(bib_out),
+            "CslibFrontier.Crypto.Inversion",
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue((self.cslib / "Cslib/Crypto/Inversion.lean").is_file())
+        self.assertFalse((self.cslib / "Cslib/Foundations/CandidateDep.lean").exists())
+        self.assertFalse((self.cslib / "Cslib/Foundations/SubmittedDep.lean").exists())
+        self.assertIn("wrote 0 bibliography entry(ies)", out)
+        self.assertEqual(bib_out.read_text(encoding="utf-8"), "")
+
 
 if __name__ == "__main__":
     unittest.main()

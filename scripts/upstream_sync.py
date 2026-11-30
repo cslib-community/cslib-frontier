@@ -37,21 +37,24 @@ from collections import defaultdict
 import datetime as dt
 import json
 import pathlib
-import re
 import subprocess
 import sys
 import tomllib
 from typing import Any
 
-from upstream import upstream_markers
+from upstream import SUBMITTED_RE, VENDORED_RE, upstream_markers
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = "leanprover/cslib"
 DEFAULT_STALE_DAYS = 30
-SUBMITTED_RE = re.compile(r"submitted\s+#(?P<pr>\d+)(?:\s+@(?P<sha>[0-9a-f]{7,40}))?")
-VENDORED_RE = re.compile(
-    r"(?:vendored|subset of)\s+(?:(?P<owner>[\w.-]+):)?(?P<branch>[\w.-]+(?:/[\w.-]+)*)"
-    r"(?:\s+@(?P<sha>[0-9a-f]{7,40}))?"
+IMPACT_KEYS = (
+    "module_count",
+    "block_module_count",
+    "loc",
+    "direct_importers",
+    "direct_unblocks",
+    "transitive_downstream",
+    "transitive_downstream_with_blocks",
 )
 
 
@@ -106,8 +109,17 @@ def days_since(iso_timestamp: str | None, now: dt.datetime | None = None) -> int
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=dt.timezone.utc)
     ref = utc_now() if now is None else now
-    delta = ref - parsed
-    return max(0, delta.days)
+    return max(0, (ref - parsed).days)
+
+
+def _extract_impact(row: dict[str, Any]) -> dict[str, Any]:
+    return {key: row[key] for key in IMPACT_KEYS}
+
+
+def _empty_impact(file_count: int) -> dict[str, Any]:
+    base = {key: 0 for key in IMPACT_KEYS}
+    base["module_count"] = file_count
+    return base
 
 
 def compute_downstream_impacts(
@@ -119,44 +131,11 @@ def compute_downstream_impacts(
         sys.path.insert(0, script_dir)
     import upstream_plan  # noqa: PLC0415
 
-    base = ROOT if root is None else root
-    graph = upstream_plan.scan_repository(root=base)
+    graph = upstream_plan.scan_repository(root=ROOT if root is None else root)
     sub_rows, vend_rows = graph.in_flight_impact()
-    pr_map: dict[int, dict[str, Any]] = {}
-    for r in sub_rows:
-        pr_map[r["pr"]] = {
-            "module_count": r["module_count"],
-            "block_module_count": r["block_module_count"],
-            "loc": r["loc"],
-            "direct_importers": r["direct_importers"],
-            "direct_unblocks": r["direct_unblocks"],
-            "transitive_downstream": r["transitive_downstream"],
-            "transitive_downstream_with_blocks": r["transitive_downstream_with_blocks"],
-        }
-    branch_map: dict[tuple[str, str], dict[str, Any]] = {}
-    for r in vend_rows:
-        branch_map[(r["owner"], r["branch"])] = {
-            "module_count": r["module_count"],
-            "block_module_count": r["block_module_count"],
-            "loc": r["loc"],
-            "direct_importers": r["direct_importers"],
-            "direct_unblocks": r["direct_unblocks"],
-            "transitive_downstream": r["transitive_downstream"],
-            "transitive_downstream_with_blocks": r["transitive_downstream_with_blocks"],
-        }
+    pr_map = {r["pr"]: _extract_impact(r) for r in sub_rows}
+    branch_map = {(r["owner"], r["branch"]): _extract_impact(r) for r in vend_rows}
     return pr_map, branch_map
-
-
-def _empty_impact(file_count: int) -> dict[str, Any]:
-    return {
-        "module_count": file_count,
-        "block_module_count": 0,
-        "loc": 0,
-        "direct_importers": 0,
-        "direct_unblocks": 0,
-        "transitive_downstream": 0,
-        "transitive_downstream_with_blocks": 0,
-    }
 
 
 def _format_impact_suffix(imp: dict[str, Any]) -> str:
@@ -246,8 +225,7 @@ def main(argv: list[str] | None = None) -> None:
         for pr, files in sorted(prs.items()):
             line = f"#{pr}: {len(files)} file(s)"
             if opts.impact:
-                imp = pr_impacts.get(pr, _empty_impact(len(files)))
-                line += f" ({_format_impact_suffix(imp)})"
+                line += f" ({_format_impact_suffix(pr_impacts.get(pr, _empty_impact(len(files))))})"
             print(line)
         for (owner, branch), files in sorted(branches.items()):
             line = f"{owner}:{branch}: {len(files)} file(s)"
@@ -267,6 +245,15 @@ def main(argv: list[str] | None = None) -> None:
     pr_reports: list[dict[str, Any]] = []
     branch_reports: list[dict[str, Any]] = []
     attention: list[dict[str, Any]] = []
+
+    def add_attention(target: str, kind: str, reason: str | None, imp: dict[str, Any] | None) -> None:
+        if reason is None:
+            return
+        item: dict[str, Any] = {"target": target, "kind": kind, "reason": reason}
+        if imp is not None:
+            item["direct_unblocks"] = imp["direct_unblocks"]
+            item["transitive_downstream"] = imp["transitive_downstream"]
+        attention.append(item)
 
     for pr, files in sorted(prs.items()):
         info = json.loads(
@@ -297,8 +284,7 @@ def main(argv: list[str] | None = None) -> None:
         verdicts_seen: set[str] = set()
         for path, sha in files:
             if pr_state == "MERGED":
-                short_merge = merge_oid[:8] if merge_oid else "?"
-                verdict = f"MERGED as {short_merge}"
+                verdict = f"MERGED as {(merge_oid or '?')[:8]}"
                 status_code = "MERGED"
             elif pr_state == "CLOSED":
                 verdict = "CLOSED"
@@ -342,16 +328,7 @@ def main(argv: list[str] | None = None) -> None:
             action = "none"
             reason = None
 
-        if reason is not None:
-            att_item: dict[str, Any] = {
-                "target": f"#{pr}",
-                "kind": action,
-                "reason": reason,
-            }
-            if imp is not None:
-                att_item["direct_unblocks"] = imp["direct_unblocks"]
-                att_item["transitive_downstream"] = imp["transitive_downstream"]
-            attention.append(att_item)
+        add_attention(f"#{pr}", action, reason, imp)
 
         if not opts.json and (is_stale or pr_state == "CLOSED"):
             tag = f"STALE ({age_days}d inactive)" if is_stale else "CLOSED UNMERGED"
@@ -421,12 +398,7 @@ def main(argv: list[str] | None = None) -> None:
             action = "none"
             reason = None
 
-        if reason is not None:
-            att_item = {"target": label, "kind": action, "reason": reason}
-            if imp is not None:
-                att_item["direct_unblocks"] = imp["direct_unblocks"]
-                att_item["transitive_downstream"] = imp["transitive_downstream"]
-            attention.append(att_item)
+        add_attention(label, action, reason, imp)
 
         if not opts.json and opts.impact and imp is not None:
             print(f"{label} impact: {_format_impact_suffix(imp)}")
