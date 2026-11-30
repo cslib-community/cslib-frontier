@@ -9815,6 +9815,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci
 public import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Crossover
+public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query.Traversal
 public import CslibFrontier.Computability.GenericRAM.Native.BooleanSearch

@@ -18,9 +18,9 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
 A randomized mechanism `M : D → PMF R` satisfies `(α, ε)`-*Rényi differential privacy* (`RDP`)
 relative to an adjacency relation `Adj` when `1 < α`, `0 ≤ ε`, and `D_α(M x ‖ M y) ≤ ε` for every
 adjacent pair `(x, y)` (`RenyiDifferentiallyPrivate`, [Mironov2017, Definition 4]). Enforcing
-`1 < α` and `0 ≤ ε` in the predicate avoids both the `α = 1` collapse of the finite-order ratio
-formula `log M / (α - 1)` to `0` (where [Mironov2017, Definition 3] takes the `α → 1`
-Kullback–Leibler limit) and the `ENNReal.ofReal` truncation of negative budgets `ε < 0` to `0`.
+`1 < α` and `0 ≤ ε` in the predicate restricts RDP to finite orders above `1` (as in
+[Mironov2017, Definition 4]) and avoids the `ENNReal.ofReal` truncation of negative budgets
+`ε < 0` to `0`.
 
 Rényi differential privacy enjoys post-processing (`RenyiDifferentiallyPrivate.bind`,
 `RenyiDifferentiallyPrivate.map`, [Mironov2017, Section III]), additive sequential composition
@@ -93,13 +93,15 @@ theorem mono {ε' : ℝ} (h : RenyiDifferentiallyPrivate Adj M α ε) (hε : ε 
 `(α, ε)`-Rényi differential privacy. -/
 theorem bind (h : RenyiDifferentiallyPrivate Adj M α ε) (K : R → PMF R') :
     RenyiDifferentiallyPrivate Adj (fun x => (M x).bind K) α ε :=
-  ⟨h.1, h.2.1, fun _ _ hxy => (Probability.PMF.renyiDiv_bind_le h.1 _ _ K).trans (h.2.2 hxy)⟩
+  ⟨h.1, h.2.1, fun _ _ hxy =>
+    (Probability.PMF.renyiDiv_bind_le (zero_lt_one.trans h.1) _ _ K).trans (h.2.2 hxy)⟩
 
 /-- Deterministic post-processing preserves `(α, ε)`-Rényi differential privacy
 [Mironov2017, Section III]. -/
 theorem map (h : RenyiDifferentiallyPrivate Adj M α ε) (f : R → R') :
     RenyiDifferentiallyPrivate Adj (fun x => (M x).map f) α ε :=
-  ⟨h.1, h.2.1, fun _ _ hxy => (Probability.PMF.renyiDiv_map_le h.1 _ _ f).trans (h.2.2 hxy)⟩
+  ⟨h.1, h.2.1, fun _ _ hxy =>
+    (Probability.PMF.renyiDiv_map_le (zero_lt_one.trans h.1) _ _ f).trans (h.2.2 hxy)⟩
 
 /-- **Conversion from RDP to approximate DP** [Mironov2017, Proposition 3]: if `M` is
 `(α, ε)`-Rényi differentially private, then for every `0 < δ`, `M` is
