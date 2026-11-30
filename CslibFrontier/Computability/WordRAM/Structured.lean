@@ -257,8 +257,7 @@ theorem copy : Exec (B := B) w (.op (.copy d s)) x (x.set d (x.regs s)) 1 := .op
 /-- Copying a register into itself takes one instruction and leaves the data unchanged. -/
 theorem copy_self : Exec (B := B) w (.op (.copy d d)) x x 1 := by
   have h := copy (B := B) (w := w) (x := x) (d := d) (s := d)
-  have hx : x.set d (x.regs d) = x := by ext <;> simp [Data.set]
-  rwa [hx] at h
+  rwa [Data.set_eq_self] at h
 
 /-- Loading the memory cell at register `a` into register `d` takes one instruction. -/
 theorem load : Exec (B := B) w (.op (.load d a)) x (x.set d (x.mem (x.regs a))) 1 := .op rfl
