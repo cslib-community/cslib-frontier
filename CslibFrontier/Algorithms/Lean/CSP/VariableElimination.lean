@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.FactorTable
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Algebra.BigOperators.Pi
@@ -470,11 +471,6 @@ section IntermediateScopeBounds
 
 variable {R V : Type*}
 
-private theorem list_sum_map_le {α : Type*} (l : List α) (m : α → ℕ) {B : ℕ}
-    (hm : ∀ a ∈ l, m a ≤ B) : (l.map m).sum ≤ l.length * B := by
-  simpa [smul_eq_mul] using List.sum_le_length_nsmul (l.map m) B fun _ hn => by
-    rcases List.mem_map.mp hn with ⟨a, ha, rfl⟩; exact hm a ha
-
 /-- Eliminating one variable never increases the number of live factor tables. -/
 theorem length_elimVar_live_le [Semiring R] [DecidableEq V] (d : ℕ) (x : V)
     (s : ElimState R V) : (elimVar d x s).live.length ≤ s.live.length := by
@@ -691,12 +687,12 @@ theorem peakLiveEntries_le [Semiring R] [DecidableEq V] {d : ℕ} (hd : 0 < d)
         rw [traceOrder] at hst
         rcases List.mem_cons.mp hst with rfl | hst
         · rw [stepStats_liveEntriesAfter]
-          exact (list_sum_map_le _ _ hs').trans (Nat.mul_le_mul_right B hlen')
+          exact (List.sum_map_le_length_mul hs').trans (Nat.mul_le_mul_right B hlen')
         · exact ih (elimVar d x s) hlen' hs' (fun st hst => hW st (by simp [traceOrder, hst]))
             st hst
   have hinit : ∀ f ∈ init.live, f.entries.size ≤ B := fun f hf =>
     (each_mem_le_maxTableEntries f hf).trans (le_max_left E (d ^ W))
-  exact List.foldl_max_le (list_sum_map_le _ _ hinit)
+  exact List.foldl_max_le (List.sum_map_le_length_mul hinit)
     (List.forall_mem_map.mpr (hgen order init le_rfl hinit
       (fun _ hst => mem_traceOrder_out_le d order init hst)))
 

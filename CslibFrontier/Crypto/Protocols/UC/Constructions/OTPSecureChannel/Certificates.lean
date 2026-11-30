@@ -934,7 +934,7 @@ theorem pad_emulatesOn_exact (P : PadScheme) (h : P.Efficient P.ctGen) {Q R : Ty
 /-- `PadScheme.xor` satisfies `PadScheme.Efficient` with `PadScheme.xor.ctGen`
 (`BitString.sampleList`) for all `κ`. -/
 theorem xorPad_efficient : PadScheme.xor.Efficient PadScheme.xor.ctGen :=
-  let hdom := ComputableInPolyTime.unary_eq'
+  let hdom := ComputableInPolyTime.unary_decide_eq
     (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits))
     (ComputableInPolyTime.fst encUnary encBits)
   let hxor : PTime (fun x : ℕ × List Bool × List Bool => List.zipWith Bool.xor x.2.1 x.2.2)
