@@ -56,10 +56,8 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (F G : CSP Rel ℕ) (hG
   obtain ⟨hrows, hports, hvars, hoccurrences, _, hdarts, hentries, hrow⟩ :=
     fields_initializeOccurrences G
   have hM : G.vars.length ≤ F.vars.length := (hG.flatMap Constraint.scope).length_le
-  have hE : (encCSP encRel encNat G).length ≤ (encCSP encRel encNat F).length := by
-    change (G.flatMap (frame ∘ encConstraint encRel encNat)).length ≤
-      (F.flatMap (frame ∘ encConstraint encRel encNat)).length
-    exact (hG.flatMap _).length_le
+  have hE : (encCSP encRel encNat G).length ≤ (encCSP encRel encNat F).length :=
+    length_encList_sublist (encConstraint encRel encNat) hG.sublist
   let S : State Rel := ⟨G, [], ⟨[]⟩⟩
   have hS : (encState encRel S).length ≤ N := by
     dsimp only [N, initializationBudgetParameter, S]
