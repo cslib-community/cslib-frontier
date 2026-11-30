@@ -254,19 +254,19 @@ theorem isWeakApproxEquilibrium_of_priceRatio_le {xHat : I → G → ℝ} {pHat 
       fun y _ => ?_⟩, fun g => isEmptyElim g⟩
     obtain rfl : y = xHat i := funext isEmptyElim
     nlinarith [hu_nn i (xHat i) isEmptyElim]
-  · obtain ⟨gMin, -, hgMin⟩ := exists_min_image univ (fun g => p g / pHat g) univ_nonempty
-    obtain ⟨gMax, -, hgMax⟩ := exists_max_image univ (fun g => p g / pHat g) univ_nonempty
+  · obtain ⟨gMin, hgMin⟩ := Finite.exists_min (fun g => p g / pHat g)
+    obtain ⟨gMax, hgMax⟩ := Finite.exists_max (fun g => p g / pHat g)
     set αMin := p gMin / pHat gMin
     set αMax := p gMax / pHat gMax
     have hαMin_pos : 0 < αMin := div_pos (hp gMin) (hpHat gMin)
     set r := αMax / αMin
-    have hr_ge_1 : 1 ≤ r := (one_le_div hαMin_pos).2 (hgMin gMax (mem_univ gMax))
+    have hr_ge_1 : 1 ≤ r := (one_le_div hαMin_pos).2 (hgMin gMax)
     have hr_pos : 0 < r := by linarith
     have hr_le : r ≤ 1 + ε / 3 := (div_le_iff₀ hαMin_pos).2 (hratio gMax gMin)
     have hp_le_max : ∀ g, p g ≤ αMax * pHat g :=
-      fun g => (div_le_iff₀ (hpHat g)).1 (hgMax g (mem_univ g))
+      fun g => (div_le_iff₀ (hpHat g)).1 (hgMax g)
     have hp_ge_min : ∀ g, αMin * pHat g ≤ p g :=
-      fun g => (le_div_iff₀ (hpHat g)).1 (hgMin g (mem_univ g))
+      fun g => (le_div_iff₀ (hpHat g)).1 (hgMin g)
     refine ⟨hμ, hp_nn, xHat, fun i => ?_, fun g => ?_⟩
     swap
     · nlinarith [heq.isFeasibleAllocation.2 g, E.totalSupply_nonneg g]
@@ -548,13 +548,13 @@ theorem mem_tatonnementBox_smul_of_isWalrasianEquilibrium [Nonempty G]
     {p : G → ℝ} (heq : IsWalrasianEquilibrium (phantomExcessDemand Z' η) p) :
     ∃ pStar ∈ tatonnementBox G η,
       IsWalrasianEquilibrium (phantomExcessDemand Z' η) pStar := by
-  obtain ⟨gMax, -, hgMax⟩ := exists_max_image univ p univ_nonempty
+  obtain ⟨gMax, hgMax⟩ := Finite.exists_max p
   have hpMax : 0 < p gMax := heq.1 gMax
   refine ⟨(p gMax)⁻¹ • p, fun g => ?_,
     (isHomogeneousDegZero_phantomExcessDemand hH η).isWalrasianEquilibrium_smul
       heq (inv_pos.2 hpMax)⟩
   simp only [Pi.smul_apply, smul_eq_mul]
-  refine ⟨?_, by simpa only [inv_mul_eq_div] using (div_le_one hpMax).2 (hgMax g (mem_univ g))⟩
+  refine ⟨?_, by simpa only [inv_mul_eq_div] using (div_le_one hpMax).2 (hgMax g)⟩
   have hrat := priceRatio_le_of_isWalrasianEquilibrium_phantomExcessDemand
     hη0 hη1 hX_nn heq gMax g
   have hn_pos : (0 : ℝ) < Fintype.card G := Nat.cast_pos.2 Fintype.card_pos
@@ -670,9 +670,8 @@ theorem exists_mem_tatonnementBox_isWalrasianEquilibrium [Nonempty G]
     · dsimp only [gnMap]
       rw [← sum_div, sum_add_distrib, hp_sum, ← mul_sum]
       exact div_self hden_pos.ne'
-  -- Compose onto `Unit → G → ℝ` and apply `Cslib.Brouwer.exists_isFixedPt_pi_simplex`.
-  let F : (Unit → G → ℝ) → Unit → G → ℝ :=
-    fun y _ => fromTrimmed (gnMap (toTrimmed (y ())))
+  -- Apply `Cslib.Brouwer.exists_isFixedPt_simplex` to the conjugated map on the simplex.
+  let F : (G → ℝ) → G → ℝ := fun y => fromTrimmed (gnMap (toTrimmed y))
   have htoTrimmed : ∀ y : G → ℝ, (∀ g, 0 ≤ y g) → ∑ g : G, y g = 1 →
       (∀ g, δ ≤ toTrimmed y g) ∧ ∑ g : G, toTrimmed y g = 1 := fun y hy0 hy1 =>
     ⟨fun g => le_add_of_nonneg_right (mul_nonneg h1_sub_pos.le (hy0 g)), by
@@ -680,12 +679,13 @@ theorem exists_mem_tatonnementBox_isWalrasianEquilibrium [Nonempty G]
         mul_one, n]
       ring⟩
   have hF_maps : Set.MapsTo F
-      {y | ∀ i : Unit, (∀ g, 0 ≤ y i g) ∧ ∑ g, y i g = 1}
-      {y | ∀ i : Unit, (∀ g, 0 ≤ y i g) ∧ ∑ g, y i g = 1} := fun y hy _ => by
-    have ht := htoTrimmed (y ()) (hy ()).1 (hy ()).2
-    have hg := hgn_maps (toTrimmed (y ())) ht.1 ht.2
+      {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1}
+      {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1} := fun y hy => by
+    have ht := htoTrimmed y hy.1 hy.2
+    have hg := hgn_maps (toTrimmed y) ht.1 ht.2
     refine ⟨fun g => div_nonneg (sub_nonneg.2 (hg.1 g)) h1_sub_pos.le, ?_⟩
-    simp only [F, fromTrimmed, ← sum_div, sum_sub_distrib, hg.2, sum_const, card_univ, nsmul_eq_mul]
+    simp only [F, fromTrimmed, ← sum_div, sum_sub_distrib, hg.2, sum_const, card_univ,
+      nsmul_eq_mul]
     exact div_self h1_sub_pos.ne'
   have hcont_Z : ContinuousOn Z {p : G → ℝ | ∀ g, 0 < p g} := by
     refine continuousOn_pi.2 fun g => ?_
@@ -709,25 +709,23 @@ theorem exists_mem_tatonnementBox_isWalrasianEquilibrium [Nonempty G]
         fun p _ => by
           have : 0 ≤ ∑ k : G, posPart p k := sum_nonneg fun k _ => le_max_left 0 _
           positivity
-  have hF_cont : ContinuousOn F {y | ∀ i : Unit, (∀ g, 0 ≤ y i g) ∧ ∑ g, y i g = 1} := by
-    have hto_cont : Continuous (fun y : Unit → G → ℝ => toTrimmed (y ())) :=
-      continuous_pi fun g => continuous_const.add
-        (continuous_const.mul ((continuous_apply g).comp (continuous_apply ())))
+  have hF_cont : ContinuousOn F {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1} := by
+    have hto_cont : Continuous toTrimmed :=
+      continuous_pi fun g => continuous_const.add (continuous_const.mul (continuous_apply g))
     have hfrom_cont : Continuous fromTrimmed :=
       continuous_pi fun g => ((continuous_apply g).sub continuous_const).div_const _
-    have hto_maps : Set.MapsTo (fun y : Unit → G → ℝ => toTrimmed (y ()))
-        {y | ∀ i : Unit, (∀ g, 0 ≤ y i g) ∧ ∑ g, y i g = 1}
+    have hto_maps : Set.MapsTo toTrimmed
+        {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1}
         {p : G → ℝ | ∀ g, 0 < p g} := fun y hy g =>
-      hδ_pos.trans_le ((htoTrimmed (y ()) (hy ()).1 (hy ()).2).1 g)
-    have hcomp := hfrom_cont.comp_continuousOn (hcont_gn.comp hto_cont.continuousOn hto_maps)
-    exact continuous_pi (fun _ => continuous_id) |>.comp_continuousOn hcomp
-  obtain ⟨yFix, hyFix_mem, hyFix_pt⟩ := Cslib.Brouwer.exists_isFixedPt_pi_simplex hF_maps hF_cont
-  set pFix := toTrimmed (yFix ())
+      hδ_pos.trans_le ((htoTrimmed y hy.1 hy.2).1 g)
+    exact hfrom_cont.comp_continuousOn (hcont_gn.comp hto_cont.continuousOn hto_maps)
+  obtain ⟨yFix, hyFix_mem, hyFix_pt⟩ := Cslib.Brouwer.exists_isFixedPt_simplex hF_maps hF_cont
+  set pFix := toTrimmed yFix
   -- Deduce `Z pFix g ≤ 0` for all `g` from `gnMap pFix = pFix` and Walras's law `hWZ`.
   have hpFix_pos : ∀ g, 0 < pFix g := fun g =>
-    hδ_pos.trans_le ((htoTrimmed (yFix ()) (hyFix_mem ()).1 (hyFix_mem ()).2).1 g)
+    hδ_pos.trans_le ((htoTrimmed yFix hyFix_mem.1 hyFix_mem.2).1 g)
   have hgn_fix : gnMap pFix = pFix := funext fun g => by
-    have hfg := congrFun (congrFun hyFix_pt ()) g
+    have hfg := congrFun hyFix_pt g
     dsimp only [F, fromTrimmed, pFix, toTrimmed] at hfg ⊢
     linarith [(div_eq_iff h1_sub_pos.ne').1 hfg]
   have hpFix_eq : IsWalrasianEquilibrium Z pFix := by
@@ -1121,13 +1119,13 @@ theorem sum_sq_phantomExcessDemand_le [Nonempty G] {Z' : (G → ℝ) → G → �
     have := neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos g
     dsimp only [X, Z]
     linarith
-  obtain ⟨gMin, -, hgMin⟩ := exists_min_image univ p univ_nonempty
-  obtain ⟨gMax, -, hgMax⟩ := exists_max_image univ p univ_nonempty
+  obtain ⟨gMin, hgMin⟩ := Finite.exists_min p
+  obtain ⟨gMax, hgMax⟩ := Finite.exists_max p
   -- Bound `∑ g, X g ≤ (p gMax / p gMin) * ∑ g, (1 + η)`.
   have hX_sum_le : ∑ g : G, X g ≤ (5 * n / η) * (2 * n) := by
     have h1 : p gMin * ∑ g : G, X g ≤ ∑ g : G, p g * X g := by
       rw [mul_sum]
-      exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hgMin g (mem_univ g)) (hX_pos g)
+      exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hgMin g) (hX_pos g)
     have hwal : ∑ g : G, p g * X g = ∑ g : G, p g * (1 + η) := by
       have hw0 : ∑ g : G, p g * Z p g = 0 := expenditure_eq_sum p (Z p) ▸ hWZ hp_pos
       calc ∑ g : G, p g * X g
@@ -1138,7 +1136,7 @@ theorem sum_sq_phantomExcessDemand_le [Nonempty G] {Z' : (G → ℝ) → G → �
       calc ∑ g : G, p g * (1 + η)
           ≤ ∑ _g : G, p gMax * 2 :=
             sum_le_sum fun g _ =>
-              mul_le_mul (hgMax g (mem_univ g)) (by linarith) (by positivity) (hp_pos gMax).le
+              mul_le_mul (hgMax g) (by linarith) (by positivity) (hp_pos gMax).le
         _ = p gMax * (2 * n) := by
             simp only [sum_const, card_univ, nsmul_eq_mul, n]
             ring
@@ -1394,14 +1392,11 @@ theorem exists_le_tatonnementIter_isWeakApproxEquilibrium [Nonempty G]
   linarith [expenditure_phantomExcessDemand_ge_delta hray hu_nn hd hZ'_eq hH' hW' hWGS'
     hη0 hε0 hε1 hpStar_box hpStar_eq hk_in hnot]
 
-/-- **End-to-end excess-demand oracle guarantee (Theorem 6.10 iteration bound)**
-([CodenottiVaradarajan2007], Section 6.3.1, Theorem 6.10, p. 148): for **any** positively supplied
-WGS exchange economy `E` (`∀ g, 0 < E.totalSupply g`) with continuous single-valued demands `d i`
-and accuracy `0 < ε ≤ 1`, running projected discrete tâtonnement on the rescaled, regularized
-excess-demand oracle with `η = ε / 3` from uniform prices `(fun _ => 1) ∈ Δ` visits within
-`⌊|G| / μ⌋` oracle calls a price vector whose un-rescaled image `(fun g => p_k g / E.totalSupply g)`
-is a weak `(1 + ε)`-approximate equilibrium of the original market `E`. -/
-theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
+/-- Shared unit-supply rescaling transfer for WGS excess-demand solvers: given a positively
+supplied exchange market `E` with ray-concave nonnegative utilities, Marshallian demands `d`, and
+continuous degree-`0` homogeneous Walrasian WGS excess demand `Z`, transfers all nine demand,
+unit-supply, homogeneity, Walras's law, WGS, and continuity hypotheses to `E.unitRescale`. -/
+theorem ExchangeMarket.unitRescale_wgs_transfer
     {E : ExchangeMarket I G} (hW : ∀ g, 0 < E.totalSupply g)
     (hray : ∀ i, IsRayConcave (E.utility i))
     (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
@@ -1411,20 +1406,19 @@ theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     (hZ_eq : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g, Z q g = (∑ i : I, d i q g) - E.totalSupply g)
     (hH : IsHomogeneousDegZero Z) (hWalras : SatisfiesWalrasLaw Z)
     (hWGS : IsWeakGrossSubstitutes Z)
-    (hcont : ContinuousOn Z {q : G → ℝ | ∀ g, 0 < q g})
-    {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) :
+    (hcont : ContinuousOn Z {q : G → ℝ | ∀ g, 0 < q g}) :
+    let d' : I → (G → ℝ) → G → ℝ :=
+      fun i q g => d i (fun l => q l / E.totalSupply l) g / E.totalSupply g
     let Z' : (G → ℝ) → G → ℝ := fun p g => Z (fun l => p l / E.totalSupply l) g / E.totalSupply g
-    let η : ℝ := ε / 3
-    let δ : ℝ := tatonnementDelta (Fintype.card G) η η
-    let μ : ℝ := tatonnementMu (Fintype.card G) η δ
-    ∃ k ≤ Nat.floor ((Fintype.card G : ℝ) / μ),
-      E.IsWeakApproxEquilibrium (1 + ε)
-        (fun g =>
-          tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / E.totalSupply g) := by
-  intro Z' η δ μ
-  have hη0 : 0 < η := by dsimp only [η]; positivity
-  have hη1 : η ≤ 1 := by dsimp only [η]; linarith
-  -- Verify `E.unitRescale` satisfies all hypotheses of `Theorem 6.9`.
+    (∀ i, IsRayConcave (E.unitRescale.utility i)) ∧
+    (∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.unitRescale.utility i b) ∧
+    (∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ i, d' i q ∈ E.unitRescale.demandSet q i) ∧
+    (∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g,
+      Z' q g = (∑ i : I, d' i q g) - E.unitRescale.totalSupply g) ∧
+    (∀ g, E.unitRescale.totalSupply g = 1) ∧
+    IsHomogeneousDegZero Z' ∧ SatisfiesWalrasLaw Z' ∧ IsWeakGrossSubstitutes Z' ∧
+    ContinuousOn Z' {q : G → ℝ | ∀ g, 0 < q g} := by
+  intro d' Z'
   have hray' : ∀ i, IsRayConcave (E.unitRescale.utility i) := fun i b hb c hc0 hc1 => by
     have hmul : (fun g => E.totalSupply g * (c • b) g) = c • (fun g => E.totalSupply g * b g) :=
       funext fun g => by simp only [Pi.smul_apply, smul_eq_mul]; ring
@@ -1432,13 +1426,11 @@ theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     exact hray i (fun g => mul_nonneg (hW g).le (hb g)) hc0 hc1
   have hu_nn' : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.unitRescale.utility i b := fun i b hb =>
     hu_nn i _ fun g => mul_nonneg (hW g).le (hb g)
-  let d' : I → (G → ℝ) → G → ℝ :=
-    fun i q g => d i (fun l => q l / E.totalSupply l) g / E.totalSupply g
   have hd' : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ i, d' i q ∈ E.unitRescale.demandSet q i := by
     intro q hq i
     have hmem := (E.mem_demandSet).1 (hd (fun l => div_pos (hq l) (hW l)) i)
-    rw [E.income_eq, mem_demandSet] at hmem
-    rw [ExchangeMarket.mem_demandSet, ExchangeMarket.income_eq, mem_demandSet]
+    rw [E.income_eq, Market.mem_demandSet] at hmem
+    rw [ExchangeMarket.mem_demandSet, ExchangeMarket.income_eq, Market.mem_demandSet]
     have hendow_rec : (fun l => E.totalSupply l * E.unitRescale.endowment i l) = E.endowment i :=
       funext fun l => mul_div_cancel₀ _ (hW l).ne'
     have hd'_rec : (fun l => E.totalSupply l * d' i q l) = d i (fun l => q l / E.totalSupply l) :=
@@ -1472,14 +1464,48 @@ theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
       (continuous_pi fun l => (continuous_apply l).div_const (E.totalSupply l)).continuousOn
       fun q hq l => div_pos (hq l) (hW l)
     exact continuousOn_pi.2 fun g => ((continuous_apply g).comp_continuousOn hcomp).div_const _
+  exact ⟨hray', hu_nn', hd', hZ'_eq, hsup', hH', hW', isWeakGrossSubstitutes_unitRescale hW hWGS,
+    hcont'⟩
+
+/-- **End-to-end excess-demand oracle guarantee (Theorem 6.10 iteration bound)**
+([CodenottiVaradarajan2007], Section 6.3.1, Theorem 6.10, p. 148): for **any** positively supplied
+WGS exchange economy `E` (`∀ g, 0 < E.totalSupply g`) with continuous single-valued demands `d i`
+and accuracy `0 < ε ≤ 1`, running projected discrete tâtonnement on the rescaled, regularized
+excess-demand oracle with `η = ε / 3` from uniform prices `(fun _ => 1) ∈ Δ` visits within
+`⌊|G| / μ⌋` oracle calls a price vector whose un-rescaled image `(fun g => p_k g / E.totalSupply g)`
+is a weak `(1 + ε)`-approximate equilibrium of the original market `E`. -/
+theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
+    {E : ExchangeMarket I G} (hW : ∀ g, 0 < E.totalSupply g)
+    (hray : ∀ i, IsRayConcave (E.utility i))
+    (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
+    {d : I → (G → ℝ) → G → ℝ}
+    (hd : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ i, d i q ∈ E.demandSet q i)
+    {Z : (G → ℝ) → G → ℝ}
+    (hZ_eq : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g, Z q g = (∑ i : I, d i q g) - E.totalSupply g)
+    (hH : IsHomogeneousDegZero Z) (hWalras : SatisfiesWalrasLaw Z)
+    (hWGS : IsWeakGrossSubstitutes Z)
+    (hcont : ContinuousOn Z {q : G → ℝ | ∀ g, 0 < q g})
+    {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) :
+    let Z' : (G → ℝ) → G → ℝ := fun p g => Z (fun l => p l / E.totalSupply l) g / E.totalSupply g
+    let η : ℝ := ε / 3
+    let δ : ℝ := tatonnementDelta (Fintype.card G) η η
+    let μ : ℝ := tatonnementMu (Fintype.card G) η δ
+    ∃ k ≤ Nat.floor ((Fintype.card G : ℝ) / μ),
+      E.IsWeakApproxEquilibrium (1 + ε)
+        (fun g =>
+          tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / E.totalSupply g) := by
+  intro Z' η δ μ
+  have hη0 : 0 < η := by dsimp only [η]; positivity
+  have hη1 : η ≤ 1 := by dsimp only [η]; linarith
+  obtain ⟨hray', hu_nn', hd', hZ'_eq, hsup', hH', hW', hWGS', hcont'⟩ :=
+    E.unitRescale_wgs_transfer hW hray hu_nn hd hZ_eq hH hWalras hWGS hcont
   have hp0_box : (fun _ : G => (1 : ℝ)) ∈ tatonnementBox G η := fun g => by
     have : (1 : ℝ) ≤ Fintype.card G := by exact_mod_cast Fintype.card_pos
     exact ⟨(div_le_one (by positivity)).2 (by linarith), le_rfl⟩
   obtain ⟨k, hk_le, -, hk_approx⟩ :=
     exists_le_tatonnementIter_isWeakApproxEquilibrium hray' hu_nn' hd' hZ'_eq hsup'
-      hH' hW' (isWeakGrossSubstitutes_unitRescale hW hWGS) hcont' hη0 hη1 hη0 hη1 hp0_box
+      hH' hW' hWGS' hcont' hη0 hη1 hη0 hη1 hp0_box
   refine ⟨k, hk_le, ?_⟩
-  -- Transfer `(1 + η)`-approx equilibrium on `M̂` → `(1 + η)^2`-approx on `M'` → `(1 + ε)` on `M`!
   have hM' :=
     E.unitRescale.isWeakApproxEquilibrium_of_withPhantomTrader hsup' hu_nn' hη0.le hk_approx
   exact ((E.isWeakApproxEquilibrium_unitRescale_iff hW ((1 + η) * (1 + η)) _).1 hM').mono
@@ -1511,6 +1537,15 @@ theorem continuousOn_excessDemandFn :
       (continuous_finsetSum univ fun k _ => (continuous_apply k).mul continuous_const)
   exact hnum.continuousOn.div₀ (continuous_apply g).continuousOn fun q hq => (hq g).ne'
 
+omit [Fintype I] in
+theorem cobbDouglasDemand_mem_toExchangeMarket_demandSet {q : G → ℝ} (hq : ∀ g, 0 < q g) (i : I) :
+    cobbDouglasDemand (E.weight i) q (expenditure q (E.endowment i)) ∈
+      E.toExchangeMarket.demandSet q i := by
+  rw [ExchangeMarket.mem_demandSet, E.toExchangeMarket_utility,
+    ExchangeMarket.income_eq, E.toExchangeMarket_endowment]
+  exact cobbDouglasDemand_mem_demandSet (E.weight_nonneg i) (E.sum_weight i) hq
+    (expenditure_nonneg (fun g => (hq g).le) (E.endowment_nonneg i))
+
 /-- Direct instantiation of **Theorem 6.10** (`exists_weakApproxEquilibrium_of_wgs_oracle`) for any
 positively supplied `CobbDouglasExchangeMarket`: discharges ray concavity, nonnegativity,
 Marshallian demand optimality, Walras's law, WGS, and continuity automatically. -/
@@ -1523,24 +1558,13 @@ theorem exists_weakApproxEquilibrium_tatonnement [Nonempty G]
     let μ : ℝ := tatonnementMu (Fintype.card G) η δ
     ∃ k ≤ Nat.floor ((Fintype.card G : ℝ) / μ),
       E.toExchangeMarket.IsWeakApproxEquilibrium (1 + ε)
-        (fun g => tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / W g) := by
-  have hd : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ i : I,
-      cobbDouglasDemand (E.weight i) q (expenditure q (E.endowment i)) ∈
-        E.toExchangeMarket.demandSet q i := by
-    intro q hq i
-    rw [ExchangeMarket.mem_demandSet, E.toExchangeMarket_utility,
-      ExchangeMarket.income_eq, E.toExchangeMarket_endowment]
-    exact cobbDouglasDemand_mem_demandSet (E.weight_nonneg i) (E.sum_weight i) hq
-      (expenditure_nonneg (fun g => (hq g).le) (E.endowment_nonneg i))
-  have hZ_eq : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g,
-      E.excessDemandFn q g =
-        (∑ i : I, cobbDouglasDemand (E.weight i) q (expenditure q (E.endowment i)) g) -
-          E.toExchangeMarket.totalSupply g := fun q _ g => by
-    simp only [E.excessDemandFn_eq, cobbDouglasDemand_apply]
-  exact exists_weakApproxEquilibrium_of_wgs_oracle hW
+        (fun g => tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / W g) :=
+  exists_weakApproxEquilibrium_of_wgs_oracle hW
     E.isRayConcave_toExchangeMarket_utility
     (fun i _ hb => E.toExchangeMarket_utility_nonneg i hb)
-    hd hZ_eq E.isHomogeneousDegZero_excessDemandFn E.satisfiesWalrasLaw_excessDemandFn
+    (fun _ hq i => E.cobbDouglasDemand_mem_toExchangeMarket_demandSet hq i)
+    (fun _ _ g => by simp only [E.excessDemandFn_eq, cobbDouglasDemand_apply])
+    E.isHomogeneousDegZero_excessDemandFn E.satisfiesWalrasLaw_excessDemandFn
     E.isWeakGrossSubstitutes_excessDemandFn E.continuousOn_excessDemandFn hε0 hε1
 
 end CobbDouglasExchangeMarket

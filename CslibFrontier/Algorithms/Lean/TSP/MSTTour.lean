@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Kruskal.Basic
 public import CslibFrontier.Algorithms.Lean.TSP.Walk
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.Zip
@@ -119,12 +120,16 @@ theorem exists_eq_insertAfter {u : α} (v : α) {t : List α} (hu : u ∈ t) :
     obtain ⟨A, B, rfl, h⟩ := ih ((List.mem_cons.1 hu).resolve_left (Ne.symm hx))
     exact ⟨x :: A, B, rfl, by simp [h]⟩
 
-/-- Inserting after a vertex of the walk adds exactly the inserted vertex. -/
-theorem insertAfter_perm {u : α} (v : α) {t : List α} (hu : u ∈ t) :
+/-- `insertAfter u v t` adds `v` to `t` up to permutation. -/
+theorem insertAfter_perm (u v : α) (t : List α) :
     (insertAfter u v t).Perm (v :: t) := by
-  obtain ⟨A, B, rfl, h⟩ := exists_eq_insertAfter v hu
-  simpa only [h, List.append_assoc, List.singleton_append] using
-    (List.perm_middle (l₁ := A ++ [u]) (l₂ := B) (a := v))
+  induction t with
+  | nil => exact .refl _
+  | cons x xs ih =>
+    unfold insertAfter
+    split_ifs
+    · exact .swap v x xs
+    · exact (ih.cons x).trans (.swap v x xs)
 
 /-- **The insertion bound** ([WilliamsonShmoys2011], proof of Theorem 2.11): inserting `v` after a
 vertex `u` of a closed walk raises its cost by at most `δ u v + δ v u`. -/
@@ -180,8 +185,8 @@ theorem nodup_growTour {W : Type} (F : List (WeightedEdge n W)) (k : ℕ) {t : L
   fun_induction growTour F k t with
   | case1 | case2 => exact ht
   | case3 k t e h ih =>
-    obtain ⟨a, b, -, ha, hb, heq⟩ := growStep_spec (List.find?_some h)
-    exact ih (heq ▸ (insertAfter_perm b ha).nodup_iff.2 (List.nodup_cons.2 ⟨hb, ht⟩))
+    obtain ⟨a, b, -, -, hb, heq⟩ := growStep_spec (List.find?_some h)
+    exact ih (heq ▸ (insertAfter_perm a b t).nodup_iff.2 (List.nodup_cons.2 ⟨hb, ht⟩))
 
 /-- **Coverage.** If the edges of `F` connect all of `Fin n` and there is fuel for `n` vertices,
 growing a nonempty tour without repetitions reaches every vertex. -/
@@ -207,8 +212,8 @@ theorem mem_growTour {W : Type} {F : List (WeightedEdge n W)}
     | symm _ _ _ ih => exact ih.symm
     | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
   | case3 k t e h ih =>
-    obtain ⟨a, b, -, ha, hb, heq⟩ := growStep_spec (List.find?_some h)
-    have hperm := insertAfter_perm b ha
+    obtain ⟨a, b, -, -, hb, heq⟩ := growStep_spec (List.find?_some h)
+    have hperm := insertAfter_perm a b t
     rw [heq] at ih ⊢
     refine ih (hperm.nodup_iff.2 (List.nodup_cons.2 ⟨hb, ht⟩))
       (fun h0 => List.cons_ne_nil _ _ (h0 ▸ hperm).symm.eq_nil) ?_
@@ -220,19 +225,15 @@ theorem mem_growTour {W : Type} {F : List (WeightedEdge n W)}
 private def insideWeight (F : List (WeightedEdge n ℕ)) (t : List (Fin n)) : ℕ :=
   (F.map fun e => if e.u ∈ t ∧ e.v ∈ t then e.weight else 0).sum
 
-private theorem sum_map_le {α : Type*} {f g : α → ℕ} (h : ∀ a, f a ≤ g a) :
-    ∀ L : List α, (L.map f).sum ≤ (L.map g).sum
-  | [] => le_rfl
-  | a :: L => Nat.add_le_add (h a) (sum_map_le h L)
-
 private theorem insideWeight_mono {t t' : List (Fin n)} (hsub : t ⊆ t')
-    (L : List (WeightedEdge n ℕ)) : insideWeight L t ≤ insideWeight L t' :=
-  sum_map_le (fun f => by
+    (L : List (WeightedEdge n ℕ)) : insideWeight L t ≤ insideWeight L t' := by
+  unfold insideWeight
+  exact List.sum_le_sum (fun f _ => by
     split_ifs with h1 h2
     · exact le_rfl
     · exact absurd ⟨hsub h1.1, hsub h1.2⟩ h2
     · exact Nat.zero_le _
-    · exact le_rfl) L
+    · exact le_rfl)
 
 private theorem insideWeight_add_le {F : List (WeightedEdge n ℕ)} {t t' : List (Fin n)}
     (hsub : t ⊆ t') {e : WeightedEdge n ℕ} (he : e ∈ F) (hin : ¬(e.u ∈ t ∧ e.v ∈ t))
@@ -245,8 +246,9 @@ private theorem insideWeight_add_le {F : List (WeightedEdge n ℕ)} {t t' : List
   omega
 
 private theorem insideWeight_le_totalWeight (F : List (WeightedEdge n ℕ)) (t : List (Fin n)) :
-    insideWeight F t ≤ totalWeight F :=
-  sum_map_le (fun f => by split_ifs <;> omega) F
+    insideWeight F t ≤ totalWeight F := by
+  unfold insideWeight totalWeight
+  exact List.sum_le_sum (fun f _ => by split_ifs <;> omega)
 
 /-- The charging invariant: once the tour has two vertices, it costs at most twice the tree
 edges inside it. -/
@@ -263,7 +265,7 @@ private theorem cycleCost_growTour_le {δ : Fin n → Fin n → ℕ} (hsymm : �
     rw [heq] at ih ⊢
     refine ih fun _ => ?_
     have heF := List.mem_of_find?_eq_some h
-    have hperm := insertAfter_perm b ha
+    have hperm := insertAfter_perm a b t
     have hsub : t ⊆ insertAfter a b t := fun _ hx => hperm.mem_iff.2 (List.mem_cons_of_mem b hx)
     have hbin : b ∈ insertAfter a b t := hperm.mem_iff.2 List.mem_cons_self
     have hain : a ∈ insertAfter a b t := hsub ha

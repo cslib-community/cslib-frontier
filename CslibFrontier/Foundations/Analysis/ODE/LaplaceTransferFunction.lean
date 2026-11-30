@@ -42,6 +42,9 @@ controllability or observability is assumed.
 * **The impulse response** (`LTISystem.laplace_responseKernel`,
   `LTISystem.laplace_responseKernel_eq_transferFunction_sub`): on `re s > ω`,
   `laplace (h i j) s = (C (s I - A)⁻¹ B) i j = H s i j - D i j`.
+  The feedthrough is an impulse `D δ₀`, which a function transform cannot see; the impulse
+  response as a measure, with transform exactly `H`, is in
+  `CslibFrontier.Foundations.Analysis.ODE.LaplaceImpulseResponse`.
 * **The transfer-function theorem** (`LTISystem.IsSolutionOn.laplace_output`): for a solution on
   `[0, ∞)` with zero initial state and an input continuous on `[0, ∞)` whose transform converges
   at `s`, with `re s > ω`, the output `y = C x + D u` has
@@ -58,7 +61,9 @@ controllability or observability is assumed.
   `re z ≤ ω` (`LTISystem.re_le_of_meromorphicOrderAt_transferFunction_neg`); under exponential
   stability, for instance from an accepted `Cslib.LinearAlgebra.LyapunovCert`, there is `α > 0`
   with every pole in `re z ≤ -α`
-  (`LTISystem.exists_pos_re_le_of_meromorphicOrderAt_neg_of_isExponentiallyStable`).
+  (`LTISystem.exists_pos_re_le_of_meromorphicOrderAt_neg_of_isExponentiallyStable`). If `A` is
+  Hurwitz, every entry of `H` is moreover bounded on `re s ≥ 0`, by the bound on the transform
+  `norm_laplace_le_of_norm_le_exp` (`LTISystem.exists_norm_transferFunction_le_of_isHurwitz`).
 
 The converse fails: a pole of `(s I - A)⁻¹` can cancel in `C (s I - A)⁻¹ B`, so `H` can be
 holomorphic on `re s > -1` although `A` has the eigenvalue `1` (for instance when the mode of
@@ -96,19 +101,6 @@ private theorem ofReal_exp_smul_apply (A : Matrix n n ℝ) (t : ℝ) (i j : n) :
     ((exp (t • A) i j : ℝ) : ℂ) = exp ((t : ℂ) • A.map (algebraMap ℝ ℂ)) i j := by
   rw [← map_algebraMap_exp_smul]
   rfl
-
-/-- The entries of the real flow are continuous in time. -/
-private theorem continuous_exp_smul_apply (A : Matrix n n ℝ) (i j : n) :
-    Continuous fun t : ℝ => exp (t • A) i j := by
-  have hc : Continuous fun t : ℝ => exp (t • toEuclideanCLM (𝕜 := ℝ) A) :=
-    (differentiable_exp_smul_const ℝ (toEuclideanCLM (𝕜 := ℝ) A)).continuous
-  have e : (fun t : ℝ => exp (t • A) i j) = fun t =>
-      (exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 (Pi.single j 1))).ofLp i := by
-    funext t
-    rw [ofLp_exp_smul_toEuclideanCLM_apply, WithLp.ofLp_toLp, mulVec_single_one]
-    rfl
-  rw [e]
-  exact (continuous_apply i).comp ((PiLp.continuous_ofLp 2 _).comp (hc.clm_apply continuous_const))
 
 /-- **A decay bound on trajectories bounds the entries of the flow.** If every trajectory of
 `ẋ = A x` on `[0, ∞)` satisfies `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm, then
@@ -253,12 +245,6 @@ theorem laplace_responseKernel_eq_transferFunction_sub
   rw [laplace_responseKernel S hA hs]
   simp [transferFunction]
 
-private theorem continuous_responseKernel_apply (i : p) (j : m) :
-    Continuous fun t => S.responseKernel t i j := by
-  simp_rw [responseKernel_eq, Matrix.mul_apply]
-  exact continuous_finsetSum _ fun l _ => (continuous_finsetSum _ fun k _ =>
-    continuous_const.mul (continuous_exp_smul_apply S.A k l)).mul continuous_const
-
 /-! ### Poles and stability -/
 
 /-- The entries of the response kernel inherit the growth of the flow. -/
@@ -304,6 +290,30 @@ theorem differentiableOn_transferFunction_of_abs_exp_smul_apply_le
     DifferentiableOn ℂ (fun s => S.transferFunction s i j) {s | ω < s.re} :=
   ((S.differentiableOn_laplace_responseKernel hA i j).add_const (S.D i j : ℂ)).congr fun s hs => by
     rw [S.laplace_responseKernel_eq_transferFunction_sub hA hs, sub_add_cancel]
+
+/-- **A stable transfer function is holomorphic past, and bounded on, the closed right
+half-plane.** If `A` is Hurwitz, there is `α > 0` such that each entry of `H` is holomorphic on
+`re s > -α` and bounded on `re s ≥ 0`: there, `H = laplace h + D` with `|h t| ≤ K exp (-α t)`. -/
+theorem exists_norm_transferFunction_le_of_isHurwitz (hA : S.A.IsHurwitz) (i : p) (j : m) :
+    ∃ α > 0, DifferentiableOn ℂ (fun s => S.transferFunction s i j) {s | -α < s.re} ∧
+      ∃ K, ∀ s : ℂ, 0 ≤ s.re → ‖S.transferFunction s i j‖ ≤ K := by
+  obtain ⟨M, α, hα, h⟩ := hA.isExponentiallyStable
+  have hA' := abs_exp_smul_apply_le_of_forall_norm_le h
+  refine ⟨α, hα, S.differentiableOn_transferFunction_of_abs_exp_smul_apply_le hA' i j, ?_⟩
+  set K := ∑ l, ∑ k, |S.C i k| * M * |S.B l j|
+  refine ⟨|K| / α + ‖(S.D i j : ℂ)‖, fun s hs => ?_⟩
+  have hs' : -α < s.re := by linarith
+  have hb : ∀ t ∈ Ioi (0 : ℝ), ‖((S.responseKernel t i j : ℝ) : ℂ)‖ ≤ |K| * Real.exp (-α * t) :=
+    fun t ht => (S.norm_ofReal_responseKernel_apply_le hA' i j t ht).trans
+      (mul_le_mul_of_nonneg_right (le_abs_self K) (Real.exp_pos _).le)
+  have hL := norm_laplace_le_of_norm_le_exp hb hs'
+  rw [S.laplace_responseKernel_eq_transferFunction_sub hA' hs'] at hL
+  calc ‖S.transferFunction s i j‖ = ‖(S.transferFunction s i j - S.D i j) + S.D i j‖ := by
+        rw [sub_add_cancel]
+    _ ≤ |K| / (s.re - -α) + ‖(S.D i j : ℂ)‖ := (norm_add_le _ _).trans (by gcongr)
+    _ ≤ |K| / α + ‖(S.D i j : ℂ)‖ := by
+        gcongr
+        linarith
 
 /-- **Every pole of the transfer function lies in `re z ≤ ω`.** Under the growth bound
 `|exp (t • A) i j| ≤ M exp (ω t)` for `t > 0`, every pole `z` of an entry of `H`, i.e. every `z`

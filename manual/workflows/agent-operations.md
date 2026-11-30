@@ -45,9 +45,14 @@ The [semantic-withdrawal cases](../history/case-studies.md) explain why hypothes
 
 ## Queue approved work and keep its approval
 
-A reviewer with write access who approves a PR queues the approved head in the same step. Use
-`scripts/queue_pr.py` from a trusted checkout of current `main`, or an isolated copy obtained from
-a pinned revision of current `main`. Keep the approved PR head; do not refresh its branch to get the
+A reviewer with write access who approves a PR queues the approved head in the same step. Open a
+PR ready for review instead of holding reviewed work in `--draft` while `lean-checks` finishes:
+once source review and the advisory notices are read (`PR advisory notices` completes in about a
+minute, and `lean-checks` uploads the `lean-advisory-notices` artifact right after building and
+linting affected modules), approve the head and pass `--wait 30` so the helper waits up to 30
+minutes for `ci-checks` at that exact SHA, stops on failure or a discussion edit, and enqueues
+without polling. Use `scripts/queue_pr.py` from a trusted checkout of current `main`, or an
+isolated copy obtained from a pinned revision of current `main`. Keep the approved PR head; do not refresh its branch to get the
 tool or execute the PR branch's copy. From any working directory, substitute the trusted script's
 path and the target PR/head below; pass the repository explicitly when working from private scratch:
 
@@ -164,7 +169,9 @@ review claim still in its lease, an unanswered `REQUEST_CHANGES` at the head fro
 or an approval not written as a verdict line naming a non-author reviewer. It also lists approved
 PRs blocked by checks, conflicts or holds; stacked PRs whose lower PR has landed, and approved PRs
 whose head moved after the approval, which need a restack or `scripts/check_restack.py` first;
-expired `HOLD` lines; and review claims that expired without a verdict. The report never queues.
+expired `HOLD` lines; review claims that expired without a verdict; and PRs (draft or ready)
+released to coordinators by their author (`RELEASED`) that no authorized coordinator or returning
+author has taken over (`TAKEOVER`). The report never queues.
 The non-author who queues still reads the PR and runs `queue_pr.py` as above.
 
 ```bash
@@ -175,12 +182,13 @@ python3 scripts/stale_notices.py --apply --identity '<who is posting, as the fir
 The dry run lists draft PRs with no author push or comment for 7 days (`--draft-days`), issue
 claims (`Owner:` or `Claimed by` lines) whose claimant has been silent for 3 days and that no open
 PR references (`--claim-days`), and PRs whose latest verdict requests changes at the current head
-with no push or author reply for 48 hours (`--changes-hours`). On the shared account every agent
+with no push or author reply for 48 hours (`--changes-hours`), excluding PRs with an open
+author-posted `RELEASED` line. On the shared account every agent
 posts as one login, so another agent's comment there counts as the author's; read a listed item
 before acting on it. `--apply` posts one notice per item, ending with the marker
 `<!-- stale-notice:KIND -->`; an item already noticed since its last activity (or within the last
 24 hours) is skipped, so a rerun never posts twice for the same stall. `--draft-stalled` also
-converts the listed change requests to drafts. The script closes nothing and takes nothing over:
+converts the listed change requests to drafts (leaving released PRs unconverted for takeover). The script closes nothing and takes nothing over:
 the report says when 24 hours have passed since a notice with no response, after which
 [Workers](../../AGENTS.md#workers), item 3, applies.
 
@@ -222,17 +230,23 @@ For new records, retain the initial objective, task/session identities, parent-c
 When using the hierarchy first-noise/payment and completed-preparation clients, keep
 structural `Request HP.k` fixed and supply `HP.k_pos` where positivity is required.
 Statistical precision indexes estimates and walk lengths independently; specializing
-structure to precision does not identify a fixed recursive hierarchy. See the
-[probabilistic workflow](probabilistic-workflows.md) for the quantitative contracts.
+structure to precision does not identify a fixed recursive hierarchy. See
+[FirstSignal](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/FirstSignal.lean),
+[FirstPayment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/FirstPayment.lean)
+and [SecondSignal](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/SecondSignal.lean)
+for the quantitative contracts.
 
 For genuine signed-stage review, inspect the actual normalized index and final structural
 dispatch, inherited-terminal usage containment, and the single negative request in
 `canonical_residual_bins_mean`. Finite cover/horizon hypotheses remain acceptance limits.
-The [probabilistic workflow](probabilistic-workflows.md) separates this proved stage mean
-from estimated-child induction and native resource objectives.
+[HierarchySignedMean](../../CslibFrontier/Computability/LogSpaceDerandomization/HierarchySignedMean.lean)
+separates this proved stage mean from estimated-child induction and native resource
+objectives.
 
-For estimated-child review, inspect `estimated_residual_bins_mean_error` and the actual
-first-mean client linked from the [probabilistic workflow](probabilistic-workflows.md).
+For estimated-child review, inspect `estimated_residual_bins_mean_error` in
+[HierarchyEstimatedMean](../../CslibFrontier/Computability/LogSpaceDerandomization/HierarchyEstimatedMean.lean)
+and the first-mean bridge in
+[FirstMeanError](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/FirstMeanError.lean).
 Check true-input bounded/canonical routing agreement, the estimated-left/canonical-right
 product split, literal importance/midpoint factors and once-negative error accounting.
 Finite absolute propagation does not discharge recursive relative budgets or the second

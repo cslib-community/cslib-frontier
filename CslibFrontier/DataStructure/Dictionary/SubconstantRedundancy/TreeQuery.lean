@@ -193,8 +193,8 @@ private def overwriteLeafAt
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (u : Fin (P.numNodes P.depth)) (k : Fin (2 ^ P.idBits P.depth))
     (qv : Fin (P.quotUniv P.depth) × Fin P.valBound) : P.TreeState :=
-  if hk : k ∈ (st.leaves u).dom then
-    st.updateLeaf u ((st.leaves u).overwrite scheme k qv hk)
+  if k ∈ (st.leaves u).dom then
+    st.updateLeaf u ((st.leaves u).overwrite scheme k qv)
   else st
 
 /-- Overwrite `(quot, val)` of an ID `k` at `(L, uL)` (`1 ≤ L ≤ depth`), acting as identity if
@@ -256,8 +256,8 @@ private theorem overwriteAtNode_cases
     · obtain rfl : L = P.depth := by omega
       rw [dite_eq_right hL1, dite_eq_right (lt_irrefl _)]; dsimp only [overwriteLeafAt]
       split_ifs with hk
-      exacts [Or.inr (Or.inr (Or.inr ⟨rfl, (st.leaves uL).overwrite scheme k qv hk,
-        rfl, rfl, LeafNode.dom_overwrite scheme (st.leaves uL) k qv hk, rfl⟩)), Or.inl rfl]
+      exacts [Or.inr (Or.inr (Or.inr ⟨rfl, (st.leaves uL).overwrite scheme k qv,
+        rfl, rfl, LeafNode.dom_overwrite scheme (st.leaves uL) k qv, rfl⟩)), Or.inl rfl]
 
 theorem seeds_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -393,18 +393,20 @@ private theorem sentCount_and_seeds_rawOverwriteLoop
     (c : P.LevelCoord ℓ) :
     (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).sentCount = st.sentCount ∧
     (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).seeds = st.seeds := by
-  generalize hk : P.depth - ℓ = k
-  induction k using Nat.strongRecOn generalizing ℓ with
-  | ind k ih =>
+  induction ℓ using (_root_.measure fun ℓ => P.depth - ℓ).wf.induction with
+  | h ℓ ih =>
+    have next (hlt : ℓ < P.depth) :=
+      ih (ℓ + 1) (show P.depth - (ℓ + 1) < P.depth - ℓ by omega) (by omega) hlt
     unfold rawOverwriteLoop
     split
     · split_ifs with _ hlt
       · exact ⟨st.sentCount_overwriteAtNode scheme h1 hℓ _ _ _,
           st.seeds_overwriteAtNode scheme h1 hℓ _ _ _⟩
-      · exact ih _ (by omega) (ℓ + 1) (by omega) hlt _ rfl
+      · exact next hlt _
       · exact ⟨rfl, rfl⟩
     · split_ifs with hlt
-      exacts [ih _ (by omega) (ℓ + 1) (by omega) hlt _ rfl, ⟨rfl, rfl⟩]
+      · exact next hlt _
+      · exact ⟨rfl, rfl⟩
 
 theorem sentCount_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
