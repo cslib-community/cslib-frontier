@@ -61,11 +61,11 @@ register_result "hastad-max-e3sat-imperfect-completeness-inapproximability" wher
   scope := "For every 0 < δ, 0 < ε with 7/8 + ε < 1 − δ, GapMaxExactThreeSAT (1 − δ) (7/8 + ε) \
     (CNF ℕ formulas with three distinct variables per clause, CNF.IsExactThreeDistinct, encoded \
     by encCNF) is NP-hard under native multi-tape polynomial-time many-one promise reductions. \
-    Formulas are unweighted List-encoded clause multisets whose clause proportions \
-    (1 − CNF.unsatVal and CNF.countUnsat) count clauses with multiplicity, with repeated clauses \
-    permitted. For every ρ > 7/8 (factor 8/7 − ε), any polynomial-time ρ-approximation algorithm \
-    for distinct-variable MAX-E3SAT returning the list of true variables implies P enc = NP enc \
-    for every instance encoding enc, matching Johnson's 7/8-approximation \
+    Formulas are unweighted lists that may contain repeated clauses. Both the optimal satisfied \
+    fraction and the returned assignment's satisfied-clause count use list multiplicity. For \
+    every ρ > 7/8 (factor 8/7 − ε), any polynomial-time ρ-approximation algorithm for \
+    distinct-variable MAX-E3SAT returning the list of true variables implies P enc = NP enc for \
+    every instance encoding enc, matching Johnson's 7/8-approximation \
     (exists_polyTime_maxExactThreeSAT_approx). Proved by composing GapExactThreeLin_npHard with \
     the four-clause XOR gadget (CSP.toCNFBounded 3 CSP.paritySem). Completeness is imperfect \
     (1 − δ < 1); Håstad's Theorem 6.5 (perfect completeness 1 vs 7/8 + ε on satisfiable E3-CNF \
