@@ -8,6 +8,7 @@ module
 -- upstream: candidate (addition to `Cslib/Probability/PMF.lean`)
 
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Comparing two-stage experiments at one outcome
@@ -50,8 +51,8 @@ theorem bind_apply_add_of_forall {α β : Type*} (μ : PMF α) {f g h : α → P
     μ.bind f b + μ.bind g b = μ.bind h b + c := by
   simp only [PMF.bind_apply]
   rw [← tsum_add]
-  simp_rw [← mul_add, hfg, mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  simp_rw [← mul_add, hfg]
+  simpa only [one_mul] using tsum_mul_affine μ (fun a => h a b) 1 c
 
 -- Moved from `CslibFrontier/Crypto/Computational/Encryption/CCA.lean`, where it was
 -- `Cslib.Crypto.Encryption.bind_apply_add_eq_of_support`.
@@ -61,11 +62,8 @@ theorem bind_apply_add_eq_on_support {α β : Type*} {p : PMF α}
     {f₁ f₂ g₁ g₂ : α → PMF β} {b : β}
     (h : ∀ a ∈ p.support, f₁ a b + g₂ a b = f₂ a b + g₁ a b) :
     p.bind f₁ b + p.bind g₂ b = p.bind f₂ b + p.bind g₁ b := by
-  simp only [PMF.bind_apply, ← tsum_add]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [← mul_add, ← mul_add, h a ha]
-  · simp [(PMF.apply_eq_zero_iff p a).mpr ha]
+  simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
+  exact tsum_mul_congr_support p h
 
 -- Moved from `CslibFrontier/Crypto/Computational/WeakPRF.lean` (Karn Seth), where it was private.
 /-- Pointwise bounds away from one exceptional first-stage result bound a two-stage experiment,
@@ -88,8 +86,7 @@ theorem bind_apply_le_add_of_ne {T β : Type*} (μ : PMF T) (F G : T → PMF β)
       ≤ ∑' t, (μ t * G t b + μ t * ε + if t = bad then μ bad else 0) :=
         tsum_le_tsum hpoint
     _ = ∑' t, μ t * G t b + ε + μ bad := by
-        rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-          tsum_ite_eq]
+        rw [tsum_add, tsum_add, tsum_mul_const, tsum_ite_eq]
 
 -- Moved from `CslibFrontier/Crypto/Protocols/KEM/FujisakiOkamoto/NotBot/Challenge.lean`, where it
 -- was private.

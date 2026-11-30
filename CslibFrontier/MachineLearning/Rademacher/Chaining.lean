@@ -79,15 +79,16 @@ private theorem sum_sq_signVal_sub_signVal {m : ℕ} (u v : Fin m → Bool) :
 /-- `∑_{n < K} (n + 7) / 2 ^ n ≤ 16`. -/
 private theorem sum_range_add_seven_div_two_pow_le (K : ℕ) :
     ∑ n ∈ range K, ((n : ℝ) + 7) / 2 ^ n ≤ 16 := by
-  have h (K : ℕ) : ∑ n ∈ range K, ((n : ℝ) + 7) / 2 ^ n = 16 - (2 * K + 16) / 2 ^ K := by
-    induction K with
-    | zero => norm_num
-    | succ K ih =>
-      rw [sum_range_succ, ih, pow_succ]
-      push_cast
-      field_simp; ring
-  rw [h]
-  linarith [show (0 : ℝ) ≤ (2 * K + 16) / 2 ^ K by positivity]
+  let f (n : ℕ) : ℝ := (2 * n + 16) / 2 ^ n
+  calc
+    _ = ∑ n ∈ range K, (f n - f (n + 1)) := sum_congr rfl fun n _ => by
+      simp only [f, Nat.cast_add, Nat.cast_one, pow_succ]
+      field_simp
+      ring
+    _ = f 0 - f K := sum_range_sub' f K
+    _ ≤ _ := by
+      rw [show f 0 = 16 by norm_num [f]]
+      exact sub_le_self _ (by dsimp only [f]; positivity)
 
 /-- **Chaining over the labelings of a VC class**, derived from the chaining bound
 [ShalevShwartzBenDavid2014, Lemma 27.4] as in [Vershynin2018, Section 8.3]: let every finite set
@@ -245,7 +246,7 @@ theorem empiricalRademacherComplexity_signClass_le_mul_sqrt {C : ConceptClass α
       rademacherAverage fun u : V => sp u := by
     rw [empiricalRademacherComplexity_def]
     refine rademacherAverage_le_of_forall_exists (fun u i => hsp_abs u i) fun f => ?_
-    obtain ⟨c, hc, hcf⟩ := mem_signClass.1 f.2
+    obtain ⟨c, hc, hcf⟩ := mem_signClass.1 f.property
     refine ⟨⟨fun i => c (S i), (Set.Finite.mem_toFinset _).2
       (mem_restriction.2 ⟨c, hc, fun _ => rfl⟩)⟩, ?_⟩
     funext i
@@ -254,7 +255,7 @@ theorem empiricalRademacherComplexity_signClass_le_mul_sqrt {C : ConceptClass α
   have hsq (u : Fin m → Bool) : ∑ i, sp u i ^ 2 = m := by
     simp [hsp, sq, signVal_mul_self]
   have h := expect_ciSup_sum_mul_signVal_le_of_hammingDist hC S (fun u : V => (u : Fin m → Bool))
-    (fun u => (Set.Finite.mem_toFinset _).1 u.2) (fun u : V => sp u) (r := √m)
+    (fun u => (Set.Finite.mem_toFinset _).1 u.property) (fun u : V => sp u) (r := √m)
     (Real.sqrt_nonneg _) (fun u => by rw [hsq, Real.sq_sqrt hm'.le]) fun u v => by
       change ∑ i, (signVal ((u : Fin m → Bool) i) - signVal ((v : Fin m → Bool) i)) ^ 2 ≤ _
       rw [sum_sq_signVal_sub_signVal, Real.sq_sqrt hm'.le, mul_div_assoc, div_self hm'.ne',

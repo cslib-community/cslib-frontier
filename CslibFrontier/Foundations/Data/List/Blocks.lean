@@ -21,7 +21,8 @@ Small facts about list sums and lists of natural numbers.
 
 * **Sums over ranges.** A list sum over `List.range n` is the `Finset` sum over `range n`
   (`List.sum_map_range_eq_sum_range`); a list is its entries at `0, …, length - 1`
-  (`List.map_getD_range`); sums over a `flatMap` and of a filter's length
+  (`List.map_getD_range`), and counting selected positions counts the selected entries
+  (`List.length_filter_range_getD`); sums over a `flatMap` and of a filter's length
   (`List.sum_map_flatMap`, `List.length_filter_eq_sum`), and a `Finset` sum of list sums is a
   list sum of `Finset` sums (`Finset.sum_list_sum_comm`).
 * **Consecutive blocks.** Numbering blocks of sizes `w 0, w 1, …` consecutively, block `b` is
@@ -40,8 +41,8 @@ Small facts about list sums and lists of natural numbers.
 
 ## Main results
 
-* `List.sum_map_range_eq_sum_range`, `List.map_getD_range`, `List.sum_map_flatMap`,
-  `List.length_filter_eq_sum`, `Finset.sum_list_sum_comm`: sums.
+* `List.sum_map_range_eq_sum_range`, `List.map_getD_range`, `List.sum_range_getD_eq_sum_map`,
+  `List.sum_map_flatMap`, `List.length_filter_eq_sum`, `Finset.sum_list_sum_comm`: sums.
 * `List.flatMap_blockRange`, `List.flatMap_range_mul`: consecutive blocks.
 * `List.sum_filter_mod`, `List.sum_residueClass`, `List.sum_length_filter_mod`,
   `List.length_residueClass_le`: residue classes.
@@ -64,6 +65,19 @@ theorem sum_map_range_eq_sum_range {M : Type*} [AddCommMonoid M] (n : ℕ) (f : 
 theorem map_getD_range {α : Type*} (l : List α) (x : α) :
     (List.range l.length).map (l.getD · x) = l := by
   exact List.ext_getElem (by simp) fun _ _ h₂ => by simp [List.getElem?_eq_getElem h₂]
+
+/-- The number of valid positions whose entries satisfy a predicate is the filtered list length. -/
+theorem length_filter_range_getD {α : Type*} (l : List α) (d : α) (p : α → Bool) :
+    ((List.range l.length).filter fun i => p (l.getD i d)).length = (l.filter p).length := by
+  simpa only [filter_map, length_map, Function.comp_def] using
+    congrArg (fun xs => (xs.filter p).length) (map_getD_range l d)
+
+/-- Summing over the valid indices of a list sums its mapped entries. -/
+theorem sum_range_getD_eq_sum_map {α M : Type*} [AddCommMonoid M]
+    (l : List α) (d : α) (f : α → M) :
+    ∑ i ∈ Finset.range l.length, f (l.getD i d) = (l.map f).sum := by
+  have h := congrArg (fun xs => (xs.map f).sum) (map_getD_range l d)
+  simpa only [map_map, Function.comp_def, sum_map_range_eq_sum_range] using h
 
 /-- A sum over a `flatMap` sums the inner sums. -/
 theorem sum_map_flatMap {α β M : Type*} [AddMonoid M] (l : List α) (f : α → List β)

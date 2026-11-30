@@ -125,7 +125,7 @@ private theorem sampleZRadius_ge_two (inp : SampleZInput) : 2 ≤ sampleZRadius 
   unfold sampleZRadius; omega
 
 section SampleZRadiusPolyTime
-attribute [local irreducible] ComputableInPolyTime SampleZInput.enc encRat encIntBin encNat encUnary
+attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
 
 private theorem computableInPolyTime_sampleZRadius :
     ComputableInPolyTime sampleZRadius SampleZInput.enc encNat := by
@@ -235,13 +235,12 @@ private theorem computableInPolyTime_sampleZShift :
     (unary_to_binary.comp (unary_add' (snd encUnary encUnary) (const 16)))
   exact unary_add' (unary_add' (unary_mul' (const 3) hT) hP) (const 12)
 
-
 /-- Squared normalized rational distance `(x - c)² / s²`. -/
 private def sampleZRatArg (inp : SampleZInput) (x : ℤ) : ℚ :=
   ((x : ℚ) - inp.center) ^ 2 / inp.sSq
 
 section SampleZWeightPolyTime
-attribute [local irreducible] ComputableInPolyTime SampleZInput.enc encRat encIntBin encNat encUnary
+attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
 
 @[local fun_prop]
 private theorem computableInPolyTime_sampleZRatArg :
@@ -481,7 +480,6 @@ private theorem abs_sampleZWeightNum_div_sub_gaussianWeight_le
   exact (abs_sub_le _ ((raw : ℝ) / (2 : ℝ) ^ qBits) _).trans
     ((add_le_add hshift_scaled hraw_err).trans_eq (by ring))
 
-
 /-- Non-dependent single-block rejection specification for `sampleZ` outputting `Option ℤ`. -/
 private def sampleZIntSpec (inp : SampleZInput) : BlockRejectionSpec ℤ where
   width := Nat.clog 2 (2 * sampleZRadius inp + 1) + inp.prec
@@ -505,7 +503,7 @@ noncomputable def sampleZ (inp : SampleZInput) : ProbComp ℤ :=
   sampleBlockCapped (sampleZIntSpec inp) (inp.center.floor) inp.maxTrials
 
 section SampleZAttemptPolyTime
-attribute [local irreducible] ComputableInPolyTime SampleZInput.enc encRat encIntBin encNat encUnary
+attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
 
 @[local fun_prop]
 private theorem computableInPolyTime_sampleZBitWidth :
@@ -539,7 +537,6 @@ theorem isPPTOn_sampleZ : IsPPTOn SampleZInput.enc encIntBin sampleZ :=
 
 end SampleZAttemptPolyTime
 
-
 /-! ### 2. Distribution analysis of `sampleZ` via `CloseTo` -/
 
 private def sampleZFinSpec (inp : SampleZInput) :
@@ -554,7 +551,6 @@ private def sampleZFinSpec (inp : SampleZInput) :
       let i : Fin (2 * R + 1) := ⟨idx, h⟩
       if coin < sampleZWeightNum inp (finToInt (inp.center.floor) R i) then some i else none
     else none
-
 
 private theorem eval_sampleZ_eq_map_runCapped (inp : SampleZInput) :
     ProbComp.eval (sampleZ inp) =
@@ -846,7 +842,7 @@ theorem closeTo_eval_sampleZ_discreteGaussian
       have hlog : 4 * Real.log 2 < 3 := by linarith only [Real.log_two_lt_d9]
       have hval : Real.exp (-4 * Real.log 2) = 1 / 16 := by
         rw [show (-4 : ℝ) * Real.log 2 = -((4 : ℕ) * Real.log 2) by ring, Real.exp_neg,
-          Real.exp_nat_mul, Real.exp_log two_pos]
+          Real.exp_natCast_mul, Real.exp_log two_pos]
         norm_num
       exact (Real.exp_le_exp.mpr h1).trans
         ((Real.exp_lt_exp.mpr (by linarith only [hlog])).le.trans hval.le)
@@ -988,7 +984,7 @@ theorem closeTo_eval_sampleZ_discreteGaussian
     have hR1 : 1 < 2 * R + 1 := by have := sampleZRadius_ge_two inp; omega
     have hclog_lt : 2 ^ k < 2 * (2 * R + 1) := by
       have hk_pos : 0 < k := Nat.clog_pos Nat.one_lt_two hR1
-      have h2 : 2 ^ k.pred < 2 * R + 1 := Nat.pow_pred_clog_lt_self Nat.one_lt_two hR1
+      have h2 : 2 ^ k.pred < 2 * R + 1 := Nat.pow_pred_clog_lt_self 2 hR1
       rw [← Nat.succ_pred_eq_of_pos hk_pos, pow_succ]
       omega
     have hclog_r : (2 : ℝ) ^ k < 2 * ((2 * R + 1 : ℕ) : ℝ) := by exact_mod_cast hclog_lt
