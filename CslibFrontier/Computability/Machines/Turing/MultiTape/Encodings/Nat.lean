@@ -115,7 +115,7 @@ public lemma run_predTransducer (n : ℕ) : predTransducer.run none n.bits = (n 
       rcases Nat.eq_zero_or_pos m with rfl | hm
       · rfl
       · rw [Nat.bit0_bits m hm.ne']
-        simp [hm.ne']
+        simp [Nat.bits_eq_nil_iff, hm.ne']
 
 /-- The predecessor transducer, started in its designated initial state, computes saturating
 binary predecessor. -/
@@ -147,7 +147,7 @@ public lemma run_isZeroTransducer_q₀ (n : ℕ) :
   change isZeroTransducer.run true n.bits = [decide (n = 0)]
   rw [run_isZeroTransducer]
   congr 1
-  rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil,
+  rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil_iff,
     decide_eq_true_iff]
 
 end NatPred
@@ -200,7 +200,7 @@ public theorem computableInTimeAndSpace_isZero :
   ⟨0, _, inferInstance, isZeroTransducer.toTM, fun n => by
     beta_reduce
     rw [encNat_apply, encBool_apply, show decide (n = 0) = (true && n.bits.isEmpty) by
-      rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil,
+      rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil_iff,
         decide_eq_true_iff], ← run_isZeroTransducer]
     exact isZeroTransducer.computesInTimeAndSpace_toTM n.bits⟩
 

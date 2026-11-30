@@ -111,7 +111,7 @@ theorem congr {program program' : α → WordOracleComp Operation γ}
 theorem iff_encoded {program : α → WordOracleComp Operation γ} :
     IsTidyOraclePPTOn input output program ↔
       IsTidyOraclePPTOn input encBits (fun a => output <$> program a) := by
-  simp only [IsTidyOraclePPTOn, coe_encBits, id_map]
+  simp only [IsTidyOraclePPTOn, encBits, Function.Embedding.coe_refl, id_map]
 
 /-- Every supported encoded output has polynomial length, independently of all oracle replies. -/
 theorem length_le {program : α → WordOracleComp Operation γ}
@@ -184,7 +184,7 @@ theorem pair {program : α → WordOracleComp Operation γ} {f : α → β}
     (time := fun a => cp * ((input a).length + 1) ^ dp + c * ((input a).length + 1) ^ d)
     (by growth_poly) fun a => ?_
   have h := (hprepare a).append fun _ _ _ _ _ _ => hsource a
-  simp only [coe_encBits, id_eq, pure_bind] at h
+  simp only [encBits, Function.Embedding.coe_refl, id_eq, pure_bind] at h
   rw [Functor.map_map] at h ⊢
   exact h
 
