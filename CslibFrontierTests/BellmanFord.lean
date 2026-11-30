@@ -178,4 +178,54 @@ example : ∃ steps ≤ 64 * 1 * (1 + 1),
 #guard_msgs in
 #eval runSolver selfLoopInst 16
 
+/-! ### Certifying Bellman–Ford and Johnson reweighting -/
+
+/-- On `g` (negative edge `2 → 1` of weight `-3`, no negative cycles), `bellmanFordCertify` returns
+a feasible potential `π` making all Johnson-reweighted edges nonnegative. -/
+example :
+    (bellmanFordCertify g (List.finRange 4)).elim
+      (fun _ => false)
+      (fun π => (List.finRange 4).all fun u =>
+        (reweightAdj g π u).all fun e => decide (0 ≤ e.2)) = true := by
+  decide +kernel
+
+/-- General theorem instantiation for Johnson reweighting nonnegativity on `g`. -/
+example :
+    ∃ π : Fin 4 → ℤ,
+      bellmanFordCertify g (List.finRange 4) = Sum.inr π ∧
+        ∀ u v w', (v, w') ∈ reweightAdj g π u → 0 ≤ w' := by
+  cases h : bellmanFordCertify g (List.finRange 4) with
+  | inl _ =>
+    exact absurd
+      (show (bellmanFordCertify g (List.finRange 4)).isLeft = true from by rw [h]; rfl)
+      (by decide +kernel)
+  | inr π =>
+    exact ⟨π, rfl, bellmanFordCertify_inr_reweight_nonneg List.mem_finRange h⟩
+
+/-- On `h` (negative cycle `1 → 2 → 1` of weight `-1`), `bellmanFordCertify` extracts a simple
+negative-weight cycle of weight `-1`. -/
+example :
+    (bellmanFordCertify h (List.finRange 3)).elim
+      (fun cyc =>
+        decide (Cslib.Algorithms.ShortestPaths.WeightedArc.graph.IsSimpleCycle (adjPred h) cyc) &&
+        decide (Cslib.Algorithms.ShortestPaths.WeightedArc.graph.walkWeight cyc = -1))
+      (fun _ => false) = true := by
+  decide +kernel
+
+/-- On `h'`, the negative cycle `1 → 2 → 1` is unreachable from `0` (so single-source `bellmanFord`
+succeeds from `0`), while all-sources `bellmanFordCertify` still extracts the negative cycle. -/
+example :
+    (bellmanFordCertify h' (List.finRange 3)).elim
+      (fun cyc =>
+        decide (Cslib.Algorithms.ShortestPaths.WeightedArc.graph.IsSimpleCycle (adjPred h') cyc) &&
+        decide (Cslib.Algorithms.ShortestPaths.WeightedArc.graph.walkWeight cyc < 0))
+      (fun _ => false) = true := by
+  decide +kernel
+
+/-- On a negative self-loop, `bellmanFordCertify` extracts `[⟨0, 0, -1⟩]`. -/
+example :
+    bellmanFordCertify (fun _ : Fin 1 => [((0 : Fin 1), (-1 : ℤ))]) (List.finRange 1) =
+      Sum.inl [⟨0, 0, -1⟩] := by
+  decide +kernel
+
 end CslibFrontierTests.BellmanFord

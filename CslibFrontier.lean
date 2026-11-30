@@ -1300,6 +1300,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
 public import CslibFrontier.DataStructure.Memory.Triple
 public import CslibFrontier.Computability.Complexity.Problems.CountingSAT
+public import CslibFrontier.Algorithms.ShortestPaths.Semiring
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Projection
 public import CslibFrontier.Computability.WangTile.Robinson.FreeGrid.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
@@ -8598,6 +8599,7 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 public import CslibFrontier.Foundations.Algebra.BigOperators.Sym
 public import CslibFrontier.Computability.Interactive.GKR.Summand
 public import CslibFrontier.Algorithms.Reachability.Reingold
+public import CslibFrontier.Algorithms.ShortestPaths.Potential
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Graph
 public import CslibFrontier.MachineLearning.OnlineLearning.RandomizedWeightedMajority
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty
