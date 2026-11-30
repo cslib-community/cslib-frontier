@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -52,9 +52,6 @@ here.
   (resp. `NP encUnary`).
 * `Cslib.Complexity.P_encUnary_eq_NP_encUnary_iff_tally`: `P encUnary = NP encUnary` iff every
   tally problem in `NP encBits` lies in `P encBits`.
-* `Cslib.Complexity.P_encUnary_eq_NP_encUnary_of_E_eq_NE`,
-  `Cslib.Complexity.tally_NP_subset_P_of_E_eq_NE`: the converse direction of the
-  Hartmanis--Immerman--Sewelson tally equivalence.
 * `Cslib.Complexity.E_eq_NE_iff_tally`,
   `Cslib.Complexity.P_encUnary_eq_NP_encUnary_iff_E_eq_NE`,
   `Cslib.Complexity.P_ne_NP_of_P_encUnary_ne_NP_encUnary`: the unrelativized
@@ -148,14 +145,7 @@ theorem P_encUnary_eq_NP_encUnary_iff_tally :
     rw [← image_encUnary_mem_P_iff]
     exact hTally (encUnary '' A) (image_encUnary_mem_TALLY A) (image_encUnary_mem_NP_iff.mpr hA)
 
-private theorem two_pow_size_le_two_mul_add_one (n : ℕ) : 2 ^ n.size ≤ 2 * n + 1 := by
-  by_cases hn : n = 0
-  · subst hn; simp
-  · exact (two_pow_size_le_two_mul (Nat.pos_of_ne_zero hn)).trans (Nat.le_succ _)
-
-/-- Converse of Hartmanis--Immerman--Sewelson: `E encBits = NE encBits` implies
-`P encUnary = NP encUnary`. -/
-theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBits) :
+private theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBits) :
     P encUnary = NP encUnary := by
   refine P_subset_NP.antisymm fun A hA => ?_
   have hTallyNP : encUnary '' A ∈ NP encBits := image_encUnary_mem_NP_iff.mpr hA
@@ -233,13 +223,8 @@ theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBits) :
   · simp only [encUnary_apply, List.length_replicate, encBits_apply]
     have hsz : 2 ^ (k * n.bits.length) ≤ (2 * n + 1) ^ k := by
       rw [Nat.size_eq_bits_len, mul_comm, pow_mul]
-      exact Nat.pow_le_pow_left (two_pow_size_le_two_mul_add_one n) k
+      exact Nat.pow_le_pow_left (Nat.two_pow_size_le n) k
     omega
-
-/-- If `E encBits = NE encBits`, then every tally language in `NP encBits` lies in `P encBits`. -/
-theorem tally_NP_subset_P_of_E_eq_NE (hE : E encBits = NE encBits) :
-    ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits :=
-  P_encUnary_eq_NP_encUnary_iff_tally.mp (P_encUnary_eq_NP_encUnary_of_E_eq_NE hE)
 
 /-- **Hartmanis--Immerman--Sewelson tally equivalence**: `E encBits = NE encBits` iff every tally
 language in `NP encBits` belongs to `P encBits`
@@ -252,7 +237,8 @@ equivalence between single-exponential time collapse on binary words and every a
 language lying in `P` (without the sparse-set equivalence or oracle relativization). -/
 theorem E_eq_NE_iff_tally :
     E encBits = NE encBits ↔ ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits :=
-  ⟨tally_NP_subset_P_of_E_eq_NE, E_eq_NE_of_tally⟩
+  ⟨fun hE => P_encUnary_eq_NP_encUnary_iff_tally.mp (P_encUnary_eq_NP_encUnary_of_E_eq_NE hE),
+    E_eq_NE_of_tally⟩
 
 /-- **Hartmanis--Immerman--Sewelson tally equivalence (unary form)**: `P encUnary = NP encUnary` iff
 `E encBits = NE encBits`, the unary-encoding reformulation of `E_eq_NE_iff_tally`

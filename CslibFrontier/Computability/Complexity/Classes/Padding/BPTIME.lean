@@ -42,28 +42,6 @@ public section
 namespace Cslib.Complexity
 
 open Cslib Cslib.Complexity Cslib.Probability Turing Turing.MultiTapeTM
-open scoped ENNReal
-
-private theorem eval_runClosedConfigFrom_ofDeterministic {k : ℕ} {State : Type}
-    (tm : MultiTapeTM k Bool State) (fuel : ℕ) (input : List Bool) :
-    ProbComp.eval ((MultiTapePTM.ofDeterministic (Oracle := Empty) tm).runClosedConfigFrom
-      fuel ((MultiTapePTM.ofDeterministic (Oracle := Empty) tm).initialConfig input)) =
-      PMF.pure { (MultiTapePTM.ofDeterministic (Oracle := Empty) tm).initialConfig input with
-        tapes := tm.runFrom (tm.initCfg input) fuel } := by
-  have h := MultiTapePTM.run_interpret_runConfigFrom_ofDeterministic (Oracle := Empty)
-    tm (ProbComp.uniform Bool) Empty.elim
-    (fun q (s : Unit) => (fun a => (a, s)) <$> ProbComp.unifOracle q)
-    (Probability.PMF.uniformOfFintype Bool)
-    (fun s => by
-      rw [OracleComp.run_interpret_stateless]
-      exact congrArg (PMF.map (fun bit => (bit, s))) (ProbComp.eval_uniform Bool))
-    fuel ((MultiTapePTM.ofDeterministic (Oracle := Empty) tm).initialConfig input) ()
-  rw [OracleComp.run_interpret_stateless] at h
-  have hfst := congrArg (PMF.map Prod.fst) h
-  rw [PMF.monad_map_eq_map, PMF.map_comp, PMF.pure_map] at hfst
-  change PMF.map id _ = _ at hfst
-  rw [PMF.map_id, ← OracleComp.evalWith_eq_interpret] at hfst
-  exact hfst
 
 private theorem preimage_mem_BPTIME {f : List Bool → List Bool} {T S t₁ t₂ : ℕ → ℕ}
     {A : Set (List Bool)} (hA : A ∈ BPTIME encBits t₁)
@@ -83,7 +61,7 @@ private theorem preimage_mem_BPTIME {f : List Bool → List Bool} {T S t₁ t₂
     simp only [encBits_apply] at hhalt hout
     constructor
     · intro final hfinal
-      rw [eval_runClosedConfigFrom_ofDeterministic, PMF.support_pure,
+      rw [MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic, PMF.support_pure,
         Set.mem_singleton_iff] at hfinal
       subst hfinal
       exact hhalt
@@ -136,67 +114,40 @@ theorem BPTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ : Monoto
     (h : BPTIME encBits f₁ ⊆ BPTIME encBits f₂) :
     BPTIME encBits (f₁ ∘ G) ⊆ BPTIME encBits (f₂ ∘ G) := by
   intro A hA
-  by_cases huniv : A = Set.univ
-  · subst huniv
-    obtain ⟨c_t, k_t, Q_t, hfin_t, tm_t, htm_t⟩ :=
-      (ComputableInO.const (encIn := encBits) (encMid := encBits) [true]).computableInBigO
-    let tmTrue : MultiTapePTM k_t Bool Q_t := MultiTapePTM.ofDeterministic (Oracle := Empty) tm_t
-    refine ⟨c_t, c_t, k_t, Q_t, hfin_t, tmTrue, fun x => ?_⟩
-    have hle_t : c_t * ((encBits x).length + 1) ≤ c_t * (f₂ ∘ G) (encBits x).length + c_t := by
-      have h1 : x.length ≤ f₂ (G x.length) := (hlt x.length).le.trans (hf₂n (G x.length))
-      simp only [encBits_apply, Function.comp_apply]
+  let guard (y : List Bool) : Bool := decide (G (Translation.unpad y).length ≤ y.length)
+  let prep (y : List Bool) : List Bool := if guard y then Translation.unpad y else []
+  have hguard : ComputableInO guard encBits encBool (fun y => y.length) fun y => y.length :=
+    Translation.computableInO_guard hG
+  have hprep : ComputableInO prep encBits encBits (fun y => y.length) (fun y => y.length) := by
+    have hite := hguard.ite Translation.computableInO_unpad
+      (ComputableInO.const (encMid := encBits) [])
+    refine hite.mono 4 (fun y => ?_) fun y => ?_
+    all_goals
+      simp only [encBits_apply]
+      split_ifs <;> omega
+  let B : Set (List Bool) := prep ⁻¹' A
+  have hB_mem : B ∈ BPTIME encBits f₁ := by
+    refine preimage_mem_BPTIME (f := prep) (T := fun n => n)
+      (S := fun n => n) (t₁ := f₁ ∘ G) (t₂ := f₁)
+      (C := 2 + f₁ (G 0)) hA hprep fun y => ?_
+    simp only [Function.comp_apply, prep]
+    have hy := hf₁n y.length
+    split_ifs with hg
+    · have hmono := hf₁ (of_decide_eq_true hg)
       nlinarith
-    obtain ⟨hhalt, hout_det⟩ := (htm_t x).runFrom_of_le hle_t
-    refine ⟨fun final hfinal => ?_, ?_⟩
-    · rw [eval_runClosedConfigFrom_ofDeterministic, PMF.support_pure,
-        Set.mem_singleton_iff] at hfinal
-      subst hfinal
-      exact hhalt
-    · simp only [MultiTapeTM.indicator, Set.mem_univ, ↓reduceIte]
-      rw [MultiTapePTM.eval_runClosed_ofDeterministic, hout_det]
-      change 2 / 3 ≤ PMF.pure [true] [true]
-      rw [PMF.pure_apply_self]
-      exact ENNReal.div_le_of_le_mul (by norm_num)
-  · have hex_not : ∃ x₀ : List Bool, x₀ ∉ A := by
-      by_contra hall
-      push Not at hall
-      exact huniv (Set.eq_univ_iff_forall.mpr hall)
-    obtain ⟨x₀, hx₀⟩ := hex_not
-    classical
-    let guard (y : List Bool) : Bool := decide (G (Translation.unpad y).length ≤ y.length)
-    let prep (y : List Bool) : List Bool := if guard y then Translation.unpad y else x₀
-    have hguard : ComputableInO guard encBits encBool (fun y => y.length) fun y => y.length :=
-      Translation.computableInO_guard hG
-    have hprep : ComputableInO prep encBits encBits (fun y => y.length + x₀.length)
-        (fun y => y.length + x₀.length) := by
-      have hite := hguard.ite Translation.computableInO_unpad
-        (ComputableInO.const (encMid := encBits) x₀)
-      refine hite.mono 4 (fun y => ?_) fun y => ?_
-      all_goals
-        simp only [encBits_apply]
-        split_ifs <;> omega
-    let B : Set (List Bool) := prep ⁻¹' A
-    have hB_mem : B ∈ BPTIME encBits f₁ := by
-      refine preimage_mem_BPTIME (f := prep) (T := fun n => n + x₀.length)
-        (S := fun n => n + x₀.length) (t₁ := f₁ ∘ G) (t₂ := f₁)
-        (C := 2 + x₀.length + f₁ (G x₀.length)) hA hprep fun y => ?_
-      simp only [Function.comp_apply, prep]
-      have hy := hf₁n y.length
-      split_ifs with hg
-      · have hmono := hf₁ (of_decide_eq_true hg)
-        nlinarith
-      · nlinarith
-    have hB_f₂ : B ∈ BPTIME encBits f₂ := h hB_mem
-    have hpre : A = (fun x => Translation.pad (G x.length) x) ⁻¹' B := by
-      ext x
-      simp only [Set.mem_preimage, B, prep, guard, Translation.unpad_pad,
-        Translation.length_pad (hlt x.length), le_refl, decide_true, ↓reduceIte]
-    rw [hpre]
-    exact preimage_mem_BPTIME (f := fun x => Translation.pad (G x.length) x)
-      (T := fun n => G n) (S := fun n => G n) (t₁ := f₂) (t₂ := f₂ ∘ G) (C := 2) hB_f₂
-      (Translation.computableInO_pad hG hlt) fun x => by
-        have h1 := hf₂n (G x.length)
-        simp only [Function.comp_apply, Translation.length_pad (hlt x.length)]
-        omega
+    · simp only [List.length_nil]
+      nlinarith
+  have hB_f₂ : B ∈ BPTIME encBits f₂ := h hB_mem
+  have hpre : A = (fun x => Translation.pad (G x.length) x) ⁻¹' B := by
+    ext x
+    simp only [Set.mem_preimage, B, prep, guard, Translation.unpad_pad,
+      Translation.length_pad (hlt x.length), le_refl, decide_true, ↓reduceIte]
+  rw [hpre]
+  exact preimage_mem_BPTIME (f := fun x => Translation.pad (G x.length) x)
+    (T := fun n => G n) (S := fun n => G n) (t₁ := f₂) (t₂ := f₂ ∘ G) (C := 2) hB_f₂
+    (Translation.computableInO_pad hG hlt) fun x => by
+      have h1 := hf₂n (G x.length)
+      simp only [Function.comp_apply, Translation.length_pad (hlt x.length)]
+      omega
 
 end Cslib.Complexity
