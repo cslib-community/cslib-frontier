@@ -110,12 +110,13 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    list the actual public API; each area has a chapter in the guide.
 8. **Tests.** Tests that another rule requires stay required, such as
    [boundary witnesses](policy/statements.md#new-statements-and-definitions), the layout equality
-   of an [encoding migration](policy/statements.md#encodings-in-statements), an instance of a
-   structure that bundles bounds and the nonvacuity test of an assumption. Any other test is optional
-   and has to earn its place: it checks a specific risk that neither the proof nor a library caller
-   covers, such as what an executable program, tactic or instance does. Merely restating a signature
-   adds no behavioral coverage. Delete an optional test that a proof, a library caller or another test
-   makes redundant, rather than rewriting it. A test that stays must not be weakened.
+   of an [encoding migration](policy/statements.md#encodings-in-statements) and the nonvacuity test
+   of an assumption. A structure that bundles bounds needs an instance, in a test only if the library
+   has none. Any other test is optional and has to earn its place: it checks a specific risk that
+   neither the proof nor a library caller covers, such as what an executable program, tactic or
+   instance does. Merely restating a signature adds no behavioral coverage. Delete an optional test
+   that a proof, a library caller or another test makes redundant, rather than rewriting it. A test
+   that stays must not be weakened.
 
 For changed APIs and reuse refactors, authors and reviewers
 [check the API through its callers](AGENTS.md#check-the-api-through-its-callers): inspect named

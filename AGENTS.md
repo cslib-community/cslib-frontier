@@ -284,8 +284,8 @@ deviation by the rule's purpose.
 - `CslibFrontierTests/Axioms.lean` audits all declarations for dependencies beyond `propext`,
   `Classical.choice` and `Quot.sound`. Add a named `#print axioms` guard only when a result is
   meant to depend on fewer axioms than these three.
-- Watch for vacuous hypotheses: when a structure bundles bounds, provide at least one instance in
-  the test suite.
+- Watch for vacuous hypotheses: when a structure bundles bounds, provide at least one instance,
+  in the library or the tests.
 
 ## Agent roles and task ownership
 

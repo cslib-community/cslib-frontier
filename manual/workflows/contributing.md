@@ -45,7 +45,7 @@ A client without `module`, or using `import all` for that API, has broader acces
 establish usability for ordinary clients. Intentional internal, metaprogramming and axiom tests
 keep their documented access.
 
-For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. When a structure bundles bounds, the instance belongs in the test suite. Add other tests only for a specific risk that neither the proof nor a library caller covers, or where another rule requires one.
+For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. An instance in the library suffices. Add other tests only for a specific risk that neither the proof nor a library caller covers, or where another rule requires one.
 
 After adding a library file, run `lake exe mk_all` to regenerate the aggregate. New tests belong in `CslibFrontierTests/` and are included by a Lake glob. At a local validation checkpoint:
 
