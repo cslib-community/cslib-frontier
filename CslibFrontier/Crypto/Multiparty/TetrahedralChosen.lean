@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Multiparty.Tetrahedral
+-- The finite certificates reduce the derived equality instances for the forward views.
+import all CslibFrontier.Crypto.Multiparty.Tetrahedral
 
 /-!
 # Chosen-input oblivious transfer from a tetrahedral shuffle
@@ -15,7 +17,8 @@ public import CslibFrontier.Crypto.Multiparty.Tetrahedral
 [Beaver2027], Section 2 and Theorem 4.1 (PDF pp. 2–3), invokes a unit-cost
 random-OT to chosen-OT conversion. Here that conversion is explicit: Bob sends
 his random selection XOR his desired selection, and Alice sends two masked bits.
-One original S4 sample, one trit and three additional public bits suffice.
+The conversion has two messages carrying three public bits in total, in addition
+to the original trit. Those messages are separate from the source's single forward announcement.
 
 The complete views retain the underlying hand and original announcement, as
 well as all conversion messages. `chosen_correctness` holds pointwise for every
@@ -30,30 +33,48 @@ public section
 
 namespace Cslib.Crypto.Tetrahedral
 
+open Cslib.Crypto.Protocols.OT (otSelect)
+
 /-- Bob's one-bit announcement aligns his random selection with his chosen input. -/
 @[expose] def choiceOffset (k : Fin 24) (choice : Bool) : Bool :=
   (receiverOutput k).1 ^^ choice
 
 /-- Alice's two public one-time-pad ciphertexts. -/
 @[expose] def chosenMasks (k : Fin 24) (bits : Bool × Bool) (offset : Bool) : Bool × Bool :=
-  (bits.1 ^^ select (senderOutput k) offset,
-   bits.2 ^^ select (senderOutput k) (!offset))
+  (bits.1 ^^ otSelect (senderOutput k) offset,
+   bits.2 ^^ otSelect (senderOutput k) (!offset))
 
 /-- Bob's recovered chosen bit. -/
 @[expose] def chosenOutput (k : Fin 24) (bits : Bool × Bool) (choice : Bool) : Bool :=
-  select (chosenMasks k bits (choiceOffset k choice)) choice ^^ (receiverOutput k).2
+  otSelect (chosenMasks k bits (choiceOffset k choice)) choice ^^ (receiverOutput k).2
+
+/-- A party's view after converting the original random OT to chosen OT. -/
+structure ChosenView (View : Type) where
+  /-- The party's complete view of the forward deal. -/
+  forward : View
+  /-- Bob's public bit aligning the two selections. -/
+  offset : Bool
+  /-- Alice's two public masked bits. -/
+  masks : Bool × Bool
+  deriving DecidableEq
 
 /-- Alice's complete view, with her fixed input pair supplied separately. -/
-@[expose] def chosenAliceView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :=
-  (aliceView k, choiceOffset k choice, chosenMasks k bits (choiceOffset k choice))
+@[expose] def chosenAliceView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :
+    ChosenView AliceView where
+  forward := aliceView k
+  offset := choiceOffset k choice
+  masks := chosenMasks k bits (choiceOffset k choice)
 
 /-- Bob's complete view, with his fixed selection supplied separately. -/
-@[expose] def chosenBobView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :=
-  (bobView k, choiceOffset k choice, chosenMasks k bits (choiceOffset k choice))
+@[expose] def chosenBobView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :
+    ChosenView BobView where
+  forward := bobView k
+  offset := choiceOffset k choice
+  masks := chosenMasks k bits (choiceOffset k choice)
 
 /-- Correctness for every input pair, desired selection and actual shuffle. -/
 theorem chosen_correctness : ∀ (bits : Bool × Bool) (choice : Bool) (k : Fin 24),
-    chosenOutput k bits choice = select bits choice := by decide
+    chosenOutput k bits choice = otSelect bits choice := by decide
 
 private theorem view_law {α β : Type*} [Fintype α] [DecidableEq β]
     (f g : α → β)
@@ -88,11 +109,11 @@ private theorem alice_certificate : ∀ (bits : Bool × Bool) (choice choice' : 
       chosenAliceView l bits choice = chosenAliceView k bits choice).card =
       (Finset.univ.filter fun l =>
         chosenAliceView l bits choice' = chosenAliceView k bits choice).card := by
-  decide
+  decide +kernel
 
 /-- Alice's entire view distribution is independent of Bob's chosen selection. -/
 theorem chosen_alice_privacy (bits : Bool × Bool) (choice choice' : Bool)
-    (v : ((Fin 4 × Fin 4) × Fin 3 × (Bool × Bool)) × Bool × (Bool × Bool)) :
+    (v : ChosenView AliceView) :
     (Finset.univ.filter fun k => chosenAliceView k bits choice = v).card =
       (Finset.univ.filter fun k => chosenAliceView k bits choice' = v).card := by
   apply view_law _ _ (alice_certificate bits choice choice')
@@ -101,17 +122,17 @@ theorem chosen_alice_privacy (bits : Bool × Bool) (choice choice' : Bool)
 -- Bob's certificate also traverses the finite input pairs and all 24 reference shuffles.
 set_option maxRecDepth 16384 in
 private theorem bob_certificate : ∀ (bits bits' : Bool × Bool) (choice : Bool) (k : Fin 24),
-    select bits choice = select bits' choice →
+    otSelect bits choice = otSelect bits' choice →
       (Finset.univ.filter fun l => chosenBobView l bits choice = chosenBobView k bits choice).card =
         (Finset.univ.filter fun l =>
           chosenBobView l bits' choice = chosenBobView k bits choice).card := by
-  decide
+  decide +kernel
 
 /-- Bob's entire view distribution depends on Alice's inputs only through the
 chosen bit. This includes the original local card and original public trit. -/
 theorem chosen_bob_privacy (bits bits' : Bool × Bool) (choice : Bool)
-    (v : (Fin 4 × Fin 3 × (Bool × Bool)) × Bool × (Bool × Bool))
-    (he : select bits choice = select bits' choice) :
+    (v : ChosenView BobView)
+    (he : otSelect bits choice = otSelect bits' choice) :
     (Finset.univ.filter fun k => chosenBobView k bits choice = v).card =
       (Finset.univ.filter fun k => chosenBobView k bits' choice = v).card := by
   apply view_law _ _ (fun k => bob_certificate bits bits' choice k he)

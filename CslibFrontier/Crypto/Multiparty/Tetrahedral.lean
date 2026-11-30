@@ -8,25 +8,26 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Information
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Prod
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Tetrahedral random oblivious transfer
 
-The forward direction of [Beaver2027], Theorem 4.1 (PDF p. 3), using exactly
+A finite counting step toward [Beaver2027], Theorem 4.1 (PDF p. 3), using
 Figures 2 and 3. A sample is one of the 24 equiprobable permutations of four
-*distinct* cards. Alice sees the ordered first two cards; Bob sees the third.
-The public message is deterministic. Thus the views below contain every local
-input, message and output (there are no further private coins).
+distinct cards. Alice sees the ordered first two cards; Bob sees the third.
+The checked client identifies this input law with
+`Cslib.Crypto.Protocols.OT.deal211`.
 
-The counting identities express perfect passive privacy, conditional on each
-party's entire view, and the uniform ideal output triple. Multiplying counts
-avoids division: probability is count divided by 24. This is a single invocation,
-not a composable security or chosen-input OT theorem. In particular it does not
-assert the reverse simulation or optimality in Section 5.
+The public message is deterministic. The views record every local input, message and
+output. Probability is count divided by 24. These counts establish the finite
+correctness and privacy identities for a single forward table experiment.
+The typed `beaverOTProtocol_private` uses a different construction with local random bits.
 
 ## Main definitions
 
@@ -114,21 +115,46 @@ Diagonal entries are arbitrary and never reached by a permutation. -/
 @[expose] def receiverOutput (k : Fin 24) : Bool × Bool :=
   bobTable (message k) (shuffle k 2)
 
-/-- Selecting one of two bits. -/
-@[expose] def select (bits : Bool × Bool) (s : Bool) : Bool :=
-  if s then bits.2 else bits.1
+/-- Alice's complete view of a forward deal. -/
+structure AliceView where
+  /-- The two cards in their original order. -/
+  hand : Fin 4 × Fin 4
+  /-- Alice's public announcement. -/
+  announcement : Fin 3
+  /-- The two random output bits. -/
+  outputs : Bool × Bool
+  deriving DecidableEq, Fintype
 
-/-- Alice's complete passive view: ordered hand, announcement and outputs. -/
-@[expose] def aliceView (k : Fin 24) : (Fin 4 × Fin 4) × Fin 3 × (Bool × Bool) :=
-  ((shuffle k 0, shuffle k 1), message k, senderOutput k)
+/-- Bob's complete view of a forward deal. -/
+structure BobView where
+  /-- The card dealt to Bob. -/
+  card : Fin 4
+  /-- Alice's public announcement. -/
+  announcement : Fin 3
+  /-- The selected position of Alice's output. -/
+  selection : Bool
+  /-- The bit obtained at that position. -/
+  received : Bool
+  deriving DecidableEq, Fintype
 
-/-- Bob's complete passive view: card, announcement, selection and received bit. -/
-@[expose] def bobView (k : Fin 24) : Fin 4 × Fin 3 × (Bool × Bool) :=
-  (shuffle k 2, message k, receiverOutput k)
+/-- Alice's complete passive view. -/
+@[expose] def aliceView (k : Fin 24) : AliceView where
+  hand := (shuffle k 0, shuffle k 1)
+  announcement := message k
+  outputs := senderOutput k
+
+/-- Bob's complete passive view. -/
+@[expose] def bobView (k : Fin 24) : BobView where
+  card := shuffle k 2
+  announcement := message k
+  selection := (receiverOutput k).1
+  received := (receiverOutput k).2
+
+open Cslib.Crypto.Protocols.OT (otSelect)
 
 /-- Correctness in every possible shuffle, not merely with high probability. -/
 theorem correctness : ∀ k,
-    (receiverOutput k).2 = select (senderOutput k) (receiverOutput k).1 := by decide
+    (receiverOutput k).2 = otSelect (senderOutput k) (receiverOutput k).1 := by decide
 
 /-- Each ideal triple of two sender bits and selection occurs exactly three times.
 Under a uniform shuffle it therefore has probability 3/24 = 1/8. -/
@@ -140,14 +166,14 @@ theorem uniform_output : ∀ (bits : Bool × Bool) (s : Bool),
 set_option maxRecDepth 4096 in
 /-- The selection is a fair bit conditional on Alice's *complete* view.
 This gives her perfect privacy even after recording her ordered hand. -/
-theorem alice_privacy : ∀ (v : (Fin 4 × Fin 4) × Fin 3 × (Bool × Bool)) (s : Bool),
+theorem alice_privacy : ∀ (v : AliceView) (s : Bool),
     2 * (Finset.univ.filter fun k => aliceView k = v ∧ (receiverOutput k).1 = s).card
       = (Finset.univ.filter fun k => aliceView k = v).card := by decide
 
 /-- The unselected sender bit is fair conditional on Bob's *complete* view. -/
-theorem bob_privacy : ∀ (v : Fin 4 × Fin 3 × (Bool × Bool)) (b : Bool),
+theorem bob_privacy : ∀ (v : BobView) (b : Bool),
     2 * (Finset.univ.filter fun k => bobView k = v ∧
-      select (senderOutput k) (!(receiverOutput k).1) = b).card
+      otSelect (senderOutput k) (!(receiverOutput k).1) = b).card
       = (Finset.univ.filter fun k => bobView k = v).card := by decide
 
 end Cslib.Crypto.Tetrahedral

@@ -31,9 +31,8 @@ prove a corrected asymptotic constant or an upper bound for other protocols.
 ## Main results
 
 * `yield_le`, `expectedYield_le`: the actual protocol outputs at most one OT per rank.
-* `advertised_rates_exceed_bound`: both advertised constants violate that bound.
-* `reverse_message_leakage`: the public message violates the reverse protocol's
-  complete-view privacy claim in Theorem 5.1 (PDF p. 5).
+* `advertised_rate_gaps`: both advertised per-card constants exceed that bound.
+* `forward_message_dependence`: one complete-hand dependence calculation for the forward deal.
 -/
 
 public section
@@ -78,7 +77,7 @@ theorem expectedYield_le (m : ℕ) (A B : Finset (Fin (4 * m))) :
 
 /-- A uniform normalized bound: the expected outputs per card never exceed 1/4.
 In particular, the gap to either advertised asymptotic rate cannot vanish. -/
-theorem normalizedYield_le (m : ℕ) (hm : 0 < m) (A B : Finset (Fin (4 * m))) :
+private theorem normalizedYield_le (m : ℕ) (hm : 0 < m) (A B : Finset (Fin (4 * m))) :
     expectedYield m A B / (4 * m) ≤ (1 / 4 : ℚ) := by
   have hp : (0 : ℚ) < 4 * m := by positivity
   apply (div_le_iff₀ hp).mpr
@@ -93,21 +92,9 @@ theorem advertised_rate_gaps (m : ℕ) (hm : 0 < m) (A B : Finset (Fin (4 * m)))
   have hb := normalizedYield_le m hm A B
   constructor <;> linarith
 
-/-- Both constants advertised per n=4m cards exceed the universal output bound.
-This refutes the constants for arbitrary positive m, rather than one finite deal. -/
-theorem advertised_rates_exceed_bound (m : ℕ) (hm : 0 < m)
-    (A B : Finset (Fin (4 * m))) :
-    expectedYield m A B < (9 / 32 : ℚ) * (4 * m) ∧
-    expectedYield m A B < (81 / 256 : ℚ) * (4 * m) := by
-  have hp : (0 : ℚ) < m := by exact_mod_cast hm
-  have hb := expectedYield_le m A B
-  constructor <;> linarith
-
-/-- Theorem 5.1's reverse protocol publishes a deterministic function of Alice's
-hand. Given Bob's dealt card 0, hand (1,3) and message X are dependent.
-The joint count times the conditioning count is 6, while the marginal-count
-product is 2. This is the division-free conditional-independence test. -/
-theorem reverse_message_leakage :
+/-- In the forward law, hand (1,3) and announcement X are dependent given Bob's card 0.
+The joint count times the conditioning count is 6, while the marginal-count product is 2. -/
+theorem forward_message_dependence :
     (Finset.univ.filter fun k => shuffle k 0 = 1 ∧ shuffle k 1 = 3 ∧
       shuffle k 2 = 0 ∧ message k = 0).card *
       (Finset.univ.filter fun k => shuffle k 2 = 0).card ≠
