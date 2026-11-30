@@ -38,13 +38,15 @@ legacy_v2`), each rewritten to the rule of version 3.0 on the right:
 * `f N` to `f N;`;
 * `p ops` and `pol ops` to `pol ops;`, the operations being those of version 2.0: constraint
   references, literals, `+`, `k *`, `k d`, `s` and `x w`;
-* `rup C ;` to `rup C;` (without hints), and `rup C ; hints` to `rup C : hints;`;
-* `ia C ; [id]` to `ia C [: id];`, and `e C ; [id]` to `e C [: id];`;
+* `rup C; [hints]` to `rup C [: hints];`, where `C;` is a constraint with the `;` that ends it in
+  version 2.0, and without hints the rule searches for them;
+* `ia C; [id]` to `ia C [: id];`, and `e C; [id]` to `e C [: id];`;
 * `soli lits` to `soli lits;`;
-* `del id ids [;]` to `del id ids;`, the repeated references dropped, as VeriPB does;
-* `red C ; ω [;]` to `red C : ω;`, and `red C ; ω ; begin` to `red C : ω : subproof`, which
-  opens a subproof; in it, `proofgoal g` opens a proof goal, and `end [id]` closes the goal or
-  the subproof, as `qed [: id];`;
+* `del id ids`, with an optional `;` after the references, to `del id ids;`, the repeated
+  references dropped, as VeriPB does;
+* `red C; ω`, with an optional `;` after the witness `ω`, to `red C : ω;`, and `red C; ω; begin`
+  to `red C : ω : subproof`, which opens a subproof; in it, `proofgoal g` opens a proof goal, and
+  `end [id]` closes the goal or the subproof, as `qed [: id];`;
 * `output G [T]` to `output G [T];`;
 * `conclusion` with `NONE`, `UNSAT [: id]`, `SAT [: lits]` or `BOUNDS lb [: id] ub [: lits]`
   (each bound an integer or `INF`), with `;` appended;
@@ -124,7 +126,7 @@ private def rule (n depth : ℕ) (l : String) : Except String (String × ℕ × 
     | "id" :: _ =>
       let (ids, after) := splitSemi (((rest.trimAscii).drop 2).toString)
       if !blank (after.getD "") then
-        fail n "checked deletion (`del id … ; ω`) is not supported in version 2.0"
+        fail n "checked deletion (a witness after `del id`) is not supported in version 2.0"
       return (s!"del id {" ".intercalate (words ids).eraseDups};", depth, false)
     | k :: _ => fail n s!"the deletion `del {k}` of version 2.0 is not supported"
     | [] => fail n "expected `id` after `del`"
