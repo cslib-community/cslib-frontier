@@ -6,12 +6,14 @@ Authors: OpenAI
 
 -- upstream: candidate
 
+import CslibFrontier.Computability.PolyTime.CSP.Atom
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
 
 /-! Actual atom/probe tables and indexed duplicate-constraint chirality cases. -/
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Complexity
 open Cslib.Complexity.CSP Cslib.Complexity.CSP.OrderedBoundary
+open Turing.MultiTapeTM
 
 private def atom (n : ℕ) := PPGadget.atom (arity := fun (_ : Unit) => n)
   (sem := fun (_ : Unit) (_ : List Bool) => false) ()
@@ -27,6 +29,11 @@ example : verify (atom 3).body (List.ofFn Sum.inl) (atomBoundaryCertificate 3) =
 
 example (n : ℕ) : verify (atom n).body (List.ofFn Sum.inl) (atomBoundaryCertificate n) = true :=
   atomBoundaryCertificate_accepted (fun (_ : Unit) => n) (fun _ _ => false) ()
+
+example : ComputableInPolyTime atomBoundaryCertificate encUnary Graph.encRotationCertificate :=
+  computableInPolyTime_atomBoundaryCertificate
+
+example : (atomBoundaryCertificate 2).successor = [6, 3, 4, 1, 2, 7, 0, 5] := by decide
 
 example : bodyCertificate (atom 3).body (atomBoundaryCertificate 3) = ⟨[0, 3, 2, 5, 4, 1]⟩ := by
   decide +kernel
