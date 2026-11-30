@@ -54,9 +54,11 @@ counterexample.
 - `MPDA.mem_wellNestedPairs`: `(s, s') ∈ WR` exactly when `MPDA.WellNestedReach M s s'`. With
   `MPDA.wellNestedReach_iff`, this is Lemma 1 of [AkshayGastinKrishnaRoychowdhury2020] for the
   computed set.
-- `MPDA.card_explore_le`, `MPDA.card_successors_le`: the search visits at most
-  `(n |S|² + 1)ᴷ |S|` lists, and each list has at most `n (|S|² + 2 |S|)` children. These are the
-  counts behind the complexity bound stated after Theorem 1.
+- `MPDA.card_explore_le`: when `2 ≤ n |S|²`, the search visits at most
+  `|S| ^ (2 * K + 3) * n ^ (K + 1)` lists, matching the list count in the complexity paragraph
+  after Theorem 1.
+- `MPDA.card_successors_le`: each list has at most `n (|S|² + 2 |S|)` children under `AddHole`
+  and `AddPop`.
 
 ## References
 
@@ -433,14 +435,28 @@ private theorem mem_listsUpTo_of_length_le {K : ℕ} {μ : HoleList n State}
   refine Finset.mem_image.mpr ⟨(μ.holes, μ.last), ?_, rfl⟩
   simp [List.mem_listsUpTo, h]
 
+private theorem card_listsUpTo_le_length_mul (K : ℕ) :
+    (listsUpTo n State K).card ≤
+      ((Finset.univ : Finset (HoleTriple n State)).toList.listsUpTo K).length *
+        Fintype.card State := by
+  unfold listsUpTo
+  refine Finset.card_image_le.trans ?_
+  rw [Finset.card_product, Finset.card_univ]
+  exact Nat.mul_le_mul_right _ (List.toFinset_card_le _)
+
+omit [DecidableEq State] in
+private theorem length_toList_holeTriple :
+    (Finset.univ : Finset (HoleTriple n State)).toList.length =
+      n * Fintype.card State ^ 2 := by
+  simp [Fintype.card_congr (HoleTriple.equivProd n State), Fintype.card_prod, pow_two]
+
 private theorem card_listsUpTo_le (K : ℕ) :
     (listsUpTo n State K).card + 1 ≤ listBound n State K := by
-  unfold listsUpTo listBound
-  refine Nat.add_le_add_right ((Finset.card_image_le).trans ?_) 1
-  rw [Finset.card_product, Finset.card_univ]
-  refine Nat.mul_le_mul_right _ ((List.toFinset_card_le _).trans
-    ((List.length_listsUpTo_le _ _).trans ?_))
-  simp [Fintype.card_congr (HoleTriple.equivProd n State), Fintype.card_prod, pow_two]
+  unfold listBound
+  refine Nat.add_le_add_right
+    ((card_listsUpTo_le_length_mul (n := n) (State := State) K).trans ?_) 1
+  refine Nat.mul_le_mul_right _ ((List.length_listsUpTo_le _ _).trans ?_)
+  rw [length_toList_holeTriple]
 
 /-- A set of lists that contains the initial lists, is closed under `successors` and only contains
 reachable lists is the set of reachable lists. -/
@@ -516,26 +532,44 @@ theorem mem_explore {K : ℕ} {init : Finset (HoleList n State)}
 
 /-! ## The size of the search
 
-The complexity paragraph after Theorem 1 of [AkshayGastinKrishnaRoychowdhury2020] bounds the
-running time by the number of lists the search may generate, times the work per list. The search
-visits at most `(n |S|² + 1)ᴷ |S|` lists, the lists with at most `K` holes, and each list has at
-most `n (|S|² + 2 |S|)` children. -/
+The complexity paragraph after Theorem 1 of [AkshayGastinKrishnaRoychowdhury2020] (printed p. 10)
+bounds the running time by the number of lists the search may generate, times the work per list.
+Whenever `2 ≤ n |S|²`, there are fewer than
+`|S| (n |S|²) ^ (K + 1) = |S| ^ (2 * K + 3) * n ^ (K + 1)` lists with at most `K` holes, so the
+search visits at most `|S| ^ (2 * K + 3) * n ^ (K + 1)` lists; the printed bound fails only in the
+degenerate range `n |S|² ≤ 1` (for `n = |S| = 1`, there are `K + 1` lists with at most `K` holes
+against the printed bound `1`, and for `n = 0` with `|S| ≥ 1`, the printed bound is `0`). Each
+list also has at most `n (|S|² + 2 |S|)` children under `AddHole` and `AddPop`. -/
 
-/-- **The number of lists of the search**: it visits at most `(n |S|² + 1)ᴷ |S|` lists. -/
+/-- **The number of lists of the search**: whenever `2 ≤ n * |S|²`, the search visits at most
+`|S| ^ (2 * K + 3) * n ^ (K + 1)` lists, matching the list count in the complexity paragraph after
+Theorem 1 of [AkshayGastinKrishnaRoychowdhury2020] (printed p. 10). The hypothesis
+`2 ≤ n * |S|²` excludes only the degenerate range `n * |S|² ≤ 1` where the printed bound fails
+(for `n = |S| = 1`, there are `K + 1` lists with at most `K` holes against the printed bound `1`;
+for `n = 0` and `|S| ≥ 1`, the printed bound is `0`). -/
 theorem card_explore_le {K : ℕ} {init : Finset (HoleList n State)}
-    (hinit : ∀ μ ∈ init, μ.holes = []) :
+    (hinit : ∀ μ ∈ init, μ.holes = []) (h : 2 ≤ n * Fintype.card State ^ 2) :
     (M.explore K (listBound n State K) init init).card ≤
-      (n * Fintype.card State ^ 2 + 1) ^ K * Fintype.card State := by
+      Fintype.card State ^ (2 * K + 3) * n ^ (K + 1) := by
   have hsub : M.explore K (listBound n State K) init init ⊆ listsUpTo n State K := fun μ hμ =>
     mem_listsUpTo_of_length_le ((mem_explore hinit).mp hμ |>.length_le hinit)
-  have := card_listsUpTo_le (n := n) (State := State) K
-  have := Finset.card_le_card hsub
-  unfold listBound at *
-  omega
+  have hlt : ((Finset.univ : Finset (HoleTriple n State)).toList.listsUpTo K).length <
+      (n * Fintype.card State ^ 2) ^ (K + 1) := by
+    have hlen : 2 ≤ (Finset.univ : Finset (HoleTriple n State)).toList.length := by
+      rwa [length_toList_holeTriple]
+    simpa only [length_toList_holeTriple] using List.length_listsUpTo_lt_pow hlen K
+  calc (M.explore K (listBound n State K) init init).card
+      ≤ (listsUpTo n State K).card := Finset.card_le_card hsub
+    _ ≤ ((Finset.univ : Finset (HoleTriple n State)).toList.listsUpTo K).length *
+          Fintype.card State := card_listsUpTo_le_length_mul (n := n) (State := State) K
+    _ ≤ (n * Fintype.card State ^ 2) ^ (K + 1) * Fintype.card State :=
+          Nat.mul_le_mul_right _ hlt.le
+    _ = Fintype.card State ^ (2 * K + 3) * n ^ (K + 1) := by
+          rw [mul_pow, ← pow_mul, mul_assoc, ← pow_succ, mul_comm]
+          have hexp : 2 * (K + 1) + 1 = 2 * K + 3 := by omega
+          rw [hexp]
 
-omit [Fintype Symbol] [Fintype Γ] [DecidableEq Γ] [∀ s μ s', Decidable (M.Tr s μ s')] in
-theorem card_addHole_le [Fintype Symbol] [Fintype Γ] [DecidableEq Γ]
-    [∀ s μ s', Decidable (M.Tr s μ s')] (i : Fin n) (μ : HoleList n State) :
+theorem card_addHole_le (i : Fin n) (μ : HoleList n State) :
     (M.addHole i μ).card ≤ Fintype.card State := by
   calc (M.addHole i μ).card
       ≤ (Finset.univ.image fun t : State => (⟨μ.holes ++ [⟨i, μ.last, t⟩], t⟩ :
