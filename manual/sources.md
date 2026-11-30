@@ -150,6 +150,14 @@ Benny Applebaum, Yuval Ishai, Eyal Kushilevitz.
 *52nd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2011)*, 120–129, 2011. https://doi.org/10.1109/FOCS.2011.40 . Checked on 2026-11-10 against the author-hosted copy of the FOCS version, https://bennyapplebaum.sites.tau.ac.il/_files/ugd/f706bf_ccb157901f504e32a79d89a666f56de3.pdf , which has no printed page numbers: Definition 4.2 (affinization gadget), Definition 4.5 (perfect privacy of a gadget) and Section 5, Fact 5.1.
 Cited for the framework of affine key encodings over a ring (with per-wire keys) and for the notion of an affinization gadget; the four-value multiplication gadget formalized here is an explicit instance derived in the Lean source, not the general compiler of the paper.
 
+<a id="alaei2014"></a>
+## alaei2014
+
+Saeed Alaei.
+"Bayesian Combinatorial Auctions: Expanding Single Buyer Mechanisms to Many Buyers."
+*SIAM Journal on Computing* 43(2), 930–972, 2014 (bibliography key `Alaei2014`). https://doi.org/10.1137/120878422 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full journal text was not inspected locally, so no internal theorem, lemma, or section locators are attributed here.
+Cited in [MultiProphet.lean](../CslibFrontier/Probability/OptimalStopping/MultiProphet.lean) for the `γ`-conservative magician and the `1 - 1 / √(k + 3)` multiple-choice `k`-prophet inequality.
+
 <a id="albers1998"></a>
 ## albers1998
 
@@ -333,7 +341,7 @@ Bibliographic metadata checked via DOI and search summaries on 2026-11-22 UTC; t
 Anonymous.
 *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear Circuits* (`Anonymous2026MonotoneCNF`).
 AI-generated, unrefereed manuscript in the GitHub repository dysfunctor/exponential-multilinear-circuits, pinned at revision `3ab2d8e0feb3883882cebdb79134efc65a828544` (SHA-256 of the `.tex`: `98de1abbda61f88fb7677c9774b1760631c7759e32b7cffdf94848a03ab76a23`). https://github.com/dysfunctor/exponential-multilinear-circuits/blob/3ab2d8e0feb3883882cebdb79134efc65a828544/multilinear-circuit-lower-bound.tex . Read in full on 2026-11-29; the locators below are for this revision.
-It is a later revision of the manuscript in [anonymous-multilinear26](#anonymous-multilinear26), with a different hard function: the vertex-cover predicate `H_n` of the incidence graph of `K_n`, on `N = n + n(n-1)/2` bits.
+It replaces the earlier revisions' cycle-and-minor function by a different hard function: the vertex-cover predicate `H_n` of the incidence graph of `K_n`, on `N = n + n(n-1)/2` bits.
 Section 3.2 realizes every Vandermonde minor table on `ν` bits, at distinct parameters, as a scalar specialization of the multilinear representative of `H_{2ν+1}` (Corollary 8); Section 5 proves the characteristic-two bound without ports from the cut lemma (Lemma 10), the binary lamp certificate (Lemma 11), the one-bias-per-site bound (Lemma 12) and Proposition 13, which bounds the length `L` of a list of balanced cuts on `n` bits serving every Vandermonde table by `log (2L) = Ω(√n / (log n)^{5/4})`.
 It names the number of distinguished bits `n` where the Lean files use `d`.
 [IncidenceCNF.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF.lean) defines `H_n` (Section 1) on any finite vertex set and its multilinear representative, proves Equation (3.1) in the form of the value of the representative at every point, and proves that pinning the vertex and edge bits outside a subset to one restricts the function (Section 3).
@@ -345,22 +353,11 @@ With Lemma 10 it gives, for a syntactically multilinear circuit with `s` gates (
 [Perm/InvariantSign.lean](../CslibFrontier/Foundations/GroupTheory/Perm/InvariantSign.lean) proves the sign of a permutation by its inversions and the cancellation of Proposition 9: for a permutation without fixed points, the signed weights of the invariant sets avoiding the root sum to one exactly for a single cycle.
 [IncidenceCNF/Hamiltonian.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Hamiltonian.lean) proves the projection of Proposition 9 for the complete directed graph on `m` vertices instead of graphs of degree three: `HC_m` is an affine projection, up to a nonzero constant, of `P` on at most `64 m²` vertices (selectors sized to the range of each equation) over every infinite field, so a circuit with `s` nodes for `P` gives one with at most `25 s + 2` nodes for `HC_m`.
 [IncidenceCNF/Unconditional.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Unconditional.lean) combines this with the library's unconditional bound for `HC_m` into a quasi-polynomial lower bound for arithmetic circuits computing `P` over every field, and for d-Ds and read-once parity programs computing the 2-CNF: a weaker form of the unconditional part of Proposition 9, which uses sparse graphs and Theorem 1.1 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* to get `log s = Ω((log N)² / (log log N)²)`.
+[BalancedCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/BalancedCuts.lean) proves a form of Lemma 10 for cuts of sizes between `a` and `b` with `2a ≤ b + 2`, with at most `2g + 1` products for `g` gates, by a forward induction over the gates.
 [VandermondeCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts.lean) defines minor tables, lists of cuts writing every Vandermonde minor table at distinct parameters as sums of products, and the bound of Proposition 13 as a proposition about an infinite field (`NoPortsCutBound`), with exact sums in place of the proposition's Zariski closure.
 [VandermondeCuts/NoPorts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts/NoPorts.lean) proves that bound from the lamp certificate (Lemma 11), the weighted price rules and a variant of Lemma 12 with `d²` grid points and a bound in probability, all taken as hypotheses (`NoPortsSources`), with the price bound for displacements keeping every supply distance in `[1/2, 2]`; its proof uses Taylor bounds for the transport cost, Bernstein's inequality and a union bound over the cuts, where the manuscript averages exponential moments.
+[IncidenceCNF/Dichotomy.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Dichotomy.lean) derives the conclusion of Theorem 1 (a `2 ^ (N ^ δ)` lower bound for syntactically multilinear circuits computing `P`, and Corollaries 2 and 3 for d-Ds and read-once parity programs over a field of characteristic two) from either case bound taken as a hypothesis about an infinite field: a `2 ^ (m ^ ε)` size bound for circuits computing `HC_m`, adapted from Theorem 12.2 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (a border bound there) through the complete-graph projection on `O(m²)` vertices, which gives every `δ < ε / 4` instead of the manuscript's `ε / 2` from sparse graphs, or `NoPortsCutBound`, which also gives `log s = Ω(N ^ (1 / 4) / (log N) ^ (5 / 4))`; in characteristic two it states both from the bounds over a chosen infinite extension field of the same characteristic, such as the uncountable algebraically closed field of Proposition 13 (the algebraic closure of a finite field is countable).
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
-
-<a id="anonymous-multilinear26"></a>
-## anonymous-multilinear26
-
-Anonymous.
-*An Exponential Lower Bound for Syntactically Multilinear Circuits* (`Anonymous2026MultilinearCircuits`).
-AI-generated, unrefereed manuscript in the GitHub repository dysfunctor/exponential-multilinear-circuits, pinned at revision `ce7953a49f1f600bca60712cbf01d2c2c3f143e7` (SHA-256 of the `.tex`: `4ae780950a7b22847effd89d10e39904a5e4e1c532313c9cc5a9662c6fd2b778`). https://github.com/dysfunctor/exponential-multilinear-circuits/blob/ce7953a49f1f600bca60712cbf01d2c2c3f143e7/multilinear-circuit-lower-bound.tex . Read in full on 2026-11-28; the locators below are for this revision.
-It names the dimension `n` and the selector bit `ζ` where the Lean files use `d` and `b`.
-Section 1.1 defines the function `f_n` and states Theorem 1 with Corollaries 2 and 3; Section 3.1 gives the cycle restriction; Section 5.1 defines balanced cuts (`n/3 ≤ |U| ≤ 2n/3`), states Lemma 9 (a syntactically multilinear circuit with `s` wires has one list of `L ≤ s + 1` balanced cuts serving every specialization of its other variables) and gives the minor restriction; Section 5.4 gives the two simulations.
-The earlier pin, revision `3f0122ee32e66233face61b987740504c77f47ac`, numbered the cut lemma Lemma 4 and placed both restrictions in Section 4.
-[BalancedCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/BalancedCuts.lean) proves a form of Lemma 9 for cuts of sizes between `a` and `b` with `2a ≤ b + 2`, with at most `2g + 1` products for `g` gates, by a forward induction over the gates.
-[CycleMinorMeasures.lean](../CslibFrontier/Computability/Circuit/Boolean/CycleMinorMeasures.lean) proves the two restrictions for a syntactically multilinear circuit over `F` with `g` gates computing the multilinear representative of `f_d`: over every `F`-algebra `K` of characteristic two, every minor table `T_C` is a sum of at most `2g + 1` products across one list of cuts fixed before `C` (`cutCover`), and setting `b` and `x` to zero gives a circuit with at most `g + 1` gates whose component of degree `d` is `HC_d` (`hcComponentSize`); with the simulations of Section 5.4 it bounds both measures for d-Ds and read-once parity programs.
-This is the source tracked by #8623; its Theorems 1 and 4 and the remaining steps are not formalized here.
 
 <a id="anshelevichdktwr08"></a>
 ## anshelevichdktwr08
@@ -913,6 +910,7 @@ Checked against the 2007 book PDF (printed pp. 79–102) on 2026-11-24 UTC (and 
 Also read in the book PDF on 2026-11-23 for §4.7 (pp. 96–98): `ε`-Nash (approximate Wardrop) flows `C(f) ≤ ε + min_P ∑_{e ∈ P} c_e(f_e)` (p. 97), external path regret `R(T) ≤ ε T` (p. 97), Theorem 4.18 (time-averaged flow `(1/T) ∑_{t=1}^T f^t` is `ε`-Wardrop for nonnegative affine latencies, p. 97), and the nonlinear bounded-slope convergence discussion on pp. 97–98 (citing Blum, Even-Dar and Ligett, 2006).
 For superlinear convex latencies such as `x ^ 2`, literal `ε`-preservation without slope-dependent fluctuation slack fails (`exists_not_isApproxWardrop_timeAverageFlow_sq`), while `O(ε + √ε)` convergence holds under bounded slope (`isApproxWardrop_timeAverageFlow_of_lipschitz`).
 Also verified on 2026-11-29 against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, PDF page = printed page + 21) for §4.5 (pp. 92–94, Definition 4.14, Theorem 4.15, Corollary 4.16) and Exercise 4.6 (p. 101): black-box external-to-swap master construction `swapMasterProb` for arbitrary `IsOnlineAlgorithm` copies (`isOnlineAlgorithm_swapMasterProb`, `swapMasterProb_swap_regret_le_sum`, `swapMasterProb_swap_regret_le_card_mul`) and all-horizon Polynomial Weights instantiation `swapMasterMW_swap_regret_le_sqrt` (`2 √(T N ln N)` for all `T : ℕ` on `[0, 1]` losses) in [SwapReduction.lean](../CslibFrontier/MachineLearning/OnlineLearning/SwapReduction.lean).
+Also verified on 2026-11-29 against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, PDF page = printed page + 21): §4.3.2 note after Theorem 4.5 (p. 85, `L_min`-tuned `O(√(L_min ln N) + ln N)` bound in `mw_regret_le_sqrt_loss_add_log`, noting that the printed remark omits the additive `2 ln N` required when `L_min < 4 ln N`) and unknown-horizon "guess and double" method (§4.3.2 note, p. 85, and §4.3.3 footnote 1, p. 87, formalized generically in [DoublingTrick.lean](../CslibFrontier/MachineLearning/OnlineLearning/DoublingTrick.lean) via `doublingPlay`, `doublingPlay_regret_le_sqrt`, and `doublingMW_regret_le_sqrt`); Exercise 4.3 (p. 101, referenced in §4.3.2, p. 85: `[0, 1]`-loss generalized RWM `w_i^t = w_i^{t-1} (1 - η)^{ℓ_i^{t-1}}` in [RandomizedWeightedMajority.lean](../CslibFrontier/MachineLearning/OnlineLearning/RandomizedWeightedMajority.lean) achieving `(1 + η) L_k^T + ln N / η` in `rwm_regret_le` and `2 √(T ln N)` in `rwm_regret_le_sqrt_of_mem_Icc`, together with `exists_rwm_gt_add_mul_sq_add_log` refuting Theorem 4.6's expert-side `η Q_k^T` display for `rwmFactor`); and Exercise 4.4 (p. 101: `[-1, +1]` payoff-maximizing Polynomial Weights `1 + η g = mwFactor (-η) g` achieving `2 √(Q ln N) + 2 ln N` regret in `mw_gain_regret_le_sq` and `mw_gain_regret_le_sqrt_add_log` in [MultiplicativeWeights.lean](../CslibFrontier/MachineLearning/OnlineLearning/MultiplicativeWeights.lean)).
 
 <a id="blumrosennisan07"></a>
 ## blumrosennisan07
@@ -2106,9 +2104,9 @@ The official NIST [SHAKE128 0-bit](https://csrc.nist.gov/CSRC/media/Projects/Cry
 
 National Institute of Standards and Technology.
 *Module-Lattice-Based Key-Encapsulation Mechanism Standard*, Federal Information Processing Standards Publication 203, 2024. https://doi.org/10.6028/NIST.FIPS.203 . Checked on 2026-11-14 against the official published PDF (1,252,341 bytes; SHA-256 `fe1f12f32a7e44ec9fdebbf400cda843a40b506dee676725234dc6f7923b6cac`).
-Section 4.1, Equations (4.3) and (4.6) define the SHAKE256 noise PRF and the one-shot/incremental SHAKE128 correspondence; Section 4.2.1, Algorithms 3–6 define least-significant-bit-first byte packing and `ByteEncode_d`/`ByteDecode_d`; Section 4.2.2, Algorithms 7–8 define SampleNTT's three-byte rejection parser and `SamplePolyCBD`; Section 5, Algorithms 13–15 define K-PKE, including `rho || j || i`; Section 6, Algorithms 16–18 defines the internal ML-KEM algorithms; Section 7, Algorithms 19–21 defines the ML-KEM interface, and Section 7.2, Equation (7.1) gives the public-key decode/re-encode check; Section 8, Table 2 gives the parameter sets.
+Section 4.1, Equations (4.3) and (4.6) define the SHAKE256 noise PRF and the one-shot/incremental SHAKE128 correspondence; Section 4.2.1, Algorithms 3–6 define least-significant-bit-first byte packing and `ByteEncode_d`/`ByteDecode_d`; Section 4.2.2, Algorithms 7–8 define SampleNTT's three-byte rejection parser and `SamplePolyCBD`; Section 5, Algorithms 13–15 define K-PKE, including `rho || j || i` and the vector-then-scalar ciphertext encoding; Section 6, Algorithms 16–18 defines the internal ML-KEM algorithms; Section 7, Algorithms 19–21 defines the ML-KEM interface, and Section 7.2, Equation (7.1) gives the public-key decode/re-encode check; Section 8, Tables 2–3 give the parameter sets and serialized ciphertext lengths.
 The publication page currently links an errata/potential-updates workbook; these locators and claims map the published PDF.
-The coefficient-level K-PKE modules record their model differences (uniform matrix, sampled coins, coefficient form), while the encoding/seed-expansion modules cover only the source-ready byte and finite-prefix boundaries described in their documentation.
+The coefficient-level K-PKE modules record their model differences (uniform matrix, sampled coins, coefficient form), while the encoding, ciphertext-encoding and seed-expansion modules cover only the source-ready byte and finite-prefix boundaries described in their documentation.
 
 <a id="fips205"></a>
 ## fips205
@@ -2371,6 +2369,14 @@ Allan Gibbard.
 "Manipulation of Schemes that Mix Voting with Chance."
 *Econometrica* 45(3), 665–681, 1977. https://doi.org/10.2307/1911681 . The primary paper was not inspected locally; no theorem, lemma, or page numbers are claimed.
 Cited in `CslibFrontier/GameTheory/SocialChoice/RandomSocialChoice.lean` for the characterization of stochastically-dominant strategy-proof random social choice functions as finite probability mixtures of unilateral and duple strategy-proof rules.
+
+<a id="gilbertmosteller1966"></a>
+## gilbertmosteller1966
+
+John P. Gilbert and Frederick Mosteller.
+"Recognizing the Maximum of a Sequence."
+*Journal of the American Statistical Association* 61(313), 35–73, 1966 (bibliography key `GilbertMosteller1966`). https://doi.org/10.2307/2283044 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full journal text was not inspected locally, so no internal theorem, equation, or page locators are attributed here.
+Cited in [FullInfoSecretary.lean](../CslibFrontier/Probability/OptimalStopping/FullInfoSecretary.lean) for the full-information secretary problem, its backward-induction threshold rule, and the asymptotic win-probability constant `c_GM ≈ 0.580164`.
 
 <a id="gilbertpollak68"></a>
 ## gilbertpollak68
@@ -2734,6 +2740,17 @@ Juris Hartmanis.
 *Journal of the ACM* 15(2), 325–339, 1968. https://doi.org/10.1145/321450.321464 . Bibliographic metadata checked through Crossref; the article body was not inspected in this pass.
 The manual cites it for the `n log n` lower bound on one-tape recognition of nonregular languages, as attributed in [Pighizzini 2009](#pighizzini2009), §1 and §4.
 
+<a id="hartmanisimmermansewelson1985"></a>
+## hartmanisimmermansewelson1985
+
+Juris Hartmanis, Neil Immerman and Vivian Sewelson.
+"Sparse Sets in NP-P: EXPTIME versus NEXPTIME."
+*Information and Control* 65(2–3), 158–181, 1985 (bibliography key `HartmanisImmermanSewelson1985`).
+DOI: https://doi.org/10.1016/S0019-9958(85)80004-8 ; author-hosted PDF: https://people.cs.umass.edu/~immerman/HIS85.pdf . Inspected on 2026-11-29 UTC against the author-hosted PDF (24 pages, SHA-256 `d52cc6fc89ef514503f801ec62654a5b20d130289d6f50b66faab98d1286a4e4`): the unnumbered Corollary at the end of "Introduction and Outline of Results" on printed p. 162 (PDF p. 5) states that for any oracle `A`, there are sparse sets in `NP^A - P^A` iff there are tally sets in `NP^A - P^A` iff `EXPTIME^A ≠ NEXPTIME^A`.
+On the same printed p. 162 (opening of "Sparseness Results"), the paper defines `EXPTIME = ⋃_{c > 0} TIME[2^{cn}]` and `NEXPTIME = ⋃_{c > 0} NTIME[2^{cn}]`, which correspond to `Cslib.Complexity.E` and `Cslib.Complexity.NE` rather than `EXP` and `NEXP`.
+In [Padding/Tally.lean](../CslibFrontier/Computability/Complexity/Classes/Padding/Tally.lean), `Cslib.Complexity.E_eq_NE_of_tally` proves the one-way implication from easy tally `NP` to `E enc = NE enc` for every encoding `enc` (alongside `Cslib.Complexity.EXP_eq_NEXP_of_tally` for Arora–Barak Exercise 2.23).
+In [Padding/TallyEquiv.lean](../CslibFrontier/Computability/Complexity/Classes/Padding/TallyEquiv.lean), `Cslib.Complexity.E_eq_NE_iff_tally` (and its unary-encoding form `Cslib.Complexity.P_encUnary_eq_NP_encUnary_iff_E_eq_NE`) formalizes the collapse (contrapositive) form of the unrelativized instance of the printed p. 162 Corollary, restricted to the tally-language equivalence without the sparse-set equivalence (Theorem 1, printed p. 163) or oracle relativization.
+
 <a id="hartmascolell00"></a>
 ## hartmascolell00
 
@@ -2790,6 +2807,15 @@ Joseph M. Hellerstein.
 *ACM SIGMOD Record* 39(1), 5–19, 2010 (PODS 2010 invited keynote paper; also UC Berkeley Technical Report UCB/EECS-2010-90, June 1, 2010). https://doi.org/10.1145/1860702.1860704 ; open copy http://www2.eecs.berkeley.edu/Pubs/TechRpts/2010/Archive/EECS-2010-90.pdf . Checked against UCB/EECS-2010-90 (16 PDF pp.: 2 cover/copyright pp. + 14 article pp., SHA-256 `77f1f27394170d96281fe81a616b63112d1f36749cdc6364ce2d50f63d0895c2`) on 2026-11-22 UTC: Section 3.4.3 (PDF p. 9 / article p. 7: voting/threshold monotonicity vs counting-to-0 non-monotonicity) and Section 4.1 ("Parallelism, Distribution and Monotonicity", PDF pp. 10–11 / article pp. 8–9, Conjecture 1 "Consistency And Logical Monotonicity (CALM)" on PDF p. 11 stating that a program has an eventually consistent, coordination-free execution strategy iff it is expressible in monotonic logic).
 Journal pagination comes from DOI metadata; internal page locators follow UCB/EECS-2010-90.
 Cited in [CRDT/Monotonicity.lean](../CslibFrontier/Computability/Distributed/CRDT/Monotonicity.lean) as motivation for the semilattice irrevocable-emission monotonicity step toward [#7502](https://github.com/cslib-community/cslib-frontier/issues/7502).
+
+<a id="hemaspaandraetal2018"></a>
+## hemaspaandraetal2018
+
+Edith Hemaspaandra, Lane A. Hemaspaandra, Holger Spakowski and Osamu Watanabe.
+"The Robustness of LWPP and WPP, with an Application to Graph Reconstruction."
+*43rd International Symposium on Mathematical Foundations of Computer Science (MFCS 2018)*, LIPIcs 117, 51:1–51:14, 2018 (bibliography key `HemaspaandraEtAl2018`). https://doi.org/10.4230/LIPIcs.MFCS.2018.51 ; full version arXiv:1711.01250v2 (April 23, 2018), https://arxiv.org/pdf/1711.01250v2 . Checked against arXiv:1711.01250v2 (title page and §§2 and 5) on 2026-11-29 UTC: Definition 2.6 (`r-LWPP`), Definition 2.8 (`C=P` via accepting path counts), Theorem 2.9 (`C=P` via `GapP` zero sets), Theorem 2.10 (`r-LWPP ⊆ coC=P` for arbitrary `r`), Definition 5.1 (`Exp-LWPP`), Theorem 5.2 (`coC=P = Exp-LWPP`, p. 12), and Corollary 5.3 (`NP ⊆ Exp-LWPP`, p. 12).
+Published MFCS 2018 pagination comes from `references.bib`.
+Cited by [CeqP/Robustness.lean](../CslibFrontier/Computability/Complexity/Classes/CeqP/Robustness.lean), which generalizes the binary-word classes to arbitrary injective encodings `enc : α ↪ List Bool` (recovering `Σ*` at `encBits`) with verifier-based `SharpP`/`GapP` functions, unary input length `(enc a).length`, and binary target index `1 ≤ i ≤ r (enc a).length` (requiring total `f : ℕ × ℕ → ℤ` to be nonzero at `i = 0` as well, which is equivalent because `0` is excluded from the accepted range).
 
 <a id="hendlershavityerushalmi2004"></a>
 ## hendlershavityerushalmi2004
@@ -3664,6 +3690,14 @@ Vladimir Kolesnikov, Thomas Schneider.
 "Improved Garbled Circuit: Free XOR Gates and Applications."
 *Automata, Languages and Programming, 35th International Colloquium (ICALP 2008)*, Lecture Notes in Computer Science 5126, 486–498, 2008. https://doi.org/10.1007/978-3-540-70583-3_40 ; author's copy: https://www.cs.toronto.edu/~vlad/papers/XOR_ICALP08.pdf . Cited at paper level for the free-XOR technique, which it proves secure in the random oracle model; no theorem numbers are claimed.
 
+<a id="kuhn1953"></a>
+## kuhn1953
+
+Harold W. Kuhn.
+"Extensive Games and the Problem of Information."
+*Contributions to the Theory of Games, Volume II* (Annals of Mathematics Studies 28), 193–216, Princeton University Press, 1953 (bibliography key `Kuhn1953`). https://doi.org/10.1515/9781400881970-012 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full book chapter was not inspected locally, so no internal theorem or page locators are attributed here.
+Cited in [Mixtures.lean](../CslibFrontier/Probability/OptimalStopping/Mixtures.lean) for the behavioral-to-mixed equivalence (Kuhn's theorem for perfect-recall finite-horizon stopping).
+
 <a id="kuhnwattenhofer2006"></a>
 ## kuhnwattenhofer2006
 
@@ -4504,6 +4538,7 @@ Chapter 9 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds
 In §9.2, Nisan writes `x ≺ y` for "`y` is preferred to `x`" (`Prefers y x`), and leaves `n ≥ 1` voters implicit in Lemma 9.11 (`nisanSWF_isPareto` takes `[Nonempty V]` or `[Nontrivial A]`).
 The main Gibbard–Satterthwaite theorem in `GibbardSatterthwaite.lean` strengthens Theorem 9.8 to three alternatives in the range rather than onto, while `GibbardSatterthwaiteReduction.lean` exposes Nisan's standalone `IsSingleMonotone` and `nisanSWF` reduction.
 The same PDF was also consulted (as rendered page images) on 2026-11-24 for §9.5 (pp. 225–228) and §9.8 Notes (pp. 239–240): Proposition 9.27 (taxation principle / direct characterization, p. 226), Definition 9.28 (weak monotonicity / WMON, p. 227), Theorem 9.29 (necessity of WMON, proved p. 227; sufficiency on convex domains, stated without proof p. 227), Definition 9.30 (affine maximizer, p. 228; note the printed condition `wᵢ ∈ ℝ⁺` excludes dictatorships required by Theorem 9.32), Proposition 9.31 (weighted Groves / weighted VCG payments, p. 228), and Theorem 9.32 (Roberts' theorem, p. 228).
+Re-verified on 2026-11-29 against the public CUP 2007 PDF (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, PDF page = printed page + 21) for Theorem 9.29 sufficiency (Saks–Yu, §9.5.2, printed p. 227 / PDF p. 248, with attribution in §9.8 Notes, printed p. 240 / PDF p. 261), formalized in [Mechanism/SaksYu.lean](../CslibFrontier/GameTheory/Mechanism/SaksYu.lean).
 Checked again on 2026-11-24 UTC in the Cambridge University Press typeset edition for §9.2.1 ("Condorcet's Paradox", p. 211: three-voter cyclic pairwise majority `a ≻ b ≻ c ≻ a`) and §9.2.2 ("Voting Methods", pp. 211–212: plurality, Borda count, and strategic voting under plurality when a voter with `a ≻_i b ≻_i c` votes for `b` to defeat `c`), cited by [SocialChoice/Condorcet.lean](../CslibFrontier/GameTheory/SocialChoice/Condorcet.lean).
 [VCGLimits.lean](../CslibFrontier/GameTheory/Mechanism/VCGLimits.lean) also cites Chapter 9 generally for multi-parameter VCG revenue non-monotonicity and vulnerability to bidder collusion (exact subsection/example locators in §9.3 and the underlying Ausubel–Milgrom examples were not re-verified against the primary PDF in this pass).
 
@@ -4541,6 +4576,17 @@ Moni Naor and Benny Pinkas.
 *Proceedings of the Twelfth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2001)*, 448–457, SIAM, 2001.
 Bibliographic metadata checked against `references.bib` (`NaorPinkas2001`); cited only as general background for DDH-based oblivious transfer without internal SODA 2001 locators (the SODA text was not inspected).
 The formalized protocol is a variant of [bs23](#bs23), Section 23.5.7, Figure 23.17 with the Remark 23.6 check, known sender exponent, and per-branch `(rᵢ, sᵢ)` randomization, proved directly.
+
+<a id="odifreddi89"></a>
+## odifreddi89
+
+Piergiorgio Odifreddi.
+*Classical Recursion Theory: The Theory of Functions and Sets of Natural Numbers*.
+Studies in Logic and the Foundations of Mathematics 125, North-Holland, 1989.
+ISBN 978-0-444-87295-1 (bibliography key `Odifreddi1989`).
+Read in the author's open PDF, https://www.piergiorgioodifreddi.it/wp-content/uploads/2010/10/CRT1.pdf (680 PDF pp., SHA-256 `f5962054136b07251896f988ca3738e5c9ed92ab01e5fc883722a2c8292e7af9`), on 2026-11-29 UTC.
+Locators checked there, with printed book page numbers (PDF page numbers in parentheses): Theorem II.2.7 (unsolvability of the halting problem `K₀`, p. 150 / PDF p. 163); Definition II.2.8 (index sets and completely recursive classes, p. 150 / PDF p. 163); Theorem II.2.9 (Rice's Theorem and its two-case many-one reduction proof from `K` and `K̄`, pp. 150–151 / PDF pp. 163–164); Definition II.5.18 (index sets of classes of r.e. sets, pp. 228–229 / PDF pp. 241–242); and Definition III.2.1 (many-one reducibility `≤_m`, p. 257 / PDF p. 270).
+Cited by [RiceManyOne.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Halting/RiceManyOne.lean).
 
 <a id="odifreddi99"></a>
 ## odifreddi99
@@ -5354,7 +5400,7 @@ Chapter 10 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (ed
 A university-hosted PDF of the book was consulted on 2026-11-08 for §10.3 (the definition of blocking coalitions and the core, Definition 10.5, Theorems 10.6 and 10.7, pp. 253–255).
 Its core uses weak blocking, the strict core of the housing-market modules.
 Its claim on p. 255 that the core and the strict core coincide under strict preferences is refuted by a checked three-agent market in `CslibFrontierTests/HousingMarket.lean`.
-The same university-hosted PDF was consulted on 2026-11-24 for §10.2 (single-peaked preferences over `[0, 1]`, Lemma 10.1, pp. 245–246; Theorem 10.2 and Eq. (10.1), footnote 6, pp. 247–250; Definition 10.3 and Theorem 10.4, pp. 250–251; §10.2.2 minimum-peak individual-rationality uniqueness, p. 252) and Exercises 10.1–10.4 (pp. 264–265), formalized in [SinglePeaked/Basic.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Basic.lean), [SinglePeaked/Ching.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Ching.lean), and [FacilityLocation/PhantomMedian.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/PhantomMedian.lean) (generalizing `[0, 1]` to arbitrary closed intervals `Set.Icc a b` with `a ≤ b`, and adding strong group strategy-proofness and the symmetric right-endpoint individual-rationality counterpart); [FacilityLocation/ThreeLeafTree.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/ThreeLeafTree.lean) formalizes the symmetric path-distance facility-location specialization after Exercise 10.5 (p. 265) and [schummervohra02](#schummervohra02) Theorem 1, while the ordinal tree-single-peaked preference domain of Exercise 10.5 remains open ([#7789](https://github.com/cslib-community/cslib-frontier/issues/7789)).
+The same university-hosted PDF (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-24 and 2026-11-29 for §10.2 (single-peaked preferences over `[0, 1]`, Lemma 10.1, pp. 245–246; Theorem 10.2 and Eq. (10.1), footnote 6, pp. 247–250; Definition 10.3 and Theorem 10.4, pp. 250–251; §10.2.2 minimum-peak individual-rationality uniqueness, p. 252) and Exercises 10.1–10.5 (pp. 264–265), formalized in [SinglePeaked/Basic.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Basic.lean), [SinglePeaked/Ching.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Ching.lean), [FacilityLocation/PhantomMedian.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/PhantomMedian.lean), [FacilityLocation/ThreeLeafTree.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/ThreeLeafTree.lean), and [SinglePeaked/Tree.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Tree.lean) (closing the full ordinal tree-single-peaked preference characterization of Exercise 10.5, p. 265, and lifting [schummervohra02](#schummervohra02) Theorem 1 to ordinal tree-single-peaked preferences).
 
 <a id="selaherlihypetrank2021"></a>
 ## selaherlihypetrank2021
@@ -5652,7 +5698,7 @@ Printed pages 719–736 of the published 2007 chapter were read directly on 2026
 [CliqueHardness.lean](../CslibFrontier/GameTheory/Evolutionary/CliqueHardness.lean) formalizes Nisan's clique game `cliqueESSGame`, Lemmas 29.3–29.7 (including Exercise 29.5), and native multi-tape Turing-machine polynomial-time reductions for Theorem 29.8 (`NP`-hardness and `coNP`-hardness of ESS existence) and Theorem 29.9 (`coNP`-hardness of ESS recognition).
 [RoutingDynamics.lean](../CslibFrontier/GameTheory/Evolutionary/RoutingDynamics.lean) formalizes Section 29.3 and Exercise 29.6 on single-commodity unit-rate `NonatomicCongestionGame` instances: Equations 29.1–29.2 equivalence, zero drift sum and all-time feasibility invariance (Exercise 29.6), Definition 29.11 and the shifted Beckmann potential (Equations 29.3–29.4 and 29.6, Lyapunov monotonicity), global existence and uniqueness of relative-rate replicator trajectories under `[0, 1]`-Lipschitz latencies, and Theorem 29.12 with explicit hitting-time bound `2 / ε ^ 3 * Real.log (2 * lMax / lStar)`.
 [EdgeConcentration.lean](../CslibFrontier/Foundations/Probability/Combinatorics/BinomialRandomGraph/EdgeConcentration.lean) formalizes multiplicative Chernoff bounds for edge counts and uniform vertex-to-set degree concentration in `SimpleGraph.binomialRandom`, together with Theorem 29.18 (Bollobás 2001, Theorem 2.15, finite-`n` bound `exp (-(C δ n / 3))` sharpening Equation 29.8 and its asymptotic form).
-[GraphESS.lean](../CslibFrontier/GameTheory/Evolutionary/GraphESS.lean) formalizes Section 29.4 and Exercise 29.7: Definitions 29.13–29.15, the exact loopless complete-graph characterization (noting that the unguarded loopless converse on pp. 732–733 fails for constant-column games such as `!![0, 1; 0, 1]`), unconditional Lemma 29.17 (both additive for arbitrary real payoffs and multiplicative `(1 ± τ)` with the exact bound `24 log n / (τ ^ 2 p)` for positive payoffs), unconditional Theorem 29.16 almost surely (`∀ᵐ`) on `Measure.infinitePi`, and Exercise 29.7 (linear-size adversary when `p` is bounded away from `1`, unconstrained-size adversary including `p = 1`, and the `K_n` boundary showing why bounding `p` away from `1` is necessary for linear-size mutant sets).
+[GraphESS.lean](../CslibFrontier/GameTheory/Evolutionary/GraphESS.lean) formalizes Section 29.4 and Exercise 29.7: Definitions 29.13–29.15, the exact loopless complete-graph characterization (noting that the unguarded loopless converse on pp. 732–733 fails for constant-column games such as `!![0, 1; 0, 1]`), unconditional Lemma 29.17 (both additive for arbitrary real payoffs and multiplicative `(1 ± τ)` with the exact bound `24 log n / (τ ^ 2 p)` for positive payoffs), unconditional Theorem 29.16 almost surely (`∀ᵐ`) on `Measure.infinitePi`, and Exercise 29.7 (linear-size adversary when `p` is bounded away from `1`, unconstrained-size adversary including `p = 1`, and the complete-graph `K_n` obstruction `IsESS.eventually_forall_graphFitness_lt_complete` ruling out the linear-size strengthening at `p ≡ 1`).
 
 <a id="svensson99"></a>
 ## svensson99
@@ -5980,6 +6026,7 @@ Theorem and lemma numbers follow that manuscript.
 
 Joachim von zur Gathen and Jürgen Gerhard.
 *Modern Computer Algebra*, 3rd edition, Cambridge University Press, 2013. https://doi.org/10.1017/CBO9781139856065 . Bibliographic metadata checked from the publisher record and Chapter 5 section listing (§5.7 "Rational function reconstruction", p. 115; §5.8 "Cauchy interpolation", p. 118; and §5.10 "Rational number reconstruction"); the full book text was not inspected, and no theorem or algorithm numbers are claimed.
+Chapter 11 ("Fast Euclidean algorithm") corresponds to the algebraic Half-GCD, extended GCD, and modular inversion milestone in [FastHalfGCD.lean](../CslibFrontier/Algorithms/PolynomialArithmetic/FastHalfGCD.lean) (algebraic correctness only; concrete machine-level bit complexity is open).
 
 <a id="wagnerfischer74"></a>
 ## wagnerfischer74
