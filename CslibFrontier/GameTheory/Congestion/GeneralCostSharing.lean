@@ -30,12 +30,13 @@ import Mathlib.Tactic.Ring
 Formalizes the general cost-sharing framework and results of [TardosWexler2007], Section 19.3.5
 (Theorem 19.15, p. 501) and Exercises 19.10 and 19.12 (p. 514):
 
-1. **General cost-sharing games (Section 19.3.5, p. 501):** a `CostSharingGame` equips resource
-   sets `resources : ∀ i, S i → Finset E` and fixed costs `edgeCost : E → ℝ` with a per-edge
-   cost-sharing method `share e i U` (`ξ_e(i, S_e)`), classified by nonnegativity (`IsNonneg`),
-   fairness (`IsFair`: non-users pay `0`), budget-balance (`IsBudgetBalanced`: user shares on every
-   used edge sum to `edgeCost e`), and obliviousness (`IsOblivious`). Under budget-balance, the
-   social cost equals the total cost of all used edges (`socialCost_eq_sum_formedEdges`).
+1. **General network cost-sharing games (Section 19.3.5, p. 501):** a `NetworkCostSharingGame`
+   equips resource sets `resources : ∀ i, S i → Finset E` and fixed costs `edgeCost : E → ℝ` with
+   a per-edge cost-sharing method `share e i U` (`ξ_e(i, S_e)`), classified by nonnegativity
+   (`IsNonneg`), fairness (`IsFair`: non-users pay `0`), budget-balance (`IsBudgetBalanced`: user
+   shares on every used edge sum to `edgeCost e`), and obliviousness (`IsOblivious`). Under
+   budget-balance, the social cost equals the total cost of all used edges
+   (`socialCost_eq_sum_formedEdges`).
 2. **Nonoblivious single-sink `PoA ≤ 2` (Theorem 19.15, p. 501):** on any finite undirected
    single-sink network with nonnegative edge costs `edgeCost : Sym2 V → ℝ` and reachable sources,
    the Prim-ordered priority scheme (`priorityShare`) is nonnegative, fair, and budget-balanced,
@@ -66,9 +67,11 @@ Formalizes the general cost-sharing framework and results of [TardosWexler2007],
 
 ## Main definitions
 
-* `Cslib.GameTheory.CostSharingGame`: general cost-sharing game with edge costs and shares.
-* `CostSharingGame.IsNonneg`, `CostSharingGame.IsFair`, `CostSharingGame.IsBudgetBalanced`,
-  `CostSharingGame.IsOblivious`: Section 19.3.5 axioms.
+* `Cslib.GameTheory.NetworkCostSharingGame`: general network cost-sharing game with edge costs and
+  shares.
+* `NetworkCostSharingGame.IsNonneg`, `NetworkCostSharingGame.IsFair`,
+  `NetworkCostSharingGame.IsBudgetBalanced`, `NetworkCostSharingGame.IsOblivious`: Section 19.3.5
+  axioms.
 * `Cslib.GameTheory.priorityShare`: ordered-priority cost-sharing rule charging the full edge cost
   to its minimum-index user.
 * `Cslib.GameTheory.weightedProportionalShare`: weighted proportional cost-sharing rule
@@ -78,8 +81,8 @@ Formalizes the general cost-sharing framework and results of [TardosWexler2007],
 
 ## Main results
 
-* `CostSharingGame.socialCost_eq_sum_formedEdges`: budget-balance makes social cost equal the sum
-  of used edge costs.
+* `NetworkCostSharingGame.socialCost_eq_sum_formedEdges`: budget-balance makes social cost equal
+  the sum of used edge costs.
 * `Cslib.GameTheory.exists_nonoblivious_costSharing_poa_le_two` ([TardosWexler2007],
   Theorem 19.15, p. 501): existence of a nonnegative, fair, budget-balanced nonoblivious
   cost-sharing scheme on any undirected single-sink network with pure-NE existence and `PoA ≤ 2`
@@ -109,7 +112,7 @@ open Finset SimpleGraph Cslib.Algorithms.Lean.Euler
 player `i : ι` selects a strategy `a : S i` using resource set `resources i a : Finset E`, each
 edge `e : E` has fixed cost `edgeCost e`, and `share e i U` (`ξ_e(i, U)`) specifies player `i`'s
 cost share for edge `e` when the set of users of `e` is `U : Finset ι`. -/
-structure CostSharingGame (ι : Type*) (S : ι → Type*) (E : Type*) where
+structure NetworkCostSharingGame (ι : Type*) (S : ι → Type*) (E : Type*) where
   /-- Resources (edges) used by player `i` under strategy `a`. -/
   resources : ∀ i, S i → Finset E
   /-- Fixed construction cost `c_e` of edge `e`. -/
@@ -117,11 +120,11 @@ structure CostSharingGame (ι : Type*) (S : ι → Type*) (E : Type*) where
   /-- Cost-sharing method `ξ_e(i, S_e)` assigning player `i`'s share on edge `e`. -/
   share : E → ι → Finset ι → ℝ
 
-namespace CostSharingGame
+namespace NetworkCostSharingGame
 
 section Basic
 
-variable {ι : Type*} {S : ι → Type*} {E : Type*} (G : CostSharingGame ι S E)
+variable {ι : Type*} {S : ι → Type*} {E : Type*} (G : NetworkCostSharingGame ι S E)
 
 /-- Nonnegativity of cost shares (`ξ_e(i, S_e) ≥ 0`). -/
 @[expose] def IsNonneg : Prop :=
@@ -182,7 +185,7 @@ theorem socialCost_eq_sum_formedEdges [Fintype ι] [DecidableEq E]
 
 end Basic
 
-end CostSharingGame
+end NetworkCostSharingGame
 
 /-! ### Priority cost-sharing scheme and Theorem 19.15 (nonoblivious `PoA ≤ 2`) -/
 
@@ -235,10 +238,10 @@ private theorem priorityShare_eq_ite_earlier {ι : Type*} {S : ι → Type*} {E 
     (order : Fin (Fintype.card ι) ≃ ι) (s : ∀ i, S i) (j : Fin (Fintype.card ι)) (e : E)
     (he : e ∈ resources (order j) (s (order j))) :
     priorityShare order edgeCost e (order j)
-      ((CostSharingGame.mk resources edgeCost (priorityShare order edgeCost)).users s e) =
+      ((NetworkCostSharingGame.mk resources edgeCost (priorityShare order edgeCost)).users s e) =
       if ∃ r : Fin (Fintype.card ι), r < j ∧ e ∈ resources (order r) (s (order r))
       then 0 else edgeCost e := by
-  unfold priorityShare CostSharingGame.users
+  unfold priorityShare NetworkCostSharingGame.users
   have hmem : order j ∈ Finset.univ.filter fun i => e ∈ resources i (s i) :=
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, he⟩
   by_cases hex : ∃ r : Fin (Fintype.card ι), r < j ∧ e ∈ resources (order r) (s (order r))
@@ -275,9 +278,9 @@ theorem exists_isPureNash_priority {ι : Type*} {S : ι → Type*} {E : Type*}
     (resources : ∀ i, S i → Finset E) (edgeCost : E → ℝ)
     (order : Fin (Fintype.card ι) ≃ ι) :
     ∃ s : ∀ i, S i,
-      (CostSharingGame.mk resources edgeCost (priorityShare order edgeCost)).toCostGame.IsPureNash
-        s := by
-  let CG : CostSharingGame ι S E := ⟨resources, edgeCost, priorityShare order edgeCost⟩
+      (NetworkCostSharingGame.mk resources edgeCost
+        (priorityShare order edgeCost)).toCostGame.IsPureNash s := by
+  let CG : NetworkCostSharingGame ι S E := ⟨resources, edgeCost, priorityShare order edgeCost⟩
   -- Build a profile sequentially so players `order r` (`r < m`) play best responses to earlier
   -- players.
   have hbuild : ∀ m : ℕ, m ≤ Fintype.card ι →
@@ -303,7 +306,7 @@ theorem exists_isPureNash_priority {ι : Type*} {S : ι → Type*} {E : Type*}
             CG.toCostGame.cost (order j) (Function.update s' (order j) a) =
               CG.toCostGame.cost (order j) (Function.update s (order j) a) := by
         intro j hj a
-        simp only [CG, CostSharingGame.toCostGame_cost, Function.update_self]
+        simp only [CG, NetworkCostSharingGame.toCostGame_cost, Function.update_self]
         refine Finset.sum_congr rfl fun e he => ?_
         have h1 := priorityShare_eq_ite_earlier resources edgeCost order
           (Function.update s' (order j) a) j e (by simpa only [Function.update_self] using he)
@@ -1098,12 +1101,12 @@ private theorem priority_equilibrium_player_cost_le {ι : Type*} [Finite V] [Dec
     (sink : V) (hc : ∀ e, 0 ≤ edgeCost e) (hreach : ∀ i, G.Reachable (source i) sink)
     (order : Fin (Fintype.card ι) ≃ ι) (parent : Fin (Fintype.card ι) → V)
     {s : ∀ i, G.Path (source i) sink}
-    (hs : (CostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
+    (hs : (NetworkCostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
       (priorityShare order edgeCost)).toCostGame.IsPureNash s)
     (j : Fin (Fintype.card ι))
     (hpar_mem : parent j ∈ insert sink
       ((Finset.univ.filter fun r : Fin (Fintype.card ι) => r < j).image (source ∘ order))) :
-    (CostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
+    (NetworkCostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
       (priorityShare order edgeCost)).toCostGame.cost (order j) s ≤
       graphDist G edgeCost (source (order j)) (parent j) := by
   have hfree : ∃ w_free : G.Walk (parent j) sink,
@@ -1128,10 +1131,10 @@ private theorem priority_equilibrium_player_cost_le {ι : Type*} [Finite V] [Dec
   let p_dev : G.Path (source (order j)) sink := (p_short.val.append w_free).toPath
   have hdev_le := hs (order j) p_dev
   refine hdev_le.trans ?_
-  rw [CostSharingGame.toCostGame_cost, Function.update_self]
+  rw [NetworkCostSharingGame.toCostGame_cost, Function.update_self]
   have hterm : ∀ e ∈ p_dev.val.edges.toFinset,
       priorityShare order edgeCost e (order j)
-        ((CostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
+        ((NetworkCostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
           (priorityShare order edgeCost)).users (Function.update s (order j) p_dev) e) ≤
         if e ∈ p_short.val.edges.toFinset then edgeCost e else 0 := by
     intro e he
@@ -1155,7 +1158,7 @@ private theorem priority_equilibrium_player_cost_le {ι : Type*} [Finite V] [Dec
       simp only [hex_r, ↓reduceIte, le_refl]
   calc ∑ e ∈ p_dev.val.edges.toFinset,
           priorityShare order edgeCost e (order j)
-            ((CostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
+            ((NetworkCostSharingGame.mk (fun _ p => p.val.edges.toFinset) edgeCost
               (priorityShare order edgeCost)).users (Function.update s (order j) p_dev) e)
       ≤ ∑ e ∈ p_dev.val.edges.toFinset,
           if e ∈ p_short.val.edges.toFinset then edgeCost e else 0 := Finset.sum_le_sum hterm
@@ -1177,7 +1180,7 @@ theorem exists_nonoblivious_costSharing_poa_le_two {ι : Type*} [Finite V] [Deci
     [Fintype ι] [DecidableEq ι] (G : SimpleGraph V) (edgeCost : Sym2 V → ℝ) (source : ι → V)
     (sink : V) (hc : ∀ e, 0 ≤ edgeCost e) (hreach : ∀ i, G.Reachable (source i) sink) :
     ∃ share : Sym2 V → ι → Finset ι → ℝ,
-      let CG : CostSharingGame ι (fun i => G.Path (source i) sink) (Sym2 V) :=
+      let CG : NetworkCostSharingGame ι (fun i => G.Path (source i) sink) (Sym2 V) :=
         ⟨fun _ p => p.val.edges.toFinset, edgeCost, share⟩
       CG.IsNonneg ∧ CG.IsFair ∧ CG.IsBudgetBalanced ∧
       (∃ s, CG.toCostGame.IsPureNash s) ∧
@@ -1278,7 +1281,7 @@ theorem weightedProportionalShare_budgetBalanced {ι E : Type*} {weight : ι →
 /-- Two-player (`w = (1, 2)`), two-parallel-unit-edge weighted proportional cost-sharing game
 witnessing Exercise 19.10. -/
 @[expose] noncomputable def weightedProportionalCounterexample :
-    CostSharingGame (Fin 2) (fun _ => Bool) Bool where
+    NetworkCostSharingGame (Fin 2) (fun _ => Bool) Bool where
   resources _ b := {b}
   edgeCost _ := 1
   share := weightedProportionalShare (fun i : Fin 2 => if i = 0 then (1 : ℝ) else 2) (fun _ => 1)
@@ -1291,7 +1294,7 @@ private theorem weightedProportionalCounterexample_cost (b₀ b₁ : Bool) :
   have hu : ∀ b : Bool,
       weightedProportionalCounterexample.users ![b₀, b₁] b =
         Finset.univ.filter fun j : Fin 2 => b = ![b₀, b₁] j := fun b => by
-    ext j; simp [CostSharingGame.users, weightedProportionalCounterexample]
+    ext j; simp [NetworkCostSharingGame.users, weightedProportionalCounterexample]
   have h00 : Finset.univ.filter (fun j : Fin 2 => false = ![false, false] j) = {0, 1} := by decide
   have h11 : Finset.univ.filter (fun j : Fin 2 => true = ![true, true] j) = {0, 1} := by decide
   have h01f : Finset.univ.filter (fun j : Fin 2 => false = ![false, true] j) = {0} := by decide
@@ -1299,7 +1302,7 @@ private theorem weightedProportionalCounterexample_cost (b₀ b₁ : Bool) :
   have h10t : Finset.univ.filter (fun j : Fin 2 => true = ![true, false] j) = {0} := by decide
   have h10f : Finset.univ.filter (fun j : Fin 2 => false = ![true, false] j) = {1} := by decide
   have hpair : (0 : Fin 2) ≠ 1 := by decide
-  rw [CostSharingGame.toCostGame_cost, CostSharingGame.toCostGame_cost]
+  rw [NetworkCostSharingGame.toCostGame_cost, NetworkCostSharingGame.toCostGame_cost]
   simp only [hu]
   cases b₀ <;> cases b₁
   · simp only [weightedProportionalCounterexample, Fin.isValue, Matrix.cons_val_zero,

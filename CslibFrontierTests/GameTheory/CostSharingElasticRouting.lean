@@ -45,7 +45,7 @@ open SimpleGraph Cslib.GameTheory Cslib.GameTheory.UtilityGame
 `PoA ≤ 2`. -/
 theorem triangle_single_sink_nonoblivious_poa :
     ∃ share : Sym2 (Fin 3) → Fin 2 → Finset (Fin 2) → ℝ,
-      let CG : CostSharingGame (Fin 2)
+      let CG : NetworkCostSharingGame (Fin 2)
           (fun i => (⊤ : SimpleGraph (Fin 3)).Path (if i = 0 then 0 else 1) 2) (Sym2 (Fin 3)) :=
         ⟨fun _ p => p.val.edges.toFinset, fun _ => 1, share⟩
       CG.IsNonneg ∧ CG.IsFair ∧ CG.IsBudgetBalanced ∧
