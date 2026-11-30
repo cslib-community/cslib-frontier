@@ -2954,6 +2954,7 @@ public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Trace
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePart
 public import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 public import CslibFrontier.Computability.Complexity.Parameterized.CrossComposition
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CrossingSplice
 public import CslibFrontier.Computability.Complexity.Classes.Immune.Construction
 public import CslibFrontier.Crypto.Protocols.UC.Reactive
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.MainTheorem

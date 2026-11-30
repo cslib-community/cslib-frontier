@@ -77,33 +77,6 @@ private theorem HasRegularSelfContacts.open_inter_subsingleton {p : Route}
     (Set.inter_subset_inter (openSegment_subset_segment ℝ _ _) (openSegment_subset_segment ℝ _ _))
     hw hw'
 
-private theorem simple_of_no_crossings {p : Route} (h : p.HasRegularSelfContacts)
-    (hcross : crossings p = ∅) : p.IsSimple := by
-  have hne (i : Fin p.segments) : p.point i.castSucc ≠ p.point i.succ := fun he => by
-    have hi := congrArg Fin.val (h.points_injective he)
-    simp at hi
-  have hopen (i : Fin p.segments) {s : ℝ} (hs : s ∈ Set.Ioo 0 1) :
-      p.eval i s ∈ openSegment ℝ (p.point i.castSucc) (p.point i.succ) := by
-    rw [openSegment_eq_image_lineMap]
-    exact ⟨s, hs, rfl⟩
-  intro i j s t hs ht he
-  apply Or.inl
-  by_cases hsi : s ∈ Set.Ioo 0 1 <;> by_cases htj : t ∈ Set.Ioo 0 1
-  · have hij : i = j := by
-      by_contra hn
-      have hm : p.eval i s ∈ crossings p := ⟨i, j, hn, hopen i hsi, he.symm ▸ hopen j htj⟩
-      rw [hcross] at hm
-      exact hm
-    subst j
-    exact congrArg (p.position i) (AffineMap.lineMap_injective ℝ (hne i) he)
-  · obtain ⟨a, ha, _⟩ := exists_point_at_end_parameter j ht htj
-    exact (h.points_avoid_open a i ((he.trans ha) ▸ hopen i hsi)).elim
-  · obtain ⟨a, ha, _⟩ := exists_point_at_end_parameter i hs hsi
-    exact (h.points_avoid_open a j ((he.symm.trans ha) ▸ hopen j htj)).elim
-  · obtain ⟨a, ha, hpa⟩ := exists_point_at_end_parameter i hs hsi
-    obtain ⟨b, hb, hpb⟩ := exists_point_at_end_parameter j ht htj
-    rw [hpa, hpb, h.points_injective (ha.symm.trans (he.trans hb))]
-
 private theorem splice_smaller {p : Route} (h : p.HasRegularSelfContacts) {K : Set ℂ}
     (hK : IsClosed K) (havoid : Disjoint (crossings p) K) {z : ℂ} (hz : z ∈ crossings p) :
     ∃ q : Route, q.HasRegularSelfContacts ∧ crossings q ⊂ crossings p ∧
@@ -189,7 +162,14 @@ theorem HasRegularSelfContacts.exists_simple_replacement {p : Route}
       (∀ b : Bool, ∃ c : ℝ, 0 < c ∧ q.germ b = c • p.germ b) ∧
       PreservesContactsOn p q K := by
   by_cases hemp : crossings p = ∅
-  · refine ⟨p, simple_of_no_crossings h hemp, h, rfl, rfl, ?_, ⟨rfl, ?_, ?_, ?_⟩⟩
+  · have hsimple : p.IsSimple := by
+      apply isSimple_of_disjoint_openSegments h.points_injective h.points_avoid_open
+      intro i j hij
+      refine Set.disjoint_left.mpr fun z hi hj => ?_
+      have hcross : z ∈ crossings p := ⟨i, j, hij, hi, hj⟩
+      rw [hemp] at hcross
+      exact hcross
+    refine ⟨p, hsimple, h, rfl, rfl, ?_, ⟨rfl, ?_, ?_, ?_⟩⟩
     · exact fun b => ⟨1, zero_lt_one, (one_smul ℝ (p.germ b)).symm⟩
     · exact fun _ _ => rfl
     · exact fun i t ht _ => ⟨i, t, ht, rfl, Iff.rfl⟩
