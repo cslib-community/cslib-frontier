@@ -142,9 +142,9 @@ against its primary source without chasing definitions across modules:
 ```bash
 python3 scripts/audit_packet.py --queue --top 15             # highest-impact unverified headlines
 python3 scripts/audit_packet.py --id subexponential-sat      # packet by registry slug
-python3 scripts/audit_packet.py --theorem PH_eq_SigmaP_two_of_SAT --depth 2
-python3 scripts/audit_packet.py --module CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
-python3 scripts/audit_packet.py --id bls-signature-rom-eufcma --compiled  # include .olean types
+python3 scripts/audit_packet.py --theorem GapIndependentSet_npHard --depth 2
+python3 scripts/audit_packet.py --module CslibFrontier.Computability.PCP.Approximation.IndependentSet
+python3 scripts/audit_packet.py --id accepted-certificate-measure --compiled  # include .olean types
 ```
 
 Each packet combines (1) explicit human-versus-agent review status, module/registry `#L` links,
@@ -209,7 +209,7 @@ does not complete these objectives.
 
 The original [accepted-certificate measure example](../CslibFrontier/Computability/Circuit/Boolean/FormalComplexityMeasure/Certificate.lean)
 is registered with `original := true` and `sources := []` as `accepted-certificate-measure` in
-[Flagships.lean](../CslibFrontierResults/Entries/Flagships.lean): a singleton has measure `n` while
+[Original.lean](../CslibFrontierResults/Entries/Original.lean): a singleton has measure `n` while
 at least half the truth tables have measure zero, explaining why the additive `-n` in
 Razborov–Rudich Theorem 5.1(b) cannot simply be omitted as in the 2007 Arora–Barak draft's
 Theorem 22.3. It is not registered as a proof of either source theorem; the corrected density
