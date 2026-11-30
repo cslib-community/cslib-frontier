@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.MachineLearning.StatisticalQuery.DistributionalLowerBound
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Data.Fintype.Card
@@ -57,6 +58,20 @@ bounds for distinguishing a family of distributions from a reference distributio
   specialization at `N = 1 / (5 γ)` for `0 < γ ≤ 1 / 10`.
 * `Cslib.MachineLearning.StatisticalQuery.sq_vstatBernoulli_lower_bound_of_sda`:
   companion bound `d ≤ 6 q` for Bernoulli-variance `VSTAT(N)` when `2 N γ ≤ 1`.
+
+## Provenance, Variance Convention, and Oracle Quantification
+
+* **Sources**: follows Feldman, Grigorescu, Reyzin, Vempala, and Xiao (2017), *Statistical
+  Algorithms and a Lower Bound for Detecting Planted Cliques* (JACM, §2–3) for `VSTAT(N)` and the
+  statistical dimension with average correlation `SDA`.
+* **Variance convention**: keeps both the true-variance predicate `vstatValid` (using
+  `Var_D[f]`) and the standard Bernoulli-variance predicate `vstatBernoulliValid` (directly
+  reusing `VStatValid` / `vstatTol` from `DistributionalLowerBound.lean`), together with the
+  explicit comparison `vstatValid.toBernoulli`.
+* **Oracle quantification**: `DistinguishesVStat` and `DistinguishesVStatBernoulli` quantify
+  universally over all valid deterministic answer functions `answer : VStatQuery X → ℝ` for the
+  reference distribution `D₀` and every `F i`, requiring randomized adaptive `ProbOracleComp`
+  programs to succeed with probability at least `2 / 3`.
 -/
 
 public section
@@ -168,14 +183,16 @@ def vstatValid (D : PMF X) (N : ℝ) (f : VStatQuery X) (v : ℝ) : Prop :=
   |v - expectPMF D f| ≤ max (1 / N) (Real.sqrt (varPMF D f / N))
 
 /-- Validity of an answer `v` from the standard Bernoulli-variance `VSTAT(N)` oracle using
-$\mu(1 - \mu)$ in place of $\mathrm{Var}_D[f]$. -/
+$\mu(1 - \mu)$ in place of $\mathrm{Var}_D[f]$. Shares `VStatValid` / `vstatTol` from
+`DistributionalLowerBound.lean`. -/
 def vstatBernoulliValid (D : PMF X) (N : ℝ) (f : VStatQuery X) (v : ℝ) : Prop :=
-  |v - expectPMF D f| ≤ max (1 / N) (Real.sqrt (expectPMF D f * (1 - expectPMF D f) / N))
+  VStatValid N D f v
 
 /-- Every valid answer for the variance-based `VSTAT(N)` oracle is valid for the
 Bernoulli-variance `VSTAT(N)` oracle. -/
 theorem vstatValid.toBernoulli {D : PMF X} {N : ℝ} (hN : 0 ≤ N) {f : VStatQuery X} {v : ℝ}
     (hv : vstatValid D N f v) : vstatBernoulliValid D N f v := by
+  change |v - expectPMF D f| ≤ vstatTol (expectPMF D f) N
   refine hv.trans (max_le_max_left _ ?_)
   exact Real.sqrt_le_sqrt (div_le_div_of_nonneg_right (varPMF_le_mul_one_sub D f) hN)
 
@@ -765,7 +782,9 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
         (Classical.decPred _) univ) ⊆ Spos ∪ Sneg := by
     intro i hi
     have hnot := (@Finset.mem_filter _ _ (Classical.decPred _) _ _).mp hi |>.2
-    unfold vstatBernoulliValid at hnot
+    unfold vstatBernoulliValid VStatValid vstatTol at hnot
+    change ¬ |expectPMF D₀ f - expectPMF (F i) f| ≤
+      max (1 / N) (Real.sqrt (expectPMF (F i) f * (1 - expectPMF (F i) f) / N)) at hnot
     push Not at hnot
     rw [mem_union]
     rcases lt_abs.mp hnot with h1 | h2

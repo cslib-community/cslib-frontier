@@ -46,6 +46,20 @@ family $\mathcal{D}$.
 * `Cslib.MachineLearning.StatisticalQuery.oneMStat_query_lower_bound_of_statDim`:
   any randomized $m$-query `1-MSTAT(L)` algorithm distinguishing $D$ from $\mathcal{D}$ with
   probability at least $2/3$ satisfies $m \cdot L \ge \min(d, 1 / \kappa^2) / 144$.
+
+## Provenance, Variance Convention, and Oracle Quantification
+
+* **Sources**: follows Feldman (2017), *A General Characterization of the Statistical Query
+  Complexity* (COLT 2017, §2–4) for the discrimination norm $\kappa_2$, distributional statistical
+  dimension $\mathrm{SDN}$, `VSTAT` / `MVSTAT`, and `1-MSTAT` lower bounds.
+* **Variance convention**: `vstatTol`, `VStatValid`, and `MVStatValid` use the Bernoulli-variance
+  tolerance $\max(1/t, \sqrt{p(1 - p)/t})$ (see `VStat.lean` for the comparison with the
+  true-variance `vstatValid` model).
+* **Oracle quantification**: `mvstat_query_lower_bound_of_statDim` and
+  `oneMStat_query_lower_bound_of_statDim` quantify universally over adaptive randomized decision
+  trees (convex combinations of deterministic trees `DetMVStatAlg` / `DetOneMStatAlg`) that
+  succeed with probability $\ge 2/3$ against every valid oracle `IsValidMVStatOracle` (resp. every
+  `1-MSTAT` oracle).
 -/
 
 public section
@@ -263,16 +277,12 @@ theorem mvstatProb_nonneg {X : Type*} [Fintype X] (L : ℕ) (D : PMF X) (h : X �
     (Z : Finset (Fin L)) : 0 ≤ mvstatProb L D h Z :=
   Finset.sum_nonneg fun x _ ↦ by split_ifs <;> [exact ENNReal.toReal_nonneg; exact le_rfl]
 
-theorem mvstatProb_sum_toReal {X : Type*} [Fintype X] (D : PMF X) :
-    ∑ x : X, (D x).toReal = 1 :=
-  Cslib.Probability.PMF.sum_toReal D
-
 theorem mvstatProb_le_one {X : Type*} [Fintype X] (L : ℕ) (D : PMF X) (h : X → Fin L)
     (Z : Finset (Fin L)) : mvstatProb L D h Z ≤ 1 := by
   calc mvstatProb L D h Z
       ≤ ∑ x : X, (D x).toReal :=
         Finset.sum_le_sum fun x _ ↦ by split_ifs <;> [exact le_rfl; exact ENNReal.toReal_nonneg]
-    _ = 1 := mvstatProb_sum_toReal D
+    _ = 1 := Cslib.Probability.PMF.sum_toReal D
 
 theorem mvstatProb_compl {X : Type*} [Fintype X] (L : ℕ) (D : PMF X) (h : X → Fin L)
     (Z : Finset (Fin L)) : mvstatProb L D h Zᶜ = 1 - mvstatProb L D h Z := by
@@ -283,7 +293,7 @@ theorem mvstatProb_compl {X : Type*} [Fintype X] (L : ℕ) (D : PMF X) (h : X �
           (D x).toReal := by
       by_cases hx : h x ∈ Z <;> simp [hx]
     simp_rw [hterm]
-    exact mvstatProb_sum_toReal D
+    exact Cslib.Probability.PMF.sum_toReal D
   linarith
 
 theorem mvstatProb_eq_sum_singleton {X : Type*} [Fintype X] (L : ℕ) (D : PMF X) (h : X → Fin L)
@@ -298,7 +308,7 @@ theorem sum_mvstatProb_singleton {X : Type*} [Fintype X] (L : ℕ) (D : PMF X) (
     ∑ ℓ : Fin L, mvstatProb L D h {ℓ} = 1 := by
   rw [← mvstatProb_eq_sum_singleton]
   simp only [mvstatProb, Finset.mem_univ, ↓reduceIte]
-  exact mvstatProb_sum_toReal D
+  exact Cslib.Probability.PMF.sum_toReal D
 
 theorem mvstatProb_eq_zero_of_support {X : Type*} [Fintype X] {L : ℕ} {D D' : PMF X}
     (hsupp : D'.support ⊆ D.support) (h : X → Fin L) (Z : Finset (Fin L))
@@ -715,7 +725,7 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
         (∑ ω : Ω, if (A ω).run O_ref = false then (μ ω).toReal else 0) = 1 := by
       rw [← Finset.sum_add_distrib]
       exact (Finset.sum_congr rfl fun ω _ ↦ by cases (A ω).run O_ref <;> simp).trans
-        (mvstatProb_sum_toReal μ)
+        (Cslib.Probability.PMF.sum_toReal μ)
     linarith [href O_ref hO_ref_valid]
   have havg_ge : (2 / 3 : ℝ) ≤
       (∑ D' ∈ 𝒟₀, ∑ ω : Ω, if (A ω).run (O_adv D') = true then (μ ω).toReal else 0) /
@@ -780,7 +790,7 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
         _ = (∑ ω : Ω, (μ ω).toReal) * ((q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))) := by
             rw [← Finset.sum_mul]
         _ = (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
-            rw [mvstatProb_sum_toReal μ, one_mul]
+            rw [Cslib.Probability.PMF.sum_toReal μ, one_mul]
     rw [div_le_iff₀ hD0pos]
     have hmul : ((∑ ω : Ω, if (A ω).run O_ref = true then (μ ω).toReal else 0) +
           (q : ℝ) * (L : ℝ) / (d : ℝ)) * (𝒟₀.card : ℝ) =
@@ -1433,7 +1443,7 @@ theorem oneMStat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L m d : �
   have href_acc : ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D ≤ 1 / 3 := by
     have hsum1 : ∑ ω : Ω, (μ ω).toReal * (1 - (A ω).acceptProb D) =
         1 - ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D := by
-      simp_rw [mul_sub, mul_one, Finset.sum_sub_distrib, mvstatProb_sum_toReal μ]
+      simp_rw [mul_sub, mul_one, Finset.sum_sub_distrib, Cslib.Probability.PMF.sum_toReal μ]
     linarith
   have havg_ge : (2 / 3 : ℝ) ≤
       (∑ D' ∈ 𝒟₀, ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D') / (𝒟₀.card : ℝ) := by
@@ -1477,7 +1487,7 @@ theorem oneMStat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L m d : �
               (DetOneMStatAlg.avg_acceptProb_sub_le hd1 h𝒟₀ne hsupp0 h𝒟₀bound (A ω))
               ENNReal.toReal_nonneg
         _ = (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
-            rw [← Finset.sum_mul, mvstatProb_sum_toReal μ, one_mul]
+            rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal μ, one_mul]
     exact hdiff_ge.trans hdiff_le
   by_contra hlt
   push Not at hlt
