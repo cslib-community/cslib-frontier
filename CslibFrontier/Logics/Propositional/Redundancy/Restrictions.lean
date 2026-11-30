@@ -311,10 +311,11 @@ private lemma varsFormula_restrictFormula_single {Γ : ClauseSet V} {v : V} {b :
   · exact hunsat (satisfiesClause_iff.mpr ⟨(u, true), hb'C, by simp [satisfiesLit_iff]⟩)
 
 private lemma not_formulaSat_restrict_single {Γ : ClauseSet V} {v : V} {b : Bool}
-    (hunsat : ¬ FormulaSat Γ) :
-    ¬ FormulaSat (restrictFormula (fun u => if u = v then some b else none) Γ) := fun hsat => by
-  obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hsat
-  refine hunsat (formulaSat_iff.mpr ⟨Function.update σ v b, fun C hC => ?_⟩)
+    (hunsat : ¬ ClauseSet.Satisfiable Γ) :
+    ¬ ClauseSet.Satisfiable
+      (restrictFormula (fun u => if u = v then some b else none) Γ) := fun hsat => by
+  obtain ⟨σ, hσ⟩ := hsat
+  refine hunsat (⟨Function.update σ v b, fun C hC => ?_⟩)
   by_cases hvb : (v, b) ∈ C
   · exact ⟨(v, b), hvb, by simp⟩
   · have hnot : ¬ SatisfiesClause (fun u => if u = v then some b else none) C := fun hsatC => by
@@ -474,7 +475,7 @@ private lemma lift_res_derivation {Γ : ClauseSet V} {v : V} {b : Bool}
 /-- Refutation completeness of resolution with explicit exponential size upper bound
 `size_Res(Γ) ≤ 2^(|var(Γ)| + 1) - 1`. -/
 theorem exists_isResProof_le_two_pow :
-    ∀ (n : ℕ) {Γ : ClauseSet V}, (varsFormula Γ).card ≤ n → ¬ FormulaSat Γ →
+    ∀ (n : ℕ) {Γ : ClauseSet V}, (varsFormula Γ).card ≤ n → ¬ ClauseSet.Satisfiable Γ →
       ∃ pf, IsResProof Γ pf ∧ pf.length ≤ 2 ^ (n + 1) - 1 := by
   intro n
   induction n with
@@ -484,7 +485,7 @@ theorem exists_isResProof_le_two_pow :
       Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hcard)
     have hbot : (∅ : Finset (Literal V)) ∈ Γ := by
       by_contra hnbot
-      refine hunsat (formulaSat_iff.mpr ⟨fun _ => false, fun C hC => ?_⟩)
+      refine hunsat (⟨fun _ => false, fun C hC => ?_⟩)
       have hCne : C.Nonempty := Finset.ne_empty_iff_nonempty.symm.mpr fun h => hnbot (h ▸ hC)
       obtain ⟨l, hl⟩ := hCne
       have hv : l.1 ∈ varsFormula Γ := mem_varsFormula.mpr ⟨C, hC, mem_varsClause.mpr ⟨l.2, hl⟩⟩
@@ -569,13 +570,13 @@ theorem exists_isResProof_le_two_pow :
           omega
 
 /-- For every unsatisfiable formula `Γ`, `size_Res(Γ) ≤ 2^(|var(Γ)| + 1)`. -/
-theorem sizeRes_le_two_pow_vars {Γ : ClauseSet V} (hunsat : ¬ FormulaSat Γ) :
+theorem sizeRes_le_two_pow_vars {Γ : ClauseSet V} (hunsat : ¬ ClauseSet.Satisfiable Γ) :
     sizeRes Γ ≤ ((2 ^ ((varsFormula Γ).card + 1) : ℕ) : ℕ∞) := by
   obtain ⟨pf, hpf, hlen⟩ := exists_isResProof_le_two_pow (varsFormula Γ).card le_rfl hunsat
   exact (sizeRes_le_of_proof hpf).trans (ENat.natCast_le_natCast.mpr (hlen.trans (Nat.sub_le _ _)))
 
 /-- Every unsatisfiable formula has finite `SBC⁻` proof size at most `2^(|var(Γ)| + 1)`. -/
-theorem sizeSBCNoNew_le_two_pow_vars {Γ : ClauseSet V} (hunsat : ¬ FormulaSat Γ) :
+theorem sizeSBCNoNew_le_two_pow_vars {Γ : ClauseSet V} (hunsat : ¬ ClauseSet.Satisfiable Γ) :
     sizeSBCNoNew Γ ≤ ((2 ^ ((varsFormula Γ).card + 1) : ℕ) : ℕ∞) :=
   (sizeSBCNoNew_le_sizeRes Γ).trans (sizeRes_le_two_pow_vars hunsat)
 

@@ -296,12 +296,12 @@ lemma IsUnitResStep.to_isResStep {Φ : ClauseSet V} {C : Finset (Literal V)}
   · exact Or.inr hW
 
 lemma IsClauseProof.not_formulaSat_of_step {step : ClauseSet V → Finset (Literal V) → Prop}
-    (hsound : ∀ Φ C, step Φ C → FormulaSat Φ → FormulaSat (insert C Φ))
+    (hsound : ∀ Φ C, step Φ C → ClauseSet.Satisfiable Φ → ClauseSet.Satisfiable (insert C Φ))
     {Γ : ClauseSet V} {pf : List (ClauseSet V)} (hpf : IsClauseProof step Γ pf) :
-    ¬ FormulaSat Γ := by
+    ¬ ClauseSet.Satisfiable Γ := by
   obtain ⟨cs, rfl, -, hderiv, hbot⟩ := hpf.exists_trace
   intro hsat
-  have hsat_all : ∀ k ≤ cs.length, FormulaSat (Γ ∪ (cs.take k).toFinset) := by
+  have hsat_all : ∀ k ≤ cs.length, ClauseSet.Satisfiable (Γ ∪ (cs.take k).toFinset) := by
     intro k
     induction k with
     | zero => intro _; simpa using hsat
@@ -316,20 +316,20 @@ lemma IsClauseProof.not_formulaSat_of_step {step : ClauseSet V → Finset (Liter
       rwa [heq] at hnext
   have hfinal := hsat_all cs.length le_rfl
   rw [List.take_length] at hfinal
-  obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hfinal
+  obtain ⟨σ, hσ⟩ := hfinal
   obtain ⟨l, hl, -⟩ := hσ ∅ hbot
   simp at hl
 
 /-- Soundness of resolution proofs. -/
 theorem IsResProof.not_formulaSat {Γ : ClauseSet V} {pf : List (ClauseSet V)}
-    (hpf : IsResProof Γ pf) : ¬ FormulaSat Γ :=
+    (hpf : IsResProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
   (isResProof_iff.mp hpf).not_formulaSat_of_step fun _ _ h hsat => by
-    obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hsat
-    exact formulaSat_iff.mpr ⟨σ, h.sat_insert hσ⟩
+    obtain ⟨σ, hσ⟩ := hsat
+    exact ⟨σ, h.sat_insert hσ⟩
 
 /-- Soundness of unit propagation proofs. -/
 theorem IsUnitPropProof.not_formulaSat {Γ : ClauseSet V} {pf : List (ClauseSet V)}
-    (hpf : IsUnitPropProof Γ pf) : ¬ FormulaSat Γ :=
+    (hpf : IsUnitPropProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
   (isResProof_iff.mpr ((isUnitPropProof_iff.mp hpf).mono_step
     fun _ _ => IsUnitResStep.to_isResStep)).not_formulaSat
 
@@ -340,7 +340,7 @@ lemma UnitPropDerives.sat_of_sat {Γ : ClauseSet V} {L : Finset (Literal V)}
   by_contra hnone
   push Not at hnone
   obtain ⟨pf, hpf⟩ := unitPropDerives_iff.mp h
-  refine hpf.not_formulaSat (formulaSat_iff.mpr ⟨σ, fun D hD => ?_⟩)
+  refine hpf.not_formulaSat (⟨σ, fun D hD => ?_⟩)
   rcases mem_union.mp hD with hDΓ | hDL
   · exact hσ D hDΓ
   · obtain ⟨l, hlL, rfl⟩ := mem_image.mp hDL
@@ -352,15 +352,15 @@ lemma UnitPropDerives.sat_of_sat {Γ : ClauseSet V} {L : Finset (Literal V)}
 
 /-- Soundness of adding a RAT clause. -/
 lemma IsRAT.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : Literal V}
-    (hΓ : IsNontautFormula Γ) (hRAT : IsRAT C p Γ) (hsat : FormulaSat Γ) :
-    FormulaSat (insert C Γ) := by
+    (hΓ : IsNontautFormula Γ) (hRAT : IsRAT C p Γ) (hsat : ClauseSet.Satisfiable Γ) :
+    ClauseSet.Satisfiable (insert C Γ) := by
   obtain ⟨hCnt, hpC, hrat⟩ := isRAT_iff.mp hRAT
-  obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hsat
+  obtain ⟨σ, hσ⟩ := hsat
   by_cases hσC : ∃ l ∈ C, σ l.1 = l.2
-  · exact formulaSat_iff.mpr ⟨σ, fun D hD => (mem_insert.mp hD).elim (fun h => h ▸ hσC) (hσ D)⟩
+  · exact ⟨σ, fun D hD => (mem_insert.mp hD).elim (fun h => h ▸ hσC) (hσ D)⟩
   · push Not at hσC
     let σ' : V → Bool := Function.update σ p.1 p.2
-    refine formulaSat_iff.mpr ⟨σ', fun D hD => ?_⟩
+    refine ⟨σ', fun D hD => ?_⟩
     rcases mem_insert.mp hD with rfl | hDΓ
     · exact ⟨p, hpC, by simp [σ']⟩
     · by_cases hnp : p.negate ∈ D
@@ -397,12 +397,12 @@ lemma IsRAT.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : L
 
 /-- Soundness of adding an SBC clause. -/
 lemma IsSBC.formulaSat_insert {Γ : ClauseSet V} {C L : Finset (Literal V)}
-    (hΓ : IsNontautFormula Γ) (hSBC : IsSBC C L Γ) (hsat : FormulaSat Γ) :
-    FormulaSat (insert C Γ) := by
+    (hΓ : IsNontautFormula Γ) (hSBC : IsSBC C L Γ) (hsat : ClauseSet.Satisfiable Γ) :
+    ClauseSet.Satisfiable (insert C Γ) := by
   obtain ⟨hCnt, ⟨l₀, hl₀⟩, hLC, hblock⟩ := isSBC_iff.mp hSBC
-  obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hsat
+  obtain ⟨σ, hσ⟩ := hsat
   by_cases hσC : ∃ l ∈ C, σ l.1 = l.2
-  · exact formulaSat_iff.mpr ⟨σ, fun D hD => (mem_insert.mp hD).elim (fun h => h ▸ hσC) (hσ D)⟩
+  · exact ⟨σ, fun D hD => (mem_insert.mp hD).elim (fun h => h ▸ hσC) (hσ D)⟩
   · push Not at hσC
     let σ' : V → Bool := fun v => (assignOfLitSet L v).getD (σ v)
     have hσ'L : ∀ l ∈ L, σ' l.1 = l.2 := by
@@ -413,7 +413,7 @@ lemma IsSBC.formulaSat_insert {Γ : ClauseSet V} {C L : Finset (Literal V)}
     have hσ'_other : ∀ v, v ∉ varsClause L → σ' v = σ v := by
       intro v hv
       simp [σ', assignOfLitSet_eq_none hv]
-    refine formulaSat_iff.mpr ⟨σ', fun D hD => ?_⟩
+    refine ⟨σ', fun D hD => ?_⟩
     rcases mem_insert.mp hD with rfl | hDΓ
     · exact ⟨l₀, hLC hl₀, hσ'L l₀ hl₀⟩
     · by_cases hDL : ¬ Disjoint D L
@@ -462,13 +462,15 @@ lemma IsSBC.formulaSat_insert {Γ : ClauseSet V} {C L : Finset (Literal V)}
 private lemma isClauseProof_not_formulaSat_nontaut
     {step : ClauseSet V → Finset (Literal V) → Prop}
     (hnt_step : ∀ Φ C, step Φ C → IsNontaut C)
-    (hsound : ∀ Φ C, IsNontautFormula Φ → step Φ C → FormulaSat Φ → FormulaSat (insert C Φ))
+    (hsound : ∀ Φ C, IsNontautFormula Φ → step Φ C →
+      ClauseSet.Satisfiable Φ → ClauseSet.Satisfiable (insert C Φ))
     {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ) {pf : List (ClauseSet V)}
-    (hpf : IsClauseProof step Γ pf) : ¬ FormulaSat Γ := by
+    (hpf : IsClauseProof step Γ pf) : ¬ ClauseSet.Satisfiable Γ := by
   obtain ⟨cs, rfl, -, hderiv, hbot⟩ := hpf.exists_trace
   intro hsat
   have hinv : ∀ k ≤ cs.length,
-      IsNontautFormula (Γ ∪ (cs.take k).toFinset) ∧ FormulaSat (Γ ∪ (cs.take k).toFinset) := by
+      IsNontautFormula (Γ ∪ (cs.take k).toFinset) ∧
+      ClauseSet.Satisfiable (Γ ∪ (cs.take k).toFinset) := by
     intro k
     induction k with
     | zero => intro _; simpa using ⟨hΓ, hsat⟩
@@ -487,45 +489,45 @@ private lemma isClauseProof_not_formulaSat_nontaut
       · exact isNontautFormula_iff.mp hnt_prev D hD'
   obtain ⟨-, hfinal⟩ := hinv cs.length le_rfl
   rw [List.take_length] at hfinal
-  obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hfinal
+  obtain ⟨σ, hσ⟩ := hfinal
   obtain ⟨l, hl, -⟩ := hσ ∅ hbot
   simp at hl
 
 /-- Soundness of adding a blocked clause, derived from SBC soundness for `{p}`. -/
 lemma IsBC.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : Literal V}
-    (hΓ : IsNontautFormula Γ) (hBC : IsBC C p Γ) (hsat : FormulaSat Γ) :
-    FormulaSat (insert C Γ) :=
+    (hΓ : IsNontautFormula Γ) (hBC : IsBC C p Γ) (hsat : ClauseSet.Satisfiable Γ) :
+    ClauseSet.Satisfiable (insert C Γ) :=
   hBC.isSBC.formulaSat_insert hΓ hsat
 
 /-- Soundness of `BC` proofs on nontautological formulas. -/
 theorem IsBCProof.not_formulaSat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
-    {pf : List (ClauseSet V)} (hpf : IsBCProof Γ pf) : ¬ FormulaSat Γ :=
+    {pf : List (ClauseSet V)} (hpf : IsBCProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
   isClauseProof_not_formulaSat_nontaut
     (fun _ _ h => (isBCStep_iff.mp h).elim IsResStep.isNontaut fun hbc =>
       let ⟨_, h⟩ := isBlockedClause_iff.mp hbc; (isBC_iff.mp h).1)
     (fun _ _ hnt h hsat => (isBCStep_iff.mp h).elim
-      (fun hr => let ⟨σ, hσ⟩ := formulaSat_iff.mp hsat; formulaSat_iff.mpr ⟨σ, hr.sat_insert hσ⟩)
+      (fun hr => let ⟨σ, hσ⟩ := hsat; ⟨σ, hr.sat_insert hσ⟩)
       fun hbc => let ⟨_, h⟩ := isBlockedClause_iff.mp hbc; h.formulaSat_insert hnt hsat)
     hΓ (isBCProof_iff.mp hpf)
 
 /-- Soundness of `RAT` proofs on nontautological formulas. -/
 theorem IsRATProof.not_formulaSat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
-    {pf : List (ClauseSet V)} (hpf : IsRATProof Γ pf) : ¬ FormulaSat Γ :=
+    {pf : List (ClauseSet V)} (hpf : IsRATProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
   isClauseProof_not_formulaSat_nontaut
     (fun _ _ h => (isRATStep_iff.mp h).elim IsResStep.isNontaut fun hrat =>
       let ⟨_, h⟩ := isRATClause_iff.mp hrat; (isRAT_iff.mp h).1)
     (fun _ _ hnt h hsat => (isRATStep_iff.mp h).elim
-      (fun hr => let ⟨σ, hσ⟩ := formulaSat_iff.mp hsat; formulaSat_iff.mpr ⟨σ, hr.sat_insert hσ⟩)
+      (fun hr => let ⟨σ, hσ⟩ := hsat; ⟨σ, hr.sat_insert hσ⟩)
       fun hrat => let ⟨_, h⟩ := isRATClause_iff.mp hrat; h.formulaSat_insert hnt hsat)
     hΓ (isRATProof_iff.mp hpf)
 
 /-- Soundness of `SBC` proofs on nontautological formulas. -/
 theorem IsSBCProof.not_formulaSat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
-    {pf : List (ClauseSet V)} (hpf : IsSBCProof Γ pf) : ¬ FormulaSat Γ :=
+    {pf : List (ClauseSet V)} (hpf : IsSBCProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
   isClauseProof_not_formulaSat_nontaut
     (fun _ _ => IsSBCStep.isNontaut)
     (fun _ _ hnt h hsat => (isSBCStep_iff.mp h).elim
-      (fun hr => let ⟨σ, hσ⟩ := formulaSat_iff.mp hsat; formulaSat_iff.mpr ⟨σ, hr.sat_insert hσ⟩)
+      (fun hr => let ⟨σ, hσ⟩ := hsat; ⟨σ, hr.sat_insert hσ⟩)
       fun hsbc => let ⟨_, h⟩ := isSBCClause_iff.mp hsbc; h.formulaSat_insert hnt hsat)
     hΓ (isSBCProof_iff.mp hpf)
 
@@ -541,9 +543,9 @@ lemma IsExtensionSeq.equisatisfiable {Γ Λ : ClauseSet V}
     rw [equisatisfiable_iff] at ih ⊢
     constructor
     · intro hsat
-      obtain ⟨σ, hσ⟩ := formulaSat_iff.mp (ih.mp hsat)
+      obtain ⟨σ, hσ⟩ := (ih.mp hsat)
       let bval : Bool := (σ p.1 == p.2) && (σ q.1 == q.2)
-      refine formulaSat_iff.mpr ⟨Function.update σ x bval, fun D hD => ?_⟩
+      refine ⟨Function.update σ x bval, fun D hD => ?_⟩
       rw [← union_assoc] at hD
       rcases mem_union.mp hD with hDold | hDnew
       · obtain ⟨l, hlD, hsatl⟩ := hσ D hDold
@@ -578,12 +580,12 @@ lemma IsExtensionSeq.equisatisfiable {Γ Λ : ClauseSet V}
               rw [hσp]
               cases hσv : σ vp <;> cases bp <;> simp_all
     · intro hsat
-      obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hsat
-      exact formulaSat_iff.mpr ⟨σ, fun D hD => hσ D (mem_union_left _ hD)⟩
+      obtain ⟨σ, hσ⟩ := hsat
+      exact ⟨σ, fun D hD => hσ D (mem_union_left _ hD)⟩
 
 /-- Soundness of extended resolution (`ER`). -/
 theorem IsERProof.not_formulaSat {Γ Λ : ClauseSet V} {pf : List (ClauseSet V)}
-    (h : IsERProof Γ Λ pf) : ¬ FormulaSat Γ := by
+    (h : IsERProof Γ Λ pf) : ¬ ClauseSet.Satisfiable Γ := by
   obtain ⟨hext, hres⟩ := isERProof_iff.mp h
   obtain ⟨steps, hseq⟩ := isExtension_iff.mp hext
   intro hsat
@@ -596,13 +598,13 @@ lemma IsBlockedExtension.equisatisfiable {Γ Λ : ClauseSet V} (hΓ : IsNontautF
   rw [equisatisfiable_iff]
   constructor
   · intro hsat
-    obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hsat
-    have hsat' : FormulaSat Γ' := formulaSat_iff.mpr ⟨σ, fun D hD => hσ D (hΓ'Γ hD)⟩
+    obtain ⟨σ, hσ⟩ := hsat
+    have hsat' : ClauseSet.Satisfiable Γ' := ⟨σ, fun D hD => hσ D (hΓ'Γ hD)⟩
     have hnt' : IsNontautFormula Γ' :=
       isNontautFormula_iff.mpr fun D hD => isNontautFormula_iff.mp hΓ D (hΓ'Γ hD)
     have hinv : ∀ k ≤ cs.length,
         IsNontautFormula (Γ' ∪ (cs.take k).toFinset) ∧
-        FormulaSat (Γ' ∪ (cs.take k).toFinset) := by
+        ClauseSet.Satisfiable (Γ' ∪ (cs.take k).toFinset) := by
       intro k
       induction k with
       | zero => intro _; simpa using ⟨hnt', hsat'⟩
@@ -636,24 +638,24 @@ lemma IsBlockedExtension.equisatisfiable {Γ Λ : ClauseSet V} (hΓ : IsNontautF
         · exact Or.inr (Or.inl h)
     rwa [heq_union] at hfinal
   · intro hsat
-    obtain ⟨σ, hσ⟩ := formulaSat_iff.mp hsat
-    exact formulaSat_iff.mpr ⟨σ, fun D hD => hσ D (mem_union_left _ hD)⟩
+    obtain ⟨σ, hσ⟩ := hsat
+    exact ⟨σ, fun D hD => hσ D (mem_union_left _ hD)⟩
 
 /-- Soundness of generalized extended resolution (`GER`). -/
 theorem IsGERProof.not_formulaSat {Γ Λ : ClauseSet V} (hΓ : IsNontautFormula Γ)
-    {pf : List (ClauseSet V)} (h : IsGERProof Γ Λ pf) : ¬ FormulaSat Γ := by
+    {pf : List (ClauseSet V)} (h : IsGERProof Γ Λ pf) : ¬ ClauseSet.Satisfiable Γ := by
   obtain ⟨hbe, hres⟩ := isGERProof_iff.mp h
   intro hsat
   exact hres.not_formulaSat ((equisatisfiable_iff.mp (hbe.equisatisfiable hΓ)).mp hsat)
 
-lemma sizeRes_eq_top_of_sat {Γ : ClauseSet V} (hsat : FormulaSat Γ) : sizeRes Γ = ⊤ :=
+lemma sizeRes_eq_top_of_sat {Γ : ClauseSet V} (hsat : ClauseSet.Satisfiable Γ) : sizeRes Γ = ⊤ :=
   sizeRes_eq_top_of_not_exists fun ⟨_, hpf⟩ => hpf.not_formulaSat hsat
 
-lemma sizeER_eq_top_of_sat {Γ : ClauseSet V} (hsat : FormulaSat Γ) : sizeER Γ = ⊤ :=
+lemma sizeER_eq_top_of_sat {Γ : ClauseSet V} (hsat : ClauseSet.Satisfiable Γ) : sizeER Γ = ⊤ :=
   sizeER_eq_top_of_not_exists fun ⟨_, _, hpf⟩ => hpf.not_formulaSat hsat
 
 lemma sizeSBCNoNew_eq_top_of_sat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
-    (hsat : FormulaSat Γ) : sizeSBCNoNew Γ = ⊤ :=
+    (hsat : ClauseSet.Satisfiable Γ) : sizeSBCNoNew Γ = ⊤ :=
   sizeSBCNoNew_eq_top_of_not_exists fun ⟨_, hpf⟩ =>
     (isSBCNoNewVarProof_iff.mp hpf).1.not_formulaSat hΓ hsat
 
@@ -895,7 +897,7 @@ theorem IsSBC.satisfiesFormula_proj {Γ : ClauseSet V} (hΓ : IsNontautFormula �
 then no clause is set-blocked for any set `L` containing `¬p` with respect to `Γ`. -/
 lemma IsSBC.not_mem_of_unsat_proj {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
     {C L : Finset (Literal V)} (hSBC : IsSBC C L Γ) {p : Literal V}
-    (hunsat : ¬ FormulaSat (proj p Γ)) : p.negate ∉ L := by
+    (hunsat : ¬ ClauseSet.Satisfiable (proj p Γ)) : p.negate ∉ L := by
   intro hnpL
   have hsat := hSBC.satisfiesFormula_proj hΓ hnpL
   rw [negate_negate] at hsat

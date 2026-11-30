@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
+public import CslibFrontier.Logics.Propositional.ClauseSet.Satisfiable
 public import Mathlib.Data.ENat.Lattice
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Image
@@ -97,13 +98,9 @@ literals falsified by `α`. -/
 def restrictClause (α : PartialAssign V) (C : Finset (Literal V)) : Finset (Literal V) :=
   C.filter fun l => α l.1 ≠ some (!l.2)
 
-/-- A clause set `Γ` is satisfiable if there is a total Boolean assignment satisfying it. -/
-def FormulaSat (Γ : ClauseSet V) : Prop :=
-  ∃ σ : V → Bool, Γ.Sat σ
-
 /-- Two formulas are equisatisfiable. -/
 def Equisatisfiable (Γ Δ : ClauseSet V) : Prop :=
-  FormulaSat Γ ↔ FormulaSat Δ
+  ClauseSet.Satisfiable Γ ↔ ClauseSet.Satisfiable Δ
 
 lemma isTautology_iff {C : Finset (Literal V)} :
     IsTautology C ↔ ∃ l ∈ C, l.negate ∈ C := Iff.rfl
@@ -136,7 +133,7 @@ lemma restrictClause_subset (α : PartialAssign V) (C : Finset (Literal V)) :
   filter_subset _ _
 
 lemma formulaSat_iff_exists_partialAssign {Γ : ClauseSet V} :
-    FormulaSat Γ ↔ ∃ α : PartialAssign V, SatisfiesFormula α Γ := by
+    ClauseSet.Satisfiable Γ ↔ ∃ α : PartialAssign V, SatisfiesFormula α Γ := by
   constructor
   · rintro ⟨σ, hσ⟩
     refine ⟨fun v => some (σ v), fun C hC => ?_⟩
@@ -706,12 +703,8 @@ lemma satisfiesFormula_iff {α : PartialAssign V} {Γ : ClauseSet V} :
     SatisfiesFormula α Γ ↔ ∀ C ∈ Γ, SatisfiesClause α C := Iff.rfl
 
 omit [DecidableEq V] in
-lemma formulaSat_iff {Γ : ClauseSet V} :
-    FormulaSat Γ ↔ ∃ σ : V → Bool, Γ.Sat σ := Iff.rfl
-
-omit [DecidableEq V] in
 lemma equisatisfiable_iff {Γ Δ : ClauseSet V} :
-    Equisatisfiable Γ Δ ↔ (FormulaSat Γ ↔ FormulaSat Δ) := Iff.rfl
+    Equisatisfiable Γ Δ ↔ (ClauseSet.Satisfiable Γ ↔ ClauseSet.Satisfiable Δ) := Iff.rfl
 
 omit [DecidableEq V] in
 lemma equisatisfiable_refl (Γ : ClauseSet V) : Equisatisfiable Γ Γ := Iff.rfl
