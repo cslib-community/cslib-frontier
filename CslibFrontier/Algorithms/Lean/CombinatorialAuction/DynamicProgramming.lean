@@ -139,11 +139,11 @@ variable {N : Type*} {m : ℕ}
 
 /-- Choose the candidate winner set in `cands` maximizing `intervalWelfare b`, preferring `base` on
 ties. -/
-private noncomputable def pickBestWinnerSet [DecidableEq N] (b : N → IntervalBid m)
+private noncomputable def pickBestWinnerSet (b : N → IntervalBid m)
     (base : Finset N) (cands : List (Finset N)) : Finset N :=
   cands.foldl (fun acc W => if intervalWelfare b acc < intervalWelfare b W then W else acc) base
 
-private theorem intervalWelfare_base_le_pickBest [DecidableEq N] (b : N → IntervalBid m)
+private theorem intervalWelfare_base_le_pickBest (b : N → IntervalBid m)
     (base : Finset N) (cands : List (Finset N)) :
     intervalWelfare b base ≤ intervalWelfare b (pickBestWinnerSet b base cands) := by
   unfold pickBestWinnerSet
@@ -155,7 +155,7 @@ private theorem intervalWelfare_base_le_pickBest [DecidableEq N] (b : N → Inte
     · exact h.le.trans (ih W)
     · exact ih base
 
-private theorem intervalWelfare_mem_le_pickBest [DecidableEq N] (b : N → IntervalBid m)
+private theorem intervalWelfare_mem_le_pickBest (b : N → IntervalBid m)
     (base : Finset N) (cands : List (Finset N)) {W : Finset N} (hW : W ∈ cands) :
     intervalWelfare b W ≤ intervalWelfare b (pickBestWinnerSet b base cands) := by
   unfold pickBestWinnerSet
@@ -171,7 +171,7 @@ private theorem intervalWelfare_mem_le_pickBest [DecidableEq N] (b : N → Inter
       · exact ih U hrest
       · exact ih base hrest
 
-private theorem pickBestWinnerSet_spec [DecidableEq N] (b : N → IntervalBid m)
+private theorem pickBestWinnerSet_spec (b : N → IntervalBid m)
     {P : Finset N → Prop} (base : Finset N) (cands : List (Finset N))
     (hbase : P base) (hcands : ∀ W ∈ cands, P W) :
     P (pickBestWinnerSet b base cands) := by
@@ -540,7 +540,9 @@ private theorem subsetDP_spec [DecidableEq M] {n : ℕ} (v : Fin n → Finset M 
 noncomputable def subsetDPAllocation [DecidableEq M] [Fintype M] {n : ℕ}
     (v : Fin n → Finset M → ℝ) : Allocation (Fin n) M where
   bundle := subsetDP v n le_rfl Finset.univ
-  disjoint := (subsetDP_spec v n le_rfl Finset.univ).2.1
+  disjoint := by
+    obtain ⟨_, hdisj, _⟩ := subsetDP_spec v n le_rfl Finset.univ
+    exact hdisj
 
 /-- **Optimality of `subsetDPAllocation`** ([BlumrosenNisan2007], Exercise 11.2, p. 298): for
 arbitrary real valuations `v : Fin n → Finset M → ℝ`, `subsetDPAllocation v` maximizes social
@@ -549,7 +551,8 @@ theorem welfare_le_subsetDP [DecidableEq M] [Fintype M] {n : ℕ} (v : Fin n →
     (a : Allocation (Fin n) M) :
     welfare v a ≤ welfare v (subsetDPAllocation v) := by
   rw [← partialWelfare_full v a, ← partialWelfare_full v (subsetDPAllocation v)]
-  exact (subsetDP_spec v n le_rfl Finset.univ).2.2 a.bundle
+  obtain ⟨_, _, hopt⟩ := subsetDP_spec v n le_rfl Finset.univ
+  exact hopt a.bundle
     (fun _ _ => Finset.subset_univ _)
     (fun _ _ _ _ hij => a.disjoint hij)
 
