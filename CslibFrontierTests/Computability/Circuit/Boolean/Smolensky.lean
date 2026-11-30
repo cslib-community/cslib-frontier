@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.DirectProduct
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
+public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeParity

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural
-import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
 
 /-!
 # The rank property is useful against AC⁰[2]

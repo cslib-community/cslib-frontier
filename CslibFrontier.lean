@@ -8256,6 +8256,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchSpace
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.ScriptSize
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring
+public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
 public import CslibFrontier.Foundations.Data.MvPolynomial.ParameterCoeffNorm
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Incidence
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveOne

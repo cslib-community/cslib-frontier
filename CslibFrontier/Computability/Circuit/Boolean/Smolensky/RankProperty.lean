@@ -8,38 +8,42 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
-public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Data.Nat.Sqrt
 
 /-!
-# The $\mathbb{F}_p$-Rank Property: Largeness and Usefulness Against AC⁰[p]
+# The $\mathbb{F}_p$-Rank Property: Largeness and Finite Tradeoffs Against AC⁰[p]
 
 This module defines the signed zero-sum matrix and $\mathbb{F}_p$-rank property over `ZMod p` for
-**every prime $p$**, and proves its **largeness** (`≥ 1/2`, packaged as `IsLarge`) and
-**usefulness** against `AC0Mod p` (`IsUseful (AC0Mod p)`), together with an explicit
-polylogarithmic-length usefulness bound (`rankLengthMod`).
+**every prime $p$**, and proves its **largeness** (`≥ 1/2`), Smolensky rank–size usefulness
+tradeoffs against constant-depth `MOD_p` circuits, and an explicit polylogarithmic-length
+usefulness bound (`rankLengthMod`).
+
+Packaging into `NaturalProof.IsLarge` and `NaturalProof.IsUseful (AC0Mod p)` is kept separate in
+`CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful`, so clients of the
+finite lower bounds alone (such as `Razborov.MiddleSlice` and `Smolensky.Majority`) do not import
+`NaturalProof` or the polynomial-time Turing machine library.
 
 At `p = 2`, `(-1 : ZMod 2) ^ weight x = 1`, so `zeroSumMatrixMod 2`, `rankTestMod 2`, and
 `rankPropertyMod 2` specialize to the `GF(2)` rank property in
 `CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty` and
 `CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful`.
 
-**Scope and open gap.** This module establishes only **largeness** and **usefulness** against
-`AC0Mod p`; it does **not** prove constructivity (`truthTableLanguage (rankPropertyMod p) ∈ P/poly`)
-or naturalness (`IsNatural`) for odd primes `p`. Constructivity and `P/poly`-naturalness for `p = 2`
-are proved in `CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural`; odd-prime
-constructivity, naturalness, and CIKK learning remain open under
+**Scope and open gap.** Together with
+`CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful`, this establishes only
+**largeness** and **usefulness** against `AC0Mod p`; it does **not** prove constructivity
+(`truthTableLanguage (rankPropertyMod p) ∈ P/poly`) or naturalness (`IsNatural`) for odd primes `p`.
+Constructivity and `P/poly`-naturalness for `p = 2` are proved in
+`CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural`; odd-prime constructivity,
+naturalness, and CIKK learning remain open under
 [#798](https://github.com/cslib-community/cslib-frontier/issues/798).
 
 **Sources and variant.** [Razborov1987] and [Smolensky1987] establish the low-degree polynomial
@@ -75,7 +79,6 @@ and level `⌈n / 2⌉ - ⌊√(n + 1)⌋ / 10`.
   weight `|ι| - a`.
 * `Cslib.Circuits.Boolean.Smolensky.two_pow_two_pow_le_two_mul_ncard_rankTestMod`:
   largeness (`≥ 1/2`) of `rankTestMod p n a` for every prime `p`.
-* `Cslib.Circuits.Boolean.Smolensky.isLarge_rankPropertyMod`: `IsLarge (rankPropertyMod p)`.
 * `Cslib.Circuits.Boolean.Smolensky.rankMod_mul_two_pow_le_size`: Smolensky usefulness
   size–rank bound against constant-depth circuits with `MOD_p` gates.
 * `Cslib.Circuits.Boolean.Smolensky.two_mul_two_pow_le_size_of_mem_rankTestMod`,
@@ -84,8 +87,6 @@ and level `⌈n / 2⌉ - ⌊√(n + 1)⌋ / 10`.
 * `Cslib.Circuits.Boolean.Smolensky.notMem_rankPropertyMod_rankLengthMod_of_computes`,
   `Cslib.Circuits.Boolean.Smolensky.rankLengthMod_add_one_le`: explicit polylogarithmic-length
   usefulness against `AC⁰[p]`.
-* `Cslib.Circuits.Boolean.Smolensky.isUseful_AC0Mod_rankPropertyMod`:
-  usefulness of `rankPropertyMod p` against `AC0Mod p`.
 
 ## References
 
@@ -103,7 +104,6 @@ public section
 namespace Cslib.Circuits.Boolean.Smolensky
 
 open Finset Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
-  Cslib.Circuits.Boolean.NaturalProof Filter
 open scoped BigOperators
 
 /-! ### The signed zero-sum matrix over `ZMod p` -/
@@ -428,16 +428,6 @@ def rankPropertyMod (p : ℕ) [Fact p.Prime] (n : ℕ) : Set (BooleanFunction n)
     rankPropertyMod p n = rankTestMod p n ((n + 1) / 2 - Nat.sqrt (n + 1) / 10) := by
   rfl
 
-/-- **Largeness**: at least half of all `n`-bit Boolean functions belong to `rankPropertyMod p`, so
-`rankPropertyMod p` is large (with exponent `c = 1`). -/
-theorem isLarge_rankPropertyMod (p : ℕ) [Fact p.Prime] : IsLarge (rankPropertyMod p) := by
-  refine ⟨1, (eventually_ge_atTop 1).mono fun n hn => ?_⟩
-  have h2 : 2 ≤ 2 ^ (1 * n) := by
-    rw [one_mul]
-    exact Nat.le_self_pow (by omega) 2
-  rw [rankPropertyMod_apply]
-  exact (two_pow_two_pow_le_two_mul_ncard_rankTestMod p n _).trans (Nat.mul_le_mul_right _ h2)
-
 /-- Size–depth tradeoff for `rankPropertyMod p` at level `⌈m / 2⌉ - ⌊√(m + 1)⌋ / 10`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankPropertyMod {p : ℕ} [Fact p.Prime] {m d ℓ : ℕ}
     (hℓ : 1 ≤ ℓ) (hm : 100 * (((p - 1) * ℓ) ^ d + 1) ^ 2 ≤ m + 1) {f : BooleanFunction m}
@@ -588,51 +578,6 @@ theorem notMem_rankPropertyMod_rankLengthMod_of_computes {p : ℕ} [Fact p.Prime
   have htrade := two_mul_two_pow_le_size_of_mem_rankPropertyMod hℓ hm hf hC hCd
   have hlt := rankLengthMod_beats_size (p := p) d x
   have : 5 * (rankLengthMod p d x + 1) * C.size ≤ 5 * (rankLengthMod p d x + 1) * 2 ^ x := by gcongr
-  omega
-
-/-- **Usefulness against `AC0Mod p`**: for every prime `p`, the slices of every language in
-`AC0Mod p` eventually fail `rankPropertyMod p` [Razborov1987] [Smolensky1987]
-[RazborovRudich1997] [CarmosinoImpagliazzoKabanetsKolokolova2016]. Constructivity for odd `p`
-remains open under [#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
-theorem isUseful_AC0Mod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
-    IsUseful (AC0Mod p) (rankPropertyMod p) := by
-  refine IsUseful.of_eventually_constDepth (I := Unbounded.extInterpretation (modGate p))
-    fun d s hs => ?_
-  have hp := (Fact.out : p.Prime).two_le
-  obtain ⟨c, k, hsk⟩ := polynomiallyBounded_iff_le.mp hs
-  have hpoly : PolynomiallyBounded fun ℓ =>
-      5 * (100 * (((p - 1) * (ℓ + 1)) ^ (d + 1) + 1) ^ 2 + 1) *
-        (c * (100 * (((p - 1) * (ℓ + 1)) ^ (d + 1) + 1) ^ 2 + 1) ^ k) := by
-    fun_prop
-  obtain ⟨L, hL⟩ := eventually_atTop.mp (hpoly.eventually_lt_two_pow.and (eventually_ge_atTop 1))
-  filter_upwards [eventually_ge_atTop (100 * (((p - 1) * L) ^ (d + 1) + 1) ^ 2 + L)] with
-    m hm Cm hCd hCs f hf hCc
-  set j := Nat.findGreatest (fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1) m with hj
-  have hPL : 100 * (((p - 1) * L) ^ (d + 1) + 1) ^ 2 ≤ m + 1 := by omega
-  have hLj : L ≤ j := Nat.le_findGreatest (by omega) hPL
-  have hjm : 100 * (((p - 1) * j) ^ (d + 1) + 1) ^ 2 ≤ m + 1 := by
-    rw [hj]
-    exact Nat.findGreatest_spec (P := fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1)
-      (show L ≤ m by omega) hPL
-  have hQ : m + 1 ≤ 100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1 := by
-    rcases Nat.lt_or_ge j m with hlt | hge
-    · have := Nat.findGreatest_is_greatest (P :=
-      fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1)
-        (n := m) (k := j + 1) (by rw [← hj]; omega) (by omega)
-      simp only [not_le] at this; omega
-    · have h1 : j + 1 ≤ (p - 1) * (j + 1) := Nat.le_mul_of_pos_left _ (by omega)
-      have h2 : (p - 1) * (j + 1) ≤ ((p - 1) * (j + 1)) ^ (d + 1) := Nat.le_self_pow (by omega) _
-      have h3 : ((p - 1) * (j + 1)) ^ (d + 1) + 1 ≤ (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 :=
-        Nat.le_self_pow (by omega) _
-      omega
-  obtain ⟨hlt, hj1⟩ := hL j hLj
-  have htrade := two_mul_two_pow_le_size_of_mem_rankPropertyMod hj1 hjm hf hCc
-    (hCd.trans (Nat.le_succ d))
-  have hsize : Cm.size ≤ c * (100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1) ^ k :=
-    hCs.trans ((hsk m).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hQ k)))
-  have : 5 * (m + 1) * Cm.size ≤
-      5 * (100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1) *
-        (c * (100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1) ^ k) := by gcongr
   omega
 
 end Cslib.Circuits.Boolean.Smolensky
