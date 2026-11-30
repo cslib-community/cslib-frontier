@@ -20,6 +20,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.List.Count
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -339,11 +340,6 @@ private theorem sum_length_update_cons {n : ℕ} {α : Type*} (ch : Fin n → Li
   have hu := sum_length_update ch i tl
   have hq_len : (ch i).length = tl.length + 1 := by rw [hq, List.length_cons]
   omega
-
-private theorem card_filter_eq_sum_ite {α : Type*} (s : Finset α) (P : α → Prop)
-    [DecidablePred P] :
-    (s.filter P).card = ∑ x ∈ s, if P x then 1 else 0 := by
-  rw [Finset.card_eq_sum_ones, Finset.sum_filter]
 
 /-- Message conservation along every valid execution `(crLTS uid).MTr (crAllInit uid) sched cfg`:
 total messages transmitted equal messages delivered (`sched.length`) plus messages still in flight
@@ -713,8 +709,8 @@ private theorem crExecMsgs_le_totalMsgs {n : ℕ} [NeZero n] {U : Type*} [Linear
     rw [hsum, crAllInitTotalMsgs]
     exact Finset.sum_le_sum fun s _ => hle s
   refine ⟨hlen, ?_⟩
-  rw [crExecMsgs_eq_length_add_inFlight uid hmtr, hsum, hflight, card_filter_eq_sum_ite,
-    ← Finset.sum_add_distrib, crAllInitTotalMsgs]
+  rw [crExecMsgs_eq_length_add_inFlight uid hmtr, hsum, hflight]
+  simp only [Finset.card_filter, ← Finset.sum_add_distrib, crAllInitTotalMsgs]
   refine Finset.sum_le_sum fun s _ => ?_
   have := hle s
   split_ifs <;> omega
@@ -736,18 +732,19 @@ theorem crAllInit_terminates {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
       fun k hk => huid (le_antisymm (hmax k (Finset.mem_univ k)) (hk iStar))⟩
   refine ⟨?_, huniq_max, ?_⟩
   · intro sched cfg hmtr
-    obtain ⟨rem, hrem⟩ : ∃ rem, crAllInitTotalMsgs uid - sched.length = rem := ⟨_, rfl⟩
-    induction rem using Nat.strong_induction_on generalizing sched cfg with
-    | _ rem ih =>
+    let remaining (sched : List (Fin n)) := crAllInitTotalMsgs uid - sched.length
+    induction sched using (_root_.measure remaining).wf.induction generalizing cfg with
+    | h sched ih =>
       by_cases hterm : (crLTS uid).IsTerminal cfg
       · exact ⟨[], cfg, LTS.MTr.refl, hterm⟩
       simp only [LTS.IsTerminal, not_forall, Classical.not_not] at hterm
       obtain ⟨target, c', htr⟩ := hterm
       have hmtr' := hmtr.stepR (crLTS uid) htr
       have hlen' := (crExecMsgs_le_totalMsgs huid hmtr').1
-      rw [List.length_append, List.length_singleton] at hlen'
-      obtain ⟨tail, c_end, htail, hterm_end⟩ := ih (crAllInitTotalMsgs uid - (sched.length + 1))
-        (by omega) (sched ++ [target]) c' hmtr' (by rw [List.length_append, List.length_singleton])
+      have hlt : remaining (sched ++ [target]) < remaining sched := by
+        simp only [remaining, List.length_append, List.length_singleton] at hlen' ⊢
+        omega
+      obtain ⟨tail, c_end, htail, hterm_end⟩ := ih (sched ++ [target]) hlt c' hmtr'
       exact ⟨target :: tail, c_end, LTS.MTr.stepL htr htail, hterm_end⟩
   · intro sched cfg hmtr hterm
     obtain ⟨iStar, hiStar, huniq⟩ := huniq_max
@@ -785,49 +782,18 @@ private theorem crAllInitTotalMsgs_le {n : ℕ} [NeZero n] {U : Type*} [LinearOr
       _ = n + ∑ s : Fin n, (Finset.univ.filter fun j : Fin n => uid j < uid s).card := by
           rw [Finset.sum_add_distrib]
           simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-  let Slt := ∑ s : Fin n, (Finset.univ.filter fun j : Fin n => uid j < uid s).card
-  let Sgt := ∑ s : Fin n, (Finset.univ.filter fun j : Fin n => uid s < uid j).card
-  have hswap : Slt = Sgt := by
-    simp only [Slt, Sgt, card_filter_eq_sum_ite]
-    exact Finset.sum_comm
-  have hpart : ∀ s : Fin n,
-      (Finset.univ.filter fun j : Fin n => uid j < uid s).card +
-        (Finset.univ.filter fun j : Fin n => uid s < uid j).card + 1 = n := by
-    intro s
-    have hdisj1 : Disjoint (Finset.univ.filter fun j : Fin n => uid j < uid s)
-        (Finset.univ.filter fun j : Fin n => uid s < uid j) :=
-      Finset.disjoint_left.mpr fun j h1 h2 =>
-        lt_asymm (Finset.mem_filter.mp h1).2 (Finset.mem_filter.mp h2).2
-    have hnot_mem : s ∉ (Finset.univ.filter fun j : Fin n => uid j < uid s) ∪
-        (Finset.univ.filter fun j : Fin n => uid s < uid j) := by
-      simp only [Finset.mem_union, Finset.mem_filter, lt_self_iff_false, and_false, or_self,
-        not_false_eq_true]
-    have huniv : insert s ((Finset.univ.filter fun j : Fin n => uid j < uid s) ∪
-        (Finset.univ.filter fun j : Fin n => uid s < uid j)) = Finset.univ := by
-      ext j
-      simp only [Finset.mem_insert, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
-        true_and, iff_true]
-      rcases lt_trichotomy (uid j) (uid s) with hlt | heq | hgt
-      · exact Or.inr (Or.inl hlt)
-      · exact Or.inl (huid heq)
-      · exact Or.inr (Or.inr hgt)
-    have hcard := congrArg Finset.card huniv
-    rw [Finset.card_insert_of_notMem hnot_mem, Finset.card_union_of_disjoint hdisj1,
-      Finset.card_univ, Fintype.card_fin] at hcard
-    omega
-  have hdouble : 2 * Slt + n = n * n := by
-    have hsum_part : ∑ s : Fin n,
-        ((Finset.univ.filter fun j : Fin n => uid j < uid s).card +
-          (Finset.univ.filter fun j : Fin n => uid s < uid j).card + 1) = ∑ _s : Fin n, n :=
-      Finset.sum_congr rfl fun s _ => hpart s
-    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      smul_eq_mul, mul_one] at hsum_part
-    change Slt + Sgt + n = n * n at hsum_part
-    omega
-  have hmul : 2 * crAllInitTotalMsgs uid ≤ n * (n + 1) := by
-    change crAllInitTotalMsgs uid ≤ n + Slt at hsum_le
-    nlinarith
-  omega
+  have hordered : (∑ s : Fin n, (Finset.univ.filter fun j : Fin n => uid j < uid s).card) =
+      n.choose 2 := by
+    calc
+      _ = (Finset.univ.filter fun p : Fin n × Fin n => uid p.1 < uid p.2).card := by
+        simp only [Finset.card_filter, Fintype.sum_prod_type_right]
+      _ = _ := by
+        have h := @Fintype.card_product_filter_lt (Fin n) inferInstance (LinearOrder.lift' uid huid)
+        rw [Fintype.card_fin] at h
+        exact h
+  calc crAllInitTotalMsgs uid ≤ n + n.choose 2 := hordered ▸ hsum_le
+    _ = (n + 1).choose 2 := by rw [Nat.choose_succ_succ, Nat.choose_one_right, Nat.add_comm]
+    _ = _ := by rw [Nat.choose_two_right, Nat.add_sub_cancel, Nat.mul_comm]
 
 /-- A worst-case operational message-bound step for simultaneous all-initiator unidirectional FIFO
 ring election (a step towards [Chang and Roberts][ChangRoberts1979], not the cited endpoint): in
