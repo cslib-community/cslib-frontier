@@ -8,42 +8,40 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Communication.ViewProtocol.Discrepancy
 public import CslibFrontier.Computability.Streaming.MultiPass
 public import Cslib.Foundations.Data.BitString
 public import Cslib.Probability.PMF
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
 # Multiparty Number-in-Hand Communication Protocols and Multi-Pass Streaming Simulation
 
-This module formalizes deterministic and public-coin `K`-player number-in-hand (NIH) communication
-protocols, the rectangle discrepancy method, Yao's minimax averaging principle, and the reduction
-from `K`-part `p`-pass streaming algorithms to `K`-player NIH protocols.
+This module instantiates `Cslib.Communication.ViewProtocol` for deterministic and public-coin
+multiparty number-in-hand (NIH) communication protocols, where player `i` observes only their own
+coordinate `NIH.view i x = x i`. It provides the rectangle discrepancy method, Yao's minimax
+averaging principle, majority amplification, and the reduction from `K`-part `p`-pass streaming
+algorithms to `K`-player NIH protocols.
 
 ## Main definitions
 
-* `NIHProtocol`: deterministic `K`-player number-in-hand protocol tree (`output` and `speak`),
-  with execution `NIHProtocol.run`, worst-case communication cost `NIHProtocol.depth`, multi-bit
-  broadcast `NIHProtocol.sendBits`, and leaf-rectangle partition `NIHProtocol.leaves`.
-* `RandNIHProtocol`, `RandNIHProtocol.CostLE`: public-coin randomized `K`-player NIH protocols
-  and worst-case bit-cost bounds.
+* `NIH.view`, `NIHProtocol`: deterministic multiparty NIH protocol trees (`ViewProtocol X Z` under
+  `NIH.view i x := x i`), with execution `NIHProtocol.run`, leaf decomposition `NIHProtocol.leaf`,
+  and `Cslib.RandomizedCost` bridge `NIHProtocol.randomizedCost`.
+* `NIHPublicCoin`: public-coin randomized multiparty NIH protocols (`ViewProtocol.PublicCoin X Z`).
 * `detAdv`, `randAdv`: distributional distinguishing advantage between two input distributions.
 * `fullStream`, `toNIHProtocol`: `K`-player NIH simulation of `p` passes of a `b`-bit streaming
   algorithm over a `K`-part concatenated stream.
 
 ## Main results
 
-* `NIHProtocol.run_sendBits`, `NIHProtocol.depth_sendBits_le`: correctness and depth bound for
-  `b`-bit broadcasts.
-* `discrepancy_of_partition`, `discrepancy_method`: the
-  distributional advantage of a deterministic NIH protocol is at most half the total discrepancy
-  across its leaf rectangles, with equality under optimal leaf labels.
-* `exists_det_protocol_adv_ge`: Yao averaging for public-coin NIH protocols.
+* `discrepancy_method`: the distributional distinguishing advantage of a deterministic NIH protocol
+  is at most half the total `L¹` discrepancy across its leaf rectangles.
+* `exists_det_protocol_adv_ge`: Yao averaging for public-coin NIH distinguishing advantage.
+* `NIHPublicCoin.distributionalComplexity_le_ecomplexity`,
+  `NIHPublicCoin.ecomplexity_le_two_mul_mul`: Yao averaging and majority error amplification.
 * `depth_toNIHProtocol_le`, `run_toNIHProtocol`: a `p`-pass `b`-bit streaming algorithm over a
   `K`-part stream is simulated exactly by a `K`-player NIH protocol of depth at most
   `(p * K - 1) * b + 1`.
@@ -53,412 +51,214 @@ public section
 
 namespace Cslib.Communication.NIH
 
-open Finset
+open Finset Probability
 open scoped BigOperators
 
-universe u v w
+universe u v w w'
 
-/-- A deterministic multi-party number-in-hand (NIH) communication protocol tree for players
-indexed by `ι`, with private input types `X i` and output type `Z`. At each internal node, player
-`i` broadcasts one bit depending only on their own input `x i`. -/
-inductive NIHProtocol {ι : Type u} (X : ι → Type v) (Z : Type w) : Type (max u v w) where
-  /-- Leaf outputting `z : Z`. -/
-  | output (z : Z) : NIHProtocol X Z
-  /-- Player `i` broadcasts `send (x i) : Bool`, branching to `p₀` (on `false`) or `p₁` (`true`). -/
-  | speak (i : ι) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z) : NIHProtocol X Z
+/-- The number-in-hand observation map: player `i` sees only their own private input `x i`. -/
+@[expose] def view {ι : Type u} {X : ι → Type v} (i : ι) (x : ∀ j, X j) : X i :=
+  x i
+
+@[simp] theorem view_apply {ι : Type u} {X : ι → Type v} (i : ι) (x : ∀ j, X j) :
+    view i x = x i :=
+  rfl
+
+/-- A deterministic multiparty number-in-hand (NIH) communication protocol tree for players indexed
+by `ι`, with private input types `X i` and output type `Z`: a `ViewProtocol` whose player views
+are their private inputs `X i`. -/
+abbrev NIHProtocol {ι : Type u} (X : ι → Type v) (Z : Type w) : Type (max u v w) :=
+  ViewProtocol X Z
 
 namespace NIHProtocol
 
-section General
-
-variable {ι : Type u} {X : ι → Type v} {Z : Type w}
+variable {ι : Type u} {X : ι → Type v} {Z : Type w} {Z' : Type w'}
 
 /-- Execute an NIH protocol on input tuple `x : ∀ i, X i`. -/
-@[expose] def run : NIHProtocol X Z → (∀ i, X i) → Z
-  | output z, _ => z
-  | speak i send p₀ p₁, x => cond (send (x i)) (p₁.run x) (p₀.run x)
+@[expose] def run (p : NIHProtocol X Z) (x : ∀ i, X i) : Z :=
+  ViewProtocol.run view p x
 
-/-- Worst-case communication cost (tree depth, i.e. total bits broadcast). -/
-@[expose] def depth : NIHProtocol X Z → ℕ
-  | output _ => 0
-  | speak _ _ p₀ p₁ => max p₀.depth p₁.depth + 1
+/-- The leaf index reached on input `x`, ordered left-to-right. -/
+@[expose] def leaf (p : NIHProtocol X Z) (x : ∀ i, X i) : Fin p.leafCount :=
+  ViewProtocol.leaf view p x
 
-@[simp] theorem run_output (z : Z) (x : ∀ i, X i) : (output z : NIHProtocol X Z).run x = z := rfl
+@[simp] theorem run_output (z : Z) (x : ∀ i, X i) :
+    NIHProtocol.run (ViewProtocol.output z) x = z :=
+  rfl
 
 @[simp] theorem run_speak (i : ι) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z)
     (x : ∀ j, X j) :
-    (speak i send p₀ p₁).run x = cond (send (x i)) (p₁.run x) (p₀.run x) := rfl
+    NIHProtocol.run (ViewProtocol.speak i send p₀ p₁) x =
+      cond (send (x i)) (p₁.run x) (p₀.run x) :=
+  rfl
 
-@[simp] theorem depth_output (z : Z) : (output z : NIHProtocol X Z).depth = 0 := rfl
-
-@[simp] theorem depth_speak (i : ι) (send : X i → Bool) (p₀ p₁ : NIHProtocol X Z) :
-    (speak i send p₀ p₁).depth = max p₀.depth p₁.depth + 1 := rfl
-
-end General
-
-variable {K : ℕ} {X : Fin K → Type*} {Z : Type*}
-
-/-- Player `i` broadcasts `b` bits computed from their private input `x i`. -/
-def sendBits (i : Fin K) : (b : ℕ) → (X i → Cslib.BitString b) →
-    (Cslib.BitString b → NIHProtocol X Z) → NIHProtocol X Z
-  | 0, _, cont => cont (fun j => j.elim0)
-  | b + 1, enc, cont =>
-      speak i (fun xi => enc xi 0)
-        (sendBits i b (fun xi j => enc xi j.succ) fun w =>
-          cont (Fin.cons false w))
-        (sendBits i b (fun xi j => enc xi j.succ) fun w =>
-          cont (Fin.cons true w))
-
-theorem run_sendBits (i : Fin K) (b : ℕ) (enc : X i → Cslib.BitString b)
+@[simp] theorem run_sendBits (i : ι) (b : ℕ) (enc : X i → Cslib.BitString b)
     (cont : Cslib.BitString b → NIHProtocol X Z) (x : ∀ j, X j) :
-    (sendBits i b enc cont).run x = (cont (enc (x i))).run x := by
-  induction b with
-  | zero =>
-    simp only [sendBits]
-    congr 2
-    funext j
-    exact j.elim0
-  | succ b ih =>
-    simp only [sendBits, run_speak]
-    cases h : enc (x i) 0
-    · simp only [Bool.cond_false, ih]
-      congr 2
-      funext j
-      refine Fin.cases ?_ (fun k => rfl) j
-      exact h.symm
-    · simp only [Bool.cond_true, ih]
-      congr 2
-      funext j
-      refine Fin.cases ?_ (fun k => rfl) j
-      exact h.symm
+    NIHProtocol.run (ViewProtocol.sendBits i b enc cont) x = (cont (enc (x i))).run x :=
+  ViewProtocol.run_sendBits view i b enc cont x
 
-theorem depth_sendBits_le (i : Fin K) (b : ℕ) (enc : X i → Cslib.BitString b)
-    (cont : Cslib.BitString b → NIHProtocol X Z) {d : ℕ}
-    (hcont : ∀ w, (cont w).depth ≤ d) :
-    (sendBits i b enc cont).depth ≤ b + d := by
-  induction b with
-  | zero => simpa [sendBits] using hcont _
-  | succ b ih =>
-    simp only [sendBits, depth_speak]
-    have h0 := ih (fun xi j => enc xi j.succ) (fun w => cont (Fin.cons false w))
-      (fun w => hcont _)
-    have h1 := ih (fun xi j => enc xi j.succ) (fun w => cont (Fin.cons true w))
-      (fun w => hcont _)
-    omega
+@[simp] theorem run_bind (p : NIHProtocol X Z) (cont : Z → NIHProtocol X Z') (x : ∀ j, X j) :
+    NIHProtocol.run (p.bind cont) x = (cont (p.run x)).run x :=
+  ViewProtocol.run_bind view p cont x
 
-/-- Leaf rectangles and output bits of a deterministic `NIHProtocol` starting from rectangle `R`. -/
-def leaves [∀ i, Fintype (X i)] [∀ i, DecidableEq (X i)] :
-    NIHProtocol X Bool → (∀ i, Finset (X i)) → List ((∀ i, Finset (X i)) × Bool)
-  | .output b, R => [(R, b)]
-  | .speak i send p₀ p₁, R =>
-      let R₀ := Function.update R i ((R i).filter fun x => send x = false)
-      let R₁ := Function.update R i ((R i).filter fun x => send x = true)
-      p₀.leaves R₀ ++ p₁.leaves R₁
+@[simp] theorem run_runAll {m : ℕ} (ps : Fin m → NIHProtocol X Z) (combine : (Fin m → Z) → Z')
+    (x : ∀ j, X j) :
+    NIHProtocol.run (ViewProtocol.runAll ps combine) x = combine fun t => (ps t).run x :=
+  ViewProtocol.run_runAll view ps combine x
 
-theorem leaves_spec [∀ i, Fintype (X i)] [∀ i, DecidableEq (X i)]
-    (prot : NIHProtocol X Bool) (R : ∀ i, Finset (X i)) :
-    (∀ x : ∀ i, X i, (∀ i, x i ∈ R i) →
-      ∃ p ∈ prot.leaves R, (∀ i, x i ∈ p.1 i)) ∧
-    (∀ p ∈ prot.leaves R, ∀ i, p.1 i ⊆ R i) ∧
-    ((prot.leaves R).Pairwise fun p q => Disjoint (Fintype.piFinset p.1) (Fintype.piFinset q.1)) ∧
-    (∀ p ∈ prot.leaves R, ∀ x : ∀ i, X i, (∀ i, x i ∈ p.1 i) → prot.run x = p.2) := by
-  induction prot generalizing R with
-  | output b =>
-    refine ⟨fun x hx => ⟨(R, b), List.mem_cons_self .., hx⟩,
-      fun p hp => by rcases List.mem_singleton.mp hp with rfl; exact fun _ => Subset.rfl,
-      by simp [NIHProtocol.leaves],
-      fun p hp x _ => by rcases List.mem_singleton.mp hp with rfl; rfl⟩
-  | speak i send p₀ p₁ ih₀ ih₁ =>
-    set R₀ := Function.update R i ((R i).filter fun x => send x = false)
-    set R₁ := Function.update R i ((R i).filter fun x => send x = true)
-    rcases ih₀ R₀ with ⟨hcov₀, hsub₀, hdisj₀, hrun₀⟩
-    rcases ih₁ R₁ with ⟨hcov₁, hsub₁, hdisj₁, hrun₁⟩
-    have hR₀_sub (j : Fin K) : R₀ j ⊆ R j := by
-      by_cases hji : j = i
-      · subst hji; simp [R₀, filter_subset]
-      · simp [R₀, hji]
-    have hR₁_sub (j : Fin K) : R₁ j ⊆ R j := by
-      by_cases hji : j = i
-      · subst hji; simp [R₁, filter_subset]
-      · simp [R₁, hji]
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · intro x hx
-      cases hs : send (x i)
-      · have hx₀ : ∀ j, x j ∈ R₀ j := fun j => by
-          by_cases hji : j = i
-          · subst hji; simp [R₀, hx j, hs]
-          · simp [R₀, hji, hx j]
-        obtain ⟨p, hp, hxp⟩ := hcov₀ x hx₀
-        exact ⟨p, List.mem_append_left _ hp, hxp⟩
-      · have hx₁ : ∀ j, x j ∈ R₁ j := fun j => by
-          by_cases hji : j = i
-          · subst hji; simp [R₁, hx j, hs]
-          · simp [R₁, hji, hx j]
-        obtain ⟨p, hp, hxp⟩ := hcov₁ x hx₁
-        exact ⟨p, List.mem_append_right _ hp, hxp⟩
-    · intro p hp j
-      rcases List.mem_append.mp hp with hp₀ | hp₁
-      · exact (hsub₀ p hp₀ j).trans (hR₀_sub j)
-      · exact (hsub₁ p hp₁ j).trans (hR₁_sub j)
-    · rw [NIHProtocol.leaves, List.pairwise_append]
-      refine ⟨hdisj₀, hdisj₁, fun p hp₀ q hp₁ => ?_⟩
-      rw [Finset.disjoint_left]
-      intro x hxp hxq
-      have h1 : x i ∈ R i ∧ send (x i) = false := by
-        simpa [R₀] using hsub₀ p hp₀ i (Fintype.mem_piFinset.mp hxp i)
-      have h2 : x i ∈ R i ∧ send (x i) = true := by
-        simpa [R₁] using hsub₁ q hp₁ i (Fintype.mem_piFinset.mp hxq i)
-      have hc := h1.2; rw [hc] at h2; cases h2.2
-    · intro p hp x hxp
-      rcases List.mem_append.mp hp with hp₀ | hp₁
-      · have h1 : x i ∈ R i ∧ send (x i) = false := by
-          simpa [R₀] using hsub₀ p hp₀ i (hxp i)
-        rw [NIHProtocol.run_speak, h1.2]
-        exact hrun₀ p hp₀ x hxp
-      · have h2 : x i ∈ R i ∧ send (x i) = true := by
-          simpa [R₁] using hsub₁ p hp₁ i (hxp i)
-        rw [NIHProtocol.run_speak, h2.2]
-        exact hrun₁ p hp₁ x hxp
+@[simp] theorem leaf_output (z : Z) (x : ∀ j, X j) :
+    NIHProtocol.leaf (ViewProtocol.output z) x = ⟨0, Nat.one_pos⟩ :=
+  rfl
+
+@[simp] theorem leaf_speak (j : ι) (send : X j → Bool) (p₀ p₁ : NIHProtocol X Z)
+    (x : ∀ i, X i) :
+    NIHProtocol.leaf (ViewProtocol.speak j send p₀ p₁) x =
+      cond (send (x j)) (Fin.natAdd p₀.leafCount (p₁.leaf x))
+        (Fin.castAdd p₁.leafCount (p₀.leaf x)) :=
+  rfl
+
+/-- An input reaches leaf `ℓ` if and only if every player's component lies in `p.leafSide ℓ`. -/
+theorem leaf_eq_iff [DecidableEq ι] {p : NIHProtocol X Z} {x : ∀ j, X j} {ℓ : Fin p.leafCount} :
+    p.leaf x = ℓ ↔ ∀ j, x j ∈ p.leafSide ℓ j :=
+  ViewProtocol.leaf_eq_iff view
+
+/-- The output of `p` on `x` is the label of the leaf `p.leaf x`. -/
+theorem run_eq_leafOutput_leaf (p : NIHProtocol X Z) (x : ∀ j, X j) :
+    p.run x = p.leafOutput (p.leaf x) :=
+  ViewProtocol.run_eq_leafOutput_leaf view p x
+
+/-- Every leaf rectangle is monochromatic under `p.run`. -/
+theorem run_eq_leafOutput [DecidableEq ι] {p : NIHProtocol X Z} {x : ∀ j, X j}
+    {ℓ : Fin p.leafCount} (hx : ∀ j, x j ∈ p.leafSide ℓ j) :
+    p.run x = p.leafOutput ℓ :=
+  ViewProtocol.run_eq_leafOutput view hx
+
+/-- A deterministic NIH protocol solves relation `R` on promise set `A`. -/
+@[expose] def Solves (p : NIHProtocol X Z) (R : (∀ j, X j) → Z → Prop)
+    (A : Set (∀ j, X j)) : Prop :=
+  ViewProtocol.Solves view p R A
+
+/-- Deterministic NIH communication complexity of relation `R` on promise set `A`. -/
+@[expose] noncomputable def ecomplexity (R : (∀ j, X j) → Z → Prop)
+    (A : Set (∀ j, X j)) : ℕ∞ :=
+  ViewProtocol.ecomplexity view R A
+
+/-- Lower bounds on NIH deterministic communication complexity reduce to bounding the depth
+of every solving protocol. -/
+theorem le_ecomplexity_iff {R : (∀ j, X j) → Z → Prop} {A : Set (∀ j, X j)} {d : ℕ∞} :
+    d ≤ ecomplexity R A ↔ ∀ p : NIHProtocol X Z, p.Solves R A → d ≤ p.depth :=
+  ViewProtocol.le_ecomplexity_iff
+
+/-- Deterministic NIH protocols as a `Cslib.RandomizedCost` model. -/
+@[expose] def randomizedCost (X : ι → Type v) (Z : Type w) :
+    RandomizedCost (NIHProtocol X Z) (∀ j, X j) Z :=
+  ViewProtocol.randomizedCost view Z
+
+/-- Distributional error of a deterministic NIH protocol on input distribution `ν`. -/
+@[expose] noncomputable def distributionalError (p : NIHProtocol X Z) (ν : PMF (∀ j, X j))
+    (R : (∀ j, X j) → Z → Prop) : ℝ :=
+  ViewProtocol.distributionalError view p ν R
+
+/-- Distributional NIH communication complexity under input distribution `ν`. -/
+@[expose] noncomputable def distributionalComplexity (ε : ℝ) (R : (∀ j, X j) → Z → Prop)
+    (ν : PMF (∀ j, X j)) : ℕ∞ :=
+  ViewProtocol.distributionalComplexity view ε R ν
+
+theorem le_distributionalComplexity_iff {ε : ℝ} {R : (∀ j, X j) → Z → Prop}
+    {ν : PMF (∀ j, X j)} {d : ℕ∞} :
+    d ≤ distributionalComplexity ε R ν ↔
+      ∀ p : NIHProtocol X Z, p.distributionalError ν R ≤ ε → d ≤ p.depth :=
+  ViewProtocol.le_distributionalComplexity_iff
 
 end NIHProtocol
 
-/-- A public-coin randomized `K`-player NIH protocol: a probability distribution over deterministic
-protocols. -/
-abbrev RandNIHProtocol {K : ℕ} (X : Fin K → Type*) (Z : Type*) : Type _ :=
-  PMF (NIHProtocol X Z)
+/-- A public-coin randomized NIH protocol is a distribution over deterministic NIH protocols. -/
+abbrev NIHPublicCoin {ι : Type u} (X : ι → Type v) (Z : Type w) : Type (max u v w) :=
+  ViewProtocol.PublicCoin X Z
 
-/-- Every deterministic protocol in the support of `μ` has communication depth at most `c`. -/
-def RandNIHProtocol.CostLE {K : ℕ} {X : Fin K → Type*} {Z : Type*}
-    (μ : RandNIHProtocol X Z) (c : ℕ) : Prop :=
-  ∀ prot ∈ μ.support, prot.depth ≤ c
+namespace NIHPublicCoin
 
-theorem RandNIHProtocol.costLE_iff {K : ℕ} {X : Fin K → Type*} {Z : Type*}
-    {μ : RandNIHProtocol X Z} {c : ℕ} :
-    μ.CostLE c ↔ ∀ prot ∈ μ.support, prot.depth ≤ c :=
-  Iff.rfl
+variable {ι : Type u} {X : ι → Type v} {Z : Type w}
+
+/-- Per-input error probability of a public-coin NIH protocol. -/
+@[expose] noncomputable def errorProb (μ : NIHPublicCoin X Z) (R : (∀ j, X j) → Z → Prop)
+    (x : ∀ j, X j) : ℝ :=
+  ViewProtocol.PublicCoin.errorProb view μ R x
+
+/-- A public-coin NIH protocol solves `R` on promise set `A` with error at most `ε`. -/
+@[expose] def Solves (μ : NIHPublicCoin X Z) (ε : ℝ) (R : (∀ j, X j) → Z → Prop)
+    (A : Set (∀ j, X j)) : Prop :=
+  ViewProtocol.PublicCoin.Solves view μ ε R A
+
+/-- Public-coin randomized NIH communication complexity of `R` on promise set `A` with error `ε`. -/
+@[expose] noncomputable def ecomplexity (ε : ℝ) (R : (∀ j, X j) → Z → Prop)
+    (A : Set (∀ j, X j)) : ℕ∞ :=
+  ViewProtocol.PublicCoin.ecomplexity view ε R A
+
+/-- Yao's averaging principle for public-coin NIH protocols: distributional complexity under any
+distribution supported on `A` lower-bounds public-coin communication complexity on `A`. -/
+theorem distributionalComplexity_le_ecomplexity {ε : ℝ} {R : (∀ j, X j) → Z → Prop}
+    {A : Set (∀ j, X j)} {ν : PMF (∀ j, X j)} (hν : ∀ x ∈ ν.support, x ∈ A) :
+    NIHProtocol.distributionalComplexity ε R ν ≤ ecomplexity ε R A :=
+  ViewProtocol.PublicCoin.distributionalComplexity_le_ecomplexity hν
+
+/-- Majority error amplification for Boolean public-coin NIH protocols: reducing error `ε ≤ 1 / 2`
+to `(4 * ε * (1 - ε)) ^ r` multiplies complexity by at most `2 * r`. -/
+theorem ecomplexity_le_two_mul_mul {ε : ℝ} {f : (∀ j, X j) → Bool} {A : Set (∀ j, X j)}
+    (hε : ε ≤ 1 / 2) (r : ℕ) :
+    ecomplexity ((4 * ε * (1 - ε)) ^ r) (fun x b => f x = b) A ≤
+      2 * r * ecomplexity ε (fun x b => f x = b) A :=
+  ViewProtocol.PublicCoin.ecomplexity_le_two_mul_mul hε r
+
+/-- Error monotonicity: larger error budget cannot increase public-coin NIH complexity. -/
+theorem ecomplexity_anti {ε ε' : ℝ} {R : (∀ j, X j) → Z → Prop} {A : Set (∀ j, X j)}
+    (hε : ε ≤ ε') :
+    ecomplexity ε' R A ≤ ecomplexity ε R A :=
+  ViewProtocol.PublicCoin.ecomplexity_anti hε
+
+/-- Any deterministic NIH protocol solving `R` on `A` gives an upper bound on `ecomplexity ε` for
+any `0 ≤ ε`. -/
+theorem ecomplexity_le_depth_of_solves {p : NIHProtocol X Z} {ε : ℝ}
+    {R : (∀ j, X j) → Z → Prop} {A : Set (∀ j, X j)} (hp : p.Solves R A) (hε : 0 ≤ ε) :
+    ecomplexity ε R A ≤ p.depth :=
+  (ViewProtocol.PublicCoin.ecomplexity_le_protocol hε).trans (ViewProtocol.ecomplexity_le_depth hp)
+
+end NIHPublicCoin
+
+/-! ### Distinguishing advantage and rectangle discrepancy method -/
 
 /-- Distributional distinguishing advantage of a deterministic NIH protocol. -/
-noncomputable def detAdv {K : ℕ} {X : Fin K → Type*} (D₁ D₀ : PMF (∀ i, X i))
+@[expose] noncomputable def detAdv {ι : Type u} {X : ι → Type v} (D₁ D₀ : PMF (∀ i, X i))
     (prot : NIHProtocol X Bool) : ℝ :=
-  |(D₁.toOuterMeasure {y | prot.run y = true}).toReal -
-    (D₀.toOuterMeasure {y | prot.run y = true}).toReal|
+  ViewProtocol.detAdv view D₁ D₀ prot
 
 /-- Distributional distinguishing advantage of a public-coin randomized NIH protocol. -/
-noncomputable def randAdv {K : ℕ} {X : Fin K → Type*} (D₁ D₀ : PMF (∀ i, X i))
-    (μ : RandNIHProtocol X Bool) : ℝ :=
-  |((μ.bind fun prot => D₁.map prot.run).toOuterMeasure {true}).toReal -
-    ((μ.bind fun prot => D₀.map prot.run).toOuterMeasure {true}).toReal|
+@[expose] noncomputable def randAdv {ι : Type u} {X : ι → Type v} (D₁ D₀ : PMF (∀ i, X i))
+    (μ : NIHPublicCoin X Bool) : ℝ :=
+  ViewProtocol.randAdv view D₁ D₀ μ
 
-/-- Discrepancy inequality on any finite disjoint partition `L` on which `f` is constant. -/
-theorem discrepancy_of_partition {α : Type*}
-    (D₁ D₀ : PMF α) (f : α → Bool) (L : List (Finset α × Bool))
-    (hcov : ∀ x : α, ∃ p ∈ L, x ∈ p.1)
-    (hdisj : L.Pairwise fun p q => Disjoint p.1 q.1)
-    (hconst : ∀ p ∈ L, ∀ x ∈ p.1, f x = p.2) :
-    |(D₁.toOuterMeasure {x | f x = true}).toReal -
-      (D₀.toOuterMeasure {x | f x = true}).toReal| ≤
-      (1 / 2 : ℝ) * (L.map fun p =>
-        |(D₁.toOuterMeasure (p.1 : Set α)).toReal -
-          (D₀.toOuterMeasure (p.1 : Set α)).toReal|).sum := by
-  classical
-  have hmeas_sum (D : PMF α) (L' : List (Finset α × Bool))
-      (hd : L'.Pairwise fun p q => Disjoint p.1 q.1) :
-      (D.toOuterMeasure ((L'.foldr (fun p acc => p.1 ∪ acc) ∅ : Finset α) : Set α)).toReal =
-        (L'.map fun p => (D.toOuterMeasure (p.1 : Set α)).toReal).sum := by
-    induction L' with
-    | nil => simp
-    | cons a t ih =>
-      rw [List.pairwise_cons] at hd
-      have hdisj_a : Disjoint a.1 (t.foldr (fun p acc => p.1 ∪ acc) ∅) := by
-        rw [Finset.disjoint_left]
-        intro x hxa hxt
-        have hmem_fold : ∀ (M : List (Finset α × Bool)),
-            x ∈ M.foldr (fun p acc => p.1 ∪ acc) ∅ → ∃ p ∈ M, x ∈ p.1 := by
-          intro M
-          induction M with
-          | nil => intro h; simp at h
-          | cons b s ihs =>
-            intro h
-            rcases mem_union.mp h with hb | hs
-            · exact ⟨b, List.mem_cons_self .., hb⟩
-            · obtain ⟨p, hp, hxp⟩ := ihs hs
-              exact ⟨p, List.mem_cons_of_mem _ hp, hxp⟩
-        obtain ⟨p, hp, hxp⟩ := hmem_fold t hxt
-        exact Finset.disjoint_left.mp (hd.1 p hp) hxa hxp
-      simp only [List.foldr_cons, List.map_cons, List.sum_cons]
-      have hadd : D.toOuterMeasure ((a.1 ∪ t.foldr (fun p acc => p.1 ∪ acc) ∅ : Finset α) : Set α) =
-          D.toOuterMeasure (a.1 : Set α) +
-            D.toOuterMeasure ((t.foldr (fun p acc => p.1 ∪ acc) ∅ : Finset α) : Set α) := by
-        rw [PMF.toOuterMeasure_apply_finset, PMF.toOuterMeasure_apply_finset,
-          PMF.toOuterMeasure_apply_finset, Finset.sum_union hdisj_a]
-      rw [hadd, ENNReal.toReal_add (Cslib.Probability.PMF.toOuterMeasure_ne_top D _)
-        (Cslib.Probability.PMF.toOuterMeasure_ne_top D _), ih hd.2]
-  have hmem_fold_iff (M : List (Finset α × Bool)) (x : α) :
-      x ∈ M.foldr (fun p acc => p.1 ∪ acc) ∅ ↔ ∃ p ∈ M, x ∈ p.1 := by
-    induction M with
-    | nil => simp
-    | cons a t ih =>
-      simp only [List.foldr_cons, mem_union, ih, List.mem_cons, exists_eq_or_imp]
-  have huniv : ((L.foldr (fun p acc => p.1 ∪ acc) ∅ : Finset α) : Set α) = Set.univ := by
-    ext x; simp [hmem_fold_iff, hcov x]
-  have hsum_all (D : PMF α) : (L.map fun p => (D.toOuterMeasure (p.1 : Set α)).toReal).sum = 1 := by
-    have huniv_one : D.toOuterMeasure Set.univ = 1 := by
-      rw [PMF.toOuterMeasure_apply_eq_one_iff]; exact Set.subset_univ _
-    rw [← hmeas_sum D L hdisj, huniv, huniv_one, ENNReal.toReal_one]
-  set Lt := L.filter fun p => p.2 = true
-  set Lf := L.filter fun p => p.2 = false
-  have htrue_set : {x : α | f x = true} =
-      ((Lt.foldr (fun p acc => p.1 ∪ acc) ∅ : Finset α) : Set α) := by
-    ext x
-    simp only [Set.mem_ofPred_eq, Finset.mem_coe, hmem_fold_iff, Lt, List.mem_filter,
-      decide_eq_true_eq]
-    constructor
-    · intro hfx
-      obtain ⟨p, hpL, hxp⟩ := hcov x
-      exact ⟨p, ⟨hpL, (hconst p hpL x hxp).symm.trans hfx⟩, hxp⟩
-    · rintro ⟨p, ⟨hpL, hp2⟩, hxp⟩
-      exact (hconst p hpL x hxp).trans hp2
-  have hsplit_sum (g : Finset α × Bool → ℝ) (M : List (Finset α × Bool)) :
-      (M.map g).sum = ((M.filter fun p => p.2 = true).map g).sum +
-        ((M.filter fun p => p.2 = false).map g).sum := by
-    induction M with
-    | nil => simp
-    | cons a t ih => cases ha : a.2 <;> simp [ha, ih] <;> ring
-  let Δ (p : Finset α × Bool) : ℝ :=
-    (D₁.toOuterMeasure (p.1 : Set α)).toReal - (D₀.toOuterMeasure (p.1 : Set α)).toReal
-  have hsum_sub (M : List (Finset α × Bool)) :
-      (M.map Δ).sum =
-        (M.map fun p => (D₁.toOuterMeasure (p.1 : Set α)).toReal).sum -
-          (M.map fun p => (D₀.toOuterMeasure (p.1 : Set α)).toReal).sum := by
-    induction M with
-    | nil => simp
-    | cons a t ih => simp only [List.map_cons, List.sum_cons, Δ, ih]; ring
-  have habs_sum_le (M : List (Finset α × Bool)) :
-      |(M.map Δ).sum| ≤ (M.map fun p => |Δ p|).sum := by
-    induction M with
-    | nil => simp
-    | cons a t ih =>
-      simp only [List.map_cons, List.sum_cons]
-      exact (abs_add_le _ _).trans (add_le_add le_rfl ih)
-  have htot0 : (L.map Δ).sum = 0 := by rw [hsum_sub, hsum_all D₁, hsum_all D₀, sub_self]
-  have hS_eq : (Lt.map Δ).sum = -((Lf.map Δ).sum) := by linarith [hsplit_sum Δ L]
-  have hLHS : (D₁.toOuterMeasure {x | f x = true}).toReal -
-      (D₀.toOuterMeasure {x | f x = true}).toReal = (Lt.map Δ).sum := by
-    rw [htrue_set, hmeas_sum D₁ Lt (hdisj.filter _), hmeas_sum D₀ Lt (hdisj.filter _), hsum_sub]
-  rw [hLHS]
-  have h1 := habs_sum_le Lt
-  have h2 := habs_sum_le Lf
-  have h3 := hsplit_sum (fun p => |Δ p|) L
-  have hneg : |(Lt.map Δ).sum| = |(Lf.map Δ).sum| := by rw [hS_eq, abs_neg]
-  linarith
-
-/-- Rectangle discrepancy bound for any deterministic `K`-player NIH protocol. -/
-theorem discrepancy_method {K : ℕ} {X : Fin K → Type*}
-    [∀ i, Fintype (X i)] [∀ i, DecidableEq (X i)]
+/-- **Rectangle discrepancy bound** for any deterministic NIH protocol: its distinguishing
+advantage between `D₁` and `D₀` is at most half the total `L¹` discrepancy across its leaf
+rectangles. -/
+theorem discrepancy_method {ι : Type u} [DecidableEq ι] {X : ι → Type v}
     (D₁ D₀ : PMF (∀ i, X i)) (prot : NIHProtocol X Bool) :
     detAdv D₁ D₀ prot ≤
-      (1 / 2 : ℝ) * ((prot.leaves fun _ => univ).map fun p =>
-        |(D₁.toOuterMeasure (Fintype.piFinset p.1 : Set (∀ i, X i))).toReal -
-          (D₀.toOuterMeasure (Fintype.piFinset p.1 : Set (∀ i, X i))).toReal|).sum := by
-  classical
-  rcases prot.leaves_spec (fun _ => univ) with ⟨hcov, _, hdisj, hrun⟩
-  let L := (prot.leaves fun _ => univ).map fun p => (Fintype.piFinset p.1, p.2)
-  have h := discrepancy_of_partition D₁ D₀ prot.run L
-    (fun x => by
-      obtain ⟨p, hp, hxp⟩ := hcov x (fun _ => mem_univ _)
-      exact ⟨(Fintype.piFinset p.1, p.2), List.mem_map.mpr ⟨p, hp, rfl⟩,
-        Fintype.mem_piFinset.mpr hxp⟩)
-    (by rw [List.pairwise_map]; exact hdisj)
-    (fun q hq x hxq => by
-      rcases List.mem_map.mp hq with ⟨p, hp, rfl⟩
-      exact hrun p hp x (Fintype.mem_piFinset.mp hxq))
-  simpa only [detAdv, L, List.map_map, Function.comp_def] using h
+      (1 / 2 : ℝ) * ∑ ℓ : Fin prot.leafCount,
+        |(D₁.toOuterMeasure {x | ∀ i, x i ∈ prot.leafSide ℓ i}).toReal -
+          (D₀.toOuterMeasure {x | ∀ i, x i ∈ prot.leafSide ℓ i}).toReal| := by
+  have h := ViewProtocol.discrepancy_method view D₁ D₀ prot
+  have hset (ℓ : Fin prot.leafCount) :
+      {x | ViewProtocol.leaf view prot x = ℓ} = {x | ∀ i, x i ∈ prot.leafSide ℓ i} :=
+    Set.ext fun _ => ViewProtocol.leaf_eq_iff view
+  simpa only [detAdv, hset] using h
 
-/-- Yao averaging: every public-coin NIH protocol of cost at most `c` admits a deterministic
-protocol of depth at most `c` with at least as large distributional advantage. -/
-theorem exists_det_protocol_adv_ge {K : ℕ} {X : Fin K → Type*}
-    (D₁ D₀ : PMF (∀ i, X i)) (μ : RandNIHProtocol X Bool) {c : ℕ} (hcost : μ.CostLE c) :
-    ∃ prot : NIHProtocol X Bool, prot.depth ≤ c ∧ randAdv D₁ D₀ μ ≤ detAdv D₁ D₀ prot := by
-  have hprob_eq (D : PMF (∀ i, X i)) :
-      ((μ.bind fun prot => D.map prot.run).toOuterMeasure {true}).toReal =
-        ∑' prot : NIHProtocol X Bool,
-          (μ prot).toReal * (D.toOuterMeasure {y | prot.run y = true}).toReal := by
-    rw [PMF.toOuterMeasure_bind_apply]
-    have hfin (prot : NIHProtocol X Bool) :
-        μ prot * (D.map prot.run).toOuterMeasure {true} ≠ ⊤ :=
-      ENNReal.mul_ne_top (PMF.apply_ne_top μ prot)
-        (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-    rw [ENNReal.tsum_toReal_eq hfin]
-    congr 1; funext prot
-    rw [ENNReal.toReal_mul, PMF.toOuterMeasure_map_apply]
-    rfl
-  have hμ_sum : Summable (fun prot : NIHProtocol X Bool => (μ prot).toReal) :=
-    ENNReal.summable_toReal (by rw [μ.tsum_coe]; exact ENNReal.one_ne_top : (∑' p, μ p) ≠ ⊤)
-  have hμ_tsum : ∑' prot : NIHProtocol X Bool, (μ prot).toReal = 1 := by
-    rw [← ENNReal.tsum_toReal_eq (fun p => PMF.apply_ne_top μ p), μ.tsum_coe, ENNReal.toReal_one]
-  have hD_le1 (D : PMF (∀ i, X i)) (prot : NIHProtocol X Bool) :
-      (D.toOuterMeasure {y | prot.run y = true}).toReal ≤ 1 := by
-    have h1 : D.toOuterMeasure {y | prot.run y = true} ≤ 1 :=
-      Cslib.Probability.PMF.toOuterMeasure_le_one D _
-    exact ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using h1)
-  have hsum1 : Summable fun prot =>
-      (μ prot).toReal * (D₁.toOuterMeasure {y | prot.run y = true}).toReal :=
-    Summable.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun p => mul_le_of_le_one_right ENNReal.toReal_nonneg (hD_le1 D₁ p)) hμ_sum
-  have hsum0 : Summable fun prot =>
-      (μ prot).toReal * (D₀.toOuterMeasure {y | prot.run y = true}).toReal :=
-    Summable.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun p => mul_le_of_le_one_right ENNReal.toReal_nonneg (hD_le1 D₀ p)) hμ_sum
-  have hsum_adv : Summable fun prot => (μ prot).toReal * detAdv D₁ D₀ prot := by
-    refine Summable.of_nonneg_of_le
-      (fun p => mul_nonneg ENNReal.toReal_nonneg (by rw [detAdv]; exact abs_nonneg _))
-      (fun p => ?_) (hμ_sum.mul_left 2)
-    have hbd : detAdv D₁ D₀ p ≤ 2 := by
-      rw [detAdv]
-      exact (abs_sub _ _).trans (by
-        rw [abs_of_nonneg ENNReal.toReal_nonneg, abs_of_nonneg ENNReal.toReal_nonneg]
-        linarith [hD_le1 D₁ p, hD_le1 D₀ p])
-    calc (μ p).toReal * detAdv D₁ D₀ p ≤ (μ p).toReal * 2 :=
-          mul_le_mul_of_nonneg_left hbd ENNReal.toReal_nonneg
-      _ = 2 * (μ p).toReal := mul_comm _ _
-  have hrand_le_tsum : randAdv D₁ D₀ μ ≤
-      ∑' prot : NIHProtocol X Bool, (μ prot).toReal * detAdv D₁ D₀ prot := by
-    rw [randAdv, hprob_eq D₁, hprob_eq D₀, ← hsum1.tsum_sub hsum0]
-    have heq : (fun prot =>
-          (μ prot).toReal * (D₁.toOuterMeasure {y | prot.run y = true}).toReal -
-            (μ prot).toReal * (D₀.toOuterMeasure {y | prot.run y = true}).toReal) =
-        fun prot => (μ prot).toReal *
-          ((D₁.toOuterMeasure {y | prot.run y = true}).toReal -
-            (D₀.toOuterMeasure {y | prot.run y = true}).toReal) := by
-      funext prot; ring
-    rw [heq]
-    have habs_eq : (fun prot => |(μ prot).toReal *
-          ((D₁.toOuterMeasure {y | prot.run y = true}).toReal -
-            (D₀.toOuterMeasure {y | prot.run y = true}).toReal)|) =
-        fun prot => (μ prot).toReal * detAdv D₁ D₀ prot := by
-      funext prot; rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, detAdv]
-    have hle := norm_tsum_le_tsum_norm (f := fun prot => (μ prot).toReal *
-      ((D₁.toOuterMeasure {y | prot.run y = true}).toReal -
-        (D₀.toOuterMeasure {y | prot.run y = true}).toReal))
-      (by simpa only [Real.norm_eq_abs, habs_eq] using hsum_adv)
-    simpa only [Real.norm_eq_abs, habs_eq] using hle
-  by_contra hnone
-  push Not at hnone
-  have hlt_supp : ∀ prot ∈ μ.support, detAdv D₁ D₀ prot < randAdv D₁ D₀ μ := fun prot hp =>
-    hnone prot (RandNIHProtocol.costLE_iff.mp hcost prot hp)
-  obtain ⟨prot₀, hprot₀⟩ := μ.support_nonempty
-  have hμ₀_pos : 0 < (μ prot₀).toReal :=
-    ENNReal.toReal_pos ((PMF.mem_support_iff μ prot₀).mp hprot₀) (PMF.apply_ne_top μ prot₀)
-  have hstrict : (∑' prot, (μ prot).toReal * detAdv D₁ D₀ prot) <
-      ∑' prot, (μ prot).toReal * randAdv D₁ D₀ μ := by
-    refine hsum_adv.tsum_lt_tsum (i := prot₀) (fun prot => ?_) ?_ (hμ_sum.mul_right _)
-    · by_cases hp : prot ∈ μ.support
-      · exact mul_le_mul_of_nonneg_left (hlt_supp prot hp).le ENNReal.toReal_nonneg
-      · have h0 : μ prot = 0 := by simpa [PMF.mem_support_iff] using hp
-        simp [h0]
-    · exact mul_lt_mul_of_pos_left (hlt_supp prot₀ hprot₀) hμ₀_pos
-  rw [tsum_mul_right, hμ_tsum, one_mul] at hstrict
-  linarith
+/-- **Yao averaging** for public-coin NIH protocols: every public-coin NIH protocol of support
+depth at most `c` admits a deterministic protocol of depth at most `c` with at least as large
+distributional advantage. -/
+theorem exists_det_protocol_adv_ge {ι : Type u} {X : ι → Type v}
+    (D₁ D₀ : PMF (∀ i, X i)) (μ : NIHPublicCoin X Bool) {c : ℕ} (hcost : μ.depth ≤ c) :
+    ∃ prot : NIHProtocol X Bool, prot.depth ≤ c ∧ randAdv D₁ D₀ μ ≤ detAdv D₁ D₀ prot :=
+  ViewProtocol.exists_det_protocol_adv_ge view D₁ D₀ μ hcost
 
 /-! ### Multi-Player Multi-Pass Streaming Simulation -/
 
@@ -477,12 +277,12 @@ private noncomputable def simTurns {σ α β : Type*} {K : ℕ} {X : Fin K → T
     ℕ → ℕ → σ → NIHProtocol X Bool
   | 0, t, q =>
       let i : Fin K := ⟨t % K, Nat.mod_lt t hK⟩
-      NIHProtocol.speak i
+      .speak i
         (fun xi => dec (A.output (A.endPass (A.stateFrom q (part i xi)))))
-        (NIHProtocol.output false) (NIHProtocol.output true)
+        (.output false) (.output true)
   | rem + 1, t, q =>
       let i : Fin K := ⟨t % K, Nat.mod_lt t hK⟩
-      NIHProtocol.sendBits i b
+      ViewProtocol.sendBits i b
         (fun xi =>
           let q' := A.stateFrom q (part i xi)
           enc (if t % K + 1 = K then A.endPass q' else q'))
@@ -505,7 +305,7 @@ private theorem depth_simTurns_le {σ α β : Type*} {K : ℕ} {X : Fin K → Ty
   | zero => simp [simTurns]
   | succ rem ih =>
     simp only [simTurns]
-    exact (NIHProtocol.depth_sendBits_le _ _ _ _ fun w => ih (t + 1) _).trans
+    exact (ViewProtocol.depth_sendBits_le fun w => ih (t + 1) _).trans
       (le_of_eq (by ring))
 
 /-- The `K`-player simulation of `p` passes of a `b`-bit streaming algorithm has depth at most

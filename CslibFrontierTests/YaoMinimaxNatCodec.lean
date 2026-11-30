@@ -77,14 +77,17 @@ private theorem depth_pos_of_distributionalError_le
   have hconst : ∃ z₀, ∀ x, p.run x = z₀ := by
     cases p with
     | output z₀ => exact ⟨z₀, fun _ => rfl⟩
-    | speak i f p₀ p₁ => simp [NOF.Protocol.depth] at hd0
+    | speak i f p₀ p₁ => simp at hd0
   obtain ⟨z₀, hz₀⟩ := hconst
   have herr : p.distributionalError
       ((PMF.uniformOfFintype Bool).map fun b : Bool => fun _ : Fin 3 => b)
       commonBitRel = 1 / 2 := by
-    rw [NOF.Protocol.distributionalError, Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply,
+    rw [NOF.Protocol.distributionalError, ViewProtocol.distributionalError,
+      RandomizedCost.distributionalError, ViewProtocol.randomizedCost,
+      Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply,
       Probability.PMF.toOuterMeasure_apply_toReal]
-    simp only [Fintype.sum_bool, Set.preimage_ofPred_eq, commonBitRel, hz₀, Set.mem_ofPred_eq,
+    simp only [Fintype.sum_bool, Set.preimage_ofPred_eq, commonBitRel,
+      show ∀ x, ViewProtocol.run NOF.view p x = z₀ from hz₀, Set.mem_ofPred_eq,
       PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
       ENNReal.toReal_ofNat]
     cases z₀ <;> norm_num
@@ -124,13 +127,13 @@ theorem nof_constPromise_yao :
 -- at most `4`.
 example (μ : NOF.PublicCoin (fun _ : Fin 3 => Bool) Bool)
     (hμ : μ.Solves (1 / 3) (fun x b => x 0 = b) constPromise) (hd : μ.depth ≤ (1 : ℕ)) :
-    (μ.amplify 2).Solves (64 / 81) (fun x b => x 0 = b) constPromise ∧
+    NOF.PublicCoin.Solves (μ.amplify 2) (64 / 81) (fun x b => x 0 = b) constPromise ∧
       (μ.amplify 2).depth ≤ (4 : ℕ) := by
   have hsol := hμ.amplify (by norm_num : (1 / 3 : ℝ) ≤ 1 / 2) 2
   have hnum : ((4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ 2 : ℝ) = 64 / 81 := by norm_num
   rw [hnum] at hsol
   refine ⟨hsol, ?_⟩
-  exact (NOF.PublicCoin.depth_amplify_le hd 2).trans (by decide)
+  exact (ViewProtocol.PublicCoin.depth_amplify_le hd 2).trans (by decide)
 
 /-! ### Model-generic `RandomizedCost`: `StdSimplex` Yao minimax and coin fixing -/
 

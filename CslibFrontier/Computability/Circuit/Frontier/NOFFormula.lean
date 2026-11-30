@@ -729,12 +729,12 @@ private noncomputable def toProtocol {n r : ℕ} (X : Fin (r + 1) → Finset (Fi
       NOF.Protocol (fun j : Fin (r + 1) => X j → Bool) Bool
   | _, load, root T, b =>
     let j₀ := minBag load
-    NOF.Protocol.speak j₀ (fun v => T.eval (reconstructFromView X z j₀ v) b)
-      (NOF.Protocol.output false) (NOF.Protocol.output true)
+    .speak j₀ (fun v => T.eval (reconstructFromView X z j₀ v) b)
+      (.output false) (.output true)
   | _, load, step K rest, b =>
     let j₀ := minBag load
     let load' := Function.update load j₀ (load j₀ + K.leafCount)
-    NOF.Protocol.speak j₀ (fun v => K.eval (reconstructFromView X z j₀ v) b)
+    .speak j₀ (fun v => K.eval (reconstructFromView X z j₀ v) b)
       (toProtocol X z load' rest (Fin.snoc b false))
       (toProtocol X z load' rest (Fin.snoc b true))
 
@@ -744,7 +744,7 @@ private theorem depth_toProtocol {n r m : ℕ} (X : Fin (r + 1) → Finset (Fin 
   induction S generalizing load with
   | root _ => simp [toProtocol, steps]
   | step K rest ih =>
-    simp only [toProtocol, NOF.Protocol.depth_speak, ih, max_self, steps]
+    simp only [toProtocol, ViewProtocol.depth_speak, ih, max_self, steps]
 
 private theorem run_toProtocol {n r m : ℕ} {X : Fin (r + 1) → Finset (Fin n)}
     (hdisj : Pairwise fun j₁ j₂ => Disjoint (X j₁) (X j₂)) (z : Fin n → Bool)

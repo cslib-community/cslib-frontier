@@ -184,12 +184,12 @@ bit `Grolmusz.chainBit`, and the output is the sum of these `k` bits. -/
 noncomputable def grolmusz (blk : Fin n → Fin B) :
     Protocol (fun _ : Fin (k + 1) => BitString n) Bool :=
   open Classical in
-  sendBits 0 (B * k)
+  ViewProtocol.sendBits 0 (B * k)
     (fun v j => missing (fun l => v ⟨l.succ, Fin.succ_ne_zero l⟩)
       (univ.filter (blk · = (finProdFinEquiv.symm j).1)) (finProdFinEquiv.symm j).2)
-    fun m => sendEach k Fin.succ
+    fun m => ViewProtocol.sendEach k Fin.succ
       (chainBit blk fun b l => m (finProdFinEquiv (b, l)))
-      fun bits => output (∑ t, bits t)
+      fun bits => .output (∑ t, bits t)
 
 end Cslib.Communication.NOF.Protocol
 
@@ -217,13 +217,13 @@ theorem run_grolmusz (blk : Fin n → Fin B) (hblk : ∀ b, #(univ.filter (blk �
 /-- Grolmusz's protocol writes `k B` bits for the patterns and `k` bits for the chain. -/
 theorem depth_grolmusz_le (blk : Fin n → Fin B) :
     (Protocol.grolmusz (k := k) blk).depth ≤ k * (B + 1) := by
-  have h := Protocol.depth_sendBits_le (i := (0 : Fin (k + 1))) (n := B * k) (d := k + 0)
+  have h := ViewProtocol.depth_sendBits_le (i := (0 : Fin (k + 1))) (n := B * k) (d := k + 0)
     (msg := fun v j => missing (fun l => v ⟨l.succ, Fin.succ_ne_zero l⟩)
       (univ.filter (blk · = (finProdFinEquiv.symm j).1)) (finProdFinEquiv.symm j).2)
-    (cont := fun m => Protocol.sendEach k Fin.succ
+    (cont := fun m => ViewProtocol.sendEach k Fin.succ
       (chainBit blk fun b l => m (finProdFinEquiv (b, l)))
-      fun bits => Protocol.output (∑ t, bits t))
-    fun m => Protocol.depth_sendEach_le fun bits => by simp
+      fun bits => ViewProtocol.output (∑ t, bits t))
+    fun m => ViewProtocol.depth_sendEach_le fun bits => by simp
   calc (Protocol.grolmusz (k := k) blk).depth ≤ B * k + (k + 0) := h
     _ = k * (B + 1) := by ring
 
