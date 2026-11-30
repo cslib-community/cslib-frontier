@@ -32,8 +32,8 @@ model, in this library's call-bounded static-corruption statistical UC framework
 ## Protocol Intuition
 
 To eliminate rewinding and obtain straight-line UC simulation for any Sigma protocol in the
-commitment-hybrid model (the classical commit-to-challenge folklore construction, e.g.,
-[CanettiFischlin2001] / [HazayLindell2010]):
+commitment-hybrid model (the classical commit-to-challenge construction; cf.
+[CanettiFischlin2001], [Canetti2020]):
 
 1. The verifier `1` samples the challenge `e ← sampleChallenge κ` and commits to `e` via
    `fcomVal 1 E`.
@@ -69,6 +69,11 @@ In the ideal world, `sigmaZKSim` emulates `fcomVal 1 E` internally:
   `Cslib.Crypto.Protocols.UC.realizes_sigmaZK_listRepetition`: `(κ + 1)`-fold parallel repetition
   over fixed `List` carrier types amplifying any single Sigma protocol with `2 ≤ Fintype.card E`
   into an asymptotic `Realizes` construction with negligible error.
+
+## References
+
+* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001].
+* [R. Canetti, *Universally Composable Security*][Canetti2020].
 -/
 
 open Cslib.Probability

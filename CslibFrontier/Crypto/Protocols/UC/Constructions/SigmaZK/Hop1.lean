@@ -131,10 +131,13 @@ theorem oneShotBad_le_pair {Query : Type} {spec : Query → Type} {S α : Type}
     (step : (q : Query) → S → PMF (spec q × (S × Bool))) (good : S → Prop) (armed : S → Bool)
     (ε : ℝ≥0∞)
     (hstep : ∀ q s, good s →
-      (∀ y ∈ (step q s).support, y.2.2 = false ∧ good y.2.1 ∧
-        (armed y.2.1 = true → armed s = true)) ∨
+      (∀ y ∈ (step q s).support,
+        let (_, (s', b)) := y
+        b = false ∧ good s' ∧ (armed s' = true → armed s = true)) ∨
       (armed s = true ∧
-        (∀ y ∈ (step q s).support, y.2.2 = false → good y.2.1 ∧ armed y.2.1 = false) ∧
+        (∀ y ∈ (step q s).support,
+          let (_, (s', b)) := y
+          b = false → good s' ∧ armed s' = false) ∧
         (step q s).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤ ε))
     (prog : ProbOracleComp spec α) (s : S) (hs : good s) :
     (ProbOracleComp.runWith (OracleComp.withBadFlag step) prog (s, false)).toOuterMeasure
