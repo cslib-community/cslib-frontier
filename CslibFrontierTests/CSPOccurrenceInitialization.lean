@@ -141,15 +141,7 @@ private def freshRecovered (τ : ℕ → Bool) (k : ℕ) : Bool :=
   let I := initializeOccurrences source
   let R := compute source.vars
   let J := sortBoundaryMetadata g w I source.vars
-  let sorted := R.sortedKeys
-  let states := fun s => (fun K : State Unit => closeFirstMetadataRun K
-    (sorted.drop (sorted.length - K.ports.length)))^[s] J
-  let Phi := (List.range sorted.length).foldl (fun f s => fun z =>
-    let remaining := sorted.drop (sorted.length - (states s).ports.length)
-    if f z ∈ (states s).ports.take (remaining.takeWhile
-      (fun b => decide (b = remaining.headD 0))).length
-    then (states s).ports.headD 0 else f z) id
-  τ (Phi (2 ^ R.requests.length * k))
+  τ (closeMetadataRunsRelabel J R.sortedKeys (2 ^ R.requests.length * k))
 
 private def originalRecovered (τ : ℕ → Bool) (v : ℕ) : Bool :=
   if v ∈ source.vars then freshRecovered τ (source.vars.idxOf v) else false

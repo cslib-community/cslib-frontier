@@ -192,23 +192,14 @@ private theorem read_initialized_port (F : CSP Rel ℕ) (η : ℕ → Bool) (k :
     List.getD_eq_getElem _ _ (by simpa only [List.length_map, List.length_range] using hk),
     List.getElem_map, List.getElem_range]
 
-/-- ONE satisfying final assignment recovers an ORIGINAL source valuation by first
-metadata occurrence after the actual changing collapse and tag lift. Unused original
-names receive false, rather than being read at an unjustified reserved target label. -/
+/-- Recover a satisfying source valuation from the first occurrence of each variable,
+using the tagged label and its run representative. Set unused source variables to false. -/
 theorem recover_sortAndCloseInitializedOccurrences (F : CSP Rel ℕ) (τ : ℕ → Bool)
     (ht : (sortAndCloseInitializedOccurrences g w F).body.eval sem τ = true) :
     let I := initializeOccurrences F
     let R := compute F.vars
     let J := sortBoundaryMetadata g w I F.vars
-    let sorted := R.sortedKeys
-    let states := fun s => (fun K : State Rel => closeFirstMetadataRun K
-      (sorted.drop (sorted.length - K.ports.length)))^[s] J
-    let Phi := (List.range sorted.length).foldl (fun f s => fun z =>
-      let remaining := sorted.drop (sorted.length - (states s).ports.length)
-      if f z ∈ (states s).ports.take (remaining.takeWhile
-        (fun b => decide (b = remaining.headD 0))).length
-      then (states s).ports.headD 0 else f z) id
-    let η := fun k => τ (Phi (2 ^ R.requests.length * k))
+    let η := fun k => τ (closeMetadataRunsRelabel J R.sortedKeys (2 ^ R.requests.length * k))
     F.eval sem (fun v => if v ∈ F.vars then η (F.vars.idxOf v) else false) = true := by
   have h := recover_sortAndCloseMetadataRuns g w (initializeOccurrences F) F.vars
     (aligned F) τ ht
