@@ -178,7 +178,7 @@ theorem mem_of_check {C : List LinearInequality} {d : ℤ} {w : List ℤ}
   exact le_of_mul_le_mul_right (key ▸ h3) hdQ
 
 /-- The size bound of a basic solution, in the encoded length `L`. -/
-private theorem factorial_mul_pow_le {k l L B : ℕ} (hk : k ≤ 3 * L) (hl : l ≤ L + 1)
+theorem factorial_mul_pow_le {k l L B : ℕ} (hk : k ≤ 3 * L) (hl : l ≤ L + 1)
     (hB : B + 1 ≤ 2 ^ (L + 1)) :
     k ! * (l * (B + 1) ^ 2 + 1) ^ k ≤ 2 ^ ((3 * L + 3) * (6 * L)) := by
   set T := 2 ^ (3 * L + 3) with hT
@@ -202,7 +202,7 @@ private theorem factorial_mul_pow_le {k l L B : ℕ} (hk : k ≤ 3 * L) (hl : l 
     _ = 2 ^ ((3 * L + 3) * (6 * L)) := by rw [hT, ← pow_mul]
 
 /-- Every coefficient of a system has absolute value below `2 ^ L`, `L` its encoded length. -/
-private theorem abs_le_two_pow {C : List LinearInequality} {c : LinearInequality} (hc : c ∈ C)
+theorem abs_le_two_pow {C : List LinearInequality} {c : LinearInequality} (hc : c ∈ C)
     {z : ℤ} (hz : z ∈ c.coeffs ∨ z = c.bound) :
     |z| ≤ ((2 ^ (encSystem C).length : ℕ) : ℤ) := by
   have hlen :
@@ -219,7 +219,7 @@ private theorem abs_le_two_pow {C : List LinearInequality} {c : LinearInequality
   exact_mod_cast (this.trans_le h2).le
 
 /-- Every row has at most `L` coefficients, `L` the encoded length. -/
-private theorem length_le_encLength {C : List LinearInequality} {c : LinearInequality}
+theorem length_le_encLength {C : List LinearInequality} {c : LinearInequality}
     (hc : c ∈ C) :
     c.coeffs.length ≤ (encSystem C).length :=
   (length_le_length_encList _ _).trans

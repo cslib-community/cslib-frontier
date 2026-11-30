@@ -40,6 +40,7 @@ Grünbaum mass-bisection bound (`≤ 4/5`) for nonnegative concave profiles.
 * `Cslib.Analysis.Convex.prekopa_leindler_one`: one-dimensional Prékopa–Leindler inequality
   for bounded nonnegative measurable functions, proved via layer-cake integration.
 * `Cslib.Analysis.Convex.prekopa_leindler_pi`: `m`-dimensional Prékopa–Leindler inequality
+  for bounded nonnegative measurable functions vanishing outside a common box `[-R, R]^m`
   on `Fin m → ℝ` by induction and Fubini's theorem.
 * `Cslib.Analysis.Convex.concave_moment_ge_third`: first-moment lower bound for nonnegative
   concave functions on `[0, b]`.
@@ -378,27 +379,19 @@ theorem prekopa_leindler_pi : ∀ (m : ℕ) {R M θ : ℝ}, 0 < R → 0 ≤ M �
     let F : ℝ → ℝ := fun t ↦ ∫ x : Fin m → ℝ, f (Fin.cons t x)
     let G : ℝ → ℝ := fun t ↦ ∫ y : Fin m → ℝ, g (Fin.cons t y)
     let H : ℝ → ℝ := fun t ↦ ∫ z : Fin m → ℝ, h (Fin.cons t z)
-    have hF_eq : ∫ x, f x = ∫ t, F t := by
-      have hint : Integrable (fun p : ℝ × (Fin m → ℝ) ↦ f (e.symm p)) (volume.prod volume) := by
+    have hfubini : ∀ {u : (Fin (m + 1) → ℝ) → ℝ}, Measurable u → (∀ x, 0 ≤ u x) →
+        (∀ x, u x ≤ M) → (∀ x, (∃ i, R < |x i|) → u x = 0) →
+        ∫ x, u x = ∫ t, ∫ y : Fin m → ℝ, u (Fin.cons t y) := by
+      intro u hum hu0 huM hus
+      have hint : Integrable (fun p : ℝ × (Fin m → ℝ) ↦ u (e.symm p)) (volume.prod volume) := by
         rw [← Measure.volume_eq_prod]
-        exact (hmp.symm.integrable_comp_emb e.symm.measurableEmbedding).2 (hbox_int hfm hf0 hfM hfs)
+        exact (hmp.symm.integrable_comp_emb e.symm.measurableEmbedding).2 (hbox_int hum hu0 huM hus)
       rw [← hmp.symm.integral_comp', Measure.volume_eq_prod, MeasureTheory.integral_prod _ hint]
       refine integral_congr_ae (ae_of_all _ fun t ↦ ?_)
-      dsimp [F]; refine integral_congr_ae (ae_of_all _ fun x ↦ by dsimp only; rw [hcons])
-    have hG_eq : ∫ y, g y = ∫ t, G t := by
-      have hint : Integrable (fun p : ℝ × (Fin m → ℝ) ↦ g (e.symm p)) (volume.prod volume) := by
-        rw [← Measure.volume_eq_prod]
-        exact (hmp.symm.integrable_comp_emb e.symm.measurableEmbedding).2 (hbox_int hgm hg0 hgM hgs)
-      rw [← hmp.symm.integral_comp', Measure.volume_eq_prod, MeasureTheory.integral_prod _ hint]
-      refine integral_congr_ae (ae_of_all _ fun t ↦ ?_)
-      dsimp [G]; refine integral_congr_ae (ae_of_all _ fun y ↦ by dsimp only; rw [hcons])
-    have hH_eq : ∫ z, h z = ∫ t, H t := by
-      have hint : Integrable (fun p : ℝ × (Fin m → ℝ) ↦ h (e.symm p)) (volume.prod volume) := by
-        rw [← Measure.volume_eq_prod]
-        exact (hmp.symm.integrable_comp_emb e.symm.measurableEmbedding).2 (hbox_int hhm hh0 hhM hhs)
-      rw [← hmp.symm.integral_comp', Measure.volume_eq_prod, MeasureTheory.integral_prod _ hint]
-      refine integral_congr_ae (ae_of_all _ fun t ↦ ?_)
-      dsimp [H]; refine integral_congr_ae (ae_of_all _ fun z ↦ by dsimp only; rw [hcons])
+      exact integral_congr_ae (ae_of_all _ fun y ↦ by dsimp only; rw [hcons])
+    have hF_eq : ∫ x, f x = ∫ t, F t := hfubini hfm hf0 hfM hfs
+    have hG_eq : ∫ y, g y = ∫ t, G t := hfubini hgm hg0 hgM hgs
+    have hH_eq : ∫ z, h z = ∫ t, H t := hfubini hhm hh0 hhM hhs
     rw [hF_eq, hG_eq, hH_eq]
     have hslice_meas : ∀ {u : (Fin (m + 1) → ℝ) → ℝ}, Measurable u →
         Measurable fun t : ℝ ↦ ∫ x : Fin m → ℝ, u (Fin.cons t x) := by

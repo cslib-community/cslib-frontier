@@ -104,7 +104,8 @@ theorem smul_le_smul_of_le_of_posSemidef {ι : Type*} {A : Matrix ι ι ℝ} (hA
 
 private lemma posDef_sqrt_inv {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A : Matrix ι ι ℝ} (hA : A.PosDef) :
-    ∃ S : Matrix ι ι ℝ, Sᵀ = S ∧ S * A * S = 1 ∧ S.det ^ 2 = A.det⁻¹ ∧ S.PosDef := by
+    ∃ S : Matrix ι ι ℝ,
+      Sᵀ = S ∧ S * A * S = 1 ∧ S.det ^ 2 = A.det⁻¹ ∧ S.PosDef ∧ S * S = A⁻¹ := by
   set R := CFC.sqrt A
   have hRn : 0 ≤ R := CFC.sqrt_nonneg A
   have hRpsd : R.PosSemidef := nonneg_iff_posSemidef.mp hRn
@@ -128,13 +129,18 @@ private lemma posDef_sqrt_inv {ι : Type*} [Fintype ι] [DecidableEq ι]
     calc S.det ^ 2 = S.det * S.det := sq _
       _ = (S.det * A.det * S.det) * A.det⁻¹ := by field_simp
       _ = A.det⁻¹ := by rw [hmul, one_mul]
-  exact ⟨S, hSsym, hSAS, hSdet2, hSpd⟩
+  have hSS : S * S = A⁻¹ := by
+    have hinv : A * (S * S) = 1 := by
+      calc A * (S * S) = R * (R * S) * S := by rw [← hRR]; simp only [Matrix.mul_assoc]
+        _ = 1 := by rw [hRS, Matrix.mul_one, hRS]
+    exact (inv_eq_right_inv hinv).symm
+  exact ⟨S, hSsym, hSAS, hSdet2, hSpd, hSS⟩
 
 /-- Loewner monotonicity of the determinant on real positive definite matrices. -/
 theorem det_le_det_of_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hAB : A ≤ B) :
     A.det ≤ B.det := by
-  obtain ⟨S, hSsym, hSAS, hSdet2, -⟩ := posDef_sqrt_inv hA
+  obtain ⟨S, hSsym, hSAS, hSdet2, -, -⟩ := posDef_sqrt_inv hA
   set M := S * B * S
   have h1leM : (1 : Matrix ι ι ℝ) ≤ M := by
     have hc := cong_le_cong S hAB
@@ -174,26 +180,16 @@ theorem det_le_det_of_le {ι : Type*} [Fintype ι] [DecidableEq ι]
 private lemma inv_le_one_of_one_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {M : Matrix ι ι ℝ} (hM : M.PosDef) (h1M : 1 ≤ M) :
     M⁻¹ ≤ 1 := by
-  obtain ⟨T, hTsym, hTMT, -, hTpd⟩ := posDef_sqrt_inv hM
+  obtain ⟨T, hTsym, hTMT, -, -, hTT⟩ := posDef_sqrt_inv hM
   have hc := cong_le_cong T h1M
-  rw [hTsym, Matrix.mul_one, hTMT] at hc
-  have hTT : T * T = M⁻¹ := by
-    have hTunit : IsUnit T := hTpd.isUnit
-    have hinv : M * (T * T) = 1 := by
-      have h1 : T⁻¹ * (T * M * T) * T = T⁻¹ * 1 * T := by rw [hTMT]
-      rw [Matrix.mul_one, nonsing_inv_mul _ ((isUnit_iff_isUnit_det T).mp hTunit)] at h1
-      have h2 : T⁻¹ * (T * M * T) * T = (T⁻¹ * T) * (M * (T * T)) := by
-        simp only [Matrix.mul_assoc]
-      rw [h2, nonsing_inv_mul _ ((isUnit_iff_isUnit_det T).mp hTunit), Matrix.one_mul] at h1
-      exact h1
-    exact (inv_eq_right_inv hinv).symm
-  rwa [hTT] at hc
+  rw [hTsym, Matrix.mul_one, hTMT, hTT] at hc
+  exact hc
 
 /-- Loewner antitonicity of the inverse on real positive definite matrices. -/
 theorem inv_le_inv_of_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hAB : A ≤ B) :
     B⁻¹ ≤ A⁻¹ := by
-  obtain ⟨S, hSsym, hSAS, -, hSpd⟩ := posDef_sqrt_inv hA
+  obtain ⟨S, hSsym, hSAS, -, hSpd, hSS⟩ := posDef_sqrt_inv hA
   set M := S * B * S
   have h1M : (1 : Matrix ι ι ℝ) ≤ M := by
     have hc := cong_le_cong S hAB
@@ -202,16 +198,6 @@ theorem inv_le_inv_of_le {ι : Type*} [Fintype ι] [DecidableEq ι]
   have hMinv : M⁻¹ ≤ 1 := inv_le_one_of_one_le hMpd h1M
   have hc := cong_le_cong S hMinv
   rw [hSsym, Matrix.mul_one] at hc
-  have hSS : S * S = A⁻¹ := by
-    have hSunit : IsUnit S := hSpd.isUnit
-    have hinv : A * (S * S) = 1 := by
-      have h1 : S⁻¹ * (S * A * S) * S = S⁻¹ * 1 * S := by rw [hSAS]
-      rw [Matrix.mul_one, nonsing_inv_mul _ ((isUnit_iff_isUnit_det S).mp hSunit)] at h1
-      have h2 : S⁻¹ * (S * A * S) * S = (S⁻¹ * S) * (A * (S * S)) := by
-        simp only [Matrix.mul_assoc]
-      rw [h2, nonsing_inv_mul _ ((isUnit_iff_isUnit_det S).mp hSunit), Matrix.one_mul] at h1
-      exact h1
-    exact (inv_eq_right_inv hinv).symm
   have hSMS : S * M⁻¹ * S = B⁻¹ := by
     have hSunit : IsUnit S := hSpd.isUnit
     have hmul : (S * M⁻¹ * S) * B = 1 := by
@@ -580,51 +566,6 @@ theorem mem_perturbedPolytope_iff {C : List LinearInequality} {L : ℕ} {x : Fin
           (LPFeasibility.rhs C i : ℝ) + ((2 : ℝ) ^ (paramKD L))⁻¹) ∧
       ∀ j : Fin L, |x j| ≤ ((2 : ℕ) ^ paramE L : ℝ) + 1 := by rfl
 
-private lemma factorial_mul_pow_le_paramE {k l L B : ℕ} (hk : k ≤ 3 * L) (hl : l ≤ L + 1)
-    (hB : B + 1 ≤ 2 ^ (L + 1)) :
-    k ! * (l * (B + 1) ^ 2 + 1) ^ k ≤ 2 ^ paramE L := by
-  set T := 2 ^ (3 * L + 3) with hT
-  have hT1 : 1 ≤ T := Nat.one_le_two_pow
-  have hkT : k ≤ T := (by omega : k ≤ 3 * L + 3).trans Nat.lt_two_pow_self.le
-  have hbase : l * (B + 1) ^ 2 + 1 ≤ T := by
-    have h1 : l * (B + 1) ^ 2 + 1 ≤ (l + 1) * (B + 1) ^ 2 := by
-      have : 1 ≤ (B + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      nlinarith
-    have h2 : l + 1 ≤ 2 ^ (L + 1) := (by omega : l + 1 ≤ L + 2).trans Nat.lt_two_pow_self
-    have h3 : (B + 1) ^ 2 ≤ 2 ^ (2 * L + 2) :=
-      (Nat.pow_le_pow_left hB 2).trans_eq (by rw [← pow_mul]; ring_nf)
-    calc l * (B + 1) ^ 2 + 1 ≤ (l + 1) * (B + 1) ^ 2 := h1
-      _ ≤ 2 ^ (L + 1) * 2 ^ (2 * L + 2) := Nat.mul_le_mul h2 h3
-      _ = T := by rw [hT, ← pow_add]; ring_nf
-  calc k ! * (l * (B + 1) ^ 2 + 1) ^ k ≤ T ^ k * T ^ k :=
-        Nat.mul_le_mul ((Nat.factorial_le_pow k).trans (Nat.pow_le_pow_left hkT k))
-          (Nat.pow_le_pow_left hbase k)
-    _ = T ^ (2 * k) := by rw [← pow_add]; ring_nf
-    _ ≤ T ^ (6 * L) := Nat.pow_le_pow_right hT1 (by omega)
-    _ = 2 ^ paramE L := by rw [paramE, hT, ← pow_mul]
-
-/-- Every coefficient or bound in a system `C` has absolute value at most `2 ^ L`. -/
-theorem abs_entry_le_two_pow_len {C : List LinearInequality} {c : LinearInequality}
-    (hc : c ∈ C) {z : ℤ} (hz : z ∈ c.coeffs ∨ z = c.bound) :
-    |z| ≤ ((2 ^ (LPFeasibility.encSystem C).length : ℕ) : ℤ) := by
-  have hlen : (encIntBin z).length ≤ (LPFeasibility.encSystem C).length := by
-    refine le_trans ?_ (length_le_encList_of_mem _ hc)
-    rcases hz with hz | rfl
-    · exact (length_le_encList_of_mem _ hz).trans (encLinearInequality_coeffs_length_le c)
-    · exact encLinearInequality_bound_length_le c
-  rw [length_encIntBin] at hlen
-  rw [Int.abs_eq_natAbs]
-  have h1 : z.natAbs < 2 ^ z.natAbs.size := Nat.lt_size_self _
-  have h2 : 2 ^ z.natAbs.size ≤ 2 ^ (LPFeasibility.encSystem C).length :=
-    Nat.pow_le_pow_right (by norm_num) (by omega)
-  exact_mod_cast (h1.trans_le h2).le
-
-/-- Every row of `C` has length at most `(LPFeasibility.encSystem C).length`. -/
-theorem coeffs_length_le_encSystem {C : List LinearInequality} {c : LinearInequality}
-    (hc : c ∈ C) : c.coeffs.length ≤ (LPFeasibility.encSystem C).length :=
-  (length_le_length_encList _ _).trans
-    ((encLinearInequality_coeffs_length_le c).trans (length_le_encList_of_mem _ hc))
-
 /-- The perturbed polytope lies inside the Euclidean ball of radius `2 ^ paramKR L` about `0`. -/
 theorem perturbedPolytope_subset_ball (C : List LinearInequality) (L : ℕ) :
     perturbedPolytope C L ⊆
@@ -667,7 +608,8 @@ theorem exists_ball_subset_perturbedPolytope {C : List LinearInequality} {L : �
   have h2L : 1 ≤ 2 ^ L := Nat.one_le_two_pow
   have hNE : (((2 * L + C.length)! * (C.length * (2 ^ L + 1) ^ 2 + 1) ^ (2 * L + C.length) : ℕ) :
       ℤ) ≤ ((2 ^ paramE L : ℕ) : ℤ) := by
-    exact_mod_cast factorial_mul_pow_le_paramE (by omega) (by omega) (by rw [pow_succ]; omega)
+    exact_mod_cast LPFeasibility.factorial_mul_pow_le
+      (by omega) (by omega) (by rw [pow_succ]; omega)
   let z : Fin L → ℝ := fun j ↦ (p j : ℝ) / (d : ℝ)
   have hdR : (0 : ℝ) < (d : ℝ) := by exact_mod_cast hd
   have hd1 : (1 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
@@ -760,7 +702,8 @@ theorem perturbedPolytope_empty_of_notMem {C : List LinearInequality} {L : ℕ}
   have h2L : 1 ≤ 2 ^ L := Nat.one_le_two_pow
   have hNE : ((C.length ! * ((L + 1) * (2 ^ L + 1) ^ 2 + 1) ^ C.length : ℕ) : ℤ) ≤
       ((2 ^ paramE L : ℕ) : ℤ) := by
-    exact_mod_cast factorial_mul_pow_le_paramE (by omega) le_rfl (by rw [pow_succ]; omega)
+    exact_mod_cast LPFeasibility.factorial_mul_pow_le
+      (by omega) le_rfl (by rw [pow_succ]; omega)
   let yR : Fin C.length → ℝ := fun i ↦ (y i : ℝ)
   have hyR : ∀ i, 0 ≤ yR i := fun i ↦ by
     dsimp only [yR]
