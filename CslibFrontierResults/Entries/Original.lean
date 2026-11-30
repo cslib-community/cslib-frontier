@@ -57,6 +57,9 @@ register_result "sql-equijoin-join-size" where
   scope := "Library-original bridge between three-valued SQL equijoin semantics \
     (join (Expr.eqCols i j) q₁ q₂, where NULL = NULL evaluates to unknown) and streaming join \
     size Cslib.Streaming.joinSize: whenever evaluation succeeds, the output row count equals the \
-    join size of the non-null key lists (filterMap); same-typed columns and well-typed queries \
-    or tables on conforming database instances guarantee evaluation succeeds; and when at least \
-    one input has no NULL key the count agrees with raw datum joinSize."
+    join size of the non-null key lists (filterMap); the equijoin succeeds whenever both inputs \
+    evaluate successfully and their key columns share a type (arbitrary well-typed queries on \
+    conforming instances may still fail with division by zero via \
+    Query.eval_ok_or_divisionByZero), with the conforming-table theorem supplying input \
+    evaluation success directly; and when at least one input has no NULL key the count agrees \
+    with raw datum joinSize."
