@@ -27,8 +27,8 @@ Snapshot: `979cf21b13` (`origin/main`, 2026-11-29). Exact counts parsed across `
 | Definition | 105 | 97 | 76 | 0 | 13 | 0 | 8 | 8 | 78.4% | 7.6% |
 | Theorem | 153 | 153 | 78 | 2 | 61 | 5 | 7 | 0 | 52.3% | 0.0% |
 | Lemma | 21 | 21 | 6 | 0 | 12 | 0 | 3 | 0 | 28.6% | 0.0% |
-| Exercise | 300 | 273 | 113 | 1 | 40 | 6 | 113 | 27 | 41.8% | 9.0% |
-| **All** | **579** | **544** | **273** | **3** | **126** | **11** | **131** | **35** | **50.7%** | **6.0%** |
+| Exercise | 300 | 273 | 110 | 1 | 40 | 6 | 116 | 27 | 40.7% | 9.0% |
+| **All** | **579** | **544** | **270** | **3** | **126** | **11** | **134** | **35** | **50.2%** | **6.0%** |
 
 **Why 6.0% (35/579) is classified `Not reusable`:** Of the 35 items classified `Not reusable`, 27 are routine practice exercises (`R` in [goldreich-2007-exercises.md](goldreich-2007-exercises.md) plus Chapter 3's `Ex. 3.1` representation reformulation in [goldreich-2007.md](goldreich-2007.md)) — comprising direct definitional unfoldings, conceptual reflection prompts (6.3(2), 2.36(3)), one-line algebraic drills (7.11(2), 7.16, 9.3), and illustrative non-reusable example instances (10.10, 10.18) — and 8 are non-reusable definitions/constructions: verbatim appendix restatements of earlier numbered definitions (`Definition B.1`, `C.1`, `C.6`, which would create forbidden parallel definitions), over-simplified pedagogical warmups superseded later in the book (`Definition 9.7`, `9.8`), an informal physical sealed-box analogy (`Construction 9.10`), and explicitly labelled informal survey sketches (`Definition C.15`, `C.17`). Every `Not reusable` row states its concrete rationale, and all theorems (0.0% not reusable) and lemmas (0.0% not reusable) stay in scope.
 
