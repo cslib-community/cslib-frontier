@@ -19,7 +19,7 @@ import Mathlib.Tactic.Ring
 Provides a single-pass `ComputableInO` streaming fold (`computableInO_streamListPair`) over inputs
 of the form `encPair encS (encList encA) (s₀, l)`, derived directly from the plain
 `ComputableInTimeAndSpace` streaming fold `Cslib.Computability.MultiTapeTM.streamFold_encList_pair`
-(which uses `Internal.NativeCompiler.frameValueReader`).
+(which uses `Turing.MultiTapeTM.frameValueReader`).
 
 Unlike `streamFold_encList_pair`—which gives a separate workspace bound `sF + sMax + lMax`—
 `computableInO_streamListPair` returns a `ComputableInO g _ _ T T` certificate that bounds **both**

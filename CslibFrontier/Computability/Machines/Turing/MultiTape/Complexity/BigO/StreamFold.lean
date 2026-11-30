@@ -15,12 +15,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelZipTransducer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
@@ -307,9 +308,9 @@ theorem streamFold_encList_pair {α σ ε φ ω : Type}
   let K := cN + cE + cF + 2
   obtain ⟨c, hsf⟩ := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
     (g := g) (encIn := encPair encS (encList encA)) (encOut := encOut)
-    Internal.NativeCompiler.frameValueReader (fun a => frame (encA a))
+    Turing.MultiTapeTM.frameValueReader (fun a => frame (encA a))
     (fun a => Turing.MultiTapeTM.frame_ne_nil (encA a))
-    (fun a rest => Internal.NativeCompiler.read_frameValueReader (encA a) rest)
+    (fun a rest => Turing.MultiTapeTM.read_frameValueReader (encA a) rest)
     Prod.fst Prod.snd
     (fun x => by simp [encPair_apply, encList, Function.comp_def])
     hN' hE' hF' hg
@@ -705,7 +706,7 @@ theorem computableInO_natDivMod :
     have h2q := computableInO_natAdd_linear.comp_linear (hq1.prod hq1)
     have h2q1 := computableInO_natSucc_linear.comp_linear h2q
     have hcond := computableInO_natLe_linear.comp_linear (hb.prod hr')
-    have hsub := ComputableInO.natSub.comp (hb.prod hr')
+    have hsub := (ComputableInO.of_linear ComputableInDegree.natSub).comp_linear (hr'.prod hb)
     have hthen := h2q1.prod hsub
     have helse := h2q.prod hr'
     have hall := hcond.ite hthen helse
@@ -730,23 +731,15 @@ theorem computableInO_natDivMod :
     · set L := (encPair (encPair encNat encS) encBool q).length
       obtain ⟨hhb, hr'_len⟩ := hr'_bound q
       dsimp only [Function.comp_apply]
-      simp only [length_encPair, ite_self]
-      have hsq : (2 * (encNat q.1.1).length + 1 +
-          (encNat (q.1.2.2 + q.1.2.2 + if q.2 then 1 else 0)).length + 1) ^ 2 ≤
-          16 * (L + 1) ^ 2 := by
-        have h1 : 2 * (encNat q.1.1).length + 1 +
-            (encNat (q.1.2.2 + q.1.2.2 + if q.2 then 1 else 0)).length + 1 ≤ 4 * (L + 1) := by
-          omega
-        calc _ ≤ (4 * (L + 1)) ^ 2 := Nat.pow_le_pow_left h1 2
-          _ = 16 * (L + 1) ^ 2 := by ring
+      simp only [ite_self]
       have hL2 : L ≤ (L + 1) ^ 2 := by nlinarith
       by_cases hc : decide (q.1.1 ≤ q.1.2.2 + q.1.2.2 + if q.2 then 1 else 0) = true
-      · simp only [hc, ↓reduceIte]; nlinarith only [hsq, hL2]
+      · simp only [hc, ↓reduceIte]; nlinarith only [hhb, hr'_len, hL2]
       · simp only [hc, Bool.false_eq_true, ↓reduceIte]; nlinarith only [hL2]
     · set L := (encPair (encPair encNat encS) encBool q).length
       obtain ⟨hhb, hr'_len⟩ := hr'_bound q
       dsimp only [Function.comp_apply]
-      simp only [length_encPair, ite_self]
+      simp only [ite_self]
       by_cases hc : decide (q.1.1 ≤ q.1.2.2 + q.1.2.2 + if q.2 then 1 else 0) = true
       · simp only [hc, ↓reduceIte]; omega
       · simp only [hc, Bool.false_eq_true, ↓reduceIte]; omega
