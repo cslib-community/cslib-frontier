@@ -132,7 +132,6 @@ def jucSigSimCodec : WordCodec SigState where
 
 /-! ### Fields and ledger lookups in polynomial time -/
 
-
 variable {α : Type} {encIn : α ↪ List Bool}
 
 private theorem computable_stateField {β : Type} {encB : β ↪ List Bool}
@@ -304,7 +303,6 @@ private theorem computable_hasAcceptedPk
     (test := fun x : List Bool × (Bool × List Bool × List Bool × List Bool) =>
       x.2.1 && x.2.2.1 == x.1) (by fun_prop) hpk ht
 
-
 /-! ### Constructors and eliminators of the interface types -/
 
 @[local fun_prop]
@@ -334,10 +332,6 @@ private theorem computable_outVerified {f : α → Bool}
     ComputableInPolyTime (fun a => SigOutput.verified (f a)) encIn sigIOPort.reply :=
   ((ComputableInPolyTime.sumInr encBits (encSum encBits encBool)).comp
     ((ComputableInPolyTime.sumInr encBits encBool).comp hf)).of_enc_eq fun _ => rfl
-
-private abbrev encBackRSum :
-    (Bool ⊕ Option (List Bool) ⊕ Option (List Bool × List Bool × List Bool) ⊕ Unit) ↪ List Bool :=
-  encSum encBool (encSum (encOption encBits) (encSum (encOption encTriple) encUnit))
 
 @[local fun_prop]
 private theorem computable_backKeyGenPending {f : α → Bool}
@@ -719,9 +713,14 @@ private theorem computable_onFin {k : ℕ} {γ β δ : Type} {eg : γ ↪ List B
     (tag := fun p : γ × (Fin k × β) => p.2.1) (branch := fun i p => f p.1 i p.2.2)
     (by fun_prop) fun i => (h i).comp hg
 
-private theorem routedCall_polyTime (C : Finset (Fin 2)) (i : Fin 2) :
+/-- Library infrastructure (no cited result): a call of party `i` to the shared copy of `fsig`
+behind the routing for `C` is polynomial time in the state word and the input. -/
+theorem computable_sigRoutedCall (C : Finset (Fin 2)) (i : Fin 2) :
     ComputableInPolyTime (fun p : SigState × SigInput => sigRoutedCall C i p.2 p.1)
-      (encPair encSigState sigIOPort.query) (encPair (encOption sigIOPort.reply) encSigState) := by
+      (encPair jucSigSimCodec.enc sigIOPort.query)
+      (encPair (encOption sigIOPort.reply) jucSigSimCodec.enc) := by
+  change ComputableInPolyTime _ (encPair encSigState sigIOPort.query)
+    (encPair (encOption sigIOPort.reply) encSigState)
   by_cases h : i ∈ C
   · simp only [sigRoutedCall, h, ↓reduceIte]
     fun_prop
@@ -733,10 +732,15 @@ private theorem sigRoutedNet_inl (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput)
       if i ∈ C then (.inl (fsigOnInput i x e).1, (fsigOnInput i x e).2) else (.inl none, e) := by
   by_cases h : i ∈ C <;> simp only [sigRoutedNet, routeNet, h, ↓reduceIte] <;> rfl
 
-private theorem routedNet_polyTime (C : Finset (Fin 2)) :
+/-- Library infrastructure (no cited result): a network query to the shared copy of `fsig`
+behind the routing for `C` is polynomial time in the state word and the query. -/
+theorem computable_sigRoutedNet (C : Finset (Fin 2)) :
     ComputableInPolyTime
       (fun p : SigState × RoutedNetQ 2 SigInput SigBackQ => sigRoutedNet C p.2 p.1)
-      (encPair encSigState sigIdealNetPort.query) (encPair sigIdealNetPort.reply encSigState) := by
+      (encPair jucSigSimCodec.enc sigIdealNetPort.query)
+      (encPair sigIdealNetPort.reply jucSigSimCodec.enc) := by
+  change ComputableInPolyTime _ (encPair encSigState sigIdealNetPort.query)
+    (encPair sigIdealNetPort.reply encSigState)
   have hparty : ComputableInPolyTime
       (fun p : SigState × (Fin 2 × SigInput) => sigRoutedNet C (.inl p.2) p.1)
       (encPair encSigState (encPair (encFinEnum (Fin 2)) sigIOPort.query))
@@ -811,10 +815,14 @@ private theorem jucForward_deliverVerify (m : ℕ) [NeZero m] (C : Finset (Fin 2
       exact map_fst_eq_ite m w fun j =>
         (⟨j, .deliverVerify (verdictB e pk w sig ok).1⟩ : SubSessionBackdoor (Fin m) SigBackQ)
 
-private theorem forward_polyTime (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
+/-- Library infrastructure (no cited result): the delivery `jucForward` to the copy of a
+session is polynomial time in the state word and the network query. Reading the session from
+the tag of the pending message is a search for the first `false` bit. -/
+theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
     ComputableInPolyTime
       (fun p : SigState × RoutedNetQ 2 SigInput SigBackQ => jucForward (m := m) C p.1 p.2)
-      (encPair encSigState sigIdealNetPort.query) (encOption (jucBackPort m).query) := by
+      (encPair jucSigSimCodec.enc sigIdealNetPort.query) (encOption (jucBackPort m).query) := by
+  change ComputableInPolyTime _ (encPair encSigState sigIdealNetPort.query) _
   have hsign : ComputableInPolyTime
       (fun p : SigState × List Bool => jucForward (m := m) C p.1 (.inr (.deliverSign p.2)))
       (encPair encSigState encBits) (encOption (jucBackPort m).query) := by
@@ -879,32 +887,6 @@ theorem length_jucSigSimCodec_enc (s : SigState) :
       (s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable))).length = _
   simp only [length_encPair, hb]
   omega
-
-/-- Library infrastructure (no cited result): a call of party `i` to the shared copy of `fsig`
-behind the routing for `C` is polynomial time in the state word and the input. -/
-theorem computable_sigRoutedCall (C : Finset (Fin 2)) (i : Fin 2) :
-    ComputableInPolyTime (fun p : SigState × SigInput => sigRoutedCall C i p.2 p.1)
-      (encPair jucSigSimCodec.enc sigIOPort.query)
-      (encPair (encOption sigIOPort.reply) jucSigSimCodec.enc) :=
-  routedCall_polyTime C i
-
-/-- Library infrastructure (no cited result): a network query to the shared copy of `fsig`
-behind the routing for `C` is polynomial time in the state word and the query. -/
-theorem computable_sigRoutedNet (C : Finset (Fin 2)) :
-    ComputableInPolyTime
-      (fun p : SigState × RoutedNetQ 2 SigInput SigBackQ => sigRoutedNet C p.2 p.1)
-      (encPair jucSigSimCodec.enc sigIdealNetPort.query)
-      (encPair sigIdealNetPort.reply jucSigSimCodec.enc) :=
-  routedNet_polyTime C
-
-/-- Library infrastructure (no cited result): the delivery `jucForward` to the copy of a
-session is polynomial time in the state word and the network query. Reading the session from
-the tag of the pending message is a search for the first `false` bit. -/
-theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
-    ComputableInPolyTime
-      (fun p : SigState × RoutedNetQ 2 SigInput SigBackQ => jucForward (m := m) C p.1 p.2)
-      (encPair jucSigSimCodec.enc sigIdealNetPort.query) (encOption (jucBackPort m).query) :=
-  forward_polyTime m C
 
 /-- Library infrastructure (no cited result): whether party `i` has an unanswered request in
 the shared copy of `fsig` is polynomial time in the state word. -/
