@@ -374,7 +374,9 @@ theorem HasRegularContacts.exists_dart_colors {G : Graph} {D : PolygonalDrawing 
       (F.color_bend hc x hx e),
     fun d => F.color_vertex hc hR x hx d (RotationSystem.vertex_mem hG d)⟩
 
-private theorem faceColors_of_route_and_sector_colors {r : RotationSystem G}
+/-- Clockwise-side colors with the required route and sector differences
+descend to face colors with the specified edge boundary. -/
+theorem faceColors_of_route_and_sector_colors {r : RotationSystem G}
     (x : Fin G.edges.length → Bool) (color : Dart G → Bool)
     (hedge : ∀ e, color (e, false) + color (e, true) = x e)
     (hsector : ∀ d, color d + color (r.rotate.symm d) = x d.1) :
