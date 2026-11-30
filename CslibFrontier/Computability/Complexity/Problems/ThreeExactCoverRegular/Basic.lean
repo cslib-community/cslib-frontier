@@ -22,14 +22,22 @@ import Mathlib.Tactic.IntervalCases
 /-!
 # 3-Regular Exact Cover by 3-Sets (`3XC-3`)
 
-Formalizes `ThreeExactCoverRegular` (exact cover by `3`-sets where every universe element occurs in
-exactly `3` triples) and proves `ThreeExactCoverRegular_npComplete` via a linear-size
-polynomial-time reduction from `PositiveOneInExactThreeSATThree`.
+Formalizes `ThreeExactCoverRegular` in the ordered-list occurrence model (a list `C` of `3`-element
+lists with `C.Nodup`, where every element of `C.flatten` occurs in exactly `3` entries of `C`) and
+proves `ThreeExactCoverRegular_npComplete` via a polynomial-time reduction from
+`PositiveOneInExactThreeSATThree` that is linear in triple count (`C.length = 21 * φ.length`).
+
+Because `C.Nodup` compares ordered lists rather than underlying sets, distinct permutations of the
+same `3`-element set count as distinct entries of `C` (for example,
+`[[0, 1, 2], [1, 2, 0], [2, 0, 1]] ∈ ThreeExactCoverRegular`). Every simple `3`-regular exact-cover
+instance embeds into this model by fixing an ordering of each triple.
 
 ## Main definitions
 
-- `Cslib.Complexity.ThreeExactCoverRegular`: `3`-regular exact cover by `3`-sets.
-- `Cslib.Complexity.ThreeExactCoverRegular.reduce3Reg`: linear-size polynomial-time reduction.
+- `Cslib.Complexity.ThreeExactCoverRegular`: `3`-regular exact cover by `3`-sets (ordered-list
+  occurrence model).
+- `Cslib.Complexity.ThreeExactCoverRegular.reduce3Reg`: polynomial-time reduction linear in triple
+  count (`21 * φ.length` triples for nonempty syntactically valid inputs).
 
 ## Main results
 
@@ -43,9 +51,12 @@ namespace Cslib.Complexity
 
 open Cslib.Logic.PL Turing.MultiTapeTM
 
-/-- **3-regular Exact Cover by 3-sets** (`3XC-3`): a duplicate-free list `C` of `3`-element sets
-such that every element of `C.flatten` occurs in exactly `3` sets of `C`, admitting an exact
-cover `D ⊆ C`. -/
+/-- **3-regular Exact Cover by 3-sets** (`3XC-3`, ordered-list occurrence model): a list `C` of
+distinct `3`-element lists (`C.Nodup`, each `S ∈ C` having `S.length = 3` and `S.Nodup`) such that
+every element of `C.flatten` occurs in exactly `3` entries of `C`, admitting an exact cover
+`D ⊆ C`. Because `C.Nodup` is list equality, distinct permutations of the same `3`-element set
+count as distinct entries; simple `3`-regular exact cover further requires
+`(C.map List.toFinset).Nodup`. -/
 @[expose] def ThreeExactCoverRegular : Set (List (List ℕ)) :=
   {C | C.Nodup ∧ (∀ S ∈ C, S.length = 3 ∧ S.Nodup) ∧
     (∀ u ∈ C.flatten, C.countP (fun S ↦ decide (u ∈ S)) = 3) ∧
@@ -74,7 +85,8 @@ cyclic diagonals). -/
   3 * φ.length +
     6 * (((distinctVars φ).take idx).flatMap (ThreeExactCover.occ φ)).length
 
-/-- Linear-size reduction from `PositiveOneInExactThreeSATThree` to `ThreeExactCoverRegular`. -/
+/-- Polynomial-time reduction from `PositiveOneInExactThreeSATThree` to `ThreeExactCoverRegular`,
+linear in triple count (`21 * φ.length` triples for nonempty valid inputs). -/
 @[expose] def reduce3Reg (φ : CNF ℕ) : List (List ℕ) :=
   if PositiveOneInExactThreeSATThree.syntaxCheck φ then
     if φ.isEmpty then yesInstance
@@ -86,21 +98,7 @@ cyclic diagonals). -/
 
 open ComputableInPolyTime
 
-private theorem computableInPolyTime_occ_unary :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ ThreeExactCover.occ p.1 p.2)
-      (encPair encCNF encNat) (encList encUnary) := by
-  unfold ThreeExactCover.occ
-  have h1 : ComputableInPolyTime (fun q : (CNF ℕ × ℕ) × ℕ ↦ (q.1.1.getD q.2 []).map Prod.fst)
-      (encPair (encPair encCNF encNat) encUnary) (encList encNat) := by
-    unfold encCNF
-    fun_prop
-  exact ComputableInPolyTime.filterWithInput (encA := encUnary) (by fun_prop) (by fun_prop)
 
-private theorem computableInPolyTime_occ_nat :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ ThreeExactCover.occ p.1 p.2)
-      (encPair encCNF encNat) (encList encNat) := by
-  simpa using (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
-    computableInPolyTime_occ_unary
 
 private theorem computableInPolyTime_distinctVars :
     ComputableInPolyTime distinctVars encCNF (encList encNat) := by
@@ -114,7 +112,8 @@ private theorem computableInPolyTime_distinctVars :
       ((ComputableInPolyTime.length_list encNat).comp hvars)
   exact (computableInPolyTime_selectDistinct encNat).comp (hvars.pair hrep)
 
-attribute [local fun_prop] computableInPolyTime_occ_nat computableInPolyTime_distinctVars
+attribute [local fun_prop] ThreeExactCover.computableInPolyTime_occ
+  computableInPolyTime_distinctVars
 
 private theorem computableInPolyTime_varBase :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ varBase p.1 p.2)
@@ -129,7 +128,7 @@ private theorem computableInPolyTime_varBase :
   have hflat : ComputableInPolyTime
       (fun p : CNF ℕ × ℕ ↦ ((distinctVars p.1).take p.2).flatMap (ThreeExactCover.occ p.1))
       (encPair encCNF encUnary) (encList encNat) :=
-    ComputableInPolyTime.flatMapWithInput htake (computableInPolyTime_occ_nat.comp hq)
+    ComputableInPolyTime.flatMapWithInput htake (ThreeExactCover.computableInPolyTime_occ.comp hq)
   have hlen : ComputableInPolyTime
       (fun p : CNF ℕ × ℕ ↦ (((distinctVars p.1).take p.2).flatMap (ThreeExactCover.occ p.1)).length)
       (encPair encCNF encUnary) encUnary :=
@@ -147,7 +146,7 @@ private theorem computableInPolyTime_varBase :
 
 attribute [local fun_prop] computableInPolyTime_varGadget
 
-/-- The linear-size reduction `reduce3Reg` is computable in polynomial time. -/
+/-- The triple-count-linear reduction `reduce3Reg` is computable in polynomial time. -/
 theorem computableInPolyTime_reduce3Reg :
     ComputableInPolyTime reduce3Reg encCNF encNatSetList := by
   unfold reduce3Reg
@@ -160,7 +159,7 @@ theorem computableInPolyTime_reduce3Reg :
   have hocc_p : ComputableInPolyTime
       (fun p : CNF ℕ × (ℕ × ℕ) ↦ ThreeExactCover.occ p.1 p.2.1)
       (encPair encCNF (encPair encNat encUnary)) (encList encNat) :=
-    computableInPolyTime_occ_nat.comp
+    ThreeExactCover.computableInPolyTime_occ.comp
       ((ComputableInPolyTime.fst _ _).prod
         ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
   have hstep : ComputableInPolyTime
@@ -290,28 +289,7 @@ private theorem mem_distinctVars {φ : CNF ℕ} {v : ℕ} :
 private theorem nodup_distinctVars (φ : CNF ℕ) : (distinctVars φ).Nodup :=
   nodup_selectDistinct _ _
 
-/-- Membership in `ThreeExactCover.occ φ v` characterizes clauses containing variable `v`. -/
-private theorem mem_occ {φ : CNF ℕ} {v j : ℕ} :
-    j ∈ ThreeExactCover.occ φ v ↔ j < φ.length ∧ v ∈ (φ.getD j []).map Prod.fst := by
-  simp [ThreeExactCover.occ]
 
-/-- `ThreeExactCover.occ φ v` has no duplicate clause indices. -/
-private theorem nodup_occ (φ : CNF ℕ) (v : ℕ) : (ThreeExactCover.occ φ v).Nodup :=
-  List.nodup_range.filter _
-
-/-- Every variable occurring in `φ.vars` appears in at least one clause. -/
-private theorem length_occ_pos_of_mem_vars {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) :
-    1 ≤ (ThreeExactCover.occ φ v).length := by
-  have h1 : ∃ j < φ.length, v ∈ (φ.getD j []).map Prod.fst := by
-    rw [CNF.vars, List.mem_map] at hv
-    rcases hv with ⟨⟨w, b⟩, hwb, rfl⟩
-    rw [List.mem_flatten] at hwb
-    rcases hwb with ⟨c, hc, hwc⟩
-    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
-    refine ⟨j, hj, List.mem_map.mpr ⟨(w, b), ?_, rfl⟩⟩
-    simpa [List.getD_eq_getElem?_getD, hj] using hwc
-  rcases h1 with ⟨j, hj, hvj⟩
-  exact List.length_pos_of_mem (mem_occ.mpr ⟨hj, hvj⟩)
 
 private lemma list_length_filter_eq_sum {α : Type*} (l : List α) (p : α → Bool) :
     (l.filter p).length = (l.map fun x ↦ if p x then 1 else 0).sum := by
@@ -333,38 +311,7 @@ private lemma list_sum_map_sum_comm {α β : Type*} (l₁ : List α) (l₂ : Lis
     | nil => simp
     | cons b s ih2 => simp only [List.map_cons, List.sum_cons]; omega
 
-private lemma list_count_flatten {α : Type*} [BEq α] (L : List (List α)) (a : α) :
-    L.flatten.count a = (L.map fun l ↦ l.count a).sum := by
-  induction L with
-  | nil => simp
-  | cons l t ih => simp [List.count_append, ih]
 
-/-- The number of clauses containing `v` is at most the total count of `v` in `φ.vars`. -/
-private theorem length_occ_le_count_vars (φ : CNF ℕ) (v : ℕ) :
-    (ThreeExactCover.occ φ v).length ≤ φ.vars.count v := by
-  have hsub : (ThreeExactCover.occ φ v).Sublist (List.range φ.length) := List.filter_sublist
-  have hlen : (ThreeExactCover.occ φ v).length =
-      ((List.range φ.length).map fun j ↦
-        if v ∈ (φ.getD j []).map Prod.fst then 1 else 0).sum := by
-    rw [ThreeExactCover.occ, list_length_filter_eq_sum]
-    simp
-  rw [hlen]
-  have hcount : φ.vars.count v =
-      ((List.range φ.length).map fun j ↦ ((φ.getD j []).map Prod.fst).count v).sum := by
-    have hflat : φ.vars =
-      ((List.range φ.length).map fun j ↦ (φ.getD j []).map Prod.fst).flatten := by
-      have h1 : φ = (List.range φ.length).map (fun j ↦ φ.getD j []) := by
-        refine List.ext_getElem (by simp) fun i hi _ ↦ ?_
-        simp [List.getD_eq_getElem?_getD, hi]
-      conv_lhs => rw [h1, CNF.vars, List.map_flatten, List.map_map]
-      simp [Function.comp_def]
-    rw [hflat, list_count_flatten, List.map_map]
-    rfl
-  rw [hcount]
-  refine List.sum_le_sum fun j _ ↦ ?_
-  split_ifs with h
-  · exact List.count_pos_iff.mpr h
-  · exact Nat.zero_le _
 
 /-- For a syntactically valid 3-SAT formula `φ`, the sum of occurrence counts over `distinctVars φ`
 equals `3 * φ.length`. -/
@@ -378,7 +325,7 @@ private theorem sum_length_occ_eq (φ : CNF ℕ)
     have hcl := hsyn.1 φ[j] (List.getElem_mem hj)
     have hsub : ∀ v, decide (j ∈ ThreeExactCover.occ φ v) =
         decide (v ∈ (φ[j]).map Prod.fst) := fun v ↦ by
-      simp [mem_occ, hj, List.getD_eq_getElem?_getD]
+      simp [ThreeExactCover.mem_occ, hj, List.getD_eq_getElem?_getD]
     simp_rw [hsub]
     have hperm : ((distinctVars φ).filter fun v ↦ decide (v ∈ (φ[j]).map Prod.fst)).length =
         ((φ[j]).map Prod.fst).length := by
@@ -503,15 +450,44 @@ private lemma occ_bounds {φ : CNF ℕ} (hs : PositiveOneInExactThreeSATThree.sy
     1 ≤ (ThreeExactCover.occ φ v).length ∧ (ThreeExactCover.occ φ v).length ≤ 3 := by
   have hsyn := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
   have hv' : v ∈ φ.vars := mem_distinctVars.mp hv
-  exact ⟨length_occ_pos_of_mem_vars hv',
-    (length_occ_le_count_vars φ v).trans (hsyn.2.2 v)⟩
+  exact ⟨ThreeExactCover.one_le_length_occ hv',
+    (ThreeExactCover.length_occ_le_count φ v).trans (hsyn.2.2 v)⟩
 
-private lemma occ_lt_base {φ : CNF ℕ} {idx : ℕ} {j : ℕ}
-    (hj : j ∈ ThreeExactCover.occ φ ((distinctVars φ).getD idx 0)) :
-    3 * j + 2 < varBase φ idx := by
-  have hlt := (mem_occ.mp hj).1
+private lemma occ_gadget_hyps {φ : CNF ℕ}
+    (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
+    {p : ℕ × ℕ} (hp : p ∈ (distinctVars φ).zipIdx) :
+    (1 ≤ (ThreeExactCover.occ φ p.1).length ∧ (ThreeExactCover.occ φ p.1).length ≤ 3) ∧
+    (ThreeExactCover.occ φ p.1).Nodup ∧
+    (∀ j ∈ ThreeExactCover.occ φ p.1, 3 * j + 2 < varBase φ p.2) ∧
+    varBase φ (p.2 + 1) = varBase φ p.2 + 6 * (ThreeExactCover.occ φ p.1).length := by
+  rcases mem_zipIdx_distinctVars hp with ⟨hlt, hget, hv⟩
+  have hsucc := varBase_succ hlt
+  have hget' : (distinctVars φ)[p.2] = p.1 :=
+    Option.some.inj (by rwa [List.getElem?_eq_getElem hlt] at hget)
+  rw [hget'] at hsucc
+  refine ⟨occ_bounds hs hv, ThreeExactCover.nodup_occ φ p.1, fun j hj ↦ ?_, hsucc⟩
+  have := (ThreeExactCover.mem_occ.mp hj).1
   simp only [varBase]
   omega
+
+private lemma exists_varBase_interval {φ : CNF ℕ}
+    (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
+    {u : ℕ} (hlo : 3 * φ.length ≤ u) (hhi : u < 21 * φ.length) :
+    ∃ idx < (distinctVars φ).length, varBase φ idx ≤ u ∧ u < varBase φ (idx + 1) := by
+  have h0 : varBase φ 0 = 3 * φ.length := by simp [varBase]
+  have htot : varBase φ (distinctVars φ).length = 21 * φ.length := varBase_eq_total hs
+  have aux : ∀ n ≤ (distinctVars φ).length, varBase φ 0 ≤ u → u < varBase φ n →
+      ∃ idx < n, varBase φ idx ≤ u ∧ u < varBase φ (idx + 1) := by
+    intro n
+    induction n with
+    | zero => intro _ h1 h2; omega
+    | succ k ih =>
+      intro hk h1 h2
+      by_cases hku : varBase φ k ≤ u
+      · exact ⟨k, Nat.lt_succ_self k, hku, h2⟩
+      · obtain ⟨idx, hidx, hlo', hhi'⟩ := ih (by omega) h1 (by omega)
+        exact ⟨idx, hidx.trans (Nat.lt_succ_self k), hlo', hhi'⟩
+  exact aux (distinctVars φ).length le_rfl (by omega) (by omega)
 
 /-- Structural regularity of `reduce3Reg φ` for every syntactically valid nonempty formula `φ`:
 `C.Nodup`, `3`-uniform, `3`-regular, contiguous universe `0, …, 21 * φ.length - 1`, and
@@ -546,14 +522,8 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
         (Gf p).countP (fun S ↦ decide (u ∈ S)) = 0) ∧
       (∀ u, varBase φ (p.2 + 1) ≤ u → (Gf p).countP (fun S ↦ decide (u ∈ S)) = 0) := by
     intro p hp
-    rcases hp_mem p hp with ⟨hlt, hget, hv⟩
-    have hsucc := varBase_succ hlt
-    have hget' : (distinctVars φ)[p.2] = p.1 :=
-      Option.some.inj (by rwa [List.getElem?_eq_getElem hlt] at hget)
-    rw [hget'] at hsucc
-    have hlt_b : ∀ j ∈ ThreeExactCover.occ φ p.1, 3 * j + 2 < varBase φ p.2 := fun j hj ↦ by
-      have := (mem_occ.mp hj).1; simp only [varBase]; omega
-    simpa [Gf, hsucc] using varGadget_props (occ_bounds hs hv) (nodup_occ φ p.1) hlt_b
+    obtain ⟨hbnd, hnd, hlt_b, hsucc⟩ := occ_gadget_hyps hs hp
+    simpa [Gf, hsucc] using varGadget_props hbnd hnd hlt_b
   have hlen : (L.flatMap Gf).length = 21 * φ.length := by
     rw [List.length_flatMap]
     have hmap : L.map (fun p ↦ (Gf p).length) =
@@ -586,13 +556,13 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
         (z < 3 * φ.length) ∨ (varBase φ p.2 ≤ z ∧ z < varBase φ (p.2 + 1)) := fun z hz ↦ by
       have hu := (hgp p hp).2.2.2.2.1 z (List.mem_flatten.mpr ⟨_, hSp, hz⟩)
       rcases hu with ⟨j, hj, c, hc, rfl⟩ | h
-      · exact Or.inl (by have := (mem_occ.mp hj).1; omega)
+      · exact Or.inl (by have := (ThreeExactCover.mem_occ.mp hj).1; omega)
       · exact Or.inr h
     have hmem_int_q : ∀ z ∈ ([x0, x1, x2] : List ℕ),
         (z < 3 * φ.length) ∨ (varBase φ q.2 ≤ z ∧ z < varBase φ (q.2 + 1)) := fun z hz ↦ by
       have hu := (hgp q hq).2.2.2.2.1 z (List.mem_flatten.mpr ⟨_, hSq, hz⟩)
       rcases hu with ⟨j, hj, c, hc, rfl⟩ | h
-      · exact Or.inl (by have := (mem_occ.mp hj).1; omega)
+      · exact Or.inl (by have := (ThreeExactCover.mem_occ.mp hj).1; omega)
       · exact Or.inr h
     -- Every set in Gf p has at least 2 elements ≥ 3 * φ.length, which belong to p's disjoint block!
     have hge_x1 : 3 * φ.length ≤ x1 := by
@@ -634,7 +604,7 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
       rcases List.mem_flatMap.mp hS with ⟨p, hp, hSp⟩
       rcases (hgp p hp).2.2.2.2.1 u (List.mem_flatten.mpr ⟨S, hSp, huS⟩) with ⟨j, hj, c, hc,
         rfl⟩ | h
-      · have := (mem_occ.mp hj).1; omega
+      · have := (ThreeExactCover.mem_occ.mp hj).1; omega
       · have hlt := (hp_mem p hp).1
         exact h.2.trans_le ((varBase_mono (φ := φ) (Nat.succ_le_of_lt hlt)).trans_eq
           (varBase_eq_total hs))
@@ -652,7 +622,7 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
         have hp_L : (l.1, idx) ∈ L := by
           simpa [hget] using mem_zipIdx_of_getElem hidx
         have hocc_j : u / 3 ∈ ThreeExactCover.occ φ l.1 := by
-          rw [mem_occ]
+          rw [ThreeExactCover.mem_occ]
           refine ⟨hj, List.mem_map.mpr ⟨l, ?_, rfl⟩⟩
           simpa [List.getD_eq_getElem?_getD, hj] using hl
         have hcnt := (hgp (l.1, idx) hp_L).2.2.2.2.2.1 (u / 3) hocc_j (u % 3) (by omega)
@@ -664,22 +634,7 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
         exact List.mem_flatten.mpr ⟨S, List.mem_flatMap.mpr ⟨(l.1, idx), hp_L, hSp⟩,
           of_decide_eq_true huS⟩
       · -- `u ∈ [3 * φ.length, 21 * φ.length)`: lies in `[varBase φ idx, varBase φ (idx + 1))`.
-        have h0 : varBase φ 0 = 3 * φ.length := by simp [varBase]
-        have htot : varBase φ (distinctVars φ).length = 21 * φ.length := varBase_eq_total hs
-        have hex : ∃ idx < (distinctVars φ).length, varBase φ idx ≤ u ∧
-          u < varBase φ (idx + 1) := by
-          have : ∀ n ≤ (distinctVars φ).length, varBase φ 0 ≤ u → u < varBase φ n →
-              ∃ idx < n, varBase φ idx ≤ u ∧ u < varBase φ (idx + 1) := by
-            intro n
-            induction n with
-            | zero => intro _ h1 h2; omega
-            | succ k ih =>
-              intro hk h1 h2
-              by_cases hku : varBase φ k ≤ u
-              · exact ⟨k, Nat.lt_succ_self k, hku, h2⟩
-              · obtain ⟨idx, hidx, hlo, hhi⟩ := ih (by omega) h1 (by omega)
-                exact ⟨idx, hidx.trans (Nat.lt_succ_self k), hlo, hhi⟩
-          exact this (distinctVars φ).length le_rfl (by omega) (by omega)
+        have hex := exists_varBase_interval hs (by omega) hu
         rcases hex with ⟨idx, hidx, hlo, hhi⟩
         set v := (distinctVars φ)[idx]
         have hp_L : (v, idx) ∈ L := mem_zipIdx_of_getElem hidx
@@ -727,7 +682,8 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
         (nodup_distinctVars φ).filter _
       have hmem : ∀ v, v ∈ ((distinctVars φ).filter fun v ↦
           decide (u / 3 ∈ ThreeExactCover.occ φ v)) ↔ v ∈ (φ[u / 3]).map Prod.fst := fun v ↦ by
-        simp only [List.mem_filter, decide_eq_true_eq, mem_distinctVars, mem_occ, hj, true_and,
+        simp only [List.mem_filter, decide_eq_true_eq, mem_distinctVars, ThreeExactCover.mem_occ,
+          hj, true_and,
           List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, Option.getD_some,
           and_iff_right_iff_imp]
         intro hv
@@ -767,7 +723,7 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
         rcases Nat.lt_or_gt_of_ne hne_i with hlt | hgt
         · exact (hgp q hq).2.2.2.2.2.2.2 u ((varBase_mono (Nat.succ_le_of_lt hlt)).trans hlo)
         · refine (hgp q hq).2.2.2.2.2.2.1 u (hhi.trans_le (varBase_mono (Nat.succ_le_of_lt hgt))) ?_
-          intro j hj c hc; have := (mem_occ.mp hj).1; omega
+          intro j hj c hc; have := (ThreeExactCover.mem_occ.mp hj).1; omega
       have hsum_fin : (L.map (fun q ↦ (Gf q).countP (fun S ↦ decide (u ∈ S)))).sum =
           ∑ q ∈ L.toFinset, (Gf q).countP (fun S ↦ decide (u ∈ S)) := by
         rw [← List.sum_toFinset _ (nodup_zipIdx _)]
@@ -809,14 +765,9 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
         (∀ j ∈ ThreeExactCover.occ φ p.1, ∀ c < 3,
           ((D.filter fun S ↦ S ∈ Gf p).filter (3 * j + c ∈ ·)).card = 0) := by
       intro p hp
-      rcases hp_mem p hp with ⟨hlt, hget, hv⟩
-      have hsucc := varBase_succ hlt
-      have hget' : (distinctVars φ)[p.2] = p.1 :=
-        Option.some.inj (by rwa [List.getElem?_eq_getElem hlt] at hget)
-      rw [hget'] at hsucc
-      have hlt_b : ∀ j ∈ ThreeExactCover.occ φ p.1, 3 * j + 2 < varBase φ p.2 := fun j hj ↦ by
-        have := (mem_occ.mp hj).1; simp only [varBase]; omega
-      refine varGadget_forcing (occ_bounds hs hv) (nodup_occ φ p.1) hlt_b fun t ht ↦ ?_
+      rcases hp_mem p hp with ⟨_, hget, _⟩
+      obtain ⟨hbnd, hnd, hlt_b, hsucc⟩ := occ_gadget_hyps hs hp
+      refine varGadget_forcing hbnd hnd hlt_b fun t ht ↦ ?_
       have hu_lt : varBase φ p.2 + t < 21 * φ.length := by
         have := (varBase_mono (φ := φ) (show p.2 + 1 ≤ (distinctVars φ).length by omega)).trans_eq
           (varBase_eq_total hs)
@@ -846,8 +797,9 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
             rw [hget_q] at hsucc_q
             have hlt_bq : ∀ j ∈ ThreeExactCover.occ φ q.1, 3 * j + 2 < varBase φ q.2 :=
               fun j hj ↦ by
-              have := (mem_occ.mp hj).1; simp only [varBase]; omega
-            have h0 := (varGadget_props (occ_bounds hs (hp_mem q hq).2.2) (nodup_occ φ q.1)
+              have := (ThreeExactCover.mem_occ.mp hj).1; simp only [varBase]; omega
+            have h0 := (varGadget_props (occ_bounds hs (hp_mem q hq).2.2)
+              (ThreeExactCover.nodup_occ φ q.1)
               hlt_bq).2.2.2.2.2.2.2 (varBase φ p.2 + t) (by omega)
             have := List.countP_eq_zero.mp h0 S hSq
             simp [huS] at this
@@ -855,10 +807,11 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
               varBase_mono (Nat.succ_le_of_lt hgt_q)
             have hlt_bq : ∀ j ∈ ThreeExactCover.occ φ q.1, 3 * j + 2 < varBase φ q.2 :=
               fun j hj ↦ by
-              have := (mem_occ.mp hj).1; simp only [varBase]; omega
-            have h0 := (varGadget_props (occ_bounds hs (hp_mem q hq).2.2) (nodup_occ φ q.1)
+              have := (ThreeExactCover.mem_occ.mp hj).1; simp only [varBase]; omega
+            have h0 := (varGadget_props (occ_bounds hs (hp_mem q hq).2.2)
+              (ThreeExactCover.nodup_occ φ q.1)
               hlt_bq).2.2.2.2.2.2.1 (varBase φ p.2 + t) (by omega) (fun j hj c hc ↦ by
-                have := (mem_occ.mp hj).1; simp only [varBase]; omega)
+                have := (ThreeExactCover.mem_occ.mp hj).1; simp only [varBase]; omega)
             have := List.countP_eq_zero.mp h0 S hSq
             simp [huS] at this
       rw [hEq]
@@ -909,15 +862,16 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
           have hj_occ : j ∈ ThreeExactCover.occ φ p.1 := by
             by_contra hnot
             have h0 := (varGadget_props (base := varBase φ p.2) (occ_bounds hs hv)
-              (nodup_occ φ p.1) (fun j' hj' ↦ by
-                have := (mem_occ.mp hj').1; dsimp only [varBase]; omega)).2.2.2.2.2.2.1
+              (ThreeExactCover.nodup_occ φ p.1) (fun j' hj' ↦ by
+                have := (ThreeExactCover.mem_occ.mp hj').1; dsimp only [varBase]
+                omega)).2.2.2.2.2.2.1
               (3 * j) (by dsimp only [varBase]; omega) (fun j' hj' c hc heq ↦ by
                 have : j' = j := by omega
                 exact hnot (this ▸ hj'))
             have := List.countP_eq_zero.mp h0 S hSp
             simp [hjS] at this
           have hv_cl : p.1 ∈ (φ[j]).map Prod.fst := by
-            simpa [mem_occ, hj, List.getD_eq_getElem?_getD] using hj_occ
+            simpa [ThreeExactCover.mem_occ, hj, List.getD_eq_getElem?_getD] using hj_occ
           exact ⟨p.1, hv_cl, ⟨hSD, hidx_eq ▸ hSp⟩, hjS⟩
         · rintro ⟨v, _, ⟨hSD, _⟩, hjS⟩
           exact ⟨hSD, hjS⟩
@@ -958,7 +912,7 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
       obtain ⟨idx, hp_L, rfl⟩ := hpart v hv_cl
       have hv_d := (hp_mem _ hp_L).2.2
       have hj_occ : j ∈ ThreeExactCover.occ φ v := by
-        rw [mem_occ]; simpa [hj, List.getD_eq_getElem?_getD] using hv_cl
+        rw [ThreeExactCover.mem_occ]; simpa [hj, List.getD_eq_getElem?_getD] using hv_cl
       rcases hforce _ hp_L with hT | hF
       · have hτ : τ v = true := by
           simp only [τ, hv_d, ↓reduceDIte, decide_eq_true_eq]
@@ -996,44 +950,27 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
     let DList := L.flatMap Df
     have hp_mem : ∀ p ∈ L, p.2 < (distinctVars φ).length ∧ (distinctVars φ)[p.2]? = some p.1 ∧
       p.1 ∈ distinctVars φ := fun _ hp ↦ mem_zipIdx_distinctVars hp
+    have hDf_sub : ∀ p ∈ L, ∀ S ∈ Df p, S ∈ Gf p := fun p hp S hSp ↦ by
+      obtain ⟨hbnd, hnd, hlt_b, _⟩ := occ_gadget_hyps hs hp
+      dsimp [Df] at hSp; split_ifs at hSp
+      · exact (gadgetTrue_props hbnd hnd hlt_b).1 S hSp
+      · exact (gadgetFalse_props hbnd).1 S hSp
     have hD_sub : ∀ S ∈ DList, S ∈ reduce3Reg φ := fun S hS ↦ by
       rw [hC]
       rcases List.mem_flatMap.mp hS with ⟨p, hp, hSp⟩
-      refine List.mem_flatMap.mpr ⟨p, hp, ?_⟩
-      have hv := (hp_mem p hp).2.2
-      have hlt_b : ∀ j ∈ ThreeExactCover.occ φ p.1, 3 * j + 2 < varBase φ p.2 := fun j hj ↦ by
-        have := (mem_occ.mp hj).1; simp only [varBase]; omega
-      dsimp [Df] at hSp; split_ifs at hSp
-      · exact (gadgetTrue_props (occ_bounds hs hv) (nodup_occ φ p.1) hlt_b).1 S hSp
-      · exact (gadgetFalse_props (occ_bounds hs hv)).1 S hSp
+      exact List.mem_flatMap.mpr ⟨p, hp, hDf_sub p hp S hSp⟩
     have hD_nd : DList.Nodup := by
       rw [List.nodup_flatMap]
       refine ⟨fun p hp ↦ ?_, ?_⟩
-      · have hv := (hp_mem p hp).2.2
-        have hlt_b : ∀ j ∈ ThreeExactCover.occ φ p.1, 3 * j + 2 < varBase φ p.2 := fun j hj ↦ by
-          have := (mem_occ.mp hj).1; simp only [varBase]; omega
+      · obtain ⟨hbnd, hnd, hlt_b, _⟩ := occ_gadget_hyps hs hp
         dsimp [Df]; split_ifs
-        · exact (gadgetTrue_props (occ_bounds hs hv) (nodup_occ φ p.1) hlt_b).2.1
-        · exact (gadgetFalse_props (occ_bounds hs hv)).2.1
+        · exact (gadgetTrue_props hbnd hnd hlt_b).2.1
+        · exact (gadgetFalse_props hbnd).2.1
       · have hndC := hreg.1
         rw [hC, List.nodup_flatMap] at hndC
         refine List.Pairwise.imp_of_mem ?_ hndC.2
         intro p q hp hq hdisj S hSp hSq
-        have hlt_bp : ∀ j ∈ ThreeExactCover.occ φ p.1, 3 * j + 2 < varBase φ p.2 := fun j hj ↦ by
-          have := (mem_occ.mp hj).1; simp only [varBase]; omega
-        have hlt_bq : ∀ j ∈ ThreeExactCover.occ φ q.1, 3 * j + 2 < varBase φ q.2 := fun j hj ↦ by
-          have := (mem_occ.mp hj).1; simp only [varBase]; omega
-        have hSp' : S ∈ Gf p := by
-          dsimp [Df] at hSp; split_ifs at hSp
-          · exact (gadgetTrue_props (occ_bounds hs (hp_mem p hp).2.2)
-            (nodup_occ φ p.1) hlt_bp).1 S hSp
-          · exact (gadgetFalse_props (occ_bounds hs (hp_mem p hp).2.2)).1 S hSp
-        have hSq' : S ∈ Gf q := by
-          dsimp [Df] at hSq; split_ifs at hSq
-          · exact (gadgetTrue_props (occ_bounds hs (hp_mem q hq).2.2)
-            (nodup_occ φ q.1) hlt_bq).1 S hSq
-          · exact (gadgetFalse_props (occ_bounds hs (hp_mem q hq).2.2)).1 S hSq
-        exact hdisj hSp' hSq'
+        exact hdisj (hDf_sub p hp S hSp) (hDf_sub q hq S hSq)
     refine ⟨hreg.1, hreg.2.1, hreg.2.2.1, DList.toFinset,
       fun S hS ↦ hD_sub S (List.mem_toFinset.mp hS), fun u hu ↦ ?_⟩
     have hfilt : DList.toFinset.filter (u ∈ ·) =
@@ -1056,23 +993,20 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
         have h1 : L.map (fun p ↦ (Df p).countP (fun S ↦ decide (u ∈ S))) =
             L.map (fun p ↦ if u / 3 ∈ ThreeExactCover.occ φ p.1 ∧ τ p.1 = true then 1 else 0) := by
           refine List.map_congr_left fun p hp ↦ ?_
-          have hv := (hp_mem p hp).2.2
-          have hlt_b : ∀ j ∈ ThreeExactCover.occ φ p.1, 3 * j + 2 < varBase φ p.2 := fun j hj ↦ by
-            have := (mem_occ.mp hj).1; simp only [varBase]; omega
+          obtain ⟨hbnd, hnd, hlt_b, _⟩ := occ_gadget_hyps hs hp
           dsimp [Df]
           by_cases hτp : τ p.1 = true
           · simp only [hτp, ↓reduceIte, and_true]
             split_ifs with hcond
             · have heq : 3 * (u / 3) + u % 3 = u := by omega
               simpa [heq] using
-                (gadgetTrue_props (occ_bounds hs hv) (nodup_occ φ p.1) hlt_b).2.2.2.1
-                  (u / 3) hcond (u % 3) (by omega)
-            · refine (gadgetTrue_props (occ_bounds hs hv) (nodup_occ φ p.1) hlt_b).2.2.2.2.1
+                (gadgetTrue_props hbnd hnd hlt_b).2.2.2.1 (u / 3) hcond (u % 3) (by omega)
+            · refine (gadgetTrue_props hbnd hnd hlt_b).2.2.2.2.1
                 u (by simp [varBase]; omega) fun j hj' c hc heq ↦ ?_
               have : j = u / 3 := by omega
               exact hcond (this ▸ hj')
           · simpa [hτp] using
-              (gadgetFalse_props (base := varBase φ p.2) (occ_bounds hs hv)).2.2.2.1 u
+              (gadgetFalse_props (base := varBase φ p.2) hbnd).2.2.2.1 u
                 (by simp [varBase]; omega)
         rw [h1, show (fun p : ℕ × ℕ ↦
               if u / 3 ∈ ThreeExactCover.occ φ p.1 ∧ τ p.1 = true then 1 else 0) =
@@ -1093,7 +1027,8 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
       have hmem : ∀ v, v ∈ ((distinctVars φ).filter fun v ↦
           decide (u / 3 ∈ ThreeExactCover.occ φ v ∧ τ v = true)) ↔
           v ∈ ((φ[u / 3]).map Prod.fst).filter τ := fun v ↦ by
-        simp only [List.mem_filter, decide_eq_true_eq, mem_distinctVars, mem_occ, hj, true_and,
+        simp only [List.mem_filter, decide_eq_true_eq, mem_distinctVars, ThreeExactCover.mem_occ,
+          hj, true_and,
           List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, Option.getD_some]
         refine ⟨fun ⟨_, h1, h2⟩ ↦ ⟨h1, h2⟩, fun ⟨h1, h2⟩ ↦ ⟨?_, h1, h2⟩⟩
         rw [CNF.vars, List.mem_map]
@@ -1109,20 +1044,7 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
         rw [List.countP_map]
         exact List.countP_congr fun l hl ↦ by simp [Literal.eval, hpos_cl l hl]
       rw [hcl_eq, heval]
-    · have h0 : varBase φ 0 = 3 * φ.length := by simp [varBase]
-      have htot : varBase φ (distinctVars φ).length = 21 * φ.length := varBase_eq_total hs
-      have hex : ∃ idx < (distinctVars φ).length, varBase φ idx ≤ u ∧ u < varBase φ (idx + 1) := by
-        have : ∀ n ≤ (distinctVars φ).length, varBase φ 0 ≤ u → u < varBase φ n →
-            ∃ idx < n, varBase φ idx ≤ u ∧ u < varBase φ (idx + 1) := by
-          intro n; induction n with
-          | zero => intro _ h1 h2; omega
-          | succ k ih =>
-            intro hk h1 h2
-            by_cases hku : varBase φ k ≤ u
-            · exact ⟨k, Nat.lt_succ_self k, hku, h2⟩
-            · obtain ⟨idx, hidx, hlo, hhi⟩ := ih (by omega) h1 (by omega)
-              exact ⟨idx, hidx.trans (Nat.lt_succ_self k), hlo, hhi⟩
-        exact this (distinctVars φ).length le_rfl (by omega) (by omega)
+    · have hex := exists_varBase_interval hs (by omega) hlt21
       rcases hex with ⟨idx, hidx, hlo, hhi⟩
       set v := (distinctVars φ)[idx]
       have hp_L : (v, idx) ∈ L := mem_zipIdx_of_getElem hidx
@@ -1134,9 +1056,9 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
             varBase φ idx + 6 * (ThreeExactCover.occ φ v).length := varBase_succ hidx
         have hv := (hp_mem (v, idx) hp_L).2.2
         have hlt_b : ∀ j ∈ ThreeExactCover.occ φ v, 3 * j + 2 < varBase φ idx := fun j hj ↦ by
-          have := (mem_occ.mp hj).1; simp only [varBase]; omega
+          have := (ThreeExactCover.mem_occ.mp hj).1; simp only [varBase]; omega
         dsimp [Df]; split_ifs
-        · have := (gadgetTrue_props (occ_bounds hs hv) (nodup_occ φ v) hlt_b).2.2.1
+        · have := (gadgetTrue_props (occ_bounds hs hv) (ThreeExactCover.nodup_occ φ v) hlt_b).2.2.1
             (u - varBase φ idx) (by dsimp only; omega)
           rwa [Nat.add_sub_cancel' hlo] at this
         · have := (gadgetFalse_props (base := varBase φ idx) (occ_bounds hs hv)).2.2.1
@@ -1150,7 +1072,7 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
           rw [heq, List.getElem?_eq_getElem hidx] at hg
           exact Prod.ext (Option.some.inj hg.symm) heq
         have hlt_bq : ∀ j ∈ ThreeExactCover.occ φ q.1, 3 * j + 2 < varBase φ q.2 := fun j hj ↦ by
-          have := (mem_occ.mp hj).1; simp only [varBase]; omega
+          have := (ThreeExactCover.mem_occ.mp hj).1; simp only [varBase]; omega
         have hq_lt := (hp_mem q hq').1
         have hsucc_q := varBase_succ hq_lt
         have hget_q' := (hp_mem q hq').2.1
@@ -1162,12 +1084,14 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
         · have hle : varBase φ q.2 + 6 * (ThreeExactCover.occ φ q.1).length ≤ u := by
             rw [← hsucc_q]; exact (varBase_mono (Nat.succ_le_of_lt hlt)).trans hlo
           dsimp [Df]; split_ifs
-          · exact (gadgetTrue_props (occ_bounds hs hvq) (nodup_occ φ q.1) hlt_bq).2.2.2.2.2 u hle
+          · exact (gadgetTrue_props (occ_bounds hs hvq) (ThreeExactCover.nodup_occ φ q.1)
+              hlt_bq).2.2.2.2.2 u hle
           · exact (gadgetFalse_props (occ_bounds hs hvq)).2.2.2.2 u hle
         · have hlt_u : u < varBase φ q.2 := hhi.trans_le (varBase_mono (Nat.succ_le_of_lt hgt))
           dsimp [Df]; split_ifs
-          · exact (gadgetTrue_props (occ_bounds hs hvq) (nodup_occ φ q.1) hlt_bq).2.2.2.2.1 u hlt_u
-              (fun j hj c hc ↦ by have := (mem_occ.mp hj).1; omega)
+          · exact (gadgetTrue_props (occ_bounds hs hvq) (ThreeExactCover.nodup_occ φ q.1)
+              hlt_bq).2.2.2.2.1 u hlt_u
+              (fun j hj c hc ↦ by have := (ThreeExactCover.mem_occ.mp hj).1; omega)
           · exact (gadgetFalse_props (occ_bounds hs hvq)).2.2.2.1 u hlt_u
       · intro hnot; exact absurd (List.mem_toFinset.mpr hp_L) hnot
 

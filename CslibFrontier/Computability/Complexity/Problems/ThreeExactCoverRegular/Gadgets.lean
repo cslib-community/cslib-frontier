@@ -583,102 +583,31 @@ private lemma varGadget_forcing_2 {base j0 j1 : ℕ} {D : Finset (List ℕ)}
   have hdiff : ∀ (k : ℕ) (S U : List ℕ), k < 12 → S ∈ Dg → U ∈ Dg →
       base + k ∈ S → base + k ∈ U → S ≠ U → False :=
     fun k S U hk hS hU hkS hkU hne ↦ hne (huniq k hk S hS U hU hkS hkU)
-  have ha0 : T0 ∈ Dg ∨ F0 ∈ Dg ∨ G0 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 0 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T1, T2, T3, T4, T5, F1, F2, F3, G1, G2, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have hb0 : T0 ∈ Dg ∨ F1 ∈ Dg ∨ G3 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 1 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T1, T2, T3, T4, T5, F0, F2, F3, G0, G1, G2, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have ha1 : T1 ∈ Dg ∨ F1 ∈ Dg ∨ G1 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 2 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T2, T3, T4, T5, F0, F2, F3, G0, G2, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have hb1 : T1 ∈ Dg ∨ F2 ∈ Dg ∨ G0 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 3 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T2, T3, T4, T5, F0, F1, F3, G1, G2, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have ha2 : T2 ∈ Dg ∨ F2 ∈ Dg ∨ G2 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 4 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T1, T3, T4, T5, F0, F1, F3, G0, G1, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have hb2 : T2 ∈ Dg ∨ F3 ∈ Dg ∨ G1 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 5 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T1, T3, T4, T5, F0, F1, F2, G0, G2, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have ha3 : T3 ∈ Dg ∨ F3 ∈ Dg ∨ G3 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 6 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T1, T2, T4, T5, F0, F1, F2, G0, G1, G2, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have hb3 : T3 ∈ Dg ∨ F0 ∈ Dg ∨ G2 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 7 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T1, T2, T4, T5, F1, F2, F3, G0, G1, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have ha4 : T4 ∈ Dg ∨ F0 ∈ Dg ∨ G3 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 8 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T1, T2, T3, T5, F1, F2, F3, G0, G1, G2, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have hb4 : T4 ∈ Dg ∨ F1 ∈ Dg ∨ G0 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 9 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T1, T2, T3, T5, F0, F2, F3, G1, G2, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have ha5 : T5 ∈ Dg ∨ F2 ∈ Dg ∨ G1 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 10 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T1, T2, T3, T4, F0, F1, F3, G0, G2, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
-  have hb5 : T5 ∈ Dg ∨ F3 ∈ Dg ∨ G2 ∈ Dg := by
-    obtain ⟨S, hSD, hkS⟩ := hcov_k 11 (by omega)
-    rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;>
-      (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-      (try exact Or.inr (Or.inr hSD)) <;>
-      (simp only [T0, T1, T2, T3, T4, F0, F1, F2, G0, G1, G3, List.mem_cons, List.not_mem_nil,
-        or_false] at hkS; omega)
+  have hcl : ∀ (k : ℕ), k < 12 → ∀ {A B C : List ℕ},
+      (∀ S ∈ Dg, base + k ∈ S → S = A ∨ S = B ∨ S = C) → A ∈ Dg ∨ B ∈ Dg ∨ C ∈ Dg := by
+    intro k hk A B C honly
+    obtain ⟨S, hSD, hkS⟩ := hcov_k k hk
+    rcases honly S hSD hkS with rfl | rfl | rfl
+    · exact Or.inl hSD
+    · exact Or.inr (Or.inl hSD)
+    · exact Or.inr (Or.inr hSD)
+  have hdisj :
+      (T0 ∈ Dg ∨ F0 ∈ Dg ∨ G0 ∈ Dg) ∧ (T0 ∈ Dg ∨ F1 ∈ Dg ∨ G3 ∈ Dg) ∧
+      (T1 ∈ Dg ∨ F1 ∈ Dg ∨ G1 ∈ Dg) ∧ (T1 ∈ Dg ∨ F2 ∈ Dg ∨ G0 ∈ Dg) ∧
+      (T2 ∈ Dg ∨ F2 ∈ Dg ∨ G2 ∈ Dg) ∧ (T2 ∈ Dg ∨ F3 ∈ Dg ∨ G1 ∈ Dg) ∧
+      (T3 ∈ Dg ∨ F3 ∈ Dg ∨ G3 ∈ Dg) ∧ (T3 ∈ Dg ∨ F0 ∈ Dg ∨ G2 ∈ Dg) ∧
+      (T4 ∈ Dg ∨ F0 ∈ Dg ∨ G3 ∈ Dg) ∧ (T4 ∈ Dg ∨ F1 ∈ Dg ∨ G0 ∈ Dg) ∧
+      (T5 ∈ Dg ∨ F2 ∈ Dg ∨ G1 ∈ Dg) ∧ (T5 ∈ Dg ∨ F3 ∈ Dg ∨ G2 ∈ Dg) := by
+    refine ⟨hcl 0 (by omega) ?_, hcl 1 (by omega) ?_, hcl 2 (by omega) ?_, hcl 3 (by omega) ?_,
+      hcl 4 (by omega) ?_, hcl 5 (by omega) ?_, hcl 6 (by omega) ?_, hcl 7 (by omega) ?_,
+      hcl 8 (by omega) ?_, hcl 9 (by omega) ?_, hcl 10 (by omega) ?_, hcl 11 (by omega) ?_⟩ <;>
+      (intro S hSD hkS;
+       rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+         rfl | rfl | rfl | rfl <;>
+       first | exact Or.inl rfl | exact Or.inr (Or.inl rfl) | exact Or.inr (Or.inr rfl) |
+         (dsimp only [T0, T1, T2, T3, T4, T5, F0, F1, F2, F3, G0, G1, G2, G3] at hkS;
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hkS; omega))
+  rcases hdisj with ⟨ha0, hb0, ha1, hb1, ha2, hb2, ha3, hb3, ha4, hb4, ha5, hb5⟩
   have h_exc :
       (G0 ∈ Dg → T1 ∉ Dg ∧ F1 ∉ Dg) ∧ (G1 ∈ Dg → T2 ∉ Dg ∧ F2 ∉ Dg) ∧
       (G2 ∈ Dg → T3 ∉ Dg ∧ F3 ∉ Dg) ∧ (G3 ∈ Dg → T0 ∉ Dg ∧ F0 ∉ Dg) ∧
@@ -781,46 +710,23 @@ private lemma varGadget_forcing_2 {base j0 j1 : ℕ} {D : Finset (List ℕ)}
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
       all_goals (simp [F0, F1, F2, F3, G0, G1, G2, G3] at hxS; omega)
+    have hcard : ∀ (T : List ℕ) (x : ℕ), T ∈ Dg → x ∈ T → x < base →
+        (Dg.filter (x ∈ ·)).card = 1 := fun T x hT hxT hlt ↦
+      filter_card_eq_one_of_unique hT hxT fun S hSD hxS ↦ by
+        rcases hnone_fg S hSD x hlt hxS with rfl | rfl | rfl | rfl | rfl | rfl <;>
+        rcases hnone_fg T hT x hlt hxT with rfl | rfl | rfl | rfl | rfl | rfl <;>
+        first
+        | rfl
+        | (dsimp [T0, T1, T2, T3, T4, T5] at hxS hxT
+           simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS hxT; omega)
     refine Or.inl fun j hj c hc ↦ ?_
-    rcases (by simpa using hj : j = j0 ∨ j = j1) with rfl | rfl
-    · interval_cases c
-      · exact filter_card_eq_one_of_unique hT0 (by simp [T0]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT1 (by simp [T1]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT2 (by simp [T2]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-    · interval_cases c
-      · exact filter_card_eq_one_of_unique hT3 (by simp [T3]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT4 (by simp [T4]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT5 (by simp [T5]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
+    rcases (by simpa using hj : j = j0 ∨ j = j1) with rfl | rfl <;> interval_cases c
+    · exact hcard T0 _ hT0 (by simp [T0]) (by omega)
+    · exact hcard T1 _ hT1 (by simp [T1]) (by omega)
+    · exact hcard T2 _ hT2 (by simp [T2]) (by omega)
+    · exact hcard T3 _ hT3 (by simp [T3]) (by omega)
+    · exact hcard T4 _ hT4 (by simp [T4]) (by omega)
+    · exact hcard T5 _ hT5 (by simp [T5]) (by omega)
   · refine Or.inr fun j hj c hc ↦ ?_
     have hlt : 3 * j + c < base := by
       rcases (by simpa using hj : j = j0 ∨ j = j1) with rfl | rfl <;> omega
@@ -1066,74 +972,29 @@ private lemma varGadget_forcing_3 {base j0 j1 j2 : ℕ} {D : Finset (List ℕ)}
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))))
       all_goals (simp [F0, F1, F2, F3, F4, F5, G0, G1, G2, G3, G4, G5] at hxS; omega)
+    have hcard : ∀ (T : List ℕ) (x : ℕ), T ∈ Dg → x ∈ T → x < base →
+        (Dg.filter (x ∈ ·)).card = 1 := fun T x hT hxT hlt ↦
+      filter_card_eq_one_of_unique hT hxT fun S hSD hxS ↦ by
+        rcases hnone_fg S hSD x hlt hxS with
+          rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        rcases hnone_fg T hT x hlt hxT with
+          rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        first
+        | rfl
+        | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS hxT
+           simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS hxT; omega)
     refine Or.inl fun j hj c hc ↦ ?_
-    rcases (by simpa using hj : j = j0 ∨ j = j1 ∨ j = j2) with rfl | rfl | rfl
-    · interval_cases c
-      · exact filter_card_eq_one_of_unique hT0 (by simp [T0]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT1 (by simp [T1]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT2 (by simp [T2]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-    · interval_cases c
-      · exact filter_card_eq_one_of_unique hT3 (by simp [T3]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT4 (by simp [T4]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT5 (by simp [T5]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-    · interval_cases c
-      · exact filter_card_eq_one_of_unique hT6 (by simp [T6]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT7 (by simp [T7]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT8 (by simp [T8]) fun S hSD hxS ↦ by
-          rcases hnone_fg S hSD _ (by omega) hxS with
-            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, T3, T4, T5, T6, T7, T8] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
+    rcases (by simpa using hj : j = j0 ∨ j = j1 ∨ j = j2) with rfl | rfl | rfl <;>
+      interval_cases c
+    · exact hcard T0 _ hT0 (by simp [T0]) (by omega)
+    · exact hcard T1 _ hT1 (by simp [T1]) (by omega)
+    · exact hcard T2 _ hT2 (by simp [T2]) (by omega)
+    · exact hcard T3 _ hT3 (by simp [T3]) (by omega)
+    · exact hcard T4 _ hT4 (by simp [T4]) (by omega)
+    · exact hcard T5 _ hT5 (by simp [T5]) (by omega)
+    · exact hcard T6 _ hT6 (by simp [T6]) (by omega)
+    · exact hcard T7 _ hT7 (by simp [T7]) (by omega)
+    · exact hcard T8 _ hT8 (by simp [T8]) (by omega)
   · refine Or.inr fun j hj c hc ↦ ?_
     have hlt : 3 * j + c < base := by
       rcases (by simpa using hj : j = j0 ∨ j = j1 ∨ j = j2) with rfl | rfl | rfl <;> omega
@@ -1204,42 +1065,26 @@ theorem varGadget_forcing {base : ℕ} {O : List ℕ} {D : Finset (List ℕ)}
       obtain ⟨S, hS⟩ := Finset.card_eq_one.mp (hin k hk)
       have hm : S ∈ Dg.filter (base + k ∈ ·) := hS ▸ Finset.mem_singleton_self S
       exact ⟨S, (Finset.mem_filter.mp hm).1, (Finset.mem_filter.mp hm).2⟩
-    have h0' : T0 ∈ Dg ∨ F0 ∈ Dg ∨ G0 ∈ Dg := by
-      obtain ⟨S, hSD, hkS⟩ := hcov_k 0 (by omega)
-      rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-        (try exact Or.inr (Or.inr hSD)) <;>
-        (simp only [T1, T2, F1, G1, List.mem_cons, List.not_mem_nil, or_false] at hkS; omega)
-    have h1' : T0 ∈ Dg ∨ F1 ∈ Dg ∨ G1 ∈ Dg := by
-      obtain ⟨S, hSD, hkS⟩ := hcov_k 1 (by omega)
-      rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-        (try exact Or.inr (Or.inr hSD)) <;>
-        (simp only [T1, T2, F0, G0, List.mem_cons, List.not_mem_nil, or_false] at hkS; omega)
-    have h2' : T1 ∈ Dg ∨ F1 ∈ Dg ∨ G1 ∈ Dg := by
-      obtain ⟨S, hSD, hkS⟩ := hcov_k 2 (by omega)
-      rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-        (try exact Or.inr (Or.inr hSD)) <;>
-        (simp only [T0, T2, F0, G0, List.mem_cons, List.not_mem_nil, or_false] at hkS; omega)
-    have h3' : T1 ∈ Dg ∨ F0 ∈ Dg ∨ G0 ∈ Dg := by
-      obtain ⟨S, hSD, hkS⟩ := hcov_k 3 (by omega)
-      rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-        (try exact Or.inr (Or.inr hSD)) <;>
-        (simp only [T0, T2, F1, G1, List.mem_cons, List.not_mem_nil, or_false] at hkS; omega)
-    have h4' : T2 ∈ Dg ∨ F0 ∈ Dg ∨ G1 ∈ Dg := by
-      obtain ⟨S, hSD, hkS⟩ := hcov_k 4 (by omega)
-      rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-        (try exact Or.inr (Or.inr hSD)) <;>
-        (simp only [T0, T1, F1, G0, List.mem_cons, List.not_mem_nil, or_false] at hkS; omega)
-    have h5' : T2 ∈ Dg ∨ F1 ∈ Dg ∨ G0 ∈ Dg := by
-      obtain ⟨S, hSD, hkS⟩ := hcov_k 5 (by omega)
-      rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        (try exact Or.inl hSD) <;> (try exact Or.inr (Or.inl hSD)) <;>
-        (try exact Or.inr (Or.inr hSD)) <;>
-        (simp only [T0, T1, F0, G1, List.mem_cons, List.not_mem_nil, or_false] at hkS; omega)
+    have hcl : ∀ (k : ℕ), k < 6 → ∀ {A B C : List ℕ},
+        (∀ S ∈ Dg, base + k ∈ S → S = A ∨ S = B ∨ S = C) → A ∈ Dg ∨ B ∈ Dg ∨ C ∈ Dg := by
+      intro k hk A B C honly
+      obtain ⟨S, hSD, hkS⟩ := hcov_k k hk
+      rcases honly S hSD hkS with rfl | rfl | rfl
+      · exact Or.inl hSD
+      · exact Or.inr (Or.inl hSD)
+      · exact Or.inr (Or.inr hSD)
+    have hcover :
+        (T0 ∈ Dg ∨ F0 ∈ Dg ∨ G0 ∈ Dg) ∧ (T0 ∈ Dg ∨ F1 ∈ Dg ∨ G1 ∈ Dg) ∧
+        (T1 ∈ Dg ∨ F1 ∈ Dg ∨ G1 ∈ Dg) ∧ (T1 ∈ Dg ∨ F0 ∈ Dg ∨ G0 ∈ Dg) ∧
+        (T2 ∈ Dg ∨ F0 ∈ Dg ∨ G1 ∈ Dg) ∧ (T2 ∈ Dg ∨ F1 ∈ Dg ∨ G0 ∈ Dg) := by
+      refine ⟨hcl 0 (by omega) ?_, hcl 1 (by omega) ?_, hcl 2 (by omega) ?_,
+        hcl 3 (by omega) ?_, hcl 4 (by omega) ?_, hcl 5 (by omega) ?_⟩ <;>
+        (intro S hSD hkS;
+         rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+         first | exact Or.inl rfl | exact Or.inr (Or.inl rfl) | exact Or.inr (Or.inr rfl) |
+           (dsimp only [T0, T1, T2, F0, F1, G0, G1] at hkS;
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hkS; omega))
+    rcases hcover with ⟨h0', h1', h2', h3', h4', h5'⟩
     have hdisj :
         (T0 ∈ Dg → F0 ∉ Dg ∧ G0 ∉ Dg ∧ F1 ∉ Dg ∧ G1 ∉ Dg) ∧
         (T1 ∈ Dg → F1 ∉ Dg ∧ G1 ∉ Dg ∧ F0 ∉ Dg ∧ G0 ∉ Dg) ∧
@@ -1287,27 +1132,21 @@ theorem varGadget_forcing {base : ℕ} {O : List ℕ} {D : Finset (List ℕ)}
           exact (h0'.resolve_left hT0).elim hF0 hG0
         exact Or.inr ⟨hT0, hT1, hT2⟩
     rcases hcase with ⟨hT0, hT1, hT2⟩ | ⟨hT0, hT1, hT2⟩
-    · refine Or.inl fun j hj c hc ↦ ?_
+    · have hcard : ∀ (T : List ℕ) (x : ℕ), T ∈ Dg → x ∈ T → x < base →
+          (Dg.filter (x ∈ ·)).card = 1 := fun T x hT hxT hlt ↦
+        filter_card_eq_one_of_unique hT hxT fun S hSD hxS ↦ by
+          rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+          rcases hDg_sub T hT with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+          first
+          | rfl
+          | (dsimp [T0, T1, T2, F0, F1, G0, G1] at hxS hxT
+             simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS hxT; omega)
+      refine Or.inl fun j hj c hc ↦ ?_
       obtain rfl : j = j0 := by simpa using hj
       interval_cases c
-      · exact filter_card_eq_one_of_unique hT0 (by simp [T0]) fun S hSD hxS ↦ by
-          rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, F0, F1, G0, G1] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT1 (by simp [T1]) fun S hSD hxS ↦ by
-          rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, F0, F1, G0, G1] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
-      · exact filter_card_eq_one_of_unique hT2 (by simp [T2]) fun S hSD hxS ↦ by
-          rcases hDg_sub S hSD with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            first
-            | rfl
-            | (dsimp [T0, T1, T2, F0, F1, G0, G1] at hxS
-               simp only [List.mem_cons, List.not_mem_nil, or_false] at hxS; omega)
+      · exact hcard T0 _ hT0 (by simp [T0]) (by omega)
+      · exact hcard T1 _ hT1 (by simp [T1]) (by omega)
+      · exact hcard T2 _ hT2 (by simp [T2]) (by omega)
     · refine Or.inr fun j hj c hc ↦ ?_
       have hj_eq : j = j0 := by simpa using hj
       rw [hj_eq]
@@ -1323,8 +1162,6 @@ theorem varGadget_forcing {base : ℕ} {O : List ℕ} {D : Finset (List ℕ)}
   · obtain ⟨h0, h1, h2, hnd⟩ := unpack_triple_occ hO_nd hO_lt
     exact varGadget_forcing_3 h0 h1 h2 hnd hD
   · simp at hO_len; omega
-
-
 
 /-- Every set `[x0, x1, x2]` in `varGadget base O` (`1 ≤ O.length ≤ 3`) has `base ≤ x1`. -/
 theorem second_ge_of_mem_varGadget {base : ℕ} {O : List ℕ}

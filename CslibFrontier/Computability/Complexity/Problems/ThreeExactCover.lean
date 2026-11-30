@@ -140,7 +140,7 @@ private theorem computableInPolyTime_windows :
 
 attribute [local fun_prop] computableInPolyTime_windows
 
-private theorem computableInPolyTime_occ_unary :
+theorem computableInPolyTime_occ_unary :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encPair encCNF encNat)
       (encList encUnary) := by
   unfold occ
@@ -150,7 +150,7 @@ private theorem computableInPolyTime_occ_unary :
     fun_prop
   exact ComputableInPolyTime.filterWithInput (encA := encUnary) (by fun_prop) (by fun_prop)
 
-private theorem computableInPolyTime_occ :
+theorem computableInPolyTime_occ :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encPair encCNF encNat)
       (encList encNat) := by
   simpa using (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
@@ -215,11 +215,11 @@ private theorem window_props {m k i : ℕ} (h : i + k ≤ 2 * m) :
   refine ⟨by simp, List.nodup_range.map fun a b hab => by simpa using hab,
     List.forall_mem_map.mpr fun a ha => by have := List.mem_range.mp ha; omega⟩
 
-private theorem mem_occ {φ : CNF ℕ} {v j : ℕ} :
+theorem mem_occ {φ : CNF ℕ} {v j : ℕ} :
     j ∈ occ φ v ↔ j < φ.length ∧ v ∈ (φ.getD j []).map Prod.fst := by
   simp [occ]
 
-private theorem nodup_occ (φ : CNF ℕ) (v : ℕ) : (occ φ v).Nodup :=
+theorem nodup_occ (φ : CNF ℕ) (v : ℕ) : (occ φ v).Nodup :=
   List.nodup_range.filter _
 
 /-- A set of the gadget of `O` is `O` padded by distinct dummy elements to three elements. -/
@@ -254,7 +254,7 @@ private theorem mem_vars {φ : CNF ℕ} {v : ℕ} : v ∈ φ.vars ↔ ∃ c ∈ 
   simp [CNF.mem_vars]
 
 /-- A variable occurs in at most as many clauses as it has occurrences. -/
-private theorem length_occ_le_count (φ : CNF ℕ) (v : ℕ) : (occ φ v).length ≤ φ.vars.count v := by
+theorem length_occ_le_count (φ : CNF ℕ) (v : ℕ) : (occ φ v).length ≤ φ.vars.count v := by
   rw [occ, List.length_filter_range_getD φ [] (fun c => decide (v ∈ c.map Prod.fst)),
     ← List.countP_eq_length_filter, CNF.vars, List.map_flatten, List.count_flatten, List.map_map]
   exact List.countP_le_sum_map fun _ _ h => List.count_pos_iff.mpr (of_decide_eq_true h)
@@ -264,7 +264,7 @@ private theorem mem_occ_of_mem {φ : CNF ℕ} {v j : ℕ} (hj : j < φ.length)
     j ∈ occ φ v :=
   mem_occ.mpr ⟨hj, by rwa [List.getD_eq_getElem _ _ hj]⟩
 
-private theorem one_le_length_occ {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) : 1 ≤ (occ φ v).length := by
+theorem one_le_length_occ {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) : 1 ≤ (occ φ v).length := by
   obtain ⟨c, hc, hvc⟩ := mem_vars.mp hv
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc
   exact List.length_pos_of_mem (mem_occ_of_mem hj hvc)
