@@ -23,7 +23,7 @@ Their SHA-256 hashes:
 |---|---|
 | `rc2/rc2.cir` | `d6244c04fbfdde39f1fbb2f8af35ab0eb730f635f4b365176c119d2249d2453e` |
 | `rc2/rcstage.lib` | `21bb6dd5b697cc6cd666d690762a61f52f3153f7eeaf73be5b96855ddf495768` |
-| `tiny/tiny.spice` | `fbc1c45f7ee36217de4737b8fd1a395df2582a6a4f82895854a8470a961b9ca4` |
+| `tiny/tiny.spice` | `f2b087d6bb55dfe7e2dccdcf231cf946d31fce6f7556b003af5a5b6d1893ecb8` |
 | `tiny/opamp.lib` | `28c556ff1f80f018de0fdaf876b62eb563713a4b0685628dd9975d3bbf98bb43` |
 
 * **Two RC stages from KiCad** (`rc2Text`): the SPICE export, by KiCad 10.0.8
@@ -39,10 +39,12 @@ Their SHA-256 hashes:
   trajectory of the circuit described by the exported text with zero input converges
   exponentially to its operating point.
 * **A KiCad export with hierarchical sheets** (`tinyText`): the export
-  `CslibFrontierKiCadTests/Data/KiCad/tiny/tiny.spice` (KiCad 10.0.8, kept verbatim with the
-  absolute `.include` path of the machine it was exported on): KiCad flattens the two instances
-  of the sheet `stage.kicad_sch` itself (nets `/stage1/x`, `/stage2/x`, elements `R101`,
-  `R201`), and leaves the op-amp symbol as a subcircuit call `XU1 … myop` of `opamp.lib`.
+  `CslibFrontierKiCadTests/Data/KiCad/tiny/tiny.spice` (KiCad 10.0.8). KiCad wrote the
+  `.include` line with the absolute path of the model file on the machine it was exported on;
+  that path was rewritten by hand to the relative `"opamp.lib"`. The rest of the export is
+  unchanged. KiCad flattens the two instances of the sheet `stage.kicad_sch` itself (nets
+  `/stage1/x`, `/stage2/x`, elements `R101`, `R201`), and leaves the op-amp symbol as a
+  subcircuit call `XU1 … myop` of `opamp.lib`.
 
 The other tests of the reader are in `CslibFrontierTests.NetlistSubckt`.
 -/
@@ -128,15 +130,14 @@ example : errorOf (parseHier [] rc2Text) = some "unknown file: /srv/rc2/rcstage.
 
 /-! ### A KiCad export with hierarchical sheets -/
 
-/-- The SPICE export by KiCad 10.0.8, the file `tiny.spice` (the blank at the end of its `V1`
-line is KiCad's). -/
+/-- The SPICE export by KiCad 10.0.8, the file `tiny.spice`, with its `.include` path rewritten
+by hand from KiCad's absolute path to `"opamp.lib"`; the rest is KiCad's output (including the
+blank at the end of its `V1` line). -/
 def tinyText : String := include_str "Data/KiCad/tiny/tiny.spice"
 
-/-- The model file `opamp.lib`, under the name the export includes it by (the absolute path of
-the machine the export was made on). -/
-def tinyFiles : List (List Char × String) := [("/tmp/claude-1000/-home-mpwd-Documents-math-\
-cslib-frontier/10b99b78-f9f3-4dfa-a910-8a95258b8065/scratchpad/r88/decomp/exp-tiny/\
-opamp.lib".toList, include_str "Data/KiCad/tiny/opamp.lib")]
+/-- The model file `opamp.lib`, under the name the export includes it by. -/
+def tinyFiles : List (List Char × String) :=
+  [("opamp.lib".toList, include_str "Data/KiCad/tiny/opamp.lib")]
 
 /-- The export is accepted: the op-amp's internal node is `XU1.n1`, its elements are qualified
 by `XU1`, and the unused ports `vp`, `vn` leave the nodes `/vp`, `/vn` out of the netlist. -/

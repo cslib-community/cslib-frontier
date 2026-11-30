@@ -1,5 +1,5 @@
 .title KiCad schematic
-.include "/tmp/claude-1000/-home-mpwd-Documents-math-cslib-frontier/10b99b78-f9f3-4dfa-a910-8a95258b8065/scratchpad/r88/decomp/exp-tiny/opamp.lib"
+.include "opamp.lib"
 V1 /in 0 DC 1 
 R1 /in /mid 1k
 XU1 /out1 /fb /vp /vn /fb myop
