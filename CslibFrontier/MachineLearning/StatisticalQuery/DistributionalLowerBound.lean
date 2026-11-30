@@ -33,7 +33,8 @@ family $\mathcal{D}$.
 * `Cslib.MachineLearning.StatisticalQuery.HasStatDimAtLeast`, `statDim`: distributional
   statistical dimension in `ℕ∞`.
 * `Cslib.MachineLearning.StatisticalQuery.mvstatProb`, `MVStatValid`, `IsValidMVStatOracle`:
-  validity predicates for `MVSTAT` (reusing `vstatTol` and `VStatValid` from `VStatValid.lean`).
+  subset-event probability and `MVSTAT` validity predicate applying the shared `vstatTol`
+  tolerance from `VStatValid.lean` to `mvstatProb L D h Z`.
 * `Cslib.MachineLearning.StatisticalQuery.DetMVStatAlg`, `DetOneMStatAlg`: adaptive
   deterministic decision trees for `MVSTAT` and `1-MSTAT`.
 
@@ -57,9 +58,11 @@ family $\mathcal{D}$.
   `VSTAT`, and §7.2 (Theorems 7.3 and 7.6) gives the multivalued `MVSTAT` and `1-MSTAT` lower
   bounds. The Lean theorems formalize finite-domain decision versions with explicit constants
   rather than the asymptotic source statements.
-* **Variance convention**: `vstatTol`, `VStatValid`, and `MVStatValid` use the Bernoulli-variance
-  tolerance $\max(1/t, \sqrt{p(1 - p)/t})$ (shared via `VStatValid.lean`; see `VStat.lean` for
-  the comparison with the true-variance `vstatValid` model).
+* **Variance convention**: `MVStatValid` applies the shared Bernoulli-variance tolerance
+  `vstatTol` ($\max(1/t, \sqrt{p(1 - p)/t})$, from `VStatValid.lean`) directly to the
+  subset-event probability `mvstatProb L D h Z` for each $Z \in \mathcal{S}$ (see `VStat.lean` for
+  the single-query Bernoulli predicate `vstatBernoulliValid` and its comparison with the
+  true-variance `vstatValid` model).
 * **Oracle quantification**: `mvstat_query_lower_bound_of_statDim` quantifies universally over
   adaptive randomized `MVSTAT` decision trees (convex combinations of deterministic trees
   `DetMVStatAlg`) that succeed with probability $\ge 2/3$ against every valid deterministic

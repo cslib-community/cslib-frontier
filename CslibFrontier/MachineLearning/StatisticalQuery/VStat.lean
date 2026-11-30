@@ -68,9 +68,9 @@ bounds for distinguishing a family of distributions from a reference distributio
   while the true-variance bound `sq_vstat_lower_bound_of_sda` is an adaptation using `Var_D[f]`
   with different hypotheses (`2 (N + 1) γ + (N γ)² ≤ 1`) and constant (`12 q` in place of `6 q`).
 * **Variance convention**: keeps both the true-variance predicate `vstatValid` (using
-  `Var_D[f]`) and the standard Bernoulli-variance predicate `vstatBernoulliValid` (directly
-  reusing `VStatValid` / `vstatTol` from `VStatValid.lean`), together with the explicit comparison
-  `vstatValid.toBernoulli`.
+  `Var_D[f]`) and the standard Bernoulli-variance predicate `vstatBernoulliValid` (defined
+  directly from `pmfExpect` and the shared `vstatTol` in `VStatValid.lean`), together with the
+  explicit comparison `vstatValid.toBernoulli`.
 * **Oracle quantification**: `DistinguishesVStat` and `DistinguishesVStatBernoulli` quantify
   universally over all valid deterministic answer functions `answer : VStatQuery X → ℝ` for the
   reference distribution `D₀` and every `F i`, requiring randomized adaptive `ProbOracleComp`
@@ -178,10 +178,10 @@ def vstatValid (D : PMF X) (N : ℝ) (f : VStatQuery X) (v : ℝ) : Prop :=
   |v - pmfExpect D f| ≤ max (1 / N) (Real.sqrt (varPMF D f / N))
 
 /-- Validity of an answer `v` from the standard Bernoulli-variance `VSTAT(N)` oracle using
-$\mu(1 - \mu)$ in place of $\mathrm{Var}_D[f]$. Shares `VStatValid` / `vstatTol` from
-`VStatValid.lean`. -/
+$\mu(1 - \mu)$ in place of $\mathrm{Var}_D[f]$, built from `pmfExpect` and the shared `vstatTol`
+in `VStatValid.lean`. -/
 def vstatBernoulliValid (D : PMF X) (N : ℝ) (f : VStatQuery X) (v : ℝ) : Prop :=
-  VStatValid N D f v
+  |v - pmfExpect D f| ≤ vstatTol (pmfExpect D f) N
 
 /-- Every valid answer for the variance-based `VSTAT(N)` oracle is valid for the
 Bernoulli-variance `VSTAT(N)` oracle. -/
@@ -777,7 +777,7 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
         (Classical.decPred _) univ) ⊆ Spos ∪ Sneg := by
     intro i hi
     have hnot := (@Finset.mem_filter _ _ (Classical.decPred _) _ _).mp hi |>.2
-    unfold vstatBernoulliValid VStatValid vstatTol at hnot
+    unfold vstatBernoulliValid vstatTol at hnot
     change ¬ |pmfExpect D₀ f - pmfExpect (F i) f| ≤
       max (1 / N) (Real.sqrt (pmfExpect (F i) f * (1 - pmfExpect (F i) f) / N)) at hnot
     push Not at hnot

@@ -12,10 +12,10 @@ public import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic.Linarith
 
 /-!
-# Shared Finite-PMF Expectation and Bernoulli `VSTAT` Validity
+# Shared Finite-PMF Expectation and Bernoulli `VSTAT` Tolerance
 
-Provides the shared finite-domain expectation `pmfExpect`, the Bernoulli-variance `VSTAT`
-tolerance `vstatTol`, and the validity predicate `VStatValid` imported by both
+Provides the shared finite-domain expectation `pmfExpect` and Bernoulli-variance `VSTAT`
+tolerance `vstatTol` imported by both
 `CslibFrontier.MachineLearning.StatisticalQuery.VStat` and
 `CslibFrontier.MachineLearning.StatisticalQuery.DistributionalLowerBound`.
 
@@ -25,8 +25,6 @@ tolerance `vstatTol`, and the validity predicate `VStatValid` imported by both
   $\mathbb{E}_{x \sim D}[h(x)]$.
 * `Cslib.MachineLearning.StatisticalQuery.vstatTol`: Bernoulli-variance `VSTAT(t)` tolerance
   $\max\{1/t, \sqrt{p(1 - p)/t}\}$.
-* `Cslib.MachineLearning.StatisticalQuery.VStatValid`: Bernoulli-variance `VSTAT(t)` answer
-  validity predicate.
 
 ## Main results
 
@@ -65,9 +63,5 @@ theorem vstatTol_anti {p t₁ t₂ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht₁
     rw [div_eq_mul_inv, div_eq_mul_inv, ← one_div, ← one_div]
     exact mul_le_mul_of_nonneg_left h1 hnn
   exact max_le_max h1 h2
-
-/-- Validity of an answer `v` from `VSTAT(t)` on query `h : X → ℝ` under distribution `D`. -/
-@[expose] def VStatValid {X : Type*} [Fintype X] (t : ℝ) (D : PMF X) (h : X → ℝ) (v : ℝ) : Prop :=
-  |v - pmfExpect D h| ≤ vstatTol (pmfExpect D h) t
 
 end Cslib.MachineLearning.StatisticalQuery
