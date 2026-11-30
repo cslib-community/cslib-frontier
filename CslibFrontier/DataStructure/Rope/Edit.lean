@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Rope.Split
+public import CslibFrontier.Foundations.Data.List.InsertIdx
 
 /-!
 # Ropes: derived edits
@@ -42,8 +43,10 @@ well-formed. The length effects follow from the list models, and the height effe
   length effects.
 * `Rope.height_insertAt_le`, `Rope.height_extract_le`, `Rope.height_erase_le`,
   `Rope.height_set_le`: the height effects.
-* `Rope.insertAt_of_length_lt`, `Rope.extract_of_le`, `Rope.erase_of_lt`, `Rope.set_of_length_le`:
-  the guarded and empty cases, as equalities of trees.
+* `Rope.extract_of_le`: an extraction over a reversed or empty range is `empty`.
+
+The guarded cases are the unfoldings `Rope.insertAt_of_length_lt`, `Rope.erase_of_lt` and
+`Rope.set_of_length_le`.
 -/
 
 public section
@@ -101,15 +104,6 @@ theorem extract_of_le (hw : IsWF B t) {i j : ℕ} (h : j ≤ i) : extract t i j 
 
 /-! ### The list models -/
 
-private theorem insertIdx_eq_take_drop {l : List α} {i : ℕ} (x : α) (h : i ≤ l.length) :
-    l.insertIdx i x = l.take i ++ x :: l.drop i := by
-  induction l generalizing i with
-  | nil => simp_all
-  | cons a l ih =>
-    cases i with
-    | zero => simp
-    | succ i => simp [List.insertIdx_succ_cons, ih (by simpa using h)]
-
 /-- Insertion represents `List.insertIdx`. It needs only correct caches, since it splits only the
 input. -/
 theorem toList_insertAt (hc : CacheCorrect t) (i : ℕ) (x : α) :
@@ -118,7 +112,8 @@ theorem toList_insertAt (hc : CacheCorrect t) (i : ℕ) (x : α) :
   by_cases h : t.length < i
   · rw [insertAt_of_length_lt h, List.insertIdx_of_length_lt (by omega)]
   · obtain ⟨h₁, h₂⟩ := toList_splitAt hc i
-    simp [insertAt, h, h₁, h₂, insertIdx_eq_take_drop x (by omega : i ≤ t.toList.length)]
+    simp [insertAt, h, h₁, h₂,
+      List.insertIdx_eq_take_append_cons_drop x (by omega : i ≤ t.toList.length)]
 
 theorem toList_extract (hw : IsWF B t) (i j : ℕ) :
     (extract t i j).toList = t.toList.extract i j := by

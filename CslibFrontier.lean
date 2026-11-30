@@ -7442,6 +7442,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.D
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Ring
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationHardness
 public import CslibFrontier.Computability.Complexity.Problems.TQBF.Closed
+public import CslibFrontier.Foundations.Data.List.InsertIdx
 public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
