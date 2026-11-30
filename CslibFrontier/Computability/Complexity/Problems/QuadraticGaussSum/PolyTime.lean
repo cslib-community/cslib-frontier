@@ -13,11 +13,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic
 
 /-!
@@ -84,57 +85,30 @@ private theorem row_length_le_encSystem {F : XORSAT.Dense.System} {r : XORSAT.De
     enc_len [XORSAT.Dense.encRow_apply]
   exact hrow.trans h
 
+private theorem computableInPolyTime_zipWith {α β γ : Type}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
+    {f : α → β → γ}
+    (hf : ComputableInPolyTime (fun p : α × β ↦ f p.1 p.2) (encPair encA encB) encC) :
+    ComputableInPolyTime (fun p : List α × List β ↦ List.zipWith f p.1 p.2)
+      (encPair (encList encA) (encList encB)) (encList encC) :=
+  ((ComputableInPolyTime.map hf).comp (ComputableInPolyTime.zip encA encB)).of_enc_eq fun p ↦ by
+    congr 1
+    exact List.ext_getElem (by simp) fun i hi _ ↦ by simp
+
 private theorem computableInPolyTime_gaussStep :
     ComputableInPolyTime gaussStep encGaussState encGaussState := by
-  -- Helper: zipWith on `List (Bool × Bool)` and `List (List Bool)` using `zipIdx` + `getD`.
   have hzipZ4 : ComputableInPolyTime
       (fun p : List (Bool × Bool) × List (Bool × Bool) ↦ List.zipWith z4Add p.1 p.2)
-      (encPair encZ4List encZ4List) encZ4List := by
-    have hz : ComputableInPolyTime
-        (fun p : List (Bool × Bool) × List (Bool × Bool) ↦
-          (List.range (min p.1.length p.2.length)).map fun i ↦
-            z4Add (p.1.getD i (false, false)) (p.2.getD i (false, false)))
-        (encPair encZ4List encZ4List) encZ4List :=
-      ComputableInPolyTime.mapWithInput
-        (ComputableInPolyTime.range.comp
-          (ComputableInPolyTime.unary_min.comp
-            (((ComputableInPolyTime.length_list encZ4).comp (by fun_prop)).prod
-              ((ComputableInPolyTime.length_list encZ4).comp (by fun_prop)))))
-        (computableInPolyTime_z4Add.comp
-          ((ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) (false, false)).prod
-            (ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) (false, false))))
-    exact hz.of_enc_eq fun p ↦ by
-      congr 1
-      refine List.ext_getElem (by simp) fun i hi1 hi2 ↦ ?_
-      simp only [List.length_zipWith, lt_min_iff] at hi1
-      simp only [List.getElem_zipWith, List.getElem_map, List.getElem_range,
-        List.getD_eq_getElem _ _ hi1.1, List.getD_eq_getElem _ _ hi1.2]
+      (encPair encZ4List encZ4List) encZ4List :=
+    computableInPolyTime_zipWith computableInPolyTime_z4Add
   have hzipBool : ComputableInPolyTime
       (fun p : List Bool × List Bool ↦ List.zipWith xor p.1 p.2)
       (encPair encBits encBits) encBits := by
     fun_prop
   have hzipMat : ComputableInPolyTime
       (fun p : List (List Bool) × List (List Bool) ↦ List.zipWith (List.zipWith xor) p.1 p.2)
-      (encPair encBoolMat encBoolMat) encBoolMat := by
-    have hz : ComputableInPolyTime
-        (fun p : List (List Bool) × List (List Bool) ↦
-          (List.range (min p.1.length p.2.length)).map fun i ↦
-            List.zipWith xor (p.1.getD i []) (p.2.getD i []))
-        (encPair encBoolMat encBoolMat) encBoolMat :=
-      ComputableInPolyTime.mapWithInput
-        (ComputableInPolyTime.range.comp
-          (ComputableInPolyTime.unary_min.comp
-            (((ComputableInPolyTime.length_list encBits).comp (by fun_prop)).prod
-              ((ComputableInPolyTime.length_list encBits).comp (by fun_prop)))))
-        (hzipBool.comp
-          ((ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) []).prod
-            (ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) [])))
-    exact hz.of_enc_eq fun p ↦ by
-      congr 1
-      refine List.ext_getElem (by simp) fun i hi1 hi2 ↦ ?_
-      simp only [List.length_zipWith, lt_min_iff] at hi1
-      simp only [List.getElem_zipWith, List.getElem_map, List.getElem_range,
-        List.getD_eq_getElem _ _ hi1.1, List.getD_eq_getElem _ _ hi1.2]
+      (encPair encBoolMat encBoolMat) encBoolMat :=
+    computableInPolyTime_zipWith hzipBool
   have houter : ComputableInPolyTime
       (fun p : (Bool × List Bool) × List Bool ↦
         p.1.2.map fun a ↦ p.2.map fun b ↦ p.1.1 && a && b)
@@ -143,42 +117,25 @@ private theorem computableInPolyTime_gaussStep :
         (fun q : (Bool × List Bool) × Bool ↦
           q.1.2.map fun b ↦ q.1.1 && q.2 && b)
         (encPair (encPair encBool encBits) encBool) encBits := by
-      have hq11 : ComputableInPolyTime (fun q : (Bool × List Bool) × Bool ↦ q.1.1)
-          (encPair (encPair encBool encBits) encBool) encBool :=
-        (ComputableInPolyTime.fst encBool encBits).comp
-          (ComputableInPolyTime.fst (encPair encBool encBits) encBool)
       have hq12 : ComputableInPolyTime (fun q : (Bool × List Bool) × Bool ↦ q.1.2)
-          (encPair (encPair encBool encBits) encBool) encBits :=
-        (ComputableInPolyTime.snd encBool encBits).comp
-          (ComputableInPolyTime.fst (encPair encBool encBits) encBool)
-      have hq2 : ComputableInPolyTime (fun q : (Bool × List Bool) × Bool ↦ q.2)
-          (encPair (encPair encBool encBits) encBool) encBool :=
-        ComputableInPolyTime.snd (encPair encBool encBits) encBool
-      have hflag := ComputableInPolyTime.bool_and' hq11 hq2
+          (encPair (encPair encBool encBits) encBool) encBits := by fun_prop
+      have hflag : ComputableInPolyTime (fun q : (Bool × List Bool) × Bool ↦ q.1.1 && q.2)
+          (encPair (encPair encBool encBits) encBool) encBool := by fun_prop
       have hzero : ComputableInPolyTime (fun q : (Bool × List Bool) × Bool ↦
           List.replicate q.1.2.length false)
           (encPair (encPair encBool encBits) encBool) encBits :=
-        (ComputableInPolyTime.bitsReplicate false).comp
-          ((ComputableInPolyTime.length_list encBool).comp
-            (ComputableInPolyTime.bitsToList.comp hq12))
+        (ComputableInPolyTime.bitsReplicate false).comp (by fun_prop)
       exact (ComputableInPolyTime.ite' hflag hq12 hzero).of_enc_eq fun q ↦ by
         congr 1
         rcases q with ⟨⟨a, bs⟩, b⟩
         cases a <;> cases b <;>
           refine List.ext_getElem (by simp) fun i hi _ ↦ by simp
-    have hp11 : ComputableInPolyTime (fun p : (Bool × List Bool) × List Bool ↦ p.1.1)
-        (encPair (encPair encBool encBits) encBits) encBool :=
-      (ComputableInPolyTime.fst encBool encBits).comp
-        (ComputableInPolyTime.fst (encPair encBool encBits) encBits)
-    have hp12 : ComputableInPolyTime (fun p : (Bool × List Bool) × List Bool ↦ p.1.2)
-        (encPair (encPair encBool encBits) encBits) encBits :=
-      (ComputableInPolyTime.snd encBool encBits).comp
-        (ComputableInPolyTime.fst (encPair encBool encBits) encBits)
-    have hp2 : ComputableInPolyTime (fun p : (Bool × List Bool) × List Bool ↦ p.2)
-        (encPair (encPair encBool encBits) encBits) encBits :=
-      ComputableInPolyTime.snd (encPair encBool encBits) encBits
-    exact (ComputableInPolyTime.mapWith hrow (hp11.prod hp2)
-      (ComputableInPolyTime.bitsToList.comp hp12)).of_enc_eq fun _ ↦ rfl
+    exact (ComputableInPolyTime.mapWith hrow
+      (by fun_prop : ComputableInPolyTime (fun p : (Bool × List Bool) × List Bool ↦ (p.1.1, p.2))
+        (encPair (encPair encBool encBits) encBits) (encPair encBool encBits))
+      (ComputableInPolyTime.bitsToList.comp
+        (by fun_prop : ComputableInPolyTime (fun p : (Bool × List Bool) × List Bool ↦ p.1.2)
+          (encPair (encPair encBool encBits) encBits) encBits))).of_enc_eq fun _ ↦ rfl
   have hmapZ4 : ComputableInPolyTime
       (fun p : (Bool × Bool) × List Bool ↦
         p.2.map fun b ↦ if b then p.1 else (false, false))
@@ -355,11 +312,8 @@ private theorem computableInPolyTime_gaussStep :
           z4Add st.phase (if p.rhs then c0 else (false, false)),
           st.cnt2, st.cntPos, st.cntNeg⟩ : GaussState))
       encGaussState encGaussState :=
-    (hrowsPiv.prod (hqmatPiv.prod (hlinPiv.prod (hphasePiv.prod
-      ((by fun_prop : ComputableInPolyTime GaussState.cnt2 encGaussState encUnary).prod
-        ((by fun_prop : ComputableInPolyTime GaussState.cntPos encGaussState encUnary).prod
-          (by fun_prop : ComputableInPolyTime GaussState.cntNeg encGaussState
-            encUnary))))))).of_enc_eq fun st ↦ by simp [encGaussState_apply]
+    encGaussState_mk_polyTime hrowsPiv hqmatPiv hlinPiv hphasePiv
+      (by fun_prop) (by fun_prop) (by fun_prop)
   have hbaseRows : ComputableInPolyTime
       (fun st : GaussState ↦ st.rows.map fun r ↦ (⟨r.coeffs.tail, r.rhs⟩ : XORSAT.Dense.Row))
       encGaussState XORSAT.Dense.encSystem := by
@@ -381,22 +335,16 @@ private theorem computableInPolyTime_gaussStep :
         (fun st : GaussState ↦
           (⟨(st.qmat.headD []).tail, (st.lin.headD (false, false)).2⟩ : XORSAT.Dense.Row))
         encGaussState XORSAT.Dense.encRow :=
-      (hq0.prod ((ComputableInPolyTime.snd encBool encBool).comp hc0)).of_enc_eq fun st ↦ by
-        simp [XORSAT.Dense.encRow_apply]
+      XORSAT.Dense.encRow_mk_polyTime hq0 ((ComputableInPolyTime.snd encBool encBool).comp hc0)
     have hcons : ComputableInPolyTime
         (fun st : GaussState ↦
           (⟨(st.qmat.headD []).tail, (st.lin.headD (false, false)).2⟩ : XORSAT.Dense.Row) ::
             (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩))
         encGaussState XORSAT.Dense.encSystem :=
       ComputableInPolyTime.cons' hnewRow hbaseRows
-    exact (hcons.prod (hqmatRest.prod (hlinRest.prod
-      ((by fun_prop : ComputableInPolyTime GaussState.phase encGaussState encZ4).prod
-        ((ComputableInPolyTime.unary_add'
-          (by fun_prop : ComputableInPolyTime GaussState.cnt2 encGaussState encUnary)
-          (ComputableInPolyTime.const 1)).prod
-          ((by fun_prop : ComputableInPolyTime GaussState.cntPos encGaussState encUnary).prod
-            (by fun_prop : ComputableInPolyTime GaussState.cntNeg encGaussState
-              encUnary))))))).of_enc_eq fun st ↦ by simp [encGaussState_apply]
+    exact encGaussState_mk_polyTime hcons hqmatRest hlinRest (by fun_prop)
+      (ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 1))
+      (by fun_prop) (by fun_prop)
   have hfreeOdd : ComputableInPolyTime
       (fun st : GaussState ↦
         let c0 := st.lin.headD (false, false)
@@ -422,19 +370,14 @@ private theorem computableInPolyTime_gaussStep :
         congrArg encBoolMat (by dsimp only [Function.comp_apply]; simp)
     have hqmat' := hzipMat.comp (hqmatRest.prod hqQ)
     have hcntP := ComputableInPolyTime.ite' hc02
-      (ComputableInPolyTime.unary_add'
-        (by fun_prop : ComputableInPolyTime GaussState.cntPos encGaussState encUnary)
+      (ComputableInPolyTime.unary_add' (encGaussState_cntPos_polyTime .id')
         (ComputableInPolyTime.const 1))
-      (by fun_prop : ComputableInPolyTime GaussState.cntPos encGaussState encUnary)
+      (encGaussState_cntPos_polyTime .id')
     have hcntN := ComputableInPolyTime.ite' hc02
-      (by fun_prop : ComputableInPolyTime GaussState.cntNeg encGaussState encUnary)
-      (ComputableInPolyTime.unary_add'
-        (by fun_prop : ComputableInPolyTime GaussState.cntNeg encGaussState encUnary)
+      (encGaussState_cntNeg_polyTime .id')
+      (ComputableInPolyTime.unary_add' (encGaussState_cntNeg_polyTime .id')
         (ComputableInPolyTime.const 1))
-    exact (hbaseRows.prod (hqmat'.prod (hlin'.prod
-      ((by fun_prop : ComputableInPolyTime GaussState.phase encGaussState encZ4).prod
-        ((by fun_prop : ComputableInPolyTime GaussState.cnt2 encGaussState encUnary).prod
-          (hcntP.prod hcntN)))))).of_enc_eq fun st ↦ by simp [encGaussState_apply]
+    exact encGaussState_mk_polyTime hbaseRows hqmat' hlin' (by fun_prop) (by fun_prop) hcntP hcntN
   exact (ComputableInPolyTime.ite' hhasPivot hpivBranch
     (ComputableInPolyTime.ite'
       (ComputableInPolyTime.bool_not.comp ((ComputableInPolyTime.fst encBool encBool).comp hc0))
@@ -523,11 +466,8 @@ theorem computableInPolyTime_solveQuadGauss :
             have := hrc r0 hr0; simp; omega
         · rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
           have := hqc r0 (List.mem_of_mem_tail hr0); simp; omega
-      · refine ⟨by simp; omega, fun r hr ↦ ?_, by simp; omega, fun r hr ↦ hzip_le _ r hr,
-          by simp; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
-        rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
-        have := hrc r0 hr0; simp; omega
-      · refine ⟨by simp; omega, fun r hr ↦ ?_, by simp; omega, fun r hr ↦ hzip_le _ r hr,
+      all_goals
+        refine ⟨by simp; omega, fun r hr ↦ ?_, by simp; omega, fun r hr ↦ hzip_le _ r hr,
           by simp; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
         rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
         have := hrc r0 hr0; simp; omega
@@ -581,70 +521,25 @@ theorem computableInPolyTime_solveQuadGauss :
   have hinit : ComputableInPolyTime
       (fun q : QuadGaussInput ↦ (⟨q.rows, q.qmat, q.lin, q.phase, 0, 0, 0⟩ : GaussState))
       encQuadGaussInput encGaussState :=
-    ((by fun_prop : ComputableInPolyTime QuadGaussInput.rows encQuadGaussInput
-        XORSAT.Dense.encSystem).prod
-      ((by fun_prop : ComputableInPolyTime QuadGaussInput.qmat encQuadGaussInput encBoolMat).prod
-        ((by fun_prop : ComputableInPolyTime QuadGaussInput.lin encQuadGaussInput encZ4List).prod
-          ((by fun_prop : ComputableInPolyTime QuadGaussInput.phase encQuadGaussInput encZ4).prod
-            ((ComputableInPolyTime.const (encOut := encUnary) 0).prod
-              ((ComputableInPolyTime.const (encOut := encUnary) 0).prod
-                (ComputableInPolyTime.const (encOut := encUnary) 0))))))).of_enc_eq fun q ↦ by
-      simp [encGaussState_apply]
+    encGaussState_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+      (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 0)
   have hloop : ComputableInPolyTime
       (fun q : QuadGaussInput ↦ gaussStep^[q.width] ⟨q.rows, q.qmat, q.lin, q.phase, 0, 0, 0⟩)
       encQuadGaussInput encGaussState :=
     (ComputableInPolyTime.iterate_spec (by fun_prop) hinit computableInPolyTime_gaussStep
       inv hbase hpres hpoly hbound).1
   -- Step 2: `gaussCollapse` is polynomial-time on `(cnt2, cntPos, cntNeg, phase)`.
-  have hbit0 : ComputableInPolyTime (fun n : ℕ ↦ n.testBit 0) encUnary encBool := by
-    have hnat : ComputableInPolyTime (fun n : ℕ ↦ (encNat n).headD false) encUnary encBool :=
-      (ComputableInPolyTime.headD false).comp
-        (ComputableInPolyTime.encoding_comp ComputableInPolyTime.unary_to_binary)
-    exact hnat.of_enc_eq fun n ↦ by
-      congr 1
-      have ht : (encNat n).headD false = n.testBit 0 := by
-        cases n using Nat.binaryRec with
-        | zero => rfl
-        | bit b' m =>
-          by_cases h : b' = false ∧ m = 0
-          · rcases h with ⟨rfl, rfl⟩; rfl
-          · simp only [encNat_apply, Nat.bits_append_bit m b' (fun hm ↦ by cases b' <;> simp_all),
-              List.headD_cons, Nat.testBit_zero]
-            cases b' <;> simp [Nat.bit]
-      exact ht.symm
-  have hdiv2 : ComputableInPolyTime (fun n : ℕ ↦ n / 2) encUnary encUnary := by
-    have hcnt : ComputableInPolyTime
-        (fun n : ℕ ↦ ((List.range n).filter fun i ↦ i.testBit 0).length)
-        encUnary encUnary :=
-      (ComputableInPolyTime.length_list encUnary).comp
-        ((ComputableInPolyTime.filter hbit0).comp ComputableInPolyTime.range)
-    exact hcnt.of_enc_eq fun n ↦ by
-      congr 1
-      induction n with
-      | zero => rfl
-      | succ n ih =>
-        rw [List.range_succ, List.filter_append, List.length_append, ← ih, List.filter_cons,
-          List.filter_nil]
-        rcases Nat.mod_two_eq_zero_or_one n with hn0 | hn1
-        · have ht : n.testBit 0 = false := by simp [Nat.testBit_zero, hn0]
-          simp [ht]; omega
-        · have ht : n.testBit 0 = true := by simp [Nat.testBit_zero, hn1]
-          simp [ht]; omega
   have hnatZ4 : ComputableInPolyTime natToZ4 encUnary encZ4 :=
-    (hbit0.prod (hbit0.comp hdiv2)).of_enc_eq fun n ↦ by
-      simp [natToZ4, Nat.testBit_succ]
+    (ComputableInPolyTime.unary_testBit' .id' (ComputableInPolyTime.const 0)).prod
+      (ComputableInPolyTime.unary_testBit' .id' (ComputableInPolyTime.const 1))
   have hrot : ComputableInPolyTime (fun p : (Bool × Bool) × (ℤ × ℤ) ↦ rotZ4 p.1 p.2.1 p.2.2)
       (encPair encZ4 (encPair encIntBin encIntBin)) (encPair encIntBin encIntBin) := by
-    have hneg1 := ComputableInPolyTime.intBin_neg.comp
-      ((ComputableInPolyTime.fst encIntBin encIntBin).comp
-        (ComputableInPolyTime.snd encZ4 (encPair encIntBin encIntBin)))
-    have hneg2 := ComputableInPolyTime.intBin_neg.comp
-      ((ComputableInPolyTime.snd encIntBin encIntBin).comp
-        (ComputableInPolyTime.snd encZ4 (encPair encIntBin encIntBin)))
     have ha : ComputableInPolyTime (fun p : (Bool × Bool) × (ℤ × ℤ) ↦ p.2.1)
         (encPair encZ4 (encPair encIntBin encIntBin)) encIntBin := by fun_prop
     have hb : ComputableInPolyTime (fun p : (Bool × Bool) × (ℤ × ℤ) ↦ p.2.2)
         (encPair encZ4 (encPair encIntBin encIntBin)) encIntBin := by fun_prop
+    have hneg1 := ComputableInPolyTime.intBin_neg.comp ha
+    have hneg2 := ComputableInPolyTime.intBin_neg.comp hb
     have hp1 : ComputableInPolyTime (fun p : (Bool × Bool) × (ℤ × ℤ) ↦ p.1.1)
         (encPair encZ4 (encPair encIntBin encIntBin)) encBool := by fun_prop
     have hp2 : ComputableInPolyTime (fun p : (Bool × Bool) × (ℤ × ℤ) ↦ p.1.2)
@@ -673,12 +568,11 @@ theorem computableInPolyTime_solveQuadGauss :
     have hp_pos : ComputableInPolyTime
         (fun st : GaussState ↦ decide (0 < st.cntPos - min st.cntPos st.cntNeg))
         encGaussState encBool :=
-      ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0)
-        (ComputableInPolyTime.unary_to_binary.comp hp)
-    have hhalfP := hdiv2.comp hp
-    have hhalfQ := hdiv2.comp hq
-    have hremP := hbit0.comp hp
-    have hremQ := hbit0.comp hq
+      ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const 0) hp
+    have hhalfP := (ComputableInPolyTime.unary_div_const 2).comp hp
+    have hhalfQ := (ComputableInPolyTime.unary_div_const 2).comp hq
+    have hremP := ComputableInPolyTime.unary_testBit' hp (ComputableInPolyTime.const 0)
+    have hremQ := ComputableInPolyTime.unary_testBit' hq (ComputableInPolyTime.const 0)
     have hphP := computableInPolyTime_z4Add.comp
       ((by fun_prop : ComputableInPolyTime GaussState.phase encGaussState encZ4).prod
         (hnatZ4.comp hhalfP))
@@ -692,43 +586,23 @@ theorem computableInPolyTime_solveQuadGauss :
       ((by fun_prop : ComputableInPolyTime GaussState.phase encGaussState encZ4).prod
         (hnatZ4.comp h3halfQ))
     have habP := hrot.comp
-      (hphP.prod (ComputableInPolyTime.ite' hremP
-        (ComputableInPolyTime.const ((1 : ℤ), (1 : ℤ)))
-        (ComputableInPolyTime.const ((1 : ℤ), (0 : ℤ)))))
+      (hphP.prod ((ComputableInPolyTime.const (1 : ℤ)).prod
+        (ComputableInPolyTime.ite' hremP
+          (ComputableInPolyTime.const (1 : ℤ)) (ComputableInPolyTime.const (0 : ℤ)))))
     have habQ := hrot.comp
-      (hphQ.prod (ComputableInPolyTime.ite' hremQ
-        (ComputableInPolyTime.const ((1 : ℤ), (-1 : ℤ)))
-        (ComputableInPolyTime.const ((1 : ℤ), (0 : ℤ)))))
+      (hphQ.prod ((ComputableInPolyTime.const (1 : ℤ)).prod
+        (ComputableInPolyTime.ite' hremQ
+          (ComputableInPolyTime.const (-1 : ℤ)) (ComputableInPolyTime.const (0 : ℤ)))))
     have heP := ComputableInPolyTime.unary_add'
       (ComputableInPolyTime.unary_add'
         (by fun_prop : ComputableInPolyTime GaussState.cnt2 encGaussState encUnary) hm) hhalfP
     have heQ := ComputableInPolyTime.unary_add'
       (ComputableInPolyTime.unary_add'
         (by fun_prop : ComputableInPolyTime GaussState.cnt2 encGaussState encUnary) hm) hhalfQ
-    have houtP : ComputableInPolyTime
-        (fun st : GaussState ↦
-          let m := min st.cntPos st.cntNeg
-          let p := st.cntPos - m
-          let ph := z4Add st.phase (natToZ4 (p / 2))
-          let ab := rotZ4 ph 1 (if p.testBit 0 then 1 else 0)
-          (⟨false, st.cnt2 + m + p / 2, ab.1, ab.2⟩ : GaussOutput))
-        encGaussState encGaussOutput :=
-      ((ComputableInPolyTime.const (encOut := encBool) false).prod (heP.prod habP)).of_enc_eq
-        fun st ↦ by
-        simp only [Function.comp_apply, encGaussOutput_apply, encGaussOutputFields]
-        by_cases hbit : (st.cntPos - min st.cntPos st.cntNeg).testBit 0 = true <;> simp [hbit]
-    have houtQ : ComputableInPolyTime
-        (fun st : GaussState ↦
-          let m := min st.cntPos st.cntNeg
-          let q := st.cntNeg - m
-          let ph := z4Add st.phase (natToZ4 (3 * (q / 2)))
-          let ab := rotZ4 ph 1 (if q.testBit 0 then -1 else 0)
-          (⟨false, st.cnt2 + m + q / 2, ab.1, ab.2⟩ : GaussOutput))
-        encGaussState encGaussOutput :=
-      ((ComputableInPolyTime.const (encOut := encBool) false).prod (heQ.prod habQ)).of_enc_eq
-        fun st ↦ by
-        simp only [Function.comp_apply, encGaussOutput_apply, encGaussOutputFields]
-        by_cases hbit : (st.cntNeg - min st.cntPos st.cntNeg).testBit 0 = true <;> simp [hbit]
+    have houtP := encGaussOutput_mk_polyTime (ComputableInPolyTime.const false) heP
+      habP.fst' habP.snd'
+    have houtQ := encGaussOutput_mk_polyTime (ComputableInPolyTime.const false) heQ
+      habQ.fst' habQ.snd'
     exact (ComputableInPolyTime.ite' hp_pos houtP houtQ).of_enc_eq fun st ↦ by
       unfold gaussCollapse
       dsimp only

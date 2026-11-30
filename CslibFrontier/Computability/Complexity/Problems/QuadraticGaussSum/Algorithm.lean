@@ -55,13 +55,17 @@ open Cslib.Complexity
 
 /-! ### Two-Bit `ℤ/4ℤ` Arithmetic (`Bool × Bool`) -/
 
-/-- Named encoding for two-bit residues modulo `4`. -/
+/-- Encoding for two-bit residues modulo `4` (`(b0, b1)` representing `b0 + 2 * b1`), stored
+LSB-first as a framed pair `encPair encBool encBool` (framed low bit followed by high bit;
+fixed width 4 bits). -/
 abbrev encZ4 : (Bool × Bool) ↪ List Bool := encPair encBool encBool
 
-/-- Named encoding for lists of two-bit residues modulo `4`. -/
+/-- Framed list encoding of two-bit residues modulo `4` (`encList encZ4`): concatenation of
+framed 4-bit `encZ4` entries. -/
 abbrev encZ4List : List (Bool × Bool) ↪ List Bool := encList encZ4
 
-/-- Named encoding for Boolean matrices represented as lists of bit-vectors. -/
+/-- Framed list encoding of a Boolean matrix (`encList encBits`): concatenation of framed raw
+bit-vector rows. -/
 abbrev encBoolMat : List (List Bool) ↪ List Bool := encList encBits
 
 /-- Convert a two-bit residue `(b0, b1)` to its canonical value in `{0, 1, 2, 3}`. -/
@@ -126,6 +130,10 @@ theorem z4Mul_add_right (a b c : Bool × Bool) :
     z4Mul a (z4Add b c) = z4Add (z4Mul a b) (z4Mul a c) := by
   rcases a with ⟨a1, a2⟩; rcases b with ⟨b1, b2⟩; rcases c with ⟨c1, c2⟩
   cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;> cases c1 <;> cases c2 <;> decide
+
+private theorem z4ToNat_injective : Function.Injective z4ToNat := by
+  intro ⟨a1, a2⟩ ⟨b1, b2⟩ h
+  cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;> simp [z4ToNat] at h ⊢
 
 /-! ### Quadratic Forms Modulo 4 and Exact XOR-to-Quadratic Identities -/
 
@@ -196,23 +204,6 @@ private theorem dot_bool_cons (a b : Bool) (p x : List Bool) :
     XORSAT.Dense.dot (a :: p) (b :: x) = xor (a && b) (XORSAT.Dense.dot p x) := by
   simp [XORSAT.Dense.dot, Bool.add_eq_xor, Bool.mul_eq_and]
 
-private theorem dot_xor_list {u v : List Bool} (h : u.length = v.length) (x : List Bool) :
-    XORSAT.Dense.dot (List.zipWith xor u v) x =
-      xor (XORSAT.Dense.dot u x) (XORSAT.Dense.dot v x) := by
-  induction u generalizing v x with
-  | nil => cases v <;> simp_all [XORSAT.Dense.dot]
-  | cons a us ih =>
-    cases v with
-    | nil => simp at h
-    | cons b vs =>
-      cases x with
-      | nil => simp [XORSAT.Dense.dot]
-      | cons c xs =>
-        simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-        rw [List.zipWith_cons_cons, dot_bool_cons, dot_bool_cons, dot_bool_cons, ih h]
-        cases a <;> cases b <;> cases c <;>
-          cases XORSAT.Dense.dot us xs <;> cases XORSAT.Dense.dot vs xs <;> decide
-
 private theorem dot_and_const (a : Bool) (p x : List Bool) :
     XORSAT.Dense.dot (p.map fun b ↦ a && b) x = (a && XORSAT.Dense.dot p x) := by
   induction p generalizing x with
@@ -260,20 +251,21 @@ theorem evalQuadBit_zipWith_xor (q1 q2 : List (List Bool)) (x : List Bool)
                 congr 1
                 cases x <;> cases y <;> simp
           exact hgen t1 t2
-        have h1' : (t1.map List.tail).length = xs.length ∧
-            ∀ r ∈ t1.map List.tail, r.length = xs.length := by
-          refine ⟨by simpa using h1.1, fun r hr ↦ ?_⟩
+        have htail_dim : ∀ (t : List (List Bool)),
+            t.length = xs.length ∧ (∀ r ∈ t, r.length = xs.length + 1) →
+            (t.map List.tail).length = xs.length ∧
+              ∀ r ∈ t.map List.tail, r.length = xs.length := by
+          intro t ⟨htlen, htrow⟩
+          refine ⟨by simpa using htlen, fun r hr ↦ ?_⟩
           rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
-          have := h1.2 r0 (List.mem_cons_of_mem _ hr0)
-          simp [this]
-        have h2' : (t2.map List.tail).length = xs.length ∧
-            ∀ r ∈ t2.map List.tail, r.length = xs.length := by
-          refine ⟨by simpa using h2.1, fun r hr ↦ ?_⟩
-          rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
-          have := h2.2 r0 (List.mem_cons_of_mem _ hr0)
-          simp [this]
+          simp [htrow r0 hr0]
+        have h1' := htail_dim t1
+          ⟨by simpa using h1.1, fun r hr ↦ h1.2 r (List.mem_cons_of_mem _ hr)⟩
+        have h2' := htail_dim t2
+          ⟨by simpa using h2.1, fun r hr ↦ h2.2 r (List.mem_cons_of_mem _ hr)⟩
         rw [List.zipWith_cons_cons, evalQuadBit, evalQuadBit, evalQuadBit, htail_zip, hmap_zip,
-          ih _ _ h1' h2', dot_xor_list (by simp [hr1, hr2])]
+          ih _ _ h1' h2', show (xor : Bool → Bool → Bool) = Bool.xor from rfl,
+          XORSAT.Dense.dot_xor (by simp [hr1, hr2]), Bool.add_eq_xor]
         cases b <;> cases XORSAT.Dense.dot r1.tail xs <;> cases XORSAT.Dense.dot r2.tail xs <;>
           cases evalQuadBit (t1.map List.tail) xs <;>
           cases evalQuadBit (t2.map List.tail) xs <;> decide
@@ -334,16 +326,14 @@ theorem two_mul_dot_mul_dot (p q x : List Bool)
         (false, evalQuadBit (List.zipWith (List.zipWith xor)
           (p.map fun a ↦ q.map fun b ↦ a && b)
           (q.map fun a ↦ p.map fun b ↦ a && b)) x) := by
-  have hlen1 : (p.map fun a ↦ q.map fun b ↦ a && b).length = x.length ∧
-      ∀ r ∈ (p.map fun a ↦ q.map fun b ↦ a && b), r.length = x.length := by
-    refine ⟨by simp [hp], fun r hr ↦ ?_⟩
-    rcases List.mem_map.mp hr with ⟨_, _, rfl⟩; simp [hq]
-  have hlen2 : (q.map fun a ↦ p.map fun b ↦ a && b).length = x.length ∧
-      ∀ r ∈ (q.map fun a ↦ p.map fun b ↦ a && b), r.length = x.length := by
-    refine ⟨by simp [hq], fun r hr ↦ ?_⟩
-    rcases List.mem_map.mp hr with ⟨_, _, rfl⟩; simp [hp]
-  rw [evalQuadBit_zipWith_xor _ _ _ hlen1 hlen2]
-  clear hlen1 hlen2
+  have houter_dim : ∀ (u v : List Bool), u.length = x.length → v.length = x.length →
+      (u.map fun a ↦ v.map fun b ↦ a && b).length = x.length ∧
+        ∀ r ∈ (u.map fun a ↦ v.map fun b ↦ a && b), r.length = x.length := by
+    intro u v hu hv
+    refine ⟨by simp [hu], fun r hr ↦ ?_⟩
+    rcases List.mem_map.mp hr with ⟨_, _, rfl⟩; simp [hv]
+  rw [evalQuadBit_zipWith_xor _ _ _ (houter_dim p q hp hq) (houter_dim q p hq hp)]
+  clear houter_dim
   induction x generalizing p q with
   | nil => cases p <;> cases q <;> simp_all [XORSAT.Dense.dot, evalLinZ4, evalQuadBit, z4Add]
   | cons b xs ih =>
@@ -412,7 +402,10 @@ theorem two_mul_dot_mul_dot (p q x : List Bool)
   cntNeg : ℕ
   deriving DecidableEq
 
-/-- Native binary encoding of `GaussState`. -/
+/-- Framed right-nested tuple encoding of `GaussState` in field order: framed dense row system
+`rows` (`XORSAT.Dense.encSystem`), framed Boolean matrix `qmat` (`encBoolMat`), framed mod-4 vector
+`lin` (`encZ4List`), LSB-first framed pair `phase` (`encZ4`), and unary counters `cnt2`, `cntPos`,
+`cntNeg` (`encUnary`). -/
 enc_structure encGaussState : GaussState where
   rows : XORSAT.Dense.encSystem,
   qmat : encBoolMat,
@@ -549,6 +542,65 @@ theorem gaussStep_width {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
       have hr1 : (st.qmat.tail[i]'(by simp [hqlen]; omega)).length = k + 1 := hqrow _ hr0
       simp only [List.getElem_zipWith, List.length_zipWith, List.getElem_map, List.length_map,
         List.length_tail, hr1, hq0_len, Nat.add_sub_cancel, min_self]
+
+private theorem one_add_iPowZ4_odd (b2 d : Bool) :
+    1 + iPowZ4 (z4Add (true, b2) (false, d)) =
+      (if b2 then 1 - Complex.I else 1 + Complex.I) *
+        iPowZ4 (z4Mul (true, !b2) (d, false)) := by
+  cases b2 <;> cases d
+  · simp [z4Add, z4Mul, iPowZ4, z4ToNat]
+  · simp only [z4Add, z4Mul, iPowZ4, z4ToNat, Bool.xor_false, Bool.false_xor,
+      Bool.and_false, Bool.and_true, Bool.not_false, Bool.toNat_true, mul_one,
+      Bool.false_eq_true, ↓reduceIte]
+    calc 1 + Complex.I ^ (1 + 2) = 1 + Complex.I ^ 2 * Complex.I := by ring
+      _ = (1 + Complex.I) * (Complex.I ^ 2 * Complex.I) := by
+          rw [Complex.I_sq]; ring_nf; rw [Complex.I_sq]; ring
+      _ = (1 + Complex.I) * Complex.I ^ (1 + 2) := by ring
+  · simp only [z4Add, z4Mul, iPowZ4, z4ToNat, Bool.xor_false, Bool.and_false,
+      Bool.not_true, Bool.toNat_true, Bool.toNat_false, mul_one, mul_zero, add_zero,
+      pow_zero, ↓reduceIte]
+    calc 1 + Complex.I ^ (1 + 2) = 1 + Complex.I ^ 2 * Complex.I := by ring
+      _ = 1 - Complex.I := by rw [Complex.I_sq]; ring
+  · simp only [z4Add, z4Mul, iPowZ4, z4ToNat, Bool.xor_false, Bool.xor_true,
+      Bool.not_true, Bool.and_false, Bool.and_true, Bool.toNat_true, Bool.toNat_false,
+      mul_zero, add_zero, pow_one, ↓reduceIte]
+    rw [sub_mul, one_mul, Complex.I_mul_I]; ring
+
+private theorem evalPhaseZ4_free_odd {k : ℕ} (b2 : Bool)
+    (qTail : List (List Bool)) (q0 : List Bool) (linRest : List (Bool × Bool))
+    (phase : Bool × Bool) (yl : List Bool)
+    (hq0_len : q0.length = k) (hqTail_len : qTail.length = k)
+    (hqTail_row : ∀ r ∈ qTail, r.length = k) (hlinRest_len : linRest.length = k)
+    (hyl_len : yl.length = k) :
+    evalPhaseZ4
+      (List.zipWith (List.zipWith xor) qTail (q0.map fun a ↦ q0.map fun b ↦ a && b))
+      (List.zipWith z4Add linRest (q0.map fun b ↦ if b then (true, !b2) else (false, false)))
+      phase yl =
+    z4Add (evalPhaseZ4 qTail linRest phase yl)
+      (z4Mul (true, !b2) (XORSAT.Dense.dot q0 yl, false)) := by
+  rw [dot_toZ4_eq_lin_quad q0 yl (hq0_len.trans hyl_len.symm),
+    z4Mul_add_right, ← evalLinZ4_map_mul, List.map_map]
+  have hq_odd : ∀ q : Bool, z4Mul (true, !b2) (false, q) = (false, q) := by
+    intro q; cases b2 <;> cases q <;> decide
+  have hlin_eq : (q0.map fun b ↦ if b then (true, !b2) else (false, false)) =
+      q0.map (z4Mul (true, !b2) ∘ fun b ↦ if b then (true, false) else (false, false)) := by
+    refine List.map_congr_left fun u _ ↦ ?_
+    cases b2 <;> cases u <;> decide
+  have hqx : ∀ q1 q2 : Bool, (false, xor q1 q2) = z4Add (false, q1) (false, q2) := by
+    intro q1 q2; cases q1 <;> cases q2 <;> decide
+  rw [hq_odd]
+  simp only [evalPhaseZ4]
+  rw [evalLinZ4_zipWith_add _ _ yl (hlinRest_len.trans hyl_len.symm)
+        (by simp only [List.length_map, hq0_len, hyl_len]),
+      evalQuadBit_zipWith_xor _ _ yl
+        ⟨hqTail_len.trans hyl_len.symm, fun r hr ↦ (hqTail_row r hr).trans hyl_len.symm⟩
+        ⟨by simp only [List.length_map, hq0_len, hyl_len], fun r hr ↦ by
+          rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
+          simp only [List.length_map, hq0_len, hyl_len]⟩,
+      hlin_eq, hqx]
+  apply z4ToNat_injective
+  simp only [z4ToNat_z4Add, Nat.mod_add_mod, Nat.add_mod_mod]
+  congr 1; ring
 
 /-- **Core Invariance Theorem**: one column elimination step preserves the exact complex Gauss
 sum (`(gaussStep st).eval k = st.eval (k + 1)`). -/
@@ -689,11 +741,11 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
               refine List.map_congr_left fun u _ ↦ ?_
               rcases c0 with ⟨c1, c2⟩
               cases u <;> cases p.rhs <;> cases c1 <;> cases c2 <;> decide
-            · have hq_scale : ∀ (s : Bool) (r0 : Bool) (pt : List Bool) (ys : List Bool),
+            · have hq_scale : ∀ (r0 : Bool) (pt : List Bool) (ys : List Bool),
                   z4Mul (z4Mul c0 (if r0 then (true, true) else (true, false)))
                     (false, evalQuadBit (pt.map fun a ↦ pt.map fun b ↦ a && b) ys) =
                   (false, evalQuadBit (pt.map fun a ↦ pt.map fun b ↦ c0.1 && a && b) ys) := by
-                intro _ r0 pt ys
+                intro r0 pt ys
                 have hz : ∀ q : Bool,
                     z4Mul (z4Mul c0 (if r0 then (true, true) else (true, false))) (false, q) =
                       (false, c0.1 && q) := by
@@ -735,7 +787,7 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
                     rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
                     rcases List.mem_map.mp hx with ⟨_, _, rfl⟩; rfl).symm
                 · simp
-              exact hq_scale true p.rhs p.coeffs.tail yl
+              exact hq_scale p.rhs p.coeffs.tail yl
           have h2 : (false, b0 && XORSAT.Dense.dot qHead.tail yl) =
               z4Add
                 (z4Add
@@ -841,15 +893,7 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
                 z4Add (z4Add (false, q0') (false, q1')) (false, q2') := by
               cases q0' <;> cases q1' <;> cases q2' <;> decide
             rw [hq]
-            -- Commutative associative rearrangement of 9 elements under `z4Add`!
-            have hcom : ∀ a b : Bool × Bool, z4Add a b = z4Add b a := z4Add_comm
-            have hass : ∀ a b c : Bool × Bool, z4Add (z4Add a b) c = z4Add a (z4Add b c) :=
-              z4Add_assoc
-            -- Use ZMod 4 homomorphism `z4ToNat`? Even faster: prove by `z4ToNat` injectivity!
-            have hinj : ∀ a b : Bool × Bool, z4ToNat a = z4ToNat b → a = b := by
-              intro ⟨a1, a2⟩ ⟨b1, b2⟩ h
-              cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;> simp [z4ToNat] at h ⊢
-            apply hinj
+            apply z4ToNat_injective
             simp only [z4ToNat_z4Add, Nat.mod_add_mod, Nat.add_mod_mod]
             congr 1; ring
           exact hfin _ _ _ _ _ _ _ _ _
@@ -859,30 +903,22 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
         -- Every row in `st.rows` has leading coefficient `false`!
         have hzero_head : ∀ r ∈ st.rows, r.coeffs.headD false = false := fun r hr ↦
           Bool.eq_false_of_not_eq_true (List.find?_eq_none.mp hfind r hr)
+        have hdot_free : ∀ (r : XORSAT.Dense.Row) (_ : r ∈ st.rows) (b : Bool) (yl : List Bool),
+            XORSAT.Dense.dot r.coeffs (b :: yl) = XORSAT.Dense.dot r.coeffs.tail yl := by
+          intro r hr b yl
+          cases hrc : r.coeffs with
+          | nil => rfl
+          | cons a rs =>
+            have ha := hzero_head r hr
+            rw [hrc] at ha; simp only [List.headD_cons] at ha
+            rw [ha, dot_bool_cons]; simp
         have hholds_free : ∀ (b : Bool) (yl : List Bool),
             XORSAT.Dense.Holds st.rows (b :: yl) ↔
               XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) yl := by
           intro b yl
-          constructor
-          · intro h e he
-            rcases List.mem_map.mp he with ⟨r, hr, rfl⟩
-            have h1 := h r hr
-            cases hrc : r.coeffs with
-            | nil => rw [hrc] at h1; simpa [XORSAT.Dense.dot] using h1
-            | cons a rs =>
-              have ha := hzero_head r hr
-              rw [hrc] at ha; simp only [List.headD_cons] at ha
-              rw [hrc, ha, dot_bool_cons] at h1
-              simpa using h1
-          · intro h r hr
-            have h1 := h ⟨r.coeffs.tail, r.rhs⟩ (List.mem_map.mpr ⟨r, hr, rfl⟩)
-            cases hrc : r.coeffs with
-            | nil => rw [hrc] at h1; simpa [XORSAT.Dense.dot] using h1
-            | cons a rs =>
-              have ha := hzero_head r hr
-              rw [hrc] at ha; simp only [List.headD_cons] at ha
-              rw [ha, dot_bool_cons]
-              simpa [hrc] using h1
+          simp only [XORSAT.Dense.Holds, List.mem_map, forall_exists_index, and_imp,
+            forall_apply_eq_imp_iff₂]
+          exact forall₂_congr fun r hr ↦ by rw [hdot_free r hr b yl]
         -- Pull the `b`-sum inside `Holds baseRows yl`!
         have hinner_free : ∀ y : Fin k → Bool,
             (∑ b : Bool,
@@ -903,9 +939,9 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
             ring
           · simp [hH]
         simp_rw [hinner_free]
-        split_ifs with hc01 hc02
+        cases hc01 : c0.1
         · -- `c0.1 = false`: `c0 ∈ {0, 2}`, factor `2` + linear constraint `dot q0 y = c0.2`!
-          have hc01F : c0.1 = false := Bool.eq_false_of_not_eq_true (by simpa using hc01)
+          simp only [Bool.not_false, ↓reduceIte]
           have hpow2 : (2 : ℂ) ^ (st.cnt2 + 1) * (1 + Complex.I) ^ st.cntPos *
               (1 - Complex.I) ^ st.cntNeg =
               (2 : ℂ) ^ st.cnt2 * (1 + Complex.I) ^ st.cntPos *
@@ -922,142 +958,56 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
           have hfac : (1 + iPowZ4 (z4Add c0 (false, XORSAT.Dense.dot qHead.tail (List.ofFn y)))) =
               if XORSAT.Dense.dot qHead.tail (List.ofFn y) = c0.2 then 2 else 0 := by
             rcases c0 with ⟨c1, c2⟩
-            simp only at hc01F; subst hc01F
+            simp only at hc01; subst hc01
             cases c2 <;> cases XORSAT.Dense.dot qHead.tail (List.ofFn y) <;>
               simp [z4Add, iPowZ4, z4ToNat, Complex.I_sq] <;> ring
           rw [hfac]
           by_cases h1 : XORSAT.Dense.dot qHead.tail (List.ofFn y) = c0.2 <;>
             by_cases h2 : XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩)
               (List.ofFn y) <;> simp [h1, h2]; ring
-        · -- `c0.1 = true`, `c0.2 = false` (`c0 = 1`): factor `1 + i`, add `3 * dot q0 y`!
-          have hc01T : c0.1 = true := by simpa using hc01
-          have hc02F : c0.2 = false := by simpa using hc02
-          have hpowP : (2 : ℂ) ^ st.cnt2 * (1 + Complex.I) ^ (st.cntPos + 1) *
-              (1 - Complex.I) ^ st.cntNeg =
-              (2 : ℂ) ^ st.cnt2 * (1 + Complex.I) ^ st.cntPos *
-              (1 - Complex.I) ^ st.cntNeg * (1 + Complex.I) := by rw [pow_succ]; ring
-          rw [hpowP, mul_assoc, Finset.mul_sum]
-          congr 1
-          refine Finset.sum_congr rfl fun y _ ↦ ?_
-          by_cases hH :
-              XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y)
-          · simp only [hH, ↓reduceIte]
-            set yl := List.ofFn y
-            have hyl_len : yl.length = k := List.length_ofFn
-            have hfac : (1 + iPowZ4 (z4Add c0 (false, XORSAT.Dense.dot qHead.tail yl))) =
-                (1 + Complex.I) *
-                  iPowZ4 (z4Mul (true, true) (XORSAT.Dense.dot qHead.tail yl, false)) := by
-              rcases c0 with ⟨c1, c2⟩
-              simp only at hc01T hc02F; subst hc01T hc02F
-              cases XORSAT.Dense.dot qHead.tail yl
-              · simp [z4Add, z4Mul, iPowZ4, z4ToNat]
-              · simp only [z4Add, z4Mul, iPowZ4, z4ToNat, Bool.xor_false, Bool.false_xor,
-                  Bool.and_false, Bool.and_true, Bool.toNat_true, mul_one]
-                calc 1 + Complex.I ^ (1 + 2) = 1 + Complex.I ^ 2 * Complex.I := by ring
-                  _ = (1 + Complex.I) * (Complex.I ^ 2 * Complex.I) := by
-                    ring_nf; simp; ring
-                  _ = (1 + Complex.I) * Complex.I ^ (1 + 2) := by ring
-            rw [hfac]
-            have hphase_eq :
-                evalPhaseZ4
-                  (List.zipWith (List.zipWith xor) (qTail.map List.tail)
-                    (qHead.tail.map fun a ↦ qHead.tail.map fun b ↦ a && b))
-                  (List.zipWith z4Add linRest
-                    (qHead.tail.map fun b ↦ if b then (true, !c0.2) else (false, false)))
-                  st.phase yl =
-                z4Add (evalPhaseZ4 (qTail.map List.tail) linRest st.phase yl)
-                  (z4Mul (true, true) (XORSAT.Dense.dot qHead.tail yl, false)) := by
-              rw [hc02F, dot_toZ4_eq_lin_quad qHead.tail yl (hq0_len.trans hyl_len.symm),
-                z4Mul_add_right, ← evalLinZ4_map_mul, List.map_map]
-              have hq3 : ∀ q : Bool, z4Mul (true, true) (false, q) = (false, q) := by
-                intro q; cases q <;> decide
-              rw [hq3]
-              simp only [evalPhaseZ4]
-              rw [evalLinZ4_zipWith_add _ _ yl (hlinRest_len.trans hyl_len.symm)
-                    (by simp only [List.length_map, hq0_len, hyl_len]),
-                  evalQuadBit_zipWith_xor _ _ yl
-                    ⟨hqTail_len.trans hyl_len.symm, fun r hr ↦ (hqTail_row r hr).trans hyl_len.symm⟩
-                    ⟨by simp only [List.length_map, hq0_len, hyl_len], fun r hr ↦ by
-                      rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
-                      simp only [List.length_map, hq0_len, hyl_len]⟩]
-              have hlin_eq : (qHead.tail.map fun b ↦ if b then (true, !false) else (false, false)) =
-                  qHead.tail.map (z4Mul (true, true) ∘ fun b ↦
-                    if b then (true, false) else (false, false)) := by
-                refine List.map_congr_left fun u _ ↦ ?_
-                cases u <;> decide
-              rw [hlin_eq]
-              have hinj : ∀ a b : Bool × Bool, z4ToNat a = z4ToNat b → a = b := by
-                intro ⟨a1, a2⟩ ⟨b1, b2⟩ h
-                cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;> simp [z4ToNat] at h ⊢
-              have hqx : ∀ q1 q2 : Bool,
-                  (false, xor q1 q2) = z4Add (false, q1) (false, q2) := by
-                intro q1 q2; cases q1 <;> cases q2 <;> decide
-              rw [hqx]
-              apply hinj
-              simp only [z4ToNat_z4Add, Nat.mod_add_mod, Nat.add_mod_mod]
-              congr 1; ring
-            rw [hphase_eq, iPowZ4_z4Add]; ring
-          · simp [hH]
-        · -- `c0.1 = true`, `c0.2 = true` (`c0 = 3`): factor `1 - i`, add `1 * dot q0 y`!
-          have hc01T : c0.1 = true := by simpa using hc01
-          have hc02T : c0.2 = true := by simpa using hc02
-          have hpowN : (2 : ℂ) ^ st.cnt2 * (1 + Complex.I) ^ st.cntPos *
-              (1 - Complex.I) ^ (st.cntNeg + 1) =
-              (2 : ℂ) ^ st.cnt2 * (1 + Complex.I) ^ st.cntPos *
-              (1 - Complex.I) ^ st.cntNeg * (1 - Complex.I) := by rw [pow_succ]; ring
-          rw [hpowN, mul_assoc, Finset.mul_sum]
-          congr 1
-          refine Finset.sum_congr rfl fun y _ ↦ ?_
-          by_cases hH :
-              XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y)
-          · simp only [hH, ↓reduceIte]
-            set yl := List.ofFn y
-            have hyl_len : yl.length = k := List.length_ofFn
-            have hfac : (1 + iPowZ4 (z4Add c0 (false, XORSAT.Dense.dot qHead.tail yl))) =
-                (1 - Complex.I) * iPowZ4 (XORSAT.Dense.dot qHead.tail yl, false) := by
-              rcases c0 with ⟨c1, c2⟩
-              simp only at hc01T hc02T; subst hc01T hc02T
-              cases XORSAT.Dense.dot qHead.tail yl
-              · simp only [z4Add, iPowZ4, z4ToNat, Bool.xor_false, Bool.and_false,
-                  Bool.toNat_true, Bool.toNat_false, mul_one, mul_zero, add_zero, pow_zero, mul_one]
-                calc 1 + Complex.I ^ (1 + 2) = 1 + Complex.I ^ 2 * Complex.I := by ring
-                  _ = 1 - Complex.I := by rw [Complex.I_sq]; ring
-              · simp only [z4Add, iPowZ4, z4ToNat, Bool.xor_false, Bool.xor_true, Bool.not_true,
-                  Bool.and_false, Bool.toNat_true, Bool.toNat_false, mul_zero, add_zero, pow_one]
-                rw [sub_mul, one_mul, Complex.I_mul_I]; ring
-            rw [hfac]
-            have hphase_eq :
-                evalPhaseZ4
-                  (List.zipWith (List.zipWith xor) (qTail.map List.tail)
-                    (qHead.tail.map fun a ↦ qHead.tail.map fun b ↦ a && b))
-                  (List.zipWith z4Add linRest
-                    (qHead.tail.map fun b ↦ if b then (true, !c0.2) else (false, false)))
-                  st.phase yl =
-                z4Add (evalPhaseZ4 (qTail.map List.tail) linRest st.phase yl)
-                  (XORSAT.Dense.dot qHead.tail yl, false) := by
-              rw [hc02T, dot_toZ4_eq_lin_quad qHead.tail yl (hq0_len.trans hyl_len.symm)]
-              simp only [evalPhaseZ4, Bool.not_true]
-              rw [evalLinZ4_zipWith_add _ _ yl (hlinRest_len.trans hyl_len.symm)
-                    (by simp only [List.length_map, hq0_len, hyl_len]),
-                  evalQuadBit_zipWith_xor _ _ yl
-                    ⟨hqTail_len.trans hyl_len.symm, fun r hr ↦ (hqTail_row r hr).trans hyl_len.symm⟩
-                    ⟨by simp only [List.length_map, hq0_len, hyl_len], fun r hr ↦ by
-                      rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
-                      simp only [List.length_map, hq0_len, hyl_len]⟩]
-              have hinj : ∀ a b : Bool × Bool, z4ToNat a = z4ToNat b → a = b := by
-                intro ⟨a1, a2⟩ ⟨b1, b2⟩ h
-                cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;> simp [z4ToNat] at h ⊢
-              have hqx : ∀ q1 q2 : Bool,
-                  (false, xor q1 q2) = z4Add (false, q1) (false, q2) := by
-                intro q1 q2; cases q1 <;> cases q2 <;> decide
-              rw [hqx]
-              apply hinj
-              simp only [z4ToNat_z4Add, Nat.mod_add_mod, Nat.add_mod_mod]
-              congr 1; ring
-            rw [hphase_eq, iPowZ4_z4Add]; ring
-          · simp [hH]
+        · -- `c0.1 = true`: odd free variable, factor `1 ± i` and update phase.
+          simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+          have hodd : ∀ (b2 : Bool), c0 = (true, b2) →
+              (if b2 then 1 - Complex.I else 1 + Complex.I) *
+                (∑ y : Fin k → Bool,
+                  if XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y)
+                  then
+                    iPowZ4 (evalPhaseZ4
+                      (List.zipWith (List.zipWith xor) (qTail.map List.tail)
+                        (qHead.tail.map fun a ↦ qHead.tail.map fun b ↦ a && b))
+                      (List.zipWith z4Add linRest
+                        (qHead.tail.map fun b ↦ if b then (true, !b2) else (false, false)))
+                      st.phase (List.ofFn y))
+                  else 0) =
+              ∑ y : Fin k → Bool,
+                if XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y)
+                then
+                  iPowZ4 (evalPhaseZ4 (qTail.map List.tail) linRest st.phase (List.ofFn y)) *
+                    (1 + iPowZ4 (z4Add c0 (false, XORSAT.Dense.dot qHead.tail (List.ofFn y))))
+                else 0 := by
+            intro b2 hc0_eq
+            rw [Finset.mul_sum]
+            refine Finset.sum_congr rfl fun y _ ↦ ?_
+            by_cases hH :
+                XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y)
+            · simp only [hH, ↓reduceIte]
+              rw [hc0_eq, one_add_iPowZ4_odd,
+                evalPhaseZ4_free_odd b2 (qTail.map List.tail) qHead.tail linRest st.phase
+                  (List.ofFn y) hq0_len hqTail_len hqTail_row hlinRest_len List.length_ofFn,
+                iPowZ4_z4Add]
+              ring
+            · simp [hH]
+          cases hc02 : c0.2
+          · have hc0_eq : c0 = (true, false) := Prod.ext hc01 hc02
+            rw [← hodd false hc0_eq]
+            simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, pow_succ]
+            ring
+          · have hc0_eq : c0 = (true, true) := Prod.ext hc01 hc02
+            rw [← hodd true hc0_eq]
+            simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pow_succ]
+            ring
 
-/-! ### Closed-Form Output `2^E (a + b i)` and Native Polynomial-Time Certification -/
+/-! ### Closed-Form Output `2^E (a + b i)` and Full Evaluator -/
 
 /-- Closed-form output of a quadratic Gauss sum: either `0` (`isZero = true`), or
 `2^pow2 * (reSign + imSign * i)` with `reSign, imSign ∈ {-1, 0, 1}`. -/
@@ -1072,7 +1022,9 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
   imSign : ℤ
   deriving DecidableEq
 
-/-- Native encoding of `GaussOutput`. -/
+/-- Framed right-nested tuple encoding of `GaussOutput` in field order: Boolean flag `isZero`
+(`encBool`), unary exponent `pow2` (`encUnary`), and binary sign-magnitude integers `reSign` and
+`imSign` (`encIntBin`). -/
 enc_structure encGaussOutput : GaussOutput where
   isZero : encBool, pow2 : encUnary, reSign : encIntBin, imSign : encIntBin
 
@@ -1129,17 +1081,50 @@ theorem rotZ4_spec (ph : Bool × Bool) (a b : ℤ) :
     let ab := if rem = 0 then rotZ4 ph 1 0 else rotZ4 ph 1 (-1)
     ⟨false, cnt2 + m + half, ab.1, ab.2⟩
 
+private theorem one_add_mul_I_pow (s : ℤ) (k r : ℕ)
+    (hsq : (1 + (s : ℂ) * Complex.I) ^ 2 = 2 * Complex.I ^ k) :
+    (1 + (s : ℂ) * Complex.I) ^ r =
+      (2 : ℂ) ^ (r / 2) * Complex.I ^ (k * (r / 2)) *
+        (if r % 2 = 0 then (1 : ℂ) else 1 + (s : ℂ) * Complex.I) := by
+  have hdecomp : (1 + (s : ℂ) * Complex.I) ^ (2 * (r / 2)) =
+      (2 : ℂ) ^ (r / 2) * Complex.I ^ (k * (r / 2)) := by
+    rw [pow_mul, hsq, mul_pow, ← pow_mul]
+  split_ifs with hrem
+  · have hr : r = 2 * (r / 2) := by omega
+    conv_lhs => rw [hr]
+    rw [hdecomp, mul_one]
+  · have hr : r = 2 * (r / 2) + 1 := by omega
+    conv_lhs => rw [hr, pow_add, pow_one, hdecomp]
+
+private theorem collapse_branch (cnt2 m r k : ℕ) (s : ℤ) (phase : Bool × Bool)
+    (hsq : (1 + (s : ℂ) * Complex.I) ^ 2 = 2 * Complex.I ^ k) :
+    let ph := z4Add phase (natToZ4 (k * (r / 2)))
+    let ab := if r % 2 = 0 then rotZ4 ph 1 0 else rotZ4 ph 1 s
+    (⟨false, cnt2 + m + r / 2, ab.1, ab.2⟩ : GaussOutput).toComplex =
+      (2 : ℂ) ^ cnt2 * ((2 : ℂ) ^ m * (1 + (s : ℂ) * Complex.I) ^ r) * iPowZ4 phase := by
+  simp only [GaussOutput.toComplex, Bool.false_eq_true, ↓reduceIte]
+  rw [one_add_mul_I_pow s k r hsq]
+  split_ifs with hrem
+  · rw [rotZ4_spec, iPowZ4_z4Add, iPowZ4_natToZ4]
+    simp only [Int.cast_one, Int.cast_zero, zero_mul, add_zero, one_mul, pow_add]
+    ring
+  · rw [rotZ4_spec, iPowZ4_z4Add, iPowZ4_natToZ4]
+    simp only [Int.cast_one, pow_add]
+    ring
+
 theorem gaussCollapse_spec (cnt2 cntPos cntNeg : ℕ) (phase : Bool × Bool) :
     (gaussCollapse cnt2 cntPos cntNeg phase).toComplex =
       (2 : ℂ) ^ cnt2 * (1 + Complex.I) ^ cntPos * (1 - Complex.I) ^ cntNeg * iPowZ4 phase := by
   have h1p1m : (1 + Complex.I) * (1 - Complex.I) = 2 := by
     calc (1 + Complex.I) * (1 - Complex.I) = 1 - Complex.I ^ 2 := by ring
       _ = 2 := by rw [Complex.I_sq]; norm_num
-  have h1p2 : (1 + Complex.I) ^ 2 = 2 * Complex.I := by
-    calc (1 + Complex.I) ^ 2 = 1 + 2 * Complex.I + Complex.I ^ 2 := by ring
-      _ = 2 * Complex.I := by rw [Complex.I_sq]; ring
-  have h1m2 : (1 - Complex.I) ^ 2 = 2 * Complex.I ^ 3 := by
-    calc (1 - Complex.I) ^ 2 = 1 - 2 * Complex.I + Complex.I ^ 2 := by ring
+  have h1p2 : (1 + (1 : ℤ) * Complex.I) ^ 2 = 2 * Complex.I ^ 1 := by
+    calc (1 + (1 : ℤ) * Complex.I) ^ 2 = 1 + 2 * Complex.I + Complex.I ^ 2 := by
+          simp only [Int.cast_one, one_mul]; ring
+      _ = 2 * Complex.I ^ 1 := by rw [Complex.I_sq]; ring
+  have h1m2 : (1 + (-1 : ℤ) * Complex.I) ^ 2 = 2 * Complex.I ^ 3 := by
+    calc (1 + (-1 : ℤ) * Complex.I) ^ 2 = 1 - 2 * Complex.I + Complex.I ^ 2 := by
+          simp only [Int.cast_neg, Int.cast_one, neg_mul, one_mul]; ring
       _ = -2 * Complex.I := by rw [Complex.I_sq]; ring
       _ = 2 * (Complex.I ^ 2 * Complex.I) := by rw [Complex.I_sq]; ring
       _ = 2 * Complex.I ^ 3 := by ring
@@ -1155,40 +1140,17 @@ theorem gaussCollapse_spec (cnt2 cntPos cntNeg : ℕ) (phase : Bool × Bool) :
           (1 + Complex.I) ^ (cntPos - m) * (1 - Complex.I) ^ (cntNeg - m) := by
           rw [mul_pow]; ring
       _ = _ := by rw [h1p1m]
-  simp only [gaussCollapse]
-  split_ifs with hp hrem hrem
+  by_cases hp : cntPos - m > 0
   · have hq0 : cntNeg - m = 0 := by omega
-    simp only [GaussOutput.toComplex, Bool.false_eq_true, ↓reduceIte]
-    rw [rotZ4_spec, iPowZ4_z4Add, iPowZ4_natToZ4, mul_assoc ((2 : ℂ) ^ cnt2), hcancel, hq0,
-      pow_zero, mul_one]
-    have hp_eq : cntPos - m = 2 * ((cntPos - m) / 2) := by omega
-    conv_rhs => rw [hp_eq, pow_mul, h1p2, mul_pow]
-    simp only [Int.cast_one, Int.cast_zero, zero_mul, add_zero, one_mul, pow_add]
-    ring
-  · have hq0 : cntNeg - m = 0 := by omega
-    simp only [GaussOutput.toComplex, Bool.false_eq_true, ↓reduceIte]
-    rw [rotZ4_spec, iPowZ4_z4Add, iPowZ4_natToZ4, mul_assoc ((2 : ℂ) ^ cnt2), hcancel, hq0,
-      pow_zero, mul_one]
-    have hp_eq : cntPos - m = 2 * ((cntPos - m) / 2) + 1 := by omega
-    conv_rhs => rw [hp_eq, pow_add, pow_one, pow_mul, h1p2, mul_pow]
-    simp only [Int.cast_one, one_mul, pow_add]
-    ring
+    simp only [gaussCollapse, m, hp, ↓reduceIte]
+    rw [mul_assoc ((2 : ℂ) ^ cnt2), hcancel, hq0, pow_zero, mul_one]
+    simpa only [one_mul, Int.cast_one] using
+      collapse_branch cnt2 m (cntPos - m) 1 1 phase h1p2
   · have hp0 : cntPos - m = 0 := by omega
-    simp only [GaussOutput.toComplex, Bool.false_eq_true, ↓reduceIte]
-    rw [rotZ4_spec, iPowZ4_z4Add, iPowZ4_natToZ4, mul_assoc ((2 : ℂ) ^ cnt2), hcancel, hp0,
-      pow_zero, mul_one]
-    have hq_eq : cntNeg - m = 2 * ((cntNeg - m) / 2) := by omega
-    conv_rhs => rw [hq_eq, pow_mul, h1m2, mul_pow, ← pow_mul]
-    simp only [Int.cast_one, Int.cast_zero, zero_mul, add_zero, one_mul, pow_add]
-    ring
-  · have hp0 : cntPos - m = 0 := by omega
-    simp only [GaussOutput.toComplex, Bool.false_eq_true, ↓reduceIte]
-    rw [rotZ4_spec, iPowZ4_z4Add, iPowZ4_natToZ4, mul_assoc ((2 : ℂ) ^ cnt2), hcancel, hp0,
-      pow_zero, mul_one]
-    have hq_eq : cntNeg - m = 2 * ((cntNeg - m) / 2) + 1 := by omega
-    conv_rhs => rw [hq_eq, pow_add, pow_one, pow_mul, h1m2, mul_pow, ← pow_mul]
-    simp only [Int.cast_one, Int.cast_neg, neg_mul, one_mul, pow_add]
-    ring
+    simp only [gaussCollapse, m, hp, ↓reduceIte]
+    rw [mul_assoc ((2 : ℂ) ^ cnt2), hcancel, hp0, pow_zero, mul_one]
+    simpa only [Int.cast_neg, Int.cast_one, neg_mul, one_mul, ← sub_eq_add_neg] using
+      collapse_branch cnt2 m (cntNeg - m) 3 (-1) phase h1m2
 
 /-- Input to the quadratic Gauss sum algorithm: unary width `n`, linear equations `rows`,
 Boolean cross-term matrix `qmat`, linear mod-4 vector `lin`, and constant mod-4 phase `phase`. -/
@@ -1205,7 +1167,10 @@ Boolean cross-term matrix `qmat`, linear mod-4 vector `lin`, and constant mod-4 
   phase : Bool × Bool
   deriving DecidableEq
 
-/-- Native encoding of `QuadGaussInput`. -/
+/-- Framed right-nested tuple encoding of `QuadGaussInput` in field order: unary variable count
+`width` (`encUnary`), framed dense row system `rows` (`XORSAT.Dense.encSystem`), framed Boolean
+matrix `qmat` (`encBoolMat`), framed mod-4 linear vector `lin` (`encZ4List`), and LSB-first
+framed pair `phase` (`encZ4`). -/
 enc_structure encQuadGaussInput : QuadGaussInput where
   width : encUnary,
   rows : XORSAT.Dense.encSystem,

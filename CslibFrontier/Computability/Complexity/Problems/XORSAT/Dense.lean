@@ -103,7 +103,8 @@ enc_structure encInput : Input where width : encUnary, rows : encSystem
   q.rows.all (fun e => Decidable.decide (e.coeffs.length = q.width)) &&
     (step^[q.width] q.rows).all (fun e => !e.rhs)
 
-private theorem dot_xor {v w : List Bool} (h : v.length = w.length) (a : List Bool) :
+/-- The Boolean dot product distributes over bitwise XOR of equal-length vectors. -/
+theorem dot_xor {v w : List Bool} (h : v.length = w.length) (a : List Bool) :
     dot (v.zipWith Bool.xor w) a = dot v a + dot w a := by
   induction v generalizing w a with
   | nil => cases w <;> simp_all [dot, Bool.zero_eq_false]
