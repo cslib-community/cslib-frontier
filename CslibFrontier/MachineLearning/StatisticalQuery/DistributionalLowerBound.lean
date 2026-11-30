@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Analysis.Real.Sqrt
@@ -26,12 +27,13 @@ family $\mathcal{D}$.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.StatisticalQuery.pmfExpect`, `pmfL2Norm`, `avgAbsDiff`,
-  `discNorm`: $L^2(D)$-normalized discrimination norm $\kappa_2(\mathcal{D}, D)$.
+* `Cslib.MachineLearning.StatisticalQuery.pmfL2Norm`, `avgAbsDiff`,
+  `discNorm`: $L^2(D)$-normalized discrimination norm $\kappa_2(\mathcal{D}, D)$
+  (built on `pmfExpect` from `VStatValid.lean`).
 * `Cslib.MachineLearning.StatisticalQuery.HasStatDimAtLeast`, `statDim`: distributional
   statistical dimension in `ℕ∞`.
-* `Cslib.MachineLearning.StatisticalQuery.vstatTol`, `VStatValid`, `mvstatProb`,
-  `MVStatValid`, `IsValidMVStatOracle`: validity predicates for `VSTAT` and `MVSTAT`.
+* `Cslib.MachineLearning.StatisticalQuery.mvstatProb`, `MVStatValid`, `IsValidMVStatOracle`:
+  validity predicates for `MVSTAT` (reusing `vstatTol` and `VStatValid` from `VStatValid.lean`).
 * `Cslib.MachineLearning.StatisticalQuery.DetMVStatAlg`, `DetOneMStatAlg`: adaptive
   deterministic decision trees for `MVSTAT` and `1-MSTAT`.
 
@@ -49,17 +51,22 @@ family $\mathcal{D}$.
 
 ## Provenance, Variance Convention, and Oracle Quantification
 
-* **Sources**: follows Feldman (2017), *A General Characterization of the Statistical Query
-  Complexity* (COLT 2017, §2–4) for the discrimination norm $\kappa_2$, distributional statistical
-  dimension $\mathrm{SDN}$, `VSTAT` / `MVSTAT`, and `1-MSTAT` lower bounds.
+* **Sources**: follows Feldman, Perkins, and Vempala [FeldmanPerkinsVempala2018], *On the
+  Complexity of Random Satisfiability Problems with Planted Solutions* (SIAM J. Comput. 47(4),
+  1294–1338, 2018): §7.1 introduces the distributional statistical dimension $\mathrm{SDN}$ and
+  `VSTAT`, and §7.2 (Theorems 7.3 and 7.6) gives the multivalued `MVSTAT` and `1-MSTAT` lower
+  bounds. The Lean theorems formalize finite-domain decision versions with explicit constants
+  rather than the asymptotic source statements.
 * **Variance convention**: `vstatTol`, `VStatValid`, and `MVStatValid` use the Bernoulli-variance
-  tolerance $\max(1/t, \sqrt{p(1 - p)/t})$ (see `VStat.lean` for the comparison with the
-  true-variance `vstatValid` model).
-* **Oracle quantification**: `mvstat_query_lower_bound_of_statDim` and
-  `oneMStat_query_lower_bound_of_statDim` quantify universally over adaptive randomized decision
-  trees (convex combinations of deterministic trees `DetMVStatAlg` / `DetOneMStatAlg`) that
-  succeed with probability $\ge 2/3$ against every valid oracle `IsValidMVStatOracle` (resp. every
-  `1-MSTAT` oracle).
+  tolerance $\max(1/t, \sqrt{p(1 - p)/t})$ (shared via `VStatValid.lean`; see `VStat.lean` for
+  the comparison with the true-variance `vstatValid` model).
+* **Oracle quantification**: `mvstat_query_lower_bound_of_statDim` quantifies universally over
+  adaptive randomized `MVSTAT` decision trees (convex combinations of deterministic trees
+  `DetMVStatAlg`) that succeed with probability $\ge 2/3$ against every valid deterministic
+  answer function `IsValidMVStatOracle`. By contrast, `oneMStat_query_lower_bound_of_statDim`
+  evaluates randomized `1-MSTAT` decision trees via `DetOneMStatAlg.acceptProb D`, where the
+  sampling law on each query is determined directly by the distribution `D` rather than
+  quantifying over external answer functions.
 -/
 
 public section
@@ -71,17 +78,9 @@ open scoped BigOperators ENNReal
 
 /-! ### Discrimination norm $\kappa_2$ and Statistical Dimension $\mathrm{SDN}$ -/
 
-/-- Expectation $\mathbb{E}_{x \sim D}[h(x)]$ under a finite distribution $D$. -/
-@[expose] noncomputable def pmfExpect {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) : ℝ :=
-  ∑ x : X, (D x).toReal * h x
-
 /-- $L^2(D)$-norm $\|h\|_D = \sqrt{\mathbb{E}_{x \sim D}[h(x)^2]}$. -/
 @[expose] noncomputable def pmfL2Norm {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) : ℝ :=
   Real.sqrt (pmfExpect D (fun x ↦ h x ^ 2))
-
-theorem pmfExpect_const {X : Type*} [Fintype X] (D : PMF X) (c : ℝ) :
-    pmfExpect D (fun _ ↦ c) = c := by
-  simp only [pmfExpect, ← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
 
 theorem pmfL2Norm_nonneg {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
     0 ≤ pmfL2Norm D h :=
@@ -245,27 +244,6 @@ theorem hasStatDimAtLeast_of_le_statDim {X : Type*} [Fintype X] {𝒟 : Set (PMF
 
 
 /-! ### Statistical query oracles: `VSTAT`, `MVSTAT`, and `1-MSTAT` -/
-
-/-- The `VSTAT(t)` / `MVSTAT(t, L)` tolerance $\tau(p, t) = \max\{1 / t, \sqrt{p(1 - p) / t}\}$
-. -/
-@[expose] noncomputable def vstatTol (p t : ℝ) : ℝ :=
-  max (1 / t) (Real.sqrt (p * (1 - p) / t))
-
-/-- Antitonicity of `vstatTol` in the sample-size parameter `t` for `p ∈ [0, 1]`. -/
-theorem vstatTol_anti {p t₁ t₂ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht₁ : 0 < t₁) (hle : t₁ ≤ t₂) :
-    vstatTol p t₂ ≤ vstatTol p t₁ := by
-  unfold vstatTol
-  have h1 : 1 / t₂ ≤ 1 / t₁ := one_div_le_one_div_of_le ht₁ hle
-  have h2 : Real.sqrt (p * (1 - p) / t₂) ≤ Real.sqrt (p * (1 - p) / t₁) := by
-    apply Real.sqrt_le_sqrt
-    have hnn : 0 ≤ p * (1 - p) := mul_nonneg hp0 (by linarith)
-    rw [div_eq_mul_inv, div_eq_mul_inv, ← one_div, ← one_div]
-    exact mul_le_mul_of_nonneg_left h1 hnn
-  exact max_le_max h1 h2
-
-/-- Validity of an answer `v` from `VSTAT(t)` on query `h : X → ℝ` under distribution `D`. -/
-@[expose] def VStatValid {X : Type*} [Fintype X] (t : ℝ) (D : PMF X) (h : X → ℝ) (v : ℝ) : Prop :=
-  |v - pmfExpect D h| ≤ vstatTol (pmfExpect D h) t
 
 /-- Event probability $p_Z = \Pr_{x \sim D}[h(x) \in Z]$ for an $L$-valued query
 $h : X \to \mathrm{Fin}\,L$ and subset $Z \subseteq \mathrm{Fin}\,L$. -/

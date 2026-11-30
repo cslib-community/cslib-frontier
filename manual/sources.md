@@ -2080,6 +2080,20 @@ Joan Feigenbaum, Michael Schapira and Scott Shenker.
 Chapter 14 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 363–384. https://doi.org/10.1017/CBO9780511800481.016 . A university-hosted PDF of the book (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, PDF page = printed page + 21) was inspected directly via text extraction and rendered page images on 2026-11-29 for §14.2.2 (pp. 367–370: Theorem 14.1 randomized and deterministic `Ω(|P|)` communication lower bound over linearly many links for `SH`, Figures 14.1–14.2, and Theorem 14.2 `2`-message-per-link and round bounds for `MC`), §14.3.1–14.3.2 (pp. 371, 374–375: confluent routing trees and social-welfare maximization), Exercises 14.2–14.4 (p. 384), and Exercise 14.8 (p. 384: constant-factor NP-hardness of social-welfare maximization without valuation restrictions).
 Cited by [MulticastCostSharing.lean](../CslibFrontier/GameTheory/Cooperative/MulticastCostSharing.lean) alongside [FeigenbaumPapadimitriouShenker2001](#feigenbaumpapadimitrioushenker2001) and [MoulinShenker2001](#moulinshenker2001), by [MulticastLowerBounds.lean](../CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean) (Theorems 14.1–14.2), by `CslibFrontier/GameTheory/InterdomainRouting/{GaoRexford,StablePaths}.lean`, and by [WelfareHardness.lean](../CslibFrontier/GameTheory/InterdomainRouting/WelfareHardness.lean) (Exercise 14.8).
 
+<a id="feldmangrigorescureyzinvempalaxiao2017"></a>
+## feldmangrigorescureyzinvempalaxiao2017
+
+Vitaly Feldman, Elena Grigorescu, Lev Reyzin, Santosh S. Vempala and Ying Xiao.
+"Statistical Algorithms and a Lower Bound for Detecting Planted Cliques."
+*Journal of the ACM* 64(2), Article 8, 1–37, 2017. https://doi.org/10.1145/3046674 . Public-access manuscript at https://par.nsf.gov/servlets/purl/10074091 . Cited by [VStat.lean](../CslibFrontier/MachineLearning/StatisticalQuery/VStat.lean) for `VSTAT(N)`, statistical dimension with average correlation `SDA`, and the Bernoulli-variance decision lower bound (Theorem 3.7); the true-variance `vstatValid` bound is an adaptation with different hypotheses and constants.
+
+<a id="feldmanperkinsvempala2018"></a>
+## feldmanperkinsvempala2018
+
+Vitaly Feldman, Will Perkins and Santosh Vempala.
+"On the Complexity of Random Satisfiability Problems with Planted Solutions."
+*SIAM Journal on Computing* 47(4), 1294–1338, 2018. https://doi.org/10.1137/16M1078471 . Public-access manuscript at https://par.nsf.gov/servlets/purl/10113907 . Cited by [DistributionalLowerBound.lean](../CslibFrontier/MachineLearning/StatisticalQuery/DistributionalLowerBound.lean) for the discrimination norm, distributional statistical dimension `SDN` and `VSTAT` (§7.1), and the multivalued `MVSTAT` and `1-MSTAT` lower bounds (§7.2, Theorems 7.3 and 7.6); the Lean theorems prove finite-domain decision versions with explicit constants rather than the asymptotic source statements.
+
 <a id="fey04"></a>
 ## fey04
 

@@ -3905,6 +3905,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.GameTheory.PredictionMarket.OrderMatching
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Expr
 public import CslibFrontier.Computability.PCP.Power.WithInput
+public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase3Loop
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Algorithms.Lean.DPLL.Trail
