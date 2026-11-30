@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 /-!
 # Strict-PPT Simulator and Exact Computational UC Emulation for Coin Tossing
 
-Upgrades the commitment-hybrid Blum coin-tossing protocol
+Upgrades the commitment-hybrid Blum coin-tossing protocol ([Blum1983])
 `coinTossProtocol := compose coinTossHybrid fcom.toProtocol` from the call-bounded model to full
 uniform strict-PPT `Computational.EmulatesOn` against `fcoin` with zero hardness assumption and
 completely unrestricted adversary and tester profiles (`adversary := fun _ => True`,

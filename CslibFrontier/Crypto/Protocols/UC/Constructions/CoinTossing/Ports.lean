@@ -15,8 +15,9 @@ public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 
 Constructs total, polynomial-time-decodable `WordPort` presentations for the finite party,
 backdoor, and routed network types of `coinTossProtocol` (commitment-hybrid adaptation of Blum's
-coin-tossing protocol) and `fcoin` in the library's static-corruption, two-party, single-session,
-pull-based word model (#8377, #5293; no equivalence with ITM UC [Canetti2020] is claimed).
+coin-tossing protocol [Blum1983]) and `fcoin` in the library's static-corruption, two-party,
+single-session, pull-based word model (#8377, #5293; no equivalence with ITM UC [Canetti2020] is
+claimed).
 
 Each finite message type is mapped bijectively onto a nested combination of `Bool`, `Option`,
 `Sum`, and `Prod` words, inheriting total decoders and polynomial-time decoding certificates from

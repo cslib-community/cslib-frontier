@@ -127,17 +127,10 @@ private theorem trace_pderivRestrict [Module.Finite F V] (i : Fin n) :
   rw [Module.End.isNilpotent_iff_of_finite]
   intro v
   refine ⟨(v : MvPolynomial (Fin n) F).totalDegree + 1, Subtype.ext ?_⟩
-  have hiter : ∀ (k : ℕ) (u : V), (((pderivRestrict hV i) ^ k) u : MvPolynomial (Fin n) F) =
-      (MvPolynomial.pderiv i)^[k] u := by
-    intro k
-    induction k with
-    | zero => intro u; rfl
-    | succ k ih =>
-      intro u
-      rw [pow_succ, mul_apply_eq_comp, ih, Function.iterate_succ_apply]
-      rfl
-  rw [hiter, Submodule.coe_zero]
-  exact MvPolynomial.iterate_pderiv_eq_zero i (Nat.lt_succ_self _)
+  have h : Function.Semiconj (fun u : V => (u : MvPolynomial (Fin n) F))
+      (pderivRestrict hV i) (MvPolynomial.pderiv i) := fun _ => rfl
+  rw [pow_apply_eq_iterate, Submodule.coe_zero]
+  exact (h.iterate_right _ v).trans (MvPolynomial.iterate_pderiv_eq_zero i (Nat.lt_succ_self _))
 
 include hV in
 /-- The `D`-Wronskian of a basis of a derivative-closed space is a polynomial in `t` alone, of
@@ -203,7 +196,7 @@ theorem exists_wronskian_eq_C [Module.Finite F V] {r : ℕ} (g : Module.Basis (F
   refine (natDegree_det_le _ (fun m : Fin r => (m : ℕ) * n) fun m j => ?_).trans ?_
   · exact natDegree_coeff_iterate_logDeriv_le (g j : MvPolynomial (Fin n) F) m 0
   · calc ∑ m : Fin r, (m : ℕ) * n ≤ ∑ _m : Fin r, r * n :=
-          sum_le_sum fun m _ => Nat.mul_le_mul_right n m.2.le
+          sum_le_sum fun m _ => Nat.mul_le_mul_right n m.isLt.le
       _ = n * r ^ 2 := by simp; ring
 
 end Cslib.Circuits.Arithmetic
