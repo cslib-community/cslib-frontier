@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 -- upstream: candidate
 
-import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.BoundedLoss
+import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp
 
 /-! Behavioral regressions for actual uncentered normalization: full-rank off-usage
 sensitivity and the obstruction to allowing arbitrary common first loss. -/
