@@ -63,6 +63,8 @@ structure RowFunction (H : ℝ → ℝ → ℝ → ℝ) (e g η₀ T R₀ L : �
   margin : 3 * g < e
   /-- The cap is above the entry threshold. -/
   entry_le : e ≤ T
+  /-- The function is nonnegative. -/
+  nonneg (x v q : ℝ) : 0 ≤ H x v q
   /-- The function vanishes at light entries. -/
   entry_zero {x v q : ℝ} : x ≤ e → H x v q = 0
   /-- The function vanishes at heavy ranks. -/
@@ -75,12 +77,23 @@ structure RowFunction (H : ℝ → ℝ → ℝ → ℝ) (e g η₀ T R₀ L : �
   root_dist (x v q x' v' q' : ℝ) :
     |H x v q ^ (4⁻¹ : ℝ) - H x' v' q' ^ (4⁻¹ : ℝ)| ≤ L * (|x - x'| + |v - v'| + |q - q'|)
   /-- The fourth root is bounded. -/
-  root_range (x v q : ℝ) : 0 ≤ H x v q ^ (4⁻¹ : ℝ) ∧ H x v q ^ (4⁻¹ : ℝ) ≤ R₀
+  root_le (x v q : ℝ) : H x v q ^ (4⁻¹ : ℝ) ≤ R₀
 
 namespace RowFunction
 
 variable {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ L : ℝ} (h : RowFunction H e g η₀ T R₀ L)
 include h
+
+/-- The fourth root has a uniform range. -/
+theorem root_range (x v q : ℝ) : 0 ≤ H x v q ^ (4⁻¹ : ℝ) ∧ H x v q ^ (4⁻¹ : ℝ) ≤ R₀ :=
+  ⟨Real.rpow_nonneg (h.nonneg _ _ _) _, h.root_le _ _ _⟩
+
+/-- The root error is at most the bound of the root. -/
+theorem abs_stateRootError_le {ι : Type*} (S : Finset ι) (K : ℕ) (a b : State ι) (y : ι) :
+    |stateRootError H S K a b y| ≤ R₀ := by
+  have ha := h.root_range (a.row y 0) (a.row y 1) (firstRank S K a.defaultValue a.row)
+  have hb := h.root_range (b.row y 0) (b.row y 1) (firstRank S K b.defaultValue b.row)
+  exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
 
 /-- The cap is positive. -/
 theorem cap_pos : 0 < T := by
@@ -267,16 +280,12 @@ private theorem relative_bound {scale : ℝ} (hs : 0 < scale)
         tailConst T R₀ L / 4 * prefixErrorBudget ε m := by
   have hsat (d d' v r : ℝ) (hd : T ≤ d) (hd' : T ≤ d') : H d v r = H d' v r :=
     h.saturates hd hd'
-  have hrange {ι : Type u} (s : Finset ι) (K : ℕ) (a b : State ι) (y : ι) :
-      |stateRootError H s K a b y| ≤ R₀ := by
-    have ha := h.root_range (a.row y 0) (a.row y 1) (firstRank s K a.defaultValue a.row)
-    have hb := h.root_range (b.row y 0) (b.row y 1) (firstRank s K b.defaultValue b.row)
-    exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
   have hg (d v r : ℝ) (hr : T ≤ r) : H d v r = 0 :=
     h.gate_zero (by linarith [h.margin, h.entry_le, h.flat_pos, h.flat_lt])
-  have hR : 0 ≤ R₀ := (h.root_range 0 0 0).1.trans (h.root_range 0 0 0).2
+  have hR := h.range_nonneg
   intro ι s n floors Δ truth raw loss z m hz hm hn hf hfirst hsecond hloss ε hε herr y hy
-  have hbound := Cslib.RowCompression.iterate_root_bound H hsat R₀ hR hrange
+  have hbound := Cslib.RowCompression.iterate_root_bound H hsat R₀ hR
+    (fun s K a b y => h.abs_stateRootError_le s K a b y)
     h.lipschitz_nonneg h.root_dist hg h.cap_pos s n floors Δ truth raw loss z scale K hs hscale hz
     hK m hm hn hf hfirst hsecond hloss ε hε herr y hy
   rwa [show tailConst T R₀ L / 4 = (8 * R₀ + 3 * L) * (1 + 16 * (16 * (T + 1) + 1)) by
@@ -346,7 +355,7 @@ theorem sharp_noOverflow {scale : ℝ} (hs : 0 < scale) (hmargin : scale ≤ η�
 
 /-- Actual first-overflow tail compared with the stationary continuation. Errors start
 at the already-added overflow input, not the earlier global prefix. -/
-private theorem firstOverflow_bound {scale : ℝ} (hs : 0 < scale) (_hmargin : scale ≤ η₀)
+private theorem firstOverflow_bound {scale : ℝ} (hs : 0 < scale)
     (hcapscale : scale ≤ T / 10000) :
     ∀ {ι : Type u} (s : Finset ι) (n : ℕ → ℕ)
       (Δ : ℕ → ι → Fin 2 → ℝ) (raw truth : ι → Fin 2 → ℝ) (δ : ℝ),
@@ -438,7 +447,7 @@ private theorem firstOverflow_truth_bound {scale : ℝ} (hs : 0 < scale) (hmargi
         preConst L δ * ∑ i ∈ range j, dyadicFloor δ m i * ε i +
           tailConst T R₀ L * ∑ i ∈ Ico j m, 28^(m - i) * ε i := by
   intro ι s n Δ raw truth m j hj hover hfirst hsecond hn ε hε herrpre herrtail y hy
-  have htail := h.firstOverflow_bound hK hs hmargin hcapscale (ι := ι)
+  have htail := h.firstOverflow_bound hK hs hcapscale (ι := ι)
   have hpre := h.stationary_bound hK hs hmargin hδ hδs (ι := ι)
   let a := iterate s n (fun _ => K) (dyadicFloor δ m) Δ ⟨0, raw⟩ m
   let b := stationaryState s n (fun _ => K) (dyadicFloor δ m) Δ ⟨0, raw⟩ truth j
@@ -521,11 +530,11 @@ theorem sharp_compression {scale : ℝ} (hs : 0 < scale) (hmargin : scale ≤ η
   refine ⟨max (finalConst T R₀ L) (tailConst T R₀ L), hCf.trans (le_max_left _ _),
     fun η hη hmargin' => ?_⟩
   have hAt := h₀.preConst_nonneg hη
-  refine ⟨max (preConst L η) (preConst L η), hAt.trans (le_max_left _ _), fun {H} h => ?_⟩
+  refine ⟨preConst L η, hAt, fun {H} h => ?_⟩
   intro ι S n Δ raw truth m heavy hfirst hsecond hcapacity ε hε herr εfinal hεfinal herrfinal
     hfalse y hy
-  exact le_of_noOverflow_of_firstOverflow S n (fun _ => K) (dyadicFloor η m) Δ ⟨0, raw⟩ m
-    heavy ε (fun _ => by positivity) hε hεfinal hAt hCf hCt hfalse
+  simpa only [max_self] using le_of_noOverflow_of_firstOverflow S n (fun _ => K)
+    (dyadicFloor η m) Δ ⟨0, raw⟩ m heavy ε (fun _ => by positivity) hε hεfinal hAt hCf hCt hfalse
     (fun hnone => h.noOverflow_bound hK hs hmargin hη hmargin' S n Δ raw truth m hnone hfirst ε hε
       (fun i hi z hz _ => herr i hi z hz) εfinal hεfinal herrfinal y hy)
     (fun j hjm hjover => h.firstOverflow_truth_bound hK hs hmargin hcapscale hη hmargin'

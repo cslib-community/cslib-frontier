@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.CopyStage
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes
+import CslibFrontier.Foundations.Analysis.RootError
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -53,7 +54,10 @@ structure RowEntry (φ : ℝ → ℝ) (e T R L : ℝ) : Prop where
   /-- The fourth root is Lipschitz. -/
   root_dist (d d' : ℝ) : |φ d ^ (4⁻¹ : ℝ) - φ d' ^ (4⁻¹ : ℝ)| ≤ L * |d - d'|
 
-/-- The fourth root has slope at most one above one half. -/
+private theorem root_pow {x : ℝ} (hx : 0 ≤ x) : (x ^ (4⁻¹ : ℝ)) ^ 4 = x :=
+  Real.rpow_inv_natCast_pow hx four_ne_zero
+
+/-- The fourth root has slope at most `c ^ (-3 / 4)` from `c` on. -/
 private theorem rpow_root_dist {a b : ℝ} {c : ℝ} (hc : 0 < c) (ha : c ≤ a) (hb : c ≤ b) :
     |a ^ (4⁻¹ : ℝ) - b ^ (4⁻¹ : ℝ)| ≤ (c ^ (4⁻¹ : ℝ))⁻¹ ^ 3 * |a - b| := by
   set u := a ^ (4⁻¹ : ℝ) with hu
@@ -62,10 +66,8 @@ private theorem rpow_root_dist {a b : ℝ} {c : ℝ} (hc : 0 < c) (ha : c ≤ a)
   have hw0 : 0 < w := Real.rpow_pos_of_pos hc _
   have hwu : w ≤ u := Real.rpow_le_rpow hc.le ha (by norm_num)
   have hwv : w ≤ v := Real.rpow_le_rpow hc.le hb (by norm_num)
-  have hpow {x : ℝ} (hx : 0 ≤ x) : (x ^ (4⁻¹ : ℝ)) ^ 4 = x := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hx]; norm_num
   have hab : a - b = (u - v) * (u ^ 3 + u ^ 2 * v + u * v ^ 2 + v ^ 3) := by
-    rw [← hpow (hc.le.trans ha), ← hpow (hc.le.trans hb)]; ring
+    rw [← root_pow (hc.le.trans ha), ← root_pow (hc.le.trans hb)]; ring
   have hf : w ^ 3 ≤ u ^ 3 + u ^ 2 * v + u * v ^ 2 + v ^ 3 := by
     have := pow_le_pow_left₀ hw0.le hwu 3
     have : 0 ≤ u := hw0.le.trans hwu
@@ -92,32 +94,10 @@ theorem exists_copyFraction_root_dist {χ : ℝ → ℝ} (h0 : ∀ t, 0 ≤ χ t
       |copyFraction χ m s j ^ (4⁻¹ : ℝ) - copyFraction χ m t j ^ (4⁻¹ : ℝ)| ≤ L * |s - t| := by
   set c : ℝ := 1 / (m + 1) with hc
   have hc0 : 0 < c := by positivity
-  have hpow {x : ℝ} (hx : 0 ≤ x) : (x ^ (4⁻¹ : ℝ)) ^ 4 = x := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hx]; norm_num
-  have hr0 (t : ℝ) : 0 ≤ χ t ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (h0 t) _
-  have hr1 (t : ℝ) : χ t ^ (4⁻¹ : ℝ) ≤ 1 := Real.rpow_le_one (h0 t) (h1 t) (by norm_num)
-  have hlip (s t : ℝ) : |χ s - χ t| ≤ 4 * K * |s - t| := by
-    rw [← hpow (h0 s), ← hpow (h0 t)]
-    set u := χ s ^ (4⁻¹ : ℝ)
-    set v := χ t ^ (4⁻¹ : ℝ)
-    have hfac : u ^ 4 - v ^ 4 = (u - v) * (u ^ 3 + u ^ 2 * v + u * v ^ 2 + v ^ 3) := by ring
-    have hu := hr0 s
-    have hv := hr0 t
-    have hu1 := hr1 s
-    have hv1 := hr1 t
-    have h4 : u ^ 3 + u ^ 2 * v + u * v ^ 2 + v ^ 3 ≤ 4 := by
-      have e1 : u ^ 3 ≤ 1 := pow_le_one₀ hu hu1
-      have e2 : u ^ 2 * v ≤ 1 :=
-        (mul_le_of_le_one_right (by positivity) hv1).trans (pow_le_one₀ hu hu1)
-      have e3 : u * v ^ 2 ≤ 1 := (mul_le_of_le_one_right hu (pow_le_one₀ hv hv1)).trans hu1
-      have e4 : v ^ 3 ≤ 1 := pow_le_one₀ hv hv1
-      linarith
-    rw [hfac, abs_mul, abs_of_nonneg (by positivity : 0 ≤ u ^ 3 + u ^ 2 * v + u * v ^ 2 + v ^ 3)]
-    calc |u - v| * (u ^ 3 + u ^ 2 * v + u * v ^ 2 + v ^ 3) ≤ |u - v| * 4 :=
-          mul_le_mul_of_nonneg_left h4 (abs_nonneg _)
-      _ ≤ 4 * K * |s - t| := by
-          have h : |u - v| ≤ K * |s - t| := hχ s t
-          linarith
+  have hlip (s t : ℝ) : |χ s - χ t| ≤ 4 * K * |s - t| :=
+    abs_sub_le_four_mul_root_lipschitz (L := ⟨K, hK⟩) (fun z => ⟨h0 z, h1 z⟩)
+      (LipschitzWith.of_dist_le_mul fun s t => by
+        rw [Real.dist_eq, Real.dist_eq]; exact hχ s t) s t
   have hm : (m : ℝ) / (m + 1) ≤ 1 := by rw [div_le_one (by positivity)]; linarith
   have hmc : (m : ℝ) / (m + 1) = 1 - c := by rw [hc]; field_simp; ring
   refine ⟨(c ^ (4⁻¹ : ℝ))⁻¹ ^ 3 * (4 * K) + K, by positivity, fun j s t => ?_⟩
@@ -166,11 +146,9 @@ private theorem entry_root_dist {B : ℝ} (hB : 1 / 2 ≤ B) {w r : ℝ → ℝ}
   have hW1 (d : ℝ) : w d ^ (4⁻¹ : ℝ) ≤ 1 := Real.rpow_le_one (hw0 d) (hw1 d) (by norm_num)
   have hR0 (d : ℝ) : 0 ≤ r d ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (hr0 d) _
   have hR1 (d : ℝ) : r d ^ (4⁻¹ : ℝ) ≤ 1 := Real.rpow_le_one (hr0 d) (hr1 d) (by norm_num)
-  have hpow {x : ℝ} (hx : 0 ≤ x) : (x ^ (4⁻¹ : ℝ)) ^ 4 = x := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hx]; norm_num
   have hE0 (d : ℝ) : 0 ≤ e d ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (by linarith [he d]) _
   have hEB (d : ℝ) : e d ^ (4⁻¹ : ℝ) ≤ 1 + B := by
-    have h := hpow (show 0 ≤ e d by linarith [he d])
+    have h := root_pow (show 0 ≤ e d by linarith [he d])
     by_contra hlt
     have h1 : 1 ≤ e d ^ (4⁻¹ : ℝ) := by linarith
     have := le_self_pow₀ h1 (n := 4) (by norm_num)
@@ -191,7 +169,7 @@ private theorem entry_root_dist {B : ℝ} (hB : 1 / 2 ≤ B) {w r : ℝ → ℝ}
     have h0 : 0 < (1 / 2 : ℝ) ^ (4⁻¹ : ℝ) := Real.rpow_pos_of_pos (by norm_num) _
     have h1 : (1 / 2 : ℝ) ^ (4⁻¹ : ℝ) ≤ 1 :=
       Real.rpow_le_one (by norm_num) (by norm_num) (by norm_num)
-    have h4 := hpow (show (0 : ℝ) ≤ 1 / 2 by norm_num)
+    have h4 := root_pow (show (0 : ℝ) ≤ 1 / 2 by norm_num)
     have h3 : (1 / 2 : ℝ) ≤ ((1 / 2 : ℝ) ^ (4⁻¹ : ℝ)) ^ 3 :=
       h4.symm.le.trans (pow_le_pow_of_le_one h0.le h1 (by norm_num))
     rw [inv_pow, inv_le_comm₀ (by positivity) (by norm_num)]
@@ -232,8 +210,6 @@ theorem boundedRoutedBinCutoff_rowEntry {χ route : ℝ → ℝ} {b : ℕ → �
   have hq0 : 0 < q := by linarith
   have hanti : Antitone b := antitone_nat_of_succ_le fun i => by
     rw [hbq i]; nlinarith [hb (i + 1)]
-  have hpow {x : ℝ} (hx : 0 ≤ x) : (x ^ (4⁻¹ : ℝ)) ^ 4 = x := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hx]; norm_num
   have hzero (d : ℝ) (hd : d ≤ 1 / 2) : boundedRoutedBinCutoff χ b cap i route d = 0 :=
     boundedRoutedBinCutoff_eq_zero (by linarith) hχ0 hb hanti hd i route
   -- the weight of the bin in atom units and the clipped entry
@@ -312,7 +288,7 @@ theorem boundedRoutedBinCutoff_rowEntry {χ route : ℝ → ℝ} {b : ℕ → �
     by_contra hlt
     have h₁ : 1 ≤ boundedRoutedBinCutoff χ b cap i route d ^ (4⁻¹ : ℝ) := by linarith
     have := le_self_pow₀ h₁ (n := 4) (by norm_num)
-    rw [hpow (hnonneg d)] at this
+    rw [root_pow (hnonneg d)] at this
     linarith
   · rw [hH, hH]
     refine (entry_root_dist (B := B) (by linarith) hw0 hw1 (fun _ => hr0 _) (fun _ => hr1 _) hlow
@@ -322,9 +298,9 @@ theorem boundedRoutedBinCutoff_rowEntry {χ route : ℝ → ℝ} {b : ℕ → �
     positivity
 
 /-- **The bins of a copy of a hierarchy matrix are entry functions with one constant.** The copy
-share at rate `f` is evaluated on bins of scale at most `Λ` times the rate. The constant depends
-on the two switches, the number of copies, the cap, the ratio of the scales and `Λ`, but on
-neither the bin, the copy, the scales nor the rate. -/
+share at rate `f` is evaluated on bins of scale at most `Λ` times the rate, and the scales
+decrease by the fixed factor `q`. The constant depends on the two switches, the number of copies,
+the cap, `q` and `Λ`, but on neither the bin, the copy, the scales nor the rate. -/
 theorem exists_copyBin_rowEntry {χ χc : ℝ → ℝ} {cap q K Λ : ℝ} (m : ℕ)
     (hcap : 1 / 2 ≤ cap) (hq : 2 ≤ q) (hK : 0 ≤ K) (hΛ : 0 ≤ Λ)
     (h0 : ∀ t, 0 ≤ χ t) (h1 : ∀ t, χ t ≤ 1) (hχ0 : ∀ t, t ≤ 1 / 2 → χ t = 0)

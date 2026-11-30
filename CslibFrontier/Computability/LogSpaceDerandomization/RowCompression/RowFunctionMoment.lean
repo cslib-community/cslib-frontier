@@ -75,7 +75,7 @@ theorem sum_rootError_four {ι : Type*} (S : Finset ι) {K : ℕ} (hK : 0 < K) (
     have := h.card_support_lt S b hK
     omega)
   calc
-    _ = ∑ y ∈ Z, |stateRootError (H) S K a b y| ^ 4 :=
+    _ = ∑ y ∈ Z, |stateRootError H S K a b y| ^ 4 :=
       (sum_subset hZ fun y hy hyt => by
         have ha : H (a.row y 0) (a.row y 1)
             (firstRank S K a.defaultValue a.row) = 0 :=
@@ -88,13 +88,6 @@ theorem sum_rootError_four {ι : Type*} (S : Finset ι) {K : ℕ} (hK : 0 < K) (
     _ ≤ ∑ _y ∈ Z, E ^ 4 := sum_le_sum fun y hy => pow_le_pow_left₀ (abs_nonneg _) (hE y (hZ hy)) 4
     _ = (Z.card : ℝ) * E ^ 4 := by simp only [sum_const, nsmul_eq_mul]
     _ ≤ _ := mul_le_mul_of_nonneg_right (by exact_mod_cast hc) (by positivity)
-
-/-- The root error is at most the bound of the root. -/
-theorem abs_stateRootError_le {ι : Type*} (S : Finset ι) (K : ℕ) (a b : State ι) (y : ι) :
-    |stateRootError H S K a b y| ≤ R₀ := by
-  have ha := h.root_range (a.row y 0) (a.row y 1) (firstRank S K a.defaultValue a.row)
-  have hb := h.root_range (b.row y 0) (b.row y 1) (firstRank S K b.defaultValue b.row)
-  exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
 
 variable {Ω V : Type*} [Fintype Ω] [Fintype V]
 
@@ -118,7 +111,7 @@ theorem rowNormPow_falseFirstOverflowBefore_le {η N u : ℝ}
       (dyadicFloor η m) (Δ σ x) (a σ x) j ∧
         ¬ heavyCountEvent Y univ (fun y => truth σ x y 0) (dyadicFloor η m j) (n j) σ
     rowNormPow 4 N u X Y (fun σ x y =>
-      if ∃ j < m, F j σ x then stateRootError (H) (S σ) K (b σ x) ⟨0, truth σ x⟩ y
+      if ∃ j < m, F j σ x then stateRootError H (S σ) K (b σ x) ⟨0, truth σ x⟩ y
         else 0) ≤
       ∑ j ∈ range m, (64 * (K : ℝ) * R₀ ^ 4 / ((n j : ℝ) * dyadicFloor η m j ^ 4))
         * rowNormPow 4 N u X Y (fun σ x y => clippedError (truth σ x y 0) (truth σ x y 1)
@@ -178,7 +171,7 @@ theorem exists_compression_rowNormPow_le {K : ℕ} (hK : 0 < K) {scale : ℝ} (h
             heavyCountEvent Y univ (fun y => truth σ x y 0) (dyadicFloor η m j) (n j) σ then
               ∑ i ∈ Ico j m, (28 : ℝ) ^ (m - i) * ε i σ x else 0
         rowNormPow 4 N u X Y (fun σ x y =>
-          stateRootError (H) (S σ) K (actual σ x) ⟨0, truth σ x⟩ y) ≤
+          stateRootError H (S σ) K (actual σ x) ⟨0, truth σ x⟩ y) ≤
           128 * (K : ℝ) * (A ^ 4 * vertexNormPow 4 N u X Pre +
             C ^ 4 * vertexNormPow 4 N u X No + C ^ 4 * vertexNormPow 4 N u X Tail) +
           ∑ j ∈ range m, (64 * (K : ℝ) * R₀ ^ 4 / ((n j : ℝ) * dyadicFloor η m j ^
@@ -237,7 +230,7 @@ theorem exists_moment_le {K : ℕ} (hK : 0 < K) {scale : ℝ} (hs : 0 < scale) (
         if IsFirstOverflow (S σ) n (fun _ => K) (dyadicFloor η m) (Δ σ x) ⟨0, raw σ x⟩ j ∧
           heavyCountEvent Y univ (fun y => truth σ x y 0) (dyadicFloor η m j) (n j) σ then
           ∑ i ∈ Ico j m, (28 : ℝ) ^ (m - i) * err i σ x else 0) ≤ (B * ε) ^ 4) →
-      rowNormPow 4 N u X Y (fun σ x y => stateRootError (H) (S σ) K
+      rowNormPow 4 N u X Y (fun σ x y => stateRootError H (S σ) K
         (iterate (S σ) n (fun _ => K) (dyadicFloor η m) (Δ σ x) ⟨0, raw σ x⟩ m)
         ⟨0, truth σ x⟩ y) ≤
       (128 * (K : ℝ) * (A ^ 4 * (η / 511) ^ 4 + C ^ 4 * 2 ^ 4 + C ^ 4 * B ^ 4) + 64 * (K :

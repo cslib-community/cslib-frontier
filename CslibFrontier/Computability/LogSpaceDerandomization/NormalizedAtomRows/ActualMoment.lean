@@ -71,8 +71,9 @@ lemma genuine_recipe_identity
           (genuineMean HP s t Ls Lt D sourceSuffix suffix k G) ζ σ x)) else 0 := by
   unfold genuineNormalizedRecipe
   split_ifs with hy
-  · simp only [NormalizedRow.output, twoSignalTarget, Fin.isValue, ↓reduceIte, one_ne_zero, hy,
-      mul_div_cancel_left₀ _ hζ.ne', firstRank, max_eq_right kthLargest_nonneg, rowGate]
+  · simp only [NormalizedRow.output, NormalizedRow.entryOutput, twoSignalTarget, Fin.isValue,
+      ↓reduceIte, one_ne_zero, hy, mul_div_cancel_left₀ _ hζ.ne', firstRank,
+      max_eq_right kthLargest_nonneg, rowGate]
   · rfl
 
 open Classical in
@@ -220,7 +221,7 @@ theorem rowFunction_fourth_moment {e g η₀ T R₀ L ζ scale τ M : ℝ} {K : 
   have ht : vertexNormPow 4 N u X
       (actualClippedTail t Lt D suffix k m η G q ζ
         n (fun _ => K) Δ raw) ≤ (B₀ * (4 * ε)) ^ 4 := by
-    have hBeq : ((2 + 256 * (M) / η) * (ε + ε)) / 63 + (ε + ε) * (7 / 9) = B₀ * ε := by
+    have hBeq : ((2 + 256 * M / η) * (ε + ε)) / 63 + (ε + ε) * (7 / 9) = B₀ * ε := by
       dsimp only [B₀]; ring
     exact htail.trans
       (hBeq ▸ pow_le_pow_left₀ (mul_nonneg hB₀ hε) (by nlinarith [mul_nonneg hB₀ hε]) 4)

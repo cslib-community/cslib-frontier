@@ -148,21 +148,17 @@ theorem actualTwoSignal_mean_le_common
   refine le_trans ?_ (le_finiteEnvelope_mul (range m) (fun i => (2 : ℝ) ^ dyadicSlack m i)
     (twoSignalMeanEnvelope R D ss st ks k ku Lh Lρ ζ input A G ν)
     (mem_range.mpr hi) (by positivity) x y)
+  let M (ν : Fin 2) := actualClippedMean R.source R.terminal (side P ks) (side P k) (side P ku)
+    D ss st k G (genuineMean HP R.source R.terminal (side P ks) (side P ku) D ss st k G) ζ
+    (firstSignalIncrement A k (secondSignalIncrement W ζ)) (fun _ _ _ _ => 0) ν i x y
   fin_cases ν
-  · change |actualClippedMean R.source R.terminal (side P ks) (side P k) (side P ku)
-      D ss st k G
-      (genuineMean HP R.source R.terminal (side P ks) (side P ku) D ss st k G) ζ
-      (firstSignalIncrement A k (secondSignalIncrement W ζ))
-      (fun _ _ _ _ => 0) 0 i x y| ≤ |firstMeanEnvelope R D ss st ks k (input (i + 1)) G x y|
+  · change |M 0| ≤ |firstMeanEnvelope R D ss st ks k (input (i + 1)) G x y|
+    dsimp only [M]
     rw [actualClippedMean_first_eq]
     exact le_rfl
-  · change |actualClippedMean R.source R.terminal (side P ks) (side P k) (side P ku)
-      D ss st k G
-      (genuineMean HP R.source R.terminal (side P ks) (side P ku) D ss st k G) ζ
-      (firstSignalIncrement A k (secondSignalIncrement W ζ))
-      (fun _ _ _ _ => 0) 1 i x y| ≤ |secondMeanEnvelope R D ss st ks k ku Lh Lρ ζ (A (i + 1)) G x y|
+  · change |M 1| ≤ |secondMeanEnvelope R D ss st ks k ku Lh Lρ ζ (A (i + 1)) G x y|
     rw [abs_of_nonneg (by
-      simp only [actualClippedMean, Fin.isValue, one_ne_zero, ↓reduceIte]; positivity)]
+      simp only [M, actualClippedMean, Fin.isValue, one_ne_zero, ↓reduceIte]; positivity)]
     exact (actualSelectedSecondSignal_mean_le_envelope HP hK D R ks k ku husage ss st A
       (fun _ => graph R.source R.terminal R.source_terminal (side P ks) (side P ku)
         (side_le P ks) (side_le P ku) (fun x => CopyPadding.identifier D ss x)

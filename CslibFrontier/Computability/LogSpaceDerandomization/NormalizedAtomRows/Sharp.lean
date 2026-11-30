@@ -56,7 +56,8 @@ theorem exists_entryOutput_rowFunction : ∃ Lρ : ℝ, 0 ≤ Lρ ∧
     gate_flat := fun hq hq' => by simp only [entryOutput, HP.ρ_one _ hq, HP.ρ_one _ hq']
     saturates := fun hx hx' => by simp only [entryOutput, hφ.saturates _ _ hx hx']
     root_dist := entryOutput_root_dist HP hφ hζ hr
-    root_range := entryOutput_root_range HP hφ _ }
+    nonneg := entryOutput_nonneg HP hφ _
+    root_le := fun x v q => (entryOutput_root_range HP hφ _ x v q).2 }
 
 /-- **The normalized output is a row function**, with the thresholds of the hierarchy. -/
 theorem exists_rowFunction {ζ : ℝ} (hζ : 0 < ζ) : ∃ L : ℝ,
@@ -69,7 +70,9 @@ theorem exists_rowFunction {ζ : ℝ} (hζ : 0 < ζ) : ∃ L : ℝ,
     le_max_right ((HP.k : ℝ) + 1) HP.θ₂]
 
 /-- **The bins of the copies give row functions with one set of constants**, which depend on
-neither the bin, the copy, the scales nor the rate. -/
+neither the bin, the copy, the scales nor the rate, on geometric scales `b i = q * b (i + 1)` and
+for bins of scale at most `Λ` times the rate `f` of the copies. The constant depends on `q` and
+`Λ`; schedules with repeated scales are not covered. -/
 theorem exists_copyBin_rowFunction {χ : ℝ → ℝ} {cap q K Λ ζ : ℝ} (hζ : 0 < ζ)
     (hcap : 1 / 2 ≤ cap) (hq : 2 ≤ q) (hK : 0 ≤ K) (hΛ : 0 ≤ Λ)
     (h0 : ∀ t, 0 ≤ χ t) (h1 : ∀ t, χ t ≤ 1) (hχ0 : ∀ t, t ≤ 1 / 2 → χ t = 0)

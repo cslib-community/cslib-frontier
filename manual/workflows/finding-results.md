@@ -123,9 +123,10 @@ recursive/native RL remains open.
 For sharp no-overflow and first-overflow comparisons, import
 [NormalizedAtomRows/Sharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Sharp.lean).
 `fixed_shape` supplies positive shape and denominator scales. Choose those first, then
-use `sharp_noOverflow` or `sharp_firstOverflow`: final/tail coefficients precede the later
+apply `sharp_noOverflow` or `sharp_firstOverflow` of `Cslib.RowCompression.RowFunction` to
+`exists_rowFunction`: final/tail coefficients precede the later
 positive dyadic floor, while the weighted preloss coefficient may depend on it.
-`sharp_compression` keeps the complementary false-first-overflow exclusion explicit.
+`RowFunction.sharp_compression` keeps the complementary false-first-overflow exclusion explicit.
 [RequestSharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/RequestSharp.lean)
 applies both comparisons to the existing single-environment request; its first-overflow
 client derives the preparation mean range from bounded preparation values, even on empty
@@ -194,8 +195,8 @@ The explicit allocation depends on the positive prefix horizon; recursive reserv
 copy routing and parameter/workspace growth remain open. See the module documentation and
 [ReserveOutput tests](../../CslibFrontierTests/ReserveOutput.lean) for the exact reserve and
 amplification.
-For a row function other than the normalized atom (the bins of the copies, scores,
-preparations), use `rowFunction_fourth_moment` of
+For a row function other than the normalized atom, such as the bins of the copies (instances for
+scores and preparations are still missing), use `rowFunction_fourth_moment` of
 [ActualMoment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/ActualMoment.lean):
 it takes any `RowCompression.RowFunction` and any denominator in `[0, 1]` that vanishes at light
 entries, its conclusion is on the full rank mask, and its constant does not depend on the row

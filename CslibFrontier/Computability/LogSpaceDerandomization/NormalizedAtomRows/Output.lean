@@ -89,9 +89,14 @@ private lemma denominatorRoot_dist (v w : ℝ) :
   rw [hid, abs_sub_comm, div_le_iff₀ hc0]
   nlinarith [clip_dist v w, abs_nonneg (v - w), show 1 / 4 ≤ clip v * clip w by nlinarith]
 
+/-- The decoder for a general entry function: the entry, the core rank gate and the clipped
+second signal. -/
+@[expose] noncomputable def entryOutput (φ : ℝ → ℝ) (scale x v q : ℝ) : ℝ :=
+  φ x * HP.ρ q / clip (v / scale)
+
 /-- Actual uncentered decoder: bounded atom cutoff, core rank gate and clipped second signal. -/
 @[expose] noncomputable def output (scale x v q : ℝ) : ℝ :=
-  HP.toHierarchyParams.atomCutoff x * HP.ρ q / clip (v / scale)
+  entryOutput HP HP.toHierarchyParams.atomCutoff scale x v q
 
 /-- The actual scalar normalized output is nonnegative on arbitrary real signals. -/
 lemma output_nonneg (ζ d v r : ℝ) : 0 ≤ output HP ζ d v r :=
@@ -100,7 +105,7 @@ lemma output_nonneg (ζ d v r : ℝ) : 0 ≤ output HP ζ d v r :=
 /-- Scalar range is uniform in both signals and the raw padded rank. -/
 lemma output_le (ζ d v r : ℝ) :
     output HP ζ d v r ≤ 2 * HP.Q HP.toHierarchyParams.atomCap := by
-  rw [output, div_le_iff₀ (by linarith [clip_bounds (v / ζ)])]
+  rw [output, entryOutput, div_le_iff₀ (by linarith [clip_bounds (v / ζ)])]
   nlinarith [clip_bounds (v / ζ), HP.Q_nonneg HP.toHierarchyParams.atomCap,
     mul_le_mul (HP.toHierarchyParams.atomCutoff_le d) (HP.ρ_le_one r)
       (HP.ρ_nonneg r) (HP.Q_nonneg HP.toHierarchyParams.atomCap)]
@@ -109,14 +114,15 @@ lemma output_le (ζ d v r : ℝ) :
 lemma entry_zero {scale x v q : ℝ} (hx : x ≤ HP.θ) : output HP scale x v q = 0 := by
   have hQ : HP.Q x = 0 := le_antisymm
     (by simpa only [max_eq_right (sub_nonpos.mpr hx)] using HP.Q_le x) (HP.Q_nonneg x)
-  simp only [output, HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero hQ, zero_mul, zero_div]
+  simp only [output, entryOutput, HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero hQ, zero_mul,
+    zero_div]
 /-- The actual closed rank gate annihilates the output. -/
 lemma gate_zero {scale x v q : ℝ} (hq : HP.η₂ ≤ q) : output HP scale x v q = 0 := by
-  simp only [output, HP.ρ_zero _ hq, mul_zero, zero_div]
+  simp only [output, entryOutput, HP.ρ_zero _ hq, mul_zero, zero_div]
 /-- Ranks in the full-gate region give the same scalar output. -/
 lemma gate_flat {scale x v q q' : ℝ} (hq : q ≤ HP.η) (hq' : q' ≤ HP.η) :
     output HP scale x v q = output HP scale x v q' := by
-  simp only [output, HP.ρ_one _ hq, HP.ρ_one _ hq']
+  simp only [output, entryOutput, HP.ρ_one _ hq, HP.ρ_one _ hq']
 
 private lemma cutoff_root_dist : ∃ L : ℝ, 0 ≤ L ∧ ∀ x x',
     |HP.toHierarchyParams.atomCutoff x ^ (4⁻¹ : ℝ) -
@@ -129,11 +135,6 @@ private lemma cutoff_root_dist : ∃ L : ℝ, 0 ≤ L ∧ ∀ x x',
   refine h.trans (mul_le_mul_of_nonneg_left ?_ L.coe_nonneg)
   refine (abs_min_sub_min_le_max _ _ _ _).trans (max_le (by simp) ?_)
   exact (abs_max_sub_max_le_max _ _ _ _).trans (by simp)
-
-/-- The decoder for a general entry function: the entry, the core rank gate and the clipped
-second signal. -/
-@[expose] noncomputable def entryOutput (φ : ℝ → ℝ) (scale x v q : ℝ) : ℝ :=
-  φ x * HP.ρ q / clip (v / scale)
 
 section EntryOutput
 
@@ -202,6 +203,10 @@ lemma entryOutput_root_dist {scale : ℝ} (hs : 0 < scale) {Lr : NNReal}
   refine ((abs_add_le _ _).trans (add_le_add (abs_add_le _ _) le_rfl)).trans ?_
   linarith [h1, h2, h3, hnn]
 
+/-- The decoder is nonnegative. -/
+lemma entryOutput_nonneg (scale x v q : ℝ) : 0 ≤ entryOutput HP φ scale x v q :=
+  div_nonneg (mul_nonneg (hφ.nonneg _) (HP.ρ_nonneg _)) (by linarith [clip_bounds (v / scale)])
+
 /-- The fourth root has a uniform range. -/
 lemma entryOutput_root_range (scale x v q : ℝ) :
     0 ≤ entryOutput HP φ scale x v q ^ (4⁻¹ : ℝ) ∧
@@ -267,23 +272,6 @@ lemma rank_gt_one : 1 < HP.K := by
   have hh : 0 ≤ 32 * (HP.k : ℝ) / HP.η := by positivity
   exact_mod_cast (by linarith [HP.gate] : (1 : ℝ) < HP.K)
 
-/-- All actual normalized compressed states have fewer than K nonzero retained endpoints,
-including arbitrary defaults and arbitrary second signals. -/
-lemma support {ι : Type*} (s : Finset ι) (a : State ι) (scale : ℝ) :
-    #{y ∈ s | output HP scale (a.row y 0) (a.row y 1)
-      (firstRank s HP.K a.defaultValue a.row) ≠ 0} < HP.K := by
-  classical
-  by_contra h
-  have hq : HP.θ < kthLargest HP.K s (fun y => a.row y 0) :=
-    (lt_kthLargest_iff (rank_pos HP) HP.θ_pos.le).mpr <| (not_lt.mp h).trans <|
-      card_le_card fun y hy => mem_filter.mpr
-        ⟨(mem_filter.mp hy).1, not_le.mp fun hx => (mem_filter.mp hy).2 (entry_zero HP hx)⟩
-  obtain ⟨y,hy⟩ := card_pos.mp ((rank_pos HP).trans_le (not_lt.mp h))
-  exact (mem_filter.mp hy).2 (gate_zero HP (by
-    linarith [threshold_margin HP, HP.η_pos, HP.η_lt_η₂,
-      kthLargest_le_firstRank (s := s) (K := HP.K) (z := a.defaultValue) (w := a.row)]))
-
-
 /-- Only the denominator signal is masked; the raw first signal and its rank are intact. -/
 lemma recipe_identity {V Γ Ω : Type*} [Fintype V] [Fintype Γ] [Fintype Ω]
     (X : Γ → V → Prop) (Y Yt : Ω → V → Prop)
@@ -296,8 +284,8 @@ lemma recipe_identity {V Γ Ω : Type*} [Fintype V] [Fintype Γ] [Fintype Ω]
         (firstRank {z | Y σ.2 z} HP.K 0 (fun z ν => if ν=0 then raw x z/b else 0)) else 0 := by
   by_cases hy : Yt σ.2 y <;>
     simp only [DenseRowRecipe.normalized, CorrectionRowRecipe.secondChannel, hy, ↓reduceIte,
-      output, clip, mul_div_cancel_left₀ _ hζ.ne', firstRank, max_eq_right kthLargest_nonneg,
-      rowGate]
+      output, entryOutput, clip, mul_div_cancel_left₀ _ hζ.ne', firstRank,
+      max_eq_right kthLargest_nonneg, rowGate]
 
 
 /-- Core scalar reduction, valid also where the preparatory mean is zero. -/
