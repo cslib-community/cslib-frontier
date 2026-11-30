@@ -64,7 +64,7 @@ variable {d : Type*} [Fintype d] [DecidableEq d]
 
 omit [Fintype d] [DecidableEq d] in
 /-- Adding a nonnegative observation weight preserves positive definiteness. -/
-theorem rankOneGram_posDef [Finite d] {G : Matrix d d ℝ} (hG : G.PosDef)
+theorem rankOneGram_posDef {G : Matrix d d ℝ} (hG : G.PosDef)
     (x : d → ℝ) {a : ℝ} (ha : 0 ≤ a) : (rankOneGram G x a).PosDef := by
   have hx : (vecMulVec x x).PosSemidef := by
     simpa using posSemidef_vecMulVec_self_star x
@@ -160,7 +160,7 @@ variable {ι : Type*}
 
 omit [Fintype d] [DecidableEq d] in
 /-- A positive definite backbone keeps every nonnegatively weighted design nonsingular. -/
-theorem weightedGram_posDef [Finite d] {G : Matrix d d ℝ} (hG : G.PosDef)
+theorem weightedGram_posDef {G : Matrix d d ℝ} (hG : G.PosDef)
     (s : Finset ι) (x : ι → d → ℝ) (w : ι → ℝ)
     (hw : ∀ i ∈ s, 0 ≤ w i) : (weightedGram G s x w).PosDef := by
   classical

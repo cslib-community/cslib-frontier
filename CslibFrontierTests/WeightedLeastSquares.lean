@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Statistics.LeastSquares.Monotone
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedLeastSquares
 
 /-! Actual one-dimensional estimates and rounding with a nonsingular fixed observation. -/
 

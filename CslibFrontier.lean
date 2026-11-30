@@ -1778,6 +1778,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibi
 public import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
 public import CslibFrontier.Algorithms.Lean.Query.Select.Correctness
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearityDiagonal
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedLeastSquares
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime
 public import CslibFrontier.Computability.PolyTime.CNF.GreedyParitySearch
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
@@ -7754,7 +7755,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Probability.MinEntropy.LeftoverHash
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.LowDegree.Series
-public import CslibFrontier.Statistics.LeastSquares.Monotone
 public import CslibFrontier.Computability.Complexity.Classes.UP.Machine
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.PolyTime
 public import CslibFrontier.Probability.PlantedClique.Model
