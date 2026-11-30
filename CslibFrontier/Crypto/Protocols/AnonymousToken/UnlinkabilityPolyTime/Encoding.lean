@@ -885,27 +885,26 @@ proof oracle (`sys.prove`, when `validStatement` holds) and the simulated proof 
 (`sys.simulate`, when `validStatement` holds) across polynomially many adaptive issuance/spend
 proof queries, using the total query decoder `proofQueryDecoder` on oracle query words.
 
-The `[VOLEACT2026]` draft names the zero-knowledge property of the VOLEitH proof system as what an
-unlinkability proof would need and leaves the reduction open (`#proof-status`), without stating a
-zero-knowledge definition or multi-instance assumption. The adaptive, multi-instance, common-`ck`
-form here is novel to this library and specializes the distinguisher class to uniform strict
-oracle-PPT Turing machines `IsOraclePPT encBool` over total decoded `ProofQuery` words, checking
-validity against `Com`, `tag`, `S`, and `bound` inside `proofWordOracle` rather than restricting
-distinguishers syntactically to valid queries.
+The `[VOLEACT2026]` draft's `#proof-status` section identifies proof-system zero knowledge and
+commitment hiding as inputs to a future unlinkability proof and leaves the reduction open, without
+stating a zero-knowledge definition or multi-instance assumption and without giving a random-oracle
+programming argument. The adaptive, multi-instance, common-`ck` form here is novel to this library
+and specializes the distinguisher class to uniform strict oracle-PPT Turing machines
+`IsOraclePPT encBool` over total decoded `ProofQuery` words, checking validity against
+`Com`, `tag`, `S`, and `bound` inside `proofWordOracle` rather than restricting distinguishers
+syntactically to valid queries.
 
 *Relation to standard assumptions.* Neither follows from nor implies auxiliary-input zero knowledge
 (`[Goldreich1998Fragments]` Definition 4.3.8, pp. 151–152).
 
-*Why it is plausible.* A constant-output prover/simulator pair satisfies `WordMultiProofZK`
-unconditionally (witnessed in the AnonymousToken unlinkability test module),
-showing the headline is non-vacuous and establishes the unlinkability reduction conditional on
-this interface (whereas a witness-leaking prover fails with advantage `1`). Inherited from
-`ProverSystem.simulate`, `WordProverSystem.simulate` receives only the honest `Com.keyGen n`
-output `ck` with no trapdoor, no setup generation, and no programmable random oracle. For a
-hiding-and-binding commitment, a trapdoor-free, non-programmable simulator cannot simultaneously
-satisfy `WordMultiProofZK` and soundness (in `[VOLEACT2026]`, VOLEitH achieves zero knowledge by
-programming a random oracle, which this oracle-free prover interface cannot express); realistic
-sound instantiations require extending the interface with a programmable oracle or trapdoor setup.
+*Why it is plausible and interface limitation.* As an interface assumption, `WordMultiProofZK` is
+non-vacuous and rules out trivial leaks: a constant-output prover/simulator pair satisfies it
+unconditionally while a witness-leaking prover fails with advantage `1` (witnessed in the
+AnonymousToken unlinkability test module), establishing the conditional unlinkability reduction.
+Inherited from `ProverSystem.simulate`, `WordProverSystem.simulate` receives only the honest
+`Com.keyGen n` output `ck` and has no trapdoor, setup generation, or programmable-oracle
+interface; concrete proof systems whose simulator relies on trapdoor setup or programmable-oracle
+access require extending this oracle-free interface.
 -/
 def WordMultiProofZK (Com : WordOpeningCommitment)
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)

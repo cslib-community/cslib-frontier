@@ -35,13 +35,13 @@ word calculus:
   (`advantage_hidingGame_unlinkHidingReductionWord_eq`).
 * `Cslib.Crypto.AnonymousToken.Unlinkability.WordMultiProofZK`: novel uniform strict oracle-PPT
   word-level multi-instance zero-knowledge assumption (neither following from nor implying
-  `[Goldreich1998Fragments]` Definition 4.3.8, pp. 151–152; non-vacuous as witnessed by
-  constant-output prover systems, while `WordProverSystem.simulate` receives only honest `ck` with
-  no trapdoor or programmable random oracle, so realistic sound instantiations need an extended
-  programmable-oracle or trapdoor interface); combining it with standard
-  `CommitmentScheme.ComputationalHiding` (`[BonehShoup2023]` Section 8.12, p. 344, Definition 8.8)
-  via `unlinkabilityExperiment_advantage_le` yields asymptotic adaptive unlinkability
-  (`negligible_unlinkabilityWordGame_of_wordMultiProofZK`).
+  `[Goldreich1998Fragments]` Definition 4.3.8, pp. 151–152; non-vacuous as an interface
+  assumption, while `WordProverSystem.simulate` receives only honest `ck` and has no trapdoor or
+  programmable-oracle interface, so concrete proof systems whose simulator relies on trapdoor
+  setup or programmable-oracle access require extending this oracle-free interface); combining it
+  with standard `CommitmentScheme.ComputationalHiding` (`[BonehShoup2023]` Section 8.12, p. 344,
+  Definition 8.8) via `unlinkabilityExperiment_advantage_le` yields asymptotic adaptive
+  unlinkability (`negligible_unlinkabilityWordGame_of_wordMultiProofZK`).
 
 Non-black-box `G8 → G8.5` CRT witness-reuse decoupling in
 `Cslib.Crypto.AnonymousToken.CRTDecoupling` remains outside uniform strict-PPT scope because
