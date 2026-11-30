@@ -141,7 +141,7 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
       htoken ← `(ComputableInO.comp_linear
         (ComputableInO.inr $(payloadEncs[j]!) $(rests[j + 1]!)) $htoken)
     htoken ← `(ComputableInO.comp_linear
-      (ComputableInDegree.of_frame (f := fun token => frame ($(ref "TokenEncoding") token))
+      (ComputableInDegree.of_delimit (f := fun token => delimit ($(ref "TokenEncoding") token))
         (encIn := $(ref "TokenEncoding")) (encMid := encBits) (fun _ => rfl)).inO_one $htoken)
     let mut htail : Term ← `(ComputableInO.const ([] : List Bool) (encMid := encBits))
     for j in childIndices.reverse do
