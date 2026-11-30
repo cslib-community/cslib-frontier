@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.Congestion.InhomogeneousPigou
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -21,8 +20,8 @@ Checked witnesses and boundary cases for
 * **No constant functions required**: for the constant-free inhomogeneous class
   `C = {x ↦ x + 1, x ↦ x ^ 2}`, `IsInhomogeneous C` holds via `x ↦ x + 1`, `pigouBound C` exceeds
   `3 / 2` (since `pigouRatio (· ^ 2) 1 (1 / 2) = 8 / 5`), and
-  `exists_lt_cost_of_lt_pigouBound_of_inhomogeneous` produces a single-commodity network using only
-  latencies from `C` with price of anarchy strictly greater than `3 / 2`.
+  `exists_lt_cost_of_lt_pigouBound_of_inhomogeneous` produces a single-commodity `unionOfPaths`
+  network using only latencies from `C` with price of anarchy strictly greater than `3 / 2`.
 * **Necessity of inhomogeneity**: the homogeneous singleton class `{fun x => x}` fails
   `IsInhomogeneous`, has `pigouBound = 4 / 3`, yet every nonatomic congestion game whose latencies
   all equal `id` has price of anarchy at most `1 < 4 / 3`.
@@ -54,13 +53,15 @@ theorem isInhomogeneous_shiftedLinearAndQuadratic :
     IsInhomogeneous shiftedLinearAndQuadratic :=
   ⟨fun x => x + 1, Or.inl rfl, by norm_num⟩
 
-/-- Even with no constant functions in `shiftedLinearAndQuadratic`, some `inhomogeneousPigouNetwork`
+/-- Even with no constant functions in `shiftedLinearAndQuadratic`, some `unionOfPaths` network
 with all latencies in `shiftedLinearAndQuadratic` has price of anarchy strictly above `3 / 2`. -/
 example :
-    ∃ (q n p : ℕ) (G : NonatomicCongestionGame Unit (Fin (n + 1)) (Fin q ⊕ Fin n × Fin p))
-      (f g : Fin (n + 1) → ℝ),
-      (∀ e, G.latency e ∈ shiftedLinearAndQuadratic) ∧ G.IsWardrop f ∧ G.IsFeasible g ∧
-        0 < G.cost g ∧ 3 / 2 * G.cost g < G.cost f := by
+    ∃ (q n p : ℕ) (c c₀ : ℝ → ℝ) (r : ℝ) (f g : Fin (n + 1) → ℝ),
+      c ∈ shiftedLinearAndQuadratic ∧ c₀ ∈ shiftedLinearAndQuadratic ∧
+      (unionOfPaths q n p c c₀ r).IsWardrop f ∧
+      (unionOfPaths q n p c c₀ r).IsFeasible g ∧
+      0 < (unionOfPaths q n p c c₀ r).cost g ∧
+      3 / 2 * (unionOfPaths q n p c c₀ r).cost g < (unionOfPaths q n p c c₀ r).cost f := by
   refine exists_lt_cost_of_lt_pigouBound_of_inhomogeneous
     (C := shiftedLinearAndQuadratic) ?_ ?_ ?_ isInhomogeneous_shiftedLinearAndQuadratic ?_
   · rintro c (rfl | rfl) x hx
