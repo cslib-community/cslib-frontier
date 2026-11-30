@@ -11,7 +11,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.KoiranSequence
 /-! # Koiran's zero-avoiding sequence and logarithmic-size arithmetic circuit -/
 
 register_result "koiran-zero-avoiding-sequence" where
-  title := "Koiran's doubly-exponential zero-avoiding integer sequence and O(k log D + log L) \
+  title := "Koiran's zero-avoiding integer sequence and O(1 + k log(D + 2) + log(L + 2)) \
     arithmetic circuit"
   topic := "algebraic complexity"
   sources := [
@@ -31,7 +31,9 @@ register_result "koiran-zero-avoiding-sequence" where
     koiranSeqCircuit k L D : Circuit (arithSignature Unit) 0 k has 1 as its sole constant symbol, \
     evaluates to koiranSeq L D over every semiring R (eval_koiranSeqCircuit), and has gate count \
     at most 2 + 2 * Nat.log 2 L + 2 * Nat.log 2 (D + 1) + (k - 1) * (2 * Nat.log 2 D + 4) \
-    (size_koiranSeqCircuit_le, counting addition, multiplication and constant gates). The \
+    (size_koiranSeqCircuit_le, counting addition, multiplication and constant gates; uniformly \
+    O(1 + k log(D + 2) + log(L + 2)), and O(k log D + log L) for D, L ≥ 2; growth is doubly \
+    exponential for D ≥ 2 while D = 0 stabilizes). The \
     companion lemma koiranSeq_mem_of_dense_of_sign_determined is only the quantifier-free step in \
     the proof of Proposition 4.4 of the same section; prenex quantifier elimination and uniform \
     Turing-machine circuit generation are not formalized here."

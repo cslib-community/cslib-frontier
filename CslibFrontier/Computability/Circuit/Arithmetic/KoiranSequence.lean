@@ -19,6 +19,7 @@ public import Mathlib.Topology.Instances.Real.Lemmas
 import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Arithmetic.Power
 import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBound
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -32,7 +33,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Koiran's Zero-Avoiding Integer Sequence and Arithmetic Circuits
 
-This module formalizes Koiran's doubly-exponential integer sequence avoiding the zero set of
+This module formalizes Koiran's zero-avoiding integer sequence (doubly exponential for `D ≥ 2`;
+stabilizing at `D = 0`) avoiding the zero set of
 every nonzero integer polynomial in `k` variables of total degree at most `D` and coefficients
 of absolute value strictly less than `2 ^ L`, following [Bürgisser and Cucker][BurgisserCucker2006]
 (`arXiv:cs/0312007v1`, Section 4.2, Lemma 4.5 and pp. 16–17, where the sequence is attributed to
@@ -42,7 +44,8 @@ We also construct an explicit division-free, input-free arithmetic circuit
 `koiranSeqCircuit k L D : Circuit (arithSignature Unit) 0 k` whose sole constant symbol is `1`,
 evaluating to `(koiranSeq L D 0, …, koiranSeq L D (k - 1))` over every semiring in at most
 `2 + 2 * Nat.log 2 L + 2 * Nat.log 2 (D + 1) + (k - 1) * (2 * Nat.log 2 D + 4)` gates, i.e.,
-`O(k log D + log L)` arithmetic operations, reusing `Cslib.Circuits.binaryPowerCircuit`.
+`O(1 + k log(D + 2) + log(L + 2))` uniformly across all parameters (`O(k log D + log L)` for
+`D, L ≥ 2`), reusing `Cslib.Circuits.binaryPowerCircuit`.
 
 Finally, `koiranSeq_mem_of_dense_of_sign_determined` records the quantifier-free sign-determination
 step from the proof of Proposition 4.4 of [Bürgisser and Cucker][BurgisserCucker2006]
@@ -204,34 +207,16 @@ private theorem abs_eval_koiranSeq_lt {k L D : ℕ} (h : MvPolynomial (Fin k) �
 then `f(B) ≠ 0`. -/
 private theorem cauchy_poly_eval_ne_zero (f : Polynomial ℤ) (hf : f ≠ 0) (B : ℤ) (hB : 1 ≤ B)
     (hcoeff : ∀ i < f.natDegree, |f.coeff i| ≤ B - 1) : f.eval B ≠ 0 := by
-  have hB0 : (0 : ℤ) ≤ B := by linarith
-  have hgeom : ∀ d : ℕ, ∑ i ∈ Finset.range d, (B - 1) * B ^ i = B ^ d - 1 := by
-    intro d
-    induction d with
-    | zero => simp
-    | succ d ih => rw [Finset.sum_range_succ, ih]; ring
-  rw [Polynomial.eval_eq_sum_range, Finset.sum_range_succ]
-  have htail : |∑ i ∈ Finset.range f.natDegree, f.coeff i * B ^ i| ≤ B ^ f.natDegree - 1 := by
-    calc |∑ i ∈ Finset.range f.natDegree, f.coeff i * B ^ i|
-        ≤ ∑ i ∈ Finset.range f.natDegree, |f.coeff i * B ^ i| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ i ∈ Finset.range f.natDegree, (B - 1) * B ^ i := by
-          refine Finset.sum_le_sum fun i hi ↦ ?_
-          rw [abs_mul, abs_of_nonneg (pow_nonneg hB0 _)]
-          exact mul_le_mul_of_nonneg_right (hcoeff i (Finset.mem_range.1 hi)) (pow_nonneg hB0 _)
-      _ = B ^ f.natDegree - 1 := hgeom f.natDegree
-  have hlead_ne : f.coeff f.natDegree ≠ 0 := by
-    rw [← Polynomial.leadingCoeff]; exact Polynomial.leadingCoeff_ne_zero.2 hf
-  have hlead_ge : 1 ≤ |f.coeff f.natDegree| := Int.one_le_abs hlead_ne
-  have hlead : B ^ f.natDegree ≤ |f.coeff f.natDegree * B ^ f.natDegree| := by
-    rw [abs_mul, abs_of_nonneg (pow_nonneg hB0 _)]
-    calc B ^ f.natDegree = 1 * B ^ f.natDegree := (one_mul _).symm
-      _ ≤ |f.coeff f.natDegree| * B ^ f.natDegree :=
-        mul_le_mul_of_nonneg_right hlead_ge (pow_nonneg hB0 _)
   intro hzero
-  have heq : ∑ i ∈ Finset.range f.natDegree, f.coeff i * B ^ i =
-      -(f.coeff f.natDegree * B ^ f.natDegree) := eq_neg_of_add_eq_zero_left hzero
-  have habs : |∑ i ∈ Finset.range f.natDegree, f.coeff i * B ^ i| =
-      |f.coeff f.natDegree * B ^ f.natDegree| := by rw [heq, abs_neg]
+  have hroot : f.eval₂ (Int.castRingHom ℝ) (B : ℝ) = 0 := by
+    have := congrArg (Int.cast (R := ℝ)) hzero
+    simpa [Polynomial.hom_eval₂] using this
+  have hlt := Polynomial.abs_lt_add_one_of_eval₂_eq_zero hf (M := (B : ℝ) - 1)
+    (sub_nonneg.mpr (by exact_mod_cast hB))
+    (fun i hi ↦ by
+      have hc : (|f.coeff i| : ℝ) ≤ ((B - 1 : ℤ) : ℝ) := by exact_mod_cast hcoeff i hi
+      simpa using hc) hroot
+  have hB_le : (B : ℝ) ≤ |(B : ℝ)| := le_abs_self _
   linarith
 
 /-- Coefficient lookup after isolating the last variable via `optionEquivLeft` and
