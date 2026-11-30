@@ -7,11 +7,12 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Communication.Functions
+public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.Data.ZMod.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Eval
@@ -28,43 +29,63 @@ import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
 import Mathlib.LinearAlgebra.LinearIndependent.Defs
 
 /-!
-# Polynomials of Bounded Degree in Simultaneous-Messages Communication
+# Polynomials of Bounded Degree in Bounded Simultaneous Messages (BSM)
 
-This module formalizes degree bounds for two-party simultaneous-messages protocols whose referee
-evaluates a multivariate polynomial over a commutative ring `R` (or field `F`), establishing the
-universal upper bound `d(n, m) ≤ 12 n / log₂(m / n)`, the Equality lower bound
-`n / log₂(m + 1) ≤ d_EQ(n, m)`, and the tight `Θ(n / log₂ n)` characterization for polynomial
-message lengths `m = ⌊n^C⌋` (`C > 1`).
+This module formalizes referee-degree bounds for the **Bounded Simultaneous Messages (BSM)** model
+[BogdanovEtAl2023] (`arXiv:2310.00334v4`, Section 4), in which computationally unbounded senders
+Alice and Bob each map an `n`-bit input to an `m`-bit message and send them simultaneously to a
+referee Carol who evaluates a multivariate polynomial of total degree at most `d` over a
+commutative semiring `R` (with bits embedded as `0`/`1` via `Cslib.BitString.bitVal`).
+
+Model conventions relative to Section 4 of [BogdanovEtAl2023]:
+* The paper permits Alice and Bob to output *at most* `m` bits each; `PolyBSMProtocol` fixes
+  message length to exactly `m` bits, which is equivalent since Carol's polynomial may ignore
+  unused variables.
+* The paper states the upper bound over `ℝ` and the lower bound over `𝔽₂`; here the universal
+  upper bound holds over any commutative ring `R`, and the Equality lower bound and tight
+  `Θ(n / log₂ n)` characterization hold over any field `F`.
+* `polyBSMDeg` and `maxPolyBSMDeg` take values in `ℕ` using `sInf` and `sSup`. When no `m`-bit
+  polynomial BSM protocol exists for `f` (for instance `Cslib.Communication.equality` over a field
+  when `m < n`), `polyBSMDeg R m f = sInf ∅ = 0` by `Nat.sInf_empty`.
 
 ## Main definitions
 
-* `PolyBSMProtocol`: two-party simultaneous-messages protocol with `m`-bit messages and a
+* `PolyBSMProtocol`: bounded simultaneous-messages protocol with `m`-bit messages and a
   degree-`≤ d` referee polynomial over `R`.
-* `polyBSMDeg`: minimum referee degree `d_f(n, m)` for a Boolean function `f`.
-* `maxPolyBSMDeg`: worst-case referee degree `d(n, m)` over all `f : {0,1}^n × {0,1}^n → {0,1}`.
-* `eqFun`: `n`-bit equality function.
+* `polyBSMDeg`: minimum referee degree `d_f(n, m)` for a Boolean function `f` (or `0` when no
+  `m`-bit protocol exists).
+* `maxPolyBSMDeg`: worst-case referee degree `d(n, m)` over all
+  `f : (Fin n → Bool) → (Fin n → Bool) → Bool`.
 
 ## Main results
 
-* `maxPolyBSMDeg_le_twelve_mul_div_logb`: for `1 ≤ n < m < 2^n`,
-  `d(n, m) ≤ 12 * n / log₂(m / n)`.
-* `div_logb_le_polyBSMDeg_eqFun`: for `1 ≤ n` and `1 ≤ m`,
-  `n / log₂(m + 1) ≤ d_EQ(n, m)` over any field `F`.
-* `maxPolyBSMDeg_poly_isTheta`: for every `C > 1`, `d(n, ⌊n^C⌋) = Θ(n / log₂ n)`.
+* `polyBSMDeg_le_maxPolyBSMDeg`: `d_f(n, m) ≤ d(n, m)` for every Boolean function `f` over any
+  commutative semiring `R`.
+* `maxPolyBSMDeg_le_twelve_mul_div_logb`: over any commutative ring `R`, for `1 ≤ n < m < 2^n`,
+  `d(n, m) ≤ 12 * n / log₂(m / n)` ([BogdanovEtAl2023], Proposition 4.1).
+* `two_pow_le_of_polyBSMProtocol_equality`: every `m`-bit, degree-`≤ d` polynomial BSM protocol
+  over a field `F` for `n`-bit `Cslib.Communication.equality` satisfies `2^n ≤ (m + 1)^d`.
+* `div_logb_le_polyBSMDeg_equality`: over any field `F`, for `1 ≤ m` and `n ≤ m`,
+  `n / log₂(m + 1) ≤ d_EQ(n, m)` ([BogdanovEtAl2023], Proposition 4.2).
+* `maxPolyBSMDeg_poly_isTheta`: over any field `F`, for every `C > 1`,
+  `d(n, ⌊n^C⌋) = Θ(n / log₂ n)` ([BogdanovEtAl2023], Corollary 4.3).
+
+## References
+
+* [A. Bogdanov, K. Dinesh, Y. Filmus, Y. Ishai, A. Kaplan, and S. Sekar,
+  *Bounded Simultaneous Messages*][BogdanovEtAl2023]
 -/
 
 public section
 
 namespace Cslib.Communication.BSM
 
-open MvPolynomial
+open MvPolynomial Cslib.BitString
 
-/-- Boolean-to-ring indicator `0` / `1`. -/
-@[expose] def boolToRing (R : Type*) [Zero R] [One R] (b : Bool) : R :=
-  if b then 1 else 0
-
-/-- A polynomial BSM protocol over `R` for `f : (Fin n → Bool) → (Fin n → Bool) → Bool`, where
-Alice and Bob each send `m` bits and Carol evaluates a polynomial of total degree at most `d`. -/
+/-- A polynomial Bounded Simultaneous Messages (BSM) protocol over `R` for
+`f : (Fin n → Bool) → (Fin n → Bool) → Bool`, where computationally unbounded Alice and Bob each
+send `m` bits and Carol evaluates a multivariate polynomial of total degree at most `d`
+([BogdanovEtAl2023], §4). -/
 structure PolyBSMProtocol (R : Type*) [CommSemiring R] {n : ℕ} (m d : ℕ)
     (f : (Fin n → Bool) → (Fin n → Bool) → Bool) where
   /-- Alice's `m`-bit message. -/
@@ -78,36 +99,36 @@ structure PolyBSMProtocol (R : Type*) [CommSemiring R] {n : ℕ} (m d : ℕ)
   /-- Correctness on all Boolean inputs. -/
   correct : ∀ x y : Fin n → Bool,
     MvPolynomial.eval
-      (Sum.elim (fun i => boolToRing R (alice x i)) (fun j => boolToRing R (bob y j)))
-      carol = boolToRing R (f x y)
+      (Sum.elim (fun i => bitVal R (alice x i)) (fun j => bitVal R (bob y j)))
+      carol = bitVal R (f x y)
 
-/-- `d_f(n, m)`: minimum total degree of Carol in an `m`-bit polynomial BSM protocol for `f`. -/
-noncomputable def polyBSMDeg (R : Type*) [CommSemiring R] {n : ℕ} (m : ℕ)
+/-- `d_f(n, m)`: minimum total degree of Carol in an `m`-bit polynomial BSM protocol for `f`
+([BogdanovEtAl2023], §4). Because `sInf` is taken in `ℕ`, this defaults to `0` (`Nat.sInf_empty`)
+when no `m`-bit polynomial BSM protocol exists for `f`. -/
+@[expose] noncomputable def polyBSMDeg (R : Type*) [CommSemiring R] {n : ℕ} (m : ℕ)
     (f : (Fin n → Bool) → (Fin n → Bool) → Bool) : ℕ :=
   sInf {d : ℕ | Nonempty (PolyBSMProtocol R m d f)}
 
-/-- `d(n, m)`: worst-case polynomial BSM degree over all Boolean functions on `2n` bits. -/
-noncomputable def maxPolyBSMDeg (R : Type*) [CommSemiring R] (n m : ℕ) : ℕ :=
+/-- `d(n, m)`: worst-case polynomial BSM degree over all Boolean functions on `2n` bits
+([BogdanovEtAl2023], §4). Each `polyBSMDeg R m f` uses the `ℕ`-valued `sInf` convention (returning
+`0` if no `m`-bit protocol exists for `f`), so `maxPolyBSMDeg` is the maximum over the finite set
+of functions `f : (Fin n → Bool) → (Fin n → Bool) → Bool` under that convention. -/
+@[expose] noncomputable def maxPolyBSMDeg (R : Type*) [CommSemiring R] (n m : ℕ) : ℕ :=
   sSup {d : ℕ | ∃ f : (Fin n → Bool) → (Fin n → Bool) → Bool, polyBSMDeg R m f = d}
 
-/-- The `n`-bit equality function `EQ_n(x, y)`. -/
-@[expose] def eqFun (n : ℕ) (x y : Fin n → Bool) : Bool :=
-  decide (x = y)
+/-- For every Boolean function `f` on `2n` bits over a commutative semiring `R`,
+`d_f(n, m) ≤ d(n, m)`. -/
+theorem polyBSMDeg_le_maxPolyBSMDeg (R : Type*) [CommSemiring R] {n m : ℕ}
+    (f : (Fin n → Bool) → (Fin n → Bool) → Bool) :
+    polyBSMDeg R m f ≤ maxPolyBSMDeg R n m := by
+  refine le_csSup ?_ ⟨f, rfl⟩
+  exact (Set.finite_range (polyBSMDeg R m (n := n))).bddAbove
 
 /-! ### Universal Degree Upper Bound -/
 
 section UpperBound
 
 variable {R : Type*} [CommRing R]
-
-private lemma card_nonempty_finset_fin (t : ℕ) :
-    Fintype.card {S : Finset (Fin t) // S.Nonempty} = 2 ^ t - 1 := by
-  classical
-  have heq : Fintype.card {S : Finset (Fin t) // S.Nonempty} =
-      Fintype.card {S : Finset (Fin t) // S ≠ ∅} :=
-    Fintype.card_congr (Equiv.subtypeEquivRight fun _ => Finset.ne_empty_iff_nonempty.symm)
-  have h1 : Fintype.card {S : Finset (Fin t) // S = ∅} = 1 := Fintype.card_unique
-  rw [heq, Fintype.card_subtype_compl, h1, Fintype.card_finset, Fintype.card_fin]
 
 /-- Block-monomial degree reduction: splitting `Fin n` into `q = (n + t - 1) / t` blocks of size at
 most `t` yields a polynomial BSM protocol of message length `q * (2^t - 1)` and degree `2 * q`. -/
@@ -125,7 +146,11 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     omega
   let NonemptySub := {S : Finset (Fin t) // S.Nonempty}
   let subEquiv : NonemptySub ≃ Fin (2 ^ t - 1) :=
-    Fintype.equivFinOfCardEq (card_nonempty_finset_fin t)
+    Fintype.equivFinOfCardEq <| by
+      have heq : Fintype.card NonemptySub = Fintype.card {S : Finset (Fin t) // S ≠ ∅} :=
+        Fintype.card_congr (Equiv.subtypeEquivRight fun _ => Finset.ne_empty_iff_nonempty.symm)
+      rw [heq, Fintype.card_subtype_compl, Fintype.card_finset, Fintype.card_fin,
+        Fintype.card_unique]
   let pairEquiv : Fin q × NonemptySub ≃ Fin (q * (2 ^ t - 1)) :=
     (Equiv.prodCongr (Equiv.refl (Fin q)) subEquiv).trans finProdFinEquiv
   let msgIdx : Fin q × NonemptySub ↪ Fin m :=
@@ -147,16 +172,16 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     have heq : Classical.choose hex = (r, S) := msgIdx.injective (Classical.choose_spec hex)
     rw [heq]
   have hevalBlock_ring : ∀ x (r : Fin q) (S : NonemptySub),
-      boolToRing R (evalBlock x r S) = ∏ j ∈ S.val, boolToRing R (coordVal x r j) := by
+      bitVal R (evalBlock x r S) = ∏ j ∈ S.val, bitVal R (coordVal x r j) := by
     intro x r S
     have hfold : ∀ (U : Finset (Fin t)) (g : Fin t → Bool),
-        boolToRing R (U.fold (· && ·) true g) = ∏ j ∈ U, boolToRing R (g j) := by
+        bitVal R (U.fold (· && ·) true g) = ∏ j ∈ U, bitVal R (g j) := by
       intro U g
       induction U using Finset.induction_on with
-      | empty => simp [boolToRing]
+      | empty => simp [bitVal]
       | insert a U ha ih =>
         rw [Finset.fold_insert ha, Finset.prod_insert ha, ← ih]
-        cases g a <;> cases U.fold (· && ·) true g <;> simp [boolToRing]
+        cases g a <;> cases U.fold (· && ·) true g <;> simp [bitVal]
     exact hfold S.val (coordVal x r)
   let c1 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R :=
     if h : r.val * t + j.val < n then if a ⟨r.val * t + j.val, h⟩ then 1 else -1 else 0
@@ -186,11 +211,11 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
       exact Nat.zero_le 1
   have hblock_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
       (a x : Fin n → Bool) (r : Fin q),
-      (∀ idx, env (side idx) = boolToRing R (encode x idx)) →
+      (∀ idx, env (side idx) = bitVal R (encode x idx)) →
       MvPolynomial.eval env (blockPoly side a r) =
         ∏ j : Fin t,
           if h : r.val * t + j.val < n then
-            boolToRing R (decide (x ⟨r.val * t + j.val, h⟩ = a ⟨r.val * t + j.val, h⟩))
+            bitVal R (decide (x ⟨r.val * t + j.val, h⟩ = a ⟨r.val * t + j.val, h⟩))
           else 1 := by
     intro side env a x r henv
     dsimp only [blockPoly]
@@ -202,7 +227,7 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
               MvPolynomial.X (side (msgIdx (r, ⟨S, hne⟩)))
           else
             MvPolynomial.C ((∏ j ∈ S, c1 a r j) * (∏ j ∈ Sᶜ, c0 a r j))) =
-        (∏ j ∈ S, (c1 a r j * boolToRing R (coordVal x r j))) * (∏ j ∈ Sᶜ, c0 a r j) := by
+        (∏ j ∈ S, (c1 a r j * bitVal R (coordVal x r j))) * (∏ j ∈ Sᶜ, c0 a r j) := by
       intro S
       split_ifs with hne
       · simp only [map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X, henv, hencode,
@@ -212,16 +237,16 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
         simp [hSe]
     simp_rw [hterm]
     have hprod_add :
-        (∏ j : Fin t, (c1 a r j * boolToRing R (coordVal x r j) + c0 a r j)) =
+        (∏ j : Fin t, (c1 a r j * bitVal R (coordVal x r j) + c0 a r j)) =
         ∑ S : Finset (Fin t),
-          (∏ j ∈ S, (c1 a r j * boolToRing R (coordVal x r j))) * (∏ j ∈ Sᶜ, c0 a r j) :=
+          (∏ j ∈ S, (c1 a r j * bitVal R (coordVal x r j))) * (∏ j ∈ Sᶜ, c0 a r j) :=
       Fintype.prod_add _ _
     rw [← hprod_add]
     refine Finset.prod_congr rfl fun j _ => ?_
     dsimp only [c1, c0, coordVal]
     split_ifs with hlt ha
-    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [boolToRing, ha]
-    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [boolToRing, ha]
+    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [bitVal, ha]
+    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [bitVal, ha]
     · simp
   let sidePoly (side : Fin m → Fin m ⊕ Fin m) (a : Fin n → Bool) :
       MvPolynomial (Fin m ⊕ Fin m) R :=
@@ -234,16 +259,16 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
       _ = q := by simp
   have hside_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
       (a x : Fin n → Bool),
-      (∀ idx, env (side idx) = boolToRing R (encode x idx)) →
-      MvPolynomial.eval env (sidePoly side a) = boolToRing R (decide (x = a)) := by
+      (∀ idx, env (side idx) = bitVal R (encode x idx)) →
+      MvPolynomial.eval env (sidePoly side a) = bitVal R (decide (x = a)) := by
     intro side env a x henv
     dsimp only [sidePoly]
     rw [map_prod]
     simp_rw [hblock_eval side env a x _ henv]
     by_cases hxa : x = a
     · subst hxa
-      simp [boolToRing]
-    · simp only [hxa, decide_false, boolToRing, Bool.false_eq_true, ↓reduceIte]
+      simp [bitVal]
+    · simp only [hxa, decide_false, bitVal, Bool.false_eq_true, ↓reduceIte]
       have hdiff : ∃ i : Fin n, x i ≠ a i := by
         by_contra hall
         push Not at hall
@@ -266,7 +291,7 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
       simp [hi]
   let carol : MvPolynomial (Fin m ⊕ Fin m) R :=
     ∑ a : Fin n → Bool, ∑ b : Fin n → Bool,
-      MvPolynomial.C (boolToRing R (f a b)) * (sidePoly Sum.inl a * sidePoly Sum.inr b)
+      MvPolynomial.C (bitVal R (f a b)) * (sidePoly Sum.inl a * sidePoly Sum.inr b)
   refine ⟨⟨encode, encode, carol, ?_, ?_⟩⟩
   · refine MvPolynomial.totalDegree_finsetSum_le fun a _ => ?_
     refine MvPolynomial.totalDegree_finsetSum_le fun b _ => ?_
@@ -278,27 +303,28 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     omega
   · intro x y
     let env : Fin m ⊕ Fin m → R :=
-      Sum.elim (fun i => boolToRing R (encode x i)) (fun j => boolToRing R (encode y j))
+      Sum.elim (fun i => bitVal R (encode x i)) (fun j => bitVal R (encode y j))
     dsimp only [carol]
     simp only [map_sum, map_mul, MvPolynomial.eval_C]
     rw [Finset.sum_eq_single x]
     · rw [Finset.sum_eq_single y]
       · rw [hside_eval Sum.inl env x x (fun _ => rfl),
           hside_eval Sum.inr env y y (fun _ => rfl)]
-        simp [boolToRing]
+        simp [bitVal]
       · intro b _ hby
         rw [hside_eval Sum.inr env b y (fun _ => rfl)]
-        simp [Ne.symm hby, boolToRing]
+        simp [Ne.symm hby, bitVal]
       · intro h; exact (h (Finset.mem_univ _)).elim
     · intro a _ hax
       refine Finset.sum_eq_zero fun b _ => ?_
       rw [hside_eval Sum.inl env a x (fun _ => rfl)]
-      simp [Ne.symm hax, boolToRing]
+      simp [Ne.symm hax, bitVal]
     · intro h; exact (h (Finset.mem_univ _)).elim
 
 end UpperBound
 
-/-- **Universal degree-reduction upper bound**:
+/-- **Universal degree-reduction upper bound**
+([BogdanovEtAl2023], Proposition 4.1, `arXiv:2310.00334v4`, §4):
 Over any commutative ring `R`, for all `1 ≤ n` and `n < m < 2^n`,
 `d(n, m) ≤ 12 * n / log₂(m / n)` (in particular `d(n, m) = O(n / log₂(m / n))`). -/
 theorem maxPolyBSMDeg_le_twelve_mul_div_logb (R : Type*) [CommRing R]
@@ -439,35 +465,36 @@ private lemma card_finset_card_le_le_pow (m d : ℕ) :
       ≤ Fintype.card (Fin d → Option (Fin m)) := Fintype.card_le_of_surjective toSub hsurj
     _ = (m + 1) ^ d := by simp [Fintype.card_option]
 
-/-- Every polynomial of total degree `≤ d` over a field `F` computing `EQ_n` with `m`-bit messages
-satisfies `2 ^ n ≤ (m + 1) ^ d`. -/
-theorem two_pow_le_of_polyBSMProtocol_eqFun {n m d : ℕ}
-    (P : PolyBSMProtocol F m d (eqFun n)) :
+/-- Every polynomial of total degree `≤ d` over a field `F` computing `n`-bit
+`Cslib.Communication.equality` with `m`-bit messages satisfies `2 ^ n ≤ (m + 1) ^ d`
+([BogdanovEtAl2023], §4, proof of Proposition 4.2). -/
+theorem two_pow_le_of_polyBSMProtocol_equality {n m d : ℕ}
+    (P : PolyBSMProtocol F m d (equality (X := Fin n → Bool))) :
     2 ^ n ≤ (m + 1) ^ d := by
   classical
   let SubLe := {T : Finset (Fin m) // T.card ≤ d}
   let φ : SubLe → ((Fin n → Bool) → F) := fun T y =>
-    ∏ j ∈ T.val, boolToRing F (P.bob y j)
+    ∏ j ∈ T.val, bitVal F (P.bob y j)
   let W : Submodule F ((Fin n → Bool) → F) := Submodule.span F (Set.range φ)
   let Q : (Fin n → Bool) → ((Fin n → Bool) → F) := fun x y =>
-    boolToRing F (eqFun n x y)
+    bitVal F (equality x y)
   have hQ_mem : ∀ x : Fin n → Bool, Q x ∈ W := by
     intro x
     have hQx_eq : Q x = fun y =>
         MvPolynomial.eval
-          (Sum.elim (fun i => boolToRing F (P.alice x i))
-            (fun j => boolToRing F (P.bob y j))) P.carol := by
+          (Sum.elim (fun i => bitVal F (P.alice x i))
+            (fun j => bitVal F (P.bob y j))) P.carol := by
       funext y
       exact (P.correct x y).symm
     rw [hQx_eq]
     have hcarol_eq : (fun y =>
         MvPolynomial.eval
-          (Sum.elim (fun i => boolToRing F (P.alice x i))
-            (fun j => boolToRing F (P.bob y j))) P.carol) =
+          (Sum.elim (fun i => bitVal F (P.alice x i))
+            (fun j => bitVal F (P.bob y j))) P.carol) =
         ∑ mon ∈ P.carol.support,
           (P.carol.coeff mon *
-            ∏ i : Fin m, (boolToRing F (P.alice x i)) ^ (mon (Sum.inl i))) •
-          (fun y => ∏ j : Fin m, (boolToRing F (P.bob y j)) ^ (mon (Sum.inr j))) := by
+            ∏ i : Fin m, (bitVal F (P.alice x i)) ^ (mon (Sum.inl i))) •
+          (fun y => ∏ j : Fin m, (bitVal F (P.bob y j)) ^ (mon (Sum.inr j))) := by
       funext y
       rw [MvPolynomial.eval_eq']
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
@@ -494,13 +521,13 @@ theorem two_pow_le_of_polyBSMProtocol_eqFun {n m d : ℕ}
         Finset.le_sup (f := fun s : Fin m ⊕ Fin m →₀ ℕ => s.sum fun _ k => k) hmon
       exact hle_sum.trans (hsum_le_deg.trans (hdeg_le.trans P.deg_le))
     have hmon_eq : (fun y : Fin n → Bool =>
-        ∏ j : Fin m, (boolToRing F (P.bob y j)) ^ (mon (Sum.inr j))) = φ ⟨T, hTd⟩ := by
+        ∏ j : Fin m, (bitVal F (P.bob y j)) ^ (mon (Sum.inr j))) = φ ⟨T, hTd⟩ := by
       funext y
       dsimp only [φ]
       rw [← Finset.prod_subset (Finset.subset_univ T)]
       · refine Finset.prod_congr rfl fun j hj => ?_
         have hne : mon (Sum.inr j) ≠ 0 := (Finset.mem_filter.mp hj).right
-        cases P.bob y j <;> simp [boolToRing, zero_pow hne]
+        exact bitVal_pow (P.bob y j) hne
       · intro j _ hjT
         have hz : mon (Sum.inr j) = 0 := by
           by_contra hne
@@ -515,9 +542,9 @@ theorem two_pow_le_of_polyBSMProtocol_eqFun {n m d : ℕ}
       have hval := congrFun (congrArg Subtype.val hc) x0
       simpa [Submodule.coe_sum, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using hval
     rw [Finset.sum_eq_single x0] at h0
-    · simpa [Q, eqFun, boolToRing] using h0
+    · simpa [Q, equality, bitVal] using h0
     · intro x _ hx
-      simp [Q, eqFun, hx, boolToRing]
+      simp [Q, equality, hx, bitVal]
     · intro h; exact (h (Finset.mem_univ _)).elim
   have hcard_le : Fintype.card (Fin n → Bool) ≤ Module.finrank F W :=
     LinearIndependent.fintype_card_le_finrank hlin
@@ -531,49 +558,43 @@ theorem two_pow_le_of_polyBSMProtocol_eqFun {n m d : ℕ}
   rw [h2n] at hcard_le
   exact hcard_le.trans (hfinrank_le.trans (card_finset_card_le_le_pow m d))
 
-/-- **Equality degree-reduction lower bound**:
+/-- **Equality degree-reduction lower bound**
+([BogdanovEtAl2023], Proposition 4.2, `arXiv:2310.00334v4`, §4):
 Over any field `F` (including `ZMod 2` and `ℝ`), for all `1 ≤ m` and `n ≤ m`,
 `n / log₂(m + 1) ≤ d_EQ(n, m)`. -/
-theorem div_logb_le_polyBSMDeg_eqFun (F : Type*) [Field F]
+theorem div_logb_le_polyBSMDeg_equality (F : Type*) [Field F]
     {n m : ℕ} (hm : 1 ≤ m) (hnm : n ≤ m) :
-    (n : ℝ) / Real.logb 2 ((m : ℝ) + 1) ≤ (polyBSMDeg F m (eqFun n) : ℝ) := by
-  have hex : Nonempty (PolyBSMProtocol F m (2 * n) (eqFun n)) := by
+    (n : ℝ) / Real.logb 2 ((m : ℝ) + 1) ≤
+      (polyBSMDeg F m (equality (X := Fin n → Bool)) : ℝ) := by
+  have hex : Nonempty (PolyBSMProtocol F m (2 * n) (equality (X := Fin n → Bool))) := by
     have hm1 : ((n + 1 - 1) / 1) * (2 ^ 1 - 1) ≤ m := by simp; omega
-    simpa using exists_polyBSMProtocol_block (R := F) (t := 1) le_rfl hm1 (eqFun n)
-  have hmem : polyBSMDeg F m (eqFun n) ∈ {d : ℕ | Nonempty (PolyBSMProtocol F m d (eqFun n))} :=
+    simpa using exists_polyBSMProtocol_block (R := F) (t := 1) le_rfl hm1
+      (equality (X := Fin n → Bool))
+  have hmem : polyBSMDeg F m (equality (X := Fin n → Bool)) ∈
+      {d : ℕ | Nonempty (PolyBSMProtocol F m d (equality (X := Fin n → Bool)))} :=
     Nat.sInf_mem ⟨2 * n, hex⟩
   obtain ⟨P⟩ := hmem
-  have hpow : 2 ^ n ≤ (m + 1) ^ (polyBSMDeg F m (eqFun n)) :=
-    two_pow_le_of_polyBSMProtocol_eqFun P
+  have hpow : 2 ^ n ≤ (m + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool))) :=
+    two_pow_le_of_polyBSMProtocol_equality P
   have hlog_pos : 0 < Real.logb 2 ((m : ℝ) + 1) :=
     Real.logb_pos (by norm_num) (by
       have : (1 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
       linarith)
   rw [div_le_iff₀ hlog_pos]
-  have hpowR : (2 : ℝ) ^ n ≤ ((m : ℝ) + 1) ^ (polyBSMDeg F m (eqFun n)) := by
+  have hpowR : (2 : ℝ) ^ n ≤ ((m : ℝ) + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool))) := by
     exact_mod_cast hpow
   have hlog_le : Real.logb 2 ((2 : ℝ) ^ n) ≤
-      Real.logb 2 (((m : ℝ) + 1) ^ (polyBSMDeg F m (eqFun n))) :=
+      Real.logb 2 (((m : ℝ) + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool)))) :=
     Real.logb_le_logb_of_le (by norm_num) (by positivity) hpowR
   rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at hlog_le
   exact hlog_le
-
-/-- `d_EQ(n, m) ≤ d(n, m)` whenever `n ≤ m`. -/
-theorem polyBSMDeg_eqFun_le_maxPolyBSMDeg (R : Type*) [CommRing R] {n m : ℕ} (hnm : n ≤ m) :
-    polyBSMDeg R m (eqFun n) ≤ maxPolyBSMDeg R n m := by
-  refine le_csSup ?_ ⟨eqFun n, rfl⟩
-  refine ⟨2 * n, ?_⟩
-  rintro d ⟨f, rfl⟩
-  have hm1 : ((n + 1 - 1) / 1) * (2 ^ 1 - 1) ≤ m := by simp; omega
-  have h : Nonempty (PolyBSMProtocol R m (2 * n) f) := by
-    simpa using exists_polyBSMProtocol_block (R := R) (t := 1) le_rfl hm1 f
-  exact Nat.sInf_le h
 
 end LowerBound
 
 /-! ### Tight Bound for Polynomial Message Length -/
 
-/-- **Tight degree bound for polynomial message length**:
+/-- **Tight degree bound for polynomial message length**
+([BogdanovEtAl2023], Corollary 4.3, `arXiv:2310.00334v4`, §4):
 Over any field `F`, for every constant `C > 1`, `d(n, ⌊n ^ C⌋) = Θ(n / log₂ n)`. -/
 theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) :
     (fun n : ℕ => (maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ : ℝ)) =Θ[Filter.atTop]
@@ -621,10 +642,10 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
     have hfl_lt : ⌊(n : ℝ) ^ C⌋₊ < 2 ^ n :=
       (Nat.floor_lt (by positivity)).mpr (by exact_mod_cast hsm)
     have hupper := maxPolyBSMDeg_le_twelve_mul_div_logb F (by omega) hfl_gt hfl_lt
-    have hlower_eq := div_logb_le_polyBSMDeg_eqFun F (by omega) (le_of_lt hfl_gt)
-    have hlower_max : (polyBSMDeg F ⌊(n : ℝ) ^ C⌋₊ (eqFun n) : ℝ) ≤
+    have hlower_eq := div_logb_le_polyBSMDeg_equality F (by omega) (le_of_lt hfl_gt)
+    have hlower_max : (polyBSMDeg F ⌊(n : ℝ) ^ C⌋₊ (equality (X := Fin n → Bool)) : ℝ) ≤
         (maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ : ℝ) := by
-      exact_mod_cast polyBSMDeg_eqFun_le_maxPolyBSMDeg F (le_of_lt hfl_gt)
+      exact_mod_cast polyBSMDeg_le_maxPolyBSMDeg F (equality (X := Fin n → Bool))
     have hlog_ub : Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1) ≤ (2 * C) * Real.logb 2 (n : ℝ) := by
       have hfl_le : (⌊(n : ℝ) ^ C⌋₊ : ℝ) ≤ (n : ℝ) ^ C := Nat.floor_le (by positivity)
       have hle2 : (⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1 ≤ (n : ℝ) ^ (2 * C) := by
@@ -671,47 +692,30 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
           linarith)
       calc (n : ℝ) / ((2 * C) * Real.logb 2 (n : ℝ))
           ≤ (n : ℝ) / Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1) := by gcongr
-        _ ≤ (polyBSMDeg F ⌊(n : ℝ) ^ C⌋₊ (eqFun n) : ℝ) := hlower_eq
+        _ ≤ (polyBSMDeg F ⌊(n : ℝ) ^ C⌋₊ (equality (X := Fin n → Bool)) : ℝ) := hlower_eq
         _ ≤ (maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ : ℝ) := hlower_max
     · calc (maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ : ℝ)
           ≤ 12 * (n : ℝ) / Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) / (n : ℝ)) := hupper
         _ ≤ 12 * (n : ℝ) / (((C - 1) / 2) * Real.logb 2 (n : ℝ)) := by gcongr
         _ = (24 / (C - 1)) * ((n : ℝ) / Real.logb 2 (n : ℝ)) := by field_simp; ring
+  have hdiv_nonneg : ∀ {n : ℕ}, 2 ≤ n → 0 ≤ (n : ℝ) / Real.logb 2 (n : ℝ) := fun {n} hn2 =>
+    div_nonneg (Nat.cast_nonneg _)
+      (Real.logb_pos (by norm_num) (by exact_mod_cast (show 1 < n by omega))).le
   constructor
   · rw [Asymptotics.isBigO_iff]
     refine ⟨24 / (C - 1), hev_all.mono fun n hn => ?_⟩
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (show 0 < n by omega)
-    have hlog_pos : 0 < Real.logb 2 (n : ℝ) :=
-      Real.logb_pos (by norm_num) (by exact_mod_cast (show 1 < n by omega))
-    rw [Real.norm_of_nonneg (Nat.cast_nonneg _),
-      Real.norm_of_nonneg (div_nonneg hn_pos.le hlog_pos.le)]
-    exact hn.2.2.2.2
+    obtain ⟨hn2, _, _, _, hub⟩ := hn
+    rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (hdiv_nonneg hn2)]
+    exact hub
   · rw [Asymptotics.isBigO_iff]
     refine ⟨2 * C, hev_all.mono fun n hn => ?_⟩
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (show 0 < n by omega)
-    have hlog_pos : 0 < Real.logb 2 (n : ℝ) :=
-      Real.logb_pos (by norm_num) (by exact_mod_cast (show 1 < n by omega))
-    rw [Real.norm_of_nonneg (div_nonneg hn_pos.le hlog_pos.le),
-      Real.norm_of_nonneg (Nat.cast_nonneg _)]
-    have hmul := mul_le_mul_of_nonneg_left hn.2.2.2.1 (by positivity : (0 : ℝ) ≤ 2 * C)
+    obtain ⟨hn2, _, _, hlb, _⟩ := hn
+    rw [Real.norm_of_nonneg (hdiv_nonneg hn2), Real.norm_of_nonneg (Nat.cast_nonneg _)]
+    have hmul := mul_le_mul_of_nonneg_left hlb (by positivity : (0 : ℝ) ≤ 2 * C)
     have hcancel : (2 * C) * ((1 / (2 * C)) * ((n : ℝ) / Real.logb 2 (n : ℝ))) =
         (n : ℝ) / Real.logb 2 (n : ℝ) := by
       have : (2 * C) ≠ 0 := by linarith
       field_simp
     linarith
-
-/-- Non-degenerate witness: over `ZMod 2`, `AND_n` (`x_1 · ... · x_n · y_1 · ... · y_n`) has a
-1-bit polynomial BSM protocol of degree `2`. -/
-theorem exists_nondegenerate_polyBSM_and (n : ℕ) :
-    Nonempty (PolyBSMProtocol (ZMod 2) 1 2
-      (fun x y : Fin n → Bool =>
-        decide (∀ i, x i = true) && decide (∀ j, y j = true))) := by
-  refine ⟨⟨fun x _ => decide (∀ i, x i = true), fun y _ => decide (∀ j, y j = true),
-    MvPolynomial.X (Sum.inl 0) * MvPolynomial.X (Sum.inr 0), ?_, ?_⟩⟩
-  · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    simp [MvPolynomial.totalDegree_X]
-  · intro x y
-    simp only [map_mul, MvPolynomial.eval_X, Sum.elim_inl, Sum.elim_inr]
-    cases decide (∀ i, x i = true) <;> cases decide (∀ j, y j = true) <;> simp [boolToRing]
 
 end Cslib.Communication.BSM
