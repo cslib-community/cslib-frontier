@@ -437,6 +437,94 @@ class QuickCheckTests(unittest.TestCase):
         with self.assertRaises(quick.FullCheck):
             self.plan()
 
+    def need_input_file(self, library="DemoTests", needs='["@/fixture"]',
+                        declaration='name = "fixture"\npath = "DemoTests/Data/f.txt"\ntext = true\n'):
+        # A file read with `include_str`, which Lake tracks only through `needs` (#9371).
+        self.write("DemoTests/Data/f.txt", "first\n")
+        config = (self.root / "lakefile.toml").read_text()
+        header = f'[[lean_lib]]\nname = "{library}"\n'
+        self.assertIn(header, config)
+        self.write("lakefile.toml", config.replace(header, f"{header}needs = {needs}\n")
+                   + f"[[input_file]]\n{declaration}")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def test_library_needing_declared_input_files_stays_in_quick_scope(self):
+        self.need_input_file()
+        self.assertEqual(quick.library_inputs(self.root), {"DemoTests": ["DemoTests/Data/f.txt"]})
+        self.assertIn("DemoTests.Client", quick.source_modules(self.root)[0])
+        self.assertEqual(self.plan().targets, [])
+        self.write("Demo/Base.lean", "def value : Nat := 2\n")
+        self.assertEqual(self.plan().targets,
+                         ["Demo.Base", "Demo.Middle", "DemoTests.AllClient", "DemoTests.Client"])
+
+    def test_changed_input_file_rebuilds_every_module_of_the_library_needing_it(self):
+        # Lake rebuilds each module of a library when a file it needs changes, and then their
+        # importing clients; the input file itself is not a source for the hygiene checks.
+        for library, targets in (
+                ("DemoTests", ["DemoTests.AllClient", "DemoTests.Client"]),
+                ("Demo", ["Demo.Base", "Demo.Middle", "DemoTests.AllClient", "DemoTests.Client"])):
+            with self.subTest(library=library):
+                self.setUp()
+                self.need_input_file(library)
+                self.write("DemoTests/Data/f.txt", "second\n")
+                with patch.object(quick, "HYGIENE_ROOTS", ("Demo/", "DemoTests/")):
+                    plan = self.plan()
+                self.assertEqual(plan.targets, targets)
+                self.assertEqual(plan.checks, [])
+                self.assertIn("DemoTests/Client.lean", plan.restore_files)
+                focused = quick.make_plan(self.root, parser=self.simple_headers, focused=True)
+                self.assertEqual(focused.targets, targets)
+
+    def test_needs_other_than_declared_input_files_fall_back(self):
+        fixture = 'name = "fixture"\npath = "DemoTests/Data/f.txt"\n'
+        for needs, declaration in (
+                ('["fixture"]', fixture),
+                ('["@/other"]', fixture),
+                ('["@/fixture", "Demo:olean"]', fixture),
+                ('["@/demo"]', 'name = "fixture"\npath = "DemoTests/Data/f.txt"\n'
+                               '[[lean_exe]]\nname = "demo"\nroot = "Demo.Base"\n'),
+                ('["@/fixture"]', 'name = "fixture"\npath = "DemoTests/Data/f.txt"\n'
+                                  'text = true\nsomething = 1\n'),
+                ('["@/fixture"]', 'name = "fixture"\npath = "./DemoTests/Data/f.txt"\n'),
+                ('["@/fixture"]', 'name = "fixture"\npath = "DemoTests/../DemoTests/Data/f.txt"\n'),
+                ('["@/fixture"]', 'name = "fixture"\npath = "DemoTests/Data/missing.txt"\n'),
+                ('[]', fixture)):
+            with self.subTest(needs=needs, declaration=declaration):
+                self.setUp()
+                self.need_input_file(needs=needs, declaration=declaration)
+                with self.assertRaises(quick.FullCheck):
+                    quick.source_modules(self.root)
+                with self.assertRaises(quick.FullCheck):
+                    self.plan()
+
+    def test_unneeded_ignored_or_symlinked_input_files_fall_back(self):
+        self.need_input_file()
+        # An input file no library needs is an ordinary non-Lean change.
+        self.write("DemoTests/Data/g.txt", "unneeded\n")
+        with (self.root / "lakefile.toml").open("a") as f:
+            f.write('[[input_file]]\nname = "unneeded"\npath = "DemoTests/Data/g.txt"\n')
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("DemoTests/Data/g.txt", "changed\n")
+        with self.assertRaises(quick.FullCheck):
+            self.plan()
+        self.git("checkout", "--", "DemoTests/Data/g.txt")
+        # A needed file Git ignores has no change record.
+        self.write(".gitignore", ".lake/\nDemoTests/Data/f.txt\n")
+        self.git("rm", "-q", "--cached", "DemoTests/Data/f.txt")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        with self.assertRaises(quick.FullCheck):
+            self.plan()
+        # A symlinked needed file falls back before any plan is made.
+        self.write(".gitignore", ".lake/\n")
+        (self.root / "DemoTests/Data/f.txt").unlink()
+        self.write("DemoTests/Data/real.txt", "real\n")
+        (self.root / "DemoTests/Data/f.txt").symlink_to("real.txt")
+        with self.assertRaises(quick.FullCheck):
+            quick.source_modules(self.root)
+
     def test_missing_local_import_falls_back(self):
         self.write("Demo/Middle.lean", "import Demo.Missing\n")
         with self.assertRaises(quick.FullCheck):
@@ -874,6 +962,9 @@ class RepositoryLayoutTests(unittest.TestCase):
         self.assertIn("CslibFrontierResults", aggregates)
         self.assertIn("CslibFrontierTests", roots)
         self.assertIn("CslibFrontierTests.Axioms", modules)
+        # The KiCad exports read with `include_str` are input files that the tests need.
+        self.assertIn("CslibFrontierTests/Data/KiCad/rc2/rc2.cir",
+                      quick.library_inputs(REPO).get("CslibFrontierTests", []))
 
     def test_repository_lint_driver_is_in_quick_scope(self):
         # Another lint driver or invalid default targets would send every quick check to the full
