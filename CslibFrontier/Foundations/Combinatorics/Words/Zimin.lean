@@ -14,23 +14,29 @@ public import CslibFrontier.Foundations.Combinatorics.Words.Avoidability
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Logic.Relation
+import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
+import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
 # Zimin's Theorem and the Bean–Ehrenfeucht–McNulty Characterization
 
 This module establishes the equivalence of four conditions characterizing unavoidable word patterns
-(Bean, Ehrenfeucht, and McNulty 1979, Theorem 3.22; Zimin 1984, Theorem 1; Sapir, *Combinatorial
-Algebra: Syntax and Semantics*, Theorem 2.5.14): a finite pattern `w : List A` is unavoidable if
-and only if some canonical Zimin word `ziminWord k` reflects `w`, if and only if `w` reduces to
-`[]` by iteratively deleting free sets (`Cslib.Word.IsFreeSetReducible`), if and only if `w`
-reduces to `[]` by iteratively deleting free letters and identifying distinct occurring letters
+([BeanEhrenfeuchtMcNulty1979, Theorem 3.22, pp. 284–285]; [Zimin1984, Theorem 1];
+[Sapir2014, Theorem 2.5.14]): a finite pattern `w : List A` is unavoidable if and only if some
+canonical Zimin word `ziminWord k` reflects `w`, if and only if `w` reduces to `[]` by iteratively
+deleting free sets (`Cslib.Word.IsFreeSetReducible`), if and only if `w` reduces to `[]` by
+iteratively deleting free letters and identifying distinct occurring letters
 (`Cslib.Word.IsBEMReducible`).
 
-Note two minor formalization conventions relative to the classical literature:
-* Both `IsFreeSetReducible` and `IsBEMReducible` stop at the empty word `[]` rather than at a
-  1-letter word (equivalent, since any 1-letter word is a single free letter / free set).
-* `exists_reflects_ziminWord` states an existential index `∃ k, Reflects (ziminWord k) w` rather
-  than fixing `k` to the number of distinct letters occurring in `w` (as in Sapir, Theorem 2.5.14).
+Note the formalization conventions relative to the classical literature:
+* Both `IsFreeSetReducible` and `IsBEMReducible` stop at the empty word `[]` (including the empty
+  pattern) rather than at a 1-letter word (equivalent on nonempty words via one final free
+  deletion of the remaining singleton).
+* `exists_reflects_ziminWord` and `isUnavoidable_iff_exists_reflects_ziminWord` state the
+  existential-index characterization (`∃ k, Reflects (ziminWord k) w`) rather than fixing `k` to
+  the number of distinct letters occurring in `w` (as in [Sapir2014, Theorem 2.5.14]).
+* Pattern reflection (`Reflects`) uses a non-erasing substitution on letters occurring in the
+  pattern together with contiguous factor containment (`<:+:`).
 
 To establish necessity (`IsUnavoidable w → ∃ k, Reflects (ziminWord k) w`) constructively under
 standard Lean axioms, we iterate a `q`-uniform affine-line block morphism over `Fin q × Fin q` for
@@ -52,11 +58,9 @@ that every unavoidable pattern over `r` letters has length at most `2 ^ r - 1`.
   reflects unavoidability backwards.
 * `Cslib.Word.isUnavoidable_iff_isBEMReducible`: **Bean–Ehrenfeucht–McNulty Theorem** — `w` is
   unavoidable iff `w` reduces to `[]` by deleting free letters and identifying occurring letters.
-* `Cslib.Word.IsUnavoidable.exists_isFreeLetter`: every nonempty unavoidable pattern has
-  at least
+* `Cslib.Word.IsUnavoidable.exists_isFreeLetter`: every nonempty unavoidable pattern has at least
   one free letter.
-* `Cslib.Word.IsUnavoidable.length_le_two_pow_card_sub_one`: every unavoidable pattern
-  whose
+* `Cslib.Word.IsUnavoidable.length_le_two_pow_card_sub_one`: every unavoidable pattern whose
   letters lie in `s : Finset A` has length at most `2 ^ s.card - 1`.
 -/
 
@@ -84,27 +88,27 @@ private theorem infix_pair_getElem {B : Type*} {s t w : List B} {x y : B}
     have hsub : s.length + 1 - (s ++ [x]).length = 0 := by simp
     simp only [hcat, List.getElem_append_right hle, hsub, List.getElem_cons_zero]
 
-private def finList (q : ℕ) : List (Fin q) :=
-  (List.range q).attach.map fun ⟨i, hi⟩ ↦ ⟨i, List.mem_range.mp hi⟩
-
-private theorem length_finList (q : ℕ) : (finList q).length = q := by
-  simp [finList]
-
-private theorem getElem_finList {q i : ℕ} (hi : i < q) :
-    (finList q)[i]'(by simp [length_finList, hi]) = ⟨i, hi⟩ := by
-  simp [finList]
-
 private def affineBlock {q : ℕ} (hq : 0 < q) (p : Fin q × Fin q) : List (Fin q × Fin q) :=
-  (finList q).map fun j ↦ (j, ⟨(p.1.val * j.val + p.2.val) % q, Nat.mod_lt _ hq⟩)
+  (List.finRange q).map fun j ↦ (j, ⟨(p.1.val * j.val + p.2.val) % q, Nat.mod_lt _ hq⟩)
 
 private theorem length_affineBlock {q : ℕ} (hq : 0 < q) (p : Fin q × Fin q) :
     (affineBlock hq p).length = q := by
-  simp [affineBlock, length_finList]
+  simp [affineBlock]
 
 private theorem getElem_affineBlock {q : ℕ} (hq : 0 < q) (p : Fin q × Fin q) {r : ℕ} (hr : r < q) :
     (affineBlock hq p)[r]'(by simp [length_affineBlock, hr]) =
       (⟨r, hr⟩, ⟨(p.1.val * r + p.2.val) % q, Nat.mod_lt _ hq⟩) := by
-  simp only [affineBlock, List.getElem_map, getElem_finList hr]
+  simp [affineBlock]
+
+private theorem add_mod_sub_cancel_left {q x c : ℕ} (hx : x < q) (hc : c < q) :
+    ((x + c) % q + q - x) % q = c := by
+  by_cases hlt : x + c < q
+  · rw [Nat.mod_eq_of_lt hlt, show x + c + q - x = q + c by omega,
+      Nat.add_mod_left, Nat.mod_eq_of_lt hc]
+  · have hmod : (x + c) % q = x + c - q := by
+      conv_lhs => rw [show x + c = q + (x + c - q) by omega]
+      rw [Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
+    rw [hmod, show x + c - q + q - x = c by omega, Nat.mod_eq_of_lt hc]
 
 private def recoverPair {q : ℕ} (hq : 0 < q) (j₀ : ℕ) (y₀ y₁ : Fin q) : Fin q × Fin q :=
   let aVal := (y₁.val + q - y₀.val) % q
@@ -119,43 +123,20 @@ private theorem recoverPair_spec {q : ℕ} (hq : 0 < q) {j₀ : ℕ} (p : Fin q 
   set y₀ := (a * j₀ + b) % q
   set y₁ := (a * (j₀ + 1) + b) % q
   have hy₀ : y₀ < q := Nat.mod_lt _ hq
-  have hy₁ : y₁ < q := Nat.mod_lt _ hq
   have hstep : y₁ = (y₀ + a) % q := by
     have hmul : a * (j₀ + 1) + b = (a * j₀ + b) + a := by
       rw [Nat.mul_add, Nat.mul_one, Nat.add_right_comm]
     dsimp [y₁, y₀]
     simp [hmul, Nat.add_mod]
-  have ha_rec : (y₁ + q - y₀) % q = a := by
-    by_cases hlt : y₀ + a < q
-    · have hy₁_eq : y₁ = y₀ + a := by rw [hstep, Nat.mod_eq_of_lt hlt]
-      have hsub : y₁ + q - y₀ = q + a := by omega
-      rw [hsub, Nat.add_mod_left, Nat.mod_eq_of_lt ha]
-    · have hlt2 : y₀ + a - q < q := by omega
-      have heq : y₀ + a = q + (y₀ + a - q) := by omega
-      have hmod : (y₀ + a) % q = y₀ + a - q := by
-        conv_lhs => rw [heq]
-        rw [Nat.add_mod_left, Nat.mod_eq_of_lt hlt2]
-      have hy₁_eq : y₁ = y₀ + a - q := hstep.trans hmod
-      have hsub : y₁ + q - y₀ = a := by omega
-      rw [hsub, Nat.mod_eq_of_lt ha]
+  have ha_rec : (y₁ + q - y₀) % q = a :=
+    hstep ▸ add_mod_sub_cancel_left hy₀ ha
   set d := (a * j₀) % q
   have hd : d < q := Nat.mod_lt _ hq
   have hy₀_d : y₀ = (d + b) % q := by
     dsimp [y₀, d]
     simp [Nat.add_mod]
-  have hb_rec : (y₀ + q - d) % q = b := by
-    by_cases hlt : d + b < q
-    · have hy₀_eq : y₀ = d + b := by rw [hy₀_d, Nat.mod_eq_of_lt hlt]
-      have hsub : y₀ + q - d = q + b := by omega
-      rw [hsub, Nat.add_mod_left, Nat.mod_eq_of_lt hb]
-    · have hlt2 : d + b - q < q := by omega
-      have heq : d + b = q + (d + b - q) := by omega
-      have hmod : (d + b) % q = d + b - q := by
-        conv_lhs => rw [heq]
-        rw [Nat.add_mod_left, Nat.mod_eq_of_lt hlt2]
-      have hy₀_eq : y₀ = d + b - q := hy₀_d.trans hmod
-      have hsub : y₀ + q - d = b := by omega
-      rw [hsub, Nat.mod_eq_of_lt hb]
+  have hb_rec : (y₀ + q - d) % q = b :=
+    hy₀_d ▸ add_mod_sub_cancel_left hd hb
   ext <;> simp [recoverPair, y₀, y₁, ha_rec, d, hb_rec]
 
 private def extractBlocks {q : ℕ} (hq : 0 < q) (j₀ : ℕ) :
@@ -252,17 +233,17 @@ private theorem extractBlocks_affineBlock {q : ℕ} (hq : 0 < q) {j₀ : ℕ} (h
               exact ⟨r' + 1, Nat.succ_lt_succ hr', heq⟩
           rw [ih hs']
           simp only [ha, hex_iff, ↓reduceIte]
-  have hs_step : ∀ r : ℕ, (hr : r + 1 < (finList q).length) →
-      ((finList q)[r + 1]'hr).val = ((finList q)[r]'(Nat.lt_of_succ_lt hr)).val + 1 := by
+  have hs_step : ∀ r : ℕ, (hr : r + 1 < (List.finRange q).length) →
+      ((List.finRange q)[r + 1]'hr).val =
+        ((List.finRange q)[r]'(Nat.lt_of_succ_lt hr)).val + 1 := by
     intro r hr
-    rw [length_finList] at hr
-    rw [getElem_finList hr, getElem_finList (Nat.lt_of_succ_lt hr)]
-  have hex : ∃ r : ℕ, ∃ hr : r + 1 < (finList q).length,
-      ((finList q)[r]'(Nat.lt_of_succ_lt hr)).val = j₀ := by
-    refine ⟨j₀, by rw [length_finList]; exact hj₀, ?_⟩
-    rw [getElem_finList (Nat.lt_of_succ_lt hj₀)]
-  change extractBlocks hq j₀ ((finList q).map f) = [p]
-  rw [haux (finList q) hs_step]
+    simp [List.getElem_finRange]
+  have hex : ∃ r : ℕ, ∃ hr : r + 1 < (List.finRange q).length,
+      ((List.finRange q)[r]'(Nat.lt_of_succ_lt hr)).val = j₀ := by
+    refine ⟨j₀, by rw [List.length_finRange]; exact hj₀, ?_⟩
+    simp [List.getElem_finRange]
+  change extractBlocks hq j₀ ((List.finRange q).map f) = [p]
+  rw [haux (List.finRange q) hs_step]
   simp only [hex, ↓reduceIte]
 
 private theorem getLast_affineBlock_ne {q : ℕ} (hq : 0 < q) {j₀ : ℕ} (hj₀ : j₀ + 1 < q)
@@ -817,17 +798,7 @@ private theorem reflects_flatMap_affineBlock_imp {q : ℕ} (hq2 : 2 ≤ q)
     have hpair_W : [(φ y).getLast hy_ne, (φ z).head hz_ne] <:+: W.flatMap (affineBlock hq) := by
       have h1 : φ y ++ φ z <:+: β.flatMap φ := by
         simpa [List.flatMap_cons, List.flatMap_nil] using hyz.flatMap φ
-      have h2 : [(φ y).getLast hy_ne, (φ z).head hz_ne] <:+: φ y ++ φ z := by
-        have hy_sp : (φ y).dropLast ++ [(φ y).getLast hy_ne] = φ y :=
-          List.dropLast_append_getLast hy_ne
-        have hz_sp : (φ z).head hz_ne :: (φ z).tail = φ z := List.cons_head_tail hz_ne
-        refine ⟨(φ y).dropLast, (φ z).tail, ?_⟩
-        calc
-          (φ y).dropLast ++ [(φ y).getLast hy_ne, (φ z).head hz_ne] ++ (φ z).tail
-              = ((φ y).dropLast ++ [(φ y).getLast hy_ne]) ++ ((φ z).head hz_ne :: (φ z).tail) := by
-                simp [List.append_assoc]
-          _ = φ y ++ φ z := by rw [hy_sp, hz_sp]
-      exact (h2.trans h1).trans hinf
+      exact ((pair_getLast_head_infix hy_ne hz_ne).trans h1).trans hinf
     have hstep := hpos_step _ _ hpair_W (hlast_ne y hyw hy_ne)
     simp only [bFn, aFn, hyw, hzw, ↓reduceDIte]
     rw [hstep]
@@ -929,16 +900,13 @@ private theorem length_affineWord {q : ℕ} (hq : 0 < q) (m : ℕ) :
   induction m with
   | zero => simp [affineWord]
   | succ m ih =>
-    have hflat : ∀ L : List (Fin q × Fin q),
-        (L.flatMap (affineBlock hq)).length = q * L.length := by
-      intro L
-      induction L with
-      | nil => simp
-      | cons p ps ihL =>
-        simp [List.flatMap_cons, length_affineBlock, ihL, Nat.mul_add, Nat.add_comm]
-    rw [affineWord, hflat, ih, Nat.pow_succ, Nat.mul_comm]
+    rw [affineWord, List.length_flatMap_of_forall_length_eq (fun p _ ↦ length_affineBlock hq p),
+      ih, Nat.pow_succ]
 
-/-- Every unavoidable pattern is reflected by some canonical Zimin word `ziminWord k`. -/
+/-- Every unavoidable pattern is reflected by some canonical Zimin word `ziminWord k`
+([Zimin1984, Theorem 1]; [Sapir2014, Theorem 2.5.14]). This gives the existential-index
+form (`∃ k, Reflects (ziminWord k) w`) using non-erasing substitutions on occurring letters and
+contiguous factor containment. -/
 theorem IsUnavoidable.exists_reflects_ziminWord {w : List A} (hw : IsUnavoidable w) :
     ∃ k : ℕ, Reflects (ziminWord k) w := by
   let q := w.length + 2
@@ -969,18 +937,24 @@ theorem IsUnavoidable.exists_reflects_ziminWord {w : List A} (hw : IsUnavoidable
         (fun γ hγ ↦ ihm γ (Nat.le_trans hγ hβ))
   exact hind N w (Nat.le_refl _) href_N
 
-/-- **Zimin's Theorem**: a pattern `w : List A` is unavoidable if and only if some
-canonical
-Zimin word `ziminWord k` reflects `w`.
--/
+/-- **Zimin's Theorem** ([Zimin1984, Theorem 1]; [Sapir2014, Theorem 2.5.14]): a pattern
+`w : List A` is unavoidable if and only if some canonical Zimin word `ziminWord k` reflects `w`.
+
+This states the existential-index characterization (`∃ k, Reflects (ziminWord k) w`), whereas
+[Sapir2014, Theorem 2.5.14] fixes `k` to the number of distinct letters occurring in `w`;
+reflection (`Reflects`) uses a non-erasing substitution on letters occurring in `w` and contiguous
+factor containment. -/
 theorem isUnavoidable_iff_exists_reflects_ziminWord {w : List A} :
     IsUnavoidable w ↔ ∃ k : ℕ, Reflects (ziminWord k) w :=
   ⟨IsUnavoidable.exists_reflects_ziminWord,
     fun ⟨k, hk⟩ ↦ hk.isUnavoidable (isUnavoidable_ziminWord k)⟩
 
-/-- **Zimin–Sapir Theorem**: a pattern `w : List A` is unavoidable if
-and only if `w` can be reduced to `` by iteratively deleting free sets.
--/
+/-- **Zimin–Sapir Theorem** ([Zimin1984, Theorem 1]; [Sapir2014, Theorem 2.5.14]): a pattern
+`w : List A` is unavoidable if and only if `w` reduces to `[]` by iteratively deleting free sets.
+
+Here `IsFreeSetReducible` terminates at the empty word `[]` (including the empty pattern) rather
+than at a single-letter word as in [Sapir2014, Theorem 2.5.14]; for nonempty words the two
+stopping conventions are equivalent by one final deletion of the remaining singleton. -/
 theorem isUnavoidable_iff_isFreeSetReducible {w : List A} :
     IsUnavoidable w ↔ IsFreeSetReducible w :=
   isUnavoidable_iff_exists_reflects_ziminWord.trans
@@ -1031,17 +1005,7 @@ private theorem isFreeSet_identifyLetters_of_mem {w : List A} {X : Set A} (hX : 
     let v := w[s'.length + 1]'(by omega)
     have hfu' : f u = u' := by simpa [u] using hfu
     have hfv' : f v = v' := by simpa [v] using hfv
-    refine ⟨u, v, hfu', hfv', w.take s'.length, w.drop (s'.length + 2), ?_⟩
-    have ht1 : w.take (s'.length + 1) = w.take s'.length ++ [u] :=
-      List.take_succ_eq_append_getElem (by omega)
-    have ht2 : w.take (s'.length + 2) = w.take (s'.length + 1) ++ [v] :=
-      List.take_succ_eq_append_getElem (by omega)
-    calc
-      w.take s'.length ++ [u, v] ++ w.drop (s'.length + 2)
-          = (w.take s'.length ++ [u] ++ [v]) ++ w.drop (s'.length + 2) := by
-            simp [List.append_assoc]
-      _ = w.take (s'.length + 2) ++ w.drop (s'.length + 2) := by rw [← ht1, ← ht2]
-      _ = w := List.take_append_drop (s'.length + 2) w
+    exact ⟨u, v, hfu', hfv', pair_getElem_infix (by omega)⟩
   rw [hf_eq, isFreeSet_iff]
   intro x₀ hx₀ z_end hz_end hchain
   rcases hasAlternatingChain_iff_reflTransGen.mp hchain with ⟨b', hxb', hb'z⟩
@@ -1166,10 +1130,15 @@ private theorem isBEMReducible_of_freeSet_cover :
         · exact hals
       exact isBEMReducible_of_freeSet_cover ls hX hcov_ls hred
 
-/-- **Bean–Ehrenfeucht–McNulty Theorem**: a pattern `w : List A` is unavoidable if and only
-if `w` reduces to `` by iteratively deleting a free letter or identifying two distinct letters
-occurring in `w`.
--/
+/-- **Bean–Ehrenfeucht–McNulty Theorem** ([BeanEhrenfeuchtMcNulty1979, Theorem 3.22, pp. 284–285]):
+a pattern `w : List A` is unavoidable if and only if `w` reduces to `[]` by iteratively deleting a
+free letter or identifying two distinct letters occurring in `w`.
+
+Here `IsBEMReducible` terminates at the empty word `[]` (including the empty pattern) rather than
+at a word of length `1` as in [BeanEhrenfeuchtMcNulty1979, Theorem 3.22]; for nonempty words the
+two stopping conventions are equivalent by one final free-letter deletion of the singleton.
+Pattern avoidance (`IsUnavoidable`) uses non-erasing substitutions on occurring letters and
+contiguous factor containment. -/
 theorem isUnavoidable_iff_isBEMReducible {w : List A} :
     IsUnavoidable w ↔ IsBEMReducible w := by
   constructor
@@ -1224,8 +1193,7 @@ private theorem length_le_two_mul_deleteLetters_succ :
       omega
 
 /-- Every unavoidable pattern `w : List A` whose letters belong to a finite set `s : Finset A` has
-length at most `2 ^ s.card - 1`.
--/
+length at most `2 ^ s.card - 1` (matching [BeanEhrenfeuchtMcNulty1979, Theorem 3.13, p. 280]). -/
 theorem IsUnavoidable.length_le_two_pow_card_sub_one {w : List A} (hw : IsUnavoidable w)
     (s : Finset A) (hs : ∀ a ∈ w, a ∈ s) : w.length ≤ 2 ^ s.card - 1 := by
   classical

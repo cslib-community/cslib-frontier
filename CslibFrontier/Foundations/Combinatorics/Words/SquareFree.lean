@@ -13,26 +13,24 @@ public import Mathlib.Data.List.Infix
 public import Mathlib.Data.Set.Finite.Basic
 
 import Mathlib.Data.Fintype.Basic
+import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
 # Square-Free Words and Thue's Theorem
 
-A finite word `w : List A` over an alphabet `A` is *square-free*
-(`Cslib.Word.IsSquareFree`) if
-it contains no nonempty factor of the form `u ++ u`. Repeating a single letter adjacently (`[x,
-x]`)
-produces a square of length `2`, so square-free words have no equal consecutive letters.
+A finite word `w : List A` over an alphabet `A` is *square-free* (`Cslib.Word.IsSquareFree`) if
+it contains no nonempty factor of the form `u ++ u`. Repeating a single letter adjacently
+(`[x, x]`) produces a square of length `2`, so square-free words have no equal consecutive letters.
 
 Over a two-letter alphabet every word of length at least `4` contains a square, whereas Axel Thue
-proved in that arbitrarily long square-free words exist over a three-letter alphabet.
-Following
-John Leech, we construct arbitrarily long ternary square-free words under standard Lean
-axioms by iterating a `13`-uniform cyclic morphism `leechBlock : Fin 3 → List (Fin 3)`.
+[Thue1906] proved that arbitrarily long square-free words exist over a three-letter alphabet.
+Following John Leech [Leech1957], we construct arbitrarily long ternary square-free words under
+standard Lean axioms by iterating a `13`-uniform cyclic morphism
+`leechBlock : Fin 3 → List (Fin 3)`.
 
 ## Main definitions
 
-* `Cslib.Word.IsSquareFree`: predicate asserting that `w : List A` has no nonempty square
-  factor
+* `Cslib.Word.IsSquareFree`: predicate asserting that `w : List A` has no nonempty square factor
   `u ++ u <:+: w`.
 * `Cslib.Word.leechBlock`: Leech's `13`-uniform cyclic ternary morphism block on `Fin 3`.
 * `Cslib.Word.leechWord`: iterated Leech word of length `13 ^ k` over `Fin 3`.
@@ -41,16 +39,12 @@ axioms by iterating a `13`-uniform cyclic morphism `leechBlock : Fin 3 → List 
 
 * `Cslib.Word.IsSquareFree.of_infix`: factors of square-free words are square-free.
 * `Cslib.Word.IsSquareFree.map`: injective alphabet maps preserve square-freeness.
-* `Cslib.Word.not_isSquareFree_of_pair_infix`: any word containing `[x, x]` as a factor is
-  not
-  square-free.
-* `Cslib.Word.isSquareFree_leechWord`: every iterated Leech word `leechWord k` is
-  square-free.
-* `Cslib.Word.exists_isSquareFree_length`: **Thue's Theorem** — for every `n : ℕ`, there
-  exists
+* `Cslib.Word.IsSquareFree.flatMap_leechBlock`: Leech's `13`-uniform morphism preserves
+  square-freeness on `Fin 3`.
+* `Cslib.Word.isSquareFree_leechWord`: every iterated Leech word `leechWord k` is square-free.
+* `Cslib.Word.exists_isSquareFree_length`: **Thue's Theorem** — for every `n : ℕ`, there exists
   a square-free word over `Fin 3` of length `n`.
-* `Cslib.Word.infinite_setOf_isSquareFree`: the set of square-free words over `Fin 3` is
-  infinite.
+* `Cslib.Word.infinite_setOf_isSquareFree`: the set of square-free words over `Fin 3` is infinite.
 -/
 
 public section
@@ -117,20 +111,26 @@ theorem not_isSquareFree_of_pair_infix {w : List A} {x : A} (hx : [x, x] <:+: w)
     ¬ IsSquareFree w :=
   fun hw ↦ hw [x] (List.cons_ne_nil x []) hx
 
+/-- Any two consecutive entries `[w[i], w[i + 1]]` form a contiguous `2`-factor of `w`. -/
+theorem pair_getElem_infix {w : List A} {i : ℕ} (hi : i + 1 < w.length) :
+    [w[i]'(Nat.lt_of_succ_lt hi), w[i + 1]'hi] <:+: w := by
+  refine ⟨w.take i, w.drop (i + 2), ?_⟩
+  have h1 : w.take (i + 1) = w.take i ++ [w[i]'(Nat.lt_of_succ_lt hi)] :=
+    List.take_succ_eq_append_getElem (Nat.lt_of_succ_lt hi)
+  have h2 : w.take (i + 2) = w.take (i + 1) ++ [w[i + 1]'hi] :=
+    List.take_succ_eq_append_getElem hi
+  calc
+    w.take i ++ [w[i]'(Nat.lt_of_succ_lt hi), w[i + 1]'hi] ++ w.drop (i + 2)
+        = (w.take i ++ [w[i]'(Nat.lt_of_succ_lt hi)] ++ [w[i + 1]'hi]) ++ w.drop (i + 2) := by
+          simp [List.append_assoc]
+    _ = w.take (i + 2) ++ w.drop (i + 2) := by rw [← h1, ← h2]
+    _ = w := List.take_append_drop (i + 2) w
+
 /-- Adjacent letters in a square-free word are distinct. -/
 theorem IsSquareFree.getElem_ne_succ {w : List A} (hw : IsSquareFree w) {i : ℕ}
     (hi : i + 1 < w.length) : w[i] ≠ w[i + 1] := by
   intro heq
-  have hsub : [w[i], w[i + 1]] <:+: w := by
-    refine ⟨w.take i, w.drop (i + 2), ?_⟩
-    have h1 : w.take (i + 1) = w.take i ++ [w[i]] := List.take_succ_eq_append_getElem (by omega)
-    have h2 : w.take (i + 2) = w.take (i + 1) ++ [w[i + 1]] :=
-      List.take_succ_eq_append_getElem hi
-    calc
-      w.take i ++ [w[i], w[i + 1]] ++ w.drop (i + 2)
-          = (w.take i ++ [w[i]] ++ [w[i + 1]]) ++ w.drop (i + 2) := by simp [List.append_assoc]
-      _ = w.take (i + 2) ++ w.drop (i + 2) := by rw [← h1, ← h2]
-      _ = w := List.take_append_drop (i + 2) w
+  have hsub := pair_getElem_infix hi
   rw [← heq] at hsub
   exact not_isSquareFree_of_pair_infix hsub hw
 
@@ -264,19 +264,9 @@ def leechBlock (a : Fin 3) : List (Fin 3) :=
 theorem length_leechBlock (a : Fin 3) : (leechBlock a).length = 13 := by
   simp [leechBlock, leechBase]
 
-/-- Every `leechBlock a` is nonempty. -/
-theorem leechBlock_ne_nil (a : Fin 3) : leechBlock a ≠ [] := by
-  intro h
-  have := congrArg List.length h
-  simp at this
-
 private theorem length_flatMap_leechBlock (w : List (Fin 3)) :
     (w.flatMap leechBlock).length = 13 * w.length := by
-  induction w with
-  | nil => simp
-  | cons c cs ih =>
-    simp only [List.flatMap_cons, List.length_append, length_leechBlock, List.length_cons, ih]
-    omega
+  rw [List.length_flatMap_of_forall_length_eq (fun a _ ↦ length_leechBlock a), Nat.mul_comm]
 
 private theorem getElem_leechBlock_inj {a b : Fin 3} {r : ℕ} (hr : r < 13)
     (heq : (leechBlock a)[r]'(by simp [hr]) = (leechBlock b)[r]'(by simp [hr])) : a = b := by
@@ -590,12 +580,21 @@ def leechWord : ℕ → List (Fin 3)
   | 0 => [0]
   | k + 1 => (leechWord k).flatMap leechBlock
 
+/-- The `0`-th iterated Leech word is `[0]`. -/
+@[simp]
+theorem leechWord_zero : leechWord 0 = [0] := by
+  rfl
+
+/-- Recursive unfolding `leechWord (k + 1) = (leechWord k).flatMap leechBlock`. -/
+theorem leechWord_succ (k : ℕ) : leechWord (k + 1) = (leechWord k).flatMap leechBlock := by
+  rfl
+
 /-- Every `leechWord k` has length `13 ^ k`. -/
 @[simp]
 theorem length_leechWord (k : ℕ) : (leechWord k).length = 13 ^ k := by
   induction k with
-  | zero => simp [leechWord]
-  | succ k ih => rw [leechWord, length_flatMap_leechBlock, ih, Nat.pow_succ, Nat.mul_comm]
+  | zero => simp [leechWord_zero]
+  | succ k ih => rw [leechWord_succ, length_flatMap_leechBlock, ih, Nat.pow_succ, Nat.mul_comm]
 
 /-- Every iterated Leech word `leechWord k` is square-free. -/
 theorem isSquareFree_leechWord (k : ℕ) : IsSquareFree (leechWord k) := by
@@ -603,9 +602,9 @@ theorem isSquareFree_leechWord (k : ℕ) : IsSquareFree (leechWord k) := by
   | zero => exact isSquareFree_singleton 0
   | succ k ih => exact ih.flatMap_leechBlock
 
-/-- **Thue's Square-Free Word Theorem**: for every length `n : ℕ`, there exists a
-square-free word over `Fin 3` of length `n`.
--/
+/-- **Thue's Square-Free Word Theorem** ([Thue1906]; constructed via Leech's `13`-uniform
+morphism [Leech1957]): for every length `n : ℕ`, there exists a square-free word over `Fin 3` of
+length `n`. -/
 theorem exists_isSquareFree_length (n : ℕ) :
     ∃ w : List (Fin 3), w.length = n ∧ IsSquareFree w := by
   have hlt : n ≤ 13 ^ n := Nat.le_of_lt (Nat.lt_pow_self (by decide : 1 < 13))

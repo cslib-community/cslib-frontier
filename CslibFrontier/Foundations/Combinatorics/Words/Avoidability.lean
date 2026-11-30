@@ -6,75 +6,68 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
-import Mathlib.Data.Set.Finite.List
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.List.Infix
 public import Mathlib.Data.Set.Finite.Basic
 
+import Mathlib.Data.Finset.Order
 import Mathlib.Data.Fintype.Basic
+import Mathlib.Data.List.Perm.Subperm
+import Mathlib.Data.Set.Finite.List
 import Mathlib.Logic.Relation
 import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
+import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
 # Word Pattern Reflection, Avoidability, Free Sets, and Zimin Words
 
-A finite pattern `u : List A` is *reflected* by a word `v : List B` (`Cslib.Word.Reflects
-v u`)
+A finite pattern `u : List A` is *reflected* by a word `v : List B` (`Cslib.Word.Reflects v u`)
 if there is a map `φ : A → List B` sending every letter occurring in `u` to a nonempty word over
-`B`
-such that `u.flatMap φ` occurs as a contiguous factor of `v`. Following Bean, Ehrenfeucht, and
-McNulty, a pattern `w : List A` is *unavoidable* (`Cslib.Word.IsUnavoidable`) if
-for every
-finite alphabet `B`, only finitely many words over `B` fail to reflect `w`; otherwise `w` is
-*avoidable* (`Cslib.Word.IsAvoidable`).
+`B` such that `u.flatMap φ` occurs as a contiguous factor of `v`. Following Bean, Ehrenfeucht, and
+McNulty [BeanEhrenfeuchtMcNulty1979], a pattern `w : List A` is *unavoidable*
+(`Cslib.Word.IsUnavoidable`) if for every finite alphabet `B`, only finitely many words over `B`
+fail to reflect `w`; otherwise `w` is *avoidable* (`Cslib.Word.IsAvoidable`).
 
 This module develops the foundational algebra of pattern reflection, avoidability of repeated
-adjacent letters via Thue's ternary square-free words, letter deletion and identification, free
-letters and free sets via alternating `2`-factor chains, the Bean–Ehrenfeucht–McNulty telescoping
-morphism lift across free-set deletion, canonical Zimin words `Z_k`
-(`Cslib.Word.ziminWord`), the
-equivalence between free-set reducibility and reflection in `Z_k`, and the unavoidability of every
-`Z_k` under standard Lean axioms.
+adjacent letters via Thue's ternary square-free words [Thue1906], letter deletion and
+identification, free letters and free sets via alternating `2`-factor chains
+[BeanEhrenfeuchtMcNulty1979, Definition 3.18], the Bean–Ehrenfeucht–McNulty telescoping morphism
+lift across free-set deletion [BeanEhrenfeuchtMcNulty1979, Lemma 3.20], canonical Zimin words
+`Z_k` (`Cslib.Word.ziminWord`) [Zimin1984], the equivalence between free-set reducibility and
+reflection in `Z_k` [Sapir2014, Section 2.5], and the unavoidability of every `Z_k` under standard
+Lean axioms.
 
 ## Main definitions
 
 * `Cslib.Word.Reflects`: non-erasing morphic factor relation `u.flatMap φ <:+: v`.
 * `Cslib.Word.IsUnavoidableFor`: finiteness of non-reflecting words inside a language `L`.
-* `Cslib.Word.IsUnavoidable` / `Cslib.Word.IsAvoidable`: unavoidability and
-  avoidability of a
+* `Cslib.Word.IsUnavoidable` / `Cslib.Word.IsAvoidable`: unavoidability and avoidability of a
   word pattern across all finite alphabets.
-* `Cslib.Word.deleteLetters` / `Cslib.Word.deleteLetter` /
-  `Cslib.Word.identifyLetters`:
+* `Cslib.Word.deleteLetters` / `Cslib.Word.deleteLetter` / `Cslib.Word.identifyLetters`:
   letter-set deletion `w^X`, single-letter deletion `w^x`, and letter identification `x ↦ y`.
-* `Cslib.Word.HasAlternatingChain` / `Cslib.Word.IsFreeLetter` /
-  `Cslib.Word.IsFreeSet`:
+* `Cslib.Word.HasAlternatingChain` / `Cslib.Word.IsFreeLetter` / `Cslib.Word.IsFreeSet`:
   alternating `2`-factor chains, free letters, and free sets in a pattern.
 * `Cslib.Word.SameRightNeighbor`: shared-right-neighbor relation on left components of
   `2`-factors.
-* `Cslib.Word.ziminWord`: canonical Zimin words `Z_0 =`, `Z_{k+1} = Z_k ++ [k] ++ Z_k`.
-* `Cslib.Word.IsFreeSetReducible` / `Cslib.Word.IsBEMReducible`: Sapir/Zimin
-  free-set
-  reducibility and Bean–Ehrenfeucht–McNulty reducibility to ``.
+* `Cslib.Word.ziminWord`: canonical Zimin words `Z_0 = []`, `Z_{k+1} = Z_k ++ [k] ++ Z_k`.
+* `Cslib.Word.IsFreeSetReducible` / `Cslib.Word.IsBEMReducible`: Sapir/Zimin free-set
+  reducibility and Bean–Ehrenfeucht–McNulty reducibility to `[]`.
 
 ## Main results
 
 * `Cslib.Word.Reflects.trans`: word reflection is transitive across morphisms.
 * `Cslib.Word.isAvoidable_of_pair_infix`: any pattern containing `[x, x]` as a factor is
   avoidable.
-* `Cslib.Word.hasAlternatingChain_iff_reflTransGen`: reachability characterization of
-  alternating
+* `Cslib.Word.hasAlternatingChain_iff_reflTransGen`: reachability characterization of alternating
   `2`-factor chains.
-* `Cslib.Word.flatMap_telescoping`: boundary-cancelling telescoping identity for word
-  morphisms.
-* `Cslib.Word.reflects_append_singleton_of_isFreeSet`: telescoping morphism lift across
-  deletion
+* `Cslib.Word.flatMap_telescoping`: boundary-cancelling telescoping identity for word morphisms.
+* `Cslib.Word.reflects_append_singleton_of_isFreeSet`: telescoping morphism lift across deletion
   of a free set.
 * `Cslib.Word.isFreeSetReducible_iff_exists_reflects_ziminWord`: free-set reducibility is
   equivalent to reflection in some Zimin word `ziminWord k`.
-* `Cslib.Word.isUnavoidable_ziminWord`: every canonical Zimin word `ziminWord k` is
-  unavoidable.
+* `Cslib.Word.isUnavoidable_ziminWord`: every canonical Zimin word `ziminWord k` is unavoidable.
 -/
 
 public section
@@ -155,13 +148,9 @@ theorem Reflects.trans {u : List A} {v : List B} {w : List C} (h₁ : Reflects v
     exact (hinf₁.flatMap ψ).trans hinf₂
 
 /-- Any letter-wise image `w.map f` reflects `w`. -/
-theorem reflects_map (f : A → B) (w : List A) : Reflects (w.map f) w := by
-  refine ⟨fun a ↦ [f a], fun _ _ ↦ List.cons_ne_nil _ _, ?_⟩
-  have heq : w.flatMap (fun a ↦ [f a]) = w.map f := by
-    induction w with
-    | nil => rfl
-    | cons a as ih => simp [List.flatMap_cons, ih]
-  simp [heq]
+theorem reflects_map (f : A → B) (w : List A) : Reflects (w.map f) w :=
+  ⟨fun a ↦ [f a], fun _ _ ↦ List.cons_ne_nil _ _,
+    (List.map_eq_flatMap (f := f) (l := w)).symm ▸ List.infix_refl _⟩
 
 /-- An injective letter-wise renaming reflects in both directions: `w` reflects `w.map f`. -/
 theorem Reflects.of_injective_map {f : A → B} (hf : Function.Injective f) (w : List A) :
@@ -202,10 +191,20 @@ many words in `L` reflect `w`. -/
 def IsUnavoidableFor (L : Set (List B)) (w : List A) : Prop :=
   {v ∈ L | ¬ Reflects v w}.Finite
 
+/-- Unfolded characterization of `IsUnavoidableFor`. -/
+theorem isUnavoidableFor_iff {L : Set (List B)} {w : List A} :
+    IsUnavoidableFor L w ↔ {v ∈ L | ¬ Reflects v w}.Finite := by
+  rfl
+
 /-- A pattern `w : List A` is *unavoidable* if for every finite alphabet `Fin k`, all but finitely
 many words over `Fin k` reflect `w`. -/
 def IsUnavoidable (w : List A) : Prop :=
   ∀ k : ℕ, IsUnavoidableFor (Set.univ : Set (List (Fin k))) w
+
+/-- Unfolded characterization of `IsUnavoidable`. -/
+theorem isUnavoidable_iff {w : List A} :
+    IsUnavoidable w ↔ ∀ k : ℕ, IsUnavoidableFor (Set.univ : Set (List (Fin k))) w := by
+  rfl
 
 /-- A pattern `w : List A` is *avoidable* if it is not unavoidable. -/
 def IsAvoidable (w : List A) : Prop :=
@@ -242,18 +241,6 @@ theorem isAvoidable_of_infinite_not_reflects [Finite B] {L : Set (List B)} {w : 
   intro hw
   exact hL ((hw.isUnavoidableFor L).subset fun v hv ↦ ⟨hv, hav v hv⟩)
 
-private theorem exists_gt_of_finset (s : Finset ℕ) : ∃ N : ℕ, ∀ m ∈ s, m < N := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => exact ⟨0, by simp⟩
-  | insert a s _ ih =>
-    rcases ih with ⟨N, hN⟩
-    refine ⟨max (a + 1) N, fun m hm ↦ ?_⟩
-    rcases Finset.mem_insert.mp hm with rfl | hms
-    · omega
-    · have := hN m hms
-      omega
-
 private def wordsOfLength (alph : List B) : ℕ → List (List B)
   | 0 => [[]]
   | n + 1 => alph.flatMap fun b ↦ (wordsOfLength alph n).map (b :: ·)
@@ -272,16 +259,9 @@ private theorem length_wordsOfLength (alph : List B) (n : ℕ) :
   induction n with
   | zero => simp [wordsOfLength]
   | succ n ih =>
-    have haux : ∀ l : List B,
-        (l.flatMap fun b ↦ (wordsOfLength alph n).map (b :: ·)).length =
-          l.length * (wordsOfLength alph n).length := by
-      intro l
-      induction l with
-      | nil => simp
-      | cons b bs ihb =>
-        simp only [List.flatMap_cons, List.length_append, List.length_map, List.length_cons, ihb]
-        rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
-    rw [wordsOfLength, haux, ih, Nat.pow_succ, Nat.mul_comm]
+    rw [wordsOfLength,
+      List.length_flatMap_of_forall_length_eq (k := (wordsOfLength alph n).length)
+        (fun _ _ ↦ List.length_map _), ih, Nat.pow_succ, Nat.mul_comm]
 
 /-- Over any finite alphabet `B`, `w` is unavoidable for `Set.univ : Set (List B)` if and only if
 there exists a threshold length `N` such that every word over `B` of length at least `N` reflects
@@ -297,12 +277,12 @@ theorem isUnavoidableFor_univ_iff_exists_length [Finite B] {w : List A} :
         ext v; simp
       rw [heq]
       exact hfin.image List.length
-    obtain ⟨N, hN⟩ := exists_gt_of_finset hlen_fin.toFinset
-    refine ⟨N, fun v hv ↦ ?_⟩
+    obtain ⟨M, hM⟩ := Finset.exists_le hlen_fin.toFinset
+    refine ⟨M + 1, fun v hv ↦ ?_⟩
     by_contra hnr
     have hmem : v.length ∈ hlen_fin.toFinset :=
       hlen_fin.mem_toFinset.mpr ⟨v, hnr, rfl⟩
-    have := hN v.length hmem
+    have := hM v.length hmem
     omega
   · rintro ⟨N, hN⟩
     refine (List.finite_length_lt B N).subset ?_
@@ -372,8 +352,9 @@ section OperationsAndFreeSets
 variable {A B : Type*}
 
 /-- Delete all occurrences of letters belonging to `X : Set A` from `w : List A` (`w^X`). -/
-noncomputable def deleteLetters (X : Set A) (w : List A) : List A := by
-  classical exact w.filter (fun a ↦ ¬ decide (a ∈ X))
+noncomputable def deleteLetters (X : Set A) (w : List A) : List A :=
+  open scoped Classical in
+  w.filter (fun a ↦ ¬ decide (a ∈ X))
 
 /-- Delete all occurrences of a single letter `x : A` from `w : List A` (`w^x`). -/
 noncomputable def deleteLetter (x : A) (w : List A) : List A :=
@@ -385,8 +366,9 @@ theorem deleteLetter_eq_deleteLetters (x : A) (w : List A) :
   rfl
 
 /-- Replace every occurrence of `x` in `w` by `y` (letter identification). -/
-noncomputable def identifyLetters (x y : A) (w : List A) : List A := by
-  classical exact w.map (fun a ↦ if a = x then y else a)
+noncomputable def identifyLetters (x y : A) (w : List A) : List A :=
+  open scoped Classical in
+  w.map (fun a ↦ if a = x then y else a)
 
 /-- Deleting any letter set from `[]` yields `[]`. -/
 @[simp]
@@ -677,14 +659,10 @@ theorem flatMap_telescoping {δR δL ψ φ₀ : A → List B} :
     rw [hlast, ← List.append_assoc, hletter y (by simp), List.append_assoc, hyz, hih,
       ← List.append_assoc]
 
-/-- **Telescoping Block-Morphism Lemma**: if `X` is a free set
-for
-`w : List A` and every letter `z ∈ w` outside `X` maps under `φ` to a word `a :: u z` starting
-with
-`a : B` of length at least `2` (`u z ≠`), then there exists a morphism `ψ : A → List B` sending
-every letter of `w` to a nonempty word such that
-`w.flatMap ψ <:+: (deleteLetters X w).flatMap φ ++ [a]`.
--/
+/-- **Telescoping Block-Morphism Lemma**: if `X` is a free set for `w : List A` and every letter
+`z ∈ w` outside `X` maps under `φ` to a word `a :: u z` starting with `a : B` of length at least
+`2` (`u z ≠ []`), then there exists a morphism `ψ : A → List B` sending every letter of `w` to a
+nonempty word such that `w.flatMap ψ <:+: (deleteLetters X w).flatMap φ ++ [a]`. -/
 theorem reflects_append_singleton_of_isFreeSet {w : List A} {X : Set A} (hX : IsFreeSet w X)
     (a : B) {φ : A → List B} (hφ : ∀ z ∈ w, z ∉ X → ∃ u : List B, u ≠ [] ∧ φ z = a :: u) :
     ∃ ψ : A → List B, (∀ z ∈ w, ψ z ≠ []) ∧
@@ -856,17 +834,15 @@ theorem IsFreeSet.reflects_ziminWord_succ {w : List A} {X : Set A} (hX : IsFreeS
   rw [hflat] at hinf
   exact hinf.trans (isInfix_flatMap_zero_succ hinf₀)
 
-/-- Reducibility of a pattern to `` by iteratively deleting free sets
-.
--/
+/-- Reducibility of a pattern to `[]` by iteratively deleting free sets
+([Zimin1984]; [Sapir2014, Section 2.5]). -/
 inductive IsFreeSetReducible : List A → Prop where
   | nil : IsFreeSetReducible []
   | delete_freeSet {w : List A} {X : Set A} :
       IsFreeSet w X → IsFreeSetReducible (deleteLetters X w) → IsFreeSetReducible w
 
-/-- Reducibility of a pattern to `` by iteratively deleting a free letter or identifying two
-distinct letters occurring in the pattern.
--/
+/-- Reducibility of a pattern to `[]` by iteratively deleting a free letter or identifying two
+distinct letters occurring in the pattern ([BeanEhrenfeuchtMcNulty1979, Section 3, p. 284]). -/
 inductive IsBEMReducible : List A → Prop where
   | nil : IsBEMReducible []
   | delete_freeLetter {w : List A} {x : A} :
@@ -911,7 +887,9 @@ private theorem zero_alt_in_interleaved :
         rcases hst' with ⟨rfl, hrest⟩
         exact zero_alt_in_interleaved ms ⟨s'', t, hrest⟩
 
-private theorem pair_getLast_head_infix {u v : List ℕ} (hu : u ≠ []) (hv : v ≠ []) :
+/-- The last letter of a nonempty word `u` followed by the first letter of a nonempty word `v`
+forms a contiguous `2`-factor of `u ++ v`. -/
+theorem pair_getLast_head_infix {u v : List A} (hu : u ≠ []) (hv : v ≠ []) :
     [u.getLast hu, v.head hv] <:+: u ++ v := by
   have hu_eq : u.dropLast ++ [u.getLast hu] = u := List.dropLast_append_getLast hu
   have hv_eq : v.head hv :: v.tail = v := List.cons_head_tail hv
@@ -924,33 +902,20 @@ private theorem pair_getLast_head_infix {u v : List ℕ} (hu : u ≠ []) (hv : v
 private def unzeroWord : List ℕ → List ℕ :=
   List.filterMap fun n ↦ if n = 0 then none else some (n - 1)
 
-private theorem unzeroWord_append (u v : List ℕ) :
-    unzeroWord (u ++ v) = unzeroWord u ++ unzeroWord v :=
-  List.filterMap_append
-
 private theorem isInfix_unzeroWord {s v : List ℕ} (h : s <:+: v) :
     unzeroWord s <:+: unzeroWord v := by
   rcases h with ⟨l₁, l₂, rfl⟩
-  exact ⟨unzeroWord l₁, unzeroWord l₂, by simp [unzeroWord_append]⟩
+  exact ⟨unzeroWord l₁, unzeroWord l₂, by simp [unzeroWord, List.filterMap_append]⟩
 
 private theorem unzeroWord_ziminWord_succ (k : ℕ) :
     unzeroWord (ziminWord (k + 1)) = ziminWord k := by
-  rw [ziminWord_succ_eq_flatMap, unzeroWord_append]
-  have h0 : unzeroWord [0] = [] := rfl
+  rw [ziminWord_succ_eq_flatMap, unzeroWord, List.filterMap_append, List.filterMap_flatMap]
+  have h0 : List.filterMap (fun n : ℕ ↦ if n = 0 then none else some (n - 1)) [0] = [] := rfl
   rw [h0, List.append_nil]
-  induction ziminWord k with
-  | nil => rfl
-  | cons m ms ih =>
-    simp only [List.flatMap_cons, unzeroWord_append, ih]
-    have hpair : unzeroWord [0, m + 1] = [m] := by simp [unzeroWord]
-    rw [hpair]
-    rfl
-
-private theorem unzeroWord_flatMap (w : List A) (φ : A → List ℕ) :
-    unzeroWord (w.flatMap φ) = w.flatMap (fun a ↦ unzeroWord (φ a)) := by
-  induction w with
-  | nil => rfl
-  | cons a as ih => simp [List.flatMap_cons, unzeroWord_append, ih]
+  have hstep : ∀ m : ℕ,
+      List.filterMap (fun n : ℕ ↦ if n = 0 then none else some (n - 1)) [0, m + 1] = [m] :=
+    fun m ↦ by simp
+  simp only [hstep, List.flatMap_singleton']
 
 /-- Free-set reducibility is equivalent to reflection in some Zimin word `ziminWord k`. -/
 theorem isFreeSetReducible_iff_exists_reflects_ziminWord {w : List A} :
@@ -1057,7 +1022,7 @@ theorem isFreeSetReducible_iff_exists_reflects_ziminWord {w : List A} :
             exact False.elim (halt.mp rfl rfl)
         · have heq : (deleteLetters X w).flatMap (fun a ↦ unzeroWord (φ a)) =
               unzeroWord (w.flatMap φ) := by
-            rw [unzeroWord_flatMap]
+            rw [unzeroWord, List.filterMap_flatMap]
             have haux : ∀ l : List A,
                 (deleteLetters X l).flatMap (fun a ↦ unzeroWord (φ a)) =
                   l.flatMap (fun a ↦ unzeroWord (φ a)) := by
@@ -1077,36 +1042,6 @@ theorem isFreeSetReducible_iff_exists_reflects_ziminWord {w : List A} :
           rw [heq, ← unzeroWord_ziminWord_succ]
           exact isInfix_unzeroWord hinf
       exact IsFreeSetReducible.delete_freeSet hX_free (ih href_del)
-
-private theorem nodup_length_le_of_subset {B : Type*} :
-    ∀ {l₁ l₂ : List B}, l₁.Nodup → (∀ x ∈ l₁, x ∈ l₂) → l₁.length ≤ l₂.length
-  | [], _, _, _ => Nat.zero_le _
-  | x :: xs, l₂, hnd, hsub => by
-    classical
-    rcases List.nodup_cons.mp hnd with ⟨hx_xs, hnd_xs⟩
-    have hx_l₂ : x ∈ l₂ := hsub x (by simp)
-    have hsub_er : ∀ y ∈ xs, y ∈ l₂.erase x := by
-      intro y hy
-      have hne : y ≠ x := fun heq ↦ hx_xs (heq ▸ hy)
-      exact (List.mem_erase_of_ne hne).mpr (hsub y (by simp [hy]))
-    have hle := nodup_length_le_of_subset hnd_xs hsub_er
-    have her := List.length_erase_of_mem hx_l₂
-    have hpos : 0 < l₂.length := List.length_pos_of_mem hx_l₂
-    simp only [List.length_cons]
-    omega
-
-private theorem exists_getElem_eq_of_not_nodup {B : Type*} :
-    ∀ {l : List B}, ¬ l.Nodup →
-      ∃ (i₁ i₂ : ℕ) (h₁ : i₁ < i₂) (h₂ : i₂ < l.length), l[i₁]'(Nat.lt_trans h₁ h₂) = l[i₂]'h₂
-  | [], h => absurd List.nodup_nil h
-  | x :: xs, h => by
-    classical
-    by_cases hmem : x ∈ xs
-    · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hmem
-      exact ⟨0, j + 1, Nat.succ_pos j, Nat.succ_lt_succ hj, rfl⟩
-    · have hnd_xs : ¬ xs.Nodup := fun hnd ↦ h (List.nodup_cons.mpr ⟨hmem, hnd⟩)
-      obtain ⟨i₁, i₂, hlt, h₂, heq⟩ := exists_getElem_eq_of_not_nodup hnd_xs
-      exact ⟨i₁ + 1, i₂ + 1, Nat.succ_lt_succ hlt, Nat.succ_lt_succ h₂, heq⟩
 
 /-- Every canonical Zimin word `ziminWord k` is unavoidable. -/
 theorem isUnavoidable_ziminWord (k : ℕ) : IsUnavoidable (ziminWord k) := by
@@ -1139,16 +1074,24 @@ theorem isUnavoidable_ziminWord (k : ℕ) : IsUnavoidable (ziminWord k) := by
       have hnot_nd : ¬ slices.Nodup := by
         intro hnd
         let allW := wordsOfLength (List.finRange r) M
-        have hall_sub : ∀ u ∈ slices, u ∈ allW := by
+        have hall_sub : slices ⊆ allW := by
           intro u hu
           simp only [slices, List.mem_map, List.mem_range] at hu
           rcases hu with ⟨t, ht, rfl⟩
           exact mem_wordsOfLength List.mem_finRange (hslices_len t ht)
-        have hle := nodup_length_le_of_subset hnd hall_sub
+        have hle := (hnd.subperm hall_sub).length_le
         simp only [slices, allW, List.length_map, List.length_range, length_wordsOfLength,
           List.length_finRange, B_cnt] at hle
         omega
-      obtain ⟨i₁, i₂, hi_lt, hi₂_lt, hU_eq⟩ := exists_getElem_eq_of_not_nodup hnot_nd
+      have ⟨i₁, i₂, hi_lt, hi₂_lt, hU_eq⟩ :
+          ∃ (i₁ i₂ : ℕ) (h₁ : i₁ < i₂) (h₂ : i₂ < slices.length),
+            slices[i₁]'(Nat.lt_trans h₁ h₂) = slices[i₂]'h₂ := by
+        rw [List.nodup_iff_eq_of_getElem_eq] at hnot_nd
+        push Not at hnot_nd
+        rcases hnot_nd with ⟨i, j, hi, hj, heq, hne⟩
+        rcases lt_or_gt_of_ne hne with hlt | hgt
+        · exact ⟨i, j, hlt, hj, heq⟩
+        · exact ⟨j, i, hgt, hi, heq.symm⟩
       simp only [slices, List.length_map, List.length_range] at hi₂_lt
       simp only [slices, List.getElem_map, List.getElem_range] at hU_eq
       let U : List (Fin r) := (v.drop ((M + 1) * i₁)).take M
