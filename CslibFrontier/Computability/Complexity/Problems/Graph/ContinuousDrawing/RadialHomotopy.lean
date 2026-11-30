@@ -109,27 +109,31 @@ private theorem DiskCuts.radial_subpath_eq_segment {D : ContinuousDrawing G} (cu
     ring
   change cuts.radialExtend e z = AffineMap.lineMap (cuts.radialExtend e x)
     (cuts.radialExtend e y) (t : ℝ)
+  have interpolate {S : Set ℝ} (hS : Convex ℝ S) (hx : (x : ℝ) ∈ S) (hy : (y : ℝ) ∈ S)
+      {a b : ℂ} (slope origin scale : ℝ)
+      (hformula : ∀ u ∈ S,
+        cuts.radialExtend e u = AffineMap.lineMap a b (slope * (u - origin) / scale)) :
+      cuts.radialExtend e z = AffineMap.lineMap (cuts.radialExtend e x)
+        (cuts.radialExtend e y) (t : ℝ) := by
+    have hzS : (z : ℝ) ∈ S := by
+      rw [hz]
+      exact hS.lineMap_mem hx hy t.property
+    rw [hformula z hzS, hformula x hx, hformula y hy, ← AffineMap.apply_lineMap]
+    congr 1
+    rw [hz]
+    simp only [AffineMap.lineMap_apply_module, smul_eq_mul]
+    ring
   rcases h with ⟨hx, hy⟩ | ⟨hx, hy⟩
-  · have hza : (z : ℝ) ≤ cuts.start e := by
-      rw [hz]
-      exact (convex_Iic (cuts.start e)).lineMap_mem (show (x : ℝ) ∈ Iic _ from hx)
-        (show (y : ℝ) ∈ Iic _ from hy) t.property
-    rw [cuts.radialExtend_of_le_start e hza, cuts.radialExtend_of_le_start e hx,
-      cuts.radialExtend_of_le_start e hy, ← AffineMap.apply_lineMap]
-    congr 1
-    rw [hz]
-    simp only [AffineMap.lineMap_apply_module, smul_eq_mul]
-    ring
-  · have hzb : cuts.finish e ≤ (z : ℝ) := by
-      rw [hz]
-      exact (convex_Ici (cuts.finish e)).lineMap_mem (show (x : ℝ) ∈ Ici _ from hx)
-        (show (y : ℝ) ∈ Ici _ from hy) t.property
-    rw [cuts.radialExtend_of_finish_le e hzb, cuts.radialExtend_of_finish_le e hx,
-      cuts.radialExtend_of_finish_le e hy, ← AffineMap.apply_lineMap]
-    congr 1
-    rw [hz]
-    simp only [AffineMap.lineMap_apply_module, smul_eq_mul]
-    ring
+  · refine interpolate (convex_Iic (cuts.start e)) hx hy
+      (a := cuts.contact (e, false)) (b := D.vertex (G.edgeEndpoint e false))
+      (-1) (cuts.start e) (cuts.start e) ?_
+    intro u hu
+    simpa only [neg_one_mul, neg_sub] using cuts.radialExtend_of_le_start e hu
+  · refine interpolate (convex_Ici (cuts.finish e)) hx hy
+      (a := cuts.contact (e, true)) (b := D.vertex (G.edgeEndpoint e true))
+      1 (cuts.finish e) (1 - cuts.finish e) ?_
+    intro u hu
+    simpa only [one_mul] using cuts.radialExtend_of_finish_le e hu
 
 /-- Replacing a protected middle path by an endpoint-fixed homotopy gives a homotopy
 of the full radial route after attachment of its two inner segments. The deformation
