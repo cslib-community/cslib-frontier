@@ -82,13 +82,14 @@ abscissa, `ε ≤ α(A) < σ`.
 
 **Completeness.** For a given `P` and rate `ε`, some certificate is accepted exactly when `A` and
 `P` are both lists of `n` rows of `n` entries, `P` is symmetric, `xᵀ P x < 0` for some real `x`
-and the shifted residual is `⪰ 0` over `ℝ` (`InstabilityCert.exists_check_iff`). With `P` free and `ε > 0`, a rational `A` has an accepted
-certificate exactly when `α(A) > 0` (`InstabilityCert.exists_check_iff_exists_re_pos`). If `A` has
-an eigenvalue with `re μ > 0`, a rational `ε ∈ (0, re μ)` that avoids the finitely many values
-`re (μ₁ + μ₂) / 2` makes the Lyapunov map of `A - ε • 1` injective, so
-`(A - ε • 1)ᵀ P + P (A - ε • 1) = -1` has a unique solution, which is rational and symmetric, and
-`P` has negative energy somewhere because `A - ε • 1` is not Hurwitz
-(`Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`). No rounding is needed.
+and the shifted residual is `⪰ 0` over `ℝ` (`InstabilityCert.exists_check_iff`). With `P` free and
+`ε > 0`, a rational `A` has an accepted certificate exactly when `α(A) > 0`
+(`InstabilityCert.exists_check_iff_exists_re_pos`). If `A` has an eigenvalue with `re μ > 0`, a
+rational `ε ∈ (0, re μ)` that avoids the finitely many values `re (μ₁ + μ₂) / 2` makes the
+Lyapunov map of `A - ε • 1` injective, so `(A - ε • 1)ᵀ P + P (A - ε • 1) = -1` has a unique
+solution, which is rational and symmetric, and `P` has negative energy somewhere because
+`A - ε • 1` is not Hurwitz (`Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`). No
+rounding is needed.
 
 **The boundary `α(A) = 0` is not decided.** The stability certificate exists iff `α(A) < 0` and
 the instability certificate with `ε > 0` iff `α(A) > 0`, since both rest on open conditions: a
