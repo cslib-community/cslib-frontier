@@ -210,8 +210,8 @@ for the whole PR and in a few lines each, with declaration names:
    whether the length lies in the idea or in plumbing: facts the libraries have, parallel cases, a
    lower layer than needed. Elaborate a shorter route before requesting it where that is cheap.
 5. **Removals.** What should not exist: the declarations, files and tests asked to be deleted, merged
-   or made private, or that none were found. Ask to delete a test that would still pass if the
-   declaration it covers were removed or wrong, that only restates or instantiates a statement, or
+   or made private, or that none were found. Ask to delete a test that no rule requires and that
+   would still pass if the declaration it covers were removed or wrong, that only restates or instantiates a statement, or
    that repeats what a library client or another test already exercises.
 
 The verdict gives its scope and each answer on labelled lines, which may continue below the label:
@@ -234,13 +234,15 @@ change library modules, `scripts/queue_pr.py` refuses a head whose approval does
 whole verdict with every answer; approvals posted before 2026-12-07 are exempt. The script reads
 labels, not their quality.
 
-**Do not ask for tests by default.** The proof checks the statement, and a library caller is the best
+**Do not ask for tests by default.** Tests that another rule requires, listed in
+[criterion 8](../CONTRIBUTING.md#library-quality-standard), stay required; the rest of this paragraph is
+about all others. The proof checks the statement, and a library caller is the best
 client. Request a test only for a specific risk that neither covers: whether a definition means what
 it should at a boundary, what an executable program, tactic or instance does, or whether clients can
 use an API that no library module uses yet and whose access is in doubt. Name that risk, and ask for
-one test. No test is needed for a refactor, a migrated client, a removed declaration or a certificate
-that a machine or bound exists. Checks the reviewer makes for this record, such as a degenerate witness, stay in the review.
-Absence of a test that no rule requires does not block approval.
+one test. None is needed for a refactor, a migrated client, a removed declaration or a certificate
+that a machine or bound exists. Checks the reviewer makes for this record, such as a degenerate
+witness, stay in the review. Absence of a test that no rule requires does not block approval.
 
 Say what was not read. While a new statement or proof is unread, the verdict is not an approval.
 Read one PR per review context, and post the claim before reading, not with the verdict.
