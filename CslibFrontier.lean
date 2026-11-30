@@ -6131,6 +6131,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MR07Samplers
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Rows
 public import CslibFrontier.Probability.StochasticDomination.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Eventual
+public import CslibFrontier.Languages.Electrical.DCCertificate
 public import CslibFrontier.Foundations.Data.Code.PuncturedBallFourier
 public import CslibFrontier.Probability.PairwiseIndependentHash.SetHitting
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.Pieces
