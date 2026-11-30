@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Version2
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-!
@@ -19,7 +20,9 @@ text front end (`Cslib.Logic.PL.VeriPB.Text.parseOPB`, `Cslib.Logic.PL.VeriPB.Te
 elaborate the proof into a kernel proof (`Cslib.Logic.PL.VeriPB.Elab.elaborate`), and check the
 kernel proof (`Cslib.Logic.PL.VeriPB.checkRed`). This is how CakePB is meant to be used, with the
 elaborator of the VeriPB tool in front of it (§5 and §6.1 of the VeriPB/CakePB documentation,
-22 June 2026 edition).
+22 June 2026 edition). A proof of version 2.0, the version that RoundingSat writes, is first
+rewritten to version 3.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`, for the rules that RoundingSat
+writes).
 
 **What the guarantee rests on.** The elaborator and its proof parser are untrusted and unverified:
 they appear in the soundness theorems only under an existential, as the producer of *some* kernel
@@ -73,20 +76,22 @@ def checkResult (F : List PBConstr) (obj : Option Objective) (pres : Option (Lis
     (checkRedOutput F obj P pres ⟨g, none⟩).map fun _ => P.conclusion
   | _ => none
 
-/-- **Check an augmented proof for an OPB instance**: parse the instance, elaborate the proof and
-check the kernel proof; the conclusion, if accepted. The proof may refer to the constraints of
+/-- **Check an augmented proof for an OPB instance**: parse the instance, elaborate the proof (of
+version 3.0, or of version 2.0 through `Cslib.Logic.PL.VeriPB.Elab.toVersion3`) and check the
+kernel proof; the conclusion, if accepted. The proof may refer to the constraints of
 the instance by their labels (`Cslib.Logic.PL.VeriPB.Text.parseOPBLabelled`). -/
 def checkAugmented (opb pbp : String) : Option Conclusion :=
   let N := opbNames opb
   (parseOPBLabelled N opb).bind fun (I, L) =>
     checkResult I.constraints I.objective I.preserved
-      (elaborate I.constraints I.objective I.preserved pbp N L)
+      ((toVersion3 pbp).bind fun pbp => elaborate I.constraints I.objective I.preserved pbp N L)
 
 /-- **Check an augmented proof for a DIMACS CNF formula**, its clause `1 -2 3 0` read as the
 constraint `x1 + ~x2 + x3 >= 1`. -/
 def checkAugmentedDIMACS (cnf pbp : String) : Option Conclusion :=
   (parseDIMACS cnf).bind fun φ =>
-    checkResult (φ.map Clause.toPB) none none (elaborate (φ.map Clause.toPB) none none pbp)
+    checkResult (φ.map Clause.toPB) none none
+      ((toVersion3 pbp).bind fun pbp => elaborate (φ.map Clause.toPB) none none pbp)
 
 /-- An accepted elaboration has a kernel proof with its conclusion, accepted by the kernel
 checker. -/

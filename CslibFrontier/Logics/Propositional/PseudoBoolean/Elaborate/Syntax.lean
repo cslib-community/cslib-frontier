@@ -31,6 +31,10 @@ documentation, 22 June 2026 edition), the syntax has the conveniences of the aug
   (§5.11), VeriPB 2's `ea` (`e`, then add the constraint found), and the conclusion `UNSAT`
   without a constraint.
 
+Proofs of version 2.0, which RoundingSat writes, are first rewritten to version 3.0 by
+`Cslib.Logic.PL.VeriPB.Elab.toVersion3`, whose documentation lists the rules of version 2.0 it
+reads; this parser then reads them as proofs of version 3.0.
+
 The parser is untrusted: the elaborator's output is checked by the kernel checker, so no property
 of the parser is needed. It reads the bytes of the proof with a lexer modelled on that of
 VeriPB 3.0.2: identifiers start with a letter, `_`, `@` or `$` and continue with letters,

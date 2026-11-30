@@ -1,0 +1,205 @@
+/-
+Copyright (c) 2026 Matthew Doty. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Matthew Doty
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+
+/-!
+# Version 2.0 of the VeriPB proof format: a front end
+
+`Cslib.Logic.PL.VeriPB.Elab.toVersion3` rewrites a proof of version 2.0 of the VeriPB proof
+format, the version that the pseudo-Boolean solver RoundingSat writes, into a proof of version 3.0,
+rule by rule, for the reader of the augmented format (`Cslib.Logic.PL.VeriPB.Elab.Parse`). A text
+whose first line other than a blank line or a `*` comment is not the header
+`pseudo-Boolean proof version 2.0` is left unchanged. The constraints, literals, witnesses and
+constraint references of a rule are copied unchanged, and read by the reader of version 3.0: the
+rewritten proof has the syntax tree (`Cslib.Logic.PL.VeriPB.Elab.AStep`) that the 3.0 reader gives
+for the same rules written in version 3.0, so that the elaborator and the kernel checker are those
+of version 3.0. Each line becomes one line, so the line numbers of the reader's error messages are
+those of the proof of version 2.0.
+
+The two versions differ in their lexical structure: a rule of version 2.0 ends at the end of its
+line, a constraint ends with `;`, and the optional arguments after it are separated by `;`, where
+version 3.0 ends each rule with `;`, separates optional arguments by `:` and reads newlines as
+whitespace (VeriPB's `migration_guide.md`). The front end is therefore a rewriting of lines, ahead
+of the lexer of version 3.0, rather than a second reader of tokens.
+
+**The supported rules.** The rules that RoundingSat writes (`src/Logger.cpp`,
+`src/ProofBuffer.cpp` and `src/ConstrExp.cpp` of RoundingSat, commit `d4edbf7`), with the syntax
+that VeriPB 3.0.2 (commit `f50be284`) reads for version 2.0 (`veripb-parser/src/pbp_parser/
+legacy_v2`), each rewritten to the rule of version 3.0 on the right:
+* `pseudo-Boolean proof version 2.0` to `pseudo-Boolean proof version 3.0`;
+* a blank line or a comment, a line starting with `*`, to a blank line;
+* `f N` to `f N;`;
+* `p ops` and `pol ops` to `pol ops;`, the operations being those of version 2.0: constraint
+  references, literals, `+`, `k *`, `k d`, `s` and `x w`;
+* `rup C ;` to `rup C;` (without hints), and `rup C ; hints` to `rup C : hints;`;
+* `ia C ; [id]` to `ia C [: id];`, and `e C ; [id]` to `e C [: id];`;
+* `soli lits` to `soli lits;`;
+* `del id ids [;]` to `del id ids;`, the repeated references dropped, as VeriPB does;
+* `red C ; ω [;]` to `red C : ω;`, and `red C ; ω ; begin` to `red C : ω : subproof`, which
+  opens a subproof; in it, `proofgoal g` opens a proof goal, and `end [id]` closes the goal or
+  the subproof, as `qed [: id];`;
+* `output G [T]` to `output G [T];`;
+* `conclusion` with `NONE`, `UNSAT [: id]`, `SAT [: lits]` or `BOUNDS lb [: id] ub [: lits]`
+  (each bound an integer or `INF`), with `;` appended;
+* `end pseudo-Boolean proof` to `end pseudo-Boolean proof;`, after which the text is not read.
+
+Every other rule of version 2.0 is rejected with an error naming it: the short forms `u`, `d`,
+`v`, `o`, `#` and `w` (of `rup`, `del id`, `solx`, `soli`, `setlvl` and `wiplvl`), `a`, `i`, `ea`,
+`dom`, `core`, `delc`, `deld`, `del` by `range`, `spec` or `find`, checked deletion, `obju`,
+`pre_order` and `def_order` with their sections, `load_order`, `is_deleted`, `eobj`, `fail`,
+`strengthening_to_core` and the timers. So is a `%` or a `:` outside a conclusion, which the
+reader of version 3.0 would read as a comment or a separator. A proof that uses those rules can
+be translated by VeriPB, which reads version 2.0: `veripb --elaborate OUT.pbp FORMULA PROOF`
+writes it in the kernel format of version 3.0, which the reader of version 3.0 reads.
+
+Like the reader, the front end is untrusted: the elaborated proof is checked by the kernel
+checker against the parsed instance.
+-/
+
+public section
+
+namespace Cslib.Logic.PL.VeriPB.Elab
+
+namespace Version2
+
+/-- The words of a line, separated by whitespace. -/
+private def words (l : String) : List String :=
+  (l.split Char.isWhitespace).toList.filterMap fun w =>
+    if w.isEmpty then none else some w.toString
+
+/-- `s` split at its first `;`: the text before it, and the text after it if there is a `;`. -/
+private def splitSemi (s : String) : String × Option String :=
+  match s.splitOn ";" with
+  | p :: ps@(_ :: _) => (p, some (";".intercalate ps))
+  | _ => (s, none)
+
+/-- Whether `s` is only whitespace. -/
+private def blank (s : String) : Bool := s.all Char.isWhitespace
+
+/-- Fail with a message naming the line `n`, as the reader of version 3.0 does. -/
+private def fail {α : Type} (n : ℕ) (msg : String) : Except String α :=
+  .error s!"line {n}: {msg}"
+
+/-- The rules of version 2.0 that the front end reads, for error messages. -/
+private def supported : String :=
+  "f, p, pol, rup, ia, e, soli, del id, red, proofgoal, end, output, conclusion"
+
+/-- The line of version 3.0 for the line `l`, number `n`, of a proof of version 2.0, after its
+header, inside `depth` open subproofs and proof goals; with the depth after it, and whether it
+ends the proof. -/
+private def rule (n depth : ℕ) (l : String) : Except String (String × ℕ × Bool) := do
+  let t := l.trimAscii
+  if t.isEmpty || t.startsWith "*" then return ("", depth, false)
+  let ws := words l
+  let w := ws.headD ""
+  -- The text after the first word, with the whitespace before it.
+  let rest := (t.drop w.length).toString
+  if l.contains '%' then fail n "unexpected `%` in a proof of version 2.0"
+  if w != "conclusion" && l.contains ':' then
+    fail n "unexpected `:` in a proof of version 2.0"
+  let noSemi : Except String Unit :=
+    if rest.contains ';' then fail n s!"unexpected `;` after `{w}`" else pure ()
+  match w with
+  | "f" => noSemi; return (s!"f{rest};", depth, false)
+  | "p" | "pol" =>
+    noSemi
+    if let some o := (words rest).find? (["c", "m", "n", "-"].contains ·) then
+      fail n s!"the operation `{o}` of `pol` is not in version 2.0"
+    return (s!"pol{rest};", depth, false)
+  | "rup" | "ia" | "e" =>
+    let (c, h) := splitSemi rest
+    let some h := h | fail n s!"expected `;` after the constraint of `{w}`"
+    if h.contains ';' then fail n s!"unexpected `;` after the hints of `{w}`"
+    return (if blank h then s!"{w}{c};" else s!"{w}{c}:{h};", depth, false)
+  | "soli" => noSemi; return (s!"soli{rest};", depth, false)
+  | "del" =>
+    match words rest with
+    | "id" :: _ =>
+      let (ids, after) := splitSemi (((rest.trimAscii).drop 2).toString)
+      if !blank (after.getD "") then
+        fail n "checked deletion (`del id … ; ω`) is not supported in version 2.0"
+      return (s!"del id {" ".intercalate (words ids).eraseDups};", depth, false)
+    | k :: _ => fail n s!"the deletion `del {k}` of version 2.0 is not supported"
+    | [] => fail n "expected `id` after `del`"
+  | "red" =>
+    let (c, r) := splitSemi rest
+    let some r := r | fail n "expected `;` after the constraint of `red`"
+    let (ω, r) := splitSemi r
+    match r.map words with
+    | none | some [] =>
+      if (words ω).contains "begin" then fail n "expected `;` before `begin`"
+      return (s!"red{c}:{ω};", depth, false)
+    | some ["begin"] => return (s!"red{c}:{ω}: subproof", depth + 1, false)
+    | some _ => fail n "expected `begin` or the end of the line after the witness of `red`"
+  | "proofgoal" =>
+    if depth == 0 then fail n "`proofgoal` outside a subproof"
+    return (s!"proofgoal{rest}", depth + 1, false)
+  | "end" =>
+    match ws with
+    | ["end", "pseudo-Boolean", "proof"] =>
+      if depth != 0 then fail n "the proof ends inside a subproof"
+      return ("end pseudo-Boolean proof;", 0, true)
+    | ["end"] =>
+      if depth == 0 then fail n "`end` outside a subproof"
+      return ("qed;", depth - 1, false)
+    | ["end", h] =>
+      if depth == 0 then fail n "`end` outside a subproof"
+      return (s!"qed : {h};", depth - 1, false)
+    | _ => fail n "expected a constraint reference or the end of the line after `end`"
+  | "output" =>
+    noSemi
+    if depth != 0 then fail n "`output` inside a subproof"
+    return (s!"output{rest};", depth, false)
+  | "conclusion" =>
+    noSemi
+    match words rest with
+    | k :: _ =>
+      if !["NONE", "UNSAT", "SAT", "BOUNDS"].contains k then
+        fail n s!"the conclusion `{k}` is not in version 2.0"
+      return (s!"conclusion{rest};", depth, false)
+    | [] => fail n "expected a conclusion after `conclusion`"
+  | "pseudo-Boolean" => fail n "a second header"
+  | _ => fail n s!"the rule `{w}` of version 2.0 is not supported (supported: {supported})"
+
+/-- The header of a proof of version 2.0, as words. -/
+private def header : List String := ["pseudo-Boolean", "proof", "version", "2.0"]
+
+end Version2
+
+open Version2 in
+/-- **The front end of version 2.0**: for the text `pbp` of a proof of version 2.0 of the VeriPB
+format, the same proof in version 3.0, rewritten line by line, or an error naming the first line
+it does not read; any other text unchanged. A text is of version 2.0 when its first line other than
+a blank line or a `*` comment is `pseudo-Boolean proof version 2.0`. Untrusted, as the reader of
+version 3.0 is. -/
+def toVersion3 (pbp : String) : Except String String := do
+  let first := pbp.lines.find? fun l => let t := l.trimAscii; !t.isEmpty && !t.startsWith "*"
+  let some h := first | return pbp
+  if words h.toString != header then return pbp
+  let mut out : Array String := #[]
+  let mut depth := 0
+  let mut seen := false
+  let mut n := 0
+  for l in pbp.lines do
+    n := n + 1
+    let l := l.toString
+    if !seen && words l == header then
+      seen := true
+      out := out.push "pseudo-Boolean proof version 3.0"
+      continue
+    let (l', d, stop) ← rule n depth l
+    out := out.push l'
+    depth := d
+    if stop then break
+  return "\n".intercalate out.toList
+
+end Cslib.Logic.PL.VeriPB.Elab
+
+end
