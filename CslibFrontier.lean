@@ -3715,6 +3715,7 @@ public import CslibFrontier.Computability.Distributed.RoundRobin
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.BitMap
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Nonblocking
 public import CslibFrontier.Crypto.Game.UntilBad
+public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 public import CslibFrontier.Computability.MCSP.MultiNPHard
 public import CslibFrontier.Crypto.Computational.Encryption.KEM

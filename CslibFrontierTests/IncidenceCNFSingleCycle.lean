@@ -8,9 +8,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
 
-/-! Tests for the single-cycle predicate: a permutation matrix, the lowest component of an
-indicator polynomial, a split vertex, homogenization of a syntactically multilinear product, and a
-caller of Corollary 6 relative to its hypotheses. -/
+/-! Tests for the single-cycle predicate: a permutation matrix in row-major order, the lowest
+component of an indicator polynomial, a split vertex, homogenization of a syntactically
+multilinear product, and a caller of the Section 11 transfer, conditional on its hypotheses. -/
 
 public section
 
@@ -20,10 +20,10 @@ open Cslib Cslib.Circuits Cslib.Circuits.IncidenceCNF MvPolynomial Finset
 
 -- The permutation matrix of the rotation of `Fin 3` has three ones, in row-major order at
 -- `(0, 1)`, `(1, 2)` and `(2, 0)`.
-example : #{z | permBits (finRotate 3) z = true} = 3 := card_permBits _
+example : #{z | (finRotate 3).matrixBits z = true} = 3 := Equiv.Perm.card_matrixBits _
 
 example :
-    permBits (finRotate 3) = ![false, true, false, false, false, true, true, false, false] := by
+    (finRotate 3).matrixBits = ![false, true, false, false, false, true, true, false, false] := by
   decide
 
 -- The lowest component of the indicator polynomial `x₀ (1 - x₁)` is `x₀`.
@@ -59,12 +59,12 @@ example : ∃ c : Circuit (arithSignature ℚ) 2 1, c.IsSyntacticallyMultilinear
   obtain ⟨c, hc, hs, he⟩ := hsml.exists_homogeneousComponent 2
   exact ⟨c, hc, by simpa using hs, by rw [he 0]; rfl⟩
 
--- Corollary 6 relative to its hypotheses: with Theorem 1's exponent `1 / 2`, every exponent below
--- `1 / 4` works.
+-- The Section 11 transfer, conditional on its two hypotheses: with Theorem 1's exponent `1 / 2`,
+-- every exponent below `1 / 4` works.
 example (hV : VerifierProjection ℚ) (hT : SMLBound ℚ (1 / 2)) :
     ∀ᶠ m : ℕ in Filter.atTop, ∀ A : Circuit (arithSignature ℚ) (m * m) 1,
       A.IsSyntacticallyMultilinear → A.ComputesMultilinear (cycleFn m) →
         (2 : ℝ) ^ (((m * m : ℕ) : ℝ) ^ (1 / 5 : ℝ)) ≤ A.size :=
-  rpow_le_size_cycleFn hV hT (by norm_num) (by norm_num)
+  rpow_le_size_cycleFn_of_verifierProjection_of_smlBound hV hT (by norm_num) (by norm_num)
 
 end CslibFrontierTests.IncidenceCNFSingleCycle

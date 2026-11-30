@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditi
 public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
+public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -18,13 +19,14 @@ import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 # The single-cycle predicate
 
 The *single-cycle predicate* `B_m` accepts the Boolean `m × m` matrices that are the permutation
-matrix of one cycle through all `m` vertices (`Cslib.Circuits.IncidenceCNF.cycleFn`). This module
-proves Corollary 6 of the manuscript of #8623 [Anonymous, Corollary 6][Anonymous2026MonotoneCNF]
-relative to two results it does not formalize: the projection of `HC_m` onto the 2-CNF's
-representative `P_n` that the manuscript obtains from a verifier and
-[OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent] (`VerifierProjection`), and the bound of
-Theorem 1 with some exponent `δ` (`SMLBound`). The steps of the manuscript's proof (Section 11) are
-proved here:
+matrix of one cycle through all `m` vertices (`Cslib.Circuits.IncidenceCNF.cycleFn`), with the
+permutation matrix read in row-major order (`Equiv.Perm.matrixBits`). This module proves the
+Section 11 transfer step behind Corollary 6 of the manuscript of #8623
+[Anonymous, Corollary 6][Anonymous2026MonotoneCNF], conditional on the two results that supply
+its missing steps: the projection of `HC_m` onto the 2-CNF's representative `P_n` that the
+manuscript obtains from a verifier and [OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent]
+(`VerifierProjection`), and the bound of Theorem 1 with some exponent `δ` (`SMLBound`). The steps
+of the transfer are proved here:
 
 * the component of degree `m` of the multilinear representative of `B_m` is `HC_m`
   (`Cslib.Circuits.IncidenceCNF.homogeneousComponent_cycleFn`): each accepted matrix has `m` ones,
@@ -38,7 +40,8 @@ proved here:
 * substituting the labels of such a projection keeps a circuit syntactically multilinear
   (`Cslib.Circuits.IncidenceCNF.ArcLabels.exists_circuit`);
 * choosing the largest `n` with `A₀ N ≤ m` gives `N = Θ(m)`, and the polynomial overhead is
-  absorbed for every `γ < δ / 2` (`Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn`).
+  absorbed for every `γ < δ / 2`
+  (`Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_verifierProjection_of_smlBound`).
 
 Sizes count gates, as in `SMLBound`; the manuscript counts wires.
 
@@ -56,7 +59,8 @@ Sizes count gates, as in `SMLBound`; the manuscript counts wires.
   is `HC_m`.
 * `Cslib.Circuits.IncidenceCNF.ArcLabels.exists_of_le`: padding.
 * `Cslib.Circuits.IncidenceCNF.ArcLabels.exists_circuit`: substitution.
-* `Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn`: Corollary 6, relative to the two hypotheses.
+* `Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_verifierProjection_of_smlBound`: the
+  Section 11 transfer, conditional on `VerifierProjection` and `SMLBound`.
 
 ## References
 
@@ -74,27 +78,11 @@ open MvPolynomial Equiv Finset BitString
 
 /-! ### The single-cycle predicate and its homogeneous component -/
 
-/-- The bits of the permutation matrix of `σ`, in row-major order. -/
-@[expose] def permBits {m : ℕ} (σ : Perm (Fin m)) (z : Fin (m * m)) : Bool :=
-  decide (σ (finProdFinEquiv.symm z).1 = (finProdFinEquiv.symm z).2)
-
 open Classical in
 /-- The *single-cycle predicate* `B_m`: the Boolean `m × m` matrix, read in row-major order, is the
 permutation matrix of one cycle through all of `Fin m`. -/
 @[expose] noncomputable def cycleFn (m : ℕ) (z : Fin (m * m) → Bool) : Bool :=
-  decide (∃ σ : Perm (Fin m), σ.IsCycleOn Set.univ ∧ permBits σ = z)
-
-theorem permBits_injective (m : ℕ) : Function.Injective (permBits (m := m)) := by
-  intro σ τ h
-  refine Equiv.ext fun i => ?_
-  have := congrFun h (finProdFinEquiv (i, σ i))
-  simp only [permBits, Equiv.symm_apply_apply, decide_true] at this
-  exact (of_decide_eq_true this.symm).symm
-
-/-- A permutation matrix has `m` ones. -/
-theorem card_permBits {m : ℕ} (σ : Perm (Fin m)) : #{z | permBits σ z = true} = m := by
-  rw [Finset.card_filter, ← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
-  simp [permBits]
+  decide (∃ σ : Perm (Fin m), σ.IsCycleOn Set.univ ∧ σ.matrixBits = z)
 
 /-- The component of degree `d` of `p * q`, for `p` homogeneous of degree `d`, is `p` times the
 constant term of `q`. -/
@@ -138,12 +126,12 @@ theorem homogeneousComponent_indicatorPoly {ι R : Type*} [Fintype ι] [CommRing
 
 /-- The monomial of the permutation matrix of `σ` is the product of its entries of the generic
 matrix. -/
-private theorem prod_permBits {F : Type*} [CommRing F] {m : ℕ} (σ : Perm (Fin m)) :
-    (∏ z, if permBits σ z then X z else 1 : MvPolynomial (Fin (m * m)) F) =
+private theorem prod_matrixBits {F : Type*} [CommRing F] {m : ℕ} (σ : Perm (Fin m)) :
+    (∏ z, if σ.matrixBits z then X z else 1 : MvPolynomial (Fin (m * m)) F) =
       ∏ i, Arithmetic.genericMatrix F m i (σ i) := by
   rw [← finProdFinEquiv.prod_comp, Fintype.prod_prod_type]
   refine Finset.prod_congr rfl fun i _ => ?_
-  simp only [permBits, Equiv.symm_apply_apply, decide_eq_true_eq]
+  simp only [Perm.matrixBits_finProdFinEquiv, decide_eq_true_eq]
   rw [Finset.prod_ite_eq]
   simp [Arithmetic.genericMatrix]
 
@@ -157,16 +145,16 @@ theorem homogeneousComponent_cycleFn (F : Type*) [Field F] (m : ℕ) :
   rw [multilinearExtension, map_sum]
   simp_rw [homogeneousComponent_C_mul]
   have hb (z : Fin (m * m) → Bool) : bitVal F (cycleFn m z) =
-      if z ∈ (univ.filter fun σ : Perm (Fin m) => σ.IsCycleOn Set.univ).image permBits then 1
+      if z ∈ (univ.filter fun σ : Perm (Fin m) => σ.IsCycleOn Set.univ).image Perm.matrixBits then 1
         else 0 := by
     simp [cycleFn, bitVal]
   simp_rw [hb, apply_ite C, C_1, C_0, ite_mul, one_mul, zero_mul]
   rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_image fun σ _ τ _ h =>
-    permBits_injective m h, Matrix.hamiltonianCycleSum]
+    Perm.matrixBits_injective h, Matrix.hamiltonianCycleSum]
   refine Finset.sum_congr rfl fun σ _ => ?_
-  have h := homogeneousComponent_indicatorPoly (R := F) (permBits σ)
-  rw [card_permBits] at h
-  rw [h, prod_permBits]
+  have h := homogeneousComponent_indicatorPoly (R := F) σ.matrixBits
+  rw [Perm.card_matrixBits] at h
+  rw [h, prod_matrixBits]
 
 /-! ### Projections of `HC_m` with one arc per variable -/
 
@@ -470,21 +458,22 @@ private theorem eventually_le_sizeFor (A₀ n₀ : ℕ) : ∀ᶠ m : ℕ in atTo
   filter_upwards [eventually_ge_atTop (A₀ * (n₀ + n₀.choose 2) + n₀)] with m hm
   exact Nat.le_findGreatest (by omega) (by omega)
 
-/-- **Corollary 6, relative to the verifier projection and Theorem 1**
-[Anonymous, Corollary 6][Anonymous2026MonotoneCNF]. This is not Corollary 6 as stated in the
-manuscript: it assumes the verifier projection of `P_n` (`VerifierProjection`, from
-[OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent]) and the bound of Theorem 1 with exponent `δ`
-over `F` (`SMLBound`). From these, for every `0 < γ < δ / 2` and every large `m`, every
-syntactically multilinear arithmetic circuit over `F` computing the multilinear representative of
-the single-cycle predicate `B_m` on `m²` bits has at least `2 ^ ((m²) ^ γ)` gates.
+/-- **The Section 11 transfer to the single-cycle predicate**, conditional on `VerifierProjection`
+and `SMLBound` [Anonymous, Corollary 6 and Section 11][Anonymous2026MonotoneCNF]. This is not
+Corollary 6 as stated in the manuscript: it assumes both missing steps, the verifier projection of
+`P_n` (`VerifierProjection`, from [OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent]) and the
+bound of Theorem 1 with exponent `δ` over `F` (`SMLBound`). From these, for every
+`0 < γ < δ / 2` and every large `m`, every syntactically multilinear arithmetic circuit over `F`
+computing the multilinear representative of the single-cycle predicate `B_m` on `m²` bits has at
+least `2 ^ ((m²) ^ γ)` gates.
 
 The proof is the manuscript's: the component of degree `m` of `B_m` is `HC_m`
 (`homogeneousComponent_cycleFn`); homogenization keeps the circuit syntactically multilinear;
 padding the projection to order `m` by splitting a vertex and substituting its labels gives a
 syntactically multilinear circuit for `P_n` with `N = Θ(m)`. Sizes count gates, as in `SMLBound`,
 where the manuscript counts wires. -/
-theorem rpow_le_size_cycleFn {F : Type*} [Field F] (hV : VerifierProjection F) {δ γ : ℝ}
-    (hT : SMLBound F δ) (hγ : 0 < γ) (hγδ : γ < δ / 2) :
+theorem rpow_le_size_cycleFn_of_verifierProjection_of_smlBound {F : Type*} [Field F]
+    (hV : VerifierProjection F) {δ γ : ℝ} (hT : SMLBound F δ) (hγ : 0 < γ) (hγδ : γ < δ / 2) :
     ∀ᶠ m : ℕ in atTop, ∀ A : Circuit (arithSignature F) (m * m) 1,
       A.IsSyntacticallyMultilinear → A.ComputesMultilinear (cycleFn m) →
         (2 : ℝ) ^ (((m * m : ℕ) : ℝ) ^ γ) ≤ A.size := by
