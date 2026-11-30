@@ -51,7 +51,9 @@ def PUniform (C : (n : ℕ) → Circuit signature n 1) : Prop :=
 /-- **P-uniform `SIZE[s]`**: the languages `L` decided, at every large length `n`, by a circuit of
 at most `s n` gates taken from one P-uniform family: the circuit outputs `true` exactly on the
 words of length `n` that lie in `L`. Unlike `SIZE`, the bound and the correctness are only required
-for large `n`, as the asymptotic classes `O(n ^ k)` need. -/
+for large `n`, as the asymptotic classes `O(n ^ k)` need; the family is P-uniform at every length.
+For `s n = c * (n + 1) ^ k` nothing is lost: correct circuits can be written into the generator at
+the finitely many small lengths, with a larger `c`. -/
 def PUniformSIZE (s : ℕ → ℕ) : Set (Language Bool) :=
   {L | ∃ C : (n : ℕ) → Circuit signature n 1, PUniform C ∧ ∀ᶠ n in atTop, (C n).size ≤ s n ∧
     ∀ x : BitString n, (C n).eval interpretation x 0 = true ↔ List.ofFn x ∈ L}
