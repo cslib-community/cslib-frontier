@@ -94,12 +94,12 @@ private def eraseValues [DecidableEq N] (v₀ : N) (w : N) : Set (P.scope w → 
     | .leaf => P.values w
     | .union c =>
       {a | ∃ (u : N) (hu : u ∈ c),
-        (fun i : P.scope u => a ⟨i.1, P.scope_union w c hg u hu ▸ i.2⟩) ∈ eraseValues v₀ u}
+        (fun i : P.scope u => a ⟨i.val, P.scope_union w c hg u hu ▸ i.property⟩) ∈ eraseValues v₀ u}
     | .product l r =>
       {a | (fun i : P.scope l =>
-          a ⟨i.1, P.scope_product w l r hg ▸ mem_union_left _ i.2⟩) ∈ eraseValues v₀ l ∧
+          a ⟨i.val, P.scope_product w l r hg ▸ mem_union_left _ i.property⟩) ∈ eraseValues v₀ l ∧
         (fun i : P.scope r =>
-          a ⟨i.1, P.scope_product w l r hg ▸ mem_union_right _ i.2⟩) ∈ eraseValues v₀ r}
+          a ⟨i.val, P.scope_product w l r hg ▸ mem_union_right _ i.property⟩) ∈ eraseValues v₀ r}
 termination_by P.rank w
 decreasing_by
   · exact P.rank_union w c hg u hu
@@ -275,9 +275,8 @@ and `v₀` does not occur in the accepting sub-certificate of `x` rooted at `w`.
 private theorem accepts_eraseNode_iff (hP : P.DisjointUnions) (v₀ w : N) (x : ι → U) :
     x ∈ (P.eraseNode v₀).accepts w ↔ x ∈ P.accepts w ∧ ¬ P.OccursFrom x w v₀ := by
   classical
-  induction hn : P.rank w using Nat.strong_induction_on generalizing w with
-  | ind n ih =>
-    subst hn
+  induction w using (_root_.measure P.rank).wf.induction with
+  | h w ih =>
     by_cases hw : w = v₀
     · subst hw
       have h0 : x ∉ (P.eraseNode w).accepts w := by
@@ -292,28 +291,18 @@ private theorem accepts_eraseNode_iff (hP : P.DisjointUnions) (v₀ w : N) (x : 
           change (P.scope w).domRestrict y ∈ P.eraseValues v₀ w ↔ _
           rw [eraseValues]
           simp only [hw, ↓reduceIte]
-          split
-          · rfl
-          · rename_i hgw; rw [hg] at hgw; cases hgw
-          · rename_i hgw; rw [hg] at hgw; cases hgw
+          split <;> first | rfl | (rename_i hgw; rw [hg] at hgw; cases hgw)
         rw [hval]
         refine ⟨fun hx => ⟨hx, fun hocc => ?_⟩, fun h => h.1⟩
         cases hocc with
         | refl => exact hw rfl
-        | union hg' => rw [hg] at hg'; cases hg'
-        | left hg' => rw [hg] at hg'; cases hg'
-        | right hg' => rw [hg] at hg'; cases hg'
+        | union hg' | left hg' | right hg' => rw [hg] at hg'; cases hg'
       | union c =>
-        have hgate : (P.eraseNode v₀).gate w = .union c := by
-          change (if w = v₀ then Gate.leaf else P.gate w) = .union c
-          simp [hw, hg]
+        have hgate : (P.eraseNode v₀).gate w = .union c := by simp [eraseNode, hw, hg]
         have hlhs : x ∈ (P.eraseNode v₀).accepts w ↔
-            ∃ u ∈ c, x ∈ P.accepts u ∧ ¬ P.OccursFrom x u v₀ := by
-          rw [show x ∈ (P.eraseNode v₀).accepts w ↔
-              ∃ u ∈ c, x ∈ (P.eraseNode v₀).accepts u from
-            (P.eraseNode v₀).values_union w c hgate x]
-          exact exists_congr fun u => and_congr_right fun hu =>
-            ih _ (P.rank_union w c hg u hu) u rfl
+            ∃ u ∈ c, x ∈ P.accepts u ∧ ¬ P.OccursFrom x u v₀ :=
+          ((P.eraseNode v₀).values_union w c hgate x).trans (exists_congr fun u =>
+            and_congr_right fun hu => ih u (P.rank_union w c hg u hu))
         rw [hlhs, show x ∈ P.accepts w ↔ ∃ u ∈ c, x ∈ P.accepts u from P.values_union w c hg x]
         constructor
         · rintro ⟨u, hu, hxu, hnu⟩
@@ -321,29 +310,20 @@ private theorem accepts_eraseNode_iff (hP : P.DisjointUnions) (v₀ w : N) (x : 
           cases hocc with
           | refl => exact hw rfl
           | @union _ u' _ c' hg' hu' hu'v₀ =>
-            rw [hg] at hg'
-            injection hg' with hc'
-            subst hc'
-            by_cases huu' : u = u'
-            · subst huu'
-              exact hnu hu'v₀
-            · exact (hP w c hg u hu u' hu' huu').le_bot ⟨hxu, hu'v₀.accepts_left⟩
-          | left hg' => rw [hg] at hg'; cases hg'
-          | right hg' => rw [hg] at hg'; cases hg'
+            obtain rfl := Gate.union.inj (hg.symm.trans hg')
+            rcases eq_or_ne u u' with rfl | huu'
+            exacts [hnu hu'v₀, (hP w c hg u hu u' hu' huu').le_bot ⟨hxu, hu'v₀.accepts_left⟩]
+          | left hg' | right hg' => rw [hg] at hg'; cases hg'
         · rintro ⟨⟨u, hu, hxu⟩, hnw⟩
           exact ⟨u, hu, hxu, fun huv₀ => hnw (.union hg hu huv₀)⟩
       | product l r =>
-        have hgate : (P.eraseNode v₀).gate w = .product l r := by
-          change (if w = v₀ then Gate.leaf else P.gate w) = .product l r
-          simp [hw, hg]
+        have hgate : (P.eraseNode v₀).gate w = .product l r := by simp [eraseNode, hw, hg]
         have hrk := P.rank_product w l r hg
         have hlhs : x ∈ (P.eraseNode v₀).accepts w ↔
             (x ∈ P.accepts l ∧ ¬ P.OccursFrom x l v₀) ∧
-              (x ∈ P.accepts r ∧ ¬ P.OccursFrom x r v₀) := by
-          rw [show x ∈ (P.eraseNode v₀).accepts w ↔
-              x ∈ (P.eraseNode v₀).accepts l ∧ x ∈ (P.eraseNode v₀).accepts r from
-            (P.eraseNode v₀).values_product w l r hgate x,
-            ih _ hrk.1 l rfl, ih _ hrk.2 r rfl]
+              (x ∈ P.accepts r ∧ ¬ P.OccursFrom x r v₀) :=
+          ((P.eraseNode v₀).values_product w l r hgate x).trans
+            (and_congr (ih l hrk.1) (ih r hrk.2))
         rw [hlhs, show x ∈ P.accepts w ↔ x ∈ P.accepts l ∧ x ∈ P.accepts r from
           P.values_product w l r hg x]
         constructor
@@ -353,14 +333,10 @@ private theorem accepts_eraseNode_iff (hP : P.DisjointUnions) (v₀ w : N) (x : 
           | refl => exact hw rfl
           | union hg' => rw [hg] at hg'; cases hg'
           | left hg' _ hlv₀ =>
-            rw [hg] at hg'
-            injection hg' with hll _
-            subst hll
+            obtain ⟨rfl, -⟩ := Gate.product.inj (hg.symm.trans hg')
             exact hnl hlv₀
           | right hg' _ hrv₀ =>
-            rw [hg] at hg'
-            injection hg' with _ hrr
-            subst hrr
+            obtain ⟨-, rfl⟩ := Gate.product.inj (hg.symm.trans hg')
             exact hnr hrv₀
         · rintro ⟨⟨hxl, hxr⟩, hnw⟩
           exact ⟨⟨hxl, fun hlv₀ => hnw (.left hg hxr hlv₀)⟩,
@@ -408,9 +384,9 @@ theorem abs_signedCount_accepted_le (hP : P.DisjointUnions) {S : Set (ι → U)}
     (hb : 0 ≤ b) (hS : RectangleBias S K b) :
     |signedCount S P.accepted| ≤ 2 * b * P.accepted.ncard +
       (((K - 1) ^ 2 * P.unionEdges + (K - 1) ^ 3 * P.products + (K - 1) : ℕ) : ℝ) := by
-  induction hn : P.accepted.ncard using Nat.strong_induction_on generalizing P with
-  | ind n ih =>
-    subst hn
+  induction P using
+      (_root_.measure fun P : DecomposableDAG ι U N => P.accepted.ncard).wf.induction with
+  | h P ih =>
     by_cases hthick : ∃ v : N, (∃ x, P.Occurs x v) ∧
         K ≤ (P.values v).ncard ∧ K ≤ (P.contexts v).ncard
     · obtain ⟨v, ⟨x₀, hx₀⟩, hA, hB⟩ := hthick
@@ -419,7 +395,9 @@ theorem abs_signedCount_accepted_le (hP : P.DisjointUnions) {S : Set (ι → U)}
       have hpos : 0 < R.ncard := (ncard_pos (toFinite R)).mpr ⟨x₀, hx₀⟩
       have hacc : (P.eraseNode v).accepted = P.accepted \ R := accepted_eraseNode hP v
       have hcard := ncard_sdiff_add_ncard_of_subset hR
-      have hrest := ih _ (by rw [hacc]; omega) (P.eraseNode v) (hP.eraseNode v) rfl
+      have hlt : (P.eraseNode v).accepted.ncard < P.accepted.ncard :=
+        hacc ▸ (Nat.lt_add_of_pos_right hpos).trans_eq hcard
+      have hrest := ih (P.eraseNode v) hlt (hP.eraseNode v)
       rw [hacc] at hrest
       have hrect : |signedCount S R| ≤ 2 * b * R.ncard := by
         rw [show R = rectangle (P.scope v) (P.values v) (P.contexts v) from P.occurs_eq_rectangle v]

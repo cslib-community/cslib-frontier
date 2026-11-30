@@ -38,7 +38,8 @@ machine's answers over the `O(log² m)`-bit seeds of Nisan's generator
 (`Cslib.Complexity.exists_acceptNisanSeeds_of_mem_BPL`). This is a step of Nisan's proof that
 `BPL ⊆ DSPACE(log² n)` [Nisan1992], [Arora and Barak, Section 16.7][AroraBarak07], not that
 inclusion: the deterministic simulation that enumerates the seeds, evaluates the generator and
-replays the machine within `O(log² m)` work-tape cells is not formalized here (issue #459).
+replays the machine within `O(log² m)` work-tape cells is
+`Cslib.Complexity.BPL_subset_DSPACE_log2_sq`.
 
 ## Main definitions
 
@@ -81,7 +82,7 @@ noncomputable def coinProgram {input : List Bool} {V : Finset (FiniteCfg k Bool 
     (hV : ∀ finite ∈ V, ∀ bit, machine.viewCoinStep finite bit ∈ V)
     (hinit : machine.toNTM.initView input ∈ V) (t : ℕ) : ReadOnceProgram t V Bool where
   start := ⟨_, hinit⟩
-  step _ v bit := ⟨machine.viewCoinStep v bit, hV _ v.2 bit⟩
+  step _ v bit := ⟨machine.viewCoinStep v bit, hV _ v.property bit⟩
   accept v := decide ((v : FiniteCfg k Bool State).state = none ∧
     (v : FiniteCfg k Bool State).output = [true])
 
@@ -110,7 +111,7 @@ theorem eval_coinProgram_iff {input : List Bool} {V : Finset (FiniteCfg k Bool S
       (machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).Halted ∧
         (machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).output = [true] := by
   have hrun : ∀ (l : List Bool) (v : V),
-      ((l.foldl (fun v bit => (⟨machine.viewCoinStep v bit, hV _ v.2 bit⟩ : V)) v : V) :
+      ((l.foldl (fun v bit => (⟨machine.viewCoinStep v bit, hV _ v.property bit⟩ : V)) v : V) :
         FiniteCfg k Bool State) = l.foldl machine.viewCoinStep v := by
     intro l
     induction l with
@@ -140,7 +141,7 @@ theorem abs_acceptNisanSeeds_div_sub_le {input : List Bool} {V : Finset (FiniteC
   have hseeds : machine.acceptNisanSeeds input n r =
       (Finset.univ.filter fun z : Nisan.BitSeed n r =>
         (machine.coinProgram hV hinit (2 ^ r * n)).eval (Nisan.bitGenerator n r z) = true).card :=
-    congrArg Finset.card (Finset.filter_congr fun z _ => (eval_coinProgram_iff hV hinit _).symm)
+    congrArg Finset.card (Finset.filter_congr fun _ _ => (eval_coinProgram_iff hV hinit _).symm)
   have hcoins : machine.acceptCoins input (2 ^ r * n) =
       (Finset.univ.filter fun w : Fin (2 ^ r * n) → Bool =>
         (machine.coinProgram hV hinit (2 ^ r * n)).eval w = true).card :=
@@ -165,8 +166,8 @@ private theorem polyClock_le_two_pow (d m : ℕ) :
     omega
   calc polyClock d m = 2 * (2 * (m + 1)) ^ d := rfl
     _ ≤ 2 * (2 ^ (Nat.log2 m + 2)) ^ d := Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left hm d)
-    _ = 2 ^ (d * (Nat.log2 m + 2) + 1) := by rw [← pow_mul, pow_succ, Nat.mul_comm 2,
-        Nat.mul_comm (Nat.log2 m + 2)]
+    _ = 2 ^ (d * (Nat.log2 m + 2) + 1) := by
+      rw [← pow_mul, pow_succ, Nat.mul_comm 2, Nat.mul_comm (Nat.log2 m + 2)]
 
 /-- The seed length `n + r (3 n - 1)` for `n = 2 (2 r + 3)` and `r = d (ℓ + 2) + 1` is at most
 `39 (2 d + 1) ^ 2 (ℓ + 1) ^ 2`. -/
@@ -175,31 +176,30 @@ private theorem seedLength_le (d ℓ : ℕ) :
         (d * (ℓ + 2) + 1) * (3 * (2 * (2 * (d * (ℓ + 2) + 1) + 3)) - 1) ≤
       39 * (2 * d + 1) ^ 2 * (ℓ + 1) ^ 2 := by
   set r := d * (ℓ + 2) + 1 with hr
-  have hsub : 3 * (2 * (2 * r + 3)) - 1 = 12 * r + 17 := by omega
   have hrR : r ≤ (2 * d + 1) * (ℓ + 1) := by rw [hr]; nlinarith
-  have h1 : 1 ≤ r := by omega
-  rw [hsub]
-  have hR : r * r ≤ ((2 * d + 1) * (ℓ + 1)) * ((2 * d + 1) * (ℓ + 1)) := Nat.mul_le_mul hrR hrR
-  nlinarith
+  rw [show 3 * (2 * (2 * r + 3)) - 1 = 12 * r + 17 by omega]
+  nlinarith [Nat.mul_le_mul hrR hrR, show 1 ≤ r by omega]
 
 /-- **A `BPL` language is decided by majority over the seeds of Nisan's generator**: a step of
 Nisan's proof of `BPL ⊆ DSPACE(log² n)` [Nisan1992], not that inclusion. A `BPL` language has a
-fair-coin machine and a constant `d` such that on every encoded instance of length `m`, with
+fair-coin machine, within `c (log₂ m + 1)` work cells on every encoded instance of length `m`, and
+a constant `d` such that on every such instance, with
 `r = d (log₂ m + 2) + 1` hash seeds and blocks of `n = 2 (2 r + 3)` bits, the seeds of
 `Cslib.Crypto.PRG.Nisan.bitGenerator n r` have at most `39 (2 d + 1) ^ 2 (log₂ m + 1) ^ 2` bits,
 and the machine, reading the generator's output as its coins, accepts members on more than half of
 the seeds and non-members on fewer than half. The parameters depend only on `m`. The deterministic
 `O(log² m)`-space simulation that enumerates the seeds, evaluates the generator and replays the
-machine remains open (issue #459). -/
+machine is `Cslib.Complexity.BPL_subset_DSPACE_log2_sq`. -/
 theorem exists_acceptNisanSeeds_of_mem_BPL (h : A ∈ BPL enc) :
-    ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (d : ℕ),
+    ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (c d : ℕ),
+      (∀ a, M.toNTM.RunsInSpace (enc a) (c * (Nat.log2 (enc a).length + 1))) ∧
       ∀ a r n, r = d * (Nat.log2 (enc a).length + 2) + 1 → n = 2 * (2 * r + 3) →
         n + r * (3 * n - 1) ≤ 39 * (2 * d + 1) ^ 2 * (Nat.log2 (enc a).length + 1) ^ 2 ∧
         (a ∈ A → 2 ^ (n + r * (3 * n - 1)) < 2 * M.acceptNisanSeeds (enc a) n r) ∧
         (a ∉ A → 2 * M.acceptNisanSeeds (enc a) n r < 2 ^ (n + r * (3 * n - 1))) := by
   obtain ⟨k, State, hfin, M, c, hM⟩ := h
   set d := MultiTapeNTM.logSpaceClockExponent k State c
-  refine ⟨k, State, hfin, M, d, fun a r n hr hn => ?_⟩
+  refine ⟨k, State, hfin, M, c, d, fun a => (hM a).1, fun a r n hr hn => ?_⟩
   obtain ⟨hs, t, ht, hmem, hnot⟩ := hM a
   obtain ⟨V, hreach, hV, hcard⟩ := M.exists_finset_reachable hs
   have hinit : M.toNTM.initView (enc a) ∈ V := (hreach _).mpr .refl
@@ -209,20 +209,18 @@ theorem exists_acceptNisanSeeds_of_mem_BPL (h : A ∈ BPL enc) :
   have hL : M.toNTM.RunsInTime (enc a) (2 ^ r * n) :=
     ((MultiTapeNTM.runsInTime_of_runsInSpace hs ht).mono hpoly).mono
       (hT.trans (Nat.le_mul_of_pos_right _ (by omega)))
+  have herr := abs_le.mp (M.abs_acceptNisanSeeds_div_sub_le hV hinit n r)
+  have hsqrt : √((2 : ℝ) ^ n) = 2 ^ r * 2 ^ r * 8 := by
+    rw [show (2 : ℝ) ^ n = (2 ^ r * 2 ^ r * 8) ^ 2 by rw [hn]; ring]
+    exact Real.sqrt_sq (by positivity)
+  have hVr' : (V.card : ℝ) ≤ 2 ^ r := by exact_mod_cast hVr
+  have h1 : (1 : ℝ) ≤ 2 ^ r := one_le_pow₀ one_le_two
+  have hsmall : (2 ^ r - 1) * (V.card : ℝ) / (2 * √(2 ^ n)) ≤ 1 / 16 := by
+    rw [hsqrt, div_le_iff₀ (by positivity)]
+    nlinarith
+  have hpos : (0 : ℝ) < 2 ^ (n + r * (3 * n - 1)) := by positivity
+  have hposL : (0 : ℝ) < 2 ^ (2 ^ r * n) := by positivity
   refine ⟨by subst hn hr; exact seedLength_le d _, fun ha => ?_, fun ha => ?_⟩
-  all_goals
-    have herr := M.abs_acceptNisanSeeds_div_sub_le hV hinit n r
-    have hsqrt : √((2 : ℝ) ^ n) = 2 ^ r * 2 ^ r * 8 := by
-      rw [show (2 : ℝ) ^ n = (2 ^ r * 2 ^ r * 8) ^ 2 by rw [hn]; ring]
-      exact Real.sqrt_sq (by positivity)
-    have hVr' : (V.card : ℝ) ≤ 2 ^ r := by exact_mod_cast hVr
-    have h1 : (1 : ℝ) ≤ 2 ^ r := one_le_pow₀ one_le_two
-    have hsmall : (2 ^ r - 1) * (V.card : ℝ) / (2 * √(2 ^ n)) ≤ 1 / 16 := by
-      rw [hsqrt, div_le_iff₀ (by positivity)]
-      nlinarith
-    have hpos : (0 : ℝ) < 2 ^ (n + r * (3 * n - 1)) := by positivity
-    have hposL : (0 : ℝ) < 2 ^ (2 ^ r * n) := by positivity
-    rw [abs_le] at herr
   · have hacc := (M.two_pow_mul_le_iff ht hL 2 3).mp (hmem ha)
     have hacc' : (2 : ℝ) / 3 ≤ (M.acceptCoins (enc a) (2 ^ r * n) : ℝ) / 2 ^ (2 ^ r * n) := by
       rw [div_le_div_iff₀ (by norm_num) hposL]
