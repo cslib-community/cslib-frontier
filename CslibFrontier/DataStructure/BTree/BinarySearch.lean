@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BTree.Rank
+import Mathlib.Data.List.Flatten
 
 /-!
 # Binary in-node search in classic B-trees
@@ -61,16 +62,6 @@ universe w
 namespace Cslib.DataStructure.BTree
 
 open Cslib.SortedAssoc (leI)
-
-/-- Induction on B-trees with one hypothesis for all children of a node. -/
-private theorem induction_children {α β : Type} {motive : BTree α β → Prop} (leaf : motive .leaf)
-    (node : ∀ (first : BTree α β) (rest : List (Triple α β)),
-      (∀ c ∈ (node first rest).children, motive c) → motive (.node first rest)) :
-    ∀ tr, motive tr
-  | .leaf => leaf
-  | .node first rest => node first rest fun c _ => induction_children leaf node c
-termination_by tr => sizeOf tr
-decreasing_by exact sizeOf_lt_of_mem_children ‹_›
 
 section Polymorphic
 
@@ -348,13 +339,11 @@ theorem slotBin_eq_slot (k : α) {rest : List (Triple α β)}
 /-- The keys of a node with sorted entries are strictly increasing. -/
 private theorem pairwise_keys_of_isSortedAssoc {first : BTree α β} {rest : List (Triple α β)}
     (h : (node first rest).toList.IsSortedAssoc) : (rest.map (·.1)).Pairwise (· < ·) := by
-  have hsub : ∀ l : List (Triple α β), (l.map fun e => (e.1, e.val)).Sublist (toListRest l) :=
-    fun l => by
-      induction l with
-      | nil => exact .slnil
-      | cons _ _ ih => exact (ih.trans (List.sublist_append_right _ _)).cons_cons _
+  have hsub : (rest.map fun e => (e.1, e.val)).Sublist (toListRest rest) := by
+    rw [toListRest_eq_flatMap, List.map_eq_flatMap]
+    exact List.Sublist.flatMap_right rest fun e _ => List.singleton_sublist.mpr (by simp)
   simpa [List.isSortedAssoc_iff_pairwise, Function.comp_def] using
-    h.sublist ((hsub rest).trans (List.sublist_append_right _ _))
+    h.sublist (hsub.trans (List.sublist_append_right _ _))
 
 /-- Linear lookup at a node, through the position found by the within-node search. -/
 private theorem lookup_node_eq_slot (k : α) (first : BTree α β) (rest : List (Triple α β)) :

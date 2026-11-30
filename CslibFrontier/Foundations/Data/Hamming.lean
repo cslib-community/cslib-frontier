@@ -11,6 +11,7 @@ public import Cslib.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
@@ -145,13 +146,12 @@ that coordinate. -/
 theorem hammingDist_update_update [DecidableEq ι] (x y : ∀ i, β i) (i : ι) (a b : β i) :
     hammingDist (update x i a) (update y i b) + (if x i ≠ y i then 1 else 0) =
       hammingDist x y + (if a ≠ b then 1 else 0) := by
-  have h (u v : ∀ i, β i) : hammingDist u v =
-      (if u i ≠ v i then 1 else 0) + ∑ j ∈ univ.erase i, if u j ≠ v j then 1 else 0 := by
-    rw [hammingDist, card_filter, ← add_sum_erase _ _ (mem_univ i)]
-  rw [h (update x i a) (update y i b), h x y, update_self, update_self,
-    sum_congr rfl fun j hj => by
-      rw [update_of_ne (ne_of_mem_erase hj), update_of_ne (ne_of_mem_erase hj)]]
-  ring
+  simp only [hammingDist, card_filter]
+  rw [sum_apply_update_of_mem (mem_univ i)
+      (fun j v => if v ≠ update y i b j then (1 : ℕ) else 0), update_self,
+    sum_apply_update_of_notMem (notMem_erase i univ) (fun j v => if x j ≠ v then 1 else 0),
+    ← add_sum_erase _ (fun j => if x j ≠ y j then 1 else 0) (mem_univ i)]
+  ac_rfl
 
 /-- The pairs of `A × B` at Hamming distance one: the edges of the Hamming graph between `A` and
 `B`. -/
@@ -169,9 +169,9 @@ is in `B`, and they are at Hamming distance one. -/
 /-- There are as many edges from `A` to `B` as from `B` to `A`. -/
 theorem card_hammingEdges_comm (A B : Finset (∀ i, β i)) :
     #(hammingEdges A B) = #(hammingEdges B A) :=
-  card_bij (fun e _ => e.swap) (fun e he => by simp_all [hammingDist_comm])
-    (fun _ _ _ _ h => Prod.swap_injective h)
-    fun e he => ⟨e.swap, by simp_all [hammingDist_comm]⟩
+  card_equiv (Equiv.prodComm _ _) fun e => by
+    simp only [mem_hammingEdges, Equiv.prodComm_apply, Prod.fst_swap, Prod.snd_swap]
+    rw [hammingDist_comm e.2 e.1, and_left_comm]
 
 /-- Splitting `B` splits the edges. -/
 theorem card_hammingEdges_filter_add_card_hammingEdges_filter_not (p : (∀ i, β i) → Prop)
