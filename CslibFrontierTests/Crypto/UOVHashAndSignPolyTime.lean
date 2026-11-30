@@ -335,12 +335,13 @@ example (sys : WordTrapdoorPreimageSystem)
   wordSaltedScheme_eufCma_of_wordPreimageSimulatable sys id ComputableInPolyTime.id'
     (negligible_geometric (by norm_num)) hPR hPS
 
--- Deterministic & salted word commitment-binding reductions inherit `IsPPTOn`.
+-- Deterministic and salted schemes satisfy ROM correctness under `InvertCorrect`.
 example (sys : WordTrapdoorPreimageSystem)
     (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) :
     (wordDetScheme sys n).Correct ∧ (wordSaltedScheme sys id n).Correct :=
   ⟨wordDetScheme_correct sys hcorr n, wordSaltedScheme_correct sys id hcorr n⟩
 
+-- Deterministic & salted word commitment-binding reductions inherit `IsPPTOn`.
 example (sys : WordTrapdoorPreimageSystem)
     {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
     (hcom : ComputableInPolyTime

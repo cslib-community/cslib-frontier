@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -521,8 +522,9 @@ strict oracle-PPT `WordPSDistinguisher`.
 Implies `[KosugeXagawa2022]` Definition 7 (`PS`): a 1-query distinguisher checking
 `xOpt.isSome` forces negligible `invert` failure probability, so retrying `none` shifts a
 `q`-query view negligibly, and dropping `y` recovers Fig. 4. The converse fails for samplers
-that fail non-negligibly on valid conditional distributions (for instance, a sampler returning
-`none` with probability `1 / 2` and otherwise sampling accurately: Fig. 4's retry hides the
+that fail non-negligibly on valid conditional distributions (for instance, for a system where
+`eval ∘ samplePreimage` is uniform on targets, a sampler returning `none` with probability
+`1 / 2` and otherwise matching `samplePreimage` conditioned on `eval`: Fig. 4's retry hides the
 failures, while `xOpt.isSome` separates the no-retry games). Unlike Fig. 4, real samples keep
 `none` failures without retrying and expose `(y, xOpt)` rather than `xOpt` alone. The
 accompanying test suite exhibits both a satisfiable identity system and a constant-`none`
@@ -548,85 +550,13 @@ theorem WordPreimageSimulatable.negligible {sys : WordTrapdoorPreimageSystem}
 
 /-! ### Shared polynomial-time word cache, reply decoding, and query-domain helpers -/
 
-private theorem computableInPolyTime_listLookup {K V : Type} [BEq K] [LawfulBEq K]
-    (encK : K ↪ List Bool) (encV : V ↪ List Bool) :
-    ComputableInPolyTime (fun p : K × List (K × V) => p.2.lookup p.1)
-      (encPair encK (encList (encPair encK encV))) (encOption encV) := by
-  let step : K → Option V → K × V → Option V := fun k acc kv =>
-    acc.elim (if kv.1 == k then some kv.2 else none) some
-  have heq (k : K) (l : List (K × V)) (acc : Option V) :
-      l.foldl (step k) acc = match acc with | some v => some v | none => l.lookup k := by
-    induction l generalizing acc with
-    | nil => cases acc <;> rfl
-    | cons kv tl ih =>
-      cases acc with
-      | some v => exact ih (some v)
-      | none =>
-        change List.foldl (step k) (if kv.1 == k then some kv.2 else none) tl =
-          List.lookup k (kv :: tl)
-        rw [List.lookup]
-        cases h : (kv.1 == k)
-        · have hk : (k == kv.1) = false := by
-            cases hk' : (k == kv.1)
-            · rfl
-            · rw [beq_iff_eq] at hk'; subst hk'; simp at h
-          simp only [Bool.false_eq_true, ↓reduceIte, hk]
-          exact ih none
-        · have hk : (k == kv.1) = true := by
-            rw [beq_iff_eq] at h ⊢; exact h.symm
-          simp only [↓reduceIte, hk]
-          exact ih (some kv.2)
-  have hbeq : ComputableInPolyTime (fun q : (K × Option V) × (K × V) => q.2.1 == q.1.1)
-      (encPair (encPair encK (encOption encV)) (encPair encK encV)) encBool := by
-    have hfun : (fun q : (K × Option V) × (K × V) => q.2.1 == q.1.1) =
-        fun q => decide (encK q.2.1 = encK q.1.1) := by
-      funext q
-      exact Bool.eq_iff_iff.mpr (by simp [beq_iff_eq, encK.injective.eq_iff])
-    rw [hfun]
-    exact ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.encoding_comp (by fun_prop))
-      (ComputableInPolyTime.encoding_comp (by fun_prop))
-  have hstep : ComputableInPolyTime (fun q : (K × Option V) × (K × V) => step q.1.1 q.1.2 q.2)
-      (encPair (encPair encK (encOption encV)) (encPair encK encV)) (encOption encV) := by
-    dsimp only [step]
-    fun_prop
-  have hacc : ∀ (k : K) (l : List (K × V)),
-      (encOption encV (l.foldl (step k) none)).length ≤
-        (encList (encPair encK encV) l).length + 1 := by
-    intro k l
-    rw [heq]
-    clear heq step hbeq hstep
-    induction l with
-    | nil => simp
-    | cons kv tl ih =>
-      dsimp only [List.lookup]
-      cases (k == kv.1)
-      · exact ih.trans (by simp [encList_cons, length_frame])
-      · rw [encOption_some]
-        simp only [encList_cons, length_frame, List.length_append, length_encPair,
-          List.length_cons]
-        omega
-  have h := ComputableInPolyTime.foldlWith (encIn := encPair encK (encList (encPair encK encV)))
-    (encA := encPair encK encV) (encB := encOption encV)
-    (encL := encList (encPair encK encV)) (encP := encK)
-    (par := Prod.fst) (list := Prod.snd) (init := fun _ => none) (step := step)
-    (by fun_prop) (by fun_prop) (by fun_prop) hstep
-    (B := fun p => (encPair encK (encList (encPair encK encV)) p).length + 1)
-    ⟨fun m => m + 1, by fun_prop, fun _ => le_rfl⟩
-    (fun ⟨k, l⟩ i _ => (hacc k (l.take i)).trans
-      (Nat.add_le_add_right
-        ((length_encList_take_le (encPair encK encV) l i).trans
-          (by simp only [length_encPair]; omega))
-        1))
-  simpa only [heq] using h
-
 private theorem computableInPolyTime_listLookup_with {γ K V : Type} [BEq K] [LawfulBEq K]
     {encIn : γ ↪ List Bool} (encK : K ↪ List Bool) (encV : V ↪ List Bool)
     {key : γ → K} {list : γ → List (K × V)}
     (hkey : ComputableInPolyTime key encIn encK)
     (hlist : ComputableInPolyTime list encIn (encList (encPair encK encV))) :
     ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encOption encV) :=
-  (computableInPolyTime_listLookup encK encV).comp (hkey.prod hlist)
+  (Turing.MultiTapeTM.ComputableInPolyTime.listLookup encK encV).comp (hkey.prod hlist)
 
 private theorem polyBounded_unary_and_bits {Caller : Type} {input : Caller ↪ List Bool}
     {param : Caller → ℕ} {f : ℕ → ℕ} {g : Caller → ℕ} {kConst kParam kBase : ℕ}
