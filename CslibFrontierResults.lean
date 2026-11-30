@@ -40,6 +40,7 @@ import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
+import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.DFSWordRAM
 import CslibFrontierResults.Entries.ODonnellMargulisRusso
@@ -78,13 +79,16 @@ import CslibFrontierResults.Entries.SturmReduced
 import CslibFrontierResults.Entries.DominanceSymmetric
 import CslibFrontierResults.Entries.MedianFive
 import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
+import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.TwoSATWordRAM
+import CslibFrontierResults.Entries.MultiStructuralGames
 import CslibFrontierResults.Entries.SergeevBkSequence
 import CslibFrontierResults.Entries.PredictionMarket
 import CslibFrontierResults.Entries.LoRCPAFromSingle
+import CslibFrontierResults.Entries.KoiranSequence
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
@@ -105,6 +109,7 @@ import CslibFrontierResults.Entries.SelfClosingDoor
 import CslibFrontierResults.Entries.EvolutionaryRoutingDynamics
 import CslibFrontierResults.Entries.AlternatingTimeSpace
 import CslibFrontierResults.Entries.IndirectRevelation
+import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.ODonnellCondorcet
 import CslibFrontierResults.Entries.EvolutionaryStability
@@ -121,7 +126,6 @@ import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.UtilityGame
-import CslibFrontierResults.Entries.Hirschberg
 import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BalancedFlow
