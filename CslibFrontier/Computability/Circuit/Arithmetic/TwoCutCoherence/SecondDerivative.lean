@@ -8,14 +8,15 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.Circuit.Arithmetic.TwoCutCoherence.Basic
 public import Mathlib.Algebra.MvPolynomial.Derivation
-public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Dual.Defs
+public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 
 import Mathlib.Algebra.CharZero.Infinite
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Funext
+import Mathlib.Algebra.MvPolynomial.PDeriv
+import Mathlib.Data.Finsupp.Weight
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Dimension.Free
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FreeModule.Basic
@@ -153,11 +154,16 @@ theorem isHomogeneous_dirDeriv {d : ℕ} {f : MvPolynomial σ F}
 def dirDerivSq (u : σ → F) (f : MvPolynomial σ F) : MvPolynomial σ F :=
   dirDeriv u (dirDeriv u f)
 
+/-- Unfolding of `dirDerivSq` as the iterated directional derivative `∂_u (∂_u f)`. -/
+theorem dirDerivSq_apply (u : σ → F) (f : MvPolynomial σ F) :
+    dirDerivSq u f = dirDeriv u (dirDeriv u f) := by
+  rfl
+
 /-- `dirDerivSq u` decreases homogeneity degree by `2`. -/
 theorem isHomogeneous_dirDerivSq {d : ℕ} {f : MvPolynomial σ F}
     (hf : f.IsHomogeneous d) (u : σ → F) :
     (dirDerivSq u f).IsHomogeneous (d - 2) := by
-  simpa [dirDerivSq, Nat.sub_sub] using isHomogeneous_dirDeriv (isHomogeneous_dirDeriv hf u) u
+  simpa [dirDerivSq_apply, Nat.sub_sub] using isHomogeneous_dirDeriv (isHomogeneous_dirDeriv hf u) u
 
 /-- `dirDerivSq u` vanishes on any homogeneous linear form. -/
 theorem dirDerivSq_of_isHomogeneous_one {f : MvPolynomial σ F}
@@ -166,19 +172,19 @@ theorem dirDerivSq_of_isHomogeneous_one {f : MvPolynomial σ F}
   have h0 : (dirDeriv u f).IsHomogeneous 0 := isHomogeneous_dirDeriv hf u
   have htd : (dirDeriv u f).totalDegree = 0 := by
     rw [MvPolynomial.totalDegree_zero_iff_isHomogeneous]; exact h0
-  rw [dirDerivSq, MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp htd, dirDeriv_C]
+  rw [dirDerivSq_apply, MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp htd, dirDeriv_C]
 
 /-- Second-order Leibniz rule for `dirDerivSq`. -/
 theorem dirDerivSq_mul (u : σ → F) (f g : MvPolynomial σ F) :
     dirDerivSq u (f * g) =
       dirDerivSq u f * g + 2 * (dirDeriv u f * dirDeriv u g) + f * dirDerivSq u g := by
-  simp only [dirDerivSq, Derivation.leibniz, map_add, smul_eq_mul]
+  simp only [dirDerivSq_apply, Derivation.leibniz, map_add, smul_eq_mul]
   ring
 
 /-- `dirDerivSq u` commutes with finite sums. -/
 theorem dirDerivSq_sum {ι : Type*} (u : σ → F) (s : Finset ι) (f : ι → MvPolynomial σ F) :
     dirDerivSq u (∑ i ∈ s, f i) = ∑ i ∈ s, dirDerivSq u (f i) := by
-  simp [dirDerivSq, map_sum]
+  simp [dirDerivSq_apply, map_sum]
 
 /-- For a homogeneous quadratic form `Q`, `∂_u^2 Q = 2 * C (eval u Q)`. -/
 theorem dirDerivSq_quadratic_eq_two_mul_eval {Q : MvPolynomial σ F}
@@ -189,42 +195,17 @@ theorem dirDerivSq_quadratic_eq_two_mul_eval {Q : MvPolynomial σ F}
   refine Finset.sum_congr rfl fun m hm ↦ ?_
   have hdeg : m.degree = 2 := by
     rw [Finsupp.degree_apply]; exact (hQ.degree_eq_sum_deg_support hm).symm
-  obtain ⟨m₁, m₂, hm12, hd1, hd2⟩ := exists_finsupp_add_degree hdeg (by omega : 1 ≤ 2)
-  have hsingle : ∀ {s : σ →₀ ℕ}, s.degree = 1 → ∃ i : σ, s = Finsupp.single i 1 := by
-    intro s hs
-    have hne : s.support.Nonempty := by
-      by_contra h
-      rw [Finset.not_nonempty_iff_eq_empty] at h
-      rw [Finsupp.degree_apply, h, Finset.sum_empty] at hs
-      omega
-    obtain ⟨i, hi⟩ := hne
-    have hsi : 1 ≤ s i := Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hi)
-    refine ⟨i, ?_⟩
-    ext j
-    by_cases hji : j = i
-    · subst hji
-      have hle : s j ≤ ∑ k ∈ s.support, s k :=
-        Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _) hi
-      rw [Finsupp.single_eq_same]
-      have : s j ≤ 1 := hle.trans_eq (by rw [← Finsupp.degree_apply]; exact hs)
-      omega
-    · simp only [Finsupp.single_apply, Ne.symm hji, ↓reduceIte]
-      by_contra hne0
-      have hj : j ∈ s.support := Finsupp.mem_support_iff.mpr hne0
-      have hsj : 1 ≤ s j := Nat.one_le_iff_ne_zero.mpr hne0
-      have hle : s i + s j ≤ ∑ k ∈ s.support, s k := by
-        rw [← Finset.sum_pair (Ne.symm hji)]
-        refine Finset.sum_le_sum_of_subset_of_nonneg ?_ (fun _ _ _ ↦ Nat.zero_le _)
-        intro k hk
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-        rcases hk with rfl | rfl <;> assumption
-      have : s i + s j ≤ 1 := hle.trans_eq (by rw [← Finsupp.degree_apply]; exact hs)
-      omega
-  obtain ⟨i, rfl⟩ := hsingle hd1
-  obtain ⟨j, rfl⟩ := hsingle (by omega : m₂.degree = 1)
+  obtain ⟨m₁, hm₁le, hd1⟩ := Finsupp.exists_le_degree_eq m 1 (by omega)
+  obtain ⟨m₂, hm12⟩ := le_iff_exists_add.mp hm₁le
+  have hd2 : m₂.degree = 1 := by
+    have := congrArg Finsupp.degree hm12
+    rw [map_add, hd1, hdeg] at this
+    omega
+  obtain ⟨i, rfl⟩ := Finsupp.range_single_one.ge hd1
+  obtain ⟨j, rfl⟩ := Finsupp.range_single_one.ge hd2
   have hmon : monomial m (Q.coeff m) = C (Q.coeff m) * (X i * X j) := by
-    rw [← hm12, X, X, monomial_mul_monomial, C_mul_monomial, mul_one, mul_one]
-  rw [hmon, dirDerivSq, Derivation.leibniz, dirDeriv_C, smul_zero, add_zero]
+    rw [hm12, X, X, monomial_mul_monomial, C_mul_monomial, mul_one, mul_one]
+  rw [hmon, dirDerivSq_apply, Derivation.leibniz, dirDeriv_C, smul_zero, add_zero]
   simp only [smul_eq_mul, Derivation.leibniz, dirDeriv_X, dirDeriv_C, map_add, map_mul,
     mul_zero, add_zero, zero_add, eval_C, eval_X, map_ofNat]
   ring
@@ -259,7 +240,7 @@ end DerivBasics
 
 /-- Three-group Leibniz identity for a quintic two-cut representation
 `H = ∑ i, ∑ j, p i * m i j * q j`. -/
-theorem three_group_leibniz_identity {σ F : Type*} [CommRing F] {r : ℕ}
+theorem three_group_leibniz_identity {σ F : Type*} [CommSemiring F] {r : ℕ}
     (u : σ → F)
     (p : Fin r → MvPolynomial σ F)
     (m : Fin r → Fin r → MvPolynomial σ F)
@@ -308,7 +289,7 @@ theorem three_group_leibniz_identity {σ F : Type*} [CommRing F] {r : ℕ}
 
 /-- Every width-`r` two-cut representation of a quintic `H` at cuts `(1, 3)` satisfies
 `C_1(∂_u^2 H) ≤ 3 r` for every direction `u`. -/
-theorem oneCutComplexity_dirDerivSq_le_three_mul {σ F : Type*} [CommRing F]
+theorem oneCutComplexity_dirDerivSq_le_three_mul {σ F : Type*} [CommSemiring F]
     {H : MvPolynomial σ F} {r : ℕ} (u : σ → F) (hH : HasTwoCutWidth 1 3 5 H r) :
     oneCutComplexity 1 3 (dirDerivSq u H) ≤ 3 * r := by
   rw [hasTwoCutWidth_iff] at hH
@@ -356,7 +337,7 @@ theorem oneCutComplexity_dirDerivSq_le_three_mul {σ F : Type*} [CommRing F]
   omega
 
 /-- Lower bound `Δ_2(f) ≤ 3 C_{1,3}(f)` for every quintic form `f` over a finite variable set. -/
-theorem secondDerivSliceMax_le_three_mul_twoCutComplexity {σ F : Type*} [Finite σ] [CommRing F]
+theorem secondDerivSliceMax_le_three_mul_twoCutComplexity {σ F : Type*} [Finite σ] [CommSemiring F]
     {f : MvPolynomial σ F} (hf : f.IsHomogeneous 5) :
     secondDerivSliceMax f ≤ 3 * twoCutComplexity 1 3 5 f := by
   rw [secondDerivSliceMax_le_iff hf]
@@ -366,12 +347,19 @@ theorem secondDerivSliceMax_le_three_mul_twoCutComplexity {σ F : Type*} [Finite
 
 /-- Point evaluation functional `e_u : W →ₗ[F] F`, `e_u(Q) = Q(u)`, on a subspace `W ≤ R_2` of
 homogeneous quadrics. -/
-def quadEvalDual {σ F : Type*} [Field F]
+def quadEvalDual {σ F : Type*} [CommSemiring F]
     (W : Submodule F (MvPolynomial.homogeneousSubmodule σ F 2)) (u : σ → F) :
     Module.Dual F W where
   toFun Q := MvPolynomial.eval u Q.val.val
   map_add' Q₁ Q₂ := by simp
   map_smul' c Q := by simp
+
+/-- Evaluation formula for `quadEvalDual`. -/
+@[simp]
+theorem quadEvalDual_apply {σ F : Type*} [CommSemiring F]
+    (W : Submodule F (MvPolynomial.homogeneousSubmodule σ F 2)) (u : σ → F) (Q : W) :
+    quadEvalDual W u Q = MvPolynomial.eval u Q.val.val := by
+  rfl
 
 /-- Over an infinite field, quadratic point evaluations span the dual `W^*` of every
 finite-dimensional subspace `W ≤ R_2`. -/
@@ -400,7 +388,7 @@ theorem span_quadEvalDual_eq_top {σ F : Type*} [Field F] [Infinite F]
       exact hm
     have hev : (Module.evalEquiv F W Q) (quadEvalDual W u) = quadEvalDual W u Q := rfl
     rw [show Module.evalEquiv F W Q = Φ from (Module.evalEquiv F W).apply_symm_apply Φ] at hev
-    simpa [quadEvalDual] using hev.symm.trans h0
+    simpa using hev.symm.trans h0
   have hQ0 : Q.val.val = 0 := MvPolynomial.funext fun u ↦ by rw [hQ_eval u, map_zero]
   exact hQ_ne (Subtype.ext (Subtype.ext hQ0))
 
@@ -411,7 +399,7 @@ theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Finite σ] [Field
     twoCutComplexity 1 3 5 f ≤
       oneCutComplexity 3 5 f * secondDerivSliceMax f + 2 * (oneCutComplexity 3 5 f) ^ 2 := by
   classical
-  have := finiteDimensional_homogeneousSubmodule σ F 2
+  have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F 2)
   set t := oneCutComplexity 3 5 f
   have hsym : oneCutComplexity 2 5 f = t := oneCutComplexity_symm (by omega)
   have hw2 : HasOneCutWidth 2 5 f t := by
@@ -446,7 +434,7 @@ theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Finite σ] [Field
     bDual0.unitsSMul (fun _ ↦ Units.mk0 (2 : F) h2ne)
   have hbDual_apply : ∀ (j : Fin s) (Q : W), bDual j Q = 2 * MvPolynomial.eval (u j) Q.val.val := by
     intro j Q
-    simp [bDual, Module.Basis.unitsSMul_apply, hbDual0_apply, quadEvalDual]
+    simp [bDual, Module.Basis.unitsSMul_apply, hbDual0_apply]
   let bQ : Module.Basis (Fin s) F W := bDual.dualBasis.map (Module.evalEquiv F W).symm
   have hbQ_orth : ∀ i j : Fin s,
       dirDerivSq (u j) (bQ i).val.val = if i = j then 1 else 0 := by

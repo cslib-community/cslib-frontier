@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
+import Mathlib.Data.Finsupp.Weight
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.Dimension.Free
@@ -123,55 +123,25 @@ theorem hasTwoCutWidth_iff {k l d r : ℕ} {f : MvPolynomial σ F} :
 def twoCutComplexity (k l d : ℕ) (f : MvPolynomial σ F) : ℕ :=
   sInf {r : ℕ | HasTwoCutWidth k l d f r}
 
-/-- Any exponent vector of degree `d` splits into two vectors of degrees `k` and `d - k`. -/
-theorem exists_finsupp_add_degree {m : σ →₀ ℕ} {k d : ℕ}
-    (hm : m.degree = d) (hk : k ≤ d) :
-    ∃ m₁ m₂ : σ →₀ ℕ, m₁ + m₂ = m ∧ m₁.degree = k ∧ m₂.degree = d - k := by
-  classical
-  induction k generalizing m d with
-  | zero =>
-    exact ⟨0, m, zero_add m, by simp, by simpa using hm⟩
-  | succ k ih =>
-    have hd : 0 < m.degree := by omega
-    have hne : m.support.Nonempty := by
-      by_contra h
-      rw [Finset.not_nonempty_iff_eq_empty] at h
-      rw [Finsupp.degree_apply, h, Finset.sum_empty] at hd
-      omega
-    obtain ⟨x, hx⟩ := hne
-    have hmx : 1 ≤ m x := Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hx)
-    set m' := m - Finsupp.single x 1
-    have hadd : m' + Finsupp.single x 1 = m := by
-      ext y
-      simp only [m', Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
-      split_ifs with hxy
-      · subst hxy; omega
-      · simp
-    have hdeg' : m'.degree = d - 1 := by
-      have h1 : (m' + Finsupp.single x 1).degree = m'.degree + (Finsupp.single x 1).degree :=
-        map_add Finsupp.degree m' (Finsupp.single x 1)
-      rw [hadd, hm, Finsupp.degree_single] at h1
-      omega
-    obtain ⟨m₁, m₂, h12, hd1, hd2⟩ := ih hdeg' (by omega)
-    refine ⟨m₁ + Finsupp.single x 1, m₂, ?_, ?_, ?_⟩
-    · calc
-        m₁ + Finsupp.single x 1 + m₂ = (m₁ + m₂) + Finsupp.single x 1 := by abel
-        _ = m' + Finsupp.single x 1 := by rw [h12]
-        _ = m := hadd
-    · rw [map_add, hd1, Finsupp.degree_single]
-    · omega
-
 /-- Every homogeneous polynomial of degree `d` admits a one-cut decomposition at any cut
 `k ≤ d`. -/
-theorem exists_hasOneCutWidth {k d : ℕ} {f : MvPolynomial σ F}
+private lemma exists_hasOneCutWidth {k d : ℕ} {f : MvPolynomial σ F}
     (hf : f.IsHomogeneous d) (hk : k ≤ d) :
     ∃ r, HasOneCutWidth k d f r := by
   classical
   let e := f.support.equivFin
   have hsplit : ∀ m ∈ f.support,
-      ∃ m₁ m₂ : σ →₀ ℕ, m₁ + m₂ = m ∧ m₁.degree = k ∧ m₂.degree = d - k :=
-    fun m hm ↦ exists_finsupp_add_degree
-      (by rw [Finsupp.degree_apply]; exact (hf.degree_eq_sum_deg_support hm).symm) hk
+      ∃ m₁ m₂ : σ →₀ ℕ, m₁ + m₂ = m ∧ m₁.degree = k ∧ m₂.degree = d - k := by
+    intro m hm
+    have hdeg : m.degree = d := by
+      rw [Finsupp.degree_apply]; exact (hf.degree_eq_sum_deg_support hm).symm
+    obtain ⟨m₁, hm₁le, hd1⟩ := Finsupp.exists_le_degree_eq m k (hdeg.symm ▸ hk)
+    obtain ⟨m₂, hm12⟩ := le_iff_exists_add.mp hm₁le
+    have hd2 : m₂.degree = d - k := by
+      have := congrArg Finsupp.degree hm12
+      rw [map_add, hd1, hdeg] at this
+      omega
+    exact ⟨m₁, m₂, hm12.symm, hd1, hd2⟩
   let p : Fin f.support.card → MvPolynomial σ F := fun i ↦
     monomial (hsplit (e.symm i).val (e.symm i).property).choose (f.coeff (e.symm i).val)
   let q : Fin f.support.card → MvPolynomial σ F := fun i ↦
@@ -195,7 +165,7 @@ theorem exists_hasOneCutWidth {k d : ℕ} {f : MvPolynomial σ F}
 
 /-- Every homogeneous polynomial of degree `d` admits a two-cut representation at cuts
 `k ≤ l ≤ d`. -/
-theorem exists_hasTwoCutWidth {k l d : ℕ} {f : MvPolynomial σ F}
+private lemma exists_hasTwoCutWidth {k l d : ℕ} {f : MvPolynomial σ F}
     (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
     ∃ r, HasTwoCutWidth k l d f r := by
   classical
@@ -397,7 +367,7 @@ theorem oneCutComplexity_symm {k d : ℕ} {f : MvPolynomial σ F} (hk : k ≤ d)
 
 /-- For any finite variable set `σ`, every degree-`d` form (`1 ≤ d`) has slice rank at most
 `Fintype.card σ`. -/
-theorem hasOneCutWidth_one_card [Fintype σ] {d : ℕ} {f : MvPolynomial σ F}
+private lemma hasOneCutWidth_one_card [Fintype σ] {d : ℕ} {f : MvPolynomial σ F}
     (hf : f.IsHomogeneous d) (hd : 1 ≤ d) :
     HasOneCutWidth 1 d f (Fintype.card σ) := by
   classical
@@ -430,21 +400,21 @@ theorem hasOneCutWidth_one_card [Fintype σ] {d : ℕ} {f : MvPolynomial σ F}
     let q : Fin (Fintype.card σ) → MvPolynomial σ F := fun idx ↦
       ∑ m ∈ f.support.filter (fun m ↦ pick m = e.symm idx),
         monomial (m - Finsupp.single (e.symm idx) 1) (f.coeff m)
+    have hsingle_le : ∀ {idx : Fin (Fintype.card σ)} {m : σ →₀ ℕ},
+        m ∈ f.support.filter (fun m ↦ pick m = e.symm idx) →
+          Finsupp.single (e.symm idx) 1 ≤ m := by
+      intro idx m hm
+      obtain ⟨hmf, hpm⟩ := Finset.mem_filter.mp hm
+      refine Finsupp.single_le_iff.mpr ?_
+      rw [← hpm]
+      simp only [pick, hmf, ↓reduceDIte]
+      exact (hpick m hmf).choose_spec
     refine ⟨p, q, ?_, ?_, ?_⟩
     · intro idx; exact isHomogeneous_X F (e.symm idx)
     · intro idx
       refine IsHomogeneous.sum _ _ (d - 1) fun m hm ↦ ?_
-      obtain ⟨hmf, hpm⟩ := Finset.mem_filter.mp hm
-      have h1 : 1 ≤ m (e.symm idx) := by
-        rw [← hpm]
-        simp only [pick, hmf, ↓reduceDIte]
-        exact (hpick m hmf).choose_spec
-      have hadd : (m - Finsupp.single (e.symm idx) 1) + Finsupp.single (e.symm idx) 1 = m := by
-        ext y
-        simp only [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
-        split_ifs with hy
-        · subst hy; omega
-        · simp
+      obtain ⟨hmf, _⟩ := Finset.mem_filter.mp hm
+      have hadd := tsub_add_cancel_of_le (hsingle_le hm)
       have hdeg : (m - Finsupp.single (e.symm idx) 1).degree = d - 1 := by
         have htot : ((m - Finsupp.single (e.symm idx) 1) + Finsupp.single (e.symm idx) 1).degree =
             (m - Finsupp.single (e.symm idx) 1).degree + (Finsupp.single (e.symm idx) 1).degree :=
@@ -465,19 +435,7 @@ theorem hasOneCutWidth_one_card [Fintype σ] {d : ℕ} {f : MvPolynomial σ F}
             refine Finset.sum_congr rfl fun idx _ ↦ ?_
             simp only [p, q, Finset.mul_sum]
             refine Finset.sum_congr rfl fun m hm ↦ ?_
-            obtain ⟨hmf, hpm⟩ := Finset.mem_filter.mp hm
-            have h1 : 1 ≤ m (e.symm idx) := by
-              rw [← hpm]
-              simp only [pick, hmf, ↓reduceDIte]
-              exact (hpick m hmf).choose_spec
-            have hadd :
-                Finsupp.single (e.symm idx) 1 + (m - Finsupp.single (e.symm idx) 1) = m := by
-              ext y
-              simp only [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
-              split_ifs with hy
-              · subst hy; omega
-              · simp
-            rw [X, monomial_mul_monomial, one_mul, hadd]
+            rw [X, monomial_mul_monomial, one_mul, add_tsub_cancel_of_le (hsingle_le hm)]
 
 /-- Slice rank of any degree-`d` form (`1 ≤ d`) in finitely many variables is at most
 `Fintype.card σ`. -/
@@ -545,78 +503,43 @@ theorem hasTwoCutWidth_of_rect {k l d rL rR : ℕ}
     simp_rw [hinner]
     exact sum_fin_pad (le_max_left rL rR) (fun i ↦ ∑ j : Fin rR, p i * m i j * q j)
 
+/-- Local lower bound: `max(C_k(f), C_ℓ(f)) ≤ C_{k,ℓ}(f)`. -/
+theorem max_oneCutComplexity_le_twoCutComplexity {k l d : ℕ} {f : MvPolynomial σ F}
+    (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
+    max (oneCutComplexity k d f) (oneCutComplexity l d f) ≤ twoCutComplexity k l d f := by
+  have hw := hasTwoCutWidth_twoCutComplexity hf hkl hld
+  rw [hasTwoCutWidth_iff] at hw
+  obtain ⟨p, m, q, hp, hm, hq, hfeq⟩ := hw
+  refine max_le ?_ ?_
+  · refine oneCutComplexity_le (hasOneCutWidth_iff.mpr ⟨p, fun i ↦ ∑ j, m i j * q j, hp, ?_, ?_⟩)
+    · intro i
+      refine IsHomogeneous.sum _ _ (d - k) fun j _ ↦ ?_
+      have hdeg : l - k + (d - l) = d - k := by omega
+      rw [← hdeg]
+      exact (hm i j).mul (hq j)
+    · refine hfeq.trans ?_
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun j _ ↦ by ring
+  · refine oneCutComplexity_le (hasOneCutWidth_iff.mpr ⟨fun j ↦ ∑ i, p i * m i j, q, ?_, hq, ?_⟩)
+    · intro j
+      refine IsHomogeneous.sum _ _ l fun i _ ↦ ?_
+      have hdeg : k + (l - k) = l := by omega
+      rw [← hdeg]
+      exact (hp i).mul (hm i j)
+    · refine hfeq.trans ?_
+      rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun j _ ↦ (Finset.sum_mul ..).symm
+
 end CoreDefs
 
 /-! ### Endpoint-subspace characterization -/
 
 section EndpointSubspace
 
-private def homogMonomialEquivFinFun (σ : Type*) [Fintype σ] (d : ℕ) :
-    { m : σ →₀ ℕ // m.degree = d } ≃ { f : σ → Fin (d + 1) // ∑ i, (f i : ℕ) = d } where
-  toFun m := ⟨fun i ↦ ⟨m.val i, Nat.lt_succ_of_le <| by
-    have hle : m.val i ≤ ∑ j ∈ m.val.support, m.val j := by
-      by_cases hi : i ∈ m.val.support
-      · exact Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _) hi
-      · rw [Finsupp.notMem_support_iff.mp hi]; exact Nat.zero_le _
-    exact hle.trans_eq (by rw [← Finsupp.degree_apply]; exact m.property)⟩, by
-    have hsum : ∑ i : σ, m.val i = m.val.degree := by
-      rw [Finsupp.degree_apply]
-      exact (Finset.sum_subset (Finset.subset_univ _) fun i _ hi ↦
-        Finsupp.notMem_support_iff.mp hi).symm
-    exact hsum.trans m.property⟩
-  invFun f := ⟨Finsupp.equivFunOnFinite.symm (fun i ↦ (f.val i : ℕ)), by
-    rw [Finsupp.degree_apply]
-    have hsum : ∑ i ∈ (Finsupp.equivFunOnFinite.symm (fun i ↦ (f.val i : ℕ))).support,
-        (Finsupp.equivFunOnFinite.symm (fun i ↦ (f.val i : ℕ))) i = ∑ i : σ, (f.val i : ℕ) :=
-      Finset.sum_subset (Finset.subset_univ _) fun i _ hi ↦ Finsupp.notMem_support_iff.mp hi
-    exact hsum.trans f.property⟩
-  left_inv m := by ext i; simp
-  right_inv f := by ext i; simp
+section SpanDefs
 
-/-- The degree-`d` homogeneous submodule is finite-dimensional over finitely many variables. -/
-theorem finiteDimensional_homogeneousSubmodule (σ F : Type*) [Field F] [Finite σ] (d : ℕ) :
-    FiniteDimensional F (MvPolynomial.homogeneousSubmodule σ F d) := by
-  classical
-  have := Fintype.ofFinite σ
-  let : Fintype { m : σ →₀ ℕ // m.degree = d } :=
-    Fintype.ofEquiv _ (homogMonomialEquivFinFun σ d).symm
-  let e : MvPolynomial.homogeneousSubmodule σ F d ≃ₗ[F]
-      ({ m : σ →₀ ℕ // m.degree = d } → F) :=
-    { toFun := fun f m ↦ f.val.coeff m.val
-      map_add' := fun f g ↦ by ext m; simp
-      map_smul' := fun c f ↦ by ext m; simp
-      invFun := fun c ↦ ⟨∑ m : { m : σ →₀ ℕ // m.degree = d }, monomial m.val (c m), by
-        rw [mem_homogeneousSubmodule]
-        exact IsHomogeneous.sum _ _ d fun m _ ↦ isHomogeneous_monomial (c m) m.property⟩
-      left_inv := fun f ↦ by
-        ext m
-        simp only [coeff_sum, coeff_monomial]
-        by_cases hm : m.degree = d
-        · rw [Finset.sum_eq_single ⟨m, hm⟩]
-          · simp
-          · intro b _ hb
-            split_ifs with heq
-            · exact absurd (Subtype.ext heq) hb
-            · rfl
-          · intro h; exact absurd (Finset.mem_univ _) h
-        · rw [f.property.coeff_eq_zero hm]
-          refine Finset.sum_eq_zero fun b _ ↦ ?_
-          split_ifs with heq
-          · exact absurd (heq ▸ b.property) hm
-          · rfl
-      right_inv := fun c ↦ by
-        ext m
-        simp only [coeff_sum, coeff_monomial]
-        rw [Finset.sum_eq_single m]
-        · simp
-        · intro b _ hb
-          split_ifs with heq
-          · exact absurd (Subtype.ext heq) hb
-          · rfl
-        · intro h; exact absurd (Finset.mem_univ _) h }
-  exact e.symm.finiteDimensional
-
-variable {σ F : Type*} [Field F]
+variable {σ F : Type*} [CommSemiring F]
 
 /-- The subspace `P · R_{d - k}` spanned by products `p * q` with `p ∈ P` and `q ∈ R_{d - k}`. -/
 def oneCutEndpointSpan (k d : ℕ) (P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k)) :
@@ -645,13 +568,28 @@ def twoCutEndpointSpan (k l d : ℕ)
       ∃ p ∈ P, ∃ m : MvPolynomial.homogeneousSubmodule σ F (l - k),
         ∃ q ∈ Q, x = p.val * m.val * q.val}
 
+/-- Semantic span characterization of `twoCutEndpointSpan`. -/
+theorem twoCutEndpointSpan_eq_span (k l d : ℕ)
+    (P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k))
+    (Q : Submodule F (MvPolynomial.homogeneousSubmodule σ F (d - l))) :
+    twoCutEndpointSpan k l d P Q =
+      Submodule.span F
+        {x : MvPolynomial σ F |
+          ∃ p ∈ P, ∃ m : MvPolynomial.homogeneousSubmodule σ F (l - k),
+            ∃ q ∈ Q, x = p.val * m.val * q.val} := by
+  rfl
+
+end SpanDefs
+
+variable {σ F : Type*} [Field F]
+
 /-- Existence of a one-cut decomposition of width `r` is equivalent to membership in `P · R_{d - k}`
 for some subspace `P ≤ R_k` of dimension at most `r`. -/
 theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPolynomial σ F} :
     HasOneCutWidth k d f r ↔
       ∃ P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k),
         Module.finrank F P ≤ r ∧ f ∈ oneCutEndpointSpan k d P := by
-  have := finiteDimensional_homogeneousSubmodule σ F k
+  have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F k)
   constructor
   · intro h
     rw [hasOneCutWidth_iff] at h
@@ -730,8 +668,8 @@ theorem hasTwoCutWidth_iff_exists_subspaces [Finite σ] {k l d r : ℕ} {f : MvP
         (Q : Submodule F (MvPolynomial.homogeneousSubmodule σ F (d - l))),
         max (Module.finrank F P) (Module.finrank F Q) ≤ r ∧
         f ∈ twoCutEndpointSpan k l d P Q := by
-  have := finiteDimensional_homogeneousSubmodule σ F k
-  have := finiteDimensional_homogeneousSubmodule σ F (d - l)
+  have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F k)
+  have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F (d - l))
   constructor
   · intro h
     rw [hasTwoCutWidth_iff] at h
@@ -835,34 +773,6 @@ theorem twoCutComplexity_eq_min_max_finrank_subspace [Finite σ] {k l d : ℕ}
       ⟨P, Q, rfl, hPQ⟩
     exact (Nat.sInf_le hmem).trans hdim
 
-/-- Local lower bound: `max(C_k(f), C_ℓ(f)) ≤ C_{k,ℓ}(f)`. -/
-theorem max_oneCutComplexity_le_twoCutComplexity {k l d : ℕ} {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
-    max (oneCutComplexity k d f) (oneCutComplexity l d f) ≤ twoCutComplexity k l d f := by
-  have hw := hasTwoCutWidth_twoCutComplexity hf hkl hld
-  rw [hasTwoCutWidth_iff] at hw
-  obtain ⟨p, m, q, hp, hm, hq, hfeq⟩ := hw
-  refine max_le ?_ ?_
-  · refine oneCutComplexity_le (hasOneCutWidth_iff.mpr ⟨p, fun i ↦ ∑ j, m i j * q j, hp, ?_, ?_⟩)
-    · intro i
-      refine IsHomogeneous.sum _ _ (d - k) fun j _ ↦ ?_
-      have hdeg : l - k + (d - l) = d - k := by omega
-      rw [← hdeg]
-      exact (hm i j).mul (hq j)
-    · refine hfeq.trans ?_
-      refine Finset.sum_congr rfl fun i _ ↦ ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ ↦ by ring
-  · refine oneCutComplexity_le (hasOneCutWidth_iff.mpr ⟨fun j ↦ ∑ i, p i * m i j, q, ?_, hq, ?_⟩)
-    · intro j
-      refine IsHomogeneous.sum _ _ l fun i _ ↦ ?_
-      have hdeg : k + (l - k) = l := by omega
-      rw [← hdeg]
-      exact (hp i).mul (hm i j)
-    · refine hfeq.trans ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ ↦ (Finset.sum_mul ..).symm
-
 end EndpointSubspace
 
 /-! ### Homogeneous ABPs and three-factor product rank -/
@@ -890,6 +800,11 @@ vertex `j`. -/
 def edge (k : ℕ) (i : Fin (A.width k)) (j : Fin (A.width (k + 1))) : MvPolynomial σ F :=
   ∑ x : σ, C (A.weight k x i j) * X x
 
+/-- Expansion of `HomogeneousABP.edge` into a linear combination of variables. -/
+theorem edge_eq (k : ℕ) (i : Fin (A.width k)) (j : Fin (A.width (k + 1))) :
+    A.edge k i j = ∑ x : σ, C (A.weight k x i j) * X x := by
+  rfl
+
 /-- Every edge label of a homogeneous ABP is homogeneous of degree `1`. -/
 theorem isHomogeneous_edge (k : ℕ) (i : Fin (A.width k)) (j : Fin (A.width (k + 1))) :
     (A.edge k i j).IsHomogeneous 1 :=
@@ -897,22 +812,32 @@ theorem isHomogeneous_edge (k : ℕ) (i : Fin (A.width k)) (j : Fin (A.width (k 
 
 /-- Sum over all length-`m` paths from vertex `i` of layer `a` to vertex `j` of layer `a + m`. -/
 def pathPoly (a : ℕ) : (m : ℕ) → Fin (A.width a) → Fin (A.width (a + m)) → MvPolynomial σ F
-  | 0, i, j => by
-    classical
-    exact if i = j then 1 else 0
+  | 0, i, j => if i = j then 1 else 0
   | m + 1, i, j => ∑ u : Fin (A.width (a + m)), pathPoly a m i u * A.edge (a + m) u j
+
+/-- Length-zero paths evaluate to the Kronecker delta on layer `a`. -/
+@[simp]
+theorem pathPoly_zero (a : ℕ) (i j : Fin (A.width a)) :
+    A.pathPoly a 0 i j = if i = j then 1 else 0 := by
+  rfl
+
+/-- Recurrence for `pathPoly` across one additional layer. -/
+theorem pathPoly_succ (a m : ℕ) (i : Fin (A.width a)) (j : Fin (A.width (a + (m + 1)))) :
+    A.pathPoly a (m + 1) i j =
+      ∑ u : Fin (A.width (a + m)), A.pathPoly a m i u * A.edge (a + m) u j := by
+  rfl
 
 /-- `pathPoly a m i j` is homogeneous of degree `m`. -/
 theorem isHomogeneous_pathPoly (a m : ℕ) (i : Fin (A.width a)) (j : Fin (A.width (a + m))) :
     (A.pathPoly a m i j).IsHomogeneous m := by
   induction m with
   | zero =>
-    simp only [pathPoly]
+    simp only [pathPoly_zero]
     split_ifs
     · exact isHomogeneous_one σ F
     · exact isHomogeneous_zero σ F 0
   | succ m ih =>
-    simp only [pathPoly]
+    simp only [pathPoly_succ]
     refine IsHomogeneous.sum _ _ (m + 1) fun u _ ↦ (ih u).mul (A.isHomogeneous_edge (a + m) u j)
 
 private lemma pathPoly_congr {a a' m m' : ℕ} (ha : a = a') (hm : m = m')
@@ -930,8 +855,7 @@ theorem pathPoly_add (a m n : ℕ) (i : Fin (A.width a)) (j : Fin (A.width (a + 
           A.pathPoly (a + m) n u (Fin.cast (congrArg A.width (Nat.add_assoc a m n).symm) j) := by
   induction n with
   | zero =>
-    classical
-    simp only [Nat.add_zero, pathPoly]
+    simp only [Nat.add_zero, pathPoly_zero]
     symm
     let j' : Fin (A.width (a + m)) :=
       Fin.cast (congrArg A.width (Nat.add_assoc a m 0).symm) j
@@ -941,7 +865,7 @@ theorem pathPoly_add (a m n : ℕ) (i : Fin (A.width a)) (j : Fin (A.width (a + 
     · intro u _ hu; rw [hj]; simp [hu]
     · intro h; exact absurd (Finset.mem_univ _) h
   | succ n ih =>
-    simp only [Nat.add_succ, pathPoly]
+    simp only [Nat.add_succ, pathPoly_succ]
     have h1 : ∀ u : Fin (A.width (a + m)),
         A.pathPoly a m i u *
             ∑ v : Fin (A.width (a + m + n)),
@@ -972,7 +896,15 @@ theorem pathPoly_add (a m n : ℕ) (i : Fin (A.width a)) (j : Fin (A.width (a + 
 
 /-- The polynomial computed by a homogeneous ABP. -/
 def polynomial : MvPolynomial σ F :=
-  ∑ i : Fin (A.width 0), ∑ j : Fin (A.width d), A.pathPoly 0 d i (Fin.cast (by simp) j)
+  ∑ i : Fin (A.width 0), ∑ j : Fin (A.width d),
+    A.pathPoly 0 d i (Fin.cast (congrArg A.width (Nat.zero_add d).symm) j)
+
+/-- Expansion of `HomogeneousABP.polynomial` as a sum over source-to-sink paths. -/
+theorem polynomial_eq :
+    A.polynomial =
+      ∑ i : Fin (A.width 0), ∑ j : Fin (A.width d),
+        A.pathPoly 0 d i (Fin.cast (congrArg A.width (Nat.zero_add d).symm) j) := by
+  rfl
 
 /-- The computed polynomial is homogeneous of degree `d`. -/
 theorem isHomogeneous_polynomial : A.polynomial.IsHomogeneous d :=
@@ -982,6 +914,11 @@ theorem isHomogeneous_polynomial : A.polynomial.IsHomogeneous d :=
 /-- Internal layer width `max_{1 ≤ k ≤ d - 1} width k` of a homogeneous ABP. -/
 def internalWidth : ℕ :=
   (Finset.Ioo 0 d).sup A.width
+
+omit [Fintype σ] in
+/-- Expansion of `HomogeneousABP.internalWidth` as the supremum of internal layer widths. -/
+theorem internalWidth_eq : A.internalWidth = (Finset.Ioo 0 d).sup A.width := by
+  rfl
 
 omit [Fintype σ] in
 /-- Every internal layer width `k` (`0 < k < d`) is bounded by `A.internalWidth`. -/
@@ -995,6 +932,12 @@ end HomogeneousABP
 def minABPWidth {F σ : Type*} [CommSemiring F] [Fintype σ] (d : ℕ)
     (f : MvPolynomial σ F) : ℕ :=
   sInf {w : ℕ | ∃ A : HomogeneousABP F σ d, A.polynomial = f ∧ A.internalWidth = w}
+
+/-- Any homogeneous degree-`d` ABP computing `f` upper-bounds `minABPWidth d f`. -/
+theorem minABPWidth_le {F σ : Type*} [CommSemiring F] [Fintype σ] {d : ℕ}
+    {f : MvPolynomial σ F} (A : HomogeneousABP F σ d) (hA : A.polynomial = f) :
+    minABPWidth d f ≤ A.internalWidth :=
+  Nat.sInf_le ⟨A, hA, rfl⟩
 
 /-- Every homogeneous ABP `A` of degree `d` satisfies
 `C_{k,ℓ}(A.polynomial) ≤ max (A.width k) (A.width ℓ)` for `k ≤ ℓ ≤ d`. -/
@@ -1057,10 +1000,7 @@ theorem twoCutComplexity_le_max_abp_layer_widths {F σ : Type*} [CommSemiring F]
       · simpa using A.pathPoly_congr (Nat.zero_add k) rfl u v
       · simpa using A.pathPoly_congr (by omega : 0 + k + (l - k) = l) rfl v
           (Fin.cast (congrArg A.width (by omega : d = 0 + k + (l - k) + (d - l))) j)
-    unfold HomogeneousABP.polynomial
-    simp_rw [show ∀ j : Fin (A.width d),
-        Fin.cast (by simp : A.width d = A.width (0 + d)) j =
-        Fin.cast (congrArg A.width (Nat.zero_add d).symm) j from fun _ ↦ by ext; rfl]
+    rw [HomogeneousABP.polynomial_eq]
     simp_rw [hsplit]
     calc
       ∑ i : Fin (A.width 0), ∑ j : Fin (A.width d),
@@ -1108,10 +1048,27 @@ def HasThreeFactorWidth {σ F : Type*} [CommSemiring F] (k l d : ℕ) (f : MvPol
     (∀ i, (q i).IsHomogeneous (d - l)) ∧
     f = ∑ i, p i * m i * q i
 
+/-- Characterization of `HasThreeFactorWidth`. -/
+theorem hasThreeFactorWidth_iff {σ F : Type*} [CommSemiring F] {k l d s : ℕ}
+    {f : MvPolynomial σ F} :
+    HasThreeFactorWidth k l d f s ↔
+      ∃ (p m q : Fin s → MvPolynomial σ F),
+        (∀ i, (p i).IsHomogeneous k) ∧
+        (∀ i, (m i).IsHomogeneous (l - k)) ∧
+        (∀ i, (q i).IsHomogeneous (d - l)) ∧
+        f = ∑ i, p i * m i * q i :=
+  Iff.rfl
+
 /-- The three-factor product rank for degree profile `(k, l - k, d - l)`. -/
 def threeFactorProductRank {σ F : Type*} [CommSemiring F] (k l d : ℕ)
     (f : MvPolynomial σ F) : ℕ :=
   sInf {s : ℕ | HasThreeFactorWidth k l d f s}
+
+/-- `HasThreeFactorWidth k l d f s` implies `threeFactorProductRank k l d f ≤ s`. -/
+theorem threeFactorProductRank_le {σ F : Type*} [CommSemiring F] {k l d s : ℕ}
+    {f : MvPolynomial σ F} (h : HasThreeFactorWidth k l d f s) :
+    threeFactorProductRank k l d f ≤ s :=
+  Nat.sInf_le h
 
 /-- Quadratic comparison between two-cut width and three-factor product rank:
 `C_{k,ℓ}(f) ≤ S_λ(f) ≤ C_{k,ℓ}(f)^2`. -/
@@ -1135,7 +1092,7 @@ theorem twoCutComplexity_le_threeFactorProductRank_le_sq {σ F : Type*} [CommSem
           (Fintype.sum_prod_type (fun x : Fin r × Fin r ↦ p x.1 * m x.1 x.2 * q x.2)).symm
       _ = ∑ t : Fin (r ^ 2), p (e.symm t).1 * m (e.symm t).1 (e.symm t).2 * q (e.symm t).2 :=
           (Fintype.sum_equiv e.symm _ _ fun _ ↦ rfl).symm
-  refine ⟨?_, Nat.sInf_le hsq⟩
+  refine ⟨?_, threeFactorProductRank_le hsq⟩
   refine le_csInf ⟨r ^ 2, hsq⟩ ?_
   rintro s ⟨p', m', q', hp', hm', hq', rfl⟩
   refine twoCutComplexity_le (hasTwoCutWidth_iff.mpr
@@ -1152,6 +1109,5 @@ theorem twoCutComplexity_le_threeFactorProductRank_le_sq {σ F : Type*} [CommSem
     · intro h; exact absurd (Finset.mem_univ i) h
 
 end ABPAndProductRank
-
 
 end Cslib.Circuits.Arithmetic
