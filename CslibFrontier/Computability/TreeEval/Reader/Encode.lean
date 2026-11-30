@@ -39,14 +39,10 @@ namespace Reader
 
 open Turing MultiTapeTM Iter
 
-/-- Reconstruct a frame from its round and finite fields `(phase, neg, target)`. -/
-def Frame.ofTuple : ℕ × Fin 4 × Bool × Fin 3 → Frame
-  | (round, phase, neg, target) => ⟨round, phase, neg, target⟩
-
 /-- A frame as a tuple. -/
 def Frame.equiv : Frame ≃ ℕ × Fin 4 × Bool × Fin 3 where
   toFun fr := (fr.round, fr.phase, fr.neg, fr.target)
-  invFun := Frame.ofTuple
+  invFun := fun (round, phase, neg, target) => ⟨round, phase, neg, target⟩
   left_inv _ := rfl
   right_inv := fun (_, _, _, _) => rfl
 
@@ -144,14 +140,14 @@ theorem State.toTuple_injective : Function.Injective State.toTuple := by
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, hc⟩ := hs
   rw [Ctl.toTuple_injective hc]
 
-/-- The grouped product of the fields of `Tuple`, matching its wire layout
+/-- Equivalence between `Tuple` and its grouped product wire layout
 `(((ell, height, p), regs), (stack, mode), ctl)`. -/
-def Tuple.toFields (x : Tuple) : ((ℕ × ℕ × ℕ) × Regs) × (List Frame × Mode) × CtlTuple :=
-  (((x.ell, x.height, x.p), x.regs), (x.stack, x.mode), x.ctl)
-
-theorem Tuple.toFields_injective : Function.Injective Tuple.toFields := by
-  rintro ⟨_, _, _, _, _, _, _⟩ ⟨_, _, _, _, _, _, _⟩ h
-  simp_all [Tuple.toFields]
+def Tuple.equiv : Tuple ≃ ((ℕ × ℕ × ℕ) × Regs) × (List Frame × Mode) × CtlTuple where
+  toFun x := (((x.ell, x.height, x.p), x.regs), (x.stack, x.mode), x.ctl)
+  invFun := fun (((ell, height, p), regs), (stack, mode), ctl) =>
+    ⟨ell, height, p, regs, stack, mode, ctl⟩
+  left_inv _ := rfl
+  right_inv := fun (((_, _, _), _), (_, _), _) => rfl
 
 /-- The grouped product encoding underlying `encTuple`:
 `(((ell, height, p), regs), (stack, mode), ctl)` with each pair's first component framed. -/
@@ -161,9 +157,9 @@ abbrev encTupleFields : (((ℕ × ℕ × ℕ) × Regs) × (List Frame × Mode) �
 
 /-- The encoding of unpacked states, preserving the grouped product layout `encTupleFields`. -/
 def encTuple : Tuple ↪ List Bool :=
-  (⟨Tuple.toFields, Tuple.toFields_injective⟩ : Tuple ↪ _).trans encTupleFields
+  encOfEquiv Tuple.equiv encTupleFields
 
-@[simp] theorem encTuple_apply (x : Tuple) : encTuple x = encTupleFields x.toFields := rfl
+@[simp] theorem encTuple_apply (x : Tuple) : encTuple x = encTupleFields (Tuple.equiv x) := rfl
 
 section TupleFunProp
 
@@ -171,7 +167,7 @@ open ComputableInSpace
 
 private theorem encTuple_fields_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
     {g : γ → Tuple} (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => (g c).toFields) encIn encTupleFields Bs :=
+    ComputableInSpace (fun c => Tuple.equiv (g c)) encIn encTupleFields Bs :=
   h.of_enc_eq fun _ => rfl
 
 @[scoped fun_prop]

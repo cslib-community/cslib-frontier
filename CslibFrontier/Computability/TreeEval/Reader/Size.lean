@@ -186,9 +186,9 @@ theorem stateBudget_le {ℓ H : ℕ} {s : State} (hb : Bounds ℓ H s) :
   have hY : (encNat p).length + (encNat (st.headD dfr).round).length + (encNat e).length + 4 ≤
       3 * L + 10 := by omega
   have hXY := Nat.mul_le_mul hX hY
-  simp only [stateBudget, stepBudget, encStepInT, encTuple_apply, encTupleFields, Tuple.toFields,
-    encRegs, encCtlTuple_apply, encCtlTupleFields, length_encPair, State.toTuple, spaceBound,
-    encBool_apply, List.length_singleton] at hXY ⊢
+  simp only [stateBudget, stepBudget, encStepInT, encTuple_apply, encTupleFields, Tuple.equiv,
+    Equiv.coe_fn_mk, encRegs, encCtlTuple_apply, encCtlTupleFields, length_encPair, State.toTuple,
+    spaceBound, encBool_apply, List.length_singleton] at hXY ⊢
   nlinarith
 
 end Reader
