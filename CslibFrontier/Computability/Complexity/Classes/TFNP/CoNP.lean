@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
-public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Reduction
-public import CslibFrontier.GameTheory.Bimatrix.PPAD
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -33,13 +30,14 @@ This module formalizes this barrier at three levels of generality:
 
 1. **Universal-property reductions** ([Papadimitriou2007], Section 2.2, p. 32): if `R ∈ FNP encB`
    (in particular `R ∈ TFNP encB`) and polynomial-time maps `f : α → β` and
-   `Π : α × List Bool → Bool` satisfy
-   `∀ a, a ∈ A ↔ ∀ w, R (f a) w → Π (a, w) = true`,
+   `P : α × List Bool → Bool` satisfy
+   `∀ a, a ∈ A ↔ ∀ w, R (f a) w → P (a, w) = true`,
    then `A ∈ coNP encA` (`mem_coNP_of_forall_rel_iff`), because an existential witness `w` with
-   `R (f a) w ∧ Π (a, w) = false` certifies `a ∉ A`. Hence if `A` is `NP`-hard, then `NP = coNP`
-   for every encoding (`NP_eq_coNP_of_NPHard_forall_rel_iff`).
+   `R (f a) w ∧ P (a, w) = false` certifies `a ∉ A`. Totality of `R` is not needed here because
+   the biconditional itself guarantees a counterexample `w` whenever `a ∉ A`. Hence if `A` is
+   `NP`-hard, then `NP = coNP` for every encoding (`NP_eq_coNP_of_NPHard_forall_rel_iff`).
 2. **Single-query total search reductions**: if `R ∈ TFNP encB` and polynomial-time maps `f` and
-   `Π` satisfy `∀ a w, R (f a) w → (Π (a, w) = true ↔ a ∈ A)`, then `A ∈ NP encA ∩ coNP encA`
+   `P` satisfy `∀ a w, R (f a) w → (P (a, w) = true ↔ a ∈ A)`, then `A ∈ NP encA ∩ coNP encA`
    (`mem_NP_inter_coNP_of_total_search_decides`), so `NP`-hardness of `A` implies `NP = coNP`
    (`NP_eq_coNP_of_NPHard_total_search_decides`).
 3. **Adaptive multi-query polynomial-time Turing reductions to `TFNP`**
@@ -51,13 +49,13 @@ This module formalizes this barrier at three levels of generality:
    `AdaptiveSearchReduction` to any `R ∈ TFNP encB` collapses `NP = coNP`
    (`NP_eq_coNP_of_NPHard_adaptiveSearchReduction`).
 
-Since two-player rational Nash equilibrium `BimatrixCode.BimatrixNash` lies in `TFNP encBimatrix`
-(`BimatrixCode.BimatrixNash_mem_TFNP`), reducing `SAT` to `BimatrixNash` under any of these
-notions implies `NP = coNP` (`NP_eq_coNP_of_SAT_forall_bimatrixNash`,
-`NP_eq_coNP_of_SAT_adaptiveSearchReduction_bimatrixNash`).
+For the specialization of these barriers to two-player rational Nash equilibria
+(`BimatrixCode.BimatrixNash`), see `CslibFrontier.GameTheory.Bimatrix.CoNPBarrier`.
 
 ## Main definitions
 
+* `Cslib.Complexity.replayState`, `Cslib.Complexity.IsValidOracleTrace`: deterministic replay and
+  oracle-trace validity for adaptive search reductions.
 * `Cslib.Complexity.AdaptiveSearchReduction`: polynomial-time adaptive multi-query Turing
   reduction from a decision problem `A` to a search relation `R`.
 
@@ -76,9 +74,6 @@ notions implies `NP = coNP` (`NP_eq_coNP_of_SAT_forall_bimatrixNash`,
   `Cslib.Complexity.NP_eq_coNP_of_NPHard_adaptiveSearchReduction`: adaptive multi-query Turing
   reductions to `TFNP` place `A` in `NP ∩ coNP` and collapse `NP = coNP` when `A` is `NP`-hard
   ([MegiddoPapadimitriou1991]).
-* `Cslib.Complexity.NP_eq_coNP_of_SAT_forall_bimatrixNash`,
-  `Cslib.Complexity.NP_eq_coNP_of_SAT_adaptiveSearchReduction_bimatrixNash`: instantiations for
-  two-player rational Nash equilibrium ([Papadimitriou2007], Section 2.2, p. 32).
 
 ## References
 
@@ -558,32 +553,5 @@ theorem NP_eq_coNP_of_NPHard_adaptiveSearchReduction {encA : α ↪ List Bool} {
     (red : AdaptiveSearchReduction encA encB A R) :
     ∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC :=
   NP_eq_coNP_of_NPHard_mem_coNP hHard (red.mem_NP_inter_coNP hR).2
-
-/-! ### Instantiation to two-player Nash equilibria (`[Papadimitriou2007]`, Section 2.2, p. 32) -/
-
-/-- **Two-player Nash equilibrium barrier (universal-property form)** ([Papadimitriou2007],
-Section 2.2, p. 32): if `SAT` reduces via polynomial-time `f` and `P` to `BimatrixNash` in the
-sense that `φ ∈ SAT` iff every Nash equilibrium witness of `f φ` satisfies `P`, then `NP = coNP`.
--/
-theorem NP_eq_coNP_of_SAT_forall_bimatrixNash
-    {f : Cslib.Logic.PL.CNF ℕ → Cslib.GameTheory.BimatrixCode}
-    (hf : ComputableInPolyTime f encCNF Cslib.GameTheory.encBimatrix)
-    {P : Cslib.Logic.PL.CNF ℕ × List Bool → Bool}
-    (hP : ComputableInPolyTime P (encPair encCNF encBits) encBool)
-    (hiff : ∀ φ, φ ∈ SAT ↔ ∀ w, Cslib.GameTheory.BimatrixCode.BimatrixNash (f φ) w →
-      P (φ, w) = true) :
-    ∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC :=
-  NP_eq_coNP_of_NPHard_forall_rel_iff CookLevin.SAT_npHard
-    Cslib.GameTheory.BimatrixCode.BimatrixNash_mem_FNP hf hP hiff
-
-/-- **Two-player Nash equilibrium barrier (adaptive Turing reduction form)**
-([MegiddoPapadimitriou1991]; [Papadimitriou2007], Section 2.2, p. 32): if `SAT` has a
-polynomial-time adaptive Turing reduction to `BimatrixNash`, then `NP = coNP`. -/
-theorem NP_eq_coNP_of_SAT_adaptiveSearchReduction_bimatrixNash
-    (red : AdaptiveSearchReduction encCNF Cslib.GameTheory.encBimatrix SAT
-      Cslib.GameTheory.BimatrixCode.BimatrixNash) :
-    ∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC :=
-  NP_eq_coNP_of_NPHard_adaptiveSearchReduction CookLevin.SAT_npHard
-    Cslib.GameTheory.BimatrixCode.BimatrixNash_mem_TFNP red
 
 end Cslib.Complexity
