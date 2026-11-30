@@ -72,15 +72,26 @@ time (by private functions, `fadd`, …), with the results of the kernel's rules
 order of terms.
 
 **Totality.** Every function of the elaborator, its parser and its propagation engine is total,
-by structural or well-founded recursion. The loops over the proof text and over the trail of the
-engine take fuel, chosen above the number of bytes of the text and the number of literal codes:
-each round consumes a token or a trail entry, so the fuel does not run out. Its state, that of
-the lexer and of the propagation engine included, is a value threaded through a state monad and
-updated in place while it is uniquely referenced, not a mutable reference in `ST`, whose
-operations are opaque to proofs. So `Cslib.Logic.PL.VeriPB.Elab.elaborate` is a function with
-equations, as proofs of its faithfulness and completeness against the declarative semantics of
-the augmented format (`Cslib.Logic.PL.VeriPB.Elab.AugValid`, for the clausal and `pol` fragment)
-need; both remain open (#8782).
+by structural or well-founded recursion, some loops taking fuel:
+* the loops over the proof text, `St.topSteps` (private) and those of the parser, take
+  `Cslib.Logic.PL.VeriPB.Elab.Parse.fuelOf`, one more than the number of bytes of the text, as
+  each of their rounds reads a token; out of fuel, the elaborator fails with
+  `internal error: out of fuel`;
+* the loops over the trail of the engine take one more than the number of literal codes or the
+  length of the trail, as each of their rounds processes a trail entry; out of fuel, they stop
+  with the remaining entries unprocessed, so the engine may miss a conflict or a propagated
+  literal, and a hintless `rup` that needs it fails;
+* the propagation of the hints of a hinted `rup` takes one more than the number of their terms,
+  as each round but the last assigns at least one more literal; out of fuel, the `rup` fails.
+
+That the fuel suffices is not proved: it is part of the completeness that remains open (#8782).
+The state of the elaborator, that of the lexer and of the propagation engine included, is a value
+threaded through a state monad and updated in place while it is uniquely referenced, not a
+mutable reference in `ST`, whose operations are opaque to proofs. So
+`Cslib.Logic.PL.VeriPB.Elab.elaborate` is a function with equations, as proofs of its
+faithfulness and completeness against the declarative semantics of the augmented format
+(`Cslib.Logic.PL.VeriPB.Elab.AugValid`, for the clausal and `pol` fragment) need; both remain
+open (#8782).
 
 **Not elaborated**: `rup` without hints inside `def_order` (the kernel checker accepts it, as
 `Cslib.Logic.PL.VeriPB.Step.rupSearch`; CakePB does not), solutions with shrunk variables
@@ -1240,7 +1251,7 @@ private def givenGoals : List RedItem → List GoalId
 `skip`) and the constraints numbered from `start`: the goals of `obju`, of the changes of the
 preserved set and of checked deletion are derived from the core set alone (§5.9, §5.10,
 §5.7.1), to which VeriPB 3.0.2 adds the constraints of the subproof. -/
-private def withCoreEngine {α : Type} (S : St) (start : ℕ) (skip : ℕ) (act : St → EM α) :
+private def withCoreEngine {α : Type} (S : St) (start : ℕ) (skip : ℕ) (act : EM α) :
     EM α := do
   let mut eng := Engine.new
   let db ← S.db.get
@@ -1255,7 +1266,7 @@ private def withCoreEngine {α : Type} (S : St) (start : ℕ) (skip : ℕ) (act 
   S.db.set db'
   -- The fresh engine replaces the main one while `act` runs.
   let main ← S.swapEng eng
-  let r ← act S
+  let r ← act
   let _ ← S.swapEng main
   -- Restore the engine indices of the main engine.
   let after ← S.db.get
@@ -1366,9 +1377,9 @@ private def top (S : St) (s : AStep) : EM (Array TopStep) := do
       | none => pure #[]
     let qk ← q.mapM fun r => do return (← S.entryOf r).kid
     let auto ← if qk.isSome then pure #[] else
-      S.withCoreEngine start i fun S' => do
-        let gs ← S'.redGoals start true e.c ω (skip := i)
-        S'.autoGoals start true (givenGoals ki.toList) gs (prem := some start)
+      S.withCoreEngine start i do
+        let gs ← S.redGoals start true e.c ω (skip := i)
+        S.autoGoals start true (givenGoals ki.toList) gs (prem := some start)
           (skip := i :: if sub.isNone then [start] else [])
     let ki := ki ++ auto
     if sub.isNone then S.popTo start else S.dropFrom start
@@ -1426,12 +1437,12 @@ private def top (S : St) (s : AStep) : EM (Array TopStep) := do
     let ki ← match sub with
       | some sub => S.items (S.hashPremises gs) sub
       | none => pure #[]
-    let auto ← S.withCoreEngine start 0 fun S' => do
+    let auto ← S.withCoreEngine start 0 do
       let mut need : Array Goal := #[]
       for (G, k) in gs.zipIdx do
-        if !(← S'.covered start true false none G) then
+        if !(← S.covered start true false none G) then
           need := need.push (GoalId.hash (k + 1), [G.negate], some G, none)
-      S'.autoGoals start true (givenGoals ki.toList) need.toList
+      S.autoGoals start true (givenGoals ki.toList) need.toList
     let ki := ki ++ auto
     S.obj.set (some f')
     return #[.obju diff g (some ki.toList)]
@@ -1459,10 +1470,10 @@ private def top (S : St) (s : AStep) : EM (Array TopStep) := do
     let ki ← match sub with
       | some sub => S.items (S.hashPremises gs) sub
       | none => pure #[]
-    let auto ← S.withCoreEngine start 0 fun S' => do
+    let auto ← S.withCoreEngine start 0 do
       let need : List Goal := (gs.zipIdx.filter fun (G, _) => G.normalize.degree != 0).map
         fun (G, k) => (GoalId.hash (k + 1), [G.negate], some G, none)
-      S'.autoGoals start true (givenGoals ki.toList) need
+      S.autoGoals start true (givenGoals ki.toList) need
     let ki := ki ++ auto
     S.pres.set (some (if add then P.insert x else P.filter (· != x)))
     return #[.presChange add x c (some ki.toList)]
