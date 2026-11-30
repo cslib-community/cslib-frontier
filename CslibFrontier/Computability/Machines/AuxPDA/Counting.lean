@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.AuxPDA.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Space
 public import Cslib.Foundations.Semantics.LTS.Basic
 
@@ -46,6 +47,10 @@ exact accepting-path count behind `Cslib.Complexity.UAuxPDA` and `Cslib.Complexi
 
 * `Turing.CountingAuxPDA.mem_branches_iff`: `branches` enumerates exactly the bounded first-halting
   traces.
+* `Turing.CountingAuxPDA.space_le_of_runBranch`: verified head bounds on occurrence traces
+  give a visited-cell bound on every corresponding unlabelled path.
+* `Turing.CountingAuxPDA.runBranch_workTapes_eq_of_unvisited`: replay preserves a work cell
+  that no reachable head visits on that tape.
 * `Turing.CountingAuxPDA.HaltsWithin.branches_eq`,
   `Turing.CountingAuxPDA.HaltsWithin.branchCount_eq`: sufficient clocks are stable under increase.
 * `Turing.CountingAuxPDA.HaltsWithin.branchCount_pos_iff`: positive count equals existence of a
@@ -165,6 +170,38 @@ theorem step?_eq_some_iff (M : CountingAuxPDA k Symbol StackSym State)
   simp only [step?, Option.bind_eq_some_iff, List.getElem?_eq_some_iff]
   exact ⟨fun ⟨_, ⟨h, rfl⟩, hact⟩ => ⟨h, hact⟩, fun ⟨h, hact⟩ => ⟨_, ⟨h, rfl⟩, hact⟩⟩
 
+/-- If every configuration offers at most one occurrence, any two complete traces from
+the same configuration have the same occurrence list. -/
+theorem runBranch_unique_of_actions_length_le_one (M : CountingAuxPDA k Symbol StackSym State)
+    (hdet : ∀ cfg : AuxPDA.Cfg k Symbol StackSym State input, (M.actions cfg).length ≤ 1)
+    {cfg x y : AuxPDA.Cfg k Symbol StackSym State input} {first second : List ℕ}
+    (hx : M.runBranch cfg first = some x) (hy : M.runBranch cfg second = some y)
+    (hxh : x.Halted) (hyh : y.Halted) : first = second := by
+  induction first generalizing cfg second with
+  | nil =>
+    have he : cfg = x := Option.some.inj hx
+    subst cfg
+    by_cases hs : second = []
+    · exact hs.symm
+    · simp [M.runBranch_of_halted hxh, hs] at hy
+  | cons i rest ih =>
+    obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp hx
+    cases second with
+    | nil =>
+      have he : cfg = y := Option.some.inj hy
+      subst cfg
+      simp [M.step?_of_halted hyh] at hstep
+    | cons j tail =>
+      obtain ⟨next', hstep', htail⟩ := Option.bind_eq_some_iff.mp hy
+      have hi := ((M.step?_eq_some_iff _ _ _).mp hstep).choose
+      have hj := ((M.step?_eq_some_iff _ _ _).mp hstep').choose
+      have hle := hdet cfg
+      have he : i = j := by omega
+      subst j
+      rw [hstep] at hstep'
+      cases Option.some.inj hstep'
+      exact congrArg (List.cons i) (ih hrest htail)
+
 /-- Before halting, an unlabelled `toAuxPDA` step is precisely a valid occurrence index. -/
 theorem step_toAuxPDA_iff (M : CountingAuxPDA k Symbol StackSym State)
     {cfg next : AuxPDA.Cfg k Symbol StackSym State input} (hrun : ¬cfg.Halted) :
@@ -254,6 +291,92 @@ theorem exists_runBranch_of_runningPath (M : CountingAuxPDA k Symbol StackSym St
     obtain ⟨i, hstep⟩ := (M.step_toAuxPDA_iff hs.1).mp hs.2
     exact ⟨indices ++ [i], by simp [runBranch_append, hi, runBranch_cons, hstep], by simp [hlen]⟩
 
+/-- Every unlabelled path has an occurrence replay with the same endpoints. A path can
+include stationary steps after halting, which are omitted from its occurrence replay. -/
+theorem exists_runBranch_of_runPath (M : CountingAuxPDA k Symbol StackSym State)
+    (p : M.toAuxPDA.RunPath input) : ∃ indices, M.runBranch p.head indices = some p.last := by
+  by_cases hhalt : p.last.Halted
+  · obtain ⟨q, hhead, hlast, _, _⟩ := p.exists_running hhalt
+    obtain ⟨indices, hrun, _⟩ := M.exists_runBranch_of_runningPath q
+    exact ⟨indices, by simpa only [hhead, hlast] using hrun⟩
+  · let q : RelSeries (M.toAuxPDA.runningStepRel input) :=
+      ⟨p.length, p.toFun, fun j => ⟨fun hj => by
+        have he := p.last_eq_of_halted j.castSucc hj
+        exact hhalt (he.symm ▸ hj), p.step j⟩⟩
+    obtain ⟨indices, hrun, _⟩ := M.exists_runBranch_of_runningPath q
+    exact ⟨indices, hrun⟩
+
+/-- The displacement of a work head during a replay is at most the number of occurrences. -/
+theorem abs_workTapePos_sub_le_length (M : CountingAuxPDA k Symbol StackSym State)
+    {cfg out : AuxPDA.Cfg k Symbol StackSym State input} {indices : List ℕ}
+    (h : M.runBranch cfg indices = some out) (i : Fin k) :
+    |out.tapes.workTapePos i - cfg.tapes.workTapePos i| ≤ (indices.length : ℤ) := by
+  induction indices generalizing cfg with
+  | nil =>
+    obtain rfl := Option.some.inj h
+    simp
+  | cons j indices ih =>
+    obtain ⟨mid, hstep, hrest⟩ := Option.bind_eq_some_iff.mp h
+    have hlive : ¬ cfg.Halted := fun hh => by simp [M.step?_of_halted hh] at hstep
+    have hmove := AuxPDA.Step.workTapePos_le ((M.step_toAuxPDA_iff hlive).mpr ⟨j, hstep⟩) i
+    have hle := abs_sub_le (out.tapes.workTapePos i) (mid.tapes.workTapePos i)
+      (cfg.tapes.workTapePos i)
+    refine hle.trans ?_
+    rw [List.length_cons, Nat.cast_add, Nat.cast_one]
+    exact add_le_add (ih hrest) hmove
+
+/-- A length bound on a replay increases a symmetric bound on the starting head coordinates
+by at most that length. -/
+theorem abs_workTapePos_le_of_length_le
+    {machine : CountingAuxPDA k Symbol StackSym State}
+    {cfg out : AuxPDA.Cfg k Symbol StackSym State input}
+    {r n : ℕ} {indices : List ℕ} (h : machine.runBranch cfg indices = some out)
+    (hpos : ∀ i, |cfg.tapes.workTapePos i| ≤ (r : ℤ)) (ht : indices.length ≤ n) :
+    ∀ i, |out.tapes.workTapePos i| ≤ (r + n : ℕ) := by
+  intro i
+  have hmove := machine.abs_workTapePos_sub_le_length h i
+  have htriangle := abs_add_le (out.tapes.workTapePos i - cfg.tapes.workTapePos i)
+    (cfg.tapes.workTapePos i)
+  rw [sub_add_cancel] at htriangle
+  have hi := hpos i
+  push_cast
+  omega
+
+/-- If all reachable work heads stay in fixed sets of cells, the space of every path
+from the same entry is at most the sum of the sizes of those sets. -/
+theorem space_le_of_runBranch (M : CountingAuxPDA k Symbol StackSym State)
+    (p : M.toAuxPDA.RunPath input) (cells : Fin k → Finset ℤ)
+    (h : ∀ indices out, M.runBranch p.head indices = some out →
+      ∀ i, out.tapes.workTapePos i ∈ cells i) :
+    p.space ≤ ∑ i, (cells i).card := by
+  apply Finset.sum_le_sum
+  intro i _
+  apply Finset.card_le_card
+  intro z hz
+  obtain ⟨c, ⟨j, hj⟩, rfl⟩ := p.mem_visitedByTapeHead.mp hz
+  obtain ⟨indices, hr⟩ := M.exists_runBranch_of_runPath (p.take j)
+  rw [RelSeries.head_take, RelSeries.last_take, hj] at hr
+  exact h indices c hr i
+
+/-- Bounding every reachable work head within a radius of its tape's fixed centre
+bounds the number of visited cells on each tape. -/
+theorem space_le_of_runBranch_headRadius (M : CountingAuxPDA k Symbol StackSym State)
+    (p : M.toAuxPDA.RunPath input) (centre : Fin k → ℤ) (radius : ℕ)
+    (h : ∀ indices out, M.runBranch p.head indices = some out →
+      ∀ i, |out.tapes.workTapePos i - centre i| ≤ (radius : ℤ)) :
+    p.space ≤ k * (2 * radius + 1) := by
+  let cells (i : Fin k) := Finset.Icc (centre i - (radius : ℤ)) (centre i + (radius : ℤ))
+  have hbound := M.space_le_of_runBranch p cells (fun indices out hr i => by
+    have hi := abs_le.mp (h indices out hr i)
+    apply Finset.mem_Icc.mpr
+    constructor <;> omega)
+  have hcard (i : Fin k) : (cells i).card = 2 * radius + 1 := by
+    change (Finset.Icc (centre i - (radius : ℤ)) (centre i + (radius : ℤ))).card = _
+    rw [Int.card_Icc]
+    omega
+  simpa only [hcard, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+    Nat.cast_id] using hbound
+
 /-- A successful occurrence replay yields a path of running `toAuxPDA` steps. -/
 theorem exists_runningPath_of_runBranch (M : CountingAuxPDA k Symbol StackSym State)
     {c d : AuxPDA.Cfg k Symbol StackSym State input} {indices : List ℕ}
@@ -269,6 +392,47 @@ theorem exists_runningPath_of_runBranch (M : CountingAuxPDA k Symbol StackSym St
     have hstep : M.toAuxPDA.Step c p.head := hp ▸ (M.step_toAuxPDA_iff hnot).mpr ⟨i, hs⟩
     exact ⟨p.cons c ⟨hnot, hstep⟩, rfl, by simpa using hlast, by simp [hlen]⟩
 
+private theorem exists_runPath_of_runBranch (M : CountingAuxPDA k Symbol StackSym State)
+    {cfg out : AuxPDA.Cfg k Symbol StackSym State input} {indices : List ℕ}
+    (h : M.runBranch cfg indices = some out) :
+    ∃ p : M.toAuxPDA.RunPath input, p.head = cfg ∧ p.last = out := by
+  obtain ⟨run, hhead, hlast, _⟩ := M.exists_runningPath_of_runBranch h
+  exact ⟨run.map ⟨id, fun hs => hs.2⟩, hhead, hlast⟩
+
+/-- Occurrence replay leaves a work-tape cell unchanged if no reachable head visits it. -/
+theorem runBranch_workTapes_eq_of_unvisited (M : CountingAuxPDA k Symbol StackSym State)
+    {cfg out : AuxPDA.Cfg k Symbol StackSym State input} {trace : List ℕ}
+    (hrun : M.runBranch cfg trace = some out) (tape : Fin k) (cell : ℤ)
+    (hpos : ∀ initialTrace reached, M.runBranch cfg initialTrace = some reached →
+      cell ≠ reached.tapes.workTapePos tape) :
+    out.tapes.workTapes tape cell = cfg.tapes.workTapes tape cell := by
+  obtain ⟨p, hhead, hlast⟩ := M.exists_runPath_of_runBranch hrun
+  by_contra hne
+  have hmem : cell ∈ p.visitedByTapeHead tape :=
+    p.mem_visitedByTapeHead_of_workTapes_ne (by rwa [hhead, hlast])
+  obtain ⟨reached, ⟨j, hj⟩, he⟩ := p.mem_visitedByTapeHead.mp hmem
+  obtain ⟨initialTrace, hr⟩ := M.exists_runBranch_of_runPath (p.take j)
+  rw [RelSeries.head_take, RelSeries.last_take, hhead, hj] at hr
+  exact hpos initialTrace reached hr he.symm
+
+/-- A bound on the visited work cells of paths from an entry also bounds the head
+displacement of each occurrence replay from that entry. -/
+theorem abs_workTapePos_sub_le_of_space_le
+    (M : CountingAuxPDA k Symbol StackSym State)
+    {cfg out : AuxPDA.Cfg k Symbol StackSym State input} {indices : List ℕ} {space : ℕ}
+    (hspace : ∀ p : M.toAuxPDA.RunPath input, p.head = cfg → p.space ≤ space)
+    (h : M.runBranch cfg indices = some out) (i : Fin k) :
+    |out.tapes.workTapePos i - cfg.tapes.workTapePos i| ≤ (space : ℤ) := by
+  obtain ⟨p, hhead, hlast⟩ := M.exists_runPath_of_runBranch h
+  have hmem : p.last.tapes.workTapePos i ∈ p.visitedByTapeHead i :=
+    Finset.mem_image_of_mem _ (Finset.mem_univ (Fin.last _))
+  have hused : p.spaceUsedByTape i ≤ p.space :=
+    Finset.single_le_sum (fun j _ => Nat.zero_le (p.spaceUsedByTape j)) (Finset.mem_univ i)
+  have hdist := ((p.natAbs_le_spaceUsedByTape_of_mem_visited hmem).trans hused).trans
+    (hspace p hhead)
+  rw [hhead, hlast] at hdist
+  rwa [← Int.natCast_natAbs, Int.ofNat_le]
+
 /-- Every branch from `cfg` halts within `fuel` steps, with no stuck configurations and no stack
 underflow on any reachable transition occurrence. -/
 inductive HaltsWithin (M : CountingAuxPDA k Symbol StackSym State) :
@@ -283,6 +447,34 @@ inductive HaltsWithin (M : CountingAuxPDA k Symbol StackSym State) :
         (M.actions cfg)[index.val].apply? cfg = some nextCfg →
         HaltsWithin M fuel nextCfg) :
       HaltsWithin M (fuel + 1) cfg
+
+/-- A successful halting trace of a machine with at most one occurrence per configuration
+bounds every computation from its starting configuration. -/
+theorem haltsWithin_of_runBranch_of_actions_length_le_one
+    (M : CountingAuxPDA k Symbol StackSym State)
+    (hdet : ∀ cfg : AuxPDA.Cfg k Symbol StackSym State input, (M.actions cfg).length ≤ 1)
+    {cfg final : AuxPDA.Cfg k Symbol StackSym State input} {indices : List ℕ}
+    (hrun : M.runBranch cfg indices = some final) (hhalt : final.Halted) :
+    M.HaltsWithin indices.length cfg := by
+  induction indices generalizing cfg with
+  | nil =>
+    obtain rfl : cfg = final := Option.some.inj hrun
+    exact .halt hhalt
+  | cons index rest ih =>
+    obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp hrun
+    obtain ⟨hindex, heffect⟩ := (M.step?_eq_some_iff _ _ _).mp hstep
+    have hsingle (i : Fin (M.actions cfg).length) : i.val = index := by
+      have hi := i.isLt
+      have hle := hdet cfg
+      omega
+    apply HaltsWithin.step
+    · intro hnil
+      simp [hnil] at hindex
+    · intro i
+      simp only [hsingle i, heffect, Option.isSome_some]
+    · intro i target htarget
+      simp only [hsingle i, heffect, Option.some.injEq] at htarget
+      exact htarget ▸ ih hrest
 
 /-- A counting-machine clock bounds every unlabelled `toAuxPDA` path from `cfg`. -/
 theorem HaltsWithin.paths_halted {M : CountingAuxPDA k Symbol StackSym State}
@@ -381,11 +573,10 @@ theorem HaltsWithin.branchCount_pos_iff {M : CountingAuxPDA k Symbol StackSym St
   · obtain ⟨indices, hmem⟩ := Finset.card_pos.mp hpos
     obtain ⟨⟨_, final, hrun, hh⟩, hv⟩ :=
       (Finset.mem_filter.mp hmem).imp_left (M.mem_branches_iff _ _ _).mp
-    obtain ⟨q, hhead, hlast, _⟩ := M.exists_runningPath_of_runBranch hrun
-    exact ⟨q.map ⟨id, fun hs => hs.2⟩, hhead, hlast ▸ hh, by simpa [hlast, hrun] using hv⟩
-  · obtain ⟨q, hhead, hlast, _, _⟩ := p.exists_running hh
-    obtain ⟨indices, hi, _⟩ := M.exists_runBranch_of_runningPath q
-    rw [hhead, hp, hlast] at hi
+    obtain ⟨p, hhead, hlast⟩ := M.exists_runPath_of_runBranch hrun
+    exact ⟨p, hhead, hlast ▸ hh, by simpa [hlast, hrun] using hv⟩
+  · obtain ⟨indices, hi⟩ := M.exists_runBranch_of_runPath p
+    rw [hp] at hi
     refine Finset.card_pos.mpr ⟨indices, Finset.mem_filter.mpr ⟨?_, by simpa [hi] using hv⟩⟩
     exact (M.mem_branches_iff _ _ _).mpr ⟨h.length_le hi, _, hi, hh⟩
 
@@ -495,22 +686,22 @@ theorem CountsInTimeAndSpace.decidesInTimeAndSpace {α : Type*}
 
 /-! ### Embedding multi-tape counting Turing machines -/
 
-/-- Embed any `MultiTapeCTM` into a `CountingAuxPDA` with dummy stack alphabet `PUnit` that leaves
-the stack unchanged (`StackOp.stay`) on every occurrence. -/
+/-- Embed any `MultiTapeCTM` into a `CountingAuxPDA` that leaves the stack unchanged
+(`StackOp.stay`) on every occurrence. -/
 def ofMultiTapeCTM (M : MultiTapeCTM k Symbol State) :
-    CountingAuxPDA k Symbol PUnit State where
+    CountingAuxPDA k Symbol StackSym State where
   q₀ := M.initial
   tr q inp work _ :=
     (M.tr q inp work Empty.elim).map fun act =>
       ⟨MultiTapeMachine.Action.emptyOracleEquiv act, .stay⟩
 
 lemma ofMultiTapeCTM_actions (M : MultiTapeCTM k Symbol State)
-    (c : Turing.Cfg k Symbol State input) (s : List PUnit) :
+    (c : Turing.Cfg k Symbol State input) (s : List StackSym) :
     (ofMultiTapeCTM M).actions ⟨c, s⟩ = (M.actions c).map (fun act => ⟨act, .stay⟩) := by
   cases hs : c.state <;> simp [actions, MultiTapeCTM.actions, ofMultiTapeCTM, hs]
 
 theorem ofMultiTapeCTM_toAuxPDA (M : MultiTapeCTM k Symbol State) :
-    (ofMultiTapeCTM M).toAuxPDA = AuxPDA.ofMultiTapeNTM M.toNTM := by
+    (ofMultiTapeCTM (StackSym := PUnit) M).toAuxPDA = AuxPDA.ofMultiTapeNTM M.toNTM := by
   cases M
   simp only [toAuxPDA, ofMultiTapeCTM, AuxPDA.ofMultiTapeNTM, MultiTapeCTM.toNTM]
   congr 1
@@ -520,14 +711,14 @@ theorem ofMultiTapeCTM_toAuxPDA (M : MultiTapeCTM k Symbol State) :
     fun ⟨rfl, ha⟩ => ⟨MultiTapeMachine.Action.emptyOracleEquiv.symm tape, ha, by simp, rfl⟩⟩
 
 lemma ofMultiTapeCTM_step? (M : MultiTapeCTM k Symbol State)
-    (c : Turing.Cfg k Symbol State input) (s : List PUnit) (i : ℕ) :
+    (c : Turing.Cfg k Symbol State input) (s : List StackSym) (i : ℕ) :
     (ofMultiTapeCTM M).step? ⟨c, s⟩ i = (M.step? c i).map (fun c' => ⟨c', s⟩) := by
   simp only [step?, MultiTapeCTM.step?, ofMultiTapeCTM_actions, List.getElem?_map,
     Option.bind_map, Option.map_map]
   cases (M.actions c)[i]? <;> rfl
 
 lemma ofMultiTapeCTM_runBranch (M : MultiTapeCTM k Symbol State)
-    (c : Turing.Cfg k Symbol State input) (s : List PUnit) (choices : List ℕ) :
+    (c : Turing.Cfg k Symbol State input) (s : List StackSym) (choices : List ℕ) :
     (ofMultiTapeCTM M).runBranch ⟨c, s⟩ choices =
       (M.runBranch c choices).map (fun c' => ⟨c', s⟩) := by
   induction choices generalizing c with
@@ -537,7 +728,7 @@ lemma ofMultiTapeCTM_runBranch (M : MultiTapeCTM k Symbol State)
     cases M.step? c i <;> [rfl; exact ih _]
 
 theorem ofMultiTapeCTM_branches (M : MultiTapeCTM k Symbol State) (fuel : ℕ)
-    (c : Turing.Cfg k Symbol State input) (s : List PUnit) :
+    (c : Turing.Cfg k Symbol State input) (s : List StackSym) :
     (ofMultiTapeCTM M).branches fuel ⟨c, s⟩ = M.branches fuel c := by
   ext choices
   simp only [mem_branches_iff, MultiTapeCTM.mem_branches_iff, ofMultiTapeCTM_runBranch,
@@ -546,7 +737,7 @@ theorem ofMultiTapeCTM_branches (M : MultiTapeCTM k Symbol State) (fuel : ℕ)
     fun ⟨hlen, c', hc', hh⟩ => ⟨hlen, ⟨c', s⟩, ⟨c', hc', rfl⟩, hh⟩⟩
 
 theorem ofMultiTapeCTM_haltsWithin_iff (M : MultiTapeCTM k Symbol State) (fuel : ℕ)
-    (c : Turing.Cfg k Symbol State input) (s : List PUnit) :
+    (c : Turing.Cfg k Symbol State input) (s : List StackSym) :
     (ofMultiTapeCTM M).HaltsWithin fuel ⟨c, s⟩ ↔ M.HaltsWithin fuel c := by
   induction fuel generalizing c with
   | zero => constructor <;> rintro ⟨hh⟩ <;> exact .halt hh
@@ -567,12 +758,41 @@ theorem ofMultiTapeCTM_haltsWithin_iff (M : MultiTapeCTM k Symbol State) (fuel :
         exact (ih _).mpr (hnext (idx.cast hlen_eq))
 
 theorem ofMultiTapeCTM_acceptCount (M : MultiTapeCTM k Bool State) {input : List Bool}
-    (fuel : ℕ) (c : Turing.Cfg k Bool State input) (s : List PUnit) :
+    (fuel : ℕ) (c : Turing.Cfg k Bool State input) (s : List StackSym) :
     (ofMultiTapeCTM M).acceptCount fuel ⟨c, s⟩ = M.acceptCount fuel c := by
   simp only [acceptCount, MultiTapeCTM.acceptCount, branchCount, MultiTapeCTM.branchCount,
     ofMultiTapeCTM_branches, ofMultiTapeCTM_runBranch]
   exact congrArg Finset.card
     (Finset.filter_congr fun choices _ => by cases M.runBranch c choices <;> rfl)
+
+/-- The auxiliary lift of a deterministic tape machine offers at most one occurrence. -/
+theorem ofDeterministic_actions_length_le_one {State Alphabet Stack : Type}
+    {input : List Alphabet}
+    (tm : MultiTapeTM k Alphabet State) (cfg : AuxPDA.Cfg k Alphabet Stack State input) :
+    ((ofMultiTapeCTM (MultiTapeCTM.ofDeterministic tm)).actions cfg).length ≤ 1 := by
+  obtain ⟨c, stack⟩ := cfg
+  rw [ofMultiTapeCTM_actions, List.length_map]
+  cases hc : c.state with
+  | none => simp [MultiTapeCTM.actions, hc]
+  | some q => simp [MultiTapeCTM.actions_ofDeterministic _ c q hc]
+
+/-- A deterministic tape routine has exactly one complete AuxPDA occurrence trace under
+a sufficient clock. Running the routine leaves the existing stack untouched. -/
+theorem existsUnique_runBranch_ofDeterministic {State : Type} {Symbol StackSym : Type}
+    {input : List Symbol} (machine : MultiTapeTM k Symbol State)
+    (cfg : AuxPDA.Cfg k Symbol StackSym State input) (fuel : ℕ)
+    (h : (machine.runFrom cfg.tapes fuel).Halted) :
+    ∃! indices : List ℕ, indices.length ≤ fuel ∧
+      (ofMultiTapeCTM (MultiTapeCTM.ofDeterministic machine)).runBranch cfg indices =
+        some ⟨machine.runFrom cfg.tapes fuel, cfg.stack⟩ := by
+  have hsingle := MultiTapeCTM.existsUnique_runBranch_ofDeterministic machine cfg.tapes fuel h
+  refine (existsUnique_congr fun indices => and_congr_right fun _ => ?_).mp hsingle
+  cases cfg with
+  | mk tapes stack =>
+    rw [ofMultiTapeCTM_runBranch, Option.map_eq_some_iff]
+    exact ⟨fun hr => ⟨_, hr, rfl⟩, fun ⟨out, hr, he⟩ => by
+      have hout : out = machine.runFrom tapes fuel := congrArg AuxPDA.Cfg.tapes he
+      exact hout ▸ hr⟩
 
 end CountingAuxPDA
 
