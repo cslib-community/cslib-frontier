@@ -100,6 +100,7 @@ import CslibFrontierResults.Entries.SelfClosingDoor
 import CslibFrontierResults.Entries.EvolutionaryRoutingDynamics
 import CslibFrontierResults.Entries.AlternatingTimeSpace
 import CslibFrontierResults.Entries.IndirectRevelation
+import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.EvolutionaryStability
 import CslibFrontierResults.Entries.ODonnellFriedgutConcentration
