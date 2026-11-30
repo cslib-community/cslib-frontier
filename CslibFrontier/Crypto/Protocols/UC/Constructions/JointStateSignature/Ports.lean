@@ -83,8 +83,8 @@ def jucNetQEquiv (m : ℕ) : JucNetQ m ≃ (Fin m × Unit) ⊕ (Fin 2 × (Fin m 
     | .key j => .inl (j, ())
     | .submit i j => .inr (i, j, ())
   invFun
-    | .inl p => .key p.1
-    | .inr p => .submit p.1 p.2.1
+    | .inl (j, _) => .key j
+    | .inr (i, j, _) => .submit i j
   left_inv x := by cases x <;> rfl
   right_inv s := by rcases s with ⟨_, _⟩ | ⟨_, _, _⟩ <;> rfl
 
