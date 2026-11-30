@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Reputation.RankingSystems
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -18,7 +19,8 @@ import Mathlib.Tactic.NormNum
 Exercises:
 * PageRank fixed-point evaluation, symmetry, nontriviality, non-sybilproofness, and explicit
   3-vertex edge-dropping manipulation (§27.5–27.5.1),
-* the substochastic single-entry step, and its vacuity on rows that already sum to `1`,
+* the substochastic single-entry step, applied to adding an edge of weight `1 / 2` to the empty
+  two-vertex graph, and its vacuity on rows that already sum to `1`,
 * Max-Flow monotonicity (§27.5),
 * Exercise 27.8 fixed-incoming-edges separation (`Theorem 27.5` unchanged vs. `inBidirectedClique 3`
   beating `Theorem 27.7` at `K = 1`), and
@@ -59,6 +61,36 @@ theorem test_monotonicity_witnesses :
           substochPageRank (1 / 2) G' w ≤ substochPageRank (1 / 2) G' v) :=
   ⟨isMonotonic_maxFlowRep, fun _ _ hG hG' _ _ hle hother w =>
     substochPageRank_rank_le_of_single_entry_le (by norm_num) (by norm_num) hG hG' hle hother w⟩
+
+/-- Two-vertex trust graph whose only edge is `0 → 1`, of weight `1 / 2`. -/
+private noncomputable def halfEdge : TrustGraph (Fin 2) where
+  weight i j := if i = 0 ∧ j = 1 then 1 / 2 else 0
+  weight_nonneg _ _ := by split_ifs <;> norm_num
+  weight_diag i := by fin_cases i <;> simp
+
+/-- A client of the single-entry step with a strict entry increase on an unsaturated row: adding the
+edge `0 → 1` of weight `1 / 2` to the empty two-vertex graph, where `0` and `1` tie, leaves `0`
+weakly below `1`. -/
+example {ε : ℝ} (hε₀ : 0 < ε) (hε₁ : ε < 1) :
+    (TrustGraph.empty (Fin 2)).weight 0 1 < halfEdge.weight 0 1 ∧
+      substochPageRank ε (TrustGraph.empty (Fin 2)) 0 =
+        substochPageRank ε (TrustGraph.empty (Fin 2)) 1 ∧
+      substochPageRank ε halfEdge 0 ≤ substochPageRank ε halfEdge 1 := by
+  have hG : (TrustGraph.empty (Fin 2)).IsSubstochastic := fun u => by simp [TrustGraph.empty]
+  have hG' : halfEdge.IsSubstochastic := fun u => by
+    fin_cases u <;> norm_num [halfEdge, Fin.sum_univ_two]
+  have hlt : (TrustGraph.empty (Fin 2)).weight 0 1 < halfEdge.weight 0 1 := by
+    norm_num [TrustGraph.empty, halfEdge]
+  have htie : substochPageRank ε (TrustGraph.empty (Fin 2)) 0 =
+      substochPageRank ε (TrustGraph.empty (Fin 2)) 1 := by
+    rw [substochPageRank_fixedPoint hε₀ hε₁ hG, substochPageRank_fixedPoint hε₀ hε₁ hG 1]
+    simp [TrustGraph.empty]
+  have hother : ∀ x y, (x, y) ≠ (0, 1) →
+      halfEdge.weight x y = (TrustGraph.empty (Fin 2)).weight x y := by
+    intro x y hxy
+    simp_all [halfEdge, TrustGraph.empty]
+  exact ⟨hlt, htie,
+    (substochPageRank_rank_le_of_single_entry_le hε₀ hε₁ hG hG' hlt.le hother 0).2 htie.le⟩
 
 /-- Boundary of the single-entry step: if row `u` of `G` already sums to `1`, no substochastic
 `G'` has a strictly larger entry `(u, v)` and agrees with `G` elsewhere. In particular the step does

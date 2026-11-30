@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Reputation.Sybilproof
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.SpecificLimits.Normed
@@ -19,6 +20,7 @@ import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Matrix.Mul
+import Mathlib.LinearAlgebra.Matrix.Reindex
 import Mathlib.Topology.Algebra.InfiniteSum.Order
 import Mathlib.Topology.Algebra.InfiniteSum.Ring
 import Mathlib.Tactic.FinCases
@@ -173,38 +175,18 @@ end TrustGraph
 
 /-! ### PageRank fixed point, uniqueness, symmetry, and monotonicity (§27.5, pp. 689–692) -/
 
-private theorem weight_pow_nonneg {V : Type*} [Fintype V] [DecidableEq V] (G : TrustGraph V)
-    (k : ℕ) (u v : V) : 0 ≤ (Matrix.of G.weight ^ k) u v := by
-  induction k generalizing v with
-  | zero => rw [pow_zero, Matrix.one_apply]; split_ifs <;> norm_num
-  | succ k ih =>
-    rw [pow_succ, Matrix.mul_apply]
-    exact sum_nonneg fun w _ => mul_nonneg (ih w) (G.weight_nonneg w v)
-
-private theorem sum_weight_pow_le_one {V : Type*} [Fintype V] [DecidableEq V] {G : TrustGraph V}
-    (hG : G.IsSubstochastic) (k : ℕ) (u : V) : ∑ v : V, (Matrix.of G.weight ^ k) u v ≤ 1 := by
-  induction k with
-  | zero => simp [Matrix.one_apply]
-  | succ k ih =>
-    simp only [pow_succ, Matrix.mul_apply, Matrix.of_apply]
-    rw [sum_comm]
-    simp_rw [← mul_sum]
-    exact (sum_le_sum fun w _ =>
-      mul_le_of_le_one_right (weight_pow_nonneg G k u w) (hG w)).trans ih
-
 private theorem weight_pow_le_one {V : Type*} [Fintype V] [DecidableEq V] {G : TrustGraph V}
     (hG : G.IsSubstochastic) (k : ℕ) (u v : V) : (Matrix.of G.weight ^ k) u v ≤ 1 :=
-  (single_le_sum (fun w _ => weight_pow_nonneg G k u w) (mem_univ v)).trans
-    (sum_weight_pow_le_one hG k u)
+  (single_le_sum (fun w _ => Matrix.pow_apply_nonneg G.weight_nonneg k u w) (mem_univ v)).trans
+    (Matrix.sum_pow_apply_le_one G.weight_nonneg hG k u)
 
 private theorem weight_pow_relabel {V V' : Type*} [Fintype V] [DecidableEq V]
     [Fintype V'] [DecidableEq V'] (e : V ≃ V') (G : TrustGraph V) (k : ℕ) (u v : V) :
     (Matrix.of (G.relabel e).weight ^ k) (e u) (e v) = (Matrix.of G.weight ^ k) u v := by
-  induction k generalizing v with
-  | zero => simp [Matrix.one_apply]
-  | succ k ih =>
-    rw [pow_succ, pow_succ, Matrix.mul_apply, Matrix.mul_apply, ← e.sum_comp]
-    simp [ih]
+  have h : Matrix.of (G.relabel e).weight = Matrix.reindexRingEquiv ℝ e (Matrix.of G.weight) := by
+    ext; simp
+  rw [h, ← map_pow]
+  simp
 
 /-- Discounted resolvent `((I - (1 - ε) P)⁻¹)(u, v) = ∑_{k=0}^∞ (1 - ε)^k P^k(u, v)`, where `P`
 is the weight matrix of `G`. -/
@@ -217,14 +199,15 @@ private theorem summable_pageRankResolvent {V : Type*} [Fintype V] [DecidableEq 
     Summable fun k : ℕ => (1 - ε) ^ k * (Matrix.of G.weight ^ k) u v := by
   have h1ε : 0 ≤ 1 - ε := by linarith
   refine Summable.of_nonneg_of_le
-    (fun k => mul_nonneg (pow_nonneg h1ε k) (weight_pow_nonneg G k u v))
+    (fun k => mul_nonneg (pow_nonneg h1ε k) (Matrix.pow_apply_nonneg G.weight_nonneg k u v))
     (fun k => mul_le_of_le_one_right (pow_nonneg h1ε k) (weight_pow_le_one hG k u v))
     (summable_geometric_of_lt_one h1ε (by linarith))
 
 private theorem pageRankResolvent_nonneg {V : Type*} [Fintype V] [DecidableEq V]
     {ε : ℝ} (hε₁ : ε < 1) (G : TrustGraph V) (u v : V) :
     0 ≤ pageRankResolvent ε G u v :=
-  tsum_nonneg fun k => mul_nonneg (pow_nonneg (by linarith) k) (weight_pow_nonneg G k u v)
+  tsum_nonneg fun k =>
+    mul_nonneg (pow_nonneg (by linarith) k) (Matrix.pow_apply_nonneg G.weight_nonneg k u v)
 
 private theorem pageRankResolvent_eq_right {V : Type*} [Fintype V] [DecidableEq V]
     {ε : ℝ} (hε₀ : 0 < ε) (hε₁ : ε < 1) {G : TrustGraph V} (hG : G.IsSubstochastic) (u v : V) :

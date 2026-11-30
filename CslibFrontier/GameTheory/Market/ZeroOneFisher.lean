@@ -19,9 +19,12 @@ import Mathlib.Tactic.Ring
 /-!
 # A max-flow query bound for 0/1 linear Fisher markets
 
-This module gives a max-flow oracle program that computes exact equilibria of linear Fisher markets
-with `0/1` utilities (`∀ i g, M.utility i g = 0 ∨ M.utility i g = 1`) and bounds its number of
-max-flow queries by `n (n + 1) / 2 + 1 = O(n²)` (`n = |G|`), independently of buyer budgets and good
+This module gives a max-flow oracle program for linear Fisher markets with `0/1` utilities
+(`∀ i g, M.utility i g = 0 ∨ M.utility i g = 1`). If the market is non-degenerate
+(`M.IsNonDegenerate`: positive budgets and supplies, every buyer desires some good and every good is
+desired by some buyer) and the oracle answers every query on nonnegative capacities with a maximum
+flow (`IsValidMaxFlowOracle`), then the program computes an exact equilibrium with at most
+`n (n + 1) / 2 + 1 = O(n²)` max-flow queries (`n = |G|`), independently of buyer budgets and good
 supplies. It is a step towards Exercise 5.1 of [Vazirani2007] (Chapter 5, p. 133), which asks for a
 strongly polynomial algorithm, and does not prove that running-time claim: a `FreeM` program is
 charged only for its queries, so its real arithmetic and other work are not bounded here. The
