@@ -522,10 +522,12 @@ cryptographic development:
    (`IsPPT encBool`) without requiring the compared `PMF` ensembles themselves to be efficiently
    sampleable. In CCA and hybrid reductions
    ([Encryption/Hybrid.lean](../../CslibFrontier/Crypto/Computational/Encryption/Hybrid.lean),
-   [Hybrid/CompositionCCA.lean](../../CslibFrontier/Crypto/Computational/Encryption/Hybrid/CompositionCCA.lean)),
-   verify canonical `encPair` framing on decryption, enforce challenge freshness on raw ciphertext
-   words, distinguish failed decapsulation `none` from an empty key `some []`, and state public-key
-   CPA assumptions with two-stage `cpaAdvantage`
+   [Hybrid/CompositionCCA.lean](../../CslibFrontier/Crypto/Computational/Encryption/Hybrid/CompositionCCA.lean),
+   [KEMFromPKE/CCA.lean](../../CslibFrontier/Crypto/Computational/Encryption/KEMFromPKE/CCA.lean)),
+   verify canonical `encPair` framing and the KEM ciphertext-space predicate `ctSpace` on
+   decryption, enforce challenge freshness on raw ciphertext words, distinguish failed decapsulation
+   `none` from an empty key `some []`, and state public-key CPA assumptions with two-stage
+   `cpaAdvantage`
    ([PKE/ExplicitCoin.lean](../../CslibFrontier/Crypto/Protocols/PKE/ExplicitCoin.lean)) rather than
    fixed message pairs.
 2. **Write every reduction as an explicit program with a strict-PPT witness.** Prove `isPPT_…` or
