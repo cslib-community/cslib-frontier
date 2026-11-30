@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Algorithms.Lean.Euler.Circuit
+import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import Mathlib.Algebra.BigOperators.Field
@@ -33,10 +34,9 @@ Formalizes the general cost-sharing framework and results of [TardosWexler2007],
 1. **General network cost-sharing games (Section 19.3.5, p. 501):** a `NetworkCostSharingGame`
    equips resource sets `resources : ∀ i, S i → Finset E` and fixed costs `edgeCost : E → ℝ` with
    a per-edge cost-sharing method `share e i U` (`ξ_e(i, S_e)`), classified by nonnegativity
-   (`IsNonneg`), fairness (`IsFair`: non-users pay `0`), budget-balance (`IsBudgetBalanced`: user
-   shares on every used edge sum to `edgeCost e`), and obliviousness (`IsOblivious`). Under
-   budget-balance, the social cost equals the total cost of all used edges
-   (`socialCost_eq_sum_formedEdges`).
+   (`IsNonneg`), fairness (`IsFair`: non-users pay `0`), and budget-balance (`IsBudgetBalanced`:
+   user shares on every used edge sum to `edgeCost e`). Under budget-balance, the social cost
+   equals the total cost of all used edges (`socialCost_eq_sum_formedEdges`).
 2. **Nonoblivious single-sink `PoA ≤ 2` (Theorem 19.15, p. 501):** on any finite undirected
    single-sink network with nonnegative edge costs `edgeCost : Sym2 V → ℝ` and reachable sources,
    the Prim-ordered priority scheme (`priorityShare`) is nonnegative, fair, and budget-balanced,
@@ -70,8 +70,7 @@ Formalizes the general cost-sharing framework and results of [TardosWexler2007],
 * `Cslib.GameTheory.NetworkCostSharingGame`: general network cost-sharing game with edge costs and
   shares.
 * `NetworkCostSharingGame.IsNonneg`, `NetworkCostSharingGame.IsFair`,
-  `NetworkCostSharingGame.IsBudgetBalanced`, `NetworkCostSharingGame.IsOblivious`: Section 19.3.5
-  axioms.
+  `NetworkCostSharingGame.IsBudgetBalanced`: Section 19.3.5 axioms.
 * `Cslib.GameTheory.priorityShare`: ordered-priority cost-sharing rule charging the full edge cost
   to its minimum-index user.
 * `Cslib.GameTheory.weightedProportionalShare`: weighted proportional cost-sharing rule
@@ -139,11 +138,6 @@ variable {ι : Type*} {S : ι → Type*} {E : Type*} (G : NetworkCostSharingGame
 sum to the edge cost `c_e`. -/
 @[expose] def IsBudgetBalanced : Prop :=
   ∀ e (U : Finset ι), U.Nonempty → ∑ i ∈ U, G.share e i U = G.edgeCost e
-
-/-- **Obliviousness** ([TardosWexler2007], Section 19.3.5, p. 501): the cost-sharing method depends
-only on `c_e` and the user set `S_e`. -/
-@[expose] def IsOblivious : Prop :=
-  ∃ f : ℝ → ι → Finset ι → ℝ, ∀ e i U, G.share e i U = f (G.edgeCost e) i U
 
 /-- Set `S_e` of players whose chosen strategies contain resource `e` at profile `s`. -/
 @[expose] def users [Fintype ι] [DecidableEq E] (s : ∀ i, S i) (e : E) : Finset ι :=
@@ -822,33 +816,6 @@ private theorem primSum_le_mst {ι : Type*} [Finite V] [DecidableEq V] [Fintype 
     exact Finset.sum_le_sum_of_subset_of_nonneg (edgeFinset_mono hHT) fun e _ _ => hwU_nonneg e
   exact hHsum.symm.trans_le (hH_le_T.trans (hMST.2 T hT))
 
-/-- Every finite path graph `pathGraph (m + 1)` is a tree. -/
-private theorem isTree_pathGraph_succ (m : ℕ) : (pathGraph (m + 1)).IsTree := by
-  classical
-  rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-    Fintype.card_fin]
-  refine ⟨connected_pathGraph_add_one m, ?_⟩
-  let f : Fin m → (pathGraph (m + 1)).edgeSet := fun k =>
-    ⟨s(⟨k.val, by omega⟩, ⟨k.val + 1, by omega⟩), by
-      rw [mem_edgeSet, pathGraph_adj]; left; rfl⟩
-  have hbij : Function.Bijective f := by
-    refine ⟨fun a b hab => ?_, fun ⟨e, he⟩ => ?_⟩
-    · have h := congrArg Subtype.val hab
-      simp only [f, Sym2.eq_iff, Fin.mk.injEq] at h
-      rcases h with ⟨h1, _⟩ | ⟨h1, h2⟩
-      · exact Fin.ext h1
-      · omega
-    · induction e using Sym2.ind with
-      | _ u v =>
-        rcases pathGraph_adj.mp ((mem_edgeSet _).mp he) with h | h
-        · refine ⟨⟨u.val, by omega⟩, Subtype.ext ?_⟩
-          simp only [f, Sym2.eq_iff, Fin.ext_iff]
-          left; exact ⟨trivial, h⟩
-        · refine ⟨⟨v.val, by omega⟩, Subtype.ext ?_⟩
-          simp only [f, Sym2.eq_iff, Fin.ext_iff]
-          right; exact ⟨trivial, h⟩
-  rw [← Fintype.card_of_bijective hbij, Fintype.card_fin]
-
 /-- Consecutive-pair sum along a list `L` equals the `Fin (L.length - 1)` indexed sum. -/
 private theorem sum_map_consecutivePairs_eq_fin_sum {α : Type*} (f : α × α → ℝ) :
     ∀ (L : List α), (L.consecutivePairs.map f).sum =
@@ -887,7 +854,7 @@ private theorem exists_path_spanningTree_of_nodup_cover {α : Type*} [Finite α]
     { toEquiv := eL
       map_rel_iff' := fun {i j} => by
         simp only [T, comap_adj, Equiv.symm_apply_apply] }
-  have hP_tree : (pathGraph L.length).IsTree := hm ▸ isTree_pathGraph_succ m
+  have hP_tree : (pathGraph L.length).IsTree := hm ▸ isTree_pathGraph_add_one m
   have hT_tree : T.IsTree :=
     ⟨hP_tree.connected.map hT_iso.toHom hT_iso.surjective,
       fun u p hp => hP_tree.isAcyclic (p.map hT_iso.symm.toHom)
@@ -929,24 +896,6 @@ private theorem exists_path_spanningTree_of_nodup_cover {α : Type*} [Finite α]
           simp only [g, hy, hidx, hx]
           exact Sym2.eq_swap
   exact hbij
-
-/-- Filtering an edge list `T` by connectivity to `u` preserves connectivity within `u`'s
-component. -/
-private theorem eqvGen_filter_comp {α : Type*} {T : List (α × α)} {u a b : α}
-    [DecidablePred fun x => Relation.EqvGen (fun p q => (p, q) ∈ T) x u]
-    (hab : Relation.EqvGen (fun x y => (x, y) ∈ T) a b)
-    (ha : Relation.EqvGen (fun x y => (x, y) ∈ T) a u) :
-    Relation.EqvGen (fun x y => (x, y) ∈ T.filter fun e =>
-      decide (Relation.EqvGen (fun p q => (p, q) ∈ T) e.1 u)) a b := by
-  have hP : ∀ x y, Relation.EqvGen (fun p q => (p, q) ∈ T) x y →
-      (Relation.EqvGen (fun p q => (p, q) ∈ T) x u ↔
-        Relation.EqvGen (fun p q => (p, q) ∈ T) y u) := fun x y hxy =>
-    ⟨fun hx => .trans _ _ _ (.symm _ _ hxy) hx, fun hy => .trans _ _ _ hxy hy⟩
-  induction hab with
-  | rel x y hxy => exact .rel _ _ (List.mem_filter.mpr ⟨hxy, decide_eq_true ha⟩)
-  | refl => exact .refl _
-  | symm x y hxy ih => exact .symm _ _ (ih ((hP x y hxy).mpr ha))
-  | trans x y z hxy _ ih1 ih2 => exact .trans _ _ _ (ih1 ha) (ih2 ((hP x y hxy).mp ha))
 
 /-- Every edge set `F` of `G` connecting all vertices in `U` to `sink` admits a spanning tree on `U`
 under metric-completion costs `graphDist` weighing at most `2 * ∑ e ∈ F, edgeCost e`. -/
@@ -1004,9 +953,10 @@ private theorem exists_spanningTree_le_two_mul_steiner [Finite V] {G : SimpleGra
   have hT'_u : ∀ e ∈ T', Relation.EqvGen (fun x y => (x, y) ∈ T') e.1 sink := by
     intro e he
     have he1 := of_decide_eq_true (List.mem_filter.mp he).2
-    exact eqvGen_filter_comp he1 he1
+    exact Cslib.Algorithms.Lean.SteinerTree.eqvGen_filter_component he1 he1
   have hU_T' : ∀ u ∈ U, Relation.EqvGen (fun x y => (x, y) ∈ T') u sink := fun u hu =>
-    eqvGen_filter_comp (hreach_eqv (hFconn u hu)) (hreach_eqv (hFconn u hu))
+    Cslib.Algorithms.Lean.SteinerTree.eqvGen_filter_component
+      (hreach_eqv (hFconn u hu)) (hreach_eqv (hFconn u hu))
   let H_mult : List (V × V) := T' ++ T'.map Prod.swap
   have hswap : ((T'.map Prod.swap).map undirected).Perm (T'.map undirected) := by
     rw [List.map_map]

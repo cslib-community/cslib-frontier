@@ -70,6 +70,24 @@ theorem weighted_proportional_axioms_and_no_potential :
     weightedProportionalShare_budgetBalanced (fun i => by fin_cases i <;> norm_num) _,
     not_exists_isExactPotential_weightedProportional⟩
 
+/-- **Exercise 19.12(a) witness**: a single `(1 / 2)`-substantial unilateral improvement from
+potential `2` to `1` satisfies the geometric step bound `1 ≤ (1 / (1 / 2)) * Real.log (2 / 1)`. -/
+theorem substantial_step_bound_witness :
+    (1 : ℝ) ≤ (1 / (1 / 2 : ℝ)) * Real.log (2 / 1) := by
+  let G : CostGame Unit (fun _ => Bool) := ⟨fun _ s => if s () then 1 else 2⟩
+  let Φ : (Unit → Bool) → ℝ := fun s => if s () then 1 else 2
+  let γ : ℕ → Unit → Bool := fun n _ => n ≠ 0
+  have hstep : ∀ r < 1, IsSubstantialStep G Φ (1 / 2) (γ r) (γ (r + 1)) := by
+    intro r hr
+    obtain rfl : r = 0 := Nat.lt_one_iff.mp hr
+    refine ⟨⟨(), true, ?_, ?_⟩, ?_⟩
+    · funext u; simp [γ]
+    · simp [G, γ]
+    · simp [Φ, γ]; norm_num
+  simpa only [Nat.cast_one] using substantial_steps_le_div_mul_log (G := G) (Φ := Φ)
+    (δ := 1 / 2) (Φ_min := 1) (Φ_max := 2) (by norm_num) (by norm_num) (by norm_num)
+    (γ := γ) (t := 1) hstep (by simp [Φ, γ]) (by simp [Φ, γ])
+
 /-- **Exercise 19.12(b) witness**: at `ε = 1 / 10` and `R = 100`, there is a 2-player fair
 connection game and profile with no `(1 / 20)`-substantial move where player `1` can reduce its
 cost by a factor strictly exceeding `100`. -/
