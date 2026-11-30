@@ -23,25 +23,21 @@ Facts about midpoints in a complete CAT(0) space `Y`, derived from the CN inequa
   convexity at midpoints) [BridsonHaefliger1999, II.2.2].
 * **Isometries.** An isometry maps midpoints to midpoints (`Cslib.CAT0.mid_apply`), so its
   displacement `x ↦ |x T(x)|` is convex at midpoints (`Cslib.CAT0.dist_mid_apply_le`).
-* **Convex sets** (`Cslib.CAT0.MidConvex`: closed under midpoints): closed balls, sublevel sets of
-  displacements, and intersections. The squared distance to a nonempty closed convex set is convex
-  at midpoints (`Cslib.CAT0.infDist_mid_sq_le`).
+* **Convex sets** (`Cslib.CAT0.MidConvex` of `Toolkit.lean`: closed under midpoints): closed
+  balls, sublevel sets of displacements, and intersections. The squared distance to a nonempty
+  closed convex set is convex at midpoints (`Cslib.CAT0.infDist_mid_sq_le`).
 * **Minimizers.** A continuous function that is convex at midpoints attains its infimum on a
   nonempty bounded closed convex set (`Cslib.CAT0.exists_isMinOn_of_midConvex`). The sublevel sets
   near the infimum are nested; the nearest points of a fixed point on them form a Cauchy sequence
   by the projection inequality, and its limit lies in all of them.
 
-## Main definitions
-
-* `Cslib.CAT0.MidConvex`: a set closed under midpoints.
-
 ## Main results
 
-* `Cslib.CAT0.eq_mid_of_dist`, `Cslib.CAT0.mid_comm`: the midpoint is determined by its distances.
+* `Cslib.CAT0.mid_comm`: the midpoint does not depend on the order of the ends.
 * `Cslib.CAT0.dist_mid_mid_le`, `Cslib.CAT0.dist_mid_mid_le_add`.
 * `Cslib.CAT0.mid_apply`, `Cslib.CAT0.dist_mid_apply_le`.
 * `Cslib.CAT0.midConvex_closedBall`, `Cslib.CAT0.midConvex_setOf_dist_apply_le`,
-  `Cslib.CAT0.MidConvex.inter`, `Cslib.CAT0.MidConvex.iInter`, `Cslib.CAT0.MidConvex.exists_proj`.
+  `Cslib.CAT0.MidConvex.inter`, `Cslib.CAT0.MidConvex.iInter`.
 * `Cslib.CAT0.infDist_mid_sq_le`.
 * `Cslib.CAT0.exists_isMinOn_of_midConvex`.
 
@@ -59,16 +55,6 @@ namespace Cslib.CAT0
 variable {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
 
 /-! ### Midpoints -/
-
-/-- A point at half the distance from both ends is the midpoint. -/
-theorem eq_mid_of_dist {x v m : Y} (h1 : dist x m = dist x v / 2) (h2 : dist m v = dist x v / 2) :
-    m = mid x v := by
-  obtain ⟨γ, -, hγ⟩ := existsUnique_dist_eq x v (t := 1 / 2) (by norm_num) (by norm_num)
-  have e1 : dist x m = 1 / 2 * dist x v ∧ dist m v = (1 - 1 / 2) * dist x v :=
-    ⟨by linarith, by linarith⟩
-  have e2 : dist x (mid x v) = 1 / 2 * dist x v ∧ dist (mid x v) v = (1 - 1 / 2) * dist x v :=
-    ⟨by rw [dist_mid_left]; ring, by rw [dist_mid_right]; ring⟩
-  exact (hγ m e1).trans (hγ _ e2).symm
 
 /-- The midpoint does not depend on the order of the ends. -/
 theorem mid_comm (x v : Y) : mid x v = mid v x :=
@@ -110,22 +96,6 @@ theorem dist_mid_apply_le {T : Y → Y} (hT : Isometry T) (x v : Y) :
 
 /-! ### Convex sets -/
 
-/-- A set is *convex* if it contains the midpoint of any two of its points. -/
-@[expose] def MidConvex (F : Set Y) : Prop :=
-  ∀ x ∈ F, ∀ v ∈ F, mid x v ∈ F
-
-/-- A convex set contains every point with the distances of a midpoint of two of its points, the
-form of convexity of `Cslib.CAT0.exists_proj`. -/
-theorem MidConvex.mem_of_dist {F : Set Y} (hF : MidConvex F) :
-    ∀ x ∈ F, ∀ v ∈ F, ∀ m, dist x m = dist x v / 2 → dist m v = dist x v / 2 → m ∈ F :=
-  fun x hx v hv _ h1 h2 => eq_mid_of_dist h1 h2 ▸ hF x hx v hv
-
-/-- Nearest points on a nonempty closed convex set. -/
-theorem MidConvex.exists_proj {F : Set Y} (hF : MidConvex F) (hc : IsClosed F) (hne : F.Nonempty)
-    (y : Y) : ∃ P ∈ F, (∀ q ∈ F, dist y P ≤ dist y q) ∧
-      ∀ q ∈ F, dist y P ^ 2 + dist P q ^ 2 ≤ dist y q ^ 2 :=
-  CAT0.exists_proj F hc hne hF.mem_of_dist y
-
 theorem MidConvex.inter {F G : Set Y} (hF : MidConvex F) (hG : MidConvex G) :
     MidConvex (F ∩ G) :=
   fun x hx v hv => ⟨hF x hx.1 v hv.1, hG x hx.2 v hv.2⟩
@@ -158,8 +128,8 @@ theorem midConvex_setOf_dist_apply_le {T : Y → Y} (hT : Isometry T) (s : ℝ) 
 /-- The squared distance to a nonempty closed convex set is convex at midpoints. -/
 theorem infDist_mid_sq_le {K : Set Y} (hK : MidConvex K) (hc : IsClosed K) (hne : K.Nonempty)
     (x v : Y) : infDist (mid x v) K ^ 2 ≤ (infDist x K ^ 2 + infDist v K ^ 2) / 2 := by
-  obtain ⟨P, hP, hPn, -⟩ := hK.exists_proj hc hne x
-  obtain ⟨P', hP', hPn', -⟩ := hK.exists_proj hc hne v
+  obtain ⟨P, hP, hPn, -⟩ := exists_proj K hc hne hK x
+  obtain ⟨P', hP', hPn', -⟩ := exists_proj K hc hne hK v
   have hx : infDist x K = dist x P :=
     le_antisymm (infDist_le_dist_of_mem hP) ((le_infDist hne).2 hPn)
   have hv : infDist v K = dist v P' :=
@@ -192,7 +162,7 @@ theorem exists_isMinOn_of_midConvex {C : Set Y} (hC : IsClosed C) (hne : C.Nonem
   have hSanti : Antitone S := fun n m hnm w hw => ⟨hw.1, hw.2.trans (by gcongr)⟩
   -- The nearest points of a fixed point.
   obtain ⟨x₀, -⟩ := hne
-  choose π hπS hπnear hπproj using fun n => (hSconv n).exists_proj (hSc n) (hSne n) x₀
+  choose π hπS hπnear hπproj using fun n => exists_proj (S n) (hSc n) (hSne n) (hSconv n) x₀
   set a : ℕ → ℝ := fun n => dist x₀ (π n) ^ 2
   have hgap {n m : ℕ} (h : n ≤ m) : dist (π n) (π m) ^ 2 ≤ a m - a n := by
     have := hπproj n (π m) (hSanti h (hπS m))
