@@ -8,21 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.Combinatorics.Hypergeometric
-import CslibFrontier.Foundations.Data.Nat.Choose
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Basic.Real.Basic
+public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Finset.Powerset
+public import Mathlib.Data.Fintype.Card
 
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Basic
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -32,16 +24,15 @@ import Mathlib.Tactic.Ring
 # Multiplicative Chernoff Bounds for Hypergeometric Sampling
 
 This module establishes exponential-moment dominance and the multiplicative upper-tail Chernoff
-inequality for uniform sampling without replacement from a finite set.
+inequality for uniform sampling without replacement from a finite universe.
 
 ## Main results
 
 - `Cslib.Hypergeometric.hypergeometric_sum_exp_le`: exponential-moment dominance
-  `∑_{T ∈ powersetCard ℓ univ} exp (t * |S ∩ T|) ≤ n.choose ℓ * exp (μ * (exp t - 1))`.
-- `Cslib.Hypergeometric.chernoff_exponent_le`: elementary real inequality
-  `δ ^ 2 / (2 + δ) ≤ (1 + δ) * log (1 + δ) - δ` for all `δ ≥ 0`.
+  `∑_{T ∈ powersetCard ℓ univ} exp (t * |S ∩ T|) ≤ |α|.choose ℓ * exp (μ * (exp t - 1))`.
 - `Cslib.Hypergeometric.without_replacement_chernoff`: multiplicative upper-tail Chernoff bound
-  `#{T ∈ powersetCard ℓ univ | (1 + δ) * μ ≤ |S ∩ T|} ≤ n.choose ℓ * exp (-δ² μ / (2 + δ))`.
+  `#{T ∈ powersetCard ℓ univ | (1 + δ) * μ ≤ |S ∩ T|} ≤ |α|.choose ℓ * exp (-δ² μ / (2 + δ))`
+  for every `δ ≥ 0`.
 -/
 
 public section
@@ -50,161 +41,42 @@ namespace Cslib.Hypergeometric
 
 open Finset
 
-private theorem hypergeometric_moment_le {n ℓ r : ℕ} (S : Finset (Fin n)) (hn : 0 < n)
-    (hr : r ≤ ℓ) (hℓ : ℓ ≤ n) :
-    ((S.card.choose r * (n - r).choose (ℓ - r) : ℕ) : ℝ) ≤
-      (n.choose ℓ : ℝ) * (ℓ.choose r : ℝ) * ((S.card : ℝ) / n) ^ r := by
-  have hS : S.card ≤ n := by simpa only [Fintype.card_fin] using S.card_le_univ
-  have hnr_pos : (0 : ℝ) < (n.choose r : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos (hr.trans hℓ))
-  have hratio : (S.card.choose r : ℝ) / (n.choose r : ℝ) ≤ ((S.card : ℝ) / (n : ℝ)) ^ r :=
-    Nat.choose_div_choose_le_pow hS hn r (hr.trans hℓ)
-  have hmul : (n.choose ℓ : ℝ) * (ℓ.choose r : ℝ) =
-      (n.choose r : ℝ) * ((n - r).choose (ℓ - r) : ℝ) := by
-    exact_mod_cast Nat.choose_mul (n := n) (k := ℓ) (s := r) hr
-  have hstep := mul_le_mul_of_nonneg_right hratio
-    (by positivity : (0 : ℝ) ≤ (n.choose ℓ : ℝ) * (ℓ.choose r : ℝ))
-  have hcancel : (S.card.choose r : ℝ) / (n.choose r : ℝ) * ((n.choose ℓ : ℝ) * (ℓ.choose r : ℝ)) =
-      ((S.card.choose r * (n - r).choose (ℓ - r) : ℕ) : ℝ) := by
-    rw [hmul, Nat.cast_mul]
-    field_simp [hnr_pos.ne']
-  rw [hcancel] at hstep
-  linarith
-
 /-- Exponential-moment dominance for sampling without replacement:
-for any `t ≥ 0` and `ℓ ≤ n` (`n > 0`),
+for any finite universe `α` of size `n > 0`, `ℓ ≤ n`, `S ⊆ univ`, and `t ≥ 0`,
 `∑_{T ∈ powersetCard ℓ univ} exp (t * |S ∩ T|) ≤ n.choose ℓ * exp (μ * (exp t - 1))`,
 where `μ = (ℓ / n) * |S|`. -/
-public theorem hypergeometric_sum_exp_le {n ℓ : ℕ} (S : Finset (Fin n)) (hℓ : ℓ ≤ n) (hn : 0 < n)
+theorem hypergeometric_sum_exp_le {α : Type*} [Fintype α] [DecidableEq α]
+    {ℓ : ℕ} (S : Finset α) (hℓ : ℓ ≤ Fintype.card α) (hn : 0 < Fintype.card α)
     {t : ℝ} (ht : 0 ≤ t) :
-    ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard ℓ,
+    ∑ T ∈ (Finset.univ : Finset α).powersetCard ℓ,
       Real.exp (t * ((S ∩ T).card : ℝ)) ≤
-      (n.choose ℓ : ℝ) * Real.exp (((ℓ : ℝ) / n * S.card) * (Real.exp t - 1)) := by
-  let Ω := (Finset.univ : Finset (Fin n)).powersetCard ℓ
-  let u : ℝ := Real.exp t - 1
+      ((Fintype.card α).choose ℓ : ℝ) *
+        Real.exp (((ℓ : ℝ) / Fintype.card α * S.card) * (Real.exp t - 1)) := by
+  have hdom := hypergeometric_mgf_le_binomial_sample hℓ hn S ht
+  rw [Finset.card_powersetCard, Finset.card_univ] at hdom
+  refine hdom.trans (mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _))
+  set p : ℝ := (S.card : ℝ) / Fintype.card α
+  set u : ℝ := Real.exp t - 1
   have hu : 0 ≤ u := sub_nonneg.mpr (Real.one_le_exp ht)
-  let p : ℝ := (S.card : ℝ) / n
-  have h1 : ∀ T ∈ Ω, Real.exp (t * ((S ∩ T).card : ℝ)) =
-      ∑ r ∈ Finset.range (ℓ + 1), (((S ∩ T).card.choose r : ℕ) : ℝ) * u ^ r := by
-    intro T hT
-    have hTcard : (S ∩ T).card ≤ ℓ :=
-      (Finset.card_le_card Finset.inter_subset_right).trans (Finset.mem_powersetCard.mp hT).2.le
-    have hexp : Real.exp (t * ((S ∩ T).card : ℝ)) = (1 + u) ^ (S ∩ T).card := by
-      rw [mul_comm, Real.exp_natCast_mul]; simp [u]
-    rw [hexp, add_comm 1 u, add_pow]
-    have hsub : Finset.range ((S ∩ T).card + 1) ⊆ Finset.range (ℓ + 1) :=
-      Finset.range_mono (by omega)
-    rw [Finset.sum_subset hsub]
-    · refine Finset.sum_congr rfl fun r _ ↦ by ring
-    · intro r hr1 hr2
-      simp only [Finset.mem_range] at hr1 hr2
-      rw [Nat.choose_eq_zero_of_lt (by omega)]; simp
-  rw [Finset.sum_congr rfl h1, Finset.sum_comm]
-  calc
-    ∑ r ∈ Finset.range (ℓ + 1), ∑ T ∈ Ω, (((S ∩ T).card.choose r : ℕ) : ℝ) * u ^ r
-      = ∑ r ∈ Finset.range (ℓ + 1),
-          ((∑ T ∈ Ω, (S ∩ T).card.choose r : ℕ) : ℝ) * u ^ r := by
-        refine Finset.sum_congr rfl fun r _ ↦ by rw [← Finset.sum_mul, Nat.cast_sum]
-    _ = ∑ r ∈ Finset.range (ℓ + 1),
-          ((S.card.choose r * (n - r).choose (ℓ - r) : ℕ) : ℝ) * u ^ r := by
-        refine Finset.sum_congr rfl fun r hr ↦ ?_
-        have hle := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
-        have hsum := Cslib.sum_choose_card_inter_powersetCard (Finset.subset_univ S) (hle)
-        simp only [Finset.card_univ, Fintype.card_fin] at hsum
-        rw [hsum]
-    _ ≤ ∑ r ∈ Finset.range (ℓ + 1),
-          ((n.choose ℓ : ℝ) * (ℓ.choose r : ℝ) * p ^ r) * u ^ r := by
-        refine Finset.sum_le_sum fun r hr ↦ ?_
-        have hle := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
-        exact mul_le_mul_of_nonneg_right (hypergeometric_moment_le S hn hle hℓ) (pow_nonneg hu r)
-    _ = (n.choose ℓ : ℝ) * (1 + p * u) ^ ℓ := by
-        rw [add_comm 1 (p * u), add_pow, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun r _ ↦ by rw [mul_pow, one_pow, mul_one]; ring
-    _ ≤ (n.choose ℓ : ℝ) * Real.exp (((ℓ : ℝ) / n * S.card) * u) := by
-        refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
-        have hstep : 1 + p * u ≤ Real.exp (p * u) := by linarith [Real.add_one_le_exp (p * u)]
-        calc
-          (1 + p * u) ^ ℓ ≤ Real.exp (p * u) ^ ℓ := pow_le_pow_left₀ (by positivity) hstep ℓ
-          _ = Real.exp ((ℓ : ℝ) * (p * u)) := by rw [← Real.exp_natCast_mul]
-          _ = Real.exp (((ℓ : ℝ) / n * S.card) * u) := by congr 1; simp only [p]; ring
-
-/-- Elementary Chernoff exponent inequality: `δ ^ 2 / (2 + δ) ≤ (1 + δ) * log (1 + δ) - δ`
-for every `δ ≥ 0`. -/
-public theorem chernoff_exponent_le {δ : ℝ} (hδ : 0 ≤ δ) :
-    δ ^ 2 / (2 + δ) ≤ (1 + δ) * Real.log (1 + δ) - δ := by
-  have hnonneg_of_deriv : ∀ (F F' : ℝ → ℝ), F 0 = 0 →
-      (∀ y ∈ Set.Ici (0 : ℝ), HasDerivAt F (F' y) y) →
-      (∀ y ∈ Set.Ici (0 : ℝ), 0 ≤ F' y) →
-      ∀ x : ℝ, 0 ≤ x → 0 ≤ F x := fun F F' hF0 hFd hF' x hx ↦ by
-    have hmono : MonotoneOn F (Set.Ici 0) :=
-      monotoneOn_of_deriv_nonneg (convex_Ici 0)
-        (fun y hy ↦ (hFd y hy).continuousAt.continuousWithinAt)
-        (fun y hy ↦ (hFd y (interior_subset hy)).differentiableAt.differentiableWithinAt)
-        (fun y hy ↦ by
-          rw [(hFd y (interior_subset hy)).deriv]
-          exact hF' y (interior_subset hy))
-    have hle := hmono (show (0 : ℝ) ∈ Set.Ici 0 from le_rfl) hx hx
-    linarith
-  have hlog : ∀ x : ℝ, 0 ≤ x → 2 * x / (2 + x) ≤ Real.log (1 + x) := fun x hx ↦ by
-    let g : ℝ → ℝ := fun y ↦ Real.log (1 + y) - 2 * y / (2 + y)
-    have hle : 0 ≤ g x := hnonneg_of_deriv g (fun y ↦ y ^ 2 / ((1 + y) * (2 + y) ^ 2))
-      (by simp [g])
-      (fun y hy ↦ by
-        have hy0 : 0 ≤ y := hy
-        have h1 : HasDerivAt (fun z ↦ 1 + z) (0 + 1) y :=
-          (hasDerivAt_const y (1 : ℝ)).add (hasDerivAt_id y)
-        have hlog' := h1.log (by linarith : 1 + y ≠ 0)
-        have hnum : HasDerivAt (fun z ↦ 2 * z) (2 * 1) y := (hasDerivAt_id y).const_mul (2 : ℝ)
-        have hden : HasDerivAt (fun z ↦ 2 + z) (0 + 1) y :=
-          (hasDerivAt_const y (2 : ℝ)).add (hasDerivAt_id y)
-        have hdiv := hnum.div hden (by linarith : 2 + y ≠ 0)
-        convert hlog'.sub hdiv using 1
-        field_simp [show (1 + y : ℝ) ≠ 0 by linarith, show (2 + y : ℝ) ≠ 0 by linarith]
-        ring)
-      (fun y hy ↦ by have hy0 : 0 ≤ y := hy; positivity) x hx
-    dsimp [g] at hle
-    linarith
-  let f : ℝ → ℝ := fun y ↦ (1 + y) * Real.log (1 + y) - y - y ^ 2 / (2 + y)
-  have hle : 0 ≤ f δ := hnonneg_of_deriv f
-    (fun y ↦ Real.log (1 + y) - (y ^ 2 + 4 * y) / (2 + y) ^ 2)
-    (by simp [f])
-    (fun y hy ↦ by
-      have hy0 : 0 ≤ y := hy
-      have h1 : HasDerivAt (fun z ↦ 1 + z) (0 + 1) y :=
-        (hasDerivAt_const y (1 : ℝ)).add (hasDerivAt_id y)
-      have hlog' := h1.log (by linarith : 1 + y ≠ 0)
-      have hprod := h1.mul hlog'
-      have hsq := hasDerivAt_pow 2 y
-      have hden : HasDerivAt (fun z ↦ 2 + z) (0 + 1) y :=
-        (hasDerivAt_const y (2 : ℝ)).add (hasDerivAt_id y)
-      have hdiv := hsq.div hden (by linarith : 2 + y ≠ 0)
-      have htot : HasDerivAt f
-          (((0 + 1) * Real.log (1 + y) + (1 + y) * ((0 + 1) / (1 + y))) - 1 -
-            ((↑2 * y ^ (2 - 1)) * (2 + y) - y ^ 2 * (0 + 1)) / (2 + y) ^ 2) y :=
-        (hprod.sub (hasDerivAt_id y)).sub hdiv
-      refine htot.congr_deriv ?_
-      norm_num
-      field_simp [show (1 + y : ℝ) ≠ 0 by linarith, show (2 + y : ℝ) ≠ 0 by linarith]
-      ring)
-    (fun y hy ↦ by
-      have hy0 : 0 ≤ y := hy
-      have hl := hlog y hy0
-      have hgap : (y ^ 2 + 4 * y) / (2 + y) ^ 2 ≤ 2 * y / (2 + y) := by
-        rw [div_le_div_iff₀ (by positivity) (by positivity)]
-        nlinarith
-      linarith) δ hδ
-  dsimp [f] at hle
-  linarith
+  have hbase_eq : 1 - p + p * Real.exp t = 1 + p * u := by dsimp only [u]; ring
+  have hstep : 1 + p * u ≤ Real.exp (p * u) := by linarith [Real.add_one_le_exp (p * u)]
+  calc (1 - p + p * Real.exp t) ^ ℓ
+      = (1 + p * u) ^ ℓ := by rw [hbase_eq]
+    _ ≤ Real.exp (p * u) ^ ℓ := pow_le_pow_left₀ (by positivity) hstep ℓ
+    _ = Real.exp ((ℓ : ℝ) * (p * u)) := by rw [← Real.exp_natCast_mul]
+    _ = Real.exp (((ℓ : ℝ) / Fintype.card α * S.card) * u) := by congr 1; simp only [p]; ring
 
 /-- Multiplicative upper-tail Chernoff bound for sampling without replacement:
-for `0 < n`, `ℓ ≤ n`, `S ⊆ Fin n`, `μ = (ℓ / n) * |S|`, and `δ > 0`, the number of `ℓ`-element
-subsets `T ⊆ Fin n` with `|S ∩ T| ≥ (1 + δ) * μ` is at most
+for a finite universe `α` of size `n > 0`, `ℓ ≤ n`, `S ⊆ univ`, `μ = (ℓ / n) * |S|`, and `δ ≥ 0`,
+the number of `ℓ`-element subsets `T ⊆ univ` with `|S ∩ T| ≥ (1 + δ) * μ` is at most
 `n.choose ℓ * exp (-δ² μ / (2 + δ))`. -/
-public theorem without_replacement_chernoff {n ℓ : ℕ} (S : Finset (Fin n)) (hn : 0 < n)
-    (hℓ : ℓ ≤ n) {δ : ℝ} (hδ : 0 < δ) :
-    let Ω := (Finset.univ : Finset (Fin n)).powersetCard ℓ
-    let μ : ℝ := ((ℓ : ℝ) / n) * S.card
+theorem without_replacement_chernoff {α : Type*} [Fintype α] [DecidableEq α]
+    {ℓ : ℕ} (S : Finset α) (hn : 0 < Fintype.card α) (hℓ : ℓ ≤ Fintype.card α)
+    {δ : ℝ} (hδ : 0 ≤ δ) :
+    let Ω := (Finset.univ : Finset α).powersetCard ℓ
+    let μ : ℝ := ((ℓ : ℝ) / Fintype.card α) * S.card
     ((Ω.filter fun T ↦ (1 + δ) * μ ≤ ((S ∩ T).card : ℝ)).card : ℝ) ≤
-      (n.choose ℓ : ℝ) * Real.exp (-(δ ^ 2 * μ / (2 + δ))) := by
+      ((Fintype.card α).choose ℓ : ℝ) * Real.exp (-(δ ^ 2 * μ / (2 + δ))) := by
   intro Ω μ
   let t : ℝ := Real.log (1 + δ)
   have ht : 0 ≤ t := Real.log_nonneg (by linarith)
@@ -227,18 +99,20 @@ public theorem without_replacement_chernoff {n ℓ : ℕ} (S : Finset (Fin n)) (
   have hmgf := hypergeometric_sum_exp_le S hℓ hn ht
   rw [hexpt, add_sub_cancel_left] at hmgf
   have hcomb : ((Ω.filter fun T ↦ (1 + δ) * μ ≤ ((S ∩ T).card : ℝ)).card : ℝ) *
-      Real.exp (t * ((1 + δ) * μ)) ≤ (n.choose ℓ : ℝ) * Real.exp (μ * δ) :=
+      Real.exp (t * ((1 + δ) * μ)) ≤ ((Fintype.card α).choose ℓ : ℝ) * Real.exp (μ * δ) :=
     hmarkov.trans hmgf
   have hpos : 0 < Real.exp (t * ((1 + δ) * μ)) := Real.exp_pos _
   rw [← le_div_iff₀ hpos, mul_div_assoc, ← Real.exp_sub] at hcomb
   refine hcomb.trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) (Nat.cast_nonneg _))
-  have hce := chernoff_exponent_le (le_of_lt hδ)
   have hμ0 : 0 ≤ μ := by positivity
-  have hmul : μ * (δ ^ 2 / (2 + δ)) ≤ μ * ((1 + δ) * Real.log (1 + δ) - δ) :=
-    mul_le_mul_of_nonneg_left hce hμ0
-  have heq1 : δ ^ 2 * μ / (2 + δ) = μ * (δ ^ 2 / (2 + δ)) := by ring
-  have heq2 : t * ((1 + δ) * μ) - μ * δ = μ * ((1 + δ) * Real.log (1 + δ) - δ) := by
-    dsimp only [t]; ring
-  linarith
+  calc μ * δ - t * ((1 + δ) * μ)
+      = μ * (δ - (1 + δ) * Real.log (1 + δ)) := by dsimp only [t]; ring
+    _ ≤ μ * (δ - (1 + δ) * (2 * δ / (δ + 2))) :=
+        mul_le_mul_of_nonneg_left (sub_le_sub_left
+          (mul_le_mul_of_nonneg_left (Real.le_log_one_add_of_nonneg hδ) (by linarith)) δ) hμ0
+    _ = -(δ ^ 2 * μ / (2 + δ)) := by
+        have : (0 : ℝ) < 2 + δ := by linarith
+        field_simp
+        ring
 
 end Cslib.Hypergeometric

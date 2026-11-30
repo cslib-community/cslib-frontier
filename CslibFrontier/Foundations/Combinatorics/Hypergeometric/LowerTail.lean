@@ -7,25 +7,13 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.Combinatorics.Hypergeometric
-import CslibFrontier.Foundations.Data.Nat.Choose
 public import Mathlib.Analysis.SpecialFunctions.Exp
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Finset.Powerset
+public import Mathlib.Data.Fintype.Card
 
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Combinatorics.BinomialTail
+import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Basic
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Inv
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -33,23 +21,20 @@ import Mathlib.Tactic.Ring
 /-!
 # Exponential Lower-Tail Inequality for Hypergeometric Sampling
 
-Proves the Bernoulli exponential moment bound `1 - u + u * exp s ≤ exp (u * s + s^2 / 8)` and a
-strict exponential lower-tail inequality for uniform sampling without replacement on a finite
-universe.
+Proves a strict exponential lower-tail inequality for uniform sampling without replacement on a
+finite universe.
 
 If a subset `A` of a finite type `α` of size `q > 0` has density at least `p ∈ [0, 1]`, then for
 every admissible sample size `r ≤ q` and `t > 0`, the fraction of `r`-element subsets intersecting
 `A` in strictly fewer than `(p - t) * r` elements is strictly less than `exp (-2 * t^2 * r)`
 (including the edge cases `r = 0` or `p ≤ t`, where the strict lower-tail event is empty).
-Passing to the complement `B = univ \ A` of density at most `1 - p` reverses the tail, binomial
-moment transfer via `Cslib.sum_choose_card_inter_powersetCard` and `Nat.choose_div_choose_le_pow`
-reduces the exponential moment to the Bernoulli bound `bernoulli_mgf_le_exp`, and the strict `<`
-threshold on `#(A ∩ S₁)` gives the strict inequality in the final Markov step.
+Passing to the complement `B = univ \ A` of density at most `1 - p` reverses the tail,
+`Cslib.Hypergeometric.hypergeometric_mgf_le_binomial_sample` and `Cslib.one_sub_add_mul_exp_le`
+bound the exponential moment, and the strict `<` threshold on `#(A ∩ S₁)` gives the strict
+inequality in the final Markov step.
 
 ## Main results
 
-- `Cslib.Hypergeometric.bernoulli_mgf_le_exp`:
-  Bernoulli moment generating function bound `1 - u + u * exp s ≤ exp (u * s + s^2 / 8)`.
 - `Cslib.Hypergeometric.hypergeometric_lower_tail_lt`:
   strict exponential lower-tail bound for sampling without replacement.
 -/
@@ -59,66 +44,6 @@ public section
 namespace Cslib.Hypergeometric
 
 open scoped BigOperators
-
-/-- Bernoulli moment generating function bound: for all `u ∈ [0, 1]` and `s ≥ 0`,
-`1 - u + u * exp s ≤ exp (u * s + s^2 / 8)`. -/
-theorem bernoulli_mgf_le_exp {u s : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) (hs : 0 ≤ s) :
-    1 - u + u * Real.exp s ≤ Real.exp (u * s + s ^ 2 / 8) := by
-  by_cases h0 : u = 0
-  · subst h0; simp only [sub_zero, zero_mul, add_zero, zero_add]
-    exact Real.one_le_exp (by positivity)
-  by_cases h1 : u = 1
-  · subst h1; simp only [sub_self, one_mul, zero_add]
-    exact Real.exp_le_exp.mpr (by linarith [sq_nonneg s])
-  have hu0' : 0 < u := lt_of_le_of_ne hu0 (Ne.symm h0)
-  have hu1' : 0 < 1 - u := sub_pos.mpr (lt_of_le_of_ne hu1 h1)
-  have hpos : ∀ x : ℝ, 0 < 1 - u + u * Real.exp x := fun x => by
-    have := Real.exp_pos x; positivity
-  let g : ℝ → ℝ := fun x => 1 - u + u * Real.exp x
-  let ψ : ℝ → ℝ := fun x => Real.log (g x) - u * x - x ^ 2 / 8
-  let ψ' : ℝ → ℝ := fun x => u * Real.exp x / g x - u - x / 4
-  have hg_deriv : ∀ x : ℝ, HasDerivAt g (u * Real.exp x) x := fun x => by
-    have h1 := (Real.hasDerivAt_exp x).const_mul u
-    simpa [g] using h1.const_add (1 - u)
-  have hψ_deriv : ∀ x : ℝ, HasDerivAt ψ (ψ' x) x := fun x => by
-    have hlog : HasDerivAt (fun t => Real.log (g t)) (u * Real.exp x / g x) x :=
-      (hg_deriv x).log (hpos x).ne'
-    have hlin : HasDerivAt (fun t => u * t) u x := by
-      simpa using (hasDerivAt_id x).const_mul u
-    have hsq : HasDerivAt (fun t => t ^ 2 / 8) (x / 4) x := by
-      have h := (hasDerivAt_pow 2 x).div_const 8
-      convert h using 1; ring
-    exact (hlog.sub hlin).sub hsq
-  have hψ'_deriv : ∀ x : ℝ, HasDerivAt ψ'
-      ((u * Real.exp x / g x) * (1 - u * Real.exp x / g x) - 1 / 4) x := fun x => by
-    have hnum : HasDerivAt (fun t => u * Real.exp t) (u * Real.exp x) x :=
-      (Real.hasDerivAt_exp x).const_mul u
-    have hquot := hnum.div (hg_deriv x) (hpos x).ne'
-    have hq_simp : (u * Real.exp x * g x - u * Real.exp x * (u * Real.exp x)) / g x ^ 2 =
-        (u * Real.exp x / g x) * (1 - u * Real.exp x / g x) := by
-      have hgne : g x ≠ 0 := (hpos x).ne'
-      field_simp [hgne]
-    rw [hq_simp] at hquot
-    have hlin : HasDerivAt (fun t => t / 4) (1 / 4) x := by
-      simpa using (hasDerivAt_id x).div_const 4
-    exact (hquot.sub_const u).sub hlin
-  have hψ'_anti : Antitone ψ' := by
-    refine antitone_of_deriv_nonpos (fun x => (hψ'_deriv x).differentiableAt) fun x => ?_
-    rw [(hψ'_deriv x).deriv]
-    nlinarith [sq_nonneg (u * Real.exp x / g x - 1 / 2)]
-  have hψ'0 : ψ' 0 = 0 := by simp [ψ', g]
-  have hψ_anti : AntitoneOn ψ (Set.Ici 0) := by
-    refine antitoneOn_of_deriv_nonpos (convex_Ici 0)
-      (fun x _ => (hψ_deriv x).continuousAt.continuousWithinAt)
-      (fun x _ => (hψ_deriv x).differentiableAt.differentiableWithinAt) fun x hx => ?_
-    rw [(hψ_deriv x).deriv]
-    exact (hψ'_anti (le_of_lt (by simpa [interior_Ici] using hx))).trans hψ'0.le
-  have hψ_le : ψ s ≤ ψ 0 := hψ_anti (by simp) hs hs
-  have hψ0 : ψ 0 = 0 := by simp [ψ, g]
-  rw [hψ0] at hψ_le
-  have hlog_le : Real.log (g s) ≤ u * s + s ^ 2 / 8 := by dsimp only [ψ] at hψ_le; linarith
-  calc g s = Real.exp (Real.log (g s)) := (Real.exp_log (hpos s)).symm
-    _ ≤ Real.exp (u * s + s ^ 2 / 8) := Real.exp_le_exp.mpr hlog_le
 
 /-- Strict exponential lower-tail bound for sampling without replacement: for a finite universe `α`
 of size `q > 0`, subset `A` of density at least `p ∈ [0, 1]`, sample size `r ≤ q`, and `t > 0`, the
@@ -140,20 +65,8 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
   · rw [hbad, Nat.cast_zero, zero_div]
     exact Real.exp_pos _
   have hbad_ne : bad.Nonempty := Finset.card_pos.mp (Nat.pos_of_ne_zero hbad)
-  have hr_pos : 0 < r := by
-    obtain ⟨S₁, hS₁⟩ := hbad_ne
-    have hlt := (Finset.mem_filter.mp hS₁).2
-    by_contra h0
-    have hr0 : r = 0 := by omega
-    subst hr0
-    simp only [Nat.cast_zero, mul_zero] at hlt
-    linarith [Nat.cast_nonneg (α := ℝ) (S₁ ∩ A).card]
   set B : Finset α := Finset.univ \ A
   set M := B.card
-  have hMq : M ≤ q := by
-    have : M = q - A.card := by
-      simp [M, B, q, Finset.card_sdiff_of_subset (Finset.subset_univ A)]
-    omega
   have hM_le : (M : ℝ) / (q : ℝ) ≤ 1 - p := by
     have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
     have hsum : (M : ℝ) + (A.card : ℝ) = (q : ℝ) := by
@@ -165,8 +78,6 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
     linarith
   set s : ℝ := 4 * t
   have hs_pos : 0 < s := by positivity
-  set v : ℝ := Real.exp s - 1
-  have hv_pos : 0 < v := sub_pos.mpr (Real.one_lt_exp_iff.mpr hs_pos)
   set u : ℝ := 1 - p
   have hmarkov : (bad.card : ℝ) * Real.exp (s * ((u + t) * (r : ℝ))) <
       ∑ S₁ ∈ Ω, Real.exp (s * ((S₁ ∩ B).card : ℝ)) := by
@@ -198,74 +109,30 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
     intro S₁ _ _
     exact (Real.exp_pos _).le
   have hmgf : (∑ S₁ ∈ Ω, Real.exp (s * ((S₁ ∩ B).card : ℝ))) / (q.choose r : ℝ) ≤
-      (p + u * Real.exp s) ^ r := by
-    have hexpand : ∀ S₁ ∈ Ω, Real.exp (s * ((S₁ ∩ B).card : ℝ)) =
-        ∑ j ∈ Finset.range (r + 1), ((S₁ ∩ B).card.choose j : ℝ) * v ^ j := by
-      intro S₁ hS₁
-      have hcardS₁ : S₁.card = r := (Finset.mem_powersetCard.mp hS₁).2
-      have hle_r : (S₁ ∩ B).card ≤ r :=
-        (Finset.card_le_card Finset.inter_subset_left).trans hcardS₁.le
-      calc Real.exp (s * ((S₁ ∩ B).card : ℝ))
-          = (Real.exp s) ^ (S₁ ∩ B).card := by rw [mul_comm, Real.exp_natCast_mul]
-        _ = (v + 1) ^ (S₁ ∩ B).card := by simp [v]
-        _ = ∑ j ∈ Finset.range ((S₁ ∩ B).card + 1),
-              v ^ j * 1 ^ ((S₁ ∩ B).card - j) * ((S₁ ∩ B).card.choose j : ℝ) := by
-            rw [add_pow]
-        _ = ∑ j ∈ Finset.range ((S₁ ∩ B).card + 1), ((S₁ ∩ B).card.choose j : ℝ) * v ^ j := by
-            refine Finset.sum_congr rfl fun j _ => by ring
-        _ = ∑ j ∈ Finset.range (r + 1), ((S₁ ∩ B).card.choose j : ℝ) * v ^ j := by
-            refine Finset.sum_subset (Finset.range_mono (by omega)) fun j _ hj_not => ?_
-            simp only [Finset.mem_range, not_lt] at hj_not
-            rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, zero_mul]
-    rw [Finset.sum_congr rfl hexpand, Finset.sum_comm, Finset.sum_div]
-    have hbinom : (p + u * Real.exp s) ^ r =
-        ∑ j ∈ Finset.range (r + 1), (r.choose j : ℝ) * (u * v) ^ j := by
-      have hrew : p + u * Real.exp s = u * v + 1 := by dsimp only [u, v]; ring
-      rw [hrew, add_pow]
-      refine Finset.sum_congr rfl fun j _ => by ring
-    rw [hbinom]
-    refine Finset.sum_le_sum fun j hj => ?_
-    have hjr : j ≤ r := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
-    have hsum_j : ∑ S₁ ∈ Ω, ((S₁ ∩ B).card.choose j : ℝ) * v ^ j =
-        ((M.choose j * (q - j).choose (r - j) : ℕ) : ℝ) * v ^ j := by
-      rw [← Finset.sum_mul, ← Nat.cast_sum]
-      congr 2
-      exact by simpa only [Finset.inter_comm, Finset.card_univ] using
-        Cslib.sum_choose_card_inter_powersetCard (Finset.subset_univ B) hjr
-    rw [hsum_j, mul_div_right_comm]
-    have habsorb : (q.choose r : ℝ) * (r.choose j : ℝ) =
-        (q.choose j : ℝ) * ((q - j).choose (r - j) : ℝ) := by
-      have hnat : q.choose r * r.choose j = q.choose j * (q - j).choose (r - j) :=
-        Nat.choose_mul (n := q) hjr
-      exact_mod_cast hnat
-    have hqj_pos : (0 : ℝ) < (q.choose j : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos (hjr.trans hr))
-    have hratio : ((M.choose j * (q - j).choose (r - j) : ℕ) : ℝ) / (q.choose r : ℝ) =
-        (r.choose j : ℝ) * ((M.choose j : ℝ) / (q.choose j : ℝ)) := by
-      rw [Nat.cast_mul, mul_div_assoc', div_eq_div_iff hqr_pos.ne' hqj_pos.ne']
-      calc (M.choose j : ℝ) * ((q - j).choose (r - j) : ℝ) * (q.choose j : ℝ)
-          = (M.choose j : ℝ) * ((q.choose j : ℝ) * ((q - j).choose (r - j) : ℝ)) := by ring
-        _ = (M.choose j : ℝ) * ((q.choose r : ℝ) * (r.choose j : ℝ)) := by rw [habsorb]
-        _ = (r.choose j : ℝ) * (M.choose j : ℝ) * (q.choose r : ℝ) := by ring
-    rw [hratio, mul_pow]
-    have hpow_le : (M.choose j : ℝ) / (q.choose j : ℝ) ≤ u ^ j :=
-      (Nat.choose_div_choose_le_pow hMq hq j (hjr.trans hr)).trans
-        (pow_le_pow_left₀ (by positivity) hM_le j)
-    have hmul_le : (r.choose j : ℝ) * ((M.choose j : ℝ) / (q.choose j : ℝ)) ≤
-        (r.choose j : ℝ) * u ^ j :=
-      mul_le_mul_of_nonneg_left hpow_le (Nat.cast_nonneg _)
-    calc (r.choose j : ℝ) * ((M.choose j : ℝ) / (q.choose j : ℝ)) * v ^ j
-        ≤ ((r.choose j : ℝ) * u ^ j) * v ^ j :=
-          mul_le_mul_of_nonneg_right hmul_le (pow_nonneg hv_pos.le j)
-      _ = (r.choose j : ℝ) * (u ^ j * v ^ j) := by ring
-  have hbern : (p + u * Real.exp s) ^ r ≤ Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := by
-    have h1 : p + u * Real.exp s ≤ Real.exp (u * s + s ^ 2 / 8) := by
-      have := bernoulli_mgf_le_exp (u := u) (s := s) (by dsimp only [u]; linarith)
-        (by dsimp only [u]; linarith) hs_pos.le
-      have hp_eq : 1 - u = p := by dsimp only [u]; ring
-      rwa [hp_eq] at this
-    calc (p + u * Real.exp s) ^ r
-        ≤ (Real.exp (u * s + s ^ 2 / 8)) ^ r :=
-          pow_le_pow_left₀ (by have := Real.exp_pos s; dsimp only [u]; positivity) h1 r
+      (1 - u + u * Real.exp s) ^ r := by
+    have hdom := hypergeometric_mgf_le_binomial_sample hr hq B hs_pos.le
+    rw [Finset.card_powersetCard, Finset.card_univ] at hdom
+    have hcomm : ∑ S₁ ∈ Ω, Real.exp (s * ((S₁ ∩ B).card : ℝ)) =
+        ∑ S₁ ∈ Ω, Real.exp (s * ((B ∩ S₁).card : ℝ)) :=
+      Finset.sum_congr rfl fun S₁ _ => by rw [Finset.inter_comm]
+    rw [hcomm, div_le_iff₀' hqr_pos]
+    refine hdom.trans (mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _))
+    have hexp_ge : 1 ≤ Real.exp s := Real.one_le_exp hs_pos.le
+    have hbase_nonneg : 0 ≤ 1 - (M : ℝ) / q + (M : ℝ) / q * Real.exp s := by
+      have : 0 ≤ (M : ℝ) / q := by positivity
+      nlinarith
+    have hbase_le : 1 - (M : ℝ) / q + (M : ℝ) / q * Real.exp s ≤ 1 - u + u * Real.exp s := by
+      nlinarith
+    exact pow_le_pow_left₀ hbase_nonneg hbase_le r
+  have hbern : (1 - u + u * Real.exp s) ^ r ≤ Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := by
+    have h1 := Cslib.one_sub_add_mul_exp_le (p := u) (by dsimp only [u]; linarith)
+      (by dsimp only [u]; linarith) s
+    have hbase : 0 ≤ 1 - u + u * Real.exp s := by
+      have := Real.exp_pos s
+      dsimp only [u]
+      nlinarith
+    calc (1 - u + u * Real.exp s) ^ r
+        ≤ (Real.exp (u * s + s ^ 2 / 8)) ^ r := pow_le_pow_left₀ hbase h1 r
       _ = Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := by rw [← Real.exp_natCast_mul, mul_comm]
   have hstep : ((bad.card : ℝ) / (q.choose r : ℝ)) * Real.exp (s * ((u + t) * (r : ℝ))) <
       Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := by
@@ -273,7 +140,7 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
         = ((bad.card : ℝ) * Real.exp (s * ((u + t) * (r : ℝ)))) / (q.choose r : ℝ) := by ring
       _ < (∑ S₁ ∈ Ω, Real.exp (s * ((S₁ ∩ B).card : ℝ))) / (q.choose r : ℝ) :=
           div_lt_div_of_pos_right hmarkov hqr_pos
-      _ ≤ (p + u * Real.exp s) ^ r := hmgf
+      _ ≤ (1 - u + u * Real.exp s) ^ r := hmgf
       _ ≤ Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := hbern
   have hexp_eq : Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) /
       Real.exp (s * ((u + t) * (r : ℝ))) = Real.exp (-2 * t ^ 2 * (r : ℝ)) := by
