@@ -8,12 +8,9 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Strategic.CournotCompetition
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -89,11 +86,6 @@ theorem quadDemand_monopoly_le_three_mul (q : Fin 3 → {x : ℝ // 0 ≤ x})
   have hderiv : deriv quadDemand = fun x => -2 * x := funext fun x => (hp_hasDeriv x).deriv
   have hp_cont : ContinuousOn quadDemand (Set.Ici 0) :=
     (fun x _ => (hp_hasDeriv x).continuousAt.continuousWithinAt)
-  have hp_anti : AntitoneOn quadDemand (Set.Ici 0) := by
-    intro a ha b hb hab
-    simp only [quadDemand]
-    have ha' : 0 ≤ a := ha
-    nlinarith
   have hp_diff : DifferentiableOn ℝ quadDemand (Set.Ioi 0) :=
     fun x _ => (hp_hasDeriv x).differentiableAt.differentiableWithinAt
   have hp'_hasDeriv : ∀ x : ℝ, HasDerivAt (deriv quadDemand) (-2) x := fun x => by
@@ -104,7 +96,7 @@ theorem quadDemand_monopoly_le_three_mul (q : Fin 3 → {x : ℝ // 0 ≤ x})
   have hp''_nonpos : ∀ x ∈ Set.Ioi (0 : ℝ), deriv (deriv quadDemand) x ≤ 0 := fun x _ => by
     rw [(hp'_hasDeriv x).deriv]
     norm_num
-  have hbound := monopolyRevenue_le_card_mul_cournotTotalRevenue hp_cont hp_anti hp_diff hp'_diff
+  have hbound := monopolyRevenue_le_card_mul_cournotTotalRevenue hp_cont hp_diff hp'_diff
     hp''_nonpos hq hd
   simpa using hbound
 
