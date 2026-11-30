@@ -803,10 +803,8 @@ private theorem dhCorrupted_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
           relImpMsg := hinv.relImpMsg
           honestSlot := fun k hk hm => by
             obtain ⟨hreq, hval⟩ := hinv.honestSlot k hk hm
-            refine ⟨?_, fun e he => ?_⟩
-            · fin_cases i <;> fin_cases k <;>
-                simp_all [KeGroupState.input, KeState.input, KeState.setReq, KeGroupState.req]
-            · fin_cases i <;> exact hval e he
+            refine ⟨ke.req_input_key_of_req i k hreq, fun e he => ?_⟩
+            fin_cases i <;> exact hval e he
           keySync := fun e he j hj => by fin_cases i <;> exact hinv.keySync e he j hj }
   · erw [dhIdealMachine_handle_inr_inl, Machine.closeEval_pure] at hy
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy

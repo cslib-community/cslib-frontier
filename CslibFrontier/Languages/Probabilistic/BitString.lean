@@ -26,7 +26,8 @@ certified separately in `Computability.Probabilistic.Sampling`.
 ## Main results
 
 * `Cslib.BitString.eval_sampleList`: agreement with the finite uniform distribution.
-* `Cslib.BitString.isQueryBounded_sampleList`: sampling `n` fair bits makes `n` oracle queries.
+* `Cslib.BitString.isQueryBounded_sampleList`: sampling `n` fair bits makes at most `n` oracle
+  queries.
 * `Cslib.ProbComp.eval_bind_of_uniformList`: concatenate fixed-length seeds for sequential runs.
 
 ## References
@@ -52,7 +53,7 @@ noncomputable def sampleList : ℕ → ProbComp (List Bool)
   | zero => simp [sampleList]
   | succ n ih => simp [sampleList, uniformList_succ, ih]
 
-/-- Sampling a word of `n` independent fair bits makes `n` oracle queries. -/
+/-- Sampling a word of `n` independent fair bits makes at most `n` oracle queries. -/
 theorem isQueryBounded_sampleList (n : ℕ) : (sampleList n).IsQueryBounded n := by
   induction n with
   | zero => exact OracleComp.IsCostBounded.pure _ 0

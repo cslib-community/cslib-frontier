@@ -680,10 +680,8 @@ private theorem idealEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
         relImp := hinv.relImp
         slotMsg := fun k hm => by
           obtain ⟨hreq, hval⟩ := hinv.slotMsg k hm
-          refine ⟨?_, fun e he => ?_⟩
-          · fin_cases i <;> fin_cases k <;>
-              simp_all [KeGroupState.input, KeState.input, KeState.setReq, KeGroupState.req]
-          · fin_cases i <;> exact hval e he
+          refine ⟨ke.req_input_key_of_req i k hreq, fun e he => ?_⟩
+          fin_cases i <;> exact hval e he
         outSync := fun j => by fin_cases i <;> fin_cases j <;> exact hinv.outSync _ }
   · erw [dhIdealMachine_handle_inr_inl, Machine.closeEval_pure] at hy
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy

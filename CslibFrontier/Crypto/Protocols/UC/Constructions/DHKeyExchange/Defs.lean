@@ -200,6 +200,14 @@ def KeGroupState.input {F : DecodablePrimeOrderGroupFamily} (i : Fin 2) (x : KeG
     let (out, ke₁) := KeState.input i s.ke
     (Sum.inr <$> out, { s with ke := ke₁ })
 
+/-- Any already-set key-request flag remains set after a `KeGroupInput.key` step by either
+party. -/
+theorem KeGroupState.req_input_key_of_req {F : DecodablePrimeOrderGroupFamily}
+    (s : KeGroupState F) (i k : Fin 2) (h : s.req k = true) :
+    (KeGroupState.input i .key s).2.req k = true := by
+  fin_cases i <;> fin_cases k <;>
+    simp_all [KeGroupState.input, KeState.input, KeState.setReq, KeGroupState.req]
+
 /-- Pure step of `fkeGroup` on backdoor query `q : KeBackdoor`, delegating flag and write-once
 delivery/key rules to `KeState.backdoor` with domain `fun _ k => F.isElem (s.desc, k)`. -/
 def KeGroupState.backdoor (F : DecodablePrimeOrderGroupFamily) (q : KeBackdoor)
