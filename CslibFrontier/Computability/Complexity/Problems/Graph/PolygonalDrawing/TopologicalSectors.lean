@@ -369,7 +369,7 @@ theorem Realizes.exists_empty_sector_of_inverse_rotate {r : RotationSystem G}
       ∀ θ ∈ Ioo α β, ∀ e : G.Dart, e.vertex = d.vertex → (θ : Real.Angle) ≠ D.direction e := by
   let next := r.rotate.symm d
   have hrot : r.rotate next = d := r.rotate.apply_symm_apply d
-  have hv : next.vertex = d.vertex := (r.vertex_rotate next).symm.trans (congrArg Dart.vertex hrot)
+  have hv : next.vertex = d.vertex := r.vertex_rotate_symm d
   by_cases hn : next = d
   · let α := (D.germ d).arg
     have hβ : (α : Real.Angle) = ((α + 2 * Real.pi : ℝ) : Real.Angle) := by
@@ -465,9 +465,7 @@ theorem IsEmbedding.exists_vertex_sector_access (hD : D.IsEmbedding)
   obtain ⟨R, hr, α, β, hab, ha, hb, havoid⟩ := hD.exists_open_vertex_sector hR d hv
   obtain ⟨ρ, hρ⟩ := exists_between hr
   obtain ⟨θ, hθ⟩ := exists_between hab
-  have hnext : (r.rotate.symm d).vertex = d.vertex :=
-    (r.vertex_rotate (r.rotate.symm d)).symm.trans
-      (congrArg Dart.vertex (r.rotate.apply_symm_apply d))
+  have hnext := r.vertex_rotate_symm d
   refine ⟨circlePoint (D.vertex d.vertex) ρ θ, ?_,
     hD.vertex_sector_side_components d (r.rotate.symm d) hnext hr hab ha hb havoid hρ hθ⟩
   intro t ht

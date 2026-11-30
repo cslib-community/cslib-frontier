@@ -269,9 +269,8 @@ private def digonRotation : RotationSystem digonGraph where
   sameCycle_iff := by decide
 
 -- Equal listed endpoint pairs remain two different edge routes and four different germs.
-example : digonDrawing.IsEmbedding ∧ digonDrawing.Realizes digonRotation := by
-  refine ⟨digon_embedding, digon_embedding.germ_ne_zero,
-    digon_embedding.directions_injective, ?_⟩
+private theorem digon_realizes : digonDrawing.Realizes digonRotation := by
+  refine ⟨digon_embedding.germ_ne_zero, digon_embedding.directions_injective, ?_⟩
   intro a b c hv hw hab hbc hac
   have h : ∀ a b c : Dart digonGraph, a.vertex = b.vertex → b.vertex = c.vertex →
       a = b ∨ b = c ∨ a = c := by decide
@@ -279,6 +278,17 @@ example : digonDrawing.IsEmbedding ∧ digonDrawing.Realizes digonRotation := by
   · exact False.elim (hab h)
   · exact False.elim (hbc h)
   · exact False.elim (hac h)
+
+-- The upper and lower routes meet at a corner with distinct rays.
+example : ∃ face : Set ℂ, digonDrawing.IsSegmentSideComponent ⟨0, 1⟩ (-1) face ∧
+    digonDrawing.IsSegmentSideComponent ⟨1, 1⟩ 1 face := by
+  obtain ⟨comp, hside, hnext⟩ :=
+    digon_embedding.exists_dart_components digon_realizes (by decide)
+  let incoming : Dart digonGraph := (0, false)
+  let outgoing : Dart digonGraph := (1, true)
+  have hstep : digonRotation.faceNext incoming = outgoing := by decide
+  have hsame : comp outgoing = comp incoming := hstep ▸ hnext incoming
+  exact ⟨comp incoming, hside incoming 1, hsame ▸ hside outgoing 1⟩
 
 -- Loop germs are separated by the proved geometric contact argument.
 example : loopDrawing.direction ((0 : Fin 1), false) ≠
