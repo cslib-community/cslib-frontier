@@ -21,8 +21,11 @@ VeriPB [Bogaerts, Gocht, McCreesh and Nordström][BogaertsGochtMcCreeshNordstrom
 hinted `rup C : hints;` of the kernel format (§5.2.1 of the VeriPB/CakePB documentation,
 22 June 2026 edition).
 
-The hints it returns are checked by the kernel checker (`Cslib.Logic.PL.VeriPB.rup`). That a
-conflict it reports is one is proved in
+The kernel checker (`Cslib.Logic.PL.VeriPB.rup`) checks the hints that appear in the emitted
+kernel proof, but not all do: the elaborator trims the top-level `pol` and `rup` steps that the
+rest of the proof does not use, and a hintless `rup` so trimmed is accepted only because the
+engine reported a conflict. So a faithfulness theorem for the elaborator (`elaborate_faithful`,
+#8782) needs the soundness of the engine's hints. That a conflict it reports is one is proved in
 `CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.PropagateSound`
 (`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`): the negation and the constraints of the
 engine then reach a conflict by the kernel's propagation, along some list of hints. Its

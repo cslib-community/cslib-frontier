@@ -394,7 +394,8 @@ def fail {α : Type} (L : Lexer) (msg : String) : PM α := do
   throw s!"line {← L.lineNo}: {msg}"
 
 /-- Fail when a loop over the tokens has run out of fuel. Every loop over the tokens of the proof
-`L` gets more fuel than it has bytes and consumes a token in each round, so this never happens. -/
+`L` gets more fuel than it has bytes and reads a token in each round, so this is not expected to
+happen; that is not proved. -/
 private def noFuel {α : Type} (L : Lexer) : PM α := fail L "internal error: out of fuel"
 
 /-- The fuel of a loop over the tokens of the proof `L`: more than its number of bytes. -/
