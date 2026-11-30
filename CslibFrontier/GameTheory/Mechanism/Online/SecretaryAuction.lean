@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.Online.Basic
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Probability.PMF
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -27,8 +28,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Adaptive limited-supply online secretary auction (`Auction 3`)
 
-In the single-unit limited-supply online auction environment ([Parkes2007], §16.3.3, pp. 424–427;
-[HajiaghayiKleinbergParkes2004]), one indivisible non-expiring item is allocated to at most one of
+In the single-unit limited-supply online auction environment ([Parkes2007], §16.3.3, pp. 424–427),
+one indivisible non-expiring item is allocated to at most one of
 `N` dynamically arriving and departing agents with single-valued types `θᵢ = (aᵢ, dᵢ, vᵢ)`, under
 *no early-arrival* and *arbitrary departure* misreports (`AgentType.NoEarlyArrival`).
 
@@ -57,7 +58,8 @@ independently of departures) is still present (`τ ≤ d_{w*}`):
   matching `N` values with `N` arrival–departure windows uniformly over `Equiv.Perm (Fin N)`
   ([Parkes2007], §16.3.3, p. 425).
 * `binomialExpectedWelfare`, `binomialExpectedRevenue`: randomized `Binomial(N, 1/2)` sample-split
-  variant of `Auction 3` ([HajiaghayiKleinbergParkes2004]).
+  variant of `Auction 3` (inspired by [HajiaghayiKleinbergParkes2004]; primary PDF not inspected
+  locally, so no internal theorem or page locator is claimed).
 
 ## Main results
 
@@ -65,6 +67,8 @@ independently of departures) is still present (`τ ≤ d_{w*}`):
   secretary auction fails DSIC via delayed arrival.
 * `secretaryPolicy_isCausal`, `secretaryPolicy_atMostOne`, `secretaryPolicy_isMonotone`:
   causality, single-unit feasibility, and online monotonicity of `Auction 3`.
+* `secretaryMechanism_transition_outcome`, `secretaryMechanism_accepting_outcome`: exact
+  Transition and Accepting phase allocation and payment characterizations of `Auction 3`.
 * `secretaryMechanism_payment_eq_criticalPayment`, `secretaryMechanism_isIR`,
   `secretaryMechanism_isNPT`, `secretaryMechanism_isLoserZero`,
   `secretaryMechanism_isDSICNoEarlyArrival`: **Theorem 16.21** of [Parkes2007] (p. 426) —
@@ -73,14 +77,14 @@ independently of departures) is still present (`τ ≤ d_{w*}`):
 * `expectedWelfare_ge`, `expectedRevenue_ge`: exact finite-`N` random-ordering efficiency and VCG
   revenue lower bounds for cutoffs `k`, reusing
   `Cslib.Probability.OptimalStopping.Secretary.cutoffValue`.
-* `expectedWelfare_floor_ge`, `expectedRevenue_floor_ge`, `tendsto_efficiencyRatio_floor`,
-  `tendsto_revenueRatio_floor`: **Theorem 16.23** of [Parkes2007] (p. 427) — with `k = ⌊N/e⌋`,
-  `Auction 3` achieves expected efficiency at least `(1/e - 1/N) · v_max` (`e + o(1)`-competitive)
-  and expected revenue at least `(⌊N/e⌋ (⌊N/e⌋ - 1) / (N (N - 1))) · v_second`
-  (`e² + o(1)`-competitive as `N → ∞`).
-* `binomialExpectedWelfare_ge`, `binomialExpectedRevenue_ge`: exact `4`-competitive efficiency and
-  `8`-competitive VCG revenue bounds for every `N ≥ 2` under `Binomial(N, 1/2)` cutoffs
-  ([HajiaghayiKleinbergParkes2004]).
+* `expectedWelfare_floor_ge`, `expectedRevenue_floor_ge`, `tendsto_revenueRatio_floor`:
+  **Theorem 16.23** of [Parkes2007] (p. 427) — with `k = ⌊N/e⌋`, `Auction 3` achieves expected
+  efficiency at least `(1/e - 1/N) · v_max` (`e + o(1)`-competitive) and expected revenue at least
+  `(⌊N/e⌋ (⌊N/e⌋ - 1) / (N (N - 1))) · v_second` (`e² + o(1)`-competitive as `N → ∞`).
+* `binomialExpectedWelfare_ge`, `binomialExpectedRevenue_ge`: self-contained finite-`N` proofs of
+  `4`-competitive efficiency and `8`-competitive VCG revenue for every `N ≥ 2` under
+  `Binomial(N, 1/2)` cutoffs (inspired by [HajiaghayiKleinbergParkes2004]; locator not verified
+  against primary PDF).
 
 ## References
 
@@ -286,12 +290,6 @@ private theorem arrivedBy_eq_of_agree {θ θ' : ι → AgentType (Fin T)} {t s :
   simp only [arrivedBy, Finset.mem_filter, Finset.mem_univ, true_and]
   exact ⟨fun h => (hagree j (.inl (h.trans hst))) ▸ h,
     fun h => (hagree j (.inr (h.trans hst))).symm ▸ h⟩
-
-private theorem card_filter_add_neg {α : Type*} (S : Finset α) (p : α → Prop) [DecidablePred p] :
-    (S.filter p).card + (S.filter fun x => ¬ p x).card = S.card := by
-  classical
-  rw [← Finset.card_union_of_disjoint (Finset.disjoint_filter.mpr fun _ _ h1 h2 => h2 h1)]
-  congr 1; ext x; simp only [Finset.mem_union, Finset.mem_filter]; tauto
 
 end ArrivalHelpers
 
@@ -654,6 +652,125 @@ theorem secretaryPolicy_atMostOne (k : ℕ) (θ : ι → AgentType (Fin T))
     split_ifs at hi with h1
     split_ifs at hj with h2
     exact h1.trans h2.symm
+
+/-- Shared private setup pinning the transition period `τ` and top learning-phase bidder `wStar`
+from explicit specification hypotheses. -/
+private theorem transition_topVal_of_spec {k : ℕ}
+    {θ : ι → AgentType (Fin T)} {τ : Fin T} {wStar : ι}
+    (hτ_ge : k ≤ (Finset.univ.filter fun j => (θ j).arrival ≤ τ).card)
+    (hτ_min : ∀ t < τ, (Finset.univ.filter fun j => (θ j).arrival ≤ t).card < k)
+    (hw_arr : (θ wStar).arrival ≤ τ)
+    (hw_top : ∀ j, (θ j).arrival ≤ τ → j ≠ wStar →
+      (θ j).value < (θ wStar).value ∨ ((θ j).value = (θ wStar).value ∧ wStar < j)) :
+    ∃ (htr : (transitionSet k θ).Nonempty) (hS : (arrivedBy θ τ).Nonempty),
+      (transitionSet k θ).min' htr = τ ∧ topVal θ hS = wStar := by
+  classical
+  have htr_mem : τ ∈ transitionSet k θ := by
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+    have hcard : (arrivedBy θ τ).card =
+        (Finset.univ.filter fun j => (θ j).arrival ≤ τ).card := by
+      unfold arrivedBy; congr 1
+    exact hcard.symm ▸ hτ_ge
+  have htr : (transitionSet k θ).Nonempty := ⟨τ, htr_mem⟩
+  have hτ_eq : (transitionSet k θ).min' htr = τ := by
+    refine le_antisymm (Finset.min'_le _ _ htr_mem) ?_
+    by_contra hlt
+    push Not at hlt
+    have hge : k ≤ (arrivedBy θ ((transitionSet k θ).min' htr)).card :=
+      (Finset.mem_filter.mp (Finset.min'_mem _ htr)).2
+    have hlt' := hτ_min _ hlt
+    have hcard_eq : (arrivedBy θ ((transitionSet k θ).min' htr)).card =
+        (Finset.univ.filter fun j => (θ j).arrival ≤ (transitionSet k θ).min' htr).card := by
+      unfold arrivedBy; congr 1
+    omega
+  have hS : (arrivedBy θ τ).Nonempty :=
+    ⟨wStar, by simpa only [arrivedBy, Finset.mem_filter, Finset.mem_univ, true_and] using hw_arr⟩
+  have htop : topVal θ hS = wStar := by
+    refine topVal_eq_of_beats θ hS
+      (by simpa only [arrivedBy, Finset.mem_filter, Finset.mem_univ, true_and] using hw_arr) ?_
+    intro j hj hne
+    have hj_arr : (θ j).arrival ≤ τ := by
+      simpa only [arrivedBy, Finset.mem_filter, Finset.mem_univ, true_and] using hj
+    rcases hw_top j hj_arr hne with hlt | ⟨heq, hidx⟩
+    · exact Or.inl hlt
+    · exact Or.inr ⟨heq, hidx⟩
+  exact ⟨htr, hS, hτ_eq, htop⟩
+
+/-- Transition-phase outcome characterization for `Auction 3` ([Parkes2007], §16.3.3, p. 426):
+if `τ` is the earliest period by which at least `k ≥ 1` bids have arrived, `wStar` achieves the
+highest value among `{j | (θ j).arrival ≤ τ}` (ties broken by smallest index) and is still present
+at `τ`, and `q ≥ 0` is the maximum value among the remaining arrived bidders (or `0` if `wStar` is
+the only arrived bidder), then `Auction 3` allocates to `wStar` at `τ` for payment `q` and gives
+every other agent `none` and `0`. -/
+theorem secretaryMechanism_transition_outcome {k : ℕ} (hk : 1 ≤ k)
+    {θ : ι → AgentType (Fin T)} {τ : Fin T} {wStar : ι} {q : ℝ}
+    (hτ_ge : k ≤ (Finset.univ.filter fun j => (θ j).arrival ≤ τ).card)
+    (hτ_min : ∀ t < τ, (Finset.univ.filter fun j => (θ j).arrival ≤ t).card < k)
+    (hw_arr : (θ wStar).arrival ≤ τ)
+    (hw_top : ∀ j, (θ j).arrival ≤ τ → j ≠ wStar →
+      (θ j).value < (θ wStar).value ∨ ((θ j).value = (θ wStar).value ∧ wStar < j))
+    (hpres : τ ≤ (θ wStar).departure)
+    (hq_nonneg : 0 ≤ q)
+    (hq_ub : ∀ j, (θ j).arrival ≤ τ → j ≠ wStar → (θ j).value ≤ q)
+    (hq_lb : (∃ j, (θ j).arrival ≤ τ ∧ j ≠ wStar ∧ (θ j).value = q) ∨ q = 0) :
+    (secretaryPolicy k).alloc θ wStar = some τ ∧
+    (secretaryMechanism k).payment θ wStar = q ∧
+    (∀ i, i ≠ wStar → (secretaryPolicy k).alloc θ i = none ∧
+      (secretaryMechanism k).payment θ i = 0) := by
+  classical
+  obtain ⟨htr, hS, hτ_eq, htop⟩ := transition_topVal_of_spec hτ_ge hτ_min hw_arr hw_top
+  have hq_eq : maxOtherVal θ (arrivedBy θ τ) wStar = q := by
+    apply le_antisymm
+    · rw [maxOtherVal_le_iff hq_nonneg]
+      intro j hj hne
+      have hj_arr : (θ j).arrival ≤ τ := by
+        simpa only [arrivedBy, Finset.mem_filter, Finset.mem_univ, true_and] using hj
+      exact hq_ub j hj_arr hne
+    · rcases hq_lb with ⟨j, hj, hne, rfl⟩ | rfl
+      · exact value_le_maxOtherVal
+          (by simpa only [arrivedBy, Finset.mem_filter, Finset.mem_univ, true_and] using hj) hne
+      · exact maxOtherVal_nonneg _ _ _
+  have hout := auction3Outcome_eq_some_transition hk htr hτ_eq hS htop hpres
+  rw [hq_eq] at hout
+  refine ⟨secretaryPolicy_alloc_eq_some hout, secretaryMechanism_payment_eq hout, fun i hi => ?_⟩
+  simp [secretaryPolicy, secretaryMechanism, hout, hi]
+
+/-- Accepting-phase outcome characterization for `Auction 3` ([Parkes2007], §16.3.3, p. 426):
+if `τ` is the transition period, the top arrived bidder `wStar` has already departed before `τ`,
+and `w` is the earliest-arriving agent strictly after `τ` (ties broken by smallest index) with
+value at least `(θ wStar).value`, then `Auction 3` allocates to `w` at `(θ w).arrival` for payment
+`(θ wStar).value` and gives every other agent `none` and `0`. -/
+theorem secretaryMechanism_accepting_outcome {k : ℕ} (hk : 1 ≤ k)
+    {θ : ι → AgentType (Fin T)} {τ : Fin T} {wStar w : ι}
+    (hτ_ge : k ≤ (Finset.univ.filter fun j => (θ j).arrival ≤ τ).card)
+    (hτ_min : ∀ t < τ, (Finset.univ.filter fun j => (θ j).arrival ≤ t).card < k)
+    (hw_arr : (θ wStar).arrival ≤ τ)
+    (hw_top : ∀ j, (θ j).arrival ≤ τ → j ≠ wStar →
+      (θ j).value < (θ wStar).value ∨ ((θ j).value = (θ wStar).value ∧ wStar < j))
+    (habs : ¬ τ ≤ (θ wStar).departure)
+    (hw_after : τ < (θ w).arrival)
+    (hw_val : (θ wStar).value ≤ (θ w).value)
+    (hw_first : ∀ j, τ < (θ j).arrival → (θ wStar).value ≤ (θ j).value → j ≠ w →
+      (θ w).arrival < (θ j).arrival ∨ ((θ w).arrival = (θ j).arrival ∧ w < j)) :
+    (secretaryPolicy k).alloc θ w = some (θ w).arrival ∧
+    (secretaryMechanism k).payment θ w = (θ wStar).value ∧
+    (∀ i, i ≠ w → (secretaryPolicy k).alloc θ i = none ∧
+      (secretaryMechanism k).payment θ i = 0) := by
+  classical
+  obtain ⟨htr, hS, hτ_eq, htop⟩ := transition_topVal_of_spec hτ_ge hτ_min hw_arr hw_top
+  have hwQ : w ∈ Finset.univ.filter fun j =>
+      τ < (θ j).arrival ∧ (θ wStar).value ≤ (θ j).value :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hw_after, hw_val⟩
+  have hQ : (Finset.univ.filter fun j =>
+      τ < (θ j).arrival ∧ (θ wStar).value ≤ (θ j).value).Nonempty := ⟨w, hwQ⟩
+  have hfa : firstArr θ hQ = w := by
+    refine firstArr_eq_of_before θ hQ hwQ ?_
+    intro j hj hne
+    obtain ⟨hj_after, hj_val⟩ := (Finset.mem_filter.mp hj).2
+    exact hw_first j hj_after hj_val hne
+  have hout := auction3Outcome_eq_some_accepting hk htr hτ_eq hS htop habs hQ hfa
+  refine ⟨secretaryPolicy_alloc_eq_some hout, secretaryMechanism_payment_eq hout, fun i hi => ?_⟩
+  simp [secretaryPolicy, secretaryMechanism, hout, hi]
 
 /-- Helper: if `θ` and `θ'` agree on all bids arrived by `t`, and transition `τ ≤ t` occurs for `θ`,
 then `θ'` has the exact same transition period `τ`, learning set, and top bidder `wStar`. -/
@@ -1036,32 +1153,34 @@ windows `(a i, d i)` with `N` values `v` via permutation `σ : Equiv.Perm (Fin N
     (Fintype.card (Equiv.Perm (Fin N)) : ℝ)
 
 /-- Expected welfare of the `Binomial(N, 1/2)` sample-split variant of `Auction 3`
-([HajiaghayiKleinbergParkes2004]): draws learning cutoff `K ~ Binomial(N, 1/2)` independently of
-bids and runs `secretaryMechanism K`. -/
+(inspired by [HajiaghayiKleinbergParkes2004]; locator not verified against primary PDF): draws
+learning cutoff `K ~ Binomial(N, 1/2)` independently of bids and runs `secretaryMechanism K`. -/
 @[expose] noncomputable def binomialExpectedWelfare {N T : ℕ} (a d : Fin N → Fin T)
     (had : ∀ i, a i ≤ d i) (v : Fin N → ℝ) (hv : ∀ j, 0 ≤ v j) : ℝ :=
   ∑ k ∈ Finset.range (N + 1),
     ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * expectedWelfare k a d had v hv
 
 /-- Expected revenue of the `Binomial(N, 1/2)` sample-split variant of `Auction 3`
-([HajiaghayiKleinbergParkes2004]). -/
+(inspired by [HajiaghayiKleinbergParkes2004]; locator not verified against primary PDF). -/
 @[expose] noncomputable def binomialExpectedRevenue {N T : ℕ} (a d : Fin N → Fin T)
     (had : ∀ i, a i ≤ d i) (v : Fin N → ℝ) (hv : ∀ j, 0 ≤ v j) : ℝ :=
   ∑ k ∈ Finset.range (N + 1),
     ((Nat.choose N k : ℝ) / (2 : ℝ) ^ N) * expectedRevenue k a d had v hv
 
-/-- Cardinality of `{j : Fin N | j.val < m}` equals `m` whenever `m ≤ N`. -/
-private theorem card_fin_lt {N m : ℕ} (hm : m ≤ N) :
-    (Finset.univ.filter fun j : Fin N => j.val < m).card = m := by
-  have hbij : (Finset.univ.filter fun j : Fin N => j.val < m) =
-      (Finset.range m).attach.map
-        ⟨fun x => ⟨x.val, (Finset.mem_range.mp x.property).trans_le hm⟩,
-          fun x y h => Subtype.ext (by simpa using congrArg Fin.val h)⟩ := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map, Finset.mem_attach,
-      Subtype.exists, Finset.mem_range]
-    exact ⟨fun h => ⟨j.val, h, Fin.ext rfl⟩, fun ⟨x, hx, hxj⟩ => hxj ▸ hx⟩
-  rw [hbij, Finset.card_map, Finset.card_attach, Finset.card_range]
+/-- Learning-phase prefix `{j : Fin N | j.val < k}` and its cardinality/partition laws. -/
+private abbrev prefixFinset (N k : ℕ) : Finset (Fin N) :=
+  Finset.univ.filter fun j : Fin N => j.val < k
+
+private theorem card_prefixFinset {N k : ℕ} (hkN : k ≤ N) :
+    (prefixFinset N k).card = k :=
+  Fin.card_filter_val_lt.trans (min_eq_right hkN)
+
+private theorem card_present_add_departed {N T k : ℕ} (hkN : k ≤ N)
+    (d : Fin N → Fin T) (τ : Fin T) :
+    ((prefixFinset N k).filter fun j => τ ≤ d j).card +
+      ((prefixFinset N k).filter fun j => ¬ τ ≤ d j).card = k := by
+  classical
+  rw [Finset.card_filter_add_card_filter_not, card_prefixFinset hkN]
 
 /-- For strictly increasing arrival times `a` and `1 ≤ k ≤ N`, the transition period is `a (k - 1)`
 and the learning set `arrivedBy` is `{j | j.val < k}`. -/
@@ -1072,34 +1191,34 @@ private theorem transition_of_strictMono {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k 
     let kIdx : Fin N := ⟨k - 1, by omega⟩
     ∃ htr : (transitionSet k θ).Nonempty,
       (transitionSet k θ).min' htr = a kIdx ∧
-      arrivedBy θ (a kIdx) = Finset.univ.filter fun j : Fin N => j.val < k := by
+      arrivedBy θ (a kIdx) = prefixFinset N k := by
   classical
   intro θ kIdx
-  have hS_eq : arrivedBy θ (a kIdx) = Finset.univ.filter fun j : Fin N => j.val < k := by
+  have hS_eq : arrivedBy θ (a kIdx) = prefixFinset N k := by
     ext j
-    simp only [arrivedBy, Finset.mem_filter, Finset.mem_univ, true_and, θ, randomOrderProfile,
-      ha.le_iff_le, Fin.le_def, kIdx]
+    simp only [arrivedBy, prefixFinset, Finset.mem_filter, Finset.mem_univ, true_and, θ,
+      randomOrderProfile, ha.le_iff_le, Fin.le_def, kIdx]
     omega
-  have hS_card : (arrivedBy θ (a kIdx)).card = k := hS_eq ▸ card_fin_lt hkN
+  have hS_card : (arrivedBy θ (a kIdx)).card = k := hS_eq ▸ card_prefixFinset hkN
   have hmem : a kIdx ∈ transitionSet k θ :=
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, hS_card.ge⟩
   refine ⟨⟨a kIdx, hmem⟩, le_antisymm (Finset.min'_le _ _ hmem) ?_, hS_eq⟩
   by_contra hlt
   push Not at hlt
   set τ := (transitionSet k θ).min' ⟨a kIdx, hmem⟩
-  have hsub : arrivedBy θ τ ⊆ Finset.univ.filter fun j : Fin N => j.val < k - 1 := by
+  have hsub : arrivedBy θ τ ⊆ prefixFinset N (k - 1) := by
     intro j hj
     have hja : a j ≤ τ := (Finset.mem_filter.mp hj).2
     have hjl : j < kIdx := ha.lt_iff_lt.mp (hja.trans_lt hlt)
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hjl⟩
   have hcard_lt : (arrivedBy θ τ).card ≤ k - 1 :=
-    (Finset.card_le_card hsub).trans (card_fin_lt (by omega)).le
+    (Finset.card_le_card hsub).trans (card_prefixFinset (by omega)).le
   have hge : k ≤ (arrivedBy θ τ).card := (Finset.mem_filter.mp (Finset.min'_mem _ ⟨a kIdx, hmem⟩)).2
   omega
 
 /-- Number of permutations mapping a fixed domain element into a subset `P` of `Fin N` is
-`P.card * (N - 1)!`. -/
-private theorem card_perm_symm_mem {N : ℕ} (hN : 1 ≤ N) (x : Fin N) (P : Finset (Fin N)) :
+`P.card * (N - 1)!`, via `Equiv.Perm.card_filter_forall_eq_of_injOn`. -/
+private theorem card_perm_symm_mem {N : ℕ} (x : Fin N) (P : Finset (Fin N)) :
     (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm x ∈ P).card =
       P.card * Nat.factorial (N - 1) := by
   classical
@@ -1120,41 +1239,19 @@ private theorem card_perm_symm_mem {N : ℕ} (hN : 1 ≤ N) (x : Fin N) (P : Fin
   have hconst : ∀ p : Fin N,
       (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = x).card = Nat.factorial (N - 1) := by
     intro p
-    have hmul : N * (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = x).card =
-        Nat.factorial N := by
-      have htot : ∑ y : Fin N, (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = y).card =
-          Fintype.card (Equiv.Perm (Fin N)) := by
-        rw [← Finset.card_biUnion]
-        · congr 1; ext σ; simp
-        · intro y₁ _ y₂ _ hne
-          dsimp only [Function.onFun]
-          rw [Finset.disjoint_left]
-          intro σ h1 h2
-          exact hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
-      have heq_y : ∀ y : Fin N,
-          (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = y).card =
-            (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = x).card := fun y => by
-        refine Finset.card_bij (fun σ _ => Equiv.swap y x * σ) ?_ ?_ ?_
-        · intro σ hσ
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.Perm.mul_apply] at hσ ⊢
-          rw [hσ, Equiv.swap_apply_left]
-        · intro σ₁ _ σ₂ _ h; exact mul_left_cancel h
-        · intro τ hτ
-          refine ⟨Equiv.swap y x * τ, ?_, by simp⟩
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.Perm.mul_apply] at hτ ⊢
-          rw [hτ, Equiv.swap_apply_right]
-      simp_rw [heq_y] at htot
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-        Fintype.card_perm, Fintype.card_fin] at htot
-      exact htot
-    obtain ⟨m, rfl⟩ : ∃ m, N = m + 1 := ⟨N - 1, by omega⟩
-    rw [Nat.factorial_succ] at hmul
-    simpa only [Nat.add_sub_cancel] using Nat.eq_of_mul_eq_mul_left (Nat.succ_pos m) hmul
+    have hset : (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ p = x) =
+        Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
+          ∀ u ∈ ({p} : Finset (Fin N)), σ u = x := by
+      ext σ; simp
+    rw [hset]
+    simpa [Fintype.card_fin] using
+      Equiv.Perm.card_filter_forall_eq_of_injOn ({p} : Finset (Fin N)) (fun _ => x)
+        (by simp [Set.InjOn])
   simp_rw [hconst, Finset.sum_const, smul_eq_mul]
 
 /-- Number of permutations mapping distinct `x₁ ≠ x₂` into disjoint sets `A` and `B` is
-`A.card * B.card * (N - 2)!` (for `N ≥ 2`). -/
-private theorem card_perm_symm_pair {N : ℕ} (hN : 2 ≤ N) {x₁ x₂ : Fin N} (hx : x₁ ≠ x₂)
+`A.card * B.card * (N - 2)!`, via `Equiv.Perm.card_filter_forall_eq_of_injOn`. -/
+private theorem card_perm_symm_pair {N : ℕ} {x₁ x₂ : Fin N} (hx : x₁ ≠ x₂)
     (A B : Finset (Fin N)) (hdisj : Disjoint A B) :
     (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm x₁ ∈ A ∧ σ.symm x₂ ∈ B).card =
       A.card * B.card * Nat.factorial (N - 2) := by
@@ -1163,61 +1260,24 @@ private theorem card_perm_symm_pair {N : ℕ} (hN : 2 ≤ N) {x₁ x₂ : Fin N}
       (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁ ∧ σ b = x₂).card =
         Nat.factorial (N - 2) := by
     intro a b hab
-    have hmul : (N - 1) *
-        (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁ ∧ σ b = x₂).card =
-        Nat.factorial (N - 1) := by
-      have htot :
-          ∑ y ∈ Finset.univ.erase x₁,
-            (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁ ∧ σ b = y).card =
-            (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁).card := by
-        rw [← Finset.card_biUnion]
-        · congr 1; ext σ
-          simp only [Finset.mem_biUnion, Finset.mem_erase, Finset.mem_univ, and_true,
-            Finset.mem_filter, true_and]
-          exact ⟨fun ⟨_, _, h1, _⟩ => h1,
-            fun h1 => ⟨σ b, fun heq => hab (σ.injective (h1.trans heq.symm)), h1, rfl⟩⟩
-        · intro y₁ _ y₂ _ hne
-          dsimp only [Function.onFun]
-          rw [Finset.disjoint_left]
-          intro σ h1 h2
-          exact hne ((Finset.mem_filter.mp h1).2.2.symm.trans (Finset.mem_filter.mp h2).2.2)
-      have heq_y : ∀ y ∈ Finset.univ.erase x₁,
-          (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁ ∧ σ b = y).card =
-            (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁ ∧ σ b = x₂).card := by
-        intro y hy
-        have hyx₁ : y ≠ x₁ := (Finset.mem_erase.mp hy).1
-        refine Finset.card_bij (fun σ _ => Equiv.swap y x₂ * σ) ?_ ?_ ?_
-        · intro σ hσ
-          obtain ⟨h1, h2⟩ := (Finset.mem_filter.mp hσ).2
-          refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩
-          · simp [h1, Equiv.swap_apply_of_ne_of_ne hyx₁.symm hx]
-          · simp [h2]
-        · intro σ₁ _ σ₂ _ h; exact mul_left_cancel h
-        · intro τ hτ
-          obtain ⟨h1, h2⟩ := (Finset.mem_filter.mp hτ).2
-          refine ⟨Equiv.swap y x₂ * τ,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩, by simp⟩
-          · simp [h1, Equiv.swap_apply_of_ne_of_ne hyx₁.symm hx]
-          · simp [h2]
-      rw [Finset.sum_congr rfl heq_y, Finset.sum_const,
-        Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin,
-        smul_eq_mul] at htot
-      have h1 := card_perm_symm_mem (by omega : 1 ≤ N) x₁ {a}
-      simp only [Finset.card_singleton, one_mul] at h1
-      have h1eq : (Finset.univ.filter fun σ : Equiv.Perm (Fin N) =>
-            σ.symm x₁ ∈ ({a} : Finset _)) =
-          (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁) := by
-        ext σ
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-        exact ⟨fun h => by rw [← h, σ.apply_symm_apply], fun h => σ.symm_apply_eq.mpr h.symm⟩
-      rw [h1eq] at h1
-      exact htot.trans h1
-    obtain ⟨m, rfl⟩ : ∃ m, N = m + 2 := ⟨N - 2, by omega⟩
-    have hfac : Nat.factorial (m + 2 - 1) = (m + 2 - 1) * Nat.factorial m := by
-      simpa using Nat.factorial_succ m
-    rw [hfac] at hmul
-    simpa only [show m + 2 - 2 = m by omega] using
-      Nat.eq_of_mul_eq_mul_left (by omega : 0 < m + 2 - 1) hmul
+    let U : Finset (Fin N) := {a, b}
+    let f : Fin N → Fin N := fun u => if u = a then x₁ else x₂
+    have hf : Set.InjOn f U := by
+      intro u hu v hv huv
+      simp only [U, Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
+        Set.mem_singleton_iff] at hu hv
+      rcases hu with rfl | rfl <;> rcases hv with rfl | rfl
+      · rfl
+      · simp only [f, ↓reduceIte, hab.symm] at huv; exact absurd huv hx
+      · simp only [f, ↓reduceIte, hab.symm] at huv; exact absurd huv.symm hx
+      · rfl
+    have hset : (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ a = x₁ ∧ σ b = x₂) =
+        Finset.univ.filter fun σ : Equiv.Perm (Fin N) => ∀ u ∈ U, σ u = f u := by
+      ext σ; simp [U, f, hab.symm]
+    rw [hset]
+    have hres := Equiv.Perm.card_filter_forall_eq_of_injOn U f hf
+    rw [Fintype.card_fin, Finset.card_pair hab] at hres
+    convert hres
   have hpart :
       (Finset.univ.filter fun σ : Equiv.Perm (Fin N) => σ.symm x₁ ∈ A ∧ σ.symm x₂ ∈ B).card =
         ∑ p ∈ A ×ˢ B,
@@ -1411,12 +1471,11 @@ theorem expectedWelfare_ge {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k < N)
   have hvmax_nonneg : 0 ≤ vmax := hv _
   set kIdx : Fin N := ⟨k - 1, by omega⟩
   set τ : Fin T := a kIdx
-  set S : Finset (Fin N) := Finset.univ.filter fun j : Fin N => j.val < k
-  have hS_card : S.card = k := card_fin_lt hkN.le
-  have hS_ne : S.Nonempty := Finset.card_pos.mp (by omega)
+  set S : Finset (Fin N) := prefixFinset N k
+  have hS_ne : S.Nonempty := Finset.card_pos.mp (by rw [card_prefixFinset hkN.le]; omega)
   set P : Finset (Fin N) := S.filter fun j => τ ≤ d j
   set Q : Finset (Fin N) := S.filter fun j => ¬ τ ≤ d j
-  have hPQ_card : P.card + Q.card = k := hS_card ▸ card_filter_add_neg S (fun j => τ ≤ d j)
+  have hPQ_card : P.card + Q.card = k := card_present_add_departed hkN.le d τ
   -- Prefix argmax of `σ` on `S`.
   let prefMax (σ : Equiv.Perm (Fin N)) : Fin N :=
     Classical.choose (Finset.exists_max_image S (fun x => σ x) hS_ne)
@@ -1522,7 +1581,7 @@ theorem expectedWelfare_ge {N T k : ℕ} (hk1 : 1 ≤ k) (hkN : k < N)
       _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
           fun σ _ _ => welfare_nonneg _ _
   have hcardA : EvA.card = P.card * Nat.factorial (N - 1) :=
-    card_perm_symm_mem hN1 ⟨N - 1, by omega⟩ P
+    card_perm_symm_mem ⟨N - 1, by omega⟩ P
   set EvW : Finset (Equiv.Perm (Fin N)) := Finset.univ.filter fun σ => Wins (cutoffRule (k + 1)) σ
   have hcardB : k * EvB.card = Q.card * EvW.card := by
     have hlhs : ∑ r : Fin k,
@@ -1704,8 +1763,8 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
   have hv2_nonneg : 0 ≤ v2 := hv i2
   set kIdx : Fin N := ⟨k - 1, by omega⟩
   set τ : Fin T := a kIdx
-  set S : Finset (Fin N) := Finset.univ.filter fun j : Fin N => j.val < k
-  have hS_card : S.card = k := card_fin_lt hkN
+  set S : Finset (Fin N) := prefixFinset N k
+  have hS_card : S.card = k := card_prefixFinset hkN
   have hS_ne : S.Nonempty := Finset.card_pos.mp (by omega)
   set P : Finset (Fin N) := S.filter fun j => τ ≤ d j
   set Q : Finset (Fin N) := S.filter fun j => ¬ τ ≤ d j
@@ -1713,7 +1772,7 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
   have hP_pos : 1 ≤ P.card := Finset.one_le_card.mpr
     ⟨kIdx, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp [kIdx]; omega⟩,
       had kIdx⟩⟩
-  have hPQ_card : P.card + Q.card = k := hS_card ▸ card_filter_add_neg S (fun j => τ ≤ d j)
+  have hPQ_card : P.card + Q.card = k := card_present_add_departed hkN d τ
   have hSc_card : Sc.card = N - k := by
     have hdisj : Disjoint S Sc := Finset.disjoint_filter.mpr fun _ _ h1 h2 => by omega
     have hunion : S ∪ Sc = Finset.univ := by
@@ -1825,7 +1884,7 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
           (k - 1) * Nat.factorial (N - 2) := fun p hp => by
       have hdisj : Disjoint ({p} : Finset (Fin N)) (S.erase p) :=
         Finset.disjoint_singleton_left.mpr (Finset.notMem_erase p S)
-      rw [card_perm_symm_pair hN2 hi12 {p} (S.erase p) hdisj, Finset.card_singleton, one_mul,
+      rw [card_perm_symm_pair hi12 {p} (S.erase p) hdisj, Finset.card_singleton, one_mul,
         Finset.card_erase_of_mem (Finset.mem_filter.mp hp).1, hS_card]
     rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul, mul_assoc]
   have hcardB : EvB.card = (N - k) * Q.card * Nat.factorial (N - 2) := by
@@ -1835,7 +1894,7 @@ private theorem expectedRevenue_ge_piecewise {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 
       have hge := (Finset.mem_filter.mp h1).2
       have hlt := (Finset.mem_filter.mp (Finset.mem_filter.mp h2).1).2
       omega
-    rw [card_perm_symm_pair hN2 hi12 Sc Q hdisjScQ, hSc_card]
+    rw [card_perm_symm_pair hi12 Sc Q hdisjScQ, hSc_card]
   have hsum_ge : ((EvA.card + EvB.card : ℕ) : ℝ) * v2 ≤
       ∑ σ : Equiv.Perm (Fin N),
         revenue (secretaryMechanism k) (randomOrderProfile a d had v hv σ) := by
@@ -1998,13 +2057,6 @@ theorem expectedRevenue_floor_ge {N T : ℕ} (hN3 : 3 ≤ N)
     omega
   exact expectedRevenue_ge (by omega) hk1 h2k ha had hv_mono hv
 
-/-- Asymptotic efficiency guarantee of `Auction 3` ([Parkes2007], Theorem 16.23, p. 427):
-the finite-`N` efficiency guarantee `1 / e - 1 / N` tends to `1 / e` as `N → ∞`. -/
-theorem tendsto_efficiencyRatio_floor :
-    Filter.Tendsto (fun N : ℕ => Real.exp (-1) - 1 / (N : ℝ)) Filter.atTop
-      (nhds (Real.exp (-1))) := by
-  simpa using (tendsto_const_nhds (x := Real.exp (-1))).sub tendsto_one_div_atTop_nhds_zero_nat
-
 /-- Asymptotic VCG revenue guarantee of `Auction 3` ([Parkes2007], Theorem 16.23, p. 427):
 the finite-`N` VCG revenue guarantee `⌊N / e⌋ * (⌊N / e⌋ - 1) / (N * (N - 1))` tends to
 `1 / e² = exp (-2)` as `N → ∞`. -/
@@ -2020,7 +2072,10 @@ theorem tendsto_revenueRatio_floor :
     refine tendsto_of_tendsto_of_tendsto_of_le_of_le'
       (g := fun N : ℕ => Real.exp (-1) - 1 / (N : ℝ))
       (h := fun _ : ℕ => Real.exp (-1))
-      tendsto_efficiencyRatio_floor tendsto_const_nhds ?_ ?_
+      (by
+        simpa using
+          (tendsto_const_nhds (x := Real.exp (-1))).sub tendsto_one_div_atTop_nhds_zero_nat)
+      tendsto_const_nhds ?_ ?_
     · filter_upwards [Filter.eventually_ge_atTop 1] with N hN
       exact exp_neg_one_sub_le_cutoff_div hN
     · filter_upwards [Filter.eventually_ge_atTop 1] with N hN
@@ -2190,7 +2245,8 @@ private theorem sum_binomial_quad_eq_quarter {N : ℕ} (hN2 : 2 ≤ N) :
   field_simp
 
 /-- **Binomial(`N, 1/2`) `Auction 3` is `4`-competitive for efficiency** for every `N ≥ 2`
-([HajiaghayiKleinbergParkes2004]): drawing cutoff `K ~ Binomial(N, 1/2)` independently of bids
+(self-contained finite-`N` derivation inspired by [HajiaghayiKleinbergParkes2004]; locator not
+verified against primary PDF): drawing cutoff `K ~ Binomial(N, 1/2)` independently of bids
 preserves strong truthfulness for every realization (`secretaryMechanism_isDSICNoEarlyArrival`) and
 guarantees expected welfare at least `(1 / 4) * v_max`. -/
 theorem binomialExpectedWelfare_ge {N T : ℕ} (hN2 : 2 ≤ N)
@@ -2227,7 +2283,8 @@ theorem binomialExpectedWelfare_ge {N T : ℕ} (hN2 : 2 ≤ N)
   exact hlhs.symm.trans_le hsum
 
 /-- **Binomial(`N, 1/2`) `Auction 3` is `8`-competitive for VCG revenue** for every `N ≥ 2`
-([HajiaghayiKleinbergParkes2004]): guarantees expected revenue at least `(1 / 8) * v (N - 2)`. -/
+(self-contained finite-`N` derivation inspired by [HajiaghayiKleinbergParkes2004]; locator not
+verified against primary PDF): guarantees expected revenue at least `(1 / 8) * v (N - 2)`. -/
 theorem binomialExpectedRevenue_ge {N T : ℕ} (hN2 : 2 ≤ N)
     {a d : Fin N → Fin T} (ha : StrictMono a) (had : ∀ i, a i ≤ d i)
     {v : Fin N → ℝ} (hv_mono : StrictMono v) (hv : ∀ j, 0 ≤ v j) :
