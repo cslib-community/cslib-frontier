@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Protocol
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # The `(2, 1; 1)` Deal Source Client
@@ -83,10 +85,7 @@ private theorem uniformPermFin4_map_eval2_eq_uniform :
     let σ := Equiv.swap (0 : Fin 4) b
     have hinv : μ.map σ = μ := by
       dsimp only [μ]
-      rw [PMF.map_comp]
-      have hcomp : ((σ : Fin 4 → Fin 4) ∘ fun ρ : Equiv.Perm (Fin 4) => ρ 2) =
-          (fun ρ : Equiv.Perm (Fin 4) => ρ 2) ∘ Equiv.mulLeft σ := rfl
-      rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+      relabel_uniform (Equiv.mulLeft σ)
     calc μ b = (μ.map σ) b := (congrArg (fun q : PMF (Fin 4) => q b) hinv).symm
       _ = μ (σ.symm b) := map_equiv_apply μ σ b
       _ = μ 0 := by simp only [σ, Equiv.symm_swap, Equiv.swap_apply_right]
@@ -127,32 +126,12 @@ theorem mem_support_deal211 {a : Fin 4 × Fin 4} {b : Fin 4} :
     · rw [← hb, ← ha2]
       exact ρ.injective.ne (by decide)
   · rintro ⟨h01, hb0, hb1⟩
-    have hrem : ∃ c : Fin 4, c ≠ a.1 ∧ c ≠ a.2 ∧ c ≠ b := by
-      have hcard : (({a.1, a.2, b} : Finset (Fin 4)).card) ≤ 3 := by
-        calc ({a.1, a.2, b} : Finset (Fin 4)).card
-            ≤ ({a.2, b} : Finset (Fin 4)).card + 1 := Finset.card_insert_le _ _
-          _ ≤ ({b} : Finset (Fin 4)).card + 1 + 1 :=
-              Nat.add_le_add_right (Finset.card_insert_le _ _) 1
-          _ = 3 := by simp only [Finset.card_singleton]
-      have hne : (Finset.univ \ ({a.1, a.2, b} : Finset (Fin 4))).Nonempty := by
-        rw [← Finset.card_pos, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
-          Fintype.card_fin]
-        omega
-      obtain ⟨c, hc⟩ := hne
-      rw [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_insert, Finset.mem_singleton] at hc
-      exact ⟨c, fun h => hc.2 (Or.inl h), fun h => hc.2 (Or.inr (Or.inl h)),
-        fun h => hc.2 (Or.inr (Or.inr h))⟩
-    obtain ⟨c, hc0, hc1, hcb⟩ := hrem
+    obtain ⟨c, hc0, hc1, hcb⟩ :=
+      (by decide : ∀ x y z : Fin 4, ∃ c : Fin 4, c ≠ x ∧ c ≠ y ∧ c ≠ z) a.1 a.2 b
     let f : Fin 4 → Fin 4 := ![a.1, a.2, b, c]
     have hinj : Function.Injective f := by
       intro i j hij
-      fin_cases i <;> fin_cases j <;> dsimp only [f] at hij <;>
-        first | rfl | exact False.elim (h01 hij) | exact False.elim (hb0 hij.symm) |
-          exact False.elim (hb1 hij.symm) | exact False.elim (hc0 hij.symm) |
-          exact False.elim (hc1 hij.symm) | exact False.elim (hcb hij.symm) |
-          exact False.elim (h01 hij.symm) | exact False.elim (hb0 hij) |
-          exact False.elim (hb1 hij) | exact False.elim (hc0 hij) |
-          exact False.elim (hc1 hij) | exact False.elim (hcb hij)
+      fin_cases i <;> fin_cases j <;> simp_all [f]
     let ρ : Equiv.Perm (Fin 4) :=
       Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, rfl⟩)
     have hρsupp : ρ ∈ (PMF.uniformOfFintype (Equiv.Perm (Fin 4))).support := by
@@ -194,11 +173,7 @@ private theorem deal211_const_on_unseen (a : Fin 4 × Fin 4)
     Equiv.prodCongr (Equiv.prodCongr σ σ) σ
   have hinv : deal211.map g = deal211 := by
     dsimp only [deal211]
-    rw [PMF.map_comp]
-    have hcomp : ((g : (Fin 4 × Fin 4) × Fin 4 → (Fin 4 × Fin 4) × Fin 4) ∘
-        fun ρ : Equiv.Perm (Fin 4) => ((ρ 0, ρ 1), ρ 2)) =
-        (fun ρ : Equiv.Perm (Fin 4) => ((ρ 0, ρ 1), ρ 2)) ∘ Equiv.mulLeft σ := rfl
-    rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform (Equiv.mulLeft σ)
   have hsymm : g.symm (a, b₁) = (a, b₀) := by
     have hσ1 : σ.symm a.1 = a.1 := by
       rw [Equiv.symm_swap]
@@ -213,22 +188,26 @@ private theorem deal211_const_on_unseen (a : Fin 4 × Fin 4)
     _ = deal211 (g.symm (a, b₁)) := map_equiv_apply deal211 g (a, b₁)
     _ = deal211 (a, b₀) := by rw [hsymm]
 
+private theorem entropy_uniform_fin4 : entropy (PMF.uniformOfFintype (Fin 4)) = 2 := by
+  rw [entropy_uniform, Fintype.card_fin]
+  have h4 : ((4 : ℕ) : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
+  rw [h4, Real.logb_two_pow]
+  norm_num
+
+private theorem deal211_eq_zero {a : Fin 4 × Fin 4} {b : Fin 4}
+    (hb : b ∉ unseenOrdered a) : deal211 (a, b) = 0 := by
+  by_contra hne0
+  obtain ⟨_, hb1, hb2⟩ := mem_support_deal211.mp hne0
+  exact hb (Finset.mem_erase.mpr ⟨hb2, Finset.mem_erase.mpr ⟨hb1, Finset.mem_univ _⟩⟩)
+
 /-- The mutual information of the ordered `(2, 1; 1)` deal source `deal211` is exactly `1` bit. -/
 theorem mutualInfo_deal211 : mutualInfo deal211 = 1 := by
-  have hsnd : entropy (deal211.map Prod.snd) = 2 := by
-    rw [deal211_map_snd, entropy_uniform, Fintype.card_fin]
-    have h4 : ((4 : ℕ) : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
-    rw [h4, Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-    norm_num
   have hres := mutualInfo_eq_entropy_map_snd_sub_logb_of_const_fiber deal211 unseenOrdered 2
     (by norm_num) (fun a ha => unseenOrdered_card (deal211_fst_ne ha))
-    (fun a _ b hb => by
-      by_contra hne0
-      have hsupp : (a, b) ∈ deal211.support := hne0
-      obtain ⟨_, hb1, hb2⟩ := mem_support_deal211.mp hsupp
-      exact hb (Finset.mem_erase.mpr ⟨hb2, Finset.mem_erase.mpr ⟨hb1, Finset.mem_univ _⟩⟩))
+    (fun a _ b hb => deal211_eq_zero hb)
     (fun a _ b₀ hb₀ b₁ hb₁ => deal211_const_on_unseen a hb₀ hb₁)
-  rw [hres, hsnd, Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
+  rw [hres, deal211_map_snd, entropy_uniform_fin4, Nat.cast_ofNat,
+    Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
   norm_num
 
 /-- Any protocol realizing `k` independent random OTs with perfect semi-honest privacy over
@@ -238,8 +217,10 @@ theorem rot_le_one_of_deal211 {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → 
     (proto : MPC.Protocol 2 noOracleSpec sc (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4)) Coins
       (fun _ => Fin k → Bool × Bool))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulator sc (Fin 4 × Fin 4) (Fin 4) Coins (fun _ => Fin k → Bool × Bool) I)
-    (hPriv : PerfectSemiHonestPrivateProperOverSource proto deal211 (idealROT k) S) :
+      SetupSimulator sc (fun _ => Unit) (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4)) Coins
+        (fun _ => Fin k → Bool × Bool) I)
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (fun _ => dealSource deal211) (rotFunctionality k) S) :
     k ≤ 1 := by
   have hk := rot_le_mutualInfo proto deal211 S hPriv
   rw [mutualInfo_deal211] at hk
@@ -253,11 +234,11 @@ theorem chosenOT_le_one_of_deal211 {sc : Schedule 2 noOracleSpec} {Coins : Fin 2
       (fun i => (batchOTSpec k Bool).Query () i × Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4) i)
       Coins ((batchOTSpec k Bool).Answer ()))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulatorWithInput sc (Fin 4 × Fin 4) (Fin 4) ((batchOTSpec k Bool).Query ()) Coins
-        ((batchOTSpec k Bool).Answer ()) I)
-    (hPriv :
-      PerfectSemiHonestPrivateProperWithInputOverSource proto deal211 (batchOTFunctionality k Bool)
-        S) :
+      SetupSimulator sc ((batchOTSpec k Bool).Query ())
+        (fun i => (batchOTSpec k Bool).Query () i × Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4) i)
+        Coins ((batchOTSpec k Bool).Answer ()) I)
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (dealSourceWithInput deal211) (batchOTFunctionality k Bool) S) :
     k ≤ 1 := by
   have hk := chosenOT_le_mutualInfo proto deal211 S hPriv
   rw [mutualInfo_deal211] at hk
@@ -271,20 +252,10 @@ theorem commProtocol_rot_le_one_of_deal211 {k : ℕ} {τ : Type}
     (outB : Fin 4 × Fin P.leafCount → Fin k → Bool × Bool)
     (hCorrect : ∀ a b j, (a, b) ∈ deal211.support →
       (outB (b, P.leaf a b) j).2 = otSelect (outA (a, P.leaf a b) j) (outB (b, P.leaf a b) j).1)
-    (hAlicePriv :
-      PMF.map (fun q => ((outA (q.1, Prod.snd q.2), Prod.snd q.2),
-          rotChoices (outB (Prod.fst q.2, Prod.snd q.2))))
-          (P.transcriptLaw deal211) =
-        (PMF.map (fun q => (outA (q.1, Prod.snd q.2), Prod.snd q.2))
-          (P.transcriptLaw deal211)).bind fun st =>
-          PMF.map (fun x => (st, x)) (PMF.uniformOfFintype (Fin k → Bool)))
-    (hBobPriv :
-      PMF.map (fun q => ((Prod.snd q.2, outB (Prod.fst q.2, Prod.snd q.2)),
-          rotUnselected (outA (q.1, Prod.snd q.2)) (outB (Prod.fst q.2, Prod.snd q.2))))
-          (P.transcriptLaw deal211) =
-        (PMF.map (fun q => (Prod.snd q.2, outB (Prod.fst q.2, Prod.snd q.2)))
-          (P.transcriptLaw deal211)).bind
-          fun tr => PMF.map (fun x => (tr, x)) (PMF.uniformOfFintype (Fin k → Bool))) :
+    (hAlicePriv : IndepUniform (P.transcriptLaw deal211) (fun (x, _, t) => (outA (x, t), t))
+      (fun (_, y, t) => rotChoices (outB (y, t))))
+    (hBobPriv : IndepUniform (P.transcriptLaw deal211) (fun (_, y, t) => (t, outB (y, t)))
+      (fun (x, y, t) => rotUnselected (outA (x, t)) (outB (y, t)))) :
     k ≤ 1 := by
   have hk := commProtocol_rot_le_mutualInfo P deal211 outA outB hCorrect hAlicePriv hBobPriv
   rw [mutualInfo_deal211] at hk
@@ -303,24 +274,13 @@ theorem privateCoin_rot_le_one_of_deal211 {a b k : ℕ} {τ : Type}
         (outB (v, Communication.Protocol.leaf P u v) j).2 =
           otSelect (outA (u, Communication.Protocol.leaf P u v) j)
             (outB (v, Communication.Protocol.leaf P u v) j).1)
-    (hAlicePriv :
-      (PMF.map (fun q => ((outA (q.1, Prod.snd q.2), Prod.snd q.2),
-          rotChoices (outB (Prod.fst q.2, Prod.snd q.2))))
-          (Communication.Protocol.transcriptLaw P
-            (Communication.PrivateCoin.inputLaw a b deal211))) =
-        (PMF.map (fun q => (outA (q.1, Prod.snd q.2), Prod.snd q.2))
-          (Communication.Protocol.transcriptLaw P
-            (Communication.PrivateCoin.inputLaw a b deal211))).bind fun st =>
-          PMF.map (fun x => (st, x)) (PMF.uniformOfFintype (Fin k → Bool)))
-    (hBobPriv :
-      (PMF.map (fun q => ((Prod.snd q.2, outB (Prod.fst q.2, Prod.snd q.2)),
-          rotUnselected (outA (q.1, Prod.snd q.2)) (outB (Prod.fst q.2, Prod.snd q.2))))
-          (Communication.Protocol.transcriptLaw P
-            (Communication.PrivateCoin.inputLaw a b deal211))) =
-        (PMF.map (fun q => (Prod.snd q.2, outB (Prod.fst q.2, Prod.snd q.2)))
-          (Communication.Protocol.transcriptLaw P
-            (Communication.PrivateCoin.inputLaw a b deal211))).bind fun tr =>
-          PMF.map (fun x => (tr, x)) (PMF.uniformOfFintype (Fin k → Bool))) :
+    (hAlicePriv : IndepUniform
+      (Communication.Protocol.transcriptLaw P (Communication.PrivateCoin.inputLaw a b deal211))
+      (fun (x, _, t) => (outA (x, t), t)) (fun (_, y, t) => rotChoices (outB (y, t))))
+    (hBobPriv : IndepUniform
+      (Communication.Protocol.transcriptLaw P (Communication.PrivateCoin.inputLaw a b deal211))
+      (fun (_, y, t) => (t, outB (y, t)))
+      (fun (x, y, t) => rotUnselected (outA (x, t)) (outB (y, t)))) :
     k ≤ 1 := by
   have hk := privateCoin_rot_le_mutualInfo P deal211 outA outB hCorrect hAlicePriv hBobPriv
   rw [mutualInfo_deal211] at hk
@@ -334,35 +294,25 @@ subset `{ρ 0, ρ 1}` and Bob receives `ρ 2`. -/
 
 /-- Support characterization for `deal211Unordered`: `(s, b)` occurs iff `b ∉ s.1`. -/
 theorem mem_support_deal211Unordered {s : {s : Finset (Fin 4) // s.card = 2}} {b : Fin 4} :
-    (s, b) ∈ deal211Unordered.support ↔ b ∉ s.1 := by
+    (s, b) ∈ deal211Unordered.support ↔ b ∉ s.val := by
   rw [deal211Unordered, PMF.mem_support_map_iff]
   constructor
   · rintro ⟨ρ, _, hρ⟩
-    have hs : ({ρ 0, ρ 1} : Finset (Fin 4)) = s.1 := congrArg (fun p => p.1.1) hρ
+    have hs : ({ρ 0, ρ 1} : Finset (Fin 4)) = s.val := congrArg (fun p => p.1.val) hρ
     have hb : ρ 2 = b := congrArg Prod.snd hρ
     rw [← hs, ← hb, Finset.mem_insert, Finset.mem_singleton]
     rintro (h | h)
     · exact (ρ.injective.ne (by decide : (2 : Fin 4) ≠ 0)) h
     · exact (ρ.injective.ne (by decide : (2 : Fin 4) ≠ 1)) h
   · intro hb
-    obtain ⟨a₀, a₁, ha_ne, hs_eq⟩ := Finset.card_eq_two.mp s.2
-    have hba0 : b ≠ a₀ := by
-      intro h
-      rw [hs_eq, h] at hb
-      exact hb (Finset.mem_insert_self _ _)
-    have hba1 : b ≠ a₁ := by
-      intro h
-      rw [hs_eq, h] at hb
-      exact hb (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-    have hsupp : ((a₀, a₁), b) ∈ deal211.support := mem_support_deal211.mpr ⟨ha_ne, hba0, hba1⟩
+    obtain ⟨a₀, a₁, ha_ne, hs_eq⟩ := Finset.card_eq_two.mp s.property
+    simp only [hs_eq, Finset.mem_insert, Finset.mem_singleton, not_or] at hb
+    have hsupp : ((a₀, a₁), b) ∈ deal211.support := mem_support_deal211.mpr ⟨ha_ne, hb⟩
     rw [deal211, PMF.mem_support_map_iff] at hsupp
     obtain ⟨ρ, hρsupp, hρ⟩ := hsupp
-    have ha0 : ρ 0 = a₀ := congrArg (fun p => p.1.1) hρ
-    have ha1 : ρ 1 = a₁ := congrArg (fun p => p.1.2) hρ
-    have hb_eq : ρ 2 = b := congrArg Prod.snd hρ
-    refine ⟨ρ, hρsupp, Prod.ext (Subtype.ext ?_) hb_eq⟩
-    dsimp only
-    rw [ha0, ha1, hs_eq]
+    simp only [Prod.mk.injEq] at hρ
+    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hρ
+    exact ⟨ρ, hρsupp, Prod.ext (Subtype.ext hs_eq.symm) rfl⟩
 
 /-- Bob's marginal in `deal211Unordered` is uniform over `Fin 4`. -/
 theorem deal211Unordered_map_snd :
@@ -373,12 +323,12 @@ theorem deal211Unordered_map_snd :
 
 private noncomputable def unseenUnordered (s : {s : Finset (Fin 4) // s.card = 2}) :
     Finset (Fin 4) :=
-  Finset.univ \ s.1
+  Finset.univ \ s.val
 
 private theorem unseenUnordered_card (s : {s : Finset (Fin 4) // s.card = 2}) :
     (unseenUnordered s).card = 2 := by
   dsimp only [unseenUnordered]
-  rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, Fintype.card_fin, s.2]
+  rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, Fintype.card_fin, s.property]
 
 private theorem deal211Unordered_const_on_unseen (s : {s : Finset (Fin 4) // s.card = 2})
     {b₀ b₁ : Fin 4} (hb₀ : b₀ ∈ unseenUnordered s) (hb₁ : b₁ ∈ unseenUnordered s) :
@@ -386,23 +336,11 @@ private theorem deal211Unordered_const_on_unseen (s : {s : Finset (Fin 4) // s.c
   dsimp only [unseenUnordered] at hb₀ hb₁
   rw [Finset.mem_sdiff] at hb₀ hb₁
   let σ := Equiv.swap b₀ b₁
-  have hσσ : ∀ z : Fin 4, σ (σ z) = z := fun z => by
-    have h : σ.symm = σ := Equiv.symm_swap b₀ b₁
-    conv_lhs => arg 1; rw [← h]
-    exact σ.symm_apply_apply z
+  have hσσ : ∀ z : Fin 4, σ (σ z) = z := Equiv.swap_apply_self b₀ b₁
   let mapSet : {t : Finset (Fin 4) // t.card = 2} → {t : Finset (Fin 4) // t.card = 2} :=
-    fun t => ⟨t.1.map σ.toEmbedding, by rw [Finset.card_map, t.2]⟩
-  have hinv_set : Function.LeftInverse mapSet mapSet := by
-    intro t
-    apply Subtype.ext
-    ext x
-    simp only [mapSet, Finset.mem_map, Equiv.coe_toEmbedding]
-    constructor
-    · rintro ⟨y, ⟨z, hz, hy⟩, hx⟩
-      rw [← hy, hσσ] at hx
-      exact hx ▸ hz
-    · intro hx
-      exact ⟨σ x, ⟨x, hx, rfl⟩, hσσ x⟩
+    fun t => ⟨t.val.map σ.toEmbedding, by rw [Finset.card_map, t.property]⟩
+  have hinv_set : Function.LeftInverse mapSet mapSet := fun t =>
+    Subtype.ext <| Finset.ext fun x => by simp [mapSet, σ]
   let g : ({t : Finset (Fin 4) // t.card = 2} × Fin 4) ≃
       ({t : Finset (Fin 4) // t.card = 2} × Fin 4) :=
     { toFun := fun p => (mapSet p.1, σ p.2)
@@ -411,26 +349,18 @@ private theorem deal211Unordered_const_on_unseen (s : {s : Finset (Fin 4) // s.c
       right_inv := fun p => Prod.ext (hinv_set p.1) (hσσ p.2) }
   have hinv : deal211Unordered.map g = deal211Unordered := by
     dsimp only [deal211Unordered]
-    rw [PMF.map_comp]
-    have hcomp : ((g : _ → _) ∘ fun ρ : Equiv.Perm (Fin 4) =>
-        (⟨{ρ 0, ρ 1}, Finset.card_pair (ρ.injective.ne (by decide : (0 : Fin 4) ≠ 1))⟩, ρ 2)) =
-        (fun ρ : Equiv.Perm (Fin 4) =>
-          (⟨{ρ 0, ρ 1}, Finset.card_pair (ρ.injective.ne (by decide : (0 : Fin 4) ≠ 1))⟩, ρ 2)) ∘
-        Equiv.mulLeft σ := by
-      funext ρ
-      refine Prod.ext (Subtype.ext ?_) rfl
-      ext x
-      simp only [g, mapSet, Equiv.coe_fn_mk, Function.comp_def, Equiv.coe_mulLeft,
-        Equiv.Perm.mul_apply, Finset.mem_map, Finset.mem_insert, Finset.mem_singleton,
-        Equiv.coe_toEmbedding]
-      constructor
-      · rintro ⟨y, rfl | rfl, rfl⟩
-        · exact Or.inl rfl
-        · exact Or.inr rfl
-      · rintro (rfl | rfl)
-        · exact ⟨ρ 0, Or.inl rfl, rfl⟩
-        · exact ⟨ρ 1, Or.inr rfl, rfl⟩
-    rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform (Equiv.mulLeft σ) with ρ
+    refine Prod.ext (Subtype.ext ?_) rfl
+    ext x
+    simp only [g, mapSet, Equiv.coe_fn_mk, Equiv.coe_mulLeft, Equiv.Perm.mul_apply,
+      Finset.mem_map, Finset.mem_insert, Finset.mem_singleton, Equiv.coe_toEmbedding]
+    constructor
+    · rintro ⟨y, rfl | rfl, rfl⟩
+      · exact Or.inl rfl
+      · exact Or.inr rfl
+    · rintro (rfl | rfl)
+      · exact ⟨ρ 0, Or.inl rfl, rfl⟩
+      · exact ⟨ρ 1, Or.inr rfl, rfl⟩
   have hsymm : g.symm (s, b₁) = (s, b₀) := by
     refine Prod.ext (Subtype.ext ?_) ?_
     · ext x
@@ -453,11 +383,6 @@ private theorem deal211Unordered_const_on_unseen (s : {s : Finset (Fin 4) // s.c
 /-- The mutual information of the unordered `(2, 1; 1)` deal source `deal211Unordered` is
 `1` bit. -/
 theorem mutualInfo_deal211Unordered : mutualInfo deal211Unordered = 1 := by
-  have hsnd : entropy (deal211Unordered.map Prod.snd) = 2 := by
-    rw [deal211Unordered_map_snd, entropy_uniform, Fintype.card_fin]
-    have h4 : ((4 : ℕ) : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
-    rw [h4, Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-    norm_num
   have hres := mutualInfo_eq_entropy_map_snd_sub_logb_of_const_fiber
     deal211Unordered unseenUnordered 2 (by norm_num) (fun s _ => unseenUnordered_card s)
     (fun s _ b hb => by
@@ -465,7 +390,8 @@ theorem mutualInfo_deal211Unordered : mutualInfo deal211Unordered = 1 := by
       have hsupp : (s, b) ∈ deal211Unordered.support := hne0
       exact hb (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, mem_support_deal211Unordered.mp hsupp⟩))
     (fun s _ b₀ hb₀ b₁ hb₁ => deal211Unordered_const_on_unseen s hb₀ hb₁)
-  rw [hres, hsnd, Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
+  rw [hres, deal211Unordered_map_snd, entropy_uniform_fin4, Nat.cast_ofNat,
+    Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
   norm_num
 
 /-- Any protocol realizing `k` independent random OTs with perfect semi-honest privacy over
@@ -476,9 +402,11 @@ theorem rot_le_one_of_deal211Unordered {sc : Schedule 2 noOracleSpec} {Coins : F
       (Fin.cases {s : Finset (Fin 4) // s.card = 2} (fun _ => Fin 4)) Coins
       (fun _ => Fin k → Bool × Bool))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulator sc {s : Finset (Fin 4) // s.card = 2} (Fin 4) Coins
+      SetupSimulator sc (fun _ => Unit)
+        (Fin.cases {s : Finset (Fin 4) // s.card = 2} (fun _ => Fin 4)) Coins
         (fun _ => Fin k → Bool × Bool) I)
-    (hPriv : PerfectSemiHonestPrivateProperOverSource proto deal211Unordered (idealROT k) S) :
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (fun _ => dealSource deal211Unordered) (rotFunctionality k) S) :
     k ≤ 1 := by
   have hk := rot_le_mutualInfo proto deal211Unordered S hPriv
   rw [mutualInfo_deal211Unordered] at hk
@@ -493,10 +421,12 @@ theorem chosenOT_le_one_of_deal211Unordered {sc : Schedule 2 noOracleSpec} {Coin
         Fin.cases {s : Finset (Fin 4) // s.card = 2} (fun _ => Fin 4) i)
       Coins ((batchOTSpec k Bool).Answer ()))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulatorWithInput sc {s : Finset (Fin 4) // s.card = 2} (Fin 4)
-        ((batchOTSpec k Bool).Query ()) Coins ((batchOTSpec k Bool).Answer ()) I)
-    (hPriv : PerfectSemiHonestPrivateProperWithInputOverSource proto deal211Unordered
-      (batchOTFunctionality k Bool) S) :
+      SetupSimulator sc ((batchOTSpec k Bool).Query ())
+        (fun i => (batchOTSpec k Bool).Query () i ×
+          Fin.cases {s : Finset (Fin 4) // s.card = 2} (fun _ => Fin 4) i)
+        Coins ((batchOTSpec k Bool).Answer ()) I)
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (dealSourceWithInput deal211Unordered) (batchOTFunctionality k Bool) S) :
     k ≤ 1 := by
   have hk := chosenOT_le_mutualInfo proto deal211Unordered S hPriv
   rw [mutualInfo_deal211Unordered] at hk
@@ -528,7 +458,7 @@ theorem mutualInfo_deal211Batch (m : ℕ) : mutualInfo (deal211Batch m) = m := b
     rw [hsnd_eq, entropy_uniform, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
       Nat.cast_pow]
     have h4 : ((4 : ℕ) : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
-    rw [h4, ← pow_mul, Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
+    rw [h4, ← pow_mul, Real.logb_two_pow]
     push_cast
     ring
   have hfst_eq : (deal211Batch m).map Prod.fst = PMF.pi fun _ : Fin m => deal211.map Prod.fst := by
@@ -558,12 +488,8 @@ theorem mutualInfo_deal211Batch (m : ℕ) : mutualInfo (deal211Batch m) = m := b
     dsimp only [unseenB] at hbs
     rw [Fintype.mem_piFinset, not_forall] at hbs
     obtain ⟨i, hi⟩ := hbs
-    have hdi : deal211 (as i, bs i) = 0 := by
-      by_contra hne0
-      obtain ⟨_, hb1, hb2⟩ := mem_support_deal211.mp hne0
-      exact hi (Finset.mem_erase.mpr ⟨hb2, Finset.mem_erase.mpr ⟨hb1, Finset.mem_univ _⟩⟩)
     rw [deal211Batch_apply]
-    exact Finset.prod_eq_zero (Finset.mem_univ i) hdi
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (deal211_eq_zero hi)
   have hconst : ∀ as ∈ ((deal211Batch m).map Prod.fst).support,
       ∀ bs₀ ∈ unseenB as, ∀ bs₁ ∈ unseenB as,
         deal211Batch m (as, bs₁) = deal211Batch m (as, bs₀) := by
@@ -575,8 +501,7 @@ theorem mutualInfo_deal211Batch (m : ℕ) : mutualInfo (deal211Batch m) = m := b
       deal211_const_on_unseen (as i) (hbs₀ i) (hbs₁ i)
   have hres := mutualInfo_eq_entropy_map_snd_sub_logb_of_const_fiber (deal211Batch m) unseenB
     (2 ^ m) (pow_pos (by norm_num) m) hcard hzero hconst
-  rw [hres, hsnd, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
-    Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
+  rw [hres, hsnd, Nat.cast_pow, Nat.cast_ofNat, Real.logb_two_pow]
   ring
 
 /-- Any protocol realizing `k` independent random OTs with perfect semi-honest privacy over
@@ -587,9 +512,11 @@ theorem rot_le_of_deal211Batch {m k : ℕ} {sc : Schedule 2 noOracleSpec} {Coins
       (Fin.cases (Fin m → Fin 4 × Fin 4) (fun _ => Fin m → Fin 4)) Coins
       (fun _ => Fin k → Bool × Bool))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulator sc (Fin m → Fin 4 × Fin 4) (Fin m → Fin 4) Coins
+      SetupSimulator sc (fun _ => Unit)
+        (Fin.cases (Fin m → Fin 4 × Fin 4) (fun _ => Fin m → Fin 4)) Coins
         (fun _ => Fin k → Bool × Bool) I)
-    (hPriv : PerfectSemiHonestPrivateProperOverSource proto (deal211Batch m) (idealROT k) S) :
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (fun _ => dealSource (deal211Batch m)) (rotFunctionality k) S) :
     k ≤ m := by
   have hk := rot_le_mutualInfo proto (deal211Batch m) S hPriv
   rw [mutualInfo_deal211Batch] at hk
@@ -604,10 +531,12 @@ theorem chosenOT_le_of_deal211Batch {m k : ℕ} {sc : Schedule 2 noOracleSpec} {
         Fin.cases (Fin m → Fin 4 × Fin 4) (fun _ => Fin m → Fin 4) i)
       Coins ((batchOTSpec k Bool).Answer ()))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulatorWithInput sc (Fin m → Fin 4 × Fin 4) (Fin m → Fin 4)
-        ((batchOTSpec k Bool).Query ()) Coins ((batchOTSpec k Bool).Answer ()) I)
-    (hPriv : PerfectSemiHonestPrivateProperWithInputOverSource proto (deal211Batch m)
-      (batchOTFunctionality k Bool) S) :
+      SetupSimulator sc ((batchOTSpec k Bool).Query ())
+        (fun i => (batchOTSpec k Bool).Query () i ×
+          Fin.cases (Fin m → Fin 4 × Fin 4) (fun _ => Fin m → Fin 4) i)
+        Coins ((batchOTSpec k Bool).Answer ()) I)
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (dealSourceWithInput (deal211Batch m)) (batchOTFunctionality k Bool) S) :
     k ≤ m := by
   have hk := chosenOT_le_mutualInfo proto (deal211Batch m) S hPriv
   rw [mutualInfo_deal211Batch] at hk
@@ -622,8 +551,10 @@ theorem rot_le_entropy_fst {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : 
       (fun _ => Fin k → Bool × Bool))
     (source : PMF (A × B))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulator sc A B Coins (fun _ => Fin k → Bool × Bool) I)
-    (hPriv : PerfectSemiHonestPrivateProperOverSource proto source (idealROT k) S) :
+      SetupSimulator sc (fun _ => Unit) (Fin.cases A (fun _ => B)) Coins
+        (fun _ => Fin k → Bool × Bool) I)
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (fun _ => dealSource source) (rotFunctionality k) S) :
     (k : ℝ) ≤ entropy (source.map Prod.fst) :=
   (rot_le_mutualInfo proto source S hPriv).trans (mutualInfo_le_entropy_map_fst source)
 
@@ -636,8 +567,10 @@ theorem rot_le_entropy_snd {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : 
       (fun _ => Fin k → Bool × Bool))
     (source : PMF (A × B))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulator sc A B Coins (fun _ => Fin k → Bool × Bool) I)
-    (hPriv : PerfectSemiHonestPrivateProperOverSource proto source (idealROT k) S) :
+      SetupSimulator sc (fun _ => Unit) (Fin.cases A (fun _ => B)) Coins
+        (fun _ => Fin k → Bool × Bool) I)
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (fun _ => dealSource source) (rotFunctionality k) S) :
     (k : ℝ) ≤ entropy (source.map Prod.snd) :=
   (rot_le_mutualInfo proto source S hPriv).trans (mutualInfo_le_entropy_map_snd source)
 
@@ -650,8 +583,10 @@ theorem rot_le_logb_card_fst {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins 
       (fun _ => Fin k → Bool × Bool))
     (source : PMF (A × B))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulator sc A B Coins (fun _ => Fin k → Bool × Bool) I)
-    (hPriv : PerfectSemiHonestPrivateProperOverSource proto source (idealROT k) S) :
+      SetupSimulator sc (fun _ => Unit) (Fin.cases A (fun _ => B)) Coins
+        (fun _ => Fin k → Bool × Bool) I)
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (fun _ => dealSource source) (rotFunctionality k) S) :
     (k : ℝ) ≤ Real.logb 2 (Fintype.card A) :=
   (rot_le_entropy_fst proto source S hPriv).trans (entropy_le_log_card _)
 
@@ -664,8 +599,10 @@ theorem rot_le_logb_card_snd {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins 
       (fun _ => Fin k → Bool × Bool))
     (source : PMF (A × B))
     (S : (I : Finset (Fin 2)) →
-      CorrelatedSimulator sc A B Coins (fun _ => Fin k → Bool × Bool) I)
-    (hPriv : PerfectSemiHonestPrivateProperOverSource proto source (idealROT k) S) :
+      SetupSimulator sc (fun _ => Unit) (Fin.cases A (fun _ => B)) Coins
+        (fun _ => Fin k → Bool × Bool) I)
+    (hPriv : PerfectSemiHonestPrivateProperWithSetup proto noOracleWorld
+      (fun _ => dealSource source) (rotFunctionality k) S) :
     (k : ℝ) ≤ Real.logb 2 (Fintype.card B) :=
   (rot_le_entropy_snd proto source S hPriv).trans (entropy_le_log_card _)
 

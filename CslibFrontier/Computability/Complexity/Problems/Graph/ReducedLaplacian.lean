@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
 public import CslibFrontier.Computability.Complexity.Problems.Graph
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 
 /-!
 # Reduced-Laplacian determinant tables for polynomial-time graph counting
@@ -45,21 +46,14 @@ theorem detRows_map_eq {vs : List ℕ} {V : Type*} [Fintype V] [DecidableEq V]
   rw [Cslib.Circuits.Rational.detRows_eq_det_of_rowEntry (M.submatrix e e) (List.length_map _)]
   · exact Matrix.det_submatrix_equiv_self e M
   · intro i j
-    have hi : (i : ℕ) < (vs.map fun u => vs.map fun v => entry u v).length := by
-      simpa only [List.length_map] using i.isLt
-    have hj : (j : ℕ) < (vs.map fun v => entry vs[(i : ℕ)] v).length := by
-      simpa only [List.length_map] using j.isLt
-    simp only [Cslib.rowEntry, List.getD_eq_getElem?_getD]
-    rw [List.getElem?_eq_getElem hi, Option.getD_some, List.getElem_map,
-      List.getElem?_eq_getElem hj, Option.getD_some, List.getElem_map, Matrix.submatrix_apply]
-    exact hM i j
+    simpa [Cslib.rowEntry, List.getD_eq_getElem?_getD, i.isLt, j.isLt] using hM i j
 
 /-- Evaluating `Cslib.Circuits.Rational.detRows` after deleting vertex `r` from a duplicate-free
 vertex list `vs` equals the determinant of the `(r, r)` minor of `M`. -/
 theorem detRows_filter_ne_eq {vs : List ℕ} (hnd : vs.Nodup) {r : ℕ} (hr : r ∈ vs)
     [Fintype {v // v ∈ vs}]
     (M : Matrix {v // v ∈ vs} {v // v ∈ vs} ℤ) (entry : ℕ → ℕ → ℤ)
-    (hM : ∀ u v : {v // v ∈ vs}, u ≠ ⟨r, hr⟩ → v ≠ ⟨r, hr⟩ → entry u.1 v.1 = M u v) :
+    (hM : ∀ u v : {v // v ∈ vs}, u ≠ ⟨r, hr⟩ → v ≠ ⟨r, hr⟩ → entry u.val v.val = M u v) :
     Cslib.Circuits.Rational.detRows
         ((vs.filter fun v => decide (v ≠ r)).map fun u =>
           (vs.filter fun v => decide (v ≠ r)).map fun v => entry u v) =
@@ -73,19 +67,20 @@ theorem detRows_filter_ne_eq {vs : List ℕ} (hnd : vs.Nodup) {r : ℕ} (hr : r 
   let e : Fin rest.length ≃ {x : {v // v ∈ vs} // x ≠ ⟨r, hr⟩} :=
     (hrest_nd.getEquiv rest).trans
       { toFun := fun v =>
-          ⟨⟨v.1, ((hmem v.1).1 v.2).1⟩, fun h => ((hmem v.1).1 v.2).2 (congrArg Subtype.val h)⟩
+          ⟨⟨v.val, ((hmem v.val).1 v.property).1⟩,
+            fun h => ((hmem v.val).1 v.property).2 (congrArg Subtype.val h)⟩
         invFun := fun ⟨⟨v, hv⟩, hne⟩ => ⟨v, (hmem v).2 ⟨hv, fun h => hne (Subtype.ext h)⟩⟩
         left_inv := fun _ => Subtype.ext rfl
         right_inv := fun _ => Subtype.ext (Subtype.ext rfl) }
   exact detRows_map_eq e (M.submatrix Subtype.val Subtype.val) entry fun i j =>
-    hM (e i).1 (e j).1 (e i).2 (e j).2
+    hM (e i).val (e j).val (e i).property (e j).property
 
 /-- Variant of `detRows_filter_ne_eq` transported along a bijection `e : {v // v ∈ vs} ≃ V` to
 match matrices already indexed by `V` (such as `{v // v ∈ G.1}`). -/
 theorem detRows_filter_ne_equiv_eq {vs : List ℕ} (hnd : vs.Nodup)
     {V : Type*} [Fintype V] [DecidableEq V] (e : {v // v ∈ vs} ≃ V)
     {r : ℕ} (hr : r ∈ vs) (M : Matrix V V ℤ) (entry : ℕ → ℕ → ℤ)
-    (hM : ∀ u v : {x // x ∈ vs}, u ≠ ⟨r, hr⟩ → v ≠ ⟨r, hr⟩ → entry u.1 v.1 = M (e u) (e v)) :
+    (hM : ∀ u v : {x // x ∈ vs}, u ≠ ⟨r, hr⟩ → v ≠ ⟨r, hr⟩ → entry u.val v.val = M (e u) (e v)) :
     Cslib.Circuits.Rational.detRows
         ((vs.filter fun v => decide (v ≠ r)).map fun u =>
           (vs.filter fun v => decide (v ≠ r)).map fun v => entry u v) =
@@ -100,9 +95,7 @@ theorem detRows_filter_ne_equiv_eq {vs : List ℕ} (hnd : vs.Nodup)
 /-- Indexing equivalence `G.vertexEquiv` evaluates to `G.distinctVertices[i]`. -/
 theorem Graph.vertexEquiv_getElem (G : Graph) (i : Fin G.distinctVertices.length) :
     (G.vertexEquiv i : ℕ) = G.distinctVertices[i] := by
-  rw [Graph.vertexEquiv_apply, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem i.isLt, Option.getD_some]
-  rfl
+  simp [Graph.vertexEquiv_apply, List.getD_eq_getElem?_getD, i.isLt]
 
 /-- Filtering a vertex list to remove a computed vertex runs in polynomial time. -/
 @[fun_prop]
@@ -112,12 +105,7 @@ theorem computableInPolyTime_filter_ne {γ : Type} {encIn : γ ↪ List Bool}
     (hr : ComputableInPolyTime r encIn encNat) :
     ComputableInPolyTime (fun x => (vs x).filter fun v => decide (v ≠ r x))
       encIn (encList encNat) := by
-  refine ComputableInPolyTime.filterWithInput hvs ?_
-  have heq : ComputableInPolyTime (fun p : γ × ℕ => decide (p.2 = r p.1))
-      (encPair encIn encNat) encBool :=
-    (ComputableInPolyTime.snd encIn encNat).decide_eq'
-      (hr.comp (ComputableInPolyTime.fst encIn encNat))
-  simpa only [Function.comp_def, decide_not] using ComputableInPolyTime.bool_not.comp heq
+  fun_prop
 
 /-- Tabulating an integer matrix over a computed vertex list and computing its determinant with
 `Cslib.Circuits.Rational.detRows` runs in polynomial time. -/
@@ -130,9 +118,9 @@ theorem computableInPolyTime_detRows_map {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime
       (fun x => Cslib.Circuits.Rational.detRows
         ((verts x).map fun u => (verts x).map fun v => entry x u v))
-      encIn encIntBin := by
-  refine Cslib.Circuits.Rational.detRows_polytime.comp (ComputableInPolyTime.mapWithInput hverts ?_)
-  exact ComputableInPolyTime.mapWithInput (hverts.comp (ComputableInPolyTime.fst encIn encNat))
-    hentry
+      encIn encIntBin :=
+  Cslib.Circuits.Rational.detRows_polytime.comp
+    (ComputableInPolyTime.mapWithInput hverts
+      (ComputableInPolyTime.mapWithInput (hverts.comp (.fst _ _)) hentry))
 
 end Cslib.Complexity

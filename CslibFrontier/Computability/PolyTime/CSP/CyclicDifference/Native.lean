@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Parity
 import all CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
 import all CslibFrontier.Computability.PolyTime.Graph.RotationSystem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -42,7 +43,7 @@ theorem computableInPolyTime_parityChain :
     ComputableInPolyTime (fun p : ℕ × List ℕ => parityChain p.1 p.2)
       encParityChain (encCSP encTable encNat) := by
   have heq (p : ℕ × List ℕ) : parityChain p.1 p.2 =
-      if p.2.isEmpty then [(evenTable 0, [])]
+      if p.2.isEmpty then [Constraint.mk (evenTable 0) []]
       else parityChainTail p.1 (p.2.headD 0) p.2.tail := by
     cases p.2 <;> rfl
   simp only [heq]
@@ -58,7 +59,7 @@ private theorem argumentTable_polyTime (encRel : Rel ↪ List Bool) :
       (encList encNat) := by
   unfold argumentTable
   apply ComputableInPolyTime.mapWithInput (computableInPolyTime_occurrences encRel encNat)
-  apply (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.unary_to_binary).comp
+  apply ComputableInPolyTime.unary_to_binary.comp
   exact (argumentNextIndex_polyTime encRel encNat).comp
     (g := fun p : CSP Rel ℕ × (ℕ × ℕ × ℕ) => ((p.1, p.2.1), p.2.2.1)) (by
     unfold encOccurrenceRecord
@@ -77,9 +78,11 @@ private theorem whiteTable_polyTime (encRel : Rel ↪ List Bool) :
       (fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
         p.1.2.successor.idxOf (2 * p.2))
       (encPair (encCSPRotationCertificate encRel encNat) encUnary) encUnary := by
-    apply ComputableInPolyTime.of_tidy
-    apply ComputableTidilyInPolyTime.idxOfWithInput (hs.tidy.comp (by fun_prop))
-    exact ComputableTidilyInPolyTime.unary_to_binary.comp (by
+    apply (ComputableInPolyTime.idxOf encNat).comp
+      (g := fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
+        (p.1.2.successor, 2 * p.2))
+    apply ComputableInPolyTime.prod (hs.comp (by fun_prop))
+    exact ComputableInPolyTime.unary_to_binary.comp (by
       unfold encCSPRotationCertificate
       fun_prop)
   have hhalf : ComputableInPolyTime
@@ -87,11 +90,10 @@ private theorem whiteTable_polyTime (encRel : Rel ↪ List Bool) :
         p.1.2.successor.idxOf (2 * p.2) / 2)
       (encPair (encCSPRotationCertificate encRel encNat) encUnary) encNat :=
     ComputableInPolyTime.binary_div.comp
-      (((ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.unary_to_binary).comp
+      ((ComputableInPolyTime.unary_to_binary.comp
         hinv).prod (ComputableInPolyTime.const 2))
-  exact (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.unary_to_binary).comp
-    (.of_tidy (ComputableTidilyInPolyTime.idxOfWithInput (ha.tidy.comp (by fun_prop))
-      hhalf.tidy))
+  exact ComputableInPolyTime.unary_to_binary.comp
+    ((ComputableInPolyTime.idxOf encNat).comp ((ha.comp (by fun_prop)).prod hhalf))
 
 private theorem whiteScope_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
@@ -100,7 +102,7 @@ private theorem whiteScope_polyTime (encRel : Rel ↪ List Bool) :
   have ho := computableInPolyTime_occurrences encRel encNat
   have ht := whiteTable_polyTime encRel
   unfold whiteScope
-  apply ComputableInPolyTime.filterWithInput (range_binary.comp
+  apply ComputableInPolyTime.filterWithInput (ComputableInPolyTime.range_binary.comp
     (by unfold encCSPRotationCertificate; fun_prop))
   exact orbitBool_polyTime (by unfold encCSPRotationCertificate; fun_prop)
     (ht.comp (by fun_prop)) (by fun_prop) (by fun_prop)
@@ -112,7 +114,8 @@ private theorem whiteScopes_polyTime (encRel : Rel ↪ List Bool) :
   have ht := whiteTable_polyTime encRel
   have hr : ComputableInPolyTime (fun p : CSP Rel ℕ × Graph.RotationCertificate =>
       List.range p.1.occurrences.length) (encCSPRotationCertificate encRel encNat)
-      (encList encNat) := range_binary.comp (by unfold encCSPRotationCertificate; fun_prop)
+      (encList encNat) :=
+    ComputableInPolyTime.range_binary.comp (by unfold encCSPRotationCertificate; fun_prop)
   have hrep : ComputableInPolyTime
       (fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
         faceRepBool p.1.1.occurrences.length (whiteTable p.1.1 p.1.2) p.2)
@@ -146,10 +149,10 @@ private theorem blackScope_polyTime (encRel : Rel ↪ List Bool) :
   have hp := argumentPositions_polyTime encRel encNat
   unfold blackScope
   apply ComputableInPolyTime.mapWithInput (encA := encUnary) (by fun_prop)
-  exact (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.unary_to_binary).comp
-    (.of_tidy (ComputableTidilyInPolyTime.idxOfWithInput
-      (hp.tidy.comp (g := fun p : ((CSP Rel ℕ × ℕ) × List ℕ) × ℕ => p.1.1.1) (by fun_prop))
-      (show ComputableTidilyInPolyTime
+  exact ComputableInPolyTime.unary_to_binary.comp
+    ((ComputableInPolyTime.idxOf (encPair encUnary encUnary)).comp
+      ((hp.comp (g := fun p : ((CSP Rel ℕ × ℕ) × List ℕ) × ℕ => p.1.1.1) (by fun_prop)).prod
+      (show ComputableInPolyTime
         (fun p : ((CSP Rel ℕ × ℕ) × List ℕ) × ℕ => (p.1.1.2, p.2))
         (encPair (encPair (encPair (encCSP encRel encNat) encUnary) (encList encNat)) encUnary)
         (encPair encUnary encUnary) by fun_prop)))
@@ -159,16 +162,16 @@ private theorem blackConstraints_polyTime [Finite Rel] (encRel : Rel ↪ List Bo
     ComputableInPolyTime (blackConstraints arity sem) (encCSP encRel encNat)
       (encCSP encTable encNat) := by
   have ht : ComputableInPolyTime (differenceTable arity sem) encRel encTable := .of_finite _
-  have hz := ComputableInPolyTime.of_tidy (ComputableTidilyInPolyTime.zipIdx
+  have hz := (ComputableInPolyTime.zipIdx
     (encConstraint encRel encNat))
   have hscope := blackScope_polyTime encRel
   unfold blackConstraints encCSP
   apply ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.filterWithInput hz (by fun_prop))
-  exact (ht.comp (g := fun p : CSP Rel ℕ × (Constraint Rel ℕ × ℕ) => p.2.1.1)
-    (by fun_prop)).prod
+  exact encConstraint_mk_polyTime
+    (ht.comp (g := fun p : CSP Rel ℕ × (Constraint Rel ℕ × ℕ) => p.2.1.rel) (by fun_prop))
     (hscope.comp (g := fun p : CSP Rel ℕ × (Constraint Rel ℕ × ℕ) =>
-      ((p.1, p.2.2), p.2.1.2)) (by fun_prop))
+      ((p.1, p.2.2), p.2.1.scope)) (by fun_prop))
 
 private theorem auxiliaryPrefix_polyTime :
     ComputableInPolyTime (fun p : List (List ℕ) × ℕ => auxiliaryPrefix p.1 p.2)
@@ -185,7 +188,7 @@ private theorem whiteConstraints_polyTime :
   have hz : ComputableInPolyTime (fun p : ℕ × List (List ℕ) => p.2.zipIdx)
       (encPair encUnary (encList (encList encNat)))
       (encList (encPair (encList encNat) encUnary)) :=
-    .of_tidy ((ComputableTidilyInPolyTime.zipIdx (encList encNat)).comp (by fun_prop))
+    ((ComputableInPolyTime.zipIdx (encList encNat)).comp (by fun_prop))
   unfold whiteConstraints
   apply ComputableInPolyTime.flatMapWithInput hz
   have hp := auxiliaryPrefix_polyTime.comp
@@ -221,8 +224,8 @@ theorem computableInPolyTime_body [Finite Rel] (encRel : Rel ↪ List Bool)
     fun_prop
   have hc := whiteConstraints_polyTime.comp harg
   unfold body
-  exact .of_tidy ((ComputableTidilyInPolyTime.listAppend (encConstraint encTable encNat)).comp
-    ((hb.tidy.comp (ComputableTidilyInPolyTime.fst _ _)).prod hc.tidy))
+  exact ComputableInPolyTime.listAppend'
+    (hb.comp (ComputableInPolyTime.fst _ _)) hc
 
 /-- Total ordinary native polynomial-time compiler under the original framed input and
 explicit-table output encodings. No input-validity, positivity, semantic, or runtime premise
@@ -235,7 +238,7 @@ theorem computableInPolyTime_compile [Finite Rel] (encRel : Rel ↪ List Bool)
   have hr := computableInPolyTime_verifyRotationCertificate encRel encNat
   have hn : ComputableInPolyTime (nonemptySymbol arity sem) encRel encBool := .of_finite _
   have hall : ComputableInPolyTime (fun p : CSP Rel ℕ × Graph.RotationCertificate =>
-      p.1.all (fun c => nonemptySymbol arity sem c.1))
+      p.1.all (fun c => nonemptySymbol arity sem c.rel))
       (encCSPRotationCertificate encRel encNat) encBool := by
     unfold encCSPRotationCertificate encCSP
     apply ComputableInPolyTime.allWithInput (by fun_prop)

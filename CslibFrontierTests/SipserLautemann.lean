@@ -36,16 +36,16 @@ example : trialSeed 0 [] 0 0 = [] ∧ trialSeed 2 [] 0 0 = [false, false] ∧
 
 -- Strict majority tie convention: exactly `halfRuns m` accepting runs is a rejection;
 -- `halfRuns m + 1` accepting runs is an acceptance.
-example : ¬ majorityAccepts (m := 1) (fun s => s 0) (fun j _ => decide (j.1 < halfRuns 1)) := by
+example : ¬ majorityAccepts (m := 1) (fun s => s 0) (fun j _ => decide (j.val < halfRuns 1)) := by
   simp only [majorityAccepts, not_lt]
-  have hsub : (Finset.univ.filter fun j : Fin (runs 1) => decide (j.1 < halfRuns 1) = true) =
-      Finset.univ.filter fun j : Fin (runs 1) => j.1 < halfRuns 1 := by
+  have hsub : (Finset.univ.filter fun j : Fin (runs 1) => decide (j.val < halfRuns 1) = true) =
+      Finset.univ.filter fun j : Fin (runs 1) => j.val < halfRuns 1 := by
     ext j
     simp
   rw [hsub]
   decide
 
-example : majorityAccepts (m := 1) (fun s => s 0) (fun j _ => decide (j.1 ≤ halfRuns 1)) := by
+example : majorityAccepts (m := 1) (fun s => s 0) (fun j _ => decide (j.val ≤ halfRuns 1)) := by
   simp only [majorityAccepts]
   decide
 
@@ -67,7 +67,7 @@ def noisyHeadVerifier (p : List Bool × List Bool) : Bool :=
 
 @[fun_prop]
 theorem noisyHeadVerifier_polyTime :
-    ComputableTidilyInPolyTime noisyHeadVerifier (encPair encBits encBits) encBool := by
+    ComputableInPolyTime noisyHeadVerifier (encPair encBits encBits) encBool := by
   unfold noisyHeadVerifier
   fun_prop
 
@@ -103,7 +103,7 @@ theorem noisyHeadVerifier_decides :
     decide
 
 theorem noisyHead_mem_BPP : {x : List Bool | x.headD false = true} ∈ BPP encBits :=
-  ⟨Polynomial.C 2, noisyHeadVerifier, .of_tidy noisyHeadVerifier_polyTime,
+  ⟨Polynomial.C 2, noisyHeadVerifier, noisyHeadVerifier_polyTime,
     noisyHeadVerifier_decides⟩
 
 theorem noisyHead_mem_SigmaP_two : {x : List Bool | x.headD false = true} ∈ SigmaP 2 encBits :=
@@ -115,7 +115,6 @@ theorem noisyHead_mem_PiP_two : {x : List Bool | x.headD false = true} ∈ PiP 2
 theorem noisyHead_mem_PH : {x : List Bool | x.headD false = true} ∈ PH encBits :=
   BPP_subset_PH noisyHead_mem_BPP
 
-attribute [local fun_prop] ComputableInPolyTime.tidy in
 -- Direct `fun_prop` synthesis on the Sipser-Lautemann matrix verifier for `noisyHeadVerifier`.
 example : ComputableInPolyTime
     (verifier encBits (Polynomial.C 2) noisyHeadVerifier)

@@ -51,6 +51,29 @@ directed Hamiltonian cycle lifts back to an undirected tour (`paddedSplitTour_of
 
 public section
 
+section FinHelpers
+
+private theorem fin_one_val {n : ℕ} [NeZero n] (hn : 1 < n) : (1 : Fin n).val = 1 :=
+  (Fin.val_one' n).trans (Nat.mod_eq_of_lt hn)
+
+private theorem fin_mk_one {n : ℕ} [NeZero n] (hn : 1 < n) : (⟨1, hn⟩ : Fin n) = 1 :=
+  Fin.ext (fin_one_val hn).symm
+
+private theorem fin_val_add_one_eq_ite {n : ℕ} [NeZero n] (hn : 1 < n) (i : Fin n) :
+    (i + 1).val = if i.val + 1 = n then 0 else i.val + 1 := by
+  rw [Fin.val_add, fin_one_val hn]
+  split_ifs with h
+  · rw [h, Nat.mod_self]
+  · exact Nat.mod_eq_of_lt (by omega)
+
+/-- `Fin.cast` commutes with the successor. -/
+private theorem fin_cast_add_one {a b : ℕ} (hab : a = b) [NeZero a] [NeZero b] (k : Fin a) :
+    Fin.cast hab (k + 1) = Fin.cast hab k + 1 := by
+  subst hab
+  rfl
+
+end FinHelpers
+
 section TSPPolytope
 
 /-- Every vertex pair along a bijection `σ : Fin |V| ≃ V` at step `i` and `i + 1` is distinct
@@ -58,16 +81,10 @@ when `3 ≤ |V|`. -/
 theorem tourEdge_mem_top_edgeSet {V : Type*} [Fintype V]
     (hV : 3 ≤ Fintype.card V) (σ : Fin (Fintype.card V) ≃ V) (i : Fin (Fintype.card V)) :
     s(σ i, σ (i + ⟨1, by omega⟩)) ∈ (⊤ : SimpleGraph V).edgeSet := by
-  rw [SimpleGraph.mem_edgeSet, SimpleGraph.top_adj, ne_eq, EmbeddingLike.apply_eq_iff_eq]
-  intro h
-  have hval := congrArg Fin.val h
-  rw [Fin.val_add] at hval
-  dsimp only at hval
-  by_cases hwrap : i.1 + 1 = Fintype.card V
-  · rw [hwrap, Nat.mod_self] at hval
-    omega
-  · rw [Nat.mod_eq_of_lt (by omega)] at hval
-    omega
+  have : NeZero (Fintype.card V) := ⟨by omega⟩
+  rw [SimpleGraph.mem_edgeSet, SimpleGraph.top_adj, ne_eq, EmbeddingLike.apply_eq_iff_eq,
+    Fin.ext_iff, fin_mk_one (by omega), fin_val_add_one_eq_ite (by omega)]
+  split_ifs <;> omega
 
 /-- The edge set in `K_V` traced by the cyclic ordering `σ : Fin |V| ≃ V`. -/
 @[expose] def tourEdgeSet {V : Type*} [Fintype V] [DecidableEq V]
@@ -83,7 +100,7 @@ theorem tourEdge_mem_top_edgeSet {V : Type*} [Fintype V]
 /-- `F` is a Hamiltonian tour contained in the spanning subgraph `G : SimpleGraph V`. -/
 @[expose] def IsSubgraphTour {V : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
     (F : Finset ↥(⊤ : SimpleGraph V).edgeSet) : Prop :=
-  IsTourEdgeSet F ∧ ∀ e ∈ F, e.1 ∈ G.edgeSet
+  IsTourEdgeSet F ∧ ∀ e ∈ F, e.val ∈ G.edgeSet
 
 section Polytope
 
@@ -98,7 +115,7 @@ variable (K : Type*) [Semiring K] [PartialOrder K]
 [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.4]. -/
 @[expose] def tspPolytope (V : Type*) [Fintype V] [DecidableEq V] :
     Set (↥(⊤ : SimpleGraph V).edgeSet → K) :=
-  convexHull K (Set.range fun F : {F // IsTourEdgeSet F} => tspVertex K F.1)
+  convexHull K (Set.range fun F : {F // IsTourEdgeSet F} => tspVertex K F.val)
 
 end Polytope
 
@@ -106,40 +123,20 @@ end Polytope
 theorem tspPolytope_inter_subgraph_eq
     {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     {V : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj] :
-    let c : ↥(⊤ : SimpleGraph V).edgeSet → K := fun e => if e.1 ∈ G.edgeSet then 0 else -1
+    let c : ↥(⊤ : SimpleGraph V).edgeSet → K := fun e => if e.val ∈ G.edgeSet then 0 else -1
     tspPolytope K V ∩ {x | c ⬝ᵥ x = 0} =
-      convexHull K (Set.range fun F : {F // IsSubgraphTour G F} => tspVertex K F.1) := by
+      convexHull K (Set.range fun F : {F // IsSubgraphTour G F} => tspVertex K F.val) := by
   classical
   intro c
-  have hdot : ∀ F : Finset ↥(⊤ : SimpleGraph V).edgeSet,
-      c ⬝ᵥ tspVertex K F = -((F.filter fun e => e.1 ∉ G.edgeSet).card : K) := fun F => by
-    simp only [dotProduct, c, tspVertex]
-    have hterm : ∀ e : ↥(⊤ : SimpleGraph V).edgeSet,
-        (if e.1 ∈ G.edgeSet then (0 : K) else -1) * (if e ∈ F then 1 else 0) =
-          -(if e ∈ (F.filter fun e => e.1 ∉ G.edgeSet) then (1 : K) else 0) := fun e => by
-      by_cases hg : e.1 ∈ G.edgeSet <;> by_cases hf : e ∈ F <;>
-        simp only [Finset.mem_filter, hg, hf, not_true_eq_false, not_false_eq_true, and_self,
-          and_false, false_and, ↓reduceIte, mul_one, mul_zero, neg_zero]
-    simp only [hterm, Finset.sum_neg_distrib, Finset.sum_boole, Finset.filter_mem_eq_inter,
-      Finset.univ_inter]
-  have hvalid : ∀ F : {F // IsTourEdgeSet F}, c ⬝ᵥ tspVertex K F.1 ≤ 0 := fun F => by
-    rw [hdot]
-    exact neg_nonpos.2 (Nat.cast_nonneg _)
-  have htight : ∀ F : {F // IsTourEdgeSet F},
-      c ⬝ᵥ tspVertex K F.1 = 0 ↔ IsSubgraphTour G F.1 := fun F => by
-    rw [hdot, neg_eq_zero, Nat.cast_eq_zero, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    refine ⟨fun h => ⟨F.2, fun e he => not_not.1 (h he)⟩, fun ⟨_, h⟩ e he => not_not.2 (h e he)⟩
-  rw [tspPolytope, convexHull_inter_dotProduct_eq hvalid]
+  have hdot (F : Finset ↥(⊤ : SimpleGraph V).edgeSet) :
+      c ⬝ᵥ tspVertex K F = -((F.filter fun e => e.val ∉ G.edgeSet).card : K) := by
+    simp [dotProduct, c, tspVertex, Finset.sum_ite]
+  rw [tspPolytope, convexHull_inter_dotProduct_eq fun F => by simp [hdot]]
   congr 1
   ext x
-  simp only [Set.mem_image, Set.mem_ofPred_eq, Set.mem_range, Subtype.exists]
-  constructor
-  · rintro ⟨F, hF, hFx, rfl⟩
-    rw [htight ⟨F, hF⟩] at hFx
-    exact ⟨F, hFx, rfl⟩
-  · rintro ⟨F, hFG, rfl⟩
-    refine ⟨F, hFG.1, ?_, rfl⟩
-    exact (htight ⟨F, hFG.1⟩).2 hFG
+  simp only [Set.mem_image, Set.mem_ofPred_eq, Set.mem_range, Subtype.exists, hdot, neg_eq_zero,
+    Nat.cast_eq_zero, Finset.card_eq_zero, Finset.filter_eq_empty_iff, not_not, IsSubgraphTour]
+  exact ⟨fun ⟨F, hF, h, e⟩ => ⟨F, ⟨hF, h⟩, e⟩, fun ⟨F, ⟨hF, h⟩, e⟩ => ⟨F, hF, h, e⟩⟩
 
 end TSPPolytope
 
@@ -183,33 +180,24 @@ instance {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ) :
 
 private theorem sum_splitMidLen {W : Type*} [Fintype W] [DecidableEq W] (v₀ : W) (pad : ℕ) :
     ∑ w : W, splitMidLen v₀ pad w = Fintype.card W + pad := by
-  simp only [splitMidLen]
-  have hsplit : (Finset.univ : Finset W).sum (fun w => if w = v₀ then pad + 1 else 1) =
-      ∑ w : W, (1 + if w = v₀ then pad else 0) :=
-    Finset.sum_congr rfl fun w _ => by
-      by_cases h : w = v₀
-      · simp only [h, ↓reduceIte]; omega
-      · simp only [h, ↓reduceIte, add_zero]
-  rw [hsplit, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one]
-  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  have := Fintype.card_pos_iff.2 ⟨v₀⟩
+  simp [splitMidLen, Finset.sum_ite, Finset.filter_eq', Finset.filter_ne']
+  omega
 
 /-- `SplitV W v₀ pad` has `3 * |W| + pad` vertices. -/
 theorem card_splitV {W : Type*} [Fintype W] [DecidableEq W] (v₀ : W) (pad : ℕ) :
     Fintype.card (SplitV W v₀ pad) = 3 * Fintype.card W + pad := by
-  rw [Fintype.card_congr (splitVEquiv v₀ pad), Fintype.card_sum, Fintype.card_sum,
-    Fintype.card_sigma]
-  have hsum : ∑ w : W, Fintype.card (Fin (splitMidLen v₀ pad w)) = Fintype.card W + pad := by
-    simpa only [Fintype.card_fin] using sum_splitMidLen v₀ pad
-  rw [hsum]
-  ring
+  simp only [Fintype.card_congr (splitVEquiv v₀ pad), Fintype.card_sum, Fintype.card_sigma,
+    Fintype.card_fin, sum_splitMidLen]
+  omega
 
 private def splitAdjRel {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ)
     (adjD : W → W → Prop) : SplitV W v₀ pad → SplitV W v₀ pad → Prop
-  | .vIn u, .vMid w k => u = w ∧ k.1 = 0
-  | .vMid w k, .vIn u => u = w ∧ k.1 = 0
-  | .vMid u k₁, .vMid w k₂ => u = w ∧ (k₁.1 + 1 = k₂.1 ∨ k₂.1 + 1 = k₁.1)
-  | .vMid w k, .vOut u => u = w ∧ k.1 + 1 = splitMidLen v₀ pad w
-  | .vOut u, .vMid w k => u = w ∧ k.1 + 1 = splitMidLen v₀ pad w
+  | .vIn u, .vMid w k => u = w ∧ k.val = 0
+  | .vMid w k, .vIn u => u = w ∧ k.val = 0
+  | .vMid u k₁, .vMid w k₂ => u = w ∧ (k₁.val + 1 = k₂.val ∨ k₂.val + 1 = k₁.val)
+  | .vMid w k, .vOut u => u = w ∧ k.val + 1 = splitMidLen v₀ pad w
+  | .vOut u, .vMid w k => u = w ∧ k.val + 1 = splitMidLen v₀ pad w
   | .vOut u, .vIn w => adjD u w
   | .vIn w, .vOut u => adjD u w
   | _, _ => False
@@ -229,6 +217,36 @@ private theorem splitMidLen_pos {W : Type*} [DecidableEq W] (v₀ : W) (pad : �
   dsimp only [splitMidLen]
   split_ifs <;> omega
 
+private def midPrev {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ) (w : W)
+    (k : Fin (splitMidLen v₀ pad w)) : SplitV W v₀ pad :=
+  if h : k.val = 0 then .vIn w else .vMid w ⟨k.val - 1, by omega⟩
+
+private def midNext {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ) (w : W)
+    (k : Fin (splitMidLen v₀ pad w)) : SplitV W v₀ pad :=
+  if h : k.val + 1 = splitMidLen v₀ pad w then .vOut w
+  else .vMid w ⟨k.val + 1, by have := k.isLt; omega⟩
+
+private theorem adj_vMid_iff {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ)
+    (adjD : W → W → Prop) (w : W) (k : Fin (splitMidLen v₀ pad w)) (x : SplitV W v₀ pad) :
+    (paddedSplitGraph v₀ pad adjD).Adj (.vMid w k) x ↔
+      x = midPrev v₀ pad w k ∨ x = midNext v₀ pad w k := by
+  cases x with
+  | vMid u k' =>
+    obtain rfl | hu := eq_or_ne w u <;> simp only [paddedSplitGraph, splitAdjRel] <;>
+      grind [midPrev, midNext, Fin.ext_iff]
+  | _ => simp only [paddedSplitGraph, splitAdjRel]; grind [midPrev, midNext]
+
+/-- A neighbour of `vOut w` is the last middle vertex of `w` or the head `vIn a` of an arc. -/
+private theorem adj_vOut {W : Type*} [DecidableEq W] {v₀ : W} {pad : ℕ} {adjD : W → W → Prop}
+    {w : W} {x : SplitV W v₀ pad} (h : (paddedSplitGraph v₀ pad adjD).Adj (.vOut w) x) :
+    x = .vMid w ⟨splitMidLen v₀ pad w - 1, by have := splitMidLen_pos v₀ pad w; omega⟩ ∨
+      ∃ a, adjD w a ∧ x = .vIn a := by
+  rcases x with a | ⟨u, k⟩ | u
+  · exact .inr ⟨a, h, rfl⟩
+  · obtain ⟨rfl, hk⟩ := h
+    exact .inl (congrArg _ (Fin.ext (by dsimp only; omega)))
+  · exact h.elim
+
 /-- `τ : Fin |W| ≃ W` is a directed Hamiltonian tour of `(W, adjD)`. -/
 @[expose] def IsDirTour {W : Type*} [Fintype W] [Nonempty W] (adjD : W → W → Prop)
     (τ : Fin (Fintype.card W) ≃ W) : Prop :=
@@ -237,9 +255,139 @@ private theorem splitMidLen_pos {W : Type*} [DecidableEq W] (v₀ : W) (pad : �
 /-- Every edge between `vOut u` and `vIn w` belongs to the complete graph on `SplitV W v₀ pad`. -/
 theorem splitV_top_edge_vOut_vIn {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ) (u w : W) :
     s(SplitV.vOut u, SplitV.vIn w) ∈ (⊤ : SimpleGraph (SplitV W v₀ pad)).edgeSet := by
-  rw [SimpleGraph.mem_edgeSet, SimpleGraph.top_adj]
-  intro h
-  cases h
+  simp
+
+/-- A cyclic enumeration `τ` steps from `x` to `y` exactly when `y` follows `x`. -/
+private theorem tour_exists_iff {V : Type*} {n : ℕ} [NeZero n] {τ : Fin n ≃ V} {x y : V} :
+    (∃ t, τ t = x ∧ τ (t + 1) = y) ↔ τ (τ.symm x + 1) = y :=
+  ⟨by rintro ⟨t, rfl, rfl⟩; rw [τ.symm_apply_apply], fun h => ⟨_, τ.apply_symm_apply x, h⟩⟩
+
+/-- The pair `{a, b}` is an edge of the tour `σ` exactly when one of the two follows the other. -/
+private theorem mem_tourEdgeSet_iff {V : Type*} [Fintype V] [DecidableEq V]
+    [NeZero (Fintype.card V)] (σ : Fin (Fintype.card V) ≃ V) (hV : 3 ≤ Fintype.card V)
+    (a b : V) (hab : s(a, b) ∈ (⊤ : SimpleGraph V).edgeSet) :
+    ⟨s(a, b), hab⟩ ∈ tourEdgeSet σ hV ↔ σ (σ.symm a + 1) = b ∨ σ (σ.symm b + 1) = a := by
+  simp only [tourEdgeSet, fin_mk_one (n := Fintype.card V) (by omega), Finset.mem_image,
+    Finset.mem_univ, true_and, Subtype.ext_iff, Sym2.eq_iff, exists_or, tour_exists_iff]
+
+/-- A tour lies in `G` exactly when all its steps are edges of `G`. -/
+private theorem tourEdgeSet_subset_iff {V : Type*} [Fintype V] [DecidableEq V]
+    [NeZero (Fintype.card V)] {G : SimpleGraph V} {σ : Fin (Fintype.card V) ≃ V}
+    {hV : 3 ≤ Fintype.card V} :
+    (∀ e ∈ tourEdgeSet σ hV, e.val ∈ G.edgeSet) ↔ ∀ i, G.Adj (σ i) (σ (i + 1)) := by
+  simp [tourEdgeSet, fin_mk_one (n := Fintype.card V) (by omega)]
+
+private def splitPos {W : Type*} [Fintype W] [DecidableEq W]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W) (w : W) : ℕ :=
+  if w = v₀ then 0 else 3 * (τ'.symm w).val + pad
+
+private theorem splitPos_add_bound {W : Type*} [Fintype W] [DecidableEq W]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W) (w : W) :
+    splitPos v₀ pad τ' w + 1 + splitMidLen v₀ pad w < 3 * Fintype.card W + pad := by
+  dsimp only [splitPos, splitMidLen]
+  have := (τ'.symm w).isLt
+  by_cases hw : w = v₀ <;> simp only [hw, ↓reduceIte] <;> omega
+
+private def splitFrom {W : Type*} [Fintype W] [DecidableEq W]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W) :
+    SplitV W v₀ pad → Fin (3 * Fintype.card W + pad)
+  | .vIn w => ⟨splitPos v₀ pad τ' w, by
+      have := splitPos_add_bound v₀ pad τ' w
+      have := splitMidLen_pos v₀ pad w
+      omega⟩
+  | .vMid w k => ⟨splitPos v₀ pad τ' w + 1 + k.val, by
+      have := splitPos_add_bound v₀ pad τ' w
+      have := k.isLt
+      omega⟩
+  | .vOut w => ⟨splitPos v₀ pad τ' w + 1 + splitMidLen v₀ pad w,
+      splitPos_add_bound v₀ pad τ' w⟩
+
+private def splitTo {W : Type*} [Fintype W] [DecidableEq W]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W)
+    (i : Fin (3 * Fintype.card W + pad)) : SplitV W v₀ pad :=
+  if _ : i.val = 0 then .vIn v₀
+  else if h1 : i.val < pad + 2 then
+    .vMid v₀ ⟨i.val - 1, by simp only [splitMidLen, ↓reduceIte]; omega⟩
+  else if _ : i.val = pad + 2 then .vOut v₀
+  else
+    let j := i.val - (pad + 3)
+    let t : Fin (Fintype.card W) := ⟨j / 3 + 1, by have := i.isLt; omega⟩
+    if j % 3 = 0 then .vIn (τ' t)
+    else if j % 3 = 1 then .vMid (τ' t) ⟨0, splitMidLen_pos v₀ pad _⟩
+    else .vOut (τ' t)
+
+/-- A directed tour that starts at `v₀` is at `v₀` only at its start. -/
+private theorem dirTour_eq_start_iff {W : Type*} [Fintype W] [NeZero (Fintype.card W)] {v₀ : W}
+    {τ' : Fin (Fintype.card W) ≃ W} (hτ'0 : τ' 0 = v₀) (t : Fin (Fintype.card W)) :
+    τ' t = v₀ ↔ t.val = 0 := by
+  rw [← hτ'0, τ'.apply_eq_iff_eq, Fin.ext_iff, Fin.val_zero]
+
+private theorem splitFrom_splitTo {W : Type*} [Fintype W] [DecidableEq W]
+    [NeZero (Fintype.card W)]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W)
+    (hτ'0 : τ' 0 = v₀) (i : Fin (3 * Fintype.card W + pad)) :
+    splitFrom v₀ pad τ' (splitTo v₀ pad τ' i) = i := by
+  ext
+  dsimp only [splitTo]
+  split_ifs <;> simp [splitFrom, splitPos, splitMidLen, dirTour_eq_start_iff hτ'0] <;> omega
+
+/-- `splitFrom` is a surjection between types of the same cardinality, hence injective, so its
+right inverse `splitTo` is also a left inverse. -/
+private theorem splitTo_splitFrom {W : Type*} [Fintype W] [DecidableEq W]
+    [NeZero (Fintype.card W)]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W)
+    (hτ'0 : τ' 0 = v₀) (x : SplitV W v₀ pad) :
+    splitTo v₀ pad τ' (splitFrom v₀ pad τ' x) = x :=
+  have h : Function.LeftInverse (splitFrom v₀ pad τ') (splitTo v₀ pad τ') :=
+    splitFrom_splitTo v₀ pad τ' hτ'0
+  h.rightInverse_of_injective ((Fintype.bijective_iff_surjective_and_card _).2
+    ⟨h.surjective, by rw [card_splitV, Fintype.card_fin]⟩).1 x
+
+private def splitEquiv {W : Type*} [Fintype W] [DecidableEq W]
+    [NeZero (Fintype.card W)]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W)
+    (hτ'0 : τ' 0 = v₀) : SplitV W v₀ pad ≃ Fin (3 * Fintype.card W + pad) where
+  toFun := splitFrom v₀ pad τ'
+  invFun := splitTo v₀ pad τ'
+  left_inv := splitTo_splitFrom v₀ pad τ' hτ'0
+  right_inv := splitFrom_splitTo v₀ pad τ' hτ'0
+
+private theorem splitEquiv_vIn_add_one {W : Type*} [Fintype W] [DecidableEq W]
+    [NeZero (Fintype.card W)]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W) (hτ'0 : τ' 0 = v₀)
+    [NeZero (3 * Fintype.card W + pad)] (w : W) :
+    splitEquiv v₀ pad τ' hτ'0 (.vIn w) + 1 =
+      splitEquiv v₀ pad τ' hτ'0 (.vMid w ⟨0, splitMidLen_pos v₀ pad w⟩) := by
+  have hbound := splitPos_add_bound v₀ pad τ' w
+  have hmid := splitMidLen_pos v₀ pad w
+  ext
+  rw [Fin.val_add_one_of_lt' (by simp only [splitEquiv, Equiv.coe_fn_mk, splitFrom]; omega)]
+  rfl
+
+private theorem splitEquiv_vMid_add_one {W : Type*} [Fintype W] [DecidableEq W]
+    [NeZero (Fintype.card W)]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W) (hτ'0 : τ' 0 = v₀)
+    [NeZero (3 * Fintype.card W + pad)] (w : W) (k : Fin (splitMidLen v₀ pad w)) :
+    splitEquiv v₀ pad τ' hτ'0 (.vMid w k) + 1 =
+      splitEquiv v₀ pad τ' hτ'0 (midNext v₀ pad w k) := by
+  have hbound := splitPos_add_bound v₀ pad τ' w
+  ext
+  rw [Fin.val_add_one_of_lt' (by simp only [splitEquiv, Equiv.coe_fn_mk, splitFrom]; omega)]
+  unfold midNext
+  split_ifs <;> simp only [splitEquiv, Equiv.coe_fn_mk, splitFrom] <;> omega
+
+private theorem splitEquiv_vOut_add_one {W : Type*} [Fintype W] [DecidableEq W]
+    [NeZero (Fintype.card W)]
+    (v₀ : W) (pad : ℕ) (τ' : Fin (Fintype.card W) ≃ W) (hW : 2 ≤ Fintype.card W)
+    [NeZero (3 * Fintype.card W + pad)] (hτ'0 : τ' 0 = v₀) (t : Fin (Fintype.card W)) :
+    splitEquiv v₀ pad τ' hτ'0 (.vOut (τ' t)) + 1 =
+      splitEquiv v₀ pad τ' hτ'0 (.vIn (τ' (t + 1))) := by
+  ext
+  simp only [splitEquiv, Equiv.coe_fn_mk, splitFrom, splitPos, splitMidLen,
+    dirTour_eq_start_iff hτ'0, Equiv.symm_apply_apply,
+    fin_val_add_one_eq_ite (n := Fintype.card W) (by omega),
+    fin_val_add_one_eq_ite (n := 3 * Fintype.card W + pad) (by omega)]
+  split_ifs <;> omega
 
 /-- Every directed Hamiltonian tour of `(W, adjD)` lifts to a subgraph tour of
 `paddedSplitGraph v₀ pad adjD` matching the inter-gadget arcs. -/
@@ -252,507 +400,200 @@ theorem paddedSplitTour_of_dirTour {W : Type*} [Fintype W] [Nonempty W] [Decidab
         (⟨s(SplitV.vOut u, SplitV.vIn w), splitV_top_edge_vOut_vIn v₀ pad u w⟩ ∈ F ↔
           ∃ t : Fin (Fintype.card W), τ t = u ∧ τ (t + 1) = w) := by
   classical
-  let m := Fintype.card W
-  have : NeZero m := ⟨by omega⟩
-  let t₀ : Fin m := τ.symm v₀
-  let τ' : Fin m ≃ W :=
-    { toFun := fun t => τ (t₀ + t)
-      invFun := fun w => τ.symm w - t₀
-      left_inv := fun t => by simp only [Equiv.symm_apply_apply, add_sub_cancel_left]
-      right_inv := fun w => by simp only [add_sub_cancel, Equiv.apply_symm_apply] }
-  have hτ'_adj : ∀ t : Fin m, adjD (τ' t) (τ' (t + 1)) := fun t => by
-    dsimp only [τ', Equiv.coe_fn_mk]
-    rw [← add_assoc]
-    exact hτ (t₀ + t)
-  have hτ'0 : τ' 0 = v₀ := by simp only [τ', t₀, Equiv.coe_fn_mk, add_zero, Equiv.apply_symm_apply]
-  have hτ'_symm0 : τ'.symm v₀ = 0 := τ'.symm_apply_eq.2 hτ'0.symm
-  have hτ'_ne : ∀ {t : Fin m}, t ≠ 0 → τ' t ≠ v₀ := fun {t} ht h =>
-    ht (τ'.injective (h.trans hτ'0.symm))
-  have hM_card : Fintype.card (SplitV W v₀ pad) = 3 * m + pad := card_splitV v₀ pad
-  have hM3 : 3 ≤ Fintype.card (SplitV W v₀ pad) := by omega
-  have h1_m : (1 : Fin m).1 = 1 := by
-    rw [Fin.val_one']; exact Nat.mod_eq_of_lt (by omega)
-  have h1_pad : (1 : Fin (3 * m + pad)).1 = 1 := by
-    rw [Fin.val_one']; exact Nat.mod_eq_of_lt (by omega)
-  have h1_M : (1 : Fin (Fintype.card (SplitV W v₀ pad))).1 = 1 := by
-    rw [Fin.val_one']; exact Nat.mod_eq_of_lt (by omega)
-  let splitPos : W → ℕ := fun w => if τ'.symm w = 0 then 0 else 3 * (τ'.symm w).1 + pad
-  have hpos_v0 : splitPos v₀ = 0 := by simp only [splitPos, hτ'_symm0, ↓reduceIte]
-  let fromSplit : SplitV W v₀ pad → Fin (3 * m + pad) := fun x =>
-    match x with
-    | .vIn w => ⟨splitPos w, by
-        dsimp only [splitPos]; split_ifs with h <;> omega⟩
-    | .vMid w k => ⟨splitPos w + 1 + k.1, by
-        dsimp only [splitPos]; split_ifs with h
-        · have hw : w = v₀ := τ'.symm.injective (h.trans hτ'_symm0.symm)
-          have hk := k.2; simp only [splitMidLen, hw, ↓reduceIte] at hk; omega
-        · have hw : w ≠ v₀ := fun he => h (he ▸ hτ'_symm0)
-          have hk := k.2; simp only [splitMidLen, hw, ↓reduceIte] at hk; omega⟩
-    | .vOut w => ⟨splitPos w + 1 + splitMidLen v₀ pad w, by
-        dsimp only [splitPos, splitMidLen]
-        have hlt : (τ'.symm w).1 < m := (τ'.symm w).2
-        by_cases hw : w = v₀
-        · subst hw
-          simp only [hτ'_symm0, ↓reduceIte]; omega
-        · have h : τ'.symm w ≠ 0 := fun he => hw (τ'.symm.injective (he.trans hτ'_symm0.symm))
-          simp only [h, hw, ↓reduceIte]; omega⟩
-  let toSplit : Fin (3 * m + pad) → SplitV W v₀ pad := fun i =>
-    if h0 : i.1 = 0 then .vIn v₀
-    else if h1 : i.1 < pad + 2 then
-      .vMid v₀ ⟨i.1 - 1, by simp only [splitMidLen, ↓reduceIte]; omega⟩
-    else if h2 : i.1 = pad + 2 then .vOut v₀
-    else
-      let j := i.1 - (pad + 3)
-      let t : Fin m := ⟨j / 3 + 1, by omega⟩
-      if j % 3 = 0 then .vIn (τ' t)
-      else if j % 3 = 1 then .vMid (τ' t) ⟨0, splitMidLen_pos v₀ pad _⟩
-      else .vOut (τ' t)
-  have hleft : ∀ x, toSplit (fromSplit x) = x := fun x => by
-    cases x with
-    | vIn w =>
-        by_cases hw : w = v₀
-        · subst hw; simp only [fromSplit, hpos_v0, toSplit, ↓reduceDIte]
-        · have ht : τ'.symm w ≠ 0 := fun h => hw (τ'.symm.injective (h.trans hτ'_symm0.symm))
-          have ht1 : 1 ≤ (τ'.symm w).1 := Nat.pos_of_ne_zero fun h => ht (Fin.ext h)
-          dsimp only [fromSplit, splitPos, toSplit]
-          simp only [ht, ↓reduceIte]
-          have hj : 3 * (τ'.symm w).1 + pad - (pad + 3) = 3 * ((τ'.symm w).1 - 1) := by omega
-          have h0 : ¬ 3 * (τ'.symm w).1 + pad = 0 := by omega
-          have h1 : ¬ 3 * (τ'.symm w).1 + pad < pad + 2 := by omega
-          have h2 : ¬ 3 * (τ'.symm w).1 + pad = pad + 2 := by omega
-          simp only [h0, h1, h2, ↓reduceDIte, hj, Nat.mul_div_right _ (by omega : 0 < 3),
-            Nat.mul_mod_right, ↓reduceIte]
-          congr 1
-          have hlt : (τ'.symm w).1 < m := (τ'.symm w).2
-          have hfin : (⟨(τ'.symm w).1 - 1 + 1, by omega⟩ : Fin m) = τ'.symm w :=
-            Fin.ext (by dsimp only; omega)
-          rw [hfin, Equiv.apply_symm_apply]
-    | vMid w k =>
-        by_cases hw : w = v₀
-        · subst hw
-          have hk := k.2; simp only [splitMidLen, ↓reduceIte] at hk
-          simp only [fromSplit, hpos_v0, toSplit]
-          have h0 : ¬ 0 + 1 + k.1 = 0 := by omega
-          have h1 : 0 + 1 + k.1 < pad + 2 := by omega
-          simp only [h0, h1, ↓reduceDIte, Nat.add_sub_cancel_left]
-        · have ht : τ'.symm w ≠ 0 := fun h => hw (τ'.symm.injective (h.trans hτ'_symm0.symm))
-          have ht1 : 1 ≤ (τ'.symm w).1 := Nat.pos_of_ne_zero fun h => ht (Fin.ext h)
-          have hk := k.2; simp only [splitMidLen, hw, ↓reduceIte] at hk
-          have hk0 : k.1 = 0 := by omega
-          have hlt : (τ'.symm w).1 < m := (τ'.symm w).2
-          have hval : (fromSplit (.vMid w k)).1 = 3 * (τ'.symm w).1 + pad + 1 := by
-            simp only [fromSplit, splitPos, ht, ↓reduceIte, hk0, add_zero]
-          dsimp only [toSplit]
-          split_ifs with h0 h1 h2 hmod0 hmod1
-          · exfalso; omega
-          · exfalso; omega
-          · exfalso; omega
-          · exfalso; omega
-          · have hfin : (⟨((fromSplit (.vMid w k)).1 - (pad + 3)) / 3 + 1, by omega⟩ : Fin m) =
-                τ'.symm w := Fin.ext (by dsimp only; omega)
-            have hmid_eq : ∀ u, u = w → ∀ a : Fin (splitMidLen v₀ pad u), a.1 = 0 →
-                SplitV.vMid u a = SplitV.vMid w k := fun u hu a ha => by
-              subst hu; congr 1; exact Fin.ext (ha.trans hk0.symm)
-            exact hmid_eq _ (by rw [hfin, Equiv.apply_symm_apply]) _ rfl
-          · exfalso; omega
-    | vOut w =>
-        by_cases hw : w = v₀
-        · rw [hw]
-          have hval : (fromSplit (.vOut v₀)).1 = pad + 2 := by
-            simp only [fromSplit, hpos_v0, splitMidLen, ↓reduceIte]; omega
-          dsimp only [toSplit]
-          split_ifs with h0 h1 <;> first | rfl | omega
-        · have ht : τ'.symm w ≠ 0 := fun h => hw (τ'.symm.injective (h.trans hτ'_symm0.symm))
-          have ht1 : 1 ≤ (τ'.symm w).1 := Nat.pos_of_ne_zero fun h => ht (Fin.ext h)
-          simp only [fromSplit, splitPos, splitMidLen, toSplit, ht, hw, ↓reduceIte]
-          have hj : 3 * (τ'.symm w).1 + pad + 1 + 1 - (pad + 3) =
-              3 * ((τ'.symm w).1 - 1) + 2 := by omega
-          have h0 : ¬ 3 * (τ'.symm w).1 + pad + 1 + 1 = 0 := by omega
-          have h1 : ¬ 3 * (τ'.symm w).1 + pad + 1 + 1 < pad + 2 := by omega
-          have h2 : ¬ 3 * (τ'.symm w).1 + pad + 1 + 1 = pad + 2 := by omega
-          simp only [h0, h1, h2, ↓reduceDIte, hj]
-          have hdiv : (3 * ((τ'.symm w).1 - 1) + 2) / 3 = (τ'.symm w).1 - 1 := by omega
-          have hmod : (3 * ((τ'.symm w).1 - 1) + 2) % 3 = 2 := by omega
-          simp only [hmod, show (2 : ℕ) ≠ 0 by omega, show (2 : ℕ) ≠ 1 by omega, ↓reduceIte, hdiv]
-          have hlt : (τ'.symm w).1 < m := (τ'.symm w).2
-          have hfin : (⟨(τ'.symm w).1 - 1 + 1, by omega⟩ : Fin m) = τ'.symm w :=
-            Fin.ext (by dsimp only; omega)
-          rw [hfin, Equiv.apply_symm_apply]
-  have hright : ∀ i, fromSplit (toSplit i) = i := fun i => by
-    have hi : i.1 < 3 * m + pad := i.2
-    dsimp only [toSplit]
-    split_ifs with h0 h1 h2 hmod0 hmod1
-    · ext; simp only [fromSplit, hpos_v0]; exact h0.symm
-    · ext; simp only [fromSplit, hpos_v0]; omega
-    · ext; simp only [fromSplit, hpos_v0, splitMidLen, ↓reduceIte]; omega
-    · have ht0 : (⟨(i.1 - (pad + 3)) / 3 + 1, by omega⟩ : Fin m) ≠ 0 := by
-        intro h; have := congrArg Fin.val h; simp only [Fin.val_zero] at this; omega
-      ext
-      simp only [fromSplit, splitPos, Equiv.symm_apply_apply, ht0, ↓reduceIte, Fin.val_mk]
-      omega
-    · have ht0 : (⟨(i.1 - (pad + 3)) / 3 + 1, by omega⟩ : Fin m) ≠ 0 := by
-        intro h; have := congrArg Fin.val h; simp only [Fin.val_zero] at this; omega
-      ext
-      simp only [fromSplit, splitPos, Equiv.symm_apply_apply, ht0, ↓reduceIte, Fin.val_mk]
-      omega
-    · have ht0 : (⟨(i.1 - (pad + 3)) / 3 + 1, by omega⟩ : Fin m) ≠ 0 := by
-        intro h; have := congrArg Fin.val h; simp only [Fin.val_zero] at this; omega
-      have hne : τ' ⟨(i.1 - (pad + 3)) / 3 + 1, by omega⟩ ≠ v₀ := hτ'_ne ht0
-      ext
-      simp only [fromSplit, splitPos, splitMidLen, Equiv.symm_apply_apply, ht0, hne, ↓reduceIte,
-        Fin.val_mk]
-      omega
-  let eFin : Fin (Fintype.card (SplitV W v₀ pad)) ≃ Fin (3 * m + pad) := finCongr hM_card
-  let eSplit : SplitV W v₀ pad ≃ Fin (3 * m + pad) := ⟨fromSplit, toSplit, hleft, hright⟩
+  have : NeZero (3 * Fintype.card W + pad) := ⟨by omega⟩
+  have hM3 : 3 ≤ Fintype.card (SplitV W v₀ pad) := by rw [card_splitV]; omega
+  -- The directed tour started at `v₀`, and the tour of the split graph that follows it.
+  let τ' : Fin (Fintype.card W) ≃ W := (Equiv.addLeft (τ.symm v₀)).trans τ
+  have hτ'0 : τ' 0 = v₀ := by simp [τ']
+  let e := splitEquiv v₀ pad τ' hτ'0
   let σ : Fin (Fintype.card (SplitV W v₀ pad)) ≃ SplitV W v₀ pad :=
-    eFin.trans eSplit.symm
-  have hσ_succ : ∀ i : Fin (3 * m + pad),
-      (paddedSplitGraph v₀ pad adjD).Adj (toSplit i) (toSplit (i + 1)) := fun i => by
-    have hmod_succ : (i + 1).1 = if i.1 + 1 = 3 * m + pad then 0 else i.1 + 1 := by
-      have hlt : i.1 < 3 * m + pad := i.2
-      simp only [Fin.val_add, h1_pad]
-      split_ifs with h
-      · rw [h, Nat.mod_self]
-      · exact Nat.mod_eq_of_lt (by omega)
-    dsimp only [paddedSplitGraph, toSplit]
-    by_cases h0 : i.1 = 0
-    · have h1 : ¬ i.1 + 1 = 3 * m + pad := by omega
-      have ha : (i + 1).1 = 1 := by rw [hmod_succ, ite_eq_right h1, h0]
-      simp only [h0, ↓reduceDIte, ha, Nat.one_ne_zero, show 1 < pad + 2 by omega, splitAdjRel,
-        Nat.sub_self, and_self]
-    · by_cases h1 : i.1 < pad + 1
-      · have hm1 : ¬ i.1 + 1 = 3 * m + pad := by omega
-        have ha : (i + 1).1 = i.1 + 1 := by rw [hmod_succ, ite_eq_right hm1]
-        have hlt2 : i.1 < pad + 2 := by omega
-        have hlt2' : i.1 + 1 < pad + 2 := by omega
-        have ha0 : i.1 + 1 ≠ 0 := by omega
-        simp only [h0, hlt2, ↓reduceDIte, ha, ha0, hlt2', splitAdjRel, true_and]
-        left; omega
-      · by_cases h1' : i.1 = pad + 1
-        · have hm1 : ¬ i.1 + 1 = 3 * m + pad := by omega
-          have ha : (i + 1).1 = pad + 2 := by rw [hmod_succ, ite_eq_right hm1, h1']
-          simp only [h1', show pad + 1 ≠ 0 by omega, show pad + 1 < pad + 2 by omega, ↓reduceDIte,
-            ha, show pad + 2 ≠ 0 by omega, show ¬ pad + 2 < pad + 2 by omega, splitAdjRel,
-            splitMidLen, ↓reduceIte, Nat.add_sub_cancel]
-          trivial
-        · by_cases h2 : i.1 = pad + 2
-          · have hm1 : ¬ i.1 + 1 = 3 * m + pad := by omega
-            have ha : (i + 1).1 = pad + 3 := by rw [hmod_succ, ite_eq_right hm1, h2]
-            simp only [h2, show pad + 2 ≠ 0 by omega, show ¬ pad + 2 < pad + 2 by omega,
-              ↓reduceDIte, ha, show pad + 3 ≠ 0 by omega, show ¬ pad + 3 < pad + 2 by omega,
-              show pad + 3 ≠ pad + 2 by omega, Nat.sub_self, Nat.zero_div, Nat.zero_mod,
-              ↓reduceIte, splitAdjRel]
-            have h01 : (0 + 1 : Fin m) = ⟨1, by omega⟩ :=
-              Fin.ext (by rw [zero_add, h1_m])
-            simpa only [hτ'0, h01] using hτ'_adj 0
-          · have hge : pad + 3 ≤ i.1 := by omega
-            have hlt1 : ¬ i.1 < pad + 2 := by omega
-            by_cases hlast : i.1 + 1 = 3 * m + pad
-            · have ha : (i + 1).1 = 0 := by rw [hmod_succ, ite_eq_left hlast]
-              have hj : i.1 - (pad + 3) = 3 * (m - 1) - 1 := by omega
-              have hmod2 : (i.1 - (pad + 3)) % 3 = 2 := by omega
-              have hdiv : (i.1 - (pad + 3)) / 3 + 1 = m - 1 := by omega
-              simp only [h0, hlt1, h2, ↓reduceDIte, ha, hmod2,
-                show (2 : ℕ) ≠ 0 by omega, show (2 : ℕ) ≠ 1 by omega, ↓reduceIte, splitAdjRel]
-              have hm_eq : (⟨(i.1 - (pad + 3)) / 3 + 1, by omega⟩ : Fin m) + 1 = 0 := by
-                ext; simp only [Fin.val_add, h1_m, hdiv, Fin.val_zero]
-                rw [show m - 1 + 1 = m by omega, Nat.mod_self]
-              have hgoal := hτ'_adj ⟨(i.1 - (pad + 3)) / 3 + 1, by omega⟩
-              rwa [hm_eq, hτ'0] at hgoal
-            · have ha : (i + 1).1 = i.1 + 1 := by rw [hmod_succ, ite_eq_right hlast]
-              have ha0 : i.1 + 1 ≠ 0 := by omega
-              have ha1 : ¬ i.1 + 1 < pad + 2 := by omega
-              have ha2 : i.1 + 1 ≠ pad + 2 := by omega
-              let j := i.1 - (pad + 3)
-              have hj_def : i.1 - (pad + 3) = j := rfl
-              have hj' : i.1 + 1 - (pad + 3) = j + 1 := by omega
-              rcases Nat.mod_lt j (by omega : 0 < 3) with hmod
-              have hcases : j % 3 = 0 ∨ j % 3 = 1 ∨ j % 3 = 2 := by omega
-              rcases hcases with hr | hr | hr
-              · have hdiv' : (j + 1) / 3 = j / 3 := by omega
-                have hmod' : (j + 1) % 3 = 1 := by omega
-                simp only [h0, hlt1, h2, ↓reduceDIte, ha, ha0, ha1, ha2, hj_def, hj', hr,
-                  hdiv', hmod', Nat.one_ne_zero, ↓reduceIte, splitAdjRel, and_self]
-              · have hdiv' : (j + 1) / 3 = j / 3 := by omega
-                have hmod' : (j + 1) % 3 = 2 := by omega
-                have ht0 : (⟨j / 3 + 1, by omega⟩ : Fin m) ≠ 0 := by
-                  intro h; have := congrArg Fin.val h
-                  simp only [Fin.val_zero] at this; omega
-                simp only [h0, hlt1, h2, ↓reduceDIte, ha, ha0, ha1, ha2, hj_def, hj', hr,
-                  hdiv', hmod', Nat.one_ne_zero, show (2 : ℕ) ≠ 0 by omega,
-                  show (2 : ℕ) ≠ 1 by omega, ↓reduceIte, splitAdjRel, splitMidLen, hτ'_ne ht0]
-                trivial
-              · have hdiv' : (j + 1) / 3 = j / 3 + 1 := by omega
-                have hmod' : (j + 1) % 3 = 0 := by omega
-                simp only [h0, hlt1, h2, ↓reduceDIte, ha, ha0, ha1, ha2, hj_def, hj', hr,
-                  hdiv', hmod', show (2 : ℕ) ≠ 0 by omega, show (2 : ℕ) ≠ 1 by omega,
-                  ↓reduceIte, splitAdjRel]
-                have hfin : (⟨j / 3 + 1 + 1, by omega⟩ : Fin m) =
-                    ⟨j / 3 + 1, by omega⟩ + 1 := by
-                  ext
-                  simp only [Fin.val_add, h1_m]
-                  exact (Nat.mod_eq_of_lt (by omega)).symm
-                rw [hfin]
-                exact hτ'_adj ⟨j / 3 + 1, by omega⟩
-  have hσ_adj : ∀ k : Fin (Fintype.card (SplitV W v₀ pad)),
-      (paddedSplitGraph v₀ pad adjD).Adj (σ k) (σ (k + 1)) := fun k => by
-    have hk : eFin (k + 1) = eFin k + 1 := by
-      ext
-      simp only [eFin, finCongr_apply, Fin.val_cast, Fin.val_add, h1_M, h1_pad, hM_card]
-    simp only [σ, Equiv.trans_apply, eSplit, Equiv.coe_fn_symm_mk, hk]
-    exact hσ_succ (eFin k)
-  have h1_M_eq : (⟨1, by omega⟩ : Fin (Fintype.card (SplitV W v₀ pad))) = 1 :=
-    Fin.ext h1_M.symm
-  have hwrap : ∀ t : Fin m,
-      fromSplit (.vOut (τ' t)) + 1 = fromSplit (.vIn (τ' (t + 1))) := fun t => by
-    ext
-    dsimp only [fromSplit, splitPos, splitMidLen]
-    by_cases ht0 : t = 0
-    · subst ht0
-      have h1 : (1 : Fin m) ≠ 0 := by
-        intro h; have := congrArg Fin.val h
-        rw [h1_m, Fin.val_zero] at this; omega
-      have hsymm1 : τ'.symm (τ' 1) = 1 := Equiv.symm_apply_apply _ _
-      simp only [hτ'0, hτ'_symm0, ↓reduceIte, zero_add, hsymm1, h1, Fin.val_add, h1_pad, h1_m]
-      rw [Nat.mod_eq_of_lt (by omega)]
-      omega
-    · have hne := hτ'_ne ht0
-      have ht1 : 1 ≤ t.1 := Nat.pos_of_ne_zero fun h => ht0 (Fin.ext h)
-      have ht_lt : t.1 < m := t.2
-      by_cases hlast : t.1 + 1 = m
-      · have ht0' : t + 1 = 0 := Fin.ext (by
-          simp only [Fin.val_add, h1_m, Fin.val_zero]
-          rw [hlast, Nat.mod_self])
-        simp only [ht0, hne, ↓reduceIte, ht0', Fin.val_add, h1_pad, Equiv.symm_apply_apply]
-        rw [show 3 * t.1 + pad + 1 + 1 + 1 = 3 * m + pad by omega, Nat.mod_self]
-      · have ht0' : t + 1 ≠ 0 := fun h => by
-          have := congrArg Fin.val h
-          simp only [Fin.val_add, h1_m, Fin.val_zero] at this
-          rw [Nat.mod_eq_of_lt (by omega)] at this; omega
-        have ht1' : (t + 1).1 = t.1 + 1 := by
-          simp only [Fin.val_add, h1_m]
-          exact Nat.mod_eq_of_lt (by omega)
-        simp only [ht0, hne, ↓reduceIte, ht0', Fin.val_add, h1_pad, Equiv.symm_apply_apply, ht1']
-        rw [Nat.mod_eq_of_lt (by omega)]
-        omega
-  refine ⟨tourEdgeSet σ hM3, ⟨⟨hM3, σ, rfl⟩, fun e he => ?_⟩, fun u w => ?_⟩
-  · rw [tourEdgeSet, Finset.mem_image] at he
-    obtain ⟨k, _, rfl⟩ := he
-    dsimp only
-    rw [h1_M_eq]
-    exact (SimpleGraph.mem_edgeSet _).2 (hσ_adj k)
-  · simp only [tourEdgeSet, h1_M_eq, Finset.mem_image, Finset.mem_univ, true_and, Subtype.ext_iff]
-    constructor
-    · rintro ⟨k, hk⟩
-      have hk_eq : (σ k = .vOut u ∧ σ (k + 1) = .vIn w) ∨
-          (σ k = .vIn w ∧ σ (k + 1) = .vOut u) := by
-        simpa only [Sym2.eq_iff] using hk
-      have hnot_rev : ¬ (σ k = .vIn w ∧ σ (k + 1) = .vOut u) := by
-        rintro ⟨h1, h2⟩
-        have hk1 : eFin (k + 1) = eFin k + 1 := by
-          ext
-          simp only [eFin, finCongr_apply, Fin.val_cast, Fin.val_add, h1_M, h1_pad, hM_card]
-        simp only [σ, Equiv.trans_apply, eSplit, Equiv.coe_fn_symm_mk, hk1] at h1 h2
-        have heq1 := congrArg fromSplit h1
-        have heq2 := congrArg fromSplit h2
-        rw [hright] at heq1 heq2
-        have hpos1 := congrArg Fin.val heq1
-        have hpos2 := congrArg Fin.val heq2
-        have hstep : (eFin k + 1).1 =
-            if (eFin k).1 + 1 = 3 * m + pad then 0 else (eFin k).1 + 1 := by
-          have hk_lt : (eFin k).1 < 3 * m + pad := (eFin k).2
-          simp only [Fin.val_add, h1_pad]
-          split_ifs with h <;> [rw [h, Nat.mod_self]; exact Nat.mod_eq_of_lt (by omega)]
-        rw [hpos1] at hstep
-        by_cases hw : w = v₀ <;> by_cases hu : u = v₀
-        · subst hw hu
-          simp only [fromSplit, hpos_v0, splitMidLen, ↓reduceIte] at hstep hpos2
-          rw [ite_eq_right (by omega)] at hstep
-          omega
-        · subst hw
-          have htu : τ'.symm u ≠ 0 := fun h => hu (τ'.symm.injective (h.trans hτ'_symm0.symm))
-          have htu1 : 1 ≤ (τ'.symm u).1 := Nat.pos_of_ne_zero fun h => htu (Fin.ext h)
-          simp only [fromSplit, hpos_v0, splitPos, splitMidLen, htu, hu, ↓reduceIte] at hstep hpos2
-          rw [ite_eq_right (by omega)] at hstep
-          omega
-        · subst hu
-          have htw : τ'.symm w ≠ 0 := fun h => hw (τ'.symm.injective (h.trans hτ'_symm0.symm))
-          have htw1 : 1 ≤ (τ'.symm w).1 := Nat.pos_of_ne_zero fun h => htw (Fin.ext h)
-          simp only [fromSplit, splitPos, splitMidLen, htw, hτ'_symm0, ↓reduceIte] at hstep hpos2
-          split_ifs at hstep <;> omega
-        · have htw : τ'.symm w ≠ 0 := fun h => hw (τ'.symm.injective (h.trans hτ'_symm0.symm))
-          have htw1 : 1 ≤ (τ'.symm w).1 := Nat.pos_of_ne_zero fun h => htw (Fin.ext h)
-          have htu : τ'.symm u ≠ 0 := fun h => hu (τ'.symm.injective (h.trans hτ'_symm0.symm))
-          have htu1 : 1 ≤ (τ'.symm u).1 := Nat.pos_of_ne_zero fun h => htu (Fin.ext h)
-          simp only [fromSplit, splitPos, splitMidLen, htw, htu, hu, ↓reduceIte] at hstep hpos2
-          split_ifs at hstep <;> omega
-      rcases hk_eq with ⟨hu, hw⟩ | hbad
-      · have hk' := congrArg eSplit hu
-        have hk'' := congrArg eSplit hw
-        have hku : eFin k = fromSplit (.vOut u) := by
-          simpa only [σ, Equiv.trans_apply, Equiv.apply_symm_apply, eSplit, Equiv.coe_fn_mk]
-            using hk'
-        have hkw : eFin (k + 1) = fromSplit (.vIn w) := by
-          simpa only [σ, Equiv.trans_apply, Equiv.apply_symm_apply, eSplit, Equiv.coe_fn_mk]
-            using hk''
-        have hk1 : eFin (k + 1) = eFin k + 1 := by
-          ext; simp only [eFin, finCongr_apply, Fin.val_cast, Fin.val_add, h1_M, h1_pad, hM_card]
-        rw [hk1, hku] at hkw
-        let tu := τ'.symm u
-        have htu : τ' tu = u := τ'.apply_symm_apply u
-        have hwrap_u := hwrap tu
-        rw [htu] at hwrap_u
-        have heq_in : eSplit.symm (eSplit (.vIn (τ' (tu + 1)))) =
-            eSplit.symm (eSplit (.vIn w)) := by
-          dsimp only [eSplit, Equiv.coe_fn_mk]
-          rw [← hwrap_u, hkw]
-        simp only [Equiv.symm_apply_apply, SplitV.vIn.injEq] at heq_in
-        refine ⟨t₀ + tu, ?_, ?_⟩
-        · exact htu
-        · rw [add_assoc]
-          exact heq_in
-      · exact absurd hbad hnot_rev
-    · rintro ⟨t, rfl, rfl⟩
-      let t' : Fin m := t - t₀
-      have ht'1 : τ' t' = τ t := by
-        simp only [τ', t', Equiv.coe_fn_mk, show t₀ + (t - t₀) = t by abel]
-      have ht'2 : τ' (t' + 1) = τ (t + 1) := by
-        simp only [τ', t', Equiv.coe_fn_mk, show t₀ + (t - t₀ + 1) = t + 1 by abel]
-      let k : Fin (Fintype.card (SplitV W v₀ pad)) := eFin.symm (fromSplit (.vOut (τ' t')))
-      refine ⟨k, ?_⟩
-      have hsk : σ k = .vOut (τ t) := by
-        rw [← ht'1]
-        simp only [σ, k, Equiv.trans_apply, Equiv.apply_symm_apply, eSplit, Equiv.coe_fn_symm_mk,
-          hleft]
-      have hk1 : eFin (k + 1) = eFin k + 1 := by
-        ext; simp only [eFin, finCongr_apply, Fin.val_cast, Fin.val_add, h1_M, h1_pad, hM_card]
-      have hstep : eFin k + 1 = fromSplit (.vIn (τ' (t' + 1))) := by
-        simp only [k, Equiv.apply_symm_apply]
-        exact hwrap t'
-      have hsk1 : σ (k + 1) = .vIn (τ (t + 1)) := by
-        rw [← ht'2]
-        simp only [σ, Equiv.trans_apply, hk1, hstep, eSplit, Equiv.coe_fn_symm_mk, hleft]
-      rw [hsk, hsk1]
+    (finCongr (card_splitV v₀ pad)).trans e.symm
+  have hσ : ∀ {x y : SplitV W v₀ pad}, e x + 1 = e y → σ (σ.symm x + 1) = y := fun h => by
+    simp [σ, fin_cast_add_one, h]
+  have hIn (w : W) := hσ (splitEquiv_vIn_add_one v₀ pad τ' hτ'0 w)
+  have hOut (w : W) : σ (σ.symm (.vOut w) + 1) = .vIn (τ (τ.symm w + 1)) := by
+    have := hσ (splitEquiv_vOut_add_one v₀ pad τ' hW hτ'0 (τ'.symm w))
+    simpa [τ', add_assoc] using this
+  refine ⟨tourEdgeSet σ hM3, ⟨⟨hM3, σ, rfl⟩, tourEdgeSet_subset_iff.2 fun i => ?_⟩, fun u w => ?_⟩
+  · obtain ⟨x, rfl⟩ := σ.symm.surjective i
+    rw [σ.apply_symm_apply]
+    rcases x with w | ⟨w, k⟩ | w
+    · rw [hIn]
+      exact ⟨rfl, rfl⟩
+    · rw [hσ (splitEquiv_vMid_add_one v₀ pad τ' hτ'0 w k)]
+      exact (adj_vMid_iff v₀ pad adjD w k _).2 (.inr rfl)
+    · rw [hOut]
+      exact (by simpa using hτ (τ.symm w) : adjD w (τ (τ.symm w + 1)))
+  · rw [mem_tourEdgeSet_iff, hOut, hIn, tour_exists_iff]
+    simp
 
-private theorem tourEdgeSet_reverse {V : Type*} [Fintype V] [Nonempty V] [DecidableEq V]
-    (σ : Fin (Fintype.card V) ≃ V) (hV : 3 ≤ Fintype.card V) :
-    tourEdgeSet
-      { toFun := fun i => σ (-i)
-        invFun := fun v => -(σ.symm v)
-        left_inv := fun i => by simp only [Equiv.symm_apply_apply, neg_neg]
-        right_inv := fun v => by simp only [neg_neg, Equiv.apply_symm_apply] } hV =
-      tourEdgeSet σ hV := by
-  have h1_eq : (⟨1, by omega⟩ : Fin (Fintype.card V)) = 1 :=
-    Fin.ext (by rw [Fin.val_one']; exact (Nat.mod_eq_of_lt (by omega)).symm)
-  ext ⟨e, he⟩
-  simp only [tourEdgeSet, h1_eq, Finset.mem_image, Finset.mem_univ, true_and, Subtype.mk.injEq,
-    Equiv.coe_fn_mk]
-  constructor
-  · rintro ⟨i, hi⟩
-    refine ⟨-(i + 1), ?_⟩
-    rw [show -(i + 1) + 1 = -i by abel, Sym2.eq_swap]
-    exact hi
-  · rintro ⟨j, hj⟩
-    refine ⟨-(j + 1), ?_⟩
-    rw [show -(-(j + 1) + 1) = j by abel, show -(-(j + 1)) = j + 1 by abel, Sym2.eq_swap]
-    exact hj
-
-private theorem tourEdgeSet_shift {V : Type*} [Fintype V] [Nonempty V] [DecidableEq V]
-    (σ : Fin (Fintype.card V) ≃ V) (hV : 3 ≤ Fintype.card V) (s : Fin (Fintype.card V)) :
-    tourEdgeSet
-      { toFun := fun i => σ (s + i)
-        invFun := fun v => σ.symm v - s
-        left_inv := fun i => by simp only [Equiv.symm_apply_apply, add_sub_cancel_left]
-        right_inv := fun v => by simp only [add_sub_cancel, Equiv.apply_symm_apply] } hV =
-      tourEdgeSet σ hV := by
-  have h1_eq : (⟨1, by omega⟩ : Fin (Fintype.card V)) = 1 :=
-    Fin.ext (by rw [Fin.val_one']; exact (Nat.mod_eq_of_lt (by omega)).symm)
-  ext ⟨e, he⟩
-  simp only [tourEdgeSet, h1_eq, Finset.mem_image, Finset.mem_univ, true_and, Subtype.mk.injEq,
-    Equiv.coe_fn_mk]
-  constructor
-  · rintro ⟨i, hi⟩
-    refine ⟨s + i, ?_⟩
-    rw [add_assoc]
-    exact hi
-  · rintro ⟨j, hj⟩
-    refine ⟨j - s, ?_⟩
-    rwa [show s + (j - s) = j by abel, show s + (j - s + 1) = j + 1 by abel]
+/-- Reindexing a tour by a bijection of the positions that sends each step to a step, in either
+direction, does not change its edge set. -/
+private theorem tourEdgeSet_congr {V : Type*} [Fintype V] [DecidableEq V]
+    [NeZero (Fintype.card V)] {σ σ' : Fin (Fintype.card V) ≃ V} (hV : 3 ≤ Fintype.card V)
+    (e : Fin (Fintype.card V) ≃ Fin (Fintype.card V))
+    (h : ∀ i, s(σ' i, σ' (i + 1)) = s(σ (e i), σ (e i + 1))) :
+    tourEdgeSet σ' hV = tourEdgeSet σ hV := by
+  ext ⟨x, hx⟩
+  simp only [tourEdgeSet, fin_mk_one (n := Fintype.card V) (by omega), Finset.mem_image,
+    Finset.mem_univ, true_and, Subtype.mk.injEq, h]
+  exact (e.surjective.exists (p := fun j => s(σ j, σ (j + 1)) = x)).symm
 
 /-- For `3 ≤ M`, `i - 1 ≠ i + 1` in `Fin M`. -/
 theorem fin_sub_one_ne_add_one {M : ℕ} [NeZero M] (hM : 3 ≤ M) (i : Fin M) :
     i - 1 ≠ i + 1 := by
   intro h
-  have h1 : (1 : Fin M).1 = 1 := by rw [Fin.val_one']; exact Nat.mod_eq_of_lt (by omega)
-  have hsum : i + (1 + 1) = i + 0 := by
-    calc
-      i + (1 + 1) = i + 1 + 1 := (add_assoc i 1 1).symm
-      _ = i - 1 + 1 := by rw [← h]
-      _ = i + 0 := by rw [sub_add_cancel, add_zero]
-  have h20 : (1 + 1 : Fin M) = 0 := add_left_cancel hsum
-  have hv := congrArg Fin.val h20
-  rw [Fin.val_add, h1, Fin.val_zero, Nat.mod_eq_of_lt (by omega)] at hv
-  omega
+  have := congrArg Fin.val (sub_eq_iff_eq_add.1 h)
+  rw [fin_val_add_one_eq_ite (by omega), fin_val_add_one_eq_ite (by omega)] at this
+  split_ifs at this <;> omega
 
-private def midPrev {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ) (w : W)
-    (k : Fin (splitMidLen v₀ pad w)) : SplitV W v₀ pad :=
-  if h : k.1 = 0 then .vIn w else .vMid w ⟨k.1 - 1, by omega⟩
+/-- Induction around the cycle `Fin n`: a property that holds at `0` and passes from `i` to
+`i + 1` holds everywhere. -/
+private theorem fin_cyclic_induction {n : ℕ} [NeZero n] {P : Fin n → Prop} (zero : P 0)
+    (succ : ∀ i, P i → P (i + 1)) (i : Fin n) : P i := by
+  obtain ⟨k, hk⟩ := i
+  induction k with
+  | zero => exact zero
+  | succ k ih =>
+    convert succ _ (ih (by omega)) using 1
+    exact Fin.ext (Fin.val_add_one_of_lt' (i := ⟨k, by omega⟩) hk).symm
 
-private def midNext {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ) (w : W)
-    (k : Fin (splitMidLen v₀ pad w)) : SplitV W v₀ pad :=
-  if h : k.1 + 1 = splitMidLen v₀ pad w then .vOut w
-  else .vMid w ⟨k.1 + 1, by have := k.2; omega⟩
+private def splitFin {W : Type*} [Fintype W] [DecidableEq W] (v₀ : W) (pad : ℕ) (n : ℕ) :
+    Fin (Fintype.card (SplitV W v₀ pad)) :=
+  ⟨n % Fintype.card (SplitV W v₀ pad), Nat.mod_lt _ Fintype.card_pos⟩
 
-private theorem adj_vMid_iff {W : Type*} [DecidableEq W] (v₀ : W) (pad : ℕ)
-    (adjD : W → W → Prop) (w : W) (k : Fin (splitMidLen v₀ pad w)) (x : SplitV W v₀ pad) :
-    (paddedSplitGraph v₀ pad adjD).Adj (.vMid w k) x ↔
-      x = midPrev v₀ pad w k ∨ x = midNext v₀ pad w k := by
-  have hk_lt : k.1 < splitMidLen v₀ pad w := k.2
-  have hvMid_eq : ∀ {w₁ w₂ k₁ k₂},
-      SplitV.vMid (W := W) (v₀ := v₀) (pad := pad) w₁ k₁ = .vMid w₂ k₂ →
-        w₁ = w₂ ∧ k₁.1 = k₂.1 := by
-    rintro _ _ _ _ ⟨⟩
-    exact ⟨rfl, rfl⟩
-  cases x with
-  | vIn u =>
-      simp only [paddedSplitGraph, splitAdjRel, midPrev, midNext]
-      by_cases h0 : k.1 = 0 <;> simp only [h0, ↓reduceDIte] <;>
-        split_ifs <;> simp only [or_false, SplitV.vIn.injEq, eq_comm, and_true, and_false]
-  | vMid u k' =>
-      simp only [paddedSplitGraph, splitAdjRel]
-      constructor
-      · rintro ⟨hwu, hstep⟩
-        subst hwu
-        rcases hstep with hstep | hstep
-        · right
-          simp only [midNext, show ¬ k.1 + 1 = splitMidLen v₀ pad w by have := k'.2; omega,
-            ↓reduceDIte]
-          congr 1
-          exact Fin.ext hstep.symm
-        · left
-          simp only [midPrev, show ¬ k.1 = 0 by omega, ↓reduceDIte]
-          congr 1
-          exact Fin.ext (by dsimp only; omega)
-      · rintro (h | h)
-        · by_cases h0 : k.1 = 0
-          · simp only [midPrev, h0, ↓reduceDIte] at h
-            cases h
-          · simp only [midPrev, h0, ↓reduceDIte] at h
-            obtain ⟨hwu, hval⟩ := hvMid_eq h
-            subst hwu
-            exact ⟨rfl, Or.inr (by dsimp only at hval; omega)⟩
-        · by_cases hlast : k.1 + 1 = splitMidLen v₀ pad w
-          · simp only [midNext, hlast, ↓reduceDIte] at h
-            cases h
-          · simp only [midNext, hlast, ↓reduceDIte] at h
-            obtain ⟨hwu, hval⟩ := hvMid_eq h
-            subst hwu
-            exact ⟨rfl, Or.inl (by dsimp only at hval; omega)⟩
-  | vOut u =>
-      simp only [paddedSplitGraph, splitAdjRel, midPrev, midNext]
-      by_cases hlast : k.1 + 1 = splitMidLen v₀ pad w <;> simp only [hlast, ↓reduceDIte] <;>
-        split_ifs <;> simp only [or_false, false_or, SplitV.vOut.injEq, eq_comm, and_true,
-          and_false]
+private theorem splitFin_succ {W : Type*} [Fintype W] [DecidableEq W] (v₀ : W) (pad : ℕ)
+    (hM : 1 < Fintype.card (SplitV W v₀ pad)) (n : ℕ) :
+    splitFin v₀ pad (n + 1) = splitFin v₀ pad n + 1 :=
+  Fin.ext (by simp only [splitFin, Fin.val_add, fin_one_val hM, Nat.mod_add_mod])
+
+private def splitStep {W : Type*} [Fintype W] [DecidableEq W] (v₀ : W) (pad : ℕ)
+    (σ : Fin (Fintype.card (SplitV W v₀ pad)) ≃ SplitV W v₀ pad) (n : ℕ) : SplitV W v₀ pad :=
+  σ (splitFin v₀ pad n)
+
+section Tour
+
+variable {W : Type*} [Fintype W] [DecidableEq W] {v₀ : W} {pad : ℕ} {adjD : W → W → Prop}
+  {σ : Fin (Fintype.card (SplitV W v₀ pad)) ≃ SplitV W v₀ pad}
+
+/-- One more step along the tour leads to the successor of the current vertex. -/
+private theorem splitStep_succ (hM : 1 < Fintype.card (SplitV W v₀ pad)) (n : ℕ) :
+    splitStep v₀ pad σ (n + 1) = σ (σ.symm (splitStep v₀ pad σ n) + 1) := by
+  simp [splitStep, splitFin_succ v₀ pad hM]
+
+/-- The first `|SplitV W v₀ pad|` steps of a tour are at distinct vertices. -/
+private theorem splitStep_inj {a b : ℕ} (h : splitStep v₀ pad σ a = splitStep v₀ pad σ b)
+    (ha : a < Fintype.card (SplitV W v₀ pad)) (hb : b < Fintype.card (SplitV W v₀ pad)) :
+    a = b := by
+  simpa [splitStep, splitFin, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] using h
+
+/-- After `|SplitV W v₀ pad|` steps a tour is back at its start. -/
+private theorem splitStep_card :
+    splitStep v₀ pad σ (Fintype.card (SplitV W v₀ pad)) = σ 0 :=
+  congrArg σ (Fin.ext (Nat.mod_self _))
+
+variable (hM3 : 3 ≤ Fintype.card (SplitV W v₀ pad))
+  (hadj : ∀ i, (paddedSplitGraph v₀ pad adjD).Adj (σ i) (σ (i + 1)))
+
+include hM3 hadj
+
+/-- The two tour neighbours of a middle vertex are its two neighbours in the split graph. -/
+private theorem tour_vMid_nbrs {i : Fin (Fintype.card (SplitV W v₀ pad))} {w : W}
+    {k : Fin (splitMidLen v₀ pad w)} (h : σ i = .vMid w k) :
+    σ (i - 1) = midPrev v₀ pad w k ∧ σ (i + 1) = midNext v₀ pad w k ∨
+      σ (i - 1) = midNext v₀ pad w k ∧ σ (i + 1) = midPrev v₀ pad w k := by
+  have hp := hadj i
+  have hm := (hadj (i - 1)).symm
+  rw [sub_add_cancel] at hm
+  rw [h, adj_vMid_iff] at hp hm
+  have hne := σ.injective.ne (fin_sub_one_ne_add_one hM3 i)
+  rcases hm with a | a <;> rcases hp with b | b
+  exacts [absurd (a.trans b.symm) hne, .inl ⟨a, b⟩, .inr ⟨a, b⟩, absurd (a.trans b.symm) hne]
+
+/-- A tour of the split graph has a parametrization with the same edge set that starts with
+`vIn v₀`, `vMid v₀ 0`. -/
+private theorem exists_tour_start :
+    ∃ σ' : Fin (Fintype.card (SplitV W v₀ pad)) ≃ SplitV W v₀ pad,
+      tourEdgeSet σ' hM3 = tourEdgeSet σ hM3 ∧ σ' 0 = .vIn v₀ ∧
+        σ' 1 = .vMid v₀ ⟨0, splitMidLen_pos v₀ pad v₀⟩ := by
+  obtain ⟨k, hk⟩ := σ.surjective (.vMid v₀ ⟨0, splitMidLen_pos v₀ pad v₀⟩)
+  rcases tour_vMid_nbrs hM3 hadj hk with ⟨h, -⟩ | ⟨-, h⟩ <;>
+    simp only [midPrev, ↓reduceDIte] at h
+  · exact ⟨(Equiv.addLeft (k - 1)).trans σ,
+      tourEdgeSet_congr hM3 (Equiv.addLeft (k - 1)) fun i => by simp [add_assoc],
+      by simpa using h, by simpa using hk⟩
+  · exact ⟨(Equiv.subLeft (k + 1)).trans σ,
+      tourEdgeSet_congr hM3 (Equiv.subLeft k) fun i => by
+        simp [Sym2.eq_swap, sub_add_eq_add_sub],
+      by simpa using h, by simpa using hk⟩
+
+/-- A tour that starts with `vIn v₀`, `vMid v₀ 0` traverses every gadget forwards: it steps from
+`vIn w` to `vMid w 0`, from a middle vertex to the next one or to `vOut w`, and from `vOut w`
+along an arc of `adjD`. -/
+private theorem tour_fwd (h0 : σ 0 = .vIn v₀)
+    (h1 : σ 1 = .vMid v₀ ⟨0, splitMidLen_pos v₀ pad v₀⟩)
+    (i : Fin (Fintype.card (SplitV W v₀ pad))) :
+    (∀ w, σ i = .vIn w → σ (i + 1) = .vMid w ⟨0, splitMidLen_pos v₀ pad w⟩) ∧
+    (∀ w k, σ i = .vMid w k → σ (i + 1) = midNext v₀ pad w k) ∧
+    (∀ w, σ i = .vOut w → ∃ w', adjD w w' ∧ σ (i + 1) = .vIn w') := by
+  induction i using fin_cyclic_induction with
+  | zero => simp [h0, h1]
+  | succ i ih =>
+    obtain ⟨ihI, ihM, ihO⟩ := ih
+    have hne := σ.injective.ne (fin_sub_one_ne_add_one hM3 (i + 1))
+    rw [add_sub_cancel_right] at hne
+    refine ⟨fun w h => ?_, fun w k h => ?_, fun w h => ?_⟩
+    · -- `vMid w 0` is next to `vIn w` on the tour, and it is not the vertex before `vIn w`.
+      obtain ⟨r, hr⟩ := σ.surjective (.vMid w ⟨0, splitMidLen_pos v₀ pad w⟩)
+      rcases tour_vMid_nbrs hM3 hadj hr with ⟨hm, -⟩ | ⟨-, hp⟩
+      · rw [← hr, ← sub_eq_iff_eq_add.1 (σ.injective (hm.trans h.symm))]
+      · obtain rfl := add_right_cancel (σ.injective (hp.trans h.symm))
+        exact absurd ((ihM _ _ hr).symm.trans h) (by unfold midNext; split_ifs <;> simp)
+    · -- The vertex before `vMid w k` is not `midNext w k`, from which the tour steps forwards.
+      rcases tour_vMid_nbrs hM3 hadj h with ⟨-, h2⟩ | ⟨h1', -⟩
+      · exact h2
+      · rw [add_sub_cancel_right] at h1'
+        unfold midNext at h1'
+        split_ifs at h1'
+        · obtain ⟨w', -, hw'⟩ := ihO _ h1'
+          cases hw'.symm.trans h
+        · exact absurd ((ihM _ _ h1').symm.trans h)
+            (by unfold midNext; split_ifs <;> simp [Fin.ext_iff, add_assoc])
+    · -- The vertex before `vOut w` is not a `vIn`, so it is the last middle vertex of `w`.
+      have hz := hadj (i + 1)
+      have hx := (hadj i).symm
+      rw [h] at hz hx
+      rcases adj_vOut hz with hz | hz
+      · rcases adj_vOut hx with hx | ⟨a, -, hx⟩
+        · exact absurd (hx.trans hz.symm) hne
+        · cases (ihI a hx).symm.trans h
+      · exact hz
+
+/-- A tour that starts with `vIn v₀`, `vMid v₀ 0` and is at `vIn w` at step `n` runs through the
+middle vertices of `w` and is at `vOut w` at step `n + 1 + splitMidLen v₀ pad w`. -/
+private theorem splitStep_vOut (h0 : σ 0 = .vIn v₀)
+    (h1 : σ 1 = .vMid v₀ ⟨0, splitMidLen_pos v₀ pad v₀⟩) {n : ℕ} {w : W}
+    (h : splitStep v₀ pad σ n = .vIn w) :
+    splitStep v₀ pad σ (n + 1 + splitMidLen v₀ pad w) = .vOut w := by
+  have hfwd := tour_fwd hM3 hadj h0 h1
+  have hmid : ∀ k (hk : k < splitMidLen v₀ pad w),
+      splitStep v₀ pad σ (n + 1 + k) = .vMid w ⟨k, hk⟩ := by
+    intro k
+    induction k with
+    | zero =>
+      intro _
+      rw [add_zero, splitStep_succ (by omega), h]
+      exact (hfwd _).1 w (σ.apply_symm_apply _)
+    | succ k ih =>
+      intro hk
+      rw [← add_assoc, splitStep_succ (by omega), ih (by omega),
+        (hfwd _).2.1 w _ (σ.apply_symm_apply _), midNext, dite_eq_right (by dsimp only; omega)]
+  have hpos := splitMidLen_pos v₀ pad w
+  rw [show n + 1 + splitMidLen v₀ pad w = n + 1 + (splitMidLen v₀ pad w - 1) + 1 by omega,
+    splitStep_succ (by omega), hmid _ (by omega), (hfwd _).2.1 w _ (σ.apply_symm_apply _),
+    midNext, dite_eq_left (by dsimp only; omega)]
+
+end Tour
 
 /-- Every undirected tour of `paddedSplitGraph v₀ pad adjD` (`|W| ≥ 2`) induces a directed
 Hamiltonian tour of `(W, adjD)` matching the inter-gadget arcs. -/
@@ -766,456 +607,57 @@ theorem exists_dirTour_of_paddedSplitTour {W : Type*} [Fintype W] [Nonempty W] [
           ∃ t : Fin (Fintype.card W), τ t = u ∧ τ (t + 1) = w) := by
   classical
   obtain ⟨⟨hM3, σ₀, rfl⟩, hsub⟩ := hF
-  let M := Fintype.card (SplitV W v₀ pad)
-  have hM_card : M = 3 * Fintype.card W + pad := card_splitV v₀ pad
-  have hMpos : 0 < M := by omega
-  have h1_M : (1 : Fin M).1 = 1 := by
-    rw [Fin.val_one']; exact Nat.mod_eq_of_lt (by omega)
-  have h1_M_eq : (⟨1, by omega⟩ : Fin M) = 1 := Fin.ext h1_M.symm
-  have hadj0 : ∀ i : Fin M, (paddedSplitGraph v₀ pad adjD).Adj (σ₀ i) (σ₀ (i + 1)) := fun i =>
-    (SimpleGraph.mem_edgeSet _).1 (hsub ⟨s(σ₀ i, σ₀ (i + 1)), by
-      rw [← h1_M_eq]; exact tourEdge_mem_top_edgeSet hM3 σ₀ i⟩
-      (Finset.mem_image.2 ⟨i, Finset.mem_univ _, Subtype.ext (by dsimp only; rw [h1_M_eq])⟩))
-  let mid0 : SplitV W v₀ pad := .vMid v₀ ⟨0, splitMidLen_pos v₀ pad v₀⟩
-  let k0 : Fin M := σ₀.symm mid0
-  have hk0_eq : σ₀ k0 = mid0 := σ₀.apply_symm_apply mid0
-  have hnb0_plus : (paddedSplitGraph v₀ pad adjD).Adj mid0 (σ₀ (k0 + 1)) := by
-    rw [← hk0_eq]; exact hadj0 k0
-  have hnb0_minus : (paddedSplitGraph v₀ pad adjD).Adj mid0 (σ₀ (k0 - 1)) := by
-    rw [← hk0_eq]
-    have h := (hadj0 (k0 - 1)).symm
-    rwa [show k0 - 1 + 1 = k0 by abel] at h
-  have hmem_plus := (adj_vMid_iff v₀ pad adjD v₀ ⟨0, splitMidLen_pos v₀ pad v₀⟩ _).1 hnb0_plus
-  have hmem_minus := (adj_vMid_iff v₀ pad adjD v₀ ⟨0, splitMidLen_pos v₀ pad v₀⟩ _).1 hnb0_minus
-  have hne0 : σ₀ (k0 - 1) ≠ σ₀ (k0 + 1) :=
-    fun h => fin_sub_one_ne_add_one hM3 k0 (σ₀.injective h)
-  have hprev0 : midPrev v₀ pad v₀ ⟨0, splitMidLen_pos v₀ pad v₀⟩ = .vIn v₀ := by
-    simp only [midPrev, ↓reduceDIte]
-  obtain ⟨σ₁, htour₁, k₁, hk₁_eq, hk₁_prev⟩ :
-      ∃ (σ₁ : Fin M ≃ SplitV W v₀ pad), tourEdgeSet σ₁ hM3 = tourEdgeSet σ₀ hM3 ∧
-        ∃ k₁ : Fin M, σ₁ k₁ = mid0 ∧ σ₁ (k₁ - 1) = .vIn v₀ := by
-    rcases hmem_minus with hm | hm
-    · exact ⟨σ₀, rfl, k0, hk0_eq, hm.trans hprev0⟩
-    · have hp : σ₀ (k0 + 1) = .vIn v₀ := by
-        rcases hmem_plus with hp | hp
-        · exact hp.trans hprev0
-        · exfalso; exact hne0 (hm.trans hp.symm)
-      let σ₁ : Fin M ≃ SplitV W v₀ pad :=
-        { toFun := fun i => σ₀ (-i)
-          invFun := fun v => -(σ₀.symm v)
-          left_inv := fun i => by simp only [Equiv.symm_apply_apply, neg_neg]
-          right_inv := fun v => by simp only [neg_neg, Equiv.apply_symm_apply] }
-      refine ⟨σ₁, tourEdgeSet_reverse σ₀ hM3, -k0, ?_, ?_⟩
-      · simpa only [σ₁, Equiv.coe_fn_mk, neg_neg] using hk0_eq
-      · simp only [σ₁, Equiv.coe_fn_mk, show -(-k0 - 1) = k0 + 1 by abel, hp]
-  let σ : Fin M ≃ SplitV W v₀ pad :=
-    { toFun := fun i => σ₁ ((k₁ - 1) + i)
-      invFun := fun v => σ₁.symm v - (k₁ - 1)
-      left_inv := fun i => by simp only [Equiv.symm_apply_apply, add_sub_cancel_left]
-      right_inv := fun v => by simp only [add_sub_cancel, Equiv.apply_symm_apply] }
-  have htour : tourEdgeSet σ hM3 = tourEdgeSet σ₀ hM3 := by
-    simpa only [σ] using (tourEdgeSet_shift σ₁ hM3 (k₁ - 1)).trans htour₁
-  have hσ0 : σ 0 = .vIn v₀ := by
-    simpa only [σ, Equiv.coe_fn_mk, add_zero] using hk₁_prev
-  have hσ1 : σ 1 = mid0 := by
-    simpa only [σ, Equiv.coe_fn_mk, sub_add_cancel] using hk₁_eq
-  have hadj : ∀ i : Fin M, (paddedSplitGraph v₀ pad adjD).Adj (σ i) (σ (i + 1)) := fun i =>
-    (SimpleGraph.mem_edgeSet _).1 (hsub ⟨s(σ i, σ (i + 1)), by
-      rw [← h1_M_eq]; exact tourEdge_mem_top_edgeSet hM3 σ i⟩
-      (by
-        rw [← htour]
-        exact Finset.mem_image.2 ⟨i, Finset.mem_univ _, Subtype.ext (by dsimp only; rw [h1_M_eq])⟩))
-  let finOf : ℕ → Fin M := fun n => ⟨n % M, Nat.mod_lt _ hMpos⟩
-  let stepNat : ℕ → SplitV W v₀ pad := fun n => σ (finOf n)
-  have hfin_succ : ∀ n : ℕ, finOf (n + 1) = finOf n + 1 := fun n => by
-    ext
-    simp only [finOf, Fin.val_add, h1_M, Nat.mod_add_mod]
-  have hstep_adj : ∀ n : ℕ, (paddedSplitGraph v₀ pad adjD).Adj (stepNat n) (stepNat (n + 1)) :=
-    fun n => by
-    dsimp only [stepNat]
-    rw [hfin_succ n]
-    exact hadj (finOf n)
-  have hstep_ne2 : ∀ n : ℕ, stepNat (n + 2) ≠ stepNat n := fun n h => by
-    have h2 : finOf (n + 2) = finOf (n + 1) + 1 := hfin_succ (n + 1)
-    have hn : finOf n = finOf (n + 1) - 1 := by
-      have hs : finOf (n + 1) = finOf n + 1 := hfin_succ n
-      rw [hs, add_sub_cancel_right]
-    have hfeq : finOf (n + 1) + 1 = finOf (n + 1) - 1 := by
-      rw [← h2, ← hn]; exact σ.injective h
-    exact fin_sub_one_ne_add_one hM3 (finOf (n + 1)) hfeq.symm
-  have hblock_walk : ∀ (t : ℕ) (w : W),
-      stepNat t = .vIn w → stepNat (t + 1) = .vMid w ⟨0, splitMidLen_pos v₀ pad w⟩ →
-        (∀ k (hk : k < splitMidLen v₀ pad w), stepNat (t + 1 + k) = .vMid w ⟨k, hk⟩) ∧
-        stepNat (t + 1 + splitMidLen v₀ pad w) = .vOut w ∧
-        ∃ w', adjD w w' ∧ stepNat (t + 2 + splitMidLen v₀ pad w) = .vIn w' ∧
-          stepNat (t + 3 + splitMidLen v₀ pad w) = .vMid w' ⟨0, splitMidLen_pos v₀ pad w'⟩ := by
-    intro t w ht0 ht1
-    have hmid_pair : ∀ k (hk : k < splitMidLen v₀ pad w),
-        stepNat (t + 1 + k) = .vMid w ⟨k, hk⟩ ∧
-        stepNat (t + k) = midPrev v₀ pad w ⟨k, hk⟩ := by
-      intro k
-      induction k with
-      | zero =>
-          intro _
-          exact ⟨ht1, by simpa only [add_zero, midPrev, ↓reduceDIte] using ht0⟩
-      | succ k ih =>
-          intro hk1
-          have hk : k < splitMidLen v₀ pad w := by omega
-          obtain ⟨hcur, hprev_eq⟩ := ih hk
-          have hnb := hstep_adj (t + 1 + k)
-          rw [hcur] at hnb
-          rcases (adj_vMid_iff v₀ pad adjD w ⟨k, hk⟩ _).1 hnb with hprev | hnext
-          · exfalso
-            rw [show t + 1 + k + 1 = t + k + 2 by omega] at hprev
-            exact hstep_ne2 (t + k) (hprev.trans hprev_eq.symm)
-          · simp only [midNext, show ¬ k + 1 = splitMidLen v₀ pad w by omega, ↓reduceDIte] at hnext
-            refine ⟨by simpa only [add_assoc] using hnext, ?_⟩
-            rw [show t + (k + 1) = t + 1 + k by omega]
-            simpa only [midPrev, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceDIte,
-              Nat.add_sub_cancel] using hcur
-    have hmid : ∀ k (hk : k < splitMidLen v₀ pad w), stepNat (t + 1 + k) = .vMid w ⟨k, hk⟩ :=
-      fun k hk => (hmid_pair k hk).1
-    have hout : stepNat (t + 1 + splitMidLen v₀ pad w) = .vOut w := by
-      let k := splitMidLen v₀ pad w - 1
-      have hk : k < splitMidLen v₀ pad w := by have := splitMidLen_pos v₀ pad w; omega
-      obtain ⟨hcur, hprev_eq⟩ := hmid_pair k hk
-      have hnb := hstep_adj (t + 1 + k)
-      rw [hcur] at hnb
-      have hk_last : k + 1 = splitMidLen v₀ pad w := by have := splitMidLen_pos v₀ pad w; omega
-      rcases (adj_vMid_iff v₀ pad adjD w ⟨k, hk⟩ _).1 hnb with hprev | hnext
-      · exfalso
-        have heq := hprev.trans hprev_eq.symm
-        rw [show t + 1 + k + 1 = t + k + 2 by omega] at heq
-        exact hstep_ne2 (t + k) heq
-      · simp only [midNext, hk_last, ↓reduceDIte] at hnext
-        rwa [show t + 1 + splitMidLen v₀ pad w = t + 1 + k + 1 by omega]
-    have hnb_out := hstep_adj (t + 1 + splitMidLen v₀ pad w)
-    rw [hout, show t + 1 + splitMidLen v₀ pad w + 1 = t + 2 + splitMidLen v₀ pad w by omega]
-      at hnb_out
-    have hne_out : stepNat (t + 2 + splitMidLen v₀ pad w) ≠
-        .vMid w ⟨splitMidLen v₀ pad w - 1, by have := splitMidLen_pos v₀ pad w; omega⟩ := by
-      rw [show t + 2 + splitMidLen v₀ pad w = (t + splitMidLen v₀ pad w) + 2 by omega,
-        ← hmid (splitMidLen v₀ pad w - 1) (by have := splitMidLen_pos v₀ pad w; omega)]
-      rw [show t + 1 + (splitMidLen v₀ pad w - 1) = t + splitMidLen v₀ pad w by
-        have := splitMidLen_pos v₀ pad w; omega]
-      exact hstep_ne2 _
-    have hex_in : ∃ w', adjD w w' ∧ stepNat (t + 2 + splitMidLen v₀ pad w) = .vIn w' := by
-      cases hx : stepNat (t + 2 + splitMidLen v₀ pad w) with
-      | vIn w' =>
-          rw [hx] at hnb_out
-          exact ⟨w', hnb_out, rfl⟩
-      | vMid u k' =>
-          exfalso
-          rw [hx] at hnb_out
-          dsimp only [paddedSplitGraph, splitAdjRel] at hnb_out
-          rcases hnb_out with ⟨hwu, hk'⟩
-          subst hwu
-          have hk'eq : (⟨splitMidLen v₀ pad w - 1, by
-              have := splitMidLen_pos v₀ pad w; omega⟩ : Fin (splitMidLen v₀ pad w)) = k' :=
-            Fin.ext (by dsimp only; omega)
-          rw [← hk'eq] at hx
-          exact hne_out hx
-      | vOut u =>
-          exfalso
-          rw [hx] at hnb_out
-          exact hnb_out
-    obtain ⟨w', hww', hw'⟩ := hex_in
-    have hw'1 : stepNat (t + 3 + splitMidLen v₀ pad w) =
-        .vMid w' ⟨0, splitMidLen_pos v₀ pad w'⟩ := by
-      let m0 : SplitV W v₀ pad := .vMid w' ⟨0, splitMidLen_pos v₀ pad w'⟩
-      let r := σ.symm m0
-      have hr : σ r = m0 := σ.apply_symm_apply m0
-      have hadj_r : (paddedSplitGraph v₀ pad adjD).Adj m0 (σ (r + 1)) := by
-        rw [← hr]; exact hadj r
-      have hadj_rm : (paddedSplitGraph v₀ pad adjD).Adj m0 (σ (r - 1)) := by
-        rw [← hr]; have h := (hadj (r - 1)).symm; rwa [show r - 1 + 1 = r by abel] at h
-      have hr_plus :=
-        (adj_vMid_iff v₀ pad adjD w' ⟨0, splitMidLen_pos v₀ pad w'⟩ (σ (r + 1))).1 hadj_r
-      have hr_minus :=
-        (adj_vMid_iff v₀ pad adjD w' ⟨0, splitMidLen_pos v₀ pad w'⟩ (σ (r - 1))).1 hadj_rm
-      have hne_r : σ (r - 1) ≠ σ (r + 1) :=
-        fun h => fin_sub_one_ne_add_one hM3 r (σ.injective h)
-      have hprev_w' : midPrev v₀ pad w' ⟨0, splitMidLen_pos v₀ pad w'⟩ = .vIn w' := by
-        simp only [midPrev, ↓reduceDIte]
-      have hid : finOf (t + 2 + splitMidLen v₀ pad w) = r - 1 ∨
-          finOf (t + 2 + splitMidLen v₀ pad w) = r + 1 := by
-        rcases hr_minus with hm | hm
-        · left; exact σ.injective (hw'.trans (hm.trans hprev_w').symm)
-        · rcases hr_plus with hp | hp
-          · right; exact σ.injective (hw'.trans (hp.trans hprev_w').symm)
-          · exfalso; exact hne_r (hm.trans hp.symm)
-      rcases hid with hid | hid
-      · dsimp only [stepNat]
-        rw [show t + 3 + splitMidLen v₀ pad w = (t + 2 + splitMidLen v₀ pad w) + 1 by omega,
-          hfin_succ, hid, sub_add_cancel]
-        exact hr
-      · exfalso
-        have hbad : stepNat (t + 1 + splitMidLen v₀ pad w) = m0 := by
-          dsimp only [stepNat]
-          have hadd : finOf (t + 1 + splitMidLen v₀ pad w) + 1 =
-              finOf (t + 2 + splitMidLen v₀ pad w) := by
-            rw [← hfin_succ]; congr 1; omega
-          have hsub : finOf (t + 1 + splitMidLen v₀ pad w) = r := by
-            rw [hid] at hadd
-            calc finOf (t + 1 + splitMidLen v₀ pad w)
-                = finOf (t + 1 + splitMidLen v₀ pad w) + 1 - 1 := (add_sub_cancel_right _ _).symm
-              _ = r + 1 - 1 := by rw [hadd]
-              _ = r := add_sub_cancel_right _ _
-          rw [hsub, hr]
-        rw [hout] at hbad
-        dsimp only [m0] at hbad
-        cases hbad
-    exact ⟨hmid, hout, w', hww', hw', hw'1⟩
-  let BlockState := {p : ℕ × W //
-    stepNat p.1 = .vIn p.2 ∧ stepNat (p.1 + 1) = .vMid p.2 ⟨0, splitMidLen_pos v₀ pad p.2⟩}
-  let initBlock : BlockState :=
-    ⟨(0, v₀), by
-      have h0 : finOf 0 = 0 := Fin.ext (by simp only [finOf, Nat.zero_mod, Fin.val_zero])
-      simpa only [stepNat, h0] using hσ0,
-      by
-        have h1f : finOf (0 + 1) = 1 :=
-          Fin.ext (by simp only [finOf, zero_add, h1_M, Nat.mod_eq_of_lt (by omega : 1 < M)])
-        simpa only [stepNat, h1f] using hσ1⟩
-  let nextBlock (s : BlockState) :
-      {s' : BlockState // s'.1.1 = s.1.1 + 2 + splitMidLen v₀ pad s.1.2 ∧ adjD s.1.2 s'.1.2} :=
-    let h := hblock_walk s.1.1 s.1.2 s.2.1 s.2.2
-    let w' := Classical.choose h.2.2
-    let hw' := Classical.choose_spec h.2.2
-    ⟨⟨(s.1.1 + 2 + splitMidLen v₀ pad s.1.2, w'), hw'.2.1,
-      by rw [show s.1.1 + 2 + splitMidLen v₀ pad s.1.2 + 1 =
-          s.1.1 + 3 + splitMidLen v₀ pad s.1.2 by omega]; exact hw'.2.2⟩, rfl, hw'.1⟩
-  let seq : ℕ → BlockState := Nat.rec initBlock fun _ s => (nextBlock s).1
-  let pos : ℕ → ℕ := fun r => (seq r).1.1
-  let vert : ℕ → W := fun r => (seq r).1.2
-  have hseq_step : ∀ r, pos (r + 1) = pos r + 2 + splitMidLen v₀ pad (vert r) ∧
-      adjD (vert r) (vert (r + 1)) := fun r => (nextBlock (seq r)).2
-  have hsum_pos : ∀ k, pos k = ∑ r ∈ Finset.range k, (2 + splitMidLen v₀ pad (vert r)) := by
-    intro k
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-        rw [Finset.sum_range_succ, ← ih, (hseq_step k).1, Nat.add_assoc]
-  have htotal_sum : ∑ w : W, (2 + splitMidLen v₀ pad w) = M := by
-    rw [hM_card, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul,
-      sum_splitMidLen]
-    ring
-  have hwalk_lt : ∀ k, k ≤ Fintype.card W →
-      (∀ r₁ r₂, r₁ < r₂ → r₂ < k → vert r₁ ≠ vert r₂) ∧
-      (∀ r, r < k → pos r < M) := by
-    intro k hk
-    induction k with
+  obtain ⟨σ, htour, hσ0, hσ1⟩ := exists_tour_start hM3 (tourEdgeSet_subset_iff.1 hsub)
+  have hadj := tourEdgeSet_subset_iff.1 (htour ▸ hsub)
+  have hM := card_splitV v₀ pad
+  have hS0 : splitStep v₀ pad σ 0 = .vIn v₀ := hσ0
+  have hfwd := tour_fwd hM3 hadj hσ0 hσ1
+  -- `next w` is the vertex whose gadget the tour enters when it leaves the gadget of `w`.
+  choose next hnext_adj hnext using fun w => (hfwd _).2.2 w (σ.apply_symm_apply (.vOut w))
+  have hin : ∀ r, splitStep v₀ pad σ (pad + 2 + 3 * r) = .vOut (next^[r] v₀) →
+      splitStep v₀ pad σ (pad + 3 + 3 * r) = .vIn (next^[r + 1] v₀) := fun r h => by
+    rw [show pad + 3 + 3 * r = pad + 2 + 3 * r + 1 by omega, splitStep_succ (by omega), h, hnext,
+      Function.iterate_succ_apply']
+  -- The gadget of `next^[r] v₀` ends at step `pad + 2 + 3 * r` of the tour.
+  have hpos : ∀ r, r < Fintype.card W →
+      splitStep v₀ pad σ (pad + 2 + 3 * r) = .vOut (next^[r] v₀) := by
+    intro r
+    induction r with
     | zero =>
-        exact ⟨fun _ _ _ h => absurd h (Nat.not_lt_zero _),
-          fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    | succ k ih =>
-        obtain ⟨hinj, hlt⟩ := ih (Nat.le_of_succ_le hk)
-        have hpos_k : pos k < M := by
-          have him_inj : Set.InjOn vert (Finset.range k) := fun r₁ hr₁ r₂ hr₂ heq => by
-            rw [Finset.coe_range, Set.mem_Iio] at hr₁ hr₂
-            rcases lt_trichotomy r₁ r₂ with h | rfl | h
-            · exact absurd heq (hinj r₁ r₂ h hr₂)
-            · rfl
-            · exact absurd heq.symm (hinj r₂ r₁ h hr₁)
-          have him_sum := Finset.sum_image (f := fun w => 2 + splitMidLen v₀ pad w) him_inj
-          rw [hsum_pos k, ← him_sum]
-          have hsub_ne : (Finset.range k).image vert ≠ Finset.univ := by
-            intro heq
-            have hcard := congrArg Finset.card heq
-            rw [Finset.card_image_of_injOn him_inj, Finset.card_range, Finset.card_univ] at hcard
-            omega
-          have hex : ∃ w_out : W, w_out ∉ (Finset.range k).image vert := by
-            by_contra! h
-            exact hsub_ne (Finset.eq_univ_iff_forall.2 h)
-          obtain ⟨w_out, hw_out⟩ := hex
-          have hsub_erase : (Finset.range k).image vert ⊆ Finset.univ.erase w_out :=
-            fun w hw => Finset.mem_erase.2 ⟨fun hweq => hw_out (hweq ▸ hw), Finset.mem_univ w⟩
-          have hsum_le := Finset.sum_le_sum_of_subset (f := fun w => 2 + splitMidLen v₀ pad w)
-            hsub_erase
-          have herase := Finset.add_sum_erase Finset.univ (fun w => 2 + splitMidLen v₀ pad w)
-            (Finset.mem_univ w_out)
-          have hpos_out := splitMidLen_pos v₀ pad w_out
-          omega
-        refine ⟨fun r₁ r₂ hr12 hr2 => ?_, fun r hr => ?_⟩
-        · by_cases hk2 : r₂ = k
-          · subst hk2
-            have hr1_lt : pos r₁ < M := hlt r₁ hr12
-            have hfin1 : finOf (pos r₁) = ⟨pos r₁, hr1_lt⟩ := Fin.ext (Nat.mod_eq_of_lt hr1_lt)
-            have hfin2 : finOf (pos r₂) = ⟨pos r₂, hpos_k⟩ := Fin.ext (Nat.mod_eq_of_lt hpos_k)
-            have hneq_fin : (⟨pos r₁, hr1_lt⟩ : Fin M) ≠ ⟨pos r₂, hpos_k⟩ := fun h => by
-              have hval := congrArg Fin.val h
-              dsimp only at hval
-              have hmono : ∀ a b : ℕ, a < b → pos a < pos b := fun a b hab => by
-                induction b with
-                | zero => exact absurd hab (Nat.not_lt_zero _)
-                | succ b ih =>
-                    rcases Nat.lt_succ_iff_lt_or_eq.1 hab with hlt' | rfl
-                    · exact lt_trans (ih hlt') (by rw [(hseq_step b).1]; omega)
-                    · rw [(hseq_step a).1]; omega
-              have := hmono r₁ r₂ hr12
-              omega
-            intro heq
-            apply hneq_fin
-            apply σ.injective
-            rw [← hfin1, ← hfin2]
-            change stepNat (pos r₁) = stepNat (pos r₂)
-            rw [(seq r₁).2.1, (seq r₂).2.1]
-            exact congrArg SplitV.vIn heq
-          · exact hinj r₁ r₂ hr12 (by omega)
-        · rcases Nat.lt_succ_iff_lt_or_eq.1 hr with hr' | rfl
-          · exact hlt r hr'
-          · exact hpos_k
-  obtain ⟨hvert_inj, hpos_lt⟩ := hwalk_lt (Fintype.card W) le_rfl
-  let m := Fintype.card W
-  have h1_m : (1 : Fin m).1 = 1 := by
-    rw [Fin.val_one']; exact Nat.mod_eq_of_lt (by omega)
-  let τFun : Fin m → W := fun t => vert t.1
-  have hτ_inj : Function.Injective τFun := fun t₁ t₂ heq => by
-    rcases lt_trichotomy t₁.1 t₂.1 with h | h | h
-    · exact absurd heq (hvert_inj t₁.1 t₂.1 h t₂.2)
-    · exact Fin.ext h
-    · exact absurd heq.symm (hvert_inj t₂.1 t₁.1 h t₁.2)
-  let τ : Fin m ≃ W := Equiv.ofBijective τFun
-    ((Fintype.bijective_iff_injective_and_card _).2 ⟨hτ_inj, Fintype.card_fin m⟩)
-  have hτ_apply : ∀ x : Fin m, τ x = vert x.1 := fun _ => rfl
-  have him_univ : (Finset.range m).image vert = Finset.univ := by
-    refine Finset.eq_univ_of_card _ ?_
-    rw [Finset.card_image_of_injOn (fun r₁ hr₁ r₂ hr₂ heq => by
-      rw [Finset.coe_range, Set.mem_Iio] at hr₁ hr₂
-      exact congrArg Fin.val (@hτ_inj ⟨r₁, hr₁⟩ ⟨r₂, hr₂⟩ heq)),
-      Finset.card_range]
-  have hpos_m : pos m = M := by
-    have him_sum := Finset.sum_image (f := fun w => 2 + splitMidLen v₀ pad w) (g := vert)
-      (fun r₁ hr₁ r₂ hr₂ heq => by
-        rw [Finset.coe_range, Set.mem_Iio] at hr₁ hr₂
-        exact congrArg Fin.val (@hτ_inj ⟨r₁, hr₁⟩ ⟨r₂, hr₂⟩ heq))
-    rw [hsum_pos m, ← him_sum, him_univ, htotal_sum]
-  have hvert_m : vert m = vert 0 := by
-    have hstep_m : stepNat (pos m) = stepNat 0 := by
-      simp only [stepNat, hpos_m, finOf, Nat.mod_self, Nat.zero_mod]
-    have hv := (seq m).2.1.symm.trans (hstep_m.trans (seq 0).2.1)
-    exact SplitV.vIn.inj hv
-  have hdir : IsDirTour adjD τ := fun t => by
-    rw [hτ_apply, hτ_apply]
-    by_cases hlast : t.1 + 1 = m
-    · have ht0 : t + 1 = 0 := Fin.ext (by
-        simp only [Fin.val_add, h1_m, Fin.val_zero]
-        rw [hlast, Nat.mod_self])
-      rw [ht0, Fin.val_zero]
-      have hstep' := (hseq_step t.1).2
-      rwa [hlast, hvert_m] at hstep'
-    · have ht1 : (t + 1).1 = t.1 + 1 := by
-        simp only [Fin.val_add, h1_m]
-        exact Nat.mod_eq_of_lt (by omega)
-      rw [ht1]
-      exact (hseq_step t.1).2
-  refine ⟨τ, hdir, fun u w => ?_⟩
-  rw [← htour]
-  simp only [tourEdgeSet, h1_M_eq, Finset.mem_image, Finset.mem_univ, true_and, Subtype.ext_iff]
-  constructor
-  · rintro ⟨i, hi⟩
-    have hfind : ∀ k ≤ m, i.1 < pos k → ∃ r, r < k ∧ pos r ≤ i.1 ∧ i.1 < pos (r + 1) := by
-      intro k
-      induction k with
-      | zero =>
-          intro _ hlt0
-          have h0 : pos 0 = 0 := rfl
-          omega
-      | succ k ih =>
-          intro hk hlt
-          by_cases hk' : i.1 < pos k
-          · obtain ⟨r, hr, hlo, hhi⟩ := ih (Nat.le_of_succ_le hk) hk'
-            exact ⟨r, by omega, hlo, hhi⟩
-          · exact ⟨k, Nat.lt_succ_self k, by omega, hlt⟩
-    obtain ⟨r, hr, hlo, hhi⟩ := hfind m le_rfl (hpos_m ▸ i.2)
-    have hfin_i : i = finOf i.1 := Fin.ext (Nat.mod_eq_of_lt i.2).symm
-    have hfin_i1 : i + 1 = finOf (i.1 + 1) :=
-      Fin.ext (by dsimp only [finOf]; rw [Fin.val_add, h1_M])
-    have hσi : σ i = stepNat i.1 := by dsimp only [stepNat]; rw [← hfin_i]
-    have hσi1 : σ (i + 1) = stepNat (i.1 + 1) := by dsimp only [stepNat]; rw [← hfin_i1]
-    rw [hσi, hσi1] at hi
-    have hwalk := hblock_walk (pos r) (vert r) (seq r).2.1 (seq r).2.2
-    have hstep_pos : pos (r + 1) = pos r + 2 + splitMidLen v₀ pad (vert r) := (hseq_step r).1
-    by_cases h0 : i.1 = pos r
-    · exfalso
-      have hs1 : stepNat i.1 = .vIn (vert r) := by rw [h0]; exact (seq r).2.1
-      have hs2 : stepNat (i.1 + 1) = .vMid (vert r) ⟨0, splitMidLen_pos v₀ pad _⟩ := by
-        rw [h0]; exact (seq r).2.2
-      rw [hs1, hs2, Sym2.eq_iff] at hi
-      rcases hi with ⟨h, _⟩ | ⟨_, h⟩ <;> cases h
-    · by_cases hmid : i.1 < pos r + splitMidLen v₀ pad (vert r)
-      · exfalso
-        let k₁ := i.1 - (pos r + 1)
-        have hk₁ : k₁ < splitMidLen v₀ pad (vert r) := by omega
-        have hk₂ : k₁ + 1 < splitMidLen v₀ pad (vert r) := by omega
-        have hs1 : stepNat i.1 = .vMid (vert r) ⟨k₁, hk₁⟩ := by
-          rw [show i.1 = pos r + 1 + k₁ by omega]; exact hwalk.1 k₁ hk₁
-        have hs2 : stepNat (i.1 + 1) = .vMid (vert r) ⟨k₁ + 1, hk₂⟩ := by
-          rw [show i.1 + 1 = pos r + 1 + (k₁ + 1) by omega]; exact hwalk.1 (k₁ + 1) hk₂
-        rw [hs1, hs2, Sym2.eq_iff] at hi
-        rcases hi with ⟨h, _⟩ | ⟨h, _⟩ <;> cases h
-      · by_cases hout : i.1 = pos r + splitMidLen v₀ pad (vert r)
-        · exfalso
-          let k₁ := splitMidLen v₀ pad (vert r) - 1
-          have hk₁ : k₁ < splitMidLen v₀ pad (vert r) := by
-            have := splitMidLen_pos v₀ pad (vert r); omega
-          have hs1 : stepNat i.1 = .vMid (vert r) ⟨k₁, hk₁⟩ := by
-            rw [show i.1 = pos r + 1 + k₁ by omega]; exact hwalk.1 k₁ hk₁
-          have hs2 : stepNat (i.1 + 1) = .vOut (vert r) := by
-            rw [show i.1 + 1 = pos r + 1 + splitMidLen v₀ pad (vert r) by omega]; exact hwalk.2.1
-          rw [hs1, hs2, Sym2.eq_iff] at hi
-          rcases hi with ⟨_, h⟩ | ⟨h, _⟩ <;> cases h
-        · have hlast : i.1 = pos r + 1 + splitMidLen v₀ pad (vert r) := by omega
-          have hs1 : stepNat i.1 = .vOut (vert r) := by rw [hlast]; exact hwalk.2.1
-          have hs2 : stepNat (i.1 + 1) = .vIn (vert (r + 1)) := by
-            rw [show i.1 + 1 = pos (r + 1) by omega]
-            exact (seq (r + 1)).2.1
-          rw [hs1, hs2, Sym2.eq_iff] at hi
-          rcases hi with ⟨hu, hw⟩ | ⟨hbad, _⟩
-          · refine ⟨⟨r, hr⟩, ?_, ?_⟩
-            · rw [hτ_apply]; cases hu; rfl
-            · rw [hτ_apply]
-              by_cases hr1 : r + 1 = m
-              · have hwrap : (⟨r, hr⟩ + 1 : Fin m) = 0 := Fin.ext (by
-                  simp only [Fin.val_add, h1_m, Fin.val_zero]
-                  rw [hr1, Nat.mod_self])
-                rw [hwrap, Fin.val_zero, ← hvert_m, ← hr1]
-                cases hw; rfl
-              · have hnext : (⟨r, hr⟩ + 1 : Fin m).1 = r + 1 := by
-                  simp only [Fin.val_add, h1_m]
-                  exact Nat.mod_eq_of_lt (by omega)
-                rw [hnext]
-                cases hw; rfl
-          · cases hbad
-  · rintro ⟨t, rfl, rfl⟩
-    let i : Fin M := ⟨pos t.1 + 1 + splitMidLen v₀ pad (vert t.1), by
-      have := hpos_lt t.1 t.2
-      have hstep := (hseq_step t.1).1
-      by_cases hlast : t.1 + 1 = m
-      · rw [hlast, hpos_m] at hstep; omega
-      · have := hpos_lt (t.1 + 1) (by omega); omega⟩
-    refine ⟨i, ?_⟩
-    have hfin_i : i = finOf i.1 := Fin.ext (Nat.mod_eq_of_lt i.2).symm
-    have hfin_i1 : i + 1 = finOf (i.1 + 1) :=
-      Fin.ext (by dsimp only [finOf]; rw [Fin.val_add, h1_M])
-    have hσi : σ i = .vOut (τ t) := by
-      rw [hτ_apply, hfin_i]
-      exact (hblock_walk (pos t.1) (vert t.1) (seq t.1).2.1 (seq t.1).2.2).2.1
-    have hσi1 : σ (i + 1) = .vIn (τ (t + 1)) := by
-      rw [hfin_i1]
-      change stepNat (i.1 + 1) = .vIn (τ (t + 1))
-      have hipos : i.1 + 1 = pos (t.1 + 1) := by dsimp only [i]; rw [(hseq_step t.1).1]; omega
-      rw [hipos, hτ_apply]
-      by_cases hlast : t.1 + 1 = m
-      · have hwrap : t + 1 = 0 := Fin.ext (by
-          simp only [Fin.val_add, h1_m, Fin.val_zero]
-          rw [hlast, Nat.mod_self])
-        rw [hwrap, Fin.val_zero, ← hvert_m, ← hlast]
-        exact (seq (t.1 + 1)).2.1
-      · have hnext : (t + 1).1 = t.1 + 1 := by
-          simp only [Fin.val_add, h1_m]
-          exact Nat.mod_eq_of_lt (by omega)
-        rw [hnext]
-        exact (seq (t.1 + 1)).2.1
-    rw [hσi, hσi1]
+      intro _
+      have := splitStep_vOut hM3 hadj hσ0 hσ1 hS0
+      rwa [splitMidLen, ite_eq_left rfl, show 0 + 1 + (pad + 1) = pad + 2 + 3 * 0 by omega] at this
+    | succ r ih =>
+      intro hr
+      have h := hin r (ih (by omega))
+      -- A gadget entered after step `0` is not that of `v₀`, so it has one middle vertex.
+      have hne : next^[r + 1] v₀ ≠ v₀ := fun h' => by
+        have := splitStep_inj (h.trans ((congrArg _ h').trans hS0.symm)) (by omega) (by omega)
+        omega
+      have := splitStep_vOut hM3 hadj hσ0 hσ1 h
+      rwa [splitMidLen, ite_eq_right hne,
+        show pad + 3 + 3 * r + 1 + 1 = pad + 2 + 3 * (r + 1) by omega] at this
+  -- After `|W|` gadgets the tour is back at its start, and the gadgets passed are distinct.
+  have hm : next^[Fintype.card W] v₀ = v₀ := by
+    have := hin _ (hpos (Fintype.card W - 1) (by omega))
+    rw [Nat.sub_add_cancel (by omega), show pad + 3 + 3 * (Fintype.card W - 1) =
+      Fintype.card (SplitV W v₀ pad) by omega, splitStep_card, hσ0] at this
+    exact (SplitV.vIn.inj this).symm
+  have hinj : Function.Injective fun t : Fin (Fintype.card W) => next^[t.val] v₀ := fun a b h => by
+    have := splitStep_inj ((hpos a a.isLt).trans ((congrArg _ h).trans (hpos b b.isLt).symm))
+      (by omega) (by omega)
+    exact Fin.ext (by omega)
+  let τ : Fin (Fintype.card W) ≃ W := Equiv.ofBijective _
+    ((Fintype.bijective_iff_injective_and_card _).2 ⟨hinj, Fintype.card_fin _⟩)
+  have hτ : ∀ t, τ (t + 1) = next (τ t) := fun t => by
+    change next^[(t + 1).val] v₀ = next (next^[t.val] v₀)
+    rw [← Function.iterate_succ_apply' next, fin_val_add_one_eq_ite (by omega)]
+    split_ifs with h
+    · simp [h, hm]
+    · rfl
+  refine ⟨τ, fun t => hτ t ▸ hnext_adj _, fun u w => ?_⟩
+  rw [← htour, mem_tourEdgeSet_iff, tour_exists_iff, hτ, τ.apply_symm_apply, hnext,
+    (hfwd _).1 w (σ.apply_symm_apply _)]
+  simp
 
 end SplitGraph

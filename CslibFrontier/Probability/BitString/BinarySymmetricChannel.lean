@@ -7,14 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Analysis.Complex.Exponential
-public import Mathlib.InformationTheory.Hamming
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
-public import Mathlib.Topology.UnitInterval
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Event
@@ -137,7 +135,7 @@ theorem bsc_apply_toReal_anti (p : I) (hp : (p : ℝ) ≤ 1 / 2) {x x' y : ι �
   rw [bsc_apply_toReal, bsc_apply_toReal]
   obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le h
   obtain ⟨l, hl⟩ := Nat.exists_eq_add_of_le (hammingDist_le_card_fintype (x := x') (y := y))
-  have hp0 : (0 : ℝ) ≤ p := p.2.1
+  have hp0 : (0 : ℝ) ≤ p := p.property.1
   have hpq : (p : ℝ) ≤ 1 - p := by linarith
   rw [hl, Nat.add_sub_cancel_left, hk, show hammingDist x y + k + l - hammingDist x y = k + l by
     omega, pow_add, pow_add]
@@ -165,10 +163,11 @@ theorem bscNoise_toOuterMeasure_lt_weight_toReal_le (p : I) {r : ℕ}
     ((bscNoise p).toOuterMeasure {e : ι → Bool | r < weight e}).toReal ≤
       Real.exp (-2 * (r + 1 - Fintype.card ι * (p : ℝ)) ^ 2 / Fintype.card ι) := by
   rw [bscNoise_toOuterMeasure_lt_weight_toReal]
-  have hp1 : (0 : ℝ) ≤ 1 - p := sub_nonneg.mpr p.2.2
-  have hp0 : (0 : ℝ) ≤ p := p.2.1
+  have hp1 : (0 : ℝ) ≤ 1 - p := sub_nonneg.mpr p.property.2
+  have hp0 : (0 : ℝ) ≤ p := p.property.1
   refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
-    (sum_filter_le_sub_choose_mul_pow_le (Fintype.card ι) p.2.1 p.2.2 (sub_nonneg.mpr hr))
+    (sum_filter_le_sub_choose_mul_pow_le (Fintype.card ι) p.property.1 p.property.2
+      (sub_nonneg.mpr hr))
   obtain ⟨hk, hrk⟩ := mem_filter.mp hk
   refine mem_filter.mpr ⟨hk, ?_⟩
   have : (r + 1 : ℝ) ≤ k := by exact_mod_cast hrk
@@ -188,23 +187,6 @@ return `m`. -/
 theorem decodingError_def (p : I) (E : M → ι → Bool) (D : (ι → Bool) → M) (m : M) :
     decodingError p E D m = ((bsc p (E m)).toOuterMeasure {y | D y ≠ m}).toReal := by
   rw [decodingError]
-
-/-- `D` decodes `E` to a nearest codeword: the codeword of the decoded message is at least as close
-to the received word as every other codeword. For `p ≤ 1 / 2` this is maximum-likelihood decoding
-(`bsc_apply_toReal_le_of_isNearestDecoder`). -/
-@[expose] def IsNearestDecoder (E : M → ι → Bool) (D : (ι → Bool) → M) : Prop :=
-  ∀ y m, hammingDist (E (D y)) y ≤ hammingDist (E m) y
-
-/-- Every code with finitely many messages has a nearest-codeword decoder. -/
-theorem exists_isNearestDecoder [Finite M] [Nonempty M] (E : M → ι → Bool) :
-    ∃ D, IsNearestDecoder E D := by
-  choose D hD using fun y : ι → Bool => Finite.exists_min fun m => hammingDist (E m) y
-  exact ⟨D, hD⟩
-
-/-- A nearest-codeword decoder of an injective code decodes every codeword correctly. -/
-theorem IsNearestDecoder.leftInverse {E : M → ι → Bool} {D : (ι → Bool) → M}
-    (hD : IsNearestDecoder E D) (hE : Function.Injective E) : Function.LeftInverse D E :=
-  fun m => hE (hammingDist_eq_zero.mp (Nat.le_zero.mp ((hD (E m) m).trans_eq (hammingDist_self _))))
 
 /-- **Nearest-codeword decoding is maximum-likelihood decoding** on `BSC_p` for `p ≤ 1 / 2`: the
 decoded codeword is at least as likely to produce the received word as any other codeword. -/
@@ -233,7 +215,8 @@ theorem decodingError_nonneg (p : I) (E : M → ι → Bool) (D : (ι → Bool) 
   classical
   rw [decodingError_eq_bernoulliAverage]
   simpa only [bernoulliAverage_const] using
-    bernoulliAverage_mono p.2.1 p.2.2 (f := fun _ => 0) fun e => by split_ifs <;> norm_num
+    bernoulliAverage_mono p.property.1 p.property.2 (f := fun _ => 0) fun e => by
+      split_ifs <;> norm_num
 
 omit [DecidableEq ι] in
 /-- Error probabilities are at most one. -/
@@ -242,7 +225,8 @@ theorem decodingError_le_one (p : I) (E : M → ι → Bool) (D : (ι → Bool) 
   classical
   rw [decodingError_eq_bernoulliAverage]
   simpa only [bernoulliAverage_const] using
-    bernoulliAverage_mono p.2.1 p.2.2 (g := fun _ => 1) fun e => by split_ifs <;> norm_num
+    bernoulliAverage_mono p.property.1 p.property.2 (g := fun _ => 1) fun e => by
+      split_ifs <;> norm_num
 
 omit [DecidableEq ι] in
 /-- **Flipping every received bit turns `BSC_p` into `BSC_{1 - p}`**: a decoder `D` errs on `BSC_p`

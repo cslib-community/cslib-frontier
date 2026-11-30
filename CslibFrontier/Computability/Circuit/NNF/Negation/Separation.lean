@@ -36,8 +36,8 @@ by a polynomial-time algorithm; Theorem 1.1 needs neither, and neither is proved
 ## Main results
 
 * `Cslib.CubicEdgeColoring.ddnnf_negation_separation`: both bounds for one expander.
-* `Cslib.Circuits.NNF.exponential_separation_of_expanders`: Theorem 1.1, a `2^(c n)` lower bound
-  with `c > 0`, from a family of `γ`-expanders with `γ > 0`.
+* `Cslib.Circuits.NNF.exponential_separation_of_expanders`: a conditional step deriving a
+  `2^(c n)` lower bound with `c > 0` from a family of `γ`-expanders with `γ > 0`.
 * `Cslib.Circuits.NNF.exponential_separation`: Theorem 1.1.
 
 ## References
@@ -72,7 +72,7 @@ end CubicEdgeColoring
 
 namespace Circuits.NNF
 
-/-- **[ArenasBroadrickLiewVanDenBroeck2026, Theorem 1.1], from an expander family.** Suppose that
+/-- Conditional step toward [ArenasBroadrickLiewVanDenBroeck2026, Theorem 1.1]. Suppose that
 for some `γ > 0` there are cubic graphs with proper `3`-edge-colourings on unboundedly many vertex
 counts that are balanced-cut `γ`-edge expanders (as `exponential_separation` provides).
 Then there is `c > 0` such that for infinitely many `n` there is `f : (Fin n → Bool) → Bool` with a

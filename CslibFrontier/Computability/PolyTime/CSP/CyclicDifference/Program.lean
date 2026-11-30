@@ -88,8 +88,8 @@ Repeated source vertices remain separate positions; parity is invariant under th
 handled by the outer nonemptiness guard and contribute no black dart orbit. -/
 @[expose] def blackConstraints (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
     (F : CSP Rel ℕ) : CSP Table ℕ :=
-  (F.zipIdx.filter fun ((_, scope), _) => !scope.isEmpty).map fun ((rel, scope), index) =>
-    (differenceTable arity sem rel, blackScope F index scope)
+  (F.zipIdx.filter fun (c, _) => !c.scope.isEmpty).map fun (c, index) =>
+    ⟨differenceTable arity sem c.rel, blackScope F index c.scope⟩
 
 /-- Fresh block prefix length. Only actual white boundary lists fund the allocated names. -/
 @[expose] def auxiliaryPrefix (scopes : List (List ℕ)) (index : ℕ) : ℕ :=
@@ -110,7 +110,7 @@ honestly to an unsatisfiable edge instance whose two relations are even delta-ma
 @[expose] def compile (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
     (input : CSP Rel ℕ × Graph.RotationCertificate) : CSP Table ℕ :=
   if validArity arity input.1 && verifyRotationCertificate input.1 input.2 &&
-      input.1.all (fun c => nonemptySymbol arity sem c.1) then
+      input.1.all (fun c => nonemptySymbol arity sem c.rel) then
     body arity sem input.1 input.2
   else rejectEdge
 
@@ -120,20 +120,15 @@ theorem nonemptySymbol_eq_true_iff (arity : Rel → ℕ)
     nonemptySymbol arity sem r = true ↔ (booleanRelation arity sem r).Nonempty := by
   constructor
   · intro h
-    have hn : sourceRows arity sem r ≠ [] := by
-      intro he
-      simp only [nonemptySymbol, he, List.isEmpty_nil, Bool.not_true,
-        Bool.false_eq_true] at h
-    obtain ⟨word, hword⟩ := List.exists_mem_of_ne_nil _ hn
+    obtain ⟨word, hword⟩ := List.exists_mem_of_ne_nil _ (by simpa [nonemptySymbol] using h)
     obtain ⟨hw, hs⟩ := List.mem_filter.mp hword
+    rw [enumList_eq_map_ofFn] at hw
     obtain ⟨x, _, rfl⟩ := List.mem_map.mp hw
     exact ⟨x, hs⟩
   · rintro ⟨x, hx⟩
     have hm : List.ofFn x ∈ sourceRows arity sem r :=
       List.mem_filter.mpr ⟨mem_enumList.mpr List.length_ofFn, hx⟩
-    cases he : sourceRows arity sem r with
-    | nil => simp only [he, List.not_mem_nil] at hm
-    | cons row rows => simp only [nonemptySymbol, he, List.isEmpty_cons, Bool.not_false]
+    simp [nonemptySymbol, List.ne_nil_of_mem hm]
 
 /-- Every listed white boundary is distinct and bounded by the actual occurrence count,
 including for malformed certificates. -/

@@ -59,7 +59,7 @@ def compactData (memCap : ℕ) (d : Data rFib) : Option (Data rFib) := do
 compacting the resulting state and accumulating total instruction steps. -/
 def stepEval {n : ℕ} (w fuel : ℕ) (dt : Data rFib × ℕ) (o : IndexedMinPQ.Op n) :
     Option (Data rFib × ℕ) := do
-  let (d', t) ← dispatchCode.eval w fuel ⟨prepareRegs o dt.1.regs, dt.1.mem⟩
+  let (d', t) ← dispatchCode.eval w fuel ⟨code.prepareRegs o dt.1.regs, dt.1.mem⟩
   let dc ← compactData 105 d'
   pure (dc, dt.2 + t)
 
@@ -75,7 +75,7 @@ def extractAll {n : ℕ} (w fuel : ℕ) :
     ℕ → Data rFib → Option (List (Option (ℕ × ℕ)) × Data rFib)
   | 0, d => some ([], d)
   | k + 1, d => do
-    let (d', _) ← dispatchCode.eval w fuel ⟨prepareRegs (n := n) .extractMin d.regs, d.mem⟩
+    let (d', _) ← dispatchCode.eval w fuel ⟨code.prepareRegs (n := n) .extractMin d.regs, d.mem⟩
     let dc ← compactData 105 d'
     let item := if dc.regs outFlag = 0 then none else some (dc.regs outV, dc.regs outK)
     let res ← extractAll (n := n) w fuel k dc
@@ -87,7 +87,7 @@ def extractAll {n : ℕ} (w fuel : ℕ) :
 strict handle order, and then `none`. -/
 example :
     (do
-      let d0 ← code.toSubroutineCode.initFresh.eval 12 16 ⟨initRegs 4 10, fun _ => 0⟩
+      let d0 ← code.toSubroutineCode.initFresh.eval 12 16 ⟨code.initRegs 4 10, fun _ => 0⟩
       let d1 ← stepEval (n := 4) 12 16 d0 .isEmpty
       let d2 ← seqEval (n := 4) 12 16 (some d1) [.insert 3 7, .insert 1 7, .insert 2 7]
       let d3 ← stepEval (n := 4) 12 16 d2 .isEmpty
@@ -101,6 +101,20 @@ example :
     some ([1, 0, 1, 7, 0], [some (1, 7), some (2, 7), some (3, 7), none]) := by
   decide +kernel
 
+/-- Native standalone calls execute the paid conversion: a maximal-width lookup key is copied
+unchanged to the canonical slot, then extraction returns the original typed handle/key pair. -/
+example :
+    (do
+      let (x₀, _) ← code.toStandard.toSubroutineCode.initFresh.eval 10 16
+        ⟨code.initRegs 4 8, fun _ => 0⟩
+      let P := dynamicProgram (n := 4) (K_max := 1023) (w := 10) (base := 8)
+        (by decide) (by decide)
+      let (x₁, _, _) ← P.eval 10 16 (.insert 2 1023) x₀
+      let (x₂, key, _) ← P.eval 10 16 (.getKey 2) x₁
+      let (_, entry, _) ← P.eval 10 16 .extractMin x₂
+      pure (key, entry.map fun e => (e.1.val, e.2))) = some (some 1023, some (2, 1023)) := by
+  decide +kernel
+
 /-! ### 2. Degree-table consolidation and genuine cascading cuts (`n = 9`) -/
 
 /-- Nine inserts followed by `extractMin` consolidate the remaining `8` nodes into a single
@@ -109,7 +123,7 @@ both children `6` and `7` of non-root `5` first mark `5` (`mark[5] = 1`) and the
 cascading cut (`par[5] = 0`, `mark[5] = 0`, `numMarked = 0`). -/
 example :
     (do
-      let d0 ← code.toSubroutineCode.initFresh.eval 12 32 ⟨initRegs 9 10, fun _ => 0⟩
+      let d0 ← code.toSubroutineCode.initFresh.eval 12 32 ⟨code.initRegs 9 10, fun _ => 0⟩
       let d1 ← seqEval (n := 9) 12 32 (some d0)
         [.insert 0 10, .insert 1 20, .insert 2 30, .insert 3 40, .insert 4 50,
          .insert 5 60, .insert 6 70, .insert 7 80, .insert 8 90]
@@ -139,7 +153,7 @@ def dirtyMem (a : ℕ) : ℕ :=
 
 example :
     (do
-      let (d0Raw, t0) ← code.toSubroutineCode.initClear.eval 12 64 ⟨initRegs 3 10, dirtyMem⟩
+      let (d0Raw, t0) ← code.toSubroutineCode.initClear.eval 12 64 ⟨code.initRegs 3 10, dirtyMem⟩
       let d0 ← compactData 105 d0Raw
       let d1 ← seqEval (n := 3) 12 32 (some (d0, t0)) [.insert 2 15, .insert 0 15, .decreaseKey 2 9]
       let (exts, df) ← extractAll (n := 3) 12 32 3 d1.1
@@ -162,10 +176,10 @@ theorem sampleOps_valid :
 outside sentinel at address `0`. -/
 example :
     ∃ pc₀ x₀ t_init z t_ops,
-      Runs 10 initFreshProg ⟨0, ⟨initRegs 4 8, fun a => if a = 0 then 99 else 0⟩⟩ ⟨pc₀, x₀⟩
-        t_init ∧
-      (∃ out, step 10 initFreshProg ⟨pc₀, x₀⟩ = .halt out) ∧
-      RunsOps (K_max := 50) 10 8 (IndexedMinPQ.empty 4) x₀ sampleOps z t_ops ∧
+      Runs 10 code.initFreshProg ⟨0, ⟨code.initRegs 4 8, fun a => if a = 0 then 99 else 0⟩⟩
+        ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step 10 code.initFreshProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      code.RunsOps (K_max := 50) (space 4) 10 8 (IndexedMinPQ.empty 4) x₀ sampleOps z t_ops ∧
       x₀.mem 0 = 99 ∧
       t_init + 1 ≤ 421 ∧
       t_ops ≤ 421 * 8 := by
@@ -185,15 +199,16 @@ example :
     have h := hmod₀ 0 (by rw [Block.mem_footprint, Block.Owns]; dsimp only [space]; omega)
     simpa using h
   refine ⟨pc₀, x₀, t_init, z, t_ops, hr₀, hh₀, hruns, hm0, ht_init, ?_⟩
-  simp only [sampleOps, numQueries, numInserts, numDecreaseKeys, numExtractMins, hlog] at ht_ops
+  simp only [sampleOps, IndexedMinPQ.numQueries, IndexedMinPQ.numInserts,
+    IndexedMinPQ.numDecreaseKeys, IndexedMinPQ.numExtractMins, hlog] at ht_ops
   omega
 
 /-- Non-vacuity of `run_ops_exact_reusable` on dirty memory (`mem₀ a = 77`). -/
 example :
     ∃ pc₀ x₀ t_init z t_ops,
-      Runs 10 initClearProg ⟨0, ⟨initRegs 4 8, fun _ => 77⟩⟩ ⟨pc₀, x₀⟩ t_init ∧
-      (∃ out, step 10 initClearProg ⟨pc₀, x₀⟩ = .halt out) ∧
-      RunsOps (K_max := 50) 10 8 (IndexedMinPQ.empty 4) x₀ sampleOps z t_ops ∧
+      Runs 10 code.initClearProg ⟨0, ⟨code.initRegs 4 8, fun _ => 77⟩⟩ ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step 10 code.initClearProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      code.RunsOps (K_max := 50) (space 4) 10 8 (IndexedMinPQ.empty 4) x₀ sampleOps z t_ops ∧
       x₀.mem 0 = 77 ∧
       t_init + 1 ≤ 421 * 5 ∧
       t_ops ≤ 421 * 8 := by
@@ -206,7 +221,8 @@ example :
   have hm0 : x₀.mem 0 = 77 :=
     hmod₀ 0 (by rw [Block.mem_footprint, Block.Owns]; dsimp only [space]; omega)
   refine ⟨pc₀, x₀, t_init, z, t_ops, hr₀, hh₀, hruns, hm0, ht_init, ?_⟩
-  simp only [sampleOps, numQueries, numInserts, numDecreaseKeys, numExtractMins, hlog] at ht_ops
+  simp only [sampleOps, IndexedMinPQ.numQueries, IndexedMinPQ.numInserts,
+    IndexedMinPQ.numDecreaseKeys, IndexedMinPQ.numExtractMins, hlog] at ht_ops
   omega
 
 /-- Non-vacuity of the `DataStructure.Amortized` certificate over `Basis.standard`. -/
@@ -216,7 +232,7 @@ example :
     DataStructure.Amortized (certificate hS hK).impl
       DynamicProgram.OperationTrace.instructions
       (fun _ x => potential x)
-      (fun s o => charge 4 s o + 1) :=
+      (fun s o => charge 4 s o + 9) :=
   amortized _ _
 
 /-- Lift a single `IndexedMinPQ` operation into `Client` for `spec 4 50`. -/
@@ -244,15 +260,15 @@ example :
       DataStructure.Executes ((dynamicProgram hS hK).ExecOp 10) sampleClient y₀
         (some (2, 0)) y traces ∧
       DataStructure.total DynamicProgram.OperationTrace.instructions traces + potential y ≤
-        (indexedMinPQSpec 4 50).totalCost (fun s o => charge 4 s o + 1)
+        (indexedMinPQSpec 4 50).totalCost (fun s o => charge 4 s o + 9)
           (IndexedMinPQ.empty 4)
           ((indexedMinPQSpec 4 50).runClient (IndexedMinPQ.empty 4) sampleClient).2.2 := by
   intro hS hK
-  let x₀ : Data rFib := ⟨initRegs 4 8, fun _ => 0⟩
+  let x₀ : Data rFib := ⟨code.initRegs 4 8, fun _ => 0⟩
   have hx₀ : x₀.Bounded 10 :=
-    ⟨fun i => by fin_cases i <;> decide, fun _ => show Fits 10 0 by decide⟩
-  have hfr : x₀.regs frontierReg = 8 := by decide
-  have hpar : ∀ j : Fin 1, x₀.regs (![nReg] j) = ![4] j := fun j => by fin_cases j; rfl
+    code.initRegs_bounded (by decide) (by decide) (fun _ => fits_zero 10)
+  have hfr : x₀.regs frontierReg = 8 := code.initRegs_frontierReg 4 8
+  have hpar : ∀ j : Fin 1, x₀.regs (![nReg] j) = ![4] j := code.initRegs_params 4 8
   have hz : ∀ a ∈ (Block.mk 8 (space 4)).footprint, x₀.mem a = 0 := fun _ _ => rfl
   obtain ⟨y₀, _, _, hr₀, hpot₀, _⟩ :=
     (impl (K_max := 50) hS hK).initFresh_exec hx₀ hfr hpar hz
@@ -322,6 +338,24 @@ example :
     some [0, 1, 1, 30, 300, 1, 5, 300, 0, 0, 15, 150, 0, 20, 200, 1, 0] := by
   decide +kernel
 
+/-- Allocating a handle writes a real presence tag and stages its payload in the same fixed
+bank used by get/extract; the resulting native calls retain key, satellite value and handle. -/
+example :
+    (do
+      let (x₀, _) ← MinPQ.subroutineCode.toStandard.initFresh.eval 10 16
+        ⟨MinPQ.initRegs 2 8, fun _ => 0⟩
+      let P := MinPQ.dynamicProgram (n_max := 2) (U := 20) (V := 20) (w := 10) (base := 8)
+        (by decide) (by decide) (by decide)
+      let (x₁, h, _) ← P.eval 10 16 (.insert 7 9) x₀
+      match h with
+      | none => none
+      | some h => do
+        let (x₂, entry, _) ← P.eval 10 16 (.get h) x₁
+        let (_, extracted, _) ← P.eval 10 16 .extractMin x₂
+        pure (entry, extracted.map fun e => (e.1, e.2.1, e.2.2.val))) =
+    some (some (7, 9), some (7, 9, 0)) := by
+  decide +kernel
+
 /-- Non-vacuity of `FibonacciHeap.MinPQ.amortized` over `Basis.standard`. -/
 example :
     let hS : Fits 10 (8 + MinPQ.space 4) := by unfold MinPQ.space Fits; decide
@@ -330,7 +364,7 @@ example :
     DataStructure.Amortized (MinPQ.certificate hS hU hV).impl
       DynamicProgram.OperationTrace.instructions
       (fun _ x => MinPQ.potential x)
-      (fun s o => MinPQ.charge 4 s o + 1) :=
+      (fun s o => MinPQ.charge 4 s o + 10) :=
   MinPQ.amortized _ _ _
 
 /-- Lift a single `Cslib.DataStructure.PriorityQueue.MinPQ.Op` into an adaptive `Client`. -/
@@ -366,7 +400,7 @@ example :
         (Cslib.DataStructure.PriorityQueue.MinPQ.empty 4) sampleMinPQClient a s' tr ∧
       DataStructure.total DynamicProgram.OperationTrace.instructions traces + MinPQ.potential y ≤
         (Cslib.DataStructure.PriorityQueue.minPQSpec 4 50 500).totalCostTranscript
-          (fun st o => MinPQ.charge 4 st o + 1)
+          (fun st o => MinPQ.charge 4 st o + 10)
           (Cslib.DataStructure.PriorityQueue.MinPQ.empty 4) tr := by
   intro hS hU hV
   let x₀ : Data MinPQ.rMinPQ := ⟨MinPQ.initRegs 4 8, fun _ => 0⟩

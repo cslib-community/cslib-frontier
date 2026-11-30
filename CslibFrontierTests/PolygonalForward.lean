@@ -6,6 +6,7 @@ Authors: Erik Demaine, OpenAI
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Star
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 
 /-!
@@ -27,20 +28,23 @@ example (n : ℕ) : ∃ D : PolygonalDrawing (starGraph n),
   (starRotation n).exists_polygonalDrawing (starGraph_endpoints_declared n)
     (numericalGenusZero_starRotation n)
 
-example : ∃ D : PolygonalDrawing (starGraph 13),
-    D.IsEmbedding ∧ D.Realizes (starRotation 13) :=
-  (starRotation 13).exists_polygonalDrawing (starGraph_endpoints_declared 13)
-    (numericalGenusZero_starRotation 13)
+example : ∃ D : PolygonalDrawing (starGraph 13), ∃ hD : D.IsEmbedding,
+    ∀ d, (D.rotationOfDirections hD.directions_injective).rotate d =
+      (starRotation 13).rotate d := by
+  obtain ⟨D, hD, hr⟩ := (starRotation 13).exists_polygonalDrawing
+    (starGraph_endpoints_declared 13) (numericalGenusZero_starRotation 13)
+  exact ⟨D, hD,
+    (D.realizes_rotationOfDirections hD.germ_ne_zero hD.directions_injective).rotate_eq hr⟩
 
 private theorem checkedGenus {G : Graph} (r : RotationSystem G)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
     (h : RotationCertificate.verifyEuler G (RotationCertificate.ofRotation r) = true) :
     r.NumericalGenusZero := by
   have he := (RotationCertificate.verifyEuler_eq_true_iff
     (RotationCertificate.verifyRotation_ofRotation r hG)).mp h
   exact RotationCertificate.decode_ofRotation r hG ▸ he
 
-private abbrev points : Graph := ([7, 11, 1000000, 7, 1000000], [])
+private abbrev points : Graph := ⟨[7, 11, 1000000, 7, 1000000], []⟩
 
 private def soleEdge : RotationSystem (lastEdgeGraph points 7 11) where
   rotate := Equiv.refl _
@@ -52,7 +56,7 @@ example : ∃ D : PolygonalDrawing (lastEdgeGraph points 7 11),
   soleEdge.exists_polygonalDrawing (by decide +kernel)
     (checkedGenus soleEdge (by decide +kernel) (by decide +kernel))
 
-private abbrev oneBlock : Graph := ([0, 1, 12, 12], [(0, 0)])
+private abbrev oneBlock : Graph := ⟨[0, 1, 12, 12], [(0, 0)]⟩
 
 private def pendant : RotationSystem (lastEdgeGraph oneBlock 0 1) where
   rotate := Equiv.swap ((⟨0, by decide⟩, false) : Dart (lastEdgeGraph oneBlock 0 1))
@@ -66,7 +70,7 @@ example : ∃ D : PolygonalDrawing (lastEdgeGraph oneBlock 0 1),
   pendant.exists_polygonalDrawing (by decide +kernel)
     (checkedGenus pendant (by decide +kernel) (by decide +kernel))
 
-private abbrev otherBlock : Graph := ([0, 1, 12, 12], [(1, 1)])
+private abbrev otherBlock : Graph := ⟨[0, 1, 12, 12], [(1, 1)]⟩
 
 private def pendantOther : RotationSystem (lastEdgeGraph otherBlock 0 1) where
   rotate := Equiv.swap ((⟨0, by decide⟩, false) : Dart (lastEdgeGraph otherBlock 0 1))
@@ -81,7 +85,7 @@ example : ∃ D : PolygonalDrawing (lastEdgeGraph otherBlock 0 1),
     (checkedGenus pendantOther (by decide +kernel) (by decide +kernel))
 
 private abbrev residual : Graph :=
-  ([7, 11, 50, 1000000, 7, 1000000], [(7, 7), (11, 11), (7, 11), (50, 50)])
+  ⟨[7, 11, 50, 1000000, 7, 1000000], [(7, 7), (11, 11), (7, 11), (50, 50)]⟩
 
 private def certificate : RotationCertificate := ⟨[1, 4, 3, 9, 8, 2, 7, 6, 0, 5]⟩
 
@@ -108,8 +112,8 @@ example : ∃ D : PolygonalDrawing points, D.IsEmbedding ∧ D.Realizes emptyRot
   emptyRotation.exists_polygonalDrawing (by decide)
     (checkedGenus emptyRotation (by decide) (by decide +kernel))
 
-example (r : RotationSystem ([], [])) :
-    ∃ D : PolygonalDrawing ([], []), D.IsEmbedding ∧ D.Realizes r := by
+example (r : RotationSystem ⟨[], []⟩) :
+    ∃ D : PolygonalDrawing ⟨[], []⟩, D.IsEmbedding ∧ D.Realizes r := by
   apply r.exists_polygonalDrawing
   · simp [Graph.incidenceVertices]
   · intro root hroot

@@ -36,14 +36,10 @@ theorem boundedEndpoints_frame {I : FixedRotationInput} (hI : Valid I) :
   intro segment hs
   obtain ⟨entry, he, hs⟩ := List.mem_flatMap.mp hs
   obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
-  have hem : entry.1 ∈ I.graph.2 := by rw [← hv]; exact List.getElem_mem hi
-  have hu : entry.1.1 < I.graph.1.length :=
-    hI.2.1 _ (List.mem_flatMap.mpr ⟨entry.1, hem, by simp⟩)
-  have hw : entry.1.2 < I.graph.1.length :=
-    hI.2.1 _ (List.mem_flatMap.mpr ⟨entry.1, hem, by simp⟩)
-  change segment ∈ [((entry.1.1, I.graph.1.length + 2 * entry.2), _),
-    ((I.graph.1.length + 2 * entry.2, I.graph.1.length + 2 * entry.2 + 1), false),
-    ((I.graph.1.length + 2 * entry.2 + 1, entry.1.2), _)] at hs
+  obtain ⟨hu, hw⟩ := hI.edge_endpoints_lt (hv ▸ List.getElem_mem hi)
+  change segment ∈ [((entry.1.1, I.graph.vertices.length + 2 * entry.2), _),
+    ((I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false),
+    ((I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _)] at hs
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
   rcases hs with rfl | rfl | rfl <;> change _ < subdivisionSize I ∧ _ < subdivisionSize I <;>
     unfold subdivisionSize <;> constructor <;>
@@ -52,30 +48,25 @@ theorem boundedEndpoints_frame {I : FixedRotationInput} (hI : Valid I) :
 /-- Every variable in a literal row lies in the finite rectangular move frame. -/
 theorem label_lt_row {F : Frame} (hF : BoundedEndpoints F)
     {e f : Segment × ℕ} (he : e ∈ F.segments.zipIdx) (hf : f ∈ F.segments.zipIdx)
-    {label : ℕ} (hl : label ∈ (row F e f).1) :
+    {label : ℕ} (hl : label ∈ (row F e f).vars) :
     label < F.segments.length * F.vertexCount := by
-  have entry (x : Segment × ℕ) (hx : x ∈ F.segments.zipIdx) :
+  have entry {x : Segment × ℕ} (hx : x ∈ F.segments.zipIdx) :
       x.2 < F.segments.length ∧ x.1 ∈ F.segments := by
     obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hx)
     exact ⟨hi, hv ▸ List.getElem_mem hi⟩
-  have he' := entry e he
-  have hf' := entry f hf
-  have eb := hF e.1 he'.2
-  have fb := hF f.1 hf'.2
-  have helper (n i : ℕ) (s : Segment) (p : ℕ × ℕ) (hi : i < F.segments.length)
-      (hp : p.1 < F.vertexCount ∧ p.2 < F.vertexCount) (hn : n = F.vertexCount)
-      (hl : label ∈ moveLabels n i s p) : label < F.segments.length * F.vertexCount := by
-    subst n
+  have helper {i : ℕ} {s : Segment} {p : ℕ × ℕ} (hi : i < F.segments.length)
+      (hp : p.1 < F.vertexCount ∧ p.2 < F.vertexCount)
+      (hl : label ∈ moveLabels F.vertexCount i s p) :
+      label < F.segments.length * F.vertexCount := by
     unfold moveLabels at hl
     split at hl
     · simp at hl
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-      rcases hl with rfl | rfl
+    · rcases (by simpa using hl : label = _ ∨ label = _) with rfl | rfl
       · exact moveLabel_lt hi hp.1
       · exact moveLabel_lt hi hp.2
-  rcases List.mem_append.mp hl with hl | hl
-  · exact helper _ _ _ _ he'.1 fb rfl hl
-  · exact helper _ _ _ _ hf'.1 eb rfl hl
+  exact (List.mem_append.mp hl).elim
+    (helper (entry he).1 (hF f.1 (entry hf).2))
+    (helper (entry hf).1 (hF e.1 (entry he).2))
 
 /-- Every compiled row comes from an actual independent pair of segment occurrences. -/
 theorem mem_compileFrame {F : Frame} {r : AffineEquation ℕ} :
@@ -91,26 +82,24 @@ theorem mem_compileFrame {F : Frame} {r : AffineEquation ℕ} :
 
 /-- The finite system uses at most four labels per row. -/
 theorem width_compileFrame {F : Frame} {r : AffineEquation ℕ} (hr : r ∈ compileFrame F) :
-    r.1.length ≤ 4 := by
+    r.vars.length ≤ 4 := by
   obtain ⟨e, _, f, _, _, _, rfl⟩ := mem_compileFrame.mp hr
   exact length_row_le F e f
 
 /-- Full binary label width including the zero/empty-frame case. -/
 theorem bits_compileFrame {F : Frame} (hF : BoundedEndpoints F)
-    {r : AffineEquation ℕ} (hr : r ∈ compileFrame F) {label : ℕ} (hl : label ∈ r.1) :
+    {r : AffineEquation ℕ} (hr : r ∈ compileFrame F) {label : ℕ} (hl : label ∈ r.vars) :
     (encNat label).length ≤ Nat.log2 (F.segments.length * F.vertexCount) + 1 := by
   obtain ⟨e, he, f, hf, _, _, rfl⟩ := mem_compileFrame.mp hr
   exact length_encNat_le_log2 (label_lt_row hF he hf hl).le
 
 /-- Each fully framed sparse row costs at most `32 ell + 21` bits in its outer system list. -/
-theorem framed_row_length_le {r : AffineEquation ℕ} {ell : ℕ} (hw : r.1.length ≤ 4)
-    (hb : ∀ label ∈ r.1, (encNat label).length ≤ ell) :
-    2 * (XORSAT.equationEncoding r).length + 1 ≤ 32 * ell + 21 := by
-  have hl := length_encList_le encNat r.1 hb
-  have hv : (encList encNat r.1).length ≤ 4 * (2 * ell + 1) :=
-    hl.trans (Nat.mul_le_mul_right _ hw)
-  simp only [XORSAT.equationEncoding, length_encPair, encBool_apply, List.length_singleton]
-  omega
+theorem framed_row_length_le {r : AffineEquation ℕ} {ell : ℕ} (hw : r.vars.length ≤ 4)
+    (hb : ∀ label ∈ r.vars, (encNat label).length ≤ ell) :
+    2 * (encAffineEquation encNat r).length + 1 ≤ 32 * ell + 21 := by
+  have hv : (encList encNat r.vars).length ≤ 4 * (2 * ell + 1) :=
+    (length_encList_le encNat r.vars hb).trans (Nat.mul_le_mul_right _ hw)
+  enc_len [encAffineEquation_apply, encAffineEquationFields, List.length_singleton]
 
 /-- The entire sparse system encoding, including equation and list framing. -/
 theorem length_encoding_compileFrame_le {F : Frame} (hF : BoundedEndpoints F) :
@@ -120,10 +109,9 @@ theorem length_encoding_compileFrame_le {F : Frame} (hF : BoundedEndpoints F) :
   rw [XORSAT.encoding, length_encList]
   calc
     _ ≤ ((compileFrame F).map fun _ =>
-        32 * (Nat.log2 (F.segments.length * F.vertexCount) + 1) + 21).sum := by
-      apply List.sum_le_sum
-      intro r hr
-      exact framed_row_length_le (width_compileFrame hr) (fun _ hl => bits_compileFrame hF hr hl)
+        32 * (Nat.log2 (F.segments.length * F.vertexCount) + 1) + 21).sum :=
+      List.sum_le_sum fun r hr =>
+        framed_row_length_le (width_compileFrame hr) fun _ => bits_compileFrame hF hr
     _ = (compileFrame F).length *
         (32 * (Nat.log2 (F.segments.length * F.vertexCount) + 1) + 21) := by simp
     _ ≤ _ := Nat.mul_le_mul_right _ (length_compileFrame_le F)

@@ -11,8 +11,8 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 # Tests: proof systems
 
 A concrete proof system on all words and its simulations; the proof system of the `SAT` verifier
-on accepted and rejected certificates; total decoding of a malformed word; and the existence of a
-polynomially bounded proof system for `SAT`.
+on accepted and rejected certificates; total decoding of a malformed word; the existence of a
+polynomially bounded proof system for `SAT`; and a client of Cook–Reckhow / Goldreich Theorem B.13.
 -/
 
 namespace CslibFrontierTests.ProofComplexity
@@ -79,6 +79,13 @@ example : ∃ P : ProofSystem encCNF SAT, P.PolynomiallyBounded :=
     ⟨φ, fun _ => true, rfl⟩).2
     SAT.mem_NP
 
+/-- Any polynomially bounded refutation system for `UNSAT` collapses `NP` to `coNP` on bit
+languages, exercising the `(∃ P, P.PolynomiallyBounded) → NP = coNP` direction of Cook–Reckhow /
+Goldreich Theorem B.13. -/
+example (P : ProofSystem encCNF UNSAT) (hP : P.PolynomiallyBounded) :
+    NP encBits = coNP encBits :=
+  ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded.mpr ⟨P, hP⟩ encBits
+
 /-! ### Total decoding of malformed words -/
 
 private def bitsDecoder : Decoder encBits where
@@ -106,7 +113,8 @@ example : ¬ ∃ a w : List Bool, frame a ++ w = [] := by
   simp [length_frame] at this
 
 private theorem decodedWordsProofSystem_nil : decodedWordsProofSystem [] = [] := by
-  change (if ProofSystem.verifierAccepts bitsDecoder 0 (fun _ => true) [] then _ else _) = []
+  change (if ProofSystem.verifierAccepts bitsDecoder 0 (fun _ => true) [] then
+    ProofSystem.verifierInstance bitsDecoder [] else [true]) = []
   simp [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, dropFrame, unframe,
     bitsDecoder]
 
