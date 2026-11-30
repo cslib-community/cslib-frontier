@@ -201,24 +201,25 @@ private theorem card_submodule_finrank_eq_lt {r : ℕ} (hr : r ≤ Fintype.card 
     rw [← Nat.card_eq_fintype_card, card_linearIndependent (K := K) (V := n → K)
       (by rwa [Module.finrank_fintype_fun_eq_card])]
     simp only [Module.finrank_fintype_fun_eq_card, q, N]
-  let spanOf : LI → Submodule K (n → K) := fun s => Submodule.span K (Set.range s.1)
+  let spanOf : LI → Submodule K (n → K) := fun s => Submodule.span K (Set.range s.val)
   have hmaps : ∀ s ∈ (univ : Finset LI), spanOf s ∈ S := fun s _ => by
-    simp only [S, mem_filter, mem_univ, true_and, spanOf, finrank_span_eq_card s.2,
+    simp only [S, mem_filter, mem_univ, true_and, spanOf, finrank_span_eq_card s.property,
       Fintype.card_fin]
   have hfiber : ∀ W ∈ S, #{s : LI | spanOf s = W} = ∏ i : Fin r, (q ^ r - q ^ i.val) := by
     intro W hW
     have hWr : finrank K W = r := (mem_filter.mp hW).2
     let e : {s' : Fin r → W // LinearIndependent K s'} ≃ {s : LI // spanOf s = W} :=
       { toFun := fun s' =>
-          ⟨⟨W.subtype ∘ s'.1, s'.2.map' W.subtype W.ker_subtype⟩, by
+          ⟨⟨W.subtype ∘ s'.val, s'.property.map' W.subtype W.ker_subtype⟩, by
             apply Submodule.eq_of_le_of_finrank_eq
             · rw [Submodule.span_le]
               rintro _ ⟨i, rfl⟩
-              exact (s'.1 i).2
-            · rw [finrank_span_eq_card (s'.2.map' W.subtype W.ker_subtype), Fintype.card_fin, hWr]⟩
+              exact (s'.val i).property
+            · rw [finrank_span_eq_card (s'.property.map' W.subtype W.ker_subtype),
+                Fintype.card_fin, hWr]⟩
         invFun := fun s =>
-          ⟨fun i => ⟨s.1.1 i, s.2.le (Submodule.subset_span ⟨i, rfl⟩)⟩,
-            LinearIndependent.of_comp W.subtype s.1.2⟩
+          ⟨fun i => ⟨s.val.val i, s.property.le (Submodule.subset_span ⟨i, rfl⟩)⟩,
+            LinearIndependent.of_comp W.subtype s.val.property⟩
         left_inv := fun s' => Subtype.ext (funext fun _ => Subtype.ext rfl)
         right_inv := fun s => Subtype.ext (Subtype.ext (funext fun _ => rfl)) }
     rw [← Fintype.card_subtype, ← Fintype.card_congr e, ← Nat.card_eq_fintype_card,
@@ -270,7 +271,7 @@ theorem card_rank_le_mul_lt (r : ℕ) :
     have hcov : ({B : Matrix m n K | B.rank ≤ r} : Finset _) ⊆
         S.biUnion fun W => {B : Matrix m n K | ∀ i, B.row i ∈ W} := by
       intro B hB
-      rw [mem_filter, B.rank_eq_finrank_span_row] at hB
+      rw [mem_filter, ← B.finrank_span_range_row] at hB
       obtain ⟨W, hUW, hW⟩ := exists_submodule_le_finrank_eq
         (Submodule.span K (Set.range B.row)) hB.2 (by rwa [Module.finrank_fintype_fun_eq_card])
       exact mem_biUnion.mpr ⟨W, mem_filter.mpr ⟨mem_univ _, hW⟩,
@@ -278,8 +279,8 @@ theorem card_rank_le_mul_lt (r : ℕ) :
     have hWcard : ∀ W ∈ S, #{B : Matrix m n K | ∀ i, B.row i ∈ W} = q ^ (r * M) := by
       intro W hW
       let e : (m → W) ≃ {B : Matrix m n K // ∀ i, B.row i ∈ W} :=
-        { toFun := fun f => ⟨of fun i j => (f i).1 j, fun i => (f i).2⟩
-          invFun := fun B => fun i => ⟨B.1.row i, B.2 i⟩
+        { toFun := fun f => ⟨of fun i j => (f i).val j, fun i => (f i).property⟩
+          invFun := fun B => fun i => ⟨B.val.row i, B.property i⟩
           left_inv := fun _ => rfl
           right_inv := fun _ => Subtype.ext rfl }
       rw [← Fintype.card_subtype, ← Fintype.card_congr e, Fintype.card_fun,
@@ -289,8 +290,8 @@ theorem card_rank_le_mul_lt (r : ℕ) :
       rwa [Nat.card_eq_fintype_card, Fintype.card_subtype] at h
     calc #{B : Matrix m n K | B.rank ≤ r} * q ^ ((M - r) * (N - r))
         ≤ #S * q ^ (r * M) * q ^ ((M - r) * (N - r)) := by
-          refine Nat.mul_le_mul_right _ ((card_le_card hcov).trans (card_biUnion_le.trans_eq ?_))
-          rw [sum_congr rfl hWcard, sum_const, smul_eq_mul]
+          exact Nat.mul_le_mul_right _ ((card_le_card hcov).trans
+            (card_biUnion_le_card_mul _ _ _ fun W hW => (hWcard W hW).le))
       _ < 4 * q ^ (r * (N - r)) * q ^ (r * M) * q ^ ((M - r) * (N - r)) :=
           Nat.mul_lt_mul_of_pos_right (Nat.mul_lt_mul_of_pos_right hSlt (Nat.pow_pos (by omega)))
             (Nat.pow_pos (by omega))
@@ -356,11 +357,8 @@ private theorem card_rigidity_lt_mul_lt_of_pos {r s : ℕ} (hs : 1 ≤ s) :
     exact (mem_filter.mp hA).2
   have hcard : #{A : Matrix m n K | A.rigidity r < s} ≤
       #{B : Matrix m n K | B.rank ≤ r} * V := by
-    calc #{A : Matrix m n K | A.rigidity r < s}
-        ≤ ∑ B ∈ {B : Matrix m n K | B.rank ≤ r}, #{A : Matrix m n K | diffCount B A < s} :=
-          (card_le_card hcov).trans card_biUnion_le
-      _ = #{B : Matrix m n K | B.rank ≤ r} * V := by
-          rw [sum_congr rfl fun B _ => card_diffCount_lt_eq_sum B s, sum_const, smul_eq_mul]
+    exact (card_le_card hcov).trans
+      (card_biUnion_le_card_mul _ _ _ fun B _ => (card_diffCount_lt_eq_sum B s).le)
   calc _ ≤ #{B : Matrix m n K | B.rank ≤ r} * V *
           Fintype.card K ^ ((Fintype.card m - r) * (Fintype.card n - r)) := by gcongr
     _ = V * (#{B : Matrix m n K | B.rank ≤ r} *
@@ -493,10 +491,9 @@ theorem one_sub_lt_card_rigidity_eq_mul_sub_div (r : ℕ) :
     have hV : (∑ j ∈ range s, (M * N).choose j * (q - 1) ^ j) ≤
         2 ^ (M * N) * q ^ (s - 1) := by
       calc (∑ j ∈ range s, (M * N).choose j * (q - 1) ^ j)
-          ≤ ∑ j ∈ range s, (M * N).choose j * q ^ (s - 1) :=
-            sum_le_sum fun j hj => Nat.mul_le_mul_left _
-              ((Nat.pow_le_pow_left (Nat.sub_le q 1) j).trans
-                (Nat.pow_le_pow_right (by omega) (Nat.le_sub_one_of_lt (mem_range.mp hj))))
+          ≤ ∑ j ∈ range s, (M * N).choose j * q ^ (s - 1) := by
+            gcongr with j hj
+            all_goals first | exact Nat.le_sub_one_of_lt (mem_range.mp hj) | omega
         _ ≤ (∑ j ∈ range (M * N + 1), (M * N).choose j) * q ^ (s - 1) := by
             rw [← sum_mul]
             gcongr

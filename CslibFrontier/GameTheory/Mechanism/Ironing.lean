@@ -237,6 +237,13 @@ section OneDim
 
 variable {μ : Measure ℝ} [IsFiniteMeasure μ] {f : ℝ → NNReal} {h : ℝ} {φBar : ℝ → ℝ}
 
+private theorem upperLevel_spec {h t : ℝ} {g : ℝ → ℝ} (hh : 0 ≤ h) (ht : t ≤ g h) :
+    ({z ∈ Icc 0 h | t ≤ g z}).Nonempty ∧ BddBelow {z ∈ Icc 0 h | t ≤ g z} ∧
+      sInf {z ∈ Icc 0 h | t ≤ g z} ∈ Icc 0 h := by
+  have hne : ({z ∈ Icc 0 h | t ≤ g z}).Nonempty := ⟨h, ⟨hh, le_rfl⟩, ht⟩
+  have hbdd : BddBelow {z ∈ Icc 0 h | t ≤ g z} := ⟨0, fun _ hz => hz.1.1⟩
+  exact ⟨hne, hbdd, le_csInf hne fun _ hz => hz.1.1, csInf_le hbdd ⟨⟨hh, le_rfl⟩, ht⟩⟩
+
 /-- Layer-cake Fubini representation of the ironing gap: for any measurable curve `g` that is
 nondecreasing on `[0, h]` (`0 ≤ h`), `∫ φ̄ g dμ − ∫ φ g dμ` equals the integral over thresholds
 `t ∈ (g(0), g(h)]` of the cumulative tail slack at the entry point `inf {z ∈ [0, h] | g(z) ≥ t}`. -/
@@ -297,8 +304,7 @@ private theorem integral_mul_sub_eq_setIntegral_tail (hμ : HasValueDensity μ f
   refine setIntegral_congr_fun measurableSet_Ioc fun t ht => ?_
   set U : Set ℝ := {z ∈ Icc 0 h | t ≤ g z}
   set vt : ℝ := sInf U
-  have hU_ne : U.Nonempty := ⟨h, ⟨hh, le_rfl⟩, ht.2⟩
-  have hU_bdd : BddBelow U := ⟨0, fun _ hz => hz.1.1⟩
+  obtain ⟨hU_ne, hU_bdd, _⟩ := upperLevel_spec hh ht.2
   have hae_ind : (fun z => F (z, t)) =ᵐ[μ] (Ioi vt).indicator ψ := by
     filter_upwards [hμ.ae_mem, μ.ae_ne vt] with z hz hzne
     rcases lt_or_gt_of_ne hzne with hlt | hgt
@@ -328,12 +334,8 @@ theorem integral_virtualValue_mul_le (hμ : HasValueDensity μ f h)
   rcases lt_or_ge h 0 with hh | hh
   · rw [measure_eq_zero_of_lt hμ hh, integral_zero_measure, integral_zero_measure]
   · rw [← sub_nonneg, integral_mul_sub_eq_setIntegral_tail hμ hh hφ hg hgm]
-    refine setIntegral_nonneg measurableSet_Ioc fun t ht => ?_
-    have hU_ne : ({z ∈ Icc 0 h | t ≤ g z}).Nonempty := ⟨h, ⟨hh, le_rfl⟩, ht.2⟩
-    have hU_bdd : BddBelow {z ∈ Icc 0 h | t ≤ g z} := ⟨0, fun _ hz => hz.1.1⟩
-    have hvt_mem : sInf {z ∈ Icc 0 h | t ≤ g z} ∈ Icc 0 h :=
-      ⟨le_csInf hU_ne fun _ hz => hz.1.1, csInf_le hU_bdd ⟨⟨hh, le_rfl⟩, ht.2⟩⟩
-    exact sub_nonneg.2 (hφ.setIntegral_Ioi_le _ hvt_mem)
+    exact setIntegral_nonneg measurableSet_Ioc fun t ht =>
+      sub_nonneg.2 (hφ.setIntegral_Ioi_le _ (upperLevel_spec hh ht.2).2.2)
 
 /-- **Myerson's pooling equality (complementary slackness).** If `g` is measurable, nondecreasing
 on `[0, h]`, and constant across every flat of `φBar` on `(0, h]` (i.e. `φBar z₁ = φBar z₂` implies
@@ -351,10 +353,9 @@ theorem integral_virtualValue_mul_eq (hμ : HasValueDensity μ f h)
     refine setIntegral_eq_zero_of_forall_eq_zero fun t ht => ?_
     set U : Set ℝ := {z ∈ Icc 0 h | t ≤ g z}
     set vt : ℝ := sInf U
-    have hU_ne : U.Nonempty := ⟨h, ⟨hh, le_rfl⟩, ht.2⟩
-    have hU_bdd : BddBelow U := ⟨0, fun _ hz => hz.1.1⟩
-    have hvt0 : 0 ≤ vt := le_csInf hU_ne fun _ hz => hz.1.1
-    have hvth : vt ≤ h := csInf_le hU_bdd ⟨⟨hh, le_rfl⟩, ht.2⟩
+    obtain ⟨hU_ne, hU_bdd, hvt0, hvth⟩ := upperLevel_spec hh ht.2
+    change 0 ≤ vt at hvt0
+    change vt ≤ h at hvth
     rcases hvt0.eq_or_lt with hvt0_eq | hvt_pos
     · rw [← hvt0_eq, Measure.restrict_eq_self_of_ae_mem (s := Ioi 0) hμ.ae_pos, hφ.integral_eq,
         sub_self]
@@ -1404,8 +1405,8 @@ theorem val_nonneg (k : Fin (m + 1)) : 0 ≤ D.val k :=
 `φ(vₖ) = vₖ − (vₖ₊₁ − vₖ) · (∑_{j > k} fⱼ) / fₖ` for `k < m`, and `φ(vₘ) = vₘ` at the top grid
 point. -/
 @[expose] noncomputable def virtualValue (k : Fin (m + 1)) : ℝ :=
-  if hk : k.1 < m then
-    D.val k - (D.val ⟨k.1 + 1, Nat.succ_lt_succ hk⟩ - D.val k) *
+  if hk : k.val < m then
+    D.val k - (D.val ⟨k.val + 1, Nat.succ_lt_succ hk⟩ - D.val k) *
       (∑ j with k < j, D.prob j) / D.prob k
   else
     D.val k
@@ -1494,13 +1495,13 @@ theorem envelopePayment_isDiscreteDSIC_iff {x : Fin (m + 1) → ℝ} :
     linarith
   have hup : ∀ j : Fin (m + 1), j ≤ k → u j ≤ u k := by
     intro j hjk
-    obtain ⟨d, hd⟩ : ∃ d, k.1 - j.1 = d := ⟨_, rfl⟩
+    obtain ⟨d, hd⟩ : ∃ d, k.val - j.val = d := ⟨_, rfl⟩
     induction d generalizing j with
     | zero => rw [show j = k from Fin.ext (by omega)]
     | succ d ih =>
-      have hjlt : j.1 < m := lt_of_lt_of_le (by omega) (Nat.le_of_lt_succ k.isLt)
-      let i : Fin m := ⟨j.1, hjlt⟩
-      have hi_val : i.1 = j.1 := rfl
+      have hjlt : j.val < m := lt_of_lt_of_le (by omega) (Nat.le_of_lt_succ k.isLt)
+      let i : Fin m := ⟨j.val, hjlt⟩
+      have hi_val : i.val = j.val := rfl
       have hj_eq : j = i.castSucc := rfl
       have hisucc_le : i.succ ≤ k := by
         rw [Fin.le_def, Fin.val_succ, hi_val]
@@ -1936,7 +1937,7 @@ theorem dopMechanism_isNormalized {ι : Type*} [Fintype ι] [DecidableEq ι] :
 /-- Parametric `k²`-bidder worst-case bid family generalizing [HartlineKarlin2007], Example 13.23
 (p. 340, `k = 10`): among `k²` bidders, the first `k` bid `k` and the remaining `k² − k` bid `1`. -/
 def dopBadBids (k : ℕ) (i : Fin (k ^ 2)) : ℝ :=
-  if i.1 < k then k else 1
+  if i.val < k then k else 1
 
 private theorem mem_empiricalCandidatePrices_dopBadBids {k : ℕ} {S : Finset (Fin (k ^ 2))} {p : ℝ}
     (hp : p ∈ empiricalCandidatePrices S (dopBadBids k)) :
@@ -2010,17 +2011,17 @@ theorem dopMechanism_sum_payment_dopBadBids {k : ℕ} (hk : 2 ≤ k) :
         Nat.cast_sub hsq_pos, Nat.cast_pow, Nat.cast_one]
   have herase_k : ∀ i : Fin (k ^ 2),
       empiricalSinglePriceRevenue (Finset.univ.erase i) (dopBadBids k) k =
-        if i.1 < k then (k : ℝ) * (k - 1) else (k : ℝ) ^ 2 := fun i => by
+        if i.val < k then (k : ℝ) * (k - 1) else (k : ℝ) ^ 2 := fun i => by
     simp only [empiricalSinglePriceRevenue, Finset.filter_erase,
       filter_univ_coe_le_dopBadBids hk hk_lt_sq]
-    by_cases hi : i.1 < k
+    by_cases hi : i.val < k
     · have himem : i ∈ Finset.Iio cut := Finset.mem_Iio.2 hi
       simp only [hi, ↓reduceIte, Finset.card_erase_of_mem himem, Fin.card_Iio, cut,
         Nat.cast_sub hk_pos, Nat.cast_one]
     · have hinot : i ∉ Finset.Iio cut := by simpa only [Finset.mem_Iio, Fin.lt_def] using hi
       simp only [hi, ↓reduceIte, Finset.erase_eq_of_notMem hinot, Fin.card_Iio, cut]
       ring
-  have hemp_lt : ∀ i : Fin (k ^ 2), i.1 < k → empiricalMonopolyPrice (dopBadBids k) i = 1 := by
+  have hemp_lt : ∀ i : Fin (k ^ 2), i.val < k → empiricalMonopolyPrice (dopBadBids k) i = 1 := by
     intro i hi
     have hmem := empiricalMonopolyPriceOn_mem_candidates (Finset.univ.erase i) (dopBadBids k)
     have hge1 := empiricalSinglePriceRevenue_le_empiricalMonopolyPriceOn
@@ -2030,7 +2031,7 @@ theorem dopMechanism_sum_payment_dopBadBids {k : ℕ} (hk : 2 ≤ k) :
     · rw [h0, empiricalSinglePriceRevenue, zero_mul] at hge1; nlinarith
     · exact h1
     · rw [hk', herase_k i, ite_eq_left hi] at hge1; nlinarith
-  have hemp_ge : ∀ i : Fin (k ^ 2), ¬ i.1 < k → empiricalMonopolyPrice (dopBadBids k) i = k := by
+  have hemp_ge : ∀ i : Fin (k ^ 2), ¬ i.val < k → empiricalMonopolyPrice (dopBadBids k) i = k := by
     intro i hi
     have hmem := empiricalMonopolyPriceOn_mem_candidates (Finset.univ.erase i) (dopBadBids k)
     have hgek := empiricalSinglePriceRevenue_le_empiricalMonopolyPriceOn
@@ -2042,7 +2043,7 @@ theorem dopMechanism_sum_payment_dopBadBids {k : ℕ} (hk : 2 ≤ k) :
     · exact hk'
   have hpay : ∀ i : Fin (k ^ 2), dopMechanism.payment (dopBadBids k) i =
       if i ∈ Finset.Iio cut then 1 else 0 := fun i => by
-    by_cases hi : i.1 < k
+    by_cases hi : i.val < k
     · have himem : i ∈ Finset.Iio cut := Finset.mem_Iio.2 hi
       simp only [himem, ↓reduceIte, dopMechanism, hemp_lt i hi, dopBadBids, hi, hk1.le]
     · have hinot : i ∉ Finset.Iio cut := by simpa only [Finset.mem_Iio, Fin.lt_def] using hi

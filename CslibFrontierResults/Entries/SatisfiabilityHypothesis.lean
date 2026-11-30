@@ -137,6 +137,54 @@ register_result "rsh-fixed-width-size" where
     all seeds. The native binary CNF encoding allows polynomial overhead in actual input \
     length. The fixed-width language rejects wider formulas."
 
+register_result "rsh-weak-rketh-equivalence" where
+  title := "Randomized SH is equivalent to Weak randomized ETH"
+  topic := "fine-grained complexity"
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 7.1(a) (decision equivalences)",
+      locator := "arXiv:2611.02650v2, §7, pp. 10–11" }
+  ]
+  theorems := [Cslib.Complexity.rSH_iff_WeakRKETH, Cslib.Complexity.rSH_iff_WeakRETH]
+  scope := "For each fixed k ≥ 3, randomized SH is equivalent to the absence of a fixed \
+    power saving for bounded-error k-SAT in the number of occurring variables. Width three \
+    gives Weak randomized ETH. The seeded multitape solvers have two-sided error at most \
+    one third and worst-case time bounds. The native binary encoding uses occurring \
+    variables and charges polynomial overhead in the actual encoded length, including \
+    repeated clauses and large labels. The fixed-width language rejects wider formulas. \
+    The entry covers the decision equivalences."
+
+register_result "rsharp-sh-fixed-width-size" where
+  title := "Randomized counting SH in terms of fixed-width formula size"
+  topic := "fine-grained complexity"
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Lemma 2.1 and Theorem 7.1(a) (counting fixed-width size step)",
+      locator := "arXiv:2611.02650v2, §2.1, pp. 5–6 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.rSharpSH_iff_SharpKSAT]
+  scope := "For each fixed k ≥ 3, randomized counting SH is equivalent to ruling out a fixed \
+    power saving for exact #kSAT measured in occurring variables plus clauses. The unrestricted \
+    measure also includes literal occurrences. The seeded multitape machines have worst-case \
+    time bounds and error at most one third for the exact binary count. The native CNF encoding \
+    allows polynomial overhead in actual input length. The width-guarded counter returns zero \
+    on wider formulas."
+
+register_result "rsharp-sh-iff-weak-rsharp-eth" where
+  title := "Randomized counting SH is equivalent to Weak randomized #ETH"
+  topic := "fine-grained complexity"
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 7.1(a) (counting equivalence)",
+      locator := "arXiv:2611.02650v2, §7, pp. 10–11" }
+  ]
+  theorems := [Cslib.Complexity.rSharpSH_iff_WeakRSharpETH]
+  scope := "Randomized counting SH for unrestricted CNF is equivalent to ruling out a fixed \
+    power saving in occurring variables for exact #3SAT. Both hypotheses use worst-case seeded \
+    multitape time, exact binary outputs with error at most one third, and polynomial overhead \
+    in the encoded input length. Counts are over occurring variables, and the width-three \
+    counter returns zero on wider formulas."
+
 register_result "rsh-exponent-transfer" where
   title := "Exponent transfer under the randomized Satisfiability Hypothesis"
   topic := "fine-grained complexity"
@@ -184,3 +232,22 @@ register_result "sharp-sh-three-occurrence-sharp-two-sat" where
     at most two and at most three literal occurrences per variable. Only promised inputs require \
     correct binary counts (encNat) within the time bound. The subtype encoding sends only the \
     ordinary binary CNF word (encCNF)."
+
+register_result "rsharp-sh-three-occurrence-sharp-two-sat" where
+  title := "Randomized counting SH gives a bounded-degree #2SAT lower bound"
+  topic := "fine-grained complexity"
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 7.1(c)",
+      locator := "arXiv:2611.02650v2, §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.rSharpSH.not_computesWithErrorInPowerExpTime_sharpTwoSAT_threeOccurrence
+  ]
+  scope := "Under randomized counting SH, for every fixed 0 < p < 1 there is no seeded \
+    multitape solver for exact #2SAT with worst-case time 2 ^ O((n + m + 1) ^ p) times a \
+    polynomial in the encoded input length and error at most one third. Here n counts occurring \
+    variables and m counts clauses. The bound applies even on formulas of width at most two \
+    and at most three literal occurrences per variable. Both guarantees apply only on the \
+    promise. The solver reads the ordinary binary CNF word (encCNF) and returns binary \
+    counts (encNat)."

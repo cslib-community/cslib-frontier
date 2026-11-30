@@ -268,21 +268,22 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
             exact ⟨fun h => ⟨h.ne', h.le⟩, fun h => lt_of_le_of_ne h.2 h.1.symm⟩ )
       invFun := fun ⟨eL, eG⟩ =>
         let fwd : Fin n → A := fun k =>
-          if hlt : k < iPos then (eL ⟨k, hlt⟩).1
-          else if hgt : iPos < k then (eG ⟨k, hgt⟩).1
+          if hlt : k < iPos then (eL ⟨k, hlt⟩).val
+          else if hgt : iPos < k then (eG ⟨k, hgt⟩).val
           else i
         have hmemR : ∀ x : A, x ∉ S → x ≠ i → x ∈ R := fun x hxS hxi =>
           Finset.mem_sdiff.2 ⟨Finset.mem_erase.2 ⟨hxi, Finset.mem_univ x⟩, hxS⟩
         let bwd : A → Fin n := fun x =>
-          if hxS : x ∈ S then (eL.symm ⟨x, hxS⟩).1
+          if hxS : x ∈ S then (eL.symm ⟨x, hxS⟩).val
           else if hxi : x = i then iPos
-          else (eG.symm ⟨x, hmemR x hxS hxi⟩).1
+          else (eG.symm ⟨x, hmemR x hxS hxi⟩).val
         have hleft : Function.LeftInverse bwd fwd := fun k => by
           dsimp only [fwd, bwd]
           by_cases hlt : k < iPos
-          · simp only [hlt, (eL ⟨k, hlt⟩).2, ↓reduceDIte, Subtype.eta, Equiv.symm_apply_apply]
+          · simp only [hlt, (eL ⟨k, hlt⟩).property, ↓reduceDIte, Subtype.eta,
+              Equiv.symm_apply_apply]
           · by_cases hgt : iPos < k
-            · obtain ⟨hmemE, hnotS⟩ := Finset.mem_sdiff.1 (eG ⟨k, hgt⟩).2
+            · obtain ⟨hmemE, hnotS⟩ := Finset.mem_sdiff.1 (eG ⟨k, hgt⟩).property
               simp only [hlt, hgt, hnotS, (Finset.mem_erase.1 hmemE).1, ↓reduceDIte, Subtype.eta,
                 Equiv.symm_apply_apply]
             · have heq : k = iPos := le_antisymm (not_lt.1 hgt) (not_lt.1 hlt)
@@ -291,13 +292,13 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
         have hright : Function.RightInverse bwd fwd := fun x => by
           dsimp only [fwd, bwd]
           by_cases hxS : x ∈ S
-          · simp only [hxS, (eL.symm ⟨x, hxS⟩).2, ↓reduceDIte, Subtype.eta,
+          · simp only [hxS, (eL.symm ⟨x, hxS⟩).property, ↓reduceDIte, Subtype.eta,
               Equiv.apply_symm_apply]
           · by_cases hxi : x = i
             · subst hxi
               simp only [hxS, ↓reduceDIte, lt_irrefl]
-            · have hkgt : iPos < (eG.symm ⟨x, hmemR x hxS hxi⟩).1 :=
-                (eG.symm ⟨x, hmemR x hxS hxi⟩).2
+            · have hkgt : iPos < (eG.symm ⟨x, hmemR x hxS hxi⟩).val :=
+                (eG.symm ⟨x, hmemR x hxS hxi⟩).property
               simp only [hxS, hxi, not_lt_of_gt hkgt, hkgt, ↓reduceDIte, Subtype.eta,
                 Equiv.apply_symm_apply]
         ⟨⟨fwd, bwd, hleft, hright⟩, by
@@ -308,12 +309,12 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
           rw [hbwdi]
           dsimp only [bwd]
           by_cases hxS : x ∈ S
-          · simp only [hxS, ↓reduceDIte, (eL.symm ⟨x, hxS⟩).2]
+          · simp only [hxS, ↓reduceDIte, (eL.symm ⟨x, hxS⟩).property]
           · simp only [hxS, ↓reduceDIte, iff_false]
             by_cases hxi : x = i
             · simp only [hxi, ↓reduceDIte, lt_irrefl, not_false_eq_true]
             · simp only [hxi, ↓reduceDIte]
-              exact not_lt_of_gt (eG.symm ⟨x, hmemR x hxS hxi⟩).2⟩
+              exact not_lt_of_gt (eG.symm ⟨x, hmemR x hxS hxi⟩).property⟩
       left_inv := fun ⟨σ, hσ⟩ => by
         ext k
         have hpos_eq : σ.symm i = iPos :=
@@ -325,12 +326,12 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
           rw [heq, ← hpos_eq, σ.apply_symm_apply]
       right_inv := fun ⟨eL, eG⟩ => by
         ext ⟨k, hk⟩
-        · change (if hlt : k < iPos then (eL ⟨k, hlt⟩).1
-            else if hgt : iPos < k then (eG ⟨k, hgt⟩).1 else i) = (eL ⟨k, hk⟩).1
+        · change (if hlt : k < iPos then (eL ⟨k, hlt⟩).val
+            else if hgt : iPos < k then (eG ⟨k, hgt⟩).val else i) = (eL ⟨k, hk⟩).val
           split_ifs
           rfl
-        · change (if hlt : k < iPos then (eL ⟨k, hlt⟩).1
-            else if hgt : iPos < k then (eG ⟨k, hgt⟩).1 else i) = (eG ⟨k, hk⟩).1
+        · change (if hlt : k < iPos then (eL ⟨k, hlt⟩).val
+            else if hgt : iPos < k then (eG ⟨k, hgt⟩).val else i) = (eG ⟨k, hk⟩).val
           have hnotlt : ¬ k < iPos := not_lt_of_gt hk
           split_ifs
           rfl }
@@ -640,7 +641,8 @@ games over all nonempty coalitions `T`, weighted by the subset Möbius transform
 `Cslib.BitString.subsetMobius G.cost T`. -/
 theorem eq_sum_unanimityGame (G : CostSharingGame A) :
     G = ∑ x ∈ ((Finset.univ : Finset A).powerset.filter Finset.Nonempty).attach,
-      unanimityGame x.1 (Finset.mem_filter.1 x.2).2 (Cslib.BitString.subsetMobius G.cost x.1) := by
+      unanimityGame x.val (Finset.mem_filter.1 x.property).2
+        (Cslib.BitString.subsetMobius G.cost x.val) := by
   ext S
   have hdiv0 : Cslib.BitString.subsetMobius G.cost ∅ = 0 := by
     simp [Cslib.BitString.subsetMobius]
@@ -652,7 +654,7 @@ theorem eq_sum_unanimityGame (G : CostSharingGame A) :
   simp only [unanimityGame_cost]
   rw [Finset.sum_attach _ fun T => if T ⊆ S then Cslib.BitString.subsetMobius G.cost T else 0,
     Finset.sum_filter_of_ne fun T _ h =>
-      Finset.nonempty_iff_ne_empty.2 fun hT => h (by simp only [hT, Finset.empty_subset,
+      Finset.ne_empty_iff_nonempty.1 fun hT => h (by simp only [hT, Finset.empty_subset,
         ↓reduceIte, hdiv0]),
     ← Finset.sum_filter, hpow, Cslib.BitString.sum_powerset_subsetMobius]
 
@@ -802,9 +804,9 @@ theorem shapleyScheme_isBudgetBalanced (G : CostSharingGame A) :
   intro T
   calc
     ∑ i ∈ T, G.shapleyScheme.share T i
-      = ∑ x : {x // x ∈ T}, G.shapleyScheme.share T x.1 := (Finset.sum_coe_sort T _).symm
+      = ∑ x : {x // x ∈ T}, G.shapleyScheme.share T x.val := (Finset.sum_coe_sort T _).symm
     _ = ∑ x : {x // x ∈ T}, shapleyValue (G.restrict T) x :=
-        Finset.sum_congr rfl fun x _ => G.shapleyScheme_eq_restrict x.2
+        Finset.sum_congr rfl fun x _ => G.shapleyScheme_eq_restrict x.property
     _ = (G.restrict T).cost Finset.univ := shapleyValue_isEfficient (G.restrict T)
     _ = G.cost T := by
         rw [restrict_cost]
