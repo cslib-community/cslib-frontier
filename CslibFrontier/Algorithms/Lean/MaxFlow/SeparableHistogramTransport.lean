@@ -55,8 +55,8 @@ plans, costs in `[0, ∞]` and uncapacitated arcs; here the arcs have capacity `
 
 * `Cslib.Algorithms.Lean.MaxFlow.totalCost_flowOfIntegralPlan`: the flow induced by a plan has the
   cost of the plan.
-* `Cslib.Algorithms.Lean.MaxFlow.exists_integralPlan_of_flow`: every feasible flow comes from an
-  integral plan of the same cost.
+* `Cslib.Algorithms.Lean.MaxFlow.exists_integralPlan_of_flow`: for every feasible flow there is
+  an integral plan of the same cost.
 * `Cslib.Algorithms.Lean.MaxFlow.flow_le_supply_on_separableGridCostNetwork`: a feasible flow
   carries at most `k` units on every arc.
 * `Cslib.Algorithms.Lean.MaxFlow.totalCost_le_realCoupling_of_isMinCost`: a minimum-cost flow costs
