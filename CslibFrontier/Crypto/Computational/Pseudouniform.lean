@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
@@ -40,24 +41,24 @@ generators in the uniform Turing-machine model:
 
 ## Main definitions
 
-* `Cslib.Crypto.Computational.Pseudouniform`: length-preserving polynomial-time function
+* `Cslib.Crypto.Pseudouniform`: length-preserving polynomial-time function
   whose output ensemble is computationally indistinguishable from uniform.
-* `Cslib.Crypto.Computational.truncPRG`: truncation of a bitstring function to the length
+* `Cslib.Crypto.truncPRG`: truncation of a bitstring function to the length
   of its input seed.
 
 ## Main results
 
-* `Cslib.Crypto.Computational.prg_of_pseudouniform_oneWay`: every pseudouniform one-way
+* `Cslib.Crypto.prg_of_pseudouniform_oneWay`: every pseudouniform one-way
   function yields a pseudorandom generator via the Goldreich–Levin construction.
-* `Cslib.Crypto.Computational.truncation_pseudouniform_and_oneWay`: truncating a
+* `Cslib.Crypto.truncation_pseudouniform_and_oneWay`: truncating a
   pseudorandom generator to its input length produces a pseudouniform one-way function.
 -/
 
 public section
 
-namespace Cslib.Crypto.Computational
+namespace Cslib.Crypto
 
-open Cslib Cslib.Crypto Cslib.BitString Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.BitString Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
 /-- A length-preserving polynomial-time computable function `g : List Bool → List Bool` is
@@ -65,10 +66,12 @@ pseudouniform if its output on a uniform `n`-bit seed is computationally indisti
 the uniform distribution on `n`-bit strings.
 
 This definition is novel to this library as a standalone named assumption: it isolates the
-zero-stretch case (`|g(v)| = |v|`) of a standard pseudorandom generator, strengthening one-wayness
-so that combining `g` with the Goldreich–Levin hard-core bit immediately produces a one-bit
-stretch PRG (`prg_of_pseudouniform_oneWay`), while truncating any PRG yields a pseudouniform
-one-way function (`truncation_pseudouniform_and_oneWay`). -/
+zero-stretch case (`|g(v)| = |v|`) of a standard pseudorandom generator. It is strictly weaker
+than `PseudorandomGenerator` and does not imply `OneWay` (indeed, `id` and every
+`OneWayPermutation` are unconditionally `Pseudouniform`, as is truncating any PRG via
+`truncation_pseudouniform_and_oneWay`). Conjoined with `OneWay`, it yields a one-bit-stretch PRG
+via the Goldreich–Levin hard-core bit (`prg_of_pseudouniform_oneWay`), so the notion is plausible
+whenever one-way permutations or pseudorandom generators exist. -/
 structure Pseudouniform (g : List Bool → List Bool) : Prop where
   /-- Deterministic polynomial-time computability. -/
   polyTime : ComputableInPolyTime g encBits encBits
@@ -168,7 +171,7 @@ theorem prg_of_pseudouniform_oneWay {g : List Bool → List Bool}
   exact PseudorandomGenerator.of_indistinguishable hpoly hlen Nat.lt_succ_self (h1.trans h2)
 
 /-- Truncation of a bitstring function `g` to the first `|v|` bits of its output. -/
-def truncPRG (g : List Bool → List Bool) (v : List Bool) : List Bool :=
+@[expose] def truncPRG (g : List Bool → List Bool) (v : List Bool) : List Bool :=
   (g v).take v.length
 
 /-- Length preservation of `truncPRG` for an expanding generator. -/
@@ -504,6 +507,6 @@ theorem truncation_pseudouniform_and_oneWay {g : List Bool → List Bool} {lengt
     linarith
   exact ⟨hPU, hOW⟩
 
-end Cslib.Crypto.Computational
+end Cslib.Crypto
 
 end
