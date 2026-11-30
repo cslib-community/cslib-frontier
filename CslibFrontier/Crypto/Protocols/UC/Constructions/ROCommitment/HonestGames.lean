@@ -1313,6 +1313,114 @@ noncomputable def g2Relate (saltBits outBits : ℕ → ℕ) (κ : ℕ) (s : G2St
         { cache := s.sim.cache, status := .revealed b h o.2 s.badAtReveal,
           opened := phase.opened, recState := simRecToRO b s.sim.recState }
 
+/-- Lazy random-oracle memoization in `G₂` commutes with `g2Relate` into `G₁`'s `honestROEval`. -/
+theorem g2Relate_ro_comm {β : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
+    (wrap : ℕ → β) (q : ROCommitQuery) (s : G2State) :
+    ((memoize (fun _ => (dyadicSample outBits κ).eval) q s.sim.cache).map fun (v, cache') =>
+        (wrap v, { s with sim := { s.sim with cache := cache' } })).bind
+        (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)) =
+      (g2Relate saltBits outBits κ s).bind fun hs =>
+        (honestROEval false outBits κ q hs).map fun (v, hs') => (wrap v, hs') := by
+  cases hlook : s.sim.cache.lookup q with
+  | some v =>
+    simp only [memoize, hlook]
+    cases hf : s.fcomState with
+    | idle =>
+      simp only [g2Relate, honestROEval, hf, hlook, PMF.map, PMF.pure_bind,
+        PMF.monad_pure_eq_pure, Function.comp_apply]
+    | active b₀ ph =>
+      cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen <;>
+        simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, PMF.map, PMF.bind_bind,
+          PMF.pure_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
+  | none =>
+    simp only [memoize, hlook]
+    cases hf : s.fcomState with
+    | idle =>
+      simp only [g2Relate, honestROEval, hf, hlook, PMF.map, PMF.bind_bind, PMF.pure_bind,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
+    | active b₀ ph =>
+      cases hsc : s.sim.simCommit with
+      | none =>
+        simp only [g2Relate, honestROEval, hf, hsc, hlook, Bool.false_and, Bool.false_eq_true,
+          ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.monad_bind_eq_bind,
+          PMF.monad_pure_eq_pure, Function.comp_apply]
+        rw [PMF.bind_comm]
+        exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
+      | some h =>
+        cases hso : s.sim.simOpen with
+        | none =>
+          simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, Bool.false_and,
+            Bool.false_eq_true, ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind,
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
+          exact PMF.bind_comm _ _ _
+        | some o =>
+          simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, PMF.map, PMF.bind_bind,
+            PMF.pure_bind, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
+
+/-- A pure no-op step on both sides trivially preserves `g2Relate`. -/
+theorem g2Relate_pure_noop {β : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
+    (a : β) (s : G2State) (f : HonestState → PMF (β × HonestState))
+    (hf : ∀ hs, f hs = PMF.pure (a, hs)) :
+    (PMF.pure (a, s)).bind
+        (fun (a', s') => (g2Relate saltBits outBits κ s').map (a', ·)) =
+      (g2Relate saltBits outBits κ s).bind f := by
+  simp only [PMF.pure_bind, PMF.map]
+  exact congrArg (PMF.bind _) (funext fun hs => (hf hs).symm)
+
+/-- Under `G2Inv C`, an active state with `simCommit = none` has `simOpen = none` and
+`recState = .waiting`. -/
+theorem g2Inv_none_aux {C : Finset (Fin 2)} {s : G2State} {b₀ : Bool}
+    {ph : CommitmentPhase} (hinv : G2Inv C s) (hf : s.fcomState = .active b₀ ph)
+    (hsc : s.sim.simCommit = none) : s.sim.simOpen = none ∧ s.sim.recState = .waiting := by
+  obtain ⟨_, h2, h3, h4, h5⟩ := hinv.2 b₀ ph hf
+  have hso : s.sim.simOpen = none := by
+    cases hso' : s.sim.simOpen with
+    | none => rfl
+    | some o => have := (h2 o hso').2; simp [hsc] at this
+  refine ⟨hso, ?_⟩
+  by_cases h1c : (1 : Fin 2) ∈ C
+  · exact (h4 h1c).1
+  · cases hr : s.sim.recState with
+    | waiting => rfl
+    | committed hRec => have := ((h5 h1c).2.1 hRec hr).1; simp [hsc] at this
+    | opened => have := h3 hr; simp [hso] at this
+
+/-- A single `memoize` query increases the random-oracle cache length by at most one. -/
+theorem memoize_length_le {outBits : ℕ → ℕ} {κ : ℕ} {q : ROCommitQuery}
+    {cache : List (ROCommitQuery × ℕ)} {v : ℕ} {cache' : List (ROCommitQuery × ℕ)}
+    (hm : (v, cache') ∈ (memoize (fun _ => (dyadicSample outBits κ).eval) q cache).support) :
+    cache'.length ≤ cache.length + 1 := by
+  cases h : cache.lookup q with
+  | some v₀ =>
+    simp only [memoize_of_some _ _ _ _ h, pure, PMF.mem_support_pure_iff] at hm
+    obtain ⟨_, rfl⟩ := Prod.mk.inj hm; omega
+  | none =>
+    simp only [memoize_of_none _ _ _ h, bind, pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hm
+    obtain ⟨v₀, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq; simp
+
+/-- Potential function bounding the bad-event probability of an unrevealed `G₂` execution with `n`
+remaining environment queries. -/
+def g2Pot (s : G2State) (n : ℕ) : ℕ :=
+  match s.fcomState with
+  | .idle => if n = 0 then 0 else s.sim.cache.length + (n - 1)
+  | .active _ _ => s.sim.cache.length + n
+
+/-- If a `G₂` step does not grow the cache, the potential decreases as one query is consumed. -/
+theorem g2Pot_le_of_cache_le {s s' : G2State} {m : ℕ}
+    (hlen : s'.sim.cache.length ≤ s.sim.cache.length) :
+    g2Pot s' m ≤ g2Pot s (m + 1) := by
+  cases h : s.fcomState <;> cases h' : s'.fcomState <;> cases m <;>
+    simp only [g2Pot, h, h', Nat.add_one_ne_zero, ↓reduceIte] <;> omega
+
+/-- If a `G₂` step preserves `fcomState` and grows the cache by at most one, the potential does not
+increase as one query is consumed. -/
+theorem g2Pot_le_of_fcom_eq {s s' : G2State} {m : ℕ}
+    (hf : s'.fcomState = s.fcomState) (hlen : s'.sim.cache.length ≤ s.sim.cache.length + 1) :
+    g2Pot s' m ≤ g2Pot s (m + 1) := by
+  cases h : s.fcomState <;> cases m <;>
+    simp only [g2Pot, hf, h, Nat.add_one_ne_zero, ↓reduceIte] <;> omega
+
 end Cslib.Crypto.Protocols.UC
 
 end
