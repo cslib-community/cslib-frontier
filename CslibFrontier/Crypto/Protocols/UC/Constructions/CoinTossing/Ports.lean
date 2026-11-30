@@ -125,6 +125,28 @@ open Turing.MultiTapeTM
   left_inv := by rintro (_ | _ | _) <;> rfl
   right_inv := by rintro (_ | (_ | _)) <;> rfl
 
+/-- Bijective payload representation of `CoinTossNetR` as `Option (Option Bool)`. -/
+@[expose] def CoinTossNetR.equivOptionOptionBool : CoinTossNetR ≃ Option (Option Bool) where
+  toFun
+    | .ack => none
+    | .bitMsg o => some o
+  invFun
+    | none => .ack
+    | some o => .bitMsg o
+  left_inv := by rintro (_ | _) <;> rfl
+  right_inv := by rintro (_ | _) <;> rfl
+
+/-- Bijective payload representation of `CommitmentOutput` as `Option Bool`. -/
+@[expose] def CommitmentOutput.equivOptionBool : CommitmentOutput ≃ Option Bool where
+  toFun
+    | .receipt => none
+    | .opened b => some b
+  invFun
+    | none => .receipt
+    | some b => .opened b
+  left_inv := by rintro (_ | _) <;> rfl
+  right_inv := by rintro (_ | _) <;> rfl
+
 /-- `CoinTossInput` is finite, witnessed by `CoinTossInput.equivBool`. -/
 theorem finite_coinTossInput : Finite CoinTossInput :=
   Finite.of_equiv _ CoinTossInput.equivBool.symm
@@ -148,6 +170,14 @@ theorem finite_commitmentInput : Finite CommitmentInput :=
 /-- `CommitmentBackdoor` is finite, witnessed by `CommitmentBackdoor.equivOptionBool`. -/
 theorem finite_commitmentBackdoor : Finite CommitmentBackdoor :=
   Finite.of_equiv _ CommitmentBackdoor.equivOptionBool.symm
+
+/-- `CoinTossNetR` is finite, witnessed by `CoinTossNetR.equivOptionOptionBool`. -/
+theorem finite_coinTossNetR : Finite CoinTossNetR :=
+  Finite.of_equiv _ CoinTossNetR.equivOptionOptionBool.symm
+
+/-- `CommitmentOutput` is finite, witnessed by `CommitmentOutput.equivOptionBool`. -/
+theorem finite_commitmentOutput : Finite CommitmentOutput :=
+  Finite.of_equiv _ CommitmentOutput.equivOptionBool.symm
 
 /-! ### Certified binary word ports -/
 
@@ -214,35 +244,17 @@ backdoor ports. Every encoded reply has length at most `6` bits. -/
 @[expose] def coinTossRealNetPort :
     WordPort (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
       (RoutedNetR CoinTossOutput CoinTossFullNetR) :=
-  let eqRawR : CoinTossNetR ≃ Option (Option Bool) := {
-    toFun := fun
-      | .ack => none
-      | .bitMsg o => some o
-    invFun := fun
-      | none => .ack
-      | some o => .bitMsg o
-    left_inv := by rintro (_ | _) <;> rfl
-    right_inv := by rintro (_ | _) <;> rfl
-  }
   let rawPort : WordPort CoinTossNetQ CoinTossNetR := {
     query := CoinTossNetQ.equivOptionSum.toEmbedding.trans (encOption (encSum encBool encBool))
     queryDecoder :=
       (Decoder.option (Decoder.sum Decoder.bool Decoder.bool)).mapEquiv CoinTossNetQ.equivOptionSum
-    reply := eqRawR.toEmbedding.trans (encOption (encOption encBool))
-    replyDecoder := (Decoder.option (Decoder.option Decoder.bool)).mapEquiv eqRawR
+    reply := CoinTossNetR.equivOptionOptionBool.toEmbedding.trans (encOption (encOption encBool))
+    replyDecoder :=
+      (Decoder.option (Decoder.option Decoder.bool)).mapEquiv CoinTossNetR.equivOptionOptionBool
   }
-  let eqComOut : CommitmentOutput ≃ Option Bool := {
-    toFun := fun
-      | .receipt => none
-      | .opened b => some b
-    invFun := fun
-      | none => .receipt
-      | some b => .opened b
-    left_inv := by rintro (_ | _) <;> rfl
-    right_inv := by rintro (_ | _) <;> rfl
-  }
-  let encComOut := eqComOut.toEmbedding.trans (encOption encBool)
-  let decComOut : Decoder encComOut := (Decoder.option Decoder.bool).mapEquiv eqComOut
+  let encComOut := CommitmentOutput.equivOptionBool.toEmbedding.trans (encOption encBool)
+  let decComOut : Decoder encComOut :=
+    (Decoder.option Decoder.bool).mapEquiv CommitmentOutput.equivOptionBool
   let comPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
     WordPort.party {
       query := CommitmentInput.equivSum.toEmbedding.trans (encSum encBool encBool)

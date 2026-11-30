@@ -225,18 +225,10 @@ private def honestDummyEnv (target : Bool) :
 private abbrev chParty : Unit ⊕ Unit := .inl ()
 private abbrev chAdv : Unit ⊕ Unit := .inr ()
 
-private theorem finite_coinTossOutput : Finite CoinTossOutput :=
-  Finite.of_injective (fun | .abort => none | .coin b => some b)
-    (by rintro (_ | _) (_ | _) h <;> simp_all)
-
 private theorem finite_realNetR : Finite RealNetR := by
   have : Finite CoinTossOutput := finite_coinTossOutput
-  have : Finite CoinTossNetR :=
-    Finite.of_injective (fun | .ack => (none : Option (Option Bool)) | .bitMsg o => some o)
-      (by rintro (_ | _) (_ | _) h <;> simp_all)
-  have : Finite CommitmentOutput :=
-    Finite.of_injective (fun | .receipt => none | .opened b => some b)
-      (by rintro (_ | _) (_ | _) h <;> simp_all)
+  have : Finite CoinTossNetR := finite_coinTossNetR
+  have : Finite CommitmentOutput := finite_commitmentOutput
   infer_instance
 
 private theorem isPPT_constQuery {Op α : Type} [DecidableEq Op] [Finite Op]
