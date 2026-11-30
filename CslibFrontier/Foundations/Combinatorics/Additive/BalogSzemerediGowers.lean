@@ -34,38 +34,42 @@ import Mathlib.Tactic.Ring
 This module establishes quantitative additive-combinatorics tools for finite abelian groups under
 standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`):
 
-* **Additive quadruples** (`IsAdditiveQuadruple`, `additiveQuadrupleCount`): counting quadruples
-  `(x, y, u, v)` with `x + y = u + v` and `F x + F y = F u + F v`, together with the identity
-  identifying this count with `Finset.addEnergy` of the graph of `F`.
 * **Cauchy–Schwarz reduction from three-term additive equations** (`test_to_additive_nat`): any
   triple of maps `F, G, H : A → B` on a finite abelian group `A` satisfies
-  `#{(x, y) | F x + G y + H (-(x + y)) = 0} ^ 4 ≤ |A| ^ 5 * additiveQuadrupleCount F`.
+  `#{(x, y) | F x + G y + H (-(x + y)) = 0} ^ 4 ≤ |A| ^ 5 * E[graph(F)]`, using Mathlib's
+  `Finset.addEnergy` on the graph `{(x, F x) | x ∈ A}`.
 * **Balog–Szemerédi–Gowers theorem** (`balog_szemeredi_gowers_explicit`, `balog_szemeredi_gowers`):
   any finite subset `Γ` of an abelian group with additive energy at least `ξ |Γ|³` contains a
   subset `Γ' ⊆ Γ` of size at least `(1 / 4) ξ |Γ|` with difference-set doubling
   `|Γ' - Γ'| ≤ 16384 ξ⁻⁴ |Γ'|`.
-* **Plünnecke–Ruzsa sumset bound** (`pluennecke_inequality`): iterated sumset-difference control
-  `|m • Γ - r • Γ| ≤ C^(m + r) |Γ|` from `|Γ - Γ| ≤ C |Γ|`.
 * **Freiman-homomorphism extraction** (`gowers_freiman_hom_explicit`, `gowers_freiman_hom`): any
-  map `φ : (ℤ/2ℤ)^n → (ℤ/4ℤ)^n` with at least `ξ (2^n)³` additive quadruples restricts to an
-  order-8 Freiman homomorphism on a subset `A ⊆ (ℤ/2ℤ)^n` of size at least `2⁻⁹⁰⁰ ξ²⁵⁷ 2^n`.
+  map `φ : (ℤ/2ℤ)^n → (ℤ/4ℤ)^n` whose graph has additive energy at least `ξ (2^n)³` restricts to
+  an order-8 Freiman homomorphism on a subset `A ⊆ (ℤ/2ℤ)^n` of size at least
+  `2⁻⁹⁰⁰ ξ²⁵⁷ 2^n`.
 * **Coset rigidity** (`evenVecSet`, `freiman_hom_zmod2_zmod4_coset`): every order-4 Freiman
   homomorphism from a subset `A ⊆ (ℤ/2ℤ)^n` into `(ℤ/4ℤ)^n` maps `A` into a single coset
   `s + {0, 2}^n`.
 
+## Provenance and Source Mapping
+
+* `balog_szemeredi_gowers_explicit` / `balog_szemeredi_gowers`: quantitative Balog–Szemerédi–Gowers
+  theorem with the asymptotic shape of Reiher–Schoen (2024), §1, Theorem 1.1
+  (https://link.springer.com/article/10.1007/s00493-024-00092-5, under `K = 1 / ξ` on nonempty
+  finite sets; Lean additionally handles the empty set). The explicit constants `1 / 4` and `16384`
+  are derived directly in this proof rather than matching sharp published constants.
+* `gowers_freiman_hom_explicit` / `gowers_freiman_hom`: documented self-contained extraction step
+  combining BSG, Mathlib's Plünnecke–Ruzsa inequality, and linear-algebraic subset-sum hashing to
+  produce an order-8 Freiman homomorphism with explicit constant `2⁻⁹⁰⁰` and exponent `257`.
+
 ## Main definitions
 
-* `Cslib.IsAdditiveQuadruple`
-* `Cslib.additiveQuadrupleCount`
 * `Cslib.evenVecSet`
 
 ## Main results
 
-* `Cslib.additiveQuadrupleCount_eq_addEnergy`
 * `Cslib.test_to_additive_nat`
 * `Cslib.balog_szemeredi_gowers_explicit`
 * `Cslib.balog_szemeredi_gowers`
-* `Cslib.pluennecke_inequality`
 * `Cslib.gowers_freiman_hom_explicit`
 * `Cslib.gowers_freiman_hom`
 * `Cslib.freiman_hom_zmod2_zmod4_coset`
@@ -78,40 +82,17 @@ namespace Cslib
 open Finset
 open scoped Pointwise
 
-/-! ### Additive quadruples and `{0, 2}^n ⊆ (ℤ/4ℤ)^n` -/
+/-! ### Graph additive energy and `{0, 2}^n ⊆ (ℤ/4ℤ)^n` -/
 
-/-- A quadruple `(x, y, u, v)` is an additive quadruple of `F : G → H` if `x + y = u + v` and
-`F x + F y = F u + F v`. -/
-def IsAdditiveQuadruple {G H : Type*} [Add G] [Add H] (F : G → H) (x y u v : G) : Prop :=
-  x + y = u + v ∧ F x + F y = F u + F v
-
-/-- Characterization of `IsAdditiveQuadruple`. -/
-theorem isAdditiveQuadruple_iff {G H : Type*} [Add G] [Add H] {F : G → H} {x y u v : G} :
-    IsAdditiveQuadruple F x y u v ↔ x + y = u + v ∧ F x + F y = F u + F v := by
-  rfl
-
-/-- Number of additive quadruples `(x, y, u, v) ∈ G⁴` of a map `F : G → H`. -/
-def additiveQuadrupleCount {G H : Type*} [Add G] [Add H] [Fintype G]
-    [DecidableEq G] [DecidableEq H] (F : G → H) : ℕ :=
-  (Finset.univ.filter fun (((x, y), (u, v)) : (G × G) × (G × G)) ↦
-    x + y = u + v ∧ F x + F y = F u + F v).card
-
-/-- Filter-cardinality formula for `additiveQuadrupleCount`. -/
-theorem additiveQuadrupleCount_eq_card {G H : Type*} [Add G] [Add H] [Fintype G]
+/-- Ordered-quadruple characterization of the additive energy of the graph of `F`. -/
+private theorem addEnergy_graph_eq_card {G H : Type*} [Add G] [Add H] [Fintype G]
     [DecidableEq G] [DecidableEq H] (F : G → H) :
-    additiveQuadrupleCount F =
+    Finset.addEnergy (Finset.univ.image fun x : G ↦ (x, F x))
+      (Finset.univ.image fun x : G ↦ (x, F x)) =
       (Finset.univ.filter fun (((x, y), (u, v)) : (G × G) × (G × G)) ↦
         x + y = u + v ∧ F x + F y = F u + F v).card := by
-  rfl
-
-/-- The number of additive quadruples of `F` equals the additive energy `E[graph(F)]` of the graph
-`{(x, F x) | x ∈ G} ⊆ G × H`. -/
-theorem additiveQuadrupleCount_eq_addEnergy {G H : Type*} [Add G] [Add H] [Fintype G]
-    [DecidableEq G] [DecidableEq H] (F : G → H) :
-    additiveQuadrupleCount F =
-      Finset.addEnergy (Finset.univ.image fun x : G ↦ (x, F x))
-        (Finset.univ.image fun x : G ↦ (x, F x)) := by
-  rw [additiveQuadrupleCount, Finset.addEnergy_eq_card_filter]
+  rw [Finset.addEnergy_eq_card_filter]
+  symm
   refine Finset.card_bij
     (fun q _ ↦ (((q.1.1, F q.1.1), (q.1.2, F q.1.2)), ((q.2.1, F q.2.1), (q.2.2, F q.2.2))))
     ?_ ?_ ?_
@@ -134,6 +115,29 @@ theorem additiveQuadrupleCount_eq_addEnergy {G H : Type*} [Add G] [Add H] [Finty
       rw [← hx, ← hy, ← hu, ← hv, Prod.mk_add_mk, Prod.mk_add_mk, Prod.mk.injEq] at hsum
       exact hsum
     · exact Prod.ext (Prod.ext hx hy) (Prod.ext hu hv)
+
+/-- Fiberwise cardinality of a filtered product over its first coordinate. -/
+private theorem card_filter_prod_eq_sum_fst {α β : Type*} [Fintype α] [Fintype β]
+    (p : α → β → Prop) [∀ a, DecidablePred (p a)] :
+    (Finset.univ.filter fun t : α × β ↦ p t.1 t.2).card =
+      ∑ a : α, (Finset.univ.filter fun b : β ↦ p a b).card := by
+  classical
+  rw [Finset.card_eq_sum_card_fiberwise (t := (Finset.univ : Finset α)) (f := Prod.fst)
+    (fun _ _ ↦ Finset.mem_univ _)]
+  refine Finset.sum_congr rfl fun a _ ↦ ?_
+  refine Finset.card_bij (fun t _ ↦ t.2) ?_ ?_ ?_
+  · intro t ht
+    rw [Finset.mem_filter, Finset.mem_filter] at ht
+    rw [Finset.mem_filter]
+    exact ⟨Finset.mem_univ _, by simpa [ht.2] using ht.1.2⟩
+  · intro t₁ ht₁ t₂ ht₂ heq
+    rw [Finset.mem_filter] at ht₁ ht₂
+    exact Prod.ext (ht₁.2.trans ht₂.2.symm) heq
+  · intro b hb
+    rw [Finset.mem_filter] at hb
+    refine ⟨(a, b), ?_, rfl⟩
+    rw [Finset.mem_filter, Finset.mem_filter]
+    exact ⟨⟨Finset.mem_univ _, hb.2⟩, rfl⟩
 
 /-- The subgroup `{0, 2}^n ⊆ (ℤ/4ℤ)^n` of vectors whose coordinates are even modulo `4`. -/
 def evenVecSet (n : ℕ) : Set (Fin n → ZMod 4) :=
@@ -183,11 +187,13 @@ instance instDecidableMemVAddEvenVecSet {n : ℕ} (s v : Fin n → ZMod 4) :
 /-! ### Three-term additive equations to additive quadruples -/
 
 /-- Pure counting Cauchy–Schwarz reduction for any finite abelian group `A` and abelian group `B`:
-`(card {(x, y) | F x + G y + H (-(x + y)) = 0})⁴ ≤ |A|⁵ · additiveQuadrupleCount F`. -/
+`(card {(x, y) | F x + G y + H (-(x + y)) = 0})⁴ ≤ |A|⁵ · E[graph(F)]`. -/
 theorem test_to_additive_nat {A B : Type*} [AddCommGroup A] [Fintype A] [DecidableEq A]
     [AddCommGroup B] [DecidableEq B] (F G H : A → B) :
     ((Finset.univ.filter fun p : A × A ↦ F p.1 + G p.2 + H (-(p.1 + p.2)) = 0).card) ^ 4 ≤
-      Fintype.card A ^ 5 * additiveQuadrupleCount F := by
+      Fintype.card A ^ 5 *
+        Finset.addEnergy (Finset.univ.image fun x : A ↦ (x, F x))
+          (Finset.univ.image fun x : A ↦ (x, F x)) := by
   let N : ℕ := Fintype.card A
   let M : ℕ := (Finset.univ.filter fun p : A × A ↦ F p.1 + G p.2 + H (-(p.1 + p.2)) = 0).card
   let cnt₁ : A → ℕ := fun y ↦
@@ -238,50 +244,11 @@ theorem test_to_additive_nat {A B : Type*} [AddCommGroup A] [Fintype A] [Decidab
   let S₁ : ℕ := ∑ p : A × A, cnt₂ p
   have hcov1 : ∑ y : A, (Finset.univ.filter fun p : A × A ↦
       F p.1 - F p.2 = H (-(p.2 + y)) - H (-(p.1 + y))).card = S₁ := by
-    have hL : (Finset.univ.filter fun t : A × A × A ↦
-        F t.2.1 - F t.2.2 = H (-(t.2.2 + t.1)) - H (-(t.2.1 + t.1))).card =
-        ∑ y : A, (Finset.univ.filter fun p : A × A ↦
-          F p.1 - F p.2 = H (-(p.2 + y)) - H (-(p.1 + y))).card := by
-      have h := Finset.card_eq_sum_card_fiberwise
-        (s := Finset.univ.filter fun t : A × A × A ↦
-          F t.2.1 - F t.2.2 = H (-(t.2.2 + t.1)) - H (-(t.2.1 + t.1)))
-        (t := (Finset.univ : Finset A)) (f := Prod.fst) (fun _ _ ↦ Finset.mem_univ _)
-      rw [h]
-      refine Finset.sum_congr rfl fun y _ ↦ ?_
-      refine Finset.card_bij (fun t _ ↦ t.2) ?_ ?_ ?_
-      · intro t ht
-        rw [Finset.mem_filter, Finset.mem_filter] at ht
-        rw [Finset.mem_filter]
-        exact ⟨Finset.mem_univ _, by simpa [ht.2] using ht.1.2⟩
-      · intro t₁ ht₁ t₂ ht₂ heq
-        rw [Finset.mem_filter] at ht₁ ht₂
-        exact Prod.ext (ht₁.2.trans ht₂.2.symm) heq
-      · intro p hp
-        rw [Finset.mem_filter] at hp
-        refine ⟨(y, p), ?_, rfl⟩
-        rw [Finset.mem_filter, Finset.mem_filter]
-        exact ⟨⟨Finset.mem_univ _, hp.2⟩, rfl⟩
-    have hR : (Finset.univ.filter fun t : (A × A) × A ↦
-        F t.2 - F (t.2 + t.1.1 - t.1.2) = H t.1.2 - H t.1.1).card = S₁ := by
-      have h := Finset.card_eq_sum_card_fiberwise
-        (s := Finset.univ.filter fun t : (A × A) × A ↦
-          F t.2 - F (t.2 + t.1.1 - t.1.2) = H t.1.2 - H t.1.1)
-        (t := (Finset.univ : Finset (A × A))) (f := Prod.fst) (fun _ _ ↦ Finset.mem_univ _)
-      rw [h]
-      refine Finset.sum_congr rfl fun p _ ↦ ?_
-      refine Finset.card_bij (fun t _ ↦ t.2) ?_ ?_ ?_
-      · intro t ht
-        rw [Finset.mem_filter, Finset.mem_filter] at ht
-        rw [Finset.mem_filter]
-        exact ⟨Finset.mem_univ _, by simpa [ht.2] using ht.1.2⟩
-      · intro t₁ ht₁ t₂ ht₂ heq
-        rw [Finset.mem_filter] at ht₁ ht₂
-        exact Prod.ext (ht₁.2.trans ht₂.2.symm) heq
-      · intro x hx
-        rw [Finset.mem_filter] at hx
-        refine ⟨(p, x), ?_, rfl⟩
-        rw [Finset.mem_filter, Finset.mem_filter]
-        exact ⟨⟨Finset.mem_univ _, hx.2⟩, rfl⟩
+    have hL := card_filter_prod_eq_sum_fst
+      (fun (y : A) (p : A × A) ↦ F p.1 - F p.2 = H (-(p.2 + y)) - H (-(p.1 + y)))
+    have hR := card_filter_prod_eq_sum_fst
+      (fun (p : A × A) (x : A) ↦ F x - F (x + p.1 - p.2) = H p.2 - H p.1)
+    dsimp only [S₁, cnt₂]
     rw [← hL, ← hR]
     refine Finset.card_bij (fun t _ ↦ ((-(t.2.1 + t.1), -(t.2.2 + t.1)), t.2.1)) ?_ ?_ ?_
     · intro t ht
@@ -334,31 +301,11 @@ theorem test_to_additive_nat {A B : Type*} [AddCommGroup A] [Fintype A] [Decidab
     exact ⟨Finset.mem_univ _, hq.1.2.trans hq.2.2.symm⟩
   have hcov2 : ∑ p : A × A, (Finset.univ.filter fun q : A × A ↦
       F q.1 - F (q.1 + p.1 - p.2) = F q.2 - F (q.2 + p.1 - p.2)).card =
-      N * additiveQuadrupleCount F := by
-    have hL : (Finset.univ.filter fun t : (A × A) × (A × A) ↦
-        F t.2.1 - F (t.2.1 + t.1.1 - t.1.2) = F t.2.2 - F (t.2.2 + t.1.1 - t.1.2)).card =
-        ∑ p : A × A, (Finset.univ.filter fun q : A × A ↦
-          F q.1 - F (q.1 + p.1 - p.2) = F q.2 - F (q.2 + p.1 - p.2)).card := by
-      have h := Finset.card_eq_sum_card_fiberwise
-        (s := Finset.univ.filter fun t : (A × A) × (A × A) ↦
-          F t.2.1 - F (t.2.1 + t.1.1 - t.1.2) = F t.2.2 - F (t.2.2 + t.1.1 - t.1.2))
-        (t := (Finset.univ : Finset (A × A))) (f := Prod.fst) (fun _ _ ↦ Finset.mem_univ _)
-      rw [h]
-      refine Finset.sum_congr rfl fun p _ ↦ ?_
-      refine Finset.card_bij (fun t _ ↦ t.2) ?_ ?_ ?_
-      · intro t ht
-        rw [Finset.mem_filter, Finset.mem_filter] at ht
-        rw [Finset.mem_filter]
-        exact ⟨Finset.mem_univ _, by simpa [ht.2] using ht.1.2⟩
-      · intro t₁ ht₁ t₂ ht₂ heq
-        rw [Finset.mem_filter] at ht₁ ht₂
-        exact Prod.ext (ht₁.2.trans ht₂.2.symm) heq
-      · intro q hq
-        rw [Finset.mem_filter] at hq
-        refine ⟨(p, q), ?_, rfl⟩
-        rw [Finset.mem_filter, Finset.mem_filter]
-        exact ⟨⟨Finset.mem_univ _, hq.2⟩, rfl⟩
-    rw [← hL, additiveQuadrupleCount_eq_card]
+      N * Finset.addEnergy (Finset.univ.image fun x : A ↦ (x, F x))
+        (Finset.univ.image fun x : A ↦ (x, F x)) := by
+    have hL := card_filter_prod_eq_sum_fst
+      (fun (p q : A × A) ↦ F q.1 - F (q.1 + p.1 - p.2) = F q.2 - F (q.2 + p.1 - p.2))
+    rw [← hL, addEnergy_graph_eq_card]
     have hR : N * (Finset.univ.filter fun q : (A × A) × (A × A) ↦
         q.1.1 + q.1.2 = q.2.1 + q.2.2 ∧ F q.1.1 + F q.1.2 = F q.2.1 + F q.2.2).card =
         ((Finset.univ : Finset A) ×ˢ (Finset.univ.filter fun q : (A × A) × (A × A) ↦
@@ -391,40 +338,37 @@ theorem test_to_additive_nat {A B : Type*} [AddCommGroup A] [Fintype A] [Decidab
       let c := w.2.2.1
       let e := w.2.2.2
       let u := u' + (e - a)
+      have h1 : a + u - u' = e := by dsimp [u]; abel
+      have h2 : c + u - u' = b := by
+        dsimp [u]
+        have hadd : a + b = c + e := hsumA
+        calc
+          c + (u' + (e - a)) - u' = (c + e) - a := by abel
+          _ = (a + b) - a := by rw [← hadd]
+          _ = b := by abel
       refine ⟨((u, u'), (a, c)), ?_, ?_⟩
       · rw [Finset.mem_filter]
         refine ⟨Finset.mem_univ _, ?_⟩
-        have h1 : a + u - u' = e := by dsimp [u]; abel
-        have h2 : c + u - u' = b := by
-          dsimp [u]
-          have hadd : a + b = c + e := hsumA
-          calc
-            c + (u' + (e - a)) - u' = (c + e) - a := by abel
-            _ = (a + b) - a := by rw [← hadd]
-            _ = b := by abel
         rw [h1, h2]
         exact sub_eq_sub_iff_add_eq_add.mpr hsumF
-      · have h1 : a + u - u' = e := by dsimp [u]; abel
-        have h2 : c + u - u' = b := by
-          dsimp [u]
-          have hadd : a + b = c + e := hsumA
-          calc
-            c + (u' + (e - a)) - u' = (c + e) - a := by abel
-            _ = (a + b) - a := by rw [← hadd]
-            _ = b := by abel
-        exact Prod.ext rfl (Prod.ext (Prod.ext rfl h2) (Prod.ext rfl h1))
-  have hS1_sq : S₁ ^ 2 ≤ N ^ 3 * additiveQuadrupleCount F := by
+      · exact Prod.ext rfl (Prod.ext (Prod.ext rfl h2) (Prod.ext rfl h1))
+  have hS1_sq : S₁ ^ 2 ≤ N ^ 3 * Finset.addEnergy (Finset.univ.image fun x : A ↦ (x, F x))
+      (Finset.univ.image fun x : A ↦ (x, F x)) := by
     calc
       S₁ ^ 2 ≤ N ^ 2 * ∑ p : A × A, (cnt₂ p) ^ 2 := hcs2
-      _ ≤ N ^ 2 * (N * additiveQuadrupleCount F) :=
+      _ ≤ N ^ 2 * (N * Finset.addEnergy (Finset.univ.image fun x : A ↦ (x, F x))
+            (Finset.univ.image fun x : A ↦ (x, F x))) :=
           Nat.mul_le_mul_left _ (hsq2_le.trans_eq hcov2)
-      _ = N ^ 3 * additiveQuadrupleCount F := by ring
+      _ = N ^ 3 * Finset.addEnergy (Finset.univ.image fun x : A ↦ (x, F x))
+            (Finset.univ.image fun x : A ↦ (x, F x)) := by ring
   calc
     M ^ 4 = (M ^ 2) ^ 2 := by ring
     _ ≤ (N * S₁) ^ 2 := Nat.pow_le_pow_left hM2_le 2
     _ = N ^ 2 * S₁ ^ 2 := by ring
-    _ ≤ N ^ 2 * (N ^ 3 * additiveQuadrupleCount F) := Nat.mul_le_mul_left _ hS1_sq
-    _ = N ^ 5 * additiveQuadrupleCount F := by ring
+    _ ≤ N ^ 2 * (N ^ 3 * Finset.addEnergy (Finset.univ.image fun x : A ↦ (x, F x))
+          (Finset.univ.image fun x : A ↦ (x, F x))) := Nat.mul_le_mul_left _ hS1_sq
+    _ = N ^ 5 * Finset.addEnergy (Finset.univ.image fun x : A ↦ (x, F x))
+          (Finset.univ.image fun x : A ↦ (x, F x)) := by ring
 
 /-! ### Balog–Szemerédi–Gowers theorem -/
 
@@ -891,7 +835,7 @@ end BSG
 
 /-- **Plünnecke–Ruzsa inequality**: if `|Γ - Γ| ≤ C |Γ|` for a nonempty finite subset `Γ` of an
 abelian group, then `|m • Γ - r • Γ| ≤ C^(m + r) |Γ|`. -/
-theorem pluennecke_inequality {G : Type*} [AddCommGroup G] [DecidableEq G]
+private theorem pluennecke_inequality {G : Type*} [AddCommGroup G] [DecidableEq G]
     (Γ : Finset G) (hΓ : Γ.Nonempty) {C : ℝ} (hC : ((Γ - Γ).card : ℝ) ≤ C * (Γ.card : ℝ))
     (m r : ℕ) :
     (((m • Γ - r • Γ).card : ℝ)) ≤ C ^ (m + r) * (Γ.card : ℝ) := by
@@ -1137,13 +1081,15 @@ private lemma gowers_size_algebra {ξ twon a : ℝ} (hξ : 0 < ξ)
     exact hprod.trans_eq (mul_comm _ _)
   exact le_of_mul_le_mul_right hmul hden_pos
 
-/-- **Order-8 Freiman-homomorphism extraction** with explicit constant `2⁻⁹⁰⁰`: if
-`φ : (ℤ/2ℤ)^n → (ℤ/4ℤ)^n` has at least `ξ (2^n)³` additive quadruples (`ξ > 0`), then there is a
+/-- **Order-8 Freiman-homomorphism extraction** with explicit constant `2⁻⁹⁰⁰`: if the graph of
+`φ : (ℤ/2ℤ)^n → (ℤ/4ℤ)^n` has additive energy at least `ξ (2^n)³` (`ξ > 0`), then there is a
 subset `A ⊆ (ℤ/2ℤ)^n` of cardinality at least `2⁻⁹⁰⁰ ξ²⁵⁷ 2^n` on which `φ` is an order-8 Freiman
 homomorphism. -/
 theorem gowers_freiman_hom_explicit (n : ℕ) (φ : (Fin n → ZMod 2) → (Fin n → ZMod 4))
     {ξ : ℝ} (hξ : 0 < ξ)
-    (hQ : ξ * ((2 ^ n : ℕ) : ℝ) ^ 3 ≤ (additiveQuadrupleCount φ : ℝ)) :
+    (hQ : ξ * ((2 ^ n : ℕ) : ℝ) ^ 3 ≤
+      (Finset.addEnergy (Finset.univ.image fun x ↦ (x, φ x))
+        (Finset.univ.image fun x ↦ (x, φ x)) : ℝ)) :
     ∃ A : Finset (Fin n → ZMod 2),
       IsAddFreimanHom 8 (A : Set (Fin n → ZMod 2)) Set.univ φ ∧
       ((1 : ℝ) / (2 : ℝ) ^ 900) * ξ ^ 257 * ((2 ^ n : ℕ) : ℝ) ≤ (A.card : ℝ) := by
@@ -1154,7 +1100,7 @@ theorem gowers_freiman_hom_explicit (n : ℕ) (φ : (Fin n → ZMod 2) → (Fin 
     rw [Finset.card_image_of_injective _ fun x₁ x₂ h ↦ congr_arg Prod.fst h,
       Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card]
   have hE : ξ * (Γ.card : ℝ) ^ 3 ≤ (Finset.addEnergy Γ Γ : ℝ) := by
-    rw [hΓ_card, ← additiveQuadrupleCount_eq_addEnergy]
+    rw [hΓ_card]
     exact hQ
   obtain ⟨Γ', hΓ'_sub, hΓ'_size, hΓ'_dbl⟩ := balog_szemeredi_gowers_explicit Γ hξ hE
   have hΓ'_pos : (0 : ℝ) < (Γ'.card : ℝ) := by
@@ -1338,7 +1284,9 @@ theorem gowers_freiman_hom :
     ∃ c : ℝ, 0 < c ∧
       ∀ (n : ℕ) (φ : (Fin n → ZMod 2) → (Fin n → ZMod 4)) (ξ : ℝ),
         0 < ξ →
-        ξ * (Fintype.card (Fin n → ZMod 2) : ℝ) ^ 3 ≤ (additiveQuadrupleCount φ : ℝ) →
+        ξ * (Fintype.card (Fin n → ZMod 2) : ℝ) ^ 3 ≤
+          (Finset.addEnergy (Finset.univ.image fun x ↦ (x, φ x))
+            (Finset.univ.image fun x ↦ (x, φ x)) : ℝ) →
         ∃ A : Finset (Fin n → ZMod 2),
           IsAddFreimanHom 8 (A : Set (Fin n → ZMod 2)) Set.univ φ ∧
           c * ξ ^ 257 * (Fintype.card (Fin n → ZMod 2) : ℝ) ≤ (A.card : ℝ) := by

@@ -10,6 +10,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.Algebra.Polynomial.Basic
+public import Mathlib.Data.Nat.BitIndices
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.Degree.Defs
@@ -33,14 +34,12 @@ coordinatewise degree-`≤ w` multilinear maps over `𝔽₂^t`.
 
 * `Cslib.IsBinarySidon`: binary Sidon set predicate on
   `Set (BitString n)`.
-* `Cslib.binaryHammingWeight`: popcount of a natural
-  number.
 
 ## Main results
 
 * `Cslib.binaryField_poly_lowDegree_of_hammingWeight`:
-  univariate polynomials over `𝔽_{2^t}` with exponent binary weights `≤ w` have coordinatewise
-  multilinear degree `≤ w` over `𝔽₂`.
+  univariate polynomials over `𝔽_{2^t}` with exponent binary weights (`Nat.bitIndices.length`)
+  `≤ w` have coordinatewise multilinear degree `≤ w` over `𝔽₂`.
 * `binaryField_monomial_lowDegree_of_hammingWeight`: monomial specialization `x ↦ x ^ d`.
 * `Cslib.binarySidon_no_sumset`: no binary Sidon set
   contains a sumset `A + B` with `|A| ≥ 2` and `|B| ≥ 3`.
@@ -59,47 +58,19 @@ elements have the same bitwise XOR sum. -/
   ∀ a ∈ S, ∀ b ∈ S, ∀ c ∈ S, ∀ d ∈ S,
     a ≠ b → c ≠ d → ({a, b} : Set (BitString n)) ≠ {c, d} → a + b ≠ c + d
 
-/-- Binary Hamming weight (popcount) of a natural number `d`: the number of `1`-bits in the
-binary representation of `d`. -/
-@[expose] def binaryHammingWeight : ℕ → ℕ
-  | 0 => 0
-  | n + 1 => (n + 1) % 2 + binaryHammingWeight ((n + 1) / 2)
+/-- Basis-coordinate identity for `BinaryField.equivBits`. -/
+private theorem binaryField_coord_eq_repr {t : ℕ} (ht : t ≠ 0) (z : BinaryField t) (j : Fin t) :
+    bitEquiv.symm (equivBits ht z j) = (BinaryField.basis ht).repr z j := by
+  rw [BinaryField.equivBits_apply, bitEquiv.symm_apply_apply]
 
-/-- Binary Hamming weight of `0` is `0`. -/
-@[simp] theorem binaryHammingWeight_zero : binaryHammingWeight 0 = 0 := by
-  simp [binaryHammingWeight]
-
-/-- Binary Hamming weight of `1` is `1`. -/
-@[simp] theorem binaryHammingWeight_one : binaryHammingWeight 1 = 1 := by
-  simp [binaryHammingWeight]
-
-/-- Binary Hamming weight of `3` is `2`. -/
-theorem binaryHammingWeight_three : binaryHammingWeight 3 = 2 := by
-  simp [binaryHammingWeight]
-
-/-- Binary Hamming weight of `4` is `1`. -/
-theorem binaryHammingWeight_four : binaryHammingWeight 4 = 1 := by
-  simp [binaryHammingWeight]
-
-/-- Doubling preserves binary Hamming weight. -/
-theorem binaryHammingWeight_two_mul (m : ℕ) :
-    binaryHammingWeight (2 * m) = binaryHammingWeight m := by
-  cases m with
-  | zero => rfl
-  | succ k =>
-    rw [show 2 * (k + 1) = (2 * k + 1) + 1 by omega, binaryHammingWeight]
-    have hmod : (2 * k + 1 + 1) % 2 = 0 := by omega
-    have hdiv : (2 * k + 1 + 1) / 2 = k + 1 := by omega
-    rw [hmod, hdiv, zero_add]
-
-/-- `binaryHammingWeight (2 * m + 1) = binaryHammingWeight m + 1`. -/
-theorem binaryHammingWeight_two_mul_add_one (m : ℕ) :
-    binaryHammingWeight (2 * m + 1) = binaryHammingWeight m + 1 := by
-  rw [binaryHammingWeight]
-  have hmod : (2 * m + 1) % 2 = 1 := by omega
-  have hdiv : (2 * m + 1) / 2 = m := by omega
-  rw [hmod, hdiv, add_comm]
-
+/-- Coordinate evaluation of a finite sum of `Finsupp`s. -/
+private theorem finsupp_sum_apply {α β : Type*} [AddCommMonoid β]
+    (s : Finset α) (g : α → (α →₀ β)) (i : α) :
+    (∑ j ∈ s, g j) i = ∑ j ∈ s, g j i := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert a s ha ih => simp [Finset.sum_insert ha]
 
 /-- Applying a `ZMod 2`-linear map to a tuple of degree-`≤ w` Boolean functions produces
 degree-`≤ w` coordinates. -/
@@ -110,24 +81,15 @@ private theorem linear_comp_mem_lowDegree {m t w : ℕ}
     (T : BinaryField t →ₗ[ZMod 2] BinaryField t) (i : Fin t) :
     (fun y ↦ bitEquiv.symm (equivBits ht (T (f y)) i)) ∈ lowDegree (ZMod 2) (Fin m) w := by
   let b := BinaryField.basis ht
-  have hcoord (z : BinaryField t) (j : Fin t) :
-      bitEquiv.symm (equivBits ht z j) = b.repr z j := by
-    rw [BinaryField.equivBits_apply, bitEquiv.symm_apply_apply]
-  have hfs : ∀ (s : Finset (Fin t)) (g : Fin t → (Fin t →₀ ZMod 2)),
-      (∑ j ∈ s, g j) i = ∑ j ∈ s, g j i := by
-    intro s g
-    induction s using Finset.induction_on with
-    | empty => simp
-    | insert a s ha ih => simp [Finset.sum_insert ha]
   have hT_expand (y : BitString m) :
       bitEquiv.symm (equivBits ht (T (f y)) i) =
       ∑ j : Fin t, b.repr (T (b j)) i * bitEquiv.symm (equivBits ht (f y) j) := by
-    rw [hcoord]
+    rw [binaryField_coord_eq_repr]
     have hfy : f y = ∑ j : Fin t, b.repr (f y) j • b j := (b.sum_repr (f y)).symm
     conv_lhs => rw [hfy]
-    rw [map_sum, map_sum, hfs]
+    rw [map_sum, map_sum, finsupp_sum_apply]
     refine Finset.sum_congr rfl fun j _ ↦ ?_
-    rw [map_smul, map_smul, Finsupp.smul_apply, smul_eq_mul, hcoord, mul_comm]
+    rw [map_smul, map_smul, Finsupp.smul_apply, smul_eq_mul, binaryField_coord_eq_repr, mul_comm]
   have hfun : (fun y ↦ bitEquiv.symm (equivBits ht (T (f y)) i)) =
       ∑ j : Fin t, b.repr (T (b j)) i • (fun y ↦ bitEquiv.symm (equivBits ht (f y) j)) := by
     funext y
@@ -148,29 +110,21 @@ private theorem mul_field_mem_lowDegree {m t w₁ w₂ : ℕ} {ht : t ≠ 0}
     (fun y ↦ bitEquiv.symm (equivBits ht (f y * g y) i)) ∈
       lowDegree (ZMod 2) (Fin m) (w₁ + w₂) := by
   let b := BinaryField.basis ht
-  have hcoord (z : BinaryField t) (j : Fin t) :
-      bitEquiv.symm (equivBits ht z j) = b.repr z j := by
-    rw [BinaryField.equivBits_apply, bitEquiv.symm_apply_apply]
-  have hfs : ∀ (s : Finset (Fin t)) (g : Fin t → (Fin t →₀ ZMod 2)),
-      (∑ j ∈ s, g j) i = ∑ j ∈ s, g j i := by
-    intro s g
-    induction s using Finset.induction_on with
-    | empty => simp
-    | insert a s ha ih => simp [Finset.sum_insert ha]
   have hexpand (y : BitString m) :
       bitEquiv.symm (equivBits ht (f y * g y) i) =
       ∑ j : Fin t, ∑ l : Fin t,
         b.repr (b j * b l) i *
           (bitEquiv.symm (equivBits ht (f y) j) * bitEquiv.symm (equivBits ht (g y) l)) := by
-    rw [hcoord]
+    rw [binaryField_coord_eq_repr]
     have hfy : f y = ∑ j : Fin t, b.repr (f y) j • b j := (b.sum_repr (f y)).symm
     have hgy : g y = ∑ l : Fin t, b.repr (g y) l • b l := (b.sum_repr (g y)).symm
     conv_lhs => rw [hfy, hgy]
-    rw [Finset.sum_mul, map_sum, hfs]
+    rw [Finset.sum_mul, map_sum, finsupp_sum_apply]
     refine Finset.sum_congr rfl fun j _ ↦ ?_
-    rw [Finset.mul_sum, map_sum, hfs]
+    rw [Finset.mul_sum, map_sum, finsupp_sum_apply]
     refine Finset.sum_congr rfl fun l _ ↦ ?_
-    rw [smul_mul_smul_comm, map_smul, Finsupp.smul_apply, smul_eq_mul, hcoord, hcoord, mul_comm]
+    rw [smul_mul_smul_comm, map_smul, Finsupp.smul_apply, smul_eq_mul,
+      binaryField_coord_eq_repr, binaryField_coord_eq_repr, mul_comm]
   have hfun : (fun y ↦ bitEquiv.symm (equivBits ht (f y * g y) i)) =
       ∑ j : Fin t, ∑ l : Fin t,
         b.repr (b j * b l) i •
@@ -186,16 +140,16 @@ private theorem mul_field_mem_lowDegree {m t w₁ w₂ : ℕ} {ht : t ≠ 0}
     Submodule.smul_mem _ _ (mul_mem_lowDegree (hf j) (hg l))
 
 /-- For any exponent `d : ℕ`, the monomial map `y ↦ φ(φ⁻¹(y) ^ d)` has coordinatewise multilinear
-degree at most `binaryHammingWeight d`. -/
+degree at most `d.bitIndices.length`. -/
 private theorem pow_mem_lowDegree_weight {t : ℕ} (ht : t ≠ 0) (d : ℕ) :
     ∀ i : Fin t,
       (fun y : BitString t ↦ bitEquiv.symm (equivBits ht (((equivBits ht).symm y) ^ d) i)) ∈
-        lowDegree (ZMod 2) (Fin t) (binaryHammingWeight d) := by
+        lowDegree (ZMod 2) (Fin t) d.bitIndices.length := by
   induction d using Nat.strong_induction_on with
   | _ d ih =>
     rcases Nat.eq_zero_or_pos d with rfl | hd_pos
     · intro i
-      simp only [pow_zero, binaryHammingWeight_zero]
+      simp only [pow_zero, Nat.bitIndices_zero, List.length_nil]
       exact const_mem_lowDegree (R := ZMod 2) 0 _
     · -- Frobenius squaring `z ↦ z ^ 2` is `ZMod 2`-linear in `BinaryField t`.
       let frob : BinaryField t →ₗ[ZMod 2] BinaryField t :=
@@ -214,14 +168,14 @@ private theorem pow_mem_lowDegree_weight {t : ℕ} (ht : t ≠ 0) (d : ℕ) :
       have hsq : ∀ i : Fin t,
           (fun y : BitString t ↦
             bitEquiv.symm (equivBits ht ((((equivBits ht).symm y) ^ (d / 2)) ^ 2) i)) ∈
-            lowDegree (ZMod 2) (Fin t) (binaryHammingWeight (d / 2)) :=
+            lowDegree (ZMod 2) (Fin t) (d / 2).bitIndices.length :=
         fun i ↦ linear_comp_mem_lowDegree hih frob i
       have hmod : d % 2 = 0 ∨ d % 2 = 1 := Nat.mod_two_eq_zero_or_one d
       rcases hmod with h0 | h1
       · have hd_eq : d = 2 * (d / 2) := by omega
-        have hw : binaryHammingWeight d = binaryHammingWeight (d / 2) := by
+        have hw : d.bitIndices.length = (d / 2).bitIndices.length := by
           conv_lhs => rw [hd_eq]
-          exact binaryHammingWeight_two_mul (d / 2)
+          rw [Nat.bitIndices_two_mul, List.length_map]
         intro i
         rw [hw]
         have hpow (y : BitString t) : ((equivBits ht).symm y) ^ d =
@@ -229,9 +183,9 @@ private theorem pow_mem_lowDegree_weight {t : ℕ} (ht : t ≠ 0) (d : ℕ) :
           conv_lhs => rw [hd_eq, mul_comm, pow_mul]
         simpa only [hpow] using hsq i
       · have hd_eq : d = 2 * (d / 2) + 1 := by omega
-        have hw : binaryHammingWeight d = binaryHammingWeight (d / 2) + 1 := by
+        have hw : d.bitIndices.length = (d / 2).bitIndices.length + 1 := by
           conv_lhs => rw [hd_eq]
-          exact binaryHammingWeight_two_mul_add_one (d / 2)
+          rw [Nat.bitIndices_two_mul_add_one, List.length_cons, List.length_map]
         have hid : ∀ j : Fin t,
             (fun y : BitString t ↦ bitEquiv.symm (equivBits ht ((equivBits ht).symm y) j)) ∈
               lowDegree (ZMod 2) (Fin t) 1 := by
@@ -251,11 +205,12 @@ private theorem pow_mem_lowDegree_weight {t : ℕ} (ht : t ≠ 0) (d : ℕ) :
         simpa only [hpow] using mul_field_mem_lowDegree hsq hid i
 
 /-- **Binary Hamming weight degree bound over `𝔽_{2^t}`**: if every exponent `k` in the support
-of `p : Polynomial (BinaryField t)` has binary Hamming weight at most `w`, then the coordinate
-representation `φ(p(φ⁻¹(y)))` over `𝔽₂^t` has coordinatewise multilinear degree at most `w`. -/
+of `p : Polynomial (BinaryField t)` has binary Hamming weight (`Nat.bitIndices.length`) at most
+`w`, then the coordinate representation `φ(p(φ⁻¹(y)))` over `𝔽₂^t` has coordinatewise multilinear
+degree at most `w`. -/
 theorem binaryField_poly_lowDegree_of_hammingWeight {t w : ℕ} (ht : t ≠ 0)
     (p : Polynomial (BinaryField t))
-    (hp : ∀ k ∈ p.support, binaryHammingWeight k ≤ w) :
+    (hp : ∀ k ∈ p.support, k.bitIndices.length ≤ w) :
     ∃ q : BitString t → BitString t,
       (∀ i : Fin t, (fun y ↦ bitEquiv.symm (q y i)) ∈ lowDegree (ZMod 2) (Fin t) w) ∧
       ∀ x : BinaryField t, equivBits ht (p.eval x) = q (equivBits ht x) := by
@@ -283,14 +238,14 @@ theorem binaryField_poly_lowDegree_of_hammingWeight {t w : ℕ} (ht : t ≠ 0)
   exact lowDegree_mono (hp k hk) hprod
 
 /-- Monomial specialization: `φ(x ^ d)` over `𝔽₂^t` has coordinatewise multilinear degree at
-most `binaryHammingWeight d`. -/
+most `d.bitIndices.length`. -/
 theorem binaryField_monomial_lowDegree_of_hammingWeight {t d : ℕ} (ht : t ≠ 0) :
     ∃ q : BitString t → BitString t,
       (∀ i : Fin t, (fun y ↦ bitEquiv.symm (q y i)) ∈
-        lowDegree (ZMod 2) (Fin t) (binaryHammingWeight d)) ∧
+        lowDegree (ZMod 2) (Fin t) d.bitIndices.length) ∧
       ∀ x : BinaryField t, equivBits ht (x ^ d) = q (equivBits ht x) := by
   have hp : ∀ k ∈ (Polynomial.X ^ d : Polynomial (BinaryField t)).support,
-      binaryHammingWeight k ≤ binaryHammingWeight d := by
+      k.bitIndices.length ≤ d.bitIndices.length := by
     intro k hk
     rw [Polynomial.support_X_pow] at hk
     rw [Finset.mem_singleton.mp hk]
