@@ -432,17 +432,6 @@ def _used_by(reading: Reading) -> dict[str, list[str]]:
     return {h: sorted(ts) for h, ts in used.items()}
 
 
-def write_json(path: str, payload: dict) -> None:
-    """Write formatted JSON to `path`, or stdout when `path == '-'`."""
-    rendered = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
-    if path == "-":
-        sys.stdout.write(rendered)
-    else:
-        target = Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(rendered, encoding="utf-8")
-
-
 def summary_data(rows: list[Row], reading: Reading, problems: Problems | None = None,
                  baseline: dict[str, dict[str, str]] | None = None,
                  results: set[str] | None = None) -> dict:
@@ -590,9 +579,9 @@ def main(argv: list[str] | None = None) -> int:
     stdout_json = args.json == "-" or args.summary_json
     if args.list:
         if args.json:
-            write_json(args.json, json_report("list", rows, reading, keys))
+            csp.write_json(args.json, json_report("list", rows, reading, keys))
         if args.summary_json:
-            write_json("-", summary_data(rows, reading))
+            csp.write_json("-", summary_data(rows, reading))
         elif not stdout_json:
             print(listing(rows, reading))
         return 0
@@ -608,10 +597,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if not problems.errors else 1
     mode_name = "report" if args.report else "enforce"
     if args.json:
-        write_json(args.json, json_report(mode_name, rows, reading, keys, problems, baseline,
-                                          results))
+        csp.write_json(args.json, json_report(mode_name, rows, reading, keys, problems, baseline,
+                                              results))
     if args.summary_json:
-        write_json("-", summary_data(rows, reading, problems, baseline, results))
+        csp.write_json("-", summary_data(rows, reading, problems, baseline, results))
     text = report(problems, baseline)
     status = (f"{len(rows)} registered assumption(s), {len(reading.theorems)} theorem(s) resting "
               f"on named assumptions, {sum(len(v) for v in baseline.values())} baseline entries")

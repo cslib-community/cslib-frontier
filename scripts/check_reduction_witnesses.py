@@ -357,6 +357,26 @@ class Problems:
         return bool(self.new or self.stale or self.unjustified or self.invalid)
 
 
+def via_reasons(name: str, entry: dict, baseline: dict[str, dict],
+                check: ViaCheck | None) -> list[str]:
+    """Why a `via_certified_program` entry fails verification (both Lean-side and Python-side)."""
+    if check is None:
+        return ["the Lean pass did not verify it"]
+    reasons = list(check.problems)
+    recorded = entry.get(EQUALITY_MODULE, entry["module"])
+    if check.equality_path and check.equality_path != recorded:
+        reasons.append(f"equality `{entry['equality']}` is in {check.equality_path}, not "
+                       f"{recorded}; record its file as `{EQUALITY_MODULE}`, or omit "
+                       "that field when it is the entry's `module`")
+    # A definition that uses the reduction is recorded unless it has a witness of its own, so that
+    # the baseline accounts for every definition that runs it.
+    reasons += [f"`{d}` is a definition that uses `{name}` without an efficiency witness "
+                "of its own but has no baseline entry; record it (a `gap` or `exempt` "
+                "entry), or make this entry a `gap`"
+                for d, _ in check.definitions if d not in baseline]
+    return reasons
+
+
 def compare(reductions: dict[str, Reduction], baseline: dict[str, dict],
             paths: set[str] | None, checks: dict[str, ViaCheck] | None = None) -> Problems:
     """The differences in the modules `paths` (every module when `None`), with the Lean pass's
@@ -398,21 +418,8 @@ def compare(reductions: dict[str, Reduction], baseline: dict[str, dict],
             stale.append((name, entry, f"now defined in {r.path}"))
         if not entry["why"].strip():
             unjustified.append(name)
-        if via and check is None:
-            invalid.append((name, entry, "the Lean pass did not verify it"))
-        elif check is not None:
-            reasons = list(check.problems)
-            recorded = entry.get(EQUALITY_MODULE, entry["module"])
-            if check.equality_path and check.equality_path != recorded:
-                reasons.append(f"equality `{entry['equality']}` is in {check.equality_path}, not "
-                               f"{recorded}; record its file as `{EQUALITY_MODULE}`, or omit "
-                               "that field when it is the entry's `module`")
-            # A definition that uses the reduction is recorded unless it has a witness of its own,
-            # so that the baseline accounts for every definition that runs it.
-            reasons += [f"`{d}` is a definition that uses `{name}` without an efficiency witness "
-                        "of its own but has no baseline entry; record it (a `gap` or `exempt` "
-                        "entry), or make this entry a `gap`"
-                        for d, _ in check.definitions if d not in baseline]
+        if via:
+            reasons = via_reasons(name, entry, baseline, check)
             if reasons:
                 invalid.append((name, entry, "; ".join(reasons)))
     return Problems(new, stale, unjustified, invalid)
@@ -604,20 +611,21 @@ def json_report(mode: str, reductions: dict[str, Reduction],
     """Full structured export of reductions, certificates, `via` checks, and baseline drift."""
     base = baseline or {}
     via_checks = checks or {}
-    invalid_by_name = {name: reason for name, _, reason in (problems.invalid if problems else ())}
     records = []
     for r in sorted(reductions.values(), key=lambda x: (x.path, x.line, x.name)):
         entry = base.get(r.name)
         vc = via_checks.get(r.name) if entry and entry["kind"] == VIA else None
         via_info = None
         if entry and entry["kind"] == VIA:
-            reason = invalid_by_name.get(r.name, "")
+            # Compute both Lean-side and Python-side problems directly so untouched modules under
+            # `--base REF --json` never report a failing entry as verified.
+            all_reasons = via_reasons(r.name, entry, base, vc)
             via_info = {
-                "verified": not reason and (vc is not None and not vc.problems),
+                "verified": not all_reasons,
                 "headline_at": vc.headline_at if vc else "",
                 "equality_module": (vc.equality_path if vc and vc.equality_path
                                     else entry.get(EQUALITY_MODULE, entry["module"])),
-                "problems": list(vc.problems) if vc else [],
+                "problems": all_reasons,
                 "missing": list(vc.missing) if vc else [],
             }
         records.append({

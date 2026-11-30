@@ -640,6 +640,40 @@ class MainTests(unittest.TestCase):
             self.run_main(baseline, "--json", "-", "--summary-json")
         self.assertEqual(raised.exception.code, 2)
 
+    def test_json_via_check_reports_python_side_failures_in_touched_and_untouched_modules(
+        self,
+    ) -> None:
+        reductions, _ = c.parse(VIA_OUTPUT)
+        baseline = {**BASELINE, VIA_REDUCTION: SCOPED_ENTRY}
+        for label, bad_checks, expected in (
+            (
+                "equality_module mismatch",
+                c.parse_checks(check_row(equality_module="CslibFrontier.Crypto.Other")),
+                "is in CslibFrontier/Crypto/Other.lean, not",
+            ),
+            (
+                "unbaselined consumer definition",
+                c.parse_checks(check_row(definitions=[(WRAPPER, WORD_MODULE)])),
+                f"`{WRAPPER}` is a definition that uses `{VIA_REDUCTION}`",
+            ),
+        ):
+            for touched, expect_rc in (({SCHNORR_PATH}, 0), ({GARBLING_PATH}, 1)):
+                with (
+                    self.subTest(label=label, touched=touched),
+                    mock.patch.object(c, "scan", return_value=(reductions, bad_checks)),
+                    mock.patch.object(c.cer, "touched_modules", return_value=touched),
+                ):
+                    code, out, _ = self.run_main(baseline, "--json", "-")
+                    self.assertEqual(code, expect_rc)
+                    payload = json.loads(out)
+                    via_info = {r["name"]: r for r in payload["reductions"]}[VIA_REDUCTION][
+                        "via_check"
+                    ]
+                    self.assertFalse(via_info["verified"])
+                    self.assertTrue(
+                        any(expected in p for p in via_info["problems"]), via_info["problems"]
+                    )
+
 
 # A compiled module for `CompiledFixtureTests`, under `CslibFrontier/Crypto` so that it is scanned.
 FIXTURE = """module

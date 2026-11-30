@@ -266,7 +266,9 @@ class BibParserTests(unittest.TestCase):
         dup_errors, _ = cbs.check_bib_duplicates(entries)
         self.assertEqual(len(dup_errors), 2)
         self.assertTrue(any("duplicate DOI `10.1145/1234.5678`" in e for e in dup_errors))
+        self.assertTrue(any("ALLOWED_DUPLICATE_DOIS" in e for e in dup_errors))
         self.assertTrue(any("duplicate arXiv ID `2001.00001`" in e for e in dup_errors))
+        self.assertTrue(any("ALLOWED_DUPLICATE_ARXIV" in e for e in dup_errors))
 
         dup_errors, warnings = cbs.check_bib_duplicates(
             entries,
@@ -276,6 +278,77 @@ class BibParserTests(unittest.TestCase):
         self.assertEqual(dup_errors, [])
         self.assertTrue(any("allowlisted duplicate DOI" in w for w in warnings))
         self.assertTrue(any("stale allowlisted duplicate arXiv ID `9999.99999`" in w for w in warnings))
+
+    def test_clean_latex_preserves_macros_relations_and_escaped_braces(self) -> None:
+        cases = (
+            (
+                r"Tree Evaluation is in Space {$O(\log n \cdot \log\log n)$}",
+                "Tree Evaluation is in Space O(log n · log log n)",
+            ),
+            (
+                r"Formulae in the Basis {$\{\wedge, \vee, \neg\}$}",
+                "Formulae in the Basis {wedge, vee, neg}",
+            ),
+            (
+                r"Separating {$\mathrm{NP}^A \cap \mathrm{coNP}^A$} from {$\mathrm{P}^A$}",
+                "Separating NP^A cap coNP^A from P^A",
+            ),
+            (
+                r"Proof of {$\omega \le 9/4$} and {$a \leq b \neq c \ge d \ne e$}",
+                "Proof of omega <= 9/4 and a <= b != c >= d != e",
+            ),
+            (
+                r"Predicting {\{0, 1\}}-Functions and {\{0, \ldots, n\}}-Classes",
+                "Predicting {0, 1}-Functions and {0, ..., n}-Classes",
+            ),
+            (
+                r"Norms in {$\ell_2$} and {$\ell_\infty$} with {\L}ukasiewicz and {\l}ojasiewicz",
+                "Norms in l_2 and l_infty with Lukasiewicz and lojasiewicz",
+            ),
+            (
+                r"{\v{S}}palek, \v s, \c{c}, \H{o}, V\'{\i}ctor, Fra\"{\i}sse, {$\delta + \rho$}",
+                "Spalek, s, c, o, Victor, Fraisse, delta + rho",
+            ),
+        )
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                self.assertEqual(cbs.clean_latex(raw), expected)
+
+    def test_split_people_preserves_braced_corporate_authors(self) -> None:
+        self.assertEqual(
+            cbs.split_people("{National Institute of Standards and Technology}"),
+            ("National Institute of Standards and Technology",),
+        )
+        self.assertEqual(
+            cbs.split_people(
+                "{ACM} and {National Institute of Standards and Technology} and H{\\o}yer, Peter"
+            ),
+            ("ACM", "National Institute of Standards and Technology", "Hoyer, Peter"),
+        )
+
+    def test_parse_bibtex_trailing_backslash_inline_comments_and_unclosed_after_error(self) -> None:
+        good = (
+            "@article{Alpha2020,\n"
+            "  title = {Trailing Backslash\\\\} % inline comment before comma\n"
+            "  ,\n"
+            "  author = {{National Institute of Standards and Technology}}, % trailing comment\n"
+            "  year = {2020} % comment before closing brace\n"
+            "}\n"
+        )
+        entries, errors = cbs.parse_bibtex(good)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].title, "Trailing Backslash")
+        self.assertEqual(entries[0].authors, ("National Institute of Standards and Technology",))
+
+        # An error in an earlier entry must not suppress a missing closing brace on a later entry.
+        two_errors = (
+            "@book{Alpha2020, title = {First}, year = {20xx}}\n"
+            "@book{Beta2021, title = {Unclosed}, year = {2021}\n"
+        )
+        _, errs = cbs.parse_bibtex(two_errors)
+        self.assertTrue(any("Alpha2020" in e and "malformed `year`" in e for e in errs), errs)
+        self.assertTrue(any("Beta2021" in e and "missing its closing `}`" in e for e in errs), errs)
 
 
 class SourceMatchTests(unittest.TestCase):
@@ -342,8 +415,11 @@ class EndToEndAndCliTests(unittest.TestCase):
         mod.write_text(
             "/-! # Sample\n"
             "Cites [Aaronson2020, Proposition 1] and [CookMertz2024; Pass2026].\n"
-            "Ignores code `[Suri2007]` and /- nested comment -/ cites [Hopcroft2006].\n"
+            "Ignores code `[Suri2007]`, link [Sangiorgi2011](https://example.com),\n"
+            "and /- nested comment -/ cites [Hopcroft2006].\n"
+            "> Blockquote [Regev2004] is ignored.\n"
             "-/\n"
+            'def notADoc : String := "/-- string literal [Sangiorgi2011] -/"\n'
             "-- Line comment [Sangiorgi2011] is not a docstring citation.\n"
             "/- Ordinary block comment [Sangiorgi2011] is ignored too. -/\n",
             encoding="utf-8",
@@ -425,6 +501,14 @@ class CommittedBibliographyTests(unittest.TestCase):
         self.assertGreater(len(index.bib_entries), 1500)
         self.assertGreater(len(index.matches), 600)
         self.assertEqual(index.stale_legacy_allowlist, [])
+        by_key = {e.key: e for e in index.bib_entries}
+        self.assertEqual(
+            by_key["NISTFIPS203"].authors,
+            ("National Institute of Standards and Technology",),
+        )
+        self.assertIn("· log log n", by_key["CookMertz2024"].title)
+        self.assertIn("omega <= 9/4", by_key["Pass2026"].title)
+        self.assertIn("{0, 1}-Functions", by_key["HausslerLittlestoneWarmuth1994"].title)
 
 
 if __name__ == "__main__":

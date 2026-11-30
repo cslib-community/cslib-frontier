@@ -48,6 +48,10 @@ import sys
 import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import check_hygiene as ch  # noqa: E402
+import check_security_premises as csp  # noqa: E402
+
 DEFAULT_BIB = ROOT / "references.bib"
 DEFAULT_SOURCES = ROOT / "manual" / "sources.md"
 ASSUMPTIONS_DOC = "manual/programs-crypto-and-probability/assumptions.md"
@@ -148,47 +152,74 @@ EDITION_SUFFIX_RE = re.compile(
     re.I,
 )
 
-# Fast Lean citation scanning patterns.
-DOC_FENCE_RE = re.compile(
-    r"^[ \t]*(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*(?:`{3,}|~{3,})[ \t]*(?=\n|$)|\Z)",
-    re.M,
-)
-DOC_CODE_RE = re.compile(r"`[^`]*`")
-DOC_BRACKET_RE = re.compile(r"(?<![\w\\!])\[([^\[\]]+)\](?!\()")
 REGISTER_RESULT_RE = re.compile(r'\bregister_result\s+"([^"]+)"')
 RESULT_PAPER_RE = re.compile(r'\bpaper\s*:=\s*"?([A-Za-z][A-Za-z0-9_:-]*)"?')
 
-LATEX_SPECIALS = (
-    (r"\l", "l"),
-    (r"\L", "L"),
-    (r"\o", "o"),
-    (r"\O", "O"),
-    (r"\ss", "ss"),
-    (r"\ae", "ae"),
-    (r"\AE", "AE"),
-    (r"\oe", "oe"),
-    (r"\OE", "OE"),
-    (r"\aa", "a"),
-    (r"\AA", "A"),
+LBRACE_SENTINEL = "\x00"
+RBRACE_SENTINEL = "\x01"
+# Letter macros are matched with `(?![A-Za-z])` so `\l` never eats `\le`/`\leq`/`\log` and `\ne`
+# never eats `\neg`/`\neq`.
+LATEX_MACRO_SUBS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"\\{re.escape(cmd)}(?![A-Za-z])"), repl)
+    for cmd, repl in (
+        ("leq", " <= "),
+        ("le", " <= "),
+        ("geq", " >= "),
+        ("ge", " >= "),
+        ("neq", " != "),
+        ("ne", " != "),
+        ("cdot", " · "),
+        ("times", " × "),
+        ("ldots", "..."),
+        ("dots", "..."),
+        ("ell", "l"),
+        ("ss", "ss"),
+        ("ae", "ae"),
+        ("AE", "AE"),
+        ("oe", "oe"),
+        ("OE", "OE"),
+        ("aa", "a"),
+        ("AA", "A"),
+        ("l", "l"),
+        ("L", "L"),
+        ("o", "o"),
+        ("O", "O"),
+    )
+)
+LATEX_PUNCT_SPECIALS = (
+    (r"\\", " "),
+    (r"\{", LBRACE_SENTINEL),
+    (r"\}", RBRACE_SENTINEL),
     (r"\_", "_"),
     (r"\&", " and "),
     (r"\%", "%"),
     (r"\#", "#"),
-    (r"\cdot", " "),
-    (r"\times", "x"),
-    (r"\le", "<="),
-    (r"\leq", "<="),
-    (r"\ge", ">="),
-    (r"\geq", ">="),
-    (r"\neq", "!="),
-    (r"\ne", "!="),
+    (r"\$", "$"),
+    (r"\|", "||"),
+    (r"\,", " "),
+    (r"\:", " "),
+    (r"\;", " "),
+    (r"\!", ""),
+    (r"\ ", " "),
     ("---", " "),
     ("--", "-"),
     ("~", " "),
 )
-LATEX_ACCENT_RE = re.compile(r"""\\['"`^~=.uvHcdbkr]\s*(?:\{([A-Za-z])\}|([A-Za-z]))""")
-LATEX_CMD_ARG_RE = re.compile(r"\\(?:url|href|emph|textit|textbf|textrm|textsf|texttt|text|mathrm|mathsf|mathbf|mathcal|mathbb)\s*\{([^{}]*)\}")
-LATEX_GENERIC_CMD_RE = re.compile(r"\\([A-Za-z]+)\b")
+# Symbol accents (`\'e`, `{\'E}`) may precede a bare letter; letter accents (`\v{S}`, `\c{c}`,
+# `\v s`) require `{...}` or whitespace so multi-letter commands (`\cdot`, `\vee`, `\cap`, `\rho`,
+# `\delta`) are never treated as accents.
+# Dotless `\i` / `\j` inside accented macros such as `V\'{\i}ctor` or `Fra\"{\i}sse`.
+LATEX_DOTLESS_IJ_RE = re.compile(r"\\([ij])(?![A-Za-z])")
+LATEX_SYMBOL_ACCENT_RE = re.compile(r"""\\['"`^~=.](?:\s*\{([A-Za-z])\}|([A-Za-z]))""")
+LATEX_LETTER_ACCENT_RE = re.compile(
+    r"""\\[uvHcdbkr](?:\s*\{([A-Za-z])\}|\s+([A-Za-z])(?![A-Za-z]))"""
+)
+LATEX_CMD_ARG_RE = re.compile(
+    r"\\(?:url|href|emph|textit|textbf|textrm|textsf|texttt|textsc|text|mathrm|mathsf|mathbf"
+    r"|mathcal|mathbb|mathit|operatorname)\s*\{([^{}]*)\}"
+)
+# Matches any remaining `\command` even before `_` or `^` (e.g. `$\ell_2$`, `$\log\log n$`).
+LATEX_GENERIC_CMD_RE = re.compile(r"\\([A-Za-z]+)(?![A-Za-z])")
 
 
 @dataclass(frozen=True)
@@ -275,18 +306,32 @@ class IndexReport:
 
 def clean_latex(text: str) -> str:
     """Convert common BibTeX/LaTeX markup into readable plain text."""
-    s = text
+    # Protect escaped literal braces (`\{`, `\}`) before unwrapping command/grouping braces.
+    s = text.replace(r"\\", " ").replace(r"\{", LBRACE_SENTINEL).replace(r"\}", RBRACE_SENTINEL)
     for _ in range(3):
         updated = LATEX_CMD_ARG_RE.sub(r"\1", s)
         if updated == s:
             break
         s = updated
-    s = LATEX_ACCENT_RE.sub(lambda m: m.group(1) or m.group(2), s)
-    for src, dst in LATEX_SPECIALS:
+    s = LATEX_DOTLESS_IJ_RE.sub(r"\1", s)
+    s = LATEX_SYMBOL_ACCENT_RE.sub(lambda m: m.group(1) or m.group(2), s)
+    s = LATEX_LETTER_ACCENT_RE.sub(lambda m: m.group(1) or m.group(2), s)
+    for pattern, repl in LATEX_MACRO_SUBS:
+        s = pattern.sub(repl, s)
+    for src, dst in LATEX_PUNCT_SPECIALS[3:]:
         s = s.replace(src, dst)
-    # Keep math command names such as `\log` -> `log`, `\omega` -> `omega`.
-    s = LATEX_GENERIC_CMD_RE.sub(r"\1", s)
+    # Keep remaining math/symbol command names (`\omega`, `\vee`, `\cap`), separating adjacent ones
+    # such as `\log\log` -> `log log`.
+    s = LATEX_GENERIC_CMD_RE.sub(
+        lambda m: (
+            (" " if m.start() > 0 and s[m.start() - 1].isalnum() else "") + m.group(1)
+        ),
+        s,
+    )
     s = s.replace("$", "").replace("{", "").replace("}", "")
+    s = s.replace(LBRACE_SENTINEL, "{").replace(RBRACE_SENTINEL, "}")
+    s = re.sub(r"\s+([,;:?)\]]|!(?!=)|\.(?!\.))", r"\1", s)
+    s = re.sub(r"([(\[])\s+", r"\1", s)
     return " ".join(s.split())
 
 
@@ -357,11 +402,45 @@ def normalize_url(raw: str) -> str:
 
 
 def split_people(raw: str) -> tuple[str, ...]:
-    """Split a BibTeX `author` or `editor` field on top-level ` and `."""
+    """Split a BibTeX `author` or `editor` field on brace-depth-0 ` and `, keeping braced
+    corporate names such as `{{National Institute of Standards and Technology}}` intact."""
     if not raw.strip():
         return ()
-    parts = re.split(r"\s+and\s+", clean_latex(raw))
-    return tuple(p.strip() for p in parts if p.strip())
+    parts: list[str] = []
+    depth, start, i, n = 0, 0, 0, len(raw)
+    while i < n:
+        ch = raw[i]
+        if ch == "\\" and i + 1 < n and raw[i + 1] in "\\{}":
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+            i += 1
+            continue
+        if ch == "}":
+            depth = max(0, depth - 1)
+            i += 1
+            continue
+        if (
+            depth == 0
+            and ch.isspace()
+            and raw[i + 1 : i + 4].lower() == "and"
+            and i + 4 < n
+            and raw[i + 4].isspace()
+        ):
+            cleaned = clean_latex(raw[start:i])
+            if cleaned:
+                parts.append(cleaned)
+            i += 5
+            while i < n and raw[i].isspace():
+                i += 1
+            start = i
+            continue
+        i += 1
+    tail = clean_latex(raw[start:])
+    if tail:
+        parts.append(tail)
+    return tuple(parts)
 
 
 def clean_url(text: str) -> str:
@@ -431,15 +510,21 @@ def parse_bibtex(text: str, rel: str = "references.bib") -> tuple[list[BibEntry]
     def line_at(offset: int) -> int:
         return bisect_right(newlines, offset - 1) + 1
 
+    def skip_ws_and_comments(idx: int) -> int:
+        while idx < size:
+            if text[idx].isspace():
+                idx += 1
+            elif text[idx] == "%":
+                nl = text.find("\n", idx)
+                idx = size if nl == -1 else nl + 1
+            else:
+                break
+        return idx
+
     while pos < size:
-        while pos < size and text[pos].isspace():
-            pos += 1
+        pos = skip_ws_and_comments(pos)
         if pos >= size:
             break
-        if text[pos] == "%":
-            nl = text.find("\n", pos)
-            pos = size if nl == -1 else nl + 1
-            continue
         line = line_at(pos)
         if text[pos] != "@":
             snippet = text[pos : pos + 40].splitlines()[0]
@@ -463,15 +548,11 @@ def parse_bibtex(text: str, rel: str = "references.bib") -> tuple[list[BibEntry]
         cur = header.end()
         fields: dict[str, str] = {}
         closed = False
+        aborted = False
         while cur < size:
-            while cur < size and text[cur].isspace():
-                cur += 1
+            cur = skip_ws_and_comments(cur)
             if cur >= size:
                 break
-            if text[cur] == "%":
-                nl = text.find("\n", cur)
-                cur = size if nl == -1 else nl + 1
-                continue
             if text[cur] == "}":
                 cur += 1
                 closed = True
@@ -483,19 +564,20 @@ def parse_bibtex(text: str, rel: str = "references.bib") -> tuple[list[BibEntry]
                 errors.append(f"{rel}:{fline}: entry `{key}` has malformed field syntax: {snippet!r}")
                 next_at = text.find("\n@", cur)
                 cur = size if next_at == -1 else next_at + 1
-                closed = True
+                aborted = True
                 break
             fname = fmatch.group(1).lower()
             fline = line_at(cur)
             cur = fmatch.end()
             if cur >= size:
                 errors.append(f"{rel}:{fline}: entry `{key}` ends mid-field `{fname}`")
+                aborted = True
                 break
             if text[cur] == "{":
                 depth, scan = 1, cur + 1
                 while scan < size and depth > 0:
                     ch = text[scan]
-                    if ch == "\\" and scan + 1 < size and text[scan + 1] in "{}":
+                    if ch == "\\" and scan + 1 < size and text[scan + 1] in "\\{}":
                         scan += 2
                         continue
                     if ch == "{":
@@ -506,6 +588,7 @@ def parse_bibtex(text: str, rel: str = "references.bib") -> tuple[list[BibEntry]
                 if depth != 0:
                     errors.append(f"{rel}:{fline}: entry `{key}` has unbalanced braces in `{fname}`")
                     cur = size
+                    aborted = True
                     break
                 raw_val = text[cur + 1 : scan - 1]
                 cur = scan
@@ -529,6 +612,7 @@ def parse_bibtex(text: str, rel: str = "references.bib") -> tuple[list[BibEntry]
                 if not found_quote:
                     errors.append(f"{rel}:{fline}: entry `{key}` has unclosed quote in `{fname}`")
                     cur = size
+                    aborted = True
                     break
                 raw_val = text[cur + 1 : scan]
                 cur = scan + 1
@@ -536,6 +620,7 @@ def parse_bibtex(text: str, rel: str = "references.bib") -> tuple[list[BibEntry]
                 bmatch = BARE_VALUE_RE.match(text, cur)
                 if not bmatch:
                     errors.append(f"{rel}:{fline}: entry `{key}` has empty value for `{fname}`")
+                    aborted = True
                     break
                 raw_val = bmatch.group(0)
                 cur = bmatch.end()
@@ -545,15 +630,14 @@ def parse_bibtex(text: str, rel: str = "references.bib") -> tuple[list[BibEntry]
                 errors.append(f"{rel}:{fline}: entry `{key}` repeats field `{fname}`")
             fields[fname] = norm_val
 
-            while cur < size and text[cur].isspace():
-                cur += 1
+            cur = skip_ws_and_comments(cur)
             if cur < size and text[cur] == ",":
                 cur += 1
-            elif cur < size and text[cur] not in ("}", "%"):
+            elif cur < size and text[cur] != "}":
                 sline = line_at(cur)
                 errors.append(f"{rel}:{sline}: entry `{key}` is missing a comma after `{fname}`")
 
-        if not closed and not errors:
+        if not closed and not aborted:
             errors.append(f"{rel}:{line}: entry `{key}` is missing its closing `}}`")
         pos = cur
 
@@ -756,10 +840,10 @@ def check_bib_duplicates(
         if entry.iacr:
             by_iacr[entry.iacr].append(entry)
 
-    for label, index, allowed in (
-        ("DOI", by_doi, allowed_dois),
-        ("arXiv ID", by_arxiv, allowed_arxiv),
-        ("IACR ePrint", by_iacr, allowed_iacr),
+    for label, index, allowed, allowlist_name in (
+        ("DOI", by_doi, allowed_dois, "ALLOWED_DUPLICATE_DOIS"),
+        ("arXiv ID", by_arxiv, allowed_arxiv, "ALLOWED_DUPLICATE_ARXIV"),
+        ("IACR ePrint", by_iacr, allowed_iacr, "ALLOWED_DUPLICATE_IACR"),
     ):
         for ident, group in sorted(index.items()):
             if len(group) > 1:
@@ -767,7 +851,12 @@ def check_bib_duplicates(
                 if ident in allowed:
                     warnings.append(f"{rel}: allowlisted duplicate {label} `{ident}`: {keys}")
                 else:
-                    errors.append(f"{rel}: duplicate {label} `{ident}` shared by {keys}")
+                    errors.append(
+                        f"{rel}: duplicate {label} `{ident}` shared by {keys}; merge the "
+                        "duplicate entry, remove the redundant preprint identifier from one "
+                        "entry, or add a justified multi-part/conference+journal allowlist entry "
+                        f"to `{allowlist_name}` in scripts/check_bib_sources.py"
+                    )
         for ident in sorted(allowed):
             if len(index.get(ident, ())) <= 1:
                 warnings.append(f"{rel}: stale allowlisted duplicate {label} `{ident}`")
@@ -1104,51 +1193,37 @@ def match_sources_to_bib(
     return matches, errors
 
 
+def _masked_bracket_keys(text: str, bib_keys: frozenset[str]) -> set[str]:
+    """Return all `bib_keys` cited in `[Key]` / `[Key, ...]` / `[A; B]` outside fenced code,
+    blockquotes, inline code spans, math, escaped brackets, and inline links."""
+    if "[" not in text:
+        return set()
+    chars = list(text)
+    for m in ch.DOC_FENCE_RE.finditer(text):
+        ch.mask_span(chars, m.start(), m.end())
+    for m in ch.DOC_BLOCKQUOTE_RE.finditer(text):
+        ch.mask_span(chars, m.start(), m.end())
+    masked = "".join(chars)
+    for m in ch.DOC_INLINE_RE.finditer(masked):
+        ch.mask_span(chars, m.start(), m.end())
+    masked = "".join(chars)
+    found: set[str] = set()
+    for bm in ch.DOC_BRACKET_RE.finditer(masked):
+        for part in bm.group(1).split(";"):
+            key = part.split(",", 1)[0].strip()
+            if key in bib_keys:
+                found.add(key)
+    return found
+
+
 def _docstring_cited_keys(text: str, bib_keys: frozenset[str]) -> set[str]:
-    """Return all `bib_keys` cited as `[Key]` / `[Key, ...]` / `[A; B]` in Lean docstrings."""
+    """Return all `bib_keys` cited in top-level Lean docstrings (reusing `check_hygiene`'s
+    string-literal- and nested-comment-aware lexer)."""
     if "[" not in text or "/-" not in text:
         return set()
     found: set[str] = set()
-    pos, size = 0, len(text)
-    while pos < size:
-        start = text.find("/-", pos)
-        if start == -1:
-            break
-        # Ignore `--` line comments that precede `/-` on the same line.
-        line_start = text.rfind("\n", 0, start) + 1
-        line_comment = text.find("--", line_start, start)
-        if line_comment != -1:
-            nl = text.find("\n", start)
-            pos = size if nl == -1 else nl + 1
-            continue
-        nxt = text[start + 2 : start + 3]
-        is_doc = nxt == "!" or (nxt == "-" and text[start + 3 : start + 4] != "-")
-        depth, cur = 1, start + 2
-        while cur < size and depth > 0:
-            next_open = text.find("/-", cur)
-            next_close = text.find("-/", cur)
-            if next_close == -1:
-                cur = size
-                break
-            if next_open != -1 and next_open < next_close:
-                depth += 1
-                cur = next_open + 2
-            else:
-                depth -= 1
-                cur = next_close + 2
-        if depth == 0 and is_doc:
-            doc = text[start + 3 : cur - 2]
-            if "[" in doc:
-                if "```" in doc or "~~~" in doc:
-                    doc = DOC_FENCE_RE.sub(" ", doc)
-                if "`" in doc:
-                    doc = DOC_CODE_RE.sub(" ", doc)
-                for bm in DOC_BRACKET_RE.finditer(doc):
-                    for part in bm.group(1).split(";"):
-                        key = part.split(",", 1)[0].strip()
-                        if key in bib_keys:
-                            found.add(key)
-        pos = cur
+    for _, doc in ch.extract_docstrings(text):
+        found.update(_masked_bracket_keys(doc, bib_keys))
     return found
 
 
@@ -1217,26 +1292,14 @@ def scan_citations(root: Path, bib_keys: frozenset[str]) -> CitationCounts:
     if guide_dir.is_dir():
         for path in sorted(guide_dir.rglob("*.lean")):
             txt = path.read_text(encoding="utf-8")
-            if "[" not in txt:
-                continue
             rel = path.relative_to(root).as_posix()
-            found: set[str] = set()
-            for bm in DOC_BRACKET_RE.finditer(txt):
-                for part in bm.group(1).split(";"):
-                    key = part.split(",", 1)[0].strip()
-                    if key in bib_keys:
-                        found.add(key)
-            for key in found:
+            for key in _masked_bracket_keys(txt, bib_keys):
                 guide_modules[key].append(rel)
 
     assumptions: set[str] = set()
     assumptions_path = root / ASSUMPTIONS_DOC
     if assumptions_path.is_file():
-        for bm in DOC_BRACKET_RE.finditer(assumptions_path.read_text(encoding="utf-8")):
-            for part in bm.group(1).split(";"):
-                key = part.split(",", 1)[0].strip()
-                if key in bib_keys:
-                    assumptions.add(key)
+        assumptions = _masked_bracket_keys(assumptions_path.read_text(encoding="utf-8"), bib_keys)
 
     return CitationCounts(
         modules={k: tuple(sorted(v)) for k, v in modules.items()},
@@ -1550,17 +1613,6 @@ def format_report(index: IndexReport) -> str:
     return "\n".join(lines)
 
 
-def write_json_output(path: str, payload: dict) -> None:
-    """Write formatted JSON to `path` (or stdout when `path == '-'`)."""
-    rendered = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
-    if path == "-":
-        sys.stdout.write(rendered)
-    else:
-        target = Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(rendered, encoding="utf-8")
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -1610,11 +1662,11 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.export_json:
-        write_json_output(args.export_json, build_export_json(index))
+        csp.write_json(args.export_json, build_export_json(index))
 
     stdout_taken = args.export_json == "-" or args.summary_json
     if args.summary_json:
-        sys.stdout.write(json.dumps(build_summary(index), indent=2, ensure_ascii=False) + "\n")
+        csp.write_json("-", build_summary(index))
     elif args.report and not stdout_taken:
         print(format_report(index))
 
