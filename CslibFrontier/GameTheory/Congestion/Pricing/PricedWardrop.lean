@@ -290,6 +290,15 @@ theorem isPricedWardrop_iff_isWardrop_of_sum_eq [DecidableEq Link] {d R : ℝ}
     refine ⟨⟨hw.1.1, hsum.le⟩, fun i j hi => ?_, hR, fun _ => hsum⟩
     simpa using hw.2 i j rfl hi
 
+/-- A feasible flow with uniform effective cost `K ≤ R` is a priced Wardrop flow, provided it
+routes full demand whenever `K < R`. -/
+theorem isPricedWardrop_of_effectiveCost_eq {d R K : ℝ} {latency : Link → ℝ → ℝ}
+    {p x : Link → ℝ} (hx : IsFeasiblePricedFlow d x)
+    (hcost : ∀ k, latency k (x k) + p k = K) (hKR : K ≤ R) (hd : K < R → ∑ k, x k = d) :
+    IsPricedWardrop d R latency p x :=
+  ⟨hx, fun a b _ => ((hcost a).trans (hcost b).symm).le, fun a _ => (hcost a).trans_le hKR,
+    fun ⟨a, ha⟩ => hd ((hcost a).symm.trans_lt ha)⟩
+
 /-- Any two links carrying positive flow at a priced Wardrop equilibrium have equal effective
 cost. -/
 theorem IsPricedWardrop.effectiveCost_eq_of_pos {d R : ℝ} {latency : Link → ℝ → ℝ}

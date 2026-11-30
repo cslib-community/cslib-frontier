@@ -243,15 +243,6 @@ section PriceCharacterization
 
 variable {Link Provider : Type*} [Fintype Link] [DecidableEq Provider]
 
-/-- A feasible flow with uniform effective cost `K ≤ R` is a priced Wardrop flow, provided it
-routes full demand whenever `K < R`. -/
-private theorem isPricedWardrop_of_effectiveCost_eq {d R K : ℝ} {latency : Link → ℝ → ℝ}
-    {p x : Link → ℝ} (hx : IsFeasiblePricedFlow d x)
-    (hcost : ∀ k, latency k (x k) + p k = K) (hKR : K ≤ R) (hd : K < R → ∑ k, x k = d) :
-    IsPricedWardrop d R latency p x :=
-  ⟨hx, fun a b _ => ((hcost a).trans (hcost b).symm).le, fun a _ => (hcost a).trans_le hKR,
-    fun ⟨a, ha⟩ => hd ((hcost a).symm.trans_lt ha)⟩
-
 /-- At any pure-strategy Oligopoly Equilibrium, every link's price is at least its Pigovian
 marginal-congestion cost `x i * latencyDeriv i (x i)`. -/
 theorem IsOligopolyEquilibrium.mul_latencyDeriv_le_price {d R : ℝ}
@@ -1094,34 +1085,45 @@ theorem IsOligopolyEquilibrium.price_eq_min_markup {d R : ℝ}
 /-- **Two-link duopoly markup formula** ([Ozdaglar and Srikant, Section 22.2.4, Eq. (22.27),
 p. 583][OzdaglarSrikant2007]): in a two-link network where each link is owned by a distinct
 provider (`owner = id`), if the equilibrium effective cost is strictly below the reservation
-utility `R` and the competitor link has positive marginal latency, then
-`p i = x i * (latencyDeriv 0 (x 0) + latencyDeriv 1 (x 1))`. -/
+utility `R`, then `p i = x i * (latencyDeriv 0 (x 0) + latencyDeriv 1 (x 1))`. -/
 theorem IsOligopolyEquilibrium.price_eq_two_link_markup {d R : ℝ}
     {latency latencyDeriv : Fin 2 → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
     {p x : Fin 2 → ℝ} (hoe : IsOligopolyEquilibrium d R latency id p x)
     (hpos : ∃ i₀, 0 < p i₀ * x i₀) {i : Fin 2}
-    (heff_lt : latency i (x i) + p i < R)
-    (hcomp_pos : ∀ q : Fin 2, q ≠ i → 0 < latencyDeriv q (x q)) :
+    (heff_lt : latency i (x i) + p i < R) :
     p i = x i * (latencyDeriv 0 (x 0) + latencyDeriv 1 (x 1)) := by
-  have hcomp_ne : ∃ q : Fin 2, id q ≠ id i := by
+  have hcomp : ∃ q : Fin 2, q ≠ i ∧ ∀ r : Fin 2, r ≠ i → r = q := by
     rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · exact ⟨1, by decide⟩
-    · exact ⟨0, by decide⟩
-  have hmin := hoe.price_eq_min_markup h
-    (zeroLatencySingleton_of_injective Function.injective_id x) hpos hcomp_ne hcomp_pos
-  have hp_lt : p i < R - latency i (x i) := by linarith
-  have heq : p i = x i * latencyDeriv i (x i) +
-      (∑ m with id m = id i, x m) / (∑ q with id q ≠ id i, (latencyDeriv q (x q))⁻¹) := by
-    rcases min_cases (R - latency i (x i))
-      (x i * latencyDeriv i (x i) +
-        (∑ m with id m = id i, x m) / (∑ q with id q ≠ id i, (latencyDeriv q (x q))⁻¹)) with
-      ⟨h1, _⟩ | ⟨h1, _⟩
-    · rw [h1] at hmin; linarith
-    · exact h1 ▸ hmin
-  rw [heq]
-  fin_cases i <;>
-    simp [Finset.sum_filter, Fin.sum_univ_two, div_inv_eq_mul] <;>
-    ring
+    · exact ⟨1, by decide, fun r hr => (Fin.exists_fin_two.mp ⟨r, rfl⟩).resolve_left hr⟩
+    · exact ⟨0, by decide, fun r hr => (Fin.exists_fin_two.mp ⟨r, rfl⟩).resolve_right hr⟩
+  obtain ⟨q, hqi, hq_unique⟩ := hcomp
+  have hzs : ZeroLatencySingleton latency id x :=
+    zeroLatencySingleton_of_injective Function.injective_id x
+  rcases (h.latencyDeriv_nonneg q (hoe.2.1.1.1 q)).eq_or_lt with hq0 | hq_pos
+  · have heq := hoe.price_eq_mul_deriv_of_comp_deriv_zero h hzs hpos hqi hq0.symm
+    rw [heq]
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+      rcases Fin.exists_fin_two.mp ⟨q, rfl⟩ with rfl | rfl
+    · exact absurd rfl hqi
+    · rw [← hq0, add_zero]
+    · rw [← hq0, zero_add]
+    · exact absurd rfl hqi
+  · have hcomp_pos : ∀ r : Fin 2, id r ≠ id i → 0 < latencyDeriv r (x r) := fun r hr =>
+      hq_unique r hr ▸ hq_pos
+    have hmin := hoe.price_eq_min_markup h hzs hpos ⟨q, hqi⟩ hcomp_pos
+    have hp_lt : p i < R - latency i (x i) := by linarith
+    have heq : p i = x i * latencyDeriv i (x i) +
+        (∑ m with id m = id i, x m) / (∑ r with id r ≠ id i, (latencyDeriv r (x r))⁻¹) := by
+      rcases min_cases (R - latency i (x i))
+        (x i * latencyDeriv i (x i) +
+          (∑ m with id m = id i, x m) / (∑ r with id r ≠ id i, (latencyDeriv r (x r))⁻¹)) with
+        ⟨h1, _⟩ | ⟨h1, _⟩
+      · rw [h1] at hmin; linarith
+      · exact h1 ▸ hmin
+    rw [heq]
+    fin_cases i <;>
+      simp [Finset.sum_filter, Fin.sum_univ_two, div_inv_eq_mul] <;>
+      ring
 
 end PriceCharacterization
 

@@ -74,10 +74,11 @@ families of [OzdaglarSrikant2007], Section 22.2:
 
 ## Main results
 
-* `Cslib.GameTheory.ex22_1_isSocialOptimum`, `ex22_1_isPricedWardrop_unpriced`,
-  `ex22_1_unpriced_bounds`, `ex22_1_monopoly_properties`,
-  `ex22_1_duopoly_isOligopolyEquilibrium`, `ex22_1_duopoly_bounds`: full analysis of Example 22.1
-  ([OzdaglarSrikant2007], pp. 579–580).
+* `Cslib.GameTheory.ex22_1_isSocialOptimum`, `ex22_1_socialSurplus_opt`, `ex22_1_pigovianPrice`,
+  `ex22_1_isPricedWardrop_unpriced`, `ex22_1_unpriced_bounds`, `ex22_1_monopoly_properties`,
+  `ex22_1_duopoly_isOligopolyEquilibrium`, `ex22_1_duopoly_markup`,
+  `ex22_1_duopoly_consumerSurplus_pos`, `ex22_1_duopoly_surplus_lt_opt`, `ex22_1_duopoly_bounds`:
+  full analysis of Example 22.1 ([OzdaglarSrikant2007], pp. 579–580).
 * `Cslib.GameTheory.elasticNonConcaveDeriv_efficiency_lt`: elastic oligopoly efficiency can be
   arbitrarily close to `0` without concave `u'` ([OzdaglarSrikant2007], §22.2.6, p. 585).
 * `Cslib.GameTheory.serialPosBase_isStrongSerialOligopolyEquilibrium`,
@@ -160,7 +161,8 @@ theorem ex22_1_smoothConvex :
       convert (((hasDerivAt_id' x).const_mul 2).div_const 3) using 1
       ring
 
-theorem ex22_1_strictMonoOn (i : Fin 2) : StrictMonoOn (twoLinkQuadLatency i) (Set.Ici 0) := by
+private theorem ex22_1_strictMonoOn (i : Fin 2) :
+    StrictMonoOn (twoLinkQuadLatency i) (Set.Ici 0) := by
   rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
   · intro a ha b _ hab
     simp only [twoLinkQuadLatency, ↓reduceIte]
@@ -170,11 +172,25 @@ theorem ex22_1_strictMonoOn (i : Fin 2) : StrictMonoOn (twoLinkQuadLatency i) (S
     simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte]
     linarith
 
-/-- Social optimum `x^S = ![2 / 3, 1 / 3]` and exact surplus `67 / 81` in Example 22.1
+/-- Optimal social surplus `67 / 81` at `x^S = ![2 / 3, 1 / 3]` in Example 22.1
+([OzdaglarSrikant2007], §22.2.1, p. 579). -/
+theorem ex22_1_socialSurplus_opt :
+    socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] = 67 / 81 := by
+  simp [socialSurplus, Fin.sum_univ_two, twoLinkQuadLatency]
+  norm_num
+
+/-- Pigovian marginal-congestion tolls `![8 / 27, 2 / 9]` at `x^S = ![2 / 3, 1 / 3]` in
+Example 22.1 ([OzdaglarSrikant2007], §22.2.1–22.2.2, pp. 579–581). -/
+theorem ex22_1_pigovianPrice :
+    pigovianPrice twoLinkQuadLatencyDeriv ![2 / 3, 1 / 3] = ![8 / 27, 2 / 9] := by
+  funext i
+  fin_cases i <;> simp [pigovianPrice, twoLinkQuadLatencyDeriv] <;> norm_num
+
+/-- Unique social optimum `x^S = ![2 / 3, 1 / 3]` in Example 22.1
 ([OzdaglarSrikant2007], §22.2.1, p. 579). -/
 theorem ex22_1_isSocialOptimum :
     IsSocialOptimum 1 1 twoLinkQuadLatency ![2 / 3, 1 / 3] ∧
-      socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] = 67 / 81 := by
+      ∀ y, IsSocialOptimum 1 1 twoLinkQuadLatency y → y = ![2 / 3, 1 / 3] := by
   have hopt : IsSocialOptimum 1 1 twoLinkQuadLatency ![2 / 3, 1 / 3] := by
     rw [ex22_1_smoothConvex.isSocialOptimum_iff_kkt]
     refine ⟨⟨fun i => by fin_cases i <;> norm_num, by simp [Fin.sum_univ_two]; norm_num⟩,
@@ -182,10 +198,28 @@ theorem ex22_1_isSocialOptimum :
       fun i => ?_, fun i _ => ?_⟩
     · fin_cases i <;> simp [twoLinkQuadLatency, twoLinkQuadLatencyDeriv] <;> norm_num
     · fin_cases i <;> simp [twoLinkQuadLatency, twoLinkQuadLatencyDeriv] <;> norm_num
-  have hsurp : socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] = 67 / 81 := by
-    simp [socialSurplus, Fin.sum_univ_two, twoLinkQuadLatency]
-    norm_num
-  exact ⟨hopt, hsurp⟩
+  refine ⟨hopt, fun y hy => ?_⟩
+  have hge : (67 : ℝ) / 81 ≤ socialSurplus 1 twoLinkQuadLatency y := by
+    rw [← ex22_1_socialSurplus_opt]
+    exact hy.2 ![2 / 3, 1 / 3] hopt.1
+  have hid : 67 / 81 - socialSurplus 1 twoLinkQuadLatency y =
+      (5 / 9) * (1 - y 0 - y 1) + (y 0 - 2 / 3) ^ 2 * (y 0 + 4 / 3) / 3 +
+        (2 / 3) * (y 1 - 1 / 3) ^ 2 := by
+    simp only [socialSurplus, Fin.sum_univ_two, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
+    ring
+  have hysum : y 0 + y 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hy.1.2
+  have hy0 : 0 ≤ y 0 := hy.1.1 0
+  have hterm0 : 0 ≤ (5 / 9 : ℝ) * (1 - y 0 - y 1) := by linarith
+  have hterm1 : 0 ≤ (y 0 - 2 / 3) ^ 2 * (y 0 + 4 / 3) / 3 := by positivity
+  have hterm2 : 0 ≤ (2 / 3 : ℝ) * (y 1 - 1 / 3) ^ 2 := by positivity
+  have hsq0 : (y 0 - 2 / 3) ^ 2 = 0 := by nlinarith
+  have hsq1 : (y 1 - 1 / 3) ^ 2 = 0 := by nlinarith
+  have heq0 : y 0 = 2 / 3 := by nlinarith [sq_eq_zero_iff.mp hsq0]
+  have heq1 : y 1 = 1 / 3 := by nlinarith [sq_eq_zero_iff.mp hsq1]
+  funext i
+  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+  · simpa only [Matrix.cons_val_zero] using heq0
+  · simpa only [Matrix.cons_val_one, Matrix.cons_val_zero] using heq1
 
 private theorem sqrt_pow_three {c : ℝ} (hc : 0 ≤ c) : Real.sqrt c ^ 3 = c * Real.sqrt c := by
   rw [show (3 : ℕ) = 2 + 1 by rfl, pow_succ, Real.sq_sqrt hc]
@@ -219,27 +253,23 @@ theorem ex22_1_isPricedWardrop_unpriced :
       twoLinkQuadLatency 1 (2 - Real.sqrt 3) := by
     simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
     nlinarith [h3sq]
-  have hw : IsPricedWardrop 1 1 twoLinkQuadLatency 0 twoLinkQuadUnpricedFlow := by
-    refine ⟨⟨fun i => ?_, ?_⟩, fun i j _ => ?_, fun i _ => ?_, fun _ => ?_⟩
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one] <;>
-        linarith
-    · simp only [Fin.sum_univ_two, twoLinkQuadUnpricedFlow, Matrix.cons_val_zero,
-        Matrix.cons_val_one]
-      linarith
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        rcases Fin.exists_fin_two.mp ⟨j, rfl⟩ with rfl | rfl <;>
-        simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one,
-          Pi.zero_apply, add_zero] <;>
-        linarith [heq_lat]
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one,
-          Pi.zero_apply, add_zero]
-      · rw [heq_lat]; simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte]; linarith
-      · simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte]; linarith
-    · simp only [Fin.sum_univ_two, twoLinkQuadUnpricedFlow, Matrix.cons_val_zero,
-        Matrix.cons_val_one]
-      ring
+  have hsum : ∑ i : Fin 2, twoLinkQuadUnpricedFlow i = 1 := by
+    simp only [Fin.sum_univ_two, twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one]
+    ring
+  have hw : IsPricedWardrop 1 1 twoLinkQuadLatency 0 twoLinkQuadUnpricedFlow :=
+    isPricedWardrop_of_effectiveCost_eq (K := 2 * (2 - Real.sqrt 3) / 3)
+      ⟨fun i => by
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+          simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one] <;>
+          linarith,
+        hsum.le⟩
+      (fun k => by
+        rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl <;>
+          simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero, Matrix.cons_val_one,
+            Pi.zero_apply, add_zero]
+        · rw [heq_lat]; simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte]
+        · simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte])
+      (by linarith) (fun _ => hsum)
   exact ⟨hw, fun y hy => hy.eq_of_strictMonoOn ex22_1_strictMonoOn hw⟩
 
 /-- Numerical bounds and strict suboptimality of the unpriced Wardrop flow in Example 22.1:
@@ -264,7 +294,7 @@ theorem ex22_1_unpriced_bounds :
   · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_one, Matrix.cons_val_zero]; linarith
   · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_one, Matrix.cons_val_zero]; linarith
   · simp only [twoLinkQuadUnpricedFlow, Matrix.cons_val_zero]; linarith
-  · rw [hsurp_we, ex22_1_isSocialOptimum.2]
+  · rw [hsurp_we, ex22_1_socialSurplus_opt]
     have hsq_lt : (27 * Real.sqrt 3) ^ 2 < 47 ^ 2 := by nlinarith [h3sq]
     have hlt : 27 * Real.sqrt 3 < 47 := by nlinarith [Real.sqrt_nonneg 3]
     linarith
@@ -287,7 +317,7 @@ theorem ex22_1_monopoly_properties :
   simp only [Matrix.cons_val_zero, Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte,
     one_ne_zero] at hp0 hp1
   exact ⟨by rw [hp0]; norm_num, by rw [hp1]; norm_num, hme.consumerSurplus_eq_zero hlat0,
-    (hme.monopolyProfit_eq_socialSurplus hlat0).trans ex22_1_isSocialOptimum.2⟩
+    (hme.monopolyProfit_eq_socialSurplus hlat0).trans ex22_1_socialSurplus_opt⟩
 
 /-- **Duopoly Oligopoly Equilibrium of NRTV Example 22.1** ([OzdaglarSrikant2007], §22.2.1, p. 580):
 with each link controlled by an independent provider (`owner = id`), `(twoLinkQuadDuopolyPrice,
@@ -311,28 +341,25 @@ theorem ex22_1_duopoly_isOligopolyEquilibrium :
   have hp1_pos : 0 < p1 := by simp only [p1]; linarith
   have heff_eq : a ^ 2 / 3 + p0 = 2 * b / 3 + p1 := by nlinarith [hab, ha_quad, hp0_eq, hp1_eq]
   have heff_lt : 2 * b / 3 + p1 < 1 := by simp only [b, p1]; linarith
+  have hsum : ∑ i : Fin 2, twoLinkQuadDuopolyFlow i = 1 := by
+    simpa only [Fin.sum_univ_two, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
+      Matrix.cons_val_one] using hab
   have hw : IsPricedWardrop 1 1 twoLinkQuadLatency
-      twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow := by
-    refine ⟨⟨fun i => ?_, ?_⟩, fun i j _ => ?_, fun i _ => ?_, fun _ => ?_⟩
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        simp only [twoLinkQuadDuopolyFlow, Matrix.cons_val_zero, Matrix.cons_val_one]
-      · exact ha_pos.le
-      · exact hb_pos.le
-    · simp only [Fin.sum_univ_two, twoLinkQuadDuopolyFlow,
-        Matrix.cons_val_zero, Matrix.cons_val_one]
-      linarith [hab]
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        rcases Fin.exists_fin_two.mp ⟨j, rfl⟩ with rfl | rfl <;>
-        simp only [twoLinkQuadDuopolyFlow, twoLinkQuadDuopolyPrice, Matrix.cons_val_zero,
-          Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero] <;>
-        linarith [heff_eq]
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        simp only [twoLinkQuadDuopolyFlow, twoLinkQuadDuopolyPrice, Matrix.cons_val_zero,
-          Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero] <;>
-        linarith [heff_eq, heff_lt]
-    · simp only [Fin.sum_univ_two, twoLinkQuadDuopolyFlow,
-        Matrix.cons_val_zero, Matrix.cons_val_one]
-      exact hab
+      twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow :=
+    isPricedWardrop_of_effectiveCost_eq (K := 2 * b / 3 + p1)
+      ⟨fun i => by
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+          simp only [twoLinkQuadDuopolyFlow, Matrix.cons_val_zero, Matrix.cons_val_one]
+        · exact ha_pos.le
+        · exact hb_pos.le,
+        hsum.le⟩
+      (fun k => by
+        rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl <;>
+          simp only [twoLinkQuadDuopolyFlow, twoLinkQuadDuopolyPrice, Matrix.cons_val_zero,
+            Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
+        · exact heff_eq
+        · rfl)
+      heff_lt.le (fun _ => hsum)
   refine ⟨fun i => ?_, hw, fun s p' x' hp'0 hp'other hw' => ?_⟩
   · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
       simp only [twoLinkQuadDuopolyPrice, Matrix.cons_val_zero, Matrix.cons_val_one]
@@ -390,52 +417,56 @@ theorem ex22_1_duopoly_isOligopolyEquilibrium :
         have hnn : 0 ≤ (x' 1 - b) ^ 2 * (4 - 2 * b - x' 1) / 3 := by positivity
         linarith
 
-/-- Numerical bounds, Eq. (22.27) markup identity, positive consumer surplus, and strict
-inefficiency relative to monopoly for the duopoly equilibrium of Example 22.1
+/-- Duopoly Eq. (22.27) markup identity in Example 22.1 ([OzdaglarSrikant2007], §22.2.1 & §22.2.4,
+pp. 580, 583). -/
+theorem ex22_1_duopoly_markup (i : Fin 2) :
+    twoLinkQuadDuopolyPrice i = twoLinkQuadDuopolyFlow i *
+      (twoLinkQuadLatencyDeriv 0 (twoLinkQuadDuopolyFlow 0) +
+        twoLinkQuadLatencyDeriv 1 (twoLinkQuadDuopolyFlow 1)) := by
+  obtain ⟨hlo, hhi⟩ := sqrt_six_bounds
+  have h6sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
+  refine ex22_1_duopoly_isOligopolyEquilibrium.price_eq_two_link_markup ex22_1_smoothConvex
+    ⟨0, by
+      simp only [twoLinkQuadDuopolyPrice, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero]
+      nlinarith⟩ ?_
+  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+    simp only [twoLinkQuadDuopolyPrice, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
+      Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero] <;>
+    nlinarith [h6sq]
+
+/-- Strictly positive consumer surplus at the duopoly equilibrium of Example 22.1
+([OzdaglarSrikant2007], §22.2.1, p. 580). -/
+theorem ex22_1_duopoly_consumerSurplus_pos :
+    0 < consumerSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow := by
+  obtain ⟨hlo, hhi⟩ := sqrt_six_bounds
+  have h6sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
+  have h6cube : Real.sqrt 6 ^ 3 = 6 * Real.sqrt 6 := sqrt_pow_three (by norm_num)
+  simp only [consumerSurplus, Fin.sum_univ_two, twoLinkQuadDuopolyPrice, twoLinkQuadDuopolyFlow,
+    Matrix.cons_val_zero, Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
+  nlinarith [h6sq, h6cube]
+
+/-- Strict inefficiency of the duopoly equilibrium relative to the social optimum (and monopoly)
+in Example 22.1 ([OzdaglarSrikant2007], §22.2.1, p. 580). -/
+theorem ex22_1_duopoly_surplus_lt_opt :
+    socialSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyFlow <
+      socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] := by
+  obtain ⟨hlo, hhi⟩ := sqrt_six_bounds
+  have h6sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
+  have h6cube : Real.sqrt 6 ^ 3 = 6 * Real.sqrt 6 := sqrt_pow_three (by norm_num)
+  rw [ex22_1_socialSurplus_opt]
+  simp only [socialSurplus, Fin.sum_univ_two, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
+    Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
+  nlinarith [h6sq, h6cube]
+
+/-- Numerical interval bounds for the duopoly equilibrium flow and prices of Example 22.1
 ([OzdaglarSrikant2007], §22.2.1, p. 580). -/
 theorem ex22_1_duopoly_bounds :
     (57 : ℝ) / 100 < twoLinkQuadDuopolyFlow 0 ∧ twoLinkQuadDuopolyFlow 0 < 59 / 100 ∧
-      twoLinkQuadDuopolyFlow 0 < 2 / 3 ∧
       (41 : ℝ) / 100 < twoLinkQuadDuopolyFlow 1 ∧ twoLinkQuadDuopolyFlow 1 < 43 / 100 ∧
       (60 : ℝ) / 100 < twoLinkQuadDuopolyPrice 0 ∧ twoLinkQuadDuopolyPrice 0 < 62 / 100 ∧
-      (43 : ℝ) / 100 < twoLinkQuadDuopolyPrice 1 ∧ twoLinkQuadDuopolyPrice 1 < 45 / 100 ∧
-      (∀ i : Fin 2, twoLinkQuadDuopolyPrice i = twoLinkQuadDuopolyFlow i *
-        (twoLinkQuadLatencyDeriv 0 (twoLinkQuadDuopolyFlow 0) +
-          twoLinkQuadLatencyDeriv 1 (twoLinkQuadDuopolyFlow 1))) ∧
-      0 < consumerSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow ∧
-      socialSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyFlow <
-        socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] := by
+      (43 : ℝ) / 100 < twoLinkQuadDuopolyPrice 1 ∧ twoLinkQuadDuopolyPrice 1 < 45 / 100 := by
   obtain ⟨hlo, hhi⟩ := sqrt_six_bounds
-  have h6sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
-  have hmarkup : ∀ i : Fin 2, twoLinkQuadDuopolyPrice i = twoLinkQuadDuopolyFlow i *
-      (twoLinkQuadLatencyDeriv 0 (twoLinkQuadDuopolyFlow 0) +
-        twoLinkQuadLatencyDeriv 1 (twoLinkQuadDuopolyFlow 1)) := by
-    intro i
-    refine ex22_1_duopoly_isOligopolyEquilibrium.price_eq_two_link_markup ex22_1_smoothConvex
-      ⟨0, by
-        simp only [twoLinkQuadDuopolyPrice, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero]
-        nlinarith⟩ ?_ fun q _ => ?_
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        simp only [twoLinkQuadDuopolyPrice, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
-          Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero] <;>
-        nlinarith [h6sq]
-    · rcases Fin.exists_fin_two.mp ⟨q, rfl⟩ with rfl | rfl <;>
-        simp only [twoLinkQuadLatencyDeriv, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
-          ↓reduceIte, one_ne_zero] <;>
-        linarith
-  have h6cube : Real.sqrt 6 ^ 3 = 6 * Real.sqrt 6 := sqrt_pow_three (by norm_num)
-  have hcs : 0 < consumerSurplus 1 twoLinkQuadLatency
-      twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow := by
-    simp only [consumerSurplus, Fin.sum_univ_two, twoLinkQuadDuopolyPrice, twoLinkQuadDuopolyFlow,
-      Matrix.cons_val_zero, Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
-    nlinarith [h6sq, h6cube]
-  have hstrict_ineff : socialSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyFlow <
-      socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] := by
-    rw [ex22_1_isSocialOptimum.2]
-    simp only [socialSurplus, Fin.sum_univ_two, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
-      Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte, one_ne_zero]
-    nlinarith [h6sq, h6cube]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hmarkup, hcs, hstrict_ineff⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [twoLinkQuadDuopolyFlow, twoLinkQuadDuopolyPrice, Matrix.cons_val_zero,
       Matrix.cons_val_one] <;>
     linarith
@@ -455,7 +486,14 @@ on `[0, ∞)` whose marginal utility `u'` is strictly convex rather than concave
 @[expose] noncomputable def nonConcaveDerivUtilityDeriv (x : ℝ) : ℝ :=
   (1 + x)⁻¹ ^ 2 + (1 / 8) * (1 + x)⁻¹
 
-private theorem hasDerivAt_nonConcaveDerivUtility {x : ℝ} (hx : 0 ≤ x) :
+/-- `nonConcaveDerivUtility` vanishes at `0`. -/
+@[simp]
+theorem nonConcaveDerivUtility_zero : nonConcaveDerivUtility 0 = 0 := by
+  simp [nonConcaveDerivUtility]
+
+/-- Derivative certificate linking `nonConcaveDerivUtility` and `nonConcaveDerivUtilityDeriv` on
+`[0, ∞)`. -/
+theorem hasDerivAt_nonConcaveDerivUtility {x : ℝ} (hx : 0 ≤ x) :
     HasDerivAt nonConcaveDerivUtility (nonConcaveDerivUtilityDeriv x) x := by
   have h1x : 1 + x ≠ 0 := by linarith
   have hadd : HasDerivAt (fun y : ℝ => 1 + y) 1 x := (hasDerivAt_id' x).const_add 1
@@ -801,47 +839,36 @@ theorem serialPosBase_isStrongSerialOligopolyEquilibrium (m : ℕ) :
     rw [div_lt_one hk2_pos]
     nlinarith
   have hw : IsPricedWardrop 1 1 (serialPathLatency (serialPosBaseLatency m))
-      (serialPathPrice (serialPosBasePrice m)) (serialPosBaseFlow m) := by
-    refine ⟨⟨fun i => ?_, hsum.le⟩, fun a b _ => ?_, fun a _ => ?_, fun _ => hsum⟩
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        simp only [serialPosBaseFlow, ↓reduceIte, one_ne_zero]
-      · exact div_nonneg (by linarith) hk2_pos.le
-      · exact div_nonneg (by nlinarith) hk2_pos.le
-    · rcases Fin.exists_fin_two.mp ⟨a, rfl⟩ with rfl | rfl <;>
-        rcases Fin.exists_fin_two.mp ⟨b, rfl⟩ with rfl | rfl <;>
-        linarith [heff0, heff1]
-    · rcases Fin.exists_fin_two.mp ⟨a, rfl⟩ with rfl | rfl <;>
-        linarith [heff0, heff1, hc_lt_one]
+      (serialPathPrice (serialPosBasePrice m)) (serialPosBaseFlow m) :=
+    isPricedWardrop_of_effectiveCost_eq
+      ⟨fun i => by
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+          simp only [serialPosBaseFlow, ↓reduceIte, one_ne_zero]
+        · exact div_nonneg (by linarith) hk2_pos.le
+        · exact div_nonneg (by nlinarith) hk2_pos.le,
+        hsum.le⟩
+      (fun a => by rcases Fin.exists_fin_two.mp ⟨a, rfl⟩ with rfl | rfl <;> assumption)
+      hc_lt_one.le (fun _ => hsum)
   refine ⟨⟨fun i _ => ?_, hw, fun i j p' x' hp' hne hw' => ?_⟩, hsum⟩
   · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
       simp only [serialPosBasePrice, ↓reduceIte, one_ne_zero]
     · exact div_nonneg (by linarith) (mul_nonneg hk_pos.le hk2_pos.le)
     · exact div_nonneg (by nlinarith) (mul_nonneg hk_pos.le hk2_pos.le)
-  · have hprofit {p x : ℝ} (hp : 0 < p) (hne : p' ≠ p) (hx : 0 ≤ x)
-        (hbound : 0 < x → x ≤ k * (2 * p - p')) : p' * x < p * (k * p) := by
-      rcases hx.eq_or_lt with hzero | hpos
-      · rw [← hzero, mul_zero]; positivity
-      · nlinarith [mul_le_mul_of_nonneg_left (hbound hpos) hp',
-          mul_pos hk_pos (sq_pos_of_ne_zero (sub_ne_zero.mpr hne))]
-    have hremaining (a : Fin 2) (l : SerialPosBaseLink m a) :
-        ∑ q ∈ Finset.univ.erase l, serialPosBasePrice m a q =
-          serialPathPrice (serialPosBasePrice m) a - serialPosBasePrice m a l :=
-      eq_sub_of_add_eq (Finset.sum_erase_add _ _ (Finset.mem_univ l))
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+  · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
     · have hmul_k : k * serialPosBasePrice m 0 j = serialPosBaseFlow m 0 := by
         simp only [serialPosBasePrice, serialPosBaseFlow, ↓reduceIte]
         change k * ((k - 1) / (k * (k ^ 2 + 2))) = (k - 1) / (k ^ 2 + 2)
         field_simp [hk_pos.ne', hk2_pos.ne']
       rw [← hmul_k]
-      refine hprofit (by
+      refine mul_lt_mul_of_linear_demand_bound hk_pos (by
           simp only [serialPosBasePrice, ↓reduceIte]
           exact div_pos (by linarith) (mul_pos hk_pos hk2_pos))
-        hne (hw'.1.1 0) fun hx0_pos => ?_
+        hp' hne (hw'.1.1 0) fun hx0_pos => ?_
       have hcost0 : serialPathLatency (serialPosBaseLatency m) 0 (x' 0) +
           serialPathPrice (updateSerialPrice (serialPosBasePrice m) 0 j p') 0 =
           p' + (k * (k - 1) / (k ^ 2 + 2) - serialPosBasePrice m 0 j) := by
-        rw [serialPosBase_pathLatency_zero, serialPathPrice_updateSerialPrice_self,
-          hremaining, serialPosBase_pathPrice_zero, zero_add]
+        rw [serialPosBase_pathLatency_zero, serialPathPrice_updateSerialPrice_self_eq_sub,
+          serialPosBase_pathPrice_zero, zero_add]
       have hcost1 : serialPathLatency (serialPosBaseLatency m) 1 (x' 1) +
           serialPathPrice (updateSerialPrice (serialPosBasePrice m) 0 j p') 1 =
           (1 - 3 / k) + x' 1 / k + serialPathPrice (serialPosBasePrice m) 1 := by
@@ -869,10 +896,10 @@ theorem serialPosBase_isStrongSerialOligopolyEquilibrium (m : ℕ) :
         change k * ((k ^ 2 - k + 3) / (k * (k ^ 2 + 2))) = (k ^ 2 - k + 3) / (k ^ 2 + 2)
         field_simp [hk_pos.ne', hk2_pos.ne']
       rw [← hmul_k]
-      refine hprofit (by
+      refine mul_lt_mul_of_linear_demand_bound hk_pos (by
           simp only [serialPosBasePrice, one_ne_zero, ↓reduceIte]
           exact div_pos (by nlinarith) (mul_pos hk_pos hk2_pos))
-        hne (hw'.1.1 1) fun hx1_pos => ?_
+        hp' hne (hw'.1.1 1) fun hx1_pos => ?_
       have hcost0 : serialPathLatency (serialPosBaseLatency m) 0 (x' 0) +
           serialPathPrice (updateSerialPrice (serialPosBasePrice m) 1 j p') 0 =
           k * (k - 1) / (k ^ 2 + 2) := by
@@ -882,8 +909,8 @@ theorem serialPosBase_isStrongSerialOligopolyEquilibrium (m : ℕ) :
       have hcost1 : serialPathLatency (serialPosBaseLatency m) 1 (x' 1) +
           serialPathPrice (updateSerialPrice (serialPosBasePrice m) 1 j p') 1 =
           (1 - 3 / k) + x' 1 / k + p' := by
-        rw [serialPosBase_pathLatency_one, serialPathPrice_updateSerialPrice_self,
-          hremaining, serialPosBase_pathPrice_one]
+        rw [serialPosBase_pathLatency_one, serialPathPrice_updateSerialPrice_self_eq_sub,
+          serialPosBase_pathPrice_one]
         simp only [serialPosBasePrice, one_ne_zero, ↓reduceIte, sub_self, add_zero]
         rfl
       have hward := hw'.2.1 1 0 hx1_pos
