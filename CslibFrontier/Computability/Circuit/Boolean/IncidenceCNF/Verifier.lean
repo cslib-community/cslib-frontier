@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
 public import CslibFrontier.Computability.Circuit.Formula
+public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness
 import CslibFrontier.Computability.Circuit.Simulation
 
 /-!
@@ -22,9 +23,11 @@ the listed bits that are true (`Cslib.Circuits.IncidenceCNF.WeightedVerifier.val
 counts the guesses, the gates, the wires and the listed bits
 (`Cslib.Circuits.IncidenceCNF.WeightedVerifier.length`). Lemma 3.4 of that paper projects the
 Hamiltonian cycle polynomial of order `O(s + 1)` onto the value of every verifier of length `s`,
-with each variable on a single arc. It is not formalized; here it is the hypothesis
-`Cslib.Circuits.IncidenceCNF.SparseCompletenessProjection`, which keeps only that conclusion (the
-lemma also bounds the degrees of the graph and makes the variable arcs disjoint).
+with each variable on a single arc (`Cslib.Circuits.IncidenceCNF.SparseCompletenessProjection`;
+the lemma also bounds the degrees of the graph and makes the variable arcs disjoint, which is not
+needed here). It holds over every field
+(`Cslib.Circuits.IncidenceCNF.sparseCompletenessProjection`), by
+`Cslib.Circuits.Circuit.exists_hamiltonianCycleSum_labels` with order at most `148 (s + 1)`.
 
 Section 11 of [Anonymous][Anonymous2026MonotoneCNF] expands `P_n` over pairs of disjoint vertex
 sets `I, J`:
@@ -35,26 +38,25 @@ weighted `-1` (`Cslib.Circuits.IncidenceCNF.incidenceVerifier`). Its value is `P
 commutative ring (`Cslib.Circuits.IncidenceCNF.value_incidenceVerifier`), and its length is at most
 `15 N + 3` on `N = n + n (n - 1) / 2` bits
 (`Cslib.Circuits.IncidenceCNF.length_incidenceVerifier_le`). So Lemma 3.4 gives the projection
-that Corollary 6 needs
-(`Cslib.Circuits.IncidenceCNF.verifierProjection_of_sparseCompletenessProjection`), and the
-Section 11 transfer then rests on Lemma 3.4 and the bound of Theorem 1 alone
-(`Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_sparseCompletenessProjection_of_smlBound`).
+that Corollary 6 needs (`Cslib.Circuits.IncidenceCNF.verifierProjection`), and the Section 11
+transfer to the single-cycle predicate rests on the bound of Theorem 1 alone
+(`Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_smlBound`).
 
 ## Main definitions
 
 * `Cslib.Circuits.IncidenceCNF.WeightedVerifier`: weighted Boolean verifiers, their value and
   length.
-* `Cslib.Circuits.IncidenceCNF.SparseCompletenessProjection`: the hypothesis from Lemma 3.4.
+* `Cslib.Circuits.IncidenceCNF.SparseCompletenessProjection`: the statement of Lemma 3.4.
 * `Cslib.Circuits.IncidenceCNF.incidenceVerifier`: the verifier of Section 11 for `P_n`.
 
 ## Main results
 
 * `Cslib.Circuits.IncidenceCNF.value_incidenceVerifier`: its value is `P_n`.
 * `Cslib.Circuits.IncidenceCNF.length_incidenceVerifier_le`: its length is `O(N)`.
-* `Cslib.Circuits.IncidenceCNF.verifierProjection_of_sparseCompletenessProjection`: Lemma 3.4 gives
-  `VerifierProjection`.
-* `Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_sparseCompletenessProjection_of_smlBound`:
-  the Section 11 transfer, conditional on Lemma 3.4 and `SMLBound`.
+* `Cslib.Circuits.IncidenceCNF.sparseCompletenessProjection`: Lemma 3.4, over every field.
+* `Cslib.Circuits.IncidenceCNF.verifierProjection`: the projection of Section 11.
+* `Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_smlBound`: the Section 11 transfer,
+  conditional on `SMLBound` only.
 
 ## References
 
@@ -115,11 +117,12 @@ abbrev gateWeight (op : (fullSignature 2 Bool).Op) : ℕ := (fullSignature 2 Boo
 
 end WeightedVerifier
 
-/-- **Sparse completeness projections**, from [OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent],
-which is not formalized: for an absolute `A`, the value of every weighted Boolean verifier of length
-`s` over the field `F` is the Hamiltonian cycle sum of a labelling of order at most `A (s + 1)` with
-each variable on at most one arc. The lemma also bounds the in- and out-degrees by three and makes
-the variable arcs disjoint; that part is not assumed. -/
+/-- **Sparse completeness projections**, the statement of [OpenAI, Lemma 3.4]
+[OpenAI2026HamiltonianPermanent] for the Hamiltonian cycle polynomial: for an absolute `A`, the
+value of every weighted Boolean verifier of length `s` over the field `F` is the Hamiltonian cycle
+sum of a labelling of order at most `A (s + 1)` with each variable on at most one arc. The lemma
+also bounds the in- and out-degrees by three and makes the variable arcs disjoint; that part is not
+stated. It is proved in `Cslib.Circuits.IncidenceCNF.sparseCompletenessProjection`. -/
 def SparseCompletenessProjection (F : Type*) [Field F] : Prop :=
   ∃ A : ℕ, ∀ (N : ℕ) (V : WeightedVerifier F N), ∃ m ≤ A * (V.length + 1),
     ∃ ℓ : ArcLabels F N m, ℓ.matrix.hamiltonianCycleSum = V.value
@@ -488,20 +491,70 @@ theorem verifierProjection_of_sparseCompletenessProjection {F : Type*} [Field F]
           Nat.mul_le_mul_left _ (by omega)
       _ ≤ 19 * A * (n + n.choose 2) := by nlinarith
 
-/-- **The Section 11 transfer to the single-cycle predicate**, conditional on Lemma 3.4 of
-[OpenAI][OpenAI2026HamiltonianPermanent] (`SparseCompletenessProjection`) and on the bound of
-Theorem 1 with exponent `δ` over `F` (`SMLBound`) [Anonymous, Corollary 6 and Section
-11][Anonymous2026MonotoneCNF]. This is not Corollary 6 as stated in the manuscript, which proves
-Theorem 1; the verifier and the rest of the transfer are proved. For every `0 < γ < δ / 2` and
-every large `m`, every syntactically multilinear arithmetic circuit over `F` computing the
-multilinear representative of `B_m` on `m²` bits has at least `2 ^ ((m²) ^ γ)` gates. -/
-theorem rpow_le_size_cycleFn_of_sparseCompletenessProjection_of_smlBound {F : Type*} [Field F]
-    (hL : SparseCompletenessProjection F) {δ γ : ℝ} (hT : SMLBound F δ) (hγ : 0 < γ)
-    (hγδ : γ < δ / 2) :
+/-! ### Lemma 3.4 -/
+
+/-- A verifier has at most as many gates as gates and wires. -/
+theorem WeightedVerifier.size_le_cost {F : Type*} {N : ℕ} (V : WeightedVerifier F N) :
+    V.circuit.size ≤ V.circuit.program.cost WeightedVerifier.gateWeight := by
+  have : V.circuit.program.cost (fun _ => 1) ≤ V.circuit.program.cost WeightedVerifier.gateWeight :=
+    Program.cost_mono _ fun _ => by simp
+  rwa [Program.cost_const, one_mul] at this
+
+/-- **Sparse completeness projections hold over every field**, by
+`Cslib.Circuits.Circuit.exists_hamiltonianCycleSum_labels` applied to the circuit of the verifier,
+with the weights of its listed bits as polynomials: the value of every weighted Boolean verifier of
+length `s` is the Hamiltonian cycle sum of arc labels of order at most `148 (s + 1)`, each variable
+on at most one arc [OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent]. -/
+theorem sparseCompletenessProjection (F : Type*) [Field F] : SparseCompletenessProjection F := by
+  classical
+  refine ⟨148, fun N V => ?_⟩
+  obtain ⟨m, hm, lab, hinj, hval⟩ := V.circuit.exists_hamiltonianCycleSum_labels
+  let label : Fin m × Fin m → Fin N ⊕ F := fun p =>
+    match lab p.1 p.2 with
+    | .inl j => V.weight j
+    | .inr e => .inr (if e then 1 else 0)
+  refine ⟨m, hm.trans ?_, ⟨label, ?_⟩, ?_⟩
+  · have := V.size_le_cost
+    unfold WeightedVerifier.length
+    omega
+  · intro p q v hp hq
+    simp only [label] at hp hq
+    rcases hlp : lab p.1 p.2 with j | e <;> rw [hlp] at hp
+    · rcases hlq : lab q.1 q.2 with j' | e' <;> rw [hlq] at hq
+      · obtain rfl := V.injective j j' v hp hq
+        obtain ⟨h1, h2⟩ := hinj _ _ _ _ j hlp hlq
+        exact Prod.ext h1 h2
+      · cases hq
+    · cases hp
+  · rw [show (ArcLabels.matrix ⟨label, _⟩ : Matrix (Fin m) (Fin m) (MvPolynomial (Fin N) F)) =
+        Matrix.of fun p q => Sum.elim (fun j => Sum.elim X C (V.weight j))
+          (fun e => if e then (1 : MvPolynomial (Fin N) F) else 0) (lab p q) by
+      ext p q
+      simp only [ArcLabels.matrix, Matrix.of_apply, label]
+      rcases lab p q with j | e
+      · rfl
+      · cases e <;> simp]
+    rw [hval]
+    rfl
+
+/-- **The projection of Section 11** over every field: `HC_m` with `m = O(N)` projects onto `P_n`,
+each variable on at most one arc, by the verifier of Section 11 and Lemma 3.4. -/
+theorem verifierProjection (F : Type*) [Field F] : VerifierProjection F :=
+  verifierProjection_of_sparseCompletenessProjection (sparseCompletenessProjection F)
+
+/-- **The Section 11 transfer to the single-cycle predicate, conditional on Theorem 1**
+[Anonymous, Corollary 6 and Section 11][Anonymous2026MonotoneCNF]. This is not Corollary 6 as
+stated in the manuscript: it assumes the bound of Theorem 1 with exponent `δ` over `F`
+(`SMLBound`), which is not formalized unconditionally. The verifier, Lemma 3.4 of
+[OpenAI][OpenAI2026HamiltonianPermanent] and the rest of the transfer are proved. For every
+`0 < γ < δ / 2` and every large `m`, every syntactically multilinear arithmetic circuit over `F`
+computing the multilinear representative of `B_m` on `m²` bits has at least `2 ^ ((m²) ^ γ)`
+gates. -/
+theorem rpow_le_size_cycleFn_of_smlBound {F : Type*} [Field F] {δ γ : ℝ} (hT : SMLBound F δ)
+    (hγ : 0 < γ) (hγδ : γ < δ / 2) :
     ∀ᶠ m : ℕ in atTop, ∀ A : Circuit (arithSignature F) (m * m) 1,
       A.IsSyntacticallyMultilinear → A.ComputesMultilinear (cycleFn m) →
         (2 : ℝ) ^ (((m * m : ℕ) : ℝ) ^ γ) ≤ A.size :=
-  rpow_le_size_cycleFn_of_verifierProjection_of_smlBound
-    (verifierProjection_of_sparseCompletenessProjection hL) hT hγ hγδ
+  rpow_le_size_cycleFn_of_verifierProjection_of_smlBound (verifierProjection F) hT hγ hγδ
 
 end Cslib.Circuits.IncidenceCNF

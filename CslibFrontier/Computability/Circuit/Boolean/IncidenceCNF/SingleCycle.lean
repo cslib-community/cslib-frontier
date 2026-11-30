@@ -367,8 +367,9 @@ used in [Anonymous, Section 11][Anonymous2026MonotoneCNF]). There is an absolute
 for every `n`, a projection of `HC_m` of order `m ≤ A₀ N`, `N = n + n (n - 1) / 2`, with each
 variable on at most one arc, is the multilinear representative `P_n` of the 2-CNF over `F`. The
 manuscript obtains it from a Boolean verifier of size `O(N)` for its expansion of `P_n` over the
-disjoint vertex sets `I, J`. Neither the verifier nor Lemma 3.4 is formalized: this is a
-hypothesis. -/
+disjoint vertex sets `I, J`. Both steps are proved in
+`CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Verifier.lean`, which proves this for
+every field. -/
 @[expose] def VerifierProjection (F : Type*) [CommRing F] : Prop :=
   ∃ A₀ : ℕ, ∀ n : ℕ, ∃ m ≤ A₀ * (n + n.choose 2), ∃ ℓ : ArcLabels F (n + n.choose 2) m,
     ℓ.matrix.hamiltonianCycleSum = multilinearExtension fun z => bitVal F (fn n z)
