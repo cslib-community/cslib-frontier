@@ -7,6 +7,7 @@ Authors: Erik Demaine, OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
@@ -68,6 +69,32 @@ private theorem drawing_embedding : drawing.IsEmbedding where
     all_goals
       norm_num at hre
       linarith [ha.1, ha.2, hb.1, hb.2]
+
+-- Adjacent edges take different time windows and every disk avoids its prescribed point.
+example :
+    let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+    let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+    ∃ cuts : drawing.DiskCuts,
+      cuts.start e < 1 / 8 ∧ 1 - 1 / 8 < cuts.finish e ∧
+      cuts.start f < 1 / 12 ∧ 1 - 1 / 12 < cuts.finish f ∧
+      ∀ v ∈ twoEdges.vertices, drawing.vertex v + Complex.I ∉
+        Metric.closedBall (drawing.vertex v) (cuts.radius v) := by
+  let window (e : Fin twoEdges.edges.length) : ℝ := if e.val = 0 then 1 / 8 else 1 / 12
+  let obstacle (v : ℕ) : Set ℂ := {drawing.vertex v + Complex.I}
+  have hw (e : Fin twoEdges.edges.length) : window e ∈ Ioc 0 (1 / 3) := by
+    unfold window
+    split <;> norm_num
+  have hne (v : ℕ) : drawing.vertex v ∉ obstacle v := by
+    intro hm
+    have he := mem_singleton_iff.mp hm
+    exact Complex.I_ne_zero (add_left_cancel (he.symm.trans (add_zero _).symm))
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
+  obtain ⟨cuts, htime, hclear⟩ := drawing_embedding.exists_diskCuts_within hdecl
+    window hw obstacle (fun _ => isClosed_singleton) (fun v _ => hne v)
+  have h₀ := htime ⟨0, by decide⟩
+  have h₁ := htime ⟨1, by decide⟩
+  exact ⟨cuts, h₀.1, h₀.2, h₁.1, h₁.2,
+    fun v hv hm => Set.disjoint_left.mp (hclear v hv) hm (mem_singleton _)⟩
 
 -- The adjacent edges keep distinct contacts at their shared vertex and miss the isolated disk.
 example :
@@ -225,13 +252,18 @@ example :
     fun he => hne (cuts.contact_injective loopDrawing_embedding he),
     cuts.trimmedPath_injective loopDrawing_embedding e⟩
 
--- A loop closes at its declared vertex while its polygonal route remains simple.
-example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧
-    ∀ e, (P.route e).start = (P.route e).finish := by
+-- Cutting the lifted loop along its original outgoing segments preserves the support.
+example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧ P.toContinuousDrawing.IsEmbedding ∧
+    (∀ e, (P.route e).start = (P.route e).finish ∧
+      (P.toContinuousDrawing.route e).extend '' Icc 0 1 = (P.route e).support) ∧
+    ∃ cuts : P.toContinuousDrawing.DiskCuts,
+      (∀ d : oneLoop.Dart, ∃ u ∈ Ioo (0 : ℝ) 1,
+        cuts.contact d = P.vertex d.vertex + u • P.germ d) ∧ cuts.support = P.support := by
   have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
   obtain ⟨cuts⟩ := loopDrawing_embedding.exists_diskCuts hdecl
   obtain ⟨P, hP, _, _⟩ := cuts.exists_polygonal_embedding loopDrawing_embedding hdecl
-  refine ⟨P, hP, fun e => ?_⟩
+  refine ⟨P, hP, hP.toContinuousDrawing, fun e => ⟨?_, P.image_toContinuousDrawing_route_extend e⟩,
+    hP.exists_diskCuts_along_germs hdecl⟩
   have h : Graph.Dart.vertex (G := oneLoop) (e, false) =
       Graph.Dart.vertex (G := oneLoop) (e, true) := by
     fin_cases e
