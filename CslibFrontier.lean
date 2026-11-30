@@ -5904,6 +5904,7 @@ public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.SingleEquationCounting
 public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.Constant
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
+public import CslibFrontier.Probability.MarkovChain.Conductance
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystemPerfect
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Simon
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Chain
