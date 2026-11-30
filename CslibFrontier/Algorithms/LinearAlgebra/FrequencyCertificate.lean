@@ -87,7 +87,10 @@ the rational `RatLTI.sqGainAt i j ω` (`RatLTI.sq_norm_eq_sqGainAt`), which is c
 or with the decibel level through `dbLe` and `dbGe`, exactly. At a root of `Q` the matrix
 inverse in `H` is a junk value, so no witness is reported there. `GainVerdict.Holds` states what
 each outcome means. A bound attained exactly, like the `0 dB` bound of a low-pass at `ω = 0`, has
-no witness and is reported `inconclusive`.
+no witness and is reported `inconclusive`. The multichannel witnesses
+`Cslib.LinearAlgebra.GainWitness` (in
+`CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate`) generalize these to the operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
+(`Cslib.LinearAlgebra.GainWitness.check_single_of_gainLeVerdict`).
 
 ## DC gain
 
@@ -975,7 +978,8 @@ variable {n m p : ℕ} (G : RatLTI n m p)
 @[expose] def pointOk (B : FreqBand) (ω : ℚ) : Bool :=
   G.resolventOk && B.memRat ω && evalAt G.gainDen (ω * ω) != 0
 
-private theorem aeval_sq_ratCast (cs : List ℚ) (ω : ℚ) :
+/-- At a rational `ω`, a polynomial in `u = ω²` takes the rational value `evalAt cs (ω * ω)`. -/
+theorem aeval_sq_ratCast (cs : List ℚ) (ω : ℚ) :
     aeval ((ω : ℝ) ^ 2) (ofCoeffList cs) = ((evalAt cs (ω * ω) : ℚ) : ℝ) := by
   rw [show ((ω : ℝ)) ^ 2 = algebraMap ℚ ℝ (ω * ω) by
     rw [eq_ratCast, Rat.cast_mul, sq], aeval_algebraMap_apply,
@@ -1022,7 +1026,7 @@ private theorem holds_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool}
 
 /-- A `violated ω` verdict from `ofCheck` with the search `findWitness` names an accepted point
 `ω` at which the squared gain satisfies `bad`. -/
-private theorem pointOk_of_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool}
+theorem pointOk_of_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool}
     {P : List ℚ} {bad : ℚ → Bool} {ω : ℚ}
     (h : GainVerdict.ofCheck ok (fun _ => G.findWitness i j P B bad) = .violated ω) :
     G.pointOk B ω = true ∧ bad (G.sqGainAt i j ω) = true := by
