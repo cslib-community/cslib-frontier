@@ -25,7 +25,7 @@ otherwise (`Game.expectedPayoff_ofAnswers`). With `1 ≤ ρ`, on an input where 
 decomposition is correct and `ρ`-stable, the honest prover for that tree is paid at least
 `r ^ (d + 1)` against every estimator (`Game.le_expectedPayoff_honestProver`, `Game.completeness`).
 
-## Modelling choices
+## Deviations from the source
 
 * Strategies are deterministic functions, and the only randomness is the trusted sampling of
   answers. A sampled answer enters only the reward of its own round, and the next round is built
@@ -249,7 +249,8 @@ inductive Reachable (A : Prover Input Query ProofIx q) (x : Input) :
 
 /-- The level-indexed answers `g` are consistent with the prover `A` on `x`: wherever `A` can
 arrive, the answers to the subqueries it submits combine to the answer to the current query, and
-the verdict on its proof bits is the answer to the leaf. Nothing is asked at the root. -/
+the verdict on its proof bits is the answer to the leaf. No condition ties the answer at the root
+to the announced bit. -/
 structure Consistent (g : ℕ → Input → Query → Bool) (A : Prover Input Query ProofIx q)
     (x : Input) : Prop where
   node : ∀ (k : ℕ) (e : Exchange Query q), G.Reachable A x (k + 1) e →
@@ -426,7 +427,7 @@ structure IsProvableAt (T : ℕ → Input → Query → Fin q → Query) (u : In
   leaf : ∀ v : Query, G.Visits T x 0 v → G.verdict x v (u x) = g 0 x v
 
 /-- The tree is `ρ`-stable on `x`: at every inner query, the combining function is `ρ`-stable at
-the answers to its subqueries. -/
+the answers to its subqueries. The announced bit used by `combine` is the root answer. -/
 @[expose] def IsStableAlong (T : ℕ → Input → Query → Fin q → Query) (g : ℕ → Input → Query → Bool)
     (x : Input) : Prop :=
   ∀ (k : ℕ) (v : Query), G.Visits T x (k + 1) v →
@@ -450,6 +451,7 @@ noncomputable def honestProver [NeZero q] (T : ℕ → Input → Query → Fin q
     Finset.univ_nonempty)
   proof := u
 
+/-- The honest prover announces the root answer. -/
 theorem honestProver_claim [NeZero q] (T : ℕ → Input → Query → Fin q → Query)
     (u : Input → ProofIx → Bool) (g : ℕ → Input → Query → Bool) (x : Input) :
     (G.honestProver T u g).claim x = g G.depth x (G.root x) := by
@@ -640,9 +642,9 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
 /-- **Completeness at one input, as a step.** A step toward
 [BrownCohenIrvingPiliourasChenLiXun2026, Lemma A.5], not that lemma: with `1 ≤ ρ`, on an input
 where the tree is correct and `ρ`-stable, the honest prover's expected payoff is at least
-`r ^ (d + 1)` against every estimator. The modelling choices of the module docstring apply: the
-expected payoff in closed form, deterministic strategies, level-indexed answers and a general
-combining function. -/
+`r ^ (d + 1)` against every estimator. The deviations from the source listed in the module
+docstring apply: the expected payoff in closed form, deterministic strategies, level-indexed
+answers and a general combining function. -/
 theorem le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     {T : ℕ → Input → Query → Fin q → Query} {u : Input → ProofIx → Bool}
     {g : ℕ → Input → Query → Bool} {x : Input} (hprov : G.IsProvableAt T u g x)
@@ -678,12 +680,12 @@ not that lemma: with `1 ≤ ρ`, if the tree is correct with probability at leas
 `x ∼ μ` and `ρ`-stable with probability at least `1 - γ`, then with probability at least `1 - 2 γ`
 the honest prover's expected payoff is at least `r ^ (d + 1)` against every estimator.
 
-The modelling choices of the module docstring apply, and these are specific to the lemma: the
-prover is the explicit `honestProver` for the tree, where the lemma asserts that a prover in a
-strategy class exists; the estimator ranges over all of `Estimator`; correctness and stability of
-the tree are two events over the input distribution, each of probability at least `1 - γ`, and the
-queries visited in the debate tree are read as every query of the tree (`Visits`); `γ` is
-unrestricted; `1 ≤ ρ` is assumed; and the width is at least `1` (`NeZero q`). -/
+The deviations from the source listed in the module docstring apply, and these are specific to
+the lemma: the prover is the explicit `honestProver` for the tree, where the lemma asserts that a
+prover in a strategy class exists; the estimator ranges over all of `Estimator`; correctness and
+stability of the tree are two events over the input distribution, each of probability at least
+`1 - γ`, and the queries visited in the debate tree are read as every query of the tree
+(`Visits`); `γ` is unrestricted; `1 ≤ ρ` is assumed; and the width is at least `1` (`NeZero q`). -/
 theorem completeness [NeZero q] (hρ : 1 ≤ G.stability) (μ : PMF Input) (γ : ℝ≥0∞)
     {T : ℕ → Input → Query → Fin q → Query} {u : Input → ProofIx → Bool}
     {g : ℕ → Input → Query → Bool}
