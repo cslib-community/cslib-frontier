@@ -193,11 +193,7 @@ def smtBack : WordPort SmtBackdoor SmtStatus where
 /-- Word port for `fke` per-party `Unit` polling queries and key-word outputs. -/
 def keIn : WordPort Unit (List Bool) where
   query := encUnit
-  queryDecoder :=
-    { decode := fun _ => ()
-      decode_enc := fun _ => rfl
-      computable :=
-        (ComputableInPolyTime.const (encIn := encBits) (encOut := encUnit) ()).exists_degree }
+  queryDecoder := Decoder.unit
   reply := encBits
   replyDecoder := Decoder.bits
 
