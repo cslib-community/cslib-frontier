@@ -21,13 +21,19 @@ from pathlib import Path
 import posixpath
 import re
 import subprocess
+import sys
 from urllib.parse import quote, unquote, urlsplit
 
+SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
 
-ROOT = Path(__file__).resolve().parents[1]
+from check_docs import API_DOCS_URL, effective_page_dir
+
+
+ROOT = SCRIPTS_DIR.parent
 DEFAULT_DOCS = ROOT / "docbuild/.lake/build/doc"
 DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
-API_DOCS_URL = "https://www.cslib.io/cslib-frontier/"
 UPSTREAM_CSLIB_URL = "https://github.com/leanprover/cslib"
 NEW_IDEA_URL = (
     f"{DEFAULT_REPO_URL}/issues/new"
@@ -53,7 +59,6 @@ NAVBAR_SITE_BLOCK_RE = re.compile(
     re.escape(NAVBAR_SITE_START) + r".*?" + re.escape(NAVBAR_SITE_END),
     re.DOTALL,
 )
-BASE_HREF_RE = re.compile(r'<base\b[^>]*?\bhref="([^"]*)"', re.IGNORECASE)
 DATA_JSON_RE = re.compile(
     r'<script\s+id="data"\s+type="application/json">(.*?)</script>',
     re.DOTALL,
@@ -86,6 +91,12 @@ WORKFLOW_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ("getting-started.html", "manual/workflows/getting-started.md", "Get oriented and build", "Workflows"),
     ("choosing-models.html", "manual/workflows/choosing-models.md", "Choose a model", "Workflows"),
     ("deterministic-workflows.html", "manual/workflows/deterministic-workflows.md", "Deterministic bounds", "Workflows"),
+    (
+        "probabilistic-workflows.html",
+        "manual/workflows/probabilistic-workflows.md",
+        "Randomized & oracle programs",
+        "Workflows",
+    ),
     ("finding-results.html", "manual/workflows/finding-results.md", "Find and apply a result", "Workflows"),
     ("troubleshooting.html", "manual/workflows/troubleshooting.md", "Troubleshooting", "Workflows"),
     ("contributing.html", "manual/workflows/contributing.md", "Contribute and review", "Workflows"),
@@ -143,9 +154,9 @@ FLAGSHIP_SPECS: tuple[dict[str, str], ...] = (
     {
         "result_id": "constant-depth-mod-p",
         "decl": "Cslib.Circuits.Boolean.Smolensky.two_mul_two_pow_le_size_of_computes_parity",
-        "title": "Razborov–Smolensky: parity resists shallow MOD p circuits",
+        "title": "Razborov–Smolensky: parity resists shallow MOD p circuits (odd prime p)",
         "area": "Circuit complexity",
-        "source": "Razborov1987",
+        "source": "Razborov1987 · Smolensky1987",
     },
     {
         "result_id": "cryptography-prf",
@@ -171,7 +182,7 @@ FLAGSHIP_SPECS: tuple[dict[str, str], ...] = (
     {
         "result_id": "abstract-dpll-learning-correctness",
         "decl": "Cslib.Algorithms.Lean.CDCL.final_of_reachable",
-        "title": "Abstract DPLL with clause learning decides satisfiability",
+        "title": "Final states of abstract DPLL with learning decide satisfiability",
         "area": "SAT algorithms",
         "source": "NieuwenhuisOliverasTinelli2006",
     },
@@ -401,9 +412,11 @@ html[data-csf-surface="viz"] body {
 html[data-csf-surface="viz"] header.top {
   top: var(--csf-bar-h);
 }
-html[data-csf-surface="viz"] .detail {
-  top: calc(72px + var(--csf-bar-h));
-  max-height: calc(100vh - 90px - var(--csf-bar-h));
+@media (min-width: 901px) {
+  html[data-csf-surface="viz"] .detail {
+    top: calc(72px + var(--csf-bar-h));
+    max-height: calc(100vh - 90px - var(--csf-bar-h));
+  }
 }
 html[data-csf-surface="docgen"] body > header {
   top: var(--csf-bar-h);
@@ -415,15 +428,21 @@ html[data-csf-surface="docgen"] body > nav {
 html[data-csf-surface="docgen"] body > nav {
   height: calc(100vh - var(--header-height, 3em) - var(--csf-bar-h) - 1em);
 }
-html[data-csf-surface="docgen"] .decl,
-html[data-csf-surface="docgen"] h1[id],
-html[data-csf-surface="docgen"] h2[id],
-html[data-csf-surface="docgen"] h3[id],
-html[data-csf-surface="docgen"] h4[id] {
+html[data-csf-surface="docgen"] :is(.decl, h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]) {
   scroll-margin-top: calc(var(--header-height, 3em) + var(--csf-bar-h) + 1em);
+}
+html[data-csf-surface="docgen"] :is(a[id], li[id]) {
+  scroll-margin-top: calc(var(--header-height, 3em) + var(--csf-bar-h));
 }
 html[data-csf-surface="docgen"] .grid-scroll {
   max-height: calc(100vh - var(--header-height, 3em) - var(--csf-bar-h) - 2em);
+}
+html[data-csf-surface="verso"] {
+  color-scheme: light;
+}
+html[data-csf-surface="verso"] body {
+  background: var(--verso-background-color, #ffffff);
+  color: var(--verso-text-color, #000000);
 }
 html[data-csf-surface="verso"] body > header {
   top: var(--csf-bar-h) !important;
@@ -442,12 +461,139 @@ html[data-csf-surface="verso"] #toggle-toc-click {
 html[data-csf-surface="verso"] main [id] {
   scroll-margin-top: calc(var(--verso-header-height, 3rem) + var(--csf-bar-h) + 1rem) !important;
 }
+@media (prefers-color-scheme: dark) {
+  html[data-csf-surface="verso"]:not([data-theme="light"]) {
+    color-scheme: dark;
+    --verso-background-color: var(--csf-plane);
+    --verso-surface-color: var(--csf-surface);
+    --verso-border-color: var(--csf-line);
+    --verso-muted-color: var(--csf-ink2);
+    --verso-link-color: var(--csf-link);
+    --verso-text-color: var(--csf-ink);
+    --verso-code-color: var(--csf-ink);
+    --verso-structure-color: var(--csf-ink);
+    --verso-selected-color: #1f3552;
+    --selected-color: var(--verso-selected-color);
+    --verso-toc-background-color: var(--csf-surface);
+    --verso-toc-text-color: var(--csf-ink2);
+    --verso-toc-border-color: var(--csf-line);
+    --verso-toc-resize-handle-color: var(--csf-axis);
+    --verso-code-hover-bg-color: rgba(255, 255, 255, 0.11);
+    --verso-code-info-hover-bg-color: rgba(57, 135, 229, 0.32);
+    --verso-info-indicator-color: #6ea8fe;
+    --verso-tooltip-info-border-color: #6ea8fe;
+    --verso-code-warning-hover-bg-color: rgba(250, 178, 25, 0.28);
+    --verso-warning-indicator-color: #fab219;
+    --verso-tooltip-warning-border-color: #fab219;
+    --verso-code-error-hover-bg-color: rgba(230, 103, 103, 0.28);
+    --verso-error-indicator-color: #ff6b6b;
+    --verso-message-error-color: #ff8787;
+    --verso-tooltip-error-border-color: #ff6b6b;
+    --verso-tooltip-color: var(--csf-ink);
+    --verso-tooltip-bg-color: var(--csf-raised);
+    --verso-tooltip-border-color: var(--csf-axis);
+    --verso-tooltip-separator-color: var(--csf-line);
+    --verso-tactic-state-color: var(--csf-ink);
+    --verso-tactic-state-bg-color: var(--csf-raised);
+    --verso-tactic-state-border-color: var(--csf-axis);
+    --verso-tactic-toggle-color: #55544f;
+    --verso-tactic-toggle-checked-color: #898781;
+    --verso-burger-toc-hidden-color: var(--csf-ink);
+    --verso-burger-toc-hidden-shadow-color: var(--csf-surface);
+    --verso-burger-toc-visible-color: var(--csf-ink);
+    --verso-burger-toc-visible-shadow-color: var(--csf-surface);
+  }
+  html[data-csf-surface="verso"]:not([data-theme="light"]) body > header {
+    background: var(--csf-surface);
+    box-shadow: 0 1px 0 var(--csf-line);
+  }
+  html[data-csf-surface="verso"]:not([data-theme="light"]) :is(.header-title, .toc-title, .prev-next-buttons > *) {
+    color: var(--csf-ink);
+  }
+  html[data-csf-surface="verso"]:not([data-theme="light"]) #toc a {
+    color: var(--csf-ink2);
+  }
+  html[data-csf-surface="verso"]:not([data-theme="light"]) #toc a:hover {
+    color: var(--csf-ink);
+  }
+  html[data-csf-surface="verso"]:not([data-theme="light"]) #toc .split-toc label.toggle-split-toc::before {
+    background-color: var(--csf-ink2);
+  }
+  html[data-csf-surface="verso"]:not([data-theme="light"]) main a:not(.hl.lean a) {
+    color: var(--csf-link);
+  }
+}
 html[data-csf-surface="verso"][data-theme="dark"] {
   color-scheme: dark;
-  filter: none;
+  --verso-background-color: var(--csf-plane);
+  --verso-surface-color: var(--csf-surface);
+  --verso-border-color: var(--csf-line);
+  --verso-muted-color: var(--csf-ink2);
+  --verso-link-color: var(--csf-link);
+  --verso-text-color: var(--csf-ink);
+  --verso-code-color: var(--csf-ink);
+  --verso-structure-color: var(--csf-ink);
+  --verso-selected-color: #1f3552;
+  --selected-color: var(--verso-selected-color);
+  --verso-toc-background-color: var(--csf-surface);
+  --verso-toc-text-color: var(--csf-ink2);
+  --verso-toc-border-color: var(--csf-line);
+  --verso-toc-resize-handle-color: var(--csf-axis);
+  --verso-code-hover-bg-color: rgba(255, 255, 255, 0.11);
+  --verso-code-info-hover-bg-color: rgba(57, 135, 229, 0.32);
+  --verso-info-indicator-color: #6ea8fe;
+  --verso-tooltip-info-border-color: #6ea8fe;
+  --verso-code-warning-hover-bg-color: rgba(250, 178, 25, 0.28);
+  --verso-warning-indicator-color: #fab219;
+  --verso-tooltip-warning-border-color: #fab219;
+  --verso-code-error-hover-bg-color: rgba(230, 103, 103, 0.28);
+  --verso-error-indicator-color: #ff6b6b;
+  --verso-message-error-color: #ff8787;
+  --verso-tooltip-error-border-color: #ff6b6b;
+  --verso-tooltip-color: var(--csf-ink);
+  --verso-tooltip-bg-color: var(--csf-raised);
+  --verso-tooltip-border-color: var(--csf-axis);
+  --verso-tooltip-separator-color: var(--csf-line);
+  --verso-tactic-state-color: var(--csf-ink);
+  --verso-tactic-state-bg-color: var(--csf-raised);
+  --verso-tactic-state-border-color: var(--csf-axis);
+  --verso-tactic-toggle-color: #55544f;
+  --verso-tactic-toggle-checked-color: #898781;
+  --verso-burger-toc-hidden-color: var(--csf-ink);
+  --verso-burger-toc-hidden-shadow-color: var(--csf-surface);
+  --verso-burger-toc-visible-color: var(--csf-ink);
+  --verso-burger-toc-visible-shadow-color: var(--csf-surface);
+}
+html[data-csf-surface="verso"][data-theme="dark"] body > header {
+  background: var(--csf-surface);
+  box-shadow: 0 1px 0 var(--csf-line);
+}
+html[data-csf-surface="verso"][data-theme="dark"] :is(.header-title, .toc-title, .prev-next-buttons > *) {
+  color: var(--csf-ink);
+}
+html[data-csf-surface="verso"][data-theme="dark"] #toc a {
+  color: var(--csf-ink2);
+}
+html[data-csf-surface="verso"][data-theme="dark"] #toc a:hover {
+  color: var(--csf-ink);
+}
+html[data-csf-surface="verso"][data-theme="dark"] #toc .split-toc label.toggle-split-toc::before {
+  background-color: var(--csf-ink2);
+}
+html[data-csf-surface="verso"][data-theme="dark"] main a:not(.hl.lean a) {
+  color: var(--csf-link);
 }
 html[data-csf-surface="subsite"] body {
   padding-top: var(--csf-bar-h);
+}
+html[data-csf-surface="subsite"] header.top {
+  top: var(--csf-bar-h);
+}
+@media (min-width: 921px) {
+  html[data-csf-surface="subsite"] .detail {
+    top: calc(72px + var(--csf-bar-h));
+    max-height: calc(100vh - 90px - var(--csf-bar-h));
+  }
 }
 html[data-csf-surface="stats"] body {
   padding-top: var(--csf-bar-h);
@@ -1205,6 +1351,7 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
 
   // ---- Lazy Cmd/Ctrl-K unified search palette -------------------------------------------
   let indexPromise = null;
+  let indexState = "idle";
   let backdrop = null;
   let inputEl = null;
   let listEl = null;
@@ -1229,11 +1376,16 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
 
   function loadIndex() {
     if (!indexPromise) {
+      indexState = "loading";
       const url = new URL(resolveUrl("site-search.json"), document.baseURI);
       indexPromise = fetch(url.toString())
-        .then((r) => (r.ok ? r.json() : []))
+        .then((r) => {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
         .then((items) => {
-          allItems = Array.isArray(items) ? items.map((it) => ({
+          if (!Array.isArray(items)) throw new Error("Invalid search index");
+          allItems = items.map((it) => ({
             title: String(it.title || ""),
             kind: String(it.kind || "Page"),
             subtitle: String(it.subtitle || ""),
@@ -1245,11 +1397,17 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
               String(it.kind || "")
             ).toLowerCase(),
             titleLow: String(it.title || "").toLowerCase(),
-          })) : [];
+          }));
+          indexState = "ready";
           renderFilters();
           return allItems;
         })
-        .catch(() => { allItems = []; return allItems; });
+        .catch(() => {
+          allItems = [];
+          indexState = "error";
+          indexPromise = null;
+          return allItems;
+        });
     }
     return indexPromise;
   }
@@ -1323,7 +1481,9 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     if (!filtersEl) return;
     const order = ["", "Result", "Guide", "Class", "Assumption", "Textbook", "Map", "Playground", "Workflow", "Page"];
     const present = new Set(allItems.map((it) => it.kind));
-    const kinds = order.filter((k) => k === "" || present.has(k));
+    const known = new Set(order);
+    const extras = [...present].filter((k) => k && !known.has(k)).sort();
+    const kinds = order.filter((k) => k === "" || present.has(k)).concat(extras);
     filtersEl.innerHTML = kinds.map((k) => (
       '<button type="button" class="csf-filter-chip" data-kind="' + esc(k) + '" aria-pressed="' +
       (activeKind === k ? "true" : "false") + '">' + esc(k || "All") + '</button>'
@@ -1372,9 +1532,15 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     }
     if (activeIdx >= shownItems.length) activeIdx = 0;
     if (!shownItems.length) {
-      listEl.innerHTML = '<div class="csf-modal-empty">' +
-        (raw ? 'No curated match — press Enter to search the full API declaration index.' : 'Loading search index…') +
-        '</div>';
+      const fallbackHref = esc(handoffEl ? handoffEl.href : resolveUrl("search.html"));
+      const msg = indexState === "error"
+        ? 'Search index unavailable — open <a class="csf-api-handoff" href="' + fallbackHref + '">API declaration search →</a>'
+        : raw
+          ? "No curated match — press Enter to search the full API declaration index."
+          : indexState === "ready"
+            ? 'No entries in this view — open <a class="csf-api-handoff" href="' + fallbackHref + '">API declaration search →</a>'
+            : "Loading search index…";
+      listEl.innerHTML = '<div class="csf-modal-empty">' + msg + "</div>";
       return;
     }
     listEl.innerHTML = shownItems.map((it, idx) => (
@@ -1471,23 +1637,6 @@ def slugify_heading(raw_heading: str, counts: dict[str, int]) -> str:
     number = counts.get(slug, 0)
     counts[slug] = number + 1
     return slug if number == 0 else f"{slug}-{number}"
-
-
-def effective_page_dir(rel_page: str, text: str) -> str:
-    """Directory against which browsers resolve relative links on `rel_page`."""
-    page_dir = posixpath.dirname(rel_page)
-    head_end = text.lower().find("</head>")
-    head = text[:head_end] if head_end != -1 else text[:4096]
-    match = BASE_HREF_RE.search(head)
-    if match is None:
-        return page_dir
-    split = urlsplit(html.unescape(match.group(1)))
-    if split.scheme or split.netloc or not split.path or split.path.startswith("/"):
-        return page_dir
-    raw = unquote(split.path)
-    joined = posixpath.join(page_dir, raw) if page_dir else raw
-    norm = posixpath.normpath(joined if raw.endswith("/") else posixpath.dirname(joined))
-    return "" if norm == "." else norm
 
 
 def root_prefix_for_page(rel_page: str, text: str) -> str:
@@ -1632,17 +1781,13 @@ def parse_assumptions_inventory(
     if not path.is_file():
         return []
     entries: list[dict[str, str]] = []
-    heading_counts: dict[str, int] = {}
     current_section = "Assumptions"
-    current_slug = ""
     in_table = False
     for line in path.read_text(encoding="utf-8").splitlines():
         hm = HEADING_RE.match(line)
         if hm:
-            slug = slugify_heading(hm.group(2), heading_counts)
             if len(hm.group(1)) == 2:
                 current_section = hm.group(2).strip()
-                current_slug = slug
             in_table = False
             continue
         stripped = line.strip()
@@ -1673,7 +1818,6 @@ def parse_assumptions_inventory(
             "status": status,
             "source": source if source != "—" else "",
             "section": current_section,
-            "section_slug": current_slug,
             "row_id": row_id,
             "decl_url": decl_url or "",
         })
@@ -1705,37 +1849,47 @@ def resolve_verified_decl_url(
 
 
 def parse_class_inclusions(docs: Path) -> dict[str, object]:
-    """Extract complexity class names and theorem links from `class-inclusions/index.html`."""
+    """Extract complexity class names and theorem links from `class-inclusions/`."""
     page = docs / "class-inclusions/index.html"
-    info: dict[str, object] = {"classes": [], "theorems": [], "proved_cells": 0, "open_cells": 0}
-    if not page.is_file():
-        return info
-    text = page.read_text(encoding="utf-8")
+    idx_file = docs / "class-inclusions/search-index.json"
     classes: list[str] = []
     seen: set[str] = set()
-    for match in re.finditer(r'<th scope="row">(.*?)</th>', text):
-        label = clean_html_text(match.group(1))
-        if label and label not in seen:
-            seen.add(label)
-            classes.append(label)
     theorems: list[tuple[str, str, str]] = []
-    for match in re.finditer(
-        r'<tr><td>([^<]+)</td><td><a href="([^"]+)"><code>([^<]+)</code></a></td></tr>',
-        text,
-    ):
-        stmt = html.unescape(match.group(1)).strip()
-        raw_href = html.unescape(match.group(2)).strip()
-        decl = html.unescape(match.group(3)).strip()
-        path_part, has_hash, frag = raw_href.partition("#")
-        norm = posixpath.normpath(posixpath.join("class-inclusions", unquote(path_part)))
-        if not norm.startswith("../") and doc_exists(docs, norm):
-            url = f"{norm}#{frag}" if has_hash and frag else norm
-            theorems.append((stmt, decl, url))
-    info["classes"] = classes
-    info["theorems"] = theorems
-    info["proved_cells"] = len(re.findall(r'<td class="(?:proved|refuted)"', text))
-    info["open_cells"] = len(re.findall(r'<td class="open"', text))
-    return info
+    if page.is_file():
+        text = page.read_text(encoding="utf-8")
+        for match in re.finditer(r'<th scope="row"(?:\s[^>]*)?>(.*?)</th>', text, re.DOTALL):
+            label = clean_html_text(match.group(1))
+            if label and label not in seen:
+                seen.add(label)
+                classes.append(label)
+        for match in re.finditer(
+            r'<tr(?:\s[^>]*)?><td(?:\s[^>]*)?>([^<]+)</td>'
+            r'<td(?:\s[^>]*)?><a\b[^>]*?\bhref="([^"]+)"[^>]*><code>([^<]+)</code></a></td></tr>',
+            text,
+        ):
+            stmt = html.unescape(match.group(1)).strip()
+            raw_href = html.unescape(match.group(2)).strip()
+            decl = html.unescape(match.group(3)).strip()
+            path_part, has_hash, frag = raw_href.partition("#")
+            norm = posixpath.normpath(posixpath.join("class-inclusions", unquote(path_part)))
+            if not norm.startswith("../") and doc_exists(docs, norm):
+                url = f"{norm}#{frag}" if has_hash and frag else norm
+                theorems.append((stmt, decl, url))
+    if idx_file.is_file():
+        try:
+            raw_rows = json.loads(idx_file.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            raw_rows = []
+        if isinstance(raw_rows, list):
+            for row in raw_rows:
+                if not isinstance(row, dict):
+                    continue
+                rkind = str(row.get("kind", "")).strip().lower()
+                title = " ".join(str(row.get("title", "")).split())
+                if rkind in ("class", "complexity-class") and title and title not in seen:
+                    seen.add(title)
+                    classes.append(title)
+    return {"classes": classes, "theorems": theorems}
 
 
 def discover_guide_entries(docs: Path) -> tuple[list[tuple[str, str]], list[dict[str, str]]]:
@@ -1990,7 +2144,12 @@ class WorkflowLinkRewriter:
             return None
         split = urlsplit(unescaped)
         if split.scheme or split.netloc:
-            return unescaped
+            scheme = split.scheme.lower()
+            if scheme in ("http", "https") and split.netloc:
+                return unescaped
+            if scheme == "mailto" and not split.netloc:
+                return unescaped
+            return None
         rel_path = unquote(split.path)
         frag = f"#{split.fragment}" if split.fragment else ""
         if not rel_path:
@@ -2676,9 +2835,78 @@ def preserve_api_index(docs: Path) -> None:
     api_page.write_text(updated, encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
-# Unified search index builder
-# ---------------------------------------------------------------------------
+DROPIN_KIND_MAP: dict[str, str] = {
+    "result": "Result",
+    "results": "Result",
+    "theorem": "Result",
+    "guide": "Guide",
+    "chapter": "Guide",
+    "tutorial": "Guide",
+    "class": "Class",
+    "classes": "Class",
+    "complexity-class": "Class",
+    "separation": "Class",
+    "inclusion": "Class",
+    "assumption": "Assumption",
+    "assumptions": "Assumption",
+    "crypto-assumption": "Assumption",
+    "hardness-assumption": "Assumption",
+    "textbook": "Textbook",
+    "textbooks": "Textbook",
+    "book": "Textbook",
+    "audit": "Textbook",
+    "map": "Map",
+    "maps": "Map",
+    "problem": "Map",
+    "reduction": "Map",
+    "encoding": "Map",
+    "crypto-scheme": "Map",
+    "algorithm": "Map",
+    "data-structure": "Map",
+    "model": "Map",
+    "blueprint": "Map",
+    "errata": "Map",
+    "playground": "Playground",
+    "playgrounds": "Playground",
+    "sandbox": "Playground",
+    "demo": "Playground",
+    "workflow": "Workflow",
+    "workflows": "Workflow",
+    "manual": "Workflow",
+    "procedure": "Workflow",
+    "page": "Page",
+    "pages": "Page",
+    "observatory": "Page",
+    "stats": "Page",
+}
+
+
+def normalize_dropin_kind(raw_kind: object, default_kind: str) -> tuple[str, str]:
+    """Map sub-site `search-index.json` `kind` values to canonical palette categories.
+
+    Returns `(canonical_kind, extra_keywords)` so domain-specific labels such as `"errata"`,
+    `"crypto-scheme"`, `"encoding"`, or `"separation"` remain searchable by keyword while still
+    surfacing under standard filter chips.
+    """
+    raw = " ".join(str(raw_kind or "").split())
+    if not raw:
+        return default_kind, ""
+    low = raw.lower()
+    canonical = DROPIN_KIND_MAP.get(low, default_kind)
+    if low == canonical.lower():
+        return canonical, ""
+    spaced = low.replace("-", " ").replace("_", " ")
+    extra = f"{low} {spaced}" if spaced != low else low
+    return canonical, extra
+
+
+def coerce_keywords(raw_keywords: object) -> str:
+    """Flatten string or sequence `keywords` fields from `search-index.json` files."""
+    if raw_keywords is None:
+        return ""
+    if isinstance(raw_keywords, (list, tuple, set)):
+        return " ".join(str(item) for item in raw_keywords if item is not None)
+    return str(raw_keywords)
 
 def build_search_index(
     *,
@@ -2743,6 +2971,7 @@ def build_search_index(
         add(wi["title"], "Workflow", wi["subtitle"], wi["url"], wi.get("keywords", ""))
 
     # 4. Drop-in `<subsite>/search-index.json` files (used by `/maps/`, `/playground/`, etc.)
+    dropin_class_titles: set[str] = set()
     for idx_file in sorted(docs.glob("*/search-index.json")):
         try:
             raw_list = json.loads(idx_file.read_text(encoding="utf-8"))
@@ -2755,18 +2984,27 @@ def build_search_index(
             "Map" if sub == "maps"
             else "Playground" if sub == "playground"
             else "Class" if sub == "class-inclusions"
+            else "Guide" if sub == "guide"
+            else "Result" if sub == "viz"
             else "Page"
         )
         for row in raw_list:
             if not isinstance(row, dict):
                 continue
+            canonical_kind, extra_kw = normalize_dropin_kind(row.get("kind"), default_kind)
+            kw_str = coerce_keywords(row.get("keywords"))
+            combined_kw = f"{kw_str} {extra_kw}".strip() if extra_kw else kw_str
+            row_title = " ".join(str(row.get("title", "")).split())
+            before_len = len(items)
             add(
-                str(row.get("title", "")),
-                str(row.get("kind") or default_kind),
+                row_title,
+                canonical_kind,
                 str(row.get("subtitle", "")),
                 str(row.get("url", "")),
-                str(row.get("keywords", "")),
+                combined_kw,
             )
+            if canonical_kind == "Class" and len(items) > before_len:
+                dropin_class_titles.add(row_title)
 
     # 5. Sibling pages in `maps/` and `playground/` (fallback when no search-index.json entry)
     for sub, kind in (("maps", "Map"), ("playground", "Playground")):
@@ -2776,6 +3014,8 @@ def build_search_index(
     # 6. Complexity classes & proved class-relation theorems
     classes: list[str] = class_info.get("classes", [])  # type: ignore[assignment]
     for cls_name in classes:
+        if cls_name in dropin_class_titles:
+            continue
         add(
             cls_name,
             "Class",
@@ -3222,6 +3462,7 @@ def render_homepage(
                 ("workflows/getting-started.html", "Get started"),
                 ("workflows/choosing-models.html", "Choose a model"),
                 ("workflows/deterministic-workflows.html", "Deterministic bounds"),
+                ("workflows/probabilistic-workflows.html", "Probabilistic programs"),
                 ("workflows/assumptions.html", "Crypto assumptions"),
                 ("workflows/commands.html", "Commands"),
             ],

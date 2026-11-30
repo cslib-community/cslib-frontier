@@ -335,8 +335,11 @@ def strip_non_markup(text):
 
 
 def effective_page_dir(rel_page, markup):
+    """Return the directory against which browsers resolve relative links on `rel_page`."""
     page_dir = posixpath.dirname(rel_page)
-    base_match = BASE_HREF_RE.search(markup)
+    head_end = markup.lower().find("</head>")
+    head = markup[:head_end] if head_end != -1 else markup[:4096]
+    base_match = BASE_HREF_RE.search(head)
     if base_match is None:
         return page_dir
     split = urlsplit(html.unescape(base_match.group(1)))
@@ -822,6 +825,9 @@ def shorten_relative_attr(rel_page, attr, raw_val, page_dir=None):
         )
         if path_part.endswith("/") and not rel.endswith("/"):
             rel += "/"
+        # RFC 3986 §4.2: a relative-path reference's first segment must not contain `:`.
+        if ":" in rel.split("/", 1)[0]:
+            rel = f"./{rel}"
     q_suffix = f"?{query}" if query is not None else ""
     f_suffix = f"#{fragment}" if fragment else ""
     candidate = html.escape(f"{rel}{q_suffix}{f_suffix}", quote=True)

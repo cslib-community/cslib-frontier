@@ -973,6 +973,23 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
     def test_unbalanced_spans_fall_back_safely_and_trim_only_skips_check_output(self):
         raw = '<div><span class="fn">x</span></span></div>'
         self.assertEqual(check_docs.compact_docgen_spans(raw), raw)
+        # RFC 3986 §4.2: first relative segment containing `:` keeps `./` so it is not a scheme.
+        colon_short = check_docs.shorten_relative_attr(
+            "CslibFrontier/Mod.html", "href", ".././CslibFrontier/Foo:Bar.html#decl",
+        )
+        self.assertEqual(colon_short, "./Foo:Bar.html#decl")
+        self.assertEqual(
+            check_docs.resolve_relative_href("CslibFrontier/Mod.html", colon_short),
+            "CslibFrontier/Foo:Bar.html",
+        )
+        # `<base href>` outside `<head>` is ignored.
+        self.assertEqual(
+            check_docs.effective_page_dir(
+                "guide/Chap/index.html",
+                '<html><head><title>t</title></head><body><base href="./../"/></body></html>',
+            ),
+            "guide/Chap",
+        )
         with patch.object(check_docs, "check_config") as cfg, \
                 patch.object(check_docs, "trim_output") as trim_fn, \
                 patch.object(check_docs, "check_output") as out_fn, \

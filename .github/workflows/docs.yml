@@ -213,7 +213,7 @@ jobs:
       # Verify module/search coverage, every internal link across the assembled site, and every
       # link from the guide into the API docs and sibling sub-sites.
       - name: Check generated documentation and the guide's links into it
-        run: python3 scripts/check_docs.py --trim --guide
+        run: python3 scripts/check_docs.py --guide
       # One entry per compatible toolchain/pins/image, not per commit or PR. A failed optional
       # restore/save never replaces the normal Guide and generated-link checks above.
       - name: Save Guide dependency builds

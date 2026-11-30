@@ -450,8 +450,7 @@ class SiteShellTests(unittest.TestCase):
             self.write(self.docs / "class-inclusions/index.html", ci_builder.render(index_data))
             shutil.copyfile(REPO_ROOT / "docbuild/404.html", self.docs / "404.html")
             summary = site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
-            # 3. Run the full post-assembly verification (matching docs.yml).
-            check_docs.trim_output()
+            # 3. Run the full post-assembly verification (matching docs.yml: check_docs.py --guide).
             check_docs.check_output()
             check_docs.check_guide_links()
         return summary
@@ -594,6 +593,12 @@ class SiteShellTests(unittest.TestCase):
             self.docs, repo=REPO_ROOT, sha="7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e",
         )
         self.assertEqual(summary["workflow_pages"], len(site_shell.WORKFLOW_SPECS))
+        self.assertTrue((self.docs / "workflows/probabilistic-workflows.html").is_file())
+        # Intra-workflow links to probabilistic-workflows.md resolve locally under /workflows/.
+        self.assertIn(
+            'href="probabilistic-workflows.html"',
+            (self.docs / "workflows/index.html").read_text(encoding="utf-8"),
+        )
         check_docs.check_internal_links(self.docs)
 
         # Every local anchor between rendered workflow pages resolves.
@@ -612,6 +617,170 @@ class SiteShellTests(unittest.TestCase):
                     self.assertIn(target_name, anchor_map, f"{page.name}: {href}")
                     self.assertIn(frag, anchor_map[target_name], f"{page.name}: {href}")
 
+    def test_sibling_pr_contracts_url_schemes_verso_dark_mode_and_flagship_precision(self):
+        sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
+        self.write(self.docs / "index.html", "<html><head><title>Index</title></head><body></body></html>")
+        self.write(self.docs / "search.html", "<html><head><title>Search</title></head><body></body></html>")
+        # class-inclusions with data-* attributes on <th scope="row"> plus search-index.json (#9578)
+        self.write(
+            self.docs / "class-inclusions/index.html",
+            '<!doctype html><html lang="en"><head><title>Classes</title></head><body>'
+            '<table><tbody>'
+            '<tr><th scope="row" data-cls="P" data-fam="uniform">P</th></tr>'
+            '<tr><th scope="row" data-cls="NP" data-fam="uniform">NP</th></tr>'
+            "</tbody></table></body></html>",
+        )
+        self.write(
+            self.docs / "class-inclusions/search-index.json",
+            json.dumps([
+                {
+                    "title": "NP",
+                    "kind": "complexity-class",
+                    "subtitle": "Nondeterministic polynomial time",
+                    "url": "/class-inclusions/#cls=NP",
+                    "keywords": ["uniform", "karp"],
+                },
+                {
+                    "title": "Σ₂ᵖ",
+                    "kind": "complexity-class",
+                    "subtitle": "Second level of PH",
+                    "url": "/class-inclusions/#cls=Sigma2P",
+                    "keywords": ["ph"],
+                },
+                {
+                    "title": "P ⊊ EXP",
+                    "kind": "separation",
+                    "subtitle": "Time hierarchy theorem",
+                    "url": "/class-inclusions/#sep=P-EXP",
+                    "keywords": ["hierarchy"],
+                },
+            ]),
+        )
+        # playground search-index.json with list keywords and lowercase kind (#9574)
+        self.write(
+            self.docs / "playground/index.html",
+            '<!doctype html><html lang="en"><head><title>Playgrounds</title></head><body></body></html>',
+        )
+        self.write(
+            self.docs / "playground/search-index.json",
+            json.dumps([{
+                "title": "CDCL + LRAT Checker",
+                "kind": "playground",
+                "subtitle": "Clause learning sandbox",
+                "url": "/playground/#cdcl",
+                "keywords": ["playground", "sat", "lrat"],
+            }]),
+        )
+        # maps search-index.json with all domain-specific lowercase kinds (#9578)
+        self.write(
+            self.docs / "maps/index.html",
+            '<!doctype html><html lang="en"><head><title>Maps</title></head><body></body></html>',
+        )
+        domain_kinds = (
+            ("3-SAT", "problem", "Map"),
+            ("encCNF", "encoding", "Map"),
+            ("ElGamal", "crypto-scheme", "Map"),
+            ("DecisionLWE", "crypto-assumption", "Assumption"),
+            ("Hopcroft–Karp", "algorithm", "Map"),
+            ("Word RAM", "model", "Map"),
+            ("PCP Blueprint", "blueprint", "Map"),
+            ("Exercise 4.2 Fix", "errata", "Map"),
+        )
+        self.write(
+            self.docs / "maps/search-index.json",
+            json.dumps([
+                {
+                    "title": title,
+                    "kind": raw_kind,
+                    "subtitle": f"Entry for {raw_kind}",
+                    "url": f"/maps/#{raw_kind}",
+                    "keywords": ["domain", raw_kind + "-tag"],
+                }
+                for title, raw_kind, _ in domain_kinds
+            ]),
+        )
+        # Workflow scheme allowlist (http/https/mailto allowed; javascript/data/file/// stripped)
+        self.write(
+            self.root / "manual/workflows/index.md",
+            "# Scheme check\n\n"
+            "Keep [web](https://example.org/doc), [plain](http://example.org/), and "
+            "[mail](mailto:maintainers@example.org). "
+            "Drop [js](javascript:alert(1)), [data](data:text/html,hi), "
+            "[file](file:///etc/passwd), and [proto](//evil.example/p).\n",
+        )
+
+        site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
+
+        # All 3 complexity classes (P, NP from <th scope="row" data-*>, Σ₂ᵖ from JSON) counted once.
+        home = (self.docs / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<span class="csf-metric-val">3</span><span class="csf-metric-lbl">Complexity classes mapped</span>', home)
+
+        entries = json.loads((self.docs / "site-search.json").read_text(encoding="utf-8"))
+        by_title: dict[str, list[dict[str, str]]] = {}
+        for row in entries:
+            by_title.setdefault(row["title"], []).append(row)
+            self.assertNotIn("['", row["keywords"], row)
+
+        # NP keeps the deep-linked search-index.json entry without duplicating a bare table entry.
+        self.assertEqual(len(by_title["NP"]), 1)
+        self.assertEqual(by_title["NP"][0]["kind"], "Class")
+        self.assertEqual(by_title["NP"][0]["url"], "class-inclusions/#cls=NP")
+        self.assertIn("uniform karp complexity-class complexity class", by_title["NP"][0]["keywords"])
+        self.assertEqual(by_title["P"][0]["kind"], "Class")
+        self.assertEqual(by_title["Σ₂ᵖ"][0]["kind"], "Class")
+        self.assertEqual(by_title["P ⊊ EXP"][0]["kind"], "Class")
+        self.assertIn("separation", by_title["P ⊊ EXP"][0]["keywords"])
+
+        pg = by_title["CDCL + LRAT Checker"][0]
+        self.assertEqual(pg["kind"], "Playground")
+        self.assertEqual(pg["keywords"], "playground sat lrat")
+
+        for title, raw_kind, expected_kind in domain_kinds:
+            hit = by_title[title][0]
+            self.assertEqual(hit["kind"], expected_kind, title)
+            self.assertIn(raw_kind, hit["keywords"], title)
+            self.assertIn(f"domain {raw_kind}-tag", hit["keywords"], title)
+
+        # Workflow scheme filtering
+        wf_html = (self.docs / "workflows/index.html").read_text(encoding="utf-8")
+        self.assertIn('href="https://example.org/doc"', wf_html)
+        self.assertIn('href="http://example.org/"', wf_html)
+        self.assertIn('href="mailto:maintainers@example.org"', wf_html)
+        for forbidden in ("javascript:", "data:", "file://", "//evil.example"):
+            self.assertNotIn(forbidden, wf_html)
+
+        # CSS covers Verso dark mode (explicit + prefers-color-scheme), subsite/viz sticky offsets,
+        # and docgen h5/h6/a/li fragment offsets; JS handles offline search index failures.
+        css = (self.docs / "site-shell.css").read_text(encoding="utf-8")
+        for needle in (
+            'html[data-csf-surface="verso"]:not([data-theme="light"])',
+            'html[data-csf-surface="verso"][data-theme="dark"]',
+            "--verso-text-color: var(--csf-ink);",
+            "--verso-code-color: var(--csf-ink);",
+            "--verso-toc-background-color: var(--csf-surface);",
+            "--verso-tooltip-bg-color: var(--csf-raised);",
+            "--verso-tactic-state-bg-color: var(--csf-raised);",
+            "main a:not(.hl.lean a)",
+            "#toc .split-toc label.toggle-split-toc::before",
+            'html[data-csf-surface="subsite"] header.top',
+            "@media (min-width: 901px)",
+            "@media (min-width: 921px)",
+            'html[data-csf-surface="docgen"] :is(a[id], li[id])',
+        ):
+            self.assertIn(needle, css)
+        js = (self.docs / "site-shell.js").read_text(encoding="utf-8")
+        self.assertIn('indexState = "error"', js)
+        self.assertIn("Search index unavailable", js)
+
+        # Flagship card precision matches registered statements and citations.
+        by_id = {f["result_id"]: f for f in site_shell.FLAGSHIP_SPECS if f["result_id"]}
+        self.assertIn("odd prime p", by_id["constant-depth-mod-p"]["title"])
+        self.assertEqual(by_id["constant-depth-mod-p"]["source"], "Razborov1987 · Smolensky1987")
+        self.assertEqual(
+            by_id["abstract-dpll-learning-correctness"]["title"],
+            "Final states of abstract DPLL with learning decide satisfiability",
+        )
+
     def test_docs_and_class_inclusions_workflows_order_and_optional_subsites(self):
         docs_yml = (REPO_ROOT / ".github/workflows/docs.yml").read_text(encoding="utf-8")
         ci_yml = (REPO_ROOT / ".github/workflows/class_inclusions.yml").read_text(encoding="utf-8")
@@ -627,13 +796,14 @@ class SiteShellTests(unittest.TestCase):
             "- name: Add optional interactive maps and playgrounds",
             "- name: Add the not-found page",
             "- name: Assemble site landing page, navigation, search and workflows",
-            "run: python3 scripts/check_docs.py --trim --guide",
+            "run: python3 scripts/check_docs.py --guide",
             "- name: Save Guide dependency builds",
             "- name: Check published size",
             "- name: Sync site to external object storage",
         ]
         positions = [docs_yml.index(marker) for marker in ordered_markers]
         self.assertEqual(positions, sorted(positions))
+        self.assertNotIn("--trim --guide", docs_yml)
         self.assertIn("vars.DOCS_DEPLOY_TARGET == 's3'", docs_yml)
         self.assertIn("vars.DOCS_PAGES_DISABLE != 'true'", docs_yml)
         self.assertIn("aws \"${endpoint_args[@]}\" s3 sync", docs_yml)
