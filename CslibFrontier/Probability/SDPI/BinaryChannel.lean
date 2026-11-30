@@ -16,6 +16,8 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.Calculus.MeanValue
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Data.Fin.Tuple.Basic
+import CslibFrontier.Probability.Entropy.Fano
+import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
@@ -27,9 +29,20 @@ import Mathlib.Tactic.Positivity
 # Strong Data Processing Inequality for the Binary Symmetric Channel
 
 Proves the single-bit KL strong data processing inequality for the binary symmetric channel,
-its chain-rule extension to `n`-bit inputs (specializing Polyanskiy–Wu's SDPI comparison to binary
-symmetric and erasure channels), and Samorodnitsky's conditional entropy comparison
+its chain-rule extension to `n`-bit inputs, and the conditional entropy comparison
 `H(f(X) | E_{ρ²}(X)) ≤ H(f(X) | N_ρ(X))`.
+
+## Provenance and Source Correspondence
+
+* Single-bit and `n`-bit mutual-information SDPI (`mutualInfo_noisyChannel_le_erasureChannel`):
+  corresponds to Polyanskiy–Wu (2017), *Strong data-processing inequalities for channels and
+  Bayesian networks*, §3–4 (comparing the binary symmetric channel `N_ρ` with correlation `ρ`
+  against the binary erasure channel `E_{ρ²}` with retention probability `ρ²`).
+* Conditional-entropy comparison (`conditionalEntropy_erasureChannel_le_noisyChannel`):
+  corresponds to Samorodnitsky (2016), *On the entropy of a function of a linear structure*,
+  Theorem 1.1 (stated here for partial functions `f : (Fin n → Bool) → Option Bool` and
+  homogeneous correlation `ρ ∈ [0, 1]`; see `VectorChannel.lean` for the heterogeneous
+  per-coordinate bias extension `ρ : Fin k → [0, 1]`).
 -/
 
 public section
@@ -315,11 +328,6 @@ end ChannelDefs
 
 section SingleBitMutualInfo
 
-private lemma entropy_bool_local (p : PMF Bool) :
-    entropy p = Real.binEntropy (p true).toReal / Real.log 2 := by
-  rw [entropy_eq_sum, Fintype.sum_bool, toReal_false_eq_one_sub,
-    Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, add_comm]
-
 private lemma binaryKL_toReal_eq_negMulLog {q p : ℝ}
     (hp0 : 0 < p) (hp1 : p < 1) :
     binaryKL q p =
@@ -375,7 +383,7 @@ lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
           refine Finset.sum_congr rfl fun u _ => by ring
   have hmi : mutualInfo ν = entropy (ν.map Prod.snd) - conditionalEntropy ν :=
     mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy ν
-  rw [hmi, entropy_bool_local, conditionalEntropy_bool_eq_sum]
+  rw [hmi, PMF.entropy_bool, conditionalEntropy_bool_eq_sum]
   have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos one_lt_two).ne'
   rcases hp0.eq_or_lt with hp_eq0 | hp_pos
   · have hsum_w0 : ∑ v : υ, w v * q v = 0 := by rw [← hp_sum, ← hp_eq0]
@@ -388,7 +396,7 @@ lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
       refine Finset.sum_eq_zero fun u _ => ?_
       rcases hq_eq u with hw | hqu
       · change w u = 0 at hw; simp [hw]
-      · rw [entropy_bool_local]
+      · rw [PMF.entropy_bool]
         change w u * (Real.binEntropy (q u) / Real.log 2) = 0
         simp [hqu]
     have hrhs_zero : ∑ u : υ, w u * binaryKL (q u) p_bar = 0 := by
@@ -415,7 +423,7 @@ lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
       refine Finset.sum_eq_zero fun u _ => ?_
       rcases hq_eq u with hw | hqu
       · change w u = 0 at hw; simp [hw]
-      · rw [entropy_bool_local]
+      · rw [PMF.entropy_bool]
         change w u * (Real.binEntropy (q u) / Real.log 2) = 0
         simp [hqu]
     have hrhs_zero : ∑ u : υ, w u * binaryKL (q u) p_bar = 0 := by
@@ -433,7 +441,7 @@ lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
       Real.binEntropy p_bar - ∑ u : υ, w u * Real.binEntropy (q u) := by
     have hterm (u : υ) : Real.log 2 * (w u * entropy (conditionalSnd ν u)) =
         w u * Real.binEntropy (q u) := by
-      rw [entropy_bool_local]
+      rw [PMF.entropy_bool]
       change Real.log 2 * (w u * (Real.binEntropy (q u) / Real.log 2)) =
         w u * Real.binEntropy (q u)
       field_simp [hlog2]
@@ -859,7 +867,8 @@ private lemma coupledChannels_map_UZ (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc 
   dsimp [coupledChannels]
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
 
-private lemma cond_map_eval {Ω γ δ : Type*} [Fintype Ω] [DecidableEq γ]
+/-- Pointwise evaluation of a mapped conditional distribution `conditionalSnd` on a projection. -/
+theorem cond_map_eval {Ω γ δ : Type*} [Fintype Ω] [DecidableEq γ]
     [DecidableEq δ] (C : PMF Ω) (proj : Ω → γ) (c : γ) (hc : (C.map proj) c ≠ 0)
     (g : Ω → δ) (a : δ) :
     ((conditionalSnd (C.map fun t => (proj t, t)) c).map g) a =
@@ -1438,16 +1447,6 @@ theorem mutualInfo_noisyChannel_le_erasureChannel [Finite υ] (n : ℕ) (ρ : �
     rw [hsplitY, hsplitZ]
     exact hstep1.trans hstep2
 
-private lemma mutualInfo_map_swap [Finite α] [Finite β] (m : PMF (α × β)) :
-    mutualInfo m = mutualInfo (m.map Prod.swap) := by
-  have h1 : m = m.map fun p => (p.1, p.2) := (PMF.map_id m).symm
-  nth_rw 1 [h1]
-  rw [show m.map Prod.swap = m.map fun p => (p.2, p.1) from rfl, mutualInfo_map, mutualInfo_map,
-    show (m.map fun p : α × β => (p.2, p.1)) = m.map Prod.swap from rfl,
-    show (m.map fun p : α × β => (p.1, p.2)) = m from PMF.map_id m,
-    entropy_map_of_injective m Prod.swap_injective]
-  ring
-
 /-- **Samorodnitsky / Polyanskiy–Wu conditional-entropy SDPI**:
 for any partial function `f : (Fin n → Bool) → Option Bool`, any distribution `μ` supported on
 `f⁻¹({0, 1})`, and `0 ≤ ρ ≤ 1`, variables `X ~ μ`, `Y ~ N_ρ(X)`, `Z ~ E_{ρ²}(X)` satisfy
@@ -1480,12 +1479,14 @@ theorem conditionalEntropy_erasureChannel_le_noisyChannel (n : ℕ) (ρ : ℝ)
     dsimp [jointZ]; rw [PMF.map_bind]; simp_rw [hc]; rfl
   have hY_eq : mutualInfo (ν.bind fun ux => (noisyChannel n ρ hρ ux.2).map (ux.1, ·)) =
       entropy (μ.map f) - conditionalEntropy jointY := by
-    rw [mutualInfo_map_swap, hswap_Y, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, hf_Y]
+    rw [← PMF.mutualInfo_map_swap, hswap_Y, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy,
+      hf_Y]
   have hZ_eq :
       mutualInfo (ν.bind fun ux =>
           (erasureChannel n (ρ ^ 2) (sq_mem_unit hρ) ux.2).map (ux.1, ·)) =
         entropy (μ.map f) - conditionalEntropy jointZ := by
-    rw [mutualInfo_map_swap, hswap_Z, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, hf_Z]
+    rw [← PMF.mutualInfo_map_swap, hswap_Z, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy,
+      hf_Z]
   rw [hY_eq, hZ_eq] at hsdpi
   linarith
 

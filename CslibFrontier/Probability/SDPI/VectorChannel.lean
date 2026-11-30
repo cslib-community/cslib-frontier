@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.SDPI.BinaryChannel
+import CslibFrontier.Probability.Entropy.Fano
+import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
@@ -22,10 +24,22 @@ import Mathlib.Tactic.Ring
 /-!
 # Error-Entropy Bounds and Heterogeneous Vector Channel SDPI
 
-Proves Fano and Hellman–Raviv MAP prediction-error bounds for joint distributions on `α × Bool`,
-together with the heterogeneous vector binary symmetric vs. erasure channel strong data processing
-inequalities `I(U; N_ρ(X)) ≤ I(U; E_{ρ²}(X))` and `H(g(X) | E_{ρ²}(X)) ≤ H(g(X) | N_ρ(X))`
-for arbitrary per-coordinate biases `ρ : Fin k → [0, 1]`.
+Proves Boolean Fano and Hellman–Raviv MAP prediction-error bounds for joint distributions on
+`α × Bool`, together with the heterogeneous vector binary symmetric vs. erasure channel strong data
+processing inequalities `I(U; N_ρ(X)) ≤ I(U; E_{ρ²}(X))` and
+`H(g(X) | E_{ρ²}(X)) ≤ H(g(X) | N_ρ(X))` for arbitrary per-coordinate biases `ρ : Fin k → [0, 1]`.
+
+## Provenance and Source Correspondence
+
+* `conditionalEntropy_le_binEntropy_error`: Boolean specialization of Fano's inequality
+  (`PMF.conditionalEntropy_le_binEntropy_add_mul_logb`, Cover and Thomas §2.10).
+* `two_mul_mapError_le_conditionalEntropy`: Hellman–Raviv (1970) MAP error-entropy bound
+  `2 P_e(MAP) ≤ H(B | A)` on binary hidden values.
+* `mutualInfo_noisyVecChannel_le_erasureVecChannel` /
+  `conditionalEntropy_erasureVecChannel_le_noisyVecChannel`: heterogeneous per-coordinate
+  extension (`ρ : Fin k → [0, 1]`) of the Polyanskiy–Wu (2017, §3–4) / Samorodnitsky (2016,
+  Theorem 1.1) homogeneous BSC-vs-BEC comparison proved in `BinaryChannel.lean`, allowing an
+  arbitrary finite-bit input law `μ` and Boolean `g : (Fin k → Bool) → Bool`.
 -/
 
 public section
@@ -57,46 +71,22 @@ private lemma two_mul_le_binEntropy_div_log_two {x : ℝ} (hx0 : 0 ≤ x) (hx1 :
 noncomputable def mapPredictor (ν : PMF (α × Bool)) (a : α) : Bool :=
   decide ((1 / 2 : ℝ) ≤ (conditionalSnd ν a true).toReal)
 
-/-- Boolean Fano upper bound on conditional entropy from error probability: if a predictor
-`h : α → Bool` on `(A, B) ~ ν` has error probability `p_err ≤ 1/2`, then
-`H(B | A) ≤ h_2(p_err) / log 2`. -/
-theorem conditionalEntropy_le_binEntropy_error [Fintype α] (ν : PMF (α × Bool)) (h : α → Bool)
-    (_herr_le : (∑ p : α × Bool, (ν p).toReal * if h p.1 = p.2 then 0 else 1) ≤ 1 / 2) :
+/-- Boolean Fano upper bound on conditional entropy from error probability: for any predictor
+`h : α → Bool` on `(A, B) ~ ν`, `H(B | A) ≤ h_2(p_err) / log 2`. Derived directly from
+`PMF.conditionalEntropy_le_binEntropy_add_mul_logb`. -/
+theorem conditionalEntropy_le_binEntropy_error [Fintype α] (ν : PMF (α × Bool)) (h : α → Bool) :
     let p_err := ∑ p : α × Bool, (ν p).toReal * if h p.1 = p.2 then 0 else 1
     conditionalEntropy ν ≤ Real.binEntropy p_err / Real.log 2 := by
   intro p_err
-  let w : α → ℝ := fun a => ((ν.map Prod.fst) a).toReal
-  let e : α → ℝ := fun a => (conditionalSnd ν a !(h a)).toReal
-  have he_mem : ∀ a ∈ Finset.univ, e a ∈ Set.Icc (0 : ℝ) 1 := fun a _ =>
-    ⟨ENNReal.toReal_nonneg, toReal_apply_le_one _ _⟩
-  have hw_nn : ∀ a ∈ Finset.univ, 0 ≤ w a := fun _ _ => ENNReal.toReal_nonneg
-  have hw_sum : ∑ a : α, w a = 1 := sum_toReal (ν.map Prod.fst)
-  have hp_eq : ∑ a : α, w a * e a = p_err := by
-    dsimp [p_err, w, e]
-    rw [Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [← ENNReal.toReal_mul, marginal_mul_conditionalSnd, Fintype.sum_bool]
-    cases ha : h a <;> simp
-  have hent_eq : ∀ a : α, Real.binEntropy ((conditionalSnd ν a true).toReal) =
-      Real.binEntropy (e a) := fun a => by
-    dsimp [e]
-    cases ha : h a
-    · simp
-    · have h1 := toReal_false_eq_one_sub (conditionalSnd ν a)
-      simp only [Bool.not_true]
-      rw [h1, Real.binEntropy_one_sub]
-  have hjensen := Real.strictConcave_binEntropy.concaveOn.le_map_sum
-    hw_nn hw_sum he_mem
-  simp only [smul_eq_mul, hp_eq] at hjensen
-  rw [conditionalEntropy_eq_sum]
-  have hsum_eq : (∑ a : α, w a * entropy (conditionalSnd ν a)) =
-      (∑ a : α, w a * Real.binEntropy (e a)) / Real.log 2 := by
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [entropy_eq_sum, Fintype.sum_bool, toReal_false_eq_one_sub,
-      ← Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, ← hent_eq a, mul_div_assoc]
-  rw [hsum_eq]
-  exact div_le_div_of_nonneg_right hjensen (Real.log_pos one_lt_two).le
+  have hfano := PMF.conditionalEntropy_le_binEntropy_add_mul_logb ν h
+  have hcard : (Fintype.card Bool : ℝ) - 1 = 1 := by norm_num
+  rw [hcard, Real.logb_one, mul_zero, add_zero] at hfano
+  have hpe : (ν.toOuterMeasure {z | h z.1 ≠ z.2}).toReal = p_err := by
+    rw [PMF.toOuterMeasure_apply, tsum_fintype,
+      ENNReal.toReal_sum fun p _ => by by_cases hp : h p.1 = p.2 <;> simp [hp, ν.apply_ne_top]]
+    refine Finset.sum_congr rfl fun p _ => ?_
+    by_cases hp : h p.1 = p.2 <;> simp [hp]
+  rwa [hpe] at hfano
 
 /-- Hellman–Raviv MAP lower bound on conditional entropy: the MAP predictor on `(A, B) ~ ν` has
 error probability at most `(1 / 2) * H(B | A)`. -/
@@ -294,24 +284,6 @@ private lemma coupledVecChannels_map_UZ {υ : Type*} (k : ℕ) (ρ : Fin k → �
   dsimp [coupledVecChannels]
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
 
-private lemma cond_vec_map_eval {Ω γ δ : Type*} [Fintype Ω] [DecidableEq γ]
-    [DecidableEq δ] (C : PMF Ω) (proj : Ω → γ) (c : γ) (hc : (C.map proj) c ≠ 0)
-    (g : Ω → δ) (a : δ) :
-    ((conditionalSnd (C.map fun t => (proj t, t)) c).map g) a =
-      (∑ t : Ω, if proj t = c ∧ g t = a then C t else 0) / (C.map proj) c := by
-  classical
-  rw [PMF.map_apply, tsum_fintype]
-  simp_rw [conditionalSnd_map_prodMk_apply _ _ hc]
-  have hterm (t : Ω) :
-      (if a = g t then (if proj t = c then C t else 0) / (C.map proj) c else 0) =
-        (if proj t = c ∧ g t = a then C t else 0) / (C.map proj) c := by
-    by_cases h1 : proj t = c <;> by_cases h2 : g t = a
-    · simp [h1, h2]
-    · simp [h1, h2, Ne.symm h2]
-    · simp [h1, h2]
-    · simp [h1, h2, Ne.symm h2]
-  simp_rw [hterm, div_eq_mul_inv, ← Finset.sum_mul]
-
 private lemma cond_vec_Y'_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 1) → ℝ)
     (hρ : ∀ i, ρ i ∈ Set.Icc (0 : ℝ) 1) (μ : PMF (υ × (Fin (k + 1) → Bool)))
     (y' : Fin k → Bool)
@@ -337,7 +309,7 @@ private lemma cond_vec_Y'_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
   have hbase (u : υ) (x0 : Bool) :
       (cond.map fun t => (t.1, t.2.1 0)) (u, x0) =
         (∑ x' : Fin k → Bool, μ (u, Fin.cons x0 x') * noisyVecChannel k ρ' hρ' x' y') / marg := by
-    rw [cond_vec_map_eval C (fun t => Fin.tail t.2.2.1) y' hy']
+    rw [cond_map_eval C (fun t => Fin.tail t.2.2.1) y' hy']
     refine congrArg (· / marg) ?_
     calc (∑ t, if Fin.tail t.2.2.1 = y' ∧ (t.1, t.2.1 0) = (u, x0) then C t else 0)
         = ∑ u₁ : υ, ∑ x : Fin (k + 1) → Bool, ∑ y : Fin (k + 1) → Bool,
@@ -409,7 +381,7 @@ private lemma cond_vec_Y'_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
             · intro hx0; exact absurd (Finset.mem_univ _) hx0
   constructor
   · ext ⟨u, y0⟩
-    rw [cond_vec_map_eval C (fun t => Fin.tail t.2.2.1) y' hy', PMF.bind_apply, tsum_fintype]
+    rw [cond_map_eval C (fun t => Fin.tail t.2.2.1) y' hy', PMF.bind_apply, tsum_fintype]
     conv_rhs => rw [Fintype.sum_prod_type]
     have hrhs : (∑ u₁ : υ, ∑ x0 : Bool, (cond.map fun t => (t.1, t.2.1 0)) (u₁, x0) *
         ((noisyBitChannel (ρ 0) (hρ 0) x0).map (u₁, ·)) (u, y0)) =
@@ -483,7 +455,7 @@ private lemma cond_vec_Y'_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
               refine Finset.sum_eq_zero fun q' _ => by simp [hy₁]
             · intro hy0m; exact absurd (Finset.mem_univ _) hy0m
   · ext ⟨u, z0⟩
-    rw [cond_vec_map_eval C (fun t => Fin.tail t.2.2.1) y' hy', PMF.bind_apply, tsum_fintype]
+    rw [cond_map_eval C (fun t => Fin.tail t.2.2.1) y' hy', PMF.bind_apply, tsum_fintype]
     conv_rhs => rw [Fintype.sum_prod_type]
     have hrhs : (∑ u₁ : υ, ∑ x0 : Bool, (cond.map fun t => (t.1, t.2.1 0)) (u₁, x0) *
         ((erasureBitChannel ((ρ 0) ^ 2) (hρ2 0) x0).map (u₁, ·)) (u, z0)) =
@@ -609,7 +581,7 @@ private lemma cond_vec_Z0_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
       (cond.map fun t => (t.1, Fin.tail t.2.1)) (u, x') =
         (∑ x0 : Bool, μ (u, Fin.cons x0 x') * erasureBitChannel ((ρ 0) ^ 2) (hρ2 0) x0 z0) /
           marg := by
-    rw [cond_vec_map_eval C (fun t => t.2.2.2 0) z0 hz0]
+    rw [cond_map_eval C (fun t => t.2.2.2 0) z0 hz0]
     refine congrArg (· / marg) ?_
     calc (∑ t, if t.2.2.2 0 = z0 ∧ (t.1, Fin.tail t.2.1) = (u, x') then C t else 0)
         = ∑ u₁ : υ, ∑ x : Fin (k + 1) → Bool, ∑ y : Fin (k + 1) → Bool,
@@ -677,7 +649,7 @@ private lemma cond_vec_Z0_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
             · intro hx'm; exact absurd (Finset.mem_univ _) hx'm
   ext ⟨u, x', y', z'⟩
   change _ = (coupledVecChannels k ρ' hρ' (cond.map fun t => (t.1, Fin.tail t.2.1))) (u, x', y', z')
-  rw [coupledVecChannels_apply k ρ' hρ', hbase, cond_vec_map_eval C (fun t => t.2.2.2 0) z0 hz0]
+  rw [coupledVecChannels_apply k ρ' hρ', hbase, cond_map_eval C (fun t => t.2.2.2 0) z0 hz0]
   simp only [div_eq_mul_inv, mul_right_comm _ marg⁻¹]
   refine congrArg (· * marg⁻¹) ?_
   calc (∑ t, if t.2.2.2 0 = z0 ∧ (t.1, Fin.tail t.2.1, Fin.tail t.2.2.1, Fin.tail t.2.2.2) =
@@ -906,23 +878,16 @@ theorem conditionalEntropy_erasureVecChannel_le_noisyVecChannel (k : ℕ) (ρ : 
         (·, g x)).map Prod.snd = PMF.pure (g x) := fun x => by
       rw [PMF.map_comp]; exact PMF.map_const _ _
     dsimp [jointZ]; rw [PMF.map_bind]; simp_rw [hc]; rfl
-  have hmut_swap : ∀ {γ : Type} [Finite γ] (m : PMF (Bool × γ)),
-      mutualInfo m = mutualInfo (m.map Prod.swap) := fun {γ} _ m => by
-    have h1 : m = m.map fun p => (p.1, p.2) := (PMF.map_id m).symm
-    nth_rw 1 [h1]
-    rw [show m.map Prod.swap = m.map fun p => (p.2, p.1) from rfl, mutualInfo_map,
-      mutualInfo_map, show (m.map fun p : Bool × γ => (p.2, p.1)) = m.map Prod.swap
-        from rfl, show (m.map fun p : Bool × γ => (p.1, p.2)) = m from PMF.map_id m,
-      entropy_map_of_injective m Prod.swap_injective]
-    ring
   have hY_eq : mutualInfo (ν.bind fun ux => (noisyVecChannel k ρ hρ ux.2).map (ux.1, ·)) =
       entropy (μ.map g) - conditionalEntropy jointY := by
-    rw [hmut_swap, hswap_Y, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, hf_Y]
+    rw [← PMF.mutualInfo_map_swap, hswap_Y, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy,
+      hf_Y]
   have hZ_eq :
       mutualInfo (ν.bind fun ux =>
         (erasureVecChannel k (fun i => (ρ i) ^ 2) (vecSq_mem_unit hρ) ux.2).map (ux.1, ·)) =
         entropy (μ.map g) - conditionalEntropy jointZ := by
-    rw [hmut_swap, hswap_Z, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, hf_Z]
+    rw [← PMF.mutualInfo_map_swap, hswap_Z, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy,
+      hf_Z]
   rw [hY_eq, hZ_eq] at hsdpi
   linarith
 
