@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.TransferFunction
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Convolution
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Exp
 public import Mathlib.Analysis.Meromorphic.Order
+import CslibFrontier.Foundations.Analysis.LaplaceTransform.Uniqueness
 import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.Matrix.Normed
 import Mathlib.Analysis.SpecialFunctions.Exponential
@@ -61,11 +62,22 @@ controllability or observability is assumed.
   `re z ≤ ω` (`LTISystem.re_le_of_meromorphicOrderAt_transferFunction_neg`); under exponential
   stability, for instance from an accepted `Cslib.LinearAlgebra.LyapunovCert`, there is `α > 0`
   with every pole in `re z ≤ -α`
-  (`LTISystem.exists_pos_re_le_of_meromorphicOrderAt_neg_of_isExponentiallyStable`).
+  (`LTISystem.exists_pos_re_le_of_meromorphicOrderAt_neg_of_isExponentiallyStable`). If `A` is
+  Hurwitz, every entry of `H` is moreover bounded on `re s ≥ 0`, by the bound on the transform
+  `norm_laplace_le_of_norm_le_exp` (`LTISystem.exists_norm_transferFunction_le_of_isHurwitz`).
 
 The converse fails: a pole of `(s I - A)⁻¹` can cancel in `C (s I - A)⁻¹ B`, so `H` can be
 holomorphic on `re s > -1` although `A` has the eigenvalue `1` (for instance when the mode of
 `1` is neither controllable nor observable). The stability certificate concerns `A`, not `H`.
+
+## Uniqueness
+
+The transfer function determines the input–output behaviour. If two systems with the same input
+and output spaces, of possibly different state dimensions, have equal transfer functions at every
+real `s > ω`, they have the same feedthrough (`LTISystem.D_eq_of_transferFunction_eq`), the same
+response kernel on `[0, ∞)` (`LTISystem.responseKernel_eq_of_transferFunction_eq`, by Lerch's
+theorem `eqOn_of_laplace_eq`), and so the same zero-state output for every continuous input
+(`LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq`).
 
 ## References
 
@@ -289,6 +301,30 @@ theorem differentiableOn_transferFunction_of_abs_exp_smul_apply_le
   ((S.differentiableOn_laplace_responseKernel hA i j).add_const (S.D i j : ℂ)).congr fun s hs => by
     rw [S.laplace_responseKernel_eq_transferFunction_sub hA hs, sub_add_cancel]
 
+/-- **A stable transfer function is holomorphic past, and bounded on, the closed right
+half-plane.** If `A` is Hurwitz, there is `α > 0` such that each entry of `H` is holomorphic on
+`re s > -α` and bounded on `re s ≥ 0`: there, `H = laplace h + D` with `|h t| ≤ K exp (-α t)`. -/
+theorem exists_norm_transferFunction_le_of_isHurwitz (hA : S.A.IsHurwitz) (i : p) (j : m) :
+    ∃ α > 0, DifferentiableOn ℂ (fun s => S.transferFunction s i j) {s | -α < s.re} ∧
+      ∃ K, ∀ s : ℂ, 0 ≤ s.re → ‖S.transferFunction s i j‖ ≤ K := by
+  obtain ⟨M, α, hα, h⟩ := hA.isExponentiallyStable
+  have hA' := abs_exp_smul_apply_le_of_forall_norm_le h
+  refine ⟨α, hα, S.differentiableOn_transferFunction_of_abs_exp_smul_apply_le hA' i j, ?_⟩
+  set K := ∑ l, ∑ k, |S.C i k| * M * |S.B l j|
+  refine ⟨|K| / α + ‖(S.D i j : ℂ)‖, fun s hs => ?_⟩
+  have hs' : -α < s.re := by linarith
+  have hb : ∀ t ∈ Ioi (0 : ℝ), ‖((S.responseKernel t i j : ℝ) : ℂ)‖ ≤ |K| * Real.exp (-α * t) :=
+    fun t ht => (S.norm_ofReal_responseKernel_apply_le hA' i j t ht).trans
+      (mul_le_mul_of_nonneg_right (le_abs_self K) (Real.exp_pos _).le)
+  have hL := norm_laplace_le_of_norm_le_exp hb hs'
+  rw [S.laplace_responseKernel_eq_transferFunction_sub hA' hs'] at hL
+  calc ‖S.transferFunction s i j‖ = ‖(S.transferFunction s i j - S.D i j) + S.D i j‖ := by
+        rw [sub_add_cancel]
+    _ ≤ |K| / (s.re - -α) + ‖(S.D i j : ℂ)‖ := (norm_add_le _ _).trans (by gcongr)
+    _ ≤ |K| / α + ‖(S.D i j : ℂ)‖ := by
+        gcongr
+        linarith
+
 /-- **Every pole of the transfer function lies in `re z ≤ ω`.** Under the growth bound
 `|exp (t • A) i j| ≤ M exp (ω t)` for `t > 0`, every pole `z` of an entry of `H`, i.e. every `z`
 with `meromorphicOrderAt (fun s => H s i j) z < 0`, has `re z ≤ ω`. -/
@@ -438,5 +474,83 @@ theorem IsSolutionOn.laplace_output_of_norm_le {K σ : ℝ} (hx : S.IsSolutionOn
       exact (norm_le_pi_norm (u t) j).trans (huK t ht)
   exact hx.laplace_output hx₀ hu (laplaceConvergent_of_norm_le_exp hmeas hb hσ)
     hA hs
+
+end LTISystem
+
+/-! ### The transfer function determines the input–output behaviour -/
+
+namespace LTISystem
+
+variable {n n' m p : Type*} [Fintype n] [DecidableEq n] [Fintype n'] [DecidableEq n']
+  {S : LTISystem n m p} {S' : LTISystem n' m p} {ω : ℝ}
+
+/-- **The transfer function determines the feedthrough.** If two systems with the same input
+and output spaces, but possibly different state spaces, have equal transfer functions at every
+real `s > ω`, they have the same feedthrough `D`: `H s → D` as `s → ∞` along the reals. -/
+theorem D_eq_of_transferFunction_eq
+    (h : ∀ s : ℝ, ω < s → S.transferFunction s = S'.transferFunction s) : S.D = S'.D := by
+  obtain ⟨M, ω₁, hA⟩ := Matrix.exists_abs_exp_smul_apply_le S.A
+  obtain ⟨M', ω₂, hA'⟩ := Matrix.exists_abs_exp_smul_apply_le S'.A
+  ext i j
+  have hlim := (tendsto_laplace_ofReal_atTop (S'.norm_ofReal_responseKernel_apply_le hA' i j)).sub
+    (tendsto_laplace_ofReal_atTop (S.norm_ofReal_responseKernel_apply_le hA i j))
+  rw [sub_zero] at hlim
+  have hev : (fun s : ℝ => laplace (fun t => (S'.responseKernel t i j : ℂ)) s -
+      laplace (fun t => (S.responseKernel t i j : ℂ)) s) =ᶠ[Filter.atTop]
+      fun _ => (S.D i j : ℂ) - S'.D i j := by
+    filter_upwards [Filter.eventually_gt_atTop (max ω (max ω₁ ω₂))] with s hs
+    simp only [max_lt_iff] at hs
+    rw [S'.laplace_responseKernel_eq_transferFunction_sub hA' (by simpa using hs.2.2),
+      S.laplace_responseKernel_eq_transferFunction_sub hA (by simpa using hs.2.1), h s hs.1]
+    ring
+  have h0 := tendsto_nhds_unique (hlim.congr' hev) tendsto_const_nhds
+  exact_mod_cast (sub_eq_zero.1 h0.symm)
+
+/-- **The transfer function determines the impulse response.** If two systems with the same
+input and output spaces, but possibly different state spaces, have equal transfer functions at
+every real `s > ω`, their response kernels `h t = C exp (t A) B` agree for every `t ≥ 0`. This is
+Lerch's theorem (`eqOn_of_laplace_eq`) applied to the entries of `h`, whose transforms are
+`H - D`. -/
+theorem responseKernel_eq_of_transferFunction_eq
+    (h : ∀ s : ℝ, ω < s → S.transferFunction s = S'.transferFunction s) {t : ℝ} (ht : 0 ≤ t) :
+    S.responseKernel t = S'.responseKernel t := by
+  obtain ⟨M, ω₁, hA⟩ := Matrix.exists_abs_exp_smul_apply_le S.A
+  obtain ⟨M', ω₂, hA'⟩ := Matrix.exists_abs_exp_smul_apply_le S'.A
+  have hD := D_eq_of_transferFunction_eq h
+  set σ := max ω (max ω₁ ω₂) + 1
+  have h1 : ω₁ < (σ : ℂ).re := by simp only [Complex.ofReal_re, σ]; grind
+  have h2 : ω₂ < (σ : ℂ).re := by simp only [Complex.ofReal_re, σ]; grind
+  ext i j
+  have e := eqOn_of_laplace_eq (σ := σ) (f := fun t => (S.responseKernel t i j : ℂ))
+    (g := fun t => (S'.responseKernel t i j : ℂ))
+    (Complex.continuous_ofReal.comp (continuous_responseKernel_apply S i j)).continuousOn
+    (Complex.continuous_ofReal.comp (continuous_responseKernel_apply S' i j)).continuousOn
+    (S.laplaceConvergent_responseKernel hA h1 i j)
+    (S'.laplaceConvergent_responseKernel hA' h2 i j) (fun s hs => by
+      have hs1 : ω₁ < (s : ℂ).re := by simp only [Complex.ofReal_re]; grind
+      have hs2 : ω₂ < (s : ℂ).re := by simp only [Complex.ofReal_re]; grind
+      rw [S.laplace_responseKernel_eq_transferFunction_sub hA hs1,
+        S'.laplace_responseKernel_eq_transferFunction_sub hA' hs2, h s (by grind), hD])
+    (mem_Ici.2 ht)
+  exact Complex.ofReal_injective e
+
+set_option linter.unusedFintypeInType false in
+/-- **The transfer function determines the zero-state response.** Let two systems with the
+same input and output spaces, but possibly different state spaces, have equal transfer
+functions at every real `s > ω`. Then for every input `u` continuous on `[0, ∞)`, solutions `x`
+and `x'` on `[0, ∞)` with zero initial states have the same output
+`C x t + D u t = C' x' t + D' u t` for every `t ≥ 0`. -/
+theorem IsSolutionOn.output_eq_of_transferFunction_eq [Fintype m] [Fintype p] {u : ℝ → m → ℝ}
+    {x : ℝ → n → ℝ} {x' : ℝ → n' → ℝ}
+    (h : ∀ s : ℝ, ω < s → S.transferFunction s = S'.transferFunction s)
+    (hx : S.IsSolutionOn u x (Ici 0)) (hx₀ : x 0 = 0) (hx' : S'.IsSolutionOn u x' (Ici 0))
+    (hx'₀ : x' 0 = 0) (hu : ContinuousOn u (Ici 0)) {t : ℝ} (ht : 0 ≤ t) :
+    S.C *ᵥ x t + S.D *ᵥ u t = S'.C *ᵥ x' t + S'.D *ᵥ u t := by
+  rw [hx.output_eq_Ici hu ht, hx'.output_eq_Ici hu ht, hx₀, hx'₀, D_eq_of_transferFunction_eq h]
+  simp only [mulVec_zero, zero_add]
+  congr 1
+  refine intervalIntegral.integral_congr fun τ hτ => ?_
+  rw [uIcc_of_le ht] at hτ
+  rw [responseKernel_eq_of_transferFunction_eq h (sub_nonneg.2 hτ.2)]
 
 end LTISystem

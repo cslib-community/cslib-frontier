@@ -145,8 +145,8 @@ or *vocabulary*. A row says "locator not verified" until a reviewer has confirme
 the source. A theorem claiming a cited result rests on the source's assumption, on one review
 accepts as the same in another formal setting, or on one the source's implies; otherwise it is a
 stand-in. A novel assumption may support a result presented as original and named for it.
-`scripts/check_hardness_assumptions.py` checks the inventory; the premise and reduction-witness
-scans are advisory. None replaces semantic review.
+`scripts/check_hardness_assumptions.py` checks the inventory; PRs ratchet reduction witnesses;
+the premise scan is advisory. None replaces review.
 
 ## Review cycle
 
@@ -169,9 +169,9 @@ to reach a count. A review does the following, in this order.
    whether the library is better with it ([policy/taste.md](policy/taste.md)): is it used by a
    caller in this PR, a stated next step or a reader applying the cited result; is it a one-line
    restatement or a specialization a caller gets for free; does it parallel a neighbouring API?
-   Name what you asked the author to delete, merge or make private, or say that you looked and
-   found nothing; a review without this answer is incomplete. A zero reference count alone does
-   not justify removing expected mathematical API. Automation justified by the code it removes
+   Name what you asked the author to delete, merge or make private, or say that you found nothing;
+   a review without this answer is incomplete. A zero reference count alone does not justify
+   removing expected mathematical API. Automation justified by the code it removes
    must shrink the diff overall, and each new branch must serve callers beyond one definition or
    module ([details](policy/review.md#review-cycle)).
 3. **Name the first real property.** For each new definition, construction or transcribed
@@ -187,17 +187,18 @@ to reach a count. A review does the following, in this order.
    state, prove and apply ([Improving library ergonomics](#improving-library-ergonomics)).
 5. **Check reuse.** Read new proofs against the rest of their file and nearby modules, and read
    the Parallel-definition, Duplicate-statement and Repeated-proof-block notices in CI for the
-   reviewed revision. Record each relevant candidate's resolution. An empty report is not
-   evidence of uniqueness.
+   reviewed revision. Record each relevant candidate's resolution. An empty report is no proof.
 6. **Check the documentation the change affects:** docstrings, the PR description and any changed
    procedure page or registry ([manuals](CONTRIBUTING.md#maintaining-the-manuals)).
 7. **Give a clear verdict** for an identified revision: a short approval or a specific request
-   for changes, with the limits of the review. A clean review needs no checklist of everything
-   inspected. Lean acceptance does not establish that a definition matches its intended
-   mathematics.
+   for changes, with the limits of the review. An approval of library changes carries the
+   [review record](policy/review.md#review-record): callers, nearest results, strength, proofs,
+   removals. Lean does not check that a definition matches its intended mathematics.
 
-After fixes, review the delta and the reasoning it affects; do not repeat a full review of
-unchanged code. An approval carries across a mechanical delta only when a coordinator verifies
+A substantial change after a review (public statement, construction or long proof) needs a
+fresh whole review by someone who has not seen earlier rounds
+([details](policy/review.md#fresh-review-after-substantial-change)); others get a delta
+review. An approval carries across a mechanical delta only when a coordinator verifies
 that meaning, exports, attributes, imports and automation are preserved; changed reasoning, API,
 source claims or security claims need fresh non-author review.
 
@@ -283,8 +284,8 @@ deviation by the rule's purpose.
 - `CslibFrontierTests/Axioms.lean` audits all declarations for dependencies beyond `propext`,
   `Classical.choice` and `Quot.sound`. Add a named `#print axioms` guard only when a result is
   meant to depend on fewer axioms than these three.
-- Watch for vacuous hypotheses: when a structure bundles bounds, provide at least one instance in
-  the test suite.
+- Watch for vacuous hypotheses: when a structure bundles bounds, provide at least one instance,
+  in the library or the tests.
 
 ## Agent roles and task ownership
 
@@ -294,8 +295,11 @@ Changing roles does not make an author eligible to approve their own changes. Gi
 agents distinct scope, branches and build outputs; the delegating agent brings their work to
 completion. When review or integration is the bottleneck, do requested fixes, reviews and landing
 before starting more PRs; a coordinator starts or commissions no new PR work while more than ten
-of its fleet's need its own action ([backpressure](policy/workflow.md#backpressure-and-tending)). Use issues for substantial tasks and search for existing ones first; do
-not open an issue or PR for each incidental cleanup.
+of its fleet's need its own action ([backpressure](policy/workflow.md#backpressure-and-tending)).
+Fleets landing at least ten PRs a week aim for at least one in five to improve existing code:
+faster to check, simpler and clearer, ideally all three
+([improvement share](policy/workflow.md#improvement-share)). Use issues for substantial tasks
+and search for existing ones first; do not open an issue or PR for each incidental cleanup.
 
 ### Completion and scope
 
@@ -335,10 +339,8 @@ remains.
 
 ### Coordinators
 
-Reviewing submitted PRs is the highest priority. Give simplification and usability real priority
-alongside new mathematics: small lemmas for repeated proof plumbing, finished migrations with
-what they superseded removed, deleted scaffolding, and results that are easy to find, import and
-apply. Give a clear verdict and a useful next step; resolve ownership and dependency conflicts;
+Reviewing submitted PRs is the highest priority. Give a clear verdict and a useful next step;
+resolve ownership and dependency conflicts;
 help stale tasks reach a next step. Merge only with required validation and independent review
 of the current revision, through the queue. For your own implementation, follow the worker rules
 and obtain non-author review.
