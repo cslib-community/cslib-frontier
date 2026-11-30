@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
@@ -68,6 +69,9 @@ concrete hash instantiations such as `linearHashRandomMAC` in
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceStrongGame`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceGame`: randomized Carter–Wegman handlers,
   verification predicates, and experiments (Boneh–Shoup Section 7.4, Theorem 7.9).
+* `Cslib.Crypto.Protocols.CarterWegman.randomNonceDifferenceGuess`,
+  `Cslib.Crypto.Protocols.CarterWegman.checkRandomNonceDifference`: predict and check the digest
+  difference associated with a reused nonce.
 * `Cslib.Crypto.Protocols.CarterWegman.carterWegmanRandomMAC`,
   `Cslib.Crypto.Protocols.CarterWegman.prfRandomNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceToDUF`: the word-level `MACScheme` and its
@@ -85,6 +89,9 @@ concrete hash instantiations such as `linearHashRandomMAC` in
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceStrongGame_le`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceGame_le`: birthday collision and ideal
   random-function bounds (after Boneh–Shoup Section 7.4, Theorem 7.9, p. 270).
+* The ideal-game lemma `seed_uniform_probOracleComp_checkRandomNonceSUF_le_add_prediction`
+  bounds acceptance by nonce collisions, fresh-pad guessing, and the success of the difference
+  prediction from an independently simulated signing transcript.
 * `Cslib.Crypto.Protocols.CarterWegman.isOraclePPT_prfRandomNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.eval_prfRealGame_prfRandomNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.eval_prfIdealGame_prfRandomNonceToPrfDistinguisher_le`,
@@ -324,7 +331,7 @@ two tags. An unused nonce yields no prediction. -/
       { first := priorMsg, second := msg, difference := tag - priorTag }
 
 /-- Check a transcript prediction against the keyed hash, requiring distinct messages. -/
-def checkRandomNonceDifference (hash : K → M → Y) (k : K) (tr : List ((M × N) × Y))
+@[expose] def checkRandomNonceDifference (hash : K → M → Y) (k : K) (tr : List ((M × N) × Y))
     (out : (M × N) × Y) : Bool :=
   (randomNonceDifferenceGuess tr out).any fun g =>
     decide (g.first ≠ g.second ∧ hash k g.second - hash k g.first = g.difference)
@@ -826,8 +833,9 @@ theorem eval_prfRealGame_prfRandomNonceToPrfDistinguisher
 open scoped List
 
 private noncomputable def cwRandomNonceSimWordStep (msgLen : ℕ → ℕ) (n : ℕ)
-    (_ : Unit) (msg : List Bool) (log : List (List Bool × List Bool)) :
+    (request : Unit × List Bool) (log : List (List Bool × List Bool)) :
     ProbComp (List Bool × List (List Bool × List Bool)) :=
+  let msg := request.2
   if msg.length == msgLen n then do
     let nonce ← BitString.sampleList n
     let tag ← BitString.sampleList n
@@ -838,13 +846,12 @@ private noncomputable def cwRandomNonceSimWordStep (msgLen : ℕ → ℕ) (n : �
 
 /-- Run a word-level forger against independently sampled uniform nonces and tags. The log
 contains valid signing requests and their framed replies, most recent first. -/
-noncomputable def randomNonceSimulateForger (msgLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
+private noncomputable def randomNonceSimulateForger (msgLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
     ProbComp ((List Bool × List Bool) × List (List Bool × List Bool)) :=
-  (OracleComp.interpret (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-    (fun (op, msg) => cwRandomNonceSimWordStep msgLen n op msg)) (adversary n [])).run []
+  ((adversary n []).runState (cwRandomNonceSimWordStep msgLen n)).run []
 
 /-- The key-independent signing simulation of Theorem 7.9 runs in uniform strict PPT. -/
-theorem isPPTOn_randomNonceSimulateForger {msgLen : ℕ → ℕ} {adversary : Forger}
+private theorem isPPTOn_randomNonceSimulateForger {msgLen : ℕ → ℕ} {adversary : Forger}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
     IsPPTOn encUnary (encPair (encPair encBits encBits) (encList (encPair encBits encBits)))
@@ -853,14 +860,14 @@ theorem isPPTOn_randomNonceSimulateForger {msgLen : ℕ → ℕ} {adversary : Fo
   let encStep := encHandlerCall encUnary (encFinite Unit) encLog
   have hcount : ComputableInPolyTime Prod.fst encStep encUnary := .fst _ _
   have hstep : IsPPTOn encStep (encPair encBits encLog) (fun a =>
-      cwRandomNonceSimWordStep msgLen a.1 a.2.1.1 a.2.1.2 a.2.2) := by
+      cwRandomNonceSimWordStep msgLen a.1 a.2.1 a.2.2) := by
     unfold cwRandomNonceSimWordStep
     refine IsPPTOn.cond (by fun_prop) ?_ (by apply ComputableInPolyTime.isPPTOn; fun_prop)
     refine hcount.sampleList.bind_with ?_
     simpa only [bind_pure_comp, Function.comp_def] using
       (hcount.comp (.fst encStep encBits)).sampleList.map_with (by fun_prop)
   unfold randomNonceSimulateForger
-  apply hadversary.run_interpret_preprocess (input := encUnary)
+  apply hadversary.isPPTOn_runState (input := encUnary)
     (prepare := fun n => (n, ([] : List Bool)))
     (initial := fun _ => ([] : List (List Bool × List Bool)))
     (resources := fun n msg => 6 * n + 4 * msg.length + 10)
@@ -931,7 +938,7 @@ private theorem eval_randomNonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
   have hword (q : Unit × List Bool)
       (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :
       (step q tr).map (fun (reply, tr') => (reply, rep tr')) =
-        ProbComp.eval (cwRandomNonceSimWordStep msgLen n q.1 q.2 (rep tr)) := by
+        ProbComp.eval (cwRandomNonceSimWordStep msgLen n q (rep tr)) := by
     unfold step adaptRandomNonceStep cwRandomNonceSimWordStep
     by_cases hvalid : (q.2.length == msgLen n) = true
     · have hlen := beq_iff_eq.mp hvalid
@@ -947,10 +954,10 @@ private theorem eval_randomNonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
   constructor
   · rw [PMF.map_comp]
     unfold randomNonceSimulateForger
-    rw [ProbOracleComp.eval_run_interpret_eq_runWith]
+    rw [ProbOracleComp.eval_runState]
     simpa only [Function.comp_def, id_eq, show rep [] = [] from rfl] using
       ProbOracleComp.runWith_map_state step
-        (fun q log => ProbComp.eval (cwRandomNonceSimWordStep msgLen n q.1 q.2 log))
+        (fun q log => ProbComp.eval (cwRandomNonceSimWordStep msgLen n q log))
         rep hword (adversary n []) []
   · intro res hres
     rcases (PMF.mem_support_map_iff _ _ _).mp hres with ⟨⟨out, tr⟩, _, rfl⟩
