@@ -22,41 +22,6 @@ public section
 
 namespace Cslib.Polygonal
 
-/-- Cutting before two real representatives in one turn turns their circular order
-into their strict linear order. Equal representatives give no strict betweenness. -/
-theorem sbtw_angle_cut_iff_lt {cut a b : ℝ}
-    (ha : a ∈ Set.Ioo cut (cut + 2 * Real.pi))
-    (hb : b ∈ Set.Ioo cut (cut + 2 * Real.pi)) :
-    sbtw (cut : Real.Angle) (a : Real.Angle) (b : Real.Angle) ↔ a < b := by
-  refine ⟨fun h => ?_, fun hab => sbtw_angle_of_lt_of_span_lt ha.1 hab (by linarith [hb.2])⟩
-  by_contra hn
-  rcases lt_or_eq_of_le (le_of_not_gt hn) with hba | rfl
-  · exact h.not_sbtw (sbtw_angle_of_lt_of_span_lt hb.1 hba (by linarith [ha.2])).cyclic_left
-  · exact sbtw_irrefl_right h
-
-/-- Negating all three angles reverses their strict circular order. -/
-theorem sbtw_angle_neg_reverse_iff (a b c : Real.Angle) :
-    sbtw (-c) (-b) (-a) ↔ sbtw a b c := by
-  suffices rev : ∀ a b c : Real.Angle, sbtw a b c → sbtw (-c) (-b) (-a) from
-    ⟨fun h => by simpa only [neg_neg] using rev _ _ _ h, rev _ _ _⟩
-  intro a b c h
-  let B := toIcoMod Real.two_pi_pos a.toReal b.toReal
-  let C := toIcoMod Real.two_pi_pos a.toReal c.toReal
-  have hb := toIcoMod_mem_Ico Real.two_pi_pos a.toReal b.toReal
-  have hc := toIcoMod_mem_Ico Real.two_pi_pos a.toReal c.toReal
-  have hb' : (B : Real.Angle) = b := (Real.Angle.coe_toIcoMod _ _).trans (Real.Angle.coe_toReal _)
-  have hc' : (C : Real.Angle) = c := (Real.Angle.coe_toIcoMod _ _).trans (Real.Angle.coe_toReal _)
-  have hab : a.toReal < B := hb.1.lt_of_ne fun he =>
-    sbtw_irrefl_left ((Real.Angle.coe_toReal a).symm.trans
-      ((congrArg (fun t : ℝ => (t : Real.Angle)) he).trans hb') ▸ h)
-  have hac : a.toReal < C := hc.1.lt_of_ne fun he =>
-    sbtw_irrefl_left_right ((Real.Angle.coe_toReal a).symm.trans
-      ((congrArg (fun t : ℝ => (t : Real.Angle)) he).trans hc') ▸ h)
-  have hBC := (sbtw_angle_cut_iff_lt ⟨hab, hb.2⟩ ⟨hac, hc.2⟩).mp
-    (by simpa only [Real.Angle.coe_toReal, hb', hc'] using h)
-  simpa only [Real.Angle.coe_neg, Real.Angle.coe_toReal, hb', hc'] using
-    sbtw_angle_of_lt_of_span_lt (neg_lt_neg hBC) (neg_lt_neg hab) (by linarith [hc.2])
-
 /-- Two finite linearly ordered blocks in one open turn admit an intervening cut,
 even when either block is empty. The original cut is retained. -/
 theorem exists_gap_between_finite_blocks (A B : Finset ℂ) (θ : ℂ → ℝ) (cut : ℝ)

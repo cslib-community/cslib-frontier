@@ -1,14 +1,14 @@
 /-
-Copyright (c) 2026 Erik Demaine, OpenAI. All rights reserved.
+Copyright (c) 2026 Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine, OpenAI
+Authors: Erik Demaine
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
-import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
+import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
 import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 import Mathlib.Topology.Homeomorph.Lemmas
 
@@ -38,17 +38,18 @@ variable {G : Graph} {D : ContinuousDrawing G}
 theorem reflect_vertex (D : ContinuousDrawing G) (v : ℕ) :
     D.reflect.vertex v = conj (D.vertex v) := rfl
 
-/-- A reflected route follows the original edge with the same parameter. -/
+/-- A reflected route follows the original edge with the same clamped parameter. -/
 theorem reflect_route_extend (D : ContinuousDrawing G) (e : Fin G.edges.length)
-    {t : ℝ} (ht : t ∈ Icc 0 1) :
+    (t : ℝ) :
     (D.reflect.route e).extend t = conj ((D.route e).extend t) := by
-  simp only [Path.extend_apply _ ht, reflect, Path.map_coe, Function.comp_apply]
+  simp only [Path.extend, ContinuousMap.coe_mk, IccExtend_apply, reflect]
+  exact congrFun ((D.route e).map_coe Complex.continuous_conj) _
 
 /-- Reflection carries the whole support, including unused declared vertices, to its image. -/
 theorem reflect_support (D : ContinuousDrawing G) : D.reflect.support = conj '' D.support := by
   simp only [support, image_union, image_iUnion, image_image]
   refine congrArg₂ (· ∪ ·) rfl (iUnion_congr fun e => ?_)
-  exact image_congr fun _ ht => D.reflect_route_extend e ht
+  exact image_congr fun t _ => D.reflect_route_extend e t
 
 /-- The component of a reflected point outside the drawing is the reflected original region. -/
 theorem reflect_connectedComponentIn (D : ContinuousDrawing G) {z : ℂ} (hz : z ∉ D.support) :
@@ -65,15 +66,12 @@ theorem IsEmbedding.reflect (h : D.IsEmbedding) : D.reflect.IsEmbedding where
   vertices_injective _ ha _ hb he :=
     h.vertices_injective ha hb (Complex.isometry_conj.injective he)
   simple e _ ht _ hu he := h.simple e ht hu (Complex.isometry_conj.injective
-    (by simpa only [reflect_route_extend _ _ (Ioo_subset_Icc_self ht),
-      reflect_route_extend _ _ (Ioo_subset_Icc_self hu)] using he))
+    (by simpa only [reflect_route_extend] using he))
   vertex_contacts e t ht v hv he := by
-    rw [reflect_route_extend D e (Ioo_subset_Icc_self ht), reflect_vertex] at he
+    rw [reflect_route_extend, reflect_vertex] at he
     exact h.vertex_contacts e t ht v hv (Complex.isometry_conj.injective he)
   edge_contacts e f hef t u ht hu he := h.edge_contacts e f hef t u ht hu
-    (Complex.isometry_conj.injective (by
-      simpa only [reflect_route_extend _ _ (Ioo_subset_Icc_self ht),
-        reflect_route_extend _ _ (Ioo_subset_Icc_self hu)] using he))
+    (Complex.isometry_conj.injective (by simpa only [reflect_route_extend] using he))
 
 namespace DiskCuts
 
@@ -93,32 +91,20 @@ namespace DiskCuts
   start_mem := cuts.start_mem
   finish_mem := cuts.finish_mem
   start_sphere e := by
-    have ht : cuts.start e ∈ Icc 0 1 :=
-      ⟨(cuts.start_mem e).1.le, (cuts.start_mem e).2.le.trans (by norm_num)⟩
-    rw [reflect_route_extend D e ht, mem_sphere]
+    rw [reflect_route_extend, mem_sphere]
     exact (Complex.dist_conj_conj _ _).trans (mem_sphere.mp (cuts.start_sphere e))
   finish_sphere e := by
-    have ht : cuts.finish e ∈ Icc 0 1 :=
-      ⟨(by norm_num : (0 : ℝ) ≤ 2 / 3).trans (cuts.finish_mem e).1.le, (cuts.finish_mem e).2.le⟩
-    rw [reflect_route_extend D e ht, mem_sphere]
+    rw [reflect_route_extend, mem_sphere]
     exact (Complex.dist_conj_conj _ _).trans (mem_sphere.mp (cuts.finish_sphere e))
   outside e t ht v hv := by
-    have hmem : t ∈ Icc 0 1 :=
-      ⟨(cuts.start_mem e).1.le.trans ht.1.le, ht.2.le.trans (cuts.finish_mem e).2.le⟩
-    rw [reflect_route_extend D e hmem]
+    rw [reflect_route_extend]
     simpa only [mem_closedBall, reflect_vertex, Complex.dist_conj_conj] using
       cuts.outside e t ht v hv
 
 /-- The contact of the reflected dart is the conjugate of its original contact. -/
 theorem reflect_contact (cuts : D.DiskCuts) (d : G.Dart) :
     cuts.reflect.contact d = conj (cuts.contact d) := by
-  change (D.reflect.route d.1).extend (if d.2 then cuts.finish d.1 else cuts.start d.1) =
-    conj ((D.route d.1).extend (if d.2 then cuts.finish d.1 else cuts.start d.1))
-  apply reflect_route_extend
-  rcases d with ⟨e, b⟩
-  cases b
-  · exact ⟨(cuts.start_mem e).1.le, (cuts.start_mem e).2.le.trans (by norm_num)⟩
-  · exact ⟨(by norm_num : (0 : ℝ) ≤ 2 / 3).trans (cuts.finish_mem e).1.le, (cuts.finish_mem e).2.le⟩
+  exact D.reflect_route_extend d.1 _
 
 /-- The reflected ray has the negative of its original angle. -/
 theorem reflect_direction (cuts : D.DiskCuts) (d : G.Dart) :
