@@ -1720,6 +1720,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.IntervalScheduling
 public import CslibFrontier.Foundations.Data.List.Primrec
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.MatchingParity
+public import CslibFrontier.Logics.FirstOrder.FiniteVariable.GenPebbleGame
 public import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 public import CslibFrontier.Foundations.Data.Nat.Fields
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT

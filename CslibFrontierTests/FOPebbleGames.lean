@@ -252,7 +252,7 @@ theorem pebbleWinsForever_fin_twoTriangles (a : Fin 2 → Fin 6) (b : Fin 2 → 
     PebbleWinsForever Language.graph ∅ a b := by
   refine IsPebbleBackAndForth.pebbleWinsForever
     (I := fun S a b => PartialIsoOn Language.graph S a b)
-    ⟨id, fun h i c => ?_, fun h i d => ?_⟩ (partialIsoOn_empty a b)
+    ⟨id, fun h i => ⟨fun c => ?_, fun d => ?_⟩⟩ (partialIsoOn_empty a b)
   · exact forth_graph irrefl_fin irrefl_twoTriangles symm_fin symm_twoTriangles
       (fun c x y => extension_fin_twoTriangles c x y) h i c
   · obtain ⟨c, hc⟩ := forth_graph irrefl_twoTriangles irrefl_fin symm_twoTriangles symm_fin

@@ -97,8 +97,8 @@ theorem partialIsoOn_empty_one {V W : Type*} [Language.empty.Structure V]
 theorem pebbleWinsForever_fin_three_two (S : Set (Fin 1)) (a : Fin 1 → Fin 3) (b : Fin 1 → Fin 2) :
     PebbleWinsForever Language.empty S a b :=
   IsPebbleBackAndForth.pebbleWinsForever (I := fun _ _ _ => True)
-    ⟨fun {S a b} _ => partialIsoOn_empty_one S a b, fun _ _ _ => ⟨0, trivial⟩,
-      fun _ _ _ => ⟨0, trivial⟩⟩ trivial
+    ⟨fun {S a b} _ => partialIsoOn_empty_one S a b,
+      fun _ _ => ⟨fun _ => ⟨0, trivial⟩, fun _ => ⟨0, trivial⟩⟩⟩ trivial
 
 /-- Hence `Fin 3` and `Fin 2` satisfy the same one-variable first-order sentences. -/
 theorem realize_iff_fin_three_two {φ : FiniteVariable.Formula Language.empty 1}

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Counting
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.PebbleGame
-import CslibFrontier.Foundations.Data.Set.EqOnUpdate
 import CslibFrontier.Foundations.Order.AntitoneSwap
 
 /-!
@@ -29,17 +28,13 @@ cycle `C₆` and two disjoint triangles, which agree on `C²`, Spoiler would the
 he puts the two pebbles on vertices at distance two in `C₆`, which a bijection fixed in advance
 sends to different triangles, and then moves one of them to their common neighbor.
 
-Positions are as in `CslibFrontier.Logics.FirstOrder.FiniteVariable.PebbleGame`: a set
-`S : Set (Fin k)` of placed pebbles with total assignments `a : Fin k → M`, `b : Fin k → N`, so
-for `k > 0` the statements say nothing about empty structures.
-
-`BijPebbleWins L n S a b` says that Duplicator wins the `n`-round game from the position, and
-`BijPebbleWinsForever L S a b` that she wins the game that continues forever. A won bijective
-game is a won pebble game (`BijPebbleWins.pebbleWins`), and with a round left it forces a
-bijection `M ≃ N` (`BijPebbleWins.nonempty_equiv`). `BijPebbleWins.realize_iff` is the easy
-direction of the game characterization of `C^k`: a winning position satisfies the same counting
-formulas of quantifier rank at most `n` whose free variables are placed. The converse, for finite
-structures, is in `CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka`.
+This file instantiates the generalized-quantifier pebble game of
+`CslibFrontier.Logics.FirstOrder.FiniteVariable.GenPebbleGame` at
+`FiniteVariable.CountingQuant` (whose one-round step is `∃ f : M ≃ N, ∀ c, R c (f c)`), obtaining
+`BijPebbleWins`, `IsBijPebbleBackAndForth`, and `BijPebbleWinsForever` together with their
+structural laws, finite-model saturation, monotonicity to `PebbleWins`, and soundness for `C^k`.
+The converse, for finite structures, is in
+`CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka`.
 
 ## Main definitions
 
@@ -81,7 +76,38 @@ namespace Cslib.Logic.FO
 variable {L : Language.{u, v}} {M : Type w} {N : Type w'} {P : Type w''}
   [L.Structure M] [L.Structure N] [L.Structure P] {k : ℕ}
 
-variable (L) in
+/-! ### Bijective step instance -/
+
+instance : QuantGameStep FiniteVariable.CountingQuant M N where
+  Step R := ∃ f : M ≃ N, ∀ c, R c (f c)
+  step_mono hR := Exists.imp fun f hf c => hR c (f c) (hf c)
+  step_of_equiv f h := ⟨f, h⟩
+  eval_iff_of_step q := fun ⟨f, hf⟩ ih =>
+    FiniteVariable.CountingQuant.eval_iff_of_equiv q f fun c => ih (hf c)
+
+instance : QuantGameSymm FiniteVariable.CountingQuant M N where
+  step_symm := fun ⟨f, hf⟩ =>
+    ⟨f.symm, fun d => by simpa only [Equiv.apply_symm_apply] using hf (f.symm d)⟩
+
+instance : QuantGameTrans FiniteVariable.CountingQuant M N P where
+  step_trans := fun ⟨f, hf⟩ ⟨g, hg⟩ hcomp =>
+    ⟨f.trans g, fun c => hcomp c (f c) (g (f c)) (hf c) (hg (f c))⟩
+
+instance [Finite M] : QuantGameCompact FiniteVariable.CountingQuant M N where
+  step_iInf_of_antitone {R} hanti h := by
+    obtain ⟨f, hf⟩ := (Finite.forall_exists_iff_exists_forall_of_antitone
+      (p := fun (f : M ≃ N) n => ∀ c, R n c (f c))
+      fun f _ _ hmn hf c => hanti c (f c) hmn (hf c)).1 h
+    exact ⟨f, fun c n => hf n c⟩
+
+private theorem step_existential_of_counting {R : M → N → Prop}
+    (h : QuantGameStep.Step (Q := FiniteVariable.CountingQuant) R) :
+    QuantGameStep.Step (Q := FiniteVariable.ExistentialQuant) R :=
+  let ⟨f, hf⟩ := h
+  QuantGameStep.step_of_equiv f hf
+
+/-! ### The bijective `k`-pebble game -/
+
 /-- Duplicator wins the `n`-round bijective `k`-pebble game from the position `(S, a, b)`: the
 placed pebbles define a partial isomorphism and, if a round remains, for every pebble index `i`
 chosen by Spoiler there is a bijection `f : M ≃ N` such that, wherever Spoiler places the
@@ -92,34 +118,31 @@ Spoiler picks the pebble index before Duplicator picks the bijection, which lets
 depend on the index (see the module docstring). As for `PebbleWins`,
 positions are total assignments, so the statement is vacuous for `k > 0` when `M` or `N` is
 empty. -/
-def BijPebbleWins : ℕ → Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop
-  | 0, S, a, b => PartialIsoOn L S a b
-  | n + 1, S, a, b => PartialIsoOn L S a b ∧
-      ∀ i, ∃ f : M ≃ N, ∀ c,
-        BijPebbleWins n (insert i S) (Function.update a i c) (Function.update b i (f c))
+abbrev BijPebbleWins (L : Language.{u, v}) {M : Type w} {N : Type w'}
+    [L.Structure M] [L.Structure N] {k : ℕ}
+    (n : ℕ) (S : Set (Fin k)) (a : Fin k → M) (b : Fin k → N) : Prop :=
+  GenPebbleWins FiniteVariable.CountingQuant L n S a b
 
 theorem bijPebbleWins_zero {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
-    BijPebbleWins L 0 S a b ↔ PartialIsoOn L S a b := by
-  rw [BijPebbleWins]
+    BijPebbleWins L 0 S a b ↔ PartialIsoOn L S a b :=
+  genPebbleWins_zero
 
 theorem bijPebbleWins_succ {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
     BijPebbleWins L (n + 1) S a b ↔ PartialIsoOn L S a b ∧
       ∀ i, ∃ f : M ≃ N, ∀ c,
-        BijPebbleWins L n (insert i S) (Function.update a i c) (Function.update b i (f c)) := by
-  rw [BijPebbleWins]
+        BijPebbleWins L n (insert i S) (Function.update a i c) (Function.update b i (f c)) :=
+  genPebbleWins_succ
 
 theorem BijPebbleWins.partialIsoOn {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : BijPebbleWins L n S a b) : PartialIsoOn L S a b := by
-  cases n with
-  | zero => exact bijPebbleWins_zero.1 h
-  | succ n => exact (bijPebbleWins_succ.1 h).1
+    (h : BijPebbleWins L n S a b) : PartialIsoOn L S a b :=
+  GenPebbleWins.partialIsoOn h
 
 /-- Duplicator's answer to Spoiler's choice of the pebble index `i`. -/
 theorem BijPebbleWins.move {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
     (h : BijPebbleWins L (n + 1) S a b) (i : Fin k) :
     ∃ f : M ≃ N, ∀ c,
       BijPebbleWins L n (insert i S) (Function.update a i c) (Function.update b i (f c)) :=
-  (bijPebbleWins_succ.1 h).2 i
+  GenPebbleWins.step h i
 
 /-- If Duplicator wins a bijective game with at least one round, with at least one pebble, the
 structures are in bijection. -/
@@ -131,114 +154,77 @@ theorem BijPebbleWins.nonempty_equiv {n : ℕ} {S : Set (Fin k)} {a : Fin k → 
 /-! ### Basic properties of the game -/
 
 /-- Winning a game implies winning every shorter game. -/
-theorem BijPebbleWins.mono : ∀ {m n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N},
-    m ≤ n → BijPebbleWins L n S a b → BijPebbleWins L m S a b
-  | 0, _, _, _, _, _, h => bijPebbleWins_zero.2 h.partialIsoOn
-  | _ + 1, _ + 1, _, _, _, hmn, h => bijPebbleWins_succ.2 ⟨h.partialIsoOn,
-      fun i => (h.move i).imp fun _ hf c => (hf c).mono (by omega)⟩
-  | _ + 1, 0, _, _, _, hmn, _ => absurd hmn (by omega)
+theorem BijPebbleWins.mono {m n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (hmn : m ≤ n) (h : BijPebbleWins L n S a b) : BijPebbleWins L m S a b :=
+  GenPebbleWins.mono hmn h
 
 /-- Lifting placed pebbles keeps the position winning. -/
-theorem BijPebbleWins.of_subset :
-    ∀ {n : ℕ} {S T : Set (Fin k)} {a : Fin k → M} {b : Fin k → N},
-      S ⊆ T → BijPebbleWins L n T a b → BijPebbleWins L n S a b
-  | 0, _, _, _, _, hST, h => bijPebbleWins_zero.2 (h.partialIsoOn.mono hST)
-  | _ + 1, _, _, _, _, hST, h => bijPebbleWins_succ.2 ⟨h.partialIsoOn.mono hST,
-      fun i => (h.move i).imp fun _ hf c => (hf c).of_subset (Set.insert_subset_insert hST)⟩
+theorem BijPebbleWins.of_subset {n : ℕ} {S T : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (hST : S ⊆ T) (h : BijPebbleWins L n T a b) : BijPebbleWins L n S a b :=
+  GenPebbleWins.of_subset hST h
 
 /-- Winning depends only on the positions of the placed pebbles. -/
-theorem bijPebbleWins_congr :
-    ∀ {n : ℕ} {S : Set (Fin k)} {a a' : Fin k → M} {b b' : Fin k → N},
-      Set.EqOn a a' S → Set.EqOn b b' S → BijPebbleWins L n S a b → BijPebbleWins L n S a' b'
-  | 0, _, _, _, _, _, ha, hb, h => bijPebbleWins_zero.2 (h.partialIsoOn.congr ha hb)
-  | _ + 1, _, _, _, _, _, ha, hb, h => bijPebbleWins_succ.2 ⟨h.partialIsoOn.congr ha hb,
-      fun i => (h.move i).imp fun f hf c =>
-        bijPebbleWins_congr (ha.update_insert i c) (hb.update_insert i (f c)) (hf c)⟩
-
-private theorem preimage_insert_equiv {k' : ℕ} (σ : Fin k' ≃ Fin k) (i : Fin k')
-    (S : Set (Fin k)) : insert i (σ ⁻¹' S) = σ ⁻¹' insert (σ i) S := by
-  ext j
-  simp only [Set.mem_insert_iff, Set.mem_preimage, σ.injective.eq_iff]
+theorem bijPebbleWins_congr {n : ℕ} {S : Set (Fin k)} {a a' : Fin k → M} {b b' : Fin k → N}
+    (ha : Set.EqOn a a' S) (hb : Set.EqOn b b' S) (h : BijPebbleWins L n S a b) :
+    BijPebbleWins L n S a' b' :=
+  genPebbleWins_congr ha hb h
 
 /-- Reindexing pebble names along a bijection preserves winning positions of the bijective game. -/
-theorem bijPebbleWins_comp_equiv_iff {k' : ℕ} (σ : Fin k' ≃ Fin k) :
-    ∀ {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N},
-      BijPebbleWins L n (σ ⁻¹' S) (a ∘ σ) (b ∘ σ) ↔ BijPebbleWins L n S a b
-  | 0, _, _, _ => by
-    rw [bijPebbleWins_zero, bijPebbleWins_zero, partialIsoOn_comp_equiv_iff]
-  | _ + 1, _, _, _ => by
-    rw [bijPebbleWins_succ, bijPebbleWins_succ, partialIsoOn_comp_equiv_iff]
-    refine and_congr Iff.rfl (σ.forall_congr fun i => exists_congr fun f =>
-      forall_congr' fun c => ?_)
-    simp only [preimage_insert_equiv, ← Function.update_comp_eq_of_injective _ σ.injective,
-      bijPebbleWins_comp_equiv_iff σ]
+theorem bijPebbleWins_comp_equiv_iff {k' : ℕ} (σ : Fin k' ≃ Fin k)
+    {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
+    BijPebbleWins L n (σ ⁻¹' S) (a ∘ σ) (b ∘ σ) ↔ BijPebbleWins L n S a b :=
+  genPebbleWins_comp_equiv_iff σ
 
-theorem BijPebbleWins.refl : ∀ (n : ℕ) (S : Set (Fin k)) (a : Fin k → M), BijPebbleWins L n S a a
-  | 0, S, a => bijPebbleWins_zero.2 (PartialIsoOn.refl S a)
-  | n + 1, S, a => bijPebbleWins_succ.2 ⟨PartialIsoOn.refl S a,
-      fun _ => ⟨Equiv.refl M, fun _ => BijPebbleWins.refl n _ _⟩⟩
+theorem BijPebbleWins.refl (n : ℕ) (S : Set (Fin k)) (a : Fin k → M) : BijPebbleWins L n S a a :=
+  GenPebbleWins.refl n S a
 
-theorem BijPebbleWins.symm : ∀ {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N},
-    BijPebbleWins L n S a b → BijPebbleWins L n S b a
-  | 0, _, _, _, h => bijPebbleWins_zero.2 h.partialIsoOn.symm
-  | _ + 1, _, a, b, h => by
-    refine bijPebbleWins_succ.2 ⟨h.partialIsoOn.symm, fun i => ?_⟩
-    obtain ⟨f, hf⟩ := h.move i
-    exact ⟨f.symm, fun d => by simpa only [Equiv.apply_symm_apply] using (hf (f.symm d)).symm⟩
+theorem BijPebbleWins.symm {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (h : BijPebbleWins L n S a b) : BijPebbleWins L n S b a :=
+  GenPebbleWins.symm h
 
-theorem BijPebbleWins.trans :
-    ∀ {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} {c : Fin k → P},
-      BijPebbleWins L n S a b → BijPebbleWins L n S b c → BijPebbleWins L n S a c
-  | 0, _, _, _, _, h₁, h₂ => bijPebbleWins_zero.2 (h₁.partialIsoOn.trans h₂.partialIsoOn)
-  | _ + 1, _, _, _, _, h₁, h₂ => by
-    refine bijPebbleWins_succ.2 ⟨h₁.partialIsoOn.trans h₂.partialIsoOn, fun i => ?_⟩
-    obtain ⟨f, hf⟩ := h₁.move i
-    obtain ⟨g, hg⟩ := h₂.move i
-    exact ⟨f.trans g, fun x => (hf x).trans (hg (f x))⟩
+theorem BijPebbleWins.trans {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    {c : Fin k → P} (h₁ : BijPebbleWins L n S a b) (h₂ : BijPebbleWins L n S b c) :
+    BijPebbleWins L n S a c :=
+  GenPebbleWins.trans h₁ h₂
 
 /-- **The bijective game is harder for Duplicator.** A winning position of the bijective game
 wins the ordinary pebble game with the same number of rounds: Duplicator answers a move `c` in `M`
 by `f c` and a move `d` in `N` by `f.symm d`. -/
-theorem BijPebbleWins.pebbleWins :
-    ∀ {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N},
-      BijPebbleWins L n S a b → PebbleWins L n S a b
-  | 0, _, _, _, h => pebbleWins_zero.2 h.partialIsoOn
-  | _ + 1, _, _, b, h => by
-    refine pebbleWins_succ.2 ⟨h.partialIsoOn, fun i c => ?_, fun i d => ?_⟩
-    · obtain ⟨f, hf⟩ := h.move i
-      exact ⟨f c, (hf c).pebbleWins⟩
-    · obtain ⟨f, hf⟩ := h.move i
-      exact ⟨f.symm d, by simpa only [Equiv.apply_symm_apply] using (hf (f.symm d)).pebbleWins⟩
+theorem BijPebbleWins.pebbleWins {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (h : BijPebbleWins L n S a b) : PebbleWins L n S a b :=
+  GenPebbleWins.of_step_imp step_existential_of_counting h
 
 /-! ### Back-and-forth invariants and the infinite game -/
 
-variable (L) in
 /-- A back-and-forth invariant for the bijective `k`-pebble game: a set of positions, each a
 partial isomorphism on its placed pebbles, such that for every pebble index some bijection keeps
 every move inside the set. -/
-structure IsBijPebbleBackAndForth (I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop) :
-    Prop where
-  /-- Every position of the invariant is a partial isomorphism on its placed pebbles. -/
-  partialIsoOn : ∀ {S a b}, I S a b → PartialIsoOn L S a b
-  /-- For every pebble index, some bijection keeps every move inside the invariant. -/
-  move : ∀ {S a b}, I S a b → ∀ i, ∃ f : M ≃ N, ∀ c,
-    I (insert i S) (Function.update a i c) (Function.update b i (f c))
+abbrev IsBijPebbleBackAndForth (L : Language.{u, v}) {M : Type w} {N : Type w'}
+    [L.Structure M] [L.Structure N] {k : ℕ}
+    (I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop) : Prop :=
+  IsGenPebbleBackAndForth FiniteVariable.CountingQuant L I
+
+/-- For every pebble index, some bijection keeps every move inside the invariant. -/
+theorem IsBijPebbleBackAndForth.move {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop}
+    (hI : IsBijPebbleBackAndForth L I) {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (h : I S a b) (i : Fin k) :
+    ∃ f : M ≃ N, ∀ c, I (insert i S) (Function.update a i c) (Function.update b i (f c)) :=
+  hI.step h i
 
 /-- Every position of a back-and-forth invariant is won by Duplicator in every finite game. -/
 theorem IsBijPebbleBackAndForth.bijPebbleWins
-    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsBijPebbleBackAndForth L I) :
-    ∀ {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}, I S a b →
-      BijPebbleWins L n S a b
-  | 0, _, _, _, h => bijPebbleWins_zero.2 (hI.partialIsoOn h)
-  | _ + 1, _, _, _, h => bijPebbleWins_succ.2 ⟨hI.partialIsoOn h,
-      fun i => (hI.move h i).imp fun _ hf c => hI.bijPebbleWins (hf c)⟩
+    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsBijPebbleBackAndForth L I)
+    {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (h : I S a b) :
+    BijPebbleWins L n S a b :=
+  IsGenPebbleBackAndForth.genPebbleWins hI h
 
-variable (L) in
 /-- Duplicator wins the bijective `k`-pebble game that continues forever from `(S, a, b)`: the
 position belongs to a back-and-forth invariant. As for `BijPebbleWins`, the statement is vacuous
 for `k > 0` when `M` or `N` is empty. -/
-def BijPebbleWinsForever (S : Set (Fin k)) (a : Fin k → M) (b : Fin k → N) : Prop :=
-  ∃ I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop, IsBijPebbleBackAndForth L I ∧ I S a b
+abbrev BijPebbleWinsForever (L : Language.{u, v}) {M : Type w} {N : Type w'}
+    [L.Structure M] [L.Structure N] {k : ℕ}
+    (S : Set (Fin k)) (a : Fin k → M) (b : Fin k → N) : Prop :=
+  GenPebbleWinsForever FiniteVariable.CountingQuant L S a b
 
 /-- Unfolds `BijPebbleWinsForever` into existence of a bijective `k`-pebble back-and-forth
 invariant. -/
@@ -247,61 +233,44 @@ theorem bijPebbleWinsForever_iff_exists_isBijPebbleBackAndForth {S : Set (Fin k)
     BijPebbleWinsForever L S a b ↔
       ∃ I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop,
         IsBijPebbleBackAndForth L I ∧ I S a b :=
-  Iff.rfl
+  genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth
 
 /-- Every position of a back-and-forth invariant is won by Duplicator in the infinite game. -/
 theorem IsBijPebbleBackAndForth.bijPebbleWinsForever
     {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsBijPebbleBackAndForth L I)
     {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (h : I S a b) :
     BijPebbleWinsForever L S a b :=
-  ⟨I, hI, h⟩
+  IsGenPebbleBackAndForth.genPebbleWinsForever hI h
 
 /-- Winning the infinite game implies winning every finite game. -/
 theorem BijPebbleWinsForever.bijPebbleWins {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
     (h : BijPebbleWinsForever L S a b) (n : ℕ) : BijPebbleWins L n S a b :=
-  let ⟨_, hI, hS⟩ := h
-  hI.bijPebbleWins hS
+  GenPebbleWinsForever.genPebbleWins h n
 
 /-- Winning the infinite bijective game implies winning the infinite pebble game. -/
 theorem BijPebbleWinsForever.pebbleWinsForever {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N} (h : BijPebbleWinsForever L S a b) : PebbleWinsForever L S a b := by
-  obtain ⟨I, hI, hS⟩ := h
-  refine IsPebbleBackAndForth.pebbleWinsForever (I := I)
-    ⟨hI.partialIsoOn, fun h i c => ?_, fun h i d => ?_⟩ hS
-  · obtain ⟨f, hf⟩ := hI.move h i
-    exact ⟨f c, hf c⟩
-  · obtain ⟨f, hf⟩ := hI.move h i
-    exact ⟨f.symm d, by simpa only [Equiv.apply_symm_apply] using hf (f.symm d)⟩
+    {b : Fin k → N} (h : BijPebbleWinsForever L S a b) : PebbleWinsForever L S a b :=
+  GenPebbleWinsForever.of_step_imp h step_existential_of_counting
 
 /-- **The infinite bijective game on finite structures.** When `M` is finite, Duplicator wins the
 bijective `k`-pebble game that continues forever exactly when she wins the `n`-round game for every
 `n`. Finiteness of `N` is not needed: there are only finitely many bijections `M ≃ N` either way. -/
 theorem bijPebbleWinsForever_iff_forall_bijPebbleWins [Finite M] {S : Set (Fin k)}
     {a : Fin k → M} {b : Fin k → N} :
-    BijPebbleWinsForever L S a b ↔ ∀ n, BijPebbleWins L n S a b := by
-  refine ⟨BijPebbleWinsForever.bijPebbleWins, fun h => ⟨fun S a b => ∀ n, BijPebbleWins L n S a b,
-    ⟨fun h => (h 0).partialIsoOn, fun {S a b} h i => ?_⟩, h⟩⟩
-  obtain ⟨f, hf⟩ := (Finite.forall_exists_iff_exists_forall_of_antitone (p := fun (f : M ≃ N) n =>
-      ∀ c, BijPebbleWins L n (insert i S) (Function.update a i c) (Function.update b i (f c)))
-    fun _ _ _ hmn hf c => (hf c).mono hmn).1 fun n => (h (n + 1)).move i
-  exact ⟨f, fun c n => hf n c⟩
+    BijPebbleWinsForever L S a b ↔ ∀ n, BijPebbleWins L n S a b :=
+  genPebbleWinsForever_iff_forall_genPebbleWins
 
 /-- Duplicator wins the infinite bijective game between a structure and an isomorphic copy, from a
 position and its image. -/
 theorem _root_.FirstOrder.Language.Equiv.bijPebbleWinsForever (e : M ≃[L] N) (S : Set (Fin k))
-    (a : Fin k → M) : BijPebbleWinsForever L S a (e ∘ a) := by
-  refine ⟨fun _ a b => b = e ∘ a, ⟨?_, ?_⟩, rfl⟩
-  · rintro S a b rfl
-    refine ⟨fun i _ j _ => e.injective.eq_iff.symm, fun R f _ => ?_⟩
-    rw [Function.comp_assoc, e.map_rel]
-  · rintro S a b rfl i
-    exact ⟨e.toEquiv, fun c => (Function.comp_update e a i c).symm⟩
+    (a : Fin k → M) : BijPebbleWinsForever L S a (e ∘ a) :=
+  e.genPebbleWinsForever FiniteVariable.CountingQuant S a
 
 /-- Duplicator wins every finite bijective game between a structure and an isomorphic copy, from a
 position and its image. -/
 theorem _root_.FirstOrder.Language.Equiv.bijPebbleWins (e : M ≃[L] N) (n : ℕ) (S : Set (Fin k))
     (a : Fin k → M) : BijPebbleWins L n S a (e ∘ a) :=
-  (e.bijPebbleWinsForever S a).bijPebbleWins n
+  e.genPebbleWins FiniteVariable.CountingQuant n S a
 
 /-! ### The easy direction of the game characterization of `C^k` -/
 
@@ -313,11 +282,7 @@ those in `N`. -/
 theorem BijPebbleWins.realize_iff {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
     (h : BijPebbleWins L n S a b) {φ : FiniteVariable.CountingFormula L k}
     (hr : φ.quantifierRank ≤ n) (hS : ↑φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  FiniteVariable.GenFormula.realize_iff_of_step (BijPebbleWins L) BijPebbleWins.partialIsoOn
-    (fun q i _ _ hstep ih =>
-      let ⟨f, hf⟩ := hstep.move i
-      FiniteVariable.CountingQuant.eval_iff_of_equiv q f fun c => ih (hf c))
-    h hr hS
+  GenPebbleWins.realize_iff h hr hS
 
 /-- **Infinite bijective pebble games, easy direction.** If Duplicator wins the infinite bijective
 `k`-pebble game from `(S, a, b)`, then `a` and `b` satisfy the same `k`-variable counting formulas
@@ -325,6 +290,6 @@ whose free variables are placed pebbles. -/
 theorem BijPebbleWinsForever.realize_iff {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
     (h : BijPebbleWinsForever L S a b) {φ : FiniteVariable.CountingFormula L k}
     (hS : ↑φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  (h.bijPebbleWins _).realize_iff le_rfl hS
+  GenPebbleWinsForever.realize_iff h hS
 
 end Cslib.Logic.FO
