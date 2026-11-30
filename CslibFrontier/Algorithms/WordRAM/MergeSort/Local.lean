@@ -32,10 +32,9 @@ reads the numeric permutation from the buffer named by `resultReg` after the las
 
 ## Main results
 
-* `code_exec`, `pointer_exec`, and `pointer_exec_small`: instruction bounds for the
-  structured sorter and its compiled pointer-machine program.
-* `pointer_sorts` and `pointer_sorts_small`: stable permutation output on the packed
-  pointer machine.
+* `code_exec`: the structured sorter's instruction bound.
+* `pointer_sorts` and `pointer_sorts_small`: stable permutation output and instruction
+  counts on the packed pointer machine.
 * `packed_backends_agree`: the two backends return the same numeric permutation.
 * `wordRAM_sorts` and `wordRAM_sorts_small`: stable permutation output and instruction counts
   for the interleaved standard word-RAM program.
@@ -1472,6 +1471,47 @@ private structure LocalPassModel (keys source : List ℕ) (W : ℕ)
     localPos (x.addr out) = localPos (x.addr dst) + emitted.length ∧
     StableMergePrefix keys source (2 * W) emitted.length emitted
 
+private theorem passPair_indices {keys source emitted : List ℕ} {m l r width : ℕ}
+    (h : StableMergePrefix keys source width m emitted) :
+    (emitted ++ (source.drop m).take l ++ (source.drop (m + l)).take r).Subset source := by
+  intro i hi
+  rcases List.mem_append.mp hi with hi | hi
+  · rcases List.mem_append.mp hi with hi | hi
+    · exact List.mem_of_mem_take (h.perm.subset hi)
+    · exact List.mem_of_mem_drop (List.mem_of_mem_take hi)
+  · exact List.mem_of_mem_drop (List.mem_of_mem_take hi)
+
+private theorem passPair_lengths {source : List ℕ} {m r w : ℕ}
+    (h : m + r = source.length) :
+    let l := min r w
+    let b := min (r - l) w
+    ((source.drop m).take l).length = l ∧
+      ((source.drop (m + l)).take b).length = b ∧ l + b = min r (2 * w) := by
+  dsimp only
+  simp only [List.length_take, List.length_drop]
+  omega
+
+private theorem passPrefix_step {keys source emitted : List ℕ} {m r w q : ℕ}
+    (hsource : source.length = keys.length) (hlen : m + r = keys.length)
+    (hstable : StableRuns keys w source) (hprefix : StableMergePrefix keys source (2 * w) m emitted)
+    (hm : m = q * (2 * w)) :
+    let l := min r w
+    let b := min (r - l) w
+    let merged := ((source.drop m).take l).merge ((source.drop (m + l)).take b)
+      (fun a b => decide (keys.getD a 0 ≤ keys.getD b 0))
+    StableMergePrefix keys source (2 * w) (m + l + b) (emitted ++ merged) := by
+  dsimp only
+  apply stableMergePrefix_step hsource hstable hprefix hm (mid := m + min r w)
+  · omega
+  · omega
+  · simp
+
+private theorem passPrefix_next {n m r w q : ℕ}
+    (hlen : m + r = n) (hm : m = q * (2 * w)) :
+    m + min r (2 * w) = min n ((q + 1) * (2 * w)) := by
+  rw [Nat.add_mul, ← hm, Nat.one_mul]
+  omega
+
 private theorem localPassModel_step
     {keys source : List ℕ} {W t : ℕ} {x y : MachineState (3 * keys.length)}
     (h : LocalPassModel keys source W x)
@@ -1488,15 +1528,10 @@ private theorem localPassModel_step
   let L := (source.drop m).take l
   let R := (source.drop (m + l)).take b
   let tail := List.merge L R (fun a b => decide (keys.getD a 0 ≤ keys.getD b 0))
-  have hcl : L.length = l := by
-    simp only [L, List.length_take, List.length_drop, h.source_length]
-    dsimp [l, m, r]
-    omega
-  have hcr : R.length = b := by
-    simp only [R, List.length_take, List.length_drop, h.source_length]
-    dsimp [b, l, m, r]
-    omega
-  have hpair : l + b = min r (2 * W) := by dsimp [l, b]; omega
+  obtain ⟨hcl, hcr, hpair⟩ := passPair_lengths (w := W) (hlen.trans h.source_length.symm)
+  have hcl : L.length = l := hcl
+  have hcr : R.length = b := hcr
+  have hpair : l + b = min r (2 * W) := hpair
   have hb := h.buffers
   have hpairContents : LocalPairContents keys (localPos (x.addr dst)) L R emitted x := by
     refine ⟨h.keys_mem, ?_, ?_, ?_, hem, hout, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -1518,12 +1553,8 @@ private theorem localPassModel_step
       unfold localBuffers at hb
       omega
     · intro i hi
-      apply h.source_indices
-      rcases List.mem_append.mp hi with h₁ | h₂
-      · exact List.mem_of_mem_take (hprefix.perm.subset h₁)
-      · rcases List.mem_append.mp h₂ with h₂ | h₂
-        · exact List.mem_of_mem_drop (List.mem_of_mem_take h₂)
-        · exact List.mem_of_mem_drop (List.mem_of_mem_take h₂)
+      have hm : i ∈ emitted ++ L ++ R := by simpa only [List.append_assoc] using hi
+      exact h.source_indices i (passPair_indices (l := l) (r := b) hprefix hm)
   have hp := localPair_correct hpairContents hz ho hstep
   obtain ⟨z, hzrun, hf, hremain⟩ := mergePair_exec x hz ho
   obtain ⟨_, _, he⟩ := hzrun
@@ -1540,17 +1571,10 @@ private theorem localPassModel_step
     rw [List.length_append, hslen]
     omega
   have hnewq : (emitted ++ tail).length = min n ((q + 1) * (2 * W)) := by
-    rw [hnewlen, Nat.add_assoc m l b, hpair, Nat.add_mul]
-    dsimp [n, m, r] at *
-    rw [← hm]
-    omega
-  have hpre : StableMergePrefix keys source (2 * W) (m + l + b) (emitted ++ tail) := by
-    apply stableMergePrefix_step h.source_length hstable hprefix hm (mid := m + l)
-    · dsimp [l, m, r]; omega
-    · dsimp [b, l, m, r]; omega
-    · have h₁ : m + l - m = l := by omega
-      have h₂ : m + l + b - (m + l) = b := by omega
-      rw [h₁, h₂]
+    rw [hnewlen, Nat.add_assoc m l b, hpair]
+    exact passPrefix_next hlen hm
+  have hpre : StableMergePrefix keys source (2 * W) (m + l + b) (emitted ++ tail) :=
+    passPrefix_step h.source_length hlen hstable hprefix hm
   have hlOut := hp.out_cursor
   rw [hcl, hcr, hout] at hlOut
   have hlLeft := hp.left_cursor
@@ -1615,6 +1639,29 @@ private theorem passLoop_exec {cells : ℕ} (x : MachineState cells)
       (passFrame x) pot hs ⟨rfl, rfl, rfl, rfl⟩
   exact ⟨y, hy, hframe⟩
 
+private def finishPassState {cells : ℕ} (x : MachineState cells) : MachineState cells :=
+  let a := (Op.copyAddr left src).eval x
+  let b := (Op.copyAddr src dst).eval a
+  let c := (Op.copyAddr dst left).eval b
+  (Op.scalar (M := model) .add width width width).eval c
+
+private theorem finishPass_exec {cells : ℕ} (x : MachineState cells) :
+    let y := finishPassState x
+    within (swapBuffers ▷ doubleWidth) x y 4 ∧
+      (∀ i, i ≠ width → y.scalars i = x.scalars i) ∧
+      y.scalars width = x.scalars width + x.scalars width ∧
+      y.addr src = x.addr dst ∧ y.addr dst = x.addr src := by
+  let a := (Op.copyAddr left src).eval x
+  let b := (Op.copyAddr src dst).eval a
+  let c := (Op.copyAddr dst left).eval b
+  have hswap : within swapBuffers x c 3 :=
+    (primitive _ x).seq ((primitive _ a).seq (primitive _ b))
+  refine ⟨hswap.seq (primitive _ c), ?_, ?_, ?_⟩
+  · intro i hi
+    simp [finishPassState, Op.eval, hi]
+  · simp [finishPassState, Op.eval]
+  · simp (config := { decide := true }) [finishPassState, Op.eval]
+
 private theorem pass_exec {cells : ℕ} (x : MachineState cells)
     (hzero : x.scalars zero = 0) (hone : x.scalars one = 1)
     (hw : 0 < x.scalars width) :
@@ -1632,26 +1679,17 @@ private theorem pass_exec {cells : ℕ} (x : MachineState cells)
   have hcrem : c.scalars remain = x.scalars len := by simp [c, b, a, Op.eval]
   obtain ⟨d, hd, hdf⟩ := passLoop_exec c (hcframe.1.trans hzero) (hcframe.2.1.trans hone)
     (by rw [hcframe.2.2.2]; exact hw)
-  let e := (Op.copyAddr left src).eval d
-  let f := (Op.copyAddr src dst).eval e
-  let g := (Op.copyAddr dst left).eval f
-  let y := (Op.scalar (M := model) .add width width width).eval g
-  have hswap : within swapBuffers d g 3 :=
-    (primitive _ d).seq ((primitive _ e).seq (primitive _ f))
-  have hwidth : within doubleWidth g y 1 := primitive _ _
-  have hr : within mergePass x y
+  obtain ⟨hfinish, hf, hwidth, _, _⟩ := finishPass_exec d
+  have hr : within mergePass x (finishPassState d)
       (3 + (19 * c.scalars remain + 16 * pairs (c.scalars remain) (c.scalars width) +
-        1 + (3 + 1))) :=
-    (primitive _ x).seq ((primitive _ a).seq ((primitive _ b).seq (hd.seq (hswap.seq hwidth))))
+        1 + 4)) :=
+    (primitive _ x).seq ((primitive _ a).seq ((primitive _ b).seq (hd.seq hfinish)))
       |>.mono (by omega)
-  have hf (i : Fin 11) (hi : i ≠ width) : y.scalars i = d.scalars i := by
-    simp [y, g, f, e, Op.eval, hi]
   obtain ⟨hz, ho, hn, hw'⟩ := passFrame_trans hcframe hdf
-  refine ⟨y, ?_, (hf zero (by decide)).trans hz, (hf one (by decide)).trans ho,
-    (hf len (by decide)).trans hn, ?_⟩
-  · rw [hcrem, hcframe.2.2.2] at hr
-    exact hr.mono (by omega)
-  · simp [y, g, f, e, Op.eval, hw']
+  refine ⟨finishPassState d, ?_, (hf zero (by decide)).trans hz, (hf one (by decide)).trans ho,
+    (hf len (by decide)).trans hn, by simpa only [hw'] using hwidth⟩
+  rw [hcrem, hcframe.2.2.2] at hr
+  exact hr.mono (by omega)
 
 /-- The initialized prefix occupies the beginning of the primary buffer. -/
 private structure LocalInitInv (keys : List ℕ) (hn : 0 < keys.length)
@@ -1909,45 +1947,35 @@ private theorem localPass_correct
     have h := hp.perm
     rw [hLen, ← hsource_length, List.take_length] at h
     exact h
-  let e := (Op.copyAddr left src).eval d
-  let f := (Op.copyAddr src dst).eval e
-  let g := (Op.copyAddr dst left).eval f
-  let z := (Op.scalar (M := model) .add width width width).eval g
-  have hswap : within swapBuffers d g 3 :=
-    (primitive _ d).seq ((primitive _ e).seq (primitive _ f))
-  have hwidth : within doubleWidth g z 1 := primitive _ _
+  let z := finishPassState d
+  obtain ⟨hfinish, hscalars, hwidth, hsrc, hdst⟩ := finishPass_exec d
   have ha : within (copyScalar remain len) x a 1 := primitive _ _
   have hb : within (copyRef left src) a b 1 := primitive _ _
   have hcExec : within (copyRef out dst) b c 1 := primitive _ _
-  have he := ha.seq (hb.seq (hcExec.seq (hd.seq (hswap.seq hwidth))))
+  have he := ha.seq (hb.seq (hcExec.seq (hd.seq hfinish)))
   obtain ⟨_, _, hex⟩ := he
   have heq : z = y := (Program.Exec.unique hex h).1
   rw [← heq]
-  have hzbuf : z.addr src = d.addr dst ∧ z.addr dst = d.addr src := by
-    simp (config := { decide := true }) [z, e, f, g, Op.eval]
   have hyw : z.scalars width = 2 * (x.scalars width : ℕ) := by
-    have hwidth := hdframe.2.2.2.trans hwc
-    simp [z, e, f, g, Op.eval, hwidth, two_mul]
+    simpa only [hdframe.2.2.2, hwc, two_mul] using hwidth
   refine ⟨⟨?_, ?_, ⟨output, ?_, hper.trans hperm, ?_⟩⟩, ?_⟩
   · exact hoModel.keys_mem
   · unfold localBuffers
-    rw [hzbuf.1, hzbuf.2]
+    rw [show z.addr src = d.addr dst from hsrc, show z.addr dst = d.addr src from hdst]
     rcases hoModel.buffers with h | h
     · exact Or.inr ⟨h.2, h.1⟩
     · exact Or.inl ⟨h.2, h.1⟩
   · have hmem₁ : z.values = d.values := rfl
     have hmem₂ : z.refs = d.refs := rfl
-    rw [hzbuf.1]
+    rw [show z.addr src = d.addr dst from hsrc]
     intro j hj
     obtain ⟨u, v, hu, hv, hva, hr⟩ := hout j hj
     exact ⟨u, v, hu, hv, by rw [hmem₁]; exact hva, by rw [hmem₂]; exact hr⟩
   · rw [hyw]
     exact hp.runs
-  · have hh (i : Fin 11) (hi : i ≠ width) : z.scalars i = d.scalars i := by
-      simp [z, e, f, g, Op.eval, Function.update_of_ne hi]
-    exact ⟨(hh zero (by decide)).trans (hdframe.1.trans (hc zero (by decide))),
-      (hh one (by decide)).trans (hdframe.2.1.trans (hc one (by decide))),
-      (hh len (by decide)).trans (hdframe.2.2.1.trans (hc len (by decide))),
+  · exact ⟨(hscalars zero (by decide)).trans (hdframe.1.trans (hc zero (by decide))),
+      (hscalars one (by decide)).trans (hdframe.2.1.trans (hc one (by decide))),
+      (hscalars len (by decide)).trans (hdframe.2.2.1.trans (hc len (by decide))),
       hyw⟩
 
 private theorem localOuter_correct
@@ -1990,42 +2018,6 @@ private theorem outer_exec {cells n k : ℕ} (x : MachineState cells)
       have hbound := outerBudget_step (p := 19) (Nat.zero_lt_of_lt hlt) hk
       exact ⟨y, he'.mono (by omega)⟩
     · exact ⟨x, (Program.ExecWithin.loop_exit ht).mono (by unfold outerBudget; omega)⟩
-
-/-- From a prepared input of length at least three, the buffered sorter runs within
-`19 * N * L + 24 * N + 26 * L - 9` structured instructions, where `L = Nat.clog 2 N`. -/
-theorem code_exec (keys : List ℕ) (hn : 3 ≤ keys.length) :
-    ∃ y, Program.ExecWithin (instructionSet model (3 * keys.length) 8 11) code (inputState keys) y
-      (19 * keys.length * Nat.clog 2 keys.length + 24 * keys.length +
-        26 * Nat.clog 2 keys.length - 9) := by
-  let n := keys.length
-  let x := inputState keys
-  have ht : (instructionSet model (3 * n) 8 11).Holds (less two len) x :=
-    (less_holds x two len).2 (show 2 < n from hn)
-  obtain ⟨a, ha, _, hinit⟩ := initEntries_correct keys (by omega)
-  have hf := hinit.scalars
-  let b := (Op.copyData width one).eval a
-  have hb : within (copyScalar width one) a b 1 := primitive _ _
-  have hbframe (i : Fin 11) (hi : i ≠ width) (hr : i ≠ remain) (hv : i ≠ lvalue) :
-      b.scalars i = x.scalars i := by
-    exact (Function.update_of_ne hi _ _).trans (hf i hr hv)
-  have hz : b.scalars zero = 0 := hbframe zero (by decide) (by decide) (by decide)
-  have ho : b.scalars one = 1 := hbframe one (by decide) (by decide) (by decide)
-  have hlen : b.scalars len = n := hbframe len (by decide) (by decide) (by decide)
-  have hw : b.scalars width = 2 ^ (0 : ℕ) := by
-    change Function.update a.scalars width (a.scalars one) width = 1
-    rw [Function.update_self]
-    exact hf one (by decide) (by decide)
-  obtain ⟨y, hy⟩ := outer_exec b hz ho hlen hw
-  refine ⟨y, ?_⟩
-  unfold code
-  apply (Program.ExecWithin.branch_pos ht (ha.seq (hb.seq hy))).mono
-  change 8 * n + 3 + (1 + outerBudget 19 n 0) + 1 ≤
-    19 * n * Nat.clog 2 n + 24 * n + 26 * Nat.clog 2 n - 9
-  unfold outerBudget
-  simp only [Nat.sub_zero, pow_zero, Nat.div_one, Nat.mul_add]
-  rw [Nat.mul_comm (Nat.clog 2 n) (19 * n), Nat.mul_comm (Nat.clog 2 n) 26]
-  change 3 ≤ n at hn
-  omega
 
 private theorem localEntries_permutation {n : ℕ} (hn : 0 < n)
     {x : MachineState (3 * n)} {indices : List ℕ}
@@ -2118,17 +2110,23 @@ private theorem localCode_correct (keys : List ℕ)
       (8 * keys.length + 3 + (1 + outerBudget 19 keys.length 0) + 1) := by
     unfold code
     exact Program.ExecWithin.branch_pos ht (ha.seq (hb.seq hy))
-  obtain ⟨z, hzrun⟩ := code_exec keys hn
-  have hzView := hzrun
-  obtain ⟨_, _, ez⟩ := hzView
-  obtain ⟨_, _, ey⟩ := hex
-  have heq : z = y := (Program.Exec.unique ez ey).1
-  subst z
-  refine ⟨y, hzrun, ?_, ?_⟩
-  · rw [hfinal]
-    exact hperm
+  refine ⟨y, hex.mono ?_, hfinal ▸ hperm, ?_⟩
+  · unfold outerBudget
+    simp only [Nat.sub_zero, pow_zero, Nat.div_one, Nat.mul_add]
+    rw [Nat.mul_comm (Nat.clog 2 keys.length) (19 * keys.length),
+      Nat.mul_comm (Nat.clog 2 keys.length) 26]
+    omega
   · rw [hfinal]
     exact hord.finish (hlen.le.trans hlarge)
+
+/-- From a prepared input of length at least three, the buffered sorter runs within
+`19 * N * L + 24 * N + 26 * L - 9` structured instructions, where `L = Nat.clog 2 N`. -/
+theorem code_exec (keys : List ℕ) (hn : 3 ≤ keys.length) :
+    ∃ y, Program.ExecWithin (instructionSet model (3 * keys.length) 8 11) code (inputState keys) y
+      (19 * keys.length * Nat.clog 2 keys.length + 24 * keys.length +
+        26 * Nat.clog 2 keys.length - 9) := by
+  obtain ⟨y, h, _, _⟩ := localCode_correct keys hn
+  exact ⟨y, h⟩
 
 /-- The packed pointer-machine program returns the stable numeric permutation of the
 original keys within the stated instruction bound, including its final halt. -/
@@ -2142,15 +2140,6 @@ theorem pointer_sorts (keys : List ℕ) (hn : 3 ≤ keys.length) :
   refine ⟨_, t + 1, executes_compile he, by omega, ?_, ?_⟩
   · rwa [pointerPermutation_encode]
   · rwa [pointerPermutation_encode]
-
-/-- The compiled pointer machine meets the buffered sorter's bound with one additional
-instruction for the final halt. -/
-theorem pointer_exec (keys : List ℕ) (hn : 3 ≤ keys.length) :
-    ∃ y t, PointerMachine.Executes (compile code).program (encode (inputState keys)) y t ∧
-      t ≤ 19 * keys.length * Nat.clog 2 keys.length + 24 * keys.length +
-        26 * Nat.clog 2 keys.length - 8 := by
-  obtain ⟨_, t, ht, he⟩ := code_exec keys hn
-  exact ⟨_, t + 1, executes_compile he, by omega⟩
 
 private theorem shortCode_correct (keys : List ℕ) (hn : keys.length ≤ 1) :
     ∃ y, within code (inputState keys) y 6 ∧ permutation y = List.range keys.length := by
@@ -3750,15 +3739,10 @@ private theorem wordPassModel_step {keys source : List ℕ} {W : ℕ} {x y : Wor
   let L := (source.drop m).take l
   let R := (source.drop (m + l)).take b
   let tail := List.merge L R (keyLE keys)
-  have hcl : L.length = l := by
-    simp only [L, List.length_take, List.length_drop, h.source_length]
-    dsimp [l, m, r]
-    omega
-  have hcr : R.length = b := by
-    simp only [R, List.length_take, List.length_drop, h.source_length]
-    dsimp [b, l, m, r]
-    omega
-  have hpair : l + b = min r (2 * W) := by dsimp [l, b]; omega
+  obtain ⟨hcl, hcr, hpair⟩ := passPair_lengths (w := W) (hlen.trans h.source_length.symm)
+  have hcl : L.length = l := hcl
+  have hcr : R.length = b := hcr
+  have hpair : l + b = min r (2 * W) := hpair
   have hsrc : y.regs (ptrReg src) = x.regs (ptrReg src) := hs _ (by decide)
   have hdst : y.regs (ptrReg dst) = x.regs (ptrReg dst) := hs _ (by decide)
   have hb := h.buffers
@@ -3783,12 +3767,8 @@ private theorem wordPassModel_step {keys source : List ℕ} {W : ℕ} {x y : Wor
       unfold wordBuffers at hb
       omega
     · intro i hi
-      apply h.source_indices
-      rcases List.mem_append.mp hi with h₁ | h₂
-      · exact List.mem_of_mem_take (hprefix.perm.subset h₁)
-      · rcases List.mem_append.mp h₂ with h₂ | h₂
-        · exact List.mem_of_mem_drop (List.mem_of_mem_take h₂)
-        · exact List.mem_of_mem_drop (List.mem_of_mem_take h₂)
+      have hm : i ∈ emitted ++ L ++ R := by simpa only [List.append_assoc] using hi
+      exact h.source_indices i (passPair_indices (l := l) (r := b) hprefix hm)
   obtain ⟨hkeys, hentries⟩ := hp.contents keys _ L R emitted hpairContents
   have hslen : tail.length = l + b := by
     rw [show tail.length = (L ++ R).length from (List.merge_perm_append _).length_eq,
@@ -3798,19 +3778,10 @@ private theorem wordPassModel_step {keys source : List ℕ} {W : ℕ} {x y : Wor
     rw [List.length_append, hslen]
     omega
   have hnewq : (emitted ++ tail).length = min n ((q + 1) * (2 * W)) := by
-    rw [hnewlen, Nat.add_assoc m l b, hpair, Nat.add_mul]
-    dsimp [n, m, r] at *
-    rw [← hm]
-    omega
-  have hpre : StableMergePrefix keys source (2 * W) (m + l + b) (emitted ++ tail) := by
-    apply stableMergePrefix_step h.source_length hstable hprefix hm
-      (mid := m + l)
-    · dsimp [l, m, r]; omega
-    · dsimp [b, l, m, r]; omega
-    · have h₁ : m + l - m = l := by omega
-      have h₂ : m + l + b - (m + l) = b := by omega
-      rw [h₁, h₂]
-      rfl
+    rw [hnewlen, Nat.add_assoc m l b, hpair]
+    exact passPrefix_next hlen hm
+  have hpre : StableMergePrefix keys source (2 * W) (m + l + b) (emitted ++ tail) :=
+    passPrefix_step h.source_length hlen hstable hprefix hm
   refine ⟨hkeys, ?_, ?_, h.source_length, h.source_indices, (hs _ (by decide)).trans h.width_eq,
     ⟨emitted ++ tail, q + 1, ?_, ?_, hnewq, ?_, ?_, ?_⟩⟩
   · simpa only [wordBuffers, hsrc, hdst] using hb

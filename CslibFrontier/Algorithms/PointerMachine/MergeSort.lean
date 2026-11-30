@@ -282,11 +282,14 @@ private def afterScanAdvance (x : SortState M) (runTail : Fin layout.ptrRegs) (b
     SortState M :=
   ((x.setPtr runTail (some b)).setPtr pending (next x b)).setPtr probe (next x b)
 
-private theorem exec_scanAdvance (x : SortState M) (runTail : Fin layout.ptrRegs) (b : ℕ)
-    (hpb : x.ptr probe = some b) (hb : b < x.heap.length) :
-    Exec (move runTail probe ▷ readNext pending runTail ▷ move probe pending)
-      x (afterScanAdvance x runTail b) 3 := by
-  have hm := exec_move x runTail probe
+private theorem scanAdvance_steps (x : SortState M) (runTail source : Fin layout.ptrRegs)
+    (b : ℕ) (hpb : x.ptr source = some b) (hb : b < x.heap.length) :
+    let z := x.setPtr runTail (some b)
+    let y := z.setPtr pending (next x b)
+    Exec (move runTail source) x z 1 ∧
+      Exec (readNext pending runTail) z y 1 ∧
+      Exec (move probe pending) y (afterScanAdvance x runTail b) 1 := by
+  have hm := exec_move x runTail source
   rw [hpb] at hm
   let z := x.setPtr runTail (some b)
   let y := z.setPtr pending (next x b)
@@ -294,6 +297,13 @@ private theorem exec_scanAdvance (x : SortState M) (runTail : Fin layout.ptrRegs
   have hp := exec_move y probe pending
   have he : y.ptr pending = next x b := by simp [y, State.setPtr]
   rw [he] at hp
+  exact ⟨hm, hn, hp⟩
+
+private theorem exec_scanAdvance (x : SortState M) (runTail : Fin layout.ptrRegs) (b : ℕ)
+    (hpb : x.ptr probe = some b) (hb : b < x.heap.length) :
+    Exec (move runTail probe ▷ readNext pending runTail ▷ move probe pending)
+      x (afterScanAdvance x runTail b) 3 := by
+  obtain ⟨hm, hn, hp⟩ := scanAdvance_steps x runTail probe b hpb hb
   exact Program.Exec.seq hm (Program.Exec.seq hn hp)
 
 private structure ScanResult [LinearOrder M.Value] (x y : SortState M)
@@ -445,12 +455,7 @@ private theorem exec_cutRun [LinearOrder M.Value] (lt : M.Test)
   let v := x.setPtr runTail (some a)
   let w := v.setPtr pending (next x a)
   let z := w.setPtr probe (next x a)
-  have hm := exec_move x runTail pending
-  rw [hp] at hm
-  have hr := exec_readNext v pending runTail a (by simp [v, State.setPtr]) hseg.1
-  have hmove := exec_move w probe pending
-  have hwnext : w.ptr pending = next x a := by simp [w, State.setPtr]
-  rw [hwnext] at hmove
+  obtain ⟨hm, hr, hmove⟩ := scanAdvance_steps x runTail pending a hp hseg.1
   have hab : next x a = xs.head? := hseg.2.1.trans (front_null xs)
   have hframe (r : Fin layout.ptrRegs) (hr : r ≠ runTail) (hrp : r ≠ pending)
       (hrq : r ≠ probe) : z.ptr r = x.ptr r := by
