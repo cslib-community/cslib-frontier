@@ -829,11 +829,11 @@ class AgentsSizeTests(unittest.TestCase):
             path.write_bytes(crlf_at_limit + b"x")
             self.assertIn("exceeds", check_hygiene.check_agents_size(path)[0])
 
-            # A CRLF checkout of the repository's own AGENTS.md also passes.
+            # A CRLF checkout of the repository's own AGENTS.md also passes; the synthetic
+            # fixture above pins the `len(crlf) > AGENTS_MAX_BYTES >= len(lf)` boundary so
+            # future shortening of AGENTS.md never breaks this test.
             repo_lf = (check_hygiene.ROOT / "AGENTS.md").read_bytes().replace(b"\r\n", b"\n")
-            repo_crlf = repo_lf.replace(b"\n", b"\r\n")
-            self.assertGreater(len(repo_crlf), check_hygiene.AGENTS_MAX_BYTES)
-            path.write_bytes(repo_crlf)
+            path.write_bytes(repo_lf.replace(b"\n", b"\r\n"))
             self.assertEqual(check_hygiene.check_agents_size(path), [])
 
 
