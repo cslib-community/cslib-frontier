@@ -213,6 +213,25 @@ for the whole PR and in a few lines each, with declaration names:
    for the others to be deleted, and do not request examples that a statement cannot observe, such
    as evaluations beside an existence certificate. A rewritten test keeps its guarantees.
 
+The verdict gives its scope and each answer on labelled lines, which may continue below the label:
+
+```text
+**APPROVE** at <sha> by <reviewer-id>
+Scope: whole
+Callers: ...
+Nearest results: ...
+Strength: ...
+Proofs: ...
+Tests: ...
+```
+
+A whole review that requests changes carries the same lines. A later verdict at a new head says
+`Scope: delta from <sha>` or, after a check that [a restack](#restacks) preserves the change,
+`Scope: restack of <sha>`, naming a head with such a verdict. A rollup's verdict is `Scope: whole`, and its answers may link
+the records of the layers. For PRs that change library modules,
+`scripts/queue_pr.py` refuses a head whose approval does not lead back to a whole verdict with every
+answer; approvals posted before 2026-12-07 are exempt. The script reads labels, not their quality.
+
 Say what was not read. While a new statement or proof is unread, the verdict is not an approval.
 Read one PR per review context, and post the claim before reading, not with the verdict.
 
@@ -220,10 +239,15 @@ Read one PR per review context, and post the claim before reading, not with the 
 
 A change made after a review began is *substantial* when it adds or strengthens, weakens or
 otherwise changes a public statement or definition, replaces a construction, adds or replaces a
-proof of more than 30 lines, or changes what the tests check. The next review then covers the whole
-PR against `main`, by a reviewer who took no part in earlier rounds or in the change, in a context
-that has not seen them. That reviewer writes the record before reading the thread, then reads it and
-checks that earlier findings are resolved or no longer apply.
+proof of more than 30 lines, or changes what the tests check. The next review then covers the PR's
+whole contribution against its actual base: `main`, or for a stacked layer the verified lower head,
+so lower layers keep their own reviews. It is done by a reviewer who took no part in earlier rounds
+or in the change, in a context that has not seen them. Before starting, that reviewer checks the
+live head, ownership, claims and holds, for example with
+`gh api --paginate repos/OWNER/NAME/issues/N/comments --jq '.[].body | split("\n")[] |
+select(test("CLAIM|HOLD|RELEASED|TAKEOVER"))'` and the same for `pulls/N/reviews`, without reading
+earlier findings. The record is drafted first; then the reviewer reads those findings and checks
+that each is resolved or no longer applies.
 
 Deletions, privatizations, renames, moves, documentation, and shorter proofs of unchanged statements
 get a delta review, which may be by the same reviewer. A delta review asks the questions of the
