@@ -46,18 +46,24 @@ the relaxation variables of those soft clauses
 `Cslib.Logic.PL.MaxSAT.optimum`: an accepted `conclusion BOUNDS lb : q ub` bounds every feasible
 cost below by `lb` and gives a feasible assignment of cost at most `ub`
 (`Cslib.Logic.PL.MaxSAT.le_cost_of_checkRed`, `Cslib.Logic.PL.MaxSAT.exists_cost_le_of_checkRed`),
-so `lb ≤ φ.optimum ≤ ub` (`Cslib.Logic.PL.MaxSAT.le_optimum_of_checkRed`,
-`Cslib.Logic.PL.MaxSAT.optimum_le_of_checkRed`, `Cslib.Logic.PL.MaxSAT.optimum_eq_of_checkRed`),
-and an accepted `BOUNDS INF` shows the hard clauses unsatisfiable, that is `φ.optimum = ⊤`
+so `lb.toNat ≤ φ.optimum ≤ ub.toNat` in `WithTop ℕ`
+(`Cslib.Logic.PL.MaxSAT.le_optimum_of_checkRed`, `Cslib.Logic.PL.MaxSAT.optimum_le_of_checkRed`),
+and an accepted `BOUNDS v : q v` gives `φ.optimum = v.toNat`
+(`Cslib.Logic.PL.MaxSAT.optimum_eq_of_checkRed`). The checker's bounds are signed integers and the
+optimum is a natural number, so the bounds pass through `Int.toNat`. A finite upper bound `ub` of
+an accepted certificate is nonnegative, since it bounds the cost of a feasible assignment, so
+`ub.toNat = ub`. A lower bound `lb` can be negative; then `lb.toNat = 0` and the bound says
+nothing. An accepted `BOUNDS INF` shows the hard clauses unsatisfiable, that is `φ.optimum = ⊤`
 (`Cslib.Logic.PL.MaxSAT.not_satisfiable_of_checkRed_bounds`,
 `Cslib.Logic.PL.MaxSAT.optimum_eq_top_of_checkRed`). Conversely, by the completeness of the
 checker, `φ.optimum = k` iff some proof of `BOUNDS k : q k` is accepted
 (`Cslib.Logic.PL.MaxSAT.optimum_eq_coe_iff_exists_checkRed_bounds`), every instance with
 satisfiable hard clauses has such a proof (`Cslib.Logic.PL.MaxSAT.exists_checkRed_bounds`), and
 `φ.optimum = ⊤` iff some proof of `BOUNDS INF` is accepted
-(`Cslib.Logic.PL.MaxSAT.optimum_eq_top_iff_exists_checkRed_boundsInf`). The checker's results
-are stated with `IsLeast` over `ℤ`; `Cslib.Logic.PL.MaxSAT.isLeast_cost_iff_optimum_eq` translates
-them to `φ.optimum`.
+(`Cslib.Logic.PL.MaxSAT.optimum_eq_top_iff_exists_checkRed_boundsInf`). The checker's
+completeness is stated with `IsLeast` over `ℤ`. The cast `ℕ → ℤ` is strictly monotone, so `k` is
+the least feasible cost over `ℤ` iff it is the least over `ℕ` (`StrictMono.map_isLeast`), which is
+`φ.optimum = k` (`Cslib.Logic.PL.MaxSAT.optimum_eq_coe_iff`).
 
 The instances are over the variables `ℕ`, as the checker's are.
 
@@ -374,15 +380,17 @@ theorem not_satisfiable_of_checkRed_bounds {ub : Option ℤ}
   VeriPB.not_satisfiable_of_checkRed_bounds h hc _ (holds_toPBConstrs_extend hσ)
 
 /-- **Soundness for the lower bound, as an optimum bound**: if the checker accepts
-`conclusion BOUNDS lb : q ub` for the encoding, then `lb` bounds `φ.optimum` below. -/
+`conclusion BOUNDS lb : q ub` for the encoding, then `lb.toNat ≤ φ.optimum`. The signed bound `lb`
+can be negative, and then `lb.toNat = 0` and the bound is trivial. -/
 theorem le_optimum_of_checkRed {lb : ℤ} {ub : Option ℤ}
     (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
     (hc : P.conclusion = .bounds (some lb) q ub asg) : (lb.toNat : WithTop ℕ) ≤ φ.optimum :=
   le_optimum_iff.2 fun _ hσ => by have := le_cost_of_checkRed h hc hσ; omega
 
 /-- **Soundness for the upper bound, as an optimum bound**: if the checker accepts
-`conclusion BOUNDS lb : q ub` with a finite `ub` for the encoding, then `ub` bounds `φ.optimum`
-above. -/
+`conclusion BOUNDS lb : q ub` with a finite `ub` for the encoding, then
+`φ.optimum ≤ ub.toNat`. No information is lost in `ub.toNat`: `ub` bounds the cost of a feasible
+assignment (`Cslib.Logic.PL.MaxSAT.exists_cost_le_of_checkRed`), so it is nonnegative. -/
 theorem optimum_le_of_checkRed {lb : Option ℤ} {ub : ℤ}
     (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
     (hc : P.conclusion = .bounds lb q (some ub) asg) : φ.optimum ≤ (ub.toNat : WithTop ℕ) := by
@@ -397,24 +405,20 @@ theorem optimum_eq_top_of_checkRed {ub : Option ℤ}
   φ.optimum_eq_top_iff.2 (not_satisfiable_of_checkRed_bounds h hc)
 
 /-- **Soundness for the optimum**: if the checker accepts `conclusion BOUNDS v : q v` for the
-encoding, then `φ.optimum = v`. -/
+encoding, then `φ.optimum = v.toNat`. As a finite upper bound, `v` bounds the cost of a feasible
+assignment, so it is nonnegative and `v.toNat = v`. -/
 theorem optimum_eq_of_checkRed {v : ℤ}
     (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
     (hc : P.conclusion = .bounds (some v) q (some v) asg) : φ.optimum = (v.toNat : WithTop ℕ) :=
   le_antisymm (optimum_le_of_checkRed h hc) (le_optimum_of_checkRed h hc)
 
 /-- The least cost of a feasible assignment, over `ℤ` as in the checker's results, is
-`φ.optimum`. -/
-theorem isLeast_cost_iff_optimum_eq {k : ℕ} :
+`φ.optimum`: transport along the strictly monotone cast `ℕ → ℤ`. -/
+private theorem isLeast_cost_iff_optimum_eq {k : ℕ} :
     IsLeast ((fun σ => (φ.cost σ : ℤ)) '' {σ | φ.feasible σ}) k ↔ φ.optimum = (k : WithTop ℕ) := by
-  rw [optimum_eq_coe_iff]
-  constructor
-  · rintro ⟨⟨σ, hσ, hk⟩, hlb⟩
-    exact ⟨⟨σ, hσ, Nat.cast_inj.1 hk⟩, fun τ hτ => Nat.cast_le.1 (hlb ⟨τ, hτ, rfl⟩)⟩
-  · rintro ⟨⟨σ, hσ, hk⟩, hlb⟩
-    refine ⟨⟨σ, hσ, by simp [hk]⟩, ?_⟩
-    rintro _ ⟨τ, hτ, rfl⟩
-    exact Nat.cast_le.2 (hlb τ hτ)
+  rw [← Set.image_image (Nat.cast : ℕ → ℤ) φ.cost, Nat.strictMono_cast.map_isLeast,
+    optimum_eq_coe_iff, IsLeast, mem_lowerBounds, Set.forall_mem_image]
+  rfl
 
 /-- **`k` is the MaxSAT optimum iff the checker accepts some proof of `BOUNDS k : q k` for the
 encoding**, for every preserved set: soundness, and the completeness of the checker
