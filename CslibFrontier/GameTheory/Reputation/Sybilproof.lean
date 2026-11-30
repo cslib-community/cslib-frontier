@@ -714,7 +714,7 @@ theorem isValueSybilproof_maxFlowRep : SeededRepFn.IsValueSybilproof maxFlowRep 
 /-- Post-attack 4-vertex trust graph of **Figure 27.2** ([FriedmanResnickSami2007, p. 692]) on
 `Fin 4` (`0 = s`, `1 = a`, `2 = b`, `3 = a'`): `a` retains incoming edge `s → a` (`1`) while Sybil
 `a'` takes outgoing edge `a' → b` (`7 / 10`), severing the `s → a → b` flow path. -/
-private noncomputable def maxFlowCounterexampleSybilGraph : TrustGraph (Fin 4) where
+@[expose] noncomputable def maxFlowCounterexampleSybilGraph : TrustGraph (Fin 4) where
   weight
     | 0, 1 => 1
     | 3, 2 => 7 / 10
@@ -725,7 +725,8 @@ private noncomputable def maxFlowCounterexampleSybilGraph : TrustGraph (Fin 4) w
 
 /-- Explicit `1`-Sybil strategy for `a = 1` in **Figure 27.2** ([FriedmanResnickSami2007, p. 692;
 Exercise 27.8, p. 697]), which also leaves all incoming trust edges to `a` unmoved. -/
-noncomputable def maxFlowCounterexampleSybil : SybilStrategy maxFlowCounterexampleGraph 1 where
+@[expose] noncomputable def maxFlowCounterexampleSybil :
+    SybilStrategy maxFlowCounterexampleGraph 1 where
   Vertex := Fin 4
   instFintype := inferInstance
   instDecidableEq := inferInstance
@@ -770,7 +771,9 @@ private theorem maxFlowRep_eq_of_cut {V : Type} [Fintype V] [DecidableEq V] (G :
   le_antisymm ((minRealCutBetween_le_cutWeight G.weight hs₀ ht₀).trans_eq hc)
     ((le_minRealCutBetween_iff G.weight hst c).mpr hlow)
 
-private theorem maxFlowRep_maxFlowCounterexampleGraph :
+/-- Exact Max-Flow reputation values in the Figure 27.2 pre-attack graph: `F(a) = 1` and
+`F(b) = 6 / 5`. -/
+theorem maxFlowRep_maxFlowCounterexampleGraph :
     maxFlowRep maxFlowCounterexampleGraph 0 1 = 1 ∧
       maxFlowRep maxFlowCounterexampleGraph 0 2 = 6 / 5 := by
   refine ⟨?_, ?_⟩
@@ -793,7 +796,9 @@ private theorem maxFlowRep_maxFlowCounterexampleGraph :
     · simp [cutWeight, Fin.sum_univ_three, maxFlowCounterexampleGraph]
       norm_num
 
-private theorem maxFlowRep_maxFlowCounterexampleSybilGraph :
+/-- Exact Max-Flow reputation values in the Figure 27.2 post-attack Sybil graph: `F(a) = 1` and
+`F(b) = 1 / 2`. -/
+theorem maxFlowRep_maxFlowCounterexampleSybilGraph :
     maxFlowRep maxFlowCounterexampleSybilGraph 0 1 = 1 ∧
       maxFlowRep maxFlowCounterexampleSybilGraph 0 2 = 1 / 2 := by
   refine ⟨?_, ?_⟩

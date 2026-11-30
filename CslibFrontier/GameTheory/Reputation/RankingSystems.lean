@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Reputation.Sybilproof
+public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
@@ -17,7 +18,6 @@ import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Topology.Algebra.InfiniteSum.Order
 import Mathlib.Topology.Algebra.InfiniteSum.Ring
@@ -54,12 +54,10 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007], building on
   * Fixed-weight substochastic PageRank is monotonic in incoming edge weights
     (`isMonotonic_substochPageRank`, §27.5, p. 690) via the first-visit decomposition of the
     discounted resolvent.
-* **Max-Flow monotonicity and Altman–Tennenholtz impossibility (§27.5–27.5.1, p. 690):**
+* **Max-Flow monotonicity (§27.5, p. 690):**
   * `isMonotonic_maxFlowRep`: capacity-constrained maximum-flow reputation is monotonic in incoming
     edge weights (via cut-weight submodularity `cutWeight_union_add_cutWeight_inter_le_of_nonneg`),
     confirming p. 690 ("All the reputation schemes described above are monotonic").
-  * `GlobalRepFn.IsMonotonic` and `GlobalRepFn.not_isRankStrategyproof_of_isMonotonic_isSymmetric`:
-    no nontrivial monotonic symmetric reputation system is rank-strategyproof (§27.5.1, p. 690).
 * **Exercise 27.8 — Fixed-incoming-edges Web model (`FixedIncomingSybilStrategy`, p. 697):**
   when external incoming trust edges from honest nodes cannot be moved onto newly created Sybils:
   * **Theorem 27.5 is unchanged** (`GlobalRepFn.not_isFixedIncomingRankSybilproof_of_isSymmetric`):
@@ -87,7 +85,6 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007], building on
 
 * `Cslib.GameTheory.Reputation.TrustGraph.IsSubstochastic`, `TrustGraph.outNormalize`
 * `Cslib.GameTheory.Reputation.substochPageRank`, `pageRankRep`
-* `Cslib.GameTheory.Reputation.GlobalRepFn.IsMonotonic`
 * `Cslib.GameTheory.Reputation.FixedIncomingSybilStrategy`, `inBidirectedClique`
 * `Cslib.GameTheory.Reputation.Fin3EdgeConfig`, `erGraphFin3`, `erProbFin3`,
   `CanSybilFlipGlobal`, `CanSybilFlipSeeded`
@@ -755,33 +752,16 @@ theorem isMonotonic_substochPageRank {V : Type*} [Fintype V] [DecidableEq V]
   · subst hwv; exact ⟨fun h => absurd h (lt_irrefl _), fun _ => le_rfl⟩
   · have hratio := substochPageRank_mul_resolvent_lt hε₀ hε₁ hG (Ne.symm hwv)
     have hFv_pos : 0 < substochPageRank ε G v := hε₀.trans_le (le_substochPageRank hε₀ hε₁ hG v)
+    have hRlt (hle_rank : substochPageRank ε G w ≤ substochPageRank ε G v) :
+        pageRankResolvent ε G v w < pageRankResolvent ε G v v := by
+      nlinarith [one_le_pageRankResolvent_self hε₀ hε₁ hG v]
     refine ⟨fun hlt => ?_, fun hle_rank => ?_⟩
-    · have hRlt : pageRankResolvent ε G v w < pageRankResolvent ε G v v := by
-        nlinarith [one_le_pageRankResolvent_self hε₀ hε₁ hG v]
-      rw [hshift w, hshift v]
-      nlinarith
-    · have hRlt : pageRankResolvent ε G v w < pageRankResolvent ε G v v := by
-        nlinarith [one_le_pageRankResolvent_self hε₀ hε₁ hG v]
-      rw [hshift w, hshift v]
-      nlinarith
+    · rw [hshift w, hshift v]
+      nlinarith [hRlt hlt.le]
+    · rw [hshift w, hshift v]
+      nlinarith [hRlt hle_rank]
 
-/-! ### Max-Flow monotonicity and Altman–Tennenholtz (§27.5–27.5.1, p. 690) -/
-
-/-- **Monotonicity of a global reputation function** ([FriedmanResnickSami2007, §27.5, p. 690]):
-increasing an incoming edge weight `(u, v)` (`u ≠ v`) never reduces `v`'s rank relative to any
-node `w`. -/
-@[expose] def GlobalRepFn.IsMonotonic (F : GlobalRepFn) : Prop :=
-  ∀ {V : Type} [Fintype V] [DecidableEq V] (G G' : TrustGraph V) (u v : V), u ≠ v →
-    G.weight u v ≤ G'.weight u v →
-    (∀ x y, (x, y) ≠ (u, v) → G'.weight x y = G.weight x y) →
-      ∀ w : V, (F G w < F G v → F G' w < F G' v) ∧ (F G w ≤ F G v → F G' w ≤ F G' v)
-
-/-- **Section 27.5.1 / Altman–Tennenholtz impossibility** ([FriedmanResnickSami2007, §27.5.1,
-p. 690]): no nontrivial monotonic symmetric reputation system is rank-strategyproof. -/
-theorem GlobalRepFn.not_isRankStrategyproof_of_isMonotonic_isSymmetric {F : GlobalRepFn}
-    (_hMono : F.IsMonotonic) (hSym : F.IsSymmetric) (hNontriv : F.IsNontrivial) :
-    ¬ F.IsRankStrategyproof :=
-  GlobalRepFn.not_isRankStrategyproof_of_isSymmetric hSym hNontriv
+/-! ### Max-Flow monotonicity (§27.5, p. 690) -/
 
 private theorem cutWeight_edge_increase {V : Type*} [Fintype V] [DecidableEq V]
     {G G' : TrustGraph V} {u v : V}
@@ -1227,79 +1207,19 @@ private theorem weight_le_maxFlowRep {V : Type} [Fintype V] [DecidableEq V]
 theorem not_isFixedIncomingRankSybilproof_maxFlowRep :
     ¬ SeededRepFn.IsFixedIncomingRankSybilproof maxFlowRep := by
   intro hRSP
-  let G' : TrustGraph (Fin 4) :=
-    { weight := fun i j =>
-        match i, j with
-        | 0, 1 => 1
-        | 3, 2 => 7 / 10
-        | 0, 2 => 1 / 2
-        | _, _ => 0
-      weight_nonneg := fun i j => by fin_cases i <;> fin_cases j <;> norm_num
-      weight_diag := fun i => by fin_cases i <;> rfl }
   let S : FixedIncomingSybilStrategy maxFlowCounterexampleGraph 1 :=
-    { Vertex := Fin 4
-      instFintype := inferInstance
-      instDecidableEq := inferInstance
-      graph := G'
-      collapse := fun
-        | 0 => 0
-        | 1 => 1
-        | 2 => 2
-        | 3 => 1
-      exists_collapse_eq := ⟨1, rfl⟩
-      honestEmbed := fun w => if w.val = 0 then 0 else 2
-      collapse_honestEmbed := by
-        rintro ⟨w, hw⟩; fin_cases w
-        · rfl
-        · exact absurd rfl hw
-        · rfl
-      honestEmbed_collapse := fun x hx => by
-        fin_cases x
-        · rfl
-        · exact absurd rfl hx
-        · rfl
-        · exact absurd rfl hx
-      contract_eq := by
-        ext i j
-        by_cases hij : i = j
-        · subst hij; rw [TrustGraph.weight_diag, maxFlowCounterexampleGraph.weight_diag]
-        · rw [TrustGraph.contract_weight_of_ne _ _ hij]
-          fin_cases i <;> fin_cases j <;>
-            simp_all [sum_filter, Fin.sum_univ_four, G', maxFlowCounterexampleGraph]
-      primary := 1
+    { maxFlowCounterexampleSybil with
+      primary := (1 : Fin 4)
       collapse_primary := rfl
       no_incoming_to_fake := fun w hw u hu hne => by
-        fin_cases w <;> fin_cases u <;> simp_all [G'] }
-  have h1 : maxFlowRep maxFlowCounterexampleGraph 0 1 = 1 := by
-    simp only [maxFlowRep_eq_minRealCutBetween]
-    refine le_antisymm
-      ((minRealCutBetween_le_cutWeight _ (X := {0, 2}) (by decide) (by decide)).trans_eq
-        (by simp [cutWeight, Fin.sum_univ_three, maxFlowCounterexampleGraph]))
-      ((le_minRealCutBetween_iff _ (by decide) 1).mpr fun X hs ht => ?_)
-    have hle := (single_le_sum (fun w _ => maxFlowCounterexampleGraph.weight_nonneg 0 w)
-      (mem_sdiff.mpr ⟨mem_univ 1, ht⟩)).trans
-      (single_le_sum (fun x _ => sum_nonneg fun w _ => maxFlowCounterexampleGraph.weight_nonneg x w)
-        hs)
-    simpa [maxFlowCounterexampleGraph, cutWeight] using hle
-  have h2 : maxFlowRep maxFlowCounterexampleGraph 0 2 = 6 / 5 := by
-    simp only [maxFlowRep_eq_minRealCutBetween]
-    refine le_antisymm
-      ((minRealCutBetween_le_cutWeight _ (X := {0, 1}) (by decide) (by decide)).trans_eq
-        (by simp [cutWeight, Fin.sum_univ_three, maxFlowCounterexampleGraph]; norm_num))
-      ((le_minRealCutBetween_iff _ (by decide) (6 / 5)).mpr fun X hs ht => ?_)
-    have hX : X = if (1 : Fin 3) ∈ X then {0, 1} else {0} := by
-      ext z; fin_cases z <;> by_cases h1X : (1 : Fin 3) ∈ X <;> simp [hs, h1X, ht]
-    rw [hX]; split_ifs <;>
-      (simp [cutWeight, Fin.sum_univ_three, maxFlowCounterexampleGraph]; norm_num)
-  have hres := hRSP maxFlowCounterexampleGraph 0 1 (by decide) S 1
+        fin_cases w <;> fin_cases u <;>
+          simp_all [maxFlowCounterexampleSybil, maxFlowCounterexampleSybilGraph] }
+  have hhon := maxFlowRep_maxFlowCounterexampleGraph
+  have hsyb := maxFlowRep_maxFlowCounterexampleSybilGraph
+  have hres := hRSP maxFlowCounterexampleGraph 0 1 (by decide) S (1 : Fin 4)
     (S.mem_sybils.mpr rfl) 2 (by decide) (by linarith)
-  have h1' : 1 ≤ maxFlowRep G' 0 1 := by
-    simpa [G'] using weight_le_maxFlowRep G' (s := 0) (t := 1) (by decide)
-  have h2' : maxFlowRep G' 0 2 ≤ 1 / 2 := by
-    simp only [maxFlowRep_eq_minRealCutBetween]
-    exact (minRealCutBetween_le_cutWeight G'.weight (X := {0, 1}) (by decide)
-      (by decide)).trans_eq (by simp [cutWeight, Fin.sum_univ_four, G'])
-  change maxFlowRep G' 0 1 < maxFlowRep G' 0 2 at hres
+  change maxFlowRep maxFlowCounterexampleSybilGraph 0 1 <
+    maxFlowRep maxFlowCounterexampleSybilGraph 0 2 at hres
   linarith
 
 /-- **Exercise 27.8 — Theorem 27.9 is unchanged under fixed incoming edges**: Pathrank remains
@@ -1366,7 +1286,7 @@ structure Fin3EdgeConfig where
   deriving DecidableEq, Repr
 
 /-- Canonical list of all `64` loop-free directed edge configurations on `Fin 3`. -/
-def Fin3EdgeConfig.allList : List Fin3EdgeConfig :=
+private def Fin3EdgeConfig.allList : List Fin3EdgeConfig :=
   [false, true].flatMap fun e01 =>
   [false, true].flatMap fun e02 =>
   [false, true].flatMap fun e10 =>
@@ -1375,19 +1295,22 @@ def Fin3EdgeConfig.allList : List Fin3EdgeConfig :=
   [false, true].map fun e21 =>
     ⟨e01, e02, e10, e12, e20, e21⟩
 
-theorem Fin3EdgeConfig.nodup_allList : Fin3EdgeConfig.allList.Nodup := by
+private theorem Fin3EdgeConfig.nodup_allList : Fin3EdgeConfig.allList.Nodup := by
   decide
 
-theorem Fin3EdgeConfig.mem_allList (c : Fin3EdgeConfig) : c ∈ Fin3EdgeConfig.allList := by
+private theorem Fin3EdgeConfig.mem_allList (c : Fin3EdgeConfig) : c ∈ Fin3EdgeConfig.allList := by
   rcases c with ⟨b1, b2, b3, b4, b5, b6⟩
   simp only [Fin3EdgeConfig.allList, List.mem_flatMap, List.mem_map, List.mem_cons,
     List.not_mem_nil, or_false]
   exact ⟨b1, by cases b1 <;> simp, b2, by cases b2 <;> simp, b3, by cases b3 <;> simp,
     b4, by cases b4 <;> simp, b5, by cases b5 <;> simp, b6, by cases b6 <;> simp, rfl⟩
 
-instance : Fintype Fin3EdgeConfig where
-  elems := ⟨Fin3EdgeConfig.allList, Fin3EdgeConfig.nodup_allList⟩
-  complete := Fin3EdgeConfig.mem_allList
+instance : Fintype Fin3EdgeConfig :=
+  Fintype.ofEquiv (Bool × Bool × Bool × Bool × Bool × Bool)
+    { toFun := fun (e01, e02, e10, e12, e20, e21) => ⟨e01, e02, e10, e12, e20, e21⟩
+      invFun := fun c => (c.e01, c.e02, c.e10, c.e12, c.e20, c.e21)
+      left_inv := fun (_, _, _, _, _, _) => rfl
+      right_inv := fun _ => rfl }
 
 /-- Number of present directed edges in a `Fin3EdgeConfig`. -/
 @[expose] def Fin3EdgeConfig.edgeCount (c : Fin3EdgeConfig) : ℕ :=
@@ -1830,12 +1753,15 @@ theorem erManipProb_pageRank_fin3 (p : ℝ) :
     rw [hflt, sum_congr (g := fun _ => p ^ k * (1 - p) ^ (6 - k)) rfl fun c hc => by
         rw [erProbFin3_eq_pow, (mem_filter.mp hc).2.1],
       sum_const, nsmul_eq_mul]
+  have huniv_eq : (univ : Finset Fin3EdgeConfig) =
+      ⟨Fin3EdgeConfig.allList, Fin3EdgeConfig.nodup_allList⟩ :=
+    Finset.ext fun c => iff_of_true (mem_univ c) (Fin3EdgeConfig.mem_allList c)
   have hcard_eq (k : ℕ) :
       (univ.filter fun c : Fin3EdgeConfig =>
         c.edgeCount = k ∧ fin3PRNum c 1 < fin3PRNum c 2).card =
       Fin3EdgeConfig.allList.countP
         (fun c => decide (c.edgeCount = k ∧ fin3PRNum c 1 < fin3PRNum c 2)) := by
-    rw [Finset.card_filter]
+    rw [huniv_eq, Finset.card_filter]
     change (Fin3EdgeConfig.allList.map fun c =>
         if c.edgeCount = k ∧ fin3PRNum c 1 < fin3PRNum c 2 then 1 else 0).sum = _
     rw [List.countP_eq_length_filter]
