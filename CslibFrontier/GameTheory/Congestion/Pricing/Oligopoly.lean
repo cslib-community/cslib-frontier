@@ -59,9 +59,10 @@ strictly bounded independent of the number of links and portfolio structure:
 ## Main results
 
 * `Cslib.GameTheory.IsOligopolyEquilibrium.price_pos_and_flow_pos`,
-  `Cslib.GameTheory.IsOligopolyEquilibrium.price_eq_min_markup`: interior positivity and explicit OE
-  price formula ([AcemogluOzdaglar2007MOR], Lemma 4.2 and Corollary 4.1, pp. 10–12;
-  [OzdaglarSrikant2007], p. 583).
+  `Cslib.GameTheory.IsOligopolyEquilibrium.price_eq_min_markup`,
+  `Cslib.GameTheory.IsOligopolyEquilibrium.price_eq_two_link_markup`: interior positivity and
+  explicit OE price formulas ([AcemogluOzdaglar2007MOR], Lemma 4.2 and Corollary 4.1, pp. 10–12;
+  [OzdaglarSrikant2007], Eq. (22.27), p. 583).
 * `Cslib.GameTheory.oligopoly_surplus_five_sixths`,
   `Cslib.GameTheory.oligopoly_surplus_five_sixths_of_injective`,
   `Cslib.GameTheory.oligopoly_efficiency_ge_five_sixths`: tight `5 / 6` social-surplus bound
@@ -1089,6 +1090,38 @@ theorem IsOligopolyEquilibrium.price_eq_min_markup {d R : ℝ}
       linarith
     have heq_p : p i = x i * latencyDeriv i (x i) + Xs / Sinv := le_antisymm hub hlb
     rw [heq_p, min_eq_right (by linarith)]
+
+/-- **Two-link duopoly markup formula** ([Ozdaglar and Srikant, Section 22.2.4, Eq. (22.27),
+p. 583][OzdaglarSrikant2007]): in a two-link network where each link is owned by a distinct
+provider (`owner = id`), if the equilibrium effective cost is strictly below the reservation
+utility `R` and the competitor link has positive marginal latency, then
+`p i = x i * (latencyDeriv 0 (x 0) + latencyDeriv 1 (x 1))`. -/
+theorem IsOligopolyEquilibrium.price_eq_two_link_markup {d R : ℝ}
+    {latency latencyDeriv : Fin 2 → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
+    {p x : Fin 2 → ℝ} (hoe : IsOligopolyEquilibrium d R latency id p x)
+    (hpos : ∃ i₀, 0 < p i₀ * x i₀) {i : Fin 2}
+    (heff_lt : latency i (x i) + p i < R)
+    (hcomp_pos : ∀ q : Fin 2, q ≠ i → 0 < latencyDeriv q (x q)) :
+    p i = x i * (latencyDeriv 0 (x 0) + latencyDeriv 1 (x 1)) := by
+  have hcomp_ne : ∃ q : Fin 2, id q ≠ id i := by
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+    · exact ⟨1, by decide⟩
+    · exact ⟨0, by decide⟩
+  have hmin := hoe.price_eq_min_markup h
+    (zeroLatencySingleton_of_injective Function.injective_id x) hpos hcomp_ne hcomp_pos
+  have hp_lt : p i < R - latency i (x i) := by linarith
+  have heq : p i = x i * latencyDeriv i (x i) +
+      (∑ m with id m = id i, x m) / (∑ q with id q ≠ id i, (latencyDeriv q (x q))⁻¹) := by
+    rcases min_cases (R - latency i (x i))
+      (x i * latencyDeriv i (x i) +
+        (∑ m with id m = id i, x m) / (∑ q with id q ≠ id i, (latencyDeriv q (x q))⁻¹)) with
+      ⟨h1, _⟩ | ⟨h1, _⟩
+    · rw [h1] at hmin; linarith
+    · exact h1 ▸ hmin
+  rw [heq]
+  fin_cases i <;>
+    simp [Finset.sum_filter, Fin.sum_univ_two, div_inv_eq_mul] <;>
+    ring
 
 end PriceCharacterization
 
