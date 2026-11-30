@@ -6,7 +6,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerReplay
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateAnswer
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 
@@ -263,6 +264,48 @@ example :
               (exCircuit.seededGateWeight exCode exSeed) g) :=
   existsUnique_layerChoices_of_min_isolation _ (fun g => exCircuit_isMinIsolating g.val)
 
+open Classical in
+example :
+    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => some [3])
+      [⟨6, rfl⟩] ⟨0, 0⟩ = some ⟨1, 4⟩ := by
+  have h : replayAtLayerGate (C := exCircuit) (k := 2) (fun _ => 1) ⟨6, rfl⟩ [3] = some 4 :=
+    pt6Via3.replay_choices_of_layer (fun _ => 1)
+  simp only [LayerChoices.scan, h]
+  rfl
+
+-- A selected gate whose certificate is missing fails the scan.
+open Classical in
+example :
+    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 0) (fun _ => some [])
+      [⟨6, rfl⟩] ⟨0, 0⟩ = none := by
+  simp only [LayerChoices.scan]
+  rfl
+
+private instance : DecidableRel exCircuit.orChild := fun
+  | ⟨6, _⟩, c => inferInstanceAs (Decidable (c = 3 ∨ c = 4 ∨ c = 5))
+  | ⟨8, _⟩, c => inferInstanceAs (Decidable (c = 7))
+  | ⟨0, _⟩, _ | ⟨1, _⟩, _ | ⟨2, _⟩, _ | ⟨3, _⟩, _ | ⟨4, _⟩, _ | ⟨5, _⟩, _ |
+    ⟨7, _⟩, _ => inferInstanceAs (Decidable False)
+
+-- The online replay chooses one OR child and visits the remaining gates deterministically.
+example :
+    exCircuit.replayOnlineFrom (fun _ => 1) 7 [6] [some 3, none, none, none] 0 =
+      some 4 := rfl
+
+example :
+    exCircuit.replayOnlineFrom (fun _ => 1) 7 [6] [some 3, some 0, none, none] 0 =
+      none := rfl
+
+-- Fixed-width branch words distinguish a valid index from an unused value and a short word.
+example : Cslib.BitString.decodeFinWord (N := 5) [true, false, false] = some 4 := rfl
+example : Cslib.BitString.decodeFinWord (N := 5) [true, false, true] = none := rfl
+example : Cslib.BitString.decodeFinWord (N := 5) [false, false] = none := rfl
+
+-- A binary AND pushes right then left, so the left child is the top frame.
+example :
+    exCircuit.replayStackVisit none (pendingGateBits (N := 9) [3, 4]) =
+      some (pendingGateBits (N := 9) [0, 1, 4]) := rfl
+
 -- The Justesen family isolates `exCircuit` with explicit seed-length and magnitude bounds.
 example :
     ∃ seed : Fin (Cslib.Code.JustesenFamily.codeLength 9 0) → Bool,
@@ -345,21 +388,17 @@ example (ℓ : ℕ) (code : Fin 3 → Fin ℓ → Bool) (seed : Fin ℓ → Bool
   intro hiso
   have heval : x1OrX2.Eval 2 :=
     (x1OrX2.eval_or rfl).mpr ⟨0, Or.inl rfl, (x1OrX2.eval_leaf rfl).mpr rfl⟩
-  let t₀ : x1OrX2.ProofTree 2 := .orChoice rfl (Or.inl rfl) (.leaf rfl)
-  let t₁ : x1OrX2.ProofTree 2 := .orChoice rfl (Or.inr rfl) (.leaf rfl)
-  have hne : t₀ ≠ t₁ := by
-    intro h
-    have hchild :
-        (match t₀ with | .orChoice (c := c) _ _ _ => c | _ => 2) =
-        (match t₁ with | .orChoice (c := c) _ _ _ => c | _ => 2) :=
-      congrArg (fun t => match t with | .orChoice (c := c) _ _ _ => c | _ => 2) h
-    exact (by decide : (0 : Fin 3) ≠ 1) hchild
-  have hmin₀ : IsMinOn (ProofTree.weight (x1OrX2.seededGateWeight code seed)) Set.univ t₀ :=
-    isMinOn_univ_iff.mpr fun _ => Nat.zero_le _
-  have hmin₁ : IsMinOn (ProofTree.weight (x1OrX2.seededGateWeight code seed)) Set.univ t₁ :=
-    isMinOn_univ_iff.mpr fun _ => Nat.zero_le _
-  obtain ⟨t, _, huniq⟩ := hiso 2 heval
-  exact hne ((huniq t₀ hmin₀).trans (huniq t₁ hmin₁).symm)
+  let w := x1OrX2.seededGateWeight code seed
+  let t₀ : x1OrX2.ProofTree 0 := .leaf rfl
+  let t₁ : x1OrX2.ProofTree 1 := .leaf rfl
+  have hle (u : Fin 3) (_ : x1OrX2.orChild 2 u) (p : x1OrX2.ProofTree u) :
+      t₀.weight w ≤ p.weight w := Nat.zero_le _
+  have huniq (p : x1OrX2.ProofTree 0) (_ : IsMinOn (ProofTree.weight w) Set.univ p) :
+      p = t₀ := by
+    cases p <;> first | rfl | contradiction
+  have hstrict := (x1OrX2.existsUnique_isMinOn_orChoice_iff w (g := 2) rfl
+    (Or.inl rfl) t₀ hle huniq).mp (hiso 2 heval)
+  exact (Nat.lt_irrefl 0) (hstrict 1 (Or.inr rfl) (by decide) t₁)
 
 -- Inserting a layer of unary AND gates above `x₁, x₂` restores normal form and min-isolation.
 private def x1OrX2NormalForm : LayeredSemiUnboundedCircuit (Fin 5) where
@@ -410,5 +449,41 @@ private theorem x1OrX2NormalForm_inNormalForm : x1OrX2NormalForm.InNormalForm wh
 example :
     ∃ seed, x1OrX2NormalForm.IsMinIsolating (x1OrX2NormalForm.generatedGateWeight seed) :=
   x1OrX2NormalForm.exists_generatedGateWeight_isMinIsolating x1OrX2NormalForm_inNormalForm
+
+open Turing Turing.MultiTapeTM in
+-- The buffered answer has different left and right payloads. The decoder delivers both
+-- in order while preserving the source and the physical input cursor.
+example :
+    let kind := GateKind.and (.binary [true, false] [false, true])
+    let idTapes := Function.Embedding.refl (Fin 7)
+    let input := [true]
+    let ws : Fin 7 → List Bool := ![[], [], [], [], [], encGateKind encBits kind, []]
+    let tm := decodeGateAnswer idTapes
+    let final := tm.runFrom (wordsCfgAt input 1 (some tm.q₀) ws [])
+      (30 * (encGateKind encBits kind).length + 80)
+    final.Halted ∧ final.inputPos = 1 ∧
+      final.workTapes 3 = tapeOfList [true, false] ∧
+      final.workTapes 4 = tapeOfList [false, true] ∧
+      final.workTapes 5 = tapeOfList (encGateKind encBits kind) := by
+  let kind := GateKind.and (.binary [true, false] [false, true])
+  let e := Function.Embedding.refl (Fin 7)
+  let ws : Fin 7 → List Bool := ![[], [], [], [], [], encGateKind encBits kind, []]
+  have hblank (i : Fin 5) : ws (e (i.castAdd 2)) = [] := by
+    fin_cases i <;> rfl
+  have h := transformsWordsAt_decodeGateAnswer e kind [true] 1 ws rfl rfl hblank
+  obtain ⟨pos, _, _, hrun, ⟨_, hpos, rfl, rfl⟩, _⟩ :=
+    h [true] (1 : Fin (1 + 2)) ws [] ⟨rfl, rfl, rfl⟩
+  have hp : pos = 1 := Fin.ext hpos
+  rw [hp, List.append_nil] at hrun
+  dsimp only
+  rw [hrun]
+  refine ⟨rfl, rfl, ?_, ?_, ?_⟩
+  · exact congrArg tapeOfList (decodedGateAnswerWords_destination e kind ws 3)
+  · exact congrArg tapeOfList (decodedGateAnswerWords_destination e kind ws 4)
+  · apply congrArg tapeOfList
+    exact decodedGateAnswerWords_of_outside e kind ws (fun i h => by
+      have he := congrArg Fin.val h
+      change 5 = i.val at he
+      omega)
 
 end CslibFrontierTests.SemiUnboundedMinIsolation
