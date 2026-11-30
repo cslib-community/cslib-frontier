@@ -2290,9 +2290,10 @@ private theorem negligible_wordNoteComBinding_of_isPPT
     Negligible (fun n => Game.succProbability
       ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
         ProbComp.eval ((wordNoteComScheme H n ck).bindingExperiment (fun _ => red n ck)))) := by
-  let collFinder : Crypto.CollisionFinder := fun n ck => noteCollisionToPair <$> red n ck
+  let collFinder : Crypto.CollisionFinder :=
+    fun n ck => AnonymousToken.Conservation.noteCollisionToPair <$> red n ck
   have hcollPPT : IsPPT (encPair encBits encBits) collFinder :=
-    (hredPPT.map computableInPolyTime_noteCollisionToPair).isPPT
+    (hredPPT.map AnonymousToken.Conservation.computableInPolyTime_noteCollisionToPair).isPPT
   have hcollNeg := hCR.negligible collFinder hcollPPT
   refine negligible_of_le hcollNeg fun n => ?_
   have hle :

@@ -154,62 +154,17 @@ theorem computableInPolyTime_saltedVerifyCheck (sys : WordTrapdoorPreimageSystem
     let (nf, ctx, cr) := m
     decide (AnonymousToken.Conservation.wordNoteCom H n ck nf ctx cr o = c)
 
-/-- Maps a `WordBindingCollision` to a raw `(List Bool × List Bool)` preimage pair for
-`AnonymousToken.Conservation.wordNoteCom`. -/
-@[expose] def noteCollisionToPair
-    (col : Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ) (List Bool) (List Bool)) :
-    List Bool × List Bool :=
-  let (nf₀, ctx₀, cr₀) := col.msg₀
-  let (nf₁, ctx₁, cr₁) := col.msg₁
-  (AnonymousToken.Conservation.encComInput ⟨nf₀, ctx₀, cr₀, col.opening₀⟩,
-    AnonymousToken.Conservation.encComInput ⟨nf₁, ctx₁, cr₁, col.opening₁⟩)
-
-@[fun_prop]
-theorem computableInPolyTime_noteCollisionToPair :
-    ComputableInPolyTime noteCollisionToPair
-      AnonymousToken.Conservation.encWordBindingCollision (encPair encBits encBits) := by
-  unfold noteCollisionToPair
-  have hmk :
-      ∀ {msg : Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ)
-          (List Bool) (List Bool) → List Bool × List Bool × ℕ}
-        {op : Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ)
-          (List Bool) (List Bool) → List Bool},
-        ComputableInPolyTime msg AnonymousToken.Conservation.encWordBindingCollision
-          AnonymousToken.Conservation.encWordComMessage →
-        ComputableInPolyTime op AnonymousToken.Conservation.encWordBindingCollision encBits →
-        ComputableInPolyTime
-          (fun c => AnonymousToken.Conservation.encComInput
-            ⟨(msg c).1, (msg c).2.1, (msg c).2.2, op c⟩)
-          AnonymousToken.Conservation.encWordBindingCollision encBits := by
-    intro msg op hmsg hop
-    have hmsg' :
-        ComputableInPolyTime msg AnonymousToken.Conservation.encWordBindingCollision
-          (encPair encBits (encPair encBits encNat)) :=
-      hmsg
-    exact ComputableInPolyTime.comp (ComputableInPolyTime.encoding_comp ComputableInPolyTime.id')
-      (AnonymousToken.Conservation.encComInput_mk_polyTime
-        (ComputableInPolyTime.fst' hmsg')
-        (ComputableInPolyTime.fst' (ComputableInPolyTime.snd' hmsg'))
-        (ComputableInPolyTime.snd' (ComputableInPolyTime.snd' hmsg')) hop)
-  exact (hmk
-    (AnonymousToken.Conservation.encWordBindingCollision_msg₀_polyTime ComputableInPolyTime.id')
-    (AnonymousToken.Conservation.encWordBindingCollision_opening₀_polyTime
-      ComputableInPolyTime.id')).prod
-    (hmk
-      (AnonymousToken.Conservation.encWordBindingCollision_msg₁_polyTime ComputableInPolyTime.id')
-      (AnonymousToken.Conservation.encWordBindingCollision_opening₁_polyTime
-        ComputableInPolyTime.id'))
-
 private theorem isCollision_noteCollisionToPair (H : List Bool → List Bool → List Bool)
     (n : ℕ) (ck : List Bool)
     (col : Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ) (List Bool) (List Bool))
     (hbind : (wordNoteComScheme H n ck).isBindingCollision () col = true) :
     Crypto.isCollision H (fun _ _ => true) n ck
-      (noteCollisionToPair col).1 (noteCollisionToPair col).2 = true := by
+      (AnonymousToken.Conservation.noteCollisionToPair col).1
+      (AnonymousToken.Conservation.noteCollisionToPair col).2 = true := by
   simp only [wordNoteComScheme, Crypto.Commitment.Scheme.isBindingCollision,
     Bool.and_eq_true, decide_eq_true_eq] at hbind
   rcases hbind with ⟨⟨hne, hc0⟩, hc1⟩
-  simp only [Crypto.isCollision, noteCollisionToPair,
+  simp only [Crypto.isCollision, AnonymousToken.Conservation.noteCollisionToPair,
     Bool.true_and, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq]
   refine ⟨fun heq => hne ?_, hc0.trans hc1.symm⟩
   have hinj := AnonymousToken.Conservation.encComInput.injective heq
