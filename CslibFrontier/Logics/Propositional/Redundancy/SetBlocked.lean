@@ -295,28 +295,31 @@ lemma IsUnitResStep.to_isResStep {Φ : ClauseSet V} {C : Finset (Literal V)}
   · exact Or.inl ⟨D₁, hD₁, D₂, hD₂, x, hR⟩
   · exact Or.inr hW
 
+private lemma clauseDerivation_invariant
+    {step : ClauseSet V → Finset (Literal V) → Prop} {P : ClauseSet V → Prop}
+    {Γ : ClauseSet V} {cs : List (Finset (Literal V))}
+    (hderiv : ∀ (i : ℕ) (hi : i < cs.length), step (Γ ∪ (cs.take i).toFinset) cs[i])
+    (h0 : P Γ)
+    (hstep : ∀ Φ C, step Φ C → P Φ → P (insert C Φ)) :
+    P (Γ ∪ cs.toFinset) := by
+  have hall : ∀ k ≤ cs.length, P (Γ ∪ (cs.take k).toFinset) := by
+    intro k
+    induction k with
+    | zero => intro _; simpa using h0
+    | succ k ih =>
+      intro hk
+      have hlt : k < cs.length := Nat.lt_of_succ_le hk
+      have hnext := hstep _ _ (hderiv k hlt) (ih (Nat.le_of_lt hlt))
+      rwa [(union_toFinset_take_succ Γ cs hlt).symm] at hnext
+  simpa [List.take_length] using hall cs.length le_rfl
+
 lemma IsClauseProof.not_formulaSat_of_step {step : ClauseSet V → Finset (Literal V) → Prop}
     (hsound : ∀ Φ C, step Φ C → ClauseSet.Satisfiable Φ → ClauseSet.Satisfiable (insert C Φ))
     {Γ : ClauseSet V} {pf : List (ClauseSet V)} (hpf : IsClauseProof step Γ pf) :
     ¬ ClauseSet.Satisfiable Γ := by
   obtain ⟨cs, rfl, -, hderiv, hbot⟩ := hpf.exists_trace
   intro hsat
-  have hsat_all : ∀ k ≤ cs.length, ClauseSet.Satisfiable (Γ ∪ (cs.take k).toFinset) := by
-    intro k
-    induction k with
-    | zero => intro _; simpa using hsat
-    | succ k ih =>
-      intro hk
-      have hlt : k < cs.length := Nat.lt_of_succ_le hk
-      have hprev := ih (Nat.le_of_lt hlt)
-      have hnext := hsound _ _ (hderiv k hlt) hprev
-      have heq : insert cs[k] (Γ ∪ (cs.take k).toFinset) =
-          Γ ∪ (cs.take (k + 1)).toFinset :=
-        (union_toFinset_take_succ Γ cs hlt).symm
-      rwa [heq] at hnext
-  have hfinal := hsat_all cs.length le_rfl
-  rw [List.take_length] at hfinal
-  obtain ⟨σ, hσ⟩ := hfinal
+  obtain ⟨σ, hσ⟩ := clauseDerivation_invariant hderiv hsat hsound
   obtain ⟨l, hl, -⟩ := hσ ∅ hbot
   simp at hl
 
@@ -468,27 +471,11 @@ private lemma isClauseProof_not_formulaSat_nontaut
     (hpf : IsClauseProof step Γ pf) : ¬ ClauseSet.Satisfiable Γ := by
   obtain ⟨cs, rfl, -, hderiv, hbot⟩ := hpf.exists_trace
   intro hsat
-  have hinv : ∀ k ≤ cs.length,
-      IsNontautFormula (Γ ∪ (cs.take k).toFinset) ∧
-      ClauseSet.Satisfiable (Γ ∪ (cs.take k).toFinset) := by
-    intro k
-    induction k with
-    | zero => intro _; simpa using ⟨hΓ, hsat⟩
-    | succ k ih =>
-      intro hk
-      have hlt : k < cs.length := Nat.lt_of_succ_le hk
-      obtain ⟨hnt_prev, hsat_prev⟩ := ih (Nat.le_of_lt hlt)
-      have hst := hderiv k hlt
-      have heq : insert cs[k] (Γ ∪ (cs.take k).toFinset) =
-          Γ ∪ (cs.take (k + 1)).toFinset :=
-        (union_toFinset_take_succ Γ cs hlt).symm
-      rw [← heq]
-      refine ⟨isNontautFormula_iff.mpr fun D hD => ?_, hsound _ _ hnt_prev hst hsat_prev⟩
-      rcases mem_insert.mp hD with rfl | hD'
-      · exact hnt_step _ _ hst
-      · exact isNontautFormula_iff.mp hnt_prev D hD'
-  obtain ⟨-, hfinal⟩ := hinv cs.length le_rfl
-  rw [List.take_length] at hfinal
+  have hfinal := (clauseDerivation_invariant
+    (P := fun Φ => IsNontautFormula Φ ∧ ClauseSet.Satisfiable Φ) hderiv ⟨hΓ, hsat⟩
+    fun Φ C hst ⟨hnt, hs⟩ => ⟨isNontautFormula_iff.mpr fun D hD =>
+      (mem_insert.mp hD).elim (fun h => h ▸ hnt_step _ _ hst) (isNontautFormula_iff.mp hnt D),
+      hsound _ _ hnt hst hs⟩).2
   obtain ⟨σ, hσ⟩ := hfinal
   obtain ⟨l, hl, -⟩ := hσ ∅ hbot
   simp at hl
@@ -602,27 +589,16 @@ lemma IsBlockedExtension.equisatisfiable {Γ Λ : ClauseSet V} (hΓ : IsNontautF
     have hsat' : ClauseSet.Satisfiable Γ' := ⟨σ, fun D hD => hσ D (hΓ'Γ hD)⟩
     have hnt' : IsNontautFormula Γ' :=
       isNontautFormula_iff.mpr fun D hD => isNontautFormula_iff.mp hΓ D (hΓ'Γ hD)
-    have hinv : ∀ k ≤ cs.length,
-        IsNontautFormula (Γ' ∪ (cs.take k).toFinset) ∧
-        ClauseSet.Satisfiable (Γ' ∪ (cs.take k).toFinset) := by
-      intro k
-      induction k with
-      | zero => intro _; simpa using ⟨hnt', hsat'⟩
-      | succ k ih =>
-        intro hk
-        have hlt : k < cs.length := Nat.lt_of_succ_le hk
-        obtain ⟨hnt_prev, hsat_prev⟩ := ih (Nat.le_of_lt hlt)
-        obtain ⟨p, hbc⟩ := isBlockedClause_iff.mp (hblock k hlt)
-        have heq : insert cs[k] (Γ' ∪ (cs.take k).toFinset) =
-            Γ' ∪ (cs.take (k + 1)).toFinset :=
-          (union_toFinset_take_succ Γ' cs hlt).symm
-        rw [← heq]
-        refine ⟨isNontautFormula_iff.mpr fun D hD => ?_, hbc.formulaSat_insert hnt_prev hsat_prev⟩
-        rcases mem_insert.mp hD with rfl | hD'
-        · exact (isBC_iff.mp hbc).1
-        · exact isNontautFormula_iff.mp hnt_prev D hD'
-    have hfinal := (hinv cs.length le_rfl).2
-    rw [List.take_length, hcs_set] at hfinal
+    have hfinal := (clauseDerivation_invariant
+      (step := fun Φ C => IsBlockedClause C Φ)
+      (P := fun Φ => IsNontautFormula Φ ∧ ClauseSet.Satisfiable Φ) hblock ⟨hnt', hsat'⟩
+      fun Φ C hbl ⟨hnt, hs⟩ => by
+        obtain ⟨p, hbc⟩ := isBlockedClause_iff.mp hbl
+        exact ⟨isNontautFormula_iff.mpr fun D hD =>
+          (mem_insert.mp hD).elim (fun h => h ▸ (isBC_iff.mp hbc).1)
+            (isNontautFormula_iff.mp hnt D),
+          hbc.formulaSat_insert hnt hs⟩).2
+    rw [hcs_set] at hfinal
     have heq_union : Γ' ∪ (Λ ∪ (Γ \ Γ')) = Γ ∪ Λ := by
       ext D
       simp only [mem_union, mem_sdiff]
