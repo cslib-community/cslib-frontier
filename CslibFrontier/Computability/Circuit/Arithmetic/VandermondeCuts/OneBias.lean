@@ -34,7 +34,8 @@ minor table, at distinct parameters, has weighted price at least `S(θ) - B M lo
   most one; and the pair law of every flag with every site flag, whose second marginal is standard
   logistic, which computes the pairing with indicator flags and satisfies the barycenter inequality
   `∑ i, ⟨Q, F_i⟩ ≤ 0`;
-* **threshold ranks and the exterior value**: the recovery formula
+* **threshold ranks and the exterior value**: ranks are nonnegative (Lemma 9.1); for Vandermonde
+  matrices at distinct parameters, whose columns span, the recovery formula
   `S(θ) - λ(C) = ∫_{t > 0} K₊(t) dt + ∫_{t < 0} K₋(t) dt` with nonnegative losses
   `K₊ = ∑ i, p_i(t) - r_t` and `K₋ = d/2 - r_t` decreasing away from zero, where
   `p_i(t) = σ(θ_i - t)`; a basis of `d/2` columns supplying `∑_{i ∈ B} p_i(t)`; Lemma 9.4, giving
@@ -118,19 +119,32 @@ structure FlagSources {K : Type*} [Field K] (d : ℕ)
   rank : (Fin d → ℝ) → Matrix (Fin (d / 2)) (Fin d) K → ℝ → ℝ
   /-- The exterior value `λ(C)`. -/
   exterior : (Fin d → ℝ) → Matrix (Fin (d / 2)) (Fin d) K → ℝ
+  /-- Threshold ranks are nonnegative ([OpenAI2026HamiltonianPermanent, Lemma 9.1]). -/
+  rank_nonneg : ∀ θ C t, 0 ≤ rank θ C t
   rank_le_sum : ∀ θ C t, rank θ C t ≤ ∑ i, Real.sigmoid (θ i - t)
   rank_le_half : ∀ θ C t, rank θ C t ≤ (d / 2 : ℕ)
-  /-- A basis of `d/2` columns supplies their dimensions. -/
-  exists_basis : ∀ θ C, ∃ B : Finset (Fin d), B.card = d / 2 ∧
-    ∀ t, ∑ i ∈ B, Real.sigmoid (θ i - t) ≤ rank θ C t
-  integrableOn_plus : ∀ θ C,
-    IntegrableOn (fun t => ∑ i, Real.sigmoid (θ i - t) - rank θ C t) (Ioi 0)
-  integrableOn_minus : ∀ θ C,
-    IntegrableOn (fun s => ((d / 2 : ℕ) : ℝ) - rank θ C (-s)) (Ioi 0)
-  /-- The recovery formula, with the negative thresholds reflected. -/
-  recovery : ∀ θ C, transportBudget θ - exterior θ C =
-    (∫ t in Ioi 0, (∑ i, Real.sigmoid (θ i - t) - rank θ C t)) +
-      ∫ s in Ioi 0, (((d / 2 : ℕ) : ℝ) - rank θ C (-s))
+  /-- A Vandermonde matrix at distinct parameters: any `d/2` of its columns are a basis, which
+  supplies their dimensions. -/
+  exists_basis : ∀ θ (v : Fin d → K), Function.Injective v → ∃ B : Finset (Fin d),
+    B.card = d / 2 ∧ ∀ t, ∑ i ∈ B, Real.sigmoid (θ i - t) ≤
+      rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose t
+  integrableOn_plus : ∀ θ (v : Fin d → K), Function.Injective v →
+    IntegrableOn
+      (fun t => ∑ i, Real.sigmoid (θ i - t) -
+        rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose t)
+      (Ioi 0)
+  integrableOn_minus : ∀ θ (v : Fin d → K), Function.Injective v →
+    IntegrableOn
+      (fun s => ((d / 2 : ℕ) : ℝ) -
+        rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose (-s)) (Ioi 0)
+  /-- The recovery formula ([OpenAI2026HamiltonianPermanent, Equation (10.1)], for the spanning
+  columns of a Vandermonde matrix at distinct parameters), with the negative thresholds
+  reflected. -/
+  recovery : ∀ θ (v : Fin d → K), Function.Injective v →
+    transportBudget θ - exterior θ (Matrix.rectVandermonde v 1 (d / 2)).transpose =
+      (∫ t in Ioi 0,
+        (∑ i, Real.sigmoid (θ i - t) - rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose t)) +
+      ∫ s in Ioi 0, (((d / 2 : ℕ) : ℝ) - rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose (-s))
   antitoneOn_plus : ∀ θ C, AntitoneOn (fun t => ∑ i, Real.sigmoid (θ i - t) - rank θ C t) (Ici 0)
   antitoneOn_minus : ∀ θ C, AntitoneOn (fun s => ((d / 2 : ℕ) : ℝ) - rank θ C (-s)) (Ici 0)
   /-- [OpenAI2026HamiltonianPermanent, Lemma 9.4]: one Vandermonde matrix, at distinct parameters
@@ -141,8 +155,11 @@ structure FlagSources {K : Type*} [Field K] (d : ℕ)
         (S.insertionSum (fun i ℓ => ind i (t - midpointGrid (d ^ 2) (biasRange d) ℓ)
           (thresholdCenter d t)) π ξ d)) - 1 ≤
         rank (biasOf d (ξ ∘ π.symm)) (Matrix.rectVandermonde v 1 (d / 2)).transpose t
-  /-- The weighted price is at least the exterior value. -/
-  exterior_le_price : ∀ θ C, exterior θ C ≤ price θ C
+  /-- The weighted price is at least the exterior value, for a Vandermonde matrix at distinct
+  parameters. -/
+  exterior_le_price : ∀ θ (v : Fin d → K), Function.Injective v →
+    exterior θ (Matrix.rectVandermonde v 1 (d / 2)).transpose ≤
+      price θ (Matrix.rectVandermonde v 1 (d / 2)).transpose
 
 attribute [instance] FlagSources.metric
 
@@ -363,12 +380,6 @@ theorem minus_loss_le (hd : Even d) (hd0 : 0 < d) (π : Equiv.Perm (Fin d))
   field_simp
   ring
 
-/-- Threshold ranks are nonnegative. -/
-theorem rank_nonneg (θ : Fin d → ℝ) (C : Matrix (Fin (d / 2)) (Fin d) K) (t : ℝ) :
-    0 ≤ F.rank θ C t := by
-  obtain ⟨B, -, hB⟩ := F.exists_basis θ C
-  exact (Finset.sum_nonneg fun i _ => Real.sigmoid_nonneg _).trans (hB t)
-
 /-- A tail of the losses on one side: `∫_{2M}^∞ K ≤ d e^{-M}` when `K ≤ d e^{M - t}`. -/
 private theorem setIntegral_Ioi_le {K' : ℝ → ℝ} {M : ℝ} (hK : IntegrableOn K' (Ioi 0))
     (hM : 0 ≤ M) (hbound : ∀ t, 2 * M < t → K' t ≤ d * Real.exp (M - t)) :
@@ -407,10 +418,11 @@ theorem plus_le_exp (θ : Fin d → ℝ) (C : Matrix (Fin (d / 2)) (Fin d) K) {M
   linarith
 
 /-- The loss below `0` is at most `d e^{M - s}`. -/
-theorem minus_le_exp (θ : Fin d → ℝ) (C : Matrix (Fin (d / 2)) (Fin d) K) {M : ℝ}
+theorem minus_le_exp (θ : Fin d → ℝ) {v : Fin d → K} (hv : Function.Injective v) {M : ℝ}
     (hθ : ∀ i, |θ i| ≤ M) (s : ℝ) :
-    ((d / 2 : ℕ) : ℝ) - F.rank θ C (-s) ≤ d * Real.exp (M - s) := by
-  obtain ⟨B, hBc, hB⟩ := F.exists_basis θ C
+    ((d / 2 : ℕ) : ℝ) - F.rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose (-s) ≤
+      d * Real.exp (M - s) := by
+  obtain ⟨B, hBc, hB⟩ := F.exists_basis θ v hv
   have hr := hB (-s)
   have hk : (((d / 2 : ℕ) : ℝ)) = ∑ _i ∈ B, (1 : ℝ) := by simp [hBc]
   have : ((d / 2 : ℕ) : ℝ) - ∑ i ∈ B, Real.sigmoid (θ i - -s) ≤
@@ -429,17 +441,20 @@ theorem minus_le_exp (θ : Fin d → ℝ) (C : Matrix (Fin (d / 2)) (Fin d) K) {
   linarith only [hr, this, hBe]
 
 /-- **The deficit** is at most the losses on `[0, 2M]` on both sides plus `2 d e^{-M}`. -/
-theorem deficit_le (θ : Fin d → ℝ) (C : Matrix (Fin (d / 2)) (Fin d) K) {M : ℝ} (hM : 0 ≤ M)
-    (hθ : ∀ i, |θ i| ≤ M) :
-    transportBudget θ - F.exterior θ C ≤
-      (∫ t in (0)..(2 * M), (∑ i, Real.sigmoid (θ i - t) - F.rank θ C t)) +
-        (∫ s in (0)..(2 * M), (((d / 2 : ℕ) : ℝ) - F.rank θ C (-s))) +
+theorem deficit_le (θ : Fin d → ℝ) {v : Fin d → K} (hv : Function.Injective v) {M : ℝ}
+    (hM : 0 ≤ M) (hθ : ∀ i, |θ i| ≤ M) :
+    transportBudget θ - F.exterior θ (Matrix.rectVandermonde v 1 (d / 2)).transpose ≤
+      (∫ t in (0)..(2 * M),
+          (∑ i, Real.sigmoid (θ i - t) -
+            F.rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose t)) +
+        (∫ s in (0)..(2 * M),
+          (((d / 2 : ℕ) : ℝ) - F.rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose (-s))) +
           2 * d * Real.exp (-M) := by
-  rw [F.recovery θ C]
-  have h1 := setIntegral_Ioi_le (d := d) (F.integrableOn_plus θ C) hM fun t _ =>
-    F.plus_le_exp θ C hθ t
-  have h2 := setIntegral_Ioi_le (d := d) (F.integrableOn_minus θ C) hM fun s _ =>
-    F.minus_le_exp θ C hθ s
+  rw [F.recovery θ v hv]
+  have h1 := setIntegral_Ioi_le (d := d) (F.integrableOn_plus θ v hv) hM fun t _ =>
+    F.plus_le_exp θ (Matrix.rectVandermonde v 1 (d / 2)).transpose hθ t
+  have h2 := setIntegral_Ioi_le (d := d) (F.integrableOn_minus θ v hv) hM fun s _ =>
+    F.minus_le_exp θ hv hθ s
   beta_reduce at h1 h2
   refine (add_le_add h1 h2).trans (le_of_eq ?_)
   ring
@@ -600,10 +615,10 @@ theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d
   have hd0' : (0 : ℝ) < d := by positivity
   -- The deficit.
   have hD (ω : Ω) : D ω ≤ (∫ t in (0)..(2 * M), Kp ω t) + (∫ s in (0)..(2 * M), Km ω s) +
-      2 * d * Real.exp (-M) := F.deficit_le (θ ω) (C ω) hM0 (hθ ω)
+      2 * d * Real.exp (-M) := F.deficit_le (θ ω) (hv ω) hM0 (hθ ω)
   have hDnn (ω : Ω) : 0 ≤ D ω := by
     change 0 ≤ transportBudget (θ ω) - F.exterior (θ ω) (C ω)
-    rw [F.recovery]
+    rw [F.recovery (θ ω) (v ω) (hv ω)]
     refine add_nonneg (setIntegral_nonneg measurableSet_Ioi fun t _ => ?_)
       (setIntegral_nonneg measurableSet_Ioi fun t _ => ?_)
     · linarith [F.rank_le_sum (θ ω) (C ω) t]
@@ -659,7 +674,7 @@ theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d
   have hIm := Fintype.expect_intervalIntegral_le_of_dyadic (K := Km) (a := 1) (b := 6) (c := 1)
     (D := d) (T := 2 * M) hM0 zero_le_one hdR hJ1 le_rfl
     (fun ω => F.antitoneOn_minus (θ ω) (C ω)) h0m htestm
-    (fun ω s _ => F.minus_le_exp (θ ω) (C ω) (hθ ω) s)
+    (fun ω s _ => F.minus_le_exp (θ ω) (hv ω) (hθ ω) s)
   set Bnd := 2 * (M * (3 + 6 * (J + 2))) + 4 * d * Real.exp (-M) with hBnd
   have hED : 𝔼 ω, D ω ≤ Bnd := by
     calc 𝔼 ω, D ω ≤ 𝔼 ω : Ω, ((∫ t in (0)..(2 * M), Kp ω t) + (∫ s in (0)..(2 * M), Km ω s) +
@@ -694,7 +709,7 @@ theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d
       by_contra h
       exact hω (Finset.mem_filter.mpr ⟨Finset.mem_univ _, not_le.mp h⟩)
     have h2 := deficit_const_le (d := d) (by omega)
-    have h3 := F.exterior_le_price (θ ω) (C ω)
+    have h3 := F.exterior_le_price (θ ω) (v ω) (hv ω)
     change transportBudget (θ ω) - 300 * M * Real.log d ≤ price (θ ω) (C ω)
     have h4 : D ω = transportBudget (θ ω) - F.exterior (θ ω) (C ω) := rfl
     rw [hBnd] at h1
