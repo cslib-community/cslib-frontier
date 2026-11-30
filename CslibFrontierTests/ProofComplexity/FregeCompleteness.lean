@@ -9,7 +9,7 @@ import CslibFrontier.Logics.Propositional.Frege.Completeness
 /-! Concrete clients for `Frege.proofSize`, `DerivableInSizeAndWidth`, Kalmár completeness,
 implicational completeness, and biconditional replacement. -/
 
-namespace CslibFrontierTests.FregeCompleteness
+namespace CslibFrontierTests.ProofComplexity.FregeCompleteness
 
 open Cslib.Logic.PL Cslib.Logic.PL.Frege Cslib.Logic.PL.Frege.Formula
 
@@ -83,4 +83,4 @@ example {V : Type*} (Γ : List (Formula V)) (a b a' b' : Formula V)
   obtain ⟨L, hL, hmem, _, _⟩ := hd
   exact ⟨L, hL, hmem⟩
 
-end CslibFrontierTests.FregeCompleteness
+end CslibFrontierTests.ProofComplexity.FregeCompleteness
