@@ -101,8 +101,7 @@ structure JucSigAdversaryAdmissible (m : ℕ) [NeZero m] {Q R : Type} (control :
   (counting one more per request) at most a polynomial of the security parameter and of the
   length of the request that `A` received. -/
   sends : ∃ c k : ℕ, ∀ (κ : ℕ) (C : Finset (Fin 2)) (q : Q) (s : (A κ C).State),
-      OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) fun x => ((jucRealNetPort m).query x).length + 1)
+      OracleComp.IsCostBounded (WordInterface.net (jucRealNetPort m)).requestCost
         (((A κ C).handle q).run s) (c * (κ + (control.query q).length + 1) ^ k)
 
 /-- Library infrastructure (no cited result): the dummy adversary is admissible. It keeps no
@@ -114,8 +113,7 @@ theorem jucSigAdversaryAdmissible_dummy (m : ℕ) [NeZero m] :
     obtain ⟨a⟩ := Adversary.isPPT_dummyAdversary 2 (jucRealNetPort m)
     exact a.exists_steady_of_subsingleton fun _ _ => (inferInstance : Subsingleton PUnit)
   sends := ⟨1, 1, fun κ C q s => by
-    have h : OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) fun x => ((jucRealNetPort m).query x).length + 1)
+    have h : OracleComp.IsCostBounded (WordInterface.net (jucRealNetPort m)).requestCost
         (((dummyAdversary 2 (JucRoutedQ m) JucRoutedR κ C).handle q).run s)
         (((jucRealNetPort m).query q).length + 1 + 0) :=
       OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query (Sum.inr q))

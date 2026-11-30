@@ -134,6 +134,16 @@ private def initialWord (cd : StateCodec D) (x : Call n iE.Channel) : List Bool 
   let c := cd x.1.secParam x.1.corrupted
   c.enc (c.decode (dropFrame x.2.2))
 
+private theorem initialWord_poly (d : PPTCertificate D iI iJ) :
+    ComputableInPolyTime (initialWord (iE := iE) d.codec) (callEnc n iE) encBits := by
+  have hp : ComputableInPolyTime (fun x : Call n iE.Channel => x.1)
+      (callEnc n iE) (encPPTParam n) := by
+    unfold callEnc encHandlerCall; fun_prop
+  have hw : ComputableInPolyTime (fun x : Call n iE.Channel => x.2.2)
+      (callEnc n iE) encBits := by
+    unfold callEnc encHandlerCall; fun_prop
+  exact d.normalize.comp (hp.prod (ComputableInPolyTime.dropFrame.comp hw))
+
 /-- The caller uses the internal cap. The callee keeps the original prefix bound for
 its own imported oracle. Its initializer here recovers the supplied encoded state. -/
 private def wordSimulation (iI : WordInterface I) (iJ : WordInterface J) (iE : WordInterface E)
@@ -155,12 +165,9 @@ private theorem simulation_poly (a : PPTCertificate A iJ iE) (d : PPTCertificate
     (withCap x.1 (cap x), x.2.1, unframe x.2.2)
   have hp : ComputableInPolyTime (fun x : Call n iE.Channel => x.1) W P := by
     unfold W P callEnc encHandlerCall; fun_prop
-  have hw : ComputableInPolyTime (fun x : Call n iE.Channel => x.2.2) W encBits := by
-    unfold W callEnc encHandlerCall; fun_prop
   have hprep : ComputableInPolyTime prepare W (callEnc n iE) := by
     unfold prepare withCap W P callEnc encHandlerCall at *
     fun_prop
-  have hinit := d.normalize.comp (hp.prod (ComputableInPolyTime.dropFrame.comp hw))
   have hhandler := d.handle.preprocess
     ((hp.comp (ComputableInPolyTime.fst W
       (encPair (encPair (encFinite iJ.Channel) encBits) encBits))).prod
@@ -172,7 +179,7 @@ private theorem simulation_poly (a : PPTCertificate A iJ iE) (d : PPTCertificate
     (Operation := iJ.Channel) (External := iI.Channel) (operationEncoding := encFinite iJ.Channel)
     (program := fun y : Call n iE.Channel => wordHandle A iJ iE a.codec y.1 y.2.1 y.2.2)
     (handler := fun x => wordHandle D iI iJ d.codec x.1)
-    a.handle hprep hhandler hinit
+    a.handle hprep hhandler (initialWord_poly (iE := iE) d)
     (fun x s => s ∈ Set.range (d.codec x.1.secParam x.1.corrupted).enc)
     (fun x => ⟨_, rfl⟩) hg (fun x req s hinv r hr => d.preserve_wordHandle x.1 req s hinv r hr)
 
@@ -464,6 +471,16 @@ call costs the length of its request word plus one. -/
 abbrev WordInterface.requestCost (iJ : WordInterface J) : ℕ ⊕ ιJ → ℕ :=
   Sum.elim (fun _ => 0) fun q => (iJ.request q).length + 1
 
+/-- Spending `cost ≤ B` units of budget at rate `K` keeps the current step within the total
+budget `M` and pays for callee state growth plus the remaining budget. -/
+private theorem cost_step_bounds {s0 s1 cost B K M : ℕ} (hle : cost ≤ B)
+    (hs : s0 + K * B ≤ M) (hgrow : s1 ≤ s0 + K * cost) :
+    s0 + K * cost ≤ M ∧ s1 + K * (B - cost) ≤ s0 + K * B := by
+  have hsplit : K * cost + K * (B - cost) = K * B := by
+    rw [← Nat.mul_add, Nat.add_sub_cancel' hle]
+  exact ⟨(Nat.add_le_add_left (Nat.mul_le_mul_left K hle) _).trans hs,
+    (Nat.add_le_add_right hgrow _).trans (le_of_eq (by rw [Nat.add_assoc, hsplit]))⟩
+
 /-- A machine whose replies and whose state exceed the size of its state by at most `K` per unit
 of request cost answers a caller of budget `B` from a state `s0` with replies of length at most
 `size s0 + K * B`: the remaining budget pays for the growth of the state. -/
@@ -485,17 +502,14 @@ private theorem repliesFitOn_of_cost (m : Machine I J) (iI : WordInterface I)
     cases op with
     | inl k => exact .coin fun a => ih a (B - 0) (hcont a) s0 (by rwa [Nat.sub_zero]) s
     | inr q =>
-      have hle' : (iJ.request q).length + 1 ≤ B := hle
-      have hsplit : K * ((iJ.request q).length + 1) + K * (B - ((iJ.request q).length + 1)) =
-          K * B := by rw [← Nat.mul_add, Nat.add_sub_cancel' hle']
       refine .query (fun x hx => ?_) (fun x hx => ?_)
       · obtain ⟨⟨reply, nextMachine⟩, nextOracle⟩ := x
-        exact (step q s0 _ (ProbOracleComp.mem_support_of_mem oracle hx)).1.trans
-          ((Nat.add_le_add_left (Nat.mul_le_mul_left K hle') _).trans hs)
+        have hstep := step q s0 _ (ProbOracleComp.mem_support_of_mem oracle hx)
+        exact hstep.1.trans (cost_step_bounds hle hs hstep.2).1
       · obtain ⟨⟨reply, nextMachine⟩, nextOracle⟩ := x
-        have h := (step q s0 _ (ProbOracleComp.mem_support_of_mem oracle hx)).2
+        have hstep := step q s0 _ (ProbOracleComp.mem_support_of_mem oracle hx)
         exact ih reply (B - ((iJ.request q).length + 1)) (hcont reply) nextMachine
-          ((Nat.add_le_add_right h _).trans (by rw [Nat.add_assoc, hsplit]; exact hs)) nextOracle
+          ((cost_step_bounds hle hs hstep.2).2.trans hs) nextOracle
 
 /-- The cost-budgeted form of the run invariant: the projected result of the caller is supported
 at the prefix `M`, and the state of the machine has grown by at most `K * B`. -/
@@ -534,17 +548,13 @@ private theorem runFrom_cost_bounds {α : Type} (m : Machine I J) (iI : WordInte
         ProbOracleComp.simulate_sample]
       exact OracleComp.mem_supportWith_bind_iff.mpr ⟨u, by simp [PMF.uniformOfFintype_apply], hu'⟩
     | inr q =>
-      have hle' : (iJ.request q).length + 1 ≤ B := hle
-      have hsplit : K * ((iJ.request q).length + 1) + K * (B - ((iJ.request q).length + 1)) =
-          K * B := by rw [← Nat.mul_add, Nat.add_sub_cancel' hle']
       change x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
         (m.runFrom (ProbOracleComp.query q >>= cont) s)) at hx
       rw [Machine.runFrom_bind, Machine.runFrom_query] at hx
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hx
       obtain ⟨y, hy, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
       obtain ⟨hq, hsz⟩ := step q s y hy
-      have hgrow : size y.2 + K * (B - ((iJ.request q).length + 1)) ≤ size s + K * B :=
-        (Nat.add_le_add_right hsz _).trans (le_of_eq (by rw [Nat.add_assoc, hsplit]))
+      obtain ⟨hrep, hgrow⟩ := cost_step_bounds hle hs hsz
       obtain ⟨hout, hend⟩ := ih y.1 (B - ((iJ.request q).length + 1)) (hcont y.1) y.2
         (hgrow.trans hs) x hx'
       refine ⟨?_, hend.trans hgrow⟩
@@ -552,8 +562,7 @@ private theorem runFrom_cost_bounds {α : Type} (m : Machine I J) (iI : WordInte
         (ProbOracleComp.lowerWith iJ M (ProbOracleComp.query q >>= cont))
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
       exact OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨y.1, supported_reply iJ q y.1 M
-          (hq.trans ((Nat.add_le_add_left (Nat.mul_le_mul_left K hle') _).trans hs)), hout⟩
+        ⟨y.1, supported_reply iJ q y.1 M (hq.trans hrep), hout⟩
 
 /-- A strict polynomial-time certificate for a composite whose callee has no bound on its state.
 The callee `D`, with certificate `d`, answers a request with a reply that exceeds its encoded
@@ -590,16 +599,11 @@ theorem PPTCertificate.isPPT_comp_of_steady (a : PPTCertificate A iJ iE)
     unfold W callEnc encHandlerCall; fun_prop
   have hreq : ComputableInPolyTime (fun x : Call n iE.Channel => x.2.1.2) W encBits := by
     unfold W callEnc encHandlerCall; fun_prop
-  have hw : ComputableInPolyTime (fun x : Call n iE.Channel => x.2.2) W encBits := by
-    unfold W callEnc encHandlerCall; fun_prop
-  have hsize := (ComputableInPolyTime.length_bits).comp
-    (d.normalize.comp (hp.prod (ComputableInPolyTime.dropFrame.comp hw)))
   let cap : Call n iE.Channel → ℕ := fun x =>
-    ((d.codec x.1.secParam x.1.corrupted).enc
-      ((d.codec x.1.secParam x.1.corrupted).decode (dropFrame x.2.2))).length +
-      K x.1 * budget x.1 x.2.1.2
+    (initialWord (iE := iE) d.codec x).length + K x.1 * budget x.1 x.2.1.2
   have hcap : ComputableInPolyTime cap W encUnary :=
-    hsize.unary_add' ((hK.comp hp).unary_mul' (hbudget.comp (hp.prod hreq)))
+    (ComputableInPolyTime.length_bits.comp (initialWord_poly (iE := iE) d)).unary_add'
+      ((hK.comp hp).unary_mul' (hbudget.comp (hp.prod hreq)))
   have hunary : ∀ k : ℕ, k ≤ (encUnary k).length := fun k => by simp
   have hKpoly : PolyBounded (fun p => (encPPTParam n p).length) K :=
     hK.polyBounded_length.mono fun p => hunary (K p)
