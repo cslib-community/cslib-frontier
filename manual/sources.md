@@ -4854,6 +4854,16 @@ Szilvia Pápai.
 Econometrica 68(6), 1403–1433, 2000. https://doi.org/10.1111/1468-0262.00166 . Bibliographic metadata checked via search records on 2026-11-24 UTC; the publisher's text is paywalled and was not inspected, so no internal lemma or theorem locator is claimed.
 Cited as standard background (`Papai2000`) for the equivalence between strong group strategy-proofness and strategy-proofness plus non-bossiness on strict private-good preference domains (`HousingMechanism.isGroupStrategyProof_iff`).
 
+<a id="parkes2007"></a>
+## parkes2007
+
+David C. Parkes.
+"Online Mechanisms."
+Chapter 16 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 411–440 (ISBN `978-0-521-87282-9`). https://doi.org/10.1017/CBO9780511800481.018 ; university-hosted 2007 CUP book PDF https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`; PDF page = printed page + 21).
+The library's key is `Parkes2007`.
+Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (printed pp. 411–439 = PDF pp. 432–460): Section 16.3.3 (pp. 424–427: random-ordering adversarial model matching a set of `N` values with `N` arrival–departure intervals, offline Vickrey revenue benchmark `R*(θ)`, Example 16.20 naive `⌊6/e⌋ = 2` cutoff delayed-arrival manipulation on p. 426, adaptive limited-supply `Auction 3` and Theorem 16.21 strong truthfulness under no early-arrival and arbitrary departure misreports on p. 426, Example 16.22 six-agent trace on p. 427, and Theorem 16.23 `(e + o(1))`-efficiency and `(e² + o(1))`-revenue competitive bounds as `N → ∞` on p. 427).
+Formalized in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Online/SecretaryAuction.lean) (together with the `4`-competitive efficiency and `8`-competitive revenue `Binomial(N, 1/2)` sample-split bounds of `HajiaghayiKleinbergParkes2004`).
+
 <a id="pedersen1991"></a>
 ## pedersen1991
 
