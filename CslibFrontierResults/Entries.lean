@@ -61,12 +61,10 @@ import CslibFrontier.Computability.Complexity.Classes.Advice.OneBit
 import CslibFrontier.Computability.Complexity.Classes.Advice.LengthComparison
 import CslibFrontier.Computability.Circuit.Boolean.Advice.Hierarchy
 import CslibFrontier.Algorithms.Lean.Arborescence.PolyTime
-import CslibFrontier.Algorithms.Lean.DFS.SCC
 import CslibFrontier.Algorithms.Lean.DyadicRecovery
 import CslibFrontier.Algorithms.Lean.MaxDicut.GoemansWilliamson
 import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamson
 import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamsonMaxTwoSAT
-import CslibFrontier.Algorithms.Lean.TwoSAT
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates
 import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 import CslibFrontier.Algorithms.WordRAM.Schoening.Amplify
@@ -381,8 +379,6 @@ import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.StableSet
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TSP
 import CslibFrontier.DataStructure.BTree.Comparisons.LowerBound
 import CslibFrontier.DataStructure.Dictionary.UniformProbing
-import CslibFrontier.DataStructure.NearNeighbor.Angular
-import CslibFrontier.DataStructure.NearNeighbor.PStable
 import CslibFrontier.DataStructure.Paging.Marking
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Sturm
@@ -428,9 +424,7 @@ import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Coloring
 import CslibFrontier.Logics.FirstOrder.Ordered.Problems.IndependentSetReduction
 import CslibFrontier.Logics.FirstOrder.Ordered.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
-import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Binary
 import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Sentence
-import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Undecidability
 import CslibFrontier.Logics.FirstOrder.ZeroOneLaw
 import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.BinomialRandomGraph
 import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Infinitary
@@ -3939,51 +3933,6 @@ register_result "ordered-np-complete-problems" where
     Complexity.ThreeColoring, Complexity.IndependentSet, Complexity.Clique, and \
     Complexity.VertexCover."
 
-register_result "trakhtenbrot" where
-  title := "Trakhtenbrot: finite satisfiability is undecidable"
-  topic := "descriptive complexity"
-  sources := [
-    { paper := Trakhtenbrot1950, theorem := unverified, locator := unverified },
-    { paper := Libkin2004, theorem := "Theorem 9.2 and Corollary 9.3", locator := unverified }
-  ]
-  theorems := [
-    Cslib.Logic.FO.RawFormula.not_computablePred_finSat,
-    Cslib.Logic.FO.RawFormula.not_rePred_finValid,
-    Cslib.Logic.FO.RawFormula.not_rePred_not_finSat,
-    Cslib.Logic.FO.RawFormula.exists_finValid_not_of_rePred,
-    Cslib.Logic.FO.RawFormula.exists_finValid_unprovable
-  ]
-  scope := "Library-local raw relational formulas (RawFormula, with equality and relation \
-    symbols named by natural numbers), not Mathlib L.Sentence; the reduction uses unboundedly \
-    many symbols of arity at most three. FinSat asks for some, FinValid for every, finite \
-    nonempty structure and assignment. Decidability is Mathlib's ComputablePred/REPred; the \
-    reduction is from halting of Mathlib's Code.evaln, not from Turing machine runs. \
-    Corollaries: every r.e. set of finitely valid formulas misses one, so no sound proof \
-    system with a decidable proof relation proves every finitely valid formula. The \
-    sharpening to a fixed vocabulary containing a relation symbol of arity at least two and \
-    the transfer to Mathlib sentences are separate entries."
-
-register_result "trakhtenbrot-binary" where
-  title := "Trakhtenbrot's theorem for a vocabulary with a relation symbol of arity at least two"
-  topic := "descriptive complexity"
-  sources := [
-    { paper := Libkin2004, theorem := "Theorem 9.2 and Corollary 9.3", locator := unverified }
-  ]
-  theorems := [
-    Cslib.Logic.FO.RawFormula.not_exists_computable_finSat_of_mem,
-    Cslib.Logic.FO.RawFormula.not_exists_rePred_finValid_of_mem,
-    Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_not_of_rePred,
-    Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_unprovable
-  ]
-  scope := "For every vocabulary σ ⊆ ℕ × ℕ of (symbol, arity) pairs containing a symbol of \
-    arity at least two, no computable procedure is correct for finite satisfiability on the \
-    raw sentences over σ, and the finitely valid sentences over σ are not r.e.; hence every \
-    r.e. set of finitely valid sentences misses one over σ, and no sound proof system with a \
-    decidable proof relation proves them all. Libkin's Theorem 9.2 and Corollary 9.3 state \
-    the binary case; higher arities pad binary atoms by repeating the second argument. Raw \
-    library-local syntax with finite nonempty models; the form for Mathlib's L.Sentence is \
-    the entry trakhtenbrot-sentence."
-
 register_result "trakhtenbrot-sentence" where
   title := "Trakhtenbrot's theorem for Mathlib sentences"
   topic := "descriptive complexity"
@@ -5283,23 +5232,6 @@ register_result "simhash" where
     Proves exact collision probability `1 - angle u v / pi` on nonzero vectors, cosine-similarity \
     sensitivity on unit vectors, and Charikar's triangle inequality for measurable collision laws."
 
-register_result "angular-near-neighbor" where
-  title := "Approximate near neighbours in angular distance via SimHash"
-  topic := "algorithms"
-  sources := [
-    { paper := Charikar2002, theorem := unverified, locator := unverified },
-    { paper := IndykMotwani1998, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.DataStructure.NearNeighbor.rho_simHash_le,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_simHash_eq_none_le
-  ]
-  scope := "Static `(c, theta)`-approximate near-neighbour query bound over `Measure.pi` tables of \
-    `k = numHashes` AND-composed SimHash bits (`L = numTables`, stopping rule `T = 3 * L`). \
-    Proves exponent `rho <= 1 / c` and failure probability at most `exp (-1) + 1 / 3` whenever \
-    `0 < theta`, `1 < c`, and `c * theta < pi`. Probabilistic query failure only; word-RAM hash \
-    buckets, seed storage, dynamic updates, and query runtime are not formalized."
-
 register_result "p-stable-lsh" where
   title := "p-stable LSH collision probabilities for p = 1 and p = 2"
   topic := "algorithms"
@@ -5318,25 +5250,6 @@ register_result "p-stable-lsh" where
     Cauchy) collision formulas including Datar et al.'s integral representation and closed \
     forms, strict positivity, and strict monotonicity. General `p` in `(0, 2) \\ {1, 2}` is \
     not formalized."
-
-register_result "p-stable-near-neighbor" where
-  title := "Approximate near neighbours in l_2 and l_1 via p-stable LSH"
-  topic := "algorithms"
-  sources := [
-    { paper := DatarImmorlicaIndykMirrokni2004, theorem := unverified, locator := unverified },
-    { paper := HarPeledIndykMotwani2012, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.DataStructure.NearNeighbor.rho_p2Stable_lt_one,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_p2Stable_eq_none_le,
-    Cslib.DataStructure.NearNeighbor.rho_p1Stable_lt_one,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_p1Stable_eq_none_le
-  ]
-  scope := "Static `(c, d)`-approximate near-neighbour guarantees over `Measure.pi` AND tables \
-    for Euclidean distance (`p = 2`, `stdGaussian E`) and `l_1` distance (`p = 1`, product \
-    `cauchyMeasure 0 1`), proving sublinear `rho < 1` and query failure at most `exp (-1) + 1 / 3` \
-    when `0 < w`, `0 < d`, and `1 < c`. Probabilistic query failure only; word-RAM hash buckets, \
-    seed storage, dynamic updates, and query runtime are not formalized."
 
 register_result "goemans-williamson-max2sat" where
   title := "Goemans–Williamson α-approximation rounding for MAX-2SAT (α > 0.87856)"
@@ -5612,8 +5525,8 @@ register_result "bareiss-rational-elimination" where
     and denominator bit-length bounds via stageEntryBound). Local adaptation: clears row \
     denominators upfront and tracks fraction-free minor-scaled Jordan updates with a \
     factorial/Hadamard bound rather than Schrijver's normalized rational elimination \
-    (Section 3.3, pp. 32–35). Bounded milestone of Issue #3672 (circulant spectra and fibre-sum \
-    bounds remain open there)."
+    (Section 3.3, pp. 32–35). Bounded milestone of Issue #3672; see that issue for the \
+    remaining exact-exponential algorithm objectives."
 
 register_result "bareiss-rational-elimination-polytime" where
   title := "Polynomial-time multi-tape Turing certificates for rational Gaussian elimination"
@@ -5637,46 +5550,8 @@ register_result "bareiss-rational-elimination-polytime" where
     enc_structure codecs with explicit unary matrix dimensions and framed signed-binary/rational \
     entries to certify native multi-tape time and workspace bounds unconditionally (including on \
     ragged or oversized-header inputs), whereas Schrijver Section 3.3 analyzes normalized \
-    rational elimination in binary input encoding size. Bounded milestone of Issue #3672 \
-    (circulant spectra and fibre-sum bounds remain open there)."
-
-register_result "topological-sort" where
-  title := "Depth-first-search topological sort iff acyclic"
-  topic := "algorithms"
-  sources := [
-    { paper := CLRS2009, theorem := "§22.4 TOPOLOGICAL-SORT and Theorem 22.12",
-      locator := "3rd ed., §22.4 TOPOLOGICAL-SORT & cost paragraph (printed p. 613) and \
-        Theorem 22.12 (p. 614)" }
-  ]
-  theorems := [
-    Cslib.Algorithms.Lean.DFS.isTopologicalOrder_topologicalSort_iff,
-    Cslib.Algorithms.Lean.DFS.acyclic_iff_exists_isTopologicalOrder
-  ]
-  scope := "Pure reverse-DFS-finishing-order topological sort on adjacency lists adj : V → List V, \
-    requiring a supplied vertex list vs covering all vertices (∀ v, v ∈ vs). Whereas CLRS proves \
-    correctness on DAGs, Lean returns reverse DFS finishing order on every graph and proves it is \
-    a topological order if and only if the graph is acyclic. Linear-time standard-basis Word-RAM \
-    execution is registered separately in topological-sort-wordram."
-
-register_result "kosaraju-scc" where
-  title := "Kosaraju's strongly connected components and condensation order"
-  topic := "algorithms"
-  sources := [
-    { paper := CLRS2009, theorem := "§22.5 STRONGLY-CONNECTED-COMPONENTS and Theorem 22.16",
-      locator := "3rd ed., §22.5 STRONGLY-CONNECTED-COMPONENTS & cost paragraph (p. 617), \
-        Theorem 22.16 (pp. 619–620), and condensation-order paragraph (p. 620)" }
-  ]
-  theorems := [
-    Cslib.Algorithms.Lean.DFS.isSCCCondensation_sccs,
-    Cslib.Algorithms.Lean.DFS.IsSCCCondensation.indexComponents_eq_iff,
-    Cslib.Algorithms.Lean.DFS.IsSCCCondensation.indexComponents_le_of_edge
-  ]
-  scope := "Pure two-pass Kosaraju SCC decomposition on adjacency lists adj : V → List V, \
-    requiring the supplied vertex list vs to cover all vertices (∀ v, v ∈ vs), as required by \
-    isSCCCondensation_sccs. Returns duplicate-free mutual-reachability components in forward \
-    condensation topological order, together with the component-label partition and condensation \
-    monotonicity bridges (indexComponents_eq_iff, indexComponents_le_of_edge). Linear-time \
-    standard-basis Word-RAM execution is registered separately in kosaraju-scc-wordram."
+    rational elimination in binary input encoding size. Bounded milestone of Issue #3672; see \
+    that issue for the remaining exact-exponential algorithm objectives."
 
 register_result "selected-entries-subset-convolution" where
   title := "Selected entries of ranked subset convolution by the trimmed fast zeta transform"
@@ -5711,26 +5586,6 @@ register_result "selected-entries-subset-convolution" where
     Cs.length (highCount (t₁ + t₂) s)) and Fits w (valueEnvelope d W). Pure commutative-ring \
     correctness is in CslibFrontier.Algorithms.Lean.TrimmedYates; Theorem 2.3 (3SUM hashing) \
     remains open (#4667)."
-
-register_result "twosat-linear-timem" where
-  title := "Aspvall–Plass–Tarjan implication-graph 2-SAT solver and witness construction"
-  topic := "algorithms"
-  sources := [
-    { paper := AspvallPlassTarjan1979, theorem := "Theorem 1 and \"Two-satisfiability algorithm\"",
-      locator := "1979 journal scan, printed p. 121 steps 1(i)–(ii) and p. 122" }
-  ]
-  theorems := [
-    Cslib.Algorithms.Lean.TwoSAT.solve_eq_some,
-    Cslib.Algorithms.Lean.TwoSAT.isSome_solve_iff,
-    Cslib.Algorithms.Lean.TwoSAT.solveFin_eq_some,
-    Cslib.Algorithms.Lean.TwoSAT.isSome_solveNat_iff
-  ]
-  scope := "Pure 2-SAT decision and satisfying-assignment construction on CNF V and CNF (Fin n), \
-    together with variable compaction connecting solveNat to Cslib.Complexity.TwoSAT. Implements \
-    the paper's implication-graph SCC characterization via Kosaraju's SCC pass (this \
-    formalization's own refinement; the paper uses Tarjan's SCC algorithm and also studies \
-    quantified 2-CNF). Linear-time standard-basis Word-RAM execution is registered separately in \
-    twosat-linear-wordram."
 
 register_result "twosat-polytime" where
   title := "Native multi-tape polynomial-time 2-SAT decision and witness construction"
