@@ -208,7 +208,7 @@ structure PDRound where
   deriving DecidableEq, Repr
 
 /-- Swap the two players' coordinates of a stage outcome. -/
-def PDRound.swap (r : PDRound) : PDRound :=
+@[expose] def PDRound.swap (r : PDRound) : PDRound :=
   ⟨r.act₂, r.act₁⟩
 
 @[simp]
@@ -302,13 +302,13 @@ theorem abs_contPayoff₂_le_two {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1
 /-- Strategy pair `(σ₁, σ₂)` is a **subgame-perfect Nash equilibrium (SPNE)** at discount factor
 `δ` if neither player can strictly increase their continuation payoff after any finite public
 history `h` [FriedmanResnickSami2007, §27.2, p. 681]. -/
-def IsSPNE (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
+@[expose] def IsSPNE (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
   (∀ h : PDHistory, ∀ σ₁' : PDStrategy, contPayoff₁ δ σ₁' σ₂ h ≤ contPayoff₁ δ σ₁ σ₂ h) ∧
     ∀ h : PDHistory, ∀ σ₂' : PDStrategy, contPayoff₂ δ σ₁ σ₂' h ≤ contPayoff₂ δ σ₁ σ₂ h
 
 /-- Absence of profitable one-shot deviations for both players at every finite public history `h`
 [FriedmanResnickSami2007, §27.2, p. 681]. -/
-def NoOneShotDev (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
+@[expose] def NoOneShotDev (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
   (∀ h : PDHistory, ∀ a : PDAction,
     (1 - δ) * pdPayoff a (σ₂ h) + δ * contPayoff₁ δ σ₁ σ₂ (h ++ [⟨a, σ₂ h⟩]) ≤
       contPayoff₁ δ σ₁ σ₂ h) ∧
