@@ -18,6 +18,7 @@ public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.GameTheory.Strategic.Symmetric
 public import Mathlib.Data.Sym.Card
 import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Sparse
+import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -141,13 +142,6 @@ private def permProfileEquiv (π : Equiv.Perm ι) : (ι → A) ≃ (ι → A) wh
   left_inv s := funext fun i => by simp
   right_inv s := funext fun i => by simp
 
-omit [Fintype ι] [Fintype A] in
-private theorem update_comp_perm [DecidableEq ι] (π : Equiv.Perm ι) (s : ι → A) (i : ι) (a : A) :
-    update (s ∘ π) i a = (update s (π i) a) ∘ π := funext fun k => by
-  rcases eq_or_ne k i with rfl | hk
-  · simp
-  · simp [hk, π.injective.ne hk]
-
 /-- Permuting players in a joint profile distribution: `(permuteDist π σ).weights s = σ (s ∘ π)`. -/
 noncomputable def permuteDist [DecidableEq ι] (π : Equiv.Perm ι)
     (σ : Convexity.StdSimplex ℝ (ι → A)) :
@@ -198,7 +192,7 @@ theorem isCorrelatedEquilibrium_permuteDist [DecidableEq ι] {G : CostGame ι (f
       σ.weights.sum (fun s w =>
         w * if s (π.symm i) = a then G.cost (π.symm i) (update s (π.symm i) b) else 0) :=
     Finsupp.sum_congr fun s _ => by
-      rw [update_comp_perm, hG π.symm (update s (π.symm i) b) i]
+      rw [CostGame.update_comp_perm, hG π.symm (update s (π.symm i) b) i]
       rfl
   rw [hL, hR]
   exact hσ (π.symm i) a b
@@ -429,7 +423,7 @@ private theorem sum_regret_eq_symRegret [DecidableEq ι] [DecidableEq A]
     hG π (repProfile h) i
   have h2 : G.cost i (update (repProfile h ∘ π) i b) =
       G.cost (π i) (update (repProfile h) (π i) b) := by
-    rw [update_comp_perm, hG π (update (repProfile h) (π i) b) i]
+    rw [CostGame.update_comp_perm, hG π (update (repProfile h) (π i) b) i]
   simp only [Function.comp_apply, h1, h2]
 
 omit [Fintype A] in
@@ -546,7 +540,7 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
         dsimp only [permProfileEquiv, Equiv.coe_fn_mk]
         have h1 : G.cost j (s ∘ π) = G.cost (π j) s := hG π s j
         have h2 : G.cost j (update (s ∘ π) j b) = G.cost (π j) (update s (π j) b) := by
-          rw [update_comp_perm, hG π (update s (π j) b) j]
+          rw [CostGame.update_comp_perm, hG π (update s (π j) b) j]
         have hπj : π j = i := Equiv.swap_apply_right i j
         simp only [hw_perm π s, Function.comp_apply, h1, h2, hπj]
       have hsum_R : ∑ j : ι, R j ≤ 0 := by
@@ -704,7 +698,7 @@ social cost at most `B` ([Papadimitriou2007], Theorem 2.7, p. 49). -/
       σ.weights.sum (fun s w => w * x.game.toGame.toCostGame.socialCost s) ≤ x.costBound}
 
 /-- Undirected simple edge list of `G` indexed by distinct-vertex positions `i < j < n`. -/
-def indepEdgePairs (G : Graph) : List (ℕ × ℕ) :=
+private def indepEdgePairs (G : Graph) : List (ℕ × ℕ) :=
   let vs := G.distinctVertices
   (List.range vs.length).flatMap fun i =>
     ((List.range vs.length).filter fun j =>
@@ -712,7 +706,7 @@ def indepEdgePairs (G : Graph) : List (ℕ × ℕ) :=
 
 /-- Fixed NO-instance for `CongestionHasCorrelatedCostLe`: 1 player with 1 strategy using resource
 `0` of cost `1`, and threshold `0`. -/
-def congestionNoInstance : CongestionCorrelatedCostInstance :=
+private def congestionNoInstance : CongestionCorrelatedCostInstance :=
   ⟨⟨[[[0]]], [[1]]⟩, 0⟩
 
 /-- Reduction from `IndependentSet` to `CongestionHasCorrelatedCostLe`:
@@ -1553,7 +1547,7 @@ expected social welfare at least `W` ([Papadimitriou2007], Theorem 2.7, p. 49). 
 
 /-- Fixed NO-instance for `BinaryGraphicalHasCorrelatedWelfareGe`: 1 player with zero payoffs and
 welfare threshold `1`. -/
-def graphicalNoInstance : BinaryGraphicalCorrelatedWelfareInstance :=
+private def graphicalNoInstance : BinaryGraphicalCorrelatedWelfareInstance :=
   ⟨⟨[[]], [[0, 0]]⟩, 1⟩
 
 private theorem graphicalNoInstance_notMem :
@@ -1595,8 +1589,7 @@ graph of maximum degree at most `4`, and builds the full explicit `{0, 1}` local
 size `2 ^ (1 + deg(i)) ≤ 32` where player `i` earns `1` iff it plays `true` and all neighbors play
 `false`. -/
 def threeSATThreeToGraphicalCE (φ : CNF ℕ) : BinaryGraphicalCorrelatedWelfareInstance :=
-  if (φ.all fun c => decide (c.length ≤ 3)) &&
-      (φ.vars.all fun v => decide (φ.vars.count v ≤ 3)) then
+  if ThreeSATThree.syntaxCheck φ then
     let inst := SAT.toSparseIndependentSet φ
     let G := inst.graph
     let vs := G.distinctVertices
@@ -1739,15 +1732,8 @@ theorem threeSATThreeToGraphicalCE_full_tables (φ : CNF ℕ)
     ((threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val []).length ≤ 4 ∧
     ((threeSATThreeToGraphicalCE φ).game.payoffTables.getD i.val []).length =
       2 ^ (1 + ((threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val []).length) := by
-  by_cases hguard : ((φ.all fun c => decide (c.length ≤ 3)) &&
-      (φ.vars.all fun v => decide (φ.vars.count v ≤ 3))) = true
-  · have hguard' := hguard
-    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hguard'
-    obtain ⟨hw, ho'⟩ := hguard'
-    have ho : ∀ v, φ.vars.count v ≤ 3 := fun v => by
-      by_cases hv : v ∈ φ.vars
-      · exact ho' v hv
-      · simp [List.count_eq_zero.2 hv]
+  by_cases hguard : ThreeSATThree.syntaxCheck φ = true
+  · obtain ⟨hw, ho⟩ := (ThreeSATThree.syntaxCheck_iff φ).1 hguard
     set inst := SAT.toSparseIndependentSet φ
     set G := inst.graph
     set vs := G.distinctVertices
@@ -1792,15 +1778,8 @@ theorem threeSATThreeToGraphicalCE_full_tables (φ : CNF ℕ)
 theorem threeSATThreeToGraphicalCE_mem_iff (φ : CNF ℕ) :
     threeSATThreeToGraphicalCE φ ∈ BinaryGraphicalHasCorrelatedWelfareGe ↔ φ ∈ ThreeSATThree := by
   classical
-  by_cases hguard : ((φ.all fun c => decide (c.length ≤ 3)) &&
-      (φ.vars.all fun v => decide (φ.vars.count v ≤ 3))) = true
-  · have hguard' := hguard
-    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hguard'
-    obtain ⟨hw, ho'⟩ := hguard'
-    have ho : ∀ v, φ.vars.count v ≤ 3 := fun v => by
-      by_cases hv : v ∈ φ.vars
-      · exact ho' v hv
-      · simp [List.count_eq_zero.2 hv]
+  by_cases hguard : ThreeSATThree.syntaxCheck φ = true
+  · obtain ⟨hw, ho⟩ := (ThreeSATThree.syntaxCheck_iff φ).1 hguard
     set inst := SAT.toSparseIndependentSet φ
     set G := inst.graph
     set vs := G.distinctVertices
@@ -1984,9 +1963,7 @@ theorem threeSATThreeToGraphicalCE_mem_iff (φ : CNF ℕ) :
     rw [hno]
     refine ⟨fun h => (graphicalNoInstance_notMem h).elim, fun h3 => ?_⟩
     exfalso
-    apply hguard
-    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
-    exact ⟨h3.1, fun v _ => h3.2.1 v⟩
+    exact hguard ((ThreeSATThree.syntaxCheck_iff φ).2 ⟨h3.1, h3.2.1⟩)
 
 /-- `tableSizeBounded` is computable in polynomial time. -/
 @[fun_prop]
@@ -2001,10 +1978,8 @@ Turing machine. -/
 theorem computableInPolyTime_threeSATThreeToGraphicalCE :
     ComputableInPolyTime threeSATThreeToGraphicalCE
       encCNF encBinaryGraphicalCorrelatedWelfareInstance := by
-  have hguard : ComputableInPolyTime
-      (fun φ : CNF ℕ => (φ.all fun c => decide (c.length ≤ 3)) &&
-        (φ.vars.all fun v => decide (φ.vars.count v ≤ 3))) encCNF encBool := by
-    fun_prop
+  have hguard : ComputableInPolyTime ThreeSATThree.syntaxCheck encCNF encBool :=
+    ThreeSATThree.computableInPolyTime_syntaxCheck
   have hinst : ComputableInPolyTime SAT.toSparseIndependentSet
       encCNF encIndependentSetInstance := SAT.computableInPolyTime_toSparseIndependentSet
   have hG : ComputableInPolyTime (fun φ : CNF ℕ => (SAT.toSparseIndependentSet φ).graph)
