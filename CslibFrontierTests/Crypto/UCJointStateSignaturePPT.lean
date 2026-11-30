@@ -16,10 +16,11 @@ import CslibFrontier.Tactic.PPT
 
 /-! # Tests for the strict polynomial-time side of joint-state signatures
 
-The words of the ports of `JointStateSignature/Ports.lean` at two sessions, the conditions of the
-class `jucSigSource` for the dummy adversary and for an adversary that is not the dummy adversary,
-and a strict polynomial-time environment that runs the joint-state signature protocol in both
-sessions, on which the three statements of `JointStateSignature/Realize.lean` are applied.
+The words of the ports of `JointStateSignature/Ports.lean` at two sessions; the conditions of the
+class `jucSigSource` for an adversary that is not the dummy adversary; and a strict
+polynomial-time environment that runs the joint-state signature protocol in both sessions. The
+output law of that environment is computed in both executions, and the three statements of
+`JointStateSignature/Realize.lean` are applied to it.
 -/
 
 public section
@@ -27,6 +28,13 @@ public section
 namespace Cslib.Crypto.Protocols.UC.JointStateSignaturePPTTests
 
 open Turing.MultiTapeTM Cslib.Probability
+
+/-- The word port with the single query `()` and the single reply `()`, both the empty word. -/
+private def unitPort : WordPort Unit Unit where
+  query := encUnit
+  queryDecoder := Decoder.unit
+  reply := encUnit
+  replyDecoder := Decoder.unit
 
 /-! ### Words of the ports at two sessions -/
 
@@ -79,26 +87,10 @@ example : (jucTickPort 2).queryDecoder.decode [] = .key 0 ∧
 example : (jucRealNetPort 2).replyDecoder.decode [] = .inl none ∧
     (jucIdealNetPort 2).replyDecoder.decode [true, true, true, true] = .inr .ack := ⟨rfl, rfl⟩
 
-/-! ### The dummy adversary -/
-
-/-- The dummy adversary meets both conditions of the class `jucSigSource`. -/
-example : (jucSigSource 2 (jucRealNetPort 2)).Eligible (jucRealNetPort 2)
-    (dummyAdversary 2 (JucRoutedQ 2) JucRoutedR) :=
-  ⟨Adversary.isPPT_dummyAdversary 2 (jucRealNetPort 2), jucSigAdversaryAdmissible_dummy 2⟩
-
-/-- Against the dummy adversary, every strict polynomial-time environment and every set of
-corrupted parties is an accepted test, and `jucSigSim 2` simulates on it. -/
-example (C : Finset (Fin 2))
-    (Z : Environment 2 (SubSessionInput (Fin 2) SigInput) SigOutput (JucRoutedQ 2) JucRoutedR)
-    (hZ : Z.IsPPT (jucPartyPort 2) (jucRealNetPort 2)) :
-    Computational.Close (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C Z)
-      (exec (fsig.multiSession (Fin 2)).toProtocol (jucSigSim 2) C Z) :=
-  (jucSig_dummy_witness 2).close C Z ⟨hZ, trivial⟩
-
 /-! ### An adversary that is not the dummy adversary -/
 
 /-- A concrete adversary other than the dummy adversary meets both conditions of the class
-`jucSigSource`, with no assumption. Its control port carries no information (`jucUnitPort`). On
+`jucSigSource`, with no assumption. Its control port carries no information (`unitPort`). On
 every request it sends the scheduling query `key 0` to the network of the protocol, discards the
 reply and answers `()`; it keeps no state.
 
@@ -117,14 +109,14 @@ example
         handle := fun _ => StateT.lift do
           let _ ← ProbOracleComp.query (Sum.inr (Sum.inl (JucNetQ.key 0)))
           pure () }) :
-    (jucSigSource 2 jucUnitPort).Eligible jucUnitPort A ∧
-      (jucSigTarget 2 Unit Unit).Eligible jucUnitPort (compSim (jucSigSim 2) A) ∧
+    (jucSigSource 2 unitPort).Eligible unitPort A ∧
+      (jucSigTarget 2 Unit Unit).Eligible unitPort (compSim (jucSigSim 2) A) ∧
       ∀ (C : Finset (Fin 2))
         (Z : Environment 2 (SubSessionInput (Fin 2) SigInput) SigOutput Unit Unit),
-        Z.IsPPT (jucPartyPort 2) jucUnitPort →
+        Z.IsPPT (jucPartyPort 2) unitPort →
           Computational.Close (exec (jucSigProtocol 2) A C Z)
             (exec (fsig.multiSession (Fin 2)).toProtocol (compSim (jucSigSim 2) A) C Z) := by
-  have hadm : JucSigAdversaryAdmissible 2 jucUnitPort A := by
+  have hadm : JucSigAdversaryAdmissible 2 unitPort A := by
     subst hA
     refine ⟨⟨{ codec := fun _ _ => punitWordCodec
                init := ?_
@@ -168,52 +160,159 @@ example
           fun a => OracleComp.IsCostBounded.pure (a, s) 0) ?_
       rw [Nat.pow_zero]
       decide
-  have helig : (jucSigSource 2 jucUnitPort).Eligible jucUnitPort A := by
+  have helig : (jucSigSource 2 unitPort).Eligible unitPort A := by
     obtain ⟨a, -⟩ := hadm.steady
     exact ⟨⟨a⟩, hadm⟩
   exact ⟨helig, ⟨isPPT_compSim_jucSigSim 2 hadm, trivial⟩,
-    fun C Z hZ => (jucSig_witness 2 jucUnitPort A helig).close C Z ⟨hZ, trivial⟩⟩
+    fun C Z hZ => (jucSig_witness 2 unitPort A helig).close C Z ⟨hZ, trivial⟩⟩
 
 /-! ### A run of the protocol in two sessions -/
 
-/-- An accepted test in which the protocol runs in both sessions, and the three statements on it.
-Both parties are honest and the adversary is the dummy adversary. The environment gives the
-verifier `1` a verification input in the session `0` and another in the session `1`, has the
-adversary schedule the verifier in both sessions (`submit 1 0`, `submit 1 1`), which sends the two
-requests, tagged by their sessions, to the shared copy of `fsig`, has the adversary deliver a
-verdict to that copy, polls the verifier in the session `1`, and outputs `true` exactly when the
-reply is the verdict `true`.
+/-- An environment that runs the protocol in both sessions, with both parties honest. It gives
+the verifier `1` a verification request in the session `0` and one in the session `1`, both for
+the same key, message and signature. It has the verifier pass the request of the session `0` on
+to the shared copy of `fsig` (`submit 1 0`) and answers it on the backdoor of that copy with the
+verdict `false`; then it does the same for the session `1` (`submit 1 1`) with the verdict
+`true`. Finally it polls the verifier in both sessions, and it outputs `true` exactly when the
+session `0` reports the verdict `false` and the session `1` the verdict `true`.
 
-The environment is strict polynomial time: it makes six calls, reads each reply up to the reply
-bound, and compares the last one. This is all that an accepted test of `jucSigSource` asks. The
-execution of the protocol is therefore close to the execution of the multi-session functionality
-with `jucSigSim 2` (`jucSig_dummy_witness`), with that simulator composed with the dummy
-adversary (`jucSig_witness`), and with the simulator that `jucSig_emulatesOn` gives for the dummy
-adversary, which is in the class `jucSigTarget`. -/
-example
+The shared copy answers one verification request at a time, so the second request is passed on
+only after the first verdict was delivered. No key is registered, so the shared copy takes the
+proposed verdict unless it recorded one for the same request. The two requests reach it with the
+tags of their sessions and are therefore different requests: the verdict `false` recorded for the
+session `0` does not decide the request of the session `1`. -/
+def twoSessionEnv :
+    Environment 2 (SubSessionInput (Fin 2) SigInput) SigOutput (JucRoutedQ 2) JucRoutedR :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (Sum.inl (1, ⟨0, SigInput.verify [] [true] []⟩))
+    let _ ← ProbOracleComp.query (Sum.inl (1, ⟨1, SigInput.verify [] [true] []⟩))
+    let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Sum.inl (JucNetQ.submit 1 0))))
+    let _ ← ProbOracleComp.query
+      (Sum.inr (Sum.inr (Sum.inr (Sum.inr (SigBackQ.deliverVerify false)))))
+    let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Sum.inl (JucNetQ.submit 1 1))))
+    let _ ← ProbOracleComp.query
+      (Sum.inr (Sum.inr (Sum.inr (Sum.inr (SigBackQ.deliverVerify true)))))
+    let r₀ : Option SigOutput ← ProbOracleComp.query (Sum.inl (1, ⟨0, SigInput.pollVerify⟩))
+    let r₁ : Option SigOutput ← ProbOracleComp.query (Sum.inl (1, ⟨1, SigInput.pollVerify⟩))
+    return decide ((r₀, r₁) =
+      (some (SigOutput.verified false), some (SigOutput.verified true)))
+
+/-- One call of a program to a machine whose activation returns `res`: the run continues with the
+reply and from the state of `res`. -/
+private theorem fst_runFrom_query {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type} {α : Type}
+    (M : Machine I E) (q : ιE) (next : E q → ProbOracleComp E α) (x : M.State)
+    {res : E q × M.State} (h : (M.handle q).run x = pure res) :
+    Prod.fst <$> M.runFrom (ProbOracleComp.query q >>= next) x =
+      Prod.fst <$> M.runFrom (next res.1) res.2 :=
+  congrArg (Prod.fst <$> ·) ((Machine.runFrom_bind M _ next x).trans
+    ((congrArg (· >>= fun y => M.runFrom (next y.1) y.2)
+      ((Machine.runFrom_query M q x).trans h)).trans (pure_bind _ _)))
+
+/-- A program that returns a value runs to that value. -/
+private theorem fst_runFrom_pure {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type} {α : Type}
+    (M : Machine I E) (x : M.State) {a b : α} (h : a = b) :
+    Prod.fst <$> M.runFrom (pure a) x = pure b := by
+  subst h
+  simp only [Machine.runFrom_pure, map_pure]
+
+/-- An input to an honest party, as a step of the run of the protocol machine with no corrupted
+party: the reply and the next state are those of `jucRealParty`. -/
+private theorem fst_runFrom_party {α : Type} (κ : ℕ) (i : Fin 2)
+    (req : SubSessionInput (Fin 2) SigInput)
+    (next : Option SigOutput → ProbOracleComp
+      (protocolSpec 2 (SubSessionInput (Fin 2) SigInput) SigOutput (JucRoutedQ 2) JucRoutedR) α)
+    (x : JucState 2 × SigState) :
+    Prod.fst <$> (jucRealMachine 2 κ ∅).runFrom
+        (ProbOracleComp.query (Sum.inl (i, req)) >>= next) x =
+      Prod.fst <$> (jucRealMachine 2 κ ∅).runFrom (next (jucRealParty ∅ i req x).1)
+        (jucRealParty ∅ i req x).2 := by
+  obtain ⟨s, e⟩ := x
+  exact fst_runFrom_query (jucRealMachine 2 κ ∅) (Sum.inl (i, req)) next (s, e)
+    (jucRealMachine_handle_inl_of_notMem 2 κ ∅ (Finset.notMem_empty i) req s e)
+
+/-- A network query, as a step of the run of the protocol machine with no corrupted party: the
+reply and the next state are those of `jucRealNet`. -/
+private theorem fst_runFrom_net {α : Type} (κ : ℕ) (q : JucRoutedQ 2)
+    (next : JucRoutedR → ProbOracleComp
+      (protocolSpec 2 (SubSessionInput (Fin 2) SigInput) SigOutput (JucRoutedQ 2) JucRoutedR) α)
+    (x : JucState 2 × SigState) :
+    Prod.fst <$> (jucRealMachine 2 κ ∅).runFrom (ProbOracleComp.query (Sum.inr q) >>= next) x =
+      Prod.fst <$> (jucRealMachine 2 κ ∅).runFrom (next (jucRealNet ∅ q x).1)
+        (jucRealNet ∅ q x).2 := by
+  obtain ⟨s, e⟩ := x
+  exact fst_runFrom_query (jucRealMachine 2 κ ∅) (Sum.inr q) next (s, e)
+    (jucRealMachine_handle_net 2 κ ∅ q s e)
+
+/-- The output law of an execution of the protocol with the dummy adversary and no corrupted
+party, from the result of the run of the environment against the protocol machine, started in
+the initial states of the protocol and of the shared copy of `fsig`. -/
+private theorem eval_exec_of_runFrom
     (Z : Environment 2 (SubSessionInput (Fin 2) SigInput) SigOutput (JucRoutedQ 2) JucRoutedR)
-    (hZ : Z = fun _ _ => do
-      let _ ← ProbOracleComp.query (Sum.inl (1, ⟨0, SigInput.verify [] [true] []⟩))
-      let _ ← ProbOracleComp.query (Sum.inl (1, ⟨1, SigInput.verify [] [false] []⟩))
-      let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Sum.inl (JucNetQ.submit 1 0))))
-      let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Sum.inl (JucNetQ.submit 1 1))))
-      let _ ← ProbOracleComp.query
-        (Sum.inr (Sum.inr (Sum.inr (Sum.inr (SigBackQ.deliverVerify true)))))
-      let r : Option SigOutput ← ProbOracleComp.query (Sum.inl (1, ⟨1, SigInput.pollVerify⟩))
-      return decide (r = some (SigOutput.verified true))) :
+    (κ : ℕ) (z : List Bool) {b : Bool}
+    (h : Prod.fst <$> (jucRealMachine 2 κ ∅).runFrom (Z κ z)
+      (({} : JucState 2),
+        ({ signerCorrupt := decide ((0 : Fin 2) ∈ (∅ : Finset (Fin 2))) } : SigState)) =
+      pure b) :
+    (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) ∅ Z κ z).eval = PMF.pure b := by
+  have hlink : (jucRealMachine 2 κ ∅).link (Z κ z) = pure b := h
+  rw [exec_dummyAdversary]
+  change (Machine.closeProgram ((jucRealMachine 2 κ ∅).link (Z κ z))).eval = _
+  rw [hlink, Machine.closeProgram_pure, ProbComp.eval_pure]
+
+/-- **The output of the run is `true` in both executions**, at every security parameter and on
+every input: in the execution of `jucSigProtocol 2` with the dummy adversary, and in the
+execution of the multi-session functionality with the simulator `jucSigSim 2`.
+
+The first law is computed. The execution with the dummy adversary is the run of the environment
+against the protocol machine (`exec_dummyAdversary`), each of the eight calls is one activation
+(`jucRealMachine_handle_inl_of_notMem`, `jucRealMachine_handle_net`), and the output after the
+last call is a closed Boolean term, which reduces to `true`. The second law follows from the
+equality of the two executions (`eval_exec_jucSig_eq`). -/
+example (κ : ℕ) (z : List Bool) :
+    (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) ∅ twoSessionEnv κ z).eval = PMF.pure true ∧
+      (exec (fsig.multiSession (Fin 2)).toProtocol (jucSigSim 2) ∅ twoSessionEnv κ z).eval =
+        PMF.pure true := by
+  have hrun : Prod.fst <$> (jucRealMachine 2 κ ∅).runFrom (twoSessionEnv κ z)
+      (({} : JucState 2),
+        ({ signerCorrupt := decide ((0 : Fin 2) ∈ (∅ : Finset (Fin 2))) } : SigState)) =
+      pure true := by
+    unfold twoSessionEnv
+    refine (fst_runFrom_party κ 1 ⟨0, SigInput.verify [] [true] []⟩ _ _).trans ?_
+    refine (fst_runFrom_party κ 1 ⟨1, SigInput.verify [] [true] []⟩ _ _).trans ?_
+    refine (fst_runFrom_net κ (Sum.inr (Sum.inl (JucNetQ.submit 1 0))) _ _).trans ?_
+    refine (fst_runFrom_net κ
+      (Sum.inr (Sum.inr (Sum.inr (SigBackQ.deliverVerify false)))) _ _).trans ?_
+    refine (fst_runFrom_net κ (Sum.inr (Sum.inl (JucNetQ.submit 1 1))) _ _).trans ?_
+    refine (fst_runFrom_net κ
+      (Sum.inr (Sum.inr (Sum.inr (SigBackQ.deliverVerify true)))) _ _).trans ?_
+    refine (fst_runFrom_party κ 1 ⟨0, SigInput.pollVerify⟩ _ _).trans ?_
+    refine (fst_runFrom_party κ 1 ⟨1, SigInput.pollVerify⟩ _ _).trans ?_
+    exact fst_runFrom_pure _ _ rfl
+  have hreal := eval_exec_of_runFrom twoSessionEnv κ z hrun
+  exact ⟨hreal, (eval_exec_jucSig_eq 2 ∅ twoSessionEnv κ z).symm.trans hreal⟩
+
+/-- The environment `twoSessionEnv` is an accepted test of the class `jucSigSource` against the
+dummy adversary, and the three statements hold on it.
+
+The environment is strict polynomial time: it makes eight calls, reads each reply up to the reply
+bound, and compares the last two. The dummy adversary meets both conditions of the class. This is
+all that an accepted test asks. The execution of the protocol is therefore close to the execution
+of the multi-session functionality with `jucSigSim 2` (`jucSig_dummy_witness`), with that
+simulator composed with the dummy adversary (`jucSig_witness`), and with the simulator that
+`jucSig_emulatesOn` gives for the dummy adversary, which is in the class `jucSigTarget`. -/
+example :
     (jucSigSource 2 (jucRealNetPort 2)).Tests (jucPartyPort 2) (jucRealNetPort 2)
-        (dummyAdversary 2 _ _) ∅ Z ∧
-      Computational.Close (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) ∅ Z)
-        (exec (fsig.multiSession (Fin 2)).toProtocol (jucSigSim 2) ∅ Z) ∧
-      Computational.Close (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) ∅ Z)
+        (dummyAdversary 2 _ _) ∅ twoSessionEnv ∧
+      Computational.Close (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) ∅ twoSessionEnv)
+        (exec (fsig.multiSession (Fin 2)).toProtocol (jucSigSim 2) ∅ twoSessionEnv) ∧
+      Computational.Close (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) ∅ twoSessionEnv)
         (exec (fsig.multiSession (Fin 2)).toProtocol
-          (compSim (jucSigSim 2) (dummyAdversary 2 _ _)) ∅ Z) ∧
+          (compSim (jucSigSim 2) (dummyAdversary 2 _ _)) ∅ twoSessionEnv) ∧
       ∃ Sim, (jucSigTarget 2 _ _).Eligible (jucRealNetPort 2) Sim ∧
-        Computational.Close (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) ∅ Z)
-          (exec (fsig.multiSession (Fin 2)).toProtocol Sim ∅ Z) := by
+        Computational.Close (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) ∅ twoSessionEnv)
+          (exec (fsig.multiSession (Fin 2)).toProtocol Sim ∅ twoSessionEnv) := by
   have htest : (jucSigSource 2 (jucRealNetPort 2)).Tests (jucPartyPort 2) (jucRealNetPort 2)
-      (dummyAdversary 2 _ _) ∅ Z := by
-    subst hZ
+      (dummyAdversary 2 _ _) ∅ twoSessionEnv := by
     refine ⟨?_, trivial⟩
     let get (q : (Fin 2 × SubSessionInput (Fin 2) SigInput) ⊕ JucRoutedQ 2) (e : EnvParam) :=
       ProbOracleComp.lowerWith (WordInterface.exec (jucPartyPort 2) (jucRealNetPort 2))
@@ -234,25 +333,47 @@ example
         IsOraclePPTOn encEnvParam encBool (fun e => get q e >>= fun _ => rest e) :=
       (hget q).bind_with (second := fun e _ => rest e)
         (hrest.preprocess (ComputableInPolyTime.fst encEnvParam _))
-    have hpoll := (hget (Sum.inl (1, ⟨1, SigInput.pollVerify⟩))).map
-      (show ComputableInPolyTime (fun r => decide (r = some (SigOutput.verified true)))
-        (jucPartyPort 2).reply encBool from
-        ComputableInPolyTime.id'.decide_eq' (.const (some (SigOutput.verified true))))
+    have hpair : ComputableInPolyTime
+        (fun a : (EnvParam × Option SigOutput) × Option SigOutput =>
+          decide ((a.1.2, a.2) =
+            (some (SigOutput.verified false), some (SigOutput.verified true))))
+        (encPair (encPair encEnvParam (jucPartyPort 2).reply) (jucPartyPort 2).reply) encBool :=
+      (((ComputableInPolyTime.snd encEnvParam (jucPartyPort 2).reply).comp
+        (ComputableInPolyTime.fst (encPair encEnvParam (jucPartyPort 2).reply)
+          (jucPartyPort 2).reply)).prod
+        (ComputableInPolyTime.snd (encPair encEnvParam (jucPartyPort 2).reply)
+          (jucPartyPort 2).reply)).decide_eq' (.const _)
+    have hlast : IsOraclePPTOn encEnvParam encBool (fun e =>
+        get (Sum.inl (1, ⟨0, SigInput.pollVerify⟩)) e >>= fun r₀ : Option SigOutput =>
+          (fun r₁ : Option SigOutput => decide ((r₀, r₁) =
+            (some (SigOutput.verified false), some (SigOutput.verified true)))) <$>
+            get (Sum.inl (1, ⟨1, SigInput.pollVerify⟩)) e) :=
+      (hget (Sum.inl (1, ⟨0, SigInput.pollVerify⟩))).bind_with
+        (second := fun e (r₀ : Option SigOutput) =>
+          (fun r₁ : Option SigOutput => decide ((r₀, r₁) =
+            (some (SigOutput.verified false), some (SigOutput.verified true)))) <$>
+            get (Sum.inl (1, ⟨1, SigInput.pollVerify⟩)) e)
+        (((hget (Sum.inl (1, ⟨1, SigInput.pollVerify⟩))).preprocess
+          (ComputableInPolyTime.fst encEnvParam _)).map_with
+          (f := fun (a : EnvParam × Option SigOutput) (r₁ : Option SigOutput) =>
+            decide ((a.2, r₁) =
+              (some (SigOutput.verified false), some (SigOutput.verified true)))) hpair)
     refine (hthen (Sum.inl (1, ⟨0, SigInput.verify [] [true] []⟩))
-      (hthen (Sum.inl (1, ⟨1, SigInput.verify [] [false] []⟩))
+      (hthen (Sum.inl (1, ⟨1, SigInput.verify [] [true] []⟩))
         (hthen (Sum.inr (Sum.inr (Sum.inl (JucNetQ.submit 1 0))))
-          (hthen (Sum.inr (Sum.inr (Sum.inl (JucNetQ.submit 1 1))))
-            (hthen (Sum.inr (Sum.inr (Sum.inr (Sum.inr (SigBackQ.deliverVerify true)))))
-              hpoll))))).congr
+          (hthen (Sum.inr (Sum.inr (Sum.inr (Sum.inr (SigBackQ.deliverVerify false)))))
+            (hthen (Sum.inr (Sum.inr (Sum.inl (JucNetQ.submit 1 1))))
+              (hthen (Sum.inr (Sum.inr (Sum.inr (Sum.inr (SigBackQ.deliverVerify true)))))
+                hlast)))))).congr
       fun e State oracle s => congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
-    simp [get, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    simp [twoSessionEnv, get, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query, map_eq_bind_pure_comp]
   have hdummy : (jucSigSource 2 (jucRealNetPort 2)).Eligible (jucRealNetPort 2)
       (dummyAdversary 2 (JucRoutedQ 2) JucRoutedR) :=
     ⟨Adversary.isPPT_dummyAdversary 2 (jucRealNetPort 2), jucSigAdversaryAdmissible_dummy 2⟩
-  refine ⟨htest, (jucSig_dummy_witness 2).close ∅ Z htest,
-    (jucSig_witness 2 (jucRealNetPort 2) _ hdummy).close ∅ Z htest, ?_⟩
+  refine ⟨htest, (jucSig_dummy_witness 2).close ∅ _ htest,
+    (jucSig_witness 2 (jucRealNetPort 2) _ hdummy).close ∅ _ htest, ?_⟩
   obtain ⟨Sim, w⟩ := jucSig_emulatesOn 2 (jucRealNetPort 2) (dummyAdversary 2 _ _) hdummy
-  exact ⟨Sim, w.eligible, w.close ∅ Z htest⟩
+  exact ⟨Sim, w.eligible, w.close ∅ _ htest⟩
 
 end Cslib.Crypto.Protocols.UC.JointStateSignaturePPTTests
