@@ -176,31 +176,23 @@ private theorem head?_filter_ne_head (t : ℕ → Bool) (M : ℕ) :
         exact ha hx
     simp [hr]
 
-/-- Gate mask bit. -/
+/-- Scratch registers of the equation branch of the child test and of the setup of the children
+search. -/
 private abbrev cA : Fin 32 := 1
-/-- Address, then a word. -/
 private abbrev cV : Fin 32 := 2
-/-- A word. -/
 private abbrev cS : Fin 32 := 3
-/-- The code `p + 2`. -/
-private abbrev c₄ : Fin 32 := 4
-/-- Match flag. -/
-private abbrev c₅ : Fin 32 := 5
 
 open Reg in
-/-- `childTest` of the code `Reg.scanIdx` for the name `Reg.argB`, from the gate mask `Reg.argA`,
-the gate table at `Reg.passBase` and the equation table at `Reg.argD + Reg.argN`. -/
-private def childTestCode : Code .standard 32 := ram[
-  if scanIdx < argN then [
-    cA ← argA >>> scanIdx; cA ← cA &&& wS;
-    cV ← scanIdx + scanIdx; cV ← cV + scanIdx; cV ← passBase + cV; cV ← cV + wS; cS ← *cV;
-    cV ← cV + wS; cV ← *cV;
-    c₄ ← wS + wS; c₄ ← argB + c₄;
-    c₅ ← #0; if cS = c₄ then [ c₅ ← #1 ] else [ if cV = c₄ then [ c₅ ← #1 ] else [ c₅ ← c₅ ] ];
-    result ← cA &&& c₅ ]
-  else [
-    cV ← argD + scanIdx; cV ← *cV; cS ← argN + wS; cS ← cV >>> cS; cS ← cS &&& wS;
-    cA ← cV >>> argB; cA ← cA &&& wS; result ← cS &&& cA ] ]
+/-- The equation branch of `childTest` for the code `Reg.scanIdx`: the alive flag and the term
+`Reg.argB` of the equation word at `Reg.argD + Reg.scanIdx`. -/
+private def eqnChildTest : Code .standard 32 := ram[
+  cV ← argD + scanIdx; cV ← *cV; cS ← argN + wS; cS ← cV >>> cS; cS ← cS &&& wS;
+  cA ← cV >>> argB; cA ← cA &&& wS; result ← cS &&& cA ]
+
+/-- `childTest` of the code `Reg.scanIdx` for the name `Reg.argB`: the live-gate reader test
+`gateReadsCode` below `Reg.argN`, the equation test of the table at `Reg.argD + Reg.argN` above. -/
+private def childTestCode : Code .standard 32 :=
+  .branch (.lt Reg.scanIdx Reg.argN) gateReadsCode eqnChildTest
 
 open Reg in
 /-- `childTest` of `Reg.scanIdx`, and `Reg.scanIdx` not the code in `Reg.argC`. -/
@@ -233,43 +225,20 @@ private theorem exec_childTestCode {w b N E n p : ℕ} {P : PackedState} (x z : 
   have hNw : Fits w (N + 1) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self
     (Nat.pow_le_pow_right (by decide) (by omega))
   have h1 : Fits w 1 := hNw.of_le (by omega)
-  have h2 : Fits w 2 := hNw.of_le (by omega)
-  have h11 : (1 : ℕ) + 1 = 2 := rfl
   have hb : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
-  refine WP.exists_execWithin ?_
-  unfold childTestCode
   by_cases hKN : K < N
-  · have hrowK : GateRowAt (b + 5) K (P.gateRows.getD K ⟨0, 0, 0⟩) x.mem := hI.gateRow (by omega)
-    obtain ⟨-, g₂, g₃⟩ := hrowK.words
-    have hl : z.mem (b + 5 + (K + K + K) + 1) = (P.gateRows.getD K ⟨0, 0, 0⟩).left := by
-      rw [hm]; exact g₂
-    have hr : z.mem (b + 5 + (K + K + K) + 1 + 1) = (P.gateRows.getD K ⟨0, 0, 0⟩).right := by
-      rw [hm]; exact g₃
-    have hf : Fits w (b + 5 + (K + K + K) + 1 + 1) := haddr.of_le (by omega)
-    have hf₁ : Fits w (b + 5 + (K + K + K) + 1) := haddr.of_le (by omega)
-    have hf₂ : Fits w (b + 5 + (K + K + K)) := haddr.of_le (by omega)
-    have hf₃ : Fits w (K + K + K) := haddr.of_le (by omega)
-    have hf₄ : Fits w (K + K) := haddr.of_le (by omega)
-    have hfp : Fits w (p + 2) := hNw.of_le (by omega)
-    have ht : childTest N p P K = (P.gates.testBit K &&
-        (decide ((P.gateRows.getD K ⟨0, 0, 0⟩).left = p + 2) ||
-          decide ((P.gateRows.getD K ⟨0, 0, 0⟩).right = p + 2))) := by
-      simp only [childTest, rowReads, hKN, ↓reduceIte]
-    have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
-      simpa using Bool.toNat_and_toNat a true
-    rw [ht]
-    by_cases hL : (P.gateRows.getD K ⟨0, 0, 0⟩).left = p + 2 <;>
-      by_cases hR : (P.gateRows.getD K ⟨0, 0, 0⟩).right = p + 2 <;>
-      wram_exec [hK, hKN, hA, hG, hp, hN, ho, hl, hr, hf, hf₁, hf₂, hf₃, hf₄, hfp, h1, h2, h11,
-        hb, hgates, hL, hR, Nat.shiftRight_and_one, Bool.toNat_and_toNat, hand1,
-        Nat.and_zero, Bool.toNat_le] <;>
-      refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
-      first
-        | (rcases hi with rfl | rfl | rfl | rfl | hi
-           all_goals first | wram_simp |
-             (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp))
-        | (wram_simp; simp_all)
-  · have he : K - N < E := by omega
+  · have hc : (Cond.lt Reg.scanIdx Reg.argN).Holds z := by
+      simp only [Cond.holds_lt, hK, hN]; exact hKN
+    have hrow : GateRowAt (b + 5) K (P.gateRows.getD K ⟨0, 0, 0⟩) z.mem := by
+      rw [hm]; exact hI.gateRow (by omega)
+    obtain ⟨z', e, m, t, k⟩ := exec_gateReadsCode z hK ho hA hG hp hrow
+      (haddr.of_le (by omega)) (hNw.of_le (by omega)) hgates
+    refine ⟨z', (ExecWithin.branch_pos hc e).mono (by omega), m, ?_, k⟩
+    rw [t]
+    simp only [childTest, hKN, ↓reduceIte]
+  · have hc : ¬ (Cond.lt Reg.scanIdx Reg.argN).Holds z := by
+      simp only [Cond.holds_lt, hK, hN]; exact hKN
+    have he : K - N < E := by omega
     have hv : z.mem (b + 5 + 2 * N + K) = P.eqnRows.getD (K - N) 0 := by
       rw [hm, show b + 5 + 2 * N + K = b + 5 + 3 * N + (K - N) by omega]
       exact hI.eqnRow (e := K - N) (by omega)
@@ -278,12 +247,20 @@ private theorem exec_childTestCode {w b N E n p : ℕ} {P : PackedState} (x z : 
     have ht : childTest N p P K = ((P.eqnRows.getD (K - N) 0).testBit (N + 1) &&
         (P.eqnRows.getD (K - N) 0).testBit p) := by
       simp only [childTest, hKN, ↓reduceIte]
-    rw [ht]
-    wram_exec [hK, hKN, hD, hN, hp, ho, hv, hfv, hf, hNw, hb, Nat.shiftRight_and_one,
-      Bool.toNat_and_toNat]
-    refine ⟨rfl, by wram_simp, fun i hi => ?_⟩
-    rcases hi with rfl | rfl | rfl | rfl | hi
-    all_goals first | wram_simp | (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)
+    obtain ⟨z', e, m, t, k⟩ : ∃ z', ExecWithin w eqnChildTest z z' 8 ∧ z'.mem = z.mem ∧
+        z'.regs Reg.result = (childTest N p P K).toNat ∧
+        ∀ i : Fin 32, (i = Reg.scanIdx ∨ i = Reg.wS ∨ i = Reg.wQ ∨
+          i = Reg.wT ∨ 14 ≤ i.val) → z'.regs i = z.regs i := by
+      rw [ht]
+      refine WP.exists_execWithin ?_
+      unfold eqnChildTest
+      wram_exec [hK, hD, hN, hp, ho, hv, hfv, hf, hNw, hb, Nat.shiftRight_and_one,
+        Bool.toNat_and_toNat]
+      refine ⟨rfl, by wram_simp, fun i hi => ?_⟩
+      rcases hi with rfl | rfl | rfl | rfl | hi
+      all_goals first | wram_simp |
+        (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)
+    exact ⟨z', (ExecWithin.branch_neg hc e).mono (by omega), m, t, k⟩
 
 /-- **The children search on the memory image.** With the base address `b`, the name bound `N`, the
 number `E` of equation words and a name `p < N` in `Reg.base`, `Reg.argN`, `Reg.numE` and
@@ -406,10 +383,7 @@ window. -/
 /-- Row `K` of the oracle for the unit assignment of `y`: the alive equation word `K` below its
 alive flag for `K < E`, and the row of the parameter `K - E` otherwise. -/
 private def auxRow (N E y : ℕ) (P : PackedState) (K : ℕ) : Option ℕ :=
-  if K < E then
-    (if (P.eqnRows.getD K 0).testBit (N + 1) then some (P.eqnRows.getD K 0 % 2 ^ (N + 1))
-      else none)
-  else if P.params.testBit (K - E) then some (unitWord N (K - E) (K - E == y)) else none
+  if K < E then eqnAuxRow N P K else paramAuxRow N P (fun j => j == y) (K - E)
 
 /-- **The rows of the oracle as one filter**, for the unit assignment of `y`. -/
 private theorem auxWords_eq_filterMap (N E a y : ℕ) (P : PackedState) :
@@ -430,12 +404,11 @@ theorem pEvaluateAux_eq_N (N E a : ℕ) (P : PackedState) :
     pEvaluateAux N E a P (fun j => j == N) = pEvaluateAux N E a P (fun _ => false) := by
   have h : auxWords N E a P (fun j => j == N) = auxWords N E a P (fun _ => false) := by
     unfold auxWords
-    have hc : (List.range N).filterMap
-          (fun p => if P.params.testBit p then some (unitWord N p (p == N)) else none) =
-        (List.range N).filterMap
-          (fun p => if P.params.testBit p then some (unitWord N p false) else none) :=
+    have hc : (List.range N).filterMap (paramAuxRow N P (fun j => j == N)) =
+        (List.range N).filterMap (paramAuxRow N P (fun _ => false)) :=
       List.filterMap_congr rfl fun p hp => by
-        rw [show (p == N) = false from beq_eq_false_iff_ne.2 (List.mem_range.1 hp).ne]
+        simp only [paramAuxRow,
+          show (p == N) = false from beq_eq_false_iff_ne.2 (List.mem_range.1 hp).ne]
     rw [hc]
   rw [pEvaluateAux, pEvaluateAux, h]
 
@@ -546,12 +519,12 @@ private theorem exec_auxBody {w N E y Q Z K k : ℕ} {P : PackedState} (z : Data
     cases ha : (P.eqnRows.getD K 0).testBit (N + 1)
     case' false =>
       have hr : auxRow N E y P K = none := by
-        simp only [auxRow, hKE, ha, ↓reduceIte, Bool.false_eq_true]
+        simp only [auxRow, eqnAuxRow, hKE, ha, ↓reduceIte, Bool.false_eq_true]
       wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hv', hfv', hfa, hbit,
         ha, hb, hfK, Bool.toNat_false]
     case' true =>
       have hr : auxRow N E y P K = some (P.eqnRows.getD K 0 % 2 ^ (N + 1)) := by
-        simp only [auxRow, hKE, ha, ↓reduceIte]
+        simp only [auxRow, eqnAuxRow, hKE, ha, ↓reduceIte]
       wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hv', hfv', hfa, hbit,
         ha, hb, hfK, hmod, hfm, hfk, hfZk, Bool.toNat_true]
   case' neg =>
@@ -569,7 +542,7 @@ private theorem exec_auxBody {w N E y Q Z K k : ℕ} {P : PackedState} (z : Data
     cases ha : P.params.testBit (K - E)
     case' false =>
       have hr : auxRow N E y P K = none := by
-        simp only [auxRow, hKE, ha, ↓reduceIte, Bool.false_eq_true]
+        simp only [auxRow, paramAuxRow, hKE, ha, ↓reduceIte, Bool.false_eq_true]
       wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hfp, hbit, ha, hb, hfK,
         hfpar, Bool.toNat_false]
     case' true =>
@@ -577,13 +550,14 @@ private theorem exec_auxBody {w N E y Q Z K k : ℕ} {P : PackedState} (z : Data
       case' pos =>
         subst hyp
         have hr : auxRow N E (K - E) P K = some (2 ^ (K - E) ||| 2 ^ N) := by
-          simp only [auxRow, hKE, ha, ↓reduceIte, unitWord, beq_self_eq_true]
+          simp only [auxRow, paramAuxRow, hKE, ha, ↓reduceIte, unitWord,
+            beq_self_eq_true]
         wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hfp, hbit, ha, hb,
           hfK, hfpar, hsh, hfp2, hfor, hfk, hfZk, Bool.toNat_true]
       case' neg =>
         have hr : auxRow N E y P K = some (2 ^ (K - E)) := by
-          simp only [auxRow, hKE, ha, ↓reduceIte, unitWord, beq_eq_false_iff_ne.2 hyp,
-            Bool.false_eq_true, Nat.or_zero]
+          simp only [auxRow, paramAuxRow, hKE, ha, ↓reduceIte, unitWord,
+            beq_eq_false_iff_ne.2 hyp, Bool.false_eq_true, Nat.or_zero]
         wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hfp, hbit, ha, hb,
           hfK, hfpar, hsh, hfp2, hfk, hfZk, hyp, Bool.toNat_true]
   -- the register frame, the same in all five branches
@@ -750,7 +724,7 @@ theorem exec_evalAuxCode {w b N E n y a : ℕ} {P : PackedState} (x : Data 32)
     rcases List.mem_append.1 hv with hv | hv
     · obtain ⟨K, hK, hKv⟩ := List.mem_filterMap.1 hv
       have hK' := List.mem_range.1 hK
-      unfold auxRow at hKv
+      unfold auxRow eqnAuxRow paramAuxRow at hKv
       split_ifs at hKv with h₁ h₂ h₃ <;> cases hKv
       · exact Nat.mod_lt _ (by simp)
       · rw [unitWord_eq (by omega : K - E < N)]; exact rowWord_toDenseRow_lt _ _ _

@@ -668,29 +668,10 @@ def okChildren (P : PackedState) (p : ℕ) : Bool :=
 #guard (pFindPair 4 1 { P₂ with params := 0b0001, pairs := [(4, 7)] }).isNone &&
   okPair { P₂ with params := 0b0001, pairs := [(4, 7)] } 1
 
-/-- Run `evalAuxCode` for the auxiliary name `a` and the unit assignment of `y` on the image of `P`
-and compare with `pEvaluateAux`, the instruction count, the register frame and the memory outside
-the scratch window `[40, 48)`. -/
-def okEval (P : PackedState) (a y : ℕ) : Bool :=
-  let x : Data 32 := ⟨opRegs 0 0 y 0 a 0, imageMem 10 4 3 2 P⟩
-  match evalAuxCode.eval 16 50 x with
-  | some (z, t) =>
-    t ≤ evalAuxTime 4 3 && z.regs Reg.result == (pEvaluateAux 4 3 a P (fun j => j == y)).toNat &&
-      (List.finRange 32).all (fun i => i.val < 14 || z.regs i == x.regs i) &&
-      (List.range 70).all fun c => (40 ≤ c && c < 48) || z.mem c == x.mem c
-  | none => false
-
--- every parameter mask, auxiliary name and unit assignment (`y = 4`: none), on `P₀` and on `P₀`
--- with an unsatisfiable pair of equations
-#guard (List.range 16).all fun m => (List.range 4).all fun a => (List.range 5).all fun y =>
-  okEval { P₀ with params := m } a y
-#guard (List.range 4).all fun a => (List.range 5).all fun y =>
-  okEval { P₀ with eqnRows := [0b100011, 0b110011, 0] } a y
-#guard pEvaluateAux 4 3 0 { P₀ with eqnRows := [0b100011, 0b110011, 0] } (fun _ => false) &&
-  !pEvaluateAux 4 3 2 { P₀ with params := 0 } (fun _ => false)
-
-/-- Run `evalAuxCode` with `E` equation words (`N = 4`, `n = 2`, base `10`) and compare as in
-`okEval`; the scratch window is `[37 + E, 42 + 2 E)`. -/
+/-- Run `evalAuxCode` for the auxiliary name `a` and the unit assignment of `y` with `E` equation
+words (`N = 4`, `n = 2`, base `10`) on the image of `P` and compare with `pEvaluateAux`, the
+instruction count, the register frame and the memory outside the scratch window
+`[37 + E, 42 + 2 E)`. -/
 def okEvalAt (E : ℕ) (P : PackedState) (a y : ℕ) : Bool :=
   let x : Data 32 := ⟨fun i => if i = Reg.numE then E else opRegs 0 0 y 0 a 0 i,
     imageMem 10 4 E 2 P⟩
@@ -700,6 +681,15 @@ def okEvalAt (E : ℕ) (P : PackedState) (a y : ℕ) : Bool :=
       (List.finRange 32).all (fun i => i.val < 14 || z.regs i == x.regs i) &&
       (List.range 70).all fun c => (37 + E ≤ c && c < 42 + 2 * E) || z.mem c == x.mem c
   | none => false
+
+-- every parameter mask, auxiliary name and unit assignment (`y = 4`: none), on `P₀` and on `P₀`
+-- with an unsatisfiable pair of equations
+#guard (List.range 16).all fun m => (List.range 4).all fun a => (List.range 5).all fun y =>
+  okEvalAt 3 { P₀ with params := m } a y
+#guard (List.range 4).all fun a => (List.range 5).all fun y =>
+  okEvalAt 3 { P₀ with eqnRows := [0b100011, 0b110011, 0] } a y
+#guard pEvaluateAux 4 3 0 { P₀ with eqnRows := [0b100011, 0b110011, 0] } (fun _ => false) &&
+  !pEvaluateAux 4 3 2 { P₀ with params := 0 } (fun _ => false)
 
 -- no equation words (`E = 0`): only the parameter rows and the row of `a`
 #guard (List.range 16).all fun m => (List.range 4).all fun a => (List.range 5).all fun y =>
