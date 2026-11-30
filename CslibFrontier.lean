@@ -1519,6 +1519,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Interpolation.Monoto
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Power
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SymmetricSoundness
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Implementation
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Nat
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Negative
 public import CslibFrontier.Crypto.Primitives.Garbling.Projective
 public import CslibFrontier.Computability.GenericRAM.Signed
@@ -8154,7 +8155,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair.Blocks
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Chamber
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explicit
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearNat
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Composition
 public import CslibFrontier.MachineLearning.Rademacher.Chaining
 public import CslibFrontier.Computability.Distributed.LocalGraph.Coloring
