@@ -39,7 +39,7 @@ when a `**REQUEST_CHANGES**` at the head is not followed by a later `**APPROVE**
 `--reviewer ID` exempts your own claim.
 When the PR changes modules under `CslibFrontier/`, it also refuses unless an `**APPROVE**` at the
 head has a `Scope:` line that leads, through verdicts with `Scope: delta from SHA` or
-`Scope: restack of SHA`, to one with `Scope: whole` and all `RECORD_LABELS` filled in
+`Scope: restack of SHA` (an approved head), to one with `Scope: whole` and all `RECORD_LABELS` filled in
 (policy/review.md, "Review record"). Verdicts posted before `RECORD_REQUIRED_SINCE` are accepted
 without these lines. Free-text holds cannot be parsed: comments since the
 approval that say "hold" or "holding" outside a record are listed as an advisory.
@@ -619,12 +619,12 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
 
 
 # The review record (policy/review.md): labelled lines of a verdict on a library change.
-RECORD_LABELS = ("Callers", "Nearest results", "Strength", "Proofs", "Tests")
+RECORD_LABELS = ("Callers", "Nearest results", "Strength", "Proofs", "Removals")
 RECORD_REQUIRED_SINCE = "2026-12-07T00:00:00Z"  # compares as a string with `ReviewPost.posted`
 RECORD_LABEL_LINE = re.compile(
     rf"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?({'|'.join(RECORD_LABELS)}|Scope)"
     r"(?::\*\*|\*\*:|:)(.*)")
-SCOPE_VALUE = re.compile(r"whole|(?:delta from|restack of) `?([0-9a-f]{7,40})`?")
+SCOPE_VALUE = re.compile(r"whole|(delta from|restack of) `?([0-9a-f]{7,40})`?")
 
 
 def _record_fields(body: str) -> dict[str, str]:
@@ -648,7 +648,7 @@ def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
     def follow(head: str, seen: frozenset[str], approval: bool) -> str | None:
         problem = f"no {'**APPROVE**' if approval else 'verdict'} at {head[:12]}"
         for post, verdict in reversed(verdicts):
-            if not (head.startswith(verdict[1]) or (not approval and verdict[1].startswith(head))):
+            if not (head.startswith(verdict[1]) or verdict[1].startswith(head)):
                 continue
             if approval and verdict[0] != "APPROVE":
                 continue
@@ -658,15 +658,15 @@ def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
             scope = SCOPE_VALUE.fullmatch(fields.get("Scope", ""))
             if scope is None:
                 problem = f"its verdict has no valid `Scope:` line ({post.url})"
-            elif scope[1] is None:
+            elif scope[2] is None:
                 missing = [label for label in RECORD_LABELS
                            if not fields.get(label, "").strip(" .")]
                 if not missing:
                     return None
                 problem = f"its whole verdict does not answer {', '.join(missing)} ({post.url})"
-            elif any(scope[1].startswith(old) or old.startswith(scope[1]) for old in seen):
+            elif any(scope[2].startswith(old) or old.startswith(scope[2]) for old in seen):
                 problem = f"its scope refers back to an already visited head ({post.url})"
-            elif (deeper := follow(scope[1], seen | {scope[1]}, False)) is None:
+            elif (deeper := follow(scope[2], seen | {scope[2]}, scope[1] == "restack of")) is None:
                 return None
             else:
                 problem = deeper

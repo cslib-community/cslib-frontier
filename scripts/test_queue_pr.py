@@ -762,6 +762,8 @@ class RecordRefusalTests(unittest.TestCase):
         restack = self.verdict(SHA, f"Scope: restack of `{self.OLD}`")
         self.assertIsNone(self.check(whole, delta, restack))
         self.assertIn(f"no verdict at {self.OLDER[:12]}", self.check(delta, restack))
+        self.assertIn("no **APPROVE**", self.check(
+            whole, self.verdict(SHA, f"Scope: restack of {self.OLDER}")))
         partial = self.verdict(self.OLDER, "Scope: whole\nCallers: a")
         self.assertIn("does not answer Nearest results", self.check(partial, delta, restack))
 

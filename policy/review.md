@@ -209,9 +209,10 @@ for the whole PR and in a few lines each, with declaration names:
 4. **Proofs.** For the three longest new proofs and any over 60 lines, the idea in one sentence and
    whether the length lies in the idea or in plumbing: facts the libraries have, parallel cases, a
    lower layer than needed. Elaborate a shorter route before requesting it where that is cheap.
-5. **Tests.** Which examples would fail if the declaration they cover were removed or wrong. Ask
-   for the others to be deleted, and do not request examples that a statement cannot observe, such
-   as evaluations beside an existence certificate. A rewritten test keeps its guarantees.
+5. **Removals.** What should not exist: the declarations, files and tests asked to be deleted, merged
+   or made private, or that none were found. Ask to delete a test that would still pass if the
+   declaration it covers were removed or wrong, that only restates or instantiates a statement, or
+   that repeats what a library client or another test already exercises.
 
 The verdict gives its scope and each answer on labelled lines, which may continue below the label:
 
@@ -222,15 +223,24 @@ Callers: ...
 Nearest results: ...
 Strength: ...
 Proofs: ...
-Tests: ...
+Removals: ...
 ```
 
 A whole review that requests changes carries the same lines. A later verdict at a new head says
 `Scope: delta from <sha>` or, after a check that [a restack](#restacks) preserves the change,
-`Scope: restack of <sha>`, naming a head with such a verdict. A rollup's verdict is `Scope: whole`, and its answers may link
-the records of the layers. For PRs that change library modules,
-`scripts/queue_pr.py` refuses a head whose approval does not lead back to a whole verdict with every
-answer; approvals posted before 2026-12-07 are exempt. The script reads labels, not their quality.
+`Scope: restack of <sha>`, naming a head with such a verdict; a restack names an approved head. A
+rollup's verdict is `Scope: whole`, and its answers may link the records of the layers. For PRs that
+change library modules, `scripts/queue_pr.py` refuses a head whose approval does not lead back to a
+whole verdict with every answer; approvals posted before 2026-12-07 are exempt. The script reads
+labels, not their quality.
+
+**Do not ask for tests by default.** The proof checks the statement, and a library caller is the best
+client. Request a test only for a specific risk that neither covers: whether a definition means what
+it should at a boundary, what an executable program, tactic or instance does, or whether clients can
+use an API that no library module uses yet. Name that risk, and ask for one test. No test is needed
+for a refactor, a migrated client, a removed declaration or a certificate that a machine or bound
+exists. Checks the reviewer makes for this record, such as a degenerate witness, stay in the review.
+Absence of tests alone does not block approval.
 
 Say what was not read. While a new statement or proof is unread, the verdict is not an approval.
 Read one PR per review context, and post the claim before reading, not with the verdict.
@@ -239,7 +249,7 @@ Read one PR per review context, and post the claim before reading, not with the 
 
 A change made after a review began is *substantial* when it adds or strengthens, weakens or
 otherwise changes a public statement or definition, replaces a construction, adds or replaces a
-proof of more than 30 lines, or changes what the tests check. The next review then covers the PR's
+proof of more than 30 lines. The next review then covers the PR's
 whole contribution against its actual base: `main`, or for a stacked layer the verified lower head,
 so lower layers keep their own reviews. It is done by a reviewer who took no part in earlier rounds
 or in the change, in a context that has not seen them. Before starting, that reviewer checks the
@@ -249,8 +259,8 @@ select(test("CLAIM|HOLD|RELEASED|TAKEOVER"))'` and the same for `pulls/N/reviews
 earlier findings. The record is drafted first; then the reviewer reads those findings and checks
 that each is resolved or no longer applies.
 
-Deletions, privatizations, renames, moves, documentation, and shorter proofs of unchanged statements
-get a delta review, which may be by the same reviewer. A delta review asks the questions of the
+Deletions, privatizations, renames, moves, documentation, tests, and shorter proofs of unchanged
+statements get a delta review, which may be by the same reviewer. A delta review asks the questions of the
 record about the new lines, not only whether the request was met. It completes an earlier review and
 cannot replace one: if earlier rounds left parts unread, those are read before approval.
 

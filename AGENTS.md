@@ -193,9 +193,9 @@ to reach a count. A review does the following, in this order.
 7. **Give a clear verdict** for an identified revision: a short approval or a specific request
    for changes, with the limits of the review. An approval of library changes carries the
    [review record](policy/review.md#review-record): callers, nearest results, strength, proofs,
-   tests. Lean does not check that a definition matches its intended mathematics.
+   removals. Lean does not check that a definition matches its intended mathematics.
 
-A substantial change after a review (public statement, construction, long proof or tests) needs a
+A substantial change after a review (public statement, construction or long proof) needs a
 fresh whole review by someone who has not seen earlier rounds
 ([details](policy/review.md#fresh-review-after-substantial-change)); others get a delta
 review. An approval carries across a mechanical delta only when a coordinator verifies
