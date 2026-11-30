@@ -163,7 +163,8 @@ open Trakhtenbrot
 /-- Intermediate `RawFormula` undecidability step (a step toward [Trakhtenbrot1950] and
 [Libkin2004], Theorem 9.2, not the fixed-language `FirstOrder.Language.Sentence` theorem):
 `RawFormula.FinSat` is undecidable over the union of all finite relational vocabularies, using
-unboundedly many relation symbols of arity at most three. Consumed by `RawFormula.singleRel` in
+unboundedly many relation symbols of arity at most three. Consumed by
+`Cslib.Logic.FO.RawFormula.not_exists_computable_finSat_of_mem` in
 `CslibFrontier/Logics/FirstOrder/Trakhtenbrot/Binary.lean` and by the faithful `L.Sentence`
 theorem `FirstOrder.Language.Sentence.not_computablePred_finSat` in
 `CslibFrontier/Logics/FirstOrder/Trakhtenbrot/Sentence.lean`. -/
