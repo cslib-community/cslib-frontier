@@ -9276,6 +9276,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.Definability.Polarity
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildSize
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Network.Evaluation
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Verifier
 public import CslibFrontier.Foundations.Data.MvPolynomial.ParameterDegree
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Time
 public import CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder

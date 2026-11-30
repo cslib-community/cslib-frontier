@@ -369,7 +369,7 @@ variable on at most one arc, is the multilinear representative `P_n` of the 2-CN
 manuscript obtains it from a Boolean verifier of size `O(N)` for its expansion of `P_n` over the
 disjoint vertex sets `I, J`. Neither the verifier nor Lemma 3.4 is formalized: this is a
 hypothesis. -/
-def VerifierProjection (F : Type*) [CommRing F] : Prop :=
+@[expose] def VerifierProjection (F : Type*) [CommRing F] : Prop :=
   ∃ A₀ : ℕ, ∀ n : ℕ, ∃ m ≤ A₀ * (n + n.choose 2), ∃ ℓ : ArcLabels F (n + n.choose 2) m,
     ℓ.matrix.hamiltonianCycleSum = multilinearExtension fun z => bitVal F (fn n z)
 
