@@ -5664,7 +5664,8 @@ The proofs on pp. 10–11 give the equivalence of Conjectures 7.8 and 7.11 and d
 Éva Tardos and Vijay V. Vazirani.
 "Basic Solution Concepts and Computational Issues."
 Chapter 1 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 3–28. https://doi.org/10.1017/CBO9780511800481.003 . Checked firsthand on 2026-11-23 and 2026-11-24 against Section 1.3.6 and Example 1.10 (pp. 14–15: Traffic light `(-100, 1, 0)` game and correlated equilibrium definition), Section 1.4.2 and Theorem 1.11 (pp. 16–18: two-person zero-sum games, the row player's maximin and column player's minimax linear programs on p. 17, and Theorem 1.11 that optimal solutions to the pair of linear programs form a Nash equilibrium), and Section 1.7.2 (pp. 21–22: transferable-utility cooperative games, core allocations, and Example 1.14 defining the Shapley value as the expected marginal contribution under a uniformly random agent ordering).
-Cited by `CslibFrontier/GameTheory/Bimatrix/{CorrelatedPolytope,ZeroSum}.lean` and `CslibFrontier/GameTheory/Cooperative/{Basic,ShapleyValue}.lean`.
+Checked on 2026-11-29 against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, PDF page = printed page + 21) for Section 1.3.5 and Example 1.9 (pp. 13–14, Figure 1.3: two-seller, three-buyer discontinuous `[0, 1]` pricing game, noting that no pure or finitely supported mixed Nash equilibrium exists while the continuous distribution `F(p) = 2 - 1 / p` on `[1 / 2, 1]` is a Borel mixed Nash equilibrium, in [PricingGame.lean](../CslibFrontier/GameTheory/Strategic/PricingGame.lean)).
+Cited by `CslibFrontier/GameTheory/Bimatrix/{CorrelatedPolytope,ZeroSum}.lean`, `CslibFrontier/GameTheory/Cooperative/{Basic,ShapleyValue}.lean`, and `CslibFrontier/GameTheory/Strategic/PricingGame.lean`.
 
 <a id="tardoswexler07"></a>
 ## tardoswexler07
