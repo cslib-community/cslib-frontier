@@ -7754,6 +7754,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Probability.MinEntropy.LeftoverHash
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.LowDegree.Series
+public import CslibFrontier.Statistics.LeastSquares.Monotone
 public import CslibFrontier.Computability.Complexity.Classes.UP.Machine
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.PolyTime
 public import CslibFrontier.Probability.PlantedClique.Model
