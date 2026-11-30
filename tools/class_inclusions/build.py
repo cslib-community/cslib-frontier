@@ -1250,9 +1250,6 @@ def render(index: dict) -> str:
   <a href="{root}">API docs</a>
   <a href="{root}guide/">Guide</a>
   <a href="{root}viz/results.html">Registered results</a>
-  <a href="{root}maps/">Domain maps</a>
-  <a href="{root}maps/reductions.html">Reductions</a>
-  <a href="{root}maps/models.html">Model map</a>
 </nav>
 <h1>Complexity Zoo: inclusions &amp; separations</h1>
 <p>Interactive atlas of complexity-class inclusions, equalities and strict separations: what
