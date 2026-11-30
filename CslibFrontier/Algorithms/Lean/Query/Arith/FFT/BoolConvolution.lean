@@ -14,7 +14,6 @@ public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
-import Mathlib.Algebra.BigOperators.NatAntidiagonal
 import Mathlib.Algebra.Polynomial.OfFn
 
 /-!
@@ -158,45 +157,15 @@ theorem eval_arithConvViaFFT {α : Type} [CommRing α] {n : ℕ} {ω nInv : α}
     · simp [zeroPad, hj, Polynomial.ofFn_coeff_eq_zero_of_ge r (Nat.le_of_not_lt hj)]
   simp only [arithConvViaFFT, FreeM.eval_bind, FreeM.eval_pure, hpad,
     eval_fftMul_coeff hω hnInv hdeg]
-  rw [Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
-    (fun a b => (Polynomial.ofFn n p).coeff a * (Polynomial.ofFn n q).coeff b) i.val, arithConv]
-  have hrange : ∑ l ∈ Finset.range (i.val + 1),
-        (Polynomial.ofFn n p).coeff l * (Polynomial.ofFn n q).coeff (i.val - l) =
-      ∑ l ∈ Finset.range (i.val + 1),
-        if h : l < n ∧ i.val - l < n then p ⟨l, h.left⟩ * q ⟨i.val - l, h.right⟩ else 0 := by
-    refine Finset.sum_congr rfl fun l _ => ?_
-    by_cases hl : l < n
-    · by_cases hsub : i.val - l < n
-      · simp [hl, hsub, Polynomial.ofFn_coeff_eq_val_of_lt]
-      · simp [hl, hsub, Polynomial.ofFn_coeff_eq_zero_of_ge q (Nat.le_of_not_lt hsub)]
-    · simp [hl, Polynomial.ofFn_coeff_eq_zero_of_ge p (Nat.le_of_not_lt hl)]
-  rw [hrange]
-  have hfilt : ∑ l ∈ Finset.range (i.val + 1),
-      (if h : l < n ∧ i.val - l < n then p ⟨l, h.left⟩ * q ⟨i.val - l, h.right⟩ else 0) =
-      ∑ l ∈ (Finset.range (i.val + 1)).filter (fun l => l < n),
-        if h : l < n ∧ i.val - l < n then p ⟨l, h.left⟩ * q ⟨i.val - l, h.right⟩ else 0 :=
-    (Finset.sum_subset (Finset.filter_subset _ _) fun l _ hl => by
-      have hnl : ¬l < n := fun h => hl (Finset.mem_filter.mpr ⟨‹_›, h⟩)
-      simp [hnl]).symm
-  have hfilt2 : (∑ l : Fin n,
-      if h : l.val ≤ i.val ∧ i.val - l.val < n then p l * q ⟨i.val - l.val, h.right⟩ else 0) =
-      ∑ l ∈ Finset.univ.filter (fun l : Fin n => l.val ≤ i.val),
-        if h : l.val ≤ i.val ∧ i.val - l.val < n then p l * q ⟨i.val - l.val, h.right⟩ else 0 :=
-    (Finset.sum_subset (Finset.filter_subset _ _) fun l _ hl => by
-      have hnl : ¬l.val ≤ i.val := fun h => hl (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
-      simp [hnl]).symm
-  rw [hfilt, hfilt2]
-  symm
-  refine Finset.sum_bij (fun (l : Fin n) _ => l.val)
-    (fun l hl => Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by
-      have := (Finset.mem_filter.mp hl).2; omega), l.isLt⟩)
-    (fun _ _ _ _ h => Fin.ext h)
-    (fun m hm => ⟨⟨m, (Finset.mem_filter.mp hm).2⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_filter.mp hm).1)⟩, rfl⟩)
-    (fun l hl => by
-      have hle : l.val ≤ i.val := (Finset.mem_filter.mp hl).2
-      simp [hle, l.isLt])
+  simp only [Polynomial.ofFn_eq_sum_monomial p, Finset.sum_mul, Polynomial.finsetSum_coeff,
+    ← Polynomial.C_mul_X_pow_eq_monomial, mul_assoc, Polynomial.coeff_C_mul,
+    Polynomial.coeff_X_pow_mul', arithConv]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  by_cases hle : l.val ≤ i.val
+  · by_cases hsub : i.val - l.val < n
+    · simp [hle, hsub, Polynomial.ofFn_coeff_eq_val_of_lt]
+    · simp [hle, hsub, Polynomial.ofFn_coeff_eq_zero_of_ge q (Nat.le_of_not_lt hsub)]
+  · simp [hle]
 
 /-- Complex instantiation of `eval_arithConvViaFFT` at `ω = complexRootPowTwo (fftConvExp n)` and
 `nInv = (2 ^ (fftConvExp n + 1))⁻¹`. -/
