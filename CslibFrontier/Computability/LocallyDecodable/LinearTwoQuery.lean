@@ -31,11 +31,13 @@ matchings and balanced cuts.
 
 ## Provenance
 
-The `2 ^ (δ * k) ≤ n` exponential blocklength lower bound for linear 2-query locally decodable
-codes over `ZMod 2` is due to Goldreich, Karloff, Schulman, and Trevisan (2002/2006) and
-Kerenidis and de Wolf (2004); the weighted Boolean-hypercube edge-isoperimetric proof formalized
-here follows the direct entropy / isoperimetry presentation of Ben-Aroya, Regev, and de Wolf
-(2008) and Yekhanin (2012), stated for linear `(2, δ)`-weak LDCs (`IsLinearWeakLDC`).
+The combinatorial lower bound `2 ^ (δ * k) ≤ n` under the average matching-size premise
+(`IsLinearWeakLDC`) is Lemma 3.3 of Goldreich, Karloff, Schulman, and Trevisan (2002/2006), whose
+§3.3 already uses multiplicities and sums of minima across hypercube edges. The formal proof here
+bounds that weighted edge sum by a real-weight Boolean-hypercube entropy / edge-isoperimetric
+inequality (`weighted_hypercube_edge_isoperimetric`). By contrast, Ben-Aroya, Regev, and de Wolf
+(2008, §6) prove the general (not necessarily linear) 2-query LDC bound via matrix
+hypercontractivity.
 
 ## Main definitions
 

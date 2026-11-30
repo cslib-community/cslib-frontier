@@ -44,11 +44,11 @@ decoding radius `r ≥ 0`.
 ## Provenance
 
 Relaxed locally decodable codes were introduced by Ben-Sasson, Goldreich, Harsha, Sudan, and
-Vadhan (2006). The heavy/light coordinate smoothing reduction converting any nonadaptive `q`-query
-RLDC/RLCC into a standard nonadaptive `q`-query LDC/LCC with the same query budget and degraded
-error bound follows the nonadaptive smoothing argument of Gur and Lachish (2021) /
-Dall'Agnol, Gur, and Lachish (2023), adapted here to explicit finite-alphabet `NonadaptiveRule`
-PMFs with arbitrary completeness `1 - ε` and soundness `s`.
+Vadhan (2006). The same-budget (`q`-query) heavy/light coordinate smoothing reduction and explicit
+finite-alphabet error bound `ε + s * |Γ| ^ q * (1 - 1 / |Γ|) + r * q / δ` formalized here are an
+original derivation in this library for `NonadaptiveRule` PMFs (distinct from the daisy
+simulation and daisy-partition constructions of Gur and Lachish, 2021, and Dall'Agnol, Gur, and
+Lachish, 2023).
 
 ## Main definitions
 
@@ -127,7 +127,8 @@ structure NonadaptiveRule (n : ℕ) (Γ : Type u) (β : Type v) (q : ℕ) : Type
 namespace NonadaptiveRule
 
 /-- Evaluate a nonadaptive rule on an oracle word `y : Fin n → Γ`. -/
-def eval {n q : ℕ} {Γ : Type u} {β : Type v} (r : NonadaptiveRule n Γ β q) (y : Fin n → Γ) : β :=
+@[expose] def eval {n q : ℕ} {Γ : Type u} {β : Type v} (r : NonadaptiveRule n Γ β q)
+    (y : Fin n → Γ) : β :=
   r.table (fun j ↦ y j.val)
 
 /-- Semantic evaluation of `NonadaptiveRule.eval` via `r.table`. -/
@@ -827,6 +828,26 @@ theorem hammingDist_le_of_mem_support_heavyResample [Fintype Γ] [Nonempty Γ] [
   simp only [hjH, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff] at hsupp
   exact hne hsupp
 
+private theorem pi_toOuterMeasure_pi_toReal_aux {t : ℕ} {Ω : Fin t → Type*} [∀ ℓ, Finite (Ω ℓ)]
+    (p : ∀ ℓ, PMF (Ω ℓ)) (S : ∀ ℓ, Set (Ω ℓ)) :
+    ((Cslib.Probability.PMF.pi p).toOuterMeasure {ω | ∀ ℓ, ω ℓ ∈ S ℓ}).toReal =
+      ∏ ℓ : Fin t, ((p ℓ).toOuterMeasure (S ℓ)).toReal := by
+  classical
+  let (ℓ : Fin t) : Fintype (Ω ℓ) := Fintype.ofFinite (Ω ℓ)
+  rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
+  simp_rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
+  rw [Fintype.prod_sum]
+  refine Finset.sum_congr rfl fun ω _ ↦ ?_
+  rw [Cslib.Probability.PMF.pi_apply, ENNReal.toReal_prod, Finset.prod_mul_distrib]
+  congr 1
+  simp only [Set.mem_ofPred_eq]
+  by_cases hall : ∀ ℓ, ω ℓ ∈ S ℓ
+  · simp [hall]
+  · simp only [hall, ↓reduceIte]
+    push Not at hall
+    obtain ⟨ℓ₀, hℓ₀⟩ := hall
+    exact (Finset.prod_eq_zero (Finset.mem_univ ℓ₀) (by simp only [hℓ₀, ↓reduceIte])).symm
+
 private theorem heavyResample_match_prob [Fintype Γ] [Nonempty Γ]
     (H Q : Finset (Fin n)) (c : Fin n → Γ) (z : Q → Γ)
     (hagree : ∀ j : Q, j.val ∉ H → z j = c j.val) :
@@ -847,24 +868,7 @@ private theorem heavyResample_match_prob [Fintype Γ] [Nonempty Γ]
       · trivial
     · intro h j
       simpa [j.property] using h j.val
-  rw [heavyResample, hset, Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-  have hprod :
-      ∑ w : Fin n → Γ, (Cslib.Probability.PMF.pi p w).toReal *
-        (if w ∈ {w | ∀ j : Fin n, w j ∈ S j} then (1 : ℝ) else 0) =
-      ∏ j : Fin n, ((p j).toOuterMeasure (S j)).toReal := by
-    simp_rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-    rw [Fintype.prod_sum]
-    refine Finset.sum_congr rfl fun w _ ↦ ?_
-    rw [Cslib.Probability.PMF.pi_apply, ENNReal.toReal_prod, Finset.prod_mul_distrib]
-    congr 1
-    simp only [Set.mem_ofPred_eq]
-    by_cases hall : ∀ j, w j ∈ S j
-    · simp [hall]
-    · simp only [hall, ↓reduceIte]
-      push Not at hall
-      obtain ⟨j₀, hj₀⟩ := hall
-      exact (Finset.prod_eq_zero (Finset.mem_univ j₀) (by simp only [hj₀, ↓reduceIte])).symm
-  rw [hprod]
+  rw [heavyResample, hset, pi_toOuterMeasure_pi_toReal_aux p S]
   have hterm (j : Fin n) :
       ((p j).toOuterMeasure (S j)).toReal =
       if j ∈ Q ∩ H then (Fintype.card Γ : ℝ)⁻¹ else 1 := by
@@ -1408,26 +1412,6 @@ theorem rlcc_to_lcc_imperfect [Fintype Γ] [Nonempty Γ] [DecidableEq Γ]
 iff all `t` invocations output `some σ`, else `none`. -/
 def unanimousVote [DecidableEq Γ] {t : ℕ} (ht : 0 < t) (outs : Fin t → Option Γ) : Option Γ :=
   if ∀ ℓ : Fin t, outs ℓ = outs ⟨0, ht⟩ then outs ⟨0, ht⟩ else none
-
-private theorem pi_toOuterMeasure_pi_toReal_aux {t : ℕ} {Ω : Fin t → Type*} [∀ ℓ, Finite (Ω ℓ)]
-    (p : ∀ ℓ, PMF (Ω ℓ)) (S : ∀ ℓ, Set (Ω ℓ)) :
-    ((Cslib.Probability.PMF.pi p).toOuterMeasure {ω | ∀ ℓ, ω ℓ ∈ S ℓ}).toReal =
-      ∏ ℓ : Fin t, ((p ℓ).toOuterMeasure (S ℓ)).toReal := by
-  classical
-  let (ℓ : Fin t) : Fintype (Ω ℓ) := Fintype.ofFinite (Ω ℓ)
-  rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-  simp_rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-  rw [Fintype.prod_sum]
-  refine Finset.sum_congr rfl fun ω _ ↦ ?_
-  rw [Cslib.Probability.PMF.pi_apply, ENNReal.toReal_prod, Finset.prod_mul_distrib]
-  congr 1
-  simp only [Set.mem_ofPred_eq]
-  by_cases hall : ∀ ℓ, ω ℓ ∈ S ℓ
-  · simp [hall]
-  · simp only [hall, ↓reduceIte]
-    push Not at hall
-    obtain ⟨ℓ₀, hℓ₀⟩ := hall
-    exact (Finset.prod_eq_zero (Finset.mem_univ ℓ₀) (by simp only [hℓ₀, ↓reduceIte])).symm
 
 /-- Unanimous `t`-fold repetition amplifies perfect-completeness nonadaptive relaxed soundness
 from `s` to `s ^ t`. -/
