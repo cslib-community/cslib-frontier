@@ -490,11 +490,9 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
     have hc : (Cond.lt Reg.tmp₁ Reg.argN).Holds x := by rw [Cond.holds_lt, hK, hN]; exact hKN
     obtain ⟨x₁, e₁, m₁, v₁, r₁⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.tmp₁ ] :
         Code .standard 32) x y 1 ∧ y.mem = x.mem ∧ y.regs Reg.passVar = K ∧
-        ∀ i : Fin 32, i ≠ Reg.passVar → y.regs i = x.regs i := by
-      refine WP.exists_execWithin ?_
-      wram_exec [hK]
-      exact ⟨rfl, by wram_simp, fun i h₁ => by
-        fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+        ∀ i : Fin 32, i ≠ Reg.passVar → y.regs i = x.regs i :=
+      ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hK],
+        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
     have hI₁ : Stored ⟨b, N, E, n⟩ P x₁.mem := by rw [m₁]; exact hI
     have hrow := hP.rowLt_getD K
     obtain ⟨x₂, e₂, m₂, b₂, c₂, r₂⟩ := exec_rowLitCode x₁ ((r₁ _ (by decide)).trans hb) v₁ hKN h4
@@ -722,12 +720,9 @@ instructions. -/
 @[expose] def pUnitDeleteTime (N E n : ℕ) : ℕ :=
   (N + 1) * (findAffineRepTime N E + 17) + 14 * n + 74
 
-/-- `keepCode` runs in one instruction and changes no memory and no register. -/
-theorem exec_keepCode {w : ℕ} (z : Data 32) :
-    ∃ z', ExecWithin w keepCode z z' 1 ∧ z'.mem = z.mem ∧ ∀ i : Fin 32, z'.regs i = z.regs i := by
-  refine WP.exists_execWithin ?_
-  wram_exec [keepCode]
-  exact ⟨rfl, fun i => by fin_cases i <;> wram_simp; rfl⟩
+/-- `keepCode` runs in one instruction and leaves the data unchanged. -/
+theorem exec_keepCode {w : ℕ} (z : Data 32) : ExecWithin w keepCode z z 1 :=
+  ExecWithin.copy_self
 
 private theorem exec_udAux {w b j A : ℕ} (z : Data 32) (hb : z.regs Reg.base = b)
     (hj : z.regs Reg.argQ = j) (hA : z.mem (b + 1) = A) (hfA : Fits w A) (hf1 : Fits w (b + 1)) :
@@ -915,11 +910,9 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
               rw [Cond.holds_eq, a₄, b₄, hb', Bool.toNat_true]
             obtain ⟨z₅, f₅, m₅, d₅, r₅⟩ : ∃ y, ExecWithin w (ram[ Reg.argD ← Reg.argQ ] :
                 Code .standard 32) z₄ y 1 ∧ y.mem = z₄.mem ∧ y.regs Reg.argD = z₄.regs Reg.argQ ∧
-                ∀ i : Fin 32, i ≠ Reg.argD → y.regs i = z₄.regs i := by
-              refine WP.exists_execWithin ?_
-              wram_exec
-              exact ⟨rfl, by wram_simp, fun i h₁ => by
-                fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+                ∀ i : Fin 32, i ≠ Reg.argD → y.regs i = z₄.regs i :=
+              ⟨_, ExecWithin.copy, Data.set_mem .., by simp,
+                fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
             refine ⟨z₅, (ExecWithin.branch_pos hc (f₂.seq (ExecWithin.branch_pos hc₂
               (f₃.seq (f₄.seq (ExecWithin.branch_pos hc₄ f₅)))))).mono (by omega),
               fun c hc' => ?_, ?_, fun i hi h₁ h₂ h₃ h₄ => ?_⟩
@@ -932,31 +925,31 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
           · have hc₄ : ¬ (Cond.eq dA dB).Holds z₄ := by
               rw [Cond.holds_eq, a₄, b₄]
               simp [hb']
-            obtain ⟨z₅, f₅, m₅, r₅⟩ := exec_keepCode (w := w) z₄
-            refine ⟨z₅, (ExecWithin.branch_pos hc (f₂.seq (ExecWithin.branch_pos hc₂
+            have f₅ := exec_keepCode (w := w) z₄
+            refine ⟨z₄, (ExecWithin.branch_pos hc (f₂.seq (ExecWithin.branch_pos hc₂
               (f₃.seq (f₄.seq (ExecWithin.branch_neg hc₄ f₅)))))).mono (by omega),
               fun c hc' => ?_, ?_, fun i hi h₁ h₂ h₃ h₄ => ?_⟩
-            · rw [m₅, m₄, m₃ c (by omega), m₂]
-            · rw [r₅ Reg.argD, r₄ Reg.argD (by decide),
+            · rw [m₄, m₃ c (by omega), m₂]
+            · rw [r₄ Reg.argD (by decide),
                 r₃ Reg.argD (by decide) (by decide) (by decide) (by decide),
                 r₂ Reg.argD (by decide), hF]
               simp [hpj, hb']
-            · rw [r₅ i, r₄ i hi, r₃ i hi h₂ h₃ h₄, r₂ i hi]
+            · rw [r₄ i hi, r₃ i hi h₂ h₃ h₄, r₂ i hi]
         · have hc₂ : ¬ (Cond.eq dA dB).Holds z₂ := by
             rw [Cond.holds_eq, a₂, b₂]
             simp [ha]
-          obtain ⟨z₃, f₃, m₃, r₃⟩ := exec_keepCode (w := w) z₂
-          refine ⟨z₃, (ExecWithin.branch_pos hc (f₂.seq (ExecWithin.branch_neg hc₂ f₃))).mono
-            (by omega), fun c _ => by rw [m₃, m₂], ?_, fun i hi _ _ _ _ => by rw [r₃ i, r₂ i hi]⟩
-          rw [r₃ Reg.argD, r₂ Reg.argD (by decide), hF]
+          have f₃ := exec_keepCode (w := w) z₂
+          refine ⟨z₂, (ExecWithin.branch_pos hc (f₂.seq (ExecWithin.branch_neg hc₂ f₃))).mono
+            (by omega), fun c _ => by rw [m₂], ?_, fun i hi _ _ _ _ => by rw [r₂ i hi]⟩
+          rw [r₂ Reg.argD (by decide), hF]
           simp [hpj, ha]
       · have hc : ¬ (Cond.eq Reg.argD Reg.argN).Holds z := by
           rw [Cond.holds_eq, hF, kN]
           exact hFN
-        obtain ⟨z₂, f₂, m₂, r₂⟩ := exec_keepCode (w := w) z
-        refine ⟨z₂, (ExecWithin.branch_neg hc f₂).mono (by omega), fun c _ => by rw [m₂], ?_,
-          fun i _ _ _ _ _ => r₂ i⟩
-        rw [r₂ Reg.argD, hF]
+        have f₂ := exec_keepCode (w := w) z
+        refine ⟨z, (ExecWithin.branch_neg hc f₂).mono (by omega), fun c _ => rfl, ?_,
+          fun i _ _ _ _ _ => rfl⟩
+        rw [hF]
         simp [hFN]
     -- the next `Q`
     obtain ⟨z₂, f₂, m₂, q₂, r₂⟩ : ∃ y, ExecWithin w
@@ -988,18 +981,18 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
   · -- no hit: the state is unchanged
     have hc : (Cond.eq Reg.argD Reg.argN).Holds x₂ := by
       rw [Cond.holds_eq, D₂, hfind, Option.getD_none, kN₂]
-    obtain ⟨y, ey, my, ry⟩ := exec_keepCode (w := w) x₂
+    have ey := exec_keepCode (w := w) x₂
     have hpd : pApplyStep N E P (.deleteUnitParam x e) = P := by
       subst hpdef
       simp only [pApplyStep, pUnitDelete, hfind]
-    refine ⟨y, (e₁.seq (e₂.seq (ExecWithin.branch_pos hc ey))).mono ?_,
-      by rw [hpd, my]; exact hI₂, fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ => ?_,
+    refine ⟨x₂, (e₁.seq (e₂.seq (ExecWithin.branch_pos hc ey))).mono ?_,
+      by rw [hpd]; exact hI₂, fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ => ?_,
       fun c hc => ?_⟩
     · rw [q₁, Nat.sub_zero]
       unfold pUnitDeleteTime
       omega
-    · rw [ry i, k₂ i hi h₄ h₈ h₇ h₉ h₁₀]
-    · rw [my, m₂ c (by omega)]
+    · rw [k₂ i hi h₄ h₈ h₇ h₉ h₁₀]
+    · rw [m₂ c (by omega)]
   · -- the hit `Q`: exchange and drop
     have hQN : Q < N := List.mem_range.1 (List.mem_of_find?_eq_some hfind)
     have hD : x₂.regs Reg.argD = Q := by rw [D₂, hfind, Option.getD_some]
@@ -1008,11 +1001,9 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
       omega
     obtain ⟨x₃, e₃, m₃, q₃, r₃⟩ : ∃ y, ExecWithin w (ram[ Reg.argQ ← Reg.argD ] :
         Code .standard 32) x₂ y 1 ∧ y.mem = x₂.mem ∧ y.regs Reg.argQ = Q ∧
-        ∀ i : Fin 32, i ≠ Reg.argQ → y.regs i = x₂.regs i := by
-      refine WP.exists_execWithin ?_
-      wram_exec [hD]
-      exact ⟨rfl, by wram_simp, fun i h₁ => by
-        fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+        ∀ i : Fin 32, i ≠ Reg.argQ → y.regs i = x₂.regs i :=
+      ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hD],
+        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
     have k₃ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argQ → i ≠ Reg.argD → i ≠ Reg.argC →
         i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ → x₃.regs i = y₀.regs i := fun i hi h₁ h₂ h₃ h₄ h₅ =>
       (r₃ i h₁).trans (k₂ i hi h₁ h₂ h₃ h₄ h₅)
@@ -1061,10 +1052,8 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
         (r₆ _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans
           ((k₅ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
             (by decide)).trans hx)
-      refine WP.exists_execWithin ?_
-      wram_exec [hx₆]
-      exact ⟨rfl, by wram_simp, fun i h₁ => by
-        fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+      exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hx₆],
+        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
     have k₇ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen →
         i ≠ Reg.passWord → i ≠ Reg.argQ → i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argC →
         i ≠ Reg.argD → i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ → x₇.regs i = y₀.regs i :=
