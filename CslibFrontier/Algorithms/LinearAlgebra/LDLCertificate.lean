@@ -945,9 +945,10 @@ theorem posDef_of_check {c : LyapunovCert} {n : ℕ} {A P : List (List ℚ)}
 /-- **Completeness for a given `P`.** Some witnesses are accepted for `A` and `P` exactly when
 both list `n` rows of `n` entries, `P ≻ 0` and `-(Aᵀ * P + P * A) ≻ 0` over `ℝ`. The witnesses
 are the exact `LDLᵀ` factors (`LDLCert.exists_checkPosDef_iff`,
-`LDLCert.exists_factorsLyapunovResidual_iff`), so a rejected `P` fails one of the two strict
-inequalities. With `P` left free, see
-`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff_isHurwitz`. -/
+`LDLCert.exists_factorsLyapunovResidual_iff`). So if every witness is rejected for `A` and `P`,
+then `A` or `P` is not `n` rows of `n` entries, or one of the two strict inequalities fails. A
+single rejection says less: a wrong factorization is rejected even for a valid `P`. With `P` left
+free, see `Cslib.LinearAlgebra.LyapunovCert.exists_check_iff_isHurwitz`. -/
 theorem exists_check_iff {n : ℕ} {A P : List (List ℚ)} :
     (∃ c : LyapunovCert, c.check n A P = true) ↔
       isShape n n A = true ∧ isShape n n P = true ∧ ((ofLists n n P).map ((↑) : ℚ → ℝ)).PosDef ∧
