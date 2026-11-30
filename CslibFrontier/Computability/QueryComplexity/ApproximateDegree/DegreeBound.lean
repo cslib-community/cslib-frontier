@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 public import CslibFrontier.Computability.QueryComplexity.SpectralSensitivity
+import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.LinearAlgebra.Matrix.Permutation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -20,12 +22,14 @@ import Mathlib.Tactic.Ring
 /-!
 # Quadratic Degree Bound from Approximate Degree via Spectral Sensitivity
 
-Proves that the exact polynomial degree of any Boolean function on the hypercube is bounded
-quadratically by its `ε`-approximate degree for every error parameter `0 ≤ ε < 1/2`.
+Proves that the exact polynomial degree of any total Boolean function on the hypercube is bounded
+quadratically by its `ε`-approximate degree for every error parameter `0 ≤ ε < 1/2`, following
+[AaronsonBenDavidKothariRaoTal2021] (`arXiv:2010.12629v1`, Theorems 4 and 18 and §4.3).
 
 The proof proceeds in three steps:
 1. Establish M. Riesz's trigonometric interpolation identity for trigonometric polynomials of
-   degree at most `D`, giving an explicit `ℓ¹`-norm-`D` quadrature representation of the derivative.
+   degree at most `D` (M. Riesz, 1914; see e.g. Zygmund, *Trigonometric Series*, Vol. II, Ch. X,
+   §3), giving an explicit `ℓ¹`-norm-`D` quadrature representation of the derivative.
 2. Apply Riesz's identity to the one-parameter family of single-coordinate hypercube rotations to
    bound the bilinear commutator form of the hypercube adjacency operator with any degree-`D`
    polynomial `p` by `2 D ‖p‖_∞`, giving `λ(f) ≤ ((1 + 2 ε) / (1 - 2 ε)) · adeg_ε(f)`.
@@ -33,12 +37,24 @@ The proof proceeds in three steps:
    `deg(f) ≤ ((1 + 2 ε) / (1 - 2 ε))² · adeg_ε(f)²`, and in particular
    `deg(f) ≤ 4 · adeg_{1/6}(f)²`.
 
+## Scaling convention vs. [AaronsonBenDavidKothariRaoTal2021]
+
+`Cslib.QueryComplexity.approxDegree` approximates `{0, 1}`-valued Boolean functions with
+symmetric error `ε` (`|p₀(x) - bitVal f x| ≤ ε`), whereas [AaronsonBenDavidKothariRaoTal2021]
+(§4.3, Theorem 18) uses signed approximants bounded in `[-1, 1]` with one-sided error at each
+output. Passing to `p(x) = 1 - 2 p₀(x)` yields `|p(x)| ≤ 1 + 2ε` and
+`|signVal (f x) - p(x)| ≤ 2ε`; negating and dividing by `1 + 2ε` gives the paper's signed
+approximant with error `2ε / (1 + 2ε)`, which accounts for the factor `(1 + 2ε) / (1 - 2ε)`
+(and `4` at `ε = 1/6`, matching `1/3` error in `{±1}` scaling).
+
 ## Main results
 
 * `Cslib.QueryComplexity.spectralSensitivity_le_approxDegree`:
-  `λ(f) ≤ ((1 + 2 ε) / (1 - 2 ε)) · adeg_ε(f)` for `0 ≤ ε < 1/2`.
+  `λ(f) ≤ ((1 + 2 ε) / (1 - 2 ε)) · adeg_ε(f)` for `0 ≤ ε < 1/2`
+  ([AaronsonBenDavidKothariRaoTal2021], Theorem 18 / §4.3).
 * `Cslib.QueryComplexity.degree_le_approxDegree_sq`:
-  `deg(f) ≤ ((1 + 2 ε) / (1 - 2 ε))² · adeg_ε(f)²` for `0 ≤ ε < 1/2`.
+  `deg(f) ≤ ((1 + 2 ε) / (1 - 2 ε))² · adeg_ε(f)²` for `0 ≤ ε < 1/2`
+  ([AaronsonBenDavidKothariRaoTal2021], Theorem 4).
 * `Cslib.QueryComplexity.degree_le_four_mul_approxDegree_sq`:
   `deg(f) ≤ 4 · adeg_{1/6}(f)²`.
 -/
@@ -47,7 +63,7 @@ public section
 
 namespace Cslib.QueryComplexity
 
-open scoped NNReal
+open scoped NNReal Matrix.Norms.L2Operator
 open Cslib Cslib.BitString Finset Matrix
 
 /-! ### M. Riesz's trigonometric interpolation identity -/
@@ -305,37 +321,38 @@ private theorem sum_rieszWeight_mul_exp {D : ℕ} (hD : 1 ≤ D) {k : ℤ}
             rcases this with rfl | rfl <;> omega
           simp [h0, h2, hndiv]
     simp_rw [hcases, Finset.sum_add_distrib]
-    have hsum0 : (∑ a : Fin D, ∑ b : Fin D,
-        if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 0 then (2 * (D : ℂ)) else 0) =
-        if k < 0 then (2 * (D : ℂ)) * (-k : ℂ) else 0 := by
-      split_ifs with hk
+    have hsum_zero (r : ℤ) (hrlo : -(D : ℤ) ≤ r) (hrhi : r ≤ D) :
+        (∑ a : Fin D, ∑ b : Fin D,
+          if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r = 0 then (2 * (D : ℂ)) else 0) =
+        if r < 0 then (2 * (D : ℂ)) * (-r : ℂ) else 0 := by
+      split_ifs with hr
       · have hinner (a : Fin D) :
             (∑ b : Fin D,
-              if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 0 then (2 * (D : ℂ)) else 0) =
-              if a.val < (-k).toNat then (2 * (D : ℂ)) else 0 := by
+              if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r = 0 then (2 * (D : ℂ)) else 0) =
+              if a.val < (-r).toNat then (2 * (D : ℂ)) else 0 := by
           split_ifs with ha
-          · have hbval : a.val + (D - (-k).toNat) < D := by omega
-            rw [Finset.sum_eq_single ⟨a.val + (D - (-k).toNat), hbval⟩]
-            · have heq : (D : ℤ) + (a.val : ℤ) - ((a.val + (D - (-k).toNat) : ℕ) : ℤ) + k = 0 := by
+          · have hbval : a.val + (D - (-r).toNat) < D := by omega
+            rw [Finset.sum_eq_single ⟨a.val + (D - (-r).toNat), hbval⟩]
+            · have heq : (D : ℤ) + (a.val : ℤ) - ((a.val + (D - (-r).toNat) : ℕ) : ℤ) + r = 0 := by
                 omega
               dsimp only
               rw [heq]; simp
             · intro b _ hbne
-              have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k ≠ 0 := by
+              have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r ≠ 0 := by
                 intro heq
                 apply hbne; apply Fin.ext; dsimp; omega
               simp [this]
             · intro h; exact absurd (Finset.mem_univ _) h
           · exact Finset.sum_eq_zero fun b _ => by
-              have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k ≠ 0 := by omega
+              have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r ≠ 0 := by omega
               simp [this]
         simp_rw [hinner]
         rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
         have hcard :
-            (Finset.univ.filter fun a : Fin D => a.val < (-k).toNat).card = (-k).toNat := by
-          have hle : (-k).toNat ≤ D := by omega
-          have heq : (Finset.univ.filter fun a : Fin D => a.val < (-k).toNat) =
-              (Finset.range (-k).toNat).attach.map
+            (Finset.univ.filter fun a : Fin D => a.val < (-r).toNat).card = (-r).toNat := by
+          have hle : (-r).toNat ≤ D := by omega
+          have heq : (Finset.univ.filter fun a : Fin D => a.val < (-r).toNat) =
+              (Finset.range (-r).toNat).attach.map
                 ⟨fun x => ⟨x.val, lt_of_lt_of_le (Finset.mem_range.mp x.property) hle⟩,
                  fun _ _ h => Subtype.ext (congrArg Fin.val h)⟩ := by
             ext a
@@ -347,58 +364,32 @@ private theorem sum_rieszWeight_mul_exp {D : ℕ} (hD : 1 ≤ D) {k : ℤ}
           rw [heq, Finset.card_map, Finset.card_attach, Finset.card_range]
         rw [hcard, mul_comm]
         congr 1
-        have : ((-k).toNat : ℤ) = -k := Int.toNat_of_nonneg (by omega)
+        have : ((-r).toNat : ℤ) = -r := Int.toNat_of_nonneg (by omega)
         exact_mod_cast this
       · exact Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => by
-          have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k ≠ 0 := by omega
+          have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r ≠ 0 := by omega
           simp [this]
+    have hsum0 := hsum_zero k hklo hkhi
     have hsum2 : (∑ a : Fin D, ∑ b : Fin D,
         if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ) then -(2 * (D : ℂ)) else 0) =
         if 0 < k then -(2 * (D : ℂ)) * (k : ℂ) else 0 := by
-      split_ifs with hk
-      · have hinner (b : Fin D) :
-            (∑ a : Fin D,
-              if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ) then -(2 * (D : ℂ)) else 0) =
-              if b.val < k.toNat then -(2 * (D : ℂ)) else 0 := by
-          split_ifs with hb
-          · have haval : b.val + (D - k.toNat) < D := by omega
-            rw [Finset.sum_eq_single ⟨b.val + (D - k.toNat), haval⟩]
-            · have heq : (D : ℤ) + ((b.val + (D - k.toNat) : ℕ) : ℤ) - (b.val : ℤ) + k =
-                  2 * (D : ℤ) := by omega
-              dsimp only
-              rw [heq]; simp
-            · intro a _ hane
-              have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k ≠ 2 * (D : ℤ) := by
-                intro heq
-                apply hane; apply Fin.ext; dsimp; omega
-              simp [this]
-            · intro h; exact absurd (Finset.mem_univ _) h
-          · exact Finset.sum_eq_zero fun a _ => by
-              have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k ≠ 2 * (D : ℤ) := by omega
-              simp [this]
-        rw [Finset.sum_comm]
-        simp_rw [hinner]
-        rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-        have hcard : (Finset.univ.filter fun b : Fin D => b.val < k.toNat).card = k.toNat := by
-          have hle : k.toNat ≤ D := by omega
-          have heq : (Finset.univ.filter fun b : Fin D => b.val < k.toNat) =
-              (Finset.range k.toNat).attach.map
-                ⟨fun x => ⟨x.val, lt_of_lt_of_le (Finset.mem_range.mp x.property) hle⟩,
-                 fun _ _ h => Subtype.ext (congrArg Fin.val h)⟩ := by
-            ext b
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
-              Finset.mem_attach, Fin.ext_iff]
-            constructor
-            · intro hb; exact ⟨⟨b.val, Finset.mem_range.mpr hb⟩, rfl⟩
-            · rintro ⟨⟨v, hv⟩, rfl⟩; exact Finset.mem_range.mp hv
-          rw [heq, Finset.card_map, Finset.card_attach, Finset.card_range]
-        rw [hcard, mul_comm]
-        congr 1
-        have : (k.toNat : ℤ) = k := Int.toNat_of_nonneg (by omega)
-        exact_mod_cast this
-      · exact Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => by
-          have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k ≠ 2 * (D : ℤ) := by omega
-          simp [this]
+      have hneg : (∑ a : Fin D, ∑ b : Fin D,
+          if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ) then -(2 * (D : ℂ)) else 0) =
+          -(∑ b : Fin D, ∑ a : Fin D,
+            if (D : ℤ) + (b.val : ℤ) - (a.val : ℤ) + (-k) = 0 then (2 * (D : ℂ)) else 0) := by
+        rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
+        refine Finset.sum_congr rfl fun b _ => ?_
+        rw [← Finset.sum_neg_distrib]
+        refine Finset.sum_congr rfl fun a _ => ?_
+        have hiff : ((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ)) ↔
+            ((D : ℤ) + (b.val : ℤ) - (a.val : ℤ) + (-k) = 0) := by omega
+        by_cases h : (D : ℤ) + (b.val : ℤ) - (a.val : ℤ) + (-k) = 0 <;>
+          simp [hiff, h]
+      rw [hneg, hsum_zero (-k) (by omega) (by omega)]
+      by_cases hk : 0 < k
+      · have hnk : -k < 0 := by omega
+        simp only [hk, hnk, ↓reduceIte, Int.cast_neg, neg_neg, neg_mul]
+      · simp [hk]
     rw [hsum0, hsum2]
     rcases lt_trichotomy k 0 with hklt | rfl | hkgt
     · have hnot : ¬ 0 < k := by omega
@@ -448,9 +439,38 @@ section HypercubeCommutator
 
 variable {n : ℕ}
 
-/-- Bit-flip unitary `F_j` on `ℂ^{{0, 1}^n}`: `(F_j)_{x, y} = 1` iff `y = x^{⊕ j}`. -/
+/-- Single-coordinate bit-flip permutation bundled from `BitString.flipOn_involutive`. -/
+private def flipPerm (j : Fin n) : Equiv.Perm (BitString n) :=
+  (BitString.flipOn_involutive {j}).toPerm
+
+private theorem flipPerm_apply (j : Fin n) (x : BitString n) :
+    flipPerm j x = Function.update x j (!x j) :=
+  BitString.flipOn_singleton j x
+
+private theorem flipPerm_mul_self (j : Fin n) : flipPerm j * flipPerm j = 1 :=
+  Equiv.ext fun x => BitString.flipOn_flipOn {j} x
+
+private theorem flipPerm_inv (j : Fin n) : (flipPerm j)⁻¹ = flipPerm j :=
+  inv_eq_of_mul_eq_one_right (flipPerm_mul_self j)
+
+private theorem flipPerm_comm (j k : Fin n) :
+    flipPerm j * flipPerm k = flipPerm k * flipPerm j := by
+  refine Equiv.ext fun x => funext fun i => ?_
+  simp only [Equiv.Perm.mul_apply, flipPerm, Function.Involutive.coe_toPerm, BitString.flipOn]
+  by_cases hij : i = j <;> by_cases hik : i = k
+  · subst hij; subst hik; simp
+  · subst hij; simp [hik]
+  · subst hik; simp [hij]
+  · simp [hij, hik]
+
+/-- Bit-flip unitary `F_j` on `ℂ^{{0, 1}^n}` as the permutation matrix of `BitString.flipOn {j}`. -/
 private def flipMat (j : Fin n) : Matrix (BitString n) (BitString n) ℂ :=
-  Matrix.of fun x y => if y = Function.update x j (!x j) then 1 else 0
+  (flipPerm j).permMatrix ℂ
+
+private theorem flipMat_apply (j : Fin n) (x y : BitString n) :
+    flipMat j x y = if y = Function.update x j (!x j) then 1 else 0 := by
+  simp only [flipMat, Equiv.Perm.permMatrix, PEquiv.toMatrix_apply, Equiv.toPEquiv_apply,
+    Option.mem_def, Option.some.injEq, flipPerm_apply, eq_comm]
 
 /-- Diagonal coordinate sign matrix `X_j = diag((-1)^{x_j})`. -/
 private def signMat (j : Fin n) : Matrix (BitString n) (BitString n) ℂ :=
@@ -470,50 +490,18 @@ private noncomputable def rotMat (j : Fin n) (θ : ℝ) : Matrix (BitString n) (
     (Complex.I * (Real.sin θ : ℂ)) • flipMat j
 
 private theorem flipMat_mul_self (j : Fin n) : flipMat j * flipMat j = 1 := by
-  ext x y
-  simp only [Matrix.mul_apply, flipMat, Matrix.of_apply, Matrix.one_apply]
-  rw [Finset.sum_eq_single (Function.update x j (!x j))]
-  · have hinv : Function.update (Function.update x j (!x j)) j (!(Function.update x j (!x j) j)) =
-        x := by simp
-    rw [hinv]; simp [eq_comm]
-  · intro z _ hz; simp [hz]
-  · intro h; exact absurd (Finset.mem_univ _) h
+  rw [flipMat, ← Matrix.permMatrix_mul, flipPerm_mul_self, Matrix.permMatrix_one]
 
 private theorem flipMat_conjTranspose (j : Fin n) : (flipMat j)ᴴ = flipMat j := by
-  ext x y
-  simp only [Matrix.conjTranspose_apply, flipMat, Matrix.of_apply]
-  have hiff : x = Function.update y j (!y j) ↔ y = Function.update x j (!x j) := by
-    constructor <;> rintro rfl <;> simp
-  split_ifs with h1 h2 h2
-  · exact star_one ℂ
-  · exact absurd (hiff.mp h1) h2
-  · exact absurd (hiff.mpr h2) h1
-  · exact star_zero ℂ
+  rw [flipMat, Matrix.conjTranspose_permMatrix, flipPerm_inv]
 
 private theorem flipMat_comm (j k : Fin n) : flipMat j * flipMat k = flipMat k * flipMat j := by
-  ext x y
-  simp only [Matrix.mul_apply, flipMat, Matrix.of_apply]
-  rw [Finset.sum_eq_single (Function.update x j (!x j)),
-    Finset.sum_eq_single (Function.update x k (!x k))]
-  · have hcomm : Function.update (Function.update x j (!x j)) k (!Function.update x j (!x j) k) =
-        Function.update (Function.update x k (!x k)) j (!Function.update x k (!x k) j) := by
-      funext i
-      by_cases hij : i = j <;> by_cases hik : i = k
-      · subst hij; subst hik; simp
-      · subst hij; simp [hik]
-      · subst hik; simp [hij]
-      · simp [hij, hik]
-    simp [hcomm]
-  · intro z _ hz; simp [hz]
-  · intro h; exact absurd (Finset.mem_univ _) h
-  · intro z _ hz; simp [hz]
-  · intro h; exact absurd (Finset.mem_univ _) h
+  rw [flipMat, flipMat, ← Matrix.permMatrix_mul, flipPerm_comm, Matrix.permMatrix_mul]
 
 private theorem flipMat_mul_signMat_self (j : Fin n) :
     flipMat j * signMat j = -(signMat j * flipMat j) := by
   ext x y
-  simp only [Matrix.mul_apply, flipMat, signMat, Matrix.of_apply, Matrix.diagonal_apply,
-    Matrix.neg_apply]
+  simp only [Matrix.mul_apply, flipMat_apply, signMat, Matrix.diagonal_apply, Matrix.neg_apply]
   rw [Finset.sum_eq_single (Function.update x j (!x j)), Finset.sum_eq_single x]
   · by_cases h : y = Function.update x j (!x j)
     · subst h; simp [signVal_not]
@@ -526,7 +514,7 @@ private theorem flipMat_mul_signMat_self (j : Fin n) :
 private theorem flipMat_mul_signMat_ne {j k : Fin n} (hjk : j ≠ k) :
     flipMat j * signMat k = signMat k * flipMat j := by
   ext x y
-  simp only [Matrix.mul_apply, flipMat, signMat, Matrix.of_apply, Matrix.diagonal_apply]
+  simp only [Matrix.mul_apply, flipMat_apply, signMat, Matrix.diagonal_apply]
   rw [Finset.sum_eq_single (Function.update x j (!x j)), Finset.sum_eq_single x]
   · by_cases h : y = Function.update x j (!x j)
     · subst h; simp [Function.update_of_ne hjk.symm]
@@ -970,7 +958,7 @@ private theorem sum_rieszWeight_conj_chiMat {D : ℕ} (hD : 1 ≤ D)
     have hanticomm : flipMat j * chiMat S =
         (if j ∈ S then (-1 : ℂ) else 1) • (chiMat S * flipMat j) := by
       ext x y
-      simp only [Matrix.mul_apply, flipMat, chiMat, Matrix.of_apply, Matrix.diagonal_apply,
+      simp only [Matrix.mul_apply, flipMat_apply, chiMat, Matrix.diagonal_apply,
         Matrix.smul_apply, smul_eq_mul, mul_ite, mul_zero, ite_mul, zero_mul]
       rw [Finset.sum_eq_single (Function.update x j (!x j)), Finset.sum_eq_single x]
       · by_cases h : y = Function.update x j (!x j)
@@ -1047,93 +1035,48 @@ private theorem abs_bilinear_commutator_le {p : BitString n → ℝ} {D : ℕ}
         rw [smul_comm]
       · have h0 : fourierCoeff p S = 0 := fourierCoeff_eq_zero_of_mem_lowDegree hp (not_le.mp hS)
         simp [h0]
-    -- Bound each rotated bilinear form `|⟨u, V(θ) P V(θ)ᴴ v⟩| ≤ M`.
+    -- Bound each rotated bilinear form `|⟨u, V(θ) P V(θ)ᴴ v⟩| ≤ M` via the L2 operator norm.
     have hrot_le (θ : ℝ) :
         ‖∑ x, ∑ y, (u x : ℂ) * (fullRotMat n θ * P * (fullRotMat n θ)ᴴ) x y * (v y : ℂ)‖ ≤ M := by
-      let a : EuclideanSpace ℂ (BitString n) :=
-        WithLp.toLp 2 ((fullRotMat n θ)ᴴ *ᵥ fun x => (u x : ℂ))
-      let b : EuclideanSpace ℂ (BitString n) :=
-        WithLp.toLp 2 ((fullRotMat n θ)ᴴ *ᵥ fun y => (v y : ℂ))
-      have hunit_norm (z : BitString n → ℝ) (hz : ∑ x, z x ^ 2 = 1) :
-          ‖(WithLp.toLp 2 ((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) :
-            EuclideanSpace ℂ (BitString n))‖ = 1 := by
-        have hsq : ∑ k, ‖((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) k‖ ^ 2 = 1 := by
-          have h1 : (∑ k, starRingEnd ℂ (((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) k) *
-              ((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) k) = (1 : ℂ) := by
-            calc ∑ k, starRingEnd ℂ (((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) k) *
-                  ((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) k
-                = ∑ k, (∑ x, fullRotMat n θ x k * (z x : ℂ)) *
-                    (∑ y, (fullRotMat n θ)ᴴ k y * (z y : ℂ)) := by
-                  refine Finset.sum_congr rfl fun k _ => ?_
-                  simp only [Matrix.mulVec, dotProduct, map_sum, map_mul,
-                    Matrix.conjTranspose_apply, Complex.star_def, starRingEnd_self_apply,
-                    Complex.conj_ofReal]
-              _ = ∑ x, ∑ y, (z x : ℂ) *
-                    (∑ k, fullRotMat n θ x k * (fullRotMat n θ)ᴴ k y) * (z y : ℂ) := by
-                  simp_rw [Finset.sum_mul, Finset.mul_sum]
-                  rw [Finset.sum_comm]
-                  refine Finset.sum_congr rfl fun x _ => ?_
-                  rw [Finset.sum_comm]
-                  refine Finset.sum_congr rfl fun y _ => ?_
-                  simp only [Finset.sum_mul]
-                  refine Finset.sum_congr rfl fun k _ => by ring
-              _ = ∑ x, (z x : ℂ) * (z x : ℂ) := by
-                  simp only [← Matrix.mul_apply, fullRotMat_mul_conjTranspose, Matrix.one_apply,
-                    mul_ite, mul_one, mul_zero, ite_mul, zero_mul, Finset.sum_ite_eq,
-                    Finset.mem_univ, ↓reduceIte]
-              _ = (1 : ℂ) := by
-                  have : (∑ x, (z x : ℂ) * (z x : ℂ)) = ((∑ x, z x ^ 2 : ℝ) : ℂ) := by
-                    simp [sq]
-                  rw [this, hz]; norm_num
-          have hre := congrArg Complex.re h1
-          have hterm (k : BitString n) :
-              (starRingEnd ℂ (((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) k) *
-                ((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) k).re =
-                ‖((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) k‖ ^ 2 := by
-            rw [mul_comm, Complex.mul_conj, Complex.ofReal_re, Complex.normSq_eq_norm_sq]
-          simpa only [Complex.re_sum, hterm, Complex.one_re] using hre
-        have hnsq : ‖(WithLp.toLp 2 ((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) :
-            EuclideanSpace ℂ (BitString n))‖ ^ 2 = 1 := by
-          rw [EuclideanSpace.norm_sq_eq]; exact hsq
-        nlinarith [norm_nonneg (WithLp.toLp 2 ((fullRotMat n θ)ᴴ *ᵥ fun x => (z x : ℂ)) :
-          EuclideanSpace ℂ (BitString n))]
-      have ha_norm : ‖a‖ = 1 := hunit_norm u hu
-      have hb_norm : ‖b‖ = 1 := hunit_norm v hv
-      -- Rewrite the bilinear form as `∑ k, conj(a k) * p k * b k` (since `u` is real!).
-      have heq : (∑ x, ∑ y, (u x : ℂ) * (fullRotMat n θ * P * (fullRotMat n θ)ᴴ) x y * (v y : ℂ)) =
-          ∑ k, starRingEnd ℂ (a.ofLp k) * (p k : ℂ) * b.ofLp k := by
-        have hdiag (x y : BitString n) :
-            (fullRotMat n θ * P * (fullRotMat n θ)ᴴ) x y =
-              ∑ k, fullRotMat n θ x k * (p k : ℂ) * (fullRotMat n θ)ᴴ k y := by
-          simp only [Matrix.mul_apply, P, Matrix.diagonal_apply, mul_ite, mul_zero,
-            Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-        simp_rw [hdiag, Finset.mul_sum, Finset.sum_mul]
-        rw [Finset.sum_comm]
-        conv_lhs =>
-          enter [2, y]
-          rw [Finset.sum_comm]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        simp only [a, b, Matrix.mulVec, dotProduct, map_sum, map_mul, Matrix.conjTranspose_apply,
-          Complex.star_def, starRingEnd_self_apply, Complex.conj_ofReal, Finset.sum_mul,
-          Finset.mul_sum]
-        refine Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun x _ => by ring
-      rw [heq]
-      calc ‖∑ k, starRingEnd ℂ (a.ofLp k) * (p k : ℂ) * b.ofLp k‖
-          ≤ ∑ k, ‖starRingEnd ℂ (a.ofLp k) * (p k : ℂ) * b.ofLp k‖ := norm_sum_le _ _
-        _ = ∑ k, |p k| * (‖a.ofLp k‖ * ‖b.ofLp k‖) := Finset.sum_congr rfl fun k _ => by
-            simp only [norm_mul, RCLike.norm_conj, Complex.norm_real, Real.norm_eq_abs]; ring
-        _ ≤ ∑ k, M * (‖a.ofLp k‖ * ‖b.ofLp k‖) := Finset.sum_le_sum fun k _ =>
-            mul_le_mul_of_nonneg_right (hpM k) (by positivity)
-        _ = M * ∑ k, ‖a.ofLp k‖ * ‖b.ofLp k‖ := (Finset.mul_sum _ _ _).symm
-        _ ≤ M * (√(∑ k, ‖a.ofLp k‖ ^ 2) * √(∑ k, ‖b.ofLp k‖ ^ 2)) :=
-            mul_le_mul_of_nonneg_left (Real.sum_mul_le_sqrt_mul_sqrt _ _ _) hM
-        _ = M := by
-            have ha1 : ∑ k, ‖a.ofLp k‖ ^ 2 = 1 := by
-              rw [← EuclideanSpace.norm_sq_eq, ha_norm, one_pow]
-            have hb1 : ∑ k, ‖b.ofLp k‖ ^ 2 = 1 := by
-              rw [← EuclideanSpace.norm_sq_eq, hb_norm, one_pow]
-            rw [ha1, hb1, Real.sqrt_one, mul_one, mul_one]
+      let A : Matrix (BitString n) (BitString n) ℂ :=
+        fullRotMat n θ * P * (fullRotMat n θ)ᴴ
+      let uE : EuclideanSpace ℂ (BitString n) := WithLp.toLp 2 fun x => (u x : ℂ)
+      let vE : EuclideanSpace ℂ (BitString n) := WithLp.toLp 2 fun y => (v y : ℂ)
+      have hnorm_vec (z : BitString n → ℝ) (hz : ∑ x, z x ^ 2 = 1) :
+          ‖(WithLp.toLp 2 fun x => (z x : ℂ) : EuclideanSpace ℂ (BitString n))‖ = 1 := by
+        have hsq :
+            ‖(WithLp.toLp 2 fun x => (z x : ℂ) : EuclideanSpace ℂ (BitString n))‖ ^ 2 = 1 := by
+          rw [EuclideanSpace.norm_sq_eq]
+          simpa [Complex.norm_real, Real.norm_eq_abs, sq_abs] using hz
+        nlinarith [norm_nonneg (WithLp.toLp 2 fun x => (z x : ℂ) : EuclideanSpace ℂ (BitString n))]
+      have hinner :
+          (∑ x, ∑ y, (u x : ℂ) * A x y * (v y : ℂ)) =
+            inner ℂ uE (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE) := by
+        rw [EuclideanSpace.inner_eq_star_dotProduct]
+        have hmul (x : BitString n) :
+            (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE).ofLp x = ∑ y, A x y * (v y : ℂ) := rfl
+        simp only [dotProduct, hmul, uE, Pi.star_apply, Complex.star_def, Complex.conj_ofReal,
+          Finset.sum_mul]
+        refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by ring
+      have hU_mem : fullRotMat n θ ∈ unitary (Matrix (BitString n) (BitString n) ℂ) :=
+        ⟨fullRotMat_conjTranspose_mul n θ, fullRotMat_mul_conjTranspose n θ⟩
+      have hA_norm : ‖A‖ ≤ M := by
+        have hconj : ‖A‖ = ‖P‖ := by
+          change ‖(⟨fullRotMat n θ, hU_mem⟩ : unitary _) * P *
+              (star (⟨fullRotMat n θ, hU_mem⟩ : unitary _))‖ = ‖P‖
+          rw [CStarRing.norm_mul_coe_unitary, CStarRing.norm_coe_unitary_mul]
+        rw [hconj, Matrix.l2_opNorm_diagonal]
+        exact (pi_norm_le_iff_of_nonneg hM).mpr fun x => by
+          simpa [Complex.norm_real, Real.norm_eq_abs] using hpM x
+      rw [hinner]
+      calc ‖inner ℂ uE (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE)‖
+          ≤ ‖uE‖ * ‖Matrix.toEuclideanCLM (𝕜 := ℂ) A vE‖ := norm_inner_le_norm _ _
+        _ ≤ ‖uE‖ * (‖Matrix.toEuclideanCLM (𝕜 := ℂ) A‖ * ‖vE‖) :=
+            mul_le_mul_of_nonneg_left (ContinuousLinearMap.le_opNorm _ _) (norm_nonneg _)
+        _ = ‖A‖ := by
+            rw [hnorm_vec u hu, hnorm_vec v hv, one_mul, mul_one]
+            rfl
+        _ ≤ M := hA_norm
     -- Compute the LHS bilinear form of `K P - P K`.
     have hlhs :
         (∑ x, ∑ y, (u x : ℂ) * (cubeAdjMat n * P - P * cubeAdjMat n) x y * (v y : ℂ)) =
@@ -1145,7 +1088,7 @@ private theorem abs_bilinear_commutator_le {p : BitString n → ℝ} {D : ℕ}
               ((p y : ℂ) - (p x : ℂ)) := by
         simp only [Matrix.sub_apply, Matrix.mul_apply, P, Matrix.diagonal_apply, mul_ite, mul_zero,
           ite_mul, zero_mul, Finset.sum_ite_eq, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-          cubeAdjMat, Matrix.sum_apply, flipMat, Matrix.of_apply]
+          cubeAdjMat, Matrix.sum_apply, flipMat_apply]
         ring
       simp_rw [hentry]
       push_cast
@@ -1252,11 +1195,35 @@ theorem spectralSensitivity_le_approxDegree {n : ℕ} (f : BooleanFunction n)
   have h1e : 0 < 1 - δ := by linarith
   have hK : 0 ≤ ((1 + δ) / (1 - δ)) * (D : ℝ) := by positivity
   refine BitString.spectralSensitivity_le_of_forall_sum_le hK fun u w hu0 hw0 hu1 hw1 => ?_
-  -- Split `u = u₀ + u₁`, `w = w₀ + w₁` by `f x = false` vs `f x = true`.
-  let u₀ (x : BitString n) : ℝ := if f x = false then u x else 0
-  let u₁ (x : BitString n) : ℝ := if f x = true then u x else 0
-  let w₀ (x : BitString n) : ℝ := if f x = false then w x else 0
-  let w₁ (x : BitString n) : ℝ := if f x = true then w x else 0
+  -- Shared fiber restriction `z ↦ if f x = b then z x else 0` and unit-norm helpers.
+  let fiber (z : BitString n → ℝ) (b : Bool) (x : BitString n) : ℝ := if f x = b then z x else 0
+  have hfiber_nonneg (z : BitString n → ℝ) (hz : ∀ x, 0 ≤ z x) (b : Bool) (x : BitString n) :
+      0 ≤ fiber z b x := by
+    dsimp only [fiber]; split_ifs <;> [exact hz x; exact le_rfl]
+  have hfiber_supp (z : BitString n → ℝ) (b : Bool) (x : BitString n) (hx : fiber z b x ≠ 0) :
+      f x = b := by
+    dsimp only [fiber] at hx; split_ifs at hx with h <;> [exact h; exact absurd rfl hx]
+  have hfiber_sum (z : BitString n → ℝ) (hz : ∑ x, z x ^ 2 = 1) :
+      (∑ x, fiber z false x ^ 2) + (∑ x, fiber z true x ^ 2) = 1 := by
+    rw [← Finset.sum_add_distrib, ← hz]
+    refine Finset.sum_congr rfl fun x _ => by cases h : f x <;> simp [fiber, h]
+  have hzero_of_sqrt (g : BitString n → ℝ) (hg : √(∑ x, g x ^ 2) = 0) : ∀ x, g x = 0 := fun x => by
+    have hsq0 : ∑ y, g y ^ 2 = 0 :=
+      (Real.sqrt_eq_zero (Finset.sum_nonneg fun y _ => sq_nonneg (g y))).mp hg
+    exact sq_eq_zero_iff.mp ((Finset.sum_eq_zero_iff_of_nonneg
+      (fun _ _ => sq_nonneg _)).mp hsq0 x (Finset.mem_univ x))
+  have hunit_of_sqrt (g : BitString n → ℝ) (hg : 0 < √(∑ x, g x ^ 2)) :
+      ∑ x, (g x / √(∑ y, g y ^ 2)) ^ 2 = 1 := by
+    simp only [div_pow, ← Finset.sum_div, Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)]
+    have hpos : 0 < ∑ x, g x ^ 2 := by
+      by_contra hle; push Not at hle
+      have h0 : ∑ x, g x ^ 2 = 0 := le_antisymm hle (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+      rw [h0, Real.sqrt_zero] at hg; exact lt_irrefl _ hg
+    exact div_self hpos.ne'
+  let u₀ := fiber u false
+  let u₁ := fiber u true
+  let w₀ := fiber w false
+  let w₁ := fiber w true
   have hcross (a b : BitString n → ℝ) (ha : ∀ x, 0 ≤ a x) (hb : ∀ x, 0 ≤ b x)
       (hsupp : ∀ x, a x ≠ 0 → f x = false) (hsupp' : ∀ y, b y ≠ 0 → f y = true) :
       ∑ x, ∑ j ∈ BitString.sensitiveCoords f x, a x * b (Function.update x j (!x j)) ≤
@@ -1264,37 +1231,11 @@ theorem spectralSensitivity_le_approxDegree {n : ℕ} (f : BooleanFunction n)
     set na := √(∑ x, a x ^ 2)
     set nb := √(∑ y, b y ^ 2)
     rcases (Real.sqrt_nonneg (∑ x, a x ^ 2)).eq_or_lt with hna0 | hna
-    · have ha0 : ∀ x, a x = 0 := fun x => by
-        have hsq0 : ∑ y, a y ^ 2 = 0 :=
-          (Real.sqrt_eq_zero (Finset.sum_nonneg fun y _ => sq_nonneg (a y))).mp hna0.symm
-        exact sq_eq_zero_iff.mp ((Finset.sum_eq_zero_iff_of_nonneg
-          (fun _ _ => sq_nonneg _)).mp hsq0 x (Finset.mem_univ x))
-      simp only [ha0, zero_mul, Finset.sum_const_zero]; positivity
+    · simp only [hzero_of_sqrt a hna0.symm, zero_mul, Finset.sum_const_zero]; positivity
     rcases (Real.sqrt_nonneg (∑ y, b y ^ 2)).eq_or_lt with hnb0 | hnb
-    · have hb0 : ∀ y, b y = 0 := fun y => by
-        have hsq0 : ∑ z, b z ^ 2 = 0 :=
-          (Real.sqrt_eq_zero (Finset.sum_nonneg fun z _ => sq_nonneg (b z))).mp hnb0.symm
-        exact sq_eq_zero_iff.mp ((Finset.sum_eq_zero_iff_of_nonneg
-          (fun _ _ => sq_nonneg _)).mp hsq0 y (Finset.mem_univ y))
-      simp only [hb0, mul_zero, Finset.sum_const_zero]; positivity
-    have ha_unit : ∑ x, (a x / na) ^ 2 = 1 := by
-      simp only [div_pow, ← Finset.sum_div, na,
-        Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)]
-      have hpos : 0 < ∑ x, a x ^ 2 := by
-        by_contra hle; push Not at hle
-        have h0 : ∑ x, a x ^ 2 = 0 := le_antisymm hle (Finset.sum_nonneg fun _ _ => sq_nonneg _)
-        rw [h0, Real.sqrt_zero] at hna; exact lt_irrefl _ hna
-      exact div_self hpos.ne'
-    have hb_unit : ∑ y, (b y / nb) ^ 2 = 1 := by
-      simp only [div_pow, ← Finset.sum_div, nb,
-        Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)]
-      have hpos : 0 < ∑ y, b y ^ 2 := by
-        by_contra hle; push Not at hle
-        have h0 : ∑ y, b y ^ 2 = 0 := le_antisymm hle (Finset.sum_nonneg fun _ _ => sq_nonneg _)
-        rw [h0, Real.sqrt_zero] at hnb; exact lt_irrefl _ hnb
-      exact div_self hpos.ne'
+    · simp only [hzero_of_sqrt b hnb0.symm, mul_zero, Finset.sum_const_zero]; positivity
     have hcomm := abs_bilinear_commutator_le hp (by linarith) hpM
-      (fun x => a x / na) (fun y => b y / nb) ha_unit hb_unit
+      (fun x => a x / na) (fun y => b y / nb) (hunit_of_sqrt a hna) (hunit_of_sqrt b hnb)
     -- If `a x ≠ 0` and `b (x^{⊕ j}) ≠ 0`, then `j` is sensitive and `p x - p(x^{⊕j}) ≥ 2(1 - δ)`.
     have hlow :
         2 * (1 - δ) * (∑ x, ∑ j ∈ BitString.sensitiveCoords f x,
@@ -1352,20 +1293,10 @@ theorem spectralSensitivity_le_approxDegree {n : ℕ} (f : BooleanFunction n)
     have hfin := (div_le_iff₀ hnab).mp hdiv
     linarith
   -- Apply `hcross` to `(u₀, w₁)` and `(w₀, u₁)`.
-  have h1 := hcross u₀ w₁
-    (fun x => by dsimp only [u₀]; split_ifs <;> [exact hu0 x; exact le_rfl])
-    (fun y => by dsimp only [w₁]; split_ifs <;> [exact hw0 y; exact le_rfl])
-    (fun x hx => by
-      dsimp only [u₀] at hx; split_ifs at hx with h <;> [exact h; exact absurd rfl hx])
-    (fun y hy => by
-      dsimp only [w₁] at hy; split_ifs at hy with h <;> [exact h; exact absurd rfl hy])
-  have h2 := hcross w₀ u₁
-    (fun x => by dsimp only [w₀]; split_ifs <;> [exact hw0 x; exact le_rfl])
-    (fun y => by dsimp only [u₁]; split_ifs <;> [exact hu0 y; exact le_rfl])
-    (fun x hx => by
-      dsimp only [w₀] at hx; split_ifs at hx with h <;> [exact h; exact absurd rfl hx])
-    (fun y hy => by
-      dsimp only [u₁] at hy; split_ifs at hy with h <;> [exact h; exact absurd rfl hy])
+  have h1 := hcross u₀ w₁ (hfiber_nonneg u hu0 false) (hfiber_nonneg w hw0 true)
+    (hfiber_supp u false) (hfiber_supp w true)
+  have h2 := hcross w₀ u₁ (hfiber_nonneg w hw0 false) (hfiber_nonneg u hu0 true)
+    (hfiber_supp w false) (hfiber_supp u true)
   -- Relate the sum for `(u, w)` to `(u₀, w₁)` plus `(w₀, u₁)`.
   have hsplit :
       (∑ x, ∑ j ∈ BitString.sensitiveCoords f x, u x * w (Function.update x j (!x j))) =
@@ -1386,14 +1317,10 @@ theorem spectralSensitivity_le_approxDegree {n : ℕ} (f : BooleanFunction n)
     refine Finset.sum_congr rfl fun j hj => ?_
     have hsens : f (Function.update x j (!x j)) ≠ f x := (BitString.mem_sensitiveCoords.mp hj)
     cases hfx : f x <;> cases hfy : f (Function.update x j (!x j)) <;>
-      simp [u₀, u₁, w₀, w₁, hfx, hfy] at hsens ⊢
+      simp [u₀, u₁, w₀, w₁, fiber, hfx, hfy] at hsens ⊢
   -- Combine via Cauchy–Schwarz on `√(‖u₀‖²)` and `√(‖u₁‖²)`.
-  have hu_sum : (∑ x, u₀ x ^ 2) + (∑ x, u₁ x ^ 2) = 1 := by
-    rw [← Finset.sum_add_distrib, ← hu1]
-    refine Finset.sum_congr rfl fun x _ => by cases h : f x <;> simp [u₀, u₁, h]
-  have hw_sum : (∑ x, w₀ x ^ 2) + (∑ x, w₁ x ^ 2) = 1 := by
-    rw [← Finset.sum_add_distrib, ← hw1]
-    refine Finset.sum_congr rfl fun x _ => by cases h : f x <;> simp [w₀, w₁, h]
+  have hu_sum : (∑ x, u₀ x ^ 2) + (∑ x, u₁ x ^ 2) = 1 := hfiber_sum u hu1
+  have hw_sum : (∑ x, w₀ x ^ 2) + (∑ x, w₁ x ^ 2) = 1 := hfiber_sum w hw1
   have hcs : √(∑ x, u₀ x ^ 2) * √(∑ y, w₁ y ^ 2) + √(∑ x, w₀ x ^ 2) * √(∑ y, u₁ y ^ 2) ≤ 1 := by
     have hnn1 : 0 ≤ ∑ x, u₀ x ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
     have hnn2 : 0 ≤ ∑ x, u₁ x ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
