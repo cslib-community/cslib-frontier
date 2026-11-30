@@ -407,14 +407,13 @@ theorem isBalancedCutExpander_cubicReplacement (hK : 1 < K) {h : ℝ} (h₀ : 0 
     nlinarith [mul_le_mul_of_nonneg_right hK₁ hq₁, mul_le_mul_of_nonneg_right hK₁ hq₂]
   -- Both `U` and `W` have at least `m / 3 - t` vertices.
   have hKq : 0 ≤ K * (q₁ + q₂) := by positivity
-  have hU : (m : ℝ) / 3 - (q₁ + q₂ + p) ≤ u := by
-    have : 4 * K * (m : ℝ) ≤ 4 * K * (3 * u + 3 * (q₁ + q₂ + p)) := by nlinarith
-    have := le_of_mul_le_mul_left this (by positivity)
+  have side_le (v : ℝ)
+      (hv : 4 * K * (m : ℝ) ≤ 4 * K * (3 * v + 3 * (q₁ + q₂ + p))) :
+      (m : ℝ) / 3 - (q₁ + q₂ + p) ≤ v := by
+    have := le_of_mul_le_mul_left hv (by positivity)
     linarith
-  have hW : (m : ℝ) / 3 - (q₁ + q₂ + p) ≤ w := by
-    have : 4 * K * (m : ℝ) ≤ 4 * K * (3 * w + 3 * (q₁ + q₂ + p)) := by nlinarith
-    have := le_of_mul_le_mul_left this (by positivity)
-    linarith
+  have hU := side_le u (by nlinarith)
+  have hW := side_le w (by nlinarith)
   have hcross : h * (m / 3 - (q₁ + q₂ + p)) ≤ I := by
     rcases rE with hE | hE
     · exact (mul_le_mul_of_nonneg_left hU h₀).trans hE
