@@ -8,6 +8,7 @@ module
 -- upstream: local-only (real-arithmetic semantic and codec regression tests)
 
 import CslibFrontier.Computability.Complexity.Classes.ExistsReal
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.RealAlgebraic.SingleEquationCounting
 import CslibFrontier.Computability.Complexity.RealAlgebraic.TwoBlockEquation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
@@ -451,7 +452,7 @@ example : encPair encUnary encBits (1, encFormula 1 (.eqZero (.var 0)) ++ [true]
     | cons t ts ih =>
       rw [encList_cons, List.getLast?_append] at hlast
       cases hs : (encList (encFormulaTokenEncoding _) ts).getLast? with
-      | none => simp [hs, frame, List.getLast?_append] at hlast
+      | none => simp [hs, frame_eq, List.getLast?_append] at hlast
       | some val => exact ih (by simpa [hs] using hlast)
   rw [mem_ExistsForallTheory_iff_decode, existsForallWordDecoder.decode_enc]
   simp [existsForallWordMatrix_of_not_valid 1 h, Formula.existsForallSolutionSet,
@@ -481,5 +482,12 @@ example : encFormula 0 sentence ∈ ETR := by
   refine Set.mem_iUnion.mpr ⟨0, Set.mem_image_of_mem (encFormula 0) ?_⟩
   refine ⟨Fin.elim0, ?_⟩
   simp [sentence, Formula.solutionSet, Term.eval]
+
+-- Ordinary module clients apply both public complexity-class inclusions directly.
+example : SAT ∈ ExistsReal encCNF :=
+  NP_subset_ExistsReal SAT.mem_NP
+
+example : SAT ∈ ExistsForallReal encCNF :=
+  ExistsReal_subset_ExistsForallReal (NP_subset_ExistsReal SAT.mem_NP)
 
 end CslibFrontierTests.RealArithmetic
