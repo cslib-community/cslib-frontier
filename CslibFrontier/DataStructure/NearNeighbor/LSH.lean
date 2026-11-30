@@ -44,7 +44,8 @@ them with probability at most `(1 - P₁) ^ L`. The far colliding candidates num
 **Parameters.** For a `(p₁, p₂)`-sensitive family with `0 < p₂ < p₁ ≤ 1` and `n = |P|`, let
 `ρ = log (1 / p₁) / log (1 / p₂)` (`Cslib.DataStructure.NearNeighbor.rho`). Take
 `k = ⌈log n / log (1 / p₂)⌉` (`numHashes`), `L = ⌈n ^ ρ / p₁⌉` (`numTables`) and `T = 3 L` (after
-the scanning rule of [IndykMotwani1998]; see [AndoniIndyk2008], Section 2.4, "Strategy 1"). Then
+the scanning rule of [IndykMotwani1998]; see [AndoniIndyk2008], Section 2.4, "Strategy 1"). For
+`n = |P| > 0` (obtained from a near-point witness `x₀ ∈ P` in the query theorems), these satisfy
 `n p₂ ^ k ≤ 1` and `L p₁ ^ k ≥ 1`, so `query` returns `none` with probability at most
 `e⁻¹ + 1 / 3 < 1` (`toOuterMeasure_query_numTables_eq_none_le`), and `R` independent repetitions
 all fail with probability at most `(e⁻¹ + 1 / 3) ^ R`
@@ -64,8 +65,8 @@ is tracked in #3361.
   `q`, filtered table by table.
 * `Cslib.DataStructure.NearNeighbor.query`: the first of the first `T` colliding candidates not far
   from `q`.
-* `Cslib.DataStructure.NearNeighbor.queryRepeat`: the first answer of `R` independent instances of
-  `query`.
+* `Cslib.DataStructure.NearNeighbor.queryRepeat`: runs `query` with each supplied seed vector
+  `s r` in turn and returns the first answer.
 * `Cslib.DataStructure.NearNeighbor.rho`, `numHashes`, `numTables`: the exponent `ρ` and parameter
   formulas `k` and `L`.
 
@@ -416,8 +417,8 @@ section Repetition
 
 variable [DecidableEq Y] {far : X → X → Prop} [DecidableRel far]
 
-/-- Run `R` independent instances of the unbucketed `query` model in turn and return the first
-answer (#3361). -/
+/-- Run the unbucketed `query` model with each supplied seed vector `s r` in turn and return the
+first answer (#3361); independence comes from the product law in the failure theorems. -/
 @[expose] def queryRepeat (g : ι → X → Y) (far : X → X → Prop) [DecidableRel far] {R L : ℕ}
     (s : Fin R → Fin L → ι) (T : ℕ) (P : List X) (q : X) : Option X :=
   (List.finRange R).findSome? fun r => query g far (s r) T P q
