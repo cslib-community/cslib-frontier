@@ -273,8 +273,8 @@ private theorem expect_sq_le_mul_sub_expect_walk_sq (hloop : ∀ v, ∃ i, G.nei
         _ ≤ c + p.length * c := add_le_add (hadj h) ih
         _ = _ := by ring
   -- so the range of `f` is at most `(n - 1) c`
-  obtain ⟨u, -, hu⟩ := exists_max_image univ f univ_nonempty
-  obtain ⟨w, -, hw⟩ := exists_min_image univ f univ_nonempty
+  obtain ⟨u, hu⟩ := Finite.exists_max f
+  obtain ⟨w, hw⟩ := Finite.exists_min f
   have hrange : f u - f w ≤ (n - 1) * c := by
     classical
     obtain ⟨p⟩ := hconn u w
@@ -284,11 +284,11 @@ private theorem expect_sq_le_mul_sub_expect_walk_sq (hloop : ∀ v, ∃ i, G.nei
   -- a function of expectation zero has second moment at most `-(max f) (min f)`
   have hvar : 𝔼 v, f v ^ 2 ≤ -(f u * f w) := by
     have h (v : V) : f v ^ 2 ≤ (f u + f w) * f v - f u * f w := by
-      nlinarith [hu v (mem_univ v), hw v (mem_univ v)]
+      nlinarith [hu v, hw v]
     calc 𝔼 v, f v ^ 2 ≤ 𝔼 v, ((f u + f w) * f v - f u * f w) := expect_le_expect fun v _ ↦ h v
       _ = -(f u * f w) := by rw [expect_sub_distrib, ← mul_expect, hf, Fintype.expect_const]; ring
   have hc2 : c ^ 2 = 4 * (d * n * Q) := Real.sq_sqrt (by positivity)
-  have hrange0 : 0 ≤ f u - f w := sub_nonneg.2 (hw u (mem_univ u))
+  have hrange0 : 0 ≤ f u - f w := sub_nonneg.2 (hw u)
   have hsq : (f u - f w) ^ 2 ≤ ((n - 1) * c) ^ 2 := pow_le_pow_left₀ hrange0 hrange 2
   have hn3 : (n - 1) ^ 2 * n ≤ n ^ 3 := by nlinarith
   calc 𝔼 v, f v ^ 2 ≤ (f u - f w) ^ 2 / 4 := by nlinarith [sq_nonneg (f u + f w)]
@@ -532,11 +532,11 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
           pow_le_pow_left₀ (sq_nonneg _) hgap T
       _ ≤ Real.exp (-a) ^ T :=
           pow_le_pow_left₀ ((sq_nonneg lam).trans hgap) (by linarith [Real.add_one_le_exp (-a)]) T
-      _ = Real.exp (-(a * T)) := by rw [← Real.exp_nat_mul]; ring_nf
+      _ = Real.exp (-(a * T)) := by rw [← Real.exp_natCast_mul]; ring_nf
       _ ≤ Real.exp (-(10 * Real.log n)) := Real.exp_le_exp.2 (neg_le_neg haT)
       _ = (1 / n ^ 5) ^ 2 := by
           rw [Real.exp_neg, show (10 : ℝ) * Real.log n = ((10 : ℕ) : ℝ) * Real.log n by norm_num,
-            Real.exp_nat_mul, Real.exp_log (by linarith)]
+            Real.exp_natCast_mul, Real.exp_log (by linarith)]
           ring
   have hlamT : lam ^ T ≤ 1 / n ^ 5 := by
     rw [← pow_mul, mul_comm, pow_mul] at hexp

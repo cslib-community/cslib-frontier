@@ -575,27 +575,21 @@ p. 274). -/
 private theorem subset_foldl_greedyStep {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) :
     W ⊆ l.foldl (greedyStep b) W := by
-  induction l generalizing W with
-  | nil => exact Finset.Subset.rfl
-  | cons a t ih =>
-    simp only [List.foldl_cons]
-    refine Finset.Subset.trans ?_ (ih _)
-    unfold greedyStep
-    split_ifs
-    exacts [Finset.subset_insert _ _, Finset.Subset.rfl]
+  refine l.foldlRecOn (motive := (W ⊆ ·)) _ Finset.Subset.rfl fun _ hT _ _ => ?_
+  unfold greedyStep
+  split_ifs
+  · exact hT.trans (Finset.subset_insert _ _)
+  · exact hT
 
 private theorem foldl_greedyStep_subset_union {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) {x : N}
     (hx : x ∈ l.foldl (greedyStep b) W) : x ∈ W ∨ x ∈ l := by
-  induction l generalizing W with
-  | nil => exact Or.inl hx
-  | cons a t ih =>
-    rcases ih _ hx with h | h
-    · unfold greedyStep at h
-      split_ifs at h
-      · exact (Finset.mem_insert.mp h).elim (fun h => .inr (h ▸ List.mem_cons_self ..)) .inl
-      · exact .inl h
-    · exact .inr (List.mem_cons_of_mem a h)
+  refine l.foldlRecOn (motive := fun T => x ∈ T → x ∈ W ∨ x ∈ l) _ Or.inl ?_ hx
+  intro T hT a ha hmem
+  unfold greedyStep at hmem
+  split_ifs at hmem
+  · exact (Finset.mem_insert.mp hmem).elim (fun h => .inr (h ▸ ha)) hT
+  · exact hT hmem
 
 private theorem mem_foldl_greedyStep_of_not_mem {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) (W : Finset N) {x : N} (hxl : x ∉ l) :
@@ -610,18 +604,14 @@ private theorem mem_of_mem_greedySelect {N M : Type*} [DecidableEq N] [Decidable
 private theorem isCompatible_foldl_greedyStep {N M : Type*} [DecidableEq N] [DecidableEq M]
     (b : N → SingleMindedBid M) (l : List N) {W : Finset N} (hW : IsCompatible b W) :
     IsCompatible b (l.foldl (greedyStep b) W) := by
-  induction l generalizing W with
-  | nil => exact hW
-  | cons a t ih =>
-    simp only [List.foldl_cons]
-    refine ih ?_
-    unfold greedyStep
-    split_ifs with hdisj
-    · intro x hx y hy hxy
-      rcases Finset.mem_insert.mp hx with rfl | hxW <;>
-        rcases Finset.mem_insert.mp hy with rfl | hyW
-      exacts [(hxy rfl).elim, hdisj y hyW, (hdisj x hxW).symm, hW hxW hyW hxy]
-    · exact hW
+  refine l.foldlRecOn (motive := IsCompatible b) _ hW fun _ ht _ _ => ?_
+  unfold greedyStep
+  split_ifs with hdisj
+  · intro x hx y hy hxy
+    rcases Finset.mem_insert.mp hx with rfl | hxT <;>
+      rcases Finset.mem_insert.mp hy with rfl | hyT
+    exacts [(hxy rfl).elim, hdisj y hyT, (hdisj x hxT).symm, ht hxT hyT hxy]
+  · exact ht
 
 private theorem greedySelect_congr {N M : Type*} [DecidableEq N] [DecidableEq M]
     {b b' : N → SingleMindedBid M} {l : List N} (h : ∀ k ∈ l, b k = b' k) :
@@ -858,7 +848,7 @@ theorem losWinners_isMonotone {N M : Type*} [Fintype N] [LinearOrder N] [Decidab
   intro i b S' v' hb hwin hsub hle
   by_cases hS' : S' = ∅
   · exact mem_losWinners_of_bundle_empty _ (by simp [Function.update_self, hS'])
-  · have hne : S'.Nonempty := Finset.nonempty_iff_ne_empty.2 hS'
+  · have hne : S'.Nonempty := Finset.ne_empty_iff_nonempty.1 hS'
     have hscore : losScore (b i) ≤ losScore ⟨S', v'⟩ :=
       losScore_mono (hb i) hle hsub hne
     rw [mem_losWinners_iff, losWinnersWithout_update]
@@ -1187,7 +1177,7 @@ theorem losWinners_approx {N M : Type*} [Fintype N] [LinearOrder N] [Fintype M] 
       ∑ j ∈ s.filter (fun j => (b j).bundle = ∅), (b j).value +
       ∑ j ∈ s.filter (fun j => (b j).bundle.Nonempty), (b j).value := fun s => by
     rw [← Finset.sum_filter_add_sum_filter_not s (fun j => (b j).bundle = ∅)]
-    simp only [← Finset.nonempty_iff_ne_empty]
+    simp only [Finset.ne_empty_iff_nonempty]
   have hsubEmpty : optEmpty ⊆ wEmpty := fun j hj => by
     rcases Finset.mem_filter.1 hj with ⟨_, he⟩
     exact Finset.mem_filter.2 ⟨mem_losWinners_of_bundle_empty b he, he⟩
