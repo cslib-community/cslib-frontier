@@ -22,13 +22,15 @@ import Mathlib.Tactic.Ring
 Combinatorial unique-decomposition induction for interval-split encodings of binary parse trees
 with `b - a + 1` leaves. Summing local root-indicator and bilinear node-weight products over all
 in-bounds `SliceCfg W a b` configurations recovers any graded family `H : W → ℕ → P` satisfying
-a Strassen-type bilinear recurrence.
+an algebraic bilinear recurrence.
 
 ## Main definitions
 
 * `Cslib.Circuits.Arithmetic.intervalRootInd`: root indicator on `[a, b]` for wire `w`.
 * `Cslib.Circuits.Arithmetic.intervalNodeWeight`: local bilinear node weight at split `m`.
 * `Cslib.Circuits.Arithmetic.SliceCfg`: bounded interval-split configuration on `[a, b]`.
+* `Cslib.Circuits.Arithmetic.SliceCfg.weight`: weighted contribution of a bounded slice
+  configuration.
 
 ## Main results
 
@@ -121,15 +123,6 @@ theorem intervalRootInd_of_ne {W : Type*} [DecidableEq W]
       ∑ m ∈ Finset.Ico a b, if l m = a ∧ r m = b ∧ Wint m = w then 1 else 0 := by
   simp [intervalRootInd, hab]
 
-theorem intervalNodeWeight_apply {W : Type*} [Fintype W] [DecidableEq W]
-    (β : W → ℕ → ℕ → W → W → K) (l r : ℕ → ℕ) (Wint Wleaf : ℕ → W) (m : ℕ) :
-    intervalNodeWeight β l r Wint Wleaf m =
-      ∑ u : W, ∑ v : W,
-        β (Wint m) (r m - l m + 1) (m - l m + 1) u v *
-          intervalRootInd l r Wint Wleaf (l m) m u *
-          intervalRootInd l r Wint Wleaf (m + 1) (r m) v :=
-  rfl
-
 /-- Bounded interval-split configurations on `[a, b]` (`a ≤ b`): functions `l, r, Wint` on
 `Fin (b - a)` (representing splits `a + j` with `a ≤ l ≤ a + j < r ≤ b`) and `Wleaf` on
 `Fin (b - a + 1)` (representing leaves `a + i`). -/
@@ -219,10 +212,14 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
     (H : W → ℕ → P) (β : W → ℕ → ℕ → W → W → K)
     (hrec : ∀ (w : W) {d : ℕ}, 2 ≤ d →
       H w d = ∑ k ∈ Finset.Ico 1 d, ∑ u : W, ∑ v : W,
-        algebraMap K P (β w d k u v) * H u k * H v (d - k)) :
-    ∀ (len a b : ℕ), b - a = len → a ≤ b → ∀ w : W,
-      (∑ c : SliceCfg W a b, c.weight H β w) = H w (b - a + 1) := by
+        algebraMap K P (β w d k u v) * H u k * H v (d - k))
+    {a b : ℕ} (hab : a ≤ b) (w : W) :
+    (∑ c : SliceCfg W a b, c.weight H β w) = H w (b - a + 1) := by
   classical
+  suffices ∀ (len a b : ℕ), b - a = len → a ≤ b → ∀ w : W,
+      (∑ c : SliceCfg W a b, c.weight H β w) = H w (b - a + 1) from
+    this (b - a) a b rfl hab w
+  clear hab w a b
   intro len
   induction len using Nat.strongRecOn with
   | ind len ih =>
@@ -268,6 +265,15 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
       have hterm_zero_of_not_good (c : SliceCfg W a b) (hng : ¬Good c) :
           c.weight H β w = 0 := by
         dsimp only [SliceCfg.weight]
+        have hri_zero {x y : ℕ} (hxy : x ≠ y) (u : W)
+            (hno : ∀ k, x ≤ k → k < y → c.l k = x → c.r k = y → c.Wint k ≠ u) :
+            intervalRootInd (K := K) c.l c.r c.Wint c.Wleaf x y u = 0 := by
+          simp only [intervalRootInd, hxy, ↓reduceIte]
+          refine Finset.sum_eq_zero fun k hk => ?_
+          have hk' := Finset.mem_Ico.1 hk
+          have hne : ¬(c.l k = x ∧ c.r k = y ∧ c.Wint k = u) := fun h =>
+            hno k hk'.1 hk'.2 h.1 h.2.1 h.2.2
+          simp [hne]
         by_cases hB : c.inBounds
         · rw [ite_eq_left_iff.2 fun h => absurd hB h]
           by_cases hroot : ∃ m₀ ∈ Finset.Ico a b, c.l m₀ = a ∧ c.r m₀ = b ∧ c.Wint m₀ = w
@@ -278,38 +284,20 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
                 fun hR => hng ⟨hB, hroot, hL, hR⟩
               push Not at hnotR
               obtain ⟨m, hm, hlt, hno⟩ := hnotR
-              have hnw : intervalNodeWeight β c.l c.r c.Wint c.Wleaf m = 0 := by
-                refine Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun v _ => ?_
-                have hri : intervalRootInd (K := K) c.l c.r c.Wint c.Wleaf
-                    (m + 1) (c.r m) v = 0 := by
-                  simp only [intervalRootInd, show m + 1 ≠ c.r m by omega, ↓reduceIte]
-                  refine Finset.sum_eq_zero fun mR hmR => ?_
-                  simp only [Finset.mem_Ico] at hmR
-                  have hne : ¬(c.l mR = m + 1 ∧ c.r mR = c.r m ∧ c.Wint mR = v) := fun h =>
-                    hno mR hmR.1 hmR.2 h.1 h.2.1
-                  simp [hne]
-                rw [hri, mul_zero]
+              have hnw : intervalNodeWeight β c.l c.r c.Wint c.Wleaf m = 0 :=
+                Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun v _ => by
+                  rw [hri_zero (by omega) v fun k h1 h2 hl hr _ => hno k h1 h2 hl hr, mul_zero]
               rw [Finset.prod_eq_zero hm hnw, mul_zero, map_zero, zero_mul]
             · push Not at hL
               obtain ⟨m, hm, hlt, hno⟩ := hL
-              have hnw : intervalNodeWeight β c.l c.r c.Wint c.Wleaf m = 0 := by
-                refine Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun v _ => ?_
-                have hri : intervalRootInd (K := K) c.l c.r c.Wint c.Wleaf (c.l m) m u = 0 := by
-                  simp only [intervalRootInd, show c.l m ≠ m by omega, ↓reduceIte]
-                  refine Finset.sum_eq_zero fun mL hmL => ?_
-                  simp only [Finset.mem_Ico] at hmL
-                  have hne : ¬(c.l mL = c.l m ∧ c.r mL = m ∧ c.Wint mL = u) := fun h =>
-                    hno mL hmL.1 hmL.2 h.1 h.2.1
-                  simp [hne]
-                rw [hri, mul_zero, zero_mul]
+              have hnw : intervalNodeWeight β c.l c.r c.Wint c.Wleaf m = 0 :=
+                Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun _ _ => by
+                  rw [hri_zero (by omega) u fun k h1 h2 hl hr _ => hno k h1 h2 hl hr,
+                    mul_zero, zero_mul]
               rw [Finset.prod_eq_zero hm hnw, mul_zero, map_zero, zero_mul]
-          · have hri : intervalRootInd (K := K) c.l c.r c.Wint c.Wleaf a b w = 0 := by
-              simp only [intervalRootInd, hEq, ↓reduceIte]
-              refine Finset.sum_eq_zero fun m₀ hm₀ => ?_
-              have hne : ¬(c.l m₀ = a ∧ c.r m₀ = b ∧ c.Wint m₀ = w) := fun h =>
-                hroot ⟨m₀, hm₀, h⟩
-              simp [hne]
-            rw [hri, zero_mul, map_zero, zero_mul]
+          · rw [hri_zero hEq w fun k h1 h2 hl hr hw =>
+                hroot ⟨k, Finset.mem_Ico.2 ⟨h1, h2⟩, hl, hr, hw⟩,
+              zero_mul, map_zero, zero_mul]
         · rw [ite_eq_right_iff.2 fun h => absurd h hB]
       have hgood_decomp (c : SliceCfg W a b) (hG : Good c) :
           ∃! m₀ ∈ Finset.Ico a b, c.l m₀ = a ∧ c.r m₀ = b ∧ c.Wint m₀ = w := by
@@ -342,28 +330,24 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
                 ∑ u : W, ∑ v : W,
                   algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
                     F a m₀ u p.1 * F (m₀ + 1) b v p.2 := by
+        let glueOff (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b) (mid : Fin (b - a + 1))
+            (fL : Fin (m₀ - a) → Fin (m₀ - a + 1))
+            (fR : Fin (b - (m₀ + 1)) → Fin (b - (m₀ + 1) + 1)) :
+            Fin (b - a) → Fin (b - a + 1) :=
+          fun j =>
+            if hlt : a + j.val < m₀ then
+              ⟨(fL ⟨j.val, by have := (Finset.mem_Ico.1 hm₀).1; omega⟩).val, by
+                have := (fL ⟨j.val, by omega⟩).isLt
+                have := (Finset.mem_Ico.1 hm₀).2; omega⟩
+            else if heq : a + j.val = m₀ then mid
+            else
+              ⟨(m₀ + 1 - a) + (fR ⟨a + j.val - (m₀ + 1), by have := j.isLt; omega⟩).val, by
+                have := (fR ⟨a + j.val - (m₀ + 1), by have := j.isLt; omega⟩).isLt
+                have := (Finset.mem_Ico.1 hm₀).1; omega⟩
         let glue (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
             (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b) : SliceCfg W a b :=
-          { lOff := fun j =>
-              if hlt : a + j.val < m₀ then
-                ⟨(cL.lOff ⟨j.val, by have := (Finset.mem_Ico.1 hm₀).1; omega⟩).val, by
-                  have := (cL.lOff ⟨j.val, by omega⟩).isLt
-                  have := (Finset.mem_Ico.1 hm₀).2; omega⟩
-              else if heq : a + j.val = m₀ then ⟨0, by omega⟩
-              else
-                ⟨(m₀ + 1 - a) + (cR.lOff ⟨a + j.val - (m₀ + 1), by have := j.isLt; omega⟩).val, by
-                  have := (cR.lOff ⟨a + j.val - (m₀ + 1), by have := j.isLt; omega⟩).isLt
-                  have := (Finset.mem_Ico.1 hm₀).1; omega⟩
-            rOff := fun j =>
-              if hlt : a + j.val < m₀ then
-                ⟨(cL.rOff ⟨j.val, by have := (Finset.mem_Ico.1 hm₀).1; omega⟩).val, by
-                  have := (cL.rOff ⟨j.val, by omega⟩).isLt
-                  have := (Finset.mem_Ico.1 hm₀).2; omega⟩
-              else if heq : a + j.val = m₀ then ⟨b - a, by omega⟩
-              else
-                ⟨(m₀ + 1 - a) + (cR.rOff ⟨a + j.val - (m₀ + 1), by have := j.isLt; omega⟩).val, by
-                  have := (cR.rOff ⟨a + j.val - (m₀ + 1), by have := j.isLt; omega⟩).isLt
-                  have := (Finset.mem_Ico.1 hm₀).1; omega⟩
+          { lOff := glueOff m₀ hm₀ ⟨0, by omega⟩ cL.lOff cR.lOff
+            rOff := glueOff m₀ hm₀ ⟨b - a, by omega⟩ cL.rOff cR.rOff
             wInt := fun j =>
               if hlt : a + j.val < m₀ then cL.wInt ⟨j.val, by omega⟩
               else if heq : a + j.val = m₀ then w
@@ -371,36 +355,40 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
             wLeaf := fun i =>
               if hle : a + i.val ≤ m₀ then cL.wLeaf ⟨i.val, by omega⟩
               else cR.wLeaf ⟨a + i.val - (m₀ + 1), by have := i.isLt; omega⟩ }
-        have hglue_l (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
+        have hglue_endpt (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b) (mid : Fin (b - a + 1))
+            (midVal : ℕ) (hmid : a + mid.val = midVal)
+            (f : ∀ {a' b'}, SliceCfg W a' b' → ℕ → ℕ)
+            (off : ∀ {a' b'}, SliceCfg W a' b' → Fin (b' - a') → Fin (b' - a' + 1))
+            (hf : ∀ {a' b'} (c : SliceCfg W a' b') {m} (_ha' : a' ≤ m) (_hb' : m < b'),
+              f c m = a' + (off c ⟨m - a', by omega⟩).val)
+            (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b) (c : SliceCfg W a b)
+            (hoff : off c = glueOff m₀ hm₀ mid (off cL) (off cR))
+            (m : ℕ) (h1 : a ≤ m) (h2 : m < b) :
+            f c m = if m < m₀ then f cL m else if m = m₀ then midVal else f cR m := by
+          have hm0 := Finset.mem_Ico.1 hm₀
+          rw [hf c h1 h2, hoff]
+          have hsub : a + (m - a) = m := by omega
+          dsimp only [glueOff]
+          simp only [hsub]
+          by_cases hlt : m < m₀
+          · simp only [hlt, ↓reduceDIte, ↓reduceIte, hf cL h1 hlt]
+          · by_cases heq : m = m₀
+            · subst heq; simp only [lt_irrefl, ↓reduceIte, ↓reduceDIte, hmid]
+            · simp only [hlt, heq, ↓reduceIte, ↓reduceDIte, hf cR (by omega) h2]
+              omega
+        have hglue_lr (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
             (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b) (m : ℕ)
             (h1 : a ≤ m) (h2 : m < b) :
-            (glue m₀ hm₀ cL cR).l m =
-              if m < m₀ then cL.l m else if m = m₀ then a else cR.l m := by
-          have hm0 := Finset.mem_Ico.1 hm₀
-          have hsub : a + (m - a) = m := by omega
-          simp only [SliceCfg.l, glue, h1, h2, and_self, ↓reduceDIte, hsub]
-          by_cases hlt : m < m₀
-          · simp only [hlt, ↓reduceIte, ↓reduceDIte, and_self]
-          · by_cases heq : m = m₀
-            · subst heq; simp only [lt_irrefl, ↓reduceIte, ↓reduceDIte, add_zero]
-            · have hm1 : m₀ + 1 ≤ m := by omega
-              simp only [hlt, heq, ↓reduceIte, ↓reduceDIte, hm1, and_self]
-              omega
-        have hglue_r (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
-            (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b) (m : ℕ)
-            (h1 : a ≤ m) (h2 : m < b) :
-            (glue m₀ hm₀ cL cR).r m =
-              if m < m₀ then cL.r m else if m = m₀ then b else cR.r m := by
-          have hm0 := Finset.mem_Ico.1 hm₀
-          have hsub : a + (m - a) = m := by omega
-          simp only [SliceCfg.r, glue, h1, h2, and_self, ↓reduceDIte, hsub]
-          by_cases hlt : m < m₀
-          · simp only [hlt, ↓reduceIte, ↓reduceDIte, and_self]
-          · by_cases heq : m = m₀
-            · subst heq; simp only [lt_irrefl, ↓reduceIte, ↓reduceDIte]; omega
-            · have hm1 : m₀ + 1 ≤ m := by omega
-              simp only [hlt, heq, ↓reduceIte, ↓reduceDIte, hm1, and_self]
-              omega
+            ((glue m₀ hm₀ cL cR).l m =
+              if m < m₀ then cL.l m else if m = m₀ then a else cR.l m) ∧
+            ((glue m₀ hm₀ cL cR).r m =
+              if m < m₀ then cL.r m else if m = m₀ then b else cR.r m) :=
+          ⟨hglue_endpt m₀ hm₀ ⟨0, by omega⟩ a (by simp) (fun c => c.l) (fun c => c.lOff)
+              (fun {_ _} c {_} h1 h2 => c.l_apply_of_mem h1 h2) cL cR (glue m₀ hm₀ cL cR) rfl
+              m h1 h2,
+            hglue_endpt m₀ hm₀ ⟨b - a, by omega⟩ b (by dsimp only; omega) (fun c => c.r)
+              (fun c => c.rOff) (fun {_ _} c {_} h1 h2 => c.r_apply_of_mem h1 h2) cL cR
+              (glue m₀ hm₀ cL cR) rfl m h1 h2⟩
         have hglue_wInt (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
             (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b) (m : ℕ)
             (h1 : a ≤ m) (h2 : m < b) :
@@ -433,18 +421,18 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
             refine ⟨fun j => ?_, fun j => ?_⟩
             · have hj := hB ⟨j.val, by omega⟩
               have hlt : a + j.val < m₀ := by omega
-              simpa [glue, hlt] using hj
+              simpa [glue, glueOff, hlt] using hj
             · have hj := hB ⟨m₀ + 1 - a + j.val, by omega⟩
               have hnot1 : ¬(a + (m₀ + 1 - a + j.val) < m₀) := by omega
               have hnot2 : ¬(a + (m₀ + 1 - a + j.val) = m₀) := by omega
               have heq : a + (m₀ + 1 - a + j.val) - (m₀ + 1) = j.val := by omega
-              simp only [glue, hnot1, hnot2, ↓reduceDIte] at hj
+              simp only [glue, glueOff, hnot1, hnot2, ↓reduceDIte] at hj
               have hfin : (⟨a + (m₀ + 1 - a + j.val) - (m₀ + 1), by omega⟩ :
                   Fin (b - (m₀ + 1))) = j := Fin.ext heq
               rw [hfin] at hj
               omega
           · rintro ⟨hBL, hBR⟩ j
-            dsimp only [glue]
+            dsimp only [glue, glueOff]
             by_cases hlt : a + j.val < m₀
             · simp only [hlt, ↓reduceDIte]
               exact hBL ⟨j.val, by omega⟩
@@ -455,45 +443,48 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
                 have hbr := hBR ⟨a + j.val - (m₀ + 1), by omega⟩
                 dsimp only at hbr
                 omega
-        have hroot_left (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
-            (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b)
-            {x y : ℕ} (hx : a ≤ x) (hxy : x ≤ y) (hy : y ≤ m₀) (u : W) :
-            intervalRootInd (K := K) (glue m₀ hm₀ cL cR).l (glue m₀ hm₀ cL cR).r
-              (glue m₀ hm₀ cL cR).Wint (glue m₀ hm₀ cL cR).Wleaf x y u =
-              intervalRootInd cL.l cL.r cL.Wint cL.Wleaf x y u := by
-          have hm0 := Finset.mem_Ico.1 hm₀
-          unfold intervalRootInd
-          by_cases hxy' : x = y
-          · simp only [hxy', ↓reduceIte]
-            rw [hglue_wLeaf m₀ hm₀ cL cR y (by omega) (by omega),
-              ite_eq_left_iff.2 fun h => absurd hy h]
-          · simp only [hxy', ↓reduceIte]
-            refine Finset.sum_congr rfl fun m hm => ?_
-            have hm' := Finset.mem_Ico.1 hm
-            rw [hglue_l m₀ hm₀ cL cR m (by omega) (by omega),
-              hglue_r m₀ hm₀ cL cR m (by omega) (by omega),
-              hglue_wInt m₀ hm₀ cL cR m (by omega) (by omega)]
-            simp [show m < m₀ by omega]
-        have hroot_right (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
-            (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b)
-            {x y : ℕ} (hx : m₀ + 1 ≤ x) (hxy : x ≤ y) (hy : y ≤ b) (v : W) :
-            intervalRootInd (K := K) (glue m₀ hm₀ cL cR).l (glue m₀ hm₀ cL cR).r
-              (glue m₀ hm₀ cL cR).Wint (glue m₀ hm₀ cL cR).Wleaf x y v =
-              intervalRootInd cR.l cR.r cR.Wint cR.Wleaf x y v := by
-          have hm0 := Finset.mem_Ico.1 hm₀
+        have hroot_congr {a' b' : ℕ} (c₁ : SliceCfg W a b) (c₂ : SliceCfg W a' b')
+            (hL_eq : ∀ m, a' ≤ m → m < b' → c₁.l m = c₂.l m)
+            (hR_eq : ∀ m, a' ≤ m → m < b' → c₁.r m = c₂.r m)
+            (hW_eq : ∀ m, a' ≤ m → m < b' → c₁.Wint m = c₂.Wint m)
+            (hLeaf_eq : ∀ i, a' ≤ i → i ≤ b' → c₁.Wleaf i = c₂.Wleaf i)
+            {x y : ℕ} (hx : a' ≤ x) (hxy : x ≤ y) (hy : y ≤ b') (u : W) :
+            intervalRootInd (K := K) c₁.l c₁.r c₁.Wint c₁.Wleaf x y u =
+              intervalRootInd c₂.l c₂.r c₂.Wint c₂.Wleaf x y u := by
           unfold intervalRootInd
           by_cases hxy' : x = y
           · subst hxy'
-            simp only [↓reduceIte]
-            rw [hglue_wLeaf m₀ hm₀ cL cR x (by omega) (by omega)]
-            simp only [show ¬(x ≤ m₀) by omega, ↓reduceIte]
+            simp only [↓reduceIte, hLeaf_eq x hx hy]
           · simp only [hxy', ↓reduceIte]
             refine Finset.sum_congr rfl fun m hm => ?_
             have hm' := Finset.mem_Ico.1 hm
-            rw [hglue_l m₀ hm₀ cL cR m (by omega) (by omega),
-              hglue_r m₀ hm₀ cL cR m (by omega) (by omega),
-              hglue_wInt m₀ hm₀ cL cR m (by omega) (by omega)]
-            simp [show ¬(m < m₀) by omega, show m ≠ m₀ by omega]
+            rw [hL_eq m (by omega) (by omega), hR_eq m (by omega) (by omega),
+              hW_eq m (by omega) (by omega)]
+        have hnw_congr {a' b' : ℕ} (c₁ : SliceCfg W a b) (c₂ : SliceCfg W a' b')
+            (hB₂ : c₂.inBounds)
+            (hL_eq : ∀ m, a' ≤ m → m < b' → c₁.l m = c₂.l m)
+            (hR_eq : ∀ m, a' ≤ m → m < b' → c₁.r m = c₂.r m)
+            (hW_eq : ∀ m, a' ≤ m → m < b' → c₁.Wint m = c₂.Wint m)
+            (hLeaf_eq : ∀ i, a' ≤ i → i ≤ b' → c₁.Wleaf i = c₂.Wleaf i) :
+            (∏ m ∈ Finset.Ico a' b', intervalNodeWeight β c₁.l c₁.r c₁.Wint c₁.Wleaf m) =
+              ∏ m ∈ Finset.Ico a' b', intervalNodeWeight β c₂.l c₂.r c₂.Wint c₂.Wleaf m := by
+          refine Finset.prod_congr rfl fun m hm => ?_
+          have hm' := Finset.mem_Ico.1 hm
+          unfold intervalNodeWeight
+          rw [hL_eq m hm'.1 hm'.2, hR_eq m hm'.1 hm'.2, hW_eq m hm'.1 hm'.2]
+          have hb := hB₂ ⟨m - a', by omega⟩
+          dsimp only at hb
+          have hlm_ge : a' ≤ c₂.l m := by simp [SliceCfg.l, hm'.1, hm'.2]
+          have hlm_le : c₂.l m ≤ m := by
+            simp only [SliceCfg.l, hm'.1, hm'.2, and_self, ↓reduceDIte]; omega
+          have hrm_gt : m + 1 ≤ c₂.r m := by
+            simp only [SliceCfg.r, hm'.1, hm'.2, and_self, ↓reduceDIte]; omega
+          have hrm_le : c₂.r m ≤ b' := by
+            simp only [SliceCfg.r, hm'.1, hm'.2, and_self, ↓reduceDIte]
+            have := (c₂.rOff ⟨m - a', by omega⟩).isLt; omega
+          refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
+          rw [hroot_congr c₁ c₂ hL_eq hR_eq hW_eq hLeaf_eq hlm_ge hlm_le (by omega) u,
+            hroot_congr c₁ c₂ hL_eq hR_eq hW_eq hLeaf_eq (by omega) hrm_gt hrm_le v]
         have hF_glue (m₀ : ℕ) (hm₀ : m₀ ∈ Finset.Ico a b)
             (cL : SliceCfg W a m₀) (cR : SliceCfg W (m₀ + 1) b) :
             F a b w (glue m₀ hm₀ cL cR) =
@@ -501,21 +492,46 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
                 algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) *
                   F a m₀ u cL * F (m₀ + 1) b v cR := by
           have hm0 := Finset.mem_Ico.1 hm₀
-          dsimp only [F, SliceCfg.weight, SliceCfg.weight]
+          dsimp only [F, SliceCfg.weight]
           by_cases hB : cL.inBounds ∧ cR.inBounds
           · obtain ⟨hBL, hBR⟩ := hB
             simp only [(hglue_inBounds m₀ hm₀ cL cR).2 ⟨hBL, hBR⟩, hBL, hBR, ↓reduceIte]
+            have hL_l : ∀ m, a ≤ m → m < m₀ → (glue m₀ hm₀ cL cR).l m = cL.l m := fun m h1 h2 => by
+              rw [(hglue_lr m₀ hm₀ cL cR m h1 (by omega)).1, ite_eq_left h2]
+            have hL_r : ∀ m, a ≤ m → m < m₀ → (glue m₀ hm₀ cL cR).r m = cL.r m := fun m h1 h2 => by
+              rw [(hglue_lr m₀ hm₀ cL cR m h1 (by omega)).2, ite_eq_left h2]
+            have hL_w : ∀ m, a ≤ m → m < m₀ → (glue m₀ hm₀ cL cR).Wint m = cL.Wint m :=
+              fun m h1 h2 => by rw [hglue_wInt m₀ hm₀ cL cR m h1 (by omega), ite_eq_left h2]
+            have hL_leaf : ∀ i, a ≤ i → i ≤ m₀ → (glue m₀ hm₀ cL cR).Wleaf i = cL.Wleaf i :=
+              fun i h1 h2 => by rw [hglue_wLeaf m₀ hm₀ cL cR i h1 (by omega), ite_eq_left h2]
+            have hR_l : ∀ m, m₀ + 1 ≤ m → m < b → (glue m₀ hm₀ cL cR).l m = cR.l m :=
+              fun m h1 h2 => by
+                rw [(hglue_lr m₀ hm₀ cL cR m (by omega) h2).1, ite_eq_right (by omega),
+                  ite_eq_right (by omega)]
+            have hR_r : ∀ m, m₀ + 1 ≤ m → m < b → (glue m₀ hm₀ cL cR).r m = cR.r m :=
+              fun m h1 h2 => by
+                rw [(hglue_lr m₀ hm₀ cL cR m (by omega) h2).2, ite_eq_right (by omega),
+                  ite_eq_right (by omega)]
+            have hR_w : ∀ m, m₀ + 1 ≤ m → m < b → (glue m₀ hm₀ cL cR).Wint m = cR.Wint m :=
+              fun m h1 h2 => by
+                rw [hglue_wInt m₀ hm₀ cL cR m (by omega) h2, ite_eq_right (by omega),
+                  ite_eq_right (by omega)]
+            have hR_leaf : ∀ i, m₀ + 1 ≤ i → i ≤ b → (glue m₀ hm₀ cL cR).Wleaf i = cR.Wleaf i :=
+              fun i h1 h2 => by
+                rw [hglue_wLeaf m₀ hm₀ cL cR i (by omega) h2, ite_eq_right (by omega)]
             have hroot_ab :
                 intervalRootInd (K := K) (glue m₀ hm₀ cL cR).l (glue m₀ hm₀ cL cR).r
                   (glue m₀ hm₀ cL cR).Wint (glue m₀ hm₀ cL cR).Wleaf a b w = 1 := by
               simp only [intervalRootInd, hEq, ↓reduceIte]
               rw [Finset.sum_eq_single m₀]
-              · rw [hglue_l m₀ hm₀ cL cR m₀ hm0.1 hm0.2, hglue_r m₀ hm₀ cL cR m₀ hm0.1 hm0.2,
+              · rw [(hglue_lr m₀ hm₀ cL cR m₀ hm0.1 hm0.2).1,
+                  (hglue_lr m₀ hm₀ cL cR m₀ hm0.1 hm0.2).2,
                   hglue_wInt m₀ hm₀ cL cR m₀ hm0.1 hm0.2]
                 simp
               · intro m hm hne
                 have hm' := Finset.mem_Ico.1 hm
-                rw [hglue_l m₀ hm₀ cL cR m hm'.1 hm'.2, hglue_r m₀ hm₀ cL cR m hm'.1 hm'.2]
+                rw [(hglue_lr m₀ hm₀ cL cR m hm'.1 hm'.2).1,
+                  (hglue_lr m₀ hm₀ cL cR m hm'.1 hm'.2).2]
                 rcases lt_or_gt_of_ne hne with hlt | hgt
                 · have hr_le : cL.r m ≤ m₀ := by
                     simp only [SliceCfg.r, hm'.1, hlt, and_self, ↓reduceDIte]
@@ -546,72 +562,26 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
                     intervalRootInd cL.l cL.r cL.Wint cL.Wleaf a m₀ u *
                     intervalRootInd cR.l cR.r cR.Wint cR.Wleaf (m₀ + 1) b v := by
               unfold intervalNodeWeight
-              rw [hglue_l m₀ hm₀ cL cR m₀ hm0.1 hm0.2, hglue_r m₀ hm₀ cL cR m₀ hm0.1 hm0.2,
+              rw [(hglue_lr m₀ hm₀ cL cR m₀ hm0.1 hm0.2).1,
+                (hglue_lr m₀ hm₀ cL cR m₀ hm0.1 hm0.2).2,
                 hglue_wInt m₀ hm₀ cL cR m₀ hm0.1 hm0.2]
               simp only [lt_irrefl, ↓reduceIte]
               refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
-              rw [hroot_left m₀ hm₀ cL cR le_rfl hm0.1 le_rfl u,
-                hroot_right m₀ hm₀ cL cR le_rfl (by omega) le_rfl v]
-            have hnw_left : (∏ m ∈ Finset.Ico a m₀,
-                intervalNodeWeight β (glue m₀ hm₀ cL cR).l (glue m₀ hm₀ cL cR).r
-                  (glue m₀ hm₀ cL cR).Wint (glue m₀ hm₀ cL cR).Wleaf m) =
-                ∏ m ∈ Finset.Ico a m₀, intervalNodeWeight β cL.l cL.r cL.Wint cL.Wleaf m := by
-              refine Finset.prod_congr rfl fun m hm => ?_
-              have hm' := Finset.mem_Ico.1 hm
-              unfold intervalNodeWeight
-              rw [hglue_l m₀ hm₀ cL cR m hm'.1 (by omega),
-                hglue_r m₀ hm₀ cL cR m hm'.1 (by omega),
-                hglue_wInt m₀ hm₀ cL cR m hm'.1 (by omega)]
-              simp only [hm'.2, ↓reduceIte]
-              have hbl := hBL ⟨m - a, by omega⟩
-              dsimp only at hbl
-              have hlm_ge : a ≤ cL.l m := by simp [SliceCfg.l, hm'.1, hm'.2]
-              have hlm_le : cL.l m ≤ m := by
-                simp only [SliceCfg.l, hm'.1, hm'.2, and_self, ↓reduceDIte]; omega
-              have hrm_gt : m + 1 ≤ cL.r m := by
-                simp only [SliceCfg.r, hm'.1, hm'.2, and_self, ↓reduceDIte]; omega
-              have hrm_le : cL.r m ≤ m₀ := by
-                simp only [SliceCfg.r, hm'.1, hm'.2, and_self, ↓reduceDIte]
-                have := (cL.rOff ⟨m - a, by omega⟩).isLt; omega
-              refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
-              rw [hroot_left m₀ hm₀ cL cR hlm_ge hlm_le (by omega) u,
-                hroot_left m₀ hm₀ cL cR (by omega) hrm_gt hrm_le v]
-            have hnw_right : (∏ m ∈ Finset.Ico (m₀ + 1) b,
-                intervalNodeWeight β (glue m₀ hm₀ cL cR).l (glue m₀ hm₀ cL cR).r
-                  (glue m₀ hm₀ cL cR).Wint (glue m₀ hm₀ cL cR).Wleaf m) =
-                ∏ m ∈ Finset.Ico (m₀ + 1) b, intervalNodeWeight β cR.l cR.r cR.Wint cR.Wleaf m := by
-              refine Finset.prod_congr rfl fun m hm => ?_
-              have hm' := Finset.mem_Ico.1 hm
-              unfold intervalNodeWeight
-              rw [hglue_l m₀ hm₀ cL cR m (by omega) hm'.2,
-                hglue_r m₀ hm₀ cL cR m (by omega) hm'.2,
-                hglue_wInt m₀ hm₀ cL cR m (by omega) hm'.2]
-              simp only [show ¬(m < m₀) by omega, show m ≠ m₀ by omega, ↓reduceIte]
-              have hbr := hBR ⟨m - (m₀ + 1), by omega⟩
-              dsimp only at hbr
-              have hlm_ge : m₀ + 1 ≤ cR.l m := by simp [SliceCfg.l, hm'.1, hm'.2]
-              have hlm_le : cR.l m ≤ m := by
-                simp only [SliceCfg.l, hm'.1, hm'.2, and_self, ↓reduceDIte]; omega
-              have hrm_gt : m + 1 ≤ cR.r m := by
-                simp only [SliceCfg.r, hm'.1, hm'.2, and_self, ↓reduceDIte]; omega
-              have hrm_le : cR.r m ≤ b := by
-                simp only [SliceCfg.r, hm'.1, hm'.2, and_self, ↓reduceDIte]
-                have := (cR.rOff ⟨m - (m₀ + 1), by omega⟩).isLt; omega
-              refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
-              rw [hroot_right m₀ hm₀ cL cR hlm_ge hlm_le (by omega) u,
-                hroot_right m₀ hm₀ cL cR (by omega) hrm_gt hrm_le v]
+              rw [hroot_congr (glue m₀ hm₀ cL cR) cL hL_l hL_r hL_w hL_leaf le_rfl hm0.1 le_rfl u,
+                hroot_congr (glue m₀ hm₀ cL cR) cR hR_l hR_r hR_w hR_leaf le_rfl (by omega)
+                  le_rfl v]
+            have hnw_left := hnw_congr (glue m₀ hm₀ cL cR) cL hBL hL_l hL_r hL_w hL_leaf
+            have hnw_right := hnw_congr (glue m₀ hm₀ cL cR) cR hBR hR_l hR_r hR_w hR_leaf
             have hleaf_L : (∏ i ∈ Finset.Icc a m₀, H ((glue m₀ hm₀ cL cR).Wleaf i) 1) =
-                ∏ i ∈ Finset.Icc a m₀, H (cL.Wleaf i) 1 := by
-              refine Finset.prod_congr rfl fun i hi => ?_
-              have hi' := Finset.mem_Icc.1 hi
-              rw [hglue_wLeaf m₀ hm₀ cL cR i hi'.1 (by omega),
-                ite_eq_left_iff.2 fun h => absurd hi'.2 h]
+                ∏ i ∈ Finset.Icc a m₀, H (cL.Wleaf i) 1 :=
+              Finset.prod_congr rfl fun i hi => by
+                have hi' := Finset.mem_Icc.1 hi
+                rw [hL_leaf i hi'.1 hi'.2]
             have hleaf_R : (∏ i ∈ Finset.Icc (m₀ + 1) b, H ((glue m₀ hm₀ cL cR).Wleaf i) 1) =
-                ∏ i ∈ Finset.Icc (m₀ + 1) b, H (cR.Wleaf i) 1 := by
-              refine Finset.prod_congr rfl fun i hi => ?_
-              have hi' := Finset.mem_Icc.1 hi
-              rw [hglue_wLeaf m₀ hm₀ cL cR i (by omega) hi'.2,
-                ite_eq_right_iff.2 fun h => by omega]
+                ∏ i ∈ Finset.Icc (m₀ + 1) b, H (cR.Wleaf i) 1 :=
+              Finset.prod_congr rfl fun i hi => by
+                have hi' := Finset.mem_Icc.1 hi
+                rw [hR_leaf i hi'.1 hi'.2]
             rw [hroot_ab, one_mul, hIco_split, Finset.prod_insert hm0_not,
               Finset.prod_union hdisj_Ico, hnw_m0, hnw_left, hnw_right,
               hIcc_split, Finset.prod_union hdisj_Icc, hleaf_L, hleaf_R]
@@ -652,14 +622,16 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
           have hm₁_root : (glue m₁ hm₁ cL₁ cR₁).l m₁ = a ∧ (glue m₁ hm₁ cL₁ cR₁).r m₁ = b ∧
               (glue m₁ hm₁ cL₁ cR₁).Wint m₁ = w := by
             have h1 := Finset.mem_Ico.1 hm₁
-            rw [hglue_l m₁ hm₁ cL₁ cR₁ m₁ h1.1 h1.2, hglue_r m₁ hm₁ cL₁ cR₁ m₁ h1.1 h1.2,
+            rw [(hglue_lr m₁ hm₁ cL₁ cR₁ m₁ h1.1 h1.2).1,
+              (hglue_lr m₁ hm₁ cL₁ cR₁ m₁ h1.1 h1.2).2,
               hglue_wInt m₁ hm₁ cL₁ cR₁ m₁ h1.1 h1.2]
             simp
           have hm₂_root : (glue m₁ hm₁ cL₁ cR₁).l m₂ = a ∧ (glue m₁ hm₁ cL₁ cR₁).r m₂ = b ∧
               (glue m₁ hm₁ cL₁ cR₁).Wint m₂ = w := by
             rw [heq]
             have h2 := Finset.mem_Ico.1 hm₂
-            rw [hglue_l m₂ hm₂ cL₂ cR₂ m₂ h2.1 h2.2, hglue_r m₂ hm₂ cL₂ cR₂ m₂ h2.1 h2.2,
+            rw [(hglue_lr m₂ hm₂ cL₂ cR₂ m₂ h2.1 h2.2).1,
+              (hglue_lr m₂ hm₂ cL₂ cR₂ m₂ h2.1 h2.2).2,
               hglue_wInt m₂ hm₂ cL₂ cR₂ m₂ h2.1 h2.2]
             simp
           obtain ⟨mStar, -, huniq⟩ := hgood_decomp _ hG₁
@@ -677,10 +649,10 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
           · refine SliceCfg.ext ?_ ?_ ?_ ?_
             · funext j; ext
               have := congrArg Fin.val (congrFun hlEq ⟨j.val, by omega⟩)
-              simpa [glue, show a + j.val < m₁ by omega] using this
+              simpa [glue, glueOff, show a + j.val < m₁ by omega] using this
             · funext j; ext
               have := congrArg Fin.val (congrFun hrEq ⟨j.val, by omega⟩)
-              simpa [glue, show a + j.val < m₁ by omega] using this
+              simpa [glue, glueOff, show a + j.val < m₁ by omega] using this
             · funext j
               have := congrFun hwIEq ⟨j.val, by omega⟩
               simpa [glue, show a + j.val < m₁ by omega] using this
@@ -695,12 +667,12 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
             · funext j; ext
               obtain ⟨hnot1, hnot2, hsub⟩ := hR_idx j
               have := congrArg Fin.val (congrFun hlEq ⟨m₁ + 1 - a + j.val, by omega⟩)
-              simp only [glue, hnot1, hnot2, ↓reduceDIte, hsub] at this
+              simp only [glue, glueOff, hnot1, hnot2, ↓reduceDIte, hsub] at this
               dsimp only; omega
             · funext j; ext
               obtain ⟨hnot1, hnot2, hsub⟩ := hR_idx j
               have := congrArg Fin.val (congrFun hrEq ⟨m₁ + 1 - a + j.val, by omega⟩)
-              simp only [glue, hnot1, hnot2, ↓reduceDIte, hsub] at this
+              simp only [glue, glueOff, hnot1, hnot2, ↓reduceDIte, hsub] at this
               dsimp only; omega
             · funext j
               obtain ⟨hnot1, hnot2, hsub⟩ := hR_idx j
@@ -745,43 +717,46 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
                 have := (c.rOff ⟨m₀ + 1 - a + j.val, by omega⟩).isLt; omega⟩
               wInt := fun j => c.wInt ⟨m₀ + 1 - a + j.val, by omega⟩
               wLeaf := fun i => c.wLeaf ⟨m₀ + 1 - a + i.val, by omega⟩ }
+          have hglueOff_eq (mid : Fin (b - a + 1)) (f : Fin (b - a) → Fin (b - a + 1))
+              (fL : Fin (m₀ - a) → Fin (m₀ - a + 1))
+              (fR : Fin (b - (m₀ + 1)) → Fin (b - (m₀ + 1) + 1))
+              (hfL : ∀ j : Fin (m₀ - a), (fL j).val = (f ⟨j.val, by omega⟩).val)
+              (hmid : mid.val = (f ⟨m₀ - a, by omega⟩).val)
+              (hfR : ∀ j : Fin (b - (m₀ + 1)),
+                (m₀ + 1 - a) + (fR j).val = (f ⟨m₀ + 1 - a + j.val, by omega⟩).val) :
+              glueOff m₀ hm₀ mid fL fR = f := by
+            funext j; ext
+            dsimp only [glueOff]
+            by_cases hlt : a + j.val < m₀
+            · simp only [hlt, ↓reduceDIte, hfL]
+            · by_cases heq : a + j.val = m₀
+              · simp only [heq, lt_irrefl, ↓reduceDIte, hmid]
+                exact congrArg (fun x => (f x).val) (Fin.ext (by dsimp only; omega))
+              · simp only [hlt, heq, ↓reduceDIte, hfR]
+                exact congrArg (fun x => (f x).val) (Fin.ext (by dsimp only; omega))
+          have hR_lOff_ge (j : Fin (b - (m₀ + 1))) (hj : m₀ + 1 - a + j.val < b - a) :
+              m₀ + 1 - a ≤ (c.lOff ⟨m₀ + 1 - a + j.val, hj⟩).val := by
+            have h1 := (hdec.2.2 (m₀ + 1 + j.val) (by omega) (by have := j.isLt; omega)).1
+            simp only [SliceCfg.l, show a ≤ m₀ + 1 + j.val by omega,
+              show m₀ + 1 + j.val < b by have := j.isLt; omega, and_self, ↓reduceDIte] at h1
+            have hfin : (⟨m₀ + 1 + j.val - a, by have := j.isLt; omega⟩ : Fin (b - a)) =
+                ⟨m₀ + 1 - a + j.val, hj⟩ := Fin.ext (by dsimp only; omega)
+            rw [hfin] at h1
+            omega
           have hglue_eq : glue m₀ hm₀ cL cR = c := by
             refine SliceCfg.ext ?_ ?_ ?_ ?_
-            · funext j; ext
-              dsimp only [glue, cL, cR]
-              by_cases hlt : a + j.val < m₀
-              · simp [hlt]
-              · by_cases heq : a + j.val = m₀
-                · simp only [heq, lt_irrefl, ↓reduceDIte]
-                  simp only [SliceCfg.l, hm0.1, hm0.2, and_self, ↓reduceDIte] at hlm₀
-                  have hfin : (⟨m₀ - a, by omega⟩ : Fin (b - a)) = j :=
-                    Fin.ext (by dsimp only; omega)
-                  rw [hfin] at hlm₀; omega
-                · simp only [hlt, heq, ↓reduceDIte]
-                  have h1 := (hdec.2.2 (a + j.val) (by omega) (by omega)).1
-                  simp only [SliceCfg.l, show a ≤ a + j.val by omega, show a + j.val < b by omega,
-                    and_self, ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta] at h1
-                  have hfin : (⟨m₀ + 1 - a + (a + j.val - (m₀ + 1)), by omega⟩ :
-                      Fin (b - a)) = j := Fin.ext (by dsimp only; omega)
-                  rw [hfin]; omega
-            · funext j; ext
-              dsimp only [glue, cL, cR]
-              by_cases hlt : a + j.val < m₀
-              · simp [hlt]
-              · by_cases heq : a + j.val = m₀
-                · simp only [heq, lt_irrefl, ↓reduceDIte]
-                  simp only [SliceCfg.r, hm0.1, hm0.2, and_self, ↓reduceDIte] at hrm₀
-                  have hfin : (⟨m₀ - a, by omega⟩ : Fin (b - a)) = j :=
-                    Fin.ext (by dsimp only; omega)
-                  rw [hfin] at hrm₀; omega
-                · simp only [hlt, heq, ↓reduceDIte]
-                  have h1 := (hdec.2.2 (a + j.val) (by omega) (by omega)).1
-                  have hlt' := (hB j).2
-                  simp only [SliceCfg.l, show a ≤ a + j.val by omega, show a + j.val < b by omega,
-                    and_self, ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta] at h1
-                  have hfin : (⟨m₀ + 1 - a + (a + j.val - (m₀ + 1)), by omega⟩ :
-                      Fin (b - a)) = j := Fin.ext (by dsimp only; omega)
-                  rw [hfin]; omega
+            · refine hglueOff_eq ⟨0, by omega⟩ c.lOff cL.lOff cR.lOff
+                (fun _ => rfl) ?_ (fun j => ?_)
+              · simp only [SliceCfg.l, hm0.1, hm0.2, and_self, ↓reduceDIte] at hlm₀
+                dsimp only; omega
+              · have := hR_lOff_ge j (by omega); dsimp only [cR]; omega
+            · refine hglueOff_eq ⟨b - a, by omega⟩ c.rOff cL.rOff cR.rOff
+                (fun _ => rfl) ?_ (fun j => ?_)
+              · simp only [SliceCfg.r, hm0.1, hm0.2, and_self, ↓reduceDIte] at hrm₀
+                dsimp only; omega
+              · have := hR_lOff_ge j (by omega)
+                have := (hB ⟨m₀ + 1 - a + j.val, by omega⟩).2
+                dsimp only [cR] at *; omega
             · funext j
               dsimp only [glue, cL, cR]
               by_cases hlt : a + j.val < m₀

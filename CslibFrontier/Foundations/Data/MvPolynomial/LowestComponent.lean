@@ -26,6 +26,8 @@ polynomial that starts in degree `e` gives a multiple of `c ^ e`.
 
 ## Main results
 
+* `MvPolynomial.homogeneousComponent_mul_eq_sum`: the product rule expressing the degree-`e`
+  homogeneous component of `P * Q` as the antidiagonal sum of component products.
 * `MvPolynomial.homogeneousComponent_mul_eq_zero`, `MvPolynomial.homogeneousComponent_mul`: the
   product `r * q` starts where `q` does, with the constant coefficient of `r` as a factor.
 * `MvPolynomial.homogeneousComponent_pderiv`, `MvPolynomial.homogeneousComponent_iteratedPDeriv`:
@@ -62,6 +64,23 @@ theorem eq_zero_of_homogeneousComponent_eq_zero {q : MvPolynomial σ R}
     (hq : ∀ j, homogeneousComponent j q = 0) : q = 0 := by
   rw [← sum_homogeneousComponent q]
   exact Finset.sum_eq_zero fun j _ => hq j
+
+/-- The component of degree `e` of a product is the sum of the products of the components of
+degrees adding up to `e`. -/
+theorem homogeneousComponent_mul_eq_sum (P Q : MvPolynomial σ R) (e : ℕ) :
+    homogeneousComponent e (P * Q) =
+      ∑ ab ∈ Finset.antidiagonal e, homogeneousComponent ab.1 P * homogeneousComponent ab.2 Q := by
+  classical
+  let _ := MvPolynomial.gradedAlgebra (σ := σ) (R := R)
+  have key (φ : MvPolynomial σ R) (i : ℕ) :
+      ((DirectSum.decompose (homogeneousSubmodule σ R) φ i : MvPolynomial σ R)) =
+        homogeneousComponent i φ :=
+    decomposition.decompose'_apply φ i
+  have h := DirectSum.coe_mul_apply_eq_sum_antidiagonal (homogeneousSubmodule σ R)
+    (DirectSum.decompose (homogeneousSubmodule σ R) P)
+    (DirectSum.decompose (homogeneousSubmodule σ R) Q) e
+  rw [← DirectSum.decompose_mul] at h
+  simpa only [key] using h
 
 /-- If the homogeneous components of `q` of degree less than `e` vanish, so do those of a
 multiple of `q`. -/

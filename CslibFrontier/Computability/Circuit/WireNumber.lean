@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (addition to `Cslib/Computability/Circuit/Wire.lean`)
 
-public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Cslib.Computability.Circuit.Wire
 public import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Wire numbers
@@ -29,6 +29,8 @@ gate `j` is wire `n + j`, where `n` is the number of inputs.
   and below the wire count.
 * `Cslib.Circuits.Wire.ofNat_toNat`, `Cslib.Circuits.Wire.toNat_ofNat`: the numbering is a
   bijection.
+* `Cslib.Circuits.Wire.sum_succ`: splitting a sum over `Wire n (g + 1)` into `castSucc` and the
+  last gate.
 -/
 
 @[expose] public section

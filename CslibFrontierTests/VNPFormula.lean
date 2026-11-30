@@ -3,8 +3,13 @@ Copyright (c) 2026 Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Edward Lockhart
 -/
+
+module
+
 import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Comb
 import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Slice
+
+set_option linter.privateModule false
 
 open Cslib.Circuits Cslib.Circuits.Arithmetic
 
@@ -24,4 +29,4 @@ example {K : Type*} [CommRing K] {N s : ℕ}
     (progHomog p) (progBeta p)
     (fun w' {d} hd => by
       simpa only [MvPolynomial.algebraMap_eq] using progHomog_eq_bilinear p w' hd)
-    1 0 1 rfl (by omega) w
+    (by omega) w
