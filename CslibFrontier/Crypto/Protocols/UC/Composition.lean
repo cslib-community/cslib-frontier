@@ -161,7 +161,7 @@ calls, counting private samples and subroutine calls. -/
     (sumHandler
       (fun k => OracleComp.query (spec := probOracleSpec (protocolSpec n In Out NetQ NetR))
         (Sum.inl k))
-      fun p => ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR) (Sum.inl p))
+      fun p => queryParty p.1 p.2)
     program
 
 /-- The machine of a hybrid protocol with its subroutine calls sent to the party port of an
@@ -175,8 +175,7 @@ imported protocol, whose network port is exposed beside the hybrid protocol's ow
   handle
     | .inl p => fun s => liftParty ((M.handle (.inl p)).run s)
     | .inr (.inl q) => fun s => liftParty ((Sum.inl <$> M.handle (.inr q)).run s)
-    | .inr (.inr q) => StateT.lift
-        (Sum.inr <$> ProbOracleComp.query (spec := protocolSpec n SubIn SubOut NQ NR) (Sum.inr q))
+    | .inr (.inr q) => StateT.lift (Sum.inr <$> queryAdv q)
 
 /-- Static-corruption routing in front of a machine that may make calls, as `corruptRouter` does
 for closed machines. -/
@@ -187,9 +186,7 @@ for closed machines. -/
   init := P.init
   handle
     | .inl (i, x) => if i ∈ C then pure none else P.handle (.inl (i, x))
-    | .inr (.inl (i, x)) =>
-        if i ∈ C then Sum.inl <$> P.handle (.inl (i, x)) else pure (.inl none)
-    | .inr (.inr q) => Sum.inr <$> P.handle (.inr q)
+    | .inr q => routeNet C (fun i x => P.handle (.inl (i, x))) (fun b => P.handle (.inr b)) q
 
 /-- Subroutine replacement `ρ^σ`: the hybrid protocol `ρ` with its subroutine calls answered by the
 protocol `σ` behind static-corruption routing, for the same parties and corruptions. The network
@@ -214,7 +211,7 @@ private theorem prodAssoc_runFrom_run_map {ιI ιJ : Type} {I : ιI → Type} {J
 theorem corruptRouter_comp {ιJ : Type} {J : ιJ → Type} (C : Finset (Fin n))
     (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine OracleSpec.empty J) :
     corruptRouter C (M.comp P) = (routeCorrupt C M).comp P := by
-  simp only [corruptRouter, routeCorrupt, Machine.comp]
+  simp only [corruptRouter, routeCorrupt, routeNet, Machine.comp]
   congr 1 with q s : 2
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
   · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> rfl
@@ -271,9 +268,7 @@ network port: the call `q` becomes `.inr (.inr q)`. -/
       (fun k => OracleComp.query (spec := probOracleSpec (netSpec
         (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR)))) (Sum.inl k))
-      fun q => subReply <$> ProbOracleComp.query (spec := netSpec
-        (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
-        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR))) (Sum.inr (Sum.inr q)))
+      fun q => subReply <$> queryNet (.inr (.inr q)))
     program
 
 /-- The composed simulator's machine: queries for `ρ` are forwarded, and queries for the
@@ -288,12 +283,8 @@ subroutine are answered by the subroutine simulator `S`. -/
   State := S.State
   init := S.init
   handle
-    | .inl p => StateT.lift (outerReply <$> ProbOracleComp.query (spec := netSpec
-        (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inl p))
-    | .inr (.inl q) => StateT.lift (outerReply <$> ProbOracleComp.query (spec := netSpec
-        (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inr (.inl q)))
+    | .inl p => StateT.lift (outerReply <$> queryNet (.inl p))
+    | .inr (.inl q) => StateT.lift (outerReply <$> queryNet (.inr (.inl q)))
     | .inr (.inr q) => fun s =>
         liftSubNet (((fun r => Sum.inr (Sum.inr r)) <$> S.handle q).run s)
 
@@ -358,7 +349,7 @@ theorem routeCorrupt_handle_inr_inl {ιI : Type} {I : ιI → Type} (C : Finset 
     ((routeCorrupt C P).handle (.inr (.inl (i, x)))).run s =
       if i ∈ C then (fun p => (Sum.inl p.1, p.2)) <$> (P.handle (.inl (i, x))).run s
       else pure (.inl none, s) := by
-  by_cases hi : i ∈ C <;> simp [routeCorrupt, hi, StateT.run_map]
+  by_cases hi : i ∈ C <;> simp [routeCorrupt, routeNet, hi, StateT.run_map]
 
 theorem routeCorrupt_handle_inr_inr {ιI : Type} {I : ιI → Type} (C : Finset (Fin n))
     (P : Machine I (protocolSpec n In Out NetQ NetR)) (q : NetQ) (s : P.State) :

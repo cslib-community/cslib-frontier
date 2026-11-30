@@ -443,22 +443,23 @@ theorem expandParent_spec (hfa : ∀ y ∈ C, a y (f y) = true) (hfC : ∀ y ∈
       ite_eq_left rfl]
   -- vertices outside `C` that reach `r` under `q` reach it under `p`
   have hR2 (n : ℕ) : ∀ u ∉ C, q^[n] u = r → ∃ m, p^[m] u = r := by
-    induction n using Nat.strong_induction_on with
-    | _ n ih =>
+    induction n using Nat.twoStepInduction with
+    | zero => exact fun _ _ hn => ⟨0, hn⟩
+    | one =>
       intro u hu hn
-      rcases n with _ | n'
-      · exact ⟨0, hn⟩
+      rw [Function.iterate_one] at hn
+      exact ⟨1, (hpO' u hu (hn.trans_ne hx0r.symm)).trans hn⟩
+    | more n ih₀ ih₁ =>
+      intro u hu hn
       rw [Function.iterate_succ_apply] at hn
       by_cases hqu : q u = x0
-      · rcases n' with _ | n''
-        · exact absurd (hqu ▸ hn) hx0r
-        rw [hqu, Function.iterate_succ_apply] at hn
-        obtain ⟨m, hm⟩ := ih n'' (by omega) (q x0) hwC hn
+      · rw [hqu, Function.iterate_succ_apply] at hn
+        obtain ⟨m, hm⟩ := ih₀ (q x0) hwC hn
         obtain ⟨y, hyC, -, -, hpy⟩ := hpO u hu hqu
         obtain ⟨k, hk⟩ := hR1 y hyC
         exact ⟨m + k + 1, by
           rw [Function.iterate_succ_apply, hpy, Function.iterate_add_apply, hk, hm]⟩
-      · obtain ⟨m, hm⟩ := ih n' (by omega) (q u) (hqO u hu hqu) hn
+      · obtain ⟨m, hm⟩ := ih₁ (q u) (hqO u hu hqu) hn
         exact ⟨m + 1, by rw [Function.iterate_succ_apply, hpO' u hu hqu, hm]⟩
   refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
   · rw [hpO' r hrC fun h => hx0r (h.symm.trans hq.root), hq.root]
@@ -726,12 +727,6 @@ private theorem edmondsAux_spec [IsOrderedAddMonoid β] (r : V) :
 
 variable [IsOrderedAddMonoid β] {G : Digraph V} [DecidableRel G.Adj] {c : V → V → β} {r : V}
 
-omit [FinEnum V] in
-private theorem isInArborescenceParent_decide {R : V → V → Prop} [DecidableRel R] {p : V → V} :
-    IsInArborescenceParent (fun u w => decide (R u w) = true) r p ↔
-      IsInArborescenceParent R r p := by
-  simp only [decide_eq_true_eq]
-
 /-- **Correctness of Chu–Liu/Edmonds.** If `edmonds G c r = some p`, then `p` is the parent
 function of a spanning in-arborescence of `G` rooted at `r` whose cost is at most that of every
 other one; if `edmonds G c r = none`, then `G` has no spanning in-arborescence rooted at `r`. -/
@@ -740,7 +735,7 @@ theorem edmonds_spec :
       IsInArborescenceParent G.Adj r p ∧
         ∀ t, IsInArborescenceParent G.Adj r t → parentCost c r p ≤ parentCost c r t) ∧
     (edmonds G c r = none → ∀ t, ¬ IsInArborescenceParent G.Adj r t) := by
-  simpa only [edmonds, isInArborescenceParent_decide] using
+  simpa only [edmonds, decide_eq_true_eq] using
     edmondsAux_spec r _ (fun u w => decide (G.Adj u w)) c (liveVertices_card_lt _ r)
 
 /-- `edmonds` fails exactly when there is no spanning in-arborescence rooted at `r`. -/
@@ -772,7 +767,7 @@ theorem edmondsOut_spec :
         ∀ t, IsInArborescenceParent (fun u w => G.Adj w u) r t →
           parentCost (fun u w => c w u) r p ≤ parentCost (fun u w => c w u) r t) ∧
     (edmondsOut G c r = none → ∀ t, ¬ IsInArborescenceParent (fun u w => G.Adj w u) r t) := by
-  simpa only [edmondsOut, isInArborescenceParent_decide] using edmondsAux_spec r _
+  simpa only [edmondsOut, decide_eq_true_eq] using edmondsAux_spec r _
     (fun u w => decide (G.Adj w u)) (fun u w => c w u) (liveVertices_card_lt _ r)
 
 end Main

@@ -156,12 +156,13 @@ theorem polyOfCode_injective : Function.Injective polyOfCode := fun _ _ hab =>
 /-- The code `m ≠ 0` gives a nonzero polynomial of degree `⌊log₂ m⌋`. -/
 theorem polyOfCode_ne_zero_and_natDegree {m : ℕ} (hm : m ≠ 0) :
     polyOfCode m ≠ 0 ∧ (polyOfCode m).natDegree = Nat.log 2 m := by
-  induction m using Nat.strong_induction_on with
-  | _ m ih =>
+  induction m using polyOfCode.induct with
+  | case1 => exact (hm rfl).elim
+  | case2 m _ ih =>
     rcases lt_or_ge m 2 with h | h
     · obtain rfl : m = 1 := by omega
       simp [polyOfCode_one]
-    · obtain ⟨hne, hdeg⟩ := ih (m / 2) (by omega) (by omega)
+    · obtain ⟨hne, hdeg⟩ := ih (by omega)
       have hd : (polyOfCode m).natDegree = Nat.log 2 m := by
         rw [polyOfCode, ite_eq_right hm, add_comm, natDegree_add_C, natDegree_X_mul hne, hdeg,
           ← Nat.log_of_one_lt_of_le one_lt_two h]
@@ -182,16 +183,16 @@ theorem degree_polyOfCode_lt {m k : ℕ} (hm : m < 2 ^ k) :
 /-- Every binary polynomial has a code. -/
 theorem polyOfCode_surjective : Function.Surjective polyOfCode := by
   intro g
-  induction hd : g.natDegree using Nat.strong_induction_on generalizing g with
-  | _ d ih =>
-    rcases Nat.eq_zero_or_pos d with rfl | hd0
-    · refine ⟨(g.coeff 0).val, ?_⟩
-      rw [eq_C_of_natDegree_eq_zero hd]
-      simpa using polyOfCode_two_mul_add 0 (g.coeff 0)
-    · obtain ⟨m, hm⟩ := ih (d - 1) (by omega) g.divX
-        (by rw [natDegree_divX_eq_natDegree_tsub_one, hd])
-      exact ⟨2 * m + (g.coeff 0).val,
-        by rw [polyOfCode_two_mul_add, hm, add_comm, X_mul_divX_add]⟩
+  induction g using (_root_.measure Polynomial.natDegree).wf.induction
+  rename_i g ih
+  rcases Nat.eq_zero_or_pos g.natDegree with hd | hd0
+  · refine ⟨(g.coeff 0).val, ?_⟩
+    rw [eq_C_of_natDegree_eq_zero hd]
+    simpa using polyOfCode_two_mul_add 0 (g.coeff 0)
+  · obtain ⟨m, hm⟩ := ih g.divX (show g.divX.natDegree < g.natDegree by
+      rw [natDegree_divX_eq_natDegree_tsub_one]; omega)
+    exact ⟨2 * m + (g.coeff 0).val,
+      by rw [polyOfCode_two_mul_add, hm, add_comm, X_mul_divX_add]⟩
 
 /-- There is an irreducible binary polynomial of every positive degree `p`: the minimal polynomial
 of a primitive element of `𝔽_{2 ^ p}`. -/
@@ -375,8 +376,8 @@ noncomputable def embed {w b : ℕ} (hw : w ≠ 0) (hbw : b ≤ w) : BitString b
     have := congrArg (equivBits hw) h
     simp only [AddEquiv.apply_symm_apply] at this
     funext i
-    have := congrFun this ⟨i, i.2.trans_le hbw⟩
-    simpa [i.2] using this
+    have := congrFun this ⟨i, i.isLt.trans_le hbw⟩
+    simpa [i.isLt] using this
 
 /-- The embedded bit string is the element whose bits are those of the string, padded with
 zeros. -/
