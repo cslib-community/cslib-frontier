@@ -44,8 +44,11 @@ open Turing.MultiTapeTM
 
 /-- Certified binary word presentation of the two-party `CoinTossInput` / `CoinTossOutput` party
 port in the static-corruption, two-party, pull-based word model (#8377, #5293; not ITM UC
-[Canetti2020]). Built with `WordPort.party`, encoding `toss ↦ [false]`, `query ↦ [true]`,
-`abort ↦ []`, and `coin b ↦ [true, b]`. -/
+[Canetti2020]). Built with `WordPort.party` over inner payload encodings `toss ↦ [false]`,
+`query ↦ [true]`, `abort ↦ []`, and `coin b ↦ [true, b]`; on the exported party port, requests
+include the framed unary party index (e.g. `(0, .toss) ↦ [false, false]`,
+`(1, .query) ↦ [true, true, false, true]`) and replies encode `none ↦ []`, `some .abort ↦ [true]`,
+and `some (.coin b) ↦ [true, true, b]`. -/
 @[expose] def coinTossPartyPort :
     WordPort (Fin 2 × CoinTossInput) (Option CoinTossOutput) :=
   let encIn : CoinTossInput ↪ List Bool :=

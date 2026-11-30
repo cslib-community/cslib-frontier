@@ -17,11 +17,12 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 Exercises concrete bit-level round-trips and off-image fallback decoding for all four certified
 word ports (`coinTossPartyPort`, `coinTossBackPort`, `coinTossIdealNetPort`,
 `coinTossRealNetPort`), instantiates `coinTossSimCertificate`, `coinTossSim_isReplyBounded`,
-`coinTossSim_boundedState`, `isPPT_compSim_coinTossSim`, `coinToss_witness`, and
-`coinToss_emulatesOn` with both `dummyAdversary` (at `ctl := coinTossRealNetPort`) and a concrete
-stateful non-dummy strict-PPT scheduler adversary (at a `Bool` control port), and checks
-non-vacuous fair-coin execution (`2⁻¹` output probability) for an honest-party (`C = ∅`)
-strict-PPT environment (#8377, #5293).
+`coinTossSim_boundedState`, `isPPT_compSim_coinTossSim`, `eval_exec_coinToss_compSim_eq`,
+`coinToss_witness`, and `coinToss_emulatesOn` with both `dummyAdversary` (at
+`ctl := coinTossRealNetPort`) and a concrete stateful non-dummy strict-PPT scheduler adversary (at
+a `Bool` control port), and checks non-vacuous fair-coin execution (`2⁻¹` probability for both
+`some (.coin false)` and `some (.coin true)`) for honest-party (`C = ∅`) strict-PPT environments
+(#8377, #5293).
 -/
 
 public section
@@ -178,8 +179,8 @@ private def extractBit : RealNetR → Bool
   | .inr (.inl (.bitMsg (some b))) => b
   | _ => false
 
-private def isCoinTrue : Option CoinTossOutput → Bool
-  | some (.coin true) => true
+private def isCoin (target : Bool) : Option CoinTossOutput → Bool
+  | some (.coin b) => b == target
   | _ => false
 
 /-- Stateful non-dummy real adversary over `bitCtlPort`: on `false`, schedules the complete honest
@@ -200,15 +201,16 @@ private def scheduleAdv :
         let _ ← queryNet (.inr (.inr (.inr .deliverOpen)))
         return (b, b) }
 
-private def scheduleEnv : Environment 2 CoinTossInput CoinTossOutput Bool Bool :=
+private def scheduleEnv (target : Bool) : Environment 2 CoinTossInput CoinTossOutput Bool Bool :=
   fun _ _ => do
     let _ ← queryParty 0 .toss
     let _ ← queryParty 1 .toss
     let _ ← queryAdv false
     let o0 ← queryParty 0 .query
-    return isCoinTrue o0
+    return isCoin target o0
 
-private def honestDummyEnv : Environment 2 CoinTossInput CoinTossOutput RealNetQ RealNetR :=
+private def honestDummyEnv (target : Bool) :
+    Environment 2 CoinTossInput CoinTossOutput RealNetQ RealNetR :=
   fun _ _ => do
     let _ ← queryParty 0 .toss
     let _ ← queryParty 1 .toss
@@ -218,15 +220,17 @@ private def honestDummyEnv : Environment 2 CoinTossInput CoinTossOutput RealNetQ
     let _ ← queryAdv (.inr (.inl (.deliverBit b)))
     let _ ← queryAdv (.inr (.inr (.inr .deliverOpen)))
     let o0 ← queryParty 0 .query
-    return isCoinTrue o0
+    return isCoin target o0
 
 private abbrev chParty : Unit ⊕ Unit := .inl ()
 private abbrev chAdv : Unit ⊕ Unit := .inr ()
 
+private theorem finite_coinTossOutput : Finite CoinTossOutput :=
+  Finite.of_injective (fun | .abort => none | .coin b => some b)
+    (by rintro (_ | _) (_ | _) h <;> simp_all)
+
 private theorem finite_realNetR : Finite RealNetR := by
-  have : Finite CoinTossOutput :=
-    Finite.of_injective (fun | .abort => none | .coin b => some b)
-      (by rintro (_ | _) (_ | _) h <;> simp_all)
+  have : Finite CoinTossOutput := finite_coinTossOutput
   have : Finite CoinTossNetR :=
     Finite.of_injective (fun | .ack => (none : Option (Option Bool)) | .bitMsg o => some o)
       (by rintro (_ | _) (_ | _) h <;> simp_all)
@@ -319,15 +323,14 @@ private theorem scheduleAdv_isPPT : scheduleAdv.IsPPT coinTossRealNetPort bitCtl
       obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
       exact le_rfl }⟩
 
-private theorem scheduleEnv_isPPT : scheduleEnv.IsPPT coinTossPartyPort bitCtlPort := by
-  have : Finite CoinTossOutput :=
-    Finite.of_injective (fun | .abort => none | .coin b => some b)
-      (by rintro (_ | _) (_ | _) h <;> simp_all)
+private theorem scheduleEnv_isPPT (target : Bool) :
+    (scheduleEnv target).IsPPT coinTossPartyPort bitCtlPort := by
+  have : Finite CoinTossOutput := finite_coinTossOutput
   have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
   have hcoin : ComputableInPolyTime
-      (fun w : List Bool => isCoinTrue (coinTossPartyPort.replyDecoder.decode w))
+      (fun w : List Bool => isCoin target (coinTossPartyPort.replyDecoder.decode w))
       encBits encBool :=
-    (ComputableInPolyTime.of_finite isCoinTrue).comp
+    (ComputableInPolyTime.of_finite (isCoin target)).comp
       coinTossPartyPort.replyDecoder.computableInPolyTime
   have hprog :=
     isPPT_ignoreThen chParty (coinTossPartyPort.query (0, .toss)) hlim <|
@@ -339,12 +342,10 @@ private theorem scheduleEnv_isPPT : scheduleEnv.IsPPT coinTossPartyPort bitCtlPo
       WordInterface.exec, WordInterface.sum, WordInterface.net, WordInterface.lowerQuery,
       map_eq_bind_pure_comp, bind_assoc]
 
-private theorem honestDummyEnv_isPPT :
-    honestDummyEnv.IsPPT coinTossPartyPort coinTossRealNetPort := by
+private theorem honestDummyEnv_isPPT (target : Bool) :
+    (honestDummyEnv target).IsPPT coinTossPartyPort coinTossRealNetPort := by
   have : Finite RealNetR := finite_realNetR
-  have : Finite CoinTossOutput :=
-    Finite.of_injective (fun | .abort => none | .coin b => some b)
-      (by rintro (_ | _) (_ | _) h <;> simp_all)
+  have : Finite CoinTossOutput := finite_coinTossOutput
   have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
   have hextract : ComputableInPolyTime
       (fun w : List Bool => extractBit (coinTossRealNetPort.replyDecoder.decode w))
@@ -352,9 +353,9 @@ private theorem honestDummyEnv_isPPT :
     (ComputableInPolyTime.of_finite extractBit).comp
       coinTossRealNetPort.replyDecoder.computableInPolyTime
   have hcoin : ComputableInPolyTime
-      (fun w : List Bool => isCoinTrue (coinTossPartyPort.replyDecoder.decode w))
+      (fun w : List Bool => isCoin target (coinTossPartyPort.replyDecoder.decode w))
       encBits encBool :=
-    (ComputableInPolyTime.of_finite isCoinTrue).comp
+    (ComputableInPolyTime.of_finite (isCoin target)).comp
       coinTossPartyPort.replyDecoder.computableInPolyTime
   have hlim' : ComputableInPolyTime (fun p : EnvParam × Bool => p.1.replyBound)
       (encPair encEnvParam encBool) encUnary :=
@@ -364,7 +365,7 @@ private theorem honestDummyEnv_isPPT :
       (chAdv, coinTossRealNetPort.query (.inr (.inl (.deliverBit b))))
     let _ ← List.take e.replyBound <$> ProbOracleComp.query
       (chAdv, coinTossRealNetPort.query (.inr (.inr (.inr .deliverOpen))))
-    (fun w => isCoinTrue (coinTossPartyPort.replyDecoder.decode w)) <$>
+    (fun w => isCoin target (coinTossPartyPort.replyDecoder.decode w)) <$>
       (List.take e.replyBound <$> ProbOracleComp.query
         (chParty, coinTossPartyPort.query (0, .query)))
   have hCont : IsOraclePPTOn (Operation := Unit ⊕ Unit) (encPair encEnvParam encBool) encBool
@@ -388,8 +389,9 @@ private theorem honestDummyEnv_isPPT :
       WordInterface.exec, WordInterface.sum, WordInterface.net, WordInterface.lowerQuery,
       map_eq_bind_pure_comp, bind_assoc]
 
-private theorem absorb_scheduleEnv :
-    absorbAdversary (∅ : Finset (Fin 2)) scheduleAdv scheduleEnv = honestDummyEnv := by
+private theorem absorb_scheduleEnv (target : Bool) :
+    absorbAdversary (∅ : Finset (Fin 2)) scheduleAdv (scheduleEnv target) =
+      honestDummyEnv target := by
   funext κ z
   simp only [absorbAdversary, scheduleEnv, honestDummyEnv, scheduleAdv, liftAdversary,
     Machine.link, Machine.liftRight, queryParty, queryAdv, queryNet, StateT.run,
@@ -399,11 +401,11 @@ private theorem absorb_scheduleEnv :
     map_pure]
   rfl
 
-private theorem eval_honestDummyEnv (κ : ℕ) (z : List Bool) :
-    (exec coinTossProtocol (dummyAdversary 2 _ _) ∅ honestDummyEnv κ z).eval true =
+private theorem eval_honestDummyEnv (target : Bool) (κ : ℕ) (z : List Bool) :
+    (exec coinTossProtocol (dummyAdversary 2 _ _) ∅ (honestDummyEnv target) κ z).eval true =
       (2 : ℝ≥0∞)⁻¹ := by
   rw [eval_exec_coinToss_eq, eval_exec_fcoin_coinTossSim]
-  simp only [honestDummyEnv, queryParty, queryAdv, extractBit, isCoinTrue,
+  simp only [honestDummyEnv, queryParty, queryAdv, extractBit, isCoin,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
     coinTossIdealStep_inl, coinTossIdealStep_inr_inr,
     runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inr,
@@ -416,103 +418,116 @@ private theorem eval_honestDummyEnv (κ : ℕ) (z : List Bool) :
     Option.getD_some, Option.map_some, Option.isNone_none, show (1 : Fin 2) ≠ 0 by decide,
     and_self, false_or, eq_self, Function.comp_def]
   rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  simp [PMF.pure_apply]
+  cases target <;> simp [PMF.pure_apply]
 
 /-! ### 3. End-to-end instantiation of `coinToss_emulatesOn` and certificates -/
 
-/-- Public certificate check confirming the strict-PPT bounds on `coinTossSimCertificate` and
-exact `Computational.EmulatesOn` at `coinTossRealNetPort`. -/
-theorem coinTossPPT_smoke (κ : ℕ) (C : Finset (Fin 2)) (s : CoinTossSimState) :
+-- Direct check of `coinTossSimCertificate` bounds, `compSim` closure, and the `handle true`
+-- cache-read branch of `scheduleAdv` from an arbitrary supplied state bit `b`.
+example (κ : ℕ) (C : Finset (Fin 2)) (s : CoinTossSimState) (b : Bool) :
     ((coinTossSimCertificate.codec κ C).enc s).length ≤ 25 ∧
     Machine.IsReplyBounded coinTossSim
       (WordInterface.net coinTossIdealNetPort) (WordInterface.net coinTossRealNetPort) ∧
-    Computational.EmulatesOn coinTossPartyPort coinTossRealNetPort
-      (coinTossSource (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-        (RoutedNetR CoinTossOutput CoinTossFullNetR))
-      (coinTossTarget (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-        (RoutedNetR CoinTossOutput CoinTossFullNetR))
-      coinTossProtocol fcoin.toProtocol :=
-  ⟨coinTossSim_boundedState κ C s, coinTossSim_isReplyBounded,
-    coinToss_emulatesOn coinTossRealNetPort⟩
-
--- Direct check of `compSim` closure and `scheduleAdv` state caching (`true` reads back saved bit).
-example (κ : ℕ) (C : Finset (Fin 2)) (b : Bool) :
     (compSim coinTossSim scheduleAdv).IsPPT coinTossIdealNetPort bitCtlPort ∧
     ((scheduleAdv κ C).handle true).run b = pure (b, b) :=
-  ⟨isPPT_compSim_coinTossSim bitCtlPort scheduleAdv_isPPT, rfl⟩
+  ⟨coinTossSim_boundedState κ C s, coinTossSim_isReplyBounded,
+    isPPT_compSim_coinTossSim bitCtlPort scheduleAdv_isPPT, rfl⟩
 
--- Non-vacuous instantiation with `dummyAdversary` at `ctl := coinTossRealNetPort`.
-example (κ : ℕ) (z : List Bool) :
+-- Non-vacuous instantiation with `dummyAdversary` at `ctl := coinTossRealNetPort`, confirming
+-- probability `2⁻¹` for both `some (.coin false)` and `some (.coin true)` under `C = ∅`.
+example (target : Bool) (κ : ℕ) (z : List Bool) :
     (∃ S, Computational.Witness coinTossPartyPort coinTossRealNetPort
         (coinTossSource RealNetQ RealNetR) (coinTossTarget RealNetQ RealNetR)
         coinTossProtocol fcoin.toProtocol (dummyAdversary 2 RealNetQ RealNetR) S ∧
       (coinTossTarget RealNetQ RealNetR).Tests coinTossPartyPort coinTossRealNetPort S ∅
-        honestDummyEnv ∧
+        (honestDummyEnv target) ∧
       Computational.Close
-        (exec coinTossProtocol (dummyAdversary 2 RealNetQ RealNetR) ∅ honestDummyEnv)
-        (exec fcoin.toProtocol S ∅ honestDummyEnv)) ∧
-    (exec coinTossProtocol (dummyAdversary 2 _ _) ∅ honestDummyEnv κ z).eval true =
+        (exec coinTossProtocol (dummyAdversary 2 RealNetQ RealNetR) ∅ (honestDummyEnv target))
+        (exec fcoin.toProtocol S ∅ (honestDummyEnv target))) ∧
+    (exec coinTossProtocol (dummyAdversary 2 _ _) ∅ (honestDummyEnv target) κ z).eval true =
       (2 : ℝ≥0∞)⁻¹ :=
   ⟨let hElig : (coinTossSource RealNetQ RealNetR).Eligible coinTossRealNetPort
       (dummyAdversary 2 RealNetQ RealNetR) :=
     ⟨Adversary.isPPT_dummyAdversary 2 coinTossRealNetPort, trivial⟩
    let hTest : (coinTossSource RealNetQ RealNetR).Tests coinTossPartyPort coinTossRealNetPort
-      (dummyAdversary 2 RealNetQ RealNetR) ∅ honestDummyEnv :=
-    ⟨honestDummyEnv_isPPT, trivial⟩
+      (dummyAdversary 2 RealNetQ RealNetR) ∅ (honestDummyEnv target) :=
+    ⟨honestDummyEnv_isPPT target, trivial⟩
    match coinToss_emulatesOn coinTossRealNetPort (dummyAdversary 2 RealNetQ RealNetR) hElig with
-   | ⟨S, hW⟩ => ⟨S, hW, hW.carry ∅ honestDummyEnv hTest, hW.close ∅ honestDummyEnv hTest⟩,
-   eval_honestDummyEnv κ z⟩
+   | ⟨S, hW⟩ =>
+     ⟨S, hW, hW.carry ∅ (honestDummyEnv target) hTest, hW.close ∅ (honestDummyEnv target) hTest⟩,
+   eval_honestDummyEnv target κ z⟩
 
--- Non-vacuous instantiation of `coinToss_emulatesOn` with the stateful non-dummy `scheduleAdv`
--- at `ctl := bitCtlPort`, plus explicit `coinToss_witness` and fair-coin (`2⁻¹`) checks.
-example (κ : ℕ) (z : List Bool) :
-    (∃ S, Computational.Witness coinTossPartyPort bitCtlPort
+-- Existential instantiation of `coinToss_emulatesOn` with the non-dummy `scheduleAdv` at
+-- `ctl := bitCtlPort` for both `target : Bool`.
+example (target : Bool) :
+    ∃ S, Computational.Witness coinTossPartyPort bitCtlPort
         (coinTossSource Bool Bool) (coinTossTarget Bool Bool)
         coinTossProtocol fcoin.toProtocol scheduleAdv S ∧
       (coinTossTarget Bool Bool).Eligible bitCtlPort S ∧
-      (coinTossTarget Bool Bool).Tests coinTossPartyPort bitCtlPort S ∅ scheduleEnv ∧
+      (coinTossTarget Bool Bool).Tests coinTossPartyPort bitCtlPort S ∅ (scheduleEnv target) ∧
       Computational.Close
-        (exec coinTossProtocol scheduleAdv ∅ scheduleEnv)
-        (exec fcoin.toProtocol S ∅ scheduleEnv)) ∧
-    Game.advantage
-      (Computational.sampled (exec coinTossProtocol scheduleAdv ∅ scheduleEnv)
-        (fun _ => pure []) κ)
-      (Computational.sampled
-        (exec fcoin.toProtocol (compSim coinTossSim scheduleAdv) ∅ scheduleEnv)
-        (fun _ => pure []) κ) = 0 ∧
-    (exec coinTossProtocol scheduleAdv ∅ scheduleEnv κ z).eval true = (2 : ℝ≥0∞)⁻¹ ∧
-    (exec fcoin.toProtocol (compSim coinTossSim scheduleAdv) ∅ scheduleEnv κ z).eval true =
-      (2 : ℝ≥0∞)⁻¹ := by
+        (exec coinTossProtocol scheduleAdv ∅ (scheduleEnv target))
+        (exec fcoin.toProtocol S ∅ (scheduleEnv target)) := by
   have hElig : (coinTossSource Bool Bool).Eligible bitCtlPort scheduleAdv :=
     ⟨scheduleAdv_isPPT, trivial⟩
   have hTest : (coinTossSource Bool Bool).Tests coinTossPartyPort bitCtlPort
-      scheduleAdv ∅ scheduleEnv :=
-    ⟨scheduleEnv_isPPT, trivial⟩
+      scheduleAdv ∅ (scheduleEnv target) :=
+    ⟨scheduleEnv_isPPT target, trivial⟩
   obtain ⟨S, hW⟩ := coinToss_emulatesOn bitCtlPort scheduleAdv hElig
-  have _ := coinToss_witness bitCtlPort hElig
-  have hReal : (exec coinTossProtocol scheduleAdv ∅ scheduleEnv κ z).eval true = (2 : ℝ≥0∞)⁻¹ := by
-    rw [exec_eq_exec_dummy coinTossProtocol scheduleAdv, absorb_scheduleEnv]
-    exact eval_honestDummyEnv κ z
-  have hIdeal :
-      (exec fcoin.toProtocol (compSim coinTossSim scheduleAdv) ∅ scheduleEnv κ z).eval true =
+  exact ⟨S, hW, hW.eligible, hW.carry ∅ (scheduleEnv target) hTest,
+    hW.close ∅ (scheduleEnv target) hTest⟩
+
+/-- Non-vacuous fair-coin execution witness on a non-dummy `Bool` control port (`C = ∅`, honest
+schedule without invoking the separate cache-read command): exhibits a strict-PPT adversary `A`,
+its designated `compSim coinTossSim A` simulator witness `S`, and strict-PPT environments
+`Z target` checking `some (.coin target)` with exact pointwise law equality
+(`eval_exec_coinToss_compSim_eq`), zero sampled advantage on empty auxiliary input, and probability
+`2⁻¹` for both `target = false` and `target = true` (#8377, #5293). -/
+theorem coinToss_nonvacuous_fairCoin :
+    let ctl : WordPort Bool Bool := ⟨encBool, Decoder.bool, encBool, Decoder.bool⟩
+    ∃ (A : ExecAdversary 2 CoinTossInput CoinTossOutput
+        CoinTossFullNetQ CoinTossFullNetR Bool Bool)
+      (S : ExecAdversary 2 CoinTossInput CoinTossOutput
+        CoinTossBackdoor (Option CoinTossStatus) Bool Bool)
+      (Z : Bool → Environment 2 CoinTossInput CoinTossOutput Bool Bool),
+      (coinTossSource Bool Bool).Eligible ctl A ∧
+      Computational.Witness coinTossPartyPort ctl
+        (coinTossSource Bool Bool) (coinTossTarget Bool Bool)
+        coinTossProtocol fcoin.toProtocol A S ∧
+      ∀ target κ z,
+        (coinTossSource Bool Bool).Tests coinTossPartyPort ctl A ∅ (Z target) ∧
+        (coinTossTarget Bool Bool).Tests coinTossPartyPort ctl S ∅ (Z target) ∧
+        (exec coinTossProtocol A ∅ (Z target) κ z).eval =
+          (exec fcoin.toProtocol S ∅ (Z target) κ z).eval ∧
+        Game.advantage
+          (Computational.sampled (exec coinTossProtocol A ∅ (Z target)) (fun _ => pure []) κ)
+          (Computational.sampled (exec fcoin.toProtocol S ∅ (Z target)) (fun _ => pure []) κ) = 0 ∧
+        (exec coinTossProtocol A ∅ (Z target) κ z).eval true = (2 : ℝ≥0∞)⁻¹ ∧
+        (exec fcoin.toProtocol S ∅ (Z target) κ z).eval true = (2 : ℝ≥0∞)⁻¹ := by
+  have hElig : (coinTossSource Bool Bool).Eligible bitCtlPort scheduleAdv :=
+    ⟨scheduleAdv_isPPT, trivial⟩
+  have hW := coinToss_witness bitCtlPort hElig
+  refine ⟨scheduleAdv, compSim coinTossSim scheduleAdv, scheduleEnv, hElig, hW,
+    fun target κ z => ?_⟩
+  have hTest : (coinTossSource Bool Bool).Tests coinTossPartyPort bitCtlPort
+      scheduleAdv ∅ (scheduleEnv target) :=
+    ⟨scheduleEnv_isPPT target, trivial⟩
+  have hEq := eval_exec_coinToss_compSim_eq scheduleAdv ∅ (scheduleEnv target) κ z
+  have hReal :
+      (exec coinTossProtocol scheduleAdv ∅ (scheduleEnv target) κ z).eval true =
         (2 : ℝ≥0∞)⁻¹ := by
-    rw [exec_compSim, absorb_scheduleEnv, ← eval_exec_coinToss_eq]
-    exact eval_honestDummyEnv κ z
+    rw [exec_eq_exec_dummy coinTossProtocol scheduleAdv, absorb_scheduleEnv]
+    exact eval_honestDummyEnv target κ z
   have hAdv :
       Game.advantage
-        (Computational.sampled (exec coinTossProtocol scheduleAdv ∅ scheduleEnv)
+        (Computational.sampled (exec coinTossProtocol scheduleAdv ∅ (scheduleEnv target))
           (fun _ => pure []) κ)
         (Computational.sampled
-          (exec fcoin.toProtocol (compSim coinTossSim scheduleAdv) ∅ scheduleEnv)
+          (exec fcoin.toProtocol (compSim coinTossSim scheduleAdv) ∅ (scheduleEnv target))
           (fun _ => pure []) κ) = 0 := by
-    have hEq :
-        (exec coinTossProtocol scheduleAdv ∅ scheduleEnv κ []).eval =
-          (exec fcoin.toProtocol (compSim coinTossSim scheduleAdv) ∅ scheduleEnv κ []).eval := by
-      rw [exec_eq_exec_dummy coinTossProtocol scheduleAdv, exec_compSim]
-      exact eval_exec_coinToss_eq ∅ (absorbAdversary ∅ scheduleAdv scheduleEnv) κ []
-    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind, hEq, Game.advantage_self]
-  exact ⟨⟨S, hW, hW.eligible, hW.carry ∅ scheduleEnv hTest, hW.close ∅ scheduleEnv hTest⟩,
-    hAdv, hReal, hIdeal⟩
+    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
+      eval_exec_coinToss_compSim_eq scheduleAdv ∅ (scheduleEnv target) κ [], Game.advantage_self]
+  exact ⟨hTest, hW.carry ∅ (scheduleEnv target) hTest, hEq, hAdv, hReal, hEq ▸ hReal⟩
 
 end CslibFrontierTests.Crypto.UCCoinTossingPPT
 

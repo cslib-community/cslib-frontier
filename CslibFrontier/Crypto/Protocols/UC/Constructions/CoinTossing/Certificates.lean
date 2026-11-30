@@ -23,16 +23,22 @@ uniform strict-PPT `Computational.EmulatesOn` against `fcoin` with zero hardness
 completely unrestricted adversary and tester profiles (`adversary := fun _ => True`,
 `tester := fun _ _ _ => True`).
 
-Every port type and `CoinTossSimState` is finite, so `coinTossSim` has constant-length replies
-(`≤ 6` bits) and constant-bounded encoded state (`≤ 25` bits). The strict-PPT certificate
-`coinTossSimCertificate` composes with every strict-PPT adversary via
-`PPTCertificate.isPPT_comp_of_replyBounded_boundedState`, and exact sampled indistinguishability
-`coinToss_close` reuses `eval_exec_coinToss_eq` directly via `Computational.Close.of_eval_eq`
-without repeating any probability simulation proof.
+The protocol and simulator's built-in message types and `CoinTossSimState` are finite (the external
+control port `ctl : WordPort Q R` need not be finite), so `coinTossSim` has constant-bounded
+exported real-network replies (`1` to `6` bits; imported ideal-port replies reach `10` bits) and
+constant-bounded encoded state (`≤ 25` bits). The strict-PPT certificate `coinTossSimCertificate`
+composes with every strict-PPT adversary via
+`PPTCertificate.isPPT_comp_of_replyBounded_boundedState`. Pointwise output-law equality for every
+adversary (`eval_exec_coinToss_compSim_eq`) reuses `eval_exec_coinToss_eq`, `exec_eq_exec_dummy`,
+and `exec_compSim` with no repeated probability proof; `coinToss_witness` and `coinToss_emulatesOn`
+derive the weaker `Computational.Close` component (sampled indistinguishability for strict-PPT
+auxiliary-input samplers) via `Computational.Close.of_eval_eq`.
 
 Scoped to this library's static-corruption, two-party, single-session, pull-based word model with
-uniform strict-PPT certificates (#8377, #5293). No equivalence with polynomial-time ITM UC
-([Canetti2020]) is claimed.
+uniform strict-PPT certificates covering the simulator, composed adversary, and admitted testers
+(not strict-PPT certificates for the honest protocol or a commitment realization; ideal `fcom` and
+selective delivery/abort are model assumptions, with zero computational hardness assumption; #8377,
+#5293). No equivalence with polynomial-time ITM UC ([Canetti2020]) is claimed.
 
 ## Main definitions
 
@@ -45,15 +51,16 @@ uniform strict-PPT certificates (#8377, #5293). No equivalence with polynomial-t
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.coinTossSim_isReplyBounded`: global constant reply bound (`≤ 6` bits)
-  for `coinTossSim`.
-* `Cslib.Crypto.Protocols.UC.coinTossSim_boundedState`: global constant encoded-state bound
+* `Cslib.Crypto.Protocols.UC.coinTossSim_isReplyBounded`: global constant-bounded exported
+  real-network reply bound (witnessed at `6` bits) for `coinTossSim`.
+* `Cslib.Crypto.Protocols.UC.coinTossSim_boundedState`: global constant-bounded encoded-state bound
   (`≤ 25` bits) for `coinTossSimCertificate.codec`.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_coinTossSim`: composing `coinTossSim` with any
   strict-PPT adversary yields a strict-PPT ideal adversary with no extra admission restriction.
-* `Cslib.Crypto.Protocols.UC.coinToss_close`: exact zero-advantage `Computational.Close` between
-  real and black-box simulated executions.
-* `Cslib.Crypto.Protocols.UC.coinToss_witness`: `Computational.Witness` for `compSim coinTossSim`.
+* `Cslib.Crypto.Protocols.UC.eval_exec_coinToss_compSim_eq`: exact pointwise `PMF` equality between
+  real and black-box simulated executions for arbitrary `A`, `C`, `Z`, `κ`, and `z`.
+* `Cslib.Crypto.Protocols.UC.coinToss_witness`: `Computational.Witness` for `compSim coinTossSim`
+  (deriving `Computational.Close` from `eval_exec_coinToss_compSim_eq`).
 * `Cslib.Crypto.Protocols.UC.coinToss_emulatesOn`: headline uniform strict-PPT
   `Computational.EmulatesOn` theorem for arbitrary control port `ctl : WordPort Q R`.
 -/
@@ -107,18 +114,19 @@ private def decSimStateRep : Decoder encSimStateRep :=
             (Decoder.pair Decoder.bool
               (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool Decoder.bool)))))))
 
+private theorem simStateOfRep_toRep (s : CoinTossSimState) :
+    simStateOfRep (simStateToRep s) = s := by
+  rcases s with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _, _, _, _⟩ <;> rfl
+
+private theorem simStateToRep_injective : Function.Injective simStateToRep :=
+  Function.LeftInverse.injective simStateOfRep_toRep
+
 private def simStateEnc : CoinTossSimState ↪ List Bool :=
-  ⟨fun s => encSimStateRep (simStateToRep s), fun s₁ s₂ h => by
-    have hr := encSimStateRep.injective h
-    rcases s₁ with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _, _, _, _⟩ <;>
-      rcases s₂ with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _, _, _, _⟩ <;>
-      simp_all [simStateToRep, comStateToRep]⟩
+  ⟨fun s => encSimStateRep (simStateToRep s),
+    encSimStateRep.injective.comp simStateToRep_injective⟩
 
 private def simStateDecoder : Decoder simStateEnc :=
-  decSimStateRep.map simStateOfRep simStateToRep
-    (fun s => by
-      rcases s with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _, _, _, _⟩ <;>
-        rfl)
+  decSimStateRep.map simStateOfRep simStateToRep simStateOfRep_toRep
     (fun r => by
       rcases r with ⟨_, _, _, _, _ | ⟨_, _, _, _⟩⟩ <;>
         rfl)
@@ -178,10 +186,7 @@ private theorem finite_commitmentBackdoor : Finite CommitmentBackdoor :=
     (by rintro (_ | _ | _) (_ | _ | _) h <;> simp_all)
 
 private theorem finite_simState : Finite CoinTossSimState :=
-  Finite.of_injective simStateToRep fun s₁ s₂ h => by
-    rcases s₁ with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _, _, _, _⟩ <;>
-      rcases s₂ with ⟨_ | ⟨_, ⟨_, _, _⟩⟩, _, _, _, _⟩ <;>
-      simp_all [simStateToRep, comStateToRep]
+  Finite.of_injective simStateToRep simStateToRep_injective
 
 private theorem lower_pure {α : Type} {out : α ↪ List Bool} (a : α) :
     IsOraclePPTOn (Operation := Unit) encUnary out
@@ -450,24 +455,27 @@ pull-based word model, not ITM UC [Canetti2020]). -/
   adversary _ := True
   tester _ _ _ := True
 
-/-- Exact sampled indistinguishability (`Computational.Close`, advantage `0`) between
-`coinTossProtocol` with any adversary `A` and `fcoin.toProtocol` with `compSim coinTossSim A`, for
-every static corruption set `C ⊆ Fin 2` and environment `Z` (#8377, #5293; pull-based word model,
-not ITM UC [Canetti2020]). Derived directly from `eval_exec_coinToss_eq` with no repeated
-probability proof. -/
-theorem coinToss_close {Q R : Type}
+/-- Exact pointwise output-law equality between `coinTossProtocol` with any adversary `A` and
+`fcoin.toProtocol` with `compSim coinTossSim A`, for every static corruption set `C ⊆ Fin 2`,
+environment `Z`, security parameter `κ`, and auxiliary input word `z` (#8377, #5293; pull-based
+word model, not ITM UC [Canetti2020]). Strictly stronger than `Computational.Close`, which follows
+via `Computational.Close.of_eval_eq`; proved directly from `eval_exec_coinToss_eq`,
+`exec_eq_exec_dummy`, and `exec_compSim` with no repeated probability proof. -/
+theorem eval_exec_coinToss_compSim_eq {Q R : Type}
     (A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R)
-    (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R) :
-    Computational.Close (exec coinTossProtocol A C Z)
-      (exec fcoin.toProtocol (compSim coinTossSim A) C Z) :=
-  Computational.Close.of_eval_eq fun κ z => by
-    rw [exec_eq_exec_dummy coinTossProtocol A, exec_compSim]
-    exact eval_exec_coinToss_eq C (absorbAdversary C A Z) κ z
+    (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
+    (κ : ℕ) (z : List Bool) :
+    (exec coinTossProtocol A C Z κ z).eval =
+      (exec fcoin.toProtocol (compSim coinTossSim A) C Z κ z).eval := by
+  rw [exec_eq_exec_dummy coinTossProtocol A, exec_compSim]
+  exact eval_exec_coinToss_eq C (absorbAdversary C A Z) κ z
 
 /-- Explicit uniform strict-PPT `Computational.Witness` certifying `compSim coinTossSim A` for any
 eligible adversary `A` over arbitrary control port `ctl : WordPort Q R`, with zero hardness
 assumption and unrestricted admission profiles (#8377, #5293; static-corruption, two-party,
-pull-based word model, not ITM UC [Canetti2020]). -/
+pull-based word model, not ITM UC [Canetti2020]). Its `Computational.Close` field is discharged via
+`Computational.Close.of_eval_eq` from the stronger pointwise equality
+`eval_exec_coinToss_compSim_eq`. -/
 theorem coinToss_witness {Q R : Type} (ctl : WordPort Q R)
     {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
     (hA : (coinTossSource Q R).Eligible ctl A) :
@@ -475,14 +483,16 @@ theorem coinToss_witness {Q R : Type} (ctl : WordPort Q R)
       coinTossProtocol fcoin.toProtocol A (compSim coinTossSim A) :=
   ⟨⟨isPPT_compSim_coinTossSim ctl hA.1, trivial⟩,
     fun _ _ hZ => ⟨hZ.1, trivial⟩,
-    fun C Z _ => coinToss_close A C Z⟩
+    fun C Z _ => Computational.Close.of_eval_eq (eval_exec_coinToss_compSim_eq A C Z)⟩
 
-/-- Exact uniform strict-PPT computational UC emulation of `fcoin.toProtocol` by the
-commitment-hybrid Blum coin-tossing protocol `coinTossProtocol` over an arbitrary control port
-`ctl : WordPort Q R` (including `coinTossRealNetPort`), with zero hardness assumption and
-completely unrestricted profiles `coinTossSource` / `coinTossTarget` (#8377, #5293). Holds in this
-library's static-corruption, two-party, single-session, pull-based word model; no equivalence with
-polynomial-time ITM UC ([Canetti2020]) is claimed. -/
+/-- Uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`, proved via exact
+pointwise equality `eval_exec_coinToss_compSim_eq`) of `fcoin.toProtocol` by the commitment-hybrid
+Blum coin-tossing protocol `coinTossProtocol` over an arbitrary control port `ctl : WordPort Q R`
+(including `coinTossRealNetPort`), with zero computational hardness assumption and unrestricted
+profiles `coinTossSource` / `coinTossTarget` (#8377, #5293). Holds in this library's
+static-corruption, two-party, single-session, pull-based word model (certifying the simulator,
+composed adversary, and testers; ideal `fcom` and selective delivery/abort are model assumptions);
+no equivalence with polynomial-time ITM UC ([Canetti2020]) is claimed. -/
 theorem coinToss_emulatesOn {Q R : Type} (ctl : WordPort Q R) :
     Computational.EmulatesOn coinTossPartyPort ctl (coinTossSource Q R) (coinTossTarget Q R)
       coinTossProtocol fcoin.toProtocol :=
