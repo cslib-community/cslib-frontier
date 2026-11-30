@@ -21,11 +21,11 @@ the plain encoding `encBits`, the list itself, which is the concatenation of the
 ## Main definitions
 
 * `Cslib.Encoding.encList`: the concatenation of the framed elements.
-* `Cslib.Encoding.encBits`: lists of Booleans encoded as themselves.
+* `Turing.MultiTapeTM.encBits`: lists of Booleans encoded as themselves.
 -/
 
 attribute [simp low] Cslib.Encoding.encList_nil Cslib.Encoding.encList_cons
-  Cslib.Encoding.length_encList Cslib.Encoding.encBits_apply
+  Cslib.Encoding.length_encList
 
 namespace Turing.MultiTapeTM
 
@@ -33,7 +33,7 @@ universe u
 
 variable {α : Type u}
 
-export Cslib.Encoding (encList encList_append length_le_length_encList encBits)
+export Cslib.Encoding (encList encList_append length_le_length_encList)
 
 variable {enc : α ↪ List Bool}
 
@@ -50,11 +50,12 @@ public instance : ListEncoding enc (encList enc) where
   tail := .of_dropFrame fun l => by cases l <;> simp
   isEmpty := .of_isEmpty fun l => by cases l <;> simp
 
-/-- Lists of Booleans are encoded as themselves. -/
-@[simp, nolint simpNF]
-public lemma encBits_apply (l : List Bool) : encBits l = l := rfl
+/-- Lists of Booleans encoded as themselves. This is `Cslib.Encoding.encBits`, kept as a definition
+until #7738 renames its clients, some of which unfold it. -/
+@[expose] public def encBits : List Bool ↪ List Bool := Function.Embedding.refl _
 
-public lemma coe_encBits : ⇑encBits = id := rfl
+@[simp]
+public lemma encBits_apply (l : List Bool) : encBits l = l := rfl
 
 public instance : ListEncoding encBool encBits where
   headD d := .of_isEmpty_ite d (fun l hl => by simp_all)
