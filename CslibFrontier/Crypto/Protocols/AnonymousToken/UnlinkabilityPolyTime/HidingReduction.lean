@@ -76,14 +76,13 @@ private theorem encWordSimContinuation_pre_polyTime {γ : Type} {eg : γ ↪ Lis
     (hd : ComputableInPolyTime d eg encNat) (hst : ComputableInPolyTime st eg encBits)
     (hnf : ComputableInPolyTime nfPrime eg encBits) (ht : ComputableInPolyTime tPrime eg encNat)
     (hi : ComputableInPolyTime i eg encUnary) :
-    ComputableInPolyTime (fun x => WordSimContinuation.pre (b x) (pk x) (ctx x) (note0 x)
-      (note1 x) (cClient x) (d x) (st x) (nfPrime x) (tPrime x) (i x))
+    ComputableInPolyTime (fun x => WordSimContinuation.pre ⟨b x, pk x, ctx x, note0 x,
+      note1 x, cClient x, d x, st x, nfPrime x, tPrime x, i x⟩)
       eg encWordSimContinuation := by
   let ES2 := encSum encWordContChal encBool
   let ES1 := encSum encWordContPre ES2
   let ES0 := encSum encWordContIssue1 ES1
-  have h1 := hb.prod (hpk.prod (hctx.prod (hn0.prod (hn1.prod
-    (hc.prod (hd.prod (hst.prod (hnf.prod (ht.prod hi)))))))))
+  have h1 := encWordContPre_mk_polyTime hb hpk hctx hn0 hn1 hc hd hst hnf ht hi
   have h2 := (ComputableInPolyTime.sumInr encWordContIssue1 ES1).comp
     ((ComputableInPolyTime.sumInl encWordContPre ES2).comp h1)
   exact ((ComputableInPolyTime.sumInr encWordContIssue0 ES0).comp h2).of_enc_eq fun _ => rfl
@@ -98,14 +97,13 @@ private theorem encWordSimContinuation_chal_polyTime {γ : Type} {eg : γ ↪ Li
     (hst : ComputableInPolyTime st eg encBits) (hd : ComputableInPolyTime d eg encNat)
     (hnf : ComputableInPolyTime nfPrime eg encBits) (ht : ComputableInPolyTime tPrime eg encNat)
     (hj : ComputableInPolyTime j eg encUnary) :
-    ComputableInPolyTime (fun x => WordSimContinuation.chal (pk x) (ctx x) (noteAct x)
-      (balOther x) (refOther x) (st x) (d x) (nfPrime x) (tPrime x) (j x))
+    ComputableInPolyTime (fun x => WordSimContinuation.chal ⟨pk x, ctx x, noteAct x,
+      balOther x, refOther x, st x, d x, nfPrime x, tPrime x, j x⟩)
       eg encWordSimContinuation := by
   let ES2 := encSum encWordContChal encBool
   let ES1 := encSum encWordContPre ES2
   let ES0 := encSum encWordContIssue1 ES1
-  have h1 := hpk.prod (hctx.prod (hnAct.prod (hbO.prod (hrO.prod
-    (hst.prod (hd.prod (hnf.prod (ht.prod hj))))))))
+  have h1 := encWordContChal_mk_polyTime hpk hctx hnAct hbO hrO hst hd hnf ht hj
   have h2 := (ComputableInPolyTime.sumInr encWordContPre ES2).comp
     ((ComputableInPolyTime.sumInl encWordContChal encBool).comp h1)
   have h3 := (ComputableInPolyTime.sumInr encWordContIssue0 ES0).comp
@@ -142,26 +140,26 @@ private theorem length_encWordSimContinuation_chal_le
     (pk ctx : List Bool) (noteAct : SimNote (List Bool)) (balOther refOther : ℕ)
     (st : List Bool) (d : ℕ) (nfPrime : List Bool) (tPrime j : ℕ) :
     (encWordSimContinuation
-        (.chal pk ctx noteAct balOther refOther st d nfPrime tPrime j)).length ≤
+        (.chal ⟨pk, ctx, noteAct, balOther, refOther, st, d, nfPrime, tPrime, j⟩)).length ≤
       2 * pk.length + 2 * ctx.length + 2 * (encSimNote noteAct).length +
         2 * (encNat balOther).length + 2 * (encNat refOther).length + 2 * st.length +
         2 * (encNat d).length + 2 * nfPrime.length + 2 * (encNat tPrime).length + j + 15 := by
   simp only [encWordSimContinuation, encOfEquiv_apply, wordSimContEquiv, Equiv.coe_fn_mk,
-    length_encSum, Sum.elim_inr, Sum.elim_inl, encWordContChal, length_encPair, encBits_apply,
-    encUnary_apply, List.length_replicate]
+    length_encSum, Sum.elim_inr, Sum.elim_inl, encWordContChal_apply, length_encPair,
+    encBits_apply, encUnary_apply, List.length_replicate]
   omega
 
 private theorem length_encWordSimContinuation_pre_le
     (b : Bool) (pk ctx : List Bool) (note0 note1 : SimNote (List Bool))
     (cClient : Bool) (d : ℕ) (st nfPrime : List Bool) (tPrime i : ℕ) :
     (encWordSimContinuation
-        (.pre b pk ctx note0 note1 cClient d st nfPrime tPrime i)).length ≤
+        (.pre ⟨b, pk, ctx, note0, note1, cClient, d, st, nfPrime, tPrime, i⟩)).length ≤
       2 * pk.length + 2 * ctx.length + 2 * (encSimNote note0).length +
         2 * (encSimNote note1).length + 2 * (encNat d).length + 2 * st.length +
         2 * nfPrime.length + 2 * (encNat tPrime).length + i + 20 := by
   simp only [encWordSimContinuation, encOfEquiv_apply, wordSimContEquiv, Equiv.coe_fn_mk,
-    length_encSum, Sum.elim_inr, Sum.elim_inl, encWordContPre, length_encPair, encBool_apply,
-    List.length_singleton, encBits_apply, encUnary_apply, List.length_replicate]
+    length_encSum, Sum.elim_inr, Sum.elim_inl, encWordContPre_apply, length_encPair,
+    encBool_apply, List.length_singleton, encBits_apply, encUnary_apply, List.length_replicate]
   omega
 
 private theorem mem_support_simSpendAfterOpen_some {α : Type}
@@ -300,8 +298,8 @@ noncomputable def chalPauseStepBody (preRounds : ℕ → ℕ)
     let tPrime := cs.noteAct.bal + cs.noteAct.ref - choice.debit
     if idx = a.cutoff then
       return .inr ⟨⟨nfPrime, cs.ctx, tPrime⟩, dummyMsg,
-        .chal cs.pk cs.ctx cs.noteAct cs.balOther cs.refOther choice.st choice.debit
-          nfPrime tPrime cs.j⟩
+        .chal ⟨cs.pk, cs.ctx, cs.noteAct, cs.balOther, cs.refOther, choice.st, choice.debit,
+          nfPrime, tPrime, cs.j⟩⟩
     else
       let rPrime ← Com.openSample a.n
       let next? ← simChalStepAfterOpen preRounds Com tag S bound sys adv
@@ -407,8 +405,8 @@ private theorem isPPTOn_chalPauseStepBody (preRounds : ℕ → ℕ)
         let choice := challengeChoiceDecoder.decode r.1.2
         let tPrime := cs.noteAct.bal + cs.noteAct.ref - choice.debit
         (Sum.inr ⟨⟨r.2, cs.ctx, tPrime⟩, ⟨r.1.1.1.dummyNf, cs.ctx, 0⟩,
-          .chal cs.pk cs.ctx cs.noteAct cs.balOther cs.refOther choice.st choice.debit
-            r.2 tPrime cs.j⟩ : WordSimChalState ⊕ WordPauseResult))
+          .chal ⟨cs.pk, cs.ctx, cs.noteAct, cs.balOther, cs.refOther, choice.st, choice.debit,
+            r.2, tPrime, cs.j⟩⟩ : WordSimChalState ⊕ WordPauseResult))
       E2 EOut := by
     let E2' := encPair (encPair (encPair encWordSimChalArgs encWordSimChalState) encBits) encBits
     change ComputableInPolyTime _ E2' EOut
@@ -737,8 +735,8 @@ private theorem isPPTOn_runChalPauseWord (preRounds : ℕ → ℕ)
           have htot := length_encWordPauseResult_le
             ⟨nfPrime, cs.ctx, cs.noteAct.bal + cs.noteAct.ref - choice.debit⟩
             ⟨a.dummyNf, cs.ctx, 0⟩
-            (.chal cs.pk cs.ctx cs.noteAct cs.balOther cs.refOther choice.st choice.debit
-              nfPrime (cs.noteAct.bal + cs.noteAct.ref - choice.debit) cs.j)
+            (.chal ⟨cs.pk, cs.ctx, cs.noteAct, cs.balOther, cs.refOther, choice.st, choice.debit,
+              nfPrime, (cs.noteAct.bal + cs.noteAct.ref - choice.debit), cs.j⟩)
           dsimp only [inv, pauseResSize, simPauseResMax]
           omega
         · simp only [hcut, ↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnext
@@ -996,8 +994,8 @@ noncomputable def prePauseStepBody
     let tPrime := noteSel.bal + noteSel.ref - choice.debit
     if idx = a.cutoff then
       return .inr ⟨⟨nfPrime, ps.ctx, tPrime⟩, dummyMsg,
-        .pre a.b ps.pk ps.ctx ps.note0 ps.note1 choice.client choice.debit choice.st
-          nfPrime tPrime ps.i⟩
+        .pre ⟨a.b, ps.pk, ps.ctx, ps.note0, ps.note1, choice.client, choice.debit, choice.st,
+          nfPrime, tPrime, ps.i⟩⟩
     else
       let rPrime ← Com.openSample a.n
       let next? ← simPreStepAfterOpen Com tag S bound sys adv ⟨a, ps, choice, nfPrime, rPrime⟩
@@ -1083,8 +1081,8 @@ private theorem isPPTOn_prePauseStepBody
         let noteSel := if choice.client then ps.note1 else ps.note0
         let tPrime := noteSel.bal + noteSel.ref - choice.debit
         (Sum.inr ⟨⟨r.2, ps.ctx, tPrime⟩, ⟨r.1.1.1.dummyNf, ps.ctx, 0⟩,
-          .pre r.1.1.1.b ps.pk ps.ctx ps.note0 ps.note1 choice.client choice.debit choice.st
-            r.2 tPrime ps.i⟩ : WordSimPreState ⊕ WordPauseResult))
+          .pre ⟨r.1.1.1.b, ps.pk, ps.ctx, ps.note0, ps.note1, choice.client, choice.debit,
+            choice.st, r.2, tPrime, ps.i⟩⟩ : WordSimPreState ⊕ WordPauseResult))
       E2 EOut := by
     let E2' := encPair (encPair (encPair encWordSimPreArgs encWordSimPreState) encBits) encBits
     change ComputableInPolyTime _ E2' EOut
@@ -1359,8 +1357,8 @@ private theorem isPPTOn_runPrePauseWord
           have htot := length_encWordPauseResult_le
             ⟨nfPrime, ps.ctx, noteSel.bal + noteSel.ref - choice.debit⟩
             ⟨a.dummyNf, ps.ctx, 0⟩
-            (.pre a.b ps.pk ps.ctx ps.note0 ps.note1 choice.client choice.debit choice.st
-              nfPrime (noteSel.bal + noteSel.ref - choice.debit) ps.i)
+            (.pre ⟨a.b, ps.pk, ps.ctx, ps.note0, ps.note1, choice.client, choice.debit, choice.st,
+              nfPrime, (noteSel.bal + noteSel.ref - choice.debit), ps.i⟩)
           dsimp only [inv, pauseResSize, simPauseResMax]
           omega
         · simp only [hcut, ↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnext
@@ -1924,7 +1922,7 @@ noncomputable def runPauseWord
     let nf0 ← nfGen u.n
     if 0 = u.pauseSlot then
       return ⟨⟨nf0, initOut.ctx, initOut.t0⟩, dummyMsg,
-        .issue0 u.b initOut.pk initOut.ctx initOut.t0 initOut.t1 initOut.st nf0⟩
+        .issue0 ⟨u.b, initOut.pk, initOut.ctx, initOut.t0, initOut.t1, initOut.st, nf0⟩⟩
     else
       let r0 ← Com.openSample u.n
       let c0 := Com.eval u.n u.ck (encCommitMsg dummyMsg) r0
@@ -1933,7 +1931,8 @@ noncomputable def runPauseWord
       let nf1 ← nfGen u.n
       if 1 = u.pauseSlot then
         return ⟨⟨nf1, initOut.ctx, initOut.t1⟩, dummyMsg,
-          .issue1 u.b initOut.pk initOut.ctx initOut.t0 initOut.t1 initOut.st nf0 c0 pi0 nf1⟩
+          .issue1 ⟨u.b, initOut.pk, initOut.ctx, initOut.t0, initOut.t1, initOut.st, nf0, c0, pi0,
+            nf1⟩⟩
       else
         runPauseAfterNf1Word Com tag S bound sys nfGen preRounds challengeSpends adv
           (⟨u, initOut, nf0, c0, pi0⟩, nf1)
@@ -2013,7 +2012,7 @@ private theorem isPPTOn_runPauseWord
       (fun r : (WordRunPauseArgs × List Bool) × List Bool =>
         let initOut := initOutputDecoder.decode r.1.2
         (⟨⟨r.2, initOut.ctx, initOut.t0⟩, ⟨r.1.1.dummyNf, initOut.ctx, 0⟩,
-          .issue0 r.1.1.b initOut.pk initOut.ctx initOut.t0 initOut.t1 initOut.st r.2⟩ :
+          .issue0 ⟨r.1.1.b, initOut.pk, initOut.ctx, initOut.t0, initOut.t1, initOut.st, r.2⟩⟩ :
           WordPauseResult)) E2 encWordPauseResult := by
     have hctx := encInitOutput_ctx_polyTime hdec2
     have hnf := ComputableInPolyTime.snd E1 encBits
@@ -2028,12 +2027,13 @@ private theorem isPPTOn_runPauseWord
     have hcont : ComputableInPolyTime
         (fun r : (WordRunPauseArgs × List Bool) × List Bool =>
           let initOut := initOutputDecoder.decode r.1.2
-          WordSimContinuation.issue0 r.1.1.b initOut.pk initOut.ctx initOut.t0 initOut.t1
-            initOut.st r.2) E2 encWordSimContinuation := by
+          WordSimContinuation.issue0
+            ⟨r.1.1.b, initOut.pk, initOut.ctx, initOut.t0, initOut.t1, initOut.st, r.2⟩)
+        E2 encWordSimContinuation := by
       let ES1 := encSum encWordContIssue1 (encSum encWordContPre (encSum encWordContChal encBool))
-      have h1 := hb.prod ((encInitOutput_pk_polyTime hdec2).prod (hctx.prod
-        ((encInitOutput_t0_polyTime hdec2).prod ((encInitOutput_t1_polyTime hdec2).prod
-          ((encInitOutput_st_polyTime hdec2).prod hnf)))))
+      have h1 := encWordContIssue0_mk_polyTime hb (encInitOutput_pk_polyTime hdec2) hctx
+        (encInitOutput_t0_polyTime hdec2) (encInitOutput_t1_polyTime hdec2)
+        (encInitOutput_st_polyTime hdec2) hnf
       exact ((ComputableInPolyTime.sumInl encWordContIssue0 ES1).comp h1).of_enc_eq fun _ => rfl
     exact encWordPauseResult_mk_polyTime hmReal hmDummy hcont
   have hr0 : IsPPTOn E2 encBits fun r => Com.openSample r.1.1.n :=
@@ -2101,8 +2101,8 @@ private theorem isPPTOn_runPauseWord
         let c0 := Com.eval u.1.1.1.1.1.n u.1.1.1.1.1.ck
           (encCommitMsg ⟨u.1.1.1.1.1.dummyNf, initOut.ctx, 0⟩) u.1.1.2
         (⟨⟨u.2, initOut.ctx, initOut.t1⟩, ⟨u.1.1.1.1.1.dummyNf, initOut.ctx, 0⟩,
-          .issue1 u.1.1.1.1.1.b initOut.pk initOut.ctx initOut.t0 initOut.t1 initOut.st
-            u.1.1.1.2 c0 u.1.2 u.2⟩ : WordPauseResult)) E5 encWordPauseResult := by
+          .issue1 ⟨u.1.1.1.1.1.b, initOut.pk, initOut.ctx, initOut.t0, initOut.t1, initOut.st,
+            u.1.1.1.2, c0, u.1.2, u.2⟩⟩ : WordPauseResult)) E5 encWordPauseResult := by
     have hctx := encInitOutput_ctx_polyTime hdec5
     have hnf1' : ComputableInPolyTime
         (fun u : ((((WordRunPauseArgs × List Bool) × List Bool) × List Bool) × List Bool) ×
@@ -2131,14 +2131,13 @@ private theorem isPPTOn_runPauseWord
           let initOut := initOutputDecoder.decode u.1.1.1.1.2
           let c0 := Com.eval u.1.1.1.1.1.n u.1.1.1.1.1.ck
             (encCommitMsg ⟨u.1.1.1.1.1.dummyNf, initOut.ctx, 0⟩) u.1.1.2
-          WordSimContinuation.issue1 u.1.1.1.1.1.b initOut.pk initOut.ctx initOut.t0 initOut.t1
-            initOut.st u.1.1.1.2 c0 u.1.2 u.2) E5 encWordSimContinuation := by
+          WordSimContinuation.issue1 ⟨u.1.1.1.1.1.b, initOut.pk, initOut.ctx, initOut.t0,
+            initOut.t1, initOut.st, u.1.1.1.2, c0, u.1.2, u.2⟩) E5 encWordSimContinuation := by
       let ES1 := encSum encWordContPre (encSum encWordContChal encBool)
       let ES0 := encSum encWordContIssue1 ES1
-      have h1 := hb.prod ((encInitOutput_pk_polyTime hdec5).prod (hctx.prod
-        ((encInitOutput_t0_polyTime hdec5).prod ((encInitOutput_t1_polyTime hdec5).prod
-          ((encInitOutput_st_polyTime hdec5).prod
-            (hnf0'.prod (hc0''.prod (hpi0'.prod hnf1'))))))))
+      have h1 := encWordContIssue1_mk_polyTime hb (encInitOutput_pk_polyTime hdec5) hctx
+        (encInitOutput_t0_polyTime hdec5) (encInitOutput_t1_polyTime hdec5)
+        (encInitOutput_st_polyTime hdec5) hnf0' hc0'' hpi0' hnf1'
       have h2 := (ComputableInPolyTime.sumInl encWordContIssue1 ES1).comp h1
       exact ((ComputableInPolyTime.sumInr encWordContIssue0 ES0).comp h2).of_enc_eq fun _ => rfl
     exact encWordPauseResult_mk_polyTime hmReal hmDummy hcont

@@ -368,19 +368,195 @@ def simNoteDecoder : Decoder encSimNote :=
     (fun _ => rfl)
     (fun (nf, bal, ref) => (encSimNote_apply ⟨nf, bal, ref⟩).symm)
 
+/-- Branch continuation state paused immediately before client `0` initial issuance commitment. -/
+structure WordContIssue0 where
+  /-- Challenge bit selecting between the two challenged users. -/
+  b : Bool
+  /-- Malicious issuer verification key. -/
+  pk : List Bool
+  /-- Shared issuance and redemption context. -/
+  ctx : List Bool
+  /-- Initial balance committed for client `0`. -/
+  t0 : ℕ
+  /-- Initial balance committed for client `1`. -/
+  t1 : ℕ
+  /-- Adversary state carried out of `init`. -/
+  st : List Bool
+  /-- Nullifier sampled for client `0` prior to pausing. -/
+  nf0 : List Bool
+
+/-- Word encoding of `WordContIssue0`. -/
+enc_structure encWordContIssue0 : WordContIssue0 where
+  b : encBool, pk : encBits, ctx : encBits, t0 : encNat, t1 : encNat, st : encBits,
+  nf0 : encBits
+
+attribute [fun_prop] encWordContIssue0_b_polyTime encWordContIssue0_pk_polyTime
+  encWordContIssue0_ctx_polyTime encWordContIssue0_t0_polyTime encWordContIssue0_t1_polyTime
+  encWordContIssue0_st_polyTime encWordContIssue0_nf0_polyTime encWordContIssue0_mk_polyTime
+
+/-- Total decoder for `encWordContIssue0`. -/
+def wordContIssue0Decoder : Decoder encWordContIssue0 :=
+  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
+    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
+      Decoder.bits)))))).map
+    (fun (b, pk, ctx, t0, t1, st, nf0) => ⟨b, pk, ctx, t0, t1, st, nf0⟩)
+    (fun v => (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0))
+    (fun _ => rfl)
+    (fun (b, pk, ctx, t0, t1, st, nf0) =>
+      (encWordContIssue0_apply ⟨b, pk, ctx, t0, t1, st, nf0⟩).symm)
+
+/-- Branch continuation state paused immediately before client `1` initial issuance commitment. -/
+structure WordContIssue1 where
+  /-- Challenge bit selecting between the two challenged users. -/
+  b : Bool
+  /-- Malicious issuer verification key. -/
+  pk : List Bool
+  /-- Shared issuance and redemption context. -/
+  ctx : List Bool
+  /-- Initial balance committed for client `0`. -/
+  t0 : ℕ
+  /-- Initial balance committed for client `1`. -/
+  t1 : ℕ
+  /-- Adversary state carried out of `init`. -/
+  st : List Bool
+  /-- Client `0` nullifier. -/
+  nf0 : List Bool
+  /-- Client `0` commitment emitted before pausing at client `1`. -/
+  c0 : List Bool
+  /-- Client `0` issuance proof emitted before pausing at client `1`. -/
+  pi0 : List Bool
+  /-- Nullifier sampled for client `1` prior to pausing. -/
+  nf1 : List Bool
+
+/-- Word encoding of `WordContIssue1`. -/
+enc_structure encWordContIssue1 : WordContIssue1 where
+  b : encBool, pk : encBits, ctx : encBits, t0 : encNat, t1 : encNat, st : encBits,
+  nf0 : encBits, c0 : encBits, pi0 : encBits, nf1 : encBits
+
+attribute [fun_prop] encWordContIssue1_b_polyTime encWordContIssue1_pk_polyTime
+  encWordContIssue1_ctx_polyTime encWordContIssue1_t0_polyTime encWordContIssue1_t1_polyTime
+  encWordContIssue1_st_polyTime encWordContIssue1_nf0_polyTime encWordContIssue1_c0_polyTime
+  encWordContIssue1_pi0_polyTime encWordContIssue1_nf1_polyTime encWordContIssue1_mk_polyTime
+
+/-- Total decoder for `encWordContIssue1`. -/
+def wordContIssue1Decoder : Decoder encWordContIssue1 :=
+  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
+    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
+      (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
+        (Decoder.pair Decoder.bits Decoder.bits))))))))).map
+    (fun (b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1) => ⟨b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1⟩)
+    (fun v => (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0, v.c0, v.pi0, v.nf1))
+    (fun _ => rfl)
+    (fun (b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1) =>
+      (encWordContIssue1_apply ⟨b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1⟩).symm)
+
+/-- Branch continuation state paused immediately before pre-challenge spend `i` commitment. -/
+structure WordContPre where
+  /-- Challenge bit selecting between the two challenged users. -/
+  b : Bool
+  /-- Malicious issuer verification key. -/
+  pk : List Bool
+  /-- Shared issuance and redemption context. -/
+  ctx : List Bool
+  /-- Current note held by client `0` prior to pre-challenge round `i`. -/
+  note0 : SimNote (List Bool)
+  /-- Current note held by client `1` prior to pre-challenge round `i`. -/
+  note1 : SimNote (List Bool)
+  /-- Client index chosen by the adversary for pre-challenge round `i`. -/
+  cClient : Bool
+  /-- Debit value chosen by the adversary for pre-challenge round `i`. -/
+  d : ℕ
+  /-- Adversary state returned from `choosePre` for round `i`. -/
+  st : List Bool
+  /-- Fresh nullifier sampled for the refreshed note in round `i`. -/
+  nfPrime : List Bool
+  /-- Remaining balance of the refreshed note in round `i`. -/
+  tPrime : ℕ
+  /-- Zero-based pre-challenge round index (unary-encoded). -/
+  i : ℕ
+
+/-- Word encoding of `WordContPre`. -/
+enc_structure encWordContPre : WordContPre where
+  b : encBool, pk : encBits, ctx : encBits, note0 : encSimNote, note1 : encSimNote,
+  cClient : encBool, d : encNat, st : encBits, nfPrime : encBits, tPrime : encNat, i : encUnary
+
+attribute [fun_prop] encWordContPre_b_polyTime encWordContPre_pk_polyTime
+  encWordContPre_ctx_polyTime encWordContPre_note0_polyTime encWordContPre_note1_polyTime
+  encWordContPre_cClient_polyTime encWordContPre_d_polyTime encWordContPre_st_polyTime
+  encWordContPre_nfPrime_polyTime encWordContPre_tPrime_polyTime encWordContPre_i_polyTime
+  encWordContPre_mk_polyTime
+
+/-- Total decoder for `encWordContPre`. -/
+def wordContPreDecoder : Decoder encWordContPre :=
+  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
+    (Decoder.pair simNoteDecoder (Decoder.pair simNoteDecoder (Decoder.pair Decoder.bool
+      (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
+        (Decoder.pair Decoder.nat Decoder.unary)))))))))).map
+    (fun (b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i) =>
+      ⟨b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i⟩)
+    (fun v => (v.b, v.pk, v.ctx, v.note0, v.note1, v.cClient, v.d, v.st, v.nfPrime, v.tPrime, v.i))
+    (fun _ => rfl)
+    (fun (b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i) =>
+      (encWordContPre_apply ⟨b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i⟩).symm)
+
+/-- Branch continuation state paused immediately before challenge spend `j` commitment. -/
+structure WordContChal where
+  /-- Malicious issuer verification key. -/
+  pk : List Bool
+  /-- Shared issuance and redemption context. -/
+  ctx : List Bool
+  /-- Current note held by the active challenge client prior to round `j`. -/
+  noteAct : SimNote (List Bool)
+  /-- Balance of the inactive challenge client prior to round `j`. -/
+  balOther : ℕ
+  /-- Previous refund value of the inactive challenge client prior to round `j`. -/
+  refOther : ℕ
+  /-- Adversary state returned from `chooseChallenge` for round `j`. -/
+  st : List Bool
+  /-- Debit value chosen by the adversary for challenge round `j`. -/
+  d : ℕ
+  /-- Fresh nullifier sampled for the refreshed active note in round `j`. -/
+  nfPrime : List Bool
+  /-- Remaining balance of the refreshed active note in round `j`. -/
+  tPrime : ℕ
+  /-- Zero-based challenge spend round index (unary-encoded). -/
+  j : ℕ
+
+/-- Word encoding of `WordContChal`. -/
+enc_structure encWordContChal : WordContChal where
+  pk : encBits, ctx : encBits, noteAct : encSimNote, balOther : encNat, refOther : encNat,
+  st : encBits, d : encNat, nfPrime : encBits, tPrime : encNat, j : encUnary
+
+attribute [fun_prop] encWordContChal_pk_polyTime encWordContChal_ctx_polyTime
+  encWordContChal_noteAct_polyTime encWordContChal_balOther_polyTime
+  encWordContChal_refOther_polyTime encWordContChal_st_polyTime encWordContChal_d_polyTime
+  encWordContChal_nfPrime_polyTime encWordContChal_tPrime_polyTime
+  encWordContChal_j_polyTime encWordContChal_mk_polyTime
+
+/-- Total decoder for `encWordContChal`. -/
+def wordContChalDecoder : Decoder encWordContChal :=
+  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair simNoteDecoder
+    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
+      (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
+        (Decoder.pair Decoder.nat Decoder.unary))))))))).map
+    (fun (pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j) =>
+      ⟨pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j⟩)
+    (fun v => (v.pk, v.ctx, v.noteAct, v.balOther, v.refOther, v.st, v.d, v.nfPrime, v.tPrime, v.j))
+    (fun _ => rfl)
+    (fun (pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j) =>
+      (encWordContChal_apply ⟨pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j⟩).symm)
+
 /-- Fixed-type word representation of `SimContinuation` without parameter-dependent proof
 fields (`hi : i < preRounds`, `hj : j < challengeSpends`). -/
 inductive WordSimContinuation where
   /-- Paused immediately before client `0` initial issuance commitment. -/
-  | issue0 (b : Bool) (pk ctx : List Bool) (t0 t1 : ℕ) (st nf0 : List Bool)
+  | issue0 (state : WordContIssue0)
   /-- Paused immediately before client `1` initial issuance commitment. -/
-  | issue1 (b : Bool) (pk ctx : List Bool) (t0 t1 : ℕ) (st nf0 c0 pi0 nf1 : List Bool)
+  | issue1 (state : WordContIssue1)
   /-- Paused immediately before pre-challenge spend `i` commitment. -/
-  | pre (b : Bool) (pk ctx : List Bool) (note0 note1 : SimNote (List Bool))
-      (cClient : Bool) (d : ℕ) (st nfPrime : List Bool) (tPrime i : ℕ)
+  | pre (state : WordContPre)
   /-- Paused immediately before challenge spend `j` commitment. -/
-  | chal (pk ctx : List Bool) (noteAct : SimNote (List Bool))
-      (balOther refOther : ℕ) (st : List Bool) (d : ℕ) (nfPrime : List Bool) (tPrime j : ℕ)
+  | chal (state : WordContChal)
   /-- Execution already terminated with final output `res`. -/
   | done (res : Bool)
 
@@ -388,12 +564,12 @@ inductive WordSimContinuation where
 def SimContinuation.toWord {preRounds challengeSpends : ℕ} :
     SimContinuation (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
       preRounds challengeSpends → WordSimContinuation
-  | .issue0 b pk ctx t0 t1 st nf0 => .issue0 b pk ctx t0 t1 st nf0
-  | .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1 => .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1
+  | .issue0 b pk ctx t0 t1 st nf0 => .issue0 ⟨b, pk, ctx, t0, t1, st, nf0⟩
+  | .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1 => .issue1 ⟨b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1⟩
   | .pre b pk ctx note0 note1 cClient d st nfPrime tPrime i _ =>
-    .pre b pk ctx note0 note1 cClient d st nfPrime tPrime i
+    .pre ⟨b, pk, ctx, note0, note1, cClient, d, st, nfPrime, tPrime, i⟩
   | .chal pk ctx noteAct balOther refOther st d nfPrime tPrime j _ =>
-    .chal pk ctx noteAct balOther refOther st d nfPrime tPrime j
+    .chal ⟨pk, ctx, noteAct, balOther, refOther, st, d, nfPrime, tPrime, j⟩
   | .done res => .done res
 
 /-- Convert a `WordSimContinuation` back to a typed `SimContinuation` at `(preRounds,
@@ -402,16 +578,16 @@ def WordSimContinuation.toTyped (preRounds challengeSpends : ℕ) :
     WordSimContinuation →
       SimContinuation (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
         preRounds challengeSpends
-  | .issue0 b pk ctx t0 t1 st nf0 => .issue0 b pk ctx t0 t1 st nf0
-  | .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1 => .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1
-  | .pre b pk ctx note0 note1 cClient d st nfPrime tPrime i =>
-    if hi : i < preRounds then
-      .pre b pk ctx note0 note1 cClient d st nfPrime tPrime i hi
+  | .issue0 v => .issue0 v.b v.pk v.ctx v.t0 v.t1 v.st v.nf0
+  | .issue1 v => .issue1 v.b v.pk v.ctx v.t0 v.t1 v.st v.nf0 v.c0 v.pi0 v.nf1
+  | .pre v =>
+    if hi : v.i < preRounds then
+      .pre v.b v.pk v.ctx v.note0 v.note1 v.cClient v.d v.st v.nfPrime v.tPrime v.i hi
     else
       .done false
-  | .chal pk ctx noteAct balOther refOther st d nfPrime tPrime j =>
-    if hj : j < challengeSpends then
-      .chal pk ctx noteAct balOther refOther st d nfPrime tPrime j hj
+  | .chal v =>
+    if hj : v.j < challengeSpends then
+      .chal v.pk v.ctx v.noteAct v.balOther v.refOther v.st v.d v.nfPrime v.tPrime v.j hj
     else
       .done false
   | .done res => .done res
@@ -431,70 +607,6 @@ theorem SimContinuation.toWord_toTyped {preRounds challengeSpends : ℕ}
     simp [SimContinuation.toWord, WordSimContinuation.toTyped, hj]
   | done => rfl
 
-/-- Payload tuple for `.issue0`. -/
-abbrev WordContIssue0 :=
-  Bool × List Bool × List Bool × ℕ × ℕ × List Bool × List Bool
-
-/-- Encoding of `WordContIssue0`. -/
-abbrev encWordContIssue0 : WordContIssue0 ↪ List Bool :=
-  encPair encBool (encPair encBits (encPair encBits
-    (encPair encNat (encPair encNat (encPair encBits encBits)))))
-
-/-- Total decoder for `encWordContIssue0`. -/
-def wordContIssue0Decoder : Decoder encWordContIssue0 :=
-  Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.bits)))))
-
-/-- Payload tuple for `.issue1`. -/
-abbrev WordContIssue1 :=
-  Bool × List Bool × List Bool × ℕ × ℕ × List Bool × List Bool × List Bool × List Bool × List Bool
-
-/-- Encoding of `WordContIssue1`. -/
-abbrev encWordContIssue1 : WordContIssue1 ↪ List Bool :=
-  encPair encBool (encPair encBits (encPair encBits (encPair encNat (encPair encNat
-    (encPair encBits (encPair encBits (encPair encBits (encPair encBits encBits))))))))
-
-/-- Total decoder for `encWordContIssue1`. -/
-def wordContIssue1Decoder : Decoder encWordContIssue1 :=
-  Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
-      (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-        (Decoder.pair Decoder.bits Decoder.bits))))))))
-
-/-- Payload tuple for `.pre`. -/
-abbrev WordContPre :=
-  Bool × List Bool × List Bool × SimNote (List Bool) × SimNote (List Bool) ×
-    Bool × ℕ × List Bool × List Bool × ℕ × ℕ
-
-/-- Encoding of `WordContPre`. -/
-abbrev encWordContPre : WordContPre ↪ List Bool :=
-  encPair encBool (encPair encBits (encPair encBits (encPair encSimNote (encPair encSimNote
-    (encPair encBool (encPair encNat (encPair encBits (encPair encBits
-      (encPair encNat encUnary)))))))))
-
-/-- Total decoder for `encWordContPre`. -/
-def wordContPreDecoder : Decoder encWordContPre :=
-  Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-    (Decoder.pair simNoteDecoder (Decoder.pair simNoteDecoder (Decoder.pair Decoder.bool
-      (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-        (Decoder.pair Decoder.nat Decoder.unary)))))))))
-
-/-- Payload tuple for `.chal`. -/
-abbrev WordContChal :=
-  List Bool × List Bool × SimNote (List Bool) × ℕ × ℕ × List Bool × ℕ × List Bool × ℕ × ℕ
-
-/-- Encoding of `WordContChal`. -/
-abbrev encWordContChal : WordContChal ↪ List Bool :=
-  encPair encBits (encPair encBits (encPair encSimNote (encPair encNat (encPair encNat
-    (encPair encBits (encPair encNat (encPair encBits (encPair encNat encUnary))))))))
-
-/-- Total decoder for `encWordContChal`. -/
-def wordContChalDecoder : Decoder encWordContChal :=
-  Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair simNoteDecoder
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
-      (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
-        (Decoder.pair Decoder.nat Decoder.unary))))))))
-
 /-- Tagged sum representation of `WordSimContinuation`. -/
 abbrev WordSimContSum :=
   WordContIssue0 ⊕ WordContIssue1 ⊕ WordContPre ⊕ WordContChal ⊕ Bool
@@ -502,22 +614,16 @@ abbrev WordSimContSum :=
 /-- Equivalence between `WordSimContinuation` and `WordSimContSum`. -/
 def wordSimContEquiv : WordSimContinuation ≃ WordSimContSum where
   toFun
-    | .issue0 b pk ctx t0 t1 st nf0 => .inl (b, pk, ctx, t0, t1, st, nf0)
-    | .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1 =>
-      .inr (.inl (b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1))
-    | .pre b pk ctx n0 n1 cClient d st nfPrime tPrime i =>
-      .inr (.inr (.inl (b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i)))
-    | .chal pk ctx nAct balO refO st d nfPrime tPrime j =>
-      .inr (.inr (.inr (.inl (pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j))))
+    | .issue0 v => .inl v
+    | .issue1 v => .inr (.inl v)
+    | .pre v => .inr (.inr (.inl v))
+    | .chal v => .inr (.inr (.inr (.inl v)))
     | .done res => .inr (.inr (.inr (.inr res)))
   invFun
-    | .inl (b, pk, ctx, t0, t1, st, nf0) => .issue0 b pk ctx t0 t1 st nf0
-    | .inr (.inl (b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1)) =>
-      .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1
-    | .inr (.inr (.inl (b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i))) =>
-      .pre b pk ctx n0 n1 cClient d st nfPrime tPrime i
-    | .inr (.inr (.inr (.inl (pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j)))) =>
-      .chal pk ctx nAct balO refO st d nfPrime tPrime j
+    | .inl v => .issue0 v
+    | .inr (.inl v) => .issue1 v
+    | .inr (.inr (.inl v)) => .pre v
+    | .inr (.inr (.inr (.inl v))) => .chal v
     | .inr (.inr (.inr (.inr res))) => .done res
   left_inv x := by cases x <;> rfl
   right_inv x := by
@@ -562,14 +668,10 @@ theorem computableInPolyTime_wordSimContElimSnd {γ δ : Type}
     ComputableInPolyTime
       (fun p : γ × WordSimContinuation =>
         match p.2 with
-        | .issue0 b pk ctx t0 t1 st nf0 =>
-          onIssue0 p.1 (b, pk, ctx, t0, t1, st, nf0)
-        | .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1 =>
-          onIssue1 p.1 (b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1)
-        | .pre b pk ctx n0 n1 cClient d st nfPrime tPrime i =>
-          onPre p.1 (b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i)
-        | .chal pk ctx nAct balO refO st d nfPrime tPrime j =>
-          onChal p.1 (pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j)
+        | .issue0 v => onIssue0 p.1 v
+        | .issue1 v => onIssue1 p.1 v
+        | .pre v => onPre p.1 v
+        | .chal v => onChal p.1 v
         | .done res => onDone p.1 res)
       (encPair eg encWordSimContinuation) ed := by
   have h3 := ComputableInPolyTime.sumElimSnd hchal hdone
@@ -1567,15 +1669,15 @@ private theorem isPPTOn_sumPairBranch {Caller α β γ : Type}
   exact hcond.congr fun p => by
     rcases p with ⟨c, (x | y)⟩ <;> simp [hinl, hinr]
 
-private def dfltIssue0 : WordContIssue0 := (false, [], [], 0, 0, [], [])
+private def dfltIssue0 : WordContIssue0 := ⟨false, [], [], 0, 0, [], []⟩
 
-private def dfltIssue1 : WordContIssue1 := (false, [], [], 0, 0, [], [], [], [], [])
+private def dfltIssue1 : WordContIssue1 := ⟨false, [], [], 0, 0, [], [], [], [], []⟩
 
 private def dfltPre : WordContPre :=
-  (false, [], [], ⟨[], 0, 0⟩, ⟨[], 0, 0⟩, false, 0, [], [], 0, 0)
+  ⟨false, [], [], ⟨[], 0, 0⟩, ⟨[], 0, 0⟩, false, 0, [], [], 0, 0⟩
 
 private def dfltChal : WordContChal :=
-  ([], [], ⟨[], 0, 0⟩, 0, 0, [], 0, [], 0, 0)
+  ⟨[], [], ⟨[], 0, 0⟩, 0, 0, [], 0, [], 0, 0⟩
 
 private theorem isPPTOn_wordSimContElimSnd {Caller γ : Type}
     {encC : Caller ↪ List Bool} {encG : γ ↪ List Bool}
@@ -1591,14 +1693,10 @@ private theorem isPPTOn_wordSimContElimSnd {Caller γ : Type}
     (hdone : IsPPTOn (encPair encC encBool) encG onDone) :
     IsPPTOn (encPair encC encWordSimContinuation) encG fun p =>
       match p.2 with
-      | .issue0 b pk ctx t0 t1 st nf0 =>
-        onIssue0 (p.1, (b, pk, ctx, t0, t1, st, nf0))
-      | .issue1 b pk ctx t0 t1 st nf0 c0 pi0 nf1 =>
-        onIssue1 (p.1, (b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1))
-      | .pre b pk ctx n0 n1 cClient d st nfPrime tPrime i =>
-        onPre (p.1, (b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i))
-      | .chal pk ctx nAct balO refO st d nfPrime tPrime j =>
-        onChal (p.1, (pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j))
+      | .issue0 v => onIssue0 (p.1, v)
+      | .issue1 v => onIssue1 (p.1, v)
+      | .pre v => onPre (p.1, v)
+      | .chal v => onChal (p.1, v)
       | .done res => onDone (p.1, res) := by
   let b3 : Caller → WordContChal ⊕ Bool → ProbComp γ :=
     fun c x => Sum.elim (fun v => onChal (c, v)) (fun v => onDone (c, v)) x

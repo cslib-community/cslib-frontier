@@ -49,7 +49,7 @@ private def sampleSimNote : SimNote (List Bool) :=
 
 private def samplePauseResult : WordPauseResult :=
   ⟨sampleCommitMsg, ⟨[false], [false, true], 0⟩,
-    .pre true [true] [false] sampleSimNote ⟨[false], 2, 0⟩ false 1 [true] [false] 3 0⟩
+    .pre ⟨true, [true], [false], sampleSimNote, ⟨[false], 2, 0⟩, false, 1, [true], [false], 3, 0⟩⟩
 
 example : commitMsgDecoder.decode (encCommitMsg sampleCommitMsg) = sampleCommitMsg :=
   commitMsgDecoder.decode_enc sampleCommitMsg
@@ -120,9 +120,70 @@ example :
 example : simNoteDecoder.decode (encSimNote sampleSimNote) = sampleSimNote :=
   simNoteDecoder.decode_enc sampleSimNote
 
+example (v : WordContIssue0) :
+    wordContIssue0Decoder.decode (encWordContIssue0 v) = v :=
+  wordContIssue0Decoder.decode_enc v
+
+example (v : WordContIssue1) :
+    wordContIssue1Decoder.decode (encWordContIssue1 v) = v :=
+  wordContIssue1Decoder.decode_enc v
+
+example (v : WordContPre) :
+    wordContPreDecoder.decode (encWordContPre v) = v :=
+  wordContPreDecoder.decode_enc v
+
+example (v : WordContChal) :
+    wordContChalDecoder.decode (encWordContChal v) = v :=
+  wordContChalDecoder.decode_enc v
+
+-- Encoded continuation branch payloads and branch tags match the prior tuple layout bit-for-bit,
+-- including unary-encoded round counters `v.i` and `v.j`.
+example (v : WordContIssue0) :
+    encWordSimContinuation (.issue0 v) =
+      false :: encPair encBool (encPair encBits (encPair encBits (encPair encNat (encPair encNat
+        (encPair encBits encBits))))) (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0) :=
+  rfl
+
+example (v : WordContIssue1) :
+    encWordSimContinuation (.issue1 v) =
+      true :: false :: encPair encBool (encPair encBits (encPair encBits (encPair encNat
+        (encPair encNat (encPair encBits (encPair encBits (encPair encBits
+          (encPair encBits encBits))))))))
+        (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0, v.c0, v.pi0, v.nf1) :=
+  rfl
+
+example (v : WordContPre) :
+    encWordSimContinuation (.pre v) =
+      true :: true :: false :: encPair encBool (encPair encBits (encPair encBits
+        (encPair encSimNote (encPair encSimNote (encPair encBool (encPair encNat (encPair encBits
+          (encPair encBits (encPair encNat encUnary)))))))))
+        (v.b, v.pk, v.ctx, v.note0, v.note1, v.cClient, v.d, v.st, v.nfPrime, v.tPrime, v.i) :=
+  rfl
+
+example (v : WordContChal) :
+    encWordSimContinuation (.chal v) =
+      true :: true :: true :: false :: encPair encBits (encPair encBits (encPair encSimNote
+        (encPair encNat (encPair encNat (encPair encBits (encPair encNat (encPair encBits
+          (encPair encNat encUnary))))))))
+        (v.pk, v.ctx, v.noteAct, v.balOther, v.refOther, v.st, v.d, v.nfPrime, v.tPrime, v.j) :=
+  rfl
+
+example (r : Bool) :
+    encWordSimContinuation (.done r) = true :: true :: true :: true :: encBool r :=
+  rfl
+
 example (c : WordSimContinuation) :
     wordSimContinuationDecoder.decode (encWordSimContinuation c) = c :=
   wordSimContinuationDecoder.decode_enc c
+
+example : ComputableInPolyTime (fun v : WordContIssue1 => v.c0) encWordContIssue1 encBits := by
+  fun_prop
+
+example : ComputableInPolyTime (fun v : WordContPre => v.i) encWordContPre encUnary := by
+  fun_prop
+
+example : ComputableInPolyTime (fun v : WordContChal => v.j) encWordContChal encUnary := by
+  fun_prop
 
 example :
     let st : WordUnlinkHidingState := ⟨[true], [false], true, 2, .done false⟩
