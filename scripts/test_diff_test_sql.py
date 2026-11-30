@@ -59,10 +59,21 @@ class BagAndTranslationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknownColumn"):
             dts.resolve_column_py(cols, "r", "missing")
 
-    def test_int64_bounds_and_nul_rejection(self) -> None:
+    def test_int64_bounds_tagged_ints_and_nul_rejection(self) -> None:
         self.assertIn("9223372036854775807", dts.datum_to_sql(-(1 << 63)))
-        with self.assertRaises(ValueError):
-            dts.datum_to_sql(1 << 63)
+        self.assertEqual(dts.datum_to_sql({"int": "-42"}), "(-42)")
+        for bad in (
+            1 << 63,
+            {"int": True},
+            {"int": 42},
+            {"int": "1_0"},
+            {"int": "1", "extra": 2},
+            {"bool": "no"},
+            {"null": True},
+            {"string": "x"},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                dts.datum_to_sql(bad)
         with self.assertRaises(ValueError):
             dts.quote_sql_string("a\x00b")
 
@@ -139,6 +150,46 @@ class LiveSqlEvalDifferentialTests(unittest.TestCase):
             out = json.loads(file_proc.stdout)
             _, _, err = dts.verify_one_result(sample, 0, out)
             self.assertIsNone(err)
+
+    def test_simplify_changed_flag_and_join_size_gating(self) -> None:
+        by_name = {c.name: c for c in dts.curated_cases()}
+        # Sugared but already-simplified queries (`eq_cols`, implicit cross join, `col_name`, alias)
+        # must report `changed = False`, and `--simplify` alone must omit `equijoinSizes`.
+        for name in (
+            "equijoin_dup_and_null_keys",
+            "cross_join_bag_product",
+            "three_way_join_shadowed_column_names",
+        ):
+            with self.subTest(unchanged=name):
+                code, out, err = dts.invoke_sql_eval(
+                    dts.DEFAULT_SQL_EVAL, by_name[name].spec, simplify=True, join_size=False
+                )
+                self.assertEqual(code, 0, err)
+                self.assertIs(out["simplified"]["changed"], False)
+                self.assertNotIn("equijoinSizes", out)
+        # Genuinely simplified query and expression report `changed = True`.
+        code, out, err = dts.invoke_sql_eval(
+            dts.DEFAULT_SQL_EVAL,
+            by_name["fuse_stacked_projections_and_push_where"].spec,
+            simplify=True,
+            join_size=False,
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIs(out["simplified"]["changed"], True)
+
+        for changed_expected, expr in (
+            (True, dts.e_bin("add", dts.e_col(0), dts.e_lit(0))),
+            (False, dts.e_col(0)),
+        ):
+            code, out, err = dts.invoke_sql_eval(
+                dts.DEFAULT_SQL_EVAL,
+                {"context": ["int"], "row": [7], "expr": expr},
+                simplify=True,
+                join_size=False,
+            )
+            self.assertEqual(code, 0, err)
+            self.assertIs(out["simplified"]["changed"], changed_expected)
+            self.assertEqual(out["value"], 7)
 
     def test_live_differential_suite_against_sqlite(self) -> None:
         report = dts.run_suite(dts.DEFAULT_SQL_EVAL, random_count=50, seed=99)

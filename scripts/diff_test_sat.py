@@ -477,9 +477,13 @@ def verify_sat_model(
 
 
 def negative_lrat_controls(
-    lrat_check_bin: Path, workdir: Path, sample_cnf: CnfInstance, sample_lrat: str, timeout: float
+    lrat_check_bin: Path,
+    workdir: Path,
+    sample_cnf: CnfInstance | None,
+    sample_lrat: str | None,
+    timeout: float,
 ) -> tuple[int, list[str]]:
-    """Verify `lrat_check` rejects corrupted LRAT proofs and accepts valid binary/RAT proofs."""
+    """Verify `lrat_check` rejects corrupted LRAT proofs and passes `scripts/lrat_check_test.sh`."""
     failures: list[str] = []
     checks = 0
 
@@ -504,25 +508,30 @@ def negative_lrat_controls(
                 f"stdout={out!r} (want prefix {want_prefix!r})"
             )
 
-    cnf_bytes = sample_cnf.to_dimacs().encode("utf-8")
-    proof_lines = [ln for ln in sample_lrat.splitlines() if ln.strip()]
+    if sample_cnf is None or sample_lrat is None:
+        failures.append(
+            "lrat_control/php_3_2_prerequisite: missing php_3_2 proof from structured corpus"
+        )
+    else:
+        cnf_bytes = sample_cnf.to_dimacs().encode("utf-8")
+        proof_lines = [ln for ln in sample_lrat.splitlines() if ln.strip()]
+        # 1. Empty proof file on UNSAT formula.
+        run_check("empty_proof", cnf_bytes, b"", 1, "s REJECTED")
+        # 2. Truncated proof (drop final empty-clause derivation).
+        truncated = (
+            ("\n".join(proof_lines[:-1]) + "\n").encode("utf-8") if len(proof_lines) > 1 else b""
+        )
+        run_check("truncated_no_empty_clause", cnf_bytes, truncated, 1, "s REJECTED")
+        # 3. Replay genuine proof on a satisfiable subformula (drop last clause of PHP(3, 2)).
+        sat_sub = CnfInstance(
+            "sat_subformula", "control", sample_cnf.nvars, sample_cnf.clauses[:-1]
+        ).to_dimacs().encode("utf-8")
+        run_check(
+            "proof_on_satisfiable_subformula", sat_sub, sample_lrat.encode("utf-8"), 1, "s REJECTED"
+        )
 
-    # 1. Empty proof file on UNSAT formula.
-    run_check("empty_proof", cnf_bytes, b"", 1, "s REJECTED")
-
-    # 2. Truncated proof (drop final empty-clause derivation).
-    truncated = ("\n".join(proof_lines[:-1]) + "\n").encode("utf-8") if len(proof_lines) > 1 else b""
-    run_check("truncated_no_empty_clause", cnf_bytes, truncated, 1, "s REJECTED")
-
-    # 3. Replay genuine proof on a satisfiable subformula (drop last clause of PHP(3, 2)).
-    sat_sub = CnfInstance(
-        "sat_subformula", "control", sample_cnf.nvars, sample_cnf.clauses[:-1]
-    ).to_dimacs().encode("utf-8")
-    run_check("proof_on_satisfiable_subformula", sat_sub, sample_lrat.encode("utf-8"), 1, "s REJECTED")
-
-    # 4-7. Targeted corruptions on a self-contained 4-clause UNSAT formula over 2 variables.
+    # Targeted step-level corruptions on a 4-clause UNSAT formula over 2 variables.
     f4_cnf = b"p cnf 2 4\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n"
-    # Valid RUP refutation: 5: (1) by [1,2]; 6: (2) by [5,3]; 7: () by [5,6,4].
     run_check(
         "dropped_rup_hint",
         f4_cnf,
@@ -559,31 +568,22 @@ def negative_lrat_controls(
         "s REJECTED",
     )
     run_check("syntactic_garbage_lrat", f4_cnf, b"not an lrat proof at all\n", 1, "s REJECTED")
-    run_check(
-        "invalid_utf8_dimacs",
-        b"c \xff\np cnf 2 4\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n",
-        b"5 1 0 1 2 0\n6 2 0 5 3 0\n7 0 5 6 4 0\n",
-        1,
-        "s REJECTED",
-    )
 
-    # Positive controls: valid RAT text proof and valid binary LRAT proof (extending beyond the
-    # pure-RUP proofs that `cdcl` itself emits).
-    run_check(
-        "valid_text_rat",
-        f4_cnf,
-        b"5 3 0 0\n6 -3 1 0 -5 1 2 0\n7 1 0 6 5 0\n8 0 7 3 4 0\n",
-        0,
-        "s VERIFIED UNSAT",
+    # Standalone text/binary RAT, CaDiCaL binary, invalid-UTF-8 and CLI exit-code checks live in
+    # `scripts/lrat_check_test.sh`; delegate to it rather than duplicating its fixtures.
+    checks += 1
+    standalone = subprocess.run(
+        ["bash", str(ROOT / "scripts/lrat_check_test.sh"), str(lrat_check_bin.resolve())],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
     )
-    run_check(
-        "valid_binary_rat",
-        f4_cnf,
-        b"a\x0a\x06\x00\x00a\x0c\x07\x02\x00\x0b\x02\x04\x00"
-        b"a\x0e\x02\x00\x0c\x0a\x00a\x10\x00\x0e\x06\x08\x00",
-        0,
-        "s VERIFIED UNSAT",
-    )
+    if standalone.returncode != 0:
+        failures.append(
+            f"lrat_control/lrat_check_test_sh: rc={standalone.returncode}: "
+            f"{standalone.stdout.strip()} {standalone.stderr.strip()}"
+        )
 
     return checks, failures
 
@@ -715,14 +715,6 @@ def run_suite(
                 if p.exists():
                     p.unlink()
 
-        # Negative and RAT/binary LRAT certificate controls.
-        if php32_instance is None or php32_proof is None:
-            php32_instance = pigeonhole(3, 2)
-            c = workdir / "php32.cnf"
-            p = workdir / "php32.lrat"
-            c.write_text(php32_instance.to_dimacs(), encoding="utf-8")
-            subprocess.run([str(cdcl_bin), str(c), str(p)], capture_output=True, timeout=timeout, check=True)
-            php32_proof = p.read_text(encoding="utf-8")
         ctrl_count, ctrl_failures = negative_lrat_controls(
             lrat_check_bin, workdir, php32_instance, php32_proof, timeout
         )
@@ -808,7 +800,7 @@ def main(argv: list[str] | None = None) -> int:
             f"({report.structured_instances} structured + {report.random_instances} random 3-SAT, "
             f"seed={args.seed}): {report.sat_verified} SAT models independently verified, "
             f"{report.unsat_lrat_verified} UNSAT LRAT certificates accepted by lrat_check, "
-            f"{report.lrat_controls} negative/RAT/binary LRAT controls passed "
+            f"{report.lrat_controls} LRAT soundness controls (incl. lrat_check_test.sh) passed "
             f"in {report.elapsed_s:.2f}s"
         )
         for failure in report.failures:

@@ -19,10 +19,10 @@ it directly through the formalized `Cslib.SQL` definitions (`Query.typeOf`, `Que
 
 With `--simplify`, it also runs the proof-producing simplifier (`Cslib.SQL.Query.simplify` or
 `Cslib.SQL.Expr.simplify`, certified by `Query.equiv_simplify` and `Expr.equiv_simplify`) and
-includes the simplified AST, node count, evaluation result, bag multiplicities and whether the raw
-and simplified evaluations agree identically. With `--join-size` (or automatically on equijoin nodes
-when `--simplify` is set), it computes `Cslib.Streaming.joinSize` on the non-null key streams of
-every equijoin `q₁ JOIN q₂ ON q₁.i = q₂.j` (`Query.eval_join_eqCols_length_eq_joinSize_filterMap`).
+includes the simplified AST, node count, whether simplification changed the term, its evaluation
+result and whether the raw and simplified evaluations agree identically. With `--join-size`, it
+computes `Cslib.Streaming.joinSize` on the non-null key streams of every equijoin
+`q₁ JOIN q₂ ON q₁.i = q₂.j` (`Query.eval_join_eqCols_length_eq_joinSize_filterMap`).
 
 Options:
 * `--simplify`: evaluate both the input and its `Cslib.SQL` simplification.
@@ -30,14 +30,12 @@ Options:
 * `--allow-ill-typed`: evaluate queries or expressions even when `typeOf` returns `none`.
 * `--batch`: evaluate newline-delimited JSON specifications, printing one JSON line per input.
 * `--pretty`: pretty-print JSON output instead of single-line compact JSON.
-* `--self-test`: run the built-in regression checks covering every `Expr` and `Query` constructor.
 * `--help`: print usage and schema summary.
 
-Exit codes: `0` on successful evaluation (or passing `--self-test`), `1` on a reported SQL typing
-or evaluation error (or failed `--self-test`), and `2` on bad command-line arguments, I/O errors or
-malformed JSON specifications. The JSON parser, serializer, I/O and exit-code wrapper are not
-verified; evaluation, typing, simplification and join-size computation are those of `Cslib.SQL` and
-`Cslib.Streaming`.
+Exit codes: `0` on successful evaluation, `1` on a reported SQL schema, typing or evaluation error,
+and `2` on bad command-line arguments, I/O errors or malformed JSON specifications. The JSON parser,
+serializer, I/O and exit-code wrapper are not verified; evaluation, typing, simplification and
+join-size computation are those of `Cslib.SQL` and `Cslib.Streaming`.
 -/
 
 open Cslib.SQL Cslib.Streaming Lean
@@ -53,14 +51,13 @@ structure Flags where
   allowIllTyped : Bool := false
   batch : Bool := false
   pretty : Bool := false
-  selfTest : Bool := false
   help : Bool := false
   input : Option String := none
 
 def usageText : String :=
   "usage: sql_eval [--simplify] [--join-size] [--allow-ill-typed] [--batch] [--pretty]\n" ++
   "                [INPUT.json | -]\n" ++
-  "       sql_eval --self-test | --help\n\n" ++
+  "       sql_eval --help\n\n" ++
   "Evaluate a JSON-encoded Cslib.SQL query or expression against typed bag tables.\n\n" ++
   "Query JSON:\n" ++
   "  {\"tables\": [{\"name\": \"t\", \"columns\": [{\"name\": \"c\"," ++
@@ -69,12 +66,14 @@ def usageText : String :=
   "   \"query\": <query>}\n\n" ++
   "Query nodes (`op`):\n" ++
   "  table (name) | select (from, where) | project (from, exprs) |\n" ++
-  "  join (left, right, on? | eq_cols?: [i, j]) | union_all (left, right) | distinct (from)\n\n" ++
-  "Expr nodes (`op`):\n" ++
+  "  join (left, right, on? | eq_cols?: [i, j]) | union_all (left, right) | distinct (from)\n" ++
+  "  Project items are <expr> or {\"expr\": <expr>, \"alias\": \"c\", \"qualifier\"?: \"q\"}.\n" ++
+  "\nExpr nodes (`op`):\n" ++
   "  lit (value) | null (type) | col (index) | col_name (name, qualifier?) |\n" ++
-  "  unary (unop: not|neg|is_null|is_not_null, arg) | not/neg/is_null/is_not_null (arg) |\n" ++
+  "  unary (unop: not|neg|is_null|is_not_null, arg) |\n" ++
   "  binary (binop: add|sub|mul|div|mod|eq|ne|lt|le|gt|ge|and|or|concat, left, right) |\n" ++
-  "  in (arg, list) | case (when, then, else)\n\n" ++
+  "  in (arg, list) | case (when, then, else)\n" ++
+  "  Large integers may also be written {\"int\": \"<decimal>\"}.\n\n" ++
   "Standalone expression JSON:\n" ++
   "  {\"context\": [\"int\", \"bool\"], \"row\": [7, null], \"expr\": <expr>}"
 
@@ -87,7 +86,6 @@ def parseArgs : List String → Flags → Except String Flags
     | "--allow-ill-typed" => parseArgs rest { fl with allowIllTyped := true }
     | "--batch" => parseArgs rest { fl with batch := true }
     | "--pretty" => parseArgs rest { fl with pretty := true }
-    | "--self-test" => parseArgs rest { fl with selfTest := true }
     | "--help" | "-h" => parseArgs rest { fl with help := true }
     | "-" =>
       if fl.input.isSome then .error "at most one input file may be specified"
@@ -98,10 +96,6 @@ def parseArgs : List String → Flags → Except String Flags
       else parseArgs rest { fl with input := some s }
 
 /-! ### Deterministic JSON encoding -/
-
-/-- Build a JSON object from `(key, value)` pairs; `Json.render` prints keys in sorted order. -/
-def mkObj (fields : List (String × Json)) : Json :=
-  Json.mkObj fields
 
 def encodeSqlType : SqlType → String
   | .int => "int"
@@ -155,11 +149,11 @@ def rowLe {n : ℕ} (r s : Row n) : Bool :=
 def encodeBag {n : ℕ} (rows : List (Row n)) : Json :=
   let distinctSorted := rows.dedup.mergeSort rowLe
   .arr <| distinctSorted.toArray.map fun r =>
-    mkObj [("count", .num ⟨rows.count r, 0⟩), ("row", encodeRow r)]
+    Json.mkObj [("count", .num ⟨rows.count r, 0⟩), ("row", encodeRow r)]
 
 def encodeColumn (c : Column) : Json :=
   let base := [("name", Json.str c.name), ("type", Json.str (encodeSqlType c.type))]
-  mkObj <| match c.qualifier with
+  Json.mkObj <| match c.qualifier with
     | some q => ("qualifier", .str q) :: base
     | none => base
 
@@ -205,18 +199,19 @@ def exprNodeCount {n : ℕ} : Expr n → ℕ
   | .caseWhen c a b => 1 + exprNodeCount c + exprNodeCount a + exprNodeCount b
 
 def encodeExpr {n : ℕ} : Expr n → Json
-  | .lit v => mkObj [("op", .str "lit"), ("value", encodeValue v)]
-  | .null τ => mkObj [("op", .str "null"), ("type", .str (encodeSqlType τ))]
-  | .col i => mkObj [("index", .num ⟨i.val, 0⟩), ("op", .str "col")]
+  | .lit v => Json.mkObj [("op", .str "lit"), ("value", encodeValue v)]
+  | .null τ => Json.mkObj [("op", .str "null"), ("type", .str (encodeSqlType τ))]
+  | .col i => Json.mkObj [("index", .num ⟨i.val, 0⟩), ("op", .str "col")]
   | .unary op e =>
-    mkObj [("arg", encodeExpr e), ("op", .str "unary"), ("unop", .str (encodeUnOp op))]
+    Json.mkObj [("arg", encodeExpr e), ("op", .str "unary"), ("unop", .str (encodeUnOp op))]
   | .binary op e₁ e₂ =>
-    mkObj [("binop", .str (encodeBinOp op)), ("left", encodeExpr e₁), ("op", .str "binary"),
+    Json.mkObj [("binop", .str (encodeBinOp op)), ("left", encodeExpr e₁), ("op", .str "binary"),
       ("right", encodeExpr e₂)]
   | .inList e vs =>
-    mkObj [("arg", encodeExpr e), ("list", .arr (vs.toArray.map encodeDatum)), ("op", .str "in")]
+    Json.mkObj [("arg", encodeExpr e), ("list", .arr (vs.toArray.map encodeDatum)),
+      ("op", .str "in")]
   | .caseWhen c a b =>
-    mkObj [("else", encodeExpr b), ("op", .str "case"), ("then", encodeExpr a),
+    Json.mkObj [("else", encodeExpr b), ("op", .str "case"), ("then", encodeExpr a),
       ("when", encodeExpr c)]
 
 def queryNodeCount {S : DbSchema} : {n : ℕ} → Query S n → ℕ
@@ -229,20 +224,20 @@ def queryNodeCount {S : DbSchema} : {n : ℕ} → Query S n → ℕ
   | _, .distinct q => 1 + queryNodeCount q
 
 def encodeQuery {S : DbSchema} (tableName : S.Table → String) : {n : ℕ} → Query S n → Json
-  | _, .table t => mkObj [("name", .str (tableName t)), ("op", .str "table")]
+  | _, .table t => Json.mkObj [("name", .str (tableName t)), ("op", .str "table")]
   | _, .select p q =>
-    mkObj [("from", encodeQuery tableName q), ("op", .str "select"), ("where", encodeExpr p)]
+    Json.mkObj [("from", encodeQuery tableName q), ("op", .str "select"), ("where", encodeExpr p)]
   | _, .project es q =>
-    mkObj [("exprs", .arr (Array.ofFn fun i => encodeExpr (es i))),
+    Json.mkObj [("exprs", .arr (Array.ofFn fun i => encodeExpr (es i))),
       ("from", encodeQuery tableName q), ("op", .str "project")]
   | _, .join θ q₁ q₂ =>
-    mkObj [("left", encodeQuery tableName q₁), ("on", encodeExpr θ), ("op", .str "join"),
+    Json.mkObj [("left", encodeQuery tableName q₁), ("on", encodeExpr θ), ("op", .str "join"),
       ("right", encodeQuery tableName q₂)]
   | _, .unionAll q₁ q₂ =>
-    mkObj [("left", encodeQuery tableName q₁), ("op", .str "union_all"),
+    Json.mkObj [("left", encodeQuery tableName q₁), ("op", .str "union_all"),
       ("right", encodeQuery tableName q₂)]
   | _, .distinct q =>
-    mkObj [("from", encodeQuery tableName q), ("op", .str "distinct")]
+    Json.mkObj [("from", encodeQuery tableName q), ("op", .str "distinct")]
 
 /-! ### Equijoin size inspection via `Cslib.Streaming.joinSize` -/
 
@@ -269,7 +264,7 @@ def collectEquijoinSizes {S : DbSchema} (D : Database S) : {n : ℕ} → Query S
     match asEquijoinCols θ, q₁.eval D, q₂.eval D, (Query.join θ q₁ q₂).eval D with
     | some (i, j), .ok rs, .ok ss, .ok ts =>
       let js := joinSize (rs.filterMap (· i)) (ss.filterMap (· j))
-      let entry := mkObj [
+      let entry := Json.mkObj [
         ("joinRows", .num ⟨ts.length, 0⟩),
         ("joinSize", .num ⟨js, 0⟩),
         ("leftCol", .num ⟨i.val, 0⟩),
@@ -283,38 +278,42 @@ def collectEquijoinSizes {S : DbSchema} (D : Database S) : {n : ℕ} → Query S
 
 /-! ### JSON parsing into `Cslib.SQL` types -/
 
-def getField (j : Json) (k : String) : Except String Json :=
-  j.getObjVal? k
-
 def getOptField (j : Json) (k : String) : Option Json :=
   (j.getObjVal? k).toOption
 
-def parseExactInt : Json → Except String ℤ
+def parseExactNat : Json → Except String ℕ
   | .num n =>
-    if n.exponent == 0 then .ok n.mantissa
-    else .error s!"expected integer, got non-integer number {Json.num n}"
-  | .str s =>
-    match s.toInt? with
-    | some z => .ok z
-    | none => .error s!"expected integer string, got '{s}'"
-  | j => .error s!"expected integer, got {j.compress}"
-
-def parseExactNat (j : Json) : Except String ℕ := do
-  let z ← parseExactInt j
-  if z < 0 then .error s!"expected non-negative integer, got {z}"
-  else .ok z.toNat
+    if n.exponent == 0 && n.mantissa ≥ 0 then .ok n.mantissa.toNat
+    else .error s!"expected non-negative integer, got {Json.num n}"
+  | j => .error s!"expected non-negative integer, got {j.compress}"
 
 def parseSqlType : Json → Except String SqlType
-  | .str s =>
-    match s.toLower with
-    | "int" | "integer" => .ok .int
-    | "text" | "string" | "varchar" => .ok .text
-    | "bool" | "boolean" => .ok .bool
-    | _ => .error s!"unknown SQL type '{s}' (expected int, text, or bool)"
+  | .str "int" => .ok .int
+  | .str "text" => .ok .text
+  | .str "bool" => .ok .bool
+  | .str s => .error s!"unknown SQL type '{s}' (expected int, text, or bool)"
   | j => .error s!"expected SQL type string, got {j.compress}"
 
-/-- Parse a non-null `Value` from plain JSON (`42`, `"hi"`, `true`) or a tagged object
-(`{"int": 42}`, `{"text": "hi"}`, `{"string": "hi"}`, `{"bool": true}`). -/
+/-- Parse a decimal integer string (optional leading `-` followed by ASCII digits) for
+`{"int": "<decimal>"}` big-integer values. -/
+def parseDecimalInt (s : String) : Except String ℤ :=
+  match s.toList with
+  | '-' :: d :: ds =>
+    if (d :: ds).all Char.isDigit then
+      match s.toInt? with
+      | some z => .ok z
+      | none => .error s!"invalid integer string '{s}'"
+    else .error s!"expected decimal integer string, got '{s}'"
+  | d :: ds =>
+    if (d :: ds).all Char.isDigit then
+      match s.toInt? with
+      | some z => .ok z
+      | none => .error s!"invalid integer string '{s}'"
+    else .error s!"expected decimal integer string, got '{s}'"
+  | [] => .error "expected non-empty decimal integer string"
+
+/-- Parse a non-null `Value` from canonical JSON (`42`, `"hi"`, `true`, or
+`{"int": "<decimal>"}` for arbitrary-precision integers). -/
 def parseValue : Json → Except String Value
   | .bool b => .ok (.bool b)
   | .num n =>
@@ -322,50 +321,42 @@ def parseValue : Json → Except String Value
     else .error s!"decimal/floating numbers are not in Cslib.SQL: {Json.num n}"
   | .str s => .ok (.text s)
   | .null => .error "expected non-null SQL value, got null (use `null` expr node for NULL literal)"
-  | j@(.obj _) =>
-    if let some v := getOptField j "int" then .int <$> parseExactInt v
-    else if let some v := getOptField j "text" then .text <$> v.getStr?
-    else if let some v := getOptField j "string" then .text <$> v.getStr?
-    else if let some v := getOptField j "bool" then .bool <$> v.getBool?
+  | j@(.obj kvs) =>
+    if kvs.size == 1 then
+      match getOptField j "int" with
+      | some (.str s) => .int <$> parseDecimalInt s
+      | _ => .error s!"expected tagged integer object, got {j.compress}"
     else .error s!"unrecognized value object {j.compress}"
   | j => .error s!"expected SQL scalar value, got {j.compress}"
 
-/-- Parse a `Datum` (`Option Value`): `null` or `{"null": true}` yields `none`. -/
+/-- Parse a `Datum` (`Option Value`): JSON `null` yields `none`. -/
 def parseDatum : Json → Except String Datum
   | .null => .ok none
-  | j@(.obj _) =>
-    if let some b := getOptField j "null" then
-      match b with
-      | .bool true | .null => .ok none
-      | _ => some <$> parseValue j
-    else some <$> parseValue j
   | j => some <$> parseValue j
 
-def parseUnOp (s : String) : Except String UnOp :=
-  match s with
-  | "not" | "NOT" => .ok .not
-  | "neg" | "NEG" => .ok .neg
-  | "is_null" | "isNull" | "IS NULL" => .ok .isNull
-  | "is_not_null" | "isNotNull" | "IS NOT NULL" => .ok .isNotNull
-  | _ => .error s!"unknown unary operator '{s}'"
+def parseUnOp : String → Except String UnOp
+  | "not" => .ok .not
+  | "neg" => .ok .neg
+  | "is_null" => .ok .isNull
+  | "is_not_null" => .ok .isNotNull
+  | s => .error s!"unknown unary operator '{s}'"
 
-def parseBinOp (s : String) : Except String BinOp :=
-  match s with
-  | "add" | "+" => .ok (.arith .add)
-  | "sub" | "-" => .ok (.arith .sub)
-  | "mul" | "*" => .ok (.arith .mul)
-  | "div" | "/" => .ok (.arith .div)
-  | "mod" | "%" => .ok (.arith .mod)
-  | "eq" | "=" => .ok (.cmp .eq)
-  | "ne" | "<>" | "!=" => .ok (.cmp .ne)
-  | "lt" | "<" => .ok (.cmp .lt)
-  | "le" | "<=" => .ok (.cmp .le)
-  | "gt" | ">" => .ok (.cmp .gt)
-  | "ge" | ">=" => .ok (.cmp .ge)
-  | "and" | "AND" => .ok .and
-  | "or" | "OR" => .ok .or
-  | "concat" | "||" => .ok .concat
-  | _ => .error s!"unknown binary operator '{s}'"
+def parseBinOp : String → Except String BinOp
+  | "add" => .ok (.arith .add)
+  | "sub" => .ok (.arith .sub)
+  | "mul" => .ok (.arith .mul)
+  | "div" => .ok (.arith .div)
+  | "mod" => .ok (.arith .mod)
+  | "eq" => .ok (.cmp .eq)
+  | "ne" => .ok (.cmp .ne)
+  | "lt" => .ok (.cmp .lt)
+  | "le" => .ok (.cmp .le)
+  | "gt" => .ok (.cmp .gt)
+  | "ge" => .ok (.cmp .ge)
+  | "and" => .ok .and
+  | "or" => .ok .or
+  | "concat" => .ok .concat
+  | s => .error s!"unknown binary operator '{s}'"
 
 def parseOptQualifier (j : Json) : Except String (Option String) :=
   match getOptField j "qualifier" with
@@ -375,24 +366,16 @@ def parseOptQualifier (j : Json) : Except String (Option String) :=
 /-- Parse an expression over `n` columns, resolving `col_name` references through
 `Cslib.SQL.resolveColumn`. -/
 partial def parseExpr {n : ℕ} (cols : Fin n → Column) (j : Json) : Except String (Expr n) := do
-  -- Shorthand single-key objects: `{"lit": v}`, `{"null": "int"}`, `{"col": i}`.
-  if (getOptField j "op").isNone then
-    if let some v := getOptField j "lit" then return .lit (← parseValue v)
-    if let some τ := getOptField j "null" then return .null (← parseSqlType τ)
-    if let some idxJ := getOptField j "col" then
-      let idx ← parseExactNat idxJ
-      if h : idx < n then return .col ⟨idx, h⟩
-      else throw s!"column index {idx} out of bounds for arity {n}"
-  let op ← (← getField j "op").getStr?
+  let op ← (← j.getObjVal? "op").getStr?
   match op with
-  | "lit" => .lit <$> parseValue (← getField j "value")
-  | "null" => .null <$> parseSqlType (← getField j "type")
+  | "lit" => .lit <$> parseValue (← j.getObjVal? "value")
+  | "null" => .null <$> parseSqlType (← j.getObjVal? "type")
   | "col" =>
-    let idx ← parseExactNat (← getField j "index")
+    let idx ← parseExactNat (← j.getObjVal? "index")
     if h : idx < n then .ok (.col ⟨idx, h⟩)
     else .error s!"column index {idx} out of bounds for arity {n}"
-  | "col_name" | "colName" =>
-    let name ← (← getField j "name").getStr?
+  | "col_name" =>
+    let name ← (← j.getObjVal? "name").getStr?
     let qual ← parseOptQualifier j
     match resolveColumn cols qual name with
     | .ok i => .ok (.col i)
@@ -400,37 +383,29 @@ partial def parseExpr {n : ℕ} (cols : Fin n → Column) (j : Json) : Except St
       let ref := match qual with | some q => s!"{q}.{name}" | none => name
       .error s!"column resolution failed for '{ref}': {encodeResolveError err}"
   | "unary" =>
-    let uop ← parseUnOp (← (← getField j "unop").getStr?)
-    let arg ← parseExpr cols (← getField j "arg")
-    .ok (.unary uop arg)
-  | "not" | "neg" | "is_null" | "isNull" | "is_not_null" | "isNotNull" =>
-    let uop ← parseUnOp op
-    let arg ← parseExpr cols (← getField j "arg")
+    let uop ← parseUnOp (← (← j.getObjVal? "unop").getStr?)
+    let arg ← parseExpr cols (← j.getObjVal? "arg")
     .ok (.unary uop arg)
   | "binary" =>
-    let bop ← parseBinOp (← (← getField j "binop").getStr?)
-    let lhs ← parseExpr cols (← getField j "left")
-    let rhs ← parseExpr cols (← getField j "right")
+    let bop ← parseBinOp (← (← j.getObjVal? "binop").getStr?)
+    let lhs ← parseExpr cols (← j.getObjVal? "left")
+    let rhs ← parseExpr cols (← j.getObjVal? "right")
     .ok (.binary bop lhs rhs)
-  | "in" | "in_list" | "inList" =>
-    let arg ← parseExpr cols (← getField j "arg")
-    let rawList ← (← getField j "list").getArr?
+  | "in" =>
+    let arg ← parseExpr cols (← j.getObjVal? "arg")
+    let rawList ← (← j.getObjVal? "list").getArr?
     let vs ← rawList.toList.mapM parseDatum
     .ok (.inList arg vs)
-  | "case" | "case_when" | "caseWhen" =>
-    let c ← parseExpr cols (← getField j "when")
-    let a ← parseExpr cols (← getField j "then")
-    let b ← parseExpr cols (← getField j "else")
+  | "case" =>
+    let c ← parseExpr cols (← j.getObjVal? "when")
+    let a ← parseExpr cols (← j.getObjVal? "then")
+    let b ← parseExpr cols (← j.getObjVal? "else")
     .ok (.caseWhen c a b)
-  | other =>
-    let bop ← parseBinOp other
-    let lhs ← parseExpr cols (← getField j "left")
-    let rhs ← parseExpr cols (← getField j "right")
-    .ok (.binary bop lhs rhs)
+  | other => .error s!"unknown expression operator '{other}'"
 
 def parseColumn (j : Json) : Except String Column := do
-  let name ← (← getField j "name").getStr?
-  let τ ← parseSqlType (← getField j "type")
+  let name ← (← j.getObjVal? "name").getStr?
+  let τ ← parseSqlType (← j.getObjVal? "type")
   let qual ← parseOptQualifier j
   return { qualifier := qual, name := name, type := τ }
 
@@ -452,8 +427,8 @@ structure ParsedTable where
   rows : List (Row cols.size)
 
 def parseTable (j : Json) : Except String ParsedTable := do
-  let name ← (← getField j "name").getStr?
-  let colArr ← (← getField j "columns").getArr?
+  let name ← (← j.getObjVal? "name").getStr?
+  let colArr ← (← j.getObjVal? "columns").getArr?
   let cols ← colArr.mapM parseColumn
   let rowArr ← match getOptField j "rows" with
     | none => pure #[]
@@ -487,11 +462,9 @@ def parseProjectItem {n : ℕ} (inCols : Fin n → Column) (idx : ℕ) (j : Json
     match getOptField j "expr" with
     | some ej =>
       let e ← parseExpr inCols ej
-      let a ← match getOptField j "alias" with
-        | some aj => some <$> aj.getStr?
-        | none => pure none
+      let a ← (← j.getObjVal? "alias").getStr?
       let q ← parseOptQualifier j
-      pure (e, a, q)
+      pure (e, some a, q)
     | none =>
       let e ← parseExpr inCols j
       pure (e, none, none)
@@ -510,22 +483,19 @@ def parseProjectItem {n : ℕ} (inCols : Fin n → Column) (idx : ℕ) (j : Json
 partial def parseQuery (tables : Array ParsedTable) (j : Json) :
     Except String (SomeQuery (buildSchema tables)) := do
   let S := buildSchema tables
-  let op ← (← getField j "op").getStr?
+  let op ← (← j.getObjVal? "op").getStr?
   match op with
   | "table" =>
-    let name ← (← getField j "name").getStr?
+    let name ← (← j.getObjVal? "name").getStr?
     let t : (buildSchema tables).Table ← findTable tables name
     return ⟨S.arity t, .table t, S.columns t⟩
-  | "select" | "filter" =>
-    let sub ← parseQuery tables (← getField j "from")
-    let predJson ← match getOptField j "where" with
-      | some w => pure w
-      | none => getField j "predicate"
-    let p ← parseExpr sub.cols predJson
+  | "select" =>
+    let sub ← parseQuery tables (← j.getObjVal? "from")
+    let p ← parseExpr sub.cols (← j.getObjVal? "where")
     return ⟨sub.arity, .select p sub.query, sub.cols⟩
   | "project" =>
-    let sub ← parseQuery tables (← getField j "from")
-    let rawExprs ← (← getField j "exprs").getArr?
+    let sub ← parseQuery tables (← j.getObjVal? "from")
+    let rawExprs ← (← j.getObjVal? "exprs").getArr?
     let items ← (List.range rawExprs.size).toArray.mapM fun idx => do
       if h : idx < rawExprs.size then parseProjectItem sub.cols idx rawExprs[idx]
       else throw "internal index error"
@@ -534,12 +504,13 @@ partial def parseQuery (tables : Array ParsedTable) (j : Json) :
     let outCols : Fin k → Column := fun i => (items[i]).2
     return ⟨k, .project es sub.query, outCols⟩
   | "join" =>
-    let lhs ← parseQuery tables (← getField j "left")
-    let rhs ← parseQuery tables (← getField j "right")
+    let lhs ← parseQuery tables (← j.getObjVal? "left")
+    let rhs ← parseQuery tables (← j.getObjVal? "right")
     let joinedCols : Fin (lhs.arity + rhs.arity) → Column := Fin.append lhs.cols rhs.cols
     let θ : Expr (lhs.arity + rhs.arity) ←
-      match getOptField j "eq_cols" with
-      | some eqJ =>
+      match getOptField j "eq_cols", getOptField j "on" with
+      | some _, some _ => throw "join node cannot specify both `eq_cols` and `on`"
+      | some eqJ, none =>
         let pair ← eqJ.getArr?
         if hp : pair.size = 2 then
           let li ← parseExactNat pair[0]
@@ -550,34 +521,34 @@ partial def parseQuery (tables : Array ParsedTable) (j : Json) :
             else throw s!"right equijoin column {rj} out of bounds for arity {rhs.arity}"
           else throw s!"left equijoin column {li} out of bounds for arity {lhs.arity}"
         else throw "`eq_cols` must be a two-element array [leftCol, rightCol]"
-      | none =>
-        match getOptField j "on" with
-        | none => pure (.lit (.bool true))
-        | some onJ => parseExpr joinedCols onJ
+      | none, some onJ => parseExpr joinedCols onJ
+      | none, none => pure (.lit (.bool true))
     return ⟨lhs.arity + rhs.arity, .join θ lhs.query rhs.query, joinedCols⟩
-  | "union_all" | "unionAll" =>
-    let lhs ← parseQuery tables (← getField j "left")
-    let rhs ← parseQuery tables (← getField j "right")
+  | "union_all" =>
+    let lhs ← parseQuery tables (← j.getObjVal? "left")
+    let rhs ← parseQuery tables (← j.getObjVal? "right")
     if h : rhs.arity = lhs.arity then
       return ⟨lhs.arity, .unionAll lhs.query (h ▸ rhs.query), lhs.cols⟩
     else
       throw s!"union_all arity mismatch: left has {lhs.arity} columns, right has {rhs.arity}"
   | "distinct" =>
-    let sub ← parseQuery tables (← getField j "from")
+    let sub ← parseQuery tables (← j.getObjVal? "from")
     return ⟨sub.arity, .distinct sub.query, sub.cols⟩
   | other => .error s!"unknown query operator '{other}'"
 
 /-! ### Evaluation drivers -/
 
-/-- Run a single query `q` on `D` and return `(exitCode, fields)`. -/
+/-- Run a query `q` on `D`, returning `(exitCode, cachedEval?, fields)` so `--simplify` never
+re-evaluates an already-evaluated query. -/
 def evalQuerySummary {S : DbSchema} {n : ℕ} (D : Database S) (cols : Fin n → Column)
-    (q : Query S n) (allowIllTyped : Bool) : UInt32 × List (String × Json) :=
+    (q : Query S n) (allowIllTyped : Bool) :
+    UInt32 × Option (Except EvalError (List (Row n))) × List (String × Json) :=
   let ds := q.divSafe
   let safe := decide q.IsSafe
   match q.typeOf with
   | none =>
     if !allowIllTyped then
-      (1, [
+      (1, none, [
         ("arity", .num ⟨n, 0⟩),
         ("divSafe", .bool ds),
         ("error", .str "illTypedQuery"),
@@ -586,9 +557,10 @@ def evalQuerySummary {S : DbSchema} {n : ℕ} (D : Database S) (cols : Fin n →
         ("wellTyped", .bool false)
       ])
     else
-      match q.eval D with
+      let res := q.eval D
+      match res with
       | .ok rows =>
-        (0, [
+        (0, some res, [
           ("arity", .num ⟨n, 0⟩),
           ("bag", encodeBag rows),
           ("divSafe", .bool ds),
@@ -599,7 +571,7 @@ def evalQuerySummary {S : DbSchema} {n : ℕ} (D : Database S) (cols : Fin n →
           ("wellTyped", .bool false)
         ])
       | .error err =>
-        (1, [
+        (1, some res, [
           ("arity", .num ⟨n, 0⟩),
           ("divSafe", .bool ds),
           ("error", .str (encodeEvalError err)),
@@ -609,9 +581,10 @@ def evalQuerySummary {S : DbSchema} {n : ℕ} (D : Database S) (cols : Fin n →
         ])
   | some Γ =>
     let schemaJson := encodeSchema cols Γ
-    match q.eval D with
+    let res := q.eval D
+    match res with
     | .ok rows =>
-      (0, [
+      (0, some res, [
         ("arity", .num ⟨n, 0⟩),
         ("bag", encodeBag rows),
         ("divSafe", .bool ds),
@@ -623,7 +596,7 @@ def evalQuerySummary {S : DbSchema} {n : ℕ} (D : Database S) (cols : Fin n →
         ("wellTyped", .bool true)
       ])
     | .error err =>
-      (1, [
+      (1, some res, [
         ("arity", .num ⟨n, 0⟩),
         ("divSafe", .bool ds),
         ("error", .str (encodeEvalError err)),
@@ -635,237 +608,121 @@ def evalQuerySummary {S : DbSchema} {n : ℕ} (D : Database S) (cols : Fin n →
 
 /-- Execute a JSON query specification. -/
 def runQuerySpec (fl : Flags) (doc : Json) : Except String (UInt32 × Json) := do
-  let rawTables ← (← getField doc "tables").getArr?
+  let rawTables ← (← doc.getObjVal? "tables").getArr?
   let tables ← rawTables.mapM parseTable
-  -- Reject duplicate table names so lookup is unambiguous.
   let names := tables.toList.map (·.name)
   unless names.Nodup do
     throw "duplicate table name in `tables`"
   let D := buildDatabase tables
-  let allowNonConf := match getOptField doc "allowNonConforming" with
-    | some (.bool b) => b
-    | _ => false
-  let conforms := decide D.Conforms
-  if !conforms && !allowNonConf then
-    return (1, mkObj [
+  if !decide D.Conforms then
+    return (1, Json.mkObj [
       ("conforms", .bool false),
       ("error", .str "databaseDoesNotConform"),
       ("status", .str "schema_error")
     ])
-  let sq ← parseQuery tables (← getField doc "query")
+  let sq ← parseQuery tables (← doc.getObjVal? "query")
   let tableName : Fin tables.size → String := fun t => tables[t].name
-  let (code, baseFields) := evalQuerySummary D sq.cols sq.query fl.allowIllTyped
-  let mut fields := ("conforms", Json.bool conforms) :: baseFields
+  let (code, rawEval?, baseFields) := evalQuerySummary D sq.cols sq.query fl.allowIllTyped
+  let mut fields := ("conforms", Json.bool true) :: baseFields
   if fl.simplify then
     let qSimp := sq.query.simplify
-    let rawEval := sq.query.eval D
-    let simpEval := qSimp.eval D
+    let rawAst := encodeQuery tableName sq.query
+    let simpAst := encodeQuery tableName qSimp
     let allowSimp := fl.allowIllTyped || sq.query.typeOf.isNone
-    let (_, simpBase) := evalQuerySummary D sq.cols qSimp allowSimp
-    let simpObj := mkObj <| [
-      ("ast", encodeQuery tableName qSimp),
+    let (_, simpEval?, simpBase) := evalQuerySummary D sq.cols qSimp allowSimp
+    let rawEval := rawEval?.getD (sq.query.eval D)
+    let simpEval := simpEval?.getD (qSimp.eval D)
+    let simpObj := Json.mkObj <| [
+      ("ast", simpAst),
       ("astNodes", .num ⟨queryNodeCount qSimp, 0⟩),
+      ("changed", .bool (simpAst != rawAst)),
       ("matchesRaw", .bool (decide (rawEval = simpEval))),
       ("rawAstNodes", .num ⟨queryNodeCount sq.query, 0⟩)
     ] ++ simpBase
     fields := ("simplified", simpObj) :: fields
-  if fl.joinSize || fl.simplify then
-    let joins := collectEquijoinSizes D sq.query
-    if fl.joinSize || !joins.isEmpty then
-      fields := ("equijoinSizes", .arr joins.toArray) :: fields
-  return (code, mkObj fields)
+  if fl.joinSize then
+    fields := ("equijoinSizes", .arr (collectEquijoinSizes D sq.query).toArray) :: fields
+  return (code, Json.mkObj fields)
+
+/-- Run an expression `x` on `r`, returning `(exitCode, cachedEval?, fields)`. -/
+def evalExprSummary {n : ℕ} (Γ : Fin n → SqlType) (r : Row n) (x : Expr n)
+    (allowIllTyped : Bool) : UInt32 × Option (Except EvalError Datum) × List (String × Json) :=
+  let ds := x.divSafe
+  let safe := decide (x.IsSafe Γ)
+  match x.typeOf Γ with
+  | none =>
+    if !allowIllTyped then
+      (1, none, [
+        ("divSafe", .bool ds),
+        ("error", .str "illTypedExpr"),
+        ("safe", .bool false),
+        ("status", .str "type_error"),
+        ("wellTyped", .bool false)
+      ])
+    else
+      let res := x.eval r
+      match res with
+      | .ok d =>
+        (0, some res, [("divSafe", .bool ds), ("safe", .bool false), ("status", .str "ok"),
+          ("value", encodeDatum d), ("wellTyped", .bool false)])
+      | .error err =>
+        (1, some res, [("divSafe", .bool ds), ("error", .str (encodeEvalError err)),
+          ("safe", .bool false), ("status", .str "eval_error"), ("wellTyped", .bool false)])
+  | some τ =>
+    let res := x.eval r
+    match res with
+    | .ok d =>
+      (0, some res, [("divSafe", .bool ds), ("safe", .bool safe), ("status", .str "ok"),
+        ("type", .str (encodeSqlType τ)), ("value", encodeDatum d), ("wellTyped", .bool true)])
+    | .error err =>
+      (1, some res, [("divSafe", .bool ds), ("error", .str (encodeEvalError err)),
+        ("safe", .bool safe), ("status", .str "eval_error"),
+        ("type", .str (encodeSqlType τ)), ("wellTyped", .bool true)])
 
 /-- Execute a standalone scalar expression specification (`context`, `row`, `expr`). -/
 def runExprSpec (fl : Flags) (doc : Json) : Except String (UInt32 × Json) := do
-  let ctxArr ← (← getField doc "context").getArr?
+  let ctxArr ← (← doc.getObjVal? "context").getArr?
   let types ← ctxArr.mapM parseSqlType
   let n := types.size
   let Γ : Fin n → SqlType := fun i => types[i]
   let cols : Fin n → Column := fun i =>
     { qualifier := none, name := s!"c{i.val}", type := Γ i }
-  let r ← parseRow n (← getField doc "row")
-  let rowOk := decide (r.Conforms Γ)
-  if !rowOk then
-    return (1, mkObj [
+  let r ← parseRow n (← doc.getObjVal? "row")
+  if !decide (r.Conforms Γ) then
+    return (1, Json.mkObj [
       ("conforms", .bool false),
       ("error", .str "rowDoesNotConform"),
       ("status", .str "schema_error")
     ])
-  let e ← parseExpr cols (← getField doc "expr")
-  let evalOne (x : Expr n) (allowBad : Bool) : UInt32 × List (String × Json) :=
-    let ds := x.divSafe
-    let safe := decide (x.IsSafe Γ)
-    match x.typeOf Γ with
-    | none =>
-      if !allowBad then
-        (1, [
-          ("divSafe", .bool ds),
-          ("error", .str "illTypedExpr"),
-          ("safe", .bool false),
-          ("status", .str "type_error"),
-          ("wellTyped", .bool false)
-        ])
-      else
-        match x.eval r with
-        | .ok d =>
-          (0, [("divSafe", .bool ds), ("safe", .bool false), ("status", .str "ok"),
-            ("value", encodeDatum d), ("wellTyped", .bool false)])
-        | .error err =>
-          (1, [("divSafe", .bool ds), ("error", .str (encodeEvalError err)),
-            ("safe", .bool false), ("status", .str "eval_error"), ("wellTyped", .bool false)])
-    | some τ =>
-      match x.eval r with
-      | .ok d =>
-        (0, [("divSafe", .bool ds), ("safe", .bool safe), ("status", .str "ok"),
-          ("type", .str (encodeSqlType τ)), ("value", encodeDatum d), ("wellTyped", .bool true)])
-      | .error err =>
-        (1, [("divSafe", .bool ds), ("error", .str (encodeEvalError err)),
-          ("safe", .bool safe), ("status", .str "eval_error"),
-          ("type", .str (encodeSqlType τ)), ("wellTyped", .bool true)])
-  let (code, base) := evalOne e fl.allowIllTyped
+  let e ← parseExpr cols (← doc.getObjVal? "expr")
+  let (code, rawEval?, base) := evalExprSummary Γ r e fl.allowIllTyped
   let mut fields := ("conforms", Json.bool true) :: base
   if fl.simplify then
     let eSimp := e.simplify Γ
-    let (_, sBase) := evalOne eSimp (fl.allowIllTyped || (e.typeOf Γ).isNone)
-    let simpObj := mkObj <| [
+    let allowSimp := fl.allowIllTyped || (e.typeOf Γ).isNone
+    let (_, simpEval?, sBase) := evalExprSummary Γ r eSimp allowSimp
+    let rawEval := rawEval?.getD (e.eval r)
+    let simpEval := simpEval?.getD (eSimp.eval r)
+    let simpObj := Json.mkObj <| [
       ("ast", encodeExpr eSimp),
       ("astNodes", .num ⟨exprNodeCount eSimp, 0⟩),
-      ("matchesRaw", .bool (decide (e.eval r = eSimp.eval r))),
+      ("changed", .bool (decide (eSimp ≠ e))),
+      ("matchesRaw", .bool (decide (rawEval = simpEval))),
       ("rawAstNodes", .num ⟨exprNodeCount e, 0⟩)
     ] ++ sBase
     fields := ("simplified", simpObj) :: fields
-  return (code, mkObj fields)
+  return (code, Json.mkObj fields)
 
 def runSpec (fl : Flags) (text : String) : Except String (UInt32 × Json) := do
   let doc ← Json.parse text
-  if (getOptField doc "query").isSome then runQuerySpec fl doc
-  else if (getOptField doc "expr").isSome then runExprSpec fl doc
-  else .error "JSON input must contain either a `query` field or an `expr` field"
+  match (getOptField doc "query").isSome, (getOptField doc "expr").isSome with
+  | true, true => .error "JSON input cannot contain both `query` and `expr`"
+  | true, false => runQuerySpec fl doc
+  | false, true => runExprSpec fl doc
+  | false, false => .error "JSON input must contain either a `query` field or an `expr` field"
 
 def renderJson (pretty : Bool) (j : Json) : String :=
   if pretty then j.pretty else j.compress
-
-/-! ### Built-in self-test suite -/
-
-/-- Run built-in end-to-end checks exercising every `Expr` and `Query` constructor, Kleene 3VL,
-bag multiplicities, `DISTINCT` over `NULL`s, `Query.simplify`, `Cslib.Streaming.joinSize`,
-`resolveColumn`, ill-typed query rejection and `divisionByZero`. -/
-def runSelfTest (pretty : Bool) : IO UInt32 := do
-  let mut passed := 0
-  let mut failures : Array String := #[]
-  let fl : Flags := { simplify := true, joinSize := true }
-  let check (name : String) (flags : Flags) (spec : String) (wantCode : UInt32)
-      (pred : Json → Bool) : Except String Unit := do
-    let (code, out) ← runSpec flags spec
-    if code != wantCode then
-      throw s!"{name}: exit {code} (wanted {wantCode}), output={out.compress}"
-    unless pred out do
-      throw s!"{name}: predicate failed on output={out.compress}"
-    match getOptField out "simplified" with
-    | some s =>
-      unless s.getObjValAs? Bool "matchesRaw" == .ok true do
-        throw s!"{name}: simplified result diverged from raw: {out.compress}"
-    | none => pure ()
-  let cases : Array (String × Flags × String × UInt32 × (Json → Bool)) := #[
-    -- 1. Kleene 3-valued logic (`NULL AND FALSE = FALSE`, `NULL OR TRUE = TRUE`, `NULL = NULL`).
-    ("kleene_3vl_and_in_case", fl,
-      "{\"context\": [\"int\", \"bool\", \"text\"], \"row\": [null, null, \"ab\"]," ++
-      " \"expr\": {\"op\": \"case\"," ++
-      "   \"when\": {\"op\": \"or\"," ++
-      "     \"left\": {\"op\": \"and\", \"left\": {\"col\": 1}, \"right\": {\"lit\": false}}," ++
-      "     \"right\": {\"op\": \"not\", \"arg\": {\"op\": \"in\", \"arg\": {\"col\": 0}," ++
-      "       \"list\": [1, null]}}}," ++
-      "   \"then\": {\"lit\": \"bad\"}," ++
-      "   \"else\": {\"op\": \"concat\", \"left\": {\"col\": 2}, \"right\": {\"lit\": \"cd\"}}}}",
-      0, fun j => j.getObjValAs? String "value" == .ok "abcd"),
-    -- 2. All arithmetic operators (truncating div/mod on negatives), unary minus and IS NOT NULL.
-    ("arith_tdiv_tmod_neg", fl,
-      "{\"context\": [\"int\"], \"row\": [-7]," ++
-      " \"expr\": {\"op\": \"add\"," ++
-      "   \"left\": {\"op\": \"mul\"," ++
-      "     \"left\": {\"op\": \"div\", \"left\": {\"col\": 0}, \"right\": {\"lit\": 2}}," ++
-      "     \"right\": {\"lit\": 10}}," ++
-      "   \"right\": {\"op\": \"sub\"," ++
-      "     \"left\": {\"op\": \"mod\", \"left\": {\"col\": 0}, \"right\": {\"lit\": 2}}," ++
-      "     \"right\": {\"op\": \"neg\", \"arg\": {\"lit\": 0}}}}}",
-      0, fun j => j.getObjValAs? Int "value" == .ok (-31)),
-    -- 3. Equijoin with duplicate and NULL keys + WHERE pushdown + projection fusion + joinSize.
-    ("equijoin_bag_simplify_joinsize", fl,
-      "{\"tables\": [" ++
-      "  {\"name\": \"r\", \"columns\": [" ++
-      "    {\"name\": \"k\", \"type\": \"int\", \"qualifier\": \"r\"}," ++
-      "    {\"name\": \"v\", \"type\": \"text\", \"qualifier\": \"r\"}]," ++
-      "   \"rows\": [[1, \"a\"], [1, \"b\"], [null, \"n\"], [2, \"c\"]]}," ++
-      "  {\"name\": \"s\", \"columns\": [" ++
-      "    {\"name\": \"k\", \"type\": \"int\", \"qualifier\": \"s\"}," ++
-      "    {\"name\": \"flag\", \"type\": \"bool\", \"qualifier\": \"s\"}]," ++
-      "   \"rows\": [[1, true], [1, false], [null, true], [3, true]]}]," ++
-      " \"query\": {\"op\": \"project\"," ++
-      "   \"exprs\": [{\"op\": \"col_name\", \"qualifier\": \"r\", \"name\": \"k\"}]," ++
-      "   \"from\": {\"op\": \"select\"," ++
-      "     \"where\": {\"op\": \"and\"," ++
-      "       \"left\": {\"op\": \"is_not_null\", \"arg\": {\"col\": 0}}," ++
-      "       \"right\": {\"lit\": true}}," ++
-      "     \"from\": {\"op\": \"join\", \"eq_cols\": [0, 0]," ++
-      "       \"left\": {\"op\": \"table\", \"name\": \"r\"}," ++
-      "       \"right\": {\"op\": \"table\", \"name\": \"s\"}}}}}",
-      0, fun j =>
-        j.getObjValAs? Nat "rowCount" == .ok 4 &&
-        match (j.getObjVal? "equijoinSizes").bind Json.getArr? with
-        | .ok #[e] =>
-          e.getObjValAs? Nat "joinSize" == .ok 4 &&
-          e.getObjValAs? Bool "matchesJoinRows" == .ok true
-        | _ => false),
-    -- 4. UNION ALL + DISTINCT treating rows with NULLs in identical positions as duplicates.
-    ("union_all_distinct_nulls", fl,
-      "{\"tables\": [{\"name\": \"t\", \"columns\": [" ++
-      "  {\"name\": \"x\", \"type\": \"int\"}, {\"name\": \"y\", \"type\": \"bool\"}]," ++
-      "  \"rows\": [[null, true], [1, null], [null, true]]}]," ++
-      " \"query\": {\"op\": \"distinct\", \"from\": {\"op\": \"union_all\"," ++
-      "   \"left\": {\"op\": \"table\", \"name\": \"t\"}," ++
-      "   \"right\": {\"op\": \"select\"," ++
-      "     \"where\": {\"op\": \"is_null\", \"arg\": {\"col\": 0}}," ++
-      "     \"from\": {\"op\": \"table\", \"name\": \"t\"}}}}}",
-      0, fun j => j.getObjValAs? Nat "rowCount" == .ok 2),
-    -- 5. Zero-column projection preserves bag row count.
-    ("zero_column_projection", fl,
-      "{\"tables\": [{\"name\": \"t\", \"columns\": [{\"name\": \"x\", \"type\": \"int\"}]," ++
-      "  \"rows\": [[1], [2], [3]]}]," ++
-      " \"query\": {\"op\": \"project\", \"exprs\": []," ++
-      "   \"from\": {\"op\": \"table\", \"name\": \"t\"}}}",
-      0, fun j => j.getObjValAs? Nat "rowCount" == .ok 3 && j.getObjValAs? Nat "arity" == .ok 0),
-    -- 6. Ill-typed query rejected cleanly with status `type_error`.
-    ("ill_typed_query_rejected", fl,
-      "{\"tables\": [{\"name\": \"t\", \"columns\": [{\"name\": \"x\", \"type\": \"int\"}]," ++
-      "  \"rows\": [[1]]}]," ++
-      " \"query\": {\"op\": \"select\"," ++
-      "   \"where\": {\"op\": \"eq\", \"left\": {\"col\": 0}, \"right\": {\"lit\": \"str\"}}," ++
-      "   \"from\": {\"op\": \"table\", \"name\": \"t\"}}}",
-      1, fun j => j.getObjValAs? String "status" == .ok "type_error"),
-    -- 7. Division by zero fails strictly on non-null dividend, while `NULL / 0` yields `NULL`.
-    ("division_by_zero_and_null_div", fl,
-      "{\"context\": [\"int\"], \"row\": [0]," ++
-      " \"expr\": {\"op\": \"div\", \"left\": {\"lit\": 5}, \"right\": {\"col\": 0}}}",
-      1, fun j => j.getObjValAs? String "error" == .ok "divisionByZero"),
-    ("null_div_zero_is_null", fl,
-      "{\"context\": [\"int\"], \"row\": [0]," ++
-      " \"expr\": {\"op\": \"div\", \"left\": {\"null\": \"int\"}, \"right\": {\"col\": 0}}}",
-      0, fun j => match j.getObjVal? "value" with | .ok .null => true | _ => false)
-  ]
-  for (name, flags, spec, wantCode, pred) in cases do
-    match check name flags spec wantCode pred with
-    | .ok () => passed := passed + 1
-    | .error msg => failures := failures.push msg
-  let ok := failures.isEmpty
-  let report := mkObj [
-    ("failed", .num ⟨failures.size, 0⟩),
-    ("failures", .arr (failures.map Json.str)),
-    ("passed", .num ⟨passed, 0⟩),
-    ("status", .str (if ok then "ok" else "failed")),
-    ("total", .num ⟨cases.size, 0⟩)
-  ]
-  IO.println (renderJson pretty report)
-  return if ok then 0 else 1
 
 end SqlEval
 
@@ -877,8 +734,6 @@ def main (args : List String) : IO UInt32 := do
   if fl.help then
     IO.println usageText
     return 0
-  if fl.selfTest then
-    return ← runSelfTest fl.pretty
   let text ←
     try
       match fl.input with
@@ -898,7 +753,7 @@ def main (args : List String) : IO UInt32 := do
           | other => other
         IO.println tagged.compress
       | .error e =>
-        let errObj := mkObj [
+        let errObj := Json.mkObj [
           ("error", .str e),
           ("exitCode", .num ⟨2, 0⟩),
           ("status", .str "parse_error")

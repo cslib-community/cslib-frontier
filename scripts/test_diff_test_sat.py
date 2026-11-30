@@ -126,7 +126,16 @@ class LiveSatLratDifferentialTests(unittest.TestCase):
         self.assertTrue(report.ok, "\n".join(report.failures))
         self.assertGreater(report.sat_verified, 20)
         self.assertGreater(report.unsat_lrat_verified, 20)
-        self.assertEqual(report.lrat_controls, 12)
+        self.assertEqual(report.lrat_controls, 10)
+
+    def test_missing_php32_proof_records_failure_without_subprocess_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            checks, failures = sat.negative_lrat_controls(
+                sat.DEFAULT_LRAT_CHECK, Path(tmp), None, None, timeout=15.0
+            )
+        self.assertEqual(checks, 7)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("php_3_2_prerequisite", failures[0])
 
 
 if __name__ == "__main__":

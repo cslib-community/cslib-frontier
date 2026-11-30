@@ -39,10 +39,11 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import random
+import re
 import sqlite3
 import subprocess
 import sys
@@ -54,15 +55,15 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SQL_EVAL = ROOT / ".lake/build/bin/sql_eval"
 
 SqlType = str  # "int" | "text" | "bool"
-# Canonical tagged cell so Python `True == 1` and `False == 0` never collide in `Counter` keys!
+# Canonical tagged cell so Python `True == 1` and `False == 0` never collide in `Counter` keys.
 TaggedCell = tuple[str, int | str | bool | None]
 TaggedRow = tuple[TaggedCell, ...]
 Bag = Counter[TaggedRow]
 
 SQL_TYPES: tuple[SqlType, ...] = ("int", "text", "bool")
-ARITH_SAFE: tuple[str, ...] = ("add", "sub", "mul")
 ARITH_DIV: tuple[str, ...] = ("div", "mod")
 CMP_OPS: tuple[str, ...] = ("eq", "ne", "lt", "le", "gt", "ge")
+DECIMAL_INT_RE = re.compile(r"-?[0-9]+\Z")
 
 CMP_SQL: dict[str, str] = {
     "eq": "=",
@@ -103,6 +104,7 @@ TEXT_POOL: tuple[str, ...] = (
     "λ",
 )
 INT_POOL: tuple[int, ...] = (-17, -7, -3, -2, -1, 0, 1, 2, 3, 5, 7, 12, 42)
+_UNSET = object()
 
 
 @dataclass(frozen=True)
@@ -116,8 +118,7 @@ class DiffCase:
 
 @dataclass(frozen=True)
 class BoundaryCase:
-    """One specification-boundary check where `Cslib.SQL` and SQLite intentionally differ or where
-    `sql_eval` checks static typing, zero-column projections or unbounded integers."""
+    """One standalone `expr`, static-typing, schema or model-boundary check on `sql_eval`."""
 
     name: str
     spec: dict[str, Any]
@@ -125,7 +126,7 @@ class BoundaryCase:
     expect_status: str
     expect_error: str | None = None
     expect_row_count: int | None = None
-    expect_value: Any = None
+    expect_value: Any = _UNSET
     sqlite_sql: str | None = None
     expect_sqlite_rows: list[tuple[Any, ...]] | None = None
     allow_ill_typed: bool = False
@@ -158,7 +159,6 @@ def tag_sqlite_cell(cell: Any, col_type: SqlType) -> TaggedCell:
     if cell is None:
         return ("null", None)
     if col_type == "bool":
-        # SQLite encodes booleans as integers 0 and 1.
         if isinstance(cell, bool) or not isinstance(cell, int) or cell not in (0, 1):
             raise ValueError(f"expected SQLite 0/1 for bool column, got {cell!r} ({type(cell)})")
         return ("bool", bool(cell))
@@ -205,7 +205,7 @@ def bag_from_sqlite_rows(rows: list[tuple[Any, ...]], col_types: list[SqlType]) 
     return bag
 
 
-# --- Translation of `Cslib.SQL` JSON ASTs to SQLite SQL ------------------------------------------
+# --- Translation of canonical `Cslib.SQL` JSON ASTs to SQLite SQL --------------------------------
 
 
 def quote_ident(name: str) -> str:
@@ -218,39 +218,42 @@ def quote_sql_string(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _parse_tagged_int(datum: dict[str, Any]) -> int:
+    if set(datum) != {"int"} or not isinstance(datum["int"], str):
+        raise ValueError(f"expected {{'int': '<decimal>'}}, got {datum!r}")
+    if not DECIMAL_INT_RE.fullmatch(datum["int"]):
+        raise ValueError(f"invalid decimal integer string {datum['int']!r}")
+    return int(datum["int"])
+
+
+def _int_to_sql(z: int) -> str:
+    if not (-(1 << 63) <= z < (1 << 63)):
+        raise ValueError(f"integer {z} outside SQLite signed 64-bit range")
+    # In SQLite `-9223372036854775808` parses as REAL unless constructed with arithmetic.
+    if z == -(1 << 63):
+        return "(-9223372036854775807 - 1)"
+    return f"({z})" if z < 0 else str(z)
+
+
 def datum_to_sql(datum: Any) -> str:
-    """Translate a JSON-encoded `Cslib.SQL.Datum` literal to a SQLite literal preserving type."""
+    """Translate a canonical JSON `Cslib.SQL.Datum` to a SQLite literal preserving type."""
     if datum is None:
         return "NULL"
     if isinstance(datum, dict):
-        if datum.get("null") is True:
-            return "NULL"
-        if "bool" in datum:
-            return "1" if datum["bool"] else "0"
-        if "int" in datum:
-            z = int(datum["int"])
-            if not (-(1 << 63) <= z < (1 << 63)):
-                raise ValueError(f"integer {z} outside SQLite signed 64-bit range")
-            # In SQLite `-9223372036854775808` parses as REAL unless constructed with arithmetic.
-            if z == -(1 << 63):
-                return "(-9223372036854775807 - 1)"
-            return f"({z})" if z < 0 else str(z)
-        if "text" in datum:
-            return quote_sql_string(datum["text"])
-        if "string" in datum:
-            return quote_sql_string(datum["string"])
-        raise ValueError(f"unsupported tagged datum {datum!r}")
+        return _int_to_sql(_parse_tagged_int(datum))
     if isinstance(datum, bool):
         return "1" if datum else "0"
     if isinstance(datum, int):
-        if not (-(1 << 63) <= datum < (1 << 63)):
-            raise ValueError(f"integer {datum} outside SQLite signed 64-bit range")
-        if datum == -(1 << 63):
-            return "(-9223372036854775807 - 1)"
-        return f"({datum})" if datum < 0 else str(datum)
+        return _int_to_sql(datum)
     if isinstance(datum, str):
         return quote_sql_string(datum)
     raise ValueError(f"unsupported datum {datum!r}")
+
+
+def _exact_nat(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"expected non-negative int, got {value!r}")
+    return value
 
 
 def resolve_column_py(cols: list[dict[str, Any]], qualifier: str | None, name: str) -> int:
@@ -268,67 +271,59 @@ def resolve_column_py(cols: list[dict[str, Any]], qualifier: str | None, name: s
 
 
 def expr_to_sql(expr: dict[str, Any], col_refs: list[str], cols_meta: list[dict[str, Any]]) -> str:
-    """Translate a JSON `Cslib.SQL.Expr` node to a fully parenthesized SQLite expression."""
-    if "op" not in expr:
-        if "lit" in expr:
-            if expr["lit"] is None:
-                raise ValueError("`lit` cannot be null")
-            return datum_to_sql(expr["lit"])
-        if "null" in expr:
-            return "NULL"
-        if "col" in expr:
-            return col_refs[int(expr["col"])]
-        raise ValueError(f"unrecognized shorthand expr {expr!r}")
-
+    """Translate a canonical JSON `Cslib.SQL.Expr` node to a parenthesized SQLite expression."""
     op = expr["op"]
     if op == "lit":
         if expr["value"] is None:
             raise ValueError("`lit` value cannot be null")
         return datum_to_sql(expr["value"])
     if op == "null":
+        if expr["type"] not in SQL_TYPES:
+            raise ValueError(f"unknown SQL type {expr['type']!r}")
         return "NULL"
     if op == "col":
-        return col_refs[int(expr["index"])]
-    if op in ("col_name", "colName"):
+        return col_refs[_exact_nat(expr["index"])]
+    if op == "col_name":
         idx = resolve_column_py(cols_meta, expr.get("qualifier"), expr["name"])
         return col_refs[idx]
-    if op in ("unary", "not", "neg", "is_null", "isNull", "is_not_null", "isNotNull"):
-        unop = expr["unop"] if op == "unary" else op
+    if op == "unary":
+        unop = expr["unop"]
         arg_sql = expr_to_sql(expr["arg"], col_refs, cols_meta)
-        if unop in ("not", "NOT"):
+        if unop == "not":
             return f"(NOT ({arg_sql}))"
-        if unop in ("neg", "NEG"):
+        if unop == "neg":
             # Keep whitespace after `-` so nested negations never form a SQL `--` comment.
             return f"(- ({arg_sql}))"
-        if unop in ("is_null", "isNull", "IS NULL"):
+        if unop == "is_null":
             return f"(({arg_sql}) IS NULL)"
-        if unop in ("is_not_null", "isNotNull", "IS NOT NULL"):
+        if unop == "is_not_null":
             return f"(({arg_sql}) IS NOT NULL)"
         raise ValueError(f"unknown unary op {unop!r}")
-    if op in ("in", "in_list", "inList"):
+    if op == "binary":
+        binop = expr["binop"]
+        lhs = expr_to_sql(expr["left"], col_refs, cols_meta)
+        rhs = expr_to_sql(expr["right"], col_refs, cols_meta)
+        if binop in ARITH_SQL:
+            return f"(({lhs}) {ARITH_SQL[binop]} ({rhs}))"
+        if binop in CMP_SQL:
+            return f"(({lhs}) {CMP_SQL[binop]} ({rhs}))"
+        if binop == "and":
+            return f"(({lhs}) AND ({rhs}))"
+        if binop == "or":
+            return f"(({lhs}) OR ({rhs}))"
+        if binop == "concat":
+            return f"(({lhs}) || ({rhs}))"
+        raise ValueError(f"unknown binary op {binop!r}")
+    if op == "in":
         arg_sql = expr_to_sql(expr["arg"], col_refs, cols_meta)
         items = ", ".join(datum_to_sql(v) for v in expr["list"])
         return f"(({arg_sql}) IN ({items}))"
-    if op in ("case", "case_when", "caseWhen"):
+    if op == "case":
         w = expr_to_sql(expr["when"], col_refs, cols_meta)
         t = expr_to_sql(expr["then"], col_refs, cols_meta)
         e = expr_to_sql(expr["else"], col_refs, cols_meta)
         return f"(CASE WHEN ({w}) THEN ({t}) ELSE ({e}) END)"
-
-    binop = expr["binop"] if op == "binary" else op
-    lhs = expr_to_sql(expr["left"], col_refs, cols_meta)
-    rhs = expr_to_sql(expr["right"], col_refs, cols_meta)
-    if binop in ARITH_SQL:
-        return f"(({lhs}) {ARITH_SQL[binop]} ({rhs}))"
-    if binop in CMP_SQL:
-        return f"(({lhs}) {CMP_SQL[binop]} ({rhs}))"
-    if binop in ("and", "AND"):
-        return f"(({lhs}) AND ({rhs}))"
-    if binop in ("or", "OR"):
-        return f"(({lhs}) OR ({rhs}))"
-    if binop in ("concat", "||"):
-        return f"(({lhs}) || ({rhs}))"
-    raise ValueError(f"unknown binary op {binop!r}")
+    raise ValueError(f"unknown expression op {op!r}")
 
 
 class _AliasCounter:
@@ -345,8 +340,8 @@ def query_to_sql(
     tables_by_name: dict[str, dict[str, Any]],
     aliases: _AliasCounter | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """Translate a `Cslib.SQL.Query` JSON AST to a SQLite `SELECT` whose output columns are named
-    `"c0", "c1", ..., "c{k-1}"`, returning `(sql, columns_metadata)`."""
+    """Translate a canonical `Cslib.SQL.Query` JSON AST to a SQLite `SELECT` whose output columns
+    are named `"c0", ..., "c{k-1}"`, returning `(sql, columns_metadata)`."""
     if aliases is None:
         aliases = _AliasCounter()
     op = query["op"]
@@ -364,12 +359,11 @@ def query_to_sql(
         sql = f"SELECT {proj} FROM {quote_ident('tbl_' + tbl['name'])} AS {quote_ident(t_alias)}"
         return sql, cols
 
-    if op in ("select", "filter"):
+    if op == "select":
         sub_sql, cols = query_to_sql(query["from"], tables_by_name, aliases)
         s_alias = aliases.fresh("s")
         refs = [f"{quote_ident(s_alias)}.{quote_ident(f'c{i}')}" for i in range(len(cols))]
-        pred_node = query["where"] if "where" in query else query["predicate"]
-        pred_sql = expr_to_sql(pred_node, refs, cols)
+        pred_sql = expr_to_sql(query["where"], refs, cols)
         proj = ", ".join(f"{r} AS {quote_ident(f'c{i}')}" for i, r in enumerate(refs))
         return f"SELECT {proj} FROM ({sub_sql}) AS {quote_ident(s_alias)} WHERE {pred_sql}", cols
 
@@ -385,7 +379,9 @@ def query_to_sql(
         for idx, item in enumerate(raw_exprs):
             if "expr" in item:
                 e_node = item["expr"]
-                alias_name = item.get("alias")
+                alias_name = item["alias"]
+                if not isinstance(alias_name, str):
+                    raise ValueError(f"expected string alias, got {alias_name!r}")
                 qual = item.get("qualifier")
             else:
                 e_node = item
@@ -403,6 +399,8 @@ def query_to_sql(
         return f"SELECT {proj} FROM ({sub_sql}) AS {quote_ident(p_alias)}", out_cols
 
     if op == "join":
+        if "eq_cols" in query and "on" in query:
+            raise ValueError("join node cannot specify both `eq_cols` and `on`")
         left_sql, l_cols = query_to_sql(query["left"], tables_by_name, aliases)
         right_sql, r_cols = query_to_sql(query["right"], tables_by_name, aliases)
         l_alias = aliases.fresh("l")
@@ -413,7 +411,7 @@ def query_to_sql(
         all_cols = l_cols + r_cols
         if "eq_cols" in query:
             li, rj = query["eq_cols"]
-            on_sql = f"(({l_refs[li]}) = ({r_refs[rj]}))"
+            on_sql = f"(({l_refs[_exact_nat(li)]}) = ({r_refs[_exact_nat(rj)]}))"
         elif "on" in query:
             on_sql = expr_to_sql(query["on"], all_refs, all_cols)
         else:
@@ -425,7 +423,7 @@ def query_to_sql(
         )
         return sql, all_cols
 
-    if op in ("union_all", "unionAll"):
+    if op == "union_all":
         left_sql, l_cols = query_to_sql(query["left"], tables_by_name, aliases)
         right_sql, r_cols = query_to_sql(query["right"], tables_by_name, aliases)
         if len(l_cols) != len(r_cols):
@@ -462,11 +460,9 @@ def query_to_sql(
 def _base_col_for_expr(
     e_node: dict[str, Any], in_cols: list[dict[str, Any]], idx: int
 ) -> dict[str, Any]:
-    if "op" not in e_node and "col" in e_node:
-        return in_cols[int(e_node["col"])]
     if e_node.get("op") == "col":
-        return in_cols[int(e_node["index"])]
-    if e_node.get("op") in ("col_name", "colName"):
+        return in_cols[_exact_nat(e_node["index"])]
+    if e_node.get("op") == "col_name":
         return in_cols[resolve_column_py(in_cols, e_node.get("qualifier"), e_node["name"])]
     return {"name": f"col_{idx}", "qualifier": None, "type": "bool"}
 
@@ -474,25 +470,18 @@ def _base_col_for_expr(
 def _sqlite_param(datum: Any, col_type: SqlType) -> int | str | None:
     if datum is None:
         return None
-    if isinstance(datum, dict):
-        if datum.get("null") is True:
-            return None
-        if "bool" in datum:
-            return 1 if datum["bool"] else 0
-        if "int" in datum:
-            return int(datum["int"])
-        if "text" in datum:
-            return str(datum["text"])
-        if "string" in datum:
-            return str(datum["string"])
     if col_type == "bool":
-        assert isinstance(datum, bool)
+        if not isinstance(datum, bool):
+            raise ValueError(f"expected bool cell, got {datum!r}")
         return 1 if datum else 0
     if col_type == "int":
-        assert isinstance(datum, int) and not isinstance(datum, bool)
-        return datum
+        z = _parse_tagged_int(datum) if isinstance(datum, dict) else datum
+        if isinstance(z, bool) or not isinstance(z, int) or not (-(1 << 63) <= z < (1 << 63)):
+            raise ValueError(f"expected signed 64-bit int cell, got {datum!r}")
+        return z
     if col_type == "text":
-        assert isinstance(datum, str)
+        if not isinstance(datum, str):
+            raise ValueError(f"expected str cell, got {datum!r}")
         return datum
     raise ValueError(f"unsupported column type {col_type!r}")
 
@@ -511,8 +500,6 @@ def execute_sqlite(
             cols = tbl["columns"]
             if not cols:
                 raise ValueError("SQLite does not support zero-column tables")
-            # Use NONE/BLOB-neutral column definitions for TEXT vs INTEGER so bound strings like
-            # '1' stay TEXT and bound ints stay INTEGER (STRICT tables enforce this directly).
             col_defs = ", ".join(
                 f"{quote_ident(f'c{i}')} {'TEXT' if c['type'] == 'text' else 'INTEGER'}"
                 for i, c in enumerate(cols)
@@ -568,7 +555,7 @@ def invoke_sql_eval_batch(
     join_size: bool = True,
     timeout: float = 120.0,
 ) -> list[tuple[int, dict[str, Any]]]:
-    """Evaluate many specs in a single `sql_eval --batch` process (falling back to one-by-one)."""
+    """Evaluate a list of JSON specifications in a single `sql_eval --batch` process."""
     if not specs:
         return []
     cmd = [str(sql_eval_bin), "--batch"]
@@ -576,7 +563,9 @@ def invoke_sql_eval_batch(
         cmd.append("--simplify")
     if join_size:
         cmd.append("--join-size")
-    payload = "\n".join(json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in specs) + "\n"
+    payload = (
+        "\n".join(json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in specs) + "\n"
+    )
     proc = subprocess.run(
         cmd, input=payload, capture_output=True, text=True, timeout=timeout, check=False
     )
@@ -598,7 +587,7 @@ def invoke_sql_eval_batch(
 # --- AST builder helpers -------------------------------------------------------------------------
 
 
-def e_lit(v: int | str | bool) -> dict[str, Any]:
+def e_lit(v: int | str | bool | dict[str, str]) -> dict[str, Any]:
     return {"op": "lit", "value": v}
 
 
@@ -685,7 +674,6 @@ def curated_cases() -> list[DiffCase]:
     def add(name: str, category: str, tables: list[dict[str, Any]], query: dict[str, Any]) -> None:
         cases.append(DiffCase(name=name, category=category, spec={"tables": tables, "query": query}))
 
-    # Full 3x3 Kleene truth table (`false`, `null`, `true`)^2.
     truth_rows = [[a, b] for a in (False, None, True) for b in (False, None, True)]
     truth_tbl = [{
         "name": "tv",
@@ -720,7 +708,7 @@ def curated_cases() -> list[DiffCase]:
         truth_tbl,
         q_select(q_table("tv"), e_bin("or", e_col(0), e_un("not", e_col(0)))),
     )
-    # 3. `WHERE a AND b`, `WHERE a OR b`, `WHERE NOT (a AND b)`.
+    # 3. `WHERE` connectives and simplifier Boolean identities/absorptions.
     for label, pred in (
         ("kleene_where_and", e_bin("and", e_col(0), e_col(1))),
         ("kleene_where_or", e_bin("or", e_col(0), e_col(1))),
@@ -749,7 +737,7 @@ def curated_cases() -> list[DiffCase]:
             [1, -1],
             [-5, -5],
             [-5, 3],
-            [1, 1],  # intentional duplicate row
+            [1, 1],
         ],
     }]
     add(
@@ -811,7 +799,7 @@ def curated_cases() -> list[DiffCase]:
             [
                 e_bin("add", e_col(0), e_col(1)),
                 e_bin("sub", e_col(0), e_col(1)),
-                e_bin("mul", e_col(0), e_lit(0)),  # NULL * 0 must stay NULL!
+                e_bin("mul", e_col(0), e_lit(0)),
                 e_bin("add", e_col(0), e_lit(0)),
                 e_bin("sub", e_col(0), e_lit(0)),
                 e_bin("mul", e_lit(1), e_col(0)),
@@ -820,10 +808,9 @@ def curated_cases() -> list[DiffCase]:
                 e_bin("div", e_col(0), e_lit(-3)),
                 e_bin("mod", e_col(0), e_lit(2)),
                 e_bin("mod", e_col(0), e_lit(-3)),
-                # Nonzero column denominator guarded by CASE WHEN, plus NULL / 0 = NULL.
                 e_case(
                     e_bin("eq", e_col(1), e_lit(0)),
-                    e_bin("div", e_col(0), e_col(1)),  # reached only when a is NULL, b = 0 -> NULL
+                    e_bin("div", e_col(0), e_col(1)),
                     e_bin("div", e_col(0), e_col(1)),
                 ),
                 e_case(
@@ -843,15 +830,15 @@ def curated_cases() -> list[DiffCase]:
         q_project(
             q_table("ni"),
             [
-                e_in(e_col(0), []),  # FALSE even when x is NULL
-                e_un("not", e_in(e_col(0), [])),  # TRUE even when x is NULL
-                e_in(e_col(0), [None]),  # always NULL
-                e_in(e_col(0), [1]),  # simplified to x = 1
+                e_in(e_col(0), []),
+                e_un("not", e_in(e_col(0), [])),
+                e_in(e_col(0), [None]),
+                e_in(e_col(0), [1]),
                 e_in(e_col(0), [0, 1]),
-                e_in(e_col(0), [0, None]),  # TRUE on 0, NULL on everything else!
-                e_un("not", e_in(e_col(0), [0, None])),  # always FALSE or NULL, never TRUE!
-                e_in(e_lit(2), [1, None]),  # constant-folded to NULL
-                e_in(e_null("int"), []),  # constant-folded to FALSE
+                e_in(e_col(0), [0, None]),
+                e_un("not", e_in(e_col(0), [0, None])),
+                e_in(e_lit(2), [1, None]),
+                e_in(e_null("int"), []),
             ],
         ),
     )
@@ -869,9 +856,9 @@ def curated_cases() -> list[DiffCase]:
         "rows": [
             ["", ""],
             ["", "a"],
-            ["B", "a"],  # code point 66 < 97
-            ["10", "2"],  # lexicographic '1' < '2', not numeric!
-            ["01", "1"],  # distinct strings, NOT equal!
+            ["B", "a"],
+            ["10", "2"],
+            ["01", "1"],
             ["a'b", "a'b"],
             ["café", "cafe"],
             ["λ", "z"],
@@ -912,7 +899,6 @@ def curated_cases() -> list[DiffCase]:
                 e_case(e_lit(True), e_col(0), e_col(1)),
                 e_case(e_lit(False), e_col(0), e_col(1)),
                 e_case(e_null("bool"), e_lit(10), e_lit(20)),
-                # Short-circuit: division by zero in untaken branch is never evaluated!
                 e_case(e_lit(True), e_lit(42), e_bin("div", e_lit(1), e_lit(0))),
                 e_case(e_null("bool"), e_bin("div", e_lit(1), e_lit(0)), e_lit(99)),
             ],
@@ -947,10 +933,7 @@ def curated_cases() -> list[DiffCase]:
     join_tbls = [
         {
             "name": "r",
-            "columns": [
-                make_col("k", "int", "r"),
-                make_col("name", "text", "r"),
-            ],
+            "columns": [make_col("k", "int", "r"), make_col("name", "text", "r")],
             "rows": [
                 [1, "r1a"],
                 [1, "r1b"],
@@ -958,7 +941,7 @@ def curated_cases() -> list[DiffCase]:
                 [None, "rnull1"],
                 [None, "rnull2"],
                 [4, "r4"],
-                [1, "r1a"],  # duplicate row
+                [1, "r1a"],
             ],
         },
         {
@@ -978,16 +961,8 @@ def curated_cases() -> list[DiffCase]:
         },
         {
             "name": "u",
-            "columns": [
-                make_col("k", "int", "u"),
-                make_col("name", "text", "u"),
-            ],
-            "rows": [
-                [1, "u1"],
-                [1, "u1_dup"],
-                [2, "u2"],
-                [None, "unull"],
-            ],
+            "columns": [make_col("k", "int", "u"), make_col("name", "text", "u")],
+            "rows": [[1, "u1"], [1, "u1_dup"], [2, "u2"], [None, "unull"]],
         },
         {
             "name": "empty_t",
@@ -1033,10 +1008,10 @@ def curated_cases() -> list[DiffCase]:
                 on=e_bin("eq", e_col_name("k", "s"), e_col_name("k", "u")),
             ),
             [
-                e_col_name("name", "r"),
-                e_col_name("name", "s"),
-                e_col_name("name", "u"),
-                e_col_name("ok", "s"),
+                {"expr": e_col_name("name", "r"), "alias": "r_name"},
+                {"expr": e_col_name("name", "s"), "alias": "s_name"},
+                {"expr": e_col_name("name", "u"), "alias": "u_name"},
+                {"expr": e_col_name("ok", "s"), "alias": "s_ok"},
             ],
         ),
     )
@@ -1054,19 +1029,12 @@ def curated_cases() -> list[DiffCase]:
         "union_all",
         join_tbls,
         q_select(
-            q_union_all(
-                q_union_all(q_table("r"), q_table("u")),
-                q_table("empty_t"),
-            ),
+            q_union_all(q_union_all(q_table("r"), q_table("u")), q_table("empty_t")),
             e_bin("or", e_bin("eq", e_col(0), e_lit(1)), e_un("is_null", e_col(0))),
         ),
     )
-    add(
-        "distinct_over_union_all",
-        "union_all",
-        join_tbls,
-        q_distinct(q_union_all(q_table("r"), q_table("r"))),
-    )
+    add("distinct_over_union_all", "union_all", join_tbls,
+        q_distinct(q_union_all(q_table("r"), q_table("r"))))
     add(
         "fuse_stacked_projections_and_push_where",
         "simplify",
@@ -1075,27 +1043,15 @@ def curated_cases() -> list[DiffCase]:
             q_project(
                 q_project(
                     q_table("ar"),
-                    [
-                        e_bin("add", e_col(0), e_lit(1)),
-                        e_bin("sub", e_col(1), e_lit(0)),
-                    ],
+                    [e_bin("add", e_col(0), e_lit(1)), e_bin("sub", e_col(1), e_lit(0))],
                 ),
-                [
-                    e_bin("mul", e_col(0), e_lit(2)),
-                    e_bin("add", e_col(0), e_col(1)),
-                ],
+                [e_bin("mul", e_col(0), e_lit(2)), e_bin("add", e_col(0), e_col(1))],
             ),
             e_bin("gt", e_col(0), e_lit(0)),
         ),
     )
-    add(
-        "identity_projection_dropped_by_simplifier",
-        "simplify",
-        join_tbls,
-        q_project(q_table("r"), [e_col(0), e_col(1)]),
-    )
-    # Non-divSafe projection (column divisor, always nonzero on actual rows): simplifier must not
-    # push WHERE across an unsafe projection, yet both raw and simplified must match SQLite.
+    add("identity_projection_dropped_by_simplifier", "simplify", join_tbls,
+        q_project(q_table("r"), [e_col(0), e_col(1)]))
     nonzero_div_tbl = [{
         "name": "nz",
         "columns": [make_col("a", "int"), make_col("d", "int")],
@@ -1115,7 +1071,7 @@ def curated_cases() -> list[DiffCase]:
 
 
 def boundary_cases() -> list[BoundaryCase]:
-    """Intentional model-boundary checks (zero-column rows, div-by-zero, bigints, static types)."""
+    """Standalone `expr`, schema/typing rejection and intentional SQLite model-boundary checks."""
     one_col = [{"name": "t", "columns": [make_col("x", "int")], "rows": [[1], [2], [1]]}]
     empty_col = [{"name": "t", "columns": [make_col("x", "int")], "rows": []}]
     shadow_join = [
@@ -1123,6 +1079,54 @@ def boundary_cases() -> list[BoundaryCase]:
         {"name": "s", "columns": [make_col("id", "int", "s")], "rows": [[1]]},
     ]
     return [
+        # Standalone `expr` checks: Kleene 3VL CASE/IN/||, truncating div/mod, and NULL / 0 = NULL.
+        BoundaryCase(
+            name="expr_kleene_3vl_in_case_concat",
+            spec={
+                "context": ["int", "bool", "text"],
+                "row": [None, None, "ab"],
+                "expr": e_case(
+                    e_bin(
+                        "or",
+                        e_bin("and", e_col(1), e_lit(False)),
+                        e_un("not", e_in(e_col(0), [1, None])),
+                    ),
+                    e_lit("bad"),
+                    e_bin("concat", e_col(2), e_lit("cd")),
+                ),
+            },
+            expect_code=0,
+            expect_status="ok",
+            expect_value="abcd",
+        ),
+        BoundaryCase(
+            name="expr_trunc_div_mod_negative",
+            spec={
+                "context": ["int"],
+                "row": [-7],
+                "expr": e_bin(
+                    "add",
+                    e_bin("mul", e_bin("div", e_col(0), e_lit(2)), e_lit(10)),
+                    e_bin("sub", e_bin("mod", e_col(0), e_lit(2)), e_un("neg", e_lit(0))),
+                ),
+            },
+            expect_code=0,
+            expect_status="ok",
+            expect_value=-31,
+        ),
+        BoundaryCase(
+            name="expr_null_div_zero_is_null",
+            spec={
+                "context": ["int"],
+                "row": [0],
+                "expr": e_bin("div", e_null("int"), e_col(0)),
+            },
+            expect_code=0,
+            expect_status="ok",
+            expect_value=None,
+            sqlite_sql="SELECT NULL / 0",
+            expect_sqlite_rows=[(None,)],
+        ),
         # Zero-column projection keeps bag row count; DISTINCT collapses non-empty bag to 1 row.
         BoundaryCase(
             name="zero_col_project_keeps_multiplicity",
@@ -1182,7 +1186,25 @@ def boundary_cases() -> list[BoundaryCase]:
             expect_status="ok",
             expect_value=1 << 101,
         ),
-        # Static typing vs SQLite's dynamic affinity: `1 = '1'` is ill-typed in Cslib.SQL.
+        # Schema conformance checks on tables and standalone rows.
+        BoundaryCase(
+            name="nonconforming_database_rejected",
+            spec={
+                "tables": [{"name": "bad", "columns": [make_col("x", "int")], "rows": [["oops"]]}],
+                "query": q_table("bad"),
+            },
+            expect_code=1,
+            expect_status="schema_error",
+            expect_error="databaseDoesNotConform",
+        ),
+        BoundaryCase(
+            name="nonconforming_row_rejected",
+            spec={"context": ["bool"], "row": [1], "expr": e_col(0)},
+            expect_code=1,
+            expect_status="schema_error",
+            expect_error="rowDoesNotConform",
+        ),
+        # Static typing vs SQLite's dynamic affinity.
         BoundaryCase(
             name="cross_type_comparison_rejected",
             spec={
@@ -1228,10 +1250,19 @@ def boundary_cases() -> list[BoundaryCase]:
             name="ambiguous_unqualified_join_col_rejected",
             spec={
                 "tables": shadow_join,
-                "query": q_project(
-                    q_join(q_table("r"), q_table("s")),
-                    [e_col_name("id")],
-                ),
+                "query": q_project(q_join(q_table("r"), q_table("s")), [e_col_name("id")]),
+            },
+            expect_code=2,
+            expect_status="",
+        ),
+        BoundaryCase(
+            name="doc_with_both_query_and_expr_rejected",
+            spec={
+                "tables": one_col,
+                "query": q_table("t"),
+                "context": ["int"],
+                "row": [1],
+                "expr": e_col(0),
             },
             expect_code=2,
             expect_status="",
@@ -1263,6 +1294,7 @@ def _rand_expr(
     depth: int,
     *,
     arith_budget: int = 2,
+    allow_mul: bool = True,
 ) -> dict[str, Any]:
     """Generate a well-typed `Expr` of type `want` over `ctx`, safe against division by zero and
     bounded in integer magnitude so SQLite 64-bit `INTEGER` never overflows."""
@@ -1276,9 +1308,11 @@ def _rand_expr(
             return e_null(want)
         return e_lit(_rand_nonnull(rng, want))
 
+    kw = {"arith_budget": arith_budget, "allow_mul": allow_mul}
+
     # Sprinkle simplifier-triggering idioms (~20% of internal nodes).
     if rng.random() < 0.20:
-        sub = _rand_expr(rng, ctx, want, depth - 1, arith_budget=arith_budget)
+        sub = _rand_expr(rng, ctx, want, depth - 1, **kw)
         if want == "bool":
             choice = rng.randrange(6)
             if choice == 0:
@@ -1292,7 +1326,7 @@ def _rand_expr(
             if choice == 4:
                 return e_un("not", e_un("not", sub))
             any_t = rng.choice(SQL_TYPES)
-            any_e = _rand_expr(rng, ctx, any_t, depth - 1, arith_budget=arith_budget)
+            any_e = _rand_expr(rng, ctx, any_t, depth - 1, **kw)
             return e_un("not", e_un(rng.choice(("is_null", "is_not_null")), any_e))
         if want == "int":
             choice = rng.randrange(4)
@@ -1303,83 +1337,83 @@ def _rand_expr(
             if choice == 2:
                 return e_bin("mul", sub, e_lit(1))
             return e_un("neg", e_un("neg", sub))
-        # want == "text"
         c_lit = rng.choice((e_lit(True), e_lit(False), e_null("bool")))
-        other = _rand_expr(rng, ctx, "text", depth - 1, arith_budget=arith_budget)
+        other = _rand_expr(rng, ctx, "text", depth - 1, **kw)
         return e_case(c_lit, sub, other)
 
-    # General type-directed recursive generation.
     if want == "bool":
         kind = rng.choice(("cmp", "and", "or", "not", "null_test", "in", "case", "leaf"))
         if kind == "leaf":
             return _rand_expr(rng, ctx, "bool", 0)
         if kind == "not":
-            return e_un("not", _rand_expr(rng, ctx, "bool", depth - 1, arith_budget=arith_budget))
+            return e_un("not", _rand_expr(rng, ctx, "bool", depth - 1, **kw))
         if kind in ("and", "or"):
             return e_bin(
                 kind,
-                _rand_expr(rng, ctx, "bool", depth - 1, arith_budget=arith_budget),
-                _rand_expr(rng, ctx, "bool", depth - 1, arith_budget=arith_budget),
+                _rand_expr(rng, ctx, "bool", depth - 1, **kw),
+                _rand_expr(rng, ctx, "bool", depth - 1, **kw),
             )
         if kind == "null_test":
             arg_t = rng.choice(ctx) if ctx and rng.random() < 0.8 else rng.choice(SQL_TYPES)
             return e_un(
                 rng.choice(("is_null", "is_not_null")),
-                _rand_expr(rng, ctx, arg_t, depth - 1, arith_budget=arith_budget),
+                _rand_expr(rng, ctx, arg_t, depth - 1, **kw),
             )
         if kind == "cmp":
             arg_t = rng.choice(ctx) if ctx and rng.random() < 0.8 else rng.choice(SQL_TYPES)
-            op = rng.choice(CMP_OPS)
             e = e_bin(
-                op,
-                _rand_expr(rng, ctx, arg_t, depth - 1, arith_budget=arith_budget),
-                _rand_expr(rng, ctx, arg_t, depth - 1, arith_budget=arith_budget),
+                rng.choice(CMP_OPS),
+                _rand_expr(rng, ctx, arg_t, depth - 1, **kw),
+                _rand_expr(rng, ctx, arg_t, depth - 1, **kw),
             )
             return e_un("not", e) if rng.random() < 0.25 else e
         if kind == "in":
             arg_t = rng.choice(ctx) if ctx and rng.random() < 0.8 else rng.choice(SQL_TYPES)
-            k = rng.choice((0, 1, 2, 3, 4))
-            vs = [_rand_datum(rng, arg_t, null_prob=0.3) for _ in range(k)]
-            e = e_in(_rand_expr(rng, ctx, arg_t, depth - 1, arith_budget=arith_budget), vs)
+            vs = [_rand_datum(rng, arg_t, null_prob=0.3) for _ in range(rng.choice((0, 1, 2, 3, 4)))]
+            e = e_in(_rand_expr(rng, ctx, arg_t, depth - 1, **kw), vs)
             return e_un("not", e) if rng.random() < 0.35 else e
         return e_case(
-            _rand_expr(rng, ctx, "bool", depth - 1, arith_budget=arith_budget),
-            _rand_expr(rng, ctx, "bool", depth - 1, arith_budget=arith_budget),
-            _rand_expr(rng, ctx, "bool", depth - 1, arith_budget=arith_budget),
+            _rand_expr(rng, ctx, "bool", depth - 1, **kw),
+            _rand_expr(rng, ctx, "bool", depth - 1, **kw),
+            _rand_expr(rng, ctx, "bool", depth - 1, **kw),
         )
 
     if want == "int":
         choices = ["case", "leaf", "neg"]
         if arith_budget > 0:
-            choices.extend(["add_sub", "mul", "div_mod"])
+            choices.extend(["add_sub", "div_mod"])
+            if allow_mul:
+                choices.append("mul")
         kind = rng.choice(choices)
         if kind == "leaf":
             return _rand_expr(rng, ctx, "int", 0)
         if kind == "neg":
-            return e_un("neg", _rand_expr(rng, ctx, "int", depth - 1, arith_budget=arith_budget))
+            return e_un("neg", _rand_expr(rng, ctx, "int", depth - 1, **kw))
         if kind == "add_sub":
+            next_kw = {"arith_budget": arith_budget - 1, "allow_mul": allow_mul}
             return e_bin(
                 rng.choice(("add", "sub")),
-                _rand_expr(rng, ctx, "int", depth - 1, arith_budget=arith_budget - 1),
-                _rand_expr(rng, ctx, "int", depth - 1, arith_budget=arith_budget - 1),
+                _rand_expr(rng, ctx, "int", depth - 1, **next_kw),
+                _rand_expr(rng, ctx, "int", depth - 1, **next_kw),
             )
         if kind == "mul":
+            leaf_kw = {"arith_budget": 0, "allow_mul": False}
             return e_bin(
                 "mul",
-                _rand_expr(rng, ctx, "int", depth - 1, arith_budget=0),
-                _rand_expr(rng, ctx, "int", depth - 1, arith_budget=0),
+                _rand_expr(rng, ctx, "int", depth - 1, **leaf_kw),
+                _rand_expr(rng, ctx, "int", depth - 1, **leaf_kw),
             )
         if kind == "div_mod":
             divisor = rng.choice((-7, -5, -3, -2, -1, 1, 2, 3, 4, 5, 7))
             return e_bin(
                 rng.choice(ARITH_DIV),
-                _rand_expr(rng, ctx, "int", depth - 1, arith_budget=arith_budget - 1),
+                _rand_expr(rng, ctx, "int", depth - 1, arith_budget=arith_budget - 1, allow_mul=allow_mul),
                 e_lit(divisor),
             )
         return e_case(
-            _rand_expr(rng, ctx, "bool", depth - 1, arith_budget=arith_budget),
-            _rand_expr(rng, ctx, "int", depth - 1, arith_budget=arith_budget),
-            _rand_expr(rng, ctx, "int", depth - 1, arith_budget=arith_budget),
+            _rand_expr(rng, ctx, "bool", depth - 1, **kw),
+            _rand_expr(rng, ctx, "int", depth - 1, **kw),
+            _rand_expr(rng, ctx, "int", depth - 1, **kw),
         )
 
     # want == "text"
@@ -1387,21 +1421,21 @@ def _rand_expr(
     if kind == "leaf" or arith_budget <= 0:
         return _rand_expr(rng, ctx, "text", 0)
     if kind == "concat":
+        next_kw = {"arith_budget": arith_budget - 1, "allow_mul": allow_mul}
         return e_bin(
             "concat",
-            _rand_expr(rng, ctx, "text", depth - 1, arith_budget=arith_budget - 1),
-            _rand_expr(rng, ctx, "text", depth - 1, arith_budget=arith_budget - 1),
+            _rand_expr(rng, ctx, "text", depth - 1, **next_kw),
+            _rand_expr(rng, ctx, "text", depth - 1, **next_kw),
         )
     return e_case(
-        _rand_expr(rng, ctx, "bool", depth - 1, arith_budget=arith_budget),
-        _rand_expr(rng, ctx, "text", depth - 1, arith_budget=arith_budget),
-        _rand_expr(rng, ctx, "text", depth - 1, arith_budget=arith_budget),
+        _rand_expr(rng, ctx, "bool", depth - 1, **kw),
+        _rand_expr(rng, ctx, "text", depth - 1, **kw),
+        _rand_expr(rng, ctx, "text", depth - 1, **kw),
     )
 
 
 def _rand_tables(rng: random.Random) -> list[dict[str, Any]]:
     ntables = rng.choice((1, 2, 2, 3))
-    # Shared key pool increases multi-way equijoin hits and duplicate-key multiplicities.
     int_keys = [-1, 0, 1, 2, 3]
     text_keys = ["", "a", "b", "1", "01"]
     col_name_pool = ("id", "k", "val", "tag", "flag")
@@ -1421,7 +1455,6 @@ def _rand_tables(rng: random.Random) -> list[dict[str, Any]]:
         rows: list[list[Any]] = []
         for _ in range(nrows):
             if rows and rng.random() < 0.25:
-                # Duplicate an existing row to exercise bag semantics and DISTINCT.
                 rows.append(list(rng.choice(rows)))
                 continue
             row: list[Any] = []
@@ -1449,16 +1482,22 @@ def _rand_query(
     allow_join: bool = True,
 ) -> tuple[dict[str, Any], list[SqlType]]:
     """Generate a well-typed query (matching `target_ctx` when supplied for `UNION ALL`)."""
+    # Only multiply directly above base tables so stacked projections grow linearly and never
+    # approach SQLite's signed 64-bit integer ceiling.
+    proj_kw = {"arith_budget": 1, "allow_mul": depth <= 1}
+
     if target_ctx is not None:
-        # Either pick a table with matching schema or project a generated subquery onto target_ctx.
         same = [t for t in tables if [c["type"] for c in t["columns"]] == target_ctx]
         if same and (depth <= 0 or rng.random() < 0.45):
             q = q_table(rng.choice(same)["name"])
             if rng.random() < 0.5:
-                q = q_select(q, _rand_expr(rng, target_ctx, "bool", rng.randint(1, 2)))
+                q = q_select(q, _rand_expr(rng, target_ctx, "bool", rng.randint(1, 2), **proj_kw))
             return q, list(target_ctx)
         sub, sub_ctx = _rand_query(rng, tables, max(0, depth - 1), allow_join=allow_join)
-        exprs = [_rand_expr(rng, sub_ctx, t, rng.randint(0, 2)) for t in target_ctx]
+        exprs = [
+            _rand_expr(rng, sub_ctx, t, rng.randint(0, 2), arith_budget=1, allow_mul=sub["op"] == "table")
+            for t in target_ctx
+        ]
         return q_project(sub, exprs), list(target_ctx)
 
     if depth <= 0:
@@ -1472,21 +1511,21 @@ def _rand_query(
 
     if op == "select":
         sub, ctx = _rand_query(rng, tables, depth - 1, allow_join=allow_join)
-        # Sometimes filter on only a prefix/suffix of columns to trigger join predicate pushdown!
+        pred_kw = {"arith_budget": 1, "allow_mul": sub["op"] == "table"}
         if len(ctx) >= 2 and rng.random() < 0.4:
             split = rng.randint(1, len(ctx) - 1)
             if rng.random() < 0.5:
-                pred = _rand_expr(rng, ctx[:split], "bool", rng.randint(1, 2))
+                pred = _rand_expr(rng, ctx[:split], "bool", rng.randint(1, 2), **pred_kw)
             else:
-                # Build over right suffix and shift column indices by `split`.
-                raw_pred = _rand_expr(rng, ctx[split:], "bool", rng.randint(1, 2))
+                raw_pred = _rand_expr(rng, ctx[split:], "bool", rng.randint(1, 2), **pred_kw)
                 pred = _shift_cols(raw_pred, split)
         else:
-            pred = _rand_expr(rng, ctx, "bool", rng.randint(1, 3))
+            pred = _rand_expr(rng, ctx, "bool", rng.randint(1, 3), **pred_kw)
         return q_select(sub, pred), ctx
 
     if op == "project":
         sub, ctx = _rand_query(rng, tables, depth - 1, allow_join=allow_join)
+        on_base = sub["op"] == "table"
         out_arity = rng.randint(1, 4)
         out_ctx: list[SqlType] = []
         exprs: list[dict[str, Any]] = []
@@ -1497,34 +1536,29 @@ def _rand_query(
                 out_ctx.append(ctx[idx])
             else:
                 wt = rng.choice(SQL_TYPES)
-                exprs.append(_rand_expr(rng, ctx, wt, rng.randint(0, 2)))
+                exprs.append(
+                    _rand_expr(rng, ctx, wt, rng.randint(0, 2), arith_budget=2 if on_base else 1, allow_mul=on_base)
+                )
                 out_ctx.append(wt)
         return q_project(sub, exprs), out_ctx
 
     if op == "join":
-        # Cap join fanout to avoid huge Cartesian blowups on deep trees.
         l_q, l_ctx = _rand_query(rng, tables, depth - 1, allow_join=depth >= 3)
         r_q, r_ctx = _rand_query(rng, tables, max(0, depth - 2), allow_join=False)
         full_ctx = l_ctx + r_ctx
         if len(full_ctx) > 8:
-            # Project left down first to keep arity compact.
             keep = min(3, len(l_ctx))
             l_q = q_project(l_q, [e_col(i) for i in range(keep)])
             l_ctx = l_ctx[:keep]
             full_ctx = l_ctx + r_ctx
-        eq_pairs = [
-            (i, j)
-            for i, lt in enumerate(l_ctx)
-            for j, rt in enumerate(r_ctx)
-            if lt == rt
-        ]
+        eq_pairs = [(i, j) for i, lt in enumerate(l_ctx) for j, rt in enumerate(r_ctx) if lt == rt]
         mode = rng.choice(("equi", "equi", "on", "cross"))
         if mode == "equi" and eq_pairs:
             li, rj = rng.choice(eq_pairs)
             return q_join(l_q, r_q, eq_cols=[li, rj]), full_ctx
         if mode == "cross":
             return q_join(l_q, r_q), full_ctx
-        on_pred = _rand_expr(rng, full_ctx, "bool", rng.randint(1, 2))
+        on_pred = _rand_expr(rng, full_ctx, "bool", rng.randint(1, 2), arith_budget=1, allow_mul=False)
         return q_join(l_q, r_q, on=on_pred), full_ctx
 
     if op == "union_all":
@@ -1532,7 +1566,6 @@ def _rand_query(
         r_q, _ = _rand_query(rng, tables, depth - 1, target_ctx=l_ctx, allow_join=False)
         return q_union_all(l_q, r_q), l_ctx
 
-    # op == "distinct"
     sub, ctx = _rand_query(rng, tables, depth - 1, allow_join=allow_join)
     return q_distinct(sub), ctx
 
@@ -1590,17 +1623,12 @@ class SuiteReport:
     simplifier_rewrites: int = 0
     equijoin_checks: int = 0
     boundary_checks: int = 0
-    self_test_ok: bool = False
     elapsed_s: float = 0.0
-    failures: list[str] = None  # type: ignore[assignment]
-
-    def __post_init__(self) -> None:
-        if self.failures is None:
-            self.failures = []
+    failures: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
-        return self.self_test_ok and not self.failures
+        return not self.failures
 
 
 def verify_one_result(case: DiffCase, code: int, out: dict[str, Any]) -> tuple[bool, int, str | None]:
@@ -1624,29 +1652,30 @@ def verify_one_result(case: DiffCase, code: int, out: dict[str, Any]) -> tuple[b
         return False, 0, f"{case.name}: missing `simplified` section"
     if simp.get("status") != "ok" or not simp.get("matchesRaw"):
         return False, 0, f"{case.name}: simplified evaluation diverged from raw: {simp}"
+    changed = simp.get("changed")
+    if not isinstance(changed, bool):
+        return False, 0, f"{case.name}: missing boolean `simplified.changed`: {simp}"
     simp_bag = bag_from_json_rows(simp["rows"], col_types)
     if simp_bag != lean_bag:
         return False, 0, f"{case.name}: simplified bag != raw bag"
 
-    rewritten = simp["ast"] != case.spec["query"]
-
     equijoins = out.get("equijoinSizes", [])
     for ej in equijoins:
         if not ej.get("matchesJoinRows"):
-            return rewritten, len(equijoins), f"{case.name}: joinSize mismatch: {ej}"
+            return changed, len(equijoins), f"{case.name}: joinSize mismatch: {ej}"
 
     try:
         sqlite_raw = execute_sqlite(case.spec)
         sqlite_raw_bag = bag_from_sqlite_rows(sqlite_raw, col_types)
     except Exception as exc:  # noqa: BLE001
-        return rewritten, len(equijoins), f"{case.name}: SQLite raw execution error: {exc}"
+        return changed, len(equijoins), f"{case.name}: SQLite raw execution error: {exc}"
 
     if lean_bag != sqlite_raw_bag:
         only_lean = lean_bag - sqlite_raw_bag
         only_sqlite = sqlite_raw_bag - lean_bag
         sql, _ = query_to_sql(case.spec["query"], {t["name"]: t for t in case.spec["tables"]})
         return (
-            rewritten,
+            changed,
             len(equijoins),
             f"{case.name}: BAG MISMATCH (Cslib.SQL vs SQLite)!\n"
             f"  SQL: {sql}\n"
@@ -1654,21 +1683,20 @@ def verify_one_result(case: DiffCase, code: int, out: dict[str, Any]) -> tuple[b
             f"  only in SQLite:    {dict(only_sqlite)}",
         )
 
-    # Also execute the simplified query AST in SQLite!
     try:
         sqlite_simp = execute_sqlite(case.spec, query_override=simp["ast"])
         sqlite_simp_bag = bag_from_sqlite_rows(sqlite_simp, col_types)
     except Exception as exc:  # noqa: BLE001
-        return rewritten, len(equijoins), f"{case.name}: SQLite simplified execution error: {exc}"
+        return changed, len(equijoins), f"{case.name}: SQLite simplified execution error: {exc}"
 
     if lean_bag != sqlite_simp_bag:
         return (
-            rewritten,
+            changed,
             len(equijoins),
             f"{case.name}: BAG MISMATCH on simplified query AST in SQLite!",
         )
 
-    return rewritten, len(equijoins), None
+    return changed, len(equijoins), None
 
 
 def run_suite(
@@ -1681,15 +1709,6 @@ def run_suite(
     start = time.monotonic()
     report = SuiteReport()
 
-    # 1. Built-in `--self-test` of `sql_eval`.
-    st = subprocess.run(
-        [str(sql_eval_bin), "--self-test"], capture_output=True, text=True, timeout=30, check=False
-    )
-    report.self_test_ok = st.returncode == 0
-    if not report.self_test_ok:
-        report.failures.append(f"sql_eval --self-test failed (rc={st.returncode}): {st.stdout} {st.stderr}")
-
-    # 2. Curated + random differential cases against SQLite.
     cur = curated_cases()
     rnd = generate_random_cases(random_count, seed)
     all_cases = cur + rnd
@@ -1710,7 +1729,6 @@ def run_suite(
         if err is not None:
             report.failures.append(err)
 
-    # 3. Specification-boundary cases.
     for bc in boundary_cases():
         report.boundary_checks += 1
         code, out, stderr = invoke_sql_eval(
@@ -1718,7 +1736,8 @@ def run_suite(
         )
         if code != bc.expect_code:
             report.failures.append(
-                f"boundary/{bc.name}: exit {code} != {bc.expect_code} (out={out}, err={stderr.strip()})"
+                f"boundary/{bc.name}: exit {code} != {bc.expect_code} "
+                f"(out={out}, err={stderr.strip()})"
             )
             continue
         if bc.expect_status and out.get("status") != bc.expect_status:
@@ -1733,12 +1752,15 @@ def run_suite(
             report.failures.append(
                 f"boundary/{bc.name}: rowCount {out.get('rowCount')!r} != {bc.expect_row_count!r}"
             )
-        if bc.expect_value is not None and out.get("value") != bc.expect_value:
+        if bc.expect_value is not _UNSET and (
+            "value" not in out or out["value"] != bc.expect_value
+            or type(out["value"]) is not type(bc.expect_value)
+        ):
             report.failures.append(
                 f"boundary/{bc.name}: value {out.get('value')!r} != {bc.expect_value!r}"
             )
         simp = out.get("simplified")
-        if simp is not None and not simp.get("matchesRaw", True):
+        if simp is not None and not simp.get("matchesRaw", False):
             report.failures.append(f"boundary/{bc.name}: simplifier changed evaluation: {out}")
         if bc.sqlite_sql is not None and bc.expect_sqlite_rows is not None:
             conn = sqlite3.connect(":memory:")
@@ -1807,7 +1829,6 @@ def main(argv: list[str] | None = None) -> int:
                     "simplifierRewrites": report.simplifier_rewrites,
                     "equijoinSizeChecks": report.equijoin_checks,
                     "boundaryChecks": report.boundary_checks,
-                    "selfTestOk": report.self_test_ok,
                     "elapsedSeconds": round(report.elapsed_s, 3),
                     "failures": report.failures,
                 },
