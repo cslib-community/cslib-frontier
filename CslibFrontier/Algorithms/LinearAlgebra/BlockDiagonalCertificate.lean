@@ -213,10 +213,9 @@ namespace Cslib.LinearAlgebra.RatLTI
 
 variable {n m p : ℕ}
 
-/-- The **submodel of `G` on the states listed in `b`**, in that order, read as a model with `k`
-states (`k = b.length` is the intended case): the rows of `A`, `B` and the columns of `A`, `C`
-on those states, and no feedthrough. -/
-@[expose] def restrict (G : RatLTI n m p) (k : ℕ) (b : List (Fin n)) : RatLTI k m p where
+/-- The **submodel of `G` on the states listed in `b`**, in that order: the rows of `A`, `B` and
+the columns of `A`, `C` on those states, and no feedthrough. -/
+@[expose] def restrict (G : RatLTI n m p) (b : List (Fin n)) : RatLTI b.length m p where
   A := b.map fun i => b.map fun j => (G.A.getD i.val []).getD j.val 0
   B := b.map fun i => G.B.getD i.val []
   C := G.C.map fun row => b.map fun j => row.getD j.val 0
@@ -224,7 +223,7 @@ on those states, and no feedthrough. -/
 
 /-- The real system of the submodel is the subsystem of the real system. -/
 theorem toSystem_restrict (G : RatLTI n m p) (b : List (Fin n)) :
-    (G.restrict b.length b).toSystem = G.toSystem.restrict b := by
+    (G.restrict b).toSystem = G.toSystem.restrict b := by
   simp only [toSystem, restrict, LTISystem.restrict, LTISystem.mk.injEq]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> ext i j
   · simp [List.getD_eq_getElem?_getD]
@@ -267,7 +266,7 @@ theorem transferFunction_eq_sum_restrict (G : RatLTI n m p) {parts : List (List 
     (h : G.blockCheck parts = true) {s : ℂ}
     (hs : IsUnit (s • (1 : Matrix (Fin n) (Fin n) ℂ) - G.toSystem.A.map (algebraMap ℝ ℂ))) :
     G.toSystem.transferFunction s = G.toSystem.D.map (algebraMap ℝ ℂ) +
-      (parts.map fun b => (G.restrict b.length b).toSystem.transferFunction s).sum := by
+      (parts.map fun b => (G.restrict b).toSystem.transferFunction s).sum := by
   obtain ⟨hcount, hblock⟩ := of_blockCheck h
   simp only [toSystem_restrict]
   exact G.toSystem.transferFunction_eq_sum_restrict hcount hblock hs
@@ -282,13 +281,15 @@ structure BlockGroup (n m p : ℕ) where
   /-- The parts of the state, one per block. -/
   parts : List (List (Fin n))
 
-/-- **The group check.** `blockCheck` for the parts of all groups, and every part of a group has
-`k` states and restricts to the group's model, with equal rows. -/
+/-- **The group check.** `blockCheck` for the parts of all groups, and every part `b` of a group
+has `k` states and its submodel `G.restrict b` has the rows of the group's model. The submodel
+has `b.length` states and the model `k`; the rows are compared only once `b.length = k` is
+checked. -/
 @[expose] def groupCheck (G : RatLTI n m p) (groups : List (BlockGroup n m p)) : Bool :=
   G.blockCheck (groups.flatMap BlockGroup.parts) &&
     groups.all fun g => g.parts.all fun b =>
-      b.length == g.k && (G.restrict g.k b).A == g.model.A && (G.restrict g.k b).B == g.model.B &&
-        (G.restrict g.k b).C == g.model.C && (G.restrict g.k b).D == g.model.D
+      b.length == g.k && (G.restrict b).A == g.model.A && (G.restrict b).B == g.model.B &&
+        (G.restrict b).C == g.model.C && (G.restrict b).D == g.model.D
 
 /-- **Equal blocks add up.** If `groupCheck` accepts, then at every `s` where `s I - A` is
 invertible, `H s = D + Σ_g m_g • H_g s`, where `H_g` is the transfer function of the model of the

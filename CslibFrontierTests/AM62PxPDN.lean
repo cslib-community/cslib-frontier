@@ -83,7 +83,8 @@ are assumptions, not measurements. The theorems are about the circuits the texts
   `D + Σ_g m_g H_g` (`Cslib.LinearAlgebra.RatLTI.transferFunction_eq_sum_groups`). The identity
   `m • H(R, L, C) = H(R / m, L / m, m C)` (`Cslib.Electrical.nsmul_seriesRLC_transferFunction`)
   turns this into the transfer function of `lumpText`'s realization (`pdn_transferFunction_eq`),
-  so the band certificates of `lumpText` apply.
+  so the band certificates of `lumpText` apply. `pdn_mispaired_rejected` checks that a partition
+  with a valid state coverage but an off-block entry of `A` is rejected.
 * `lumpText`: the lumped equivalent of the baseline, each group of `m` identical capacitors as
   one branch with `ESR / m`, `(ESL + loop) / m` and `m C` (9 states).
   `lump_impedance_le`: the same bounds for `lumpText`.
@@ -1343,6 +1344,22 @@ def pdnGroups : List (RatLTI.BlockGroup 49 1 1) :=
 /-- **`pdnLTI` is block diagonal by branch**, and its blocks are the branch models of
 `pdnGroups`. -/
 theorem pdn_groupCheck : pdnLTI.groupCheck pdnGroups = true := by decide +kernel
+
+/-- The parts of `pdnGroups` with the inductor currents of the first two `1 µF` branches swapped:
+`[24, 3]` and `[25, 2]` in place of `[24, 2]` and `[25, 3]`. Every state still occurs exactly
+once, but the row of the capacitor voltage `24` has a nonzero entry in the column of its own
+current `2`, which is now in another part. -/
+def pdnMispaired : List (List (Fin 49)) :=
+  [[24, 3], [25, 2]] ++
+    (pdnGroups.flatMap RatLTI.BlockGroup.parts).filter fun b => b != [24, 2] && b != [25, 3]
+
+/-- **`blockCheck` rejects an off-block entry when the state coverage is valid**: the partition
+`pdnMispaired` covers every state exactly once, so the rejection comes from the block
+condition on the rows of `A`. -/
+theorem pdn_mispaired_rejected :
+    (List.finRange 49).all (fun i => pdnMispaired.flatten.count i == 1) = true ∧
+      pdnLTI.blockCheck pdnMispaired = false := by
+  decide +kernel
 
 /-- The blocks of `lumpLTI`, in the order of `pdnGroups`: each group of `pdnGroups` lumped into
 one branch. -/
