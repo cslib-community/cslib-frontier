@@ -80,9 +80,9 @@ A stability certificate for the rows `shiftRows n σ A` of `A - σ • 1` gives 
 (`LyapunovCert.re_lt_of_check_shiftRows`), so the two certificates together bracket the spectral
 abscissa, `ε ≤ α(A) < σ`.
 
-**Completeness.** For a given `P` and rate `ε`, some certificate is accepted exactly when `P` is
-symmetric, `xᵀ P x < 0` for some real `x` and the shifted residual is `⪰ 0` over `ℝ`
-(`InstabilityCert.exists_check_iff`). With `P` free and `ε > 0`, a rational `A` has an accepted
+**Completeness.** For a given `P` and rate `ε`, some certificate is accepted exactly when `A` and
+`P` are both lists of `n` rows of `n` entries, `P` is symmetric, `xᵀ P x < 0` for some real `x`
+and the shifted residual is `⪰ 0` over `ℝ` (`InstabilityCert.exists_check_iff`). With `P` free and `ε > 0`, a rational `A` has an accepted
 certificate exactly when `α(A) > 0` (`InstabilityCert.exists_check_iff_exists_re_pos`). If `A` has
 an eigenvalue with `re μ > 0`, a rational `ε ∈ (0, re μ)` that avoids the finitely many values
 `re (μ₁ + μ₂) / 2` makes the Lyapunov map of `A - ε • 1` injective, so
