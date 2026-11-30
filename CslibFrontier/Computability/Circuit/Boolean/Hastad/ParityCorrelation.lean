@@ -116,24 +116,6 @@ private theorem leafSize_toFormula_succ {n d : ℕ} (op : AltOp) (fs : AltFormul
   cases op <;> simp only [AltFormula.toFormula, Formula.leafSize_gate, AltOp.dual] <;>
     (rw [← List.sum_ofFn]; (conv_rhs => rw [← List.ofFn_get fs, List.map_ofFn]); rfl)
 
-private theorem sum_map_filter_le {α : Type*} (l : List α) (p : α → Bool) (w : α → ℕ) :
-    ((l.filter p).map w).sum ≤ (l.map w).sum := by
-  induction l with
-  | nil => simp
-  | cons a tl ih =>
-    cases hp : p a <;> simp [hp] <;> omega
-
-private theorem sum_map_le_mul_sum_map {α : Type*} (l : List α) (d : ℕ) (u v : α → ℕ)
-    (h : ∀ a ∈ l, u a ≤ d * v a) :
-    (l.map u).sum ≤ d * (l.map v).sum := by
-  induction l with
-  | nil => simp
-  | cons a tl ih =>
-    simp only [List.map_cons, List.sum_cons, Nat.mul_add]
-    have ha := h a List.mem_cons_self
-    have htl := ih fun b hb => h b (List.mem_cons_of_mem a hb)
-    omega
-
 /-- Every alternating formula of depth `d` either computes a constant Boolean function or is
 equivalent to an alternating formula of depth `d` whose gate count is at most
 `d * (AltFormula.toFormula op f).leafSize`, with at least one literal leaf. -/
@@ -196,7 +178,7 @@ private theorem altFormula_const_or_pruned {n d : ℕ} (op : AltOp) (f : AltForm
             omega
         have hkept_le : (kept.map L).sum ≤ (AltFormula.toFormula op f).leafSize := by
           rw [leafSize_toFormula_succ]
-          exact sum_map_filter_le f (fun g => decide (isNonConst g)) L
+          exact (List.filter_sublist.map L).sum_le_sum fun _ _ => Nat.zero_le _
         refine ⟨kept.map prune, fun x => ?_, ?_, hkept_pos.trans hkept_le⟩
         · suffices hiff : AltFormula.eval (d := d + 1) op (kept.map prune) x = altNeutral op ↔
               AltFormula.eval (d := d + 1) op f x = altNeutral op by
@@ -219,9 +201,8 @@ private theorem altFormula_const_or_pruned {n d : ℕ} (op : AltOp) (f : AltForm
             exact h g hgf
         · have hsum_sz :
               ((kept.map prune).map AltFormula.size).sum ≤ d * (kept.map L).sum := by
-            rw [List.map_map]
-            exact sum_map_le_mul_sum_map kept d (AltFormula.size ∘ prune) L fun g hgk =>
-              (hprune g (hkept_mem g hgk).2).2.1
+            rw [List.map_map, ← List.sum_map_mul_left]
+            exact List.sum_le_sum fun g hgk => (hprune g (hkept_mem g hgk).2).2.1
           have hstep : 1 + d * (kept.map L).sum ≤ (d + 1) * (kept.map L).sum := by
             rw [Nat.add_mul, one_mul]
             omega
