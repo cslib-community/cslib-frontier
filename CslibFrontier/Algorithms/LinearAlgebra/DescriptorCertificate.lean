@@ -152,15 +152,20 @@ theorem ofList_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
   | 0, _, _ => true
   | n + 1, v, w => v.headD 0 + w.headD 0 == 0 && sumIsZero n v.tail w.tail
 
-private theorem getD_add_getD_eq_zero_of_sumIsZero :
-    ∀ {n : ℕ} {v w : List ℚ}, sumIsZero n v w = true → ∀ i < n, v.getD i 0 + w.getD i 0 = 0
-  | 0, _, _, _, i, hi => absurd hi (Nat.not_lt_zero i)
-  | n + 1, v, w, h, i, hi => by
-    simp only [sumIsZero, Bool.and_eq_true, beq_iff_eq] at h
-    rcases i with _ | i
-    · cases v <;> cases w <;> simp_all
-    · have := getD_add_getD_eq_zero_of_sumIsZero h.2 i (by omega)
-      cases v <;> cases w <;> simp_all
+/-- `sumIsZero n v w` holds exactly when `v i + w i = 0` for every `i < n`, entries read with
+zero padding. -/
+theorem sumIsZero_iff :
+    ∀ {n : ℕ} {v w : List ℚ}, sumIsZero n v w = true ↔ ∀ i < n, v.getD i 0 + w.getD i 0 = 0
+  | 0, _, _ => by simp [sumIsZero]
+  | n + 1, v, w => by
+    rw [sumIsZero, Bool.and_eq_true, beq_iff_eq, sumIsZero_iff, Nat.forall_lt_succ_left]
+    cases v <;> cases w <;> simp
+
+/-- An accepted `sumIsZero n v w` gives `v i + w i = 0` for every `i < n`, entries read with
+zero padding. -/
+theorem getD_add_getD_eq_zero_of_sumIsZero :
+    ∀ {n : ℕ} {v w : List ℚ}, sumIsZero n v w = true → ∀ i < n, v.getD i 0 + w.getD i 0 = 0 :=
+  sumIsZero_iff.1
 
 /-- Whether `z₀` is an equilibrium, `F z₀ + b = 0`, of the system with `N` unknowns. -/
 @[expose] def isEquilibriumRows (N : ℕ) (F : List (List ℚ)) (b z₀ : List ℚ) : Bool :=
@@ -206,22 +211,11 @@ theorem isEquilibrium_of_isEquilibriumRows {N m : ℕ} {E F G : List (List ℚ)}
   change (realOfRows N N F *ᵥ realOfList N z₀) i + realOfList N b i = 0
   simpa only [mulVec, dotProduct, realOfRows, map_apply] using hi
 
-private theorem sumIsZero_of_getD : ∀ {n : ℕ} {v w : List ℚ},
-    (∀ i < n, v.getD i 0 + w.getD i 0 = 0) → sumIsZero n v w = true
-  | 0, _, _, _ => rfl
-  | n + 1, v, w, h => by
-    simp only [sumIsZero, Bool.and_eq_true, beq_iff_eq]
-    refine ⟨?_, sumIsZero_of_getD fun i hi => ?_⟩
-    · have := h 0 (Nat.succ_pos n)
-      cases v <;> cases w <;> simp_all
-    · have := h (i + 1) (by omega)
-      cases v <;> cases w <;> simp_all
-
 /-- **Completeness of the equilibrium check** over `ℚ`: a rational solution of `F z₀ + b = 0` is
 accepted. -/
 theorem isEquilibriumRows_of_mulVec_add_eq_zero {N : ℕ} {F : List (List ℚ)} {b z₀ : List ℚ}
     (h : ofLists N N F *ᵥ ofList N z₀ + ofList N b = 0) : isEquilibriumRows N F b z₀ = true := by
-  refine sumIsZero_of_getD fun i hi => ?_
+  refine sumIsZero_iff.2 fun i hi => ?_
   have := congrFun h ⟨i, hi⟩
   rwa [Pi.add_apply, ← ofList_rowsMulVec, ofList_apply, ofList_apply] at this
 
