@@ -269,8 +269,8 @@ theorem eval_exec_honestRunEnv_schnorr7 (κ : ℕ) (z : List Bool) :
     SigmaZKInternal.ensureProverRespVal, constParams, schnorr7, schnorr, linear, schnorr7Commit,
     schnorr7GroupCommit, schnorr7Rel, valComStepRouted, valComStepInput, valComStepBackdoor,
     valComApplyOpen, valComApplyDeliverCommit, valComApplyDeliverOpen, valComReceiverView,
-    ValComState.committed, LinearMap.toSpanSingleton_apply, Function.comp_def, smul_eq_mul,
-    mul_one, PMF.map_bind, PMF.bind_const]
+    ValComState.committed, Function.comp_def, smul_eq_mul, mul_one, PMF.map_bind,
+    PMF.bind_const]
 
 /-! ### 4. Non-surjective linear Schnorr regression over `ZMod 7 × ZMod 7` -/
 

@@ -137,7 +137,7 @@ private theorem oneShotBad_aux {Query : Type} {spec : Query → Type} {S α : Ty
                     obtain ⟨hgs', hna⟩ := hdisarm (a, (s', false)) hmem rfl
                     have hle := ih a s' false (fun _ => hgs')
                     simp only [Bool.false_eq_true, ↓reduceIte, hna] at hle
-                    rw [le_zero_iff.mp hle, mul_zero]
+                    rw [nonpos_iff_eq_zero.mp hle, mul_zero]
                     exact zero_le
                 · simp only [PMF.mem_support_iff, not_not] at hmem
                   rw [hmem, zero_mul]
