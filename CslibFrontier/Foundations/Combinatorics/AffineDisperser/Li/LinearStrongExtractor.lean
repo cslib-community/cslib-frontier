@@ -667,8 +667,7 @@ theorem rsEvalOf_add {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
 equipped with an additive equivalence `eqv : F ≃+ BitString w`. -/
 @[expose] noncomputable def rsHadamardCodeOf {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
     (n : ℕ) (x : BitString n) (idx : BitString (w + w)) : Bool :=
-  let p := (Fin.appendEquiv w w).symm idx
-  eqv (rsEvalOf eqv n x (eqv.symm p.1)) ⬝ᵥ p.2
+  eqv (rsEvalOf eqv n x (eqv.symm (BitString.fstBits idx))) ⬝ᵥ BitString.sndBits idx
 
 /-- `rsHadamardCodeOf` is `𝔽₂`-linear in the message `x`. -/
 theorem rsHadamardCodeOf_add {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
@@ -692,8 +691,9 @@ theorem hammingDist_rsHadamardCodeOf_ge {F : Type*} [Field F]
     (Equiv.prodCongr eqv.toEquiv (Equiv.refl _)).trans (Fin.appendEquiv w w)
   have hcode (m : BitString n) (p : F × BitString w) :
       rsHadamardCodeOf eqv n m (e p) = hadamardCode (eqv (rsEvalOf eqv n m p.1)) p.2 := by
-    simp only [rsHadamardCodeOf, e, Equiv.trans_apply, Equiv.symm_apply_apply,
-      Equiv.prodCongr_apply, AddEquiv.toEquiv_eq_coe, EquivLike.coe_coe, hadamardCode_apply]
+    simp only [rsHadamardCodeOf, BitString.fstBits, BitString.sndBits, e, Equiv.trans_apply,
+      Equiv.symm_apply_apply, Equiv.prodCongr_apply, AddEquiv.toEquiv_eq_coe, EquivLike.coe_coe,
+      hadamardCode_apply]
     change eqv (rsEvalOf eqv n m (eqv.symm (eqv p.1))) ⬝ᵥ p.2 = _
     rw [AddEquiv.symm_apply_apply]
   have hdist_eq : hammingDist (rsHadamardCodeOf eqv n x) (rsHadamardCodeOf eqv n y) =
@@ -770,9 +770,10 @@ theorem hammingDist_rsHadamardCodeOf_ge {F : Type*} [Field F]
     _ ≤ _ := by exact_mod_cast (Nat.mul_le_mul_left _ houter).trans hconcat
 
 /-- **Binary Johnson list-decoding bound for `rsHadamardCodeOf`**: whenever `0 ≤ δ` and
-`rsDeg n w / (2 * 2 ^ w) ≤ δ ^ 2`, every received word `recv : BitString (w + w) → Bool` agrees
-with strictly fewer than `1 / (2 * δ ^ 2)` codewords on at least a `1 / 2 + δ` fraction of
-coordinates. -/
+`rsDeg n w / (2 * 2 ^ w) ≤ δ ^ 2`, for every received word `recv : BitString (w + w) → Bool`
+the list of codewords agreeing with `recv` on at least `(1 / 2 + δ) * 2 ^ (w + w)` coordinates
+satisfies `(#list : ℝ) * (2 * δ ^ 2) < 1`. In particular, for `0 < δ`, the list has strictly
+fewer than `1 / (2 * δ ^ 2)` codewords. -/
 theorem card_filter_rsHadamardCodeOf_agree_mul_lt_one {F : Type*} [Field F]
     {w : ℕ} (hw : w ≠ 0) (eqv : F ≃+ BitString w) (n : ℕ)
     {δ : ℝ} (hδ : 0 ≤ δ) (hparam : (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w) ≤ δ ^ 2)

@@ -166,6 +166,17 @@ private theorem card_polyBlock_inter_le {p D t m : ℕ} [Fact p.Prime]
     rw [Polynomial.coeff_sub, hP_coeff i.val r, hP_coeff j.val r, ite_eq_right hnot,
       ite_eq_right hnot, sub_self]
   -- Map each intersection point `z = x * p + y` injectively into roots of `P i - P j`.
+  have hpolyBlock_div : ∀ (k : Fin m) (z : Fin (p * p)) (x : Fin t),
+      z = ⟨x.val * p + polyEvalNat p D k.val x.val, by
+        have hlt : polyEvalNat p D k.val x.val < p := Nat.mod_lt _ hp.pos
+        have hx : x.val + 1 ≤ p := lt_of_lt_of_le x.isLt ht
+        nlinarith⟩ →
+      z.val / p = x.val ∧ z.val % p = polyEvalNat p D k.val x.val := by
+    intro k z x hzx
+    have hval : z.val = x.val * p + polyEvalNat p D k.val x.val := congrArg Fin.val hzx
+    have hlt : polyEvalNat p D k.val x.val < p := Nat.mod_lt _ hp.pos
+    exact ⟨by rw [hval, mul_comm, Nat.mul_add_div hp.pos, Nat.div_eq_of_lt hlt, add_zero],
+      by rw [hval, mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]⟩
   let proj : Fin (p * p) → ZMod p := fun z => ((z.val / p : ℕ) : ZMod p)
   have hmem_roots : ∀ z ∈ polyBlock p D t m hp.pos ht i ∩ polyBlock p D t m hp.pos ht j,
       proj z ∈ (P i.val - P j.val).roots.toFinset := by
@@ -173,19 +184,9 @@ private theorem card_polyBlock_inter_le {p D t m : ℕ} [Fact p.Prime]
     rw [Finset.mem_inter] at hz
     obtain ⟨xi, -, hxi⟩ := Finset.mem_image.mp hz.1
     obtain ⟨xj, -, hxj⟩ := Finset.mem_image.mp hz.2
-    have hval_i : z.val = xi.val * p + polyEvalNat p D i.val xi.val := (congrArg Fin.val hxi).symm
-    have hval_j : z.val = xj.val * p + polyEvalNat p D j.val xj.val := (congrArg Fin.val hxj).symm
-    have hlt_i : polyEvalNat p D i.val xi.val < p := Nat.mod_lt _ hp.pos
-    have hlt_j : polyEvalNat p D j.val xj.val < p := Nat.mod_lt _ hp.pos
-    have hdiv_i : z.val / p = xi.val := by
-      rw [hval_i, mul_comm, Nat.mul_add_div hp.pos, Nat.div_eq_of_lt hlt_i, add_zero]
-    have hdiv_j : z.val / p = xj.val := by
-      rw [hval_j, mul_comm, Nat.mul_add_div hp.pos, Nat.div_eq_of_lt hlt_j, add_zero]
+    obtain ⟨hdiv_i, hmod_i⟩ := hpolyBlock_div i z xi hxi.symm
+    obtain ⟨hdiv_j, hmod_j⟩ := hpolyBlock_div j z xj hxj.symm
     have hxij : xi.val = xj.val := hdiv_i.symm.trans hdiv_j
-    have hmod_i : z.val % p = polyEvalNat p D i.val xi.val := by
-      rw [hval_i, mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt_i]
-    have hmod_j : z.val % p = polyEvalNat p D j.val xj.val := by
-      rw [hval_j, mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt_j]
     have hev : polyEvalNat p D i.val xi.val = polyEvalNat p D j.val xi.val := by
       rw [← hmod_i, hmod_j, hxij]
     rw [Multiset.mem_toFinset, Polynomial.mem_roots hP_ne, Polynomial.IsRoot,
@@ -195,25 +196,18 @@ private theorem card_polyBlock_inter_le {p D t m : ℕ} [Fact p.Prime]
   have hinj : Set.InjOn proj
       ((polyBlock p D t m hp.pos ht i ∩ polyBlock p D t m hp.pos ht j : Finset _) : Set _) := by
     intro z₁ hz₁ z₂ hz₂ hproj
-    have hz1i := (Finset.mem_inter.mp (Finset.mem_coe.mp hz₁)).1
-    have hz2i := (Finset.mem_inter.mp (Finset.mem_coe.mp hz₂)).1
-    obtain ⟨x₁, -, hx₁⟩ := Finset.mem_image.mp hz1i
-    obtain ⟨x₂, -, hx₂⟩ := Finset.mem_image.mp hz2i
-    have hval1 : z₁.val = x₁.val * p + polyEvalNat p D i.val x₁.val := (congrArg Fin.val hx₁).symm
-    have hval2 : z₂.val = x₂.val * p + polyEvalNat p D i.val x₂.val := (congrArg Fin.val hx₂).symm
-    have hlt1 : polyEvalNat p D i.val x₁.val < p := Nat.mod_lt _ hp.pos
-    have hlt2 : polyEvalNat p D i.val x₂.val < p := Nat.mod_lt _ hp.pos
-    have hdiv1 : z₁.val / p = x₁.val := by
-      rw [hval1, mul_comm, Nat.mul_add_div hp.pos, Nat.div_eq_of_lt hlt1, add_zero]
-    have hdiv2 : z₂.val / p = x₂.val := by
-      rw [hval2, mul_comm, Nat.mul_add_div hp.pos, Nat.div_eq_of_lt hlt2, add_zero]
+    obtain ⟨x₁, -, hx₁⟩ := Finset.mem_image.mp (Finset.mem_inter.mp (Finset.mem_coe.mp hz₁)).1
+    obtain ⟨x₂, -, hx₂⟩ := Finset.mem_image.mp (Finset.mem_inter.mp (Finset.mem_coe.mp hz₂)).1
+    obtain ⟨hdiv1, _⟩ := hpolyBlock_div i z₁ x₁ hx₁.symm
+    obtain ⟨hdiv2, _⟩ := hpolyBlock_div i z₂ x₂ hx₂.symm
     have hx_eq : x₁.val = x₂.val := by
       have hv := congrArg ZMod.val hproj
       dsimp only [proj] at hv
       rw [hdiv1, hdiv2, ZMod.val_natCast_of_lt (lt_of_lt_of_le x₁.isLt ht),
         ZMod.val_natCast_of_lt (lt_of_lt_of_le x₂.isLt ht)] at hv
       exact hv
-    exact Fin.ext (by rw [hval1, hval2, hx_eq])
+    rw [← hx₁, ← hx₂]
+    exact Fin.ext (by dsimp only; rw [hx_eq])
   calc #(polyBlock p D t m hp.pos ht i ∩ polyBlock p D t m hp.pos ht j)
       = #((polyBlock p D t m hp.pos ht i ∩ polyBlock p D t m hp.pos ht j).image proj) :=
         (Finset.card_image_of_injOn hinj).symm
@@ -276,50 +270,22 @@ noncomputable def trinomialRSHadamardCode (n s : ℕ) :
     BitString n → BitString (2 * 3 ^ s + 2 * 3 ^ s) → Bool :=
   rsHadamardCodeOf (TrinomialField.equivBits s) n
 
-theorem trinomialRSHadamardCode_add (n s : ℕ) (x y : BitString n)
-    (idx : BitString (2 * 3 ^ s + 2 * 3 ^ s)) :
-    trinomialRSHadamardCode n s (x + y) idx =
-      trinomialRSHadamardCode n s x idx + trinomialRSHadamardCode n s y idx :=
-  rsHadamardCodeOf_add (TrinomialField.equivBits s) n x y idx
-
-/-- Minimum Hamming distance of `trinomialRSHadamardCode`. -/
-theorem hammingDist_trinomialRSHadamardCode_ge (n s : ℕ) {x y : BitString n} (hxy : x ≠ y) :
-    ((1 / 2 : ℝ) - (triDeg n s : ℝ) / (2 * (2 : ℝ) ^ (2 * 3 ^ s))) *
-        (2 : ℝ) ^ (2 * 3 ^ s + 2 * 3 ^ s) ≤
-      (hammingDist (trinomialRSHadamardCode n s x) (trinomialRSHadamardCode n s y) : ℝ) :=
-  hammingDist_rsHadamardCodeOf_ge (TrinomialField.deg_ne_zero s) (TrinomialField.equivBits s) n hxy
-
-/-- Binary Johnson list-decoding bound for `trinomialRSHadamardCode`. -/
-theorem card_filter_trinomialRSHadamardCode_agree_mul_lt_one (n s : ℕ) {δ : ℝ} (hδ : 0 ≤ δ)
-    (hparam : (triDeg n s : ℝ) / (2 * (2 : ℝ) ^ (2 * 3 ^ s)) ≤ δ ^ 2)
-    (recv : BitString (2 * 3 ^ s + 2 * 3 ^ s) → Bool) :
-    (#({x : BitString n |
-        (1 / 2 + δ) * (2 : ℝ) ^ (2 * 3 ^ s + 2 * 3 ^ s) ≤
-          #{idx : BitString (2 * 3 ^ s + 2 * 3 ^ s) |
-            trinomialRSHadamardCode n s x idx = recv idx}} :
-        Finset (BitString n)) : ℝ) * (2 * δ ^ 2) < 1 :=
-  card_filter_rsHadamardCodeOf_agree_mul_lt_one (TrinomialField.deg_ne_zero s)
-    (TrinomialField.equivBits s) n hδ hparam recv
-
 /-! ### 3. Computable carryless-multiplication evaluator for `trinomialRSHadamardCode` -/
-
-/-- Pack a bitstring `v : BitString w` into its little-endian integer code `< 2 ^ w`. -/
-@[expose] def bitsToCode {w : ℕ} (v : BitString w) : ℕ :=
-  (BitString.equivFin w v).val
 
 /-- Computable `ℕ`-word multiplication in `TrinomialField s` via `clmul` and `reduceTrinomialCode`.
 -/
 @[expose] def triMulCode (s a b : ℕ) : ℕ :=
   reduceTrinomialCode s (clmul a b)
 
-/-- Computable Horner evaluation of `rsEvalOf (TrinomialField.equivBits s) n x` on integer codes
-in `TrinomialField s`. -/
+/-- Computable polynomial evaluation of `rsEvalOf (TrinomialField.equivBits s) n x` on integer
+codes in `TrinomialField s`, summing each chunk coefficient times the separately computed power
+`a ^ k`. -/
 @[expose] def triEvalCodeAux (n s : ℕ) (x : BitString n) (a : ℕ) : ℕ → ℕ
   | 0 => 0
   | k + 1 =>
       let w := 2 * 3 ^ s
-      let c := bitsToCode (w := w) fun j =>
-        if h : k * w + j.val < n then x ⟨k * w + j.val, h⟩ else false
+      let c := (BitString.equivFin w fun j =>
+        if h : k * w + j.val < n then x ⟨k * w + j.val, h⟩ else false).val
       let acc := triEvalCodeAux n s x a k
       acc ^^^ triMulCode s c (Nat.rec 1 (fun _ prev => triMulCode s prev a) k)
 
@@ -327,9 +293,8 @@ in `TrinomialField s`. -/
 @[expose] def trinomialRSHadamardCodeFast (n s : ℕ) (x : BitString n)
     (idx : BitString (2 * 3 ^ s + 2 * 3 ^ s)) : Bool :=
   let w := 2 * 3 ^ s
-  let p := (Fin.appendEquiv w w).symm idx
-  let val := triEvalCodeAux n s x (bitsToCode p.1) (triDeg n s)
-  (Finset.univ.filter fun j : Fin w => val.testBit j.val && p.2 j).card % 2 == 1
+  let val := triEvalCodeAux n s x (BitString.equivFin w (BitString.fstBits idx)).val (triDeg n s)
+  (Finset.univ.filter fun j : Fin w => val.testBit j.val && BitString.sndBits idx j).card % 2 == 1
 
 private theorem triPowCode_eq (s : ℕ) (a : TrinomialField s) :
     ∀ k : ℕ, (TrinomialField.equivFin s (a ^ k)).val =
@@ -371,7 +336,7 @@ private theorem triEvalCodeAux_eq (n s : ℕ) (x : BitString n) (a : TrinomialFi
       simp only [Fin.val_castSucc, Fin.val_last]
       rw [triEvalCodeAux_eq n s x a k (Nat.le_of_succ_le hk), TrinomialField.val_equivFin_mul,
         triPowCode_eq s a k]
-      dsimp only [triEvalCodeAux, triMulCode, bitsToCode, rsChunkOf, TrinomialField.equivFin]
+      dsimp only [triEvalCodeAux, triMulCode, rsChunkOf, TrinomialField.equivFin]
       simp only [Equiv.trans_apply, AddEquiv.toEquiv_eq_coe, AddEquiv.coe_toEquiv,
         AddEquiv.apply_symm_apply]
 
@@ -380,18 +345,19 @@ theorem trinomialRSHadamardCodeFast_eq (n s : ℕ) (x : BitString n)
     (idx : BitString (2 * 3 ^ s + 2 * 3 ^ s)) :
     trinomialRSHadamardCodeFast n s x idx = trinomialRSHadamardCode n s x idx := by
   let w := 2 * 3 ^ s
-  let p := (Fin.appendEquiv w w).symm idx
-  let a : TrinomialField s := (TrinomialField.equivBits s).symm p.1
-  have ha : (TrinomialField.equivFin s a).val = bitsToCode p.1 := by
-    simp only [a, bitsToCode, TrinomialField.equivFin, Equiv.trans_apply, AddEquiv.toEquiv_eq_coe,
+  let a : TrinomialField s := (TrinomialField.equivBits s).symm (BitString.fstBits idx)
+  have ha : (TrinomialField.equivFin s a).val =
+      (BitString.equivFin w (BitString.fstBits idx)).val := by
+    simp only [a, TrinomialField.equivFin, Equiv.trans_apply, AddEquiv.toEquiv_eq_coe,
       AddEquiv.coe_toEquiv, AddEquiv.apply_symm_apply]
     rfl
   have hev : (TrinomialField.equivFin s (rsEvalOf (TrinomialField.equivBits s) n x a)).val =
-      triEvalCodeAux n s x (bitsToCode p.1) (triDeg n s) := by
+      triEvalCodeAux n s x (BitString.equivFin w (BitString.fstBits idx)).val (triDeg n s) := by
     rw [← ha, ← triEvalCodeAux_eq n s x a (triDeg n s) le_rfl]
     rfl
   have hbit (j : Fin w) :
-      (triEvalCodeAux n s x (bitsToCode p.1) (triDeg n s)).testBit j.val =
+      (triEvalCodeAux n s x (BitString.equivFin w (BitString.fstBits idx)).val
+        (triDeg n s)).testBit j.val =
         TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a) j := by
     rw [← hev]
     dsimp only [TrinomialField.equivFin, Equiv.trans_apply, AddEquiv.toEquiv_eq_coe,
@@ -400,8 +366,10 @@ theorem trinomialRSHadamardCodeFast_eq (n s : ℕ) (x : BitString n)
       (TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a)) j
   dsimp only [trinomialRSHadamardCodeFast, trinomialRSHadamardCode]
   change ((Finset.univ.filter fun j : Fin w =>
-      (triEvalCodeAux n s x (bitsToCode p.1) (triDeg n s)).testBit j.val && p.2 j).card % 2 == 1) =
-    TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a) ⬝ᵥ p.2
+      (triEvalCodeAux n s x (BitString.equivFin w (BitString.fstBits idx)).val
+        (triDeg n s)).testBit j.val && BitString.sndBits idx j).card % 2 == 1) =
+    TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a) ⬝ᵥ
+      BitString.sndBits idx
   simp_rw [hbit]
   -- Over `Bool` (with `add = xor`, `mul = and`), `u ⬝ᵥ v` equals parity of `{j | u j && v j}`.
   have hdot (u v : BitString w) :
@@ -428,7 +396,8 @@ theorem trinomialRSHadamardCodeFast_eq (n s : ℕ) (x : BitString n)
             cases hu : u i <;> cases hv : v i <;> simp_all <;> rfl
           rw [hm0]; cases ((S.filter fun j => u j && v j).card % 2 == 1) <;> decide
     simpa only [dotProduct] using hsum Finset.univ
-  exact hdot (TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a)) p.2
+  exact hdot (TrinomialField.equivBits s (rsEvalOf (TrinomialField.equivBits s) n x a))
+    (BitString.sndBits idx)
 
 end TrinomialRSHadamard
 
@@ -486,12 +455,12 @@ theorem isLinearStrongExtractor_trevisanTrinomial {n m s p D : ℕ} [Fact p.Prim
               trinomialRSHadamardCode n s x z_i = recv z_i}} :
         Finset (BitString n)) : ℝ) ≤ 1 / (2 * δ ^ 2) := by
     intro recv
-    have hlt :=
-      card_filter_trinomialRSHadamardCode_agree_mul_lt_one n s hδ_pos.le hparam recv
+    have hlt := card_filter_rsHadamardCodeOf_agree_mul_lt_one (TrinomialField.deg_ne_zero s)
+      (TrinomialField.equivBits s) n hδ_pos.le hparam recv
     exact (le_div_iff₀ (by positivity)).mpr hlt.le
   refine isLinearStrongExtractor_trevisan hm_pos hε (by positivity : (0 : ℝ) ≤ 1 / (2 * δ ^ 2))
     (polyWeakDesign p D (2 * 3 ^ s + 2 * 3 ^ s) m hD ht hm) (trinomialRSHadamardCode n s)
-    (trinomialRSHadamardCode_add n s) hlist ?_
+    (rsHadamardCodeOf_add (TrinomialField.equivBits s) n) hlist ?_
   have hratio_pos : 0 < (m : ℝ) / ε := div_pos hmR hε
   have hpow : (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ) + 3 * Real.logb 2 ((m : ℝ) / ε) + 2) ≤
       (2 : ℝ) ^ k :=
