@@ -406,11 +406,11 @@ private theorem sigmaWidthThree_hard_valid {α : Type} (enc : α ↪ List Bool)
       omega
     have truth := compileWidthThree_eval true (!(Bool.not^[i] true))
       (f a) nonempty (by rw [length, Bool.not_not])
-    have short : ∀ t ∈ (compileWidthThree r (f a)).2, t.length ≤ 3 :=
+    have short : ∀ t ∈ (compileWidthThree r (f a)).matrix, t.length ≤ 3 :=
       compileWidthThree_width r _
     change _ ↔ (((prenexAt _ (compileWidthThree r (f a))).WellFormed i ∧
       ((prenexAt _ (compileWidthThree r (f a))).formula true).eval (fun _ => false) = true) ∧
-      ∀ t ∈ (compileWidthThree r (f a)).2, t.length ≤ 3)
+      ∀ t ∈ (compileWidthThree r (f a)).matrix, t.length ≤ 3)
     rw [and_iff_left short, and_iff_right ((prenexAt_wf_iff _ _ _).mpr valid), truth]
     exact hc a
 

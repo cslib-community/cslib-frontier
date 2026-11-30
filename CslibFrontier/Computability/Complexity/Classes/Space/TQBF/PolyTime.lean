@@ -387,10 +387,6 @@ theorem computableInPolyTime_reduce {kV : ℕ} {StateV : Type} [Fintype StateV]
 
 end Reduction
 
-section
-
-attribute [local irreducible] ComputableInPolyTime
-
 /-- The positive tableau matrix is polynomial-time in the tableau and unary certificate width. -/
 @[fun_prop]
 theorem computableInPolyTime_prenexMatrix {k : ℕ} {State : Type} [Fintype State]
@@ -411,7 +407,5 @@ theorem computableInPolyTime_prenexMatrix {k : ℕ} {State : Type} [Fintype Stat
   have hrelabel := (CNF.computableInPolyTime_relabel
     (computableInPolyTime_tabVar (k := k) (State := State))).comp htab
   exact (listAppend (encClause encNat)).comp (hlinks.prod hrelabel)
-
-end
 
 end Cslib.Complexity.TQBF

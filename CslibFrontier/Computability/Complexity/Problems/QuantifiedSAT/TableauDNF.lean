@@ -51,8 +51,6 @@ theorem eval_tableauDNF {k : ℕ} {State : Type} [Fintype State]
     (tableauDNF tab w).eval σ = ((TQBF.baseMatrix tab w).not).eval σ := by
   simp [tableauDNF, ← QBF.eval_ofCNF, TQBF.eval_prenexMatrix]
 
-attribute [local irreducible] ComputableInPolyTime
-
 /-- The negative tableau matrix is polynomial-time in the tableau and unary width. -/
 theorem polytime_tableauDNF {α : Type} {enc : α ↪ List Bool} {k : ℕ}
     {State : Type} [Fintype State] {tab : α → CNF (CookLevin.Var k State)} {w : α → ℕ}
