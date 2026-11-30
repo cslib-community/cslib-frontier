@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
 public import CslibFrontier.DataStructure.BPlusTree.Range
+import CslibFrontier.Foundations.Data.Nat.MulPred
 
 /-!
 # Comparison cost of B+-tree closed-interval queries
@@ -175,22 +176,13 @@ private theorem countQueries_rangeQ_leaf_le_of_forall_lo_le {lo hi : α} {entrie
 /-! ### Auxiliary bounds -/
 
 omit [LinearOrder α] in
-/-- A per-level charge `m` covers two comparisons per separator or entry at the root and the
-levels below the root. -/
-private theorem two_mul_width_add_le {m : ℕ} (c : BPlusTree α β) (hr : 2 * c.width ≤ m) :
-    2 * c.width + m * (c.height - 1) ≤ m * c.height := by
-  obtain ⟨h, hh⟩ := Nat.exists_eq_succ_of_ne_zero (n := c.height) c.height_pos.ne'
-  rw [hh, Nat.succ_sub_one, Nat.mul_succ]
-  omega
-
-omit [LinearOrder α] in
 /-- For an occupied first child of a node and per-level charge `m ≥ 4 * t - 2`, the child's
 budget fits below the root of its parent. -/
 private theorem first_budget_le {m : ℕ} {first : BPlusTree α β} (rest : List (Branch α β))
     (hfirst : Occupied t first) (hm : 4 * t - 2 ≤ m) :
     2 * first.width + m * (first.height - 1) ≤ m * ((node first rest).height - 1) := by
   have := hfirst.width_le
-  exact (two_mul_width_add_le first (by omega)).trans (Nat.mul_le_mul_left m
+  exact (Nat.add_mul_pred_le (by omega) first.height_pos).trans (Nat.mul_le_mul_left m
     (by have := height_first_succ_le (first := first) (rest := rest); omega))
 
 omit [LinearOrder α] in
@@ -371,7 +363,8 @@ theorem countQueries_rangeQ_le (h : IsWF t tr) (lo hi : α) :
       4 * t * tr.height + 4 * (range lo hi tr).length := by
   have hcost := countQueries_rangeQ_le_width (lo := lo) (hi := hi) h.searchInvariant
     (Nat.sub_le (4 * t) 2) (Or.inr le_rfl)
-  have hbudget := two_mul_width_add_le tr (m := 4 * t) (by have := h.width_le; omega)
+  have hbudget := Nat.add_mul_pred_le (a := 2 * tr.width) (m := 4 * t)
+    (by have := h.width_le; omega) tr.height_pos
   exact hcost.trans (Nat.add_le_add_right hbudget _)
 
 end Comparisons

@@ -233,8 +233,11 @@ returned entry pays for the separator. -/
 example : (rangeQ 1 2 gap).eval BTree.orderOracle = [(1, "a")] := by
   simp [gap, range_node_cons, range_leaf, SortedAssoc.rangeM, SortedAssoc.takeUpToM, leI]
 
+/-- The same count through the node equations: two for the separator, two in the first child, and
+two in the child the walk goes on into. -/
 example : (rangeQ 1 2 gap).countQueries BTree.orderOracle = 6 := by
-  simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
+  rw [gap, countQueries_rangeQ_node_cons, countQueries_rangeQ_node_nil]
+  simp [rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM]
 
 /-- A root that is a leaf. -/
 example :
