@@ -295,16 +295,16 @@ theorem exists_runBranch_of_runningPath (M : CountingAuxPDA k Symbol StackSym St
 include stationary steps after halting, which are omitted from its occurrence replay. -/
 theorem exists_runBranch_of_runPath (M : CountingAuxPDA k Symbol StackSym State)
     (p : M.toAuxPDA.RunPath input) : ∃ indices, M.runBranch p.head indices = some p.last := by
-  induction p using RelSeries.inductionOn' with
-  | singleton cfg => exact ⟨[], rfl⟩
-  | snoc p next hs ih =>
-    obtain ⟨indices, hi⟩ := ih
-    rw [RelSeries.head_snoc, RelSeries.last_snoc]
-    by_cases hh : p.last.Halted
-    · have he : next = p.last := (M.toAuxPDA.step_of_halt hh).mp hs
-      exact ⟨indices, he ▸ hi⟩
-    · obtain ⟨i, hstep⟩ := (M.step_toAuxPDA_iff hh).mp hs
-      exact ⟨indices ++ [i], by simp [runBranch_append, hi, runBranch_cons, hstep]⟩
+  by_cases hhalt : p.last.Halted
+  · obtain ⟨q, hhead, hlast, _, _⟩ := p.exists_running hhalt
+    obtain ⟨indices, hrun, _⟩ := M.exists_runBranch_of_runningPath q
+    exact ⟨indices, by simpa only [hhead, hlast] using hrun⟩
+  · let q : RelSeries (M.toAuxPDA.runningStepRel input) :=
+      ⟨p.length, p.toFun, fun j => ⟨fun hj => by
+        have he := p.last_eq_of_halted j.castSucc hj
+        exact hhalt (he.symm ▸ hj), p.step j⟩⟩
+    obtain ⟨indices, hrun, _⟩ := M.exists_runBranch_of_runningPath q
+    exact ⟨indices, hrun⟩
 
 /-- The displacement of a work head during a replay is at most the number of occurrences. -/
 theorem abs_workTapePos_sub_le_length (M : CountingAuxPDA k Symbol StackSym State)
@@ -397,7 +397,7 @@ private theorem exists_runPath_of_runBranch (M : CountingAuxPDA k Symbol StackSy
     (h : M.runBranch cfg indices = some out) :
     ∃ p : M.toAuxPDA.RunPath input, p.head = cfg ∧ p.last = out := by
   obtain ⟨run, hhead, hlast, _⟩ := M.exists_runningPath_of_runBranch h
-  exact ⟨⟨run.length, run.toFun, fun j => (run.step j).2⟩, hhead, hlast⟩
+  exact ⟨run.map ⟨id, fun hs => hs.2⟩, hhead, hlast⟩
 
 /-- Occurrence replay leaves a work-tape cell unchanged if no reachable head visits it. -/
 theorem runBranch_workTapes_eq_of_unvisited (M : CountingAuxPDA k Symbol StackSym State)
@@ -573,11 +573,10 @@ theorem HaltsWithin.branchCount_pos_iff {M : CountingAuxPDA k Symbol StackSym St
   · obtain ⟨indices, hmem⟩ := Finset.card_pos.mp hpos
     obtain ⟨⟨_, final, hrun, hh⟩, hv⟩ :=
       (Finset.mem_filter.mp hmem).imp_left (M.mem_branches_iff _ _ _).mp
-    obtain ⟨q, hhead, hlast, _⟩ := M.exists_runningPath_of_runBranch hrun
-    exact ⟨q.map ⟨id, fun hs => hs.2⟩, hhead, hlast ▸ hh, by simpa [hlast, hrun] using hv⟩
-  · obtain ⟨q, hhead, hlast, _, _⟩ := p.exists_running hh
-    obtain ⟨indices, hi, _⟩ := M.exists_runBranch_of_runningPath q
-    rw [hhead, hp, hlast] at hi
+    obtain ⟨p, hhead, hlast⟩ := M.exists_runPath_of_runBranch hrun
+    exact ⟨p, hhead, hlast ▸ hh, by simpa [hlast, hrun] using hv⟩
+  · obtain ⟨indices, hi⟩ := M.exists_runBranch_of_runPath p
+    rw [hp] at hi
     refine Finset.card_pos.mpr ⟨indices, Finset.mem_filter.mpr ⟨?_, by simpa [hi] using hv⟩⟩
     exact (M.mem_branches_iff _ _ _).mpr ⟨h.length_le hi, _, hi, hh⟩
 
