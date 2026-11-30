@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
@@ -18,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OneWorkTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -29,8 +31,11 @@ Provides two `MultiTapeTM` `ComputableInO` primitives shared across the learning
 * `computableInO_memList`: polymorphic linear-time membership test `decide (a ∈ L)` for any
   encoding `enc : α ↪ List Bool`, running in time `O(|encPair enc (encList enc) (a, L)|)` and
   workspace `|enc a| + 2` via a 7-state one-work-tape Turing machine.
-* `lexFirstWitness` and `computableInO_lexFirstWitness`: computes the lexicographically first
-  `q`-bit witness accepted by a verifier `V` in time `O((2 ^ q + 1) * (|encC c| + q ^ 2 + T))`.
+* `lexFirstWitness`, `computableInO_findFirstWitness`, and `computableInO_lexFirstWitness`:
+  computes the lexicographically first `q`-bit witness accepted by a verifier `V` in time
+  `O((2 ^ q + 1) * (|encC c| + (q + 2) ^ 2 + T))` (where the `(q + 2) ^ 2` term is the
+  quadratic bit-width overhead of `ComputableInO.iterate`'s `2 ^ q`-step binary counter) and
+  workspace `O(|encC c| + q + S)`.
 -/
 
 public section
@@ -525,13 +530,6 @@ exists. -/
     some (BitString.binaryWord (ℓ z.length) (Nat.find h))
   else none
 
-/-- Every fixed-length bitstring equals `BitString.binaryWord w.length (binaryValue w)`. -/
-theorem binaryWord_binaryValue_eq (w : List Bool) :
-    BitString.binaryWord w.length (BitString.binaryValue w) = w :=
-  BitString.binaryValue_injective_of_length_eq
-    (BitString.length_binaryWord (BitString.binaryValue_lt_two_pow w))
-    (BitString.binaryValue_binaryWord w.length (BitString.binaryValue w))
-
 theorem lexFirstWitness_eq_none_iff {V : List Bool × List Bool → Bool} {ℓ : ℕ → ℕ}
     {z : List Bool} :
     lexFirstWitness V ℓ z = none ↔
@@ -547,7 +545,7 @@ theorem lexFirstWitness_eq_none_iff {V : List Bool × List Bool → Bool} {ℓ :
     have ht : V (z, w) = true := Bool.eq_true_of_not_eq_false hne
     have hlt : BitString.binaryValue w < 2 ^ ℓ z.length := hw ▸ BitString.binaryValue_lt_two_pow w
     have hbw : BitString.binaryWord (ℓ z.length) (BitString.binaryValue w) = w := by
-      rw [← hw]; exact binaryWord_binaryValue_eq w
+      rw [← hw]; exact BitString.binaryWord_binaryValue w
     exact h ⟨BitString.binaryValue w, hlt, hbw.symm ▸ ht⟩
 
 theorem lexFirstWitness_isSome_iff {V : List Bool × List Bool → Bool} {ℓ : ℕ → ℕ}
@@ -586,13 +584,13 @@ theorem lexFirstWitness_eq_some_iff {V : List Bool × List Bool → Bool} {ℓ :
     have hlt : BitString.binaryValue w' < 2 ^ ℓ z.length :=
       hw' ▸ BitString.binaryValue_lt_two_pow w'
     have hbw : BitString.binaryWord (ℓ z.length) (BitString.binaryValue w') = w' := by
-      rw [← hw']; exact binaryWord_binaryValue_eq w'
+      rw [← hw']; exact BitString.binaryWord_binaryValue w'
     exact Nat.find_min' hex ⟨hlt, hbw.symm ▸ hVw'⟩
   · rintro ⟨hw, hVw, hmin⟩
     have hex : ∃ m < 2 ^ ℓ z.length, V (z, BitString.binaryWord (ℓ z.length) m) = true := by
       refine ⟨BitString.binaryValue w, hw ▸ BitString.binaryValue_lt_two_pow w, ?_⟩
       have hbw : BitString.binaryWord (ℓ z.length) (BitString.binaryValue w) = w := by
-        rw [← hw]; exact binaryWord_binaryValue_eq w
+        rw [← hw]; exact BitString.binaryWord_binaryValue w
       rwa [hbw]
     unfold lexFirstWitness
     simp only [hex, ↓reduceDIte]
@@ -600,14 +598,14 @@ theorem lexFirstWitness_eq_some_iff {V : List Bool × List Bool → Bool} {ℓ :
     have hspec := Nat.find_spec hex
     have hle1 : Nat.find hex ≤ BitString.binaryValue w := by
       have hbw : BitString.binaryWord (ℓ z.length) (BitString.binaryValue w) = w := by
-        rw [← hw]; exact binaryWord_binaryValue_eq w
+        rw [← hw]; exact BitString.binaryWord_binaryValue w
       exact Nat.find_min' hex ⟨hw ▸ BitString.binaryValue_lt_two_pow w, hbw.symm ▸ hVw⟩
     have hle2 : BitString.binaryValue w ≤ Nat.find hex := by
       have := hmin _ (BitString.length_binaryWord hspec.1) hspec.2
       rwa [BitString.binaryValue_binaryWord] at this
     have heq : Nat.find hex = BitString.binaryValue w := le_antisymm hle1 hle2
     rw [heq, ← hw]
-    exact binaryWord_binaryValue_eq w
+    exact BitString.binaryWord_binaryValue w
 
 /-- Least-significant-bit-first increment on fixed-width bitstrings (modulo `2 ^ w.length`). -/
 private def incLsbAux : Bool → List Bool → List Bool
@@ -710,22 +708,13 @@ private theorem run_zeroBitsT (n : ℕ) :
   | zero => rfl
   | succ n ih => rw [List.replicate_succ, Transducer.run_cons, ih]; rfl
 
-private def twoPowNatT : Transducer Bool Unit where
-  q₀ := ()
-  step _ _ := ((), [false])
-  final _ := [true]
-  length_step_le _ _ := by simp
-  length_final_le _ := by simp
+/-- **Bounded lexicographically-first witness search.** Given a verifier `V` running in time
+`O(Tv)` and space `O(Sv)`, finds the lexicographically first `q`-bit accepting witness
+(`Option (List Bool)`) in time `O((2 ^ q + 1) * (|encC c| + (q + 2) ^ 2 + T))` and workspace
+`O(|encC c| + q + S)`.
 
-private theorem run_twoPowNatT (n : ℕ) :
-    twoPowNatT.run () (List.replicate n true) = List.replicate n false ++ [true] := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [List.replicate_succ, Transducer.run_cons, ih]; rfl
-
-/-- **Linear-overhead lexicographically-first witness search.** Given a verifier `V` running in
-time `O(Tf)` and space `O(Sf)`, finds the lexicographically first `q`-bit accepting witness
-(`Option (List Bool)`) in time `O((2 ^ q + 1) * (|encC c| + q ^ 2 + T))`. -/
+The `(q + 2) ^ 2` per-step term comes from the binary counter width `q + 1` in
+`ComputableInO.iterate` over `2 ^ q` steps. -/
 theorem computableInO_findFirstWitness {C : Type} [Inhabited C] {encC : C ↪ List Bool}
     {V : C × List Bool → Bool} {Tv Sv : C × List Bool → ℕ}
     (hV : ComputableInO V (encPair encC encBits) encBool Tv Sv)
@@ -823,19 +812,10 @@ theorem computableInO_findFirstWitness {C : Type} [Inhabited C] {encC : C ↪ Li
     · congr 1
       simp only [step, Function.comp_apply]
       cases st.2 <;> simp
-  have h2pow_inO : ComputableInO (fun n : ℕ => 2 ^ n) encUnary encNat
-      (fun n => (encUnary n).length) (fun n => (encUnary n).length) :=
-    ComputableInO.of_bounds
-      (twoPowNatT.computableInTimeAndSpace fun n => by
-        rw [encNat_two_pow, encUnary_apply, run_twoPowNatT]) 12
-      (fun n => by simp only [encUnary_apply, List.length_replicate]; omega)
-      (fun _ => Nat.zero_le _)
-      (fun n => by
-        simp only [encNat_two_pow, encUnary_apply, List.length_append, List.length_replicate,
-          List.length_singleton]; omega)
   have hn_inO : ComputableInO (fun p : C × ℕ => 2 ^ p.2) (encPair encC encUnary) encNat
       (fun p => (encPair encC encUnary p).length) (fun p => (encPair encC encUnary p).length) :=
-    h2pow_inO.comp_linear (ComputableInO.snd encC encUnary)
+    Cslib.Computability.MultiTapeTM.computableInO_unary_twoPow.comp_linear
+      (ComputableInO.snd encC encUnary)
   have hinit_inO : ComputableInO (fun p : C × ℕ => ((p.1, List.replicate p.2 false), none))
       (encPair encC encUnary) encSt
       (fun p => (encPair encC encUnary p).length) (fun p => (encPair encC encUnary p).length) := by
@@ -917,5 +897,28 @@ theorem computableInO_findFirstWitness {C : Type} [Inhabited C] {encC : C ↪ Li
       simp only [encNat_two_pow, List.length_append, List.length_replicate, List.length_singleton]
     omega
   · simp only [Function.comp_apply, hiter_eq p.1 p.2 (2 ^ p.2) le_rfl]
+
+/-- **Certified `lexFirstWitness` search**: connects `lexFirstWitness V ℓ` directly to
+`computableInO_findFirstWitness` for any unary length map `ℓ : ℕ → ℕ` computable in `O(Tℓ)`
+time and `O(Sℓ)` space from the input length. -/
+theorem computableInO_lexFirstWitness {V : List Bool × List Bool → Bool} {ℓ : ℕ → ℕ}
+    {Tv Sv : List Bool × List Bool → ℕ} {Tℓ Sℓ : List Bool → ℕ}
+    (hV : ComputableInO V (encPair encBits encBits) encBool Tv Sv)
+    (hℓ : ComputableInO (fun z : List Bool => ℓ z.length) encBits encUnary Tℓ Sℓ)
+    {T S : List Bool × ℕ → ℕ}
+    (hT : ∀ p w, w.length = p.2 → Tv (p.1, w) ≤ T p)
+    (hS : ∀ p w, w.length = p.2 → Sv (p.1, w) ≤ S p) :
+    ComputableInO (lexFirstWitness V ℓ) encBits (encOption encBits)
+      (fun z => Tℓ z + (2 ^ ℓ z.length + 1) * (z.length + (ℓ z.length + 2) ^ 2 + T (z, ℓ z.length)))
+      (fun z => Sℓ z + (z.length + ℓ z.length + S (z, ℓ z.length))) := by
+  have hsearch := computableInO_findFirstWitness hV hT hS
+  have hcomp := hsearch.comp ((ComputableInO.of_eq (f := id) fun _ => rfl).prod hℓ)
+  refine (hcomp.mono 2 (fun z => ?_) (fun z => ?_)).of_enc_eq fun z => ?_
+  · simp only [id_eq, encBits_apply]
+    have h1 : 1 ≤ 2 ^ ℓ z.length + 1 := Nat.succ_pos _
+    nlinarith
+  · simp only [id_eq, encBits_apply]
+    omega
+  · rfl
 
 end Cslib

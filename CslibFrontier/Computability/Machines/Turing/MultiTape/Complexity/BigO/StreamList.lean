@@ -9,20 +9,28 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFold
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Linear-Pass Streaming Folds Over Encoded Lists
+# Charged Big-O Streaming Folds Over Encoded Lists
 
-Provides a generic single-pass `ComputableInO` streaming fold (`computableInO_streamListPair`) over
-inputs of the form `encPair encS (encList encA) (s₀, l)`, built on top of
-`Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.streamFold_pair_sum` and a two-state
-unframing `InputReader`. Unlike `ComputableInO.foldl`, which copies the remaining suffix of `l` at
-every round (`O(|l| * |encList l|)`), `computableInO_streamListPair` reads each element once from
-the input tape and emits outputs directly to the output tape in cumulative time
-`O(|input| + ∑_j (stepTime_j + |state_j| + |elem_j|) + finishTime)`.
+Provides a single-pass `ComputableInO` streaming fold (`computableInO_streamListPair`) over inputs
+of the form `encPair encS (encList encA) (s₀, l)`, derived directly from the plain
+`ComputableInTimeAndSpace` streaming fold `Cslib.Computability.MultiTapeTM.streamFold_encList_pair`
+(which uses `Internal.NativeCompiler.frameValueReader`).
+
+Unlike `streamFold_encList_pair`—which gives a separate workspace bound `sF + sMax + lMax`—
+`computableInO_streamListPair` returns a `ComputableInO g _ _ T T` certificate that bounds **both**
+time and space (including callback space and the charged emitted output length) by the same
+cumulative sum `T`.
+
+## Main results
+
+* `Cslib.length_streamEmit_le`: upper bound on emitted output length from per-round emission bounds.
+* `Cslib.computableInO_streamListPair`: charged `ComputableInO` single-pass streaming fold over
+  `encPair encS (encList encA)`.
 -/
 
 public section
@@ -31,34 +39,7 @@ namespace Cslib
 
 open _root_.Turing _root_.Turing.MultiTapeTM Finset
 
-/-- Two-state input reader that consumes one framed word `frame w` from the input tape and yields
-its unframed payload `w`. -/
-@[expose] def frameUnwrapReader : InputReader Bool Bool where
-  q₀ := false
-  step
-    | false, true => (some true, none)
-    | false, false => (none, none)
-    | true, b => (some false, some b)
-
-theorem read_frameUnwrapReader (w rest : List Bool) :
-    frameUnwrapReader.read false (frame w ++ rest) = (w, (frame w).length) := by
-  induction w with
-  | nil => rfl
-  | cons b w ih =>
-    rw [frame_cons, List.cons_append, List.cons_append,
-      frameUnwrapReader.read_cons_of_some (q' := true) _ rfl,
-      frameUnwrapReader.read_cons_of_some (q' := false) _ rfl, ih]
-    simp [frameUnwrapReader, Nat.add_assoc]
-
-theorem encList_eq_flatMap_frame {α : Type*} (encA : α ↪ List Bool) (l : List α) :
-    encList encA l = l.flatMap fun a => frame (encA a) := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => rw [encList_cons, List.flatMap_cons, ih]
-
-theorem frame_ne_nil (w : List Bool) : frame w ≠ [] := by
-  cases w <;> simp [frame]
-
+/-- Upper bound on the total emitted length of `streamEmit` from per-round bounds. -/
 theorem length_streamEmit_le {σ α : Type*} (next : σ × α → σ) (emit : σ × α → List Bool)
     (s : σ) (l : List α) {B : ℕ → ℕ}
     (hB : ∀ j (hj : j < l.length), (emit (streamState s next l j, l[j])).length ≤ B j) :
@@ -75,9 +56,13 @@ theorem length_streamEmit_le {σ α : Type*} (next : σ × α → σ) (emit : σ
         simpa [streamState] using this
     omega
 
-/-- **Single-pass streaming fold over `encPair encS (encList encA)`**: updates state `s ↦ next (s,
-a)`, emits `encE (emit (s, a))` directly to the output tape, and appends `encF (finish s_end)` at
-the end, in total time `O(|input| + finishTime + ∑_j roundCost_j + lMax)`. -/
+/-- **Charged single-pass streaming fold over `encPair encS (encList encA)`**: updates state
+`s ↦ next (s, a)`, emits `encE (emit (s, a))` directly to the output tape, and appends
+`encF (finish s_end)` at the end.
+
+Unlike `Cslib.Computability.MultiTapeTM.streamFold_encList_pair` (which separates the workspace
+bound from cumulative round time), this `ComputableInO` wrapper bounds **both** time and space
+(including callback space and the charged emitted output length) by the same sum `T`. -/
 theorem computableInO_streamListPair {α σ ε φ ω : Type}
     {encA : α ↪ List Bool} {encS : σ ↪ List Bool} {encE : ε ↪ List Bool}
     {encF : φ ↪ List Bool} {encOut : ω ↪ List Bool}
@@ -103,20 +88,15 @@ theorem computableInO_streamListPair {α σ ε φ ω : Type}
         (∑ j ∈ Finset.range p.2.length, roundCost p j) + lMax p
     ComputableInO g (encPair encS (encList encA)) encOut T T := by
   intro T
-  obtain ⟨cN, hN_tidy, -⟩ := Internal.NormalForm.inO hnext
-  obtain ⟨cE, hE_tidy, hE_len⟩ := Internal.NormalForm.inO hemit
-  obtain ⟨cF, hF_tidy, hF_len⟩ := Internal.NormalForm.inO hfinish
+  obtain ⟨cN, hN_ts, -⟩ := hnext
+  obtain ⟨cE, hE_ts, hE_len⟩ := hemit
+  obtain ⟨cF, hF_ts, hF_len⟩ := hfinish
   let C : ℕ := cN + cE + cF + 2
-  obtain ⟨c0, htidy⟩ := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
-    (encA := encA) (encS := encS) (encE := encE) (encF := encF)
-    (encIn := encPair encS (encList encA)) (encOut := encOut)
-    frameUnwrapReader (fun a => frame (encA a)) (fun a => frame_ne_nil (encA a))
-    (fun a rest => read_frameUnwrapReader (encA a) rest)
-    Prod.fst Prod.snd
-    (fun p => by rw [encPair_apply, encList_eq_flatMap_frame])
-    hN_tidy hE_tidy hF_tidy hg
+  obtain ⟨c0, hts⟩ := Cslib.Computability.MultiTapeTM.streamFold_encList_pair
+    (encA := encA) (encS := encS) (encE := encE) (encF := encF) (encOut := encOut)
+    hN_ts hE_ts hF_ts hg
     (roundCost := fun p j => C * roundCost p j)
-    (sMax := fun p => C * (∑ j ∈ Finset.range p.2.length, roundCost p j))
+    (sMax := fun p => C * ∑ j ∈ Finset.range p.2.length, roundCost p j)
     (lMax := lMax)
     (fun p j hj => by
       have hc := hcost p j hj
@@ -148,9 +128,7 @@ theorem computableInO_streamListPair {α σ ε φ ω : Type}
       have h4 := Nat.mul_le_mul_left C hmem
       omega)
     hS hA
-  obtain ⟨kS, StS, hfinS, tmS, htmS⟩ := htidy
-  refine ComputableInO.of_bounds ⟨kS, StS, hfinS, tmS, fun x => (htmS x).computesInTimeAndSpace⟩
-    (c0 * C + C + 2) (fun p => ?_) (fun p => ?_) (fun p => ?_)
+  refine ComputableInO.of_bounds hts (c0 * C + C + 2) (fun p => ?_) (fun p => ?_) (fun p => ?_)
   · have hsum : ∑ j ∈ Finset.range p.2.length, C * roundCost p j =
         C * ∑ j ∈ Finset.range p.2.length, roundCost p j := (Finset.mul_sum ..).symm
     rw [hsum]

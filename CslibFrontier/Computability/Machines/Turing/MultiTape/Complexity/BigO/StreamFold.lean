@@ -12,7 +12,10 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPrimitives
@@ -32,6 +35,13 @@ import Mathlib.Tactic.Ring
 Reusable linear-time and polynomial-time multi-tape Turing machine combinators (`ComputableInO`
 and `ComputableInTimeAndSpace`) built on `ZipTransducer`, `BinaryAddition`, and `StreamFold`.
 
+The linear-time binary arithmetic wrappers (`computableInO_natAdd_linear`,
+`computableInO_natSucc_linear`, `computableInO_natLt_linear`, `computableInO_natLe_linear`,
+`computableInO_natEq_linear`) lift the existing linear `ComputableInDegree` certificates
+(`ComputableInDegree.natAdd`, `natSucc`, `natLt`, `natLe`, `natEq`) into `ComputableInO` with
+explicit input-length bounds, giving `BigO` clients a single linear-time entry point in place of
+the quadratic `ComputableInO.natAdd` / `natLt` / `natLe` defaults.
+
 ## Main results
 
 * `Cslib.Computability.MultiTapeTM.computableInTimeAndSpace_eqWords_linear`,
@@ -42,14 +52,17 @@ and `ComputableInTimeAndSpace`) built on `ZipTransducer`, `BinaryAddition`, and 
   indexed by unary natural numbers.
 * `Cslib.Computability.MultiTapeTM.computableInO_natAdd_linear`,
   `computableInO_natSucc_linear`, `computableInO_natLt_linear`, `computableInO_natLe_linear`,
-  `computableInO_natEq_linear`: linear-time binary arithmetic and comparison combinators.
+  `computableInO_natEq_linear`: linear-time binary arithmetic and comparison wrappers over
+  `ComputableInDegree`.
 * `Cslib.Computability.MultiTapeTM.streamFold_encList_pair`: single-pass streaming fold
-  over `encPair encS (encList encA)` with cumulative per-round cost accounting.
+  over `encPair encS (encList encA)` with cumulative per-round cost accounting and a separate
+  workspace bound.
 * `Cslib.Computability.MultiTapeTM.computableInTimeAndSpace_flatten_encList`: linear-time
   `List.flatten` on framed nested lists.
-* `Cslib.Computability.MultiTapeTM.computableInO_bitsReverse`, `computableInO_twoPow`,
+* `Cslib.Computability.MultiTapeTM.computableInO_unary_twoPow`, `computableInO_twoPow`,
   `computableInO_natPow_const`, `computableInO_natDivMod`, `computableInO_natDiv`,
-  `computableInO_natMod`: bit reversal, constant powers, and binary Euclidean division/remainder.
+  `computableInO_natMod`: unary/binary powers of `2`, constant powers, and binary Euclidean
+  division/remainder.
 -/
 
 public section
@@ -251,9 +264,6 @@ theorem computableInO_natAdd_linear :
 
 /-! ### Single-pass streaming folds over `encList` -/
 
-private lemma frame_ne_nil (w : List Bool) : frame w ≠ [] := by
-  cases w <;> simp [frame]
-
 /-- **Single-pass streaming fold over `encPair encS (encList encA)`** with plain
 `ComputableInTimeAndSpace` callbacks and cumulative round costs. Neither the input list nor the
 accumulated output is copied to work tapes. -/
@@ -298,7 +308,7 @@ theorem streamFold_encList_pair {α σ ε φ ω : Type}
   obtain ⟨c, hsf⟩ := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
     (g := g) (encIn := encPair encS (encList encA)) (encOut := encOut)
     Internal.NativeCompiler.frameValueReader (fun a => frame (encA a))
-    (fun a => frame_ne_nil (encA a))
+    (fun a => Turing.MultiTapeTM.frame_ne_nil (encA a))
     (fun a rest => Internal.NativeCompiler.read_frameValueReader (encA a) rest)
     Prod.fst Prod.snd
     (fun x => by simp [encPair_apply, encList, Function.comp_def])
@@ -508,48 +518,6 @@ theorem computableInO_natEq_linear :
       (fun p => (encPair encNat encNat p).length) (fun p => (encPair encNat encNat p).length) :=
   ComputableInO.of_linear ComputableInDegree.natEq
 
-/-- Bitstring reversal in quadratic time and linear space via `ComputableInO.foldl`. -/
-theorem computableInO_bitsReverse :
-    ComputableInO (List.reverse (α := Bool)) encBits encBits
-      (fun w => (w.length + 1) ^ 2) (fun w => w.length + 1) := by
-  have hstep : ComputableInO (fun p : List Bool × Bool => p.2 :: p.1)
-      (encPair encBits encBool) encBits
-      (fun p => (encPair encBits encBool p).length)
-      (fun p => (encPair encBits encBool p).length) :=
-    ((ComputableInO.snd encBits encBool).append (ComputableInO.fst encBits encBool)
-      (encOut := encBits) (fun p => rfl)).mono 2 (fun _ => by omega) (fun _ => by omega)
-  have hfold_len (l acc : List Bool) :
-      (l.foldl (fun s b => b :: s) acc).length = l.length + acc.length := by
-    induction l generalizing acc with
-    | nil => simp
-    | cons a l ih => rw [List.foldl_cons, ih, List.length_cons, List.length_cons]; omega
-  have hfold_eq (l acc : List Bool) :
-      l.foldl (fun s b => b :: s) acc = l.reverse ++ acc := by
-    induction l generalizing acc with
-    | nil => simp
-    | cons a l ih => simp [ih]
-  have h := ComputableInO.foldl (encA := encBool) (encL := encBits) (encB := encBits)
-    (list := id) (init := fun _ => ([] : List Bool)) (step := fun s b => b :: s)
-    (ComputableInO.of_eq fun _ => rfl) (ComputableInO.const []) hstep
-    (R := fun w => 2 * w.length + 4) (Q := fun w => 2 * w.length + 4) (B := fun w => w.length)
-    (fun w i _ => by
-      simp only [id_eq, length_encPair, encBits_apply, encBool_apply, List.length_singleton,
-        hfold_len, List.length_nil, Nat.add_zero]
-      have := List.length_take_le' i w
-      omega)
-    (fun w i _ => by
-      simp only [id_eq, length_encPair, encBits_apply, encBool_apply, List.length_singleton,
-        hfold_len, List.length_nil, Nat.add_zero]
-      have := List.length_take_le' i w
-      omega)
-    (fun w i _ => by
-      simp only [id_eq, encBits_apply, hfold_len, List.length_nil, Nat.add_zero]
-      exact List.length_take_le' i w)
-  refine (h.mono 20 (fun w => ?_) (fun w => ?_)).of_enc_eq fun w => ?_
-  · simp only [encBits_apply, id_eq]; nlinarith
-  · simp only [encBits_apply, id_eq]; omega
-  · simp [hfold_eq]
-
 private def twoPowT : Transducer Bool Unit where
   q₀ := ()
   step _ _ := ((), [false])
@@ -567,32 +535,26 @@ private lemma run_twoPowT (n : ℕ) :
     rw [ih, List.replicate_succ]
     rfl
 
-private lemma bits_two_pow (n : ℕ) : (2 ^ n).bits = List.replicate n false ++ [true] := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    have hne : 2 ^ n ≠ 0 := by positivity
-    have hbit : 2 ^ (n + 1) = Nat.bit false (2 ^ n) := by
-      rw [Nat.bit_false, pow_succ, mul_comm]
-    rw [hbit, Nat.bits_append_bit (2 ^ n) false (fun h => (hne h).elim), ih, List.replicate_succ]
-    rfl
-
-/-- **Binary `2 ^ n` in time `O(n + 1)`**: converts `n` to unary and emits `n` zeros followed by
-`1` in little-endian binary. -/
-theorem computableInO_twoPow :
-    ComputableInO (fun n : ℕ => 2 ^ n) encNat encNat (fun n => n) (fun n => n) := by
+/-- **Unary-to-binary `2 ^ n` in linear time and space `O(n)`**: emits `n` zeros followed by `1`
+in little-endian binary via a 1-state transducer. -/
+theorem computableInO_unary_twoPow :
+    ComputableInO (fun n : ℕ => 2 ^ n) encUnary encNat
+      (fun n => (encUnary n).length) (fun n => (encUnary n).length) := by
   have hT : ComputableInTimeAndSpace (fun n : ℕ => 2 ^ n) encUnary encNat
       (fun n => 4 * (encUnary n).length + 8) (fun _ => 0) :=
     ComputableTidilyInTimeAndSpace.computableInTimeAndSpace <|
       twoPowT.computableTidilyInTimeAndSpace fun n => by
-        rw [encUnary_apply, encNat_apply, run_twoPowT, bits_two_pow]
-  have hTO : ComputableInO (fun n : ℕ => 2 ^ n) encUnary encNat
-      (fun n => (encUnary n).length) (fun n => (encUnary n).length) :=
-    ComputableInO.of_bounds hT 12 (fun _ => by omega) (fun _ => by omega) (fun n => by
-      rw [encNat_apply, encUnary_apply, bits_two_pow, List.length_append, List.length_replicate,
-        List.length_singleton, List.length_replicate]
-      omega)
-  exact hTO.comp_linear ComputableInO.natToUnary
+        rw [encUnary_apply, run_twoPowT, ← encNat_two_pow]
+  exact ComputableInO.of_bounds hT 12 (fun _ => by omega) (fun _ => by omega) (fun n => by
+    rw [encNat_two_pow, encUnary_apply, List.length_append, List.length_replicate,
+      List.length_singleton, List.length_replicate]
+    omega)
+
+/-- **Binary `2 ^ n` in time `O(n + 1)`** (numeric-value bound): converts `n` to unary and applies
+`computableInO_unary_twoPow`. -/
+theorem computableInO_twoPow :
+    ComputableInO (fun n : ℕ => 2 ^ n) encNat encNat (fun n => n) (fun n => n) :=
+  computableInO_unary_twoPow.comp_linear ComputableInO.natToUnary
 
 /-- **Fixed natural power `n ^ e` in cubic bit-length time** `O((|encNat n| + 1)^3)`. -/
 theorem computableInO_natPow_const (e : ℕ) :
@@ -747,20 +709,26 @@ theorem computableInO_natDivMod :
     have hthen := h2q1.prod hsub
     have helse := h2q.prod hr'
     have hall := hcond.ite hthen helse
-    refine (hall.mono 64 (fun q => ?_) (fun q => ?_)).of_enc_eq fun q => ?_
-    · set L := (encPair (encPair encNat encS) encBool q).length
+    have hr'_bound (q : (ℕ × (ℕ × ℕ)) × Bool) :
+        (encNat q.1.1).length ≤ (encPair (encPair encNat encS) encBool q).length ∧
+        (encNat (q.1.2.2 + q.1.2.2 + if q.2 then 1 else 0)).length ≤
+          (encPair (encPair encNat encS) encBool q).length + 2 := by
+      set L := (encPair (encPair encNat encS) encBool q).length
       have hhb : (encNat q.1.1).length ≤ L :=
         (length_le_encPair_left _ _ q.1).trans (length_le_encPair_left _ _ q)
       have hhr : (encNat q.1.2.2).length ≤ L :=
         ((length_le_encPair_right _ _ q.1.2).trans (length_le_encPair_right _ _ q.1)).trans
           (length_le_encPair_left _ _ q)
-      have hr'_len : (encNat (q.1.2.2 + q.1.2.2 + if q.2 then 1 else 0)).length ≤ L + 2 := by
-        rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
-        have hlt : q.1.2.2 < 2 ^ q.1.2.2.size := Nat.lt_size_self _
-        have hs : q.1.2.2.size ≤ L := by rwa [encNat_apply, Nat.size_eq_bits_len] at hhr
-        have hpow : 2 ^ q.1.2.2.size ≤ 2 ^ L := Nat.pow_le_pow_right (by norm_num) hs
-        have hpow2 : 2 ^ (L + 2) = 4 * 2 ^ L := by rw [pow_add]; ring
-        split_ifs <;> omega
+      refine ⟨hhb, ?_⟩
+      rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
+      have hlt : q.1.2.2 < 2 ^ q.1.2.2.size := Nat.lt_size_self _
+      have hs : q.1.2.2.size ≤ L := by rwa [encNat_apply, Nat.size_eq_bits_len] at hhr
+      have hpow : 2 ^ q.1.2.2.size ≤ 2 ^ L := Nat.pow_le_pow_right (by norm_num) hs
+      have hpow2 : 2 ^ (L + 2) = 4 * 2 ^ L := by rw [pow_add]; ring
+      split_ifs <;> omega
+    refine (hall.mono 64 (fun q => ?_) (fun q => ?_)).of_enc_eq fun q => ?_
+    · set L := (encPair (encPair encNat encS) encBool q).length
+      obtain ⟨hhb, hr'_len⟩ := hr'_bound q
       dsimp only [Function.comp_apply]
       simp only [length_encPair, ite_self]
       have hsq : (2 * (encNat q.1.1).length + 1 +
@@ -776,18 +744,7 @@ theorem computableInO_natDivMod :
       · simp only [hc, ↓reduceIte]; nlinarith only [hsq, hL2]
       · simp only [hc, Bool.false_eq_true, ↓reduceIte]; nlinarith only [hL2]
     · set L := (encPair (encPair encNat encS) encBool q).length
-      have hhb : (encNat q.1.1).length ≤ L :=
-        (length_le_encPair_left _ _ q.1).trans (length_le_encPair_left _ _ q)
-      have hhr : (encNat q.1.2.2).length ≤ L :=
-        ((length_le_encPair_right _ _ q.1.2).trans (length_le_encPair_right _ _ q.1)).trans
-          (length_le_encPair_left _ _ q)
-      have hr'_len : (encNat (q.1.2.2 + q.1.2.2 + if q.2 then 1 else 0)).length ≤ L + 2 := by
-        rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
-        have hlt : q.1.2.2 < 2 ^ q.1.2.2.size := Nat.lt_size_self _
-        have hs : q.1.2.2.size ≤ L := by rwa [encNat_apply, Nat.size_eq_bits_len] at hhr
-        have hpow : 2 ^ q.1.2.2.size ≤ 2 ^ L := Nat.pow_le_pow_right (by norm_num) hs
-        have hpow2 : 2 ^ (L + 2) = 4 * 2 ^ L := by rw [pow_add]; ring
-        split_ifs <;> omega
+      obtain ⟨hhb, hr'_len⟩ := hr'_bound q
       dsimp only [Function.comp_apply]
       simp only [length_encPair, ite_self]
       by_cases hc : decide (q.1.1 ≤ q.1.2.2 + q.1.2.2 + if q.2 then 1 else 0) = true
@@ -811,13 +768,14 @@ theorem computableInO_natDivMod :
     have hbits0 : ComputableInO Nat.bits encNat encBits
         (fun n => (encNat n).length) (fun n => (encNat n).length) :=
       ComputableInO.of_eq fun _ => rfl
-    have h1 := computableInO_bitsReverse.comp (hbits0.comp_linear (ComputableInO.fst encNat encNat))
+    have h1 := ComputableInDegree.bitsReverse.inO_one.comp_linear
+      (hbits0.comp_linear (ComputableInO.fst encNat encNat))
     exact h1.mono 2 (fun p => by
       have := length_le_encPair_left encNat encNat p
-      simp only [Function.comp_apply, encNat_apply] at this ⊢
+      simp only [encNat_apply] at this ⊢
       nlinarith) (fun p => by
       have := length_le_encPair_left encNat encNat p
-      simp only [Function.comp_apply, encNat_apply] at this ⊢
+      simp only [encNat_apply] at this ⊢
       omega)
   have hst (p : ℕ × ℕ) (i : ℕ) :
       (encS (((p.1.bits.reverse).take i).foldl (divModStep (if p.2 = 0 then 1 else p.2))

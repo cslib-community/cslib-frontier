@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
@@ -17,38 +18,30 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Explicit Big-O Countdown Loops and Polynomial-Time Integer Roots
+# Explicit Big-O Countdown Loops and Numeric-Value `O(n)` Root Corollaries
 
-This module provides two reusable multi-tape Turing machine complexity primitives:
-
-1. A bounded countdown loop combinator `natLoop` whose `ComputableInO` certificate avoids
-   materializing an index list of length `N`, keeping per-round overhead independent of `N`.
-2. Polynomial-time binary-search integer `r`-th roots `rootFloor` (`⌊n^{1/r}⌋`) and `rootCeil`
-   (`⌈n^{1/r}⌉`) on binary natural-number encodings.
+This module provides a bounded countdown loop combinator `natLoop` whose `ComputableInO`
+certificate avoids materializing an index list of length `N`, keeping per-round overhead
+independent of `N`, together with numeric-value `O(n)` corollaries of the polynomial-time
+integer `r`-th root certificates in
+`Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot`.
 
 ## Main definitions
 
 * `Cslib.Computability.MultiTapeTM.natLoop`,
   `Cslib.Computability.MultiTapeTM.natLoopPrefix`: bounded countdown iteration and its
   `j`-step prefix.
-* `Cslib.Computability.MultiTapeTM.rootFloor`,
-  `Cslib.Computability.MultiTapeTM.rootCeil`: binary-search integer `r`-th roots.
 
 ## Main results
 
@@ -56,11 +49,10 @@ This module provides two reusable multi-tape Turing machine complexity primitive
   `iterateWhile`.
 * `Cslib.Computability.MultiTapeTM.computableInO_natLoop`:
   `O((N + 1) * (R + B + |par| + log² N))` bounded countdown iteration.
-* `Cslib.Computability.MultiTapeTM.rootFloor_spec`,
-  `Cslib.Computability.MultiTapeTM.rootCeil_spec`: exact integer root inequalities.
-* `Cslib.Computability.MultiTapeTM.computableInPolyTime_rootFloor`,
-  `Cslib.Computability.MultiTapeTM.computableInPolyTime_rootCeil`: polynomial-time binary
-  integer roots.
+* `Cslib.Computability.MultiTapeTM.computableInO_nthRoot`,
+  `Cslib.Computability.MultiTapeTM.computableInO_rootCeil`: `O(n)` (numeric-value, not
+  bit-length) Big-O corollaries of `ComputableInPolyTime.binary_nthRoot'` and
+  `ComputableInPolyTime.binary_nthRootCeil`.
 -/
 
 public section
@@ -440,240 +432,21 @@ theorem computableInO_natLoop {γ π β : Type} [Inhabited π] [Inhabited β]
       Finset.sup_le fun j hj => hQ x j (Finset.mem_range.mp hj)
     omega
 
-/-! ### : Binary-search integer `r`-th roots -/
+/-! ### Numeric-value `O(n)` corollaries for integer `r`-th roots -/
 
-/-- One binary-search step refining `[lo, hi]` while maintaining `lo^r ≤ n < hi^r`. -/
-def rootFloorStep (r n : ℕ) (p : ℕ × ℕ) : ℕ × ℕ :=
-  if ((p.1 + p.2) >>> 1) ^ r ≤ n then ((p.1 + p.2) >>> 1, p.2)
-  else (p.1, (p.1 + p.2) >>> 1)
+/-- `Nat.nthRoot r` runs in time and space `O(n)` bounded by the **numeric value** `n`
+(not the binary input bit length `|encNat n|`, which is `O(log n)`). This is a `nat_inO`
+corollary of `ComputableInPolyTime.binary_nthRoot'`. -/
+theorem computableInO_nthRoot (r : ℕ) :
+    ComputableInO (Nat.nthRoot r) encNat encNat (fun n => n) (fun n => n) :=
+  (ComputableInPolyTime.binary_nthRoot'
+    (ComputableInPolyTime.const (encOut := encUnary) r) ComputableInPolyTime.id').nat_inO
 
-/-- Integer floor `r`-th root `⌊n^{1/r}⌋`, computed by `Nat.size n + 1` binary-search steps. -/
-def rootFloor (r n : ℕ) : ℕ :=
-  if r = 0 then 0
-  else ((encNat n ++ [false]).foldl (fun p _ => rootFloorStep r n p) (0, n + 1)).1
-
-/-- Integer ceiling `r`-th root `⌈n^{1/r}⌉`. -/
-def rootCeil (r n : ℕ) : ℕ :=
-  if r = 0 then 0
-  else if (rootFloor r n) ^ r = n then rootFloor r n else rootFloor r n + 1
-
-private theorem rootFloor_invariant (r n : ℕ) (l : List Bool) :
-    ∀ p : ℕ × ℕ, p.1 ^ r ≤ n → n < p.2 ^ r → p.2 - p.1 ≤ 2 ^ l.length →
-      let q := l.foldl (fun p _ => rootFloorStep r n p) p
-      q.1 ^ r ≤ n ∧ n < q.2 ^ r ∧ q.2 - q.1 ≤ 1 := by
-  induction l with
-  | nil =>
-    intro p h1 h2 hlen
-    exact ⟨h1, h2, hlen⟩
-  | cons _ t ih =>
-    intro p h1 h2 hlen
-    simp only [List.foldl_cons, List.length_cons] at hlen ⊢
-    have hmid : (p.1 + p.2) >>> 1 = (p.1 + p.2) / 2 := Nat.shiftRight_eq_div_pow _ 1
-    have hlt_pow : p.1 < p.2 := by
-      by_contra hge
-      have hle : p.2 ≤ p.1 := Nat.le_of_not_lt hge
-      have := Nat.pow_le_pow_left hle r
-      omega
-    have hpow2 : 2 ^ (t.length + 1) = 2 * 2 ^ t.length := by rw [pow_succ]; ring
-    have h1' : (rootFloorStep r n p).1 ^ r ≤ n := by
-      dsimp only [rootFloorStep]
-      split_ifs with h
-      · exact h
-      · exact h1
-    have h2' : n < (rootFloorStep r n p).2 ^ r := by
-      dsimp only [rootFloorStep]
-      split_ifs with h
-      · exact h2
-      · exact Nat.lt_of_not_ge h
-    have hlen' : (rootFloorStep r n p).2 - (rootFloorStep r n p).1 ≤ 2 ^ t.length := by
-      dsimp only [rootFloorStep]
-      split_ifs <;> dsimp only <;> omega
-    exact ih (rootFloorStep r n p) h1' h2' hlen'
-
-/-- Exact characterization of `rootFloor`: for `r ≥ 1`,
-`(rootFloor r n)^r ≤ n < (rootFloor r n + 1)^r`. -/
-theorem rootFloor_spec {r : ℕ} (hr : 1 ≤ r) (n : ℕ) :
-    (rootFloor r n) ^ r ≤ n ∧ n < (rootFloor r n + 1) ^ r := by
-  have hr0 : r ≠ 0 := by omega
-  simp only [rootFloor, hr0, ↓reduceIte]
-  have hlen : (n + 1) - 0 ≤ 2 ^ (encNat n ++ [false]).length := by
-    simp only [List.length_append, List.length_singleton, encNat_apply, Nat.size_eq_bits_len,
-      Nat.sub_zero]
-    have hlt := Nat.lt_size_self n
-    rw [pow_succ]
-    omega
-  have hpow0 : 0 ^ r ≤ n := by
-    rw [Nat.zero_pow (by omega)]
-    exact Nat.zero_le n
-  have hpow1 : n < (n + 1) ^ r := by
-    have h1 : n + 1 ≤ (n + 1) ^ r := Nat.le_self_pow hr0 (n + 1)
-    omega
-  obtain ⟨h1, h2, hdiff⟩ := rootFloor_invariant r n (encNat n ++ [false]) (0, n + 1)
-    hpow0 hpow1 hlen
-  have hlt : ((encNat n ++ [false]).foldl (fun p _ => rootFloorStep r n p) (0, n + 1)).1 <
-      ((encNat n ++ [false]).foldl (fun p _ => rootFloorStep r n p) (0, n + 1)).2 := by
-    by_contra hge
-    have hle := Nat.pow_le_pow_left (Nat.le_of_not_lt hge) r
-    omega
-  have heq : ((encNat n ++ [false]).foldl (fun p _ => rootFloorStep r n p) (0, n + 1)).2 =
-      ((encNat n ++ [false]).foldl (fun p _ => rootFloorStep r n p) (0, n + 1)).1 + 1 := by
-    omega
-  rw [heq] at h2
-  exact ⟨h1, h2⟩
-
-/-- `rootFloor r n ≤ n` for all `r ≥ 1`. -/
-theorem rootFloor_le {r : ℕ} (hr : 1 ≤ r) (n : ℕ) : rootFloor r n ≤ n := by
-  obtain ⟨h1, _⟩ := rootFloor_spec hr n
-  have h2 : rootFloor r n ≤ (rootFloor r n) ^ r := Nat.le_self_pow (by omega) _
-  exact h2.trans h1
-
-/-- Monotonicity characterization: `a ^ r ≤ n ↔ a ≤ rootFloor r n` for `r ≥ 1`. -/
-theorem pow_le_iff_le_rootFloor {r : ℕ} (hr : 1 ≤ r) (a n : ℕ) :
-    a ^ r ≤ n ↔ a ≤ rootFloor r n := by
-  obtain ⟨hlo, hhi⟩ := rootFloor_spec hr n
-  constructor
-  · intro h
-    by_contra hgt
-    have hge : rootFloor r n + 1 ≤ a := Nat.lt_of_not_ge hgt
-    have := Nat.pow_le_pow_left hge r
-    omega
-  · intro h
-    exact (Nat.pow_le_pow_left h r).trans hlo
-
-/-- Exact characterization of `rootCeil`: for `r ≥ 1`, `n ≤ (rootCeil r n)^r` and
-`rootCeil r n ≤ rootFloor r n + 1`. -/
-theorem rootCeil_spec {r : ℕ} (hr : 1 ≤ r) (n : ℕ) :
-    n ≤ (rootCeil r n) ^ r ∧ rootCeil r n ≤ rootFloor r n + 1 := by
-  have hr0 : r ≠ 0 := by omega
-  obtain ⟨hlo, hhi⟩ := rootFloor_spec hr n
-  simp only [rootCeil, hr0, ↓reduceIte]
-  split_ifs with heq
-  · exact ⟨heq.ge, Nat.le_succ _⟩
-  · exact ⟨hhi.le, le_rfl⟩
-
-/-- Lower bound on `rootCeil`: `rootFloor r n ≤ rootCeil r n` for `r ≥ 1`. -/
-theorem rootFloor_le_rootCeil {r : ℕ} (hr : 1 ≤ r) (n : ℕ) :
-    rootFloor r n ≤ rootCeil r n := by
-  have hr0 : r ≠ 0 := by omega
-  simp only [rootCeil, hr0, ↓reduceIte]
-  split_ifs <;> omega
-
-/-- `rootFloor r` is computable in polynomial time on binary inputs `encNat`. -/
-theorem computableInPolyTime_rootFloor (r : ℕ) :
-    ComputableInPolyTime (rootFloor r) encNat encNat := by
-  by_cases hr0 : r = 0
-  · subst hr0
-    exact (ComputableInPolyTime.const (encIn := encNat) (encOut := encNat) 0).of_enc_eq fun _ => by
-      simp [rootFloor]
-  · have hlist : ComputableInPolyTime (fun n : ℕ => encNat n ++ [false]) encNat encBits :=
-      ComputableInPolyTime.bitsAppend (ComputableInPolyTime.of_eq fun _ => rfl)
-        (ComputableInPolyTime.const [false])
-    have hinit : ComputableInPolyTime (fun n : ℕ => (0, n + 1)) encNat (encPair encNat encNat) :=
-      (ComputableInPolyTime.const 0).prod
-        (ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
-    have hstep : ComputableInPolyTime
-        (fun q : (ℕ × (ℕ × ℕ)) × Bool => rootFloorStep r q.1.1 q.1.2)
-        (encPair (encPair encNat (encPair encNat encNat)) encBool) (encPair encNat encNat) := by
-      have hn : ComputableInPolyTime (fun q : (ℕ × (ℕ × ℕ)) × Bool => q.1.1)
-          (encPair (encPair encNat (encPair encNat encNat)) encBool) encNat :=
-        (ComputableInPolyTime.fst _ _).fst'
-      have hlo : ComputableInPolyTime (fun q : (ℕ × (ℕ × ℕ)) × Bool => q.1.2.1)
-          (encPair (encPair encNat (encPair encNat encNat)) encBool) encNat :=
-        (ComputableInPolyTime.fst _ _).snd'.fst'
-      have hhi : ComputableInPolyTime (fun q : (ℕ × (ℕ × ℕ)) × Bool => q.1.2.2)
-          (encPair (encPair encNat (encPair encNat encNat)) encBool) encNat :=
-        (ComputableInPolyTime.fst _ _).snd'.snd'
-      have hmid : ComputableInPolyTime
-          (fun q : (ℕ × (ℕ × ℕ)) × Bool => (q.1.2.1 + q.1.2.2) >>> 1)
-          (encPair (encPair encNat (encPair encNat encNat)) encBool) encNat :=
-        ComputableInPolyTime.binary_shiftRight.comp
-          ((ComputableInPolyTime.binary_add' hlo hhi).prod (ComputableInPolyTime.const 1))
-      have hpow : ComputableInPolyTime
-          (fun q : (ℕ × (ℕ × ℕ)) × Bool => ((q.1.2.1 + q.1.2.2) >>> 1) ^ r)
-          (encPair (encPair encNat (encPair encNat encNat)) encBool) encNat :=
-        ComputableInPolyTime.binary_pow' hmid (ComputableInPolyTime.const (encOut := encUnary) r)
-      have hcond : ComputableInPolyTime
-          (fun q : (ℕ × (ℕ × ℕ)) × Bool => decide (((q.1.2.1 + q.1.2.2) >>> 1) ^ r ≤ q.1.1))
-          (encPair (encPair encNat (encPair encNat encNat)) encBool) encBool :=
-        (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.binary_lt' hn hpow)).of_enc_eq
-          fun q => by
-            apply congrArg encBool
-            by_cases h : q.1.1 < ((q.1.2.1 + q.1.2.2) >>> 1) ^ r
-            · have h2 : ¬ ((q.1.2.1 + q.1.2.2) >>> 1) ^ r ≤ q.1.1 := by omega
-              simp [h, h2]
-            · have h2 : ((q.1.2.1 + q.1.2.2) >>> 1) ^ r ≤ q.1.1 := by omega
-              simp [h, h2]
-      exact (ComputableInPolyTime.ite hcond (hmid.prod hhi) (hlo.prod hmid)).of_enc_eq fun q => by
-        simp [rootFloorStep]
-    have hbound_step : ∀ (n : ℕ) (l : List Bool) (p : ℕ × ℕ),
-        p.1 ≤ n + 1 → p.2 ≤ n + 1 →
-        (l.foldl (fun p _ => rootFloorStep r n p) p).1 ≤ n + 1 ∧
-        (l.foldl (fun p _ => rootFloorStep r n p) p).2 ≤ n + 1 := by
-      intro n l
-      induction l with
-      | nil => intro p h1 h2; exact ⟨h1, h2⟩
-      | cons _ t ih =>
-        intro p h1 h2
-        simp only [List.foldl_cons]
-        have hmid : (p.1 + p.2) >>> 1 ≤ n + 1 := by
-          rw [Nat.shiftRight_eq_div_pow]
-          omega
-        refine ih (rootFloorStep r n p) ?_ ?_
-        · dsimp only [rootFloorStep]; split_ifs <;> assumption
-        · dsimp only [rootFloorStep]; split_ifs <;> assumption
-    have hfold := ComputableInPolyTime.foldlWith (encA := encBool) (encL := encBits)
-      (encB := encPair encNat encNat) (encP := encNat)
-      (par := fun n : ℕ => n) (list := fun n : ℕ => encNat n ++ [false])
-      (init := fun n : ℕ => (0, n + 1)) (step := fun n p _ => rootFloorStep r n p)
-      ComputableInPolyTime.id' hlist hinit hstep
-      (B := fun n => 3 * (encNat n).length + 4)
-      (by
-        refine PolyBounded.of_forall_le 4 1 fun n => ?_
-        simp only [pow_one]
-        omega)
-      (fun n i _ => by
-        obtain ⟨h1, h2⟩ := hbound_step n ((encNat n ++ [false]).take i) (0, n + 1)
-          (Nat.zero_le _) le_rfl
-        have hs : (n + 1).size ≤ n.size + 1 := by
-          rcases Nat.eq_zero_or_pos n with rfl | hn
-          · simp
-          · exact Nat.size_le.mpr (by
-              have := Nat.lt_size_self n
-              rw [pow_succ]
-              omega)
-        have hl1 : (encNat (((encNat n ++ [false]).take i).foldl
-            (fun p _ => rootFloorStep r n p) (0, n + 1)).1).length ≤ (encNat n).length + 1 := by
-          simpa only [encNat_apply, Nat.size_eq_bits_len] using (Nat.size_le_size h1).trans hs
-        have hl2 : (encNat (((encNat n ++ [false]).take i).foldl
-            (fun p _ => rootFloorStep r n p) (0, n + 1)).2).length ≤ (encNat n).length + 1 := by
-          simpa only [encNat_apply, Nat.size_eq_bits_len] using (Nat.size_le_size h2).trans hs
-        rw [length_encPair]
-        omega)
-    exact hfold.fst'.of_enc_eq fun n => by simp [rootFloor, hr0]
-
-/-- `rootFloor r` runs in linear time and space `O(n)` on binary `n`. -/
-theorem computableInO_rootFloor (r : ℕ) :
-    ComputableInO (rootFloor r) encNat encNat (fun n => n) (fun n => n) :=
-  (computableInPolyTime_rootFloor r).nat_inO
-
-/-- `rootCeil r` is computable in polynomial time on binary inputs `encNat`. -/
-theorem computableInPolyTime_rootCeil (r : ℕ) :
-    ComputableInPolyTime (rootCeil r) encNat encNat := by
-  by_cases hr0 : r = 0
-  · subst hr0
-    exact (ComputableInPolyTime.const (encIn := encNat) (encOut := encNat) 0).of_enc_eq fun _ => by
-      simp [rootCeil]
-  · have hrf := computableInPolyTime_rootFloor r
-    have hpow := ComputableInPolyTime.binary_pow' hrf
-      (ComputableInPolyTime.const (encOut := encUnary) r)
-    have hcond := ComputableInPolyTime.decide_eq' hpow ComputableInPolyTime.id'
-    have hsucc := ComputableInPolyTime.binary_add' hrf (ComputableInPolyTime.const 1)
-    exact (ComputableInPolyTime.ite hcond hrf hsucc).of_enc_eq fun n => by
-      simp [rootCeil, hr0]
-
-/-- `rootCeil r` runs in linear time and space `O(n)` on binary `n`. -/
+/-- `Turing.MultiTapeTM.rootCeil r` runs in time and space `O(n)` bounded by the **numeric value**
+`n` (not the binary input bit length `|encNat n|`). This is a `nat_inO` corollary of
+`ComputableInPolyTime.binary_nthRootCeil`. -/
 theorem computableInO_rootCeil (r : ℕ) :
-    ComputableInO (rootCeil r) encNat encNat (fun n => n) (fun n => n) :=
-  (computableInPolyTime_rootCeil r).nat_inO
+    ComputableInO (Turing.MultiTapeTM.rootCeil r) encNat encNat (fun n => n) (fun n => n) :=
+  (ComputableInPolyTime.binary_nthRootCeil r).nat_inO
 
 end Cslib.Computability.MultiTapeTM

@@ -43,6 +43,9 @@ the greatest `m ≤ n ^ p` with `(m - 1) ^ q < n ^ p`.
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_nthRoot`, `.binary_nthRoot'`: plain
   polynomial-time integer `k`-th root `Nat.nthRoot` with unary `k` and binary radicand.
+* `Turing.MultiTapeTM.rootCeil`, `Turing.MultiTapeTM.rootCeil_spec`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.binary_nthRootCeil`: integer ceiling `k`-th root
+  `⌈m ^ (1 / k)⌉` on binary naturals (with convention `rootCeil 0 _ = 0`).
 * `Turing.MultiTapeTM.ComputableInPolyTime.unary_ceil_rpow`: the ceiling `⌈n ^ (p / q)⌉` of a
   rational power, unary in and out.
 -/
@@ -130,6 +133,48 @@ theorem binary_nthRoot' {α : Type} {input : α ↪ List Bool} {k m : α → ℕ
     (hk : ComputableInPolyTime k input encUnary) (hm : ComputableInPolyTime m input encNat) :
     ComputableInPolyTime (fun a => Nat.nthRoot (k a) (m a)) input encNat :=
   binary_nthRoot.comp (hk.prod hm)
+
+/-- Integer ceiling `k`-th root `⌈m ^ (1 / k)⌉` (with convention `rootCeil 0 _ = 0`). -/
+def _root_.Turing.MultiTapeTM.rootCeil (k m : ℕ) : ℕ :=
+  if k = 0 then 0
+  else if (Nat.nthRoot k m) ^ k = m then Nat.nthRoot k m else Nat.nthRoot k m + 1
+
+/-- Exact characterization of `rootCeil`: for `k ≥ 1`, `m ≤ (rootCeil k m) ^ k` and for `m ≥ 1`,
+`(rootCeil k m - 1) ^ k < m`. -/
+theorem _root_.Turing.MultiTapeTM.rootCeil_spec {k : ℕ} (hk : 1 ≤ k) (m : ℕ) :
+    m ≤ (Turing.MultiTapeTM.rootCeil k m) ^ k ∧
+      (1 ≤ m → (Turing.MultiTapeTM.rootCeil k m - 1) ^ k < m) := by
+  have hk0 : k ≠ 0 := by omega
+  have hlt : m < (Nat.nthRoot k m + 1) ^ k := Nat.lt_pow_nthRoot_add_one hk0 m
+  have hle : (Nat.nthRoot k m) ^ k ≤ m := Nat.pow_nthRoot_le (Or.inl hk0)
+  simp only [Turing.MultiTapeTM.rootCeil, hk0, ↓reduceIte]
+  split_ifs with heq
+  · refine ⟨by omega, fun hm => ?_⟩
+    have hpos : 1 ≤ Nat.nthRoot k m := by
+      by_contra h0
+      have hz : Nat.nthRoot k m = 0 := by omega
+      rw [hz, zero_pow hk0] at heq
+      omega
+    have hsub : Nat.nthRoot k m - 1 < Nat.nthRoot k m := by omega
+    calc (Nat.nthRoot k m - 1) ^ k < (Nat.nthRoot k m) ^ k :=
+          Nat.pow_lt_pow_left hsub hk0
+      _ = m := heq
+  · exact ⟨hlt.le, fun _ => by simp only [Nat.add_sub_cancel]; omega⟩
+
+/-- Polynomial-time integer ceiling `k`-th root on binary naturals (fixed `k`). -/
+theorem binary_nthRootCeil (k : ℕ) :
+    ComputableInPolyTime (Turing.MultiTapeTM.rootCeil k) encNat encNat := by
+  by_cases hk0 : k = 0
+  · subst hk0
+    exact (const (encIn := encNat) (encOut := encNat) 0).of_enc_eq fun _ => by
+      simp [Turing.MultiTapeTM.rootCeil]
+  · have hrf : ComputableInPolyTime (Nat.nthRoot k) encNat encNat :=
+      binary_nthRoot' (const (encOut := encUnary) k) id'
+    have hpow := binary_pow' hrf (const (encOut := encUnary) k)
+    have hcond := decide_eq' hpow id'
+    have hsucc := binary_add' hrf (const 1)
+    exact (ite hcond hrf hsucc).of_enc_eq fun m => by
+      simp [Turing.MultiTapeTM.rootCeil, hk0]
 
 /-- For `q ≠ 0`, `⌈n ^ (p / q)⌉` is the greatest `m ≤ n ^ p` with `(m - 1) ^ q < n ^ p` (or `0`
 when there is none), a bounded search over unary naturals. -/
