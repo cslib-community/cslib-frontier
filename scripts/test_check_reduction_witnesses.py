@@ -600,6 +600,46 @@ class MainTests(unittest.TestCase):
         written[UNCERTIFIED]["why"] = "tracked in #5293 section 2"
         self.assertEqual(self.run_main(written)[0], 0)
 
+    def test_json_and_summary_json_export_reductions_via_and_stale_entries(self) -> None:
+        reductions, _ = c.parse(VIA_OUTPUT)
+        checks = c.parse_checks(VIA_OUTPUT)
+        baseline = {
+            **BASELINE,
+            VIA_REDUCTION: SCOPED_ENTRY,
+            CERTIFIED: entry(ELGAMAL_PATH, "gap", "now certified"),
+        }
+        json_path = self.baseline.parent / "witnesses.json"
+        with mock.patch.object(c, "scan", return_value=(reductions, checks)):
+            code, out, err = self.run_main(
+                baseline, "--report", "--json", str(json_path), "--summary-json"
+            )
+        self.assertEqual((code, err), (0, ""))
+        summary = json.loads(out)
+        self.assertEqual(summary["total_reductions"], 4)
+        self.assertEqual(summary["certified_reductions"], 1)
+        self.assertEqual(summary["certified_by_kind"], {"direct": 1})
+        self.assertEqual(summary["uncertified_reductions"], 3)
+        self.assertEqual(summary["baseline_by_kind"], {
+            "gap": 2,
+            "via_certified_program": 0,
+            "via_certified_program_instance": 1,
+            "exempt": 1,
+        })
+        self.assertEqual(summary["stale_baseline_count"], 1)
+        self.assertEqual(summary["stale_baseline"][0]["name"], CERTIFIED)
+        self.assertFalse(summary["ok"])
+
+        full = json.loads(json_path.read_text(encoding="utf-8"))
+        self.assertEqual(full["schema_version"], 1)
+        by_name = {r["name"]: r for r in full["reductions"]}
+        self.assertTrue(by_name[CERTIFIED]["certified"])
+        self.assertTrue(by_name[VIA_REDUCTION]["via_check"]["verified"])
+        self.assertEqual(by_name[VIA_REDUCTION]["via_check"]["headline_at"], "proof")
+        self.assertEqual(by_name[VIA_REDUCTION]["baseline_scope"], "instance")
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main(baseline, "--json", "-", "--summary-json")
+        self.assertEqual(raised.exception.code, 2)
+
 
 # A compiled module for `CompiledFixtureTests`, under `CslibFrontier/Crypto` so that it is scanned.
 FIXTURE = """module
