@@ -16,8 +16,9 @@ import Mathlib.Tactic.NormNum
 # Boundary and instance tests for `CslibFrontier.GameTheory.Reputation.RankingSystems`
 
 Exercises:
-* PageRank fixed-point evaluation, symmetry, nontriviality, monotonicity, non-sybilproofness, and
-  explicit 3-vertex edge-dropping manipulation (§27.5–27.5.1),
+* PageRank fixed-point evaluation, symmetry, nontriviality, non-sybilproofness, and explicit
+  3-vertex edge-dropping manipulation (§27.5–27.5.1),
+* the substochastic single-entry step, and its vacuity on rows that already sum to `1`,
 * Max-Flow monotonicity (§27.5),
 * Exercise 27.8 fixed-incoming-edges separation (`Theorem 27.5` unchanged vs. `inBidirectedClique 3`
   beating `Theorem 27.7` at `K = 1`), and
@@ -44,11 +45,11 @@ theorem test_pageRank_properties :
    not_isRankSybilproof_pageRankRep (by norm_num) (by norm_num),
    not_isRankStrategyproof_pageRankRep (by norm_num) (by norm_num)⟩
 
-/-- Concrete monotonicity witnesses for Max-Flow and substochastic PageRank. -/
+/-- Max-Flow monotonicity and the single-entry step for substochastic PageRank. -/
 theorem test_monotonicity_witnesses :
     SeededRepFn.IsMonotonic maxFlowRep ∧
     ∀ {V : Type} [Fintype V] [DecidableEq V] (G G' : TrustGraph V)
-      (_ : G.IsSubstochastic) (_ : G'.IsSubstochastic) (u v : V), u ≠ v →
+      (_ : G.IsSubstochastic) (_ : G'.IsSubstochastic) (u v : V),
       G.weight u v ≤ G'.weight u v →
       (∀ x y, (x, y) ≠ (u, v) → G'.weight x y = G.weight x y) →
       ∀ w : V,
@@ -56,8 +57,22 @@ theorem test_monotonicity_witnesses :
           substochPageRank (1 / 2) G' w < substochPageRank (1 / 2) G' v) ∧
         (substochPageRank (1 / 2) G w ≤ substochPageRank (1 / 2) G v →
           substochPageRank (1 / 2) G' w ≤ substochPageRank (1 / 2) G' v) :=
-  ⟨isMonotonic_maxFlowRep, fun _ _ hG hG' _ _ huv hle hother w =>
-    isMonotonic_substochPageRank (by norm_num) (by norm_num) hG hG' huv hle hother w⟩
+  ⟨isMonotonic_maxFlowRep, fun _ _ hG hG' _ _ hle hother w =>
+    substochPageRank_rank_le_of_single_entry_le (by norm_num) (by norm_num) hG hG' hle hother w⟩
+
+/-- Boundary of the single-entry step: if row `u` of `G` already sums to `1`, no substochastic
+`G'` has a strictly larger entry `(u, v)` and agrees with `G` elsewhere. In particular the step does
+not cover changes between row-stochastic PageRank matrices. -/
+example {V : Type} [Fintype V] [DecidableEq V] {G G' : TrustGraph V} {u v : V}
+    (hrow : ∑ w, G.weight u w = 1) (hG' : G'.IsSubstochastic)
+    (hother : ∀ x y, (x, y) ≠ (u, v) → G'.weight x y = G.weight x y) :
+    G'.weight u v ≤ G.weight u v := by
+  have h := hG' u
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ v)] at h hrow
+  have : ∑ x ∈ Finset.univ.erase v, G'.weight u x = ∑ x ∈ Finset.univ.erase v, G.weight u x :=
+    Finset.sum_congr rfl fun x hx => hother u x fun e =>
+      (Finset.mem_erase.1 hx).1 (Prod.mk.inj e).2
+  linarith
 
 /-- Exercise 27.8 witness (`K = 1`): bidirected triangle membership `inBidirectedClique 3` is
 symmetric, nontrivial, `1`-rank-sybilproof and `1`-value-sybilproof under fixed incoming edges, yet
