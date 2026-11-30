@@ -25,21 +25,17 @@ import CslibFrontier.Tactic.PPT
 The simulator `jucSigSim m` of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/JointStateSignature/Defs.lean`
 translates the network of the joint-state signature protocol into the backdoors of the
-multi-session signature functionality, after [CanettiRabin2003]. This module proves that it is
-strict polynomial time in the word model of `CslibFrontier/Crypto/Protocols/UC/PPT.lean`, between
-the ports `jucIdealNetPort` and `jucRealNetPort`, for every number `m ≥ 1` of sessions and with
-no assumption.
+multi-session signature functionality, after [CanettiRabin2003]. It is strict polynomial time in
+the word model of `CslibFrontier/Crypto/Protocols/UC/PPT.lean`, between the ports
+`jucIdealNetPort` and `jucRealNetPort`, for every number `m ≥ 1` of sessions, with no assumption.
 
 An activation makes at most two calls to the multi-session functionality and applies one
 transition of the shared copy of `fsig`. The certificate presents the state with
-`jucSigSimCodec`, runs the activation on words with every reply cut at the reply bound of the
-parameter, and bounds the growth of the state word by the request word and a polynomial of the
-parameter. The reply to a network query repeats stored words, so replies are bounded relative to
-the state word and not uniformly; `jucSigSim_activation_le` records this for compositions.
-
-The model is that of the library: a fixed number of sessions, static corruption and pulled
-messages (#8377), and polynomial time measured on word interfaces (#5293) rather than on the
-interactive Turing machines of [Canetti2020], Section 3.2.
+`jucSigSimCodec` and bounds the growth of the state word by the request word and a polynomial of
+the parameter. Replies to network queries repeat stored words, so they are bounded relative to
+the state word only; `jucSigSim_activation_le` records this for compositions. The model is that
+of the library: a fixed number of sessions, static corruption and pulled messages (#8377), and
+polynomial time on word interfaces (#5293), not on the machines of [Canetti2020], Section 3.2.
 
 ## Main definitions
 
@@ -366,10 +362,11 @@ private theorem lowerWith_jucSigSim_handle (m : ℕ) [NeZero m] (κ : ℕ) (C : 
       refine bind_congr fun r => ?_
       by_cases hr : r = Sum.inr (SigBackR.keyGenPending true)
       · subst hr
-        simp [reportsKeyGen, ProbOracleComp.simulate_pure]
+        simp only [↓reduceIte, Fin.isValue, bind_pure_comp, map_pure,
+          ProbOracleComp.simulate_pure, reportsKeyGen]
         rfl
       · have h1 : reportsKeyGen r = false := by rw [reportsKeyGen_eq]; exact decide_eq_false hr
-        simp [hr, h1, ProbOracleComp.simulate_pure]
+        simp only [hr, ↓reduceIte, ProbOracleComp.simulate_pure, h1, Bool.false_eq_true]
         rfl
     | some pk =>
       simp only [jucSigSim, simWord, keyOf, keyState, hk, StateT.run, ProbOracleComp.lowerWith,
@@ -378,24 +375,33 @@ private theorem lowerWith_jucSigSim_handle (m : ℕ) [NeZero m] (κ : ℕ) (C : 
       refine bind_congr fun r => ?_
       by_cases hr : r = Sum.inr (SigBackR.keyGenPending true)
       · subst hr
-        simp [reportsKeyGen, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-          ProbOracleComp.simulate_pure, map_eq_bind_pure_comp]
+        simp only [↓reduceIte, bind_pure_comp, map_eq_bind_pure_comp, Fin.isValue, bind_assoc,
+          Function.comp_apply, pure_bind, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, reportsKeyGen]
         rfl
       · have h1 : reportsKeyGen r = false := by rw [reportsKeyGen_eq]; exact decide_eq_false hr
-        simp [hr, h1, ProbOracleComp.simulate_pure]
+        simp only [hr, ↓reduceIte, ProbOracleComp.simulate_pure, h1, Bool.false_eq_true]
         rfl
   · by_cases hu : (e.unanswered i).isSome = true
-    · simp [jucSigSim, simWord, hu, StateT.run, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_pure]
+    · simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hu, ↓reduceIte,
+        ProbOracleComp.simulate_pure, simWord]
       rfl
-    · simp [jucSigSim, simWord, submitState, hu, StateT.run, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure, map_eq_bind_pure_comp]
+    · simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hu,
+        Bool.false_eq_true, ↓reduceIte, Option.elim_map, bind_pure_comp, map_eq_bind_pure_comp,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, Function.comp_apply,
+        ProbOracleComp.simulate_pure, simWord, submitState]
       rfl
-  · cases hf : jucForward (m := m) C e q <;>
-      simp [jucSigSim, simWord, hf, StateT.run, ProbOracleComp.lowerWith,
+  · cases hf : jucForward (m := m) C e q with
+    | none =>
+      simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hf, bind_pure_comp,
+        map_eq_bind_pure_comp, pure_bind, Function.comp_apply, ProbOracleComp.simulate_pure,
+        simWord, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+      rfl
+    | some _ =>
+      simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hf, bind_pure_comp,
+        map_eq_bind_pure_comp, bind_assoc, Function.comp_apply, pure_bind,
         ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure, map_eq_bind_pure_comp] <;>
+        ProbOracleComp.simulate_pure, simWord, Option.isSome_some, ↓reduceIte, Option.getD_some]
       rfl
 
 /-! ### The word-level activation is strict oracle polynomial time -/
