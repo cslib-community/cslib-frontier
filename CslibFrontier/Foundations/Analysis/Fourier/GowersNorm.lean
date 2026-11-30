@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.Algebra.Group.ForwardDiff
 public import Mathlib.Algebra.Module.LinearMap.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Complex.Basic
@@ -27,39 +28,57 @@ import Mathlib.Tactic.Ring
 /-!
 # Gowers Uniformity Norms and the Generalized von Neumann Theorem
 
-Additive and multiplicative discrete derivatives, Gowers uniformity norms `‖f‖_{U^d}` on finite
-abelian groups, systems of linear forms over finite prime fields, true complexity, monotonicity
-and phase invariance of Gowers norms, and the generalized von Neumann inequality.
+Iterated additive discrete derivatives (built on Mathlib's `fwdDiff`), multiplicative discrete
+derivatives, Gowers uniformity norms `‖f‖_{U^d}` on finite abelian groups, systems of linear forms
+over finite prime fields, an analytic uniformity-control property for linear-form averages,
+monotonicity and phase invariance of Gowers norms, and the generalized von Neumann inequality.
 
 ## Main definitions
 
 * `LinearForm`, `LinearFormSystem`, `HasFiniteComplexity`: systems of linear forms over `𝔽_p`
-  and the finite-complexity (pairwise non-collinearity) condition.
-* `addDeriv`, `iterAddDeriv`: additive discrete derivatives `D_h f`.
+  and the finite-complexity (nonzero, pairwise non-proportional) condition.
+* `iterAddDeriv`: iterated additive discrete derivatives `D_{h₁} ⋯ D_{h_d} f` built from
+  Mathlib's `fwdDiff`.
 * `mulDeriv`, `iterMulDeriv`: multiplicative discrete derivatives `Δ_h f`.
 * `gowersNormPow`, `gowersNorm`: the Gowers uniformity norm `‖f‖_{U^d}`.
-* `linearFormExpectationC`, `HasComplexityAtMost`: multilinear linear-form averages and
-  Cauchy–Schwarz / true complexity at most `d`.
+* `linearFormExpectation`, `linearFormExpectationC`, `HasComplexityAtMost`: real- and
+  complex-valued multilinear linear-form averages, and the analytic uniformity-control property at
+  Gowers order `d + 1` for independently chosen `[-1, 1]`-valued functions.
 
 ## Main results
 
 * `gowersNormPow_succ_eq_expect_norm_sq`: recursive expectation identity for `‖f‖_{U^{d+1}}`.
 * `gowersNorm_one_eq`: `‖f‖_{U^1} = ‖𝔼_{x ∈ V} f(x)‖`.
 * `gowersNorm_le_succ`, `gowersNorm_mono`: monotonicity `‖f‖_{U^d} ≤ ‖f‖_{U^{d'}}` for `d ≤ d'`.
-* `gowersNorm_mul_phase_eq`: invariance of `‖f‖_{U^d}` under multiplication by a phase whose
-  `d`-fold additive derivative vanishes.
+* `gowersNorm_mul_phase_eq`: invariance of `‖f‖_{U^d}` under multiplication by a real phase whose
+  `d`-fold iterated forward difference takes integer values.
 * `norm_linearFormExpectationC_le_gowersNorm`: generalized von Neumann inequality bounding
-  multilinear linear-form averages of `1`-bounded functions by Gowers norms.
-* `hasComplexityAtMost_of_hasFiniteComplexity`: every finite-complexity system of `m ≥ 2` linear
-  forms has complexity at most `m - 2`.
+  `‖Λ_L(f)‖ ≤ ‖f i₀‖_{U^{m - 1}}` for `m ≥ 2` nonzero, pairwise non-proportional linear forms and
+  `1`-bounded complex-valued functions.
+* `hasComplexityAtMost_of_hasFiniteComplexity`: analytic uniformity-control corollary
+  `HasComplexityAtMost L (m - 2)` (Gowers order `m - 1`) for a finite-complexity system of `m ≥ 2`
+  linear forms, restricted to real-valued `[-1, 1]`-bounded inputs with `δ = ε`.
 
 ## Provenance and Scope
 
-`HasComplexityAtMost` is the analytic uniformity-control property for independently chosen
-real-valued functions with one small Gowers norm (without an algebraic partition/span
-condition). The generalized von Neumann bound (`‖Λ_L(f)‖ ≤ ‖f i₀‖_{U^{m-1}}` for `m ≥ 2`
-nonzero, pairwise nonproportional linear forms and 1-bounded complex functions) follows
-Hatami, Hatami, and Lovett (2016, §2).
+`HasComplexityAtMost` states the analytic uniformity-control property for independently chosen
+real-valued `[-1, 1]`-bounded functions on `Fin n → ZMod p` with one small `U^{d+1}` Gowers norm;
+it carries no algebraic partition or span condition (unlike the combinatorial Cauchy–Schwarz
+complexity or algebraic true complexity in [HatamiHatamiLovett2016]).
+
+The generalized von Neumann bound `norm_linearFormExpectationC_le_gowersNorm`
+(`‖Λ_L(f)‖ ≤ ‖f i₀‖_{U^{m - 1}}` for `m ≥ 2` nonzero, pairwise non-proportional linear forms over
+`𝔽_p` and `1`-bounded complex-valued functions on any finite `𝔽_p`-vector space `V`) follows
+[Hatami, Hatami, and Lovett, §3.3, Lemma 3.14 and the singleton-partition observation immediately
+after it, pp. 462–463][HatamiHatamiLovett2016], which gives Cauchy–Schwarz complexity at most
+`m - 2` and hence Gowers order `m - 1` for pairwise linearly independent forms. The Lean corollary
+`hasComplexityAtMost_of_hasFiniteComplexity` restricts that bound to real-valued `[-1, 1]`-bounded
+inputs on `Fin n → ZMod p` and takes `δ = ε`.
+
+## References
+
+* [H. Hatami, P. Hatami, S. Lovett, *General Systems of Linear Forms: Equidistribution and True
+  Complexity*][HatamiHatamiLovett2016]
 -/
 
 public section
@@ -145,95 +164,53 @@ theorem hasFiniteComplexity_iff {ι : Type*} {ℓ : ℕ} (L : LinearFormSystem p
 end LinearForms
 
 
-/-- Additive derivative `(D_h f)(x) = f(x + h) - f(x)`. -/
-def addDeriv {V G : Type*} [Add V] [AddGroup G] (h : V) (f : V → G) (x : V) : G :=
-  f (x + h) - f x
-
-theorem addDeriv_apply {V G : Type*} [Add V] [AddGroup G] (h : V) (f : V → G) (x : V) :
-    addDeriv h f x = f (x + h) - f x := by rfl
-
-/-- Iterated additive derivative `D_{h₁} ⋯ D_{h_d} f`. -/
-def iterAddDeriv {V G : Type*} [Add V] [AddGroup G] :
+/-- Iterated additive discrete derivative `D_{h₁} ⋯ D_{h_d} f`, built from Mathlib's `fwdDiff`. -/
+def iterAddDeriv {V G : Type*} [AddCommMonoid V] [AddCommGroup G] :
     ∀ {d : ℕ}, (Fin d → V) → (V → G) → (V → G)
   | 0, _, f => f
-  | _ + 1, h, f => addDeriv (h 0) (iterAddDeriv (fun i => h i.succ) f)
+  | _ + 1, h, f => fwdDiff (h 0) (iterAddDeriv (fun i => h i.succ) f)
 
 @[simp]
-theorem iterAddDeriv_zero {V G : Type*} [Add V] [AddGroup G]
+theorem iterAddDeriv_zero {V G : Type*} [AddCommMonoid V] [AddCommGroup G]
     (h : Fin 0 → V) (f : V → G) : iterAddDeriv h f = f := by rfl
 
-theorem iterAddDeriv_succ {V G : Type*} [Add V] [AddGroup G] {d : ℕ}
+theorem iterAddDeriv_succ {V G : Type*} [AddCommMonoid V] [AddCommGroup G] {d : ℕ}
     (h : Fin (d + 1) → V) (f : V → G) :
-    iterAddDeriv h f = addDeriv (h 0) (iterAddDeriv (fun i => h i.succ) f) := by rfl
+    iterAddDeriv h f = fwdDiff (h 0) (iterAddDeriv (fun i => h i.succ) f) := by rfl
 
-theorem addDeriv_add {V G : Type*} [Add V] [AddCommGroup G]
-    (h : V) (f g : V → G) (x : V) :
-    addDeriv h (fun y => f y + g y) x = addDeriv h f x + addDeriv h g x := by
-  simp only [addDeriv]
-  abel
-
-theorem addDeriv_neg {V G : Type*} [Add V] [AddCommGroup G]
-    (h : V) (f : V → G) (x : V) :
-    addDeriv h (fun y => -f y) x = -addDeriv h f x := by
-  simp only [addDeriv]
-  abel
-
-theorem addDeriv_nsmul {V G : Type*} [Add V] [AddCommGroup G]
-    (n : ℕ) (h : V) (f : V → G) (x : V) :
-    addDeriv h (fun y => n • f y) x = n • addDeriv h f x := by
-  simp [addDeriv, smul_sub]
-
-theorem addDeriv_comm {V G : Type*} [AddCommMonoid V] [AddCommGroup G]
-    (h₁ h₂ : V) (f : V → G) (x : V) :
-    addDeriv h₁ (addDeriv h₂ f) x = addDeriv h₂ (addDeriv h₁ f) x := by
-  simp only [addDeriv, add_right_comm]
-  abel
-
-theorem iterAddDeriv_add {V G : Type*} [Add V] [AddCommGroup G] :
-    ∀ {d : ℕ} (h : Fin d → V) (f g : V → G) (x : V),
-      iterAddDeriv h (fun y => f y + g y) x = iterAddDeriv h f x + iterAddDeriv h g x
-  | 0, _, _, _, _ => rfl
-  | _ + 1, h, f, g, x => by
-    simp only [iterAddDeriv_succ]
-    have ih : iterAddDeriv (fun i => h i.succ) (fun y => f y + g y) =
-        fun y => iterAddDeriv (fun i => h i.succ) f y +
-          iterAddDeriv (fun i => h i.succ) g y :=
-      funext (iterAddDeriv_add (fun i => h i.succ) f g)
-    rw [ih, addDeriv_add]
-
-theorem iterAddDeriv_neg {V G : Type*} [Add V] [AddCommGroup G] :
-    ∀ {d : ℕ} (h : Fin d → V) (f : V → G) (x : V),
-      iterAddDeriv h (fun y => -f y) x = -iterAddDeriv h f x
+theorem iterAddDeriv_add {V G : Type*} [AddCommMonoid V] [AddCommGroup G] :
+    ∀ {d : ℕ} (h : Fin d → V) (f g : V → G),
+      iterAddDeriv h (f + g) = iterAddDeriv h f + iterAddDeriv h g
   | 0, _, _, _ => rfl
-  | _ + 1, h, f, x => by
-    simp only [iterAddDeriv_succ]
-    have ih : iterAddDeriv (fun i => h i.succ) (fun y => -f y) =
-        fun y => -iterAddDeriv (fun i => h i.succ) f y :=
-      funext (iterAddDeriv_neg (fun i => h i.succ) f)
-    rw [ih, addDeriv_neg]
+  | _ + 1, h, f, g => by
+    rw [iterAddDeriv_succ, iterAddDeriv_succ, iterAddDeriv_succ, iterAddDeriv_add, fwdDiff_add]
 
-theorem iterAddDeriv_nsmul {V G : Type*} [Add V] [AddCommGroup G] :
-    ∀ {d : ℕ} (n : ℕ) (h : Fin d → V) (f : V → G) (x : V),
-      iterAddDeriv h (fun y => n • f y) x = n • iterAddDeriv h f x
-  | 0, _, _, _, _ => rfl
-  | _ + 1, n, h, f, x => by
-    simp only [iterAddDeriv_succ]
-    have ih : iterAddDeriv (fun i => h i.succ) (fun y => n • f y) =
-        fun y => n • iterAddDeriv (fun i => h i.succ) f y :=
-      funext (iterAddDeriv_nsmul n (fun i => h i.succ) f)
-    rw [ih, addDeriv_nsmul]
+theorem iterAddDeriv_neg {V G : Type*} [AddCommMonoid V] [AddCommGroup G] :
+    ∀ {d : ℕ} (h : Fin d → V) (f : V → G),
+      iterAddDeriv h (-f) = -iterAddDeriv h f
+  | 0, _, _ => rfl
+  | _ + 1, h, f => by
+    rw [iterAddDeriv_succ, iterAddDeriv_succ, iterAddDeriv_neg]
+    exact map_neg (fwdDiff_aux.fwdDiffₗ V G (h 0)) _
 
-theorem iterAddDeriv_const {V G : Type*} [Add V] [AddCommGroup G] {d : ℕ}
-    (h : Fin (d + 1) → V) (c : G) (x : V) :
-    iterAddDeriv h (fun _ => c) x = 0 := by
-  induction d generalizing x with
-  | zero => simp [iterAddDeriv, addDeriv]
+theorem iterAddDeriv_const_smul {V G R : Type*} [AddCommMonoid V] [AddCommGroup G]
+    [Monoid R] [DistribMulAction R G] :
+    ∀ {d : ℕ} (r : R) (h : Fin d → V) (f : V → G),
+      iterAddDeriv h (r • f) = r • iterAddDeriv h f
+  | 0, _, _, _ => rfl
+  | _ + 1, r, h, f => by
+    rw [iterAddDeriv_succ, iterAddDeriv_succ, iterAddDeriv_const_smul, fwdDiff_const_smul]
+
+theorem iterAddDeriv_const {V G : Type*} [AddCommMonoid V] [AddCommGroup G] {d : ℕ}
+    (h : Fin (d + 1) → V) (c : G) :
+    iterAddDeriv h (fun _ => c) = 0 := by
+  induction d with
+  | zero =>
+    rw [iterAddDeriv_succ, iterAddDeriv_zero, fwdDiff_const]
+    rfl
   | succ d ih =>
-    rw [iterAddDeriv_succ]
-    have h0 : iterAddDeriv (fun i => h i.succ) (fun _ => c) = fun _ => 0 :=
-      funext (ih (fun i => h i.succ))
-    rw [h0]
-    simp [addDeriv]
+    rw [iterAddDeriv_succ, ih]
+    exact fwdDiff_const (h 0) (0 : G)
 
 /-- Multiplicative derivative `(Δ_h f)(x) = f(x + h) * conj(f(x))`. -/
 def mulDeriv {V : Type*} [Add V] (h : V) (f : V → ℂ) (x : V) : ℂ :=
@@ -343,21 +320,13 @@ theorem gowersNormPow_succ_eq_expect_norm_sq {V : Type*} [AddCommGroup V] [Finty
           ‖(∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ ^ 2) /
           ((Fintype.card V : ℝ) ^ d) : ℝ) : ℂ) := by
   unfold gowersNormPow
-  let e : (Fin (d + 1) → V) ≃ V × (Fin d → V) :=
-    { toFun := fun h => (h 0, fun i => h i.succ)
-      invFun := fun p => Fin.cons p.1 p.2
-      left_inv := fun h => by
-        ext i
-        refine Fin.cases ?_ ?_ i <;> simp
-      right_inv := fun ⟨h0, hs⟩ => by
-        ext
-        · simp
-        · simp }
   have hsum :
       (∑ h : Fin (d + 1) → V, ∑ x : V, iterMulDeriv h f x) =
         ∑ hs : Fin d → V, ((‖∑ x : V, iterMulDeriv hs f x‖ ^ 2 : ℝ) : ℂ) := by
-    rw [Fintype.sum_equiv e _ (fun p => ∑ x : V, mulDeriv p.1 (iterMulDeriv p.2 f) x) (fun h => by
-      simp [e, iterMulDeriv_succ])]
+    rw [Fintype.sum_equiv (Fin.consEquiv (fun _ : Fin (d + 1) => V)).symm _
+      (fun p => ∑ x : V, mulDeriv p.1 (iterMulDeriv p.2 f) x) (fun h => by
+        simp only [Fin.consEquiv_symm_apply, iterMulDeriv_succ]
+        rfl)]
     rw [Fintype.sum_prod_type_right]
     refine Finset.sum_congr rfl fun hs _ => ?_
     exact sum_mulDeriv_eq_norm_sq (iterMulDeriv hs f)
@@ -383,21 +352,11 @@ theorem gowersNormPow_succ_eq_avg_mulDeriv {V : Type*} [AddCommGroup V] [Fintype
     gowersNormPow (d + 1) f =
       (∑ k : V, gowersNormPow d (mulDeriv k f)) / (Fintype.card V : ℂ) := by
   unfold gowersNormPow
-  let e : (Fin (d + 1) → V) ≃ V × (Fin d → V) :=
-    { toFun := fun h => (h 0, fun i => h i.succ)
-      invFun := fun p => Fin.cons p.1 p.2
-      left_inv := fun h => by
-        ext i
-        refine Fin.cases ?_ ?_ i <;> simp
-      right_inv := fun ⟨h0, hs⟩ => by
-        ext
-        · simp
-        · simp }
   rw [← Finset.sum_div, div_div, ← pow_succ]
   congr 1
-  rw [Fintype.sum_equiv e _
+  rw [Fintype.sum_equiv (Fin.consEquiv (fun _ : Fin (d + 1) => V)).symm _
     (fun p => ∑ x : V, iterMulDeriv p.2 (mulDeriv p.1 f) x) (fun h => by
-      simp only [e, iterMulDeriv_succ]
+      simp only [Fin.consEquiv_symm_apply, iterMulDeriv_succ]
       refine Finset.sum_congr rfl fun x _ => ?_
       exact (iterMulDeriv_mulDeriv (fun i => h i.succ) (h 0) f x).symm)]
   rw [Fintype.sum_prod_type]
@@ -483,18 +442,18 @@ theorem gowersNorm_mono {V : Type*} [AddCommGroup V] [Fintype V]
   | step _ ih => exact le_trans ih (gowersNorm_le_succ _ f)
 
 /-- Multiplicative derivative of a real phase `x ↦ exp(2πi P(x))` equals
-`exp(2πi (D_h P)(x))`. -/
-theorem mulDeriv_cexp_phase {V : Type*} [Add V] (h : V) (P : V → ℝ) (x : V) :
+`exp(2πi (fwdDiff h P x))`. -/
+theorem mulDeriv_cexp_phase {V : Type*} [AddCommMonoid V] (h : V) (P : V → ℝ) (x : V) :
     mulDeriv h (fun y => Complex.exp (2 * Real.pi * Complex.I * (P y : ℂ))) x =
-      Complex.exp (2 * Real.pi * Complex.I * ((addDeriv h P x : ℝ) : ℂ)) := by
-  unfold mulDeriv addDeriv
+      Complex.exp (2 * Real.pi * Complex.I * ((fwdDiff h P x : ℝ) : ℂ)) := by
+  unfold mulDeriv fwdDiff
   rw [← Complex.exp_conj, map_mul, map_mul, map_mul, map_ofNat, Complex.conj_ofReal,
     Complex.conj_I, Complex.conj_ofReal, ← Complex.exp_add]
   congr 1
   push_cast
   ring
 
-theorem iterMulDeriv_cexp_phase {V : Type*} [Add V] :
+theorem iterMulDeriv_cexp_phase {V : Type*} [AddCommMonoid V] :
     ∀ {d : ℕ} (h : Fin d → V) (P : V → ℝ) (x : V),
       iterMulDeriv h (fun y => Complex.exp (2 * Real.pi * Complex.I * (P y : ℂ))) x =
         Complex.exp (2 * Real.pi * Complex.I * ((iterAddDeriv h P x : ℝ) : ℂ))
@@ -509,8 +468,8 @@ theorem iterMulDeriv_cexp_phase {V : Type*} [Add V] :
       funext (iterMulDeriv_cexp_phase (fun i => h i.succ) P)
     rw [ih, mulDeriv_cexp_phase]
 
-/-- Invariance of the Gowers `U^d`-norm under multiplication by a phase whose `d`-fold additive
-derivative takes integer values (`P` of degree `< d`). -/
+/-- Invariance of the Gowers `U^d`-norm under multiplication by a real phase whose `d`-fold
+iterated forward difference takes integer values (`P` of degree `< d`). -/
 theorem gowersNorm_mul_phase_eq {V : Type*} [AddCommGroup V] [Fintype V]
     {d : ℕ} (f : V → ℂ) (P : V → ℝ)
     (hP : ∀ (h : Fin d → V) (x : V), ∃ k : ℤ, iterAddDeriv h P x = (k : ℝ)) :
@@ -542,6 +501,13 @@ noncomputable def linearFormExpectationC {p : ℕ} [Fact p.Prime] {ι : Type*} [
     (L : LinearFormSystem p ι ℓ) (f : ι → V → ℂ) : ℂ :=
   (∑ x : Fin ℓ → V, ∏ i : ι, f i ((L i).eval x)) / (Fintype.card (Fin ℓ → V) : ℂ)
 
+theorem linearFormExpectationC_eq_sum_div {p : ℕ} [Fact p.Prime] {ι : Type*} [Fintype ι] {ℓ : ℕ}
+    {V : Type*} [AddCommGroup V] [Module (ZMod p) V] [Fintype V]
+    (L : LinearFormSystem p ι ℓ) (f : ι → V → ℂ) :
+    linearFormExpectationC L f =
+      (∑ x : Fin ℓ → V, ∏ i : ι, f i ((L i).eval x)) / (Fintype.card (Fin ℓ → V) : ℂ) := by
+  rfl
+
 theorem linearFormExpectationC_ofReal {p : ℕ} [Fact p.Prime] {ι : Type*} [Fintype ι] {ℓ : ℕ}
     {V : Type*} [AddCommGroup V] [Module (ZMod p) V] [Fintype V]
     (L : LinearFormSystem p ι ℓ) (f : ι → V → ℝ) :
@@ -552,10 +518,11 @@ theorem linearFormExpectationC_ofReal {p : ℕ} [Fact p.Prime] {ι : Type*} [Fin
   push_cast
   rfl
 
-/-- A system `L` of linear forms has *complexity at most `d`*
-if for every `ε > 0` there exists `δ > 0` such that for every finite-dimensional `𝔽_p`-vector
-space `V` and functions `f_i : V → [-1, 1]`, `min_i ‖f_i‖_{U^{d+1}} ≤ δ` implies
-`|Λ_L(f)| ≤ ε`. -/
+/-- Analytic uniformity-control property at Gowers order `d + 1` for a system `L` of linear forms
+over `𝔽_p`: for every `ε > 0` there exists `δ > 0` such that for every `n : ℕ` and independently
+chosen real-valued functions `f_i : (Fin n → ZMod p) → [-1, 1]`, if some `f_i` has
+`‖f_i‖_{U^{d+1}} ≤ δ`, then `|Λ_L(f)| ≤ ε`. This is an analytic uniformity-control property
+without an algebraic partition or span condition. -/
 def HasComplexityAtMost {p : ℕ} [Fact p.Prime] {ι : Type*} [Fintype ι] {ℓ : ℕ}
     (L : LinearFormSystem p ι ℓ) (d : ℕ) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∃ δ : ℝ, 0 < δ ∧
@@ -563,6 +530,16 @@ def HasComplexityAtMost {p : ℕ} [Fact p.Prime] {ι : Type*} [Fintype ι] {ℓ 
       (∀ i x, |f i x| ≤ 1) →
       (∃ i : ι, gowersNorm (d + 1) (fun x => (f i x : ℂ)) ≤ δ) →
       |linearFormExpectation L f| ≤ ε
+
+theorem hasComplexityAtMost_iff {p : ℕ} [Fact p.Prime] {ι : Type*} [Fintype ι] {ℓ : ℕ}
+    (L : LinearFormSystem p ι ℓ) (d : ℕ) :
+    HasComplexityAtMost L d ↔
+      ∀ ε : ℝ, 0 < ε → ∃ δ : ℝ, 0 < δ ∧
+        ∀ (n : ℕ) (f : ι → (Fin n → ZMod p) → ℝ),
+          (∀ i x, |f i x| ≤ 1) →
+          (∃ i : ι, gowersNorm (d + 1) (fun x => (f i x : ℂ)) ≤ δ) →
+          |linearFormExpectation L f| ≤ ε := by
+  rfl
 
 /-- Linear-algebraic separation lemma: if `L₀ ≠ 0` is not a scalar multiple of `L₁`, then there
 exists `w ∈ 𝔽_p^ℓ` with `L₁(w) = 0` and `L₀(w) = 1`. -/
@@ -872,15 +849,19 @@ private theorem norm_linearFormExpectationC_fin_le {p ℓ : ℕ} [Fact p.Prime] 
                 starRingEnd ℂ
                   (f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₂))))
             = ∑ t : (Fin ℓ → V) × V × V,
-                ∏ i : Fin (k + 2),
-                  f i.castSucc ((L i.castSucc).eval (fun j => t.1 j + w j • t.2.1)) *
-                    starRingEnd ℂ
-                      (f i.castSucc ((L i.castSucc).eval (fun j => t.1 j + w j • t.2.2))) := by
+                match t with
+                | (x, h₁, h₂) =>
+                  ∏ i : Fin (k + 2),
+                    f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₁)) *
+                      starRingEnd ℂ
+                        (f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₂))) := by
               rw [Fintype.sum_prod_type]
               refine Finset.sum_congr rfl fun x _ => ?_
               rw [Fintype.sum_prod_type]
           _ = ∑ s : V × (Fin ℓ → V) × V,
-                ∏ i : Fin (k + 2), fShift s.1 i ((L' i).eval s.2.1) := by
+                match s with
+                | (h, x', _) =>
+                  ∏ i : Fin (k + 2), fShift h i ((L' i).eval x') := by
               refine Fintype.sum_equiv e _ _ fun ⟨x, h₁, h₂⟩ => ?_
               refine Finset.prod_congr rfl fun i _ => ?_
               dsimp [e, fShift, mulDeriv, L', coeff]
@@ -975,9 +956,11 @@ private theorem norm_linearFormExpectationC_fin_le {p ℓ : ℕ} [Fact p.Prime] 
     have hpow_pos : 0 < 2 ^ (k + 2) := by positivity
     exact le_of_pow_le_pow_left₀ hpow_pos.ne' (gowersNorm_nonneg _ _) hpow_le
 
-/-- Generalized von Neumann theorem: for any finite-complexity
-system `L` of `m ≥ 2` linear forms over `𝔽_p`, any finite-dimensional `𝔽_p`-vector space `V`,
-any `1`-bounded functions `f_i : V → ℂ`, and any index `i₀`,
+/-- Generalized von Neumann inequality for pairwise non-proportional linear forms
+([Hatami, Hatami, and Lovett, §3.3, Lemma 3.14 and the singleton-partition observation immediately
+after it, pp. 462–463][HatamiHatamiLovett2016]): for any finite-complexity system `L` of `m ≥ 2`
+nonzero, pairwise non-proportional linear forms over `𝔽_p`, any finite `𝔽_p`-vector space `V`,
+any `1`-bounded complex-valued functions `f_i : V → ℂ`, and any index `i₀`,
 `‖Λ_L(f)‖ ≤ ‖f_{i₀}‖_{U^{m - 1}}`. -/
 theorem norm_linearFormExpectationC_le_gowersNorm {p ℓ : ℕ} [Fact p.Prime]
     {ι : Type*} [Fintype ι] {V : Type*} [AddCommGroup V] [Module (ZMod p) V] [Fintype V]
@@ -1006,8 +989,11 @@ theorem norm_linearFormExpectationC_le_gowersNorm {p ℓ : ℕ} [Fact p.Prime]
   rw [hEq, hk1, ← he0]
   exact norm_linearFormExpectationC_fin_le k (L ∘ e) hL_e (f ∘ e) (fun i x => hf (e i) x)
 
-/-- Every finite-complexity system of `m ≥ 2` linear forms has
-complexity at most `m - 2`. -/
+/-- Analytic uniformity-control corollary of `norm_linearFormExpectationC_le_gowersNorm`: every
+finite-complexity system of `m ≥ 2` nonzero, pairwise non-proportional linear forms over `𝔽_p`
+satisfies `HasComplexityAtMost L (m - 2)` (Gowers order `m - 1`). Compared with
+`norm_linearFormExpectationC_le_gowersNorm`, this corollary restricts to real-valued
+`[-1, 1]`-bounded inputs on `Fin n → ZMod p` and takes `δ = ε`. -/
 theorem hasComplexityAtMost_of_hasFiniteComplexity {p ℓ : ℕ} [Fact p.Prime]
     {ι : Type*} [Fintype ι] {L : LinearFormSystem p ι ℓ}
     (hL : HasFiniteComplexity (p := p) L) (hm : 2 ≤ Fintype.card ι) :

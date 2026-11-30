@@ -22,6 +22,7 @@ import Mathlib.FieldTheory.Galois.Basic
 import Mathlib.FieldTheory.IntermediateField.Adjoin.Basic
 import Mathlib.NumberTheory.Cyclotomic.Basic
 import Mathlib.NumberTheory.Cyclotomic.Gal
+import Mathlib.RingTheory.Coprime.Lemmas
 import Mathlib.RingTheory.IntegralClosure.IntegrallyClosed
 import Mathlib.RingTheory.Norm.Transitivity
 import Mathlib.Tactic.FieldSimp
@@ -34,7 +35,7 @@ import Mathlib.Tactic.Ring
 
 This module develops algebraic-number-theoretic lower bounds for evaluations of univariate and
 multivariate integer polynomials at complex primitive roots of unity, together with $\ell_1$-norm
-bounds and granularity predicates over prime cyclotomic rings.
+bounds and bounded granularity over prime cyclotomic rings.
 
 ## Main definitions
 
@@ -42,24 +43,23 @@ bounds and granularity predicates over prime cyclotomic rings.
   $\omega_n = e^{2\pi i / n}$.
 - `Cslib.Fourier.polyL1Norm`: the $\ell_1$-norm $|g|_1 = \sum_j |g_j|$ of
   $g \in \mathbb{Z}[X]$.
-- `Cslib.Fourier.IsGranularZp`, `Cslib.Fourier.IsBoundedGranularZp`,
-  `Cslib.Fourier.IsGranularProd`: granularity predicates over prime and product cyclotomic
-  rings.
+- `Cslib.Fourier.IsBoundedGranularZp`: bounded $k$-granularity over a prime cyclotomic ring,
+  $v = g(\omega_p) / p^k$ with $|g|_1 \le p^k$.
 
 ## Main results
 
 - `Cslib.Fourier.cyclotomic_roots_norm_ge_one`: if $f \in \mathbb{Z}[X]$ satisfies
   $f(\omega_n) \ne 0$, then
   $\left|\prod_{i \in (\mathbb{Z}/n\mathbb{Z})^\times} f(\omega_n^i)\right| \ge 1$.
-- `Cslib.Fourier.aeval_omega_pow_ne_zero` and
-  `Cslib.Fourier.aeval_omega_pow_ne_zero_iff`: for prime $p$ and $1 \le i \le p - 1$,
+- `Cslib.Fourier.aeval_omega_pow_ne_zero_iff`: for prime $p$ and $1 \le i \le p - 1$,
   $f(\omega_p^i) \ne 0 \iff f(\omega_p) \ne 0$.
 - `Cslib.Fourier.multivariate_cyclotomic_roots_norm_ge_one`: for distinct primes
   $p_1, \dots, p_t$ and $g \in \mathbb{Z}[X_1, \dots, X_t]$ with
   $g(\omega_{p_1}, \dots, \omega_{p_t}) \ne 0$,
   $\left|\prod_{j} g(\omega_{p_1}^{j_1}, \dots, \omega_{p_t}^{j_t})\right| \ge 1$.
 - `Cslib.Fourier.norm_ge_of_isBoundedGranularZp`: nonzero bounded $k$-granular numbers over
-  $\mathbb{Z}_p$ have magnitude at least $1 / p^{k \lceil (p-1)/2 \rceil}$.
+  $\mathbb{Z}_p$ have magnitude at least $1 / p^{k \lfloor p / 2 \rfloor}$
+  (equivalently $1 / p^{k \lceil (p-1)/2 \rceil}$ for prime $p$).
 -/
 
 public section
@@ -180,7 +180,7 @@ theorem cyclotomic_roots_norm_ge_one {n : ℕ} [NeZero n] {ω : ℂ} (hω : IsPr
 
 /-- For prime $p$ and $f \in \mathbb{Z}[X]$ with $f(\omega) \ne 0$ at a primitive $p$-th root of
 unity $\omega$, we have $f(\omega^i) \ne 0$ for all $1 \le i \le p - 1$. -/
-theorem aeval_omega_pow_ne_zero {p : ℕ} [Fact p.Prime] {ω : ℂ} (hω : IsPrimitiveRoot ω p)
+private theorem aeval_omega_pow_ne_zero {p : ℕ} [Fact p.Prime] {ω : ℂ} (hω : IsPrimitiveRoot ω p)
     (f : ℤ[X]) (hf : Polynomial.aeval ω f ≠ 0) {i : ℕ} (hi1 : 1 ≤ i) (hi2 : i ≤ p - 1) :
     Polynomial.aeval (ω ^ i) f ≠ 0 := by
   have hp : p.Prime := Fact.out
@@ -274,27 +274,18 @@ theorem multivariate_cyclotomic_roots_norm_ge_one {t : ℕ} {p : Fin t → ℕ} 
   have hcrt_inj : Function.Injective crtHom := by
     rw [injective_iff_map_eq_zero]
     intro x hx
-    have hdvd : ∀ i ∈ (Finset.univ : Finset (Fin t)), p i ∣ x.val := by
-      intro i _
+    have hdvd : ∀ i : Fin t, p i ∣ x.val := by
+      intro i
       have hi : ZMod.castHom (dvd_of_mul_right_eq _ (hmq i)) (ZMod (p i)) x = 0 := congrFun hx i
       rw [← ZMod.natCast_zmod_val x, map_natCast] at hi
       exact (ZMod.natCast_eq_zero_iff x.val (p i)).mp hi
-    have hprod_dvd : ∀ s : Finset (Fin t), (∀ i ∈ s, p i ∣ x.val) → (∏ i ∈ s, p i) ∣ x.val := by
-      intro s
-      induction s using Finset.induction_on with
-      | empty => intro _; exact one_dvd _
-      | insert a s ha ih =>
-        intro hs
-        rw [Finset.prod_insert ha]
-        have ha_dvd : p a ∣ x.val := hs a (Finset.mem_insert_self a s)
-        have hs_dvd : (∏ i ∈ s, p i) ∣ x.val :=
-          ih fun i hi => hs i (Finset.mem_insert_of_mem hi)
-        have hcop : Nat.Coprime (p a) (∏ i ∈ s, p i) :=
-          Nat.Coprime.prod_right fun i hi =>
-            (Nat.coprime_primes (Fact.out : (p a).Prime) (Fact.out : (p i).Prime)).mpr
-              (fun heq => ha (hdist heq ▸ hi))
-        exact hcop.mul_dvd_of_dvd_of_dvd ha_dvd hs_dvd
-    have hm_dvd : m ∣ x.val := hprod_dvd Finset.univ hdvd
+    have hm_dvd : m ∣ x.val := by
+      rw [← Int.natCast_dvd_natCast, Nat.cast_prod]
+      refine Fintype.prod_dvd_of_coprime (fun i j hij => ?_) fun i => ?_
+      · exact Nat.isCoprime_iff_coprime.mpr
+          ((Nat.coprime_primes (Fact.out : (p i).Prime) (Fact.out : (p j).Prime)).mpr
+            (fun heq => hij (hdist heq)))
+      · exact Int.natCast_dvd_natCast.mpr (hdvd i)
     have hlt : x.val < m := ZMod.val_lt x
     have hxval : x.val = 0 := Nat.eq_zero_of_dvd_of_lt hm_dvd hlt
     exact (ZMod.val_eq_zero x).mp hxval
@@ -348,34 +339,18 @@ lemma norm_aeval_le_polyL1Norm (g : ℤ[X]) {z : ℂ} (hz : ‖z‖ = 1) :
           ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
     _ = (polyL1Norm g : ℝ) := by unfold polyL1Norm; push_cast; rfl
 
-/-- A complex number $v$ is $k$-granular with respect to $\mathbb{Z}_p$ if
-$v = g(\omega_p) / p^k$ for some $g \in \mathbb{Z}[X]$. -/
-@[expose] def IsGranularZp (p k : ℕ) (v : ℂ) : Prop :=
-  ∃ g : ℤ[X], v = Polynomial.aeval (omega p) g / ((p : ℂ) ^ k)
-
-/-- Strengthened $k$-granularity carrying the $\ell_1$-norm bound $|g|_1 \le p^k$. -/
+/-- A complex number $v$ is bounded $k$-granular over $\mathbb{Z}_p$ if
+$v = g(\omega_p) / p^k$ for some $g \in \mathbb{Z}[X]$ with $\ell_1$-norm $|g|_1 \le p^k$. -/
 @[expose] def IsBoundedGranularZp (p k : ℕ) (v : ℂ) : Prop :=
   ∃ g : ℤ[X], polyL1Norm g ≤ p ^ k ∧ v = Polynomial.aeval (omega p) g / ((p : ℂ) ^ k)
 
-/-- `IsBoundedGranularZp` implies `IsGranularZp`. -/
-lemma IsBoundedGranularZp.isGranularZp {p k : ℕ} {v : ℂ} (h : IsBoundedGranularZp p k v) :
-    IsGranularZp p k v :=
-  let ⟨g, _, hg⟩ := h
-  ⟨g, hg⟩
-
-/-- Generalized $(m_1, \dots, m_t)$-granularity over a product of prime cyclotomic rings:
-$v = g(\omega_{p_1}, \dots, \omega_{p_t}) / \prod_i p_i^{m_i}$ for some
-$g \in \mathbb{Z}[X_1, \dots, X_t]$. -/
-@[expose] def IsGranularProd {t : ℕ} (p m : Fin t → ℕ) (v : ℂ) : Prop :=
-  ∃ g : MvPolynomial (Fin t) ℤ,
-    v = MvPolynomial.aeval (fun i => omega (p i)) g / (∏ i : Fin t, (p i : ℂ) ^ (m i))
-
 /-- Lower bound on a nonzero bounded $k$-granular number over $\mathbb{Z}_p$:
 if $v = g(\omega_p) / p^k \ne 0$ with $|g|_1 \le p^k$, then
-$|v| \ge 1 / p^{k \lceil (p-1)/2 \rceil}$. -/
+$|v| \ge 1 / p^{k \lfloor p / 2 \rfloor}$ (equivalently $1 / p^{k \lceil (p-1)/2 \rceil}$ for prime
+$p$). -/
 theorem norm_ge_of_isBoundedGranularZp {p k : ℕ} [Fact p.Prime] {v : ℂ}
     (hv : IsBoundedGranularZp p k v) (hne : v ≠ 0) :
-    (1 : ℝ) / ((p : ℝ) ^ k) ^ ((p - 1 + 1) / 2) ≤ ‖v‖ := by
+    (1 : ℝ) / ((p : ℝ) ^ k) ^ (p / 2) ≤ ‖v‖ := by
   have hp : p.Prime := Fact.out
   rcases hv with ⟨g, hl1, rfl⟩
   have hp_pos : (0 : ℝ) < (p : ℝ) ^ k := pow_pos (Nat.cast_pos.mpr hp.pos) k
@@ -399,7 +374,7 @@ theorem norm_ge_of_isBoundedGranularZp {p k : ℕ} [Fact p.Prime] {v : ℂ}
       have h1val : (1 : ZMod 2).val = 1 := rfl
       rw [huniv, Finset.prod_singleton, Units.val_one, h1val, pow_one]
     rw [hprod] at hbd
-    have hexp : (2 - 1 + 1) / 2 = 1 := rfl
+    have hexp : 2 / 2 = 1 := rfl
     rw [hexp, pow_one]
     exact div_le_div_of_nonneg_right hbd hp_pos.le
   · have hp_odd : Odd p := hp.odd_of_ne_two hp2
@@ -468,13 +443,13 @@ theorem norm_ge_of_isBoundedGranularZp {p k : ℕ} [Fact p.Prime] {v : ℂ}
             exact Finset.prod_le_one₀ (fun _ _ => by positivity) (fun i _ => hle1 i)
         _ = (‖Polynomial.aeval (omega p) g‖ / (p : ℝ) ^ k) ^ 2 := by
             rw [mul_one, Finset.prod_pair h1ne, h1_val, pow_one, hneg1_val, hconj, sq]
-    have hsq : ((1 : ℝ) / ((p : ℝ) ^ k) ^ ((p - 1 + 1) / 2)) ^ 2 ≤
+    have hsq : ((1 : ℝ) / ((p : ℝ) ^ k) ^ (p / 2)) ^ 2 ≤
         (‖Polynomial.aeval (omega p) g‖ / (p : ℝ) ^ k) ^ 2 := by
-      have heven : 2 * ((p - 1 + 1) / 2) = p - 1 := by
+      have heven : 2 * (p / 2) = p - 1 := by
         rcases hp_odd with ⟨m, rfl⟩
         omega
-      calc ((1 : ℝ) / ((p : ℝ) ^ k) ^ ((p - 1 + 1) / 2)) ^ 2
-          = (1 : ℝ) / ((p : ℝ) ^ k) ^ (2 * ((p - 1 + 1) / 2)) := by
+      calc ((1 : ℝ) / ((p : ℝ) ^ k) ^ (p / 2)) ^ 2
+          = (1 : ℝ) / ((p : ℝ) ^ k) ^ (2 * (p / 2)) := by
             rw [div_pow, one_pow, ← pow_mul, mul_comm]
         _ = (1 : ℝ) / ((p : ℝ) ^ k) ^ (p - 1) := by rw [heven]
         _ ≤ (‖Polynomial.aeval (omega p) g‖ / (p : ℝ) ^ k) ^ 2 := hprod_div.trans hdrop
