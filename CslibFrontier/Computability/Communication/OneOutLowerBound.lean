@@ -7,10 +7,13 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
-public import CslibFrontier.Foundations.Combinatorics.MajorityTree
+public import CslibFrontier.Computability.Communication.OneOut
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Communication.OneOutLargeRectangle
+import CslibFrontier.Foundations.Combinatorics.MajorityTree
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic
 
 /-!
@@ -32,19 +35,10 @@ trees of rectangle sides whose majority covers every input. The players walk dow
 the Karchmer–Wigderson game of the monotone majority formula, with three bits per level, to a leaf
 rectangle containing both inputs (`walk`, `walk_solves`), where they run its protocol.
 
-Majority gates are walked directly rather than through `Circuits.Formula.monotoneKWProtocol`,
-because leaves are rectangles carrying protocols, not formula variables.
-
-## Main definitions
-
-* `Cslib.Communication.OneOut.SolvableRectangle`: a rectangle with a protocol solving `R` on it.
-* `Cslib.Communication.OneOut.walk`: the protocol walking a majority tree whose leaves carry
-  protocols.
+The direct walk uses the ternary majority tree without constructing a separate monotone formula.
 
 ## Main results
 
-* `Cslib.Communication.OneOut.exists_covering_distribution`: the minimax step.
-* `Cslib.Communication.OneOut.exists_solves_depth_le`: the amplified protocol for one `p`.
 * `Cslib.Communication.OneOut.ecomplexity_le_oneOut`: Theorem 1.2.
 * `Cslib.Communication.OneOut.ecomplexityFun_le_oneOut`: the lower bound of Theorem 1.1.
 -/
@@ -59,7 +53,7 @@ variable {X Y Z : Type*} {k : ℕ}
 
 /-- A rectangle `alice × bob` together with a protocol of depth at most `d` solving `R` on it:
 the source's solvable rectangles, with the depth bound made explicit. -/
-structure SolvableRectangle (R : X → Y → Z → Prop) (d : ℕ) where
+private structure SolvableRectangle (R : X → Y → Z → Prop) (d : ℕ) where
   /-- Alice's side of the rectangle. -/
   alice : Set X
   /-- Bob's side of the rectangle. -/
@@ -74,7 +68,7 @@ structure SolvableRectangle (R : X → Y → Z → Prop) (d : ℕ) where
 variable {R : X → Y → Z → Prop} {d : ℕ}
 
 /-- A solvable rectangle covers an input of either player when the input lies on its side. -/
-@[expose] def SolvableRectangle.Covers (r : SolvableRectangle R d) : X ⊕ Y → Prop :=
+private def SolvableRectangle.Covers (r : SolvableRectangle R d) : X ⊕ Y → Prop :=
   Sum.elim (fun x => x ∈ r.alice) (fun y => y ∈ r.bob)
 
 open scoped Classical in
@@ -110,7 +104,6 @@ private theorem exists_covers_ge [Finite X] [Finite Y] [Fintype Z] (z₀ : Z)
       (∑ x, if x ∈ r.alice then a x else 0) + ∑ y, if y ∈ r.bob then b y else 0 := by
     rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Fintype.sum_sum_type]
     rfl
-  obtain ⟨z₀'⟩ : Nonempty Z := ⟨z₀⟩
   by_cases hl : 1 / 2 + e / 4 ≤ l
   · refine ⟨⟨Set.univ, ∅, .output z₀, Nat.zero_le _, fun _ _ _ hy => hy.elim⟩, ?_⟩
     rw [hcover]
@@ -145,18 +138,12 @@ private theorem exists_covers_ge [Finite X] [Finite Y] [Fintype Z] (z₀ : Z)
     rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_div]
     refine Finset.sum_congr rfl fun y _ => ?_
     split_ifs <;> simp [ν, ENNReal.toReal_ofReal (div_nonneg (hb0 y) hl1.le)]
-  have hSA : SA ≤ l := Finset.sum_le_sum fun x _ => by split_ifs <;> simp [ha0]
-  have hSB : SB ≤ 1 - l := by
-    rw [show 1 - l = ∑ y, b y by linarith]
-    exact Finset.sum_le_sum fun y _ => by split_ifs <;> simp [hb0]
   set u := SA / l
   set w := SB / (1 - l)
-  have hu1 : u ≤ 1 := (div_le_one hl0).mpr hSA
-  have hw1 : w ≤ 1 := (div_le_one hl1).mpr hSB
-  have hu0 : 0 ≤ u := div_nonneg (Finset.sum_nonneg fun x _ => by split_ifs <;> simp [ha0])
-    hl0.le
-  have hw0 : 0 ≤ w := div_nonneg (Finset.sum_nonneg fun y _ => by split_ifs <;> simp [hb0])
-    hl1.le
+  have hu1 : u ≤ 1 := hμA ▸ Cslib.Probability.PMF.toOuterMeasure_toReal_le_one μ A'
+  have hw1 : w ≤ 1 := hνB ▸ Cslib.Probability.PMF.toOuterMeasure_toReal_le_one ν B'
+  have hu0 : 0 ≤ u := hμA ▸ ENNReal.toReal_nonneg
+  have hw0 : 0 ≤ w := hνB ▸ ENNReal.toReal_nonneg
   have hSAu : SA = l * u := by
     change SA = l * (SA / l)
     field_simp
@@ -191,7 +178,7 @@ majority of three subtrees, Alice holds at least two subtrees whose majority con
 and Bob at most one whose majority excludes his input. Alice says whether her two are the first
 two and, if not, whether the first is one of them; Bob then names one of her two candidates that he
 does not exclude. At a leaf the players run its protocol. -/
-def walk : (L : ℕ) → (Fin (3 ^ L) → H) → Protocol X Y Z
+private def walk : (L : ℕ) → (Fin (3 ^ L) → H) → Protocol X Y Z
   | 0, V => leaf (V ⟨0, by simp⟩)
   | L + 1, V =>
     .alice (fun x => majTree L (a x ∘ block V 0) && majTree L (a x ∘ block V 1))
@@ -201,7 +188,7 @@ def walk : (L : ℕ) → (Fin (3 ^ L) → H) → Protocol X Y Z
       (.bob (fun y => majTree L (b y ∘ block V 0)) (walk L (block V 0)) (walk L (block V 1)))
 
 /-- The walk sends three bits per level, then runs a leaf protocol. -/
-theorem depth_walk_le {d : ℕ} (hleaf : ∀ h, (leaf h).depth ≤ d) :
+private theorem depth_walk_le {d : ℕ} (hleaf : ∀ h, (leaf h).depth ≤ d) :
     ∀ (L : ℕ) (V : Fin (3 ^ L) → H), (walk leaf a b L V).depth ≤ 3 * L + d
   | 0, V => by simpa [walk] using hleaf _
   | L + 1, V => by
@@ -213,7 +200,7 @@ theorem depth_walk_le {d : ℕ} (hleaf : ∀ h, (leaf h).depth ≤ d) :
 
 /-- If the majority of Alice's leaf values is `true` and the majority of Bob's is `false`, and
 every leaf protocol solves `R` where both leaf values say so, then the walk solves `R`. -/
-theorem walk_solves {R : X → Y → Z → Prop}
+private theorem walk_solves {R : X → Y → Z → Prop}
     (hleaf : ∀ h x y, a x h = true → b y h = false → R x y ((leaf h).run x y)) :
     ∀ (L : ℕ) (V : Fin (3 ^ L) → H) (x : X) (y : Y), majTree L (a x ∘ V) = true →
       majTree L (b y ∘ V) = false → R x y ((walk leaf a b L V).run x y)
@@ -238,7 +225,7 @@ open scoped Classical in
 /-- **The minimax step** of the proof of Theorem 1.2. Some distribution over solvable
 rectangles of depth `max p.depth ⌈log₂ |Z|⌉` covers every input of Alice and every input of Bob
 with probability at least `1/2 + 1/(4k²)`. -/
-theorem exists_covering_distribution [Finite X] [Finite Y] [Fintype Z] [Nonempty Z]
+private theorem exists_covering_distribution [Finite X] [Finite Y] [Fintype Z] [Nonempty Z]
     (htotal : ∀ x y, ∃ z, R x y z)
     {p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z)}
     (hp : p.Solves (Relation R) Set.univ Set.univ) :
@@ -269,7 +256,7 @@ theorem exists_covering_distribution [Finite X] [Finite Y] [Fintype Z] [Nonempty
 /-- The number of amplification levels used for arity `k` and `N = |X| + |Y|` inputs:
 `3 ⌈log₂ k²⌉ + 1` inner levels push the error below `1/6`, and `⌈log₂ ⌈log₂ N⌉⌉` outer levels
 correct all `N` inputs at once. -/
-@[expose] def levels (k N : ℕ) : ℕ := 3 * Nat.clog 2 (k ^ 2) + 1 + Nat.clog 2 (Nat.clog 2 N)
+private def levels (k N : ℕ) : ℕ := 3 * Nat.clog 2 (k ^ 2) + 1 + Nat.clog 2 (Nat.clog 2 N)
 
 /-- `(11/8)^(3 ⌈log₂ k²⌉)` is at least `k²`. -/
 private theorem sq_le_eleven_eighths_pow (k : ℕ) :
@@ -287,7 +274,7 @@ finite nonempty types, some protocol of depth at most `max p.depth ⌈log₂ |Z|
 with `N = |X| + |Y|`, solves `R` on all inputs. The leaves are the finitely many sides of solvable
 rectangles, weighted by the covering distribution; `exists_forall_majTree_majTree_eq` amplifies
 it, and the players walk the two nested majority trees. -/
-theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] [Nonempty Y]
+private theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] [Nonempty Y]
     (htotal : ∀ x y, ∃ z, R x y z)
     {p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z)}
     (hp : p.Solves (Relation R) Set.univ Set.univ) :

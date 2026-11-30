@@ -115,7 +115,7 @@ private theorem sum_fin_three_mul {β : Type*} [Fintype β] (f g h : β → ℝ)
   simpa [Fin.prod_univ_three] using this
 
 /-- A majority tree of depth `0` is its single leaf. -/
-theorem sum_majTree_zero_ne (w : Ω → ℝ) (val : Ω → α) (y : α) :
+private theorem sum_majTree_zero_ne (w : Ω → ℝ) (val : Ω → α) (y : α) :
     ∑ V : Fin (3 ^ 0) → Ω with majTree 0 (val ∘ V) ≠ y, ∏ i, w (V i) =
       ∑ ω with val ω ≠ y, w ω := by
   have : Subsingleton (Fin (3 ^ 0)) := inferInstanceAs (Subsingleton (Fin 1))
