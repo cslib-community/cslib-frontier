@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.Sav
 import CslibFrontier.Computability.Complexity.Classes.ZPP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Tactic.PolyTime
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -34,10 +33,15 @@ common foundation lets space bounds, random coins, interactive proofs and probab
 checkable proofs compose in one chain of inclusions and separations, without bridging wrappers.
 
 ```
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicSpace
 import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
+import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.Savitch
+import CslibFrontier.Computability.Complexity.Classes.ZPP
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.PCP.Completeness
 
 open Cslib.Complexity Turing.MultiTapeTM
@@ -120,7 +124,9 @@ Randomized polynomial-time classes are defined through deterministic polynomial-
   none accept a non-member. Every accepting random string is an {name}`NP` witness
   ({name}`RP_subset_NP`), and probability amplification places {name}`RP` inside {name}`BPP`
   ({name}`RP_subset_BPP`).
-* {name}`ZPP` captures zero-error algorithms through `RP ∩ coRP`.
+* {name}`ZPP` is defined by zero-error `Option Bool` verifiers (never returning the wrong bit, and
+  answering `some _` on at least half the random strings), and coincides with `RP ∩ coRP`
+  ({name}`ZPP_eq_RP_inter_coRP`).
 
 While whether `BPP = P` is open, the *Sipser–Gács–Lautemann theorem* places {name}`BPP` inside
 the second level of the polynomial hierarchy ({name}`BPP_subset_SigmaP_two_inter_PiP_two`): after

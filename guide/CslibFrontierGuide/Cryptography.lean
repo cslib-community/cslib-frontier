@@ -30,6 +30,7 @@ to reductions that genuinely run in polynomial time.
 
 ```
 import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
+import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Crypto.Computational.OneWayToPRF
 import CslibFrontier.Crypto.Computational.PRGToOneWay
 import CslibFrontier.Tactic.Negligible

@@ -76,8 +76,9 @@ already wear their upstream namespaces:
   decision problems and reductions;
 * `Cslib.Crypto` and `Cslib.Probability` (with `ProbComp`) for randomized programs, security games
   and cryptographic primitives;
-* `Cslib.Algorithms`, `Cslib.WordRAM`, `Cslib.BitString`, `Cslib.GameTheory`, `Cslib.PAC` and
-  `Cslib.Logic` for algorithms, machine models, Boolean analysis, economics, learning and logic.
+* `Cslib.Algorithms`, `Cslib.WordRAM`, `Cslib.BitString`, `Cslib.GameTheory`,
+  `Cslib.MachineLearning` and `Cslib.Logic` for algorithms, machine models, Boolean analysis,
+  economics, learning and logic.
 
 Use `#check` to inspect a declaration's signature, `#eval` to run executable definitions on small
 inputs, and `decide` (or `decide +kernel` for larger terms) to turn a concrete computation into a
@@ -127,8 +128,9 @@ unary {name}`encUnary`:
 Compound encodings are built from {name}`encPair`, {name}`encList`, {name}`encOption`,
 {name}`encSum` and {name}`encBits` (the identity embedding on `List Bool`). To pair two words
 injectively without losing where the first ends, {name}`encPair` self-delimits its first argument
-by doubling each bit after a leading `true` and ending with `false`, then appends the second
-argument unframed:
+by prefixing each of its bits with `true` and appending a terminating `false` (here `[false]`
+becomes `[true, false, false]`), then appends the second argument unframed (`encNat 6 =
+[false, true, true]`):
 
 ```lean (name := evalPairLayout)
 #eval encPair encBool encNat (false, 6)
@@ -188,7 +190,7 @@ enforces the charge:
   state transitions.
 * *Word-RAM programs* (`Cslib.WordRAM`, `RAMTIME`) certify concrete algorithm running times and
   memory layouts as instruction counts at an explicit word width.
-* *Query trees* (`PFunctor.FreeM` in `Algorithms/Lean/Query`) count exact oracle or comparison
+* *Query trees* (`Cslib.FreeM` in `Algorithms/Lean/Query`) count exact oracle or comparison
   calls when the theorem itself is a query bound (such as sorting comparisons or binary search).
 * *Probabilistic and oracle programs* (`ProbComp`, `OracleComp`, `IsPPT`, `IsPPTOn`) express
   randomized algorithms, interactive verifiers and cryptographic games and reductions; the `ppt`

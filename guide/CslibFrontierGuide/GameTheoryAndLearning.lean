@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 import VersoManual
+import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 import CslibFrontier.GameTheory.Bimatrix.Existence
 import CslibFrontier.GameTheory.Congestion.Affine
 import CslibFrontier.GameTheory.Congestion.PigouBound
@@ -32,10 +33,13 @@ over general Mathlib real analysis, convexity and measure theory, while making c
 games and hypothesis classes easy to construct and verify.
 
 ```
-import CslibFrontier.GameTheory.Strategic.Nash
-import CslibFrontier.GameTheory.Mechanism.VCG
-import CslibFrontier.GameTheory.Mechanism.Myerson
+import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
+import CslibFrontier.GameTheory.Bimatrix.Existence
+import CslibFrontier.GameTheory.Congestion.Affine
 import CslibFrontier.GameTheory.Congestion.PigouBound
+import CslibFrontier.GameTheory.Mechanism.Myerson
+import CslibFrontier.GameTheory.Mechanism.VCG
+import CslibFrontier.GameTheory.Strategic.Nash
 import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
 import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 ```
@@ -56,8 +60,9 @@ expected cost. Payoff-maximizing two-player games are packaged in
 
 Via Brouwer's fixed-point theorem on products of simplices, *Nash's theorem* guarantees a mixed
 equilibrium in every finite nonempty game ({name}`Cslib.GameTheory.CostGame.exists_isMixedNash`),
-and Lemke–Howson yields an independent pivoting proof for bimatrix games
-({name}`Cslib.GameTheory.BimatrixGame.exists_isNash`):
+transporting directly to bimatrix games ({name}`Cslib.GameTheory.BimatrixGame.exists_isNash`), while
+Lemke–Howson pivoting proves that every nondegenerate bimatrix game has an odd number of Nash
+equilibria ({name}`Cslib.GameTheory.BimatrixGame.IsNondegenerate.odd_ncard_isNash`):
 
 ```lean
 open Cslib.GameTheory in
@@ -68,10 +73,15 @@ example {ι : Type} {S : ι → Type} [Fintype ι] [DecidableEq ι]
     ∃ p, G.IsMixedNash p :=
   G.exists_isMixedNash
 
-example {M N : Type} [Fintype M] [Fintype N] [DecidableEq M] [DecidableEq N]
-    [Nonempty M] [Nonempty N] (G : BimatrixGame M N) :
+example {M N : Type} [Fintype M] [Fintype N] [Nonempty M] [Nonempty N]
+    (G : BimatrixGame M N) :
     ∃ x y, G.IsNash x y :=
   G.exists_isNash
+
+example {M N : Type} [Fintype M] [Fintype N] [Nonempty M] [Nonempty N]
+    (G : BimatrixGame M N) (hG : G.IsNondegenerate) :
+    Odd {p : (M → ℝ) × (N → ℝ) | G.IsNash p.1 p.2}.ncard :=
+  hG.odd_ncard_isNash
 
 end
 ```
@@ -151,7 +161,7 @@ In single-parameter environments—where each bidder holds a single scalar value
 allocation, as in single-item and sponsored-search auctions—*Myerson's lemma* gives a complete
 characterization: an allocation rule `x` admits a DSIC payment rule if and only if `x` is monotone
 in each bidder's own bid ({name}`Cslib.GameTheory.SingleParameter.isImplementable_iff_isMonotone`),
-and the unique normalized DSIC payment rule is
+and the unique normalized DSIC payment rule on nonnegative bid profiles (`0 ≤ b`) is
 {name}`Cslib.GameTheory.SingleParameter.myersonPayment` `x b i = bᵢ xᵢ(b) - ∫₀^{bᵢ} xᵢ(z, b₋ᵢ) dz`
 ({name}`Cslib.GameTheory.SingleParameter.Mechanism.IsDSIC.payment_eq_myersonPayment`), proved for
 arbitrary monotone rules without differentiability assumptions:

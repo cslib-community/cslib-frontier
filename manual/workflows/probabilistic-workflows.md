@@ -12,7 +12,7 @@ imports and surrounding context. [cslib-frontier][complexitylib]
 ## State a probability and sample uniformly
 
 Import [Notation.lean](../../CslibFrontier/Languages/Probabilistic/Notation.lean) and
-`open Probability` so public statements match textbook conventions:
+`open Cslib.Probability` so public statements match textbook conventions:
 
 - **Named advantages** have type `ℝ≥0`, defined via `Experiment.advantage`,
   `Experiment.succProbability` or `Game.advantage`, because `Negligible`, `Game.Indistinguishable`
@@ -40,19 +40,21 @@ returned values substituted and `map`s pushed into continuations—the exact sha
 `PMF.bind_congr_on_support`, `PMF.bind_apply` and support lemmas, without unfolding support
 membership or masses ([PMFNorm.lean](../../CslibFrontierTests/PMFNorm.lean)).
 
-To align independent draws across two sampling chains:
+To align independent draws across two sampling chains, import
+[PMFSwap.lean](../../CslibFrontier/Tactic/PMFSwap.lean) (for `pmf_swap` and `pmf_hoist`) and
+[GameHop.lean](../../CslibFrontier/Tactic/GameHop.lean) (for `peel_binds` and `game_trans`):
 
 - `pmf_swap` discharges equalities of two chains that differ only in the order of independent
   samples, normalizing visible monadic notation, nested binds, maps and `ProbComp.eval` along the
   path to each stripped draw (unfold named program definitions first).
 - `peel_binds` aligns an independent draw from anywhere in the opposite chain while keeping its
-  support witness in context for the remaining equality or `Game.advantage` bound, leaving matching
-  leading draws in order.
+  support witness in context for the remaining equality or `Game.advantage` bound (using
+  `game_trans` to hop through an intermediate game), leaving matching leading draws in order.
 - `pmf_hoist q` (or `pmf_hoist [commutation_rule] sampler`, such as
   `pmf_hoist [Game.bind_runStatelessOracle_comm] (Game.runStatelessOracle _ _)`) pulls a chosen
   distribution or stateless-oracle call to the front explicitly.
 
-See [PMFSwap.lean](../../CslibFrontierTests/PMFSwap.lean) and
+See [CslibFrontierTests/PMFSwap.lean](../../CslibFrontierTests/PMFSwap.lean) and
 [GameHopTactic.lean](../../CslibFrontierTests/GameHopTactic.lean) for positive examples and failure
 boundaries.
 
@@ -286,8 +288,8 @@ For randomized loops, folds and iterated PRG stretch whose state grows across ro
 
 - **Bounded iteration:** import
   [Adaptive.lean](../../CslibFrontier/Computability/Probabilistic/Adaptive.lean) and apply
-  `IsPPTOn.iterate_spec'`, `iterateWith_spec'`, `iterate_of_length_le'`,
-  `iterate_of_bounded_growth'` or `iterateWith_of_bounded_growth'`, supplying plain
+  `IsPPTOn.iterate_spec`, `iterateWith_spec`, `iterate_of_length_le`,
+  `iterate_of_bounded_growth` or `iterateWith_of_bounded_growth`, supplying plain
   `ComputableInPolyTime` count/init certificates and a bound on encoded state growth across every
   supported outcome ([AdaptivePPT.lean](../../CslibFrontierTests/AdaptivePPT.lean)).
 - **Monadic list folds:** import

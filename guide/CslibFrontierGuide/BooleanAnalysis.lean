@@ -6,8 +6,6 @@ Authors: Samuel Schlesinger
 import VersoManual
 import CslibFrontier.Computability.QueryComplexity.Huang
 import CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection
-import CslibFrontier.Foundations.BooleanAnalysis.Influence
-import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Foundations.Data.BitString.Threshold
 
 open Verso.Genre Manual
@@ -32,10 +30,9 @@ restricted to `Fin n`. Named Boolean functions such as {name}`Cslib.parity` and
 {name}`Cslib.majority` sit directly in `Cslib` alongside `Cslib.BooleanFunction`.
 
 ```
-import CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection
-import CslibFrontier.Foundations.BooleanAnalysis.Influence
-import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Computability.QueryComplexity.Huang
+import CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection
+import CslibFrontier.Foundations.Data.BitString.Threshold
 
 open Cslib Cslib.BitString Finset
 open scoped BigOperators

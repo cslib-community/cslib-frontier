@@ -4,7 +4,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 import VersoManual
-import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
 import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
 import CslibFrontier.Algorithms.WordRAM.BinarySearch
@@ -38,7 +37,6 @@ Word-RAM execution—alongside comparison bounds for merge sort.
 
 ```
 import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
-import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
 import CslibFrontier.Algorithms.WordRAM.BinarySearch
 ```
@@ -116,10 +114,10 @@ example (p : Fin n) (π : Equiv.Perm (Fin n)) :
 end
 ```
 
-Other pure executable families under `Algorithms/Lean` cover shortest paths (Dijkstra and
-Bellman–Ford), depth-first search and strongly connected components, CDCL SAT solving, Knuth–
-Morris–Pratt and Aho–Corasick string search, Chu–Liu–Edmonds minimum arborescences, Gomory–Hu cut
-trees, and approximation algorithms for knapsack, bin packing and maximum cut.
+Other pure executable families under `Algorithms/Lean` cover Bellman–Ford shortest paths, Dinitz
+maximum flow, depth-first search and strongly connected components, CDCL SAT solving, Knuth–Morris–
+Pratt and Aho–Corasick string search, Chu–Liu–Edmonds minimum arborescences, Gomory–Hu cut trees,
+and approximation algorithms for knapsack, bin packing and maximum cut.
 
 # Pure Bisection and a Step-by-Step Correctness Proof
 %%%
@@ -309,6 +307,6 @@ example (key : ℕ) (arr : List ℕ)
 
 The same Word-RAM discipline scales across `CslibFrontier.Algorithms.WordRAM` to counting sort,
 Kosaraju's strongly connected components, linear-time 2-SAT, Dijkstra's algorithm with binary and
-Fibonacci heaps, Aho–Corasick multi-pattern matching, Dinic's flow algorithm, and AKS primality
-testing—and bridges to Turing-machine `ComputableInPolyTime` when needed
-for complexity-class membership.
+Fibonacci heaps, Aho–Corasick multi-pattern matching, Edmonds–Karp and push-relabel maximum flow,
+Hopcroft–Karp bipartite matching, and AKS primality testing—and bridges to Turing-machine
+`ComputableInPolyTime` when needed for complexity-class membership.
