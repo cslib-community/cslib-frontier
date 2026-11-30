@@ -71,7 +71,7 @@ abbrev rcParsed : ParsedNetlist where
 
 /-- **The reading of the text.** -/
 theorem rcText_parse : parse rcText = .ok rcParsed :=
-  Except.toOption_eq_some_iff.1 (by decide +kernel)
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- The certificate of `rcText`. -/
 def rcCert : NetlistCert where
