@@ -33,10 +33,11 @@ norm of `WithLp.toLp 2 (x t)` (not the supremum norm of `Fin n → ℝ`).
 
 ## Completeness, and why a rejection is not instability
 
-The checker is complete. For a given `P`, some witnesses are accepted exactly when `P ≻ 0` and
-`-(Aᵀ * P + P * A) ≻ 0` over `ℝ` (`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff`). With `P`
-free, a rational `A` of `n` rows of `n` entries has an accepted certificate exactly when it is
-Hurwitz over `ℝ` (`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff_isHurwitz`): the solution of
+The checker is complete. For a given `P`, some witnesses are accepted exactly when `A` and `P`
+are both lists of `n` rows of `n` entries, `P ≻ 0` and `-(Aᵀ * P + P * A) ≻ 0` over `ℝ`
+(`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff`). With `P` free, a rational `A` of `n` rows
+of `n` entries has an accepted certificate exactly when it is Hurwitz over `ℝ`
+(`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff_isHurwitz`): the solution of
 `Aᵀ P + P A = -1` is rational (`Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`) and positive
 definite (`Matrix.IsHurwitz.posDef_of_lyapunov_eq`), and both of its inequalities have exact
 `LDLᵀ` witnesses. Completeness is a statement of existence: no solver is formalized.
