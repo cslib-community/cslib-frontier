@@ -227,11 +227,6 @@ private theorem toOuterMeasure_eq_sum (p : PMF (BitString n)) (z : BitString n)
   rw [PMF.toOuterMeasure_apply_fintype]
   exact (Equiv.sum_comp (flipEquiv z) (T.indicator p)).symm
 
-private theorem indicator_le (p : PMF (BitString n)) (T : Set (BitString n)) (z' : BitString n) :
-    T.indicator p z' ≤ p z' := by
-  unfold Set.indicator
-  split_ifs <;> simp
-
 /-- Real weights with coordinate loads at most `c` and support in the sensitive blocks have total
 weight at most `c` times the fractional block sensitivity. -/
 private theorem sum_le_mul_of_forall {f : BooleanFunction n} {x : BitString n}
@@ -335,10 +330,10 @@ theorem isMarginallyStableAt_iff_fractionalBlockSensitivityAt_le {ρ : ℝ≥0} 
       calc ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), v B
           ≤ ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), (p (flipBlock B z)).toReal :=
             Finset.sum_le_sum fun B _ =>
-              ENNReal.toReal_mono (p.apply_ne_top _) (indicator_le p S _)
+              ENNReal.toReal_mono (p.apply_ne_top _) (Set.indicator_le_self S p _)
         _ = (p.toOuterMeasure {z' | z' i ≠ z i}).toReal := by
             rw [toOuterMeasure_eq_sum p z, ENNReal.toReal_sum
-              (fun B _ => ne_top_of_le_ne_top (p.apply_ne_top _) (indicator_le p _ _)),
+              (fun B _ => ne_top_of_le_ne_top (p.apply_ne_top _) (Set.indicator_le_self _ p _)),
               Finset.sum_filter]
             refine Finset.sum_congr rfl fun B _ => ?_
             by_cases hi : i ∈ B
@@ -354,9 +349,10 @@ theorem isMarginallyStableAt_iff_fractionalBlockSensitivityAt_le {ρ : ℝ≥0} 
     have hle : ∑ B, v B ≤ ρ * ε.toReal :=
       hv.trans (mul_le_mul_of_nonneg_right h ENNReal.toReal_nonneg)
     have hfin : ∑ B : Block n, S.indicator p (flipBlock B z) ≠ ⊤ :=
-      ENNReal.sum_ne_top.2 fun B _ => ne_top_of_le_ne_top (p.apply_ne_top _) (indicator_le p _ _)
+      ENNReal.sum_ne_top.2 fun B _ =>
+        ne_top_of_le_ne_top (p.apply_ne_top _) (Set.indicator_le_self _ p _)
     rw [toOuterMeasure_eq_sum p z, ← ENNReal.ofReal_toReal hfin, ENNReal.toReal_sum
-      (fun B _ => ne_top_of_le_ne_top (p.apply_ne_top _) (indicator_le p _ _))]
+      (fun B _ => ne_top_of_le_ne_top (p.apply_ne_top _) (Set.indicator_le_self _ p _))]
     calc ENNReal.ofReal (∑ B, v B) ≤ ENNReal.ofReal (ρ * ε.toReal) := ENNReal.ofReal_le_ofReal hle
       _ = ρ * ε := by
         rw [ENNReal.ofReal_mul ρ.coe_nonneg, ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_toReal hε]
