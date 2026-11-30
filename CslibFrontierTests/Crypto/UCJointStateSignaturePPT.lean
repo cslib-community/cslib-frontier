@@ -98,7 +98,7 @@ Strict polynomial time is shown by a certificate built here: the state word is e
 activation is one lowered call, and the growth bound is `0`, which does not depend on the reply
 bound. The request that the adversary sends has four bits, so the cost of an activation is `5`.
 The composed simulator is then strict polynomial time (`isPPT_compSim_jucSigSim`) and simulates
-the adversary on every strict polynomial-time environment (`jucSig_witness`). -/
+the adversary on every strict polynomial-time environment (`jucSig_admissible_witness`). -/
 example
     (A : ExecAdversary 2 (SubSessionInput (Fin 2) SigInput) SigOutput
       (JucNetQ 2 ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR)
@@ -164,7 +164,7 @@ example
     obtain ⟨a, -⟩ := hadm.steady
     exact ⟨⟨a⟩, hadm⟩
   exact ⟨helig, ⟨isPPT_compSim_jucSigSim 2 hadm, trivial⟩,
-    fun C Z hZ => (jucSig_witness 2 unitPort A helig).close C Z ⟨hZ, trivial⟩⟩
+    fun C Z hZ => (jucSig_admissible_witness 2 unitPort A helig).close C Z ⟨hZ, trivial⟩⟩
 
 /-! ### A run of the protocol in two sessions -/
 
@@ -298,8 +298,9 @@ The environment is strict polynomial time: it makes eight calls, reads each repl
 bound, and compares the last two. The dummy adversary meets both conditions of the class. This is
 all that an accepted test asks. The execution of the protocol is therefore close to the execution
 of the multi-session functionality with `jucSigSim 2` (`jucSig_dummy_witness`), with that
-simulator composed with the dummy adversary (`jucSig_witness`), and with the simulator that
-`jucSig_emulatesOn` gives for the dummy adversary, which is in the class `jucSigTarget`. -/
+simulator composed with the dummy adversary (`jucSig_admissible_witness`), and with the simulator
+that `jucSig_emulatesOn_admissible` gives for the dummy adversary, which is in the class
+`jucSigTarget`. -/
 example :
     (jucSigSource 2 (jucRealNetPort 2)).Tests (jucPartyPort 2) (jucRealNetPort 2)
         (dummyAdversary 2 _ _) ∅ twoSessionEnv ∧
@@ -372,8 +373,9 @@ example :
       (dummyAdversary 2 (JucRoutedQ 2) JucRoutedR) :=
     ⟨Adversary.isPPT_dummyAdversary 2 (jucRealNetPort 2), jucSigAdversaryAdmissible_dummy 2⟩
   refine ⟨htest, (jucSig_dummy_witness 2).close ∅ _ htest,
-    (jucSig_witness 2 (jucRealNetPort 2) _ hdummy).close ∅ _ htest, ?_⟩
-  obtain ⟨Sim, w⟩ := jucSig_emulatesOn 2 (jucRealNetPort 2) (dummyAdversary 2 _ _) hdummy
+    (jucSig_admissible_witness 2 (jucRealNetPort 2) _ hdummy).close ∅ _ htest, ?_⟩
+  obtain ⟨Sim, w⟩ :=
+    jucSig_emulatesOn_admissible 2 (jucRealNetPort 2) (dummyAdversary 2 _ _) hdummy
   exact ⟨Sim, w.eligible, w.close ∅ _ htest⟩
 
 end Cslib.Crypto.Protocols.UC.JointStateSignaturePPTTests
