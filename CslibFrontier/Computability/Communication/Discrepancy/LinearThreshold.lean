@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Computability.Communication.Discrepancy
-import CslibFrontier.Probability.PMF
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Foundations.Data.BitString.Discriminator
+import CslibFrontier.Probability.PMF
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -32,10 +32,12 @@ indicator decomposes into `K + 1` disjoint prefix-equality events. Expanding eac
 Fourier basis splits its signed expectation into at most four combinatorial rectangles per Fourier
 character, yielding a `(8 * K + 9) * discrepancy ν g` correlation bound without weight rounding.
 Combining this with a uniform pointwise margin for `Cslib.majority` gives a general size lower
-bound for majority-of-threshold circuits. The Fourier-rectangle decomposition for separable real
-threshold gates and the resulting discriminator-lemma circuit bound follow the standard
-communication-discrepancy method for threshold circuits (e.g., Hajnal–Maass–Pudlák–Szegedy–
-Turán 1993; Nisans's / Forster's discrepancy bounds for LTFs).
+bound for majority-of-threshold circuits.
+
+The discriminator-lemma reduction from majority-of-threshold circuits to threshold-gate
+correlation follows [Hajnal et al.][HMPST1993]; the `(8 * K + 9) * discrepancy ν g` bound for
+separable real linear threshold gates is proved via a self-contained Fourier-rectangle argument
+(in the spirit of Nisan's 1993 communication and discrepancy bounds for threshold gates).
 
 ## Main results
 
@@ -46,6 +48,11 @@ Turán 1993; Nisans's / Forster's discrepancy bounds for LTFs).
   margin `1 / 2` for `Cslib.majority S` across all `S : ℕ`.
 * `Cslib.Communication.one_le_majOfLtf_size_mul_discrepancy`: discriminator-lemma size
   lower bound for depth-2 majority-of-threshold circuits from discrepancy.
+
+## References
+
+* [A. Hajnal, W. Maass, P. Pudlák, M. Szegedy, G. Turán, *Threshold circuits of bounded
+  depth*][HMPST1993]
 -/
 
 public section
@@ -320,6 +327,15 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
       simp [hnot, hcy]
   let emb (m : ℕ) : Fin (2 ^ m) ≃ BitString m :=
     Fintype.equivOfCardEq (by simp [Fintype.card_fin, Fintype.card_bool])
+  have hdiv_lt (l : Fin K) {a : ℕ} (ha : a < 2 ^ K) :
+      a / 2 ^ (l.val + 1) < 2 ^ (K - (l.val + 1)) := by
+    rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
+      Nat.sub_add_cancel (by omega)]
+    exact ha
+  let prefX (l : Fin K) (x : X) : BitString (K - (l.val + 1)) :=
+    emb (K - (l.val + 1)) ⟨(rank x).val / 2 ^ (l.val + 1), hdiv_lt l (rank x).isLt⟩
+  let prefY (l : Fin K) (y : Y) : BitString (K - (l.val + 1)) :=
+    emb (K - (l.val + 1)) ⟨bVal y / 2 ^ (l.val + 1), hdiv_lt l (hbVal_lt y)⟩
   have hind_bound :
       |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
         (if θ ≤ A x + B y then (1 : ℝ) else 0)| ≤ ((K : ℝ) + 1) * (4 * discrepancy ν g) := by
@@ -333,31 +349,17 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
           ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
             (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧
                 (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-                emb (K - (l.val + 1)) ⟨(rank x).val / 2 ^ (l.val + 1), by
-                  rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-                    Nat.sub_add_cancel (by omega)]
-                  exact (rank x).isLt⟩ =
-                emb (K - (l.val + 1)) ⟨bVal y / 2 ^ (l.val + 1), by
-                  rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-                    Nat.sub_add_cancel (by omega)]
-                  exact hbVal_lt y⟩ then (1 : ℝ) else 0) := by
+                prefX l x = prefY l y then (1 : ℝ) else 0) := by
       have hterm0 : ∀ x y,
           (True ∧ cut y < 2 ^ K ∧ emb K (rank x) = emb K ⟨bVal y, hbVal_lt y⟩) ↔
           (cut y < 2 ^ K ∧ (rank x).val = bVal y) := fun x y => by
         simp only [true_and, (emb K).injective.eq_iff, Fin.ext_iff]
       have hterml : ∀ (l : Fin K) x y,
           (((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-            emb (K - (l.val + 1)) ⟨(rank x).val / 2 ^ (l.val + 1), by
-              rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-                Nat.sub_add_cancel (by omega)]
-              exact (rank x).isLt⟩ =
-            emb (K - (l.val + 1)) ⟨bVal y / 2 ^ (l.val + 1), by
-              rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-                Nat.sub_add_cancel (by omega)]
-              exact hbVal_lt y⟩) ↔
+            prefX l x = prefY l y) ↔
           (((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
             (rank x).val / 2 ^ (l.val + 1) = bVal y / 2 ^ (l.val + 1)) := fun l x y => by
-        simp only [(emb (K - (l.val + 1))).injective.eq_iff, Fin.ext_iff]
+        simp only [prefX, prefY, (emb (K - (l.val + 1))).injective.eq_iff, Fin.ext_iff]
       simp_rw [hterm0, hterml]
       simp_rw [hind_eq, mul_add, Finset.sum_add_distrib, Finset.mul_sum]
       congr 1
@@ -375,23 +377,8 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
         |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
           (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧
               (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-              emb (K - (l.val + 1)) ⟨(rank x).val / 2 ^ (l.val + 1), by
-                rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-                  Nat.sub_add_cancel (by omega)]
-                exact (rank x).isLt⟩ =
-              emb (K - (l.val + 1)) ⟨bVal y / 2 ^ (l.val + 1), by
-                rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-                  Nat.sub_add_cancel (by omega)]
-                exact hbVal_lt y⟩ then (1 : ℝ) else 0)| ≤ 4 * discrepancy ν g := fun l =>
-      abs_sum_mul_indicator_eq_le ν g (K - (l.val + 1))
-        (fun x => emb (K - (l.val + 1)) ⟨(rank x).val / 2 ^ (l.val + 1), by
-          rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-            Nat.sub_add_cancel (by omega)]
-          exact (rank x).isLt⟩)
-        (fun y => emb (K - (l.val + 1)) ⟨bVal y / 2 ^ (l.val + 1), by
-          rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-            Nat.sub_add_cancel (by omega)]
-          exact hbVal_lt y⟩)
+              prefX l x = prefY l y then (1 : ℝ) else 0)| ≤ 4 * discrepancy ν g := fun l =>
+      abs_sum_mul_indicator_eq_le ν g (K - (l.val + 1)) (prefX l) (prefY l)
         (fun x => ((rank x).val / 2 ^ l.val) % 2 = 1)
         (fun y => cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0)
     calc _ ≤ |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
@@ -400,14 +387,7 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
               ∑ l : Fin K, |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
                 (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧
                     (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-                    emb (K - (l.val + 1)) ⟨(rank x).val / 2 ^ (l.val + 1), by
-                      rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-                        Nat.sub_add_cancel (by omega)]
-                      exact (rank x).isLt⟩ =
-                    emb (K - (l.val + 1)) ⟨bVal y / 2 ^ (l.val + 1), by
-                      rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-                        Nat.sub_add_cancel (by omega)]
-                      exact hbVal_lt y⟩ then (1 : ℝ) else 0)| :=
+                    prefX l x = prefY l y then (1 : ℝ) else 0)| :=
           (abs_add_le _ _).trans (add_le_add le_rfl (Finset.abs_sum_le_sum_abs _ _))
       _ ≤ 4 * discrepancy ν g + ∑ _l : Fin K, (4 * discrepancy ν g) :=
           add_le_add h0 (Finset.sum_le_sum fun l _ => hl l)
@@ -441,12 +421,7 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
 `v : BitString S`, `1 / 2 ≤ signVal (Cslib.majority S v) * ((∑ k, signVal (v k)) - 1 / 2)`. -/
 theorem half_le_signVal_majority_mul_sum_sub_half {S : ℕ} (v : BitString S) :
     (1 / 2 : ℝ) ≤ signVal (Cslib.majority S v) * ((∑ k : Fin S, signVal (v k)) - 1 / 2) := by
-  have hsum : ∑ k : Fin S, signVal (v k) = (S : ℝ) - 2 * (BitString.weight v : ℝ) := by
-    have hpt : ∀ k : Fin S, signVal (v k) = 1 - 2 * ((v k).toNat : ℝ) := fun k => by
-      cases v k <;> norm_num [signVal]
-    simp_rw [hpt, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, mul_one, ← Finset.mul_sum, ← Nat.cast_sum, BitString.weight_eq_sum_toNat]
-  rw [hsum]
+  rw [BitString.sum_signVal_eq_sub_two_mul_weight]
   cases hm : Cslib.majority S v
   · have hlt : BitString.weight v < (S + 1) / 2 := by
       by_contra hge
@@ -471,36 +446,28 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
         g (fun i => u (Fin.castAdd mB i)) (fun j => u (Fin.natAdd mA j)))
     (ν : PMF (BitString mA × BitString mB)) :
     1 ≤ (1 + 2 * (S : ℝ) * (8 * (mA : ℝ) + 9)) * discrepancy ν g := by
-  let join (x : BitString mA) (y : BitString mB) : BitString (mA + mB) :=
-    fun p => if h : p.val < mA then x ⟨p.val, h⟩ else y ⟨p.val - mA, by omega⟩
-  have hjoin_A : ∀ x y i, join x y (Fin.castAdd mB i) = x i := fun x y i => by
-    simp [join, i.isLt]
-  have hjoin_B : ∀ x y j, join x y (Fin.natAdd mA j) = y j := fun x y j => by
-    have hnot : ¬ (mA + j.val < mA) := by omega
-    simp [join, hnot]
-  have hC_xy : ∀ x y,
-      Cslib.majority S (fun k => ltfEval (weights k) (thresholds k) (join x y)) = g x y :=
-    fun x y => by
-      rw [hC (join x y)]
-      congr 1 <;> funext i <;> [exact hjoin_A x y i; exact hjoin_B x y i]
-  have hltf_split : ∀ (k : Fin S) (x : BitString mA) (y : BitString mB),
-      ltfEval (weights k) (thresholds k) (join x y) =
+  have hC_xy (x : BitString mA) (y : BitString mB) :
+      Cslib.majority S (fun k => ltfEval (weights k) (thresholds k) (Fin.append x y)) = g x y := by
+    simpa only [Fin.append_left, Fin.append_right] using hC (Fin.append x y)
+  have hltf_split (k : Fin S) (x : BitString mA) (y : BitString mB) :
+      ltfEval (weights k) (thresholds k) (Fin.append x y) =
         decide (thresholds k ≤
           (∑ i : Fin mA, weights k (Fin.castAdd mB i) * (x i).toNat) +
-          (∑ j : Fin mB, weights k (Fin.natAdd mA j) * (y j).toNat)) := fun k x y => by
+          (∑ j : Fin mB, weights k (Fin.natAdd mA j) * (y j).toNat)) := by
     unfold ltfEval
     rw [Fin.sum_univ_add]
-    simp_rw [hjoin_A, hjoin_B]
+    simp only [Fin.append_left, Fin.append_right]
   have hpt : ∀ x y,
       (1 / 2 : ℝ) ≤ signVal (g x y) *
-        ((∑ k : Fin S, signVal (ltfEval (weights k) (thresholds k) (join x y))) - 1 / 2) :=
+        ((∑ k : Fin S, signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) - 1 / 2) :=
     fun x y => by
       rw [← hC_xy x y]
       exact half_le_signVal_majority_mul_sum_sub_half _
   have havg : (1 / 2 : ℝ) ≤
       ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal *
         (signVal (g x y) *
-          ((∑ k : Fin S, signVal (ltfEval (weights k) (thresholds k) (join x y))) - 1 / 2)) := by
+          ((∑ k : Fin S,
+            signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) - 1 / 2)) := by
     calc (1 / 2 : ℝ) = ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * (1 / 2) := by
           simp_rw [← Finset.sum_mul]
           rw [← Fintype.sum_prod_type',
@@ -511,17 +478,19 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
   have hexp :
       ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal *
         (signVal (g x y) *
-          ((∑ k : Fin S, signVal (ltfEval (weights k) (thresholds k) (join x y))) - 1 / 2)) =
+          ((∑ k : Fin S,
+            signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) - 1 / 2)) =
       (∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
         (ν (x, y)).toReal * signVal (g x y) *
-          signVal (ltfEval (weights k) (thresholds k) (join x y))) -
+          signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) -
       (1 / 2 : ℝ) * ∑ x : BitString mA, ∑ y : BitString mB,
         (ν (x, y)).toReal * signVal (g x y) := by
     have hsplit : ∀ x y,
         (ν (x, y)).toReal * (signVal (g x y) *
-          ((∑ k : Fin S, signVal (ltfEval (weights k) (thresholds k) (join x y))) - 1 / 2)) =
+          ((∑ k : Fin S,
+            signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) - 1 / 2)) =
         (∑ k : Fin S, (ν (x, y)).toReal * signVal (g x y) *
-          signVal (ltfEval (weights k) (thresholds k) (join x y))) -
+          signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) -
         (1 / 2 : ℝ) * ((ν (x, y)).toReal * signVal (g x y)) := fun x y => by
       rw [mul_sub, mul_sub, Finset.mul_sum, Finset.mul_sum]
       congr 1
@@ -531,7 +500,7 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
     congr 1
     · trans (∑ x : BitString mA, ∑ k : Fin S, ∑ y : BitString mB,
         (ν (x, y)).toReal * signVal (g x y) *
-          signVal (ltfEval (weights k) (thresholds k) (join x y)))
+          signVal (ltfEval (weights k) (thresholds k) (Fin.append x y)))
       · refine Finset.sum_congr rfl fun x _ => Finset.sum_comm
       · exact Finset.sum_comm
     · simp_rw [← Finset.mul_sum]
@@ -540,7 +509,7 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
   have hk_bound : ∀ k : Fin S,
       |∑ x : BitString mA, ∑ y : BitString mB,
         (ν (x, y)).toReal * signVal (g x y) *
-          signVal (ltfEval (weights k) (thresholds k) (join x y))| ≤
+          signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))| ≤
       (8 * (mA : ℝ) + 9) * discrepancy ν g := fun k => by
     simp_rw [hltf_split k]
     exact abs_sum_mul_signVal_ltf_le hcardA ν g
@@ -555,22 +524,22 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
     calc (1 / 2 : ℝ)
         ≤ (∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
               (ν (x, y)).toReal * signVal (g x y) *
-                signVal (ltfEval (weights k) (thresholds k) (join x y))) -
+                signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) -
             (1 / 2 : ℝ) * ∑ x : BitString mA, ∑ y : BitString mB,
               (ν (x, y)).toReal * signVal (g x y) := by rwa [← hexp]
       _ ≤ |(∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
               (ν (x, y)).toReal * signVal (g x y) *
-                signVal (ltfEval (weights k) (thresholds k) (join x y))) -
+                signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) -
             (1 / 2 : ℝ) * ∑ x : BitString mA, ∑ y : BitString mB,
               (ν (x, y)).toReal * signVal (g x y)| := le_abs_self _
       _ ≤ |∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
               (ν (x, y)).toReal * signVal (g x y) *
-                signVal (ltfEval (weights k) (thresholds k) (join x y))| +
+                signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))| +
             |(1 / 2 : ℝ) * ∑ x : BitString mA, ∑ y : BitString mB,
               (ν (x, y)).toReal * signVal (g x y)| := abs_sub _ _
       _ ≤ (∑ k : Fin S, |∑ x : BitString mA, ∑ y : BitString mB,
               (ν (x, y)).toReal * signVal (g x y) *
-                signVal (ltfEval (weights k) (thresholds k) (join x y))|) +
+                signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))|) +
             (1 / 2 : ℝ) * |∑ x : BitString mA, ∑ y : BitString mB,
               (ν (x, y)).toReal * signVal (g x y)| := by
           rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2)]
