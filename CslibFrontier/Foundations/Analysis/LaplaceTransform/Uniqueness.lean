@@ -261,26 +261,6 @@ theorem eqOn_of_laplace_eq_of_norm_le_exp [CompleteSpace E] {M M' σ : ℝ}
 
 /-! ### Decay of the transform -/
 
-/-- A bound on the transform for exponential order: if `‖f t‖ ≤ M exp (σ t)` for `t > 0`, then
-`‖laplace f s‖ ≤ M / (re s - σ)` for every `s` with `σ < re s`. -/
-private theorem norm_laplace_le_of_norm_le_exp' {s : ℂ} {M σ : ℝ}
-    (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hs : σ < s.re) :
-    ‖laplace f s‖ ≤ M / (s.re - σ) := by
-  have hint := (integrableOn_exp_mul_Ioi (a := σ - s.re) (by linarith) 0).const_mul M
-  calc ‖laplace f s‖ ≤ ∫ t in Ioi 0, M * Real.exp ((σ - s.re) * t) :=
-        norm_integral_le_of_norm_le hint
-          ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t ht => by
-            rw [norm_smul, norm_cexp_neg_mul]
-            calc Real.exp (-s.re * t) * ‖f t‖ ≤ Real.exp (-s.re * t) * (M * Real.exp (σ * t)) := by
-                  gcongr
-                  exact hM t ht
-              _ = M * Real.exp ((σ - s.re) * t) := by
-                  rw [mul_left_comm, ← Real.exp_add]
-                  ring_nf)
-    _ = M / (s.re - σ) := by
-        rw [integral_const_mul, integral_exp_mul_Ioi (by linarith), mul_zero, Real.exp_zero,
-          show σ - s.re = -(s.re - σ) by ring, div_neg, neg_div, neg_neg, mul_one_div]
-
 /-- **The transform vanishes at infinity.** If `‖f t‖ ≤ M exp (σ t)` for `t > 0`, then
 `laplace f s → 0` as `s → ∞` along the reals, since `‖laplace f s‖ ≤ M / (s - σ)` for `s > σ`. -/
 theorem tendsto_laplace_ofReal_atTop {M σ : ℝ}
@@ -290,7 +270,7 @@ theorem tendsto_laplace_ofReal_atTop {M σ : ℝ}
     tendsto_const_nhds.div_atTop (tendsto_atTop_add_const_right _ (-σ) tendsto_id)
   refine squeeze_zero_norm' ?_ h
   filter_upwards [eventually_gt_atTop σ] with s hs
-  have hb := norm_laplace_le_of_norm_le_exp' hM (s := s) (by simpa using hs)
+  have hb := norm_laplace_le_of_norm_le_exp hM (s := s) (by simpa using hs)
   rwa [Complex.ofReal_re, sub_eq_add_neg] at hb
 
 end
