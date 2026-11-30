@@ -7,9 +7,8 @@ Authors: Matthew Doty
 module
 -- upstream: candidate (Mathlib, a new file `Mathlib/Analysis/LaplaceTransform.lean`)
 
-public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Measure
 public import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
-import Mathlib.Analysis.Calculus.ParametricIntegral
 import Mathlib.MeasureTheory.Integral.Asymptotics
 import Mathlib.MeasureTheory.Integral.ExpDecay
 import Mathlib.MeasureTheory.SpecificCodomains.Pi
@@ -35,9 +34,13 @@ of exponential order `σ`, i.e. `‖f t‖ ≤ M exp (σ t)` for `t > 0`, then `
 open half-plane `re s > σ` (`laplaceConvergent_of_norm_le_exp`) and is holomorphic there
 (`differentiableOn_laplace`), with derivative `-laplace (t • f)` (`hasDerivAt_laplace`).
 
-The proof differentiates under the integral sign with Mathlib's
-`hasDerivAt_integral_of_dominated_loc_of_deriv_le`, dominating `t exp (-s t) f t` on a small disc
-around `s` by `exp (-ε t)` for some `ε > 0`. Two alternatives were rejected. The substitution
+`laplace f` is the transform of the measure `f · volume`
+(`MeasureTheory.Measure.laplace_volume`), and these results are the case `μ = volume` of the
+holomorphy theorem for measures, `MeasureTheory.Measure.hasDerivAt_laplace`, applied at a point
+`σ < c < re s` where the exponential-order bound gives convergence. That theorem differentiates
+under the integral sign with Mathlib's `hasDerivAt_integral_of_dominated_loc_of_deriv_le`,
+dominating `t exp (-z t) f t` for `z` near `s` by a multiple of `exp (-c t) ‖f t‖`. Two
+alternatives were rejected. The substitution
 `t = -log x` turns `laplace f s` into the Mellin transform of `x ↦ f (-log x)` at `s`, but the
 holomorphy theorem of `Mathlib.Analysis.MellinTransform` is stated with `IsBigO` hypotheses at `0`
 and `∞` on `(0, ∞)`, and transporting the exponential-order bound, local integrability and the
@@ -53,13 +56,15 @@ order here, so it does not apply.
 
 ## Main results
 
+* `MeasureTheory.Measure.laplace_volume`, `MeasureTheory.Measure.laplaceConvergent_volume_iff`:
+  `laplace f` is the transform of the measure `f · volume`.
 * Linearity: `laplace_add`, `laplace_sub`, `laplace_neg`, `laplace_const_smul`,
   `laplace_const_mul`, `laplace_mul_const`, `laplace_sum`,
   `ContinuousLinearMap.laplace_comp`, `laplace_apply`.
 * `LaplaceConvergent.of_re_le`: convergence at `s` gives convergence on `re s' ≥ re s`.
 * `laplaceConvergent_of_norm_le_exp`, `laplaceConvergent_of_isBigO_exp`: convergence for
   exponential order `σ` on `re s > σ`; `tendsto_cexp_smul_of_norm_le_exp`: the damped integrand
-  tends to `0`.
+  tends to `0`; `norm_laplace_le_of_norm_le_exp`: the bound `‖laplace f s‖ ≤ M / (re s - σ)`.
 * `hasDerivAt_laplace`, `differentiableOn_laplace`: holomorphy on `re s > σ`, with
   `deriv (laplace f) s = -laplace (t • f) s`; `laplaceConvergent_ofReal_smul_of_norm_le_exp`:
   the transform of `t • f` converges there.
@@ -69,6 +74,26 @@ order here, so it does not apply.
 
 ## References
 
+* [Widder1941], Chapter II. Widder transforms a function `α` of bounded variation on every
+  `[0, R]` by the Laplace–Stieltjes integral `∫₀^∞ e^{-st} dα(t)`, taken as an improper Riemann–
+  Stieltjes integral that may converge only conditionally; `laplace` is a Lebesgue (Bochner)
+  integral over `(0, ∞)` and converges only absolutely. Compare:
+  * §1, Theorem 1, p. 36, and Corollaries 1a and 1b, p. 37: the integral converges for
+    `re s > σ_c` and diverges for `re s < σ_c`, where `σ_c` is the abscissa of convergence.
+  * §3, Theorem 3.1, p. 46: absolute convergence at `s₀` gives absolute convergence on
+    `re s ≥ re s₀` (`LaplaceConvergent.of_re_le`).
+  * §2, Theorem 2.1 and its proof, pp. 38–39: if `α(t) = O(e^{γt})`, then `∫₀^∞ e^{-st} α(t) dt`
+    converges absolutely for `re s > γ` (`laplaceConvergent_of_norm_le_exp`).
+  * §5, Theorem 5a, p. 57: the transform is analytic for `re s > σ_c`, with
+    `f^{(k)}(s) = ∫₀^∞ e^{-st} (-t)^k dα(t)` (`hasDerivAt_laplace`, `differentiableOn_laplace`).
+    Widder's proof uses uniform convergence on discs and Weierstrass's theorem; here the
+    hypothesis is the exponential-order bound and the proof is by dominated differentiation.
+  * §14, Theorem 14a, p. 94, and the example `φ(t) = e^{2t}`, `f(s) = 1/(s - 2)` on p. 95
+    (`laplace_cexp`): if `f(s) = Σ aₙ n!/s^{n+1}` for `|s| > c`, then `f` is the transform of
+    `Σ aₙ tⁿ` on `re s > c`.
+  * §5, p. 58, equation (2), in the proof of Theorem 5b: a real shift of a Laplace–Stieltjes
+    integral, `f(s + σ_c) = ∫₀^∞ e^{-st} dβ(t)` with `β(t) = ∫₀^t e^{-σ_c u} dα(u)`
+    (`laplace_cexp_smul`).
 * S. Boyd, *EE263: Introduction to Linear Dynamical Systems*, Stanford, lecture notes
   "Solution via Laplace transform and matrix exponential" (Stanford Engineering Everywhere
   handout `10-expm.pdf`), slide 10–2: the transform of a matrix-valued function, taken entrywise,
@@ -104,6 +129,16 @@ theorem laplace_congr (h : EqOn f g (Ioi 0)) : laplace f s = laplace g s :=
 theorem LaplaceConvergent.congr (hf : LaplaceConvergent f s) (h : EqOn f g (Ioi 0)) :
     LaplaceConvergent g s :=
   hf.congr_fun (fun t ht => by simp [h ht]) measurableSet_Ioi
+
+/-- **The function transform is the transform of the measure `f · volume`.** Lebesgue measure
+does not see the endpoint `0`, so integrating over `[0, ∞)` or `(0, ∞)` is the same. -/
+theorem MeasureTheory.Measure.laplace_volume : volume.laplace f s = _root_.laplace f s :=
+  integral_Ici_eq_integral_Ioi
+
+/-- Convergence of the function transform is convergence of the transform of `f · volume`. -/
+theorem MeasureTheory.Measure.laplaceConvergent_volume_iff :
+    volume.LaplaceConvergent f s ↔ _root_.LaplaceConvergent f s :=
+  integrableOn_Ici_iff_integrableOn_Ioi
 
 /-! ### Linearity -/
 
@@ -214,30 +249,28 @@ theorem laplaceConvergent_pi_iff {ι : Type*} [Fintype ι] {f : ℝ → ι → E
 
 /-! ### Convergence on half-planes -/
 
-private theorem norm_cexp_neg_mul (s : ℂ) (t : ℝ) :
-    ‖Complex.exp (-s * t)‖ = Real.exp (-s.re * t) := by
-  rw [Complex.norm_exp]
-  simp
-
 /-- Measurability of `f` on `(0, ∞)` follows from convergence at one point. -/
 theorem LaplaceConvergent.aestronglyMeasurable (hf : LaplaceConvergent f s) :
-    AEStronglyMeasurable f (volume.restrict (Ioi 0)) := by
-  have h := (Continuous.aestronglyMeasurable (μ := volume.restrict (Ioi (0 : ℝ)))
-    (f := fun t : ℝ => Complex.exp (s * t)) (by fun_prop)).smul hf.1
-  refine h.congr (ae_of_all _ fun t => ?_)
-  change Complex.exp (s * t) • Complex.exp (-s * t) • f t = f t
-  rw [smul_smul, ← Complex.exp_add, show s * t + -s * t = 0 by ring, Complex.exp_zero, one_smul]
+    AEStronglyMeasurable f (volume.restrict (Ioi 0)) :=
+  (Measure.laplaceConvergent_volume_iff.2 hf).aestronglyMeasurable.mono_measure
+    (Measure.restrict_mono Ioi_subset_Ici_self le_rfl)
 
 /-- **Convergence on a half-plane.** If the Laplace transform of `f` converges at `s`, it
 converges at every `s'` with `re s ≤ re s'`. -/
 theorem LaplaceConvergent.of_re_le (hf : LaplaceConvergent f s) {s' : ℂ} (h : s.re ≤ s'.re) :
-    LaplaceConvergent f s' := by
-  refine Integrable.mono' hf.norm ?_ ((ae_restrict_iff' measurableSet_Ioi).2 <|
-    ae_of_all _ fun t (ht : 0 < t) => ?_)
-  · exact (Continuous.aestronglyMeasurable (by fun_prop)).smul
-      (LaplaceConvergent.aestronglyMeasurable hf)
-  · rw [norm_smul, norm_smul, norm_cexp_neg_mul, norm_cexp_neg_mul]
-    gcongr
+    LaplaceConvergent f s' :=
+  Measure.laplaceConvergent_volume_iff.1 ((Measure.laplaceConvergent_volume_iff.2 hf).of_re_le h)
+
+/-- The damped integrand inherits an exponential bound: if `‖f t‖ ≤ M exp (σ t)` at `t`, then
+`‖exp (-s t) • f t‖ ≤ M exp ((σ - re s) t)`. -/
+private theorem norm_cexp_smul_le {M σ t : ℝ} (h : ‖f t‖ ≤ M * Real.exp (σ * t)) :
+    ‖Complex.exp (-s * t) • f t‖ ≤ M * Real.exp ((σ - s.re) * t) := by
+  rw [norm_smul, norm_cexp_neg_mul]
+  calc Real.exp (-s.re * t) * ‖f t‖ ≤ Real.exp (-s.re * t) * (M * Real.exp (σ * t)) := by
+        gcongr
+    _ = M * Real.exp ((σ - s.re) * t) := by
+        rw [mul_left_comm, ← Real.exp_add]
+        ring_nf
 
 /-- **Convergence for exponential order.** If `f` is a.e.-strongly measurable on `(0, ∞)` and
 `‖f t‖ ≤ M exp (σ t)` for `t > 0`, the Laplace transform of `f` converges at every `s` with
@@ -248,14 +281,8 @@ theorem laplaceConvergent_of_norm_le_exp {M σ : ℝ}
     LaplaceConvergent f s := by
   refine Integrable.mono' ((integrableOn_exp_mul_Ioi (a := σ - s.re) (by linarith) 0).const_mul M)
     ((Continuous.aestronglyMeasurable (by fun_prop)).smul hf)
-    ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t ht => ?_)
-  rw [norm_smul, norm_cexp_neg_mul]
-  calc Real.exp (-s.re * t) * ‖f t‖ ≤ Real.exp (-s.re * t) * (M * Real.exp (σ * t)) := by
-        gcongr
-        exact hM t ht
-    _ = M * Real.exp ((σ - s.re) * t) := by
-        rw [mul_left_comm, ← Real.exp_add]
-        ring_nf
+    ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t ht =>
+      norm_cexp_smul_le (hM t ht))
 
 /-- **Convergence for exponential order, asymptotic form.** If `f` is locally integrable on
 `[0, ∞)` and `f = O(exp (σ t))` as `t → ∞`, the Laplace transform of `f` converges at every `s`
@@ -279,6 +306,20 @@ theorem laplaceConvergent_of_isBigO_exp {σ : ℝ} (hf : LocallyIntegrableOn f (
   exact (hloc.integrableOn_of_isBigO_atTop ho' ⟨Ioi 0, Ioi_mem_atTop 0,
     integrableOn_exp_mul_Ioi (by linarith) 0⟩).mono_set Ioi_subset_Ici_self
 
+/-- **A bound on the transform for exponential order.** If `‖f t‖ ≤ M exp (σ t)` for `t > 0`,
+then `‖laplace f s‖ ≤ M / (re s - σ)` for every `s` with `σ < re s`. -/
+theorem norm_laplace_le_of_norm_le_exp {M σ : ℝ}
+    (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hs : σ < s.re) :
+    ‖laplace f s‖ ≤ M / (s.re - σ) := by
+  have hint := (integrableOn_exp_mul_Ioi (a := σ - s.re) (by linarith) 0).const_mul M
+  calc ‖laplace f s‖ ≤ ∫ t in Ioi 0, M * Real.exp ((σ - s.re) * t) :=
+        norm_integral_le_of_norm_le hint
+          ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t ht =>
+            norm_cexp_smul_le (hM t ht))
+    _ = M / (s.re - σ) := by
+        rw [integral_const_mul, integral_exp_mul_Ioi (by linarith), mul_zero, Real.exp_zero,
+          show σ - s.re = -(s.re - σ) by ring, div_neg, neg_div, neg_neg, mul_one_div]
+
 /-- **The damped integrand vanishes at infinity.** If `‖f t‖ ≤ M exp (σ t)` for `t > 0` and
 `σ < re s`, then `exp (-s t) • f t → 0` as `t → ∞`. -/
 theorem tendsto_cexp_smul_of_norm_le_exp {M σ : ℝ}
@@ -289,20 +330,17 @@ theorem tendsto_cexp_smul_of_norm_le_exp {M σ : ℝ}
       (tendsto_id.const_mul_atTop_of_neg (sub_neg.2 hs))).const_mul M
   refine squeeze_zero_norm' ?_ h0
   filter_upwards [eventually_gt_atTop 0] with t ht
-  rw [norm_smul, norm_cexp_neg_mul]
-  calc Real.exp (-s.re * t) * ‖f t‖ ≤ Real.exp (-s.re * t) * (M * Real.exp (σ * t)) := by
-        gcongr
-        exact hM t ht
-    _ = M * Real.exp ((σ - s.re) * t) := by
-        rw [mul_left_comm, ← Real.exp_add]
-        ring_nf
+  exact norm_cexp_smul_le (hM t ht)
 
 /-! ### Holomorphy -/
 
-/-- `t ≤ exp (ε t) / ε` for `ε > 0`. -/
-private theorem le_exp_mul_div {ε : ℝ} (hε : 0 < ε) (t : ℝ) : t ≤ Real.exp (ε * t) / ε := by
-  rw [le_div_iff₀ hε]
-  linarith [Real.add_one_le_exp (ε * t)]
+/-- Under an exponential-order bound of rate `σ`, the transform of `f · volume` converges at every
+real `c > σ`. -/
+private theorem laplaceConvergent_volume_ofReal {M σ c : ℝ}
+    (hf : AEStronglyMeasurable f (volume.restrict (Ioi 0)))
+    (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hc : σ < c) :
+    volume.LaplaceConvergent f (c : ℂ) :=
+  Measure.laplaceConvergent_volume_iff.2 (laplaceConvergent_of_norm_le_exp hf hM (by simpa))
 
 /-- **Convergence of the transform of `t • f`.** If `f` is a.e.-strongly measurable on `(0, ∞)`
 and `‖f t‖ ≤ M exp (σ t)` for `t > 0`, the Laplace transform of `fun t => (t : ℂ) • f t`
@@ -312,14 +350,8 @@ theorem laplaceConvergent_ofReal_smul_of_norm_le_exp {M σ : ℝ}
     (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hs : σ < s.re) :
     LaplaceConvergent (fun t => (t : ℂ) • f t) s := by
   obtain ⟨c, hc1, hc2⟩ := exists_between hs
-  refine laplaceConvergent_of_norm_le_exp (M := M / (c - σ)) (σ := c)
-    ((Continuous.aestronglyMeasurable (by fun_prop)).smul hf) (fun t (ht : 0 < t) => ?_) hc2
-  rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg ht.le]
-  calc t * ‖f t‖ ≤ Real.exp ((c - σ) * t) / (c - σ) * (M * Real.exp (σ * t)) :=
-        mul_le_mul (le_exp_mul_div (by linarith) t) (hM t ht) (norm_nonneg _) (by positivity)
-    _ = M / (c - σ) * Real.exp (c * t) := by
-        rw [div_mul_eq_mul_div, mul_left_comm, ← Real.exp_add, mul_div_right_comm]
-        ring_nf
+  exact Measure.laplaceConvergent_volume_iff.1
+    ((laplaceConvergent_volume_ofReal hf hM hc1).ofReal_smul (by simpa))
 
 /-- **The Laplace transform is holomorphic on the half-plane of exponential order**, with
 derivative `-laplace (t • f)`. If `f` is a.e.-strongly measurable on `(0, ∞)` and
@@ -330,59 +362,12 @@ theorem hasDerivAt_laplace {M σ : ℝ}
     (hf : AEStronglyMeasurable f (volume.restrict (Ioi 0)))
     (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hs : σ < s.re) :
     HasDerivAt (laplace f) (-laplace (fun t => (t : ℂ) • f t) s) s := by
-  set ε := (s.re - σ) / 2 with hε_def
-  have hε : 0 < ε := by rw [hε_def]; linarith
-  have hM0 : 0 ≤ M := by
-    have h := (norm_nonneg _).trans (hM 1 (by norm_num : (0 : ℝ) < 1))
-    exact nonneg_of_mul_nonneg_left h (Real.exp_pos _)
-  have hball : ∀ z ∈ Metric.ball s ε, σ + ε < z.re := fun z hz => by
-    rw [Metric.mem_ball, dist_eq_norm] at hz
-    have h1 := (Complex.abs_re_le_norm (z - s)).trans_lt hz
-    rw [Complex.sub_re, abs_lt] at h1
-    rw [hε_def] at h1 ⊢
-    linarith [h1.1]
-  set F : ℂ → ℝ → E := fun z t => Complex.exp (-z * t) • f t
-  set F' : ℂ → ℝ → E := fun z t => (-(t : ℂ) * Complex.exp (-z * t)) • f t
-  set bound : ℝ → ℝ := fun t => M / (ε / 2) * Real.exp (-(ε / 2) * t)
-  have hmeas : ∀ z : ℂ, AEStronglyMeasurable (F z) (volume.restrict (Ioi 0)) := fun z =>
-    (Continuous.aestronglyMeasurable (by fun_prop)).smul hf
-  have h := hasDerivAt_integral_of_dominated_loc_of_deriv_le (μ := volume.restrict (Ioi 0))
-    (F := F) (F' := F') (x₀ := s) (bound := bound) (Metric.ball_mem_nhds s hε)
-    (Eventually.of_forall hmeas)
-    (laplaceConvergent_of_norm_le_exp hf hM hs)
-    ((Continuous.aestronglyMeasurable (by fun_prop)).smul hf)
-    ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t (ht : 0 < t) z hz => ?_)
-    ((integrableOn_exp_mul_Ioi (by linarith) 0).const_mul _)
-    (ae_of_all _ fun t z _ => ?_)
-  · have e : -laplace (fun t => (t : ℂ) • f t) s = ∫ t in Ioi 0, F' s t := by
-      rw [laplace, ← integral_neg]
-      refine integral_congr_ae (ae_of_all _ fun t => ?_)
-      simp only [F', smul_smul, neg_mul, neg_smul]
-      ring_nf
-    rw [e]
-    exact h.2
-  · have hz := hball z hz
-    simp only [F', bound, norm_smul, norm_mul, norm_neg, Complex.norm_real, Real.norm_eq_abs,
-      abs_of_pos ht, norm_cexp_neg_mul]
-    have h1 := le_exp_mul_div (ε := ε / 2) (by linarith) t
-    have h2 : Real.exp (-z.re * t) ≤ Real.exp (-(σ + ε) * t) :=
-      Real.exp_le_exp.2 (by nlinarith)
-    have h3 := hM t ht
-    calc t * Real.exp (-z.re * t) * ‖f t‖
-        ≤ (Real.exp (ε / 2 * t) / (ε / 2)) * Real.exp (-(σ + ε) * t) *
-            (M * Real.exp (σ * t)) :=
-          mul_le_mul (mul_le_mul h1 h2 (by positivity) (by positivity)) h3 (norm_nonneg _)
-            (by positivity)
-      _ = M / (ε / 2) * Real.exp (-(ε / 2) * t) := by
-          have e : Real.exp (-(ε / 2) * t) =
-              Real.exp (ε / 2 * t) * Real.exp (-(σ + ε) * t) * Real.exp (σ * t) := by
-            rw [← Real.exp_add, ← Real.exp_add]
-            ring_nf
-          rw [e]
-          ring
-  · have hd : HasDerivAt (fun w : ℂ => Complex.exp (-w * t)) (-(t : ℂ) * Complex.exp (-z * t)) z :=
-      by simpa [mul_comm] using ((hasDerivAt_id z).neg.mul_const (t : ℂ)).cexp
-    exact hd.smul_const (f t)
+  obtain ⟨c, hc1, hc2⟩ := exists_between hs
+  have h := Measure.hasDerivAt_laplace (laplaceConvergent_volume_ofReal hf hM hc1)
+    (s := s) (by simpa)
+  rw [show volume.laplace f = laplace f from funext fun _ => Measure.laplace_volume,
+    Measure.laplace_volume] at h
+  exact h
 
 /-- **The Laplace transform is holomorphic on the half-plane of exponential order.** If `f` is
 a.e.-strongly measurable on `(0, ∞)` and `‖f t‖ ≤ M exp (σ t)` for `t > 0`, the Laplace transform

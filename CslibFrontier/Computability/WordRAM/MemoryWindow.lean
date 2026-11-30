@@ -179,15 +179,13 @@ theorem exec_compileOp {w W b : ℕ} {o : Op .standard r} {x x' : Data r}
     obtain rfl := Option.some.inj he
     have ha : Fits W (b + x.regs a) := hfit.of_le (by wram_omega [hx.1 a])
     have hfm : Fits W (x.mem (x.regs a)) := (hx.2 (x.regs a)).mono hw
-    unfold compileOp
-    wram_exec [hxy.base_eq, hxy.regs, hxy.modulus_eq, hxy.mem, ha, hfm]
+    wram_exec [compileOp, hxy.base_eq, hxy.regs, hxy.modulus_eq, hxy.mem, ha, hfm]
     rw [Data.set_set]
     exact ⟨(hxy.address _).set d _, fun _ _ => rfl⟩
   | store a s =>
     obtain rfl := Option.some.inj he
     have ha : Fits W (b + x.regs a) := hfit.of_le (by wram_omega [hx.1 a])
-    unfold compileOp
-    wram_exec [hxy.base_eq, hxy.regs, ha]
+    wram_exec [compileOp, hxy.base_eq, hxy.regs, ha]
     exact ⟨(hxy.address _).write _ _ (hx.1 s),
       fun j hj => Function.update_of_ne (by wram_omega [hx.1 a]) _ _⟩
 
@@ -264,8 +262,7 @@ private theorem exec_normalizeBankList {w W : ℕ} (is : List (Fin r)) (x : Data
         if j ∈ is then x.regs (j.castAdd 3) % 2 ^ w else x.regs (j.castAdd 3)) := by
   induction is generalizing x with
   | nil =>
-    exact ⟨x.set Reg.address (x.regs Reg.address), ExecWithin.copy, rfl, by wram_simp,
-      by wram_simp [hm], fun j => by wram_simp [List.not_mem_nil]⟩
+    exact ⟨x, ExecWithin.copy_self, rfl, rfl, hm, fun j => by simp⟩
   | cons i is ih =>
     let z := x.set (i.castAdd 3) (x.regs (i.castAdd 3) % 2 ^ w)
     have hfit : Fits W (x.regs (i.castAdd 3) % 2 ^ w) :=

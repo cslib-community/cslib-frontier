@@ -101,21 +101,21 @@ private def sdPrefix {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) :
   | 0, _ => ⟨∅, by simp⟩
   | t + 1, ht =>
     let prev := sdPrefix p σ t (by omega)
-    let hne := exists_avail_of_card_lt (p (σ ⟨t, by omega⟩)) prev.1 (by rw [prev.2]; omega)
-    let o := bestRemaining (p (σ ⟨t, by omega⟩)) prev.1 hne
-    ⟨insert o prev.1, by
-      rw [Finset.card_insert_of_notMem (bestRemaining_not_mem _ _ hne), prev.2]⟩
+    let hne := exists_avail_of_card_lt (p (σ ⟨t, by omega⟩)) prev.val (by rw [prev.property]; omega)
+    let o := bestRemaining (p (σ ⟨t, by omega⟩)) prev.val hne
+    ⟨insert o prev.val, by
+      rw [Finset.card_insert_of_notMem (bestRemaining_not_mem _ _ hne), prev.property]⟩
 
 /-- The object picked at turn `t : Fin n` (by agent `σ t`). -/
 private def serialDictPick {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) (t : Fin n) : Fin n :=
   let prev := sdPrefix p σ t.val (by omega)
-  bestRemaining (p (σ t)) prev.1
-    (exists_avail_of_card_lt (p (σ t)) prev.1 (by rw [prev.2]; exact t.isLt))
+  bestRemaining (p (σ t)) prev.val
+    (exists_avail_of_card_lt (p (σ t)) prev.val (by rw [prev.property]; exact t.isLt))
 
 /-- The set of objects already claimed strictly before turn `t : Fin n`. -/
 private def serialDictTaken {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) (t : ℕ)
     (ht : t ≤ n) : Finset (Fin n) :=
-  (sdPrefix p σ t ht).1
+  (sdPrefix p σ t ht).val
 
 private lemma serialDictTaken_succ {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n))
     (t : ℕ) (ht : t < n) :
@@ -224,38 +224,29 @@ private lemma serialDictatorship_rank_lt_of_lt {n : ℕ} (p : Profile n) (σ : E
 theorem serialDictatorship_isParetoEfficient {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) :
     IsParetoEfficientPerm p (serialDictatorship p σ) := by
   rintro ⟨ν, hweak, i₀, hstrict⟩
-  have heq : ∀ t : ℕ, (ht : t < n) →
-      ν (σ ⟨t, ht⟩) = serialDictatorship p σ (σ ⟨t, ht⟩) := by
-    intro t
-    induction t using Nat.strongRecOn with
-    | ind t ih =>
-      intro ht
-      set i := σ ⟨t, ht⟩
-      have hnot : ν i ∉ serialDictTaken p σ t (by omega) := by
+  have heq (t : Fin n) : ν (σ t) = serialDictatorship p σ (σ t) := by
+    induction t using (measure (Fin.val : Fin n → ℕ)).wf.induction with
+    | h t ih =>
+      set i := σ t
+      have hnot : ν i ∉ serialDictTaken p σ t.val t.isLt.le := by
         rw [mem_serialDictTaken_iff]
         rintro ⟨s, hs, hs_eq⟩
-        have hprev := ih s.val hs s.isLt
-        have hi_ne : i ≠ σ s := fun h => by
-          have : (⟨t, ht⟩ : Fin n) = s := σ.injective h
-          have hv : t = s.val := congrArg Fin.val this
-          omega
+        have hprev := ih s hs
+        have hi_ne : i ≠ σ s := fun h => hs.ne (congrArg Fin.val (σ.injective h).symm)
         have hν : ν i = ν (σ s) := by
           rw [hprev, serialDictatorship_apply]
           simp only [serialDictFun, Equiv.symm_apply_apply]
           exact hs_eq.symm
         exact hi_ne (ν.injective hν)
-      have hopt : (p i).symm (serialDictPick p σ ⟨t, ht⟩) ≤ (p i).symm (ν i) :=
-        serialDictPick_optimal p σ ⟨t, ht⟩ hnot
-      have hsd : serialDictatorship p σ i = serialDictPick p σ ⟨t, ht⟩ := by
+      have hopt : (p i).symm (serialDictPick p σ t) ≤ (p i).symm (ν i) :=
+        serialDictPick_optimal p σ t hnot
+      have hsd : serialDictatorship p σ i = serialDictPick p σ t := by
         rw [serialDictatorship_apply, serialDictFun, Equiv.symm_apply_apply]
       have hle : (p i).symm (ν i) ≤ (p i).symm (serialDictatorship p σ i) := hweak i
       rw [hsd] at hle
       exact ((p i).symm.injective (le_antisymm hle hopt)).trans hsd.symm
-  have hi₀ := heq (σ.symm i₀).val (σ.symm i₀).isLt
-  have hinv : σ ⟨(σ.symm i₀).val, (σ.symm i₀).isLt⟩ = i₀ := by
-    have : (⟨(σ.symm i₀).val, (σ.symm i₀).isLt⟩ : Fin n) = σ.symm i₀ := rfl
-    rw [this, Equiv.apply_symm_apply]
-  rw [hinv] at hi₀
+  have hi₀ := heq (σ.symm i₀)
+  rw [Equiv.apply_symm_apply] at hi₀
   rw [hi₀] at hstrict
   exact lt_irrefl _ hstrict
 
@@ -276,8 +267,8 @@ private lemma sdPrefix_update_of_le {n : ℕ} (p : Profile n) (σ : Equiv.Perm (
     have hpick : serialDictPick (Function.update p i π') σ ⟨t, by omega⟩ =
         serialDictPick p σ ⟨t, by omega⟩ := by
       unfold serialDictPick
-      have hset : (sdPrefix (Function.update p i π') σ t (by omega)).1 =
-          (sdPrefix p σ t (by omega)).1 := hprev
+      have hset : (sdPrefix (Function.update p i π') σ t (by omega)).val =
+          (sdPrefix p σ t (by omega)).val := hprev
       simp only [Function.update_of_ne hne, hset]
     rw [serialDictTaken_succ _ σ t (by omega), serialDictTaken_succ _ σ t (by omega),
       hpick, hprev]
@@ -309,8 +300,8 @@ private lemma serialDictTaken_comp {n : ℕ} (p : Profile n) (τ σ : Equiv.Perm
     have hpick : serialDictPick (p ∘ τ) (τ⁻¹ * σ) ⟨t, by omega⟩ =
         serialDictPick p σ ⟨t, by omega⟩ := by
       unfold serialDictPick
-      have hset : (sdPrefix (p ∘ τ) (τ⁻¹ * σ) t (by omega)).1 =
-          (sdPrefix p σ t (by omega)).1 := hprev
+      have hset : (sdPrefix (p ∘ τ) (τ⁻¹ * σ) t (by omega)).val =
+          (sdPrefix p σ t (by omega)).val := hprev
       simp only [hcomp, hset]
     rw [serialDictTaken_succ _ _ t (by omega), serialDictTaken_succ _ _ t (by omega),
       hpick, hprev]
@@ -321,8 +312,8 @@ lemma serialDictatorship_comp {n : ℕ} (p : Profile n) (τ σ : Equiv.Perm (Fin
   have hidx : (τ⁻¹ * σ).symm i = σ.symm (τ i) := by
     rw [Equiv.symm_apply_eq]
     simp [Equiv.Perm.mul_apply]
-  have hset : (sdPrefix (p ∘ τ) (τ⁻¹ * σ) (σ.symm (τ i)).val (by omega)).1 =
-      (sdPrefix p σ (σ.symm (τ i)).val (by omega)).1 :=
+  have hset : (sdPrefix (p ∘ τ) (τ⁻¹ * σ) (σ.symm (τ i)).val (by omega)).val =
+      (sdPrefix p σ (σ.symm (τ i)).val (by omega)).val :=
     serialDictTaken_comp p τ σ (σ.symm (τ i)).val (by omega)
   have hpref : (p ∘ τ) ((τ⁻¹ * σ) (σ.symm (τ i))) = p (σ (σ.symm (τ i))) := by
     simp [Function.comp_apply, Equiv.Perm.mul_apply]

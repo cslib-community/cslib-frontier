@@ -168,7 +168,7 @@ private theorem natDegree_aeval_le (k : Fin n) (φ : Fin n → Polynomial F)
 
 omit [Fintype F] [DecidableEq F] in
 /-- The round polynomial has degree at most `d`. -/
-private theorem natDegree_roundPoly_le (hP : ∀ j, P.degreeOf j ≤ d) {i : ℕ} (hi : i < n)
+theorem natDegree_roundPoly_le (hP : ∀ j, P.degreeOf j ≤ d) {i : ℕ} (hi : i < n)
     (r : Fin i → F) : (roundPoly P r).natDegree ≤ d :=
   Polynomial.natDegree_sum_le_of_forall_le _ _ fun _ _ =>
     (natDegree_aeval_le P ⟨i, hi⟩ _
@@ -177,23 +177,17 @@ private theorem natDegree_roundPoly_le (hP : ∀ j, P.degreeOf j ≤ d) {i : ℕ
         split_ifs <;> exact Polynomial.natDegree_C _)
       (by simp)).trans (hP _)
 
-omit [Field F] [Fintype F] [DecidableEq F] in
-/-- The coordinate `j < i + 1` of `Fin.snoc r z`. -/
-private theorem snoc_mk {i : ℕ} (r : Fin i → F) (z : F) {j : ℕ} (hj : j < i + 1) :
-    (Fin.snoc r z : Fin (i + 1) → F) ⟨j, hj⟩ = if h : j < i then r ⟨j, h⟩ else z :=
-  rfl
-
 omit [Fintype F] [DecidableEq F] in
 /-- The round polynomial at `z` is the partial sum of the next round at the point extended
 by `z`. -/
-private theorem eval_roundPoly_eq {i : ℕ} (r : Fin i → F) (z : F) :
+theorem eval_roundPoly_eq {i : ℕ} (r : Fin i → F) (z : F) :
     (roundPoly P r).eval z = partialSum P (Fin.snoc r z) := by
   rw [roundPoly, Polynomial.eval_finsetSum, partialSum]
   refine Finset.sum_congr rfl fun b _ => ?_
   rw [← Polynomial.coe_aeval_eq_eval, MvPolynomial.comp_aeval_apply,
     MvPolynomial.aeval_eq_eval]
   congr 2 with j : 1
-  simp only [point, snoc_mk]
+  simp only [point, Fin.snoc, cast_eq]
   split_ifs <;> first | omega | simp
 
 omit [Fintype F] [DecidableEq F] in
@@ -214,13 +208,13 @@ private theorem point_snoc {i : ℕ} (r : Fin i → F) (c : Bool) (b : Fin (n - 
     point (Fin.snoc r (if c then (1 : F) else 0)) b =
       point r (fun j => if h0 : j.val = 0 then c else b ⟨j.val - 1, by omega⟩) := by
   funext j
-  simp only [point, snoc_mk]
+  simp only [point, Fin.snoc, cast_eq]
   split_ifs <;> first | omega | simp_all [Nat.sub_sub]
 
 omit [Fintype F] [DecidableEq F] in
 /-- The verifier's test passes on the honest round polynomial: its values at `0` and `1` sum to
 the partial sum. -/
-private theorem roundPoly_eval_zero_add_one {i : ℕ} (hi : i < n) (r : Fin i → F) :
+theorem roundPoly_eval_zero_add_one {i : ℕ} (hi : i < n) (r : Fin i → F) :
     (roundPoly P r).eval 0 + (roundPoly P r).eval 1 = partialSum P r := by
   rw [eval_roundPoly_eq, eval_roundPoly_eq, add_comm]
   conv_rhs => rw [partialSum, sum_bool_succ (show n - i = n - (i + 1) + 1 by omega),

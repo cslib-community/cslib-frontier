@@ -16,6 +16,7 @@ import CslibFrontier.Algorithms.Lean.Query.Select.Cost
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
+import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.Finset.Max
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -57,7 +58,7 @@ half, and recurses with the remaining quota on the upper half, without the passi
   `Cslib.Query.length_selected_quotaSelect` (`min k` the number of groups with an admissible item)
   and `Cslib.Query.nodup_selected_quotaSelect`. These assume an injective `w` and a
   duplicate-free input.
-* Comparisons: `Cslib.Query.countInl_quotaSelect_le`, at most `234 m` for every oracle.
+* Comparisons: `Cslib.Query.countInl_quotaSelect_le`, at most `204 m` for every oracle.
 * Successful tests: `Cslib.Query.cost_passWeight_quotaSelect_le`, at most `k (⌈log₂ m⌉ + 1)` for
   every oracle.
 * Failed tests, which the source charges separately (p. 15: a failure is stored and reused):
@@ -294,7 +295,7 @@ private theorem scanTests_spec (oracle : {ι : Type} → CmpTestQuery α ι → 
 
 omit [DecidableEq α] in
 private theorem medianSplit_countQueries_le (oracle : {ι : Type} → LEQuery α ι → ι)
-    (xs : List α) : (medianSplit xs).countQueries oracle ≤ 39 * xs.length := by
+    (xs : List α) : (medianSplit xs).countQueries oracle ≤ 34 * xs.length := by
   have h1 := select_countQueries_le oracle (xs.length / 2) xs
   simp only [medianSplit, FreeM.countQueries_bind]
   split
@@ -405,33 +406,21 @@ private theorem clog_add_one_le {l m : ℕ} (hm : 2 ≤ m) (hl : l ≤ m - m / 2
 omit [DecidableEq α] in
 private theorem sum_length_filter_le (g : α → γ) {P : List γ} (hP : P.Nodup) (l : List α) :
     (P.map fun c => (l.filter (g · = c)).length).sum ≤ l.length := by
-  induction P generalizing l with
-  | nil => simp
-  | cons c P ih =>
-    obtain ⟨hc, hP⟩ := List.nodup_cons.mp hP
-    have h1 : (P.map fun c' => (l.filter (g · = c')).length) =
-        P.map fun c' => ((l.filter (g · ≠ c)).filter (g · = c')).length := by
-      refine List.map_congr_left fun c' hc' => ?_
-      rw [List.filter_filter]
-      congr 1
-      refine List.filter_congr fun x _ => ?_
-      by_cases hx : g x = c'
-      · have hne : c' ≠ c := fun h => hc (h ▸ hc')
-        simp [hx, hne]
-      · simp [hx]
-    have h2 := ih hP (l.filter (g · ≠ c))
-    have h3 := List.length_eq_length_filter_add (l := l) (fun x => decide (g x = c))
-    have : l.filter (fun x => !decide (g x = c)) = l.filter (g · ≠ c) := by
-      refine List.filter_congr fun x _ => ?_
-      simp
-    rw [this] at h3
-    simp only [List.map_cons, List.sum_cons, h1]
-    omega
+  let kept := l.filter fun x => g x ∈ P
+  have hcover : ∀ x ∈ kept, g x ∈ P :=
+    fun _ hx => of_decide_eq_true (List.mem_filter.mp hx).2
+  have hbucket (c) (hc : c ∈ P) : l.filter (g · = c) = kept.filter (g · = c) := by
+    simp only [kept, List.filter_filter]
+    refine List.filter_congr fun x _ => Bool.eq_iff_iff.mpr ?_
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨fun h => ⟨h, h.symm ▸ hc⟩, And.left⟩
+  rw [← List.length_flatMap, List.flatMap_congr hbucket]
+  exact (List.flatMap_filter_key_perm g hP hcover).length_eq.le.trans (List.length_filter_le _ _)
 
 private theorem quotaSelect_cost (oracle : {ι : Type} → CmpTestQuery α ι → ι) (g : α → γ)
     (c : α → ℕ) (n : ℕ) : ∀ (k : ℕ) (xs : List α), xs.length = n →
       SumQuery.countInl oracle (quotaSelect g k xs) ≤
-        (if k ≤ 1 then 117 else 234) * xs.length ∧
+        (if k ≤ 1 then 102 else 204) * xs.length ∧
       (quotaSelect g k xs).cost oracle (CmpTestQuery.passWeight oracle) ≤
         k * (Nat.clog 2 xs.length + 1) ∧
       (quotaSelect g k xs).cost oracle (CmpTestQuery.failCost oracle c) =
@@ -458,7 +447,7 @@ private theorem quotaSelect_cost (oracle : {ι : Type} → CmpTestQuery α ι �
     generalize x :: y :: zs = xs at *
     simp only [FreeM.cost_bind, FreeM.eval_bind, cost_liftInl, eval_liftInl]
     have hmsC : (medianSplit xs).cost (fun q => oracle (.inl q))
-        (fun q => (SumQuery.inl q : CmpTestQuery α _).weightInl) ≤ 39 * xs.length :=
+        (fun q => (SumQuery.inl q : CmpTestQuery α _).weightInl) ≤ 34 * xs.length :=
       medianSplit_countQueries_le _ xs
     have hmsP : (medianSplit xs).cost (fun q => oracle (.inl q))
         (fun q => CmpTestQuery.passWeight oracle (.inl q)) = 0 := FreeM.cost_zero _ _
@@ -508,12 +497,12 @@ private theorem quotaSelect_cost (oracle : {ι : Type} → CmpTestQuery α ι �
             (L'.filter (g · = c)) rfl
         refine ⟨?_, ?_, ?_⟩
         · have hsum : (P.map fun b => (quotaSelect g 1 (L'.filter (g · = b))).cost oracle
-              SumQuery.weightInl).sum ≤ 117 * L'.length :=
-            calc _ ≤ (P.map fun b => 117 * (L'.filter (g · = b)).length).sum :=
+              SumQuery.weightInl).sum ≤ 102 * L'.length :=
+            calc _ ≤ (P.map fun b => 102 * (L'.filter (g · = b)).length).sum :=
                   List.sum_le_sum fun c hc => (hrec c hc).1
-              _ = 117 * (P.map fun b => (L'.filter (g · = b)).length).sum :=
+              _ = 102 * (P.map fun b => (L'.filter (g · = b)).length).sum :=
                   List.sum_map_mul_left _ _ _
-              _ ≤ 117 * L'.length := Nat.mul_le_mul_left _ (sum_length_filter_le g sc5 L')
+              _ ≤ 102 * L'.length := Nat.mul_le_mul_left _ (sum_length_filter_le g sc5 L')
           by_cases hk1 : k ≤ 1
           · obtain rfl : P = [] := List.length_eq_zero_iff.mp (by omega)
             simp only [List.map_nil, List.sum_nil, zero_add, List.length_nil,
@@ -1181,9 +1170,9 @@ variable (g : α → γ) (k : ℕ) (xs : List α)
 
 /-- **Comparison bound for quota selection**, a step in the proof of Theorem 4.1 of
 [KhannaPuttermanSong2026] (the paper's Lemma 3.3, §3.2, p. 16). For every oracle,
-`quotaSelect g k xs` makes at most `234 * xs.length` comparisons. -/
+`quotaSelect g k xs` makes at most `204 * xs.length` comparisons. -/
 theorem countInl_quotaSelect_le (oracle : {ι : Type} → CmpTestQuery α ι → ι) :
-    SumQuery.countInl oracle (quotaSelect g k xs) ≤ 234 * xs.length := by
+    SumQuery.countInl oracle (quotaSelect g k xs) ≤ 204 * xs.length := by
   have h := (quotaSelect_cost oracle g (fun _ => 0) _ k xs rfl).1
   split_ifs at h <;> omega
 

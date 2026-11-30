@@ -36,25 +36,11 @@ These are original computational certificates for the existing positional encodi
 
 @[expose] public section
 
-attribute [local irreducible] Turing.MultiTapeTM.ComputableInPolyTime
-
 namespace Cslib.Logic.PL
 
 open Turing.MultiTapeTM
 
 variable {V : Type}
-
-/-- Enumerate each later literal position after its first position. -/
-theorem Clause.atMostOneOccurrences_eq_flatMap (c : Clause V) :
-    c.atMostOneOccurrences = c.zipIdx.flatMap fun p =>
-      (c.drop (p.2 + 1)).map fun l => [Std.Sat.Literal.negate p.1, Std.Sat.Literal.negate l] := by
-  induction c with
-  | nil => rfl
-  | cons l c ih =>
-    simp only [Clause.atMostOneOccurrences, List.zipIdx_cons', List.flatMap_cons,
-      List.flatMap_map, List.drop_succ_cons, List.drop_zero]
-    rw [ih]
-    rfl
 
 /-- The positional pair clauses can be emitted in polynomial time. -/
 @[fun_prop]

@@ -17,7 +17,7 @@ A syntactically multilinear arithmetic circuit with `g` gates computes, under ev
 of its inputs, a sum of at most `2 g + 1` products `A * B` in which `A` involves only the variables
 of a set `U` and `B` only the others, with `a ≤ |U| ≤ b`. The list of sets `U` depends only on the
 circuit, not on the specialization. This is the cut lemma of #8623
-[Anonymous, Lemma 4][Anonymous2026MultilinearCircuits], in the form of a forward induction over the
+[Anonymous, Lemma 10][Anonymous2026MonotoneCNF], in the form of a forward induction over the
 gates.
 
 **Scopes.** The inputs are specialized to polynomials `ρ i` in pairwise disjoint sets `V i` of
@@ -45,8 +45,8 @@ or the smaller argument of their multiplication.
 
 ## References
 
-* [Anonymous, *A Stretched-Exponential Lower Bound for Syntactically Multilinear Circuits*,
-  Lemma 4][Anonymous2026MultilinearCircuits]
+* [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
+  Circuits*, Lemma 10][Anonymous2026MonotoneCNF]
 -/
 
 public section
@@ -59,32 +59,7 @@ universe u
 
 variable {F : Type u} {τ K : Type*} [CommSemiring K] [DecidableEq τ] {n g : ℕ}
 
-/-! ### Scopes and padded cuts -/
-
-/-- The *scope* of a wire: the variables `V i` of the inputs `i` reaching it. -/
-private def Program.scope (V : Fin n → Finset τ) (p : Program (arithSignature F) n g)
-    (w : Wire n g) : Finset τ :=
-  (p.wireSupport w).biUnion V
-
-/-- Scopes are kept when a gate is appended. -/
-@[simp] private theorem Program.scope_gate_castSucc (V : Fin n → Finset τ)
-    (p : Program (arithSignature F) n g) (line : Line (arithSignature F) n g) (w : Wire n g) :
-    (p.gate line).scope V w.castSucc = p.scope V w := by
-  simp [scope]
-
-/-- The scope of the last gate is the union of the scopes of its arguments. -/
-private theorem Program.scope_gate_last (V : Fin n → Finset τ) (p : Program (arithSignature F) n g)
-    (line : Line (arithSignature F) n g) :
-    (p.gate line).scope V (Wire.gate (Fin.last g)) =
-      Finset.univ.biUnion fun a => p.scope V (line.wires a) := by
-  ext j
-  simp [scope, Line.inputSupport]
-  tauto
-
-/-- The scope of an input is its set of variables. -/
-@[simp] private theorem Program.scope_input (V : Fin n → Finset τ)
-    (p : Program (arithSignature F) n g) (i : Fin n) : p.scope V (Wire.input i) = V i := by
-  simp [scope]
+/-! ### Padded cuts -/
 
 variable (a : ℕ)
 
@@ -527,7 +502,7 @@ theorem Circuit.exists_balanced_cuts [Fintype τ] (c : Circuit (arithSignature F
       exact ⟨le_max_right _ _, max_le hS'card hab⟩
     | cast j =>
       simp only [Fin.lastCases_castSucc]
-      exact p.card_exitCut hab ha (e j).2
+      exact p.card_exitCut hab ha (e j).property
   · have hsumE (f : ℕ × Fin 2 → MvPolynomial τ K) :
         ∑ x ∈ E, f x = ∑ j : Fin E.card, f (e j) := by
       rw [← Finset.sum_coe_sort E]
@@ -540,12 +515,12 @@ theorem Circuit.exists_balanced_cuts [Fintype τ] (c : Circuit (arithSignature F
         | last => simp
         | cast j =>
           simp only [Fin.lastCases_castSucc]
-          exact p.vars_exitPoly_subset hV hvars hdeg hab hc _ (e j).2
+          exact p.vars_exitPoly_subset hV hvars hdeg hab hc _ (e j).property
       · induction j using Fin.lastCases with
         | last => simp
         | cast j =>
           simp only [Fin.lastCases_castSucc]
-          exact (hM _ (e j).2).1
+          exact (hM _ (e j).property).1
       · change p.trace _ ρ (c.outputs 0) = _
         rw [hsum, Fin.sum_univ_castSucc, hsumE]
         simp only [Fin.lastCases_castSucc, Fin.lastCases_last, mul_zero, add_zero]

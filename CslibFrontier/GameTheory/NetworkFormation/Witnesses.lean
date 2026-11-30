@@ -598,7 +598,7 @@ private theorem one_div_le_sum_pathEdges_undirectedBroadcast {k : ℕ} (hk : 0 <
     1 / (k : ℝ) ≤ ∑ e ∈ (undirectedBroadcastNetwork k ε).pathEdges p,
       undirectedBroadcastEdgeCost k ε e := by
   obtain ⟨x, hadj, hmem_rev⟩ :=
-    exists_adj_mem_edges_of_ne p.1.reverse (by rintro ⟨⟩)
+    exists_adj_mem_edges_of_ne p.val.reverse (by rintro ⟨⟩)
   rw [SimpleGraph.Walk.edges_reverse, List.mem_reverse] at hmem_rev
   have hmem : s(.sink, x) ∈ (undirectedBroadcastNetwork k ε).pathEdges p :=
     List.mem_toFinset.2 hmem_rev
@@ -896,7 +896,7 @@ theorem potentialGapNetwork_best_nash_not_min_potential :
             hi (hji ▸ hd)
         simp [hl, hi, harmonic_zero]
     rw [htrunk, Finset.sum_congr rfl fun i _ => by rw [hdir i], ← Finset.mul_sum]
-    simp only [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
+    simp only [← Finset.sum_boole]
   have hpot_direct : potentialGapNetwork.potential potentialGapDirect = 18 / 5 := by
     rw [hpot_formula,
       Finset.filter_true_of_mem fun j _ => broadcastIsDirect_direct (trunkCost := 2)

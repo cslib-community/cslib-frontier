@@ -12,8 +12,8 @@ public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import CslibFrontier.GameTheory.Strategic.Potential
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.Lattice
 import Mathlib.Order.WellFounded
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -165,10 +165,9 @@ theorem makespan_le_of_improves [Nonempty M] {A' A : ι → M} (h : U.toCostGame
 /-- Makespan never increases along any sequence of improvement steps. -/
 theorem makespan_le_of_reflTransGen [Nonempty M] {A B : ι → M}
     (h : Relation.ReflTransGen (flip U.toCostGame.Improves) A B) :
-    U.makespan B ≤ U.makespan A := by
-  induction h with
-  | refl => exact le_rfl
-  | tail _ hstep ih => exact (U.makespan_le_of_improves hstep).trans ih
+    U.makespan B ≤ U.makespan A :=
+  Relation.reflTransGen_le_of_le (r := fun x y => U.makespan y ≤ U.makespan x)
+    (fun _ _ hstep => U.makespan_le_of_improves hstep) A B h
 
 /-- Every unrelated load-balancing game with strictly positive processing times has the finite
 improvement property: every improving move strictly lowers the descending sorted load vector. -/
@@ -221,10 +220,11 @@ theorem makespan_le_of_reflTransGen [Fintype M] [Nonempty M] (G : LoadBalancingG
     G.makespan B ≤ G.makespan A :=
   G.toUnrelated.makespan_le_of_reflTransGen h
 
-/-- **Finite improvement property** ([Vocking2007]): every uniformly related
-load-balancing game has the finite improvement property (even when zero-weight jobs are present).
-Positive-weight improving moves strictly decrease the descending sorted load vector; zero-weight
-improving moves leave all machine loads unchanged and strictly decrease `CostGame.socialCost`. -/
+/-- **Finite improvement property** ([Vocking2007], §20.1.1, Proposition 20.3, pp. 519–520): every
+uniformly related load-balancing game has the finite improvement property (even when zero-weight
+jobs are present). Positive-weight improving moves strictly decrease the descending sorted load
+vector; zero-weight improving moves leave all machine loads unchanged and strictly decrease
+`CostGame.socialCost`. -/
 theorem hasFIP [Finite M] (G : LoadBalancingGame ι M) : G.toCostGame.HasFIP := by
   have : Fintype M := Fintype.ofFinite M
   rw [CostGame.hasFIP_iff_wellFounded]
@@ -263,13 +263,14 @@ theorem hasFIP [Finite M] (G : LoadBalancingGame ι M) : G.toCostGame.HasFIP := 
       rw [G.load_update_of_ne A i hne] at hlt'; linarith [div_pos hwpos (G.speed_pos b)]
     exact lexDesc_of_two_below hla hlt' hlb fun j h1 h2 => G.load_update_other A i h1 h2
 
-/-- **Existence of pure Nash equilibria** ([Vocking2007]): every uniformly
-related load-balancing game with at least one machine admits a pure Nash equilibrium. -/
+/-- **Existence of pure Nash equilibria** ([Vocking2007], §20.1.1, Proposition 20.3, pp. 519–520):
+every uniformly related load-balancing game with at least one machine admits a pure Nash
+equilibrium. -/
 theorem exists_isPureNash [Finite M] [Nonempty M] (G : LoadBalancingGame ι M) :
     ∃ A : ι → M, G.toCostGame.IsPureNash A :=
   G.hasFIP.exists_isPureNash
 
-/-- **Price of stability equals `1`** ([Vocking2007]): every uniformly related
+/-- **Price of stability equals `1`** ([Vocking2007], §20.1.1, p. 520): every uniformly related
 load-balancing game admits a pure Nash equilibrium whose makespan equals `optMakespan`. -/
 theorem exists_isPureNash_makespan_eq_optMakespan [Fintype M] [Nonempty M]
     (G : LoadBalancingGame ι M) :
@@ -340,9 +341,9 @@ private theorem isSatisfied_after_bestResponse {G : LoadBalancingGame ι M} (hId
     linarith [hload_ge k]
 
 /-- **Max-weight best-response convergence (job-uniqueness and step bound)**
-([EvenDarKesselmanMansour2003]; [Vocking2007]): along any sequence of `T` max-weight
-best-response steps on identical machines, each job is activated at most once (`Function.Injective
-move`), and hence `T ≤ Fintype.card ι`. -/
+([EvenDarKesselmanMansour2003]; [Vocking2007], §20.2.2, Theorem 20.6, p. 524): along any sequence
+of `T` max-weight best-response steps on identical machines, each job is activated at most once
+(`Function.Injective move`), and hence `T ≤ Fintype.card ι`. -/
 theorem IsIdentical.maxWeightBestResponse_injective {G : LoadBalancingGame ι M}
     (hId : G.IsIdentical) {T : ℕ} (γ : Fin (T + 1) → (ι → M)) (move : Fin T → ι)
     (hγ : ∀ t : Fin T, G.IsMaxWeightBestResponseStep (γ t.succ) (γ t.castSucc) (move t)) :
@@ -397,8 +398,8 @@ private theorem exists_snoc_of_not_isPureNash [Finite M] [Nonempty M]
     rwa [G.isPureNash_iff_forall_isSatisfied, not_forall] at hNE
   let U : Finset ι := univ.filter fun j => ¬ G.IsSatisfied (γ (Fin.last k)) j
   obtain ⟨i₀, hi₀U, hi₀max⟩ := exists_max_image U G.weight ⟨i, mem_filter.mpr ⟨mem_univ i, hi⟩⟩
-  obtain ⟨b, -, hbmin⟩ := exists_min_image univ
-    (fun m : M => G.load (γ (Fin.last k)) m + G.weight i₀ / G.speed m) univ_nonempty
+  obtain ⟨b, hbmin⟩ := Finite.exists_min
+    (fun m : M => G.load (γ (Fin.last k)) m + G.weight i₀ / G.speed m)
   refine ⟨Fin.snoc (α := fun _ => ι → M) γ (Function.update (γ (Fin.last k)) i₀ b),
     Fin.snoc (α := fun _ => ι) move i₀,
     Fin.snoc_castSucc (α := fun _ => ι → M) _ γ 0, fun t => ?_⟩
@@ -407,7 +408,7 @@ private theorem exists_snoc_of_not_isPureNash [Finite M] [Nonempty M]
     simp only [Fin.succ_last, Fin.snoc_last, Fin.snoc_castSucc]
     exact ⟨b, rfl, (mem_filter.mp hi₀U).2,
       fun j hj => hi₀max j (mem_filter.mpr ⟨mem_univ j, hj⟩),
-      fun m => hbmin m (mem_univ m)⟩
+      hbmin⟩
   | cast t => simpa only [Fin.succ_castSucc, Fin.snoc_castSucc] using hγ t
 
 /-- Starting from any assignment `A₀` on identical machines, max-weight best-response dynamics
@@ -470,9 +471,10 @@ private theorem prefixLoad_le_load (G : LoadBalancingGame (Fin n) M) (A : Fin n 
     fun r _ _ => div_nonneg (G.weight_nonneg r) (G.speed_pos j).le
 
 /-- **LPT produces a pure Nash equilibrium on uniformly related machines**
-([FotakisKontogiannisKoutsoupiasMavronicolasSpirakis2002]; [Vocking2007]): if jobs
-are ordered by non-increasing weight (`Antitone G.weight`) and `A` places each job greedily on a
-machine minimizing its post-insertion load, then `A` is a pure Nash equilibrium. -/
+([FotakisKontogiannisKoutsoupiasMavronicolasSpirakis2002]; [Vocking2007], §20.3.2, Theorem 20.10,
+pp. 528–529): if jobs are ordered by non-increasing weight (`Antitone G.weight`) and `A` places
+each job greedily on a machine minimizing its post-insertion load, then `A` is a pure Nash
+equilibrium. -/
 theorem IsRelatedLPT.isPureNash {G : LoadBalancingGame (Fin n) M} {A : Fin n → M}
     (hanti : Antitone G.weight) (hlpt : G.IsRelatedLPT A) :
     G.toCostGame.IsPureNash A := by
@@ -512,8 +514,8 @@ theorem exists_isRelatedLPT [Finite M] [Nonempty M] (G : LoadBalancingGame (Fin 
         weight_nonneg := fun i => G.weight_nonneg i.castSucc
         speed_pos := G.speed_pos }
     obtain ⟨A', hA'⟩ := ih G'
-    obtain ⟨b, -, hbmin⟩ := exists_min_image univ
-      (fun k : M => G'.load A' k + G.weight (Fin.last n) / G.speed k) univ_nonempty
+    obtain ⟨b, hbmin⟩ := Finite.exists_min
+      (fun k : M => G'.load A' k + G.weight (Fin.last n) / G.speed k)
     let A : Fin (n + 1) → M := Fin.snoc (α := fun _ => M) A' b
     have hpre (k : ℕ) (hk : k ≤ n) (j : M) : G.prefixLoad A k j = G'.prefixLoad A' k j := by
       simp [prefixLoad, sum_filter, Fin.sum_univ_castSucc, A, G', Fin.init, Nat.not_lt.mpr hk]
@@ -523,7 +525,7 @@ theorem exists_isRelatedLPT [Finite M] [Nonempty M] (G : LoadBalancingGame (Fin 
     refine ⟨A, fun i k => ?_⟩
     induction i using Fin.lastCases with
     | last =>
-      simpa only [Fin.val_last, A, Fin.snoc_last, hpre_last] using hbmin k (mem_univ k)
+      simpa only [Fin.val_last, A, Fin.snoc_last, hpre_last] using hbmin k
     | cast i =>
       simpa only [Fin.val_castSucc, A, Fin.snoc_castSucc, hpre i.val i.isLt.le, G', Fin.init]
         using hA' i k
@@ -541,9 +543,8 @@ private theorem isPureNash_comp_symm (G : LoadBalancingGame (Fin n) M)
       weight_nonneg := fun i => G.weight_nonneg (e i)
       speed_pos := G.speed_pos }
   have hload_eq (j : M) : G.load (As ∘ e.symm) j = Gs.load As j := by
-    rw [G.load_eq_sum_div, Gs.load_eq_sum_div, sum_filter, sum_filter,
-      ← Equiv.sum_comp e (fun i => if (As ∘ e.symm) i = j then G.weight i else 0)]
-    exact congrArg (· / G.speed j) (sum_congr rfl fun i _ => by simp [Gs])
+    rw [G.load_eq_sum_div, Gs.load_eq_sum_div]
+    exact congrArg (· / G.speed j) (sum_equiv e.symm (fun _ => by simp) (fun _ _ => by simp [Gs]))
   exact (G.isPureNash_iff _).mpr fun i k _ => by
     simpa only [hload_eq, Gs, Function.comp_apply, Equiv.apply_symm_apply] using
       Gs.isPureNash_load_le hNE (e.symm i) k

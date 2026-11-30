@@ -88,7 +88,7 @@ private theorem malformedClaimWord_not_codeword (claims : List WordClaim) :
       malformedClaimWord = [(0, [false])] := by
     simp only [Decoder.list, malformedClaimWord]
     rw [frames_of_ne_nil (by simp)]
-    simp [unframe, dropFrame, frames_nil, Decoder.pair, Decoder.nat, Decoder.bits, ofBits]
+    simp [undelimit, dropDelimited, frames_nil, Decoder.pair, Decoder.nat, Decoder.bits, ofBits]
   rw [hraw] at hdec
   change List.map (Decoder.pair Decoder.nat Decoder.bits).decode
       (frames (encWordClaimList claims)) = [(0, [false])] at hdec
@@ -103,7 +103,7 @@ private theorem malformedClaimWord_not_codeword (claims : List WordClaim) :
       cases c
       obtain ⟨rfl, rfl⟩ := hdec
       have hne : encWordClaimList [⟨0, [false]⟩] ≠ malformedClaimWord := by
-        simp [encWordClaimList, encList_cons, encWordClaim_apply, encPair, frame,
+        simp [encWordClaimList, encList_cons, encWordClaim_apply, frame,
           malformedClaimWord]
       exact hne h
     | cons _ _ => simp at hdec
@@ -159,7 +159,7 @@ example (n : ℕ) :
       [((0 : Fin 2).val, [false])] := by
     simp only [Decoder.list, malformedClaimWord]
     rw [frames_of_ne_nil (by simp)]
-    simp [unframe, dropFrame, frames_nil, Decoder.pair, Decoder.nat, Decoder.bits, ofBits]
+    simp [undelimit, dropDelimited, frames_nil, Decoder.pair, Decoder.nat, Decoder.bits, ofBits]
   have hdec : wordClaimListDecoder 2 malformedClaimWord = some [⟨0, [false]⟩] := by
     simpa using wordClaimListDecoder_eq_some_of_raw_eq (xs := [((0 : Fin 2), [false])]) hraw
   refine ⟨malformedClaimWord_not_codeword, hdec, ?_⟩
@@ -268,8 +268,8 @@ private theorem decodeFixedBits_enc (len : ℕ) (x : FixedBits len) :
     decodeFixedBits len (encFixedBits len x) = x := by
   ext1
   dsimp only [decodeFixedBits, encFixedBits, Function.Embedding.coeFn_mk]
-  rw [List.take_append_of_le_length (le_of_eq x.2.symm)]
-  simp [x.2]
+  rw [List.take_append_of_le_length (le_of_eq x.property.symm)]
+  simp [x.property]
 
 private def decFixedBits (len : ℕ) : Decoder (encFixedBits len) where
   decode := decodeFixedBits len
@@ -296,10 +296,11 @@ private theorem ofBits_inj_of_length_eq :
     rw [ofBits_inj_of_length_eq (by simpa using hlen) hrest]
 
 private def slotFixedBits (n : ℕ) : FixedBits (n + 1) ↪ Fin (2 ^ (n + 1)) where
-  toFun x := ⟨ofBits x.1, Nat.lt_of_lt_of_eq (Nat.foldr_bit_lt x.1) (congrArg (2 ^ ·) x.2)⟩
+  toFun x :=
+    ⟨ofBits x.val, Nat.lt_of_lt_of_eq (Nat.foldr_bit_lt x.val) (congrArg (2 ^ ·) x.property)⟩
   inj' x y h := by
     apply Subtype.ext
-    exact ofBits_inj_of_length_eq (x.2.trans y.2.symm) (congrArg Fin.val h)
+    exact ofBits_inj_of_length_eq (x.property.trans y.property.symm) (congrArg Fin.val h)
 
 private def slotWordFixedBits (n : ℕ) (w : List Bool) : ℕ :=
   ofBits ((w ++ List.replicate (n + 1) false).take (n + 1))
