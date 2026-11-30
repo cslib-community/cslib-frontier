@@ -30,11 +30,11 @@ Snapshot: `979cf21b13` (`origin/main`, 2026-11-29). Exact counts parsed across `
 
 | Kind | Total | Formalizable | Covered | Source-corrected | Partial | Source issue | Not located | Not reusable | Covered (% formalizable) | Not reusable (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 124 | 123 | 102 | 13 | 0 | 8 | 0 | 1 | 82.9% | 0.8% |
-| Theorem | 154 | 154 | 88 | 42 | 5 | 18 | 1 | 0 | 57.1% | 0.0% |
-| Lemma | 97 | 97 | 50 | 33 | 5 | 9 | 0 | 0 | 51.5% | 0.0% |
-| Exercise | 265 | 226 | 118 | 24 | 41 | 43 | 0 | 39 | 52.2% | 14.7% |
-| **All** | **640** | **600** | **342** | **18** | **110** | **51** | **78** | **40** | **59.7%** | **6.2%** |
+| Definition | 124 | 123 | 99 | 3 | 13 | 0 | 8 | 1 | 82.9% | 0.8% |
+| Theorem | 154 | 154 | 76 | 12 | 42 | 5 | 18 | 0 | 57.1% | 0.0% |
+| Lemma | 97 | 97 | 47 | 3 | 33 | 5 | 9 | 0 | 51.5% | 0.0% |
+| Exercise | 265 | 226 | 118 | 0 | 24 | 41 | 43 | 39 | 52.2% | 14.7% |
+| **All** | **640** | **600** | **340** | **18** | **112** | **51** | **78** | **40** | **59.7%** | **6.2%** |
 
 *(Note: 1 item is classified `Other` / `Unverified` — row 21.2, whose draft statement is literally "To be written.")*
 
