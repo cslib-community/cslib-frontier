@@ -318,14 +318,15 @@ theorem flow_le_supply_on_separableGridCostNetwork {d L k : ℕ} {p q : (Fin d �
   exact_mod_cast (h1.trans h2).trans hcut.le
 
 /-- Two integral marginals of equal total mass have an integral coupling. -/
-private theorem exists_natCoupling {A B : Type*} [Fintype A] [Fintype B] [DecidableEq B]
+private theorem exists_natCoupling {A B : Type*} [Fintype A] [Fintype B]
     {r : A → ℕ} {c : B → ℕ} (h : ∑ a, r a = ∑ b, c b) :
     ∃ K : A → B → ℕ, (∀ a, ∑ b, K a b = r a) ∧ ∀ b, ∑ a, K a b = c b := by
+  classical
   let e : (Σ a, Fin (r a)) ≃ Σ b, Fin (c b) := Fintype.equivOfCardEq (by simpa using h)
   refine ⟨fun a b => (univ.filter fun x : Fin (r a) => (e ⟨a, x⟩).1 = b).card, fun a => ?_,
     fun b => ?_⟩
-  · rw [← Finset.card_eq_sum_card_fiberwise (fun _ _ => Finset.mem_coe.mpr (mem_univ _))]
-    simp
+  · simpa using (Finset.card_eq_sum_card_fiberwise (s := (univ : Finset (Fin (r a))))
+      (t := (univ : Finset B)) (f := fun x => (e ⟨a, x⟩).1) (fun _ _ => by simp)).symm
   · simp only [Finset.card_filter]
     rw [← Fintype.sum_sigma' (f := fun a (x : Fin (r a)) => if (e ⟨a, x⟩).1 = b then 1 else 0),
       e.sum_comp (fun y => if y.1 = b then 1 else 0), Fintype.sum_sigma]
