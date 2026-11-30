@@ -15,10 +15,11 @@ public import CslibFrontier.Foundations.NumberTheory.Harmonic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.GroupTheory.Perm.Last
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Data.Finset.Max
+import Mathlib.Data.Fin.Rev
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Factorial.Basic
@@ -67,8 +68,9 @@ This distinct-key comparison-query count is distinct from the word-RAM instructi
 
 ## Main definitions
 
-* `Cslib.Algorithms.Sorting.QuickSortRun`: output list and chronological comparison trace of a
-  QuickSort run.
+* `Cslib.Algorithms.Sorting.QuickSortRun`, `Cslib.Algorithms.Sorting.QuickSortRun.ofProgram`:
+  output list and chronological comparison trace of a QuickSort run, and extraction from a
+  deterministic `FreeM (LEQuery α)` program.
 * `Cslib.Algorithms.Sorting.quickSortByPriority`: priority-driven comparison-query QuickSort
   program in `FreeM (LEQuery α) (List α)`.
 * `Cslib.Algorithms.Sorting.randQuickSort`: recursive uniform-pivot randomized QuickSort returning
@@ -99,9 +101,14 @@ This distinct-key comparison-query count is distinct from the word-RAM instructi
 
 ## References
 
+The three textbooks below derive the pairwise comparison probability `2 / (j - i + 1)` and the
+resulting indicator sum before bounding it asymptotically; this module evaluates that sum in exact
+closed form `2 * (n + 1) * H_n - 4 * n`.
+
 * [T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to
   Algorithms*][CLRS2009], Section 7.4.2.
-* [R. Motwani and P. Raghavan, *Randomized Algorithms*][MotwaniRaghavan95], Section 1.1.
+* [R. Motwani and P. Raghavan, *Randomized Algorithms*][MotwaniRaghavan95], Chapter 1
+  (Introduction, Theorem 1.1, pp. 4–6).
 * [M. Mitzenmacher and E. Upfal, *Probability and Computing*][MitzenmacherUpfal2017], Section 2.5.
 -/
 
@@ -256,16 +263,6 @@ private theorem queriedPairs_partitionSub {α : Type}
       List.singleton_append]
     cases h : oracle (.le x p) <;> simp [h]
 
-private theorem filter_append_filter_not_perm {α : Type} (f : α → Bool) (xs : List α) :
-    (xs.filter f ++ xs.filter (fun x => !f x)).Perm xs := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    cases h : f x <;> simp only [List.filter_cons, h, Bool.not_true, Bool.not_false,
-      Bool.false_eq_true, ↓reduceIte, List.cons_append]
-    · exact (List.perm_middle).trans (ih.cons x)
-    · exact ih.cons x
-
 private theorem length_filter_eraseIdx_lt {α : Type} (f : α → Bool) {a : α} {tl : List α}
     (idx : Fin (a :: tl).length) :
     (((a :: tl).eraseIdx idx).filter f).length < (a :: tl).length := by
@@ -285,7 +282,7 @@ private theorem perm_partition_pivot {α : Type} (oracle : {ι : Type} → LEQue
     (hlo : slo.Perm ((xs.eraseIdx idx).filter fun x => oracle (.le x xs[idx])))
     (hhi : shi.Perm ((xs.eraseIdx idx).filter fun x => !oracle (.le x xs[idx]))) :
     (slo ++ xs[idx] :: shi).Perm xs := by
-  have hpart := filter_append_filter_not_perm (fun x => oracle (.le x xs[idx])) (xs.eraseIdx idx)
+  have hpart := List.filter_append_perm (fun x => oracle (.le x xs[idx])) (xs.eraseIdx idx)
   have herase : (xs[idx] :: xs.eraseIdx idx).Perm xs := List.getElem_cons_eraseIdx_perm idx.isLt
   exact ((hlo.append (hhi.cons xs[idx])).trans List.perm_middle).trans
     ((hpart.cons xs[idx]).trans herase)
@@ -779,7 +776,7 @@ private theorem mem_queriedPairs_quickSortByPriority_nodup_iff {n : ℕ}
       have hmem_rest : ∀ y, y ∈ rest ↔ y ∈ x :: tl ∧ y ≠ p := by
         intro y
         have hperm : (p :: rest).Perm (x :: tl) := List.getElem_cons_eraseIdx_perm idx.isLt
-        have hp_not : p ∉ rest := (List.nodup_cons.mp (hperm.nodup_iff.mpr hnd)).1
+        have hp_not : p ∉ rest := not_mem_eraseIdx_of_nodup hnd idx
         constructor
         · intro hy
           exact ⟨hrest_sub.subset hy, fun h => hp_not (h ▸ hy)⟩
@@ -1209,7 +1206,7 @@ private theorem randQuickSort_eq_map_indexPriority {α : Type} [DecidableEq α]
       have hlo_nd : lo.Nodup := hrest_nd.filter _
       have hhi_nd : hi.Nodup := hrest_nd.filter _
       have hlh : lo.length + hi.length = m := by
-        have hperm := filter_append_filter_not_perm (fun x => oracle (.le x p)) rest
+        have hperm := List.filter_append_perm (fun x => oracle (.le x p)) rest
         have hlen_eq : lo.length + hi.length = rest.length := by
           simpa [lo, hi, List.length_append] using hperm.length_eq
         omega
@@ -1424,72 +1421,42 @@ theorem quicksort_pair_compared_card {n : ℕ} {i j : Fin n} (hij : i < j) :
     (Finset.univ.filter fun π : Equiv.Perm (Fin n) ↦ quicksortCompared π i j).card *
       (j.val - i.val + 1) = 2 * n.factorial := by
   let S : Finset (Fin n) := Finset.Icc i j
+  have hiS : i ∈ S := Finset.mem_Icc.mpr ⟨le_rfl, hij.le⟩
+  have hjS : j ∈ S := Finset.mem_Icc.mpr ⟨hij.le, le_rfl⟩
   have hS_card : S.card = j.val - i.val + 1 := by
     rw [Fin.card_Icc]
     have hij' : i.val ≤ j.val := hij.le
     omega
-  let isMin (a : Fin n) (π : Equiv.Perm (Fin n)) : Prop :=
-    ∀ k ∈ S, π a ≤ π k
-  have : ∀ a, DecidablePred (isMin a) := fun a π ↦ by
-    unfold isMin; infer_instance
-  let A (a : Fin n) : Finset (Equiv.Perm (Fin n)) := Finset.univ.filter (isMin a)
-  have hsame : ∀ a ∈ S, ∀ b ∈ S, (A a).card = (A b).card := by
-    intro a ha b hb
-    have hswap_mem : ∀ k ∈ S, Equiv.swap a b k ∈ S := by
-      intro k hk
-      by_cases hka : k = a
-      · subst hka; simpa using hb
-      · by_cases hkb : k = b
-        · subst hkb; simpa using ha
-        · rwa [Equiv.swap_apply_of_ne_of_ne hka hkb]
-    refine Finset.card_bij (fun π _ ↦ π * Equiv.swap a b) ?_ ?_ ?_
-    · intro π hπ
-      simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, isMin] at hπ ⊢
-      intro k hk
-      simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_right]
-      exact hπ _ (hswap_mem k hk)
-    · intro π₁ _ π₂ _ h
-      exact mul_right_cancel h
-    · intro σ hσ
-      refine ⟨σ * Equiv.swap a b, ?_, by simp [mul_assoc]⟩
-      simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, isMin] at hσ ⊢
-      intro k hk
-      simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left]
-      exact hσ _ (hswap_mem k hk)
-  have hdisj : Set.PairwiseDisjoint (S : Set (Fin n)) A := by
-    intro a ha b hb hab
-    change Disjoint (A a) (A b)
+  let A (a : Fin n) : Finset (Equiv.Perm (Fin n)) :=
+    {π : Equiv.Perm (Fin n) | ∀ k ∈ S, π a ≤ π k}
+  let M (a : Fin n) : Finset (Equiv.Perm (Fin n)) :=
+    {σ : Equiv.Perm (Fin n) | ∀ u ∈ S, σ u ≤ σ a}
+  have hcard_eq : ∀ a : Fin n, (A a).card = (M a).card := by
+    intro a
+    refine Finset.card_equiv (Equiv.mulLeft Fin.revPerm) fun π => ?_
+    simp only [A, M, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulLeft,
+      Equiv.Perm.mul_apply, Fin.revPerm_apply, Fin.rev_le_rev]
+  have hdisj_ij : Disjoint (A i) (A j) := by
     rw [Finset.disjoint_left]
-    intro π hπa hπb
-    simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, isMin] at hπa hπb
-    have hle1 : π a ≤ π b := hπa b hb
-    have hle2 : π b ≤ π a := hπb a ha
-    exact hab (π.injective (le_antisymm hle1 hle2))
-  have hbiUnion : S.biUnion A = Finset.univ := by
-    ext π
-    simp only [Finset.mem_biUnion, Finset.mem_univ, iff_true]
-    have hSne : S.Nonempty := ⟨i, Finset.mem_Icc.mpr ⟨le_rfl, hij.le⟩⟩
-    obtain ⟨a, haS, hamin⟩ := S.exists_min_image π hSne
-    exact ⟨a, haS, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hamin⟩⟩
-  have htotal : S.card * (A i).card = n.factorial := by
-    have h1 : (S.biUnion A).card = ∑ a ∈ S, (A a).card := Finset.card_biUnion hdisj
-    rw [hbiUnion, Finset.card_univ, Fintype.card_perm, Fintype.card_fin] at h1
-    have h2 : ∑ a ∈ S, (A a).card = ∑ _a ∈ S, (A i).card :=
-      Finset.sum_congr rfl fun a ha ↦ hsame a ha i (Finset.mem_Icc.mpr ⟨le_rfl, hij.le⟩)
-    rw [h2, Finset.sum_const, smul_eq_mul] at h1
-    exact h1.symm
+    intro π hπi hπj
+    simp only [A, Finset.mem_filter, Finset.mem_univ, true_and] at hπi hπj
+    exact ne_of_lt hij (π.injective (le_antisymm (hπi j hjS) (hπj i hiS)))
   have hfilter_eq :
       (Finset.univ.filter fun π : Equiv.Perm (Fin n) ↦ quicksortCompared π i j) = A i ∪ A j := by
     ext π
     rw [Finset.mem_filter, Finset.mem_union, Finset.mem_filter, Finset.mem_filter]
-    simp [isMin, quicksortCompared, S, and_imp]
-  have hdisj_ij : Disjoint (A i) (A j) :=
-    hdisj (Finset.mem_Icc.mpr ⟨le_rfl, hij.le⟩) (Finset.mem_Icc.mpr ⟨hij.le, le_rfl⟩)
-      (ne_of_lt hij)
-  have hcard_union : (A i ∪ A j).card = 2 * (A i).card := by
-    rw [Finset.card_union_of_disjoint hdisj_ij,
-      hsame j (Finset.mem_Icc.mpr ⟨hij.le, le_rfl⟩) i (Finset.mem_Icc.mpr ⟨le_rfl, hij.le⟩)]
+    simp [quicksortCompared, S, and_imp]
+  have hcard_union : (A i ∪ A j).card = 2 * (M i).card := by
+    have hMj : (M j).card = (M i).card := by
+      convert Equiv.Perm.card_filter_forall_le_eq hiS hjS using 2 <;>
+        exact Finset.ext fun σ => by simp [M]
+    rw [Finset.card_union_of_disjoint hdisj_ij, hcard_eq i, hcard_eq j, hMj]
     omega
+  have htotal : S.card * (M i).card = n.factorial := by
+    have h := Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial hiS
+    rw [Fintype.card_fin] at h
+    convert h using 3
+    exact Finset.ext fun σ => by simp [M]
   rw [hfilter_eq, hcard_union, ← hS_card]
   linarith
 
