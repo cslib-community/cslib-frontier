@@ -2534,6 +2534,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Hardne
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg
 public import CslibFrontier.Probability.Distributional.Distinguishing
 public import CslibFrontier.Probability.Minimax
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.MAC.OneTime
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Lowness
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.FastInsertClean
@@ -3141,6 +3142,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensit
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceBound
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.InsertLeaf
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridLayout
 public import CslibFrontier.Computability.Circuit.Fusion.Counting
@@ -6980,6 +6982,7 @@ public import CslibFrontier.Computability.QueryComplexity.Simon
 public import CslibFrontier.Computability.Complexity.Classes.IP.GameTree
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.SiftDown
 public import CslibFrontier.Foundations.Geometry.Polygonal.CutGerms
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
 public import CslibFrontier.Crypto.Game.DistributionalSearch
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom.Paths
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Width
@@ -8788,6 +8791,7 @@ public import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitVal
 public import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 public import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Computability.Kolmogorov.PrefixSymmetry
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Ensure
 public import CslibFrontier.Crypto.Computational.RSASignature
