@@ -173,6 +173,17 @@ private theorem elim_eval (g : Fin G → Bool) (w : Wire G C.size) :
     Wire.elim g (C.program.eval fullInterpretation g) w = val C g w := by
   cases w <;> rfl
 
+/-- Among the rows, only `r₀` is equal to `r₀`. -/
+private theorem card_filter_and_eq (P : (Fin 2 → Bool) → Prop) [DecidablePred P]
+    (r₀ : Fin 2 → Bool) : (univ.filter fun r => P r ∧ r = r₀).card = if P r₀ then 1 else 0 := by
+  split_ifs with h
+  · refine Finset.card_eq_one.2 ⟨r₀, Finset.ext fun r => ?_⟩
+    simp only [mem_filter, mem_univ, true_and, mem_singleton]
+    exact ⟨fun h' => h'.2, fun h' => ⟨h' ▸ h, h'⟩⟩
+  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    rintro r - ⟨h1, rfl⟩
+    exact h h1
+
 /-- **The computation of a guess satisfies every gate clause.** -/
 private theorem tc_gate_enc (g : Fin G → Bool) (j : Fin C.size) (k : GKind) :
     tc (enc C g) (gateClause C j (C.program.lines j) k) = 1 := by
@@ -197,35 +208,18 @@ private theorem tc_gate_enc (g : Fin G → Bool) (j : Fin C.size) (k : GKind) :
     · simp only [gateClause]
       rw [tc_insert _ (wire_notMem_rows C j _ _ _), tc_rows]
       simp only [hrow, hr, decide_eq_true_eq]
-      have : (univ.filter fun r : Fin 2 → Bool =>
-          r a = true ∧ r = fun a : Fin 2 => val C g (ws a)).card =
-            if val C g (ws a) then 1 else 0 := by
-        split_ifs with h
-        · rw [Finset.card_eq_one]
-          exact ⟨_, Finset.ext fun r => by
-            simp only [mem_filter, mem_univ, true_and, mem_singleton]
-            exact ⟨fun h' => h'.2, fun h' => ⟨by rw [h']; exact h, h'⟩⟩⟩
-        · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-          rintro r - ⟨h1, rfl⟩
-          exact h h1
+      have := card_filter_and_eq (fun r : Fin 2 → Bool => r a = true)
+        (fun a : Fin 2 => val C g (ws a))
+      beta_reduce at this
       rw [this]
       change (if val C g (ws a) = false then 1 else 0) + _ = 1
       cases val C g (ws a) <;> simp
     · simp only [gateClause]
       rw [tc_insert _ (wire_notMem_rows C j _ _ _), tc_rows]
       simp only [hrow, hr, decide_eq_true_eq]
-      have : (univ.filter fun r : Fin 2 → Bool =>
-          f r = true ∧ r = fun a : Fin 2 => val C g (ws a)).card =
-            if val C g (.gate j) then 1 else 0 := by
-        rw [hgate]
-        split_ifs with h
-        · rw [Finset.card_eq_one]
-          exact ⟨_, Finset.ext fun r => by
-            simp only [mem_filter, mem_univ, true_and, mem_singleton]
-            exact ⟨fun h' => h'.2, fun h' => ⟨by rw [h']; exact h, h'⟩⟩⟩
-        · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-          rintro r - ⟨h1, rfl⟩
-          exact h h1
+      have := card_filter_and_eq (fun r : Fin 2 → Bool => f r = true)
+        (fun a : Fin 2 => val C g (ws a))
+      rw [← hgate] at this
       rw [this]
       change (if val C g (.gate j) = false then 1 else 0) + _ = 1
       cases val C g (.gate j) <;> simp
@@ -276,16 +270,8 @@ private theorem exists_row {z : Var C → Bool} (hz : (formula C).Sat z) (j : Fi
 private theorem card_rows {z : Var C → Bool} {j : Fin C.size} {r₀ : Fin 2 → Bool}
     (hr₀ : ∀ r, z (.inr (j, r)) = true ↔ r = r₀) (P : (Fin 2 → Bool) → Prop) [DecidablePred P] :
     (univ.filter fun r => P r ∧ z (.inr (j, r)) = true).card = if P r₀ then 1 else 0 := by
-  split_ifs with h
-  · refine Finset.card_eq_one.2 ⟨r₀, Finset.ext fun r => ?_⟩
-    simp only [mem_filter, mem_univ, true_and, mem_singleton]
-    constructor
-    · exact fun h' => (hr₀ r).1 h'.2
-    · rintro rfl
-      exact ⟨h, (hr₀ _).2 rfl⟩
-  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    rintro r - ⟨h1, h2⟩
-    exact h ((hr₀ r).1 h2 ▸ h1)
+  rw [← card_filter_and_eq P r₀]
+  exact congrArg Finset.card (Finset.filter_congr fun r _ => by rw [hr₀])
 
 /-- A function gate under a satisfying assignment: the selected row is given by the arguments and
 the output is the function of it. -/
