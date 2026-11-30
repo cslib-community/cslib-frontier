@@ -87,6 +87,20 @@ example : (jucTickPort 2).queryDecoder.decode [] = .key 0 ∧
 example : (jucRealNetPort 2).replyDecoder.decode [] = .inl none ∧
     (jucIdealNetPort 2).replyDecoder.decode [true, true, true, true] = .inr .ack := ⟨rfl, rfl⟩
 
+/-- The `enc_structure` simulator state codec keeps the framed slots-and-ledger tuple layout on
+every state. -/
+example (s : SigState) :
+    jucSigSimCodec.enc s =
+      encPair
+        (encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
+          (encPair (encOption (encPair encBits (encPair encBits encBits))) (encOption encBool)))))
+        (encPair encBool (encPair (encOption encBits)
+          (encPair (encList (encPair encBits encBits))
+            (encList (encPair encBool (encPair encBits (encPair encBits encBits)))))))
+        ((s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut),
+          (s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable)) :=
+  jucSigSimCodec_enc s
+
 /-! ### An adversary that is not the dummy adversary -/
 
 /-- A concrete adversary other than the dummy adversary meets both conditions of the class

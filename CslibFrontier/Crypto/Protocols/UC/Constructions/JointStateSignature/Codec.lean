@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Tactic.PPT
 
@@ -61,63 +62,53 @@ open Turing.MultiTapeTM Cslib.Probability
 
 /-! ### The state as a word -/
 
-/-- The slots of `fsig` as a nested tuple, in the order of the fields of `SigSlots`. -/
-private abbrev SlotsTuple : Type :=
-  Bool × Option (List Bool) × Option (List Bool) ×
-    Option (List Bool × List Bool × List Bool) × Option Bool
-
-/-- The corruption flag, the key and the ledger of `fsig` as a nested tuple. -/
-private abbrev LedgerTuple : Type :=
-  Bool × Option (List Bool) × List (List Bool × List Bool) ×
-    List (Bool × List Bool × List Bool × List Bool)
-
 private abbrev encTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
   encPair encBits (encPair encBits encBits)
 
-private abbrev encSlotsTuple : SlotsTuple ↪ List Bool :=
-  encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
-    (encPair (encOption encTriple) (encOption encBool))))
+/-- The encoding of the slots of `fsig`: the tuple of their fields. -/
+private enc_structure encSigSlots : SigSlots where
+  keyGenPending : encBool,
+  pendingSign : (encOption encBits),
+  sigOut : (encOption encBits),
+  pendingVerify : (encOption encTriple),
+  verifyOut : (encOption encBool)
 
-private abbrev encLedgerTuple : LedgerTuple ↪ List Bool :=
-  encPair encBool (encPair (encOption encBits) (encPair (encList (encPair encBits encBits))
-    (encList (encPair encBool encTriple))))
+/-- The encoding of a state of `fsig`: the framed slots, then the corruption flag, the key and
+the ledger. -/
+private enc_structure encSigState : SigState where
+  toSigSlots : encSigSlots,
+  signerCorrupt : encBool,
+  vk : (encOption encBits),
+  signedPairs : (encList (encPair encBits encBits)),
+  verifyTable : (encList (encPair encBool encTriple))
 
-private def slotsDecoder : Decoder encSlotsTuple :=
+private def slotsDecoder : Decoder encSigSlotsFields :=
   Decoder.pair Decoder.bool (Decoder.pair (Decoder.option Decoder.bits)
     (Decoder.pair (Decoder.option Decoder.bits) (Decoder.pair
       (Decoder.option (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)))
       (Decoder.option Decoder.bool))))
 
-private def ledgerDecoder : Decoder encLedgerTuple :=
+private def ledgerDecoder :
+    Decoder (encPair encBool (encPair (encOption encBits)
+      (encPair (encList (encPair encBits encBits)) (encList (encPair encBool encTriple))))) :=
   Decoder.pair Decoder.bool (Decoder.pair (Decoder.option Decoder.bits)
     (Decoder.pair (Decoder.list (Decoder.pair Decoder.bits Decoder.bits))
       (Decoder.list (Decoder.pair Decoder.bool
         (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits))))))
 
-private def slotsTuple (p : SigSlots) : SlotsTuple :=
-  (p.keyGenPending, p.pendingSign, p.sigOut, p.pendingVerify, p.verifyOut)
+private def decSigSlots : Decoder encSigSlots :=
+  slotsDecoder.map
+    (fun (keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut) =>
+      { keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut })
+    (fun p => (p.keyGenPending, p.pendingSign, p.sigOut, p.pendingVerify, p.verifyOut))
+    (fun _ => rfl) (fun _ => rfl)
 
-private def slotsOfTuple : SlotsTuple → SigSlots
-  | (keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut) =>
-    { keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut }
-
-private def stateTuple (s : SigState) : SlotsTuple × LedgerTuple :=
-  (slotsTuple s.toSigSlots, (s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable))
-
-private def stateOfTuple : SlotsTuple × LedgerTuple → SigState
-  | (slots, signerCorrupt, vk, signedPairs, verifyTable) =>
-    { toSigSlots := slotsOfTuple slots, signerCorrupt, vk, signedPairs, verifyTable }
-
-/-- The encoding of the slots of `fsig`: the tuple of their fields. -/
-private def encSigSlots : SigSlots ↪ List Bool :=
-  ⟨fun p => encSlotsTuple (slotsTuple p), fun _ _ h =>
-    congrArg slotsOfTuple (encSlotsTuple.injective h)⟩
-
-/-- The encoding of a state of `fsig`: the framed slots, then the corruption flag, the key and
-the ledger. -/
-private def encSigState : SigState ↪ List Bool :=
-  ⟨fun s => encPair encSlotsTuple encLedgerTuple (stateTuple s), fun _ _ h =>
-    congrArg stateOfTuple ((encPair encSlotsTuple encLedgerTuple).injective h)⟩
+private def decSigState : Decoder encSigState :=
+  (Decoder.pair decSigSlots ledgerDecoder).map
+    (fun (toSigSlots, signerCorrupt, vk, signedPairs, verifyTable) =>
+      { toSigSlots, signerCorrupt, vk, signedPairs, verifyTable })
+    (fun s => (s.toSigSlots, s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable))
+    (fun _ => rfl) (fun _ => rfl)
 
 /-- Library construction (no cited definition): the state codec of the simulator `jucSigSim m`,
 whose state is a state of `fsig` for every number `m` of sessions. The slots of the three
@@ -126,117 +117,42 @@ signatures and the recorded verdicts follow. A pending message is framed at leas
 entry of the ledger, so that recording it does not lengthen the word by more than a constant. -/
 def jucSigSimCodec : WordCodec SigState where
   enc := encSigState
-  decode w := stateOfTuple ((Decoder.pair slotsDecoder ledgerDecoder).decode w)
-  decode_enc s :=
-    congrArg stateOfTuple ((Decoder.pair slotsDecoder ledgerDecoder).decode_enc (stateTuple s))
+  decode := decSigState.decode
+  decode_enc := decSigState.decode_enc
 
-/-! ### Fields and ledger lookups in polynomial time -/
+-- Total decoding matches the former framed slots-and-ledger tuple decoder on every word.
+private example (w : List Bool) :
+    let slots := slotsDecoder.decode (unframe w)
+    let ledger := ledgerDecoder.decode (dropFrame w)
+    jucSigSimCodec.decode w =
+      { keyGenPending := slots.1
+        pendingSign := slots.2.1
+        sigOut := slots.2.2.1
+        pendingVerify := slots.2.2.2.1
+        verifyOut := slots.2.2.2.2
+        signerCorrupt := ledger.1
+        vk := ledger.2.1
+        signedPairs := ledger.2.2.1
+        verifyTable := ledger.2.2.2 } :=
+  rfl
+
+/-- Library infrastructure (no cited result): `jucSigSimCodec.enc` agrees with the framed
+slots-and-ledger tuple encoding on every state. -/
+theorem jucSigSimCodec_enc (s : SigState) :
+    jucSigSimCodec.enc s =
+      encPair
+        (encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
+          (encPair (encOption (encPair encBits (encPair encBits encBits))) (encOption encBool)))))
+        (encPair encBool (encPair (encOption encBits)
+          (encPair (encList (encPair encBits encBits))
+            (encList (encPair encBool (encPair encBits (encPair encBits encBits)))))))
+        ((s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut),
+          (s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable)) := by
+  rfl
+
+/-! ### Ledger lookups in polynomial time -/
 
 variable {α : Type} {encIn : α ↪ List Bool}
-
-private theorem computable_stateField {β : Type} {encB : β ↪ List Bool}
-    {f : SlotsTuple × LedgerTuple → β}
-    (hf : ComputableInPolyTime f (encPair encSlotsTuple encLedgerTuple) encB) {s : α → SigState}
-    (hs : ComputableInPolyTime s encIn encSigState) :
-    ComputableInPolyTime (fun a => f (stateTuple (s a))) encIn encB :=
-  hf.comp ((ComputableInPolyTime.of_eq fun _ => rfl :
-    ComputableInPolyTime stateTuple encSigState (encPair encSlotsTuple encLedgerTuple)).comp hs)
-
-private theorem computable_slotsField {β : Type} {encB : β ↪ List Bool} {f : SlotsTuple → β}
-    (hf : ComputableInPolyTime f encSlotsTuple encB) {p : α → SigSlots}
-    (hp : ComputableInPolyTime p encIn encSigSlots) :
-    ComputableInPolyTime (fun a => f (slotsTuple (p a))) encIn encB :=
-  hf.comp ((ComputableInPolyTime.of_eq fun _ => rfl :
-    ComputableInPolyTime slotsTuple encSigSlots encSlotsTuple).comp hp)
-
-@[local fun_prop]
-private theorem computable_toSigSlots {s : α → SigState}
-    (hs : ComputableInPolyTime s encIn encSigState) :
-    ComputableInPolyTime (fun a => (s a).toSigSlots) encIn encSigSlots :=
-  (computable_stateField (f := fun t => t.1) (by fun_prop) hs).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_signerCorrupt {s : α → SigState}
-    (hs : ComputableInPolyTime s encIn encSigState) :
-    ComputableInPolyTime (fun a => (s a).signerCorrupt) encIn encBool :=
-  computable_stateField (f := fun t => t.2.1) (by fun_prop) hs
-
-@[local fun_prop]
-private theorem computable_vk {s : α → SigState}
-    (hs : ComputableInPolyTime s encIn encSigState) :
-    ComputableInPolyTime (fun a => (s a).vk) encIn (encOption encBits) :=
-  computable_stateField (f := fun t => t.2.2.1) (by fun_prop) hs
-
-@[local fun_prop]
-private theorem computable_signedPairs {s : α → SigState}
-    (hs : ComputableInPolyTime s encIn encSigState) :
-    ComputableInPolyTime (fun a => (s a).signedPairs) encIn
-      (encList (encPair encBits encBits)) :=
-  computable_stateField (f := fun t => t.2.2.2.1) (by fun_prop) hs
-
-@[local fun_prop]
-private theorem computable_verifyTable {s : α → SigState}
-    (hs : ComputableInPolyTime s encIn encSigState) :
-    ComputableInPolyTime (fun a => (s a).verifyTable) encIn
-      (encList (encPair encBool encTriple)) :=
-  computable_stateField (f := fun t => t.2.2.2.2) (by fun_prop) hs
-
-@[local fun_prop]
-private theorem computable_keyGenPending {p : α → SigSlots}
-    (hp : ComputableInPolyTime p encIn encSigSlots) :
-    ComputableInPolyTime (fun a => (p a).keyGenPending) encIn encBool :=
-  computable_slotsField (f := fun t => t.1) (by fun_prop) hp
-
-@[local fun_prop]
-private theorem computable_pendingSign {p : α → SigSlots}
-    (hp : ComputableInPolyTime p encIn encSigSlots) :
-    ComputableInPolyTime (fun a => (p a).pendingSign) encIn (encOption encBits) :=
-  computable_slotsField (f := fun t => t.2.1) (by fun_prop) hp
-
-@[local fun_prop]
-private theorem computable_sigOut {p : α → SigSlots}
-    (hp : ComputableInPolyTime p encIn encSigSlots) :
-    ComputableInPolyTime (fun a => (p a).sigOut) encIn (encOption encBits) :=
-  computable_slotsField (f := fun t => t.2.2.1) (by fun_prop) hp
-
-@[local fun_prop]
-private theorem computable_pendingVerify {p : α → SigSlots}
-    (hp : ComputableInPolyTime p encIn encSigSlots) :
-    ComputableInPolyTime (fun a => (p a).pendingVerify) encIn (encOption encTriple) :=
-  computable_slotsField (f := fun t => t.2.2.2.1) (by fun_prop) hp
-
-@[local fun_prop]
-private theorem computable_verifyOut {p : α → SigSlots}
-    (hp : ComputableInPolyTime p encIn encSigSlots) :
-    ComputableInPolyTime (fun a => (p a).verifyOut) encIn (encOption encBool) :=
-  computable_slotsField (f := fun t => t.2.2.2.2) (by fun_prop) hp
-
-@[local fun_prop]
-private theorem computable_slotsMk {f1 : α → Bool} {f2 f3 : α → Option (List Bool)}
-    {f4 : α → Option (List Bool × List Bool × List Bool)} {f5 : α → Option Bool}
-    (h1 : ComputableInPolyTime f1 encIn encBool)
-    (h2 : ComputableInPolyTime f2 encIn (encOption encBits))
-    (h3 : ComputableInPolyTime f3 encIn (encOption encBits))
-    (h4 : ComputableInPolyTime f4 encIn (encOption encTriple))
-    (h5 : ComputableInPolyTime f5 encIn (encOption encBool)) :
-    ComputableInPolyTime (fun a => SigSlots.mk (f1 a) (f2 a) (f3 a) (f4 a) (f5 a)) encIn
-      encSigSlots :=
-  (h1.prod (h2.prod (h3.prod (h4.prod h5)))).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_stateMk {p : α → SigSlots} {f1 : α → Bool}
-    {f2 : α → Option (List Bool)} {f3 : α → List (List Bool × List Bool)}
-    {f4 : α → List (Bool × List Bool × List Bool × List Bool)}
-    (hp : ComputableInPolyTime p encIn encSigSlots)
-    (h1 : ComputableInPolyTime f1 encIn encBool)
-    (h2 : ComputableInPolyTime f2 encIn (encOption encBits))
-    (h3 : ComputableInPolyTime f3 encIn (encList (encPair encBits encBits)))
-    (h4 : ComputableInPolyTime f4 encIn (encList (encPair encBool encTriple))) :
-    ComputableInPolyTime (fun a => SigState.mk (p a) (f1 a) (f2 a) (f3 a) (f4 a)) encIn
-      encSigState :=
-  (((ComputableInPolyTime.of_eq fun _ => rfl :
-    ComputableInPolyTime slotsTuple encSigSlots encSlotsTuple).comp hp).prod
-      (h1.prod (h2.prod (h3.prod h4)))).of_enc_eq fun _ => rfl
 
 /-- `lookupVerify` is a search for the first entry on the triple. -/
 private theorem lookupVerify_eq (tbl : List (Bool × List Bool × List Bool × List Bool))
@@ -576,6 +492,45 @@ private theorem computable_acceptsSigB {s : α → SigState} {msg sig : α → L
   unfold acceptsSigB
   fun_prop
 
+private theorem computable_stepDeliverSign :
+    ComputableInPolyTime (fun p : SigState × List Bool => stepDeliverSign p.1 p.2)
+      (encPair encSigState encBits) encSigState := by
+  have hs : ComputableInPolyTime (fun p : SigState × List Bool => p.1)
+      (encPair encSigState encBits) encSigState := by fun_prop
+  have hsig : ComputableInPolyTime (fun p : SigState × List Bool => p.2)
+      (encPair encSigState encBits) encBits := by fun_prop
+  have hslots := encSigState_toSigSlots_polyTime hs
+  have hmsg : ComputableInPolyTime (fun p : SigState × List Bool => p.1.pendingSign.getD [])
+      (encPair encSigState encBits) encBits :=
+    (encSigSlots_pendingSign_polyTime hslots).optionGetDWithInput (ComputableInPolyTime.const [])
+  have hcond : ComputableInPolyTime
+      (fun p : SigState × List Bool =>
+        p.1.pendingSign.isSome && acceptsSigB p.1 (p.1.pendingSign.getD []) p.2)
+      (encPair encSigState encBits) encBool := by
+    fun_prop
+  have hnextSlots : ComputableInPolyTime
+      (fun p : SigState × List Bool =>
+        SigSlots.mk p.1.keyGenPending none (some p.2) p.1.pendingVerify p.1.verifyOut)
+      (encPair encSigState encBits) encSigSlots :=
+    encSigSlots_mk_polyTime
+      (encSigSlots_keyGenPending_polyTime hslots)
+      (ComputableInPolyTime.const none)
+      ((ComputableInPolyTime.optionSome encBits).comp hsig)
+      (encSigSlots_pendingVerify_polyTime hslots)
+      (encSigSlots_verifyOut_polyTime hslots)
+  have hnext : ComputableInPolyTime
+      (fun p : SigState × List Bool =>
+        { p.1 with pendingSign := none, sigOut := some p.2,
+                   signedPairs := (p.2, p.1.pendingSign.getD []) :: p.1.signedPairs })
+      (encPair encSigState encBits) encSigState :=
+    encSigState_mk_polyTime hnextSlots
+      (encSigState_signerCorrupt_polyTime hs)
+      (encSigState_vk_polyTime hs)
+      ((ComputableInPolyTime.cons (encPair encBits encBits)).comp
+        ((hsig.prod hmsg).prod (encSigState_signedPairs_polyTime hs)))
+      (encSigState_verifyTable_polyTime hs)
+  exact ComputableInPolyTime.ite hcond hnext hs
+
 /-- The backdoor of `fsig` is polynomial time on encoded states. -/
 private theorem computable_fsigOnBackdoor :
     ComputableInPolyTime (fun p : SigState × SigBackQ => fsigOnBackdoor p.2 p.1)
@@ -584,7 +539,9 @@ private theorem computable_fsigOnBackdoor :
     (by simp only [fsigOnBackdoor]; polytime)
     (by simp only [fsigOnBackdoor]; polytime [SigState.acceptsKey])
     (by simp only [fsigOnBackdoor]; polytime)
-    (by simp only [fsigOnBackdoor_deliverSign_step]; polytime [stepDeliverSign, acceptsSigB])
+    (by
+      simp only [fsigOnBackdoor_deliverSign_step]
+      exact (ComputableInPolyTime.const SigBackR.ack).prod computable_stepDeliverSign)
     (by simp only [fsigOnBackdoor]; polytime)
     (by simp only [fsigOnBackdoor_deliverVerify_step]; polytime [stepDeliverVerify])
 
@@ -834,17 +791,11 @@ theorem computable_jucForward (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
 
 /-! ### The facts that the certificate of the simulator uses -/
 
-private theorem stateTuple_stateOfTuple (t : SlotsTuple × LedgerTuple) :
-    stateTuple (stateOfTuple t) = t := by
-  obtain ⟨⟨_, _, _, _, _⟩, _, _, _, _⟩ := t
-  rfl
-
 /-- Library infrastructure (no cited result): decoding a state word under `jucSigSimCodec` is
 polynomial time, on every word. -/
 theorem computable_jucSigSimCodec_decode :
     ComputableInPolyTime jucSigSimCodec.decode encBits jucSigSimCodec.enc :=
-  (Decoder.pair slotsDecoder ledgerDecoder).computableInPolyTime.of_enc_eq fun _ =>
-    congrArg (encPair encSlotsTuple encLedgerTuple) (stateTuple_stateOfTuple _)
+  decSigState.computableInPolyTime
 
 /-- Library infrastructure (no cited result): the length of a state word under `jucSigSimCodec`,
 by field. A pending signing request, a released signature and a pending verification request
@@ -859,14 +810,8 @@ theorem length_jucSigSimCodec_enc (s : SigState) :
         (encList (encPair encBool (encPair encBits (encPair encBits encBits)))
           s.verifyTable).length + 18 := by
   have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
-  change (encPair
-    (encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
-      (encPair (encOption (encPair encBits (encPair encBits encBits))) (encOption encBool)))))
-    (encPair encBool (encPair (encOption encBits) (encPair (encList (encPair encBits encBits))
-      (encList (encPair encBool (encPair encBits (encPair encBits encBits)))))))
-    ((s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut),
-      (s.signerCorrupt, s.vk, s.signedPairs, s.verifyTable))).length = _
-  simp only [length_encPair, hb]
+  simp only [jucSigSimCodec, encSigState_apply, encSigStateFields, encSigSlots_apply,
+    encSigSlotsFields, encTriple, length_encPair, hb]
   omega
 
 /-- Library infrastructure (no cited result): whether party `i` has an unanswered request in
