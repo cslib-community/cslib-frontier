@@ -165,7 +165,8 @@ private theorem getD_add_getD_eq_zero_of_sumIsZero :
 @[expose] def isEquilibriumRows (N : ℕ) (F : List (List ℚ)) (b z₀ : List ℚ) : Bool :=
   sumIsZero N (rowsMulVec N N F z₀) b
 
-private theorem realOfRows_mul (a b c : ℕ) (X Y : List (List ℚ)) :
+/-- `rowsMul` computes the product of the real matrices. -/
+theorem realOfRows_mul (a b c : ℕ) (X Y : List (List ℚ)) :
     realOfRows a b X * realOfRows b c Y = realOfRows a c (rowsMul a b c X Y) := by
   rw [realOfRows, realOfRows, realOfRows, ofLists_rowsMul, map_mul_ratCast]
 
@@ -185,7 +186,8 @@ private theorem realOfRows_eq_one {n : ℕ} {rows : List (List ℚ)}
     (h : isOneRows n rows = true) : realOfRows n n rows = 1 := by
   rw [realOfRows, ofLists_eq_one_of_isOneRows h, Matrix.map_one _ Rat.cast_zero Rat.cast_one]
 
-private theorem realOfRows_eq_zero {m n : ℕ} {rows : List (List ℚ)}
+/-- An accepted `isZeroRows` gives the zero real matrix. -/
+theorem realOfRows_eq_zero {m n : ℕ} {rows : List (List ℚ)}
     (h : isZeroRows m n rows = true) : realOfRows m n rows = 0 := by
   rw [realOfRows, ofLists_eq_zero_of_isZeroRows h, Matrix.map_zero _ Rat.cast_zero]
 
