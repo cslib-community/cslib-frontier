@@ -56,7 +56,8 @@ Turing-machine circuit generation (the rest of Proposition 4.4) are not formaliz
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.koiranSeq`: 0-indexed doubly-exponential zero-avoiding sequence
+* `Cslib.Circuits.Arithmetic.koiranSeq`: 0-indexed zero-avoiding sequence (doubly exponential
+  for `D ≥ 2`; stabilizing at `D = 0`)
   (`koiranSeq L D j` corresponds to `α_{j + 1}` in [BurgisserCucker2006, Lemma 4.5]).
 * `Cslib.Circuits.Arithmetic.koiranSeqCircuit`: division-free, input-free arithmetic circuit over
   `arithSignature Unit` (constant `1` only) computing `koiranSeq L D 0, …, koiranSeq L D (k - 1)`.
@@ -68,7 +69,8 @@ Turing-machine circuit generation (the rest of Proposition 4.4) are not formaliz
   `koiranSeq L D` ([BurgisserCucker2006, Lemma 4.5]).
 * `Cslib.Circuits.Arithmetic.eval_koiranSeqCircuit`,
   `Cslib.Circuits.Arithmetic.size_koiranSeqCircuit_le`: exact evaluation over any semiring and
-  `O(k log D + log L)` gate-count bound for `koiranSeqCircuit`
+  `O(1 + k log(D + 2) + log(L + 2))` gate-count bound (`O(k log D + log L)` for `D, L ≥ 2`) for
+  `koiranSeqCircuit`
   ([BurgisserCucker2006, Section 4.2, p. 17]).
 * `Cslib.Circuits.Arithmetic.koiranSeq_mem_of_dense_of_sign_determined`: quantifier-free step in
   the proof of [BurgisserCucker2006, Proposition 4.4] (`arXiv:cs/0312007v1`, p. 17).
@@ -86,9 +88,10 @@ namespace Cslib.Circuits.Arithmetic
 
 open Set
 
-/-! ### Koiran's doubly-exponential sequence -/
+/-! ### Koiran's zero-avoiding sequence -/
 
-/-- Koiran's doubly-exponential sequence, 0-indexed (`koiranSeq L D j` is `α_{j + 1}` in
+/-- Koiran's zero-avoiding sequence (doubly exponential for `D ≥ 2`; stabilizing at `D = 0`),
+0-indexed (`koiranSeq L D j` is `α_{j + 1}` in
 [BurgisserCucker2006, Lemma 4.5]): `koiranSeq L D 0 = 2 ^ L` and
 `koiranSeq L D (j + 1) = 1 + 2 ^ L * (D + 1) ^ (j + 1) * (koiranSeq L D j) ^ D`. -/
 @[expose] def koiranSeq (L D : ℕ) : ℕ → ℕ
@@ -665,7 +668,8 @@ private theorem eval_koiranPrefixCircuit {R : Type*} [Semiring R] (L D m : ℕ) 
         exact (hright 1).trans hstep1
 
 /-- Division-free, input-free arithmetic circuit over `arithSignature Unit` (constant `1` only)
-computing `(koiranSeq L D 0, …, koiranSeq L D (k - 1))` in `O(k log D + log L)` gates
+computing `(koiranSeq L D 0, …, koiranSeq L D (k - 1))` in `O(1 + k log(D + 2) + log(L + 2))`
+gates (`O(k log D + log L)` for `D, L ≥ 2`)
 ([BurgisserCucker2006, Section 4.2, p. 17]). -/
 def koiranSeqCircuit (k L D : ℕ) : Circuit (arithSignature Unit) 0 k :=
   match k with
@@ -688,7 +692,8 @@ theorem eval_koiranSeqCircuit {R : Type*} [Semiring R] (k L D : ℕ) (j : Fin k)
 
 /-- **Gate-count bound for `koiranSeqCircuit`**: `koiranSeqCircuit k L D` has at most
 `2 + 2 * Nat.log 2 L + 2 * Nat.log 2 (D + 1) + (k - 1) * (2 * Nat.log 2 D + 4)` gates, i.e.,
-`O(k log D + log L)` operations ([BurgisserCucker2006, Section 4.2, p. 17]). -/
+`O(1 + k log(D + 2) + log(L + 2))` operations (`O(k log D + log L)` for `D, L ≥ 2`;
+[BurgisserCucker2006, Section 4.2, p. 17]). -/
 theorem size_koiranSeqCircuit_le (k L D : ℕ) :
     (koiranSeqCircuit k L D).size ≤
       2 + 2 * Nat.log 2 L + 2 * Nat.log 2 (D + 1) + (k - 1) * (2 * Nat.log 2 D + 4) := by
