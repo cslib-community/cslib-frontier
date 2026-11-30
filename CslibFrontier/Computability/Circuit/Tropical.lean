@@ -1,6 +1,7 @@
 /-
-Copyright (c) 2026 FormalPapers Contributors. All rights reserved.
+Copyright (c) 2026 Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Edward Lockhart
 -/
 
 module
@@ -26,6 +27,15 @@ Formalizes tropical `(max, +)` (and dual `(min, +)`) monomials, formal polynomia
 equivalence of multilinear tropical polynomials via pointwise real valuations, DAG tropical circuits
 `TropCircuit`, variable projection `TropCircuit.mapVars`, and balanced and degree-balanced
 rectangle decompositions for multilinear tropical circuits.
+
+## Provenance
+
+The rectangle decompositions (`TropCircuit.balanced_rect_decomp` and
+`TropCircuit.degreeBalanced_rect_decomp`) formalize the standard greedy threshold-gate
+decomposition for multilinear and homogeneous tropical `(max, +)` circuits via live-gate masks
+(related to the balanced decomposition for tropical circuits in Stasys Jukna's tropical circuit
+notes, e.g., Lemma 4.16; the present formalization operates directly on formal monomial sets and
+does not claim a verbatim match to a specific numbered lemma).
 -/
 
 public section
@@ -40,10 +50,6 @@ variable {Var : Type*}
 `Var →₀ ℕ`. -/
 abbrev TropMonomial (Var : Type*) := Var →₀ ℕ
 
-/-- The support `sup(m)` of a monomial `m`. -/
-@[expose] def monomialSup (m : TropMonomial Var) : Finset Var :=
-  m.support
-
 /-- Degree of a monomial `m` (sum of exponents). -/
 @[expose] def monomialDeg (m : TropMonomial Var) : ℕ :=
   m.sum fun _ e => e
@@ -52,13 +58,13 @@ abbrev TropMonomial (Var : Type*) := Var →₀ ℕ
 @[expose] def IsMultilinearMonomial (m : TropMonomial Var) : Prop :=
   ∀ x, m x ≤ 1
 
-/-- Characteristic valuation `χ_m` of a monomial `m`: `1` on `sup(m)`, `-1` elsewhere. -/
+/-- Characteristic valuation `χ_m` of a monomial `m`: `1` on `m.support`, `-1` elsewhere. -/
 @[expose] noncomputable def charVal [DecidableEq Var] (m : TropMonomial Var) (x : Var) : ℝ :=
-  if x ∈ monomialSup m then 1 else -1
+  if x ∈ m.support then 1 else -1
 
 /-- Tropical `(max, +)` evaluation of a monomial `m` at valuation `v : Var → ℝ`. -/
 @[expose] noncomputable def evalMonomial (m : TropMonomial Var) (v : Var → ℝ) : ℝ :=
-  ∑ x ∈ m.support, (m x : ℝ) * v x
+  m.sum fun x e => (e : ℝ) * v x
 
 @[simp]
 theorem evalMonomial_zero (v : Var → ℝ) : evalMonomial (0 : TropMonomial Var) v = 0 := by
@@ -72,29 +78,8 @@ theorem evalMonomial_single (x : Var) (v : Var → ℝ) :
 theorem evalMonomial_add (m₁ m₂ : TropMonomial Var) (v : Var → ℝ) :
     evalMonomial (m₁ + m₂) v = evalMonomial m₁ v + evalMonomial m₂ v := by
   classical
-  have hsub₁ : m₁.support ⊆ (m₁ + m₂).support := by
-    intro x hx
-    rw [Finsupp.mem_support_iff] at hx ⊢
-    simp only [Finsupp.coe_add, Pi.add_apply]
-    omega
-  have hsub₂ : m₂.support ⊆ (m₁ + m₂).support := by
-    intro x hx
-    rw [Finsupp.mem_support_iff] at hx ⊢
-    simp only [Finsupp.coe_add, Pi.add_apply]
-    omega
-  have h1 : evalMonomial m₁ v = ∑ x ∈ (m₁ + m₂).support, (m₁ x : ℝ) * v x := by
-    rw [evalMonomial, ← Finset.sum_subset hsub₁]
-    intro x _ hx
-    rw [Finsupp.notMem_support_iff] at hx
-    simp [hx]
-  have h2 : evalMonomial m₂ v = ∑ x ∈ (m₁ + m₂).support, (m₂ x : ℝ) * v x := by
-    rw [evalMonomial, ← Finset.sum_subset hsub₂]
-    intro x _ hx
-    rw [Finsupp.notMem_support_iff] at hx
-    simp [hx]
-  rw [h1, h2, evalMonomial, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  simp [Nat.cast_add, add_mul]
+  simp only [evalMonomial]
+  exact Finsupp.sum_add_index' (fun _ => by simp) (fun _ _ _ => by push_cast; ring)
 
 /-- A multilinear monomial is uniquely determined by its support. -/
 theorem IsMultilinearMonomial.eq_of_support_eq {m₁ m₂ : TropMonomial Var}
@@ -111,34 +96,34 @@ theorem IsMultilinearMonomial.eq_of_support_eq {m₁ m₂ : TropMonomial Var}
     rw [Finsupp.notMem_support_iff] at hx hx2
     rw [hx, hx2]
 
-/-- On `χ_m`, `m` evaluates to `|(sup m)|` when `m` is multilinear. -/
+/-- On `χ_m`, `m` evaluates to `|m.support|` when `m` is multilinear. -/
 theorem evalMonomial_charVal_self [DecidableEq Var] {m : TropMonomial Var}
     (hm : IsMultilinearMonomial m) :
-    evalMonomial m (charVal m) = (monomialSup m).card := by
-  rw [evalMonomial]
+    evalMonomial m (charVal m) = m.support.card := by
+  rw [evalMonomial, Finsupp.sum]
   have hterm : ∀ x ∈ m.support, (m x : ℝ) * charVal m x = 1 := by
     intro x hx
     have hle := hm x
     rw [Finsupp.mem_support_iff] at hx
     have h1 : m x = 1 := by omega
-    simp [h1, charVal, monomialSup, Finsupp.mem_support_iff.mpr hx]
-  rw [Finset.sum_congr rfl hterm, Finset.sum_const, nsmul_eq_mul, mul_one, monomialSup]
+    simp [h1, charVal, Finsupp.mem_support_iff.mpr hx]
+  rw [Finset.sum_congr rfl hterm, Finset.sum_const, nsmul_eq_mul, mul_one]
 
-/-- For multilinear `m'`, `evalMonomial m' (charVal m) < |(sup m)|` whenever `m' ≠ m`. -/
+/-- For multilinear `m'`, `evalMonomial m' (charVal m) < |m.support|` whenever `m' ≠ m`. -/
 theorem evalMonomial_charVal_lt_of_ne [DecidableEq Var] {m m' : TropMonomial Var}
     (hm : IsMultilinearMonomial m) (hm' : IsMultilinearMonomial m') (hne : m' ≠ m) :
-    evalMonomial m' (charVal m) < (monomialSup m).card := by
+    evalMonomial m' (charVal m) < m.support.card := by
   have hsupp_ne : m'.support ≠ m.support := fun h =>
     hne (IsMultilinearMonomial.eq_of_support_eq hm' hm h)
   have hsum : evalMonomial m' (charVal m) =
       ∑ x ∈ m'.support, (if x ∈ m.support then (1 : ℝ) else -1) := by
-    rw [evalMonomial]
+    rw [evalMonomial, Finsupp.sum]
     refine Finset.sum_congr rfl fun x hx => ?_
     have hle := hm' x
     rw [Finsupp.mem_support_iff] at hx
     have h1 : m' x = 1 := by omega
-    simp [h1, charVal, monomialSup]
-  rw [hsum, monomialSup]
+    simp [h1, charVal]
+  rw [hsum]
   have hsplit : ∑ x ∈ m'.support, (if x ∈ m.support then (1 : ℝ) else -1) =
       ((m'.support ∩ m.support).card : ℝ) - ((m'.support \ m.support).card : ℝ) := by
     rw [← Finset.sum_filter_add_sum_filter_not m'.support (fun x => x ∈ m.support)]
@@ -225,18 +210,12 @@ theorem finsetMonomial_inj : Function.Injective (finsetMonomial (Var := Var)) :=
 theorem evalMonomial_finsetMonomial (S : Finset Var) (v : Var → ℝ) :
     evalMonomial (finsetMonomial S) v = ∑ x ∈ S, v x := by
   classical
-  rw [evalMonomial, finsetMonomial_support]
+  rw [evalMonomial, Finsupp.sum, finsetMonomial_support]
   refine Finset.sum_congr rfl fun x hx => ?_
   simp [finsetMonomial_apply, hx]
 
 theorem monomialDeg_eq_sum (m : TropMonomial Var) :
     monomialDeg m = ∑ x ∈ m.support, m x := rfl
-
-theorem mem_monomialSup {m : TropMonomial Var} {x : Var} :
-    x ∈ monomialSup m ↔ x ∈ m.support := Iff.rfl
-
-theorem monomialSup_eq_support (m : TropMonomial Var) :
-    monomialSup m = m.support := rfl
 
 end Monomials
 
@@ -284,7 +263,7 @@ theorem TropPoly.monomialSet_nonempty (p : TropPoly Var) : p.monomialSet.Nonempt
 
 /-- Support `sup(p)` of a tropical polynomial `p`. -/
 @[expose] noncomputable def TropPoly.sup [DecidableEq Var] (p : TropPoly Var) : Finset Var :=
-  p.monomialSet.biUnion monomialSup
+  p.monomialSet.biUnion Finsupp.support
 
 /-- Inclusion `p ⊆ q` of monomial sets. -/
 @[expose] def TropPoly.Subset (p q : TropPoly Var) : Prop :=
@@ -384,51 +363,33 @@ theorem TropPoly.equiv_iff_forall_eval_eq_of_isMultilinear {f g : TropPoly Var}
     (hf : f.IsMultilinear) (hg : g.IsMultilinear) :
     f.Equiv g ↔ ∀ v : Var → ℝ, f.eval v = g.eval v := by
   classical
+  have hsub : ∀ {p q : TropPoly Var}, p.IsMultilinear → q.IsMultilinear →
+      (∀ v : Var → ℝ, p.eval v = q.eval v) → p.monomialSet ⊆ q.monomialSet := by
+    intro p q hp hq hval m hm
+    by_contra hnq
+    have heval_p : p.eval (charVal m) = m.support.card := by
+      rw [TropPoly.eval_eq_sup']
+      apply le_antisymm
+      · rw [Finset.sup'_le_iff]
+        intro m' hm'
+        by_cases hmeq : m' = m
+        · rw [hmeq, evalMonomial_charVal_self (hp m hm)]
+        · exact (evalMonomial_charVal_lt_of_ne (hp m hm) (hp m' hm') hmeq).le
+      · rw [← evalMonomial_charVal_self (hp m hm)]
+        exact Finset.le_sup' (fun x => evalMonomial x (charVal m)) hm
+    have heval_q : q.eval (charVal m) < m.support.card := by
+      rw [TropPoly.eval_eq_sup', Finset.sup'_lt_iff]
+      intro m' hm'
+      have hne : m' ≠ m := fun h => hnq (h ▸ hm')
+      exact evalMonomial_charVal_lt_of_ne (hp m hm) (hq m' hm') hne
+    linarith [hval (charVal m)]
   constructor
   · intro heq v
     rw [TropPoly.eval_eq_sup', TropPoly.eval_eq_sup']
     have hset : f.monomialSet = g.monomialSet := TropPoly.equiv_iff_monomialSet_eq.mp heq
     simp [hset]
   · intro hval
-    rw [TropPoly.equiv_iff_monomialSet_eq]
-    ext m
-    constructor
-    · intro hm
-      by_contra hng
-      have heval_f : f.eval (charVal m) = (monomialSup m).card := by
-        rw [TropPoly.eval_eq_sup']
-        apply le_antisymm
-        · rw [Finset.sup'_le_iff]
-          intro m' hm'
-          by_cases hmeq : m' = m
-          · rw [hmeq, evalMonomial_charVal_self (hf m hm)]
-          · exact (evalMonomial_charVal_lt_of_ne (hf m hm) (hf m' hm') hmeq).le
-        · rw [← evalMonomial_charVal_self (hf m hm)]
-          exact Finset.le_sup' (fun x => evalMonomial x (charVal m)) hm
-      have heval_g : g.eval (charVal m) < (monomialSup m).card := by
-        rw [TropPoly.eval_eq_sup', Finset.sup'_lt_iff]
-        intro m' hm'
-        have hne : m' ≠ m := fun h => hng (h ▸ hm')
-        exact evalMonomial_charVal_lt_of_ne (hf m hm) (hg m' hm') hne
-      linarith [hval (charVal m)]
-    · intro hm
-      by_contra hnf
-      have heval_g : g.eval (charVal m) = (monomialSup m).card := by
-        rw [TropPoly.eval_eq_sup']
-        apply le_antisymm
-        · rw [Finset.sup'_le_iff]
-          intro m' hm'
-          by_cases hmeq : m' = m
-          · rw [hmeq, evalMonomial_charVal_self (hg m hm)]
-          · exact (evalMonomial_charVal_lt_of_ne (hg m hm) (hg m' hm') hmeq).le
-        · rw [← evalMonomial_charVal_self (hg m hm)]
-          exact Finset.le_sup' (fun x => evalMonomial x (charVal m)) hm
-      have heval_f : f.eval (charVal m) < (monomialSup m).card := by
-        rw [TropPoly.eval_eq_sup', Finset.sup'_lt_iff]
-        intro m' hm'
-        have hne : m' ≠ m := fun h => hnf (h ▸ hm')
-        exact evalMonomial_charVal_lt_of_ne (hg m hm) (hf m' hm') hne
-      linarith [hval (charVal m)]
+    exact ⟨hsub hf hg hval, hsub hg hf fun v => (hval v).symm⟩
 
 /-- Power `x^e` in the `(max, +)` tropical semiring (`x^0 = constZero`). -/
 @[expose] noncomputable def TropPoly.varPow (x : Var) : ℕ → TropPoly Var
@@ -558,7 +519,7 @@ theorem TropPoly.isMultilinear_of_forall_eval_eq {p q : TropPoly Var}
   have hge2 : 2 ≤ m x₀ := by omega
   let v : Var → ℝ := fun x => if x = x₀ then 1 else 0
   have heval_m : (2 : ℝ) ≤ evalMonomial m v := by
-    rw [evalMonomial]
+    rw [evalMonomial, Finsupp.sum]
     have hx₀ : x₀ ∈ m.support := Finsupp.mem_support_iff.mpr (by omega)
     rw [← Finset.add_sum_erase _ _ hx₀]
     have hrest : ∑ x ∈ m.support.erase x₀, (m x : ℝ) * v x = 0 := by
@@ -574,7 +535,7 @@ theorem TropPoly.isMultilinear_of_forall_eval_eq {p q : TropPoly Var}
   have hq_le : q.eval v ≤ 1 := by
     rw [TropPoly.eval_eq_sup', Finset.sup'_le_iff]
     intro m' hm'
-    rw [evalMonomial]
+    rw [evalMonomial, Finsupp.sum]
     by_cases hx₀ : x₀ ∈ m'.support
     · rw [← Finset.add_sum_erase _ _ hx₀]
       have hrest : ∑ x ∈ m'.support.erase x₀, (m' x : ℝ) * v x = 0 := by
@@ -600,17 +561,17 @@ theorem TropCircuit.outputPoly_equiv_of_calculates {Γ : TropCircuit Var} {f : T
 
 /-- Support `sup(S)` of a finset `S` of monomials. -/
 @[expose] def monomialFinsetSup [DecidableEq Var] (S : Finset (TropMonomial Var)) : Finset Var :=
-  S.biUnion monomialSup
+  S.biUnion Finsupp.support
 
 theorem mem_monomialFinsetSup [DecidableEq Var] {S : Finset (TropMonomial Var)} {x : Var} :
-    x ∈ monomialFinsetSup S ↔ ∃ m ∈ S, x ∈ monomialSup m :=
+    x ∈ monomialFinsetSup S ↔ ∃ m ∈ S, x ∈ m.support :=
   Finset.mem_biUnion
 
 @[simp]
 theorem monomialFinsetSup_singleton_zero [DecidableEq Var] :
     monomialFinsetSup ({0} : Finset (TropMonomial Var)) = ∅ := by
   ext x
-  simp [monomialFinsetSup, monomialSup]
+  simp [monomialFinsetSup]
 
 /-- Product of two finsets of monomials `S₁ · S₂`. -/
 @[expose] noncomputable def monomialFinsetMul [DecidableEq Var]
@@ -643,7 +604,7 @@ theorem monomialFinsetSup_mul_subset [DecidableEq Var] (S₁ S₂ : Finset (Trop
   intro x hx
   rcases Finset.mem_biUnion.mp hx with ⟨m, hm, hxm⟩
   rcases mem_monomialFinsetMul.mp hm with ⟨m₁, hm₁, m₂, hm₂, rfl⟩
-  simp only [monomialSup, Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply] at hxm
+  simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply] at hxm
   rw [Finset.mem_union]
   by_cases h1 : m₁ x = 0
   · right
@@ -813,186 +774,132 @@ theorem TropCircuit.belowMask_split [DecidableEq Var] (Γ : TropCircuit Var)
                 · abel
             · exact ⟨x, hsub_u hx, y, hsub_v hy, rfl⟩
 
-/-- Helper lemma: extracting `≤ (Finset.univ \ dead).card` balanced rectangles from `belowMask`. -/
-private theorem TropCircuit.balanced_rect_mask_aux [DecidableEq Var] {Γ : TropCircuit Var}
-    {X : Finset Var}
-    (hX : 2 ≤ X.card) (dead : Finset (Fin Γ.size))
-    (hmult : ∀ m ∈ Γ.belowMask dead Γ.output, IsMultilinearMonomial m) :
-    ∀ n : ℕ, (Finset.univ \ dead).card = n →
+/-- Shared threshold-gate selection for subadditive monomial-set measures: whenever the masked
+output exceeds threshold `B`, there is a live gate `u₀ ∉ dead` whose masked monomial set is
+nonempty and satisfies `μ (belowMask dead u₀) ≤ B < 2 * μ (belowMask dead u₀)`. -/
+private theorem TropCircuit.exists_threshold_gate [DecidableEq Var] {Γ : TropCircuit Var}
+    {dead : Finset (Fin Γ.size)} {μ : Finset (TropMonomial Var) → ℕ} {B : ℕ}
+    (hμ_empty : μ ∅ = 0)
+    (hμ_constZero : μ {0} ≤ B)
+    (hμ_var : ∀ x, μ {Finsupp.single x 1} ≤ B)
+    (hμ_max : ∀ S₁ S₂, μ (S₁ ∪ S₂) ≤ μ S₁ + μ S₂)
+    (hμ_plus : ∀ S₁ S₂, μ (monomialFinsetMul S₁ S₂) ≤ μ S₁ + μ S₂)
+    (hbig : B < μ (Γ.belowMask dead Γ.output)) :
+    ∃ u₀ : Fin Γ.size, u₀ ∉ dead ∧ (Γ.belowMask dead u₀).Nonempty ∧
+      μ (Γ.belowMask dead u₀) ≤ B ∧ B < 2 * μ (Γ.belowMask dead u₀) := by
+  let bad := Finset.univ.filter fun w : Fin Γ.size => B < μ (Γ.belowMask dead w)
+  have hbad_ne : bad.Nonempty := ⟨Γ.output, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hbig⟩⟩
+  let w₀ := bad.min' hbad_ne
+  have hw₀_big : B < μ (Γ.belowMask dead w₀) :=
+    (Finset.mem_filter.mp (Finset.min'_mem bad hbad_ne)).2
+  have hw₀_min : ∀ z : Fin Γ.size, z.val < w₀.val → μ (Γ.belowMask dead z) ≤ B := by
+    intro z hlt
+    by_contra hcon
+    have hz_mem : z ∈ bad := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega⟩
+    exact absurd (Finset.min'_le bad z hz_mem) (not_le_of_gt hlt)
+  have hw₀_ndead : w₀ ∉ dead := by
+    intro hmem
+    rw [TropCircuit.belowMask_eq] at hw₀_big
+    simp [hmem, hμ_empty] at hw₀_big
+  have hstep : ∃ u v : Fin Γ.size, u.val < w₀.val ∧ v.val < w₀.val ∧
+      μ (Γ.belowMask dead w₀) ≤ μ (Γ.belowMask dead u) + μ (Γ.belowMask dead v) := by
+    rw [TropCircuit.belowMask_eq] at hw₀_big ⊢
+    simp only [hw₀_ndead, ↓reduceIte] at hw₀_big ⊢
+    cases hgate : Γ.gates w₀ with
+    | constZero =>
+      rw [hgate] at hw₀_big
+      dsimp only at hw₀_big
+      omega
+    | var x =>
+      rw [hgate] at hw₀_big
+      dsimp only at hw₀_big
+      have := hμ_var x
+      omega
+    | maxGate u v hu hv =>
+      exact ⟨u, v, hu, hv, hμ_max _ _⟩
+    | plusGate u v hu hv =>
+      exact ⟨u, v, hu, hv, hμ_plus _ _⟩
+  obtain ⟨u, v, hu, hv, hsum_uv⟩ := hstep
+  have hsu := hw₀_min u hu
+  have hsv := hw₀_min v hv
+  let u₀ : Fin Γ.size := if μ (Γ.belowMask dead u) ≤ μ (Γ.belowMask dead v) then v else u
+  have hu₀_bounds : μ (Γ.belowMask dead u₀) ≤ B ∧ B < 2 * μ (Γ.belowMask dead u₀) := by
+    dsimp only [u₀]
+    split_ifs with hle
+    · exact ⟨hsv, by omega⟩
+    · exact ⟨hsu, by omega⟩
+  have hu₀_ne : (Γ.belowMask dead u₀).Nonempty := by
+    by_contra hemp
+    rw [Finset.not_nonempty_iff_eq_empty.mp hemp, hμ_empty] at hu₀_bounds
+    omega
+  have hu₀_ndead : u₀ ∉ dead := by
+    intro hmem
+    rw [TropCircuit.belowMask_eq] at hu₀_ne
+    simp [hmem] at hu₀_ne
+  exact ⟨u₀, hu₀_ndead, hu₀_ne, hu₀_bounds.1, hu₀_bounds.2⟩
+
+/-- Shared recursive mask-peeling rectangle cover: given a subset-hereditary invariant `P` and
+per-step rectangle producer `hstep` (either finishing with a single rectangle `(belowMask, {0})`
+or selecting a live gate `u₀ ∉ dead` to peel off via `belowMask_split`), produces a cover of
+`Γ.belowMask dead Γ.output` by at most `(Finset.univ \ dead).card` rectangles satisfying `R`. -/
+private theorem TropCircuit.rect_mask_decomp_aux [DecidableEq Var] {Γ : TropCircuit Var}
+    {P : Finset (TropMonomial Var) → Prop}
+    {R : Finset (TropMonomial Var) → Finset (TropMonomial Var) → Prop}
+    (hP_mono : ∀ {S₁ S₂}, S₁ ⊆ S₂ → P S₂ → P S₁)
+    (hstep : ∀ (dead : Finset (Fin Γ.size)),
+      P (Γ.belowMask dead Γ.output) → (Γ.belowMask dead Γ.output).Nonempty →
+      R (Γ.belowMask dead Γ.output) {0} ∨
+      ∃ (u₀ : Fin Γ.size) (_ : u₀ ∉ dead) (g₀ h₀ : Finset (TropMonomial Var)),
+        monomialFinsetMul g₀ h₀ =
+          monomialFinsetMul (Γ.relAbove dead u₀ Γ.output) (Γ.belowMask dead u₀) ∧
+        R g₀ h₀) :
+    ∀ (n : ℕ) (dead : Finset (Fin Γ.size)),
+      P (Γ.belowMask dead Γ.output) →
+      (Finset.univ \ dead).card = n →
       (Γ.belowMask dead Γ.output).Nonempty →
       ∃ (r : ℕ) (_ : r ≤ n) (g h : Fin r → Finset (TropMonomial Var)),
         Γ.belowMask dead Γ.output =
           Finset.univ.biUnion (fun i => monomialFinsetMul (g i) (h i)) ∧
-        (∀ i, (monomialFinsetSup (g i) ∩ X).card ≤ 2 * X.card / 3 ∧
-              (monomialFinsetSup (h i) ∩ X).card ≤ 2 * X.card / 3) := by
+        ∀ i, R (g i) (h i) := by
   intro n
-  induction n using Nat.strong_induction_on generalizing dead with
+  induction n using Nat.strong_induction_on with
   | _ n ih =>
-    intro hcard hne
-    by_cases hsmall : (monomialFinsetSup (Γ.belowMask dead Γ.output) ∩ X).card ≤ 2 * X.card / 3
+    intro dead hP hcard hne
+    rcases hstep dead hP hne with hbase | ⟨u₀, hu₀_ndead, g₀, h₀, hrect_eq, hrect_R⟩
     · have hnpos : 1 ≤ n := by
         rw [← hcard]
         refine Finset.card_pos.mpr ⟨Γ.output, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, ?_⟩⟩
         intro hout
         rw [TropCircuit.belowMask_eq] at hne
         simp [hout] at hne
-      refine ⟨1, hnpos, fun _ => Γ.belowMask dead Γ.output, fun _ => {0}, ?_, fun _ => ⟨hsmall, ?_⟩⟩
-      · ext m
-        simp [mem_monomialFinsetMul]
-      · have h0 : monomialFinsetSup ({0} : Finset (TropMonomial Var)) = ∅ := by
-          ext x
-          simp [monomialFinsetSup, monomialSup]
-        simp [h0]
-    · have hbig_out : 2 * X.card / 3 <
-          (monomialFinsetSup (Γ.belowMask dead Γ.output) ∩ X).card := by omega
-      let bad := Finset.univ.filter fun w : Fin Γ.size =>
-        2 * X.card / 3 < (monomialFinsetSup (Γ.belowMask dead w) ∩ X).card
-      have hbad_ne : bad.Nonempty := ⟨Γ.output, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hbig_out⟩⟩
-      let w₀ := bad.min' hbad_ne
-      have hw₀_mem : w₀ ∈ bad := Finset.min'_mem bad hbad_ne
-      have hw₀_big : 2 * X.card / 3 < (monomialFinsetSup (Γ.belowMask dead w₀) ∩ X).card :=
-        (Finset.mem_filter.mp hw₀_mem).2
-      have hw₀_min : ∀ z : Fin Γ.size, z.val < w₀.val →
-          (monomialFinsetSup (Γ.belowMask dead z) ∩ X).card ≤ 2 * X.card / 3 := by
-        intro z hlt
-        by_contra hcon
-        have hz_mem : z ∈ bad := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega⟩
-        exact absurd (Finset.min'_le bad z hz_mem) (not_le_of_gt hlt)
-      have hw₀_ndead : w₀ ∉ dead := by
-        intro hmem
-        rw [TropCircuit.belowMask_eq] at hw₀_big
-        simp [hmem, monomialFinsetSup] at hw₀_big
-      have hstep : ∃ u v : Fin Γ.size, u.val < w₀.val ∧ v.val < w₀.val ∧
-          monomialFinsetSup (Γ.belowMask dead w₀) ⊆
-            monomialFinsetSup (Γ.belowMask dead u) ∪ monomialFinsetSup (Γ.belowMask dead v) := by
-        rw [TropCircuit.belowMask_eq] at hw₀_big ⊢
-        split_ifs at hw₀_big ⊢
-        cases hgate : Γ.gates w₀ with
-        | constZero =>
-          rw [hgate] at hw₀_big
-          dsimp only at hw₀_big
-          have hs : (monomialFinsetSup ({0} : Finset (TropMonomial Var)) ∩ X).card = 0 := by
-            have : monomialFinsetSup ({0} : Finset (TropMonomial Var)) = ∅ := by
-              ext x; simp [monomialFinsetSup, monomialSup]
-            simp [this]
-          omega
-        | var x =>
-          rw [hgate] at hw₀_big
-          dsimp only at hw₀_big
-          have hs :
-              (monomialFinsetSup ({Finsupp.single x 1} : Finset (TropMonomial Var)) ∩ X).card
-                ≤ 1 := by
-            have hsub :
-                monomialFinsetSup ({Finsupp.single x 1} : Finset (TropMonomial Var)) ⊆ {x} := by
-              intro y hy
-              simp only [monomialFinsetSup, Finset.mem_biUnion, Finset.mem_singleton,
-                exists_eq_left, monomialSup, Finsupp.mem_support_iff] at hy
-              rw [Finset.mem_singleton]
-              by_contra hyx
-              simp [hyx] at hy
-            exact (Finset.card_le_card (Finset.inter_subset_left.trans hsub)).trans (by simp)
-          omega
-        | maxGate u v hu hv =>
-          dsimp only
-          refine ⟨u, v, hu, hv, ?_⟩
-          rw [monomialFinsetSup_union]
-        | plusGate u v hu hv =>
-          dsimp only
-          refine ⟨u, v, hu, hv, ?_⟩
-          exact monomialFinsetSup_mul_subset _ _
-      obtain ⟨u, v, hu, hv, hsup_uv⟩ := hstep
-      have hsu : (monomialFinsetSup (Γ.belowMask dead u) ∩ X).card ≤ 2 * X.card / 3 := hw₀_min u hu
-      have hsv : (monomialFinsetSup (Γ.belowMask dead v) ∩ X).card ≤ 2 * X.card / 3 := hw₀_min v hv
-      have hsum_uv : 2 * X.card / 3 <
-          (monomialFinsetSup (Γ.belowMask dead u) ∩ X).card +
-            (monomialFinsetSup (Γ.belowMask dead v) ∩ X).card := by
-        have hsub : monomialFinsetSup (Γ.belowMask dead w₀) ∩ X ⊆
-            (monomialFinsetSup (Γ.belowMask dead u) ∩ X) ∪
-              (monomialFinsetSup (Γ.belowMask dead v) ∩ X) := by
-          intro x hx
-          rcases Finset.mem_inter.mp hx with ⟨hx1, hx2⟩
-          rcases Finset.mem_union.mp (hsup_uv hx1) with h1 | h2
-          · exact Finset.mem_union_left _ (Finset.mem_inter.mpr ⟨h1, hx2⟩)
-          · exact Finset.mem_union_right _ (Finset.mem_inter.mpr ⟨h2, hx2⟩)
-        exact lt_of_lt_of_le hw₀_big ((Finset.card_le_card hsub).trans (Finset.card_union_le _ _))
-      let u₀ : Fin Γ.size := if
-        (monomialFinsetSup (Γ.belowMask dead u) ∩ X).card ≤
-          (monomialFinsetSup (Γ.belowMask dead v) ∩ X).card then v else u
-      have hu₀_bounds :
-          (monomialFinsetSup (Γ.belowMask dead u₀) ∩ X).card ≤ 2 * X.card / 3 ∧
-          X.card < 3 * (monomialFinsetSup (Γ.belowMask dead u₀) ∩ X).card := by
-        dsimp only [u₀]
-        split_ifs with hle
-        · refine ⟨hsv, ?_⟩
-          omega
-        · refine ⟨hsu, ?_⟩
-          omega
-      have hu₀_ne : (Γ.belowMask dead u₀).Nonempty := by
-        by_contra hemp
-        rw [Finset.not_nonempty_iff_eq_empty.mp hemp] at hu₀_bounds
-        have : monomialFinsetSup (∅ : Finset (TropMonomial Var)) = ∅ := rfl
-        rw [this] at hu₀_bounds
-        simp at hu₀_bounds
-      have hu₀_ndead : u₀ ∉ dead := by
-        intro hmem
-        rw [TropCircuit.belowMask_eq] at hu₀_ne
-        simp [hmem] at hu₀_ne
-      have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
-      have habove_bound : (monomialFinsetSup (Γ.relAbove dead u₀ Γ.output) ∩ X).card ≤
-          2 * X.card / 3 := by
-        have hdisj : Disjoint (monomialFinsetSup (Γ.relAbove dead u₀ Γ.output) ∩ X)
-            (monomialFinsetSup (Γ.belowMask dead u₀) ∩ X) := by
-          rw [Finset.disjoint_left]
-          intro x hx1 hx2
-          have hx1' := (Finset.mem_inter.mp hx1).1
-          have hx2' := (Finset.mem_inter.mp hx2).1
-          rcases Finset.mem_biUnion.mp hx1' with ⟨a, ha, hxa⟩
-          rcases Finset.mem_biUnion.mp hx2' with ⟨b, hb, hxb⟩
-          have hab_mem : a + b ∈ Γ.belowMask dead Γ.output := by
-            rw [hsplit]
-            exact Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b, hb, rfl⟩)
-          have hmult_ab := hmult (a + b) hab_mem x
-          simp only [monomialSup, Finsupp.mem_support_iff] at hxa hxb
-          simp only [Finsupp.coe_add, Pi.add_apply] at hmult_ab
-          omega
-        have hsum_le : (monomialFinsetSup (Γ.relAbove dead u₀ Γ.output) ∩ X).card +
-            (monomialFinsetSup (Γ.belowMask dead u₀) ∩ X).card ≤ X.card := by
-          rw [← Finset.card_union_of_disjoint hdisj]
-          exact Finset.card_le_card (Finset.union_subset Finset.inter_subset_right
-            Finset.inter_subset_right)
-        omega
+      refine ⟨1, hnpos, fun _ => Γ.belowMask dead Γ.output, fun _ => {0}, ?_, fun _ => hbase⟩
+      ext m
+      simp [mem_monomialFinsetMul]
+    · have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
       let dead' := insert u₀ dead
       have hcard' : (Finset.univ \ dead').card = n - 1 := by
         have hsub : Finset.univ \ dead' = (Finset.univ \ dead).erase u₀ := by
           ext z
-          simp [dead', Finset.mem_sdiff, Finset.mem_erase, and_comm]
+          simp [dead', Finset.mem_sdiff, Finset.mem_erase]
         rw [hsub, Finset.card_erase_of_mem (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu₀_ndead⟩),
           hcard]
       have hn_pos : 1 ≤ n := by
         rw [← hcard]
         exact Finset.card_pos.mpr ⟨u₀, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu₀_ndead⟩⟩
-      have hlt_n : n - 1 < n := by omega
       by_cases hne' : (Γ.belowMask dead' Γ.output).Nonempty
-      · have hmult' : ∀ m ∈ Γ.belowMask dead' Γ.output, IsMultilinearMonomial m := by
-          intro m hm
-          exact hmult m (hsplit ▸ Finset.mem_union_right _ hm)
-        obtain ⟨r', hr', g', h', heq', hbal'⟩ := ih (n - 1) hlt_n dead' hmult' hcard' hne'
-        refine ⟨r' + 1, by omega,
-          Fin.cons (Γ.relAbove dead u₀ Γ.output) g',
-          Fin.cons (Γ.belowMask dead u₀) h', ?_, ?_⟩
+      · have hP' : P (Γ.belowMask dead' Γ.output) :=
+          hP_mono (fun m hm => hsplit ▸ Finset.mem_union_right _ hm) hP
+        obtain ⟨r', hr', g', h', heq', hR'⟩ := ih (n - 1) (by omega) dead' hP' hcard' hne'
+        refine ⟨r' + 1, by omega, Fin.cons g₀ g', Fin.cons h₀ h', ?_, ?_⟩
         · ext m
-          rw [hsplit, heq']
+          rw [hsplit, ← hrect_eq, heq']
           simp only [Finset.mem_union, Finset.mem_biUnion, Finset.mem_univ, true_and,
             Fin.exists_fin_succ, Fin.cons_zero, Fin.cons_succ]
         · intro i
-          refine Fin.cases ?_ ?_ i
-          · exact ⟨habove_bound, hu₀_bounds.1⟩
-          · intro j
-            exact hbal' j
+          exact Fin.cases hrect_R hR' i
       · have hemp' : Γ.belowMask dead' Γ.output = ∅ := Finset.not_nonempty_iff_eq_empty.mp hne'
-        refine ⟨1, hn_pos, fun _ => Γ.relAbove dead u₀ Γ.output,
-          fun _ => Γ.belowMask dead u₀, ?_, fun _ => ⟨habove_bound, hu₀_bounds.1⟩⟩
-        rw [hsplit, hemp', Finset.union_empty]
+        refine ⟨1, hn_pos, fun _ => g₀, fun _ => h₀, ?_, fun _ => hrect_R⟩
+        rw [hsplit, hemp', Finset.union_empty, ← hrect_eq]
         ext m
         simp
 
@@ -1013,16 +920,81 @@ theorem TropCircuit.balanced_rect_decomp [DecidableEq Var] {Γ : TropCircuit Var
     exact TropPoly.equiv_iff_monomialSet_eq.mp hequiv
   have hcard : (Finset.univ \ (∅ : Finset (Fin Γ.size))).card = Γ.size := by simp
   have hmult : ∀ m ∈ Γ.belowMask ∅ Γ.output, IsMultilinearMonomial m := by
-    rw [hset]
-    exact hf
+    rw [hset]; exact hf
   have hne : (Γ.belowMask ∅ Γ.output).Nonempty := by
-    rw [hset]
-    exact f.monomialSet_nonempty
+    rw [hset]; exact f.monomialSet_nonempty
+  let μ : Finset (TropMonomial Var) → ℕ := fun S => (monomialFinsetSup S ∩ X).card
+  have hstep : ∀ (dead : Finset (Fin Γ.size)),
+      (∀ m ∈ Γ.belowMask dead Γ.output, IsMultilinearMonomial m) →
+      (Γ.belowMask dead Γ.output).Nonempty →
+      (μ (Γ.belowMask dead Γ.output) ≤ 2 * X.card / 3 ∧ μ {0} ≤ 2 * X.card / 3) ∨
+      ∃ (u₀ : Fin Γ.size) (_ : u₀ ∉ dead) (g₀ h₀ : Finset (TropMonomial Var)),
+        monomialFinsetMul g₀ h₀ =
+          monomialFinsetMul (Γ.relAbove dead u₀ Γ.output) (Γ.belowMask dead u₀) ∧
+        (μ g₀ ≤ 2 * X.card / 3 ∧ μ h₀ ≤ 2 * X.card / 3) := by
+    intro dead hmult_d _
+    by_cases hsmall : μ (Γ.belowMask dead Γ.output) ≤ 2 * X.card / 3
+    · left
+      exact ⟨hsmall, by simp [μ]⟩
+    · right
+      have hμ_var : ∀ x : Var, μ {Finsupp.single x 1} ≤ 2 * X.card / 3 := by
+        intro x
+        have hsub : monomialFinsetSup ({Finsupp.single x 1} : Finset (TropMonomial Var)) ⊆ {x} := by
+          intro y hy
+          simp only [monomialFinsetSup, Finset.mem_biUnion, Finset.mem_singleton,
+            exists_eq_left, Finsupp.mem_support_iff] at hy
+          rw [Finset.mem_singleton]
+          by_contra hyx
+          simp [hyx] at hy
+        have hle1 : μ {Finsupp.single x 1} ≤ 1 :=
+          (Finset.card_le_card (Finset.inter_subset_left.trans hsub)).trans (by simp)
+        omega
+      have hμ_union : ∀ S₁ S₂ : Finset (TropMonomial Var), μ (S₁ ∪ S₂) ≤ μ S₁ + μ S₂ := by
+        intro S₁ S₂
+        dsimp only [μ]
+        rw [monomialFinsetSup_union, Finset.union_inter_distrib_right]
+        exact Finset.card_union_le _ _
+      have hμ_mul : ∀ S₁ S₂ : Finset (TropMonomial Var),
+          μ (monomialFinsetMul S₁ S₂) ≤ μ S₁ + μ S₂ := by
+        intro S₁ S₂
+        have hsub : monomialFinsetSup (monomialFinsetMul S₁ S₂) ∩ X ⊆
+            (monomialFinsetSup S₁ ∩ X) ∪ (monomialFinsetSup S₂ ∩ X) := by
+          intro x hx
+          rcases Finset.mem_inter.mp hx with ⟨hx1, hx2⟩
+          rcases Finset.mem_union.mp (monomialFinsetSup_mul_subset S₁ S₂ hx1) with h1 | h2
+          · exact Finset.mem_union_left _ (Finset.mem_inter.mpr ⟨h1, hx2⟩)
+          · exact Finset.mem_union_right _ (Finset.mem_inter.mpr ⟨h2, hx2⟩)
+        exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+      obtain ⟨u₀, hu₀_ndead, _, hu₀_le, hu₀_gt⟩ :=
+        TropCircuit.exists_threshold_gate (Γ := Γ) (dead := dead) (μ := μ) (B := 2 * X.card / 3)
+          (by simp [μ, monomialFinsetSup]) (by simp [μ]) hμ_var hμ_union hμ_mul (by omega)
+      have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
+      have habove_bound : μ (Γ.relAbove dead u₀ Γ.output) ≤ 2 * X.card / 3 := by
+        have hdisj : Disjoint (monomialFinsetSup (Γ.relAbove dead u₀ Γ.output) ∩ X)
+            (monomialFinsetSup (Γ.belowMask dead u₀) ∩ X) := by
+          rw [Finset.disjoint_left]
+          intro x hx1 hx2
+          rcases Finset.mem_biUnion.mp (Finset.mem_inter.mp hx1).1 with ⟨a, ha, hxa⟩
+          rcases Finset.mem_biUnion.mp (Finset.mem_inter.mp hx2).1 with ⟨b, hb, hxb⟩
+          have hab_mem : a + b ∈ Γ.belowMask dead Γ.output :=
+            hsplit ▸ Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b, hb, rfl⟩)
+          have hmult_ab := hmult_d (a + b) hab_mem x
+          simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply] at hxa hxb hmult_ab
+          omega
+        have hsum_le : μ (Γ.relAbove dead u₀ Γ.output) + μ (Γ.belowMask dead u₀) ≤ X.card := by
+          dsimp only [μ]
+          rw [← Finset.card_union_of_disjoint hdisj]
+          exact Finset.card_le_card (Finset.union_subset Finset.inter_subset_right
+            Finset.inter_subset_right)
+        omega
+      exact ⟨u₀, hu₀_ndead, Γ.relAbove dead u₀ Γ.output, Γ.belowMask dead u₀, rfl,
+        habove_bound, hu₀_le⟩
   obtain ⟨r, hr, g, h, hdecomp, hbal⟩ :=
-    TropCircuit.balanced_rect_mask_aux hX ∅ hmult Γ.size hcard hne
-  refine ⟨r, hr, g, h, ?_, hbal⟩
-  rw [← hset]
-  exact hdecomp
+    TropCircuit.rect_mask_decomp_aux
+      (P := fun S => ∀ m ∈ S, IsMultilinearMonomial m)
+      (R := fun A B => μ A ≤ 2 * X.card / 3 ∧ μ B ≤ 2 * X.card / 3)
+      (fun hsub hP m hm => hP m (hsub hm)) hstep Γ.size ∅ hmult hcard hne
+  exact ⟨r, hr, g, h, hset ▸ hdecomp, hbal⟩
 
 @[simp]
 theorem monomialDeg_zero : monomialDeg (0 : TropMonomial Var) = 0 := by
@@ -1068,165 +1040,6 @@ private theorem maxMonomialDeg_mul_le [DecidableEq Var] (S₁ S₂ : Finset (Tro
   exact Nat.add_le_add (Finset.le_sup (f := monomialDeg) hm₁)
     (Finset.le_sup (f := monomialDeg) hm₂)
 
-private theorem TropCircuit.degreeBalanced_rect_mask_aux [DecidableEq Var] {Γ : TropCircuit Var}
-    {D : ℕ}
-    (hD : 2 ≤ D) (dead : Finset (Fin Γ.size))
-    (hdeg : ∀ m ∈ Γ.belowMask dead Γ.output, monomialDeg m = D) :
-    ∀ n : ℕ, (Finset.univ \ dead).card = n →
-      (Γ.belowMask dead Γ.output).Nonempty →
-      ∃ (r : ℕ) (_ : r ≤ n) (g h : Fin r → Finset (TropMonomial Var)),
-        Γ.belowMask dead Γ.output =
-          Finset.univ.biUnion (fun i => monomialFinsetMul (g i) (h i)) ∧
-        (∀ i, (∀ a ∈ g i, D ≤ 3 * monomialDeg a ∧ 3 * monomialDeg a ≤ 2 * D) ∧
-              (∀ b ∈ h i, D ≤ 3 * monomialDeg b ∧ 3 * monomialDeg b ≤ 2 * D)) := by
-  intro n
-  induction n using Nat.strong_induction_on generalizing dead with
-  | _ n ih =>
-    intro hcard hne
-    have hmax_out : maxMonomialDeg (Γ.belowMask dead Γ.output) = D := by
-      apply le_antisymm
-      · exact Finset.sup_le fun m hm => le_of_eq (hdeg m hm)
-      · rcases hne with ⟨m, hm⟩
-        have hle := Finset.le_sup (f := monomialDeg) hm
-        rw [hdeg m hm] at hle
-        exact hle
-    have hbig_out : 2 * D / 3 < maxMonomialDeg (Γ.belowMask dead Γ.output) := by
-      rw [hmax_out]; omega
-    let bad := Finset.univ.filter fun w : Fin Γ.size =>
-      2 * D / 3 < maxMonomialDeg (Γ.belowMask dead w)
-    have hbad_ne : bad.Nonempty := ⟨Γ.output, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hbig_out⟩⟩
-    let w₀ := bad.min' hbad_ne
-    have hw₀_big : 2 * D / 3 < maxMonomialDeg (Γ.belowMask dead w₀) :=
-      (Finset.mem_filter.mp (Finset.min'_mem bad hbad_ne)).2
-    have hw₀_min : ∀ z : Fin Γ.size, z.val < w₀.val →
-        maxMonomialDeg (Γ.belowMask dead z) ≤ 2 * D / 3 := by
-      intro z hlt
-      by_contra hcon
-      have hz_mem : z ∈ bad := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega⟩
-      exact absurd (Finset.min'_le bad z hz_mem) (not_le_of_gt hlt)
-    have hw₀_ndead : w₀ ∉ dead := by
-      intro hmem
-      rw [TropCircuit.belowMask_eq] at hw₀_big
-      simp [hmem, maxMonomialDeg] at hw₀_big
-    have hstep : ∃ u v : Fin Γ.size, u.val < w₀.val ∧ v.val < w₀.val ∧
-        maxMonomialDeg (Γ.belowMask dead w₀) ≤
-          maxMonomialDeg (Γ.belowMask dead u) + maxMonomialDeg (Γ.belowMask dead v) := by
-      rw [TropCircuit.belowMask_eq] at hw₀_big ⊢
-      split_ifs at hw₀_big ⊢
-      cases hgate : Γ.gates w₀ with
-      | constZero =>
-        rw [hgate] at hw₀_big
-        dsimp only at hw₀_big
-        have hs : maxMonomialDeg ({0} : Finset (TropMonomial Var)) = 0 := by
-          simp [maxMonomialDeg]
-        omega
-      | var x =>
-        rw [hgate] at hw₀_big
-        dsimp only at hw₀_big
-        have hs : maxMonomialDeg ({Finsupp.single x 1} : Finset (TropMonomial Var)) = 1 := by
-          simp [maxMonomialDeg]
-        omega
-      | maxGate u v hu hv =>
-        dsimp only
-        refine ⟨u, v, hu, hv, ?_⟩
-        rw [maxMonomialDeg_union]
-        omega
-      | plusGate u v hu hv =>
-        dsimp only
-        refine ⟨u, v, hu, hv, ?_⟩
-        exact maxMonomialDeg_mul_le (Γ.belowMask dead u) (Γ.belowMask dead v)
-    obtain ⟨u, v, hu, hv, hsum_uv⟩ := hstep
-    have hsu := hw₀_min u hu
-    have hsv := hw₀_min v hv
-    let u₀ : Fin Γ.size :=
-      if maxMonomialDeg (Γ.belowMask dead u) ≤ maxMonomialDeg (Γ.belowMask dead v) then v else u
-    have hu₀_bounds : maxMonomialDeg (Γ.belowMask dead u₀) ≤ 2 * D / 3 ∧
-        D < 3 * maxMonomialDeg (Γ.belowMask dead u₀) := by
-      dsimp only [u₀]
-      split_ifs with hle
-      · refine ⟨hsv, ?_⟩; omega
-      · refine ⟨hsu, ?_⟩; omega
-    have hu₀_pos : 0 < maxMonomialDeg (Γ.belowMask dead u₀) := by omega
-    have hu₀_ne : (Γ.belowMask dead u₀).Nonempty := by
-      by_contra hemp
-      rw [Finset.not_nonempty_iff_eq_empty.mp hemp] at hu₀_pos
-      simp [maxMonomialDeg] at hu₀_pos
-    have hu₀_ndead : u₀ ∉ dead := by
-      intro hmem
-      rw [TropCircuit.belowMask_eq] at hu₀_ne
-      simp [hmem] at hu₀_ne
-    obtain ⟨b₀, hb₀, hb₀_deg⟩ := Finset.exists_mem_eq_sup (Γ.belowMask dead u₀) hu₀_ne monomialDeg
-    change maxMonomialDeg (Γ.belowMask dead u₀) = monomialDeg b₀ at hb₀_deg
-    have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
-    have hrect_bal :
-        (∀ a ∈ Γ.relAbove dead u₀ Γ.output, D ≤ 3 * monomialDeg a ∧ 3 * monomialDeg a ≤ 2 * D) ∧
-        (∀ b ∈ if (Γ.relAbove dead u₀ Γ.output).Nonempty then Γ.belowMask dead u₀ else ∅,
-          D ≤ 3 * monomialDeg b ∧ 3 * monomialDeg b ≤ 2 * D) := by
-      by_cases hra : (Γ.relAbove dead u₀ Γ.output).Nonempty
-      · simp only [hra, ↓reduceIte]
-        rcases hra with ⟨a₀, ha₀⟩
-        have ha₀b₀ : a₀ + b₀ ∈ Γ.belowMask dead Γ.output := by
-          rw [hsplit]
-          exact Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a₀, ha₀, b₀, hb₀, rfl⟩)
-        have hsum₀ : monomialDeg a₀ + monomialDeg b₀ = D := by
-          rw [← monomialDeg_add]
-          exact hdeg _ ha₀b₀
-        refine ⟨fun a ha => ?_, fun b hb => ?_⟩
-        · have hab₀ : a + b₀ ∈ Γ.belowMask dead Γ.output := by
-            rw [hsplit]
-            exact Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b₀, hb₀, rfl⟩)
-          have hsum_ab : monomialDeg a + monomialDeg b₀ = D := by
-            rw [← monomialDeg_add]
-            exact hdeg _ hab₀
-          omega
-        · have ha₀b : a₀ + b ∈ Γ.belowMask dead Γ.output := by
-            rw [hsplit]
-            exact Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a₀, ha₀, b, hb, rfl⟩)
-          have hsum_a0b : monomialDeg a₀ + monomialDeg b = D := by
-            rw [← monomialDeg_add]
-            exact hdeg _ ha₀b
-          omega
-      · have hemp : Γ.relAbove dead u₀ Γ.output = ∅ := Finset.not_nonempty_iff_eq_empty.mp hra
-        simp only [hemp]
-        simp
-    have hrect_eq :
-        monomialFinsetMul (Γ.relAbove dead u₀ Γ.output)
-          (if (Γ.relAbove dead u₀ Γ.output).Nonempty then Γ.belowMask dead u₀ else ∅) =
-        monomialFinsetMul (Γ.relAbove dead u₀ Γ.output) (Γ.belowMask dead u₀) := by
-      by_cases hra : (Γ.relAbove dead u₀ Γ.output).Nonempty
-      · simp only [hra, ↓reduceIte]
-      · have hemp : Γ.relAbove dead u₀ Γ.output = ∅ := Finset.not_nonempty_iff_eq_empty.mp hra
-        simp only [hra, ↓reduceIte]
-        simp [hemp]
-    let g₀ := Γ.relAbove dead u₀ Γ.output
-    let h₀ := if (Γ.relAbove dead u₀ Γ.output).Nonempty then Γ.belowMask dead u₀ else ∅
-    let dead' := insert u₀ dead
-    have hcard' : (Finset.univ \ dead').card = n - 1 := by
-      have hsub : Finset.univ \ dead' = (Finset.univ \ dead).erase u₀ := by
-        ext z; simp [dead', Finset.mem_sdiff, Finset.mem_erase, and_comm]
-      rw [hsub, Finset.card_erase_of_mem (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu₀_ndead⟩),
-        hcard]
-    have hn_pos : 1 ≤ n := by
-      rw [← hcard]
-      exact Finset.card_pos.mpr ⟨u₀, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu₀_ndead⟩⟩
-    have hlt_n : n - 1 < n := by omega
-    by_cases hne' : (Γ.belowMask dead' Γ.output).Nonempty
-    · have hdeg' : ∀ m ∈ Γ.belowMask dead' Γ.output, monomialDeg m = D :=
-        fun m hm => hdeg m (hsplit ▸ Finset.mem_union_right _ hm)
-      obtain ⟨r', hr', g', h', heq', hbal'⟩ := ih (n - 1) hlt_n dead' hdeg' hcard' hne'
-      refine ⟨r' + 1, by omega, Fin.cons g₀ g', Fin.cons h₀ h', ?_, ?_⟩
-      · ext m
-        rw [hsplit, ← hrect_eq, heq']
-        simp only [g₀, h₀, Finset.mem_union, Finset.mem_biUnion, Finset.mem_univ, true_and,
-          Fin.exists_fin_succ, Fin.cons_zero, Fin.cons_succ]
-      · intro i
-        exact Fin.cases hrect_bal hbal' i
-    · have hemp' : Γ.belowMask dead' Γ.output = ∅ := Finset.not_nonempty_iff_eq_empty.mp hne'
-      refine ⟨1, hn_pos, fun _ => g₀, fun _ => h₀, ?_, fun _ => hrect_bal⟩
-      rw [hsplit, hemp', Finset.union_empty, ← hrect_eq]
-      ext m
-      simp [g₀, h₀]
-
 /-- Degree-balanced rectangle decomposition for homogeneous multilinear polynomials of degree
 `D ≥ 2`: every monomial `a ∈ g i` and `b ∈ h i` satisfies `D / 3 ≤ deg ≤ 2 D / 3`
 (`D ≤ 3 * deg` and `3 * deg ≤ 2 * D`). -/
@@ -1244,16 +1057,74 @@ theorem TropCircuit.degreeBalanced_rect_decomp [DecidableEq Var] {Γ : TropCircu
     exact TropPoly.equiv_iff_monomialSet_eq.mp hequiv
   have hcard : (Finset.univ \ (∅ : Finset (Fin Γ.size))).card = Γ.size := by simp
   have hdeg₀ : ∀ m ∈ Γ.belowMask ∅ Γ.output, monomialDeg m = D := by
-    rw [hset]
-    exact hdeg
+    rw [hset]; exact hdeg
   have hne : (Γ.belowMask ∅ Γ.output).Nonempty := by
-    rw [hset]
-    exact f.monomialSet_nonempty
+    rw [hset]; exact f.monomialSet_nonempty
+  let R : Finset (TropMonomial Var) → Finset (TropMonomial Var) → Prop := fun A B =>
+    (∀ a ∈ A, D ≤ 3 * monomialDeg a ∧ 3 * monomialDeg a ≤ 2 * D) ∧
+    (∀ b ∈ B, D ≤ 3 * monomialDeg b ∧ 3 * monomialDeg b ≤ 2 * D)
+  have hstep : ∀ (dead : Finset (Fin Γ.size)),
+      (∀ m ∈ Γ.belowMask dead Γ.output, monomialDeg m = D) →
+      (Γ.belowMask dead Γ.output).Nonempty →
+      R (Γ.belowMask dead Γ.output) {0} ∨
+      ∃ (u₀ : Fin Γ.size) (_ : u₀ ∉ dead) (g₀ h₀ : Finset (TropMonomial Var)),
+        monomialFinsetMul g₀ h₀ =
+          monomialFinsetMul (Γ.relAbove dead u₀ Γ.output) (Γ.belowMask dead u₀) ∧
+        R g₀ h₀ := by
+    intro dead hdeg_d hne_d
+    right
+    have hmax_out : maxMonomialDeg (Γ.belowMask dead Γ.output) = D := by
+      apply le_antisymm
+      · exact Finset.sup_le fun m hm => le_of_eq (hdeg_d m hm)
+      · rcases hne_d with ⟨m, hm⟩
+        have hle := Finset.le_sup (f := monomialDeg) hm
+        rw [hdeg_d m hm] at hle
+        exact hle
+    obtain ⟨u₀, hu₀_ndead, hu₀_ne, hu₀_le, hu₀_gt⟩ :=
+      TropCircuit.exists_threshold_gate (Γ := Γ) (dead := dead) (μ := maxMonomialDeg)
+        (B := 2 * D / 3)
+        (by simp [maxMonomialDeg]) (by simp [maxMonomialDeg])
+        (fun x => by simp [maxMonomialDeg]; omega)
+        (fun S₁ S₂ => by rw [maxMonomialDeg_union]; omega)
+        maxMonomialDeg_mul_le (by rw [hmax_out]; omega)
+    obtain ⟨b₀, hb₀, hb₀_deg⟩ := Finset.exists_mem_eq_sup (Γ.belowMask dead u₀) hu₀_ne monomialDeg
+    change maxMonomialDeg (Γ.belowMask dead u₀) = monomialDeg b₀ at hb₀_deg
+    have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
+    let g₀ := Γ.relAbove dead u₀ Γ.output
+    let h₀ := if (Γ.relAbove dead u₀ Γ.output).Nonempty then Γ.belowMask dead u₀ else ∅
+    have hrect_eq : monomialFinsetMul g₀ h₀ =
+        monomialFinsetMul (Γ.relAbove dead u₀ Γ.output) (Γ.belowMask dead u₀) := by
+      dsimp only [g₀, h₀]
+      by_cases hra : (Γ.relAbove dead u₀ Γ.output).Nonempty
+      · simp only [hra, ↓reduceIte]
+      · simp [Finset.not_nonempty_iff_eq_empty.mp hra]
+    have hrect_R : R g₀ h₀ := by
+      dsimp only [R, g₀, h₀]
+      by_cases hra : (Γ.relAbove dead u₀ Γ.output).Nonempty
+      · simp only [hra, ↓reduceIte]
+        rcases hra with ⟨a₀, ha₀⟩
+        have ha₀b₀ : a₀ + b₀ ∈ Γ.belowMask dead Γ.output :=
+          hsplit ▸ Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a₀, ha₀, b₀, hb₀, rfl⟩)
+        have hsum₀ : monomialDeg a₀ + monomialDeg b₀ = D := by
+          rw [← monomialDeg_add]; exact hdeg_d _ ha₀b₀
+        refine ⟨fun a ha => ?_, fun b hb => ?_⟩
+        · have hab₀ : a + b₀ ∈ Γ.belowMask dead Γ.output :=
+            hsplit ▸ Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b₀, hb₀, rfl⟩)
+          have hsum_ab : monomialDeg a + monomialDeg b₀ = D := by
+            rw [← monomialDeg_add]; exact hdeg_d _ hab₀
+          omega
+        · have ha₀b : a₀ + b ∈ Γ.belowMask dead Γ.output :=
+            hsplit ▸ Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a₀, ha₀, b, hb, rfl⟩)
+          have hsum_a0b : monomialDeg a₀ + monomialDeg b = D := by
+            rw [← monomialDeg_add]; exact hdeg_d _ ha₀b
+          omega
+      · simp [Finset.not_nonempty_iff_eq_empty.mp hra]
+    exact ⟨u₀, hu₀_ndead, g₀, h₀, hrect_eq, hrect_R⟩
   obtain ⟨r, hr, g, h, hdecomp, hbal⟩ :=
-    TropCircuit.degreeBalanced_rect_mask_aux hD ∅ hdeg₀ Γ.size hcard hne
-  refine ⟨r, hr, g, h, ?_, hbal⟩
-  rw [← hset]
-  exact hdecomp
+    TropCircuit.rect_mask_decomp_aux
+      (P := fun S => ∀ m ∈ S, monomialDeg m = D) (R := R)
+      (fun hsub hP m hm => hP m (hsub hm)) hstep Γ.size ∅ hdeg₀ hcard hne
+  exact ⟨r, hr, g, h, hset ▸ hdecomp, hbal⟩
 
 
 /-- Map variables of a tropical gate through `f : Var₁ → Option Var₂`, mapping `none` to
@@ -1377,21 +1248,7 @@ theorem TropPoly.monomialSet_ofMonomial {Var : Type*} (m : TropMonomial Var) :
   rw [TropPoly.ofMonomial, hres, zero_add]
   have hsum : (m.support.toList.map fun x => Finsupp.single x (m x)).sum = m := by
     rw [← List.sum_toFinset _ m.support.nodup_toList, Finset.toList_toFinset]
-    ext x
-    rw [Finset.sum_apply']
-    by_cases hx : x ∈ m.support
-    · rw [Finset.sum_eq_single x]
-      · simp
-      · intro y _ hyx
-        simp [Ne.symm hyx]
-      · intro hnx
-        exact absurd hx hnx
-    · rw [Finsupp.notMem_support_iff.mp hx]
-      symm
-      rw [Finset.sum_eq_zero]
-      intro y hy
-      have hyx : y ≠ x := fun h => hx (h ▸ hy)
-      simp [hyx]
+    exact Finsupp.sum_single m
   rw [hsum]
 
 theorem TropPoly.monomialSet_ofList {Var : Type*} [DecidableEq Var]
