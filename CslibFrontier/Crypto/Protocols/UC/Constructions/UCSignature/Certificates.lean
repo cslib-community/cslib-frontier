@@ -183,12 +183,6 @@ private theorem lowerWith_sigSim_handle (S : WordSignatureScheme) (κ : ℕ) (C 
 
 /-! ### Polynomial-time pieces -/
 
-private theorem computable_sigBackREquiv :
-    ComputableInPolyTime (sigBackREquiv : SigBackR → _) sigBackPort.reply
-      (encSum encBool (encSum (encOption encBits)
-        (encSum (encOption (encPair encBits (encPair encBits encBits))) encUnit))) :=
-  ComputableInPolyTime.of_eq fun _ => rfl
-
 private theorem computable_simPartyReply :
     ComputableInPolyTime simPartyReply sigIdealNetPort.reply sigRealNetPort.reply :=
   (ComputableInPolyTime.sumElim

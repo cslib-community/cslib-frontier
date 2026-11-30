@@ -66,14 +66,6 @@ variable {α : Type} {encIn : α ↪ List Bool}
 private abbrev encTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
   encPair encBits (encPair encBits encBits)
 
-private abbrev encBackRSum :
-    (Bool ⊕ Option (List Bool) ⊕ Option (List Bool × List Bool × List Bool) ⊕ Unit) ↪ List Bool :=
-  encSum encBool (encSum (encOption encBits) (encSum (encOption encTriple) encUnit))
-
-private theorem computable_sigBackREquiv :
-    ComputableInPolyTime (sigBackREquiv : SigBackR → _) sigBackPort.reply encBackRSum :=
-  ComputableInPolyTime.of_eq fun _ => rfl
-
 /-- Whether a reply reports that key generation is requested. -/
 private def reportsKeyGen : RoutedNetR SigOutput SigBackR → Bool
   | .inr (.keyGenPending pending) => pending
@@ -155,13 +147,6 @@ private theorem computable_reportedVerify {r : α → RoutedNetR SigOutput SigBa
   computable_reportedVerify_aux.comp hr
 
 /-! ### Inputs and queries as words -/
-
-private theorem computable_sigInputEquiv_symm :
-    ComputableInPolyTime (sigInputEquiv.symm : _ → SigInput)
-      (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-        (encSum encTriple encUnit)))))
-      sigIOPort.query :=
-  ComputableInPolyTime.of_eq fun a => by simp [sigIOPort]
 
 @[local fun_prop]
 private theorem computable_inputSign {w : α → List Bool}
