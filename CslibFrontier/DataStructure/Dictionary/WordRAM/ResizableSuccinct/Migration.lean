@@ -798,13 +798,12 @@ theorem EpochRep.prepare {U V w base : ℕ} {st : EpochState U} {ls : LatentSeed
 private theorem tsum_mul_le_of_le {α : Type*} (μ : PMF α) {f g p : α → ℝ≥0∞} {B c P : ℝ≥0∞}
     (h : ∀ a ∈ μ.support, f a ≤ g a + (B + c * p a)) (hp : ∑' a, μ a * p a ≤ P) :
     ∑' a, μ a * f a ≤ ∑' a, μ a * g a + (B + c * P) :=
-  calc ∑' a, μ a * f a ≤ ∑' a, (μ a * g a + (μ a * B + c * (μ a * p a))) :=
-        tsum_le_tsum fun a => by
-          by_cases ha : a ∈ μ.support
-          · exact (mul_le_mul_right (h a ha) _).trans_eq (by ring)
-          · simp [(PMF.apply_eq_zero_iff μ a).mpr ha]
+  calc ∑' a, μ a * f a ≤ ∑' a, μ a * (g a + (B + c * p a)) :=
+        Cslib.Probability.PMF.tsum_mul_mono_support μ h
     _ = ∑' a, μ a * g a + (B + c * ∑' a, μ a * p a) := by
-        rw [tsum_add, tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+        simp only [mul_add _ (g _), tsum_add]
+        congr 1
+        simpa only [add_comm B] using Cslib.Probability.PMF.tsum_mul_affine μ p c B
     _ ≤ _ := by gcongr
 
 private theorem insert_mig_dist_eq {U n N n_init : ℕ}
@@ -989,16 +988,15 @@ private theorem exec_migrate_then_inEpoch {U V w base overhead : ℕ}
           (((2 * migLinearFactor) * Nat.dist n' n : ℕ) : ℝ≥0∞) := by
       dsimp only [μ_out]
       rw [Cslib.Probability.PMF.tsum_map_mul]
-      have h1 : (∑' θ_new, μ_u θ_new *
-          (resizablePotential U w st'.cap n' st'.initCount base (zFin θ_new) : ℝ≥0∞)) =
-          ∑' θ_new, (μ_u θ_new * (inEpochPotential U w N_new base (zFin θ_new) : ℝ≥0∞) +
-            μ_u θ_new * (((2 * migLinearFactor) * Nat.dist n' n : ℕ) : ℝ≥0∞)) :=
-        tsum_congr fun θ_new => by
-          rw [hst'_cap, hst'_init]
-          unfold resizablePotential
-          rw [Nat.cast_add, mul_add]
-      rw [h1, CompleteLattice.summable.tsum_add CompleteLattice.summable,
-        ENNReal.tsum_mul_right, μ_u.tsum_coe, one_mul]
+      calc _ = ∑' θ_new, μ_u θ_new *
+            ((inEpochPotential U w N_new base (zFin θ_new) : ℝ≥0∞) +
+              (((2 * migLinearFactor) * Nat.dist n' n : ℕ) : ℝ≥0∞)) :=
+            tsum_congr fun θ_new => by rw [hst'_cap, hst'_init, resizablePotential, Nat.cast_add]
+        _ = _ := by
+            simpa only [one_mul] using
+              Cslib.Probability.PMF.tsum_mul_affine μ_u
+                (fun θ_new => (inEpochPotential U w N_new base (zFin θ_new) : ℝ≥0∞)) 1
+                (((2 * migLinearFactor) * Nat.dist n' n : ℕ) : ℝ≥0∞)
     rw [htsum_pot]
     set E_mid := ∑' θ_new, μ_u θ_new * (inEpochPotential U w N_new base (zMid θ_new) : ℝ≥0∞)
     set E_op := ∑' θ_new, μ_u θ_new * ((stepsOp θ_new : ℕ) : ℝ≥0∞)
@@ -1110,10 +1108,6 @@ private theorem execRCodeDist_of_demonic_outcome {U : ℕ} {α : Type*} {w L_pea
     ExecRCodeDist w c x ((PMF.pure q_out).map StepROutcome.data) steps L_peak :=
   (ExecRCodeDist.of_demonicExec h).congr_dist (by simp) le_rfl
 
-private theorem tsum_pmf_pure_mul {α : Type*} (a : α) (f : α → ℝ≥0∞) :
-    ∑' x, PMF.pure a x * f x = f a := by
-  rw [tsum_eq_single a fun b hb => by simp [PMF.pure_apply, hb], PMF.pure_apply_self, one_mul]
-
 private theorem epochRep_of_empty_step {U V w base : ℕ} {st' : EpochState U}
     {ls : LatentSeed U} {z : RData rResize}
     (hdict : st'.dict = Dictionary.empty U) (hcap : st'.cap = 0) (hinit : st'.initCount = 0)
@@ -1133,7 +1127,7 @@ private theorem pure_empty_step_cost_le {U w base : ℕ} {α : Type*}
         (resizablePotential U w st'.cap (Dictionary.dom st'.dict).card st'.initCount base
           q.data : ℝ≥0∞)) ≤
       P₀ + ((resizableBaseCharge : ℝ≥0∞) + extra) := by
-  rw [tsum_pmf_pure_mul, hdict, Dictionary.dom_empty, Finset.card_empty, hcap, hinit,
+  rw [Probability.PMF.tsum_pure_mul, hdict, Dictionary.dom_empty, Finset.card_empty, hcap, hinit,
     resizablePotential_zero, Nat.cast_zero, add_zero]
   exact ((Nat.cast_le.mpr hsteps).trans le_self_add).trans le_add_self
 
@@ -1189,7 +1183,8 @@ private theorem package_active_inEpoch_step {U V w base overhead stepsOp : ℕ}
   · rw [PMF.support_pure, Set.mem_singleton_iff] at hq; subst hq
     exact ⟨hqrep, hqres, hqdec, hqbel⟩
   · rw [ite_eq_left hcap_same]; exact ⟨hn_pos, by simp [hqls]⟩
-  · rw [ite_eq_left (show 0 < (Dictionary.dom st.dict).card from hn_pos), tsum_pmf_pure_mul]
+  · rw [ite_eq_left (show 0 < (Dictionary.dom st.dict).card from hn_pos),
+      Probability.PMF.tsum_pure_mul]
     have hc := (Nat.cast_le (α := ℝ≥0∞)).mpr hqcost
     simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] at hc
     calc ((overhead + stepsOp : ℕ) : ℝ≥0∞) +
@@ -1634,7 +1629,7 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
               exact hsplit_z
           · rw [ite_eq_left hcap_same]
             exact ⟨hn_pos, PMF.pure_map _ _⟩
-          · rw [ite_eq_left (show 0 < n from hn_pos), tsum_pmf_pure_mul]
+          · rw [ite_eq_left (show 0 < n from hn_pos), Probability.PMF.tsum_pure_mul]
             have hpot_full : resizablePotential U w st'.cap n' st'.initCount base q_out.data =
                 resizablePotential U w st.cap n st.initCount base x := by
               simp only [resizablePotential, hcap_same, hinit_same, hn'1, hn1, q_out, hpot_eq]

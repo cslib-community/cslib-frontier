@@ -49,7 +49,8 @@ model (`#7068`), including:
 Non-black-box `G8 → G8.5` CRT witness-reuse decoupling lives in
 `CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling`. As in `CRTHazard.lean` and
 `CRTDecoupling.lean`, all games and reductions here are finite query-bounded constructions
-(`#7068`); asymptotic polynomial-time certificates are outside this module's scope.
+(`#7068`); the certified word-level PPT reductions (`zkDistinguisherWord`,
+`unlinkHidingReductionWord`) and asymptotic theorem live in `UnlinkabilityPolyTime`.
 
 ## Main definitions
 
@@ -1067,7 +1068,8 @@ private def NoteInv
 section SimHybrid
 
 /-- Explicit multi-instance ZK distinguisher for the adaptive unlinkability reduction (concrete
-query-bounded step, `#7068`): draws a uniform challenge bit `b ← Bool`, runs `unlinkOracleProgram`
+query-bounded step, `#7068`; certified word-level witness `zkDistinguisherWord` in
+`UnlinkabilityPolyTime`): draws a uniform challenge bit `b ← Bool`, runs `unlinkOracleProgram`
 on `b`, and tests whether the adversary's output equals `b` (giving the factor of `2` via
 `Game.advantage_le_two_mul_uniform_bool_xor`). -/
 noncomputable def zkDistinguisher
@@ -1778,6 +1780,10 @@ private def resumeAfterCom {preRounds challengeSpends : ℕ}
       challengeLoopSim env adv pk ctx (pauseSlot + 1) (challengeSpends - (j + 1)) (by omega)
         noteNext (balOther + refOther - d) resp.refund resp.st
 
+private lemma lt_ite_succ_of_lt {m p : ℕ} (isDummy : Bool) (h : m < p) :
+    m < if isDummy then p + 1 else p := by
+  split <;> omega
+
 /-- Pausing `challengeLoopPause` at `pauseSlot` and committing `msgReal` (`isDummy = false`) or
 `msgDummy` (`isDummy = true`) reconstructs `challengeLoopSim` at cutoff `pauseSlot` or
 `pauseSlot + 1`. -/
@@ -1826,8 +1832,8 @@ private lemma challengeLoopPause_resume_eq {preRounds challengeSpends : ℕ}
             PMF.pure_bind, resumeAfterCom, hrem_eq]
       · have hlt : 2 + preRounds + (challengeSpends - (rem' + 1)) < pauseSlot := by omega
         have hlt' : 2 + preRounds + (challengeSpends - (rem' + 1)) <
-            (if isDummy then pauseSlot + 1 else pauseSlot) := by
-          cases isDummy <;> simp <;> omega
+            (if isDummy then pauseSlot + 1 else pauseSlot) :=
+          lt_ite_succ_of_lt isDummy (by omega)
         simp only [heq, ↓reduceIte, hlt, hlt', ProbComp.eval_bind, PMF.bind_bind]
         refine pmfBind_congr _ fun rPrime => pmfBind_congr _ fun pi =>
           pmfBind_congr _ fun resp => ?_
@@ -1885,8 +1891,8 @@ private lemma preLoopPause_resume_eq {preRounds challengeSpends : ℕ}
             PMF.pure_bind, resumeAfterCom, hrem_eq, noteSel]
       · have hlt : 2 + (preRounds - (rem' + 1)) < pauseSlot := by omega
         have hlt' : 2 + (preRounds - (rem' + 1)) <
-            (if isDummy then pauseSlot + 1 else pauseSlot) := by
-          cases isDummy <;> simp <;> omega
+            (if isDummy then pauseSlot + 1 else pauseSlot) :=
+          lt_ite_succ_of_lt isDummy (by omega)
         simp only [heq, ↓reduceIte, hlt, hlt', ProbComp.eval_bind, PMF.bind_bind]
         refine pmfBind_congr _ fun rPrime => pmfBind_congr _ fun pi =>
           pmfBind_congr _ fun resp => ?_
@@ -1939,9 +1945,8 @@ private lemma runPause_resume_eq {preRounds challengeSpends : ℕ}
             preRounds (le_refl _) (by omega) (by omega) _ _ _)
       · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
           resumeAfterCom, Nat.zero_lt_one, Nat.zero_add, Nat.lt_irrefl]
-    · have h0lt' : 0 < (if isDummy then pauseSlot + 1 else pauseSlot) := by
-        cases isDummy <;> simp
-        omega
+    · have h0lt' : 0 < (if isDummy then pauseSlot + 1 else pauseSlot) :=
+        lt_ite_succ_of_lt isDummy (by omega)
       simp only [h0, h0lt', ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
       refine pmfBind_congr _ fun r0 => pmfBind_congr _ fun pi0 => pmfBind_congr _ fun nf1 => ?_
       by_cases h1 : 1 = pauseSlot
@@ -1957,8 +1962,8 @@ private lemma runPause_resume_eq {preRounds challengeSpends : ℕ}
               2 1 preRounds (le_refl _) (by omega) (by omega) _ _ _)
         · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
             resumeAfterCom, Nat.lt_succ_self]
-      · have h1lt' : 1 < (if isDummy then pauseSlot + 1 else pauseSlot) := by
-          cases isDummy <;> simp <;> omega
+      · have h1lt' : 1 < (if isDummy then pauseSlot + 1 else pauseSlot) :=
+          lt_ite_succ_of_lt isDummy (by omega)
         simp only [h1, h1lt', ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
         refine pmfBind_congr _ fun r1 => pmfBind_congr _ fun pi1 =>
           pmfBind_congr _ fun issResp => ?_
@@ -2038,10 +2043,11 @@ private lemma pmfBind_push3_2 {α₁ α₂ β₁ β₂ β₃ γ : Type} (p₁ : 
   exact pmfBind_comm2 _ _ _ _
 
 /-- Explicit `TwoStage` commitment-hiding reduction for the adaptive unlinkability reduction
-(concrete query-bounded step, `#7068`): samples `dummyNf ← nfGen`, uniform challenge bit
-`b ← Bool`, and random commitment hybrid slot `hop ← Fin (2 + preRounds + challengeSpends)`, runs
-the simulator up to `hop`, submits `(msgReal, msgDummy)` to `Com.toScheme`, and tests whether the
-resumed adversary guesses `b`. -/
+(concrete query-bounded step, `#7068`; certified word-level witness `unlinkHidingReductionWord`
+in `UnlinkabilityPolyTime`): samples `dummyNf ← nfGen`, uniform challenge bit `b ← Bool`, and
+random commitment hybrid slot `hop ← Fin (2 + preRounds + challengeSpends)`, runs the simulator
+up to `hop`, submits `(msgReal, msgDummy)` to `Com.toScheme`, and tests whether the resumed
+adversary guesses `b`. -/
 noncomputable def unlinkHidingReduction {preRounds challengeSpends : ℕ}
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier)
@@ -2309,7 +2315,7 @@ The leading factor of `2` converts the `[0, 1]` two-world `Game.advantage` into 
 bit-guessing bias via `Game.advantage_le_two_mul_uniform_bool_xor`, and replacing all
 `2 + preRounds + challengeSpends` emitted commitments sequentially via
 `Game.advantage_hybrid_average` avoids guessing which pre-challenge spend terminates each client's
-branch under adaptive `choosePre` (asymptotic certificates remain open under `#7068`). -/
+branch under adaptive `choosePre` (certified in `UnlinkabilityPolyTime`). -/
 theorem unlinkabilityExperiment_advantage_le [DecidableEq C] {preRounds challengeSpends : ℕ}
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier)

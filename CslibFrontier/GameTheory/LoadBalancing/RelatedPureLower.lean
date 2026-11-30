@@ -28,8 +28,8 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the `Ω(log m / log log m)` lower bound on the pure Nash price of anarchy
 for selfish load balancing on uniformly related machines ([CzumajVocking2002]; [Vocking2007],
-Theorem 20.9; locator not re-verified against primary PDF), matching the `O(log m / log log m)`
-upper bound in `CslibFrontier.GameTheory.LoadBalancing.PurePoA`.
+§20.3.1, Theorem 20.9, pp. 527–528), matching the `O(log m / log log m)` upper bound in
+`CslibFrontier.GameTheory.LoadBalancing.PurePoA`.
 
 ## Construction
 
@@ -73,10 +73,11 @@ from the exact sequence `M_k` to **every** machine count `m ≥ 13` on `Fin m`
   `0 < optMakespan ≤ 1`.
 * `Cslib.GameTheory.LoadBalancingGame.makespan_relatedPureLowerNE_ge_log_div_log_log`:
   `makespan ≥ (1 / 3) * (log |M| / log (log |M|)) * optMakespan` for all `k ≥ 2`.
+* `Cslib.GameTheory.LoadBalancingGame.card_relatedPureLowerJob_le_card_machine`: `n ≤ m`.
 * `Cslib.GameTheory.LoadBalancingGame.exists_relatedPureNash_makespan_ge_log_div_log_log`
-  ([CzumajVocking2002]; [Vocking2007], Theorem 20.9): for every `m ≥ 13`, there exists a
-  uniformly related game on `Fin m` machines with a pure Nash equilibrium attaining
-  `makespan ≥ (1 / 5) * (log m / log (log m)) * optMakespan` and `0 < optMakespan`.
+  ([CzumajVocking2002]; [Vocking2007], §20.3.1, Theorem 20.9, pp. 527–528): for every `m ≥ 13`,
+  there exist `n ≤ m`, a uniformly related game on `Fin n` jobs and `Fin m` machines with `0 < OPT`,
+  and a pure Nash equilibrium attaining `makespan ≥ (1 / 5) * (log m / log (log m)) * OPT`.
 
 ## References
 
@@ -142,9 +143,9 @@ theorem relatedPureLowerTierCount_eq_mul_succ (k : ℕ) {t : ℕ} (ht : t < k) :
 instance (k : ℕ) : Nonempty (relatedPureLowerMachine k) :=
   ⟨⟨Fin.last k, ⟨0, relatedPureLowerTierCount_pos k le_rfl⟩⟩⟩
 
-/-- **Czumaj–Vöcking pure PoA lower-bound game** ([CzumajVocking2002]; [Vocking2007], Theorem 20.9):
-`k + 1` tiers of machines with speeds `2 ^ t`, and `m_t` jobs of weight `2 ^ t` for each `t < k`.
--/
+/-- **Czumaj–Vöcking pure PoA lower-bound game** ([CzumajVocking2002]; [Vocking2007], §20.3.1,
+Theorem 20.9, pp. 527–528): `k + 1` tiers of machines with speeds `2 ^ t`, and `m_t` jobs of
+weight `2 ^ t` for each `t < k`. -/
 def relatedPureLower (k : ℕ) :
     LoadBalancingGame (relatedPureLowerJob k) (relatedPureLowerMachine k) where
   weight i := (2 : ℝ) ^ i.1.val
@@ -259,6 +260,11 @@ private theorem relatedPureLowerOpt_injective (k : ℕ) :
   cases finProdFinEquiv.injective (Fin.ext (by simpa only [Fin.val_cast] using hslot))
   rfl
 
+/-- The number of jobs in `relatedPureLower k` never exceeds the number of machines. -/
+theorem card_relatedPureLowerJob_le_card_machine (k : ℕ) :
+    Fintype.card (relatedPureLowerJob k) ≤ Fintype.card (relatedPureLowerMachine k) :=
+  Fintype.card_le_of_injective _ (relatedPureLowerOpt_injective k)
+
 private theorem load_relatedPureLowerOpt_le_one (k : ℕ) (j : relatedPureLowerMachine k) :
     (relatedPureLower k).load (relatedPureLowerOpt k) j ≤ 1 := by
   rw [LoadBalancingGame.load_eq_sum_div]
@@ -332,10 +338,9 @@ private theorem exp_lt_card_relatedPureLowerMachine {k : ℕ} (hk : 2 ≤ k) :
   have hexp1 : Real.exp 1 < (2.72 : ℝ) := Real.exp_one_lt_d9.trans (by norm_num)
   have hratio : (2 : ℝ) * (2.72 : ℝ) ^ k ≤ (4 : ℝ) ^ k := by
     rw [show k = 2 + (k - 2) by omega, pow_add, pow_add, ← mul_assoc]
-    exact mul_le_mul (by norm_num) (pow_le_pow_left₀ (by norm_num) (by norm_num) _)
-      (by positivity) (by positivity)
+    gcongr <;> norm_num
   have hexpk : Real.exp (k : ℝ) < (2.72 : ℝ) ^ k := by
-    rw [show (k : ℝ) = (k : ℕ) * (1 : ℝ) by ring, Real.exp_nat_mul]
+    rw [show (k : ℝ) = (k : ℕ) * (1 : ℝ) by ring, Real.exp_natCast_mul]
     exact pow_lt_pow_left₀ hexp1 (Real.exp_pos 1).le (by omega)
   have h4 : (4 : ℝ) ^ k ≤ 2 * ((2 ^ k * k.factorial : ℕ) : ℝ) := by
     exact_mod_cast Nat.four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k)
@@ -380,12 +385,12 @@ theorem makespan_relatedPureLowerNE_ge_log_div_log_log {k : ℕ} (hk : 2 ≤ k) 
     _ ≤ (k : ℝ) := by linarith
 
 /-- **Uniformly related pure PoA lower bound for all `m ≥ 13`** ([CzumajVocking2002];
-[Vocking2007], Theorem 20.9; locator not re-verified against primary PDF): for every `m ≥ 13`,
-there exists a finite uniformly related load-balancing game on `Fin m` machines with `0 < OPT`
+[Vocking2007], §20.3.1, Theorem 20.9, pp. 527–528): for every `m ≥ 13`, there exist `n ≤ m`, a
+finite uniformly related load-balancing game on `Fin n` jobs and `Fin m` machines with `0 < OPT`,
 and a pure Nash equilibrium attaining makespan at least
 `(1 / 5) * (log m / log (log m)) * OPT`. -/
 theorem exists_relatedPureNash_makespan_ge_log_div_log_log {m : ℕ} [NeZero m] (hm : 13 ≤ m) :
-    ∃ (n : ℕ) (G : LoadBalancingGame (Fin n) (Fin m)) (A : Fin n → Fin m),
+    ∃ (n : ℕ) (_ : n ≤ m) (G : LoadBalancingGame (Fin n) (Fin m)) (A : Fin n → Fin m),
       G.toCostGame.IsPureNash A ∧
       0 < G.optMakespan ∧
       (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * G.optMakespan ≤
@@ -519,7 +524,8 @@ theorem exists_relatedPureNash_makespan_ge_log_div_log_log {m : ℕ} [NeZero m] 
             Real.add_one_mul_log_add_one_le hk_real]
   obtain ⟨_, hratio_le_k⟩ :=
     Real.inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 5) hexp_lt_m hlogm_le
-  refine ⟨n, G, A, hA_isNE, hopt_pos, ?_⟩
+  have hn_le : n ≤ m := (card_relatedPureLowerJob_le_card_machine k).trans hMk_le
+  refine ⟨n, hn_le, G, A, hA_isNE, hopt_pos, ?_⟩
   rw [hmsA]
   calc (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * G.optMakespan
       ≤ (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * 1 :=

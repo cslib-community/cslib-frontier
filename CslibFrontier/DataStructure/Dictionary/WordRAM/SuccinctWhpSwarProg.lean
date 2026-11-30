@@ -139,12 +139,6 @@ theorem memoryCost_writePackedGen (d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) �
     memoryCost (writePackedGenProg d) s = 4 := by
   rcases d with ⟨⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩, val⟩; rfl
 
-theorem mul_add_lt_mul_bound {A B a b : ℕ} (ha : a < A) (hb : b < B) :
-    a * B + b < A * B := by
-  calc a * B + b < a * B + B := Nat.add_lt_add_left hb _
-    _ = (a + 1) * B := by ring
-    _ ≤ A * B := Nat.mul_le_mul_right _ ha
-
 theorem val_lt_two_pow_valBits {V v : ℕ} (hv : v < V) : v < 2 ^ valBits V :=
   hv.trans_le (Nat.le_pow_clog Nat.one_lt_two V)
 
@@ -1017,9 +1011,9 @@ theorem clientResult_splitFullNodeGenProg {c U V w n_max : ℕ} (hth : whpThresh
   simp only [wp_large_tMin hth, wp_large_wKey hth, wp_large_wVal hth, pure_bind]
   rw [clientResult_bind, clientState_laneGetGenProg, clientResult_laneGetGenProg]
   cases h : metaIsLeaf nd.metaWord <;>
-    simp only [hmod, h, Bool.false_eq_true, ↓reduceIte, clientResult_bind,
-      clientResult_wordTakeLowGenProg, clientResult_wordDropLowGenProg,
-      StateTransitionSpec.clientResult_pure, mkNodeMeta, Nat.zero_add, keyLaneBitsWhp]
+    simp only [hmod, h, Bool.false_eq_true, ↓reduceIte, client_simps,
+      clientResult_wordTakeLowGenProg, clientResult_wordDropLowGenProg, mkNodeMeta, Nat.zero_add,
+      keyLaneBitsWhp]
 
 theorem clientState_splitFullNodeGenProg (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
     (Memory.spec 0).clientState s (splitFullNodeGenProg d) = s := by

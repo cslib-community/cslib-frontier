@@ -69,7 +69,9 @@ in the permutation model of random regular graphs
 leads to `σ k v`, where it is the edge `(k, true)`, which leads back along the inverse permutation.
 -/
 def ofPerms (σ : K → Equiv.Perm V) : RotationMap V (K × Bool) where
-  rot p := bif p.2.2 then ((σ p.2.1).symm p.1, (p.2.1, false)) else (σ p.2.1 p.1, (p.2.1, true))
+  rot
+    | (v, (k, true)) => ((σ k).symm v, (k, false))
+    | (v, (k, false)) => (σ k v, (k, true))
   rot_involutive := by
     rintro ⟨v, k, _ | _⟩ <;> simp
 
@@ -102,10 +104,8 @@ theorem neighbor_ofPerms_true (v : V) (k : K) :
 private theorem card_filter_symm_apply_notMem [DecidableEq V] (τ : Equiv.Perm V)
     (S : Finset V) : #{v ∈ S | τ.symm v ∉ S} = #{v ∈ S | τ v ∉ S} := by
   have h : #{v ∈ S | τ.symm v ∈ S} = #{v ∈ S | τ v ∈ S} := by
-    refine card_nbij' τ.symm τ (fun v hv ↦ ?_) (fun v hv ↦ ?_) (fun v _ ↦ by simp)
-      (fun v _ ↦ by simp) <;>
-    · simp only [coe_filter] at hv ⊢
-      simpa using hv.symm
+    refine card_equiv τ.symm fun v => ?_
+    simp only [mem_filter, Equiv.apply_symm_apply, and_comm]
   have h₁ := card_filter_add_card_filter_not (s := S) fun v ↦ τ.symm v ∈ S
   have h₂ := card_filter_add_card_filter_not (s := S) fun v ↦ τ v ∈ S
   omega
