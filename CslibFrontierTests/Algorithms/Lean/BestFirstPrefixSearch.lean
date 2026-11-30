@@ -114,12 +114,9 @@ example :
   have ⟨hlow, hhigh⟩ :=
     bestFirstSearch_pruning_sandwich (Finset.univ : Finset (Fin 3)) Finset.univ_nonempty
       (by omega : 1 ≤ 3) tiedCost tiedCost_mono
-  have hspec :=
-    bestFirstLoop_spec (Finset.univ : Finset (Fin 3)) Finset.univ_nonempty 3 tiedCost
-      tiedCost_mono (3 * (Finset.univ : Finset (Fin 3)).card) (fun _ ↦ 1)
-      (fun _ _ ↦ by omega) (by decide)
-  rw [← bestFirstSearch_eq] at hspec
-  obtain ⟨_, _, _, hsum, _, _, _⟩ := hspec
+  have hsum :=
+    bestFirstSearch_visited_eq (Finset.univ : Finset (Fin 3)) Finset.univ_nonempty
+      (by omega : 1 ≤ 3) tiedCost tiedCost_mono
   have hlt_count :
       ∑ j : Fin 3, ((Finset.Ico 1 3).filter (fun i ↦ tiedCost i j < (5 : ℕ))).card = 4 := by
     rw [show tiedCost = fun i j ↦ (tiedCostNat i j : ℝ) from rfl, filter_cast_lt]
@@ -132,9 +129,7 @@ example :
   rw [hdStar, hlt_count] at hlow
   rw [hdStar, hle_count] at hhigh
   have hcard : (Finset.univ : Finset (Fin 3)).card = 3 := by decide
-  have hsum_one : ∑ _j ∈ (Finset.univ : Finset (Fin 3)), (1 : ℕ) = 3 := by decide
-  rw [hcard] at hlow hhigh
-  rw [hsum_one] at hsum
+  rw [hcard] at hlow hhigh hsum
   omega
 
 /-! ### Unique-optimum instance (`Fin 2`, `depth = 3`) and `depth = 1` boundary -/
@@ -176,12 +171,9 @@ example :
   have ⟨hlow, hhigh⟩ :=
     bestFirstSearch_pruning_sandwich (Finset.univ : Finset (Fin 2)) Finset.univ_nonempty
       (by omega : 1 ≤ 3) uniqueCost uniqueCost_mono
-  have hspec :=
-    bestFirstLoop_spec (Finset.univ : Finset (Fin 2)) Finset.univ_nonempty 3 uniqueCost
-      uniqueCost_mono (3 * (Finset.univ : Finset (Fin 2)).card) (fun _ ↦ 1)
-      (fun _ _ ↦ by omega) (by decide)
-  rw [← bestFirstSearch_eq] at hspec
-  obtain ⟨_, _, _, hsum, _, _, _⟩ := hspec
+  have hsum :=
+    bestFirstSearch_visited_eq (Finset.univ : Finset (Fin 2)) Finset.univ_nonempty
+      (by omega : 1 ≤ 3) uniqueCost uniqueCost_mono
   have hwin :
       (bestFirstSearch (Finset.univ : Finset (Fin 2)) Finset.univ_nonempty 3 uniqueCost).winner =
         0 := by
@@ -212,9 +204,7 @@ example :
   rw [hdStar, hlt_count] at hlow
   rw [hdStar, hle_count] at hhigh
   have hcard : (Finset.univ : Finset (Fin 2)).card = 2 := by decide
-  have hsum_one : ∑ _j ∈ (Finset.univ : Finset (Fin 2)), (1 : ℕ) = 2 := by decide
-  rw [hcard] at hlow hhigh
-  rw [hsum_one] at hsum
+  rw [hcard] at hlow hhigh hsum
   exact ⟨hwin, by omega, by omega⟩
 
 /-- At the boundary `depth = 1`, `bestFirstSearch_expansion_bounds` forces `0` expansions and

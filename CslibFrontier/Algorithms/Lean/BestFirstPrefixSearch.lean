@@ -262,6 +262,15 @@ theorem bestFirstSearch_optimality {ι : Type*} [DecidableEq ι] (Ξ : Finset ι
   obtain ⟨hout_mem, _, _, _, hopt, _, _⟩ := bestFirstSearch_spec Ξ hΞ hdepth v hv
   exact ⟨hout_mem, hopt⟩
 
+/-- Exact visited-node count identity for `bestFirstSearch`: the sum of final prefix lengths over
+`Ξ` equals `Ξ.card + res.expansions`. -/
+theorem bestFirstSearch_visited_eq {ι : Type*} [DecidableEq ι] (Ξ : Finset ι) (hΞ : Ξ.Nonempty)
+    {depth : ℕ} (hdepth : 1 ≤ depth) (v : ℕ → ι → ℝ)
+    (hv : ∀ j ∈ Ξ, ∀ {l₁ l₂ : ℕ}, l₁ ≤ l₂ → v l₁ j ≤ v l₂ j) :
+    let res := bestFirstSearch Ξ hΞ depth v
+    ∑ j ∈ Ξ, res.finalLen j = Ξ.card + res.expansions :=
+  (bestFirstSearch_spec Ξ hΞ hdepth v hv).2.2.2.1
+
 /-- Node-expansion and visited-node count bounds for `bestFirstSearch`. -/
 theorem bestFirstSearch_expansion_bounds {ι : Type*} [DecidableEq ι] (Ξ : Finset ι)
     (hΞ : Ξ.Nonempty) {depth : ℕ} (hdepth : 1 ≤ depth) (v : ℕ → ι → ℝ)
