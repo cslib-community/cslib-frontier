@@ -1112,8 +1112,8 @@ Cited (`Budish2011`) for the `EF1` (envy-free up to one good) fairness notion (`
 Jeremy Bulow and Paul Klemperer.
 "Auctions Versus Negotiations."
 *The American Economic Review* 86(1), 180–194, 1996.
-Bibliographic metadata only, as given in [roughgarden13cs364a](#roughgarden13cs364a), Lecture #6, reference [1] (p. 7).
-The paper's text was not inspected, so no locator in it is cited; the prior-independent `(n + 1)`-bidder Vickrey revenue theorem is proved following [roughgarden13cs364a](#roughgarden13cs364a), Lecture #6, Theorem 4.1 (p. 6).
+The published paper PDF (https://cramton.umd.edu/market-design-papers/bulow-klemperer-auctions-versus-negotiations.pdf) was consulted on 2026-11-30 for the independent-signals Corollary on p. 189 ("With independent signals and risk-neutral bidders, an absolute English auction with N + 1 bidders is more profitable in expectation than any negotiation with N bidders"), cited in [BulowKlemperer.lean](../CslibFrontier/GameTheory/Mechanism/BulowKlemperer.lean).
+The prior-independent `(n + 1)`-bidder Vickrey revenue theorem is also proved following [roughgarden13cs364a](#roughgarden13cs364a), Lecture #6, Theorem 4.1 (p. 6).
 
 <a id="bunsteinke16"></a>
 ## bunsteinke16
@@ -2744,7 +2744,8 @@ Also cited for `ρ ≤ 1/c` for bit sampling in Hamming space (locator Section 3
 
 Jason D. Hartline.
 *Mechanism Design and Approximation*, book manuscript; chapters 1–7 revised 20 September 2021. http://jasonhartline.com/MDnA/ . The author-hosted Chapter 2, "Equilibrium", was consulted on 2026-11-08 for Definitions 2.3.2 and 2.4.1, §2.3, §2.4, Proposition 2.4.1, Theorem 2.5.1, §2.7 (Corollaries 2.7.1 and 2.7.2, Example 2.7.1), §2.8 (Example 2.8.1) and §2.9; locators follow that version.
-The general i.i.d. first-price equilibrium, conditional-expectation characterization, and uniqueness (`FirstPrice.lean`) and the all-pay auction (`AllPay.lean`) extend that Chapter 2 formalization; no additional theorem or page locators beyond §§2.7–2.9 were re-checked against the PDF in this pass.
+The general i.i.d. first-price equilibrium, conditional-expectation characterization, and uniqueness (`FirstPrice.lean`) and the all-pay auction (`AllPay.lean`) extend that Chapter 2 formalization; no additional theorem or page locators beyond §§2.7–2.9 were re-checked against the Chapter 2 PDF in that pass.
+The author-hosted Chapter 5 PDF (https://jasonhartline.com/MDnA/MDnA-ch5.pdf) was consulted on 2026-11-30 for §5.2.1, Theorem 5.2.1 (p. 165, Bulow–Klemperer theorem for i.i.d. regular single-item environments), cited in [BulowKlemperer.lean](../CslibFrontier/GameTheory/Mechanism/BulowKlemperer.lean).
 
 <a id="hartlinekarlin07"></a>
 ## hartlinekarlin07
