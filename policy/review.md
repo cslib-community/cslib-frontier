@@ -156,10 +156,9 @@ avoidable complexity or duplication affecting the PR; reserve nits for optional 
 Use inline comments for local findings, explain the problem and a concrete change or question,
 and group related points. Authors may disagree: discuss the technical reason and settle the point.
 
-After fixes, review the delta and affected reasoning. Revisit more of the code when a change
-invalidates earlier conclusions. Reuse existing reviews after verifying their scope and source
-identity; do not repeat a full review of unchanged code. Before merging, confirm that the current
-revision is covered and required validation passes.
+After a small fix, review the delta and affected reasoning; after a substantial one, the PR needs a
+[fresh whole review](#fresh-review-after-substantial-change). Before merging, confirm that the
+current revision is covered and required validation passes.
 
 A coordinator may fix conflicts and review findings directly when authorized to edit the branch.
 Check its head and coordinate ownership first; add commits on top, or announce a necessary rebase.
@@ -182,9 +181,63 @@ or human review. Add expertise for uncovered questions, not an approval count or
 
 Every review ends in a verdict for the head it read: a short approval or a clear request for
 changes, written as below. A request to split the PR is a request for changes. A substantive
-concern may need a long explanation; a clean review does not need a checklist of everything
-inspected. Record the reviewed revision, meaningful findings and resolutions once in the PR,
+concern may need a long explanation; a clean approval needs the [review record](#review-record)
+and no other checklist. Record the reviewed revision, meaningful findings and resolutions once in the PR,
 following [CONTRIBUTING.md](../CONTRIBUTING.md#ai-assistance-and-review).
+
+### Review record
+
+Approvals on recent PRs missed duplicates, hand-built constructions, callerless API and overclaims
+that the rules above already cover: the questions had gone unanswered, or a clean scan or a list of
+earlier requests had stood in for the answer. An approval of library changes therefore records,
+for the whole PR and in a few lines each, with declaration names:
+
+1. **Callers.** Each new public declaration's library caller, the issue naming its next use, or the
+   cited result it states; related declarations may be grouped. Interface lemmas count with their
+   definition. Otherwise ask for it to be removed, made private or landed with its first user. The
+   declaring file, its tests and "reusable primitive" are not callers.
+2. **Nearest results.** For each headline and each hand-built object (machine, program, circuit,
+   reduction, invariant), the closest results in the library, CSLib and Mathlib and what they
+   lack. Search by meaning: the conclusion's predicate and object, weaker, stronger and
+   differently encoded forms, and private lemmas of imported and neighbouring files. For a
+   hand-built object, name the closest composition of existing results and the step where it
+   fails; if none fails, request the composition. Also ask what on `main` the PR can now replace.
+   "None found" names the searches; a scan's empty report is not a search.
+3. **Strength.** What the statement adds over those results and who needs the difference. Try to
+   meet it cheaply, by a degenerate witness or a program that ignores its input, and check that
+   each hypothesis is used. Disclosing a gap does not close it.
+4. **Proofs.** For the three longest new proofs and any over 60 lines, the idea in one sentence and
+   whether the length lies in the idea or in plumbing: facts the libraries have, parallel cases, a
+   lower layer than needed. Elaborate a shorter route before requesting it where that is cheap.
+5. **Tests.** Which examples would fail if the declaration they cover were removed or wrong. Ask
+   for the others to be deleted, and do not request examples that a statement cannot observe, such
+   as evaluations beside an existence certificate. A rewritten test keeps its guarantees.
+
+Say what was not read. While a new statement or proof is unread, the verdict is not an approval.
+Read one PR per review context, and post the claim before reading, not with the verdict.
+
+### Fresh review after substantial change
+
+A change made after a review began is *substantial* when it adds or strengthens, weakens or
+otherwise changes a public statement or definition, replaces a construction, adds or replaces a
+proof of more than 30 lines, or changes what the tests check. The next review then covers the whole
+PR against `main`, by a reviewer who took no part in earlier rounds or in the change, in a context
+that has not seen them. That reviewer writes the record before reading the thread, then reads it and
+checks that earlier findings are resolved or no longer apply.
+
+Deletions, privatizations, renames, moves, documentation, and shorter proofs of unchanged statements
+get a delta review, which may be by the same reviewer. A delta review asks the questions of the
+record about the new lines, not only whether the request was met. It completes an earlier review and
+cannot replace one: if earlier rounds left parts unread, those are read before approval.
+
+To keep rounds finite, a fresh reviewer blocks only on what this file, [taste.md](taste.md),
+[statements.md](statements.md) or the library quality standard requires, and reports everything
+found in one verdict. A preference that the author may decline is marked as such. If a third whole
+review would be needed, the coordinator splits or rescopes the PR.
+
+A reviewer says what is wrong and what must hold, and may name an existing result to use. A reviewer
+who supplies the construction, statement or proof has taken part in its design and does not approve
+the result.
 
 ### Verdicts, claims and holds
 
