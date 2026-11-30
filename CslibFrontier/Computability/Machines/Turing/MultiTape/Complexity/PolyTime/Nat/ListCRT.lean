@@ -10,6 +10,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import Mathlib.Data.Nat.ChineseRemainder
 public import Mathlib.Data.Nat.ModEq
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
@@ -30,6 +31,8 @@ pairwise coprime positive moduli and polynomial-time computability on binary-enc
 
 ## Main definitions
 
+* `Turing.MultiTapeTM.ComputableInPolyTime.crtListStep`: single two-modulus recombination step
+  used by both `crtList` and its polynomial-time certificate.
 * `Turing.MultiTapeTM.ComputableInPolyTime.crtList`: folds `(r, m)` pairs into `(acc, M)`
   with `acc < M` and `acc ≡ r [MOD m]`.
 
@@ -37,6 +40,9 @@ pairwise coprime positive moduli and polynomial-time computability on binary-enc
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.crtList_spec`: correctness of `crtList` on
   pairwise coprime positive moduli.
+* `Turing.MultiTapeTM.ComputableInPolyTime.crtList_fst_eq_chineseRemainderOfList_mod`:
+  agreement of the canonical residue `(crtList pairs).1` with Mathlib's
+  `Nat.chineseRemainderOfList` modulo the product of the moduli.
 * `Turing.MultiTapeTM.ComputableInPolyTime.computableInPolyTime_crtList`: polynomial-time
   computability of `crtList` on `encList (encPair encNat encNat)`.
 -/
@@ -47,14 +53,16 @@ open Cslib Turing.MultiTapeTM
 
 namespace Turing.MultiTapeTM.ComputableInPolyTime
 
+/-- Single left-fold step for `crtList`: leaves the accumulator `(acc, M)` unchanged if `p.2 = 0`,
+and otherwise combines `(acc, M)` with `(p.1 % p.2, p.2)` via `Cslib.crtCombine`. -/
+def crtListStep (st p : ℕ × ℕ) : ℕ × ℕ :=
+  if p.2 = 0 then st
+  else (Cslib.crtCombine st.2 p.2 st.1 (p.1 % p.2) (BinaryGcd.modInv st.2 p.2), st.2 * p.2)
+
 /-- Recombine a list of congruence pairs `(r, m)` into a single `(acc, M)` with `acc < M` and
 `acc ≡ r [MOD m]` for pairwise coprime positive moduli `m`. -/
 def crtList (pairs : List (ℕ × ℕ)) : ℕ × ℕ :=
-  pairs.foldl
-    (fun st p =>
-      if p.2 = 0 then st
-      else (Cslib.crtCombine st.2 p.2 st.1 (p.1 % p.2) (BinaryGcd.modInv st.2 p.2), st.2 * p.2))
-    (0, 1)
+  pairs.foldl crtListStep (0, 1)
 
 /-- Correctness of `crtList`: for pairwise coprime positive moduli, `(crtList pairs).2` is the
 product of the moduli, `(crtList pairs).1 < (crtList pairs).2`, and `(crtList pairs).1 ≡ r [MOD m]`
@@ -101,7 +109,8 @@ theorem crtList_spec (pairs : List (ℕ × ℕ))
           (Cslib.crtCombine (crtList pairs).2 q.2 (crtList pairs).1 (q.1 % q.2)
             (BinaryGcd.modInv (crtList pairs).2 q.2), (crtList pairs).2 * q.2) := by
         unfold crtList
-        simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, hpos_q.ne', ↓reduceIte]
+        simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, crtListStep, hpos_q.ne',
+          ↓reduceIte]
       rw [hstep]
       refine ⟨by simp [hmod], Cslib.crtCombine_lt hlt hpos_q _ _, ?_⟩
       intro p hp
@@ -113,13 +122,54 @@ theorem crtList_spec (pairs : List (ℕ × ℕ))
       · rw [List.mem_singleton.mp hp_q]
         exact (Cslib.crtCombine_modEq_right hpos_q hinv _ _).trans (Nat.mod_modEq q.1 q.2)
 
+/-- Agreement of the canonical residue `(crtList pairs).1` with Mathlib's
+`Nat.chineseRemainderOfList`: under pairwise coprimality and positivity of the moduli,
+`(crtList pairs).1` equals the Mathlib residue reduced modulo `(pairs.map Prod.snd).prod`. -/
+theorem crtList_fst_eq_chineseRemainderOfList_mod (pairs : List (ℕ × ℕ))
+    (hpos : ∀ p ∈ pairs, 0 < p.2)
+    (hcop : pairs.Pairwise fun p q => Nat.Coprime p.2 q.2) :
+    (crtList pairs).1 =
+      (Nat.chineseRemainderOfList Prod.fst Prod.snd pairs hcop).val %
+        (pairs.map Prod.snd).prod := by
+  obtain ⟨hmod, hlt, hcong⟩ := crtList_spec pairs hpos hcop
+  set k := (Nat.chineseRemainderOfList Prod.fst Prod.snd pairs hcop).val
+  have hk : ∀ p ∈ pairs, k ≡ p.1 [MOD p.2] :=
+    (Nat.chineseRemainderOfList Prod.fst Prod.snd pairs hcop).property
+  have hmodEq : ∀ (l : List (ℕ × ℕ)),
+      l.Pairwise (fun p q => Nat.Coprime p.2 q.2) →
+      (∀ p ∈ l, (crtList pairs).1 ≡ k [MOD p.2]) →
+      (crtList pairs).1 ≡ k [MOD (l.map Prod.snd).prod] := by
+    intro l hl hcl
+    induction l with
+    | nil =>
+        simp [Nat.ModEq, Nat.mod_one]
+    | cons a tl ih =>
+        rw [List.pairwise_cons] at hl
+        simp only [List.map_cons, List.prod_cons]
+        have hcop_prod : Nat.Coprime a.2 (tl.map Prod.snd).prod := by
+          have haux : ∀ l : List (ℕ × ℕ), (∀ p ∈ l, Nat.Coprime a.2 p.2) →
+              Nat.Coprime a.2 (l.map Prod.snd).prod := by
+            intro l
+            induction l with
+            | nil => intro _; simp
+            | cons b bs ihbs =>
+                intro h
+                simp only [List.map_cons, List.prod_cons]
+                exact (h b (List.mem_cons_self ..)).mul_right
+                  (ihbs fun p hp => h p (List.mem_cons_of_mem _ hp))
+          exact haux tl hl.1
+        exact (Nat.modEq_and_modEq_iff_modEq_mul hcop_prod).mp
+          ⟨hcl a (List.mem_cons_self ..),
+           ih hl.2 (fun p hp => hcl p (List.mem_cons_of_mem _ hp))⟩
+  have hall : (crtList pairs).1 ≡ k [MOD (pairs.map Prod.snd).prod] :=
+    hmodEq pairs hcop (fun p hp => (hcong p hp).trans (hk p hp).symm)
+  rw [Nat.ModEq, Nat.mod_eq_of_lt (hmod ▸ hlt)] at hall
+  exact hall
+
 /-- `crtList` is computable in polynomial time on binary-encoded lists of pairs. -/
 theorem computableInPolyTime_crtList :
     ComputableInPolyTime crtList (encList (encPair encNat encNat)) (encPair encNat encNat) := by
-  let step : (ℕ × ℕ) → (ℕ × ℕ) → (ℕ × ℕ) := fun st p =>
-    if p.2 = 0 then st
-    else (Cslib.crtCombine st.2 p.2 st.1 (p.1 % p.2) (BinaryGcd.modInv st.2 p.2), st.2 * p.2)
-  have hstep : ComputableInPolyTime (fun x : (ℕ × ℕ) × (ℕ × ℕ) => step x.1 x.2)
+  have hstep : ComputableInPolyTime (fun x : (ℕ × ℕ) × (ℕ × ℕ) => crtListStep x.1 x.2)
       (encPair (encPair encNat encNat) (encPair encNat encNat))
       (encPair encNat encNat) := by
     let enc := encPair (encPair encNat encNat) (encPair encNat encNat)
@@ -166,13 +216,13 @@ theorem computableInPolyTime_crtList :
         omega
   unfold crtList
   refine (ComputableInPolyTime.foldl_spec
-    (list := id) (init := fun _ => (0, 1)) (step := step)
+    (list := id) (init := fun _ => (0, 1)) (step := crtListStep)
     ComputableInPolyTime.id' (.const (0, 1)) hstep
     (invariant := fun _ consumed st =>
       st.1 < st.2 ∧ st.2 ≤ (consumed.map fun p : ℕ × ℕ => max 1 p.2).prod)
     (fun _ => ⟨by omega, by simp⟩)
     (fun _ consumed st q _ ⟨hst1, hst2⟩ => by
-      dsimp only [step]
+      dsimp only [crtListStep]
       split_ifs with hq0
       · refine ⟨hst1, hst2.trans ?_⟩
         simp [hq0]

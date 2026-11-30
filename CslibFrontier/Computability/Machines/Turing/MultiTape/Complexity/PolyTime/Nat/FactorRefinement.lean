@@ -10,7 +10,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Foundations.NumberTheory.AKS.Criterion
 public import Mathlib.Data.Nat.GCD.Basic
+public import Mathlib.Data.Nat.Multiplicity
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -25,19 +27,26 @@ import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Data.Nat.NthRoot.Defs
 
 /-!
-# Polynomial-Time Factor Refinement, Valuation, and Perfect-Power Extraction
+# Polynomial-Time Coprime-Basis Refinement, Multiplicity, and Perfect-Power Extraction
 
 This module implements and certifies three deterministic polynomial-time integer arithmetic
 algorithms on binary-encoded natural numbers:
 
-1. **Factor refinement** (`factorRefinement`): Bach–Driscoll–Shallit style coprime-basis
-   refinement via product-halving `gcd` splitting, producing a pairwise coprime basis of integers
-   `≥ 2` that multiplicatively generates all input integers `≥ 2`.
-2. **Repeated-division valuation** (`natValuation`): computes the `m`-adic valuation `v_m(a)`
-   for `m ≥ 2` and proves reconstruction of any element in the multiplicative span of a pairwise
-   coprime basis (`eq_prod_pow_natValuation`).
+1. **Coprime-basis refinement** (`factorRefinement`): produces a pairwise coprime basis of
+   integers `≥ 2` that multiplicatively generates all input integers `≥ 2` (the basis elements
+   themselves may be composite). Following Bach, Driscoll, and Shallit [BachDriscollShallit1993],
+   *Factor refinement* (Journal of Algorithms 15(2), 199–222, 1993), each non-coprime pair
+   `(u, v)` is split via `g = gcd(u, v)` into `[u / g, g, v / g]`. Whereas Bach–Driscoll–Shallit
+   achieve an $O((\log n)^2)$ refinement schedule via structured pair selection, this executable
+   variant runs `refineStep` for the simpler bit-sum stopping bound `listBitSum xs = ∑ x, x.size`,
+   which suffices for a polynomial-time certificate via the product-halving invariant.
+2. **Repeated-division multiplicity** (`natValuation`, `multiplicity`): computes Mathlib's
+   `multiplicity m a` via bounded repeated division (`natValuationStep`), proving unconditional
+   agreement `natValuation_eq_multiplicity` (including `a = 0` and `m < 2`), certifying
+   `computableInPolyTime_multiplicity`, and proving reconstruction of any element in the
+   multiplicative span of a pairwise coprime basis (`eq_prod_pow_natValuation`).
 3. **Maximal perfect-power extraction** (`extractPerfectPower`): finds `(n, g)` with `n ^ g = m`
-   and `n` not a nontrivial perfect power, using capped exponentiation (`cappedPow`) and integer
+   and `¬ Cslib.AKS.IsPerfectPower n`, using capped exponentiation (`cappedPow`) and integer
    `e`-th roots.
 
 ## Main definitions
@@ -46,22 +55,23 @@ algorithms on binary-encoded natural numbers:
   basis refinement.
 * `Turing.MultiTapeTM.ComputableInPolyTime.InMulSpan`: multiplicative span of a
   basis list.
-* `Turing.MultiTapeTM.ComputableInPolyTime.natValuation`: base-`m` valuation via
-  iterated division.
+* `Turing.MultiTapeTM.ComputableInPolyTime.natValuationStep`, `natValuation`:
+  shared division step and base-`m` valuation via iterated division.
 * `Turing.MultiTapeTM.ComputableInPolyTime.cappedPow`, `extractPerfectPower`:
   bounded exponentiation and maximal perfect-power extraction.
 
 ## Main results
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.factorRefinement_spec`,
-  `computableInPolyTime_factorRefinement`: correctness and polynomial-time computability of factor
-  refinement.
+  `computableInPolyTime_factorRefinement`: correctness and polynomial-time computability of
+  coprime-basis refinement.
 * `Turing.MultiTapeTM.ComputableInPolyTime.natValuation_spec`,
-  `eq_prod_pow_natValuation`, `computableInPolyTime_natValuation`: correctness and
-  polynomial-time computability of repeated-division valuation.
+  `natValuation_eq_multiplicity`, `eq_prod_pow_natValuation`,
+  `computableInPolyTime_natValuation`, `computableInPolyTime_multiplicity`:
+  correctness, agreement with `multiplicity`, and polynomial-time computability.
 * `Turing.MultiTapeTM.ComputableInPolyTime.extractPerfectPower_spec`,
-  `computableInPolyTime_extractPerfectPower`: correctness and polynomial-time computability of
-  maximal perfect-power extraction.
+  `computableInPolyTime_extractPerfectPower`: correctness (using `Cslib.AKS.IsPerfectPower`)
+  and polynomial-time computability of maximal perfect-power extraction.
 -/
 
 public section
@@ -755,18 +765,23 @@ theorem computableInPolyTime_factorRefinement :
           ((prod_le_two_pow_listBitSum _).trans (Nat.pow_le_pow_right (by omega) hbits_le))
       exact encList_length_le_of_prod_le hge2 hprod_le)).1
 
+/-- Single repeated-division step for `natValuation`: divides the current quotient by `m` and
+increments the counter when `m ∣ st.1`, otherwise leaves `st` unchanged. -/
+def natValuationStep (m : ℕ) (st : ℕ × ℕ) : ℕ × ℕ :=
+  if st.1 % m = 0 then (st.1 / m, st.2 + 1) else st
+
 /-- Compute the `m`-adic valuation `v_m(a)` (number of times `m ≥ 2` divides `a ≥ 1`) by iterating
 `a.size` steps. -/
 def natValuation (a m : ℕ) : ℕ :=
   if a = 0 ∨ m < 2 then 0
-  else ((fun st : ℕ × ℕ => if st.1 % m = 0 then (st.1 / m, st.2 + 1) else st)^[a.size] (a, 0)).2
+  else ((natValuationStep m)^[a.size] (a, 0)).2
 
 /-- Specification of `natValuation a m`: for `a > 0` and `m ≥ 2`, `m ^ v ∣ a` and
 `¬ m ∣ a / m ^ v`. -/
 theorem natValuation_spec {a m : ℕ} (ha : 0 < a) (hm : 2 ≤ m) :
     let v := natValuation a m
     m ^ v ∣ a ∧ ¬ m ∣ (a / m ^ v) ∧ v ≤ a.size := by
-  let step : ℕ × ℕ → ℕ × ℕ := fun st => if st.1 % m = 0 then (st.1 / m, st.2 + 1) else st
+  let step : ℕ × ℕ → ℕ × ℕ := natValuationStep m
   have hstep_app : ∀ st : ℕ × ℕ,
       step st = if st.1 % m = 0 then (st.1 / m, st.2 + 1) else st := fun _ => rfl
   have hinv : ∀ t : ℕ,
@@ -832,6 +847,41 @@ theorem natValuation_spec {a m : ℕ} (ha : 0 < a) (hm : 2 ≤ m) :
   refine ⟨⟨q, by rw [← hmul, mul_comm]⟩, ?_, hle⟩
   rw [hq]
   exact fun hd => hndvd (Nat.mod_eq_zero_of_dvd hd)
+
+/-- Unconditional agreement of the bounded repeated-division loop `natValuation a m` with
+Mathlib's `multiplicity m a` (including `a = 0`, `m = 0`, and `m = 1`). -/
+theorem natValuation_eq_multiplicity (a m : ℕ) : natValuation a m = multiplicity m a := by
+  by_cases ha : a = 0
+  · subst ha
+    have hnot : ¬ FiniteMultiplicity m 0 := by
+      rw [Nat.finiteMultiplicity_iff]
+      omega
+    simp only [natValuation, true_or, ↓reduceIte, multiplicity, emultiplicity_eq_top.mpr hnot,
+      ENat.toNat_top]
+  by_cases hm : m < 2
+  · have hcases : m = 0 ∨ m = 1 := by omega
+    rcases hcases with rfl | rfl
+    · have hfin : FiniteMultiplicity 0 a := Nat.finiteMultiplicity_iff.mpr ⟨by omega, by omega⟩
+      have hndvd : ¬ (0 : ℕ) ∣ a := fun hd => ha (zero_dvd_iff.mp hd)
+      simp only [natValuation, hm, or_true, ↓reduceIte]
+      exact ((multiplicity_eq_zero hfin).mpr hndvd).symm
+    · have hnot : ¬ FiniteMultiplicity 1 a := by
+        rw [Nat.finiteMultiplicity_iff]
+        omega
+      simp only [natValuation, hm, or_true, ↓reduceIte, multiplicity, emultiplicity_eq_top.mpr hnot,
+        ENat.toNat_top]
+  · have ha' : 0 < a := Nat.pos_of_ne_zero ha
+    have hm' : 2 ≤ m := by omega
+    have hfin : FiniteMultiplicity m a := Nat.finiteMultiplicity_iff.mpr ⟨by omega, ha'⟩
+    obtain ⟨hdvd, hndvd, _⟩ := natValuation_spec ha' hm'
+    set v := natValuation a m
+    symm
+    rw [hfin.multiplicity_eq_iff]
+    refine ⟨hdvd, fun hpow => hndvd ?_⟩
+    rcases hpow with ⟨k, hk⟩
+    refine ⟨k, ?_⟩
+    have hmpos : 0 < m ^ v := pow_pos (by omega) _
+    rw [hk, pow_succ, mul_assoc, Nat.mul_div_cancel_left _ hmpos]
 
 /-- For a pairwise coprime list `B` of integers `≥ 2`, any `a` in `InMulSpan B a` equals
 `∏_{m ∈ B} m ^ natValuation a m`. -/
@@ -1010,11 +1060,11 @@ def extractPerfectPower (m : ℕ) : ℕ × ℕ :=
     (Nat.nthRoot g m, g)
 
 /-- Specification of `extractPerfectPower m`: for `2 ≤ m`, `(n, g) = extractPerfectPower m`
-satisfies `2 ≤ n`, `1 ≤ g ≤ m.size`, `n ^ g = m`, and `∀ r ≥ 2, ∀ b : ℕ, b ^ r ≠ n`. -/
+satisfies `2 ≤ n`, `1 ≤ g ≤ m.size`, `n ^ g = m`, and `¬ Cslib.AKS.IsPerfectPower n`. -/
 theorem extractPerfectPower_spec {m : ℕ} (hm : 2 ≤ m) :
     let ng := extractPerfectPower m
     2 ≤ ng.1 ∧ 1 ≤ ng.2 ∧ ng.2 ≤ m.size ∧ ng.1 ^ ng.2 = m ∧
-    (∀ r : ℕ, 2 ≤ r → ∀ b : ℕ, b ^ r ≠ ng.1) := by
+    ¬ Cslib.AKS.IsPerfectPower ng.1 := by
   have hm_not : ¬ m < 2 := by omega
   let pred : ℕ → Bool := fun e => decide (1 ≤ e) && decide (cappedPow m (Nat.nthRoot e m) e = m)
   have h1_mem : 1 ∈ (List.range (m.size + 1)).reverse := by
@@ -1106,7 +1156,7 @@ theorem extractPerfectPower_spec {m : ℕ} (hm : 2 ≤ m) :
     have hpred_false := hmax (r * g) hrg_gt hrg_lt_sz
     rw [hpred_true] at hpred_false
     exact Bool.noConfusion hpred_false
-  exact ⟨hn2, hg1, hg_le, hpow, hnotpow⟩
+  exact ⟨hn2, hg1, hg_le, hpow, fun ⟨b, r, hr, hbn⟩ => hnotpow r hr b hbn⟩
 
 /-- `natValuation` is computable in polynomial time on binary naturals. -/
 theorem computableInPolyTime_natValuation :
@@ -1117,7 +1167,7 @@ theorem computableInPolyTime_natValuation :
   have hm : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) enc encNat := by fun_prop
   have hcount : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.size) enc encUnary := by fun_prop
   have hstep : ComputableInPolyTime
-      (fun q : ℕ × (ℕ × ℕ) => if q.2.1 % q.1 = 0 then (q.2.1 / q.1, q.2.2 + 1) else q.2)
+      (fun q : ℕ × (ℕ × ℕ) => natValuationStep q.1 q.2)
       (encPair encNat (encPair encNat encNat)) (encPair encNat encNat) := by
     let e2 := encPair encNat (encPair encNat encNat)
     have hm2 : ComputableInPolyTime (fun q : ℕ × (ℕ × ℕ) => q.1) e2 encNat := by fun_prop
@@ -1129,18 +1179,17 @@ theorem computableInPolyTime_natValuation :
         (ComputableInPolyTime.binary_add.comp (hv.prod (.const 1))))
       (ComputableInPolyTime.snd _ _)
   have hiter : ComputableInPolyTime
-      (fun p : ℕ × ℕ =>
-        ((fun st : ℕ × ℕ => if st.1 % p.2 = 0 then (st.1 / p.2, st.2 + 1) else st)^[p.1.size]
-          (p.1, 0)).2)
+      (fun p : ℕ × ℕ => ((natValuationStep p.2)^[p.1.size] (p.1, 0)).2)
       enc encNat := by
     refine (ComputableInPolyTime.iterateWith_spec
       (par := fun p : ℕ × ℕ => p.2) (count := fun p => p.1.size)
       (init := fun p => (p.1, 0))
-      (step := fun m st => if st.1 % m = 0 then (st.1 / m, st.2 + 1) else st)
+      (step := natValuationStep)
       hm hcount (ha.prod (.const 0)) hstep
       (invariant := fun p i st => st.1 ≤ p.1 ∧ st.2 ≤ i)
       (fun _ => ⟨le_rfl, le_rfl⟩)
       (fun p i st _ ⟨h1, h2⟩ => by
+        dsimp only [natValuationStep]
         split_ifs
         · exact ⟨(Nat.div_le_self _ _).trans h1, by omega⟩
         · exact ⟨h1, by omega⟩)
@@ -1165,6 +1214,16 @@ theorem computableInPolyTime_natValuation :
   funext ⟨a, m⟩
   unfold natValuation
   by_cases h1 : a = 0 <;> by_cases h2 : m < 2 <;> simp [h1, h2]
+
+/-- Mathlib's `multiplicity m a` (on `(a, m)`) is computable in polynomial time on binary
+naturals. -/
+theorem computableInPolyTime_multiplicity :
+    ComputableInPolyTime (fun p : ℕ × ℕ => multiplicity p.2 p.1)
+      (encPair encNat encNat) encNat := by
+  have h := computableInPolyTime_natValuation
+  convert h using 1
+  funext p
+  exact (natValuation_eq_multiplicity p.1 p.2).symm
 
 /-- `cappedPow` is computable in polynomial time on `((cap, b), e)` with unary `e`. -/
 theorem computableInPolyTime_cappedPow :

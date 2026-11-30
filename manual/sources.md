@@ -466,6 +466,13 @@ In [MatroidSecretary.lean](../CslibFrontier/Probability/OptimalStopping/MatroidS
 In [TransversalSecretary.lean](../CslibFrontier/Probability/OptimalStopping/TransversalSecretary.lean), `priceSamplingMatch` and `sum_le_four_mul_degree_mul_expectedPriceSampling` formalize §4 Theorem 4.1 (`4d`-approximation) using strict `<` pricing, well-behaved weights, `2 ≤ |L|`, and `Finset.exists_min_image` without requiring a linear order on `R`; `priceSamplingUSV_ir` and `priceSamplingUSV_truthful` formalize §4 Theorem 4.2 ex-post IR and DSIC truthfulness without any degree restriction.
 §§5–6 (graphic matroids and Karger truncation reduction) are left open.
 
+<a id="bachdriscollshallit1993"></a>
+## bachdriscollshallit1993
+
+Eric Bach, James Driscoll and Jeffrey Shallit.
+"Factor Refinement."
+*Journal of Algorithms* 15(2), 199–222, 1993. https://doi.org/10.1006/jagm.1993.1038 . Cited by [FactorRefinement.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/FactorRefinement.lean) for pairwise coprime basis refinement via `gcd` splitting; the Lean development uses the simpler total bit-sum stopping bound `listBitSum xs` for its polynomial-time certificate rather than the paper's $O((\log n)^2)$ refinement schedule, and produces pairwise coprime basis elements `≥ 2` (possibly composite) generating the input multiplicatively.
+
 <a id="baloghbekesidosaepsteinlevin18"></a>
 ## baloghbekesidosaepsteinlevin18
 
