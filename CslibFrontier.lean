@@ -2685,6 +2685,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Invariant
 public import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
 public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
+public import CslibFrontier.Computability.QueryComplexity.DecisionTreeRevealment
 public import CslibFrontier.Logics.BooleanClone.Classification
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Space
