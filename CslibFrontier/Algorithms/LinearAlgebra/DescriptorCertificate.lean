@@ -54,7 +54,8 @@ input.
 * `Cslib.LinearAlgebra.DecouplingCert.toDecoupling`: an accepted certificate is an index-one
   decoupling of the real system, with `DecouplingCert.A` as its state matrix
   (`DecouplingCert.A_toDecoupling`).
-* `Cslib.LinearAlgebra.isEquilibrium_of_isEquilibriumRows`: soundness of the equilibrium check.
+* `Cslib.LinearAlgebra.isEquilibrium_of_isEquilibriumRows`: soundness of the equilibrium check,
+  and `Cslib.LinearAlgebra.isEquilibriumRows_of_mulVec_add_eq_zero`: its completeness over `ℚ`.
 * `Cslib.LinearAlgebra.DecouplingCert.isExponentiallyStableAt_of_check`: a checked decoupling and
   equilibrium transfer exponential stability of `ẋ = A x` to the descriptor equilibrium.
 -/
@@ -204,6 +205,25 @@ theorem isEquilibrium_of_isEquilibriumRows {N m : ℕ} {E F G : List (List ℚ)}
     Rat.cast_sum, Rat.cast_mul] at hi
   change (realOfRows N N F *ᵥ realOfList N z₀) i + realOfList N b i = 0
   simpa only [mulVec, dotProduct, realOfRows, map_apply] using hi
+
+private theorem sumIsZero_of_getD : ∀ {n : ℕ} {v w : List ℚ},
+    (∀ i < n, v.getD i 0 + w.getD i 0 = 0) → sumIsZero n v w = true
+  | 0, _, _, _ => rfl
+  | n + 1, v, w, h => by
+    simp only [sumIsZero, Bool.and_eq_true, beq_iff_eq]
+    refine ⟨?_, sumIsZero_of_getD fun i hi => ?_⟩
+    · have := h 0 (Nat.succ_pos n)
+      cases v <;> cases w <;> simp_all
+    · have := h (i + 1) (by omega)
+      cases v <;> cases w <;> simp_all
+
+/-- **Completeness of the equilibrium check** over `ℚ`: a rational solution of `F z₀ + b = 0` is
+accepted. -/
+theorem isEquilibriumRows_of_mulVec_add_eq_zero {N : ℕ} {F : List (List ℚ)} {b z₀ : List ℚ}
+    (h : ofLists N N F *ᵥ ofList N z₀ + ofList N b = 0) : isEquilibriumRows N F b z₀ = true := by
+  refine sumIsZero_of_getD fun i hi => ?_
+  have := congrFun h ⟨i, hi⟩
+  rwa [Pi.add_apply, ← ofList_rowsMulVec, ofList_apply, ofList_apply] at this
 
 /-! ### Decoupling certificates -/
 

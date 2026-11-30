@@ -19,6 +19,11 @@ import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
   and the source current has nowhere to go: the contradiction `w = (1, 1, 1)` is accepted and
   there is no operating point. The weighted sum involves the capacitor's derivative term, and in
   fact the ramp `φ₁ = t` is a trajectory, so every trajectory-level contradiction is rejected.
+* **An input port** (`driven`): a source `v = 1 + u₀[0]` driven by input port 0, in parallel with
+  a fixed 2 V source. The same weighted contradiction `w = (0, 1, -1)` is rejected at the input
+  `u₀ = 1`, where the two sources agree, and accepted at `u₀ = 2`, so the checks read the input
+  term `G u₀`. At `u₀ = 1` the circulating current is not determined (an accepted ambiguity
+  certificate), and at `u₀ = 2` there is no operating point.
 * **Untrusted generation**: Bareiss elimination (`ratKernelBasis`, `ratSolve`) produces the
   certificates of these tests and of the parallel voltage sources of `CircuitMNA.lean`, and the
   checkers accept them.
@@ -94,6 +99,49 @@ theorem iCap_no_trajectory_contradiction (w : List ℚ) :
     (Bool.eq_true_of_not_eq_false hw) (uniqueDiffOn_Ici 0) iCap_ramp self_mem_Ici
     (Subsingleton.elim _ _)
 
+/-! ### A source driven by an input port -/
+
+/-- A source `v = 1 + u₀[0]` from node 1 to ground, driven by input port 0, in parallel with a
+fixed 2 V source. -/
+abbrev driven : Netlist where
+  nodes := 1
+  inputs := 1
+  branches := [⟨1, 0, .voltageSource 1 (some 0)⟩, ⟨1, 0, .voltageSource 2 none⟩]
+
+theorem driven_check : driven.check = true := by decide +kernel
+
+/-- At the input `1` the two sources agree: the branch rows, subtracted, give `0 = 0`. -/
+example : driven.checkDCContradiction [1] [0, 1, -1] = false := by decide +kernel
+
+/-- At the input `2` the same weights give `0 = 3 - 2`. -/
+theorem driven_contradiction : driven.checkDCContradiction [2] [0, 1, -1] = true := by
+  decide +kernel
+
+/-- **No operating point at the input `2`.** -/
+theorem driven_no_operating_point (φ₀ : Fin driven.nodes → ℝ)
+    (i₀ : Fin driven.branches.length → ℝ) :
+    ¬ driven.IsTrajectoryOn (fun _ => realOfList driven.inputs [2]) (fun _ => φ₀) (fun _ => i₀)
+      (Ici 0) :=
+  driven.not_isTrajectoryOn_const_of_checkDCContradiction driven_check driven_contradiction
+    (uniqueDiffOn_Ici 0) nonempty_Ici φ₀ i₀
+
+/-- At the input `1`: the operating point `φ₁ = 2`, `i = 0`, and a current circulating through
+the two sources. -/
+def drivenCert : DCAmbiguityCert := ⟨[2, 0, 0], [0, 1, -1]⟩
+
+theorem drivenCert_check : driven.checkDCAmbiguity [1] (.current 0) drivenCert = true := by
+  decide +kernel
+
+/-- The same certificate at the input `2`: its point is not a solution. -/
+example : driven.checkDCAmbiguity [2] (.current 0) drivenCert = false := by decide +kernel
+
+/-- **The current of the driven source is not determined at the input `1`.** -/
+theorem driven_ambiguous (y : ℝ) :
+    ∃ φ₀ i₀, driven.IsTrajectoryOn (fun _ => realOfList driven.inputs [1])
+      (fun _ => φ₀) (fun _ => i₀) (Ici 0) ∧ (Probe.current 0).eval φ₀ i₀ = y :=
+  driven.exists_isTrajectoryOn_const_eval_eq_of_checkDCAmbiguity driven_check
+    drivenCert_check (uniqueDiffOn_Ici 0) y
+
 /-! ### Untrusted generation by Bareiss elimination -/
 
 /-- A contradiction vector from a basis of the left null space of `F`. -/
@@ -110,7 +158,7 @@ def trajectoryWitness (c : Netlist) (u₀ : List ℚ) : Option (List ℚ) :=
 /-- An ambiguity certificate from a solution of `F z = -(G u₀ + b)` and a basis of the null space
 of `F`. -/
 def ambiguityWitness (c : Netlist) (u₀ : List ℚ) (p : Probe) : Option DCAmbiguityCert :=
-  let rhs := (List.zipWith (· + ·) (rowsMulVec c.size c.inputs c.gRows u₀) c.bList).map (- ·)
+  let rhs := (c.dcForcing u₀).map (- ·)
   match (ratSolve ⟨⟨c.size, c.size, c.fRows⟩, rhs⟩).solution,
     (ratKernelBasis ⟨c.size, c.size, c.fRows⟩).find?
       (fun k => (rowsMulVec 1 c.size (c.probeRows [p]) k).headD 0 != 0) with
@@ -137,5 +185,14 @@ example : (ambiguityWitness capFloat [] (.voltage 2 0)).any
 
 /-- No ambiguity certificate exists for the determined potential of node 1. -/
 example : ambiguityWitness capFloat [] (.voltage 1 0) = none := by decide +kernel
+
+/-- The driven source: a contradiction is found at the input `2` but not at `1`, and an ambiguity
+certificate at `1` but not at `2`. -/
+example : (contradictionWitness driven [2]).any (driven.checkDCContradiction [2]) = true := by
+  decide +kernel
+example : contradictionWitness driven [1] = none := by decide +kernel
+example : (ambiguityWitness driven [1] (.current 0)).any
+    (driven.checkDCAmbiguity [1] (.current 0)) = true := by decide +kernel
+example : ambiguityWitness driven [2] (.current 0) = none := by decide +kernel
 
 end CslibFrontierTests.CircuitDCCertificate
