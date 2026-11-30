@@ -6,9 +6,9 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase
-public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-public import Mathlib.Data.Finset.Card
+public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
@@ -21,9 +21,19 @@ import Mathlib.Tactic.Ring
 /-!
 # Smolensky Direct-Product Bound for Multiplicative Phase Characters
 
-This module proves an unconditional direct-product agreement upper bound for low-degree Boolean
-polynomials approximating the `t`-fold tensor product of multiplicative phase characters
-`∏ i, ω^{|x_i|}` over an arbitrary field `F` containing a nontrivial root `ω ≠ 1`.
+This module proves an unconditional direct-product agreement upper bound for a `t`-tuple of
+low-degree Boolean polynomials `P : Fin t → ((Fin t × Fin n) → Bool) → F` simultaneously agreeing
+with the `t` individual block multiplicative phase characters
+`x ↦ ω ^ weight (fun j => x (i, j))` (`i : Fin t`) over an arbitrary field `F` and any `ω : F`
+with `ω ≠ 0` and `ω ≠ 1`.
+
+**Provenance.** This is an original direct-product extension of Smolensky's polynomial-degree
+method [Smolensky1987] (compare the single-block agreement bound
+`Cslib.BitString.card_agree_phaseChar_le` in
+`CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase`), extending it from one polynomial
+agreeing with one phase character to simultaneous agreement of `t` degree-`D` polynomials with `t`
+block characters via a blockwise subspace-dimension bound (`card_agree_phaseChar_direct_product_le`)
+and Hoeffding concentration across the `t` independent blocks (`card_blockExcess_le_exp`).
 
 ## Main definitions
 
@@ -33,12 +43,17 @@ polynomials approximating the `t`-fold tensor product of multiplicative phase ch
 ## Main results
 
 * `Cslib.Circuits.Boolean.Smolensky.card_agree_phaseChar_direct_product_le`:
-  subspace dimension bound on the number of inputs where a degree-`D` polynomial agrees with the
-  `t`-fold character product.
+  subspace dimension bound on the number of inputs where a `t`-tuple of degree-`D` polynomials
+  simultaneously agrees with the `t` individual block phase characters.
 * `Cslib.Circuits.Boolean.Smolensky.card_blockExcess_le_exp`: Hoeffding
   concentration upper bound on the number of coordinate subsets of small block excess.
 * `Cslib.Circuits.Boolean.Smolensky.smolensky_phaseChar_direct_product`:
-  combined exponential direct-product agreement bound.
+  combined exponential direct-product agreement bound `#G / 2 ^ (t * n) ≤ exp (-(9 / 50) * t)`.
+
+## References
+
+* [R. Smolensky, *Algebraic methods in the theory of lower bounds for Boolean circuit
+  complexity*][Smolensky1987]
 -/
 
 public section
@@ -48,65 +63,37 @@ namespace Cslib.Circuits.Boolean.Smolensky
 open Finset Cslib Cslib.BitString Cslib.Probability
 open scoped Real
 
-/-! ### Part 1: Smolensky Direct-Product Theorem for multiplicative characters -/
+/-! ### Direct-product bound for block multiplicative phase characters -/
 
 /-- Excess count of a coordinate subset `U ⊆ Fin t × Fin n` above half-size `n / 2` in each block,
 summed across all `t` blocks: `∑ i : Fin t, (#(U ∩ block_i) - n / 2)`. -/
 def blockExcess {t n : ℕ} (U : Finset (Fin t × Fin n)) : ℕ :=
   ∑ i : Fin t, ((U.filter fun p => p.1 = i).card - n / 2)
 
-/-- Product of two Boolean monomials equals the monomial of the union of their supports
-(since `bitVal F b * bitVal F b = bitVal F b`). -/
-private theorem monomial_mul_monomial {F ι : Type*} [CommRing F] [DecidableEq ι]
-    (A B : Finset ι) :
-    monomial F A * monomial F B = monomial F (A ∪ B) := by
-  funext x
-  simp only [Pi.mul_apply, monomial]
-  have h1 : ∏ i ∈ A, bitVal F (x i) =
-      (∏ i ∈ A \ B, bitVal F (x i)) * ∏ i ∈ A ∩ B, bitVal F (x i) := by
-    have hA : A = (A \ B) ∪ (A ∩ B) := by
-      ext i; simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_inter]; tauto
-    have hd : Disjoint (A \ B) (A ∩ B) := by
-      rw [Finset.disjoint_left]; intro i h1 h2
-      simp only [Finset.mem_sdiff, Finset.mem_inter] at h1 h2; tauto
-    conv_lhs => rw [hA]
-    exact Finset.prod_union hd
-  have h2 : ∏ i ∈ B, bitVal F (x i) =
-      (∏ i ∈ B \ A, bitVal F (x i)) * ∏ i ∈ A ∩ B, bitVal F (x i) := by
-    have hB : B = (B \ A) ∪ (A ∩ B) := by
-      ext i; simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_inter]; tauto
-    have hd : Disjoint (B \ A) (A ∩ B) := by
-      rw [Finset.disjoint_left]; intro i h1 h2
-      simp only [Finset.mem_sdiff, Finset.mem_inter] at h1 h2; tauto
-    conv_lhs => rw [hB]
-    exact Finset.prod_union hd
-  have hsq : (∏ i ∈ A ∩ B, bitVal F (x i)) * (∏ i ∈ A ∩ B, bitVal F (x i)) =
-      ∏ i ∈ A ∩ B, bitVal F (x i) := by
-    rw [← Finset.prod_mul_distrib]
-    refine Finset.prod_congr rfl fun i _ => ?_
-    cases x i <;> simp [bitVal]
-  have hunion : A ∪ B = (A \ B) ∪ ((B \ A) ∪ (A ∩ B)) := by
-    ext i; simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_inter]; tauto
-  have hd1 : Disjoint (A \ B) ((B \ A) ∪ (A ∩ B)) := by
-    rw [Finset.disjoint_left]; intro i hi1 hi2
-    simp only [Finset.mem_sdiff, Finset.mem_union, Finset.mem_inter] at hi1 hi2; tauto
-  have hd2 : Disjoint (B \ A) (A ∩ B) := by
-    rw [Finset.disjoint_left]; intro i hi1 hi2
-    simp only [Finset.mem_sdiff, Finset.mem_inter] at hi1 hi2; tauto
-  rw [hunion, Finset.prod_union hd1, Finset.prod_union hd2, h1, h2]
-  calc (∏ i ∈ A \ B, bitVal F (x i)) * (∏ i ∈ A ∩ B, bitVal F (x i)) *
-          ((∏ i ∈ B \ A, bitVal F (x i)) * (∏ i ∈ A ∩ B, bitVal F (x i)))
-      = (∏ i ∈ A \ B, bitVal F (x i)) * (∏ i ∈ B \ A, bitVal F (x i)) *
-          ((∏ i ∈ A ∩ B, bitVal F (x i)) * (∏ i ∈ A ∩ B, bitVal F (x i))) := by ring
-    _ = (∏ i ∈ A \ B, bitVal F (x i)) * ((∏ i ∈ B \ A, bitVal F (x i)) *
-          ∏ i ∈ A ∩ B, bitVal F (x i)) := by rw [hsq]; ring
+/-- Unfolding equation for `blockExcess`. -/
+theorem blockExcess_eq {t n : ℕ} (U : Finset (Fin t × Fin n)) :
+    blockExcess U = ∑ i : Fin t, ((U.filter fun p => p.1 = i).card - n / 2) := by
+  rfl
+
+/-- Bilinear closure for products of elements in spans of functions: if every generator product
+lies in `W`, then `f * g ∈ W` for all `f ∈ span F S₁` and `g ∈ span F S₂`. -/
+private theorem mul_mem_of_span_mul {F α : Type*} [Field F]
+    {S₁ S₂ : Set (α → F)} {W : Submodule F (α → F)}
+    (h : ∀ u ∈ S₁, ∀ v ∈ S₂, u * v ∈ W)
+    {f g : α → F} (hf : f ∈ Submodule.span F S₁) (hg : g ∈ Submodule.span F S₂) :
+    f * g ∈ W := by
+  have hle : Submodule.span F S₁ * Submodule.span F S₂ ≤ W := by
+    rw [Submodule.span_mul_span, Submodule.span_le]
+    rintro _ ⟨u, hu, v, hv, rfl⟩
+    exact h u hu v hv
+  exact hle (Submodule.mul_mem_mul hf hg)
 
 /-- Block-excess subadditivity: `blockExcess (A ∪ B) ≤ #A` whenever `#(B ∩ block_i) ≤ n / 2` for
 every block `i : Fin t`. -/
 private theorem blockExcess_union_le {t n : ℕ} (A B : Finset (Fin t × Fin n))
     (hB : ∀ i : Fin t, (B.filter fun p => p.1 = i).card ≤ n / 2) :
     blockExcess (A ∪ B) ≤ A.card := by
-  unfold blockExcess
+  rw [blockExcess_eq]
   have hblock : ∀ i : Fin t,
       ((A ∪ B).filter fun p => p.1 = i).card - n / 2 ≤ (A.filter fun p => p.1 = i).card := by
     intro i
@@ -130,11 +117,11 @@ private theorem blockExcess_union_le {t n : ℕ} (A B : Finset (Fin t × Fin n))
     congr 1; ext p; simp
   exact (Finset.sum_le_sum fun i _ => hblock i).trans_eq hsum
 
-/-- **Smolensky Direct-Product Theorem (subspace cardinality form)**:
-Let `F` be a field and `ω ∈ F` with `ω ≠ 0` and `ω ≠ 1`. Suppose
+/-- **Direct-product subspace cardinality bound** (original extension of Smolensky's method
+[Smolensky1987]): let `F` be a field and `ω ∈ F` with `ω ≠ 0` and `ω ≠ 1`. Suppose
 `P : Fin t → ((Fin t × Fin n) → Bool) → F` are `t` polynomials of degree at most `D` that agree
-simultaneously on `G : Finset ((Fin t × Fin n) → Bool)` with the block multiplicative characters
-`x ↦ ω ^ weight (fun j => x (i, j))`. Then
+simultaneously on `G : Finset ((Fin t × Fin n) → Bool)` with the `t` block multiplicative phase
+characters `x ↦ ω ^ weight (fun j => x (i, j))`. Then
 `#G ≤ #{U : Finset (Fin t × Fin n) | blockExcess U ≤ t * D}`. -/
 theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : ℕ}
     {ω : F} (hω0 : ω ≠ 0) (hω1 : ω ≠ 1)
@@ -181,31 +168,21 @@ theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : �
       cases x p
       · simp [inv_mul_cancel₀ hω0]
       · simp [mul_inv_cancel₀ hω0]
-  -- Every function of the form `f * g` with `f ∈ lowDegree F _ (t * D)` and `g` in the span of
-  -- monomials supported on `B` with `∀ i, #(B ∩ block_i) ≤ n / 2` lies in `V`!
+  -- Every function `f * g` with `f ∈ lowDegree F _ (t * D)` and `g` in the span of monomials
+  -- supported on `B` with `∀ i, #(B ∩ block_i) ≤ n / 2` lies in `V`.
   let halfBlockSpan : Submodule F (((Fin t × Fin n) → Bool) → F) :=
     Submodule.span F {m | ∃ B : Finset (Fin t × Fin n),
       (∀ i : Fin t, (B.filter fun p => p.1 = i).card ≤ n / 2) ∧ m = monomial F B}
   have hmul_mem_V : ∀ {f g : ((Fin t × Fin n) → Bool) → F},
-      f ∈ lowDegree F (Fin t × Fin n) (t * D) → g ∈ halfBlockSpan → f * g ∈ V := by
-    intro f g hf hg
-    induction hf using Submodule.span_induction with
-    | mem f₀ hf₀ =>
+      f ∈ lowDegree F (Fin t × Fin n) (t * D) → g ∈ halfBlockSpan → f * g ∈ V :=
+    fun hf hg => mul_mem_of_span_mul (fun _ hf₀ _ hg₀ => by
       obtain ⟨A, hA_card, rfl⟩ := hf₀
-      induction hg using Submodule.span_induction with
-      | mem g₀ hg₀ =>
-        obtain ⟨B, hB_card, rfl⟩ := hg₀
-        rw [monomial_mul_monomial]
-        exact Submodule.subset_span ⟨A ∪ B, Finset.mem_filter.mpr
-          ⟨mem_univ _, (blockExcess_union_le A B hB_card).trans hA_card⟩, rfl⟩
-      | zero => simp
-      | add g₁ g₂ _ _ ih1 ih2 => rw [mul_add]; exact Submodule.add_mem _ ih1 ih2
-      | smul c g₁ _ ih => rw [mul_smul_comm]; exact Submodule.smul_mem _ c ih
-    | zero => simp
-    | add f₁ f₂ _ _ ih1 ih2 => rw [add_mul]; exact Submodule.add_mem _ ih1 ih2
-    | smul c f₁ _ ih => rw [smul_mul_assoc]; exact Submodule.smul_mem _ c ih
-  -- Helper: any product of affine functions on a subset `W ⊆ block_i` with `#W ≤ n / 2` lies in
-  -- the span of `{monomial F B | B ⊆ W}`.
+      obtain ⟨B, hB_card, rfl⟩ := hg₀
+      rw [monomial_mul]
+      exact Submodule.subset_span ⟨A ∪ B, Finset.mem_filter.mpr
+        ⟨mem_univ _, (blockExcess_union_le A B hB_card).trans hA_card⟩, rfl⟩) hf hg
+  -- Any product of affine functions on a subset `W ⊆ block_i` lies in the span of
+  -- `{monomial F B | B ⊆ W}`.
   have hblock_factor : ∀ (W : Finset (Fin t × Fin n))
       (a b : (Fin t × Fin n) → F),
         (∏ p ∈ W, (a p • monomial F ∅ + b p • monomial F {p})) ∈
@@ -213,35 +190,28 @@ theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : �
     intro W a b
     induction W using Finset.induction_on with
     | empty =>
-      rw [Finset.prod_empty]
-      have h1 : (1 : ((Fin t × Fin n) → Bool) → F) = monomial F ∅ := funext fun _ => by
-        simp [monomial]
-      rw [h1]
+      rw [Finset.prod_empty, ← monomial_empty (R := F)]
       exact Submodule.subset_span ⟨∅, Finset.Subset.refl _, rfl⟩
     | insert q W hq ih =>
       rw [Finset.prod_insert hq]
-      have hsub : ∀ {h : ((Fin t × Fin n) → Bool) → F},
-          h ∈ Submodule.span F {m | ∃ B, B ⊆ W ∧ m = monomial F B} →
-          (a q • monomial F ∅ + b q • monomial F {q}) * h ∈
-            Submodule.span F {m | ∃ B, B ⊆ insert q W ∧ m = monomial F B} := by
-        intro h hh
-        induction hh using Submodule.span_induction with
-        | mem m hm =>
-          obtain ⟨B, hBW, rfl⟩ := hm
-          rw [add_mul, smul_mul_assoc, smul_mul_assoc, monomial_mul_monomial, monomial_mul_monomial]
-          refine Submodule.add_mem _ ?_ ?_
-          · exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨∅ ∪ B, by
-              simpa using hBW.trans (Finset.subset_insert q W), rfl⟩)
-          · exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨{q} ∪ B, by
-              intro p hp; simp only [Finset.mem_union, Finset.mem_singleton] at hp
-              rcases hp with hpq | hp
-              · rw [hpq]; exact Finset.mem_insert_self q W
-              · exact Finset.mem_insert_of_mem (hBW hp), rfl⟩)
-        | zero => simp
-        | add h₁ h₂ _ _ ih1 ih2 => rw [mul_add]; exact Submodule.add_mem _ ih1 ih2
-        | smul c h₁ _ ih1 => rw [mul_smul_comm]; exact Submodule.smul_mem _ c ih1
-      exact hsub ih
-  -- Product across blocks `i ∈ s` of block-`i` factors of size `≤ n / 2` lies in `halfBlockSpan`!
+      have hu : a q • monomial F ∅ + b q • monomial F {q} ∈
+          Submodule.span F ({monomial F ∅, monomial F {q}} : Set _) :=
+        Submodule.add_mem _
+          (Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert _ _)))
+          (Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert_of_mem _ rfl)))
+      refine mul_mem_of_span_mul (fun u hu' v hv' => ?_) hu ih
+      obtain ⟨B, hBW, rfl⟩ := hv'
+      rcases hu' with rfl | rfl
+      · rw [monomial_mul]
+        exact Submodule.subset_span ⟨∅ ∪ B, by
+          simpa using hBW.trans (Finset.subset_insert q W), rfl⟩
+      · rw [monomial_mul]
+        exact Submodule.subset_span ⟨{q} ∪ B, by
+          intro p hp; simp only [Finset.mem_union, Finset.mem_singleton] at hp
+          rcases hp with hpq | hp
+          · rw [hpq]; exact Finset.mem_insert_self q W
+          · exact Finset.mem_insert_of_mem (hBW hp), rfl⟩
+  -- Product across blocks `i ∈ s` of block-`i` factors of size `≤ n / 2` lies in the bounded span.
   have hprod_blocks_mem : ∀ (s : Finset (Fin t)) (W : Fin t → Finset (Fin t × Fin n)),
       (∀ i ∈ s, (∀ p ∈ W i, p.1 = i) ∧ (W i).card ≤ n / 2) →
       ∀ (f : Fin t → ((Fin t × Fin n) → Bool) → F),
@@ -254,10 +224,7 @@ theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : �
     induction s using Finset.induction_on with
     | empty =>
       intro _ _ _ _
-      rw [Finset.prod_empty]
-      have h1 : (1 : ((Fin t × Fin n) → Bool) → F) = monomial F ∅ := funext fun _ => by
-        simp [monomial]
-      rw [h1]
+      rw [Finset.prod_empty, ← monomial_empty (R := F)]
       exact Submodule.subset_span ⟨∅, fun i => by simp, rfl⟩
     | insert i s his ih =>
       intro W hW f hf
@@ -266,52 +233,40 @@ theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : �
         (fun j hj => hf j (Finset.mem_insert_of_mem hj))
       have hfi := hf i (Finset.mem_insert_self i s)
       have hWi := hW i (Finset.mem_insert_self i s)
-      generalize f i = u at hfi ⊢
-      generalize ∏ j ∈ s, f j = v at hrest ⊢
-      induction hfi using Submodule.span_induction with
-      | mem m₁ hm₁ =>
-        obtain ⟨B₁, hB₁W, rfl⟩ := hm₁
-        induction hrest using Submodule.span_induction with
-        | mem m₂ hm₂ =>
-          obtain ⟨B₂, hB₂, rfl⟩ := hm₂
-          rw [monomial_mul_monomial]
-          refine Submodule.subset_span ⟨B₁ ∪ B₂, fun j => ?_, rfl⟩
-          by_cases hji : j = i
-          · subst hji
-            have hB₂_empty : (B₂.filter fun p => p.1 = j).card = 0 := by
-              have h0 := hB₂ j
-              rw [ite_eq_right his] at h0
-              exact Nat.eq_zero_of_le_zero h0
-            have hsub : (B₁ ∪ B₂).filter (fun p => p.1 = j) ⊆ B₁ ∪ (B₂.filter fun p => p.1 =
-              j) := by
-              intro p hp; simp only [Finset.mem_filter, Finset.mem_union] at hp ⊢
-              rcases hp.1 with h1 | h2
-              · exact Or.inl h1
-              · exact Or.inr ⟨h2, hp.2⟩
-            have hle := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-            have hB₁_le : B₁.card ≤ n / 2 := (Finset.card_le_card hB₁W).trans hWi.2
-            simp only [Finset.mem_insert_self, ↓reduceIte]
-            omega
-          · have hB₁_empty : (B₁.filter fun p => p.1 = j).card = 0 := by
-              rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-              intro p hp; exact fun heq => hji (heq.symm.trans (hWi.1 p (hB₁W hp)))
-            have hsub : (B₁ ∪ B₂).filter (fun p => p.1 = j) ⊆
-                (B₁.filter fun p => p.1 = j) ∪ (B₂.filter fun p => p.1 = j) := by
-              intro p hp; simp only [Finset.mem_filter, Finset.mem_union] at hp ⊢
-              rcases hp.1 with h1 | h2
-              · exact Or.inl ⟨h1, hp.2⟩
-              · exact Or.inr ⟨h2, hp.2⟩
-            have hle := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-            have hB₂j := hB₂ j
-            simp only [Finset.mem_insert, hji, false_or]
-            omega
-        | zero => simp
-        | add _ _ _ _ ih1 ih2 => rw [mul_add]; exact Submodule.add_mem _ ih1 ih2
-        | smul c _ _ ih1 => rw [mul_smul_comm]; exact Submodule.smul_mem _ c ih1
-      | zero => simp
-      | add _ _ _ _ ih1 ih2 => rw [add_mul]; exact Submodule.add_mem _ ih1 ih2
-      | smul c _ _ ih1 => rw [smul_mul_assoc]; exact Submodule.smul_mem _ c ih1
-  -- Show EVERY `phaseChar ω S` agrees on `G` with an element of `V`!
+      refine mul_mem_of_span_mul (fun _ hm₁ _ hm₂ => ?_) hfi hrest
+      obtain ⟨B₁, hB₁W, rfl⟩ := hm₁
+      obtain ⟨B₂, hB₂, rfl⟩ := hm₂
+      rw [monomial_mul]
+      refine Submodule.subset_span ⟨B₁ ∪ B₂, fun j => ?_, rfl⟩
+      by_cases hji : j = i
+      · subst hji
+        have hB₂_empty : (B₂.filter fun p => p.1 = j).card = 0 := by
+          have h0 := hB₂ j
+          rw [ite_eq_right his] at h0
+          exact Nat.eq_zero_of_le_zero h0
+        have hsub : (B₁ ∪ B₂).filter (fun p => p.1 = j) ⊆ B₁ ∪ (B₂.filter fun p => p.1 = j) := by
+          intro p hp; simp only [Finset.mem_filter, Finset.mem_union] at hp ⊢
+          rcases hp.1 with h1 | h2
+          · exact Or.inl h1
+          · exact Or.inr ⟨h2, hp.2⟩
+        have hle := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+        have hB₁_le : B₁.card ≤ n / 2 := (Finset.card_le_card hB₁W).trans hWi.2
+        simp only [Finset.mem_insert_self, ↓reduceIte]
+        omega
+      · have hB₁_empty : (B₁.filter fun p => p.1 = j).card = 0 := by
+          rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+          intro p hp; exact fun heq => hji (heq.symm.trans (hWi.1 p (hB₁W hp)))
+        have hsub : (B₁ ∪ B₂).filter (fun p => p.1 = j) ⊆
+            (B₁.filter fun p => p.1 = j) ∪ (B₂.filter fun p => p.1 = j) := by
+          intro p hp; simp only [Finset.mem_filter, Finset.mem_union] at hp ⊢
+          rcases hp.1 with h1 | h2
+          · exact Or.inl ⟨h1, hp.2⟩
+          · exact Or.inr ⟨h2, hp.2⟩
+        have hle := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+        have hB₂j := hB₂ j
+        simp only [Finset.mem_insert, hji, false_or]
+        omega
+  -- Show every `phaseChar ω S` agrees on `G` with an element of `V`.
   have hphase_agree : ∀ S : Finset (Fin t × Fin n), ∃ p ∈ V, ∀ x ∈ G, p x = phaseChar ω S x := by
     intro S
     let blk (i : Fin t) : Finset (Fin t × Fin n) := Finset.univ.filter fun p => p.1 = i
@@ -410,7 +365,7 @@ theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : �
         conv_lhs => rw [← hunion]
         exact phaseChar_union ω disjoint_sdiff_self_right x
       rw [hph_split, mul_assoc, Finset.prod_apply, hinv_mul (blk i \ Si i) x, mul_one]
-  -- Every function `f : ((Fin t × Fin n) → Bool) → F` is a linear combination of `phaseChar ω S`!
+  -- Every function `f : ((Fin t × Fin n) → Bool) → F` is a linear combination of `phaseChar ω S`.
   have hV_agree : ∀ f : ((Fin t × Fin n) → Bool) → F, ∃ p ∈ V, ∀ x ∈ G, p x = f x := by
     intro f
     have hf : f ∈ Submodule.span F (Set.range (phaseChar ω (ι := Fin t × Fin n))) := by
@@ -440,7 +395,7 @@ theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : �
     | smul c _ _ ih =>
       obtain ⟨p, hp, h1⟩ := ih
       exact ⟨c • p, Submodule.smul_mem _ c hp, fun x hx => by simp [h1 x hx]⟩
-  -- Surjectivity of restriction `V →ₗ[F] (G → F)` bounds `#G ≤ finrank V ≤ #goodSets`!
+  -- Surjectivity of restriction `V →ₗ[F] (G → F)` bounds `#G ≤ finrank V ≤ #goodSets`.
   let restrict : V →ₗ[F] (G → F) :=
     { toFun := fun p x => p.val x.val, map_add' := fun _ _ => rfl, map_smul' := fun _ _ => rfl }
   have hsurj : Function.Surjective restrict := fun g => by
@@ -451,46 +406,8 @@ theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : �
     Fintype.card_coe] at h
   exact h.trans hfinrank_V
 
-private theorem card_filter_card_le_half_add_le_real (n D : ℕ) :
-    (#(Finset.univ.filter fun S : Finset (Fin n) => S.card ≤ n / 2 + D) : ℝ) ≤
-      (2 : ℝ) ^ n / 2 + ((D + 1 : ℕ) : ℝ) * (2 : ℝ) ^ n / Real.sqrt (n + 1) := by
-  let A := Finset.univ.filter fun S : Finset (Fin n) => 2 * S.card < n
-  let M := Finset.univ.filter fun S : Finset (Fin n) => n ≤ 2 * S.card ∧ S.card ≤ n / 2 + D
-  have hsub : (Finset.univ.filter fun S : Finset (Fin n) => S.card ≤ n / 2 + D) ⊆ A ∪ M := by
-    intro S hS
-    simp only [A, M, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and] at hS ⊢
-    omega
-  have hA : (A.card : ℝ) ≤ (2 : ℝ) ^ n / 2 := by
-    have h : (2 : ℝ) * A.card ≤ (2 : ℝ) ^ n := by exact_mod_cast two_mul_card_small_le n
-    linarith
-  have hchoose : (n.choose (n / 2) : ℝ) ≤ (2 : ℝ) ^ n / Real.sqrt (n + 1) := by
-    have hsq : (n.choose (n / 2) : ℝ) ^ 2 * ((n : ℝ) + 1) ≤ ((2 : ℝ) ^ n) ^ 2 := by
-      have hnat := choose_half_sq_mul_le n
-      have h4 : (4 : ℕ) ^ n = (2 ^ n) ^ 2 := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
-      rw [h4] at hnat
-      exact_mod_cast hnat
-    have hpos : (0 : ℝ) < Real.sqrt (n + 1) := Real.sqrt_pos.mpr (by positivity)
-    rw [le_div_iff₀ hpos]
-    have hsq2 : ((n.choose (n / 2) : ℝ) * Real.sqrt (n + 1)) ^ 2 ≤ ((2 : ℝ) ^ n) ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt (by positivity)]
-      exact hsq
-    nlinarith [mul_nonneg (Nat.cast_nonneg (n.choose (n / 2))) hpos.le,
-      pow_nonneg (by norm_num : (0 : ℝ) ≤ 2) n]
-  have hM : (M.card : ℝ) ≤ ((D + 1 : ℕ) : ℝ) * (2 : ℝ) ^ n / Real.sqrt (n + 1) := by
-    have hMnat : (M.card : ℝ) ≤ ((D + 1 : ℕ) : ℝ) * (n.choose (n / 2) : ℝ) := by
-      exact_mod_cast card_middle_le n D
-    calc (M.card : ℝ)
-        ≤ ((D + 1 : ℕ) : ℝ) * (n.choose (n / 2) : ℝ) := hMnat
-      _ ≤ ((D + 1 : ℕ) : ℝ) * ((2 : ℝ) ^ n / Real.sqrt (n + 1)) :=
-          mul_le_mul_of_nonneg_left hchoose (Nat.cast_nonneg _)
-      _ = ((D + 1 : ℕ) : ℝ) * (2 : ℝ) ^ n / Real.sqrt (n + 1) := by ring
-  have hunion : (#(Finset.univ.filter fun S : Finset (Fin n) => S.card ≤ n / 2 + D) : ℝ) ≤
-      (A.card : ℝ) + (M.card : ℝ) := by
-    exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le A M)
-  linarith
-
-/-- **Exponential Hoeffding bound on `blockExcess`** (combinatorial half of Smolensky Direct
-Product): whenever `100 * (10 * D + 1)^2 ≤ n + 1`, the fraction of subsets
+/-- **Exponential Hoeffding bound on `blockExcess`** (combinatorial half of the direct-product
+bound): whenever `100 * (10 * D + 1)^2 ≤ n + 1`, the fraction of subsets
 `U : Finset (Fin t × Fin n)` with `blockExcess U ≤ t * D` is at most `exp (-(9 / 50) * t)`. -/
 theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n + 1) :
     (#(Finset.univ.filter fun U : Finset (Fin t × Fin n) => blockExcess U ≤ t * D) : ℝ) /
@@ -519,35 +436,23 @@ theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n
       exact ⟨(i, j), by simp [eBlock, hj], rfl⟩
   have hexcess_eq (f : Fin t → Finset (Fin n)) :
       blockExcess (eBlock f) = ∑ i : Fin t, ((f i).card - n / 2) := by
-    unfold blockExcess
+    rw [blockExcess_eq]
     exact Finset.sum_congr rfl fun i _ => by rw [hfilter_card f i]
   -- Handle `t = 0` directly; for `t ≥ 1`, apply Hoeffding concentration across the `t` blocks.
   rcases Nat.eq_zero_or_pos t with rfl | ht
-  · simp [blockExcess]
+  · simp [blockExcess_eq]
   let U_n : PMF (Finset (Fin n)) := PMF.uniformOfFintype (Finset (Fin n))
   let score : Fin t → Finset (Fin n) → ℝ := fun _ A => if n / 2 + s ≤ A.card then 1 else 0
   have hscore : ∀ i A, A ∈ U_n.support → score i A ∈ Set.Icc 0 1 := by
     intro _ A _; dsimp only [score]; split_ifs <;> norm_num
-  have hsqrt_ge : (10 : ℝ) * ((10 * D + 1 : ℕ) : ℝ) ≤ Real.sqrt (n + 1) := by
-    have hsq : ((10 : ℝ) * ((10 * D + 1 : ℕ) : ℝ)) ^ 2 ≤ (n : ℝ) + 1 := by
-      have hnat : 100 * (10 * D + 1) ^ 2 ≤ n + 1 := hn
-      have hreal : (100 : ℝ) * ((10 * D + 1 : ℕ) : ℝ) ^ 2 ≤ (n : ℝ) + 1 := by exact_mod_cast hnat
-      linarith
-    exact (Real.le_sqrt (by positivity) (by positivity)).mpr hsq
-  have hsqrt_pos : (0 : ℝ) < Real.sqrt (n + 1) := Real.sqrt_pos.mpr (by positivity)
   have hsmall_le :
       (#(Finset.univ.filter fun A : Finset (Fin n) => A.card ≤ n / 2 + 10 * D) : ℝ) ≤
       (6 / 10 : ℝ) * (2 : ℝ) ^ n := by
-    have h1 := card_filter_card_le_half_add_le_real n (10 * D)
-    have hdiv : ((10 * D + 1 : ℕ) : ℝ) / Real.sqrt (n + 1) ≤ 1 / 10 := by
-      rw [div_le_iff₀ hsqrt_pos]
-      linarith
-    have hmul : ((10 * D + 1 : ℕ) : ℝ) * (2 : ℝ) ^ n / Real.sqrt (n + 1) ≤
-        (1 / 10 : ℝ) * (2 : ℝ) ^ n := by
-      calc ((10 * D + 1 : ℕ) : ℝ) * (2 : ℝ) ^ n / Real.sqrt (n + 1)
-          = (((10 * D + 1 : ℕ) : ℝ) / Real.sqrt (n + 1)) * (2 : ℝ) ^ n := by ring
-        _ ≤ (1 / 10 : ℝ) * (2 : ℝ) ^ n :=
-            mul_le_mul_of_nonneg_right hdiv (by positivity)
+    have hnat : 10 * (Finset.univ.filter fun A : Finset (Fin n) => A.card ≤ n / 2 + 10 * D).card ≤
+        6 * 2 ^ n := ten_mul_card_filter_card_le_le n (10 * D) hn
+    have hreal : (10 : ℝ) *
+        (#(Finset.univ.filter fun A : Finset (Fin n) => A.card ≤ n / 2 + 10 * D) : ℝ) ≤
+        6 * (2 : ℝ) ^ n := by exact_mod_cast hnat
     linarith
   have hlarge_ge :
       (4 / 10 : ℝ) * (2 : ℝ) ^ n ≤
@@ -655,12 +560,12 @@ theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n
     rw [Fintype.card_fin]; ring
   rwa [hexp'] at hhoeff
 
-/-- **Smolensky Direct-Product Theorem (probability form)**:
-Let `F` be a field and `ω ∈ F` with `ω ≠ 0` and `ω ≠ 1`. If
+/-- **Direct-product agreement bound for block phase characters** (original extension of
+Smolensky's method [Smolensky1987]): let `F` be a field and `ω ∈ F` with `ω ≠ 0` and `ω ≠ 1`. If
 `P : Fin t → ((Fin t × Fin n) → Bool) → F` are `t` polynomials of degree at most `D` that agree
-simultaneously on `G` with the block multiplicative characters
+simultaneously on `G` with the `t` block multiplicative phase characters
 `x ↦ ω ^ weight (fun j => x (i, j))`, and `100 * (10 * D + 1)^2 ≤ n + 1`, then
-`#G / 2^{t · n} ≤ exp (-(9 / 50) * t)`. -/
+`#G / 2 ^ (t * n) ≤ exp (-(9 / 50) * t)`. -/
 theorem smolensky_phaseChar_direct_product {F : Type*} [Field F] {t n D : ℕ}
     {ω : F} (hω0 : ω ≠ 0) (hω1 : ω ≠ 1)
     {P : Fin t → ((Fin t × Fin n) → Bool) → F}
@@ -673,6 +578,5 @@ theorem smolensky_phaseChar_direct_product {F : Type*} [Field F] {t n D : ℕ}
       (#(Finset.univ.filter fun U : Finset (Fin t × Fin n) => blockExcess U ≤ t * D) : ℝ) := by
     exact_mod_cast card_agree_phaseChar_direct_product_le hω0 hω1 hP G hG
   exact (div_le_div_of_nonneg_right h1 (by positivity)).trans (card_blockExcess_le_exp hn)
-
 
 end Cslib.Circuits.Boolean.Smolensky

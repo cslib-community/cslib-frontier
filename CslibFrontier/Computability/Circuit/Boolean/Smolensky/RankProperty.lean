@@ -6,48 +6,96 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
-public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
-public import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
+public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Data.Nat.Sqrt
 
 /-!
-# The $\mathbb{F}_p$-Rank Natural Property Against Constant-Depth Modular Circuits
+# The $\mathbb{F}_p$-Rank Property: Largeness and Usefulness Against AC⁰[p]
 
-Generalizes the $\mathbb{F}_2$-rank natural property over `ZMod 2` to **every prime $p$** over
-`ZMod p`, together with an executable Gauss–Jordan rank algorithm modulo $p$:
+This module defines the signed zero-sum matrix and $\mathbb{F}_p$-rank property over `ZMod p` for
+**every prime $p$**, and proves its **largeness** (`≥ 1/2`, packaged as `IsLarge`) and
+**usefulness** against `AC0Mod p` (`IsUseful (AC0Mod p)`), together with an explicit
+polylogarithmic-length usefulness bound (`rankLengthMod`).
+
+At `p = 2`, `(-1 : ZMod 2) ^ weight x = 1`, so `zeroSumMatrixMod 2`, `rankTestMod 2`, and
+`rankPropertyMod 2` specialize to the `GF(2)` rank property in
+`CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty` and
+`CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful`.
+
+**Scope and open gap.** This module establishes only **largeness** and **usefulness** against
+`AC0Mod p`; it does **not** prove constructivity (`truthTableLanguage (rankPropertyMod p) ∈ P/poly`)
+or naturalness (`IsNatural`) for odd primes `p`. Constructivity and `P/poly`-naturalness for `p = 2`
+are proved in `CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural`; odd-prime
+constructivity, naturalness, and CIKK learning remain open under
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798).
+
+**Sources and variant.** [Razborov1987] and [Smolensky1987] establish the low-degree polynomial
+approximation method for `AC⁰[p]` over characteristic `p`;
+[Razborov and Rudich, §3.2, p. 27][RazborovRudich1997] extract the rank property abstractly;
+[Carmosino et al., Theorem 5.3 (p. 10:19) and p. 10:20][CarmosinoImpagliazzoKabanetsKolokolova2016]
+use an $\mathbb{F}_p$-rank property useful against `AC⁰[p]` for every prime `p`. This module
+formalizes a single-level square-matrix variant using the signed zero-sum matrix
+`∑_{x : x|_{I ∪ J} = 0} (-1)^{weight x} * h x` (preserving both rank-factorization through the
+support of `h` and vanishing on low-degree functions for every prime `p`), threshold `C(n, a) / 2`,
+and level `⌈n / 2⌉ - ⌊√(n + 1)⌋ / 10`.
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.Smolensky.zeroSumMatrixMod`: the `C(|ι|, a) × C(|ι|, a)` signed
   zero-sum matrix over `ZMod p` with `(I, J)` entry
   `∑_{x : x|_{I ∪ J} = 0} (-1)^{weight x} * h x`.
-* `Cslib.Circuits.Boolean.Smolensky.rankTestMod`: the $\mathbb{F}_p$-rank property at
-  level `a`, requiring `C(n, a) ≤ 2 * rank(zeroSumMatrixMod p a (bitVal (ZMod p) ∘ f))`.
-* `Cslib.Circuits.Boolean.Smolensky.rankPropertyMod`: `rankTestMod` evaluated at
-  `sliceLevel n`.
-* `Cslib.Circuits.Boolean.Smolensky.gjRank`: executable Gauss–Jordan rank algorithm for
-  square matrices over `ZMod p`.
+* `Cslib.Circuits.Boolean.Smolensky.rankTestMod`: the $\mathbb{F}_p$-rank test at level `a`,
+  requiring `C(n, a) ≤ 2 * rank(zeroSumMatrixMod p a (bitVal (ZMod p) ∘ f))`.
+* `Cslib.Circuits.Boolean.Smolensky.rankPropertyMod`: `rankTestMod` evaluated at the middle-slice
+  level `⌈n / 2⌉ - ⌊√(n + 1)⌋ / 10`.
+* `Cslib.Circuits.Boolean.Smolensky.rankLengthMod`: explicit polylogarithmic input length at which
+  `rankPropertyMod p` rejects every depth-`d`, size-`2^x` circuit in the `AC⁰[p]` basis.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.Smolensky.zeroSumMatrixMod_eq_sign_mul_subsetMobius`: relation to the
+  subset Möbius transform.
+* `Cslib.Circuits.Boolean.Smolensky.zeroSumMatrixMod_eq_zero_of_mem_lowDegree`: low-degree
+  functions over `ZMod p` have zero matrix.
+* `Cslib.Circuits.Boolean.Smolensky.rank_zeroSumMatrixMod_le_card`: rank at most the support size.
+* `Cslib.Circuits.Boolean.Smolensky.zeroSumMatrixMod_decide_weight`: signed identity witness at
+  weight `|ι| - a`.
 * `Cslib.Circuits.Boolean.Smolensky.two_pow_two_pow_le_two_mul_ncard_rankTestMod`:
   largeness (`≥ 1/2`) of `rankTestMod p n a` for every prime `p`.
+* `Cslib.Circuits.Boolean.Smolensky.isLarge_rankPropertyMod`: `IsLarge (rankPropertyMod p)`.
 * `Cslib.Circuits.Boolean.Smolensky.rankMod_mul_two_pow_le_size`: Smolensky usefulness
   size–rank bound against constant-depth circuits with `MOD_p` gates.
-* `Cslib.Circuits.Boolean.Smolensky.isUseful_constDepthMod_rankPropertyMod`:
-  usefulness of `rankPropertyMod p` against polynomial-size constant-depth `MOD_p` circuits.
-* `Cslib.Circuits.Boolean.Smolensky.gjRank_eq_rank`: exact correctness of `gjRank p`.
+* `Cslib.Circuits.Boolean.Smolensky.two_mul_two_pow_le_size_of_mem_rankTestMod`,
+  `Cslib.Circuits.Boolean.Smolensky.two_mul_two_pow_le_size_of_mem_rankPropertyMod`:
+  size–depth tradeoffs for functions passing the $\mathbb{F}_p$-rank test.
+* `Cslib.Circuits.Boolean.Smolensky.notMem_rankPropertyMod_rankLengthMod_of_computes`,
+  `Cslib.Circuits.Boolean.Smolensky.rankLengthMod_add_one_le`: explicit polylogarithmic-length
+  usefulness against `AC⁰[p]`.
+* `Cslib.Circuits.Boolean.Smolensky.isUseful_AC0Mod_rankPropertyMod`:
+  usefulness of `rankPropertyMod p` against `AC0Mod p`.
+
+## References
+
+* [A. A. Razborov, *Lower bounds on the size of bounded depth circuits over a complete basis with
+  logical addition*][Razborov1987]
+* [R. Smolensky, *Algebraic methods in the theory of lower bounds for Boolean circuit
+  complexity*][Smolensky1987]
+* [A. A. Razborov, S. Rudich, *Natural proofs*][RazborovRudich1997]
+* [M. L. Carmosino, R. Impagliazzo, V. Kabanets, A. Kolokolova, *Learning algorithms from natural
+  proofs*][CarmosinoImpagliazzoKabanetsKolokolova2016]
 -/
 
 public section
@@ -55,8 +103,7 @@ public section
 namespace Cslib.Circuits.Boolean.Smolensky
 
 open Finset Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
-  Cslib.Circuits.Boolean.Razborov Cslib.Circuits.Boolean.NaturalProof
-  Turing.MultiTapeTM Filter
+  Cslib.Circuits.Boolean.NaturalProof Filter
 open scoped BigOperators
 
 /-! ### The signed zero-sum matrix over `ZMod p` -/
@@ -68,15 +115,16 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-- The **signed zero-sum matrix** of `h : (ι → Bool) → ZMod p` at level `a`: rows and columns
 are the `a`-subsets of `ι`, and entry `(I, J)` is
 `∑_{x : x|_{I ∪ J} = 0} (-1)^{weight x} * h x`. -/
-@[expose] def zeroSumMatrixMod (p : ℕ) (a : ℕ) (h : (ι → Bool) → ZMod p) :
+def zeroSumMatrixMod (p : ℕ) (a : ℕ) (h : (ι → Bool) → ZMod p) :
     Matrix {I : Finset ι // #I = a} {I : Finset ι // #I = a} (ZMod p) :=
   Matrix.of fun I J =>
     ∑ x with ∀ i ∈ I.val ∪ J.val, x i = false, (-1 : ZMod p) ^ weight x * h x
 
+/-- Entries of the signed zero-sum matrix as signed sums over subcubes. -/
 theorem zeroSumMatrixMod_apply (p a : ℕ) (h : (ι → Bool) → ZMod p) (I J) :
     zeroSumMatrixMod p a h I J =
       ∑ x with ∀ i ∈ I.val ∪ J.val, x i = false, (-1 : ZMod p) ^ weight x * h x := by
-  unfold zeroSumMatrixMod; rfl
+  rfl
 
 /-- Relation to the subset Möbius transform:
 `zeroSumMatrixMod p a h I J = (-1)^{|(I ∪ J)ᶜ|} * subsetMobius h (I ∪ J)ᶜ`. -/
@@ -113,6 +161,13 @@ theorem zeroSumMatrixMod_eq_sign_mul_subsetMobius (p a : ℕ) (h : (ι → Bool)
     have hwt : weight x = #T := rfl
     rw [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one, ← mul_assoc, hsign, hfx, hwt]
 
+/-- The signed zero-sum matrix is additive. -/
+theorem zeroSumMatrixMod_add (p a : ℕ) (g h : (ι → Bool) → ZMod p) :
+    zeroSumMatrixMod p a (g + h) = zeroSumMatrixMod p a g + zeroSumMatrixMod p a h := by
+  ext I J
+  simp only [zeroSumMatrixMod_apply, Pi.add_apply, Matrix.add_apply, mul_add, sum_add_distrib]
+
+/-- The signed zero-sum matrix commutes with subtraction. -/
 theorem zeroSumMatrixMod_sub (p a : ℕ) (g h : (ι → Bool) → ZMod p) :
     zeroSumMatrixMod p a (g - h) = zeroSumMatrixMod p a g - zeroSumMatrixMod p a h := by
   ext I J
@@ -154,6 +209,59 @@ theorem rank_zeroSumMatrixMod_le_card {p a : ℕ} [Fact p.Prime] {h : (ι → Bo
   exact (Matrix.rank_mul_le_left U V).trans ((Matrix.rank_le_card_width U).trans_eq
     (Fintype.card_coe E))
 
+/-- Points vanishing on `I ∪ J` of weight `|ι| - a` occur only when `I = J` and `x` is the
+indicator of `Iᶜ`. -/
+private theorem zeroSum_and_weight_eq_iff {a : ℕ} (I J : {I : Finset ι // #I = a}) (x : ι → Bool) :
+    ((∀ i ∈ I.val ∪ J.val, x i = false) ∧ weight x = Fintype.card ι - a) ↔
+      I = J ∧ x = fun i => decide (i ∉ I.val) := by
+  constructor
+  · rintro ⟨hx, hw⟩
+    set S := univ.filter fun i => x i = false
+    have hSw : #S = Fintype.card ι - weight x := card_filter_eq_false_eq_card_sub_weight x
+    have hwle : weight x ≤ Fintype.card ι := weight_le x
+    have haI : a ≤ Fintype.card ι := I.property ▸ card_le_univ I.val
+    have hS : #S = a := by omega
+    have hI : I.val = S := eq_of_subset_of_card_le
+      (fun i hi => mem_filter.mpr ⟨mem_univ i, hx i (mem_union_left _ hi)⟩)
+      (by rw [hS, I.property])
+    have hJ : J.val = S := eq_of_subset_of_card_le
+      (fun i hi => mem_filter.mpr ⟨mem_univ i, hx i (mem_union_right _ hi)⟩)
+      (by rw [hS, J.property])
+    refine ⟨Subtype.ext (hI.trans hJ.symm), funext fun i => ?_⟩
+    rw [hI]
+    cases hxi : x i <;> simp [S, hxi]
+  · rintro ⟨rfl, rfl⟩
+    refine ⟨fun i hi => by simpa using hi, ?_⟩
+    have hfalse : (univ.filter fun i => decide (i ∉ I.val) = false) = I.val := by ext; simp
+    have h1 := card_filter_eq_false_eq_card_sub_weight fun i => decide (i ∉ I.val)
+    have h2 := weight_le fun i => decide (i ∉ I.val)
+    rw [hfalse, I.property] at h1
+    omega
+
+/-- **The signed identity witness**: the signed zero-sum matrix at level `a` of the indicator of
+points of weight `|ι| - a` (exactly `a` zeros) is `(-1)^{|ι| - a} • 1`. -/
+theorem zeroSumMatrixMod_decide_weight (p a : ℕ) :
+    zeroSumMatrixMod (ι := ι) p a
+        (fun x => bitVal (ZMod p) (decide (weight x = Fintype.card ι - a))) =
+      (-1 : ZMod p) ^ (Fintype.card ι - a) • 1 := by
+  ext I J
+  rw [zeroSumMatrixMod_apply, Matrix.smul_apply, smul_eq_mul]
+  rcases eq_or_ne I J with rfl | hIJ
+  · rw [Matrix.one_apply_eq, mul_one]
+    let xI : ι → Bool := fun i => decide (i ∉ I.val)
+    have hxI := (zeroSum_and_weight_eq_iff I I xI).mpr ⟨rfl, rfl⟩
+    refine (sum_eq_single_of_mem xI (mem_filter.mpr ⟨mem_univ _, hxI.1⟩)
+      fun x hx hne => ?_).trans ?_
+    · rw [show decide (weight x = Fintype.card ι - a) = false from decide_eq_false
+        (fun hw => hne ((zeroSum_and_weight_eq_iff I I x).mp ⟨(mem_filter.mp hx).2, hw⟩).2),
+        bitVal_false, mul_zero]
+    · rw [hxI.2, decide_eq_true_eq.mpr rfl, bitVal_true, mul_one]
+  · rw [Matrix.one_apply_ne hIJ, mul_zero]
+    exact sum_eq_zero fun x hx => by
+      rw [show decide (weight x = Fintype.card ι - a) = false from decide_eq_false
+        (fun hw => hIJ ((zeroSum_and_weight_eq_iff I J x).mp ⟨(mem_filter.mp hx).2, hw⟩).1),
+        bitVal_false, mul_zero]
+
 end MatrixMod
 
 /-! ### The $\mathbb{F}_p$-rank test: largeness `≥ 1/2` and Smolensky usefulness -/
@@ -162,24 +270,42 @@ variable {n : ℕ}
 
 /-- The $\mathbb{F}_p$-rank test at level `a`: `f : BooleanFunction n` passes when the rank
 of `zeroSumMatrixMod p a (bitVal (ZMod p) ∘ f)` is at least `C(n, a) / 2`. -/
-@[expose] def rankTestMod (p : ℕ) [Fact p.Prime] (n a : ℕ) : Set (BooleanFunction n) :=
+def rankTestMod (p : ℕ) [Fact p.Prime] (n a : ℕ) : Set (BooleanFunction n) :=
   {f | n.choose a ≤ 2 * (zeroSumMatrixMod p a fun x => bitVal (ZMod p) (f x)).rank}
 
+/-- Membership in `rankTestMod`. -/
 theorem mem_rankTestMod {p : ℕ} [Fact p.Prime] {a : ℕ} {f : BooleanFunction n} :
     f ∈ rankTestMod p n a ↔
-      n.choose a ≤ 2 * (zeroSumMatrixMod p a fun x => bitVal (ZMod p) (f x)).rank :=
-  Iff.rfl
+      n.choose a ≤ 2 * (zeroSumMatrixMod p a fun x => bitVal (ZMod p) (f x)).rank := by
+  exact Iff.rfl
 
 private theorem rank_one_finsetLenMod (p : ℕ) [Fact p.Prime] (n a : ℕ) :
     (1 : Matrix {I : Finset (Fin n) // #I = a} {I : Finset (Fin n) // #I = a} (ZMod p)).rank =
       n.choose a := by
   rw [Matrix.rank_one, Fintype.card_finset_len, Fintype.card_fin]
 
+/-- The indicator of points of weight `n - a` (exactly `a` zeros) passes `rankTestMod p n a` with
+full rank `C(n, a)`. -/
+theorem decide_weight_mem_rankTestMod (p : ℕ) [Fact p.Prime] (a : ℕ) :
+    (fun x : BitString n => decide (weight x = n - a)) ∈ rankTestMod p n a := by
+  have h := zeroSumMatrixMod_decide_weight (ι := Fin n) p a
+  rw [Fintype.card_fin] at h
+  set M := zeroSumMatrixMod p a fun x : BitString n => bitVal (ZMod p) (decide (weight x = n - a))
+  have hsq : M * M = 1 := by
+    rw [h, Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← mul_pow]
+    simp
+  have hrank : n.choose a ≤ M.rank := by
+    rw [← rank_one_finsetLenMod p n a, ← hsq]
+    exact Matrix.rank_mul_le_left M M
+  rw [mem_rankTestMod]
+  change n.choose a ≤ 2 * M.rank
+  omega
+
 /-- Largeness of the $\mathbb{F}_p$-rank test for every prime `p`: at least half of all
 `n`-bit Boolean functions pass `rankTestMod p n a`. -/
 theorem two_pow_two_pow_le_two_mul_ncard_rankTestMod (p : ℕ) [Fact p.Prime] (n a : ℕ) :
     2 ^ 2 ^ n ≤ 2 * (rankTestMod p n a).ncard := by
-  set g : BooleanFunction n := exactWeight (n - a)
+  set g : BooleanFunction n := fun x => decide (weight x = n - a)
   set φ : BooleanFunction n → BooleanFunction n := fun f x => f x ^^ g x
   have hφ : Function.Involutive φ := fun f => funext fun x => by
     simp only [φ, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
@@ -189,36 +315,6 @@ theorem two_pow_two_pow_le_two_mul_ncard_rankTestMod (p : ℕ) [Fact p.Prime] (n
     have hD_sub : D =
       zeroSumMatrixMod p a (fun x => bitVal (ZMod p) (f x) - bitVal (ZMod p) (φ f x)) :=
       (zeroSumMatrixMod_sub p a _ _).symm
-    have hkey : ∀ (I J : {I : Finset (Fin n) // #I = a}) (x : BitString n),
-        ((∀ i ∈ I.val ∪ J.val, x i = false) ∧ weight x = n - a) ↔
-          I = J ∧ x = fun i => decide (i ∉ I.val) := by
-      intro I J x
-      constructor
-      · rintro ⟨hx, hw⟩
-        set S := univ.filter fun i => x i = false
-        have hSw : #S = n - weight x := by
-          simpa using card_filter_eq_false_eq_card_sub_weight x
-        have hwle : weight x ≤ n := by simpa using weight_le x
-        have haI : a ≤ n := I.property ▸ (by simpa using card_le_univ I.val)
-        have hS : #S = a := by omega
-        have hI : I.val = S := eq_of_subset_of_card_le
-          (fun i hi =>
-            mem_filter.mpr ⟨mem_univ i, hx i (mem_union_left _ hi)⟩) (by rw [hS, I.property])
-        have hJ : J.val = S := eq_of_subset_of_card_le
-          (fun i hi =>
-            mem_filter.mpr ⟨mem_univ i, hx i (mem_union_right _ hi)⟩) (by rw [hS, J.property])
-        refine ⟨Subtype.ext (hI.trans hJ.symm), funext fun i => ?_⟩
-        rw [hI]; cases hxi : x i <;> simp [S, hxi]
-      · rintro ⟨rfl, rfl⟩
-        refine ⟨fun i hi => by simpa using hi, ?_⟩
-        have hfalse : (univ.filter fun i => decide (i ∉ I.val) = false) = I.val := by ext; simp
-        have h1 : #(univ.filter fun i => decide (i ∉ I.val) = false) =
-          n - weight (fun i => decide (i ∉ I.val)) := by
-          simpa using card_filter_eq_false_eq_card_sub_weight fun i => decide (i ∉ I.val)
-        have h2 : weight (fun i => decide (i ∉ I.val)) ≤ n := by
-          simpa using weight_le fun i => decide (i ∉ I.val)
-        rw [hfalse, I.property] at h1
-        omega
     have hD_diag : ∀ I J, D I J = if I = J then
         (-1 : ZMod p) ^ (n - a) * (if f (fun i => decide (i ∉ I.val)) then 1 else -1) else 0 := by
       intro I J
@@ -226,19 +322,18 @@ theorem two_pow_two_pow_le_two_mul_ncard_rankTestMod (p : ℕ) [Fact p.Prime] (n
       rcases eq_or_ne I J with rfl | hIJ
       · simp only [↓reduceIte]
         let xI : BitString n := fun i => decide (i ∉ I.val)
-        have hxI := (hkey I I xI).mpr ⟨rfl, rfl⟩
+        have hxI := (zeroSum_and_weight_eq_iff I I xI).mpr ⟨rfl, rfl⟩
+        rw [Fintype.card_fin] at hxI
         rw [Finset.sum_eq_single xI]
         · rw [hxI.2]
           congr 1
-          have hgI : g xI = true := exactWeight_eq_true_iff.mpr hxI.2
+          have hgI : g xI = true := decide_eq_true hxI.2
           cases hfx : f xI <;> simp [φ, hgI, hfx]
         · intro x hx hne
           have hx0 : ∀ i ∈ I.val ∪ I.val, x i = false := by
             simpa only [mem_filter, mem_univ, true_and] using hx
-          have hgw : g x = false := by
-            rw [Bool.eq_false_iff, ne_eq, exactWeight_eq_true_iff]
-            intro hw
-            exact hne ((hkey I I x).mp ⟨hx0, hw⟩).2
+          have hgw : g x = false := decide_eq_false fun hw =>
+            hne ((zeroSum_and_weight_eq_iff I I x).mp ⟨hx0, by rwa [Fintype.card_fin]⟩).2
           simp [φ, hgw]
         · intro hnot
           exact absurd (by simpa only [mem_filter, mem_univ, true_and] using hxI.1) hnot
@@ -246,10 +341,8 @@ theorem two_pow_two_pow_le_two_mul_ncard_rankTestMod (p : ℕ) [Fact p.Prime] (n
         exact sum_eq_zero fun x hx => by
           have hx0 : ∀ i ∈ I.val ∪ J.val, x i = false := by
             simpa only [mem_filter, mem_univ, true_and] using hx
-          have hgw : g x = false := by
-            rw [Bool.eq_false_iff, ne_eq, exactWeight_eq_true_iff]
-            intro hw
-            exact hIJ ((hkey I J x).mp ⟨hx0, hw⟩).1
+          have hgw : g x = false := decide_eq_false fun hw =>
+            hIJ ((zeroSum_and_weight_eq_iff I J x).mp ⟨hx0, by rwa [Fintype.card_fin]⟩).1
           simp [φ, hgw]
     have hD_sq : D * D = 1 := by
       ext I J
@@ -324,10 +417,31 @@ theorem two_mul_two_pow_le_size_of_mem_rankTestMod {p : ℕ} [Fact p.Prime] {f :
       _ = 2 * 2 ^ n * (5 * (n + 1) * C.size) := by ring
   exact Nat.le_of_mul_le_mul_left key (by positivity)
 
-/-- Size–depth tradeoff at `sliceLevel m = ⌈m/2⌉ - ⌊√(m+1)⌋ / 10`. -/
-theorem two_mul_two_pow_le_size_of_mem_rankTestMod_sliceLevel {p : ℕ} [Fact p.Prime] {m d ℓ : ℕ}
+/-! ### The $\mathbb{F}_p$-rank property along the middle-slice level -/
+
+/-- The $\mathbb{F}_p$-rank property along the middle-slice level `⌈n / 2⌉ - ⌊√(n + 1)⌋ / 10`. -/
+def rankPropertyMod (p : ℕ) [Fact p.Prime] (n : ℕ) : Set (BooleanFunction n) :=
+  rankTestMod p n ((n + 1) / 2 - Nat.sqrt (n + 1) / 10)
+
+/-- On `n` inputs, `rankPropertyMod p` is `rankTestMod p` at level `⌈n / 2⌉ - ⌊√(n + 1)⌋ / 10`. -/
+@[simp] theorem rankPropertyMod_apply (p : ℕ) [Fact p.Prime] (n : ℕ) :
+    rankPropertyMod p n = rankTestMod p n ((n + 1) / 2 - Nat.sqrt (n + 1) / 10) := by
+  rfl
+
+/-- **Largeness**: at least half of all `n`-bit Boolean functions belong to `rankPropertyMod p`, so
+`rankPropertyMod p` is large (with exponent `c = 1`). -/
+theorem isLarge_rankPropertyMod (p : ℕ) [Fact p.Prime] : IsLarge (rankPropertyMod p) := by
+  refine ⟨1, (eventually_ge_atTop 1).mono fun n hn => ?_⟩
+  have h2 : 2 ≤ 2 ^ (1 * n) := by
+    rw [one_mul]
+    exact Nat.le_self_pow (by omega) 2
+  rw [rankPropertyMod_apply]
+  exact (two_pow_two_pow_le_two_mul_ncard_rankTestMod p n _).trans (Nat.mul_le_mul_right _ h2)
+
+/-- Size–depth tradeoff for `rankPropertyMod p` at level `⌈m / 2⌉ - ⌊√(m + 1)⌋ / 10`. -/
+theorem two_mul_two_pow_le_size_of_mem_rankPropertyMod {p : ℕ} [Fact p.Prime] {m d ℓ : ℕ}
     (hℓ : 1 ≤ ℓ) (hm : 100 * (((p - 1) * ℓ) ^ d + 1) ^ 2 ≤ m + 1) {f : BooleanFunction m}
-    (hf : f ∈ rankTestMod p m (sliceLevel m)) {C : Circuit Unbounded.extSignature m 1}
+    (hf : f ∈ rankPropertyMod p m) {C : Circuit Unbounded.extSignature m 1}
     (hC : C.Computes (Unbounded.extInterpretation (modGate p)) (single f)) (hCd : C.depth ≤ d) :
     2 * 2 ^ ℓ ≤ 5 * (m + 1) * C.size := by
   have hp := (Fact.out : p.Prime).two_le
@@ -345,20 +459,16 @@ theorem two_mul_two_pow_le_size_of_mem_rankTestMod_sliceLevel {p : ℕ} [Fact p.
     exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
   have hbase : 1 ≤ (p - 1) * ℓ := Nat.mul_pos (by omega) hℓ
   have hdepth : ((p - 1) * ℓ) ^ C.depth ≤ ((p - 1) * ℓ) ^ d := Nat.pow_le_pow_right hbase hCd
-  rw [sliceLevel_eq] at hf
+  rw [rankPropertyMod_apply] at hf
   exact two_mul_two_pow_le_size_of_mem_rankTestMod (by omega) hsq hf hC hℓ (by omega)
 
-/-- The $\mathbb{F}_p$-rank property at `sliceLevel`. -/
-@[expose] def rankPropertyMod (p : ℕ) [Fact p.Prime] (n : ℕ) : Set (BooleanFunction n) :=
-  rankTestMod p n (sliceLevel n)
-
 /-- Exponent parameter for `rankLengthMod`. -/
-@[expose] def rankExponentMod (p d x : ℕ) : ℕ :=
+private def rankExponentMod (p d x : ℕ) : ℕ :=
   Nat.log 2 x + 4 * d * (Nat.log 2 p + 2) + 8
 
 /-- Explicit polylogarithmic input length `rankLengthMod p d x` at which `rankPropertyMod p`
 rejects every constant-depth `MOD_p` circuit of depth `≤ d` and size `≤ 2^x`. -/
-@[expose] def rankLengthMod (p d x : ℕ) : ℕ :=
+def rankLengthMod (p d x : ℕ) : ℕ :=
   100 * (((p - 1) * 2 ^ rankExponentMod p d x) ^ d + 1) ^ 2
 
 private theorem rankLengthMod_beats_size {p : ℕ} [Fact p.Prime] (d x : ℕ) :
@@ -475,15 +585,17 @@ theorem notMem_rankPropertyMod_rankLengthMod_of_computes {p : ℕ} [Fact p.Prime
   have hm : 100 * (((p - 1) * 2 ^ rankExponentMod p d x) ^ d + 1) ^ 2 ≤
     rankLengthMod p d x + 1 := by
     unfold rankLengthMod; omega
-  have htrade := two_mul_two_pow_le_size_of_mem_rankTestMod_sliceLevel hℓ hm hf hC hCd
+  have htrade := two_mul_two_pow_le_size_of_mem_rankPropertyMod hℓ hm hf hC hCd
   have hlt := rankLengthMod_beats_size (p := p) d x
   have : 5 * (rankLengthMod p d x + 1) * C.size ≤ 5 * (rankLengthMod p d x + 1) * 2 ^ x := by gcongr
   omega
 
-/-- Usefulness of `rankPropertyMod p` against constant-depth `MOD_p` circuits for every prime `p`.
--/
-theorem isUseful_constDepthMod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
-    IsUseful (ConstDepth (Unbounded.extInterpretation (modGate p))) (rankPropertyMod p) := by
+/-- **Usefulness against `AC0Mod p`**: for every prime `p`, the slices of every language in
+`AC0Mod p` eventually fail `rankPropertyMod p` [Razborov1987] [Smolensky1987]
+[RazborovRudich1997] [CarmosinoImpagliazzoKabanetsKolokolova2016]. Constructivity for odd `p`
+remains open under [#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
+theorem isUseful_AC0Mod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
+    IsUseful (AC0Mod p) (rankPropertyMod p) := by
   refine IsUseful.of_eventually_constDepth (I := Unbounded.extInterpretation (modGate p))
     fun d s hs => ?_
   have hp := (Fact.out : p.Prime).two_le
@@ -514,7 +626,7 @@ theorem isUseful_constDepthMod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
         Nat.le_self_pow (by omega) _
       omega
   obtain ⟨hlt, hj1⟩ := hL j hLj
-  have htrade := two_mul_two_pow_le_size_of_mem_rankTestMod_sliceLevel hj1 hjm hf hCc
+  have htrade := two_mul_two_pow_le_size_of_mem_rankPropertyMod hj1 hjm hf hCc
     (hCd.trans (Nat.le_succ d))
   have hsize : Cm.size ≤ c * (100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1) ^ k :=
     hCs.trans ((hsk m).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hQ k)))
@@ -522,428 +634,5 @@ theorem isUseful_constDepthMod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
       5 * (100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1) *
         (c * (100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1) ^ k) := by gcongr
   omega
-
-/-! ### Executable Gauss–Jordan rank algorithm over `ZMod p` -/
-
-/-- Multiplicative inverse of `a % p` in `{0, ..., p - 1}` for prime `p` via Fermat's little
-theorem `a^(p - 2) % p`. -/
-@[expose] def zmodInvNat (p a : ℕ) : ℕ :=
-  (a % p) ^ (p - 2) % p
-
-theorem zmodInvNat_spec {p : ℕ} [Fact p.Prime] {a : ℕ} (ha : (a : ZMod p) ≠ 0) :
-    ((zmodInvNat p a : ZMod p)) = (a : ZMod p)⁻¹ := by
-  have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
-  have hfermat : (a : ZMod p) ^ (p - 1) = 1 := ZMod.pow_card_sub_one_eq_one ha
-  have hmul : (a : ZMod p) * ((zmodInvNat p a : ℕ) : ZMod p) = 1 := by
-    simp only [zmodInvNat, ZMod.natCast_mod, Nat.cast_pow]
-    rw [← pow_succ', show p - 2 + 1 = p - 1 by omega]
-    exact hfermat
-  exact eq_inv_of_mul_eq_one_right hmul
-
-/-- One Gauss–Jordan column step on `(M, r)` at column `col` over `ZMod p`. -/
-@[expose] def gjStep (p : ℕ) (st : List (List ℕ) × ℕ) (col : ℕ) : List (List ℕ) × ℕ :=
-  let M := st.1
-  let r := st.2
-  let m := M.length
-  let pivOpt := (List.range m).find? fun i =>
-    decide (r ≤ i) && decide (((M.getD i []).getD col 0) % p != 0)
-  match pivOpt with
-  | none => (M, r)
-  | some piv =>
-    let rowR := M.getD r []
-    let rowPiv := M.getD piv []
-    let M1 := (List.range m).map fun k =>
-      if k == r then rowPiv else if k == piv then rowR else M.getD k []
-    let pivotVal := (rowPiv.getD col 0) % p
-    let invVal := zmodInvNat p pivotVal
-    let normRow := rowPiv.map fun x => (x * invVal) % p
-    let M2 := (List.range m).map fun k =>
-      if k == r then normRow
-      else
-        let rowK := M1.getD k []
-        let factor := (rowK.getD col 0) % p
-        (List.range rowK.length).map fun j =>
-          (rowK.getD j 0 + (p - (factor * normRow.getD j 0) % p)) % p
-    (M2, r + 1)
-
-/-- Compute the rank of a square `m × m` matrix of naturals modulo `p` via Gauss–Jordan. -/
-@[expose] def gjRank (p : ℕ) (M : List (List ℕ)) : ℕ :=
-  ((List.range M.length).foldl (gjStep p) (M, 0)).2
-
-/-- Interpret a `List (List ℕ)` of size `m × m` as a `Matrix (Fin m) (Fin m) (ZMod p)`. -/
-@[expose] def listToMatrixMod (p m : ℕ) (M : List (List ℕ)) : Matrix (Fin m) (Fin m) (ZMod p) :=
-  Matrix.of fun i j => ((M.getD i.val []).getD j.val 0 : ZMod p)
-
-/-- Correctness of `gjRank`: for any prime `p` and `m × m` list matrix `M`, `gjRank p M` equals
-`(listToMatrixMod p m M).rank`. -/
-theorem gjRank_eq_rank {p m : ℕ} [Fact p.Prime] (M : List (List ℕ))
-    (hM : M.length = m) (hrows : ∀ row ∈ M, row.length = m) :
-    gjRank p M = (listToMatrixMod p m M).rank := by
-  let Inv (c : ℕ) (st : List (List ℕ) × ℕ) : Prop :=
-    st.1.length = m ∧
-    (∀ row ∈ st.1, row.length = m) ∧
-    (listToMatrixMod p m st.1).rank = (listToMatrixMod p m M).rank ∧
-    st.2 ≤ c ∧ st.2 ≤ m ∧
-    (∃ pivs : Fin st.2 → Fin m,
-      (∀ t : Fin st.2, (pivs t).val < c) ∧
-      (∀ i : Fin m, ∀ t : Fin st.2,
-        listToMatrixMod p m st.1 i (pivs t) = if i.val = t.val then 1 else 0)) ∧
-    (∀ i : Fin m, st.2 ≤ i.val → ∀ j : Fin m, j.val < c → listToMatrixMod p m st.1 i j = 0)
-  have hbase : Inv 0 (M, 0) :=
-    ⟨hM, hrows, rfl, le_rfl, Nat.zero_le m, ⟨Fin.elim0, fun t => t.elim0, fun _ t => t.elim0⟩,
-      fun _ _ _ hj => absurd hj (Nat.not_lt_zero _)⟩
-  have hstep : ∀ c, c < m → ∀ st, Inv c st → Inv (c + 1) (gjStep p st c) := by
-    intro c hc ⟨A, r⟩ ⟨hAlen, hArows, hArank, hrc, hrm, ⟨pivs, hpivs_lt, hpivs_id⟩, hzero⟩
-    dsimp only at hAlen hArows hArank hrc hrm hpivs_lt hpivs_id hzero
-    dsimp only [gjStep]
-    have hp_pos : 0 < p := (Fact.out : p.Prime).pos
-    cases hfind : (List.range A.length).find? (fun i =>
-        decide (r ≤ i) && decide (((A.getD i []).getD c 0) % p != 0)) with
-    | none =>
-      dsimp only
-      refine ⟨hAlen, hArows, hArank, by omega, hrm,
-        ⟨pivs, fun t => (hpivs_lt t).trans (Nat.lt_succ_self c), hpivs_id⟩, ?_⟩
-      intro i hi j hj
-      dsimp only at hi
-      by_cases hjc : j.val < c
-      · exact hzero i hi j hjc
-      · have hj_eq : j.val = c := by omega
-        have hnone := List.find?_eq_none.mp hfind i.val (List.mem_range.mpr (hAlen ▸ i.isLt))
-        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_and,
-          not_not] at hnone
-        have hmod0 : ((A.getD i.val []).getD c 0) % p = 0 := hnone hi
-        simp only [listToMatrixMod, Matrix.of_apply, hj_eq]
-        rw [← ZMod.natCast_mod, hmod0, Nat.cast_zero]
-    | some piv =>
-      dsimp only
-      have hpiv_spec := List.find?_some hfind
-      have hpiv_mem := List.mem_of_find?_eq_some hfind
-      have hpiv_lt : piv < m := hAlen ▸ List.mem_range.mp hpiv_mem
-      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hpiv_spec
-      rcases hpiv_spec with ⟨hr_le_piv, hpiv_nz⟩
-      have hr_lt : r < m := lt_of_le_of_lt hr_le_piv hpiv_lt
-      have hpiv_zmod_nz : (((A.getD piv []).getD c 0 : ℕ) : ZMod p) ≠ 0 := by
-        intro h0
-        have : ((A.getD piv []).getD c 0) % p = 0 := by
-          have := (ZMod.natCast_eq_zero_iff _ p).mp h0
-          exact Nat.mod_eq_zero_of_dvd this
-        exact hpiv_nz this
-      let rowR := A.getD r []
-      let rowPiv := A.getD piv []
-      let M1 := (List.range A.length).map fun k =>
-        if k == r then rowPiv else if k == piv then rowR else A.getD k []
-      let pivotVal := (rowPiv.getD c 0) % p
-      let invVal := zmodInvNat p pivotVal
-      let normRow := rowPiv.map fun x => (x * invVal) % p
-      let M2 := (List.range A.length).map fun k =>
-        if k == r then normRow
-        else
-          let rowK := M1.getD k []
-          let factor := (rowK.getD c 0) % p
-          (List.range rowK.length).map fun j =>
-            (rowK.getD j 0 + (p - (factor * normRow.getD j 0) % p)) % p
-      have hgetD_len (k : ℕ) (hk : k < m) : (A.getD k []).length = m := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hAlen ▸ hk)]
-        exact hArows _ (List.getElem_mem _)
-      have hM1_len : M1.length = m := by simp [M1, hAlen]
-      have hM1_get (k : ℕ) (hk : k < m) : M1.getD k [] =
-          if k == r then rowPiv else if k == piv then rowR else A.getD k [] := by
-        have hlt : k < M1.length := hM1_len.symm ▸ hk
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-        simp [M1]
-      have hM1_row_len (k : ℕ) (hk : k < m) : (M1.getD k []).length = m := by
-        rw [hM1_get k hk]
-        split_ifs <;> exact hgetD_len _ (by assumption)
-      have hM2_len : M2.length = m := by simp [M2, hAlen]
-      have hM2_rows : ∀ row ∈ M2, row.length = m := by
-        intro row hrow
-        simp only [M2, List.mem_map, List.mem_range] at hrow
-        obtain ⟨k, hk, rfl⟩ := hrow
-        split_ifs
-        · rw [List.length_map]; exact hgetD_len piv hpiv_lt
-        · rw [List.length_map, List.length_range]; exact hM1_row_len k (hAlen ▸ hk)
-      let swapPerm : Equiv.Perm (Fin m) := Equiv.swap ⟨r, hr_lt⟩ ⟨piv, hpiv_lt⟩
-      have hM1_entry (i j : Fin m) :
-          listToMatrixMod p m M1 i j = listToMatrixMod p m A (swapPerm i) j := by
-        have hget := hM1_get i.val i.isLt
-        simp only [listToMatrixMod, Matrix.of_apply, hget]
-        by_cases hir : i = ⟨r, hr_lt⟩
-        · subst hir; simp [swapPerm, rowPiv]
-        · by_cases hip : i = ⟨piv, hpiv_lt⟩
-          · subst hip
-            have hne : piv ≠ r := fun h => hir (Fin.ext h)
-            simp [swapPerm, rowR, hne, Equiv.swap_apply_right]
-          · have hne1 : i.val ≠ r := fun h => hir (Fin.ext h)
-            have hne2 : i.val ≠ piv := fun h => hip (Fin.ext h)
-            simp [swapPerm, hne1, hne2, Equiv.swap_apply_of_ne_of_ne hir hip]
-      have hM1_mat : listToMatrixMod p m M1 = (listToMatrixMod p m A).submatrix swapPerm id := by
-        ext i j; exact hM1_entry i j
-      have hM1_rank : (listToMatrixMod p m M1).rank = (listToMatrixMod p m A).rank := by
-        rw [hM1_mat]
-        let P_mat : Matrix (Fin m) (Fin m) (ZMod p) :=
-          Matrix.of fun i j => if swapPerm i = j then 1 else 0
-        let P_inv : Matrix (Fin m) (Fin m) (ZMod p) :=
-          Matrix.of fun i j => if swapPerm.symm i = j then 1 else 0
-        have hmul1 : (listToMatrixMod p m A).submatrix swapPerm id =
-          P_mat * listToMatrixMod p m A := by
-          ext i j; simp [P_mat, Matrix.mul_apply]
-        have hPP : P_inv * P_mat = 1 := by
-          ext a b
-          rw [Matrix.mul_apply, Matrix.one_apply, Finset.sum_eq_single (swapPerm.symm a)]
-          · simp [P_inv, P_mat, eq_comm]
-          · intro k _ hk; simp [P_inv, Ne.symm hk]
-          · intro h; exact absurd (Finset.mem_univ _) h
-        have hmul2 : P_inv * (P_mat * listToMatrixMod p m A) = listToMatrixMod p m A := by
-          rw [← Matrix.mul_assoc, hPP, Matrix.one_mul]
-        rw [hmul1]
-        refine le_antisymm (Matrix.rank_mul_le_right P_mat _) ?_
-        conv_lhs => rw [← hmul2]
-        exact Matrix.rank_mul_le_right P_inv _
-      let aVal : ZMod p := ((rowPiv.getD c 0 : ℕ) : ZMod p)
-      have haVal_nz : aVal ≠ 0 := hpiv_zmod_nz
-      have haVal_inv : (invVal : ZMod p) = aVal⁻¹ := by
-        have h1 : (pivotVal : ZMod p) = aVal := by simp [pivotVal, aVal]
-        have hnz : (pivotVal : ZMod p) ≠ 0 := h1.symm ▸ hpiv_zmod_nz
-        simpa [invVal, h1] using zmodInvNat_spec (p := p) hnz
-      have hnorm_entry (j : Fin m) :
-          ((normRow.getD j.val 0 : ℕ) : ZMod p) = aVal⁻¹ * listToMatrixMod p m M1 ⟨r, hr_lt⟩ j := by
-        have hget : normRow.getD j.val 0 = (rowPiv.getD j.val 0 * invVal) % p := by
-          have hlen : rowPiv.length = m := hgetD_len piv hpiv_lt
-          have hlt : j.val < normRow.length := by simp [normRow, hlen, j.isLt]
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-          simp [normRow, List.getD_eq_getElem?_getD,
-            List.getElem?_eq_getElem (by omega : j.val < rowPiv.length)]
-        have hM1r : listToMatrixMod p m M1 ⟨r, hr_lt⟩ j = ((rowPiv.getD j.val 0 : ℕ) : ZMod p) := by
-          rw [hM1_entry]; simp [swapPerm, listToMatrixMod, rowPiv]
-        rw [hget, hM1r, ZMod.natCast_mod, Nat.cast_mul, haVal_inv, mul_comm]
-      have hM2_entry (i j : Fin m) :
-          listToMatrixMod p m M2 i j =
-            if i.val = r then aVal⁻¹ * listToMatrixMod p m M1 ⟨r, hr_lt⟩ j
-            else listToMatrixMod p m M1 i j -
-              listToMatrixMod p m M1 i ⟨c, hc⟩ * (aVal⁻¹ * listToMatrixMod p m M1 ⟨r,
-                hr_lt⟩ j) := by
-        have hgetM2 : M2.getD i.val [] =
-            if i.val == r then normRow
-            else
-              let rowK := M1.getD i.val []
-              let factor := (rowK.getD c 0) % p
-              (List.range rowK.length).map fun j' =>
-                (rowK.getD j' 0 + (p - (factor * normRow.getD j' 0) % p)) % p := by
-          have hlt : i.val < M2.length := hM2_len.symm ▸ i.isLt
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-          simp [M2]
-        simp only [listToMatrixMod, Matrix.of_apply, hgetM2]
-        by_cases hir : i.val = r
-        · simp only [hir, beq_self_eq_true, ↓reduceIte]
-          exact hnorm_entry j
-        · simp only [hir, beq_iff_eq, ↓reduceIte]
-          have hrowlen : (M1.getD i.val []).length = m := hM1_row_len i.val i.isLt
-          have hgetJ : ((List.range (M1.getD i.val []).length).map fun j' =>
-              ((M1.getD i.val []).getD j' 0 +
-                (p - (((M1.getD i.val []).getD c 0 % p) *
-                  normRow.getD j' 0) % p)) % p).getD j.val 0 =
-              ((M1.getD i.val []).getD j.val 0 +
-                (p - (((M1.getD i.val []).getD c 0 % p) *
-                  normRow.getD j.val 0) % p)) % p := by
-            have hlt : j.val < ((List.range (M1.getD i.val []).length).map fun j' =>
-                ((M1.getD i.val []).getD j' 0 +
-                  (p - (((M1.getD i.val []).getD c 0 % p) *
-                    normRow.getD j' 0) % p)) % p).length := by
-              rw [List.length_map, List.length_range, hrowlen]; exact j.isLt
-            rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-            simp
-          rw [hgetJ, ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub (Nat.mod_lt _ hp_pos).le,
-            ZMod.natCast_self, zero_sub, ← sub_eq_add_neg, ZMod.natCast_mod, Nat.cast_mul,
-            ZMod.natCast_mod, hnorm_entry j]
-          rfl
-      let E : Matrix (Fin m) (Fin m) (ZMod p) :=
-        Matrix.of fun i k =>
-          if i.val = r then (if k.val = r then aVal⁻¹ else 0)
-          else (if k = i then 1 else 0) - (if k.val =
-            r then listToMatrixMod p m M1 i ⟨c, hc⟩ * aVal⁻¹ else 0)
-      let E_inv : Matrix (Fin m) (Fin m) (ZMod p) :=
-        Matrix.of fun i k =>
-          if i.val = r then (if k.val = r then aVal else 0)
-          else (if k = i then 1 else 0) + (if k.val =
-            r then listToMatrixMod p m M1 i ⟨c, hc⟩ else 0)
-      have hM2_eq_E : listToMatrixMod p m M2 = E * listToMatrixMod p m M1 := by
-        ext i j
-        rw [hM2_entry i j, Matrix.mul_apply]
-        by_cases hir : i.val = r
-        · simp only [hir, ↓reduceIte]
-          rw [Finset.sum_eq_single ⟨r, hr_lt⟩]
-          · simp [E, hir]
-          · intro k _ hkr; have hne : k.val ≠ r := fun h => hkr (Fin.ext h); simp [E, hir, hne]
-          · intro h; exact absurd (Finset.mem_univ _) h
-        · simp only [hir, ↓reduceIte]
-          have hsplit : ∀ k : Fin m, E i k * listToMatrixMod p m M1 k j =
-              (if k = i then listToMatrixMod p m M1 i j else 0) -
-              (if k = ⟨r, hr_lt⟩ then listToMatrixMod p m M1 i ⟨c,
-                hc⟩ * (aVal⁻¹ * listToMatrixMod p m M1 ⟨r, hr_lt⟩ j) else 0) := by
-            intro k
-            dsimp only [E, Matrix.of_apply]
-            simp only [hir, ↓reduceIte, sub_mul]
-            congr 1
-            · by_cases hki : k = i <;> simp [hki]
-            · by_cases hkr : k = ⟨r, hr_lt⟩
-              · subst hkr; simp [mul_assoc]
-              · have hne : k.val ≠ r := fun h => hkr (Fin.ext h)
-                simp [hkr, hne]
-          rw [Finset.sum_congr rfl fun k _ => hsplit k, Finset.sum_sub_distrib]
-          simp
-      have hEE : E_inv * E = 1 := by
-        ext i j
-        rw [Matrix.mul_apply, Matrix.one_apply]
-        by_cases hir : i.val = r
-        · rw [Finset.sum_eq_single ⟨r, hr_lt⟩]
-          · dsimp only [E_inv, E, Matrix.of_apply]
-            simp only [hir, ↓reduceIte]
-            by_cases hjr : j.val = r
-            · have hij : i = j := Fin.ext (hir.trans hjr.symm)
-              simp only [hjr, hij, ↓reduceIte, mul_inv_cancel₀ haVal_nz]
-            · have hij : i ≠ j := fun h => hjr (h ▸ hir)
-              simp only [hjr, hij, ↓reduceIte, mul_zero]
-          · intro k _ hkr
-            have hne : k.val ≠ r := fun h => hkr (Fin.ext h)
-            simp [E_inv, hir, hne]
-          · intro h; exact absurd (Finset.mem_univ _) h
-        · have hterm (k : Fin m) : E_inv i k * E k j =
-              (if k = i then E i j else 0) +
-              (if k = ⟨r, hr_lt⟩ then listToMatrixMod p m M1 i ⟨c, hc⟩ * E ⟨r,
-                hr_lt⟩ j else 0) := by
-            dsimp only [E_inv, Matrix.of_apply]
-            simp only [hir, ↓reduceIte, add_mul]
-            congr 1
-            · by_cases hki : k = i <;> simp [hki]
-            · by_cases hkr : k = ⟨r, hr_lt⟩
-              · subst hkr; simp
-              · have hne : k.val ≠ r := fun h => hkr (Fin.ext h)
-                simp [hkr, hne]
-          rw [Finset.sum_congr rfl fun k _ => hterm k, Finset.sum_add_distrib]
-          simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-          dsimp only [E, Matrix.of_apply]
-          simp only [hir, ↓reduceIte]
-          by_cases hjr : j.val = r
-          · have hij : i ≠ j := fun h => hir (h ▸ hjr)
-            simp only [hjr, hij, hij.symm, ↓reduceIte]; ring
-          · simp only [hjr, ↓reduceIte, sub_zero, mul_zero, add_zero, eq_comm]
-      have hM2_rank : (listToMatrixMod p m M2).rank = (listToMatrixMod p m M).rank := by
-        rw [← hArank, ← hM1_rank, hM2_eq_E]
-        refine le_antisymm (Matrix.rank_mul_le_right E _) ?_
-        have hback : E_inv * (E * listToMatrixMod p m M1) = listToMatrixMod p m M1 := by
-          rw [← Matrix.mul_assoc, hEE, Matrix.one_mul]
-        conv_lhs => rw [← hback]
-        exact Matrix.rank_mul_le_right E_inv _
-      let pivs' : Fin (r + 1) → Fin m := Fin.snoc pivs ⟨c, hc⟩
-      have hM1_piv (i : Fin m) (t : Fin r) :
-          listToMatrixMod p m M1 i (pivs t) = if i.val = t.val then 1 else 0 := by
-        rw [hM1_entry, hpivs_id]
-        have htr : t.val < r := t.isLt
-        by_cases hir : i = ⟨r, hr_lt⟩
-        · subst hir
-          simp [swapPerm, show piv ≠ t.val by omega, show r ≠ t.val by omega]
-        · by_cases hip : i = ⟨piv, hpiv_lt⟩
-          · subst hip
-            simp [swapPerm, Equiv.swap_apply_right, show piv ≠ t.val by omega, show r ≠
-              t.val by omega]
-          · simp [swapPerm, Equiv.swap_apply_of_ne_of_ne hir hip]
-      have hM1_r_piv (t : Fin r) : listToMatrixMod p m M1 ⟨r, hr_lt⟩ (pivs t) = 0 := by
-        rw [hM1_piv]; simp [show r ≠ t.val by have := t.isLt; omega]
-      have hM1_r_zero (j : Fin m) (hj : j.val < c) : listToMatrixMod p m M1 ⟨r, hr_lt⟩ j = 0 := by
-        rw [hM1_entry]
-        simp only [swapPerm, Equiv.swap_apply_left]
-        exact hzero ⟨piv, hpiv_lt⟩ hr_le_piv j hj
-      have hM1_r_c : listToMatrixMod p m M1 ⟨r, hr_lt⟩ ⟨c, hc⟩ = aVal := by
-        rw [hM1_entry]; simp [swapPerm, listToMatrixMod, aVal, rowPiv]
-      change Inv (c + 1) (M2, r + 1)
-      refine ⟨hM2_len, hM2_rows, hM2_rank, by omega, by omega,
-        ⟨pivs', ?_, ?_⟩, ?_⟩
-      · intro t
-        refine Fin.lastCases ?_ ?_ t
-        · simp [pivs']
-        · intro t'; simp only [pivs',
-          Fin.snoc_castSucc]; exact (hpivs_lt t').trans (Nat.lt_succ_self c)
-      · intro i t
-        refine Fin.lastCases ?_ ?_ t
-        · simp only [pivs', Fin.snoc_last, Fin.val_last, hM2_entry, hM1_r_c]
-          by_cases hir : i.val = r
-          · simp only [hir, ↓reduceIte, inv_mul_cancel₀ haVal_nz]
-          · simp only [hir, ↓reduceIte, inv_mul_cancel₀ haVal_nz, mul_one, sub_self]
-        · intro t'
-          simp only [pivs', Fin.snoc_castSucc, Fin.val_castSucc, hM2_entry, hM1_r_piv t', mul_zero,
-            sub_zero, hM1_piv i t']
-          by_cases hir : i.val = r
-          · simp only [hir, ↓reduceIte, show r ≠ t'.val by have := t'.isLt; omega]
-          · simp only [hir, ↓reduceIte]
-      · intro i hi j hj
-        have hne_r : i.val ≠ r := by omega
-        rw [hM2_entry i j]
-        simp only [hne_r, ↓reduceIte]
-        by_cases hjc : j.val < c
-        · rw [hM1_r_zero j hjc, mul_zero, mul_zero, sub_zero, hM1_entry]
-          have hge : r ≤ (swapPerm i).val := by
-            by_cases hip : i = ⟨piv, hpiv_lt⟩
-            · subst hip; simp [swapPerm, Equiv.swap_apply_right]
-            · have hir : i ≠ ⟨r, hr_lt⟩ := fun h => hne_r (congrArg Fin.val h)
-              rw [Equiv.swap_apply_of_ne_of_ne hir hip]; omega
-          exact hzero (swapPerm i) hge j hjc
-        · have hj_eq : j = ⟨c, hc⟩ := Fin.ext (by dsimp; omega)
-          rw [hj_eq, hM1_r_c, inv_mul_cancel₀ haVal_nz, mul_one, sub_self]
-  have hfold : ∀ k, k ≤ m → Inv k ((List.range k).foldl (gjStep p) (M, 0)) := by
-    intro k; induction k with
-    | zero => intro _; exact hbase
-    | succ k ih =>
-      intro hk
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      exact hstep k (by omega) _ (ih (by omega))
-  have hfinal := hfold m le_rfl
-  rw [← hM] at hfinal
-  set st := (List.range M.length).foldl (gjStep p) (M, 0)
-  change Inv M.length st at hfinal
-  rcases hfinal with ⟨hAlen, -, hArank, -, hrm, ⟨pivs, -, hpivs_id⟩, hzero⟩
-  let B := listToMatrixMod p m st.1
-  change st.2 = (listToMatrixMod p m M).rank
-  rw [← hArank]
-  refine le_antisymm ?_ ?_
-  · let L : Matrix (Fin st.2) (Fin m) (ZMod p) :=
-      Matrix.of fun t i => if i.val = t.val then 1 else 0
-    let R : Matrix (Fin m) (Fin st.2) (ZMod p) :=
-      Matrix.of fun j t => if j = pivs t then 1 else 0
-    have hLBR : L * B * R = (1 : Matrix (Fin st.2) (Fin st.2) (ZMod p)) := by
-      ext t₁ t₂
-      rw [Matrix.mul_apply, Finset.sum_eq_single (pivs t₂)]
-      · simp only [R, Matrix.of_apply, ↓reduceIte, mul_one]
-        rw [Matrix.mul_apply, Finset.sum_eq_single ⟨t₁.val, lt_of_lt_of_le t₁.isLt hrm⟩]
-        · simp only [L, B, Matrix.of_apply, ↓reduceIte, one_mul, Matrix.one_apply, Fin.ext_iff]
-          rw [hpivs_id ⟨t₁.val, lt_of_lt_of_le t₁.isLt hrm⟩ t₂]
-        · intro k _ hk; have hne : k.val ≠ t₁.val := fun h => hk (Fin.ext h); simp [L, hne]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      · intro j _ hj; simp [R, hj]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    have h1 : st.2 = (1 : Matrix (Fin st.2) (Fin st.2) (ZMod p)).rank := by
-      rw [Matrix.rank_one, Fintype.card_fin]
-    rw [h1, ← hLBR]
-    exact (Matrix.rank_mul_le_left (L * B) R).trans (Matrix.rank_mul_le_right L B)
-  · let U : Matrix (Fin m) (Fin st.2) (ZMod p) :=
-      Matrix.of fun i t => if i.val = t.val then 1 else 0
-    let V : Matrix (Fin st.2) (Fin m) (ZMod p) :=
-      Matrix.of fun t j => B ⟨t.val, lt_of_lt_of_le t.isLt hrm⟩ j
-    have hBUV : B = U * V := by
-      ext i j
-      rw [Matrix.mul_apply]
-      by_cases hi : i.val < st.2
-      · rw [Finset.sum_eq_single ⟨i.val, hi⟩]
-        · simp [U, V]
-        · intro t _ ht; have hne : i.val ≠ t.val := fun h => ht (Fin.ext h.symm); simp [U, hne]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      · have h0 : B i j = 0 := hzero i (by omega) j (hM.symm ▸ j.isLt)
-        rw [h0]
-        refine (Finset.sum_eq_zero fun t _ => ?_).symm
-        have hne : i.val ≠ t.val := by have := t.isLt; omega
-        simp [U, hne]
-    change B.rank ≤ st.2
-    rw [hBUV]
-    exact (Matrix.rank_mul_le_left U V).trans
-      ((Matrix.rank_le_card_width U).trans_eq (Fintype.card_fin _))
 
 end Cslib.Circuits.Boolean.Smolensky
