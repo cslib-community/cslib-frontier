@@ -517,52 +517,32 @@ private theorem mul_nonBridge_degree_le {α : ℝ} (hα₀ : 0 ≤ α) {G : Simp
   classical
   rcases eq_or_lt_of_le hα₀ with rfl | hα_pos
   · simp only [zero_mul]; positivity
-  · let d := G.diam
-    let NB := { v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) }
-    let W : V → Finset V := fun v => open scoped Classical in
-      univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w
-    have hW_sub : ∀ v, W v ⊆ univ.erase u := fun v w hw =>
-      mem_erase.mpr ⟨by
-        rintro rfl
-        simp only [W, mem_filter, SimpleGraph.dist_self, lt_self_iff_false, and_false] at hw,
-        mem_univ w⟩
-    have hW_disj : (NB : Set V).PairwiseDisjoint W :=
-      pairwiseDisjoint_criticalDistSet hc u NB fun v hv =>
-        ((mem_neighborFinset G u v).mp (mem_filter.mp hv).1).ne.symm
-    have hbound_v : ∀ v ∈ NB, α ≤ (2 * d : ℝ) * (#(W v) : ℝ) := by
-      intro v hv_nb
-      obtain ⟨hv_adj, hnb⟩ := mem_filter.mp hv_nb
-      have hadj : G.Adj u v := (mem_neighborFinset G u v).mp hv_adj
-      let Gv := G.deleteEdges {s(u, v)}
-      have hGv_conn : Gv.Connected := hc.preconnected.connected_deleteEdges_of_not_isBridge hnb
-      have hsum_Gv := sum_dist_deleteEdges_le_add_two_mul_diam hc hadj hnb
-      have hps := hs.1 hadj
-      rw [playerECost_eq_ofReal_of_connected hα₀ hc u,
-        playerECost_eq_ofReal_of_connected hα₀ hGv_conn u,
-        ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ Gv u),
-        playerCost_def, playerCost_def] at hps
-      have hdegR : ((Gv.neighborSet u).ncard : ℝ) + 1 = ((G.neighborSet u).ncard : ℝ) := by
-        exact_mod_cast ncard_neighborSet_deleteEdges hadj
-      have hsumR : (∑ w : V, (Gv.dist u w : ℝ)) ≤
-          (∑ w : V, (G.dist u w : ℝ)) + (2 * d : ℝ) * (#(W v) : ℝ) := by exact_mod_cast hsum_Gv
-      dsimp only [Gv] at hps hdegR hsumR ⊢
-      rw [← hdegR, mul_add, mul_one] at hps
-      linarith
-    have hsum_W : (∑ v ∈ NB, (#(W v) : ℝ)) ≤ (Fintype.card V - 1 : ℕ) := by
-      exact_mod_cast (by
-        rw [← card_biUnion hW_disj]
-        simpa only [card_erase_of_mem (mem_univ u), card_univ] using
-          card_le_card (biUnion_subset.mpr fun v _ => hW_sub v) :
-        (∑ v ∈ NB, #(W v)) ≤ Fintype.card V - 1)
+  · let NB := { v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) }
     have hNB_eq : (open scoped Classical in
         #({ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) })) = #NB := by congr
     rw [hNB_eq]
-    calc α * (#NB : ℝ)
-        = ∑ _v ∈ NB, α := by simp only [sum_const, nsmul_eq_mul]; ring
-      _ ≤ ∑ v ∈ NB, (2 * d : ℝ) * (#(W v) : ℝ) := sum_le_sum hbound_v
-      _ = (2 * d : ℝ) * ∑ v ∈ NB, (#(W v) : ℝ) := (mul_sum _ _ _).symm
-      _ ≤ (2 * d : ℝ) * (Fintype.card V - 1 : ℕ) :=
-          mul_le_mul_of_nonneg_left hsum_W (by positivity)
+    refine mul_card_le_two_mul_diam_mul_card_sub_one hc u NB
+      (fun v hv => ((mem_neighborFinset G u v).mp (mem_filter.mp hv).1).ne.symm) fun v hv_nb => ?_
+    obtain ⟨hv_adj, hnb⟩ := mem_filter.mp hv_nb
+    have hadj : G.Adj u v := (mem_neighborFinset G u v).mp hv_adj
+    let Gv := G.deleteEdges {s(u, v)}
+    have hGv_conn : Gv.Connected := hc.preconnected.connected_deleteEdges_of_not_isBridge hnb
+    have hsum_Gv := sum_dist_deleteEdges_le_add_two_mul_diam hc hadj hnb
+    have hps := hs.1 hadj
+    rw [playerECost_eq_ofReal_of_connected hα₀ hc u,
+      playerECost_eq_ofReal_of_connected hα₀ hGv_conn u,
+      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ Gv u),
+      playerCost_def, playerCost_def] at hps
+    have hdegR : ((Gv.neighborSet u).ncard : ℝ) + 1 = ((G.neighborSet u).ncard : ℝ) := by
+      exact_mod_cast ncard_neighborSet_deleteEdges hadj
+    have hsumR : (∑ w : V, (Gv.dist u w : ℝ)) ≤
+        (∑ w : V, (G.dist u w : ℝ)) + (2 * G.diam : ℝ) *
+          ((open scoped Classical in
+            #(univ.filter fun w => G.dist u w < Gv.dist u w)) : ℝ) := by
+      exact_mod_cast hsum_Gv
+    dsimp only [Gv] at hps hdegR hsumR ⊢
+    rw [← hdegR, mul_add, mul_one] at hps
+    linarith
 
 /-- **Bilateral Lemma 19.4 (real-valued)** ([TardosWexler2007], Exercise 19.8, p. 513): if a
 connected pairwise stable network `G` (`α ≥ 0`) has diameter `d`, its bilateral social cost is at
@@ -572,82 +552,56 @@ theorem IsPairwiseStable.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0
     {G' : SimpleGraph V} (hc' : G'.Connected) :
     socialCost α G ≤ (3 * G.diam : ℝ) * socialCost α G' := by
   classical
-  have : Nonempty V := hc.nonempty
-  have hediam : G.ediam ≠ ⊤ := connected_iff_ediam_ne_top.mp hc
-  by_cases hnt : Nontrivial V
-  · have hd_pos : 1 ≤ G.diam := Nat.pos_of_ne_zero (diam_ne_zero_of_ediam_ne_top hediam)
-    have hdist_le : (∑ u : V, ∑ v : V, (G.dist u v : ℝ)) ≤
-        (G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) :=
-      sum_sum_dist_le_diam_mul hc
-    -- Split degree sum into bridge incidences (`≤ 2 (n - 1)`) and non-bridge incidences.
-    have hdeg_split : ∀ u : V, (G.neighborSet u).ncard =
-        #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } +
-          #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } := fun u => by
-      rw [ncard_neighborSet_eq_card_neighborFinset, card_filter_add_card_filter_not]
-    have hbr_sum : (∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) }) ≤
-        2 * (Fintype.card V - 1) := by
-      obtain ⟨T, hTG, hT⟩ := hc.exists_isTree_le
-      have hsub : ∀ u : V,
-          { v ∈ G.neighborFinset u | G.IsBridge s(u, v) } ⊆ T.neighborFinset u := by
-        intro u v hv
-        obtain ⟨_, hbr⟩ := mem_filter.mp hv
-        rw [mem_neighborFinset]
-        by_contra hnot
-        exact isBridge_iff.mp hbr <| (hT.connected u v).mono fun a b hab =>
-          deleteEdges_adj.mpr ⟨hTG hab, fun heq => by
-            rcases Sym2.eq_iff.mp (Set.mem_singleton_iff.mp heq) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-            · exact hnot hab
-            · exact hnot hab.symm⟩
-      calc ∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) }
-          ≤ ∑ u : V, #(T.neighborFinset u) := sum_le_sum fun u _ => card_le_card (hsub u)
-        _ = 2 * #T.edgeFinset := by
-            simp only [T.card_neighborFinset_eq_degree, T.sum_degrees_eq_twice_card_edges]
-        _ = 2 * (Fintype.card V - 1) := by have := hT.card_edgeFinset; omega
-    have hedge_cost : α * ((∑ u : V, (G.neighborSet u).ncard : ℕ) : ℝ) ≤
-        2 * α * (Fintype.card V - 1 : ℕ) +
-          (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-      simp only [hdeg_split, sum_add_distrib, Nat.cast_add, mul_add]
-      have hbrR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
-          2 * α * (Fintype.card V - 1 : ℕ) := by
-        have hcast : ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
-            2 * ((Fintype.card V - 1 : ℕ) : ℝ) := by exact_mod_cast hbr_sum
-        nlinarith
-      have hnbR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
-          (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-        rw [Nat.cast_sum, mul_sum]
-        calc ∑ u : V, α * (#({ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) }) : ℝ)
-            ≤ ∑ _u : V, (2 * G.diam : ℝ) * (Fintype.card V - 1 : ℕ) :=
-              sum_le_sum fun u _ => by convert mul_nonBridge_degree_le hα₀ hc hs u using 3
-          _ = (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-              rw [sum_const, card_univ, nsmul_eq_mul]; ring
-      linarith
-    have hlow_G' : 2 * α * (Fintype.card V - 1 : ℕ) +
-        (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) ≤ socialCost α G' := by
-      rw [socialCost_eq_networkCost]
-      exact edge_add_dist_le_networkCost_of_connected (by linarith) hc'
-    have hd1 : (1 : ℝ) ≤ (G.diam : ℝ) := by exact_mod_cast hd_pos
-    have hG_eq : socialCost α G =
-        α * ((∑ u : V, (G.neighborSet u).ncard : ℕ) : ℝ) +
-          ∑ u : V, ∑ v : V, (G.dist u v : ℝ) := by
-      rw [socialCost_def]
-      simp only [playerCost_def, sum_add_distrib, ← mul_sum, Nat.cast_sum]
-    have hα_term : 2 * α * ((Fintype.card V - 1 : ℕ) : ℝ) ≤
-        (3 * (G.diam : ℝ)) * (2 * α * ((Fintype.card V - 1 : ℕ) : ℝ)) :=
-      le_mul_of_one_le_left (by positivity) (by linarith)
-    have hmul_low := mul_le_mul_of_nonneg_left hlow_G' (by positivity : 0 ≤ 3 * (G.diam : ℝ))
+  -- Split degree sum into bridge incidences (`≤ 2 (n - 1)`) and non-bridge incidences.
+  have hdeg_split : ∀ u : V, (G.neighborSet u).ncard =
+      #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } +
+        #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } := fun u => by
+    rw [ncard_neighborSet_eq_card_neighborFinset, card_filter_add_card_filter_not]
+  have hbr_sum : (∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) }) ≤
+      2 * (Fintype.card V - 1) := by
+    obtain ⟨T, hTG, hT⟩ := hc.exists_isTree_le
+    have hsub : ∀ u : V,
+        { v ∈ G.neighborFinset u | G.IsBridge s(u, v) } ⊆ T.neighborFinset u := by
+      intro u v hv
+      obtain ⟨_, hbr⟩ := mem_filter.mp hv
+      rw [mem_neighborFinset]
+      by_contra hnot
+      exact isBridge_iff.mp hbr <| (hT.connected u v).mono fun a b hab =>
+        deleteEdges_adj.mpr ⟨hTG hab, fun heq => by
+          rcases Sym2.eq_iff.mp (Set.mem_singleton_iff.mp heq) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+          · exact hnot hab
+          · exact hnot hab.symm⟩
+    calc ∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) }
+        ≤ ∑ u : V, #(T.neighborFinset u) := sum_le_sum fun u _ => card_le_card (hsub u)
+      _ = 2 * #T.edgeFinset := by
+          simp only [T.card_neighborFinset_eq_degree, T.sum_degrees_eq_twice_card_edges]
+      _ = 2 * (Fintype.card V - 1) := by have := hT.card_edgeFinset; omega
+  have hedge_deg : α * ((∑ u : V, (G.neighborSet u).ncard : ℕ) : ℝ) ≤
+      2 * α * (Fintype.card V - 1 : ℕ) +
+        (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
+    simp only [hdeg_split, sum_add_distrib, Nat.cast_add, mul_add]
+    have hbrR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
+        2 * α * (Fintype.card V - 1 : ℕ) := by
+      have hcast : ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
+          2 * ((Fintype.card V - 1 : ℕ) : ℝ) := by exact_mod_cast hbr_sum
+      nlinarith
+    have hnbR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
+        (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
+      rw [Nat.cast_sum, mul_sum]
+      calc ∑ u : V, α * (#({ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) }) : ℝ)
+          ≤ ∑ _u : V, (2 * G.diam : ℝ) * (Fintype.card V - 1 : ℕ) :=
+            sum_le_sum fun u _ => by convert mul_nonBridge_degree_le hα₀ hc hs u using 3
+        _ = (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
+            rw [sum_const, card_univ, nsmul_eq_mul]; ring
     linarith
-  · have : Subsingleton V := not_nontrivial_iff_subsingleton.mp hnt
-    have h0 : socialCost α G = 0 := by
-      rw [socialCost_eq_networkCost, networkCost_def]
-      have he0 : G.edgeSet = ∅ := by
-        ext ⟨a, b⟩
-        simp only [mem_edgeSet, Set.mem_empty_iff_false, iff_false]
-        rw [Subsingleton.elim a b]; exact G.loopless.irrefl b
-      have hd0 : (∑ u : V, ∑ v : V, (G.dist u v : ℝ)) = 0 :=
-        sum_eq_zero fun u _ => sum_eq_zero fun v _ => by
-          rw [Subsingleton.elim u v, SimpleGraph.dist_self, Nat.cast_zero]
-      rw [he0, Set.ncard_empty, Nat.cast_zero, mul_zero, hd0, add_zero]
-    rw [h0, diam_eq_zero.mpr (Or.inr ‹Subsingleton V›), Nat.cast_zero, mul_zero, zero_mul]
+  have hedge_eq : (2 * α) * (G.edgeSet.ncard : ℝ) =
+      α * ((∑ u : V, (G.neighborSet u).ncard : ℕ) : ℝ) := by
+    have h1 := socialCost_eq_networkCost α G
+    rw [socialCost_def, networkCost_def] at h1
+    simp only [playerCost_def, sum_add_distrib, ← mul_sum, ← Nat.cast_sum] at h1
+    linarith
+  rw [socialCost_eq_networkCost, socialCost_eq_networkCost]
+  exact networkCost_le_three_mul_diam_mul (by linarith) hc hc' (hedge_eq ▸ hedge_deg)
 
 /-- **Bilateral Lemma 19.4 (extended)** ([TardosWexler2007], Exercise 19.8, p. 513): every connected
 pairwise stable network `G` (`α ≥ 0`) satisfies `socialECost α G ≤ 3 * G.diam * socialECost α G'`.
@@ -787,7 +741,7 @@ def spiderGraph (m L : ℕ) : SimpleGraph (Option (Fin m × Fin L)) where
     | some p => rcases h.2 with h1 | h1 <;> omega⟩
 
 /-- Distance of a spider vertex from the central hub `none`. -/
-@[expose] def spiderDepth {m L : ℕ} : Option (Fin m × Fin L) → ℕ
+private def spiderDepth {m L : ℕ} : Option (Fin m × Fin L) → ℕ
   | none => 0
   | some (_, r) => r.val + 1
 

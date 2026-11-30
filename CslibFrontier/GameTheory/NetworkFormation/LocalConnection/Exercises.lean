@@ -349,10 +349,6 @@ theorem formedGraph_path4Profile : formedGraph path4Profile = pathGraph 4 := by
   rw [formedGraph_adj, pathGraph_adj]
   fin_cases u <;> fin_cases v <;> simp [path4Profile]
 
-theorem noDoubleEdges_path4Profile : NoDoubleEdges path4Profile := by
-  intro u v huv hvu
-  fin_cases u <;> fin_cases v <;> simp [path4Profile] at huv hvu
-
 /-- `pathGraph 4` is not a star graph `starGraph r` for any center `r : Fin 4`. -/
 theorem pathGraph_four_ne_starGraph (r : Fin 4) : pathGraph 4 ≠ starGraph r := by
   intro h
@@ -402,11 +398,12 @@ private theorem exists_nonadj_of_deg_le_two_fin4 {H : SimpleGraph (Fin 4)} [Deci
   obtain ⟨w, hw_erase, hw_not⟩ := exists_mem_notMem_of_card_lt_card hlt
   exact ⟨w, (ne_of_mem_erase hw_erase).symm, by rwa [mem_neighborFinset] at hw_not⟩
 
-private theorem path4_leaf_equilibrium {α : ℝ} (hα : 2 ≤ α) (u nb : Fin 4)
-    (h0 : path4Profile u = ∅) (hcur : (∑ v : Fin 4, ((pathGraph 4).dist u v : ℝ)) = 6)
-    (hin : ∀ v : Fin 4, v ≠ u → u ∈ path4Profile v → v = nb) (a : LinkSet (Fin 4) u) :
+private theorem path4_playerECost_le {α : ℝ} (hα₀ : 0 ≤ α) (u : Fin 4) (a : LinkSet (Fin 4) u)
+    (h : (∀ v : Fin 4, (formedGraph (Function.update path4Profile u a)).Reachable u v) →
+      α * ((path4Profile u).neighbors.card : ℝ) + ∑ v : Fin 4, ((pathGraph 4).dist u v : ℝ) ≤
+        α * (a.neighbors.card : ℝ) +
+          ∑ v : Fin 4, ((formedGraph (Function.update path4Profile u a)).dist u v : ℝ)) :
     playerECost α path4Profile u ≤ playerECost α (Function.update path4Profile u a) u := by
-  have hα₀ : 0 ≤ α := by linarith
   have hconn : (formedGraph path4Profile).Connected := by
     rw [formedGraph_path4Profile]
     exact connected_pathGraph.mpr (by decide)
@@ -417,167 +414,163 @@ private theorem path4_leaf_equilibrium {α : ℝ} (hα : 2 ≤ α) (u nb : Fin 4
     rw [playerECost_eq_ofReal_of_connected hα₀ hconn u,
       playerECost_eq_ofReal_of_forall_reachable hα₀ hr',
       ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ s' u),
-      playerCost_def, playerCost_def, formedGraph_path4Profile, hcur, h0]
-    simp only [s', Function.update_self, LinkSet.neighbors_empty, card_empty, Nat.cast_zero,
-      mul_zero, zero_add]
-    rcases Nat.lt_trichotomy a.neighbors.card 1 with hlt1 | h1 | h2
-    · have ha : a = ∅ := LinkSet.ext (card_eq_zero.mp (by omega))
-      have heq : s' = path4Profile := by
-        funext x; by_cases hxu : x = u
-        · subst hxu; simp [s', ha, h0]
-        · simp [s', hxu]
-      have hG' : formedGraph (Function.update path4Profile u a) = pathGraph 4 := by
-        rw [show Function.update path4Profile u a = s' from rfl, heq, formedGraph_path4Profile]
-      rw [hG', hcur, show a.neighbors.card = 0 by omega, Nat.cast_zero, mul_zero, zero_add]
-    · have hdeg : ((formedGraph s').neighborFinset u).card ≤ 2 := by
-        have hsub : (formedGraph s').neighborFinset u ⊆ insert nb a.neighbors := by
-          intro v hv
-          rw [mem_neighborFinset, formedGraph_adj] at hv
-          rcases hv with hva | huv
-          · simp only [s', Function.update_self, LinkSet.mem_iff] at hva
-            exact mem_insert_of_mem hva
-          · have hvu : v ≠ u := (LinkSet.ne_of_mem huv).symm
-            simp only [s', Function.update_of_ne hvu] at huv
-            exact mem_insert.mpr (Or.inl (hin v hvu huv))
-        exact (card_le_card hsub).trans ((card_insert_le _ _).trans (by omega))
-      obtain ⟨w, hne, hnadj⟩ := exists_nonadj_of_deg_le_two_fin4 hdeg
-      have h4 := sum_dist_ge_four_of_nonadj_fin4 hr' hne hnadj
-      rw [h1, Nat.cast_one, mul_one]
-      dsimp only [s'] at h4; linarith
-    · have ha2 : (2 : ℝ) ≤ (a.neighbors.card : ℝ) := by exact_mod_cast h2
-      have h3 := sum_dist_ge_three_fin4 hr'
-      dsimp only [s'] at h3; nlinarith
+      playerCost_def, playerCost_def, formedGraph_path4Profile]
+    simpa only [s', Function.update_self] using h hr'
+
+private theorem path4_leaf_mem_of_reachable (u l : Fin 4) (hul : u ≠ l) (hl0 : path4Profile l = ∅)
+    (hin : ∀ w : Fin 4, w ≠ u → l ∉ path4Profile w) (a : LinkSet (Fin 4) u)
+    (hr : (formedGraph (Function.update path4Profile u a)).Reachable u l) :
+    l ∈ a.neighbors := by
+  obtain ⟨q⟩ := hr.symm
+  cases q with
+  | nil => exact absurd rfl hul
+  | @cons _ w _ hadj _ =>
+    rw [formedGraph_adj] at hadj
+    rcases hadj with hlw | hwl
+    · simp only [Function.update_of_ne hul.symm, hl0, LinkSet.notMem_empty] at hlw
+    · by_cases hwu : w = u
+      · subst hwu
+        simpa only [Function.update_self, LinkSet.mem_iff] using hwl
+      · simp only [Function.update_of_ne hwu] at hwl
+        exact False.elim (hin w hwu hwl)
+
+private theorem path4_leaf_equilibrium {α : ℝ} (hα : 2 ≤ α) (u nb : Fin 4)
+    (h0 : path4Profile u = ∅) (hcur : (∑ v : Fin 4, ((pathGraph 4).dist u v : ℝ)) = 6)
+    (hin : ∀ v : Fin 4, v ≠ u → u ∈ path4Profile v → v = nb) (a : LinkSet (Fin 4) u) :
+    playerECost α path4Profile u ≤ playerECost α (Function.update path4Profile u a) u := by
+  refine path4_playerECost_le (by linarith) u a fun hr' => ?_
+  let s' := Function.update path4Profile u a
+  rw [hcur, h0]
+  simp only [LinkSet.neighbors_empty, card_empty, Nat.cast_zero, mul_zero, zero_add]
+  rcases Nat.lt_trichotomy a.neighbors.card 1 with hlt1 | h1 | h2
+  · have ha : a = ∅ := LinkSet.ext (card_eq_zero.mp (by omega))
+    have heq : s' = path4Profile := by
+      funext x; by_cases hxu : x = u
+      · subst hxu; simp [s', ha, h0]
+      · simp [s', hxu]
+    have hG' : formedGraph (Function.update path4Profile u a) = pathGraph 4 := by
+      rw [show Function.update path4Profile u a = s' from rfl, heq, formedGraph_path4Profile]
+    rw [hG', hcur, show a.neighbors.card = 0 by omega, Nat.cast_zero, mul_zero, zero_add]
+  · have hdeg : ((formedGraph s').neighborFinset u).card ≤ 2 := by
+      have hsub : (formedGraph s').neighborFinset u ⊆ insert nb a.neighbors := by
+        intro v hv
+        rw [mem_neighborFinset, formedGraph_adj] at hv
+        rcases hv with hva | huv
+        · simp only [s', Function.update_self, LinkSet.mem_iff] at hva
+          exact mem_insert_of_mem hva
+        · have hvu : v ≠ u := (LinkSet.ne_of_mem huv).symm
+          simp only [s', Function.update_of_ne hvu] at huv
+          exact mem_insert.mpr (Or.inl (hin v hvu huv))
+      exact (card_le_card hsub).trans ((card_insert_le _ _).trans (by omega))
+    obtain ⟨w, hne, hnadj⟩ := exists_nonadj_of_deg_le_two_fin4 hdeg
+    have h4 := sum_dist_ge_four_of_nonadj_fin4 hr' hne hnadj
+    rw [h1, Nat.cast_one, mul_one]
+    linarith
+  · have ha2 : (2 : ℝ) ≤ (a.neighbors.card : ℝ) := by exact_mod_cast h2
+    have h3 := sum_dist_ge_three_fin4 hr'
+    nlinarith
+
+private theorem path4_inner_equilibrium {α : ℝ} (hα : 2 ≤ α) (u l : Fin 4) (hul : u ≠ l)
+    (hl0 : path4Profile l = ∅) (hin : ∀ w : Fin 4, w ≠ u → l ∉ path4Profile w)
+    (hcur : (∑ v : Fin 4, ((pathGraph 4).dist u v : ℝ)) = 4) (a : LinkSet (Fin 4) u)
+    (hstep : (∀ v : Fin 4, (formedGraph (Function.update path4Profile u a)).Reachable u v) →
+      l ∈ a.neighbors →
+      (path4Profile u).neighbors.card ≤ a.neighbors.card ∧
+        ((path4Profile u).neighbors.card = a.neighbors.card →
+          (4 : ℝ) ≤ ∑ v : Fin 4,
+            ((formedGraph (Function.update path4Profile u a)).dist u v : ℝ))) :
+    playerECost α path4Profile u ≤ playerECost α (Function.update path4Profile u a) u := by
+  refine path4_playerECost_le (by linarith) u a fun hr' => ?_
+  have hl_mem : l ∈ a.neighbors := path4_leaf_mem_of_reachable u l hul hl0 hin a (hr' l)
+  obtain ⟨hge, heq_dist⟩ := hstep hr' hl_mem
+  rw [hcur]
+  rcases eq_or_lt_of_le hge with heq | hlt
+  · have h4 := heq_dist heq
+    rw [heq]
+    linarith
+  · have hcard : ((path4Profile u).neighbors.card : ℝ) + 1 ≤ (a.neighbors.card : ℝ) := by
+      exact_mod_cast hlt
+    have h3d := sum_dist_ge_three_fin4 hr'
+    nlinarith
+
+private theorem path4_dist_sum (u : Fin 4) :
+    (∑ v : Fin 4, ((pathGraph 4).dist u v : ℝ)) = if u = 0 ∨ u = 3 then 6 else 4 := by
+  fin_cases u <;> (rw [Fin.sum_univ_four]; simp only [dist_pathGraph]; norm_num)
 
 /-- **`path4Profile` is a pure Nash equilibrium for all `α ≥ 2`** ([TardosWexler2007],
 Exercise 19.6, p. 513). -/
 theorem isPureNash_path4Profile {α : ℝ} (hα : 2 ≤ α) : IsPureNash α path4Profile := by
-  have hα₀ : 0 ≤ α := by linarith
-  have hconn : (formedGraph path4Profile).Connected := by
-    rw [formedGraph_path4Profile]
-    exact connected_pathGraph.mpr (by decide)
   intro u
   match u with
   | 0 =>
-    exact path4_leaf_equilibrium hα 0 1 rfl
-      (by rw [Fin.sum_univ_four]; simp only [dist_pathGraph]; norm_num)
+    exact path4_leaf_equilibrium hα 0 1 rfl (by simpa using path4_dist_sum 0)
       (fun v _ hv => by fin_cases v <;> simp [path4Profile] at hv ⊢)
   | 1 =>
     -- Player `1`: owns `{0, 2}`, current cost `2α + 4`.
     intro a
+    refine path4_inner_equilibrium hα 1 0 (by decide) rfl
+      (fun w hw => by fin_cases w <;> simp [path4Profile] at hw ⊢)
+      (by simpa using path4_dist_sum 1) a fun hr' h0_mem => ?_
     let s' := Function.update path4Profile 1 a
-    by_cases htop : playerECost α s' 1 = ⊤
-    · rw [htop]; exact le_top
-    · have hr' : ∀ v : Fin 4, (formedGraph s').Reachable 1 v := playerECost_ne_top_iff.mp htop
-      rw [playerECost_eq_ofReal_of_connected hα₀ hconn 1,
-        playerECost_eq_ofReal_of_forall_reachable hα₀ hr',
-        ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ s' 1),
-        playerCost_def, playerCost_def, formedGraph_path4Profile]
-      simp only [s', Function.update_self]
-      have hcur : (∑ v : Fin 4, ((pathGraph 4).dist 1 v : ℝ)) = 4 := by
-        rw [Fin.sum_univ_four]; simp only [dist_pathGraph]; norm_num
-      have h0_mem : (0 : Fin 4) ∈ a.neighbors := by
-        obtain ⟨q⟩ := (hr' 0).symm
-        cases q with
-        | @cons _ w _ hadj _ =>
-          have hw0 : w ≠ 0 := hadj.ne.symm
-          rw [formedGraph_adj] at hadj
-          fin_cases w
-          · exact absurd rfl hw0
-          · simpa [s', path4Profile] using hadj
-          · simp [s', path4Profile] at hadj
-          · simp [s', path4Profile] at hadj
-      have h23_mem : (2 : Fin 4) ∈ a.neighbors ∨ (3 : Fin 4) ∈ a.neighbors := by
-        by_contra hnot
-        push Not at hnot
-        obtain ⟨q⟩ := hr' 2
-        obtain ⟨d, _, hd1, hd2⟩ := q.exists_boundary_dart ({0, 1} : Set (Fin 4))
-          (by simp) (by simp)
-        have hda := d.adj
-        rw [formedGraph_adj] at hda
-        rcases hd1 with h10 | h11
-        · rcases d with ⟨⟨x, y⟩, _⟩
-          dsimp only at h10 hd2 hda
-          subst h10
-          fin_cases y <;> simp [s', path4Profile] at hd2 hda
-        · rcases d with ⟨⟨x, y⟩, _⟩
-          dsimp only at h11 hd2 hda
-          subst h11
-          fin_cases y <;> simp [s', path4Profile, hnot.1, hnot.2] at hd2 hda
-      have ha_ge2 : 2 ≤ a.neighbors.card := by
-        rcases h23_mem with h2 | h3
-        · calc 2 = ({0, 2} : Finset (Fin 4)).card := by decide
-            _ ≤ a.neighbors.card := card_le_card (by
-                intro x hx; simp only [mem_insert, mem_singleton] at hx
-                rcases hx with rfl | rfl <;> assumption)
-        · calc 2 = ({0, 3} : Finset (Fin 4)).card := by decide
-            _ ≤ a.neighbors.card := card_le_card (by
-                intro x hx; simp only [mem_insert, mem_singleton] at hx
-                rcases hx with rfl | rfl <;> assumption)
-      rw [hcur]
-      have hcard1 : (path4Profile 1).neighbors.card = 2 := by simp [path4Profile]
-      rw [hcard1, Nat.cast_ofNat]
-      rcases eq_or_lt_of_le ha_ge2 with h2 | h3
-      · have hdeg : ((formedGraph s').neighborFinset 1).card ≤ 2 := by
-          have hsub : (formedGraph s').neighborFinset 1 ⊆ a.neighbors := by
-            intro v hv
-            rw [mem_neighborFinset, formedGraph_adj] at hv
-            rcases hv with hva | huv
-            · simpa only [s', Function.update_self, LinkSet.mem_iff] using hva
-            · have hv1 : v ≠ 1 := by intro h; subst h; exact (s' 1).notMem_self huv
-              simp only [s', Function.update_of_ne hv1] at huv
-              fin_cases v <;> simp [path4Profile] at huv
-          exact (card_le_card hsub).trans (by omega)
-        obtain ⟨w, hne, hnadj⟩ := exists_nonadj_of_deg_le_two_fin4 hdeg
-        have h4 := sum_dist_ge_four_of_nonadj_fin4 hr' hne hnadj
-        rw [← h2, Nat.cast_ofNat]
-        dsimp only [s'] at h4; linarith
-      · have ha3 : (3 : ℝ) ≤ (a.neighbors.card : ℝ) := by exact_mod_cast h3
-        have h3d := sum_dist_ge_three_fin4 hr'
-        dsimp only [s'] at h3d; nlinarith
+    have h23_mem : (2 : Fin 4) ∈ a.neighbors ∨ (3 : Fin 4) ∈ a.neighbors := by
+      by_contra hnot
+      push Not at hnot
+      obtain ⟨q⟩ := hr' 2
+      obtain ⟨d, _, hd1, hd2⟩ := q.exists_boundary_dart ({0, 1} : Set (Fin 4))
+        (by simp) (by simp)
+      have hda := d.adj
+      rw [formedGraph_adj] at hda
+      rcases hd1 with h10 | h11
+      · rcases d with ⟨⟨x, y⟩, _⟩
+        dsimp only at h10 hd2 hda
+        subst h10
+        fin_cases y <;> simp [path4Profile] at hd2 hda
+      · rcases d with ⟨⟨x, y⟩, _⟩
+        dsimp only at h11 hd2 hda
+        subst h11
+        fin_cases y <;> simp [path4Profile, hnot.1, hnot.2] at hd2 hda
+    have hcard1 : (path4Profile 1).neighbors.card = 2 := by simp [path4Profile]
+    rw [hcard1]
+    refine ⟨?_, fun h2 => ?_⟩
+    · rcases h23_mem with h2 | h3
+      · calc 2 = ({0, 2} : Finset (Fin 4)).card := by decide
+          _ ≤ a.neighbors.card := card_le_card (by
+              intro x hx; simp only [mem_insert, mem_singleton] at hx
+              rcases hx with rfl | rfl <;> assumption)
+      · calc 2 = ({0, 3} : Finset (Fin 4)).card := by decide
+          _ ≤ a.neighbors.card := card_le_card (by
+              intro x hx; simp only [mem_insert, mem_singleton] at hx
+              rcases hx with rfl | rfl <;> assumption)
+    · have hdeg : ((formedGraph s').neighborFinset 1).card ≤ 2 := by
+        have hsub : (formedGraph s').neighborFinset 1 ⊆ a.neighbors := by
+          intro v hv
+          rw [mem_neighborFinset, formedGraph_adj] at hv
+          rcases hv with hva | huv
+          · simpa only [s', Function.update_self, LinkSet.mem_iff] using hva
+          · have hv1 : v ≠ 1 := by intro h; subst h; exact (s' 1).notMem_self huv
+            simp only [s', Function.update_of_ne hv1] at huv
+            fin_cases v <;> simp [path4Profile] at huv
+        exact (card_le_card hsub).trans (by omega)
+      obtain ⟨w, hne, hnadj⟩ := exists_nonadj_of_deg_le_two_fin4 hdeg
+      exact sum_dist_ge_four_of_nonadj_fin4 hr' hne hnadj
   | 2 =>
     -- Player `2`: owns `{3}`, current cost `α + 4`.
     intro a
-    let s' := Function.update path4Profile 2 a
-    by_cases htop : playerECost α s' 2 = ⊤
-    · rw [htop]; exact le_top
-    · have hr' : ∀ v : Fin 4, (formedGraph s').Reachable 2 v := playerECost_ne_top_iff.mp htop
-      rw [playerECost_eq_ofReal_of_connected hα₀ hconn 2,
-        playerECost_eq_ofReal_of_forall_reachable hα₀ hr',
-        ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ s' 2),
-        playerCost_def, playerCost_def, formedGraph_path4Profile]
-      simp only [s', Function.update_self]
-      have hcur : (∑ v : Fin 4, ((pathGraph 4).dist 2 v : ℝ)) = 4 := by
-        rw [Fin.sum_univ_four]; simp only [dist_pathGraph]; norm_num
-      have h3_mem : (3 : Fin 4) ∈ a.neighbors := by
-        obtain ⟨q⟩ := (hr' 3).symm
-        cases q with
-        | @cons _ w _ hadj _ =>
-          have hw3 : w ≠ 3 := hadj.ne.symm
-          rw [formedGraph_adj] at hadj
-          fin_cases w
-          · simp [s', path4Profile] at hadj
-          · simp [s', path4Profile] at hadj
-          · simpa [s', path4Profile] using hadj
-          · exact absurd rfl hw3
-      have ha_ge1 : 1 ≤ a.neighbors.card := card_pos.mpr ⟨3, h3_mem⟩
-      rw [hcur]
-      have hcard2 : (path4Profile 2).neighbors.card = 1 := by simp [path4Profile]
-      rw [hcard2, Nat.cast_one, mul_one]
-      rcases eq_or_lt_of_le ha_ge1 with h1 | h2
-      · have ha_eq : a.neighbors = {3} :=
-          (eq_of_subset_of_card_le (singleton_subset_iff.mpr h3_mem) (by simp [← h1])).symm
-        have ha : a = path4Profile 2 := LinkSet.ext (by simp [ha_eq, path4Profile])
-        have heq : s' = path4Profile := by
-          funext x; fin_cases x <;> simp [s', ha, path4Profile]
-        rw [show formedGraph (Function.update path4Profile 2 a) = pathGraph 4 by
-          rw [show Function.update path4Profile 2 a = s' from rfl, heq, formedGraph_path4Profile],
-          ← h1, Nat.cast_one, mul_one, hcur]
-      · have ha2 : (2 : ℝ) ≤ (a.neighbors.card : ℝ) := by exact_mod_cast h2
-        have h3d := sum_dist_ge_three_fin4 hr'
-        dsimp only [s'] at h3d; nlinarith
+    refine path4_inner_equilibrium hα 2 3 (by decide) rfl
+      (fun w hw => by fin_cases w <;> simp [path4Profile] at hw ⊢)
+      (by simpa using path4_dist_sum 2) a fun _ h3_mem => ?_
+    have hcard2 : (path4Profile 2).neighbors.card = 1 := by simp [path4Profile]
+    rw [hcard2]
+    refine ⟨card_pos.mpr ⟨3, h3_mem⟩, fun h1 => ?_⟩
+    have ha_eq : a.neighbors = {3} :=
+      (eq_of_subset_of_card_le (singleton_subset_iff.mpr h3_mem) (by simp [← h1])).symm
+    have ha : a = path4Profile 2 := LinkSet.ext (by simp [ha_eq, path4Profile])
+    have heq : Function.update path4Profile 2 a = path4Profile := by
+      funext x; fin_cases x <;> simp [ha, path4Profile]
+    rw [heq, formedGraph_path4Profile]
+    simpa using (path4_dist_sum 2).ge
   | 3 =>
-    exact path4_leaf_equilibrium hα 3 2 rfl
-      (by rw [Fin.sum_univ_four]; simp only [dist_pathGraph]; norm_num)
+    exact path4_leaf_equilibrium hα 3 2 rfl (by simpa using path4_dist_sum 3)
       (fun v _ hv => by fin_cases v <;> simp [path4Profile] at hv ⊢)
 
 /-- **Non-star pure Nash equilibrium for all `α ≥ 2`** ([TardosWexler2007], Exercise 19.6, p. 513):
@@ -605,30 +598,6 @@ private theorem dist_le_card_sub_one {G : SimpleGraph V} (hc : G.Connected) (u w
     (List.Nodup.length_le_card hp_path.support_nodup).trans (by simp)
   have hsup := p.length_support
   omega
-
-omit [Fintype V] in
-/-- Deleting an edge owned by `u` under `NoDoubleEdges s` removes exactly `s(u, v)` from
-`formedGraph s`. -/
-private theorem formedGraph_erase_eq_deleteEdges {s : Profile V} (hnd : NoDoubleEdges s)
-    {u v : V} (hv : v ∈ s u) :
-    formedGraph (Function.update s u ((s u).erase v)) = (formedGraph s).deleteEdges {s(u, v)} := by
-  have huv_not : u ∉ s v := hnd hv
-  ext x y
-  by_cases hxu : x = u <;> by_cases hyu : y = u
-  · subst hxu hyu; simp
-  · subst hxu
-    rw [formedGraph_adj, deleteEdges_adj, formedGraph_adj, Function.update_self,
-      Function.update_of_ne hyu, LinkSet.mem_erase_iff]
-    by_cases hyv : y = v
-    · subst hyv; simp [huv_not]
-    · simp [hyv, hyu]
-  · subst hyu
-    rw [formedGraph_adj, deleteEdges_adj, formedGraph_adj, Function.update_of_ne hxu,
-      Function.update_self, LinkSet.mem_erase_iff]
-    by_cases hxv : x = v
-    · subst hxv; simp [huv_not]
-    · simp [hxv, hxu]
-  · simp [formedGraph_adj, deleteEdges_adj, hxu, hyu]
 
 /-- **Sharp large-`α` tree characterization** ([TardosWexler2007], Exercise 19.7, p. 513): if
 `α > (n - 1)(n - 2)` on a nonempty `n`-vertex set, every pure Nash equilibrium forms a tree. -/
@@ -661,7 +630,7 @@ theorem IsPureNash.isTree_of_lt_alpha [Nonempty V] {α : ℝ} {s : Profile V} (h
     have hnd : NoDoubleEdges s := hs.noDoubleEdges hα_pos
     let s' := Function.update s u ((s u).erase v)
     have hG' : formedGraph s' = (formedGraph s).deleteEdges {s(u, v)} :=
-      formedGraph_erase_eq_deleteEdges hnd hv
+      formedGraph_update_erase_eq_deleteEdges hnd hv
     have hc' : (formedGraph s').Connected :=
       hG' ▸ hc.preconnected.connected_deleteEdges_of_not_isBridge hnb
     have hcard_ge2 : 2 ≤ Fintype.card V := by
