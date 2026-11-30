@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Rope.Split
-public import CslibFrontier.Foundations.Data.List.InsertIdx
+import CslibFrontier.Foundations.Data.List.InsertIdx
 
 /-!
 # Ropes: derived edits
