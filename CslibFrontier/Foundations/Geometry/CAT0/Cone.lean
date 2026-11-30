@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.Basic
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Analysis.Normed.PiLpDist
 
 /-!
 # Euclidean cones and the symmetrization of suppliers
@@ -154,15 +155,10 @@ theorem pairing_pi (o : Y) (x z : PiLp 2 fun _ : ι => Y) :
       ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun h _ => C.dist_dilate_sq τ hτ _ _
 
-theorem pi_tip : (C.pi ι).tip = WithLp.toLp 2 fun _ => C.tip := rfl
-
-theorem pi_dilate (τ : ℝ) (x : PiLp 2 fun _ : ι => Y) :
-    (C.pi ι).dilate τ x = WithLp.toLp 2 fun h => C.dilate τ (x h) := rfl
-
 /-- The squared norm in the product is the sum of the squared norms of the coordinates. -/
 theorem dist_pi_tip_sq (x : PiLp 2 fun _ : ι => Y) :
-    dist (C.pi ι).tip x ^ 2 = ∑ h, dist C.tip (x h) ^ 2 := by
-  rw [pi_tip, PiLp.dist_sq_eq_sum]
+    dist (C.pi ι).tip x ^ 2 = ∑ h, dist C.tip (x h) ^ 2 :=
+  PiLp.dist_sq_eq_sum _ _
 
 theorem pairing_pi_tip (x z : PiLp 2 fun _ : ι => Y) :
     pairing (C.pi ι).tip x z = ∑ h, pairing C.tip (x h) (z h) :=
