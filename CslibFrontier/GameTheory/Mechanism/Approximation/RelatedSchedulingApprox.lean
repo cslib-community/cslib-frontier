@@ -89,9 +89,9 @@ No machine-model running-time claim is made in this module (the polynomial-time 
   ([Lavi2007], Definition 12.7, p. 307).
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.greedyRoundAlloc`: deterministic natural rounding
   of the fractional schedule ([Lavi2007], Exercise 12.3, p. 328).
-* `Cslib.GameTheory.Mechanism.RelatedScheduling.aasVirtualSpeed`, `aasAlloc`, `aasWork`,
-  `aasMechanism`: Andelman–Azar–Sorani virtual-speed greedy algorithm and mechanism ([Lavi2007],
-  Definition 12.9, p. 308).
+* `Cslib.GameTheory.Mechanism.RelatedScheduling.aasAlloc`, `aasWork`, `aasMechanism`:
+  Andelman–Azar–Sorani virtual-speed greedy algorithm and mechanism ([Lavi2007], Definition 12.9,
+  p. 308).
 
 ## Main results
 
@@ -519,7 +519,7 @@ variable {m n : ℕ}
   ∑ k : Fin n with k ≤ j, p k
 
 /-- Strict prefix sum of sorted job weights `∑_{k < j} p k`. -/
-@[expose] def jobBefore (p : Fin n → ℝ) (j : Fin n) : ℝ :=
+private def jobBefore (p : Fin n → ℝ) (j : Fin n) : ℝ :=
   ∑ k : Fin n with k < j, p k
 
 /-- Prefix sum of sorted machine speeds `∑_{l ≤ i} s l`. -/
@@ -1885,35 +1885,6 @@ private theorem integrableOn_Icc_ite_lt {f : ℝ} (hf0 : 0 ≤ f) (hf1 : f ≤ 1
     ((integrableOn_const (C := v) (hs := hmeas2)).congr_fun
       (fun α hα => by simp [hα.1]) measurableSet_Ioc)
 
-private theorem integrableOn_finset_sum_local {ι : Type*} (t : Finset ι)
-    {s : Set ℝ} {g : ι → ℝ → ℝ} (hg : ∀ j ∈ t, IntegrableOn (g j) s volume) :
-    IntegrableOn (fun α => ∑ j ∈ t, g j α) s volume := by
-  classical
-  induction t using Finset.induction_on with
-  | empty => simp only [Finset.sum_empty]; exact integrableOn_zero
-  | insert a u ha ih =>
-    have h1 : IntegrableOn (g a) s volume := hg a (Finset.mem_insert_self a u)
-    have h2 : IntegrableOn (fun α => ∑ j ∈ u, g j α) s volume :=
-      ih fun j hj => hg j (Finset.mem_insert_of_mem hj)
-    have hadd : IntegrableOn (fun α => g a α + ∑ j ∈ u, g j α) s volume := h1.add h2
-    have hfun : (fun α => ∑ j ∈ insert a u, g j α) = fun α => g a α + ∑ j ∈ u, g j α :=
-      funext fun α => Finset.sum_insert ha
-    rw [hfun]
-    exact hadd
-
-private theorem setIntegral_finset_sum_local {ι : Type*} (t : Finset ι)
-    {s : Set ℝ} {g : ι → ℝ → ℝ} (hg : ∀ j ∈ t, IntegrableOn (g j) s volume) :
-    (∫ α in s, ∑ j ∈ t, g j α) = ∑ j ∈ t, ∫ α in s, g j α := by
-  classical
-  induction t using Finset.induction_on with
-  | empty => simp
-  | insert a t ha ih =>
-    have hsum_int : IntegrableOn (fun α => ∑ j ∈ t, g j α) s volume :=
-      integrableOn_finset_sum_local t fun j hj => hg j (Finset.mem_insert_of_mem hj)
-    simp_rw [Finset.sum_insert ha]
-    rw [integral_add (hg a (Finset.mem_insert_self a t)) hsum_int,
-      ih (fun j hj => hg j (Finset.mem_insert_of_mem hj))]
-
 /-- **Theorem 12.8 (unbiased expected load)** ([Lavi2007], §12.2.1, pp. 307–308): under uniform
 `α ∼ U[0, 1]`, the expected work assigned to every machine `i` by `coupledRoundAlloc` equals its
 exact fractional load `fracWork w c i`. -/
@@ -2026,7 +1997,7 @@ theorem integral_work_coupledRoundAlloc {M J : Type*} [Fintype M] [LinearOrder M
             rw [hfn, fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj h1
               (fun hv => h2 (Fin.ext hv))]
             exact ⟨integrableOn_zero, integral_zero _ _⟩
-  rw [setIntegral_finset_sum_local Finset.univ fun j _ => (hterm j).1]
+  rw [integral_finsetSum Finset.univ fun j _ => (hterm j).1]
   calc ∑ j : Fin (Fintype.card J),
         ∫ α in Set.Icc (0 : ℝ) 1, if coupledRoundSorted p sSorted α j = r then p j else 0
     _ = ∑ j : Fin (Fintype.card J), fracJobWork p sSorted j r :=
@@ -2336,18 +2307,9 @@ private theorem two_fifths_mul_le_virtual {sMax si : ℝ} (hMax : 0 < sMax) (hsi
 /-- Virtual speed vector `d` of Definition 12.9 (p. 308) with designated fastest machine `i₀`:
 `d i₀ = (8 / 5) * s i₀`, and for `i ≠ i₀`, `d i = s i₀ / (5 / 2)^k` where `k ≥ 1` is minimal with
 `d i ≤ s i`. -/
-noncomputable def aasVirtualSpeedFrom {M : Type*} [DecidableEq M] (i₀ : M) (s : M → ℝ) (i : M) :
-    ℝ :=
+private noncomputable def aasVirtualSpeedFrom {M : Type*} [DecidableEq M] (i₀ : M) (s : M → ℝ)
+    (i : M) : ℝ :=
   if i = i₀ then (8 / 5 : ℝ) * s i₀ else s i₀ / (5 / 2 : ℝ) ^ (aasExponent (s i₀) (s i))
-
-/-- Canonical virtual speed vector of **Definition 12.9** ([Lavi2007], §12.2.1, p. 308) on
-positive unit-cost profile `c : M → ℝ`, where `i₀` is the fastest machine (breaking ties by
-smallest index under `LinearOrder M`). -/
-noncomputable def aasVirtualSpeed {M : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
-    (c : M → ℝ) (i : M) : ℝ :=
-  let s : M → ℝ := fun k => (c k)⁻¹
-  let i₀ : M := descOrderEquiv s ⟨0, Fintype.card_pos⟩
-  aasVirtualSpeedFrom i₀ s i
 
 private theorem aasVirtualSpeedFrom_pos {M : Type*} [DecidableEq M] {i₀ : M} {s : M → ℝ}
     (hs : ∀ m, 0 < s m) (i : M) : 0 < aasVirtualSpeedFrom i₀ s i := by
