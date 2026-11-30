@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Electrical.CapacitanceRange
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.SparseImpulseCertificate
@@ -27,7 +28,10 @@ The schematic (Figure A-1, p. 18, TIPD118 Rev. A) and Figure 2 (p. 3) give: `C1 
 `VOUT`; `C2 = 1200 pF` from the inverting input to the **op-amp output** (pin 6); `R4 = 8.2 Ω`
 from the op-amp output to `VOUT`; `C9 = 68 nF` from `VOUT` to ground; `R3 = 49.9 Ω` from `VIN` to
 ground; the non-inverting input on `VCM`, held by `R5 = 1 kΩ` and `C10 = 0.1 µF` to ground (the
-`VCM` jack open). With an ideal op amp this wiring gives exactly the guide's Eq. 2 (p. 4),
+`VCM` jack open). Eq. 2 (p. 4) is the transfer function of the simplified circuit of Figure 3
+(§2.2, p. 4), in which `C1` is shorted; in the full circuit `C1` adds the input high-pass factor
+even with an ideal op amp. For that simplified circuit with an ideal op amp, this wiring gives
+exactly Eq. 2 with `C2` where the guide prints `C4`,
 `VOUT/VIN = -(R2/R1) / (1 + (R2 + R4) C2 s + R2 R4 C2 C9 s²)`, so the low-pass pole `LPFPOLE2` of
 Eq. 6 and Eq. 8 (p. 5) uses `C2`; the text of §2.1 (p. 3), which names `R2`, `R4` and `C9`, is
 the inconsistent one. Two other discrepancies in TI's documents: the bill of materials (Figure A-2,
@@ -87,17 +91,6 @@ namespace CslibFrontierTests.TIPD118
 
 open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
 
-/-- The netlist read from a text, if it is accepted (kernel-decidable, unlike equality in
-`Except`). -/
-def okOf : Except String ParsedNetlist → Option ParsedNetlist
-  | .ok P => some P
-  | .error _ => none
-
-/-- A text whose reading `okOf` accepts parses to that netlist. -/
-theorem eq_ok_of_okOf {e : Except String ParsedNetlist} {P : ParsedNetlist}
-    (h : okOf e = some P) : e = .ok P := by
-  cases e <;> simp_all [okOf]
-
 /-! ### The OPA1611 macromodel, open loop -/
 
 /-- The OPA1611 macromodel in open loop: the input port `V1` drives the non-inverting
@@ -136,7 +129,8 @@ abbrev opaParsed : ParsedNetlist where
     "RO1".toList, "LO1".toList, "RL1".toList]
 
 /-- **The reading of the macromodel text.** -/
-theorem opaText_parse : parse opaText = .ok opaParsed := eq_ok_of_okOf (by decide +kernel)
+theorem opaText_parse : parse opaText = .ok opaParsed :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- The certificate of `opaText`. -/
 def opaCert : NetlistCert where
@@ -227,15 +221,16 @@ theorem opa_transferFunction {s : ℂ} (h₁ : s + 500000000000 / 6291352081 ≠
 
 /-! ### TIPD118 with the macromodel -/
 
-/-- TIPD118 (SLAU518, Figure A-1) with the OPA1611 macromodel; `V1` is the input port `VIN`
-and the probe is `VOUT`. -/
-def tipdText : String := ".title TIPD118 with an OPA1611 macromodel
+/-- The TIPD118 netlist text (SLAU518, Figure A-1) with the OPA1611 macromodel, with the
+values of `C2` and `C9` given as netlist value text (for example `"1200p"`, `"68n"`); all other
+components and the wiring are fixed. `V1` is the input port `VIN` and the probe is `VOUT`. -/
+def tipdTextWith (c2 c9 : String) : String := ".title TIPD118 with an OPA1611 macromodel
 V1 vin 0 dc 0 ac 1
 R3 vin 0 49.9
 C1 vin n1 1u
 R1 n1 inm 100k
 R2 inm vout 1k
-C2 inm opout 1200p
+C2 inm opout " ++ c2 ++ "
 R5 vcm 0 1k
 C10 vcm 0 0.1u
 G1 0 u1p vcm inm 1m
@@ -246,10 +241,14 @@ RO1 u1e u1z 0.722
 LO1 u1z opout 893n
 RL1 u1z opout 58.8
 R4 opout vout 8.2
-C9 vout 0 68n
+C9 vout 0 " ++ c9 ++ "
 .probe v vout
 .end
 "
+
+/-- TIPD118 (SLAU518, Figure A-1) with the OPA1611 macromodel at its schematic values
+`C2 = 1200 pF` and `C9 = 68 nF`. -/
+def tipdText : String := tipdTextWith "1200p" "68n"
 
 /-- The netlist that `tipdText` describes (nodes numbered in order of appearance). -/
 abbrev tipdParsed : ParsedNetlist where
@@ -280,7 +279,8 @@ abbrev tipdParsed : ParsedNetlist where
     "LO1".toList, "RL1".toList, "R4".toList, "C9".toList]
 
 /-- **The reading of the TIPD118 text.** -/
-theorem tipdText_parse : parse tipdText = .ok tipdParsed := eq_ok_of_okOf (by decide +kernel)
+theorem tipdText_parse : parse tipdText = .ok tipdParsed :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- The certificate of `tipdText`. -/
 def tipdCert : NetlistCert where
@@ -675,27 +675,7 @@ theorem tipd_impulse_le {t : ℝ} (ht : 0 ≤ t) :
 
 /-- TIPD118 with `C9 = 100 nF`, the largest load that SLAU518 §2.1 says `R4 = 8.2 Ω`
 compensates. -/
-def tipd100nText : String := ".title TIPD118 with an OPA1611 macromodel
-V1 vin 0 dc 0 ac 1
-R3 vin 0 49.9
-C1 vin n1 1u
-R1 n1 inm 100k
-R2 inm vout 1k
-C2 inm opout 1200p
-R5 vcm 0 1k
-C10 vcm 0 0.1u
-G1 0 u1p vcm inm 1m
-RP1 u1p 0 3.162278g
-CP1 u1p 0 3.979p
-E1 u1e 0 u1p 0 1
-RO1 u1e u1z 0.722
-LO1 u1z opout 893n
-RL1 u1z opout 58.8
-R4 opout vout 8.2
-C9 vout 0 100n
-.probe v vout
-.end
-"
+def tipd100nText : String := tipdTextWith "1200p" "100n"
 
 /-- The certificate of `tipd100nText`. -/
 def tipd100nCert : NetlistCert where
@@ -866,27 +846,7 @@ def tipd100nCert : NetlistCert where
 theorem tipd100nText_check : checkText tipd100nText tipd100nCert = true := by decide +kernel
 
 /-- TIPD118 with `C9 = 1 µF`, ten times the stated range. -/
-def tipd1uText : String := ".title TIPD118 with an OPA1611 macromodel
-V1 vin 0 dc 0 ac 1
-R3 vin 0 49.9
-C1 vin n1 1u
-R1 n1 inm 100k
-R2 inm vout 1k
-C2 inm opout 1200p
-R5 vcm 0 1k
-C10 vcm 0 0.1u
-G1 0 u1p vcm inm 1m
-RP1 u1p 0 3.162278g
-CP1 u1p 0 3.979p
-E1 u1e 0 u1p 0 1
-RO1 u1e u1z 0.722
-LO1 u1z opout 893n
-RL1 u1z opout 58.8
-R4 opout vout 8.2
-C9 vout 0 1u
-.probe v vout
-.end
-"
+def tipd1uText : String := tipdTextWith "1200p" "1u"
 
 /-- The certificate of `tipd1uText`. -/
 def tipd1uCert : NetlistCert where
@@ -1055,27 +1015,7 @@ def tipd1uCert : NetlistCert where
 theorem tipd1uText_check : checkText tipd1uText tipd1uCert = true := by decide +kernel
 
 /-- TIPD118 with the bill of materials' `C2 = 1500 pF` (SLAU518, Figure A-2, line 2). -/
-def tipdBomText : String := ".title TIPD118 with an OPA1611 macromodel
-V1 vin 0 dc 0 ac 1
-R3 vin 0 49.9
-C1 vin n1 1u
-R1 n1 inm 100k
-R2 inm vout 1k
-C2 inm opout 1500p
-R5 vcm 0 1k
-C10 vcm 0 0.1u
-G1 0 u1p vcm inm 1m
-RP1 u1p 0 3.162278g
-CP1 u1p 0 3.979p
-E1 u1e 0 u1p 0 1
-RO1 u1e u1z 0.722
-LO1 u1z opout 893n
-RL1 u1z opout 58.8
-R4 opout vout 8.2
-C9 vout 0 68n
-.probe v vout
-.end
-"
+def tipdBomText : String := tipdTextWith "1500p" "68n"
 
 /-- The certificate of `tipdBomText`. -/
 def tipdBomCert : NetlistCert where
@@ -1785,7 +1725,8 @@ abbrev tipd47Parsed : ParsedNetlist where
     "LO1".toList, "RL1".toList, "R4".toList, "C9".toList]
 
 /-- The reading of `tipd47Text`. -/
-theorem tipd47Text_parse : parse tipd47Text = .ok tipd47Parsed := eq_ok_of_okOf (by decide +kernel)
+theorem tipd47Text_parse : parse tipd47Text = .ok tipd47Parsed :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- The structured decoupling of `tipd47Text` (with `C9 = 68 nF`). -/
 def tipd47Dec : SparseDecouplingCert :=

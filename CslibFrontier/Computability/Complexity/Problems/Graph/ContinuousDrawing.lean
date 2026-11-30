@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Topology.Path
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
 import CslibFrontier.Foundations.Geometry.Polygonal.SampledRoute
+import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Analysis.Convex.Between
 import Mathlib.Analysis.Normed.Affine.AddTorsor
@@ -22,9 +23,10 @@ import Mathlib.Analysis.Normed.Module.Ray
 /-!
 # Simultaneous vertex-disk cuts for continuous graph embeddings
 
-A continuous edge path can leave a vertex disk more than once. Cut the first end at its last
-contact in the first third of the path and the second end at its first contact in the last
-third. The disks are chosen to miss every edge portion outside the relevant endpoint thirds.
+A continuous edge path can leave a vertex disk more than once. Choose the last contact in
+the start window and the first contact in the finish window. The windows can be prescribed
+per edge, up to the first and last third of its path. The disks simultaneously avoid edge
+portions outside their endpoint windows and a prescribed closed obstacle at each vertex.
 Thus all trimmed interiors avoid all closed vertex disks at once, including for loops.
 Polygonal samples of the trimmed arcs preserve their contacts and mutual disjointness.
 -/
@@ -46,6 +48,24 @@ structure ContinuousDrawing (G : Graph) where
 namespace ContinuousDrawing
 
 variable {G : Graph} (D : ContinuousDrawing G)
+
+/-- All declared vertex points and all points traversed by the original edge paths. -/
+@[expose] noncomputable def support : Set ℂ :=
+  D.vertex '' {v | v ∈ G.vertices} ∪
+    ⋃ e, (D.route e).extend '' Icc (0 : ℝ) 1
+
+/-- The support consists of the declared vertex points and the ranges of the edge paths. -/
+theorem support_eq_union_ranges :
+    D.support = D.vertex '' {v | v ∈ G.vertices} ∪ ⋃ e, range (D.route e) := by
+  unfold support
+  congr 1
+  exact iUnion_congr fun e => (D.route e).image_extend_of_subset Subset.rfl
+
+/-- The support of a continuous drawing is compact. -/
+theorem isCompact_support : IsCompact D.support := by
+  rw [D.support_eq_union_ranges]
+  exact ((G.vertices.finite_toSet.image D.vertex).isCompact).union
+    (isCompact_iUnion fun e => isCompact_range (D.route e).continuous)
 
 /-- Embedded continuous paths meet only at common endpoints. A loop can identify its two
 endpoints, and its open parameter interval is still injectively embedded. -/
@@ -97,103 +117,108 @@ private theorem exists_first_level_after {f : ℝ → ℝ} (hf : Continuous f) {
   exact ⟨-t, ⟨by linarith [ht.2], by linarith [ht.1]⟩, by simpa using he, fun u hu => by
     simpa using hafter (-u) ⟨by linarith [hu.2], neg_le_neg hu.1⟩⟩
 
-private noncomputable def cutWindow (v : ℕ) (e : Fin G.edges.length) : Set ℝ :=
-  Icc (if G.edgeEndpoint e false = v then 1 / 3 else 0)
-    (if G.edgeEndpoint e true = v then 2 / 3 else 1)
+private noncomputable def cutWindow (δ : Fin G.edges.length → ℝ) (v : ℕ)
+    (e : Fin G.edges.length) : Set ℝ :=
+  Icc (if G.edgeEndpoint e false = v then δ e else 0)
+    (if G.edgeEndpoint e true = v then 1 - δ e else 1)
 
 open RotationSystem in
 private theorem exists_disjoint_vertex_disks (h : D.IsEmbedding)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) :
+    (δ : Fin G.edges.length → ℝ) (hδ : ∀ e, δ e ∈ Ioc 0 (1 / 3))
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (K : ℕ → Set ℂ) (hK : ∀ v, IsClosed (K v))
+    (hKvertices : ∀ v ∈ G.vertices, D.vertex v ∉ K v) :
     ∃ radius : ℕ → ℝ, (∀ v ∈ G.vertices, 0 < radius v) ∧
       (∀ v ∈ G.vertices, ∀ w ∈ G.vertices, v ≠ w →
         Disjoint (Metric.closedBall (D.vertex v) (radius v))
           (Metric.closedBall (D.vertex w) (radius w))) ∧
-      ∀ v ∈ G.vertices, ∀ e t, t ∈ cutWindow v e →
-        radius v < dist ((D.route e).extend t) (D.vertex v) := by
-  let obstacles (v : ℕ) := D.vertex '' {w | w ∈ G.vertices ∧ w ≠ v} ∪
-    ⋃ e : Fin G.edges.length, (D.route e).extend '' cutWindow v e
-  have hclosed (v : ℕ) : IsClosed (obstacles v) := by
-    have hfinite : {w | w ∈ G.vertices ∧ w ≠ v}.Finite :=
-      G.vertices.toFinset.finite_toSet.subset (fun _ hw => List.mem_toFinset.mpr hw.1)
-    exact (hfinite.image _).isClosed.union
-      (isClosed_iUnion_of_finite fun e =>
-        (isCompact_Icc.image (D.route e).continuous_extend).isClosed)
+      (∀ v ∈ G.vertices, ∀ e t, t ∈ cutWindow δ v e →
+        radius v < dist ((D.route e).extend t) (D.vertex v)) ∧
+      ∀ v ∈ G.vertices, Disjoint (Metric.closedBall (D.vertex v) (radius v)) (K v) := by
+  let obstacles (v : ℕ) :=
+    (⋃ e : Fin G.edges.length, (D.route e).extend '' cutWindow δ v e) ∪ K v
+  have hclosed (v : ℕ) : IsClosed (obstacles v) :=
+    (isClosed_iUnion_of_finite fun e =>
+      (isCompact_Icc.image (D.route e).continuous_extend).isClosed).union (hK v)
   have hcenter (v : ℕ) (hv : v ∈ G.vertices) : D.vertex v ∉ obstacles v := by
-    rintro (⟨w, ⟨hw, hne⟩, he⟩ | he)
-    · exact hne (h.vertices_injective hw hv he)
-    obtain ⟨e, t, ht, he⟩ := mem_iUnion.mp he
-    have ht0 : 0 ≤ t := le_trans (by split <;> norm_num) ht.1
-    have ht1 : t ≤ 1 := le_trans ht.2 (by split <;> norm_num)
-    rcases ht0.eq_or_lt with hzero | hpos
-    · subst t
-      have hne : G.edgeEndpoint e false ≠ v := by
-        intro he
-        have hl := ht.1
-        simp only [he, ite_true] at hl
-        norm_num at hl
-      exact hne (h.vertices_injective (vertex_mem hG (e, false)) hv
-        ((D.route e).extend_zero.symm.trans he))
-    rcases ht1.eq_or_lt with hone | hlt
-    · subst t
-      have hne : G.edgeEndpoint e true ≠ v := by
-        intro he
-        have hl := ht.2
-        simp only [he, ite_true] at hl
-        norm_num at hl
-      exact hne (h.vertices_injective (vertex_mem hG (e, true)) hv
-        ((D.route e).extend_one.symm.trans he))
-    exact h.vertex_contacts e t ⟨hpos, hlt⟩ v hv he
-  have hball (v : ℕ) : ∃ r > 0, v ∈ G.vertices →
-      Metric.ball (D.vertex v) r ⊆ (obstacles v)ᶜ := by
-    by_cases hv : v ∈ G.vertices
-    · obtain ⟨r, hr, hsub⟩ := Metric.isOpen_iff.mp (hclosed v).isOpen_compl _ (hcenter v hv)
-      exact ⟨r, hr, fun _ => hsub⟩
-    · exact ⟨1, by norm_num, fun he => (hv he).elim⟩
-  choose raw hraw havoid using hball
-  have hdist (v : ℕ) (hv : v ∈ G.vertices) (z : ℂ) (hz : z ∈ obstacles v) :
-      raw v ≤ dist z (D.vertex v) :=
-    le_of_not_gt (fun he => havoid v hv (Metric.mem_ball.mpr he) hz)
-  refine ⟨fun v => raw v / 3, fun v _ => by linarith [hraw v], ?_, ?_⟩
-  · intro v hv w hw hne
-    apply Metric.closedBall_disjoint_closedBall
-    have h₁ := hdist v hv (D.vertex w) (Or.inl ⟨w, ⟨hw, hne.symm⟩, rfl⟩)
-    have h₂ := hdist w hw (D.vertex v) (Or.inl ⟨v, ⟨hv, hne⟩, rfl⟩)
-    rw [dist_comm (D.vertex w) (D.vertex v)] at h₁
-    linarith [hraw v]
+    rintro (he | hmem)
+    · obtain ⟨e, t, ht, he⟩ := mem_iUnion.mp he
+      have ht0 : 0 ≤ t := le_trans (by split <;> linarith [(hδ e).1]) ht.1
+      have ht1 : t ≤ 1 := le_trans ht.2 (by split <;> linarith [(hδ e).1])
+      rcases ht0.eq_or_lt with hzero | hpos
+      · subst t
+        have hne : G.edgeEndpoint e false ≠ v := by
+          intro he
+          have hl := ht.1
+          simp only [he, ite_true] at hl
+          linarith [(hδ e).1]
+        exact hne (h.vertices_injective (vertex_mem hG (e, false)) hv
+          ((D.route e).extend_zero.symm.trans he))
+      rcases ht1.eq_or_lt with hone | hlt
+      · subst t
+        have hne : G.edgeEndpoint e true ≠ v := by
+          intro he
+          have hl := ht.2
+          simp only [he, ite_true] at hl
+          linarith [(hδ e).1]
+        exact hne (h.vertices_injective (vertex_mem hG (e, true)) hv
+          ((D.route e).extend_one.symm.trans he))
+      exact h.vertex_contacts e t ⟨hpos, hlt⟩ v hv he
+    · exact hKvertices v hv hmem
+  have hfinite : {v | v ∈ G.vertices}.Finite :=
+    G.vertices.toFinset.finite_toSet.subset (fun _ hv => List.mem_toFinset.mpr hv)
+  obtain ⟨radius, hpos, hdisj, hsub⟩ := Metric.exists_pairwiseDisjoint_closedBall
+    hfinite h.vertices_injective (U := fun v => (obstacles v)ᶜ)
+    (fun v hv => (hclosed v).isOpen_compl.mem_nhds (hcenter v hv))
+  refine ⟨radius, hpos, fun v hv w hw hne => hdisj hv hw hne, ?_, ?_⟩
   · intro v hv e t ht
-    have hd := hdist v hv _ (Or.inr (mem_iUnion.mpr ⟨e, t, ht, rfl⟩))
-    linarith [hraw v]
+    exact lt_of_not_ge fun hdist => hsub v hv (Metric.mem_closedBall.mpr hdist)
+      (Or.inl (mem_iUnion.mpr ⟨e, t, ht, rfl⟩))
+  · intro v hv
+    exact Set.disjoint_left.mpr fun _ hz hk => hsub v hv hz (Or.inr hk)
 
 /-- All edges of a continuous embedding can be trimmed simultaneously at disjoint round
-vertex disks. In particular, the interior of each trimmed edge stays outside every disk. -/
-theorem IsEmbedding.exists_diskCuts {D : ContinuousDrawing G} (h : D.IsEmbedding)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) : Nonempty D.DiskCuts := by
-  obtain ⟨radius, hpos, hdisj, hwindow⟩ := D.exists_disjoint_vertex_disks h hG
+vertex disks. Prescribed positive windows of at most a third of each path bound where
+the cuts are made. The open trimmed paths stay outside every disk. The disks
+avoid the prescribed closed obstacle at each vertex, which must miss that vertex. -/
+theorem IsEmbedding.exists_diskCuts_within {D : ContinuousDrawing G} (h : D.IsEmbedding)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (δ : Fin G.edges.length → ℝ) (hδ : ∀ e, δ e ∈ Ioc 0 (1 / 3))
+    (K : ℕ → Set ℂ) (hK : ∀ v, IsClosed (K v))
+    (hKvertices : ∀ v ∈ G.vertices, D.vertex v ∉ K v) :
+    ∃ cuts : D.DiskCuts, (∀ e, cuts.start e < δ e ∧ 1 - δ e < cuts.finish e) ∧
+      ∀ v ∈ G.vertices, Disjoint (Metric.closedBall (D.vertex v) (cuts.radius v)) (K v) := by
+  obtain ⟨radius, hpos, hdisj, hwindow, hclear⟩ :=
+    D.exists_disjoint_vertex_disks h δ hδ hG K hK hKvertices
+  have hδlow e : 0 < δ e := (hδ e).1
+  have hδhigh e : δ e ≤ 1 / 3 := (hδ e).2
   let first (e : Fin G.edges.length) := G.edgeEndpoint e false
   let last (e : Fin G.edges.length) := G.edgeEndpoint e true
   have hfirst e : first e ∈ G.vertices := RotationSystem.vertex_mem hG (e, false)
   have hlast e : last e ∈ G.vertices := RotationSystem.vertex_mem hG (e, true)
-  have hmiddle (e : Fin G.edges.length) (t : ℝ) (ht : t ∈ Icc (1 / 3) (2 / 3))
+  have hmiddle (e : Fin G.edges.length) (t : ℝ) (ht : t ∈ Icc (δ e) (1 - δ e))
       (v : ℕ) (hv : v ∈ G.vertices) : radius v < dist ((D.route e).extend t) (D.vertex v) := by
     apply hwindow v hv e t
-    exact ⟨le_trans (by split <;> norm_num) ht.1, le_trans ht.2 (by split <;> norm_num)⟩
-  have hstart (e : Fin G.edges.length) : ∃ s ∈ Ioo 0 (1 / 3),
+    exact ⟨le_trans (by split <;> linarith [hδlow e]) ht.1,
+      le_trans ht.2 (by split <;> linarith [hδlow e])⟩
+  have hstart (e : Fin G.edges.length) : ∃ s ∈ Ioo 0 (δ e),
       dist ((D.route e).extend s) (D.vertex (first e)) = radius (first e) ∧
-      ∀ t ∈ Ioc s (1 / 3), radius (first e) < dist ((D.route e).extend t) (D.vertex (first e)) := by
-    have hdist := (D.route e).continuous_extend.dist (continuous_const (y := D.vertex (first e)))
-    obtain ⟨s, hs, he, hout⟩ := hdist.exists_last_level_before (by norm_num : (0 : ℝ) ≤ 1 / 3)
+      ∀ t ∈ Ioc s (δ e), radius (first e) < dist ((D.route e).extend t) (D.vertex (first e)) := by
+    obtain ⟨s, hs, he, hout⟩ :=
+      ((D.route e).continuous_extend.dist continuous_const).exists_last_level_before (hδlow e).le
       (by simpa only [Path.extend_zero, first, dist_self] using (hpos _ (hfirst e)).le)
-      (hmiddle e _ ⟨le_rfl, by norm_num⟩ _ (hfirst e))
+      (hmiddle e _ ⟨le_rfl, by linarith [hδhigh e]⟩ _ (hfirst e))
     refine ⟨s, ⟨hs.1.lt_of_ne ?_, hs.2⟩, he, hout⟩
     intro hz
     simp only [← hz, Path.extend_zero, first, dist_self] at he
     exact (hpos _ (hfirst e)).ne' he.symm
-  have hfinish (e : Fin G.edges.length) : ∃ s ∈ Ioo (2 / 3) 1,
+  have hfinish (e : Fin G.edges.length) : ∃ s ∈ Ioo (1 - δ e) 1,
       dist ((D.route e).extend s) (D.vertex (last e)) = radius (last e) ∧
-      ∀ t ∈ Ico (2 / 3) s, radius (last e) < dist ((D.route e).extend t) (D.vertex (last e)) := by
-    obtain ⟨s, hs, he, hout⟩ := exists_first_level_after
-      ((D.route e).continuous_extend.dist continuous_const) (by norm_num : (2 / 3 : ℝ) ≤ 1)
-      (hmiddle e _ ⟨by norm_num, le_rfl⟩ _ (hlast e))
+      ∀ t ∈ Ico (1 - δ e) s, radius (last e) < dist ((D.route e).extend t) (D.vertex (last e)) := by
+    obtain ⟨s, hs, he, hout⟩ :=
+      exists_first_level_after ((D.route e).continuous_extend.dist continuous_const)
+      (by linarith [hδlow e] : 1 - δ e ≤ 1)
+      (hmiddle e _ ⟨by linarith [hδhigh e], le_rfl⟩ _ (hlast e))
       (by simpa only [Path.extend_one, last, dist_self] using (hpos _ (hlast e)).le)
     refine ⟨s, ⟨hs.1, hs.2.lt_of_ne ?_⟩, he, hout⟩
     intro hz
@@ -201,21 +226,24 @@ theorem IsEmbedding.exists_diskCuts {D : ContinuousDrawing G} (h : D.IsEmbedding
     exact (hpos _ (hlast e)).ne' he.symm
   choose start hs using hstart
   choose finish hf using hfinish
-  refine ⟨⟨radius, start, finish, hpos, hdisj, fun e => (hs e).1, fun e => (hf e).1,
-    fun e => (hs e).2.1, fun e => (hf e).2.1, ?_⟩⟩
+  refine ⟨⟨radius, start, finish, hpos, hdisj,
+    fun e => ⟨(hs e).1.1, (hs e).1.2.trans_le (hδhigh e)⟩,
+    fun e => ⟨(by linarith [hδhigh e] : (2 / 3 : ℝ) ≤ 1 - δ e).trans_lt (hf e).1.1,
+      (hf e).1.2⟩, fun e => (hs e).2.1, fun e => (hf e).2.1, ?_⟩,
+    fun e => ⟨(hs e).1.2, (hf e).1.1⟩, hclear⟩
   intro e t ht v hv hz
   have ht0 : 0 ≤ t := (lt_trans (hs e).1.1 ht.1).le
   have ht1 : t ≤ 1 := (lt_trans ht.2 (hf e).1.2).le
   have hout : radius v < dist ((D.route e).extend t) (D.vertex v) := by
-    by_cases h0 : first e = v ∧ t < 1 / 3
+    by_cases h0 : first e = v ∧ t < δ e
     · rw [← h0.1]
       exact (hs e).2.2 t ⟨ht.1, h0.2.le⟩
-    by_cases h1 : last e = v ∧ 2 / 3 < t
+    by_cases h1 : last e = v ∧ 1 - δ e < t
     · rw [← h1.1]
       exact (hf e).2.2 t ⟨h1.2.le, ht.2⟩
     apply hwindow v hv e t
-    change (if first e = v then 1 / 3 else 0) ≤ t ∧
-      t ≤ (if last e = v then 2 / 3 else 1)
+    change (if first e = v then δ e else 0) ≤ t ∧
+      t ≤ (if last e = v then 1 - δ e else 1)
     constructor
     · split
       next he => exact le_of_not_gt fun ht => h0 ⟨he, ht⟩
@@ -224,6 +252,14 @@ theorem IsEmbedding.exists_diskCuts {D : ContinuousDrawing G} (h : D.IsEmbedding
       next he => exact le_of_not_gt fun ht => h1 ⟨he, ht⟩
       next => exact ht1
   exact hout.not_ge (Metric.mem_closedBall.mp hz)
+
+/-- Simultaneous cuts at disjoint round vertex disks. -/
+theorem IsEmbedding.exists_diskCuts {D : ContinuousDrawing G} (h : D.IsEmbedding)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) : Nonempty D.DiskCuts := by
+  obtain ⟨cuts, _⟩ := h.exists_diskCuts_within hG (fun _ => 1 / 3)
+    (fun _ => ⟨by norm_num, le_rfl⟩) (fun _ => ∅) (fun _ => isClosed_empty)
+    (fun _ _ => notMem_empty _)
+  exact ⟨cuts⟩
 
 /-- The boundary contact of a dart is the cut at that end of its edge. -/
 @[expose] noncomputable def DiskCuts.contact {D : ContinuousDrawing G} (cuts : D.DiskCuts)
@@ -333,6 +369,12 @@ theorem DiskCuts.radialSegment_subset_disk {D : ContinuousDrawing G} (cuts : D.D
     cuts.radialSegment d ⊆ Metric.closedBall (D.vertex d.vertex) (cuts.radius d.vertex) :=
   (convex_closedBall _ _).segment_subset (Metric.mem_closedBall_self (cuts.radius_pos _ hd).le)
     (Metric.sphere_subset_closedBall (cuts.contact_mem_sphere d))
+
+/-- The set obtained by retaining each closed trimmed arc, replacing its two end
+portions by radial segments, and including all declared vertices. -/
+@[expose] noncomputable def DiskCuts.support {D : ContinuousDrawing G} (cuts : D.DiskCuts) :
+    Set ℂ :=
+  (D.vertex '' {v | v ∈ G.vertices} ∪ ⋃ e, cuts.trimmed e) ∪ ⋃ d, cuts.radialSegment d
 
 /-- Positive disk radii separate contacts from their vertices. -/
 theorem DiskCuts.contact_ne_vertex {D : ContinuousDrawing G} (cuts : D.DiskCuts)
@@ -484,6 +526,58 @@ theorem DiskCuts.exists_polygonal_middle_routes {D : ContinuousDrawing G} (cuts 
   intro e
   exact ⟨(Route.sampled_start _ _).trans (cuts.trimmedPath e).extend_zero,
     (Route.sampled_finish _ _).trans (cuts.trimmedPath e).extend_one⟩
+
+open RotationSystem in
+/-- Choose disjoint disk cuts so that each disk and the original end arcs it
+replaces stay in that vertex's prescribed open neighborhood. -/
+theorem IsEmbedding.exists_diskCuts_within_vertex_neighborhoods {D : ContinuousDrawing G}
+    (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (U : ℕ → Set ℂ) (hU : ∀ v, IsOpen (U v)) (hV : ∀ v ∈ G.vertices, D.vertex v ∈ U v) :
+    ∃ cuts : D.DiskCuts,
+      (∀ v ∈ G.vertices, Metric.closedBall (D.vertex v) (cuts.radius v) ⊆ U v) ∧
+      (∀ e t, t ∈ Icc 0 (cuts.start e) → (D.route e).extend t ∈ U (G.edgeEndpoint e false)) ∧
+      ∀ e t, t ∈ Icc (cuts.finish e) 1 → (D.route e).extend t ∈ U (G.edgeEndpoint e true) := by
+  have near_ends (e : Fin G.edges.length) :
+      ∃ δ ∈ Ioc (0 : ℝ) (1 / 3),
+        (∀ t ∈ Icc 0 δ, (D.route e).extend t ∈ U (G.edgeEndpoint e false)) ∧
+        (∀ t ∈ Icc (1 - δ) 1, (D.route e).extend t ∈ U (G.edgeEndpoint e true)) := by
+    let p := (D.route e).extend
+    have hp : Continuous p := (D.route e).continuous_extend
+    have hp0 : p 0 ∈ U (G.edgeEndpoint e false) := by
+      change (D.route e).extend 0 ∈ U (G.edgeEndpoint e false)
+      rw [Path.extend_zero]
+      exact hV _ (vertex_mem hG (e, false))
+    have hp1 : p 1 ∈ U (G.edgeEndpoint e true) := by
+      change (D.route e).extend 1 ∈ U (G.edgeEndpoint e true)
+      rw [Path.extend_one]
+      exact hV _ (vertex_mem hG (e, true))
+    obtain ⟨a, ha, hnear0⟩ := Metric.isOpen_iff.mp ((hU _).preimage hp) 0 hp0
+    obtain ⟨b, hb, hnear1⟩ := Metric.isOpen_iff.mp ((hU _).preimage hp) 1 hp1
+    let δ := min (min a b / 2) (1 / 3)
+    have hab : 0 < min a b := lt_min ha hb
+    have hδa : δ < a := (min_le_left _ _).trans_lt
+      ((half_lt_self hab).trans_le (min_le_left _ _))
+    have hδb : δ < b := (min_le_left _ _).trans_lt
+      ((half_lt_self hab).trans_le (min_le_right _ _))
+    refine ⟨δ, ⟨lt_min (half_pos hab) (by norm_num), min_le_right _ _⟩, ?_, ?_⟩
+    · intro t ht
+      apply hnear0
+      rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_nonneg ht.1]
+      exact ht.2.trans_lt hδa
+    · intro t ht
+      apply hnear1
+      rw [Metric.mem_ball, Real.dist_eq, abs_of_nonpos (sub_nonpos.mpr ht.2)]
+      have hlt := ht.1.trans_lt' (sub_lt_sub_left hδb 1)
+      linarith
+  choose δ hδ hbegin hend using near_ends
+  obtain ⟨cuts, htimes, hclear⟩ := h.exists_diskCuts_within hG δ hδ (fun v => (U v)ᶜ)
+    (fun v => (hU v).isClosed_compl) (fun v hv hn => hn (hV v hv))
+  refine ⟨cuts, ?_, ?_, ?_⟩
+  · intro v hv z hz
+    by_contra hn
+    exact Set.disjoint_left.mp (hclear v hv) hz hn
+  · exact fun e t ht => hbegin e t ⟨ht.1, ht.2.trans (htimes e).1.le⟩
+  · exact fun e t ht => hend e t ⟨(htimes e).2.le.trans ht.1, ht.2⟩
 
 end ContinuousDrawing
 end Cslib.Complexity.Graph
