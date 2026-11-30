@@ -1319,6 +1319,17 @@ theorem arcLabel_eq_inl {a b : S.Vtx} {j : Fin S.W} (h : arcLabel a b = .inl j) 
   · cases h
   · cases h
 
+/-- The forward arc of a weight item is labelled by its weight. -/
+theorem arcLabel_left_right {x : Fin S.n} {t : Fin (S.items x)} {j : Fin S.W}
+    (hi : S.item x t = .weight j) :
+    arcLabel (.path x (.left t)) (.path x (.right t)) = .inl j := by
+  classical
+  have hadj : Adj (S := S) (.path x (.left t)) (.path x (.right t)) := by
+    simp only [Adj, hi, or_true]
+  unfold arcLabel
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hadj)]
+  simp only [hi, ↓reduceIte]
+
 end Spec
 
 end Cslib.Circuits.SparseCompleteness

@@ -220,6 +220,12 @@ theorem eq_of_item_eq_weight {p : Φ.toSpec.Occ} {j : Fin Φ.L}
   · rw [ho, kindOf_inl] at h; cases h
   · rw [ho, kindOf_inr] at h; cases h; rfl
 
+/-- Each weight is the item of one occurrence. -/
+theorem item_occEquiv_symm_inr (j : Fin Φ.L) :
+    Φ.toSpec.item (Φ.occEquiv.symm (.inr j)).1 (Φ.occEquiv.symm (.inr j)).2 = .weight j := by
+  rw [item_eq, Equiv.apply_symm_apply, kindOf_inr]
+  rfl
+
 end Formula
 
 end Cslib.Circuits.SparseCompleteness
