@@ -16,9 +16,10 @@ network of TI's AM62Px with the baseline decoupling of SPRAC76H Table 7-9 (p. 37
 parameters ranging over a box instead of fixed. An untrusted search (ngspice 45 driven by Python,
 Monte Carlo and a directed corner search) found points of the box at which the banded target
 `|Z| ≤ 12 / 20 / 40 mΩ` fails. Each point below is a netlist text with exact rational values,
-and the kernel (`decide +kernel`) checks the violation through the witness route of the
-frequency checker (#8991). Sampling can only find violations; these theorems certify them. They
-say nothing about the points the search did not visit.
+and the kernel (`decide +kernel`) checks the violation with the point checker of the frequency
+certificate (`RatLTI.pointOk` and the exact squared gain `RatLTI.sqGainAt`). Sampling can only
+find violations; these theorems certify them. They say nothing about the points the search did
+not visit.
 
 ## The box
 
@@ -38,10 +39,12 @@ found per group is a violation per part.
 
 ## What is certified
 
-For each text, `…Text_check` (stability and the checked realization), `…_violated` (the
-`gainGeVerdict` on a one-point band is `violated ω`), `…_point` (the exact squared admittance at
-`ω`) and `…_impedance_gt`: a frequency `f` in the stated Table 7-9 band at which the port
-impedance of the checked realization exceeds the band's target.
+For each text, `…Text_check` (stability and the checked realization), `…_point` (the point
+certificate: `pointOk` accepts `ω`, and the exact squared admittance at `ω` is below the square of
+the reciprocal target) and `…_impedance_gt`: a frequency `f` in the stated Table 7-9 band at which
+the port impedance of the checked realization exceeds the band's target. The point check is the
+certificate; `lt_impedance_of_point` turns it into the impedance bound, and each
+`…_impedance_gt` checks only that `f = ω / (2π)` lies in its band.
 
 * `w1Text`, the worst point found for the `12 mΩ` band: `|Z| ≈ 43.8 mΩ` at `0.59 MHz`.
 * `w2Text`, for the `20 mΩ` band: `|Z| ≈ 98.6 mΩ` at `19.94 MHz`.
@@ -54,8 +57,8 @@ formalized here** (as for `lumpText`), so the theorems are about the lumped text
 
 ## Kernel cost (`decide +kernel`, one thread)
 
-Per witness: the reading 0.4 s, `checkText` 1.2 s, the verdict 3.0–3.1 s and the point check
-2.7–2.9 s (the rows check is under 0.2 s); about 33 s and 2.3 GB for the file.
+Per witness: the reading 0.3–0.5 s, `checkText` 1.1–1.3 s and the point check 2.9–3.0 s (the
+rows check is under 0.2 s); about 21 s and 2.3 GB for the file.
 -/
 
 set_option linter.privateModule false
@@ -64,6 +67,25 @@ namespace CslibFrontierTests.AM62PxPDNBox
 
 open Set Matrix Real Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
 open CslibFrontierTests.AM62PxPDN
+
+/-! ### From a point certificate to the impedance -/
+
+/-- **A point certificate bounds the impedance from below.** If `pointOk` accepts `ω` and the
+exact squared admittance `G.sqGainAt 0 0 ω` is positive and below `(1 / c)²`, then at
+`f = ω / (2π)` the port impedance of a realization equal to `G.toSystem` exceeds `c`. Whether `f`
+lies in a given band is left to the caller. -/
+theorem lt_impedance_of_point {n : ℕ} {G : RatLTI n 1 1} {S : LTISystem (Fin n) (Fin 1) (Fin 1)}
+    (hS : S = G.toSystem) {B : FreqBand} {ω c : ℚ} (hc : 0 < c)
+    (h : G.pointOk B ω = true ∧ 0 < G.sqGainAt 0 0 ω ∧ G.sqGainAt 0 0 ω < (1 / c) ^ 2) :
+    (c : ℝ) < ‖impedance S (ω / (2 * π))‖ := by
+  obtain ⟨hp, h0, h1⟩ := h
+  have hx := (G.sq_norm_eq_sqGainAt hp 0 0).2.2
+  have h0' := (Rat.cast_pos (K := ℝ)).2 h0
+  have h1' := (Rat.cast_lt (K := ℝ)).2 h1
+  push_cast at h1'
+  have hw : 2 * π * ((ω : ℝ) / (2 * π)) = (ω : ℝ) := by field_simp
+  rw [impedance, hw, hS, norm_neg, norm_inv]
+  exact lt_inv_of_sq_eq (norm_nonneg _) hx h0' h1' (by exact_mod_cast hc)
 
 /-! ### `w1Text` -/
 
@@ -215,12 +237,6 @@ theorem w1_realization :
 /-- The one-point band `{ω = 3710357}` rad/s (about `0.5905 MHz`). -/
 def w1Band : FreqBand := ⟨3710357, some 3710357⟩
 
-/-- **The #8991 verdict**: the lower admittance check for `|Z| ≤ 12 mΩ` fails, with
-the witness `ω = 3710357` rad/s. -/
-theorem w1_violated :
-    w1LTI.gainGeVerdict 0 0 w1Band ((1 / (12 / 1000 : ℚ)) ^ 2) = .violated 3710357 := by
-  decide +kernel
-
 /-- The exact squared admittance at the witness is positive and below `(1 / 12 mΩ)²`
 (it is `|Y|² ≈ 521.661 S²`, so `|Z| ≈ 43.783 mΩ`). -/
 theorem w1_point : w1LTI.pointOk w1Band 3710357 = true ∧
@@ -236,15 +252,9 @@ theorem w1_impedance_gt : ∃ f : ℝ, 0 ≤ f ∧ f ≤ 10 ^ 6 ∧
       w1Parsed.probes) f‖ := by
   refine ⟨3710357 / (2 * π), by positivity, ?_, ?_⟩
   · rw [div_le_iff₀ (by positivity)]; nlinarith [Real.pi_gt_d4]
-  obtain ⟨hp, h0, h1⟩ := w1_point
-  have hx := (w1LTI.sq_norm_eq_sqGainAt hp 0 0).2.2
-  have h0' := (Rat.cast_pos (K := ℝ)).2 h0
-  have h1' := (Rat.cast_lt (K := ℝ)).2 h1
-  push_cast at h1' hx
-  have hw : 2 * π * (3710357 / (2 * π)) = ((3710357 : ℚ) : ℝ) := by
-    push_cast; field_simp
-  rw [impedance, hw, w1_realization, norm_neg, norm_inv]
-  exact lt_inv_of_sq_eq (norm_nonneg _) hx h0' h1' (by norm_num)
+  have h := lt_impedance_of_point w1_realization (by norm_num) w1_point
+  push_cast at h
+  exact h
 
 /-! ### `w2Text` -/
 
@@ -397,12 +407,6 @@ theorem w2_realization :
 /-- The one-point band `{ω = 125257029}` rad/s (about `19.9353 MHz`). -/
 def w2Band : FreqBand := ⟨125257029, some 125257029⟩
 
-/-- **The #8991 verdict**: the lower admittance check for `|Z| ≤ 20 mΩ` fails, with
-the witness `ω = 125257029` rad/s. -/
-theorem w2_violated :
-    w2LTI.gainGeVerdict 0 0 w2Band ((1 / (20 / 1000 : ℚ)) ^ 2) = .violated 125257029 := by
-  decide +kernel
-
 /-- The exact squared admittance at the witness is positive and below `(1 / 20 mΩ)²`
 (it is `|Y|² ≈ 102.825 S²`, so `|Z| ≈ 98.617 mΩ`). -/
 theorem w2_point : w2LTI.pointOk w2Band 125257029 = true ∧
@@ -420,15 +424,9 @@ theorem w2_impedance_gt : ∃ f : ℝ, 10 ^ 6 ≤ f ∧ f ≤ 2 * 10 ^ 7 ∧
   refine ⟨125257029 / (2 * π), ?_, ?_, ?_⟩
   · rw [le_div_iff₀ (by positivity)]; nlinarith [Real.pi_lt_d4]
   · rw [div_le_iff₀ (by positivity)]; nlinarith [Real.pi_gt_d4]
-  obtain ⟨hp, h0, h1⟩ := w2_point
-  have hx := (w2LTI.sq_norm_eq_sqGainAt hp 0 0).2.2
-  have h0' := (Rat.cast_pos (K := ℝ)).2 h0
-  have h1' := (Rat.cast_lt (K := ℝ)).2 h1
-  push_cast at h1' hx
-  have hw : 2 * π * (125257029 / (2 * π)) = ((125257029 : ℚ) : ℝ) := by
-    push_cast; field_simp
-  rw [impedance, hw, w2_realization, norm_neg, norm_inv]
-  exact lt_inv_of_sq_eq (norm_nonneg _) hx h0' h1' (by norm_num)
+  have h := lt_impedance_of_point w2_realization (by norm_num) w2_point
+  push_cast at h
+  exact h
 
 /-! ### `w3Text` -/
 
@@ -578,12 +576,6 @@ theorem w3_realization :
 /-- The one-point band `{ω = 125878411}` rad/s (about `20.0342 MHz`). -/
 def w3Band : FreqBand := ⟨125878411, some 125878411⟩
 
-/-- **The #8991 verdict**: the lower admittance check for `|Z| ≤ 40 mΩ` fails, with
-the witness `ω = 125878411` rad/s. -/
-theorem w3_violated :
-    w3LTI.gainGeVerdict 0 0 w3Band ((1 / (40 / 1000 : ℚ)) ^ 2) = .violated 125878411 := by
-  decide +kernel
-
 /-- The exact squared admittance at the witness is positive and below `(1 / 40 mΩ)²`
 (it is `|Y|² ≈ 100.764 S²`, so `|Z| ≈ 99.620 mΩ`). -/
 theorem w3_point : w3LTI.pointOk w3Band 125878411 = true ∧
@@ -601,15 +593,9 @@ theorem w3_impedance_gt : ∃ f : ℝ, 2 * 10 ^ 7 ≤ f ∧ f ≤ 5 * 10 ^ 7 ∧
   refine ⟨125878411 / (2 * π), ?_, ?_, ?_⟩
   · rw [le_div_iff₀ (by positivity)]; nlinarith [Real.pi_lt_d4]
   · rw [div_le_iff₀ (by positivity)]; nlinarith [Real.pi_gt_d4]
-  obtain ⟨hp, h0, h1⟩ := w3_point
-  have hx := (w3LTI.sq_norm_eq_sqGainAt hp 0 0).2.2
-  have h0' := (Rat.cast_pos (K := ℝ)).2 h0
-  have h1' := (Rat.cast_lt (K := ℝ)).2 h1
-  push_cast at h1' hx
-  have hw : 2 * π * (125878411 / (2 * π)) = ((125878411 : ℚ) : ℝ) := by
-    push_cast; field_simp
-  rw [impedance, hw, w3_realization, norm_neg, norm_inv]
-  exact lt_inv_of_sq_eq (norm_nonneg _) hx h0' h1' (by norm_num)
+  have h := lt_impedance_of_point w3_realization (by norm_num) w3_point
+  push_cast at h
+  exact h
 
 /-! ### `esr10Text` -/
 
@@ -760,12 +746,6 @@ theorem esr10_realization :
 /-- The one-point band `{ω = 4933619}` rad/s (about `0.7852 MHz`). -/
 def esr10Band : FreqBand := ⟨4933619, some 4933619⟩
 
-/-- **The #8991 verdict**: the lower admittance check for `|Z| ≤ 12 mΩ` fails, with
-the witness `ω = 4933619` rad/s. -/
-theorem esr10_violated :
-    esr10LTI.gainGeVerdict 0 0 esr10Band ((1 / (12 / 1000 : ℚ)) ^ 2) = .violated 4933619 := by
-  decide +kernel
-
 /-- The exact squared admittance at the witness is positive and below `(1 / 12 mΩ)²`
 (it is `|Y|² ≈ 3943.69 S²`, so `|Z| ≈ 15.924 mΩ`). -/
 theorem esr10_point : esr10LTI.pointOk esr10Band 4933619 = true ∧
@@ -781,14 +761,8 @@ theorem esr10_impedance_gt : ∃ f : ℝ, 0 ≤ f ∧ f ≤ 10 ^ 6 ∧
       esr10Parsed.probes) f‖ := by
   refine ⟨4933619 / (2 * π), by positivity, ?_, ?_⟩
   · rw [div_le_iff₀ (by positivity)]; nlinarith [Real.pi_gt_d4]
-  obtain ⟨hp, h0, h1⟩ := esr10_point
-  have hx := (esr10LTI.sq_norm_eq_sqGainAt hp 0 0).2.2
-  have h0' := (Rat.cast_pos (K := ℝ)).2 h0
-  have h1' := (Rat.cast_lt (K := ℝ)).2 h1
-  push_cast at h1' hx
-  have hw : 2 * π * (4933619 / (2 * π)) = ((4933619 : ℚ) : ℝ) := by
-    push_cast; field_simp
-  rw [impedance, hw, esr10_realization, norm_neg, norm_inv]
-  exact lt_inv_of_sq_eq (norm_nonneg _) hx h0' h1' (by norm_num)
+  have h := lt_impedance_of_point esr10_realization (by norm_num) esr10_point
+  push_cast at h
+  exact h
 
 end CslibFrontierTests.AM62PxPDNBox
