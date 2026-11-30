@@ -259,19 +259,11 @@ private theorem flatKruskalEdges_eq (D : List (List ℕ)) :
   rw [flatKruskalEdges, flatSortEdges_eq, kruskalEdges,
     foldl_scanStep_forest (repComp_range D.length) [] _, List.nil_append]
 
-private theorem length_encList_unary_map_le (l : List ℕ) (f : ℕ → ℕ) (hf : ∀ x, f x ≤ x) :
-    (encList encUnary (l.map f)).length ≤ (encList encUnary l).length := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    have ha := hf a
-    simp only [List.map_cons, encList_cons, List.length_append, length_frame, encUnary_apply,
-      List.length_replicate]
-    omega
-
 private theorem length_encList_unary_mergeComp_le (comp : List ℕ) (u v : ℕ) :
     (encList encUnary (mergeComp comp u v)).length ≤ (encList encUnary comp).length :=
-  length_encList_unary_map_le comp _ fun _ => by grind
+  length_encList_map_le encUnary encUnary fun _ _ => by
+    simp only [encUnary_apply, List.length_replicate]
+    grind
 
 private theorem computableInPolyTime_mergeComp :
     ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => mergeComp p.1.1 p.1.2 p.2)
@@ -412,21 +404,11 @@ private theorem insertAfter_eq_takeWhile (u v : ℕ) (t : List ℕ) :
     · have hne : (x != u) = true := bne_iff_ne.2 h
       simp [insertAfter, h, hne, ih]
 
-private theorem insertAfter_perm_cons (u v : ℕ) (t : List ℕ) :
-    (insertAfter u v t).Perm (v :: t) := by
-  induction t with
-  | nil => exact List.Perm.refl _
-  | cons x xs ih =>
-    unfold insertAfter
-    split_ifs
-    · exact List.Perm.swap v x xs
-    · exact (ih.cons x).trans (List.Perm.swap v x xs)
-
 private theorem length_encList_unary_insertAfter (u v : ℕ) (t : List ℕ) :
     (encList encUnary (insertAfter u v t)).length =
       2 * v + 1 + (encList encUnary t).length := by
   have h := (List.Perm.flatMap_right (Turing.MultiTapeTM.frame ∘ encUnary)
-    (insertAfter_perm_cons u v t)).length_eq
+    (insertAfter_perm u v t)).length_eq
   change (encList encUnary (insertAfter u v t)).length =
     (encList encUnary (v :: t)).length at h
   simpa only [encList_cons, List.length_append, length_frame, encUnary_apply,
