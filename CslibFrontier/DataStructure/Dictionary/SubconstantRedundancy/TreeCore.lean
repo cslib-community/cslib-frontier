@@ -203,7 +203,8 @@ theorem LeafNode.query_ofFinset {P : TreeSchedule}
   rw [hfin]
   by_cases hk : k ∈ S <;> simp [hk]
 
-/-- Overwrite `(quot, val)` of an active key `k ∈ ln.dom` in place (`LeafNode`). -/
+/-- Overwrite `(quot, val)` of `k` in place when `k ∈ ln.dom`; an absent key `k ∉ ln.dom` is
+never inserted, leaving `ln.dom` and all queries unchanged. -/
 @[expose]
 def LeafNode.overwrite {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))

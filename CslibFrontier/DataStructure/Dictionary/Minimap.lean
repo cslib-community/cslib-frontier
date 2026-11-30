@@ -511,7 +511,8 @@ def insertNew {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
           · exact absurd rfl hau
           · exact hmem
 
-/-- Overwrite the value of an existing key `u ∈ activeSet e` with `v < X` in place. -/
+/-- Overwrite the value of `u` with `v < X` in place when `u ∈ activeSet e`; an absent key
+`u ∉ activeSet e` is never inserted, leaving `activeSet` and all queries unchanged. -/
 def overwrite {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (u : Fin U') (v : ℕ)
     (hv : v < X) : Encoded U' n' X m :=
@@ -593,6 +594,17 @@ theorem query_insertNew {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
     · simp [hmem, heq]
     · simp [hmem, heq, queryFin_of_notMem h e hmem]
 
+/-- Off-key lookup in `overwrite` is unchanged, whether or not `u ∈ activeSet e`. -/
+theorem query_overwrite_of_ne {U' n' X m : ℕ} (hm : m ≤ n')
+    (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (u : Fin U') (v : ℕ)
+    (hv : v < X) {u' : Fin U'} (hne : u' ≠ u) :
+    query h (overwrite hm h e u v hv) u' = query h e u' := by
+  dsimp only [query, overwrite]
+  rw [queryFin_packPairs]
+  by_cases hmem : u' ∈ activeSet e
+  · simp [hmem, hne]
+  · simp [hmem, queryFin_of_notMem h e hmem]
+
 @[simp]
 theorem query_overwrite {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (u : Fin U') (v : ℕ)
@@ -603,12 +615,7 @@ theorem query_overwrite {U' n' X m : ℕ} (hm : m ≤ n')
     dsimp only [query, overwrite]
     rw [queryFin_packPairs]
     simp [hu]
-  · rw [Function.update_of_ne heq]
-    dsimp only [query, overwrite]
-    rw [queryFin_packPairs]
-    by_cases hmem : u' ∈ activeSet e
-    · simp [hmem, heq]
-    · simp [hmem, queryFin_of_notMem h e hmem]
+  · rw [Function.update_of_ne heq, query_overwrite_of_ne hm h e u v hv heq]
 
 @[simp]
 theorem query_deleteMem {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
@@ -1032,11 +1039,9 @@ theorem wellFormed_overwrite {U' n' X m : ℕ} (hm : m ≤ n')
   rw [activeSet_overwrite] at hu'
   by_cases heq : u' = u
   · subst heq
-    rw [query_overwrite _ _ _ _ _ _ hu']
+    rw [query_overwrite hm h e u' v hv hu']
     simp
-  · dsimp only [query, overwrite]
-    rw [queryFin_packPairs]
-    simp only [hu', ↓reduceDIte, heq, ↓reduceIte, decode?_unpackPair]
+  · rw [query_overwrite_of_ne hm h e u v hv heq]
     exact (wellFormed_iff_query_isSome hm h e).mp hwf u' hu'
 
 theorem wellFormed_deleteMem {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
@@ -1316,7 +1321,8 @@ theorem slotDiff_insertNew_le {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
     dsimp only [DynamicMatching.relocDist] at hrel
     omega
 
-/-- Overwriting an existing key's value changes at most `2` slots (in fact only its own slot). -/
+/-- `overwrite` changes at most `2` slots (at most `u`'s matched slot when `u ∈ activeSet e`, and no
+slots when `u ∉ activeSet e`, since an absent key is never inserted). -/
 theorem slotDiff_overwrite_le {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (hz : UnusedSlotsZero h e)
     (u : Fin U') (v : ℕ) (hv : v < X) :
