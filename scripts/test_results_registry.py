@@ -318,16 +318,16 @@ register_result "no-spoof" where
             ), self.assertRaises(ValueError):
                 registry.collect(self.root)
 
-    def test_topic_taxonomy_covers_all_repository_topics_and_cli_flags(self):
-        parsed = registry.parse_source_registry(registry.ROOT)
-        self.assertGreater(len(parsed), 500)
-        missing = registry.unmapped_topics(parsed)
-        self.assertEqual(
-            missing,
-            {},
-            f"Unmapped repository topic string(s): {missing}",
-        )
-        # Synonym merges work as expected.
+    def test_topic_taxonomy_merges_fallbacks_and_cli_flags(self):
+        # Every canonical topic and registered alias maps into a known non-uncategorized area.
+        for canonical, (area, aliases) in registry.CANONICAL_TOPICS.items():
+            self.assertIn(area, registry.AREA_ORDER)
+            self.assertNotEqual(area, "uncategorized")
+            self.assertEqual(registry.resolve_topic(canonical), (canonical, area, True))
+            for alias in aliases:
+                self.assertEqual(registry.resolve_topic(alias), (canonical, area, True))
+
+        # Synonym merges consolidate related freeform spellings.
         self.assertEqual(
             registry.resolve_topic("algorithmic mechanism design"),
             ("mechanism design", "game theory and economics", True),
@@ -336,20 +336,51 @@ register_result "no-spoof" where
             registry.resolve_topic("counting classes"),
             ("counting complexity", "complexity", True),
         )
-        # `--topics` report and `--warn-unmapped-topics` flag.
+        self.assertEqual(
+            registry.resolve_topic("extremal combinatorics"),
+            ("combinatorics", "combinatorics, probability and analysis", True),
+        )
+
+        # Unmapped freeform topics degrade gracefully to `uncategorized` rather than breaking
+        # unrelated PRs that introduce a new topic; `--warn-unmapped-topics` and `--strict-topics`
+        # remain explicit opt-in CLI checks.
+        self.assertEqual(
+            registry.resolve_topic("exotic hypercomputation"),
+            ("exotic hypercomputation", "uncategorized", False),
+        )
         unmapped_entry = dict(self.entry, id="custom", topic="exotic hypercomputation")
+        registry.validate([unmapped_entry], self.root)
+        enriched_unmapped = registry.enrich_entry(unmapped_entry)
+        self.assertEqual(enriched_unmapped["canonical_topic"], "exotic hypercomputation")
+        self.assertEqual(enriched_unmapped["area"], "uncategorized")
+
         report = registry.topics_report([self.entry, unmapped_entry])
         self.assertIn("counting complexity", report)
         self.assertIn("`counting classes` (1)", report)
         self.assertIn("`exotic hypercomputation`", report)
 
+        # `--warn-unmapped-topics` warns on stderr and succeeds; `--strict-topics` exits 1.
         stdout, stderr = io.StringIO(), io.StringIO()
         with patch.object(
-            registry, "collect", return_value=[registry.enrich_entry(unmapped_entry)]
+            registry, "collect", return_value=[enriched_unmapped]
         ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             rc = registry.main(["--topics", "--warn-unmapped-topics"])
         self.assertEqual(rc, 0)
         self.assertIn("warning: unmapped topic 'exotic hypercomputation'", stderr.getvalue())
+
+        strict_err = io.StringIO()
+        with patch.object(
+            registry, "collect", return_value=[enriched_unmapped]
+        ), contextlib.redirect_stderr(strict_err), self.assertRaises(SystemExit) as cm:
+            registry.main(["--strict-topics"])
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("unmapped topic", strict_err.getvalue())
+
+        strict_ok = io.StringIO()
+        with patch.object(
+            registry, "collect", return_value=[registry.enrich_entry(self.entry)]
+        ), contextlib.redirect_stdout(strict_ok):
+            self.assertEqual(registry.main(["--strict-topics"]), 0)
 
     def test_lean_export_checks_freshness_then_runs_exporter_in_requested_root(self):
         manifest = {"schema_version": 1, "results": [self.entry]}

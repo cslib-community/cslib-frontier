@@ -162,7 +162,7 @@ CANONICAL_TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
     "coding theory": ("combinatorics, probability and analysis", ("coding theory", "codes")),
     "combinatorics": (
         "combinatorics, probability and analysis",
-        ("combinatorics", "combinatorics on words"),
+        ("combinatorics", "combinatorics on words", "extremal combinatorics"),
     ),
     "probability": ("combinatorics, probability and analysis", ("probability",)),
     "matrix analysis": ("combinatorics, probability and analysis", ("matrix analysis",)),
