@@ -61,8 +61,9 @@ which allow boundary points). `D` bounds the diameter of `K` and `G` the subgrad
 
 ## Main results
 
-* `Cslib.MachineLearning.OnlineLearning.OCO.projected_step_bregman_le`: Euclidean Bregman descent
-  bridge for any Pythagorean projection step (including zero-weight skip rounds).
+* `Cslib.MachineLearning.OnlineLearning.OCO.projected_step_bregman_le`,
+  `Cslib.MachineLearning.OnlineLearning.OCO.ogd_step_bregman_le`: Euclidean Bregman descent
+  bridges for Pythagorean projection and `ogd` steps (including zero-weight skip rounds).
 * `Cslib.MachineLearning.OnlineLearning.OCO.ogd_sum_inner_le`: for nonincreasing positive step
   sizes, `∑ t ≤ T, ⟪grad t (x t), x t - u⟫ ≤ D ^ 2 / (2 η T) + ∑ t ≤ T, η t ‖grad t (x t)‖ ^ 2 / 2`.
 * `Cslib.MachineLearning.OnlineLearning.OCO.ogd_sum_inner_le_of_const`: for a constant step size
@@ -248,7 +249,7 @@ theorem ogd_sum_inner_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈
     (g := fun t => grad t (x t)) (x := x) (u := fun _ => u)
     (stab := fun t => η t * ‖grad t (x t)‖ ^ 2 / 2) (drift := fun _ => 0)
     (D := D ^ 2 / 2) T
-    (fun t _ => div_nonneg zero_le_one (hη t).le)
+    (div_nonneg zero_le_one (hη 0).le)
     (fun t _ => one_div_le_one_div_of_le (hη (t + 1)) (hanti (Nat.le_succ t)))
     (by rw [bregmanDiv_sq_norm_half]; positivity)
     (fun t _ => by
@@ -261,41 +262,6 @@ theorem ogd_sum_inner_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈
   rw [sum_const_zero, add_zero, ← sum_div]
   ring
 
-/-- Dynamic telescoping inner-product bound for constant-step-size `ogd` against any feasible
-comparator sequence `u : ℕ → E`, derived directly from `bregman_dynamic_regret_le`. -/
-theorem ogd_sum_inner_le_of_const_dynamic (hP : IsPythagoreanProjection K proj) {c : ℝ}
-    (hc : 0 < c) {u : ℕ → E} (hu : ∀ t, u t ∈ K) (T : ℕ) :
-    let x := ogd proj (fun _ => c) grad x₀
-    ∑ t ∈ range T, ⟪grad t (x t), x t - u t⟫ ≤
-      ‖x₀ - u 0‖ ^ 2 / (2 * c) +
-        ∑ t ∈ range (T - 1),
-          (‖x (t + 1) - u (t + 1)‖ ^ 2 - ‖x (t + 1) - u t‖ ^ 2) / (2 * c) +
-        c * (∑ t ∈ range T, ‖grad t (x t)‖ ^ 2) / 2 := by
-  intro x
-  have hbase := bregman_dynamic_regret_le
-    (ψ := fun _ z => (1 / c) * (‖z‖ ^ 2 / 2)) (gradψ := fun _ z => (1 / c) • z)
-    (μ := fun _ _ _ => 0) (f := fun t z => ⟪grad t (x t), z⟫)
-    (g := fun t => grad t (x t)) (x := x) (u := u)
-    (stab := fun t => c * ‖grad t (x t)‖ ^ 2 / 2) T
-    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
-    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
-    (fun t _ => by rw [← inner_sub_right, sub_zero])
-    (fun t _ => ogd_step_bregman_le (η := fun _ => c) (x₀ := x₀) (grad := grad) hP (hu t) t hc)
-  simp only [← inner_sub_right, sum_const_zero, sub_zero, bregmanDiv_smul_sq_norm_half,
-    show x 0 = x₀ from ogd_zero] at hbase
-  refine hbase.trans_eq ?_
-  rw [← sum_div, ← mul_sum, norm_sub_rev (u 0) x₀]
-  have hmid :
-      ∑ t ∈ range (T - 1),
-        (1 / c * (‖u (t + 1) - x (t + 1)‖ ^ 2 / 2) - 1 / c * (‖u t - x (t + 1)‖ ^ 2 / 2)) =
-      ∑ t ∈ range (T - 1),
-        (‖x (t + 1) - u (t + 1)‖ ^ 2 - ‖x (t + 1) - u t‖ ^ 2) / (2 * c) :=
-    sum_congr rfl fun t _ => by
-      rw [norm_sub_rev (u (t + 1)), norm_sub_rev (u t)]
-      ring
-  rw [hmid]
-  ring
-
 /-- Online gradient descent with a constant step size `c > 0`: against every `u ∈ K`,
 `∑ t < T, ⟪grad t (x t), x t - u⟫ ≤ ‖x₀ - u‖ ^ 2 / (2 c) + c (∑ t < T, ‖grad t (x t)‖ ^ 2) / 2`.
 Only the distance from the starting point to the comparator enters, not the diameter of `K`. -/
@@ -304,9 +270,21 @@ theorem ogd_sum_inner_le_of_const (hP : IsPythagoreanProjection K proj) {c : ℝ
     ∑ t ∈ range T, ⟪grad t (ogd proj (fun _ => c) grad x₀ t), ogd proj (fun _ => c) grad x₀ t - u⟫ ≤
       ‖x₀ - u‖ ^ 2 / (2 * c) +
         c * (∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2) / 2 := by
-  simpa only [sub_self, zero_div, sum_const_zero, add_zero] using
-    ogd_sum_inner_le_of_const_dynamic (x₀ := x₀) (grad := grad) hP hc (u := fun _ => u)
-      (fun _ => hu) T
+  set x := ogd proj (fun _ => c) grad x₀
+  have hbase := bregman_dynamic_regret_le
+    (ψ := fun _ z => (1 / c) * (‖z‖ ^ 2 / 2)) (gradψ := fun _ z => (1 / c) • z)
+    (μ := fun _ _ _ => 0) (f := fun t z => ⟪grad t (x t), z⟫)
+    (g := fun t => grad t (x t)) (x := x) (u := fun _ => u)
+    (stab := fun t => c * ‖grad t (x t)‖ ^ 2 / 2) T
+    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
+    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
+    (fun t _ => by rw [← inner_sub_right, sub_zero])
+    (fun t _ => ogd_step_bregman_le (η := fun _ => c) (x₀ := x₀) (grad := grad) hP hu t hc)
+  simp only [← inner_sub_right, sub_self, sum_const_zero, add_zero, sub_zero,
+    bregmanDiv_smul_sq_norm_half, norm_sub_rev u, show x 0 = x₀ from ogd_zero] at hbase
+  refine hbase.trans_eq ?_
+  rw [← sum_div, ← mul_sum]
+  ring
 
 /-- Regret through subgradients: for any points `x t ∈ K` and any `u ∈ K`, the subgradient
 inequality bounds `∑ t < T, (f t (x t) - f t u)` by `∑ t < T, ⟪grad t (x t), x t - u⟫`. -/

@@ -472,27 +472,6 @@ private theorem bregmanDiv_mahalanobis {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.
   rw [hfun, bregmanDiv_smul, hb, norm_sq_sqrtEquiv hA]
   ring
 
-private theorem inner_le_mahalanobis_dual_mul_primal {A : Matrix (Fin d) (Fin d) ℝ}
-    (hA : A.PosDef) {β : ℝ} (hβ : 0 < β) (a b : EuclideanSpace ℝ (Fin d)) :
-    ⟪a, b⟫ ≤
-      √(1 / β * (a.ofLp ⬝ᵥ (A⁻¹ *ᵥ a.ofLp))) * √(β * mahalanobisSq A b) := by
-  have h1 : 0 ≤ a.ofLp ⬝ᵥ (A⁻¹ *ᵥ a.ofLp) := by
-    rw [← norm_sq_sqrtEquiv_symm hA a]; positivity
-  have h2 : 0 ≤ mahalanobisSq A b := mahalanobisSq_nonneg hA.posSemidef b
-  rw [Real.sqrt_mul (div_nonneg zero_le_one hβ.le), Real.sqrt_mul hβ.le]
-  have hcancel : √(1 / β) * √β = 1 := by
-    rw [← Real.sqrt_mul (div_nonneg zero_le_one hβ.le), one_div_mul_cancel hβ.ne', Real.sqrt_one]
-  have hnorm1 : √(a.ofLp ⬝ᵥ (A⁻¹ *ᵥ a.ofLp)) = ‖(sqrtEquiv hA).symm a‖ := by
-    rw [← norm_sq_sqrtEquiv_symm hA a, Real.sqrt_sq (norm_nonneg _)]
-  have hnorm2 : √(mahalanobisSq A b) = ‖sqrtEquiv hA b‖ := by
-    rw [← norm_sq_sqrtEquiv hA b, Real.sqrt_sq (norm_nonneg _)]
-  rw [hnorm1, hnorm2]
-  have hcs : ⟪a, b⟫ ≤ ‖(sqrtEquiv hA).symm a‖ * ‖sqrtEquiv hA b‖ := by
-    rw [inner_sqrtEquiv_symm hA a b]
-    exact real_inner_le_norm _ _
-  exact hcs.trans_eq (by
-    linear_combination -(‖(sqrtEquiv hA).symm a‖ * ‖sqrtEquiv hA b‖) * hcancel)
-
 /-- **Mahalanobis projection** onto `K ⊆ EuclideanSpace ℝ (Fin d)` with respect to a matrix `A`:
 when `A` is positive definite and `K` is nonempty, closed, and convex, this is the unique minimizer
 of `z ↦ (z - y)ᵀ A (z - y)` over `K`, obtained by conjugating `Cslib.metricProjection` by
@@ -879,18 +858,14 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
     let gradψ : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d) :=
       fun t z => β • (A (t + 1)).toEuclideanLin z
     let primal : ℕ → EuclideanSpace ℝ (Fin d) → ℝ :=
-      fun t v => √(β * mahalanobisSq (A (t + 1)) v)
+      fun t v => √β * ‖sqrtEquiv (hpd (t + 1)) v‖
     let dual : ℕ → EuclideanSpace ℝ (Fin d) → ℝ :=
-      fun t a => √(1 / β * (a.ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ a.ofLp)))
+      fun t a => ‖(sqrtEquiv (hpd (t + 1))).symm a‖ / √β
     let μ : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d) → ℝ :=
       fun t v y => β / 2 * ⟪grad t (x t), v - y⟫ ^ 2
     have hB (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) :
         bregmanDiv (ψ t) (gradψ t) v y = β / 2 * mahalanobisSq (A (t + 1)) (v - y) :=
       bregmanDiv_mahalanobis (hpd (t + 1)) β v y
-    have hneg (M : Matrix (Fin d) (Fin d) ℝ) (v : EuclideanSpace ℝ (Fin d)) :
-        mahalanobisSq M (-v) = mahalanobisSq M v := by
-      have hof : (-v).ofLp = -v.ofLp := rfl
-      simp only [mahalanobisSq, hof, mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
     have hbase := omd_adaptive_regret_le (K := K) (ψ := ψ) (gradψ := gradψ)
       (primal := primal) (dual := dual) (μ := μ) (f := f) (g := fun t => grad t (x t))
       (x := x) (u := fun _ => u) (m + 1) (fun _ _ => hu)
@@ -898,10 +873,18 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
       (fun _ => by
         rw [hB]
         exact mul_nonneg (by positivity) (mahalanobisSq_nonneg (hpd _).posSemidef _))
-      (fun t _ => inner_le_mahalanobis_dual_mul_primal (hpd (t + 1)) hβ _ _)
       (fun t _ => by
-        rw [hB, sq_sqrt (mul_nonneg hβ.le (mahalanobisSq_nonneg (hpd (t + 1)).posSemidef _)),
-          show x t - x (t + 1) = -(x (t + 1) - x t) by abel, hneg]
+        have hβrt : √β ≠ 0 := (sqrt_pos.mpr hβ).ne'
+        have hcancel : dual t (grad t (x t)) * primal t (x t - x (t + 1)) =
+            ‖(sqrtEquiv (hpd (t + 1))).symm (grad t (x t))‖ *
+              ‖sqrtEquiv (hpd (t + 1)) (x t - x (t + 1))‖ := by
+          dsimp only [primal, dual]
+          field_simp
+        rw [hcancel, inner_sqrtEquiv_symm (hpd (t + 1))]
+        exact real_inner_le_norm _ _)
+      (fun t _ => by
+        dsimp only [primal]
+        rw [hB, mul_pow, sq_sqrt hβ.le, map_sub, norm_sub_rev, ← map_sub, norm_sq_sqrtEquiv]
         linarith)
       (fun t _ => isAdaptiveOMDStep_mahalanobisProj ⟨x₀, hx₀⟩ hcl hK (hpd (t + 1)) hβ
         (grad t (x t)) (x t))
@@ -951,9 +934,9 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
           ∑ t ∈ range (m + 1), (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
       have hterm (t : ℕ) : (dual t (grad t (x t))) ^ 2 =
           1 / β * ((grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp)) := by
-        have hnn : 0 ≤ (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
-          rw [← norm_sq_sqrtEquiv_symm (hpd (t + 1))]; positivity
-        exact sq_sqrt (mul_nonneg (div_nonneg zero_le_one hβ.le) hnn)
+        dsimp only [dual]
+        rw [div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm]
+        ring
       simp only [hterm, ← mul_sum]
       ring
     have hpot := elliptical_potential_le hε hd (fun t => grad t (x t)) (T := m + 1)

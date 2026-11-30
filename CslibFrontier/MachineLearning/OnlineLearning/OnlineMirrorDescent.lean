@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -175,7 +176,7 @@ mirror gradient `gradψ` (absorbing any step size or preconditioner into `gradψ
 /-- First-order optimality condition for one **online mirror descent** step on `K`:
 `x' ∈ argmin_{z ∈ K} { η * ⟪g, z⟫ + B_ψ(z, x) }`. -/
 @[expose] def IsOMDStep (K : Set E) (gradψ : E → E) (η : ℝ) (g x x' : E) : Prop :=
-  x' ∈ K ∧ ∀ u ∈ K, 0 ≤ ⟪η • g + (gradψ x' - gradψ x), u - x'⟫
+  IsAdaptiveOMDStep K gradψ (η • g) x x'
 
 /-- A fixed-mirror OMD step with positive step size `η > 0` is an adaptive OMD step for the
 rescaled mirror gradient `(1 / η) • gradψ`. -/
@@ -301,15 +302,6 @@ theorem omd_step_le {K : Set E} {ψ : E → ℝ} {gradψ : E → E} {primal dual
   rw [div_pow, mul_pow, hsq]
   ring
 
-private theorem sum_range_sub_adjacent (a b : ℕ → ℝ) (T : ℕ) :
-    ∑ t ∈ range (T + 1), (a t - b t) =
-      a 0 + ∑ t ∈ range T, (a (t + 1) - b t) - b T := by
-  induction T with
-  | zero => simp
-  | succ T ih =>
-    rw [sum_range_succ _ (T + 1), ih, sum_range_succ _ T]
-    ring
-
 /-- **Master telescoping inequality for time-varying Bregman descent** with dynamic comparators
 `u : ℕ → E`, optional directional curvature `μ : ℕ → E → E → ℝ`, and per-round stability terms
 `stab : ℕ → ℝ`. Handles `T = 0` cleanly via `h0_nonneg`. -/
@@ -343,12 +335,17 @@ theorem bregman_dynamic_regret_le
       linarith [hcurv t hlt, hstep t hlt]
     have hsum := sum_le_sum hper
     simp only [sum_add_distrib, sum_sub_distrib, Nat.add_sub_cancel] at hsum ⊢
-    have htel := sum_range_sub_adjacent
-      (fun t => bregmanDiv (ψ t) (gradψ t) (u t) (x t))
-      (fun t => bregmanDiv (ψ t) (gradψ t) (u t) (x (t + 1))) m
-    simp only [sum_sub_distrib] at htel
-    have hnn : 0 ≤ bregmanDiv (ψ m) (gradψ m) (u m) (x (m + 1)) := by
-      simpa only [Nat.add_sub_cancel] using hT_nonneg (Nat.succ_pos m)
+    let a (t : ℕ) := bregmanDiv (ψ t) (gradψ t) (u t) (x t)
+    let b (t : ℕ) := bregmanDiv (ψ t) (gradψ t) (u t) (x (t + 1))
+    have htel := Fin.sum_univ_adjacent_differences
+      (fun i : Fin (m + 1) => -a i.val) (fun i : Fin (m + 1) => -b i.val)
+    simp only [sub_neg_eq_add, Fin.val_zero, Fin.val_last, Fin.val_succ, Fin.val_castSucc,
+      Fin.sum_univ_eq_sum_range (fun t => -b t + a t) (m + 1),
+      Fin.sum_univ_eq_sum_range (fun t => -a (t + 1) + b t) m,
+      sum_add_distrib, sum_neg_distrib] at htel
+    have hnn : 0 ≤ b m := by
+      simpa only [b, Nat.add_sub_cancel] using hT_nonneg (Nat.succ_pos m)
+    dsimp only [a, b] at htel hnn
     linarith
 
 /-- **Time-varying scaled Bregman telescoping bound** over `T + 1` rounds: when the round mirror
@@ -358,7 +355,7 @@ dynamic regret is at most `w T * D + ∑ t < T, drift t + ∑ t ≤ T, stab t`. 
 theorem bregman_scaled_dynamic_sum_inner_le
     {ψ₀ : E → ℝ} {gradψ₀ : E → E} {w : ℕ → ℝ} {g x u : ℕ → E} {stab drift : ℕ → ℝ}
     {D : ℝ} (T : ℕ)
-    (hw_nonneg : ∀ t ≤ T, 0 ≤ w t)
+    (hw0 : 0 ≤ w 0)
     (hw_mono : ∀ t < T, w t ≤ w (t + 1))
     (hBT_nonneg : 0 ≤ bregmanDiv ψ₀ gradψ₀ (u T) (x (T + 1)))
     (hD : ∀ t ≤ T, bregmanDiv ψ₀ gradψ₀ (u t) (x t) ≤ D)
@@ -372,42 +369,27 @@ theorem bregman_scaled_dynamic_sum_inner_le
           stab t) :
     ∑ t ∈ range (T + 1), ⟪g t, x t - u t⟫ ≤
       w T * D + ∑ t ∈ range T, drift t + ∑ t ∈ range (T + 1), stab t := by
-  have hbase := bregman_dynamic_regret_le
-    (ψ := fun t z => w t * ψ₀ z) (gradψ := fun t z => w t • gradψ₀ z)
-    (μ := fun _ _ _ => 0) (f := fun t z => ⟪g t, z⟫) (g := g) (x := x) (u := u) (stab := stab)
-    (T + 1) (fun h => absurd h (Nat.succ_ne_zero T))
-    (fun _ => by
-      simp only [Nat.add_sub_cancel, bregmanDiv_smul]
-      exact mul_nonneg (hw_nonneg T le_rfl) hBT_nonneg)
-    (fun t _ => by rw [← inner_sub_right, sub_zero])
-    (fun t ht => hstep t (Nat.lt_succ_iff.mp ht))
-  simp only [← inner_sub_right, Nat.add_sub_cancel, sum_const_zero, sub_zero,
-    bregmanDiv_smul] at hbase
-  have hinit : w 0 * bregmanDiv ψ₀ gradψ₀ (u 0) (x 0) ≤ w 0 * D :=
-    mul_le_mul_of_nonneg_left (hD 0 (Nat.zero_le T)) (hw_nonneg 0 (Nat.zero_le T))
-  have hmid : ∑ t ∈ range T,
-      (w (t + 1) * bregmanDiv ψ₀ gradψ₀ (u (t + 1)) (x (t + 1)) -
-        w t * bregmanDiv ψ₀ gradψ₀ (u t) (x (t + 1))) ≤
-      (w T - w 0) * D + ∑ t ∈ range T, drift t := by
-    calc ∑ t ∈ range T,
-          (w (t + 1) * bregmanDiv ψ₀ gradψ₀ (u (t + 1)) (x (t + 1)) -
-            w t * bregmanDiv ψ₀ gradψ₀ (u t) (x (t + 1)))
-        ≤ ∑ t ∈ range T, ((w (t + 1) - w t) * D + drift t) := by
-          refine sum_le_sum fun t ht => ?_
-          have hlt := mem_range.mp ht
-          have hsplit :
-              w (t + 1) * bregmanDiv ψ₀ gradψ₀ (u (t + 1)) (x (t + 1)) -
-                w t * bregmanDiv ψ₀ gradψ₀ (u t) (x (t + 1)) =
-              (w (t + 1) - w t) * bregmanDiv ψ₀ gradψ₀ (u (t + 1)) (x (t + 1)) +
-                w t * (bregmanDiv ψ₀ gradψ₀ (u (t + 1)) (x (t + 1)) -
-                  bregmanDiv ψ₀ gradψ₀ (u t) (x (t + 1))) := by ring
-          rw [hsplit]
-          exact add_le_add
-            (mul_le_mul_of_nonneg_left (hD (t + 1) (Nat.succ_le_iff.mpr hlt))
-              (sub_nonneg.mpr (hw_mono t hlt)))
-            (hdrift t hlt)
-      _ = (w T - w 0) * D + ∑ t ∈ range T, drift t := by
-          rw [sum_add_distrib, ← sum_mul, sum_range_sub w T]
+  let a (t : ℕ) := bregmanDiv ψ₀ gradψ₀ (u t) (x t)
+  let b (t : ℕ) := bregmanDiv ψ₀ gradψ₀ (u t) (x (t + 1))
+  have hw_nn : ∀ t ≤ T, 0 ≤ w t := by
+    intro t ht
+    induction t with
+    | zero => exact hw0
+    | succ t ih => exact (ih (Nat.le_of_succ_le ht)).trans (hw_mono t (Nat.lt_of_succ_le ht))
+  have hsum : ∑ t ∈ range (T + 1), ⟪g t, x t - u t⟫ ≤
+      ∑ t ∈ range (T + 1), w t * (a t - b t) + ∑ t ∈ range (T + 1), stab t := by
+    rw [← sum_add_distrib]
+    refine sum_le_sum fun t ht => ?_
+    have hst := hstep t (Nat.lt_succ_iff.mp (mem_range.mp ht))
+    simpa only [a, b, bregmanDiv_smul, ← mul_sub] using hst
+  have htel := Fin.sum_range_mul_sub_le_of_adjacent w a b drift D T
+    (fun t ht => mul_le_mul_of_nonneg_right (hw_mono t ht)
+      (sub_nonneg.mpr (hD (t + 1) (Nat.succ_le_iff.mpr ht))))
+    hdrift
+  have hinit : 0 ≤ w 0 * (D - a 0) :=
+    mul_nonneg hw0 (sub_nonneg.mpr (hD 0 (Nat.zero_le T)))
+  have hfinal : 0 ≤ w T * b T := mul_nonneg (hw_nn T le_rfl) hBT_nonneg
+  have hsplit : w T * (D - b T) = w T * D - w T * b T := mul_sub ..
   linarith
 
 /-- **Master dynamic regret bound for adaptive local-norm Online Mirror Descent** with
@@ -582,7 +564,7 @@ theorem omd_sum_inner_le {K : Set E} {ψ : E → ℝ} {gradψ : E → E}
     (w := fun t => 1 / η t) (g := fun t => grad t (x t)) (x := x) (u := fun _ => u)
     (stab := fun t => η t * (dual (grad t (x t))) ^ 2 / (2 * μ)) (drift := fun _ => 0)
     (D := D) T
-    (fun t _ => div_nonneg zero_le_one (hη_pos t).le)
+    (div_nonneg zero_le_one (hη_pos 0).le)
     (fun t _ => one_div_le_one_div_of_le (hη_pos (t + 1)) (hη_anti t))
     hBT hD (fun _ _ => by rw [sub_self, mul_zero])
     (fun t ht => by

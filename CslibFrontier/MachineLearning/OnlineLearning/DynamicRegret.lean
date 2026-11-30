@@ -145,7 +145,7 @@ theorem ogd_dynamic_sum_inner_le (hP : IsPythagoreanProjection K proj) (hx₀ : 
     (stab := fun t => η t * ‖grad t (x t)‖ ^ 2 / 2)
     (drift := fun t => D * (‖u (t + 1) - u t‖ / η t))
     (D := D ^ 2 / 2) T
-    (fun t _ => div_nonneg zero_le_one (hη t).le)
+    (div_nonneg zero_le_one (hη 0).le)
     (fun t _ => one_div_le_one_div_of_le (hη (t + 1)) (hanti (Nat.le_succ t)))
     (by rw [bregmanDiv_sq_norm_half]; positivity)
     (fun t _ => by
@@ -192,15 +192,29 @@ theorem ogd_dynamic_sum_inner_le_of_const (hP : IsPythagoreanProjection K proj) 
         c * (∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2) / 2 := by
   set x := ogd proj (fun _ => c) grad x₀
   have hd (t s : ℕ) : ‖x t - u s‖ ≤ D := hD _ (ogd_mem hP hx₀ t) _ (hu s)
-  have hbase := ogd_sum_inner_le_of_const_dynamic (x₀ := x₀) (grad := grad) hP hc hu T
+  have hbase := bregman_dynamic_regret_le
+    (ψ := fun _ z => (1 / c) * (‖z‖ ^ 2 / 2)) (gradψ := fun _ z => (1 / c) • z)
+    (μ := fun _ _ _ => 0) (f := fun t z => ⟪grad t (x t), z⟫)
+    (g := fun t => grad t (x t)) (x := x) (u := u)
+    (stab := fun t => c * ‖grad t (x t)‖ ^ 2 / 2) T
+    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
+    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
+    (fun t _ => by rw [← inner_sub_right, sub_zero])
+    (fun t _ => ogd_step_bregman_le (η := fun _ => c) (x₀ := x₀) (grad := grad) hP (hu t) t hc)
   have hdrift : ∑ t ∈ range (T - 1),
-      (‖x (t + 1) - u (t + 1)‖ ^ 2 - ‖x (t + 1) - u t‖ ^ 2) / (2 * c) ≤
+      (1 / c * (‖u (t + 1) - x (t + 1)‖ ^ 2 / 2) - 1 / c * (‖u t - x (t + 1)‖ ^ 2 / 2)) ≤
       D / c * pathLength u T := by
     rw [pathLength, mul_sum]
     refine sum_le_sum fun t _ => ?_
-    refine (div_le_div_of_nonneg_right
-      (norm_sub_sq_sub_le (hd (t + 1) t) (hd (t + 1) (t + 1))) (by positivity)).trans_eq ?_
-    ring
+    rw [norm_sub_rev (u (t + 1)), norm_sub_rev (u t)]
+    have hsq := norm_sub_sq_sub_le (hd (t + 1) t) (hd (t + 1) (t + 1))
+    have hmul := mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hsq zero_le_two)
+      (div_nonneg zero_le_one hc.le)
+    linarith [show 1 / c * (2 * D * ‖u (t + 1) - u t‖ / 2) = D / c * ‖u (t + 1) - u t‖ by ring]
+  simp only [← inner_sub_right, sum_const_zero, sub_zero, bregmanDiv_smul_sq_norm_half,
+    show x 0 = x₀ from ogd_zero] at hbase
+  rw [norm_sub_rev (u 0) x₀, ← sum_div, ← mul_sum] at hbase
+  have hinit : 1 / c * (‖x₀ - u 0‖ ^ 2 / 2) = ‖x₀ - u 0‖ ^ 2 / (2 * c) := by ring
   linarith
 
 private theorem sum_ogd_grad_norm_sq_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈ K)

@@ -206,7 +206,7 @@ theorem adaGradNorm_dynamic_sum_inner_le {K : Set E} {proj : E → E}
       (stab := fun t => (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))))
       (drift := fun t => w t * (D * ‖u (t + 1) - u t‖))
       (D := D ^ 2 / 2) T
-      (fun t _ => hw t)
+      (hw 0)
       (fun t _ => hw_mono (Nat.le_succ t))
       (by rw [bregmanDiv_sq_norm_half]; positivity)
       (fun t _ => by
