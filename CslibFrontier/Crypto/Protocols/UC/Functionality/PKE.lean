@@ -308,20 +308,6 @@ theorem fpke_polyBounded (validMsg : ℕ → List Bool → Bool) (dummy : ℕ �
 
 /-! ### Total `WordPort` codecs -/
 
-/-- Internal total decoder for `encUnit` (exposed solely because the `@[expose]` port definitions
-below reference it; local wrapper isolated for swap to `Decoder.unit`). -/
-def pkeUnitDecoder : Decoder encUnit where
-  decode _ := ()
-  decode_enc _ := rfl
-  computable := ⟨1, 0, ComputableInDegree.const ()⟩
-
-/-- Internal transport of a `Decoder` across `e : α ≃ β` to `e.toEmbedding.trans enc` (exposed
-solely because the `@[expose]` port definitions below reference it; local wrapper isolated for swap
-to `Decoder.mapEquiv`). -/
-def pkeDecoderOfEquiv {α β : Type} {enc : β ↪ List Bool} (e : α ≃ β) (D : Decoder enc) :
-    Decoder (e.toEmbedding.trans enc) :=
-  D.map e.symm e e.left_inv (fun b => congrArg enc (e.apply_symm_apply b))
-
 /-- Equivalence presenting `PKEInput` as a sum of standard encoded types. -/
 def pkeInputEquiv : PKEInput ≃ Unit ⊕ (List Bool × List Bool) ⊕ List Bool ⊕ Unit where
   toFun
@@ -383,15 +369,15 @@ def pkeBackREquiv : PKEBackR ≃ Option PKEBackPending0 ⊕ Option (List Bool ×
 /-- Total binary word port for individual `PKEInput` / `PKEOutput` messages. -/
 def pkeInputPort : WordPort PKEInput PKEOutput :=
   let encIn := encSum encUnit (encSum (encPair encBits encBits) (encSum encBits encUnit))
-  let decIn := Decoder.sum pkeUnitDecoder
+  let decIn := Decoder.sum Decoder.unit
     (Decoder.sum (Decoder.pair Decoder.bits Decoder.bits)
-      (Decoder.sum Decoder.bits pkeUnitDecoder))
+      (Decoder.sum Decoder.bits Decoder.unit))
   let encOut := encSum encBits (encSum encBits (encOption encBits))
   let decOut := Decoder.sum Decoder.bits (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))
   { query := pkeInputEquiv.toEmbedding.trans encIn
-    queryDecoder := pkeDecoderOfEquiv pkeInputEquiv decIn
+    queryDecoder := decIn.mapEquiv pkeInputEquiv
     reply := pkeOutputEquiv.toEmbedding.trans encOut
-    replyDecoder := pkeDecoderOfEquiv pkeOutputEquiv decOut }
+    replyDecoder := decOut.mapEquiv pkeOutputEquiv }
 
 /-- Total binary word port for two-party `PKEInput` / `Option PKEOutput` party ports. -/
 def pkePartyPort : WordPort (Fin 2 × PKEInput) (Option PKEOutput) :=
@@ -400,9 +386,9 @@ def pkePartyPort : WordPort (Fin 2 × PKEInput) (Option PKEOutput) :=
 /-- Total binary word port for `pkeProtocol`'s delivery-scheduling network queries. -/
 def pkeNetPort : WordPort PKENetQ Unit where
   query := pkeNetQEquiv.toEmbedding.trans encBool
-  queryDecoder := pkeDecoderOfEquiv pkeNetQEquiv Decoder.bool
+  queryDecoder := Decoder.bool.mapEquiv pkeNetQEquiv
   reply := encUnit
-  replyDecoder := pkeUnitDecoder
+  replyDecoder := Decoder.unit
 
 /-- Routed real network word port combining corrupted party inputs and delivery queries. -/
 def pkeRealNetPort : WordPort (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit) :=
@@ -411,19 +397,19 @@ def pkeRealNetPort : WordPort (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOut
 /-- Total binary word port for `fpke`'s backdoor interface. -/
 def pkeBackPort : WordPort PKEBackQ PKEBackR :=
   let encP0 := pkeBackPending0Equiv.toEmbedding.trans (encSum encUnit (encSum encBits encUnit))
-  let decP0 := pkeDecoderOfEquiv pkeBackPending0Equiv
-    (Decoder.sum pkeUnitDecoder (Decoder.sum Decoder.bits pkeUnitDecoder))
+  let decP0 := (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits Decoder.unit)).mapEquiv
+    pkeBackPending0Equiv
   let encQ := encSum encUnit (encSum encUnit
     (encSum encBits (encSum encBits (encOption encBits))))
-  let decQ := Decoder.sum pkeUnitDecoder (Decoder.sum pkeUnitDecoder
+  let decQ := Decoder.sum Decoder.unit (Decoder.sum Decoder.unit
     (Decoder.sum Decoder.bits (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))))
   let encR := encSum (encOption encP0) (encSum (encOption (encPair encBits encBits)) encUnit)
   let decR := Decoder.sum (Decoder.option decP0)
-    (Decoder.sum (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)) pkeUnitDecoder)
+    (Decoder.sum (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)) Decoder.unit)
   { query := pkeBackQEquiv.toEmbedding.trans encQ
-    queryDecoder := pkeDecoderOfEquiv pkeBackQEquiv decQ
+    queryDecoder := decQ.mapEquiv pkeBackQEquiv
     reply := pkeBackREquiv.toEmbedding.trans encR
-    replyDecoder := pkeDecoderOfEquiv pkeBackREquiv decR }
+    replyDecoder := decR.mapEquiv pkeBackREquiv }
 
 /-- Routed ideal network word port combining corrupted party inputs and `fpke` backdoor queries. -/
 def pkeIdealNetPort : WordPort (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) :=

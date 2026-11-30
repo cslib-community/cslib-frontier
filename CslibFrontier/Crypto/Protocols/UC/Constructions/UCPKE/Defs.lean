@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -335,43 +336,6 @@ theorem pkeSim_polyBounded {E : WordPKEScheme} {pK pE : Polynomial ℕ}
 
 /-! ### Corrupted-decryptor exact execution equality (`0 ∈ C`) -/
 
-private theorem closeEval_runFrom_eq_runWith {ιE : Type} {S : ιE → Type} {α : Type}
-    (M : Machine OracleSpec.empty S) (prog : ProbOracleComp S α) (s : M.State) :
-    Machine.closeEval (M.runFrom prog s) =
-      ProbOracleComp.runWith (fun q t => Machine.closeEval ((M.handle q).run t)) prog s := by
-  induction prog using OracleComp.induction generalizing s with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    rcases q with k | q
-    · change Machine.closeEval (M.runFrom (OracleComp.query (.inl k) >>= cont) s) =
-        ProbOracleComp.runWith _ (OracleComp.query (.inl k) >>= cont) s
-      rw [Machine.runFrom_bind, Machine.closeEval_bind, ProbOracleComp.runWith_bind]
-      have hrw : ProbOracleComp.runWith (fun q t => Machine.closeEval ((M.handle q).run t))
-          (OracleComp.query (Sum.inl k)) s = (ProbComp.unifOracle k).map (·, s) := by
-        change OracleComp.runWith _ (OracleComp.query (Sum.inl k)) s = _
-        rw [OracleComp.runWith_query]
-      have hstep : Machine.closeEval (M.runFrom (OracleComp.query (Sum.inl k)) s) =
-          (ProbComp.unifOracle k).map (·, s) := by
-        change Machine.closeEval ((M.handler (.inl k)).run s) = _
-        simp only [Machine.handler, StateT.run_lift, bind_pure_comp, Machine.closeEval_map,
-          Machine.closeEval_sample, ProbComp.unifFin, ProbComp.eval, OracleComp.evalWith_query]
-      rw [hstep, hrw, PMF.bind_map, PMF.bind_map]
-      exact congrArg (PMF.bind _) (funext fun a => ih a s)
-    · change Machine.closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s) =
-        ProbOracleComp.runWith _ (ProbOracleComp.query q >>= cont) s
-      rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      exact congrArg (PMF.bind _) (funext fun p => ih p.1 p.2)
-
-private theorem eval_machine_run {ιE : Type} {S : ιE → Type} {α : Type}
-    (M : Machine OracleSpec.empty S) (prog : ProbOracleComp S α) :
-    (M.run prog).eval = M.init.eval.bind fun s =>
-      (ProbOracleComp.runWith (fun q t => Machine.closeEval ((M.handle q).run t)) prog s).map
-        Prod.fst := by
-  change Machine.closeEval (M.link prog) = _
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map,
-    closeEval_runFrom_eq_runWith]
-
 /-- Intermediate state deferring `E.keyGen` and `E.encrypt` coin draws to delivery time. -/
 private structure DeferredPKEState : Type where
   keys : Option (List Bool × List Bool)
@@ -506,14 +470,14 @@ private theorem closeEval_corruptRouter_inr_inl_mem {n : ℕ} {In Out NetQ NetR 
     Machine.closeEval (((corruptRouter C P).handle (.inr (.inl (i, x)))).run s) =
       (Machine.closeEval ((P.handle (.inl (i, x))).run s)).map
         (fun p => (Sum.inl (β := NetR) p.1, p.2)) := by
-  simp only [corruptRouter, hi, ↓reduceIte, StateT.run_map, Machine.closeEval_map]
+  simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte, StateT.run_map, Machine.closeEval_map]
 
 private theorem closeEval_corruptRouter_inr_inl_notMem {n : ℕ} {In Out NetQ NetR : Type}
     (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∉ C) (x : In) (s : P.State) :
     Machine.closeEval (((corruptRouter C P).handle (.inr (.inl (i, x)))).run s) =
       PMF.pure (.inl none, s) := by
-  simp only [corruptRouter, hi, ↓reduceIte]
+  simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte]
   exact Machine.closeEval_pure _
 
 private theorem closeEval_corruptRouter_inr_inr {n : ℕ} {In Out NetQ NetR : Type}
@@ -522,8 +486,7 @@ private theorem closeEval_corruptRouter_inr_inr {n : ℕ} {In Out NetQ NetR : Ty
     Machine.closeEval (((corruptRouter C P).handle (.inr (.inr q))).run s) =
       (Machine.closeEval ((P.handle (.inr q)).run s)).map
         (fun p => (Sum.inr (α := Option Out) p.1, p.2)) := by
-  dsimp only [corruptRouter]
-  rw [StateT.run_map, Machine.closeEval_map]
+  simp only [corruptRouter, routeNet_inr, StateT.run_map, Machine.closeEval_map]
 
 private theorem deferred_to_real_step (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (d : DeferredPKEState) :
@@ -747,18 +710,34 @@ private theorem pmf_map_congr_on_support {α β : Type} (p : PMF α) (f g : α �
     simp [h0]
 
 private noncomputable def fpkeNetOracle (validMsg : ℕ → List Bool → Bool)
-    (dummy : ℕ → List Bool → List Bool) (C : Finset (Fin 2))
-    (nq : RoutedNetQ 2 PKEInput PKEBackQ) (s : PKEState) :
-    PMF (RoutedNetR PKEOutput PKEBackR × PKEState) :=
-  match nq with
-  | .inl (i, x) =>
-    if i ∈ C then
+    (dummy : ℕ → List Bool → List Bool) (C : Finset (Fin 2)) :
+    RoutedNetQ 2 PKEInput PKEBackQ → StateT PKEState PMF (RoutedNetR PKEOutput PKEBackR) :=
+  routeNet (m := StateT PKEState PMF) C
+    (fun i x s => ((fpke validMsg dummy).onInput i x s).eval)
+    (fun q s => ((fpke validMsg dummy).onBackdoor q s).eval)
+
+private theorem fpkeNetOracle_inl_mem (validMsg : ℕ → List Bool → Bool)
+    (dummy : ℕ → List Bool → List Bool) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C)
+    (x : PKEInput) (s : PKEState) :
+    fpkeNetOracle validMsg dummy C (.inl (i, x)) s =
       PMF.map (fun p : Option PKEOutput × PKEState => (Sum.inl p.1, p.2))
-        ((fpke validMsg dummy).onInput i x s).eval
-    else PMF.pure (.inl none, s)
-  | .inr q =>
-    PMF.map (fun p : PKEBackR × PKEState => (Sum.inr p.1, p.2))
-      ((fpke validMsg dummy).onBackdoor q s).eval
+        ((fpke validMsg dummy).onInput i x s).eval := by
+  simp only [fpkeNetOracle, routeNet, hi, ↓reduceIte]
+  rfl
+
+private theorem fpkeNetOracle_inl_notMem (validMsg : ℕ → List Bool → Bool)
+    (dummy : ℕ → List Bool → List Bool) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C)
+    (x : PKEInput) (s : PKEState) :
+    fpkeNetOracle validMsg dummy C (.inl (i, x)) s = PMF.pure (.inl none, s) := by
+  simp only [fpkeNetOracle, routeNet, hi, ↓reduceIte]
+  rfl
+
+private theorem fpkeNetOracle_inr (validMsg : ℕ → List Bool → Bool)
+    (dummy : ℕ → List Bool → List Bool) (C : Finset (Fin 2)) (q : PKEBackQ) (s : PKEState) :
+    fpkeNetOracle validMsg dummy C (.inr q) s =
+      PMF.map (fun p : PKEBackR × PKEState => (Sum.inr p.1, p.2))
+        ((fpke validMsg dummy).onBackdoor q s).eval := by
+  rfl
 
 private theorem closeEval_execMachine_fpke_inr (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 PKEInput PKENetQ) (sA : Option (List Bool × List Bool)) (sP : PKEState) :
@@ -778,17 +757,16 @@ private theorem closeEval_execMachine_fpke_inr (E : WordPKEScheme) (κ : ℕ) (C
     funext nq t
     rcases nq with ⟨i, x⟩ | q'
     · by_cases hi : i ∈ C
-      · rw [closeEval_corruptRouter_inr_inl_mem C ((fpke E.validMsg E.dummy).toProtocol κ C) hi x t]
-        simp only [fpkeNetOracle, hi, ↓reduceIte, IdealFunctionality.toProtocol, StateT.run,
-          Machine.closeEval_sample]
+      · rw [closeEval_corruptRouter_inr_inl_mem C ((fpke E.validMsg E.dummy).toProtocol κ C) hi x t,
+          fpkeNetOracle_inl_mem _ _ hi]
+        simp only [IdealFunctionality.toProtocol, StateT.run, Machine.closeEval_sample]
         rfl
       · rw [closeEval_corruptRouter_inr_inl_notMem C
-          ((fpke E.validMsg E.dummy).toProtocol κ C) hi x t]
-        simp only [fpkeNetOracle, hi, ↓reduceIte]
+          ((fpke E.validMsg E.dummy).toProtocol κ C) hi x t, fpkeNetOracle_inl_notMem _ _ hi]
         rfl
-    · rw [closeEval_corruptRouter_inr_inr C ((fpke E.validMsg E.dummy).toProtocol κ C) q' t]
-      simp only [fpkeNetOracle, IdealFunctionality.toProtocol, StateT.run,
-        Machine.closeEval_sample]
+    · rw [closeEval_corruptRouter_inr_inr C ((fpke E.validMsg E.dummy).toProtocol κ C) q' t,
+        fpkeNetOracle_inr]
+      simp only [IdealFunctionality.toProtocol, StateT.run, Machine.closeEval_sample]
       rfl
   exact congrFun (congrFun (congrArg ProbOracleComp.runWith horacle) _) sP
 
@@ -844,7 +822,7 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
           (Machine.closeEval (((deferredPkeMachine E κ).handle (.inl (i, x))).run d)).map
             (fun p => (p.1, (deferredToIdeal E κ p.2).2)) :=
         (Machine.closeEval_sample _).symm.trans (deferred_to_ideal_party_step E κ C i x d).symm
-      simp only [fpkeNetOracle, hi, ↓reduceIte, hStep, PMF.map_bind, PMF.bind_map,
+      simp only [fpkeNetOracle_inl_mem _ _ hi, hStep, PMF.map_bind, PMF.bind_map,
         ProbOracleComp.runWith_pure, PMF.pure_map, PMF.map_comp, Function.comp_def]
       refine pmf_map_congr_on_support _ _ _ fun ⟨r, t⟩ ht => ?_
       simp only [deferredToIdeal, hkeys i x r t ht]
@@ -854,8 +832,8 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
         (Eq.trans ?_ (closeEval_execMachine_fpke_inr E κ C (.inl (i, x))
           (deferredToIdeal E κ d).1 (deferredToIdeal E κ d).2).symm)
       dsimp only [pkeSim, queryNet, StateT.run]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, fpkeNetOracle, hi,
-        ↓reduceIte, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        fpkeNetOracle_inl_notMem _ _ hi, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
   · refine (congrArg (PMF.map (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
         (p.1, deferredToIdeal E κ p.2)))
         (closeEval_corruptRouter_inr_inr C (deferredPkeMachine E κ) q d)).trans
@@ -866,36 +844,34 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
       rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
       rcases d with ⟨keys, p0, r0, p1, r1⟩
       rcases p0 with _ | (_ | c)
-      · dsimp only [deferredPkeMachine, fpkeNetOracle, fpke, deferredToIdeal, StateT.run]
-        simp only [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_pure,
-          Machine.closeEval_pure]
+      · dsimp only [deferredPkeMachine, deferredToIdeal, StateT.run]
+        simp only [fpkeNetOracle_inr, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+          ProbOracleComp.runWith_pure, Machine.closeEval_pure]
       · have hk : keys = none := hd.1 rfl
         subst hk
-        dsimp only [deferredPkeMachine, fpkeNetOracle, fpke, deferredToIdeal, deferredReady0ToIdeal,
-          StateT.run]
-        simp only [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_sample,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, fpkeNetOracle, fpke,
+        dsimp only [deferredPkeMachine, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
+        simp only [fpkeNetOracle_inr, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
           Option.isNone_none, beq_self_eq_true, Bool.and_self, ↓reduceIte, Option.map_none,
           ProbOracleComp.runWith_pure, Machine.closeEval_bind, Machine.closeEval_sample,
           Machine.closeEval_pure, PMF.bind_map, PMF.map_bind, Function.comp_def, Option.map_some]
       · obtain ⟨⟨pk, sk⟩, rfl⟩ := Option.isSome_iff_exists.mp (hd.2 c rfl)
-        dsimp only [deferredPkeMachine, fpkeNetOracle, fpke, deferredToIdeal, deferredReady0ToIdeal,
-          StateT.run]
-        simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_query, fpkeNetOracle, fpke, ProbOracleComp.runWith_pure,
+        dsimp only [deferredPkeMachine, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
+        simp only [fpkeNetOracle_inr, fpke, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+          ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
           Machine.closeEval_pure]
     · dsimp only [pkeSim, queryNet, StateT.run]
       rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
       rcases d with ⟨keys, p0, r0, p1, r1⟩
       rcases p1 with _ | ⟨pk', m⟩
-      · dsimp only [deferredPkeMachine, fpkeNetOracle, fpke, deferredToIdeal, StateT.run]
-        simp only [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_pure,
-          Machine.closeEval_pure]
-      · dsimp only [deferredPkeMachine, fpkeNetOracle, fpke, deferredToIdeal, StateT.run]
-        simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_sample,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, fpkeNetOracle, fpke,
+      · dsimp only [deferredPkeMachine, deferredToIdeal, StateT.run]
+        simp only [fpkeNetOracle_inr, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+          ProbOracleComp.runWith_pure, Machine.closeEval_pure]
+      · dsimp only [deferredPkeMachine, deferredToIdeal, StateT.run]
+        simp only [fpkeNetOracle_inr, fpke, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+          ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
           ProbOracleComp.runWith_pure, Machine.closeEval_bind, Machine.closeEval_sample,
           Machine.closeEval_pure, PMF.bind_map, PMF.map_bind, Function.comp_def]
 
@@ -927,7 +903,7 @@ theorem eval_exec_pkeProtocol_of_mem {Q R : Type} (E : WordPKEScheme)
     have hinit : (corruptRouter C (pkeProtocol E κ C)).init.eval =
         PMF.pure ⟨none, none, none, none, none⟩ := by
       simp [corruptRouter, pkeProtocol]
-    have hev := eval_machine_run (corruptRouter C (pkeProtocol E κ C)) Z'
+    have hev := SSP.eval_run_eq_runWith (corruptRouter C (pkeProtocol E κ C)) Z'
     rw [hev, hinit]
     exact PMF.pure_bind _ _
   have hideal : ((execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C).run Z').eval =
@@ -938,7 +914,7 @@ theorem eval_exec_pkeProtocol_of_mem {Q R : Type} (E : WordPKEScheme)
       simp [execMachine, Machine.comp, Machine.liftRight, corruptRouter,
         IdealFunctionality.toProtocol, fpke, liftAdversary, pkeSim, h0,
         deferredToIdeal, deferredReady0ToIdeal]
-    have hev := eval_machine_run
+    have hev := SSP.eval_run_eq_runWith
       (execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C) Z'
     rw [hev, hinit]
     exact PMF.pure_bind _ _
