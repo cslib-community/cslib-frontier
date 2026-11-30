@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.Linarith
@@ -1024,7 +1025,7 @@ private theorem exAnte_threshold_ge {n : ℕ} (μ : Fin n → PMF ℝ≥0) (i : 
               (if tieAccept τ (w i, b) then (τ : ℝ≥0∞) else 0)) =
           (if E w then (w i : ℝ≥0∞) else 0) +
             ∑' b : Bool, coin b * (if tieAccept τ (w i, b) then (τ : ℝ≥0∞) else 0) := by
-        simp_rw [mul_add, tsum_add, tsum_pmf_mul_const]
+        simp_rw [mul_add, tsum_add, tsum_mul_const]
       simp_rw [hinner, mul_add, tsum_add]
       congr 1
       have hmarg :
@@ -1053,7 +1054,7 @@ private theorem exAnte_threshold_ge {n : ℕ} (μ : Fin n → PMF ℝ≥0) (i : 
               (if E w then (τ : ℝ≥0∞) else 0)) =
           (∑' b : Bool, coin b * (if tieAccept τ (w i, b) then (w i : ℝ≥0∞) else 0)) +
             (if E w then (τ : ℝ≥0∞) else 0) := by
-        simp_rw [mul_add, tsum_add, tsum_pmf_mul_const]
+        simp_rw [mul_add, tsum_add, tsum_mul_const]
       simp_rw [hinner, mul_add, tsum_add]
       congr 1
       · have hmarg :
@@ -1392,8 +1393,8 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
         if (0 : ℕ) = s.val then (1 : ℝ≥0∞) else 0) = ENNReal.ofReal (p 0 s)
       have hconst :
           ∑' bc, coinTablePMF cfg bc * (if (0 : ℕ) = s.val then (1 : ℝ≥0∞) else 0) =
-            if (0 : ℕ) = s.val then 1 else 0 := tsum_pmf_mul_const _ _
-      rw [hconst, tsum_pmf_mul_const]
+            if (0 : ℕ) = s.val then 1 else 0 := tsum_mul_const _ _
+      rw [hconst, tsum_mul_const]
       by_cases hs : s.val = 0
       · simp [p, magicianDist, hs]
       · simp [p, magicianDist, hs, Ne.symm hs]
@@ -1578,8 +1579,8 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
                     intro ci
                     by_cases hc : ci s = true ∧ cfg.acc i₀ v b = true <;> simp [hsk, hc]
                   simp_rw [h3, PMF.tsum_coe]
-                simp_rw [h2, tsum_pmf_mul_const]
-              simp_rw [h1, tsum_pmf_mul_const]
+                simp_rw [h2, tsum_mul_const]
+              simp_rw [h1, tsum_mul_const]
             rw [hstep_prob s] at hadd
             have hnn1 : 0 ≤ magicianOpenProb k γ (p m) s * x i₀ :=
               mul_nonneg (magicianOpenProb_mem_Icc γ (hp_valid m).1 s).1 (hx0 i₀)
