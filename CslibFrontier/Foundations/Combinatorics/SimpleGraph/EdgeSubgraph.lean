@@ -23,10 +23,11 @@ Given a simple graph `G : SimpleGraph V` and a finite subset of its edges `S : F
 
 ## Main results
 
+* `SimpleGraph.edgeSet_edgeSubgraph`: `(G.edgeSubgraph S).edgeSet = Subtype.val '' S`.
+* `SimpleGraph.mem_edgeSet_edgeSubgraph`: `e.val ∈ (G.edgeSubgraph S).edgeSet ↔ e ∈ S`.
 * `SimpleGraph.edgeSubgraph_adj`: adjacency characterization for `G.edgeSubgraph S`.
 * `SimpleGraph.edgeSubgraph_empty`: `G.edgeSubgraph ∅ = ⊥`.
 * `SimpleGraph.edgeSubgraph_le`: `G.edgeSubgraph S ≤ G`.
-* `SimpleGraph.edgeSet_edgeSubgraph`: `(G.edgeSubgraph S).edgeSet = Subtype.val '' S`.
 * `SimpleGraph.edgeSet_edgeSubgraph_finite`: `(G.edgeSubgraph S).edgeSet.Finite`.
 * `SimpleGraph.card_edgeFinset_edgeSubgraph`: `(G.edgeSubgraph S).edgeFinset.card = S.card`.
 -/
@@ -41,12 +42,22 @@ variable {V : Type*}
 def edgeSubgraph (G : SimpleGraph V) (S : Finset G.edgeSet) : SimpleGraph V :=
   SimpleGraph.fromEdgeSet (Subtype.val '' (S : Set G.edgeSet))
 
+@[simp]
+theorem edgeSet_edgeSubgraph (G : SimpleGraph V) (S : Finset G.edgeSet) :
+    (G.edgeSubgraph S).edgeSet = Subtype.val '' (S : Set G.edgeSet) := by
+  rw [edgeSubgraph, SimpleGraph.edgeSet_fromEdgeSet]
+  refine Disjoint.sdiff_eq_left (Set.disjoint_left.2 ?_)
+  rintro _ ⟨e, _, rfl⟩ hdiag
+  exact G.not_isDiag_of_mem_edgeSet e.property hdiag
+
+theorem mem_edgeSet_edgeSubgraph (G : SimpleGraph V) (S : Finset G.edgeSet) (e : G.edgeSet) :
+    e.val ∈ (G.edgeSubgraph S).edgeSet ↔ e ∈ S := by
+  rw [edgeSet_edgeSubgraph, Subtype.val_injective.mem_set_image, Finset.mem_coe]
+
 theorem edgeSubgraph_adj (G : SimpleGraph V) (S : Finset G.edgeSet) {u v : V} :
     (G.edgeSubgraph S).Adj u v ↔ ∃ e ∈ S, e.val = s(u, v) := by
-  simp only [edgeSubgraph, SimpleGraph.fromEdgeSet_adj, Set.mem_image, Finset.mem_coe]
-  refine ⟨fun ⟨h, _⟩ => h, fun ⟨e, heS, heq⟩ => ⟨⟨e, heS, heq⟩, ?_⟩⟩
-  have hnd : ¬ (s(u, v) : Sym2 V).IsDiag := heq ▸ G.not_isDiag_of_mem_edgeSet e.property
-  exact Sym2.mk_isDiag_iff.not.1 hnd
+  rw [← SimpleGraph.mem_edgeSet, edgeSet_edgeSubgraph, Set.mem_image]
+  simp only [Finset.mem_coe]
 
 @[simp]
 theorem edgeSubgraph_empty (G : SimpleGraph V) :
@@ -58,14 +69,6 @@ theorem edgeSubgraph_le (G : SimpleGraph V) (S : Finset G.edgeSet) :
   intro u v huv
   obtain ⟨e, -, heq⟩ := (G.edgeSubgraph_adj S).1 huv
   exact G.mem_edgeSet.1 (heq ▸ e.property)
-
-@[simp]
-theorem edgeSet_edgeSubgraph (G : SimpleGraph V) (S : Finset G.edgeSet) :
-    (G.edgeSubgraph S).edgeSet = Subtype.val '' (S : Set G.edgeSet) := by
-  rw [edgeSubgraph, SimpleGraph.edgeSet_fromEdgeSet]
-  refine Disjoint.sdiff_eq_left (Set.disjoint_left.2 ?_)
-  rintro _ ⟨e, _, rfl⟩ hdiag
-  exact G.not_isDiag_of_mem_edgeSet e.property hdiag
 
 theorem edgeSet_edgeSubgraph_finite (G : SimpleGraph V) (S : Finset G.edgeSet) :
     (G.edgeSubgraph S).edgeSet.Finite := by
