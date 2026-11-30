@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
+import CslibFrontier.Foundations.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 -- The proofs read the engine's private state and transitions (`EState`, `propLoop`, …).
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
--- The engine sorts the terms of a constraint with `Array.qsort`; that it permutes them is proved
--- from its body.
-import all Init.Data.Array.QSort.Basic
 
 /-!
 # Soundness of the propagation engine of the VeriPB elaborator
@@ -2493,57 +2491,6 @@ private theorem litCode_spec {s : EState} {G : ℕ → Option PBConstr} (h : Inv
     · split <;> simp only [Array.size_push] <;> omega
     · cases b <;> simp [dec, Nat.add_div]
 
-private theorem loop_perm {α : Type} {n : ℕ} (lt : α → α → Bool) (lo hi : ℕ) (hhi : hi < n)
-    (pivot : α) (as : Vector α n) (i k : ℕ) (ilo : lo ≤ i) (ik : i ≤ k) (w : k ≤ hi) :
-    (Array.qpartition.loop lt lo hi hhi pivot as i k ilo ik w).2.Perm as := by
-  induction as, i, k, ilo, ik, w using Array.qpartition.loop.induct lt lo hi hhi pivot with
-  | case1 as i k ilo ik w h hlt ih =>
-    rw [Array.qpartition.loop]; simp only [h, hlt, dite_true, ite_true]
-    exact ih.trans (Vector.swap_perm _ _)
-  | case2 as i k ilo ik w h hlt ih =>
-    rw [Array.qpartition.loop]; simp only [h, hlt, dite_true]
-    exact ih
-  | case3 as i k ilo ik w h =>
-    rw [Array.qpartition.loop]; simp only [h, dite_false]
-    exact Vector.swap_perm _ _
-
-private theorem ite_swap_perm {α : Type} {n : ℕ} {b : Prop} [Decidable b] {x : Vector α n}
-    {i j : ℕ} {hi : i < n} {hj : j < n} : (if b then x.swap i j hi hj else x).Perm x := by
-  split
-  · exact Vector.swap_perm _ _
-  · exact Vector.Perm.refl _
-
-private theorem qpartition_perm {α : Type} {n : ℕ} (as : Vector α n) (lt : α → α → Bool)
-    (lo hi : ℕ) (w : lo ≤ hi) (hlo : lo < n) (hhi : hi < n) :
-    (Array.qpartition as lt lo hi w hlo hhi).2.Perm as := by
-  unfold Array.qpartition
-  refine (loop_perm _ _ _ _ _ _ _ _ _ _ _).trans ?_
-  exact ite_swap_perm.trans (ite_swap_perm.trans ite_swap_perm)
-
-private theorem sort_perm {α : Type} (lt : α → α → Bool) {n : ℕ} (as : Vector α n)
-    (lo hi : ℕ) (w : lo ≤ hi) (hlo : lo < n) (hhi : hi < n) :
-    (Array.qsort.sort lt as lo hi w hlo hhi).Perm as := by
-  induction as, lo, hi, w, hlo, hhi using Array.qsort.sort.induct lt with
-  | case1 as lo hi w hlo hhi h mid hmid as1 hp hm =>
-    have hq := qpartition_perm as lt lo hi w hlo hhi
-    rw [hp] at hq
-    rw [Array.qsort.sort]; simp only [h, dite_true, hp, hm]
-    exact hq
-  | case2 as lo hi w hlo hhi h mid hmid as1 hp hm ih1 _ ih2 =>
-    have hq := qpartition_perm as lt lo hi w hlo hhi
-    rw [hp] at hq
-    rw [Array.qsort.sort]; simp only [h, dite_true, hp, hm, dite_false]
-    exact ih2.trans (ih1.trans hq)
-  | case3 as lo hi w hlo hhi h =>
-    rw [Array.qsort.sort]; simp only [h, dite_false]; exact Vector.Perm.refl _
-
-private theorem qsort_perm {α : Type} (as : Array α) (lt : α → α → Bool) :
-    (as.qsort lt).toList.Perm as.toList := by
-  unfold Array.qsort
-  split
-  · exact List.Perm.refl _
-  · exact Vector.perm_iff_toList_perm.1 (sort_perm _ _ _ _ _ _ _)
-
 /-- One step of the loop of `codes`. -/
 private def codesStep (t : ℕ × Literal ℕ) (st : EState × Array (ℕ × ℕ)) :
     EState × Array (ℕ × ℕ) :=
@@ -2640,10 +2587,10 @@ private theorem codes_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCo
   rw [codes_eq]
   refine ⟨hsh, hc, hsl, hpre, hext, ?_, fun p hp => hlt p ?_⟩
   swap
-  · rw [Array.mem_def] at hp ⊢; exact (qsort_perm _ _).mem_iff.1 hp
+  · rw [Array.mem_def] at hp ⊢; exact (Array.qsort_perm _ _).mem_iff.1 hp
   simp only [List.nil_append] at hmap
   rw [posTerms, ← hmap]
-  exact (qsort_perm _ _).map _
+  exact (Array.qsort_perm _ _).map _
 
 /-- The occurrence lists after `pushCons` registers the terms `L` of the constraint `i`. -/
 private def occFold (i : ℕ) (L : List (ℕ × ℕ)) (o : Array (Array ℕ)) : Array (Array ℕ) :=
