@@ -223,7 +223,6 @@ example :
     (let U : Finset (Fin 3) := {0, 2}
      let hd : chainSPP.dest ∈ U := by decide
      let S' := chainSPP.subinstance U hd (⊤ : SimpleGraph {v // v ∈ U})
-       (fun _ _ h heq => h (Subtype.ext heq))
      ∃ π', S'.IsStable π' ∧ S'.IsLocallyOptimal π') := by
   have hfair3 : SPP.IsFair (fun n : ℕ => (⟨n % 3, Nat.mod_lt _ (by decide)⟩ : Fin 3)) := by
     intro v t

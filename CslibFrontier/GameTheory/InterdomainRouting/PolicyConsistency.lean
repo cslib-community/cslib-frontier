@@ -1281,39 +1281,6 @@ theorem isExtensionMonotone_of_allSimplePaths {S : SPP V}
       ⟨rfl, by simpa only [List.getLast?_cons_cons] using hlast,
        List.isChain_cons_cons.mpr ⟨hadj, hchain⟩, List.nodup_cons.mpr ⟨huQ, hnodup⟩⟩
 
-private theorem isStable_suffix_eq_some {S : SPP V} {π : V → Option (List V)} (hπ : S.IsStable π) :
-    ∀ {p : List V} {u : V}, π u = some p →
-      ∀ {q x t}, p = q ++ x :: t → π x = some (x :: t) := by
-  intro p
-  induction p with
-  | nil =>
-    intro u hu
-    exact ((S.permitted_isSimplePath u [] (hπ.permitted_of_eq_some hu)).ne_nil rfl).elim
-  | cons a r ih =>
-    intro u hu q x t hsplit
-    have hperm := hπ.permitted_of_eq_some hu
-    obtain rfl : a = u := Option.some.inj (S.permitted_isSimplePath u (a :: r) hperm).1
-    cases q with
-    | nil =>
-      simp only [List.nil_append, List.cons.injEq] at hsplit
-      rcases hsplit with ⟨rfl, rfl⟩
-      exact hu
-    | cons a' q' =>
-      simp only [List.cons_append, List.cons.injEq] at hsplit
-      have ha_ne : a ≠ S.dest := by
-        intro hEq
-        subst hEq
-        have := S.permitted_dest_iff.mp hperm
-        simp only [List.cons.injEq] at this
-        rw [this.2] at hsplit
-        exact List.append_ne_nil_of_right_ne_nil q' (List.cons_ne_nil x t) hsplit.2.symm
-      rcases (hπ.2 a ha_ne).1 with hnone | ⟨p', hp', _, w, q₀, _, hπw, hp'eq⟩
-      · rw [hu] at hnone; cases hnone
-      · rw [hu] at hp'
-        have hr_eq : r = q₀ := (List.cons.inj ((Option.some.inj hp').trans hp'eq)).2
-        rw [← hr_eq] at hπw
-        exact ih hπw hsplit.2
-
 private theorem permitted_of_suffix {S : SPP V} (hsuf : S.IsSuffixClosed) :
     ∀ {p q : List V} {u x : V}, S.permitted u p → q <:+ p → q.head? = some x →
       S.permitted x q := by
@@ -1390,7 +1357,7 @@ theorem isLocallyOptimal_of_isStable_of_isPolicyConsistent (S : SPP V)
         by_contra hlt_u
         push Not at hlt_u
         obtain ⟨q_u, t_u, hSw_split⟩ := List.append_of_mem huSw
-        have hπu : π u = some (u :: t_u) := isStable_suffix_eq_some hπ hπw hSw_split
+        have hπu : π u = some (u :: t_u) := hπ.suffix_eq_some hπw hSw_split
         set Su := u :: t_u
         have hSu_perm : S.permitted u Su := hπ.permitted_of_eq_some hπu
         let P (k : ℕ) : Prop :=
@@ -1418,7 +1385,7 @@ theorem isLocallyOptimal_of_isStable_of_isPolicyConsistent (S : SPP V)
           intro hEq
           subst hEq
           have hπz : π z = some (z :: s'') :=
-            isStable_suffix_eq_some hπ hπx (q := [x]) (x := z) (t := s'') (by simpa using hSx_eq)
+            hπ.suffix_eq_some hπx (q := [x]) (x := z) (t := s'') (by simpa using hSx_eq)
           have hu_in_tail : u ∈ z :: s'' := by
             rw [hSx_eq] at huSx
             exact (List.mem_cons.mp huSx).resolve_left hux
@@ -1442,7 +1409,7 @@ theorem isLocallyOptimal_of_isStable_of_isPolicyConsistent (S : SPP V)
         have hrim0_eq : (u :: pref_r) ++ (x :: y :: r'') = u :: w :: t := by
           simp [hpref_r]
         obtain ⟨rim1, t_u', hSx_split⟩ := List.append_of_mem huSx
-        have hπu' : π u = some (u :: t_u') := isStable_suffix_eq_some hπ hπx hSx_split
+        have hπu' : π u = some (u :: t_u') := hπ.suffix_eq_some hπx hSx_split
         have htu_eq : u :: t_u' = Su := Option.some.inj (hπu'.symm.trans hπu)
         have hrim1_eq : rim1 ++ Su = Sx := by rw [← htu_eq, ← hSx_split]
         have hrim1_ne : rim1 ≠ [] := by
@@ -1565,11 +1532,10 @@ end GaoRexfordConditions
 namespace SPP
 
 /-- Induced **subinstance** of an `SPP` obtained by restricting to a subset `U : Finset V`
-containing `S.dest` and a subgraph `H` on `{v // v ∈ U}` (`H.Adj u v → S.graph.Adj u.val v.val`)
-([FeigenbaumSchapiraShenker2007], Remark 14.9, p. 379). -/
+containing `S.dest` and a graph `H` on `{v // v ∈ U}` ([FeigenbaumSchapiraShenker2007],
+Remark 14.9, p. 379). -/
 def subinstance (S : SPP V) (U : Finset V) (hd : S.dest ∈ U)
-    (H : SimpleGraph {v // v ∈ U})
-    (_hH : ∀ u v : {v // v ∈ U}, H.Adj u v → S.graph.Adj u.val v.val) :
+    (H : SimpleGraph {v // v ∈ U}) :
     SPP {v // v ∈ U} where
   graph := H
   dest := ⟨S.dest, hd⟩
@@ -1601,9 +1567,9 @@ def subinstance (S : SPP V) (U : Finset V) (hd : S.dest ∈ U)
             exact Subtype.ext hnext
 
 /-- Every dispute wheel of a subinstance lifts to a dispute wheel of `S`. -/
-def liftDisputeWheel {S : SPP V} {U : Finset V} {hd : S.dest ∈ U}
-    {H : SimpleGraph {v // v ∈ U}} {hH : ∀ u v, H.Adj u v → S.graph.Adj u.val v.val}
-    (W : DisputeWheel (S.subinstance U hd H hH)) : DisputeWheel S where
+private def liftDisputeWheel {S : SPP V} {U : Finset V} {hd : S.dest ∈ U}
+    {H : SimpleGraph {v // v ∈ U}}
+    (W : DisputeWheel (S.subinstance U hd H)) : DisputeWheel S where
   size := W.size
   size_pos := W.size_pos
   node i := (W.node i).val
@@ -1622,9 +1588,8 @@ def liftDisputeWheel {S : SPP V} {U : Finset V} {hd : S.dest ∈ U}
 /-- **Remark 14.9 (dispute-wheel freeness is hereditary)** ([FeigenbaumSchapiraShenker2007],
 p. 379). -/
 theorem subinstance_isEmpty_disputeWheel {S : SPP V} (hfree : IsEmpty (DisputeWheel S))
-    (U : Finset V) (hd : S.dest ∈ U)
-    (H : SimpleGraph {v // v ∈ U}) (hH : ∀ u v, H.Adj u v → S.graph.Adj u.val v.val) :
-    IsEmpty (DisputeWheel (S.subinstance U hd H hH)) :=
+    (U : Finset V) (hd : S.dest ∈ U) (H : SimpleGraph {v // v ∈ U}) :
+    IsEmpty (DisputeWheel (S.subinstance U hd H)) :=
   ⟨fun W => hfree.false (liftDisputeWheel W)⟩
 
 /-- **Remark 14.9 (policy consistency is hereditary)** ([FeigenbaumSchapiraShenker2007],
@@ -1632,7 +1597,7 @@ p. 379). -/
 theorem subinstance_isPolicyConsistent {S : SPP V} (hpc : S.IsPolicyConsistent)
     (U : Finset V) (hd : S.dest ∈ U)
     (H : SimpleGraph {v // v ∈ U}) (hH : ∀ u v, H.Adj u v → S.graph.Adj u.val v.val) :
-    (S.subinstance U hd H hH).IsPolicyConsistent := by
+    (S.subinstance U hd H).IsPolicyConsistent := by
   intro u w Q R hadj hQ hR huQ huR hle
   exact hpc u.val w.val (Q.map Subtype.val) (R.map Subtype.val) (hH u w hadj) hQ.2 hR.2
     (by simpa only [List.map_cons] using huQ.2)
@@ -1640,9 +1605,8 @@ theorem subinstance_isPolicyConsistent {S : SPP V} (hpc : S.IsPolicyConsistent)
 
 /-- **Remark 14.9 (suffix-closedness is hereditary)**. -/
 theorem subinstance_isSuffixClosed {S : SPP V} (hsuf : S.IsSuffixClosed)
-    (U : Finset V) (hd : S.dest ∈ U)
-    (H : SimpleGraph {v // v ∈ U}) (hH : ∀ u v, H.Adj u v → S.graph.Adj u.val v.val) :
-    (S.subinstance U hd H hH).IsSuffixClosed := by
+    (U : Finset V) (hd : S.dest ∈ U) (H : SimpleGraph {v // v ∈ U}) :
+    (S.subinstance U hd H).IsSuffixClosed := by
   intro u w t hp
   rcases hp with ⟨⟨_, hlast, hchain, hnodup⟩, hperm⟩
   exact ⟨⟨rfl, by simpa only [List.getLast?_cons_cons] using hlast,
@@ -1653,7 +1617,7 @@ theorem subinstance_isSuffixClosed {S : SPP V} (hsuf : S.IsSuffixClosed)
 theorem subinstance_isExtensionMonotone {S : SPP V} (hext : S.IsExtensionMonotone)
     (U : Finset V) (hd : S.dest ∈ U)
     (H : SimpleGraph {v // v ∈ U}) (hH : ∀ u v, H.Adj u v → S.graph.Adj u.val v.val) :
-    (S.subinstance U hd H hH).IsExtensionMonotone := by
+    (S.subinstance U hd H).IsExtensionMonotone := by
   intro u w Q R hadj hQ hR huQ huR hle
   have hspQ : IsSimplePath H u ⟨S.dest, hd⟩ (u :: Q) := by
     cases Q with
@@ -1689,7 +1653,7 @@ p. 379): every subinstance of a Gao–Rexford `SPP` satisfies the Gao–Rexford 
 def GaoRexfordConditions.subinstance {S : SPP V} (hGR : GaoRexfordConditions S)
     (U : Finset V) (hd : S.dest ∈ U)
     (H : SimpleGraph {v // v ∈ U}) (hH : ∀ u v, H.Adj u v → S.graph.Adj u.val v.val) :
-    GaoRexfordConditions (S.subinstance U hd H hH) where
+    GaoRexfordConditions (S.subinstance U hd H) where
   rel u v := hGR.rel u.val v.val
   rel_symm u v hadj := hGR.rel_symm u.val v.val (hH u v hadj)
   noCustomerProviderCycle := by
@@ -1717,16 +1681,16 @@ theorem GaoRexfordConditions.subinstance_exists_converges_locallyOptimal
     (U : Finset V) (hd : S.dest ∈ U)
     (H : SimpleGraph {v // v ∈ U}) (hH : ∀ u v, H.Adj u v → S.graph.Adj u.val v.val)
     (sched : ℕ → {v // v ∈ U}) (hfair : SPP.IsFair sched) :
-    let S' := S.subinstance U hd H hH
+    let S' := S.subinstance U hd H
     ∃ π, S'.IsStable π ∧ S'.IsLocallyOptimal π ∧
       ∃ T, ∀ t ≥ T, S'.run sched S'.initAssignment t = π := by
   dsimp only
-  let S' := S.subinstance U hd H hH
+  let S' := S.subinstance U hd H
   have hGR' := hGR.subinstance U hd H hH
   obtain ⟨π, hπ, T, hconv⟩ := hGR'.exists_converges sched hfair
   have hopt := S'.isLocallyOptimal_of_isStable_of_isPolicyConsistent hGR'.isEmpty_disputeWheel
     (S.subinstance_isPolicyConsistent hpc U hd H hH)
-    (S.subinstance_isSuffixClosed (hGR.isSuffixClosed_of_valleyFree hvf) U hd H hH)
+    (S.subinstance_isSuffixClosed (hGR.isSuffixClosed_of_valleyFree hvf) U hd H)
     (S.subinstance_isExtensionMonotone (hGR.isExtensionMonotone_of_valleyFree hvf) U hd H hH) hπ
   exact ⟨π, hπ, hopt, T, hconv⟩
 
