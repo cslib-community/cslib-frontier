@@ -15,7 +15,7 @@ open Cslib Cslib.Placement Cslib.Placement.Lamp
 -- Changing the label is a move.
 example : Adj (d := 2) (J := 1) (fun _ : Unit => (∅ : Finset (Fin 2))) (fun _ => 0, none)
     (fun _ => 0, some ()) :=
-  ⟨by simp, Or.inl rfl⟩
+  ⟨by simp, .inl (some ()), trivial, rfl⟩
 
 -- With a list holding every increment, the graph is connected.
 example (u v : State 3 2 Unit) :
