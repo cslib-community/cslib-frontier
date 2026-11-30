@@ -249,7 +249,9 @@ private theorem mapGateKind_inSpace {ρ G H : Type} {encR : ρ ↪ List Bool}
   | and inputs => cases inputs <;> rfl
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace in
-private theorem reversedGateWord_budget {α : Type} {enc : α ↪ List Bool}
+/-- Write a least-significant-bit-first gate word at the width set by the gate count.
+The count's binary encoding pays for the full padded word. -/
+theorem reversedGateWord_budget {α : Type} {enc : α ↪ List Bool}
     {count value budget : α → ℕ}
     (hcount : ComputableInSpace count enc encNat budget)
     (hvalue : ComputableInSpace value enc encNat budget) :
@@ -393,7 +395,9 @@ private theorem gateKindAnd_inSpace :
   | and children => cases children <;> rfl
 
 open AuxPDA AuxPDACompiler MultiTapeTM MultiTapeTM.ComputableInSpace in
-private theorem compileAuxPDA_weightAt_inSpace {α : Type} {enc : α ↪ List Bool}
+/-- Combine the compiled gate's layer and kind queries with the seed to compute its
+Justesen weight in the common budget. The same query supplies replay and layer scans. -/
+theorem compileAuxPDA_weightAt_inSpace {α : Type} {enc : α ↪ List Bool}
     {word : α → List Bool} {s t budget : α → ℕ}
     {k mStack mState : ℕ} {StackSym State : Type}
     (M : AuxPDA k Bool StackSym State) (eStack : StackSym ≃ Fin mStack)
