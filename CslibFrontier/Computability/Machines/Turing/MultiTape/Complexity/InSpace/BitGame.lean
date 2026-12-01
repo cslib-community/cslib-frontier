@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 
 /-!
 # Evaluating a game of single-bit moves within linear space
@@ -138,24 +139,21 @@ theorem value_eq_of_le {r r' : ℕ} (hr : r ≤ r') (u : List Bool)
 /-- The stack of the evaluation never exceeds the length of the longest play. -/
 theorem length_iterate_step_le {m : ℕ} (hL : ∀ v : List Bool, v.length = m → L v) (N : ℕ) :
     ((step L V P)^[N] ([], none)).1.length ≤ m := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [Function.iterate_succ_apply']
-    generalize (step L V P)^[N] ([], none) = s at ih ⊢
-    obtain ⟨w, o⟩ := s
-    dsimp only at ih
-    rcases o with _ | v
-    · by_cases hw : L w
-      · simpa [step, hw] using ih
-      · have : w.length ≠ m := fun h => hw (hL w h)
-        simp only [step, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hw,
-          List.length_cons]
-        omega
-    · rcases w with _ | ⟨b, w⟩
-      · simp [step]
-      · simp only [List.length_cons] at ih
-        cases b <;> cases v <;> cases hP : P w <;> simp [step, hP] <;> omega
+  refine Set.MapsTo.iterate (s := {s : List Bool × Option Bool | s.1.length ≤ m})
+    (fun ⟨w, o⟩ hlen => ?_) N (Nat.zero_le _)
+  change w.length ≤ m at hlen
+  change (step L V P (w, o)).1.length ≤ m
+  rcases o with _ | v
+  · by_cases hw : L w
+    · simpa [step, hw] using hlen
+    · have : w.length ≠ m := fun h => hw (hL w h)
+      simp only [step, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hw,
+        List.length_cons]
+      omega
+  · rcases w with _ | ⟨b, w⟩
+    · simp [step]
+    · simp only [List.length_cons] at hlen
+      cases b <;> cases v <;> cases hP : P w <;> simp [step, hP] <;> omega
 
 end Cslib.Complexity.BitGame
 
@@ -176,10 +174,6 @@ private theorem iterate_stepS (L V P : α × List Bool → Bool) (k : ℕ) (x : 
   induction k generalizing s with
   | zero => rfl
   | succ k ih => rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ← ih]; rfl
-
-private theorem length_encList_encBool (w : List Bool) :
-    (encList encBool w).length = 3 * w.length := by
-  simp [length_encList, encBool_apply, List.sum_replicate, Nat.mul_comm]
 
 /-- A step of the evaluation is computable within the space of the state and of the tests. -/
 private theorem stepS_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
@@ -209,12 +203,12 @@ private theorem stepS_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α 
   have hc := budget_finite (encC := encBool)
     (fun p : Bool × Bool × Bool => (p.1 == false) && (p.2.1 != p.2.2))
     (budget_prod hhead (budget_prod hget hPx))
-  have hpush := budget_prod (budget_cons (budget_const true hl) (budget_tail hw))
-    (budget_const (encB := encOption encBool) none hl)
+  have hpush := budget_prod (budget_cons (budget_const true) (budget_tail hw))
+    (budget_const (encB := encOption encBool) none)
   have hpop := budget_prod (budget_tail hw) ho
   have hret := budget_prod hw (budget_optionSome hVx)
-  have hdown := budget_prod (budget_cons (budget_const false hl) hw)
-    (budget_const (encB := encOption encBool) none hl)
+  have hdown := budget_prod (budget_cons (budget_const false) hw)
+    (budget_const (encB := encOption encBool) none)
   have hinner := budget_ite hsome (budget_ite hempty (budget_prod hw ho)
     (budget_ite hc hpush hpop)) (budget_ite hLx hret hdown)
   exact budget_prod hx hinner
@@ -244,7 +238,7 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
   have hinit : ComputableInSpace (fun x : α => (x, ([] : List Bool), (none : Option Bool)))
       encIn encS fun x => (encIn x).length := by
     have hl : (fun x => (encIn x).length) ≼ fun x => (encIn x).length := .refl _
-    exact budget_prod (budget_id hl) (budget_prod (budget_const [] hl) (budget_const none hl))
+    exact budget_prod (budget_id hl) (budget_prod (budget_const []) (budget_const none))
   have hN (x : α) := BitGame.iterate_step_eq (L := fun u => L (x, u))
     (V := fun u => V (x, u)) (P := fun u => P (x, u)) (fun v hv => hleaf x v hv)
     (le_refl (2 ^ (m x + 2)))

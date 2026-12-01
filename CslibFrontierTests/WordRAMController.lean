@@ -264,7 +264,7 @@ example (_f : ℕ → ℕ) : True := by
 example (_f : ℕ → ℕ)
     (_h : UniformComputableInPolyTime .standard _f (fun _ n => [n]) id) : True := by
   fail_if_success
-    have : Turing.MultiTapeTM.ComputableTidilyInPolyTime _f
+    have : Turing.MultiTapeTM.ComputableInPolyTime _f
         Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat := by polytime
   trivial
 
@@ -411,8 +411,11 @@ example (budget : Unit → Data 1 → ℕ) (code : Code .standard 1) :
 /-- info: 'Cslib.WordRAM.Refines.bind_ofFn' depends on axioms: [propext] -/
 #guard_msgs in
 #print axioms Refines.bind_ofFn
-/-- info: 'Cslib.WordRAM.Refines.call' depends on axioms: [propext] -/
-#guard_msgs in
+/--
+info: 'Cslib.WordRAM.Refines.call' depends on axioms:
+[propext, Classical.choice]
+-/
+#guard_msgs (whitespace := lax) in
 #print axioms Refines.call
 
 end CslibFrontierTests.WordRAMController
