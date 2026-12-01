@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -90,11 +91,25 @@ private theorem runClient_state_readPackedGen (base offset k w idx : ℕ) (s : M
     ((Memory.spec 0).runClient s (readPackedGenProg (((base, offset), (k, w)), idx))).2.1 = s :=
   rfl
 
-private theorem runClient_state_writePackedGen (base offset k w idx val : ℕ) (s : Memory.State) :
-    ((Memory.spec 0).runClient s
-      (writePackedGenProg ((((base, offset), (k, w)), idx), val))).2.1 =
-      { mem := writePacked (base + offset) k w s.mem idx val,
-        frontier := s.frontier } := rfl
+/-- A value read from a `k`-bit packed array is below `2 ^ k`. -/
+private theorem lt_two_pow_of_readPacked_eq {base k w idx val : ℕ} {mem : ℕ → ℕ}
+    (h : readPacked base k w mem idx = val) : val < 2 ^ k :=
+  h ▸ readPacked_lt _ _ _ _ _
+
+/-- A valid run is a cost-bounded step at its own cost, for specs that state no cost bound. -/
+private theorem CostBoundedStep.of_validProg {α : Type} {w F : ℕ} {s : Memory.State}
+    {p : Memory.Prog α} (h : ValidProg w F s p) :
+    CostBoundedStep w F s p ((Memory.spec 0).clientState s p) ((Memory.spec 0).clientResult s p)
+      (memoryCost p s) :=
+  ⟨rfl, rfl, le_rfl, h⟩
+
+/-- The final state, result and validity of a cost-bounded step, for specs that state no cost
+bound. -/
+private theorem CostBoundedStep.spec {α : Type} {w F C : ℕ} {s s' : Memory.State}
+    {p : Memory.Prog α} {r : α} (h : CostBoundedStep w F s p s' r C) :
+    (Memory.spec 0).clientState s p = s' ∧ (Memory.spec 0).clientResult s p = r ∧
+      ValidProg w F s p :=
+  ⟨h.clientState_eq, h.clientResult_eq, h.validProg⟩
 
 private theorem key_lt_two_pow_keyBits {U u : ℕ} (hu : u < U) : u < 2 ^ keyBits U :=
   hu.trans_le (Nat.le_pow_clog Nat.one_lt_two U)
@@ -519,6 +534,60 @@ theorem realizes_smallStepOpGen :
     | (apply to_true_exists (w := w); refine small_keys_safe henv ?_; omega)
   )
 
+/-- Writing presence bit `x < 2` at slot `idx` updates `present` in the small representation. -/
+private theorem SmallMemRep.writePres {base U V w n_max idx x : ℕ} {sm : SmallDictState}
+    {mem : ℕ → ℕ} (hw : 0 < w) (hrep : SmallMemRep base U V w n_max sm mem) (hidx : idx < n_max)
+    (hx : x < 2 ^ 1) :
+    SmallMemRep base U V w n_max { sm with present := Function.update sm.present idx x }
+      (writePacked (base + offSmallPres) 1 w mem idx x) := by
+  have hseg := small_seg_bounds U V w n_max
+  refine ⟨?_, fun i hi => ⟨readPacked_writePacked_update hw hx (hrep.2 i hi).1, ?_, ?_⟩⟩
+  · rw [writePacked_outside hw _ hidx _ (by omega)]; exact hrep.1
+  · rw [readPacked_writePacked_disjoint hw hi hidx (by omega)]; exact (hrep.2 i hi).2.1
+  · rw [readPacked_writePacked_disjoint hw hi hidx (by omega)]; exact (hrep.2 i hi).2.2
+
+/-- Writing key `x < 2 ^ keyBits U` at slot `idx` updates `keys` in the small representation. -/
+private theorem SmallMemRep.writeKeys {base U V w n_max idx x : ℕ} {sm : SmallDictState}
+    {mem : ℕ → ℕ} (hw : 0 < w) (hrep : SmallMemRep base U V w n_max sm mem) (hidx : idx < n_max)
+    (hx : x < 2 ^ keyBits U) :
+    SmallMemRep base U V w n_max { sm with keys := Function.update sm.keys idx x }
+      (writePacked (base + offSmallKeys U w n_max) (keyBits U) w mem idx x) := by
+  have hseg := small_seg_bounds U V w n_max
+  refine ⟨?_, fun i hi => ⟨?_, readPacked_writePacked_update hw hx (hrep.2 i hi).2.1, ?_⟩⟩
+  · rw [writePacked_outside hw _ hidx _ (by omega)]; exact hrep.1
+  · rw [readPacked_writePacked_disjoint hw hi hidx (by omega)]; exact (hrep.2 i hi).1
+  · rw [readPacked_writePacked_disjoint hw hi hidx (by omega)]; exact (hrep.2 i hi).2.2
+
+/-- Writing value `x < 2 ^ valBits V` at slot `idx` updates `vals` in the small representation. -/
+private theorem SmallMemRep.writeVals {base U V w n_max idx x : ℕ} {sm : SmallDictState}
+    {mem : ℕ → ℕ} (hw : 0 < w) (hrep : SmallMemRep base U V w n_max sm mem) (hidx : idx < n_max)
+    (hx : x < 2 ^ valBits V) :
+    SmallMemRep base U V w n_max { sm with vals := Function.update sm.vals idx x }
+      (writePacked (base + offSmallVals U w n_max) (valBits V) w mem idx x) := by
+  have hseg := small_seg_bounds U V w n_max
+  refine ⟨?_, fun i hi => ⟨?_, ?_, readPacked_writePacked_update hw hx (hrep.2 i hi).2.2⟩⟩
+  · rw [writePacked_outside hw _ hidx _ (by omega)]; exact hrep.1
+  · rw [readPacked_writePacked_disjoint hw hi hidx (by omega)]; exact (hrep.2 i hi).1
+  · rw [readPacked_writePacked_disjoint hw hi hidx (by omega)]; exact (hrep.2 i hi).2.1
+
+/-- The conclusion of `smallStepOpGenProg_spec`, read off a cost-bounded run that ends in a state
+representing `sm'` and agreeing with `s` outside the small region. -/
+private theorem small_step_of_run {c U V w n_max base : ℕ} {sm' : SmallDictState}
+    {s s' : Memory.State} {prog : Memory.Prog (ℕ × ℕ)} {r res : ℕ × ℕ}
+    (h : CostBoundedStep w (base + smallSpaceWhp U V w n_max) s prog s' r (smallOpCostWhp c))
+    (hrep : SmallMemRep base U V w n_max sm' s'.mem) (hfr : s'.frontier = s.frontier)
+    (hout : ∀ a, (a < base ∨ base + smallSpaceWhp U V w n_max ≤ a) → s'.mem a = s.mem a)
+    (hres : r = res) :
+    SmallMemRep base U V w n_max sm' ((Memory.spec 0).clientState s prog).mem ∧
+    ((Memory.spec 0).clientState s prog).frontier = s.frontier ∧
+    (Memory.spec 0).clientResult s prog = res ∧
+    memoryCost prog s ≤ smallOpCostWhp c ∧
+    ValidProg w (base + smallSpaceWhp U V w n_max) s prog ∧
+    (∀ a, (a < base ∨ base + smallSpaceWhp U V w n_max ≤ a) →
+      ((Memory.spec 0).clientState s prog).mem a = s.mem a) := by
+  rw [h.clientState_eq, h.clientResult_eq]
+  exact ⟨hrep, hfr, hres, h.memoryCost_le, h.validProg, hout⟩
+
 theorem smallStepOpGenProg_spec {c U V w n_max base : ℕ} {sm : SmallDictState}
     {dict : Dictionary.State U} {s : Memory.State}
     (henv : WhpSmallEnv c U V w n_max w base)
@@ -539,383 +608,103 @@ theorem smallStepOpGenProg_spec {c U V w n_max base : ℕ} {sm : SmallDictState}
     ValidProg w (base + smallSpaceWhp U V w n_max) s prog ∧
     (∀ a, (a < base ∨ base + smallSpaceWhp U V w n_max ≤ a) → s'.mem a = s.mem a) := by
   have hw := henv.2.1
+  have hw1 : 1 ≤ w := hw
   have hsm := henv.2.2.2.1
   have hseg := small_seg_bounds U V w n_max
   have hsegb := small_seg_base_bounds base U V w n_max
-  obtain ⟨hex_st, hex_res, hex_mc, hex_vp⟩ := extractSmallRtGenProg_spec
-    (c := c) (U := U) (V := V) (w := w) (n_max := n_max) (base := base) hsm s
-  have scanInvariant (u : ℕ) := smallScanLoop_invariant (u_val := u) henv s n_max 0 0 0
-    (Nat.zero_add n_max).le (Nat.zero_le _) (Nat.zero_le _)
-  have scanResult (u : ℕ) :
-      (Memory.spec 0).clientResult s
+  have hex : CostBoundedStep w (base + smallSpaceWhp U V w n_max) s
+      (extractSmallRtGenProg (mkWhpCoreParams c U V w n_max, base)) s
+      (mkSmallRt U V w n_max base) 0 :=
+    .of (extractSmallRtGenProg_spec hsm s)
+  -- The scan over all `n_max` slots, shared by the three operations.
+  have hscan (u : ℕ) : (smallScan sm u n_max).1 ≤ n_max ∧ (smallScan sm u n_max).2 ≤ n_max ∧
+      CostBoundedStep w (base + smallSpaceWhp U V w n_max) s
+        (smallScanLoopProg (((mkSmallRt U V w n_max base, u), (0, (0, 0))), n_max)) s
+        (n_max, smallScan sm u n_max) (4 * n_max) := by
+    obtain ⟨-, hst, hf1, hfr1, hmc, hvp⟩ := smallScanLoop_invariant (u_val := u) henv s n_max 0 0 0
+      (Nat.zero_add n_max).le (Nat.zero_le _) (Nat.zero_le _)
+    have hres : (Memory.spec 0).clientResult s
         (smallScanLoopProg (((mkSmallRt U V w n_max base, u), (0, (0, 0))), n_max)) =
         (n_max, smallScan sm u n_max) := by
-    have hzero : smallScan sm u 0 = (0, 0) := rfl
-    simpa only [Nat.zero_add, hzero] using
-      smallScanLoop_result_eq (u_val := u) hrep n_max 0 (Nat.zero_add n_max).le
+      simpa only [Nat.zero_add, smallScan] using
+        smallScanLoop_result_eq (u_val := u) hrep n_max 0 (Nat.zero_add n_max).le
+    rw [hres] at hf1 hfr1
+    exact ⟨hf1, hfr1, hst, hres, hmc.le, hvp⟩
+  have hcost : ∀ k ≤ 12, 0 + (4 * n_max + k) ≤ smallOpCostWhp c := fun _ _ => by
+    unfold smallOpCostWhp; omega
   dsimp only
-  cases op with
-  | query u =>
-    have hinv := scanInvariant u.val
-    have hscan_res := scanResult u.val
-    set sc := smallScan sm u.val n_max
-    unfold smallStepOpGenProg
-    dsimp only [encodeOpWhp]
-    simp only [pure_bind]
-    have hsrN : srNMax (mkSmallRt U V w n_max base) = n_max := rfl
-    by_cases hf0 : sc.1 = 0
-    · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0]
-        exact hrep
-      · rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [hf0, ↓reduceIte]; rfl
-      · rw [clientResult_bind, hex_st, hex_res, hsrN,
-          clientResult_bind, hinv.2.1, hscan_res]
-        simp [smallQuery, sc, hf0, encodeOptRes]
-      · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hex_st, hex_res, hex_mc, hsrN]
-        rw [hinv.2.2.2.2.1, hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0, memoryCost_pure, smallOpCostWhp]
-        omega
-      · refine validProg_bind hex_vp ?_
-        rw [hex_st, hex_res, hsrN]
-        refine validProg_bind hinv.2.2.2.2.2 ?_
-        rw [hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0]
-        exact validProg_pure _
-      · intro a _
-        rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [hf0, ↓reduceIte]; rfl
-    · have hidx_lt : sc.1 - 1 < n_max := by
-        have := hinv.2.2.1; rw [hscan_res] at this; dsimp only at this; omega
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0, clientState_bind_prog, runClient_state_readPackedGen]
-        exact hrep
-      · rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0, clientState_bind_prog, runClient_state_readPackedGen]; rfl
-      · rw [clientResult_bind, hex_st, hex_res, hsrN,
-          clientResult_bind, hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0, clientResult_bind, runClient_state_readPackedGen,
-          clientResult_pure_whp]
-        change (1, readPacked (base + offSmallVals U w n_max) (valBits V) w s.mem (sc.1 - 1)) =
-          encodeOptRes (smallQuery n_max sm u.val)
-        rw [(hrep.2 (sc.1 - 1) hidx_lt).2.2]
-        simp [smallQuery, sc, hf0, encodeOptRes]
-      · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hex_st, hex_res, hex_mc, hsrN]
-        rw [hinv.2.2.2.2.1, hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0, memoryCost_bind,
-          memoryCost_readPackedGen, memoryCost_pure, smallOpCostWhp]
-        omega
-      · refine validProg_bind hex_vp ?_
-        rw [hex_st, hex_res, hsrN]
-        refine validProg_bind hinv.2.2.2.2.2 ?_
-        rw [hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0]
-        refine validProg_bind (validProg_readPacked hw hidx_lt hsegb.2.2) ?_
-        exact validProg_pure _
-      · intro a _
-        rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [↓reduceIte, hf0, clientState_bind_prog, runClient_state_readPackedGen]; rfl
-  | insert u v =>
+  cases op <;> dsimp only [encodeOpWhp] <;> unfold smallStepOpGenProg <;>
+    simp only [pure_bind, Nat.reduceEqDiff, ↓reduceIte]
+  case query u =>
+    obtain ⟨hf1, -, hsc⟩ := hscan u.val
+    by_cases hf0 : (smallScan sm u.val n_max).1 = 0
+    · exact small_step_of_run (.mono (hex.bind (hsc.bind (.if_pos hf0 (.pure s _))))
+        (hcost 0 (by omega))) hrep rfl (fun _ _ => rfl) (by simp [smallQuery, hf0, encodeOptRes])
+    · have hidx : (smallScan sm u.val n_max).1 - 1 < n_max := by omega
+      exact small_step_of_run (.mono (hex.bind (hsc.bind (.if_neg hf0
+        ((CostBoundedStep.readPackedGen hw hidx hsegb.2.2 (hrep.2 _ hidx).2.2).bind (.pure s _)))))
+        (hcost 2 (by omega))) hrep rfl (fun _ _ => rfl)
+        (by simp [smallQuery, hf0, encodeOptRes])
+  case insert u v =>
     have hv_lt : v < V := hvalid.2
-    have hinv := scanInvariant u.val
-    have hscan_res := scanResult u.val
-    set sc := smallScan sm u.val n_max
-    dsimp only [encodeOpWhp]
-    have hsrN : srNMax (mkSmallRt U V w n_max base) = n_max := rfl
-    have h10 : ¬(1 = 0) := Nat.one_ne_zero
-    by_cases hf0 : sc.1 = 0
-    · by_cases hfr0 : sc.2 = 0
-      · unfold smallStepOpGenProg
-        simp only [pure_bind]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-        · rw [clientState_bind, hex_st, hex_res, hsrN,
-            clientState_bind, hinv.2.1, hscan_res]
-          simp only [h10, ↓reduceIte, hf0, hfr0]
-          unfold smallInsert
-          dsimp only [sc] at hf0 hfr0
-          simp only [hf0, hfr0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-          exact hrep
-        · rw [clientState_bind, hex_st, hex_res, hsrN,
-            clientState_bind, hinv.2.1, hscan_res]
-          simp only [h10, hf0, hfr0, ↓reduceIte]; rfl
-        · rw [clientResult_bind, hex_st, hex_res, hsrN,
-            clientResult_bind, hinv.2.1, hscan_res]
-          simp only [h10, ↓reduceIte, hf0, hfr0, clientResult_pure_whp, encodeOptRes]
-        · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hex_st, hex_res, hex_mc, hsrN]
-          rw [hinv.2.2.2.2.1, hinv.2.1, hscan_res]
-          simp only [h10, ↓reduceIte, hf0, hfr0, memoryCost_pure, smallOpCostWhp]
-          omega
-        · refine validProg_bind hex_vp ?_
-          rw [hex_st, hex_res, hsrN]
-          refine validProg_bind hinv.2.2.2.2.2 ?_
-          rw [hinv.2.1, hscan_res]
-          simp only [h10, ↓reduceIte, hf0, hfr0]
-          exact validProg_pure _
-        · intro a _
-          rw [clientState_bind, hex_st, hex_res, hsrN,
-            clientState_bind, hinv.2.1, hscan_res]
-          simp only [h10, hf0, hfr0, ↓reduceIte]; rfl
-      · have hidx_lt : sc.2 - 1 < n_max := by
-          have := hinv.2.2.2.1; rw [hscan_res] at this; dsimp only at this; omega
-        set idx := sc.2 - 1
-        set m1 := writePacked (base + offSmallPres) 1 w s.mem idx 1
-        set m2 := writePacked (base + offSmallKeys U w n_max) (keyBits U) w m1 idx u.val
-        set m3 := writePacked (base + offSmallVals U w n_max) (valBits V) w m2 idx v
-        have hst_eq : (Memory.spec 0).clientState s
-            (smallStepOpGenProg (((mkWhpCoreParams c U V w n_max, base), 1), (u.val, v))) =
-            { mem := m3, frontier := s.frontier } := by
-          unfold smallStepOpGenProg
-          simp only [pure_bind]
-          rw [clientState_bind, hex_st, hex_res, hsrN,
-            clientState_bind, hinv.2.1, hscan_res]
-          simp only [h10, ↓reduceIte, hf0, hfr0, clientState_bind_prog,
-            runClient_state_writePackedGen]
-          rfl
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-        · rw [hst_eq]
-          have hsm_eq : smallInsert n_max sm u.val v =
-              { present := Function.update sm.present idx 1
-                keys := Function.update sm.keys idx u.val
-                vals := Function.update sm.vals idx v } := by
-            unfold smallInsert; simp [sc, hf0, hfr0, idx]
-          rw [hsm_eq]
-          refine ⟨?_, fun i hi => ⟨?_, ?_, ?_⟩⟩
-          · dsimp only [m3, m2, m1]
-            rw [writePacked_outside hw _ hidx_lt _ (by omega),
-              writePacked_outside hw _ hidx_lt _ (by omega),
-              writePacked_outside hw _ hidx_lt _ (by omega)]
-            exact hrep.1
-          · dsimp only [m3, m2, m1]
-            rw [readPacked_writePacked_disjoint hw hi hidx_lt (by omega),
-              readPacked_writePacked_disjoint hw hi hidx_lt (by omega)]
-            by_cases heq : i = idx
-            · subst heq
-              rw [readPacked_writePacked_self _ _ _ _ _ (by decide : 1 < 2 ^ 1),
-                Function.update_self]
-            · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq,
-                (hrep.2 i hi).1]
-          · dsimp only [m3, m2, m1]
-            rw [readPacked_writePacked_disjoint hw hi hidx_lt (by omega)]
-            by_cases heq : i = idx
-            · subst heq
-              rw [readPacked_writePacked_self _ _ _ _ _ (key_lt_two_pow_keyBits u.isLt),
-                Function.update_self]
-            · rw [readPacked_writePacked_of_ne hw _ heq,
-                readPacked_writePacked_disjoint hw hi hidx_lt (by omega),
-                Function.update_of_ne heq, (hrep.2 i hi).2.1]
-          · dsimp only [m3]
-            by_cases heq : i = idx
-            · subst heq
-              rw [readPacked_writePacked_self _ _ _ _ _ (val_lt_two_pow_valBits hv_lt),
-                Function.update_self]
-            · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq]
-              dsimp only [m2, m1]
-              rw [readPacked_writePacked_disjoint hw hi hidx_lt (by omega),
-                readPacked_writePacked_disjoint hw hi hidx_lt (by omega),
-                (hrep.2 i hi).2.2]
-        · rw [hst_eq]
-        · unfold smallStepOpGenProg
-          simp only [pure_bind]
-          rw [clientResult_bind, hex_st, hex_res, hsrN,
-            clientResult_bind, hinv.2.1, hscan_res]
-          simp only [h10, ↓reduceIte, hf0, hfr0, clientResult_bind,
-            clientResult_pure_whp, encodeOptRes]
-        · unfold smallStepOpGenProg
-          simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hex_st, hex_res,
-            hex_mc, hsrN]
-          rw [hinv.2.2.2.2.1, hinv.2.1, hscan_res]
-          simp only [h10, ↓reduceIte, hf0, hfr0, memoryCost_bind]
-          change 0 + (4 * n_max + (4 + (4 + (4 + 0)))) ≤ 4 * whpThreshold c + 16
-          omega
-        · unfold smallStepOpGenProg
-          simp only [pure_bind]
-          refine validProg_bind hex_vp ?_
-          rw [hex_st, hex_res, hsrN]
-          refine validProg_bind hinv.2.2.2.2.2 ?_
-          rw [hinv.2.1, hscan_res]
-          simp only [h10, ↓reduceIte, hf0, hfr0]
-          refine validProg_bind
-            (validProg_writePacked hw hw hidx_lt hsegb.1) ?_
-          refine validProg_bind
-            (validProg_writePacked hw (keyBits_le_w henv.2.2.2.2.2.1) hidx_lt hsegb.2.1) ?_
-          refine validProg_bind
-            (validProg_writePacked hw (valBits_le_w henv.2.2.2.2.2.2.1) hidx_lt hsegb.2.2) ?_
-          exact validProg_pure _
-        · intro a ha
-          rw [hst_eq]; dsimp only [m3, m2, m1]
-          rw [writePacked_outside hw _ hidx_lt _ (by omega),
-            writePacked_outside hw _ hidx_lt _ (by omega),
-            writePacked_outside hw _ hidx_lt _ (by omega)]
-    · have hidx_lt : sc.1 - 1 < n_max := by
-        have := hinv.2.2.1; rw [hscan_res] at this; dsimp only at this; omega
-      set idx := sc.1 - 1
-      set m1 := writePacked (base + offSmallVals U w n_max) (valBits V) w s.mem idx v
-      have hst_eq : (Memory.spec 0).clientState s
-          (smallStepOpGenProg (((mkWhpCoreParams c U V w n_max, base), 1), (u.val, v))) =
-          { mem := m1, frontier := s.frontier } := by
-        unfold smallStepOpGenProg
-        simp only [pure_bind]
-        rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [h10, ↓reduceIte, hf0, clientState_bind_prog,
-          runClient_state_writePackedGen]
-        rfl
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [hst_eq]
+    obtain ⟨hf1, hfr1, hsc⟩ := hscan u.val
+    by_cases hf0 : (smallScan sm u.val n_max).1 = 0
+    · by_cases hfr0 : (smallScan sm u.val n_max).2 = 0
+      · have hsm_eq : smallInsert n_max sm u.val v = sm := by simp [smallInsert, hf0, hfr0]
+        rw [hsm_eq]
+        exact small_step_of_run (.mono (hex.bind (hsc.bind
+          (.if_pos hf0 (.if_pos hfr0 (.pure s _))))) (hcost 0 (by omega)))
+          hrep rfl (fun _ _ => rfl) rfl
+      · have hidx : (smallScan sm u.val n_max).2 - 1 < n_max := by omega
         have hsm_eq : smallInsert n_max sm u.val v =
-            { sm with vals := Function.update sm.vals idx v } := by
-          unfold smallInsert; simp [sc, hf0, idx]
+            { present := Function.update sm.present ((smallScan sm u.val n_max).2 - 1) 1
+              keys := Function.update sm.keys ((smallScan sm u.val n_max).2 - 1) u.val
+              vals := Function.update sm.vals ((smallScan sm u.val n_max).2 - 1) v } := by
+          simp [smallInsert, hf0, hfr0]
         rw [hsm_eq]
-        refine ⟨?_, fun i hi => ⟨?_, ?_, ?_⟩⟩
-        · dsimp only [m1]
-          rw [writePacked_outside hw _ hidx_lt _ (by omega)]
-          exact hrep.1
-        · dsimp only [m1]
-          rw [readPacked_writePacked_disjoint hw hi hidx_lt (by omega), (hrep.2 i hi).1]
-        · dsimp only [m1]
-          rw [readPacked_writePacked_disjoint hw hi hidx_lt (by omega), (hrep.2 i hi).2.1]
-        · dsimp only [m1]
-          by_cases heq : i = idx
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ (val_lt_two_pow_valBits hv_lt),
-              Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq,
-              (hrep.2 i hi).2.2]
-      · rw [hst_eq]
-      · unfold smallStepOpGenProg
-        simp only [pure_bind]
-        rw [clientResult_bind, hex_st, hex_res, hsrN,
-          clientResult_bind, hinv.2.1, hscan_res]
-        simp only [h10, ↓reduceIte, hf0, clientResult_bind,
-          clientResult_pure_whp, encodeOptRes]
-      · unfold smallStepOpGenProg
-        simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hex_st, hex_res,
-          hex_mc, hsrN]
-        rw [hinv.2.2.2.2.1, hinv.2.1, hscan_res]
-        simp only [h10, ↓reduceIte, hf0, memoryCost_bind]
-        change 0 + (4 * n_max + (4 + 0)) ≤ 4 * whpThreshold c + 16
-        omega
-      · unfold smallStepOpGenProg
-        simp only [pure_bind]
-        refine validProg_bind hex_vp ?_
-        rw [hex_st, hex_res, hsrN]
-        refine validProg_bind hinv.2.2.2.2.2 ?_
-        rw [hinv.2.1, hscan_res]
-        simp only [h10, ↓reduceIte, hf0]
-        refine validProg_bind
-          (validProg_writePacked hw (valBits_le_w henv.2.2.2.2.2.2.1) hidx_lt hsegb.2.2) ?_
-        exact validProg_pure _
-      · intro a ha
-        rw [hst_eq]; dsimp only [m1]
-        rw [writePacked_outside hw _ hidx_lt _ (by omega)]
-  | delete u =>
-    have hinv := scanInvariant u.val
-    have hscan_res := scanResult u.val
-    set sc := smallScan sm u.val n_max
-    dsimp only [encodeOpWhp]
-    have hsrN : srNMax (mkSmallRt U V w n_max base) = n_max := rfl
-    have h20 : ¬(2 = 0) := by decide
-    have h21 : ¬(2 = 1) := by decide
-    by_cases hf0 : sc.1 = 0
-    · unfold smallStepOpGenProg
-      simp only [pure_bind]
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [h20, h21, ↓reduceIte, hf0]
-        unfold smallDelete
-        dsimp only [sc] at hf0
-        simp only [hf0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-        exact hrep
-      · rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [h20, h21, hf0, ↓reduceIte]; rfl
-      · rw [clientResult_bind, hex_st, hex_res, hsrN,
-          clientResult_bind, hinv.2.1, hscan_res]
-        simp only [h20, h21, ↓reduceIte, hf0, clientResult_pure_whp, encodeOptRes]
-      · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hex_st, hex_res, hex_mc, hsrN]
-        rw [hinv.2.2.2.2.1, hinv.2.1, hscan_res]
-        simp only [h20, h21, ↓reduceIte, hf0, memoryCost_pure, smallOpCostWhp]
-        omega
-      · refine validProg_bind hex_vp ?_
-        rw [hex_st, hex_res, hsrN]
-        refine validProg_bind hinv.2.2.2.2.2 ?_
-        rw [hinv.2.1, hscan_res]
-        simp only [h20, h21, ↓reduceIte, hf0]
-        exact validProg_pure _
-      · intro a _
-        rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [h20, h21, hf0, ↓reduceIte]; rfl
-    · have hidx_lt : sc.1 - 1 < n_max := by
-        have := hinv.2.2.1; rw [hscan_res] at this; dsimp only at this; omega
-      set idx := sc.1 - 1
-      set m1 := writePacked (base + offSmallPres) 1 w s.mem idx 0
-      have hst_eq : (Memory.spec 0).clientState s
-          (smallStepOpGenProg (((mkWhpCoreParams c U V w n_max, base), 2), (u.val, 0))) =
-          { mem := m1, frontier := s.frontier } := by
-        unfold smallStepOpGenProg
-        simp only [pure_bind]
-        rw [clientState_bind, hex_st, hex_res, hsrN,
-          clientState_bind, hinv.2.1, hscan_res]
-        simp only [h20, h21, ↓reduceIte, hf0, clientState_bind_prog,
-          runClient_state_writePackedGen]
-        rfl
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [hst_eq]
-        have hsm_eq : smallDelete n_max sm u.val =
-            { sm with present := Function.update sm.present idx 0 } := by
-          unfold smallDelete; simp [sc, hf0, idx]
-        rw [hsm_eq]
-        refine ⟨?_, fun i hi => ⟨?_, ?_, ?_⟩⟩
-        · dsimp only [m1]
-          rw [writePacked_outside hw _ hidx_lt _ (by omega)]
-          exact hrep.1
-        · dsimp only [m1]
-          by_cases heq : i = idx
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ (by decide : 0 < 2 ^ 1),
-              Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq,
-              (hrep.2 i hi).1]
-        · dsimp only [m1]
-          rw [readPacked_writePacked_disjoint hw hi hidx_lt (by omega), (hrep.2 i hi).2.1]
-        · dsimp only [m1]
-          rw [readPacked_writePacked_disjoint hw hi hidx_lt (by omega), (hrep.2 i hi).2.2]
-      · rw [hst_eq]
-      · unfold smallStepOpGenProg
-        simp only [pure_bind]
-        rw [clientResult_bind, hex_st, hex_res, hsrN,
-          clientResult_bind, hinv.2.1, hscan_res]
-        simp only [h20, h21, ↓reduceIte, hf0, clientResult_bind, clientResult_pure_whp,
-          encodeOptRes]
-      · unfold smallStepOpGenProg
-        simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hex_st, hex_res,
-          hex_mc, hsrN]
-        rw [hinv.2.2.2.2.1, hinv.2.1, hscan_res]
-        simp only [h20, h21, ↓reduceIte, hf0, memoryCost_bind]
-        change 0 + (4 * n_max + (4 + 0)) ≤ 4 * whpThreshold c + 16
-        omega
-      · unfold smallStepOpGenProg
-        simp only [pure_bind]
-        refine validProg_bind hex_vp ?_
-        rw [hex_st, hex_res, hsrN]
-        refine validProg_bind hinv.2.2.2.2.2 ?_
-        rw [hinv.2.1, hscan_res]
-        simp only [h20, h21, ↓reduceIte, hf0]
-        refine validProg_bind (validProg_writePacked hw hw hidx_lt hsegb.1) ?_
-        exact validProg_pure _
-      · intro a ha
-        rw [hst_eq]; dsimp only [m1]
-        rw [writePacked_outside hw _ hidx_lt _ (by omega)]
+        exact small_step_of_run (.mono (hex.bind (hsc.bind
+          (.if_pos hf0 (.if_neg hfr0
+            ((CostBoundedStep.writePackedGen hw hw1 hidx hsegb.1).bind
+            ((CostBoundedStep.writePackedGen hw (keyBits_le_w henv.2.2.2.2.2.1) hidx
+              hsegb.2.1).bind
+            ((CostBoundedStep.writePackedGen hw (valBits_le_w henv.2.2.2.2.2.2.1) hidx
+              hsegb.2.2).bind (.pure _ _)))))))) (hcost 12 le_rfl))
+          (((hrep.writePres hw hidx (by decide : 1 < 2 ^ 1)).writeKeys hw hidx
+            (key_lt_two_pow_keyBits u.isLt)).writeVals hw hidx (val_lt_two_pow_valBits hv_lt))
+          rfl
+          (fun a ha => by
+            dsimp only
+            rw [writePacked_outside hw _ hidx _ (by omega),
+              writePacked_outside hw _ hidx _ (by omega),
+              writePacked_outside hw _ hidx _ (by omega)])
+          rfl
+    · have hidx : (smallScan sm u.val n_max).1 - 1 < n_max := by omega
+      have hsm_eq : smallInsert n_max sm u.val v =
+          { sm with vals := Function.update sm.vals ((smallScan sm u.val n_max).1 - 1) v } := by
+        simp [smallInsert, hf0]
+      rw [hsm_eq]
+      exact small_step_of_run (.mono (hex.bind (hsc.bind
+        (.if_neg hf0 ((CostBoundedStep.writePackedGen hw (valBits_le_w henv.2.2.2.2.2.2.1) hidx
+          hsegb.2.2).bind (.pure _ _))))) (hcost 4 (by omega)))
+        (hrep.writeVals hw hidx (val_lt_two_pow_valBits hv_lt)) rfl
+        (fun a ha => by dsimp only; rw [writePacked_outside hw _ hidx _ (by omega)]) rfl
+  case delete u =>
+    obtain ⟨hf1, -, hsc⟩ := hscan u.val
+    by_cases hf0 : (smallScan sm u.val n_max).1 = 0
+    · have hsm_eq : smallDelete n_max sm u.val = sm := by simp [smallDelete, hf0]
+      rw [hsm_eq]
+      exact small_step_of_run (.mono (hex.bind (hsc.bind
+        (.if_pos hf0 (.pure s _)))) (hcost 0 (by omega))) hrep rfl (fun _ _ => rfl) rfl
+    · have hidx : (smallScan sm u.val n_max).1 - 1 < n_max := by omega
+      have hsm_eq : smallDelete n_max sm u.val =
+          { sm with present := Function.update sm.present ((smallScan sm u.val n_max).1 - 1) 0 } :=
+        by simp [smallDelete, hf0]
+      rw [hsm_eq]
+      exact small_step_of_run (.mono (hex.bind (hsc.bind
+        (.if_neg hf0 ((CostBoundedStep.writePackedGen hw hw1 hidx hsegb.1).bind
+          (.pure _ _))))) (hcost 4 (by omega)))
+        (hrep.writePres hw hidx (by decide : 0 < 2 ^ 1)) rfl
+        (fun a ha => by dsimp only; rw [writePacked_outside hw _ hidx _ (by omega)]) rfl
 
 /-! ## Section 3: CSR Fallback `Memory.Prog` Subroutines (`whpThreshold c ≤ n_max`) -/
 
@@ -1037,6 +826,48 @@ private theorem csr_seg_base_bounds (base c U V w n_max : ℕ) :
       base + largeSpaceWhp c U V w n_max := by
   have hs := csr_seg_disjoint c U V w n_max
   exact ⟨by omega, by omega, by omega⟩
+
+/-- Memory after writing `x` and `y` at slot `pos` of the CSR quotient and value arrays. -/
+private def csrQVWrite (base c U V w n_max : ℕ) (mem : ℕ → ℕ) (pos x y : ℕ) : ℕ → ℕ :=
+  writePacked (base + offValWhp c U w n_max) (valBits V) w
+    (writePacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w mem pos x) pos y
+
+/-- `csrQVWrite` updates both arrays at `pos` and leaves memory outside them unchanged. -/
+private theorem csr_qv_write {c U V w n_max base pos x y : ℕ} {q v mem : ℕ → ℕ} (hw : 0 < w)
+    (hqv : ∀ i < n_max,
+      readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w mem i = q i ∧
+      readPacked (base + offValWhp c U w n_max) (valBits V) w mem i = v i)
+    (hpos : pos < n_max) (hx : x < 2 ^ quotBitsWhp U n_max) (hy : y < 2 ^ valBits V) :
+    (∀ i < n_max,
+      readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w
+          (csrQVWrite base c U V w n_max mem pos x y) i = Function.update q pos x i ∧
+      readPacked (base + offValWhp c U w n_max) (valBits V) w
+          (csrQVWrite base c U V w n_max mem pos x y) i = Function.update v pos y i) ∧
+    (∀ a, (a < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ a) →
+      csrQVWrite base c U V w n_max mem pos x y a = mem a) := by
+  have hseg := csr_seg_disjoint c U V w n_max
+  have hpa : offPermAct c U V w n_max =
+      offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
+  unfold csrQVWrite
+  refine ⟨fun i hi => ⟨?_, readPacked_writePacked_update hw hy ?_⟩, fun a ha => ?_⟩
+  · rw [readPacked_writePacked_disjoint hw hi hpos (by omega)]
+    exact readPacked_writePacked_update hw hx (hqv i hi).1
+  · rw [readPacked_writePacked_disjoint hw hi hpos (by omega)]; exact (hqv i hi).2
+  · rw [writePacked_outside hw _ hpos _ (by omega), writePacked_outside hw _ hpos _ (by omega)]
+
+/-- The CSR quotient and value arrays depend only on memory below the bucket-start array. -/
+private theorem csr_qv_congr {c U V w n_max base : ℕ} {q v mem mem' : ℕ → ℕ} (hw : 0 < w)
+    (hqv : ∀ i < n_max,
+      readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w mem i = q i ∧
+      readPacked (base + offValWhp c U w n_max) (valBits V) w mem i = v i)
+    (hmem : ∀ a, a < base + offFbStart c U V w n_max → mem' a = mem a) :
+    ∀ i < n_max,
+      readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w mem' i = q i ∧
+      readPacked (base + offValWhp c U w n_max) (valBits V) w mem' i = v i := by
+  have hseg := csr_seg_disjoint c U V w n_max
+  exact fun i hi => (hqv i hi).imp
+    (Eq.trans (readPacked_congr hw (hidx := hi) fun a ⟨_, ha⟩ => hmem a (by omega)))
+    (Eq.trans (readPacked_congr hw (hidx := hi) fun a ⟨_, ha⟩ => hmem a (by omega)))
 
 end CsrSafety
 
@@ -1296,10 +1127,9 @@ private theorem csrShiftDownLoop_spec {c U V w n_max base i₀ : ℕ}
         s'.mem a = s.mem a) := by
   intro crt m k q₀ v₀ s _ hlt hqv prog s'
   have hw := henv.2.1
-  have hseg := csr_seg_disjoint c U V w n_max
   have hsegb := csr_seg_base_bounds base c U V w n_max
-  have hpa : offPermAct c U V w n_max =
-      offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
+  have hqk_w : quotBitsWhp U n_max ≤ w := (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
+  have hvb := valBits_le_w henv.2.2.2.2.2.2.1
   obtain ⟨hsafe, hvp, hres, hfr, hqv', hout⟩ := validProg_iterate_of_inv (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (body := csrShiftDownStepProg)
     (safe := CsrShiftDownStepPre) (d := (crt, i₀)) (n := m)
@@ -1314,65 +1144,23 @@ private theorem csrShiftDownLoop_spec {c U V w n_max base i₀ : ℕ}
     (fun j hj a t ⟨ha, hfr, hqv, hout⟩ => by
       have hpos1 : i₀ + a + 1 < n_max := by have := hlt (by omega); omega
       have hpos : i₀ + a < n_max := by omega
-      set qk := (csrShiftDown i₀ a (q₀, v₀)).1
-      set vk := (csrShiftDown i₀ a (q₀, v₀)).2
-      have hqn_lt : qk (i₀ + a + 1) < 2 ^ quotBitsWhp U n_max := by
-        rw [← (hqv (i₀ + a + 1) hpos1).1]; exact readPacked_lt _ _ _ _ _
-      have hvn_lt : vk (i₀ + a + 1) < 2 ^ valBits V := by
-        rw [← (hqv (i₀ + a + 1) hpos1).2]; exact readPacked_lt _ _ _ _ _
-      set m1 := writePacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w t.mem
-        (i₀ + a) (qk (i₀ + a + 1))
-      set m2 := writePacked (base + offValWhp c U w n_max) (valBits V) w m1
-        (i₀ + a) (vk (i₀ + a + 1))
-      have hstep_st : (Memory.spec 0).clientState t (csrShiftDownStepProg ((crt, i₀), a)) =
-          { mem := m2, frontier := t.frontier } := by
+      have hrun : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
+          (csrShiftDownStepProg ((crt, i₀), a))
+          { mem := csrQVWrite base c U V w n_max t.mem (i₀ + a)
+              ((csrShiftDown i₀ a (q₀, v₀)).1 (i₀ + a + 1))
+              ((csrShiftDown i₀ a (q₀, v₀)).2 (i₀ + a + 1))
+            frontier := t.frontier } (a + 1) 12 := by
         unfold csrShiftDownStepProg
         simp only [pure_bind]
-        rw [clientState_bind]
-        have hr1 : (Memory.spec 0).clientResult t
-            (readPackedGenProg (((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)),
-              i₀ + a + 1)) = qk (i₀ + a + 1) :=
-          (clientResult_readPackedProg _ _ _ _ _ _).trans (hqv (i₀ + a + 1) hpos1).1
-        change (Memory.spec 0).clientState t _ = _
-        rw [hr1, clientState_bind]
-        have hr2 : (Memory.spec 0).clientResult t
-            (readPackedGenProg (((crBase crt, crOffVal crt), (crValBits crt, crW crt)),
-              i₀ + a + 1)) = vk (i₀ + a + 1) :=
-          (clientResult_readPackedProg _ _ _ _ _ _).trans (hqv (i₀ + a + 1) hpos1).2
-        change (Memory.spec 0).clientState t _ = _
-        rw [hr2, clientState_bind, clientState_bind]
-        rfl
-      have hvp1 : ValidProg w (base + largeSpaceWhp c U V w n_max) t
-          (csrShiftDownStepProg ((crt, i₀), a)) := by
-        unfold csrShiftDownStepProg
-        simp only [pure_bind]
-        have hqk_w : quotBitsWhp U n_max ≤ w :=
-          (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
-        refine validProg_bind (validProg_readPacked hw hpos1 hsegb.1) ?_
-        refine validProg_bind (validProg_readPacked hw hpos1 hsegb.2.1) ?_
-        refine validProg_bind (validProg_writePacked hw hqk_w hpos hsegb.1) ?_
-        refine validProg_bind
-          (validProg_writePacked hw (valBits_le_w henv.2.2.2.2.2.2.1) hpos hsegb.2.1) ?_
-        exact validProg_pure _
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hpos1⟩, hvp1, ?_⟩
-      rw [hstep_st, csrShiftDownStepProg_res]
-      refine ⟨by omega, hfr, fun i hi => ?_, fun x hx => ?_⟩
-      · dsimp only [csrShiftDown, m2, m1]
-        rw [readPacked_writePacked_disjoint hw hi hpos (by omega)]
-        refine ⟨?_, ?_⟩
-        · by_cases heq : i = i₀ + a
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ hqn_lt, Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq, (hqv i hi).1]
-        · by_cases heq : i = i₀ + a
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ hvn_lt, Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq,
-              readPacked_writePacked_disjoint hw hi hpos (by omega), (hqv i hi).2]
-      · rw [← hout x hx]
-        dsimp only [m2, m1]
-        rw [writePacked_outside hw _ hpos _ (by omega),
-          writePacked_outside hw _ hpos _ (by omega)])
+        exact .mono ((CostBoundedStep.readPackedGen hw hpos1 hsegb.1 (hqv _ hpos1).1).bind
+          ((CostBoundedStep.readPackedGen hw hpos1 hsegb.2.1 (hqv _ hpos1).2).bind
+          ((CostBoundedStep.writePackedGen hw hqk_w hpos hsegb.1).bind
+          ((CostBoundedStep.writePackedGen hw hvb hpos hsegb.2.1).bind (.pure _ _))))) le_rfl
+      obtain ⟨hqv', hout'⟩ := csr_qv_write hw hqv hpos
+        (lt_two_pow_of_readPacked_eq (hqv _ hpos1).1) (lt_two_pow_of_readPacked_eq (hqv _ hpos1).2)
+      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hpos1⟩, hrun.validProg, ?_⟩
+      rw [hrun.clientState_eq, hrun.clientResult_eq]
+      exact ⟨by omega, hfr, hqv', fun x hx => (hout' x hx).trans (hout x hx)⟩)
     (a := k) (s := s) ⟨rfl, rfl, hqv, fun _ _ => rfl⟩
   rw [hres] at hqv'
   exact ⟨hsafe, hfr, hvp, hqv', hout⟩
@@ -1483,10 +1271,9 @@ private theorem csrShiftUpLoop_spec {c U V w n_max base N : ℕ}
         s'.mem a = s.mem a) := by
   intro crt m k q₀ v₀ s hkm hqv prog s'
   have hw := henv.2.1
-  have hseg := csr_seg_disjoint c U V w n_max
   have hsegb := csr_seg_base_bounds base c U V w n_max
-  have hpa : offPermAct c U V w n_max =
-      offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
+  have hqk_w : quotBitsWhp U n_max ≤ w := (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
+  have hvb := valBits_le_w henv.2.2.2.2.2.2.1
   obtain ⟨hsafe, hvp, hres, hfr, hqv', hout⟩ := validProg_iterate_of_inv (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (body := csrShiftUpStepProg)
     (safe := CsrShiftUpStepPre) (d := (crt, N)) (n := m)
@@ -1502,65 +1289,22 @@ private theorem csrShiftUpLoop_spec {c U V w n_max base N : ℕ}
       have hk_lt : a < N := by omega
       have hidx : N - a < n_max := by omega
       have hsrc : N - a - 1 < n_max := by omega
-      set qk := (csrShiftUp N a (q₀, v₀)).1
-      set vk := (csrShiftUp N a (q₀, v₀)).2
-      have hqp_lt : qk (N - a - 1) < 2 ^ quotBitsWhp U n_max := by
-        rw [← (hqv (N - a - 1) hsrc).1]; exact readPacked_lt _ _ _ _ _
-      have hvp_lt : vk (N - a - 1) < 2 ^ valBits V := by
-        rw [← (hqv (N - a - 1) hsrc).2]; exact readPacked_lt _ _ _ _ _
-      set m1 := writePacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w t.mem
-        (N - a) (qk (N - a - 1))
-      set m2 := writePacked (base + offValWhp c U w n_max) (valBits V) w m1
-        (N - a) (vk (N - a - 1))
-      have hstep_st : (Memory.spec 0).clientState t (csrShiftUpStepProg ((crt, N), a)) =
-          { mem := m2, frontier := t.frontier } := by
+      have hrun : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
+          (csrShiftUpStepProg ((crt, N), a))
+          { mem := csrQVWrite base c U V w n_max t.mem (N - a)
+              ((csrShiftUp N a (q₀, v₀)).1 (N - a - 1)) ((csrShiftUp N a (q₀, v₀)).2 (N - a - 1))
+            frontier := t.frontier } (a + 1) 12 := by
         unfold csrShiftUpStepProg
         simp only [pure_bind]
-        rw [clientState_bind]
-        have hr1 : (Memory.spec 0).clientResult t
-            (readPackedGenProg (((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)),
-              N - a - 1)) = qk (N - a - 1) :=
-          (clientResult_readPackedProg _ _ _ _ _ _).trans (hqv (N - a - 1) hsrc).1
-        change (Memory.spec 0).clientState t _ = _
-        rw [hr1, clientState_bind]
-        have hr2 : (Memory.spec 0).clientResult t
-            (readPackedGenProg (((crBase crt, crOffVal crt), (crValBits crt, crW crt)),
-              N - a - 1)) = vk (N - a - 1) :=
-          (clientResult_readPackedProg _ _ _ _ _ _).trans (hqv (N - a - 1) hsrc).2
-        change (Memory.spec 0).clientState t _ = _
-        rw [hr2, clientState_bind, clientState_bind]
-        rfl
-      have hvp1 : ValidProg w (base + largeSpaceWhp c U V w n_max) t
-          (csrShiftUpStepProg ((crt, N), a)) := by
-        unfold csrShiftUpStepProg
-        simp only [pure_bind]
-        have hqk_w : quotBitsWhp U n_max ≤ w :=
-          (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
-        refine validProg_bind (validProg_readPacked hw hsrc hsegb.1) ?_
-        refine validProg_bind (validProg_readPacked hw hsrc hsegb.2.1) ?_
-        refine validProg_bind (validProg_writePacked hw hqk_w hidx hsegb.1) ?_
-        refine validProg_bind
-          (validProg_writePacked hw (valBits_le_w henv.2.2.2.2.2.2.1) hidx hsegb.2.1) ?_
-        exact validProg_pure _
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk_lt, hN_lt⟩, hvp1, ?_⟩
-      rw [hstep_st, csrShiftUpStepProg_res]
-      refine ⟨by omega, hfr, fun i hi => ?_, fun x hx => ?_⟩
-      · dsimp only [csrShiftUp, m2, m1]
-        rw [readPacked_writePacked_disjoint hw hi hidx (by omega)]
-        refine ⟨?_, ?_⟩
-        · by_cases heq : i = N - a
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ hqp_lt, Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq, (hqv i hi).1]
-        · by_cases heq : i = N - a
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ hvp_lt, Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq,
-              readPacked_writePacked_disjoint hw hi hidx (by omega), (hqv i hi).2]
-      · rw [← hout x hx]
-        dsimp only [m2, m1]
-        rw [writePacked_outside hw _ hidx _ (by omega),
-          writePacked_outside hw _ hidx _ (by omega)])
+        exact .mono ((CostBoundedStep.readPackedGen hw hsrc hsegb.1 (hqv _ hsrc).1).bind
+          ((CostBoundedStep.readPackedGen hw hsrc hsegb.2.1 (hqv _ hsrc).2).bind
+          ((CostBoundedStep.writePackedGen hw hqk_w hidx hsegb.1).bind
+          ((CostBoundedStep.writePackedGen hw hvb hidx hsegb.2.1).bind (.pure _ _))))) le_rfl
+      obtain ⟨hqv', hout'⟩ := csr_qv_write hw hqv hidx
+        (lt_two_pow_of_readPacked_eq (hqv _ hsrc).1) (lt_two_pow_of_readPacked_eq (hqv _ hsrc).2)
+      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk_lt, hN_lt⟩, hrun.validProg, ?_⟩
+      rw [hrun.clientState_eq, hrun.clientResult_eq]
+      exact ⟨by omega, hfr, hqv', fun x hx => (hout' x hx).trans (hout x hx)⟩)
     (a := k) (s := s) ⟨rfl, rfl, hqv, fun _ _ => rfl⟩
   rw [hres] at hqv'
   exact ⟨hsafe, hfr, hvp, hqv', hout⟩
@@ -1727,56 +1471,29 @@ private theorem csrAdjustLoop_spec {c U V w n_max base b : ℕ} {dec : Bool}
           simp only [Bool.false_eq_true, ↓reduceIte]; omega
         · have := (hbnd idx hidx_le_M).1 rfl
           simp only [↓reduceIte]; omega
-      set m1 := writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem
-        idx nxtVal
-      have hstep_st : (Memory.spec 0).clientState t (csrAdjustStepProg ((crt, (b, decTag)), a)) =
-          { mem := m1, frontier := t.frontier } := by
-        unfold csrAdjustStepProg
-        simp only [pure_bind, clientState_bind_prog, runClient_state_readPackedGen]
-        have hr1 : (Memory.spec 0).clientResult t
-            (readPackedGenProg (((crBase crt, crOffFb crt), (crGBits crt, crW crt)), b + 1 + a)) =
-            fk idx :=
-          (clientResult_readPackedProg _ _ _ _ _ _).trans (hfb idx hidx_le_M)
-        rw [hr1]
-        have hcrN : crNMax crt = n_max := rfl
-        cases dec
-        · have hfk_lt : fk idx < n_max := by rw [hfk_idx]; exact (hbnd idx hidx_le_M).2 rfl
-          dsimp only [decTag, nxtVal]
-          simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one, hcrN, hfk_lt,
-            clientState_bind_prog, runClient_state_writePackedGen]
-          rfl
-        · dsimp only [decTag, nxtVal]
-          simp only [↓reduceIte]
-          by_cases hpos_fk : 0 < fk idx
-          · simp only [hpos_fk, ↓reduceIte, clientState_bind_prog,
-              runClient_state_writePackedGen]
-            rfl
-          · have hfk0 : fk idx = 0 := by omega
-            simp only [hpos_fk, ↓reduceIte,
-              clientState_bind_prog, runClient_state_writePackedGen]
-            dsimp only [m1, nxtVal]
-            simp only [↓reduceIte, hfk0, Nat.zero_sub]
-            rfl
-      have hvp1 : ValidProg w (base + largeSpaceWhp c U V w n_max) t
-          (csrAdjustStepProg ((crt, (b, decTag)), a)) := by
+      have hrun : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
+          (csrAdjustStepProg ((crt, (b, decTag)), a))
+          { mem := writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem
+              idx nxtVal
+            frontier := t.frontier } (a + 1) (2 + (4 + 0)) := by
         unfold csrAdjustStepProg
         simp only [pure_bind]
-        refine validProg_bind (validProg_readPacked hw hidx_lt hsegb.2.2) ?_
-        rw [clientState_readPackedGen]
-        split_ifs <;>
-          exact validProg_bind (validProg_writePacked hw hg_le hidx_lt hsegb.2.2)
-            (validProg_pure _)
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hidx_le_M⟩, hvp1, ?_⟩
-      rw [hstep_st, csrAdjustStepProg_res]
-      refine ⟨by omega, hfr, fun x hx => ?_, fun x hx => ?_⟩
-      · dsimp only [csrAdjustStarts, m1]
-        by_cases heq : x = idx
-        · subst heq
-          rw [readPacked_writePacked_self _ _ _ _ _ (lt_two_pow_globalPtrBits_of_le_n_max hnxt_le),
-            Function.update_self]
-        · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq, hfb x hx]
-      · rw [← hout x hx]
-        exact writePacked_outside hw _ hidx_lt _ (by omega))
+        have hwr (val : ℕ) := (CostBoundedStep.writePackedGen
+          (F := base + largeSpaceWhp c U V w n_max) (s := t) (v := val) hw hg_le hidx_lt
+          hsegb.2.2).bind (g := fun _ => pure (a + 1)) (.pure _ _)
+        refine (CostBoundedStep.readPackedGen hw hidx_lt hsegb.2.2 (hfb idx hidx_le_M)).bind ?_
+        cases dec
+        · exact .if_neg (by decide) (.if_pos (hfk_idx ▸ (hbnd idx hidx_le_M).2 rfl) (hwr _))
+        · by_cases hpos_fk : 0 < fk idx
+          · exact .if_pos rfl (.if_pos hpos_fk (hwr _))
+          · have h0 : nxtVal = 0 := by simp only [nxtVal, ↓reduceIte]; omega
+            exact .if_pos rfl (.if_neg hpos_fk (h0 ▸ hwr 0))
+      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hidx_le_M⟩, hrun.validProg, ?_⟩
+      rw [hrun.clientState_eq, hrun.clientResult_eq]
+      exact ⟨by omega, hfr,
+        fun x hx => readPacked_writePacked_update hw
+          (lt_two_pow_globalPtrBits_of_le_n_max hnxt_le) (hfb x hx),
+        fun x hx => (writePacked_outside hw _ hidx_lt _ (by omega)).trans (hout x hx)⟩)
     (a := k) (s := s) ⟨rfl, rfl, hfb, fun _ _ => rfl⟩
   rw [hres] at hfb'
   exact ⟨hsafe, hfr, hvp, hfb', hout⟩
@@ -1957,20 +1674,11 @@ private theorem csrSplitAndBoundsProg_spec {c U V w n_max base u_val : ℕ}
     (w := w) (n_max := n_max) (base := base) hth s
   obtain ⟨hfs_st, hfs_res, _, hfs_vp⟩ := feistelSplitRtProg_spec (V := V) (u_val := u_val) henv
     hseed (s := s)
-  dsimp only
   unfold csrSplitAndBoundsProg
   simp only [hwp1]
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [clientState_bind_prog, hmh_st, hmh_res, hmc_st, hfs_st]; rfl
-  · simp only [clientResult_bind, clientResult_pure_whp, hmh_st, hmh_res, hmc_st, hmc_res,
-      hfs_st, hfs_res]
-  · refine validProg_bind hmh_vp ?_
-    rw [hmh_st, hmh_res]
-    refine validProg_bind hmc_vp ?_
-    rw [hmc_st, hmc_res]
-    refine validProg_bind hfs_vp ?_
-    rw [hfs_st]
-    exact validProg_pure _
+  exact CostBoundedStep.spec ((CostBoundedStep.mk hmh_st hmh_res le_rfl hmh_vp).bind
+    ((CostBoundedStep.mk hmc_st hmc_res le_rfl hmc_vp).bind
+      ((CostBoundedStep.mk hfs_st hfs_res le_rfl hfs_vp).bind (.pure _ _))))
 
 private theorem realizes_csrPrefixGen :
     Realizes .exact csrPrefixGenProg
@@ -2007,66 +1715,46 @@ private theorem csrPrefixGenProg_invariant {c U V w n_max base u_val : ℕ}
       out.2.1.2 ≤ out.2.2.1 ∧
       out.2.2.1 ≤ n_max ∧
       out.2.2.2 ≤ n_max) := by
-  obtain ⟨hsb_st, hsb_res, _⟩ := csrSplitAndBoundsProg_spec (V := V) (u_val := u_val) henv hseed
-    (s := s)
-  dsimp only
-  unfold csrPrefixGenProg
-  set crt := mkCsrRt c U V w n_max base
+  obtain ⟨hsb_st, hsb_res, hsb_vp⟩ := csrSplitAndBoundsProg_spec (V := V) (u_val := u_val) henv
+    hseed (s := s)
+  have hw := henv.2.1
+  have hsegb := csr_seg_base_bounds base c U V w n_max
+  set M := numBucketsWhp n_max
   set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
-  set q_val := keyQuotient (bWhp n_max) u_val
+  have hb_lt : b < M := feistelBucket_lt _ _ u_val
+  have hread (i : ℕ) (hi : i ≤ M) := CostBoundedStep.readPackedGen (s := s) hw
+    (Nat.lt_succ_of_le hi) hsegb.2.2 rfl
   set lo := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem b
   set hi := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem (b + 1)
-  set N := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem
-    (numBucketsWhp n_max)
-  have hr_b : (Memory.spec 0).clientResult s
-      (readPackedGenProg (((crBase crt, crOffFb crt), (crGBits crt, crW crt)), b)) = lo :=
-    clientResult_readPackedProg _ _ _ _ _ _
-  have hr_b1 : (Memory.spec 0).clientResult s
-      (readPackedGenProg (((crBase crt, crOffFb crt), (crGBits crt, crW crt)), b + 1)) = hi :=
-    clientResult_readPackedProg _ _ _ _ _ _
-  have hr_M : (Memory.spec 0).clientResult s
-      (readPackedGenProg (((crBase crt, crOffFb crt), (crGBits crt, crW crt)), crM crt)) = N :=
-    clientResult_readPackedProg _ _ _ _ _ _
-  have hb_lt : b < crM crt := feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.1) u_val
-  have hcrN : crNMax crt = n_max := rfl
-  refine ⟨?_, ?_, ?_⟩
-  · rw [clientState_bind, hsb_st, hsb_res]
-    unfold csrReadAndScanProg
-    simp only [pure_bind, hb_lt, ↓reduceIte, clientState_bind_prog, runClient_state_readPackedGen]
-    rw [hr_b, hr_b1, hr_M, hcrN]
-    by_cases h1 : hi < lo
-    · simp only [h1, ↓reduceIte]; rfl
-    · simp only [h1, ↓reduceIte]
-      by_cases h2 : N < hi
-      · simp only [h2, ↓reduceIte]; rfl
-      · simp only [h2, ↓reduceIte]
-        by_cases h3 : n_max < N
-        · simp only [h3, ↓reduceIte]; rfl
-        · simp only [h3, ↓reduceIte, clientState_bind_prog]
-          exact (csrScanLoop_spec (lo := lo) (q_val := q_val) henv s (hi - lo) 0 0
-            (by omega) (Nat.zero_le _)).2.1
-  · rw [clientResult_bind, hsb_st, hsb_res]
-    unfold csrReadAndScanProg
-    simp only [pure_bind, hb_lt, ↓reduceIte, clientResult_bind, runClient_state_readPackedGen]
-    rw [hr_b, hr_b1, hr_M, hcrN]
-    split_ifs <;> simp only [clientResult_bind, clientResult_pure_whp]
-  · rw [clientResult_bind, hsb_st, hsb_res]
-    unfold csrReadAndScanProg
-    simp only [pure_bind, hb_lt, ↓reduceIte, clientResult_bind, runClient_state_readPackedGen]
-    rw [hr_b, hr_b1, hr_M, hcrN]
-    by_cases h1 : hi < lo
-    · simp only [h1, ↓reduceIte, clientResult_pure_whp, Nat.zero_ne_one, IsEmpty.forall_iff]
-    · simp only [h1, ↓reduceIte]
-      by_cases h2 : N < hi
-      · simp only [h2, ↓reduceIte, clientResult_pure_whp, Nat.zero_ne_one, IsEmpty.forall_iff]
-      · simp only [h2, ↓reduceIte]
-        by_cases h3 : n_max < N
-        · simp only [h3, ↓reduceIte, clientResult_pure_whp, Nat.zero_ne_one, IsEmpty.forall_iff]
-        · simp only [h3, ↓reduceIte, clientResult_bind, clientResult_pure_whp]
-          intro _
-          have hsc := csrScanLoop_spec (lo := lo) (q_val := q_val) henv s (hi - lo) 0 0
-            (by omega) (Nat.zero_le _)
-          exact ⟨hb_lt, by omega, by omega, by omega, hsc.2.2.1⟩
+  set N := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem M
+  have hsb := CostBoundedStep.mk hsb_st hsb_res le_rfl hsb_vp
+  -- Every branch is a read-only run whose result has the stated shape.
+  suffices ∃ r C, CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+      (csrPrefixGenProg ((mkWhpParams c U V w n_max, base), u_val)) s r C ∧
+      r.1.1.1 = mkCsrRt c U V w n_max base ∧
+      (r.1.1.2 = 1 → r.1.2.1 < M ∧ r.2.1.1 ≤ r.2.1.2 ∧ r.2.1.2 ≤ r.2.2.1 ∧ r.2.2.1 ≤ n_max ∧
+        r.2.2.2 ≤ n_max) by
+    obtain ⟨r, C, h, h1, h2⟩ := this
+    dsimp only
+    rw [h.clientState_eq, h.clientResult_eq]
+    exact ⟨rfl, h1, h2⟩
+  unfold csrPrefixGenProg csrReadAndScanProg
+  simp only [pure_bind]
+  by_cases h1 : hi < lo
+  · exact ⟨_, _, hsb.bind (.if_pos hb_lt ((hread b hb_lt.le).bind ((hread (b + 1) hb_lt).bind
+      ((hread M le_rfl).bind (.if_pos h1 (.pure _ _)))))), rfl, nofun⟩
+  by_cases h2 : N < hi
+  · exact ⟨_, _, hsb.bind (.if_pos hb_lt ((hread b hb_lt.le).bind ((hread (b + 1) hb_lt).bind
+      ((hread M le_rfl).bind (.if_neg h1 (.if_pos h2 (.pure _ _))))))), rfl, nofun⟩
+  by_cases h3 : n_max < N
+  · exact ⟨_, _, hsb.bind (.if_pos hb_lt ((hread b hb_lt.le).bind ((hread (b + 1) hb_lt).bind
+      ((hread M le_rfl).bind (.if_neg h1 (.if_neg h2 (.if_pos h3 (.pure _ _)))))))), rfl, nofun⟩
+  have hsc := csrScanLoop_spec (lo := lo) (q_val := keyQuotient (bWhp n_max) u_val) henv s
+    (hi - lo) 0 0 (by omega) (Nat.zero_le _)
+  exact ⟨_, _, hsb.bind (.if_pos hb_lt ((hread b hb_lt.le).bind ((hread (b + 1) hb_lt).bind
+    ((hread M le_rfl).bind (.if_neg h1 (.if_neg h2 (.if_neg h3
+      ((CostBoundedStep.mk hsc.2.1 rfl le_rfl hsc.2.2.2.1).bind (.pure _ _))))))))), rfl,
+    fun _ => ⟨hb_lt, Nat.not_lt.mp h1, Nat.not_lt.mp h2, Nat.not_lt.mp h3, hsc.2.2.1⟩⟩
 
 private theorem csrScanRange_congr {q1 q2 : ℕ → ℕ} {lo q_val : ℕ} :
     ∀ len, (∀ k < len, q1 (lo + k) = q2 (lo + k)) →
@@ -2123,76 +1811,29 @@ private theorem csrPrefixGenProg_spec {c U V w n_max base u_val : ℕ} {θ : See
   have hsegb := csr_seg_base_bounds base c U V w n_max
   obtain ⟨hsb_st, hsb_res, hsb_vp⟩ := csrSplitAndBoundsProg_spec (V := V) (u_val := u_val)
     henv hseed (s := s)
-  set M := numBucketsWhp n_max
-  set h1 := bktHash c U n_max θ.1
-  set b := feistelBucket (bWhp n_max) h1 u_val
-  set q_val := keyQuotient (bWhp n_max) u_val
-  set crt := mkCsrRt c U V w n_max base
-  have hb_lt : b < M := feistelBucket_lt (bWhp n_max) h1 u_val
-  have hmono := fbStart_mono_of_adj hv.2.1
+  set M := numBucketsWhp n_max with hM
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
+  have hb_lt : b < M := feistelBucket_lt _ _ u_val
   have hlo_hi : csr.fbStart b ≤ csr.fbStart (b + 1) := hv.2.1 b hb_lt
-  have hhi_N : csr.fbStart (b + 1) ≤ csr.fbStart M := hmono (b + 1) M (by omega) le_rfl
+  have hhi_N : csr.fbStart (b + 1) ≤ csr.fbStart M :=
+    fbStart_mono_of_adj hv.2.1 (b + 1) M (by omega) le_rfl
   have hN_le : csr.fbStart M ≤ n_max := hv.2.2.1
-  have hnot1 : ¬(csr.fbStart (b + 1) < csr.fbStart b) := Nat.not_lt.mpr hlo_hi
-  have hnot2 : ¬(csr.fbStart M < csr.fbStart (b + 1)) := Nat.not_lt.mpr hhi_N
-  have hnot3 : ¬(n_max < csr.fbStart M) := Nat.not_lt.mpr hN_le
   set len := csr.fbStart (b + 1) - csr.fbStart b
-  have hscan := csrScanLoop_spec (lo := csr.fbStart b) (q_val := q_val) henv s
-    len 0 0 (by omega) (Nat.zero_le _)
-  have hq_congr : csrScanRange
-      (fun i => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem i)
-      (csr.fbStart b) q_val len =
-      csrScanRange csr.qArr (csr.fbStart b) q_val len :=
-    csrScanRange_congr len fun k hk => (hrep.2.2 (csr.fbStart b + k) (by omega)).1
-  have hscan_res : (Memory.spec 0).clientResult s
-      (csrScanLoopProg (((crt, (csr.fbStart b, q_val)), (0, 0)), len)) =
-      (len, csrScanRange csr.qArr (csr.fbStart b) q_val len) := by
-    have hr := hscan.2.2.2.2 rfl
-    rw [Nat.zero_add] at hr
-    rwa [hq_congr] at hr
-  have hr_b : (Memory.spec 0).clientResult s
-      (readPackedGenProg (((crBase crt, crOffFb crt), (crGBits crt, crW crt)), b)) =
-      csr.fbStart b :=
-    (clientResult_readPackedProg _ _ _ _ _ _).trans (hrep.2.1 b hb_lt.le)
-  have hr_b1 : (Memory.spec 0).clientResult s
-      (readPackedGenProg (((crBase crt, crOffFb crt), (crGBits crt, crW crt)), b + 1)) =
-      csr.fbStart (b + 1) :=
-    (clientResult_readPackedProg _ _ _ _ _ _).trans (hrep.2.1 (b + 1) hb_lt)
-  have hr_M : (Memory.spec 0).clientResult s
-      (readPackedGenProg (((crBase crt, crOffFb crt), (crGBits crt, crW crt)), M)) =
-      csr.fbStart M :=
-    (clientResult_readPackedProg _ _ _ _ _ _).trans (hrep.2.1 M le_rfl)
-  have hcrM : crM crt = M := rfl
-  have hcrN : crNMax crt = n_max := rfl
-  have hst_all := (csrPrefixGenProg_invariant (V := V) (u_val := u_val) henv hseed).1
-  dsimp only
-  refine ⟨hst_all, ?_, ?_⟩
-  · unfold csrPrefixGenProg
-    rw [clientResult_bind, hsb_st, hsb_res]
-    unfold csrReadAndScanProg
-    simp only [pure_bind, hcrM, hb_lt, ↓reduceIte, clientResult_bind,
-      runClient_state_readPackedGen]
-    rw [hr_b, hr_b1, hr_M, hcrN]
-    simp only [hnot1, hnot2, hnot3, ↓reduceIte, clientResult_bind, clientResult_pure_whp]
-    dsimp only [crt, len, b] at hscan_res ⊢
-    rw [hscan_res]
-  · unfold csrPrefixGenProg
-    refine validProg_bind hsb_vp ?_
-    rw [hsb_st, hsb_res]
-    unfold csrReadAndScanProg
-    simp only [pure_bind, hcrM, hb_lt, ↓reduceIte]
-    refine validProg_bind
-      (validProg_readPacked hw (by omega : b < M + 1) hsegb.2.2) ?_
-    rw [clientState_readPackedGen, hr_b]
-    refine validProg_bind
-      (validProg_readPacked hw (by omega : b + 1 < M + 1) hsegb.2.2) ?_
-    rw [clientState_readPackedGen, hr_b1]
-    refine validProg_bind
-      (validProg_readPacked hw (Nat.lt_succ_self M) hsegb.2.2) ?_
-    rw [clientState_readPackedGen, hr_M, hcrN]
-    simp only [hnot1, hnot2, hnot3, ↓reduceIte]
-    refine validProg_bind hscan.2.2.2.1 ?_
-    exact validProg_pure _
+  have hscan := csrScanLoop_spec (lo := csr.fbStart b) (q_val := keyQuotient (bWhp n_max) u_val)
+    henv s len 0 0 (by omega) (Nat.zero_le _)
+  have hscan_res := hscan.2.2.2.2 rfl
+  rw [Nat.zero_add, csrScanRange_congr len fun k hk => (hrep.2.2 (csr.fbStart b + k) (by omega)).1]
+    at hscan_res
+  have hread (i : ℕ) (hi : i ≤ M) := CostBoundedStep.readPackedGen (s := s) hw
+    (Nat.lt_succ_of_le hi) hsegb.2.2 (hrep.2.1 i hi)
+  unfold csrPrefixGenProg csrReadAndScanProg
+  simp only [pure_bind]
+  exact CostBoundedStep.spec ((CostBoundedStep.mk hsb_st hsb_res le_rfl hsb_vp).bind
+    (.if_pos hb_lt ((hread b hb_lt.le).bind ((hread (b + 1) hb_lt).bind ((hread M le_rfl).bind
+      (.if_neg (Nat.not_lt.mpr hlo_hi) (.if_neg (Nat.not_lt.mpr hhi_N)
+        (.if_neg (Nat.not_lt.mpr hN_le)
+          ((CostBoundedStep.mk hscan.2.1 hscan_res le_rfl hscan.2.2.2.1).bind
+            (.pure _ _))))))))))
 
 /-- Precondition for `csrStepBodyProg` (`d = ((pre, opTag), v_val)`, 18 words). -/
 private def CsrStepBodyPre (w : ℕ) (d : (CsrPrefixOut × ℕ) × ℕ) (_s : Memory.State) : Prop :=
@@ -2358,6 +1999,25 @@ theorem realizes_csrStepOpGen :
        · rw [hM, hN]; exact hok)
   )
 
+/-- The conclusion of `csrStepOpGenProg_spec`, read off a run that ends in a state representing the
+seed and `csr'` and agreeing with `s` outside the large region. -/
+private theorem csr_step_of_run {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max} {csr' : CsrState}
+    {s s' : Memory.State} {prog : Memory.Prog (ℕ × ℕ)} {r res : ℕ × ℕ} {C : ℕ}
+    (h : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s prog s' r C)
+    (hseed : SeedWhpMemRep base c U w n_max θ s'.mem)
+    (hrep : CsrMemRep base c U V w n_max csr' s'.mem) (hfr : s'.frontier = s.frontier)
+    (hout : ∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → s'.mem a = s.mem a)
+    (hres : r = res) :
+    SeedWhpMemRep base c U w n_max θ ((Memory.spec 0).clientState s prog).mem ∧
+    CsrMemRep base c U V w n_max csr' ((Memory.spec 0).clientState s prog).mem ∧
+    ((Memory.spec 0).clientState s prog).frontier = s.frontier ∧
+    (Memory.spec 0).clientResult s prog = res ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
+    (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) →
+      ((Memory.spec 0).clientState s prog).mem a = s.mem a) := by
+  rw [h.clientState_eq, h.clientResult_eq]
+  exact ⟨hseed, hrep, hfr, hres, h.validProg, hout⟩
+
 theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
     {csr : CsrState} {dict : Dictionary.State U} {s : Memory.State}
     (henv : WhpLargeEnv c U V w n_max w base)
@@ -2377,56 +2037,34 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → s'.mem a = s.mem a) := by
   have hw := henv.2.1
   have hnU := henv.2.2.2.2.1
+  have hvb := valBits_le_w henv.2.2.2.2.2.2.1
   have hseg := csr_seg_disjoint c U V w n_max
   have hsegb := csr_seg_base_bounds base c U V w n_max
   have hpa : offPermAct c U V w n_max =
       offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
-  have hpa_le_fb : offPermAct c U V w n_max ≤ offFbStart c U V w n_max := hseg.2.2.2.2.2.2
-  set M := numBucketsWhp n_max
+  set M := numBucketsWhp n_max with hM
   set h1 := bktHash c U n_max θ.1
   set crt := mkCsrRt c U V w n_max base
   have hmono := fbStart_mono_of_adj hv.2.1
   have hN_le : csr.fbStart M ≤ n_max := hv.2.2.1
-  have hcrM : crM (mkCsrRt c U V w n_max base) = M := rfl
-  have hcrN : crNMax (mkCsrRt c U V w n_max base) = n_max := rfl
+  -- A run that changes memory only in the quotient, value and bucket-start arrays keeps the seed,
+  -- the mode header and everything outside the large region.
+  have hframe {mem' : ℕ → ℕ} (hagree : ∀ a, (a < base + offQuotWhp c w n_max ∨
+      base + offFbStart c U V w n_max + packedWords (M + 1) (globalPtrBits n_max) w ≤ a) →
+        mem' a = s.mem a) :
+      SeedWhpMemRep base c U w n_max θ mem' ∧ mem' (base + hdrMode) = 2 ∧
+      (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → mem' a = s.mem a) :=
+    ⟨SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hagree a (.inl ha2)).symm) hseed,
+      (hagree _ (.inl (by dsimp only [hdrMode]; omega))).trans hrep.1,
+      fun a ha => hagree a (by omega)⟩
   dsimp only
-  cases op with
-  | query u =>
-    obtain ⟨hpre_st, hpre_res, hpre_vp⟩ :=
-      csrPrefixGenProg_spec (u_val := u.val) henv hseed hrep hv
-    set b := feistelBucket (bWhp n_max) h1 u.val
-    set q_val := keyQuotient (bWhp n_max) u.val
-    have hb_lt : b < M := feistelBucket_lt (bWhp n_max) h1 u.val
-    have hlo_hi : csr.fbStart b ≤ csr.fbStart (b + 1) := hv.2.1 b hb_lt
-    have hhi_N : csr.fbStart (b + 1) ≤ csr.fbStart M := hmono (b + 1) M (by omega) le_rfl
-    set f1 := csrScanRange csr.qArr (csr.fbStart b) q_val (csr.fbStart (b + 1) - csr.fbStart b)
-    dsimp only [encodeOpWhp, csrStepOp]
-    unfold csrStepOpGenProg
-    have hPrefix := bind_of_readOnly hpre_st hpre_res hpre_vp
-    simp only [(hPrefix _ _).1, (hPrefix _ _).2.1, (hPrefix _ _).2.2.2]
-    unfold csrStepBodyProg
-    simp only [pure_bind, ↓reduceIte]
-    by_cases hf0 : f1 = 0
-    · simp only [hf0, ↓reduceIte]
-      refine ⟨hseed, hrep, rfl, ?_, validProg_pure _, fun _ _ => rfl⟩
-      simp only [clientResult_pure_whp]
-      change (0, 0) = encodeOptRes (if f1 = 0 then none else some (csr.vArr (f1 - 1)))
-      simp [hf0, encodeOptRes]
-    · obtain ⟨_, hlt_hi⟩ := csrScanRange_lt_of_ne_zero _ hf0
-      have hidx_lt : f1 - 1 < n_max := by omega
-      simp only [hf0, ↓reduceIte, clientState_bind_prog, runClient_state_readPackedGen]
-      refine ⟨hseed, hrep, rfl, ?_,
-        validProg_bind (validProg_readPacked hw hidx_lt hsegb.2.1) (validProg_pure _),
-        fun _ _ => rfl⟩
-      rw [clientResult_bind, clientResult_pure_whp, clientResult_readPackedGen]
-      change (1, readPacked (base + offValWhp c U w n_max) (valBits V) w s.mem (f1 - 1)) =
-        encodeOptRes (if f1 = 0 then none else some (csr.vArr (f1 - 1)))
-      rw [(hrep.2.2 (f1 - 1) hidx_lt).2, ite_eq_right hf0]
-      rfl
-  | insert u v =>
-    have hv_lt : v < V := hvalid.2
-    obtain ⟨hpre_st, hpre_res, hpre_vp⟩ :=
-      csrPrefixGenProg_spec (u_val := u.val) henv hseed hrep hv
+  rcases op with u | ⟨u, v⟩ | u <;> dsimp only [encodeOpWhp, csrStepOp] <;>
+    unfold csrStepOpGenProg csrStepBodyProg <;>
+    simp only [pure_bind, Nat.reduceEqDiff, ↓reduceIte] <;>
+    obtain ⟨hpre_st, hpre_res, hpre_vp⟩ := csrPrefixGenProg_spec (u_val := u.val) henv hseed hrep hv
+  -- The prefix (bucket, quotient, bucket range and scan for the key) is shared by all operations.
+  all_goals
+    have hpre := CostBoundedStep.mk (C := memoryCost _ s) hpre_st hpre_res le_rfl hpre_vp
     set b := feistelBucket (bWhp n_max) h1 u.val
     set q_val := keyQuotient (bWhp n_max) u.val
     have hb_lt : b < M := feistelBucket_lt (bWhp n_max) h1 u.val
@@ -2435,184 +2073,78 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     set N := csr.fbStart M
     have hhi_N : hi ≤ N := hmono (b + 1) M (by omega) le_rfl
     set f1 := csrScanRange csr.qArr (csr.fbStart b) q_val (hi - csr.fbStart b)
-    have h10 : ¬(1 = 0) := Nat.one_ne_zero
-    dsimp only [encodeOpWhp, csrStepOp]
-    unfold csrStepOpGenProg
-    have hPrefix := bind_of_readOnly hpre_st hpre_res hpre_vp
-    simp only [(hPrefix _ _).1, (hPrefix _ _).2.1, (hPrefix _ _).2.2.2]
-    unfold csrStepBodyProg
-    simp only [pure_bind, ↓reduceIte, h10]
+  · by_cases hf0 : f1 = 0
+    · exact csr_step_of_run (hpre.bind (.if_pos rfl (.if_pos hf0 (.pure s _)))) hseed hrep rfl
+        (fun _ _ => rfl) (by rw [show csrQuery csr b q_val = none from ite_eq_left hf0]; rfl)
+    · obtain ⟨_, hlt_hi⟩ := csrScanRange_lt_of_ne_zero _ hf0
+      have hidx : f1 - 1 < n_max := by omega
+      exact csr_step_of_run (hpre.bind (.if_pos rfl (.if_neg hf0
+        ((CostBoundedStep.readPackedGen hw hidx hsegb.2.1 (hrep.2.2 _ hidx).2).bind (.pure s _)))))
+        hseed hrep rfl (fun _ _ => rfl)
+        (by rw [show csrQuery csr b q_val = some _ from ite_eq_right hf0]; rfl)
+  · have hv_lt : v < V := hvalid.2
     by_cases hf0 : f1 = 0
-    · have hdict_none : dict u = none := by
-        rw [← csrQuery_spec hv u]
-        change (if f1 = 0 then none else some (csr.vArr (f1 - 1))) = none
-        exact ite_eq_left hf0
-      have hN_lt : N < n_max := by
+    · have hN_lt : N < n_max := by
         rcases hvalid.1 with hlt_card | hsome
         · rwa [hv.bucket_and_dom_card.2] at hlt_card
-        · rw [hdict_none] at hsome; cases hsome
+        · have hnone : dict u = none := (csrQuery_spec hv u).symm.trans (ite_eq_left hf0)
+          rw [hnone] at hsome; cases hsome
       have hhi_lt : hi < n_max := hhi_N.trans_lt hN_lt
-      have hsu := csrShiftUpLoop_spec henv hN_lt (N - hi) 0 csr.qArr csr.vArr s
-        (by omega) hrep.2.2
+      have hsu := csrShiftUpLoop_spec henv hN_lt (N - hi) 0 csr.qArr csr.vArr s (by omega) hrep.2.2
       rw [Nat.zero_add] at hsu
       set s_su := (Memory.spec 0).clientState s (csrShiftUpLoopProg (((crt, N), 0), N - hi))
-      set s_wq : Memory.State :=
-        { mem := writePacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s_su.mem
-            hi q_val
-          frontier := s_su.frontier }
+      obtain ⟨hqv_wv, hout_wv⟩ := csr_qv_write (x := q_val) (y := v) hw hsu.2.2.2.1 hhi_lt
+        (quot_lt_two_pow_quotBits hnU u.isLt) (val_lt_two_pow_valBits hv_lt)
       set s_wv : Memory.State :=
-        { mem := writePacked (base + offValWhp c U w n_max) (valBits V) w s_wq.mem hi v
-          frontier := s_wq.frontier }
-      have hfb_wv : ∀ x ≤ M,
-          readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s_wv.mem x =
-            csr.fbStart x := by
-        intro x hx
-        have hx_lt : x < M + 1 := by omega
-        dsimp only [s_wv, s_wq]
-        rw [readPacked_writePacked_disjoint hw hx_lt hhi_lt (by omega),
-          readPacked_writePacked_disjoint hw hx_lt hhi_lt (by omega),
-          readPacked_congr hw (hidx := hx_lt)
-            (fun a ⟨ha1, ha2⟩ => hsu.2.2.2.2 a (Or.inr (by omega))),
-          hrep.2.1 x hx]
-      have hbnd_ins : ∀ x ≤ M,
-          (false = true → csr.fbStart x ≤ n_max) ∧ (false = false → csr.fbStart x < n_max) :=
-        fun x hx => ⟨fun h => Bool.noConfusion h, fun _ => (hmono x M hx le_rfl).trans_lt hN_lt⟩
+        { mem := csrQVWrite base c U V w n_max s_su.mem hi q_val v, frontier := s_su.frontier }
       have hadj := csrAdjustLoop_spec (b := b) (dec := false) henv (M - b) 0 csr.fbStart s_wv
-        (by omega) hbnd_ins hfb_wv
-      simp only [Nat.zero_add, Bool.false_eq_true, ↓reduceIte] at hadj
+        (by omega)
+        (fun x hx => ⟨fun h => Bool.noConfusion h, fun _ => (hmono x M hx le_rfl).trans_lt hN_lt⟩)
+        (fun x hx => (readPacked_congr hw (hidx := (by omega : x < M + 1)) fun a ⟨ha1, ha2⟩ =>
+          (hout_wv a (.inr (by omega))).trans (hsu.2.2.2.2 a (.inr (by omega)))).trans
+            (hrep.2.1 x hx))
+      simp only [Nat.zero_add, Bool.false_eq_true, ↓reduceIte, ← hM] at hadj
       set s_fin := (Memory.spec 0).clientState s_wv (csrAdjustLoopProg (((crt, (b, 0)), 0), M - b))
-      simp only [hf0, ↓reduceIte]
-      rw [hcrN, hcrM]
-      simp only [hN_lt, ↓reduceIte, clientState_bind_prog, runClient_state_writePackedGen]
-      have hmem_before_quot : ∀ a, a < base + offQuotWhp c w n_max → s_fin.mem a = s.mem a := by
-        intro a ha
-        rw [hadj.2.2.2.2 a (Or.inl (by omega))]
-        dsimp only [s_wv, s_wq]
-        rw [writePacked_outside hw _ hhi_lt _ (by omega),
-          writePacked_outside hw _ hhi_lt _ (by omega),
-          hsu.2.2.2.2 a (Or.inl ha)]
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-      · change SeedWhpMemRep base c U w n_max θ s_fin.mem
-        exact SeedWhpMemRep.congr_hash hw
-          (fun a _ ha2 => (hmem_before_quot a ha2).symm) hseed
-      · change CsrMemRep base c U V w n_max (csrInsert M csr b q_val v) s_fin.mem
-        have hcsr_eq : csrInsert M csr b q_val v =
-            ⟨csrAdjustStarts b false (M - b) csr.fbStart,
-             Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).1 hi q_val,
-             Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).2 hi v⟩ := by
-          unfold csrInsert; simp [hi, N, f1, hf0]
-        rw [hcsr_eq]
-        refine ⟨?_, hadj.2.2.2.1, fun i hi_n => ⟨?_, ?_⟩⟩
-        · rw [hmem_before_quot (base + hdrMode) (by dsimp only [hdrMode]; omega)]
-          exact hrep.1
-        · rw [readPacked_congr hw (hidx := hi_n)
-            (fun a ⟨ha1, ha2⟩ => hadj.2.2.2.2 a (Or.inl (by omega)))]
-          dsimp only [s_wv, s_wq]
-          rw [readPacked_writePacked_disjoint hw hi_n hhi_lt (by omega)]
-          by_cases heq : i = hi
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ (quot_lt_two_pow_quotBits hnU u.isLt),
-              Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq,
-              (hsu.2.2.2.1 i hi_n).1]
-        · rw [readPacked_congr hw (hidx := hi_n)
-            (fun a ⟨ha1, ha2⟩ => hadj.2.2.2.2 a (Or.inl (by omega)))]
-          dsimp only [s_wv]
-          by_cases heq : i = hi
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ (val_lt_two_pow_valBits hv_lt),
-              Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq]
-            dsimp only [s_wq]
-            rw [readPacked_writePacked_disjoint hw hi_n hhi_lt (by omega),
-              (hsu.2.2.2.1 i hi_n).2]
-      · change s_fin.frontier = s.frontier
-        rw [hadj.2.1]
-        exact hsu.2.1
-      · simp only [clientResult_bind, clientResult_pure_whp, encodeOptRes]
-      · have hqk_w : quotBitsWhp U n_max ≤ w :=
-          (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
-        refine validProg_bind hsu.2.2.1 ?_
-        refine validProg_bind (validProg_writePacked hw hqk_w hhi_lt hsegb.1) ?_
-        refine validProg_bind
-          (validProg_writePacked hw (valBits_le_w henv.2.2.2.2.2.2.1) hhi_lt hsegb.2.1) ?_
-        refine validProg_bind hadj.2.2.1 ?_
-        exact validProg_pure _
-      · intro a ha
-        change s_fin.mem a = s.mem a
-        rcases ha with ha_lo | ha_hi
-        · exact hmem_before_quot a (by omega)
-        · have hfb_end := hsegb.2.2
-          dsimp only [M] at hfb_end
-          rw [hadj.2.2.2.2 a (Or.inr (by omega))]
-          dsimp only [s_wv, s_wq]
-          rw [writePacked_outside hw _ hhi_lt _ (by omega),
-            writePacked_outside hw _ hhi_lt _ (by omega),
-            hsu.2.2.2.2 a (Or.inr (by omega))]
+      have hfin := hframe (mem' := s_fin.mem) fun a ha =>
+        ((hadj.2.2.2.2 a (by omega)).trans (hout_wv a (by omega))).trans (hsu.2.2.2.2 a (by omega))
+      have hcsr_eq : csrInsert M csr b q_val v =
+          ⟨csrAdjustStarts b false (M - b) csr.fbStart,
+           Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).1 hi q_val,
+           Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).2 hi v⟩ := by
+        unfold csrInsert; simp [hi, N, f1, hf0]
+      rw [hcsr_eq]
+      exact csr_step_of_run (hpre.bind (.if_pos rfl (.if_pos hf0 (.if_pos hN_lt
+        ((CostBoundedStep.of_validProg hsu.2.2.1).bind
+        ((CostBoundedStep.writePackedGen hw
+          ((Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)) hhi_lt hsegb.1).bind
+        ((CostBoundedStep.writePackedGen hw hvb hhi_lt hsegb.2.1).bind
+        ((CostBoundedStep.of_validProg hadj.2.2.1).bind (.pure _ _)))))))))
+        hfin.1 ⟨hfin.2.1, hadj.2.2.2.1, csr_qv_congr hw hqv_wv fun a ha => hadj.2.2.2.2 a (.inl ha)⟩
+        (hadj.2.1.trans hsu.2.1) hfin.2.2 rfl
     · obtain ⟨_, hlt_hi⟩ := csrScanRange_lt_of_ne_zero _ hf0
-      have hidx_lt : f1 - 1 < n_max := by omega
-      set idx := f1 - 1
-      set m1 := writePacked (base + offValWhp c U w n_max) (valBits V) w s.mem idx v
-      simp only [hf0, ↓reduceIte, clientState_bind_prog, runClient_state_writePackedGen]
-      refine ⟨?_, ?_, rfl, ?_, ?_, ?_⟩
-      · change SeedWhpMemRep base c U w n_max θ m1
-        exact SeedWhpMemRep.congr_hash hw
-          (fun a _ ha2 => (writePacked_outside hw _ hidx_lt _ (by omega)).symm) hseed
-      · change CsrMemRep base c U V w n_max (csrInsert M csr b q_val v) m1
-        have hcsr_eq : csrInsert M csr b q_val v =
-            { csr with vArr := Function.update csr.vArr idx v } := by
-          unfold csrInsert; simp [hi, f1, hf0, idx]
-        rw [hcsr_eq]
-        refine ⟨?_, fun x hx => ?_, fun i hi_n => ⟨?_, ?_⟩⟩
-        · dsimp only [m1]
-          rw [writePacked_outside hw _ hidx_lt _ (by dsimp only [hdrMode]; omega)]
-          exact hrep.1
-        · dsimp only [m1]
-          rw [readPacked_writePacked_disjoint hw (by omega : x < M + 1) hidx_lt (by omega),
-            hrep.2.1 x hx]
-        · dsimp only [m1]
-          rw [readPacked_writePacked_disjoint hw hi_n hidx_lt (by omega), (hrep.2.2 i hi_n).1]
-        · dsimp only [m1]
-          by_cases heq : i = idx
-          · subst heq
-            rw [readPacked_writePacked_self _ _ _ _ _ (val_lt_two_pow_valBits hv_lt),
-              Function.update_self]
-          · rw [readPacked_writePacked_of_ne hw _ heq, Function.update_of_ne heq,
-              (hrep.2.2 i hi_n).2]
-      · simp only [clientResult_bind, clientResult_pure_whp, encodeOptRes]
-      · refine validProg_bind
-          (validProg_writePacked hw (valBits_le_w henv.2.2.2.2.2.2.1) hidx_lt hsegb.2.1) ?_
-        exact validProg_pure _
-      · intro a ha
-        change m1 a = s.mem a
-        dsimp only [m1]
-        exact writePacked_outside hw _ hidx_lt _ (by omega)
-  | delete u =>
-    obtain ⟨hpre_st, hpre_res, hpre_vp⟩ :=
-      csrPrefixGenProg_spec (u_val := u.val) henv hseed hrep hv
-    set b := feistelBucket (bWhp n_max) h1 u.val
-    set q_val := keyQuotient (bWhp n_max) u.val
-    have hb_lt : b < M := feistelBucket_lt (bWhp n_max) h1 u.val
-    have hlo_hi : csr.fbStart b ≤ csr.fbStart (b + 1) := hv.2.1 b hb_lt
-    set hi := csr.fbStart (b + 1)
-    set N := csr.fbStart M
-    have hhi_N : hi ≤ N := hmono (b + 1) M (by omega) le_rfl
-    set f1 := csrScanRange csr.qArr (csr.fbStart b) q_val (hi - csr.fbStart b)
-    have h20 : ¬(2 = 0) := by decide
-    have h21 : ¬(2 = 1) := by decide
-    dsimp only [encodeOpWhp, csrStepOp]
-    unfold csrStepOpGenProg
-    have hPrefix := bind_of_readOnly hpre_st hpre_res hpre_vp
-    simp only [(hPrefix _ _).1, (hPrefix _ _).2.1, (hPrefix _ _).2.2.2]
-    unfold csrStepBodyProg
-    simp only [pure_bind, ↓reduceIte, h20, h21]
-    by_cases hf0 : f1 = 0
-    · simp only [hf0, ↓reduceIte]
-      refine ⟨hseed, ?_, rfl, rfl, validProg_pure _, fun _ _ => rfl⟩
-      · unfold csrDelete
-        dsimp only [f1, hi, b, q_val, h1] at hf0 ⊢
-        simp only [hf0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-        exact hrep
+      have hidx : f1 - 1 < n_max := by omega
+      have hfin := hframe (mem' := writePacked (base + offValWhp c U w n_max) (valBits V) w s.mem
+        (f1 - 1) v) fun a ha => writePacked_outside hw _ hidx _ (by omega)
+      have hcsr_eq : csrInsert M csr b q_val v =
+          { csr with vArr := Function.update csr.vArr (f1 - 1) v } := by
+        unfold csrInsert; simp [hi, f1, hf0]
+      rw [hcsr_eq]
+      exact csr_step_of_run (hpre.bind (.if_pos rfl (.if_neg hf0
+        ((CostBoundedStep.writePackedGen hw hvb hidx hsegb.2.1).bind (.pure _ _)))))
+        hfin.1
+        ⟨hfin.2.1, fun x hx =>
+          (readPacked_writePacked_disjoint hw (by omega : x < M + 1) hidx (by omega)).trans
+            (hrep.2.1 x hx),
+          fun i hi_n => ⟨(readPacked_writePacked_disjoint hw hi_n hidx (by omega)).trans
+            (hrep.2.2 i hi_n).1,
+            readPacked_writePacked_update hw (val_lt_two_pow_valBits hv_lt) (hrep.2.2 i hi_n).2⟩⟩
+        rfl hfin.2.2 rfl
+  · by_cases hf0 : f1 = 0
+    · have hcsr_eq : csrDelete M csr b q_val = csr := by
+        unfold csrDelete; simp [hi, f1, hf0]
+      rw [hcsr_eq]
+      exact csr_step_of_run (hpre.bind (.if_pos rfl (.if_pos hf0 (.pure s _)))) hseed hrep rfl
+        (fun _ _ => rfl) rfl
     · obtain ⟨_, hlt_hi⟩ := csrScanRange_lt_of_ne_zero _ hf0
       set i₀ := f1 - 1
       have hi₀_lt_N : i₀ < N := by omega
@@ -2620,63 +2152,27 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
         (by omega) (fun _ => by omega) hrep.2.2
       rw [Nat.zero_add] at hsd
       set s_sd := (Memory.spec 0).clientState s (csrShiftDownLoopProg (((crt, i₀), 0), N - 1 - i₀))
-      have hfb_sd : ∀ x ≤ M,
-          readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s_sd.mem x =
-            csr.fbStart x := by
-        intro x hx
-        have hx_lt : x < M + 1 := by omega
-        rw [readPacked_congr hw (hidx := hx_lt)
-          (fun a ⟨ha1, ha2⟩ => hsd.2.2.2.2 a (Or.inr (by omega))),
-          hrep.2.1 x hx]
-      have hbnd_del : ∀ x ≤ M,
-          (true = true → csr.fbStart x ≤ n_max) ∧ (true = false → csr.fbStart x < n_max) :=
-        fun x hx => ⟨fun _ => (hmono x M hx le_rfl).trans hN_le, fun h => Bool.noConfusion h⟩
       have hadj := csrAdjustLoop_spec (b := b) (dec := true) henv (M - b) 0 csr.fbStart s_sd
-        (by omega) hbnd_del hfb_sd
-      simp only [Nat.zero_add, ↓reduceIte] at hadj
+        (by omega)
+        (fun x hx => ⟨fun _ => (hmono x M hx le_rfl).trans hN_le, fun h => Bool.noConfusion h⟩)
+        (fun x hx => (readPacked_congr hw (hidx := (by omega : x < M + 1))
+          fun a ⟨ha1, ha2⟩ => hsd.2.2.2.2 a (.inr (by omega))).trans (hrep.2.1 x hx))
+      simp only [Nat.zero_add, ↓reduceIte, ← hM] at hadj
       set s_fin := (Memory.spec 0).clientState s_sd (csrAdjustLoopProg (((crt, (b, 1)), 0), M - b))
-      simp only [hf0, ↓reduceIte, hcrM, hi₀_lt_N, clientState_bind_prog]
-      have hmem_before_quot : ∀ a, a < base + offQuotWhp c w n_max → s_fin.mem a = s.mem a := by
-        intro a ha
-        rw [hadj.2.2.2.2 a (Or.inl (by omega)), hsd.2.2.2.2 a (Or.inl ha)]
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-      · change SeedWhpMemRep base c U w n_max θ s_fin.mem
-        exact SeedWhpMemRep.congr_hash hw
-          (fun a _ ha2 => (hmem_before_quot a ha2).symm) hseed
-      · change CsrMemRep base c U V w n_max (csrDelete M csr b q_val) s_fin.mem
-        have hcsr_eq : csrDelete (numBucketsWhp n_max) csr
-            (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val)
-            (keyQuotient (bWhp n_max) u.val) =
-            ⟨csrAdjustStarts b true (M - b) csr.fbStart,
-             (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).1,
-             (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).2⟩ := by
-          unfold csrDelete
-          dsimp only [i₀, f1, hi, N, M, b, q_val, h1] at hf0 ⊢
-          simp only [bne_iff_ne, ne_eq, hf0, not_false_eq_true, ↓reduceIte]
-        rw [hcsr_eq]
-        refine ⟨?_, hadj.2.2.2.1, fun i hi_n => ⟨?_, ?_⟩⟩
-        · rw [hmem_before_quot (base + hdrMode) (by dsimp only [hdrMode]; omega)]
-          exact hrep.1
-        · rw [readPacked_congr hw (hidx := hi_n)
-            (fun a ⟨ha1, ha2⟩ => hadj.2.2.2.2 a (Or.inl (by omega)))]
-          exact (hsd.2.2.2.1 i hi_n).1
-        · rw [readPacked_congr hw (hidx := hi_n)
-            (fun a ⟨ha1, ha2⟩ => hadj.2.2.2.2 a (Or.inl (by omega)))]
-          exact (hsd.2.2.2.1 i hi_n).2
-      · change s_fin.frontier = s.frontier
-        rw [hadj.2.1]
-        exact hsd.2.1
-      · simp only [clientResult_bind, clientResult_pure_whp, encodeOptRes]
-      · refine validProg_bind hsd.2.2.1 ?_
-        refine validProg_bind hadj.2.2.1 ?_
-        exact validProg_pure _
-      · intro a ha
-        change s_fin.mem a = s.mem a
-        rcases ha with ha_lo | ha_hi
-        · exact hmem_before_quot a (by omega)
-        · have hfb_end := hsegb.2.2
-          dsimp only [M] at hfb_end
-          rw [hadj.2.2.2.2 a (Or.inr (by omega)), hsd.2.2.2.2 a (Or.inr (by omega))]
+      have hfin := hframe (mem' := s_fin.mem) fun a ha => by
+        rw [hadj.2.2.2.2 a (by omega), hsd.2.2.2.2 a (by omega)]
+      have hcsr_eq : csrDelete M csr b q_val =
+          ⟨csrAdjustStarts b true (M - b) csr.fbStart,
+           (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).1,
+           (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).2⟩ := by
+        unfold csrDelete; simp [hi, f1, hf0, i₀, N]
+      rw [hcsr_eq]
+      exact csr_step_of_run (hpre.bind (.if_pos rfl (.if_neg hf0 (.if_pos hi₀_lt_N
+        ((CostBoundedStep.of_validProg hsd.2.2.1).bind
+        ((CostBoundedStep.of_validProg hadj.2.2.1).bind (.pure _ _)))))))
+        hfin.1
+        ⟨hfin.2.1, hadj.2.2.2.1, csr_qv_congr hw hsd.2.2.2.1 fun a ha => hadj.2.2.2.2 a (.inl ha)⟩
+        (hadj.2.1.trans hsd.2.1) hfin.2.2 rfl
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

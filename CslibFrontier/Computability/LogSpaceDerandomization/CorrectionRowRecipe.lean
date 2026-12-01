@@ -243,13 +243,13 @@ variable (I : ℝ → ℝ → ℝ) (τ ρ Q γ : ℝ → ℝ) (K Kc : ℕ) (f : 
 
 /-- Arbitrary preparatory/vector children cannot enlarge the row support of the first gate. -/
 theorem card_filter_normalized_row_ne_zero_lt (x : V) (hK : 0 < K) {e g : ℝ}
-    (he : 0 ≤ e) (hQ : ∀ d, d ≤ e → Q d = 0) (hg : g ≤ e)
+    (hQ : ∀ d, d ≤ e → Q d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → ρ r = 0) :
     #{y ∈ ({w | Z σ.2 w} : Finset V) |
       normalized I τ ρ Q γ K Kc f Xs Z Zt input prep maximum σ x y ≠ 0} < K := by
   refine lt_of_le_of_lt (card_le_card fun y hy => ?_)
     (card_filter_mul_rowGate_ne_zero_lt (G := input) (a := f)
-      {w | Z σ.2 w} x hK he hQ hg hρ)
+      {w | Z σ.2 w} x hK hQ hg hρ)
   rw [mem_filter] at hy ⊢
   refine ⟨hy.1, fun h0 => hy.2 ?_⟩
   unfold normalized
@@ -261,11 +261,13 @@ theorem card_filter_normalized_col_ne_zero_lt (y : V) (hKc : 0 < Kc)
     {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → τ r = 0) :
     #{x ∈ ({w | Xs σ.1 w} : Finset V) |
       normalized I τ ρ Q γ K Kc f Xs Z Zt input prep maximum σ x y ≠ 0} < Kc := by
-  refine card_filter_lt_of_rankGate (s := fun x => auxScore I K f input {w | Z σ.2 w} x y)
-    hKc hg hτ (fun x _ hx => ?_) (fun hgate x _ => ?_)
+  refine card_filter_lt_of_kthLargest (t := 1)
+    (h := fun x => auxScore I K f input {w | Z σ.2 w} x y)
+    hKc (fun x _ hx => ?_) (fun hrank x _ => ?_)
   · exact le_of_eq (hIQ _ _ (fun hQ => hx (by simp [normalized, hQ]))
       (fun hρ => hx (by simp [normalized, rowGate, hρ]))).symm
-  · change incomingGate I τ K Kc f input {w | Xs σ.1 w} {w | Z σ.2 w} y = 0 at hgate
+  · have hgate : incomingGate I τ K Kc f input {w | Xs σ.1 w} {w | Z σ.2 w} y = 0 :=
+      hτ _ (hg.trans hrank)
     simp [normalized, hgate]
 
 end Support

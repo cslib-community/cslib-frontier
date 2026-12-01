@@ -1412,7 +1412,7 @@ private theorem gateReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hg : ComputableInPolyTime g encIn encUnary)
     (hlabels : ComputableInPolyTime labels encIn (encList encBits))
     (hws : ComputableInPolyTime ws encIn encBits)
-    (hgate : ComputableInPolyTime gate encIn (encPair encNat (encPair encNat encBits))) :
+    (hgate : ComputableInPolyTime gate encIn (encProd encNat (encProd encNat encBits))) :
     ComputableInPolyTime (fun x => gateReqs (k x) (n x) (g x) (labels x) (ws x) (gate x))
       encIn (encList encBits) := by
   have hcap : ComputableInPolyTime (fun x => (labels x).length + (ws x).length + 1) encIn
@@ -1434,7 +1434,7 @@ private theorem allReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k n : γ → ℕ} {gates : γ → List (ℕ × ℕ × List Bool)}
     {labels : γ → List (List Bool)} {ws : γ → List Bool}
     (hk : ComputableInPolyTime k encIn encUnary) (hn : ComputableInPolyTime n encIn encUnary)
-    (hgates : ComputableInPolyTime gates encIn (encList (encPair encNat (encPair encNat encBits))))
+    (hgates : ComputableInPolyTime gates encIn (encList (encProd encNat (encProd encNat encBits))))
     (hlabels : ComputableInPolyTime labels encIn (encList encBits))
     (hws : ComputableInPolyTime ws encIn encBits) :
     ComputableInPolyTime (fun x => allReqs (k x) (n x) (gates x) (labels x) (ws x))
@@ -1455,7 +1455,7 @@ private theorem allReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 
 variable {hash : List Bool → List Bool → List Bool}
   (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
-    (encPair encBits encBits) encBits)
+    (encProd encBits encBits) encBits)
 
 include hf in
 private theorem redRow_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -1528,10 +1528,10 @@ private theorem redView_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         (f x).val.q).length + 1) encIn encUnary :=
     ComputableInPolyTime.unary_add' ((ComputableInPolyTime.length_list _).comp hlabels)
       (ComputableInPolyTime.const 1)
-  have hp := ComputableInPolyTime.fst encIn (encPair encUnary (encPair encUnary
-    (encPair encUnary encUnary)))
-  have hr := ComputableInPolyTime.snd encIn (encPair encUnary (encPair encUnary
-    (encPair encUnary encUnary)))
+  have hp := ComputableInPolyTime.fst encIn (encProd encUnary (encProd encUnary
+    (encProd encUnary encUnary)))
+  have hr := ComputableInPolyTime.snd encIn (encProd encUnary (encProd encUnary
+    (encProd encUnary encUnary)))
   have hrow := redRowData_polyTime hf (hk.comp hp) (hn.comp hp) (hfree.comp hp)
     (hlabels.comp hp) (hrs.comp hp) hr.fst' hr.snd'.fst' hr.snd'.snd'.fst' hr.snd'.snd'.snd'
   have hgate := ComputableInPolyTime.listGetDWithInput
@@ -1559,7 +1559,7 @@ private theorem redView_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hdecRange : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ × ℕ × List (List Bool) =>
       (List.range p.2.2.1).map fun o => HalfGates.colourWord p.1
         (p.2.2.2.2.getD (p.2.2.2.1 + o) []) ^^ p.2.1.getD (p.2.2.2.1 + o) false)
-      (encPair encUnary (encPair encBits (encPair encUnary (encPair encUnary (encList encBits)))))
+      (encProd encUnary (encProd encBits (encProd encUnary (encProd encUnary (encList encBits)))))
       encBits := by
     polytime [HalfGates.colourWord]
   have hdecOff : ComputableInPolyTime (fun x =>
@@ -1592,14 +1592,14 @@ private theorem prvSimReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 
 include hf hB in
 private theorem isOraclePPTOn_prvSimGuess :
-    IsOraclePPTOn (encPair (encPrvChosen encValidCircuit encσ) encBits) encBool
+    IsOraclePPTOn (encProd (encPrvChosen encValidCircuit encσ) encBits) encBool
       (fun p : ((ℕ × List Bool) × (Query ValidCircuit × σ)) × List Bool => do
         let ws := p.1.2.1.fn.val.wires p.1.2.1.input p.1.2.1.fn.val.q
         let reqs := prvSimReqs p.1.1.1 p.1.2.1.fn.val ws p.2
         let rs ← OracleComp.iterate reqs.length (replyStep p.1.1.1 reqs) []
         ProbOracleComp.sample ((B p.1.1.1).guess p.1.2.2
           (some (redView hash p.1.1.1 p.1.2.1.fn.val ws p.2 rs)))) := by
-  let E := encPair (encPrvChosen encValidCircuit encσ) encBits
+  let E := encProd (encPrvChosen encValidCircuit encσ) encBits
   have hchosen := ComputableInPolyTime.fst (encPrvChosen encValidCircuit encσ) encBits
   have hcoins := ComputableInPolyTime.snd (encPrvChosen encValidCircuit encσ) encBits
   have hk := (ComputableInPolyTime.fst _ _).fst'.comp hchosen
@@ -1635,7 +1635,7 @@ theorem isOraclePPT_prvSimReduction : IsOraclePPT encBool (prvSimReduction hash 
     simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
       (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
   have hlen : ComputableInPolyTime (fun p : ℕ × ValidCircuit => (p.2.val.n + p.2.val.q) * (p.1 + 2))
-      (encPair encUnary encValidCircuit) encUnary :=
+      (encProd encUnary encValidCircuit) encUnary :=
     ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.unary_add.comp
       ((hn.comp (ComputableInPolyTime.snd _ _)).prod
         (hq.comp (ComputableInPolyTime.snd _ _)))).prod

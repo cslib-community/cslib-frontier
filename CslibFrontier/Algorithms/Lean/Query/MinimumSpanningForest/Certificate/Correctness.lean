@@ -171,12 +171,6 @@ private theorem wellFormed_instanceChild {inst : Instance V E} (hwf : inst.WellF
     · exact hwf.card_record_le e (hS he) P hP
     · exact card_spokes_le st e
 
-/-- The child edges of round `i` are edges of the call. -/
-private theorem child_edges_subset {o : {ι : Type} → LEQuery E ι → ι} {inst : Instance V E}
-    {i : ℕ} : (child cfg o inst i).edges ⊆ inst.edges := fun _ he => by
-  rw [edges_child, mem_filter, acting, mem_filter] at he
-  exact he.1.1
-
 /-- Every edge of the child of round `i` is projectable. -/
 private theorem projectable_of_mem_child_edges {o : {ι : Type} → LEQuery E ι → ι}
     {inst : Instance V E} {i : ℕ} {e : E} (he : e ∈ (child cfg o inst i).edges) :
@@ -383,6 +377,12 @@ theorem wellFormed_child (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     (child cfg (LEQuery.keyOracle w) inst i).WellFormed :=
   wellFormed_instanceChild hwf (invariant_snapshot hw hmsf hwf i).state
     child_edges_subset fun _ he => projectable_of_mem_child_edges he
+
+/-- Every call of the recursion rooted at a well-formed instance is well formed. -/
+theorem wellFormed_of_mem_calls (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
+    {inst : Instance V E} (hwf : inst.WellFormed) :
+    ∀ c ∈ calls cfg (LEQuery.keyOracle w) inst, c.WellFormed :=
+  forall_mem_calls cfg _ (fun _ hc _ i => wellFormed_child hw hmsf hc i) hwf
 
 /-- **The invariant holds after every round** of a call on a well-formed instance (Algorithm 1,
 line 19). -/
@@ -868,13 +868,6 @@ private theorem joins_final_of_project (hw : Function.Injective w) (hmsf : cfg.E
       rw [prefSeq_eq_find_of_joins hmsf hij hblk huv hsu hsv hJ] at hj
       cases hj
 
-omit [DecidableEq V] [DecidableEq E] in
-/-- A call with an edge of a well-formed instance has a vertex. -/
-private theorem vertices_nonempty {inst : Instance V E} (hwf : inst.WellFormed) {e : E}
-    (he : e ∈ inst.edges) : inst.vertices.Nonempty := by
-  obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (inst.ends e)
-  exact ⟨u, hwf.ends_mem e he u (by rw [← huv]; exact Sym2.mem_mk_left u v)⟩
-
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325):
 **Lemma 3.7, first claim** (§3.3, p. 18), for any call. An edge with no error in this call or in any
 call below it that receives its projection is rejected by the call or supported by the call's
@@ -889,7 +882,7 @@ theorem supported_or_rejected_of_forall_not_hasError (hw : Function.Injective w)
   | _ n ih =>
     subst h
     have hS : inst.edges ≠ ∅ := ne_empty_of_mem he
-    have hX := vertices_nonempty hwf he
+    have hX := hwf.vertices_nonempty he
     rw [eval_certificate_of_ne hS]
     by_cases hrej : e ∈ (snapshot cfg (LEQuery.keyOracle w) inst
       (levelT cfg.γ inst.level ^ 2)).rejected
@@ -978,7 +971,7 @@ theorem hasError_of_mem_absorbed (hw : Function.Injective w) (hmsf : cfg.ExactMs
 
 /-- The edges of R″ of the different rounds are disjoint: each lies in its round's acting
 edges. -/
-private theorem absorbed_subset_acting (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
+theorem absorbed_subset_acting (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     {inst : Instance V E} (hwf : inst.WellFormed) (i : ℕ) :
     absorbed cfg (LEQuery.keyOracle w) inst i ⊆ acting cfg inst i := fun e he => by
   have hec := (sound_childResult hw hmsf hwf i).rejected_subset (mem_filter.1 he).1
@@ -986,7 +979,8 @@ private theorem absorbed_subset_acting (hw : Function.Injective w) (hmsf : cfg.E
   exact hec.1
 
 omit [DecidableEq V] [DecidableEq E] in
-private theorem pairwiseDisjoint_acting (inst : Instance V E) (I : Finset ℕ) :
+/-- The acting edges of different rounds are disjoint. -/
+theorem pairwiseDisjoint_acting (inst : Instance V E) (I : Finset ℕ) :
     (I : Set ℕ).PairwiseDisjoint (acting cfg inst) := by
   intro i _ j _ hij
   exact disjoint_left.2 fun e hi hj =>
@@ -1087,7 +1081,7 @@ private theorem card_unsupported_add_sum_absorbed_le_of_wellFormed (hw : Functio
       rw [h1]
       simp [h2]
     · obtain ⟨e, he⟩ := ne_empty_iff_nonempty.1 hS
-      have hX := vertices_nonempty hwf he
+      have hX := hwf.vertices_nonempty he
       rw [sum_map_calls cfg _ _ inst hX hS, sum_map_calls cfg _ _ inst hX hS]
       have hstep := card_unsupported_add_sum_absorbed_le_step hw hmsf hwf hS
       have hch : ∀ i ∈ range (levelT cfg.γ inst.level ^ 2),

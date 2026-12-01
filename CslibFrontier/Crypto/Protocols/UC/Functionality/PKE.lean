@@ -366,7 +366,7 @@ def pkeInputPort : WordPort PKEInput PKEOutput :=
         | .inr (.inr m?) => .plaintext m?
       left_inv := fun x => by cases x <;> rfl
       right_inv := fun x => by rcases x with _ | _ | _ <;> rfl }
-  let encIn := encSum encUnit (encSum (encPair encBits encBits) (encSum encBits encUnit))
+  let encIn := encSum encUnit (encSum (encProd encBits encBits) (encSum encBits encUnit))
   let decIn := Decoder.sum Decoder.unit
     (Decoder.sum (Decoder.pair Decoder.bits Decoder.bits)
       (Decoder.sum Decoder.bits Decoder.unit))
@@ -401,7 +401,7 @@ def pkeBackPort : WordPort PKEBackQ PKEBackR :=
     (encSum encBits (encSum encBits (encOption encBits))))
   let decQ := Decoder.sum Decoder.unit (Decoder.sum Decoder.unit
     (Decoder.sum Decoder.bits (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))))
-  let encR := encSum (encOption encP0) (encSum (encOption (encPair encBits encBits)) encUnit)
+  let encR := encSum (encOption encP0) (encSum (encOption (encProd encBits encBits)) encUnit)
   let decR := Decoder.sum (Decoder.option decP0)
     (Decoder.sum (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)) Decoder.unit)
   { query := pkeBackQEquiv.toEmbedding.trans encQ

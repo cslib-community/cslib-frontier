@@ -160,36 +160,13 @@ end Definitions
 variable {I : ℝ → ℝ → ℝ} {τ : ℝ → ℝ} {K Kc : ℕ} {f : ℝ} {G : Matrix V V ℝ}
 
 omit [Fintype V] in
-/-- Sufficiently many scores above a positive threshold close a rank gate. -/
-theorem rankGate_eq_zero_of_card {S : Finset V} {s : V → ℝ} (hKc : 0 < Kc) {g : ℝ}
-    (hg : 0 < g) (hτ : ∀ r, g ≤ r → τ r = 0) (hcard : Kc ≤ #{x ∈ S | g ≤ s x}) :
-    τ (kthLargest Kc S s) = 0 :=
-  hτ _ ((le_kthLargest_iff hKc hg).mpr hcard)
-
-omit [Fintype V] in
-/-- The support is smaller than the rank if it implies full scores and a closed gate
-makes the support empty. -/
-theorem card_filter_lt_of_rankGate {S : Finset V} {s : V → ℝ} {support : V → Prop}
-    [DecidablePred support] (hKc : 0 < Kc) {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → τ r = 0)
-    (hscore : ∀ x ∈ S, support x → 1 ≤ s x)
-    (hclosed : τ (kthLargest Kc S s) = 0 → ∀ x ∈ S, ¬support x) :
-    #{x ∈ S | support x} < Kc := by
-  by_contra! hle
-  have hc : Kc ≤ #{x ∈ S | 1 ≤ s x} := hle.trans (card_le_card fun x hx => by
-    obtain ⟨hxS, hxs⟩ := mem_filter.mp hx
-    exact mem_filter.mpr ⟨hxS, hscore x hxS hxs⟩)
-  have hz := rankGate_eq_zero_of_card hKc one_pos (fun r hr => hτ r (hg.trans hr)) hc
-  obtain ⟨x, hx⟩ := card_pos.mp (hKc.trans_le hle)
-  exact hclosed hz x (mem_filter.mp hx).1 (mem_filter.mp hx).2
-
-omit [Fintype V] in
 /-- **The incoming cap** [OpenAI2026LogSpace, Lemma 5.6]: if `τ` vanishes from `g ≤ 1` on and at
 least `K_c > 0` retained sources have auxiliary score at least one at column `y`, the incoming
 gate of `y` is closed. -/
 theorem incomingGate_eq_zero {S T : Finset V} {y : V} (hKc : 0 < Kc) {g : ℝ} (hg : g ≤ 1)
     (hτ : ∀ r, g ≤ r → τ r = 0) (hcard : Kc ≤ #{x ∈ S | 1 ≤ auxScore I K f G T x y}) :
     incomingGate I τ K Kc f G S T y = 0 :=
-  rankGate_eq_zero_of_card hKc one_pos (fun r hr => hτ r (hg.trans hr)) hcard
+  hτ _ (hg.trans ((le_kthLargest_iff hKc one_pos).mpr hcard))
 
 /-- **The incoming gate rarely fails** [OpenAI2026LogSpace, proof of Lemma 5.3]. Let `τ` be one
 through `τ₀ ≥ 0` and `I` vanish when its first argument is at most `e`, so a score above `τ₀`
@@ -242,15 +219,15 @@ theorem abs_correctionAtom_le (hρ0 : ∀ r, 0 ≤ ρ r) (hρ1 : ∀ r, ρ r ≤
       (mul_le_one_of_gate (hρ1 _) (hτ0 _) (hτ1 _)) _) (abs_nonneg _)
   · rw [abs_zero]; positivity
 
-/-- **Row support** [OpenAI2026LogSpace, Lemma 5.6]: if `Q` vanishes through `e ≥ 0` and `ρ`
+/-- **Row support** [OpenAI2026LogSpace, Lemma 5.6]: if `Q` vanishes through `e` and `ρ`
 vanishes from `g ≤ e` on, then on every draw fewer than `K > 0` correction atoms of a row are
 nonzero among the vertices the rank channel retains. -/
-theorem card_filter_correctionAtom_row_ne_zero_lt (hK : 0 < K) {e g : ℝ} (he : 0 ≤ e)
+theorem card_filter_correctionAtom_row_ne_zero_lt (hK : 0 < K) {e g : ℝ}
     (hQ : ∀ v, v ≤ e → Q v = 0) (hg : g ≤ e) (hρ : ∀ r, g ≤ r → ρ r = 0) (d : ι × κ) (x : V) :
     #{y ∈ ({w | Y d.2 w} : Finset V) | correctionAtom I τ K Kc f G X Y Yt Q h ρ g₀ d x y ≠ 0} <
       K := by
   refine lt_of_le_of_lt (card_le_card fun y hy => ?_)
-    (card_filter_mul_rowGate_ne_zero_lt (a := f) (G := G) {w | Y d.2 w} x hK he hQ hg hρ)
+    (card_filter_mul_rowGate_ne_zero_lt (a := f) (G := G) {w | Y d.2 w} x hK hQ hg hρ)
   rw [mem_filter] at hy ⊢
   refine ⟨hy.1, fun h0 => hy.2 ?_⟩
   rw [correctionAtom]
@@ -265,12 +242,14 @@ theorem card_filter_correctionAtom_col_ne_zero_lt (hKc : 0 < Kc)
     (hτ : ∀ r, g ≤ r → τ r = 0) (d : ι × κ) (y : V) :
     #{x ∈ ({w | X d.1 w} : Finset V) | correctionAtom I τ K Kc f G X Y Yt Q h ρ g₀ d x y ≠ 0} <
       Kc := by
-  refine card_filter_lt_of_rankGate (s := fun x => auxScore I K f G {w | Y d.2 w} x y)
-    hKc hg hτ (fun x _ hx => ?_) (fun hgate x _ => ?_)
+  refine card_filter_lt_of_kthLargest (t := 1)
+    (h := fun x => auxScore I K f G {w | Y d.2 w} x y)
+    hKc (fun x _ hx => ?_) (fun hrank x _ => ?_)
   · refine le_of_eq (hIQ _ _ (fun hQ => hx ?_) (fun hρ => hx ?_)).symm
     · rw [correctionAtom]; split_ifs <;> simp [hQ]
     · rw [correctionAtom]; split_ifs <;> simp [rowGate, hρ]
-  · change incomingGate I τ K Kc f G {w | X d.1 w} {w | Y d.2 w} y = 0 at hgate
+  · have hgate : incomingGate I τ K Kc f G {w | X d.1 w} {w | Y d.2 w} y = 0 :=
+      hτ _ (hg.trans hrank)
     simp [correctionAtom, hgate]
 
 /-- **The correction atom identity, including zero multipliers** [OpenAI2026LogSpace, Lemma 5.3].

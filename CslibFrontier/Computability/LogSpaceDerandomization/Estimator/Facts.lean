@@ -41,7 +41,7 @@ variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
 /-! ### General rows -/
 
 /-- The values of a row function are bounded. -/
-theorem rowFunction_mem {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ L : ℝ}
+private theorem rowFunction_mem {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ L : ℝ}
     (h : RowFunction H e g η₀ T R₀ L) (x v q : ℝ) : H x v q ∈ Set.Icc 0 (R₀ ^ 4) := by
   refine ⟨h.nonneg _ _ _, ?_⟩
   have h₁ := pow_le_pow_left₀ (Real.rpow_nonneg (h.nonneg x v q) _) (h.root_le x v q) 4
@@ -123,13 +123,17 @@ variable (p : EstimatorParams) (B : HierarchyBase HP) (τ : RowTask P HP)
   | _, true => 0
   | _, false => τ.preparation.truth B
 
+/-- The true second signal of a task. -/
+@[expose] noncomputable def secondTrue : Matrix (ZMod P) (ZMod P) ℝ :=
+  open Classical in
+  conditionalTableMean (τ.frame.X (copyBase P HP)) (τ.frame.Y (copyBase P HP) τ.frame.t)
+    (prepTrue B τ)
+
 open Classical in
 /-- The true table before the gate and the multiplier. -/
 @[expose] noncomputable def preTruth (σ : Environment P 3) (x y : ZMod P) : ℝ :=
-  let q := conditionalTableMean (τ.frame.X (copyBase P HP))
-    (τ.frame.Y (copyBase P HP) τ.frame.t) (prepTrue B τ)
   τ.maskedRow (taskFn p τ) ⟨0, twoSignalTarget τ.frame.terminal (side P τ.frame.t)
-    (copyBase P HP) τ.frame.st τ.frame.a (τ.matrix B) q p.ζ σ x⟩ σ y
+    (copyBase P HP) τ.frame.st τ.frame.a (τ.matrix B) (secondTrue B τ) p.ζ σ x⟩ σ y
 
 open Classical in
 /-- The pre-gate reference is the exact row table restricted by the task mask. -/
@@ -137,8 +141,7 @@ theorem preTruth_eq (σ : Environment P 3) (x y : ZMod P) :
     preTruth p B τ σ x y =
       if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
       else trueRowTable τ.frame (copyBase P HP) HP.K p.ζ (taskFn p τ) (τ.matrix B)
-        (conditionalTableMean (τ.frame.X (copyBase P HP)) (τ.frame.Y (copyBase P HP) τ.frame.t)
-          (prepTrue B τ)) σ x y := rfl
+        (secondTrue B τ) σ x y := rfl
 
 open Classical in
 /-- The true gate of the columns. -/
@@ -192,15 +195,15 @@ theorem truth_eq (hζ : p.ζ ≠ 0) (σ : Environment P 3) (x y : ZMod P) : τ.t
       ring
     · rw [ite_eq_left hy, narrowTruth, ite_eq_right hy, zero_mul]
   cases κ <;> cases b <;> first
-  | simpa [preTruth_eq, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn] using
+  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn] using
       (hprep _ _ _).symm
-  | simpa [preTruth_eq, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
+  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
       RowTask.preparation, RowTask.matrix, RowTask.entryFn] using hdense _ _
-  | simp only [preTruth_eq, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, trueGate,
+  | simp only [preTruth_eq, secondTrue, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, trueGate,
       trueMult, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
       Option.isSome_some, mul_one]
     exact congrArg (· * _) (hprep _ _ _).symm
-  | simpa [preTruth_eq, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
+  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
       RowTask.preparation, RowTask.matrix, RowTask.entryFn, trueGate, trueMult] using
       hnarrow _ _ _
 
@@ -291,11 +294,12 @@ private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowT
     exact mem_filter.2 ⟨hy₁, hne σ x y (left_ne_zero_of_mul hy₂)⟩
   · simp only [hτ, ↓reduceIte]
     let score x := polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x)
-    refine (Matrix.card_filter_lt_of_rankGate (s := score) HP.incomingCap_pos HP.τ₁_le_one
-      (fun r hr => HP.incomingCutoff_zero hr) (fun x _ hx => ?_) (fun hgate x _ => ?_)).le
+    refine (card_filter_lt_of_kthLargest (t := 1) (h := score) HP.incomingCap_pos
+      (fun x _ hx => ?_) (fun hrank x _ => ?_)).le
     · exact (aux_of_taskFn_ne_zero p hτ (hne σ x y (left_ne_zero_of_mul hx))).ge
-    · change columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff HP.incomingCap
-        (fun σ x y => polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x)) σ y = 0 at hgate
+    · have hgate : columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff HP.incomingCap
+          (fun σ x y => polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x)) σ y = 0 :=
+        HP.incomingCutoff_zero (HP.τ₁_le_one.trans hrank)
       dsimp only [rk] at hgate
       simp [hgate]
   · simp only [RowTask.maskedRow, hm, hy, not_false_eq_true, and_self, ↓reduceIte, zero_mul]
