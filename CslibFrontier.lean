@@ -5084,6 +5084,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Coefficient
 public import CslibFrontier.GameTheory.PredictionMarket.ScoringRules
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.DSteps
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Levels
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Label
@@ -7186,6 +7187,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Linearity
 public import CslibFrontier.Computability.Communication.Lifting.GeneralParameters
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
 public import CslibFrontier.Computability.Complexity.Classes.Time.ZeroError
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Native
