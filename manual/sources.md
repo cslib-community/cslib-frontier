@@ -4998,6 +4998,18 @@ The numerical prime-window corollary uses the existing elementary prime-count es
 `CountingHierarchy.ResidueSign` formalizes Proposition 2.6's computational sign conclusion for one uniform residue evaluator, binary magnitude/exclusion bounds and the disclosed strict oracle/majority-verifier levels.
 Its checked clients illustrate 8 → 13 → 21 arithmetic bookkeeping and the 21 → 24 → 25 → 26 sign/choice/language compatibility chain; characteristic coefficients, real geometry and the ETR theorem remain outside this development.
 
+<a id="openai-cuts26"></a>
+## openai-cuts26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 3.2 (balanced cuts).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[RowCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/RowCuts.lean) proves the decomposition for a polynomial computed within `s` nodes (`ComputedWithin`) over a commutative ring, with the row sets of the paper as row multidegrees of weighted homogeneous components.
+The component using one variable from each of `d ≥ 2` rows is a sum, over the at most `2^d` balanced row sets, of at most `s` products across each cut; the paper's bound on the rank is `2^{O(d)} (s + 1)`.
+The parse-tree argument is a forward induction over the nodes, and the statement for border size is not formalized.
+[Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L103).
+
 <a id="openai-distinctness26"></a>
 ## openai-distinctness26
 
