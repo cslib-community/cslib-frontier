@@ -99,7 +99,7 @@ example : (b2aAuthShare (xor false true) sb17).secret = ((false).toNat : ZMod 17
 
 example {res}
     (hres : res ∈ ((b2aProtocol 17 3).evalWith (daBitWorld 17 3) xTrueShares).support) :
-    (∑ i : Fin 3, res.2 i) = 1 := by
+    (∑ i : Fin 3, res.snd i) = 1 := by
   have h := sum_output_b2aProtocol xTrueShares hres
   have hx : bitEquiv (∑ i : Fin 3, xTrueShares i) = true := by
     simp only [xTrueShares, Fin.sum_univ_three]; decide

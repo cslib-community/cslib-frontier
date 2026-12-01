@@ -170,7 +170,7 @@ theorem eval_restrict_sampleDaBit {q m : ℕ} [NeZero m] [NeZero q]
       rfl
     rw [hpull, ProbComp.eval_restrict_sampleAdditiveShares I hI (b.toNat : ZMod q),
       Cslib.Probability.PMF.uniformOfFintype_bind_map]
-    rw [show (fun p : ((i : I) → ZMod q) × ((i : I) → ZMod 2) => (p.1, p.2)) = id from
+    rw [show (fun p : ((i : I) → ZMod q) × ((i : I) → ZMod 2) => (p.fst, p.snd)) = id from
       funext fun ⟨_, _⟩ => rfl, PMF.map_id]
   have hbind :
       ((PMF.uniformOfFintype Bool).bind fun b =>
@@ -306,9 +306,9 @@ def b2aProtocol (q m : ℕ) :
           (Round.oracle (spec := daBitSpec q m) ()
             (Function.Embedding.refl (Fin m))).Received i)
         (Out := fun _ => ZMod q)
-        (fun i ((x_i, _), recv) => x_i + (recv i rfl).2)
+        (fun i ((x_i, _), recv) => x_i + (recv i rfl).snd)
         (fun i (_, recv) msgs =>
-          b2aLocalShare (bitEquiv (∑ j : Fin m, msgs j)) i (recv i rfl).1))
+          b2aLocalShare (bitEquiv (∑ j : Fin m, msgs j)) i (recv i rfl).fst))
 
 /-- Party `i`'s `daBit` oracle received record determined by `(bA_i, bB_i)`. -/
 def receivedDaBit {q m : ℕ} (i : Fin m) (pair : ZMod q × ZMod 2) :
@@ -362,7 +362,7 @@ theorem sum_output_b2aProtocol {q m : ℕ} [NeZero m] [NeZero q] (x : Fin m → 
     {res : ((i : Fin m) → PartyView (fun _ => ZMod 2) (fun _ => Unit) (b2aSchedule q m) i) ×
       ((i : Fin m) → ZMod q)}
     (hres : res ∈ ((b2aProtocol q m).evalWith (daBitWorld q m) x).support) :
-    (∑ i : Fin m, res.2 i) = ((bitEquiv (∑ i : Fin m, x i)).toNat : ZMod q) := by
+    (∑ i : Fin m, res.snd i) = ((bitEquiv (∑ i : Fin m, x i)).toNat : ZMod q) := by
   rw [evalWith_b2aProtocol, PMF.mem_support_map_iff] at hres
   obtain ⟨d, hd, rfl⟩ := hres
   have hdCons := (mem_support_sampleDaBit_iff d).mp hd
@@ -385,8 +385,8 @@ noncomputable def b2aFunctionality (q m : ℕ) [NeZero q] :
 /-- Proper-coalition simulator for `b2aProtocol` in `daBitWorld q m`:
 samples a uniform public masked bit `c : Bool` and uniform broadcast shares `cE` on
 `Finset.univ.erase j₀` (for an honest party `j₀ ∉ I`) summing to `bitEquiv.symm c`, recovers each
-corrupted party `i ∈ I`'s Boolean share as `msgs i.1 + xI i` and its arithmetic `daBit` share via
-the involution `b2aLocalShare c i.1 (outI i)`. -/
+corrupted party `i ∈ I`'s Boolean share as `msgs i.val + xI i` and its arithmetic `daBit` share via
+the involution `b2aLocalShare c i.val (outI i)`. -/
 noncomputable def b2aSim (q m : ℕ) [NeZero q] (I : Finset (Fin m)) :
     CoalitionSimulator (b2aSchedule q m) (fun _ => ZMod 2) (fun _ => Unit) (fun _ => ZMod q) I :=
   fun xI outI => do
@@ -396,10 +396,10 @@ noncomputable def b2aSim (q m : ℕ) [NeZero q] (I : Finset (Fin m)) :
       let cE ← ProbComp.uniform ((k : (Finset.univ.erase j₀ : Finset (Fin m))) → ZMod 2)
       let msgs : Fin m → ZMod 2 := ProbComp.completeSharesErase j₀ (bitEquiv.symm c) cE
       return fun i =>
-        b2aViewOf i.1 (xI i) (b2aLocalShare c i.1 (outI i), msgs i.1 + xI i) msgs
+        b2aViewOf i.val (xI i) (b2aLocalShare c i.val (outI i), msgs i.val + xI i) msgs
     else
       return fun i =>
-        b2aViewOf i.1 (xI i) (b2aLocalShare c i.1 (outI i), xI i) (fun _ => 0)
+        b2aViewOf i.val (xI i) (b2aLocalShare c i.val (outI i), xI i) (fun _ => 0)
 
 /-- **Perfect Semi-Honest Privacy for `b2aProtocol`:** `b2aProtocol` perfectly simulates every
 proper static coalition `I ≠ Finset.univ` against `b2aFunctionality` in `daBitWorld q m`. -/
@@ -417,19 +417,19 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
       ((E → ZMod q) × Bool × (E → ZMod 2)) :=
     { toFun := fun ⟨b, aE, uE⟩ =>
         let c := xor XBool b
-        (fun k => b2aLocalShare c k.1 (aE k), c, fun k => x k.1 + uE k)
+        (fun k => b2aLocalShare c k.val (aE k), c, fun k => x k.val + uE k)
       invFun := fun ⟨zE, c, cE⟩ =>
         let b := xor XBool c
-        (b, fun k => b2aLocalShare c k.1 (zE k), fun k => x k.1 + cE k)
+        (b, fun k => b2aLocalShare c k.val (zE k), fun k => x k.val + cE k)
       left_inv := fun ⟨b, aE, uE⟩ => by
         refine Prod.ext ?_ (Prod.ext ?_ ?_)
         · dsimp only; cases XBool <;> cases b <;> rfl
         · ext k
           dsimp only
-          exact b2aLocalShare_involutive _ k.1 (aE k)
+          exact b2aLocalShare_involutive _ k.val (aE k)
         · ext k
           dsimp only
-          have hx2 : x k.1 + x k.1 = 0 := CharTwo.add_self_eq_zero (x k.1)
+          have hx2 : x k.val + x k.val = 0 := CharTwo.add_self_eq_zero (x k.val)
           rw [← add_assoc, hx2, zero_add]
       right_inv := fun ⟨zE, c, cE⟩ => by
         have hc : xor XBool (xor XBool c) = c := by cases XBool <;> cases c <;> rfl
@@ -437,10 +437,10 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
         · ext k
           dsimp only
           rw [hc]
-          exact b2aLocalShare_involutive c k.1 (zE k)
+          exact b2aLocalShare_involutive c k.val (zE k)
         · ext k
           dsimp only
-          have hx2 : x k.1 + x k.1 = 0 := CharTwo.add_self_eq_zero (x k.1)
+          have hx2 : x k.val + x k.val = 0 := CharTwo.add_self_eq_zero (x k.val)
           rw [← add_assoc, hx2, zero_add] }
   have hreal :
       (b2aProtocol q m).realJoint (daBitWorld q m) I x =
@@ -449,7 +449,7 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
           let u := ProbComp.completeSharesErase jSim (bitEquiv.symm b) uE
           let msgs : Fin m → ZMod 2 := fun j => x j + u j
           let c : Bool := bitEquiv (∑ j : Fin m, msgs j)
-          (fun i : I => b2aViewOf i.1 (x i.1) (a i.1, u i.1) msgs,
+          (fun i : I => b2aViewOf i.val (x i.val) (a i.val, u i.val) msgs,
            fun i : Fin m => b2aLocalShare c i (a i)) := by
     simp only [Protocol.realJoint, evalWith_b2aProtocol, sampleDaBit, pmf_norm,
       ProbComp.eval_uniform]
@@ -460,14 +460,14 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
               let a := ProbComp.completeSharesErase jSim (b.toNat : ZMod q) aE
               let msgs : Fin m → ZMod 2 := fun j => x j + u j
               let c : Bool := bitEquiv (∑ j : Fin m, msgs j)
-              (fun i : I => b2aViewOf i.1 (x i.1) (a i.1, u i.1) msgs,
+              (fun i : I => b2aViewOf i.val (x i.val) (a i.val, u i.val) msgs,
                fun i : Fin m => b2aLocalShare c i (a i))) =
           (PMF.uniformOfFintype (E → ZMod 2)).map fun uE =>
             let a := ProbComp.completeSharesErase jSim (b.toNat : ZMod q) aE
             let u := ProbComp.completeSharesErase jSim (bitEquiv.symm b) uE
             let msgs : Fin m → ZMod 2 := fun j => x j + u j
             let c : Bool := bitEquiv (∑ j : Fin m, msgs j)
-            (fun i : I => b2aViewOf i.1 (x i.1) (a i.1, u i.1) msgs,
+            (fun i : I => b2aViewOf i.val (x i.val) (a i.val, u i.val) msgs,
              fun i : Fin m => b2aLocalShare c i (a i)) := by
       intro b aE
       rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (bitEquiv.symm b),
@@ -479,7 +479,7 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
             (ProbComp.eval (ProbComp.sampleAdditiveShares m (bitEquiv.symm b))).map fun u =>
               let msgs : Fin m → ZMod 2 := fun j => x j + u j
               let c : Bool := bitEquiv (∑ j : Fin m, msgs j)
-              (fun i : I => b2aViewOf i.1 (x i.1) (a i.1, u i.1) msgs,
+              (fun i : I => b2aViewOf i.val (x i.val) (a i.val, u i.val) msgs,
                fun i : Fin m => b2aLocalShare c i (a i))) =
           (PMF.uniformOfFintype (E → ZMod q)).bind fun aE =>
             (PMF.uniformOfFintype (E → ZMod 2)).map fun uE =>
@@ -487,7 +487,7 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
               let u := ProbComp.completeSharesErase jSim (bitEquiv.symm b) uE
               let msgs : Fin m → ZMod 2 := fun j => x j + u j
               let c : Bool := bitEquiv (∑ j : Fin m, msgs j)
-              (fun i : I => b2aViewOf i.1 (x i.1) (a i.1, u i.1) msgs,
+              (fun i : I => b2aViewOf i.val (x i.val) (a i.val, u i.val) msgs,
                fun i : Fin m => b2aLocalShare c i (a i)) := by
       intro b
       rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (b.toNat : ZMod q),
@@ -502,14 +502,14 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
             let u := ProbComp.completeSharesErase jSim (bitEquiv.symm b) uE
             let msgs : Fin m → ZMod 2 := fun j => x j + u j
             let c : Bool := bitEquiv (∑ j : Fin m, msgs j)
-            (fun i : I => b2aViewOf i.1 (x i.1) (a i.1, u i.1) msgs,
+            (fun i : I => b2aViewOf i.val (x i.val) (a i.val, u i.val) msgs,
              fun i : Fin m => b2aLocalShare c i (a i))) =
         (PMF.uniformOfFintype ((E → ZMod q) × (E → ZMod 2))).map fun ⟨aE, uE⟩ =>
           let a := ProbComp.completeSharesErase jSim (b.toNat : ZMod q) aE
           let u := ProbComp.completeSharesErase jSim (bitEquiv.symm b) uE
           let msgs : Fin m → ZMod 2 := fun j => x j + u j
           let c : Bool := bitEquiv (∑ j : Fin m, msgs j)
-          (fun i : I => b2aViewOf i.1 (x i.1) (a i.1, u i.1) msgs,
+          (fun i : I => b2aViewOf i.val (x i.val) (a i.val, u i.val) msgs,
            fun i : Fin m => b2aLocalShare c i (a i)) := by
       intro b
       exact Cslib.Probability.PMF.uniformOfFintype_bind_map _
@@ -520,7 +520,7 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
       let cE ← ProbComp.uniform ((k : E) → ZMod 2)
       let msgs : Fin m → ZMod 2 := ProbComp.completeSharesErase jSim (bitEquiv.symm c) cE
       return fun i =>
-        b2aViewOf i.1 (xI i) (b2aLocalShare c i.1 (outI i), msgs i.1 + xI i) msgs := by
+        b2aViewOf i.val (xI i) (b2aLocalShare c i.val (outI i), msgs i.val + xI i) msgs := by
     funext xI outI
     simp only [b2aSim]
     split_ifs
@@ -530,8 +530,8 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
         (PMF.uniformOfFintype ((E → ZMod q) × Bool × (E → ZMod 2))).map fun ⟨zE, c, cE⟩ =>
           let z := ProbComp.completeSharesErase jSim (XBool.toNat : ZMod q) zE
           let msgs := ProbComp.completeSharesErase jSim (bitEquiv.symm c) cE
-          (fun i : I => b2aViewOf i.1 (x i.1) (b2aLocalShare c i.1 (z i.1), msgs i.1 + x i.1) msgs,
-           z) := by
+          (fun i : I => b2aViewOf i.val (x i.val)
+              (b2aLocalShare c i.val (z i.val), msgs i.val + x i.val) msgs, z) := by
     rw [idealJoint, b2aFunctionality, hsim]
     simp only [Finset.restrict, pmf_norm, ProbComp.eval_uniform]
     rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (XBool.toNat : ZMod q),
@@ -541,22 +541,22 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
         (PMF.uniformOfFintype (E → ZMod 2)).map fun cE =>
           let z := ProbComp.completeSharesErase jSim (XBool.toNat : ZMod q) zE
           let msgs := ProbComp.completeSharesErase jSim (bitEquiv.symm c) cE
-          (fun i : I => b2aViewOf i.1 (x i.1)
-              (b2aLocalShare c i.1 (z i.1), msgs i.1 + x i.1) msgs, z)) = _
+          (fun i : I => b2aViewOf i.val (x i.val)
+              (b2aLocalShare c i.val (z i.val), msgs i.val + x i.val) msgs, z)) = _
     have hinner : ∀ zE : E → ZMod q,
         ((PMF.uniformOfFintype Bool).bind fun c =>
           (PMF.uniformOfFintype (E → ZMod 2)).map fun cE =>
             let z := ProbComp.completeSharesErase jSim (XBool.toNat : ZMod q) zE
             let msgs := ProbComp.completeSharesErase jSim (bitEquiv.symm c) cE
-            (fun i : I => b2aViewOf i.1 (x i.1)
-                (b2aLocalShare c i.1 (z i.1), msgs i.1 + x i.1) msgs, z)) =
+            (fun i : I => b2aViewOf i.val (x i.val)
+                (b2aLocalShare c i.val (z i.val), msgs i.val + x i.val) msgs, z)) =
           (PMF.uniformOfFintype (Bool × (E → ZMod 2))).map fun cc =>
-            let c := cc.1
-            let cE := cc.2
+            let c := cc.fst
+            let cE := cc.snd
             let z := ProbComp.completeSharesErase jSim (XBool.toNat : ZMod q) zE
             let msgs := ProbComp.completeSharesErase jSim (bitEquiv.symm c) cE
-            (fun i : I => b2aViewOf i.1 (x i.1)
-                (b2aLocalShare c i.1 (z i.1), msgs i.1 + x i.1) msgs, z) := by
+            (fun i : I => b2aViewOf i.val (x i.val)
+                (b2aLocalShare c i.val (z i.val), msgs i.val + x i.val) msgs, z) := by
       intro zE
       exact Cslib.Probability.PMF.uniformOfFintype_bind_map _
     simp_rw [hinner]
@@ -564,7 +564,7 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
   rw [hideal, hreal, ← Cslib.Probability.PMF.uniformOfFintype_map_equiv equiv, PMF.map_comp]
   refine congrArg (PMF.map · _) (funext fun ⟨b, aE, uE⟩ => ?_)
   have heq : equiv (b, aE, uE) =
-      (fun k => b2aLocalShare (xor XBool b) k.1 (aE k), xor XBool b, fun k => x k.1 + uE k) :=
+      (fun k => b2aLocalShare (xor XBool b) k.val (aE k), xor XBool b, fun k => x k.val + uE k) :=
     rfl
   dsimp only [Function.comp_def]
   rw [heq]
@@ -576,13 +576,13 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
       RingEquiv.apply_symm_apply]
     rfl
   have hmsgs :
-      ProbComp.completeSharesErase jSim (bitEquiv.symm (xor XBool b)) (fun k => x k.1 + uE k) =
+      ProbComp.completeSharesErase jSim (bitEquiv.symm (xor XBool b)) (fun k => x k.val + uE k) =
         fun j => x j + ProbComp.completeSharesErase jSim (bitEquiv.symm b) uE j := by
     ext j
     by_cases hj : j = jSim
     · subst hj
       simp only [ProbComp.completeSharesErase, ↓reduceDIte]
-      have hsub : ∑ k : E, x k.1 = (∑ j : Fin m, x j) - x jSim := by
+      have hsub : ∑ k : E, x k.val = (∑ j : Fin m, x j) - x jSim := by
         rw [Finset.sum_coe_sort E x]
         exact eq_sub_of_add_eq (Finset.sum_erase_add _ x (Finset.mem_univ jSim))
       have hsym : bitEquiv.symm (xor XBool b) = (∑ j : Fin m, x j) + bitEquiv.symm b := by
@@ -595,7 +595,7 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
     · simp [ProbComp.completeSharesErase, hj]
   have hz :
       ProbComp.completeSharesErase jSim (XBool.toNat : ZMod q)
-          (fun k => b2aLocalShare (xor XBool b) k.1 (aE k)) =
+          (fun k => b2aLocalShare (xor XBool b) k.val (aE k)) =
         fun i => b2aLocalShare (xor XBool b) i
           (ProbComp.completeSharesErase jSim (b.toNat : ZMod q) aE i) := by
     ext i
@@ -609,12 +609,12 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
     · subst hi
       simp only [ProbComp.completeSharesErase, ↓reduceDIte]
       have hcongr :
-          ∑ k : E, b2aLocalShare (xor XBool b) k.1 (aE k) =
+          ∑ k : E, b2aLocalShare (xor XBool b) k.val (aE k) =
             ∑ k ∈ E, b2aLocalShare (xor XBool b) k
               (ProbComp.completeSharesErase jSim (b.toNat : ZMod q) aE k) := by
         rw [← Finset.sum_coe_sort E]
         refine Finset.sum_congr rfl fun k _ => ?_
-        have hkne : k.1 ≠ jSim := (Finset.mem_erase.mp k.2).1
+        have hkne : k.val ≠ jSim := (Finset.mem_erase.mp k.property).left
         simp [ProbComp.completeSharesErase, hkne]
       let g : Fin m → ZMod q := fun j =>
         b2aLocalShare (xor XBool b) j (ProbComp.completeSharesErase jSim (b.toNat : ZMod q) aE j)
@@ -629,12 +629,12 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
     · simp [ProbComp.completeSharesErase, hi]
   rw [hcEq, hmsgs, hz]
   refine Prod.ext (funext fun i => ?_) rfl
-  refine congrArg (fun p => b2aViewOf i.1 (x i.1) p _) ?_
+  refine congrArg (fun p => b2aViewOf i.val (x i.val) p _) ?_
   refine Prod.ext ?_ ?_
   · dsimp only
-    exact b2aLocalShare_involutive _ i.1 _
+    exact b2aLocalShare_involutive _ i.val _
   · dsimp only
-    have hx2 : x i.1 + x i.1 = 0 := CharTwo.add_self_eq_zero (x i.1)
+    have hx2 : x i.val + x i.val = 0 := CharTwo.add_self_eq_zero (x i.val)
     rw [add_right_comm, hx2, zero_add]
 
 /-! ### 4. Extended daBits (`EdaBit`) and Arithmetic-to-Boolean (`A2B`) Masked Decomposition -/
@@ -766,7 +766,7 @@ theorem eval_restrict_sampleEdaBit {q k m : ℕ} [NeZero m] [NeZero q]
       rfl
     rw [hpull, ProbComp.eval_restrict_sampleAdditiveShares I hI (bitsToZMod q r),
       Cslib.Probability.PMF.uniformOfFintype_bind_map]
-    rw [show (fun p : ((i : I) → ZMod q) × (Fin k → (i : I) → ZMod 2) => (p.1, p.2)) = id from
+    rw [show (fun p : ((i : I) → ZMod q) × (Fin k → (i : I) → ZMod 2) => (p.fst, p.snd)) = id from
       funext fun ⟨_, _⟩ => rfl, PMF.map_id]
   have hbind :
       ((PMF.uniformOfFintype (BitString k)).bind fun r =>
@@ -913,7 +913,7 @@ private theorem apply_map_add_bitsToZMod {q n : ℕ} [NeZero q] (x : ℕ) (hq : 
     let r₀ : BitString n := (equivFin n).symm ⟨z.val - x, hltz⟩
     have hr₀ : (x : ZMod q) + bitsToZMod q r₀ = z := by
       have hsum : x + (equivFin n r₀ : ℕ) = z.val := by
-        simp [r₀, Nat.add_sub_cancel' hz.1]
+        simp [r₀, Nat.add_sub_cancel' hz.left]
       rw [bitsToZMod, ← Nat.cast_add, hsum, ZMod.natCast_zmod_val]
     rw [tsum_eq_single r₀]
     · simp [hr₀, Cslib.Probability.PMF.uniformOfFintype_apply]
@@ -968,7 +968,7 @@ theorem dist_add_bitsToZMod_le {q k s x : ℕ} [NeZero q]
   let S : Finset (ZMod q) := Finset.univ.filter (fun z => (qDist z).toReal < (p z).toReal)
   have hSsub : S ⊆ (Finset.range x).image (fun j => ((2 ^ (k + s) + j : ℕ) : ZMod q)) := by
     intro z hz
-    have hlt := (Finset.mem_filter.mp hz).2
+    have hlt := (Finset.mem_filter.mp hz).right
     rw [hp z, hqVal z] at hlt
     have hmem : x ≤ z.val ∧ z.val < x + 2 ^ (k + s) := by
       by_contra h
@@ -983,7 +983,7 @@ theorem dist_add_bitsToZMod_le {q k s x : ℕ} [NeZero q]
     rw [Nat.add_sub_cancel' hge, ZMod.natCast_zmod_val]
   have hterm : ∀ z ∈ S, (p z).toReal - (qDist z).toReal ≤ ((2 ^ (k + s) : ℕ) : ℝ)⁻¹ := by
     intro z hz
-    have hlt := (Finset.mem_filter.mp hz).2
+    have hlt := (Finset.mem_filter.mp hz).right
     rw [hp z, hqVal z] at hlt ⊢
     split_ifs <;> linarith [show (0 : ℝ) ≤ ((2 ^ (k + s) : ℕ) : ℝ)⁻¹ by positivity]
   calc ∑ z ∈ S, ((p z).toReal - (qDist z).toReal)
