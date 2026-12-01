@@ -7,7 +7,10 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.RowMatrix
+public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
+import Mathlib.Analysis.CStarAlgebra.Matrix
 
 /-!
 # Kernel-checked certificates that no feedback removes an instability
@@ -34,11 +37,12 @@ input, `z = W x` obeys `ż = A_u z` (`LTISystem.IsSolutionOn.mulVec_eq_exp_smul_
 needs no regularity, because the derivative of `W x` does not involve it. A closed loop with any
 controller, whether a static gain `u = K x`, a dynamic or nonlinear controller or an open-loop
 signal, is a solution of the plant for the input signal that the controller produces. So
-from `x₀` every closed loop satisfies `‖W x t‖ ≥ C exp (ε t)` for `t ≥ 0`, with one constant
-`C > 0` for all controllers (`UnstabilizableCert.exists_forall_le_norm_of_check`). Solutions
-exist for every input continuous on `[0, ∞)` (`LTISystem.isSolutionOn_Ici`), so the statement is
-not vacuous. With `ε > 0` no controller makes the state decay; the state itself grows at least
-like `‖W x t‖ / ‖W‖`, an inequality left to the caller.
+from `x₀` every closed loop satisfies `‖W x t‖ ≥ C₀ exp (ε t)` for `t ≥ 0`, and since
+`‖W x‖ ≤ ‖W‖ ‖x‖` in the `ℓ²` operator norm (`Matrix.l2_opNorm_mulVec`), the state itself
+satisfies `‖x t‖ ≥ C exp (ε t)` with `C = C₀ / max 1 ‖W‖`, one constant `C > 0` for all
+controllers (`UnstabilizableCert.exists_forall_le_norm_of_check`). Solutions exist for every
+input continuous on `[0, ∞)` (`LTISystem.isSolutionOn_Ici`), so the statement is not vacuous.
+With `ε > 0` no controller makes the state decay.
 
 For static gains the conclusion is also a statement about matrices: for every real `m × n`
 matrix `K`, `W (A + B K) = A_u W`, so `Wᵀ P W` satisfies the instability inequality for
@@ -50,13 +54,16 @@ theorem for all `K`, not a certificate rechecked for each gain.
 ## Relation to the eigenvector test
 
 For `r = 1`, `W` is a row `wᵀ` with `wᵀ A = λ wᵀ` and `wᵀ B = 0`: a left eigenvector of `A` for a
-real eigenvalue `λ` that the input does not reach. With `A_u = (λ)`, `P = (-1)`, `ε = λ` and
-`z₀ = 1` the residual is `0`, so the certificate is accepted. This is the eigenvector form of the
-test usually attributed to Popov, Belevitch and Hautus (PBH); the attribution is from memory, and
-no source was checked. A complex pair of eigenvalues `a ± b i` with left eigenvector `p + q i` uses
-`r = 2`, with rows `pᵀ`, `qᵀ` and `A_u = !![a, -b; b, a]`, again with `P = -1` and `ε = a`.
-Whether every pair `(A, B)` with an uncontrollable mode of positive real part has an accepted
-certificate (completeness) is not proved here.
+real eigenvalue `λ` that the input does not reach. If `λ` and `w` are rational, then
+`A_u = (λ)`, `P = (-1)`, `ε = λ`, `z₀ = 1` and a rational `x₀` with `wᵀ x₀ = 1` (for instance
+`x₀ = w / (wᵀ w)`) give the residual `0`, so the certificate is accepted. Likewise, a complex
+pair of eigenvalues `a ± b i` (`b ≠ 0`) with rational `a`, `b` and a left eigenvector `p + q i`
+with rational `p`, `q` and `pᵀ B = qᵀ B = 0` uses `r = 2`, with rows `pᵀ`, `qᵀ`,
+`A_u = !![a, -b; b, a]`, `P = -1`, `ε = a`, `z₀ = (1, 0)` and a rational `x₀` with
+`pᵀ x₀ = 1` and `qᵀ x₀ = 0`, which exists because `p` and `q` are linearly independent. An
+irrational eigenvalue or eigenvector supplies no such data directly. Whether every pair `(A, B)`
+with an uncontrollable mode of positive real part has an accepted certificate (completeness) is
+not proved here.
 
 ## Main definitions
 
@@ -65,7 +72,7 @@ certificate (completeness) is not proved here.
 ## Main results
 
 * `Cslib.LinearAlgebra.UnstabilizableCert.exists_forall_le_norm_of_check`: from `x₀`, every
-  solution, for every input, satisfies `‖W x t‖ ≥ C exp (ε t)`.
+  solution, for every input, satisfies `‖x t‖ ≥ C exp (ε t)`.
 * `Cslib.LinearAlgebra.UnstabilizableCert.sound_add_mul_of_check`: for every real `K`, `Wᵀ P W`
   satisfies the instability inequality for `A + B K`.
 * `Cslib.LinearAlgebra.UnstabilizableCert.exists_mem_spectrum_add_mul_le_re_of_check`: for every
@@ -127,13 +134,8 @@ private theorem facts_of_check (h : c.check n m A B = true) :
   rw [← ofList_rowsMulVec, hz] at this
   exact this.symm
 
-/-- **No input changes the growth of `W x`.** If the kernel accepts `c` for `A` and `B`, there
-is a constant `C > 0` such that for every system `S` with state matrix `A` and input matrix `B`,
-every input `u` and every solution `x` of `ẋ = A x + B u` on `[0, ∞)` from the certified `x₀`,
-`C exp (ε t) ≤ ‖W x t‖` in the Euclidean norm for all `t ≥ 0`, with `ε = c.inst.rate`. The input
-needs no regularity, so this covers every closed loop: static or dynamic, linear or nonlinear
-feedback, and open-loop inputs. -/
-theorem exists_forall_le_norm_of_check (h : c.check n m A B = true) :
+/-- The growth of `W x` along every solution from the certified `x₀`, whatever the input. -/
+private theorem exists_forall_le_norm_mulVec_of_check (h : c.check n m A B = true) :
     ∃ C > 0, ∀ {p : Type*} (S : LTISystem (Fin n) (Fin m) p), S.A = realOfRows n n A →
       S.B = realOfRows n m B → ∀ (u : ℝ → Fin m → ℝ) (x : ℝ → Fin n → ℝ),
       S.IsSolutionOn u x (Ici 0) → x 0 = realOfList n c.x₀ → ∀ t : ℝ, 0 ≤ t →
@@ -143,6 +145,32 @@ theorem exists_forall_le_norm_of_check (h : c.check n m A B = true) :
   rw [(hx.mulVec_eq_exp_smul_mulVec (by rw [hA]; exact hWA) (by rw [hB]; exact hWB) ht), hx₀,
     hz]
   exact InstabilityCert.sqrt_mul_exp_le_norm_of_check hinst ht
+
+open scoped Matrix.Norms.L2Operator in
+/-- **No input removes the instability.** If the kernel accepts `c` for `A` and `B`, there is a
+constant `C > 0` such that for every system `S` with state matrix `A` and input matrix `B`,
+every input `u` and every solution `x` of `ẋ = A x + B u` on `[0, ∞)` from the certified `x₀`,
+`C exp (ε t) ≤ ‖x t‖` in the Euclidean norm for all `t ≥ 0`, with `ε = c.inst.rate`. The constant
+is that of the growth of `W x`, divided by `max 1 ‖W‖` for the `ℓ²` operator norm. The input
+needs no regularity, so this covers every closed loop: static or dynamic, linear or nonlinear
+feedback, and open-loop inputs. -/
+theorem exists_forall_le_norm_of_check (h : c.check n m A B = true) :
+    ∃ C > 0, ∀ {p : Type*} (S : LTISystem (Fin n) (Fin m) p), S.A = realOfRows n n A →
+      S.B = realOfRows n m B → ∀ (u : ℝ → Fin m → ℝ) (x : ℝ → Fin n → ℝ),
+      S.IsSolutionOn u x (Ici 0) → x 0 = realOfList n c.x₀ → ∀ t : ℝ, 0 ≤ t →
+      C * Real.exp (c.inst.rate * t) ≤ ‖WithLp.toLp 2 (x t)‖ := by
+  obtain ⟨C, hC, hW⟩ := exists_forall_le_norm_mulVec_of_check h
+  have hM : 0 < max 1 ‖realOfRows c.dim n c.W‖ := lt_max_of_lt_left one_pos
+  refine ⟨C / max 1 ‖realOfRows c.dim n c.W‖, div_pos hC hM,
+    fun S hA hB u x hx hx₀ t ht => ?_⟩
+  rw [div_mul_eq_mul_div, div_le_iff₀ hM]
+  calc C * Real.exp (c.inst.rate * t)
+      ≤ ‖WithLp.toLp 2 (realOfRows c.dim n c.W *ᵥ x t)‖ := hW S hA hB u x hx hx₀ t ht
+    _ ≤ ‖realOfRows c.dim n c.W‖ * ‖WithLp.toLp 2 (x t)‖ :=
+      l2_opNorm_mulVec _ (WithLp.toLp 2 (x t))
+    _ ≤ ‖WithLp.toLp 2 (x t)‖ * max 1 ‖realOfRows c.dim n c.W‖ := by
+      rw [mul_comm]
+      exact mul_le_mul_of_nonneg_left (le_max_right _ _) (norm_nonneg _)
 
 /-- **The certificate lifts to every static gain.** If the kernel accepts `c` for `A` and `B`,
 then for every real `m × n` matrix `K` the matrix `Wᵀ P W` satisfies the instability inequality

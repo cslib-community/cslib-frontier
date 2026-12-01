@@ -1801,6 +1801,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Gates
 public import CslibFrontier.Computability.Streaming.MultiPass
 public import CslibFrontier.Algorithms.LinearAlgebra.UnstabilizableCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.RowMatrix
 public import CslibFrontier.Computability.Communication.Discrepancy.Symmetry
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
 public import CslibFrontier.Tactic.UniformRelabel

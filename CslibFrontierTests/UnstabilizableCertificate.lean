@@ -20,7 +20,7 @@ the stable subsystem, so it never reaches the oscillator.
 * `plantCert`: `W` selects `(x₁, x₂)` (`r = 2`, a complex pair), `A_u` is the oscillator,
   `P = -1`, rate `1/2` with a zero residual. It is accepted, so every gain `K` leaves an
   eigenvalue with `re μ ≥ 1/2`, and every closed loop from `x₀ = (1, 0, 0)` has
-  `‖(x₁, x₂)‖ ≥ C exp (t / 2)`.
+  `‖x‖ ≥ C exp (t / 2)`.
 * The same plant with the actuator moved to `x₁`: the certificate is rejected (`W B ≠ 0`), and
   the gain `K = (-3, 5/4, 0)` places the oscillator's eigenvalues at `-1`; a Lyapunov certificate
   for `A + B K` proves exponential stability of the closed loop.
@@ -61,11 +61,11 @@ example (K : Matrix (Fin 1) (Fin 3) ℝ) :
 noncomputable def plant : LTISystem (Fin 3) (Fin 1) (Fin 0) :=
   ⟨realOfRows 3 3 Aplant, realOfRows 3 1 Bplant, 0, 0⟩
 
-/-- No controller stabilizes the plant: one constant `C > 0` bounds `‖(x₁, x₂)‖` from below by
+/-- No controller stabilizes the plant: one constant `C > 0` bounds `‖x‖` from below by
 `C exp (t / 2)` along every solution from `x₀ = (1, 0, 0)`, for every input. -/
 example : ∃ C > 0, ∀ (u : ℝ → Fin 1 → ℝ) (x : ℝ → Fin 3 → ℝ),
     plant.IsSolutionOn u x (Ici 0) → x 0 = realOfList 3 [1, 0, 0] → ∀ t : ℝ, 0 ≤ t →
-      C * Real.exp (1/2 * t) ≤ ‖WithLp.toLp 2 (realOfRows 2 3 [[1, 0, 0], [0, 1, 0]] *ᵥ x t)‖ := by
+      C * Real.exp (1/2 * t) ≤ ‖WithLp.toLp 2 (x t)‖ := by
   obtain ⟨C, hC, h⟩ := UnstabilizableCert.exists_forall_le_norm_of_check plantCert_check
   refine ⟨C, hC, fun u x hx hx₀ t ht => ?_⟩
   exact (h plant rfl rfl u x hx hx₀ t ht).trans_eq' (by norm_num [plantCert])
