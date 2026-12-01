@@ -92,6 +92,7 @@ input does not produce a system of this form.
   a solution on `[0, T]`, resp. `[0, ∞)`.
 * `LTISystem.IsSolutionOn.eq_Icc`, `LTISystem.IsSolutionOn.eq_Ici`: every solution is the
   variation-of-constants curve of its initial state.
+* `Matrix.exists_pos_forall_div_le_norm`: a lower bound on `‖M v‖` gives one on `‖v‖`.
 * `LTISystem.IsSolutionOn.mulVec_eq_exp_smul_mulVec`: if `W A = A_u W` and `W B = 0`, then
   `z = W x` obeys `ż = A_u z` along every solution, whatever the input.
 * `LTISystem.IsSolutionOn.output_eq`, `LTISystem.IsSolutionOn.output_eq_Ici`: the output formula
@@ -137,6 +138,20 @@ theorem Matrix.hasDerivWithinAt_mulVec {n κ : Type*} [Fintype n] (M : Matrix κ
   simp only [mulVec, dotProduct]
   refine HasDerivWithinAt.fun_sum fun j _ => ?_
   exact (hasDerivWithinAt_pi.1 h j).const_mul (M i j)
+
+/-- **Lower bounds pass through a matrix.** For a real matrix `M`, rectangular or not, there is
+`K > 0` such that `a ≤ ‖M v‖` implies `a / K ≤ ‖v‖`, in the Euclidean norms; `K` is the
+operator norm of `M` plus one. -/
+theorem Matrix.exists_pos_forall_div_le_norm {n κ : Type*} [Fintype n] [Fintype κ]
+    (M : Matrix κ n ℝ) :
+    ∃ K > 0, ∀ (v : n → ℝ) (a : ℝ), a ≤ ‖WithLp.toLp 2 (M *ᵥ v)‖ →
+      a / K ≤ ‖WithLp.toLp 2 v‖ := by
+  classical
+  let L := (toEuclideanLin (𝕜 := ℝ) (m := κ) (n := n)).trans LinearMap.toContinuousLinearMap M
+  refine ⟨‖L‖ + 1, by positivity, fun v a ha => ?_⟩
+  have hL : ‖WithLp.toLp 2 (M *ᵥ v)‖ ≤ ‖L‖ * ‖WithLp.toLp 2 v‖ := L.le_opNorm (WithLp.toLp 2 v)
+  rw [div_le_iff₀ (by positivity)]
+  nlinarith [norm_nonneg L, norm_nonneg (WithLp.toLp 2 v)]
 
 /-- A finite-dimensional real continuous-time linear time-invariant state-space system
 `ẋ = A x + B u`, `y = C x + D u`, with state index `n`, input index `m` and output index `p`. -/

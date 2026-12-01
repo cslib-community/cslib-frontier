@@ -29,6 +29,8 @@ certificate checkers share and the facts that carry them to the real matrices.
 
 * `Cslib.LinearAlgebra.ofList_rowsMulVec`: `rowsMulVec` computes `ofLists A *ᵥ ofList v`.
 * `Cslib.LinearAlgebra.realOfRows_mul`: `rowsMul` computes the product of the real matrices.
+* `Cslib.LinearAlgebra.realOfRows_mulVec`: `rowsMulVec` computes the product of the real matrix
+  with the real vector.
 * `Cslib.LinearAlgebra.realOfRows_eq_zero`: an accepted `isZeroRows` gives the zero matrix.
 -/
 
@@ -75,6 +77,13 @@ theorem ofList_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
 theorem realOfRows_mul (a b c : ℕ) (X Y : List (List ℚ)) :
     realOfRows a b X * realOfRows b c Y = realOfRows a c (rowsMul a b c X Y) := by
   rw [realOfRows, realOfRows, realOfRows, ofLists_rowsMul, map_mul_ratCast]
+
+/-- `rowsMulVec` computes the product of the real matrix with the real vector. -/
+theorem realOfRows_mulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
+    realOfRows m n A *ᵥ realOfList n v = realOfList m (rowsMulVec m n A v) := by
+  ext i
+  rw [realOfList, ofList_rowsMulVec]
+  exact (RingHom.map_mulVec (Rat.castHom ℝ) (ofLists m n A) (ofList n v) i).symm
 
 /-- An accepted `isZeroRows` gives the zero real matrix. -/
 theorem realOfRows_eq_zero {m n : ℕ} {rows : List (List ℚ)}

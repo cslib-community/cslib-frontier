@@ -153,17 +153,12 @@ private theorem realOfRows_eq_one {n : ℕ} {rows : List (List ℚ)}
 theorem isEquilibrium_of_isEquilibriumRows {N m : ℕ} {E F G : List (List ℚ)} {b z₀ : List ℚ}
     (h : isEquilibriumRows N F b z₀ = true) :
     (descriptorOfRows N m E F G b).IsEquilibrium (realOfList N z₀) := by
-  have hq : ofLists N N F *ᵥ ofList N z₀ + ofList N b = 0 := by
-    ext i
-    have := sumIsZero_iff.1 h i i.is_lt
-    rw [← ofList_apply, ← ofList_apply, ofList_rowsMulVec] at this
-    simpa using this
   funext i
-  have hi := congrArg (fun v => ((v i : ℚ) : ℝ)) hq
-  simp only [Pi.add_apply, Pi.zero_apply, Rat.cast_add, Rat.cast_zero, mulVec, dotProduct,
-    Rat.cast_sum, Rat.cast_mul] at hi
   change (realOfRows N N F *ᵥ realOfList N z₀) i + realOfList N b i = 0
-  simpa only [mulVec, dotProduct, realOfRows, map_apply] using hi
+  have := sumIsZero_iff.1 h i i.is_lt
+  rw [← ofList_apply, ← ofList_apply] at this
+  rw [realOfRows_mulVec]
+  exact_mod_cast this
 
 /-- **Completeness of the equilibrium check** over `ℚ`: a rational solution of `F z₀ + b = 0` is
 accepted. -/

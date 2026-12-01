@@ -24,6 +24,8 @@ the stable subsystem, so it never reaches the oscillator.
 * The same plant with the actuator moved to `x₁`: the certificate is rejected (`W B ≠ 0`), and
   the gain `K = (-3, 5/4, 0)` places the oscillator's eigenvalues at `-1`; a Lyapunov certificate
   for `A + B K` proves exponential stability of the closed loop.
+* `stableCert`: the scalar stable plant `ẋ = -x` with a certificate of rate `-1`. Its instability
+  part is accepted, but the checker rejects the negative rate.
 -/
 
 set_option linter.privateModule false
@@ -112,5 +114,25 @@ example : (toEuclideanCLM (𝕜 := ℝ) (realOfRows 3 3 Aplant +
     rfl
   have h := LyapunovCert.isExponentiallyStable_of_check closedCert_check
   rwa [e, Matrix.map_add _ Rat.cast_add, map_mul_ratCast] at h
+
+/-! ### A negative rate is rejected -/
+
+/-- A certificate for the stable scalar plant `A = -1`, `B = 0`: `W = 1`, `A_u = -1`, `P = -1`,
+rate `-1`, `x₀ = z₀ = 1`. The energy is `-1` and the shifted residual is `0` (witness `L = 1`,
+`d = 0`), but `A + B K = -1` is Hurwitz for every `K`. -/
+def stableCert : UnstabilizableCert where
+  dim := 1
+  W := [[1]]
+  Au := [[-1]]
+  P := [[-1]]
+  inst := ⟨-1, [1], ⟨[[1]], [0]⟩⟩
+  x₀ := [1]
+
+/-- The instability part alone is accepted: rate `-1` passes `InstabilityCert.check`. -/
+theorem stableCert_inst_check : stableCert.inst.check 1 [[-1]] [[-1]] = true := by
+  decide +kernel
+
+/-- The certificate is rejected, because its rate is negative. -/
+theorem stableCert_check : stableCert.check 1 1 [[-1]] [[0]] = false := by decide +kernel
 
 end CslibFrontierTests.UnstabilizableCertificate
