@@ -640,13 +640,15 @@ structure MarkerListJoin {ι : Type*} {G : ι → Graph}
   tail_reverse : (rotation.sourceTail rootDart.reverse).map liftDart =
     (root :: order).reverse.flatMap fun i => ((r i).sourceTail (marker i).reverse).map (Sigma.mk i)
 
-/-- Glue an ordered list of numerical-genus-zero pieces onto a distinguished marker edge. -/
+/-- Glue an ordered list of numerical-genus-zero pieces onto a distinguished marker edge.
+The endpoint, genus and marker hypotheses apply to the selected root and list. -/
 theorem exists_numericalGenusZero_glueMarkerList {ι : Type*} (G : ι → Graph)
     (r : ∀ i, RotationSystem (G i)) (marker : ∀ i, Dart (G i))
-    (hG : ∀ i, ∀ v ∈ (G i).incidenceVertices, v ∈ (G i).vertices)
-    (hr : ∀ i, (r i).NumericalGenusZero)
-    (hne : ∀ i, (marker i).vertex ≠ (marker i).reverse.vertex)
-    (root : ι) (order : List ι) (horder : (root :: order).Nodup) :
+    (root : ι) (order : List ι)
+    (hG : ∀ i ∈ root :: order, ∀ v ∈ (G i).incidenceVertices, v ∈ (G i).vertices)
+    (hr : ∀ i ∈ root :: order, (r i).NumericalGenusZero)
+    (hne : ∀ i ∈ root :: order, (marker i).vertex ≠ (marker i).reverse.vertex)
+    (horder : (root :: order).Nodup) :
     Nonempty (MarkerListJoin r marker root order) := by
   let reverse (d : Σ i, Dart (G i)) : Σ i, Dart (G i) := ⟨d.1, d.2.reverse⟩
   let next (d : Σ i, Dart (G i)) : Σ i, Dart (G i) := ⟨d.1, (r d.1).rotate d.2⟩
@@ -666,15 +668,15 @@ theorem exists_numericalGenusZero_glueMarkerList {ι : Type*} (G : ι → Graph)
       rotation := r root
       liftDart := lift
       rootDart := marker root
-      endpointsDeclared := hG root
-      genusZero := hr root
+      endpointsDeclared := hG root (by simp)
+      genusZero := hr root (by simp)
       lift_reverse := fun _ => rfl
       mem_range_liftDart := ?_
       vertex_at_terminals := fun _ => ⟨Iff.rfl, Iff.rfl⟩
       rotate_interior := fun _ _ _ => rfl
       vertex_interior := ?_
       lift_root := rfl
-      terminals_ne := hne root
+      terminals_ne := hne root (by simp)
       tail_forward := ?_
       tail_reverse := ?_ }⟩
     · rintro ⟨i, x⟩
@@ -696,14 +698,20 @@ theorem exists_numericalGenusZero_glueMarkerList {ι : Type*} (G : ι → Graph)
     obtain ⟨hp, _, hdisjoint⟩ := List.nodup_append'.mp hn
     have hi : i ∉ root :: order := fun hm => List.disjoint_left.mp hdisjoint hm (by simp)
     have hir : i ≠ root := fun h => hi (List.mem_cons.mpr (Or.inl h))
-    obtain ⟨prev⟩ := ih hp
+    have retained {j : ι} (hj : j ∈ root :: order) : j ∈ root :: (order ++ [i]) :=
+      List.mem_append.mpr (Or.inl hj)
+    have added : i ∈ root :: (order ++ [i]) := by
+      change i ∈ (root :: order) ++ [i]
+      exact List.mem_append.mpr (Or.inr (List.mem_singleton_self i))
+    obtain ⟨prev⟩ := ih (fun j hj => hG j (retained hj)) (fun j hj => hr j (retained hj))
+      (fun j hj => hne j (retained hj)) hp
     let J := prev.graph
     let s := prev.rotation
     let old := prev.liftDart
     let m := prev.rootDart
     obtain ⟨K, t, joined, u, _, hK, ht, coord, flip, cover, step, hu, hun, front, back⟩ :=
-      s.exists_numericalGenusZero_glueDisjointMarkerEdges (r i) prev.endpointsDeclared (hG i)
-        prev.genusZero (hr i) m (marker i) prev.terminals_ne (hne i)
+      s.exists_numericalGenusZero_glueDisjointMarkerEdges (r i) prev.endpointsDeclared (hG i added)
+        prev.genusZero (hr i added) m (marker i) prev.terminals_ne (hne i added)
     let tag : Dart J ⊕ Dart (G i) ↪ Σ j, Dart (G j) := ⟨Sum.elim old (tagged i), by
       rintro (d | d) (e | e) he
       · exact congrArg Sum.inl (old.injective he)
@@ -737,7 +745,8 @@ theorem exists_numericalGenusZero_glueMarkerList {ι : Type*} (G : ι → Graph)
         by_cases hf : x.vertex = (marker i).vertex
         · rw [ite_eq_left hf]
           exact ⟨⟨fun _ => hf, fun _ => rfl⟩,
-            ⟨fun h => (prev.terminals_ne (by omega)).elim, fun h => (hne i (hf.symm.trans h)).elim⟩⟩
+            ⟨fun h => (prev.terminals_ne (by omega)).elim,
+              fun h => (hne i added (hf.symm.trans h)).elim⟩⟩
         · by_cases hb : x.vertex = (marker i).reverse.vertex <;> simp [hf, hb] <;> omega
     have tagLeft (xs : List (Dart J)) :
         (xs.map Sum.inl).map tag = xs.map old := by

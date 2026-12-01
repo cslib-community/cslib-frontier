@@ -83,16 +83,19 @@ example : Graph.RotationCertificate.verifyGenusZero (mergeGraph h k)
 
 -- The two copies of the loop have the same old vertex label. Joining the bridge markers
 -- keeps those interior vertices distinct and preserves the successor on the right loop.
+-- The third piece has a loop marker and is excluded from the selected list.
 example : ∃ (K : Graph) (t : Graph.RotationSystem K)
-    (lift : Graph.Dart K ↪ Σ _ : Bool, Graph.Dart G),
-    t.NumericalGenusZero ∧ (⟨true, (0, false)⟩ : Σ _ : Bool, Graph.Dart G) ∉ Set.range lift ∧
-      ∃ d e : Graph.Dart K, lift d = ⟨true, (1, false)⟩ ∧ lift e = ⟨false, (1, false)⟩ ∧
-        d.vertex ≠ e.vertex ∧ lift (t.rotate d) = ⟨true, (1, true)⟩ := by
-  let marker (_ : Bool) : Graph.Dart G := (0, false)
-  obtain ⟨glued⟩ := exists_numericalGenusZero_glueMarkerList (fun _ : Bool => G) (fun _ => r)
-    marker (fun _ => by decide) (fun _ => genus) (fun _ => by decide) false [true] (by decide)
-  obtain ⟨d, hd⟩ := (glued.mem_range_liftDart ⟨true, (1, false)⟩).mpr (by decide)
-  obtain ⟨e, he⟩ := (glued.mem_range_liftDart ⟨false, (1, false)⟩).mpr (by decide)
+    (lift : Graph.Dart K ↪ Σ _ : Fin 3, Graph.Dart G),
+    t.NumericalGenusZero ∧ (⟨1, (0, false)⟩ : Σ _ : Fin 3, Graph.Dart G) ∉ Set.range lift ∧
+      ∃ d e : Graph.Dart K, lift d = ⟨1, (1, false)⟩ ∧ lift e = ⟨0, (1, false)⟩ ∧
+        d.vertex ≠ e.vertex ∧ lift (t.rotate d) = ⟨1, (1, true)⟩ := by
+  let marker (i : Fin 3) : Graph.Dart G := if i = 2 then (1, false) else (0, false)
+  have chosen : ∀ i : Fin 3, i ∈ ([0, 1] : List (Fin 3)) →
+      (marker i).vertex ≠ (marker i).reverse.vertex := by decide
+  obtain ⟨glued⟩ := exists_numericalGenusZero_glueMarkerList (fun _ : Fin 3 => G) (fun _ => r)
+    marker 0 [1] (fun _ _ => by decide) (fun _ _ => genus) chosen (by decide)
+  obtain ⟨d, hd⟩ := (glued.mem_range_liftDart ⟨1, (1, false)⟩).mpr (by decide)
+  obtain ⟨e, he⟩ := (glued.mem_range_liftDart ⟨0, (1, false)⟩).mpr (by decide)
   have hf : d.vertex ≠ glued.rootDart.vertex := fun h => by
     have hsame := (glued.vertex_at_terminals d).1.mp h
     rw [hd] at hsame
@@ -104,7 +107,7 @@ example : ∃ (K : Graph) (t : Graph.RotationSystem K)
   have hne : d.vertex ≠ e.vertex := fun h => by
     have hsame := (glued.vertex_interior d e hf hb).mp h
     rw [hd, he] at hsame
-    exact (by decide : true ≠ false) (congrArg Prod.fst hsame)
+    exact (by decide : (1 : Fin 3) ≠ 0) (congrArg Prod.fst hsame)
   have hstep := glued.rotate_interior d hf hb
   rw [hd] at hstep
   have loop : r.rotate (1, false) = (1, true) := by decide +kernel

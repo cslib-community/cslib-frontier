@@ -146,8 +146,8 @@ example :
       Graph.RotationCertificate.verifyRotation dipole dipoleTable = true)).mp (by decide)
   obtain ⟨glued⟩ :=
     exists_numericalGenusZero_glueMarkerList (fun _ : Fin 3 => dipole)
-      (fun _ => dipoleRotation) (fun _ => (0, false)) (fun _ => by decide)
-      (fun _ => hz) (fun _ => by decide) 0 [1, 2] (by decide)
+      (fun _ => dipoleRotation) (fun _ => (0, false)) 0 [1, 2]
+      (fun _ _ => by decide) (fun _ _ => hz) (fun _ _ => by decide) (by decide)
   have info (tag : Bool) :
       (dipoleRotation.sourceTail (0, tag)).map Graph.Dart.index =
         if tag then [5, 3] else [2, 4] := by
