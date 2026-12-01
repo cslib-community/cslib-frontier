@@ -151,7 +151,7 @@ theorem reconstruct_refreshShare_share (params : Params F Party) (r₀ r₁ : Ra
       (fun i : J => refreshShare params (share params r₀ a) r₁ i) =
         fun i : J => share params (r₀ + r₁) a i := by
     ext i
-    exact congrFun (refreshShare_share params r₀ r₁ a) i.1
+    exact congrFun (refreshShare_share params r₀ r₁ a) i.val
   rw [hcongr]
   exact reconstruct_share_eq_secret params (r₀ + r₁) a hJ
 
@@ -199,7 +199,7 @@ theorem reconstruct_refreshEpochs_share (params : Params F Party) (r₀ : Random
       (fun i : J => refreshEpochs params (share params r₀ a) rs i) =
         fun i : J => share params (r₀ + ∑ e : Fin E, rs e) a i := by
     ext i
-    exact congrFun (refreshEpochs_share params r₀ a rs) i.1
+    exact congrFun (refreshEpochs_share params r₀ a rs) i.val
   rw [hcongr]
   exact reconstruct_share_eq_secret params (r₀ + ∑ e : Fin E, rs e) a hJ
 
@@ -310,7 +310,7 @@ private theorem partyRefreshRandomness_update (params : Params F Party) [Decidab
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ h), Function.update_self]
   congr 1
   refine Finset.sum_congr rfl fun j hj => ?_
-  exact Function.update_of_ne (Finset.mem_erase.mp hj).1 r_h r_other
+  exact Function.update_of_ne (Finset.mem_erase.mp hj).left r_h r_other
 
 /-- **Single-honest-party uniformity:** if even one honest party `h` samples uniform randomness
 while all other parties contribute arbitrary fixed or adversarial zero-polynomials `r_other`, the
@@ -372,8 +372,8 @@ theorem uniformOfFintype_map_partyRefresh_update_share (params : Params F Party)
     uniformOfFintype_map_refreshShare]
 
 private def addPairEquiv (R : Type*) [AddGroup R] : (R × R) ≃ (R × R) where
-  toFun p := (p.1, p.1 + p.2)
-  invFun p := (p.1, -p.1 + p.2)
+  toFun p := (p.fst, p.fst + p.snd)
+  invFun p := (p.fst, -p.fst + p.snd)
   left_inv p := by
     rcases p with ⟨r₀, r_ref⟩
     simp
@@ -403,20 +403,20 @@ theorem eval_refreshPair_eq_prod_shareDist (params : Params F Party) (a : F) :
         (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
           (share params r₀ a, refreshShare params (share params r₀ a) r_ref)) =
         (PMF.uniformOfFintype (Randomness params × Randomness params)).map
-          (fun p => (share params p.1 a, share params p.2 a)) := by
+          (fun p => (share params p.fst a, share params p.snd a)) := by
     have hcongr :
         ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
           (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
             (share params r₀ a, refreshShare params (share params r₀ a) r_ref)) =
           ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
             (PMF.uniformOfFintype (Randomness params)).map fun r_ref => (r₀, r₀ + r_ref)).map
-            (fun p => (share params p.1 a, share params p.2 a)) := by
+            (fun p => (share params p.fst a, share params p.snd a)) := by
       simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, refreshShare_share]
     rw [hcongr, uniformOfFintype_bind_add_pair]
   have hright :
       ((shareDist params a).bind fun s₀ => (shareDist params a).map fun s₁ => (s₀, s₁)) =
         (PMF.uniformOfFintype (Randomness params × Randomness params)).map
-          (fun p => (share params p.1 a, share params p.2 a)) := by
+          (fun p => (share params p.fst a, share params p.snd a)) := by
     simp only [shareDist, PMF.bind_map, PMF.map_comp, Function.comp_def]
     rw [Cslib.Probability.PMF.uniformOfFintype_bind_map
       (fun r₀ r₁ => (share params r₀ a, share params r₁ a))]
@@ -441,7 +441,7 @@ theorem eval_refreshPair_coalitionView_eq_uniform (params : Params F Party) [Dec
         ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
           (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
             (share params r₀ a, refreshShare params (share params r₀ a) r_ref)).map
-          (fun sp => (I₀.restrict sp.1, I₁.restrict sp.2)) := by
+          (fun sp => (I₀.restrict sp.fst, I₁.restrict sp.snd)) := by
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
   rw [hmap, eval_refreshPair_eq_prod_shareDist]
   simp only [shareDist, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
@@ -477,7 +477,7 @@ variable {F Party : Type*} [Field F] [Fintype Party]
 -/
 @[expose] def epochRandomnessHom (params : Params F Party) (E : ℕ) :
     (Randomness params × (Fin E → Randomness params)) →+ (Fin E → Randomness params) where
-  toFun p := epochRandomness params p.1 p.2
+  toFun p := epochRandomness params p.fst p.snd
   map_zero' := by
     ext e k
     simp [epochRandomness]

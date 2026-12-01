@@ -161,7 +161,7 @@ epoch-1 share into an authorized coalition `{0, 1}` view. -/
 private noncomputable def attackReconstruct
     (v : ∀ e : Fin 2, mobileSchedule2 e → ZMod 7) : ZMod 7 :=
   reconstruct params3_7 {0, 1} fun i : ({0, 1} : Finset (Fin 3)) =>
-    if i.1 = 0 then v 0 ⟨0, by decide⟩ else v 1 ⟨1, by decide⟩
+    if i.val = 0 then v 0 ⟨0, by decide⟩ else v 1 ⟨1, by decide⟩
 
 /-- Without refreshing (`δ = 0`), combining `{0}` from epoch 0 and `{1}` from epoch 1 recovers `a`
 deterministically with probability `1`. -/
@@ -175,7 +175,7 @@ theorem staticMobileViewDist_attack_eq_pure (a : ZMod 7) :
         epochShares params3_7 a r₀ 0 e i) = a := by
     have hcongr :
         (fun i : ({0, 1} : Finset (Fin 3)) =>
-          if i.1 = 0 then
+          if i.val = 0 then
             epochShares params3_7 a r₀ 0 (0 : Fin 2) (⟨0, by decide⟩ : mobileSchedule2 0)
           else
             epochShares params3_7 a r₀ 0 (1 : Fin 2) (⟨1, by decide⟩ : mobileSchedule2 1)) =
