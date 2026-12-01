@@ -11847,6 +11847,7 @@ public import CslibFrontier.Computability.Complexity.Problems.HornSAT
 public import CslibFrontier.Computability.Complexity.Fagin.Verifier
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node
 public import CslibFrontier.Computability.BranchingProgram.Basic
+public import CslibFrontier.Probability.MarkovChain.LampWalk
 public import CslibFrontier.GameTheory.SocialChoice.Condorcet
 public import CslibFrontier.Computability.Circuit.Linear.FourierSize
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.BFS
