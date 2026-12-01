@@ -79,6 +79,9 @@ theorem of_delimit (h : ∀ a, encOut (f a) = delimit (encIn a)) :
     ComputableInLogSpace f encIn encOut :=
   frameT.computableInLogSpace fun a => by rw [h, frameT_run]
 
+/-- The former name of `of_delimit`, removed by the next part of #7738. -/
+alias of_frame := of_delimit
+
 /-- Reading the word framed at the start of an encoded value. -/
 theorem of_undelimit (h : ∀ a, encOut (f a) = undelimit (encIn a)) :
     ComputableInLogSpace f encIn encOut :=
