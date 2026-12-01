@@ -9230,7 +9230,6 @@ public import CslibFrontier.Computability.MCSP.AntiChecker.Generator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.StateFlags
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query
 public import CslibFrontier.Computability.WordRAM.Footprint
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Reduction
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Layout
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Encoding

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Reduction
 import Mathlib.Tactic.NormNum.Prime
 
 /-!

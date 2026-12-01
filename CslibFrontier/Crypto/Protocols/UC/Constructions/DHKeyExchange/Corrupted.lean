@@ -18,9 +18,8 @@ import CslibFrontier.Probability.PMF.Bind
 This module provides two things for the sampled-setup Diffie–Hellman key exchange of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/Defs.lean`:
 
-1. Shared one-step handler equations and helper lemmas for the dummy-adversary real execution
-   machine `dhRealMachine` and ideal execution machine `dhIdealMachine`, reused in
-   `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/Reduction.lean`.
+1. One-step handler equations and helper lemmas for the dummy-adversary real execution machine
+   `dhRealMachine` and ideal execution machine `dhIdealMachine`.
 2. Exact simulation whenever at least one party is corrupted (`eval_exec_dh_eq_of_nonempty`): for
    every nonempty `C : Finset (Fin 2)` (`{0}`, `{1}`, or `{0, 1}`), every adversary `A`, every
    environment `Z`, and every `(κ, aux)`, the output distributions of `dhReal F gen` with `A` and
@@ -30,9 +29,10 @@ The proof uses `Machine.eval_run_eq_of_kernel` (`KernelIntertwine.lean`) with a 
 the ideal machine to the real machine that resolves the simulator's lazy exponent draw via
 `dhResolveExps` when `sim.exps = none` and becomes a Dirac distribution once sampled.
 
-This is an original lemma of this library for its own static-corruption pull-based execution model
-and supports the computational emulation theorem in the stacked follow-up PR (`feat/uc-dh-ke-ppt`,
-tracked under #8377 and #5293).
+This is an original lemma of this library for its own static-corruption pull-based execution model.
+The all-honest DDH reduction together with its strict-PPT certificates and computational UC
+emulation theorem is deferred to the stacked follow-up PR (`feat/uc-dh-ke-ppt`, tracked under #8377
+and #5293).
 
 ## Main definitions
 
@@ -43,6 +43,10 @@ tracked under #8377 and #5293).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.dhRealMachine_handle_params`,
+  `Cslib.Crypto.Protocols.UC.dhRealMachine_handle_key`,
+  `Cslib.Crypto.Protocols.UC.dhRealMachine_handle_net_duplex`: one-step handler equations for the
+  closed real execution machine.
 * `Cslib.Crypto.Protocols.UC.eval_exec_dh_eq_of_nonempty`: exact `PMF` equality of real and ideal
   executions whenever `C.Nonempty`.
 
@@ -202,7 +206,7 @@ theorem dhRealMachine_handle_key (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
 
 /-- An adversary-routed party input to `dhRealMachine` always returns `.inl none` without changing
 state. -/
-theorem dhRealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
+private theorem dhRealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : KeGroupInput)
     (p : DhState F) (d : DuplexState) :
     ((dhRealMachine F gen κ C).handle (.inr (.inl (i, x)))).run (p, d) =
@@ -220,7 +224,7 @@ theorem dhRealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
 
 /-- Querying the parameter network port of `dhRealMachine` returns `some p.desc` without changing
 state. -/
-theorem dhRealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
+private theorem dhRealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (p : DhState F) (d : DuplexState) :
     ((dhRealMachine F gen κ C).handle (.inr (.inr (.inl ())))).run (p, d) =
       pure (.inr (.inl (some p.desc)), (p, d)) := by
@@ -244,7 +248,7 @@ theorem dhRealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
   rfl
 
 /-- One activation of `dhIdealMachine` on an honest party's query computes `KeGroupState.input`. -/
-theorem dhIdealMachine_handle_inl_of_notMem (F : DecodablePrimeOrderGroupFamily)
+private theorem dhIdealMachine_handle_inl_of_notMem (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) {i : Fin 2} (hi : i ∉ C)
     (x : KeGroupInput) (sim : DhSimState) (ke : KeGroupState F) :
     ((dhIdealMachine F gen κ C).handle (.inl (i, x))).run (sim, ke) =
@@ -255,7 +259,7 @@ theorem dhIdealMachine_handle_inl_of_notMem (F : DecodablePrimeOrderGroupFamily)
 
 /-- An adversary-routed party input to `dhIdealMachine` always returns `.inl none` without changing
 state. -/
-theorem dhIdealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
+private theorem dhIdealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : KeGroupInput)
     (sim : DhSimState) (ke : KeGroupState F) :
     ((dhIdealMachine F gen κ C).handle (.inr (.inl (i, x)))).run (sim, ke) =
@@ -264,7 +268,7 @@ theorem dhIdealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
 
 /-- Querying the parameter network port of `dhIdealMachine` returns `some ke.desc` without changing
 state. -/
-theorem dhIdealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
+private theorem dhIdealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (sim : DhSimState)
     (ke : KeGroupState F) :
     ((dhIdealMachine F gen κ C).handle (.inr (.inr (.inl ())))).run (sim, ke) =
@@ -279,7 +283,7 @@ theorem dhIdealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
 
 /-- Querying the duplex-channel network port of `dhIdealMachine` resolves the simulator's exponents
 via `dhResolveExps` and then executes `dhIdealDuplexStep`. -/
-theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
+private theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2))
     (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (sim : DhSimState) (ke : KeGroupState F) :
     Machine.closeEval
@@ -309,7 +313,7 @@ theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
 /-! ### Shared support and monotonicity helpers -/
 
 /-- Every exponent pair in the support of `dhResolveExps` is reduced below `F.order d`. -/
-theorem mem_support_dhResolveExps {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d : F.Desc}
+private theorem mem_support_dhResolveExps {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d : F.Desc}
     {ox : Option DhExps} {e : DhExps} (he : e ∈ (dhResolveExps F κ d ox).eval.support) :
     e.exp0 < F.order d ∧ e.exp1 < F.order d := by
   have hpos : 0 < F.order d := (F.prime_order d).pos
@@ -325,14 +329,14 @@ theorem mem_support_dhResolveExps {F : DecodablePrimeOrderGroupFamily} {κ : ℕ
     exact ⟨Nat.mod_lt _ hpos, Nat.mod_lt _ hpos⟩
 
 /-- On already-reduced exponents, `dhResolveExps` returns them unchanged without sampling. -/
-theorem dhResolveExps_some_eq {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d : F.Desc}
+private theorem dhResolveExps_some_eq {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d : F.Desc}
     {e : DhExps} (h0 : e.exp0 < F.order d) (h1 : e.exp1 < F.order d) :
     dhResolveExps F κ d (some e) = pure e := by
   simp only [dhResolveExps, Nat.mod_eq_of_lt h0, Nat.mod_eq_of_lt h1]
 
 /-- Once a reduced exponent pair `prev` is stored, every element in the support of
 `dhResolveExps F κ d (some prev)` equals `prev`. -/
-theorem eq_of_mem_support_dhResolveExps_some {F : DecodablePrimeOrderGroupFamily} {κ : ℕ}
+private theorem eq_of_mem_support_dhResolveExps_some {F : DecodablePrimeOrderGroupFamily} {κ : ℕ}
     {d : F.Desc} {prev e : DhExps} (hlt : prev.exp0 < F.order d ∧ prev.exp1 < F.order d)
     (he : e ∈ (dhResolveExps F κ d (some prev)).eval.support) : e = prev := by
   rw [dhResolveExps_some_eq hlt.1 hlt.2, ProbComp.eval_pure, PMF.mem_support_pure_iff] at he
@@ -341,7 +345,7 @@ theorem eq_of_mem_support_dhResolveExps_some {F : DecodablePrimeOrderGroupFamily
 /-- Monotonicity and write-once invariants of `DuplexState.routed` under the universal domain:
 `released → msg.isSome` is preserved, honest-slot messages never change, recorded messages persist,
 released flags persist, and `secParam` is unchanged. -/
-theorem duplexRouted_props (C : Finset (Fin 2)) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
+private theorem duplexRouted_props (C : Finset (Fin 2)) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
     (d : DuplexState)
     (hrel : ∀ i : Fin 2, (d.get i).released = true → (d.get i).msg.isSome = true) :
     let d' := (DuplexState.routed (fun _ _ => true) C a d).2
@@ -417,7 +421,7 @@ theorem duplexRouted_props (C : Finset (Fin 2)) (a : RoutedNetQ 2 AuthInput Dupl
 
 /-- Reading slot `i` after `dhSyncAuth`: corrupted slots are unchanged, while honest slots with
 `ke.req i = true` submit `shareWord F ke.desc (e.get i)`. -/
-theorem dhSyncAuth_get (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+private theorem dhSyncAuth_get (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (st : KeGroupStatus F) (e : DhExps) (auth : DuplexState) (i : Fin 2) :
     (dhSyncAuth F C st e auth).get i =
       if i ∉ C ∧ st.req i then
