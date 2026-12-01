@@ -3808,7 +3808,6 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedW
 public import CslibFrontier.Crypto.Negligible.InversePolynomial
 public import CslibFrontier.Foundations.Analysis.ODE.LaplaceTransferFunction
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
-public import CslibFrontier.Foundations.Analysis.Convex.PrekopaLeindler
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Variants
 public import CslibFrontier.Computability.Circuit.Boolean.Broadcast
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
@@ -8627,7 +8626,6 @@ public import CslibFrontier.Computability.Complexity.ExplicitRamsey
 public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
-public import CslibFrontier.Foundations.Analysis.Convex.RoundedEllipsoid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
 public import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformBipartite
