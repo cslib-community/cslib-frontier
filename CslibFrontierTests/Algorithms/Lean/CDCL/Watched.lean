@@ -189,6 +189,9 @@ example : ((CNF.LRATLog.init [[(0, true)]]).delete [1000000]).index.size =
     (CNF.LRATLog.init [[(0, true)]]).index.size := by
   decide
 
+/-- Bucketed clause-ID deduplication preserves order and distinguishes IDs colliding mod `1024`. -/
+example : CNF.LRATLog.dedupIds [1, 1025, 1, 2049, 1025] = [1, 1025, 2049] := by decide +kernel
+
 /-- The trail below the newest decision of a level-3 conflict, newest first: level 2 (`x₅` implied
 over the decision `x₄`), level 1 (`x₃` implied over the decision `x₂`), and
 the root (`x₁` implied). -/
@@ -244,6 +247,57 @@ example :
       (CDCL.WExec.init two {}).store.learntCount 2 ∧ CDCL.isLearntId 2 2 = false ∧
     ((CDCL.WExec.init two {}).store.addClause 3 [(0, false), (1, false)]).learntCount 2 =
       (CDCL.WExec.init two {}).store.learntCount 2 + 1 ∧ CDCL.isLearntId 2 3 = true := by
+  decide +kernel
+
+/-- Three-tier ordering and upper-half ternary exemption in `WExec.reduceIds`:
+- With binary (`3`, activity `0`), ternary (`4`, activity `0 < inc / 4`), and two 4-literal clauses
+  (`5` and `6`, each of strictly higher activity `2 ^ 40 ≥ inc / 4`), both binary (`tier = 2`) and
+  ternary (`tier = 1`) clauses sort into the upper half ahead of the more active 4-literal clauses
+  (`tier = 0`), so neither consumes a `take half` slot and the zero-activity ternary clause is
+  spared from the upper-half `< inc / learnts.length` tail purge.
+- With binary (`3`, activity `0`) before ternary (`4`, activity `2 ^ 40`), the binary clause sorts
+  into the upper half ahead of the more active ternary clause rather than consuming a `take half`
+  slot. -/
+example :
+    (let S₀ := CDCL.WExec.init two {}
+     let st := (((S₀.store.addClause 3 [(0, true), (1, true)]).addClause 4
+       [(0, true), (1, false), (2, true)]).addClause 5
+       [(0, true), (1, true), (2, true), (3, true)]).addClause 6
+       [(0, false), (1, true), (2, true), (3, true)]
+     let red := { S₀.red with act := ⟨#[0, 0, 0, 0, 0, 2 ^ 40, 2 ^ 40], 2 ^ 40⟩ }
+     ({ S₀ with store := st, red }).reduceIds) = [5, 6] ∧
+    (let S₀ := CDCL.WExec.init two {}
+     let st := (S₀.store.addClause 3 [(0, true), (1, true)]).addClause 4
+       [(0, true), (1, false), (2, true)]
+     let red := { S₀.red with act := ⟨#[0, 0, 0, 0, 2 ^ 40], 2 ^ 40⟩ }
+     ({ S₀ with store := st, red }).reduceIds) = [4] := by
+  decide +kernel
+
+/-- Size-weighted activity and upper-half tail purge within `tier = 0` in `WExec.reduceIds`:
+- At equal activity `2 ^ 39 = inc / 2`, a 4-literal clause (`3`, added first) is kept over a
+  5-literal clause (`4`, added second), failing if `* b.2` and `* a.2` are swapped or if clause
+  size is ignored.
+- When the 5-literal clause (`3`, added first) has activity `2 ^ 40` and the 4-literal clause (`4`,
+  added second) has activity `2 ^ 39`, higher size-weighted activity (`2 ^ 40 / 5 > 2 ^ 39 / 4`)
+  keeps the 5-literal clause.
+- A 4-literal clause in the upper half with activity `2 ^ 39 - 1 < inc / 2` is purged. -/
+example :
+    (let S₀ := CDCL.WExec.init two {}
+     let st := (S₀.store.addClause 3 [(0, true), (1, true), (2, true), (3, true)]).addClause 4
+       [(0, true), (1, true), (2, true), (3, true), (4, true)]
+     let red := { S₀.red with act := ⟨#[0, 0, 0, 2 ^ 39, 2 ^ 39], 2 ^ 40⟩ }
+     ({ S₀ with store := st, red }).reduceIds) = [4] ∧
+    (let S₀ := CDCL.WExec.init two {}
+     let st := (S₀.store.addClause 3
+       [(0, true), (1, true), (2, true), (3, true), (4, true)]).addClause 4
+       [(0, true), (1, true), (2, true), (3, true)]
+     let red := { S₀.red with act := ⟨#[0, 0, 0, 2 ^ 40, 2 ^ 39], 2 ^ 40⟩ }
+     ({ S₀ with store := st, red }).reduceIds) = [4] ∧
+    (let S₀ := CDCL.WExec.init two {}
+     let st := (S₀.store.addClause 3 [(0, true), (1, true), (2, true), (3, true)]).addClause 4
+       [(0, false), (1, true), (2, true), (3, true)]
+     let red := { S₀.red with act := ⟨#[0, 0, 0, 0, 2 ^ 39 - 1], 2 ^ 40⟩ }
+     ({ S₀ with store := st, red }).reduceIds) = [3, 4] := by
   decide +kernel
 
 /-- With reduction on, a conflict learning a clause of two or more literals numbered `2` in a
