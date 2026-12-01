@@ -63,6 +63,10 @@ model `Cslib.Electrical.seriesRLC`. Its self-resonance is at `ω₀ = 1 / √(L 
   On the third band the composed lower bound on `R` is better than the direct one, which was
   rounded down to `100`.
 * `ladder_not_le`: `|Z| ≤ 1100 Ω` on `[0, 10⁵]` is refuted by a witness (at DC, `|Z| = 1200 Ω`).
+
+## Kernel cost
+
+The file takes about 4 s with one thread; no single check takes more than 1 s.
 -/
 
 set_option linter.privateModule false
