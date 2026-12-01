@@ -1290,6 +1290,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.Difference
 public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedRank
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum.Digits
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorEscapes
 public import CslibFrontier.Computability.WangTile.Basic
 public import CslibFrontier.Foundations.Data.Code.DuplicatedReedMuller
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
