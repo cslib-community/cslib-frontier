@@ -170,36 +170,6 @@ theorem stepLaw_twoBlockMachine_pair (O : TwoBlockQuery → PMF Bool) {bits : Li
 
 /-! ### The law of the run -/
 
-/-- Transcripts of `n` steps have length `n`. -/
-private theorem length_of_mem_support_transcript (M : Machine TwoBlockQuery)
-    (O : TwoBlockQuery → PMF Bool) :
-    ∀ n, ∀ bits ∈ (OracleComp.evalWith (sumHandler ProbComp.unifOracle O)
-      (M.transcript n)).support, bits.length = n
-  | 0 => by
-    intro bits hbits
-    have : bits = [] := by simpa [Machine.transcript] using hbits
-    rw [this]; rfl
-  | n + 1 => by
-    intro bits hbits
-    simp only [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hbits
-    obtain ⟨prev, hprev, bit, -, rfl⟩ := hbits
-    rw [List.length_cons, length_of_mem_support_transcript M O n prev hprev]
-
-/-- A statistic of the transcript after one more step, from a statistic of the transcript
-before it. -/
-private theorem map_transcript_succ (M : Machine TwoBlockQuery) (O : TwoBlockQuery → PMF Bool)
-    (n : ℕ) {β γ : Type} (f : List Bool → β) (g : List Bool → γ) (κ : γ → PMF β)
-    (h : ∀ bits : List Bool, bits.length = n →
-      (M.stepLaw O bits).map (fun bit => f (bit :: bits)) = κ (g bits)) :
-    (OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript (n + 1))).map f =
-      ((OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript n)).map g).bind κ := by
-  simp only [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-    Machine.evalWith_next, PMF.map_bind, PMF.bind_map, PMF.pure_map]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun bits hbits => ?_
-  rw [Function.comp_apply, ← h bits (length_of_mem_support_transcript M O n bits hbits)]
-  rfl
-
 /-- The law of the last bit of a block of `j + 1` steps: a query at the empty address and then
 `j` queries at the previous bit. -/
 private noncomputable def blockLaw (O : TwoBlockQuery → PMF Bool) : ℕ → PMF Bool
@@ -211,13 +181,13 @@ private theorem map_headD_transcript_block (O : TwoBlockQuery → PMF Bool) :
       ((twoBlockMachine m).transcript (j + 1))).map (fun bits => bits.headD false) =
         blockLaw O j
   | 0, _ => by
-    rw [map_transcript_succ _ O 0 _ (fun _ => ()) (fun _ => O (.inl ()))]
+    rw [Machine.map_transcript_succ _ O 0 _ (fun _ => ()) (fun _ => O (.inl ()))]
     · simp [Machine.transcript, blockLaw]
     · intro bits hbits
       rw [stepLaw_twoBlockMachine_start O (Or.inl hbits)]
       exact PMF.map_id _
   | j + 1, hj => by
-    rw [map_transcript_succ _ O (j + 1) _ (fun bits => bits.headD false)
+    rw [Machine.map_transcript_succ _ O (j + 1) _ (fun bits => bits.headD false)
       (fun bit => O (.inr (.inl bit))), map_headD_transcript_block O j (by omega), blockLaw]
     intro bits hbits
     rw [stepLaw_twoBlockMachine_copy O (by omega) (by omega) (by omega)]
@@ -230,7 +200,7 @@ private theorem map_pair_transcript (O : TwoBlockQuery → PMF Bool) :
         (blockLaw O m).bind fun u => (blockLaw O j).map fun v => (u, v)
   | 0, _ => by
     rw [show m + 2 + 0 = (m + 1) + 1 from rfl,
-      map_transcript_succ _ O (m + 1) _ (fun bits => bits.headD false)
+      Machine.map_transcript_succ _ O (m + 1) _ (fun bits => bits.headD false)
         (fun u => (O (.inl ())).map fun v => (u, v)),
       map_headD_transcript_block O m le_rfl]
     · rfl
@@ -239,7 +209,7 @@ private theorem map_pair_transcript (O : TwoBlockQuery → PMF Bool) :
       cases bits <;> rfl
   | j + 1, hj => by
     rw [show m + 2 + (j + 1) = (m + 2 + j) + 1 from rfl,
-      map_transcript_succ _ O (m + 2 + j) _
+      Machine.map_transcript_succ _ O (m + 2 + j) _
         (fun bits => (bits.getD (j + 1) false, bits.headD false))
         (fun p => (O (.inr (.inl p.2))).map fun v => (p.1, v)),
       map_pair_transcript O j (by omega)]
@@ -255,7 +225,7 @@ private theorem evalWith_run_twoBlockMachine_eq_bind (m : ℕ) (O : TwoBlockQuer
     OracleComp.evalWith (sumHandler ProbComp.unifOracle O) ((twoBlockMachine m).run (2 * m + 3)) =
       (blockLaw O m).bind fun u => (blockLaw O m).bind fun v => O (.inr (.inr (u, v))) := by
   rw [Machine.run, OracleComp.evalWith_map, show 2 * m + 3 = (m + 2 + m) + 1 by omega,
-    map_transcript_succ _ O (m + 2 + m) _
+    Machine.map_transcript_succ _ O (m + 2 + m) _
       (fun bits => (bits.getD (m + 1) false, bits.headD false))
       (fun p => O (.inr (.inr p))),
     map_pair_transcript O m le_rfl]
