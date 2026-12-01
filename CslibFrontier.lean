@@ -8567,6 +8567,7 @@ public import CslibFrontier.Logics.SecondOrder.Projection
 public import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
 public import CslibFrontier.Foundations.Probability.Gaussian.Convolution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
+public import CslibFrontier.Foundations.Data.BitString.List.PrefixConcat
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.Formula
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Sampler
 public import CslibFrontier.Tactic.CircuitBound
