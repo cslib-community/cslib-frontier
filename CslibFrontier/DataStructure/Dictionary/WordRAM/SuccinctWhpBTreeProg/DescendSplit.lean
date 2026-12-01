@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.SplitOps
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -293,63 +294,17 @@ theorem realizes_descendSplitLoopGen :
 
 /-! ### Runs of the descent step -/
 
-/-- `p` runs from `s` to the state `t` with result `r` at memory cost at most `c`, and its history
-is valid whenever `ValidMem w F s` holds. -/
-private def Runs {α : Type} (w F : ℕ) (s : Memory.State) (p : Memory.Prog α) (t : Memory.State)
-    (r : α) (c : ℕ) : Prop :=
-  (Memory.spec 0).clientState s p = t ∧ (Memory.spec 0).clientResult s p = r ∧
-    memoryCost p s ≤ c ∧ ValidProg w F s p
+/-- `CostBoundedStep.bind` against a fixed budget `C`: the continuation gets what `f` leaves. -/
+private theorem CostBoundedStep.bind_budget {α β : Type} {w F C C₁ : ℕ}
+    {s s₁ s₂ : Memory.State} {f : Memory.Prog α} {g : α → Memory.Prog β} {x : α} {y : β}
+    (hf : CostBoundedStep w F s f s₁ x C₁) (hg : CostBoundedStep w F s₁ (g x) s₂ y (C - C₁))
+    (hC : C₁ ≤ C := by omega) : CostBoundedStep w F s (f >>= g) s₂ y C :=
+  (hf.bind hg).mono (by omega)
 
-private theorem Runs.pure {α : Type} {w F c : ℕ} {s : Memory.State} (a : α) :
-    Runs w F s (Pure.pure a) s a c :=
-  ⟨rfl, rfl, Nat.zero_le c, validProg_pure a⟩
-
-/-- Run `p` and then `k` on its result; the continuation gets what remains of the budget. -/
-private theorem Runs.bind {α β : Type} {w F c₁ c : ℕ} {s t u : Memory.State}
-    {p : Memory.Prog α} {k : α → Memory.Prog β} {r : α} {r' : β}
-    (hp : Runs w F s p t r c₁) (hk : Runs w F t (k r) u r' (c - c₁)) (hc : c₁ ≤ c := by omega) :
-    Runs w F s (p >>= k) u r' c := by
-  obtain ⟨hs, hr, hcost, hv⟩ := hp
-  obtain ⟨hs', hr', hcost', hv'⟩ := hk
-  refine ⟨by rw [clientState_bind, hs, hr, hs'], by rw [clientResult_bind, hs, hr, hr'], ?_,
-    validProg_bind hv (by rwa [hs, hr])⟩
-  rw [memoryCost_bind', hs, hr]
-  omega
-
-private theorem runs_readBTreeNode {c U V w n_max base sIdx u : ℕ} {sl : BTreeSlice}
-    {s : Memory.State} (hth : whpThreshold c ≤ n_max) (hw : 0 < w)
-    (hsIdx : sIdx < 3 * numBucketsWhp n_max) (hu : u < sl.alloc)
-    (hrep : BTreeSliceMemRep base c U V w n_max sIdx sl s.mem) :
-    Runs w (base + largeSpaceWhp c U V w n_max) s
-      (readBTreeNodeGenProg (((mkWhpCoreParams c U V w n_max, base), sIdx), u)) s
-      ((sl.nodes u).metaWord, ((sl.nodes u).keysWord, (sl.nodes u).valsWord)) 6 :=
-  have ⟨hs, hr, hc, hv⟩ := readBTreeNodeGenProg_spec hth hw hsIdx hu hrep (s := s)
-  ⟨hs, hr, hc.le, hv⟩
-
-private theorem runs_swarRank {c U V w n_max F m q kw : ℕ} {s : Memory.State}
-    (hth : whpThreshold c ≤ n_max) :
-    Runs w F s (swarRankGenProg (mkWhpCoreParams c U V w n_max, ((m, q), kw))) s
-      (swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) m q kw) 0 :=
-  ⟨rfl, clientResult_swarRankGenProg hth m q kw s, le_rfl, validWhpProg_swarRankGenProg _⟩
-
-private theorem runs_laneGet {w F W word j : ℕ} {s : Memory.State} :
-    Runs w F s (laneGetGenProg ((W, word), j)) s (laneGet W word j) 0 :=
-  ⟨rfl, clientResult_laneGetGenProg W word j s, le_rfl, validWhpProg_laneGetGenProg _⟩
-
-private theorem runs_splitFullNode {c U V w n_max F : ℕ} {nd : BTreeNode} {s : Memory.State}
-    (hth : whpThreshold c ≤ n_max) :
-    let out := splitFullNode (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max) nd
-    Runs w F s
-      (splitFullNodeGenProg
-        (mkWhpCoreParams c U V w n_max, (nd.metaWord, (nd.keysWord, nd.valsWord)))) s
-      ((out.left.metaWord, (out.left.keysWord, out.left.valsWord)),
-        (out.sep, (out.right.metaWord, (out.right.keysWord, out.right.valsWord)))) 0 :=
-  ⟨clientState_splitFullNodeGenProg _ s, clientResult_splitFullNodeGenProg hth nd s,
-    (memoryCost_splitFullNodeGenProg _ s).le, validWhpProg_splitFullNodeGenProg _⟩
-
-private theorem runs_wordInsertAt {w F W j v word : ℕ} {s : Memory.State} :
-    Runs w F s (wordInsertAtGenProg (((W, j), v), word)) s (wordInsertAt W j v word) 0 :=
-  ⟨rfl, clientResult_wordInsertAtGenProg W j v word s, le_rfl, validWhpProg_wordInsertAtGenProg _⟩
+private theorem costBoundedStep_wordInsertAt {w F W j v word : ℕ} {s : Memory.State} :
+    CostBoundedStep w F s (wordInsertAtGenProg (((W, j), v), word)) s (wordInsertAt W j v word) 0 :=
+  .of ⟨rfl, clientResult_wordInsertAtGenProg W j v word s, rfl,
+    validWhpProg_wordInsertAtGenProg _⟩
 
 /-- The frame of a descent run from `s` to `t`: the frontier, the other slices, the other
 `bktMeta` fields and the memory outside the B-tree segments are unchanged. -/
@@ -407,7 +362,7 @@ private theorem DescendSplitPost.succ {c U V w n_max base sIdx q f cur cur' : �
     {mapFn : ℕ → Option ℕ} {sl sl' : BTreeSlice} {s s₁ : Memory.State}
     (hpre : DescendSplitStepGenPre w ((((mkWhpCoreParams c U V w n_max, base), sIdx), q),
       (sl.alloc, cur)) s)
-    (hstep : Runs w (base + largeSpaceWhp c U V w n_max) s
+    (hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (descendSplitStepGenProg ((((mkWhpCoreParams c U V w n_max, base), sIdx), q),
         (sl.alloc, cur))) s₁ (sl'.alloc, cur') 52)
     (hframe : SliceFrame base c U V w n_max sIdx s s₁)
@@ -418,17 +373,17 @@ private theorem DescendSplitPost.succ {c U V w n_max base sIdx q f cur cur' : �
     DescendSplitPost c U V w n_max base sIdx q mapFn (f + 1) sl cur s := by
   set d0 := (((mkWhpCoreParams c U V w n_max, base), sIdx), q)
   obtain ⟨ih_fr, ih_res, ih_mc, ih_vp, ih_safe, ih_rep, ih_lf, ih_oth, ih_bm, ih_out⟩ := ih
-  obtain ⟨hS, hR, hM, hV⟩ := Runs.bind (c := 52 * (f + 1))
-    (k := fun a => descendSplitLoopGenProg ((d0, a), f)) hstep
-    ⟨rfl, rfl, ih_mc.trans (by omega), ih_vp⟩
+  obtain ⟨hS, hR, hM, hV⟩ :=
+    hstep.bind (g := fun a => descendSplitLoopGenProg ((d0, a), f)) ⟨rfl, rfl, ih_mc, ih_vp⟩
   obtain ⟨hfr, hoth, hbm, hout⟩ := hframe
   have hit : descendSplitLoopGenProg ((d0, (sl.alloc, cur)), f + 1) =
       descendSplitStepGenProg (d0, (sl.alloc, cur)) >>= fun a =>
         descendSplitLoopGenProg ((d0, a), f) := rfl
   dsimp only [DescendSplitPost] at ih_res ih_rep ih_lf ⊢
   rw [hit, hS, hR, hdesc]
-  exact ⟨ih_fr.trans hfr, ih_res, hM, hV,
-    (⟨hpre, by rw [hstep.1, hstep.2.1]; exact ih_safe⟩ : iterationSafe _ _ _ _ (f + 1) _ _),
+  exact ⟨ih_fr.trans hfr, ih_res, hM.trans (by omega), hV,
+    (⟨hpre, by rw [hstep.clientState_eq, hstep.clientResult_eq]; exact ih_safe⟩ :
+      iterationSafe _ _ _ _ (f + 1) _ _),
     ih_rep, ih_lf, fun i hi hne sl₂ h => ih_oth i hi hne sl₂ (hoth i hi hne sl₂ h),
     fun i hi hne => (ih_bm i hi hne).trans (hbm i hi hne),
     fun a ha => (ih_out a ha).trans (hout a ha)⟩
@@ -479,6 +434,7 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
   have ht8 := eight_le_tMinWhp hth
   obtain ⟨ht3, hmeta_cap, hkey_lt, hns_lt⟩ := (btree_slice_param_bounds hth).1
   set d0 := (((mkWhpCoreParams c U V w n_max, base), sIdx), q)
+  set F := base + largeSpaceWhp c U V w n_max
   induction fuel generalizing isRoot cur lo hi sl T s with
   | zero =>
     cases T with
@@ -495,7 +451,8 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
         henv, rfl, hsIdx, hrep, rfl, by omega, hrt, hnf, hqlo, hqhi, hhi, hv⟩
     obtain ⟨hcur_lt, _, _, _, _, _, _⟩ := validSubtree_root_bounds hth hhi hv
     rw [hrt] at hcur_lt
-    have hrd_cur := runs_readBTreeNode hth hw hsIdx hcur_lt hrep (s := s)
+    have hrd_cur :=
+      CostBoundedStep.of (readBTreeNodeGenProg_spec hth hw hsIdx hcur_lt hrep (s := s))
     cases T with
     | leaf idx c0 =>
       rcases hrt.symm with rfl
@@ -508,9 +465,7 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
           (by simp [BTreeTree.height]) hqlo hqhi hhi hv (s := s))
       unfold descendSplitStepGenProg
       simp only [pure_bind]
-      refine hrd_cur.bind ?_
-      simp only [hmod1, ↓reduceIte]
-      exact Runs.pure _
+      exact hrd_cur.bind_budget (.if_pos hmod1 ((CostBoundedStep.pure _ _).mono (Nat.zero_le _)))
     | branch idx c0 cs =>
       rcases hrt.symm with rfl
       obtain ⟨hr_le, hclo_q, hq_chi, _⟩ := branch_child_routing (by omega) hkey_lt hv hhi hqlo hqhi
@@ -530,7 +485,27 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
         simp only [BTreeTree.height] at hht_le; omega
       obtain ⟨hchild_lt, hcnt_c_le, _, _, hk_c, hv_c, _⟩ :=
         validSubtree_root_bounds hth (hchi_le.trans_lt hhi) (hcs_sub r_fin).2
-      have hrd_child := runs_readBTreeNode (u := childIdx) hth hw hsIdx hchild_lt hrep (s := s)
+      -- Both subcases share the step's prefix: read `cur`, rank `q`, read the child.
+      have hprefix {t : Memory.State} {res : ℕ × ℕ}
+          (h : CostBoundedStep w F s
+            (if (sl.nodes childIdx).metaWord / 2 = 2 * tMinWhp n_max - 1 then
+              splitFullChildOpProg ((d0, (sl.alloc, cur)), (((c0, r),
+                ((sl.nodes cur).keysWord, (sl.nodes cur).valsWord)), (childIdx,
+                ((sl.nodes childIdx).metaWord, ((sl.nodes childIdx).keysWord,
+                  (sl.nodes childIdx).valsWord)))))
+            else Pure.pure (sl.alloc, childIdx)) t res 40) :
+          CostBoundedStep w F s (descendSplitStepGenProg (d0, (sl.alloc, cur))) t res 52 := by
+        unfold descendSplitStepGenProg
+        simp only [d0, pure_bind, wp_large_wVal hth, wp_large_tMin hth]
+        refine hrd_cur.bind_budget ?_
+        simp only [hmod0, hcnt_div, ↓reduceIte]
+        refine (CostBoundedStep.of ⟨rfl, clientResult_swarRankGenProg hth _ _ _ s,
+          memoryCost_swarRankGenProg _ s, validWhpProg_swarRankGenProg _⟩).bind_budget ?_
+        refine (CostBoundedStep.of ⟨rfl, clientResult_laneGetGenProg _ _ _ s,
+          memoryCost_laneGetGenProg _ s, validWhpProg_laneGetGenProg _⟩).bind_budget ?_
+        rw [hval_r]
+        exact (CostBoundedStep.of (readBTreeNodeGenProg_spec (u := childIdx) hth hw hsIdx
+          hchild_lt hrep (s := s))).bind_budget h
       by_cases hfull_c : metaCount (sl.nodes childIdx).metaWord = 2 * tMinWhp n_max - 1
       -- The step program tests the child's count in the unfolded form `metaWord / 2`.
       all_goals have hfull' := hfull_c; unfold metaCount at hfull'
@@ -597,23 +572,18 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
               hclo_q, by omega, hsep_chi.trans_le (hchi_le.trans hhi.le), hvL⟩
         refine DescendSplitPost.succ (sl' := sl_mid) hsafe1 ?_ ⟨hfr4, hoth4, hbm4, hout4⟩ ?_
           (ih hrep4 (by dsimp [sl_mid]; omega) hrtn hnfn hhtn hlon hhin hhin_lt hvn)
-        · unfold descendSplitStepGenProg splitFullChildOpProg splitFullChildBody
-            splitNodeOpProg wordInsertOpProg
-          simp only [pure_bind, wp_large_wVal hth, wp_large_wKey hth, wp_large_tMin hth]
-          refine hrd_cur.bind ?_
-          simp only [hmod0, hcnt_div, ↓reduceIte]
-          refine (runs_swarRank hth).bind ?_
-          refine runs_laneGet.bind ?_
-          rw [hval_r]
-          refine hrd_child.bind ?_
-          simp only [hfull', ↓reduceIte]
-          refine (runs_splitFullNode hth).bind ?_
-          refine runs_wordInsertAt.bind ?_
-          refine runs_wordInsertAt.bind ?_
+        · refine hprefix (.if_pos hfull' ?_)
+          unfold splitFullChildOpProg splitFullChildBody splitNodeOpProg wordInsertOpProg
+          simp only [d0, pure_bind, wp_large_wVal hth, wp_large_wKey hth]
+          refine (CostBoundedStep.of ⟨clientState_splitFullNodeGenProg _ s,
+            clientResult_splitFullNodeGenProg hth _ s, memoryCost_splitFullNodeGenProg _ s,
+            validWhpProg_splitFullNodeGenProg _⟩).bind_budget ?_
+          refine costBoundedStep_wordInsertAt.bind_budget ?_
+          refine costBoundedStep_wordInsertAt.bind_budget ?_
           rw [writeSplitFourOpProg_eq, ← hmP_eq]
-          refine Runs.bind ⟨rfl, rfl, hmc4.le, hvp4⟩ ?_
+          refine CostBoundedStep.bind_budget ⟨rfl, rfl, hmc4.le, hvp4⟩ ?_
           simp only [nextCur, spPure]
-          split_ifs <;> exact Runs.pure _
+          split_ifs <;> exact (CostBoundedStep.pure _ _).mono (Nat.zero_le _)
         · simp only [descendSplitToLeaf, hmeta, metaIsLeaf_mkNodeMeta, metaCount_mkNodeMeta,
             Bool.false_eq_true, ↓reduceIte, ← hr, hval_r, beq_iff_eq]
           rw [ite_eq_left hfull_c]
@@ -621,16 +591,7 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
         refine DescendSplitPost.succ hsafe1 ?_ (SliceFrame.refl s) ?_
           (ih (cur := childIdx) hrep (by omega) rfl (lt_of_le_of_ne hcnt_c_le hfull_c)
             hchild_ht hclo_q hq_chi (hchi_le.trans_lt hhi) (hcs_sub r_fin).2 (s := s))
-        · unfold descendSplitStepGenProg
-          simp only [pure_bind, wp_large_wVal hth, wp_large_tMin hth]
-          refine hrd_cur.bind ?_
-          simp only [hmod0, hcnt_div, ↓reduceIte]
-          refine (runs_swarRank hth).bind ?_
-          refine runs_laneGet.bind ?_
-          rw [hval_r]
-          refine hrd_child.bind ?_
-          simp only [hfull', ↓reduceIte]
-          exact Runs.pure _
+        · exact hprefix (.if_neg hfull' ((CostBoundedStep.pure _ _).mono (Nat.zero_le _)))
         · simp only [descendSplitToLeaf, hmeta, metaIsLeaf_mkNodeMeta, metaCount_mkNodeMeta,
             Bool.false_eq_true, ↓reduceIte, ← hr, hval_r, beq_iff_eq]
           rw [ite_eq_right hfull_c]
