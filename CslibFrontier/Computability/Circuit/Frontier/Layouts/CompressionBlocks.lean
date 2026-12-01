@@ -198,18 +198,6 @@ theorem mem_edgeCut_block {B : c.blocks} {e : E} :
     e ∈ G.edgeCut {v | v ∈ B.val} ↔ ¬(c.blockOf (G.src e) = B ↔ c.blockOf (G.tgt e) = B) := by
   simp only [mem_edgeCut, mem_ofPred_eq, c.mem_iff_blockOf_eq]
 
-/-- An edge leaving a block leaves another block too. -/
-theorem exists_ne_mem_edgeCut {B : c.blocks} {e : E} (he : e ∈ G.edgeCut {v | v ∈ B.val}) :
-    ∃ B' : c.blocks, B' ≠ B ∧ e ∈ G.edgeCut {v | v ∈ B'.val} := by
-  rw [mem_edgeCut_block] at he
-  by_cases hs : c.blockOf (G.src e) = B
-  · refine ⟨c.blockOf (G.tgt e), fun h => he (iff_of_true hs h), ?_⟩
-    rw [mem_edgeCut_block]
-    grind
-  · refine ⟨c.blockOf (G.src e), hs, ?_⟩
-    rw [mem_edgeCut_block]
-    grind
-
 /-- In a connected multigraph, some edge leaves each block, unless there is only one. -/
 theorem edgeCut_nonempty (hG : G.toSimpleGraph.Connected) (two : 1 < Nat.card c.blocks)
     (B : c.blocks) : (G.edgeCut {v | v ∈ B.val}).Nonempty := by
@@ -270,25 +258,27 @@ theorem ncard_edgeCut_preimage (T : Set c.blocks) :
     (G.edgeCut (c.blockOf ⁻¹' T)).ncard = (c.quotient.edgeCut T).ncard := by
   rw [c.edgeCut_preimage, ncard_image_of_injective _ Subtype.val_injective]
 
+/-- Edges leaving a block are exactly the original edges incident to it in the quotient. -/
+theorem edgeCut_block (B : c.blocks) :
+    G.edgeCut {v | v ∈ B.val} = Subtype.val '' c.quotient.incidenceSet B := by
+  rw [← c.preimage_blockOf_singleton B, c.edgeCut_preimage,
+    edgeCut_singleton _ c.quotient_loopless]
+
 /-- The edges at a block of the quotient are the edges leaving the block. -/
 theorem ncard_incidenceSet_quotient (B : c.blocks) :
     (c.quotient.incidenceSet B).ncard = (G.edgeCut {v | v ∈ B.val}).ncard := by
-  rw [← edgeCut_singleton _ c.quotient_loopless, ← c.ncard_edgeCut_preimage,
-    c.preimage_blockOf_singleton]
+  rw [c.edgeCut_block, ncard_image_of_injective _ Subtype.val_injective]
 
 /-- Every block in the quotient multigraph has degree at most `d`. -/
 theorem quotient_maxDegreeLE [Finite E] : c.quotient.MaxDegreeLE d := fun B =>
   (c.ncard_incidenceSet_quotient B).trans_le (c.ncard_edgeCut_le _ B.property)
 
-/-- Pairs of disjoint block-unions have the same cross-edges in `G` as in `c.quotient`. -/
-theorem ncard_crossEdges_preimage [Finite E] {S T : Set c.blocks} (hST : Disjoint S T) :
+/-- Intersections of cuts of whole block unions have the same cardinality in the quotient. -/
+theorem ncard_crossEdges_preimage (S T : Set c.blocks) :
     (G.edgeCut (c.blockOf ⁻¹' S) ∩ G.edgeCut (c.blockOf ⁻¹' T)).ncard =
       (c.quotient.edgeCut S ∩ c.quotient.edgeCut T).ncard := by
-  have h1 := G.ncard_edgeCut_union_add (hST.preimage c.blockOf) (toFinite _) (toFinite _)
-  have h2 := c.quotient.ncard_edgeCut_union_add hST (toFinite _) (toFinite _)
-  rw [← preimage_union, c.ncard_edgeCut_preimage, c.ncard_edgeCut_preimage,
-    c.ncard_edgeCut_preimage] at h1
-  omega
+  rw [c.edgeCut_preimage, c.edgeCut_preimage, ← Set.image_inter Subtype.val_injective,
+    ncard_image_of_injective _ Subtype.val_injective]
 
 /-- In a connected multigraph with at least two blocks, every block has positive degree in the
 quotient. -/

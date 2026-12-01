@@ -274,12 +274,8 @@ theorem Saturated.card_deg_one_two_mul_le [Fintype V] [Finite E] (hc : c.Saturat
       refine ⟨e, he, B', ?_, heB'⟩
       simp only [H, Finset.mem_filter, Finset.mem_univ, true_and]
       have hmemCut (B₀ : c.blocks) (h : e ∈ c.quotient.incidenceSet B₀) :
-          e.val ∈ G.edgeCut {v | v ∈ B₀.val} := by
-        simp only [mem_edgeCut, mem_ofPred_eq, c.mem_iff_blockOf_eq, ← c.quotient_src e,
-          ← c.quotient_tgt e]
-        rcases h with hs | ht
-        · exact fun h => hloop (hs.trans (h.mp hs).symm)
-        · exact fun h => hloop ((h.mpr ht).trans ht.symm)
+          e.val ∈ G.edgeCut {v | v ∈ B₀.val} :=
+        (c.edgeCut_block B₀).symm ▸ mem_image_of_mem Subtype.val h
       have hjoin : (G.edgeCut {v | v ∈ B.val} ∩ G.edgeCut {v | v ∈ B'.val}).Nonempty :=
         ⟨e.val, hmemCut B he, hmemCut B' heB'⟩
       rcases hc B.val B.property B'.val B'.property
@@ -364,12 +360,12 @@ private theorem sum_internal_edges_ge [Finite V] [Finite E] (hloop : G.Loopless)
     simp only [intEdges, Finset.mem_filter, Finset.mem_univ, true_and] at he₁ he₂
     exact hne ((c.mem_iff_blockOf_eq.mp he₁.1).symm.trans (c.mem_iff_blockOf_eq.mp he₂.1))
   have hunion : (Finset.univ.biUnion intEdges : Set E) = c.externalᶜ := by
+    rw [c.compl_external]
     ext e
     simp only [Finset.mem_coe, Finset.mem_biUnion, Finset.mem_univ, true_and, intEdges,
-      Finset.mem_filter, external, mem_compl_iff, mem_ofPred_eq, not_not]
-    exact ⟨fun ⟨B, hs, ht⟩ => (c.mem_iff_blockOf_eq.mp hs).trans
-      (c.mem_iff_blockOf_eq.mp ht).symm,
-      fun h => ⟨c.blockOf (G.src e), c.mem_blockOf _, h ▸ c.mem_blockOf _⟩⟩
+      Finset.mem_filter, mem_ofPred_eq]
+    exact ⟨fun ⟨B, hs, ht⟩ => ⟨B.val, B.property, hs, ht⟩,
+      fun ⟨B, hB, hs, ht⟩ => ⟨⟨B, hB⟩, hs, ht⟩⟩
   have hint_card : ∑ B : c.blocks, (intEdges B).card = Nat.card E - Nat.card c.external := by
     rw [← Finset.card_biUnion hdisj, ← ncard_coe_finset, hunion]
     have h1 := ncard_add_ncard_compl c.external

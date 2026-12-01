@@ -132,45 +132,28 @@ private theorem block_edgeCut_sdiff (hM_ne : D.M.Nonempty) (B : D.Q.blocks) (f :
   have := Fintype.ofFinite (Edge c)
   have hspec := Multigraph.outerLow_outerHigh_spec (D.h3 hM_ne) D.score hf
   refine ⟨fun h => hspec.1 (Subtype.ext h), ?_⟩
-  rw [← D.Q.preimage_blockOf_singleton B, D.Q.edgeCut_preimage,
-    Multigraph.edgeCut_singleton _ D.Q.quotient_loopless,
+  rw [D.Q.edgeCut_block,
     ← Set.image_singleton (f := Subtype.val) (a := f),
     ← Set.image_sdiff Subtype.val_injective, hspec.2.1, Set.image_insert_eq, Set.image_singleton]
 
 private theorem edgeCut_src_inter_tgt (e : D.eqPairs) :
     (graph c).edgeCut {v | v ∈ (D.Q.quotient.src e.val).val} ∩
       (graph c).edgeCut {v | v ∈ (D.Q.quotient.tgt e.val).val} = {e.val.val} := by
-  have := Fintype.ofFinite (Edge c)
   have hinj := D.hsat.injective_ends_quotient
-  set B₁ := D.Q.quotient.src e.val
-  set B₂ := D.Q.quotient.tgt e.val
-  have hneB : B₁ ≠ B₂ := D.Q.quotient_loopless e.val
-  ext g
-  simp only [mem_inter_iff, mem_singleton_iff]
-  constructor
-  · rintro ⟨hg₁, hg₂⟩
-    rw [D.Q.mem_edgeCut_block] at hg₁ hg₂
-    have hext : g ∈ D.Q.external := fun heq => hg₁ (by rw [heq])
-    let gx : D.Q.external := ⟨g, hext⟩
-    suffices gx = e.val from congrArg Subtype.val this
-    apply hinj
-    simp only [Multigraph.ends, Multigraph.CompressionBlocks.quotient_src,
-      Multigraph.CompressionBlocks.quotient_tgt, Sym2.eq_iff]
-    change (D.Q.blockOf (src g) = B₁ ∧ D.Q.blockOf (tgt g) = B₂) ∨
-      (D.Q.blockOf (src g) = B₂ ∧ D.Q.blockOf (tgt g) = B₁)
-    by_cases hs₁ : D.Q.blockOf (src g) = B₁
-    · have ht_ne₁ : D.Q.blockOf (tgt g) ≠ B₁ := fun h => hg₁ (iff_of_true hs₁ h)
-      by_cases hs₂ : D.Q.blockOf (src g) = B₂
-      · exact (hneB (hs₁.symm.trans hs₂)).elim
-      · have ht₂ : D.Q.blockOf (tgt g) = B₂ := by_contra fun hn => hg₂ (iff_of_false hs₂ hn)
-        exact Or.inl ⟨hs₁, ht₂⟩
-    · have ht₁ : D.Q.blockOf (tgt g) = B₁ := by_contra fun hn => hg₁ (iff_of_false hs₁ hn)
-      have ht_ne₂ : D.Q.blockOf (tgt g) ≠ B₂ := fun h => hneB (ht₁.symm.trans h)
-      have hs₂ : D.Q.blockOf (src g) = B₂ := by_contra fun hn => hg₂ (iff_of_false hn ht_ne₂)
-      exact Or.inr ⟨hs₂, ht₁⟩
-  · rintro rfl
-    rw [D.Q.mem_edgeCut_block, D.Q.mem_edgeCut_block]
-    exact ⟨fun h => hneB (h.mp rfl).symm, fun h => hneB (h.mpr rfl)⟩
+  have hne := D.Q.quotient_loopless e.val
+  have hquot : D.Q.quotient.incidenceSet (D.Q.quotient.src e.val) ∩
+      D.Q.quotient.incidenceSet (D.Q.quotient.tgt e.val) = {e.val} := by
+    ext f
+    simp only [mem_inter_iff, Multigraph.mem_incidenceSet, mem_singleton_iff]
+    constructor
+    · intro hf
+      apply hinj
+      simp only [Multigraph.ends, Sym2.eq_iff]
+      grind
+    · rintro rfl
+      exact ⟨Or.inl rfl, Or.inr rfl⟩
+  rw [D.Q.edgeCut_block, D.Q.edgeCut_block, ← Set.image_inter Subtype.val_injective, hquot,
+    Set.image_singleton]
 
 private theorem edgeCut_pairVerts (e : D.eqPairs) :
     (graph c).edgeCut (D.pairVerts e) =
