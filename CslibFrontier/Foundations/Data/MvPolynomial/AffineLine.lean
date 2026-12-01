@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Module.Pi
 
 /-!
@@ -47,19 +47,12 @@ theorem eval_restrictAffineLine (P : MvPolynomial ι R) (u v : ι → R) (t : R)
     simp only [Polynomial.eval_add, Polynomial.eval_C_mul, Polynomial.eval_C, Polynomial.eval_X,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_comm (v i) t])
 
-private theorem natDegree_affineInput_le (u v : R) :
-    (Polynomial.C u + Polynomial.C v * Polynomial.X).natDegree ≤ 1 := by
-  refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
-  exact Polynomial.natDegree_mul_le.trans (by
-    rw [Polynomial.natDegree_C, zero_add]
-    exact Polynomial.natDegree_X_le)
-
 /-- Restriction to any affine line has degree at most the total degree. -/
 theorem natDegree_restrictAffineLine_le (P : MvPolynomial ι R) (u v : ι → R) :
     (P.restrictAffineLine u v).natDegree ≤ P.totalDegree := by
   unfold restrictAffineLine affineLineHom
-  simpa only [Nat.mul_one] using natDegree_aeval_le_mul
-    (fun i => natDegree_affineInput_le (u i) (v i)) P
+  simpa only [Nat.mul_one, add_comm] using natDegree_aeval_le_mul
+    (fun i => Polynomial.natDegree_linear_le (a := v i) (b := u i)) P
 
 /-- Only variables with nonzero direction coordinates contribute to the degree. -/
 theorem natDegree_restrictAffineLine_le_sum_degreeOf [Fintype ι] [DecidableEq R]
@@ -72,7 +65,8 @@ theorem natDegree_restrictAffineLine_le_sum_degreeOf [Fintype ι] [DecidableEq R
   · intro i
     by_cases hi : v i = 0
     · simp [hi]
-    · simpa only [ite_eq_right hi] using natDegree_affineInput_le (u i) (v i)
+    · simpa only [ite_eq_right hi, add_comm] using
+        Polynomial.natDegree_linear_le (a := v i) (b := u i)
   · simp [Finset.sum_filter, mul_ite, ne_eq, ite_not]
 
 /-- Axis-parallel restriction has degree at most that of the moving variable. -/
@@ -85,7 +79,8 @@ theorem natDegree_restrictAffineLine_single_le [DecidableEq ι]
   · intro j
     by_cases hj : j = i
     · rw [ite_eq_left hj]
-      exact natDegree_affineInput_le _ _
+      rw [add_comm]
+      exact Polynomial.natDegree_linear_le
     · simp [hj]
   · intro s hs
     rw [Finsupp.sum]

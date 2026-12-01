@@ -15,6 +15,7 @@ public import Mathlib.Data.Fin.Tuple.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 
 /-!
 # Composing a constraint polynomial with affine queries
@@ -62,10 +63,7 @@ theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
       · simpa only [argument, weight, Fin.snoc_last] using (Polynomial.natDegree_X_le (R := F))
       · simp only [argument, weight, Fin.snoc_castSucc]
         refine Polynomial.natDegree_comp_le.trans ?_
-        have hquery : (query j).natDegree ≤ 1 := by
-          change (Polynomial.C (scale j) * Polynomial.X + Polynomial.C (offset j)).natDegree ≤ 1
-          rw [Polynomial.natDegree_add_C]
-          simpa only [pow_one] using Polynomial.natDegree_C_mul_X_pow_le (scale j) 1
+        have hquery : (query j).natDegree ≤ 1 := Polynomial.natDegree_linear_le
         exact (Nat.mul_le_mul_left _ hquery).trans_eq (Nat.mul_one _)
     simpa only [weight, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last,
       Finset.sum_mul, Nat.mul_one] using natDegree_aeval_le_sum_degreeOf_mul hw constraint
