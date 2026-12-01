@@ -22,6 +22,7 @@ equivalence of list range sums with residue sums, and recovery of a unit from it
 ## Main results
 
 * `ZMod.val_finEquiv`: valuation preservation under `ZMod.finEquiv`.
+* `ZMod.finEquiv_eq_natCast`: `ZMod.finEquiv m i = (i.val : ZMod m)`.
 * `ZMod.val_finEquiv_symm`: valuation preservation under `(ZMod.finEquiv m).symm`.
 * `ZMod.val_sub_eq_mod`: residue subtraction on values.
 * `ZMod.sum_range_eq_sum_zmod`: a sum over `List.range m` is a sum over `ZMod m`.
@@ -38,6 +39,10 @@ lemma val_finEquiv (i : Fin m) : (ZMod.finEquiv m i).val = i.val := by
   cases m with
   | zero => exact (NeZero.ne 0 rfl).elim
   | succ m => rfl
+
+/-- The equivalence from `Fin m` sends an index to its natural-number cast. -/
+lemma finEquiv_eq_natCast (i : Fin m) : ZMod.finEquiv m i = (i.val : ZMod m) := by
+  rw [← val_finEquiv i, natCast_zmod_val]
 
 /-- `(ZMod.finEquiv m).symm` preserves the underlying natural-number value. -/
 lemma val_finEquiv_symm (z : ZMod m) :

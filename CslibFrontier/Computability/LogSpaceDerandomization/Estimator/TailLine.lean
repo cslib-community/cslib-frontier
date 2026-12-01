@@ -19,7 +19,8 @@ import Mathlib.Tactic.Ring
 
 The entries of a matrix below the smallest rate belong to no bin. Their contribution to a raw row is
 a line of the smallest scale that is never read: its true table is supported on the terminal mask of
-this scale, and its estimate is zero.
+this scale, and its estimate is zero. This explicit tail line accounts for entries below the
+preprint’s smallest bin.
 
 ## Main definitions
 
@@ -60,6 +61,7 @@ theorem account_tailLine (F : RowFrame P J) (D : ZMod P) {n : ℕ} (hn : F.a ≤
   have := (rate_pos n).ne'
   field_simp
 
+/-- A tail whose entries are bounded by `C` times its rate has true values in `[0, C]`. -/
 theorem tailLine_mem (F : RowFrame P J) (D : ZMod P) (n : ℕ) {T : Matrix (ZMod P) (ZMod P) ℝ}
     {C : ℝ} (hC : 0 ≤ C) (hT : ∀ x y, T x y ∈ Set.Icc 0 (C * rate n)) (σ : Environment P J)
     (x y : ZMod P) : (tailLine F D n T).truth σ x y ∈ Set.Icc 0 C := by

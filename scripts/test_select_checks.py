@@ -42,6 +42,113 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(classify(event, ["README.md"]), (True, True, True))
         self.assertEqual(classify("pull_request", []), (True, True, True))
 
+    def test_web_only_paths(self):
+        classify = select_checks.classify
+        web_paths = (
+            "tools/class_inclusions/zoo.js",
+            "tools/class_inclusions/.gitignore",
+            "tools/maps/build.py",
+            "tools/maps/site/maps.js",
+            "tools/playground/site/sat.js",
+            "tools/playground/test_engines.cjs",
+            "tools/stats/dashboard.js",
+            "tools/stats/install-tokei.sh",
+            "tools/viz/build.py",
+            "tools/viz/site/atlas.js",
+            "docbuild/404.html",
+            "scripts/site_shell.py",
+            "scripts/test_site_shell.py",
+            "scripts/check_site_browser.py",
+            "scripts/test_check_site_browser.py",
+            "scripts/check_docs.py",
+            "scripts/test_check_docs.py",
+            ".github/workflows/class_inclusions.yml",
+            ".github/workflows/maps.yml",
+            ".github/workflows/playground.yml",
+            ".github/workflows/viz.yml",
+            ".github/workflows/stats.yml",
+            ".github/workflows/docs.yml",
+            ".github/workflows/site-smoke.yml",
+        )
+        for path in web_paths:
+            with self.subTest(path=path):
+                self.assertTrue(select_checks.web_only_path(path))
+                self.assertEqual(classify("pull_request", [path]), (False, False, False))
+                self.assertEqual(classify("merge_group", [path]), (True, False, False))
+        # Mixed prose + web stays lean-skipped on pull_request and runs lean on merge_group.
+        mixed = ["README.md", "policy/review.md", "tools/viz/site/atlas.js", "scripts/site_shell.py"]
+        self.assertEqual(classify("pull_request", mixed), (False, False, False))
+        self.assertEqual(classify("merge_group", mixed), (True, False, False))
+        # Mixed web + Lean library module runs Lean while still skipping origin and tooling.
+        self.assertEqual(
+            classify("pull_request", ["tools/maps/build.py", "CslibFrontier/Algorithms/Example.lean"]),
+            (True, False, False),
+        )
+        self.assertEqual(
+            classify("merge_group", ["scripts/site_shell.py", "CslibFrontier/Algorithms/Example.lean"]),
+            (True, False, False),
+        )
+        # Non-PR/merge_group events still fail closed for web-only paths.
+        for event in ("push", "workflow_dispatch", "other"):
+            self.assertEqual(classify(event, ["scripts/site_shell.py"]), (True, True, True))
+        # Lean files, cache-origin, traversal, docbuild pins, and other workflows stay fail-closed.
+        rejected = (
+            "tools/viz/LeanDecls.lean",
+            "tools/viz/LeanDecls.LEAN",
+            "tools/viz/site/Extra.lean",
+            "tools/class_inclusions/Extra.lean",
+            "tools/cache-origin/main.go",
+            "tools/cache-origin/dashboard/app.js",
+            "tools/other/build.py",
+            "tools/viz_extra/build.py",
+            "tools/viz",
+            "tools/viz/",
+            "tools/viz//build.py",
+            "tools/viz/.",
+            "tools/viz/./build.py",
+            "tools/viz/..",
+            "tools/viz/../cache-origin/main.go",
+            "tools/viz/site/../build.py",
+            "tools/viz/a..b.js",
+            "tools/viz/build.py\n",
+            "tools/viz/has space.js",
+            "docbuild/lakefile.toml",
+            "docbuild/lake-manifest.json",
+            "docbuild/lean-toolchain",
+            "docbuild/docs/references.bib",
+            "docbuild/index.html",
+            "scripts/site_shell.py.bak",
+            "scripts/ci/select_checks.py",
+            "scripts/guide.sh",
+            ".github/workflows/guide.yml",
+            ".github/workflows/manual.yml",
+            ".github/workflows/lean_action_ci.yml",
+            ".github/workflows/site-smoke.yaml",
+            ".github/workflows/docs.yml\n",
+        )
+        for path in rejected:
+            with self.subTest(rejected=path):
+                self.assertFalse(select_checks.web_only_path(path))
+                self.assertEqual(
+                    classify("pull_request", ["tools/viz/build.py", path]), (True, True, True)
+                )
+                self.assertEqual(
+                    classify("merge_group", ["tools/viz/build.py", path]), (True, True, True)
+                )
+
+    def test_tracked_web_tool_files_match_unless_lean(self):
+        repo = Path(__file__).resolve().parents[1]
+        out = subprocess.check_output(
+            ["git", "-C", str(repo), "ls-files", "-z", "--",
+             "tools/class_inclusions", "tools/maps", "tools/playground",
+             "tools/stats", "tools/viz", "tools/cache-origin"],
+        )
+        paths = [os.fsdecode(p) for p in out.split(b"\0") if p]
+        self.assertIn("tools/viz/LeanDecls.lean", paths)
+        for rel in paths:
+            expected = not rel.startswith("tools/cache-origin/") and not rel.lower().endswith(".lean")
+            self.assertEqual(select_checks.web_only_path(rel), expected, rel)
+
     def test_main_writes_all_outputs_and_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp, "github_output")

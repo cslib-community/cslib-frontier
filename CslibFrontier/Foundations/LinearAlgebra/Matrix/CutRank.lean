@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 public import Mathlib.Data.Set.Card
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -41,8 +41,6 @@ columns. Cut ranks of a symmetric matrix are symmetric under complementation.
   and columns `T`.
 * `Matrix.cutRank`: the cut rank `M.cutRank X`, the rank of the block of `M` with rows `X` and
   columns `Xᶜ`.
-* `Matrix.extendBlock`: the square matrix `extendBlock f g R` carrying `R` on the rows `f` and the
-  columns `g`.
 
 ## Main results
 
@@ -277,45 +275,6 @@ theorem dotProduct_mulVec_self_eq_add {R : Type*} [CommRing R] [Fintype ι] (Q :
           Set.domRestrict_apply, Finset.mul_sum, mul_add, add_mul, Finset.sum_add_distrib,
           ← mul_assoc, hswap]
         ring
-
-/-- The square matrix that carries `R` on the rows `f` and the columns `g`, and vanishes
-elsewhere. For injective `f` and `g` its quadratic form is the bilinear form of `R`
-(`Matrix.dotProduct_mulVec_self_eq_of_submatrix`). -/
-noncomputable def extendBlock {α : Type*} [Zero α] (f : κ → ι) (g : κ' → ι)
-    (R : Matrix κ κ' α) : Matrix ι ι α :=
-  Matrix.of (Function.extend f (fun a => Function.extend g (R a) 0) 0)
-
-section ExtendBlock
-
-variable {α : Type*} [Zero α] {f : κ → ι} {g : κ' → ι}
-
-/-- For injective `f` and `g`, the entry of `extendBlock f g R` at `(f a, g b)` is `R a b`. -/
-theorem extendBlock_apply_apply (hf : Function.Injective f) (hg : Function.Injective g)
-    (R : Matrix κ κ' α) (a : κ) (b : κ') : extendBlock f g R (f a) (g b) = R a b := by
-  simp only [extendBlock, of_apply, hf.extend_apply, hg.extend_apply]
-
-/-- For injective `f` and `g`, the block of `extendBlock f g R` on the rows `f` and the columns
-`g` is `R`. -/
-theorem submatrix_extendBlock (hf : Function.Injective f) (hg : Function.Injective g)
-    (R : Matrix κ κ' α) : (extendBlock f g R).submatrix f g = R :=
-  Matrix.ext fun a b => extendBlock_apply_apply hf hg R a b
-
-/-- `extendBlock f g R` vanishes at `(i, j)` when `i` is not in the range of `f` or `j` is not in
-the range of `g`. -/
-theorem extendBlock_eq_zero (R : Matrix κ κ' α) {i j : ι} (h : i ∉ Set.range f ∨ j ∉ Set.range g) :
-    extendBlock f g R i j = 0 := by
-  classical
-  simp only [extendBlock, of_apply]
-  rcases h with h | h
-  · rw [Function.extend_apply' _ _ _ h]
-    rfl
-  · by_cases hi : ∃ a, f a = i
-    · rw [Function.extend_def, dite_eq_left hi, Function.extend_apply' _ _ _ h]
-      rfl
-    · rw [Function.extend_apply' _ _ _ hi]
-      rfl
-
-end ExtendBlock
 
 /-- **A bilinear form as a quadratic form.** If `M` carries `R` on the rows `f` and the columns `g`
 and vanishes elsewhere, the quadratic form of `M` at `v` is the bilinear form of `R` at the parts

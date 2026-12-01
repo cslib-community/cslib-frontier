@@ -18,6 +18,9 @@ The true table of a dense task is a sparse random table whose conditional mean i
 exact matrix. Its denominator is the mean of the preparation, which is the same table with another
 function of the entries.
 
+The dense table normalizes by a conditional mean over environments.
+`mainTruth_eq_denseAtom` reduces this mean to the terminal frame of the dense atom.
+
 ## Main definitions
 
 * `rankOf`: the rank of a row of a matrix among the retained terminals.
@@ -179,10 +182,11 @@ open Classical in
     (G : Matrix (ZMod P) (ZMod P) ℝ) (σ : Environment P J) (x : ZMod P) : ℝ :=
   kthLargest K {z | F.Y D F.a σ z} fun z => G x z / rate F.a
 
-/-- The true preparation. -/
+open Classical in
+/-- The dense atom preparation on the terminals retained by the rank frame of `σ`. -/
 @[expose] noncomputable def prepTruth (F : RowFrame P J) (D : ZMod P) (K : ℕ) (h ρ : ℝ → ℝ)
     (G : Matrix (ZMod P) (ZMod P) ℝ) (σ : Environment P J) (x y : ZMod P) : ℝ :=
-  h (G x y / rate F.a) * ρ (rankOf F D K G σ x)
+  atomPrep h ρ K (rate F.a) G {z | F.Y D F.a σ z} x y
 
 open Classical in
 /-- The true table of a dense task [OpenAI2026LogSpace, (5.11)]. -/
@@ -192,6 +196,7 @@ open Classical in
     clip (conditionalTableMean (F.X D) (F.Y D F.t) (prepTruth F D K h ρ G) x y) else 0
 
 open Classical in
+/-- The order statistic of the exact two-signal row at column zero is the rank used in truth. -/
 theorem firstRank_target (F : RowFrame P J) (D : ZMod P) (K : ℕ)
     (G q : Matrix (ZMod P) (ZMod P) ℝ) (ζ : ℝ) (σ : Environment P J) (x : ZMod P) :
     firstRank {z | F.Y D F.a σ z} K 0
@@ -206,7 +211,7 @@ theorem prepTruth_eq (F : RowFrame P J) (D : ZMod P) (K : ℕ) (h ρ : ℝ → �
     prepTruth F D K h ρ G = trueRowTable F D K ζ (fun d _ r => h d * ρ r) G q := by
   funext σ x y
   have hr := firstRank_target F D K G q ζ σ x
-  simp only [trueRowTable, hr, prepTruth]
+  simp only [trueRowTable, hr, prepTruth, atomPrep, rowGate, rankOf]
 
 open Classical in
 private theorem mean_prepTruth (F : RowFrame P J) (D : ZMod P) (K : ℕ) (h ρ : ℝ → ℝ)
@@ -226,6 +231,7 @@ theorem mainTruth_eq_denseAtom (F : RowFrame P J) (D : ZMod P) (K : ℕ) (φ h �
   rfl
 
 open Classical in
+/-- Bound joint terminal retention at distinct vertices by the count retaining the usage vertex. -/
 theorem pair_count (F : RowFrame P J) {D : ZMod P} (hD : D ≠ 0) {Hz : Horizon P}
     (hk : F.a ≤ Hz.maxExponent) (k : ℕ) {w y : ZMod P} (hwy : w ≠ y) :
     (#({A | F.mask D k A y ∧ F.mask D F.a A w} : Finset (FrameChannel P 4 1)) : ℝ) ≤

@@ -44,21 +44,6 @@ namespace Matrix.HierarchyParams.H4RankEnvironment
 open Finset Cslib Cslib.Probability Matrix.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
-/-- Retention channels on fewer vertices. -/
-theorem retentionChannels_comp {V W ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → V → Prop}
-    {Y : κ → V → Prop} [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
-    {f π cπ Cπ Cpair Cvar : ℝ} (h : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (e : W ↪ V) :
-    RetentionChannels (fun s w => X s (e w)) (fun t w => Y t (e w)) f π cπ Cπ Cpair Cvar where
-  dens_X w := h.dens_X (e w)
-  dens_Y w := h.dens_Y (e w)
-  lower := h.lower
-  upper := h.upper
-  pair w y hwy := h.pair _ _ fun he => hwy (e.injective he)
-  tail A hA := by
-    classical
-    have ht := h.tail (A.map e) (hA.map)
-    simpa only [card_map, filter_map, Function.comp_def] using ht
-
 /-- The mask of exponent `k` of one frame. -/
 @[expose] def frameMask (P k : ℕ) [NeZero P] (A : FrameChannel P 4 1) (v : ZMod P) : Prop :=
   frameRetains P 4 (side P k) A v
@@ -118,7 +103,7 @@ variable (P) in
 variable (P) in
 /-- The matrix of a stage, extended by zero. -/
 @[expose] noncomputable def stage (l : ℕ) : Matrix (ZMod P) (ZMod P) ℝ :=
-  if h : B.size l ≤ P then extendZero (B.embed P l h) (B.exact P l) else 0
+  if h : B.size l ≤ P then extendBlock (B.embed P l h) (B.embed P l h) (B.exact P l) else 0
 
 open Classical in
 variable (P) in
@@ -159,7 +144,7 @@ theorem exact_channels {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
       (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A ((v.val : ℕ) : ZMod P))
       (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A ((v.val : ℕ) : ZMod P))
       ((16 : ℝ)⁻¹ ^ l) (((side P l : ℕ) / P : ℝ) ^ 4) 1 16 32 8 := by
-  have hc := retentionChannels_comp (frameChannels (P := P) (Hz := Hz) h.le_exponent)
+  have hc := (frameChannels (P := P) (Hz := Hz) h.le_exponent).comp
     (B.embed P l h.size_le)
   rw [rate_eq_source_grid] at hc
   exact hc
@@ -181,22 +166,23 @@ private theorem exact_bounds {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
   exact hinv.2.2.2 x y
 
 theorem stage_eq {l : ℕ} (h : B.size l ≤ P) :
-    B.stage P l = extendZero (B.embed P l h) (B.exact P l) := by rw [stage, dite_eq_left h]
+    B.stage P l = extendBlock (B.embed P l h) (B.embed P l h) (B.exact P l) := by
+  rw [stage, dite_eq_left h]
 
 theorem stage_zero_left {l : ℕ} {x : ZMod P} (y : ZMod P) (hx : B.size l ≤ x.val) :
     B.stage P l x y = 0 := by
   unfold stage
   split_ifs with h
-  · exact extendZero_of_not_left _ _ fun he =>
-      hx.not_gt ((B.exists_embed_iff h x).1 he)
+  · exact extendBlock_eq_zero _ (Or.inl fun he =>
+      hx.not_gt ((B.exists_embed_iff h x).1 he))
   · rfl
 
 theorem stage_zero_right {l : ℕ} (x : ZMod P) {y : ZMod P} (hy : B.size l ≤ y.val) :
     B.stage P l x y = 0 := by
   unfold stage
   split_ifs with h
-  · exact extendZero_of_not_right _ _ fun he =>
-      hy.not_gt ((B.exists_embed_iff h y).1 he)
+  · exact extendBlock_eq_zero _ (Or.inr fun he =>
+      hy.not_gt ((B.exists_embed_iff h y).1 he))
   · rfl
 
 /-- The rows and the entries of a stage. -/
@@ -209,7 +195,8 @@ theorem stage_bounds {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
     · by_cases hy : y.val < B.size l
       · obtain ⟨a, rfl⟩ := (B.exists_embed_iff h.size_le x).2 hx
         obtain ⟨b, rfl⟩ := (B.exists_embed_iff h.size_le y).2 hy
-        rw [stage_eq h.size_le, extendZero_apply]
+        rw [stage_eq h.size_le, extendBlock_apply_apply
+          (B.embed P l h.size_le).injective (B.embed P l h.size_le).injective]
         exact hp a b
       · rw [stage_zero_right x (not_lt.1 hy)]
         exact hp0
@@ -221,10 +208,11 @@ theorem stage_bounds {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
     have := h1 a
     simp only [mulVec, dotProduct, Pi.one_apply, mul_one] at this ⊢
     rwa [← Fintype.sum_of_injective (B.embed P l h.size_le) (B.embed P l h.size_le).injective
-      (B.exact P l a) _ (fun y hy => by rw [stage_eq h.size_le, extendZero_of_not_right _ _ hy])
-      fun b => by rw [stage_eq h.size_le, extendZero_apply]]
+      (B.exact P l a) _ (fun y hy => by rw [stage_eq h.size_le, extendBlock_eq_zero _ (Or.inr hy)])
+      fun b => by rw [stage_eq h.size_le, extendBlock_apply_apply
+          (B.embed P l h.size_le).injective (B.embed P l h.size_le).injective]]
   · simp only [mulVec, dotProduct, Pi.one_apply, mul_one]
-    rw [sum_eq_zero fun y _ => by rw [stage_eq h.size_le, extendZero_of_not_left _ _ hx]]
+    rw [sum_eq_zero fun y _ => by rw [stage_eq h.size_le, extendBlock_eq_zero _ (Or.inl hx)]]
     exact zero_le_one
 
 /-! ### The next stage -/
@@ -266,7 +254,7 @@ theorem pilotVec_embed {l : ℕ} (h : B.size l ≤ P) (c : Fin (B.size l)) :
       (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
       (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
       (rate l) (B.exact P l) c := by
-  rw [pilotVec, stage_eq h, HP.pilot_extendZero _ _ _ _ (rank_pos HP)]
+  rw [pilotVec, stage_eq h, HP.pilot_extendBlock _ _ _ _ (rank_pos HP)]
   rfl
 
 open Classical in
@@ -281,14 +269,19 @@ theorem stage_succ {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz (l + 1)) {x y : ZMo
   have h' := h.mono (Nat.le_succ l)
   obtain ⟨a, rfl⟩ := (B.exists_embed_iff h.size_le x).2 hx
   obtain ⟨b, rfl⟩ := (B.exists_embed_iff h.size_le y).2 hy
-  rw [stage_eq h.size_le, extendZero_apply, parent_embed h.size_le h'.size_le,
+  rw [stage_eq h.size_le,
+    extendBlock_apply_apply (B.embed P (l + 1) h.size_le).injective
+      (B.embed P (l + 1) h.size_le).injective,
+    parent_embed h.size_le h'.size_le,
     parent_embed h.size_le h'.size_le, symbol_embed, symbol_embed]
   have hres (c d : Fin (B.size l)) : B.resid P l (B.embed P l h'.size_le c)
       (B.embed P l h'.size_le d) = HP.residual
         (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
         (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
         (rate l) (B.exact P l) c d := by
-    rw [resid, stage_eq h'.size_le, HP.residual_extendZero _ _ _ _ (rank_pos HP), extendZero_apply]
+    rw [resid, stage_eq h'.size_le, HP.residual_extendBlock _ _ _ _ (rank_pos HP),
+      extendBlock_apply_apply (B.embed P l h'.size_le).injective
+        (B.embed P l h'.size_le).injective]
     rfl
   rw [hres (ofLex (radixCopyEquiv B.n HP.m l a)).1 (ofLex (radixCopyEquiv B.n HP.m l b)).1,
     detectorWeight,

@@ -67,14 +67,14 @@ theorem run_eq_of_card_one {X : Fin 1 → Type} {Z : Type} (p : Protocol X Z) (x
   | output z => rfl
   | speak i send p₀ p₁ ih₀ ih₁ =>
     have hv : view i x = view i y := funext fun j => absurd (Subsingleton.elim j.val i) j.property
-    simp only [Protocol.run_speak, hv, ih₀, ih₁]
+    simp only [ViewProtocol.run_speak, hv, ih₀, ih₁]
 
 /-- No protocol computes the generalized inner product of one bit held by one player: its
 communication complexity is `⊤`. -/
 example : Protocol.ecomplexityFun (gip : (Fin 1 → BitString 1) → Bool) = ⊤ := by
-  refine top_le_iff.mp (Protocol.le_ecomplexityFun_iff.mpr fun p hp => ?_)
+  refine top_le_iff.mp (ViewProtocol.le_ecomplexityFun_iff.mpr fun p hp => ?_)
   have h := run_eq_of_card_one p (fun _ _ => false) (fun _ _ => true)
-  rw [hp] at h
+  simp only [Protocol.run, hp] at h
   exact absurd h (by decide)
 
 end CommunicationNOFGrolmuszTests
