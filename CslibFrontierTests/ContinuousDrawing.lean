@@ -7,6 +7,7 @@ Authors: Erik Demaine, OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.AccessSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
@@ -14,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.R
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
+import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Analysis.Normed.Module.Connected
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleMap
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
@@ -74,6 +76,66 @@ private theorem drawing_embedding : drawing.IsEmbedding where
     all_goals
       norm_num at hre
       linarith [ha.1, ha.2, hb.1, hb.2]
+
+-- A vertical access path from the left leaf determines a unique sector and a joined radial ray.
+example :
+    let a : twoEdges.Dart := (⟨0, by decide⟩, false)
+    ∃ (cuts : drawing.DiskCuts) (r : Graph.RotationSystem twoEdges) (z : ℂ),
+      z ∈ Metric.sphere (drawing.vertex a.vertex) (cuts.radius a.vertex) ∧
+      JoinedIn cuts.supportᶜ ((↑(cuts.radius 0 + 1) : ℂ) * Complex.I) z ∧
+      ∃! d : twoEdges.Dart, d.vertex = a.vertex ∧
+        cuts.InVertexSector r d ((z - drawing.vertex a.vertex).arg : Real.Angle) := by
+  let a : twoEdges.Dart := (⟨0, by decide⟩, false)
+  have ha : a.vertex = 0 := by decide
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
+  let K (v : ℕ) : Set ℂ := if v = 0 then ∅ else {z | z.re = 0}
+  have hK (v : ℕ) : IsClosed (K v) := by
+    by_cases hv : v = 0
+    · simp [K, hv]
+    · simpa only [K, ite_eq_right hv] using isClosed_eq Complex.continuous_re continuous_const
+  have hKavoid (v : ℕ) : drawing.vertex v ∉ K v := by
+    by_cases hv : v = 0 <;> simp [K, hv, drawing]
+  obtain ⟨cuts, _, hdisj⟩ := drawing_embedding.exists_diskCuts_within hdecl (fun _ => 1 / 3)
+    (fun _ => ⟨by norm_num, le_rfl⟩) K hK (fun v _ => hKavoid v)
+  obtain ⟨r, _, hclock⟩ := cuts.exists_rotation drawing_embedding hdecl
+  let R := cuts.radius 0 + 1
+  let x : ℂ := (↑R : ℂ) * Complex.I
+  have hbase : drawing.vertex a.vertex = 0 := by simp [ha, drawing]
+  let p : Path (drawing.vertex a.vertex) x :=
+    Path.ofLine (f := fun t : ℝ => (↑t : ℂ) * x) (by fun_prop)
+      (by simp [hbase]) (by simp)
+  have hpos : 0 < R := by dsimp only [R]; linarith [cuts.radius_pos 0 (by decide)]
+  have hRe (t : unitInterval) : (p t).re = 0 := by
+    change ((↑(t : ℝ) : ℂ) * x).re = 0
+    simp [x, Complex.mul_re]
+  have hIm (t : unitInterval) : (p t).im = (t : ℝ) * R := by
+    change ((↑(t : ℝ) : ℂ) * x).im = _
+    simp [x, Complex.mul_im]
+  have hp (t : unitInterval) (ht : t ≠ 0) : p t ∉ drawing.support := by
+    have htime : 0 < (t : ℝ) := t.property.1.lt_of_ne (fun he => ht (Subtype.ext he.symm))
+    have hne : (p t).im ≠ 0 := by rw [hIm]; exact (mul_pos htime hpos).ne'
+    rintro (⟨v, _, he⟩ | hm)
+    · exact hne (by rw [← he]; simp [drawing])
+    · obtain ⟨e, s, hs, he⟩ := mem_iUnion.mp hm
+      exact hne (by rw [← he, extend_drawing e hs, Complex.ofReal_im])
+  have hfar : cuts.radius a.vertex < dist x (drawing.vertex a.vertex) := by
+    have hx : ‖x‖ = R := by
+      dsimp only [x]
+      rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg hpos.le, Complex.norm_I, mul_one]
+    rw [hbase, dist_zero_right, ha, hx]
+    exact lt_add_of_pos_right _ zero_lt_one
+  have hclear (v : ℕ) (hv : v ∈ twoEdges.vertices) (hne : v ≠ a.vertex) :
+      Disjoint (range p) (Metric.closedBall (drawing.vertex v) (cuts.radius v)) := by
+    apply Set.disjoint_left.mpr
+    rintro _ ⟨t, rfl⟩ hball
+    have hv0 : v ≠ 0 := ha ▸ hne
+    have hm : p t ∈ K v := by simpa only [K, ite_eq_right hv0, mem_ofPred_eq] using hRe t
+    exact Set.disjoint_left.mp (hdisj v hv) hball hm
+  obtain ⟨t, ht, _, hray, hsector⟩ :=
+    cuts.exists_access_vertexSector drawing_embedding hdecl hclock a p hp hfar hclear
+  have hjoin := hray 1 ⟨zero_lt_one, le_rfl⟩
+  rw [AffineMap.lineMap_apply_one] at hjoin
+  exact ⟨cuts, r, p t, ht, hjoin, hsector⟩
 
 -- At a leaf, the boundary walk reverses its dart and uses the unique open sector.
 example :
@@ -320,6 +382,31 @@ example : ∃ cuts : loopDrawing.DiskCuts, ∀ e,
   obtain ⟨H, hH⟩ := hs e
   exact ⟨H, fun st => ⟨fun he => hH st (Or.inl he), fun he => hH st (Or.inr he)⟩⟩
 
+private theorem joinedIn_loopDrawing_compl : JoinedIn loopDrawing.supportᶜ (2 : ℂ) 3 := by
+  rw [loopDrawing_support]
+  let U := {z : ℂ | 1 < z.re}
+  have hU : Convex ℝ U := (convex_Ioi 1).linear_preimage Complex.reLm
+  have h2U : (2 : ℂ) ∈ U := by norm_num [U]
+  have h3U : (3 : ℂ) ∈ U := by norm_num [U]
+  refine ((hU.isPathConnected ⟨2, h2U⟩).joinedIn _ h2U _ h3U).mono ?_
+  intro z hz hmem
+  exact (show 1 < z.re from hz).not_ge
+    ((Complex.re_le_norm z).trans (mem_sphere_zero_iff_norm.mp hmem).le)
+
+private theorem not_joinedIn_loopDrawing_compl_of_norm {w : ℂ} (hw : 1 ≤ ‖w‖) :
+    ¬ JoinedIn loopDrawing.supportᶜ (0 : ℂ) w := by
+  rw [loopDrawing_support]
+  intro hj
+  have hp := isPreconnected_range hj.somePath.continuous
+  obtain ⟨z, ⟨t, rfl⟩, hz⟩ := hp.intermediate_value
+    (⟨0, hj.somePath.source⟩ : (0 : ℂ) ∈ range hj.somePath)
+    (⟨1, hj.somePath.target⟩ : w ∈ range hj.somePath)
+    continuous_norm.continuousOn ⟨by rw [norm_zero]; exact zero_le_one, hw⟩
+  exact hj.somePath_mem t (mem_sphere_zero_iff_norm.mpr hz)
+
+private theorem not_joinedIn_loopDrawing_compl : ¬ JoinedIn loopDrawing.supportᶜ (0 : ℂ) 2 :=
+  not_joinedIn_loopDrawing_compl_of_norm (by norm_num)
+
 -- One choice of cuts preserves joins on the exterior circle and its separation from the origin.
 example : ∃ cuts : loopDrawing.DiskCuts, Disjoint cuts.support (insert 0 (sphere 0 2)) ∧
     (∀ z ∈ sphere (0 : ℂ) 2, ∀ w ∈ sphere (0 : ℂ) 2, JoinedIn cuts.supportᶜ z w) ∧
@@ -351,15 +438,55 @@ example : ∃ cuts : loopDrawing.DiskCuts, Disjoint cuts.support (insert 0 (sphe
       ((hcircle.joinedIn z hz w hw).mono houter)
   · intro z hz hjoin
     have horig := (hj 0 (mem_insert _ _) z (mem_insert_of_mem _ hz)).mp hjoin
-    have hp := isPreconnected_range horig.somePath.continuous
-    obtain ⟨w, ⟨t, rfl⟩, hw⟩ := hp.intermediate_value
-      (⟨0, horig.somePath.source⟩ : (0 : ℂ) ∈ range horig.somePath)
-      (⟨1, horig.somePath.target⟩ : z ∈ range horig.somePath)
-      continuous_norm.continuousOn
-      (show (1 : ℝ) ∈ Icc ‖(0 : ℂ)‖ ‖z‖ by rw [mem_sphere_zero_iff_norm.mp hz]; norm_num)
-    have hmem : horig.somePath t ∈ sphere (0 : ℂ) 1 := mem_sphere_zero_iff_norm.mpr hw
-    have hunit : sphere (0 : ℂ) 1 ⊆ loopDrawing.support := loopDrawing_support.ge
-    exact horig.somePath_mem t (hunit hmem)
+    exact not_joinedIn_loopDrawing_compl_of_norm
+      (by rw [mem_sphere_zero_iff_norm.mp hz]; norm_num) horig
+
+-- One replacement preserves both complement relations and keeps an interior point on each germ.
+example : ∃ (cuts : loopDrawing.DiskCuts) (P : oneLoop.PolygonalDrawing), P.IsEmbedding ∧
+    JoinedIn P.supportᶜ (2 : ℂ) 3 ∧ ¬ JoinedIn P.supportᶜ (0 : ℂ) 2 ∧
+    (∀ z ∈ ball (1 : ℂ) (cuts.radius 0 / 4), z ∈ P.support ↔ z ∈ cuts.support) ∧
+    ∀ d : oneLoop.Dart, ∃ z ∈ ball (1 : ℂ) (cuts.radius 0 / 4),
+      z ≠ 1 ∧ z ∈ cuts.radialSegment d ∧ z ∈ P.support := by
+  let x : Fin 3 → ℂ := ![0, 2, 3]
+  let K := range x
+  have hK : IsClosed K := (finite_range x).isClosed
+  have hd : Disjoint loopDrawing.support K := by
+    apply Set.disjoint_left.mpr
+    rintro _ hz ⟨i, rfl⟩
+    have he := loopDrawing_norm _ hz
+    fin_cases i <;> norm_num [x] at he
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts, hdisj, hcut⟩ :=
+    loopDrawing_embedding.exists_diskCuts_preserving_joins_on_closed hdecl hK hd
+  obtain ⟨P, hP, _, _, _, hpoly, hlocal⟩ :=
+    cuts.exists_polygonal_embedding_preserving_joins_on_closed loopDrawing_embedding hdecl hK hdisj
+  have hj (i j : Fin 3) := (hpoly _ (mem_range_self i) _ (mem_range_self j)).trans
+    (hcut _ (mem_range_self i) _ (mem_range_self j))
+  have hagree := hlocal 0 (by decide)
+  refine ⟨cuts, P, hP, (hj 1 2).mpr joinedIn_loopDrawing_compl,
+    fun h => not_joinedIn_loopDrawing_compl ((hj 0 1).mp h), hagree, fun d => ?_⟩
+  have hvertices : ∀ a : oneLoop.Dart, a.vertex = 0 := by decide
+  let z := AffineMap.lineMap (loopDrawing.vertex d.vertex) (cuts.contact d) (1 / 8 : ℝ)
+  have hsegment : z ∈ cuts.radialSegment d := by
+    rw [Graph.ContinuousDrawing.DiskCuts.radialSegment, segment_eq_image_lineMap]
+    exact ⟨1 / 8, by norm_num, rfl⟩
+  have hcontact : dist (cuts.contact d) 1 = cuts.radius 0 := by
+    change dist (cuts.contact d) (loopDrawing.vertex 0) = cuts.radius 0
+    simpa only [hvertices d] using mem_sphere.mp (cuts.contact_mem_sphere d)
+  have hdist : dist z 1 = cuts.radius 0 / 8 := by
+    change dist (AffineMap.lineMap (1 : ℂ) (cuts.contact d) (1 / 8 : ℝ)) 1 = _
+    rw [dist_lineMap_left, Real.norm_of_nonneg (by norm_num), dist_comm 1, hcontact]
+    ring
+  have hpos := cuts.radius_pos 0 (by decide)
+  have hball : z ∈ ball (1 : ℂ) (cuts.radius 0 / 4) := by
+    rw [mem_ball, hdist]
+    linarith
+  have hne : z ≠ 1 := by
+    intro he
+    rw [he, dist_self] at hdist
+    linarith
+  exact ⟨z, hball, hne, hsegment,
+    (hagree z hball).mpr (Or.inr (mem_iUnion.mpr ⟨d, hsegment⟩))⟩
 
 -- The middle replacement of the loop can be homotoped away from its center.
 example :
