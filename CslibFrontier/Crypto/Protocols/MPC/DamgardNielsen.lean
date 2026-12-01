@@ -551,12 +551,6 @@ theorem eval_map_restrict_sampleDoubleShare {F Party : Type}
   Query _ _ := Unit
   Answer _ _ := DoubleShare F
 
-/-- Ideal randomized `m`-party double-sharing functionality. -/
-noncomputable def doubleShareFunctionality {F : Type} [Field F] [Fintype F] {m : ℕ}
-    (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m) :
-    Functionality m (fun _ => Unit) (fun _ => DoubleShare F) :=
-  fun _ => sampleDoubleShare params (h2tFin h2t)
-
 /-- Memoryless multi-oracle world answering `.doubleShare` queries via `sampleDoubleShare`. -/
 noncomputable def doubleShareWorld {F : Type} [Field F] [Fintype F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m) :
@@ -642,7 +636,7 @@ theorem isUnit_extractSubmatrix {F : Type*} [Field F] {m : ℕ}
 
 /-- Linear bijection on `Fin k → (κ → F)` induced by left multiplication by an invertible
 `k × k` matrix `A` coordinatewise in `κ`. -/
-noncomputable def matrixMulVecPiEquiv {F κ : Type*} {k : ℕ} [Field F]
+private noncomputable def matrixMulVecPiEquiv {F κ : Type*} {k : ℕ} [Field F]
     (A : Matrix (Fin k) (Fin k) F) (hA : IsUnit A) :
     (Fin k → (κ → F)) ≃ (Fin k → (κ → F)) where
   toFun f i a := ∑ c : Fin k, A i c * f c a
@@ -661,7 +655,7 @@ noncomputable def matrixMulVecPiEquiv {F κ : Type*} {k : ℕ} [Field F]
     simpa [Matrix.mulVec, dotProduct] using hmul
 
 /-- Equivalence on `Fin k → F` induced by left multiplication by an invertible matrix `A`. -/
-noncomputable def matrixMulVecEquiv {F : Type*} {k : ℕ} [Field F]
+private noncomputable def matrixMulVecEquiv {F : Type*} {k : ℕ} [Field F]
     (A : Matrix (Fin k) (Fin k) F) (hA : IsUnit A) :
     (Fin k → F) ≃ (Fin k → F) where
   toFun := A.mulVec
@@ -675,7 +669,7 @@ noncomputable def matrixMulVecEquiv {F : Type*} {k : ℕ} [Field F]
 
 /-- Bijection between `H₀`-indexed dealt double-sharings and extracted dealt double-sharings for
 any fixed offset `rest` (from corrupted / non-`H₀` parties). -/
-noncomputable def dealtSubmatrixEquiv {F : Type*} [Field F] {m : ℕ}
+private noncomputable def dealtSubmatrixEquiv {F : Type*} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
     {H₀ : Finset (Fin m)} (e : Fin (m - params.threshold) ≃ H₀)
     (rest : Fin (m - params.threshold) → DealtDoubleShare params (h2tFin h2t)) :
