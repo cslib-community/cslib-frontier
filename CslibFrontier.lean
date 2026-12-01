@@ -506,6 +506,7 @@ public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplFill
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Normalize
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.StageStep
+public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Ties
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Runs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchParameters
 public import CslibFrontier.Computability.Probabilistic.Retry
@@ -5882,6 +5883,7 @@ public import CslibFrontier.Crypto.Computational.WordAggregateSignature.AppendHa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareInput.Space
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Simulation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.InputBit
+public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Linear
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Len
 public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Foundations.Data.MvPolynomial.Catalecticant

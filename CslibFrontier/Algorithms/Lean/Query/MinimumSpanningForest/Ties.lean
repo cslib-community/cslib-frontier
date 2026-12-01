@@ -8,24 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Linear
-public import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
+import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
+import Mathlib.Algebra.Order.Archimedean.Real.Basic
 
 /-!
 # Minimum spanning forests with tied weights
 
 [Khanna, Putterman and Song][KhannaPuttermanSong2026] assume distinct weights, with ties broken
 by edge index (§2, p. 11). This file carries Theorem 4.1 over to arbitrary weights by that
-convention. With edges in a linear order, `Cslib.Query.tieBreak` answers a comparison of the pairs
-`(w a, a)` and `(w b, b)` in the lexicographic order by at most two comparisons of weights and a
-free comparison of indices. Running Algorithm 2 (`Cslib.Query.linearMsf`) through it gives
+convention. With edges in a linear order, each comparison of the pairs `(w a, a)` and `(w b, b)` in
+the lexicographic order is answered by at most two comparisons of weights and a free comparison of
+indices. Running Algorithm 2 (`Cslib.Query.linearMsf`) through that simulation gives
 `Cslib.Query.linearMsfTies`, which uses only comparisons `w a ≤ w b`, at most `2 C m` of them,
 and returns the minimum spanning forest for the tie-broken weights, which is a spanning forest of
 least total weight (`Cslib.Multigraph.sum_msf_le_of_monotone`).
 
 ## Main definitions
 
-* `Cslib.Query.tieBreak`: lexicographic comparisons by weight, then index.
 * `Cslib.Query.linearMsfTies`: Algorithm 2 for tied weights.
 
 ## Main results
@@ -53,15 +53,15 @@ variable {V E : Type} [DecidableEq V] [LinearOrder E]
 `(w b, b)` in the lexicographic order by at most two comparisons of weights, `w a ≤ w b` and
 `w b ≤ w a`, and a comparison of the indices `a ≤ b`, which is free since it does not involve the
 weights. -/
-def tieBreak : {ι : Type} → LEQuery E ι → FreeM (LEQuery E) ι
+private def tieBreak : {ι : Type} → LEQuery E ι → FreeM (LEQuery E) ι
   | _, .le a b => do
     if ← LEQuery.ask a b then
       if ← LEQuery.ask b a then pure (decide (a ≤ b)) else pure true
     else pure false
 
-/-- Against the comparison oracle of `w`, `Cslib.Query.tieBreak` answers as the comparison oracle
+/-- Against the comparison oracle of `w`, `tieBreak` answers as the comparison oracle
 of the tie-broken weights `e ↦ (w e, e)`, ordered lexicographically. -/
-theorem eval_tieBreak {W : Type} [LinearOrder W] (w : E → W) :
+private theorem eval_tieBreak {W : Type} [LinearOrder W] (w : E → W) :
     (fun {ι} (q : LEQuery E ι) => (tieBreak q).eval (LEQuery.keyOracle w)) =
       fun {ι} (q : LEQuery E ι) => LEQuery.keyOracle (fun e => toLex (w e, e)) q := by
   funext ι q
@@ -80,8 +80,8 @@ theorem eval_tieBreak {W : Type} [LinearOrder W] (w : E → W) :
       · exact hab h.le
       · exact hab h.le
 
-/-- `Cslib.Query.tieBreak` makes at most two comparisons. -/
-theorem countQueries_tieBreak_le (oracle : {ι : Type} → LEQuery E ι → ι) {ι : Type}
+/-- `tieBreak` makes at most two comparisons. -/
+private theorem countQueries_tieBreak_le (oracle : {ι : Type} → LEQuery E ι → ι) {ι : Type}
     (q : LEQuery E ι) : (tieBreak q).countQueries oracle ≤ 2 := by
   cases q with
   | le a b =>
@@ -90,8 +90,8 @@ theorem countQueries_tieBreak_le (oracle : {ι : Type} → LEQuery E ι → ι) 
       FreeM.countQueries_lift, apply_ite, ite_self] <;> omega
 
 /-- **Algorithm 2 for tied weights** (§2, p. 11): Algorithm 2 on the tie-broken weights
-`e ↦ (w e, e)`, each of its comparisons simulated by `Cslib.Query.tieBreak` with at most two
-comparisons of the weights `w` and a free comparison of edge indices. -/
+`e ↦ (w e, e)`, each of its comparisons simulated with at most two comparisons of the weights `w`
+and a free comparison of edge indices. -/
 noncomputable def linearMsfTies (ends : E → Sym2 V) (S : Finset E) :
     FreeM (LEQuery E) (Finset E) :=
   (linearMsf linearMsfSteps ends S).liftM tieBreak

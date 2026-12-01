@@ -7,10 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
-public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima
-public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Accounting
-public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
+public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.KeyOracle
+public import CslibFrontier.Foundations.Combinatorics.Multigraph.MinimumSpanningForest
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
+import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima
+import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Accounting
+import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 
 /-!
 # Minimum spanning forests with a linear number of comparisons (Theorem 4.1)
@@ -21,7 +25,7 @@ deterministic comparison (decision-tree) complexity of minimum spanning forests 
 every finite multigraph with `m` edges has a comparison program that computes its minimum spanning
 forest with at most `C m` comparisons, for every assignment of distinct weights. Its docstring maps
 the statement to the paper's definition of `T*` (p. 5). The running time of Theorem 1.1 and
-Corollary 4.2, which rests on Pettie and Ramachandran's optimal algorithm, is not proved.
+Corollary 4.2, which rests on Pettie and Ramachandran's optimal algorithm, is not proved (#8325).
 
 ## Algorithm 2 (p. 25)
 
@@ -35,14 +39,14 @@ Corollary 4.2, which rests on Pettie and Ramachandran's optimal algorithm, is no
    derandomized schedule and estimator and `γ = 32`) on `rest`, with the non-isolated vertices of
    the contracted multigraph, obtaining a forest `F`;
 4. compute the edges `U(F)` of `rest` that `F` does not support, by path maxima on `F`
-   (`Cslib.Query.unsupportedEdges`, Lemma 2.9), with one more comparison per edge;
+   (`Cslib.Query.pathMaxima`, Lemma 2.9), with one more comparison per edge;
 5. return `chosen ∪ MSF(F ∪ U(F))`.
 
 **Tying the knot.** The certificate procedure and line 5 make exact minimum spanning forest calls.
 `linearMsf` answers each by a recursive call when its input has fewer edges than `S`, and
-otherwise by Borůvka's algorithm run to completion (`Cslib.Query.boruvkaMsf`), which is always
-correct. The definition is by well-founded recursion on `|S|`. So every exact call is correct for
-distinct weights, by strong induction, and `Cslib.Query.eval_linearMsf` holds for every `k`.
+otherwise by Borůvka's algorithm run to completion, which is always correct. The definition is by
+well-founded recursion on `|S|`. So every exact call is correct for distinct weights, by strong
+induction, and `Cslib.Query.eval_linearMsf` holds for every `k`.
 
 **The constants.** `γ = 32` makes the `8 m / γ` term of Lemma 3.1
 (`Cslib.Query.Certificate.certificate_derandomized_accounting`) equal to `m / 4`. The number of
@@ -59,15 +63,15 @@ exact calls (`C' m`) and the unsupported edges (`16 |F| + 6 m'`)
 
 * The paper removes isolated vertices from the contracted multigraph (line 3). Here the
   certificate procedure runs on the non-isolated vertices `X` of `rest` in the contracted
-  multigraph, `|X| ≤ 2 |rest|` (`Cslib.Multigraph.card_support_le`), and the halving of M1
+  multigraph, `|X| ≤ 2 |rest|` (`Cslib.Multigraph.card_support_le`), and the Borůvka halving
   (`Cslib.Query.card_support_boruvka_le`) bounds `|X|` by the non-isolated vertices of `S`
   divided by `2 ^ k`, so `n' ≤ 2 m / 2 ^ k` with no assumption on isolated vertices of the input.
 * Self-loops, of the input and those created by contraction, are dropped by the Borůvka steps,
   which is what the paper's "contracted graph" means.
 * The paper chooses `k` with `C_{1/8} 2^{(1-k)/2} ≤ 3/8` and `ε = 1/8`; here the `m`-term of
-  Lemma 3.1 is `8 m / γ` rather than `16 m / γ` (M7c), and `k` is chosen with
-  `C √(2 / 2 ^ k) ≤ 1/4`. The recurrence `T(m) ≤ ∑ T(m_i) + O(m)` with `∑ m_i ≤ m / 2` is the
-  paper's.
+  Lemma 3.1 (`Cslib.Query.Certificate.certificate_derandomized_accounting`) is `8 m / γ` rather
+  than `16 m / γ`, and `k` is chosen with `C √(2 / 2 ^ k) ≤ 1/4`. The recurrence
+  `T(m) ≤ ∑ T(m_i) + O(m)` with `∑ m_i ≤ m / 2` is the paper's.
 
 No step of §4 needed repair.
 
@@ -75,8 +79,6 @@ No step of §4 needed repair.
 
 * `Cslib.Query.linearMsf`: Algorithm 2 with `k` Borůvka steps.
 * `Cslib.Query.linearMsfSteps`: the number of Borůvka steps of Theorem 4.1.
-* `Cslib.Query.unsupportedEdges`: the edges unsupported by a forest, by path maxima.
-* `Cslib.Query.boruvkaMsf`: Borůvka's algorithm run to completion, the fallback exact call.
 
 ## Main results
 
@@ -104,20 +106,19 @@ variable {V E : Type} [DecidableEq V] [DecidableEq E]
 
 /-! ### Borůvka's algorithm run to completion -/
 
-/-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): **Borůvka's
-algorithm** ([Boruvka1926]) run to completion, as a comparison program. After `|S| + 1` Borůvka
-steps no edge remains, so the selected edges are the minimum spanning forest
-(`Cslib.Query.eval_boruvkaMsf`). `Cslib.Query.linearMsf` falls back on it for an exact call on at
-least as many edges as its own input, which never happens for distinct weights; it makes its
-decisions by comparisons only, so the fallback is an honest exact subroutine. -/
-noncomputable def boruvkaMsf (ends : E → Sym2 V) (S : Finset E) :
+/-- Borůvka's algorithm ([Boruvka1926]) run to completion, as a comparison program. After `|S| + 1`
+Borůvka steps no edge remains, so the selected edges are the minimum spanning forest
+(`eval_boruvkaMsf`). `Cslib.Query.linearMsf` falls back on it for an exact call on at least as many
+edges as its own input, which never happens for distinct weights; it makes its decisions by
+comparisons only, so the fallback is an honest exact subroutine. -/
+private noncomputable def boruvkaMsf (ends : E → Sym2 V) (S : Finset E) :
     FreeM (LEQuery E) (Finset E) :=
   BoruvkaResult.chosen <$> boruvka ends S (#S + 1)
 
-/-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): **Borůvka's
-algorithm computes the minimum spanning forest** for distinct weights (§2, p. 12). `|S| + 1` steps
-leave at most `2 |S| / 2 ^ (|S| + 1) < 1` non-isolated vertices, so no edge remains. -/
-theorem eval_boruvkaMsf {W : Type} [LinearOrder W] (ends : E → Sym2 V) (S : Finset E)
+/-- Borůvka's algorithm computes the minimum spanning forest for distinct weights (§2, p. 12).
+`|S| + 1` steps leave at most `2 |S| / 2 ^ (|S| + 1) < 1` non-isolated vertices, so no edge
+remains. -/
+private theorem eval_boruvkaMsf {W : Type} [LinearOrder W] (ends : E → Sym2 V) (S : Finset E)
     {w : E → W} (hw : Function.Injective w) :
     (boruvkaMsf ends S).eval (LEQuery.keyOracle w) = msf ends w S := by
   set r := (boruvka ends S (#S + 1)).eval (LEQuery.keyOracle w) with hr
@@ -151,12 +152,11 @@ private noncomputable def unsupportedTest (ends : E → Sym2 V) (pm : V → V �
   | none => pure (decide ((Quot.out (ends e)).1 ≠ (Quot.out (ends e)).2))
   | some f => do return !(← LEQuery.ask f e)
 
-/-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): **the edges of `S`
-unsupported by a forest `F`** (§4, Algorithm 2, line 7, p. 25). Answer the path maximum query of
-every edge of `S` on `F` (`Cslib.Query.pathMaxima`, the paper's Lemma 2.9), then compare each edge
-with its path maximum: `e` is supported exactly when the heaviest edge on the path of `F` between
-its ends is no heavier than `e`. -/
-noncomputable def unsupportedEdges (ends : E → Sym2 V) (F S : Finset E) :
+/-- The edges of `S` unsupported by a forest `F` (§4, Algorithm 2, line 7, p. 25). Answer the path
+maximum query of every edge of `S` on `F` (`Cslib.Query.pathMaxima`, the paper's Lemma 2.9), then
+compare each edge with its path maximum: `e` is supported exactly when the heaviest edge on the
+path of `F` between its ends is no heavier than `e`. -/
+private noncomputable def unsupportedEdges (ends : E → Sym2 V) (F S : Finset E) :
     FreeM (LEQuery E) (Finset E) := do
   let pm ← pathMaxima ends F (S.toList.map fun e => Quot.out (ends e))
   let t ← FreeM.tabulateList (unsupportedTest ends pm) S.toList
@@ -166,10 +166,9 @@ section Unsupported
 
 variable {W : Type} [LinearOrder W] {w : E → W}
 
-/-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): for distinct
-weights and an acyclic `F`, `Cslib.Query.unsupportedEdges` computes the edges of `S` that `F`
+/-- For distinct weights and an acyclic `F`, `unsupportedEdges` computes the edges of `S` that `F`
 does not support (§4, p. 25). -/
-theorem eval_unsupportedEdges (hw : Function.Injective w) {ends : E → Sym2 V} {F : Finset E}
+private theorem eval_unsupportedEdges (hw : Function.Injective w) {ends : E → Sym2 V} {F : Finset E}
     (hF : IsAcyclic ends (F : Set E)) (S : Finset E) :
     (unsupportedEdges ends F S).eval (LEQuery.keyOracle w) = unsupported ends w F S := by
   classical
@@ -207,10 +206,10 @@ theorem eval_unsupportedEdges (hw : Function.Injective w) {ends : E → Sym2 V} 
       by_contra hfe
       exact hn (hle.mono (by rintro g ⟨hg, hgf⟩; exact ⟨hg, hgf.trans (not_lt.1 hfe)⟩))
 
-/-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): against an oracle
-of weights, `Cslib.Query.unsupportedEdges` on an acyclic `F` makes at most `16 |F| + 6 |S|`
-comparisons, `16 |F| + 5 |S|` for the path maxima and one more per edge (§4, p. 25). -/
-theorem countQueries_unsupportedEdges_le {ends : E → Sym2 V} {F : Finset E}
+/-- Against an oracle of weights, `unsupportedEdges` on an acyclic `F` makes at most
+`16 |F| + 6 |S|` comparisons, `16 |F| + 5 |S|` for the path maxima and one more per edge
+(§4, p. 25). -/
+private theorem countQueries_unsupportedEdges_le {ends : E → Sym2 V} {F : Finset E}
     (hF : IsAcyclic ends (F : Set E)) (S : Finset E) :
     (unsupportedEdges ends F S).countQueries (LEQuery.keyOracle w) ≤ 16 * #F + 6 * #S := by
   have horacle : ∀ a b, LEQuery.keyOracle w (.le a b) = decide (w a ≤ w b) := fun _ _ => rfl
@@ -245,7 +244,7 @@ spanning forest of `F ∪ U(F)`.
 
 Every exact minimum spanning forest call, those of the certificate procedure and the final one,
 is a recursive call when its input has fewer edges than `S`, and is otherwise Borůvka's algorithm
-run to completion (`Cslib.Query.boruvkaMsf`). The guard ties the knot by well-founded recursion on
+run to completion. The guard ties the knot by well-founded recursion on
 the number of edges; for distinct weights and the constant `k = Cslib.Query.linearMsfSteps` it
 never fails, since every exact call then has at most `|S| / 2` edges. Correctness holds for every
 `k` (`Cslib.Query.eval_linearMsf`). -/
@@ -356,126 +355,81 @@ so the knot's guard never fails, and `T(m) ≤ c m + 2 c (m / 2)`. -/
 theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq V] [DecidableEq E]
     [LinearOrder W] (ends : E → Sym2 V) (S : Finset E) (w : E → W), Function.Injective w →
     ((linearMsf linearMsfSteps ends S).countQueries (LEQuery.keyOracle w) : ℝ) ≤ D * #S := by
-  obtain ⟨C', hacc⟩ := Classical.choose_spec (certificate_derandomized_accounting 32
-    (by norm_num))
+  obtain ⟨C', hacc⟩ := Classical.choose_spec (certificate_derandomized_accounting 32 (by norm_num))
   set k := linearMsfSteps
   set c : ℝ := 2 * k + |C'| + 22
   have hc : 0 ≤ c := by positivity
   refine ⟨2 * c, fun {V E W} _ _ _ ends S w hw => ?_⟩
-  induction hn : #S using Nat.strong_induction_on generalizing ends S with
-  | _ n ih =>
+  induction hn : #S using Nat.strong_induction_on generalizing ends S with | _ n ih =>
   subst hn
-  have hexact : (Config.derandomized 32 (by norm_num) fun (ends'' : E → Sym2 V) (S' : Finset E) =>
-      if _ : #S' < #S then linearMsf k ends'' S' else boruvkaMsf ends'' S').ExactMsf w := by
-    intro ends'' S'
-    simp only [Config.derandomized_msfSub]
-    split
-    · exact eval_linearMsf k hw _ _
-    · exact eval_boruvkaMsf _ _ hw
-  rw [linearMsf]
-  simp only [FreeM.countQueries_bind]
+  rw [linearMsf, FreeM.countQueries_bind]
   set r := (boruvka ends S k).eval (LEQuery.keyOracle w) with hr
-  have hB := countQueries_boruvka_le ends S k (LEQuery.keyOracle w)
-  have hm0 : (0 : ℝ) ≤ #S := Nat.cast_nonneg _
+  have hB : ((boruvka ends S k).countQueries (LEQuery.keyOracle w) : ℝ) ≤ 2 * k * #S := by
+    exact_mod_cast countQueries_boruvka_le ends S k (LEQuery.keyOracle w)
   split
   · simp only [FreeM.countQueries_pure, add_zero]
-    have : ((2 * k * #S : ℕ) : ℝ) ≤ 2 * c * #S := by
-      push_cast
-      nlinarith [abs_nonneg C']
-    exact (Nat.cast_le.2 hB).trans this
+    nlinarith [abs_nonneg C', Nat.cast_nonneg (α := ℝ) #S]
   · next hne =>
     set ends' := Sym2.map r.proj ∘ ends
-    set X := support ends' r.rest
     set msfSub := fun (ends'' : E → Sym2 V) (S' : Finset E) =>
-      if _ : #S' < #S then linearMsf k ends'' S' else boruvkaMsf ends'' S' with hmsfSub
-    have hrest := isContraction_boruvka ends S k (LEQuery.keyOracle w)
-    rw [← hr] at hrest
-    have hX : ∀ e ∈ r.rest, ∀ v ∈ ends' e, v ∈ X := fun e he v hv =>
+      if _ : #S' < #S then linearMsf k ends'' S' else boruvkaMsf ends'' S'
+    set cfg := Config.derandomized 32 (by norm_num) msfSub
+    set root := Instance.root (support ends' r.rest) ends' r.rest
+    have hexact : cfg.ExactMsf w := fun ends'' S' => by
+      by_cases h : #S' < #S <;>
+        simp [cfg, msfSub, h, eval_linearMsf k hw, eval_boruvkaMsf _ _ hw]
+    have hrest : r.IsContraction ends S :=
+      hr ▸ isContraction_boruvka ends S k (LEQuery.keyOracle w)
+    have hX : ∀ e ∈ r.rest, ∀ v ∈ ends' e, v ∈ support ends' r.rest := fun e he v hv =>
       mem_support.2 ⟨e, he, hrest.not_isDiag e he, hv⟩
-    obtain ⟨hsize, hcost, -⟩ := hacc msfSub w X ends' r.rest hw hexact hX
-      (card_support_le _ _)
-    have hs := sound_certificate hw hexact _ (Instance.wellFormed_root hX)
-    set F := ((certificate (Config.derandomized 32 (by norm_num) msfSub)
-      (Instance.root X ends' r.rest)).eval (LEQuery.keyOracle w)).forest
-    have hF := hs.forest_acyclic
-    have hFS := hs.forest_subset
-    rw [show (Instance.root X ends' r.rest).ends = ends' from
-      funext (Instance.root_ends _ _ _)] at hF
-    rw [Instance.root_edges] at hFS
+    obtain ⟨hsize, hcost, -⟩ := hacc msfSub w _ ends' r.rest hw hexact hX (card_support_le _ _)
+    have hs := sound_certificate hw hexact root (Instance.wellFormed_root hX)
+    set F := ((certificate cfg root).eval (LEQuery.keyOracle w)).forest
+    have hF : IsAcyclic ends' (F : Set E) := by
+      simpa [root, funext (Instance.root_ends _ _ _)] using hs.forest_acyclic
+    have hFS : F ⊆ r.rest := by simpa [root] using hs.forest_subset
     set U := unsupported ends' w F r.rest
-    -- the sizes
-    have hρ : #r.rest ≤ #S := card_le_card hrest.rest_subset
-    have hρF : #F ≤ #r.rest := card_le_card hFS
-    have hxk : 2 ^ k * #X ≤ 2 * #S := by
-      have h₁ := card_support_boruvka_le ends S k (LEQuery.keyOracle w) hr.symm
-      exact (Nat.mul_le_mul_left _ h₁).trans ((Nat.mul_div_le _ _).trans (card_support_le _ _))
-    have hhalf := bound_le_half (C := Classical.choose (certificate_derandomized_accounting 32
-      (by norm_num))) linearMsfSteps_spec (Nat.cast_nonneg #r.rest) (Nat.cast_le.2 hρ)
-      (Nat.cast_nonneg #X) (by exact_mod_cast hxk)
-    have hpos : 0 < #S := card_pos.2 (by
-      obtain ⟨e, he⟩ := nonempty_iff_ne_empty.2 hne
-      exact ⟨e, hrest.rest_subset he⟩)
-    have hlt : (#S : ℝ) / 2 < #S := by
-      have : (0 : ℝ) < #S := by exact_mod_cast hpos
-      linarith
-    set tot := ((calls (Config.derandomized 32 (by norm_num) msfSub) (LEQuery.keyOracle w)
-      (Instance.root X ends' r.rest)).map fun c => ((msfInputs (Config.derandomized 32
-        (by norm_num) msfSub) (LEQuery.keyOracle w) c).map fun S' => (#S' : ℝ)).sum).sum
-    have htot0 : 0 ≤ tot := List.sum_nonneg fun y hy => by
-      obtain ⟨_, -, rfl⟩ := List.mem_map.1 hy
-      exact List.sum_nonneg fun z hz => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 hz; positivity
+    have hρ : (#r.rest : ℝ) ≤ #S := Nat.cast_le.2 (card_le_card hrest.rest_subset)
+    have hF' : (#F : ℝ) ≤ #S := (Nat.cast_le.2 (card_le_card hFS)).trans hρ
+    have hxk := (Nat.mul_le_mul_left (2 ^ k)
+      (card_support_boruvka_le ends S k (LEQuery.keyOracle w) hr.symm)).trans
+      ((Nat.mul_div_le _ _).trans (card_support_le _ _))
+    have hpos : (0 : ℝ) < #S := Nat.cast_pos.2 <| card_pos.2 <|
+      (ne_empty_iff_nonempty.1 hne).mono hrest.rest_subset
+    let sz cl := ((msfInputs cfg (LEQuery.keyOracle w) cl).map fun S' => (#S' : ℝ)).sum
+    have hsz : ∀ cl, 0 ≤ sz cl := fun _ => List.sum_nonneg (by simp)
+    set tot := ((calls cfg (LEQuery.keyOracle w) root).map sz).sum
+    have htot0 : 0 ≤ tot := List.sum_nonneg (by simp [hsz])
     simp only [Nat.cast_ofNat] at hsize
-    -- every exact call of the certificate procedure has fewer than `|S|` edges
-    have hin : ∀ cl ∈ calls (Config.derandomized 32 (by norm_num) msfSub) (LEQuery.keyOracle w)
-        (Instance.root X ends' r.rest), ∀ S' ∈ msfInputs (Config.derandomized 32 (by norm_num)
-          msfSub) (LEQuery.keyOracle w) cl, ((msfSub cl.ends S').countQueries
-            (LEQuery.keyOracle w) : ℝ) ≤ 2 * c * #S' := by
-      intro cl hc S' hS'
-      have hle : (#S' : ℝ) ≤ tot := by
-        refine (List.single_le_sum (fun x hx => ?_) _
-          (List.mem_map_of_mem (f := fun S' => (#S' : ℝ)) hS')).trans
-          (List.single_le_sum (fun x hx => ?_) _ (List.mem_map_of_mem
-            (f := fun cl => ((msfInputs (Config.derandomized 32 (by norm_num) msfSub)
-              (LEQuery.keyOracle w) cl).map fun S' => (#S' : ℝ)).sum) hc))
-        · obtain ⟨_, -, rfl⟩ := List.mem_map.1 hx; positivity
-        · obtain ⟨_, -, rfl⟩ := List.mem_map.1 hx
-          exact List.sum_nonneg fun y hy => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 hy; positivity
-      have h' : #S' < #S := by
-        have : (#S' : ℝ) < #S := by
-          have : (0 : ℝ) ≤ #F + #U := by positivity
-          linarith
-        exact_mod_cast this
-      simp only [hmsfSub, h', ↓reduceDIte]
-      exact ih _ h' _ _ rfl
-    have hcalls := List.sum_le_sum fun cl hc => List.sum_le_sum fun S' hS' => hin cl hc S' hS'
-    simp only [List.sum_map_mul_left] at hcalls
-    -- the final exact call has fewer than `|S|` edges
+    have htot_le : (#F : ℝ) + #U + tot ≤ #S / 2 :=
+      hsize.trans (bound_le_half (C := certC) linearMsfSteps_spec (Nat.cast_nonneg _) hρ
+        (Nat.cast_nonneg _) (by exact_mod_cast hxk))
+    have hcalls : ((calls cfg (LEQuery.keyOracle w) root).map fun cl =>
+        ((msfInputs cfg (LEQuery.keyOracle w) cl).map fun S' =>
+          ((msfSub cl.ends S').countQueries (LEQuery.keyOracle w) : ℝ)).sum).sum ≤ 2 * c * tot := by
+      simp only [tot, sz, ← List.sum_map_mul_left]
+      refine List.sum_le_sum fun cl hcl => List.sum_le_sum fun S' hS' => ?_
+      have hle : (#S' : ℝ) ≤ tot :=
+        (List.single_le_sum (by simp) _ (List.mem_map_of_mem (f := fun S' => (#S' : ℝ)) hS')).trans
+          (List.single_le_sum (by simp [hsz]) _ (List.mem_map_of_mem (f := sz) hcl))
+      have h' : #S' < #S := Nat.cast_lt (α := ℝ).1 (by
+        linarith [Nat.cast_nonneg (α := ℝ) #F, Nat.cast_nonneg (α := ℝ) #U])
+      simpa only [msfSub, h', ↓reduceDIte] using ih _ h' cl.ends S' rfl
     have hFU : (#(F ∪ U) : ℝ) ≤ #F + #U := by exact_mod_cast card_union_le F U
-    have hfin : #(F ∪ U) < #S := by
-      have : (#(F ∪ U) : ℝ) < #S := by linarith
-      exact_mod_cast this
-    have hfinal := ih _ hfin ends' (F ∪ U) rfl
-    have hun := countQueries_unsupportedEdges_le (w := w) hF r.rest
+    have hfin : #(F ∪ U) < #S := Nat.cast_lt (α := ℝ).1 (by linarith)
+    have hfinM : ((msfSub ends' (F ∪ U)).countQueries (LEQuery.keyOracle w) : ℝ) ≤
+        2 * c * #(F ∪ U) := by
+      simpa only [msfSub, hfin, ↓reduceDIte] using ih _ hfin ends' (F ∪ U) rfl
+    have hun : ((unsupportedEdges ends' F r.rest).countQueries (LEQuery.keyOracle w) : ℝ) ≤
+        16 * #F + 6 * #r.rest := by
+      exact_mod_cast countQueries_unsupportedEdges_le (w := w) hF r.rest
     simp only [FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
-    rw [eval_unsupportedEdges hw hF, dite_eq_left_of_eq_true (eq_true hfin)]
+    rw [eval_unsupportedEdges hw hF]
     push_cast
-    have hC' : C' * #r.rest ≤ |C'| * #S :=
-      (mul_le_mul_of_nonneg_right (le_abs_self C') (Nat.cast_nonneg _)).trans
-        (mul_le_mul_of_nonneg_left (Nat.cast_le.2 hρ) (abs_nonneg _))
-    have hB' : ((2 * k * #S : ℕ) : ℝ) = 2 * k * #S := by push_cast; ring
-    have hun' : ((16 * #F + 6 * #r.rest : ℕ) : ℝ) ≤ 22 * #S := by
-      push_cast
-      have : (#F : ℝ) ≤ #S := by exact_mod_cast hρF.trans hρ
-      have : (#r.rest : ℝ) ≤ #S := by exact_mod_cast hρ
-      linarith
-    have h1 := (Nat.cast_le (α := ℝ)).2 hB
-    have h2 := (Nat.cast_le (α := ℝ)).2 hun
-    have h3 : 2 * c * (#(F ∪ U) : ℝ) ≤ 2 * c * (#F + #U) :=
-      mul_le_mul_of_nonneg_left hFU (by positivity)
-    have h4 : 2 * c * (#F + #U + tot) ≤ 2 * c * (#S / 2) :=
-      mul_le_mul_of_nonneg_left (hsize.trans hhalf) (by positivity)
-    rw [hB'] at h1
-    nlinarith
+    refine (add_le_add hB (add_le_add (hcost.trans (add_le_add le_rfl hcalls))
+      (add_le_add hun hfinM))).trans ?_
+    nlinarith [le_abs_self C', abs_nonneg C', Nat.cast_nonneg (α := ℝ) #r.rest,
+      mul_le_mul_of_nonneg_left hFU hc, mul_le_mul_of_nonneg_left htot_le hc]
 
 /-! ### Theorem 4.1 -/
 
