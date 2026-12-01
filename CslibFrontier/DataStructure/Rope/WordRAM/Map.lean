@@ -26,11 +26,11 @@ instead of changing the source in place. The word at `A` receives the address of
 and the copy's records follow it. A task stack at `T` holds pairs of a source record and the word
 that receives the address of its copy. Each iteration pops a task, allocates the copy's record at
 the free pointer and writes its address to the task's word. A node pushes the tasks for its
-children, whose words are its last two. A leaf calls the step once for each element.
+children, whose words are its last two. A leaf calls the step once for each element. The copy
+takes `words t` words after `A`, where `Rope.WordRAM.words` is defined with the encoding.
 
 ## Main definitions
 
-* `Rope.WordRAM.words`, in `Rope.WordRAM.Encoding`: the number of words of a rope's records.
 * `Rope.WordRAM.mapCode`: the map over `Basis.standard`, with `16 + r` registers for an
   `r`-register step. The step's bank is `MapReg.bank`, and the root, the first free word and the
   stack base are in `MapReg.rRoot`, `MapReg.rFree` and `MapReg.rStack`.
