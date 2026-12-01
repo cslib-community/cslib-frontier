@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Group.Abs
 public import Mathlib.Data.Finset.Max
+public import Mathlib.Data.Finset.Preimage
 
 /-!
 # The `k`-th largest value, padded with zeros
@@ -127,6 +128,31 @@ theorem lt_kthLargest_iff (hk : 0 < k) (ht : 0 ≤ t) :
 theorem le_kthLargest_iff (hk : 0 < k) (ht : 0 < t) :
     t ≤ kthLargest k s h ↔ k ≤ #{x ∈ s | t ≤ h x} :=
   kthLargest_threshold_iff hk (not_le.mpr ht) fun h hle => h.trans hle
+
+open Classical in
+/-- Taking the preimage along an embedding preserves the positive order statistics if the
+values off the image are nonpositive. -/
+theorem kthLargest_preimage {β : Type*} (e : β ↪ α) (hk : 0 < k) (s : Finset α) (f : α → R)
+    (h : ∀ x ∈ s, x ∉ Set.range e → f x ≤ 0) :
+    kthLargest k (s.preimage e e.injective.injOn) (f ∘ e) = kthLargest k s f := by
+  refine eq_of_forall_lt_iff fun t => ?_
+  rcases lt_or_ge t 0 with ht | ht
+  · exact ⟨fun _ => ht.trans_le kthLargest_nonneg, fun _ => ht.trans_le kthLargest_nonneg⟩
+  · rw [lt_kthLargest_iff hk ht, lt_kthLargest_iff hk ht]
+    have heq : ((s.preimage e e.injective.injOn).filter fun a => t < f (e a)).map e =
+        s.filter fun x => t < f x := by
+      ext x
+      simp only [mem_map, mem_filter, mem_preimage]
+      constructor
+      · rintro ⟨a, ha, rfl⟩
+        exact ha
+      · intro hx
+        have hmem : x ∈ Set.range e :=
+          Classical.byContradiction fun hx' => hx.2.not_ge ((h x hx.1 hx').trans ht)
+        obtain ⟨a, rfl⟩ := hmem
+        exact ⟨a, hx, rfl⟩
+    rw [← heq, card_map]
+    rfl
 
 /-- **Comparing ranks through a threshold.** If every value of `f` above `t ≥ 0` has the value of
 `g` above `t` too, a bound `t` on the `k`-th largest value of `g` bounds the `m`-th largest value

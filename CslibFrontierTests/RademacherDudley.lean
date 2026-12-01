@@ -21,7 +21,7 @@ Ordinary-import `module` client (no `import all`) exercising:
    (`exists_internalCover_of_lt_top`), and translation invariance (`coveringNumber_vadd`).
 2. Volumetric closed-ball covering bounds in `EuclideanSpace ℝ (Fin d)` and `ℝ` (`d = 0, 1, 2`),
    including the exact `ε = 1 / 2` bound `(1 + 2 * 1 / (1 / 2)) ^ d = 5 ^ d` matching
-   `NormedSpace.exists_halfNet`, plus an explicit `0`-dimensional (`Subsingleton`) check.
+   `NormedSpace.exists_natInverseNet` at `q = 2`, plus an explicit `0`-dimensional check.
 3. Truncated and full `[0, R]` Dudley entropy integrals on concrete bounded and **uncountable**
    real-valued function classes (`empiricalRademacherComplexity_le_dudley_integral`,
    `empiricalRademacherComplexity_le_dudley_integral_zero`,
