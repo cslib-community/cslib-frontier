@@ -99,12 +99,6 @@ theorem width_compile (F : System) : Dense.Width (compile F).width (compile F).r
   obtain ⟨e, _, rfl⟩ := List.mem_map.mp hr
   exact List.length_map _
 
-private theorem dot_map (l : List ℕ) (f g : ℕ → Bool) :
-    Dense.dot (l.map f) (l.map g) = (l.map fun v => f v * g v).sum := by
-  induction l with
-  | nil => rfl
-  | cons v l ih => simp only [List.map_cons, Dense.dot, List.sum_cons, ih]
-
 private theorem sum_single (l : List ℕ) (hl : l.Nodup) (v : ℕ) (a : ℕ → Bool) :
     (l.map fun w => Decidable.decide (v = w) * a w).sum =
       if v ∈ l then a v else 0 := by
@@ -128,9 +122,9 @@ private theorem sum_coefficients (l vs : List ℕ) (hl : l.Nodup)
 
 /-- Compiled rows evaluate exactly as their sparse input equations, including repetitions. -/
 theorem dot_compile_row (F : System) (e : AffineEquation ℕ) (he : e ∈ F) (a : ℕ → Bool) :
-    Dense.dot ((labels F).map (coefficient e.vars)) ((labels F).map a) =
+    Cslib.BitString.listDot ((labels F).map (coefficient e.vars)) ((labels F).map a) =
       (e.vars.map a).sum := by
-  rw [dot_map]
+  rw [Cslib.BitString.listDot_map]
   exact sum_coefficients _ _ (nodup_labels F)
     (fun v hv => mem_labels.mpr ⟨e, he, hv⟩) a
 

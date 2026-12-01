@@ -157,25 +157,25 @@ private theorem exists_jointHalt_reduction (w₁ : List Bool) :
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   let tmDesc : Desc := desc eS eBit tm
   let f : List Bool × List Bool → List Bool :=
-    fun p => eDesc (hardwire tmDesc (frame (encPair encBits encBits p)))
+    fun p => eDesc (hardwire tmDesc (delimit (encPair encBits encBits p)))
   have hf_pt : ComputableInPolyTime f (encPair encBits encBits) encBits := by
     have hencP : ComputableInPolyTime (encPair encBits encBits)
         (encPair encBits encBits) encBits :=
       ComputableInPolyTime.of_eq fun _ => rfl
     have hcomp : ComputableInPolyTime
-        (fun p : List Bool × List Bool => hardwire tmDesc (frame (encPair encBits encBits p)))
+        (fun p : List Bool × List Bool => hardwire tmDesc (delimit (encPair encBits encBits p)))
         (encPair encBits encBits) eDesc :=
       computableInPolyTime_hardwire.comp
-        ((ComputableInPolyTime.const tmDesc).prod (ComputableInPolyTime.frame.comp hencP))
+        ((ComputableInPolyTime.const tmDesc).prod (ComputableInPolyTime.delimit.comp hencP))
     exact (ComputableInPolyTime.of_eq (encIn := eDesc) (encOut := encBits) fun _ => rfl).comp hcomp
   refine ⟨f, hf_pt.isComputable, fun p => ?_⟩
   have hmem_iff (x : List Bool) :
       x ∈ langOfDesc (f p) ↔ p ∈ haltingProblem ∧ x ∈ langOfDesc w₁ := by
     rw [mem_langOfDesc]
-    change (decodeDesc (eDesc (hardwire tmDesc (frame (encPair encBits encBits p))))).Halts
+    change (decodeDesc (eDesc (hardwire tmDesc (delimit (encPair encBits encBits p))))).Halts
         (x.map eBit) ↔ _
     rw [decodeDesc_eDesc, Desc.halts_hardwire, Desc.halts_desc]
-    have heq : frame (encPair encBits encBits p) ++ x =
+    have heq : delimit (encPair encBits encBits p) ++ x =
         encPair (encPair encBits encBits) encBits (p, x) := rfl
     rw [heq, ← htm (p, x)]
     constructor

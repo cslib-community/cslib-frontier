@@ -47,11 +47,11 @@ private def symbolReader : InputReader Bool Bool where
     | true, b => (some false, some b)
 
 private theorem read_symbolReader (w rest : List Bool) :
-    symbolReader.read false (frame w ++ rest) = (w, (frame w).length) := by
+    symbolReader.read false (delimit w ++ rest) = (w, (delimit w).length) := by
   induction w with
   | nil => rfl
   | cons b w ih =>
-    rw [frame_cons, List.cons_append, List.cons_append,
+    rw [delimit_cons, List.cons_append, List.cons_append,
       symbolReader.read_cons_of_some (q' := true) _ rfl,
       symbolReader.read_cons_of_some (q' := false) _ rfl, ih]
     simp [symbolReader, Nat.add_assoc]
@@ -132,12 +132,12 @@ private theorem inputSymbol_pair_inO :
   let N (q : ℕ × List ℕ) := (encList encUnary q.2).length
   let K := 3 * cN + 3 * cE + 3
   let W (x : List ℕ) (j : ℕ) :=
-    ((x.map fun a => frame (encUnary a))[j]?.getD []).length
+    ((x.map fun a => delimit (encUnary a))[j]?.getD []).length
   have hW (x : List ℕ) (j : ℕ) (hj : j < x.length) : W x j = 2 * x[j] + 1 := by
     simp [W, hj, encUnary_apply]
   have hsum (x : List ℕ) : ∑ j ∈ Finset.range x.length, W x j = (encList encUnary x).length := by
     simpa [W, List.flatMap_def, encList, Function.comp_def] using
-      sum_length_getD (x.map fun a => frame (encUnary a))
+      sum_length_getD (x.map fun a => delimit (encUnary a))
   have hstate (q : ℕ × List ℕ) (j : ℕ) :
       (encNat (streamState q.1 inputNext q.2 j)).length ≤ B q := by
     rw [input_state]
@@ -147,7 +147,7 @@ private theorem inputSymbol_pair_inO :
       (List.getElem_mem hj)
   have hstream := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
     (encIn := encPair encNat (encList encUnary)) (encOut := encOption encUnary)
-    symbolReader (fun a => frame (encUnary a)) (fun a => frame_ne_nil _)
+    symbolReader (fun a => delimit (encUnary a)) (fun a => delimit_ne_nil _)
     (fun a rest => read_symbolReader _ _) Prod.fst Prod.snd (fun _ => rfl)
     hN hE hF
     (fun q => by simpa using (input_emission q.1 q.2).symm)

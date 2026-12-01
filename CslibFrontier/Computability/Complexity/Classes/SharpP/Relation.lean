@@ -71,7 +71,7 @@ theorem NPRelation.searchCount_eq (R : NPRelation enc) (a : α) :
 
 /-- Encode one short solution as a fixed-length word, with unique false padding. -/
 private def paddedSolution (n : ℕ) (w : List Bool) : List Bool :=
-  frame w ++ List.replicate (n - (frame w).length) false
+  delimit w ++ List.replicate (n - (delimit w).length) false
 
 private theorem undelimit_paddedSolution (n : ℕ) (w : List Bool) :
     undelimit (paddedSolution n w) = w :=
@@ -87,7 +87,7 @@ theorem searchCount_mem_SharpP {R : α → List Bool → Prop} (hR : R ∈ FNP e
   let V' : α × List Bool → Bool := fun x =>
     decide (paddedSolution (q.eval (enc x.1).length) (undelimit x.2) = x.2) &&
       V (x.1, undelimit x.2)
-  have hf := frame.comp (undelimit.comp (snd enc encBits))
+  have hf := delimit.comp (undelimit.comp (snd enc encBits))
   have hpad : ComputableInPolyTime
       (fun x : α × List Bool => paddedSolution (q.eval (enc x.1).length) (undelimit x.2))
       (encPair enc encBits) encBits :=
@@ -102,8 +102,8 @@ theorem searchCount_mem_SharpP {R : α → List Bool → Prop} (hR : R ∈ FNP e
   refine Nat.card_eq_of_bijective
     (fun w : {w // R a w} => (⟨paddedSolution (q.eval (enc a).length) w.val, by
       have hlen := hp a w.val w.property
-      have hframe : (Turing.MultiTapeTM.frame w.val).length ≤ q.eval (enc a).length := by
-        simp only [length_frame, q, Polynomial.eval_add, Polynomial.eval_mul,
+      have hframe : (Cslib.Encoding.delimit w.val).length ≤ q.eval (enc a).length := by
+        simp only [length_delimit, q, Polynomial.eval_add, Polynomial.eval_mul,
           Polynomial.eval_ofNat, Polynomial.eval_one]
         omega
       refine ⟨by simp only [paddedSolution, List.length_append, List.length_replicate]; omega, ?_⟩

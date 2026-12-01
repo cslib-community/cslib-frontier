@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Selector
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
-public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
-public import CslibFrontier.Computability.Circuit.Arithmetic.Dictionary
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
+import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
+import CslibFrontier.Computability.Circuit.Arithmetic.Dictionary
 import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import Mathlib.Algebra.MvPolynomial.Monad
@@ -325,7 +325,7 @@ theorem exists_eval_P_vdmPoint [Infinite K] {v : Fin d → K} (hv : Function.Inj
   obtain ⟨γ, ρ, hγ0, hγ1, hρ0, hρ⟩ := exists_selector_scalars K d
   exact ⟨γ, ρ, vdmConst_ne_zero hv hγ0 hρ0 hρ, eval_P_vdmPoint hv hγ1 hρ0⟩
 
-/-! ### Cuts from a syntactically multilinear circuit -/
+/-! ### Cuts and dictionaries from a syntactically multilinear circuit -/
 
 /-- At the Boolean points, a polynomial depends only on its variables. -/
 private theorem dependsOn_eval_bitPoint {τ : Type*} {p : MvPolynomial τ K} {U : Set τ}

@@ -252,11 +252,11 @@ section Reduction
 variable {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
 
 /-- **The reduction of a game to `TQBF`**: the formula of the game of `2 * p (enc a).length` moves
-on the Cook–Levin tableau of a machine `tmV`, on the input `frame (enc a)` and the moves, unrolled
+on the Cook–Levin tableau of a machine `tmV`, on the input `delimit (enc a)` and the moves, unrolled
 for `cV * (2 * (enc a).length + 2 * p (enc a).length + 2) ^ dV` steps. -/
 noncomputable def gameReduce {kV : ℕ} {StateV : Type} [Fintype StateV] [DecidableEq StateV]
     (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) (a : α) : QBF ℕ :=
-  gameFormula (CookLevin.tableau tmV (frame (enc a)) (2 * p.eval (enc a).length)
+  gameFormula (CookLevin.tableau tmV (delimit (enc a)) (2 * p.eval (enc a).length)
     (cV * (2 * (enc a).length + 2 * p.eval (enc a).length + 2) ^ dV)) (p.eval (enc a).length)
 
 variable {enc p}
@@ -283,7 +283,7 @@ theorem gameReduce_mem_TQBF_iff {V : α × List Bool → Bool} {kV : ℕ} {State
     dsimp only; omega
   dsimp only at hrun
   rw [hlen, encPair_apply, encBits_apply] at hrun
-  have htab := CookLevin.exists_eval_tableau_iff (tm := tmV) (u := frame (enc a))
+  have htab := CookLevin.exists_eval_tableau_iff (tm := tmV) (u := delimit (enc a))
     (T := cV * (2 * (enc a).length + 2 * w + 2) ^ dV) (z := z)
   rw [hz] at htab
   rw [htab, show 2 * (enc a).length + 2 * w + 2 = 2 * (enc a).length + 2 * w + 1 + 1 by ring,

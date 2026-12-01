@@ -65,24 +65,10 @@ private lemma recurseSeq_step (a t : ℕ) :
   rw [recurseExp_succ]
   omega
 
-private lemma recurseSeq_step_cast {a : ℕ} (ha : 1 ≤ a) (t : ℕ) :
-    (((2 * a) ^ (recurseExp t - 2 * t) : ℕ) : ℝ) =
-      (recurseSeq a t : ℝ) / ((2 * (a : ℝ)) ^ (2 * t)) := by
-  have h2a : (2 * (a : ℝ)) ≠ 0 := by positivity
-  rw [eq_div_iff (pow_ne_zero _ h2a)]
-  have hle := two_mul_le_recurseExp t
-  calc
-    (((2 * a) ^ (recurseExp t - 2 * t) : ℕ) : ℝ) * (2 * (a : ℝ)) ^ (2 * t)
-      = (2 * (a : ℝ)) ^ (recurseExp t - 2 * t) * (2 * (a : ℝ)) ^ (2 * t) := by push_cast; rfl
-    _ = (2 * (a : ℝ)) ^ (recurseExp t - 2 * t + 2 * t) := (pow_add _ _ _).symm
-    _ = (2 * (a : ℝ)) ^ recurseExp t := by rw [Nat.sub_add_cancel hle]
-    _ = (recurseSeq a t : ℝ) := by simp [recurseSeq]
-
-private lemma recurseSeq_sq_div {a : ℕ} (ha : 1 ≤ a) (t : ℕ) :
-    (recurseSeq a (t + 1) : ℝ) =
-      ((recurseSeq a t : ℝ) ^ 2) / ((2 * (a : ℝ)) ^ (2 * t)) := by
-  rw [recurseSeq_step a t, Nat.cast_mul, recurseSeq_step_cast ha t]
-  ring
+/-- The factor `k_t = (2a)^(e_t - 2t)` with `c_{t+1} = k_t c_t` satisfies `k_t (2a)^{2t} = c_t`. -/
+private lemma recurseSeq_factor (a t : ℕ) :
+    (2 * a) ^ (recurseExp t - 2 * t) * (2 * a) ^ (2 * t) = recurseSeq a t := by
+  rw [← pow_add, Nat.sub_add_cancel (two_mul_le_recurseExp t), recurseSeq]
 
 private lemma recurseSeq_lt_succ {a : ℕ} (ha : 1 ≤ a) (t : ℕ) :
     recurseSeq a t < recurseSeq a (t + 1) := by
@@ -103,6 +89,45 @@ private lemma two_pow_two_pow_le_recurseSeq {a : ℕ} (ha : 1 ≤ a) (t : ℕ) :
       Nat.pow_le_pow_right (by norm_num) (by simp only [recurseExp]; omega)
     _ ≤ (2 * a) ^ recurseExp t := Nat.pow_le_pow_left (by omega) _
 
+/-- One amplification step: if `g ≤ f m` and `2 a b √k ≤ g`, the additive loss `b k` in
+`√k f(m) / a - b k ≤ f (k m)` costs at most half of the gain, so `√k g / (2a) ≤ f (k m)`. -/
+private lemma recurse_half_step {f : ℕ → ℝ} {a b g : ℝ} {k m : ℕ} (ha : 0 < a)
+    (hcomp : Real.sqrt k * f m / a - b * k ≤ f (k * m)) (hg : g ≤ f m)
+    (hloss : 2 * a * b * Real.sqrt k ≤ g) :
+    Real.sqrt k * g / (2 * a) ≤ f (k * m) := by
+  have hk : Real.sqrt k * Real.sqrt k = k := Real.mul_self_sqrt (Nat.cast_nonneg k)
+  have h1 : Real.sqrt k * g / a ≤ Real.sqrt k * f m / a := by gcongr
+  have h2 : b * k ≤ Real.sqrt k * g / (2 * a) := by
+    rw [le_div_iff₀ (by positivity)]
+    calc
+      b * k * (2 * a) = Real.sqrt k * (2 * a * b * Real.sqrt k) := by
+        linear_combination (-(2 * a * b)) * hk
+      _ ≤ Real.sqrt k * g := by gcongr
+  have h3 : Real.sqrt k * g / a = 2 * (Real.sqrt k * g / (2 * a)) := by field_simp
+  linarith
+
+/-- If `2 ^ 2 ^ t ≤ n`, then `x ^ t ≤ (log₂ n) ^ (2 log₂ x)` for every `x ≥ 1`. -/
+private lemma pow_le_logb_rpow {x : ℝ} (hx : 1 ≤ x) {t n : ℕ} (h : 2 ^ 2 ^ t ≤ n) :
+    x ^ t ≤ Real.logb 2 n ^ (2 * Real.logb 2 x) := by
+  have hn : (0 : ℝ) < n := by exact_mod_cast (Nat.two_pow_pos _).trans_le h
+  have h2t : (2 : ℝ) ^ t ≤ Real.logb 2 n := by
+    rw [Real.le_logb_iff_rpow_le (by norm_num) hn,
+      show ((2 : ℝ) ^ t) = (((2 ^ t : ℕ) : ℝ)) by push_cast; rfl, Real.rpow_natCast]
+    exact_mod_cast h
+  have hL : 1 ≤ Real.logb 2 n := (one_le_pow₀ (by norm_num)).trans h2t
+  have htL : (t : ℝ) ≤ Real.logb 2 (Real.logb 2 n) := by
+    rw [Real.le_logb_iff_rpow_le (by norm_num) (by linarith), Real.rpow_natCast]
+    exact h2t
+  calc
+    x ^ t = x ^ (t : ℝ) := (Real.rpow_natCast _ t).symm
+    _ ≤ x ^ (2 * Real.logb 2 (Real.logb 2 n)) :=
+      Real.rpow_le_rpow_of_exponent_le hx (by linarith [Real.logb_nonneg one_lt_two hL])
+    _ = Real.logb 2 n ^ (2 * Real.logb 2 x) := by
+      rw [Real.rpow_def_of_pos (by linarith), Real.rpow_def_of_pos (by linarith)]
+      congr 1
+      simp only [Real.logb]
+      ring
+
 /-- Sequence form of recursive amplification: given a monotone function `f : ℕ → ℝ` (representing
 `k ↦ M(α_k(F))`) satisfying `f(k * m) ≥ √k / c - d` and `f(k * m) ≥ √k f(m) / a - b k` for all
 `1 ≤ k ≤ n` and `1 ≤ m ≤ n`, we obtain the polylogarithmically-amplified lower bound for `f n`. -/
@@ -116,370 +141,146 @@ theorem recurse_nat {f : ℕ → ℝ} {n a b c : ℕ} {d : ℝ}
     Real.sqrt n * f 1 /
         (16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 +
           5 * (a : ℝ) * (Real.logb 2 n) ^ (2 * Real.logb 2 (2 * (a : ℝ)))) - d ≤ f n := by
-  have ha_pos : (0 : ℝ) < (a : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hb_pos : (0 : ℝ) < (b : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hc_pos : (0 : ℝ) < (c : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hlog_nonneg : 0 ≤ Real.logb 2 (n : ℝ) :=
-    Real.logb_nonneg (by norm_num) (by exact_mod_cast hn)
+  have ha1 : (1 : ℝ) ≤ a := by exact_mod_cast ha
+  have hb1 : (1 : ℝ) ≤ b := by exact_mod_cast hb
+  have hc1 : (1 : ℝ) ≤ c := by exact_mod_cast hc
+  have ha_pos : (0 : ℝ) < a := by linarith
   have hpow_nonneg : 0 ≤ (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ))) :=
-    Real.rpow_nonneg hlog_nonneg _
+    Real.rpow_nonneg (Real.logb_nonneg (by norm_num) (by exact_mod_cast hn)) _
   set D : ℝ := 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 +
     5 * (a : ℝ) * (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ)))
-  have hD_ge_16 : 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 ≤ D := by
-    dsimp [D]; linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ 5 * (a : ℝ)) hpow_nonneg]
+  have hD_ge_16 : 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 ≤ D :=
+    le_add_of_nonneg_right (mul_nonneg (by positivity) hpow_nonneg)
   have hD_pos : 0 < D := lt_of_lt_of_le (by positivity) hD_ge_16
-  -- Case 1: `f 1 < b * (2 * a)^4`.
+  -- Case 1: `f 1 < b * (2 * a)^4`; the base bound already suffices.
   by_cases hsmall : f 1 < (b : ℝ) * (2 * (a : ℝ)) ^ 4
   · have hfn : Real.sqrt n / (c : ℝ) - d ≤ f n := by
       simpa using hbase n 1 hn le_rfl le_rfl hn
-    refine le_trans ?_ hfn
-    suffices Real.sqrt n * f 1 / D ≤ Real.sqrt n / (c : ℝ) by linarith
-    by_cases hf1 : f 1 ≤ 0
-    · have hlhs : Real.sqrt n * f 1 / D ≤ 0 :=
-        div_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos (Real.sqrt_nonneg _) hf1)
-          hD_pos.le
-      exact hlhs.trans (by positivity)
-    · push Not at hf1
+    have : Real.sqrt n * f 1 / D ≤ Real.sqrt n / (c : ℝ) :=
       calc
-        Real.sqrt n * f 1 / D
-          ≤ Real.sqrt n * f 1 / (16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4) := by
-              gcongr
+        Real.sqrt n * f 1 / D ≤ Real.sqrt n * ((b : ℝ) * (2 * (a : ℝ)) ^ 4) / D := by gcongr
         _ ≤ Real.sqrt n * ((b : ℝ) * (2 * (a : ℝ)) ^ 4) /
-              (16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4) := by
-              gcongr
-        _ = Real.sqrt n / (c : ℝ) := by
-              field_simp
-              ring
+              (16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4) := by gcongr
+        _ = Real.sqrt n / (c : ℝ) := by field_simp; ring
+    linarith
   -- Case 2: `f 1 ≥ b * (2 * a)^4`.
   push Not at hsmall
-  have hf1_pos : 0 < f 1 := lt_of_lt_of_le (by positivity) hsmall
+  have hf1 : 0 ≤ f 1 := le_trans (by positivity) hsmall
   have h2ab : 2 * (a : ℝ) * (b : ℝ) ≤ f 1 := by
-    have ha1 : (1 : ℝ) ≤ (a : ℝ) := by exact_mod_cast ha
-    have hpow : 2 * (a : ℝ) ≤ (2 * (a : ℝ)) ^ 4 := by
-      have : (1 : ℝ) ≤ (2 * (a : ℝ)) ^ 3 := one_le_pow₀ (by linarith)
-      calc 2 * (a : ℝ) = 2 * (a : ℝ) * 1 := by ring
-        _ ≤ 2 * (a : ℝ) * (2 * (a : ℝ)) ^ 3 := by gcongr
-        _ = (2 * (a : ℝ)) ^ 4 := by ring
-    calc
-      2 * (a : ℝ) * (b : ℝ) = (b : ℝ) * (2 * (a : ℝ)) := by ring
-      _ ≤ (b : ℝ) * (2 * (a : ℝ)) ^ 4 := by gcongr
-      _ ≤ f 1 := hsmall
-  -- Subcase 2a: `n < recurseSeq a 1 = (2 * a)^6`.
-  by_cases hn_small : n < recurseSeq a 1
-  · have hfn : Real.sqrt n * f 1 / (a : ℝ) - (b : ℝ) * n ≤ f n := by
-      simpa using hcomp n 1 hn le_rfl le_rfl hn
-    have hsqrt_lt : Real.sqrt n < (2 * (a : ℝ)) ^ 3 := by
-      rw [recurseSeq_one] at hn_small
-      have hcast : (n : ℝ) < ((2 * (a : ℝ)) ^ 3) ^ 2 := by
-        have h' : (n : ℝ) < ((2 * a) ^ 6 : ℕ) := by exact_mod_cast hn_small
-        simpa [← pow_mul] using h'
-      rw [Real.sqrt_lt' (by positivity)]
-      exact hcast
-    have hsub : (b : ℝ) * n ≤ Real.sqrt n * f 1 / (2 * (a : ℝ)) := by
-      have hsq : (n : ℝ) = Real.sqrt n * Real.sqrt n :=
-        (Real.mul_self_sqrt (Nat.cast_nonneg n)).symm
+    have : 2 * (a : ℝ) ≤ (2 * (a : ℝ)) ^ 4 := le_self_pow₀ (by linarith) (by norm_num)
+    nlinarith
+  -- It suffices to bound `f n` below by `√n f 1 / E` for some `0 < E ≤ D`.
+  have hfin : ∀ E : ℝ, 0 < E → E ≤ D → Real.sqrt n * f 1 / E ≤ f n →
+      Real.sqrt n * f 1 / D - d ≤ f n := fun E hE hED h => by
+    have : Real.sqrt n * f 1 / D ≤ Real.sqrt n * f 1 / E := by gcongr
+    linarith
+  -- Small arguments `N ≤ c_1 = (2a)^6`: one step from `m = 1` gives `√N f 1 / (2a) ≤ f N`.
+  have hsmallN : ∀ N : ℕ, 1 ≤ N → N ≤ n → N ≤ recurseSeq a 1 →
+      Real.sqrt N * f 1 / (2 * a) ≤ f N := by
+    intro N hN hNn hN1
+    rw [recurseSeq_one] at hN1
+    have hsq : Real.sqrt N ≤ (2 * (a : ℝ)) ^ 3 := by
+      rw [Real.sqrt_le_left (by positivity), ← pow_mul]
+      exact_mod_cast hN1
+    simpa only [mul_one] using recurse_half_step ha_pos (hcomp N 1 hN hNn le_rfl hn) le_rfl
+      (calc
+        2 * (a : ℝ) * b * Real.sqrt N ≤ 2 * a * b * (2 * a) ^ 3 := by gcongr
+        _ = b * (2 * a) ^ 4 := by ring
+        _ ≤ f 1 := hsmall)
+  -- Amplification step: from `√m f 1 / (2a)^t ≤ f m` and `k (2a)^{2t} ≤ m`, get the bound with
+  -- `t + 1` at `k m`.
+  have hstep : ∀ t k m : ℕ, 1 ≤ k → k ≤ n → 1 ≤ m → m ≤ n → k * (2 * a) ^ (2 * t) ≤ m →
+      Real.sqrt m * f 1 / (2 * a) ^ t ≤ f m →
+      Real.sqrt ((k * m : ℕ) : ℝ) * f 1 / (2 * a) ^ (t + 1) ≤ f (k * m) := by
+    intro t k m hk hkn hm hmn hkm hfm
+    have hsk : Real.sqrt k * (2 * a) ^ t ≤ Real.sqrt m := by
+      rw [Real.le_sqrt (by positivity) (by positivity), mul_pow, Real.sq_sqrt (Nat.cast_nonneg _),
+        ← pow_mul, mul_comm t]
+      exact_mod_cast hkm
+    have := recurse_half_step ha_pos (hcomp k m hk hkn hm hmn) hfm (by
+      rw [le_div_iff₀ (by positivity)]
       calc
-        (b : ℝ) * (n : ℝ) = Real.sqrt n * ((b : ℝ) * Real.sqrt n) := by
-          conv_lhs => rw [hsq]
-          ring
-        _ ≤ Real.sqrt n * ((b : ℝ) * (2 * (a : ℝ)) ^ 3) := by gcongr
-        _ = Real.sqrt n * ((b : ℝ) * (2 * (a : ℝ)) ^ 4) / (2 * (a : ℝ)) := by
-              field_simp
-        _ ≤ Real.sqrt n * f 1 / (2 * (a : ℝ)) := by gcongr
-    have hfn2 : Real.sqrt n * f 1 / (2 * (a : ℝ)) ≤ f n := by
-      have : Real.sqrt n * f 1 / (a : ℝ) - Real.sqrt n * f 1 / (2 * (a : ℝ)) =
-          Real.sqrt n * f 1 / (2 * (a : ℝ)) := by field_simp; ring
-      linarith
-    have h2a_le_D : 2 * (a : ℝ) ≤ D := by
-      have ha1 : (1 : ℝ) ≤ (a : ℝ) := by exact_mod_cast ha
-      have hb1 : (1 : ℝ) ≤ (b : ℝ) := by exact_mod_cast hb
-      have hc1 : (1 : ℝ) ≤ (c : ℝ) := by exact_mod_cast hc
-      have h16 : 2 * (a : ℝ) ≤ 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 := by
-        have ha4 : (a : ℝ) ≤ (a : ℝ) ^ 4 := by
-          calc (a : ℝ) = (a : ℝ) * 1 := by ring
-            _ ≤ (a : ℝ) * (a : ℝ) ^ 3 := by gcongr; exact one_le_pow₀ ha1
-            _ = (a : ℝ) ^ 4 := by ring
-        have hcb : (1 : ℝ) ≤ (c : ℝ) * (b : ℝ) := by nlinarith
-        nlinarith
-      exact h16.trans hD_ge_16
+        2 * (a : ℝ) * b * Real.sqrt k * (2 * a) ^ t = (2 * a * b) * (Real.sqrt k * (2 * a) ^ t) :=
+          by ring
+        _ ≤ f 1 * Real.sqrt m := by gcongr
+        _ = Real.sqrt m * f 1 := by ring)
     calc
-      Real.sqrt n * f 1 / D - d
-        ≤ Real.sqrt n * f 1 / D := by linarith
-      _ ≤ Real.sqrt n * f 1 / (2 * (a : ℝ)) := by gcongr
-      _ ≤ f n := hfn2
-  -- Subcase 2b: `recurseSeq a 1 ≤ n`.
+      Real.sqrt ((k * m : ℕ) : ℝ) * f 1 / (2 * a) ^ (t + 1) =
+          Real.sqrt k * (Real.sqrt m * f 1 / (2 * a) ^ t) / (2 * a) := by
+        rw [Nat.cast_mul, Real.sqrt_mul (Nat.cast_nonneg _), pow_succ]
+        field_simp
+      _ ≤ f (k * m) := this
+  -- Subcase 2a: `n < c_1`.
+  by_cases hn_small : n < recurseSeq a 1
+  · refine hfin (2 * a) (by positivity) ?_ (hsmallN n hn le_rfl hn_small.le)
+    calc
+      2 * (a : ℝ) ≤ 16 * 1 * 1 * a := by linarith
+      _ ≤ 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 := by
+        gcongr
+        exact le_self_pow₀ ha1 (by norm_num)
+      _ ≤ D := hD_ge_16
+  -- Subcase 2b: `c_1 ≤ n`. By induction, `√c_t f 1 / (2a)^t ≤ f c_t` whenever `1 ≤ t`, `c_t ≤ n`.
   push Not at hn_small
-  -- Induction: for every `t ≥ 1` with `recurseSeq a t ≤ n`, `f (recurseSeq a t) ≥ √c_t f 1 /
-  -- (2a)^t`.
   have hind : ∀ t : ℕ, 1 ≤ t → recurseSeq a t ≤ n →
       Real.sqrt (recurseSeq a t) * f 1 / (2 * (a : ℝ)) ^ t ≤ f (recurseSeq a t) := by
     intro t ht
-    induction t with
-    | zero => omega
-    | succ t ih =>
+    induction t, ht using Nat.le_induction with
+    | base =>
       intro hle
-      by_cases ht0 : t = 0
-      · subst ht0
-        have hc1_le : recurseSeq a 1 ≤ n := hle
-        have hc1_pos : 1 ≤ recurseSeq a 1 := recurseSeq_pos ha 1
-        have hstep : Real.sqrt (recurseSeq a 1) * f 1 / (a : ℝ) - (b : ℝ) * recurseSeq a 1 ≤
-            f (recurseSeq a 1) := by
-          simpa using hcomp (recurseSeq a 1) 1 hc1_pos hc1_le le_rfl hn
-        have hsqrt1 : Real.sqrt (recurseSeq a 1) = (2 * (a : ℝ)) ^ 3 := by
-          rw [recurseSeq_one]
-          have hcast : (((2 * a) ^ 6 : ℕ) : ℝ) = ((2 * (a : ℝ)) ^ 3) ^ 2 := by push_cast; ring
-          rw [hcast, Real.sqrt_sq (by positivity)]
-        have hcast1 : ((recurseSeq a 1 : ℕ) : ℝ) = (2 * (a : ℝ)) ^ 6 := by
-          rw [recurseSeq_one]; push_cast; ring
-        have hsub : (b : ℝ) * (recurseSeq a 1 : ℝ) ≤
-            Real.sqrt (recurseSeq a 1) * f 1 / (2 * (a : ℝ)) := by
-          rw [hsqrt1, hcast1]
-          calc
-            (b : ℝ) * (2 * (a : ℝ)) ^ 6
-              = (2 * (a : ℝ)) ^ 3 * ((b : ℝ) * (2 * (a : ℝ)) ^ 4) / (2 * (a : ℝ)) := by
-                  field_simp
-            _ ≤ (2 * (a : ℝ)) ^ 3 * f 1 / (2 * (a : ℝ)) := by gcongr
-        rw [pow_one]
-        have : Real.sqrt (recurseSeq a 1) * f 1 / (a : ℝ) -
-            Real.sqrt (recurseSeq a 1) * f 1 / (2 * (a : ℝ)) =
-            Real.sqrt (recurseSeq a 1) * f 1 / (2 * (a : ℝ)) := by field_simp; ring
-        linarith
-      · have ht1 : 1 ≤ t := Nat.pos_of_ne_zero ht0
-        have hct_le : recurseSeq a t ≤ n := (recurseSeq_lt_succ ha t).le.trans hle
-        have hct_pos : 1 ≤ recurseSeq a t := recurseSeq_pos ha t
-        have hih := ih ht1 hct_le
-        let k := (2 * a) ^ (recurseExp t - 2 * t)
-        have hk_pos : 1 ≤ k := Nat.one_le_pow _ _ (by omega)
-        have hkm : k * recurseSeq a t = recurseSeq a (t + 1) := (recurseSeq_step a t).symm
-        have hk_le : k ≤ n := by
-          have : k ≤ k * recurseSeq a t := Nat.le_mul_of_pos_right k hct_pos
-          exact this.trans (hkm.le.trans hle)
-        have hstep : Real.sqrt k * f (recurseSeq a t) / (a : ℝ) - (b : ℝ) * k ≤
-            f (recurseSeq a (t + 1)) := by
-          rw [← hkm]
-          exact hcomp k (recurseSeq a t) hk_pos hk_le hct_pos hct_le
-        have hk_cast : (k : ℝ) = (recurseSeq a t : ℝ) / (2 * (a : ℝ)) ^ (2 * t) :=
-          recurseSeq_step_cast ha t
-        have hsqrt_k : Real.sqrt k * Real.sqrt (recurseSeq a t) =
-            Real.sqrt (recurseSeq a (t + 1)) := by
-          rw [← Real.sqrt_mul (Nat.cast_nonneg k), ← Nat.cast_mul, hkm]
-        have hsqrt_next : Real.sqrt (recurseSeq a (t + 1)) =
-            (recurseSeq a t : ℝ) / (2 * (a : ℝ)) ^ t := by
-          rw [recurseSeq_sq_div ha t, Real.sqrt_div (sq_nonneg _), Real.sqrt_sq (Nat.cast_nonneg _)]
-          have : (2 * (a : ℝ)) ^ (2 * t) = ((2 * (a : ℝ)) ^ t) ^ 2 := by
-            rw [← pow_mul, mul_comm t 2]
-          rw [this, Real.sqrt_sq (by positivity)]
-        have hterm1 : Real.sqrt (recurseSeq a (t + 1)) * f 1 / ((a : ℝ) * (2 * (a : ℝ)) ^ t) ≤
-            Real.sqrt k * f (recurseSeq a t) / (a : ℝ) := by
-          calc
-            Real.sqrt (recurseSeq a (t + 1)) * f 1 / ((a : ℝ) * (2 * (a : ℝ)) ^ t)
-              = Real.sqrt k * (Real.sqrt (recurseSeq a t) * f 1 / (2 * (a : ℝ)) ^ t) /
-                  (a : ℝ) := by rw [← hsqrt_k]; ring
-            _ ≤ Real.sqrt k * f (recurseSeq a t) / (a : ℝ) := by gcongr
-        have hterm2 : (b : ℝ) * (k : ℝ) ≤
-            Real.sqrt (recurseSeq a (t + 1)) * f 1 / (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) := by
-          rw [hk_cast, hsqrt_next]
-          have hpow2 : (2 * (a : ℝ)) ^ (2 * t) = (2 * (a : ℝ)) ^ t * (2 * (a : ℝ)) ^ t := by
-            rw [← pow_add, ← two_mul t]
-          rw [hpow2]
-          calc
-            (b : ℝ) * ((recurseSeq a t : ℝ) / ((2 * (a : ℝ)) ^ t * (2 * (a : ℝ)) ^ t))
-              = (recurseSeq a t : ℝ) / (2 * (a : ℝ)) ^ t * (2 * (a : ℝ) * (b : ℝ)) /
-                  (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) := by field_simp
-            _ ≤ (recurseSeq a t : ℝ) / (2 * (a : ℝ)) ^ t * f 1 /
-                  (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) := by gcongr
-        have halg : Real.sqrt (recurseSeq a (t + 1)) * f 1 / ((a : ℝ) * (2 * (a : ℝ)) ^ t) -
-            Real.sqrt (recurseSeq a (t + 1)) * f 1 / (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) =
-            Real.sqrt (recurseSeq a (t + 1)) * f 1 / (2 * (a : ℝ)) ^ (t + 1) := by
-          rw [pow_succ]; field_simp; ring
-        linarith
-  -- Choose the largest `t ≥ 1` with `recurseSeq a t ≤ n`.
-  have hex_gt : ∃ s : ℕ, n < recurseSeq a s := by
-    refine ⟨n + 1, ?_⟩
-    have hmono_seq : ∀ s, s ≤ recurseSeq a s := (recurseSeq_strictMono ha).id_le
-    exact lt_of_lt_of_le (Nat.lt_succ_self n) (hmono_seq (n + 1))
-  let s0 := Nat.find hex_gt
-  have hs0_gt : n < recurseSeq a s0 := Nat.find_spec hex_gt
-  have hs0_ge2 : 2 ≤ s0 := by
-    by_contra hlt
-    have hs0_le1 : s0 ≤ 1 := by omega
-    have hle : recurseSeq a s0 ≤ recurseSeq a 1 := (recurseSeq_strictMono ha).monotone hs0_le1
-    omega
-  let t := s0 - 1
-  have ht1 : 1 ≤ t := by omega
-  have ht_succ : t + 1 = s0 := by omega
-  have hct_le : recurseSeq a t ≤ n := not_lt.mp (Nat.find_min hex_gt (by omega))
-  have hct_succ_gt : n < recurseSeq a (t + 1) := ht_succ ▸ hs0_gt
-  have hct_pos : 1 ≤ recurseSeq a t := recurseSeq_pos ha t
-  have hft := hind t ht1 hct_le
-  -- Show `f n ≥ √n * f 1 / (5 * a * (2a)^t)`.
-  have hmain : Real.sqrt n * f 1 / (5 * (a : ℝ) * (2 * (a : ℝ)) ^ t) ≤ f n := by
-    by_cases hhalf : (n : ℝ) / 2 ≤ (recurseSeq a t : ℝ)
-    · have hfn_ge : f (recurseSeq a t) ≤ f n := hmono hct_pos hct_le
-      have hsqrt_half : Real.sqrt n / Real.sqrt 2 ≤ Real.sqrt (recurseSeq a t) := by
-        rw [← Real.sqrt_div (Nat.cast_nonneg n)]
-        exact Real.sqrt_le_sqrt hhalf
-      have hsq2_le : Real.sqrt 2 ≤ 5 * (a : ℝ) := by
-        have h1 : Real.sqrt 2 ≤ 2 := by
-          rw [Real.sqrt_le_left (by norm_num)]; norm_num
-        have ha1 : (1 : ℝ) ≤ (a : ℝ) := by exact_mod_cast ha
-        linarith
-      calc
-        Real.sqrt n * f 1 / (5 * (a : ℝ) * (2 * (a : ℝ)) ^ t)
-          ≤ Real.sqrt n * f 1 / (Real.sqrt 2 * (2 * (a : ℝ)) ^ t) := by
-              gcongr
-        _ = (Real.sqrt n / Real.sqrt 2) * f 1 / (2 * (a : ℝ)) ^ t := by ring
-        _ ≤ Real.sqrt (recurseSeq a t) * f 1 / (2 * (a : ℝ)) ^ t := by gcongr
-        _ ≤ f (recurseSeq a t) := hft
-        _ ≤ f n := hfn_ge
-    · push Not at hhalf
-      let k := n / recurseSeq a t
-      have hk_ge2 : 2 ≤ k := by
-        have h2c : 2 * recurseSeq a t ≤ n := by
-          have : (2 * recurseSeq a t : ℝ) < (n : ℝ) := by linarith
-          exact Nat.le_of_lt (by exact_mod_cast this)
-        exact (Nat.le_div_iff_mul_le hct_pos).mpr (by omega)
-      have hk_pos : 1 ≤ k := by omega
-      have hk_le : k ≤ n := Nat.div_le_self n (recurseSeq a t)
-      have hkm_le : k * recurseSeq a t ≤ n := Nat.div_mul_le_self n (recurseSeq a t)
-      have hkm_pos : 1 ≤ k * recurseSeq a t := Nat.mul_pos hk_pos hct_pos
-      have hfn_ge : f (k * recurseSeq a t) ≤ f n := hmono hkm_pos hkm_le
-      have hstep : Real.sqrt k * f (recurseSeq a t) / (a : ℝ) - (b : ℝ) * k ≤
-          f (k * recurseSeq a t) := hcomp k (recurseSeq a t) hk_pos hk_le hct_pos hct_le
-      -- `n / (2 * c_t) ≤ k ≤ n / c_t`
-      have hk_lower : (n : ℝ) / (2 * (recurseSeq a t : ℝ)) ≤ (k : ℝ) := by
-        have hct_rpos : (0 : ℝ) < (recurseSeq a t : ℝ) := Nat.cast_pos.mpr hct_pos
-        have hdiv : (n : ℝ) / (recurseSeq a t : ℝ) - 1 < (k : ℝ) := by
-          have hrem := Nat.div_add_mod n (recurseSeq a t)
-          have hmod : n % recurseSeq a t < recurseSeq a t := Nat.mod_lt n hct_pos
-          have hcast : (recurseSeq a t : ℝ) * (k : ℝ) + (n % recurseSeq a t : ℝ) = (n : ℝ) := by
-            exact_mod_cast hrem
-          have hmod_r : (n % recurseSeq a t : ℝ) < (recurseSeq a t : ℝ) := by exact_mod_cast hmod
-          rw [sub_lt_iff_lt_add, div_lt_iff₀ hct_rpos]
-          nlinarith
-        have hge2 : 2 < (n : ℝ) / (recurseSeq a t : ℝ) := by
-          rw [lt_div_iff₀ hct_rpos]; linarith
-        have : (n : ℝ) / (2 * (recurseSeq a t : ℝ)) = ((n : ℝ) / (recurseSeq a t : ℝ)) / 2 := by
-          ring
-        linarith
-      have hk_upper : (k : ℝ) ≤ (n : ℝ) / (recurseSeq a t : ℝ) := by
-        have hct_rpos : (0 : ℝ) < (recurseSeq a t : ℝ) := Nat.cast_pos.mpr hct_pos
-        rw [le_div_iff₀ hct_rpos]
-        exact_mod_cast hkm_le
-      -- From `n < c_{t+1} = c_t^2 / (2a)^{2t}`, we get `n / c_t < √n / (2a)^t`.
-      have hnc_lt : (n : ℝ) / (recurseSeq a t : ℝ) < Real.sqrt n / (2 * (a : ℝ)) ^ t := by
-        have hct_rpos : (0 : ℝ) < (recurseSeq a t : ℝ) := Nat.cast_pos.mpr hct_pos
-        have hlt : (n : ℝ) < (recurseSeq a t : ℝ) ^ 2 / (2 * (a : ℝ)) ^ (2 * t) := by
-          rw [← recurseSeq_sq_div ha t]
-          exact_mod_cast hct_succ_gt
-        have hsqrt_lt : Real.sqrt n < (recurseSeq a t : ℝ) / (2 * (a : ℝ)) ^ t := by
-          have hrhs : ((recurseSeq a t : ℝ) / (2 * (a : ℝ)) ^ t) ^ 2 =
-              (recurseSeq a t : ℝ) ^ 2 / (2 * (a : ℝ)) ^ (2 * t) := by
-            rw [div_pow, ← pow_mul, mul_comm t 2]
-          rw [Real.sqrt_lt' (by positivity), hrhs]
-          exact hlt
-        rw [div_lt_div_iff₀ hct_rpos (by positivity)]
-        have hsq : (n : ℝ) = Real.sqrt n * Real.sqrt n :=
-          (Real.mul_self_sqrt (Nat.cast_nonneg n)).symm
-        have h2 : Real.sqrt n * (2 * (a : ℝ)) ^ t < (recurseSeq a t : ℝ) :=
-          (lt_div_iff₀ (by positivity)).mp hsqrt_lt
-        calc
-          (n : ℝ) * (2 * (a : ℝ)) ^ t = Real.sqrt n * (Real.sqrt n * (2 * (a : ℝ)) ^ t) := by
-            conv_lhs => rw [hsq]
-            ring
-          _ < Real.sqrt n * (recurseSeq a t : ℝ) := by
-            exact mul_lt_mul_of_pos_left h2 (Real.sqrt_pos.mpr hn_pos)
-      have hfirst : Real.sqrt n * f 1 / (Real.sqrt 2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) ≤
-          Real.sqrt k * f (recurseSeq a t) / (a : ℝ) := by
-        have hct_rpos : (0 : ℝ) < (recurseSeq a t : ℝ) := Nat.cast_pos.mpr hct_pos
-        have hsqk : Real.sqrt n / (Real.sqrt 2 * Real.sqrt (recurseSeq a t)) ≤ Real.sqrt k := by
-          have : Real.sqrt n / (Real.sqrt 2 * Real.sqrt (recurseSeq a t)) =
-              Real.sqrt ((n : ℝ) / (2 * (recurseSeq a t : ℝ))) := by
-            rw [Real.sqrt_div (Nat.cast_nonneg n), Real.sqrt_mul (by norm_num)]
-          rw [this]
-          exact Real.sqrt_le_sqrt hk_lower
-        calc
-          Real.sqrt n * f 1 / (Real.sqrt 2 * (a : ℝ) * (2 * (a : ℝ)) ^ t)
-            = (Real.sqrt n / (Real.sqrt 2 * Real.sqrt (recurseSeq a t))) *
-                (Real.sqrt (recurseSeq a t) * f 1 / (2 * (a : ℝ)) ^ t) / (a : ℝ) := by
-                have hne : Real.sqrt (recurseSeq a t) ≠ 0 := (Real.sqrt_pos.mpr hct_rpos).ne'
-                field_simp
-          _ ≤ Real.sqrt k * f (recurseSeq a t) / (a : ℝ) := by
-                gcongr
-      have hsecond : (b : ℝ) * (k : ℝ) ≤
-          Real.sqrt n * f 1 / (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) := by
-        calc
-          (b : ℝ) * (k : ℝ) ≤ (b : ℝ) * ((n : ℝ) / (recurseSeq a t : ℝ)) := by gcongr
-          _ ≤ (b : ℝ) * (Real.sqrt n / (2 * (a : ℝ)) ^ t) := by gcongr
-          _ = Real.sqrt n * (2 * (a : ℝ) * (b : ℝ)) / (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) := by
-                field_simp
-          _ ≤ Real.sqrt n * f 1 / (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) := by gcongr
-      have hconst : (1 / 5 : ℝ) ≤ 1 / Real.sqrt 2 - 1 / 2 := by
-        have hsq2 : Real.sqrt 2 < 10 / 7 := by
-          rw [Real.sqrt_lt' (by norm_num)]; norm_num
-        have hpos2 : (0 : ℝ) < Real.sqrt 2 := Real.sqrt_pos.mpr (by norm_num)
-        have : (7 / 10 : ℝ) < 1 / Real.sqrt 2 := by
-          rw [div_lt_div_iff₀ (by norm_num) hpos2]; linarith
-        linarith
-      have hcomb : Real.sqrt n * f 1 / (5 * (a : ℝ) * (2 * (a : ℝ)) ^ t) ≤
-          Real.sqrt n * f 1 / (Real.sqrt 2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) -
-          Real.sqrt n * f 1 / (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) := by
-        have hfact : Real.sqrt n * f 1 / (Real.sqrt 2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) -
-            Real.sqrt n * f 1 / (2 * (a : ℝ) * (2 * (a : ℝ)) ^ t) =
-            (1 / Real.sqrt 2 - 1 / 2) * (Real.sqrt n * f 1 / ((a : ℝ) * (2 * (a : ℝ)) ^ t)) := by
-          ring
-        have hfact2 : Real.sqrt n * f 1 / (5 * (a : ℝ) * (2 * (a : ℝ)) ^ t) =
-            (1 / 5 : ℝ) * (Real.sqrt n * f 1 / ((a : ℝ) * (2 * (a : ℝ)) ^ t)) := by ring
-        rw [hfact, hfact2]
-        exact mul_le_mul_of_nonneg_right hconst (by positivity)
-      linarith
-  -- Bound `(2a)^t ≤ (log₂ n)^{2 log₂ (2a)}`.
-  have h2pow_le_n : (2 : ℝ) ^ (2 ^ t) ≤ (n : ℝ) := by
-    have hnat : 2 ^ (2 ^ t) ≤ n := (two_pow_two_pow_le_recurseSeq ha t).trans hct_le
-    exact_mod_cast hnat
-  have h2t_le_log : (2 : ℝ) ^ t ≤ Real.logb 2 (n : ℝ) := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) hn_pos]
-    rw [show ((2 : ℝ) ^ t) = (((2 ^ t : ℕ) : ℝ)) by push_cast; rfl, Real.rpow_natCast]
-    exact h2pow_le_n
-  have hlog_ge2 : (2 : ℝ) ≤ Real.logb 2 (n : ℝ) := by
-    have : (2 : ℝ) ≤ (2 : ℝ) ^ t := by
-      calc (2 : ℝ) = (2 : ℝ) ^ 1 := (pow_one 2).symm
-        _ ≤ (2 : ℝ) ^ t := pow_le_pow_right₀ (by norm_num) ht1
-    exact this.trans h2t_le_log
-  have hlog_pos : 0 < Real.logb 2 (n : ℝ) := by linarith
-  have ht_le_loglog : (t : ℝ) ≤ 2 * Real.logb 2 (Real.logb 2 (n : ℝ)) := by
-    have ht_le1 : (t : ℝ) ≤ Real.logb 2 (Real.logb 2 (n : ℝ)) := by
-      rw [Real.le_logb_iff_rpow_le (by norm_num) hlog_pos, Real.rpow_natCast]
-      exact h2t_le_log
-    have hll_nonneg : 0 ≤ Real.logb 2 (Real.logb 2 (n : ℝ)) :=
-      Real.logb_nonneg (by norm_num) (by linarith)
+      simpa only [pow_one] using hsmallN _ (recurseSeq_pos ha 1) hle le_rfl
+    | succ t _ ih =>
+      intro hle
+      have hm := recurseSeq_pos ha t
+      have hmn : recurseSeq a t ≤ n := (recurseSeq_lt_succ ha t).le.trans hle
+      rw [recurseSeq_step] at hle ⊢
+      exact hstep t _ _ (Nat.one_le_pow _ _ (by omega))
+        ((Nat.le_mul_of_pos_right _ hm).trans hle) hm hmn (recurseSeq_factor a t).le (ih hmn)
+  -- Choose `t ≥ 1` with `c_t ≤ n < c_{t+1}`.
+  obtain ⟨t, ht1, hm, hnm⟩ :
+      ∃ t, 1 ≤ t ∧ recurseSeq a t ≤ n ∧ n < recurseSeq a (t + 1) := by
+    have hex : ∃ s, n < recurseSeq a s :=
+      ⟨n + 1, (Nat.lt_succ_self n).trans_le ((recurseSeq_strictMono ha).id_le _)⟩
+    have h2 : 2 ≤ Nat.find hex := by
+      by_contra h
+      have := (recurseSeq_strictMono ha).monotone (show Nat.find hex ≤ 1 by omega)
+      have := Nat.find_spec hex
+      omega
+    refine ⟨Nat.find hex - 1, by omega, not_lt.1 (Nat.find_min hex (by omega)), ?_⟩
+    rw [Nat.sub_add_cancel (by omega)]
+    exact Nat.find_spec hex
+  -- One more step with `k = ⌊n / c_t⌋`: then `n ≤ 4 k c_t` and `k < k_t`, so `k (2a)^{2t} ≤ c_t`.
+  have hm1 := recurseSeq_pos ha t
+  set k := n / recurseSeq a t
+  have hk1 : 1 ≤ k := Nat.div_pos hm hm1
+  have hkm : k * recurseSeq a t ≤ n := Nat.div_mul_le_self _ _
+  have hn4 : n ≤ 4 * (k * recurseSeq a t) := by
+    have h1 : n < recurseSeq a t * k + recurseSeq a t := Nat.lt_mul_div_succ n hm1
+    have h2 := Nat.le_mul_of_pos_left (recurseSeq a t) hk1
     linarith
-  have h2a_ge2 : (2 : ℝ) ≤ 2 * (a : ℝ) := by
-    have ha1 : (1 : ℝ) ≤ (a : ℝ) := by exact_mod_cast ha
+  rw [recurseSeq_step] at hnm
+  have hkK := Nat.lt_of_mul_lt_mul_right (hkm.trans_lt hnm)
+  have hfkm := hstep t k _ hk1 (Nat.div_le_self _ _) hm1 hm
+    ((Nat.mul_le_mul_right _ hkK.le).trans (recurseSeq_factor a t).le) (hind t ht1 hm)
+  have hsqrt : Real.sqrt n / 2 ≤ Real.sqrt ((k * recurseSeq a t : ℕ) : ℝ) := by
+    rw [Real.le_sqrt (by positivity) (by positivity), div_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
+    have : (n : ℝ) ≤ 4 * ((k * recurseSeq a t : ℕ) : ℝ) := by exact_mod_cast hn4
     linarith
-  have h2a_pos : (0 : ℝ) < 2 * (a : ℝ) := by linarith
-  have hpow_le : (2 * (a : ℝ)) ^ t ≤ (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ))) := by
-    calc
-      (2 * (a : ℝ)) ^ t = (2 * (a : ℝ)) ^ (t : ℝ) := (Real.rpow_natCast _ t).symm
-      _ ≤ (2 * (a : ℝ)) ^ (2 * Real.logb 2 (Real.logb 2 (n : ℝ))) :=
-            Real.rpow_le_rpow_of_exponent_le (by linarith) ht_le_loglog
-      _ = (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ))) := by
-            rw [Real.rpow_def_of_pos h2a_pos, Real.rpow_def_of_pos hlog_pos]
-            congr 1
-            simp only [Real.logb]
-            ring
-  have hdenom_le : 5 * (a : ℝ) * (2 * (a : ℝ)) ^ t ≤ D := by
-    dsimp [D]
-    have h1 : 5 * (a : ℝ) * (2 * (a : ℝ)) ^ t ≤
-        5 * (a : ℝ) * (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ))) := by gcongr
-    have h2 : (0 : ℝ) ≤ 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 := by positivity
-    linarith
+  -- Finally `(2a)^t ≤ (log₂ n)^{2 log₂ (2a)}` since `2^{2^t} ≤ c_t ≤ n`.
+  have hpow_le := pow_le_logb_rpow (x := 2 * (a : ℝ)) (by linarith)
+    ((two_pow_two_pow_le_recurseSeq ha t).trans hm)
+  refine hfin (5 * a * (2 * a) ^ t) (by positivity) ?_ ?_
+  · calc
+      5 * (a : ℝ) * (2 * a) ^ t ≤ 5 * a * Real.logb 2 n ^ (2 * Real.logb 2 (2 * (a : ℝ))) := by
+        gcongr
+      _ ≤ D := le_add_of_nonneg_left (by positivity)
   calc
-    Real.sqrt n * f 1 / D - d
-      ≤ Real.sqrt n * f 1 / D := by linarith
-    _ ≤ Real.sqrt n * f 1 / (5 * (a : ℝ) * (2 * (a : ℝ)) ^ t) := by gcongr
-    _ ≤ f n := hmain
+    Real.sqrt n * f 1 / (5 * a * (2 * a) ^ t) ≤ Real.sqrt n * f 1 / (4 * a * (2 * a) ^ t) := by
+      gcongr
+      norm_num
+    _ = Real.sqrt n / 2 * f 1 / (2 * a) ^ (t + 1) := by rw [pow_succ]; field_simp; ring
+    _ ≤ Real.sqrt ((k * recurseSeq a t : ℕ) : ℝ) * f 1 / (2 * a) ^ (t + 1) := by gcongr
+    _ ≤ f (k * recurseSeq a t) := hfkm
+    _ ≤ f n := hmono (Nat.mul_pos hk1 hm1) hkm
 
 /-- Abstract domain form on a multiplicative operator family
 `α : ℕ → A → A` (`α n (α m G) = α (n * m) G`, `α 1 F = F`) with a monotone measure `M : A → ℝ`. -/

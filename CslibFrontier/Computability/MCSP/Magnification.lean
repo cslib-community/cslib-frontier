@@ -244,7 +244,7 @@ the two child state vectors `(ok₀, w₀)` and `(ok₁, w₁)` of width `stateW
   deriving DecidableEq
 
 /-- Encoding of `MergeInput` pairing `encHeader` with `encBits`, so
-`encMerge ⟨hdr, v⟩ = frame (encHeader hdr) ++ v`. -/
+`encMerge ⟨hdr, v⟩ = delimit (encHeader hdr) ++ v`. -/
 enc_structure encMerge : MergeInput where
   header : encHeader,
   childStates : encBits
@@ -572,7 +572,7 @@ slices of a language `L` for each output bit `j : Fin (stateWidth n s)`. When `L
 @[no_expose] noncomputable def mergeVec (L : Language Bool) (n s : ℕ) (p : List Bool)
     (y : BitString (stateWidth n s + stateWidth n s)) : BitString (stateWidth n s) :=
   fun j =>
-    let f := frame (encHeader ⟨n, s, p, (j : ℕ)⟩)
+    let f := delimit (encHeader ⟨n, s, p, (j : ℕ)⟩)
     L.slice (f.length + (stateWidth n s + stateWidth n s))
       (substitute (prependInputs (BitString.ofList f.length f)) y)
 
@@ -588,7 +588,7 @@ theorem mergeVec_eq_subcubeState {L : Language Bool}
   funext j
   set y := Fin.append (subcubeState n s f (p ++ [false])) (subcubeState n s f (p ++ [true]))
   set hdr : MergeHeader := ⟨n, s, p, (j : ℕ)⟩
-  set fh := frame (encHeader hdr)
+  set fh := delimit (encHeader hdr)
   have hofFn : List.ofFn (substitute (prependInputs (BitString.ofList fh.length fh)) y) =
       encMerge ⟨hdr, List.ofFn y⟩ := by
     rw [substitute_prependInputs, List.ofFn_fin_append, BitString.ofFn_ofList rfl, encMerge_apply]
@@ -614,7 +614,7 @@ theorem mergeVec_eq_subcubeState {L : Language Bool}
 private theorem complexity_mergeVec_le (L : Language Bool) (n s : ℕ) (p : List Bool) {M : ℕ}
     (hM : ∀ j : Fin (stateWidth n s),
       complexity interpretation
-        (single (L.slice ((frame (encHeader ⟨n, s, p, (j : ℕ)⟩)).length +
+        (single (L.slice ((delimit (encHeader ⟨n, s, p, (j : ℕ)⟩)).length +
           (stateWidth n s + stateWidth n s)))) ≤ M) :
     complexity interpretation (mergeVec L n s p) ≤ stateWidth n s * (M + 2) := by
   refine (complexity_pi_le (fun j y => mergeVec L n s p y j)).trans ?_
@@ -689,7 +689,7 @@ private theorem complexity_subcubeState_tree_le {L : Language Bool}
     {n s M : ℕ}
     (hM : ∀ p : List Bool, p.length ≤ n → ∀ j : Fin (stateWidth n s),
       complexity interpretation
-        (single (L.slice ((frame (encHeader ⟨n, s, p, (j : ℕ)⟩)).length +
+        (single (L.slice ((delimit (encHeader ⟨n, s, p, (j : ℕ)⟩)).length +
           (stateWidth n s + stateWidth n s)))) ≤ M) :
     ∀ (k : ℕ) (p : List Bool), p.length + k = n →
       complexity interpretation
@@ -751,14 +751,14 @@ theorem subcubeState_nil_zero_eq_slice_yesSet (s : ℕ → ℕ) (n : ℕ) (T : B
     ← exists_isMinSubcubeCert_iff, subcubeState_eq_true_iff]
   simp
 
-private theorem length_frame_encHeader_add_le {n s : ℕ} {p : List Bool} (hp : p.length ≤ n)
+private theorem length_delimit_encHeader_add_le {n s : ℕ} {p : List Bool} (hp : p.length ≤ n)
     (j : Fin (stateWidth n s)) :
-    (frame (encHeader ⟨n, s, p, (j : ℕ)⟩)).length + (stateWidth n s + stateWidth n s) ≤
+    (delimit (encHeader ⟨n, s, p, (j : ℕ)⟩)).length + (stateWidth n s + stateWidth n s) ≤
       48 * (n + s + 1) ^ 2 := by
   have hj : (j : ℕ) < stateWidth n s := j.isLt
   have hsw : stateWidth n s ≤ 3 * (n + s + 1) ^ 2 + 1 :=
     Nat.add_le_add_right (certLength_le_three_mul_sq n s) 1
-  simp only [encHeader_apply, encHeaderFields, length_frame, length_encPair, encUnary_apply,
+  simp only [encHeader_apply, encHeaderFields, length_delimit, length_encPair, encUnary_apply,
     List.length_replicate, encBits_apply]
   nlinarith
 
@@ -787,10 +787,10 @@ theorem exists_complexity_yesSet_le_of_NP_subset_PPoly
   let M : ℕ := c₀ * (48 * N ^ 2 + 1) ^ c₀
   have hM (p : List Bool) (hp : p.length ≤ n) (j : Fin (stateWidth n (s n))) :
       complexity interpretation
-        (single (L.slice ((frame (encHeader ⟨n, s n, p, (j : ℕ)⟩)).length +
+        (single (L.slice ((delimit (encHeader ⟨n, s n, p, (j : ℕ)⟩)).length +
           (stateWidth n (s n) + stateWidth n (s n))))) ≤ M :=
     (hc₀ _).trans (Nat.mul_le_mul_left c₀
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (length_frame_encHeader_add_le hp j) 1) c₀))
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (length_delimit_encHeader_add_le hp j) 1) c₀))
   have htree : complexity interpretation
       (fun T : BitString (2 ^ n) => subcubeState n (s n) ((truthTable n).symm T) []) ≤
       2 ^ n * (stateWidth n (s n) * (M + 3)) := by

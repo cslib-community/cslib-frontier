@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.CompilerParametersSpace
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 
@@ -40,8 +41,8 @@ namespace CslibFrontierTests.AuxPDACircuitCompiler
 
 open Turing Turing.AuxPDA Turing.MultiTapeTM Cslib.Complexity
 open Cslib.Circuits.Boolean Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
+open Cslib.BitString
 open Cslib.Circuits.Boolean.AuxPDACompiler
-open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza
 
 /-! ## 1. Window boundary witness for `BoundedSurfaceCfg` and `applyBoundedTapes?` -/
 
@@ -466,14 +467,17 @@ example : ComputableInSpace
 
 private abbrev dyckEdgeWord : List Bool := [false, true]
 
-private abbrev DyckEdgeGate := Fin (compiledGateCount 1 1 0 dyckEdgeWord.length 0 3)
+private abbrev dyckGateCount := compiledGateCount 1 1 0 dyckEdgeWord.length 0
+  (dyckEdgeWord.length + 1)
+
+private abbrev DyckEdgeGate := Fin dyckGateCount
 
 private abbrev encDyckEdgeGate : DyckEdgeGate ↪ List Bool := Fin.valEmbedding.trans encNat
 
-private abbrev encDyckEdgeRegisters := encPair encDyckEdgeGate encDyckEdgeGate
-
 private def encDyckEdgeInput : Unit ↪ List Bool :=
   ⟨fun _ => dyckEdgeWord, fun _ _ _ => Subsingleton.elim _ _⟩
+
+private abbrev encDyckEdgeRegisters := encPair encDyckEdgeGate encDyckEdgeGate
 
 private abbrev DyckEdgeQuery := (DyckEdgeGate × DyckEdgeGate) × Unit
 
@@ -497,20 +501,47 @@ example : ComputableInSpace
     (budget_const 0) (.of_le fun _ => Nat.zero_le _) (budget_const 3) hparent hchild
 
 -- The round-zero context gate has an edge to true via the matched push and pop on the input.
+private def matchedDyckEdge : DyckEdgeGate × DyckEdgeGate :=
+  let start := initBoundedSurface dyck1AuxPDA.withEmptyStackHalt dyckEdgeWord 0
+  let middle := { start with inputPos := 2, topSym := some () }
+  let finish := { start with inputPos := 3 }
+  let surface := drainSurfaceEquivFin unitEquivFin1 unitEquivFin1 dyckEdgeWord 0
+  let gate := balancedGateEquivFin (compiledSurfaceCount 1 1 0 dyckEdgeWord.length 0)
+    (compiledRounds (dyckEdgeWord.length + 1))
+  ⟨gate (.orQ 0 (surface start) (surface finish) (surface middle) (surface middle)),
+    gate .andTrue⟩
+
 example :
-    let start := initBoundedSurface dyck1AuxPDA.withEmptyStackHalt dyckEdgeWord 0
-    let middle := { start with inputPos := 2, topSym := some () }
-    let finish := { start with inputPos := 3 }
-    let surface := drainSurfaceEquivFin unitEquivFin1 unitEquivFin1 dyckEdgeWord 0
-    let gate := balancedGateEquivFin (compiledSurfaceCount 1 1 0 dyckEdgeWord.length 0)
-      (compiledRounds (dyckEdgeWord.length + 1))
-    (dyck1Circuit dyckEdgeWord).orChild
-      (gate (.orQ 0 (surface start) (surface finish) (surface middle) (surface middle)))
-      (gate .andTrue) := by
-  simp only [compileAuxPDA, balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex,
-    Equiv.symm_apply_apply, balancedCircuit, BalancedGate.orChild]
+    (dyck1Circuit dyckEdgeWord).orChild matchedDyckEdge.1 matchedDyckEdge.2 := by
+  simp only [matchedDyckEdge, compileAuxPDA, balancedCircuitFin,
+    LayeredSemiUnboundedCircuit.reindex, Equiv.symm_apply_apply, balancedCircuit,
+    BalancedGate.orChild]
   right
   simp only [Equiv.symm_apply_apply]
   decide +kernel
+
+private noncomputable def dyckInspection (p : List Bool × Unit) : GateKind (List Bool) :=
+  (dyck1Circuit (encDyckEdgeInput p.2)).replayGateKind p.1
+
+-- An empty register produces a rejecting leaf.
+example : dyckInspection ([], ()) = .leaf false := by
+  change (dyck1Circuit dyckEdgeWord).replayGateKind [] = .leaf false
+  have hbad : decodeFinWord (N := dyckGateCount) [] = none := by decide +kernel
+  rw [replayGateKind, hbad]
+  rfl
+
+private abbrev DyckReplayQuery := (List Bool × List Bool) × Unit
+
+private noncomputable def dyckReplayAnswer (p : DyckReplayQuery) : Option (List Bool) :=
+  let C := dyck1Circuit (encDyckEdgeInput p.2)
+  @replayOrWords _ C (fun g c => Classical.propDecidable (C.orChild g c)) p.1
+
+-- A valid child frame cannot make a malformed parent pass the compiled OR query.
+example : dyckReplayAnswer (([], finWord matchedDyckEdge.2), ()) = none := by
+  have hbad : decodeFinWord (N := dyckGateCount) [] = none := by decide +kernel
+  change (decodeFinWord (N := dyckGateCount) []).bind (fun parent =>
+    @replayOrFrame _ (dyck1Circuit dyckEdgeWord) (fun _ _ => Classical.propDecidable _) parent
+      (finWord matchedDyckEdge.2)) = none
+  simp only [hbad, Option.bind]
 
 end CslibFrontierTests.AuxPDACircuitCompiler

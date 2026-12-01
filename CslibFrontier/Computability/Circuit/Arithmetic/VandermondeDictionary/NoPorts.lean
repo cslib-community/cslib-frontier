@@ -18,10 +18,11 @@ import Mathlib.Algebra.Order.BigOperators.Expect
 In every characteristic without ports, the manuscript of #8623 compares two bounds on the weighted
 price of a Vandermonde minor table on `n₀ = d a` columns, grouped `a` to each of `d` sites
 [Anonymous, Section 9][Anonymous2026MonotoneCNF]: a lower bound near the *star budget*
-`S = ∑ A(1, θ)`, and an upper bound for every table written by one dictionary of small factors
-(`Cslib.Circuits.IsVandermondeDictionary`). The comparison bounds the size of every such
-dictionary: `c d a ≤ Q (d + (1 + d / a) log² n₀ + √m log (2 L))`, where `m = log (2 d)` and
-`Q = log (2 d D)` for `D` labels and `L` products (`Cslib.Circuits.NoPortsDictionaryBound`).
+`S = ∑ A(1, θ)` (`Cslib.Circuits.transportBudget` of the slot biases), and an upper bound for every
+table written by one dictionary of small factors (`Cslib.Circuits.IsVandermondeDictionary`). The
+comparison bounds the size of every such dictionary:
+`c d a ≤ Q (d + (1 + d / a) log² n₀ + √m log (2 L))`, where `m = log (2 d)` and `Q = log (2 d D)`
+for `D` labels and `L` products (`Cslib.Circuits.NoPortsDictionaryBound`).
 
 This file proves that bound (`Cslib.Circuits.noPortsDictionaryBound_of_dictionarySources`) from the
 statements it uses, collected in `Cslib.Circuits.DictionarySources`. For each dictionary they
@@ -43,7 +44,8 @@ the norm `‖Z_f‖`, with the following bounds (`Cslib.Circuits.DictionaryPrici
   [OpenAI2026HamiltonianPermanent, Lemmas 2.2 and 11.1].
 
 Theorem 17 and Lemma 15 are results of the manuscript itself; here they enter as hypotheses, like
-the results of [OpenAI2026HamiltonianPermanent] they rest on.
+the results of [OpenAI2026HamiltonianPermanent] they rest on, and their proofs remain open under
+#8623. So this file proves a conditional step of Section 9, not its conclusion.
 
 The saving of a product is computed as in `Cslib.Circuits.noPortsCutBound_of_noPortsSources`, by the
 second-order expansion of the transport cost (`Cslib.Circuits.transportCost_supplyDistance_le`)
@@ -54,7 +56,7 @@ instead of the manuscript's shorter-transport corollary [Anonymous, Corollary 18
 
 ## Main definitions
 
-* `Cslib.Circuits.siteOf`, `Cslib.Circuits.slotBias`, `Cslib.Circuits.starBudget`.
+* `Cslib.Circuits.siteOf`, `Cslib.Circuits.slotBias`.
 * `Cslib.Circuits.DictionaryPricing`, `Cslib.Circuits.DictionarySources`.
 * `Cslib.Circuits.NoPortsDictionaryBound`: the bound, as a proposition about a field.
 
@@ -88,11 +90,6 @@ lexicographic order. -/
 slot `j`, with `M = 100 log (d a)`. -/
 @[expose] noncomputable def slotBias (d a : ℕ) (k : Fin (d * a)) : ℝ :=
   midpointGrid a (100 * log (d * a)) (finProdFinEquiv.symm k).2
-
-/-- The star budget `S = ∑ A(1, θ)` of the columns: the transport cost of supplying every column
-from the tip. -/
-@[expose] noncomputable def starBudget (d a : ℕ) : ℝ :=
-  ∑ k : Fin (d * a), softplus (slotBias d a k)
 
 /-! ### The interface -/
 
@@ -129,7 +126,7 @@ structure DictionaryPricing (K : Type*) [Field K] (d a D : ℕ) where
   (∀ f, ∀ k ∈ A f, lamp * √(log (2 * d)) ≤ P.pairing f (siteOf k)) ∧
     (∀ f, P.supplierNorm f ^ 2 ≤ radius * log (2 * d * D)) ∧
     (∃ v : Fin (d * a) → K, Function.Injective v ∧
-      starBudget d a - star * (d + (1 + d / a) * log (d * a) ^ 2) ≤
+      transportBudget (slotBias d a) - star * (d + (1 + d / a) * log (d * a) ^ 2) ≤
         P.price (Matrix.rectVandermonde v 1 (d * a / 2)).transpose) ∧
     ∀ v : Fin (d * a) → K, Function.Injective v → ∀ τ : ℝ, 0 ≤ τ →
       (∀ f, τ * P.supplierNorm f ≤ 1 / 4) → ∀ g : Fin L → Fin (d * a) → Fin D,
@@ -144,7 +141,9 @@ all `α, η > 0` with `α + η < κ` and every `C_η`, every dictionary for the 
 `d a` columns with factors of at most `d ^ α` columns and `log₂ D ≤ C_η d ^ η` labels gets a
 `Cslib.Circuits.DictionaryPricing` with the bounds of the manuscript, with absolute constants, for
 every large even `d`. The exponent `κ` is the constant `c_*` of the pointwise certificate
-[Anonymous, Theorem 17][Anonymous2026MonotoneCNF]. -/
+[Anonymous, Theorem 17][Anonymous2026MonotoneCNF]. These are steps of the manuscript's proof
+(Theorem 17, Theorem 14 with Lemma 15, and the weighted price rules), taken here as hypotheses;
+their proofs remain open under #8623. -/
 structure DictionarySources (K : Type*) [Field K] where
   /-- The field is infinite. -/
   infinite : Infinite K
@@ -228,7 +227,7 @@ private theorem sum_transportCost_le {d p : ℕ} {m Q lamp radius κ : ℝ} (hm 
     (pair rho : Fin (d * (2 * p)) → ℝ) (habs : ∀ k, |pair k| ≤ rho k)
     (hrho : ∀ k, rho k ^ 2 ≤ radius * Q) (hpair : ∀ k, lamp * √m ≤ pair k) :
     ∑ k, transportCost (supplyDistance (κ * √m / Q) (pair k) (rho k)) (slotBias d (2 * p) k) ≤
-      starBudget d (2 * p) - κ * lamp * d * (2 * p : ℕ) / (3200 * Q) := by
+      transportBudget (slotBias d (2 * p)) - κ * lamp * d * (2 * p : ℕ) / (3200 * Q) := by
   set M := 100 * log (d * (2 * p : ℕ)) with hMdef
   have hQ : 0 < Q := hm.trans_le hmQ
   have hM0 : 0 < M := by linarith
@@ -314,24 +313,26 @@ private theorem sum_transportCost_le {d p : ℕ} {m Q lamp radius κ : ℝ} (hm 
           τ * (lamp * √m) * softplusEntropy (slotBias d (2 * p) k) +
           25 * τ ^ 2 * (radius * Q) * logisticEnvelope (slotBias d (2 * p) k)) :=
         sum_le_sum fun k _ => hterm k
-    _ = starBudget d (2 * p) -
+    _ = transportBudget (slotBias d (2 * p)) -
           τ * (lamp * √m) * ∑ k : Fin (d * (2 * p)), softplusEntropy (slotBias d (2 * p) k) +
           25 * τ ^ 2 * (radius * Q) *
             ∑ k : Fin (d * (2 * p)), logisticEnvelope (slotBias d (2 * p) k) := by
         rw [sum_add_distrib, sum_sub_distrib, ← mul_sum, ← mul_sum]
         rfl
-    _ ≤ starBudget d (2 * p) - τ * (lamp * √m) * (d * (n / (8 * M))) +
+    _ ≤ transportBudget (slotBias d (2 * p)) - τ * (lamp * √m) * (d * (n / (8 * M))) +
           25 * τ ^ 2 * (radius * Q) * (d * (288 * n / M)) := by
         gcongr
-    _ ≤ starBudget d (2 * p) - κ * lamp * d * n / (3200 * Q) := by
+    _ ≤ transportBudget (slotBias d (2 * p)) - κ * lamp * d * n / (3200 * Q) := by
         rw [e1, e2]
         linarith
 
 /-! ### The dictionary bound -/
 
-/-- **The no-ports dictionary bound from the sources.** This is the comparison of
-[Anonymous, Section 9][Anonymous2026MonotoneCNF] before the choice of parameters, from the
-sources of `Cslib.Circuits.DictionarySources`: the lower price of some Vandermonde minor table
+/-- **The no-ports dictionary bound from the sources.** This is a conditional step, not the
+conclusion of [Anonymous, Section 9][Anonymous2026MonotoneCNF] or Theorem 1: the sources of
+`Cslib.Circuits.DictionarySources`, including [Anonymous, Theorem 17 and Lemma 15], are taken as
+hypotheses whose proofs remain open under #8623. From them it proves the comparison of Section 9
+before the choice of parameters: the lower price of some Vandermonde minor table
 against the upper price of every product of a dictionary, which saves `Ω(d a / Q)` on the star
 budget. The saving is computed by the second-order expansion of the transport cost instead of the
 manuscript's shorter-transport corollary. -/
@@ -368,7 +369,7 @@ theorem noPortsDictionaryBound_of_dictionarySources {K : Type*} [Field K]
   rcases Nat.eq_zero_or_pos L with rfl | hL
   · exfalso
     have h := hup v hv 0 le_rfl (fun f => by simp) (fun ℓ => ℓ.elim0) (fun ℓ => ℓ.elim0)
-      (starBudget d (2 * p) - star * X - 1) (fun ℓ => ℓ.elim0)
+      (transportBudget (slotBias d (2 * p)) - star * X - 1) (fun ℓ => ℓ.elim0)
     simp only [Nat.cast_zero, mul_zero, log_zero, add_zero] at h
     linarith
   -- With a product, there is a label, so `Q ≥ m`.
