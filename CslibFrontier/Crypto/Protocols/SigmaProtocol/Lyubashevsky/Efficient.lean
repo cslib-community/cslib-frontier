@@ -120,7 +120,7 @@ variable {I : Type} {X Y T C Z : I → Type}
 encodes `none` as the empty word and `some` by a `true` tag bit before the pair, whose commitment
 is framed. -/
 abbrev encCommitResponseOrAbort : Option (List Bool × List Bool) ↪ List Bool :=
-  encOption (encPair encBits encBits)
+  encOption (encProd encBits encBits)
 
 variable (I Y T C Z) in
 /-- A family of non-abort special HVZK simulators: at index `i`, a probabilistic program from a
@@ -241,7 +241,7 @@ def lyubashevskyEncoding :
       (fun p => BitString p.k)
       (fun p => Option (Fin p.m → ℤ)) where
   index := encLyubashevskyParams
-  statement p := encPair (encZModMatrix p.n p.m p.q) (encZModMatrix p.n p.k p.q)
+  statement p := encProd (encZModMatrix p.n p.m p.q) (encZModMatrix p.n p.k p.q)
   commitment p := encZModVec p.n p.q
   challenge p := encBitString p.k
   response p := encIntVecOption p.m
@@ -260,34 +260,20 @@ def lyubashevskyExtractorAdapter
       List Bool × List Bool) : List Bool :=
   let (p, _, _, c, z, c', z') := inp
   lyubashevskyExtractWord
-    (encPair (encPair encUnary encUnary)
-      (encPair (encPair encBits encBits) (encPair encBits encBits))
+    (encProd (encProd encUnary encUnary)
+      (encProd (encProd encBits encBits) (encProd encBits encBits))
       ((p.m, p.k), ((c, z), (c', z'))))
 
 /-- `lyubashevskyExtractorAdapter` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_lyubashevskyExtractorAdapter :
     ComputableInPolyTime lyubashevskyExtractorAdapter
-      (encPair encLyubashevskyParams (encPair encBits (encPair encBits
-        (encPair encBits (encPair encBits (encPair encBits encBits)))))) encBits := by
-  let encPack := encPair (encPair encUnary encUnary)
-    (encPair (encPair encBits encBits) (encPair encBits encBits))
-  have hpack : ComputableInPolyTime
-      (fun inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool ×
-          List Bool × List Bool =>
-        let (p, _, _, c, z, c', z') := inp
-        encPack ((p.m, p.k), ((c, z), (c', z'))))
-      (encPair encLyubashevskyParams (encPair encBits (encPair encBits
-        (encPair encBits (encPair encBits (encPair encBits encBits)))))) encBits :=
-    (by fun_prop : ComputableInPolyTime
-      (fun inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool ×
-          List Bool × List Bool =>
-        let (p, _, _, c, z, c', z') := inp
-        ((p.m, p.k), ((c, z), (c', z'))))
-      (encPair encLyubashevskyParams (encPair encBits (encPair encBits
-        (encPair encBits (encPair encBits (encPair encBits encBits))))))
-      encPack).encoding_comp
-  exact computableInPolyTime_lyubashevskyExtractWord.comp hpack
+      (encProd encLyubashevskyParams (encProd encBits (encProd encBits
+        (encProd encBits (encProd encBits (encProd encBits encBits)))))) encBits :=
+  computableInPolyTime_lyubashevskyExtractWord.comp
+    (by fun_prop : ComputableInPolyTime _ _
+      (encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits encBits) (encProd encBits encBits)))).encoding_comp
 
 /-- `lyubashevskyExtractorAdapter` realizes the typed extractor `lyubashevskyExtract` across all
 parameter records `p : LyubashevskyParams`. -/
@@ -297,8 +283,8 @@ theorem extractorRealizedBy_lyubashevskyExtractorAdapter :
       lyubashevskyExtractorAdapter := by
   intro p y t c z c' z'
   have hinput :
-      encPair (encPair encUnary encUnary)
-        (encPair (encPair encBits encBits) (encPair encBits encBits))
+      encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits encBits) (encProd encBits encBits))
         ((p.m, p.k),
           ((lyubashevskyEncoding.challenge p c, lyubashevskyEncoding.response p z),
             (lyubashevskyEncoding.challenge p c', lyubashevskyEncoding.response p z'))) =
@@ -358,9 +344,9 @@ def zmodReduce (q : ℕ) (a : ℤ) : ℤ :=
 @[fun_prop]
 theorem computableInPolyTime_zmodReduce :
     ComputableInPolyTime (fun p : ℕ × ℤ => zmodReduce p.1 p.2)
-      (encPair encNat encIntBin) encIntBin := by
+      (encProd encNat encIntBin) encIntBin := by
   have hmod : ComputableInPolyTime (fun p : ℕ × ℤ => ((p.2 % (p.1 : ℤ)).toNat : ℤ))
-      (encPair encNat encIntBin) encIntBin :=
+      (encProd encNat encIntBin) encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp
       (ComputableInPolyTime.intBin_emodNat' (by fun_prop) (by fun_prop))
   unfold zmodReduce
@@ -390,7 +376,7 @@ def inBoxList (m B : ℕ) (z : List ℤ) : Bool :=
 @[fun_prop]
 theorem computableInPolyTime_challengeIntList :
     ComputableInPolyTime (fun p : ℕ × List Bool => challengeIntList p.1 p.2)
-      (encPair encUnary encBits) (encList encIntBin) := by
+      (encProd encUnary encBits) (encList encIntBin) := by
   unfold challengeIntList
   fun_prop
 
@@ -398,7 +384,7 @@ theorem computableInPolyTime_challengeIntList :
 @[fun_prop]
 theorem computableInPolyTime_inBoxList :
     ComputableInPolyTime (fun p : ℕ × ℕ × List ℤ => inBoxList p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encNat (encList encIntBin))) encBool := by
+      (encProd encUnary (encProd encNat (encList encIntBin))) encBool := by
   unfold inBoxList
   fun_prop
 
@@ -421,8 +407,8 @@ def lyubashevskyVerifyWord
     (inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool) : Bool :=
   let (p, yw, ww, cw, zw) := inp
   lyubashevskyVerifyList p.n p.m p.k p.q p.γ p.β
-    (intMatrixDecoder.decode (unframe yw))
-    (intMatrixDecoder.decode (dropFrame yw))
+    (intMatrixDecoder.decode (undelimit yw))
+    (intMatrixDecoder.decode (dropDelimited yw))
     (intListDecoder.decode ww)
     cw
     (responseListDecoder.decode zw)
@@ -431,7 +417,7 @@ def lyubashevskyVerifyWord
 @[fun_prop]
 theorem computableInPolyTime_lyubashevskyVerifyWord :
     ComputableInPolyTime lyubashevskyVerifyWord
-      (encPair encLyubashevskyParams (encPair encBits (encPair encBits (encPair encBits encBits))))
+      (encProd encLyubashevskyParams (encProd encBits (encProd encBits (encProd encBits encBits))))
       encBool := by
   unfold lyubashevskyVerifyWord lyubashevskyVerifyList inBoxList lyubashevskyVerifyEqList
   fun_prop
@@ -470,25 +456,24 @@ theorem lyubashevskyVerifyEqList_ofFn (n m k q : ℕ)
       decide (A *ᵥ (Int.cast ∘ z) = w + T *ᵥ (Int.cast ∘ lyubashevskyChallenge c)) := by
   rw [Bool.eq_iff_iff, lyubashevskyVerifyEqList, challengeIntList_ofFn,
     List.all_eq_true, decide_eq_true_eq, funext_iff]
-  constructor
-  · intro h i
-    have hi := h i.val (List.mem_range.mpr i.isLt)
-    rw [decide_eq_true_eq, zmodReduce_eq_cast, zmodReduce_eq_cast] at hi
-    have hcast := Function.LeftInverse.injective ZMod.intCast_zmod_cast hi
-    rw [ListMatrix.intCast_dotProduct_matrix_ofFn A z i] at hcast
-    rw [Int.cast_add,
-      ListMatrix.intCast_dotProduct_matrix_ofFn T (lyubashevskyChallenge c) i] at hcast
-    simp only [List.getD_ofFn, ZMod.intCast_zmod_cast] at hcast
-    exact hcast
-  · intro h j hj
-    have hj_lt : j < n := List.mem_range.mp hj
-    let i : Fin n := ⟨j, hj_lt⟩
-    rw [decide_eq_true_eq, zmodReduce_eq_cast, zmodReduce_eq_cast]
-    congr 1
-    rw [ListMatrix.intCast_dotProduct_matrix_ofFn A z i, Int.cast_add,
-      ListMatrix.intCast_dotProduct_matrix_ofFn T (lyubashevskyChallenge c) i]
-    rw [List.getD_ofFn_of_lt _ hj_lt, ZMod.intCast_zmod_cast]
-    exact h i
+  have hrow (i : Fin n) :
+      (zmodReduce q (ListMatrix.dotProduct m
+          ((List.ofFn fun r : Fin n => List.ofFn fun col : Fin m => ZMod.cast (A r col)).getD
+            i.val []) (List.ofFn z)) =
+        zmodReduce q
+          ((List.ofFn fun r : Fin n => ZMod.cast (w r)).getD i.val 0 +
+            ListMatrix.dotProduct k
+              ((List.ofFn fun r : Fin n => List.ofFn fun col : Fin k => ZMod.cast (T r col)).getD
+                i.val []) (List.ofFn (lyubashevskyChallenge c)))) ↔
+      (A *ᵥ (Int.cast ∘ z)) i = (w + T *ᵥ (Int.cast ∘ lyubashevskyChallenge c)) i := by
+    rw [zmodReduce_eq_cast, zmodReduce_eq_cast,
+      (Function.LeftInverse.injective ZMod.intCast_zmod_cast).eq_iff,
+      ListMatrix.intCast_dotProduct_matrix_ofFn A z i, Int.cast_add,
+      ListMatrix.intCast_dotProduct_matrix_ofFn T (lyubashevskyChallenge c) i,
+      List.getD_ofFn, ZMod.intCast_zmod_cast]
+    rfl
+  refine ⟨fun h i => (hrow i).mp (decide_eq_true_eq.mp (h i.val (List.mem_range.mpr i.isLt))),
+    fun h j hj => decide_eq_true ((hrow ⟨j, List.mem_range.mp hj⟩).mpr (h _))⟩
 
 @[simp]
 theorem decode_encZModMatrix (n m q : ℕ) (M : Matrix (Fin n) (Fin m) (ZMod q)) :
@@ -512,7 +497,7 @@ theorem verifierRealizedBy_lyubashevskyVerifyWord :
     VerifierRealizedBy lyubashevskyFamily lyubashevskyEncoding lyubashevskyVerifyWord := by
   intro p y w c oz
   dsimp only [lyubashevskyVerifyWord, lyubashevskyEncoding]
-  rw [unframe_encPair, dropFrame_encPair, decode_encZModMatrix, decode_encZModMatrix,
+  rw [undelimit_encProd, dropDelimited_encProd, decode_encZModMatrix, decode_encZModMatrix,
     decode_encZModVec, decode_encIntVecOption, encBitString_apply]
   cases oz with
   | none =>
@@ -568,8 +553,8 @@ def lyubashevskySimulatePostprocess
     some (
       encList encIntBin
         (lyubashevskySimCommitList p.n p.m p.k p.q
-          (intMatrixDecoder.decode (unframe yw))
-          (intMatrixDecoder.decode (dropFrame yw))
+          (intMatrixDecoder.decode (undelimit yw))
+          (intMatrixDecoder.decode (dropDelimited yw))
           z cw),
       encOption (encList encIntBin) (some z))
   else
@@ -579,55 +564,31 @@ def lyubashevskySimulatePostprocess
 @[fun_prop]
 theorem computableInPolyTime_lyubashevskySimulatePostprocess :
     ComputableInPolyTime lyubashevskySimulatePostprocess
-      (encPair (encSimulatorWordInput encLyubashevskyParams) (encList encIntBin))
+      (encProd (encSimulatorWordInput encLyubashevskyParams) (encList encIntBin))
       encCommitResponseOrAbort := by
-  let encIn := encPair (encPair encLyubashevskyParams (encPair encBits encBits)) (encList encIntBin)
+  let encIn := encProd (encProd encLyubashevskyParams (encProd encBits encBits)) (encList encIntBin)
   have hcond : ComputableInPolyTime
       (fun inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ =>
-        let ((p, _, _), z) := inp
-        inBoxList p.m (p.γ - p.β) z)
+        inBoxList inp.1.1.m (inp.1.1.γ - inp.1.1.β) inp.2)
       encIn encBool := by
     unfold inBoxList encIn
     fun_prop
   have hw_list : ComputableInPolyTime
       (fun inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ =>
-        let ((p, yw, cw), z) := inp
-        lyubashevskySimCommitList p.n p.m p.k p.q
-          (intMatrixDecoder.decode (unframe yw))
-          (intMatrixDecoder.decode (dropFrame yw))
-          z cw)
+        lyubashevskySimCommitList inp.1.1.n inp.1.1.m inp.1.1.k inp.1.1.q
+          (intMatrixDecoder.decode (undelimit inp.1.2.1))
+          (intMatrixDecoder.decode (dropDelimited inp.1.2.1))
+          inp.2 inp.1.2.2)
       encIn (encList encIntBin) := by
     unfold lyubashevskySimCommitList encIn
     fun_prop
-  have hw : ComputableInPolyTime
-      (fun inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ =>
-        let ((p, yw, cw), z) := inp
-        encList encIntBin
-          (lyubashevskySimCommitList p.n p.m p.k p.q
-            (intMatrixDecoder.decode (unframe yw))
-            (intMatrixDecoder.decode (dropFrame yw))
-            z cw))
-      encIn encBits :=
-    hw_list.encoding_comp
-  have hz : ComputableInPolyTime
-      (fun inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ =>
-        encOption (encList encIntBin) (some inp.2))
-      encIn encBits :=
-    ((ComputableInPolyTime.optionSome (encList encIntBin)).comp
-      (ComputableInPolyTime.snd _ _)).encoding_comp
-  have hsome : ComputableInPolyTime
-      (fun inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ =>
-        let ((p, yw, cw), z) := inp
-        some (
-          encList encIntBin
-            (lyubashevskySimCommitList p.n p.m p.k p.q
-              (intMatrixDecoder.decode (unframe yw))
-              (intMatrixDecoder.decode (dropFrame yw))
-              z cw),
-          encOption (encList encIntBin) (some z)))
-      encIn (encOption (encPair encBits encBits)) :=
-    (ComputableInPolyTime.optionSome (encPair encBits encBits)).comp (hw.prod hz)
-  exact hcond.ite' hsome (ComputableInPolyTime.const none)
+  have hz := ((ComputableInPolyTime.optionSome (encList encIntBin)).comp
+    (ComputableInPolyTime.snd (encProd encLyubashevskyParams (encProd encBits encBits))
+      (encList encIntBin))).encoding_comp
+  exact hcond.ite'
+    ((ComputableInPolyTime.optionSome (encProd encBits encBits)).comp
+      (hw_list.encoding_comp.prod hz))
+    (ComputableInPolyTime.const none)
 
 /-- Coin-realized deterministic simulator for Lyubashevsky's identification protocol: map
 `m * width` fair coin bits to `z ∈ [-γ, γ]^m` via `sampleIntBoxListCoins` and apply
@@ -643,7 +604,7 @@ def lyubashevskySimulateCoins
 @[fun_prop]
 theorem computableInPolyTime_lyubashevskySimulateCoins :
     ComputableInPolyTime lyubashevskySimulateCoins
-      (encPair (encSimulatorWordInput encLyubashevskyParams) encBits)
+      (encProd (encSimulatorWordInput encLyubashevskyParams) encBits)
       encCommitResponseOrAbort := by
   unfold lyubashevskySimulateCoins
   fun_prop
@@ -661,21 +622,11 @@ noncomputable def lyubashevskySimulateWord
 theorem isPPTOn_lyubashevskySimulateWord :
     IsPPTOn (encSimulatorWordInput encLyubashevskyParams)
       encCommitResponseOrAbort lyubashevskySimulateWord := by
-  let encIn := encPair encLyubashevskyParams (encPair encBits encBits)
-  have hγ : ComputableInPolyTime
-      (fun inp : LyubashevskyParams × List Bool × List Bool => inp.1.γ) encIn encNat := by
-    unfold encIn
-    fun_prop
-  have hm : ComputableInPolyTime
-      (fun inp : LyubashevskyParams × List Bool × List Bool => inp.1.m) encIn encUnary := by
-    unfold encIn
-    fun_prop
-  have hwidth : ComputableInPolyTime
-      (fun inp : LyubashevskyParams × List Bool × List Bool => inp.1.width) encIn encUnary := by
-    unfold encIn
-    fun_prop
-  exact (isPPTOn_sampleIntBoxList hγ hm hwidth).map_with
+  refine (isPPTOn_sampleIntBoxList ?_ ?_ ?_).map_with
     computableInPolyTime_lyubashevskySimulatePostprocess
+  all_goals
+    unfold encSimulatorWordInput
+    fun_prop
 
 /-- `lyubashevskySimulateWord` has the same evaluation law as running `lyubashevskySimulateCoins`
 on `m * width` uniform fair coin bits. -/
@@ -703,7 +654,7 @@ theorem lyubashevskySimulatePostprocess_ofFn (p : LyubashevskyParams)
       else
         none := by
   dsimp only [lyubashevskySimulatePostprocess, lyubashevskyEncoding]
-  rw [unframe_encPair, dropFrame_encPair, decode_encZModMatrix, decode_encZModMatrix,
+  rw [undelimit_encProd, dropDelimited_encProd, decode_encZModMatrix, decode_encZModMatrix,
     encBitString_apply, inBoxList_ofFn, lyubashevskySimCommitList_ofFn]
   simp only [decide_eq_true_eq]
   split_ifs <;> rfl

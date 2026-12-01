@@ -38,7 +38,7 @@ def majority (w : List Bool) : Bool :=
 example : majority [true, false, true] = true := by decide
 example : majority [true, false, false, true] = false := by decide
 
-theorem bit_inSpace : ComputableInSpace bit (encPair encNat encBits) encBool
+theorem bit_inSpace : ComputableInSpace bit (encProd encNat encBits) encBool
     fun p => (encNat p.1).length + Nat.log2 (encBits p.2).length :=
   (ComputableInSpace.budget_optionGetD false (ComputableInSpace.inputBit encBits)).of_enc_eq
     fun _ => rfl

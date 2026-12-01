@@ -119,7 +119,7 @@ example :
 -- `won = false`.
 example :
     echoMAC.sufCmaVqOracle 2 [true, false]
-      (true, encPair encBits encBits ([false, true], [false, true]))
+      (true, encProd encBits encBits ([false, true], [false, true]))
       ⟨[([false, true], [false, true])], false⟩ =
       pure ([true], ⟨[([false, true], [false, true])], false⟩) := by
   rfl
@@ -132,11 +132,11 @@ private def replayBranchForger : VqForger :=
   fun n _ => do
     let msg := List.replicate n false
     let tag ← List.take n <$> ProbOracleComp.query (false, msg)
-    let reply ← List.take 1 <$> ProbOracleComp.query (true, encPair encBits encBits (msg, tag))
+    let reply ← List.take 1 <$> ProbOracleComp.query (true, encProd encBits encBits (msg, tag))
     if reply == [true] then
       return ()
     else
-      let _ ← List.take 1 <$> ProbOracleComp.query (true, encPair encBits encBits (msg, [true]))
+      let _ ← List.take 1 <$> ProbOracleComp.query (true, encProd encBits encBits (msg, [true]))
       return ()
 
 theorem eval_sufCmaVqGame_alwaysAcceptMAC_replayBranchForger (n : ℕ) :
@@ -147,7 +147,7 @@ theorem eval_sufCmaVqGame_alwaysAcceptMAC_replayBranchForger (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.bind_map,
     Function.comp_def]
   dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
-  simp [List.take_of_length_le, encPair_apply, encBits_apply]
+  simp [List.take_of_length_le, encProd_apply, encBits_apply]
   dsimp only [pure, StateT.pure]
   simp [ProbComp.eval_pure]
 
@@ -160,19 +160,19 @@ private def flipSignedTagVqForger : VqForger :=
     let msg := List.replicate n false
     let tag ← List.take 1 <$> ProbOracleComp.query (false, msg)
     let _ ← List.take 0 <$>
-      ProbOracleComp.query (true, encPair encBits encBits (msg, [!tag.headD false]))
+      ProbOracleComp.query (true, encProd encBits encBits (msg, [!tag.headD false]))
     return ()
 
 theorem isOraclePPT_flipSignedTagVqForger :
     IsOraclePPT (encFinEnum Unit) flipSignedTagVqForger := by
-  have hsign : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hsign : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take 1 <$> ProbOracleComp.query (false, List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take false (by polytime) (by polytime)
-  have hvq : IsOraclePPTOn (encPair (encPair encUnary encBits) encBits) (encFinEnum Unit)
+  have hvq : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) (encFinEnum Unit)
       (fun pair : (ℕ × List Bool) × List Bool => do
         let _ ← List.take 0 <$> ProbOracleComp.query
-          (true, encPair encBits encBits (List.replicate pair.1.1 false, [!pair.2.headD false]))
+          (true, encProd encBits encBits (List.replicate pair.1.1 false, [!pair.2.headD false]))
         pure ()) := by
     ppt
   unfold flipSignedTagVqForger
@@ -187,8 +187,8 @@ theorem eval_sufCmaVqGame_twoTagMAC_flipSignedTagVqForger (n : ℕ) :
     Function.comp_def]
   dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
   simp only [List.length_replicate, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, Bool.false_or]
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, encProd_apply,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, Bool.false_or]
   have hcongr :
       PMF.bind (ProbComp.eval (BitString.sampleList 1))
         (fun tag : List Bool =>
@@ -219,7 +219,7 @@ private theorem isWordVerificationQueryBounded_flipSignedTagVqForger (n : ℕ) :
     fun (tag : List Bool) =>
       (((OracleComp.isCostBounded_map_iff (List.take 0) _ _).mpr
         (IsWordVerificationQueryBounded.query_verify
-          (encPair encBits encBits (List.replicate n false, [!tag.headD false])))).bind
+          (encProd encBits encBits (List.replicate n false, [!tag.headD false])))).bind
         fun _ => .pure () 0)).mono (by omega)
 
 -- At `Q_v = 1` (`width = 0`), `twoTagMAC.vqToSufForger` wins `sufCmaGame` with probability `1`
@@ -260,7 +260,7 @@ example :
 -- parameter `n + 1` returns `[false]` and leaves `won = false`.
 private def wrongMsgLenVqForger : VqForger :=
   fun _ _ => do
-    let _ ← List.take 1 <$> ProbOracleComp.query (true, encPair encBits encBits ([], []))
+    let _ ← List.take 1 <$> ProbOracleComp.query (true, encProd encBits encBits ([], []))
     return ()
 
 example (n : ℕ) :
@@ -271,14 +271,14 @@ example (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.bind_map,
     Function.comp_def]
   dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
-  simp [encPair_apply, encBits_apply, show unframe [false] = [] from rfl]
+  simp [encProd_apply, encBits_apply, show undelimit [false] = [] from rfl]
 
 -- Wrong-length tag (`tag.length ≠ n`) on `vqMacToPrfDistinguisher` is rejected locally with `0`
 -- external PRF queries.
 private def wrongTagLenVqForger : VqForger :=
   fun _ _ => do
     let _ ← List.take 1 <$>
-      ProbOracleComp.query (true, encPair encBits encBits ([false, true], [false]))
+      ProbOracleComp.query (true, encProd encBits encBits ([false, true], [false]))
     return ()
 
 example : (vqMacToPrfDistinguisher wrongTagLenVqForger 2 []).IsQueryBounded 0 := by
@@ -286,7 +286,7 @@ example : (vqMacToPrfDistinguisher wrongTagLenVqForger 2 []).IsQueryBounded 0 :=
   unfold wrongTagLenVqForger
   exact (((OracleComp.isCostBounded_map_iff (List.take 1) _ _).mpr
     (ProbOracleComp.isCostBounded_query _
-      (true, encPair encBits encBits ([false, true], [false])))).bind
+      (true, encProd encBits encBits ([false, true], [false])))).bind
     fun _ => .pure () 0).mono (by decide)
 
 /-! ### Asymptotic client instantiations -/

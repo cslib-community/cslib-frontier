@@ -19,8 +19,8 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.Internal Turing.MultiTapeTM.Internal.
 
 /-- The framed-value reader removes framing without decoding the payload. -/
 example :
-    frameValueReader.read false (frame [true, false] ++ [false]) =
-      ([true, false], (frame [true, false]).length) :=
+    frameValueReader.read false (delimit [true, false] ++ [false]) =
+      ([true, false], (delimit [true, false]).length) :=
   read_frameValueReader [true, false] [false]
 
 /-- Callback lifting exposes the exact kernel constants used by the stream construction. -/

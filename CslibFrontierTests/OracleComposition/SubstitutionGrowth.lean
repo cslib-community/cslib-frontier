@@ -51,7 +51,7 @@ and polynomial-time postprocessing. -/
 private theorem echoHandler_isOraclePPTOn :
     IsOraclePPTOn
       (encHandlerCall encUnary (encFinEnum Unit) encBits)
-      (encPair encBits encBits)
+      (encProd encBits encBits)
       (fun ⟨n, request, state⟩ => echoHandler n request state) := by
   unfold echoHandler
   let EIn := encHandlerCall encUnary (encFinEnum Unit) encBits
@@ -59,21 +59,21 @@ private theorem echoHandler_isOraclePPTOn :
   apply IsOraclePPTOn.bind_with (middle := encBits)
   · have hcall : ComputableInPolyTime
         (fun p : (ℕ × (Unit × List Bool) × List Bool) × Bool => p.1.2)
-        (encPair EIn encBool) (encPair (encPair (encFinEnum Unit) encBits) encBits) := by
+        (encProd EIn encBool) (encProd (encProd (encFinEnum Unit) encBits) encBits) := by
       dsimp only [EIn, encHandlerCall]
       exact (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
     let reqFn : (ℕ × (Unit × List Bool) × List Bool) × Bool → List Bool :=
       fun ⟨⟨_, ⟨_, word⟩, _⟩, _⟩ => word
-    have hreq : ComputableInPolyTime reqFn (encPair EIn encBool) encBits :=
+    have hreq : ComputableInPolyTime reqFn (encProd EIn encBool) encBits :=
       (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.fst _ _).comp hcall)
-    have hlim : ComputableInPolyTime (fun p => (reqFn p).length) (encPair EIn encBool)
+    have hlim : ComputableInPolyTime (fun p => (reqFn p).length) (encProd EIn encBool)
         encUnary :=
       ComputableInPolyTime.length_bits.comp hreq
     exact IsOraclePPTOn.query_take () hreq hlim
-  · let EStep := encPair (encPair EIn encBool) encBits
+  · let EStep := encProd (encProd EIn encBool) encBits
     have hcall : ComputableInPolyTime
         (fun q : ((ℕ × (Unit × List Bool) × List Bool) × Bool) × List Bool => q.1.1.2)
-        EStep (encPair (encPair (encFinEnum Unit) encBits) encBits) := by
+        EStep (encProd (encProd (encFinEnum Unit) encBits) encBits) := by
       dsimp only [EStep, EIn, encHandlerCall]
       exact (ComputableInPolyTime.snd _ _).comp
         ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
@@ -91,7 +91,7 @@ private theorem echoHandler_isOraclePPTOn :
       ComputableInPolyTime.snd _ _
     have hpost : ComputableInPolyTime
         (fun q => (stFn q ++ stFn q, stFn q ++ (coinFn q :: extFn q)))
-        EStep (encPair encBits encBits) :=
+        EStep (encProd encBits encBits) :=
       (hst.bitsAppend hst).prod (hst.bitsAppend (hcoinq.bitsCons hextq))
     exact hpost.isOraclePPTOn
 
@@ -132,7 +132,7 @@ private noncomputable def echoRun (n : ℕ) : WordOracleComp Unit (List Bool × 
     (echoClient (n + 1))).run (List.replicate n false)
 
 /-- `echoRun` is strict oracle PPT by `run_interpret_preprocess_open_of_bounded_growth`. -/
-example : IsOraclePPTOn encUnary (encPair encBits encBits) echoRun := by
+example : IsOraclePPTOn encUnary (encProd encBits encBits) echoRun := by
   unfold echoRun
   refine echoClient_isOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
     (operationEncoding := encFinEnum Unit)
@@ -141,7 +141,7 @@ example : IsOraclePPTOn encUnary (encPair encBits encBits) echoRun := by
     (growth := fun _ w => w.length + 1)
     (by fun_prop) echoHandler_isOraclePPTOn (ComputableInPolyTime.bitsReplicate false)
     (fun n state => n ≤ state.length) (fun n => by simp)
-    (PolyBounded.self.mono fun ⟨_, w⟩ => by simp only [length_encPair, encBits_apply]; omega)
+    (PolyBounded.self.mono fun ⟨_, w⟩ => by simp only [length_encProd, encBits_apply]; omega)
     (fun n request state hstate result hresult => by
       simpa only [encBits_apply] using
         echoHandler_preserve (k := n) (n := n) request state hstate result hresult)
@@ -186,7 +186,7 @@ private theorem varEchoClient_isOraclePPTOn :
   refine IsOraclePPTOn.iterateWith_of_bounded_growth (count := id) (initial := fun _ => [])
     ComputableInPolyTime.id' (.const []) ?_ (growth := fun _ => 1) (.const 1) ?_
   · have hreq : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 true)
-        (encPair encUnary encBits) encBits :=
+        (encProd encUnary encBits) encBits :=
       (ComputableInPolyTime.bitsReplicate true).comp (ComputableInPolyTime.fst _ _)
     exact IsOraclePPTOn.query_take () hreq (ComputableInPolyTime.const 1)
   · intro _ _ next hnext
@@ -203,7 +203,7 @@ private noncomputable def varEchoRun (n : ℕ) : WordOracleComp Unit (List Bool 
     (varEchoClient n)).run []
 
 /-- `varEchoRun` is strict oracle PPT even with `O(n²)` accumulated state and echoed replies. -/
-example : IsOraclePPTOn encUnary (encPair encBits encBits) varEchoRun := by
+example : IsOraclePPTOn encUnary (encProd encBits encBits) varEchoRun := by
   unfold varEchoRun
   refine varEchoClient_isOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
     (operationEncoding := encFinEnum Unit)
@@ -211,7 +211,7 @@ example : IsOraclePPTOn encUnary (encPair encBits encBits) varEchoRun := by
     (growth := fun _ w => w.length + 1)
     ComputableInPolyTime.id' echoHandler_isOraclePPTOn (.const [])
     (fun _ state => 0 ≤ state.length) (fun _ => Nat.zero_le _)
-    (PolyBounded.self.mono fun ⟨_, w⟩ => by simp only [length_encPair, encBits_apply]; omega)
+    (PolyBounded.self.mono fun ⟨_, w⟩ => by simp only [length_encProd, encBits_apply]; omega)
     (fun n request state _ result hresult => by
       simpa only [encBits_apply] using
         echoHandler_preserve (k := 0) (n := n) request state (Nat.zero_le _) result hresult)

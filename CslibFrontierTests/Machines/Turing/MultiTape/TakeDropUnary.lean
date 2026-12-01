@@ -15,9 +15,9 @@ open Turing.MultiTapeTM
 /-- The plain certificates instantiate on lists of unary numbers, at degree one. -/
 example :
     ComputableInDegree (fun p : List ℕ × ℕ => p.1.take p.2)
-      (encPair (encList encUnary) encUnary) (encList encUnary) 1 1 ∧
+      (encProd (encList encUnary) encUnary) (encList encUnary) 1 1 ∧
     ComputableInDegree (fun p : List ℕ × ℕ => p.1.drop p.2)
-      (encPair (encList encUnary) encUnary) (encList encUnary) 1 1 :=
+      (encProd (encList encUnary) encUnary) (encList encUnary) 1 1 :=
   ⟨ComputableInDegree.takeUnary encUnary, ComputableInDegree.dropUnary encUnary⟩
 
 /-! The machine's streaming semantics on a small encoded list, including an empty element. -/

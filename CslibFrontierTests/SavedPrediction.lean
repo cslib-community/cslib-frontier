@@ -22,13 +22,13 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Pseudoentropy
 -- Exposing computed encodings works inside larger expressions, including captured inputs.
 example {α : Type} (encoding : α ↪ List Bool) :
     ComputableInPolyTime (fun pair : α × List Bool =>
-      pair.2 ++ encPair encoding encBits (pair.1, pair.2.reverse))
-      (encPair encoding encBits) encBits := by fun_prop
+      pair.2 ++ encProd encoding encBits (pair.1, pair.2.reverse))
+      (encProd encoding encBits) encBits := by fun_prop
 
 example : ComputableInPolyTime (fun pair : List Bool × Bool =>
-    let word := encPair encBits encBool (pair.1.reverse, !pair.2)
-    (unframe word, (dropFrame word).headD false))
-    (encPair (encList encBool) encBool) (encPair encBits encBool) := by fun_prop
+    let word := encProd encBits encBool (pair.1.reverse, !pair.2)
+    (undelimit word, (dropDelimited word).headD false))
+    (encProd (encList encBool) encBool) (encProd encBits encBool) := by fun_prop
 
 -- An arbitrary encoding is not automatically an efficient transformation of raw words.
 example (encoding : List Bool ↪ List Bool)
@@ -47,10 +47,10 @@ example (raw : List Bool → List Bool → List Bool) (trial : Bool) (observatio
 
 example (raw : List Bool → List Bool → List Bool)
     (hraw : ComputableInPolyTime (fun pair => raw pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun pair : List Bool × List Bool =>
       SavedPrediction.evaluate raw (pair.1.take pair.2.length) pair.2.reverse)
-      (encPair (encList encBool) encBits) encBool := by
+      (encProd (encList encBool) encBits) encBool := by
   fail_if_success (clear hraw; fun_prop)
   fun_prop
 
@@ -66,20 +66,20 @@ private def firstLabel (values : List (Bool × Bool)) : ProbComp Bool :=
   pure (values.headD (false, false)).2
 
 private def firstLabelRaw (_coins input : List Bool) : List Bool :=
-  dropFrame (unframe (dropFrame input))
+  dropDelimited (undelimit (dropDelimited input))
 
 private theorem firstLabel_replay (base : List Bool) (values : List (Bool × Bool))
     (budget : ℕ) :
     ProbComp.eval (firstLabel values) = (uniformList budget).map (fun coins =>
-      (firstLabelRaw coins (encPair encBits (encList (encPair encBool encBool))
+      (firstLabelRaw coins (encProd encBits (encList (encProd encBool encBool))
         (base, values))).headD false) := by
-  have hbase : dropFrame (frame base) = [] := by
-    simpa using dropFrame_frame_append base []
+  have hbase : dropDelimited (delimit base) = [] := by
+    simpa using dropDelimited_delimit_append base []
   have hread (coins : List Bool) :
-      (firstLabelRaw coins (encPair encBits (encList (encPair encBool encBool))
+      (firstLabelRaw coins (encProd encBits (encList (encProd encBool encBool))
         (base, values))).headD false = (values.headD (false, false)).2 := by
     cases values <;>
-      simp [firstLabelRaw, encList_cons, hbase, unframe, dropFrame]
+      simp [firstLabelRaw, encList_cons, hbase, undelimit, dropDelimited]
   simp only [firstLabel, ProbComp.eval_pure, hread]
   exact (PMF.map_const _ _).symm
 
@@ -151,7 +151,7 @@ example (confidence c d : ℕ) :
 example {Param : Type} (input : Param ↪ List Bool) :
     ∃ (c d : ℕ) (evaluate : List Bool → List Bool → Bool),
       ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-        (encPair encBits encBits) encBool ∧
+        (encProd encBits encBits) encBool ∧
       ∀ a (params : Parameters) (state : State) (observation : List Bool),
         ProbComp.eval ((fun code => evaluate code observation) <$>
           SequenceLearner.candidates (signedPredict evaluate) (pure ([], true))
@@ -159,7 +159,7 @@ example {Param : Type} (input : Param ↪ List Bool) :
           ProbComp.eval (maskedSequencePredictor (pure ()) (fun _ => []) (fun _ => true)
             (fun _ => SequenceLearner.mask (signedPredict evaluate) params state ([], true))
             3 (fun values => pure (values.headD ([], false)).2) observation) := by
-  have htest : IsPPTOn (encPair input (encList (encPair encBits encBool))) encBool
+  have htest : IsPPTOn (encProd input (encList (encProd encBits encBool))) encBool
       (fun pair : Param × List (List Bool × Bool) => pure (pair.2.headD ([], false)).2) := by
     fun_prop
   obtain ⟨c, d, evaluate, hefficient, hrealize⟩ := SequenceLearner.exists_evaluator

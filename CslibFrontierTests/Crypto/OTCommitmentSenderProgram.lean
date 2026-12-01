@@ -34,19 +34,19 @@ noncomputable def finish (_ : ℕ) (history : List Bool) :
   return (if release then some (true, history.reverse.map fun r => (r, r ^^ true)) else none,
     privateCoin)
 
-theorem choose_isPPT : IsPPTOn (encPair encUnary encBits)
-    (encPair (encFinEnum (Fin 4 → Bool)) encBits) (fun p => choose p.1 p.2) := by
+theorem choose_isPPT : IsPPTOn (encProd encUnary encBits)
+    (encProd (encFinEnum (Fin 4 → Bool)) encBits) (fun p => choose p.1 p.2) := by
   have htable : ComputableInPolyTime (table true) encBool (encFinEnum (Fin 4 → Bool)) :=
     .of_finite _
   unfold choose
   ppt
 
-theorem finish_isPPT : IsPPTOn (encPair encUnary encBits)
-    (encPair (encOption (encPair encBool (encList (encPair encBool encBool)))) encBool)
+theorem finish_isPPT : IsPPTOn (encProd encUnary encBits)
+    (encProd (encOption (encProd encBool (encList (encProd encBool encBool)))) encBool)
     (fun p => finish p.1 p.2) := by
   have hpairs : ComputableInPolyTime
       (fun history : List Bool => history.reverse.map fun r => (r, r ^^ true))
-      encBits (encList (encPair encBool encBool)) :=
+      encBits (encList (encProd encBool encBool)) :=
     ComputableInPolyTime.mapWithInput
       (ComputableInPolyTime.bitsToList.comp ComputableInPolyTime.bitsReverse)
       ((ComputableInPolyTime.of_finite (fun r : Bool => (r, r ^^ true))).comp (.snd _ _))
@@ -63,17 +63,17 @@ theorem round_growth (k : ℕ) (st : List Bool) (t : Fin 4 → Bool) (middle : L
   simp [receive]
 
 -- Uniform over growing unary round counts and arbitrary charged initial histories.
-theorem simulator_isPPT : IsPPTOn (encPair encUnary encBits)
-    (encPair (encFinite Phased.Observation)
-      (encPair (encFinite Phased.Observation) (encPair encBits encBool)))
+theorem simulator_isPPT : IsPPTOn (encProd encUnary encBits)
+    (encProd (encFinite Phased.Observation)
+      (encProd (encFinite Phased.Observation) (encProd encBits encBool)))
     (fun p => senderClosedProgram choose receive p.1 p.2 finish) :=
   senderClosedProgram_isPPT encBits encBool choose receive finish choose_isPPT
     ComputableInPolyTime.id' finish_isPPT 1 round_growth
 
 -- One uniform machine for the concrete security schedule k=2n, initialized with empty history.
 example : IsPPTOn encUnary
-    (encPair (encFinite Phased.Observation)
-      (encPair (encFinite Phased.Observation) (encPair encBits encBool)))
+    (encProd (encFinite Phased.Observation)
+      (encProd (encFinite Phased.Observation) (encProd encBits encBool)))
     (fun n => senderClosedProgram choose receive (2 * n) [] finish) :=
   simulator_isPPT.preprocess (prepare := fun n : ℕ => (2 * n, ([] : List Bool)))
     (((ComputableInPolyTime.const 2).unary_mul' ComputableInPolyTime.id').prod
@@ -202,8 +202,8 @@ example : ComputableInPolyTime (fun st => doubling st ()) encBits encBits := by
 noncomputable def keepState (_ : ℕ) (st : List Bool) :
     ProbComp ((Fin 4 → Bool) × List Bool) := pure (table false false, st)
 
-example : IsPPTOn (encPair encUnary encBits)
-    (encPair (encFinEnum (Fin 4 → Bool)) encBits) (fun p => keepState p.1 p.2) := by
+example : IsPPTOn (encProd encUnary encBits)
+    (encProd (encFinEnum (Fin 4 → Bool)) encBits) (fun p => keepState p.1 p.2) := by
   unfold keepState
   ppt
 

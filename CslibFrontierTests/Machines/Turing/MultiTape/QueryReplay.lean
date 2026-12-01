@@ -101,8 +101,8 @@ example : ((machine reader).runFrom [true] (state 0) 1).cells 0 = [0, 0, 0] := b
   decide
 /-- The same concrete replay is certified with its actual binary local-window encoding. -/
 example : ComputableInSpace (machine reader).next
-    (encPair encConfig (encOption encBool)) encConfig
-    (fun p => (encPair encConfig (encOption encBool) p).length) :=
+    (encProd encConfig (encOption encBool)) encConfig
+    (fun p => (encProd encConfig (encOption encBool) p).length) :=
   machine_next_inSpace reader
 
 example : (encConfig (state 1)).length ≤ 1024 * (1 + 1) *

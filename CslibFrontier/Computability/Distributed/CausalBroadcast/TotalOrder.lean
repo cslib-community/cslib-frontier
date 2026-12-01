@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal
+public import CslibFrontier.Foundations.Data.List.Sort
 public import Cslib.Computability.Distributed.FLP.Impossibility
 import Cslib.Computability.Distributed.FLP.FairScheduler
 import Mathlib.Data.Finset.Max
@@ -89,8 +90,7 @@ and its fault-tolerance contrast against single-group Causal Broadcast (after Ha
   adapter reducing binary consensus to one-shot `TotalOrderBroadcastAlg`.
 * `Cslib.Distributed.CausalBroadcast.zeroFaultTotalOrderAlg`: deterministic fixed-sequencer
   one-shot algorithm solving `0`-fault `SolvesTotalOrderBroadcast`.
-* `Cslib.Distributed.CausalBroadcast.insertSorted`,
-  `Cslib.Distributed.CausalBroadcast.canonicalBatch`,
+* `Cslib.Distributed.CausalBroadcast.canonicalBatch`,
   `Cslib.Distributed.CausalBroadcast.runConsensusSlots`: executable canonical `[LinearOrder Msg]`
   batch-delivery engine for sequential consensus slots.
 * `Cslib.Distributed.CausalBroadcast.ConsensusSlotExec`: abstract discrete-time (`t : ℕ`) execution
@@ -451,30 +451,107 @@ private theorem projFLPState_recvEvent [DecidableEq P] [DecidableEq M]
     exact hhead _ _
   · simp [hq]
 
-private def bcastStepOpt [DecidableEq P] [DecidableEq M] (π : TotalOrderBroadcastAlg P M S Bool)
-    (s : BcastState P M S Bool) : BcastAction P M Bool → BcastState P M S Bool
+private def bcastStepOpt {V : Type*} [DecidableEq P] [DecidableEq M] [DecidableEq V]
+    (π : TotalOrderBroadcastAlg P M S V)
+    (s : BcastState P M S V) : BcastAction P M V → BcastState P M S V
   | some e => π.recvEvent e s
   | none => s
 
-private def liftBcastStates [DecidableEq P] [DecidableEq M]
-    (π : TotalOrderBroadcastAlg P M S Bool)
-    (s₀ : BcastState P M S Bool) (xs : ωSequence (Cslib.FLP.Action P M)) :
-    ℕ → BcastState P M S Bool
-  | 0 => s₀
-  | k + 1 =>
-    bcastStepOpt π (liftBcastStates π s₀ xs k) ((xs k).map fun m => ⟨m.dest, m.msg⟩)
+/-- Crash-faultiness is invariant across runs whose pending message multisets and action streams
+are related by a destination-preserving event map `f`. -/
+private theorem msgSim_faulty_iff {St₁ St₂ E₁ E₂ : Type*}
+    {msgs₁ : St₁ → Multiset E₁} {dest₁ : E₁ → P}
+    {msgs₂ : St₂ → Multiset E₂} {dest₂ : E₂ → P}
+    {f : E₁ → E₂} (hf_dest : ∀ e, dest₂ (f e) = dest₁ e)
+    {ss₁ : ωSequence St₁} {xs₁ : ωSequence (Option E₁)}
+    {ss₂ : ωSequence St₂} {xs₂ : ωSequence (Option E₂)}
+    (hmsgs : ∀ k, msgs₂ (ss₂ k) = (msgs₁ (ss₁ k)).map f)
+    (hxs : ∀ k, xs₂ k = (xs₁ k).map f) (p : P) :
+    (∃ k, (∃ e ∈ msgs₁ (ss₁ k), dest₁ e = p) ∧
+        ∀ j, k ≤ j → ∀ e', xs₁ j = some e' → dest₁ e' ≠ p) ↔
+    (∃ k, (∃ m ∈ msgs₂ (ss₂ k), dest₂ m = p) ∧
+        ∀ j, k ≤ j → ∀ m', xs₂ j = some m' → dest₂ m' ≠ p) := by
+  constructor
+  · rintro ⟨k, ⟨e, he, hdest⟩, hstop⟩
+    refine ⟨k, ⟨f e, hmsgs k ▸ Multiset.mem_map_of_mem f he, (hf_dest e).trans hdest⟩,
+      fun j hkj m' hxj => ?_⟩
+    rw [hxs j, Option.map_eq_some_iff] at hxj
+    obtain ⟨e', hxj', rfl⟩ := hxj
+    exact (hf_dest e').symm ▸ hstop j hkj e' hxj'
+  · rintro ⟨k, ⟨m, hm, hdest⟩, hstop⟩
+    rw [hmsgs k, Multiset.mem_map] at hm
+    obtain ⟨e, he, rfl⟩ := hm
+    exact ⟨k, ⟨e, he, (hf_dest e).symm.trans hdest⟩, fun j hkj e' hxj =>
+      (hf_dest e') ▸ hstop j hkj (f e') (by rw [hxs j, hxj]; rfl)⟩
 
-private theorem liftBcastStates_sim [DecidableEq P] [DecidableEq M]
-    (π : TotalOrderBroadcastAlg P M S Bool)
-    {s₀ : BcastState P M S Bool} {ss : ωSequence (Cslib.FLP.State P M S)}
-    {xs : ωSequence (Cslib.FLP.Action P M)}
-    (h0 : ss 0 = projFLPState s₀)
-    (he : (consensusOfTotalOrderBroadcast π).lts.OmegaExecution ss xs) :
-    let ss_b : ωSequence (BcastState P M S Bool) := ωSequence.mk (liftBcastStates π s₀ xs)
-    let xs_b : ωSequence (BcastAction P M Bool) := xs.map (Option.map fun m => ⟨m.dest, m.msg⟩)
-    (∀ k, ss k = projFLPState (ss_b k)) ∧ π.lts.OmegaExecution ss_b xs_b := by
-  intro ss_b xs_b
-  have hproj : ∀ k, ss k = projFLPState (ss_b k) := by
+/-- Process fairness is invariant across runs whose pending message multisets and action streams
+are related by an injective destination-preserving event map `f`. -/
+private theorem msgSim_fair_iff {St₁ St₂ E₁ E₂ : Type*}
+    {msgs₁ : St₁ → Multiset E₁} {dest₁ : E₁ → P}
+    {msgs₂ : St₂ → Multiset E₂} {dest₂ : E₂ → P}
+    {f : E₁ → E₂} (hf_inj : Function.Injective f) (hf_dest : ∀ e, dest₂ (f e) = dest₁ e)
+    {ss₁ : ωSequence St₁} {xs₁ : ωSequence (Option E₁)}
+    {ss₂ : ωSequence St₂} {xs₂ : ωSequence (Option E₂)}
+    (hmsgs : ∀ k, msgs₂ (ss₂ k) = (msgs₁ (ss₁ k)).map f)
+    (hxs : ∀ k, xs₂ k = (xs₁ k).map f) (p : P) :
+    (∀ e, dest₁ e = p → ∀ k, e ∈ msgs₁ (ss₁ k) → ∃ j, k ≤ j ∧ xs₁ j = some e) ↔
+    (∀ m, dest₂ m = p → ∀ k, m ∈ msgs₂ (ss₂ k) → ∃ j, k ≤ j ∧ xs₂ j = some m) := by
+  constructor
+  · intro hf m hdest k hm
+    rw [hmsgs k, Multiset.mem_map] at hm
+    obtain ⟨e, he, rfl⟩ := hm
+    obtain ⟨j, hkj, hxj⟩ := hf e ((hf_dest e).symm.trans hdest) k he
+    exact ⟨j, hkj, by rw [hxs j, hxj]; rfl⟩
+  · intro hf e hdest k he
+    obtain ⟨j, hkj, hxj⟩ :=
+      hf (f e) ((hf_dest e).trans hdest) k (hmsgs k ▸ Multiset.mem_map_of_mem f he)
+    rw [hxs j, Option.map_eq_some_iff] at hxj
+    obtain ⟨e', hxj', hfe⟩ := hxj
+    exact ⟨j, hkj, hf_inj hfe ▸ hxj'⟩
+
+/-- Transfer `AdmissibleRun` along equivalences of crash-faultiness and process fairness. -/
+private theorem bcastAdmissible_of_equiv {V : Type*}
+    [Fintype P] [DecidableEq P] [DecidableEq M] [DecidableEq V]
+    {π : TotalOrderBroadcastAlg P M S V} {inp : P → V} {f : ℕ}
+    {ss : ωSequence (BcastState P M S V)} {xs : ωSequence (BcastAction P M V)}
+    {P_faulty P_fair : P → Prop}
+    (h0 : ss 0 = π.start inp) (he : π.lts.OmegaExecution ss xs)
+    (hfair_run : ∀ p, P_faulty p ∨ P_fair p) (hnum : {p | P_faulty p}.ncard ≤ f)
+    (hfault : ∀ p, P_faulty p ↔ TotalOrderBroadcastAlg.BcastProcFaulty p ss xs)
+    (hfair : ∀ p, P_fair p ↔ TotalOrderBroadcastAlg.BcastProcFair p ss xs) :
+    π.AdmissibleRun inp f ss xs := by
+  refine ⟨h0, he, fun p => (hfair_run p).imp (hfault p).mp (hfair p).mp, ?_⟩
+  have hset : {p | TotalOrderBroadcastAlg.BcastProcFaulty p ss xs} = {p | P_faulty p} := by
+    ext p; exact (hfault p).symm
+  simpa [TotalOrderBroadcastAlg.bcastNumProcFaulty, hset] using hnum
+
+/-- Lift an infinite execution of a `Cslib.FLP.Algorithm` back to a `TotalOrderBroadcastAlg` along
+a state projection `proj` and an injective destination-preserving event embedding `mapEvt` with
+left partial inverse `unEvt`. -/
+private theorem liftFLPToBcast {M' V : Type*}
+    [DecidableEq P] [DecidableEq M] [DecidableEq M'] [DecidableEq V]
+    {a : Cslib.FLP.Algorithm P M' S} {π : TotalOrderBroadcastAlg P M S V}
+    {mapEvt : BcastEvent P M V → Cslib.FLP.Message P M'}
+    (hmap_inj : Function.Injective mapEvt) (hmap_dest : ∀ e, (mapEvt e).dest = e.dest)
+    (unEvt : Cslib.FLP.Message P M' → Option (BcastEvent P M V))
+    (hun : ∀ e, unEvt (mapEvt e) = some e)
+    (proj : BcastState P M S V → Cslib.FLP.State P M' S)
+    (hproj_msgs : ∀ s, (proj s).msgs = s.msgs.map mapEvt)
+    (hproj_step : ∀ e s, proj (π.recvEvent e s) = a.recvMsg (mapEvt e) (proj s))
+    {s₀ : BcastState P M S V} {ss : ωSequence (Cslib.FLP.State P M' S)}
+    {xs : ωSequence (Cslib.FLP.Action P M')}
+    (h0 : ss 0 = proj s₀) (he : a.lts.OmegaExecution ss xs) :
+    ∃ ss_b xs_b,
+      ss_b 0 = s₀ ∧
+      (∀ k, xs_b k = (xs k).bind unEvt) ∧
+      (∀ k, ss k = proj (ss_b k)) ∧
+      π.lts.OmegaExecution ss_b xs_b ∧
+      (∀ p, Cslib.FLP.ProcFaulty p ss xs ↔ TotalOrderBroadcastAlg.BcastProcFaulty p ss_b xs_b) ∧
+      (∀ p, Cslib.FLP.ProcFair p ss xs ↔ TotalOrderBroadcastAlg.BcastProcFair p ss_b xs_b) := by
+  let xs_b : ωSequence (BcastAction P M V) := xs.map (·.bind unEvt)
+  let ss_b : ωSequence (BcastState P M S V) :=
+    ωSequence.mk (Nat.rec s₀ fun k acc => bcastStepOpt π acc (xs_b k))
+  have hproj : ∀ k, ss k = proj (ss_b k) := by
     intro k
     induction k with
     | zero => exact h0
@@ -484,138 +561,68 @@ private theorem liftBcastStates_sim [DecidableEq P] [DecidableEq M]
       | none =>
         rw [hact] at htr
         have heq := Cslib.FLP.Algorithm.tr_none htr
-        simpa [ss_b, liftBcastStates, bcastStepOpt, hact, ← heq] using ih
+        simpa [ss_b, xs_b, ωSequence.get_map, bcastStepOpt, hact, ← heq] using ih
       | some m =>
         rw [hact] at htr
-        rcases htr with ⟨_, hstep⟩
-        have hm_b : bcastEventToFLP ⟨m.dest, m.msg⟩ = m := by cases m; rfl
-        rw [hstep, ih]
-        simpa [ss_b, liftBcastStates, bcastStepOpt, hact, hm_b] using
-          (projFLPState_recvEvent π ⟨m.dest, m.msg⟩ (ss_b k)).symm
-  refine ⟨hproj, fun k => ?_⟩
-  have htr := he k
-  cases hact : xs k with
-  | none =>
-    simp [xs_b, ss_b, ωSequence.get_map, hact, TotalOrderBroadcastAlg.lts, liftBcastStates,
-      bcastStepOpt]
-  | some m =>
-    rw [hact] at htr
-    rcases htr with ⟨hmem, _⟩
-    rw [hproj k] at hmem
-    simp only [projFLPState, Multiset.mem_map] at hmem
-    obtain ⟨e, he_mem, he_eq⟩ := hmem
-    have he_m : e = ⟨m.dest, m.msg⟩ := by
-      rw [← he_eq]; cases e; rfl
-    subst he_m
-    have hxs_k : xs_b k = some ⟨m.dest, m.msg⟩ := by simp [xs_b, ωSequence.get_map, hact]
-    rw [hxs_k]
-    exact ⟨he_mem, by simp [ss_b, liftBcastStates, bcastStepOpt, hact]⟩
+        rcases htr with ⟨hmem, hstep⟩
+        rw [ih, hproj_msgs, Multiset.mem_map] at hmem
+        obtain ⟨e, _, rfl⟩ := hmem
+        rw [hstep, ih, ← hproj_step e (ss_b k)]
+        simp [ss_b, xs_b, ωSequence.get_map, bcastStepOpt, hact, hun e]
+  have hstep : ∀ k, xs k = (xs_b k).map mapEvt ∧ π.lts.Tr (ss_b k) (xs_b k) (ss_b (k + 1)) := by
+    intro k
+    have htr := he k
+    cases hact : xs k with
+    | none =>
+      simp [xs_b, ss_b, ωSequence.get_map, hact, TotalOrderBroadcastAlg.lts, bcastStepOpt]
+    | some m =>
+      rw [hact] at htr
+      rcases htr with ⟨hmem, _⟩
+      rw [hproj k, hproj_msgs, Multiset.mem_map] at hmem
+      obtain ⟨e, he_mem, rfl⟩ := hmem
+      have hxk : xs_b k = some e := by simp [xs_b, ωSequence.get_map, hact, hun e]
+      exact ⟨by simp [hxk], hxk ▸ ⟨he_mem, by simp [ss_b, bcastStepOpt, hxk]⟩⟩
+  have hmsgs : ∀ k, (ss k).msgs = (ss_b k).msgs.map mapEvt := fun k => by
+    rw [hproj k, hproj_msgs]
+  exact ⟨ss_b, xs_b, rfl, fun _ => rfl, hproj, fun k => (hstep k).2,
+    fun p => (msgSim_faulty_iff hmap_dest hmsgs (fun k => (hstep k).1) p).symm,
+    fun p => (msgSim_fair_iff hmap_inj hmap_dest hmsgs (fun k => (hstep k).1) p).symm⟩
 
-private theorem procFaulty_iff_bcastProcFaulty
-    {ss : ωSequence (Cslib.FLP.State P M S)} {xs : ωSequence (Cslib.FLP.Action P M)}
-    {ss_b : ωSequence (BcastState P M S Bool)}
-    (hproj : ∀ k, ss k = projFLPState (ss_b k)) (p : P) :
-    Cslib.FLP.ProcFaulty p ss xs ↔
-      TotalOrderBroadcastAlg.BcastProcFaulty p ss_b
-        (xs.map (Option.map fun m => ⟨m.dest, m.msg⟩)) := by
-  constructor
-  · rintro ⟨k, ⟨m, hm_mem, hm_dest⟩, hstop⟩
-    rw [hproj k] at hm_mem
-    simp only [projFLPState, Multiset.mem_map] at hm_mem
-    obtain ⟨e, he_mem, rfl⟩ := hm_mem
-    refine ⟨k, ⟨e, he_mem, hm_dest⟩, fun j hkj e' hxs => ?_⟩
-    simp only [ωSequence.get_map] at hxs
-    cases hxj : xs j with
-    | none => simp [hxj] at hxs
-    | some m' =>
-      simp only [hxj, Option.map_some, Option.some.injEq] at hxs
-      subst hxs
-      exact hstop j hkj m' hxj
-  · rintro ⟨k, ⟨e, he_mem, he_dest⟩, hstop⟩
-    refine ⟨k, ⟨bcastEventToFLP e, ?_, he_dest⟩, fun j hkj m' hxj => ?_⟩
-    · rw [hproj k]
-      exact Multiset.mem_map_of_mem bcastEventToFLP he_mem
-    · have hxs : (xs.map (Option.map fun m => (⟨m.dest, m.msg⟩ : BcastEvent P M Bool))) j =
-          some ⟨m'.dest, m'.msg⟩ := by
-        simp [ωSequence.get_map, hxj]
-      exact hstop j hkj ⟨m'.dest, m'.msg⟩ hxs
-
-private theorem procFair_iff_bcastProcFair
-    {ss : ωSequence (Cslib.FLP.State P M S)} {xs : ωSequence (Cslib.FLP.Action P M)}
-    {ss_b : ωSequence (BcastState P M S Bool)}
-    (hproj : ∀ k, ss k = projFLPState (ss_b k)) (p : P) :
-    Cslib.FLP.ProcFair p ss xs ↔
-      TotalOrderBroadcastAlg.BcastProcFair p ss_b
-        (xs.map (Option.map fun m => ⟨m.dest, m.msg⟩)) := by
-  constructor
-  · intro hfair e he_dest k he_mem
-    have hm_mem : bcastEventToFLP e ∈ (ss k).msgs := by
-      rw [hproj k]
-      exact Multiset.mem_map_of_mem bcastEventToFLP he_mem
-    obtain ⟨j, hkj, hxj⟩ := hfair (bcastEventToFLP e) he_dest k hm_mem
-    have he_inv : (⟨(bcastEventToFLP e).dest, (bcastEventToFLP e).msg⟩ : BcastEvent P M Bool) =
-        e := by
-      cases e; rfl
-    exact ⟨j, hkj, by simp [ωSequence.get_map, hxj, he_inv]⟩
-  · intro hfair m hm_dest k hm_mem
-    rw [hproj k] at hm_mem
-    simp only [projFLPState, Multiset.mem_map] at hm_mem
-    obtain ⟨e, he_mem, rfl⟩ := hm_mem
-    obtain ⟨j, hkj, hxj⟩ := hfair e hm_dest k he_mem
-    simp only [ωSequence.get_map] at hxj
-    cases hx : xs j with
-    | none => simp [hx] at hxj
-    | some m' =>
-      simp only [hx, Option.map_some, Option.some.injEq] at hxj
-      have hm_eq : bcastEventToFLP e = m' := by
-        rw [← hxj]; cases m'; rfl
-      exact ⟨j, hkj, hx.trans (congrArg some hm_eq.symm)⟩
-
-private theorem exists_zero_fault_extension [Fintype P] [DecidableEq P] [DecidableEq M]
-    (a : Cslib.FLP.Algorithm P M S)
-    (inp : P → Bool) {s : Cslib.FLP.State P M S} (hr : a.Reachable inp s) :
-    ∃ (K : ℕ) (ss : ωSequence (Cslib.FLP.State P M S)) (xs : ωSequence (Cslib.FLP.Action P M)),
-      ss K = s ∧ a.AdmissibleRun inp 0 ss xs ∧ ∀ p, Cslib.FLP.ProcFair p ss xs := by
-  obtain ⟨xl_pref, hmtr_pref⟩ := hr
-  let d : Cslib.FLP.DeliverMsg P M S := fun st m => ([some m], a.recvMsg m st)
-  have hd : a.FairDeliverMsg d Set.univ (fun _ => True) := by
-    rintro st m ⟨hm_in, _, _⟩
-    exact ⟨LTS.MTr.stepL (by exact ⟨hm_in, rfl⟩) LTS.MTr.refl, List.mem_singleton.mpr rfl, trivial⟩
+/-- Extend any finite execution `a.lts.MTr s₀ xl s` of a `Cslib.FLP.Algorithm` to an infinite
+execution where every process is `Cslib.FLP.ProcFair`. -/
+private theorem flp_fair_extension {M' : Type*} [DecidableEq P] [DecidableEq M']
+    (a : Cslib.FLP.Algorithm P M' S) {s₀ s : Cslib.FLP.State P M' S}
+    {xl : List (Cslib.FLP.Action P M')} (hmtr : a.lts.MTr s₀ xl s) :
+    ∃ ss xs_tail, ss 0 = s₀ ∧ ss xl.length = s ∧
+      a.lts.OmegaExecution ss (xl ++ω xs_tail) ∧
+      ∀ p, Cslib.FLP.ProcFair p ss (xl ++ω xs_tail) := by
   obtain ⟨ss_tail, he_tail, hs0_tail, _, _, _, hfair_tail⟩ :=
-    Cslib.FLP.FairScheduler.fair_omegaExecution hd s trivial
-  let xs_tail := (a.fairSegActions d Set.univ s).flatten
+    Cslib.FLP.FairScheduler.fair_omegaExecution
+      (Cslib.FLP.PseudoConsensus.simpleDeliver_fair (a := a) Set.univ) s trivial
+  let xs_tail := (a.fairSegActions (a.simpleDeliver Set.univ) Set.univ s).flatten
   obtain ⟨ss_full, he_full, hs0_full, hsK_full, hdrop_ss⟩ :=
-    LTS.OmegaExecution.append hmtr_pref he_tail hs0_tail
-  let xs_full := xl_pref ++ω xs_tail
-  have hdrop_xs : xs_full.drop xl_pref.length = xs_tail := by
-    simp [xs_full, ωSequence.drop_append_of_le_length]
-  have hfair_full : ∀ p, Cslib.FLP.ProcFair p ss_full xs_full := by
+    LTS.OmegaExecution.append hmtr he_tail hs0_tail
+  have hfair_full : ∀ p, Cslib.FLP.ProcFair p ss_full (xl ++ω xs_tail) := by
     intro p
-    rw [← Cslib.FLP.Algorithm.drop_procFair_iff he_full p xl_pref.length, hdrop_ss, hdrop_xs]
+    rw [← Cslib.FLP.Algorithm.drop_procFair_iff he_full p xl.length, hdrop_ss,
+      ωSequence.drop_append_ωSequence]
     exact hfair_tail p (Set.mem_univ p)
-  exact ⟨xl_pref.length, ss_full, xs_full, hsK_full,
-    Cslib.FLP.AdmissibleRun.fault_zero.mpr ⟨hs0_full, he_full, hfair_full⟩, hfair_full⟩
+  exact ⟨ss_full, xs_tail, hs0_full, hsK_full, he_full, hfair_full⟩
 
 private theorem liftAdmissibleRun [Fintype P] [DecidableEq P] [DecidableEq M]
     (π : TotalOrderBroadcastAlg P M S Bool) {inp : P → Bool} {f : ℕ}
     {ss : ωSequence (Cslib.FLP.State P M S)} {xs : ωSequence (Cslib.FLP.Action P M)}
     (hadm : (consensusOfTotalOrderBroadcast π).AdmissibleRun inp f ss xs) :
-    let ss_b : ωSequence (BcastState P M S Bool) :=
-      ωSequence.mk (liftBcastStates π (π.start inp) xs)
-    let xs_b : ωSequence (BcastAction P M Bool) := xs.map (Option.map fun m => ⟨m.dest, m.msg⟩)
-    (∀ k, ss k = projFLPState (ss_b k)) ∧ π.AdmissibleRun inp f ss_b xs_b := by
-  intro ss_b xs_b
+    ∃ ss_b xs_b,
+      (∀ k, ss k = projFLPState (ss_b k)) ∧
+      π.AdmissibleRun inp f ss_b xs_b ∧
+      (∀ p, Cslib.FLP.ProcFair p ss xs ↔ TotalOrderBroadcastAlg.BcastProcFair p ss_b xs_b) := by
   rcases hadm with ⟨hs0, he, hfair_run, hnum⟩
-  obtain ⟨hproj, he_b⟩ :=
-    liftBcastStates_sim π (hs0.trans (projFLPState_start π inp).symm) he
-  refine ⟨hproj, rfl, he_b, fun q => ?_, ?_⟩
-  · rcases hfair_run q with hfq | hfairq
-    · exact Or.inl ((procFaulty_iff_bcastProcFaulty hproj q).mp hfq)
-    · exact Or.inr ((procFair_iff_bcastProcFair hproj q).mp hfairq)
-  · have hfault_eq : {q | TotalOrderBroadcastAlg.BcastProcFaulty q ss_b xs_b} =
-        {q | Cslib.FLP.ProcFaulty q ss xs} := by
-      ext q; exact (procFaulty_iff_bcastProcFaulty hproj q).symm
-    simpa [TotalOrderBroadcastAlg.bcastNumProcFaulty, Cslib.FLP.numProcFaulty, hfault_eq] using hnum
+  obtain ⟨ss_b, xs_b, hs0_b, _, hproj, he_b, hfault, hfair⟩ := liftFLPToBcast
+    bcastEventToFLP_injective (fun _ => rfl) (fun m => some ⟨m.dest, m.msg⟩) (fun ⟨_, _⟩ => rfl)
+    projFLPState (fun _ => rfl) (projFLPState_recvEvent π)
+    (hs0.trans (projFLPState_start π inp).symm) he
+  exact ⟨ss_b, xs_b, hproj, bcastAdmissible_of_equiv hs0_b he_b hfair_run hnum hfault hfair, hfair⟩
 
 /-- One-shot initial-broadcast reduction step from `TotalOrderBroadcastAlg` to binary Consensus in
 `Cslib.FLP` (toward #7297, after [HadzilacosToueg1994], §7.2.1, Figure 13 & Theorem 13, p. 58 and
@@ -629,17 +636,16 @@ theorem consensusOfTotalOrderBroadcast_consensus [Fintype P] [DecidableEq P] [De
   obtain ⟨⟨hval, hint, hagr⟩, htot⟩ := hπ
   let a := consensusOfTotalOrderBroadcast π
   refine ⟨?_, ?_⟩
-  · intro inp s hr
-    obtain ⟨K, ss, xs, hsK, hadm0, hfair_all⟩ := exists_zero_fault_extension a inp hr
-    have hadmf : a.AdmissibleRun inp f ss xs :=
-      Cslib.FLP.AdmissibleRun.fault_mono (Nat.zero_le f) hadm0
-    obtain ⟨hproj, hadm_b⟩ := liftAdmissibleRun π hadmf
-    set ss_b : ωSequence (BcastState P M S Bool) :=
-      ωSequence.mk (liftBcastStates π (π.start inp) xs)
-    set xs_b : ωSequence (BcastAction P M Bool) := xs.map (Option.map fun m => ⟨m.dest, m.msg⟩)
+  · intro inp s ⟨xl, hmtr⟩
+    obtain ⟨ss, xs_tail, hs0, hsK, he, hfair_all⟩ := flp_fair_extension a hmtr
+    have hadmf : a.AdmissibleRun inp f ss (xl ++ω xs_tail) :=
+      Cslib.FLP.AdmissibleRun.fault_mono (Nat.zero_le f)
+        (Cslib.FLP.AdmissibleRun.fault_zero.mpr ⟨hs0, he, hfair_all⟩)
+    obtain ⟨ss_b, xs_b, hproj, hadm_b, hfair_iff⟩ := liftAdmissibleRun π hadmf
     have he_b : π.lts.OmegaExecution ss_b xs_b := hadm_b.2.1
     have hfair_b : ∀ p, TotalOrderBroadcastAlg.BcastProcFair p ss_b xs_b := fun p =>
-      (procFair_iff_bcastProcFair hproj p).mp (hfair_all p)
+      (hfair_iff p).mp (hfair_all p)
+    let K := xl.length
     have hextract_head : ∀ p b, s.ProcDecided p b →
         ∃ d, ((ss_b K).proc p).delivered.head? = some d ∧ d.payload = b := by
       intro p b hdec
@@ -656,56 +662,27 @@ theorem consensusOfTotalOrderBroadcast_consensus [Fintype P] [DecidableEq P] [De
         hagr inp ss_b xs_b hadm_b p₁ p₂ (hfair_b p₁) (hfair_b p₂) d₁ K hd₁_mem_K
       obtain ⟨K₂, hd₂_p₁⟩ :=
         hagr inp ss_b xs_b hadm_b p₂ p₁ (hfair_b p₂) (hfair_b p₁) d₂ K hd₂_mem_K
+      -- At a common later time `M_idx`, both logs start with their decided heads and contain
+      -- both heads, so total order forces `d₁ = d₂`.
       let M_idx := max K (max K₁ K₂)
-      have hpref₁_K : ((ss_b K).proc p₁).delivered <+: ((ss_b M_idx).proc p₁).delivered :=
-        π.mTr_delivered_prefix (he_b.extract_mTr (Nat.le_max_left _ _)) p₁
-      have hpref₂_K : ((ss_b K).proc p₂).delivered <+: ((ss_b M_idx).proc p₂).delivered :=
-        π.mTr_delivered_prefix (he_b.extract_mTr (Nat.le_max_left _ _)) p₂
-      have hd₂_M₁ : d₂ ∈ ((ss_b M_idx).proc p₁).delivered :=
-        (π.mTr_delivered_prefix (he_b.extract_mTr (by omega)) p₁).subset hd₂_p₁
-      have hd₁_M₂ : d₁ ∈ ((ss_b M_idx).proc p₂).delivered :=
-        (π.mTr_delivered_prefix (he_b.extract_mTr (by omega)) p₂).subset hd₁_p₂
-      have hd₁_M₁ : d₁ ∈ ((ss_b M_idx).proc p₁).delivered := hpref₁_K.subset hd₁_mem_K
-      have hd₂_M₂ : d₂ ∈ ((ss_b M_idx).proc p₂).delivered := hpref₂_K.subset hd₂_mem_K
-      have hhead₁_M : ((ss_b M_idx).proc p₁).delivered.head? = some d₁ := by
-        obtain ⟨t₁, ht₁⟩ := hpref₁_K
-        cases hl₁ : ((ss_b K).proc p₁).delivered with
-        | nil => simp [hl₁] at hd₁_head
-        | cons x xs₁ =>
-          simp only [hl₁, List.head?_cons, Option.some.injEq] at hd₁_head
-          rw [← ht₁, hl₁, hd₁_head]; rfl
-      have hhead₂_M : ((ss_b M_idx).proc p₂).delivered.head? = some d₂ := by
-        obtain ⟨t₂, ht₂⟩ := hpref₂_K
-        cases hl₂ : ((ss_b K).proc p₂).delivered with
-        | nil => simp [hl₂] at hd₂_head
-        | cons x xs₂ =>
-          simp only [hl₂, List.head?_cons, Option.some.injEq] at hd₂_head
-          rw [← ht₂, hl₂, hd₂_head]; rfl
+      have hpref : ∀ p k, k ≤ M_idx →
+          ((ss_b k).proc p).delivered <+: ((ss_b M_idx).proc p).delivered :=
+        fun p _ hk => π.mTr_delivered_prefix (he_b.extract_mTr hk) p
+      have hhead : ∀ p d, ((ss_b K).proc p).delivered.head? = some d →
+          ∃ l, ((ss_b M_idx).proc p).delivered = d :: l := fun p d h => by
+        obtain ⟨t, ht⟩ := hpref p K (Nat.le_max_left _ _)
+        obtain ⟨l, hl⟩ := List.head?_eq_some_iff.mp h
+        exact ⟨l ++ t, by rw [← ht, hl, List.cons_append]⟩
+      obtain ⟨l₁, hl₁⟩ := hhead p₁ d₁ hd₁_head
+      obtain ⟨l₂, hl₂⟩ := hhead p₂ d₂ hd₂_head
+      have hd₂_M₁ := (hpref p₁ K₂ (by omega)).subset hd₂_p₁
+      have hd₁_M₂ := (hpref p₂ K₁ (by omega)).subset hd₁_p₂
       by_cases hdeq : d₁ = d₂
       · rw [hdeq]
-      · have hidx₁_zero : ((ss_b M_idx).proc p₁).delivered.idxOf d₁ = 0 := by
-          cases hl : ((ss_b M_idx).proc p₁).delivered with
-          | nil => simp [hl] at hhead₁_M
-          | cons x xs₁ =>
-            simp only [hl, List.head?_cons, Option.some.injEq] at hhead₁_M
-            subst hhead₁_M; simp
-        have hidx₂_pos : 0 < ((ss_b M_idx).proc p₁).delivered.idxOf d₂ := by
-          cases hl : ((ss_b M_idx).proc p₁).delivered with
-          | nil => simp [hl] at hhead₁_M
-          | cons x xs₁ =>
-            simp only [hl, List.head?_cons, Option.some.injEq] at hhead₁_M
-            subst hhead₁_M
-            rw [List.idxOf_cons_ne _ hdeq]
-            omega
-        have hidx₂_zero : ((ss_b M_idx).proc p₂).delivered.idxOf d₂ = 0 := by
-          cases hl : ((ss_b M_idx).proc p₂).delivered with
-          | nil => simp [hl] at hhead₂_M
-          | cons x xs₂ =>
-            simp only [hl, List.head?_cons, Option.some.injEq] at hhead₂_M
-            subst hhead₂_M; simp
-        have hord := (htot inp ss_b xs_b hadm_b p₁ p₂ (hfair_b p₁) (hfair_b p₂)
-          d₁ d₂ M_idx M_idx hd₁_M₁ hd₂_M₁ hd₁_M₂ hd₂_M₂).mp (by omega)
-        omega
+      · have hord := htot inp ss_b xs_b hadm_b p₁ p₂ (hfair_b p₁) (hfair_b p₂)
+          d₁ d₂ M_idx M_idx (by simp [hl₁]) hd₂_M₁ hd₁_M₂ (by simp [hl₂])
+        rw [hl₁, hl₂] at hord
+        simp [List.idxOf_cons_ne, hdeq, Ne.symm hdeq] at hord
     · rintro b ⟨p, hp⟩
       obtain ⟨d, hd_head, rfl⟩ := hextract_head p b hp
       have hd_mem : d ∈ ((ss_b K).proc p).delivered := List.mem_of_head? hd_head
@@ -715,13 +692,8 @@ theorem consensusOfTotalOrderBroadcast_consensus [Fintype P] [DecidableEq P] [De
     rcases hadm.2.2.1 p with hfaulty | hfair
     · exact Or.inl hfaulty
     · right
-      obtain ⟨hproj, hadm_b⟩ := liftAdmissibleRun π hadm
-      set ss_b : ωSequence (BcastState P M S Bool) :=
-        ωSequence.mk (liftBcastStates π (π.start inp) xs)
-      set xs_b : ωSequence (BcastAction P M Bool) := xs.map (Option.map fun m => ⟨m.dest, m.msg⟩)
-      have hfair_p : TotalOrderBroadcastAlg.BcastProcFair p ss_b xs_b :=
-        (procFair_iff_bcastProcFair hproj p).mp hfair
-      obtain ⟨k, hk_mem⟩ := hval inp ss_b xs_b hadm_b p hfair_p
+      obtain ⟨ss_b, xs_b, hproj, hadm_b, hfair_iff⟩ := liftAdmissibleRun π hadm
+      obtain ⟨k, hk_mem⟩ := hval inp ss_b xs_b hadm_b p ((hfair_iff p).mp hfair)
       cases hl : ((ss_b k).proc p).delivered with
       | nil => simp [hl] at hk_mem
       | cons d₀ rest =>
@@ -754,18 +726,10 @@ private theorem solvesTotalOrderBroadcast_comapBoolPayload [Fintype P]
   let mapEvt : BcastEvent P M Bool → BcastEvent P M V :=
     fun e => ⟨e.dest, e.evt.map enc id⟩
   have hmapEvt_inj : Function.Injective mapEvt := by
-    rintro ⟨d₁, b₁ | m₁⟩ ⟨d₂, b₂ | m₂⟩ h
-    · simp only [mapEvt, BcastEvent.mk.injEq, Sum.map_inl, Sum.inl.injEq] at h
-      obtain ⟨rfl, henc⟩ := h
-      have hbeq : b₁ = b₂ := by
-        have h := congrArg dec henc
-        rwa [hdec_enc, hdec_enc] at h
-      subst hbeq
-      rfl
-    · simp [mapEvt] at h
-    · simp [mapEvt] at h
-    · simp only [mapEvt, BcastEvent.mk.injEq, Sum.map_inr, id_eq, Sum.inr.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h; rfl
+    rintro ⟨d₁, e₁⟩ ⟨d₂, e₂⟩ h
+    simp only [mapEvt, BcastEvent.mk.injEq] at h
+    rw [h.1, Sum.map_injective.2 ⟨Function.LeftInverse.injective hdec_enc,
+      Function.injective_id⟩ h.2]
   let mapMsg : BcastMsg P V → BcastMsg P Bool := fun m => ⟨m.sender, dec m.payload⟩
   let πB := comapBoolPayload v₀ v₁ π
   have hlift : ∀ inp ssB xsB, πB.AdmissibleRun inp f ssB xsB →
@@ -773,24 +737,18 @@ private theorem solvesTotalOrderBroadcast_comapBoolPayload [Fintype P]
         (∀ k p, ((ssB k).proc p).delivered = (((ssV k).proc p).delivered).map mapMsg) ∧
         (∀ p, TotalOrderBroadcastAlg.BcastProcFair p ssB xsB ↔
           TotalOrderBroadcastAlg.BcastProcFair p ssV xsV) := by
-    intro inp ssB xsB hadmB
-    rcases hadmB with ⟨hs0B, heB, hfairRunB, hnumB⟩
+    intro inp ssB xsB ⟨hs0B, heB, hfairRunB, hnumB⟩
     let xsV : ωSequence (BcastAction P M V) := xsB.map (Option.map mapEvt)
-    let stepV : BcastState P M S V → BcastAction P M V → BcastState P M S V :=
-      fun s act => match act with | some e => π.recvEvent e s | none => s
-    let mkStates : ℕ → BcastState P M S V :=
-      Nat.rec (π.start (enc ∘ inp)) (fun k acc => stepV acc (xsV k))
-    let ssV : ωSequence (BcastState P M S V) := ωSequence.mk mkStates
-    have hssV_zero : ssV 0 = π.start (enc ∘ inp) := rfl
-    have hssV_succ : ∀ k, ssV (k + 1) = stepV (ssV k) (xsV k) := fun _ => rfl
+    let ssV : ωSequence (BcastState P M S V) :=
+      ωSequence.mk (Nat.rec (π.start (enc ∘ inp)) fun k acc => bcastStepOpt π acc (xsV k))
     have hsim : ∀ k, (ssV k).msgs = (ssB k).msgs.map mapEvt ∧
         ∀ p, ((ssB k).proc p).state = ((ssV k).proc p).state ∧
           ((ssB k).proc p).delivered = (((ssV k).proc p).delivered).map mapMsg := by
       intro k
       induction k with
       | zero =>
-        rw [hs0B, hssV_zero]
-        simp [TotalOrderBroadcastAlg.start, πB, comapBoolPayload, mapEvt, Function.comp_def]
+        rw [hs0B]
+        simp [ssV, TotalOrderBroadcastAlg.start, πB, comapBoolPayload, mapEvt, Function.comp_def]
       | succ k ih =>
         obtain ⟨hmsgs_k, hproc_k⟩ := ih
         have htrB := heB k
@@ -798,94 +756,46 @@ private theorem solvesTotalOrderBroadcast_comapBoolPayload [Fintype P]
         | none =>
           rw [hact] at htrB
           simp only [TotalOrderBroadcastAlg.lts] at htrB
-          have hxsV_k : xsV k = none := by simp [xsV, ωSequence.get_map, hact]
-          rw [hssV_succ, hxsV_k, htrB]
-          exact ⟨hmsgs_k, hproc_k⟩
+          simpa [ssV, xsV, ωSequence.get_map, bcastStepOpt, hact, htrB] using ⟨hmsgs_k, hproc_k⟩
         | some e =>
           rw [hact] at htrB
           rcases htrB with ⟨_, hstepB⟩
-          have hxsV_k : xsV k = some (mapEvt e) := by simp [xsV, ωSequence.get_map, hact]
-          rw [hssV_succ, hxsV_k, hstepB]
-          simp only [stepV, TotalOrderBroadcastAlg.recvEvent, πB, comapBoolPayload]
-          have herase : ((ssB k).msgs.erase e).map mapEvt =
-              ((ssB k).msgs.map mapEvt).erase (mapEvt e) :=
-            Multiset.map_erase mapEvt hmapEvt_inj e (ssB k).msgs
+          have hssV_succ : ssV (k + 1) = π.recvEvent (mapEvt e) (ssV k) := by
+            simp [ssV, xsV, ωSequence.get_map, hact, bcastStepOpt]
+          have herase := Multiset.map_erase mapEvt hmapEvt_inj e (ssB k).msgs
           have hst_eq : ((ssB k).proc e.dest).state = ((ssV k).proc e.dest).state :=
             (hproc_k e.dest).1
+          rw [hssV_succ, hstepB]
+          simp only [TotalOrderBroadcastAlg.recvEvent, πB, comapBoolPayload]
           refine ⟨?_, fun q => ?_⟩
           · rw [← hmsgs_k] at herase
             simp [Multiset.map_add, Multiset.map_map, Function.comp_def, herase, hst_eq, mapEvt,
               enc]
           · by_cases hq : q = e.dest
-            · subst hq
-              simp [hst_eq, (hproc_k e.dest).2, mapEvt, mapMsg, enc, dec]
+            · subst hq; simp [hst_eq, (hproc_k e.dest).2, mapEvt, mapMsg, enc, dec]
             · simp [hq, mapEvt, hproc_k q]
+    have hxsV : ∀ k, xsV k = (xsB k).map mapEvt := fun _ => rfl
     have heV : π.lts.OmegaExecution ssV xsV := by
       intro k
       have htrB := heB k
       cases hact : xsB k with
-      | none =>
-        have hxsV_k : xsV k = none := by simp [xsV, ωSequence.get_map, hact]
-        rw [hssV_succ, hxsV_k]
-        rfl
+      | none => simp [ssV, xsV, ωSequence.get_map, hact, TotalOrderBroadcastAlg.lts, bcastStepOpt]
       | some e =>
         rw [hact] at htrB
-        rcases htrB with ⟨he_mem, _⟩
-        have heV_mem : mapEvt e ∈ (ssV k).msgs := by
-          rw [(hsim k).1]
-          exact Multiset.mem_map_of_mem mapEvt he_mem
-        have hxsV_k : xsV k = some (mapEvt e) := by simp [xsV, ωSequence.get_map, hact]
-        rw [hssV_succ, hxsV_k]
-        exact ⟨heV_mem, rfl⟩
+        have hxk : xsV k = some (mapEvt e) := by simp [xsV, ωSequence.get_map, hact]
+        rw [hxk]
+        exact ⟨(hsim k).1 ▸ Multiset.mem_map_of_mem mapEvt htrB.1,
+          by simp [ssV, bcastStepOpt, hxk]⟩
     have hfair_iff : ∀ p, TotalOrderBroadcastAlg.BcastProcFair p ssB xsB ↔
-        TotalOrderBroadcastAlg.BcastProcFair p ssV xsV := by
-      intro p
-      constructor
-      · intro hf eV heV_dest k heV_mem
-        rw [(hsim k).1, Multiset.mem_map] at heV_mem
-        obtain ⟨eB, heB_mem, rfl⟩ := heV_mem
-        obtain ⟨j, hkj, hxj⟩ := hf eB heV_dest k heB_mem
-        exact ⟨j, hkj, by simp [xsV, ωSequence.get_map, hxj]⟩
-      · intro hf eB heB_dest k heB_mem
-        have heV_mem : mapEvt eB ∈ (ssV k).msgs := by
-          rw [(hsim k).1]
-          exact Multiset.mem_map_of_mem mapEvt heB_mem
-        obtain ⟨j, hkj, hxj⟩ := hf (mapEvt eB) heB_dest k heV_mem
-        simp only [xsV, ωSequence.get_map] at hxj
-        cases hx : xsB j with
-        | none => simp [hx] at hxj
-        | some eB' =>
-          simp only [hx, Option.map_some, Option.some.injEq] at hxj
-          exact ⟨j, hkj, hx.trans (congrArg some (hmapEvt_inj hxj))⟩
+        TotalOrderBroadcastAlg.BcastProcFair p ssV xsV :=
+      msgSim_fair_iff (dest₁ := BcastEvent.dest) (dest₂ := BcastEvent.dest)
+        hmapEvt_inj (fun _ => rfl) (fun k => (hsim k).1) hxsV
     have hfault_iff : ∀ p, TotalOrderBroadcastAlg.BcastProcFaulty p ssB xsB ↔
-        TotalOrderBroadcastAlg.BcastProcFaulty p ssV xsV := by
-      intro p
-      constructor
-      · rintro ⟨k, ⟨eB, heB_mem, heB_dest⟩, hstop⟩
-        refine ⟨k, ⟨mapEvt eB, ?_, heB_dest⟩, fun j hkj eV hxj => ?_⟩
-        · rw [(hsim k).1]; exact Multiset.mem_map_of_mem mapEvt heB_mem
-        · simp only [xsV, ωSequence.get_map] at hxj
-          cases hx : xsB j with
-          | none => simp [hx] at hxj
-          | some eB' =>
-            simp only [hx, Option.map_some, Option.some.injEq] at hxj
-            subst hxj
-            exact hstop j hkj eB' hx
-      · rintro ⟨k, ⟨eV, heV_mem, heV_dest⟩, hstop⟩
-        rw [(hsim k).1, Multiset.mem_map] at heV_mem
-        obtain ⟨eB, heB_mem, rfl⟩ := heV_mem
-        refine ⟨k, ⟨eB, heB_mem, heV_dest⟩, fun j hkj eB' hxj => ?_⟩
-        exact hstop j hkj (mapEvt eB') (by simp [xsV, ωSequence.get_map, hxj])
-    have hadmV : π.AdmissibleRun (enc ∘ inp) f ssV xsV := by
-      refine ⟨hssV_zero, heV, fun p => ?_, ?_⟩
-      · rcases hfairRunB p with hf | hfair
-        · exact Or.inl ((hfault_iff p).mp hf)
-        · exact Or.inr ((hfair_iff p).mp hfair)
-      · have hset : {p | TotalOrderBroadcastAlg.BcastProcFaulty p ssV xsV} =
-            {p | TotalOrderBroadcastAlg.BcastProcFaulty p ssB xsB} := by
-          ext p; exact (hfault_iff p).symm
-        simpa [TotalOrderBroadcastAlg.bcastNumProcFaulty, hset] using hnumB
-    exact ⟨ssV, xsV, hadmV, fun k p => ((hsim k).2 p).2, hfair_iff⟩
+        TotalOrderBroadcastAlg.BcastProcFaulty p ssV xsV :=
+      msgSim_faulty_iff (dest₁ := BcastEvent.dest) (dest₂ := BcastEvent.dest) (f := mapEvt)
+        (fun _ => rfl) (fun k => (hsim k).1) hxsV
+    exact ⟨ssV, xsV, bcastAdmissible_of_equiv rfl heV hfairRunB hnumB hfault_iff hfair_iff,
+      fun k p => ((hsim k).2 p).2, hfair_iff⟩
   obtain ⟨⟨hval, hint, hagr⟩, htot⟩ := hπ
   have hmapMsg_inj_on : ∀ (inp : P → Bool) {m₁ m₂ : BcastMsg P V},
       m₁ = ⟨m₁.sender, enc (inp m₁.sender)⟩ →
@@ -1001,151 +911,66 @@ theorem uniformTotalOrder_of_solvesTotalOrderBroadcast [Fintype P] [DecidableEq 
       out := fun _ _ => none }
   let toWrapMsg : BcastEvent P M V → Cslib.FLP.Message P (V ⊕ M) :=
     fun e => ⟨e.dest, Sum.inr e.evt⟩
+  let unWrapEvt : Cslib.FLP.Message P (V ⊕ M) → Option (BcastEvent P M V)
+    | ⟨dest, Sum.inr ev⟩ => some ⟨dest, ev⟩
+    | _ => none
   let toWrapState : BcastState P M S V → Cslib.FLP.State P (V ⊕ M) S :=
     fun st => ⟨st.msgs.map toWrapMsg, fun r => ⟨(st.proc r).state, none⟩⟩
   have htoWrap_inj : Function.Injective toWrapMsg := by
     rintro ⟨d₁, e₁⟩ ⟨d₂, e₂⟩ h; cases h; rfl
-  let d : Cslib.FLP.DeliverMsg P (V ⊕ M) S := fun st m => ([some m], aWrap.recvMsg m st)
-  have hd : aWrap.FairDeliverMsg d Set.univ (fun _ => True) := by
-    rintro st m ⟨hm_in, _, _⟩
-    exact ⟨LTS.MTr.stepL (by exact ⟨hm_in, rfl⟩) LTS.MTr.refl, List.mem_singleton.mpr rfl, trivial⟩
-  obtain ⟨ss_tail_w, he_tail_w, hs0_tail_w, _, _, _, hfair_tail_w⟩ :=
-    Cslib.FLP.FairScheduler.fair_omegaExecution hd (toWrapState s) trivial
-  let xs_tail_w := (aWrap.fairSegActions d Set.univ (toWrapState s)).flatten
-  let unWrapAct : Cslib.FLP.Action P (V ⊕ M) → BcastAction P M V
-    | some ⟨dest, Sum.inr ev⟩ => some ⟨dest, ev⟩
-    | _ => none
-  let stepTail : BcastState P M S V → BcastAction P M V → BcastState P M S V :=
-    fun st act => match act with | some e => π.recvEvent e st | none => st
-  let tailStates : ℕ → BcastState P M S V :=
-    Nat.rec s (fun k acc => stepTail acc (unWrapAct (xs_tail_w k)))
-  let ss_tail : ωSequence (BcastState P M S V) := ωSequence.mk tailStates
-  let xs_tail : ωSequence (BcastAction P M V) := xs_tail_w.map unWrapAct
-  have hss_tail_zero : ss_tail 0 = s := rfl
-  have hss_tail_succ : ∀ k, ss_tail (k + 1) = stepTail (ss_tail k) (unWrapAct (xs_tail_w k)) :=
-    fun _ => rfl
-  have htail_sim : ∀ k, ss_tail_w k = toWrapState (ss_tail k) := by
-    intro k
-    induction k with
-    | zero => exact hs0_tail_w
-    | succ k ih =>
-      have htr := he_tail_w k
-      cases hact : xs_tail_w k with
-      | none =>
-        rw [hact] at htr
-        have heq := Cslib.FLP.Algorithm.tr_none htr
-        rw [← heq, hss_tail_succ, hact]
-        exact ih
-      | some mw =>
-        rw [hact] at htr
-        rcases htr with ⟨hmw_in, hstep⟩
-        rw [ih] at hmw_in
-        simp only [toWrapState, Multiset.mem_map] at hmw_in
-        obtain ⟨e, _, rfl⟩ := hmw_in
-        rw [hstep, ih, hss_tail_succ, hact]
-        have herase : ((ss_tail k).msgs.erase e).map toWrapMsg =
-            ((ss_tail k).msgs.map toWrapMsg).erase (toWrapMsg e) :=
-          Multiset.map_erase toWrapMsg htoWrap_inj e (ss_tail k).msgs
-        simp only [stepTail, toWrapMsg, unWrapAct, toWrapState,
-          TotalOrderBroadcastAlg.recvEvent, Cslib.FLP.Algorithm.recvMsg, aWrap,
-          Multiset.map_add, Multiset.map_map, Function.comp_def, herase]
-        congr 1
-        funext r
-        by_cases hr : r = e.dest <;> simp [hr]
-  have he_tail : π.lts.OmegaExecution ss_tail xs_tail := by
-    intro k
-    have htr := he_tail_w k
-    cases hact : xs_tail_w k with
-    | none =>
-      have hxs_k : xs_tail k = none := by simp [xs_tail, ωSequence.get_map, hact, unWrapAct]
-      rw [hxs_k, hss_tail_succ, hact]
-      rfl
-    | some mw =>
-      rw [hact] at htr
-      rcases htr with ⟨hmw_in, _⟩
-      rw [htail_sim k] at hmw_in
-      simp only [toWrapState, Multiset.mem_map] at hmw_in
-      obtain ⟨e, he_in, rfl⟩ := hmw_in
-      have hxs_k : xs_tail k = some e := by
-        cases e; simp [xs_tail, ωSequence.get_map, hact, toWrapMsg, unWrapAct]
-      rw [hxs_k, hss_tail_succ, hact]
-      cases e
-      exact ⟨he_in, rfl⟩
-  obtain ⟨ss_full, he_full, hs0_full, hsK_full, hdrop_ss⟩ :=
-    LTS.OmegaExecution.append hmtr he_tail hss_tail_zero
-  let xs_full := xl ++ω xs_tail
-  have hdrop_xs : xs_full.drop xl.length = xs_tail := by
-    simp [xs_full, ωSequence.drop_append_of_le_length]
-  have hfair_tail : ∀ r, TotalOrderBroadcastAlg.BcastProcFair r ss_tail xs_tail := by
-    intro r e he_dest k he_mem
-    have hmw_mem : toWrapMsg e ∈ (ss_tail_w k).msgs := by
-      rw [htail_sim k]; exact Multiset.mem_map_of_mem toWrapMsg he_mem
-    obtain ⟨j, hkj, hxj⟩ := hfair_tail_w r (Set.mem_univ r) (toWrapMsg e) he_dest k hmw_mem
-    have hxj' : xs_tail_w j = some (toWrapMsg e) := hxj
-    refine ⟨j, hkj, ?_⟩
-    cases e
-    simp [xs_tail, ωSequence.get_map, hxj', toWrapMsg, unWrapAct]
-  have hmTr_notRcvd : ∀ {s₁ s₂ : BcastState P M S V} {acts : List (BcastAction P M V)}
-      {e : BcastEvent P M V},
-      π.lts.MTr s₁ acts s₂ → e ∈ s₁.msgs → some e ∉ acts → e ∈ s₂.msgs := by
-    intro s₁ s₂ acts e hm hin hnot
-    induction acts generalizing s₁ with
-    | nil =>
-      cases hm
-      exact hin
-    | cons act rest ih =>
-      cases hm with
-      | stepL htr hrest =>
-        cases act with
-        | none =>
-          simp only [TotalOrderBroadcastAlg.lts] at htr
-          subst htr
-          exact ih hrest hin (fun h => hnot (List.mem_cons_of_mem none h))
-        | some e' =>
-          rcases htr with ⟨_, hstep⟩
-          subst hstep
-          have hne : e ≠ e' := fun heq => hnot (heq ▸ List.mem_cons_self)
-          have hin' : e ∈ (π.recvEvent e' s₁).msgs :=
-            Multiset.mem_add.mpr (Or.inl ((Multiset.mem_erase_of_ne hne).mpr hin))
-          exact ih hrest hin' (fun h => hnot (List.mem_cons_of_mem _ h))
-  have hfair_full : ∀ r, TotalOrderBroadcastAlg.BcastProcFair r ss_full xs_full := by
-    intro r e he_dest k he_mem
-    by_cases hk : xl.length ≤ k
-    · have he_tail_mem : e ∈ (ss_tail (k - xl.length)).msgs := by
-        rw [← hdrop_ss]; simpa [Nat.add_sub_of_le hk] using he_mem
-      obtain ⟨j, hkj, hxj⟩ := hfair_tail r e he_dest (k - xl.length) he_tail_mem
-      refine ⟨xl.length + j, by omega, ?_⟩
-      have hget : (xs_full.drop xl.length) j = some e := by rwa [hdrop_xs]
-      simpa [ωSequence.get_drop] using hget
-    · by_cases hin_pref : some e ∈ xs_full.extract k xl.length
-      · obtain ⟨idx, hidx, hget_idx⟩ := List.getElem_of_mem hin_pref
-        have hidx_len : idx < xl.length - k := by
-          simpa [ωSequence.length_extract] using hidx
-        refine ⟨k + idx, by omega, ?_⟩
-        have h1 := ωSequence.get_extract (xs := xs_full) (m := k) (n := xl.length) (k := idx)
-          hidx_len
-        exact h1.symm.trans hget_idx
-      · have he_at_len : e ∈ (ss_full xl.length).msgs :=
-          hmTr_notRcvd (he_full.extract_mTr (by omega)) he_mem hin_pref
-        have he_tail0 : e ∈ (ss_tail 0).msgs := by
-          rw [hss_tail_zero, ← hsK_full]
-          exact he_at_len
-        obtain ⟨j, _, hxj⟩ := hfair_tail r e he_dest 0 he_tail0
-        refine ⟨xl.length + j, by omega, ?_⟩
-        have hget : (xs_full.drop xl.length) j = some e := by rwa [hdrop_xs]
-        simpa [ωSequence.get_drop] using hget
-  have hno_faulty : ∀ r, ¬ TotalOrderBroadcastAlg.BcastProcFaulty r ss_full xs_full := by
-    rintro r ⟨k, ⟨e, he_in, he_dest⟩, hstop⟩
-    obtain ⟨j, hkj, hxj⟩ := hfair_full r e he_dest k he_in
-    exact hstop j hkj e hxj he_dest
-  have hadm_full : π.AdmissibleRun inp f ss_full xs_full := by
-    refine ⟨hs0_full, he_full, fun r => Or.inr (hfair_full r), ?_⟩
-    have hempty : {r | TotalOrderBroadcastAlg.BcastProcFaulty r ss_full xs_full} = ∅ :=
-      Set.eq_empty_iff_forall_notMem.mpr hno_faulty
-    simp [TotalOrderBroadcastAlg.bcastNumProcFaulty, hempty]
+  have htoWrap_step : ∀ e st,
+      toWrapState (π.recvEvent e st) = aWrap.recvMsg (toWrapMsg e) (toWrapState st) := by
+    intro e st
+    have herase := Multiset.map_erase toWrapMsg htoWrap_inj e st.msgs
+    simp only [toWrapMsg, toWrapState, TotalOrderBroadcastAlg.recvEvent,
+      Cslib.FLP.Algorithm.recvMsg, aWrap, Multiset.map_add, Multiset.map_map,
+      Function.comp_def, herase]
+    congr 1; funext r; by_cases hr : r = e.dest <;> simp [hr]
+  have hmtr_map : ∀ {s₁ s₂ : BcastState P M S V} {acts : List (BcastAction P M V)},
+      π.lts.MTr s₁ acts s₂ →
+      aWrap.lts.MTr (toWrapState s₁) (acts.map (Option.map toWrapMsg)) (toWrapState s₂) := by
+    intro s₁ s₂ acts hm
+    induction hm with
+    | refl => exact LTS.MTr.refl
+    | @stepL _ act _ _ _ htr _ ih =>
+      refine LTS.MTr.stepL ?_ ih
+      cases act with
+      | none => exact congrArg toWrapState htr
+      | some e =>
+        rcases htr with ⟨he_in, rfl⟩
+        exact ⟨Multiset.mem_map_of_mem toWrapMsg he_in, htoWrap_step e _⟩
+  obtain ⟨ss_w, xs_tail_w, hs0_w, _, he_w, hfair_w⟩ := flp_fair_extension aWrap (hmtr_map hmtr)
+  obtain ⟨ss_full, xs_full, hs0_full, hxs_full, _, he_full, hfault_iff, hfair_iff⟩ :=
+    liftFLPToBcast htoWrap_inj (fun _ => rfl) unWrapEvt (fun ⟨_, _⟩ => rfl)
+      toWrapState (fun _ => rfl) htoWrap_step hs0_w he_w
+  have : π.lts.Deterministic := ⟨fun _ act _ _ h₁ h₂ => by
+    cases act with
+    | none => exact h₁.trans h₂.symm
+    | some _ => exact h₁.2.trans h₂.2.symm⟩
+  have hsK_full : ss_full xl.length = s := by
+    have h1 := he_full.extract_mTr (Nat.zero_le xl.length)
+    have hextr : xs_full.extract 0 xl.length = xl := by
+      refine List.ext_getElem (by simp [ωSequence.length_extract]) fun i hi _ => ?_
+      have hi' : i < (xl.map (Option.map toWrapMsg)).length := by
+        simpa [ωSequence.length_extract] using hi
+      rw [ωSequence.get_extract (by simpa [ωSequence.length_extract] using hi),
+        Nat.zero_add, hxs_full, ωSequence.get_append_left i _ _ hi', List.getElem_map]
+      cases xl[i] with
+      | none => rfl
+      | some e => cases e; rfl
+    rw [hs0_full, hextr] at h1
+    exact LTS.Deterministic.eq_of_mTr h1 hmtr
+  have hnum_le : Cslib.FLP.numProcFaulty ss_w (xl.map (Option.map toWrapMsg) ++ω xs_tail_w) ≤ f :=
+    le_trans
+      (by simpa [Nat.card_eq_fintype_card] using
+        Cslib.FLP.numProcFaulty_le_not_procFair (ps := Set.univ) fun r _ => hfair_w r)
+      (Nat.zero_le f)
+  have hadm_full : π.AdmissibleRun inp f ss_full xs_full :=
+    bcastAdmissible_of_equiv hs0_full he_full (fun r => Or.inr (hfair_w r)) hnum_le
+      hfault_iff hfair_iff
   rw [← hsK_full] at hm₁p hm₂p hm₁q hm₂q ⊢
-  exact hπ.2 inp ss_full xs_full hadm_full p q (hfair_full p) (hfair_full q)
-    m₁ m₂ xl.length xl.length hm₁p hm₂p hm₁q hm₂q
+  exact hπ.2 inp ss_full xs_full hadm_full p q ((hfair_iff p).mp (hfair_w p))
+    ((hfair_iff q).mp (hfair_w q)) m₁ m₂ xl.length xl.length hm₁p hm₂p hm₁q hm₂q
 
 end FLPReduction
 
@@ -1244,6 +1069,19 @@ def zeroFaultTotalOrderAlg {P V : Type*} [Fintype P] [DecidableEq P] (leader : P
 
 /-! ### Reorder-buffer drain lemmas -/
 
+private theorem mem_of_lookupSlot_eq_some {P V : Type*} {slot : ℕ} {item : BcastMsg P V}
+    {buf : List (SlotEntry P V)} (hl : lookupSlot slot buf = some item) :
+    ⟨slot, item⟩ ∈ buf := by
+  induction buf with
+  | nil => simp [lookupSlot] at hl
+  | cons hd tl ih =>
+    simp only [lookupSlot] at hl
+    by_cases hs : hd.slot = slot
+    · simp only [hs, ↓reduceIte, Option.some.injEq] at hl
+      cases hd; cases hs; cases hl; exact List.mem_cons_self
+    · simp only [hs, ↓reduceIte] at hl
+      exact List.mem_cons_of_mem _ (ih hl)
+
 private theorem drainConsecutive_spec {P V : Type*} {log : List (BcastMsg P V)}
     {buf : List (SlotEntry P V)}
     (hbuf : ∀ entry ∈ buf, ∃ h : entry.slot < log.length, log[entry.slot] = entry.item) :
@@ -1254,19 +1092,6 @@ private theorem drainConsecutive_spec {P V : Type*} {log : List (BcastMsg P V)}
       (lookupSlot res.nextDeliver buf = none ∨
         (res.nextDeliver = k + fuel ∧
           ∀ j, k ≤ j → j < k + fuel → (lookupSlot j buf).isSome)) := by
-  have hlookup : ∀ s item, lookupSlot s buf = some item →
-      ∃ h : s < log.length, log[s] = item := by
-    intro s item hl
-    induction buf with
-    | nil => simp [lookupSlot] at hl
-    | cons hd tl ih =>
-      simp only [lookupSlot] at hl
-      by_cases hs : hd.slot = s
-      · simp only [hs, ↓reduceIte, Option.some.injEq] at hl
-        subst hs hl
-        exact hbuf hd List.mem_cons_self
-      · simp only [hs, ↓reduceIte] at hl
-        exact ih (fun e he => hbuf e (List.mem_cons_of_mem _ he)) hl
   intro k fuel hkle
   induction fuel generalizing k with
   | zero =>
@@ -1280,7 +1105,8 @@ private theorem drainConsecutive_spec {P V : Type*} {log : List (BcastMsg P V)}
       exact ⟨hkle, by simp, Or.inl hl⟩
     | some item =>
       simp only
-      obtain ⟨hk_lt, hlog_k⟩ := hlookup k item hl
+      obtain ⟨hk_lt, hlog_k⟩ : ∃ h : k < log.length, log[k] = item :=
+        hbuf _ (mem_of_lookupSlot_eq_some hl)
       obtain ⟨hle', htake', hstop'⟩ := ih (k + 1) (by omega)
       refine ⟨hle', ?_, ?_⟩
       · have htake_succ : log.take (k + 1) = log.take k ++ [item] := by
@@ -1306,17 +1132,6 @@ private theorem drainConsecutive_stops_none {P V : Type*} {log : List (BcastMsg 
   rcases hstop with hnone | ⟨_, hall⟩
   · exact hnone
   · exfalso
-    have hmem_slot : ∀ (l : List (SlotEntry P V)) (j : ℕ),
-        (lookupSlot j l).isSome → j ∈ l.map SlotEntry.slot := by
-      intro l j his
-      induction l with
-      | nil => simp [lookupSlot] at his
-      | cons hd tl ih =>
-        simp only [lookupSlot] at his
-        by_cases hs : hd.slot = j
-        · subst hs; simp
-        · simp only [hs, ↓reduceIte] at his
-          exact List.mem_cons_of_mem _ (ih his)
     let rng := (List.range (buf.length + 1)).map (fun i => k + i)
     have hnodup_rng : rng.Nodup :=
       List.Nodup.map (fun x y (h : k + x = k + y) => by omega) List.nodup_range
@@ -1325,7 +1140,8 @@ private theorem drainConsecutive_stops_none {P V : Type*} {log : List (BcastMsg 
       rw [List.mem_toFinset] at hj ⊢
       simp only [rng, List.mem_map, List.mem_range] at hj
       obtain ⟨i, hi, rfl⟩ := hj
-      exact hmem_slot buf (k + i) (hall (k + i) (by omega) (by omega))
+      obtain ⟨item, hl⟩ := Option.isSome_iff_exists.mp (hall (k + i) (by omega) (by omega))
+      exact List.mem_map.mpr ⟨⟨k + i, item⟩, mem_of_lookupSlot_eq_some hl, rfl⟩
     have hcard_le := Finset.card_le_card hsub
     rw [List.toFinset_card_of_nodup hnodup_rng] at hcard_le
     have hlen_rng : rng.length = buf.length + 1 := by simp [rng]
@@ -1464,59 +1280,35 @@ private theorem seqInv_step_initInput {P V : Type*} [Fintype P] [DecidableEq P] 
     {log : List (BcastMsg P V)} (hinv : SeqInv leader inp s log)
     (he_mem : ⟨p₀, Sum.inl (inp p₀)⟩ ∈ s.msgs) :
     SeqInv leader inp
-      ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent ⟨p₀, Sum.inl (inp p₀)⟩ s) log where
-  log_nodup := hinv.log_nodup
-  log_wf := hinv.log_wf
-  nextSlot_eq := by
-    by_cases h : leader = p₀ <;>
-      simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, h] using hinv.nextSlot_eq
-  msg_conservation p := by
-    have hc := hinv.msg_conservation p
-    simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-      Multiset.map_singleton, Multiset.count_add, Multiset.count_singleton]
-    by_cases hpp₀ : p = p₀
-    · subst hpp₀
-      have he_cnt : Multiset.count ⟨p, Sum.inl (inp p)⟩ s.msgs ≥ 1 :=
-        Multiset.count_pos.mpr he_mem
-      have hne_msg :
-          (⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-            ⟨p, Sum.inl (inp p)⟩ := by simp
-      rw [Multiset.count_erase_self, Multiset.count_erase_of_ne hne_msg]
-      simp only [hne_msg.symm, ↓reduceIte]
-      omega
-    · have hne1 : (⟨p, Sum.inl (inp p)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-          ⟨p₀, Sum.inl (inp p₀)⟩ := fun h => hpp₀ (BcastEvent.mk.inj h).1
-      have hne2 : (⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-          ⟨p₀, Sum.inl (inp p₀)⟩ := by simp
-      have hne3 : (⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-          ⟨leader, Sum.inr (.propose ⟨p₀, inp p₀⟩)⟩ := fun h => by
-        simp only [BcastEvent.mk.injEq, Sum.inr.injEq, SeqMsg.propose.injEq,
-          BcastMsg.mk.injEq] at h
-        exact hpp₀ h.2.1
-      have hne4 : (⟨p, Sum.inl (inp p)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-          ⟨leader, Sum.inr (.propose ⟨p₀, inp p₀⟩)⟩ := by simp
-      rw [Multiset.count_erase_of_ne hne1, Multiset.count_erase_of_ne hne2]
-      simp only [hne3, hne4, ↓reduceIte]
-      omega
-  msgs_wf e' he' := by
-    simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-      Multiset.map_singleton, Multiset.mem_add, Multiset.mem_singleton] at he'
-    rcases he' with he' | rfl
-    · exact hinv.msgs_wf e' (Multiset.mem_of_mem_erase he')
-    · exact Or.inr (Or.inl ⟨p₀, rfl⟩)
-  buf_wf q entry hmem := by
-    by_cases hq : q = p₀ <;>
-      simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq,
-        ↓reduceIte] at hmem <;>
-      exact hinv.buf_wf _ entry hmem
-  nextDeliver_le q := by
-    by_cases hq : q = p₀ <;>
-      simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq]
-        using hinv.nextDeliver_le q
-  delivered_eq q := by
-    by_cases hq : q = p₀ <;>
-      simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq]
-        using hinv.delivered_eq q
+      ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent ⟨p₀, Sum.inl (inp p₀)⟩ s) log := by
+  have hproc : ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent
+      ⟨p₀, Sum.inl (inp p₀)⟩ s).proc = s.proc := by
+    funext q; by_cases hq : q = p₀ <;> simp [zeroFaultTotalOrderAlg,
+      TotalOrderBroadcastAlg.recvEvent, hq]
+  exact
+    { log_nodup := hinv.log_nodup
+      log_wf := hinv.log_wf
+      nextSlot_eq := hproc ▸ hinv.nextSlot_eq
+      msg_conservation := fun p => by
+        have hc := hinv.msg_conservation p
+        have hpos := Multiset.count_pos.mpr he_mem
+        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
+          Multiset.map_singleton, Multiset.count_add, Multiset.count_singleton]
+        by_cases hpp₀ : p = p₀
+        · subst hpp₀
+          rw [Multiset.count_erase_self, Multiset.count_erase_of_ne (by simp)]
+          simp; omega
+        · rw [Multiset.count_erase_of_ne (by simp [hpp₀]), Multiset.count_erase_of_ne (by simp)]
+          simp [hpp₀]; omega
+      msgs_wf := fun e' he' => by
+        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
+          Multiset.map_singleton, Multiset.mem_add, Multiset.mem_singleton] at he'
+        rcases he' with he' | rfl
+        · exact hinv.msgs_wf e' (Multiset.mem_of_mem_erase he')
+        · exact Or.inr (Or.inl ⟨p₀, rfl⟩)
+      buf_wf := hproc ▸ hinv.buf_wf
+      nextDeliver_le := hproc ▸ hinv.nextDeliver_le
+      delivered_eq := hproc ▸ hinv.delivered_eq }
 
 /-- Preservation of `SeqInv` when `leader` receives `propose ⟨p₀, inp p₀⟩`, assigns it the next
 sequence slot, broadcasts `.ordered` to every process, and appends it to the shadow log. -/
@@ -1529,7 +1321,6 @@ private theorem seqInv_step_propose {P V : Type*} [Fintype P] [DecidableEq P] [D
         ⟨leader, Sum.inr (.propose ⟨p₀, inp p₀⟩)⟩ s)
       (log ++ [⟨p₀, inp p₀⟩]) := by
   let newItem : BcastMsg P V := ⟨p₀, inp p₀⟩
-  let log' := log ++ [newItem]
   have hnot_in_log : newItem ∉ log := by
     intro hin
     have hc := hinv.msg_conservation p₀
@@ -1537,6 +1328,11 @@ private theorem seqInv_step_propose {P V : Type*} [Fintype P] [DecidableEq P] [D
       Multiset.count_pos.mpr he_mem
     simp only [newItem, hin, ↓reduceIte] at hc hpos
     omega
+  have hlog_ext : ∀ {sl : ℕ} {it : BcastMsg P V},
+      (∃ h : sl < log.length, log[sl] = it) →
+      ∃ h : sl < (log ++ [newItem]).length, (log ++ [newItem])[sl] = it := fun ⟨hsl, hit⟩ =>
+    ⟨by simp only [List.length_append, List.length_singleton]; omega,
+      by simpa [List.getElem_append_left hsl] using hit⟩
   refine
     { log_nodup := by
         rw [List.nodup_append]
@@ -1552,56 +1348,29 @@ private theorem seqInv_step_propose {P V : Type*} [Fintype P] [DecidableEq P] [D
         simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hinv.nextSlot_eq]
       msg_conservation := fun p => by
         have hc := hinv.msg_conservation p
+        have hpos := Multiset.count_pos.mpr he_mem
         simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte,
           Multiset.map_map, Function.comp_def, Multiset.count_add]
-        let outMsgs : Multiset (BcastEvent P (SeqMsg P V) V) :=
-          Finset.univ.val.map fun q =>
-            ⟨q, Sum.inr (.ordered (s.proc leader).state.nextSlot newItem)⟩
-        have hcnt_out1 : Multiset.count ⟨p, Sum.inl (inp p)⟩ outMsgs = 0 :=
-          Multiset.count_eq_zero.mpr (by simp [outMsgs])
-        have hcnt_out2 :
-            Multiset.count ⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ outMsgs = 0 :=
-          Multiset.count_eq_zero.mpr (by simp [outMsgs])
-        change Multiset.count _ _ + Multiset.count _ outMsgs +
-          (Multiset.count _ _ + Multiset.count _ outMsgs) + _ = 1
-        rw [hcnt_out1, hcnt_out2]
-        have hne_inl : (⟨p, Sum.inl (inp p)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-            ⟨leader, Sum.inr (.propose newItem)⟩ := by simp
-        rw [Multiset.count_erase_of_ne hne_inl]
+        rw [Multiset.count_eq_zero_of_notMem (s := Multiset.map _ _) (by simp),
+          Multiset.count_eq_zero_of_notMem (s := Multiset.map _ _) (by simp)]
         by_cases hpp₀ : p = p₀
         · subst hpp₀
-          have hpos : Multiset.count ⟨leader, Sum.inr (.propose newItem)⟩ s.msgs ≥ 1 :=
-            Multiset.count_pos.mpr he_mem
-          rw [Multiset.count_erase_self]
-          have hmem_log' : newItem ∈ log' :=
-            List.mem_append_right log (List.mem_singleton.mpr rfl)
+          rw [Multiset.count_erase_self, Multiset.count_erase_of_ne (by simp)]
           simp only [newItem, hnot_in_log, ↓reduceIte] at hc
-          simp only [log', newItem, hmem_log', ↓reduceIte] at hpos ⊢
+          simp only [List.mem_append, List.mem_singleton, or_true, ↓reduceIte]
           omega
-        · have hne_prop :
-              (⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-                ⟨leader, Sum.inr (.propose newItem)⟩ := fun h => by
-            simp only [newItem, BcastEvent.mk.injEq, Sum.inr.injEq, SeqMsg.propose.injEq,
-              BcastMsg.mk.injEq] at h
-            exact hpp₀ h.2.1
-          rw [Multiset.count_erase_of_ne hne_prop]
-          have hmem_iff : (⟨p, inp p⟩ : BcastMsg P V) ∈ log' ↔ ⟨p, inp p⟩ ∈ log := by
-            simp only [log', newItem, List.mem_append, List.mem_singleton, BcastMsg.mk.injEq]
-            exact ⟨fun h => h.resolve_right (fun h2 => hpp₀ h2.1), Or.inl⟩
-          change _ + (if ⟨p, inp p⟩ ∈ log' then 1 else 0) = 1
-          simp only [hmem_iff]
-          omega
+        · rw [Multiset.count_erase_of_ne (by simp),
+            Multiset.count_erase_of_ne (by simp [hpp₀])]
+          simpa [hpp₀] using hc
       msgs_wf := fun e' he' => by
         simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte,
           Multiset.map_map, Function.comp_def, Multiset.mem_add, Multiset.mem_map] at he'
         rcases he' with he' | ⟨q, _, rfl⟩
         · rcases hinv.msgs_wf e' (Multiset.mem_of_mem_erase he') with
-            h1 | h2 | ⟨q, sl, it, rfl, hsl, hit⟩
+            h1 | h2 | ⟨q, sl, it, rfl, hslot⟩
           · exact Or.inl h1
           · exact Or.inr (Or.inl h2)
-          · refine Or.inr (Or.inr ⟨q, sl, it, rfl, ?_, ?_⟩)
-            · simp only [List.length_append, List.length_singleton]; omega
-            · simpa [List.getElem_append_left hsl] using hit
+          · exact Or.inr (Or.inr ⟨q, sl, it, rfl, hlog_ext hslot⟩)
         · refine Or.inr (Or.inr ⟨q, (s.proc leader).state.nextSlot, newItem, rfl, ?_, ?_⟩)
           · simp [hinv.nextSlot_eq]
           · simp [newItem, hinv.nextSlot_eq]
@@ -1609,9 +1378,7 @@ private theorem seqInv_step_propose {P V : Type*} [Fintype P] [DecidableEq P] [D
         by_cases hq : q = leader <;>
           simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq,
             ↓reduceIte] at hmem <;>
-          (obtain ⟨hsl, hit⟩ := hinv.buf_wf _ entry hmem;
-           exact ⟨by simp only [List.length_append, List.length_singleton]; omega,
-             by simpa [List.getElem_append_left hsl] using hit⟩)
+          exact hlog_ext (hinv.buf_wf _ entry hmem)
       nextDeliver_le := fun q => by
         have hnd := hinv.nextDeliver_le q
         by_cases hq : q = leader <;>
@@ -1826,9 +1593,10 @@ private theorem zeroFaultTotalOrderAlg_eventually_delivers_slot
   have hfair_q := bcastProcFair_of_admissibleZero hadm q
   rcases hadm with ⟨hs0, he, _, _⟩
   have hex_recv : ∀ i : Fin (m + 1),
-      ∃ j, xs j = some ⟨q, Sum.inr (.ordered i.1 ((seqRunLog leader xs K)[i.1]'(by omega)))⟩ := by
+      ∃ j, xs j =
+          some ⟨q, Sum.inr (.ordered i.val ((seqRunLog leader xs K)[i.val]'(by omega)))⟩ := by
     intro i
-    obtain ⟨t, _, hmsg⟩ := seqRunLog_ordered_sent hs0 he q K i.1 (by omega)
+    obtain ⟨t, _, hmsg⟩ := seqRunLog_ordered_sent hs0 he q K i.val (by omega)
     obtain ⟨j, _, hxj⟩ := hfair_q _ rfl (t + 1) hmsg
     exact ⟨j, hxj⟩
   choose jFn hjFn using hex_recv
@@ -1840,16 +1608,16 @@ private theorem zeroFaultTotalOrderAlg_eventually_delivers_slot
   rcases htr_star with ⟨_, hstep_star⟩
   have hinv_star := seqInv_runLog hs0 he jStar
   have hinv_next := seqInv_runLog hs0 he (jStar + 1)
-  let itemMax := (seqRunLog leader xs K)[iMax.1]'(by omega)
-  let bufStar : List (SlotEntry P V) := ⟨iMax.1, itemMax⟩ :: ((ss jStar).proc q).state.buf
-  have hall_in_bufStar : ∀ i : Fin (m + 1), (lookupSlot i.1 bufStar).isSome := by
+  let itemMax := (seqRunLog leader xs K)[iMax.val]'(by omega)
+  let bufStar : List (SlotEntry P V) := ⟨iMax.val, itemMax⟩ :: ((ss jStar).proc q).state.buf
+  have hall_in_bufStar : ∀ i : Fin (m + 1), (lookupSlot i.val bufStar).isSome := by
     intro i
     have hij_le : jFn i ≤ jStar := hiMax i (Finset.mem_univ i)
     by_cases hlt : jFn i < jStar
     · have htr_i := he (jFn i)
       rw [hjFn i] at htr_i
       rcases htr_i with ⟨_, hstep_i⟩
-      have hin_next : ⟨i.1, (seqRunLog leader xs K)[i.1]'(by omega)⟩ ∈
+      have hin_next : ⟨i.val, (seqRunLog leader xs K)[i.val]'(by omega)⟩ ∈
           ((ss (jFn i + 1)).proc q).state.buf := by
         rw [hstep_i]
         simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent]
@@ -2008,15 +1776,6 @@ end ZeroFaultSequencer
 
 section ConsensusToTotalOrder
 
-/-- Insert `x` into a strictly sorted list `ys` (with respect to `<`), omitting duplicates. -/
-@[expose]
-def insertSorted {Msg : Type*} [LinearOrder Msg] (x : Msg) : List Msg → List Msg
-  | [] => [x]
-  | y :: ys =>
-    if x < y then x :: y :: ys
-    else if x = y then y :: ys
-    else y :: insertSorted x ys
-
 /-- Given the list `alreadyDelivered` of previously A-delivered messages and a raw Consensus-decided
 batch `rawBatch`, filter out already-delivered messages, deduplicate, and sort into canonical
 strictly increasing `[LinearOrder Msg]` order ([ChandraToueg1996], §7.1, Figure 7, Task 3, p. 249;
@@ -2027,50 +1786,13 @@ def canonicalBatch {Msg : Type*} [LinearOrder Msg]
   | [] => []
   | m :: ms =>
     let rest := canonicalBatch alreadyDelivered ms
-    if m ∈ alreadyDelivered then rest else insertSorted m rest
+    if m ∈ alreadyDelivered then rest else List.insertSortedUnique m rest
 
 /-- Fold a finite list of Consensus-decided batches into the resulting chronological A-delivery log,
 appending `canonicalBatch acc batch` at each sequential slot. -/
 @[expose]
 def runConsensusSlots {Msg : Type*} [LinearOrder Msg] (batches : List (List Msg)) : List Msg :=
   batches.foldl (fun acc batch => acc ++ canonicalBatch acc batch) []
-
-private theorem mem_insertSorted {Msg : Type*} [LinearOrder Msg] (x z : Msg) (l : List Msg) :
-    z ∈ insertSorted x l ↔ z = x ∨ z ∈ l := by
-  induction l with
-  | nil => simp [insertSorted]
-  | cons y ys ih =>
-    simp only [insertSorted]
-    split_ifs with hlt heq
-    · simp
-    · subst heq
-      simp only [List.mem_cons]
-      tauto
-    · simp only [List.mem_cons, ih]
-      tauto
-
-private theorem insertSorted_pairwise_lt {Msg : Type*} [LinearOrder Msg] (x : Msg)
-    {l : List Msg} (hl : l.Pairwise (· < ·)) :
-    (insertSorted x l).Pairwise (· < ·) := by
-  induction l with
-  | nil => simp [insertSorted]
-  | cons y ys ih =>
-    rw [List.pairwise_cons] at hl
-    obtain ⟨hy_lt, hys⟩ := hl
-    simp only [insertSorted]
-    split_ifs with hlt heq
-    · rw [List.pairwise_cons]
-      refine ⟨fun z hz => ?_, List.pairwise_cons.mpr ⟨hy_lt, hys⟩⟩
-      rcases List.mem_cons.mp hz with rfl | hz'
-      · exact hlt
-      · exact lt_trans hlt (hy_lt z hz')
-    · exact List.pairwise_cons.mpr ⟨hy_lt, hys⟩
-    · have hyx : y < x := lt_of_le_of_ne (le_of_not_gt hlt) (Ne.symm heq)
-      rw [List.pairwise_cons]
-      refine ⟨fun z hz => ?_, ih hys⟩
-      rcases (mem_insertSorted x z ys).mp hz with rfl | hz'
-      · exact hyx
-      · exact hy_lt z hz'
 
 private theorem mem_canonicalBatch {Msg : Type*} [LinearOrder Msg]
     (deliv raw : List Msg) (m : Msg) :
@@ -2083,7 +1805,7 @@ private theorem mem_canonicalBatch {Msg : Type*} [LinearOrder Msg]
     · simp only [ih, List.mem_cons]
       exact ⟨fun ⟨h1, h2⟩ => ⟨Or.inr h1, h2⟩,
         fun ⟨h1, h2⟩ => ⟨h1.resolve_left (fun heq => h2 (heq ▸ hmem)), h2⟩⟩
-    · rw [mem_insertSorted, ih]
+    · rw [List.mem_insertSortedUnique, ih]
       simp only [List.mem_cons]
       exact ⟨fun h =>
           h.elim (fun heq => ⟨Or.inl heq, heq ▸ hmem⟩) (fun ⟨h1, h2⟩ => ⟨Or.inr h1, h2⟩),
@@ -2098,7 +1820,7 @@ private theorem canonicalBatch_pairwise_lt {Msg : Type*} [LinearOrder Msg]
     simp only [canonicalBatch]
     split_ifs
     · exact ih
-    · exact insertSorted_pairwise_lt hd ih
+    · exact ih.insertSortedUnique hd
 
 /-- Extensionality of `canonicalBatch` on undelivered elements: two raw Consensus-decided batches
 with the same undelivered elements produce the identical canonical sequence

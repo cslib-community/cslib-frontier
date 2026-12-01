@@ -157,7 +157,7 @@ private theorem poly_dedup : ComputableInPolyTime (List.dedup (α := ℕ))
       dsimp only [step]
       split
       · omega
-      · simp only [encList_cons, List.length_append, length_frame]
+      · simp only [encList_cons, List.length_append, length_delimit]
         omega
   apply hfold.of_enc_eq
   intro xs

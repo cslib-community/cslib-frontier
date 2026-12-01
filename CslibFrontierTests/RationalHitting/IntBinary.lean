@@ -62,20 +62,20 @@ example : ([3, -2, 1] : List ℤ).sum.natAbs.size ≤ 2 + Nat.size 3 :=
 
 -- Ring operations, magnitudes and comparisons compose over plain certificates.
 example : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 * p.2 - p.2)
-    (encPair encIntBin encIntBin) encIntBin := by
+    (encProd encIntBin encIntBin) encIntBin := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℤ × ℤ => -(p.1 + p.2) * p.1)
-    (encPair encIntBin encIntBin) encIntBin := by
+    (encProd encIntBin encIntBin) encIntBin := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℤ × ℕ => (p.1 ^ p.2).natAbs)
-    (encPair encIntBin encUnary) encNat := by
+    (encProd encIntBin encUnary) encNat := by
   fun_prop
 
 -- The list product, power, magnitude and sign rules compose over plain certificates.
 example : ComputableInPolyTime (fun p : List ℤ × ℕ => (p.1.prod ^ p.2).natAbs)
-    (encPair (encList encIntBin) encUnary) encNat := by
+    (encProd (encList encIntBin) encUnary) encNat := by
   fun_prop
 
 example : ComputableInPolyTime (fun l : List ℤ => decide (l.prod < 0))
@@ -91,29 +91,29 @@ example : (if true then -(0 : ℤ) else 0) = 0 ∧
 -- Reuse the sign of one integer with a separately computed binary magnitude.
 example : ComputableInPolyTime
     (fun p : ℤ × ℕ => if decide (p.1 < 0) then -(p.2 : ℤ) else p.2)
-    (encPair encIntBin encNat) encIntBin :=
+    (encProd encIntBin encNat) encIntBin :=
   ComputableInPolyTime.intBin_signMagnitude' (by fun_prop) (by fun_prop)
 
 -- Cast unary counters directly into binary sign-magnitude integers under `fun_prop`.
 example : ComputableInPolyTime (fun p : ℕ × ℤ => (p.1 : ℤ) - 2 * p.2)
-    (encPair encUnary encIntBin) encIntBin := by
+    (encProd encUnary encIntBin) encIntBin := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => ((p.1 : ℤ) - p.2).natAbs)
-    (encPair encNat encNat) encNat := by
+    (encProd encNat encNat) encNat := by
   fun_prop
 
 example : ComputableInPolyTime
     (fun p : ℤ × ℤ => decide (p.1 * p.1 ≤ p.2) && !decide (p.2 = 0))
-    (encPair encIntBin encIntBin) encBool := by
+    (encProd encIntBin encIntBin) encBool := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : List ℤ × ℤ => p.1.sum - p.2)
-    (encPair (encList encIntBin) encIntBin) encIntBin := by
+    (encProd (encList encIntBin) encIntBin) encIntBin := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 - p.2) * p.1 ^ 3)
-    (encPair encNat encNat) encNat := by
+    (encProd encNat encNat) encNat := by
   fun_prop
 
 end CslibFrontierTests.IntBinary
