@@ -16,11 +16,13 @@ import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 # The bounded-real lemma (soundness)
 
 For an `LTISystem` `ẋ = A x + B u`, `y = C x + D u`, a real `n × n` matrix `P` and a real `γ²`,
-the **bounded-real matrix** (`LTISystem.boundedRealMatrix`) is the symmetric block matrix
+the **bounded-real matrix** (`LTISystem.boundedRealMatrix`) is the block matrix
 
   `M = [[Aᵀ P + P A + Cᵀ C, P B + Cᵀ D], [Bᵀ P + Dᵀ C, Dᵀ D - γ² I]]`
 
-indexed by `n ⊕ m`. Its quadratic form at `(x, u)` is
+indexed by `n ⊕ m`. It is symmetric when `P = Pᵀ`, as in the bounded-real lemma; for a
+nonsymmetric `P` the off-diagonal blocks need not be transposes of each other, and the definition
+does not impose symmetry. Its quadratic form at `(x, u)` is
 `ẋᵀ P x + xᵀ P ẋ + ‖y‖² - γ² ‖u‖²` with `ẋ = A x + B u` and `y = C x + D u`
 (`LTISystem.dotProduct_boundedRealMatrix_mulVec`), so `M ⪯ 0` is the *dissipation inequality*
 `d/dt (xᵀ P x) ≤ γ² ‖u‖² - ‖y‖²` for the storage function `xᵀ P x` and the supply rate
@@ -36,8 +38,15 @@ terms cancel (`LTISystem.storage_rate_add_storage_rate`) and `‖H(i ω) v‖² 
 (`LTISystem.sq_norm_transferFunction_mulVec_le`). In the `ℓ²` operator (spectral) norm of the
 scoped instance `Matrix.Norms.L2Operator` this is `‖H(i ω)‖ ≤ γ`
 (`LTISystem.norm_transferFunction_le_of_isUnit`), and for a Hurwitz `A` it holds at every real
-`ω`: `‖H‖∞ ≤ γ` (`LTISystem.norm_transferFunction_le`). The frequency-domain bound uses neither
-`P ⪰ 0` nor the symmetry of `P`.
+`ω` (`LTISystem.norm_transferFunction_le`). The frequency-domain bound uses neither `P ⪰ 0` nor
+the symmetry of `P`.
+
+**Scope: the imaginary axis.** These bounds are stated on the boundary `s = i ω`, `ω` real, of
+the right half-plane: `sup_ω ‖H(i ω)‖ ≤ γ`. [BoydElGhaouiFeronBalakrishnan1994], §2.7.3, p. 27,
+defines `‖H‖∞ = sup {‖H(s)‖ | Re s > 0}` and mentions the plot of `‖H(i ω)‖` against `ω`
+separately, as a graphical check. For a Hurwitz `A` the two suprema agree by the maximum principle
+on the half-plane, but that step is not formalized here; the open half-plane form of the bound
+is not proved.
 
 ## Time domain
 
@@ -53,12 +62,14 @@ truncated `L²` gain bound
 
 The bounded-real lemma is an equivalence. In the form of
 [BoydElGhaouiFeronBalakrishnan1994], §2.7.3, LMI (2.39), pp. 26–27 (normalized to `γ = 1`, with
-`A` stable and `(A, B, C)` minimal), `P ≻ 0` with `M ⪯ 0` is feasible iff the system is
-nonexpansive, `∫₀ᵀ ‖y‖² ≤ ∫₀ᵀ ‖u‖²` from `x(0) = 0`, iff `‖H‖∞ ≤ 1`. Only the soundness direction
-is proved here, for the possibly singular `P ⪰ 0` and without minimality, so a failed search for
-`P` refutes nothing; a refutation is a frequency and input phasor with `‖H(i ω) v‖ > γ ‖v‖`
-(`Cslib.LinearAlgebra.GainWitness`). The converse (the Kalman–Yakubovich–Popov lemma) is known
-but not formalized.
+`A` stable and `(A, B, C)` minimal, and the variable `P = Pᵀ`), `P > 0` with `M ≤ 0` is feasible
+iff the system is nonexpansive, `∫₀ᵀ ‖y‖² ≤ ∫₀ᵀ ‖u‖²` from `x(0) = 0`, iff
+`H(s)* H(s) ≤ I` for `Re s > 0`. Only the soundness direction is proved here, for the possibly
+singular `P ⪰ 0`, without minimality, and on the imaginary axis (see above), so a failed search
+for `P` refutes nothing; a refutation is a frequency and input phasor with `‖H(i ω) v‖ > γ ‖v‖`
+(`Cslib.LinearAlgebra.GainWitness`). The converse (the Kalman–Yakubovich–Popov lemma: under the
+gain bound, a real symmetric storage matrix `P` satisfying the LMI exists) is known but not
+formalized.
 
 ## References
 
@@ -75,7 +86,8 @@ but not formalized.
 
 * `LTISystem.dotProduct_boundedRealMatrix_mulVec`, `LTISystem.dissipation_le`
 * `LTISystem.sq_norm_transferFunction_mulVec_le`, `LTISystem.norm_transferFunction_le_of_isUnit`
-* `LTISystem.norm_transferFunction_le`: the bounded-real lemma, soundness direction.
+* `LTISystem.norm_transferFunction_le`: the bounded-real lemma, soundness direction, on the
+  imaginary axis.
 * `LTISystem.integral_output_le`, `LTISystem.integrableOn_Ioi_and_integral_output_le`: the
   `L²` gain for zero initial state.
 -/
@@ -96,11 +108,6 @@ variable {n m p : Type*} [Fintype n] [DecidableEq n] [Fintype m] [DecidableEq m]
     (S.Bᵀ * P + S.Dᵀ * S.C) (S.Dᵀ * S.D - γsq • 1)
 
 omit [DecidableEq n] in
-private theorem dotProduct_transpose_mulVec {k l : Type*} [Fintype k] [Fintype l]
-    (M : Matrix k l ℝ) (x : l → ℝ) (w : k → ℝ) : x ⬝ᵥ (Mᵀ *ᵥ w) = (M *ᵥ x) ⬝ᵥ w := by
-  rw [dotProduct_mulVec, vecMul_transpose]
-
-omit [DecidableEq n] in
 /-- **The quadratic form of the bounded-real matrix.** At `(x, u)`, with `ẋ = A x + B u` and
 `y = C x + D u`, it is `ẋᵀ P x + xᵀ P ẋ + ‖y‖² - γ² ‖u‖²`. -/
 theorem dotProduct_boundedRealMatrix_mulVec (P : Matrix n n ℝ) (γsq : ℝ) (x : n → ℝ)
@@ -111,8 +118,8 @@ theorem dotProduct_boundedRealMatrix_mulVec (P : Matrix n n ℝ) (γsq : ℝ) (x
   rw [boundedRealMatrix, fromBlocks_mulVec, sumElim_dotProduct_sumElim]
   simp only [Sum.elim_comp_inl, Sum.elim_comp_inr, add_mulVec, sub_mulVec, mulVec_add,
     ← mulVec_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, dotProduct_transpose_mulVec,
-    smul_mulVec, one_mulVec, dotProduct_smul,
-    smul_eq_mul]
+    smul_mulVec, one_mulVec, dotProduct_smul, smul_eq_mul]
+  simp only [dotProduct_comm]
   ring
 
 variable {S} {P : Matrix n n ℝ} {γsq : ℝ}
@@ -171,11 +178,13 @@ theorem norm_transferFunction_le_of_isUnit {γ : ℝ}
     (by simpa [toLpLin_apply] using h)
 
 open scoped Matrix.Norms.L2Operator in
-/-- **The bounded-real lemma, soundness direction.** Let `A` be Hurwitz and let the bounded-real
-matrix `[[Aᵀ P + P A + Cᵀ C, P B + Cᵀ D], [Bᵀ P + Dᵀ C, Dᵀ D - γ² I]]` be negative semidefinite,
-with `0 ≤ γ`. Then `‖H(i ω)‖ ≤ γ` in the `ℓ²` operator norm for every real `ω`: `‖H‖∞ ≤ γ`.
-The usual hypothesis `P ⪰ 0` is not needed for this conclusion; it is needed for the time-domain
-form `LTISystem.integral_output_le`. -/
+/-- **The bounded-real lemma, soundness direction, on the imaginary axis.** Let `A` be Hurwitz and
+let the bounded-real matrix `[[Aᵀ P + P A + Cᵀ C, P B + Cᵀ D], [Bᵀ P + Dᵀ C, Dᵀ D - γ² I]]` be
+negative semidefinite, with `0 ≤ γ`. Then `‖H(i ω)‖ ≤ γ` in the `ℓ²` operator norm for every real
+`ω`, i.e. `sup_ω ‖H(i ω)‖ ≤ γ`. The bound is stated on the boundary `s = i ω` only; the supremum
+over `Re s > 0` used to define `‖H‖∞` in [BoydElGhaouiFeronBalakrishnan1994], §2.7.3, is not
+treated here. The usual hypothesis `P ⪰ 0` is not needed for this conclusion; it is needed for
+the time-domain form `LTISystem.integral_output_le`. -/
 theorem norm_transferFunction_le (hA : S.A.IsHurwitz) {γ : ℝ}
     (hM : (-S.boundedRealMatrix P (γ ^ 2)).PosSemidef) (hγ : 0 ≤ γ) (ω : ℝ) :
     ‖S.transferFunction (ω * I)‖ ≤ γ :=

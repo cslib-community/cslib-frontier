@@ -61,8 +61,11 @@ done here.
 
 ## Scope
 
-Only the dense checker is used. The converse of the positive-real lemma is not formalized; see
-`CslibFrontier.Foundations.Analysis.ODE.PositiveReal`. The parallel connection of passive
+Only the dense checker is used. Positive realness is concluded on the imaginary axis `s = i ω`,
+`ω` real (see `CslibFrontier.Foundations.Analysis.ODE.PositiveReal` for how this relates to the
+condition on `Re s > 0`). The converse of the positive-real lemma, the existence of a real
+symmetric storage matrix `P` satisfying the LMI for a passive minimal model, is not formalized,
+nor is the existence of accepted rational witness data. The parallel connection of passive
 systems is not treated.
 
 ## Main definitions
@@ -219,9 +222,10 @@ theorem re_star_dotProduct_transferFunction_mulVec_lt_zero (h : w.checkPassivity
       (star (w.vec m) ⬝ᵥ
         (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m)).re < 0 := by
   simp only [checkPassivity, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨hU, hχ, hχQ, hW⟩ := transferFunction_mulVec_apply h.1
+  obtain ⟨-, -, hχ, -, hU⟩ := G.pointOk_sound h.1
+  have hW := transferFunction_mulVec_apply h.1
   refine ⟨hU, ?_⟩
-  set χ := aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) with hχdef
+  set χ := aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs)
   have hχe : χ = (((evalImag G.charCoeffs w.ω).1 : ℝ) : ℂ) +
       (((evalImag G.charCoeffs w.ω).2 : ℝ) : ℂ) * I := aeval_evalImag _ _
   have hz : star (w.vec m) ⬝ᵥ (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) =

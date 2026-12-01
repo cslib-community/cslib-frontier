@@ -44,6 +44,12 @@ part `H(i ω) + H(i ω)ᴴ` is positive semidefinite
 holds at every real `ω` (`LTISystem.posSemidef_transferFunction_add_conjTranspose`). Neither
 `P ⪰ 0` nor the symmetry of `P` is needed here.
 
+**Scope: the imaginary axis.** These statements are on the boundary `s = i ω`, `ω` real, of the
+right half-plane. [BoydElGhaouiFeronBalakrishnan1994], §2.7.2, p. 25, defines positive realness
+by `H(s) + H(s)* ≥ 0` for all `Re s > 0`. For a Hurwitz `A` the two agree (the real part of a
+function holomorphic and bounded on a neighbourhood of the closed half-plane attains its minimum
+on the boundary), but that step is not formalized; the open half-plane form is not proved.
+
 ## Violation in the time domain
 
 Conversely, if `A` is Hurwitz and a port phasor has `Re (v* H(i ω) v) < 0` (with `ω ≠ 0` or `v`
@@ -69,8 +75,8 @@ exchanges no energy (`LTISystem.IsPassive.closeLoop`). Hence the negative-feedba
 The positive-real lemma is an equivalence. In the form of [BoydElGhaouiFeronBalakrishnan1994],
 §2.7.2, LMI (2.35), pp. 25–26 (with `A` stable and `(A, B, C)` minimal), `P ≻ 0` with `M ⪯ 0` is
 feasible iff the system is passive, iff `H` is positive-real (`H(s) + H(s)* ⪰ 0` for `Re s > 0`).
-Only the soundness direction is proved here, for the possibly singular `P ⪰ 0` and without
-minimality, so a failed search for `P` refutes nothing; a refutation is a frequency and a phasor
+Only the soundness direction is proved here, for the possibly singular `P ⪰ 0`, without
+minimality, and on the imaginary axis (see above), so a failed search for `P` refutes nothing; a refutation is a frequency and a phasor
 with `Re (v* H(i ω) v) < 0`.
 
 ## References
@@ -90,7 +96,8 @@ with `Re (v* H(i ω) v) < 0`.
 * `LTISystem.isPassive_of_positiveReal`: the positive-real lemma, soundness, time domain.
 * `LTISystem.re_star_dotProduct_transferFunction_mulVec_nonneg`,
   `LTISystem.posSemidef_transferFunction_add_conjTranspose_of_isUnit`,
-  `LTISystem.posSemidef_transferFunction_add_conjTranspose`: soundness, frequency domain.
+  `LTISystem.posSemidef_transferFunction_add_conjTranspose`: soundness, frequency domain, on
+  the imaginary axis.
 * `Matrix.posSemidef_add_conjTranspose_iff`: `M + Mᴴ ⪰ 0` iff `Re (v* M v) ≥ 0` for all `v`.
 * `LTISystem.exists_integral_lt_zero_of_re_lt_zero`, `LTISystem.not_isPassive_of_re_lt_zero`
 * `LTISystem.IsPassive.blockDiag`, `LTISystem.IsPassive.closeLoop`,
@@ -217,9 +224,11 @@ theorem posSemidef_transferFunction_add_conjTranspose_of_isUnit [Finite m]
     (re_star_dotProduct_transferFunction_mulVec_nonneg hM hω)
 
 omit [Fintype m] in
-/-- **The positive-real lemma, soundness direction, frequency domain.** If `A` is Hurwitz and the
-positive-real matrix is negative semidefinite, then `H(i ω) + H(i ω)ᴴ ⪰ 0` for every real `ω`.
-The hypothesis `P ⪰ 0` is not needed for this conclusion. -/
+/-- **The positive-real lemma, soundness direction, on the imaginary axis.** If `A` is Hurwitz and
+the positive-real matrix is negative semidefinite, then `H(i ω) + H(i ω)ᴴ ⪰ 0` for every real
+`ω`. The condition for `Re s > 0` used to define positive realness in
+[BoydElGhaouiFeronBalakrishnan1994], §2.7.2, is not treated here. The hypothesis `P ⪰ 0` is not
+needed for this conclusion. -/
 theorem posSemidef_transferFunction_add_conjTranspose [Finite m] (hA : S.A.IsHurwitz)
     (hM : (-S.positiveRealMatrix P).PosSemidef) (ω : ℝ) :
     (S.transferFunction (ω * I) + (S.transferFunction (ω * I))ᴴ).PosSemidef :=

@@ -987,6 +987,35 @@ theorem aeval_sq_ratCast (cs : List ℚ) (ω : ℚ) :
     coe_aeval_eq_eval, eval_ofCoeffList]
   rfl
 
+/-- `|χ(i ω)|² = Q(ω²)` at a rational `ω`, with `Q(ω²)` computed in `ℚ`. -/
+theorem normSq_aeval_charCoeffs (ω : ℚ) :
+    normSq (aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs)) =
+      ((evalAt G.gainDen (ω * ω) : ℚ) : ℝ) := by
+  rw [normSq_aeval, ← aeval_sq_ratCast]
+  rfl
+
+/-- **Soundness of the witness-point check, independent of the entry.** At a rational `ω`
+accepted by `pointOk B`: the resolvent check accepts, `ω` is in the band, `χ(i ω) ≠ 0`, the
+denominator `Q(ω²) = |χ(i ω)|²` is positive, and `i ω I - A` is invertible. These are the facts
+every exact evaluation of `H(i ω)` at an accepted point needs: the entry gains
+(`RatLTI.sq_norm_eq_sqGainAt`) and the multichannel witnesses
+(`Cslib.LinearAlgebra.GainWitness.sq_norm_transferFunction_mulVec`). -/
+theorem pointOk_sound {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true) :
+    G.resolventOk = true ∧ B.Mem ω ∧ aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) ≠ 0 ∧
+      0 < evalAt G.gainDen (ω * ω) ∧
+      IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+        G.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  simp only [pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨hc, hB⟩, hQ⟩ := h
+  have hχQ := G.normSq_aeval_charCoeffs ω
+  have hQ0 : (0 : ℝ) ≤ ((evalAt G.gainDen (ω * ω) : ℚ) : ℝ) := hχQ ▸ normSq_nonneg _
+  have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
+    rw [aeval_sq_ratCast]; exact_mod_cast hQ
+  refine ⟨hc, FreqBand.mem_of_memRat hB, fun h0 => hQ ?_,
+    lt_of_le_of_ne (by exact_mod_cast hQ0) (Ne.symm hQ), (G.gainDen_ne_zero_iff hc ω).1 hQ'⟩
+  rw [h0, map_zero] at hχQ
+  exact_mod_cast hχQ.symm
+
 /-- **Soundness of the witness-point check.** At an accepted rational `ω`: `ω` is in the band,
 `i ω I - A` is invertible, and `‖H (ω * I) i j‖² = sqGainAt i j ω` exactly. -/
 theorem sq_norm_eq_sqGainAt {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true) (i : Fin p)
@@ -994,12 +1023,8 @@ theorem sq_norm_eq_sqGainAt {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true
     B.Mem ω ∧ IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
         G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
       ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ ^ 2 = G.sqGainAt i j ω := by
-  simp only [pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-  obtain ⟨⟨hc, hB⟩, hQ⟩ := h
-  have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
-    rw [aeval_sq_ratCast]; exact_mod_cast hQ
-  have hU := (G.gainDen_ne_zero_iff hc ω).1 hQ'
-  refine ⟨FreqBand.mem_of_memRat hB, hU, ?_⟩
+  obtain ⟨hc, hB, -, -, hU⟩ := G.pointOk_sound h
+  refine ⟨hB, hU, ?_⟩
   rw [G.sq_norm_transferFunction hc i j hU, aeval_sq_ratCast, aeval_sq_ratCast, sqGainAt,
     Rat.cast_div]
 
