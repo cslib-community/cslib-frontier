@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
 
-import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
+module
+
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
 
 /-! Tests for the no-ports dictionary bound, through an ordinary import: the site of a column. -/
+
+public section
 
 namespace CslibFrontierTests.VandermondeDictionaryNoPorts
 
