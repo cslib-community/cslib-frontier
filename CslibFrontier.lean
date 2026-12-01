@@ -7902,6 +7902,7 @@ public import CslibFrontier.Algorithms.PlantedClique.Selection
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
 public import CslibFrontier.Foundations.Quantum.Algebra.Braiding
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 public import CslibFrontier.GameTheory.Polymatrix.Basic
 public import CslibFrontier.Languages.SQL.Query
 public import CslibFrontier.DataStructure.PriorityQueue.Spec
