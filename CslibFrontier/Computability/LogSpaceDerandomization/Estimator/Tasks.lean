@@ -30,8 +30,9 @@ smaller budgets. No task asks for a matrix of the hierarchy itself.
 
 * [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
   Sections 7–8 (preprint, not peer reviewed). The ranks follow the formalization that accompanies
-  the preprint, in `lean/OAI/Computability/Logspace/HierarchicalEstimator.lean` at
-  revision `3344da59991ed94f9ba711217b29c1d760badfa6`. The locators are `Kind.depth`,
+  the preprint. See
+  [`HierarchicalEstimator.lean`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Computability/Logspace/HierarchicalEstimator.lean).
+  The locators are `Kind.depth`,
   `lag` and `Quest.key` (lines 110–153) and `Peek.key` (lines 218–221). The reference tables
   are defined here from the library hierarchy.
 -/
