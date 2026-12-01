@@ -23,8 +23,8 @@ import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 # Collapse of the Polynomial Hierarchy into `BPP`
 
 If `NP` on raw bitstrings is contained in `BPP`, then every level `Σ_k^P` of the polynomial
-hierarchy—and hence all of `PH`—equals `BPP` for every instance encoding `enc` ([Zachos1988],
-JCSS 36(3), pp. 433–451), strengthening the Karp–Lipton-style collapse
+hierarchy is contained in `BPP`, and `PH = BPP` for every instance encoding `enc` ([Zachos1988],
+§7, Theorem 10(c), p. 447), strengthening the Karp–Lipton-style collapse
 `PH_eq_SigmaP_two_of_NP_subset_BPP` in `BPP.KarpLipton`.
 
 In Lean, `NP encBits ⊆ BPP encBits` (equivalent via `NP_encBits_subset_BPP_iff` to
