@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
-public import CslibFrontier.Foundations.Analysis.ODE.DescriptorGrowth
+import CslibFrontier.Foundations.Analysis.ODE.DescriptorGrowth
 
 /-!
 # Certified instability of a circuit from its netlist text
@@ -267,12 +267,13 @@ instability certificate `cert` are both accepted for the same netlist, the rate 
 negative: every trajectory converges to the stable operating point
 (`NetlistCert.Guarantee.tendsto`), the constant one too, so the two operating points agree, and
 then no trajectory can stay away from it at a nonnegative rate. -/
-theorem rate_neg_of_check {stab : NetlistCert} (hs : stab.check P.netlist = true)
-    (hu : cert.check P.netlist = true) : cert.inst.rate < 0 := by
+theorem rate_neg_of_check {stab : NetlistCert} {c : Netlist} (hs : stab.check c = true)
+    (hu : cert.check c = true) : cert.inst.rate < 0 := by
   by_contra hε
-  have hs' := NetlistCert.guarantee_of_check hs
-  have hg := guarantee_of_check hu
-  have hz : realOfList P.netlist.size cert.z₀ = realOfList P.netlist.size stab.z₀ := by
+  let P : ParsedNetlist := ⟨c, [], [], []⟩
+  have hs' : stab.Guarantee P := NetlistCert.guarantee_of_check hs
+  have hg : cert.Guarantee P := guarantee_of_check hu
+  have hz : realOfList c.size cert.z₀ = realOfList c.size stab.z₀ := by
     have := hs'.tendsto hg.1
     simp only [Fin.append_castAdd_natAdd] at this
     exact tendsto_nhds_unique tendsto_const_nhds this

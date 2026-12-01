@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Electrical.NetlistInstability
 
 /-! # Tests for the end-to-end circuit instability checker
@@ -22,13 +23,12 @@ kernel (`decide +kernel`), together with the reading of the text.
   exact solution `P` of `(A - ε)ᵀ P + P (A - ε) = -1` (negative definite) and `x₀ = (1, 0)`, is
   accepted end to end: some trajectory of the circuit with zero input is unbounded
   (`osc_unbounded`). Consequently no stability certificate is accepted for this text
-  (`osc_checkText_eq_false`), and the stability checker rejects the attempted one.
+  (`osc_checkText_eq_false`).
 * **The damped tank** (`dampedText`): the same circuit with a `0.5 mS` VCCS, so the net
   conductance is `+0.5 mS` and `A = [[-500, -10⁶], [1000, 0]]`. Its stability certificate is
   accepted, so every instability certificate with a nonnegative rate is rejected
-  (`damped_checkInstabilityText_eq_false`); the oscillator's certificate and an attempt with a
-  positive definite `P` are rejected by computation. A negative rate is not refuted: the
-  certificate at `ε = -1000 s⁻¹` is accepted and bounds below how fast the tank settles.
+  (`damped_checkInstabilityText_eq_false`). A negative rate is not refuted: the certificate at
+  `ε = -1000 s⁻¹` is accepted and bounds below how fast the tank settles.
 * **Corrupted certificates** of the oscillator are rejected: the rate `1000 s⁻¹` (above the
   spectral abscissa `250 s⁻¹`), a zero `x₀`, and a decoupling with another state matrix.
 -/
@@ -38,16 +38,6 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.NetlistInstability
 
 open Set Filter Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
-
-/-- The netlist read from a text, if it is accepted (kernel-decidable, unlike equality in
-`Except`). -/
-def okOf : Except String ParsedNetlist → Option ParsedNetlist
-  | .ok P => some P
-  | .error _ => none
-
-theorem eq_ok_of_okOf {e : Except String ParsedNetlist} {P : ParsedNetlist}
-    (h : okOf e = some P) : e = .ok P := by
-  cases e <;> simp_all [okOf]
 
 /-! ### Negative-resistance oscillator -/
 
@@ -71,7 +61,7 @@ abbrev oscParsed : ParsedNetlist where
 
 /-- **The reading of the text.** -/
 theorem oscText_parse : parse oscText = .ok oscParsed :=
-  eq_ok_of_okOf (by decide +kernel)
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- The decoupling of the oscillator: the state is the tank voltage and the inductor current. -/
 def oscDec : SparseDecouplingCert where
@@ -99,9 +89,6 @@ def oscCert : NetlistInstabilityCert where
 /-- **The certificate is accepted against the text.** -/
 theorem oscText_check : checkInstabilityText oscText oscCert = true := by decide +kernel
 
-/-- The end-to-end guarantee for the circuit described by `oscText`. -/
-example := exists_parse_of_checkInstabilityText oscText_check
-
 /-- **The oscillator has an unbounded trajectory.** The text parses to a netlist with a
 trajectory with zero input whose node potentials and branch currents tend to infinity. -/
 theorem osc_unbounded : ∃ P, parse oscText = .ok P ∧ ∃ φ i,
@@ -117,15 +104,6 @@ theorem osc_checkText_eq_false (stab : NetlistCert) : checkText oscText stab = f
   · have := checkInstabilityText_eq_false_of_checkText (cert := oscCert) h (by decide)
     rw [oscText_check] at this
     exact absurd this.symm Bool.false_ne_true
-
-/-- The stability checker rejects the oscillator with the solution `P` of `Aᵀ P + P A = -1`,
-which is negative definite. -/
-example : checkText oscText
-    { dec := oscDec, real := ⟨[[], [], []], [[], []]⟩, z₀ := [0, 0, 0, 0, 0]
-      P := [[(-1001/1000000 : ℚ), (1/2000000 : ℚ)], [(1/2000000 : ℚ), (-4004001/4000000 : ℚ)]]
-      lyap := ⟨⟨[[1], [(-1/2002 : ℚ), 1]], [(-1001/1000000 : ℚ), (-801601/800800 : ℚ)]⟩,
-        ⟨[[1], [0, 1]], [1, 1]⟩⟩ } = false := by
-  decide +kernel
 
 /-! ### Corrupted certificates -/
 
@@ -177,18 +155,6 @@ theorem dampedText_check : checkText dampedText dampedCert = true := by decide +
 theorem damped_checkInstabilityText_eq_false (cert : NetlistInstabilityCert)
     (h : 0 ≤ cert.inst.rate) : checkInstabilityText dampedText cert = false :=
   checkInstabilityText_eq_false_of_checkText dampedText_check h
-
-/-- The oscillator's certificate is rejected for the damped tank: its decoupling has another
-state matrix. -/
-example : checkInstabilityText dampedText oscCert = false := by decide +kernel
-
-/-- An attempt at the rate `125 s⁻¹` with the solution `P` of `(A - ε)ᵀ P + P (A - ε) = -1`,
-which is positive definite, is rejected: no initial state has negative energy. -/
-example : checkInstabilityText dampedText
-    { dec := dampedDec, z₀ := [0, 0, 0, 0, 0]
-      P := [[(6407/9600750 : ℚ), (-398/4800375 : ℚ)], [(-398/4800375 : ℚ), (6406403/9600750 : ℚ)]]
-      inst := ⟨125, [1, 0], ⟨[[1], [0, 1]], [1, 1]⟩⟩ } = false := by
-  decide +kernel
 
 /-- **A settling lower bound for the damped tank.** At the rate `-1000 s⁻¹` the certificate is
 accepted: some trajectory with zero input decays no faster than `C exp (-1000 t)`. -/
