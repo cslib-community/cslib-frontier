@@ -24,6 +24,8 @@ statements come from the public soundness theorems.
   `‖H(i ω) eⱼ‖² = 2 / (1 + ω²) ≤ 2`, so no single-input witness refutes `‖H‖∞² ≤ 3`, but driving
   both inputs in phase gives `‖H(0) (1, 1)‖² = 8 > 3 ‖(1, 1)‖²`. In antiphase, `(1, -1)`, or in
   quadrature, `(1, i)`, the witness fails: the relative phase matters.
+* **A nonsymmetric storage matrix.** The recomputed rows for `P = [[1, 2], [0, 1]]` have the
+  lower-left block `-Bᵀ P`, which differs from `-(P B)ᵀ`.
 * **Small gain.** `G₁ = 1 / (s + 1)` with `γ₁² = 1` and `G₂ = 2 / (s + 3)` with `γ₂² = 4/9`,
   both certified tightly; with `σ = -7/5`, `σ² γ₁² γ₂² = 196/225 < 1`, so the feedback loop is
   internally stable.
@@ -79,8 +81,12 @@ open scoped Matrix.Norms.L2Operator in
 example : ((199 / 100 : ℚ) : ℝ) < ‖rot.toSystem.transferFunction (((0 : ℚ) : ℝ) * I)‖ ^ 2 :=
   rotWitness.lt_sq_norm_transferFunction rot_witness
 
-/-- A wrong `γ²` is rejected by the checker. -/
-example : rotCert.check rot (199 / 100) = false := by decide +kernel
+/-- **A nonsymmetric storage matrix.** For `P = [[1, 2], [0, 1]]` the recomputed rows of
+`-M = [[2 P - I, -P B], [-Bᵀ P, 2 I]]` have the lower-left block `-Bᵀ P = [[-1, -3], [1, 1]]`, as
+in `LTISystem.boundedRealMatrix`, and not `-(P B)ᵀ = [[-3, -1], [-1, -1]]`. -/
+example : rot.boundedRealRows [[1, 2], [0, 1]] 2 =
+    [[1, 4, -3, -1], [0, 1, -1, -1], [-1, -3, 2, 0], [1, 1, 0, 2]] := by
+  decide +kernel
 
 /-! ### A combined excitation -/
 

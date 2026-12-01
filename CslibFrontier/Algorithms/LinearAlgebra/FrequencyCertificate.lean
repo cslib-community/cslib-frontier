@@ -127,7 +127,8 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
   checks decide `x ≤ 10 ^ (L / 10)` and `10 ^ (L / 10) ≤ x`.
 * `RatLTI.sq_norm_eq_sqGainAt`: the exact squared gain at an accepted rational frequency.
 * `RatLTI.gainLeVerdict_holds`, `RatLTI.gainGeVerdict_holds`, `RatLTI.dbLeVerdict_holds`,
-  `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.dbGeVerdict_violated`: a lower
+  `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.gainLeVerdict_violated`: an
+  upper gain violation names an accepted point; `RatLTI.dbGeVerdict_violated`: a lower
   decibel violation has a positive gain below `10 ^ (L / 20)`.
 * `RatLTI.dcGain_eq`, `RatLTI.transferFunction_zero_eq`: the DC gain.
 -/
@@ -1052,7 +1053,7 @@ private theorem holds_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool}
 
 /-- A `violated ω` verdict from `ofCheck` with the search `findWitness` names an accepted point
 `ω` at which the squared gain satisfies `bad`. -/
-theorem pointOk_of_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool}
+private theorem pointOk_of_ofCheck {i : Fin p} {j : Fin m} {B : FreqBand} {ok : Bool}
     {P : List ℚ} {bad : ℚ → Bool} {ω : ℚ}
     (h : GainVerdict.ofCheck ok (fun _ => G.findWitness i j P B bad) = .violated ω) :
     G.pointOk B ω = true ∧ bad (G.sqGainAt i j ω) = true := by
@@ -1099,6 +1100,15 @@ theorem gainLeVerdict_holds (i : Fin p) (j : Fin m) (B : FreqBand) (γsq : ℚ) 
   G.holds_ofCheck (fun h _ hω => G.sq_norm_le_of_gainLe h hω) fun ω hω hg => by
     rw [(G.sq_norm_eq_sqGainAt hω i j).2.2, not_le]
     exact_mod_cast of_decide_eq_true hg
+
+/-- **An upper gain violation names an accepted point**: if `gainLeVerdict` returns `violated ω`,
+then `ω` passes `pointOk` on the band and `γ² < sqGainAt i j ω`, which is `‖H (ω * I) i j‖²`
+there (`RatLTI.sq_norm_eq_sqGainAt`). -/
+theorem gainLeVerdict_violated {i : Fin p} {j : Fin m} {B : FreqBand} {γsq ω : ℚ}
+    (h : G.gainLeVerdict i j B γsq = .violated ω) :
+    G.pointOk B ω = true ∧ γsq < G.sqGainAt i j ω := by
+  obtain ⟨hp, hb⟩ := G.pointOk_of_ofCheck h
+  exact ⟨hp, of_decide_eq_true hb⟩
 
 /-- **The lower gain verdict is correct**: proved means `γ² ≤ ‖H (ω * I) i j‖²` on the band;
 `violated ω` means `‖H (ω * I) i j‖² < γ²` at `ω` in the band, where `i ω I - A` is invertible. -/
