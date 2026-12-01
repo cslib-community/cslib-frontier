@@ -244,38 +244,34 @@ private theorem wheel_rotation_check :
 private noncomputable def wheelRotation : RotationSystem wheel :=
   RotationCertificate.decode _ _ wheel_rotation_check
 
-private abbrev wheelSites := wheel.vertices.toFinset
+private def wheelShortPath (T : Finset {v // v ∈ wheel.vertices})
+    (u v : {v // v ∈ wheel.vertices}) : Prop :=
+  u = v ∨ wheel.induced.Adj u v ∨ ∃ w, w ∉ T ∧ wheel.induced.Adj u w ∧ wheel.induced.Adj w v
 
-private abbrev wheelAdj (u v : wheelSites) : Prop :=
-  u.val ≠ v.val ∧ ((u.val, v.val) ∈ wheel.edges ∨ (v.val, u.val) ∈ wheel.edges)
-
-private def wheelShortPath (T : Finset wheelSites) (u v : wheelSites) : Prop :=
-  u = v ∨ wheelAdj u v ∨ ∃ w, w ∉ T ∧ wheelAdj u w ∧ wheelAdj w v
-
-private instance (T : Finset wheelSites) (u v : wheelSites) :
+private instance (T : Finset {v // v ∈ wheel.vertices}) (u v : {v // v ∈ wheel.vertices}) :
     Decidable (wheelShortPath T u v) := by
   unfold wheelShortPath
   infer_instance
 
 -- Removing at most two sites leaves a route of length at most two between survivors.
 private theorem wheel_short_paths :
-    ∀ (T : Finset wheelSites) (u v : wheelSites), T.card < 3 → u ∉ T → v ∉ T →
+    ∀ (T : Finset {v // v ∈ wheel.vertices}) (u v : {v // v ∈ wheel.vertices}),
+      T.card < 3 → u ∉ T → v ∉ T →
       wheelShortPath T u v := by
   decide +kernel
 
-private theorem wheel_connected :
-    (wheel.toSimpleGraph.induce (↑wheel.vertices.toFinset : Set ℕ)).IsVertexConnected 3 := by
-  let H := wheel.toSimpleGraph.induce (↑wheelSites : Set ℕ)
+private theorem wheel_connected : wheel.induced.IsVertexConnected 3 := by
   apply SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator.mpr
   refine ⟨?_, fun u v _ T hT => ?_⟩
-  · change (3 : ℕ∞) < (↑wheelSites : Set ℕ).encard
-    rw [Set.encard_coe_eq_coe_finsetCard, show wheelSites.card = 5 by decide]
+  · rw [ENat.card_eq_coe_fintype_card, Graph.card_vertexSubtype,
+      show wheel.vertices.toFinset.card = 5 by decide]
     decide
   · by_contra! hcard
     obtain ⟨hu, hv, hnr⟩ := SimpleGraph.isVertexSeparator_iff_not_reachable_induce.mp hT
-    have step {a b : wheelSites} (ha : a ∉ T) (hb : b ∉ T) (hab : wheelAdj a b) :
-        (H.induce (↑T : Set wheelSites)ᶜ).Reachable ⟨a, ha⟩ ⟨b, hb⟩ :=
-      SimpleGraph.Adj.reachable (Graph.toSimpleGraph_adj.mpr hab)
+    have step {a b : {v // v ∈ wheel.vertices}}
+        (ha : a ∉ T) (hb : b ∉ T) (hab : wheel.induced.Adj a b) :
+        (wheel.induced.induce (↑T : Set {v // v ∈ wheel.vertices})ᶜ).Reachable ⟨a, ha⟩ ⟨b, hb⟩ :=
+      SimpleGraph.Adj.reachable hab
     apply hnr
     have paths := wheel_short_paths T u v hcard hu hv
     unfold wheelShortPath at paths
