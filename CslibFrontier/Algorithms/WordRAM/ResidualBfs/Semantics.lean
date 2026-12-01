@@ -14,8 +14,10 @@ public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
 /-!
 # Correctness of layered residual-graph breadth-first search
 
-A capacity reader, contiguous search arrays and an initialized distance array suffice to
-establish the exact residual distances and predecessor witnesses.
+The composed search initializes the distance array and the source predecessor. If the distance
+and predecessor arrays occupy successive disjoint ranges and the reader returns residual
+capacities while preserving memory, the search records exact residual distances and a
+predecessor edge for each reachable vertex other than the source.
 -/
 
 public section
@@ -326,7 +328,8 @@ theorem search_spec {s : Memory.State} (f : N.Flow)
   rw [← hdist_all x] at hpos hlt
   exact hinv_end.2 x hpos hlt
 
-/-- Follow the predecessor function for a fixed number of edges, returning source to target. -/
+/-- Follow the predecessor function `rem` times from `cur`, listing the visited vertices in reverse
+order. The list ends at `cur` and starts at the source under the hypotheses of `buildPath_props`. -/
 @[expose] def buildPath {M : ℕ} (parOf : Fin M → Fin M) : ℕ → Fin M → List (Fin M)
   | 0, cur => [cur]
   | rem + 1, cur => buildPath parOf rem (parOf cur) ++ [cur]

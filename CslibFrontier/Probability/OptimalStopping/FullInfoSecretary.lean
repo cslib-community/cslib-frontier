@@ -1939,16 +1939,9 @@ private theorem gmIntegrand_strictMono_x {c : ℝ} (hc : 0 < c) : StrictMono (gm
     ⟨1 / 2, ⟨by norm_num, by norm_num⟩,
       mul_lt_mul_of_pos_left (Real.exp_lt_exp.mpr (by nlinarith)) hc⟩
 
-private theorem continuous_integral_unitInterval {X : Type*} [TopologicalSpace X]
-    [FirstCountableTopology X] [LocallyCompactSpace X] {f : X → ℝ → ℝ}
-    (hf : Continuous f.uncurry) : Continuous (fun x => ∫ u in (0 : ℝ)..1, f x u) := by
-  convert continuous_parametric_integral_of_continuous (μ := volume) hf
-    (isCompact_Icc (a := (0 : ℝ)) (b := 1)) using 1
-  ext x
-  rw [intervalIntegral.integral_of_le zero_le_one, integral_Icc_eq_integral_Ioc]
-
 private theorem gmIntegrand_continuous (c : ℝ) : Continuous (gmIntegrand c) :=
-  continuous_integral_unitInterval (by unfold Function.uncurry; fun_prop)
+  intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
+    (by unfold Function.uncurry; fun_prop) 0 1
 
 /-- The Gilbert–Mosteller equation function `G(c) = ∫_0^1 (e^{c x} - 1) / x dx`. -/
 @[expose] noncomputable def gmSeries (c : ℝ) : ℝ :=
@@ -1980,7 +1973,8 @@ private theorem gmSeries_strictMono : StrictMonoOn gmSeries (Set.Ici 0) := by
 
 private theorem gmSeries_continuous : Continuous gmSeries := by
   change Continuous (fun c => ∫ x in (0 : ℝ)..1, gmIntegrand c x)
-  refine continuous_integral_unitInterval (continuous_integral_unitInterval ?_)
+  apply intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
+  apply intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
   unfold Function.uncurry
   fun_prop
 

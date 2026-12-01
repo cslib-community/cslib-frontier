@@ -13,8 +13,12 @@ public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 /-!
 # Layered residual-graph breadth-first search
 
-The search uses contiguous distance and predecessor arrays. The caller supplies a residual
-capacity reader because the capacities may be stored in memory or computed as needed.
+The Edmonds–Karp and minimum-separator solvers compose these search steps. `visitNeighbor` consults
+the solver's residual capacity reader. `visitVertex`, `visitLayer` and `search` each take the
+preceding step as an argument so the solver can reuse its Word-RAM realization.
+`ResidualBfs.search_spec` proves that this composition records residual distances and
+predecessor edges when the reader returns the residual capacities without changing memory
+and the contiguous distance range ends at or before the start of the predecessor range.
 -/
 
 public section
@@ -39,7 +43,7 @@ variable (readCap : (Ctx × ℕ) × ℕ → Memory.Prog ℕ)
   else
     pure (v + 1)
 
-/-- Visit all candidate neighbors of a vertex on the current layer. -/
+/-- When the vertex is on the current layer, iterate the supplied neighbor step from index zero. -/
 @[expose] def visitVertex (neighbor : ((Ctx × ℕ) × ℕ) × ℕ → Memory.Prog ℕ)
     (d : (Ctx × ℕ) × ℕ) : Memory.Prog ℕ := do
   let ((c, layer), u) := d
@@ -50,8 +54,8 @@ variable (readCap : (Ctx × ℕ) × ℕ → Memory.Prog ℕ)
   else
     pure (u + 1)
 
-/-- Scan one distance layer and return the next layer index. The initial read retains the
-nonempty layer-step execution used by the Word-RAM realization. -/
+/-- Iterate the supplied vertex step `size c` times, starting at vertex zero, and advance the layer.
+The initial read pays for the layer-loop control in the Word-RAM realization. -/
 @[expose] def visitLayer (vertex : (Ctx × ℕ) × ℕ → Memory.Prog ℕ)
     (d : Ctx × ℕ) : Memory.Prog ℕ := do
   let (c, layer) := d
@@ -59,7 +63,8 @@ nonempty layer-step execution used by the Word-RAM realization. -/
   let _ ← iterate vertex (c, layer) (size c) 0
   pure (layer + 1)
 
-/-- Initialize the search arrays and visit all layers reachable from the source. -/
+/-- Fill the contiguous distance range starting at `distAddr c 0` with the sentinel `size c`,
+set the source's distance and predecessor, then run the supplied layer step `size c - 1` times. -/
 @[expose] def search (layer : Ctx × ℕ → Memory.Prog ℕ)
     (d : Ctx × ℕ) : Memory.Prog Unit := do
   let (c, src) := d

@@ -29,8 +29,9 @@ open StateTransitionSpec (clientState_bind clientState_pure)
 
 attribute [local client_simps] runClient_write
 
-/-- Write one cell and advance the index. The realization compiler unfolds this step to
-recognize the first memory query of a compound program. -/
+/-- Write one cell and advance the index. The odd-cycle-transversal solver starts each
+augmentation round with a positive-length fill. The realization compiler unfolds this step
+to show that the first write pays for the enclosing loop iteration. -/
 @[expose] def fillConstStep (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
   let ((base, val), idx) := d
   Memory.write (base + idx) val
