@@ -50,12 +50,12 @@ evaluates, the list of renamed branches by global position and the list of node 
 node, and then scan the sorted lists once; the injectivity check sorts each node map. The node
 uses are read along the node maps, with each part's terminals sorted once and consumed in order.
 Renaming reads the node and input maps, and the probe check reads the list of parts and the
-branch maps, through balanced trees (`List.IndexTree`) built once, in logarithmic time per read.
-With `m` branches, local nodes, terminals and probes in all, this is `O(m log m)` steps on natural
-numbers, plus one comparison of each renamed branch with the branch of `N` (rationals
-included). Only the fact that the sort returns a permutation of its input is used in
-the proofs: the scans check the order they rely on themselves, so a wrong order can only cause a
-rejection.
+branch maps (also for the bound on the branch of a current probe), through balanced trees
+(`List.IndexTree`) built once, in logarithmic time per read. With `m` branches, local nodes,
+terminals and probes in all, this is `O(m log m)` steps on natural numbers, plus one comparison of
+each renamed branch with the branch of `N` (rationals included). Only the fact that the sort
+returns a permutation of its input is used in the proofs: the scans check the order they rely on
+themselves, so a wrong order can only cause a rejection.
 
 **The exact-join theorem.** If `D.check N = true`, then the Kirchhoff trajectories of `N` are
 exactly the joins of the parts (`Cslib.Electrical.IsJoinOn`), with the part trajectories the
@@ -168,6 +168,13 @@ def Indexed.node (x : Indexed) (k : ℕ) : ℕ :=
 def Indexed.input (x : Indexed) (o : Option ℕ) : Option ℕ :=
   o.bind fun k => if k < x.part.netlist.inputs then x.inputs.get? k else none
 
+/-- `Cslib.Electrical.Probe.check` on the part's netlist, with the bound on a current probe's branch
+read from the tree of the branch map, in logarithmic time: the branch map has one entry per branch
+of a checked part. -/
+def Indexed.probeCheck (x : Indexed) : Probe → Bool
+  | .voltage a b => a ≤ x.part.netlist.nodes && b ≤ x.part.netlist.nodes
+  | .current l => (x.branches.get? l).isSome
+
 private theorem Indexed.node_ofPart (P : DecompositionPart) :
     (Indexed.ofPart P).node = P.toPart.node := by
   funext k
@@ -177,6 +184,15 @@ private theorem Indexed.input_ofPart (P : DecompositionPart) :
     (Indexed.ofPart P).input = P.toPart.input := by
   funext o
   simp [Indexed.input, Indexed.ofPart, Part.input]
+
+private theorem Indexed.probeCheck_ofPart {P : DecompositionPart}
+    (h : P.branchMap.length = P.netlist.branches.length) (pr : Probe) :
+    (Indexed.ofPart P).probeCheck pr = pr.check P.netlist := by
+  cases pr with
+  | voltage => rfl
+  | current l =>
+    rw [Indexed.probeCheck, Indexed.ofPart, Probe.check, List.IndexTree.get?_ofList,
+      Bool.eq_iff_iff, isSome_getElem?, decide_eq_true_eq, h]
 
 /-- The shape and renaming checks of the part at position `p`, or the first failure. -/
 def checkPart (N : ParsedNetlist) (P : DecompositionPart) (p : ℕ) : Option String :=
@@ -295,7 +311,7 @@ def scanProbes (parts : List.IndexTree Indexed) : ℕ → List ProbeAssignment �
     match parts.get? a.part with
     | none => some ("probe " ++ numName j ++ ": no part " ++ numName a.part)
     | some x =>
-      if a.probe.check x.part.netlist && renameProbe x a.probe == q then
+      if x.probeCheck a.probe && renameProbe x a.probe == q then
         scanProbes parts (j + 1) as qs
       else some ("probe " ++ numName j ++ " is not in part " ++ numName a.part)
   | _, _, _ => some "one probe assignment per probe is needed"
@@ -426,7 +442,7 @@ private theorem scanPorts_sound : ∀ {L : List NodeUse}, scanPorts N L = none �
 private theorem scanProbes_eq_none {parts : List.IndexTree Indexed} :
     ∀ {j : ℕ} {as : List ProbeAssignment} {qs : List Probe}, scanProbes parts j as qs = none →
       ∀ a q, (a, q) ∈ as.zip qs → ∃ x, parts.get? a.part = some x ∧
-        a.probe.check x.part.netlist = true ∧ renameProbe x a.probe = q
+        x.probeCheck a.probe = true ∧ renameProbe x a.probe = q
   | _, [], _, _ => by simp
   | _, _ :: _, [], _ => by simp
   | j, a :: as, q :: qs, h => by
@@ -493,6 +509,7 @@ private theorem facts (h : D.check N = true) : Facts N D := by
   · obtain ⟨x, hx, hc, hr⟩ := scanProbes_eq_none hpr a q hq
     rw [List.IndexTree.get?_ofList, List.getElem?_map, Option.map_eq_some_iff] at hx
     obtain ⟨P, hP, rfl⟩ := hx
+    rw [Indexed.probeCheck_ofPart (hp' P (List.mem_of_getElem? hP)).2.1] at hc
     exact ⟨P, hP, hc, hr⟩
 
 /-- **The node maps of a checked decomposition are injective.** -/
@@ -522,8 +539,9 @@ private theorem Facts.branch_eq (hF : Facts N D) (p : Fin D.parts.length)
     rw [branchEntries_eq]
     refine List.mem_flatMap.2 ⟨D.parts[(p : ℕ)], hP, ?_⟩
     refine List.mem_iff_getElem.2 ⟨l, by simp [hl, hl'], ?_⟩
-    simp [List.getElem_zip, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, part,
-      List.get_eq_getElem]
+    simp only [part, List.get_eq_getElem, List.getElem_zip, List.getElem_map,
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some, Prod.mk.injEq,
+      true_and]
     rfl
   obtain ⟨i, hi, he⟩ := List.mem_iff_getElem.1 (hF.branches.mem_iff.1 hm)
   simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at he

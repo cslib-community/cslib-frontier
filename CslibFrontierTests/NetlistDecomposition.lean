@@ -22,8 +22,8 @@ Every check below is evaluated by the kernel (`decide +kernel`).
 * **Rejections**, each with its message: a missing branch, a duplicated branch, a non-injective
   node map, a shared node that one part does not declare as a terminal, a non-terminal node used
   by two parts, a local branch that refers to a missing local node (which the renaming would send
-  to the ground), an input map out of range, and a probe assigned to a part that does not contain
-  it.
+  to the ground), an input map out of range, a probe assigned to a part that does not contain
+  it, and a current probe on a branch beyond its part.
 * **Scaling**: an RC ladder held in a single part with every node a terminal, which exercises the
   per-part scans of node maps, terminals and renamings on one large part.
 -/
@@ -150,6 +150,12 @@ example : Decomposition.validate rcParsed
 capacitor. -/
 example : Decomposition.validate rcParsed { rcDec with probes := [⟨1, .current 0⟩] } =
     some "probe 0 is not in part 1" := by decide +kernel
+
+/-- A current probe on a branch that its part does not have: the capacitor's part has one branch,
+and the renaming alone would read branch `5` as the global branch `0`, the probe of `N`. -/
+example : Decomposition.validate { rcParsed with probes := [.current 0] }
+    { rcDec with probes := [⟨1, .current 5⟩] } = some "probe 0 is not in part 1" := by
+  decide +kernel
 
 /-! ### Scaling: one growing part -/
 
