@@ -355,8 +355,9 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
         intro j hj
         rcases eq_or_lt_of_le hj with rfl | hj
         · simp [a]
-        · simp [hj.ne', (degree_lt_iff_coeff_zero _ _).mp
-            (mem_degreeLT.mp hr) j (Nat.succ_le_of_lt hj)]
+        · have hrj := (degree_lt_iff_coeff_zero _ _).mp
+            (mem_degreeLT.mp hr) j (Nat.succ_le_of_lt hj)
+          rw [coeff_sub, coeff_C_mul_X_pow, ite_eq_right hj.ne', hrj, sub_zero]
       obtain ⟨v, hv⟩ := wrappedDeBruijnPolynomial_surjective g horder ⟨_, hr'⟩
       have hp : wrappedDeBruijnPolynomial g v = r - C a * X ^ n := congrArg Subtype.val hv
       have heq : r = wrappedDeBruijnPolynomial g v + C a * X ^ n := by
