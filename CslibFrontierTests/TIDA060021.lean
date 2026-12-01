@@ -85,13 +85,22 @@ sets and the composition are milestone 3 of #9374.
 * `stage1_dcGain`, `stage2_dcGain`: the DC gains `-412499999874/20600434717 ≈ -20.0238` and
   `-10128749993007/2031312473783 ≈ -4.98631`, exactly.
 * `stage1_gain_bands`, `stage2_gain_bands`: lower and upper bounds on `‖H (2π f i)‖` on 32 bands
-  covering `[0, ∞)` (`stage1Bands_cover`, `stage2Bands_cover`), with edges at 100 kHz steps up to
-  1.5 MHz (and at 1.04 MHz and 4.53 MHz, the corner and stopband edges of TIDUEH7B Table 1, p. 2).
-  Each bound is within 0.04 % of the gain's extremum on its band. Stage 2 peaks in the band
-  `1.3–1.4 MHz` at `‖H‖ ≤ 6.0691`, `1.705 dB` above its DC gain.
+  covering `[0, ∞)` (`stage1Bands_cover`, `stage2Bands_cover`). The band edges are 0, 100 kHz,
+  ..., 900 kHz, 1.04 MHz, 1.1 MHz, ..., 1.5 MHz (100 kHz steps, with the corner 1.04 MHz of
+  TIDUEH7B Table 1, p. 2, in place of 1.0 MHz), then 1.75, 2, 2.5, 3, 3.5, 4, 4.53 (the stopband
+  edge of the same table), 5, 6, 8, 10, 15, 20, 30, 50 and 100 MHz.
+* From the bands of `stage2_gain_bands`: `‖H‖ ≥ 6.0454` on `1.3–1.4 MHz`, while every band outside
+  `1.2–1.5 MHz` has an upper bound below `6.0454`. So stage 2's maximum gain lies in
+  `[6.0454, 6.0691]`, that is `1.673–1.707 dB` above its DC gain, at a frequency in
+  `1.2–1.5 MHz`.
 
 The bands are checked in rad/s on rational bands slightly wider than the hertz bands
 (`GainBand.toFreqBand`, with `3.1415 < π < 3.1416`), and stated in hertz.
+
+Numerically (untrusted; a floating-point sweep, not part of the proof): each bound is within
+0.03 % of the gain's extremum on its widened rad/s band, and within 0.07 % on its hertz band
+(the slack is larger on the hertz band because the widening of the upper edge moves the steep
+rolloff). Stage 2 peaks at about 1.323 MHz with `‖H‖ ≈ 6.0679`, `1.705 dB` above its DC gain.
 
 ## Kernel cost (`decide +kernel`, one thread)
 
@@ -975,8 +984,10 @@ theorem stage2_bands_check : stage2Bands.all (·.check stage2LTI 0) = true := by
 /-- **The gain bands of stage 2**: on each band `b` of `stage2Bands`, which together cover
 `[0, ∞)`, `b.lo ≤ ‖H (2π f i)‖ ≤ b.hi` for the transfer function `H` of the checked realization of
 `stage2Text`.
-The peak lies in the band `1.3–1.4 MHz`, where `‖H‖ ≤ 6.0691`, and `‖H‖ ≥ 6.0227` on
-`1.2–1.3 MHz`: stage 2 alone peaks by about `1.7 dB` over its DC gain `4.9863`. -/
+The bands give `6.0454 ≤ ‖H‖ ≤ 6.0691` on `1.3–1.4 MHz`, and upper bounds below `6.0454`
+outside `1.2–1.5 MHz`: the maximum gain is in `[6.0454, 6.0691]`, `1.673–1.707 dB` over the DC gain
+`4.9863`, at a frequency in `1.2–1.5 MHz` (numerically, untrusted: `6.0679` at about `1.323 MHz`).
+-/
 theorem stage2_gain_bands : ∀ b ∈ stage2Bands, ∀ f : ℝ, b.Mem f →
     b.lo ≤ ‖hzGain (stage2Parsed.netlist.sparseRealization stage2Cert.dec
       stage2Cert.real stage2Parsed.probes) 0 f‖ ∧
