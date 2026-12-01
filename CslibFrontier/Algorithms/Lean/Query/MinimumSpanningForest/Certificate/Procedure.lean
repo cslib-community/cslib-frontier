@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Batch
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Instance
 
@@ -17,10 +18,11 @@ Algorithm 1 of [Khanna, Putterman and Song][KhannaPuttermanSong2026] (§3.1, p. 
 `Cslib.Query.Certificate.certificate cfg inst` in `FreeM (LEQuery E)`, generic over the schedule,
 the preference estimator and the exact minimum spanning forest subroutine bundled in
 `cfg : Cslib.Query.Certificate.Config V E`, and over the constant `γ` of the parameters
-`t = γ d³`, `r = 8 t³` (p. 13).
+`t = γ d³`, `r = 8 t³` (p. 13). This module provides only the program and its structural facts, as
+a step toward Theorem 4.1 (§4, p. 25); correctness and query-cost analysis are tracked in #8325.
 
 A call on an instance with edges runs `t²` rounds (`Cslib.Query.Certificate.runRounds`), threading
-a `Cslib.Query.Certificate.Snapshot`: the state of M6 (`Cslib.Query.Certificate.State`: portals,
+a `Cslib.Query.Certificate.Snapshot`: the state (`Cslib.Query.Certificate.State`: portals,
 spokes and forest), the batch `B` of the current block, the rejected edges `R` and, for each of
 them, the index of its first invalid projection. Round `i` (`Cslib.Query.Certificate.roundStep`,
 lines 9–19):
@@ -34,11 +36,13 @@ lines 9–19):
    that is, whose first invalid index equals the length of their record here;
 5. `F ← msfSub (F ∪ F' ∪ R'')`, and `R ← R ∪ (R' \ R'')`.
 
-The last round of a block (`(i + 1) % t = 0`) ends with the batch processing of M6
-(`Cslib.Query.Certificate.blockEnd`, lines 20–21), whose admissibility test is
+The last round of a block (`(i + 1) % t = 0`) ends with batch processing
+(`Cslib.Query.Certificate.blockEnd`, calling `Cslib.Query.Certificate.batch`, §3.2; lines 20–21),
+whose admissibility test is
 `Cslib.Query.Certificate.admissibilityTest` on the records of the instance. The batch reports the
 rejected edges without their first invalid level; the block end recomputes it for each rejected
-edge by scanning its record once more (`Cslib.Query.Certificate.invalidIndices`, at most
+edge by scanning its record once more (with `Cslib.FreeM.tabulateList` and
+`Cslib.Query.Certificate.findInvalid`, at most
 `2 (k + 1)` comparisons for an edge whose first invalid index is `k`, by
 `Cslib.Query.Certificate.countQueries_findInvalid_le_of_eq_some`). From then on the index is
 carried as data, so that propagating a rejected edge up the recursion costs no comparison.
@@ -51,9 +55,10 @@ with an edge: the portals number at most `n / (4t²)`
 ## The run
 
 The run of a call is exposed through the evaluation of the program's own prefixes, rather than a
-separate pure reimplementation: `Cslib.Query.Certificate.snapshot o cfg inst i` is the snapshot at
+separate pure reimplementation: `Cslib.Query.Certificate.snapshot cfg o inst i` is the snapshot at
 the start of round `i` under the oracle `o`, the value of the first `i` rounds. A pure reference
-semantics would have to reimplement the batch procedure, which M6 provides only as a program, and
+semantics would have to reimplement the batch procedure, which `Cslib.Query.Certificate.batch`
+provides only as a program, and
 would duplicate every step of Algorithm 1; with this choice there is nothing to keep in agreement,
 `Cslib.Query.Certificate.snapshot_succ` is the one-round equation, and
 `Cslib.Query.Certificate.eval_certificate` reads the result off the last snapshot. From the
@@ -130,15 +135,6 @@ variable (cfg : Config V E)
 @[expose] def mergeInvalid (R : Finset E) (old new : E → ℕ) : E → ℕ :=
   fun e => if e ∈ R then old e else new e
 
-/-- The first invalid index of each edge of the list, by a scan of its record. -/
-@[expose] noncomputable def invalidIndices (inst : Instance V E) :
-    List E → FreeM (LEQuery E) (E → ℕ)
-  | [] => pure fun _ => 0
-  | e :: l => do
-    let k ← findInvalid e (inst.record e)
-    let f ← invalidIndices inst l
-    pure (Function.update f e (k.getD 0))
-
 /-- **The end of a block** (lines 20–21): process the batch with the admissibility test of the
 instance and `r = 8 t³`, record the first invalid index of each newly rejected edge, and empty
 the batch. -/
@@ -146,8 +142,9 @@ the batch. -/
     FreeM (LEQuery E) (Snapshot V E) := do
   let br ← batch (fun e => admissibilityTest (inst.record e) e) (cfg.msfSub inst.ends)
     (levelR cfg.γ inst.level) s.state s.batch
-  let lv ← invalidIndices inst br.rejected.toList
-  pure ⟨br.state, ∅, s.rejected ∪ br.rejected, mergeInvalid s.rejected s.invalidAt lv⟩
+  let lv ← FreeM.tabulateList (fun e => findInvalid e (inst.record e)) br.rejected.toList
+  pure ⟨br.state, ∅, s.rejected ∪ br.rejected,
+    mergeInvalid s.rejected s.invalidAt fun e => (lv e).join.getD 0⟩
 
 /-- **Round `i`** (lines 9–19), with the recursive call `rec`, followed by the end of the block
 when `i` is its last round. -/
@@ -251,28 +248,6 @@ projection is the one made in this call. -/
     (levelR cfg.γ inst.level) (afterRound cfg o inst i).state
     (afterRound cfg o inst i).batch).eval o
 
-omit [DecidableEq V] in
-theorem eval_invalidIndices (inst : Instance V E) {l : List E} {e : E} (he : e ∈ l) :
-    (invalidIndices inst l).eval o e = ((findInvalid e (inst.record e)).eval o).getD 0 := by
-  induction l with
-  | nil => cases he
-  | cons e' l ih =>
-    simp only [invalidIndices, FreeM.eval_bind, FreeM.eval_pure]
-    by_cases h : e = e'
-    · subst h
-      simp
-    · rw [Function.update_of_ne h]
-      exact ih ((List.mem_cons.1 he).resolve_left h)
-
-omit [DecidableEq V] in
-/-- **The cost of recomputing the first invalid levels**: one scan per rejected edge. -/
-theorem countQueries_invalidIndices (inst : Instance V E) (l : List E) :
-    (invalidIndices inst l).countQueries o =
-      (l.map fun e => (findInvalid e (inst.record e)).countQueries o).sum := by
-  induction l with
-  | nil => simp [invalidIndices]
-  | cons e l ih => simp [invalidIndices, ih]
-
 /-- The snapshot after the end of a block. -/
 theorem eval_blockEnd (inst : Instance V E) (s : Snapshot V E) :
     (blockEnd cfg inst s).eval o =
@@ -280,10 +255,15 @@ theorem eval_blockEnd (inst : Instance V E) (s : Snapshot V E) :
           (levelR cfg.γ inst.level) s.state s.batch).eval o).state, ∅,
         s.rejected ∪ ((batch (fun e => admissibilityTest (inst.record e) e) (cfg.msfSub inst.ends)
           (levelR cfg.γ inst.level) s.state s.batch).eval o).rejected,
-        mergeInvalid s.rejected s.invalidAt ((invalidIndices inst
-          ((batch (fun e => admissibilityTest (inst.record e) e) (cfg.msfSub inst.ends)
-          (levelR cfg.γ inst.level) s.state s.batch).eval o).rejected.toList).eval o)⟩ := by
-  simp [blockEnd]
+        mergeInvalid s.rejected s.invalidAt fun e =>
+          if e ∈ ((batch (fun e => admissibilityTest (inst.record e) e) (cfg.msfSub inst.ends)
+            (levelR cfg.γ inst.level) s.state s.batch).eval o).rejected then
+            ((findInvalid e (inst.record e)).eval o).getD 0
+          else 0⟩ := by
+  simp only [blockEnd, FreeM.eval_bind, FreeM.eval_pure, FreeM.eval_tabulateList, mem_toList]
+  congr 2
+  funext e
+  split <;> rfl
 
 @[simp] theorem snapshot_zero (inst : Instance V E) :
     snapshot cfg o inst 0 = Snapshot.init inst := by
@@ -342,7 +322,7 @@ theorem mem_calls_of_mem_calls_child {inst c : Instance V E} {i : ℕ}
 /-! ### Structural facts -/
 
 /-- The vertex set and the ends of the state never change. -/
-theorem vertices_ends_snapshot (inst : Instance V E) (i : ℕ) :
+private theorem vertices_ends_snapshot (inst : Instance V E) (i : ℕ) :
     (snapshot cfg o inst i).state.vertices = inst.vertices ∧
       (snapshot cfg o inst i).state.ends = inst.ends := by
   induction i with
@@ -377,26 +357,20 @@ theorem card_portals_snapshot_mul_le (inst : Instance V E) (i : ℕ) :
     · rename_i hi
       simp only [eval_blockEnd]
       rw [portals_batch]
-      have hP := card_newPortals_batch_mul_le
-        (test := fun e => admissibilityTest (inst.record e) e) (msfSub := cfg.msfSub inst.ends)
-        (r := levelR cfg.γ inst.level) (st := (afterRound cfg o inst i).state)
-        (B := (afterRound cfg o inst i).batch) o
-      have hv : (afterRound cfg o inst i).state.vertices = inst.vertices := by
-        simp [afterRound]
-      rw [hv] at hP
-      have ht : 0 < levelT cfg.γ inst.level := by
-        rcases Nat.eq_zero_or_pos (levelT cfg.γ inst.level) with h | h
-        · rw [h, Nat.mod_zero] at hi
-          omega
-        · exact h
+      change #((afterRound cfg o inst i).state.portals ∪ (batchResult cfg o inst i).newPortals) *
+          levelR cfg.γ inst.level ≤ _
+      have hP : #(batchResult cfg o inst i).newPortals * levelR cfg.γ inst.level ≤
+          2 * #inst.vertices := by
+        simpa [batchResult, afterRound] using card_newPortals_batch_mul_le
+          (test := fun e => admissibilityTest (inst.record e) e) (msfSub := cfg.msfSub inst.ends)
+          (r := levelR cfg.γ inst.level) (st := (afterRound cfg o inst i).state)
+          (B := (afterRound cfg o inst i).batch) o
       have hdiv : (i + 1) / levelT cfg.γ inst.level = i / levelT cfg.γ inst.level + 1 := by
         rw [Nat.succ_div]
         simp [Nat.dvd_iff_mod_eq_zero, hi]
       have hU := Nat.mul_le_mul_right (levelR cfg.γ inst.level)
         (card_union_le (afterRound cfg o inst i).state.portals
-          ((batch (fun e => admissibilityTest (inst.record e) e) (cfg.msfSub inst.ends)
-            (levelR cfg.γ inst.level) (afterRound cfg o inst i).state
-            (afterRound cfg o inst i).batch).eval o).newPortals)
+          (batchResult cfg o inst i).newPortals)
       rw [add_mul] at hU
       rw [hdiv, mul_add, mul_one]
       omega
@@ -485,7 +459,7 @@ theorem sum_map_calls {M : Type*} [AddCommMonoid M] (f : Instance V E → M) (in
     (child cfg o inst i).level = inst.level + 1 := rfl
 
 /-- The child of round `i` receives the edges of the round estimated *project*. -/
-theorem edges_child (inst : Instance V E) (i : ℕ) :
+@[simp] theorem edges_child (inst : Instance V E) (i : ℕ) :
     (child cfg o inst i).edges = {e ∈ acting cfg inst i | estimate cfg o inst i e = .project} :=
   rfl
 
@@ -500,7 +474,7 @@ omit [DecidableEq V] [DecidableEq E] in
 theorem sum_card_acting (inst : Instance V E) :
     ∑ i ∈ range (levelT cfg.γ inst.level ^ 2), #(acting cfg inst i) = #inst.edges := by
   rw [card_eq_sum_card_fiberwise (f := fun e => (cfg.sched inst e : ℕ))
-    (t := range (levelT cfg.γ inst.level ^ 2)) (fun e _ => mem_range.2 (cfg.sched inst e).2)]
+    (t := range (levelT cfg.γ inst.level ^ 2)) (fun e _ => mem_range.2 (cfg.sched inst e).isLt)]
   rfl
 
 /-- **Each edge enters at most one batch and at most one child** (§3.6, pp. 22–23): the edges sent

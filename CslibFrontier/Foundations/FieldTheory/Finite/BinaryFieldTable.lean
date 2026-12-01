@@ -21,12 +21,15 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 
 * `Cslib.BinaryField.powerMulTable`: the power-basis multiplication table for a supplied modulus.
 * `Cslib.BinaryField.fieldTable`: the multiplication table in degree `w`.
+* `Cslib.BinaryField.powerWord`: coordinate powering by repeated multiplication against a table.
 
 ## Main results
 
 * `Cslib.BinaryField.isMulTable_powerMulTable`: correctness for any power basis and monic modulus
   vanishing at its generator.
 * `Cslib.BinaryField.isMulTable_fieldTable`: correctness of the table for every nonzero degree.
+* `Cslib.BinaryField.fieldOfBits_powerWord`: coordinate powering evaluates to exponentiation in
+  `BinaryField w`.
 -/
 
 @[expose] public section
@@ -46,14 +49,14 @@ is a root of the supplied monic binary polynomial. -/
 theorem isMulTable_powerMulTable {F : Type*} [Field F] [Algebra (ZMod 2) F]
     {l : List Bool} {q : ℕ} (hlen : l.length = q) (α : F)
     (hα : (polyOfBits (l ++ [true])).aeval α = 0)
-    (b : Module.Basis (Fin q) (ZMod 2) F) (hb : ∀ i : Fin q, b i = α ^ i.1) :
+    (b : Module.Basis (Fin q) (ZMod 2) F) (hb : ∀ i : Fin q, b i = α ^ i.val) :
     IsMulTable b (powerMulTable (l ++ [true])) := by
   have hglen : (l ++ [true]).length - 1 = q := by simp [hlen]
   refine ⟨by simp [powerMulTable, hlen], fun u v => ?_⟩
   have hentry : tableEntry (powerMulTable (l ++ [true])) u v =
       (powerTable (l ++ [true])).getD (u + v) [] := by
     simp only [tableEntry, powerMulTable, hglen]
-    rw [List.getD_map_range _ [] u.2, List.getD_map_range _ [] v.2]
+    rw [List.getD_map_range _ [] u.isLt, List.getD_map_range _ [] v.isLt]
   have huv : (u : ℕ) + v < 2 * l.length := by omega
   rw [hb u, hb v, ← pow_add, pow_eq_sum_powerTable l hα huv,
     fieldOfBits, ofBits, hentry, hlen, Finset.sum_range]
@@ -129,5 +132,19 @@ theorem fieldOfBits_one (hw : w ≠ 0) : fieldOfBits (BinaryField.basis hw) [tru
     have : (u : ℕ) ≠ 0 := fun h => hu (Fin.ext h)
     obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero this
     simp [hk, bitEquiv_symm_false]
+
+/-- A power in coordinates, starting at the unit and multiplying `i` times by `x`. -/
+def powerWord (tab : List (List (List Bool))) (x : List Bool) (i : ℕ) : List Bool :=
+  (fun z => fieldMul tab z x)^[i] [true]
+
+/-- Coordinate powering evaluates to exponentiation in the canonical binary field. -/
+theorem fieldOfBits_powerWord {w : ℕ} (hw : w ≠ 0) (x : List Bool) (i : ℕ) :
+    fieldOfBits (basis hw) (powerWord (fieldTable w) x i) =
+      fieldOfBits (basis hw) x ^ i := by
+  induction i with
+  | zero => simp [powerWord, fieldOfBits_one hw]
+  | succ i ih =>
+    rw [powerWord, Function.iterate_succ_apply', ← powerWord,
+      fieldOfBits_fieldMul (isMulTable_fieldTable hw), ih, pow_succ]
 
 end Cslib.BinaryField
