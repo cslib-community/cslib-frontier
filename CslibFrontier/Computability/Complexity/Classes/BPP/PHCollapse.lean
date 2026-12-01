@@ -9,19 +9,23 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.PH
 
+import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.BPP.Reduction
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 
 /-!
 # Collapse of the Polynomial Hierarchy into `BPP`
 
 If `NP` on raw bitstrings is contained in `BPP`, then every level `Σ_k^P` of the polynomial
-hierarchy—and hence all of `PH`—is contained in `BPP` for every instance encoding `enc`.
+hierarchy—and hence all of `PH`—equals `BPP` for every instance encoding `enc` (Zachos 1988),
+strengthening the Karp–Lipton-style collapse `PH_eq_SigmaP_two_of_NP_subset_BPP` in
+`BPP.KarpLipton`.
 
 The proof proceeds by induction on the hierarchy level `k`. At level `k + 1`, a language `A` in
 `Σ_{k+1}^P` is the existential projection of a language `B` in `Π_k^P`. By the induction
@@ -34,16 +38,8 @@ algorithm for `A` with error strictly below `1 / 3`.
 
 ## Main results
 
-* `Cslib.Complexity.preimage_enc_mem_BPP`: pulling a `BPP` bit-language back along an
-  encoding stays in `BPP`.
-* `Cslib.Complexity.NP_subset_BPP_of_encBits`: `NP encBits ⊆ BPP encBits` transfers to
-  every instance encoding.
 * `Cslib.Complexity.NP_encBits_subset_BPP_iff`: equivalence between `NP encBits ⊆ BPP encBits`
   and `NP enc ⊆ BPP enc` for all encodings.
-* `Cslib.Complexity.SigmaP_subset_BPP_of_NP_subset_BPP`: `NP ⊆ BPP` implies
-  `SigmaP k enc ⊆ BPP enc` for every `k` and every encoding `enc`.
-* `Cslib.Complexity.PH_subset_BPP_of_NP_subset_BPP`: `NP ⊆ BPP` implies `PH enc ⊆ BPP enc`
-  for every encoding `enc`.
 * `Cslib.Complexity.PH_eq_BPP_of_NP_encBits_subset_BPP`: `NP encBits ⊆ BPP encBits` implies
   `PH enc = BPP enc` for every encoding `enc` (via `BPP_subset_PH`).
 -/
@@ -55,15 +51,13 @@ namespace Cslib.Complexity
 open Turing Turing.MultiTapeTM Cslib.BitString Cslib.Complexity
 open scoped BigOperators
 
-/-- Pulling a `BPP` language on `encBits` back along any encoding `enc` stays in `BPP`. -/
-theorem preimage_enc_mem_BPP {α : Type} {enc : α ↪ List Bool} {B : Set (List Bool)}
+private theorem preimage_enc_mem_BPP {α : Type} {enc : α ↪ List Bool} {B : Set (List Bool)}
     (hB : B ∈ BPP encBits) : enc ⁻¹' B ∈ BPP enc := by
   have hred : PolyTimeReducible enc encBits (enc ⁻¹' B) B :=
     ⟨enc, ComputableInPolyTime.of_eq fun _ => rfl, fun _ => Iff.rfl⟩
   exact hred.mem_BPP hB
 
-/-- `NP encBits ⊆ BPP encBits` transfers to every encoding `enc : α ↪ List Bool`. -/
-theorem NP_subset_BPP_of_encBits (hNP : NP encBits ⊆ BPP encBits)
+private theorem NP_subset_BPP_of_encBits (hNP : NP encBits ⊆ BPP encBits)
     {α : Type} (enc : α ↪ List Bool) : NP enc ⊆ BPP enc := by
   intro A hA
   have hS1 : A ∈ SigmaP 1 enc := by rwa [SigmaP_one]
@@ -72,74 +66,7 @@ theorem NP_subset_BPP_of_encBits (hNP : NP encBits ⊆ BPP encBits)
   rw [← hBA]
   exact preimage_enc_mem_BPP (hNP hB')
 
-private def finAddBitEquiv (a b : ℕ) :
-    (Fin (a + b) → Bool) ≃ (Fin a → Bool) × (Fin b → Bool) where
-  toFun f := (fun i => f ⟨i.val, by omega⟩, fun j => f ⟨a + j.val, by omega⟩)
-  invFun p i := if hi : i.val < a then p.1 ⟨i.val, hi⟩ else p.2 ⟨i.val - a, by omega⟩
-  left_inv f := funext fun i => by
-    by_cases hi : i.val < a
-    · simp [hi]
-    · simp [hi, Nat.add_sub_cancel' (by omega : a ≤ i.val)]
-  right_inv p := Prod.ext (funext fun i => by simp [i.isLt])
-    (funext fun j => by
-      have hnot : ¬ (a + j.val < a) := by omega
-      simp [hnot])
-
-private theorem ofFn_finAddBitEquiv_symm {a b : ℕ}
-    (r1 : Fin a → Bool) (r2 : Fin b → Bool) :
-    List.ofFn ((finAddBitEquiv a b).symm (r1, r2)) = List.ofFn r1 ++ List.ofFn r2 := by
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.getElem_ofFn, finAddBitEquiv, Equiv.coe_fn_symm_mk]
-  by_cases h1 : i < a
-  · simp only [h1, ↓reduceDIte]
-    rw [List.getElem_append_left (by simp [h1])]; simp
-  · simp only [h1, ↓reduceDIte]
-    rw [List.getElem_append_right (by simp; omega)]; simp
-
-private theorem card_filter_finAdd_eq {a b : ℕ} (P : List Bool → List Bool → Prop)
-    [DecidablePred fun f : Fin (a + b) → Bool =>
-      P ((List.ofFn f).take a) ((List.ofFn f).drop a)]
-    [∀ r1 : Fin a → Bool, DecidablePred fun r2 : Fin b → Bool =>
-      P (List.ofFn r1) (List.ofFn r2)] :
-    (Finset.univ.filter fun f : Fin (a + b) → Bool =>
-        P ((List.ofFn f).take a) ((List.ofFn f).drop a)).card =
-      ∑ r1 : Fin a → Bool,
-        (Finset.univ.filter fun r2 : Fin b → Bool => P (List.ofFn r1) (List.ofFn r2)).card := by
-  classical
-  have h1 : (Finset.univ.filter fun f : Fin (a + b) → Bool =>
-      P ((List.ofFn f).take a) ((List.ofFn f).drop a)).card =
-      (Finset.univ.filter fun p : (Fin a → Bool) × (Fin b → Bool) =>
-        P (List.ofFn p.1) (List.ofFn p.2)).card := by
-    refine Finset.card_bij (fun f _ => finAddBitEquiv a b f) ?_
-      (fun _ _ _ _ h => (finAddBitEquiv a b).injective h) ?_
-    · intro f hf
-      rw [Finset.mem_filter] at hf ⊢
-      refine ⟨Finset.mem_univ _, ?_⟩
-      have heq : List.ofFn f = List.ofFn (finAddBitEquiv a b f).1 ++
-          List.ofFn (finAddBitEquiv a b f).2 := by
-        simpa [Equiv.symm_apply_apply] using
-          ofFn_finAddBitEquiv_symm (finAddBitEquiv a b f).1 (finAddBitEquiv a b f).2
-      have htake : (List.ofFn f).take a = List.ofFn (finAddBitEquiv a b f).1 := by
-        rw [heq, List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
-      have hdrop : (List.ofFn f).drop a = List.ofFn (finAddBitEquiv a b f).2 := by
-        rw [heq, List.drop_append_of_le_length (by simp), List.drop_of_length_le (by simp),
-          List.nil_append]
-      rw [← htake, ← hdrop]; exact hf.2
-    · intro p hp
-      rw [Finset.mem_filter] at hp
-      refine ⟨(finAddBitEquiv a b).symm p, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩,
-        (finAddBitEquiv a b).apply_symm_apply p⟩
-      rw [ofFn_finAddBitEquiv_symm, List.take_append_of_le_length (by simp),
-        List.take_of_length_le (by simp), List.drop_append_of_le_length (by simp),
-        List.drop_of_length_le (by simp), List.nil_append]
-      exact hp.2
-  rw [h1, Finset.card_filter, Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun r1 _ => ?_
-  rw [Finset.card_filter]
-
-/-- If `NP ⊆ BPP`, then every level `Σ_k^P` of the polynomial hierarchy is contained in `BPP` for
-every instance encoding `enc`. -/
-theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
+private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
     ∀ (k : ℕ) {α : Type} (enc : α ↪ List Bool), SigmaP k enc ⊆ BPP enc
   | 0, _, enc => by
       rw [SigmaP_zero]
@@ -178,18 +105,8 @@ theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
               (encPair (encPair enc encBits) encBits) encBits :=
             (ComputableInPolyTime.snd enc encBits).comp (ComputableInPolyTime.fst _ _)
           exact hV.comp ((ha.prod hw).prod hr)
-        · have hle : p.eval (enc ar.1).length ≤ p.eval (encPair enc encBits ar).length :=
-            p.monotone_eval (length_le_encPair_left enc encBits ar)
-          constructor
-          · rintro ⟨w, hw, hVw⟩
-            refine ⟨w ++ List.replicate (p.eval (encPair enc encBits ar).length - w.length) false,
-              by simp only [List.length_append, List.length_replicate]; omega, ?_⟩
-            have htake1 : p.eval (enc ar.1).length ≤ w.length := by omega
-            have htake2 : w.length ≤ p.eval (enc ar.1).length := by omega
-            simpa [List.take_append_of_le_length htake1, List.take_of_length_le htake2] using hVw
-          · rintro ⟨u, hu, hVu⟩
-            exact ⟨u.take (p.eval (enc ar.1).length),
-              by simp only [List.length_take, hu]; omega, hVu⟩
+        · exact (List.exists_length_eq_take_iff
+            (p.monotone_eval (length_le_encPair_left enc encBits ar))).symm
       have hC_BPP : C ∈ BPP (encPair enc encBits) :=
         NP_subset_BPP_of_encBits hNP (encPair enc encBits) hC_NP
       obtain ⟨r2, U, hU, hUC⟩ :=
@@ -243,29 +160,24 @@ theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
               U ((a, List.ofFn r), List.ofFn r') = b).card := by
           intro r hr
           have hmem := (Finset.mem_filter.mp hr).2
-          have herr : ErrorExponentAt (encPair enc encBits) 4 r2 U (a, List.ofFn r) b := by
-            cases b
-            · exact (hUC (a, List.ofFn r)).2 (by simpa using hmem)
-            · exact (hUC (a, List.ofFn r)).1 (by simpa using hmem)
-          unfold ErrorExponentAt at herr
-          rw [Polynomial.eval_ofNat, hr2_eq (List.ofFn r) (by simp)] at herr
-          have htot : (Finset.univ.filter fun r' : Fin R2 → Bool =>
-                U ((a, List.ofFn r), List.ofFn r') = b).card +
-              (Finset.univ.filter fun r' : Fin R2 → Bool =>
-                U ((a, List.ofFn r), List.ofFn r') = !b).card = 2 ^ R2 := by
-            have h := Finset.card_filter_add_card_filter_not
-              (s := (Finset.univ : Finset (Fin R2 → Bool)))
-              (fun r' => U ((a, List.ofFn r), List.ofFn r') = b)
-            simp only [Finset.card_univ, Fintype.card_pi, Fintype.card_bool, Finset.prod_const,
-              Fintype.card_fin] at h
-            have hnot : (Finset.univ.filter fun r' : Fin R2 → Bool =>
-                ¬ U ((a, List.ofFn r), List.ofFn r') = b) =
-                Finset.univ.filter fun r' : Fin R2 → Bool =>
-                U ((a, List.ofFn r), List.ofFn r') = !b := by
-              ext r'; cases U ((a, List.ofFn r), List.ofFn r') <;> cases b <;> simp
-            rw [hnot] at h; exact h
-          norm_num at herr
-          omega
+          cases b
+          · have herr :=
+              errorExponentAt_false_iff.mp ((hUC (a, List.ofFn r)).2 (by simpa using hmem))
+            rw [Polynomial.eval_ofNat, hr2_eq (List.ofFn r) (by simp)] at herr
+            have htot :=
+              acceptCount_add_card_filter_eq_false (V := U) (a := (a, List.ofFn r)) (n := R2)
+            norm_num at herr
+            omega
+          · have herr :=
+              errorExponentAt_true_iff.mp ((hUC (a, List.ofFn r)).1 (by simpa using hmem))
+            rw [Polynomial.eval_ofNat, hr2_eq (List.ofFn r) (by simp)] at herr
+            have hle : acceptCount U (a, List.ofFn r) R2 ≤ 2 ^ R2 := by
+              have :=
+                acceptCount_add_card_filter_eq_false (V := U) (a := (a, List.ofFn r)) (n := R2)
+              omega
+            change 15 * 2 ^ R2 ≤ 16 * acceptCount U (a, List.ofFn r) R2
+            norm_num at herr
+            omega
         unfold BoundedErrorAt
         change 2 * 2 ^ (R1Poly + R2Poly).eval n ≤
           3 * (Finset.univ.filter fun z : Fin ((R1Poly + R2Poly).eval n) → Bool =>
@@ -276,7 +188,7 @@ theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
             ∑ r : Fin R1 → Bool, (Finset.univ.filter fun r' : Fin R2 → Bool =>
               U ((a, List.ofFn r), List.ofFn r') = b).card := by
           simpa only [F, R1, n] using
-            card_filter_finAdd_eq (a := R1) (b := R2) (fun u v => U ((a, u), v) = b)
+            Cslib.BitString.card_filter_ofFn_add R1 R2 (fun u v => U ((a, u), v) = b)
         rw [hsum_eq]
         have hstep1 : G1.card * (15 * 2 ^ R2) ≤
             16 * ∑ r : Fin R1 → Bool, (Finset.univ.filter fun r' : Fin R2 → Bool =>
@@ -294,8 +206,7 @@ theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
         have hstep2 : 45 * 2 ^ (R1 + R2) ≤
             64 * ∑ r : Fin R1 → Bool, (Finset.univ.filter fun r' : Fin R2 → Bool =>
               U ((a, List.ofFn r), List.ofFn r') = b).card := by
-          have hpow : 2 ^ (R1 + R2) = 2 ^ R1 * 2 ^ R2 := pow_add 2 R1 R2
-          rw [hpow]
+          rw [pow_add]
           calc 45 * (2 ^ R1 * 2 ^ R2)
               = (3 * 2 ^ R1) * (15 * 2 ^ R2) := by ring
             _ ≤ (4 * G1.card) * (15 * 2 ^ R2) := Nat.mul_le_mul_right _ hG1
@@ -307,14 +218,13 @@ theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
       constructor
       · rintro ⟨w₀, hw₀, hB₀⟩
         refine hcomb true ?_
-        have herr := (hVB (a, w₀)).1 hB₀
-        unfold ErrorExponentAt at herr
+        have herr := errorExponentAt_true_iff.mp ((hVB (a, w₀)).1 hB₀)
         rw [hr1_eq w₀ hw₀, hL_eq w₀ hw₀] at herr
         have hq_ge : 4 ≤ 2 ^ ((Polynomial.X + 2).eval L) := by
           have h2 : 2 ≤ (Polynomial.X + 2).eval L := by simp
           simpa using Nat.pow_le_pow_right (by omega : 1 ≤ 2) h2
-        have herr4 : 4 * (Finset.univ.filter fun r : Fin R1 → Bool =>
-            V ((a, w₀), List.ofFn r) = false).card ≤ 2 ^ R1 :=
+        have htot := acceptCount_add_card_filter_eq_false (V := V) (a := (a, w₀)) (n := R1)
+        have herr4 : 4 * (2 ^ R1 - acceptCount V (a, w₀) R1) ≤ 2 ^ R1 :=
           (Nat.mul_le_mul_right _ hq_ge).trans herr
         have hsub : (Finset.univ.filter fun r : Fin R1 → Bool =>
             V ((a, w₀), List.ofFn r) = true) ⊆
@@ -322,67 +232,49 @@ theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits) :
           intro r hr
           rw [Finset.mem_filter] at hr ⊢
           exact ⟨Finset.mem_univ _, w₀, hw₀, hr.2⟩
-        have htot : (Finset.univ.filter fun r : Fin R1 → Bool =>
-              V ((a, w₀), List.ofFn r) = true).card +
-            (Finset.univ.filter fun r : Fin R1 → Bool =>
-              V ((a, w₀), List.ofFn r) = false).card = 2 ^ R1 := by
-          have h := Finset.card_filter_add_card_filter_not
-            (s := (Finset.univ : Finset (Fin R1 → Bool)))
-            (fun r => V ((a, w₀), List.ofFn r) = true)
-          simp only [Finset.card_univ, Fintype.card_pi, Fintype.card_bool, Finset.prod_const,
-            Fintype.card_fin, Bool.not_eq_true] at h
-          exact h
-        have hle := Finset.card_le_card hsub
+        have hle : acceptCount V (a, w₀) R1 ≤
+            (Finset.univ.filter fun r : Fin R1 → Bool => (a, List.ofFn r) ∈ C).card :=
+          Finset.card_le_card hsub
         simp only [↓reduceIte]
         omega
       · intro ha
         refine hcomb false ?_
-        let Bad : Finset (Fin R1 → Bool) := Finset.univ.filter fun r : Fin R1 → Bool =>
-          (a, List.ofFn r) ∈ C
-        have hBad_sub : Bad ⊆ Finset.univ.biUnion (fun w : Fin m → Bool =>
-            Finset.univ.filter fun r : Fin R1 → Bool =>
-              V ((a, List.ofFn w), List.ofFn r) = true) := by
-          intro r hr
-          obtain ⟨w, hw, hVw⟩ := (Finset.mem_filter.mp hr).2
-          have hw' : w.length = m := hw
-          rw [Finset.mem_biUnion]
-          refine ⟨fun i => w[i.val]'(by omega), Finset.mem_univ _, Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, ?_⟩⟩
-          have heq : List.ofFn (fun i : Fin m => w[i.val]'(by omega)) = w :=
-            List.ext_getElem (by simp [hw']) fun i _ _ => by simp
-          rwa [heq]
         have hL_ge : m + 2 ≤ (Polynomial.X + 2).eval L := by
           simp only [L, LPoly, m, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X,
             Polynomial.eval_one, Polynomial.eval_ofNat]; omega
-        have hBad_card : 4 * Bad.card ≤ 2 ^ R1 := by
-          have h1 : 2 ^ (m + 2) * Bad.card ≤
-              2 ^ (m + 2) * ∑ w : Fin m → Bool, (Finset.univ.filter fun r : Fin R1 → Bool =>
-                V ((a, List.ofFn w), List.ofFn r) = true).card :=
-            Nat.mul_le_mul_left _ ((Finset.card_le_card hBad_sub).trans Finset.card_biUnion_le)
-          have h2 : 2 ^ (m + 2) * ∑ w : Fin m → Bool, (Finset.univ.filter fun r : Fin R1 → Bool =>
-              V ((a, List.ofFn w), List.ofFn r) = true).card ≤ 2 ^ m * 2 ^ R1 := by
-            rw [Finset.mul_sum]
-            calc ∑ w : Fin m → Bool, 2 ^ (m + 2) * (Finset.univ.filter fun r : Fin R1 → Bool =>
-                  V ((a, List.ofFn w), List.ofFn r) = true).card
-                ≤ ∑ _w : Fin m → Bool, 2 ^ R1 := Finset.sum_le_sum fun w _ => by
-                  have hnotB : (a, List.ofFn w) ∉ B :=
-                    fun hB => ha ⟨List.ofFn w, by simp [m, n], hB⟩
-                  have herr := (hVB (a, List.ofFn w)).2 hnotB
-                  unfold ErrorExponentAt at herr
-                  rw [hr1_eq (List.ofFn w) (by simp), hL_eq (List.ofFn w) (by simp),
-                    Bool.not_false] at herr
-                  exact (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) hL_ge)).trans herr
-              _ = 2 ^ m * 2 ^ R1 := by simp [Fintype.card_pi, Fintype.card_bool]
-          have h3 : 2 ^ (m + 2) * Bad.card ≤ 2 ^ m * 2 ^ R1 := h1.trans h2
-          rw [pow_add, show (2 : ℕ) ^ 2 = 4 by rfl, mul_assoc] at h3
-          exact Nat.le_of_mul_le_mul_left h3 (Nat.two_pow_pos m)
-        have htot : Bad.card + (Finset.univ.filter fun r : Fin R1 → Bool =>
-            (a, List.ofFn r) ∈ Cᶜ).card = 2 ^ R1 := by
+        have hunion : 2 ^ (m + 2) * (Finset.univ.filter fun r : Fin R1 → Bool =>
+            ∃ w : Fin m → Bool, V ((a, List.ofFn w), List.ofFn r) = true).card ≤
+            2 ^ m * 2 ^ R1 :=
+          Cslib.BitString.two_pow_mul_card_filter_exists_le fun w => by
+            have hnotB : (a, List.ofFn w) ∉ B :=
+              fun hB => ha ⟨List.ofFn w, by simp [m, n], hB⟩
+            have herr := errorExponentAt_false_iff.mp ((hVB (a, List.ofFn w)).2 hnotB)
+            rw [hr1_eq (List.ofFn w) (by simp), hL_eq (List.ofFn w) (by simp)] at herr
+            exact (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) hL_ge)).trans herr
+        have hBad_eq : (Finset.univ.filter fun r : Fin R1 → Bool => (a, List.ofFn r) ∈ C) =
+            Finset.univ.filter fun r : Fin R1 → Bool =>
+              ∃ w : Fin m → Bool, V ((a, List.ofFn w), List.ofFn r) = true := by
+          ext r
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq, C]
+          constructor
+          · rintro ⟨w, hw, hVw⟩
+            have hw' : w.length = m := hw
+            refine ⟨fun i => w[i.val]'(by omega), ?_⟩
+            have heq : List.ofFn (fun i : Fin m => w[i.val]'(by omega)) = w :=
+              List.ext_getElem (by simp [hw']) fun i _ _ => by simp
+            rwa [heq]
+          · rintro ⟨w, hVw⟩
+            exact ⟨List.ofFn w, by simp [m, n], hVw⟩
+        have hBad_card : 4 * (Finset.univ.filter fun r : Fin R1 → Bool =>
+            (a, List.ofFn r) ∈ C).card ≤ 2 ^ R1 := by
+          rw [hBad_eq]
+          rw [pow_add, show (2 : ℕ) ^ 2 = 4 by rfl, mul_assoc] at hunion
+          exact Nat.le_of_mul_le_mul_left hunion (Nat.two_pow_pos m)
+        have htot : (Finset.univ.filter fun r : Fin R1 → Bool => (a, List.ofFn r) ∈ C).card +
+            (Finset.univ.filter fun r : Fin R1 → Bool => (a, List.ofFn r) ∈ Cᶜ).card = 2 ^ R1 := by
           have h := Finset.card_filter_add_card_filter_not
             (s := (Finset.univ : Finset (Fin R1 → Bool))) (fun r => (a, List.ofFn r) ∈ C)
-          simp only [Finset.card_univ, Fintype.card_pi, Fintype.card_bool, Finset.prod_const,
-            Fintype.card_fin] at h
-          exact h
+          simpa using h
         simp only [Bool.false_eq_true, ↓reduceIte]
         omega
 
@@ -392,17 +284,13 @@ theorem NP_encBits_subset_BPP_iff :
       ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ BPP encB :=
   ⟨fun h _ encB => NP_subset_BPP_of_encBits h encB, fun h => h encBits⟩
 
-/-- If `NP ⊆ BPP`, then the entire polynomial hierarchy is contained in `BPP` for every instance
-encoding `enc`. -/
-theorem PH_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP encBits)
-    {α : Type} (enc : α ↪ List Bool) : PH enc ⊆ BPP enc := by
-  intro A hA
-  obtain ⟨k, hk⟩ := mem_PH.mp hA
-  exact SigmaP_subset_BPP_of_NP_subset_BPP hNP k enc hk
-
 /-- If `NP encBits ⊆ BPP encBits`, then `PH enc = BPP enc` for every instance encoding `enc`. -/
 theorem PH_eq_BPP_of_NP_encBits_subset_BPP {α : Type} {enc : α ↪ List Bool}
     (hNP : NP encBits ⊆ BPP encBits) : PH enc = BPP enc :=
-  Set.Subset.antisymm (PH_subset_BPP_of_NP_subset_BPP hNP enc) BPP_subset_PH
+  Set.Subset.antisymm
+    (fun _ hA => by
+      obtain ⟨k, hk⟩ := mem_PH.mp hA
+      exact SigmaP_subset_BPP_of_NP_subset_BPP hNP k enc hk)
+    BPP_subset_PH
 
 end Cslib.Complexity
