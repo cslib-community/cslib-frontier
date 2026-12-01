@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorInduction
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
+import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 import CslibFrontier.Computability.LogSpaceDerandomization.RawProductMoment
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -364,6 +365,16 @@ private theorem rank_reward (hk : v.kind = .reward) (hl : v.stage = l + 1) (i : 
       sourceDetector, RowKind.depth, hk, hl, Nat.add_sub_cancel, h, Bool.false_eq_true,
       ↓reduceIte] <;> unfold stageLag <;> omega
 
+private theorem abs_weighted_sub_le {w w' v v' C : ℝ} (hw : w' ∈ Set.Icc 0 1)
+    (hv : v ∈ Set.Icc 0 C) :
+    |w * v - w' * v'| ≤ C * |w - w'| + |v - v'| := by
+  have h := abs_sum_mul_sub_mul_le ({()} : Finset Unit) (fun _ => w') (fun _ => w)
+    (fun _ => v') (fun _ => v) (CA := 1) (CB := C)
+    (fun _ _ => by simpa only [abs_of_nonneg hw.1] using hw.2)
+    (fun _ _ => by simpa only [abs_of_nonneg hv.1] using hv.2)
+  simpa only [sum_singleton, one_mul, abs_sub_comm (w' * v') (w * v),
+    abs_sub_comm w' w, abs_sub_comm v' v, add_comm, mul_comm C] using h
+
 open Classical in
 /-- **The error of a line of a reward.** -/
 private theorem rewardLine_error {Lκ : NNReal}
@@ -433,18 +444,11 @@ private theorem rewardLine_error {Lκ : NNReal}
       ↓reduceIte]
     split_ifs with hsym
     · set x' := HierarchyBase.parent HP x
-      obtain ⟨hw0, hw1⟩ := detectorWeight_mem (Û σ) i x'
-      obtain ⟨hW0, hW1⟩ := hW x'
       rw [abs_of_nonneg (add_nonneg (abs_nonneg (dw σ x')) (abs_nonneg _))]
-      rw [show detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x' * rewardVec B e₀ l x' -
-        detectorWeight HP.κ (Û σ) i x' * (E m).vec (v.same i) σ x' = dw σ x' * rewardVec B e₀ l x' +
-          detectorWeight HP.κ (Û σ) i x' * (rewardVec B e₀ l x' - (E m).vec (v.same i) σ x') by
-        dsimp only [dw]; ring]
-      refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
-      · rw [abs_mul, abs_of_nonneg hW0]
-        exact mul_le_of_le_one_right (abs_nonneg _) hW1
-      · rw [abs_mul, abs_of_nonneg hw0]
-        exact mul_le_of_le_one_left (abs_nonneg _) hw1
+      simpa only [dw, one_mul] using
+        abs_weighted_sub_le
+          (w := detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x')
+          (v' := (E m).vec (v.same i) σ x') (detectorWeight_mem (Û σ) i x') (hW x')
     · simp
   | true =>
     set e₁ := Cb * allowance p.A m (v.corr i : RowTask P HP).rank (v.stage - 1) v.u
@@ -494,21 +498,14 @@ private theorem rewardLine_error {Lκ : NNReal}
     simp only [rewardLine, VecTask.line, hk, htr, ↓reduceIte]
     split_ifs with hsym
     · set x' := HierarchyBase.parent HP x
-      obtain ⟨hw0, hw1⟩ := detectorWeight_mem (Û σ) i x'
-      obtain ⟨hS0, hS1⟩ := hSmem σ x'
       rw [abs_of_nonneg (add_nonneg (abs_nonneg (HP.K * tableCap HP * dw σ x'))
         (abs_nonneg (S σ x' - S' σ x')))]
       change |detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x' * S σ x' -
         detectorWeight HP.κ (Û σ) i x' * S' σ x'| ≤ _
-      rw [show detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x' * S σ x' -
-        detectorWeight HP.κ (Û σ) i x' * S' σ x' = dw σ x' * S σ x' +
-          detectorWeight HP.κ (Û σ) i x' * (S σ x' - S' σ x') by dsimp only [dw]; ring]
-      refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
-      · rw [abs_mul (dw σ x') (S σ x'), abs_of_nonneg hS0, abs_mul _ (dw σ x'),
-          abs_of_nonneg hK0, mul_comm]
-        exact mul_le_mul_of_nonneg_right hS1 (abs_nonneg _)
-      · rw [abs_mul, abs_of_nonneg hw0]
-        exact mul_le_of_le_one_left (abs_nonneg _) hw1
+      simpa only [dw, abs_mul (HP.K * tableCap HP), abs_of_nonneg hK0] using
+        abs_weighted_sub_le
+          (w := detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x') (v' := S' σ x')
+          (detectorWeight_mem (Û σ) i x') (hSmem σ x')
     · simp
 
 variable (HP) in

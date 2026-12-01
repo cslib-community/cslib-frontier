@@ -478,27 +478,15 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
     rw [truth_eq p B τ hpζ0.ne', hest]
     simp only [hn, Bool.false_eq_true, ↓reduceIte, mul_one]
   -- a narrow task
-  obtain ⟨e, T, R₀, L, hH, hR⟩ := exists_taskFn_rowFunction p hpζ0 τ
+  obtain ⟨e, T, R₀, L, hH, -⟩ := exists_taskFn_rowFunction p hpζ0 τ
   have hpre0 (σ x y) : 0 ≤ preTruth p B τ σ x y := by
     unfold preTruth
     split_ifs
     · exact le_rfl
     · exact hH.nonneg _ _ _
-  have hpre' (σ x y) : preTable p B E M τ σ x y ∈ Set.Icc 0 (tableCap HP) := by
-    unfold preTable
-    split_ifs
-    · exact ⟨le_rfl, hcap⟩
-    · obtain ⟨h₁, h₂⟩ := rowFunction_mem hH
-        ((rowState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ (lineSet p.roof p.pad τ)
-          (lineOf B p.roof E τ) (prepEst E τ) M σ x).row y 0)
-        ((rowState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ (lineSet p.roof p.pad τ)
-          (lineOf B p.roof E τ) (prepEst E τ) M σ x).row y 1)
-        (firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K
-          (rowState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ (lineSet p.roof p.pad τ)
-            (lineOf B p.roof E τ) (prepEst E τ) M σ x).defaultValue
-          (rowState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ (lineSet p.roof p.pad τ)
-            (lineOf B p.roof E τ) (prepEst E τ) M σ x).row)
-      exact ⟨h₁, h₂.trans hR⟩
+  have hpre' (σ x y) : preTable p B E M τ σ x y ∈ Set.Icc 0 (tableCap HP) :=
+    maskedRow_mem p hpζ0 τ (rowState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ
+      (lineSet p.roof p.pad τ) (lineOf B p.roof E τ) (prepEst E τ) M σ x) σ y
   have hauxmem (x q : ℝ) : polynomialAuxCutoff4 HP.θ x q ∈ Set.Icc 0 1 :=
     ⟨polynomialAuxCutoff4_nonneg _ _ _, polynomialAuxCutoff4_le_one _ _ _⟩
   have haux' : rootDistPow 4 P (rate τ.frame.u) (τ.frame.X (copyBase P HP))

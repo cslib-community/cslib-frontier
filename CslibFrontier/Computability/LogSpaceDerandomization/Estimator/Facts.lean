@@ -285,6 +285,20 @@ theorem incoming_mem (r : ℝ) : HP.incomingCutoff r ∈ Set.Icc 0 1 :=
   ⟨HP.incomingCutoff_nonneg r, HP.incomingCutoff_le_one r⟩
 
 open Classical in
+/-- The usage mask and the row-function cap bound the row output before applying column factors. -/
+theorem maskedRow_mem (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowTask P HP)
+    (st : State (ZMod P)) (σ : Environment P 3) (y : ZMod P) :
+    (if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
+      else taskFn p τ (st.row y 0) (st.row y 1)
+        (firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K st.defaultValue st.row)) ∈
+      Set.Icc 0 (tableCap HP) := by
+  obtain ⟨e, T, R₀, L, hH, hR⟩ := exists_taskFn_rowFunction p hζ τ
+  split_ifs
+  · exact ⟨le_rfl, zero_le_one.trans one_le_tableCap⟩
+  · obtain ⟨hn, hu⟩ := rowFunction_mem hH (st.row y 0) (st.row y 1) _
+    exact ⟨hn, hu.trans hR⟩
+
+open Classical in
 /-- A table that is computed from any rows has the shape. -/
 private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowTask P HP)
     (st : Environment P 3 → ZMod P → State (ZMod P)) {w : Environment P 3 → ZMod P → ℝ}
@@ -299,12 +313,11 @@ private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowT
               (firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K (st σ x).defaultValue
                 (st σ x).row)) σ y * w σ y
         else 1 := by
-  obtain ⟨e, T, R₀, L, hH, hR⟩ := exists_taskFn_rowFunction p hζ τ
+  obtain ⟨e, T, R₀, L, hH, -⟩ := exists_taskFn_rowFunction p hζ τ
   set H := taskFn p τ
   let rk (σ : Environment P 3) (x : ZMod P) : ℝ :=
     firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K (st σ x).defaultValue
       (st σ x).row
-  have hcap0 : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
   have hgate (σ y) : (if τ.detectors.isSome then
       columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff (colCap HP)
         (fun σ x y => polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x)) σ y * w σ y
@@ -315,12 +328,7 @@ private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowT
           polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x))
       exact ⟨mul_nonneg h₁ (hw σ y).1, (mul_le_of_le_one_left (hw σ y).1 h₂).trans (hw σ y).2⟩
     · exact ⟨zero_le_one, le_rfl⟩
-  have hpre (σ x y) : (if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
-      else H ((st σ x).row y 0) ((st σ x).row y 1) (rk σ x)) ∈ Set.Icc 0 (tableCap HP) := by
-    split_ifs
-    · exact ⟨le_rfl, hcap0⟩
-    · obtain ⟨h₁, h₂⟩ := rowFunction_mem hH ((st σ x).row y 0) ((st σ x).row y 1) (rk σ x)
-      exact ⟨h₁, h₂.trans hR⟩
+  have hpre (σ x y) := maskedRow_mem p hζ τ (st σ x) σ y
   have hne (σ x y) (h : (if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
       else H ((st σ x).row y 0) ((st σ x).row y 1) (rk σ x)) ≠ 0) :
       H ((st σ x).row y 0) ((st σ x).row y 1) (rk σ x) ≠ 0 := by
