@@ -1623,9 +1623,6 @@ theorem IsDualPriceTrajectory.lyapunov_sub_le_integral [Fintype R] [Fintype L] [
   M.lyapunov_sub_le_integral_of_pointwise ha hab htraj.2 hx_int fun s hs =>
     M.dual_lyapunov_integrand_le hxStar (htraj.1 s (ha.trans hs.1)) hpStar hcs
 
-/-- **Lyapunov stability for fixed-bid dual congestion control** ([OzdaglarSrikant2007], §22.1,
-Eqs. (22.13)–(22.14), pp. 575–576): under `x_r(t) = w_r / q_r(t)`, `lyapunov pStar ∘ p` is
-nonincreasing on `[0, ∞)`. -/
 private theorem IsWeightedPropFairKKT.routePrice_pos [Fintype R] [DecidableEq L]
     {M : NetworkUtilityModel R L} {w xStar : R → ℝ} {pStar : L → ℝ} (hw : ∀ r, 0 < w r)
     (hkkt : M.IsWeightedPropFairKKT w xStar pStar) (r : R) : 0 < M.routePrice pStar r := by
@@ -1648,6 +1645,9 @@ private theorem IsWeightedPropFairKKT.fixedBid_drift_eq [Fintype R] [DecidableEq
   field_simp [hq.ne', (hkkt.routePrice_pos hw r).ne']
   ring
 
+/-- **Lyapunov stability for fixed-bid dual congestion control** ([OzdaglarSrikant2007], §22.1,
+Eqs. (22.13)–(22.14), pp. 575–576): under `x_r(t) = w_r / q_r(t)`, `lyapunov pStar ∘ p` is
+nonincreasing on `[0, ∞)`. -/
 theorem IsDualPriceTrajectory.antitoneOn_lyapunov_of_fixedBids [Fintype R] [Fintype L]
     [DecidableEq L] {M : NetworkUtilityModel R L} {w : R → ℝ} {x : ℝ → R → ℝ} {p : ℝ → L → ℝ}
     {xStar : R → ℝ} {pStar : L → ℝ}
