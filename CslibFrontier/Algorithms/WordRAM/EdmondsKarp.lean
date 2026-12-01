@@ -29,7 +29,6 @@ helpers (`Internal`, `BfsSemantics`, `Bounds`) stay out of the public surface. C
 * `Cslib.Algorithms.WordRAM.EdmondsKarp.Ctx`, `Ctx.equiv`, `distAddr`, `ekScratch`, `ekBound`,
   `CtxFits`, `ekProg`, `ekCost`: the relocatable solver context, output distance address, scratch
   size, word bound, subroutine, and memory budget.
-* `Cslib.Algorithms.WordRAM.EdmondsKarp.fillRange`: fill a range of memory with one word.
 * `Cslib.Algorithms.WordRAM.EdmondsKarp.encodeFlowInput`, `ekFlowAddr`, `ekCutAddr`,
   `ekWorkspace`: input encoding, output flow and cut addresses, and workspace frontier for dense
   maximum flow.
@@ -54,9 +53,6 @@ helpers (`Internal`, `BfsSemantics`, `Bounds`) stay out of the public surface. C
   `O((n + 1) ^ 5)` bipartite perfect-matching decision.
 * `Cslib.Algorithms.WordRAM.EdmondsKarp.exists_minSeparator_program`: uniform `O((n + 1) ^ 5)`
   minimum vertex separator and side-labelling certificate by vertex splitting.
-* `Cslib.Algorithms.WordRAM.EdmondsKarp.fillRange_realizes`, `fillRange_spec`,
-  `memoryCost_fillRange_le`, `validHistory_fillRange`: realization and specification of
-  `fillRange`.
 
 ## References
 

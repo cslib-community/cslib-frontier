@@ -128,16 +128,13 @@ private theorem answerProjection_run (part : GateAnswerPart) (kind : GateKind (L
         · exact (readFrameT_run_true _).trans (undelimit_delimit_append l r)
 
 /-- Control for one projection of a buffered gate answer. -/
-abbrev GateAnswerState :=
-  MarkWorkState ⊕
-    ((((Fin 3 ⊕ (Bool ⊕ FrameState)) × Option Bool × Bool) ⊕ RewindState) ⊕ RewindWorkState) ⊕
-    MarkWorkState
+abbrev GateAnswerState := WorkWordProjectionState Bool (Fin 3 ⊕ (Bool ⊕ FrameState))
 
 /-- Project a buffered gate answer on selected tapes. The embedding selects the output
 tape first, then the source tape, then the blank scratch tape. -/
 noncomputable def projectGateAnswer {k : ℕ} (part : GateAnswerPart) (e : Fin 3 ↪ Fin k) :
     MultiTapeTM k Bool GateAnswerState :=
-  ((((answerProjection part).toTM.seq (rewindInput Bool)).onWords true).extendTapes e).freezeInput
+  (answerProjection part).projectWorkWord true e
 
 /-- A projection writes its word at the first cell of its blank destination. The source
 word, scratch tape, physical input cursor, and other work tapes are preserved. -/
@@ -150,18 +147,9 @@ theorem transformsWordsAt_projectGateAnswer {k : ℕ} (part : GateAnswerPart) (e
       (4 * (encGateKind encBits kind).length + (gateAnswerWord part kind).length + 14)
       (2 * (encGateKind encBits kind).length + 2 * (gateAnswerWord part kind).length + 18 +
         (k - 3)) := by
-  have h := (answerProjection part).computesTidily (encGateKind encBits kind)
-  rw [show (answerProjection part).q₀ = .inl 0 from rfl, answerProjection_run] at h
-  have he := (transformsTapes_onWords_embed h true e).freezeInput
-  have hb : ∀ j : Fin 3, j ≠ 1 → ws (e j) = [] := by
-    intro j hj
-    fin_cases j
-    · exact hdest
-    · exact (hj rfl).elim
-    · exact hscratch
-  have ht := he.wordsAt (x := input) (p := pos) (p' := pos)
-    (fun _ _ => ⟨hsource, hb⟩) fun _ _ _ _ hp ⟨rfl, hw, hem⟩ => ⟨hp, hw, hem⟩
-  exact ht.mono (by omega) (by omega)
+  simpa only [projectGateAnswer, hsource,
+    show (answerProjection part).q₀ = .inl 0 from rfl, answerProjection_run] using
+    (answerProjection part).transformsWordsAt_projectWorkWord true e input pos ws hdest hscratch
 
 /-- The five destinations in order are the three tag cells, the left payload, and
 the right payload. -/

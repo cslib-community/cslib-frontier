@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger, Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ENat.Lattice
-public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Probability.Minimax.Value
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -420,12 +420,8 @@ theorem toOuterMeasure_toReal_ofStdSimplex_setOf {I : Type*} (p : StdSimplex ℝ
 
 /-- The point of the standard simplex whose weights are the probabilities of a distribution on a
 finite type. -/
-noncomputable def toStdSimplex (μ : PMF I) : StdSimplex ℝ I where
-  weights := Finsupp.equivFunOnFinite.symm fun i => (μ i).toReal
-  nonneg _ := ENNReal.toReal_nonneg
-  total := by
-    rw [Finsupp.sum_fintype _ _ (by simp)]
-    simpa using sum_toReal μ
+noncomputable def toStdSimplex (μ : PMF I) : StdSimplex ℝ I :=
+  .ofFintype (fun i => (μ i).toReal) (fun _ => ENNReal.toReal_nonneg) (sum_toReal μ)
 
 /-- The weight of `i` in `toStdSimplex μ` is the probability of `i`, as a real number. -/
 @[simp] theorem weights_toStdSimplex (μ : PMF I) (i : I) :

@@ -16,17 +16,6 @@ namespace CslibFrontierTests.IPGames
 
 open Cslib Cslib.Complexity Cslib.Complexity.IPGame Turing.MultiTapeTM
 
-example : (alternatingMoves .arthur 3).map AMMove.toIP = [.verifier, .prover, .verifier] := rfl
-
-/-- The prover wins when its bit echoes the verifier's bit. -/
-private def echo (t : List Bool) : ℕ := if t.getD 0 false = t.getD 1 false then 1 else 0
-
-/-- When the verifier moves first, the prover echoes both messages. -/
-example : count [(.verifier, 1), (.prover, 1)] echo = 2 := by decide
-
-/-- When the prover moves first, its bit matches one message of two. -/
-example : count [(.prover, 1), (.verifier, 1)] echo = 1 := by decide
-
 /-- The verifier with one coin that sends it and accepts when the prover's reply echoes it. -/
 private def echoMsg : BitString 1 → ℕ → List Bool → List Bool := fun c _ _ => List.ofFn c
 
@@ -56,7 +45,7 @@ example : bestCount (ρ := 2 * 1)
       guessMsgList (BitString.listRow 1 i (List.ofFn c)))
     (fun c => repeatDec 2 [(.verifier, 1), (.prover, 1)] fun i =>
       guessDecList (BitString.listRow 1 i (List.ofFn c)))
-    (repeatShape 2 [(.verifier, 1), (.prover, 1)]) = 1 := by
+    (GameShape.repeatShape 2 [(.verifier, 1), (.prover, 1)]) = 1 := by
   rw [bestCount_repeat]
   decide
 
@@ -69,7 +58,7 @@ private theorem head_mem_IP2 : {w : List Bool | w.headD false = true} ∈ IPk en
   exact BPP_subset_AM (P_subset_BPP ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩)
 
 /-- Every gap `2 ^ T(n)` is achieved by a private-coin verifier with two moves. -/
-example (T : Polynomial ℕ) : ∃ (G : List (IPMove × Polynomial ℕ)) (ρ : Polynomial ℕ)
+example (T : Polynomial ℕ) : ∃ (G : List (GamePlayer × Polynomial ℕ)) (ρ : Polynomial ℕ)
     (msg : List Bool × List Bool × ℕ × List Bool → List Bool)
     (dec : List Bool × List Bool × List Bool → Bool),
     G.map Prod.fst = [.verifier, .prover] ∧
