@@ -37,7 +37,9 @@ legacy_v2`), each rewritten to the rule of version 3.0 on the right:
 * a blank line or a comment, a line starting with `*`, to a blank line;
 * `f N` to `f N;`;
 * `p ops` and `pol ops` to `pol ops;`, the operations being those of version 2.0: constraint
-  references, literals, `+`, `k *`, `k d`, `s` and `x w`;
+  references, literals, `+`, `k *`, `k d`, `s` and `x w`. The operations `c`, `m`, `n` and `-` of
+  version 3.0 are rejected wherever the reader of version 3.0 would read them as tokens, so also in
+  `2c` or `c+`, and with them a variable named `c`, `m` or `n`;
 * `rup C; [hints]` to `rup C [: hints];`, where `C;` is a constraint with the `;` that ends it in
   version 2.0, and without hints the rule searches for them;
 * `ia C; [id]` to `ia C [: id];`, and `e C; [id]` to `e C [: id];`;
@@ -45,10 +47,13 @@ legacy_v2`), each rewritten to the rule of version 3.0 on the right:
 * `del id ids`, with an optional `;` after the references, to `del id ids;`, the repeated
   references dropped, as VeriPB does;
 * `red C; ω`, with an optional `;` after a nonempty witness `ω`, to `red C : ω;`, and
-  `red C; ω; begin` to `red C : ω : subproof`, which opens a subproof; in it, `proofgoal g` opens a
-  proof goal, and `end [id]` closes the goal or the subproof, as `qed [: id];`;
+  `red C; ω; begin` to `red C : ω : subproof`, which opens a subproof; in it, `proofgoal g`, a
+  line of its own, opens a proof goal, and `end [id]` closes the goal or the subproof, as
+  `qed [: id];`. A subproof or proof goal still open at `output`, `conclusion`, the end of the
+  proof or the end of the text is rejected;
 * `red` with an empty witness, a proof by contradiction, which version 3.0 writes as `pbc`
-  (VeriPB's `migration_guide.md`): `red C; ;` to `pbc C;`, and `red C; ; begin` to
+  (VeriPB's `migration_guide.md`): `red C; ;` to `pbc C;`, in which `C` takes the next number
+  and its negation none, as in VeriPB, and `red C; ; begin` to
   `pbc C : subproof`, with `end [id]` to `qed [: id];`. RoundingSat writes the latter for the cuts
   of its LP solver (`src/LpSolver.cpp`), with the derivation directly in the subproof. A
   `proofgoal` in it, which the subproof of `pbc` does not have, is rejected;
@@ -86,6 +91,37 @@ private def splitSemi (s : String) : String × Option String :=
   match s.splitOn ";" with
   | p :: ps@(_ :: _) => (p, some (";".intercalate ps))
   | _ => (s, none)
+
+/-- Whether `c` starts an identifier for the lexer of version 3.0 (`Lexer.isIdStart`). -/
+private def idStart (c : Char) : Bool := c.isAlpha || c == '_' || c == '@' || c == '$'
+
+/-- Whether `c` continues an identifier for the lexer of version 3.0 (`Lexer.isIdChar`). -/
+private def idChar (c : Char) : Bool :=
+  c.isAlphanum || c == '_' || c == '[' || c == ']' || c == '{' || c == '}' || c == '^' || c == '-'
+
+/-- The tokens of `s`, split where the lexer of version 3.0 splits them (`Lexer.scan`, and
+`Parse.polFast`, which splits at the same places): an identifier, a number with its sign, `->`,
+`#` with its digits, a run of `<`, `=` and `>`, or any other character on its own. So `2c` is the
+two tokens `2` and `c`, and `c+` the two tokens `c` and `+`. -/
+private def tokens (s : String) : List String :=
+  go (s.length + 1) s.toList []
+where
+  /-- The tokens of `cs`, after the tokens `acc` in reverse order, with fuel above the length. -/
+  go : ℕ → List Char → List String → List String
+  | 0, _, acc | _, [], acc => acc.reverse
+  | fuel + 1, c :: cs, acc =>
+    let tok (t r : List Char) := go fuel r (String.ofList t :: acc)
+    if c == ' ' || c == '\t' || c == '\r' || c == '\n' then go fuel cs acc
+    else if idStart c then tok (c :: cs.takeWhile idChar) (cs.dropWhile idChar)
+    else if c.isDigit || ((c == '+' || c == '-') && (cs.head?.any Char.isDigit)) then
+      let num (d : Char) := d.isDigit || d == '.'
+      tok (c :: cs.takeWhile num) (cs.dropWhile num)
+    else if c == '-' && cs.head? == some '>' then tok ['-', '>'] cs.tail
+    else if c == '#' then tok (c :: cs.takeWhile Char.isDigit) (cs.dropWhile Char.isDigit)
+    else if c == '<' || c == '=' || c == '>' then
+      let cmp (d : Char) := d == '<' || d == '=' || d == '>'
+      tok (c :: cs.takeWhile cmp) (cs.dropWhile cmp)
+    else tok [c] cs
 
 /-- Whether `s` is only whitespace. -/
 private def blank (s : String) : Bool := s.all Char.isWhitespace
@@ -125,7 +161,9 @@ private def rule (n : ℕ) (blocks : List Block) (l : String) :
   | "f" => noSemi; return (s!"f{rest};", blocks, false)
   | "p" | "pol" =>
     noSemi
-    if let some o := (words rest).find? (["c", "m", "n", "-"].contains ·) then
+    -- `c`, `m`, `n` and `-` are read as tokens of their own, as the reader of version 3.0 reads
+    -- them, so that `2c` and `c+` are rejected too.
+    if let some o := (tokens rest).find? (["c", "m", "n", "-"].contains ·) then
       fail n s!"the operation `{o}` of `pol` is not in version 2.0"
     return (s!"pol{rest};", blocks, false)
   | "rup" | "ia" | "e" =>
@@ -152,19 +190,27 @@ private def rule (n : ℕ) (blocks : List Block) (l : String) :
     let empty := blank ω
     match r.map words with
     | none | some [] =>
-      if (words ω).contains "begin" then fail n "expected `;` before `begin`"
+      -- Without a `;` after the witness, a last word `begin` is a `begin` without its `;`; after
+      -- a `;`, a word `begin` of the witness is the name of a variable.
+      if r.isNone && (words ω).getLast? == some "begin" then
+        fail n "expected `;` before `begin`"
       return (if empty then s!"pbc{c};" else s!"red{c}:{ω};", blocks, false)
     | some ["begin"] =>
       return if empty then (s!"pbc{c}: subproof", .pbc :: blocks, false)
         else (s!"red{c}:{ω}: subproof", .red :: blocks, false)
     | some _ => fail n "expected `begin` or the end of the line after the witness of `red`"
   | "proofgoal" =>
+    noSemi
+    -- A proof goal of version 2.0 is the goal on a line of its own, the rule that proves it on
+    -- the next lines.
+    let [_, g] := ws | fail n "expected a goal and the end of the line after `proofgoal`"
     match blocks with
-    | .red :: _ => return (s!"proofgoal{rest}", .goal :: blocks, false)
+    | .red :: _ => return (s!"proofgoal {g}", .goal :: blocks, false)
     | .pbc :: _ =>
       fail n "`proofgoal` in the subproof of a `red` with an empty witness is not supported"
     | _ => fail n "`proofgoal` outside the subproof of a `red`"
   | "end" =>
+    noSemi
     match ws with
     | ["end", "pseudo-Boolean", "proof"] =>
       if !blocks.isEmpty then fail n "the proof ends inside a subproof"
@@ -182,6 +228,7 @@ private def rule (n : ℕ) (blocks : List Block) (l : String) :
     return (s!"output{rest};", blocks, false)
   | "conclusion" =>
     noSemi
+    if !blocks.isEmpty then fail n "`conclusion` inside a subproof"
     match words rest with
     | k :: _ =>
       if !["NONE", "UNSAT", "SAT", "BOUNDS"].contains k then
@@ -227,6 +274,7 @@ def toVersion3 (pbp : String) : Except String String := do
     out := out.push l'
     blocks := d
     if stop then break
+  if !blocks.isEmpty then fail n "the proof ends inside a subproof"
   return "\n".intercalate out.toList
 
 end Cslib.Logic.PL.VeriPB.Elab
