@@ -67,12 +67,14 @@ from the differential input and from a test current into the output to the outpu
   `VOUT` (`γ β = 2555904 · 242`). The slowest closed-loop pole is the input high-pass
   `≈ -1/(R1 C1) = -10 s⁻¹`, so the rate measures the high-pass corner, not the margin of the
   capacitive-load loop.
-* `tipd_range`: stability for every real `C9 ∈ [1 aF, 10 µF]` (SLAU518 claims `C9 ≤ 100 nF`, §2.1),
+* `tipd_range`: free-response stability of the full netlist for every real
+  `C9 ∈ [1 aF, 10 µF]` (SLAU518 claims compensation for `C9 ≤ 100 nF`, §2.1),
   at the rate `α = 9 s⁻¹`, from a cover of the range by 21 intervals with one generalized
   Lyapunov certificate each (`Cslib.Electrical.CapacitanceRangeCert`); `tipdNoC9Text_check`: the
   circuit without `C9`.
-* `tipd47_range`: with `R4 = 4.7 Ω`, stability for every `C9 ∈ [4.7 nF, 100 nF]`; below that
-  range the model is numerically unstable between about `0.78 nF` and `3.35 nF`.
+* `tipd47_range`: with `R4 = 4.7 Ω`, free-response stability for every `C9 ∈ [4.7 nF, 100 nF]`;
+  below that range the model is numerically unstable between about `0.78 nF` and `3.35 nF`
+  (not certified here; left to #8983).
 * `tipd100nText_check`, `tipd1uText_check`, `tipdBomText_check`: stability with `C9 = 100 nF` (the
   guide's upper limit) and `C9 = 1 µF` (both also covered by `tipd_range`), and with the bill of
   materials' `C2`.
@@ -1509,7 +1511,7 @@ def tipdRangeCert : CapacitanceRangeCert where
 /-- **The range certificate is accepted** for the circuit read from `tipdText`. -/
 theorem tipdRangeCert_check : tipdRangeCert.check tipdParsed.netlist = true := by decide +kernel
 
-/-- **TIPD118 is exponentially stable for every `C9 ∈ [1 aF, 10 µF]`**, with `R4 = 8.2 Ω`: the
+/-- **Free-response stability of TIPD118 for every `C9 ∈ [1 aF, 10 µF]`**, with `R4 = 8.2 Ω`: the
 netlist read from `tipdText` (`tipdText_parse`) is well formed and `C9` (branch 16) is a
 capacitor, and for every real `C ∈ [10⁻¹⁸, 10⁻⁵]` (in farads), the circuit with the capacitance
 of `C9` set to `C` (`Netlist.IsTrajectoryOnWithCapacitance`: its modified nodal equations with
@@ -1517,8 +1519,9 @@ only that capacitance changed) has its operating point as a trajectory, every di
 starts a trajectory, and every trajectory with zero input converges to the operating point at the
 rate `9 s⁻¹` in all node potentials and branch currents. For a rational `C` this is a statement
 about the Kirchhoff trajectories of the netlist rebuilt with `C9 = C`
-(`CapacitanceRangeCert.Guarantee.setCapacitance`). This contains SLAU518's range `C9 ≤ 100 nF`
-(§2.1, p. 3) down to `1 aF`. -/
+(`CapacitanceRangeCert.Guarantee.setCapacitance`). This covers SLAU518's range `C9 ≤ 100 nF`
+(§2.1, p. 3) down to `1 aF`, for stability only: no bound on the response to an input, such as
+the overshoot of a step, is certified here (#8983). -/
 theorem tipd_range : tipdRangeCert.Guarantee tipdParsed.netlist :=
   CapacitanceRangeCert.guarantee_of_check tipdRangeCert_check
 
@@ -1666,7 +1669,8 @@ theorem tipdNoC9Text_check : checkText tipdNoC9Text tipdNoC9Cert = true := by de
 
 With `R4 = 4.7 Ω` the model is unstable for `C9` between about `0.78 nF` and `3.35 nF`
 (numerically; at `C9 = 1.5 nF` the rightmost poles are about `1.47·10⁶ ± 6.78·10⁷ j s⁻¹`,
-10.8 MHz). Above that band it is certified: stable for every `C9 ∈ [4.7 nF, 100 nF]`. -/
+10.8 MHz); certifying that instability is left to #8983. Above that band free-response stability
+is certified for every `C9 ∈ [4.7 nF, 100 nF]`. -/
 
 /-- TIPD118 with `R4 = 4.7 Ω`. -/
 def tipd47Text : String := tipdTextCards "1200p" "4.7" "C9 vout 0 68n\n"
@@ -1810,7 +1814,7 @@ def tipd47RangeCert : CapacitanceRangeCert where
   lo := 47 / 10 ^ 10
   hi := 1 / 10 ^ 7
 
-/-- **With `R4 = 4.7 Ω`, TIPD118 is exponentially stable for every real
+/-- **With `R4 = 4.7 Ω`, free-response stability of TIPD118 for every real
 `C9 ∈ [4.7 nF, 100 nF]`**, at the rate `9 s⁻¹` (`CapacitanceRangeCert.Guarantee`, as for
 `tipd_range`). -/
 theorem tipd47_range : tipd47RangeCert.Guarantee tipd47Parsed.netlist :=
