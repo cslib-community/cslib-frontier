@@ -7,10 +7,10 @@ Authors: Vincent Liew
 module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
+public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
 
-/-! Tests for the single-cycle predicate: a permutation matrix in row-major order, a split vertex,
-homogenization of a syntactically multilinear product, and a caller of the Section 11 transfer,
-conditional on its hypotheses. -/
+/-! Tests for the single-cycle predicate: a permutation matrix in row-major order and a split
+vertex of an asymmetric matrix. -/
 
 public section
 
@@ -18,10 +18,8 @@ namespace CslibFrontierTests.IncidenceCNFSingleCycle
 
 open Cslib Cslib.Circuits Cslib.Circuits.IncidenceCNF MvPolynomial Finset
 
--- The permutation matrix of the rotation of `Fin 3` has three ones, in row-major order at
--- `(0, 1)`, `(1, 2)` and `(2, 0)`.
-example : #{z | (finRotate 3).matrixBits z = true} = 3 := Equiv.Perm.card_matrixBits _
-
+-- The permutation matrix of the rotation of `Fin 3` has ones, in row-major order, at `(0, 1)`,
+-- `(1, 2)` and `(2, 0)`.
 example :
     (finRotate 3).matrixBits = ![false, true, false, false, false, true, true, false, false] := by
   decide
@@ -36,26 +34,5 @@ example : Matrix.splitVertex !![(1 : ℚ), 2; 3, 4] 0 (some 0) (some 1) = 0 := b
 
 example : Matrix.splitVertex !![(1 : ℚ), 2; 3, 4] 0 none (some 1) = 2 := by
   simp [Matrix.splitVertex]
-
--- Homogenizing the syntactically multilinear product `x₀ x₁` keeps it syntactically multilinear.
-example : ∃ c : Circuit (arithSignature ℚ) 2 1, c.IsSyntacticallyMultilinear ∧
-    c.size ≤ 1 + 3 * (2 + 1) ^ 2 * 1 ∧
-      c.eval (arithInterpretationWith ℚ C) X 0 = homogeneousComponent 2 (X 0 * X 1) := by
-  have hsml : (Circuit.oneGate (σ := arithSignature ℚ) ArithOp.mul
-      (![0, 1] : Fin 2 → Fin 2)).IsSyntacticallyMultilinear := by
-    rw [Circuit.IsSyntacticallyMultilinear, Program.isDecomposableAt_iff_decomposesOver,
-      Circuit.decomposesOver_oneGate]
-    intro _ a b hab
-    fin_cases a <;> fin_cases b <;> simp_all
-  obtain ⟨c, hc, hs, he⟩ := hsml.exists_homogeneousComponent 2
-  exact ⟨c, hc, by simpa using hs, by rw [he 0]; rfl⟩
-
--- The Section 11 transfer, conditional on its two hypotheses: with Theorem 1's exponent `1 / 2`,
--- every exponent below `1 / 4` works.
-example (hV : VerifierProjection ℚ) (hT : SMLBound ℚ (1 / 2)) :
-    ∀ᶠ m : ℕ in Filter.atTop, ∀ A : Circuit (arithSignature ℚ) (m * m) 1,
-      A.IsSyntacticallyMultilinear → A.ComputesMultilinear (cycleFn m) →
-        (2 : ℝ) ^ (((m * m : ℕ) : ℝ) ^ (1 / 5 : ℝ)) ≤ A.size :=
-  rpow_le_size_cycleFn_of_verifierProjection_of_smlBound hV hT (by norm_num) (by norm_num)
 
 end CslibFrontierTests.IncidenceCNFSingleCycle

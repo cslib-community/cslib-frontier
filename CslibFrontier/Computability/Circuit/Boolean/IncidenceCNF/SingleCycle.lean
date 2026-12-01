@@ -8,12 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
-public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
-public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
 public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
-public import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
-public import CslibFrontier.Computability.Circuit.Arithmetic.VP
+public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
+import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -99,7 +100,7 @@ private theorem prod_matrixBits {F : Type*} [CommRing F] {m : ℕ} (σ : Perm (F
 /-- **The component of degree `m` of `B_m` is `HC_m`** [Anonymous, Section 11]
 [Anonymous2026MonotoneCNF]: each accepted matrix is the indicator of the arcs of one cycle, so its
 interpolation term has lowest component the product of its arcs. -/
-theorem homogeneousComponent_cycleFn (F : Type*) [Field F] (m : ℕ) :
+theorem homogeneousComponent_cycleFn (F : Type*) [CommRing F] (m : ℕ) :
     homogeneousComponent m (multilinearExtension fun z => bitVal F (cycleFn m z)) =
       (Arithmetic.genericMatrix F m).hamiltonianCycleSum := by
   classical
@@ -155,14 +156,14 @@ private theorem splitLabel_injective (ℓ : ArcLabels F N m) (a : Fin m) :
 
 /-- **Padding a projection by one vertex.** Splitting vertex `0` along a forced arc gives arc
 labels of order `m + 1` with the same Hamiltonian cycle sum. -/
-noncomputable def split (ℓ : ArcLabels F N (m + 1)) : ArcLabels F N (m + 2) where
+private noncomputable def split (ℓ : ArcLabels F N (m + 1)) : ArcLabels F N (m + 2) where
   label p := splitLabel ℓ.label 0 (_root_.finSuccEquiv (m + 1) p.1, _root_.finSuccEquiv (m + 1) p.2)
   injective p q v hp hq := by
     have := splitLabel_injective ℓ 0 _ _ v hp hq
     simp only [Prod.mk.injEq, EmbeddingLike.apply_eq_iff_eq] at this
     exact Prod.ext this.1 this.2
 
-theorem hamiltonianCycleSum_split (ℓ : ArcLabels F N (m + 1)) :
+private theorem hamiltonianCycleSum_split (ℓ : ArcLabels F N (m + 1)) :
     ℓ.split.matrix.hamiltonianCycleSum = ℓ.matrix.hamiltonianCycleSum := by
   have h : ℓ.split.matrix =
       (Matrix.splitVertex ℓ.matrix 0).submatrix (_root_.finSuccEquiv (m + 1))
@@ -188,49 +189,21 @@ theorem exists_of_le {m₀ : ℕ} (ℓ₀ : ArcLabels F N m₀) (h₀ : 1 ≤ m�
 
 /-! ### Substituting the labels into a circuit -/
 
-/-- The circuit of one label: an input, or a constant gate. -/
-private noncomputable def labelGate : Fin N ⊕ F → Circuit (arithSignature F) N 1
-  | .inl v => Circuit.wiring _ ![v]
-  | .inr c => Circuit.oneGate (σ := arithSignature F) (ArithOp.const c) Fin.elim0
-
 omit [CommRing F] in
-private theorem size_labelGate_le (x : Fin N ⊕ F) : (labelGate x).size ≤ 1 := by
-  cases x <;> simp [labelGate]
-
-private theorem eval_labelGate (x : Fin N ⊕ F) :
-    (labelGate x).eval (arithInterpretationWith F C) X 0 = Sum.elim X C x := by
-  cases x <;> simp [labelGate, arithInterpretationWith]
-
-omit [CommRing F] in
-private theorem wireSupport_labelGate (x : Fin N ⊕ F) :
-    (labelGate x).program.wireSupport ((labelGate x).outputs 0) =
-      Sum.elim (fun v => {v}) (fun _ => ∅) x := by
-  cases x with
-  | inl v => simp [labelGate]
+/-- Output `k` of the circuit of a projection reads the input of the variable `ρ k`, or no input
+for a constant. -/
+private theorem wireSupport_projectionCircuit {M : ℕ} (ρ : Fin M → Fin N ⊕ F) (k : Fin M) :
+    (Arithmetic.projectionCircuit ρ).program.wireSupport
+        ((Arithmetic.projectionCircuit ρ).outputs k) =
+      Sum.elim (fun v => {v}) (fun _ => ∅) (ρ k) := by
+  refine (congrFun (Circuit.eval_pi (I := supportInterpretation (arithSignature F) N) _
+    fun i => {i}) k).trans ?_
+  cases ρ k with
+  | inl v => simp
   | inr c =>
     change (Program.gate _ _).wireSupport (.gate (Fin.last 0)) = ∅
     rw [Program.wireSupport_gate_last]
     simp [Line.inputSupport]
-
-/-- The circuit whose output `k` is the label of arc `k`, in row-major order. -/
-private noncomputable def labelCircuit (ℓ : ArcLabels F N m) :
-    Circuit (arithSignature F) N (m * m) :=
-  Circuit.pi fun k => labelGate (ℓ.label (finProdFinEquiv.symm k))
-
-omit [CommRing F] in
-private theorem size_labelCircuit_le (ℓ : ArcLabels F N m) : (labelCircuit ℓ).size ≤ m * m := by
-  rw [labelCircuit, Circuit.size_pi]
-  calc ∑ k, (labelGate (ℓ.label (finProdFinEquiv.symm k))).size ≤ ∑ _k : Fin (m * m), 1 :=
-        Finset.sum_le_sum fun k _ => size_labelGate_le _
-    _ = m * m := by simp
-
-omit [CommRing F] in
-private theorem wireSupport_labelCircuit (ℓ : ArcLabels F N m) (k : Fin (m * m)) :
-    (labelCircuit ℓ).program.wireSupport ((labelCircuit ℓ).outputs k) =
-      Sum.elim (fun v => {v}) (fun _ => ∅) (ℓ.label (finProdFinEquiv.symm k)) := by
-  have h := congrFun (Circuit.eval_pi (I := supportInterpretation (arithSignature F) N)
-    (fun k => labelGate (ℓ.label (finProdFinEquiv.symm k))) fun i => {i}) k
-  exact h.trans (wireSupport_labelGate _)
 
 /-- **Substituting the labels keeps syntactic multilinearity.** A syntactically multilinear circuit
 computing `HC_m` gives one with at most `m²` more gates computing the Hamiltonian cycle sum of the
@@ -242,36 +215,31 @@ theorem exists_circuit {c : Circuit (arithSignature F) (m * m) 1}
     ∃ c' : Circuit (arithSignature F) N 1, c'.IsSyntacticallyMultilinear ∧
       c'.size ≤ c.size + m * m ∧
       c'.eval (arithInterpretationWith F C) X 0 = ℓ.matrix.hamiltonianCycleSum := by
-  refine ⟨c.comp (labelCircuit ℓ), ?_, ?_, ?_⟩
+  set ρ : Fin (m * m) → Fin N ⊕ F := fun k => ℓ.label (finProdFinEquiv.symm k) with hρ
+  refine ⟨c.comp (Arithmetic.projectionCircuit ρ), ?_, ?_, ?_⟩
   · refine (Program.isDecomposableAt_append_iff _ _ _ _).2 ⟨?_, hc.decomposesOver ?_⟩
-    · rw [Program.isDecomposableAt_iff_decomposesOver, labelCircuit,
+    · rw [Program.isDecomposableAt_iff_decomposesOver, Arithmetic.projectionCircuit,
         Circuit.decomposesOver_pi]
       intro k
-      cases ℓ.label (finProdFinEquiv.symm k) with
-      | inl v => simp [labelGate]
+      cases ρ k with
+      | inl v => simp
       | inr c => exact (Circuit.decomposesOver_oneGate _ _ _ _).2 fun h => by cases h
     · intro k k' hkk'
-      simp only [wireSupport_labelCircuit]
-      rcases hv : ℓ.label (finProdFinEquiv.symm k) with v | a <;>
-        rcases hv' : ℓ.label (finProdFinEquiv.symm k') with v' | a' <;> simp only [Sum.elim_inl,
+      simp only [wireSupport_projectionCircuit]
+      rcases hv : ρ k with v | a <;> rcases hv' : ρ k' with v' | a' <;> simp only [Sum.elim_inl,
           Sum.elim_inr, Finset.disjoint_singleton, Finset.disjoint_empty_left,
           Finset.disjoint_empty_right]
       rintro rfl
       exact hkk' (finProdFinEquiv.symm.injective (ℓ.injective _ _ v hv hv'))
   · rw [Circuit.size_comp]
-    have := size_labelCircuit_le ℓ
+    have := Arithmetic.size_projectionCircuit_le ρ
     omega
-  · rw [Circuit.eval_comp]
-    have hρ : (labelCircuit ℓ).eval (arithInterpretationWith F C) X =
-        fun k => Sum.elim X C (ℓ.label (finProdFinEquiv.symm k)) := by
-      rw [labelCircuit, Circuit.eval_pi]
-      funext k
-      exact eval_labelGate _
-    rw [hρ, ← Circuit.aeval_polynomial_mvPolynomial, Circuit.polynomial, hHC,
-      AlgHom.map_hamiltonianCycleSum]
+  · change (c.comp (Arithmetic.projectionCircuit ρ)).polynomial 0 = _
+    rw [Arithmetic.polynomial_comp_projectionCircuit, Circuit.polynomial, hHC,
+      Arithmetic.projection, AlgHom.map_hamiltonianCycleSum]
     congr 1
     refine Matrix.ext fun i j => ?_
-    simp only [Arithmetic.genericMatrix, matrix, Matrix.map_apply, Matrix.of_apply, aeval_X,
+    simp only [Arithmetic.genericMatrix, matrix, hρ, Matrix.map_apply, Matrix.of_apply, aeval_X,
       Equiv.symm_apply_apply]
 
 end ArcLabels
@@ -280,24 +248,20 @@ end ArcLabels
 
 open Filter Real
 
-/-- The polynomial overhead of the reduction is absorbed: for `2 γ < δ` and every large `x`,
-`5 (x + 1)² · 2 ^ (x ^ (2 γ)) < 2 ^ ((c x) ^ δ)`. -/
+/-- The polynomial overhead of the reduction is absorbed: for `2 γ < δ` and every large `m`,
+`5 (m + 1)² · 2 ^ (m ^ (2 γ)) < 2 ^ ((c m) ^ δ)`. -/
 private theorem eventually_overhead_lt {c δ γ : ℝ} (hc : 0 < c) (hγ : 0 < γ) (hγδ : 2 * γ < δ) :
-    ∀ᶠ x : ℝ in atTop, 5 * (x + 1) ^ 2 * (2 : ℝ) ^ (x ^ (2 * γ)) < (2 : ℝ) ^ ((c * x) ^ δ) := by
+    ∀ᶠ m : ℕ in atTop,
+      5 * ((m : ℝ) + 1) ^ 2 * (2 : ℝ) ^ ((m : ℝ) ^ (2 * γ)) < (2 : ℝ) ^ ((c * m) ^ δ) := by
   have hδ : 0 < δ := by linarith
   set K := c ^ δ with hK
   have hK0 : 0 < K := rpow_pos_of_pos hc δ
   have hl2 : 0 < log 2 := log_pos one_lt_two
   -- `x ^ (2 γ) ≤ K / 3 · x ^ δ`
-  have h1 : ∀ᶠ x : ℝ in atTop, x ^ (2 * γ) ≤ K / 3 * x ^ δ := by
-    have ht := tendsto_rpow_neg_atTop (show 0 < δ - 2 * γ by linarith)
-    filter_upwards [(ht.eventually (ge_mem_nhds (show (0 : ℝ) < K / 3 by positivity))),
-      eventually_gt_atTop 0] with x hx hx0
-    have : x ^ (2 * γ) = x ^ (-(δ - 2 * γ)) * x ^ δ := by
-      rw [← rpow_add hx0]
-      ring_nf
-    rw [this]
-    exact mul_le_mul_of_nonneg_right hx (rpow_nonneg hx0.le δ)
+  have h1 : ∀ᶠ m : ℕ in atTop, (m : ℝ) ^ (2 * γ) ≤ K / 3 * (m : ℝ) ^ δ := by
+    filter_upwards [eventually_mul_rpow_le_rpow hγδ (3 / K)] with m hm
+    calc (m : ℝ) ^ (2 * γ) = K / 3 * (3 / K * (m : ℝ) ^ (2 * γ)) := by field_simp
+      _ ≤ K / 3 * (m : ℝ) ^ δ := by gcongr
   -- `log (5 (x + 1)²) ≤ log 20 + 2 log x ≤ K / 3 · log 2 · x ^ δ`
   have h2 : ∀ᶠ x : ℝ in atTop, log (5 * (x + 1) ^ 2) ≤ K / 3 * log 2 * x ^ δ := by
     have hε : 0 < K / 3 * log 2 / 4 := by positivity
@@ -316,8 +280,10 @@ private theorem eventually_overhead_lt {c δ γ : ℝ} (hc : 0 < c) (hγ : 0 < �
       rw [div_le_iff₀ (by positivity)] at hbig
       linarith
     nlinarith
-  filter_upwards [h1, h2, eventually_ge_atTop 1] with x h1 h2 hx1
-  have hx0 : 0 < x := by linarith
+  filter_upwards [h1, tendsto_natCast_atTop_atTop.eventually h2, eventually_ge_atTop 1]
+    with m h1 h2 hm1
+  set x : ℝ := (m : ℝ)
+  have hx0 : 0 < x := Nat.cast_pos.2 hm1
   have hpos : 0 < 5 * (x + 1) ^ 2 := by positivity
   rw [show 5 * (x + 1) ^ 2 = (2 : ℝ) ^ (logb 2 (5 * (x + 1) ^ 2)) from
     (rpow_logb (by norm_num) (by norm_num) hpos).symm, ← rpow_add (by norm_num)]
@@ -367,7 +333,7 @@ used in [Anonymous, Section 11][Anonymous2026MonotoneCNF]). There is an absolute
 for every `n`, a projection of `HC_m` of order `m ≤ A₀ N`, `N = n + n (n - 1) / 2`, with each
 variable on at most one arc, is the multilinear representative `P_n` of the 2-CNF over `F`. The
 manuscript obtains it from a Boolean verifier of size `O(N)` for its expansion of `P_n` over the
-disjoint vertex sets `I, J`. Neither the verifier nor Lemma 3.4 is formalized: this is a
+disjoint vertex sets `I, J`. Neither the verifier nor Lemma 3.4 is formalized (#8623): this is a
 hypothesis. -/
 def VerifierProjection (F : Type*) [CommRing F] : Prop :=
   ∃ A₀ : ℕ, ∀ n : ℕ, ∃ m ≤ A₀ * (n + n.choose 2), ∃ ℓ : ArcLabels F (n + n.choose 2) m,
@@ -377,8 +343,8 @@ def VerifierProjection (F : Type*) [CommRing F] : Prop :=
 syntactically multilinear arithmetic circuit computing the multilinear representative of the
 2-CNF on `N = n + n (n - 1) / 2` bits has at least `2 ^ (N ^ δ)` gates. Theorem 1 of
 [Anonymous][Anonymous2026MonotoneCNF] states this for some `δ > 0`; it is not formalized
-unconditionally, so here it is a hypothesis. -/
-def SMLBound (F : Type*) [Field F] (δ : ℝ) : Prop :=
+unconditionally (#8623), so here it is a hypothesis. -/
+@[expose] def SMLBound (F : Type*) [Field F] (δ : ℝ) : Prop :=
   ∀ᶠ n : ℕ in atTop, ∀ A : Circuit (arithSignature F) (n + n.choose 2) 1,
     A.IsSyntacticallyMultilinear → A.ComputesMultilinear (fn n) →
       (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ A.size
@@ -421,9 +387,10 @@ private theorem eventually_le_sizeFor (A₀ n₀ : ℕ) : ∀ᶠ m : ℕ in atTo
 
 /-- **The Section 11 transfer to the single-cycle predicate**, conditional on `VerifierProjection`
 and `SMLBound` [Anonymous, Corollary 6 and Section 11][Anonymous2026MonotoneCNF]. This is not
-Corollary 6 as stated in the manuscript: it assumes both missing steps, the verifier projection of
-`P_n` (`VerifierProjection`, from [OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent]) and the
-bound of Theorem 1 with exponent `δ` over `F` (`SMLBound`). From these, for every
+Corollary 6 as stated in the manuscript, which stays open in #8623: it assumes both missing
+steps, the verifier projection of `P_n` (`VerifierProjection`, from
+[OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent]) and the bound of Theorem 1 with exponent `δ`
+over `F` (`SMLBound`). From these, for every
 `0 < γ < δ / 2` and every large `m`, every syntactically multilinear arithmetic circuit over `F`
 computing the multilinear representative of the single-cycle predicate `B_m` on `m²` bits has at
 least `2 ^ ((m²) ^ γ)` gates.
@@ -443,7 +410,7 @@ theorem rpow_le_size_cycleFn_of_verifierProjection_of_smlBound {F : Type*} [Fiel
   obtain ⟨n₁, hn₁⟩ := eventually_atTop.1 hT
   have hc : (0 : ℝ) < 1 / (3 * A₀) := by positivity
   filter_upwards [eventually_le_sizeFor A₀ (max n₁ 2),
-    tendsto_natCast_atTop_atTop.eventually (eventually_overhead_lt (δ := δ) hc hγ (by linarith)),
+    eventually_overhead_lt (δ := δ) hc hγ (by linarith),
     eventually_ge_atTop 1] with m hnm hover hm1 A hA hAf
   set n := sizeFor A₀ m with hn
   obtain ⟨m₀, hm₀, ℓ₀, hℓ₀⟩ := hV n

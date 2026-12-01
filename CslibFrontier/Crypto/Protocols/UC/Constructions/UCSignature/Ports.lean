@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 
@@ -40,6 +41,8 @@ they are tracked in #6043, #5293 and #8377.
   network port of `sigProtocol`, alone and behind static-corruption routing.
 * `Cslib.Crypto.Protocols.UC.sigBackPort`, `Cslib.Crypto.Protocols.UC.sigIdealNetPort`: the
   backdoor of `fsig`, alone and behind static-corruption routing.
+* `Cslib.Crypto.Protocols.UC.encSigSlots`, `Cslib.Crypto.Protocols.UC.sigSlotsDecoder`: the
+  framed tuple encoding and total decoder of the protocol slots `SigSlots`.
 
 ## References
 
@@ -151,12 +154,10 @@ def sigIOPort : WordPort SigInput SigOutput where
     (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits
       (Decoder.sum Decoder.unit (Decoder.sum
         (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits))
-        Decoder.unit))))).map sigInputEquiv.symm sigInputEquiv sigInputEquiv.symm_apply_apply
-      (fun _ => by simp)
+        Decoder.unit))))).mapEquiv sigInputEquiv
   reply := sigOutputEquiv.toEmbedding.trans (encSum encBits (encSum encBits encBool))
   replyDecoder :=
-    (Decoder.sum Decoder.bits (Decoder.sum Decoder.bits Decoder.bool)).map
-      sigOutputEquiv.symm sigOutputEquiv sigOutputEquiv.symm_apply_apply (fun _ => by simp)
+    (Decoder.sum Decoder.bits (Decoder.sum Decoder.bits Decoder.bool)).mapEquiv sigOutputEquiv
 
 /-- The word port of the party interface for the signer `0` and the verifier `1`: an input with
 the index of its party, and an optional output. -/
@@ -167,8 +168,7 @@ the reply `()`. -/
 def sigTickPort : WordPort SigNetQ Unit where
   query := sigNetQEquiv.toEmbedding.trans (encSum encUnit (encSum encUnit encUnit))
   queryDecoder :=
-    (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit Decoder.unit)).map
-      sigNetQEquiv.symm sigNetQEquiv sigNetQEquiv.symm_apply_apply (fun _ => by simp)
+    (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit Decoder.unit)).mapEquiv sigNetQEquiv
   reply := encUnit
   replyDecoder := Decoder.unit
 
@@ -184,8 +184,7 @@ def sigBackPort : WordPort SigBackQ SigBackR where
     (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
   queryDecoder :=
     (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit
-      (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit Decoder.bool))))).map
-      sigBackQEquiv.symm sigBackQEquiv sigBackQEquiv.symm_apply_apply (fun _ => by simp)
+      (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit Decoder.bool))))).mapEquiv sigBackQEquiv
   reply := sigBackREquiv.toEmbedding.trans
     (encSum encBool (encSum (encOption encBits)
       (encSum (encOption (encPair encBits (encPair encBits encBits))) encUnit)))
@@ -193,13 +192,34 @@ def sigBackPort : WordPort SigBackQ SigBackR where
     (Decoder.sum Decoder.bool (Decoder.sum (Decoder.option Decoder.bits)
       (Decoder.sum (Decoder.option
         (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)))
-        Decoder.unit))).map
-      sigBackREquiv.symm sigBackREquiv sigBackREquiv.symm_apply_apply (fun _ => by simp)
+        Decoder.unit))).mapEquiv sigBackREquiv
 
 /-- The word port of the network port of `fsig` behind static-corruption routing: an input of a
 corrupted party or a backdoor query. -/
 abbrev sigIdealNetPort :
     WordPort (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR) :=
   WordPort.sum sigPartyPort sigBackPort
+
+/-! ### Slot state encoding and decoder -/
+
+/-- The framed tuple encoding of the protocol slots `SigSlots` in declaration order:
+`keyGenPending` (Boolean, framed), `pendingSign` (optional bits, framed), `sigOut` (optional bits,
+framed), `pendingVerify` (optional triple of bits, framed), and `verifyOut` (optional Boolean). -/
+enc_structure encSigSlots : SigSlots where
+  keyGenPending : encBool,
+  pendingSign : (encOption encBits),
+  sigOut : (encOption encBits),
+  pendingVerify : (encOption (encPair encBits (encPair encBits encBits))),
+  verifyOut : (encOption encBool)
+
+/-- Total decoder for `encSigSlots`, decoding each framed slot component in declaration order. -/
+def sigSlotsDecoder : Decoder encSigSlots :=
+  (Decoder.bool.pair ((Decoder.option Decoder.bits).pair ((Decoder.option Decoder.bits).pair
+    ((Decoder.option (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).pair
+      (Decoder.option Decoder.bool))))).map
+    (fun (keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut) =>
+      { keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut })
+    (fun s => (s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut))
+    (fun _ => rfl) fun _ => rfl
 
 end Cslib.Crypto.Protocols.UC
