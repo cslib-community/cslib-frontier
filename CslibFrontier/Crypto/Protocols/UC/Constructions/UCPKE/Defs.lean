@@ -101,7 +101,7 @@ and encryption are strict PPT, and decryption is computable in polynomial time. 
 `E.validMsg` and the leakage representative `E.dummy` are not constrained. -/
 structure WordPKEScheme.IsPPT (E : WordPKEScheme) : Prop where
   /-- `E.keyGen` is uniform strict PPT on unary `κ`. -/
-  keyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen
+  keyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen
   /-- `E.encrypt` is uniform strict PPT on `(κ, pk, m)`. -/
   encrypt : IsPPTOn (encKeyedInput encBits) encBits (fun p => E.encrypt p.1 p.2.1 p.2.2)
   /-- `E.decrypt` is computable in polynomial time on `(κ, sk, c)`. -/

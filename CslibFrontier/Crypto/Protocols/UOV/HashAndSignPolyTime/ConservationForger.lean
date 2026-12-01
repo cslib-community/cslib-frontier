@@ -120,10 +120,10 @@ target digest bits `yWord` and decoded preimage `decodePreimageWord sigWord`. -/
   sys.wordCheck n pk yWord (decodePreimageWord sigWord)
 
 /-- Salted word verifier query builder for `wordSaltedScheme`: extracts the salt prefix of length
-`saltLen n` from `sigWord` via `parseSaltedSigWord` and forms `encPair encBits encBits (m, r)`. -/
+`saltLen n` from `sigWord` via `parseSaltedSigWord` and forms `encProd encBits encBits (m, r)`. -/
 @[expose] def saltedVerifyQuery (saltLen : ℕ → ℕ)
     (n : ℕ) (_ m sigWord : List Bool) : List Bool :=
-  encPair encBits encBits (m, (parseSaltedSigWord (saltLen n) sigWord).1)
+  encProd encBits encBits (m, (parseSaltedSigWord (saltLen n) sigWord).1)
 
 /-- Salted word verifier post-check for `wordSaltedScheme`: verifies `sys.wordCheck` on the
 target digest bits `yWord` and decoded preimage `(parseSaltedSigWord (saltLen n) sigWord).2`. -/
@@ -173,10 +173,10 @@ private theorem computableInPolyTime_reqElim {Out : Type} {encOut : Out ↪ List
     (fL : WordConservationRequest → WordIssueReq → Out)
     (fR : WordConservationRequest → WordSpendReq → Out)
     (hL : ComputableInPolyTime (fun p : WordConservationRequest × WordIssueReq => fL p.1 p.2)
-      (encPair AnonymousToken.Conservation.encWordRequest
+      (encProd AnonymousToken.Conservation.encWordRequest
         AnonymousToken.Conservation.encIssueRequest) encOut)
     (hR : ComputableInPolyTime (fun p : WordConservationRequest × WordSpendReq => fR p.1 p.2)
-      (encPair AnonymousToken.Conservation.encWordRequest
+      (encProd AnonymousToken.Conservation.encWordRequest
         AnonymousToken.Conservation.encSpendRequest) encOut)
     (g : WordConservationRequest → Out)
     (hg : ∀ r, Sum.elim (fL r) (fR r) (AnonymousToken.Conservation.requestEquiv r) = g r) :
@@ -204,7 +204,7 @@ private theorem computableInPolyTime_reqToIssueDefault :
     (fun (_ : WordConservationRequest) (_ : WordSpendReq) => defaultWordIssueReq)
     (ComputableInPolyTime.snd AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encIssueRequest)
-    (ComputableInPolyTime.const (encIn := encPair AnonymousToken.Conservation.encWordRequest
+    (ComputableInPolyTime.const (encIn := encProd AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encSpendRequest) defaultWordIssueReq)
     reqToIssueDefault (fun r => by cases r <;> rfl)
 
@@ -215,7 +215,7 @@ private theorem computableInPolyTime_reqToSpendDefault :
   computableInPolyTime_reqElim
     (fun (_ : WordConservationRequest) (_ : WordIssueReq) => defaultWordSpendReq)
     (fun (_ : WordConservationRequest) (s : WordSpendReq) => s)
-    (ComputableInPolyTime.const (encIn := encPair AnonymousToken.Conservation.encWordRequest
+    (ComputableInPolyTime.const (encIn := encProd AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encIssueRequest) defaultWordSpendReq)
     (ComputableInPolyTime.snd AnonymousToken.Conservation.encWordRequest
       AnonymousToken.Conservation.encSpendRequest)
@@ -234,7 +234,7 @@ private theorem computableInPolyTime_reqOutputNote :
         ({ nullifier := p.2.nullifier, context := p.2.ctx,
            credit := p.2.amount, refund := 0 } :
           AnonymousToken.Credit.Note (List Bool) (List Bool)))
-      (encPair AnonymousToken.Conservation.encWordRequest
+      (encProd AnonymousToken.Conservation.encWordRequest
         AnonymousToken.Conservation.encIssueRequest)
       AnonymousToken.Conservation.encCreditNote := by
     have h2 := ComputableInPolyTime.snd AnonymousToken.Conservation.encWordRequest
@@ -249,7 +249,7 @@ private theorem computableInPolyTime_reqOutputNote :
         ({ nullifier := p.2.newNullifier, context := p.2.ctx,
            credit := p.2.newCredit, refund := p.2.refund } :
           AnonymousToken.Credit.Note (List Bool) (List Bool)))
-      (encPair AnonymousToken.Conservation.encWordRequest
+      (encProd AnonymousToken.Conservation.encWordRequest
         AnonymousToken.Conservation.encSpendRequest)
       AnonymousToken.Conservation.encCreditNote := by
     have h2 := ComputableInPolyTime.snd AnonymousToken.Conservation.encWordRequest
@@ -295,10 +295,10 @@ private theorem computableInPolyTime_romHasSpentNullifier {γ : Type} {encIn : �
         !reqIsIssue p.2 &&
           decide ((reqToSpendDefault p.2).ctx = p.1.1 &&
             (reqToSpendDefault p.2).nullifier = p.1.2))
-      (encPair (encPair encBits encBits) AnonymousToken.Conservation.encWordRequest) encBool := by
-    have hp1 := ComputableInPolyTime.fst (encPair encBits encBits)
+      (encProd (encProd encBits encBits) AnonymousToken.Conservation.encWordRequest) encBool := by
+    have hp1 := ComputableInPolyTime.fst (encProd encBits encBits)
       AnonymousToken.Conservation.encWordRequest
-    have hp2 := ComputableInPolyTime.snd (encPair encBits encBits)
+    have hp2 := ComputableInPolyTime.snd (encProd encBits encBits)
       AnonymousToken.Conservation.encWordRequest
     have hsp := computableInPolyTime_reqToSpendDefault.comp hp2
     have hc := ComputableInPolyTime.decide_eq'
@@ -402,7 +402,7 @@ private theorem computableInPolyTime_romFindNoteForgery :
   have hpred : ComputableInPolyTime
       (fun p : List (AnonymousToken.Credit.Note (List Bool) (List Bool)) × WordSpendReq =>
         !p.1.contains p.2.inputNote)
-      (encPair (encList AnonymousToken.Conservation.encCreditNote)
+      (encProd (encList AnonymousToken.Conservation.encCreditNote)
         AnonymousToken.Conservation.encSpendRequest)
       encBool :=
     ComputableInPolyTime.bool_not.comp
@@ -418,7 +418,7 @@ private theorem computableInPolyTime_romFindNoteForgery :
   have htok : ComputableInPolyTime
       (fun p : List WordConservationRequest × WordSpendReq =>
         ({ payload := p.2.inputPayload, signature := p.2.signature } : WordNoteToken))
-      (encPair AnonymousToken.Conservation.encRequestLog
+      (encProd AnonymousToken.Conservation.encRequestLog
         AnonymousToken.Conservation.encSpendRequest)
       (AnonymousToken.encTokenOf AnonymousToken.Conservation.encCreditNote) := by
     have hp2 := ComputableInPolyTime.snd AnonymousToken.Conservation.encRequestLog
@@ -551,7 +551,7 @@ private theorem isOraclePPTOn_signAndAppendWord {Γ : Type} {encG : Γ ↪ List 
     (hacc : ComputableInPolyTime accFn encG AnonymousToken.Conservation.encRequestLog)
     (hreq : ComputableInPolyTime reqFn encG AnonymousToken.Conservation.encWordRequest) :
     IsOraclePPTOn (Operation := Bool) encG
-      (encPair encBits AnonymousToken.Conservation.encRequestLog)
+      (encProd encBits AnonymousToken.Conservation.encRequestLog)
       (fun x => do
         let sig ← List.take (sigBound (nFn x) (msgFn x).length) <$>
           ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, msgFn x)
@@ -565,16 +565,16 @@ private theorem isOraclePPTOn_signAndAppendWord {Γ : Type} {encG : Γ ↪ List 
   have hp2 := ComputableInPolyTime.snd encG encBits
   have hout : ComputableInPolyTime
       (fun p : Γ × List Bool => encOption encBits (some p.2))
-      (encPair encG encBits) encBits :=
+      (encProd encG encBits) encBits :=
     ComputableInPolyTime.encoding_comp ((ComputableInPolyTime.optionSome encBits).comp hp2)
   have htail : ComputableInPolyTime
       (fun p : Γ × List Bool => [reqFn p.1])
-      (encPair encG encBits) AnonymousToken.Conservation.encRequestLog :=
+      (encProd encG encBits) AnonymousToken.Conservation.encRequestLog :=
     (ComputableInPolyTime.cons AnonymousToken.Conservation.encWordRequest).comp
       ((hreq.comp hp1).prod (ComputableInPolyTime.const []))
   have hret : ComputableInPolyTime
       (fun p : Γ × List Bool => (encOption encBits (some p.2), accFn p.1 ++ [reqFn p.1]))
-      (encPair encG encBits) (encPair encBits AnonymousToken.Conservation.encRequestLog) :=
+      (encProd encG encBits) (encProd encBits AnonymousToken.Conservation.encRequestLog) :=
     hout.prod ((ComputableInPolyTime.listAppend AnonymousToken.Conservation.encWordRequest).comp
       ((hacc.comp hp1).prod htail))
   exact IsOraclePPTOn.bind_with hq (ComputableInPolyTime.isOraclePPTOn hret)
@@ -593,21 +593,21 @@ private theorem isOraclePPTOn_romTargetForgerHandlerWord {sigBound : ℕ → ℕ
     (hvq : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool × List Bool =>
         verifyQuery p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair AnonymousToken.encParamInput (encPair encBits encBits)) encBits)
+      (encProd AnonymousToken.encParamInput (encProd encBits encBits)) encBits)
     {verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool}
     (hvc : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool × List Bool) × List Bool =>
         verifyCheck p.1.1.1 p.1.1.2 p.1.2.1 p.1.2.2 p.2)
-      (encPair (encPair AnonymousToken.encParamInput (encPair encBits encBits)) encBits) encBool) :
+      (encProd (encProd AnonymousToken.encParamInput (encProd encBits encBits)) encBits) encBool) :
     IsOraclePPTOn
       (encHandlerCall AnonymousToken.encPublicInput encBool
         AnonymousToken.Conservation.encRequestLog)
-      (encPair encBits AnonymousToken.Conservation.encRequestLog)
+      (encProd encBits AnonymousToken.Conservation.encRequestLog)
       (fun x => romTargetForgerHandlerWord sigBound digestBound com verifyQuery verifyCheck
         x.1 x.2.1 x.2.2) := by
   let encH := encHandlerCall AnonymousToken.encPublicInput encBool
     AnonymousToken.Conservation.encRequestLog
-  let encS := encPair encBits AnonymousToken.Conservation.encRequestLog
+  let encS := encProd encBits AnonymousToken.Conservation.encRequestLog
   let X := (ℕ × List Bool × List Bool) × (Bool × List Bool) × List WordConservationRequest
   have hn : ComputableInPolyTime (fun x : X => x.1.1) encH encUnary := by
     dsimp only [encH, AnonymousToken.encPublicInput, AnonymousToken.encWordPair]
@@ -639,7 +639,7 @@ private theorem isOraclePPTOn_romTargetForgerHandlerWord {sigBound : ℕ → ℕ
           ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, x.2.1.2)) :=
       IsOraclePPTOn.query_take true hreqWord (hdigestBound.comp hn)
     have hret : ComputableInPolyTime (fun p : X × List Bool => (p.2, p.1.2.2))
-        (encPair encH encBits) encS :=
+        (encProd encH encBits) encS :=
       (ComputableInPolyTime.snd encH encBits).prod
         (hacc.comp (ComputableInPolyTime.fst encH encBits))
     exact IsOraclePPTOn.bind_with hq (ComputableInPolyTime.isOraclePPTOn hret)
@@ -777,7 +777,7 @@ private theorem isOraclePPTOn_romTargetForgerHandlerWord {sigBound : ℕ → ℕ
             sr.inputNote.credit sr.oldOpening)
           sr.inputNote.refund
         verifyCheck x.1.1 x.1.2.1 m₁ sr.signature p.2 = true))
-      (encPair encH encBits) encBool :=
+      (encProd encH encBits) encBool :=
     ComputableInPolyTime.decide_eq'
       (hvc.comp ((((hn.comp hp1).prod (hpk.comp hp1)).prod
         ((hm1.comp hp1).prod
@@ -789,7 +789,7 @@ private theorem isOraclePPTOn_romTargetForgerHandlerWord {sigBound : ℕ → ℕ
         let sr :=
           reqToSpendDefault (AnonymousToken.Conservation.wordRequestDecoder.decode p.1.2.1.2)
         AnonymousToken.Conservation.wordTag sr.changeCommitment sr.refund)
-      (encPair encH encBits) encBits :=
+      (encProd encH encBits) encBits :=
     AnonymousToken.Conservation.computableInPolyTime_wordTag.comp
       (((AnonymousToken.Conservation.encSpendRequest_changeCommitment_polyTime hsr).comp hp1).prod
         ((AnonymousToken.Conservation.encSpendRequest_refund_polyTime hsr).comp hp1))
@@ -797,11 +797,11 @@ private theorem isOraclePPTOn_romTargetForgerHandlerWord {sigBound : ℕ → ℕ
       (fun p : X × List Bool => (AnonymousToken.Conservation.Request.spend (reqToSpendDefault
         (AnonymousToken.Conservation.wordRequestDecoder.decode p.1.2.1.2)) :
         WordConservationRequest))
-      (encPair encH encBits) AnonymousToken.Conservation.encWordRequest :=
+      (encProd encH encBits) AnonymousToken.Conservation.encWordRequest :=
     computableInPolyTime_wordSpendReq.comp (hsr.comp hp1)
   have hchkYes := isOraclePPTOn_signAndAppendWord hsigBound (hn.comp hp1) hm2 (hacc.comp hp1)
     hreqSpd
-  have hchkNo : IsOraclePPTOn (Operation := Bool) (encPair encH encBits) encS
+  have hchkNo : IsOraclePPTOn (Operation := Bool) (encProd encH encBits) encS
       (fun p => return (encOption encBits none, p.1.2.2)) :=
     ComputableInPolyTime.isOraclePPTOn
       ((ComputableInPolyTime.const (encOption encBits none)).prod (hacc.comp hp1))
@@ -873,15 +873,15 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
     fun _ w => c * (w.length + 1) ^ d
   have hgrowth : PolyBounded
       (fun pair : (ℕ × List Bool × List Bool) × List Bool =>
-        (encPair AnonymousToken.encPublicInput encBits pair).length)
+        (encProd AnonymousToken.encPublicInput encBits pair).length)
       (fun pair => growth pair.1 pair.2) := by
     refine PolyBounded.of_forall_le c d fun pair => ?_
-    have hw : pair.2.length ≤ (encPair AnonymousToken.encPublicInput encBits pair).length := by
+    have hw : pair.2.length ≤ (encProd AnonymousToken.encPublicInput encBits pair).length := by
       dsimp only [AnonymousToken.encPublicInput, AnonymousToken.encWordPair]
       enc_len
     exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
   have hrun : IsOraclePPTOn AnonymousToken.encPublicInput
-      (encPair encBits AnonymousToken.Conservation.encRequestLog)
+      (encProd encBits AnonymousToken.Conservation.encRequestLog)
       (fun p => (OracleComp.interpret
         (OracleComp.sumHandler
           (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
@@ -963,28 +963,28 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
   have hpost : ComputableInPolyTime
       (fun q : (ℕ × List Bool × List Bool) × List Bool × List WordConservationRequest =>
         postFn q.1 q.2)
-      (encPair AnonymousToken.encPublicInput
-        (encPair encBits AnonymousToken.Conservation.encRequestLog))
+      (encProd AnonymousToken.encPublicInput
+        (encProd encBits AnonymousToken.Conservation.encRequestLog))
       AnonymousToken.encWordPair := by
     have hq2 := ComputableInPolyTime.snd AnonymousToken.encPublicInput
-      (encPair encBits AnonymousToken.Conservation.encRequestLog)
+      (encProd encBits AnonymousToken.Conservation.encRequestLog)
     have hforg : ComputableInPolyTime
         (fun q : (ℕ × List Bool × List Bool) × List Bool × List WordConservationRequest =>
           AnonymousToken.Conservation.findNoteForgery q.2.2)
-        (encPair AnonymousToken.encPublicInput
-          (encPair encBits AnonymousToken.Conservation.encRequestLog))
+        (encProd AnonymousToken.encPublicInput
+          (encProd encBits AnonymousToken.Conservation.encRequestLog))
         (encOption (AnonymousToken.encTokenOf AnonymousToken.Conservation.encCreditNote)) :=
       computableInPolyTime_romFindNoteForgery.comp hq2.snd'
     have hnone : ComputableInPolyTime
         (fun _ : (ℕ × List Bool × List Bool) × List Bool × List WordConservationRequest =>
           (AnonymousToken.Conservation.wordTag default 0, (default : List Bool)))
-        (encPair AnonymousToken.encPublicInput
-          (encPair encBits AnonymousToken.Conservation.encRequestLog))
+        (encProd AnonymousToken.encPublicInput
+          (encProd encBits AnonymousToken.Conservation.encRequestLog))
         AnonymousToken.encWordPair :=
       ComputableInPolyTime.const _
-    let encPairIn := encPair
-      (encPair AnonymousToken.encPublicInput
-        (encPair encBits AnonymousToken.Conservation.encRequestLog))
+    let encPairIn := encProd
+      (encProd AnonymousToken.encPublicInput
+        (encProd encBits AnonymousToken.Conservation.encRequestLog))
       (AnonymousToken.encTokenOf AnonymousToken.Conservation.encCreditNote)
     have hsome : ComputableInPolyTime
         (fun p : ((ℕ × List Bool × List Bool) × List Bool × List WordConservationRequest) ×
@@ -993,8 +993,8 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
             p.2.payload.message p.2.payload.opening, p.2.signature))
         encPairIn AnonymousToken.encWordPair := by
       have hp2 := ComputableInPolyTime.snd
-        (encPair AnonymousToken.encPublicInput
-          (encPair encBits AnonymousToken.Conservation.encRequestLog))
+        (encProd AnonymousToken.encPublicInput
+          (encProd encBits AnonymousToken.Conservation.encRequestLog))
         (AnonymousToken.encTokenOf AnonymousToken.Conservation.encCreditNote)
       have hpay := AnonymousToken.encTokenOf_payload_polyTime
         AnonymousToken.Conservation.encCreditNote hp2
@@ -1069,12 +1069,12 @@ theorem isOraclePPT_sampledRomTargetForgerWord {sigBound : ℕ → ℕ → ℕ} 
         verifyCheck p.1.1.1 p.1.1.2 p.1.2.1 p.1.2.2 p.2)
       encVerifyCheckInput encBool)
     {A : WordROMExtractedAdversary} (hA : IsOraclePPT encBits A) :
-    IsOraclePPT (encPair encBits encBits)
+    IsOraclePPT (encProd encBits encBits)
       (sampledRomTargetForgerWord sigBound digestBound com verifyQuery verifyCheck A) := by
   have hforger := isOraclePPTOn_romTargetForgerWord hsigBound hdigestBound hcom hvq hvc hA
   have hprep : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × List Bool => (q.1.1, (q.1.2, q.2)))
-      (encPair (encPair encUnary encBits) encBits) AnonymousToken.encPublicInput := by
+      (encProd (encProd encUnary encBits) encBits) AnonymousToken.encPublicInput := by
     dsimp only [AnonymousToken.encPublicInput, AnonymousToken.encWordPair]
     fun_prop
   exact (((isPPTOn_sampleList.preprocess

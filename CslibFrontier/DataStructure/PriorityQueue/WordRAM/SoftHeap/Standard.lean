@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.Realize
@@ -478,12 +479,6 @@ private theorem realizes_shBatchStep : Realizes .exact
     | exact (hext (by assumption)).1
     | exact (hext (by assumption)).2.1.of_le (by omega)
 
-private theorem one_le_memoryCost_shBatchStep (x : SHBatchEnv × SHBatchState)
-    (s : Memory.State) : 1 ≤ memoryCost (shBatchStep x) s := by
-  dsimp only [shBatchStep]
-  rw [memoryCost_bind', memoryCost_read]
-  omega
-
 /-! ### Public Batch Program and Certificates -/
 
 public section
@@ -589,8 +584,12 @@ private theorem shInv_fits_entry {w ic₀ nc₀ maxItems maxNodes : ℕ}
   rcases List.mem_flatMap.mp hp with ⟨t, ht, hpt⟩
   exact treeMemRep_fits hinv.wf (hinv.trees_mem t ht) p hpt
 
+/-- Batch entry `(val, origKey, ckey)` of a forest entry `(item, ckey)`. -/
+private def SHBatchEntry.ofPair (p : SHItem × ℕ) : SHBatchEntry :=
+  ⟨p.1.val, p.1.origKey, p.2⟩
+
 private def rootsToEntries (roots : List SHTree) : List SHBatchEntry :=
-  (forestEntries roots).map (fun p => ⟨p.1.val, p.1.origKey, p.2⟩)
+  (forestEntries roots).map SHBatchEntry.ofPair
 
 private theorem rootsToEntries_map_pair (roots : List SHTree) :
     (rootsToEntries roots).map (fun e => (e.val, e.origKey)) =
@@ -598,54 +597,59 @@ private theorem rootsToEntries_map_pair (roots : List SHTree) :
   simp only [rootsToEntries, forestItems, List.map_map]
   rfl
 
-private theorem forestItems_map_id (roots : List SHTree) :
-    (forestItems roots).map SHItem.id = forestItemIds roots := by
-  simp only [forestItems, forestEntries, forestItemIds, List.map_flatMap]
-  rfl
-
 private theorem forestItems_nodup {w ic₀ nc₀ maxItems maxNodes : ℕ}
     {h : SHHandle} {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
     (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) :
     (forestItems roots).Nodup := by
   refine List.Nodup.of_map SHItem.id ?_
-  rw [forestItems_map_id]
+  have hmap : (forestItems roots).map SHItem.id = forestItemIds roots := by
+    simp only [forestItems, forestEntries, forestItemIds, List.map_flatMap]
+    rfl
+  rw [hmap]
   exact hinv.itemIds_nodup
 
-private theorem rootsToEntries_corrupted_length (roots : List SHTree) :
-    ((rootsToEntries roots).filter (fun e => decide (e.origKey < e.ckey))).length =
-      ((forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))).length := by
+private theorem rootsToEntries_origKey_le {w ic₀ nc₀ maxItems maxNodes : ℕ}
+    {h : SHHandle} {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
+    (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) :
+    ∀ e ∈ rootsToEntries roots, e.origKey ≤ e.ckey := by
+  intro e he
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp he
+  exact hinv.origKey_le_ckey p hp
+
+private theorem rootsToEntries_corrupted_le {w nc₀ maxItems maxNodes : ℕ}
+    {h : SHHandle} {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
+    (hinv : SHInv w 0 nc₀ maxItems maxNodes h roots created s) :
+    2 ^ h.rankThreshold *
+      ((rootsToEntries roots).filter (fun e => decide (e.origKey < e.ckey))).length ≤
+      12 * h.itemCount := by
+  have hcb := shInv_corrupted_le hinv
+  rw [Nat.sub_zero] at hcb
   rw [rootsToEntries, List.filter_map, List.length_map]
-  rfl
+  exact hcb
 
-private theorem forall₂_perm_of_nodup_le {α : Type} {L₀ L₁ : List (α × ℕ)}
-    (hperm : (L₁.map Prod.fst).Perm (L₀.map Prod.fst)) (hnd : (L₀.map Prod.fst).Nodup)
-    (hle : ∀ p ∈ L₁, ∃ c₀, (p.1, c₀) ∈ L₀ ∧ c₀ ≤ p.2) :
-    ∃ L₁' : List (α × ℕ), L₁.Perm L₁' ∧
-      List.Forall₂ (fun a b => a.1 = b.1 ∧ a.2 ≤ b.2) L₀ L₁' := by
-  obtain ⟨L₁', hperm', hmap⟩ := hperm.symm.exists_perm_map_eq
-  refine ⟨L₁', hperm'.symm, List.forall₂_of_length_eq_of_get ?_ ?_⟩
+/-- Entry coupling across a soft-heap operation: if the items of `B` permute those of `A`, the
+items of some `C ⊇ A` are distinct, and every entry of `B` dominates the key of its item in `C`,
+then a permutation of the batch entries of `B` is coupled entrywise to those of `A`, with equal
+payloads and non-decreasing keys. -/
+private theorem exists_forall₂_entries {A B C : List (SHItem × ℕ)}
+    (hperm : (B.map Prod.fst).Perm (A.map Prod.fst)) (hsub : A ⊆ C)
+    (hnd : (C.map Prod.fst).Nodup) (hle : ∀ p ∈ B, ∃ c₀, (p.1, c₀) ∈ C ∧ c₀ ≤ p.2) :
+    ∃ B' : List SHBatchEntry, (B.map SHBatchEntry.ofPair).Perm B' ∧
+      List.Forall₂ (fun a b => a.val = b.val ∧ a.origKey = b.origKey ∧ a.ckey ≤ b.ckey)
+        (A.map SHBatchEntry.ofPair) B' := by
+  obtain ⟨B₁, hperm', hmap⟩ := hperm.symm.exists_perm_map_eq
+  refine ⟨B₁.map SHBatchEntry.ofPair, hperm'.symm.map _, List.forall₂_map_left_iff.mpr
+    (List.forall₂_map_right_iff.mpr (List.forall₂_of_length_eq_of_get ?_ fun i hi₀ hi₁ => ?_))⟩
   · simpa only [List.length_map] using (congrArg List.length hmap).symm
-  · intro i hi₀ hi₁
-    have hk : (L₀.get ⟨i, hi₀⟩).1 = (L₁'.get ⟨i, hi₁⟩).1 := by
-      simpa only [List.getElem?_map, List.getElem?_eq_getElem hi₀, List.getElem?_eq_getElem hi₁,
-        Option.map_some, Option.some.injEq, List.get_eq_getElem] using
-        (congrArg (fun l : List α => l[i]?) hmap).symm
-    obtain ⟨c, hc, hcb⟩ := hle _ (hperm'.subset (List.get_mem L₁' ⟨i, hi₁⟩))
-    have hpair : ((L₁'.get ⟨i, hi₁⟩).1, c) = L₀.get ⟨i, hi₀⟩ :=
-      List.inj_on_of_nodup_map hnd hc (List.get_mem L₀ ⟨i, hi₀⟩) hk.symm
-    exact ⟨hk, (congrArg Prod.snd hpair) ▸ hcb⟩
-
-private theorem forall₂_rootsToEntries_map :
-    ∀ {L₀ L₁ : List (SHItem × ℕ)},
-      List.Forall₂ (fun a b : SHItem × ℕ => a.1 = b.1 ∧ a.2 ≤ b.2) L₀ L₁ →
-      List.Forall₂
-        (fun a b : SHBatchEntry => a.val = b.val ∧ a.origKey = b.origKey ∧ a.ckey ≤ b.ckey)
-        (L₀.map (fun p : SHItem × ℕ => (⟨p.1.val, p.1.origKey, p.2⟩ : SHBatchEntry)))
-        (L₁.map (fun p : SHItem × ℕ => (⟨p.1.val, p.1.origKey, p.2⟩ : SHBatchEntry)))
-  | [], [], .nil => .nil
-  | _ :: _, _ :: _, .cons h hl =>
-      .cons ⟨congrArg SHItem.val h.1, congrArg SHItem.origKey h.1, h.2⟩
-        (forall₂_rootsToEntries_map hl)
+  have hk : (A.get ⟨i, hi₀⟩).1 = (B₁.get ⟨i, hi₁⟩).1 := by
+    simpa only [List.getElem?_map, List.getElem?_eq_getElem hi₀, List.getElem?_eq_getElem hi₁,
+      Option.map_some, Option.some.injEq, List.get_eq_getElem] using
+      (congrArg (fun l => l[i]?) hmap).symm
+  obtain ⟨c, hc, hcb⟩ := hle _ (hperm'.subset (List.get_mem B₁ ⟨i, hi₁⟩))
+  have hpair : ((B₁.get ⟨i, hi₁⟩).1, c) = A.get ⟨i, hi₀⟩ :=
+    List.inj_on_of_nodup_map hnd hc (hsub (List.get_mem A ⟨i, hi₀⟩)) hk.symm
+  exact ⟨congrArg SHItem.val hk, congrArg SHItem.origKey hk,
+    show (A.get ⟨i, hi₀⟩).2 ≤ (B₁.get ⟨i, hi₁⟩).2 from (congrArg Prod.snd hpair) ▸ hcb⟩
 
 private theorem shBatchStepRel_mono_extracts {I : SHBatchInput}
     {extracts₀ extracts₁ : List SHBatchExtract} {m' j extCount : ℕ}
@@ -685,899 +689,453 @@ private theorem shBatchStepRel_mono_extracts {I : SHBatchInput}
       rw [hext_sub _ hcnt_lt]
       exact hex_m
 
-private theorem shBatch_states_append
-    {I : SHBatchInput} {j : ℕ} (hj_lt : j < I.ops.length)
-    {extracts₀ nextExtracts : List SHBatchExtract} {extCount : ℕ}
-    {states₀ : List (List SHBatchEntry)} {prevState nextState : List SHBatchEntry}
-    (hstates_len : states₀.length = j + 1)
-    (hstates_head : states₀.head? = some [])
-    (hstates_last : states₀[j]? = some prevState)
-    (hstates_orig₀ : ∀ m' ≤ j, ∀ st : List SHBatchEntry,
-      states₀[m']? = some st → ∀ e ∈ st, e.origKey ≤ e.ckey)
-    (hstates_cor₀ : ∀ m' ≤ j, ∀ st : List SHBatchEntry,
-      states₀[m']? = some st →
-      2 ^ I.rankThreshold * (st.filter (fun e => decide (e.origKey < e.ckey))).length ≤
-        12 * (I.ops.take m').countP SHOp.isInsert)
-    (hext_cnt : (I.ops.take j).countP SHOp.isExtract = extCount)
-    (hext_sub : ∀ k < extCount, nextExtracts[k]? = extracts₀[k]?)
-    (hstep₀ : ∀ m' < j,
-      ∃ st st' : List SHBatchEntry,
-        states₀[m']? = some st ∧ states₀[m' + 1]? = some st' ∧
-        SHBatchStepRel I extracts₀ m' st st')
-    (horig_next : ∀ e ∈ nextState, e.origKey ≤ e.ckey)
-    (hcor_next : 2 ^ I.rankThreshold *
-        (nextState.filter (fun e => decide (e.origKey < e.ckey))).length ≤
-      12 * (I.ops.take (j + 1)).countP SHOp.isInsert)
-    (hrel_cur : SHBatchStepRel I nextExtracts j prevState nextState) :
-    (states₀ ++ [nextState]).length = (j + 1) + 1 ∧
-    (states₀ ++ [nextState]).head? = some [] ∧
-    (states₀ ++ [nextState])[j + 1]? = some nextState ∧
-    (∀ m' ≤ j + 1, ∀ st : List SHBatchEntry,
-      (states₀ ++ [nextState])[m']? = some st → ∀ e ∈ st, e.origKey ≤ e.ckey) ∧
-    (∀ m' ≤ j + 1, ∀ st : List SHBatchEntry,
-      (states₀ ++ [nextState])[m']? = some st →
-      2 ^ I.rankThreshold * (st.filter (fun e => decide (e.origKey < e.ckey))).length ≤
-        12 * (I.ops.take m').countP SHOp.isInsert) ∧
-    (∀ m' < j + 1,
-      ∃ st st' : List SHBatchEntry,
-        (states₀ ++ [nextState])[m']? = some st ∧
-        (states₀ ++ [nextState])[m' + 1]? = some st' ∧
-        SHBatchStepRel I nextExtracts m' st st') := by
-  refine ⟨by simp only [List.length_append, List.length_singleton, hstates_len], ?_, ?_, ?_, ?_, ?_⟩
-  · cases states₀ with
-    | nil => simp only [List.length_nil] at hstates_len; omega
-    | cons hd tl => simpa only [List.cons_append, List.head?_cons] using hstates_head
-  · rw [List.getElem?_append_right (by omega), hstates_len, Nat.sub_self]
-    rfl
-  · intro m' hm' st hst
-    rcases Nat.le_iff_lt_or_eq.mp hm' with hm_lt | rfl
-    · have hm_le : m' ≤ j := by omega
-      rw [List.getElem?_append_left (by omega)] at hst
-      exact hstates_orig₀ m' hm_le st hst
-    · rw [List.getElem?_append_right (by omega), hstates_len, Nat.sub_self] at hst
-      simp only [List.getElem?_cons_zero] at hst
-      rw [← Option.some.inj hst]
-      exact horig_next
-  · intro m' hm' st hst
-    rcases Nat.le_iff_lt_or_eq.mp hm' with hm_lt | rfl
-    · have hm_le : m' ≤ j := by omega
-      rw [List.getElem?_append_left (by omega)] at hst
-      exact hstates_cor₀ m' hm_le st hst
-    · rw [List.getElem?_append_right (by omega), hstates_len, Nat.sub_self] at hst
-      simp only [List.getElem?_cons_zero] at hst
-      rw [← Option.some.inj hst]
-      exact hcor_next
-  · intro m' hm'
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hm' with hm_lt | rfl
-    · obtain ⟨st, st', hst, hst', hrel⟩ := hstep₀ m' hm_lt
-      refine ⟨st, st', ?_, ?_, shBatchStepRel_mono_extracts hj_lt hm_lt hext_cnt hext_sub hrel⟩
-      · rw [List.getElem?_append_left (by omega)]; exact hst
-      · rw [List.getElem?_append_left (by omega)]; exact hst'
-    · refine ⟨prevState, nextState, ?_, ?_, hrel_cur⟩
-      · rw [List.getElem?_append_left (by omega)]; exact hstates_last
-      · rw [List.getElem?_append_right (by omega), hstates_len, Nat.sub_self]; rfl
+private theorem SHBatchExtract.readFrom_congr {m₁ m₂ : ℕ → ℕ} {base j : ℕ}
+    (h : ∀ a, base + 3 * j ≤ a → a < base + 3 * j + 3 → m₁ a = m₂ a) :
+    SHBatchExtract.readFrom m₁ base j = SHBatchExtract.readFrom m₂ base j := by
+  simp only [SHBatchExtract.readFrom]
+  rw [h (base + 3 * j) le_rfl (by omega), h (base + 3 * j + 1) (by omega) (by omega),
+    h (base + 3 * j + 2) (by omega) (by omega)]
 
-private structure SHBatchIterInv (w : ℕ) (I : SHBatchInput) (s₀ : Memory.State) (extBase : ℕ)
-    (st₀ : SHBatchState) (s_cur : Memory.State) (roots₀ : List SHTree) (created₀ : ℕ → ℕ)
-    (extracts₀ : List SHBatchExtract) (extractedEntries₀ : List SHBatchEntry)
-    (states₀ : List (List SHBatchEntry)) : Prop where
-  opIdx_le : st₀.opIdx ≤ I.ops.length
-  fr_cur : extBase + 3 * I.ops.length ≤ s_cur.frontier
-  s_mem : ∀ a < s₀.frontier, s_cur.mem a = s₀.mem a
-  ext_cnt : st₀.extCount = (I.ops.take st₀.opIdx).countP SHOp.isExtract
-  ic_cnt : st₀.handle.itemCount = (I.ops.take st₀.opIdx).countP SHOp.isInsert
-  rt_eq : st₀.handle.rankThreshold = I.rankThreshold
-  item_ge : s₀.frontier ≤ st₀.handle.itemBase
-  node_ge : s₀.frontier ≤ st₀.handle.nodeBase
-  item_ext : st₀.handle.itemBase + 3 * (I.ops.length + 1) ≤ extBase
-  node_ext : st₀.handle.nodeBase + 12 * (2 * I.ops.length + 1) ≤ extBase
-  pool_disj : ∀ a, extBase ≤ a → a < extBase + 3 * I.ops.length →
-    ¬ InSHPool 0 0 I.ops.length (2 * I.ops.length) st₀.handle a
-  inv : SHInv w 0 0 I.ops.length (2 * I.ops.length) st₀.handle roots₀ created₀ s_cur
-  exts_len : extracts₀.length = st₀.extCount
-  exts_mem : ∀ k < st₀.extCount,
-    extracts₀[k]? = some (SHBatchExtract.readFrom s_cur.mem extBase k)
+/-! ### Loop Invariant of the Batch Driver -/
+
+/-- Ghost state of the batch loop: the soft-heap forest and its rank birth counts, the extraction
+records and extracted entries so far, and the heap state after each operation so far. -/
+private structure SHBatchGhost where
+  roots : List SHTree
+  created : ℕ → ℕ
+  extracts : List SHBatchExtract
+  entries : List SHBatchEntry
+  states : List (List SHBatchEntry)
+
+/-- Invariant of the batch loop after `k` operations, with item pool `ib`, node pool `nb` and
+extraction records at `extBase`: the pools and records lie in the driver's layout, memory below
+the input frontier still holds the input, the soft heap meets `SHInv`, the records written so far
+read back as `g.extracts`, and `g` is a prefix of the trace of `SHBatchTrace`. -/
+private structure SHBatchIterInv (w : ℕ) (I : SHBatchInput) (ib nb extBase k : ℕ)
+    (g : SHBatchGhost) (st : SHBatchState) (s : Memory.State) : Prop where
+  opIdx_eq : st.opIdx = k
+  ib_eq : st.handle.itemBase = ib
+  nb_eq : st.handle.nodeBase = nb
+  rt_eq : st.handle.rankThreshold = I.rankThreshold
+  item_ge : I.encode.length + 1 ≤ ib
+  node_ge : I.encode.length + 1 ≤ nb
+  item_ext : ib + 3 * (I.ops.length + 1) ≤ extBase
+  node_ext : nb + 12 * (2 * I.ops.length + 1) ≤ extBase
+  fr_eq : s.frontier = extBase + 3 * I.ops.length + I.ops.length
+  s_mem : ∀ a < I.encode.length + 1, s.mem a = (Memory.State.init I.encode).mem a
+  ext_cnt : st.extCount = (I.ops.take k).countP SHOp.isExtract
+  ic_cnt : st.handle.itemCount = (I.ops.take k).countP SHOp.isInsert
+  inv : SHInv w 0 0 I.ops.length (2 * I.ops.length) st.handle g.roots g.created s
+  exts_eq : (List.range st.extCount).map (SHBatchExtract.readFrom s.mem extBase) = g.extracts
   exts_found :
-    (extracts₀.filter (fun ex => decide (ex.found = 1))).map (fun ex => (ex.val, ex.key)) =
-      extractedEntries₀.map (fun e => (e.val, e.ckey))
-  exts_orig : ∀ e ∈ extractedEntries₀, e.origKey ≤ e.ckey
+    (g.extracts.filter (fun ex => decide (ex.found = 1))).map (fun ex => (ex.val, ex.key)) =
+      g.entries.map (fun e => (e.val, e.ckey))
+  exts_orig : ∀ e ∈ g.entries, e.origKey ≤ e.ckey
   perm :
-    ((extractedEntries₀ ++ rootsToEntries roots₀).map (fun e => (e.val, e.origKey))).Perm
-      (SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take st₀.opIdx⟩)
-  states_len : states₀.length = st₀.opIdx + 1
-  states_head : states₀.head? = some []
-  states_last : states₀[st₀.opIdx]? = some (rootsToEntries roots₀)
-  states_orig : ∀ m' ≤ st₀.opIdx, ∀ st : List SHBatchEntry,
-    states₀[m']? = some st → ∀ e ∈ st, e.origKey ≤ e.ckey
-  states_cor : ∀ m' ≤ st₀.opIdx, ∀ st : List SHBatchEntry,
-    states₀[m']? = some st →
+    ((g.entries ++ rootsToEntries g.roots).map (fun e => (e.val, e.origKey))).Perm
+      (SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take k⟩)
+  states_len : g.states.length = k + 1
+  states_head : g.states.head? = some []
+  states_last : g.states[k]? = some (rootsToEntries g.roots)
+  states_orig : ∀ m ≤ k, ∀ st : List SHBatchEntry,
+    g.states[m]? = some st → ∀ e ∈ st, e.origKey ≤ e.ckey
+  states_cor : ∀ m ≤ k, ∀ st : List SHBatchEntry,
+    g.states[m]? = some st →
     2 ^ I.rankThreshold * (st.filter (fun e => decide (e.origKey < e.ckey))).length ≤
-      12 * (I.ops.take m').countP SHOp.isInsert
-  step : ∀ m' < st₀.opIdx,
+      12 * (I.ops.take m).countP SHOp.isInsert
+  step : ∀ m < k,
     ∃ st st' : List SHBatchEntry,
-      states₀[m']? = some st ∧ states₀[m' + 1]? = some st' ∧
-      SHBatchStepRel I extracts₀ m' st st'
+      g.states[m]? = some st ∧ g.states[m + 1]? = some st' ∧
+      SHBatchStepRel I g.extracts m st st'
 
-private theorem shBatch_op_setup {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound)
-    {s₀ s_cur : Memory.State}
-    (hs₀_eq : ∀ a < s₀.frontier, s₀.mem a = (Memory.State.init I.encode).mem a)
-    (hs₀_fr : s₀.frontier = I.encode.length + 1)
-    (hs_mem : ∀ a < s₀.frontier, s_cur.mem a = s₀.mem a)
-    {j : ℕ} (hj_lt : j < I.ops.length) :
-    3 + 3 * j + 2 < s₀.frontier ∧ Fits w (3 + 3 * j + 2) ∧ Fits w (j + 1) ∧
-    ∀ c < 3, s_cur.mem (3 + 3 * j + c) = (I.ops[j].encode).getD c 0 := by
-  have haddr_lt : 3 + 3 * j + 2 < s₀.frontier := by rw [hs₀_fr, I.encode_length]; omega
-  refine ⟨haddr_lt, hw.of_le (by unfold SHBatchInput.wordBound; omega),
-    hw.of_le (by unfold SHBatchInput.wordBound; omega), fun c hc => ?_⟩
-  rw [hs_mem _ (by omega), hs₀_eq _ (by omega)]
-  exact I.mem_init_op j c hj_lt hc
+/-- Cells below the input frontier or at or above the extraction records lie outside the pools. -/
+private theorem SHBatchIterInv.not_inPool {w : ℕ} {I : SHBatchInput} {ib nb extBase k : ℕ}
+    {g : SHBatchGhost} {st : SHBatchState} {s : Memory.State}
+    (hI : SHBatchIterInv w I ib nb extBase k g st s) {a : ℕ}
+    (ha : a < I.encode.length + 1 ∨ extBase ≤ a) :
+    ¬ InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a := by
+  have := hI.item_ge; have := hI.node_ge; have := hI.item_ext; have := hI.node_ext
+  rw [InSHPool, hI.ib_eq, hI.nb_eq]
+  omega
 
-private theorem shBatch_countP_take_le (p : SHOp → Bool) (ops : List SHOp) {j : ℕ}
-    (hj : j < ops.length) :
-    (ops.take j).countP p + (if p ops[j] then 1 else 0) ≤ ops.countP p := by
-  have h1 : ops.take (j + 1) <+: ops := List.take_prefix (j + 1) ops
-  rcases h1 with ⟨tail, htail⟩
-  calc (ops.take j).countP p + (if p ops[j] then 1 else 0)
-      = (ops.take (j + 1)).countP p := by
-        rw [← List.take_append_getElem hj, List.countP_append]
-        simp only [List.countP_cons, List.countP_nil, Nat.zero_add]
-    _ ≤ (ops.take (j + 1) ++ tail).countP p := by rw [List.countP_append]; omega
-    _ = ops.countP p := by rw [htail]
-
-private theorem shBatch_insert_step {w v k : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound)
-    (s₀ : Memory.State) (extBase : ℕ)
-    (hs₀_eq : ∀ a < s₀.frontier, s₀.mem a = (Memory.State.init I.encode).mem a)
-    (hs₀_fr : s₀.frontier = I.encode.length + 1) (hext_ge : s₀.frontier ≤ extBase)
-    (hfuel_fit : Fits w (shFuelBound I.rankThreshold I.ops.length))
-    (st₀ : SHBatchState) (s_cur : Memory.State) (roots₀ : List SHTree) (created₀ : ℕ → ℕ)
-    (extracts₀ : List SHBatchExtract) (extractedEntries₀ : List SHBatchEntry)
-    (states₀ : List (List SHBatchEntry))
-    (hiter : SHBatchIterInv w I s₀ extBase st₀ s_cur roots₀ created₀
-      extracts₀ extractedEntries₀ states₀)
-    (hj_lt : st₀.opIdx < I.ops.length) (hop_j : I.ops[st₀.opIdx] = .insert v k) :
-    let env : SHBatchEnv := ⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩
-    let prog := shBatchStep (env, st₀)
-    let st₁ := (Memory.spec 0).clientResult s_cur prog
-    let s₁ := (Memory.spec 0).clientState s_cur prog
-    SHBatchStepSafe w (env, st₀) s_cur ∧
-    (Memory.spec w).ValidHistory s_cur ((Memory.spec w).clientHistory s_cur prog) ∧
-    st₁.opIdx = st₀.opIdx + 1 ∧
-    st₁.handle.itemBase = st₀.handle.itemBase ∧
-    st₁.handle.nodeBase = st₀.handle.nodeBase ∧
-    s₁.frontier = s_cur.frontier ∧
-    ∃ (roots₁ : List SHTree) (created₁ : ℕ → ℕ) (extracts₁ : List SHBatchExtract)
-      (extractedEntries₁ : List SHBatchEntry) (states₁ : List (List SHBatchEntry)),
-      SHBatchIterInv w I s₀ extBase st₁ s₁ roots₁ created₁ extracts₁ extractedEntries₁ states₁ ∧
-      (memoryCost prog s_cur : ℚ) + totalPhi I.rankThreshold roots₁ ≤
-        totalPhi I.rankThreshold roots₀ + (240 * (I.rankThreshold : ℚ) + 523) := by
-  let j := st₀.opIdx
-  have htake_j : I.ops.take (j + 1) = I.ops.take j ++ [I.ops[j]] :=
-    (List.take_append_getElem hj_lt).symm
-  obtain ⟨haddr_lt, haddr_fit, hidx_fit, hmem_op⟩ :=
-    shBatch_op_setup I hw hs₀_eq hs₀_fr hiter.s_mem hj_lt
-  have htag0 : s_cur.mem (3 + 3 * j) = 0 := by
-    have := hmem_op 0 (by decide); rw [Nat.add_zero, hop_j] at this; exact this
-  have hval_eq : s_cur.mem (3 + 3 * j + 1) = v := by
-    have := hmem_op 1 (by decide); rw [hop_j] at this; exact this
-  have hkey_eq : s_cur.mem (3 + 3 * j + 2) = k := by
-    have := hmem_op 2 (by decide); rw [hop_j] at this; exact this
-  have hvk_mem : SHOp.insert v k ∈ I.ops := by rw [← hop_j]; exact List.getElem_mem hj_lt
-  have hvk_max := SHBatchInput.le_maxWord_of_mem hvk_mem
-  have hv_fit : Fits w v := hw.of_le (le_trans hvk_max.1 (by unfold SHBatchInput.wordBound; omega))
-  have hk_fit : Fits w k := hw.of_le (le_trans hvk_max.2 (by unfold SHBatchInput.wordBound; omega))
-  have hcap : st₀.handle.itemCount < I.ops.length := by
-    have hcnt := shBatch_countP_take_le SHOp.isInsert I.ops hj_lt
-    rw [hop_j] at hcnt
-    simp only [SHOp.isInsert, ↓reduceIte] at hcnt
-    have : I.ops.countP SHOp.isInsert = I.numInserts := rfl
-    have := hiter.ic_cnt; have := I.numInserts_add_numExtracts; omega
-  have hfuel_ge : shFuelBound st₀.handle.rankThreshold I.ops.length ≤
-      shFuelBound I.rankThreshold I.ops.length := by rw [hiter.rt_eq]
-  obtain ⟨hv_ins, hsafe_ins, hib_ins, hnb_ins, hic_ins, _, hrt_ins, hfr_ins, hmem_ins,
-      roots₁, created₁, hinv₁, hperm₁, hentries₁, hcost_ins⟩ :=
-    shInsert_spec hiter.inv hcap hv_fit hk_fit hfuel_ge hfuel_fit
-  let d_ins := (st₀.handle, v, k, shFuelBound I.rankThreshold I.ops.length)
-  let h₁ := (Memory.spec 0).clientResult s_cur (shInsert d_ins)
-  let s₁ := (Memory.spec 0).clientState s_cur (shInsert d_ins)
-  have hstep_safe : SHBatchStepSafe w
-      (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀) s_cur := by
-    refine ⟨haddr_fit, hidx_fit, fun _ => ?_, fun hne => absurd htag0 hne⟩
-    rw [hval_eq, hkey_eq]
-    exact hsafe_ins
-  have hstep_hv : (Memory.spec w).ValidHistory s_cur
-      ((Memory.spec w).clientHistory s_cur
-        (shBatchStep (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀))) := by
-    have := hiter.fr_cur
-    dsimp only [shBatchStep]
-    refine validHistory_read_bind (by omega) ?_
-    rw [htag0]; simp only [↓reduceIte]
-    refine validHistory_read_bind (by omega) ?_
-    refine validHistory_read_bind (by omega) ?_
-    rw [hval_eq, hkey_eq]
-    exact validHistory_bind_step hv_ins (validHistory_pure w _ _)
-  have hstep_res : (Memory.spec 0).clientResult s_cur
-      (shBatchStep (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀)) =
-      ⟨j + 1, st₀.extCount, h₁⟩ := by
-    dsimp only [shBatchStep]
-    rw [clientResult_bind_read, htag0]; simp only [↓reduceIte]
-    rw [clientResult_bind_read, clientResult_bind_read, hval_eq, hkey_eq,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
-  have hstep_st : (Memory.spec 0).clientState s_cur
-      (shBatchStep (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀)) = s₁ := by
-    dsimp only [shBatchStep]
-    rw [clientState_bind_read, htag0]; simp only [↓reduceIte]
-    rw [clientState_bind_read, clientState_bind_read, hval_eq, hkey_eq,
-      StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-  have hstep_cost : memoryCost
-      (shBatchStep (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀)) s_cur =
-      3 + memoryCost (shInsert d_ins) s_cur := by
-    dsimp only [shBatchStep, d_ins]
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, htag0]
-    simp only [↓reduceIte]
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      hval_eq, hkey_eq, memoryCost_bind', memoryCost_pure]
-    omega
-  have hs₁_mem_in : ∀ a < s₀.frontier, s₁.mem a = s₀.mem a := by
+/-- One batch operation re-establishes the loop invariant. From the invariant after `k`
+operations, the new loop state and memory, the step's frame, the new soft-heap invariant and the
+new trace facts, it gives the invariant after `k + 1` operations. -/
+private theorem SHBatchIterInv.next {w : ℕ} {I : SHBatchInput} {ib nb extBase k : ℕ}
+    {g : SHBatchGhost} {st st' : SHBatchState} {s s' : Memory.State}
+    (hI : SHBatchIterInv w I ib nb extBase k g st s) (hk : k < I.ops.length)
+    (hop : st'.opIdx = k + 1)
+    (hib : st'.handle.itemBase = st.handle.itemBase)
+    (hnb : st'.handle.nodeBase = st.handle.nodeBase)
+    (hrt : st'.handle.rankThreshold = st.handle.rankThreshold)
+    (hic : st'.handle.itemCount = st.handle.itemCount + if I.ops[k].isInsert then 1 else 0)
+    (new : List SHBatchExtract)
+    (hext : st'.extCount = st.extCount + new.length)
+    (hnew_len : new.length = if I.ops[k].isExtract then 1 else 0)
+    (added : List (ℕ × ℕ))
+    (hadded : SHBatchInput.insertedItems ⟨I.rankThreshold, [I.ops[k]]⟩ = added)
+    (hfr : s'.frontier = s.frontier)
+    (hmod : Memory.Modifies ({a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a} ∪
+      Set.Ico (extBase + 3 * st.extCount) (extBase + 3 * st.extCount + 3)) s s')
+    (hnew : (List.range new.length).map
+      (fun j => SHBatchExtract.readFrom s'.mem extBase (st.extCount + j)) = new)
+    (g' : SHBatchGhost)
+    (hexts : g'.extracts = g.extracts ++ new)
+    (hstates : g'.states = g.states ++ [rootsToEntries g'.roots])
+    (hinv : SHInv w 0 0 I.ops.length (2 * I.ops.length) st'.handle g'.roots g'.created s')
+    (hfound :
+      (g'.extracts.filter (fun ex => decide (ex.found = 1))).map (fun ex => (ex.val, ex.key)) =
+        g'.entries.map (fun e => (e.val, e.ckey)))
+    (horig : ∀ e ∈ g'.entries, e.origKey ≤ e.ckey)
+    (hperm : ((g'.entries ++ rootsToEntries g'.roots).map (fun e => (e.val, e.origKey))).Perm
+      ((g.entries ++ rootsToEntries g.roots).map (fun e => (e.val, e.origKey)) ++ added))
+    (hrel : SHBatchStepRel I g'.extracts k (rootsToEntries g.roots) (rootsToEntries g'.roots)) :
+    SHBatchIterInv w I ib nb extBase (k + 1) g' st' s' := by
+  have htake : I.ops.take (k + 1) = I.ops.take k ++ [I.ops[k]] :=
+    (List.take_append_getElem hk).symm
+  have hcnt (p : SHOp → Bool) : (I.ops.take (k + 1)).countP p =
+      (I.ops.take k).countP p + if p I.ops[k] then 1 else 0 := by
+    rw [htake, List.countP_append, List.countP_singleton]
+  have hext_le : st.extCount ≤ k :=
+    hI.ext_cnt ▸ List.countP_le_length.trans (List.length_take_le _ _)
+  have hlen : g.extracts.length = st.extCount := by
+    rw [← hI.exts_eq, List.length_map, List.length_range]
+  have hslen := hI.states_len
+  have hold : ∀ a, a < I.encode.length + 1 ∨ (extBase ≤ a ∧ a < extBase + 3 * st.extCount) →
+      s'.mem a = s.mem a := by
     intro a ha
-    have hnot : ¬ InSHPool 0 0 I.ops.length (2 * I.ops.length) st₀.handle a := by
-      intro hin
-      rcases hin with ⟨hlo, _⟩ | ⟨hlo, _⟩ <;> have := hiter.item_ge <;> have := hiter.node_ge <;>
-        omega
-    have heq : s₁.mem a = s_cur.mem a := by
-      by_contra hne; exact hnot (hmem_ins a hne)
-    exact heq.trans (hiter.s_mem a ha)
-  have hs₁_mem_ext : ∀ a, extBase ≤ a → a < extBase + 3 * I.ops.length →
-      s₁.mem a = s_cur.mem a := by
-    intro a ha1 ha2; by_contra hne; exact hiter.pool_disj a ha1 ha2 (hmem_ins a hne)
-  have hdisj₁ : ∀ a, extBase ≤ a → a < extBase + 3 * I.ops.length →
-      ¬ InSHPool 0 0 I.ops.length (2 * I.ops.length) h₁ a := by
-    intro a ha1 ha2 hin
-    apply hiter.pool_disj a ha1 ha2
-    dsimp only [InSHPool] at hin ⊢; rw [hib_ins, hnb_ins] at hin; exact hin
-  have hexts_mem₁ : ∀ k < st₀.extCount,
-      extracts₀[k]? = some (SHBatchExtract.readFrom s₁.mem extBase k) := by
-    intro k hk
-    have hlt_n : k < I.ops.length := by
-      have hcl := List.countP_le_length (p := SHOp.isExtract) (l := I.ops.take st₀.opIdx)
-      have htl := List.length_take_le st₀.opIdx I.ops
-      have := hiter.ext_cnt; omega
-    have hk0 := hiter.exts_mem k hk
-    have h0 : s₁.mem (extBase + 3 * k) = s_cur.mem (extBase + 3 * k) :=
-      hs₁_mem_ext _ (by omega) (by omega)
-    have h1 : s₁.mem (extBase + 3 * k + 1) = s_cur.mem (extBase + 3 * k + 1) :=
-      hs₁_mem_ext _ (by omega) (by omega)
-    have h2 : s₁.mem (extBase + 3 * k + 2) = s_cur.mem (extBase + 3 * k + 2) :=
-      hs₁_mem_ext _ (by omega) (by omega)
-    simpa only [SHBatchExtract.readFrom, h0, h1, h2] using hk0
-  have hperm_next :
-      ((extractedEntries₀ ++ rootsToEntries roots₁).map (fun e => (e.val, e.origKey))).Perm
-        (SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take (j + 1)⟩) := by
-    have htake_items :
-        SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take (j + 1)⟩ =
-          SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take j⟩ ++ [(v, k)] := by
-      dsimp only [SHBatchInput.insertedItems]
-      rw [htake_j, List.filterMap_append]
-      dsimp only [j]
-      simp only [List.filterMap_cons, hop_j, List.filterMap_nil]
-    rw [htake_items, List.map_append, rootsToEntries_map_pair]
-    have hfi :
-        ((forestItems roots₁).map (fun it => (it.val, it.origKey))).Perm
-          ((v, k) :: (forestItems roots₀).map (fun it => (it.val, it.origKey))) := by
-      simpa only [List.map_cons] using hperm₁.map (fun it => (it.val, it.origKey))
-    have h1 : (extractedEntries₀.map (fun e => (e.val, e.origKey)) ++
-        (forestItems roots₁).map (fun it => (it.val, it.origKey))).Perm
-        (extractedEntries₀.map (fun e => (e.val, e.origKey)) ++
-          ((v, k) :: (forestItems roots₀).map (fun it => (it.val, it.origKey)))) :=
-      List.Perm.append_left _ hfi
-    have h2 : (extractedEntries₀.map (fun e => (e.val, e.origKey)) ++
-        ((v, k) :: (forestItems roots₀).map (fun it => (it.val, it.origKey)))).Perm
-        ((extractedEntries₀ ++ rootsToEntries roots₀).map (fun e => (e.val, e.origKey)) ++
-          [(v, k)]) := by
-      rw [List.map_append, rootsToEntries_map_pair]
-      have hmid : (extractedEntries₀.map (fun e => (e.val, e.origKey)) ++
-          ((v, k) :: (forestItems roots₀).map (fun it => (it.val, it.origKey)))).Perm
-          ((v, k) :: (extractedEntries₀.map (fun e => (e.val, e.origKey)) ++
-            (forestItems roots₀).map (fun it => (it.val, it.origKey)))) :=
-        List.perm_middle
-      exact hmid.trans (List.perm_append_comm (l₁ := [(v, k)]))
-    dsimp only [j]
-    exact h1.trans (h2.trans (hiter.perm.append_right [(v, k)]))
-  have hic_next : st₀.handle.itemCount + 1 = (I.ops.take (j + 1)).countP SHOp.isInsert := by
-    rw [htake_j, List.countP_append, hop_j]; dsimp only [j]; simp [SHOp.isInsert, hiter.ic_cnt]
-  have horig_next : ∀ e ∈ rootsToEntries roots₁, e.origKey ≤ e.ckey := by
-    intro e he; simp only [rootsToEntries, List.mem_map] at he
-    rcases he with ⟨p, hp, rfl⟩; exact hinv₁.origKey_le_ckey p hp
-  have hcor_next :
-      2 ^ I.rankThreshold *
-        ((rootsToEntries roots₁).filter (fun e => decide (e.origKey < e.ckey))).length ≤
-        12 * (I.ops.take (j + 1)).countP SHOp.isInsert := by
-    have hcb := shInv_corrupted_le hinv₁
-    rw [hrt_ins, hiter.rt_eq, hic_ins, Nat.sub_zero, hic_next] at hcb
-    rw [rootsToEntries_corrupted_length]; exact hcb
-  have hrel_cur :
-      SHBatchStepRel I extracts₀ j (rootsToEntries roots₀) (rootsToEntries roots₁) := by
-    have hj_some : I.ops[j]? = some (.insert v k) := by
-      rw [List.getElem?_eq_getElem hj_lt, hop_j]
-    dsimp only [SHBatchStepRel]; rw [hj_some]
-    let it_new : SHItem := ⟨st₀.handle.itemCount + 1, v, k⟩
-    have hit_mem : it_new ∈ forestItems roots₁ := by
-      rw [hperm₁.mem_iff]; exact List.mem_cons_self
-    rcases List.mem_map.mp hit_mem with ⟨p_new, hp_new_in, hp_new_fst⟩
-    obtain ⟨pre₁, suf₁, hfe₁⟩ := List.append_of_mem hp_new_in
-    let restEntries₁ := pre₁ ++ suf₁
-    have hfe₁_perm : (forestEntries roots₁).Perm (p_new :: restEntries₁) := by
-      rw [hfe₁]; exact List.perm_middle
-    have hrest_fst_perm : (restEntries₁.map Prod.fst).Perm (forestItems roots₀) := by
-      have h1 : (p_new.1 :: restEntries₁.map Prod.fst).Perm (it_new :: forestItems roots₀) := by
-        simpa only [List.map_cons, forestItems] using (hfe₁_perm.symm.map Prod.fst).trans hperm₁
-      rw [hp_new_fst] at h1; exact h1.cons_inv
-    have hrest_le : ∀ p ∈ restEntries₁, ∃ c₀, (p.1, c₀) ∈ forestEntries roots₀ ∧ c₀ ≤ p.2 := by
-      intro p hp
-      have hp_in : p ∈ forestEntries roots₁ :=
-        hfe₁_perm.symm.mem_iff.mp (List.mem_cons_of_mem _ hp)
-      rcases hentries₁ p hp_in with ⟨hp1, _⟩ | hold
-      · exfalso
-        have hp_fi : p.1 ∈ forestItems roots₀ :=
-          hrest_fst_perm.mem_iff.mp (List.mem_map_of_mem hp)
-        have hp_id : p.1.id ∈ forestItemIds roots₀ := by
-          rw [← forestItems_map_id]; exact List.mem_map_of_mem hp_fi
-        have hlt := (hiter.inv.itemIds_range p.1.id hp_id).2
-        rw [hp1] at hlt; dsimp only [it_new] at hlt; omega
-      · exact hold
-    have hnd₀ : ((forestEntries roots₀).map Prod.fst).Nodup := forestItems_nodup hiter.inv
-    obtain ⟨L₁', hperm_L₁', hf2_L₁'⟩ :=
-      forall₂_perm_of_nodup_le hrest_fst_perm hnd₀ hrest_le
-    let toBatch : SHItem × ℕ → SHBatchEntry := fun p => ⟨p.1.val, p.1.origKey, p.2⟩
-    refine ⟨toBatch p_new, L₁'.map toBatch, ?_, ?_, ?_, forall₂_rootsToEntries_map hf2_L₁',
-      horig_next⟩
-    · dsimp only [toBatch]; rw [hp_new_fst]
-    · dsimp only [toBatch]; rw [hp_new_fst]
-    · have hp1 : (rootsToEntries roots₁).Perm (toBatch p_new :: restEntries₁.map toBatch) := by
-        simpa only [rootsToEntries, List.map_cons] using hfe₁_perm.map toBatch
-      exact hp1.trans (List.Perm.cons _ (hperm_L₁'.map toBatch))
-  let states₁ := states₀ ++ [rootsToEntries roots₁]
-  obtain ⟨hstates₁_len, hstates₁_head, hstates₁_last, hstates_orig₁, hstates_cor₁, hstep₁⟩ :=
-    shBatch_states_append hj_lt hiter.states_len hiter.states_head hiter.states_last
-      hiter.states_orig hiter.states_cor hiter.ext_cnt.symm (fun _ _ => rfl) hiter.step
-      horig_next hcor_next hrel_cur
-  refine ⟨hstep_safe, hstep_hv, by rw [hstep_res], by rw [hstep_res, hib_ins],
-    by rw [hstep_res, hnb_ins], by rw [hstep_st, hfr_ins],
-    roots₁, created₁, extracts₀, extractedEntries₀, states₁, ?_, ?_⟩
-  · rw [hstep_res, hstep_st]
-    exact
-      { opIdx_le := hj_lt
-        fr_cur := by rw [hfr_ins]; exact hiter.fr_cur
-        s_mem := hs₁_mem_in
-        ext_cnt := by
-          rw [htake_j, List.countP_append, hop_j]; dsimp only [j]
-          simp [SHOp.isExtract, hiter.ext_cnt]
-        ic_cnt := by rw [hic_ins]; exact hic_next
-        rt_eq := by rw [hrt_ins, hiter.rt_eq]
-        item_ge := by rw [hib_ins]; exact hiter.item_ge
-        node_ge := by rw [hnb_ins]; exact hiter.node_ge
-        item_ext := by rw [hib_ins]; exact hiter.item_ext
-        node_ext := by rw [hnb_ins]; exact hiter.node_ext
-        pool_disj := hdisj₁
-        inv := hinv₁
-        exts_len := hiter.exts_len
-        exts_mem := hexts_mem₁
-        exts_found := hiter.exts_found
-        exts_orig := hiter.exts_orig
-        perm := hperm_next
-        states_len := hstates₁_len
-        states_head := hstates₁_head
-        states_last := hstates₁_last
-        states_orig := hstates_orig₁
-        states_cor := hstates_cor₁
-        step := hstep₁ }
-  · rw [hstep_cost]
-    rw [hiter.rt_eq] at hcost_ins
-    push_cast
+    have := hI.fr_eq; have := hI.item_ge; have := hI.item_ext
+    refine hmod.mem_eq_of_not_mem (by omega) ?_
+    rintro (hp | ⟨h1, h2⟩)
+    · exact hI.not_inPool (by omega) hp
+    · omega
+  have hstate : ∀ m ≤ k + 1, ∀ x, g'.states[m]? = some x →
+      (m ≤ k ∧ g.states[m]? = some x) ∨ (m = k + 1 ∧ x = rootsToEntries g'.roots) := by
+    intro m hm x hx
+    rw [hstates] at hx
+    rcases Nat.lt_or_ge m (k + 1) with hm' | hm'
+    · rw [List.getElem?_append_left (by omega)] at hx; exact .inl ⟨by omega, hx⟩
+    · rw [List.getElem?_append_right (by omega), hI.states_len,
+        show m - (k + 1) = 0 by omega] at hx
+      exact .inr ⟨by omega, (Option.some.inj hx).symm⟩
+  refine
+    { opIdx_eq := hop
+      ib_eq := hib.trans hI.ib_eq
+      nb_eq := hnb.trans hI.nb_eq
+      rt_eq := hrt.trans hI.rt_eq
+      item_ge := hI.item_ge
+      node_ge := hI.node_ge
+      item_ext := hI.item_ext
+      node_ext := hI.node_ext
+      fr_eq := hfr.trans hI.fr_eq
+      s_mem := fun a ha => (hold a (.inl ha)).trans (hI.s_mem a ha)
+      ext_cnt := by rw [hext, hnew_len, hcnt, hI.ext_cnt]
+      ic_cnt := by rw [hic, hcnt, hI.ic_cnt]
+      inv := hinv
+      exts_eq := ?_
+      exts_found := hfound
+      exts_orig := horig
+      perm := ?_
+      states_len := by rw [hstates, List.length_append, hI.states_len, List.length_singleton]
+      states_head := by rw [hstates, List.head?_append, hI.states_head]; rfl
+      states_last := by
+        rw [hstates, List.getElem?_append_right (by omega), hI.states_len, Nat.sub_self]; rfl
+      states_orig := fun m hm x hx => ?_
+      states_cor := fun m hm x hx => ?_
+      step := fun m hm => ?_ }
+  · rw [hexts, hext, List.range_add, List.map_append, ← hI.exts_eq, List.map_map]
+    refine congrArg₂ (· ++ ·) (List.map_congr_left fun j hj => ?_) hnew
+    rw [List.mem_range] at hj
+    exact SHBatchExtract.readFrom_congr fun a h1 h2 => hold a (.inr ⟨by omega, by omega⟩)
+  · rw [htake]
+    refine hperm.trans ((hI.perm.append_right added).trans (List.Perm.of_eq ?_))
+    rw [← hadded]
+    exact (List.filterMap_append ..).symm
+  · rcases hstate m hm x hx with ⟨hm', hx'⟩ | ⟨-, rfl⟩
+    · exact hI.states_orig m hm' x hx'
+    · exact rootsToEntries_origKey_le hinv
+  · rcases hstate m hm x hx with ⟨hm', hx'⟩ | ⟨rfl, rfl⟩
+    · exact hI.states_cor m hm' x hx'
+    · rw [hcnt, ← hI.ic_cnt, ← hic, ← hI.rt_eq, ← hrt]
+      exact rootsToEntries_corrupted_le hinv
+  · have hsub : ∀ j < st.extCount, g'.extracts[j]? = g.extracts[j]? := fun j hj => by
+      rw [hexts, List.getElem?_append_left (by omega)]
+    rw [hstates]
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hm with hm' | rfl
+    · obtain ⟨x, x', hx, hx', hrel'⟩ := hI.step m hm'
+      exact ⟨x, x', by rw [List.getElem?_append_left (by omega)]; exact hx,
+        by rw [List.getElem?_append_left (by omega)]; exact hx',
+        shBatchStepRel_mono_extracts hk hm' hI.ext_cnt.symm hsub hrel'⟩
+    · refine ⟨rootsToEntries g.roots, rootsToEntries g'.roots, ?_, ?_, hrel⟩
+      · rw [List.getElem?_append_left (by omega)]; exact hI.states_last
+      · rw [List.getElem?_append_right (by omega), hI.states_len, Nat.sub_self]; rfl
+
+/-- Operation `k` of `I` occupies cells `3 + 3 * k + c` for `c < 3` below the input frontier, and
+the loop invariant bounds the word sizes the step needs. -/
+private theorem shBatch_op_setup {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound)
+    {ib nb extBase k : ℕ} {g : SHBatchGhost} {st : SHBatchState} {s : Memory.State}
+    (hI : SHBatchIterInv w I ib nb extBase k g st s) (hk : k < I.ops.length) :
+    3 + 3 * st.opIdx + 2 < s.frontier ∧ Fits w (3 + 3 * st.opIdx + 2) ∧
+    Fits w (st.opIdx + 1) ∧ Fits w (st.extCount + 1) ∧
+    extBase + 3 * st.extCount + 3 ≤ s.frontier ∧ Fits w (extBase + 3 * st.extCount + 2) ∧
+    shFuelBound st.handle.rankThreshold I.ops.length ≤
+      shFuelBound I.rankThreshold I.ops.length ∧
+    Fits w (shFuelBound I.rankThreshold I.ops.length) ∧
+    ∀ c < 3, s.mem (3 + 3 * st.opIdx + c) = (I.ops[k].encode).getD c 0 := by
+  have hlen := I.encode_length
+  have hext_le : st.extCount ≤ k :=
+    hI.ext_cnt ▸ List.countP_le_length.trans (List.length_take_le _ _)
+  have := hI.fr_eq; have := hI.item_ge; have := hI.item_ext; have := hI.opIdx_eq
+  have hwb : 34 * I.ops.length + 34 ≤ I.wordBound := by unfold SHBatchInput.wordBound; omega
+  refine ⟨by omega, hw.of_le (by omega), hw.of_le (by omega), hw.of_le (by omega), by omega,
+    hI.inv.wf.fits_of_lt_frontier (by omega), by rw [hI.rt_eq], hI.rt_eq ▸ hI.inv.fits_fuel,
+    fun c hc => ?_⟩
+  rw [hI.s_mem _ (by omega), hI.opIdx_eq]
+  exact I.mem_init_op k c hk hc
+
+/-- An insert operation: the step runs `shInsert` on the operation's words and re-establishes the
+loop invariant, at amortized cost `240 * r + 523`. -/
+private theorem shBatch_insert_step {w v key : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound)
+    {ib nb extBase k : ℕ} {g : SHBatchGhost} {st : SHBatchState} {s : Memory.State}
+    (hI : SHBatchIterInv w I ib nb extBase k g st s) (hk : k < I.ops.length)
+    (hop : I.ops[k] = .insert v key) :
+    let env : SHBatchEnv := ⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩
+    SHBatchStepSafe w (env, st) s ∧
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (shBatchStep (env, st))) ∧
+    ∃ g', SHBatchIterInv w I ib nb extBase (k + 1) g'
+        ((Memory.spec 0).clientResult s (shBatchStep (env, st)))
+        ((Memory.spec 0).clientState s (shBatchStep (env, st))) ∧
+      (memoryCost (shBatchStep (env, st)) s : ℚ) + totalPhi I.rankThreshold g'.roots ≤
+        totalPhi I.rankThreshold g.roots + (240 * (I.rankThreshold : ℚ) + 523) := by
+  intro env
+  obtain ⟨haddr_lt, haddr_fit, hidx_fit, -, -, -, hfuel_ge, hfuel_fit, hmem_op⟩ :=
+    shBatch_op_setup I hw hI hk
+  have htag : s.mem (3 + 3 * st.opIdx) = 0 := by
+    have := hmem_op 0 (by decide); rwa [Nat.add_zero, hop] at this
+  have hval : s.mem (3 + 3 * st.opIdx + 1) = v := by
+    have := hmem_op 1 (by decide); rwa [hop] at this
+  have hkey : s.mem (3 + 3 * st.opIdx + 2) = key := by
+    have := hmem_op 2 (by decide); rwa [hop] at this
+  obtain ⟨hv_le, hk_le⟩ :=
+    SHBatchInput.le_maxWord_of_mem (by rw [← hop]; exact List.getElem_mem hk)
+  have hcap : st.handle.itemCount < I.ops.length := by
+    rw [hI.ic_cnt]; exact List.countP_le_length.trans_lt ((List.length_take_le _ _).trans_lt hk)
+  obtain ⟨hv_ins, hsafe_ins, hib, hnb, hic, _, hrt, hfr, hmem_ins, roots₁, created₁, hinv₁,
+      hperm₁, hentries₁, hcost_ins⟩ :=
+    shInsert_spec hI.inv hcap (hw.of_le (hv_le.trans (by unfold SHBatchInput.wordBound; omega)))
+      (hw.of_le (hk_le.trans (by unfold SHBatchInput.wordBound; omega))) hfuel_ge hfuel_fit
+  let d := (st.handle, v, key, shFuelBound I.rankThreshold I.ops.length)
+  let h₁ := (Memory.spec 0).clientResult s (shInsert d)
+  have hft : Memory.FramedTriple w s (shBatchStep (env, st))
+      (memoryCost (shInsert d) s + 1 + 1 + 1)
+      {a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a}
+      fun r t => r = ⟨st.opIdx + 1, st.extCount, h₁⟩ ∧ t = (Memory.spec 0).clientState s
+        (shInsert d) := by
+    dsimp only [shBatchStep, env]
+    refine FramedTriple.read_bind (by omega) ?_
+    rw [ite_eq_left htag]
+    refine FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega) ?_)
+    rw [hval, hkey]
+    refine FramedTriple.call_eq (FramedTriple.of_realization
+      (S := {a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a}) hv_ins hfr hmem_ins)
+      subset_rfl (c₂ := 0) ?_ |>.mono (Nat.add_zero _).le fun _ _ => id
+    exact FramedTriple.pure ⟨rfl, rfl⟩
+  obtain ⟨hv, hc, hmod, hr, hs'⟩ := framedTriple_iff_realization.mp hft
+  refine ⟨⟨haddr_fit, hidx_fit, fun _ => by rw [hval, hkey]; exact hsafe_ins,
+    fun hne => absurd htag hne⟩, hv, ?_⟩
+  rw [hs'] at hmod
+  rw [hr, hs']
+  have hnd : (⟨st.handle.itemCount + 1, v, key⟩ :: forestItems g.roots).Nodup :=
+    hperm₁.nodup_iff.mp (forestItems_nodup hinv₁)
+  obtain ⟨B', hB', hF⟩ := exists_forall₂_entries (A := (⟨st.handle.itemCount + 1, v, key⟩, 0) ::
+    forestEntries g.roots) (C := (⟨st.handle.itemCount + 1, v, key⟩, 0) :: forestEntries g.roots)
+    (B := forestEntries roots₁) hperm₁ (List.Subset.refl _) hnd fun p hp =>
+      (hentries₁ p hp).elim (fun h => ⟨0, by rw [h.1]; exact List.mem_cons_self, Nat.zero_le _⟩)
+        fun ⟨c, hc, hle⟩ => ⟨c, List.mem_cons_of_mem _ hc, hle⟩
+  obtain ⟨b, B'', hb, hF', rfl⟩ := List.forall₂_cons_left_iff.mp hF
+  refine ⟨⟨roots₁, created₁, g.extracts, g.entries, g.states ++ [rootsToEntries roots₁]⟩,
+    hI.next hk (st' := ⟨st.opIdx + 1, st.extCount, h₁⟩) (by rw [hI.opIdx_eq]) hib hnb hrt
+      (by rw [hic, hop]; rfl) [] rfl (by rw [hop]; rfl)
+      [(v, key)] (by rw [hop]; rfl) hfr (hmod.mono Set.subset_union_left) rfl
+      _ (List.append_nil _).symm rfl hinv₁ hI.exts_found hI.exts_orig ?_ ?_, ?_⟩
+  · have hfi := (hperm₁.map fun it => (it.val, it.origKey)).trans
+      (List.perm_append_singleton _ _).symm
+    simpa only [List.map_append, rootsToEntries_map_pair, List.append_assoc] using
+      hfi.append_left (g.entries.map fun e => (e.val, e.origKey))
+  · dsimp only [SHBatchStepRel]
+    rw [List.getElem?_eq_getElem hk, hop]
+    exact ⟨b, B'', hb.1.symm, hb.2.1.symm, hB', hF', rootsToEntries_origKey_le hinv₁⟩
+  · have := (Nat.cast_le (α := ℚ)).mpr hc
+    rw [hI.rt_eq] at hcost_ins
+    push_cast at this
     linarith
 
+/-- An extract-min operation: the step runs `shExtractMin`, writes the 3-word record, and
+re-establishes the loop invariant, at amortized cost `254`. -/
 private theorem shBatch_extract_step {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound)
-    (s₀ : Memory.State) (extBase : ℕ)
-    (hs₀_eq : ∀ a < s₀.frontier, s₀.mem a = (Memory.State.init I.encode).mem a)
-    (hs₀_fr : s₀.frontier = I.encode.length + 1) (hext_ge : s₀.frontier ≤ extBase)
-    (h16 : Fits w 16) (hfuel_fit : Fits w (shFuelBound I.rankThreshold I.ops.length))
-    (st₀ : SHBatchState) (s_cur : Memory.State) (roots₀ : List SHTree) (created₀ : ℕ → ℕ)
-    (extracts₀ : List SHBatchExtract) (extractedEntries₀ : List SHBatchEntry)
-    (states₀ : List (List SHBatchEntry))
-    (hiter : SHBatchIterInv w I s₀ extBase st₀ s_cur roots₀ created₀
-      extracts₀ extractedEntries₀ states₀)
-    (hj_lt : st₀.opIdx < I.ops.length) (hop_j : I.ops[st₀.opIdx] = .extractMin) :
+    {ib nb extBase k : ℕ} {g : SHBatchGhost} {st : SHBatchState} {s : Memory.State}
+    (hI : SHBatchIterInv w I ib nb extBase k g st s) (hk : k < I.ops.length)
+    (hop : I.ops[k] = .extractMin) :
     let env : SHBatchEnv := ⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩
-    let prog := shBatchStep (env, st₀)
-    let st₁ := (Memory.spec 0).clientResult s_cur prog
-    let s₁ := (Memory.spec 0).clientState s_cur prog
-    SHBatchStepSafe w (env, st₀) s_cur ∧
-    (Memory.spec w).ValidHistory s_cur ((Memory.spec w).clientHistory s_cur prog) ∧
-    st₁.opIdx = st₀.opIdx + 1 ∧
-    st₁.handle.itemBase = st₀.handle.itemBase ∧
-    st₁.handle.nodeBase = st₀.handle.nodeBase ∧
-    s₁.frontier = s_cur.frontier ∧
-    ∃ (roots₁ : List SHTree) (created₁ : ℕ → ℕ) (extracts₁ : List SHBatchExtract)
-      (extractedEntries₁ : List SHBatchEntry) (states₁ : List (List SHBatchEntry)),
-      SHBatchIterInv w I s₀ extBase st₁ s₁ roots₁ created₁ extracts₁ extractedEntries₁ states₁ ∧
-      (memoryCost prog s_cur : ℚ) + totalPhi I.rankThreshold roots₁ ≤
-        totalPhi I.rankThreshold roots₀ + 254 := by
-  let j := st₀.opIdx
-  have htake_j : I.ops.take (j + 1) = I.ops.take j ++ [I.ops[j]] :=
-    (List.take_append_getElem hj_lt).symm
-  obtain ⟨haddr_lt, haddr_fit, hidx_fit, hmem_op⟩ :=
-    shBatch_op_setup I hw hs₀_eq hs₀_fr hiter.s_mem hj_lt
-  have htag1 : s_cur.mem (3 + 3 * j) = 1 := by
-    have := hmem_op 0 (by decide); rw [Nat.add_zero, hop_j] at this; exact this
-  have htag_ne0 : s_cur.mem (3 + 3 * j) ≠ 0 := by rw [htag1]; omega
-  have hext_lt_num : st₀.extCount < I.numExtracts := by
-    have hcnt := shBatch_countP_take_le SHOp.isExtract I.ops hj_lt
-    rw [hop_j] at hcnt
-    simp only [SHOp.isExtract, ↓reduceIte] at hcnt
-    have : I.ops.countP SHOp.isExtract = I.numExtracts := rfl
-    have := hiter.ext_cnt; omega
-  have hext_lt_n : st₀.extCount < I.ops.length := by
-    have := I.numInserts_add_numExtracts; omega
-  have hext_addr_lt : extBase + 3 * st₀.extCount + 2 < s_cur.frontier := by
-    have := hiter.fr_cur; omega
-  have hext_addr_fit : Fits w (extBase + 3 * st₀.extCount + 2) :=
-    hiter.inv.wf.fits_of_lt_frontier hext_addr_lt
-  have hext_cnt_fit : Fits w (st₀.extCount + 1) :=
-    hw.of_le (by unfold SHBatchInput.wordBound; omega)
-  have hfuel_ge : shFuelBound st₀.handle.rankThreshold I.ops.length ≤
-      shFuelBound I.rankThreshold I.ops.length := by rw [hiter.rt_eq]
-  obtain ⟨hv_ext, hsafe_ext, hib_ext, hnb_ext, hic_ext, hnc_ext, hrt_ext, hfr_ext,
-      hmem_ext, hemp_ext, hne_ext⟩ :=
-    shExtractMin_spec hiter.inv hfuel_ge hfuel_fit
-  let d_ext := (st₀.handle, shFuelBound I.rankThreshold I.ops.length)
-  let res := (Memory.spec 0).clientResult s_cur (shExtractMin d_ext)
-  let s_mid := (Memory.spec 0).clientState s_cur (shExtractMin d_ext)
-  have hres_fits : Fits w res.found ∧ Fits w res.val ∧ Fits w res.key := by
-    by_cases hemp : roots₀ = []
+    SHBatchStepSafe w (env, st) s ∧
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (shBatchStep (env, st))) ∧
+    ∃ g', SHBatchIterInv w I ib nb extBase (k + 1) g'
+        ((Memory.spec 0).clientResult s (shBatchStep (env, st)))
+        ((Memory.spec 0).clientState s (shBatchStep (env, st))) ∧
+      (memoryCost (shBatchStep (env, st)) s : ℚ) + totalPhi I.rankThreshold g'.roots ≤
+        totalPhi I.rankThreshold g.roots + 254 := by
+  intro env
+  obtain ⟨haddr_lt, haddr_fit, hidx_fit, hcnt_fit, hslot, hslot_fit, hfuel_ge, hfuel_fit,
+    hmem_op⟩ := shBatch_op_setup I hw hI hk
+  have htag : s.mem (3 + 3 * st.opIdx) ≠ 0 := by
+    have := hmem_op 0 (by decide); rw [Nat.add_zero, hop] at this; rw [this]; decide
+  obtain ⟨hv_ext, hsafe_ext, hib, hnb, hic, -, hrt, hfr, hmem_ext, hemp_ext, hne_ext⟩ :=
+    shExtractMin_spec hI.inv hfuel_ge hfuel_fit
+  let d := (st.handle, shFuelBound I.rankThreshold I.ops.length)
+  let res := (Memory.spec 0).clientResult s (shExtractMin d)
+  let s_mid := (Memory.spec 0).clientState s (shExtractMin d)
+  let a₀ := extBase + 3 * st.extCount
+  obtain ⟨hf_fit, hv_fit, hk_fit⟩ : Fits w res.found ∧ Fits w res.val ∧ Fits w res.key := by
+    by_cases hemp : g.roots = []
     · obtain ⟨hf0, hv0, hk0, _⟩ := hemp_ext hemp
       rw [hf0, hv0, hk0]; exact ⟨fits_zero w, fits_zero w, fits_zero w⟩
-    · obtain ⟨hf1, it₀, roots₁, hit_in, hval_it, _, _, _, _, _, _⟩ := hne_ext hemp
-      have hfits := shInv_fits_entry hiter.inv (it₀, res.key) hit_in
-      rw [hf1, ← hval_it]; exact ⟨h16.of_le (by omega), hfits.1, hfits.2⟩
-  have hstep_safe : SHBatchStepSafe w
-      (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀) s_cur :=
-    ⟨haddr_fit, hidx_fit, fun hz => absurd hz htag_ne0,
-      fun _ => ⟨hsafe_ext, hext_addr_fit, hext_cnt_fit⟩⟩
-  have hstep_hv : (Memory.spec w).ValidHistory s_cur
-      ((Memory.spec w).clientHistory s_cur
-        (shBatchStep (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀))) := by
-    dsimp only [shBatchStep]
-    refine validHistory_read_bind (by omega) ?_
-    rw [ite_eq_right (fun hz => absurd hz htag_ne0)]
-    refine validHistory_bind_step hv_ext ?_
-    refine validHistory_write_bind (by rw [hfr_ext]; omega) hres_fits.1 ?_
-    refine validHistory_write_bind (by dsimp only; rw [hfr_ext]; omega) hres_fits.2.1 ?_
-    refine validHistory_write_bind (by dsimp only; rw [hfr_ext]; omega) hres_fits.2.2 ?_
-    exact validHistory_pure w _ _
+    · obtain ⟨hf1, it₀, roots₁, hit_in, hval_it, _⟩ := hne_ext hemp
+      have hfits := shInv_fits_entry hI.inv (it₀, res.key) hit_in
+      rw [hf1, ← hval_it]; exact ⟨hI.inv.fits16.of_le (by omega), hfits.1, hfits.2⟩
   let s₁ : Memory.State :=
-    ⟨Function.update (Function.update (Function.update s_mid.mem
-      (extBase + 3 * st₀.extCount) res.found)
-      (extBase + 3 * st₀.extCount + 1) res.val)
-      (extBase + 3 * st₀.extCount + 2) res.key, s_mid.frontier⟩
-  have hstep_res : (Memory.spec 0).clientResult s_cur
-      (shBatchStep (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀)) =
-      ⟨j + 1, st₀.extCount + 1, res.handle⟩ := by
-    dsimp only [shBatchStep]
-    rw [clientResult_bind_read, ite_eq_right (fun hz => absurd hz htag_ne0),
-      StateTransitionSpec.clientResult_bind,
-      clientResult_bind_write, clientResult_bind_write, clientResult_bind_write,
-      StateTransitionSpec.clientResult_pure]
-  have hstep_st : (Memory.spec 0).clientState s_cur
-      (shBatchStep (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀)) = s₁ := by
-    dsimp only [shBatchStep]
-    rw [clientState_bind_read, ite_eq_right (fun hz => absurd hz htag_ne0),
-      StateTransitionSpec.clientState_bind,
-      clientState_bind_write, clientState_bind_write, clientState_bind_write,
-      StateTransitionSpec.clientState_pure]
-  have hstep_cost : memoryCost
-      (shBatchStep (⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩, st₀)) s_cur =
-      4 + memoryCost (shExtractMin d_ext) s_cur := by
-    dsimp only [shBatchStep, d_ext]
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-      ite_eq_right (fun hz => absurd hz htag_ne0),
-      memoryCost_bind', memoryCost_bind', memoryCost_write,
-      memoryCost_bind', memoryCost_write, memoryCost_bind', memoryCost_write, memoryCost_pure]
-    omega
-  have hs_mid_mem_in : ∀ a < s₀.frontier, s_mid.mem a = s₀.mem a := by
-    intro a ha
-    have hnot : ¬ InSHPool 0 0 I.ops.length (2 * I.ops.length) st₀.handle a := by
-      intro hin
-      rcases hin with ⟨hlo, _⟩ | ⟨hlo, _⟩ <;> have := hiter.item_ge <;> have := hiter.node_ge <;>
-        omega
-    have heq : s_mid.mem a = s_cur.mem a := by
-      by_contra hne; exact hnot (hmem_ext a hne)
-    exact heq.trans (hiter.s_mem a ha)
-  have hs₁_mem_in : ∀ a < s₀.frontier, s₁.mem a = s₀.mem a := by
-    intro a ha
-    have hne0 : a ≠ extBase + 3 * st₀.extCount := by omega
-    have hne1 : a ≠ extBase + 3 * st₀.extCount + 1 := by omega
-    have hne2 : a ≠ extBase + 3 * st₀.extCount + 2 := by omega
-    dsimp only [s₁]
-    rw [Function.update_of_ne hne2, Function.update_of_ne hne1, Function.update_of_ne hne0]
-    exact hs_mid_mem_in a ha
-  have hdisj₁ : ∀ a, extBase ≤ a → a < extBase + 3 * I.ops.length →
-      ¬ InSHPool 0 0 I.ops.length (2 * I.ops.length) res.handle a := by
-    intro a ha1 ha2 hin
-    apply hiter.pool_disj a ha1 ha2
-    dsimp only [InSHPool] at hin ⊢; rw [hib_ext, hnb_ext] at hin; exact hin
-  let ex_cur : SHBatchExtract := ⟨res.found, res.val, res.key⟩
-  have hex_cur_read : SHBatchExtract.readFrom s₁.mem extBase st₀.extCount = ex_cur := by
-    dsimp only [SHBatchExtract.readFrom, ex_cur, s₁]
-    congr 1
-    · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self]
-    · rw [Function.update_of_ne (by omega), Function.update_self]
-    · rw [Function.update_self]
-  have hexts_mem₁ : ∀ k < st₀.extCount + 1,
-      (extracts₀ ++ [ex_cur])[k]? = some (SHBatchExtract.readFrom s₁.mem extBase k) := by
-    intro k hk
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk_lt | rfl
-    · rw [List.getElem?_append_left (by rw [hiter.exts_len]; exact hk_lt)]
-      have hk0 := hiter.exts_mem k hk_lt
-      have hmid : ∀ c < 3, s_mid.mem (extBase + 3 * k + c) = s_cur.mem (extBase + 3 * k + c) := by
-        intro c hc; by_contra hne; exact hiter.pool_disj _ (by omega) (by omega) (hmem_ext _ hne)
-      have hwr : ∀ c < 3, s₁.mem (extBase + 3 * k + c) = s_mid.mem (extBase + 3 * k + c) := by
-        intro c hc; dsimp only [s₁]
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-          Function.update_of_ne (by omega)]
-      have h0 : s₁.mem (extBase + 3 * k) = s_cur.mem (extBase + 3 * k) := by
-        simpa only [Nat.add_zero] using (hwr 0 (by decide)).trans (hmid 0 (by decide))
-      have h1 : s₁.mem (extBase + 3 * k + 1) = s_cur.mem (extBase + 3 * k + 1) :=
-        (hwr 1 (by decide)).trans (hmid 1 (by decide))
-      have h2 : s₁.mem (extBase + 3 * k + 2) = s_cur.mem (extBase + 3 * k + 2) :=
-        (hwr 2 (by decide)).trans (hmid 2 (by decide))
-      simpa only [SHBatchExtract.readFrom, h0, h1, h2] using hk0
-    · rw [List.getElem?_append_right (by rw [hiter.exts_len]), hiter.exts_len, Nat.sub_self,
-        hex_cur_read]
-      rfl
-  have hs₁_agree : ∀ a, InSHPool 0 0 I.ops.length (2 * I.ops.length) res.handle a →
+    ⟨Function.update (Function.update (Function.update s_mid.mem a₀ res.found)
+      (a₀ + 1) res.val) (a₀ + 2) res.key, s_mid.frontier⟩
+  have hft : Memory.FramedTriple w s (shBatchStep (env, st))
+      (memoryCost (shExtractMin d) s + (0 + 1 + 1 + 1) + 1)
+      ({a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a} ∪ Set.Ico a₀ (a₀ + 3))
+      fun r t => r = ⟨st.opIdx + 1, st.extCount + 1, res.handle⟩ ∧ t = s₁ := by
+    dsimp only [shBatchStep, env]
+    refine FramedTriple.read_bind (by omega) ?_
+    simp only [htag, ↓reduceIte]
+    refine FramedTriple.call_eq (FramedTriple.of_realization hv_ext hfr hmem_ext)
+      Set.subset_union_left ?_
+    refine FramedTriple.write_bind_of_mem (by omega) hf_fit
+      (.inr ⟨le_rfl, by omega⟩) ?_
+    refine FramedTriple.write_bind_of_mem (by dsimp only; omega) hv_fit
+      (.inr ⟨by omega, by omega⟩) ?_
+    refine FramedTriple.write_bind_of_mem (by dsimp only; omega) hk_fit
+      (.inr ⟨by omega, by omega⟩) ?_
+    exact FramedTriple.pure ⟨rfl, rfl⟩
+  obtain ⟨hv, hc, hmod, ⟨hr, hs'⟩, hwf₁⟩ :=
+    framedTriple_iff_realization.mp (hft.wellFormed hI.inv.wf)
+  refine ⟨⟨haddr_fit, hidx_fit, fun h => absurd h htag, fun _ => ⟨hsafe_ext, hslot_fit,
+    hcnt_fit⟩⟩, hv, ?_⟩
+  rw [hs'] at hmod hwf₁
+  rw [hr, hs']
+  have hagree : ∀ a, InSHPool 0 0 I.ops.length (2 * I.ops.length) res.handle a →
       s₁.mem a = s_mid.mem a := by
     intro a ha
-    have ha_lt_ext : a < extBase := by
-      rcases ha with ⟨_, hlt⟩ | ⟨_, hlt⟩
-      · have := hiter.item_ext; rw [hib_ext] at hlt; omega
-      · have := hiter.node_ext; rw [hnb_ext] at hlt; omega
-    dsimp only [s₁]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
-  have hwf₁ : Memory.WellFormed w s₁ := by
-    have hwf_mid : Memory.WellFormed w s_mid := wellFormed_clientState hiter.inv.wf hv_ext
-    refine ⟨hwf_mid.frontier_fits, fun a => ?_⟩
-    dsimp only [s₁]
-    by_cases h2 : a = extBase + 3 * st₀.extCount + 2
-    · subst h2; rw [Function.update_self]; exact hres_fits.2.2
-    · rw [Function.update_of_ne h2]
-      by_cases h1 : a = extBase + 3 * st₀.extCount + 1
-      · subst h1; rw [Function.update_self]; exact hres_fits.2.1
-      · rw [Function.update_of_ne h1]
-        by_cases h0 : a = extBase + 3 * st₀.extCount
-        · subst h0; rw [Function.update_self]; exact hres_fits.1
-        · rw [Function.update_of_ne h0]; exact hwf_mid.mem_fits a
-  have htake_items :
-      SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take (j + 1)⟩ =
-        SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take j⟩ := by
-    dsimp only [SHBatchInput.insertedItems]
-    rw [htake_j, List.filterMap_append]
-    dsimp only [j]
-    simp only [List.filterMap_cons, hop_j, List.filterMap_nil, List.append_nil]
-  have hic_next : res.handle.itemCount = (I.ops.take (j + 1)).countP SHOp.isInsert := by
-    rw [htake_j, List.countP_append, hic_ext, hop_j]; dsimp only [j]
-    simp [SHOp.isInsert, hiter.ic_cnt]
-  have hext_sub₁ : ∀ k < st₀.extCount, (extracts₀ ++ [ex_cur])[k]? = extracts₀[k]? :=
-    fun _ hk => List.getElem?_append_left (hiter.exts_len ▸ hk)
-  have hj_some : I.ops[j]? = some .extractMin := by
-    rw [List.getElem?_eq_getElem hj_lt, hop_j]
+    have ha' : a < extBase := Nat.lt_of_not_le fun hge =>
+      hI.not_inPool (.inr hge) (by rwa [InSHPool, hib, hnb] at ha)
+    simp only [s₁, Function.update_apply]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+  let ex_cur : SHBatchExtract := ⟨res.found, res.val, res.key⟩
+  have hnext := hI.next hk (st' := ⟨st.opIdx + 1, st.extCount + 1, res.handle⟩) (s' := s₁)
+    (by rw [hI.opIdx_eq]) hib hnb hrt (by rw [hic, hop]; rfl) [ex_cur] rfl (by rw [hop]; rfl)
+    [] (by rw [hop]; rfl) hfr hmod (by simp [ex_cur, s₁, a₀, SHBatchExtract.readFrom])
   have hex_idx :
-      (extracts₀ ++ [ex_cur])[(I.ops.take j).countP SHOp.isExtract]? = some ex_cur := by
-    rw [List.getElem?_append_right (by dsimp only [j]; rw [hiter.exts_len, hiter.ext_cnt]),
-      hiter.exts_len, ← hiter.ext_cnt, Nat.sub_self]
+      (g.extracts ++ [ex_cur])[(I.ops.take k).countP SHOp.isExtract]? = some ex_cur := by
+    rw [← hI.ext_cnt, ← hI.exts_eq, List.getElem?_append_right (by simp), List.length_map,
+      List.length_range, Nat.sub_self]
     rfl
-  obtain ⟨roots₁, extractedEntries₁, hinv₁, hfound₁, horig₁, hperm₁, horig_next, hcor_next,
-      hrel_cur, hcost_le⟩ :
-      ∃ (roots₁ : List SHTree) (extractedEntries₁ : List SHBatchEntry),
-        SHInv w 0 0 I.ops.length (2 * I.ops.length) res.handle roots₁ created₀ s₁ ∧
-        ((extracts₀ ++ [ex_cur]).filter (fun ex => decide (ex.found = 1))).map
-          (fun ex => (ex.val, ex.key)) =
-          extractedEntries₁.map (fun e => (e.val, e.ckey)) ∧
-        (∀ e ∈ extractedEntries₁, e.origKey ≤ e.ckey) ∧
-        ((extractedEntries₁ ++ rootsToEntries roots₁).map (fun e => (e.val, e.origKey))).Perm
-          (SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take (j + 1)⟩) ∧
-        (∀ e ∈ rootsToEntries roots₁, e.origKey ≤ e.ckey) ∧
-        2 ^ I.rankThreshold *
-          ((rootsToEntries roots₁).filter (fun e => decide (e.origKey < e.ckey))).length ≤
-          12 * (I.ops.take (j + 1)).countP SHOp.isInsert ∧
-        SHBatchStepRel I (extracts₀ ++ [ex_cur]) j
-          (rootsToEntries roots₀) (rootsToEntries roots₁) ∧
-        (memoryCost (shExtractMin d_ext) s_cur : ℚ) + totalPhi I.rankThreshold roots₁ ≤
-          totalPhi I.rankThreshold roots₀ + 250 := by
-    by_cases hemp : roots₀ = []
-    · subst hemp
-      obtain ⟨hf0, hv0, hk0, hh_eq, hs_mid_eq, hm0⟩ := hemp_ext rfl
-      have hinv_mid :
-          SHInv w 0 0 I.ops.length (2 * I.ops.length) res.handle [] created₀ s_mid := by
-        rw [show res.handle = st₀.handle from hh_eq, show s_mid = s_cur from hs_mid_eq]
-        exact hiter.inv
-      refine ⟨[], extractedEntries₀, hinv_mid.congr_outside hwf₁ rfl hs₁_agree, ?_,
-        hiter.exts_orig, by dsimp only [j]; rw [htake_items]; exact hiter.perm,
-        (fun _ h => by simp [rootsToEntries, forestEntries] at h), ?_, ?_, ?_⟩
-      · rw [List.filter_append]; simp only [List.filter_cons, List.filter_nil, ex_cur]
-        rw [show res.found = 0 from hf0, decide_eq_false (by omega)]
-        simp only [Bool.false_eq_true, ↓reduceIte, List.append_nil]
-        exact hiter.exts_found
-      · simp only [rootsToEntries, forestEntries, List.flatMap_nil, List.map_nil,
-          List.filter_nil, List.length_nil, Nat.mul_zero, Nat.zero_le]
-      · dsimp only [SHBatchStepRel]; rw [hj_some]
-        refine ⟨ex_cur, hex_idx, fun _ => ⟨?_, rfl⟩, fun hne => absurd rfl hne⟩
-        simp only [ex_cur]
-        rw [show res.found = 0 from hf0, show res.val = 0 from hv0,
+  have hcost := (Nat.cast_le (α := ℚ)).mpr hc
+  push_cast at hcost
+  by_cases hemp : g.roots = []
+  · obtain ⟨hf0, hv0, hk0, hh_eq, hs_mid_eq, hm0⟩ := hemp_ext hemp
+    have hinv_mid :
+        SHInv w 0 0 I.ops.length (2 * I.ops.length) res.handle g.roots g.created s_mid := by
+      rw [show res.handle = st.handle from hh_eq, show s_mid = s from hs_mid_eq]; exact hI.inv
+    refine ⟨⟨g.roots, g.created, g.extracts ++ [ex_cur], g.entries,
+        g.states ++ [rootsToEntries g.roots]⟩,
+      hnext _ rfl rfl (hinv_mid.congr_outside hwf₁ rfl hagree) ?_ hI.exts_orig
+        (by rw [List.append_nil]) ?_, ?_⟩
+    · rw [List.filter_append]; simp only [List.filter_cons, List.filter_nil, ex_cur]
+      rw [show res.found = 0 from hf0, decide_eq_false (by omega)]
+      simpa only [Bool.false_eq_true, ↓reduceIte, List.append_nil] using hI.exts_found
+    · dsimp only [SHBatchStepRel]
+      rw [List.getElem?_eq_getElem hk, hop]
+      refine ⟨ex_cur, hex_idx, fun _ => ⟨?_, by rw [hemp]; rfl⟩, fun hne => absurd ?_ hne⟩
+      · simp only [ex_cur]; rw [show res.found = 0 from hf0, show res.val = 0 from hv0,
           show res.key = 0 from hk0]
-      · simp only [totalPhi_nil]; rw [hm0]; norm_num
-    · obtain ⟨hf1, it₀, roots₁, hit_in, hval_it, horig_it, hmin_it, hinv_mid,
-          hperm_it, hentries_ext, hcost_ext⟩ := hne_ext hemp
-      have hinv₁ := hinv_mid.congr_outside hwf₁ rfl hs₁_agree
-      let e_pop : SHBatchEntry := ⟨it₀.val, it₀.origKey, res.key⟩
-      have horig_next : ∀ e ∈ rootsToEntries roots₁, e.origKey ≤ e.ckey := by
-        intro e he; simp only [rootsToEntries, List.mem_map] at he
-        rcases he with ⟨p, hp, rfl⟩; exact hinv₁.origKey_le_ckey p hp
-      refine ⟨roots₁, extractedEntries₀ ++ [e_pop], hinv₁, ?_, ?_, ?_, horig_next, ?_, ?_, ?_⟩
-      · rw [List.filter_append]; simp only [List.filter_cons, List.filter_nil, ex_cur]
-        rw [show res.found = 1 from hf1, decide_eq_true rfl]
-        simp only [↓reduceIte, List.map_append, List.map_cons, List.map_nil, hiter.exts_found]
-        dsimp only [e_pop]; rw [show it₀.val = res.val from hval_it]
-      · intro e he
-        rcases List.mem_append.mp he with h1 | h2
-        · exact hiter.exts_orig e h1
-        · simp only [List.mem_singleton] at h2; rw [h2]; exact horig_it
-      · rw [htake_items]
-        have hfi :
-            ((e_pop :: rootsToEntries roots₁).map (fun e => (e.val, e.origKey))).Perm
-              ((rootsToEntries roots₀).map (fun e => (e.val, e.origKey))) := by
-          rw [List.map_cons, rootsToEntries_map_pair, rootsToEntries_map_pair]
-          simpa only [e_pop, List.map_cons] using hperm_it.map (fun it => (it.val, it.origKey))
-        have h1 : (((extractedEntries₀ ++ [e_pop]) ++ rootsToEntries roots₁).map
-            (fun e => (e.val, e.origKey))).Perm
-            (extractedEntries₀.map (fun e => (e.val, e.origKey)) ++
-              (e_pop :: rootsToEntries roots₁).map (fun e => (e.val, e.origKey))) := by
-          simp only [List.map_append, List.map_cons, List.append_assoc, List.cons_append]
-          exact List.Perm.refl _
-        have h2 : (extractedEntries₀.map (fun e => (e.val, e.origKey)) ++
-            (e_pop :: rootsToEntries roots₁).map (fun e => (e.val, e.origKey))).Perm
-            ((extractedEntries₀ ++ rootsToEntries roots₀).map (fun e => (e.val, e.origKey))) := by
-          rw [List.map_append]; exact List.Perm.append_left _ hfi
-        exact h1.trans (h2.trans hiter.perm)
-      · have hcb := shInv_corrupted_le hinv₁
-        dsimp only [res] at hic_next
-        rw [hrt_ext, hiter.rt_eq, Nat.sub_zero, hic_next] at hcb
-        rw [rootsToEntries_corrupted_length]; exact hcb
-      · dsimp only [SHBatchStepRel]; rw [hj_some]
-        refine ⟨ex_cur, hex_idx, fun hemp' => ?_, fun _ => ?_⟩
-        · have hfe_empty : forestEntries roots₀ = [] := List.length_eq_zero_iff.mp (by
-            simpa only [rootsToEntries, List.length_map, List.length_nil] using
-              congrArg List.length hemp')
-          rw [hfe_empty] at hit_in; exact absurd hit_in List.not_mem_nil
-        · obtain ⟨pre₀, suf₀, hfe₀⟩ := List.append_of_mem hit_in
-          let L₀ := pre₀ ++ suf₀
-          have hfe₀_perm : (forestEntries roots₀).Perm ((it₀, res.key) :: L₀) := by
-            rw [hfe₀]; exact List.perm_middle
-          have hnd₀ : (it₀ :: L₀.map Prod.fst).Nodup := by
-            have hpm : (it₀ :: L₀.map Prod.fst).Perm (forestItems roots₀) := by
-              simpa only [List.map_cons, forestItems] using hfe₀_perm.symm.map Prod.fst
-            exact hpm.nodup_iff.mpr (forestItems_nodup hiter.inv)
-          rw [List.nodup_cons] at hnd₀
-          have hfst_perm : ((forestEntries roots₁).map Prod.fst).Perm (L₀.map Prod.fst) := by
-            have h1 : (it₀ :: (forestEntries roots₁).map Prod.fst).Perm (forestItems roots₀) :=
-              hperm_it
-            have h2 : (forestItems roots₀).Perm (it₀ :: L₀.map Prod.fst) := by
-              simpa only [List.map_cons, forestItems] using hfe₀_perm.map Prod.fst
-            exact (h1.trans h2).cons_inv
-          have hle_L₀ : ∀ p ∈ forestEntries roots₁, ∃ c₀, (p.1, c₀) ∈ L₀ ∧ c₀ ≤ p.2 := by
-            intro p hp
-            rcases hentries_ext p hp with ⟨c₀, hc₀_in, hc₀_le⟩
-            have hc₀_in' : (p.1, c₀) ∈ (it₀, res.key) :: L₀ := hfe₀_perm.mem_iff.mp hc₀_in
-            rcases List.mem_cons.mp hc₀_in' with heq | hmem
-            · exfalso
-              have hp1 : p.1 ∈ L₀.map Prod.fst :=
-                hfst_perm.mem_iff.mp (List.mem_map_of_mem hp)
-              have hpit : p.1 = it₀ := congrArg Prod.fst heq
-              rw [hpit] at hp1; exact hnd₀.1 hp1
-            · exact ⟨c₀, hmem, hc₀_le⟩
-          obtain ⟨L₁', hperm_L₁', hf2_L₁'⟩ :=
-            forall₂_perm_of_nodup_le hfst_perm hnd₀.2 hle_L₀
-          let toBatch : SHItem × ℕ → SHBatchEntry := fun p => ⟨p.1.val, p.1.origKey, p.2⟩
-          refine ⟨e_pop, L₀.map toBatch, L₁'.map toBatch, ?_, ?_, horig_it, ?_, ?_,
-            forall₂_rootsToEntries_map hf2_L₁'⟩
-          · simpa only [rootsToEntries, List.map_cons, e_pop] using hfe₀_perm.map toBatch
-          · simp only [ex_cur, e_pop]
-            rw [show res.found = 1 from hf1, show it₀.val = res.val from hval_it]
-          · intro p hp; rcases List.mem_map.mp hp with ⟨q, hq, rfl⟩; exact hmin_it q hq
-          · simpa only [rootsToEntries] using hperm_L₁'.map toBatch
-      · rw [hiter.rt_eq] at hcost_ext; exact hcost_ext
-  let states₁ := states₀ ++ [rootsToEntries roots₁]
-  obtain ⟨hstates₁_len, hstates₁_head, hstates₁_last, hstates_orig₁, hstates_cor₁, hstep₁⟩ :=
-    shBatch_states_append hj_lt hiter.states_len hiter.states_head hiter.states_last
-      hiter.states_orig hiter.states_cor hiter.ext_cnt.symm hext_sub₁ hiter.step
-      horig_next hcor_next hrel_cur
-  refine ⟨hstep_safe, hstep_hv, by rw [hstep_res], by rw [hstep_res, hib_ext],
-    by rw [hstep_res, hnb_ext], by rw [hstep_st]; exact hfr_ext,
-    roots₁, created₀, extracts₀ ++ [ex_cur], extractedEntries₁, states₁, ?_, ?_⟩
-  · rw [hstep_res, hstep_st]
-    exact
-      { opIdx_le := hj_lt
-        fr_cur := by dsimp only [s₁]; rw [hfr_ext]; exact hiter.fr_cur
-        s_mem := hs₁_mem_in
-        ext_cnt := by
-          rw [htake_j, List.countP_append, hop_j]; dsimp only [j]
-          simp [SHOp.isExtract, hiter.ext_cnt]
-        ic_cnt := hic_next
-        rt_eq := by rw [hrt_ext, hiter.rt_eq]
-        item_ge := by rw [hib_ext]; exact hiter.item_ge
-        node_ge := by rw [hnb_ext]; exact hiter.node_ge
-        item_ext := by rw [hib_ext]; exact hiter.item_ext
-        node_ext := by rw [hnb_ext]; exact hiter.node_ext
-        pool_disj := hdisj₁
-        inv := hinv₁
-        exts_len := by simp only [List.length_append, List.length_singleton, hiter.exts_len]
-        exts_mem := hexts_mem₁
-        exts_found := hfound₁
-        exts_orig := horig₁
-        perm := hperm₁
-        states_len := hstates₁_len
-        states_head := hstates₁_head
-        states_last := hstates₁_last
-        states_orig := hstates_orig₁
-        states_cor := hstates_cor₁
-        step := hstep₁ }
-  · rw [hstep_cost]; push_cast; linarith
+      · rw [hemp]; rfl
+    · rw [hm0, Nat.cast_zero] at hcost; rw [hemp]; linarith
+  · obtain ⟨hf1, it₀, roots₁, hit_in, hval_it, horig_it, hmin_it, hinv_mid,
+        hperm_it, hentries_ext, hcost_ext⟩ := hne_ext hemp
+    let e_pop : SHBatchEntry := ⟨it₀.val, it₀.origKey, res.key⟩
+    refine ⟨⟨roots₁, g.created, g.extracts ++ [ex_cur], g.entries ++ [e_pop],
+        g.states ++ [rootsToEntries roots₁]⟩,
+      hnext _ rfl rfl (hinv_mid.congr_outside hwf₁ rfl hagree) ?_ ?_ ?_ ?_, ?_⟩
+    · rw [List.filter_append]; simp only [List.filter_cons, List.filter_nil, ex_cur]
+      rw [show res.found = 1 from hf1, decide_eq_true rfl]
+      simp only [↓reduceIte, List.map_append, List.map_cons, List.map_nil, hI.exts_found]
+      dsimp only [e_pop]; rw [show it₀.val = res.val from hval_it]
+    · simpa [or_imp, forall_and, e_pop] using ⟨hI.exts_orig, horig_it⟩
+    · simpa only [List.map_append, List.map_cons, List.map_nil, List.append_assoc,
+        List.singleton_append, List.append_nil, rootsToEntries_map_pair] using
+        (hperm_it.map fun it => (it.val, it.origKey)).append_left
+          (g.entries.map fun e => (e.val, e.origKey))
+    · dsimp only [SHBatchStepRel]
+      rw [List.getElem?_eq_getElem hk, hop]
+      refine ⟨ex_cur, hex_idx, fun hemp' => absurd ?_ hemp, fun _ => ?_⟩
+      · rw [rootsToEntries, List.map_eq_nil_iff] at hemp'
+        rw [hemp'] at hit_in; exact absurd hit_in List.not_mem_nil
+      obtain ⟨pre₀, suf₀, hfe₀⟩ := List.append_of_mem hit_in
+      have hfe₀_perm : (forestEntries g.roots).Perm ((it₀, res.key) :: (pre₀ ++ suf₀)) := by
+        rw [hfe₀]; exact List.perm_middle
+      have hfst_perm : ((forestEntries roots₁).map Prod.fst).Perm
+          ((pre₀ ++ suf₀).map Prod.fst) :=
+        (hperm_it.trans (hfe₀_perm.map Prod.fst)).cons_inv
+      obtain ⟨B', hB', hF⟩ := exists_forall₂_entries hfst_perm
+        (fun _ hp => hfe₀_perm.symm.subset (List.mem_cons_of_mem _ hp)) (forestItems_nodup hI.inv)
+        hentries_ext
+      refine ⟨e_pop, (pre₀ ++ suf₀).map SHBatchEntry.ofPair, B', ?_, ?_, horig_it, ?_, hB', hF⟩
+      · exact hfe₀_perm.map SHBatchEntry.ofPair
+      · simp only [ex_cur, e_pop]
+        rw [show res.found = 1 from hf1, show it₀.val = res.val from hval_it]
+      · intro p hp; obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp; exact hmin_it q hq
+    · rw [hI.rt_eq] at hcost_ext; linarith
 
-private theorem shBatch_iterate_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound)
-    (s₀ : Memory.State) (extBase : ℕ)
-    (hs₀_eq : ∀ a < s₀.frontier, s₀.mem a = (Memory.State.init I.encode).mem a)
-    (hs₀_fr : s₀.frontier = I.encode.length + 1) (hext_ge : s₀.frontier ≤ extBase)
-    (h16 : Fits w 16) (hfuel_fit : Fits w (shFuelBound I.rankThreshold I.ops.length))
-    (m : ℕ) (st₀ : SHBatchState) (s_cur : Memory.State)
-    (hm_eq : st₀.opIdx + m = I.ops.length)
-    (roots₀ : List SHTree) (created₀ : ℕ → ℕ)
-    (extracts₀ : List SHBatchExtract) (extractedEntries₀ : List SHBatchEntry)
-    (states₀ : List (List SHBatchEntry))
-    (hiter : SHBatchIterInv w I s₀ extBase st₀ s_cur roots₀ created₀
-      extracts₀ extractedEntries₀ states₀) :
+/-- Potential of the batch loop after `k` operations: the soft-heap potential plus the amortized
+credit of the remaining operations. -/
+private def shBatchPot (I : SHBatchInput) (k : ℕ) (g : SHBatchGhost) : ℚ :=
+  totalPhi I.rankThreshold g.roots +
+    ((240 * (I.rankThreshold : ℚ) + 523) * ((I.ops.drop k).countP SHOp.isInsert : ℕ) +
+      254 * ((I.ops.drop k).countP SHOp.isExtract : ℕ))
+
+/-- One step of the batch loop in the form `iterate_rat_witness_spec` takes. -/
+private theorem shBatch_step {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound)
+    {ib nb extBase k : ℕ} {g : SHBatchGhost} {st : SHBatchState} {s : Memory.State}
+    (hI : SHBatchIterInv w I ib nb extBase k g st s) (hk : k < I.ops.length) :
     let env : SHBatchEnv := ⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩
-    let prog := iterate shBatchStep env m st₀
-    let st' := (Memory.spec 0).clientResult s_cur prog
-    let s' := (Memory.spec 0).clientState s_cur prog
-    iterationSafe shBatchStep SHBatchStepSafe w env m st₀ s_cur ∧
-    (Memory.spec w).ValidHistory s_cur ((Memory.spec w).clientHistory s_cur prog) ∧
-    st'.opIdx = I.ops.length ∧
-    st'.extCount = I.numExtracts ∧
-    st'.handle.itemBase = st₀.handle.itemBase ∧
-    st'.handle.nodeBase = st₀.handle.nodeBase ∧
-    st'.handle.itemCount = I.numInserts ∧
-    st'.handle.rankThreshold = I.rankThreshold ∧
-    s'.frontier = s_cur.frontier ∧
-    ∃ (roots' : List SHTree) (created' : ℕ → ℕ) (extracts' : List SHBatchExtract)
-      (extractedEntries' : List SHBatchEntry) (states' : List (List SHBatchEntry)),
-      SHInv w 0 0 I.ops.length (2 * I.ops.length) st'.handle roots' created' s' ∧
-      extracts'.length = I.numExtracts ∧
-      (List.range I.numExtracts).map (SHBatchExtract.readFrom s'.mem extBase) = extracts' ∧
-      (extracts'.filter (fun ex => decide (ex.found = 1))).map (fun ex => (ex.val, ex.key)) =
-        extractedEntries'.map (fun e => (e.val, e.ckey)) ∧
-      (∀ e ∈ extractedEntries', e.origKey ≤ e.ckey) ∧
-      ((extractedEntries' ++ rootsToEntries roots').map (fun e => (e.val, e.origKey))).Perm
-        I.insertedItems ∧
-      states'.length = I.ops.length + 1 ∧
-      states'.head? = some [] ∧
-      states'.getLast? = some (rootsToEntries roots') ∧
-      (∀ m' ≤ I.ops.length, ∀ st : List SHBatchEntry,
-        states'[m']? = some st → ∀ e ∈ st, e.origKey ≤ e.ckey) ∧
-      (∀ m' ≤ I.ops.length, ∀ st : List SHBatchEntry,
-        states'[m']? = some st →
-        2 ^ I.rankThreshold * (st.filter (fun e => decide (e.origKey < e.ckey))).length ≤
-          12 * (I.ops.take m').countP SHOp.isInsert) ∧
-      (∀ j < I.ops.length,
-        ∃ st st' : List SHBatchEntry,
-          states'[j]? = some st ∧ states'[j + 1]? = some st' ∧
-          SHBatchStepRel I extracts' j st st') ∧
-      (memoryCost prog s_cur : ℚ) + totalPhi I.rankThreshold roots' ≤
-        totalPhi I.rankThreshold roots₀ +
-          (240 * (I.rankThreshold : ℚ) + 523) *
-            (((I.ops.drop st₀.opIdx).countP SHOp.isInsert : ℕ) : ℚ) +
-          254 * (((I.ops.drop st₀.opIdx).countP SHOp.isExtract : ℕ) : ℚ) := by
-  induction m generalizing st₀ s_cur roots₀ created₀ extracts₀ extractedEntries₀ states₀ with
-  | zero =>
-    dsimp only
-    have hop_eq : st₀.opIdx = I.ops.length := by omega
-    have htake : I.ops.take st₀.opIdx = I.ops := by rw [hop_eq, List.take_length]
-    have hdrop : I.ops.drop st₀.opIdx = [] := by rw [hop_eq, List.drop_eq_nil_iff]
-    have hext_eq : st₀.extCount = I.numExtracts := by rw [hiter.ext_cnt, htake]; rfl
-    have hic_eq : st₀.handle.itemCount = I.numInserts := by rw [hiter.ic_cnt, htake]; rfl
-    have hlast : states₀.getLast? = some (rootsToEntries roots₀) := by
-      rw [List.getLast?_eq_getElem?, hiter.states_len, Nat.add_sub_cancel]
-      exact hiter.states_last
-    have hrange :
-        (List.range I.numExtracts).map (SHBatchExtract.readFrom s_cur.mem extBase) = extracts₀ := by
-      refine List.ext_getElem ?_ (fun k hk1 hk2 => ?_)
-      · rw [List.length_map, List.length_range, hiter.exts_len, hext_eq]
-      · rw [List.getElem_map, List.getElem_range]
-        have hk1' : k < I.numExtracts := by
-          simpa only [List.length_map, List.length_range] using hk1
-        have hm := hiter.exts_mem k (hext_eq ▸ hk1')
-        have heq : extracts₀[k]? = some extracts₀[k] := List.getElem?_eq_getElem hk2
-        rw [hm] at heq; exact Option.some.inj heq
-    refine ⟨trivial, validHistory_pure w s_cur st₀, hop_eq, hext_eq, rfl, rfl, hic_eq, hiter.rt_eq,
-      rfl, roots₀, created₀, extracts₀, extractedEntries₀, states₀, hiter.inv,
-      hext_eq ▸ hiter.exts_len, hrange, hiter.exts_found, hiter.exts_orig,
-      by simpa only [htake] using hiter.perm, hop_eq ▸ hiter.states_len, hiter.states_head, hlast,
-      by simpa only [hop_eq] using hiter.states_orig,
-      by simpa only [hop_eq] using hiter.states_cor,
-      by simpa only [hop_eq] using hiter.step, ?_⟩
-    rw [hdrop]
-    simp only [iterate, memoryCost_pure, Nat.cast_zero, zero_add, List.countP_nil, mul_zero,
-      add_zero, le_rfl]
-  | succ m ih =>
-    dsimp only
-    let j := st₀.opIdx
-    have hj_lt : j < I.ops.length := by omega
-    have hdrop_j : I.ops.drop j = I.ops[j] :: I.ops.drop (j + 1) :=
-      List.drop_eq_getElem_cons hj_lt
-    let env : SHBatchEnv := ⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩
-    let stepProg := shBatchStep (env, st₀)
-    let st₁ := (Memory.spec 0).clientResult s_cur stepProg
-    let s₁ := (Memory.spec 0).clientState s_cur stepProg
-    have hstep : SHBatchStepSafe w (env, st₀) s_cur ∧
-        (Memory.spec w).ValidHistory s_cur ((Memory.spec w).clientHistory s_cur stepProg) ∧
-        st₁.opIdx = j + 1 ∧
-        st₁.handle.itemBase = st₀.handle.itemBase ∧
-        st₁.handle.nodeBase = st₀.handle.nodeBase ∧
-        s₁.frontier = s_cur.frontier ∧
-        ∃ (roots₁ : List SHTree) (created₁ : ℕ → ℕ) (extracts₁ : List SHBatchExtract)
-          (extractedEntries₁ : List SHBatchEntry) (states₁ : List (List SHBatchEntry)),
-          SHBatchIterInv w I s₀ extBase st₁ s₁ roots₁ created₁ extracts₁ extractedEntries₁ states₁ ∧
-          (memoryCost stepProg s_cur : ℚ) + totalPhi I.rankThreshold roots₁ ≤
-            totalPhi I.rankThreshold roots₀ +
-              (240 * (I.rankThreshold : ℚ) + 523) *
-                (if I.ops[j].isInsert then (1 : ℚ) else 0) +
-              254 * (if I.ops[j].isExtract then (1 : ℚ) else 0) := by
-      cases hop_j : I.ops[j] with
-      | insert v k =>
-        obtain ⟨hsafe, hv, hop1, hib, hnb, hfr, r₁, c₁, ex₁, ee₁, st₁s, hinv₁, hcost₁⟩ :=
-          shBatch_insert_step I hw s₀ extBase hs₀_eq hs₀_fr hext_ge hfuel_fit
-            st₀ s_cur roots₀ created₀ extracts₀ extractedEntries₀ states₀ hiter hj_lt hop_j
-        refine ⟨hsafe, hv, hop1, hib, hnb, hfr, r₁, c₁, ex₁, ee₁, st₁s, hinv₁, ?_⟩
-        simp only [SHOp.isInsert, SHOp.isExtract, ↓reduceIte, Bool.false_eq_true, mul_one,
-          mul_zero, add_zero]
-        exact hcost₁
-      | extractMin =>
-        obtain ⟨hsafe, hv, hop1, hib, hnb, hfr, r₁, c₁, ex₁, ee₁, st₁s, hinv₁, hcost₁⟩ :=
-          shBatch_extract_step I hw s₀ extBase hs₀_eq hs₀_fr hext_ge h16 hfuel_fit
-            st₀ s_cur roots₀ created₀ extracts₀ extractedEntries₀ states₀ hiter hj_lt hop_j
-        refine ⟨hsafe, hv, hop1, hib, hnb, hfr, r₁, c₁, ex₁, ee₁, st₁s, hinv₁, ?_⟩
-        simp only [SHOp.isInsert, SHOp.isExtract, ↓reduceIte, Bool.false_eq_true, mul_one,
-          mul_zero, add_zero]
-        exact hcost₁
-    rcases hstep with ⟨hstep_safe, hstep_hv, hop₁, hib₁, hnb₁, hfr₁,
-      roots₁, created₁, extracts₁, extractedEntries₁, states₁, hiter₁, hstep_cost⟩
-    obtain ⟨hih_safe, hih_hv, hih_op, hih_ext, hih_ib, hih_nb, hih_ic, hih_rt, hih_fr,
-        roots', created', extracts', extractedEntries', states', hinv', hlen', hrange',
-        hfound', horig', hperm', hslen', hshead', hslast', horig_s', hcor_s', hstep', hcost'⟩ :=
-      ih st₁ s₁ (by omega) roots₁ created₁ extracts₁ extractedEntries₁ states₁ hiter₁
-    rw [show iterate shBatchStep env (m + 1) st₀ =
-        (stepProg >>= iterate shBatchStep env m) from rfl]
-    rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
-    refine ⟨⟨hstep_safe, hih_safe⟩, validHistory_bind_step hstep_hv hih_hv,
-      hih_op, hih_ext, hih_ib.trans hib₁, hih_nb.trans hnb₁, hih_ic, hih_rt, hih_fr.trans hfr₁,
-      roots', created', extracts', extractedEntries', states', hinv', hlen', hrange',
-      hfound', horig', hperm', hslen', hshead', hslast', horig_s', hcor_s', hstep', ?_⟩
-    rw [hop₁] at hcost'
-    dsimp only [env, st₁, s₁] at hcost' hstep_cost ⊢
-    rw [memoryCost_bind', hdrop_j]
-    simp only [List.countP_cons, Nat.cast_add]
-    cases hcase : I.ops[j] <;> simp only [hcase, SHOp.isInsert, SHOp.isExtract, ↓reduceIte,
-      Bool.false_eq_true, Nat.cast_one, Nat.cast_zero] at hstep_cost ⊢ <;>
-      linarith
+    SHBatchStepSafe w (env, st) s ∧
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (shBatchStep (env, st))) ∧
+    let st' := (Memory.spec 0).clientResult s (shBatchStep (env, st))
+    let s' := (Memory.spec 0).clientState s (shBatchStep (env, st))
+    ∃ g', SHBatchIterInv w I ib nb extBase (k + 1) g' st' s' ∧
+      (memoryCost (shBatchStep (env, st)) s : ℚ) + shBatchPot I (k + 1) g' ≤
+        shBatchPot I k g + 0 ∧
+      Memory.Modifies Set.univ s s' := by
+  intro env
+  have hmod : Memory.Modifies Set.univ s ((Memory.spec 0).clientState s (shBatchStep (env, st))) :=
+    ⟨frontier_le_clientState s _, fun _ _ h => (h trivial).elim⟩
+  simp only [shBatchPot, List.drop_eq_getElem_cons hk, List.countP_cons]
+  cases hop : I.ops[k] with
+  | insert v key =>
+    obtain ⟨hsafe, hv, g', hI', hcost⟩ := shBatch_insert_step I hw hI hk hop
+    refine ⟨hsafe, hv, g', hI', ?_, hmod⟩
+    simp only [SHOp.isInsert, SHOp.isExtract, ↓reduceIte, Bool.false_eq_true]
+    push_cast; linarith
+  | extractMin =>
+    obtain ⟨hsafe, hv, g', hI', hcost⟩ := shBatch_extract_step I hw hI hk hop
+    refine ⟨hsafe, hv, g', hI', ?_, hmod⟩
+    simp only [SHOp.isInsert, SHOp.isExtract, ↓reduceIte, Bool.false_eq_true]
+    push_cast; linarith
+
 public section
 
 /-- Full end-to-end specification of `shBatchProg` on `Memory.State.init I.encode` whenever
@@ -1602,326 +1160,169 @@ theorem shBatchProg_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) 
         trace.corrupted ∧
       res.corCount = trace.corrupted.length ∧
       2 ^ I.rankThreshold * res.corCount ≤ 12 * I.numInserts := by
-  let rt := I.rankThreshold
-  let n := I.ops.length
-  let s₀ := Memory.State.init I.encode
+  have hfr₀ : (Memory.State.init I.encode).frontier = I.encode.length + 1 := rfl
+  have hlen := I.encode_length
+  have hwb : 34 * I.ops.length + 34 + shFuelBound I.rankThreshold I.ops.length ≤ I.wordBound := by
+    unfold SHBatchInput.wordBound; omega
   have hin : InputFits w I.encode := I.inputFits_encode hw
-  have hfit_len : Fits w (I.encode.length + 1) :=
-    hw.of_le (by rw [I.encode_length]; unfold SHBatchInput.wordBound shFuelBound; nlinarith)
-  have hwf₀ : Memory.WellFormed w s₀ := Memory.wellFormed_init hin hfit_len
-  have h16 : Fits w 16 := hw.of_le (by unfold SHBatchInput.wordBound; omega)
-  have hfuel_fit : Fits w (shFuelBound rt n) :=
-    hw.of_le (by dsimp only [rt, n]; unfold SHBatchInput.wordBound; omega)
-  have halloc_fit : Fits w (s₀.frontier + 3 * (n + 1) + 12 * (2 * n + 1) + 16) := by
-    refine hw.of_le ?_
-    change I.encode.length + 1 + 3 * (n + 1) + 12 * (2 * n + 1) + 16 ≤ _
-    rw [I.encode_length]
-    unfold SHBatchInput.wordBound shFuelBound
-    nlinarith
+  have hwf₀ := Memory.wellFormed_init hin (hw.of_le (by omega))
+  have h16 : Fits w 16 := hw.of_le (by omega)
+  have hfuel_fit : Fits w (shFuelBound I.rankThreshold I.ops.length) := hw.of_le (by omega)
+  have halloc_fit : Fits w ((Memory.State.init I.encode).frontier + 3 * (I.ops.length + 1) +
+      12 * (2 * I.ops.length + 1) + 16) := hw.of_le (by omega)
   obtain ⟨hv_alloc, hmc_alloc, hpool1, hpool2, hs₁_fr, hs₁_mem, hwf₁⟩ :=
     allocPool_spec hwf₀ halloc_fit
-  obtain ⟨pool, hpool_def⟩ :
-      ∃ pool, pool = (Memory.spec 0).clientResult s₀ (allocPool n (2 * n)) := ⟨_, rfl⟩
-  obtain ⟨s₁, hs₁_def⟩ :
-      ∃ s₁, s₁ = (Memory.spec 0).clientState s₀ (allocPool n (2 * n)) := ⟨_, rfl⟩
-  rw [← hpool_def] at hpool1 hpool2
-  rw [← hs₁_def] at hs₁_fr hs₁_mem hwf₁
+  set pool := (Memory.spec 0).clientResult (Memory.State.init I.encode)
+    (allocPool I.ops.length (2 * I.ops.length))
+  set s₁ := (Memory.spec 0).clientState (Memory.State.init I.encode)
+    (allocPool I.ops.length (2 * I.ops.length))
   let extBase := s₁.frontier
-  let s₂ : Memory.State := ⟨s₁.mem, s₁.frontier + 3 * n⟩
-  let corBase := s₂.frontier
-  let s₃ : Memory.State := ⟨s₂.mem, s₂.frontier + n⟩
-  have hs₂_fit : Fits w (s₁.frontier + 3 * n) := by
-    refine hw.of_le ?_
-    rw [hs₁_fr]
-    change I.encode.length + 1 + 3 * (n + 1) + 12 * (2 * n + 1) + 3 * n ≤ _
-    rw [I.encode_length]
-    unfold SHBatchInput.wordBound shFuelBound
-    nlinarith
-  have hs₃_fit : Fits w (s₂.frontier + n) := by
-    refine hw.of_le ?_
-    change s₁.frontier + 3 * n + n ≤ _
-    rw [hs₁_fr]
-    change I.encode.length + 1 + 3 * (n + 1) + 12 * (2 * n + 1) + 3 * n + n ≤ _
-    rw [I.encode_length]
-    unfold SHBatchInput.wordBound shFuelBound
-    nlinarith
-  have hv_ext : (Memory.spec w).ValidHistory s₁
-      ((Memory.spec w).clientHistory s₁ (Memory.allocDirty (3 * n))) :=
-    validHistory_allocDirty hs₂_fit
-  have hv_cor : (Memory.spec w).ValidHistory s₂
-      ((Memory.spec w).clientHistory s₂ (Memory.allocDirty n)) :=
-    validHistory_allocDirty hs₃_fit
-  have hwf₃ : Memory.WellFormed w s₃ := ⟨hs₃_fit, hwf₁.mem_fits⟩
-  let initHandle : SHHandle := ⟨pool.1, pool.2, 0, 0, 0, rt⟩
-  have hinv₃ : SHInv w 0 0 n (2 * n) initHandle [] (fun _ => 0) s₃ := by
-    refine shInit_inv h16 hwf₃ (Nat.zero_le n) (by omega) ?_ ?_ ?_ hfuel_fit
-    · dsimp only [initHandle, s₃, s₂]
-      rw [hpool1, hs₁_fr]; omega
-    · dsimp only [initHandle, s₃, s₂]
-      rw [hpool2, hs₁_fr]; omega
-    · rw [hpool1, hpool2]; exact Or.inl le_rfl
-  have hpool_disj : ∀ a, extBase ≤ a → a < extBase + 3 * n →
-      ¬ InSHPool 0 0 n (2 * n) initHandle a := by
-    intro a ha1 _ hin_p
-    rcases hin_p with ⟨_, hlt⟩ | ⟨_, hlt⟩
-    · dsimp only [initHandle] at hlt
-      rw [hpool1] at hlt
-      dsimp only [extBase] at ha1
-      rw [hs₁_fr] at ha1
-      omega
-    · dsimp only [initHandle] at hlt
-      rw [hpool2] at hlt
-      dsimp only [extBase] at ha1
-      rw [hs₁_fr] at ha1
-      omega
-  have hit := shBatch_iterate_spec I hw s₀ extBase
-    (fun _ _ => rfl) rfl (by dsimp only [extBase]; rw [hs₁_fr]; omega) h16 hfuel_fit
-    n ⟨0, 0, initHandle⟩ s₃ (by simp only [Nat.zero_add]; rfl)
-    [] (fun _ => 0) [] [] [[]]
-    { opIdx_le := Nat.zero_le _
-      fr_cur := by dsimp only [s₃, s₂, extBase]; omega
-      s_mem := fun a ha => hs₁_mem a ha
-      ext_cnt := by simp only [List.take_zero, List.countP_nil]
-      ic_cnt := by simp only [List.take_zero, List.countP_nil]; rfl
+  let corBase := extBase + 3 * I.ops.length
+  let s₃ : Memory.State := ⟨s₁.mem, corBase + I.ops.length⟩
+  let initHandle : SHHandle := ⟨pool.1, pool.2, 0, 0, 0, I.rankThreshold⟩
+  let env : SHBatchEnv := ⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩
+  have hext_def : extBase = s₁.frontier := rfl
+  have hcor_def : corBase = extBase + 3 * I.ops.length := rfl
+  have hs₃_fr : s₃.frontier = corBase + I.ops.length := rfl
+  have hs₂_fit : Fits w (s₁.frontier + 3 * I.ops.length) := hw.of_le (by omega)
+  have hs₃_fit : Fits w (corBase + I.ops.length) := hw.of_le (by omega)
+  have hI₀ : SHBatchIterInv w I pool.1 pool.2 extBase 0 ⟨[], fun _ => 0, [], [], [[]]⟩
+      ⟨0, 0, initHandle⟩ s₃ :=
+    { opIdx_eq := rfl
+      ib_eq := rfl
+      nb_eq := rfl
       rt_eq := rfl
-      item_ge := by dsimp only [initHandle]; rw [hpool1]
-      node_ge := by dsimp only [initHandle]; rw [hpool2]; omega
-      item_ext := by dsimp only [initHandle, extBase]; rw [hpool1, hs₁_fr]; omega
-      node_ext := by dsimp only [initHandle, extBase]; rw [hpool2, hs₁_fr]
-      pool_disj := hpool_disj
-      inv := hinv₃
-      exts_len := rfl
-      exts_mem := fun _ hk => absurd hk (Nat.not_lt_zero _)
+      item_ge := by omega
+      node_ge := by omega
+      item_ext := by omega
+      node_ext := by omega
+      fr_eq := rfl
+      s_mem := hs₁_mem
+      ext_cnt := rfl
+      ic_cnt := rfl
+      inv := shInit_inv h16 ⟨hs₃_fit, hwf₁.mem_fits⟩ (Nat.zero_le _) (by omega)
+        (by omega) (by omega) (.inl (by omega)) hfuel_fit
+      exts_eq := rfl
       exts_found := rfl
       exts_orig := fun _ h => nomatch h
-      perm := by
-        simp only [List.take_zero, SHBatchInput.insertedItems, List.filterMap_nil, rootsToEntries,
-          forestEntries, List.flatMap_nil, List.map_nil, List.append_nil, List.Perm.refl]
+      perm := by simp [rootsToEntries, forestEntries, SHBatchInput.insertedItems]
       states_len := rfl
       states_head := rfl
       states_last := rfl
-      states_orig := fun m' hm' _ hst _ h => by
-        dsimp only at hm'
-        have hm0 : m' = 0 := by omega
-        subst hm0
-        simp only [List.getElem?_cons_zero] at hst
-        rw [← Option.some.inj hst] at h
-        exact nomatch h
-      states_cor := fun m' hm' _ hst => by
-        dsimp only at hm'
-        have hm0 : m' = 0 := by omega
-        subst hm0
-        simp only [List.getElem?_cons_zero] at hst
-        rw [← Option.some.inj hst]
-        simp
-      step := fun _ hk => absurd hk (Nat.not_lt_zero _) }
-  obtain ⟨hiter_safe, hv_iter, hop_end, hext_end, hib_end, hnb_end, hic_end, hrt_end, hs₄_fr,
-      roots', created', extracts', extractedEntries', states', hinv₄, hlen', hrange', hfound',
-      horig', hperm', hslen', hshead', hslast', horig_s', hcor_s', hstep', hcost_iter⟩ := hit
-  let env : SHBatchEnv := ⟨shFuelBound rt n, extBase⟩
-  obtain ⟨st_end, hst_end_def⟩ : ∃ st_end,
-      st_end = (Memory.spec 0).clientResult s₃ (iterate shBatchStep env n ⟨0, 0, initHandle⟩) :=
-    ⟨_, rfl⟩
-  obtain ⟨s₄, hs₄_def⟩ : ∃ s₄,
-      s₄ = (Memory.spec 0).clientState s₃ (iterate shBatchStep env n ⟨0, 0, initHandle⟩) :=
-    ⟨_, rfl⟩
-  rw [← hst_end_def] at hib_end hnb_end hic_end hrt_end hinv₄
-  rw [← hs₄_def] at hs₄_fr hinv₄ hrange'
-  have hs₄_fr_exact : s₄.frontier = corBase + n := by
-    rw [hs₄_fr]
-  have hcor_len_le : ((forestEntries roots').filter
-      (fun p => decide (p.1.origKey < p.2))).length ≤ n := by
+      states_orig := fun m hm _ hx e he => by
+        obtain rfl : m = 0 := by omega
+        cases Option.some.inj hx; exact nomatch he
+      states_cor := fun m hm _ hx => by
+        obtain rfl : m = 0 := by omega
+        cases Option.some.inj hx; simp
+      step := fun _ h => absurd h (Nat.not_lt_zero _) }
+  obtain ⟨hsafe_it, hv_it, -, g, hI, hcost_it⟩ :=
+    iterate_rat_witness_spec shBatchStep SHBatchStepSafe w env 0 I.ops.length
+      (SHBatchIterInv w I pool.1 pool.2 extBase) (shBatchPot I) Set.univ
+      (fun _ hk _ _ _ hI => shBatch_step I hw hI hk) _ _ s₃ hI₀
+  set st_end := (Memory.spec 0).clientResult s₃
+    (iterate shBatchStep env I.ops.length ⟨0, 0, initHandle⟩)
+  set s₄ := (Memory.spec 0).clientState s₃
+    (iterate shBatchStep env I.ops.length ⟨0, 0, initHandle⟩)
+  have htake : I.ops.take I.ops.length = I.ops := List.take_length
+  have hic_end : st_end.handle.itemCount = I.numInserts := by rw [hI.ic_cnt, htake]; rfl
+  have hext_end : st_end.extCount = I.numExtracts := by rw [hI.ext_cnt, htake]; rfl
+  have hit_cost : memoryCost (iterate shBatchStep env I.ops.length ⟨0, 0, initHandle⟩) s₃ ≤
+      (240 * I.rankThreshold + 523) * I.numInserts + 254 * I.numExtracts := by
+    have hnn := totalPhi_nonneg I.rankThreshold g.roots
+    simp only [shBatchPot, List.drop_zero, List.drop_length, List.countP_nil, totalPhi_nil,
+      Nat.cast_zero, mul_zero, add_zero, zero_add, zero_mul] at hcost_it
+    have : (memoryCost (iterate shBatchStep env I.ops.length ⟨0, 0, initHandle⟩) s₃ : ℚ) ≤
+        (240 * I.rankThreshold + 523) * I.numInserts + 254 * I.numExtracts := by
+      dsimp only [SHBatchInput.numInserts, SHBatchInput.numExtracts]; linarith
+    exact_mod_cast this
+  have hcor_len_le : ((forestEntries g.roots).filter
+      (fun p => decide (p.1.origKey < p.2))).length ≤ I.ops.length := by
     have h1 := List.length_filter_le (fun p : SHItem × ℕ => decide (p.1.origKey < p.2))
-      (forestEntries roots')
-    have h2 : (forestEntries roots').length = (rootsToEntries roots').length := by
-      simp only [rootsToEntries, List.length_map]
-    have h3 : (rootsToEntries roots').length ≤ I.insertedItems.length := by
-      have hplen := hperm'.length_eq
-      simp only [List.length_map, List.length_append] at hplen
-      omega
-    have h4 := I.insertedItems_length
-    have h5 := I.numInserts_add_numExtracts
+      (forestEntries g.roots)
+    have h2 := hI.perm.length_eq
+    have h3 : (SHBatchInput.insertedItems ⟨I.rankThreshold, I.ops.take I.ops.length⟩).length ≤
+        I.ops.length := (List.length_filterMap_le _ _).trans (List.length_take_le _ _)
+    simp only [List.length_map, List.length_append, rootsToEntries] at h2
     omega
-  have hcol_disj : ∀ a, corBase + 0 ≤ a → a < corBase + n →
-      ¬ InSHPool 0 0 n (2 * n) st_end.handle a := by
-    intro a ha1 _ hin_p
-    rcases hin_p with ⟨_, hlt⟩ | ⟨_, hlt⟩
-    · rw [hib_end] at hlt
-      dsimp only [initHandle] at hlt
-      rw [hpool1] at hlt
-      dsimp only [corBase, s₂, extBase] at ha1
-      rw [hs₁_fr] at ha1
-      omega
-    · rw [hnb_end] at hlt
-      dsimp only [initHandle] at hlt
-      rw [hpool2] at hlt
-      dsimp only [corBase, s₂, extBase] at ha1
-      rw [hs₁_fr] at ha1
-      omega
-  have hcol_fuel : st_end.handle.itemCount - 0 ≤ shFuelBound rt n := by
-    rw [hic_end, Nat.sub_zero]
-    have := I.numInserts_add_numExtracts
-    unfold shFuelBound
-    nlinarith
-  have hcol_fit : Fits w (n + 1) :=
-    hw.of_le (by unfold SHBatchInput.wordBound shFuelBound; nlinarith)
   obtain ⟨hv_col, hsafe_col, hnewOut, hs₅_fr, hmem_col, hinv₅, hperm_col, hcost_col⟩ :=
-    shCollectCorrupted_spec (outCount := 0) hinv₄ hcol_fuel
-      (by rw [Nat.zero_add]; exact hcor_len_le)
-      (by rw [hs₄_fr_exact]) hcol_fit hcol_disj
-  obtain ⟨corCount, hcor_def⟩ : ∃ corCount, corCount = (Memory.spec 0).clientResult s₄
-      (shCollectCorrupted (st_end.handle, 0, corBase, 0, shFuelBound rt n)) := ⟨_, rfl⟩
-  obtain ⟨s₅, hs₅_def⟩ : ∃ s₅, s₅ = (Memory.spec 0).clientState s₄
-      (shCollectCorrupted (st_end.handle, 0, corBase, 0, shFuelBound rt n)) := ⟨_, rfl⟩
-  rw [← hcor_def] at hnewOut hperm_col hmem_col
-  rw [← hs₅_def] at hs₅_fr hmem_col hinv₅ hperm_col
-  have hprog_res : (Memory.spec 0).clientResult s₀ (shBatchProg (rt, n)) =
-      ⟨extBase, corBase, corCount⟩ := by
-    dsimp only [shBatchProg]
-    rw [StateTransitionSpec.clientResult_bind, ← hpool_def, ← hs₁_def,
-      StateTransitionSpec.clientResult_bind, clientState_allocDirty, clientResult_allocDirty,
-      StateTransitionSpec.clientResult_bind, clientState_allocDirty, clientResult_allocDirty,
-      StateTransitionSpec.clientResult_bind, ← hst_end_def, ← hs₄_def,
-      StateTransitionSpec.clientResult_bind, ← hcor_def, StateTransitionSpec.clientResult_pure]
-  have hprog_st : (Memory.spec 0).clientState s₀ (shBatchProg (rt, n)) = s₅ := by
-    dsimp only [shBatchProg]
-    rw [StateTransitionSpec.clientState_bind, ← hpool_def, ← hs₁_def,
-      StateTransitionSpec.clientState_bind, clientState_allocDirty, clientResult_allocDirty,
-      StateTransitionSpec.clientState_bind, clientState_allocDirty, clientResult_allocDirty,
-      StateTransitionSpec.clientState_bind, ← hst_end_def, ← hs₄_def,
-      StateTransitionSpec.clientState_bind, ← hcor_def, ← hs₅_def,
-      StateTransitionSpec.clientState_pure]
-  have hprog_safe : SHBatchProgSafe w (rt, n) s₀ := by
+    shCollectCorrupted_spec (outBase := corBase) (outCount := 0) (outCap := I.ops.length)
+      (fuel := shFuelBound I.rankThreshold I.ops.length) hI.inv
+      (by rw [Nat.sub_zero]; have := hI.inv.ic_max; unfold shFuelBound; nlinarith)
+      (by rw [Nat.zero_add]; exact hcor_len_le) hI.fr_eq.ge (hw.of_le (by omega))
+      fun a h1 _ => hI.not_inPool (.inr (by omega))
+  set corCount := (Memory.spec 0).clientResult s₄
+    (shCollectCorrupted (st_end.handle, 0, corBase, 0, shFuelBound I.rankThreshold I.ops.length))
+  set s₅ := (Memory.spec 0).clientState s₄
+    (shCollectCorrupted (st_end.handle, 0, corBase, 0, shFuelBound I.rankThreshold I.ops.length))
+  have hft : Memory.FramedTriple w (Memory.State.init I.encode)
+      (shBatchProg (I.rankThreshold, I.ops.length))
+      (2 + ((memoryCost (iterate shBatchStep env I.ops.length ⟨0, 0, initHandle⟩) s₃ +
+        (8 * (st_end.handle.itemCount - 0) + 0)) + 1 + 1)) Set.univ
+      fun r t => r = ⟨extBase, corBase, corCount⟩ ∧ t = s₅ := by
+    refine FramedTriple.seq (FramedTriple.univ_of_realization hv_alloc hmc_alloc.le rfl rfl)
+      subset_rfl (FramedTriple.allocDirty_bind hs₂_fit (FramedTriple.allocDirty_bind hs₃_fit ?_))
+    exact FramedTriple.seq (FramedTriple.univ_of_realization hv_it le_rfl rfl rfl) subset_rfl
+      (FramedTriple.seq (FramedTriple.univ_of_realization hv_col hcost_col rfl rfl) subset_rfl
+        (FramedTriple.pure ⟨rfl, rfl⟩))
+  obtain ⟨hv, hc, -, hr, hs⟩ := framedTriple_iff_realization.mp hft
+  have hprog_safe : SHBatchProgSafe w (I.rankThreshold, I.ops.length)
+      (Memory.State.init I.encode) := by
     dsimp only [SHBatchProgSafe]
-    rw [← hpool_def, ← hs₁_def, ← hst_end_def, ← hs₄_def]
-    exact ⟨h16, halloc_fit, hfuel_fit, hiter_safe, hsafe_col⟩
-  have hprog_hv : (Memory.spec w).ValidHistory s₀
-      ((Memory.spec w).clientHistory s₀ (shBatchProg (rt, n))) := by
-    dsimp only [shBatchProg]
-    refine validHistory_bind_step hv_alloc ?_
-    rw [← hpool_def, ← hs₁_def]
-    refine validHistory_bind_step hv_ext ?_
-    rw [clientState_allocDirty, clientResult_allocDirty]
-    refine validHistory_bind_step hv_cor ?_
-    rw [clientState_allocDirty, clientResult_allocDirty]
-    refine validHistory_bind_step hv_iter ?_
-    rw [← hst_end_def, ← hs₄_def]
-    exact validHistory_bind_step hv_col (validHistory_pure w _ _)
-  have hprog_cost : memoryCost (shBatchProg (rt, n)) s₀ ≤
-      4 + (240 * rt + 531) * I.numInserts + 254 * I.numExtracts := by
-    have hmc_eq : memoryCost (shBatchProg (rt, n)) s₀ =
-        2 + 1 + 1 + memoryCost (iterate shBatchStep env n ⟨0, 0, initHandle⟩) s₃ +
-          memoryCost (shCollectCorrupted (st_end.handle, 0, corBase, 0, shFuelBound rt n)) s₄ := by
-      dsimp only [shBatchProg]
-      rw [memoryCost_bind', hmc_alloc, ← hpool_def, ← hs₁_def,
-        memoryCost_bind', memoryCost_allocDirty, clientState_allocDirty, clientResult_allocDirty,
-        memoryCost_bind', memoryCost_allocDirty, clientState_allocDirty, clientResult_allocDirty,
-        memoryCost_bind', ← hst_end_def, ← hs₄_def,
-        memoryCost_bind', memoryCost_pure]
-      dsimp only [env, s₃, s₂, corBase, extBase, initHandle]
-      omega
-    have hiter_q : (memoryCost (iterate shBatchStep env n ⟨0, 0, initHandle⟩) s₃ : ℚ) ≤
-        (240 * (rt : ℚ) + 523) * (I.numInserts : ℚ) + 254 * (I.numExtracts : ℚ) := by
-      have hnn := totalPhi_nonneg rt roots'
-      have hnil := totalPhi_nil rt
-      simp only [List.drop_zero] at hcost_iter
-      rw [hnil, zero_add] at hcost_iter
-      change _ + totalPhi rt roots' ≤
-        (240 * (rt : ℚ) + 523) * (I.numInserts : ℚ) + 254 * (I.numExtracts : ℚ) at hcost_iter
-      linarith
-    have hiter_nat : memoryCost (iterate shBatchStep env n ⟨0, 0, initHandle⟩) s₃ ≤
-        (240 * rt + 523) * I.numInserts + 254 * I.numExtracts := by
-      exact_mod_cast hiter_q
-    rw [hmc_eq]
-    rw [hic_end, Nat.sub_zero] at hcost_col
-    have hmul : (240 * rt + 523) * I.numInserts + 8 * I.numInserts =
-        (240 * rt + 531) * I.numInserts := by ring
+    exact ⟨h16, halloc_fit, hfuel_fit, hsafe_it, hsafe_col⟩
+  have hext_s₅ : (List.range I.numExtracts).map (SHBatchExtract.readFrom s₅.mem extBase) =
+      g.extracts := by
+    rw [← hI.exts_eq, ← hext_end]
+    refine List.map_congr_left fun j hj => SHBatchExtract.readFrom_congr fun a h1 h2 =>
+      by_contra fun hne => ?_
+    have := (hmem_col a hne).1
+    have := I.numInserts_add_numExtracts
+    rw [List.mem_range] at hj
     omega
-  have hmem_ext_s5 :
-      (List.range I.numExtracts).map (SHBatchExtract.readFrom s₅.mem extBase) = extracts' := by
-    rw [← hrange']
-    refine List.map_congr_left fun k hk => ?_
-    rw [List.mem_range] at hk
-    have hlt_n : k < n := by have := I.numInserts_add_numExtracts; omega
-    have h0 : s₅.mem (extBase + 3 * k) = s₄.mem (extBase + 3 * k) := by
-      by_contra hne
-      have := (hmem_col _ hne).1
-      dsimp only [corBase, s₂] at this
-      omega
-    have h1 : s₅.mem (extBase + 3 * k + 1) = s₄.mem (extBase + 3 * k + 1) := by
-      by_contra hne
-      have := (hmem_col _ hne).1
-      dsimp only [corBase, s₂] at this
-      omega
-    have h2 : s₅.mem (extBase + 3 * k + 2) = s₄.mem (extBase + 3 * k + 2) := by
-      by_contra hne
-      have := (hmem_col _ hne).1
-      dsimp only [corBase, s₂] at this
-      omega
-    simp only [SHBatchExtract.readFrom, h0, h1, h2]
-  let rem := rootsToEntries roots'
+  let rem := rootsToEntries g.roots
   let corList := (rem.filter (fun e => decide (e.origKey < e.ckey))).map SHBatchEntry.val
   have hcor_list_eq : corList =
-      ((forestEntries roots').filter (fun p => decide (p.1.origKey < p.2))).map
+      ((forestEntries g.roots).filter (fun p => decide (p.1.origKey < p.2))).map
         (fun p => p.1.val) := by
-    dsimp only [corList, rem, rootsToEntries]
-    induction forestEntries roots' with
-    | nil => rfl
-    | cons p rest ih =>
-      simp only [List.map_cons, List.filter_cons]
-      by_cases hlt : p.1.origKey < p.2
-      · simp only [hlt, decide_true, ↓reduceIte, List.map_cons, ih]
-      · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, ih]
-  have hcor_bound : 2 ^ rt * corList.length ≤ 12 * I.numInserts := by
-    have hcb := shInv_corrupted_le hinv₅
-    rw [hrt_end, hic_end, Nat.sub_zero] at hcb
-    rw [hcor_list_eq, List.length_map]
-    exact hcb
+    simp only [corList, rem, rootsToEntries, List.filter_map, List.map_map]
+    rfl
+  have hcor_bound : 2 ^ I.rankThreshold * corList.length ≤ 12 * I.numInserts := by
+    have hcb := rootsToEntries_corrupted_le hinv₅
+    rwa [hI.rt_eq, hic_end, ← List.length_map (f := SHBatchEntry.val)] at hcb
   let trace : SHBatchTrace I :=
-    { extracts := extracts'
-      extractedEntries := extractedEntries'
+    { extracts := g.extracts
+      extractedEntries := g.entries
       remaining := rem
       corrupted := corList
-      states := states'
-      extracts_length := hlen'
-      extracts_found := hfound'
-      extracted_origKey_le := horig'
-      remaining_origKey_le := fun e he => by
-        simp only [rem, rootsToEntries, List.mem_map] at he
-        rcases he with ⟨p, hp, rfl⟩
-        exact hinv₅.origKey_le_ckey p hp
+      states := g.states
+      extracts_length := by rw [← hI.exts_eq, List.length_map, List.length_range, hext_end]
+      extracts_found := hI.exts_found
+      extracted_origKey_le := hI.exts_orig
+      remaining_origKey_le := rootsToEntries_origKey_le hinv₅
       corrupted_eq := rfl
-      items_perm := hperm'
+      items_perm := by simpa only [htake] using hI.perm
       corrupted_bound := hcor_bound
-      states_length := hslen'
-      states_head := hshead'
-      states_last := hslast'
-      states_origKey_le := horig_s'
-      states_corrupted_bound := hcor_s'
-      step_spec := hstep' }
-  refine ⟨hprog_safe, hprog_hv, hprog_cost, ?_, ?_, trace, ?_, ?_, ?_, ?_⟩
-  · rw [hprog_res, hprog_st, hs₅_fr, hs₄_fr_exact]
-    dsimp only [corBase, s₂]
-    have := I.numInserts_add_numExtracts
+      states_length := hI.states_len
+      states_head := hI.states_head
+      states_last := by
+        rw [List.getLast?_eq_getElem?, hI.states_len, Nat.add_sub_cancel]; exact hI.states_last
+      states_origKey_le := hI.states_orig
+      states_corrupted_bound := hI.states_cor
+      step_spec := hI.step }
+  have hcount : corCount = corList.length := by
+    rw [hnewOut, Nat.zero_add, hcor_list_eq, List.length_map]
+  have := I.numInserts_add_numExtracts; have := hI.fr_eq
+  dsimp only
+  rw [hr, hs]
+  refine ⟨hprog_safe, hv, ?_, by dsimp only; omega, by dsimp only; omega, trace, hext_s₅, ?_,
+    hcount, hcount ▸ hcor_bound⟩
+  · have hmul : (240 * I.rankThreshold + 523) * I.numInserts + 8 * I.numInserts =
+        (240 * I.rankThreshold + 531) * I.numInserts := by ring
+    rw [hic_end] at hc
     omega
-  · rw [hprog_res, hprog_st, hs₅_fr, hs₄_fr_exact]
-    dsimp only
-    rw [hnewOut, Nat.zero_add]
-    exact Nat.add_le_add_left hcor_len_le corBase
-  · rw [hprog_res, hprog_st]
-    exact hmem_ext_s5
-  · rw [hprog_res, hprog_st]
-    dsimp only [trace]
+  · dsimp only [trace]
     rw [hcor_list_eq]
     simpa only [Nat.sub_zero, Nat.add_zero] using hperm_col
-  · rw [hprog_res]
-    dsimp only [trace]
-    rw [hnewOut, Nat.zero_add, hcor_list_eq, List.length_map]
-  · rw [hprog_res]
-    dsimp only
-    rw [hnewOut, Nat.zero_add]
-    have hcb := shInv_corrupted_le hinv₅
-    rwa [hrt_end, hic_end, Nat.sub_zero] at hcb
 
 /-! ### Uniform Standard-Basis Lowered Theorems -/
 

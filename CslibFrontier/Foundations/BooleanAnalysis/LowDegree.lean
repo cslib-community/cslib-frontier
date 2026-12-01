@@ -26,8 +26,9 @@ the monomial of a set `S` of coordinates is the function `x ↦ ∏_{i ∈ S} x 
 (`BitString.monomial`), and the functions of degree at most `D` are the `R`-linear combinations of
 monomials of at most `D` coordinates (`BitString.lowDegree`). This is the degree of the multilinear
 polynomial representing a function on the cube, without formal polynomials: on bits every monomial
-is idempotent, so products of monomials are monomials (`BitString.monomial_mul`) and degrees add
-under multiplication (`BitString.mul_mem_lowDegree`). Evaluated at the bits read in `R`, Mathlib's
+is idempotent, so products of monomials are monomials (`BitString.monomial_mul`), products of spans
+of monomials are spanned by the unions (`BitString.span_monomial_mul_le`), and degrees add under
+multiplication (`BitString.mul_mem_lowDegree`). Evaluated at the bits read in `R`, Mathlib's
 polynomials of total degree at most `D` give exactly the functions of degree at most `D`
 (`BitString.lowDegree_eq_map_restrictTotalDegree`). Every function has degree at most the number
 of coordinates (`BitString.mem_lowDegree_self`), and the functions of degree at most `D` span a
@@ -44,6 +45,8 @@ These are the polynomials of Razborov's and Smolensky's approximation method
 
 ## Main results
 
+* `Cslib.BitString.span_monomial_mul_le`: the product of the spans of the monomials of two
+  families of sets lies in the span of the monomials of their unions.
 * `Cslib.BitString.mul_mem_lowDegree`: degrees add under multiplication.
 * `Cslib.BitString.lowDegree_eq_map_restrictTotalDegree`: the functions of degree at most `D` are
   the evaluations at bits of the polynomials of total degree at most `D`.
@@ -126,15 +129,22 @@ theorem bitVal_mem_lowDegree (i : ι) :
     (fun x : ι → Bool => bitVal R (x i)) ∈ lowDegree R ι 1 :=
   monomial_singleton (R := R) i ▸ monomial_mem_lowDegree (by simp)
 
+/-- Products of spans of monomials: if the union of a set in `𝒜` and a set in `ℬ` always lies in
+`𝒞`, the product of the spans of the monomials of `𝒜` and of `ℬ` lies in the span of the
+monomials of `𝒞`. -/
+theorem span_monomial_mul_le [DecidableEq ι] {𝒜 ℬ 𝒞 : Set (Finset ι)}
+    (h : ∀ A ∈ 𝒜, ∀ B ∈ ℬ, A ∪ B ∈ 𝒞) :
+    Submodule.span R (monomial R '' 𝒜) * Submodule.span R (monomial R '' ℬ) ≤
+      Submodule.span R (monomial R '' 𝒞) := by
+  rw [Submodule.span_mul_span, Submodule.span_le]
+  rintro _ ⟨_, ⟨A, hA, rfl⟩, _, ⟨B, hB, rfl⟩, rfl⟩
+  exact Submodule.subset_span ⟨A ∪ B, h A hA B hB, (monomial_mul A B).symm⟩
+
 /-- Degrees add under multiplication. -/
 theorem lowDegree_mul_le (a b : ℕ) :
     lowDegree R ι a * lowDegree R ι b ≤ lowDegree R ι (a + b) := by
   classical
-  rw [lowDegree, lowDegree, Submodule.span_mul_span, Submodule.span_le]
-  rintro _ ⟨_, ⟨S, hS, rfl⟩, _, ⟨T, hT, rfl⟩, rfl⟩
-  change monomial R S * monomial R T ∈ lowDegree R ι (a + b)
-  rw [monomial_mul]
-  exact monomial_mem_lowDegree ((card_union_le S T).trans (Nat.add_le_add hS hT))
+  exact span_monomial_mul_le fun S hS T hT => (card_union_le S T).trans (Nat.add_le_add hS hT)
 
 /-- The product of functions of degrees at most `a` and `b` has degree at most `a + b`. -/
 theorem mul_mem_lowDegree {a b : ℕ} {f g : (ι → Bool) → R} (hf : f ∈ lowDegree R ι a)
@@ -249,9 +259,7 @@ most `D` coordinates. -/
 theorem finrank_lowDegree_le [StrongRankCondition R] (D : ℕ) :
     Module.finrank R (lowDegree R ι D) ≤ #{S : Finset ι | #S ≤ D} := by
   classical
-  have himg : monomial R '' {S : Finset ι | #S ≤ D} =
-      ↑(({S : Finset ι | #S ≤ D} : Finset _).image (monomial R)) := Set.ext fun _ => by simp
-  rw [lowDegree, himg]
+  rw [lowDegree, ← coe_filter_univ, ← coe_image]
   exact (finrank_span_finset_le_card _).trans card_image_le
 
 /-- There are at most `(n + 1) ^ D` sets of at most `D` of the `n` coordinates. -/

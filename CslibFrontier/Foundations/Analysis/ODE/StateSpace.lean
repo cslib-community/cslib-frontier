@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.VariationOfConstants
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
+import Mathlib.Analysis.Calculus.Deriv.Mul
+import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.FDeriv.WithLp
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
@@ -89,6 +92,9 @@ input does not produce a system of this form.
   a solution on `[0, T]`, resp. `[0, ∞)`.
 * `LTISystem.IsSolutionOn.eq_Icc`, `LTISystem.IsSolutionOn.eq_Ici`: every solution is the
   variation-of-constants curve of its initial state.
+* `Matrix.exists_pos_forall_div_le_norm`: a lower bound on `‖M v‖` gives one on `‖v‖`.
+* `LTISystem.IsSolutionOn.mulVec_eq_exp_smul_mulVec`: if `W A = A_u W` and `W B = 0`, then
+  `z = W x` obeys `ż = A_u z` along every solution, whatever the input.
 * `LTISystem.IsSolutionOn.output_eq`, `LTISystem.IsSolutionOn.output_eq_Ici`: the output formula
   with initial state, feedthrough and convolution terms, on `[0, T]`, resp. `[0, ∞)`.
 * `LTISystem.IsSolutionOn.output_eq_integral_indicator`: for `D = 0` and zero initial state, the
@@ -123,6 +129,29 @@ theorem Matrix.continuous_exp_smul_apply {n : Type*} [Fintype n] [DecidableEq n]
     rfl
   rw [e]
   exact (continuous_apply i).comp ((PiLp.continuous_ofLp 2 _).comp (hc.clm_apply continuous_const))
+
+/-- A constant matrix carries a derivative within a set: `(M *ᵥ f)' = M *ᵥ f'`. -/
+theorem Matrix.hasDerivWithinAt_mulVec {n κ : Type*} [Fintype n] (M : Matrix κ n ℝ)
+    {f : ℝ → n → ℝ} {f' : n → ℝ} {s : Set ℝ} {t : ℝ} (h : HasDerivWithinAt f f' s t) :
+    HasDerivWithinAt (fun τ => M *ᵥ f τ) (M *ᵥ f') s t := by
+  refine hasDerivWithinAt_pi.2 fun i => ?_
+  simp only [mulVec, dotProduct]
+  refine HasDerivWithinAt.fun_sum fun j _ => ?_
+  exact (hasDerivWithinAt_pi.1 h j).const_mul (M i j)
+
+/-- **Lower bounds pass through a matrix.** For a real matrix `M`, rectangular or not, there is
+`K > 0` such that `a ≤ ‖M v‖` implies `a / K ≤ ‖v‖`, in the Euclidean norms; `K` is the
+operator norm of `M` plus one. -/
+theorem Matrix.exists_pos_forall_div_le_norm {n κ : Type*} [Fintype n] [Fintype κ]
+    (M : Matrix κ n ℝ) :
+    ∃ K > 0, ∀ (v : n → ℝ) (a : ℝ), a ≤ ‖WithLp.toLp 2 (M *ᵥ v)‖ →
+      a / K ≤ ‖WithLp.toLp 2 v‖ := by
+  classical
+  let L := (toEuclideanLin (𝕜 := ℝ) (m := κ) (n := n)).trans LinearMap.toContinuousLinearMap M
+  refine ⟨‖L‖ + 1, by positivity, fun v a ha => ?_⟩
+  have hL : ‖WithLp.toLp 2 (M *ᵥ v)‖ ≤ ‖L‖ * ‖WithLp.toLp 2 v‖ := L.le_opNorm (WithLp.toLp 2 v)
+  rw [div_le_iff₀ (by positivity)]
+  nlinarith [norm_nonneg L, norm_nonneg (WithLp.toLp 2 v)]
 
 /-- A finite-dimensional real continuous-time linear time-invariant state-space system
 `ẋ = A x + B u`, `y = C x + D u`, with state index `n`, input index `m` and output index `p`. -/
@@ -289,6 +318,21 @@ theorem IsSolutionOn.eq_Ici (hx : S.IsSolutionOn u x (Ici 0)) (hu : ContinuousOn
     {t : ℝ} (ht : 0 ≤ t) :
     x t = exp (t • S.A) *ᵥ x 0 + ∫ s in 0..t, exp ((t - s) • S.A) *ᵥ (S.B *ᵥ u s) :=
   (hx.mono Icc_subset_Ici_self).eq_Icc (T := t) (hu.mono Icc_subset_Ici_self) ⟨ht, le_rfl⟩
+
+/-! ### Projections that the input does not reach -/
+
+omit [DecidableEq n] in
+/-- **A projection that the input does not reach.** If `W A = A_u W` and `W B = 0`, then along
+every solution on `[0, ∞)`, whatever the input, `z = W x` solves `ż = A_u z`, so
+`W x t = exp (t • A_u) *ᵥ W x 0` for `t ≥ 0`. The input needs no regularity: a closed loop with
+any controller is a solution for the input signal that the controller produces. -/
+theorem IsSolutionOn.mulVec_eq_exp_smul_mulVec {r : Type*} [Fintype r] [DecidableEq r]
+    {W : Matrix r n ℝ} {Au : Matrix r r ℝ} (hWA : W * S.A = Au * W) (hWB : W * S.B = 0)
+    (hx : S.IsSolutionOn u x (Ici 0)) {t : ℝ} (ht : 0 ≤ t) :
+    W *ᵥ x t = exp (t • Au) *ᵥ (W *ᵥ x 0) :=
+  eq_exp_smul_mulVec_of_hasDerivWithinAt (x := fun τ => W *ᵥ x τ) (fun τ hτ => by
+    simpa only [mulVec_add, mulVec_mulVec, hWA, hWB, zero_mulVec, add_zero] using
+      Matrix.hasDerivWithinAt_mulVec W (hx τ hτ)) ht
 
 /-! ### The output: feedthrough and convolution -/
 

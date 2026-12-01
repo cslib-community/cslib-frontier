@@ -20,7 +20,11 @@ This module defines the compositional transition invariant `FastStateStep` for f
 2. `FastStateStep` reflexivity/transitivity, `bTreeSliceMemRep_congr`, and `FastMemRep`
    slice/buffer projections (`FastMemRep.slice_rep`, `FastMemRep.buf_rep`).
 3. `CostBoundedStep`, the final state, result, cost bound and validity of one run of a
-   `Memory.Prog`, with its `pure`/`bind`/`if` composition rules.
+   `Memory.Prog`, with its `pure`/`bind`/`if` composition rules, the single memory accesses as
+   steps (`CostBoundedStep.memRead`, `.memWrite`, `.readPackedGen`, `.writePackedGen`), and
+   `CostBoundedStep.runSpec`, which reads a spec's frontier, cost, validity and final-memory
+   conclusions off one step.
+4. `readPacked_writePacked_update`: a packed read after a packed write, as `Function.update`.
 
 ## Main definitions
 
@@ -33,6 +37,10 @@ This module defines the compositional transition invariant `FastStateStep` for f
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.large_index_bounds`,
   `bTreeSliceMemRep_congr`, `bufTrie_caps_of_bounds`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.CostBoundedStep.memRead`,
+  `CostBoundedStep.memWrite`, `CostBoundedStep.readPackedGen`, `CostBoundedStep.writePackedGen`,
+  `CostBoundedStep.runSpec`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.readPacked_writePacked_update`.
 -/
 
 public section
@@ -247,7 +255,56 @@ theorem elim {p : Memory.Prog α} {r : α} {P : Memory.State → Prop}
     memoryCost p s ≤ C' ∧ ValidProg w F s p ∧ P ((Memory.spec 0).clientState s p) :=
   ⟨h.memoryCost_le.trans hC, h.validProg, by rw [h.clientState_eq]; exact hP⟩
 
+/-- Reading a word known to hold `val` is a state-preserving step of cost `1`. -/
+theorem memRead {addr val : ℕ} (ha : addr < F) (hval : s.mem addr = val) :
+    CostBoundedStep w F s (Memory.read addr) s val 1 :=
+  ⟨clientState_memRead addr s, (clientResult_memRead addr s).trans hval,
+    (memoryCost_memRead_and_write.1 addr s).le, validProg_read ha⟩
+
+/-- Writing a word is a step of cost `1`. -/
+theorem memWrite {addr val : ℕ} (ha : addr < F) (hv : Fits w val) :
+    CostBoundedStep w F s (Memory.write addr val)
+      { mem := Function.update s.mem addr val, frontier := s.frontier } () 1 :=
+  ⟨clientState_memWrite addr val s, rfl, (memoryCost_memRead_and_write.2 addr val s).le,
+    validProg_write ha hv⟩
+
+/-- Reading a packed entry known to be `val` is a state-preserving step of cost `2`. -/
+theorem readPackedGen {N base off k idx val : ℕ} (hw : 0 < w) (hidx : idx < N)
+    (hbnd : base + off + packedWords N k w ≤ F)
+    (hval : readPacked (base + off) k w s.mem idx = val) :
+    CostBoundedStep w F s (readPackedGenProg (((base, off), (k, w)), idx)) s val 2 :=
+  ⟨clientState_readPackedGen _ s, (clientResult_readPackedGen _ _ _ _ _ s).trans hval,
+    (memoryCost_readPackedGen _ s).le, validProg_readPacked hw hidx hbnd⟩
+
+/-- Writing a packed entry is a step of cost `4`. -/
+theorem writePackedGen {N base off k idx v : ℕ} (hw : 0 < w) (hk : k ≤ w) (hidx : idx < N)
+    (hbnd : base + off + packedWords N k w ≤ F) :
+    CostBoundedStep w F s (writePackedGenProg ((((base, off), (k, w)), idx), v))
+      { mem := writePacked (base + off) k w s.mem idx v, frontier := s.frontier } () 4 :=
+  ⟨clientState_writePackedGen _ _ _ _ _ _ s, rfl, (memoryCost_writePackedGen _ s).le,
+    validProg_writePacked hw hk hidx hbnd⟩
+
+/-- The frontier, cost, validity and final-memory conclusions of a program spec, read off a
+cost-bounded run that ends in memory `m` with the frontier unchanged. -/
+theorem runSpec {p : Memory.Prog α} {r : α} {m : ℕ → ℕ} {P Q : (ℕ → ℕ) → Prop}
+    (h : CostBoundedStep w F s p { mem := m, frontier := s.frontier } r C) (hC : C ≤ C')
+    (hP : P m) (hQ : Q m) :
+    ((Memory.spec 0).clientState s p).frontier = s.frontier ∧ memoryCost p s ≤ C' ∧
+      ValidProg w F s p ∧ P ((Memory.spec 0).clientState s p).mem ∧
+      Q ((Memory.spec 0).clientState s p).mem := by
+  rw [h.clientState_eq]
+  exact ⟨rfl, h.memoryCost_le.trans hC, h.validProg, hP, hQ⟩
+
 end CostBoundedStep
+
+/-- Reading a packed array after writing `val < 2 ^ k` at `idx` gives the old contents `f`
+updated at `idx`. -/
+theorem readPacked_writePacked_update {base k w idx val i : ℕ} {f : ℕ → ℕ}
+    {mem : ℕ → ℕ} (hw : 0 < w) (hval : val < 2 ^ k) (hf : readPacked base k w mem i = f i) :
+    readPacked base k w (writePacked base k w mem idx val) i = Function.update f idx val i := by
+  rcases eq_or_ne i idx with rfl | hne
+  · rw [readPacked_writePacked_self _ _ _ _ _ hval, Function.update_self]
+  · rw [readPacked_writePacked_of_ne hw _ hne, Function.update_of_ne hne, hf]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
