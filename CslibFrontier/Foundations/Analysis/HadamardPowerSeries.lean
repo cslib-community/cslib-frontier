@@ -34,26 +34,34 @@ import Mathlib.Tactic.Ring
 
 This module formalizes Hadamard's Three Circles Theorem on complex annuli (derived from Mathlib's
 `Complex.HadamardThreeLines.norm_le_interp_of_mem_verticalClosedStrip₀₁'` via the exponential strip
-map `z ↦ r₁ * exp ((log (r₂ / r₁)) * z)`), together with a self-contained formalization of the
-sharp `Θ(1 / (log M)^2)` extremal `[0, 1]` supremum-norm bound for complex power series with
-`c 0 = 0`, `c 1 = 1`, and `ℓ₁` coefficient length `∑' i, ‖c i‖ ≤ M` (`M ≥ 3 / 2`).
+map `z ↦ r₁ * exp ((log (r₂ / r₁)) * z)`), together with the sharp `Θ(1 / (log M)^2)` extremal
+`[0, 1]` supremum-norm bound for complex power series with `c 0 = 0`, `c 1 = 1`, and `ℓ₁`
+coefficient length `∑' i, ‖c i‖ ≤ M` (`M ≥ 3 / 2`) from De, Nadimpalli, and Servedio
+([DeNadimpalliServedio2020]).
+
+Hadamard's original 1896 note ([Hadamard1896]) states log-convexity of the circle maximum
+`M(r) = sup_{‖z‖ = r} ‖f z‖` for entire functions; lifting an annularly holomorphic function via
+`z ↦ r₁ * exp ((log (r₂ / r₁)) * z)` and applying Hadamard's Three Lines Theorem extends this to
+the pointwise annular formulation (`hadamard_three_circles_rpow`, `hadamard_three_circles`),
+matching [DeNadimpalliServedio2020], §2.2, Theorem 12 (conference: Theorem 11).
 
 ## Main results
 
 * `Cslib.Analysis.hadamard_three_circles_rpow`, `Cslib.Analysis.hadamard_three_circles`:
-  Hadamard's Three Circles Theorem in multiplicative and logarithmic forms.
+  Hadamard's Three Circles Theorem on complex annuli in multiplicative and logarithmic forms
+  ([Hadamard1896]; [DeNadimpalliServedio2020], §2.2, Theorem 12 / conference Theorem 11).
 * `Cslib.Analysis.power_series_sup_lower_bound_exists`: universal `Ω(1 / (log M)^2)` pointwise
-  lower bound on `[0, 1]` for power series with `c 0 = 0`, `c 1 = 1`, and `∑' i, ‖c i‖ ≤ M`.
+  lower bound on `[0, 1]` for power series with `c 0 = 0`, `c 1 = 1`, and `∑' i, ‖c i‖ ≤ M`
+  ([DeNadimpalliServedio2020], §3, Lemma 13 / conference Lemma 12).
 * `Cslib.Analysis.best_possible_power_series`: matching `O(1 / (log M)^2)` upper bound from
-  products of rescaled Chebyshev polynomials.
+  products of rescaled Chebyshev polynomials ([DeNadimpalliServedio2020], §3, Claim 14 and
+  Appendix A, pp. 33–34 / conference Claim 13).
 
 ## References
 
-* J. Hadamard, *Sur les fonctions entières*, Bulletin de la Société Mathématique de France 24
-  (1896), 186–187 (Three Circles Theorem).
-* The extremal `Θ(1 / (log M)^2)` power-series bounds (`power_series_sup_lower_bound_exists` and
-  `best_possible_power_series`) are proved here in self-contained form from Hadamard's Three
-  Circles Theorem, a Joukowsky map, and products of rescaled Chebyshev polynomials.
+* [J. Hadamard, *Sur les fonctions entières*, Bull. Soc. Math. France 24, 186–187][Hadamard1896]
+* [A. De, S. Nadimpalli, R. A. Servedio, *Quantitative Correlation Inequalities via Semigroup
+  Interpolation*, arXiv:2012.12216v1][DeNadimpalliServedio2020]
 -/
 
 public section
@@ -254,20 +262,21 @@ When `c 0 = 0`, `p(t) = t * q(t)` on `‖t‖ ≤ 1` and `q(0) = c 1`. -/
 private noncomputable def dividedSeries (c : ℕ → ℂ) (t : ℂ) : ℂ :=
   ∑' n : ℕ, c (n + 1) * t ^ n
 
+private lemma norm_term_le (c : ℂ) {z : ℂ} (hz : ‖z‖ ≤ 1) (n : ℕ) :
+    ‖c * z ^ n‖ ≤ ‖c‖ := by
+  rw [norm_mul, norm_pow]
+  exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
+
 private lemma norm_series_le {c : ℕ → ℂ} {M : ℝ}
     (hc_sum : Summable (fun i ↦ ‖c i‖)) (hc_le : ∑' i, ‖c i‖ ≤ M)
     {z : ℂ} (hz : ‖z‖ ≤ 1) :
     ‖∑' i : ℕ, c i * z ^ i‖ ≤ M := by
-  have hsumm_norm : Summable (fun i ↦ ‖c i * z ^ i‖) := by
-    refine Summable.of_nonneg_of_le (fun _ ↦ norm_nonneg _) (fun i ↦ ?_) hc_sum
-    rw [norm_mul, norm_pow]
-    exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
+  have hsumm_norm : Summable (fun i ↦ ‖c i * z ^ i‖) :=
+    Summable.of_nonneg_of_le (fun _ ↦ norm_nonneg _) (fun i ↦ norm_term_le (c i) hz i) hc_sum
   calc
     ‖∑' i : ℕ, c i * z ^ i‖ ≤ ∑' i : ℕ, ‖c i * z ^ i‖ := norm_tsum_le_tsum_norm hsumm_norm
-    _ ≤ ∑' i : ℕ, ‖c i‖ := by
-      refine Summable.tsum_le_tsum (fun i ↦ ?_) hsumm_norm hc_sum
-      rw [norm_mul, norm_pow]
-      exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
+    _ ≤ ∑' i : ℕ, ‖c i‖ :=
+      Summable.tsum_le_tsum (fun i ↦ norm_term_le (c i) hz i) hsumm_norm hc_sum
     _ ≤ M := hc_le
 
 private lemma norm_dividedSeries_le {c : ℕ → ℂ} {M : ℝ}
@@ -283,16 +292,11 @@ private lemma norm_dividedSeries_le {c : ℕ → ℂ} {M : ℝ}
 private lemma mul_dividedSeries_eq {c : ℕ → ℂ} (hc0 : c 0 = 0)
     (hc_sum : Summable (fun i ↦ ‖c i‖)) {z : ℂ} (hz : ‖z‖ ≤ 1) :
     z * dividedSeries c z = ∑' i : ℕ, c i * z ^ i := by
-  have hsumm : Summable (fun i : ℕ ↦ c i * z ^ i) := by
-    refine Summable.of_norm_bounded hc_sum ?_
-    intro i
-    rw [norm_mul, norm_pow]
-    exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
-  have hshift : Summable (fun n : ℕ ↦ c (n + 1) * z ^ n) := by
-    refine Summable.of_norm_bounded ((summable_nat_add_iff 1).2 hc_sum) ?_
-    intro n
-    rw [norm_mul, norm_pow]
-    exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
+  have hsumm : Summable (fun i : ℕ ↦ c i * z ^ i) :=
+    Summable.of_norm_bounded hc_sum (fun i ↦ norm_term_le (c i) hz i)
+  have hshift : Summable (fun n : ℕ ↦ c (n + 1) * z ^ n) :=
+    Summable.of_norm_bounded ((summable_nat_add_iff 1).2 hc_sum)
+      (fun n ↦ norm_term_le (c (n + 1)) hz n)
   rw [dividedSeries, ← hshift.tsum_mul_left, hsumm.tsum_eq_zero_add, hc0, zero_mul, zero_add]
   congr 1
   ext n
@@ -312,22 +316,16 @@ private lemma continuousOn_dividedSeries {c : ℕ → ℂ} (hc_sum : Summable (f
     ContinuousOn (dividedSeries c) (closedBall (0 : ℂ) 1) := by
   unfold dividedSeries
   refine continuousOn_tsum (fun n ↦ (continuous_const.mul (continuous_pow n)).continuousOn)
-    ((summable_nat_add_iff 1).2 hc_sum) ?_
-  intro n z hz
-  rw [mem_closedBall_zero_iff] at hz
-  rw [norm_mul, norm_pow]
-  exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
+    ((summable_nat_add_iff 1).2 hc_sum) fun n z hz ↦
+      norm_term_le (c (n + 1)) (mem_closedBall_zero_iff.mp hz) n
 
 private lemma differentiableOn_dividedSeries {c : ℕ → ℂ} (hc_sum : Summable (fun i ↦ ‖c i‖)) :
     DifferentiableOn ℂ (dividedSeries c) (ball (0 : ℂ) 1) := by
   unfold dividedSeries
   refine differentiableOn_tsum_of_summable_norm ((summable_nat_add_iff 1).2 hc_sum)
     (fun n ↦ (differentiable_const _ |>.mul (differentiable_pow n)).differentiableOn)
-    isOpen_ball ?_
-  intro n z hz
-  rw [mem_ball_zero_iff] at hz
-  rw [norm_mul, norm_pow]
-  exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz.le)
+    isOpen_ball fun n z hz ↦
+      norm_term_le (c (n + 1)) (mem_ball_zero_iff.mp hz).le n
 
 /-- Joukowsky map `h(z) = A * (z + z⁻¹) + B` sending the unit circle to a real interval. -/
 private noncomputable def joukowskyMap (δ : ℝ) (z : ℂ) : ℂ :=
@@ -357,45 +355,40 @@ private lemma norm_joukowskyMap_le {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1
         gcongr
         exact (norm_add_le z z⁻¹).trans_eq (by rw [norm_inv])
 
-private lemma norm_add_inv_le_of_norm_in_Icc {z : ℂ} (hz1 : 1 ≤ ‖z‖) (hz4 : ‖z‖ ≤ 4) :
-    ‖z‖ + ‖z‖⁻¹ ≤ 17 / 4 := by
-  have hzpos : 0 < ‖z‖ := zero_lt_one.trans_le hz1
-  have hmul : 4 * ‖z‖ * (‖z‖ + ‖z‖⁻¹) ≤ 4 * ‖z‖ * (17 / 4) := by
-    have : ‖z‖ * (‖z‖ + ‖z‖⁻¹) = ‖z‖ ^ 2 + 1 := by
-      rw [mul_add, mul_inv_cancel₀ hzpos.ne', sq]
-    nlinarith
-  exact le_of_mul_le_mul_left hmul (mul_pos (by norm_num) hzpos)
+private lemma four_mul_add_inv_eq {r : ℝ} (hr : 0 < r) :
+    4 * r * (r + r⁻¹) = 4 * r ^ 2 + 4 := by
+  have : r * (r + r⁻¹) = r ^ 2 + 1 := by rw [mul_add, mul_inv_cancel₀ hr.ne', sq]
+  linarith
 
 private lemma norm_joukowskyMap_le_one {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
     {z : ℂ} (hz1 : 1 ≤ ‖z‖) (hz4 : ‖z‖ ≤ 4) :
     ‖joukowskyMap δ z‖ ≤ 1 := by
+  have hzpos : 0 < ‖z‖ := zero_lt_one.trans_le hz1
+  have hr : ‖z‖ + ‖z‖⁻¹ ≤ 17 / 4 :=
+    le_of_mul_le_mul_left (by rw [four_mul_add_inv_eq hzpos]; nlinarith)
+      (mul_pos (by norm_num) hzpos)
   have hA : 0 ≤ (4 * (1 - δ) / 25 : ℝ) := by positivity
   calc
     ‖joukowskyMap δ z‖
       ≤ (4 * (1 - δ) / 25) * (‖z‖ + ‖z‖⁻¹) + (8 + 17 * δ) / 25 :=
         norm_joukowskyMap_le hδ0 hδ1 z
-    _ ≤ (4 * (1 - δ) / 25) * (17 / 4) + (8 + 17 * δ) / 25 := by
-        gcongr
-        exact norm_add_inv_le_of_norm_in_Icc hz1 hz4
+    _ ≤ (4 * (1 - δ) / 25) * (17 / 4) + (8 + 17 * δ) / 25 := by gcongr
     _ = 1 := by ring
 
 private lemma norm_joukowskyMap_lt_one_of_lt {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ < 1)
     {z : ℂ} (hz1 : 1 ≤ ‖z‖) (hz4 : ‖z‖ < 4) :
     ‖joukowskyMap δ z‖ < 1 := by
   have hzpos : 0 < ‖z‖ := zero_lt_one.trans_le hz1
-  have hr : ‖z‖ + ‖z‖⁻¹ < 17 / 4 := by
-    have hmul : 4 * ‖z‖ * (‖z‖ + ‖z‖⁻¹) < 4 * ‖z‖ * (17 / 4) := by
-      have : ‖z‖ * (‖z‖ + ‖z‖⁻¹) = ‖z‖ ^ 2 + 1 := by
-        rw [mul_add, mul_inv_cancel₀ hzpos.ne', sq]
-      nlinarith
-    exact lt_of_mul_lt_mul_left hmul (mul_pos (by norm_num) hzpos).le
+  have hr : ‖z‖ + ‖z‖⁻¹ < 17 / 4 :=
+    lt_of_mul_lt_mul_left (by rw [four_mul_add_inv_eq hzpos]; nlinarith)
+      (mul_pos (by norm_num) hzpos).le
   have hA : 0 < (4 * (1 - δ) / 25 : ℝ) := div_pos (by linarith) (by norm_num)
   calc
     ‖joukowskyMap δ z‖
       ≤ (4 * (1 - δ) / 25) * (‖z‖ + ‖z‖⁻¹) + (8 + 17 * δ) / 25 :=
         norm_joukowskyMap_le hδ0 hδ1.le z
-    _ < (4 * (1 - δ) / 25) * (17 / 4) + (8 + 17 * δ) / 25 := by
-        exact add_lt_add_of_lt_of_le (mul_lt_mul_of_pos_left hr hA) le_rfl
+    _ < (4 * (1 - δ) / 25) * (17 / 4) + (8 + 17 * δ) / 25 :=
+        add_lt_add_of_lt_of_le (mul_lt_mul_of_pos_left hr hA) le_rfl
     _ = 1 := by ring
 
 private lemma joukowskyMap_unit_circle {δ : ℝ} (hδ1 : δ ≤ 1)
@@ -1250,38 +1243,17 @@ theorem best_possible_power_series :
           rw [div_le_div_iff₀ (by positivity) (by positivity)]
           linarith
         linarith
-      have hsub_disj : Disjoint (Finset.Icc (i + 1) k)
-          (Finset.range (k + 1) \ Finset.Icc (i + 1) k) := disjoint_sdiff_self_right
-      have hsub_union : Finset.Icc (i + 1) k ∪ (Finset.range (k + 1) \ Finset.Icc (i + 1) k) =
-          Finset.range (k + 1) := by
-        refine Finset.union_sdiff_of_subset fun j hj ↦ ?_
-        rw [Finset.mem_Icc] at hj
-        exact Finset.mem_range.mpr (by omega)
+      have hsub : Finset.Icc (i + 1) k ⊆ Finset.range (k + 1) := fun j hj ↦
+        Finset.mem_range.mpr (by rw [Finset.mem_Icc] at hj; omega)
       have hprod_le : ∏ j ∈ Finset.range (k + 1), |((chebyshevBump j).comp (1 - X)).eval t| ≤
           (1 / 4 : ℝ) ^ (k - i) := by
-        rw [← hsub_union, Finset.prod_union hsub_disj]
-        have hleft : ∏ j ∈ Finset.Icc (i + 1) k, |((chebyshevBump j).comp (1 - X)).eval t| ≤
-            (1 / 4 : ℝ) ^ (k - i) := by
-          calc
-            ∏ j ∈ Finset.Icc (i + 1) k, |((chebyshevBump j).comp (1 - X)).eval t|
-              ≤ ∏ _j ∈ Finset.Icc (i + 1) k, (1 / 4 : ℝ) :=
-                Finset.prod_le_prod₀ (fun _ _ ↦ abs_nonneg _) hsmall_tail
-            _ = (1 / 4 : ℝ) ^ (Finset.Icc (i + 1) k).card := Finset.prod_const _
-            _ = (1 / 4 : ℝ) ^ (k - i) := by
-              congr 1
-              rw [Nat.card_Icc]
-              omega
-        have hright : ∏ j ∈ Finset.range (k + 1) \ Finset.Icc (i + 1) k,
-            |((chebyshevBump j).comp (1 - X)).eval t| ≤ 1 := by
-          refine Finset.prod_le_one₀ (fun _ _ ↦ abs_nonneg _) fun j hj ↦ ?_
-          exact hb_all_le j (Finset.sdiff_subset hj)
         calc
-          (∏ j ∈ Finset.Icc (i + 1) k, |((chebyshevBump j).comp (1 - X)).eval t|) *
-              (∏ j ∈ Finset.range (k + 1) \ Finset.Icc (i + 1) k,
-                |((chebyshevBump j).comp (1 - X)).eval t|)
-            ≤ (1 / 4 : ℝ) ^ (k - i) * 1 :=
-              mul_le_mul hleft hright (Finset.prod_nonneg fun _ _ ↦ abs_nonneg _) (by positivity)
-          _ = (1 / 4 : ℝ) ^ (k - i) := mul_one _
+          ∏ j ∈ Finset.range (k + 1), |((chebyshevBump j).comp (1 - X)).eval t|
+            ≤ ∏ _j ∈ Finset.Icc (i + 1) k, (1 / 4 : ℝ) :=
+              Finset.prod_mono_of_subset_of_le_one₀ hsub (fun _ _ ↦ abs_nonneg _)
+                hsmall_tail (fun j hj _ ↦ hb_all_le j hj)
+          _ = (1 / 4 : ℝ) ^ (Finset.Icc (i + 1) k).card := Finset.prod_const _
+          _ = (1 / 4 : ℝ) ^ (k - i) := by rw [Nat.card_Icc]; congr 1; omega
       have hp_le : |p.eval t| ≤ 4 / (4 : ℝ) ^ k := by
         rw [hpeval]
         calc
