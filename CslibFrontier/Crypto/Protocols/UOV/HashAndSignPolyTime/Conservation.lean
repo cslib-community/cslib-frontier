@@ -1133,16 +1133,16 @@ private theorem romBindingExperiment_wordDetScheme_eq_toTyped
 private theorem saltedTyped_embed_injective (sLen : ℕ) :
     Function.Injective
       (fun p : (List Bool × ℕ) × BitString sLen =>
-        encPair encBits encBits
+        encProd encBits encBits
           (AnonymousToken.Conservation.wordTag p.1.1 p.1.2, encBitString sLen p.2)) := by
   intro a b h
-  rcases Prod.ext_iff.mp ((encPair encBits encBits).injective h) with ⟨hTag, hSalt⟩
+  rcases Prod.ext_iff.mp ((encProd encBits encBits).injective h) with ⟨hTag, hSalt⟩
   exact Prod.ext (AnonymousToken.Conservation.wordTag_injective hTag)
     ((encBitString sLen).injective hSalt)
 
 private def saltedWordTagEmbed (sLen : ℕ) : ((List Bool × ℕ) × BitString sLen) ↪ List Bool :=
   ⟨fun p =>
-    encPair encBits encBits
+    encProd encBits encBits
       (AnonymousToken.Conservation.wordTag p.1.1 p.1.2, encBitString sLen p.2),
     saltedTyped_embed_injective sLen⟩
 
@@ -1171,7 +1171,7 @@ private noncomputable abbrev saltedWordToSig (sLen bound : ℕ) (sigWord : List 
 
 private noncomputable abbrev saltedSigToWord (sLen bound : ℕ)
     (sx : BitString sLen × Option (BoundedWord bound)) : List Bool :=
-  encPair encBits (encOption encBits) (encBitString sLen sx.1, sx.2.map Subtype.val)
+  encProd encBits (encOption encBits) (encBitString sLen sx.1, sx.2.map Subtype.val)
 
 private theorem saltedBindingWord_signStep_eq (sys : WordTrapdoorPreimageSystem)
     (sLen n bound : ℕ) (pk sk : List Bool)
@@ -1192,11 +1192,11 @@ private theorem saltedBindingWord_signStep_eq (sys : WordTrapdoorPreimageSystem)
             accepted.map (mapWordRequestSig (saltedWordToSig sLen bound))))
     ((ProbComp.eval (BitString.sampleList sLen)).bind fun r =>
       (ProbComp.eval (lookupOrSampleWord tLen
-        (encPair encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, r))
+        (encProd encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, r))
         ro0)).bind fun (y, ro') =>
         (ProbComp.eval (sys.invert n sk y)).bind fun xOpt =>
           PMF.pure
-            (encOption encBits (some (encPair encBits (encOption encBits) (r, xOpt))),
+            (encOption encBits (some (encProd encBits (encOption encBits) (r, xOpt))),
               (ro', acc0 ++ [reqItem]))).map (fun p => (p.1, rep p.2)) =
       (Probability.PMF.uniformOfFintype (BitString sLen)).bind fun s =>
         (ProbComp.eval (lookupOrSampleTarget (tgt, s)
@@ -1218,11 +1218,11 @@ private theorem saltedBindingWord_signStep_eq (sys : WordTrapdoorPreimageSystem)
   let s : BitString sLen := BitString.ofList sLen r
   have hsEq : encBitString sLen s = r := by
     simpa only [encBitString_apply, s] using BitString.ofFn_ofList hrLen
-  let qW := encPair encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, r)
+  let qW := encProd encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, r)
   have hq : parseSaltedTagQuery? sLen qW = some (tgt, s) :=
     (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen qW (tgt, s)).mpr
       (congrArg (fun x =>
-        encPair encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, x))
+        encProd encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, x))
         hsEq.symm)
   have hRo := lookupOrSampleWord_map_ofList tLen (parseSaltedTagQuery? sLen)
     (saltedWordTagEmbed sLen) (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen) ro0 qW
@@ -1278,11 +1278,11 @@ private theorem saltedBindingWord_signStep_support (sys : WordTrapdoorPreimageSy
     (hs₁' : (a, s₁') ∈
       ((ProbComp.eval (BitString.sampleList sLen)).bind fun r =>
         (ProbComp.eval (lookupOrSampleWord (sys.targetLen n)
-          (encPair encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, r))
+          (encProd encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, r))
           ro0)).bind fun (y, ro') =>
           (ProbComp.eval (sys.invert n sk y)).bind fun xOpt =>
             PMF.pure
-              (encOption encBits (some (encPair encBits (encOption encBits) (r, xOpt))),
+              (encOption encBits (some (encProd encBits (encOption encBits) (r, xOpt))),
                 (ro', acc0 ++ [reqItem]))).support) :
     WordRoCacheInv (sys.targetLen n) s₁'.1 := by
   simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hs₁'
@@ -1424,7 +1424,7 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
               exact clipPreimageWord_decodeSaltedSig_eq sLen bound hsigLen
             let tgt1 := com n ck sr.nullifier sr.ctx sr.oldCredit sr.oldOpening
             let qW1 :=
-              encPair encBits encBits
+              encProd encBits encBits
                 (AnonymousToken.Conservation.wordTag tgt1 sr.oldRefund,
                   (parseSaltedSigWord sLen sr.signature).1)
             have hq1 :
@@ -1433,7 +1433,7 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
               (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen qW1
                 ((tgt1, sr.oldRefund), (wordToSig sr.signature).1)).mpr
                 (congrArg (fun x =>
-                  encPair encBits encBits
+                  encProd encBits encBits
                     (AnonymousToken.Conservation.wordTag tgt1 sr.oldRefund, x))
                   hsaltEq.symm)
             have hRo1 := lookupOrSampleWord_map_ofList tLen (parseSaltedTagQuery? sLen)
@@ -1457,12 +1457,12 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
               (fun ro₁ => ProbComp.eval (do
                 let r ← BitString.sampleList sLen
                 let __x ← lookupOrSampleWord tLen
-                  (encPair encBits encBits
+                  (encProd encBits encBits
                     (AnonymousToken.Conservation.wordTag sr.changeCommitment sr.refund, r))
                   ro₁
                 let xOpt ← sys.invert n sk __x.1
                 pure (encOption encBits
-                  (some (encPair encBits (encOption encBits) (r, xOpt))),
+                  (some (encProd encBits (encOption encBits) (r, xOpt))),
                   (__x.2, accepted ++ [.spend sr]))))
               (fun ro₁ => ProbComp.eval (pure (encOption encBits none, (ro₁, accepted))))
               (fun good₁ bad₁ =>
@@ -1614,12 +1614,12 @@ private theorem saltedTyped_signStep_eq (sys : WordTrapdoorPreimageSystem)
         ((Probability.PMF.uniformOfFintype (BitString sLen)).bind fun r =>
           (wordInvTable sys n sk).bind fun f =>
             (ProbComp.eval (lookupOrSampleTarget
-              (encPair encBits encBits
+              (encProd encBits encBits
                 (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, encBitString sLen r))
               ro0)).bind fun (y, ro') =>
               PMF.pure
                 (encOption encBits
-                  (some (encPair encBits (encOption encBits) (encBitString sLen r, f y))),
+                  (some (encProd encBits (encOption encBits) (encBitString sLen r, f y))),
                   (ro', acc0 ++ [reqItem]))) =
       (Probability.PMF.uniformOfFintype (BitString sLen)).bind fun r =>
         (Probability.PMF.pi fun y : BitString tLen =>
@@ -1639,7 +1639,7 @@ private theorem saltedTyped_signStep_eq (sys : WordTrapdoorPreimageSystem)
   refine PMF.bind_congr_on_support _ _ _
     fun (tbl : BitString tLen → Option (BoundedWord bound)) _ => ?_
   dsimp only [Function.comp_def]
-  let qW := encPair encBits encBits
+  let qW := encProd encBits encBits
     (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, encBitString sLen r)
   have hq : parseSaltedTagQuery? sLen qW = some (tgt, r) :=
     (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen qW (tgt, r)).mpr rfl
@@ -1652,7 +1652,7 @@ private theorem saltedTyped_signStep_eq (sys : WordTrapdoorPreimageSystem)
         ((ProbComp.eval (lookupOrSampleTarget qW ro0)).bind fun (y, ro') =>
           PMF.pure
             (encOption encBits
-              (some (encPair encBits (encOption encBits)
+              (some (encProd encBits (encOption encBits)
                 (encBitString sLen r, (tbl y).map Subtype.val))),
               (ro', acc0 ++ [reqItem]))) =
       ((ProbComp.eval (lookupOrSampleTarget qW ro0)).map fun yr =>
@@ -1749,7 +1749,7 @@ private theorem romBindingExperiment_wordSaltedScheme_eq_toTyped
       let tgt1 :=
         com n ck sr.inputNote.nullifier sr.inputNote.context sr.inputNote.credit sr.oldOpening
       let qW1 :=
-        encPair encBits encBits
+        encProd encBits encBits
           (AnonymousToken.Conservation.wordTag tgt1 sr.inputNote.refund,
             encBitString sLen (decodeSaltedSig sLen sr.signature).1)
       have hq1 :
@@ -1785,11 +1785,11 @@ private theorem romBindingExperiment_wordSaltedScheme_eq_toTyped
           (Probability.PMF.uniformOfFintype (BitString sLen)).bind fun r =>
             (wordInvTable sys n sk).bind fun f =>
               (ProbComp.eval (lookupOrSampleTarget
-                (encPair encBits encBits
+                (encProd encBits encBits
                   (AnonymousToken.Conservation.wordTag sr.changeCommitment sr.refund,
                     encBitString sLen r))
                 ro₁)).bind fun (y₂, ro₂) =>
-                PMF.pure (some (encPair encBits (encOption encBits) (encBitString sLen r, f y₂)),
+                PMF.pure (some (encProd encBits (encOption encBits) (encBitString sLen r, f y₂)),
                   (ro₂, accepted ++ [.spend sr])))
         (fun ro₁ => PMF.pure (none, (ro₁, accepted)))
         (fun good₁ _ =>
@@ -1844,7 +1844,7 @@ private theorem negligible_wordNoteComBinding_of_isPPT
         ProbComp.eval ((wordNoteComScheme H n ck).bindingExperiment (fun _ => red n ck)))) := by
   let collFinder : Crypto.CollisionFinder :=
     fun n ck => AnonymousToken.Conservation.noteCollisionToPair <$> red n ck
-  have hcollPPT : IsPPT (encPair encBits encBits) collFinder :=
+  have hcollPPT : IsPPT (encProd encBits encBits) collFinder :=
     (hredPPT.map AnonymousToken.Conservation.computableInPolyTime_noteCollisionToPair).isPPT
   have hcollNeg := hCR.negligible collFinder hcollPPT
   refine negligible_of_le hcollNeg fun n => ?_
@@ -1883,9 +1883,9 @@ private theorem exists_wordPreimageOptBound (sys : WordTrapdoorPreimageSystem) :
   refine ⟨optBound, by dsimp [optBound, inBound]; fun_prop, fun n keys hkeys y xOpt hxOpt => ?_⟩
   have hsk : keys.2.length ≤ keyBound n := (hkeyLen n keys hkeys).2
   have hin :
-      (encPair encUnary (encPair encBits encBits)
+      (encProd encUnary (encProd encBits encBits)
         (n, keys.2, encBitString (sys.targetLen n) y)).length ≤ inBound n := by
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply,
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
       encBitString_apply, List.length_ofFn, inBound]
     omega
   exact (hinvLen (n, keys.2, encBitString (sys.targetLen n) y) xOpt hxOpt).trans
@@ -1985,7 +1985,7 @@ private theorem exists_wordSaltedScheme_sigBound (sys : WordTrapdoorPreimageSyst
   rcases htblSupp with ⟨bTbl, hbTblSupp, rfl⟩
   rw [Probability.PMF.mem_support_pi_iff] at hbTblSupp
   change (sig, dCache') ∈ ((interpret (ROMSignature.oracle (BitString (sys.targetLen n)))
-    (OracleComp.query (encPair encBits encBits (msg, encBitString (saltLen n) coins.1)) >>=
+    (OracleComp.query (encProd encBits encBits (msg, encBitString (saltLen n) coins.1)) >>=
       fun y =>
         pure (encWordOptPair (encBitString (saltLen n) coins.1, coins.2 y)))).run
       dCache).support at hsupp
@@ -2014,7 +2014,7 @@ private theorem exists_wordSaltedScheme_sigBound (sys : WordTrapdoorPreimageSyst
     exact hoptLe n (pk, sk) hkeys y xOpt hxOptSupp
   dsimp only [coins'] at hyLen
   rw [hsigEq]
-  simp only [encWordOptPair, length_encPair, encBits_apply, encBitString_apply, List.length_ofFn,
+  simp only [encWordOptPair, length_encProd, encBits_apply, encBitString_apply, List.length_ofFn,
     sigBound]
   omega
 
@@ -2032,7 +2032,7 @@ private theorem negligible_romExtractedConservationWord_of_eufCma
     (hEuf : Crypto.Protocols.ROMSignature.EUFCMA digestEncoding scheme)
     {H : List Bool → List Bool → List Bool}
     (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hCR : CollisionResistant H)
     {sigBound : ℕ → ℕ → ℕ} {digestBound : ℕ → ℕ}
     (hsigBound : ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2)
@@ -2126,7 +2126,7 @@ theorem negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulat
     (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys)
     (H : List Bool → List Bool → List Bool)
     (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hCR : CollisionResistant H)
     (A : WordROMExtractedAdversary) (hA : IsOraclePPT encBits A) :
     Negligible (fun n => Game.succProbability
@@ -2160,7 +2160,7 @@ theorem negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimu
     (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys)
     (H : List Bool → List Bool → List Bool)
     (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hCR : CollisionResistant H)
     (A : WordROMExtractedAdversary) (hA : IsOraclePPT encBits A) :
     Negligible (fun n => Game.succProbability
