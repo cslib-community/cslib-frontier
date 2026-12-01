@@ -25,8 +25,6 @@ smaller budgets. No task asks for a matrix of the hierarchy itself.
 * `RowTask`, `VecTask`: the tasks.
 * `RowTask.rank`, `VecTask.rank`: their ranks, which decrease along every line.
 * `RowTask.truth`, `VecTask.truth`: the true tables and vectors.
-* `lineSet`, `lineOf`: the lines of a raw row.
-* `estimates`: the estimates.
 -/
 
 public section
