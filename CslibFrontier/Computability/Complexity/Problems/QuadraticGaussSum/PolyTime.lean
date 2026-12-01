@@ -77,16 +77,6 @@ private theorem computableInPolyTime_zipWith {δ α β γ : Type}
     (hg.prod hh)).of_enc_eq fun _ ↦ by
     congr 1; exact List.ext_getElem (by simp) fun i hi _ ↦ by simp
 
-private theorem computableInPolyTime_zipWithBits {δ γ : Type}
-    {encD : δ ↪ List Bool} {encC : γ ↪ List Bool}
-    {f : Bool → Bool → γ} {g h : δ → List Bool}
-    (hg : ComputableInPolyTime g encD encBits)
-    (hh : ComputableInPolyTime h encD encBits)
-    (hf : ComputableInPolyTime (fun p : Bool × Bool ↦ f p.1 p.2) (encPair encBool encBool) encC) :
-    ComputableInPolyTime (fun x ↦ List.zipWith f (g x) (h x)) encD (encList encC) :=
-  computableInPolyTime_zipWith
-    (ComputableInPolyTime.bitsToList.comp hg) (ComputableInPolyTime.bitsToList.comp hh) hf
-
 private theorem computableInPolyTime_mapBits {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {l : α → List Bool} {f : α → Bool → β}
@@ -95,19 +85,11 @@ private theorem computableInPolyTime_mapBits {α β : Type}
     ComputableInPolyTime (fun x ↦ (l x).map (f x)) encA (encList encB) :=
   ComputableInPolyTime.mapWithInput (ComputableInPolyTime.bitsToList.comp hl) hf
 
-private theorem computableInPolyTime_mapBitsToBits {α : Type}
-    {encA : α ↪ List Bool} {l : α → List Bool} {f : α → Bool → Bool}
-    (hl : ComputableInPolyTime l encA encBits)
-    (hf : ComputableInPolyTime (fun p : α × Bool ↦ f p.1 p.2) (encPair encA encBool) encBool) :
-    ComputableInPolyTime (fun x ↦ (l x).map (f x)) encA encBits :=
-  ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.bitsToList.comp hl) hf
-
 attribute [local fun_prop] XORSAT.Dense.encRow_coeffs_polyTime
   XORSAT.Dense.encRow_rhs_polyTime XORSAT.Dense.encRow_mk_polyTime
   computableInPolyTime_z4Add computableInPolyTime_z4Mul
   computableInPolyTime_natToZ4 computableInPolyTime_rotZ4
-  computableInPolyTime_zipWith
-  computableInPolyTime_mapBits computableInPolyTime_mapBitsToBits
+  computableInPolyTime_zipWith computableInPolyTime_mapBits
 
 private theorem length_encZ4 (z : Bool × Bool) : (encZ4 z).length = 4 := by
   rcases z with ⟨a, b⟩; cases a <;> cases b <;> rfl
@@ -202,21 +184,21 @@ private theorem computableInPolyTime_gaussStep :
           pt.map fun a ↦ pt.map fun b ↦ (st.lin.headD (false, false)).1 && a && b)
         encGaussState encBoolMat :=
       computableInPolyTime_mapBits hpt
-        (computableInPolyTime_mapBitsToBits (hpt.comp (by fun_prop)) (by fun_prop))
+        (ComputableInPolyTime.bitsMapWithInput (hpt.comp (by fun_prop)) (by fun_prop))
     have hqPQ1 : ComputableInPolyTime
         (fun st : GaussState ↦
           let pt := ((st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩).coeffs.tail
           pt.map fun a ↦ (st.qmat.headD []).tail.map fun b ↦ a && b)
         encGaussState encBoolMat :=
       computableInPolyTime_mapBits hpt
-        (computableInPolyTime_mapBitsToBits (hq0.comp (by fun_prop)) (by fun_prop))
+        (ComputableInPolyTime.bitsMapWithInput (hq0.comp (by fun_prop)) (by fun_prop))
     have hqPQ2 : ComputableInPolyTime
         (fun st : GaussState ↦
           let pt := ((st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩).coeffs.tail
           (st.qmat.headD []).tail.map fun a ↦ pt.map fun b ↦ a && b)
         encGaussState encBoolMat :=
       computableInPolyTime_mapBits hq0
-        (computableInPolyTime_mapBitsToBits (hpt.comp (by fun_prop)) (by fun_prop))
+        (ComputableInPolyTime.bitsMapWithInput (hpt.comp (by fun_prop)) (by fun_prop))
     have hlinP : ComputableInPolyTime
         (fun st : GaussState ↦
           let p := (st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩
@@ -237,7 +219,9 @@ private theorem computableInPolyTime_gaussStep :
             ((st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩).coeffs.tail
             (st.qmat.headD []).tail)
         encGaussState encZ4List :=
-      computableInPolyTime_zipWithBits hpt hq0 (by fun_prop)
+      computableInPolyTime_zipWith
+        (ComputableInPolyTime.bitsToList.comp hpt)
+        (ComputableInPolyTime.bitsToList.comp hq0) (by fun_prop)
     exact encGaussState_mk_polyTime hrowsPiv
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   have hfreeBranch : ComputableInPolyTime
@@ -266,7 +250,7 @@ private theorem computableInPolyTime_gaussStep :
           (st.qmat.headD []).tail.map fun a ↦ (st.qmat.headD []).tail.map fun b ↦ a && b)
         encGaussState encBoolMat :=
       computableInPolyTime_mapBits hq0
-        (computableInPolyTime_mapBitsToBits (hq0.comp (by fun_prop)) (by fun_prop))
+        (ComputableInPolyTime.bitsMapWithInput (hq0.comp (by fun_prop)) (by fun_prop))
     have hlinQ : ComputableInPolyTime
         (fun st : GaussState ↦
           (st.qmat.headD []).tail.map fun b ↦

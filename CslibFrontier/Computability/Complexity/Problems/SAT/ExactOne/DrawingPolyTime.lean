@@ -122,14 +122,14 @@ private theorem graphDrawing :
     ComputableInPolyTime
       (fun p : CNF ℕ × Graph.OrthogonalDrawing => (SAT.incidenceGraph p.1, p.2))
       encInput (encPair encGraph Graph.encOrthogonalDrawing) := by
-  polytime
+  fun_prop
 
 private theorem sourceIndex (j : ℕ) :
     ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ =>
         ((SAT.incidenceGraph p.1.1, p.1.2), ExactOne.sourceEdgeIndex p.1.1 p.2 j))
       (encPair encInput encUnary) encSourceIndex := by
-  polytime
+  fun_prop
 
 /-- Each actual source exit has a native finite cardinal-direction tag. -/
 @[fun_prop]
@@ -156,13 +156,13 @@ theorem positiveBoxOrigin :
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ =>
         ExactOne.positiveBoxOrigin p.1.1 p.1.2 p.2)
       (encPair encInput encUnary) encPoint := by
-  have := CNF.computableInPolyTime_distinctVars encNat
+  have hd := CNF.computableInPolyTime_distinctVars encNat
+  have hn : ComputableInPolyTime
+      (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => p.1.1.distinctVars.length + p.2)
+      (encPair encInput encUnary) encUnary := by fun_prop
   have hp := computableInPolyTime_drawingPosition.comp
     ((graphDrawing.comp (ComputableInPolyTime.fst encInput encUnary)).prod
-      (ComputableInPolyTime.unary_to_binary.comp
-        (by fun_prop : ComputableInPolyTime
-          (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => p.1.1.distinctVars.length + p.2)
-          (encPair encInput encUnary) encUnary)))
+      (ComputableInPolyTime.unary_to_binary.comp hn))
   simpa only [Function.comp_def, ExactOne.positiveBoxOrigin] using
     (point_scale positiveScale).comp hp
 
@@ -431,14 +431,10 @@ private theorem positiveVariablePoint :
         ExactOne.positiveVariablePoint p.1.1 p.1.2 p.2)
       (encPair encInput encRawVariable) encPoint := by
   have ht := positivePositionTable.comp (ComputableInPolyTime.fst encInput encRawVariable)
-  have hk : ComputableInPolyTime
-      (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × CNF.PositiveExactOneCompile.Variable ℕ =>
-        (ExactOne.positivePositionTable p.1.1 p.1.2).map Prod.fst)
-      (encPair encInput encRawVariable) (encList encRawVariable) := by polytime
-  have hp : ComputableInPolyTime
-      (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × CNF.PositiveExactOneCompile.Variable ℕ =>
-        (ExactOne.positivePositionTable p.1.1 p.1.2).map Prod.snd)
-      (encPair encInput encRawVariable) (encList encPoint) := by polytime
+  have hk := (ComputableInPolyTime.map
+    (ComputableInPolyTime.fst encRawVariable encPoint)).comp ht
+  have hp := (ComputableInPolyTime.map
+    (ComputableInPolyTime.snd encRawVariable encPoint)).comp ht
   have hi := ComputableInPolyTime.idxOfWithInput hk
     (ComputableInPolyTime.snd encInput encRawVariable)
   have eqIdx (xs : List (CNF.PositiveExactOneCompile.Variable ℕ))
@@ -447,8 +443,8 @@ private theorem positiveVariablePoint :
     induction xs with
     | nil => rfl
     | cons a xs ih => simp only [List.idxOf_cons, beq_iff_eq, ih]
-  have h := (ComputableInPolyTime.headD (encA := encPoint) (0, 0)).comp
-    ((ComputableInPolyTime.dropUnary (encA := encPoint)).comp (hp.prod hi))
+  have hd := (ComputableInPolyTime.dropUnary (encA := encPoint)).comp (hp.prod hi)
+  have h := (ComputableInPolyTime.headD (encA := encPoint) (0, 0)).comp hd
   simpa only [Function.comp_def, ExactOne.positiveVariablePoint, List.headD_eq_head?_getD,
     List.head?_drop, List.getD_eq_getElem?_getD, eqIdx] using h
 
@@ -492,9 +488,8 @@ theorem computableInPolyTime_positiveDrawing :
     ComputableInPolyTime
       (fun p : CNF ℕ × Graph.OrthogonalDrawing => ExactOne.positiveDrawing p.1 p.2)
       encInput Graph.encOrthogonalDrawing := by
-  have := outputVariables
-  have := outputClauses
-  have := outputRoutes
-  polytime [ExactOne.positiveDrawing, Graph.encOrthogonalDrawing, encRoute]
+  have h := (outputVariables.listAppend' outputClauses).prod outputRoutes
+  simpa only [Function.comp_def, ExactOne.positiveDrawing, Graph.encOrthogonalDrawing,
+    encRoute] using h
 
 end Cslib.Complexity.SAT.ExactOne.DrawingNative
