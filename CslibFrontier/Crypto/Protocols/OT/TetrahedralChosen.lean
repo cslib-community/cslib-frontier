@@ -73,24 +73,18 @@ structure ChosenView (View : Type) where
   deriving DecidableEq
 
 /-- Alice's complete view, with her fixed input pair supplied separately. -/
-def chosenAliceView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :
+@[expose] def chosenAliceView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :
     ChosenView AliceView where
   forward := aliceView k
   offset := choiceOffset k choice
   masks := chosenMasks (senderOutput k) bits (choiceOffset k choice)
 
 /-- Bob's complete view, with his fixed selection supplied separately. -/
-def chosenBobView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :
+@[expose] def chosenBobView (k : Fin 24) (bits : Bool × Bool) (choice : Bool) :
     ChosenView BobView where
   forward := bobView k
   offset := choiceOffset k choice
   masks := chosenMasks (senderOutput k) bits (choiceOffset k choice)
-
-private theorem xor_align (s c : Bool) : ((s ^^ c) ^^ c) = s := by
-  cases s <;> cases c <;> rfl
-
-private theorem xor_align_other (s c : Bool) : ((s ^^ c) ^^ !c) = !s := by
-  cases s <;> cases c <;> rfl
 
 private theorem xor_eq_right (a b c : Bool) : (a ^^ b) = c ↔ b = (a ^^ c) := by
   cases a <;> cases b <;> cases c <;> decide
@@ -111,7 +105,8 @@ private theorem pair_eq_of_select (a b : Bool × Bool) (c : Bool)
 theorem chosen_correctness : ∀ (bits : Bool × Bool) (choice : Bool) (k : Fin 24),
     chosenOutput k bits choice = otSelect bits choice := by
   intro bits choice k
-  rw [chosenOutput, select_masks, choiceOffset, xor_align, correctness, xor_align]
+  simp only [chosenOutput, select_masks, choiceOffset, Bool.xor_assoc, Bool.xor_self,
+    Bool.xor_false, correctness]
 
 private theorem alice_fiber (bits : Bool × Bool) (choice : Bool) (v : ChosenView AliceView)
     (k : Fin 24) :
@@ -125,11 +120,12 @@ private theorem alice_fiber (bits : Bool × Bool) (choice : Bool) (v : ChosenVie
     have hm : chosenMasks (senderOutput k) bits (choiceOffset k choice) = v.masks :=
       congrArg ChosenView.masks h
     refine ⟨⟨hf, ?_⟩, ?_⟩
-    · rw [← ho, choiceOffset, xor_align]
+    · simp only [← ho, choiceOffset, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
     · have hp : senderOutput k = v.forward.outputs := congrArg AliceView.outputs hf
       simpa only [hp, ho] using hm
   · rintro ⟨⟨hf, hs⟩, hm⟩
-    have ho : choiceOffset k choice = v.offset := by rw [choiceOffset, hs, xor_align]
+    have ho : choiceOffset k choice = v.offset := by
+      simp only [choiceOffset, hs, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
     have hp : senderOutput k = v.forward.outputs := congrArg AliceView.outputs hf
     have hm' : chosenMasks (senderOutput k) bits (choiceOffset k choice) = v.masks := by
       rwa [hp, ho]
@@ -159,11 +155,12 @@ private theorem bob_fiber (bits : Bool × Bool) (choice : Bool) (v : ChosenView 
   have selected :
       otSelect (chosenMasks (senderOutput k) bits (choiceOffset k choice)) choice =
         (otSelect bits choice ^^ (receiverOutput k).2) := by
-    rw [select_masks, choiceOffset, xor_align, correctness]
+    simp only [select_masks, choiceOffset, Bool.xor_assoc, Bool.xor_self, Bool.xor_false,
+      correctness]
   have other :
       otSelect (chosenMasks (senderOutput k) bits (choiceOffset k choice)) (!choice) =
         (otSelect bits (!choice) ^^ otSelect (senderOutput k) (!(receiverOutput k).1)) := by
-    rw [select_masks, choiceOffset, xor_align_other]
+    simp only [select_masks, choiceOffset, Bool.xor_assoc, Bool.xor_not_self, Bool.xor_true]
   constructor
   · intro h
     have hf := congrArg ChosenView.forward h

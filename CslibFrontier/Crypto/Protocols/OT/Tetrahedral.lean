@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Information
-public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.DeriveFintype
 
 /-!
@@ -167,7 +167,7 @@ theorem uniform_output : ∀ (bits : Bool × Bool) (s : Bool),
 -- The full view space has 192 elements, each checked against 24 shuffles.
 set_option maxRecDepth 4096 in
 /-- The selection is a fair bit conditional on Alice's *complete* view.
-This gives her perfect privacy even after recording her ordered hand. -/
+This gives perfect privacy against Alice even after recording her ordered hand. -/
 theorem alice_privacy : ∀ (v : AliceView) (s : Bool),
     2 * (Finset.univ.filter fun k => aliceView k = v ∧ (receiverOutput k).1 = s).card
       = (Finset.univ.filter fun k => aliceView k = v).card := by decide
