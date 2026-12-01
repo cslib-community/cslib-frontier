@@ -34,7 +34,7 @@ length `m` takes time polynomial in the length of the proof.
 
 ## Main results
 
-* `Cslib.Complexity.ProofSystem.exhaustive_frame_append_replicate`,
+* `Cslib.Complexity.ProofSystem.exhaustive_delimit_append_replicate`,
   `Cslib.Complexity.ProofSystem.exhaustive_eq_of_notMem`: a padded framed member proves itself, and
   a word whose decoded instance is not in the set proves the default member.
 * `Cslib.Complexity.ProofSystem.nonempty_of_mem_coNP`: every nonempty `coNP` set with a decodable
@@ -101,14 +101,14 @@ private theorem mem_of_exhaustiveAccepts (D : Decoder enc) (hVL : IsVerifier enc
     (by rw [min_eq_left h.1, BitString.mem_enumList, hw]; rfl)).symm.trans hVw)
 
 /-- A framed member followed by `2 ^ m` padding bits passes the check. -/
-private theorem exhaustiveAccepts_frame_append_replicate (D : Decoder enc)
+private theorem exhaustiveAccepts_delimit_append_replicate (D : Decoder enc)
     (hVL : IsVerifier enc p V Lᶜ) {a : α} (ha : a ∈ L) :
     exhaustiveAccepts D p V
-      (frame (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = true := by
+      (delimit (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = true := by
   set m := p.eval (enc a).length
-  have hi : verifierInstance D (frame (enc a) ++ List.replicate (2 ^ m) false) = a := by
+  have hi : verifierInstance D (delimit (enc a) ++ List.replicate (2 ^ m) false) = a := by
     rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
-  have hm : m ≤ Nat.log 2 (frame (enc a) ++ List.replicate (2 ^ m) false).length :=
+  have hm : m ≤ Nat.log 2 (delimit (enc a) ++ List.replicate (2 ^ m) false).length :=
     Nat.le_log_of_pow_le (by decide) (by simp)
   simp only [exhaustiveAccepts, certLength, hi, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true]
@@ -120,7 +120,7 @@ private theorem exhaustiveAccepts_frame_append_replicate (D : Decoder enc)
 member `a₀`. A word `π` proves the instance its first frame decodes to when the certificate length
 `m` that `V` prescribes for it satisfies `m ≤ ⌊log₂ |π|⌋` and `V` rejects every certificate of
 length `m`; otherwise it proves `a₀`. A member `a` of `L` is proved by its framed encoding
-followed by `2 ^ m` padding bits (`exhaustive_frame_append_replicate`), so proofs may be
+followed by `2 ^ m` padding bits (`exhaustive_delimit_append_replicate`), so proofs may be
 exponentially long. -/
 def exhaustive (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
     (hVL : IsVerifier enc p V Lᶜ) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
@@ -134,19 +134,19 @@ def exhaustive (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBi
       split_ifs with h
       · exact mem_of_exhaustiveAccepts D hVL h
       · exact ha₀
-    · refine ⟨frame (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false, ?_⟩
-      simp only [exhaustiveAccepts_frame_append_replicate D hVL ha, ↓reduceIte,
+    · refine ⟨delimit (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false, ?_⟩
+      simp only [exhaustiveAccepts_delimit_append_replicate D hVL ha, ↓reduceIte,
         verifierInstance, undelimit_delimit_append, D.decode_enc]
 
 /-- A member `a` of `L` is proved by its framed encoding followed by `2 ^ m` padding bits, for the
 certificate length `m = p (|enc a|)` of the verifier. -/
-theorem exhaustive_frame_append_replicate (D : Decoder enc)
+theorem exhaustive_delimit_append_replicate (D : Decoder enc)
     (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
     {a₀ : α} (ha₀ : a₀ ∈ L) {a : α} (ha : a ∈ L) :
     exhaustive D hV hVL ha₀
-      (frame (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = a := by
+      (delimit (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = a := by
   change (if _ then _ else _) = a
-  simp only [exhaustiveAccepts_frame_append_replicate D hVL ha, ↓reduceIte, verifierInstance,
+  simp only [exhaustiveAccepts_delimit_append_replicate D hVL ha, ↓reduceIte, verifierInstance,
     undelimit_delimit_append, D.decode_enc]
 
 /-- A word whose first frame decodes to an instance outside `L` proves the default member. -/

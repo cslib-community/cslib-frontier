@@ -181,7 +181,62 @@ private theorem ae_inner_ne {V : Type*} [Fintype V] {u : EuclideanSpace ℝ V} (
       (by simp)),
     ENNReal.toReal_zero]
 
-/-- Smooth mollified orthant comparison at smoothing scale `s > 0` via Kahane's interpolation. -/
+/-- A linear form with coefficients in `[-1, 1]` is bounded by the `ℓ¹` norm. -/
+private theorem abs_sum_mul_le_sum_abs {α : Type*} [Fintype α] {c : α → ℝ}
+    (hc : ∀ γ, |c γ| ≤ 1) (ω : α → ℝ) : |∑ γ, c γ * ω γ| ≤ ∑ γ, |ω γ| :=
+  (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun γ _ => by
+    rw [abs_mul]; exact mul_le_of_le_one_left (abs_nonneg _) (hc γ))
+
+/-- A continuous function of linear growth `|f ω| ≤ A + B ∑ γ, |ω γ|` is integrable under the
+standard product Gaussian. -/
+private theorem integrable_of_abs_le_linear {α : Type*} [Fintype α] {f : (α → ℝ) → ℝ}
+    (hf : Continuous f) (A B : ℝ) (hle : ∀ ω, |f ω| ≤ A + B * ∑ γ, |ω γ|) :
+    Integrable f (Measure.pi fun _ : α => gaussianReal 0 1) :=
+  ((integrable_const A).add ((integrable_finsetSum _ fun γ _ =>
+    integrable_abs_coord γ).const_mul B)).mono' hf.aestronglyMeasurable
+    (ae_of_all _ fun ω => (Real.norm_eq_abs _).trans_le (hle ω))
+
+/-- Stein's lemma for a linear form under the standard product Gaussian:
+`E[(∑ γ, a γ z γ) g(z)] = E[∑ γ, a γ ∂_γ g(z)]`. -/
+private theorem integral_sum_mul_mul_pi_gaussianReal {α : Type*} [Fintype α] [DecidableEq α]
+    (a : α → ℝ) {g : (α → ℝ) → ℝ} {g' : α → (α → ℝ) → ℝ}
+    (hg : ∀ γ z, HasDerivAt (fun x => g (Function.update z γ x)) (g' γ z) (z γ))
+    (hgi : Integrable g (Measure.pi fun _ : α => gaussianReal 0 1))
+    (hzg : ∀ γ, Integrable (fun z => z γ * g z) (Measure.pi fun _ : α => gaussianReal 0 1))
+    (hg' : ∀ γ, Integrable (g' γ) (Measure.pi fun _ : α => gaussianReal 0 1)) :
+    ∫ z, (∑ γ, a γ * z γ) * g z ∂Measure.pi (fun _ : α => gaussianReal 0 1) =
+      ∫ z, ∑ γ, a γ * g' γ z ∂Measure.pi (fun _ : α => gaussianReal 0 1) := by
+  simp_rw [Finset.sum_mul, mul_assoc]
+  rw [integral_finsetSum _ fun γ _ => (hzg γ).const_mul _,
+    integral_finsetSum _ fun γ _ => (hg' γ).const_mul _]
+  simp_rw [integral_const_mul, integral_mul_pi_gaussianReal _ (hg _) hgi (hzg _) (hg' _)]
+
+/-- Derivative of a product of profiles `h j (s * (t j - x r j))` along a curve `x`. -/
+private theorem hasDerivAt_prod_profile {κ : Type*} [Fintype κ] [DecidableEq κ]
+    {h h' : κ → ℝ → ℝ} (hh : ∀ j y, HasDerivAt (h j) (h' j y) y) (s : ℝ) (t : κ → ℝ)
+    {x : ℝ → κ → ℝ} {c : κ → ℝ} {r : ℝ} (hx : ∀ j, HasDerivAt (fun r => x r j) (c j) r) :
+    HasDerivAt (fun r => ∏ j, h j (s * (t j - x r j)))
+      (∑ j, -s * c j * h' j (s * (t j - x r j)) *
+        ∏ l ∈ Finset.univ.erase j, h l (s * (t l - x r l))) r := by
+  refine (HasDerivAt.fun_finsetProd fun j _ =>
+    (hh j _).comp r (((hasDerivAt_const r (t j)).sub (hx j)).const_mul s)).congr_deriv ?_
+  exact Finset.sum_congr rfl fun j _ => by
+    simp only [smul_eq_mul, Function.comp_apply, Pi.sub_apply]; ring
+
+/-- The derivative from `hasDerivAt_prod_profile` is bounded by `∑ j, s |c j| |h' j|` when every
+profile is bounded by `1`. -/
+private theorem abs_sum_profile_deriv_le {κ : Type*} [Fintype κ] [DecidableEq κ]
+    {h : κ → ℝ → ℝ} (hh : ∀ j y, |h j y| ≤ 1) {s : ℝ} (hs : 0 ≤ s) (c d y : κ → ℝ) :
+    |∑ j, -s * c j * d j * ∏ l ∈ Finset.univ.erase j, h l (y l)| ≤ ∑ j, s * |c j| * |d j| := by
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+  rw [abs_mul, abs_mul, abs_mul, abs_neg, abs_of_nonneg hs, Finset.abs_prod]
+  exact mul_le_of_le_one_right (by positivity)
+    (Finset.prod_le_one₀ (fun _ _ => abs_nonneg _) fun l _ => hh l _)
+
+/-- Smooth mollified orthant comparison at smoothing scale `s > 0` via Kahane's interpolation
+`W i τ = cos τ ⟪v i, ω_V'⟫ + sin τ ⟪u i, ω_V⟫`: by Gaussian integration by parts the derivative
+of the mollified orthant probability along `τ ∈ [0, π / 2]` is a sum over `i ≠ j` of
+`sin τ cos τ (⟪u i, u j⟫ - ⟪v i, v j⟫)` times nonnegative mixed partials. -/
 private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] [Fintype κ]
     {u : κ → EuclideanSpace ℝ V} {v : κ → EuclideanSpace ℝ V'}
     (hu : ∀ i, ‖u i‖ = 1) (hv : ∀ i, ‖v i‖ = 1)
@@ -195,6 +250,7 @@ private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] 
   have hφc := continuous_gaussianPDFReal 0 1
   set α := V' ⊕ V
   set P := Measure.pi fun _ : α => gaussianReal 0 1
+  -- Interpolation coefficients `W i τ = ∑ γ, bCoeff i τ γ * ω γ` and their `τ`-derivatives.
   let bCoeff : κ → ℝ → α → ℝ := fun i τ γ =>
     match γ with
     | .inl b => cos τ * v i b
@@ -206,15 +262,10 @@ private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] 
   let W : κ → ℝ → (α → ℝ) → ℝ := fun i τ ω => ∑ γ, bCoeff i τ γ * ω γ
   let W' : κ → ℝ → (α → ℝ) → ℝ := fun i τ ω => ∑ γ, aCoeff i τ γ * ω γ
   have hW0 (i : κ) (ω : α → ℝ) : W i 0 ω = ⟪v i, WithLp.toLp 2 (ω ∘ Sum.inl)⟫ := by
-    simp only [W, α, Fintype.sum_sum_type, bCoeff, cos_zero, one_mul, sin_zero, zero_mul,
-      Finset.sum_const_zero, add_zero, PiLp.inner_apply, RCLike.inner_apply, conj_trivial,
-      Function.comp_apply]
-    exact Finset.sum_congr rfl fun b _ => mul_comm (v i b) (ω (.inl b))
+    simp [W, α, Fintype.sum_sum_type, bCoeff, PiLp.inner_apply, mul_comm]
   have hWpi (i : κ) (ω : α → ℝ) : W i (π / 2) ω = ⟪u i, WithLp.toLp 2 (ω ∘ Sum.inr)⟫ := by
-    simp only [W, α, Fintype.sum_sum_type, bCoeff, cos_pi_div_two, zero_mul,
-      Finset.sum_const_zero, zero_add, sin_pi_div_two, one_mul, PiLp.inner_apply,
-      RCLike.inner_apply, conj_trivial, Function.comp_apply]
-    exact Finset.sum_congr rfl fun a _ => mul_comm (u i a) (ω (.inr a))
+    simp [W, α, Fintype.sum_sum_type, bCoeff, PiLp.inner_apply, mul_comm]
+  -- The covariance of `W' i τ` with `W j τ`.
   have hdot_off (i j : κ) (τ : ℝ) :
       ∑ γ, aCoeff i τ γ * bCoeff j τ γ = sin τ * cos τ * (⟪u i, u j⟫ - ⟪v i, v j⟫) := by
     simp only [α, Fintype.sum_sum_type, aCoeff, bCoeff, PiLp.inner_apply, RCLike.inner_apply,
@@ -238,258 +289,140 @@ private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] 
       simp only [aCoeff, bCoeff, abs_mul]
       exact ⟨(mul_le_of_le_one_left (abs_nonneg _) hc).trans ha,
         (mul_le_of_le_one_left (abs_nonneg _) hs).trans ha⟩
+  -- The interpolated mollified orthant probability `Ψ` and its derivative.
   let F : ℝ → (α → ℝ) → ℝ := fun τ ω => ∏ i, Φ (s * (t i - W i τ ω))
   let F' : ℝ → (α → ℝ) → ℝ := fun τ ω =>
-    ∑ i, (-s * W' i τ ω * φ (s * (t i - W i τ ω))) *
+    ∑ i, -s * W' i τ ω * φ (s * (t i - W i τ ω)) *
       ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))
   let Ψ : ℝ → ℝ := fun τ => ∫ ω, F τ ω ∂P
-  have hW_cont (i : κ) (τ : ℝ) : Continuous (W i τ) :=
-    continuous_finsetSum _ fun γ _ => continuous_const.mul (continuous_apply γ)
-  have hW'_cont (i : κ) (τ : ℝ) : Continuous (W' i τ) :=
-    continuous_finsetSum _ fun γ _ => continuous_const.mul (continuous_apply γ)
-  have hF_meas (τ : ℝ) : AEStronglyMeasurable (F τ) P :=
-    (by fun_prop : Continuous (F τ)).aestronglyMeasurable
-  have hF_int (τ : ℝ) : Integrable (F τ) P :=
-    Integrable.mono' (integrable_const (1 : ℝ)) (hF_meas τ)
-      (ae_of_all _ fun ω => (Real.norm_eq_abs _).trans_le (abs_prod_cdf_le_one _ _))
-  have hderiv_F (ω : α → ℝ) (τ : ℝ) : HasDerivAt (fun r => F r ω) (F' τ ω) τ := by
-    have hWi (i : κ) : HasDerivAt (fun r => W i r ω) (W' i τ ω) τ := by
-      refine HasDerivAt.fun_sum (u := Finset.univ)
-        (A := fun γ r => bCoeff i r γ * ω γ)
-        (A' := fun γ => aCoeff i τ γ * ω γ) fun γ _ => ?_
-      cases γ with
-      | inl b =>
-        exact (((hasDerivAt_cos τ).mul_const (v i b)).mul_const (ω (.inl b))).congr_deriv
-          (by simp [aCoeff])
-      | inr a =>
-        exact (((hasDerivAt_sin τ).mul_const (u i a)).mul_const (ω (.inr a))).congr_deriv
-          (by simp [aCoeff])
-    have hΦi (i : κ) : HasDerivAt (fun r => Φ (s * (t i - W i r ω)))
-        (-s * W' i τ ω * φ (s * (t i - W i τ ω))) τ := by
-      have h := (hasDerivAt_cdf_gaussianReal 0 one_ne_zero (s * (t i - W i τ ω))).comp τ
-        (((hasDerivAt_const τ (t i)).sub (hWi i)).const_mul s)
-      exact h.congr_deriv (by ring)
-    refine (HasDerivAt.fun_finsetProd (u := Finset.univ)
-      (f := fun i r => Φ (s * (t i - W i r ω))) (fun i _ => hΦi i)).congr_deriv ?_
-    simp only [F', smul_eq_mul]
-    exact Finset.sum_congr rfl fun i _ => mul_comm _ _
-  let boundF' : (α → ℝ) → ℝ := fun ω => (Fintype.card κ : ℝ) * s * ∑ γ : α, |ω γ|
-  have hbound_int : Integrable boundF' P :=
-    (integrable_finsetSum _ fun γ _ => integrable_abs_coord γ).const_mul _
-  have hF'_le (τ : ℝ) (ω : α → ℝ) : ‖F' τ ω‖ ≤ boundF' ω := by
-    rw [Real.norm_eq_abs]
-    calc |F' τ ω|
-        ≤ ∑ i : κ, |(-s * W' i τ ω * φ (s * (t i - W i τ ω))) *
-            ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _i : κ, s * ∑ γ : α, |ω γ| := by
-          refine Finset.sum_le_sum fun i _ => ?_
-          have hW'_le : |W' i τ ω| ≤ ∑ γ : α, |ω γ| :=
-            (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun γ _ => by
-              rw [abs_mul]
-              exact mul_le_of_le_one_left (abs_nonneg _) (habs i τ γ).1)
-          rw [abs_mul, abs_mul, abs_mul, abs_neg, abs_of_pos hs]
-          exact ((mul_le_of_le_one_right (by positivity) (abs_prod_cdf_le_one _ _)).trans
-            (mul_le_of_le_one_right (by positivity) (abs_gaussianPDFReal_le_one _))).trans
-            (by gcongr)
-      _ = boundF' ω := by simp [boundF', Finset.sum_const, nsmul_eq_mul, mul_assoc]
-  have hF'_meas (τ : ℝ) : AEStronglyMeasurable (F' τ) P :=
-    (by fun_prop : Continuous (F' τ)).aestronglyMeasurable
+  have hF_cont (τ : ℝ) : Continuous (F τ) := by fun_prop
+  have hF'_cont (τ : ℝ) : Continuous (F' τ) := by fun_prop
+  have hW_le (i : κ) (τ : ℝ) (ω : α → ℝ) :
+      |W i τ ω| ≤ ∑ γ, |ω γ| ∧ |W' i τ ω| ≤ ∑ γ, |ω γ| :=
+    ⟨abs_sum_mul_le_sum_abs (fun γ => (habs i τ γ).2) ω,
+      abs_sum_mul_le_sum_abs (fun γ => (habs i τ γ).1) ω⟩
+  have hderiv_F (ω : α → ℝ) (τ : ℝ) : HasDerivAt (fun r => F r ω) (F' τ ω) τ :=
+    hasDerivAt_prod_profile (h := fun _ => Φ) (h' := fun _ => φ)
+      (fun _ => hasDerivAt_cdf_gaussianReal 0 one_ne_zero) s t fun i =>
+      HasDerivAt.fun_sum fun γ _ => by
+        cases γ
+        · simpa [aCoeff, bCoeff] using ((hasDerivAt_cos τ).mul_const _).mul_const _
+        · simpa [aCoeff, bCoeff] using ((hasDerivAt_sin τ).mul_const _).mul_const _
+  have hΦ_le (y : ℝ) : |Φ y| ≤ 1 := (abs_of_nonneg (cdf_nonneg _ y)).trans_le (cdf_le_one _ y)
+  have hF'_le (τ : ℝ) (ω : α → ℝ) : ‖F' τ ω‖ ≤ (Fintype.card κ : ℝ) * s * ∑ γ, |ω γ| := by
+    refine (abs_sum_profile_deriv_le (h := fun _ => Φ) (fun _ => hΦ_le) hs.le _ _ _).trans ?_
+    calc _ ≤ ∑ _i : κ, s * (∑ γ, |ω γ|) * 1 := Finset.sum_le_sum fun i _ => by
+          gcongr
+          exacts [(hW_le i τ ω).2, abs_gaussianPDFReal_le_one _]
+      _ = _ := by simp [Finset.sum_const, mul_assoc]
   have hΨ_deriv (τ : ℝ) : HasDerivAt Ψ (∫ ω, F' τ ω ∂P) τ :=
     (hasDerivAt_integral_of_dominated_loc_of_deriv_le (Metric.ball_mem_nhds τ one_pos)
-      (Eventually.of_forall hF_meas) (hF_int τ) (hF'_meas τ)
-      (ae_of_all _ fun ω r _ => hF'_le r ω) hbound_int
+      (Eventually.of_forall fun τ => (hF_cont τ).aestronglyMeasurable)
+      (integrable_of_abs_le_linear (hF_cont τ) 1 0 fun ω => by
+        simpa using abs_prod_cdf_le_one _ _)
+      (hF'_cont τ).aestronglyMeasurable
+      (ae_of_all _ fun ω r _ => hF'_le r ω)
+      ((integrable_finsetSum _ fun γ _ => integrable_abs_coord γ).const_mul _)
       (ae_of_all _ fun ω r _ => hderiv_F ω r)).2
   have hΨ_nonneg : ∀ τ ∈ Ioo 0 (π / 2), 0 ≤ deriv Ψ τ := by
     intro τ hτ
-    rw [(hΨ_deriv τ).deriv]
-    have h2pi_le : τ ≤ π := hτ.2.le.trans (by linarith [pi_pos])
-    have hsin : 0 ≤ sin τ := sin_nonneg_of_nonneg_of_le_pi hτ.1.le h2pi_le
+    have hsin : 0 ≤ sin τ := sin_nonneg_of_nonneg_of_le_pi hτ.1.le (by linarith [hτ.2, pi_pos])
     have hcos : 0 ≤ cos τ := cos_nonneg_of_mem_Icc ⟨by linarith [hτ.1, pi_pos], hτ.2.le⟩
-    let G_i : κ → (α → ℝ) → ℝ := fun i ω =>
-      φ (s * (t i - W i τ ω)) * ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))
-    have hF'_eq (ω : α → ℝ) :
-        F' τ ω = ∑ i : κ, ∑ γ : α, (-s * aCoeff i τ γ) * (ω γ * G_i i ω) := by
-      simp only [F', W', G_i]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum, Finset.sum_mul, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun γ _ => ?_
-      ring
-    have hGi_cont (i : κ) : Continuous (G_i i) := by fun_prop
-    have hGi_le_one (i : κ) (ω : α → ℝ) : |G_i i ω| ≤ 1 := by
-      rw [abs_mul]
-      exact (mul_le_of_le_one_left (abs_nonneg _) (abs_gaussianPDFReal_le_one _)).trans
-        (abs_prod_cdf_le_one _ _)
-    have hGi_int (i : κ) : Integrable (G_i i) P :=
-      Integrable.mono' (integrable_const 1) (hGi_cont i).aestronglyMeasurable
-        (ae_of_all _ fun ω => (Real.norm_eq_abs _).trans_le (hGi_le_one i ω))
-    have hzGi_int (i : κ) (γ : α) : Integrable (fun ω => ω γ * G_i i ω) P :=
-      Integrable.mono' (integrable_abs_coord γ)
-        ((continuous_apply γ).mul (hGi_cont i)).aestronglyMeasurable
-        (ae_of_all _ fun ω => by
-          rw [Real.norm_eq_abs, abs_mul]
-          exact mul_le_of_le_one_right (abs_nonneg _) (hGi_le_one i ω))
+    -- `F' τ = -s ∑ i, W' i τ * G i` with `G i = φ_i ∏_{j ≠ i} Φ_j = ∏ j, ψ i j`.
+    let ψ : κ → κ → ℝ → ℝ := fun i => Function.update (fun _ => Φ) i φ
+    let ψ' : κ → κ → ℝ → ℝ := fun i => Function.update (fun _ => φ) i fun y => -y * φ y
+    have hψ (i j : κ) (y : ℝ) : HasDerivAt (ψ i j) (ψ' i j y) y := by
+      by_cases h : j = i
+      · subst h; simpa [ψ, ψ'] using hasDerivAt_gaussianPDFReal 0 1 y
+      · simpa [ψ, ψ', h] using hasDerivAt_cdf_gaussianReal 0 one_ne_zero y
+    have hψ_mem (i j : κ) (y : ℝ) : 0 ≤ ψ i j y ∧ |ψ i j y| ≤ 1 := by
+      simp only [ψ, Function.update_apply]
+      split_ifs
+      exacts [⟨gaussianPDFReal_nonneg 0 1 y, abs_gaussianPDFReal_le_one y⟩,
+        ⟨cdf_nonneg _ y, hΦ_le y⟩]
+    have hψ'_le (i j : κ) (y : ℝ) : |ψ' i j y| ≤ 1 + |y| := by
+      have := abs_gaussianPDFReal_le_one y
+      simp only [ψ', Function.update_apply]
+      split_ifs
+      · rw [abs_mul, abs_neg]; nlinarith [abs_nonneg y, abs_nonneg (φ y)]
+      · linarith [abs_nonneg y]
+    have hψc (i j : κ) : Continuous (ψ i j) :=
+      continuous_iff_continuousAt.2 fun y => (hψ i j y).continuousAt
+    have hψ'c (i j : κ) : Continuous (ψ' i j) := by
+      simp only [ψ', Function.update_apply]; split_ifs <;> fun_prop
+    let G : κ → (α → ℝ) → ℝ := fun i ω => ∏ j, ψ i j (s * (t j - W j τ ω))
     let dG : κ → α → (α → ℝ) → ℝ := fun i γ ω =>
-      (s ^ 2 * (t i - W i τ ω) * bCoeff i τ γ * φ (s * (t i - W i τ ω))) *
-        (∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))) +
-      φ (s * (t i - W i τ ω)) *
-        ∑ j ∈ Finset.univ.erase i, (-s * bCoeff j τ γ * φ (s * (t j - W j τ ω))) *
-          ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))
+      ∑ j, -s * bCoeff j τ γ * ψ' i j (s * (t j - W j τ ω)) *
+        ∏ l ∈ Finset.univ.erase j, ψ i l (s * (t l - W l τ ω))
+    have hF'_eq (ω : α → ℝ) : F' τ ω = ∑ i, -s * (W' i τ ω * G i ω) := by
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [show G i ω = _ from Finset.prod_apply_update_of_mem (Finset.mem_univ i)
+        (fun j (h : ℝ → ℝ) => h (s * (t j - W j τ ω))) (fun _ => Φ) φ]
+      ring
     have hdG_deriv (i : κ) (γ : α) (ω : α → ℝ) :
-        HasDerivAt (fun x => G_i i (Function.update ω γ x)) (dG i γ ω) (ω γ) := by
+        HasDerivAt (fun x => G i (Function.update ω γ x)) (dG i γ ω) (ω γ) := by
       have hW_upd (k : κ) :
           HasDerivAt (fun x => W k τ (Function.update ω γ x)) (bCoeff k τ γ) (ω γ) := by
-        have heq : (fun x => W k τ (Function.update ω γ x)) =
-            fun x => bCoeff k τ γ * x + ∑ δ ∈ Finset.univ.erase γ, bCoeff k τ δ * ω δ := by
-          funext x
-          exact Finset.sum_apply_update_of_mem (Finset.mem_univ γ) (fun δ y => bCoeff k τ δ * y) ω x
-        rw [heq]
-        have hid : HasDerivAt (fun x : ℝ => bCoeff k τ γ * x) (bCoeff k τ γ * 1) (ω γ) :=
-          (hasDerivAt_id' (ω γ)).const_mul (bCoeff k τ γ)
-        exact (hid.add_const _).congr_deriv (mul_one _)
-      have hφ_upd : HasDerivAt (fun x => φ (s * (t i - W i τ (Function.update ω γ x))))
-          (s ^ 2 * (t i - W i τ ω) * bCoeff i τ γ * φ (s * (t i - W i τ ω))) (ω γ) := by
-        have harg : HasDerivAt (fun x => s * (t i - W i τ (Function.update ω γ x)))
-            (s * (0 - bCoeff i τ γ)) (ω γ) :=
-          ((hasDerivAt_const (ω γ) (t i)).sub (hW_upd i)).const_mul s
-        have hbase : HasDerivAt φ
-            (-((s * (t i - W i τ ω) - 0) / (1 : ℝ≥0)) * φ (s * (t i - W i τ ω)))
-            (s * (t i - W i τ (Function.update ω γ (ω γ)))) := by
-          rw [Function.update_eq_self]
-          exact hasDerivAt_gaussianPDFReal 0 1 (s * (t i - W i τ ω))
-        have h1 := hbase.comp (ω γ) harg
-        simp only [sub_zero, NNReal.coe_one, div_one] at h1
-        exact h1.congr_deriv (by ring)
-      have hΦ_upd (j : κ) : HasDerivAt (fun x => Φ (s * (t j - W j τ (Function.update ω γ x))))
-          (-s * bCoeff j τ γ * φ (s * (t j - W j τ ω))) (ω γ) := by
-        have harg : HasDerivAt (fun x => s * (t j - W j τ (Function.update ω γ x)))
-            (s * (0 - bCoeff j τ γ)) (ω γ) :=
-          ((hasDerivAt_const (ω γ) (t j)).sub (hW_upd j)).const_mul s
-        have hbase : HasDerivAt Φ (φ (s * (t j - W j τ ω)))
-            (s * (t j - W j τ (Function.update ω γ (ω γ)))) := by
-          rw [Function.update_eq_self]
-          exact hasDerivAt_cdf_gaussianReal 0 one_ne_zero (s * (t j - W j τ ω))
-        have h1 := hbase.comp (ω γ) harg
-        exact h1.congr_deriv (by ring)
-      have hprod_upd : HasDerivAt
-          (fun x => ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ (Function.update ω γ x))))
-          (∑ j ∈ Finset.univ.erase i, (-s * bCoeff j τ γ * φ (s * (t j - W j τ ω))) *
-            ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))) (ω γ) := by
-        refine (HasDerivAt.fun_finsetProd (u := Finset.univ.erase i)
-          (f := fun j x => Φ (s * (t j - W j τ (Function.update ω γ x))))
-          (fun j _ => hΦ_upd j)).congr_deriv ?_
-        simp only [Function.update_eq_self, smul_eq_mul]
-        exact Finset.sum_congr rfl fun j _ => mul_comm _ _
-      exact (hφ_upd.mul hprod_upd).congr_deriv (by simp only [dG, Function.update_eq_self])
+        simp only [W, Finset.sum_apply_update_of_mem (Finset.mem_univ γ)
+          (fun δ y => bCoeff k τ δ * y) ω]
+        exact (((hasDerivAt_id' (ω γ)).const_mul (bCoeff k τ γ)).add_const _).congr_deriv
+          (mul_one _)
+      simpa only [Function.update_eq_self] using hasDerivAt_prod_profile (hψ i) s t hW_upd
+    -- Integrability: `G i` is bounded and `dG i γ` grows linearly.
+    have hG_le (i : κ) (ω : α → ℝ) : |G i ω| ≤ 1 := by
+      rw [Finset.abs_prod]
+      exact Finset.prod_le_one₀ (fun _ _ => abs_nonneg _) fun j _ => (hψ_mem i j _).2
+    have hG_int (i : κ) : Integrable (G i) P :=
+      integrable_of_abs_le_linear (by fun_prop) 1 0 fun ω => by simpa using hG_le i ω
+    have hzG_int (i : κ) (γ : α) : Integrable (fun ω => ω γ * G i ω) P :=
+      integrable_of_abs_le_linear (by fun_prop) 0 1 fun ω => by
+        rw [abs_mul, zero_add, one_mul]
+        exact (mul_le_of_le_one_right (abs_nonneg _) (hG_le i ω)).trans
+          (Finset.single_le_sum (fun δ _ => abs_nonneg (ω δ)) (Finset.mem_univ γ))
+    have hW'G_int (i : κ) : Integrable (fun ω => W' i τ ω * G i ω) P :=
+      integrable_of_abs_le_linear (by fun_prop) 0 1 fun ω => by
+        rw [abs_mul, zero_add, one_mul]
+        exact (mul_le_of_le_one_right (abs_nonneg _) (hG_le i ω)).trans (hW_le i τ ω).2
     have hdG_int (i : κ) (γ : α) : Integrable (dG i γ) P := by
-      have hcont : Continuous (dG i γ) := by fun_prop
-      let dom : (α → ℝ) → ℝ := fun ω =>
-        s ^ 2 * (|t i| + ∑ δ : α, |ω δ|) + (Fintype.card κ : ℝ) * s
-      have hdom : Integrable dom P :=
-        (((integrable_const |t i|).add
-          (integrable_finsetSum _ fun δ _ => integrable_abs_coord δ)).const_mul (s ^ 2)).add
-          (integrable_const _)
-      refine Integrable.mono' hdom hcont.aestronglyMeasurable (ae_of_all _ fun ω => ?_)
-      rw [Real.norm_eq_abs]
-      have hW_le : |t i - W i τ ω| ≤ |t i| + ∑ δ : α, |ω δ| := by
-        refine (abs_sub _ _).trans (add_le_add le_rfl ?_)
-        exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun δ _ => by
-          rw [abs_mul]
-          exact mul_le_of_le_one_left (abs_nonneg _) (habs i τ δ).2)
-      have hterm1 : |(s ^ 2 * (t i - W i τ ω) * bCoeff i τ γ * φ (s * (t i - W i τ ω))) *
-          ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))| ≤
-          s ^ 2 * (|t i| + ∑ δ : α, |ω δ|) := by
-        rw [abs_mul, abs_mul, abs_mul, abs_mul, abs_of_pos (sq_pos_of_pos hs)]
-        have := (habs i τ γ).2
-        have := abs_gaussianPDFReal_le_one (s * (t i - W i τ ω))
-        have := abs_prod_cdf_le_one (Finset.univ.erase i) (fun j => s * (t j - W j τ ω))
-        calc _ ≤ s ^ 2 * (|t i| + ∑ δ : α, |ω δ|) * 1 * 1 * 1 := by gcongr
-          _ = _ := by ring
-      have hterm2 : |φ (s * (t i - W i τ ω)) *
-          ∑ j ∈ Finset.univ.erase i, (-s * bCoeff j τ γ * φ (s * (t j - W j τ ω))) *
-            ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))| ≤
-          (Fintype.card κ : ℝ) * s := by
-        rw [abs_mul]
-        refine (mul_le_of_le_one_left (abs_nonneg _) (abs_gaussianPDFReal_le_one _)).trans
-          ((Finset.abs_sum_le_sum_abs _ _).trans
-            ((Finset.sum_le_sum (g := fun _ => s) fun j _ => ?_).trans ?_))
-        · rw [abs_mul, abs_mul, abs_mul, abs_neg, abs_of_pos hs]
-          have := (habs j τ γ).2
-          have := abs_gaussianPDFReal_le_one (s * (t j - W j τ ω))
-          have := abs_prod_cdf_le_one ((Finset.univ.erase i).erase j) (fun l => s * (t l - W l τ ω))
-          calc _ ≤ s * 1 * 1 * 1 := by gcongr
-            _ = s := by ring
-        · rw [Finset.sum_const, nsmul_eq_mul]
-          exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Finset.card_le_univ _)) hs.le
-      exact (abs_add_le _ _).trans (add_le_add hterm1 hterm2)
-    have hstep (i : κ) :
-        ∫ ω, (∑ γ : α, (-s * aCoeff i τ γ) * (ω γ * G_i i ω)) ∂P =
-          ∫ ω, (∑ j ∈ Finset.univ.erase i,
-            s ^ 2 * (sin τ * cos τ * (⟪u i, u j⟫ - ⟪v i, v j⟫)) *
-              φ (s * (t i - W i τ ω)) * φ (s * (t j - W j τ ω)) *
-              ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))) ∂P := by
-      rw [integral_finsetSum _ fun γ _ => (hzGi_int i γ).const_mul _]
-      have hstein_γ (γ : α) :
-          ∫ ω, (-s * aCoeff i τ γ) * (ω γ * G_i i ω) ∂P =
-            ∫ ω, (-s * aCoeff i τ γ) * dG i γ ω ∂P := by
-        rw [integral_const_mul, integral_const_mul,
-          integral_mul_pi_gaussianReal γ (hdG_deriv i γ) (hGi_int i) (hzGi_int i γ) (hdG_int i γ)]
-      simp_rw [hstein_γ]
-      rw [← integral_finsetSum _ fun γ _ => (hdG_int i γ).const_mul _]
+      refine integrable_of_abs_le_linear (by fun_prop)
+        (Fintype.card κ * s + s * (s * ∑ j, |t j|)) (Fintype.card κ * (s * s)) fun ω => ?_
+      refine (abs_sum_profile_deriv_le (fun l y => (hψ_mem i l y).2) hs.le _ _ _).trans ?_
+      calc _ ≤ ∑ j, s * 1 * (1 + s * (|t j| + ∑ δ, |ω δ|)) := Finset.sum_le_sum fun j _ => by
+            gcongr
+            · exact (habs j τ γ).2
+            · refine (hψ'_le i j _).trans ?_
+              rw [abs_mul, abs_of_pos hs]
+              gcongr
+              exact (abs_sub _ _).trans (by gcongr; exact (hW_le j τ ω).1)
+        _ = _ := by
+          simp only [mul_one, mul_add, Finset.sum_add_distrib, ← Finset.mul_sum,
+            Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+          ring
+    -- Stein's lemma turns `E[W' i τ * G i]` into a combination of mixed partials.
+    have hstein (i : κ) : ∫ ω, W' i τ ω * G i ω ∂P =
+        ∫ ω, ∑ j, -s * (∑ γ, aCoeff i τ γ * bCoeff j τ γ) * ψ' i j (s * (t j - W j τ ω)) *
+          ∏ l ∈ Finset.univ.erase j, ψ i l (s * (t l - W l τ ω)) ∂P := by
+      rw [integral_sum_mul_mul_pi_gaussianReal _ (hdG_deriv i) (hG_int i) (hzG_int i)
+        (hdG_int i)]
       refine integral_congr_ae (ae_of_all _ fun ω => ?_)
-      have hpt1 : ∑ γ : α, (-s * aCoeff i τ γ) *
-          ((s ^ 2 * (t i - W i τ ω) * bCoeff i τ γ * φ (s * (t i - W i τ ω))) *
-            ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))) =
-          (-s ^ 3 * (t i - W i τ ω) * φ (s * (t i - W i τ ω)) *
-            ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))) *
-            (∑ γ : α, aCoeff i τ γ * bCoeff i τ γ) := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun γ _ => by ring
-      have hpt2 : ∑ γ : α, (-s * aCoeff i τ γ) *
-          (φ (s * (t i - W i τ ω)) *
-            ∑ j ∈ Finset.univ.erase i, (-s * bCoeff j τ γ * φ (s * (t j - W j τ ω))) *
-              ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))) =
-          ∑ j ∈ Finset.univ.erase i,
-            (s ^ 2 * φ (s * (t i - W i τ ω)) * φ (s * (t j - W j τ ω)) *
-              ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))) *
-              (∑ γ : α, aCoeff i τ γ * bCoeff j τ γ) := by
-        have hexp (γ : α) : (-s * aCoeff i τ γ) *
-            (φ (s * (t i - W i τ ω)) *
-              ∑ j ∈ Finset.univ.erase i, (-s * bCoeff j τ γ * φ (s * (t j - W j τ ω))) *
-                ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))) =
-            ∑ j ∈ Finset.univ.erase i,
-              (s ^ 2 * φ (s * (t i - W i τ ω)) * φ (s * (t j - W j τ ω)) *
-                ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))) *
-                (aCoeff i τ γ * bCoeff j τ γ) := by
-          rw [Finset.mul_sum, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => by ring
-        simp_rw [hexp]
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
-      have hpt : ∑ γ : α, (-s * aCoeff i τ γ) * dG i γ ω =
-          (-s ^ 3 * (t i - W i τ ω) * φ (s * (t i - W i τ ω)) *
-            ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))) *
-            (∑ γ : α, aCoeff i τ γ * bCoeff i τ γ) +
-          ∑ j ∈ Finset.univ.erase i,
-            (s ^ 2 * φ (s * (t i - W i τ ω)) * φ (s * (t j - W j τ ω)) *
-              ∏ l ∈ (Finset.univ.erase i).erase j, Φ (s * (t l - W l τ ω))) *
-              (∑ γ : α, aCoeff i τ γ * bCoeff j τ γ) := by
-        simp only [dG, mul_add, Finset.sum_add_distrib, hpt1, hpt2]
-      dsimp only
-      rw [hpt, hdot_diag i τ, mul_zero, zero_add]
-      refine Finset.sum_congr rfl fun j hj => ?_
-      rw [hdot_off i j τ]
-      ring
-    rw [integral_congr_ae (ae_of_all _ hF'_eq),
-      integral_finsetSum _ fun i _ =>
-        integrable_finsetSum _ fun γ _ => (hzGi_int i γ).const_mul _]
+      simp only [dG, Finset.mul_sum, Finset.sum_mul]
+      rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun γ _ => by ring
+    rw [(hΨ_deriv τ).deriv, integral_congr_ae (ae_of_all _ hF'_eq),
+      integral_finsetSum _ fun i _ => (hW'G_int i).const_mul _]
     refine Finset.sum_nonneg fun i _ => ?_
-    rw [hstep i]
-    refine integral_nonneg fun ω => Finset.sum_nonneg fun j hj => ?_
-    have hij : i ≠ j := (Finset.ne_of_mem_erase hj).symm
-    have hdiff : 0 ≤ ⟪u i, u j⟫ - ⟪v i, v j⟫ := sub_nonneg.mpr (huv i j hij)
-    have hφi := gaussianPDFReal_nonneg 0 1 (s * (t i - W i τ ω))
+    rw [integral_const_mul, hstein i, ← integral_const_mul]
+    refine integral_nonneg fun ω => ?_
+    rw [Finset.mul_sum]
+    refine Finset.sum_nonneg fun j _ => ?_
+    by_cases hji : j = i
+    · subst hji; rw [hdot_diag]; simp
+    have hdiff := sub_nonneg.2 (huv i j (Ne.symm hji))
     have hφj := gaussianPDFReal_nonneg 0 1 (s * (t j - W j τ ω))
-    have hpr := prod_cdf_nonneg ((Finset.univ.erase i).erase j) (fun l => s * (t l - W l τ ω))
+    have hpr : 0 ≤ ∏ l ∈ Finset.univ.erase j, ψ i l (s * (t l - W l τ ω)) :=
+      Finset.prod_nonneg fun l _ => (hψ_mem i l _).1
+    rw [hdot_off]
+    simp only [ψ', Function.update_of_ne hji, neg_mul, mul_neg, neg_neg]
     positivity
   have hmono : MonotoneOn Ψ (Icc 0 (π / 2)) :=
     monotoneOn_of_deriv_nonneg (convex_Icc 0 (π / 2))
@@ -518,9 +451,8 @@ private theorem tendsto_mollified_orthant {V κ : Type*} [Fintype V] [Fintype κ
     eventually_all.mpr fun i => ae_inner_ne (hu i) (t i)
   refine tendsto_integral_of_dominated_convergence (fun _ => (1 : ℝ)) (fun m => ?_)
     (integrable_const (1 : ℝ)) (fun m => ae_of_all _ fun ω => ?_) ?_
-  · refine (continuous_finsetProd _ fun i _ =>
-      (continuous_cdf_gaussianReal 0 one_ne_zero).comp
-        (continuous_const.mul (continuous_const.sub (by fun_prop)))).aestronglyMeasurable
+  · have := continuous_cdf_gaussianReal 0 one_ne_zero
+    exact (by fun_prop : Continuous _).aestronglyMeasurable
   · exact (Real.norm_eq_abs _).trans_le (abs_prod_cdf_le_one _ _)
   · refine hae.mono fun ω hne => ?_
     by_cases hω : ω ∈ S
@@ -556,9 +488,9 @@ private theorem integral_mollified_orthant_comp {W V₀ κ : Type*} [Fintype W] 
       ∫ ω₀, ∏ i, Φ (((m : ℝ) + 1) * (t i - ⟪w i, WithLp.toLp 2 ω₀⟫))
         ∂Measure.pi (fun _ : V₀ => gaussianReal 0 1) := by
   have hcont : Continuous fun ω₀ : V₀ → ℝ =>
-      ∏ i, Φ (((m : ℝ) + 1) * (t i - ⟪w i, WithLp.toLp 2 ω₀⟫)) :=
-    continuous_finsetProd _ fun i _ => (continuous_cdf_gaussianReal 0 one_ne_zero).comp
-      (continuous_const.mul (continuous_const.sub (by fun_prop)))
+      ∏ i, Φ (((m : ℝ) + 1) * (t i - ⟪w i, WithLp.toLp 2 ω₀⟫)) := by
+    have := continuous_cdf_gaussianReal 0 one_ne_zero
+    fun_prop
   have hmeas : AEStronglyMeasurable
       (fun ω₀ : V₀ → ℝ => ∏ i, Φ (((m : ℝ) + 1) * (t i - ⟪w i, WithLp.toLp 2 ω₀⟫)))
       (Measure.map proj (Measure.pi fun _ : W => gaussianReal 0 1)) := by

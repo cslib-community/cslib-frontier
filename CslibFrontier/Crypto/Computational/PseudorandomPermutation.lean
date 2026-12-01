@@ -326,7 +326,7 @@ private theorem isPPTOn_keyedOracleGame {Operation : Type} [DecidableEq Operatio
   have horacle : ComputableInPolyTime (fun (n, key, request) => oracle n key request)
       (encPair encUnary (encPair encBits (encPair (encFinEnum Operation) encBits))) encBits :=
     ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_eq'
+      (ComputableInPolyTime.unary_decide_eq
         ((ComputableInPolyTime.snd _ _).snd'.snd'.trans ComputableInPolyTime.length_bits)
         ((ComputableInPolyTime.fst _ _).trans hbound))
       hbody (.const [])

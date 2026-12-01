@@ -12,13 +12,13 @@ public import Mathlib.Algebra.Group.ForwardDiff
 public import Mathlib.Algebra.Module.LinearMap.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Complex.Basic
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Complex.Basic
-import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
@@ -82,6 +82,8 @@ inputs on `Fin n → ZMod p` and takes `δ = ε`.
 -/
 
 public section
+
+open scoped BigOperators
 
 namespace Cslib.Fourier
 
@@ -380,59 +382,32 @@ theorem gowersNorm_one_eq {V : Type*} [AddCommGroup V] [Fintype V] (f : V → �
   rw [abs_of_nonneg (sq_nonneg _), ← Real.rpow_natCast, ← Real.rpow_mul (norm_nonneg _)]
   norm_num
 
+/-- Complex conjugation commutes with averages. -/
+private theorem conj_expect {ι : Type*} [Fintype ι] (g : ι → ℂ) :
+    starRingEnd ℂ (𝔼 i, g i) = 𝔼 i, starRingEnd ℂ (g i) := by
+  simp only [Fintype.expect_eq_sum_div_card, map_div₀, map_sum, map_natCast]
+
+/-- Cauchy–Schwarz for averages: `‖𝔼 z‖² ≤ 𝔼 ‖z‖²`. -/
+private theorem norm_expect_sq_le {ι : Type*} [Fintype ι] (z : ι → ℂ) :
+    ‖𝔼 i, z i‖ ^ 2 ≤ 𝔼 i, ‖z i‖ ^ 2 := by
+  exact (pow_le_pow_left₀ (norm_nonneg _) (RCLike.norm_expect_le (K := ℝ)) 2).trans
+    (Finset.sq_expect_le_expect_sq _ _)
+
 /-- Monotonicity of Gowers uniformity norms: `‖f‖_{U^d} ≤ ‖f‖_{U^{d+1}}` for every `d ≥ 0`. -/
 theorem gowersNorm_le_succ {V : Type*} [AddCommGroup V] [Fintype V]
     (d : ℕ) (f : V → ℂ) :
     gowersNorm d f ≤ gowersNorm (d + 1) f := by
+  -- Cauchy–Schwarz over `h ∈ V^d`: `‖𝔼_h 𝔼_x Δ_h f‖² ≤ 𝔼_h ‖𝔼_x Δ_h f‖²`.
   have hpow : ‖gowersNormPow d f‖ ^ 2 ≤ ‖gowersNormPow (d + 1) f‖ := by
-    rw [gowersNormPow_succ_eq_expect_norm_sq d f, Complex.norm_real, Real.norm_eq_abs,
-      abs_of_nonneg (div_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _) (by positivity))]
-    have havg : gowersNormPow d f =
-        (∑ h : Fin d → V, (∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)) /
-          ((Fintype.card V : ℂ) ^ d) := by
-      unfold gowersNormPow
-      rw [← Finset.sum_div, div_div, ← pow_succ']
-    rw [havg, norm_div, norm_pow, Complex.norm_natCast]
-    have hcard_pos : (0 : ℝ) < (Fintype.card V : ℝ) ^ d := by
-      have : (0 : ℝ) < (Fintype.card V : ℝ) := by
-        exact_mod_cast Fintype.card_pos (α := V)
-      positivity
-    have hcs :
-        (∑ h : Fin d → V, ‖(∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖) ^ 2 ≤
-          ((Fintype.card V : ℝ) ^ d) *
-            ∑ h : Fin d → V, ‖(∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ ^ 2 := by
-      have h := sq_sum_le_card_mul_sum_sq (s := (Finset.univ : Finset (Fin d → V)))
-        (f := fun h => ‖(∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖)
-      simpa [Finset.card_univ, Fintype.card_fun, Fintype.card_fin] using h
-    have htri :
-        ‖∑ h : Fin d → V, (∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ ≤
-          ∑ h : Fin d → V, ‖(∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ :=
-      norm_sum_le _ _
-    have hsq :
-        ‖∑ h : Fin d → V, (∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ ^ 2 ≤
-          ((Fintype.card V : ℝ) ^ d) *
-            ∑ h : Fin d → V, ‖(∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ ^ 2 :=
-      le_trans (pow_le_pow_left₀ (norm_nonneg _) htri 2) hcs
-    rw [div_pow, div_le_div_iff₀ (pow_pos hcard_pos 2) hcard_pos]
-    calc
-      ‖∑ h : Fin d → V, (∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ ^ 2 *
-          (Fintype.card V : ℝ) ^ d
-        ≤ (((Fintype.card V : ℝ) ^ d) *
-            ∑ h : Fin d → V, ‖(∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ ^ 2) *
-          (Fintype.card V : ℝ) ^ d := mul_le_mul_of_nonneg_right hsq hcard_pos.le
-      _ = (∑ h : Fin d → V, ‖(∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)‖ ^ 2) *
-          ((Fintype.card V : ℝ) ^ d) ^ 2 := by ring
-  unfold gowersNorm
-  have hexp : 0 ≤ (1 : ℝ) / (2 ^ (d + 1) : ℝ) := by positivity
-  have hr := Real.rpow_le_rpow (sq_nonneg _) hpow hexp
-  have hlhs : (‖gowersNormPow d f‖ ^ 2) ^ ((1 : ℝ) / (2 ^ (d + 1) : ℝ)) =
-      ‖gowersNormPow d f‖ ^ ((1 : ℝ) / (2 ^ d : ℝ)) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (norm_nonneg _)]
-    congr 1
-    push_cast
-    rw [pow_succ]
-    field_simp
-  rwa [hlhs] at hr
+    have hcs := norm_expect_sq_le fun h : Fin d → V =>
+      (∑ x : V, iterMulDeriv h f x) / (Fintype.card V : ℂ)
+    rw [gowersNormPow_succ_eq_expect_norm_sq, Complex.norm_real,
+      Real.norm_of_nonneg (by positivity), gowersNormPow, pow_succ' (Fintype.card V : ℂ), ← div_div,
+      Finset.sum_div]
+    simpa only [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_fin,
+      Nat.cast_pow] using hcs
+  refine le_of_pow_le_pow_left₀ (pow_ne_zero (d + 1) two_ne_zero) (gowersNorm_nonneg _ _) ?_
+  rwa [gowersNorm_pow_two_pow, pow_succ, pow_mul, gowersNorm_pow_two_pow]
 
 theorem gowersNorm_mono {V : Type*} [AddCommGroup V] [Fintype V]
     {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) (f : V → ℂ) :
@@ -541,83 +516,57 @@ theorem hasComplexityAtMost_iff {p : ℕ} [Fact p.Prime] {ι : Type*} [Fintype �
           |linearFormExpectation L f| ≤ ε := by
   rfl
 
-/-- Linear-algebraic separation lemma: if `L₀ ≠ 0` is not a scalar multiple of `L₁`, then there
+/-- Linear-algebraic separation lemma: if `L₀` is not a scalar multiple of `L₁`, then there
 exists `w ∈ 𝔽_p^ℓ` with `L₁(w) = 0` and `L₀(w) = 1`. -/
 private theorem exists_sep_vector {p ℓ : ℕ} [Fact p.Prime]
-    {L₀ L₁ : LinearForm p ℓ} (hL₀ : L₀ ≠ 0) (hnot : ∀ c : ZMod p, L₀ ≠ c • L₁) :
-    ∃ w : Fin ℓ → ZMod p, (∑ j : Fin ℓ, L₁ j * w j) = 0 ∧ (∑ j : Fin ℓ, L₀ j * w j) = 1 := by
+    {L₀ L₁ : LinearForm p ℓ} (hnot : ∀ c : ZMod p, L₀ ≠ c • L₁) :
+    ∃ w : Fin ℓ → ZMod p, L₁ ⬝ᵥ w = 0 ∧ L₀ ⬝ᵥ w = 1 := by
+  classical
+  suffices ∃ w : Fin ℓ → ZMod p, L₁ ⬝ᵥ w = 0 ∧ L₀ ⬝ᵥ w ≠ 0 by
+    obtain ⟨w, h₁, h₀⟩ := this
+    refine ⟨(L₀ ⬝ᵥ w)⁻¹ • w, ?_, ?_⟩ <;>
+      simp only [dotProduct_smul, smul_eq_mul, h₁, mul_zero, inv_mul_cancel₀ h₀]
   by_cases hL₁ : L₁ = 0
-  · obtain ⟨j₀, hj₀⟩ : ∃ j₀ : Fin ℓ, L₀ j₀ ≠ 0 := by
-      by_contra h
-      push Not at h
-      exact hL₀ (funext h)
-    refine ⟨fun j => if j = j₀ then (L₀ j₀)⁻¹ else 0, ?_, ?_⟩
-    · simp [hL₁]
-    · simp [mul_inv_cancel₀ hj₀]
-  · obtain ⟨u, hu⟩ : ∃ u : Fin ℓ → ZMod p, (∑ j : Fin ℓ, L₁ j * u j) ≠ 0 := by
-      obtain ⟨j₁, hj₁⟩ : ∃ j₁ : Fin ℓ, L₁ j₁ ≠ 0 := by
-        by_contra h
-        push Not at h
-        exact hL₁ (funext h)
-      refine ⟨fun j => if j = j₁ then 1 else 0, ?_⟩
-      simpa using hj₁
-    let c : ZMod p := (∑ j : Fin ℓ, L₀ j * u j) * (∑ j : Fin ℓ, L₁ j * u j)⁻¹
-    have hne : L₀ ≠ c • L₁ := hnot c
-    obtain ⟨j₀, hj₀⟩ : ∃ j₀ : Fin ℓ, L₀ j₀ ≠ c * L₁ j₀ := by
-      by_contra h
-      push Not at h
-      exact hne (funext h)
-    let e₀ : Fin ℓ → ZMod p := fun j => if j = j₀ then 1 else 0
-    let w₀ : Fin ℓ → ZMod p := fun j => e₀ j - (L₁ j₀ * (∑ i : Fin ℓ, L₁ i * u i)⁻¹) * u j
-    have hw₁ : (∑ j : Fin ℓ, L₁ j * w₀ j) = 0 := by
-      have h1 : (∑ j : Fin ℓ, L₁ j * e₀ j) = L₁ j₀ := by simp [e₀]
-      calc
-        ∑ j : Fin ℓ, L₁ j * w₀ j
-          = (∑ j : Fin ℓ, L₁ j * e₀ j) -
-              (L₁ j₀ * (∑ i : Fin ℓ, L₁ i * u i)⁻¹) * (∑ j : Fin ℓ, L₁ j * u j) := by
-            simp only [w₀, mul_sub, Finset.sum_sub_distrib, Finset.mul_sum]
-            congr 1
-            refine Finset.sum_congr rfl fun j _ => ?_
-            ring
-        _ = L₁ j₀ - L₁ j₀ * ((∑ i : Fin ℓ, L₁ i * u i)⁻¹ * (∑ j : Fin ℓ, L₁ j * u j)) := by
-            rw [h1, mul_assoc]
-        _ = L₁ j₀ - L₁ j₀ * 1 := by rw [inv_mul_cancel₀ hu]
-        _ = 0 := by ring
-    have hw₀ : (∑ j : Fin ℓ, L₀ j * w₀ j) ≠ 0 := by
-      have h0 : (∑ j : Fin ℓ, L₀ j * e₀ j) = L₀ j₀ := by simp [e₀]
-      have hcalc : (∑ j : Fin ℓ, L₀ j * w₀ j) = L₀ j₀ - c * L₁ j₀ := by
-        calc
-          ∑ j : Fin ℓ, L₀ j * w₀ j
-            = (∑ j : Fin ℓ, L₀ j * e₀ j) -
-                (L₁ j₀ * (∑ i : Fin ℓ, L₁ i * u i)⁻¹) * (∑ j : Fin ℓ, L₀ j * u j) := by
-              simp only [w₀, mul_sub, Finset.sum_sub_distrib, Finset.mul_sum]
-              congr 1
-              refine Finset.sum_congr rfl fun j _ => ?_
-              ring
-          _ = L₀ j₀ - c * L₁ j₀ := by
-              rw [h0]
-              dsimp [c]
-              ring
-      rw [hcalc]
-      exact sub_ne_zero.mpr hj₀
-    let a : ZMod p := (∑ j : Fin ℓ, L₀ j * w₀ j)⁻¹
-    refine ⟨fun j => a * w₀ j, ?_, ?_⟩
-    · calc
-        ∑ j : Fin ℓ, L₁ j * (a * w₀ j) = a * ∑ j : Fin ℓ, L₁ j * w₀ j := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ => by ring
-        _ = 0 := by rw [hw₁, mul_zero]
-    · calc
-        ∑ j : Fin ℓ, L₀ j * (a * w₀ j) = a * ∑ j : Fin ℓ, L₀ j * w₀ j := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ => by ring
-        _ = 1 := inv_mul_cancel₀ hw₀
+  · obtain ⟨i, hi⟩ := Function.ne_iff.mp (by simpa [hL₁] using hnot 0)
+    exact ⟨Pi.single i 1, by simp [hL₁], by simpa using hi⟩
+  · obtain ⟨j, hj : L₁ j ≠ 0⟩ := Function.ne_iff.mp hL₁
+    obtain ⟨i, hi⟩ := Function.ne_iff.mp (hnot (L₀ j / L₁ j))
+    refine ⟨L₁ j • Pi.single i 1 - L₁ i • Pi.single j 1, by simp [mul_comm], fun h => hi ?_⟩
+    simp only [dotProduct_sub, dotProduct_smul, dotProduct_single, smul_eq_mul, mul_one] at h
+    simp only [Pi.smul_apply, smul_eq_mul]
+    field_simp
+    linear_combination h
 
+/-- Shifting the variables along `w h` shifts `L(x)` by `(L ⬝ᵥ w) h`. -/
 private theorem linearForm_eval_shift {p ℓ : ℕ} [Fact p.Prime] {V : Type*}
     [AddCommGroup V] [Module (ZMod p) V]
     (L : LinearForm p ℓ) (x : Fin ℓ → V) (w : Fin ℓ → ZMod p) (h : V) :
-    L.eval (fun j => x j + w j • h) = L.eval x + (∑ j : Fin ℓ, L j * w j) • h := by
-  simp only [LinearForm.eval_eq_sum, smul_add, Finset.sum_add_distrib, smul_smul, Finset.sum_smul]
+    L.eval (x + fun j => w j • h) = L.eval x + (L ⬝ᵥ w) • h := by
+  simp only [LinearForm.eval_eq_sum, dotProduct, Pi.add_apply, smul_add, Finset.sum_add_distrib,
+    smul_smul, Finset.sum_smul]
+
+/-- Reindexing a finite-complexity system along an injection keeps finite complexity. -/
+private theorem HasFiniteComplexity.comp_injective {p ℓ : ℕ} [Fact p.Prime] {ι κ : Type*}
+    {L : LinearFormSystem p ι ℓ} (hL : HasFiniteComplexity (p := p) L) {e : κ → ι}
+    (he : Function.Injective e) : HasFiniteComplexity (p := p) (L ∘ e) :=
+  ⟨fun i => hL.1 (e i), fun i j hij => hL.2 (e i) (e j) (he.ne hij)⟩
+
+/-- Splitting off the last form along a vector `w` in its kernel:
+`Λ_L(f) = 𝔼_x f_last(L_last x) · 𝔼_h ∏_{i < last} f_i(L_i(x + w h))`. -/
+private theorem linearFormExpectationC_eq_expect_shift {p ℓ m : ℕ} [Fact p.Prime] {V : Type*}
+    [AddCommGroup V] [Module (ZMod p) V] [Fintype V]
+    (L : LinearFormSystem p (Fin (m + 1)) ℓ) (f : Fin (m + 1) → V → ℂ) (w : Fin ℓ → ZMod p)
+    (hw : L (Fin.last m) ⬝ᵥ w = 0) :
+    linearFormExpectationC L f =
+      𝔼 x : Fin ℓ → V, f (Fin.last m) ((L (Fin.last m)).eval x) *
+        𝔼 h : V, ∏ i : Fin m, f i.castSucc ((L i.castSucc).eval (x + fun j => w j • h)) := by
+  rw [linearFormExpectationC, ← Fintype.expect_eq_sum_div_card]
+  simp_rw [Finset.mul_expect]
+  rw [Finset.expect_comm, ← Fintype.expect_const (ι := V) (𝔼 x : Fin ℓ → V, _)]
+  refine Finset.expect_congr rfl fun h _ => ?_
+  refine (Fintype.expect_equiv (Equiv.addRight fun j => w j • h) _ _ fun x => ?_).symm
+  rw [Equiv.coe_addRight, Fin.prod_univ_castSucc, mul_comm, linearForm_eval_shift (L _), hw,
+    zero_smul, add_zero]
 
 /-- Inductive generalized von Neumann bound for `k + 2` linear forms indexed by `Fin (k + 2)`
 bounding `‖Λ_L(f)‖` by `‖f 0‖_{U^{k+1}}`. -/
@@ -629,332 +578,90 @@ private theorem norm_linearFormExpectationC_fin_le {p ℓ : ℕ} [Fact p.Prime] 
         (∀ i x, ‖f i x‖ ≤ 1) →
         ‖linearFormExpectationC L f‖ ≤ gowersNorm (k + 1) (f 0)
   | 0, L, hL, f, hf => by
-    rw [hasFiniteComplexity_iff] at hL
-    obtain ⟨w, hw1, hw0⟩ := exists_sep_vector (p := p) (hL.1 0) (hL.2 0 1 (by decide))
-    have hcardV_pos : (0 : ℝ) < (Fintype.card V : ℝ) := by
-      exact_mod_cast Fintype.card_pos (α := V)
-    have hcardV_ne : (Fintype.card V : ℂ) ≠ 0 := by exact_mod_cast hcardV_pos.ne'
-    have hfactor :
-        linearFormExpectationC L f =
-          ((∑ x : Fin ℓ → V, f 1 ((L 1).eval x)) / (Fintype.card (Fin ℓ → V) : ℂ)) *
-            ((∑ v : V, f 0 v) / (Fintype.card V : ℂ)) := by
-      unfold linearFormExpectationC
-      have havg :
-          (∑ x : Fin ℓ → V, ∏ i : Fin 2, f i ((L i).eval x)) =
-            (∑ x : Fin ℓ → V, f 1 ((L 1).eval x) * (∑ v : V, f 0 v)) /
-              (Fintype.card V : ℂ) := by
-        rw [eq_div_iff hcardV_ne]
-        have hstep :
-            (∑ x : Fin ℓ → V, ∏ i : Fin 2, f i ((L i).eval x)) * (Fintype.card V : ℂ) =
-              ∑ h : V, ∑ x : Fin ℓ → V,
-                f 0 ((L 0).eval (fun j => x j + w j • h)) *
-                  f 1 ((L 1).eval (fun j => x j + w j • h)) := by
-          have hconst : ∀ h : V,
-              (∑ x : Fin ℓ → V,
-                  f 0 ((L 0).eval (fun j => x j + w j • h)) *
-                    f 1 ((L 1).eval (fun j => x j + w j • h))) =
-                ∑ x : Fin ℓ → V, ∏ i : Fin 2, f i ((L i).eval x) := by
-            intro h
-            let e : (Fin ℓ → V) ≃ (Fin ℓ → V) := Equiv.addRight (fun j => w j • h)
-            refine Fintype.sum_equiv e _ _ fun x => ?_
-            have he : e x = fun j => x j + w j • h := rfl
-            simp [he, Fin.prod_univ_two]
-          simp_rw [hconst, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm]
-        rw [hstep, Finset.sum_comm]
-        refine Finset.sum_congr rfl fun x _ => ?_
-        have h1 : ∀ h : V,
-            (L 1).eval (fun j => x j + w j • h) = (L 1).eval x := by
-          intro h
-          rw [linearForm_eval_shift, hw1, zero_smul, add_zero]
-        have h0 : ∀ h : V,
-            (L 0).eval (fun j => x j + w j • h) = (L 0).eval x + h := by
-          intro h
-          rw [linearForm_eval_shift, hw0, one_smul]
-        simp_rw [h0, h1, ← Finset.sum_mul]
-        rw [mul_comm]
-        congr 1
-        exact Fintype.sum_equiv (Equiv.addLeft ((L 0).eval x)) _ _ fun _ => rfl
-      rw [havg, ← Finset.sum_mul, div_div, div_mul_div_comm, mul_comm (Fintype.card V : ℂ)]
-    rw [hfactor, norm_mul]
-    have hnorm0 : ‖(∑ v : V, f 0 v) / (Fintype.card V : ℂ)‖ = gowersNorm 1 (f 0) :=
-      (gowersNorm_one_eq (f 0)).symm
-    rw [hnorm0]
-    have hbound1 :
-        ‖(∑ x : Fin ℓ → V, f 1 ((L 1).eval x)) / (Fintype.card (Fin ℓ → V) : ℂ)‖ ≤ 1 := by
-      rw [norm_div, Complex.norm_natCast]
-      have hpos : (0 : ℝ) < (Fintype.card (Fin ℓ → V) : ℝ) := by
-        exact_mod_cast Fintype.card_pos (α := Fin ℓ → V)
-      rw [div_le_one hpos]
-      calc
-        ‖∑ x : Fin ℓ → V, f 1 ((L 1).eval x)‖
-          ≤ ∑ x : Fin ℓ → V, ‖f 1 ((L 1).eval x)‖ := norm_sum_le _ _
-        _ ≤ ∑ _x : Fin ℓ → V, (1 : ℝ) := Finset.sum_le_sum fun x _ => hf 1 _
-        _ = (Fintype.card (Fin ℓ → V) : ℝ) := by simp
-    calc
-      ‖(∑ x : Fin ℓ → V, f 1 ((L 1).eval x)) / (Fintype.card (Fin ℓ → V) : ℂ)‖ *
-          gowersNorm 1 (f 0)
-        ≤ 1 * gowersNorm 1 (f 0) :=
-          mul_le_mul_of_nonneg_right hbound1 (gowersNorm_nonneg 1 (f 0))
-      _ = gowersNorm 1 (f 0) := one_mul _
+    obtain ⟨w, hw1, hw0⟩ := exists_sep_vector (p := p) (hL.2 0 1 (by decide))
+    -- With one form left, the inner average is `𝔼_v f₀ v` for every `x`.
+    have hS : ∀ x : Fin ℓ → V, 𝔼 h : V, ∏ i : Fin 1,
+        f i.castSucc ((L i.castSucc).eval (x + fun j => w j • h)) = 𝔼 v, f 0 v := fun x =>
+      Fintype.expect_equiv (Equiv.addLeft ((L 0).eval x)) _ _ fun h => by
+        simp [linearForm_eval_shift, hw0]
+    rw [linearFormExpectationC_eq_expect_shift L f w hw1, gowersNorm_one_eq,
+      ← Fintype.expect_eq_sum_div_card]
+    simp_rw [hS, ← Finset.expect_mul, norm_mul]
+    refine mul_le_of_le_one_left (norm_nonneg _) ((RCLike.norm_expect_le (K := ℝ)).trans ?_)
+    exact Finset.expect_le Finset.univ_nonempty fun x _ => hf _ _
   | k + 1, L, hL, f, hf => by
-    rw [hasFiniteComplexity_iff] at hL
     let last : Fin (k + 3) := Fin.last (k + 2)
-    have h0last : (0 : Fin (k + 3)) ≠ last := by
-      intro h
-      have := congrArg Fin.val h
-      simp [last] at this
-    obtain ⟨w, hwlast, hw0⟩ := exists_sep_vector (p := p) (hL.1 0) (hL.2 0 last h0last)
-    let L' : LinearFormSystem p (Fin (k + 2)) ℓ := fun i => L i.castSucc
-    have hL' : HasFiniteComplexity (p := p) L' := by
-      rw [hasFiniteComplexity_iff]
-      refine ⟨fun i => hL.1 i.castSucc, fun i j hij c => ?_⟩
-      exact hL.2 i.castSucc j.castSucc (fun h => hij (Fin.castSucc_injective _ h)) c
-    have hcardV_pos : (0 : ℝ) < (Fintype.card V : ℝ) := by
-      exact_mod_cast Fintype.card_pos (α := V)
-    have hcardVℓ_pos : (0 : ℝ) < (Fintype.card (Fin ℓ → V) : ℝ) := by
-      exact_mod_cast Fintype.card_pos (α := Fin ℓ → V)
-    have hcardV_ne : (Fintype.card V : ℂ) ≠ 0 := by exact_mod_cast hcardV_pos.ne'
-    let Sx : (Fin ℓ → V) → ℂ := fun x =>
-      (∑ h : V, ∏ i : Fin (k + 2),
-        f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h))) / (Fintype.card V : ℂ)
-    have hexp_eq :
-        linearFormExpectationC L f =
-          (∑ x : Fin ℓ → V, f last ((L last).eval x) * Sx x) /
-            (Fintype.card (Fin ℓ → V) : ℂ) := by
-      unfold linearFormExpectationC
-      congr 1
-      have hinner :
-          (∑ x : Fin ℓ → V, f last ((L last).eval x) * Sx x) * (Fintype.card V : ℂ) =
-            (∑ x : Fin ℓ → V, ∏ i : Fin (k + 3), f i ((L i).eval x)) *
-              (Fintype.card V : ℂ) := by
-        calc
-          (∑ x : Fin ℓ → V, f last ((L last).eval x) * Sx x) * (Fintype.card V : ℂ)
-            = ∑ x : Fin ℓ → V,
-                f last ((L last).eval x) *
-                  ∑ h : V, ∏ i : Fin (k + 2),
-                    f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h)) := by
-              rw [Finset.sum_mul]
-              refine Finset.sum_congr rfl fun x _ => ?_
-              dsimp [Sx]
-              rw [mul_div_assoc', div_mul_cancel₀ _ hcardV_ne]
-          _ = ∑ h : V, ∑ x : Fin ℓ → V,
-                (∏ i : Fin (k + 2),
-                  f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h))) *
-                  f last ((L last).eval (fun j => x j + w j • h)) := by
-              simp_rw [Finset.mul_sum]
-              rw [Finset.sum_comm]
-              refine Finset.sum_congr rfl fun h _ => Finset.sum_congr rfl fun x _ => ?_
-              rw [linearForm_eval_shift, hwlast, zero_smul, add_zero, mul_comm]
-          _ = ∑ _h : V, ∑ x : Fin ℓ → V, ∏ i : Fin (k + 3), f i ((L i).eval x) := by
-              refine Finset.sum_congr rfl fun h _ => ?_
-              let e : (Fin ℓ → V) ≃ (Fin ℓ → V) := Equiv.addRight (fun j => w j • h)
-              refine Fintype.sum_equiv e _ _ fun x => ?_
-              have he : e x = fun j => x j + w j • h := rfl
-              rw [he]
-              exact (Fin.prod_univ_castSucc
-                (fun i : Fin (k + 3) => f i ((L i).eval (fun j => x j + w j • h)))).symm
-          _ = (∑ x : Fin ℓ → V, ∏ i : Fin (k + 3), f i ((L i).eval x)) *
-                (Fintype.card V : ℂ) := by
-              simp [Finset.sum_const, nsmul_eq_mul, mul_comm]
-      exact (mul_right_cancel₀ hcardV_ne hinner).symm
-    -- Cauchy-Schwarz over `x ∈ V^ℓ`: `‖Λ_L(f)‖² ≤ 𝔼_x ‖Sx x‖²`.
-    have hcs_sq :
-        ‖linearFormExpectationC L f‖ ^ 2 ≤
-          (∑ x : Fin ℓ → V, ‖Sx x‖ ^ 2) / (Fintype.card (Fin ℓ → V) : ℝ) := by
-      rw [hexp_eq, norm_div, Complex.norm_natCast, div_pow]
-      have htri :
-          ‖∑ x : Fin ℓ → V, f last ((L last).eval x) * Sx x‖ ≤
-            ∑ x : Fin ℓ → V, ‖Sx x‖ := by
-        calc
-          ‖∑ x : Fin ℓ → V, f last ((L last).eval x) * Sx x‖
-            ≤ ∑ x : Fin ℓ → V, ‖f last ((L last).eval x) * Sx x‖ := norm_sum_le _ _
-          _ ≤ ∑ x : Fin ℓ → V, ‖Sx x‖ := by
-              refine Finset.sum_le_sum fun x _ => ?_
-              rw [norm_mul]
-              calc
-                ‖f last ((L last).eval x)‖ * ‖Sx x‖ ≤ 1 * ‖Sx x‖ :=
-                  mul_le_mul_of_nonneg_right (hf last _) (norm_nonneg _)
-                _ = ‖Sx x‖ := one_mul _
-      have hsq :
-          (∑ x : Fin ℓ → V, ‖Sx x‖) ^ 2 ≤
-            (Fintype.card (Fin ℓ → V) : ℝ) * ∑ x : Fin ℓ → V, ‖Sx x‖ ^ 2 := by
-        simpa [Finset.card_univ] using
-          sq_sum_le_card_mul_sum_sq (s := (Finset.univ : Finset (Fin ℓ → V)))
-            (f := fun x => ‖Sx x‖)
-      rw [div_le_div_iff₀ (pow_pos hcardVℓ_pos 2) hcardVℓ_pos]
-      calc
-        ‖∑ x : Fin ℓ → V, f last ((L last).eval x) * Sx x‖ ^ 2 *
-            (Fintype.card (Fin ℓ → V) : ℝ)
-          ≤ (∑ x : Fin ℓ → V, ‖Sx x‖) ^ 2 * (Fintype.card (Fin ℓ → V) : ℝ) :=
-            mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (norm_nonneg _) htri 2) hcardVℓ_pos.le
-        _ ≤ ((Fintype.card (Fin ℓ → V) : ℝ) * ∑ x : Fin ℓ → V, ‖Sx x‖ ^ 2) *
-              (Fintype.card (Fin ℓ → V) : ℝ) :=
-            mul_le_mul_of_nonneg_right hsq hcardVℓ_pos.le
-        _ = (∑ x : Fin ℓ → V, ‖Sx x‖ ^ 2) * (Fintype.card (Fin ℓ → V) : ℝ) ^ 2 := by ring
-    -- Expand `𝔼_x ‖Sx x‖² = 𝔼_{h ∈ V} Λ_{L'}(Δ_{(L_i·w) h} f_i)`.
-    let coeff : Fin (k + 2) → ZMod p := fun i => ∑ j : Fin ℓ, L i.castSucc j * w j
+    obtain ⟨w, hwlast, hw0⟩ := exists_sep_vector (p := p) (hL.2 0 last Fin.last_pos.ne)
+    let L' : LinearFormSystem p (Fin (k + 2)) ℓ := L ∘ Fin.castSucc
+    have hL' : HasFiniteComplexity (p := p) L' := hL.comp_injective (Fin.castSucc_injective _)
+    let S : (Fin ℓ → V) → ℂ := fun x =>
+      𝔼 h : V, ∏ i : Fin (k + 2), f i.castSucc ((L' i).eval (x + fun j => w j • h))
+    -- Cauchy–Schwarz over `x ∈ V^ℓ`: `‖Λ_L(f)‖² ≤ 𝔼_x ‖S x‖²`.
+    have hcs : ‖linearFormExpectationC L f‖ ^ 2 ≤ 𝔼 x, ‖S x‖ ^ 2 := by
+      rw [linearFormExpectationC_eq_expect_shift L f w hwlast]
+      refine (norm_expect_sq_le _).trans (Finset.expect_le_expect fun x _ => ?_)
+      rw [norm_mul, mul_pow]
+      exact mul_le_of_le_one_left (by positivity) (pow_le_one₀ (norm_nonneg _) (hf _ _))
+    -- Expand `𝔼_x ‖S x‖² = 𝔼_{h ∈ V} Λ_{L'}(Δ_{(L_i·w) h} f_i)` by the change of variables
+    -- `(x, h₁, h₂) ↦ (x + w h₂, h₁ - h₂, h₂)`.
+    let coeff : Fin (k + 2) → ZMod p := fun i => L' i ⬝ᵥ w
     let fShift : V → Fin (k + 2) → V → ℂ := fun h i => mulDeriv (coeff i • h) (f i.castSucc)
-    have hexpand :
-        (((∑ x : Fin ℓ → V, ‖Sx x‖ ^ 2) / (Fintype.card (Fin ℓ → V) : ℝ) : ℝ) : ℂ) =
-          (∑ h : V, linearFormExpectationC L' (fShift h)) / (Fintype.card V : ℂ) := by
-      have hterm : ∀ x : Fin ℓ → V,
-          ((‖Sx x‖ ^ 2 : ℝ) : ℂ) =
-            (∑ h₁ : V, ∑ h₂ : V,
-              ∏ i : Fin (k + 2),
-                f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₁)) *
-                  starRingEnd ℂ
-                    (f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₂)))) /
-              ((Fintype.card V : ℂ) ^ 2) := by
-        intro x
-        rw [← Complex.normSq_eq_norm_sq, ← Complex.mul_conj]
-        dsimp [Sx]
-        rw [map_div₀, map_natCast, div_mul_div_comm, ← sq]
-        congr 1
-        rw [map_sum, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun h₁ _ => ?_
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun h₂ _ => ?_
-        rw [map_prod, ← Finset.prod_mul_distrib]
-      rw [Complex.ofReal_div, Complex.ofReal_sum, Complex.ofReal_natCast]
-      simp_rw [hterm, ← Finset.sum_div, div_div]
-      unfold linearFormExpectationC
-      simp_rw [← Finset.sum_div, div_div]
-      have hdenom :
-          (Fintype.card V : ℂ) ^ 2 * (Fintype.card (Fin ℓ → V) : ℂ) =
-            (Fintype.card (Fin ℓ → V) : ℂ) * (Fintype.card V : ℂ) * (Fintype.card V : ℂ) := by
-        ring
-      have hnum :
-          (∑ x : Fin ℓ → V, ∑ h₁ : V, ∑ h₂ : V,
-            ∏ i : Fin (k + 2),
-              f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₁)) *
-                starRingEnd ℂ
-                  (f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₂)))) =
-            (∑ h : V, ∑ x' : Fin ℓ → V, ∏ i : Fin (k + 2), fShift h i ((L' i).eval x')) *
-              (Fintype.card V : ℂ) := by
-        let e : ((Fin ℓ → V) × V × V) ≃ (V × (Fin ℓ → V) × V) :=
-          { toFun := fun ⟨x, h₁, h₂⟩ => (h₁ - h₂, fun j => x j + w j • h₂, h₂)
-            invFun := fun ⟨h, x', h₂⟩ => (fun j => x' j - w j • h₂, h + h₂, h₂)
-            left_inv := fun ⟨x, h₁, h₂⟩ => by
-              refine Prod.ext (funext fun j => ?_) (Prod.ext ?_ rfl)
-              · exact add_sub_cancel_right (x j) (w j • h₂)
-              · exact sub_add_cancel h₁ h₂
-            right_inv := fun ⟨h, x', h₂⟩ => by
-              refine Prod.ext ?_ (Prod.ext (funext fun j => ?_) rfl)
-              · exact add_sub_cancel_right h h₂
-              · exact sub_add_cancel (x' j) (w j • h₂) }
-        calc
-          (∑ x : Fin ℓ → V, ∑ h₁ : V, ∑ h₂ : V,
-            ∏ i : Fin (k + 2),
-              f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₁)) *
-                starRingEnd ℂ
-                  (f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₂))))
-            = ∑ t : (Fin ℓ → V) × V × V,
-                match t with
-                | (x, h₁, h₂) =>
-                  ∏ i : Fin (k + 2),
-                    f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₁)) *
-                      starRingEnd ℂ
-                        (f i.castSucc ((L i.castSucc).eval (fun j => x j + w j • h₂))) := by
-              rw [Fintype.sum_prod_type]
-              refine Finset.sum_congr rfl fun x _ => ?_
-              rw [Fintype.sum_prod_type]
-          _ = ∑ s : V × (Fin ℓ → V) × V,
-                match s with
-                | (h, x', _) =>
-                  ∏ i : Fin (k + 2), fShift h i ((L' i).eval x') := by
-              refine Fintype.sum_equiv e _ _ fun ⟨x, h₁, h₂⟩ => ?_
-              refine Finset.prod_congr rfl fun i _ => ?_
-              dsimp [e, fShift, mulDeriv, L', coeff]
-              have harg :
-                  (L i.castSucc).eval (fun j => x j + w j • h₁) =
-                    (L i.castSucc).eval (fun j => x j + w j • h₂) +
-                      (∑ j : Fin ℓ, L i.castSucc j * w j) • (h₁ - h₂) := by
-                rw [linearForm_eval_shift, linearForm_eval_shift, smul_sub]
-                abel
-              rw [harg]
-          _ = (∑ h : V, ∑ x' : Fin ℓ → V, ∏ i : Fin (k + 2), fShift h i ((L' i).eval x')) *
-                (Fintype.card V : ℂ) := by
-              rw [Fintype.sum_prod_type]
-              simp_rw [Fintype.sum_prod_type, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-                mul_comm (Fintype.card V : ℂ), ← Finset.sum_mul]
-      rw [hnum, hdenom, mul_div_mul_right _ _ hcardV_ne]
-    -- Apply inductive hypothesis to each `h ∈ V` and Jensen's inequality on `t ↦ t^(2^(k+1))`.
-    have hstep_ih :
-        (∑ x : Fin ℓ → V, ‖Sx x‖ ^ 2) / (Fintype.card (Fin ℓ → V) : ℝ) ≤
-          (∑ h : V, gowersNorm (k + 1) (mulDeriv h (f 0))) / (Fintype.card V : ℝ) := by
-      have hnorm_eq :
-          (∑ x : Fin ℓ → V, ‖Sx x‖ ^ 2) / (Fintype.card (Fin ℓ → V) : ℝ) =
-            ‖(∑ h : V, linearFormExpectationC L' (fShift h)) / (Fintype.card V : ℂ)‖ := by
-        rw [← hexpand, Complex.norm_real, Real.norm_eq_abs,
-          abs_of_nonneg (div_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _) hcardVℓ_pos.le)]
-      rw [hnorm_eq, norm_div, Complex.norm_natCast]
-      apply div_le_div_of_nonneg_right _ hcardV_pos.le
+    have hexpand : ((𝔼 x, ‖S x‖ ^ 2 : ℝ) : ℂ) = 𝔼 h, linearFormExpectationC L' (fShift h) := by
+      let G : V → (Fin ℓ → V) → ℂ := fun h y => ∏ i : Fin (k + 2), fShift h i ((L' i).eval y)
+      have hterm : ∀ (x : Fin ℓ → V) (h₁ h₂ : V),
+          ∏ i : Fin (k + 2), f i.castSucc ((L' i).eval (x + fun j => w j • h₁)) *
+              starRingEnd ℂ (f i.castSucc ((L' i).eval (x + fun j => w j • h₂))) =
+            G (h₁ - h₂) (x + fun j => w j • h₂) := fun x h₁ h₂ =>
+        Finset.prod_congr rfl fun i _ => by
+          simp only [fShift, mulDeriv, coeff, linearForm_eval_shift, smul_sub, add_add_sub_cancel]
+      have hsub : ∀ x : Fin ℓ → V, 𝔼 h₁ : V, 𝔼 h₂ : V, G (h₁ - h₂) (x + fun j => w j • h₂) =
+          𝔼 h₂ : V, 𝔼 h : V, G h (x + fun j => w j • h₂) := fun x => by
+        rw [Finset.expect_comm]
+        exact Finset.expect_congr rfl fun h₂ _ =>
+          Fintype.expect_equiv (Equiv.subRight h₂) _ _ fun _ => rfl
+      have hshift : ∀ h₂ : V, 𝔼 x : Fin ℓ → V, 𝔼 h : V, G h (x + fun j => w j • h₂) =
+          𝔼 x : Fin ℓ → V, 𝔼 h : V, G h x := fun h₂ =>
+        Fintype.expect_equiv (Equiv.addRight fun j => w j • h₂) _ (fun y => 𝔼 h : V, G h y)
+          fun _ => rfl
+      simp_rw [Complex.ofReal_expect, ← Complex.normSq_eq_norm_sq,
+        ← Complex.mul_conj, S, conj_expect, map_prod, Fintype.expect_mul_expect,
+        ← Finset.prod_mul_distrib, hterm, hsub]
+      rw [Finset.expect_comm]
+      simp_rw [hshift, Fintype.expect_const, linearFormExpectationC,
+        ← Fintype.expect_eq_sum_div_card]
+      exact Finset.expect_comm _ _ _
+    -- Apply the inductive hypothesis to each `h ∈ V`, using `coeff 0 = 1`.
+    have hih : ∀ h : V,
+        ‖linearFormExpectationC L' (fShift h)‖ ≤ gowersNorm (k + 1) (mulDeriv h (f 0)) := by
+      intro h
+      have hf0 : fShift h 0 = mulDeriv h (f 0) := by
+        simp [fShift, coeff, L', hw0]
+      rw [← hf0]
+      exact norm_linearFormExpectationC_fin_le k L' hL' (fShift h)
+        fun i x => norm_mulDeriv_le_one (hf _) _ x
+    have hle : ‖linearFormExpectationC L f‖ ^ 2 ≤ 𝔼 h, gowersNorm (k + 1) (mulDeriv h (f 0)) :=
       calc
-        ‖∑ h : V, linearFormExpectationC L' (fShift h)‖
-          ≤ ∑ h : V, ‖linearFormExpectationC L' (fShift h)‖ := norm_sum_le _ _
-        _ ≤ ∑ h : V, gowersNorm (k + 1) (fShift h 0) := by
-            refine Finset.sum_le_sum fun h _ => ?_
-            exact norm_linearFormExpectationC_fin_le k L' hL' (fShift h)
-              (fun i x => norm_mulDeriv_le_one (hf i.castSucc) _ x)
-        _ = ∑ h : V, gowersNorm (k + 1) (mulDeriv h (f 0)) := by
-            refine Finset.sum_congr rfl fun h _ => ?_
-            have hcoeff0 : coeff 0 = 1 := hw0
-            have hf0 : fShift h 0 = mulDeriv h (f 0) := by
-              funext x
-              simp [fShift, hcoeff0]
-            rw [hf0]
-    have hle_avg :
-        ‖linearFormExpectationC L f‖ ^ 2 ≤
-          (∑ h : V, gowersNorm (k + 1) (mulDeriv h (f 0))) / (Fintype.card V : ℝ) :=
-      le_trans hcs_sq hstep_ih
-    have hpow_le :
-        ‖linearFormExpectationC L f‖ ^ (2 ^ (k + 2)) ≤
-          gowersNorm (k + 2) (f 0) ^ (2 ^ (k + 2)) := by
-      have hjensen :
-          ((∑ h : V, gowersNorm (k + 1) (mulDeriv h (f 0))) / (Fintype.card V : ℝ)) ^
-            (2 ^ (k + 1)) ≤
-            (∑ h : V, gowersNorm (k + 1) (mulDeriv h (f 0)) ^ (2 ^ (k + 1))) /
-              (Fintype.card V : ℝ) := by
-        have hw_sum : ∑ _h : V, (1 / (Fintype.card V : ℝ)) = 1 := by
-          simp [Finset.sum_const, nsmul_eq_mul, hcardV_pos.ne']
-        have h := Real.pow_arith_mean_le_arith_mean_pow (s := Finset.univ)
-          (w := fun _ : V => (1 / (Fintype.card V : ℝ)))
-          (z := fun h : V => gowersNorm (k + 1) (mulDeriv h (f 0)))
-          (fun _ _ => by positivity) hw_sum (fun h _ => gowersNorm_nonneg _ _) (2 ^ (k + 1))
-        simpa [one_div, Finset.mul_sum, ← div_eq_inv_mul, ← Finset.sum_div] using h
-      have hrhs_eq :
-          (∑ h : V, gowersNorm (k + 1) (mulDeriv h (f 0)) ^ (2 ^ (k + 1))) /
-              (Fintype.card V : ℝ) =
-            gowersNorm (k + 2) (f 0) ^ (2 ^ (k + 2)) := by
-        rw [gowersNorm_pow_two_pow, gowersNormPow_succ_eq_avg_mulDeriv]
-        have hreal : ∀ h : V,
-            gowersNormPow (k + 1) (mulDeriv h (f 0)) =
-              ((‖gowersNormPow (k + 1) (mulDeriv h (f 0))‖ : ℝ) : ℂ) := by
-          intro h
-          rw [gowersNormPow_succ_eq_expect_norm_sq k (mulDeriv h (f 0)), Complex.norm_real,
-            Real.norm_eq_abs, abs_of_nonneg
-              (div_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _) (by positivity))]
-        have hsum_real :
-            (∑ h : V, gowersNormPow (k + 1) (mulDeriv h (f 0))) / (Fintype.card V : ℂ) =
-              (((∑ h : V, ‖gowersNormPow (k + 1) (mulDeriv h (f 0))‖) /
-                (Fintype.card V : ℝ) : ℝ) : ℂ) := by
-          push_cast
-          congr 1
-          refine Finset.sum_congr rfl fun h _ => hreal h
-        rw [hsum_real, Complex.norm_real, Real.norm_eq_abs,
-          abs_of_nonneg (div_nonneg (Finset.sum_nonneg fun _ _ => norm_nonneg _) hcardV_pos.le)]
-        congr 1
-        refine Finset.sum_congr rfl fun h _ => gowersNorm_pow_two_pow (k + 1) _
-      have hlhs_eq :
-          ‖linearFormExpectationC L f‖ ^ (2 ^ (k + 2)) =
-            (‖linearFormExpectationC L f‖ ^ 2) ^ (2 ^ (k + 1)) := by
-        rw [← pow_mul]
-        congr 1
-        ring
-      rw [hlhs_eq, ← hrhs_eq]
-      exact le_trans (pow_le_pow_left₀ (sq_nonneg _) hle_avg _) hjensen
-    have hpow_pos : 0 < 2 ^ (k + 2) := by positivity
-    exact le_of_pow_le_pow_left₀ hpow_pos.ne' (gowersNorm_nonneg _ _) hpow_le
+        ‖linearFormExpectationC L f‖ ^ 2 ≤ ‖((𝔼 x, ‖S x‖ ^ 2 : ℝ) : ℂ)‖ := by
+          rwa [Complex.norm_real, Real.norm_of_nonneg (by positivity)]
+        _ ≤ 𝔼 h, ‖linearFormExpectationC L' (fShift h)‖ := by
+          rw [hexpand]
+          exact RCLike.norm_expect_le (K := ℝ)
+        _ ≤ _ := Finset.expect_le_expect fun h _ => hih h
+    -- `𝔼_h ‖Δ_h f₀‖_{U^{k+1}}^{2^{k+1}} = ‖f₀‖_{U^{k+2}}^{2^{k+2}}`, then Jensen.
+    have hrhs : 𝔼 h, gowersNorm (k + 1) (mulDeriv h (f 0)) ^ 2 ^ (k + 1) =
+        gowersNorm (k + 2) (f 0) ^ 2 ^ (k + 2) := by
+      have hreal : ∀ h : V, gowersNormPow (k + 1) (mulDeriv h (f 0)) =
+          (‖gowersNormPow (k + 1) (mulDeriv h (f 0))‖ : ℂ) := fun h => by
+        rw [gowersNormPow_succ_eq_expect_norm_sq, Complex.norm_real,
+          Real.norm_of_nonneg (by positivity)]
+      simp_rw [gowersNorm_pow_two_pow]
+      rw [gowersNormPow_succ_eq_avg_mulDeriv, ← Fintype.expect_eq_sum_div_card,
+        Finset.expect_congr rfl fun h _ => hreal h, ← Complex.ofReal_expect, Complex.norm_real,
+        Real.norm_of_nonneg (Finset.expect_nonneg fun _ _ => norm_nonneg _)]
+    refine le_of_pow_le_pow_left₀ (pow_ne_zero (k + 2) two_ne_zero) (gowersNorm_nonneg _ _) ?_
+    rw [← hrhs, pow_succ' 2 (k + 1), pow_mul]
+    exact (pow_le_pow_left₀ (by positivity) hle _).trans
+      (Finset.pow_two_pow_expect_le_expect_pow_two_pow _ _ _)
 
 /-- Generalized von Neumann inequality for pairwise non-proportional linear forms
 ([Hatami, Hatami, and Lovett, §3.3, Lemma 3.14 and the singleton-partition observation immediately
@@ -976,18 +683,13 @@ theorem norm_linearFormExpectationC_le_gowersNorm {p ℓ : ℕ} [Fact p.Prime]
   let e : Fin (k + 2) ≃ ι := (Equiv.swap (0 : Fin (k + 2)) j₀).trans e0
   have he0 : e 0 = i₀ := by
     simp [e, j₀]
-  rw [hasFiniteComplexity_iff] at hL
-  have hL_e : HasFiniteComplexity (p := p) (L ∘ e) := by
-    rw [hasFiniteComplexity_iff]
-    refine ⟨fun i => hL.1 (e i),
-      fun i j hij c => hL.2 (e i) (e j) (fun h => hij (e.injective h)) c⟩
   have hEq : linearFormExpectationC L f = linearFormExpectationC (L ∘ e) (f ∘ e) := by
-    unfold linearFormExpectationC
-    congr 1
-    refine Finset.sum_congr rfl fun x _ => ?_
-    exact (Fintype.prod_equiv e _ _ fun _ => rfl).symm
+    simp only [linearFormExpectationC, Function.comp_apply]
+    congr! 2 with x
+    exact (e.prod_comp fun i => f i ((L i).eval x)).symm
   rw [hEq, hk1, ← he0]
-  exact norm_linearFormExpectationC_fin_le k (L ∘ e) hL_e (f ∘ e) (fun i x => hf (e i) x)
+  exact norm_linearFormExpectationC_fin_le k (L ∘ e) (hL.comp_injective e.injective) (f ∘ e)
+    fun i x => hf (e i) x
 
 /-- Analytic uniformity-control corollary of `norm_linearFormExpectationC_le_gowersNorm`: every
 finite-complexity system of `m ≥ 2` nonzero, pairwise non-proportional linear forms over `𝔽_p`

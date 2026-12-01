@@ -104,7 +104,7 @@ theorem run_initializing (p : Runtime.Input) {t : ℕ}
 /-- The loaded simulator queries precisely the unchanged original-input tail. -/
 theorem read_loaded (p : Runtime.Input) (s : σ) :
     (machine M).read (Runtime.encInput p) ⟨Evaluator.loaded p, s⟩ = p.original[M.query s]? := by
-  change (frame (encData p.data) ++ p.original)[(machine M).query ⟨Evaluator.loaded p, s⟩]? = _
+  change (delimit (encData p.data) ++ p.original)[(machine M).query ⟨Evaluator.loaded p, s⟩]? = _
   simp only [machine, Evaluator.loaded, Runtime.machine, Option.isSome_some, ↓reduceIte]
   rw [List.getElem?_append_right (by simp)]
   simp

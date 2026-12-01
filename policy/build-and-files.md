@@ -58,13 +58,15 @@ variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_r
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
-`scripts/check_hub_impact.py`, `scripts/check_pr_names.py`), including
+`scripts/proof_lengths.py`, `scripts/check_hub_impact.py`, `scripts/check_pr_names.py`), including
 when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
-in `CslibFrontierGuide`'s transitive import closure. Merge groups, pushes to `main`, and manual
-runs continue to run whole-library `lake lint` so non-local linters check the combined library
-environment, while the whole-library advisory security-premise and reduction-witness reports run on
-`main` pushes (PRs check changed modules). Merge groups build the same targets with Lake's
+in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
+declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
+whole-library `lake lint` on `main` once a day, so non-local linters check the combined library
+environment, and opens an issue when it fails. Manual runs of `Lean Action CI` still run
+whole-library `lake lint`. The whole-library advisory security-premise and reduction-witness
+reports run on `main` pushes (PRs check changed modules). Merge groups build the same targets with Lake's
 `--fail-fast`, so the first failed module ends the build and a breaking entry is ejected sooner;
 pull requests, pushes and manual runs build every target and report every error.
 
@@ -84,6 +86,13 @@ checks need not invoke quick mode.
 
 `lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
 `CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
+A test that reads a committed file with `include_str` goes in a dedicated small test library
+instead (as `CslibFrontierKiCadTests/` does for KiCad exports), with the file declared as an
+`[[input_file]]` (not a `.lean` file) in that library's `needs` in `lakefile.toml`, since Lake
+does not track `include_str` itself. Editing such a file then rebuilds only that library. A
+module of `CslibFrontierTests` (for KiCad, `CslibFrontierTests/KiCad.lean`) imports each of its
+modules so that `lake test` checks them, and the dedicated library does not import
+`CslibFrontierTests`.
 
 ## File rules
 

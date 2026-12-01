@@ -49,8 +49,8 @@ combinatorial operation/potential bounds, not machine running times.
 
 * `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.IsAdjacency`, `exactAdj`.
 * `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.CAState`, `CAState.init`,
-  `CurrentArcInv`, `CAInv`, `curPotential`, `DischargeOutput`, `dischargeFuel`, `dischargeLoop`,
-  `discharge`.
+  `CurrentArcInv`, `CAInv`, `curPotential`, `DischargeOutput`, `DischargeSpec`, `dischargeFuel`,
+  `dischargeLoop`, `discharge`.
 * `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.Before`, `TopoOrder`, `RTFState`,
   `RTFState.init`, `RTFInv`, `rtfMeasure`, `rtfFuel`, `rtfLoop`.
 * `Cslib.Algorithms.Lean.MaxFlow.RelabelToFrontOutput`, `relabelToFrontWith`,
@@ -59,10 +59,10 @@ combinatorial operation/potential bounds, not machine running times.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.discharge_spec`,
-  `curPotential_discharge_le`: pure specification of `discharge`, proving preservation of `CAInv`,
-  validity of the `PushRelabel` run, inactivity of `u`, at most one nonsaturating push, admissible
-  arc invariants for `relabeled = false` and `relabeled = true`, and monotonicity of `curPotential`.
+* `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.discharge_spec`: pure specification of
+  `discharge`, proving preservation of `CAInv`, validity of the `PushRelabel` run, inactivity of
+  `u`, at most one nonsaturating push, admissible arc invariants for `relabeled = false` and
+  `relabeled = true`, and monotonicity of `curPotential`.
 * `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.curPotential_init`,
   `curPotential_init_le_of_nodup`, `curPotential_init_exactAdj_le`, `rtfMeasure_init`,
   `rtfMeasure_init_le`, `rtfLoop_step`: pure potential bounds (`2 |V| ∑_{u ≠ s, t} |adj u|`,
@@ -585,38 +585,61 @@ private theorem dischargeMeasure_advance_step {adj : V → List V} {u v : V} {vs
   rw [hlen, hht, hcu, List.length_cons]
   omega
 
+/-- Guarantees for the discharge of a vertex `u` from current-arc state `s`. -/
+structure DischargeSpec (adj : V → List V) (u : V) (s : CAState N) (r : DischargeOutput N) :
+    Prop where
+  /-- The final state satisfies the current-arc invariant. -/
+  inv : CAInv adj r.ca
+  /-- The operations constitute a valid run from the initial push–relabel state. -/
+  isRun : s.pr.IsRun r.ops
+  /-- The final push–relabel state is the result of running the operations. -/
+  pr_eq_run : r.ca.pr = s.pr.run r.ops
+  /-- The discharged vertex is inactive. -/
+  inactive : ¬ r.ca.pr.flow.IsActive u
+  /-- At most one push is nonsaturating. -/
+  numNonsatPushes_le : s.pr.numNonsatPushes r.ops ≤ 1
+  /-- The flag records whether the run had at least one relabel. -/
+  relabeled_iff : r.relabeled = true ↔ 0 < s.pr.numRelabels r.ops
+  /-- Other vertices keep their current arc and height. -/
+  cur_height_of_ne : ∀ x, x ≠ u → r.ca.cur x = s.cur x ∧ r.ca.pr.height x = s.pr.height x
+  /-- Each relabel increases the height of the discharged vertex. -/
+  height_add_numRelabels_le : s.pr.height u + s.pr.numRelabels r.ops ≤ r.ca.pr.height u
+  /-- The current-arc potential does not increase. -/
+  curPotential_le : curPotential adj r.ca ≤ curPotential adj s
+  /-- All heights are preserved when no relabel occurs. -/
+  height_eq_of_not_relabeled : r.relabeled = false → r.ca.pr.height = s.pr.height
+  /-- With no relabel, a final admissible arc was initially admissible. -/
+  admissible_of_not_relabeled : r.relabeled = false → ∀ x y,
+    (0 < r.ca.pr.flow.resCap x y ∧ r.ca.pr.height x = r.ca.pr.height y + 1) →
+      0 < s.pr.flow.resCap x y ∧ s.pr.height x = s.pr.height y + 1
+  /-- With no relabel, an initially inadmissible neighbour gains no excess. -/
+  excess_eq_of_not_relabeled : r.relabeled = false → ∀ w, w ≠ u →
+    ¬ (0 < s.pr.flow.resCap u w ∧ s.pr.height u = s.pr.height w + 1) →
+      r.ca.pr.flow.excess w = s.pr.flow.excess w
+  /-- If a relabel occurs, no admissible arc enters the discharged vertex at the end. -/
+  not_admissible_into_of_relabeled : r.relabeled = true → ∀ w, w ≠ u →
+    ¬ (0 < r.ca.pr.flow.resCap w u ∧ r.ca.pr.height w = r.ca.pr.height u + 1)
+  /-- Residual capacities between other vertices are preserved. -/
+  resCap_eq_of_ne : ∀ x y, x ≠ u → y ≠ u → r.ca.pr.flow.resCap x y = s.pr.flow.resCap x y
+
+private theorem dischargeSpec_inactive {adj : V → List V} {u : V} {s : CAState N}
+    (hs : CAInv adj s) (hact : ¬ s.pr.flow.IsActive u) :
+    DischargeSpec adj u s ⟨[], s, false⟩ :=
+  ⟨hs, trivial, rfl, hact, by simp [State.numNonsatPushes, State.countOps],
+    by simp [State.numRelabels, State.countOps], fun _ _ => ⟨rfl, rfl⟩,
+    by simp [State.numRelabels, State.countOps], le_rfl,
+    fun _ => rfl, fun _ _ _ h => h, fun _ _ _ _ => rfl, nofun, fun _ _ _ _ => rfl⟩
+
 private theorem dischargeLoop_spec {adj : V → List V} (hadj : IsAdjacency N adj)
     {norm : CAState N → CAState N} (hnorm : ∀ s, norm s = s) (u : V) :
     ∀ (fuel : ℕ) (s : CAState N),
       CAInv adj s → dischargeMeasure adj u s ≤ fuel →
-      let r := dischargeLoop adj norm u fuel s
-      CAInv adj r.ca ∧
-      s.pr.IsRun r.ops ∧
-      r.ca.pr = s.pr.run r.ops ∧
-      ¬ r.ca.pr.flow.IsActive u ∧
-      s.pr.numNonsatPushes r.ops ≤ 1 ∧
-      (r.relabeled = true ↔ 0 < s.pr.numRelabels r.ops) ∧
-      (∀ x, x ≠ u → r.ca.cur x = s.cur x ∧ r.ca.pr.height x = s.pr.height x) ∧
-      s.pr.height u + s.pr.numRelabels r.ops ≤ r.ca.pr.height u ∧
-      curPotential adj r.ca ≤ curPotential adj s ∧
-      (r.relabeled = false → r.ca.pr.height = s.pr.height) ∧
-      (r.relabeled = false → ∀ x y,
-        (0 < r.ca.pr.flow.resCap x y ∧ r.ca.pr.height x = r.ca.pr.height y + 1) →
-          0 < s.pr.flow.resCap x y ∧ s.pr.height x = s.pr.height y + 1) ∧
-      (r.relabeled = false → ∀ w, w ≠ u →
-        ¬ (0 < s.pr.flow.resCap u w ∧ s.pr.height u = s.pr.height w + 1) →
-        r.ca.pr.flow.excess w = s.pr.flow.excess w) ∧
-      (r.relabeled = true → ∀ w, w ≠ u →
-        ¬ (0 < r.ca.pr.flow.resCap w u ∧ r.ca.pr.height w = r.ca.pr.height u + 1)) ∧
-      (∀ x y, x ≠ u → y ≠ u → r.ca.pr.flow.resCap x y = s.pr.flow.resCap x y)
+      DischargeSpec adj u s (dischargeLoop adj norm u fuel s)
   | fuel, s, hs, hmeas => by
     by_cases hact : s.pr.flow.IsActive u
     swap
     · rw [dischargeLoop_of_not_isActive hact]
-      exact ⟨hs, trivial, rfl, hact, by simp [State.numNonsatPushes, State.countOps],
-        by simp [State.numRelabels, State.countOps], fun _ _ => ⟨rfl, rfl⟩,
-        by simp [State.numRelabels, State.countOps], le_rfl,
-        fun _ => rfl, fun _ _ _ h => h, fun _ _ _ _ => rfl, nofun, fun _ _ _ _ => rfl⟩
+      exact dischargeSpec_inactive hs hact
     have hpos := dischargeMeasure_pos_of_isActive hadj hs hact
     obtain ⟨fuel, rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ fuel by omega)
     cases hcu : s.cur u with
@@ -629,22 +652,34 @@ private theorem dischargeLoop_spec {adj : V → List V} (hadj : IsAdjacency N ad
       rw [dischargeLoop_relabel hnorm hact hcu]
       generalize dischargeLoop adj norm u fuel
         ⟨s.pr.apply (.relabel u), Function.update s.cur u (adj u)⟩ = r at ih ⊢
-      dsimp only at ih ⊢
-      obtain ⟨ihInv, ihRun, ihPr, ihAct, ihNs, ihRel, ihNe, ihH, ihPot, -, ihBk, -, ihIn, ihRes⟩ :=
-        ih
-      rw [State.numRelabels_cons, ite_eq_left (show (Op.relabel u : Op V).IsRelabel from trivial),
-        Nat.add_comm]
-      refine ⟨ihInv, ⟨hr, ihRun⟩, ihPr, ihAct, ?_, ⟨fun _ => by omega, fun _ => rfl⟩,
-        fun x hx => ⟨(ihNe x hx).1.trans (Function.update_of_ne hx _ _),
-          (ihNe x hx).2.trans (relabel_height_of_ne _ hx)⟩, by omega, ihPot.trans hpot,
-        nofun, nofun, nofun, fun _ w hw hadm => ?_, ihRes⟩
-      · rwa [State.numNonsatPushes_cons, ite_eq_right fun h => h.1, Nat.zero_add]
-      · cases hrel : r.relabeled
-        · have h1 := hs.prInv.valid.le_add_one w u (ihBk hrel w u hadm).1
-          have h2 := (ihBk hrel w u hadm).2
-          rw [relabel_height_of_ne _ hw] at h2
+      have hr_count : s.pr.numRelabels (.relabel u :: r.ops) =
+          (s.pr.apply (.relabel u)).numRelabels r.ops + 1 := by
+        rw [State.numRelabels_cons, ite_eq_left (show (Op.relabel u : Op V).IsRelabel from trivial),
+          Nat.add_comm]
+      refine ⟨ih.inv, ⟨hr, ih.isRun⟩, ih.pr_eq_run, ih.inactive, ?_, ?_,
+        fun x hx => ⟨(ih.cur_height_of_ne x hx).1.trans (Function.update_of_ne hx _ _),
+          (ih.cur_height_of_ne x hx).2.trans (relabel_height_of_ne _ hx)⟩, ?_,
+        ih.curPotential_le.trans hpot, nofun, nofun, nofun, ?_, ih.resCap_eq_of_ne⟩
+      · change s.pr.numNonsatPushes (.relabel u :: r.ops) ≤ 1
+        rw [State.numNonsatPushes_cons, ite_eq_right fun h => h.1, Nat.zero_add]
+        exact ih.numNonsatPushes_le
+      · change true = true ↔ 0 < s.pr.numRelabels (.relabel u :: r.ops)
+        rw [hr_count]
+        simp
+      · have h := ih.height_add_numRelabels_le
+        change s.pr.height u + s.pr.numRelabels (.relabel u :: r.ops) ≤ r.ca.pr.height u
+        rw [hr_count]
+        dsimp only at h
+        omega
+      · intro _ w hw hadm
+        cases hrel : r.relabeled
+        · have hadm' := ih.admissible_of_not_relabeled hrel w u hadm
+          have hp := hs.prInv.valid.le_add_one w u hadm'.1
+          have h := hadm'.2
+          rw [relabel_height_of_ne _ hw] at h
+          dsimp only at h
           omega
-        · exact ihIn hrel w hw hadm
+        · exact ih.not_admissible_into_of_relabeled hrel w hw hadm
     | cons v vs =>
       by_cases hadm : 0 < s.pr.flow.resCap u v ∧ s.pr.height u = s.pr.height v + 1
       swap
@@ -653,11 +688,14 @@ private theorem dischargeLoop_spec {adj : V → List V} (hadj : IsAdjacency N ad
         have ih := dischargeLoop_spec hadj hnorm u fuel _ hs' (by omega)
         rw [dischargeLoop_advance hnorm hact hcu hadm]
         generalize dischargeLoop adj norm u fuel ⟨s.pr, Function.update s.cur u vs⟩ = r at ih ⊢
-        obtain ⟨ihInv, ihRun, ihPr, ihAct, ihNs, ihRel, ihNe, ihH, ihPot, ihHeq, ihBk, ihEx, ihIn,
-          ihRes⟩ := ih
-        exact ⟨ihInv, ihRun, ihPr, ihAct, ihNs, ihRel,
-          fun x hx => ⟨(ihNe x hx).1.trans (Function.update_of_ne hx _ _), (ihNe x hx).2⟩, ihH,
-          by omega, ihHeq, ihBk, ihEx, ihIn, ihRes⟩
+        refine ⟨ih.inv, ih.isRun, ih.pr_eq_run, ih.inactive, ih.numNonsatPushes_le,
+          ih.relabeled_iff, fun x hx => ⟨(ih.cur_height_of_ne x hx).1.trans
+            (Function.update_of_ne hx _ _), (ih.cur_height_of_ne x hx).2⟩,
+          ih.height_add_numRelabels_le, ?_, ih.height_eq_of_not_relabeled,
+          ih.admissible_of_not_relabeled, ih.excess_eq_of_not_relabeled,
+          ih.not_admissible_into_of_relabeled, ih.resCap_eq_of_ne⟩
+        have h := ih.curPotential_le
+        omega
       have hp : s.pr.flow.CanPush s.pr.height u v := ⟨hact, hadm.1, hadm.2⟩
       have hs' : CAInv adj ⟨s.pr.apply (.push u v), s.cur⟩ :=
         ⟨hs.prInv.apply (o := .push u v) hp, currentArcInv_push hs.curInv hp⟩
@@ -669,31 +707,40 @@ private theorem dischargeLoop_spec {adj : V → List V} (hadj : IsAdjacency N ad
       have hres (x y : V) (hx : x ≠ u) (hy : y ≠ u) :
           (s.pr.apply (.push u v)).flow.resCap x y = s.pr.flow.resCap x y :=
         s.pr.flow.resCap_push_of_ne (fun h => hx h.1) (fun h => hy h.2)
+      let s' : CAState N := ⟨s.pr.apply (.push u v), s.cur⟩
+      let r := dischargeLoop adj norm u fuel s'
+      have ⟨ih, hNonsat⟩ : DischargeSpec adj u s' r ∧
+          s.pr.numNonsatPushes (.push u v :: r.ops) ≤ 1 := by
+        by_cases hsat : s.pr.IsSatPush (.push u v)
+        · have ih := dischargeLoop_spec hadj hnorm u fuel s' hs' (by
+            dsimp only [s']
+            have := dischargeMeasure_satPush_step adj hp hcu hadm hsat
+            omega)
+          refine ⟨ih, ?_⟩
+          rw [State.numNonsatPushes_cons, ite_eq_right fun h => h.2 hsat, Nat.zero_add]
+          exact ih.numNonsatPushes_le
+        · have hinactive := not_isActive_of_nonsatPush hp hsat
+          dsimp only [r]
+          rw [dischargeLoop_of_not_isActive hinactive]
+          exact ⟨dischargeSpec_inactive hs' hinactive,
+            by simp [hsat, State.numNonsatPushes, State.countOps, Op.IsPush]⟩
       rw [dischargeLoop_push hnorm hact hcu hadm]
-      by_cases hsat : s.pr.IsSatPush (.push u v)
-      · have ih := dischargeLoop_spec hadj hnorm u fuel _ hs'
-          (by have := dischargeMeasure_satPush_step adj hp hcu hadm hsat; omega)
-        generalize dischargeLoop adj norm u fuel ⟨s.pr.apply (.push u v), s.cur⟩ = r at ih ⊢
-        dsimp only at ih ⊢
+      change DischargeSpec adj u s ⟨.push u v :: r.ops, r.ca, r.relabeled⟩
+      refine ⟨ih.inv, ⟨hp, ih.isRun⟩, ih.pr_eq_run, ih.inactive, hNonsat, ?_,
+        ih.cur_height_of_ne, ?_, ih.curPotential_le.trans_eq hpot,
+        ih.height_eq_of_not_relabeled,
+        fun hrel x y hxy => push_preserves_admissible_backward hp
+          (ih.admissible_of_not_relabeled hrel x y hxy),
+        fun hrel w hwu hnon => (ih.excess_eq_of_not_relabeled hrel w hwu fun h =>
+          hnon (push_preserves_admissible_backward hp h)).trans (hex w hwu hnon),
+        ih.not_admissible_into_of_relabeled,
+        fun x y hx hy => (ih.resCap_eq_of_ne x y hx hy).trans (hres x y hx hy)⟩
+      · change r.relabeled = true ↔ 0 < s.pr.numRelabels (.push u v :: r.ops)
         rw [numRelabels_push_cons]
-        obtain ⟨ihInv, ihRun, ihPr, ihAct, ihNs, ihRel, ihNe, ihH, ihPot, ihHeq, ihBk, ihEx, ihIn,
-          ihRes⟩ := ih
-        refine ⟨ihInv, ⟨hp, ihRun⟩, ihPr, ihAct, ?_, ihRel, ihNe, ihH, ihPot.trans_eq hpot, ihHeq,
-          fun hrel x y hxy => push_preserves_admissible_backward hp (ihBk hrel x y hxy),
-          fun hrel w hwu hnon => (ihEx hrel w hwu fun h =>
-            hnon (push_preserves_admissible_backward hp h)).trans (hex w hwu hnon),
-          ihIn, fun x y hx hy => (ihRes x y hx hy).trans (hres x y hx hy)⟩
-        rwa [State.numNonsatPushes_cons, ite_eq_right fun h => h.2 hsat, Nat.zero_add]
-      · have hnact' := not_isActive_of_nonsatPush hp hsat
-        rw [dischargeLoop_of_not_isActive hnact']
-        dsimp only
+        exact ih.relabeled_iff
+      · change s.pr.height u + s.pr.numRelabels (.push u v :: r.ops) ≤ r.ca.pr.height u
         rw [numRelabels_push_cons]
-        refine ⟨hs', ⟨hp, trivial⟩, rfl, hnact', ?_, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
-          le_of_eq hpot, fun _ => rfl,
-          fun _ x y hxy => push_preserves_admissible_backward hp hxy,
-          fun _ w hwu hnon => hex w hwu hnon, nofun, hres⟩
-        · simp [hsat, State.numNonsatPushes, State.countOps, Op.IsPush]
-        all_goals simp [State.numRelabels, State.countOps]
+        exact ih.height_add_numRelabels_le
 
 /-- Pure specification of `discharge` (step toward `#3373`, following [CLRS2009], Section 26.5):
 discharging `u` from any `CAInv` state executes a valid run of `PushRelabel` operations, preserves
@@ -703,35 +750,9 @@ admissible arcs at `u` when relabeling. -/
 theorem discharge_spec {adj : V → List V} (hadj : IsAdjacency N adj)
     {norm : CAState N → CAState N} (hnorm : ∀ s, norm s = s) (u : V) {s : CAState N}
     (hs : CAInv adj s) :
-    let r := discharge adj norm u s
-    CAInv adj r.ca ∧
-    s.pr.IsRun r.ops ∧
-    r.ca.pr = s.pr.run r.ops ∧
-    ¬ r.ca.pr.flow.IsActive u ∧
-    s.pr.numNonsatPushes r.ops ≤ 1 ∧
-    (r.relabeled = true ↔ 0 < s.pr.numRelabels r.ops) ∧
-    (∀ x, x ≠ u → r.ca.cur x = s.cur x ∧ r.ca.pr.height x = s.pr.height x) ∧
-    s.pr.height u + s.pr.numRelabels r.ops ≤ r.ca.pr.height u ∧
-    curPotential adj r.ca ≤ curPotential adj s ∧
-    (r.relabeled = false → r.ca.pr.height = s.pr.height) ∧
-    (r.relabeled = false → ∀ x y,
-      (0 < r.ca.pr.flow.resCap x y ∧ r.ca.pr.height x = r.ca.pr.height y + 1) →
-        0 < s.pr.flow.resCap x y ∧ s.pr.height x = s.pr.height y + 1) ∧
-    (r.relabeled = false → ∀ w, w ≠ u →
-      ¬ (0 < s.pr.flow.resCap u w ∧ s.pr.height u = s.pr.height w + 1) →
-      r.ca.pr.flow.excess w = s.pr.flow.excess w) ∧
-    (r.relabeled = true → ∀ w, w ≠ u →
-      ¬ (0 < r.ca.pr.flow.resCap w u ∧ r.ca.pr.height w = r.ca.pr.height u + 1)) ∧
-    (∀ x y, x ≠ u → y ≠ u → r.ca.pr.flow.resCap x y = s.pr.flow.resCap x y) :=
+    DischargeSpec adj u s (discharge adj norm u s) :=
   dischargeLoop_spec hadj hnorm u (dischargeFuel adj u) s hs
     (dischargeMeasure_le_fuel hs.curInv (Fintype.card_pos_iff.mpr ⟨u⟩))
-
-/-- Discharging any vertex `u` from a `CAInv` state does not increase `curPotential`. -/
-theorem curPotential_discharge_le {adj : V → List V} (hadj : IsAdjacency N adj)
-    {norm : CAState N → CAState N} (hnorm : ∀ s, norm s = s) (u : V) {s : CAState N}
-    (hs : CAInv adj s) :
-    curPotential adj (discharge adj norm u s).ca ≤ curPotential adj s :=
-  (discharge_spec hadj hnorm u hs).2.2.2.2.2.2.2.2.1
 
 omit [DecidableEq V] in
 private theorem dischargeFuel_pos (adj : V → List V) (u : V) : 0 < dischargeFuel adj u := by
@@ -1067,22 +1088,23 @@ private theorem rtfNext_spec {adj : V → List V} (hadj : IsAdjacency N adj)
       else
         { ca := d.ca, done := st.done ++ [u], todo := rest }
     RTFInv adj st' ∧ rtfMeasure V st' + 1 ≤ rtfMeasure V st := by
-  obtain ⟨hdInv, hdRun, hdPr, hdAct, -, hdRel, hdNe, -, -, hdHeq, hdBk, hdEx, hdIn, hdRes⟩ :=
-    discharge_spec hadj hnorm u hinv.caInv
+  have hd := discharge_spec hadj hnorm u hinv.caInv
   generalize discharge adj norm u st.ca = d at *
   have hlen : (st.done ++ u :: rest).length = Fintype.card V - 2 :=
     list_nodup_length_eq_card_sub_two (htodo ▸ hinv.nodup) (htodo ▸ hinv.mem_iff) hst
   rw [List.length_append, List.length_cons] at hlen
   have hsum_d : st.ca.pr.numRelabels d.ops + ∑ v, st.ca.pr.height v ≤ ∑ v, d.ca.pr.height v :=
-    hdPr ▸ State.numRelabels_add_sum_le hdRun
-  have hsum_le : ∑ v, d.ca.pr.height v ≤ sumHeightMax V := State.sum_height_le hdInv.prInv
+    hd.pr_eq_run ▸ State.numRelabels_add_sum_le hd.isRun
+  have hsum_le : ∑ v, d.ca.pr.height v ≤ sumHeightMax V := State.sum_height_le hd.inv.prInv
   cases hrel : d.relabeled
   · simp only [hrel, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨rtfInv_noRelabel hinv htodo hdInv hdAct (hdBk hrel) (hdEx hrel), ?_⟩
-    simp only [rtfMeasure, htodo, hdHeq hrel, List.length_cons]; omega
-  · have hpos := hdRel.mp hrel
+    refine ⟨rtfInv_noRelabel hinv htodo hd.inv hd.inactive (hd.admissible_of_not_relabeled hrel)
+      (hd.excess_eq_of_not_relabeled hrel), ?_⟩
+    simp only [rtfMeasure, htodo, hd.height_eq_of_not_relabeled hrel, List.length_cons]; omega
+  · have hpos := hd.relabeled_iff.mp hrel
     simp only [hrel, ↓reduceIte]
-    refine ⟨rtfInv_relabel hinv htodo hdInv hdAct hdNe (hdIn hrel) hdRes, ?_⟩
+    refine ⟨rtfInv_relabel hinv htodo hd.inv hd.inactive hd.cur_height_of_ne
+      (hd.not_admissible_into_of_relabeled hrel) hd.resCap_eq_of_ne, ?_⟩
     have h2 := Nat.mul_le_mul_right (Fintype.card V - 2)
       (show sumHeightMax V - ∑ v, d.ca.pr.height v + 1 ≤ sumHeightMax V - ∑ v, st.ca.pr.height v
         by omega)
@@ -1112,7 +1134,6 @@ private theorem rtfLoop_spec {adj : V → List V} (hadj : IsAdjacency N adj)
         have hd := discharge_spec hadj hcaNorm u hinv.caInv
         have hnext := rtfNext_spec hadj hcaNorm hst hinv htodo
         generalize hd_eq : discharge adj caNorm u st.ca = d at hd hnext ⊢
-        obtain ⟨_, hdRun, hdPr, -, hdNs, -⟩ := hd
         rw [rtfLoop, htodo]
         simp only [hd_eq, hstNorm]
         set st' : RTFState N :=
@@ -1124,9 +1145,12 @@ private theorem rtfLoop_spec {adj : V → List V} (hadj : IsAdjacency N adj)
         have hca_eq : st'.ca = d.ca := by dsimp only [st']; split_ifs <;> rfl
         obtain ⟨ihInv, ihTodo, ihRun, ihPr, ihNs⟩ :=
           rtfLoop_spec hadj hcaNorm hstNorm hst fuel st' hinv' (by omega)
-        rw [hca_eq, hdPr] at ihRun ihPr ihNs
-        refine ⟨ihInv, ihTodo, State.isRun_append hdRun ihRun, st.ca.pr.run_append _ _ ▸ ihPr, ?_⟩
-        rw [State.numNonsatPushes_append]; omega
+        rw [hca_eq, hd.pr_eq_run] at ihRun ihPr ihNs
+        refine ⟨ihInv, ihTodo, State.isRun_append hd.isRun ihRun,
+          st.ca.pr.run_append _ _ ▸ ihPr, ?_⟩
+        rw [State.numNonsatPushes_append]
+        have := hd.numNonsatPushes_le
+        omega
 
 omit [DecidableEq V] in
 private theorem rtfMeasure_lt_rtfFuel {adj : V → List V} {st : RTFState N} (hinv : RTFInv adj st)

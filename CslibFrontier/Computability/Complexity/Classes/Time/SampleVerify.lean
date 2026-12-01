@@ -26,7 +26,7 @@ A fair-coin machine can draw a uniformly random string `w` of length `ℓ a` and
 (`Cslib.Complexity.exists_machine_sampleVerify_of_bound`). The machine is a closed fair-coin
 composition:
 
-* a deterministic machine writes `frame (enc a)` followed by `ℓ a` ones;
+* a deterministic machine writes `delimit (enc a)` followed by `ℓ a` ones;
 * the fixed sampler `Turing.MultiTapePTM.pairSampler` copies the framed instance and replaces the
   ones by fair coins;
 * a deterministic machine runs the verifier.
@@ -82,7 +82,7 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   obtain ⟨c₁, ⟨k₁, Q₁, _, tm₁, h₁⟩, -⟩ :=
     (ComputableInO.of_eq (f := fun a : α => a) (encIn := enc) (encMid := enc) fun _ => rfl).prod hℓ
   obtain ⟨c₃, ⟨k₃, Q₃, _, tm₃, h₃⟩, -⟩ := hV
-  let u (a : α) : List Bool := frame (enc a) ++ List.replicate (ℓ a) true
+  let u (a : α) : List Bool := delimit (enc a) ++ List.replicate (ℓ a) true
   let t₁ (a : α) : ℕ := c₁ * ((enc a).length + Tℓ a + 1)
   let t₂ (a : α) : ℕ := (u a).length + 1
   let t₃ (a : α) : ℕ := c₃ * (B a + 1)
@@ -103,7 +103,7 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   let P₁₂ := MultiTapePTM.pairSampler.comp M₁ false
   let t₁₂ (a : α) : ℕ := t₁ a + (t₁ a + 4 + t₂ a)
   have heval₁₂ (a : α) : ProbComp.eval (P₁₂.runClosed (t₁₂ a) (enc a)) =
-      (BitString.uniformList (ℓ a)).map (frame (enc a) ++ ·) := by
+      (BitString.uniformList (ℓ a)).map (delimit (enc a) ++ ·) := by
     rw [MultiTapePTM.eval_comp M₁ MultiTapePTM.pairSampler false (enc a) (t₁ a) (t₂ a)
       (hfirst₁ a) (hsecond₁ a), hout₁ a, Probability.PMF.monad_bind_eq_bind, PMF.pure_bind]
     simpa only [List.length_replicate, u] using

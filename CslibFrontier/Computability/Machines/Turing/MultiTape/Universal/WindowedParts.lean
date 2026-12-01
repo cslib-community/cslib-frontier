@@ -80,7 +80,7 @@ private lemma length_encList_zipWith_le {α β γ : Type} {encA : α ↪ List Bo
     | cons b l₂ =>
       have := hf a b
       have := ih l₂
-      simp only [List.zipWith_cons_cons, encList_cons, List.length_append, length_frame] at *
+      simp only [List.zipWith_cons_cons, encList_cons, List.length_append, length_delimit] at *
       omega
 
 /-! ### Cutting and pasting a window -/
@@ -307,7 +307,7 @@ private lemma length_read_headD_le (l : List Tape) :
   | nil => exact le_of_eq rfl
   | cons t l =>
     have := length_eSym_read_le t
-    simp only [List.headD_cons, encList_cons, List.length_append, length_frame]
+    simp only [List.headD_cons, encList_cons, List.length_append, length_delimit]
     omega
 
 private lemma length_eWCtx_wCtx_le (x : Desc × Win) :

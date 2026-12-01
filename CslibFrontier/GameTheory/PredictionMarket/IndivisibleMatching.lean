@@ -1946,7 +1946,7 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
   let m (a : α) : ℕ := p.eval (enc a).length
   let time (a : α) : ℕ := c * (2 * (enc a).length + 2 * m a + 2) ^ d
   let tab (a : α) : CNF (CookLevin.Var k State) :=
-    CookLevin.tableau tm (frame (enc a)) (2 * m a) (time a)
+    CookLevin.tableau tm (delimit (enc a)) (2 * m a) (time a)
   let φ (a : α) : CNF ℕ := CNF.relabel CookLevin.Var.index (tab a)
   let reduce (a : α) : List CompoundOrder := sigmaTwoOrders (m a) (φ a)
   have hm_poly : ComputableInPolyTime m enc encUnary :=
@@ -1987,11 +1987,11 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
         2 * (enc a).length + 2 * m a + 1 := by
       simp only [length_encPair, encBits_apply, hlen_z]; omega
     rw [hlen_enc, encPair_apply, encBits_apply] at hrun
-    have htab_iff := CookLevin.exists_eval_tableau_iff (tm := tm) (u := frame (enc a))
+    have htab_iff := CookLevin.exists_eval_tableau_iff (tm := tm) (u := delimit (enc a))
       (T := time a) (z := u ++ v)
     change W (a, u ++ v) = true ↔
       ∃ τ, CookLevin.certWord τ (2 * m a) = u ++ v ∧
-        (CookLevin.tableau tm (frame (enc a)) (2 * m a) (time a)).eval τ = true
+        (CookLevin.tableau tm (delimit (enc a)) (2 * m a) (time a)).eval τ = true
     rw [← hlen_z, htab_iff, show time a = c * (2 * (enc a).length + 2 * m a + 1 + 1) ^ d from rfl,
       hrun.2]
     simpa only [encBool_apply, List.cons.injEq, and_true] using (and_iff_right hrun.1).symm

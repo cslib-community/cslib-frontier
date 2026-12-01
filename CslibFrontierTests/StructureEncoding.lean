@@ -60,7 +60,7 @@ example : ComputableInO (fun p : Point => Point.mk p.x p.y p.z.tail) ePoint ePoi
     (fun p => 8 * ((ePoint p).length + 1)) fun p => 8 * ((ePoint p).length + 1) := by
   refine .mono (by fun_prop) 16 (fun p => ?_) fun p => ?_ <;>
   · simp only [ePoint_apply, length_encPair]
-    have := ((List.tail_sublist p.z).flatMap (frame ∘ encUnary)).length_le
+    have := ((List.tail_sublist p.z).flatMap (delimit ∘ encUnary)).length_le
     omega
 
 -- Direct and composed polynomial-time field projections and structure construction.

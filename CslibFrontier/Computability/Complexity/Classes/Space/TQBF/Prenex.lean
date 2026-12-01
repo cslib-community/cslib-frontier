@@ -210,7 +210,7 @@ variable {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
 private noncomputable def gameTableau {kV : ℕ} {StateV : Type} [Fintype StateV]
     [DecidableEq StateV] (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) (a : α) :
     CNF (CookLevin.Var kV StateV) :=
-  CookLevin.tableau tmV (frame (enc a)) (2 * p.eval (enc a).length)
+  CookLevin.tableau tmV (delimit (enc a)) (2 * p.eval (enc a).length)
     (cV * (2 * (enc a).length + 2 * p.eval (enc a).length + 2) ^ dV)
 
 /-- **The reduction of a game to `TQBFCNF`**: the formula of the game (`gameReduce`) in

@@ -3,7 +3,8 @@
 
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
-2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or CslibFrontierTests/.
+2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test libraries
+   (CslibFrontierTests/, CslibFrontierKiCadTests/).
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -810,7 +811,8 @@ def main() -> int:
     elif args.check_metadata:
         targets = []
     else:
-        targets = [ROOT / "CslibFrontier", ROOT / "CslibFrontierTests"]
+        targets = [ROOT / "CslibFrontier", ROOT / "CslibFrontierTests",
+                   ROOT / "CslibFrontierKiCadTests"]
 
     bibliography = (ROOT / "references.bib").read_text(encoding="utf-8")
     heartbeat_caps = load_heartbeat_allowlist()

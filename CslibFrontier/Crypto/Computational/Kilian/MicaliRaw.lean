@@ -158,31 +158,31 @@ bits within its first `2 * σ + 1` bits. -/
 def micaliHasRootPrefix (σ : ℕ) (rawProof : List Bool) : Bool :=
   let pfx := rawProof.take (2 * σ + 1)
   let root := undelimit pfx
-  decide (root.length ≤ σ) && (pfx.take (2 * root.length + 1) == frame root)
+  decide (root.length ≤ σ) && (pfx.take (2 * root.length + 1) == delimit root)
 
 theorem micaliHasRootPrefix_encMicaliProof {σ : ℕ} (prf : MicaliProof)
     (hroot : prf.root.length ≤ σ) :
     micaliHasRootPrefix σ (encMicaliProof prf) = true := by
   have hpfx : (encMicaliProof prf).take (2 * σ + 1) =
-      frame prf.root ++
-        (encKilianResponse prf.response).take (2 * σ + 1 - (frame prf.root).length) := by
+      delimit prf.root ++
+        (encKilianResponse prf.response).take (2 * σ + 1 - (delimit prf.root).length) := by
     simp only [encMicaliProof_apply, encPair_apply, encBits_apply]
-    rw [List.take_append, List.take_of_length_le (by rw [length_frame]; omega)]
+    rw [List.take_append, List.take_of_length_le (by rw [length_delimit]; omega)]
   simp only [micaliHasRootPrefix, hpfx, undelimit_delimit_append, hroot, decide_true, Bool.true_and,
     beq_iff_eq]
-  rw [List.take_append, length_frame, Nat.sub_self, List.take_zero, List.append_nil,
-    ← length_frame (w := prf.root), List.take_length]
+  rw [List.take_append, length_delimit, Nat.sub_self, List.take_zero, List.append_nil,
+    ← length_delimit (w := prf.root), List.take_length]
 
 theorem undelimit_take_of_micaliHasRootPrefix {σ : ℕ} {rawProof : List Bool}
     (h : micaliHasRootPrefix σ rawProof = true) :
     let root := undelimit (rawProof.take (2 * σ + 1))
-    root.length ≤ σ ∧ frame root <+: rawProof ∧ undelimit rawProof = root := by
+    root.length ≤ σ ∧ delimit root <+: rawProof ∧ undelimit rawProof = root := by
   simp only [micaliHasRootPrefix, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
   set root := undelimit (rawProof.take (2 * σ + 1))
-  have htake : rawProof.take (2 * root.length + 1) = frame root := by
+  have htake : rawProof.take (2 * root.length + 1) = delimit root := by
     simpa only [List.take_take,
       Nat.min_eq_left (Nat.add_le_add_right (Nat.mul_le_mul_left 2 h.1) 1)] using h.2
-  have hraw : frame root ++ rawProof.drop (2 * root.length + 1) = rawProof :=
+  have hraw : delimit root ++ rawProof.drop (2 * root.length + 1) = rawProof :=
     htake ▸ List.take_append_drop (2 * root.length + 1) rawProof
   exact ⟨h.1, ⟨_, hraw⟩, by rw [← hraw, undelimit_delimit_append]⟩
 
@@ -1590,7 +1590,7 @@ theorem computesOracleInTimeAndQueriesOn_micaliVerifyRawWord
   rintro ⟨inp, rawProof⟩
   set u := inp.sigma + inp.reps + (enc inp.stmt).length
   have hhdr : (encMicaliRawInput enc inp).length ≤ 4 * u + 4 := by
-    simp only [encMicaliRawInput_apply, encPair_apply, encUnary_apply, length_frame,
+    simp only [encMicaliRawInput_apply, encPair_apply, encUnary_apply, length_delimit,
       List.length_append, List.length_replicate, u]
     omega
   have htf_bound : tf (encMicaliRawInput enc inp).length ≤ ctf * (4 * u + 4 + 1) ^ dtf :=

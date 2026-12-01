@@ -339,16 +339,16 @@ def decodeExtWitness (d r : ℕ) (w : List Bool) :
 
 /-- Decoding a framed encoding of a valid depth-`≤ d` circuit recovers it regardless of trailing
 padding bits. -/
-theorem decodeExtWitness_frame_append {d r : ℕ} (W : Circuit Unbounded.extSignature r 1)
+theorem decodeExtWitness_delimit_append {d r : ℕ} (W : Circuit Unbounded.extSignature r 1)
     (hdepth : W.depth ≤ d) (pad : List Bool) :
-    decodeExtWitness d r (frame (Circuit.encCode Unbounded.encExtOp W.code) ++ pad) = some W := by
+    decodeExtWitness d r (delimit (Circuit.encCode Unbounded.encExtOp W.code) ++ pad) = some W := by
   simp only [decodeExtWitness, undelimit_delimit_append, decExtCode.decode_enc, ↓reduceIte,
     Circuit.ofCode_code, hdepth]
 
 /-- Decoding rejects a valid circuit whose depth exceeds the cap `d`. -/
 theorem decodeExtWitness_eq_none_of_depth_gt {d r : ℕ} (W : Circuit Unbounded.extSignature r 1)
     (hdepth : d < W.depth) (pad : List Bool) :
-    decodeExtWitness d r (frame (Circuit.encCode Unbounded.encExtOp W.code) ++ pad) = none := by
+    decodeExtWitness d r (delimit (Circuit.encCode Unbounded.encExtOp W.code) ++ pad) = none := by
   have hnot : ¬ W.depth ≤ d := Nat.not_le.mpr hdepth
   simp only [decodeExtWitness, undelimit_delimit_append, decExtCode.decode_enc, ↓reduceIte,
     Circuit.ofCode_code, hnot]
@@ -454,10 +454,10 @@ theorem exists_cert_not_mem_SignatureCircuitSAT_iff {q r : ℕ} (m : ℕ)
     exact ⟨W, hdepth, by omega, hsat⟩
   · rintro ⟨W, hdepth, hlen, hsat⟩
     set u := Circuit.encCode Unbounded.encExtOp W.code
-    set w := frame u ++ List.replicate (2 * L + 1 - (frame u).length) false
-    have hflen : (frame u).length ≤ 2 * L + 1 := by rw [length_frame]; omega
+    set w := delimit u ++ List.replicate (2 * L + 1 - (delimit u).length) false
+    have hflen : (delimit u).length ≤ 2 * L + 1 := by rw [length_delimit]; omega
     refine ⟨w, ?_, (not_mem_SignatureCircuitSAT_certificateCircuitExt_iff m D d w).2
-      ⟨W, decodeExtWitness_frame_append W hdepth _, hsat⟩⟩
+      ⟨W, decodeExtWitness_delimit_append W hdepth _, hsat⟩⟩
     simp only [w, List.length_append, List.length_replicate]
     omega
 

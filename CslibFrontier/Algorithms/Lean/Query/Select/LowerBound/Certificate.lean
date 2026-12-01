@@ -97,7 +97,9 @@ private theorem filter_eq_insert_filter_ne [DecidableEq α] {xs : List α} {m : 
     · exact ⟨hxm ▸ hm, hxm ▸ hPm⟩
     · exact ⟨hx, hPx⟩
 
-private theorem card_lt_and_gt_of_isOrderStatistic {r : α → α → Prop} [DecidableRel r]
+/-- The rank-`k` order statistic `m` of a duplicate-free list `xs` has exactly `k` keys of `xs`
+strictly below it and `xs.length - 1 - k` strictly above it. -/
+theorem card_lt_and_gt_of_isOrderStatistic {r : α → α → Prop} [DecidableRel r]
     [IsLinearOrder α r] [DecidableEq α] {xs : List α} (hxs : xs.Nodup) {k : ℕ} {m : α}
     (hstat : xs.IsOrderStatistic r k m) :
     (xs.toFinset.filter fun x => x ≠ m ∧ r x m).card = k ∧

@@ -184,19 +184,12 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
       _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left hL2 12
   have hcnt_3L : fs.bktCount b ≤ 3 * (slabScale n_max) ^ 12 :=
     (hv.bktCount_le b hb).trans totalLocalCoordsWhp_le_three_mul
-  have hkv_del : fs.keyValAt c U n_max θ.1 b loc_del = u.val := by
-    dsimp only [FastState.keyValAt, b]
-    rw [hq_del]
-    exact feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
-  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = rKey_u := by
-    dsimp only [FastState.rKeyAt, rKey_u]; simp [hkv_del, u.isLt]
-  have hs_b : fs.bktSalt b < sMaxWhp c n_max := hv.bktSalt_lt b hb
-  have hfp_live_del : fs.fpAt c U n_max θ (fs.bktSalt b) b loc_del = fp_live_u := by
-    dsimp only [FastState.fpAt, fp_live_u, fpOfSalt]; simp [hs_b, hkv_del, u.isLt]
+  obtain ⟨hrk, hfp⟩ := keyHashes_of_quotient_match (θ := θ) hq_del
+  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = rKey_u := hrk
+  have hfp_live_del : fs.fpAt c U n_max θ (fs.bktSalt b) b loc_del = fp_live_u :=
+    hfp (fs.bktSalt b)
   have hfp_cand_del : fs.fpAt c U n_max θ fs.rebCandSalt b loc_del =
-      fpOfSalt c U n_max θ.2 fs.rebCandSalt u := by
-    dsimp only [FastState.fpAt, fpOfSalt]
-    by_cases hs : fs.rebCandSalt < sMaxWhp c n_max <;> simp [hs, hkv_del, u.isLt]
+      fpOfSalt c U n_max θ.2 fs.rebCandSalt u := hfp fs.rebCandSalt
   have hrk1_last : rKey_last = fs.rKeyAt c U n_max θ b loc_last :=
     congrFun (congrFun (rKeyAt_eq_of_fields (fs₁ := fs1) (fs₂ := fs) rfl rfl) b) loc_last
   have hfp1_live : fp_live_last = fs.fpAt c U n_max θ (fs.bktSalt b) b loc_last :=

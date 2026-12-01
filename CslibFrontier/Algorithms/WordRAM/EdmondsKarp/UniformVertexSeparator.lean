@@ -253,7 +253,7 @@ private def sepExtractStep (d : ℕ × ℕ) : Memory.Prog ℕ := do
 private def sepMain (n : ℕ) : Memory.Prog ℕ := do
   let nv := sepNodes n
   let _ ← Memory.alloc (sepScratch n)
-  fillRange ((sepMatBase n, 0), nv * nv)
+  fillConstProg (sepMatBase n) 0 (nv * nv)
   let _ ← iterate sepVertStep n n 0
   let _ ← iterate sepEdgeOuter n n 0
   let res ← ekProg (⟨nv, sepMatBase n, sepScrBase n, n + 1⟩, (0, 1))
@@ -334,7 +334,7 @@ private theorem sepMain_realizes :
       (fun w n _ => Fits w (sepWorkspace n) ∧ Fits w (ekBound (n + n + 2) (n + 1)))
       (fun _ _ => 0) := by
   unfold sepMain
-  realize [fillRange_realizes, sepVertStep_realizes, sepEdgeOuter_realizes,
+  realize [realizes_fillConstProg_of_fits, sepVertStep_realizes, sepEdgeOuter_realizes,
     ekProg_realizes, sepExtractStep_realizes]
   all_goals
     obtain ⟨hw, hwB⟩ := h
@@ -400,7 +400,7 @@ private theorem memoryCost_sepMain_le (n : ℕ) (s : Memory.State) :
     unfold sepMain
     dsimp only
     refine memoryCost_bind_le (memoryCost_alloc _ _).le fun _ t1 => ?_
-    refine memoryCost_bind_le (memoryCost_fillRange_le _ _ _ t1) fun _ t2 => ?_
+    refine memoryCost_bind_le (memoryCost_fillConstProg_le _ _ _ t1) fun _ t2 => ?_
     refine memoryCost_bind_le (memoryCost_iterate_le_of sepVertStep 6 n hv n 0 t2) fun _ t3 => ?_
     refine memoryCost_bind_le
       (memoryCost_iterate_le_of sepEdgeOuter (1 + 2 * n) n heo n 0 t3) fun _ t4 => ?_
@@ -436,11 +436,11 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
   have hs1 : SepReady w n s1 :=
     ⟨wellFormed_clientState hwf halloc,
       by change sepWorkspace n ≤ st.frontier + sepScratch n; rw [hfr]; sep_omega⟩
-  have hfill := validHistory_fillRange (base := sepMatBase n) (val := 0)
-    (len := sepNodes n * sepNodes n) hs1.1 (by have := hs1.2; sep_omega) (fits_zero w)
+  have hfill := validHistory_fillConstProg (base := sepMatBase n) (val := 0)
+    (count := sepNodes n * sepNodes n) hs1.1 (by have := hs1.2; sep_omega) (fits_zero w)
   refine validHistory_bind_step hfill ?_
   set s2 := (Memory.spec 0).clientState s1
-    (fillRange ((sepMatBase n, 0), sepNodes n * sepNodes n))
+    (fillConstProg (sepMatBase n) 0 (sepNodes n * sepNodes n))
   have hs2 : SepReady w n s2 := MonotoneMemInv.pres hs1 hfill
   have h1fit : Fits w 1 := hw.of_le (by sep_omega)
   have hn1fit : Fits w (n + 1) := hw.of_le (by sep_omega)
@@ -516,7 +516,7 @@ private theorem sepBuild_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
     (hB : ∀ v : Fin n, st.mem (2 + 2 * n + v.val) = if vget B v then 1 else 0)
     (hG : ∀ u v : Fin n, st.mem (2 + 3 * n + u.val * n + v.val) = if G.Adj u v then 1 else 0) :
     let st1 := (Memory.spec 0).clientState st
-      (fillRange ((sepMatBase n, 0), sepNodes n * sepNodes n))
+      (fillConstProg (sepMatBase n) 0 (sepNodes n * sepNodes n))
     let st2 := (Memory.spec 0).clientState st1 (iterate sepVertStep n n 0)
     let st3 := (Memory.spec 0).clientState st2 (iterate sepEdgeOuter n n 0)
     (∀ a < sepMatBase n, st3.mem a = st.mem a) ∧
@@ -524,7 +524,7 @@ private theorem sepBuild_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
         st3.mem (sepMatBase n + x.val * sepNodes n + y.val) =
           ((vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)).cap x y := by
   intro st1 st2 st3
-  have h1 := fillRange_spec (sepMatBase n) 0 (sepNodes n * sepNodes n) st
+  have h1 := fillConstProg_state (sepMatBase n) 0 (sepNodes n * sepNodes n) st
   -- Capacities read from the input: `cA v`, `cB v` and `cZ v` for the source, sink and split arcs
   -- of the vertex `v`, and `cE u v` for the arc `outV u → inV v`.
   obtain ⟨cA, hcA⟩ : ∃ c : ℕ → ℕ, ∀ v, c v = if st.mem (2 + n + v) = 0 then 0 else n + 1 :=
@@ -561,10 +561,9 @@ private theorem sepBuild_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
     refine (hInv _ _).2 ⟨fun a' ha' => (Function.update_of_ne (by omega) _ _).trans (hlo a' ha'),
       fun x y => ?_⟩
     have hc : sepMatBase n + x.val * sepNodes n + y.val = sepMatBase n + a * sepNodes n + b ↔
-        x.val = a ∧ y.val = b :=
-      ⟨fun h => (List.fin_mul_add_inj (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩)
-        (by dsimp only; omega)).imp (congrArg Fin.val) (congrArg Fin.val),
-        fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+        x.val = a ∧ y.val = b := by
+      simpa only [Nat.add_assoc, Nat.add_right_inj, Fin.ext_iff] using
+        (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
     refine (Function.update_apply _ _ _ _).trans <| (if_congr hc rfl (hmat x y)).trans ?_
     by_cases h : x.val = a ∧ y.val = b
     · rw [ite_eq_left h, h.1, h.2, hv]
@@ -794,7 +793,7 @@ theorem exists_minSeparator_program :
     rw [hlo0 _ (by dsimp only [sepMatBase]; omega)]; exact sepInit_mem_edge G Z A B u v
   obtain ⟨hlo3, hmat3⟩ := sepBuild_spec G Z A B hZ0 hA0 hB0 hG0
   set st1 := (Memory.spec 0).clientState st0
-    (fillRange ((sepMatBase n, 0), sepNodes n * sepNodes n))
+    (fillConstProg (sepMatBase n) 0 (sepNodes n * sepNodes n))
   set st2 := (Memory.spec 0).clientState st1 (iterate sepVertStep n n 0)
   set st3 := (Memory.spec 0).clientState st2 (iterate sepEdgeOuter n n 0)
   set NFin := (vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)

@@ -15,9 +15,11 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Analysis.SumIntegralComparisons
 import Mathlib.MeasureTheory.Integral.Bochner.Basic
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
@@ -839,6 +841,30 @@ private theorem winsFrom_cons_of_stop_false {stop : List ℝ → Bool} {past : L
       | zero => simpa using hpast_le y List.mem_cons_self
       | succ l => simpa using htail_le l
 
+-- Disintegrate the win event by revealing the next observation.
+private theorem iidUniform_succ_winsFrom {stop : List ℝ → Bool} {past : List ℝ} {r : ℕ}
+    (hmeas : MeasurableRuleFrom stop past (r + 1)) :
+    iidUniform (r + 1) {x | WinsFrom stop past x} =
+      ∫⁻ y, iidUniform r {tail | WinsFrom stop past (Fin.cons y tail)} ∂unitUniform := by
+  let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (r + 1) => ℝ) 0
+  have hmeasWins : MeasurableSet {x : Fin (r + 1) → ℝ | WinsFrom stop past x} :=
+    measurableSet_winsFrom hmeas
+  have hmap : Measure.map e (iidUniform (r + 1)) = unitUniform.prod (iidUniform r) :=
+    (measurePreserving_piFinSuccAbove (fun _ : Fin (r + 1) => unitUniform) 0).map_eq
+  calc
+    _ = Measure.map e (iidUniform (r + 1)) (e.symm ⁻¹' {x | WinsFrom stop past x}) := by
+      rw [e.map_apply]
+      congr 1
+      ext x
+      simp
+    _ = _ := by
+      rw [hmap, Measure.prod_apply (e.symm.measurable hmeasWins)]
+      refine lintegral_congr fun y => ?_
+      congr 1
+      ext tail
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, e,
+        MeasurableEquiv.piFinSuccAbove_symm_apply, Fin.insertNthEquiv_apply, Fin.insertNth_zero']
+
 private theorem iidUniform_winsFrom_le (stop : List ℝ → Bool) :
     ∀ (r : ℕ) (past : List ℝ), (∀ y ∈ past, y ∈ Set.Icc (0 : ℝ) 1) →
       MeasurableRuleFrom stop past r →
@@ -851,33 +877,12 @@ private theorem iidUniform_winsFrom_le (stop : List ℝ → Bool) :
   | r + 1, past, hpast, hmeas => by
       set m := past.foldl max 0
       obtain ⟨hmIcc, hm_iff⟩ := list_max_mem_Icc past hpast
-      have hW_meas : MeasurableSet {x : Fin (r + 1) → ℝ | WinsFrom stop past x} :=
-        measurableSet_winsFrom hmeas
-      let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (r + 1) => ℝ) 0
-      have hmp := measurePreserving_piFinSuccAbove (fun _ : Fin (r + 1) => unitUniform) 0
-      have hmap : iidUniform (r + 1) {x | WinsFrom stop past x} =
-          (unitUniform.prod (iidUniform r)) (e.symm ⁻¹' {x | WinsFrom stop past x}) := by
-        have h1 : (iidUniform (r + 1)) {x | WinsFrom stop past x} =
-            (Measure.map e (iidUniform (r + 1))) (e.symm ⁻¹' {x | WinsFrom stop past x}) := by
-          rw [e.map_apply]
-          congr 1; ext x; simp
-        rw [h1, iidUniform, hmp.map_eq]; rfl
-      rw [hmap, Measure.prod_apply (e.symm.measurable hW_meas)]
+      rw [iidUniform_succ_winsFrom hmeas]
       have hpiece : ∀ y ∈ Set.Ico (0 : ℝ) 1,
-          iidUniform r (Prod.mk y ⁻¹' (e.symm ⁻¹' {x | WinsFrom stop past x})) ≤
+          iidUniform r {tail | WinsFrom stop past (Fin.cons y tail)} ≤
             ENNReal.ofReal (if y < m then gmValue r m else max (y ^ r) (gmValue r y)) := by
         intro y hy
         have hyIcc : y ∈ Set.Icc (0 : ℝ) 1 := ⟨hy.1, hy.2.le⟩
-        have hcons_eq (tail : Fin r → ℝ) :
-            e.symm (y, tail) = Fin.cons y tail := by
-          ext i
-          induction i using Fin.cases with
-          | zero => simp [e]
-          | succ j => simp [e]
-        have hpre : Prod.mk y ⁻¹' (e.symm ⁻¹' {x | WinsFrom stop past x}) =
-            {tail : Fin r → ℝ | WinsFrom stop past (Fin.cons y tail)} := by
-          ext tail; simp [hcons_eq]
-        rw [hpre]
         cases hst : stop (y :: past)
         · rw [winsFrom_cons_of_stop_false hst]
           have hpast' : ∀ z ∈ y :: past, z ∈ Set.Icc (0 : ℝ) 1 := fun z hz => by
@@ -908,7 +913,7 @@ private theorem iidUniform_winsFrom_le (stop : List ℝ → Bool) :
               subst hi0
               exact hmy ((hm_iff y hy.1).mp (by simpa using hpast_le))
             simp [hempty]
-      have hae : (fun y => iidUniform r (Prod.mk y ⁻¹' (e.symm ⁻¹' {x | WinsFrom stop past x})))
+      have hae : (fun y => iidUniform r {tail | WinsFrom stop past (Fin.cons y tail)})
           ≤ᵐ[unitUniform] fun y =>
             ENNReal.ofReal (if y < m then gmValue r m else max (y ^ r) (gmValue r y)) := by
         rw [unitUniform]
@@ -930,33 +935,12 @@ private theorem iidUniform_winsFrom_gmThresholdRule (n : ℕ) :
       obtain ⟨hmIcc, hm_iff⟩ := list_max_mem_Icc past hpast
       have hmeas : MeasurableRuleFrom (gmThresholdRule n) past (r + 1) :=
         measurableRuleFrom_of_measurableRule (measurableRule_gmThresholdRule n) past (r + 1) hlen
-      have hW_meas : MeasurableSet {x : Fin (r + 1) → ℝ | WinsFrom (gmThresholdRule n) past x} :=
-        measurableSet_winsFrom hmeas
-      let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (r + 1) => ℝ) 0
-      have hmp := measurePreserving_piFinSuccAbove (fun _ : Fin (r + 1) => unitUniform) 0
-      have hmap : iidUniform (r + 1) {x | WinsFrom (gmThresholdRule n) past x} =
-          (unitUniform.prod (iidUniform r))
-            (e.symm ⁻¹' {x | WinsFrom (gmThresholdRule n) past x}) := by
-        have h1 : (iidUniform (r + 1)) {x | WinsFrom (gmThresholdRule n) past x} =
-            (Measure.map e (iidUniform (r + 1)))
-              (e.symm ⁻¹' {x | WinsFrom (gmThresholdRule n) past x}) := by
-          rw [e.map_apply]; congr 1; ext x; simp
-        rw [h1, iidUniform, hmp.map_eq]; rfl
-      rw [hmap, Measure.prod_apply (e.symm.measurable hW_meas)]
+      rw [iidUniform_succ_winsFrom hmeas]
       have hpiece : ∀ y ∈ Set.Ico (0 : ℝ) 1,
-          iidUniform r (Prod.mk y ⁻¹' (e.symm ⁻¹' {x | WinsFrom (gmThresholdRule n) past x})) =
+          iidUniform r {tail | WinsFrom (gmThresholdRule n) past (Fin.cons y tail)} =
             ENNReal.ofReal (if y < m then gmValue r m else max (y ^ r) (gmValue r y)) := by
         intro y hy
         have hyIcc : y ∈ Set.Icc (0 : ℝ) 1 := ⟨hy.1, hy.2.le⟩
-        have hcons_eq (tail : Fin r → ℝ) : e.symm (y, tail) = Fin.cons y tail := by
-          ext i
-          induction i using Fin.cases with
-          | zero => simp [e]
-          | succ j => simp [e]
-        have hpre : Prod.mk y ⁻¹' (e.symm ⁻¹' {x | WinsFrom (gmThresholdRule n) past x}) =
-            {tail : Fin r → ℝ | WinsFrom (gmThresholdRule n) past (Fin.cons y tail)} := by
-          ext tail; simp [hcons_eq]
-        rw [hpre]
         have hsub_idx : n - 1 - past.length = r := by omega
         have hrule_iff : gmThresholdRule n (y :: past) = true ↔
             m ≤ y ∧ gmThreshold r ≤ y := by
@@ -985,8 +969,8 @@ private theorem iidUniform_winsFrom_gmThresholdRule (n : ℕ) :
             have hge_pow : y ^ r ≤ gmValue r y :=
               le_of_not_ge fun hle => hlt_tr ((gmValue_le_pow_iff r hyIcc).mp hle)
             simp only [hlt, ↓reduceIte, max_eq_right hmy, max_eq_right hge_pow]
-      have hae : (fun y => iidUniform r
-            (Prod.mk y ⁻¹' (e.symm ⁻¹' {x | WinsFrom (gmThresholdRule n) past x})))
+      have hae : (fun y =>
+          iidUniform r {tail | WinsFrom (gmThresholdRule n) past (Fin.cons y tail)})
           =ᵐ[unitUniform] fun y =>
             ENNReal.ofReal (if y < m then gmValue r m else max (y ^ r) (gmValue r y)) := by
         rw [unitUniform]
@@ -1955,91 +1939,9 @@ private theorem gmIntegrand_strictMono_x {c : ℝ} (hc : 0 < c) : StrictMono (gm
     ⟨1 / 2, ⟨by norm_num, by norm_num⟩,
       mul_lt_mul_of_pos_left (Real.exp_lt_exp.mpr (by nlinarith)) hc⟩
 
-private theorem gmIntegrand_continuous (c : ℝ) : Continuous (gmIntegrand c) := by
-  rw [continuous_iff_continuousAt]
-  intro x
-  by_cases hx : x = 0
-  · subst hx
-    rw [Metric.continuousAt_iff]
-    intro ε hε
-    have hpos : 0 < |c| + 1 := by positivity
-    let δ : ℝ := min 1 (ε / ((|c| + 1) ^ 2 * Real.exp (|c| + 1)))
-    have hδ : 0 < δ := lt_min zero_lt_one (by positivity)
-    refine ⟨δ, hδ, fun y hy => ?_⟩
-    rw [Real.dist_eq, sub_zero] at hy
-    have hy1 : |y| ≤ 1 := (hy.le).trans (min_le_left _ _)
-    rw [Real.dist_eq]
-    unfold gmIntegrand
-    have hint_y : IntervalIntegrable (fun u : ℝ => c * Real.exp (c * y * u)) volume 0 1 :=
-      (by fun_prop : Continuous fun u : ℝ => c * Real.exp (c * y * u)).intervalIntegrable 0 1
-    have hint_0 : IntervalIntegrable (fun u : ℝ => c * Real.exp (c * 0 * u)) volume 0 1 :=
-      (by fun_prop : Continuous fun u : ℝ => c * Real.exp (c * 0 * u)).intervalIntegrable 0 1
-    rw [← intervalIntegral.integral_sub hint_y hint_0]
-    have hbd : ∀ u ∈ Set.Icc (0 : ℝ) 1,
-        |c * Real.exp (c * y * u) - c * Real.exp (c * 0 * u)| ≤
-          |c| ^ 2 * Real.exp (|c| + 1) * |y| := by
-      intro u hu
-      simp only [mul_zero, zero_mul, Real.exp_zero, mul_one]
-      have hcyu : |c * y * u| ≤ |c| := by
-        calc |c * y * u| = |c| * |y| * |u| := by rw [abs_mul, abs_mul]
-          _ ≤ |c| * 1 * 1 := by
-              gcongr
-              rw [abs_of_nonneg hu.1]; exact hu.2
-          _ = |c| := by ring
-      have hexp_sub : |Real.exp (c * y * u) - 1| ≤ |c * y * u| * Real.exp |c * y * u| := by
-        have hderiv : ∀ t ∈ Set.uIcc 0 (c * y * u), HasDerivAt Real.exp (Real.exp t) t :=
-          fun t _ => Real.hasDerivAt_exp t
-        have hint := Real.continuous_exp.intervalIntegrable (μ := volume) 0 (c * y * u)
-        have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv hint
-        rw [Real.exp_zero] at hftc
-        rw [← hftc]
-        have hle := intervalIntegral.norm_integral_le_of_norm_le_const (C := Real.exp |c * y * u|)
-          (a := 0) (b := c * y * u) (f := Real.exp) fun t ht => by
-            rw [Real.norm_eq_abs, abs_of_pos (Real.exp_pos t)]
-            refine Real.exp_le_exp.mpr ?_
-            change t ∈ Set.Ioc (min 0 (c * y * u)) (max 0 (c * y * u)) at ht
-            exact (le_abs_self t).trans (by
-              rcases le_total 0 (c * y * u) with h0 | h0
-              · simp only [min_eq_left h0, max_eq_right h0] at ht
-                rw [abs_of_nonneg ht.1.le, abs_of_nonneg h0]; exact ht.2
-              · simp only [min_eq_right h0, max_eq_left h0] at ht
-                rw [abs_of_nonpos ht.2, abs_of_nonpos h0]; linarith [ht.1])
-        simpa [Real.norm_eq_abs, mul_comm] using hle
-      rw [show c * Real.exp (c * y * u) - c = c * (Real.exp (c * y * u) - 1) by ring, abs_mul]
-      calc |c| * |Real.exp (c * y * u) - 1|
-          ≤ |c| * (|c * y * u| * Real.exp |c * y * u|) := by gcongr
-        _ ≤ |c| * ((|c| * |y|) * Real.exp (|c| + 1)) := by
-            have h1 : |c * y * u| ≤ |c| * |y| := by
-              rw [abs_mul, abs_mul, abs_of_nonneg hu.1]
-              exact mul_le_of_le_one_right (by positivity) hu.2
-            have h2 : Real.exp |c * y * u| ≤ Real.exp (|c| + 1) :=
-              Real.exp_le_exp.mpr (by linarith)
-            gcongr
-        _ = |c| ^ 2 * Real.exp (|c| + 1) * |y| := by ring
-    have hint_bd := intervalIntegral.norm_integral_le_of_norm_le_const
-      (C := |c| ^ 2 * Real.exp (|c| + 1) * |y|) (a := (0 : ℝ)) (b := 1)
-      (f := fun u => c * Real.exp (c * y * u) - c * Real.exp (c * 0 * u)) fun u hu => by
-        rw [Set.uIoc_of_le zero_le_one] at hu
-        simpa [Real.norm_eq_abs] using hbd u ⟨hu.1.le, hu.2⟩
-    rw [Real.norm_eq_abs, sub_zero, abs_one, mul_one] at hint_bd
-    have hlt_eps : |c| ^ 2 * Real.exp (|c| + 1) * |y| < ε := by
-      have hsq : |c| ^ 2 < (|c| + 1) ^ 2 := by nlinarith [abs_nonneg c]
-      have hy_lt : |y| < ε / ((|c| + 1) ^ 2 * Real.exp (|c| + 1)) :=
-        lt_of_lt_of_le hy (min_le_right _ _)
-      have hden : 0 < (|c| + 1) ^ 2 * Real.exp (|c| + 1) := by positivity
-      calc |c| ^ 2 * Real.exp (|c| + 1) * |y|
-          ≤ (|c| + 1) ^ 2 * Real.exp (|c| + 1) * |y| := by gcongr
-        _ < (|c| + 1) ^ 2 * Real.exp (|c| + 1) * (ε / ((|c| + 1) ^ 2 * Real.exp (|c| + 1))) :=
-            mul_lt_mul_of_pos_left hy_lt hden
-        _ = ε := mul_div_cancel₀ ε hden.ne'
-    exact lt_of_le_of_lt hint_bd hlt_eps
-  · have hopen : ({0} : Set ℝ)ᶜ ∈ 𝓝 x := isOpen_compl_singleton.mem_nhds hx
-    have heq : gmIntegrand c =ᶠ[𝓝 x] fun y => (Real.exp (c * y) - 1) / y := by
-      filter_upwards [hopen] with y hy
-      exact gmIntegrand_eq_div hy
-    refine ContinuousAt.congr ?_ heq.symm
-    exact (((Real.continuous_exp.comp (continuous_const.mul continuous_id)).sub
-      continuous_const).continuousAt).div continuousAt_id hx
+private theorem gmIntegrand_continuous (c : ℝ) : Continuous (gmIntegrand c) :=
+  intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
+    (by unfold Function.uncurry; fun_prop) 0 1
 
 /-- The Gilbert–Mosteller equation function `G(c) = ∫_0^1 (e^{c x} - 1) / x dx`. -/
 @[expose] noncomputable def gmSeries (c : ℝ) : ℝ :=
@@ -2069,72 +1971,12 @@ private theorem gmSeries_strictMono : StrictMonoOn gmSeries (Set.Ici 0) := by
           mul_lt_mul' hlt.le (Real.exp_lt_exp.mpr (by nlinarith)) (Real.exp_pos _).le
             (lt_of_le_of_lt hc₁ hlt)⟩⟩
 
-private theorem gmSeries_continuousOn : ContinuousOn gmSeries (Set.Icc 0 1) := by
-  intro c hc
-  rw [Metric.continuousWithinAt_iff]
-  intro ε hε
-  let L : ℝ := 2 * Real.exp 1
-  have hL : 0 < L := by positivity
-  refine ⟨ε / L, by positivity, fun c' hc' hdist => ?_⟩
-  rw [Real.dist_eq] at hdist ⊢
-  rw [gmSeries_eq, gmSeries_eq]
-  rw [← intervalIntegral.integral_sub ((gmIntegrand_continuous c').intervalIntegrable 0 1)
-    ((gmIntegrand_continuous c).intervalIntegrable 0 1)]
-  have hdiff (x : ℝ) (hx : x ∈ Set.Icc (0 : ℝ) 1) :
-      |gmIntegrand c' x - gmIntegrand c x| ≤ L * |c' - c| := by
-    unfold gmIntegrand
-    have hint1 : IntervalIntegrable (fun u : ℝ => c' * Real.exp (c' * x * u)) volume 0 1 :=
-      (by fun_prop : Continuous fun u : ℝ => c' * Real.exp (c' * x * u)).intervalIntegrable 0 1
-    have hint2 : IntervalIntegrable (fun u : ℝ => c * Real.exp (c * x * u)) volume 0 1 :=
-      (by fun_prop : Continuous fun u : ℝ => c * Real.exp (c * x * u)).intervalIntegrable 0 1
-    rw [← intervalIntegral.integral_sub hint1 hint2]
-    have hpt (u : ℝ) (hu : u ∈ Set.Icc (0 : ℝ) 1) :
-        |c' * Real.exp (c' * x * u) - c * Real.exp (c * x * u)| ≤ L * |c' - c| := by
-      have hderiv : ∀ t ∈ Set.uIcc c c',
-          HasDerivAt (fun s : ℝ => s * Real.exp (s * x * u))
-            ((1 + t * x * u) * Real.exp (t * x * u)) t := by
-        intro t _
-        have h1 : HasDerivAt (fun s : ℝ => s * x * u) (1 * x * u) t :=
-          ((hasDerivAt_id' t).mul_const x).mul_const u
-        have h2 := (hasDerivAt_id' t).fun_mul h1.exp
-        refine h2.congr_deriv ?_; ring
-      have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
-        ((by fun_prop :
-            Continuous fun t : ℝ => (1 + t * x * u) * Real.exp (t * x * u)).intervalIntegrable
-          c c')
-      rw [← hftc]
-      have hbd := intervalIntegral.norm_integral_le_of_norm_le_const (C := L)
-        (a := c) (b := c')
-        (f := fun t => (1 + t * x * u) * Real.exp (t * x * u)) fun t ht => by
-          change t ∈ Set.Ioc (min c c') (max c c') at ht
-          have ht0 : 0 ≤ t := le_trans (le_min hc.1 hc'.1) ht.1.le
-          have ht1 : t ≤ 1 := le_trans ht.2 (max_le hc.2 hc'.2)
-          have htxu0 : 0 ≤ t * x * u := mul_nonneg (mul_nonneg ht0 hx.1) hu.1
-          have htxu1 : t * x * u ≤ 1 := by
-            calc t * x * u ≤ 1 * 1 * 1 :=
-                  mul_le_mul (mul_le_mul ht1 hx.2 hx.1 zero_le_one) hu.2 hu.1 (by norm_num)
-              _ = 1 := by norm_num
-          rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (by linarith) (Real.exp_pos _).le)]
-          calc (1 + t * x * u) * Real.exp (t * x * u)
-              ≤ 2 * Real.exp 1 := mul_le_mul (by linarith) (Real.exp_le_exp.mpr htxu1)
-                (Real.exp_pos _).le (by norm_num)
-            _ = L := rfl
-      simpa [Real.norm_eq_abs, mul_comm] using hbd
-    have hnorm := intervalIntegral.norm_integral_le_of_norm_le_const (C := L * |c' - c|)
-      (a := (0 : ℝ)) (b := 1)
-      (f := fun u => c' * Real.exp (c' * x * u) - c * Real.exp (c * x * u)) fun u hu => by
-        rw [Set.uIoc_of_le zero_le_one] at hu
-        simpa [Real.norm_eq_abs] using hpt u ⟨hu.1.le, hu.2⟩
-    simpa [Real.norm_eq_abs] using hnorm
-  have hnorm := intervalIntegral.norm_integral_le_of_norm_le_const (C := L * |c' - c|)
-    (a := (0 : ℝ)) (b := 1) (f := fun x => gmIntegrand c' x - gmIntegrand c x) fun x hx => by
-      rw [Set.uIoc_of_le zero_le_one] at hx
-      simpa [Real.norm_eq_abs] using hdiff x ⟨hx.1.le, hx.2⟩
-  rw [Real.norm_eq_abs, sub_zero, abs_one, mul_one] at hnorm
-  calc |∫ x in (0 : ℝ)..1, (gmIntegrand c' x - gmIntegrand c x)|
-      ≤ L * |c' - c| := hnorm
-    _ < L * (ε / L) := mul_lt_mul_of_pos_left hdist hL
-    _ = ε := mul_div_cancel₀ ε hL.ne'
+private theorem gmSeries_continuous : Continuous gmSeries := by
+  change Continuous (fun c => ∫ x in (0 : ℝ)..1, gmIntegrand c x)
+  apply intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
+  apply intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
+  unfold Function.uncurry
+  fun_prop
 
 private theorem gmSeries_bounds {c : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1) (N : ℕ) (hN : 1 ≤ N) :
     (∑ m ∈ Finset.range N, c ^ (m + 1) / (((m + 1).factorial : ℝ) * ((m + 1 : ℕ) : ℝ))) ≤
@@ -2273,9 +2115,8 @@ private theorem one_lt_gmSeries_hi : 1 < gmSeries (8044 / 10000) := by
   norm_num
 
 private theorem exists_gmC : ∃ c ∈ Set.Icc (8043 / 10000 : ℝ) (8044 / 10000), gmSeries c = 1 := by
-  have hcont := gmSeries_continuousOn.mono (fun x (hx : x ∈ Set.Icc (8043 / 10000 : ℝ)
-      (8044 / 10000)) => (⟨by linarith [hx.1], by linarith [hx.2]⟩ : x ∈ Set.Icc (0 : ℝ) 1))
-  exact intermediate_value_Icc (by norm_num) hcont ⟨gmSeries_lo_lt_one.le, one_lt_gmSeries_hi.le⟩
+  exact intermediate_value_Icc (by norm_num) gmSeries_continuous.continuousOn
+    ⟨gmSeries_lo_lt_one.le, one_lt_gmSeries_hi.le⟩
 
 /-- The Gilbert–Mosteller threshold constant `c ≈ 0.804352…`, the unique positive root of
 `∫_0^1 (e^{c x} - 1) / x dx = 1`. -/
@@ -2521,93 +2362,45 @@ private theorem antitone_riemann_bounds {f : ℝ → ℝ} (hf : AntitoneOn f (Se
     (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m, f ((j : ℝ) / (m : ℝ)) ≤
       ∫ x in (0 : ℝ)..1, f x := by
   have hmpos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
-  have hint_sub (i : ℕ) (hi : i < m) :
-      IntervalIntegrable f volume ((i : ℝ) / (m : ℝ)) (((i + 1 : ℕ) : ℝ) / (m : ℝ)) := by
-    have hle : (i : ℝ) / (m : ℝ) ≤ ((i + 1 : ℕ) : ℝ) / (m : ℝ) := by
-      gcongr; exact_mod_cast Nat.le_succ i
-    refine (hf.mono ?_).intervalIntegrable
-    rw [Set.uIcc_of_le hle]
-    intro x hx
-    exact ⟨le_trans (by positivity) hx.1,
-      hx.2.trans ((div_le_one hmpos).mpr (by exact_mod_cast hi))⟩
-  have hpart : ∫ x in (0 : ℝ)..1, f x =
-      ∑ j ∈ Finset.Icc 1 m,
-        ∫ x in (((j - 1 : ℕ) : ℝ) / (m : ℝ))..((j : ℝ) / (m : ℝ)), f x := by
-    rw [show Finset.Icc 1 m = (Finset.range m).image (· + 1) from by
-      ext j; simp only [Finset.mem_Icc, Finset.mem_image, Finset.mem_range]; constructor
-      · intro ⟨ha, hb⟩; exact ⟨j - 1, by omega, by omega⟩
-      · rintro ⟨i, hi, rfl⟩; omega]
-    rw [Finset.sum_image (by intro x _ y _ h; dsimp at h; omega)]
-    have htel := intervalIntegral.sum_integral_adjacent_intervals
-      (a := fun i : ℕ => (i : ℝ) / (m : ℝ)) (f := f) (n := m) hint_sub
-    simp only [Nat.cast_zero, zero_div, div_self hmpos.ne'] at htel
-    rw [← htel]
-    exact Finset.sum_congr rfl fun i _ => by simp
+  let g (x : ℝ) := f (x / m)
+  have hanti : AntitoneOn g (Set.Icc (0 : ℝ) (0 + (m : ℝ))) := by
+    intro x hx y hy hxy
+    have hmem (z : ℝ) (hz : z ∈ Set.Icc (0 : ℝ) (0 + (m : ℝ))) :
+        z / (m : ℝ) ∈ Set.Icc (0 : ℝ) 1 :=
+      ⟨div_nonneg hz.1 hmpos.le, (div_le_one hmpos).mpr (by simpa only [zero_add] using hz.2)⟩
+    exact hf (hmem x hx) (hmem y hy) (div_le_div_of_nonneg_right hxy hmpos.le)
+  have hleft := hanti.integral_le_sum
+  have hright := hanti.sum_le_integral
+  have hint : ∫ x in (0 : ℝ)..(m : ℝ), g x = (m : ℝ) * ∫ x in (0 : ℝ)..1, f x := by
+    simp only [g, intervalIntegral.integral_comp_div f hmpos.ne', zero_div, div_self hmpos.ne',
+      smul_eq_mul]
+  simp only [zero_add, hint] at hleft hright
+  have hshift : ∑ j ∈ Finset.Icc 1 m, g j = ∑ i ∈ Finset.range m, g (↑(i + 1 : ℕ)) := by
+    rw [show Finset.Icc 1 m = Finset.Ico (0 + 1) (m + 1) from by
+      ext i
+      simp only [Finset.mem_Icc, Finset.mem_Ico]
+      omega, ← Finset.sum_Ico_add, Nat.Ico_zero_eq_range]
+    simp only [Nat.add_comm 1]
+  change (∫ x in (0 : ℝ)..1, f x) - 1 / (m : ℝ) ≤
+      (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m, g j ∧
+    (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m, g j ≤ ∫ x in (0 : ℝ)..1, f x
+  rw [hshift]
+  have htel := Finset.sum_range_sub (fun i : ℕ => g i) m
+  rw [Finset.sum_sub_distrib] at htel
+  have h0g : g 0 = f 0 := by simp [g]
+  have hmg : g m = f 1 := by simp [g, hmpos.ne']
+  rw [Nat.cast_zero, h0g, hmg] at htel
+  have hdiff : f 0 - f 1 ≤ 1 := by
+    linarith [h1 0 ⟨le_rfl, zero_le_one⟩, h0 1 ⟨zero_le_one, le_rfl⟩]
+  simp only [one_div, ← div_eq_inv_mul]
   constructor
-  · have hleft : ∫ x in (0 : ℝ)..1, f x ≤
-        (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m, f (((j - 1 : ℕ) : ℝ) / (m : ℝ)) := by
-      rw [hpart, Finset.mul_sum]
-      refine Finset.sum_le_sum fun j hj => ?_
-      have hj1 : 1 ≤ j := (Finset.mem_Icc.mp hj).1
-      have hjm : j ≤ m := (Finset.mem_Icc.mp hj).2
-      have hle : ((j - 1 : ℕ) : ℝ) / (m : ℝ) ≤ (j : ℝ) / (m : ℝ) := by
-        gcongr; exact_mod_cast Nat.sub_le j 1
-      have hlen : (j : ℝ) / (m : ℝ) - ((j - 1 : ℕ) : ℝ) / (m : ℝ) = 1 / (m : ℝ) := by
-        rw [Nat.cast_sub hj1, Nat.cast_one]; ring
-      calc ∫ x in (((j - 1 : ℕ) : ℝ) / (m : ℝ))..((j : ℝ) / (m : ℝ)), f x
-          ≤ ∫ _ in (((j - 1 : ℕ) : ℝ) / (m : ℝ))..((j : ℝ) / (m : ℝ)),
-              f (((j - 1 : ℕ) : ℝ) / (m : ℝ)) := by
-            refine intervalIntegral.integral_mono_on hle
-              (by simpa [Nat.sub_add_cancel hj1] using hint_sub (j - 1) (by omega))
-              intervalIntegrable_const fun x hx => ?_
-            exact hf ⟨by positivity, (div_le_one hmpos).mpr (by
-                exact_mod_cast (show j - 1 ≤ m by omega))⟩
-              ⟨le_trans (by positivity) hx.1,
-                hx.2.trans ((div_le_one hmpos).mpr (by exact_mod_cast hjm))⟩ hx.1
-        _ = 1 / (m : ℝ) * f (((j - 1 : ℕ) : ℝ) / (m : ℝ)) := by
-            rw [intervalIntegral.integral_const, smul_eq_mul, hlen]
-    have hshift :
-        (∑ j ∈ Finset.Icc 1 m, f (((j - 1 : ℕ) : ℝ) / (m : ℝ))) -
-          (∑ j ∈ Finset.Icc 1 m, f ((j : ℝ) / (m : ℝ))) = f 0 - f 1 := by
-      rw [← Finset.sum_sub_distrib,
-        show Finset.Icc 1 m = (Finset.range m).image (· + 1) from by
-          ext j; simp only [Finset.mem_Icc, Finset.mem_image, Finset.mem_range]; constructor
-          · intro ⟨ha, hb⟩; exact ⟨j - 1, by omega, by omega⟩
-          · rintro ⟨i, hi, rfl⟩; omega,
-        Finset.sum_image (by intro x _ y _ h; dsimp at h; omega)]
-      have htel := Finset.sum_range_sub (fun i : ℕ => -f ((i : ℝ) / (m : ℝ))) m
-      simp only [Nat.cast_zero, zero_div, div_self hmpos.ne'] at htel
-      have hrew : ∑ x ∈ Finset.range m,
-            (f (((x + 1 - 1 : ℕ) : ℝ) / (m : ℝ)) - f (((x + 1 : ℕ) : ℝ) / (m : ℝ))) =
-          ∑ x ∈ Finset.range m, (-f (((x + 1 : ℕ) : ℝ) / (m : ℝ)) - -f ((x : ℝ) / (m : ℝ))) :=
-        Finset.sum_congr rfl fun x _ => by simp; ring
-      rw [hrew, htel]; ring
-    have hdiff_le : f 0 - f 1 ≤ 1 := by
-      linarith [h1 0 ⟨le_rfl, zero_le_one⟩, h0 1 ⟨zero_le_one, le_rfl⟩]
-    have hmul_le : (1 / (m : ℝ)) * (f 0 - f 1) ≤ 1 / (m : ℝ) := by
-      calc (1 / (m : ℝ)) * (f 0 - f 1) ≤ (1 / (m : ℝ)) * 1 :=
-            mul_le_mul_of_nonneg_left hdiff_le (by positivity)
-        _ = 1 / (m : ℝ) := mul_one _
-    linarith [show (1 / (m : ℝ)) * (f 0 - f 1) =
-        (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m, f (((j - 1 : ℕ) : ℝ) / (m : ℝ)) -
-        (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m, f ((j : ℝ) / (m : ℝ)) by rw [← mul_sub, hshift]]
-  · rw [hpart, Finset.mul_sum]
-    refine Finset.sum_le_sum fun j hj => ?_
-    have hj1 : 1 ≤ j := (Finset.mem_Icc.mp hj).1
-    have hjm : j ≤ m := (Finset.mem_Icc.mp hj).2
-    have hle : ((j - 1 : ℕ) : ℝ) / (m : ℝ) ≤ (j : ℝ) / (m : ℝ) := by
-      gcongr; exact_mod_cast Nat.sub_le j 1
-    have hlen : (j : ℝ) / (m : ℝ) - ((j - 1 : ℕ) : ℝ) / (m : ℝ) = 1 / (m : ℝ) := by
-      rw [Nat.cast_sub hj1, Nat.cast_one]; ring
-    calc 1 / (m : ℝ) * f ((j : ℝ) / (m : ℝ))
-        = ∫ _ in (((j - 1 : ℕ) : ℝ) / (m : ℝ))..((j : ℝ) / (m : ℝ)), f ((j : ℝ) / (m : ℝ)) := by
-          rw [intervalIntegral.integral_const, smul_eq_mul, hlen]
-      _ ≤ ∫ x in (((j - 1 : ℕ) : ℝ) / (m : ℝ))..((j : ℝ) / (m : ℝ)), f x := by
-          refine intervalIntegral.integral_mono_on hle intervalIntegrable_const
-            (by simpa [Nat.sub_add_cancel hj1] using hint_sub (j - 1) (by omega)) fun x hx => ?_
-          exact hf ⟨le_trans (by positivity) hx.1,
-              hx.2.trans ((div_le_one hmpos).mpr (by exact_mod_cast hjm))⟩
-            ⟨by positivity, (div_le_one hmpos).mpr (by exact_mod_cast hjm)⟩ hx.2
+  · apply (le_div_iff₀ hmpos).mpr
+    have hscale : ((∫ x in (0 : ℝ)..1, f x) - (m : ℝ)⁻¹) * m =
+        (m : ℝ) * (∫ x in (0 : ℝ)..1, f x) - 1 := by
+      rw [sub_mul, inv_mul_cancel₀ hmpos.ne', mul_comm _ (m : ℝ)]
+    rw [hscale]
+    linarith
+  · exact (div_le_iff₀ hmpos).mpr (by simpa only [mul_comm] using hright)
 
 /-- The exponential double sum appearing when replacing `t_k` by `exp (-d / k)` in the exact
 formula for `gmValue n 0`. -/
@@ -3144,314 +2937,173 @@ private noncomputable def gmFiniteIntegral (c M : ℝ) : ℝ :=
   (∫ w in (0 : ℝ)..1, Real.exp (-c * w) / (1 + w)) +
     ∫ w in (1 : ℝ)..M, Real.exp (-c * w) / (w ^ 2 * (1 + w))
 
-/-- Finite-`M` Tonelli bracket on `(0, 1) × (0, M)`:
-`gmFiniteIntegral c M ≤ gmLimIntegral c ≤ gmFiniteIntegral c M + e^{-c M} / (M (M + 1))`. -/
+-- Use open intervals for the sections of the Tonelli domain. Endpoints have zero volume.
+private theorem ofReal_intervalIntegral_eq_lintegral {f : ℝ → ℝ} {a b : ℝ}
+    (hab : a ≤ b) (hint : IntervalIntegrable f volume a b)
+    (hnn : ∀ w ∈ Set.Ioc a b, 0 ≤ f w) :
+    ENNReal.ofReal (∫ w in a..b, f w) = ∫⁻ w in Set.Ioo a b, ENNReal.ofReal (f w) := by
+  rw [setLIntegral_congr Ioo_ae_eq_Ioc, intervalIntegral.integral_of_le hab]
+  refine ofReal_integral_eq_lintegral_ofReal hint.1 ?_
+  filter_upwards [ae_restrict_mem measurableSet_Ioc] with w hw
+  exact hnn w hw
+
+/-- Swapping the integrals after substituting `w = v / (1 - v * t)` yields a density whose
+width at `w > 0` is `min w 1 - w / (1 + w)`. -/
+private theorem gmLimIntegral_lintegral {c : ℝ} (hc : 0 ≤ c) :
+    ENNReal.ofReal (gmLimIntegral c) =
+      ∫⁻ w in Set.Ioi (0 : ℝ), ENNReal.ofReal (if w ≤ 1 then Real.exp (-c * w) / (1 + w)
+        else Real.exp (-c * w) / (w ^ 2 * (1 + w))) := by
+  let D : Set (ℝ × ℝ) := {p | p.1 < p.2 ∧ p.2 < p.1 / (1 - p.1)}
+  have hD : MeasurableSet D :=
+    (measurableSet_lt measurable_fst measurable_snd).inter
+      (measurableSet_lt measurable_snd (measurable_fst.div (measurable_const.sub measurable_fst)))
+  let f (w : ℝ) := Real.exp (-c * w) / w ^ 2
+  have hf : Measurable f :=
+    (Real.continuous_exp.measurable.comp (measurable_const.mul measurable_id)).div
+      (measurable_id.pow_const 2)
+  let F := D.indicator (fun p : ℝ × ℝ => ENNReal.ofReal (f p.2))
+  have hF : Measurable F := (ENNReal.measurable_ofReal.comp (hf.comp measurable_snd)).indicator hD
+  change ENNReal.ofReal (∫ v in (0 : ℝ)..1, gmInner c v) = _
+  rw [ofReal_intervalIntegral_eq_lintegral zero_le_one (gmInner_intervalIntegrable hc)
+    (fun v hv => (gmInner_bounds hc hv.1.le).1)]
+  calc
+    _ = ∫⁻ v in Set.Ioo (0 : ℝ) 1, ∫⁻ w in Set.Ioi (0 : ℝ), F (v, w) := by
+      refine setLIntegral_congr_fun measurableSet_Ioo fun v hv => ?_
+      have hvd : v ≤ v / (1 - v) := by rw [le_div_iff₀ (by linarith [hv.2])]; nlinarith [hv.1]
+      have hsection : {w : ℝ | (v, w) ∈ D} ∩ Set.Ioi 0 = Set.Ioo v (v / (1 - v)) := by
+        ext w
+        change (v < w ∧ w < v / (1 - v)) ∧ 0 < w ↔ _
+        exact ⟨And.left, fun hw => ⟨hw, hv.1.trans hw.1⟩⟩
+      change ENNReal.ofReal (gmInner c v) =
+        ∫⁻ w in Set.Ioi (0 : ℝ), ({w : ℝ | (v, w) ∈ D}).indicator (fun w => ENNReal.ofReal (f w)) w
+      have hmeas : MeasurableSet {w : ℝ | (v, w) ∈ D} :=
+        hD.preimage (measurable_const.prodMk measurable_id)
+      rw [setLIntegral_indicator hmeas, hsection,
+        gmInner_eq_integral_inv_sq hv.1 hv.2]
+      refine ofReal_intervalIntegral_eq_lintegral hvd ?_ (fun w _ =>
+        div_nonneg (Real.exp_pos _).le (sq_nonneg w))
+      exact ((Real.continuous_exp.comp (continuous_const.mul continuous_id)).continuousOn.div
+        (continuousOn_pow 2) fun w hw => pow_ne_zero 2
+          (hv.1.trans_le ((Set.uIcc_of_le hvd ▸ hw).1)).ne').intervalIntegrable
+    _ = ∫⁻ w in Set.Ioi (0 : ℝ), ∫⁻ v in Set.Ioo (0 : ℝ) 1, F (v, w) := by
+      rw [← lintegral_prod F hF.aemeasurable, lintegral_prod_symm F hF.aemeasurable]
+    _ = _ := by
+      refine setLIntegral_congr_fun measurableSet_Ioi fun w hw => ?_
+      have hsection : {v : ℝ | (v, w) ∈ D} ∩ Set.Ioo 0 1 = Set.Ioo (w / (1 + w)) (min w 1) := by
+        ext v
+        change (v < w ∧ w < v / (1 - v)) ∧ (0 < v ∧ v < 1) ↔ _
+        simp only [Set.mem_Ioo, lt_min_iff]
+        have hw1 : 0 < 1 + w := by linarith [Set.mem_Ioi.mp hw]
+        constructor
+        · rintro ⟨⟨hvw, hwv⟩, _, hv1⟩
+          rw [lt_div_iff₀ (by linarith)] at hwv
+          exact ⟨(div_lt_iff₀ hw1).mpr (by linarith), hvw, hv1⟩
+        · rintro ⟨hlb, hvw, hv1⟩
+          have hv0 := (div_pos hw hw1).trans hlb
+          rw [div_lt_iff₀ hw1] at hlb
+          exact ⟨⟨hvw, (lt_div_iff₀ (by linarith)).mpr (by linarith)⟩, hv0, hv1⟩
+      change (∫⁻ v in Set.Ioo (0 : ℝ) 1,
+        ({v : ℝ | (v, w) ∈ D}).indicator (fun _ => ENNReal.ofReal (f w)) v) = _
+      have hmeas : MeasurableSet {v : ℝ | (v, w) ∈ D} :=
+        hD.preimage (measurable_id.prodMk measurable_const)
+      rw [setLIntegral_indicator hmeas, hsection,
+        setLIntegral_const, Real.volume_Ioo, ← ENNReal.ofReal_mul (by unfold f; positivity)]
+      congr 1
+      unfold f
+      split_ifs with h
+      · rw [min_eq_left h]
+        field_simp [hw.ne', (show 1 + w ≠ 0 by linarith [Set.mem_Ioi.mp hw])]; ring
+      · rw [min_eq_right (le_of_not_ge h)]
+        field_simp [hw.ne', (show 1 + w ≠ 0 by linarith [Set.mem_Ioi.mp hw])]; ring
+
+/-- The tail of the swapped integral is bounded by integrating
+`exp (-c * M) / ((1 + M) * w ^ 2)` over `w > M`. -/
 private theorem gmLimIntegral_finite_bracket {c M : ℝ} (hc : 0 < c) (hM : 1 < M) :
     gmFiniteIntegral c M ≤ gmLimIntegral c ∧
       gmLimIntegral c ≤ gmFiniteIntegral c M + Real.exp (-c * M) / (M * (M + 1)) := by
-  have hM0 : 0 < M := lt_trans zero_lt_one hM
-  let cut : ℝ := M / (M + 1)
-  have hcut0 : 0 < cut := by positivity
-  have hcut1 : cut < 1 := (div_lt_one (by linarith)).mpr (by linarith)
-  -- Express gmFiniteIntegral c M via Tonelli on Ioo 0 1 × Ioo 0 M.
-  let F : ℝ × ℝ → ℝ≥0∞ := fun p =>
-    if p.1 < p.2 ∧ p.2 < p.1 / (1 - p.1) then ENNReal.ofReal (Real.exp (-c * p.2) / p.2 ^ 2) else 0
-  have hF_meas : Measurable F := by
-    refine Measurable.ite ?_ ?_ measurable_const
-    · exact (measurableSet_lt measurable_fst measurable_snd).inter
-        (measurableSet_lt measurable_snd
-          (measurable_fst.div (measurable_const.sub measurable_fst)))
-    · exact ENNReal.measurable_ofReal.comp
-        ((Real.continuous_exp.measurable.comp (measurable_const.mul measurable_snd)).div
-          (measurable_snd.pow_const 2))
-  have htonelli := lintegral_prod_symm F hF_meas.aemeasurable
-    (μ := volume.restrict (Set.Ioo (0 : ℝ) 1)) (ν := volume.restrict (Set.Ioo (0 : ℝ) M))
-  -- Evaluate the w-outer integral (equals ENNReal.ofReal (gmFiniteIntegral c M)).
-  have hW_side :
-      ∫⁻ w in Set.Ioo (0 : ℝ) M, ∫⁻ v in Set.Ioo (0 : ℝ) 1, F (v, w) =
-        ENNReal.ofReal (gmFiniteIntegral c M) := by
-    have hinner (w : ℝ) (hw : w ∈ Set.Ioo (0 : ℝ) M) :
-        ∫⁻ v in Set.Ioo (0 : ℝ) 1, F (v, w) =
-          ENNReal.ofReal (if w ≤ 1 then Real.exp (-c * w) / (1 + w)
-            else Real.exp (-c * w) / (w ^ 2 * (1 + w))) := by
-      have hw0 : 0 < w := hw.1
-      have hset_eq : {v : ℝ | v ∈ Set.Ioo (0 : ℝ) 1 ∧ v < w ∧ w < v / (1 - v)} =
-          Set.Ioo (w / (1 + w)) (min w 1) := by
-        ext v
-        simp only [Set.mem_ofPred_eq, Set.mem_Ioo, lt_min_iff]
-        constructor
-        · rintro ⟨⟨hv0, hv1⟩, hvw, hwv⟩
-          have h1mv : 0 < 1 - v := by linarith
-          rw [lt_div_iff₀ h1mv] at hwv
-          have hlb : w / (1 + w) < v := by
-            rw [div_lt_iff₀ (by linarith)]; linarith
-          exact ⟨hlb, hvw, hv1⟩
-        · rintro ⟨hlb, hvw, hv1⟩
-          have hv0 : 0 < v := lt_trans (div_pos hw0 (by linarith)) hlb
-          have h1mv : 0 < 1 - v := by linarith
-          rw [div_lt_iff₀ (by linarith)] at hlb
-          refine ⟨⟨hv0, hv1⟩, hvw, ?_⟩
-          rw [lt_div_iff₀ h1mv]; linarith
-      have hind : ∫⁻ v in Set.Ioo (0 : ℝ) 1, F (v, w) =
-          ∫⁻ v in Set.Ioo (w / (1 + w)) (min w 1),
-            ENNReal.ofReal (Real.exp (-c * w) / w ^ 2) := by
-        rw [← lintegral_indicator measurableSet_Ioo, ← lintegral_indicator measurableSet_Ioo]
-        refine lintegral_congr fun v => ?_
-        by_cases h1 : v ∈ Set.Ioo (0 : ℝ) 1 ∧ v < w ∧ w < v / (1 - v)
-        · have h2 : v ∈ Set.Ioo (w / (1 + w)) (min w 1) := by rw [← hset_eq]; exact h1
-          simp [Set.indicator, h1.1, h1.2, h2, F]
-        · have h2 : v ∉ Set.Ioo (w / (1 + w)) (min w 1) := by rw [← hset_eq]; exact h1
-          by_cases hv : v ∈ Set.Ioo (0 : ℝ) 1
-          · have hnot : ¬ (v < w ∧ w < v / (1 - v)) := fun h => h1 ⟨hv, h⟩
-            simp [Set.indicator, hv, h2, hnot, F]
-          · simp [Set.indicator, hv, h2]
-      rw [hind, setLIntegral_const, Real.volume_Ioo,
-        ← ENNReal.ofReal_mul (by positivity)]
-      congr 1
-      split_ifs with hw1
-      · rw [min_eq_left hw1]
-        field_simp [hw0.ne', (show 1 + w ≠ 0 by linarith)]; ring
-      · rw [min_eq_right (le_of_not_ge hw1)]
-        field_simp [hw0.ne', (show 1 + w ≠ 0 by linarith)]; ring
-    rw [setLIntegral_congr_fun measurableSet_Ioo hinner]
-    have hsplit : Set.Ioo (0 : ℝ) M = Set.Ioc 0 1 ∪ Set.Ioo 1 M := by
-      ext w; simp only [Set.mem_Ioo, Set.mem_union, Set.mem_Ioc]
-      constructor
-      · intro ⟨h1, h2⟩
-        by_cases hw1 : w ≤ 1
-        · left; exact ⟨h1, hw1⟩
-        · right; exact ⟨lt_of_not_ge hw1, h2⟩
-      · rintro (⟨h1, h2⟩ | ⟨h1, h2⟩)
-        · exact ⟨h1, lt_of_le_of_lt h2 hM⟩
-        · exact ⟨lt_trans zero_lt_one h1, h2⟩
-    have hdisj : Disjoint (Set.Ioc (0 : ℝ) 1) (Set.Ioo 1 M) :=
-      Set.disjoint_left.mpr fun _ h1 h2 => not_lt.mpr h1.2 h2.1
-    rw [hsplit, lintegral_union measurableSet_Ioo hdisj]
-    have hpart1 : ∫⁻ w in Set.Ioc (0 : ℝ) 1,
-          ENNReal.ofReal (if w ≤ 1 then Real.exp (-c * w) / (1 + w)
-            else Real.exp (-c * w) / (w ^ 2 * (1 + w))) =
-        ENNReal.ofReal (∫ w in (0 : ℝ)..1, Real.exp (-c * w) / (1 + w)) := by
-      have hcongr : ∫⁻ w in Set.Ioc (0 : ℝ) 1,
-            ENNReal.ofReal (if w ≤ 1 then Real.exp (-c * w) / (1 + w)
-              else Real.exp (-c * w) / (w ^ 2 * (1 + w))) =
-          ∫⁻ w in Set.Ioc (0 : ℝ) 1, ENNReal.ofReal (Real.exp (-c * w) / (1 + w)) :=
-        setLIntegral_congr_fun measurableSet_Ioc fun w hw => by simp only [hw.2, ↓reduceIte]
-      rw [hcongr, intervalIntegral.integral_of_le zero_le_one]
-      have hcont : ContinuousOn (fun w : ℝ => Real.exp (-c * w) / (1 + w)) (Set.Icc 0 1) :=
-        (Real.continuous_exp.comp (continuous_const.mul continuous_id)).continuousOn.div
-          (continuousOn_const.add continuousOn_id) fun w hw => by linarith [hw.1]
-      exact (ofReal_integral_eq_lintegral_ofReal (hcont.integrableOn_Icc.mono_set
-        Set.Ioc_subset_Icc_self) (by
-          filter_upwards [ae_restrict_mem measurableSet_Ioc] with w hw
-          exact div_nonneg (Real.exp_pos _).le (by linarith [hw.1]))).symm
-    have hpart2 : ∫⁻ w in Set.Ioo (1 : ℝ) M,
-          ENNReal.ofReal (if w ≤ 1 then Real.exp (-c * w) / (1 + w)
-            else Real.exp (-c * w) / (w ^ 2 * (1 + w))) =
-        ENNReal.ofReal (∫ w in (1 : ℝ)..M, Real.exp (-c * w) / (w ^ 2 * (1 + w))) := by
-      have hcongr : ∫⁻ w in Set.Ioo (1 : ℝ) M,
-            ENNReal.ofReal (if w ≤ 1 then Real.exp (-c * w) / (1 + w)
-              else Real.exp (-c * w) / (w ^ 2 * (1 + w))) =
-          ∫⁻ w in Set.Ioo (1 : ℝ) M, ENNReal.ofReal (Real.exp (-c * w) / (w ^ 2 * (1 + w))) :=
-        setLIntegral_congr_fun measurableSet_Ioo fun w hw => by
-          simp only [not_le.mpr hw.1, ↓reduceIte]
-      rw [hcongr, setLIntegral_congr Ioo_ae_eq_Ioc, intervalIntegral.integral_of_le hM.le]
-      have hcont : ContinuousOn (fun w : ℝ => Real.exp (-c * w) / (w ^ 2 * (1 + w)))
-          (Set.Icc 1 M) :=
-        (Real.continuous_exp.comp (continuous_const.mul continuous_id)).continuousOn.div
-          ((continuousOn_pow 2).mul (continuousOn_const.add continuousOn_id))
-          fun w hw => mul_ne_zero (pow_ne_zero 2 (by linarith [hw.1])) (by linarith [hw.1])
-      exact (ofReal_integral_eq_lintegral_ofReal (hcont.integrableOn_Icc.mono_set
-        Set.Ioc_subset_Icc_self) (by
-          filter_upwards [ae_restrict_mem measurableSet_Ioc] with w hw
-          exact div_nonneg (Real.exp_pos _).le
-            (mul_nonneg (sq_nonneg w) (by linarith [hw.1])))).symm
-    rw [hpart1, hpart2, ← ENNReal.ofReal_add
-      (intervalIntegral.integral_nonneg zero_le_one fun w hw =>
-        div_nonneg (Real.exp_pos _).le (by linarith [hw.1]))
-      (intervalIntegral.integral_nonneg hM.le fun w hw =>
-        div_nonneg (Real.exp_pos _).le (mul_nonneg (sq_nonneg w) (by linarith [hw.1])))]
-    rfl
-  -- Evaluate the v-outer integral: for v ∈ (0, 1), it equals ∫_v^{min(v/(1-v), M)} e^{-cw}/w² dw.
-  have hV_inner (v : ℝ) (hv : v ∈ Set.Ioo (0 : ℝ) 1) :
-      ∫⁻ w in Set.Ioo (0 : ℝ) M, F (v, w) =
-        ENNReal.ofReal (∫ w in v..(min (v / (1 - v)) M), Real.exp (-c * w) / w ^ 2) := by
-    have hv0 : 0 < v := hv.1
-    have hv1 : v < 1 := hv.2
-    have h1mv : 0 < 1 - v := by linarith
-    have hv_le_min : v ≤ min (v / (1 - v)) M :=
-      le_min (by rw [le_div_iff₀ h1mv]; nlinarith) (hv1.le.trans hM.le)
-    have hset_eq : {w : ℝ | w ∈ Set.Ioo (0 : ℝ) M ∧ v < w ∧ w < v / (1 - v)} =
-        Set.Ioo v (min (v / (1 - v)) M) := by
-      ext w; simp only [Set.mem_ofPred_eq, Set.mem_Ioo, lt_min_iff]
-      exact ⟨fun ⟨⟨_, h2⟩, h3, h4⟩ => ⟨h3, h4, h2⟩,
-        fun ⟨h1, h2, h3⟩ => ⟨⟨lt_trans hv0 h1, h3⟩, h1, h2⟩⟩
-    have hind : ∫⁻ w in Set.Ioo (0 : ℝ) M, F (v, w) =
-        ∫⁻ w in Set.Ioo v (min (v / (1 - v)) M), ENNReal.ofReal (Real.exp (-c * w) / w ^ 2) := by
-      rw [← lintegral_indicator measurableSet_Ioo, ← lintegral_indicator measurableSet_Ioo]
-      refine lintegral_congr fun w => ?_
-      by_cases h1 : w ∈ Set.Ioo (0 : ℝ) M ∧ v < w ∧ w < v / (1 - v)
-      · have h2 : w ∈ Set.Ioo v (min (v / (1 - v)) M) := by rw [← hset_eq]; exact h1
-        simp [Set.indicator, h1.1, h1.2, h2, F]
-      · have h2 : w ∉ Set.Ioo v (min (v / (1 - v)) M) := by rw [← hset_eq]; exact h1
-        by_cases hw : w ∈ Set.Ioo (0 : ℝ) M
-        · have hnot : ¬ (v < w ∧ w < v / (1 - v)) := fun h => h1 ⟨hw, h⟩
-          simp [Set.indicator, hw, h2, hnot, F]
-        · simp [Set.indicator, hw, h2]
-    rw [hind, setLIntegral_congr Ioo_ae_eq_Ioc, intervalIntegral.integral_of_le hv_le_min]
-    have hcont : ContinuousOn (fun w : ℝ => Real.exp (-c * w) / w ^ 2)
-        (Set.Icc v (min (v / (1 - v)) M)) :=
-      (Real.continuous_exp.comp (continuous_const.mul continuous_id)).continuousOn.div
-        (continuousOn_pow 2) fun w hw => pow_ne_zero 2 (lt_of_lt_of_le hv0 hw.1).ne'
-    exact (ofReal_integral_eq_lintegral_ofReal (hcont.integrableOn_Icc.mono_set
-      Set.Ioc_subset_Icc_self) (by
-        filter_upwards [ae_restrict_mem measurableSet_Ioc] with w hw
-        exact div_nonneg (Real.exp_pos _).le (sq_nonneg w))).symm
-  -- Express gmLimIntegral c as a lintegral over Ioo 0 1.
-  have hlim_lint : ENNReal.ofReal (gmLimIntegral c) =
-      ∫⁻ v in Set.Ioo (0 : ℝ) 1, ENNReal.ofReal (gmInner c v) := by
-    rw [setLIntegral_congr Ioo_ae_eq_Ioc]
-    have hint : IntegrableOn (gmInner c) (Set.Ioc (0 : ℝ) 1) :=
-      (gmInner_intervalIntegrable hc.le).1
-    have hae : 0 ≤ᵐ[volume.restrict (Set.Ioc (0 : ℝ) 1)] gmInner c := by
-      filter_upwards [ae_restrict_mem measurableSet_Ioc] with v hv
-      exact (gmInner_bounds hc.le hv.1.le).1
-    rw [← ofReal_integral_eq_lintegral_ofReal hint hae,
-      ← intervalIntegral.integral_of_le (zero_le_one : (0 : ℝ) ≤ 1)]
-    rfl
-  -- Compare inner integrals on Ioo 0 1: Fubini slice ≤ gmInner c v ≤ Fubini slice + tail.
-  have hslice_le (v : ℝ) (hv : v ∈ Set.Ioo (0 : ℝ) 1) :
-      ∫ w in v..(min (v / (1 - v)) M), Real.exp (-c * w) / w ^ 2 ≤ gmInner c v ∧
-      gmInner c v ≤
-        (∫ w in v..(min (v / (1 - v)) M), Real.exp (-c * w) / w ^ 2) +
-          if cut ≤ v then Real.exp (-c * M) / M else 0 := by
-    have hv0 : 0 < v := hv.1
-    have hv1 : v < 1 := hv.2
-    have h1mv : 0 < 1 - v := by linarith
-    rw [gmInner_eq_integral_inv_sq hv0 hv1]
-    by_cases hcut : cut ≤ v
-    · have hM_le : M ≤ v / (1 - v) := by
-        rw [le_div_iff₀ h1mv]
-        have : M ≤ v * (M + 1) := (div_le_iff₀ (by linarith)).mp hcut
-        linarith
-      rw [min_eq_right hM_le]
-      simp only [hcut, ↓reduceIte]
-      have hint1 : IntervalIntegrable (fun w : ℝ => Real.exp (-c * w) / w ^ 2) volume v M :=
-        ((Real.continuous_exp.comp (continuous_const.mul continuous_id)).continuousOn.div
-          (continuousOn_pow 2) fun w hw => by
-            rw [Set.uIcc_of_le (hv1.le.trans hM.le)] at hw
-            exact pow_ne_zero 2 (lt_of_lt_of_le hv0 hw.1).ne').intervalIntegrable
-      have hint2 : IntervalIntegrable (fun w : ℝ => Real.exp (-c * w) / w ^ 2)
-          volume M (v / (1 - v)) :=
-        ((Real.continuous_exp.comp (continuous_const.mul continuous_id)).continuousOn.div
-          (continuousOn_pow 2) fun w hw => by
-            rw [Set.uIcc_of_le hM_le] at hw
-            exact pow_ne_zero 2 (lt_of_lt_of_le hM0 hw.1).ne').intervalIntegrable
-      rw [← intervalIntegral.integral_add_adjacent_intervals hint1 hint2]
-      have htail_nn : 0 ≤ ∫ w in M..(v / (1 - v)), Real.exp (-c * w) / w ^ 2 :=
-        intervalIntegral.integral_nonneg hM_le fun w _ =>
-          div_nonneg (Real.exp_pos _).le (sq_nonneg w)
-      have htail_ub : ∫ w in M..(v / (1 - v)), Real.exp (-c * w) / w ^ 2 ≤
-          Real.exp (-c * M) / M := by
-        have hint_inv : IntervalIntegrable (fun w : ℝ => Real.exp (-c * M) / w ^ 2)
-            volume M (v / (1 - v)) :=
-          (continuousOn_const.div (continuousOn_pow 2) fun w hw => by
-            rw [Set.uIcc_of_le hM_le] at hw
-            exact pow_ne_zero 2 (lt_of_lt_of_le hM0 hw.1).ne').intervalIntegrable
-        have hstep1 : ∫ w in M..(v / (1 - v)), Real.exp (-c * w) / w ^ 2 ≤
-            ∫ w in M..(v / (1 - v)), Real.exp (-c * M) / w ^ 2 :=
-          intervalIntegral.integral_mono_on hM_le hint2 hint_inv fun w hw =>
-            div_le_div_of_nonneg_right (Real.exp_le_exp.mpr (by nlinarith [hw.1])) (sq_nonneg w)
-        have hderiv : ∀ w ∈ Set.uIcc M (v / (1 - v)),
-            HasDerivAt (fun u : ℝ => -(Real.exp (-c * M) / u)) (Real.exp (-c * M) / w ^ 2) w := by
-          intro w hw
-          rw [Set.uIcc_of_le hM_le] at hw
-          have hw0 : w ≠ 0 := (lt_of_lt_of_le hM0 hw.1).ne'
-          have h1 := ((hasDerivAt_inv hw0).const_mul (Real.exp (-c * M))).neg
-          refine (h1.congr_of_eventuallyEq (Eventually.of_forall fun u => by
-            simp [div_eq_mul_inv])).congr_deriv ?_
-          field_simp [hw0]
-        rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv hint_inv] at hstep1
-        have hpos_end : 0 ≤ Real.exp (-c * M) / (v / (1 - v)) := by positivity
-        linarith
-      exact ⟨by linarith, by linarith⟩
-    · have hlt : v / (1 - v) < M := by
-        rw [div_lt_iff₀ h1mv]
-        have : v * (M + 1) < M := (lt_div_iff₀ (by linarith)).mp (not_le.mp hcut)
-        linarith
-      rw [min_eq_left hlt.le]
-      simp only [hcut, ↓reduceIte, add_zero]
-      exact ⟨le_rfl, le_rfl⟩
+  let f (w : ℝ) := Real.exp (-c * w) / (1 + w)
+  let g (w : ℝ) := Real.exp (-c * w) / (w ^ 2 * (1 + w))
+  have hf : IntervalIntegrable f volume 0 1 :=
+    ((Real.continuous_exp.comp (continuous_const.mul continuous_id)).continuousOn.div
+      (continuousOn_const.add continuousOn_id) fun w hw => by
+        rw [Set.uIcc_of_le zero_le_one] at hw
+        change 1 + w ≠ 0
+        linarith [hw.1]).intervalIntegrable
+  have hg : IntervalIntegrable g volume 1 M :=
+    ((Real.continuous_exp.comp (continuous_const.mul continuous_id)).continuousOn.div
+      ((continuousOn_pow 2).mul (continuousOn_const.add continuousOn_id)) fun w hw => by
+        rw [Set.uIcc_of_le hM.le] at hw
+        exact mul_ne_zero (pow_ne_zero 2 (by linarith [hw.1]))
+          (show 1 + w ≠ 0 by linarith [hw.1])).intervalIntegrable
+  have hnonneg_f (w : ℝ) (hw : 0 ≤ w) : 0 ≤ f w := by unfold f; positivity
+  have hnonneg_g (w : ℝ) (hw : 0 ≤ w) : 0 ≤ g w := by unfold g; positivity
   have hfin_nn : 0 ≤ gmFiniteIntegral c M :=
-    add_nonneg (intervalIntegral.integral_nonneg zero_le_one fun w hw =>
-        div_nonneg (Real.exp_pos _).le (by linarith [hw.1]))
+    add_nonneg (intervalIntegral.integral_nonneg zero_le_one fun w hw => hnonneg_f w hw.1)
       (intervalIntegral.integral_nonneg hM.le fun w hw =>
-        div_nonneg (Real.exp_pos _).le (mul_nonneg (sq_nonneg w) (by linarith [hw.1])))
+        hnonneg_g w (zero_le_one.trans hw.1))
   have hlim_nn : 0 ≤ gmLimIntegral c :=
     intervalIntegral.integral_nonneg zero_le_one fun v hv => (gmInner_bounds hc.le hv.1).1
-  constructor
-  · have hle_E : ENNReal.ofReal (gmFiniteIntegral c M) ≤ ENNReal.ofReal (gmLimIntegral c) := by
-      rw [← hW_side, ← htonelli, lintegral_prod F hF_meas.aemeasurable, hlim_lint]
-      refine setLIntegral_mono_ae' measurableSet_Ioo ?_
-      filter_upwards with v hv
-      rw [hV_inner v hv]
-      exact ENNReal.ofReal_le_ofReal (hslice_le v hv).1
-    exact (ENNReal.ofReal_le_ofReal_iff hlim_nn).mp hle_E
-  · have hle_E : ENNReal.ofReal (gmLimIntegral c) ≤
-        ENNReal.ofReal (gmFiniteIntegral c M + Real.exp (-c * M) / (M * (M + 1))) := by
-      have hextra : ∫⁻ v in Set.Ioo (0 : ℝ) 1,
-            ENNReal.ofReal (if cut ≤ v then Real.exp (-c * M) / M else 0) =
-          ENNReal.ofReal (Real.exp (-c * M) / (M * (M + 1))) := by
-        have hset : Set.Ioo (0 : ℝ) 1 = Set.Ioo 0 cut ∪ Set.Ico cut 1 := by
-          ext v; simp only [Set.mem_Ioo, Set.mem_union, Set.mem_Ico]
-          constructor
-          · intro ⟨h1, h2⟩
-            by_cases h : cut ≤ v
-            · right; exact ⟨h, h2⟩
-            · left; exact ⟨h1, not_le.mp h⟩
-          · rintro (⟨h1, h2⟩ | ⟨h1, h2⟩)
-            · exact ⟨h1, lt_trans h2 hcut1⟩
-            · exact ⟨lt_of_lt_of_le hcut0 h1, h2⟩
-        have hdisj : Disjoint (Set.Ioo (0 : ℝ) cut) (Set.Ico cut 1) :=
-          Set.disjoint_left.mpr fun _ h1 h2 => not_lt.mpr h2.1 h1.2
-        rw [hset, lintegral_union measurableSet_Ico hdisj]
-        have h0 : ∫⁻ v in Set.Ioo (0 : ℝ) cut,
-            ENNReal.ofReal (if cut ≤ v then Real.exp (-c * M) / M else 0) = 0 := by
-          have hcongr : ∫⁻ v in Set.Ioo (0 : ℝ) cut,
-                ENNReal.ofReal (if cut ≤ v then Real.exp (-c * M) / M else 0) =
-              ∫⁻ _v in Set.Ioo (0 : ℝ) cut, (0 : ℝ≥0∞) :=
-            setLIntegral_congr_fun measurableSet_Ioo fun v hv => by
-              simp only [not_le.mpr hv.2, ↓reduceIte, ENNReal.ofReal_zero]
-          rw [hcongr, lintegral_zero]
-        have h1 : ∫⁻ v in Set.Ico cut 1,
-            ENNReal.ofReal (if cut ≤ v then Real.exp (-c * M) / M else 0) =
-          ENNReal.ofReal (Real.exp (-c * M) / (M * (M + 1))) := by
-          have hcongr : ∫⁻ v in Set.Ico cut 1,
-                ENNReal.ofReal (if cut ≤ v then Real.exp (-c * M) / M else 0) =
-              ∫⁻ _v in Set.Ico cut 1, ENNReal.ofReal (Real.exp (-c * M) / M) :=
-            setLIntegral_congr_fun measurableSet_Ico fun v hv => by simp only [hv.1, ↓reduceIte]
-          rw [hcongr, setLIntegral_const, Real.volume_Ico, ← ENNReal.ofReal_mul (by positivity)]
+  have hsplit : ENNReal.ofReal (gmLimIntegral c) =
+      ENNReal.ofReal (gmFiniteIntegral c M) + ∫⁻ w in Set.Ioi M, ENNReal.ofReal (g w) := by
+    rw [gmLimIntegral_lintegral hc.le, ← Set.Ioc_union_Ioi_eq_Ioi zero_le_one,
+      lintegral_union measurableSet_Ioi Set.Ioc_disjoint_Ioi_same,
+      ← Set.Ioc_union_Ioi_eq_Ioi hM.le,
+      lintegral_union measurableSet_Ioi Set.Ioc_disjoint_Ioi_same]
+    have hfirst : ∫⁻ w in Set.Ioc (0 : ℝ) 1, ENNReal.ofReal (if w ≤ 1 then f w else g w) =
+        ENNReal.ofReal (∫ w in (0 : ℝ)..1, f w) := by
+      rw [ofReal_intervalIntegral_eq_lintegral zero_le_one hf (fun w hw => hnonneg_f w hw.1.le),
+        setLIntegral_congr (Ioo_ae_eq_Ioc (a := (0 : ℝ)) (b := 1))]
+      exact setLIntegral_congr_fun measurableSet_Ioc fun w hw => by rw [ite_eq_left hw.2]
+    have hsecond : ∫⁻ w in Set.Ioc (1 : ℝ) M, ENNReal.ofReal (if w ≤ 1 then f w else g w) =
+        ENNReal.ofReal (∫ w in (1 : ℝ)..M, g w) := by
+      rw [ofReal_intervalIntegral_eq_lintegral hM.le hg
+        (fun w hw => hnonneg_g w (zero_le_one.trans hw.1.le)), setLIntegral_congr Ioo_ae_eq_Ioc]
+      exact setLIntegral_congr_fun measurableSet_Ioc fun w hw => by rw [ite_eq_right hw.1.not_ge]
+    have hthird : ∫⁻ w in Set.Ioi M, ENNReal.ofReal (if w ≤ 1 then f w else g w) =
+        ∫⁻ w in Set.Ioi M, ENNReal.ofReal (g w) :=
+      setLIntegral_congr_fun measurableSet_Ioi fun w hw => by rw [ite_eq_right (hM.trans hw).not_ge]
+    change (∫⁻ w in Set.Ioc (0 : ℝ) 1, _) + ((∫⁻ w in Set.Ioc (1 : ℝ) M, _) +
+      (∫⁻ w in Set.Ioi M, _)) = _
+    rw [hfirst, hsecond, hthird, ← add_assoc, ← ENNReal.ofReal_add
+      (intervalIntegral.integral_nonneg zero_le_one fun w hw => hnonneg_f w hw.1)
+      (intervalIntegral.integral_nonneg hM.le fun w hw => hnonneg_g w (zero_le_one.trans hw.1))]
+    rfl
+  have hM0 : 0 < M := zero_lt_one.trans hM
+  let A := Real.exp (-c * M) / (M + 1)
+  have hA : 0 ≤ A := by unfold A; positivity
+  have hrpow (w : ℝ) (hw : 0 < w) : w ^ (-2 : ℝ) = (w ^ 2)⁻¹ := by
+    rw [Real.rpow_neg hw.le, Real.rpow_ofNat]
+  have htail : ∫⁻ w in Set.Ioi M, ENNReal.ofReal (g w) ≤
+      ENNReal.ofReal (Real.exp (-c * M) / (M * (M + 1))) := by
+    calc
+      _ ≤ ∫⁻ w in Set.Ioi M, ENNReal.ofReal (A * w ^ (-2 : ℝ)) := by
+        refine setLIntegral_mono_ae' measurableSet_Ioi (Eventually.of_forall fun w hw => ?_)
+        have hw0 : 0 < w := hM0.trans hw
+        rw [hrpow w hw0, ← div_eq_mul_inv]
+        refine ENNReal.ofReal_le_ofReal ?_
+        unfold g A
+        rw [mul_comm (w ^ 2), ← div_div]
+        have hden : M + 1 ≤ 1 + w := by linarith [hw.le]
+        have hexp : Real.exp (-c * w) ≤ Real.exp (-c * M) :=
+          Real.exp_le_exp.mpr (by nlinarith [hw.le])
+        exact div_le_div_of_nonneg_right
+          ((div_le_div_of_nonneg_left (Real.exp_nonneg _) (by positivity) hden).trans
+            (div_le_div_of_nonneg_right hexp (by positivity))) (sq_nonneg w)
+      _ = _ := by
+        rw [← ofReal_integral_eq_lintegral_ofReal
+          ((integrableOn_Ioi_rpow_of_lt (by norm_num : (-2 : ℝ) < -1) hM0).const_mul A)]
+        · rw [integral_const_mul, integral_Ioi_rpow_of_lt (by norm_num : (-2 : ℝ) < -1) hM0]
+          norm_num only [Real.rpow_neg_one, neg_add_cancel, div_neg, neg_div, neg_neg, A]
           congr 1
-          have hsub : 1 - cut = 1 / (M + 1) := by
-            simp only [cut]; field_simp [(show M + 1 ≠ 0 by linarith)]; ring
-          rw [hsub, div_mul_div_comm, mul_one]
-        rw [h0, zero_add, h1]
-      rw [hlim_lint, ENNReal.ofReal_add hfin_nn (by positivity), ← hW_side, ← htonelli,
-        lintegral_prod F hF_meas.aemeasurable, ← hextra, ← lintegral_add_left]
-      · refine setLIntegral_mono_ae' measurableSet_Ioo ?_
-        filter_upwards with v hv
-        rw [hV_inner v hv]
-        have hnn1 : 0 ≤ ∫ w in v..(min (v / (1 - v)) M), Real.exp (-c * w) / w ^ 2 := by
-          have hv_le : v ≤ min (v / (1 - v)) M :=
-            le_min (by rw [le_div_iff₀ (by linarith [hv.2])]; nlinarith [hv.1, hv.2])
-              (hv.2.le.trans hM.le)
-          exact intervalIntegral.integral_nonneg hv_le fun w _ =>
-            div_nonneg (Real.exp_pos _).le (sq_nonneg w)
-        have hnn2 : 0 ≤ if cut ≤ v then Real.exp (-c * M) / M else 0 := by
-          split_ifs <;> positivity
-        rw [← ENNReal.ofReal_add hnn1 hnn2]
-        exact ENNReal.ofReal_le_ofReal (hslice_le v hv).2
-      · exact (Measurable.lintegral_prod_right' hF_meas)
-    exact (ENNReal.ofReal_le_ofReal_iff (add_nonneg hfin_nn (by positivity))).mp hle_E
+          field_simp [hM0.ne', (show M + 1 ≠ 0 by positivity)]
+        · filter_upwards [ae_restrict_mem measurableSet_Ioi] with w hw
+          exact mul_nonneg hA (Real.rpow_nonneg (hM0.trans hw).le _)
+  constructor
+  · exact (ENNReal.ofReal_le_ofReal_iff hlim_nn).mp
+      (hsplit ▸ le_self_add)
+  · apply (ENNReal.ofReal_le_ofReal_iff (add_nonneg hfin_nn (by positivity))).mp
+    rw [hsplit, ENNReal.ofReal_add hfin_nn (by positivity)]
+    exact add_le_add_right htail _
 
 /-- Exact partial-fractions + integration-by-parts identity rewriting `gmFiniteIntegral c M` in
 terms of the finite exponential integral `∫_1^M e^{-c w} / w dw`. -/

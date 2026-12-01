@@ -41,6 +41,8 @@ equation (27) on printed p. 21.
 * `relativeEntropy_classicalQuantumState`: the chain rule, including infinite divergence.
 * `mutualInformation_classicalQuantumState`: the mean divergence from the quantum marginal.
 * `sum_weighted_relativeEntropy_eq_mutualInformation_add`: decomposition for a common reference.
+* `mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const`:
+  product-reference bound retaining the quantum-marginal divergence.
 * `mutualInformation_le_relativeEntropy_classicalQuantumState_const`: the product-reference bound.
 * `mutualInformation_classicalQuantumState_prod`: the conditional chain identity for two labels.
 -/
@@ -305,26 +307,35 @@ theorem sum_weighted_relativeEntropy_eq_mutualInformation_add (p : PMF X)
   · rw [relativeEntropy_of_not_supportLE hs, WithTop.add_top]
     exact sum_weighted_relativeEntropy_eq_top p (fun h => hs (hiff.mpr h))
 
+/-- Relative entropy to a product reference bounds the mutual information plus
+the divergence of the quantum marginal from the common quantum reference. -/
+theorem mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const
+    (p q : PMF X) {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
+    {σ : Matrix ι ι ℂ} (hσ : IsDensityMatrix σ) :
+    mutualInformation (classicalQuantumState p ρ) +
+      relativeEntropy (partialTraceRight (classicalQuantumState p ρ)) σ ≤
+      relativeEntropy (classicalQuantumState p ρ) (classicalQuantumState q (fun _ => σ)) := by
+  let : MeasurableSpace X := ⊤
+  let : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
+  rw [relativeEntropy_classicalQuantumState p q hρ (fun _ => hσ),
+    sum_weighted_relativeEntropy_eq_mutualInformation_add p hρ]
+  apply le_add_of_nonneg_left
+  split
+  · exact le_top
+  · exact_mod_cast ENNReal.toReal_nonneg
+
 /-- For a classical–quantum source and a diagonal classical reference marginal, the
 product-reference bound of BVY Proposition 5.9 holds. The same quantum reference
 block is used for every classical label. -/
 theorem mutualInformation_le_relativeEntropy_classicalQuantumState_const
-    [MeasurableSpace X] [MeasurableSingletonClass X] (p q : PMF X)
-    {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
+    (p q : PMF X) {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
     {σ : Matrix ι ι ℂ} (hσ : IsDensityMatrix σ) :
     mutualInformation (classicalQuantumState p ρ) ≤
-      relativeEntropy (classicalQuantumState p ρ) (classicalQuantumState q (fun _ => σ)) := by
-  rw [relativeEntropy_classicalQuantumState p q hρ (fun _ => hσ),
-    sum_weighted_relativeEntropy_eq_mutualInformation_add p hρ]
-  have hKL : (0 : WithTop ℝ) ≤
-      if klDiv p.toMeasure q.toMeasure = ⊤ then ⊤
-      else ((klDiv p.toMeasure q.toMeasure).toReal : WithTop ℝ) := by
-    split
-    · exact le_top
-    · exact_mod_cast ENNReal.toReal_nonneg
-  have hD := relativeEntropy_nonneg
-    (isDensityMatrix_classicalQuantumState p hρ).partialTraceRight hσ
-  exact (le_add_of_nonneg_right hD).trans (le_add_of_nonneg_left hKL)
+      relativeEntropy (classicalQuantumState p ρ) (classicalQuantumState q (fun _ => σ)) :=
+  (le_add_of_nonneg_right (relativeEntropy_nonneg
+    (isDensityMatrix_classicalQuantumState p hρ).partialTraceRight hσ)).trans
+    (mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const
+      p q hρ hσ)
 
 /-- For a classical–quantum state all active blocks have finite divergence to the quantum
 marginal, so the mutual information is the lift of an ordinary real sum. -/
@@ -353,8 +364,8 @@ open Cslib.Probability.PMF
   (conditionalSnd marginal_mul_conditionalSnd mem_support_conditionalSnd_iff)
 
 /-- The quantum marginal after fixing the first of two classical labels. -/
-noncomputable def quantumMarginalGiven (p : PMF (X × Y)) (ρ : X × Y → Matrix ι ι ℂ) (x : X) :
-    Matrix ι ι ℂ :=
+@[expose] noncomputable def quantumMarginalGiven (p : PMF (X × Y))
+    (ρ : X × Y → Matrix ι ι ℂ) (x : X) : Matrix ι ι ℂ :=
   partialTraceRight (classicalQuantumState (conditionalSnd p x) (fun y => ρ (x, y)))
 
 omit [Fintype X] [DecidableEq X] [DecidableEq ι] in
@@ -366,6 +377,16 @@ theorem isDensityMatrix_quantumMarginalGiven (p : PMF (X × Y))
   (isDensityMatrix_classicalQuantumState (conditionalSnd p x) fun y =>
     hρ (x, y)).partialTraceRight
 
+omit [Fintype ι] [DecidableEq ι] [Fintype X] [DecidableEq X] in
+/-- The block obtained by weighting a conditional quantum marginal is the sum of the
+corresponding joint blocks, including at a null first label. -/
+theorem smul_quantumMarginalGiven (p : PMF (X × Y)) (ρ : X × Y → Matrix ι ι ℂ) (x : X) :
+    ((p.map Prod.fst) x).toReal • quantumMarginalGiven p ρ x =
+      ∑ y, (p (x, y)).toReal • ρ (x, y) := by
+  rw [quantumMarginalGiven, partialTraceRight_classicalQuantumState, Finset.smul_sum]
+  refine sum_congr rfl fun y _ => ?_
+  rw [smul_smul, ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
+
 omit [Fintype ι] [DecidableEq ι] in
 /-- Averaging the conditional quantum marginals recovers the original quantum marginal. -/
 theorem partialTraceRight_classicalQuantumState_map_fst (p : PMF (X × Y))
@@ -374,10 +395,7 @@ theorem partialTraceRight_classicalQuantumState_map_fst (p : PMF (X × Y))
       partialTraceRight (classicalQuantumState p ρ) := by
   rw [partialTraceRight_classicalQuantumState, partialTraceRight_classicalQuantumState,
     Fintype.sum_prod_type]
-  refine sum_congr rfl fun x _ => ?_
-  rw [quantumMarginalGiven, partialTraceRight_classicalQuantumState, Finset.smul_sum]
-  refine sum_congr rfl fun y _ => ?_
-  rw [smul_smul, ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
+  exact sum_congr rfl fun x _ => smul_quantumMarginalGiven p ρ x
 
 /-- The mutual information of two classical labels with a quantum register splits into the
 information of the first label and the average information of the second label given the first.
